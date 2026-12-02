@@ -215,12 +215,12 @@ if your checkout lives elsewhere.
 | C21 | Environmental and natural resource economics | 13/13 | no | no |
 | C22 | Health economics | 13/13 | no | no |
 | P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | 13/13 | yes | yes |
-| P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 8/13 | no | no |
+| P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 9/13 | no | no |
 | P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | 13/13 | yes | yes |
 | P4 | Macroeconomic theory II: money, frictions and heterogeneity | 9/13 | no | no |
 | P5 | Econometric theory I: estimation, asymptotics and least squares | 13/13 | yes | yes |
 | P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | 0/13 | no | no |
-| P7 | Research apprenticeship and qualifying exams | 9/13 | no | no |
+| P7 | Research apprenticeship and qualifying exams | 10/13 | no | no |
 <!-- /econ-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
@@ -356,3 +356,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics C20 written (0 errors); internal review running
 - 2026-12-02: Economics C21 written (0 errors); internal review running
 - 2026-12-02: Economics C17 reviewed internally (22 fixes plus one follow-up); ready for Grok's review
+- 2026-12-02: Economics C18 reviewed internally (19 fixes); ready for Grok's review
