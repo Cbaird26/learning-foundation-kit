@@ -201,11 +201,11 @@ if your checkout lives elsewhere.
 <!-- econ-course-table -->
 | Course | Title | Files | Validates | Reviewed |
 | --- | --- | --- | --- | --- |
-| C8 | Mathematical methods for economists | 13/13 | yes | no |
-| C9 | Game theory | 12/13 | no | no |
-| C10 | Econometrics I: regression analysis | 12/13 | no | no |
-| C12 | Econometrics II: panel data, time series and forecasting | 11/13 | no | no |
-| C14 | Industrial organization | 13/13 | yes | no |
+| C8 | Mathematical methods for economists | 13/13 | no | no |
+| C9 | Game theory | 13/13 | yes | no |
+| C10 | Econometrics I: regression analysis | 13/13 | yes | no |
+| C12 | Econometrics II: panel data, time series and forecasting | 12/13 | no | no |
+| C14 | Industrial organization | 13/13 | no | no |
 | C15 | Labor economics | 0/13 | no | no |
 | C16 | Public economics | 0/13 | no | no |
 | C17 | International trade | 0/13 | no | no |
@@ -334,3 +334,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics: writing C8, C9, C10, C12, C14, P1, P3 and P5 (first wave). Math: the method page's fairness paragraph had text left over from the neuroscience school; fixed in `schools/math/src/app_static.js`, and the live page will be rebuilt with the owner's yes.
 - 2026-12-02: Economics P5 and C8 written (0 errors); internal reviews running; C15 and C16 started
 - 2026-12-02: Economics C14 written (0 errors); internal review running
+- 2026-12-02: Economics C10 written (0 errors); internal review running

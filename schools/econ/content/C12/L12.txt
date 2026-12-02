@@ -1,0 +1,259 @@
+@lesson
+title: Volatility clustering: ARCH and GARCH
+summary: Model a time-varying conditional variance with ARCH and GARCH, simulate and filter such models from supplied draws, test for ARCH effects and evaluate a Gaussian log-likelihood in plain Python.
+objective: State the ARCH(1) and GARCH(1,1) models and their parameter conditions, and compute their unconditional variance.
+objective: Simulate a GARCH(1,1) from supplied draws and filter its conditional variances from observed returns.
+objective: Compute an ARCH LM test statistic and a Gaussian log-likelihood from scratch.
+objective: Explain what GARCH models describe and what they leave out, including their use for variance forecasts.
+reading: Hanck, Arnold, Gerber and Schmelzer, Introduction to Econometrics with R: the chapter on introduction to time series regression and forecasting, the part on volatility clustering and ARCH and GARCH models.
+@article
+Look at the daily percentage changes of a financial price series and you will typically see long calm stretches interrupted by turbulent ones: large changes, of either sign, tend to be followed by large changes, and small by small. This **volatility clustering** is a widely documented feature of many financial and some macroeconomic series. The average change may be unpredictable, yet the *size* of the next change is not. **Autoregressive conditional heteroskedasticity** (ARCH; Engle, 1982) and its generalization GARCH (Bollerslev, 1986) model that predictable size. All numbers here are synthetic; nothing is a statement about a real market.
+
+### Models
+
+Let $r_t$ be a series with mean zero (say, demeaned returns, element 0 at period 0), and let $\sigma_t^2 = \operatorname{Var}(r_t \mid \text{information up to } t-1)$ be its **conditional variance**. Write $r_t = \sigma_tz_t$ with $z_t$ independent, mean 0 and variance 1 (often assumed normal). The **ARCH(1)** model lets the variance depend on the last squared return:
+$$\sigma_t^2 = \omega + \alpha\,r_{t-1}^2, \qquad \omega > 0,\ \alpha \ge 0.$$
+The **GARCH(1,1)** model adds the last variance:
+$$\sigma_t^2 = \omega + \alpha\,r_{t-1}^2 + \beta\,\sigma_{t-1}^2, \qquad \omega > 0,\ \alpha \ge 0,\ \beta \ge 0.$$
+In this lesson $\beta$ is the GARCH coefficient, not a regression coefficient or a discount factor. The conditions keep $\sigma_t^2$ positive. If $\alpha + \beta < 1$, the process is covariance stationary with **unconditional variance**
+$$\sigma^2 = \frac{\omega}{1 - \alpha - \beta}$$
+(for ARCH(1), set $\beta = 0$). The sum $\alpha + \beta$ is the **persistence** of volatility: a shock to the variance decays by that factor each period, so a value near 1 means volatility shocks last long.
+
+Two properties are worth knowing. First, $r_t$ is serially uncorrelated (it is a martingale difference when the mean is zero), but not independent, because $r_t^2$ is predictable from the past. Second, the unconditional distribution of $r_t$ has fatter tails than the normal, even if $z_t$ is normal: for ARCH(1) with normal $z_t$ and $3\alpha^2 < 1$ the kurtosis is $3(1 - \alpha^2)/(1 - 3\alpha^2) > 3$ (stated without proof).
+
+### Simulation from supplied draws
+
+Given draws $z_0, z_1, \dots$, start at the unconditional variance, $\sigma_0^2 = \omega/(1 - \alpha - \beta)$, then set $r_t = \sigma_tz_t$ and $\sigma_{t+1}^2 = \omega + \alpha r_t^2 + \beta\sigma_t^2$.
+
+```python
+import math
+
+
+def simulate_garch(z, omega, alpha, beta):
+    """Simulate GARCH(1,1): returns (r, sigma2) for a list of draws z."""
+    s2 = omega / (1 - alpha - beta)      # start at the unconditional variance
+    r, sigma2 = [], []
+    for zt in z:
+        sigma2.append(s2)
+        rt = math.sqrt(s2) * zt
+        r.append(rt)
+        s2 = omega + alpha * rt * rt + beta * s2
+    return r, sigma2
+```
+
+With $\omega = 0.1$, $\alpha = 0.3$, $\beta = 0.6$ (unconditional variance $1$, persistence $0.9$) and these 30 supplied draws,
+
+```python
+z = [-0.5, 2.0, -0.5, -1.5, -1.4, -2.0, 1.2, -1.1, -1.4, -0.6, -0.2, -1.3, -0.6, 0.0, 0.6,
+     -1.0, 0.6, 0.3, 0.5, -0.5, -1.2, 1.0, 0.6, -0.7, -0.8, 0.7, 2.0, 0.4, 2.5, 0.3]
+```
+
+the large moves of periods 5 to 8 raise the variance, and it stays elevated for a while:
+
+| $t$ | $z_t$ | $\sigma_t^2$ | $r_t$ |
+|---|---|---|---|
+| 5 | $-2.0$ | 1.90 | $-2.76$ |
+| 6 | 1.2 | 3.52 | 2.25 |
+| 7 | $-1.1$ | 3.73 | $-2.13$ |
+| 8 | $-1.4$ | 3.69 | $-2.69$ |
+| 9 | $-0.6$ | 4.49 | $-1.27$ |
+| 12 | $-0.6$ | 2.43 | $-0.94$ |
+| 20 | $-1.2$ | 0.43 | $-0.79$ |
+
+In this sample the first-order autocorrelation of $r_t$ is about $0.15$ while that of $r_t^2$ is about $0.43$. The draws were chosen to show clustering in 30 observations; a different draw would show it less clearly.
+
+### Testing for ARCH effects
+
+**Engle's ARCH LM test** regresses $r_t^2$ on a constant and $r_{t-1}^2$ (and more lags for ARCH($q$)). Under the null of no ARCH effects the statistic $n R^2$, where $n$ is the number of regression rows and $R^2$ its fit, is approximately chi-squared with 1 degree of freedom (for one lag; the 5 percent critical value is about 3.84). If you fit a mean equation first, apply the test to its residuals.
+
+### Estimation and forecasting
+
+Parameters are usually estimated by **maximizing the Gaussian log-likelihood**
+$$\ell(\omega, \alpha, \beta) = -\frac12\sum_{t}\left[\log(2\pi) + \log\sigma_t^2 + \frac{r_t^2}{\sigma_t^2}\right],$$
+where $\sigma_t^2$ is computed recursively from the data by the GARCH equation (starting from a chosen $\sigma_0^2$, often the sample variance). Even when the $z_t$ are not normal this quasi-maximum-likelihood estimator is consistent under general conditions (stated without proof), though the standard errors need adjusting. A numerical optimizer searches over the parameters, and the likelihood can be flat when persistence is high.
+
+Variance forecasts mean-revert to the unconditional variance. Given $\sigma_{T+1}^2$, the $h$-step-ahead forecast of the variance is
+$$\mathbb{E}_T[\sigma_{T+h}^2] = \sigma^2 + (\alpha + \beta)^{h-1}\left(\sigma_{T+1}^2 - \sigma^2\right),$$
+so volatility shocks decay at the rate $\alpha + \beta$. This describes uncertainty about *size*, not direction: a GARCH model says nothing on whether the next return is positive or negative. It is used to measure and forecast risk, and what a risk number means for any person's decisions depends on their circumstances.
+
+**Limits.** The model describes the data; it does not explain why volatility clusters. Standard GARCH treats positive and negative returns of equal size symmetrically (asymmetric versions exist), and parameter estimates can be unstable across periods.
+
+@example
+title: One-step variance and the unconditional variance
+problem: A GARCH(1,1) has $\omega = 0.2$, $\alpha = 0.1$, $\beta = 0.8$. Yesterday's return was $r_{t-1} = -2$ and yesterday's conditional variance was $\sigma_{t-1}^2 = 3$. Find today's conditional variance, the unconditional variance and the persistence.
+step: Today's variance: $\sigma_t^2 = 0.2 + 0.1 \cdot (-2)^2 + 0.8 \cdot 3 = 0.2 + 0.4 + 2.4 = 3.0$.
+step: Persistence: $\alpha + \beta = 0.9 < 1$, so the process is covariance stationary.
+step: Unconditional variance: $\omega/(1 - \alpha - \beta) = 0.2/0.1 = 2.0$.
+step: The current variance (3.0) is above the unconditional level (2.0), so volatility is elevated and is expected to decay toward 2.0 by a factor of 0.9 per period.
+answer: $\sigma_t^2 = 3.0$; unconditional variance $2.0$; persistence $0.9$.
+
+@example
+title: Reading an ARCH LM statistic
+problem: A regression of $r_t^2$ on a constant and $r_{t-1}^2$ uses $n = 99$ rows and has $R^2 = 0.06$. Compute the ARCH LM statistic and state the conclusion at the 5 percent level (critical value about 3.84).
+step: $nR^2 = 99 \cdot 0.06 = 5.94$.
+step: Compare with the chi-squared (1 degree of freedom) 5 percent value, about $3.84$: $5.94 > 3.84$, so we reject the null of no ARCH effects.
+step: Interpretation: squared returns are predictable from last period's squared return, so an ARCH or GARCH model for the variance is worth considering. The test does not say which volatility model is right.
+step: The conclusion is statistical (an $R^2$ of 6 percent is small), and it relies on the test's assumptions about the errors.
+answer: LM $= 5.94 > 3.84$: reject no-ARCH at 5 percent.
+
+@mistakes
+- Thinking that returns with volatility clustering are predictable: GARCH describes predictable variance, while the returns themselves may be serially uncorrelated.
+- Forgetting the conditions $\omega > 0$ and $\alpha, \beta \ge 0$ (positive variance) and $\alpha + \beta < 1$ (finite unconditional variance).
+- Using the unconditional variance when the conditional one is needed: it ignores recent turbulence.
+- Reading a GARCH forecast as a forecast of direction: it forecasts the spread, not the sign.
+
+@practice num
+prompt: A GARCH(1,1) has $\omega = 0.1$, $\alpha = 0.1$, $\beta = 0.8$. Yesterday's return was $r_{t-1} = -1.5$ and yesterday's conditional variance was $\sigma_{t-1}^2 = 1.2$. Compute today's conditional variance $\sigma_t^2$ to three decimal places.
+answer: 1.285
+tol: 0.001
+check: 0.1 + 0.1 * (-1.5) ** 2 + 0.8 * 1.2
+hint: Square the return before multiplying by $\alpha$.
+solution: $\sigma_t^2 = 0.1 + 0.1 \cdot 2.25 + 0.8 \cdot 1.2 = 0.1 + 0.225 + 0.96 = 1.285$. The unconditional variance is $0.1/0.1 = 1$, so the variance is currently a little above its long-run level.
+
+@practice mc
+prompt: A series $r_t$ follows a GARCH(1,1) with normal innovations and $\alpha + \beta < 1$. Which statement is correct?
+choice*: $r_t$ is serially uncorrelated, but $r_t^2$ is autocorrelated, so the series is not independent.
+choice: $r_t$ is predictable from its past, because volatility is predictable.
+choice: $r_t^2$ is serially uncorrelated whenever $r_t$ is.
+choice: The unconditional distribution of $r_t$ is exactly normal, because the innovations are.
+hint: Which moments does the model make predictable: the level of $r_t$ or its variance?
+solution: Given the past, $r_t$ has mean zero (no predictability of the level) but a predictable variance, so the squared series is autocorrelated. The unconditional distribution of a GARCH process is a mixture of normals with different variances, which has fatter tails than the normal, and uncorrelated $r_t$ does not imply uncorrelated $r_t^2$.
+
+@practice code
+prompt: Write `garch_filter(r, omega, alpha, beta, s0)` that computes the conditional variances implied by observed returns `r` (a list in time order, element 0 at period 0) and given parameters. Return a list `sigma2` of the same length as `r` with `sigma2[0] = s0` and, for `t >= 1`, `sigma2[t] = omega + alpha * r[t-1]**2 + beta * sigma2[t-1]`.
+starter:
+```python
+def garch_filter(r, omega, alpha, beta, s0):
+    pass
+```
+tests:
+```python
+r = [0.5, -1.0, 2.0, -0.3, 0.2]
+s = garch_filter(r, 0.1, 0.2, 0.7, 1.0)
+want = [1.0, 0.85, 0.895, 1.5265, 1.18655]
+assert len(s) == 5
+assert all(abs(a - b) < 1e-9 for a, b in zip(s, want))
+# a single observation: only the starting value
+assert garch_filter([1.0], 0.1, 0.2, 0.7, 2.5) == [2.5]
+# with alpha = beta = 0 the variance is constant at omega after the first period
+t = garch_filter([3.0, -2.0, 1.0], 0.4, 0.0, 0.0, 9.0)
+assert t[0] == 9.0 and abs(t[1] - 0.4) < 1e-12 and abs(t[2] - 0.4) < 1e-12
+```
+model:
+```python
+def garch_filter(r, omega, alpha, beta, s0):
+    """Conditional variances of a GARCH(1,1) given returns and a start value."""
+    sigma2 = [s0]
+    for t in range(1, len(r)):
+        sigma2.append(omega + alpha * r[t - 1] ** 2 + beta * sigma2[t - 1])
+    return sigma2
+```
+hint: Start the list with `s0`, and compute each later value from the previous return and the previous variance.
+hint: The variance at period `t` uses `r[t-1]`, not `r[t]`: it is known before the return is realized.
+solution: The conditional variance at period $t$ is a function of information up to $t - 1$, which is why it uses the lagged squared return and the lagged variance. The last return is never needed to compute the variances in the list, though it would be needed for the forecast of the next one.
+
+@practice code
+prompt: Write `arch_lm_stat(r)` that returns Engle's ARCH LM statistic with one lag: regress $r_t^2$ on a constant and $r_{t-1}^2$ using the rows $t = 1, \dots, T-1$, and return $n R^2$ where $n = T - 1$ is the number of rows and $R^2$ is the regression's $R^2$ (the squared sample correlation between $r_t^2$ and $r_{t-1}^2$). Assume the squared returns are not all equal.
+starter:
+```python
+def arch_lm_stat(r):
+    pass
+```
+tests:
+```python
+r2 = [0.4, -0.5, 0.3, -0.4, 1.8, -2.1, 1.5, -1.2, 0.6, -0.3, 0.2, 0.4, -0.3, 2.2,
+      -1.9, 1.4, 0.5, -0.2]
+assert abs(arch_lm_stat(r2) - 3.96469337290623) < 1e-9
+r3 = [1.0, -1.0, 1.5, -0.5, 0.5, -1.5, 1.0, 0.5, -1.0, 1.5, -0.5, 1.0, -1.5, 0.5]
+assert abs(arch_lm_stat(r3) - 2.0270827023070326) < 1e-9
+# the sign of the returns does not matter, only the squares
+assert abs(arch_lm_stat([-v for v in r2]) - arch_lm_stat(r2)) < 1e-12
+# the statistic is at most n (R-squared is at most 1)
+assert 0 <= arch_lm_stat(r3) <= len(r3) - 1
+```
+model:
+```python
+def arch_lm_stat(r):
+    """n * R^2 from the regression of r_t^2 on r_{t-1}^2."""
+    q = [v * v for v in r]
+    x, y = q[:-1], q[1:]
+    n = len(x)
+    x_bar = sum(x) / n
+    y_bar = sum(y) / n
+    sxy = sum((a - x_bar) * (b - y_bar) for a, b in zip(x, y))
+    sxx = sum((a - x_bar) ** 2 for a in x)
+    syy = sum((b - y_bar) ** 2 for b in y)
+    return n * sxy * sxy / (sxx * syy)
+```
+hint: Square the returns first; pair each squared return with the next one.
+hint: In a simple regression with an intercept, $R^2$ is $S_{xy}^2/(S_{xx}S_{yy})$.
+solution: The statistic is the number of rows times the fit of the regression of squared returns on their own lag. The number of rows is $T - 1$ because the first squared return has no lag. Under no ARCH effects it is roughly chi-squared with one degree of freedom, with a 5 percent critical value of about 3.84, so the first sample (about 3.96) is just beyond it and the second (about 2.03) is not.
+
+@practice self
+prompt: Let $r_t = \sigma_tz_t$ with $z_t$ independent, mean 0, variance 1, and $\sigma_t^2 = \omega + \alpha r_{t-1}^2$ with $\omega > 0$ and $0 \le \alpha < 1$, where $z_t$ is independent of $r_{t-1}, r_{t-2}, \dots$. Assume $r_t$ is covariance stationary with finite variance. (a) Show that $\mathbb{E}[r_t] = 0$ and $\mathbb{E}[r_tr_{t-j}] = 0$ for $j \ge 1$. (b) Show that $\operatorname{Var}(r_t) = \omega/(1 - \alpha)$. (c) Show that $r_t^2 = \omega + \alpha r_{t-1}^2 + v_t$ with $v_t = \sigma_t^2(z_t^2 - 1)$, and that $\mathbb{E}[v_t \mid \text{past}] = 0$, so squared returns follow an autoregression.
+hint: Use the law of iterated expectations, conditioning on the information up to $t - 1$, where $\sigma_t$ is known.
+hint: For (b), take expectations of both sides of $\sigma_t^2 = \omega + \alpha r_{t-1}^2$ and use stationarity.
+solution: (a) Conditioning on the past, $\mathbb{E}[r_t \mid \mathcal{F}_{t-1}] = \sigma_t\mathbb{E}[z_t] = 0$, so $\mathbb{E}[r_t] = 0$; for $j \ge 1$, $\mathbb{E}[r_tr_{t-j}] = \mathbb{E}[r_{t-j}\mathbb{E}[r_t \mid \mathcal{F}_{t-1}]] = 0$: returns are uncorrelated. (b) $\mathbb{E}[r_t^2 \mid \mathcal{F}_{t-1}] = \sigma_t^2\mathbb{E}[z_t^2] = \sigma_t^2$, so $\mathbb{E}[r_t^2] = \mathbb{E}[\sigma_t^2] = \omega + \alpha\mathbb{E}[r_{t-1}^2]$. By stationarity $\mathbb{E}[r_t^2] = \mathbb{E}[r_{t-1}^2] = v$, so $v = \omega + \alpha v$, giving $v = \omega/(1 - \alpha)$. (c) $r_t^2 = \sigma_t^2z_t^2 = \sigma_t^2 + \sigma_t^2(z_t^2 - 1) = \omega + \alpha r_{t-1}^2 + v_t$, and $\mathbb{E}[v_t \mid \mathcal{F}_{t-1}] = \sigma_t^2(\mathbb{E}[z_t^2] - 1) = 0$. $\blacksquare$ So the returns are uncorrelated but their squares follow an AR(1) with coefficient $\alpha$, which is why squared returns are autocorrelated and why an ARCH LM test regresses $r_t^2$ on its lag.
+rubric: Uses iterated expectations with $\sigma_t$ known at $t - 1$ to show zero mean and zero autocorrelation of $r_t$.
+rubric: Takes expectations of the variance equation and uses stationarity to obtain $\omega/(1 - \alpha)$.
+rubric: Writes $r_t^2$ as $\sigma_t^2 + \sigma_t^2(z_t^2 - 1)$, identifies the error $v_t$ and shows it has conditional mean zero.
+
+@quiz num
+prompt: A GARCH(1,1) has $\omega = 0.2$, $\alpha = 0.1$, $\beta = 0.8$, so the unconditional variance is $2.0$. The one-step-ahead conditional variance is $\sigma_{T+1}^2 = 3.5$. Using $\mathbb{E}_T[\sigma_{T+h}^2] = \sigma^2 + (\alpha + \beta)^{h-1}(\sigma_{T+1}^2 - \sigma^2)$, compute the forecast of the conditional variance three periods ahead ($h = 3$) to three decimal places.
+answer: 3.215
+tol: 0.001
+check: 0.2 / (1 - 0.1 - 0.8) + (0.1 + 0.8) ** 2 * (3.5 - 0.2 / (1 - 0.1 - 0.8))
+hint: The gap from the unconditional variance is $3.5 - 2.0 = 1.5$; it shrinks by $\alpha + \beta$ each period after the first.
+solution: At $h = 3$ the gap has shrunk twice: $0.9^2 \cdot 1.5 = 1.215$, so the forecast is $2.0 + 1.215 = 3.215$. Volatility stays elevated for a long time because persistence is 0.9.
+
+@quiz code
+prompt: Write `garch_loglik(r, omega, alpha, beta)` that returns the Gaussian log-likelihood $-\frac12\sum_t[\log(2\pi) + \log\sigma_t^2 + r_t^2/\sigma_t^2]$ of a GARCH(1,1) for a list `r` of returns in time order. Compute the variances recursively: `sigma2[0]` is the sample mean of the squared returns, $\frac1T\sum r_t^2$, and for `t >= 1`, `sigma2[t] = omega + alpha * r[t-1]**2 + beta * sigma2[t-1]`. Use the natural logarithm.
+starter:
+```python
+import math
+
+
+def garch_loglik(r, omega, alpha, beta):
+    pass
+```
+tests:
+```python
+r = [0.4, -0.5, 0.3, -0.4, 1.8, -2.1, 1.5, -1.2, 0.6, -0.3, 0.2, 0.4, -0.3, 2.2,
+     -1.9, 1.4, 0.5, -0.2]
+assert abs(garch_loglik(r, 0.1, 0.3, 0.6) - (-30.8681495418793)) < 1e-6
+assert abs(garch_loglik(r, 0.5, 0.0, 0.0) - (-34.122612113429874)) < 1e-6
+assert abs(garch_loglik(r, 0.1, 0.2, 0.7) - (-29.57663646496012)) < 1e-6
+# a badly fitting parameter set has a much lower likelihood
+assert garch_loglik(r, 0.1, 0.1, 0.1) < garch_loglik(r, 0.1, 0.3, 0.6) - 10
+# one observation: sigma2[0] = r^2 = 4, so the last term inside the sum is 1
+one = -0.5 * (math.log(2 * math.pi) + math.log(4.0) + 1.0)
+assert abs(garch_loglik([2.0], 0.1, 0.2, 0.7) - one) < 1e-12
+```
+model:
+```python
+import math
+
+
+def garch_loglik(r, omega, alpha, beta):
+    """Gaussian log-likelihood of a GARCH(1,1) with sigma2[0] = mean of r^2."""
+    s2 = sum(x * x for x in r) / len(r)
+    total = 0.0
+    for t, x in enumerate(r):
+        if t > 0:
+            s2 = omega + alpha * r[t - 1] ** 2 + beta * s2
+        total += math.log(2 * math.pi) + math.log(s2) + x * x / s2
+    return -0.5 * total
+```
+hint: Update the variance recursively inside one loop over the observations, starting from the mean of the squared returns, and add each period's contribution to the total.
+hint: Each term is $\log(2\pi) + \log\sigma_t^2 + r_t^2/\sigma_t^2$; multiply the total by $-1/2$ at the end.
+solution: The log-likelihood adds, for each period, the log of a normal density with mean zero and variance $\sigma_t^2$ (times two and negated). A maximum-likelihood estimator chooses $(\omega, \alpha, \beta)$ to make this largest; the tests compare a few parameter values, with the last one (persistence far too low for these clustered returns) fitting much worse. The start value is a modeling choice; other choices change the numbers slightly.
+
+@quiz ms
+prompt: Which of the following statements about ARCH and GARCH models are correct? Select all that apply.
+choice*: They model the conditional variance of a series, which can be predictable even when the series' level is not.
+choice*: For GARCH(1,1), $\alpha + \beta < 1$ is needed for a finite unconditional variance (covariance stationarity), and $\alpha + \beta$ near 1 means long-lived volatility shocks.
+choice*: A GARCH(1,1) with normal innovations can produce unconditional returns with fatter tails than a normal distribution.
+choice: They tell you whether the next return will be positive or negative.
+choice: They explain the economic reasons why volatility changes over time.
+hint: Think about what the model specifies: the mean, the variance, or the causes of variance.
+solution: ARCH and GARCH models describe the predictable size of movements and imply fat tails, with persistence $\alpha + \beta$ governing how long shocks last. They are statistical models of the variance, not of the direction of the return, and they do not explain why volatility changes.
