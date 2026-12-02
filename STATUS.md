@@ -202,7 +202,7 @@ if your checkout lives elsewhere.
 | Course | Title | Files | Validates | Reviewed |
 | --- | --- | --- | --- | --- |
 | C8 | Mathematical methods for economists | 13/13 | yes | yes |
-| C9 | Game theory | 13/13 | no | no |
+| C9 | Game theory | 13/13 | yes | yes |
 | C10 | Econometrics I: regression analysis | 13/13 | yes | yes |
 | C12 | Econometrics II: panel data, time series and forecasting | 13/13 | no | no |
 | C14 | Industrial organization | 13/13 | yes | yes |
@@ -216,7 +216,7 @@ if your checkout lives elsewhere.
 | C22 | Health economics | 0/13 | no | no |
 | P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | 11/13 | no | no |
 | P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 0/13 | no | no |
-| P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | 13/13 | yes | no |
+| P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | 13/13 | no | no |
 | P4 | Macroeconomic theory II: money, frictions and heterogeneity | 0/13 | no | no |
 | P5 | Econometric theory I: estimation, asymptotics and least squares | 13/13 | yes | yes |
 | P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | 0/13 | no | no |
@@ -340,3 +340,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics C8, P5 and C14 reviewed internally; ready for Codex's review; C18, C19 and C20 started
 - 2026-12-02: Economics C10 reviewed internally (9 fixes plus one follow-up); ready for Codex's review
 - 2026-12-02: Economics P3 written (0 errors); internal review running; C21 started
+- 2026-12-02: Economics C9 reviewed internally (8 fixes); ready for Codex's review; C22 started
