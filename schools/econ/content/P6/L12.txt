@@ -1,0 +1,270 @@
+@lesson
+title: High-dimensional regression and double machine learning
+summary: Derive the lasso and its coordinate-descent algorithm, explain why naive post-selection and plug-in inference fail, and use Neyman-orthogonal moments with cross-fitting to estimate a low-dimensional parameter in the presence of high-dimensional nuisance functions.
+objective: Derive the lasso optimality conditions and the soft-thresholding update, and implement coordinate descent from scratch.
+objective: State what the lasso is known to achieve (rates under sparsity and restricted eigenvalue conditions) and why shrinkage bias breaks standard inference.
+objective: Define Neyman orthogonality for the partially linear model, prove that the partialling-out score is orthogonal, and explain cross-fitting.
+objective: Compute a cross-fitted partialling-out estimate in plain Python and state the conditions for its asymptotic normality.
+reading: MIT OpenCourseWare 14.382 Econometrics (Chernozhukov): the lecture notes on high-dimensional regression, the lasso, and inference with machine learning (double or debiased machine learning); look up "lasso" and "Neyman orthogonality".
+
+@article
+Economists increasingly have more candidate controls than observations: many demographics, text features, interactions. If the number of regressors $p$ is comparable to or exceeds $n$, OLS is not defined or has enormous variance. Machine learning methods estimate flexible prediction functions, but they do not provide valid standard errors for a causal parameter. This lesson covers the key ideas that fix this: regularization for prediction, and orthogonal moments with sample splitting for inference. It is an introduction at the level of the main ideas, not a full treatment.
+
+### The lasso
+
+Given $y\in\mathbb{R}^n$ and $X$ ($n\times p$), the **lasso** (least absolute shrinkage and selection operator) solves
+$$\hat\beta(\lambda)=\arg\min_\beta\ \frac1{2n}\|y-X\beta\|_2^2+\lambda\|\beta\|_1,\qquad\lambda\ge0.$$
+The objective is convex. Its subgradient conditions (the KKT conditions) say that with residuals $r=y-X\hat\beta$ and $c_j=n^{-1}X_j'r$ (the correlation of column $j$ with the residual), $c_j=\lambda\operatorname{sign}(\hat\beta_j)$ if $\hat\beta_j\ne0$ and $|c_j|\le\lambda$ if $\hat\beta_j=0$. Variables enter the model only if their residual correlation reaches the penalty level.
+
+**One coordinate at a time.** Fix all coefficients but $\beta_j$, let $r_{(j)}=y-\sum_{k\ne j}X_k\beta_k$ and $\rho_j=n^{-1}X_j'r_{(j)}$, $q_j=n^{-1}X_j'X_j$. Then the objective as a function of $b=\beta_j$ equals, up to a constant, $\tfrac12q_jb^2-\rho_jb+\lambda|b|$, minimized by the **soft-thresholding** update
+$$\hat b=\frac{S(\rho_j,\lambda)}{q_j},\qquad S(z,\lambda)=\operatorname{sign}(z)\max(|z|-\lambda,0).$$
+*Derivation.* If $b>0$ the derivative is $q_jb-\rho_j+\lambda=0$, so $b=(\rho_j-\lambda)/q_j$, which is positive iff $\rho_j>\lambda$; symmetrically for $b<0$ iff $\rho_j<-\lambda$; otherwise zero is the minimum because the subdifferential at 0, $[-\rho_j-\lambda,-\rho_j+\lambda]$, contains zero. **Coordinate descent** cycles through $j$, updating each coordinate, until the changes vanish; for this convex problem it converges to the lasso solution. When the columns are orthonormal, $n^{-1}X'X=I$, the solution is exactly $\hat\beta_j=S(\hat\beta_j^{OLS},\lambda)$: it sets small OLS coefficients to zero and shrinks the others by $\lambda$.
+
+**What the lasso achieves (stated without proof).** If the true coefficient vector is *sparse* (only $s$ nonzero entries), the errors are sub-Gaussian with scale $\sigma$, the design satisfies a restricted eigenvalue (or compatibility) condition, and $\lambda\asymp\sigma\sqrt{\log p/n}$, then $\|\hat\beta-\beta\|_2\lesssim\sigma\sqrt{s\log p/n}$ with high probability: the cost of not knowing which $s$ variables matter is the $\log p$ factor. Selection consistency of the exact support needs stronger "beta-min" and irrepresentability conditions that often fail. The lasso estimates are biased toward zero by construction, and their distribution is not normal; "select with the lasso, then run OLS on the survivors and report the usual $t$ statistics" does not give valid inference because the selection step is random and mistakes in excluding a control with a small coefficient are not negligible.
+
+### Double (debiased) machine learning
+
+Consider the **partially linear model**
+$$Y=D\theta_0+g_0(X)+\zeta,\ \mathbb{E}[\zeta\mid D,X]=0;\qquad D=m_0(X)+V,\ \mathbb{E}[V\mid X]=0,$$
+where $\theta_0$ is the effect of interest, $X$ is high dimensional, and $g_0,m_0$ are unknown functions (**nuisance parameters**). Let $\ell_0(X)=\mathbb{E}[Y\mid X]=\theta_0m_0(X)+g_0(X)$ and $\eta=(\ell,m)$. The **partialling-out score** is
+$$\psi(W;\theta,\eta)=\big(Y-\ell(X)-\theta\,(D-m(X))\big)\,\big(D-m(X)\big),\quad W=(Y,D,X).$$
+It is the high-dimensional analog of the Frisch–Waugh–Lovell theorem: regress the residual of $Y$ on the residual of $D$.
+
+**Theorem (Neyman orthogonality).** Under the model above (with finite second moments), $\mathbb{E}\psi(W;\theta_0,\eta_0)=0$ and, for any perturbation $\Delta=(\Delta_\ell,\Delta_m)$ with finite second moments, $\frac{d}{dr}\mathbb{E}\psi(W;\theta_0,\eta_0+r\Delta)\big|_{r=0}=0$.
+
+*Proof.* At the truth, $Y-\ell_0(X)-\theta_0(D-m_0(X))=\zeta$ (since $Y-\ell_0=\theta_0V+\zeta$) and $D-m_0=V$, so $\psi=\zeta V$ and $\mathbb{E}[\zeta V]=\mathbb{E}[V\,\mathbb{E}[\zeta\mid D,X]]=0$. At $\eta_0+r\Delta$ the score is $\big(\zeta-r(\Delta_\ell(X)-\theta_0\Delta_m(X))\big)\big(V-r\Delta_m(X)\big)=\zeta V-r\zeta\Delta_m-r(\Delta_\ell-\theta_0\Delta_m)V+r^2(\Delta_\ell-\theta_0\Delta_m)\Delta_m$. Now $\mathbb{E}[\zeta\Delta_m(X)]=0$ because $\mathbb{E}[\zeta\mid X]=0$, and $\mathbb{E}[V(\Delta_\ell-\theta_0\Delta_m)(X)]=0$ because $\mathbb{E}[V\mid X]=0$. Hence the expectation equals $r^2\,\mathbb{E}[(\Delta_\ell-\theta_0\Delta_m)\Delta_m]$, whose derivative at $r=0$ is zero. $\blacksquare$
+
+So errors in estimating the nuisance functions affect the moment only at *second order*. Contrast the non-orthogonal score $(Y-\theta D-g(X))D$: perturbing $g$ by $r\Delta_g$ changes its mean by $-r\,\mathbb{E}[\Delta_g(X)D]=-r\,\mathbb{E}[\Delta_g(X)m_0(X)]\neq0$ in general, a first-order effect: if $g$ is estimated at rate $n^{-1/4}$, the bias in $\hat\theta$ is of order $n^{-1/4}$, which is much larger than the standard error $n^{-1/2}$, so the usual $t$ statistic breaks.
+
+**Cross-fitting.** Even with an orthogonal score, estimating the nuisance functions on the same observations at which the score is evaluated lets overfitting bias creep in. Split the sample into $K$ folds; for each observation, estimate $\hat\ell,\hat m$ with a learner (lasso, random forest, neural network) on the *other* folds, and form the residuals on its own fold. The estimator is
+$$\hat\theta=\frac{\sum_i\big(D_i-\hat m(X_i)\big)\big(Y_i-\hat\ell(X_i)\big)}{\sum_i\big(D_i-\hat m(X_i)\big)^2}.$$
+**Result (stated without proof).** If the learners satisfy $\|\hat\ell-\ell_0\|_{L^2}\,\|\hat m-m_0\|_{L^2}=o_p(n^{-1/2})$ (for example, each converges faster than $n^{-1/4}$), plus moment conditions and $\mathbb{E}V^2>0$, then $\sqrt n(\hat\theta-\theta_0)\to N(0,\sigma^2)$ with $\sigma^2=\mathbb{E}[V^2\zeta^2]/(\mathbb{E}V^2)^2$, estimated by the sample analog. Only the *product* of the two errors needs to be small. In applications the estimate can depend on the learner, the number of folds and the random split, so best practice reports several learners and repeated splits. Applications range from demand elasticities to treatment effects under selection on observables; credibility still rests on the identifying assumptions (here that $X$ includes all confounders), not on the algorithm.
+
+### Computation
+
+```python
+def soft_threshold(z, lam):
+    """S(z, lam) = sign(z) * max(|z| - lam, 0)."""
+    if z > lam:
+        return z - lam
+    if z < -lam:
+        return z + lam
+    return 0.0
+```
+
+In practice use glmnet in R, scikit-learn's `Lasso` and the `DoubleML` package in Python.
+
+@example
+title: The lasso with an orthonormal design
+problem: The columns of $X$ satisfy $n^{-1}X'X=I_5$ and the OLS coefficients are $(2.2,-0.35,0.8,-1.4,0.1)$. Find the lasso solution for $\lambda=0.5$.
+step: With an orthonormal design each coordinate decouples, so $\hat\beta_j=S(\hat\beta_j^{OLS},0.5)$.
+step: Apply the soft threshold: $2.2\to1.7$; $-0.35\to0$ since $|{-0.35}|<0.5$; $0.8\to0.3$; $-1.4\to-0.9$; $0.1\to0$.
+step: The lasso selects variables 1, 3 and 4 and shrinks each surviving coefficient toward zero by $\lambda=0.5$.
+answer: $\hat\beta=(1.7,\,0,\,0.3,\,-0.9,\,0)$. The shrinkage is the bias the lasso trades for lower variance and selection.
+
+@example
+title: Standard error from the orthogonal score
+problem: In a cross-fitted partialling-out analysis the residualized variables have $\widehat{\mathbb{E}}[\hat V^2]=0.8$ and $\widehat{\mathbb{E}}[\hat V^2\hat\zeta^2]=1.2$, where $\hat\zeta_i$ is the final residual $Y_i-\hat\ell(X_i)-\hat\theta\hat V_i$. With $n=400$, find the asymptotic variance of $\sqrt n(\hat\theta-\theta_0)$ and the standard error of $\hat\theta$.
+step: The asymptotic variance is $\sigma^2=\mathbb{E}[V^2\zeta^2]/(\mathbb{E}V^2)^2$, the sandwich form for the orthogonal score with Jacobian $-\mathbb{E}V^2$.
+step: $\hat\sigma^2=1.2/0.8^2=1.2/0.64=1.875$.
+step: $se(\hat\theta)=\sqrt{\hat\sigma^2/n}=\sqrt{1.875/400}\approx0.0685$.
+answer: $\hat\sigma^2=1.875$ and $se(\hat\theta)\approx0.068$.
+
+@mistakes
+- Treating the selected variables as if the model had been fixed in advance: after lasso selection the usual OLS standard errors ignore the selection step and are too optimistic.
+- Interpreting a nonzero lasso coefficient as evidence that the variable matters causally or that a dropped variable does not matter: with correlated regressors the selected set is unstable.
+- Using a non-orthogonal moment (for example, regress $Y-\hat g(X)$ on $D$) with a regularized $\hat g$: the regularization bias enters the estimate at first order.
+- Estimating nuisance functions and the score on the same observations without cross-fitting, which allows overfitting to bias the estimate unless strong complexity restrictions on the learner hold.
+
+@practice num
+prompt: The columns of $X$ have $n^{-1}X_j'X_j=2$ for the column of interest, and the partial residual correlation is $\rho_j=n^{-1}X_j'r_{(j)}=1.8$. With penalty $\lambda=0.5$, what is the coordinate-descent update for $\beta_j$ in the lasso objective $\frac1{2n}\|y-X\beta\|^2+\lambda\|\beta\|_1$? Give the number to two decimal places.
+answer: 0.65
+tol: 0.01
+check: (1.8 - 0.5) / 2
+hint: Apply $S(\rho_j,\lambda)/q_j$ with $q_j=n^{-1}X_j'X_j$.
+solution: $S(1.8,0.5)=1.3$ and $q_j=2$, so $\hat\beta_j=1.3/2=0.65$. Forgetting to divide by $q_j$ would give 1.3.
+
+@practice mc
+prompt: In the partially linear model, which of the following estimating equations for $\theta$ is Neyman orthogonal with respect to the nuisance functions?
+choice*: $\mathbb{E}\big[(Y-\ell(X)-\theta(D-m(X)))\,(D-m(X))\big]=0$, with both $Y$ and $D$ residualized on $X$.
+choice: $\mathbb{E}\big[(Y-\theta D-g(X))\,D\big]=0$, with only the outcome equation adjusted for $X$.
+choice: $\mathbb{E}\big[(Y-\theta D)\,D\big]=0$, with no adjustment for $X$.
+choice: $\mathbb{E}\big[(Y-\ell(X)-\theta D)\,D\big]=0$, residualizing only $Y$.
+hint: Orthogonality means the first derivative of the moment with respect to each nuisance function is zero at the truth.
+solution: Only the moment that residualizes both $Y$ and $D$ has zero derivative with respect to $\ell$ and $m$ (the theorem in the lesson). In the other equations, a perturbation of $g$ or $\ell$ changes the mean by terms such as $-\mathbb{E}[\Delta(X)D]=-\mathbb{E}[\Delta(X)m_0(X)]$, which is not zero in general.
+
+@practice code
+prompt: Write `lasso_cd(X, y, lam, sweeps=200)` for a list of rows `X` (each row a list of $p$ floats; no intercept) and a list `y`. Start at $\beta=0$ and run `sweeps` passes over $j=0,\dots,p-1$; in each update set $\rho_j=n^{-1}\sum_iX_{ij}(r_i+X_{ij}\beta_j)$ with $r$ the current residual, $q_j=n^{-1}\sum_iX_{ij}^2$, the new $\beta_j=S(\rho_j,\lambda)/q_j$ with the supplied `soft_threshold`, and update the residual. Return the list `beta`. (Use `while` or index loops; do not modify a list while iterating over it.)
+starter:
+```python
+def soft_threshold(z, lam):
+    if z > lam:
+        return z - lam
+    if z < -lam:
+        return z + lam
+    return 0.0
+
+
+def lasso_cd(X, y, lam, sweeps=200):
+    pass
+```
+tests:
+```python
+X = [[1.0, 0.5], [2.0, 1.5], [-1.0, 0.0], [0.0, -1.0], [1.5, 1.0],
+     [-0.5, -0.5], [0.5, 1.0], [-1.5, -1.5]]
+y = [2.0, 4.5, -1.0, -1.5, 3.5, -1.0, 2.0, -3.5]
+b = lasso_cd(X, y, 0.0)
+assert abs(b[0] - 1.1666666666666667) < 1e-6
+assert abs(b[1] - 1.3958333333333333) < 1e-6
+b = lasso_cd(X, y, 1.0)
+assert abs(b[0] - 1.1666666666666676) < 1e-6
+assert abs(b[1] - 0.3958333333333326) < 1e-6
+b = lasso_cd(X, y, 2.0)
+assert abs(b[0] - 0.7272727272727273) < 1e-6 and b[1] == 0.0
+# orthonormal design: the solution is soft-thresholded OLS
+Xo = [[1, 1, 1], [1, -1, 1], [1, 1, -1], [1, -1, -1]]
+yo = [3.0, 1.0, 0.5, -1.5]
+b = lasso_cd(Xo, yo, 0.5)
+assert all(abs(u - v) < 1e-9 for u, v in zip(b, [0.25, 0.5, 0.75]))
+```
+model:
+```python
+def soft_threshold(z, lam):
+    if z > lam:
+        return z - lam
+    if z < -lam:
+        return z + lam
+    return 0.0
+
+
+def lasso_cd(X, y, lam, sweeps=200):
+    """Lasso by cyclic coordinate descent."""
+    n, p = len(y), len(X[0])
+    beta = [0.0] * p
+    r = list(y)
+    for _ in range(sweeps):
+        for j in range(p):
+            col = [row[j] for row in X]
+            q = sum(a * a for a in col) / n
+            rho = sum(a * (e + a * beta[j]) for a, e in zip(col, r)) / n
+            new = soft_threshold(rho, lam) / q
+            r = [e - a * (new - beta[j]) for a, e in zip(col, r)]
+            beta[j] = new
+    return beta
+```
+hint: Keep the residual vector up to date: when $\beta_j$ changes by $\delta$, each residual changes by $-X_{ij}\delta$.
+hint: The partial correlation $\rho_j$ uses the residual with the contribution of $\beta_j$ added back, $r_i+X_{ij}\beta_j$.
+solution: With $\lambda=0$ coordinate descent converges to OLS; as $\lambda$ rises, coefficients shrink and then vanish (at $\lambda=2$ the second regressor drops out and the first coefficient changes because the residual now contains the second variable's effect). The orthonormal test confirms the closed form $S(\hat\beta^{OLS},\lambda)$ with OLS coefficients $(0.75,1,1.25)$ shrunk by $0.5$ to $(0.25,0.5,0.75)$.
+
+@practice code
+prompt: Write `dml_plr(y, d, x, folds)` for lists `y`, `d` (treatment) and `x` (one covariate), all of length $n$, and a list `folds` of fold labels (integers). For each fold $k$, fit simple linear regressions (OLS with an intercept) of `d` on `x` and of `y` on `x` using only the observations *not* in fold $k$, and predict $\hat m(x_i)$ and $\hat\ell(x_i)$ for the observations in fold $k$. Return $\hat\theta=\sum_i(d_i-\hat m_i)(y_i-\hat\ell_i)\big/\sum_i(d_i-\hat m_i)^2$ over all observations.
+starter:
+```python
+def dml_plr(y, d, x, folds):
+    pass
+```
+tests:
+```python
+x = [0.2, 0.9, 1.4, 0.5, 1.8, 1.1, 0.3, 1.6, 0.8, 1.3, 0.6, 1.9]
+d = [0.5, 1.6, 1.9, 1.2, 2.9, 1.4, 0.4, 2.2, 1.9, 1.5, 1.3, 3.1]
+y = [1.9, 4.2, 5.3, 3.1, 7.0, 4.4, 1.8, 6.1, 4.5, 4.9, 3.2, 7.7]
+assert abs(dml_plr(y, d, x, [0, 1, 2] * 4) - 1.044840622570976) < 1e-9
+assert abs(dml_plr(y, d, x, [0, 1] * 6) - 0.9220993789415456) < 1e-9
+# exact recovery when y = 2 d + linear function of x
+y2 = [2 * a + 3 + 1.5 * b for a, b in zip(d, x)]
+assert abs(dml_plr(y2, d, x, [0, 1, 2] * 4) - 2.0) < 1e-9
+```
+model:
+```python
+def _ols(x, y):
+    n = len(x)
+    mx, my = sum(x) / n, sum(y) / n
+    b = (sum((a - mx) * (c - my) for a, c in zip(x, y))
+         / sum((a - mx) ** 2 for a in x))
+    return my - b * mx, b
+
+
+def dml_plr(y, d, x, folds):
+    """Cross-fitted partialling-out estimate of the effect of d on y."""
+    num = den = 0.0
+    for k in sorted(set(folds)):
+        train = [i for i in range(len(y)) if folds[i] != k]
+        test = [i for i in range(len(y)) if folds[i] == k]
+        a1, b1 = _ols([x[i] for i in train], [d[i] for i in train])
+        a2, b2 = _ols([x[i] for i in train], [y[i] for i in train])
+        for i in test:
+            v = d[i] - (a1 + b1 * x[i])
+            u = y[i] - (a2 + b2 * x[i])
+            num += v * u
+            den += v * v
+    return num / den
+```
+hint: Write a small helper for simple OLS with an intercept, and loop over the distinct fold labels.
+hint: Fit each nuisance regression on the observations outside the fold and predict only inside the fold.
+solution: This is double machine learning with a deliberately simple learner (a line in $x$) so that it runs from scratch; any regression method could replace the helper. The exact-recovery test works because OLS is linear: the fit of $2d+3+1.5x$ on $x$ equals twice the fit of $d$ on $x$ plus $3+1.5x$, so $y-\hat\ell=2(d-\hat m)$ exactly. Fitting the nuisance regressions on the whole sample, including the fold being predicted, gives different numbers and fails the first two tests.
+
+@practice self
+prompt: In the partially linear model $Y=D\theta_0+g_0(X)+\zeta$, $D=m_0(X)+V$ with $\mathbb{E}[\zeta\mid D,X]=0$ and $\mathbb{E}[V\mid X]=0$, consider the non-orthogonal score $\psi_N(W;\theta,g)=(Y-\theta D-g(X))D$. (a) Show $\mathbb{E}\psi_N(W;\theta_0,g_0)=0$. (b) Compute the directional derivative of $\mathbb{E}\psi_N(W;\theta_0,g_0+r\Delta)$ at $r=0$ and show it is nonzero unless $\mathbb{E}[\Delta(X)m_0(X)]=0$. (c) Suppose $\hat g$ converges to $g_0$ at rate $n^{-1/4}$ in a way that makes the derivative of order $n^{-1/4}$. Explain what this does to $\sqrt n(\hat\theta-\theta_0)$ for the estimator based on $\psi_N$ and for the orthogonal score, whose nuisance sensitivity is second order.
+hint: In (a), $Y-\theta_0D-g_0(X)=\zeta$; in (b) the perturbation enters as $-r\Delta(X)D$.
+hint: In (c), $\sqrt n$ times a first-order bias of order $n^{-1/4}$ diverges; $\sqrt n$ times a second-order term of order $n^{-1/4}\cdot n^{-1/4}$ does not.
+solution: (a) $\psi_N(W;\theta_0,g_0)=\zeta D$ and $\mathbb{E}[\zeta D]=\mathbb{E}[D\,\mathbb{E}[\zeta\mid D,X]]=0$. (b) $\mathbb{E}\psi_N(W;\theta_0,g_0+r\Delta)=\mathbb{E}[\zeta D]-r\mathbb{E}[\Delta(X)D]=-r\,\mathbb{E}[\Delta(X)(m_0(X)+V)]=-r\,\mathbb{E}[\Delta(X)m_0(X)]$, using $\mathbb{E}[V\mid X]=0$. The derivative at $r=0$ is $-\mathbb{E}[\Delta(X)m_0(X)]$, nonzero unless $\Delta$ is orthogonal to $m_0$. $\blacksquare$ (c) Linearizing the estimator, $\sqrt n(\hat\theta-\theta_0)\approx-(\mathbb{E}[D^2])^{-1}\big[n^{-1/2}\sum\psi_N(W_i;\theta_0,g_0)+\sqrt n\cdot\text{(first-order term)}\big]$. With $\hat g-g_0$ of order $n^{-1/4}$ the first-order term is of order $n^{-1/4}$ and $\sqrt n\cdot n^{-1/4}=n^{1/4}\to\infty$: the estimator is not $\sqrt n$-consistent and the usual confidence intervals are invalid. For the orthogonal score the nuisance effect is a product of the two errors, $O(n^{-1/4}\cdot n^{-1/4})=O(n^{-1/2})$, so after multiplying by $\sqrt n$ it is $O(1)$, and with cross-fitting (which also removes the overfitting remainder) it is $o_p(1)$ under the rate condition $\|\hat\ell-\ell_0\|\,\|\hat m-m_0\|=o(n^{-1/2})$, leaving a normal limit.
+rubric: Part (a): shows the score at the truth is $\zeta D$ and uses the conditional mean restriction.
+rubric: Part (b): computes the derivative as $-\mathbb{E}[\Delta m_0]$ and explains using $\mathbb{E}[V\mid X]=0$.
+rubric: Part (c): contrasts first-order bias (diverges at $n^{1/4}$) with the second-order product, linking it to the rate condition and the role of cross-fitting.
+
+@quiz num
+prompt: The columns of $X$ are orthonormal in the sense $n^{-1}X'X=I_4$, the OLS coefficients are $(3.0,\,-0.4,\,1.2,\,0.2)$ and the lasso penalty is $\lambda=0.5$. What is the $\ell_1$ norm $\sum_j|\hat\beta_j|$ of the lasso solution?
+answer: 3.2
+tol: 0.001
+check: sum(max(abs(z) - 0.5, 0) for z in [3.0, -0.4, 1.2, 0.2])
+hint: Soft-threshold each OLS coefficient at $0.5$.
+solution: The thresholded values are $2.5$, $0$, $0.7$ and $0$, whose absolute values sum to $3.2$.
+
+@quiz ms
+prompt: Which of the following statements about the lasso and double machine learning are correct? Select all that apply.
+choice*: Lasso coefficient estimates are shrunk toward zero, so they are biased, and their sampling distribution is not normal.
+choice*: With a Neyman-orthogonal score, first-order errors in estimating the nuisance functions do not affect the moment condition at the truth.
+choice*: Cross-fitting estimates the nuisance functions on data other than the observations on which the score is evaluated.
+choice: Double machine learning requires the nuisance functions to be linear in $X$.
+choice: After a lasso selects variables, the OLS standard errors on the selected variables are valid because the selection is data driven and therefore optimal.
+hint: Recall the role of regularization, orthogonality and sample splitting.
+solution: The first three describe the method. DML allows flexible nonlinear learners; it needs only that their errors multiply to $o(n^{-1/2})$. Standard errors that ignore the selection step are not valid.
+
+@quiz code
+prompt: Write `lasso_kkt_ok(X, y, beta, lam, tol=1e-6)` for a list of rows `X`, a list `y`, a list `beta` and a penalty `lam`. Compute residuals $r=y-X\beta$ and $c_j=n^{-1}\sum_iX_{ij}r_i$. Return `True` if for every $j$ either $\beta_j\neq0$ (exactly, in floating point) and $|c_j-\lambda\operatorname{sign}(\beta_j)|\le tol$, or $\beta_j=0$ and $|c_j|\le\lambda+tol$; otherwise `False`.
+starter:
+```python
+def lasso_kkt_ok(X, y, beta, lam, tol=1e-6):
+    pass
+```
+tests:
+```python
+X = [[1.0, 0.5], [2.0, 1.5], [-1.0, 0.0], [0.0, -1.0], [1.5, 1.0],
+     [-0.5, -0.5], [0.5, 1.0], [-1.5, -1.5]]
+y = [2.0, 4.5, -1.0, -1.5, 3.5, -1.0, 2.0, -3.5]
+assert lasso_kkt_ok(X, y, [1.1666666666666676, 0.3958333333333326], 1.0)
+assert lasso_kkt_ok(X, y, [0.7272727272727273, 0.0], 2.0)
+assert not lasso_kkt_ok(X, y, [1.1666666666666667, 1.3958333333333333],
+                        1.0)                 # OLS fit is not the lasso
+assert not lasso_kkt_ok(X, y, [0.0, 0.0], 1.0)   # zero violates |c| <= lam
+assert lasso_kkt_ok(X, y, [0.0, 0.0], 10.0)      # large penalty: all zero
+```
+model:
+```python
+def lasso_kkt_ok(X, y, beta, lam, tol=1e-6):
+    """Check the lasso optimality (KKT) conditions."""
+    n, p = len(y), len(beta)
+    r = [yi - sum(a * b for a, b in zip(row, beta)) for row, yi in zip(X, y)]
+    for j in range(p):
+        c = sum(row[j] * e for row, e in zip(X, r)) / n
+        if beta[j] != 0:
+            sign = 1.0 if beta[j] > 0 else -1.0
+            if abs(c - lam * sign) > tol:
+                return False
+        elif abs(c) > lam + tol:
+            return False
+    return True
+```
+hint: Compute the residual vector once, then the correlation $c_j$ of each column with it.
+hint: For a nonzero coefficient the correlation must equal $\lambda$ times its sign; for a zero coefficient it must lie in $[-\lambda,\lambda]$.
+solution: The KKT conditions certify optimality of a candidate for the convex lasso problem. The OLS solution fails at $\lambda=1$ because its residual correlations are zero, not $\pm\lambda$; the zero vector fails because the correlations of the columns with $y$ exceed $\lambda=1$; and a large penalty makes zero optimal.

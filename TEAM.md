@@ -64,7 +64,7 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 | P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | P4 | Macroeconomic theory II: money, frictions and heterogeneity | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | P5 | Econometric theory I: estimation, asymptotics and least squares | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
-| P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | Claude | Codex | being written (Dec 2) |
+| P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | Claude | Codex | written (Dec 2); internal review running |
 | P7 | Research apprenticeship and qualifying exams | Claude | Grok | written and reviewed internally (Dec 2); ready for Grok review |
 
 Course notes for every writer are in `schools/econ/work/WRITERS.md` (for example: regressors as rows with an explicit intercept column, panel data as (unit, period, y, x) tuples, payoff tables with the row player first, and no current statistics as facts). The example lesson `schools/econ/toolkit/example_econ_lesson.txt` is a format sample: never copy its examples, data or items.

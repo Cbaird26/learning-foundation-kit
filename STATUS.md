@@ -219,7 +219,7 @@ if your checkout lives elsewhere.
 | P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | 13/13 | yes | yes |
 | P4 | Macroeconomic theory II: money, frictions and heterogeneity | 13/13 | yes | yes |
 | P5 | Econometric theory I: estimation, asymptotics and least squares | 13/13 | yes | yes |
-| P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | 3/13 | no | no |
+| P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | 13/13 | yes | no |
 | P7 | Research apprenticeship and qualifying exams | 13/13 | yes | yes |
 <!-- /econ-course-table -->
 
@@ -364,3 +364,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics P4 reviewed internally; ready for Codex's review. Route test of the reviewed new courses: no page or math errors; two over-wide formulas fixed
 - 2026-12-02: Economics P2 reviewed internally (21 fixes plus a follow-up); ready for Codex's review. Only P6 remains (being written)
 - 2026-12-02: Economics exam test: all 65 ready courses' finals scored 100 percent with the answer key in the built page; privacy scan clean
+- 2026-12-02: Economics P6 written (0 errors); internal review running (the last of the 20)

@@ -1,0 +1,261 @@
+@lesson
+title: Dynamic panels and the Arellano–Bond estimator
+summary: Show why fixed effects is biased when the lagged dependent variable is a regressor (Nickell bias), prove the validity of the Arellano–Bond moment conditions, and compute dynamic-panel estimators from scratch.
+objective: Derive the source and sign of the Nickell bias and the probability limit of OLS in first differences.
+objective: State the assumptions under which lagged levels are valid instruments for differenced lags and prove the Arellano–Bond moment conditions.
+objective: Count the moment conditions, describe the two-step GMM estimator, the Sargan–Hansen test and the serial-correlation tests, and note when instruments are weak.
+objective: Simulate a dynamic panel from supplied draws and compute the fixed-effects and Anderson–Hsiao estimators in plain Python.
+reading: MIT OpenCourseWare 14.382 Econometrics (Chernozhukov): the lecture notes on panel data and dynamic panel models; look up "dynamic panel data" and the Arellano–Bond estimator.
+
+@article
+Many questions are dynamic: does past employment raise future employment? Does a firm's past investment predict its present investment? The natural model puts the lagged outcome on the right-hand side:
+$$y_{it}=\rho\,y_{i,t-1}+\alpha_i+u_{it},\qquad t=1,\dots,T,$$
+observing $y_{i0},y_{i1},\dots,y_{iT}$ for $N$ units (regressors $x_{it}'\beta$ can be added). Lesson 7's strict exogeneity fails: $y_{i,t}$ depends on $u_{it}$, so it is correlated with the error of every later period, and the within estimator's key step $\mathbb{E}[\ddot u_{it}\mid X]=0$ breaks down. Throughout, $|\rho|<1$, $u_{it}$ is serially uncorrelated with variance $\sigma^2$ and uncorrelated with $\alpha_i$ and $y_{i0}$, and $N\to\infty$ with $T$ fixed.
+
+### Nickell bias
+
+The within estimator regresses $\ddot y_{it}$ on $\ddot y_{i,t-1}$, where $\ddot y_{i,t-1}=y_{i,t-1}-\bar y_{i,-1}$ and $\bar y_{i,-1}=T^{-1}\sum_{s=0}^{T-1}y_{is}$, and $\ddot u_{it}=u_{it}-\bar u_i$. Since $y_{i,t-1}$ is uncorrelated with $u_{it}$,
+$$\sum_{t=1}^T\mathbb{E}[\ddot y_{i,t-1}\ddot u_{it}]=-\sum_t\mathbb{E}[y_{i,t-1}\bar u_i]-\sum_t\mathbb{E}[\bar y_{i,-1}u_{it}]+T\,\mathbb{E}[\bar y_{i,-1}\bar u_i]=-T\,\mathbb{E}[\bar y_{i,-1}\bar u_i],$$
+because the first two sums each equal $T\mathbb{E}[\bar y_{i,-1}\bar u_i]$. With $y_{is}=\rho^sy_{i0}+\sum_{j\le s}\rho^{s-j}(\alpha_i+u_{ij})$ we have $\operatorname{Cov}(y_{is},u_{it})=\rho^{s-t}\sigma^2$ for $1\le t\le s$ and zero otherwise, so
+$$\operatorname{plim}\frac1{NT}\sum_{i,t}\ddot y_{i,t-1}\ddot u_{it}=-\frac{\sigma^2}{T^2(1-\rho)}\Big[(T-1)-\frac{\rho(1-\rho^{T-1})}{1-\rho}\Big]<0 .$$
+The numerator of $\hat\rho_{FE}-\rho$ does not vanish as $N\to\infty$ unless $T\to\infty$: $\hat\rho_{FE}$ is inconsistent and biased *downward*. Nickell (1981) derived the full limit (stated here without proof):
+$$\operatorname{plim}_{N\to\infty}(\hat\rho_{FE}-\rho)=-\frac{1+\rho}{T-1}\,\frac{1-\frac{1-\rho^T}{T(1-\rho)}}{1-\frac{2\rho}{(1-\rho)(T-1)}\Big(1-\frac{1-\rho^T}{T(1-\rho)}\Big)},$$
+which is approximately $-(1+\rho)/(T-1)$ and vanishes only as $T\to\infty$. For $\rho=0.5$ and $T=5$ it is about $-0.33$. Pooled OLS, which leaves $\alpha_i$ in the error, is biased *upward*, since $y_{i,t-1}$ contains $\alpha_i$. A consistent estimate should therefore lie between the FE and pooled OLS estimates, a useful informal check.
+
+### First differences and instruments
+
+Differencing removes $\alpha_i$: $\Delta y_{it}=\rho\Delta y_{i,t-1}+\Delta u_{it}$, for $t=2,\dots,T$. OLS fails because $\operatorname{Cov}(\Delta y_{i,t-1},\Delta u_{it})=-\operatorname{Cov}(y_{i,t-1},u_{i,t-1})=-\sigma^2$; under stationarity $\operatorname{Var}(\Delta y_{i,t-1})=2\sigma^2/(1+\rho)$, so $\operatorname{plim}\hat\rho_{FD}=\rho-(1+\rho)/2=(\rho-1)/2$, far below $\rho$.
+
+**Theorem (moment conditions).** Assume $y_{it}=\rho y_{i,t-1}+\alpha_i+u_{it}$ with $\mathbb{E}[u_{it}]=0$, $\mathbb{E}[u_{it}u_{is}]=0$ for $t\neq s$, $\mathbb{E}[u_{it}\alpha_i]=0$ and $\mathbb{E}[u_{it}y_{i0}]=0$ for $t\ge1$. Then $\mathbb{E}[y_{i,t-s}\,\Delta u_{it}]=0$ for all $s\ge2$ and $t=2,\dots,T$.
+
+*Proof.* By recursion $y_{i,t-s}$ is a linear combination of $y_{i0}$, $\alpha_i$ and $u_{i1},\dots,u_{i,t-s}$. For $s\ge2$ the largest index is $t-s\le t-2<t-1<t$, so $y_{i,t-s}$ is uncorrelated with $u_{it}$ and $u_{i,t-1}$ by the assumptions, and hence with $\Delta u_{it}=u_{it}-u_{i,t-1}$. $\blacksquare$
+
+The **Anderson–Hsiao** estimator uses $y_{i,t-2}$ as the single instrument for $\Delta y_{i,t-1}$: $\hat\rho_{AH}=\sum_{i,t}y_{i,t-2}\Delta y_{it}/\sum_{i,t}y_{i,t-2}\Delta y_{i,t-1}$, $t=2,\dots,T$. It is consistent but inefficient. The **Arellano–Bond (1991)** estimator uses *all* valid lags: at $t$ the instruments are $y_{i0},\dots,y_{i,t-2}$, so there are $\sum_{t=2}^T(t-1)=T(T-1)/2$ moment conditions in total. Stack the instruments in a block-diagonal matrix $Z_i$ and estimate by GMM (Lesson 4) with $g_i(\rho)=Z_i'\Delta u_i(\rho)$. The one-step weight is $\big(\sum_iZ_i'HZ_i\big)^{-1}$ with $H$ the matrix with 2 on the diagonal and $-1$ on the first off-diagonals (the covariance structure of differenced serially uncorrelated errors), and the two-step weight uses $\big(\sum_iZ_i'\Delta\hat u_i\Delta\hat u_i'Z_i\big)^{-1}$. Standard errors from the two-step estimator are known to be too small in small samples, and a finite-sample correction is standard.
+
+**Specification tests.** (1) The Sargan–Hansen $J$ test (Lesson 4) tests the overidentifying restrictions. (2) Differenced errors are mechanically correlated at lag one, since $\Delta u_{it}$ and $\Delta u_{i,t-1}$ share $u_{i,t-1}$, so one tests for *absence of second-order* serial correlation in $\Delta\hat u_{it}$ (the AR(2) test); a rejection means the lag-two instruments are invalid. With many periods the instrument count grows quadratically and many instruments overfit and weaken the $J$ test, so analysts limit the number of lags used.
+
+**Weak instruments and system GMM.** When $\rho$ is close to one, or $\operatorname{Var}(\alpha_i)$ is large relative to $\sigma^2$, lagged levels are weak instruments for differences (Lesson 3), and the estimators are biased toward the FD OLS value. Arellano and Bover (1995) and Blundell and Bond (1998) add the level equation instrumented with lagged differences, valid if the initial condition satisfies a mean-stationarity restriction; the resulting **system GMM** is more precise but rests on an additional, untestable-in-part assumption. Simulation studies show system GMM often improves on difference GMM for persistent series, but results depend on the design.
+
+### Computation
+
+```python
+def first_differences(series):
+    """Differences of a time-ordered list: [y1-y0, y2-y1, ...]."""
+    return [b - a for a, b in zip(series, series[1:])]
+```
+
+In Stata the commands are `xtabond` and `xtdpdsys`; in R, the plm package's `pgmm`; in Python, `linearmodels`' difference/system GMM or the code below.
+
+@example
+title: The size of the Nickell bias
+problem: A dynamic panel has $\rho=0.7$ and $T=8$. Use Nickell's formula to find the probability limit of the within estimator and compare it with the probability limit of OLS on first differences.
+step: Compute the common term $c=1-\dfrac{1-\rho^T}{T(1-\rho)}=1-\dfrac{1-0.05765}{8\cdot0.3}=1-0.39264=0.60736$.
+step: Numerator: $-\dfrac{1+\rho}{T-1}c=-\dfrac{1.7}{7}\cdot0.60736=-0.14750$. Denominator: $1-\dfrac{2\rho}{(1-\rho)(T-1)}c=1-\dfrac{1.4}{0.3\cdot7}\cdot0.60736=1-0.40491=0.59509$.
+step: The bias is $-0.14750/0.59509\approx-0.248$, so $\operatorname{plim}\hat\rho_{FE}\approx0.452$ even with $T=8$ and infinite $N$.
+step: First-difference OLS: $\operatorname{plim}\hat\rho_{FD}=(\rho-1)/2=-0.15$, an even larger downward bias. Anderson–Hsiao and Arellano–Bond are consistent for $\rho=0.7$.
+answer: Within estimator: about $0.452$ (bias $\approx-0.248$); first-difference OLS: $-0.15$; consistent estimators are needed.
+
+@example
+title: Counting Arellano–Bond moments
+problem: A panel has $y_{i0},\dots,y_{i5}$ ($T=5$) and the model has one parameter $\rho$. Count the Arellano–Bond moment conditions using all available lags of $y$ in levels, give the degrees of freedom of the $J$ test, and say what happens to the count at $T=10$.
+step: The differenced equation at $t$ uses instruments $y_{i0},\dots,y_{i,t-2}$, that is $t-1$ of them, for $t=2,\dots,5$: $1+2+3+4=10$ moments.
+step: With one parameter, $J\sim\chi^2_{10-1}=\chi^2_9$ asymptotically if the moments are valid.
+step: At $T=10$ the count is $T(T-1)/2=45$. A rule of thumb in applied work is to restrict the instrument set (for example to a few lags) to avoid overfitting.
+answer: 10 moment conditions and $\chi^2_9$ for $T=5$; 45 conditions at $T=10$, which is why instrument counts are limited.
+
+@mistakes
+- Using fixed effects in a short panel with a lagged dependent variable and calling the estimate consistent: the bias is of order $1/T$, not zero.
+- Using $y_{i,t-1}$ (not $y_{i,t-2}$) as the instrument for $\Delta y_{i,t-1}$: $y_{i,t-1}$ is correlated with $u_{i,t-1}$, which enters $\Delta u_{it}$.
+- Interpreting a rejection in the first-order serial correlation test of differenced errors as a problem: it is expected by construction; the test that matters is second order.
+- Using all lags as instruments for long panels without checking the instrument count: many instruments bias the estimator toward the FD OLS value and make the $J$ test uninformative.
+
+@practice num
+prompt: In a dynamic panel the process is stationary, $y_{it}=\rho y_{i,t-1}+\alpha_i+u_{it}$ with $\rho=0.8$, $\operatorname{Var}(u_{it})=2$, and $u_{it}$ serially uncorrelated and uncorrelated with the initial condition and $\alpha_i$. OLS in first differences, $\Delta y_{it}$ on $\Delta y_{i,t-1}$, converges to what value? Give the probability limit to two decimal places.
+answer: -0.10
+tol: 0.01
+check: 0.8 + (-2.0) / (2 * 2.0 / (1 + 0.8))
+hint: The probability limit is $\rho+\operatorname{Cov}(\Delta y_{i,t-1},\Delta u_{it})/\operatorname{Var}(\Delta y_{i,t-1})$.
+hint: $\operatorname{Cov}(\Delta y_{i,t-1},\Delta u_{it})=-\operatorname{Var}(u)=-2$ and $\operatorname{Var}(\Delta y)=2\sigma^2/(1+\rho)$.
+solution: $\operatorname{Var}(\Delta y_{i,t-1})=2\cdot2/1.8=2.222$ and the covariance is $-2$, so the limit is $0.8-2/2.222=0.8-0.9=-0.10$. In general it is $(\rho-1)/2$, independent of $\sigma^2$: with $\rho=0.8$ it is $-0.1$.
+
+@practice mc
+prompt: In $\Delta y_{it}=\rho\Delta y_{i,t-1}+\Delta u_{it}$ with serially uncorrelated $u_{it}$ (uncorrelated with $\alpha_i$ and $y_{i0}$), which variable is a valid instrument for $\Delta y_{i,t-1}$ for $t\ge2$?
+choice*: The level $y_{i,t-2}$.
+choice: The level $y_{i,t-1}$.
+choice: The difference $\Delta y_{i,t-1}$ itself.
+choice: The unit mean $\bar y_i$ over all periods $0,\dots,T$.
+hint: A valid instrument must be uncorrelated with $\Delta u_{it}=u_{it}-u_{i,t-1}$ and correlated with $\Delta y_{i,t-1}$.
+solution: $y_{i,t-2}$ depends on $u_{i1},\dots,u_{i,t-2}$ only, so it is uncorrelated with $u_{it}$ and $u_{i,t-1}$, and it is correlated with $\Delta y_{i,t-1}$ when $\rho\neq1$. The level $y_{i,t-1}$ is correlated with $u_{i,t-1}$; $\Delta y_{i,t-1}$ is the endogenous regressor itself; and $\bar y_i$ includes $y_{it}$, which depends on $u_{it}$.
+
+@practice code
+prompt: A panel is a list of lists: `panel[i]` is `[y0, y1, ..., yT]` for unit `i`. Write `fe_rho(panel)` returning the within (fixed-effects) estimate of $\rho$ in $y_{it}=\rho y_{i,t-1}+\alpha_i+u_{it}$: for each unit, take the lag series $(y_0,\dots,y_{T-1})$ and the current series $(y_1,\dots,y_T)$, subtract each series' own unit mean, and return $\sum\ddot y_{lag}\ddot y_{cur}/\sum\ddot y_{lag}^2$ over all units and times.
+starter:
+```python
+def fe_rho(panel):
+    pass
+```
+tests:
+```python
+import math
+P2 = [[1.0, 2.0, 4.0, 5.0, 7.0], [3.0, 2.0, 3.0, 3.5, 3.0]]
+assert abs(fe_rho(P2) - 0.9776536312849162) < 1e-9
+
+
+def nm(seed, n):
+    s, out = seed, []
+    for _ in range(n):
+        t = 0.0
+        for _ in range(6):
+            s = (1103515245 * s + 12345) % 2 ** 31
+            t += s / 2 ** 31
+        out.append((t - 3) * 2 ** 0.5)
+    return out
+
+
+# simulated panel with rho = 0.5, alpha_i ~ N(0,1), stationary start
+rho, N, T = 0.5, 150, 5
+a = nm(7, N)
+e0 = nm(8, N)
+panel = []
+for i in range(N):
+    u = nm(17 + i, T)
+    y = [a[i] / (1 - rho) + e0[i] / math.sqrt(1 - rho ** 2)]
+    for t in range(T):
+        y.append(rho * y[-1] + a[i] + u[t])
+    panel.append(y)
+est = fe_rho(panel)
+assert abs(est - 0.1887109612239905) < 1e-9
+assert est < 0.35      # Nickell bias: far below the true value 0.5
+```
+model:
+```python
+def fe_rho(panel):
+    """Within estimator of the autoregressive coefficient."""
+    num = den = 0.0
+    for y in panel:
+        lag, cur = y[:-1], y[1:]
+        ml = sum(lag) / len(lag)
+        mc = sum(cur) / len(cur)
+        num += sum((p - ml) * (q - mc) for p, q in zip(lag, cur))
+        den += sum((p - ml) ** 2 for p in lag)
+    return num / den
+```
+hint: The lag series drops the last observation of the unit and the current series drops the first.
+hint: Demean each of the two series by its own mean over the $T$ pairs, not by the mean of all $T+1$ observations.
+solution: The estimator is the within slope of the current value on the lagged value. The first test is a two-unit hand-checkable panel, and the simulation shows the Nickell bias: with $\rho=0.5$ and $T=5$ the estimate is about $0.19$, near the theoretical limit $0.5-0.33$. Demeaning both series by the mean of all $T+1$ observations is a typical wrong answer that changes the numbers.
+
+@practice code
+prompt: With the same representation (`panel[i] = [y0, y1, ..., yT]`), write `anderson_hsiao(panel)` returning $\hat\rho_{AH}=\sum_i\sum_{t=2}^Ty_{i,t-2}\,\Delta y_{it}\Big/\sum_i\sum_{t=2}^Ty_{i,t-2}\,\Delta y_{i,t-1}$, where $\Delta y_{it}=y_{it}-y_{i,t-1}$. The instrument for $\Delta y_{i,t-1}$ is the level $y_{i,t-2}$, and each unit must have at least three observations.
+starter:
+```python
+def anderson_hsiao(panel):
+    pass
+```
+tests:
+```python
+import math
+P2 = [[1.0, 2.0, 4.0, 5.0, 7.0], [3.0, 2.0, 3.0, 3.5, 3.0]]
+assert abs(anderson_hsiao(P2) - 1.5263157894736843) < 1e-9
+assert abs(anderson_hsiao([[1.0, 2.0, 5.0]]) - 3.0) < 1e-9
+
+
+def nm(seed, n):
+    s, out = seed, []
+    for _ in range(n):
+        t = 0.0
+        for _ in range(6):
+            s = (1103515245 * s + 12345) % 2 ** 31
+            t += s / 2 ** 31
+        out.append((t - 3) * 2 ** 0.5)
+    return out
+
+
+rho, N, T = 0.5, 150, 5
+a = nm(7, N)
+e0 = nm(8, N)
+panel = []
+for i in range(N):
+    u = nm(17 + i, T)
+    y = [a[i] / (1 - rho) + e0[i] / math.sqrt(1 - rho ** 2)]
+    for t in range(T):
+        y.append(rho * y[-1] + a[i] + u[t])
+    panel.append(y)
+est = anderson_hsiao(panel)
+assert abs(est - 0.5385851263574057) < 1e-9
+assert abs(est - 0.5) < 0.25
+```
+model:
+```python
+def anderson_hsiao(panel):
+    """IV estimate of rho in first differences with y_{t-2} as instrument."""
+    num = den = 0.0
+    for y in panel:
+        for t in range(2, len(y)):
+            num += y[t - 2] * (y[t] - y[t - 1])
+            den += y[t - 2] * (y[t - 1] - y[t - 2])
+    return num / den
+```
+hint: For each unit loop over $t=2,\dots,T$ and accumulate the two sums.
+hint: Both sums use $y_{t-2}$ as the multiplier; the numerator has $\Delta y_t$ and the denominator has $\Delta y_{t-1}$.
+solution: Anderson–Hsiao is the just-identified IV estimator in the differenced equation. With one unit of three observations, $y=(1,2,5)$, only $t=2$ contributes: the numerator is $y_0(y_2-y_1)=3$ and the denominator is $y_0(y_1-y_0)=1$, so the estimate is 3. In the simulation it is near the true $0.5$ while FE is badly biased, which is the point of the instrument.
+
+@practice self
+prompt: Consider $y_{it}=\rho y_{i,t-1}+\alpha_i+u_{it}$, $t=1,\dots,T$ with $|\rho|<1$, $u_{it}$ iid with variance $\sigma^2$, independent of $\alpha_i$ and the initial value $y_{i0}$. (a) Prove that $\sum_{t=1}^T\mathbb{E}[\ddot y_{i,t-1}\ddot u_{it}]=-T\,\mathbb{E}[\bar y_{i,-1}\bar u_i]$ where $\bar y_{i,-1}=T^{-1}\sum_{s=0}^{T-1}y_{is}$ and $\bar u_i=T^{-1}\sum_{t=1}^Tu_{it}$. (b) For $T=2$ evaluate it and show that the numerator of the within estimator's bias does not vanish as $N\to\infty$. (c) Explain why the same argument shows the within estimator is unbiased if all regressors are strictly exogenous.
+hint: Expand the product $(y_{i,t-1}-\bar y_{i,-1})(u_{it}-\bar u_i)$ and sum over $t$.
+hint: Use $\mathbb{E}[y_{i,t-1}u_{it}]=0$ and $\operatorname{Cov}(y_{is},u_{it})=\rho^{s-t}\sigma^2$ for $s\ge t$.
+solution: (a) $\sum_t(y_{i,t-1}-\bar y_{i,-1})(u_{it}-\bar u_i)=\sum_ty_{i,t-1}u_{it}-\bar u_i\sum_ty_{i,t-1}-\bar y_{i,-1}\sum_tu_{it}+T\bar y_{i,-1}\bar u_i=\sum_ty_{i,t-1}u_{it}-T\bar u_i\bar y_{i,-1}-T\bar y_{i,-1}\bar u_i+T\bar y_{i,-1}\bar u_i$. Taking expectations, $\mathbb{E}[y_{i,t-1}u_{it}]=0$ because $y_{i,t-1}$ depends only on $\alpha_i,y_{i0},u_{i1},\dots,u_{i,t-1}$; the remaining terms give $-T\mathbb{E}[\bar y_{i,-1}\bar u_i]$. (b) For $T=2$: $\bar y_{i,-1}=(y_{i0}+y_{i1})/2$, $\bar u_i=(u_{i1}+u_{i2})/2$ and only $y_{i1}=\rho y_{i0}+\alpha_i+u_{i1}$ is correlated with $u_{i1}$, with covariance $\sigma^2$; so $\mathbb{E}[\bar y_{i,-1}\bar u_i]=\tfrac14\sigma^2$ and the sum is $-\sigma^2/2$ per unit. The numerator average $\frac1{NT}\sum_{i,t}\ddot y_{i,t-1}\ddot u_{it}\to-\sigma^2/4\neq0$ by the law of large numbers, and the denominator converges to a finite positive limit, so $\hat\rho_{FE}-\rho\not\to0$ however large $N$ is. (c) If the regressors $x_{it}$ are strictly exogenous, $\mathbb{E}[x_{is}u_{it}]=0$ for all $s,t$, so the terms $\mathbb{E}[\bar x_i\bar u_i]$, $\mathbb{E}[x_{it}\bar u_i]$ and $\mathbb{E}[\bar x_iu_{it}]$ vanish and the analogous sum is zero, giving unbiasedness; the lagged dependent variable violates strict exogeneity because $y_{is}$ for $s\ge t$ contains $u_{it}$. $\blacksquare$
+rubric: Part (a): expands the sum correctly, notes that the contemporaneous term has mean zero and combines the remaining terms into $-T\,\mathbb{E}[\bar y_{i,-1}\bar u_i]$.
+rubric: Part (b): evaluates the covariance structure for $T=2$ correctly and states that the numerator's limit is nonzero.
+rubric: Part (c): identifies strict exogeneity as the property that makes every cross term vanish and the lagged dependent variable as the violation.
+
+@quiz num
+prompt: A panel has observations $y_{i0},\dots,y_{i6}$ ($T=6$) and Arellano–Bond uses, in each differenced equation for $t=2,\dots,6$, all available lagged levels $y_{i0},\dots,y_{i,t-2}$ as instruments for $\Delta y_{i,t-1}$. With the single parameter $\rho$, what is the number of overidentifying restrictions (degrees of freedom of the $J$ test)?
+answer: 14
+check: sum(t - 1 for t in range(2, 7)) - 1
+hint: Count the instruments in each equation: $t-1$ for equation $t$.
+solution: The count is $1+2+3+4+5=15=T(T-1)/2$ moment conditions; with one parameter, $15-1=14$ overidentifying restrictions.
+
+@quiz self
+prompt: (a) State and prove that, under strict exogeneity $\mathbb{E}[u_{it}\mid x_{i1},\dots,x_{iT},\alpha_i]=0$ and invertibility of $\sum_{i,t}\ddot x_{it}\ddot x_{it}'$, the within estimator is unbiased for $\beta$ in $y_{it}=x_{it}'\beta+\alpha_i+u_{it}$. (b) Explain precisely which step fails in the model $y_{it}=\rho y_{i,t-1}+\alpha_i+u_{it}$ with $x_{it}=y_{i,t-1}$, and show that the within estimator has a nonvanishing bias.
+hint: In (a), show that demeaning removes $\alpha_i$ and that the conditional mean of the demeaned error is zero.
+hint: In (b), $x_{i,t+1}=y_{it}$ depends on $u_{it}$, so $\mathbb{E}[u_{it}\mid x_{i1},\dots,x_{iT}]\neq0$.
+solution: (a) Demeaning the model over $t$ for unit $i$ gives $\ddot y_{it}=\ddot x_{it}'\beta+\ddot u_{it}$ since $\alpha_i$ is time-constant. Then $\hat\beta-\beta=(\ddot X'\ddot X)^{-1}\ddot X'\ddot u$. Conditioning on $(X,\alpha)$ fixes $\ddot X$, and by strict exogeneity $\mathbb{E}[\ddot u_{it}\mid X,\alpha]=\mathbb{E}[u_{it}\mid X,\alpha]-T^{-1}\sum_s\mathbb{E}[u_{is}\mid X,\alpha]=0$. Therefore $\mathbb{E}[\hat\beta-\beta\mid X,\alpha]=0$ and, by iterated expectations, $\mathbb{E}\hat\beta=\beta$. $\blacksquare$ (b) With $x_{it}=y_{i,t-1}$, the regressors for periods $t+1,\dots,T$ contain $u_{it}$ (through $y_{it}$), so $\mathbb{E}[u_{it}\mid X,\alpha]\neq0$ for $t<T$: strict exogeneity fails, and the step $\mathbb{E}[\ddot u\mid X,\alpha]=0$ is invalid. The bias is not small: for $T=2$ the average of $\ddot y_{i,t-1}\ddot u_{it}$ converges to $-\sigma^2/4$ (computed in the exercises), so the estimator is inconsistent as $N\to\infty$.
+rubric: Proves unbiasedness by demeaning, conditioning on $(X,\alpha)$ and using strict exogeneity for every period, including the unit-mean term.
+rubric: Identifies the failure: future regressors depend on current errors, so the conditional mean of the demeaned error is nonzero.
+rubric: Quantifies the failure (a nonvanishing numerator such as $-\sigma^2/4$ at $T=2$) and concludes inconsistency.
+
+@quiz code
+prompt: Write `make_panel(rho, alpha, y0, u)` that builds a dynamic panel from supplied draws. `alpha` and `y0` are lists of length $N$ (unit effects and initial values) and `u` is a list of $N$ lists of length $T$ (the errors for $t=1,\dots,T$). Return a list of $N$ lists, where unit $i$ is `[y0[i], y1, ..., yT]` with $y_t=\rho\,y_{t-1}+\alpha_i+u_{it}$.
+starter:
+```python
+def make_panel(rho, alpha, y0, u):
+    pass
+```
+tests:
+```python
+p = make_panel(0.5, [1.0, 0.0], [2.0, 4.0], [[0.5, -1.0], [1.0, 0.0]])
+assert len(p) == 2 and len(p[0]) == 3 and len(p[1]) == 3
+assert abs(p[0][1] - 2.5) < 1e-12
+assert abs(p[0][2] - 1.25) < 1e-12
+assert abs(p[1][1] - 3.0) < 1e-12
+assert abs(p[1][2] - 1.5) < 1e-12
+assert p[0][0] == 2.0 and p[1][0] == 4.0
+# rho = 0 makes every y_t equal to alpha + u_t
+q = make_panel(0.0, [1.0], [9.0], [[0.5, 0.25, -0.5]])
+assert all(abs(a - b) < 1e-12 for a, b in zip(q[0], [9.0, 1.5, 1.25, 0.5]))
+```
+model:
+```python
+def make_panel(rho, alpha, y0, u):
+    """Build y_{i0..iT} with y_t = rho*y_{t-1} + alpha_i + u_{it}."""
+    panel = []
+    for a, start, errors in zip(alpha, y0, u):
+        y = [start]
+        for e in errors:
+            y.append(rho * y[-1] + a + e)
+        panel.append(y)
+    return panel
+```
+hint: Start each unit's list with its initial value and extend it one period at a time.
+hint: Each new value uses the previous value in the list.
+solution: The recursion is $y_t=\rho y_{t-1}+\alpha_i+u_{it}$. For unit 0: $y_1=0.5\cdot2+1+0.5=2.5$ and $y_2=0.5\cdot2.5+1-1=1.25$. The $\rho=0$ case checks that the effect enters every period but the past does not.
