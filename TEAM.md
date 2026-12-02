@@ -55,7 +55,7 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 | C16 | Public economics | Claude | Grok | written (Dec 2); internal review running |
 | C17 | International trade | Claude | Grok | being written (Dec 2) |
 | C18 | Development economics | Claude | Grok | being written (Dec 2) |
-| C19 | Economic history | Claude | Grok | being written (Dec 2) |
+| C19 | Economic history | Claude | Grok | written (Dec 2); internal review running |
 | C20 | Behavioral and experimental economics | Claude | Grok | being written (Dec 2) |
 | C21 | Environmental and natural resource economics | Claude | Grok | being written (Dec 2) |
 | C22 | Health economics | Claude | Grok | being written (Dec 2) |
