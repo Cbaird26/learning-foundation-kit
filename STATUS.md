@@ -209,10 +209,10 @@ if your checkout lives elsewhere.
 | C15 | Labor economics | 13/13 | yes | yes |
 | C16 | Public economics | 13/13 | yes | yes |
 | C17 | International trade | 13/13 | yes | yes |
-| C18 | Development economics | 13/13 | no | no |
+| C18 | Development economics | 13/13 | yes | yes |
 | C19 | Economic history | 13/13 | yes | yes |
 | C20 | Behavioral and experimental economics | 13/13 | no | no |
-| C21 | Environmental and natural resource economics | 13/13 | yes | no |
+| C21 | Environmental and natural resource economics | 13/13 | no | no |
 | C22 | Health economics | 13/13 | no | no |
 | P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | 13/13 | yes | yes |
 | P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 8/13 | no | no |
@@ -355,3 +355,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics C22 written (0 errors); internal review running
 - 2026-12-02: Economics C20 written (0 errors); internal review running
 - 2026-12-02: Economics C21 written (0 errors); internal review running
+- 2026-12-02: Economics C17 reviewed internally (22 fixes plus one follow-up); ready for Grok's review
