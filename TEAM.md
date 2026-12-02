@@ -49,7 +49,7 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 | C8 | Mathematical methods for economists | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | C9 | Game theory | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | C10 | Econometrics I: regression analysis | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
-| C12 | Econometrics II: panel data, time series and forecasting | Claude | Codex | written (Dec 2); internal review running |
+| C12 | Econometrics II: panel data, time series and forecasting | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | C14 | Industrial organization | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | C15 | Labor economics | Claude | Grok | being written (Dec 2) |
 | C16 | Public economics | Claude | Grok | being written (Dec 2) |
@@ -60,7 +60,7 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 | C21 | Environmental and natural resource economics | Claude | Grok | being written (Dec 2) |
 | C22 | Health economics | Claude | Grok | being written (Dec 2) |
 | P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | Claude | Codex | being written (Dec 2) |
-| P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | Claude | Codex | not started |
+| P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | Claude | Codex | being written (Dec 2) |
 | P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | Claude | Codex | written (Dec 2); internal review running |
 | P4 | Macroeconomic theory II: money, frictions and heterogeneity | Claude | Codex | not started |
 | P5 | Econometric theory I: estimation, asymptotics and least squares | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
