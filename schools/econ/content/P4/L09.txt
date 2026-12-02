@@ -1,0 +1,240 @@
+@lesson
+title: Incomplete markets and the Aiyagari model
+summary: Solve the income-fluctuation problem on a tiny asset grid, compute the stationary wealth distribution, and find the interest rate at which the capital market clears in the Aiyagari model.
+objective: State the income-fluctuation problem and its Bellman equation, and derive the Euler inequality at a borrowing limit.
+objective: Explain precautionary saving and why the equilibrium interest rate lies below the discount rate in the Aiyagari economy.
+objective: Define a stationary equilibrium of the Aiyagari economy and the steps for computing it.
+objective: Implement the Bellman step, the stationary distribution and market clearing in plain Python on a small grid.
+reading: Advanced Quantitative Economics with Python (QuantEcon): look up the lecture on the Aiyagari model and the lectures on optimal savings with income fluctuations; compare their grid methods with the value-function iteration used here.
+
+@article
+In week 5 a household could borrow freely and taxes did not matter. Now suppose it cannot borrow, and its labor income is risky. It saves, partly as insurance against bad draws, and how much it saves depends on its wealth and on the income process. **Aiyagari's model (1994)** aggregates this behavior into an economy in which the interest rate is determined by the capital that households accumulate, and in which wealth is unequally distributed even though agents are identical ex ante.
+
+### The household problem
+
+A household has labor productivity $e$ following a Markov chain on a finite set $E$ with transition probabilities $P(e,e')$; wages $w$ and the interest rate $r$ are constant (stationary equilibrium). Preferences are $\mathbb{E}\sum_t\beta^tu(c_t)$ with $u'>0$, $u''<0$ and $\beta\in(0,1)$ (not a regression coefficient here). The household chooses consumption $c$ and next period's assets $a'\ge0$ (a borrowing limit, which is chosen, not given by the market, to be zero) and takes $r,w$ as given: $c + a' = (1+r)a + we$. The value function solves the **Bellman equation**
+$$v(a,e) = \max_{0\le a'\le(1+r)a+we}\Big\{u\big((1+r)a+we-a'\big) + \beta\sum_{e'}P(e,e')\,v(a',e')\Big\}.$$
+On a finite asset grid $A = \{a_1<\dots<a_n\}$, the maximization is over grid points with positive consumption. A standard result, stated here without proof: the operator defined by the right side is a contraction in the sup norm (Blackwell's conditions, from P3), so value-function iteration from any $v_0$ converges to the unique fixed point.
+
+**Euler inequality.** If $u$ is differentiable, at an interior choice with $a'>0$: $u'(c) = \beta(1+r)\mathbb{E}[u'(c')\mid e]$. In general, $u'(c)\ge\beta(1+r)\mathbb{E}[u'(c')\mid e]$ with equality if $a'>0$. *Proof:* raising consumption by $\epsilon$ today and lowering $a'$ by $\epsilon$ changes expected utility by $\epsilon\{u'(c) - \beta(1+r)\mathbb{E}u'(c')\}$ to first order. If $a'>0$ the household may move in either direction, so the term is zero. If $a'=0$ it can only raise $c$, so optimality requires that the term be nonpositive on the side that raises $c$... that is, $u'(c)\ge\beta(1+r)\mathbb{E}u'(c')$ would be violated only if it paid to save, which the constraint does not prevent; hence the inequality holds when $a' = 0$ means the household would like to borrow. (Check the sign: at $a'=0$ the household wants to consume more, so the marginal utility today exceeds the discounted expected marginal utility tomorrow.) $\blacksquare$
+
+**Precautionary saving.** If $u'''>0$ (as for CRRA utility), $u'$ is convex, so by Jensen's inequality $\mathbb{E}u'(c')\ge u'(\mathbb{E}c')$. When the constraint does not bind and $\beta(1+r)=1$, the Euler equation $u'(c) = \mathbb{E}u'(c')\ge u'(\mathbb{E}c')$ forces $c\le\mathbb{E}c'$: expected consumption rises, so the household keeps accumulating. A household facing risk saves more than the certainty-equivalent one.
+
+### General equilibrium
+
+A **stationary equilibrium** is an interest rate $r$ and wage $w$, a policy function $a'=g(a,e)$ and a stationary distribution $\lambda$ over $(a,e)$ such that (i) $g$ solves the household problem at $(r,w)$; (ii) $\lambda = \lambda Q$, where $Q$ moves mass from $(a,e)$ to $(g(a,e), e')$ with probability $P(e,e')$; (iii) firms with production $Y = K^{\alpha}L^{1-\alpha}$ and depreciation $\delta$ pay marginal products, $r = \alpha(K/L)^{\alpha-1}-\delta$, $w = (1-\alpha)(K/L)^{\alpha}$; and (iv) the capital market clears: $\sum_{a,e}a\,\lambda(a,e) = K$, where $L=\sum_ee\,\pi(e)$ is average labor supply under the stationary distribution $\pi$ of $e$.
+
+**Aiyagari's interest-rate result (stated without proof).** For CRRA utility and an income process with nondegenerate persistent risk, as $r\uparrow1/\beta-1$ mean assets $A(r)\to\infty$. Since the firm's demand $K(r)$ is finite for $r>-\delta$, if $A$ is continuous then an equilibrium with $r<1/\beta-1$ exists by the intermediate value theorem: the incomplete-markets interest rate lies below the complete-markets rate $1/\beta-1$, and capital is higher than it would be with complete markets. Quantitative work finds the size of this effect depends on the amount and persistence of income risk and on risk aversion, and is moderate for plausible risk.
+
+**Algorithm.** (1) Given $r$, get $K$ and $w$ from the firm. (2) Iterate the Bellman equation to the fixed point and record the policy $g$. (3) Form $\lambda$ by iterating $\lambda\leftarrow\lambda Q$. (4) Compute $A(r)=\sum a\lambda$. (5) Raise $r$ if $A<K$ (excess demand for capital), lower it otherwise, and repeat (bisection).
+
+```python
+def resources(a, e, r, w):
+    """Cash on hand (1 + r) * a + w * e of a household at (a, e)."""
+    return (1 + r) * a + w * e
+```
+
+@example
+title: The stationary distribution of income and labor supply
+problem: Productivity takes two values $e = (0.5, 1.5)$ with transition matrix $P = \begin{pmatrix}0.8 & 0.2\\0.3&0.7\end{pmatrix}$. Find the stationary distribution $\pi$ of $e$ and aggregate labor supply $L$.
+step: Stationarity requires $\pi_L\times0.2 = \pi_H\times0.3$ (flow out of low equals flow into low), so $\pi_H = \tfrac23\pi_L$.
+step: With $\pi_L+\pi_H = 1$: $\pi_L = 0.6$ and $\pi_H = 0.4$.
+step: $L = 0.6\times0.5 + 0.4\times1.5 = 0.9$.
+answer: $\pi = (0.6, 0.4)$ and $L = 0.9$.
+
+@example
+title: Finding the equilibrium interest rate by bisection
+problem: Use $\beta = 0.96$, $\alpha=0.3$, $\delta = 0.3$, the income process above and a grid of eight points $0, 0.5, \dots, 3.5$. Value-function iteration and the stationary distribution give $A(0.014) = 0.7549$ and $A(0.02) = 0.9215$. Compare with the firm's demand and bracket the equilibrium.
+step: Capital demand is $K(r) = L\,(\alpha/(r+\delta))^{1/(1-\alpha)}$ with $L=0.9$: $K(0.014) = 0.8432$ and $K(0.02) = 0.8207$.
+step: At $r=0.014$, $A<K$: excess demand for capital, so $r$ must rise. At $r=0.02$, $A>K$: excess supply, so $r$ must fall.
+step: Bisection on $[0.014, 0.02]$ converges to $r\approx0.01647$, where $A(r)$ jumps from $0.7549$ to $0.9215$.
+step: On a coarse grid $A(r)$ is a step function, so capital-market clearing holds only up to the size of the jump; a finer grid shrinks the jump.
+answer: The equilibrium interest rate is about $1.65$ percent, below the complete-markets rate $1/\beta-1 = 4.17$ percent.
+
+@mistakes
+- Treating the interest rate as a parameter: in the Aiyagari model it is the price that clears the capital market, and wages depend on it through $K/L$.
+- Forgetting that the borrowing limit makes the Euler equation an inequality: equality holds only where the household saves.
+- Iterating the value function on a grid with consumption allowed to be nonpositive: infeasible choices must be excluded.
+- Assuming that precautionary saving requires risk aversion alone: it needs a convex marginal utility, $u'''>0$, which CRRA utility has.
+
+@practice num
+prompt: Productivity takes the values $e = (0.4, 1.2)$ with transition matrix $P = \begin{pmatrix}0.9 & 0.1\\0.2 & 0.8\end{pmatrix}$. What is aggregate labor supply $L = \sum_e e\,\pi(e)$ under the stationary distribution $\pi$ of the chain? Give the exact fraction or a decimal.
+answer: 2/3
+tol: 0.0001
+check: 0.4 * (0.2 / 0.3) + 1.2 * (0.1 / 0.3)
+hint: Balance the flows: $\pi_L\times0.1 = \pi_H\times0.2$.
+solution: $\pi_H = \pi_L/2$, so $\pi = (2/3, 1/3)$ and $L = 0.4\times2/3 + 1.2/3 = 0.8/3 + 1.2/3 = 2/3$.
+
+@practice mc
+prompt: In the Aiyagari model, why must the equilibrium interest rate be below $1/\beta - 1$?
+choice*: Near $1/\beta-1$ households' precautionary saving makes mean assets grow without bound, so capital supply would exceed any finite capital demand.
+choice: Because the borrowing limit forces every household to hold zero assets at that rate.
+choice: Because firms would otherwise refuse to hire labor.
+choice: Because with complete markets the equilibrium interest rate is below the discount rate.
+hint: Compare asset supply $A(r)$ with the firm's capital demand $K(r)$ as $r$ approaches $1/\beta-1$.
+solution: With income risk and a borrowing limit, households save more than the certainty-equivalent amount, and assets diverge as $r\uparrow1/\beta-1$ while $K(r)$ stays finite; market clearing needs a lower $r$. Under complete markets the equilibrium rate equals $1/\beta-1$ in a stationary economy.
+
+@practice code
+prompt: Write `bellman_step(V, grid, e, P, r, w, beta)` for log utility. `V[i][j]` is the current value at asset `grid[i]` (a sorted list) and productivity `e[j]`; `P[j][k]` is the transition probability. For every $(i,j)$, choose the next-period asset `grid[k]` that maximizes $\log c + \beta\sum_{j'}P[j][j']V[k][j']$ over grid points with consumption $c = (1+r)\,$`grid[i]` $+ w\,$`e[j]` $-$ `grid[k]` $>0$. Return `(V_new, policy)` where `V_new[i][j]` is the maximized value and `policy[i][j]` is the index `k` of the maximizer (the smallest index on exact ties). Assume at least one feasible choice exists.
+starter:
+```python
+import math
+
+
+def bellman_step(V, grid, e, P, r, w, beta):
+    pass
+```
+tests:
+```python
+grid = [0, 1, 2, 3, 4]
+e = [0.6, 1.4]
+P = [[0.75, 0.25], [0.25, 0.75]]
+zero = [[0.0, 0.0] for _ in grid]
+V1, g1 = bellman_step(zero, grid, e, P, 0.03, 1.0, 0.9)
+assert abs(V1[0][0] - math.log(0.6)) < 1e-12
+assert abs(V1[1][1] - math.log(2.43)) < 1e-12
+assert all(g1[i][j] == 0 for i in range(5) for j in range(2))
+V = zero
+for _ in range(300):
+    V, g = bellman_step(V, grid, e, P, 0.03, 1.0, 0.9)
+assert g == [[0, 0], [0, 1], [1, 2], [2, 3], [3, 3]]
+assert abs(V[0][0] - (-1.6420377179)) < 1e-6
+assert abs(V[4][1] - 2.4239948912) < 1e-6
+assert all(V[i + 1][j] > V[i][j] for i in range(4) for j in range(2))
+```
+model:
+```python
+import math
+
+
+def bellman_step(V, grid, e, P, r, w, beta):
+    """One value-function iteration for the income-fluctuation problem."""
+    na, ne = len(grid), len(e)
+    EV = [[sum(P[j][k] * V[m][k] for k in range(ne)) for j in range(ne)]
+          for m in range(na)]
+    V_new = [[0.0] * ne for _ in range(na)]
+    policy = [[0] * ne for _ in range(na)]
+    for i in range(na):
+        for j in range(ne):
+            best, best_k = None, 0
+            for k in range(na):
+                c = (1 + r) * grid[i] + w * e[j] - grid[k]
+                if c <= 0:
+                    continue
+                val = math.log(c) + beta * EV[k][j]
+                if best is None or val > best + 1e-12:
+                    best, best_k = val, k
+            V_new[i][j] = best
+            policy[i][j] = best_k
+    return V_new, policy
+```
+hint: First compute the expected continuation value $EV[k][j] = \sum_{j'}P[j][j']V[k][j']$ for every grid point $k$ and state $j$.
+hint: Skip grid points that would make consumption zero or negative, and keep the first of exactly tied maximizers.
+solution: The function evaluates the Bellman right side at every feasible grid point. Starting from $V=0$, the best choice is to save nothing (log consumption is largest when $a'=0$), which gives the first-step values the first tests check. Iterating 300 times converges (contraction with modulus $0.9$), and the policy table shows households with low assets and low income saving nothing, while those with more assets save more: the policy is increasing in assets.
+
+@practice code
+prompt: Write `stationary_dist(policy, P, n_assets, iters)` returning the stationary distribution $\lambda$ over (asset index, income state) as a list of lists `lam[i][j]`. `policy[i][j]` is the index of next period's asset for a household at asset index `i` and income state `j`; `P` is the income transition matrix. Start from the uniform distribution and apply $\lambda'[g(i,j)][j'] \mathrel{+}= \lambda[i][j]\,P[j][j']$ exactly `iters` times.
+starter:
+```python
+def stationary_dist(policy, P, n_assets, iters):
+    pass
+```
+tests:
+```python
+policy = [[0, 1], [0, 2], [1, 3], [2, 4], [3, 5], [4, 6], [5, 7], [6, 7]]
+P = [[0.8, 0.2], [0.3, 0.7]]
+lam = stationary_dist(policy, P, 8, 300)
+assert abs(sum(sum(row) for row in lam) - 1.0) < 1e-12
+assert abs(sum(lam[i][0] for i in range(8)) - 0.6) < 1e-9
+assert abs(lam[0][0] - 0.270928) < 1e-6
+assert abs(lam[7][1] - 0.070928) < 1e-6
+mean = sum(0.5 * i * (lam[i][0] + lam[i][1]) for i in range(8))
+assert abs(mean - 1.2267928696) < 1e-8
+one = stationary_dist([[0, 0]], [[0.5, 0.5], [0.5, 0.5]], 1, 5)
+assert abs(one[0][0] - 0.5) < 1e-12
+```
+model:
+```python
+def stationary_dist(policy, P, n_assets, iters):
+    """Stationary distribution over (asset index, income state)."""
+    ne = len(P)
+    lam = [[1.0 / (n_assets * ne)] * ne for _ in range(n_assets)]
+    for _ in range(iters):
+        new = [[0.0] * ne for _ in range(n_assets)]
+        for i in range(n_assets):
+            for j in range(ne):
+                for k in range(ne):
+                    new[policy[i][j]][k] += lam[i][j] * P[j][k]
+        lam = new
+    return lam
+```
+hint: Each unit of mass at $(i,j)$ moves to asset index `policy[i][j]` and then splits across income states $j'$ with probabilities $P[j][j']$.
+hint: Build a fresh table on every iteration instead of updating `lam` in place.
+solution: This is the forward iteration of the distribution under the transition matrix $Q$. The marginal over income must equal the stationary distribution of the income chain (0.6 for the low state), a check independent of the policy; the other tests compare to a distribution computed with many more iterations.
+
+@practice self
+prompt: Qualifying-exam problem. A household with $u(c) = \log c$... replace this by CRRA utility $u'(c) = c^{-\gamma}$, $\gamma>0$, faces $c + a' = (1+r)a + we$ with $a'\ge0$ and discounts at $\beta$. (a) Derive the Euler inequality with its complementary slackness condition. (b) Suppose $\beta(1+r) = 1$ and consider a path on which the constraint never binds and consumption is random. Use Jensen's inequality to show $c_t\le\mathbb{E}_tc_{t+1}$ with strict inequality if $c_{t+1}$ is not degenerate. (c) State what this implies for aggregate asset supply as $r$ approaches $1/\beta-1$ and why it makes the Aiyagari equilibrium interest rate lower than $1/\beta-1$.
+hint: Form the Lagrangian with multiplier $\mu_t\ge0$ on $a_{t+1}\ge0$.
+hint: For (b) note that $u'(c) = c^{-\gamma}$ is strictly convex in $c$.
+solution: (a) Maximize $\mathbb{E}\sum\beta^tu(c_t)$ subject to $c_t + a_{t+1} = (1+r)a_t + we_t$ and $a_{t+1}\ge0$ with multiplier $\mu_t\ge0$: the first-order condition for $a_{t+1}$ is $-u'(c_t) + \beta(1+r)\mathbb{E}_tu'(c_{t+1}) + \mu_t = 0$, so $u'(c_t)\ge\beta(1+r)\mathbb{E}_tu'(c_{t+1})$, with equality if $a_{t+1}>0$ (complementary slackness $\mu_ta_{t+1}=0$). (b) With $\beta(1+r)=1$ and a slack constraint, $u'(c_t) = \mathbb{E}_tu'(c_{t+1})$. Since $u'$ is strictly convex, Jensen gives $\mathbb{E}_tu'(c_{t+1})\ge u'(\mathbb{E}_tc_{t+1})$, strictly unless $c_{t+1}$ is degenerate. Then $u'(c_t)\ge u'(\mathbb{E}_tc_{t+1})$, and since $u'$ is strictly decreasing, $c_t\le\mathbb{E}_tc_{t+1}$, strictly if consumption is random. (c) Consumption is a submartingale on the unconstrained paths; together with the constraint and a bounded income process this makes assets drift upward without bound (the Chamberlain–Wilson and Aiyagari result, stated without proof here). So $A(r)\to\infty$ as $r\uparrow1/\beta-1$ while the firm's demand is finite, so the market clears at an $r$ strictly below $1/\beta-1$. $\blacksquare$
+rubric: Derives the Euler inequality with the multiplier on the borrowing constraint and complementary slackness.
+rubric: Applies Jensen's inequality with a convex $u'$ and the direction of the inequality correct, obtaining $c_t\le\mathbb{E}_tc_{t+1}$.
+rubric: Notes that strictness requires random consumption.
+rubric: Connects the drift in assets to $A(r)\to\infty$ and to the equilibrium $r<1/\beta-1$, labeling the last step as a stated result.
+
+@quiz code
+prompt: Write `clearing_rate(A, K, lo, hi)` for functions `A(r)` (asset supply) and `K(r)` (capital demand). Assume excess supply $A(r)-K(r)$ is negative at `lo` and positive at `hi`. Bisect until the bracket is narrower than $10^{-10}$ and return its midpoint. Raise `ValueError` if the excess supply does not have opposite signs at the ends (nonnegative at `lo` or nonpositive at `hi`). The functions may have jumps: return the point where the sign changes.
+starter:
+```python
+def clearing_rate(A, K, lo, hi):
+    pass
+```
+tests:
+```python
+r = clearing_rate(lambda x: 2 + 10 * x, lambda x: 5 - 20 * x, 0.0, 0.5)
+assert abs(r - 0.1) < 1e-9
+step_A = lambda x: 0.7549 if x < 0.0165 else 0.9215
+K = lambda x: 0.9 * (0.3 / (x + 0.3)) ** (1 / 0.7)
+r = clearing_rate(step_A, K, 0.014, 0.02)
+assert abs(r - 0.0165) < 1e-8
+assert raises(ValueError, clearing_rate, lambda x: 1.0, lambda x: 0.0, 0.0, 1.0)
+assert raises(ValueError, clearing_rate, lambda x: 0.0, lambda x: 1.0, 0.0, 1.0)
+r = clearing_rate(lambda x: x, lambda x: 0.25, -1.0, 1.0)
+assert abs(r - 0.25) < 1e-9
+```
+model:
+```python
+def clearing_rate(A, K, lo, hi):
+    """Interest rate where excess asset supply changes sign."""
+    if A(lo) - K(lo) >= 0 or A(hi) - K(hi) <= 0:
+        raise ValueError("excess supply must change sign on [lo, hi]")
+    while hi - lo > 1e-10:
+        mid = (lo + hi) / 2
+        if A(mid) - K(mid) < 0:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+```
+hint: If excess supply at the midpoint is negative, the clearing rate is above the midpoint.
+hint: Check the signs at the ends first and raise the error before looping.
+solution: Bisection keeps a bracket whose ends have excess supply of opposite signs. At a jump (a step function) the loop converges to the jump location, which is the best a coarse grid can do. The last tests check that bad brackets are rejected.
+
+@quiz num
+prompt: A firm has $Y = K^{0.33}L^{0.67}$, depreciation $\delta = 0.1$, labor $L = 1.1$ and capital $K = 3.2$. What is the interest rate $r = \alpha(K/L)^{\alpha-1} - \delta$, in percent, to two decimal places?
+answer: 2.75
+unit: %
+tol: 0.01
+check: (0.33 * (3.2 / 1.1) ** (0.33 - 1) - 0.1) * 100
+hint: The marginal product of capital is $\alpha(K/L)^{\alpha-1}$.
+solution: $K/L = 2.909$, and $(2.909)^{-0.67} = 0.4883$, so the marginal product is $0.33\times0.4883 = 0.1611$ and $r = 0.0611$, which is 6.11 percent.
+
+@quiz ms
+prompt: Which statements about the Aiyagari economy are correct?
+choice*: Households are identical ex ante but differ in wealth ex post because of idiosyncratic income draws.
+choice*: With a borrowing limit and CRRA utility, the Euler equation holds with equality only where the household saves a positive amount.
+choice*: The equilibrium interest rate is determined by clearing the capital market, with wages and the rate both depending on aggregate capital.
+choice: The interest rate equals $1/\beta-1$ in equilibrium.
+choice: Precautionary saving would arise even if marginal utility were linear.
+hint: Use the Euler inequality and the Aiyagari result.
+solution: The first three are properties of the model. The interest rate is below $1/\beta-1$, and with linear marginal utility ($u'''=0$) Jensen's inequality is an equality, so there is no precautionary motive.

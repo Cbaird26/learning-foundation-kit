@@ -1,0 +1,135 @@
+@project
+title: A small climate policy model: optimal carbon tax, discounting and instrument choice
+overview: Build a small integrated model in plain Python with emissions, a carbon stock, temperature and damages, using the stated parameters (all illustrative). Compute the optimal carbon tax path under two discount rates, compare a carbon tax with a cap under cost uncertainty, and write a five-page memo that states every assumption and presents the main views on discounting fairly.
+goal: Compute the social cost of carbon along an optimal path by fixed-point iteration, and see how strongly it depends on the discount rate.
+goal: Apply Weitzman's prices-versus-quantities comparison to the model by computing expected costs of a tax and a cap under cost uncertainty.
+goal: Write an honest memo that separates what the model computes from the value judgments and uncertainties it rests on.
+step: Read the model specification in the first material item. Write each equation in your memo with a one-line interpretation, and list what the model leaves out (regional detail, adaptation, tipping points, uncertainty about damages, the true carbon cycle).
+step: Implement `simulate(mu)` (a scaffold is supplied) and check it: with no abatement, the baseline temperature should be 1.8 degrees in decade 0, about 2.14 in decade 10 and 2.53 in decade 19.
+step: Write `scc_path(T, r)`, the social cost of carbon in each decade $t$ in dollars per ton of carbon dioxide, as the discounted marginal damage of one extra ton emitted in decade $t$ on all later decades. Write it from scratch with plain loops.
+step: Write `optimal_path(r)`: start from zero abatement, set the tax equal to the social cost of carbon, convert it to an abatement share $\mu_t = \min(\tau_t/k, 1)$, average the new and old paths (damping factor one half), and repeat until the largest change is below $10^{-10}$. Run it for annual discount rates of 1.5 percent and 4 percent and compare with the check values.
+step: Compute, for each discount rate, the present value of damages with no abatement, the present value of damages and of abatement cost under the optimal path, and the temperature in decade 19. Explain in words why the two optimal paths differ.
+step: Cost uncertainty: the abatement cost parameter $k$ is 150 or 450 with equal probability, in every decade. For each discount rate compare the expected present value of damages plus abatement cost under (a) a tax path fixed at the $k = 300$ optimum, with firms choosing $\mu_t = \min(\tau_t/k, 1)$ in the realized state, and (b) a cap, which fixes $\mu_t$ at the $k = 300$ optimum in both states. Report which is better, by how much, and why, in terms of the slopes of marginal damage and marginal abatement cost.
+step: Write the memo (five pages): the model and its assumptions; the results; a section on the discount rate that states the main positions (a low rate from the view that future generations' welfare should not be discounted for time alone, as argued in the Stern Review; a higher rate chosen to match observed market returns and saving behavior, as in Nordhaus's work; and uncertainty-based declining rates) without choosing one as correct; a section on instrument choice; and limitations.
+material: **Model specification (all numbers are illustrative; none is an estimate of a real quantity).** Time is in decades $t = 0, 1, \dots, 19$ (so $H = 20$). Emissions are in gigatons of CO2 per decade, the carbon stock in gigatons, output and damages in trillions of dollars per decade, and the carbon price in dollars per ton of CO2.
+
+| quantity | definition |
+|---|---|
+| baseline emissions | $\bar E_t = 400 \times 1.02^t$ |
+| abatement share | $\mu_t \in [0, 1]$, emissions $E_t = (1 - \mu_t)\bar E_t$ |
+| carbon stock | $S_0 = 6000$, $S_{t+1} = (1 - \varphi)S_t + E_t$ with $\varphi = 0.05$ |
+| temperature | $T_t = \lambda S_t$ with $\lambda = 0.0003$ (degrees above the preindustrial level) |
+| output | $Y_t = 1000 \times 1.15^t$ |
+| damages | $D_t = d\,T_t^2\,Y_t$ with $d = 0.01$ |
+| abatement cost | $C_t = \dfrac{k}{2}\,\bar E_t\,\mu_t^2 / 1000$ with $k = 300$ dollars per ton |
+| marginal abatement cost | $k\,\mu_t$ dollars per ton, so a tax $\tau_t$ gives $\mu_t = \min(\tau_t/k, 1)$ |
+
+The discount factor from decade $t$ to decade $s > t$ at an annual rate $r$ is $(1 + r)^{-10(s - t)}$. Present values are measured at decade 0. An extra ton emitted in decade $t$ raises the stock in decade $s > t$ by $(1 - \varphi)^{s - t - 1}$ tons, so the marginal damage in decade $s$ is $2\,d\,T_s\,Y_s\,\lambda\,(1 - \varphi)^{s - t - 1}$ trillion dollars per gigaton, which equals 1000 times that number in dollars per ton. The social cost of carbon in decade $t$ is the discounted sum of these over $s = t + 1, \dots, H - 1$. Decade 19 has no later decades in the model, so its social cost is zero: this horizon effect means you should report results for decades 0 to 14 only, and discuss it in the memo.
+material: **Scaffold for `simulate`.** Fill in nothing here; you write the other functions yourself.
+```python
+H = 20
+PHI, S0, LAM, D_COEF, K = 0.05, 6000.0, 0.0003, 0.01, 300.0
+EBAR = [400 * 1.02 ** t for t in range(H)]
+OUTPUT = [1000 * 1.15 ** t for t in range(H)]
+
+
+def simulate(mu, k=K):
+    """Return stock S, temperature T, damages D and abatement cost C by decade."""
+    S = [S0]
+    for t in range(H - 1):
+        S.append((1 - PHI) * S[t] + (1 - mu[t]) * EBAR[t])
+    T = [LAM * s for s in S]
+    D = [D_COEF * T[t] ** 2 * OUTPUT[t] for t in range(H)]
+    C = [k / 2 * EBAR[t] * mu[t] ** 2 / 1000 for t in range(H)]
+    return S, T, D, C
+
+
+def present_value(values, r):
+    """Present value at decade 0 of one value per decade, annual rate r."""
+    return sum(v * (1 + r) ** (-10 * t) for t, v in enumerate(values))
+```
+material: **Check values.** If your implementation matches the specification, you should reproduce these to about 0.1 (the temperature to 0.01). Baseline with no abatement: temperature 1.80 (decade 0), 2.14 (decade 10), 2.53 (decade 19); damages 32.4 in decade 0 and 910.8 in decade 19.
+
+| result | $r = 1.5\%$ | $r = 4\%$ |
+|---|---|---|
+| tax in decades 0, 5, 10, 14 (dollars per ton) | 109.4, 171.6, 234.0, 242.9 | 32.8, 66.3, 124.0, 174.8 |
+| abatement share in decades 0, 5, 10, 14 | 0.365, 0.572, 0.780, 0.810 | 0.109, 0.221, 0.413, 0.583 |
+| temperature in decade 19 under the optimal path | 1.34 | 1.78 |
+| PV of damages, no abatement | 839.0 | 163.2 |
+| PV of damages, optimal path | 445.1 | 150.6 |
+| PV of abatement cost, optimal path | 151.0 | 5.9 |
+| expected PV of total cost: tax / cap | 573.2 / 596.1 | 154.9 / 156.5 |
+
+The two optimal paths use the same physical model; they differ only in the discount rate. Think about what that implies for the policy advice the model gives.
+deliverable: Your code (plain Python for the model, the tax path, the iteration and the instrument comparison), with a short README stating how to run it.
+deliverable: A five-page memo with the equations and assumptions, a table of the optimal tax path under both discount rates, the instrument comparison, a fair statement of the main positions on discounting, and a section on limitations and sensitivity (for example, a different damage coefficient or persistence).
+rubric: The model and the social cost of carbon are implemented correctly and reproduce the check values, and the code for the model, the social cost of carbon and the fixed-point iteration is written without libraries.
+rubric: The memo states each assumption, labels the numbers as illustrative, reports the horizon effect, and does not present model output as a forecast.
+rubric: The discounting section presents the main positions (a low rate for ethical reasons, a rate matched to market behavior, and declining rates under uncertainty) fairly, separates the ethical parameters from the empirical ones, and does not claim that economics settles the choice.
+rubric: The instrument comparison correctly uses the slopes of marginal damage and marginal abatement cost, reports the expected-cost difference, and notes what would change the ranking.
+rubric: The memo discusses limitations honestly (no regions or distribution, simple damage function, no tipping points, deterministic baseline) and includes at least one sensitivity check.
+tutor: My optimal tax path rises over time, then the last decade's tax is zero. Is that a bug or a feature of the model, and how do I handle it in the memo?
+tutor: Why does the lower discount rate give a higher tax today even though the physical model is the same? Which parameter choices correspond to each rate under the Ramsey rule?
+tutor: In my comparison the tax beats the cap by a larger margin at the lower discount rate. How can I explain this using the slopes of marginal damage and marginal abatement cost?
+
+@review
+### Week by week
+
+**Weeks 1 and 2.** An externality is a cost or benefit not priced in a decision. The Coase theorem: with clear and enforceable rights, low transaction costs, complete information and quasilinear payoffs, bargaining reaches the efficient quantity whoever holds the right; distribution differs. Efficient pollution equates marginal damage and marginal abatement cost, $MD(e) = MAC(e)$, given convex total cost; check corners.
+
+**Weeks 3 and 4.** Cost-effectiveness is equal marginal abatement cost across sources (equimarginal principle). A tax $t$ makes each firm set $MAC_i = t$. A competitive permit market gives the same emissions and price for any initial allocation; allocation changes who pays. Hot spots, market power and thin markets weaken the result.
+
+**Weeks 5 and 6.** Weitzman: with additive mean-zero cost uncertainty, price minus quantity expected welfare is $\sigma^2(c - b)/(2c^2)$; a flat marginal benefit curve favors prices and a steep one favors quantities. Valuation: willingness to pay and to accept, travel cost, hedonic pricing, contingent valuation and their threats to validity.
+
+**Weeks 7 and 8.** Net present value, internal rate of return and Kaldor–Hicks; the Ramsey rule $r = \rho + \eta g$ and the positions on the climate discount rate. The social cost of carbon is the present value of marginal damages from a pulse; in the toy model, $SCC = m(1 + r)/(r + \varphi)$.
+
+**Weeks 9 and 10.** Hotelling: the scarcity rent $p - c$ rises at rate $r$; computing paths with a choke price; zero rent when the stock is not scarce. Fisheries: sustainable yield, open access ($E_{OA} = 2E_{MEY}$), rent dissipation. Forests: Faustmann rotation.
+
+**Weeks 11 and 12.** Merit-order pricing, fuel switching with a carbon price, levelized cost and its omissions, the rebound effect. Free riding in abatement games, the efficiency gap, stable coalitions, repeated play.
+
+### Key formulas
+
+- Efficiency: $D'(e^*) = C'(\bar e - e^*)$. Equimarginal: $C_i'(a_i) = C_j'(a_j)$.
+- Weitzman: $\Delta = \sigma^2(c - b)/(2c^2)$. Ramsey: $r = \rho + \eta g$.
+- Hotelling (two periods, linear demand): $p_0 = (2a - S_0 + rc)/(2 + r)$.
+- Gordon–Schaefer: $E_{MEY} = \frac{r}{2q}\left(1 - \frac{w}{pqK}\right)$. Faustmann: $pV'(T) = r[pV(T) + LEV]$.
+- Free riding: Nash abatement $b/\gamma$, cooperative $nb/\gamma$.
+
+### Self-check
+
+- Can you find the efficient emissions and check the second-order and corner conditions?
+- Can you prove that a permit market equalizes marginal abatement costs?
+- Can you decide between a tax and a cap from the slopes of two curves?
+- Can you present the main views on the discount rate fairly, separating $\rho$ and $\eta$ from empirical inputs?
+
+### Common errors
+
+Treating the SCC or a policy number as a fact rather than a model output with assumptions; confusing a price rising at rate $r$ with a rent rising at rate $r$; applying the Coase result without its hypotheses; mixing up the slope conditions in Weitzman's result; forgetting that tax payments are transfers; and treating a positive NPV as a Pareto improvement.
+
+@exam num
+prompt: Two firms have baseline emissions of 30 tons each and abatement costs $C_i(a) = \tfrac12 c_i a^2$ dollars, where $a$ is tons abated, with $c_1 = 1$ and $c_2 = 3$. The damage from total emissions $e$ is $D(e) = e^2/4$ dollars. A regulator sets the cap equal to the efficient total emissions and lets the firms trade permits in a competitive market with no transaction costs. What is the permit price in dollars? Assume neither firm abates more than its baseline.
+answer: 18
+lead: \$
+check: 0.5 * (0.75 * 60) / (0.5 + 0.75)
+hint: With trading, abatement is cost-effective, so the aggregate marginal abatement cost at total emissions $e$ is $p = (60 - e)/(1 + 1/3)$.
+hint: Set marginal damage $e/2$ equal to $0.75\,(60 - e)$ to find total emissions, then the price equals marginal damage there.
+solution: Total abatement $A = 60 - e$ is shared so that $c_i a_i = p$, which gives $A = p(1 + 1/3)$ and $p = 0.75\,(60 - e)$. Efficiency requires $MD = MAC$: $e/2 = 0.75\,(60 - e)$, so $1.25\,e = 45$ and $e^* = 36$. The permit price is the common marginal abatement cost, $p = e^*/2 = 18$ dollars. Abatement is 24 tons, split as $18$ and $6$.
+
+@exam num
+prompt: A government evaluates a policy whose avoided damage of \$5,000,000 occurs 75 years from now. It uses the Ramsey rule with a pure rate of time preference of 0.5 percent a year, an elasticity of marginal utility of 1.2 and consumption growth of 1.5 percent a year ($r = \rho + \eta g$, annual compounding). What is the present value of the avoided damage, to the nearest dollar? (The parameters are illustrative.)
+answer: 908443
+lead: \$
+tol: 1
+check: 5000000 / (1 + 0.005 + 1.2 * 0.015) ** 75
+hint: First compute the discount rate from the Ramsey rule.
+hint: $r = 0.005 + 1.2 \times 0.015 = 0.023$; then divide by $1.023^{75}$.
+solution: The discount rate is $r = 0.005 + 1.2 \times 0.015 = 0.023$, or 2.3 percent. The present value is $5{,}000{,}000/1.023^{75} \approx 908{,}443$ dollars.
+
+@exam self
+prompt: In a model of a stock pollutant, one ton emitted today leaves $(1 - \varphi)^s$ tons in year $s$ ($s = 0, 1, 2, \dots$) with $0 < \varphi < 1$, each ton in the stock causes a constant damage $m > 0$ per year, and damages are discounted at the annual rate $r > 0$. (a) Derive the social cost of carbon $SCC = m(1 + r)/(r + \varphi)$ and prove that it is decreasing in both $r$ and $\varphi$. (b) Explain why, with damages linear in the stock, the efficient emissions tax is this constant in every year. (c) Using Weitzman's result for the linear-quadratic model with additive cost uncertainty, explain whether a tax or a cap is favored here, and say what would change that conclusion.
+hint: For (a) sum a geometric series, and differentiate with respect to $r$ and $\varphi$. For (c) compare the slope of the marginal benefit of abatement with the slope of marginal abatement cost.
+solution: (a) The damage in year $s$ from a ton emitted today is $m(1 - \varphi)^s$, with present value $m\,[(1 - \varphi)/(1 + r)]^s$. The ratio $q = (1 - \varphi)/(1 + r)$ lies in $(0, 1)$ since $0 < \varphi < 1$ and $r > 0$, so $SCC = m \sum_{s \ge 0} q^s = m/(1 - q) = m(1 + r)/(r + \varphi)$. Differentiating, $\partial SCC/\partial r = m[(r + \varphi) - (1 + r)]/(r + \varphi)^2 = -m(1 - \varphi)/(r + \varphi)^2 < 0$ and $\partial SCC/\partial \varphi = -m(1 + r)/(r + \varphi)^2 < 0$. $\blacksquare$ (b) With linear damages the marginal damage of an extra ton in any year does not depend on the emissions path, so the Pigouvian condition (tax equals marginal damage at the efficient path) gives the same value, $SCC$, in every year. (c) The marginal benefit of abating an additional ton this year is the SCC, which does not change with this year's abatement: the marginal benefit curve is flat, $b = 0$. Weitzman's difference $\Delta = \sigma^2(c - b)/(2c^2) = \sigma^2/(2c) > 0$ for any cost slope $c > 0$, so a price instrument is favored. The conclusion would change if marginal damage rose steeply with the stock or if there were thresholds, which make the benefit curve steep, or if cost and benefit shocks were correlated.
+rubric: Derives the series sum correctly with the ratio $(1 - \varphi)/(1 + r)$ and checks it is below one.
+rubric: Proves both monotonicity claims by correct differentiation and signs.
+rubric: Explains that linear damage makes marginal damage path-independent, so the efficient tax is constant and equals the SCC.
+rubric: Applies Weitzman's slope comparison with $b = 0$ to favor a tax and names a condition that would reverse or weaken it.

@@ -1,0 +1,144 @@
+@project
+title: Experiment report: designing, simulating and analyzing a behavioral experiment
+overview: Choose one behavioral question (loss aversion, present bias or fairness), design and pre-register an incentive-compatible experiment for it, simulate data from a stated behavioral model in plain Python, run the planned analysis with a power calculation, and write a five-page report that discusses replication and external validity. The simulation shows how your design and analysis behave under a model you specify; it does not tell you what real people do.
+goal: Design an experiment with random assignment, a payment scheme that makes the choices informative, and a pre-registered analysis plan.
+goal: Simulate subjects from a behavioral model and use the simulation to compute the power of your planned test and its false-positive rate.
+goal: Interpret the results honestly: say what the experiment could and could not show, and how it would fare under replication and outside the laboratory.
+step: Choose the question and the model. Loss aversion: do subjects accept 50-50 gambles less often when they are framed as separate gains and losses than as a single outcome (model: accept iff $G \ge \lambda L$ plus noise, with a lower $\lambda$ in the treatment)? Present bias: does an earlier choice date change the choice of a smaller-sooner reward (model: $\beta$-$\delta$ with noise)? Fairness: does the dictator's giving change when the recipient is identified (model: Fehr-Schmidt with $\beta$ higher in the treatment)? State the behavioral parameters of the model for the control and treatment groups, and why you think they might differ.
+step: Write the design: treatments and random assignment, the decisions each subject makes, the information and instructions (write the instructions out, in plain language, as a subject would read them), and the payment scheme. Explain how the payments make truthful, careful choices optimal (for example a random-lottery incentive or a BDM-style mechanism where it applies), and how you handle stakes, anonymity and deception (use none).
+step: Write the pre-registration: the hypothesis stated in terms of your model's parameter, the primary outcome, the sample size and stopping rule, the exact test (a Welch two-sample $t$ test is fine), exclusion rules, and what you would count as a failure to find an effect. Fix these before you simulate.
+step: Implement the simulation from scratch in plain Python (no NumPy): a random-number generator, a function that simulates one subject's choices from the model, a function that simulates a full experiment, and the test statistic. Use the supplied starter code if you wish; adapt it to your question and write the parts for the two other questions yourself if you chose one of them.
+step: Run the power analysis: estimate the probability that your planned test rejects at the 5 percent level, over at least 200 simulated experiments, for several sample sizes per group; also simulate the case in which the true effect is zero and report the false-positive rate. Choose your sample size from these results and compare with the closed-form formula $n = 2(z_{0.975} + z_{0.80})^2\sigma^2/\delta^2$, using the simulated standard deviation.
+step: Analyze one simulated data set as you would real data, following the pre-registration: report the difference in means, its standard error, the $t$ statistic, and a confidence interval. Then run a robustness check: how would the conclusion change if the true behavioral model had a different noise level, or if some subjects ignored the incentives?
+step: Write the five-page report: the question and model, the design and the instructions, the payment scheme, the pre-registration, the simulation and power results (with at least one table), and a discussion of replication, external validity and the limits of the design. Discuss what would be needed to replicate it, how the effect could differ in the field, and which of your assumptions the simulation takes for granted.
+material: Starter code for the loss-aversion question (plain Python, no libraries). Each simulated subject faces seven 50-50 gambles (win G, lose 10) with G in {10, 15, 20, 25, 30, 35, 40} and accepts a gamble iff $G \ge \lambda \cdot 10 + 3\varepsilon$, where $\varepsilon$ is approximately standard normal. The outcome is the number of gambles accepted. With these draws and seed 1, the lines at the bottom print the estimated power for $\lambda = 2.0$ (control) against $\lambda = 1.85$ (treatment) at 20, 40, 80 and 160 subjects per group, and then the false-positive rate when both groups have $\lambda = 2.0$.
+```python
+import math
+
+
+class LCG:
+    """Linear congruential generator, so results are reproducible."""
+
+    def __init__(self, seed):
+        self.state = seed % 2147483647 or 1
+
+    def uniform(self):
+        self.state = (48271 * self.state) % 2147483647
+        return self.state / 2147483647
+
+    def normal(self):
+        """Approximately N(0, 1): the sum of 12 uniforms minus 6."""
+        return sum(self.uniform() for _ in range(12)) - 6
+
+
+def subject_choices(lam, rng, gains, loss=10.0, noise=3.0):
+    """Number of 50-50 gambles (win G, lose `loss`) a subject accepts."""
+    return sum(1 for g in gains if g >= lam * loss + noise * rng.normal())
+
+
+def run_experiment(n, lam_control, lam_treat, rng, gains):
+    control = [subject_choices(lam_control, rng, gains) for _ in range(n)]
+    treat = [subject_choices(lam_treat, rng, gains) for _ in range(n)]
+    return control, treat
+
+
+def welch_t(a, b):
+    ma, mb = sum(a) / len(a), sum(b) / len(b)
+    va = sum((x - ma) ** 2 for x in a) / (len(a) - 1)
+    vb = sum((x - mb) ** 2 for x in b) / (len(b) - 1)
+    return (mb - ma) / math.sqrt(va / len(a) + vb / len(b))
+
+
+def power(n, lam_control, lam_treat, reps=200, seed=1):
+    rng = LCG(seed)
+    gains = [10, 15, 20, 25, 30, 35, 40]
+    hits = 0
+    for _ in range(reps):
+        c, t = run_experiment(n, lam_control, lam_treat, rng, gains)
+        if abs(welch_t(c, t)) > 1.96:
+            hits += 1
+    return hits / reps
+
+
+for n in (20, 40, 80, 160):
+    print(n, power(n, 2.0, 1.85))
+print(power(40, 2.0, 2.0))
+```
+material: Suggested parameters for the other two questions. Present bias: a subject chooses a larger-later reward of 115 over a smaller-sooner reward of 100 when $\beta\,\delta^{T}\cdot 115 + \varepsilon > 100$ (immediate choice) or $\delta^{T}\cdot 115 + \varepsilon > 100$ (both rewards in the future), with $\delta = 0.95$ per week, $T = 1$, noise $\varepsilon$ with standard deviation 5, and $\beta = 0.7$ in the control and $1.0$ in a hypothetical treatment that removes present bias. Fairness: a dictator divides 20 between herself and a stranger and gives $s$ chosen to maximize Fehr-Schmidt utility with noise: the model gives 0 if $\beta < 1/2$ and 10 if $\beta > 1/2$, so draw each subject's $\beta$ from a distribution (for example uniform on $[0, 1)$ in the control and uniform on $[0.15, 1)$ in a treatment where the recipient is identified) and add noise to the gift.
+deliverable: The five-page report as a PDF or document, including the instructions and payment scheme (the instructions may be in an appendix).
+deliverable: The Python code for the simulation and power analysis, with the random seed, so the tables in the report can be reproduced.
+deliverable: A one-page pre-registration that was written before the simulation was run, and a short note on any departures from it.
+rubric: Design: random assignment, an incentive-compatible payment scheme with a clear explanation of why choices are informative, written instructions, and no deception.
+rubric: Pre-registration: a hypothesis stated in terms of the model parameter, a primary outcome, a sample size with justification, a specified test, and exclusion rules, all fixed before the analysis.
+rubric: Simulation and power: a correct from-scratch implementation, a power curve over at least three sample sizes, a false-positive rate near 5 percent under the null, and agreement or explained disagreement with the closed-form formula.
+rubric: Analysis: correct difference in means, standard error, test statistic and confidence interval, and a robustness check with an honest reading of what changes.
+rubric: Replication and external validity: specific, reasoned discussion of what could fail to replicate, how field behavior could differ, and which assumptions of the simulation are doing the work; no claim that a simulated result is evidence about real people.
+tutor: How should I set the behavioral parameters of the control and treatment groups so that the simulation stays honest about what it can show?
+tutor: My simulated power is far above 80 percent at 20 subjects per group. What should I check about my effect size and my noise level?
+tutor: What would a skeptical referee ask about the external validity of my design, and how could I address it in the report?
+
+@review
+## Week-by-week summary
+
+**Week 1.** The standard model assumes complete, transitive preferences, expected utility, exponential discounting, own-payoff motives, Bayesian beliefs and equilibrium. Complete, transitive preferences on a finite set have a utility representation (proved by counting); intransitive preferences allow a money pump.
+
+**Week 2.** Random assignment plus real incentives identify causal effects on behavior. The BDM mechanism makes truthful bidding weakly dominant when the price is independent of the bid. Sample size per group is $n = 2(z_{1-\alpha/2} + z_{1-\beta})^2\sigma^2/\delta^2$. Replication projects find partial success.
+
+**Weeks 3 and 4.** Expected utility follows from the von Neumann-Morgenstern axioms (stated without proof); risk premia and the Arrow-Pratt measure $-u''/u'$; the Allais and Ellsberg patterns contradict independence and subjective probability. Prospect theory: $v(x) = x^\alpha$ or $-\lambda(-x)^\alpha$, the weighting function $w(p)$, cumulative decision weights, the break-even ratio $\lambda^{1/\alpha}$ for a 50-50 gamble, and the fourfold pattern.
+
+**Weeks 5 and 6.** Reference-dependent utility gives WTA/WTP $= ((1 + \eta\lambda)/(1 + \eta))^2$ and lower trade volume; the endowment-effect evidence is mixed. Exponential discounting is time consistent; the $\beta$-$\delta$ model reverses when $\beta\delta^T y < x < \delta^T y$.
+
+**Weeks 7 and 8.** In the task-timing model naive agents plan to act later and keep delaying; sophisticated agents use backward induction and may pay for commitment. Fehr-Schmidt utility gives a minimum acceptable ultimatum offer $\alpha M/(1 + 2\alpha)$ and zero-or-equal dictator giving.
+
+**Weeks 9 and 10.** Odds-form Bayes' rule; base-rate neglect as $a < 1$; three kinds of overconfidence; the Miller-Sanjurjo bias. Costly attention and the value of information; the competitive add-on model with $p = c_b - \mu(a - c_a)$.
+
+**Weeks 11 and 12.** Level-$k$ play ($50\,p^k$ in the guessing game), logit quantal response by bisection. The default model: the welfare gap between opt-out and opt-in is $c\,[P(b > c) - P(b < -c)]$ plus a middle term, and the evidence on nudges is contested.
+
+## Key formulas
+
+- $u(x) = \#\{z : x \succsim z\}$ represents complete, transitive preferences on a finite set.
+- Certainty equivalent $u(CE) = \mathbb{E}[u]$; CARA with normal risk: $CE = \mu - a\sigma^2/2$.
+- Value of a gain $x$ with probability $p$ (otherwise 0): $w(p)\,v(x)$.
+- $\beta$-$\delta$ weights: $1$ now, $\beta\delta^t$ later.
+
+## Self-check
+
+- Can you prove that the Allais pattern contradicts expected utility, and that the BDM bid is optimal?
+- Can you compute a cumulative prospect-theory value, a WTA/WTP ratio, and an exact $\beta$-$\delta$ comparison?
+- Can you find the naive and sophisticated completion dates for a cost profile?
+- Can you solve an ultimatum game with Fehr-Schmidt players and compute a quantal response equilibrium?
+
+## Common errors
+
+- Using $\beta$ when both options are in the future, or rounding exact comparisons.
+- Applying weights outcome by outcome instead of cumulatively.
+- Treating one study as settled where the evidence is mixed (the endowment effect, nudge sizes, the hot hand).
+- Confusing a higher participation rate with higher welfare, or a laboratory result with a field result.
+
+@exam self
+prompt: Consider the task-timing model: periods $t = 1, \dots, T$, a task that must be done exactly once, costing $c_t > 0$ if done in period $t$ (forced in period $T$ if still undone), a decision maker who evaluates at period $s$ a cost in period $t > s$ as $\beta\delta^{t - s}c_t$ and a cost in period $s$ as $c_s$, acting now if indifferent. Take $\beta = 1$ and $0 < \delta \le 1$ (an exponential discounter). Prove that she does the task in the earliest period $t^*$ that minimizes $\delta^t c_t$, and that she cannot gain from a commitment device that forces any other completion date. Then explain in two sentences why this argument fails when $\beta < 1$.
+hint: Multiply the comparison at period $s$ by $\delta^s$ to see that the ranking of dates does not depend on $s$.
+solution: Let $m_t = \delta^t c_t$. At period $s$ she compares $c_s$ with $\delta^{t - s}c_t$ for each later $t$; multiplying by $\delta^s > 0$ turns this into $m_s$ against $m_t$. (With $\beta = 1$ she evaluates a later cost at $\delta^{t - s}c_t$, so her ranking of dates $\ge s$ is the ranking by $m_t$, whatever $s$ is.) Let $t^*$ be the earliest minimizer of $m_t$ over $t = 1, \dots, T$. For $s < t^*$, $m_s > m_{t^*}$ (otherwise $s$ would be an earlier minimizer), so a later date is strictly better and she does not act at $s$. At $s = t^*$, $m_{t^*} \le m_t$ for all later $t$, so she acts (ties favor acting now). Hence she acts exactly in period $t^*$. A commitment device forcing completion in period $t'$ gives perceived cost $\delta^{t'}c_{t'} = m_{t'}$ when evaluated from before the task, and $m_{t'} \ge m_{t^*}$ for every $t'$, so no forced date is better than what she does anyway, and she never strictly gains. $\blacksquare$ When $\beta < 1$ the comparison at period $s$ is $c_s$ against $\beta\delta^{t - s}c_t$, which has the extra factor $\beta$ only on future costs, so multiplying by $\delta^s$ no longer leaves the same ranking of "now" against "later" at different periods, and the date she plans at one period differs from the date she carries out at the next. The ranking of two future dates is unchanged (the factor $\beta$ cancels) but the comparison with the present is not, which is what produces procrastination and gives commitment a value.
+rubric: Rewrites the comparison with $m_t = \delta^t c_t$ and shows that the ranking of future dates is independent of the evaluation period.
+rubric: Proves that she waits before $t^*$ (strictly better later) and acts at $t^*$, handling ties by the stated rule.
+rubric: Shows that any forced date $t'$ gives perceived cost at least $m_{t^*}$, so there is no gain.
+rubric: Explains that with $\beta < 1$ the present is weighted differently from the future, so the plan changes over time and commitment can help.
+
+@exam num
+prompt: A person evaluates lotteries by cumulative prospect theory with $v(x) = x^{0.88}$ for gains, $v(x) = -2.25(-x)^{0.88}$ for losses, and weighting function $w(p) = p^{\gamma}/(p^{\gamma} + (1-p)^{\gamma})^{1/\gamma}$ with $\gamma = 0.61$ for gains and $\gamma = 0.69$ for losses. A lottery pays +\$80 with probability 0.1 and loses \$40 with probability 0.9. Compute its prospect-theory value to one decimal place.
+answer: -36.0
+tol: 0.1
+check: (0.1 ** 0.61 / (0.1 ** 0.61 + 0.9 ** 0.61) ** (1 / 0.61)) * 80 ** 0.88 + (0.9 ** 0.69 / (0.9 ** 0.69 + 0.1 ** 0.69) ** (1 / 0.69)) * (-2.25 * 40 ** 0.88)
+hint: There is one gain and one loss, so $V = w^{+}(0.1)\,v(80) + w^{-}(0.9)\,v(-40)$.
+hint: Note which weighting parameter applies to each side, and that the probability of the loss is 0.9.
+solution: $w^{+}(0.1) \approx 0.1863$ and $v(80) = 80^{0.88} \approx 47.3$, so the gain part is about $8.81$. $w^{-}(0.9) \approx 0.7749$ and $v(-40) \approx -57.81$, so the loss part is about $-44.80$. The total is $V \approx -35.99$, which is below the value 0 of a sure \$0, so she rejects the lottery.
+
+@exam ms
+prompt: Select all statements that are correct.
+choice*: An expected-utility maximizer who strictly prefers the sure \$1 million to the 10-89-1 gamble in the Allais problem must strictly prefer an 11 percent chance of \$1 million to a 10 percent chance of \$5 million.
+choice*: In the $\beta$-$\delta$ model, a preference reversal between a smaller-sooner and a larger-later reward is impossible if $\beta = 1$.
+choice*: In a BDM mechanism, bidding one's value is weakly dominant when the price is drawn independently of the bid.
+choice: A Fehr-Schmidt responder with a positive envy parameter accepts every strictly positive offer in an ultimatum game.
+choice: Cumulative prospect theory with $\lambda > 1$ predicts that a person rejects every 50-50 gamble to win $G$ or lose $L$.
+hint: Check each statement against the assumptions of the model or mechanism it names, including the role of the parameters.
+solution: The first follows from the algebra of the Allais pair: both preferences reduce to the same inequality in $u$. The second holds because with $\beta = 1$ the agent is an exponential discounter, who is time consistent. The third is the BDM proof. The fourth is false: with $\alpha_R > 0$ the responder rejects offers below $\alpha_R M/(1 + 2\alpha_R)$. The fifth is false: with $\alpha < 1$ she accepts the gamble if $G \ge \lambda^{1/\alpha}L$ (under equal weights), so large enough gains are accepted.

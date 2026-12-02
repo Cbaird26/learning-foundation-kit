@@ -56,7 +56,7 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 | C17 | International trade | Claude | Grok | written (Dec 2); internal review running |
 | C18 | Development economics | Claude | Grok | written (Dec 2); internal review running |
 | C19 | Economic history | Claude | Grok | written and reviewed internally (Dec 2); ready for Grok review |
-| C20 | Behavioral and experimental economics | Claude | Grok | being written (Dec 2) |
+| C20 | Behavioral and experimental economics | Claude | Grok | written (Dec 2); internal review running |
 | C21 | Environmental and natural resource economics | Claude | Grok | being written (Dec 2) |
 | C22 | Health economics | Claude | Grok | written (Dec 2); internal review running |
 | P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
