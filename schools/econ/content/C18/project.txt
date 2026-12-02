@@ -1,0 +1,136 @@
+@project
+title: Evaluation plan: a randomized evaluation of a development program
+overview: Design a randomized evaluation of a development program of your choice, with a power calculation written in plain Python, then analyze a synthetic data set from a similar program and write up both a pre-analysis plan and a results memo. The goal is to practice the full chain from question to design to estimate to honest interpretation.
+goal: Specify an intervention, a theory of change tied to a model from the course, outcomes, the unit of randomization and the threats to validity and ethics.
+goal: Compute the sample size from a power calculation with clustering and partial take-up, written from scratch.
+goal: Estimate intention-to-treat and treatment-on-the-treated effects on synthetic data, with standard errors that respect clustering, and interpret them with their limits.
+step: Choose a program (for example a school-based health program, a cash transfer, a savings product, an agricultural insurance offer or a teacher incentive). Write one paragraph on the problem, the intervention, and the model from the course that links the program to outcomes (a poverty trap, an efficiency wage, a human capital choice, credit rationing, insurance, an incentive for officials). Write what would count as success.
+step: Specify the design: units, arms, unit of randomization (and why), the primary outcome and at most three secondary outcomes, the follow-up period, how you will measure take-up, and a plan for attrition. State which hypotheses are primary so that you do not search across many outcomes later.
+step: Write the power calculation without libraries. Implement `sample_size_per_arm(sigma, delta)`, `design_effect(m, rho)` and `clusters_per_arm(sigma, delta, m, rho, takeup)` using $z_{0.975} = 1.959964$ and $z_{0.80} = 0.841621$. Tabulate the number of clusters per arm for at least three values of the intracluster correlation and two values of take-up, and state where each assumed value comes from (a pilot, a similar study, or a labeled guess).
+step: Generate the synthetic data with the code in the first material item (60 villages, 20 households each, half the villages treated at random, partial take-up). Without libraries, compute the baseline balance (treated minus control mean of the baseline outcome), the intention-to-treat effect as a difference in means, the standard error using village-level means (the cluster is the unit of analysis), the Wald estimate of the effect on takers, and the estimate with a baseline control (a regression of the follow-up outcome on treatment and the baseline outcome, using your own least-squares solver).
+step: Check your design with simulation: call `make_data` with 200 different seeds, estimate the ITT in each, and report how often the 95 percent interval contains the true effect and how often the null is rejected. Compare the rejection rate with the power you calculated, and explain any gap. You may also reproduce your estimates with pandas, statsmodels or R as a check.
+step: Write the six-page document: about three pages of pre-analysis plan (question, hypotheses, design, outcomes, sample size, analysis, handling of multiple outcomes) and about three pages of results memo (estimates with confidence intervals, what the experiment shows and does not, external validity, cost-effectiveness if you supply a cost, and ethical considerations).
+material: The data generator. It uses a simple linear congruential generator so every learner gets the same data for the same seed. Each row is `(village, household, treated_village, took_treatment, baseline_outcome, followup_outcome)`. The true effect on takers is the argument `effect`; do not look at it until your analysis is done.
+```python
+import math
+
+
+class LCG:
+    """Linear congruential generator (same output in any Python)."""
+
+    def __init__(self, seed):
+        self.state = seed % 2147483647 or 1
+
+    def uniform(self):
+        self.state = (48271 * self.state) % 2147483647
+        return self.state / 2147483647
+
+    def normal(self):
+        u1, u2 = self.uniform(), self.uniform()
+        return math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
+
+
+def make_data(n_villages=60, m=20, seed=2024, effect=6.0, takeup=0.7):
+    rng = LCG(seed)
+    order = list(range(n_villages))
+    for i in range(n_villages - 1, 0, -1):  # Fisher-Yates shuffle
+        j = int(rng.uniform() * (i + 1))
+        order[i], order[j] = order[j], order[i]
+    treated = set(order[: n_villages // 2])
+    rows = []
+    for v in range(n_villages):
+        u = 8 * rng.normal()  # village effect, shared by its households
+        for h in range(m):
+            a = 15 * rng.normal()  # household effect, persistent
+            y0 = 100 + u + a + 10 * rng.normal()
+            took = 1 if (v in treated and rng.uniform() < takeup) else 0
+            y1 = 100 + u + a + 10 * rng.normal() + effect * took
+            is_treated = 1 if v in treated else 0
+            rows.append((v, h, is_treated, took,
+                         round(y0, 2), round(y1, 2)))
+    return rows
+
+
+data = make_data()
+print(len(data), data[0])
+```
+material: Outline for the pre-analysis plan, to adapt to your program.
+| section | what to write |
+|---|---|
+| question and model | the problem, the intervention, the course model linking them |
+| hypotheses | one primary hypothesis with its sign, up to three secondary |
+| design | unit, arms, randomization method, stratification, take-up measurement |
+| sample size | formula, assumed $\sigma$, $\rho$, take-up, minimum detectable effect, clusters per arm |
+| analysis | estimator for the primary outcome, clustering, covariates, handling of attrition and multiple outcomes |
+| threats and ethics | spillovers, attrition, consent, who bears the burden of being a control |
+deliverable: A Python file with your power-calculation functions, the analysis of the synthetic data and the simulation study, which runs from top to bottom without errors.
+deliverable: A six-page document: a pre-analysis plan and a results memo, with a table of the power calculation and a table of estimates with confidence intervals.
+deliverable: A short note (half a page) on what the synthetic analysis cannot tell you about a real program.
+rubric: The design is coherent: the unit of randomization matches how the program is delivered and where spillovers occur, the primary outcome is specified in advance, and the link to a model from the course is explained.
+rubric: The power calculation is correct and written from scratch, handles clustering and take-up, states the source of each assumed parameter, and reports the minimum detectable effect.
+rubric: The estimates are computed correctly from scratch (balance, ITT, cluster-aware standard error, Wald estimate, baseline-adjusted estimate) and interpreted as effects of assignment versus effects of taking the program.
+rubric: The simulation compares empirical rejection and coverage rates with the calculation, and the gap is explained.
+rubric: The memo states limits honestly: external validity, spillovers and ethics are discussed, and nothing from synthetic data is presented as a finding about the world.
+safety: The data in this project are synthetic. A real randomized evaluation involves human participants and needs ethical review, informed consent for data collection and protection of participants' data; do not run one without it.
+tutor: How does the unit of randomization in my design relate to where spillovers could occur, and how would that change my sample size?
+tutor: My simulation rejects the null less often than my power calculation predicts. What assumptions in the calculation might not hold in the data generator?
+tutor: Which of my claims in the results memo are about the effect of assignment, which are about the effect of taking the program, and which go beyond what the data can show?
+
+@review
+## Week-by-week review
+
+1. **Measuring poverty.** A poverty line $z$; the FGT measures $P_\alpha = \frac1N\sum_{y_i<z}((z-y_i)/z)^\alpha$: the headcount ($\alpha = 0$), the poverty gap ($\alpha = 1$) and the squared gap ($\alpha = 2$). The budget for perfect targeting is $NzP_1$. $P_2 \ge P_1^2/H$.
+2. **Inequality.** Lorenz curve, Gini coefficient $G = \frac{1}{2n^2\mu}\sum\sum|y_i - y_j|$, the Pigou–Dalton principle, Lorenz dominance, and why equal Ginis can hide crossing curves.
+3. **Growth.** Solow steady state $k^* = (s/D)^{1/(1-\alpha)}$, conditional versus unconditional convergence, development accounting $Y/L = Ah(K/Y)^{\alpha/(1-\alpha)}$.
+4. **Poverty traps.** Multiple steady states, stability, thresholds, basins; the theorem on fixed points of continuous nondecreasing maps; evidence on asset transfers, which is mixed.
+5. **Nutrition and health.** The efficiency wage condition $we'(w)/e(w) = 1$, evidence on calories, the deworming trials and their disputes, ITT versus effect on the treated.
+6. **Education.** The schooling choice $s^* = (b - \rho)/c$, Mincer regressions, instrumental variables and the Wald estimator, learning versus attendance.
+7. **Credit.** Moral hazard with limited liability, the switching rate $\hat R$, rationing when $p_A\hat R > p_BX_B$, collateral, groups, microcredit evidence.
+8. **Savings and insurance.** Full insurance at fair premiums, partial coverage with loading, full risk sharing and its test, pooling, present bias, adverse selection and rationing.
+9. **Institutions.** Investment under expropriation risk, sharecropping and Marshallian inefficiency, the settler mortality instrument and its critics.
+10. **Governance.** The bribe deterrence condition, leakage through layers, audits, and what experiments do and do not show.
+11. **Randomized evaluations.** Potential outcomes, unbiasedness under complete randomization, $n = 2\sigma^2(z_{1-\alpha/2} + z_{1-\kappa})^2/\delta^2$, design effects, take-up, external validity.
+12. **Aid and scaling.** Views on aid, Harrod–Domar growth $s/v$, benefit-cost ratios and the discount rate, scaling.
+
+## Self-check
+
+- Can you compute $H$, $P_1$, $P_2$ and the Gini coefficient by hand for five incomes?
+- Can you find steady states of a given accumulation map and say which are stable?
+- Can you compute a required sample size with clustering and partial take-up?
+- For each study named in the course, can you say its design, what it estimates and what is disputed?
+
+## Common errors
+
+- Dividing the poverty gap by the number of poor instead of the whole population.
+- Reading a Gini coefficient as the share of income held by someone.
+- Calling a result settled when the evidence is mixed.
+- Confusing percentage points with percent, ITT with the effect on the treated, and statistical with economic significance.
+- Treating a randomized result as valid in other settings without asking what could differ.
+
+@exam num
+prompt: Six households have incomes 10, 30, 45, 55, 80 and 180 (illustrative, dollars a day) and the poverty line is $z = 50$. A perfectly targeted program raises every poor household exactly to the line, financed by taking the whole cost from the richest household. What is the Gini coefficient of the incomes after the program? Give a decimal to three places.
+answer: 0.175
+tol: 0.001
+check: (lambda y: sum(abs(a - b) for a in y for b in y) / (2 * len(y) ** 2 * (sum(y) / len(y))))([50, 50, 50, 55, 80, 180 - 65])
+hint: Find the total shortfall of the poor households: $(50 - 10) + (50 - 30) + (50 - 45)$.
+hint: The incomes after the program are 50, 50, 50, 55, 80 and $180 - 65$. Apply the Gini formula or the sorted formula.
+solution: The poor households (10, 30, 45) need $40 + 20 + 5 = 65$ in total, which comes from the richest household, leaving it with 115. The new incomes are 50, 50, 50, 55, 80 and 115, with total 400. The sorted formula gives $\sum_j j\,y_{(j)} = 50 + 100 + 150 + 220 + 400 + 690 = 1610$, so $G = \frac{2 \cdot 1610}{6 \cdot 400} - \frac{7}{6} = 1.3417 - 1.1667 = 0.175$. The Gini coefficient falls from about 0.421 to 0.175, and the poverty gap and headcount fall to zero.
+
+@exam self
+prompt: Households' wealth follows $k_{t+1} = g(k_t) = 6k_t^2/(1 + k_t^2)$, which has steady states at 0, $3 - 2\sqrt2 \approx 0.1716$ and $3 + 2\sqrt2 \approx 5.828$. A research team has 400 identical households, each with wealth $0.10$. They randomly give a one-time transfer of $0.10$ to 200 of them. (a) Describe the long-run wealth of treated and control households and the long-run average treatment effect. (b) Explain why a follow-up after one year could mislead about the long-run effect, and what an evaluator should measure. (c) Suppose instead the households had heterogeneous wealth, uniform between 0 and 0.30, and a transfer of $0.05$ is given at random to half of them. Which households benefit permanently? What does this imply for interpreting an average treatment effect, and for sample size?
+hint: For part (a), compare $0.10$ and $0.20$ with the threshold 0.1716. For part (c), find which initial wealth levels become at least 0.1716 after the transfer.
+hint: For part (b), compute $g(0.20)$ and $g(0.10)$ and compare the one-period change with the long-run difference.
+solution: (a) Controls start at $0.10$, below the threshold $0.1716$, so their wealth shrinks to 0 (the trap). Treated households start at $0.20$, above the threshold, so their wealth rises toward $5.828$. The long-run effect on each treated household is $5.828 - 0 = 5.828$, which is also the average effect since all are identical and half are treated. (b) After one period controls have $g(0.10) = 0.0594$ and treated households have $g(0.20) = 0.2308$, a difference of about $0.17$, tiny relative to the long-run difference of 5.83. The path of wealth diverges slowly at first and quickly later, so a one-year follow-up understates the long-run effect, and the effect is not proportional to the transfer. The evaluator should follow households over a long period, record the wealth trajectories (not only averages), and examine whether outcomes for treated and control households diverge, which would be evidence of a threshold. (c) Households with initial wealth $k_0 \ge 0.1716 - 0.05 = 0.1216$ and below 0.1716 escape because of the transfer, a share $(0.1716 - 0.1216)/0.30 \approx 0.167$ of the population (one in six). Households already above the threshold would escape anyway and those below 0.1216 stay trapped, so the transfer changes the long-run outcome only for those in the narrow band. Half of them are treated, so the long-run ATE is about $0.167 \times 5.83 \approx 0.97$ in wealth units, with a very skewed distribution of individual effects (zero for most households, about 5.8 for one in six). Because the effect is concentrated and the outcome is highly variable, the standard deviation is large relative to the mean effect, so the sample size needed for a given power is much larger than for a homogeneous effect, and the average may hide the structure. A subgroup analysis by baseline wealth (specified in advance) would be informative.
+rubric: Identifies the threshold, the long-run values (0 and 5.828) and the average effect in part (a), using the correct basin for each group.
+rubric: Explains with numbers that early follow-up understates the long-run effect and says what to measure, such as long-run trajectories by baseline wealth.
+rubric: In part (c), finds the band of initial wealth that escapes because of the transfer, computes the share and approximate average effect, and links skewness and heterogeneity to interpretation and sample size.
+
+@exam ms
+prompt: Which of the following statements are correct? Select all that apply.
+choice*: In a poverty trap model with a stable low steady state and a stable high steady state separated by an unstable threshold, a one-time transfer that leaves a household below the threshold has no permanent effect.
+choice*: A transfer from a poor person to a richer poor person (both below the line) leaves the headcount ratio and the poverty gap unchanged but raises the squared poverty gap.
+choice*: If control households benefit from spillovers of a program, a simple treated-minus-control difference in means understates the effect of the program relative to a world without it.
+choice: Two income distributions with the same Gini coefficient have the same Lorenz curve.
+choice: An instrumental variables estimate of the return to schooling that is larger than the OLS estimate proves that OLS is biased by omitted ability.
+hint: Check each statement against the model or definition that governs it.
+solution: Below the threshold the dynamics lead back to the low steady state, so a transfer that does not cross it has no permanent effect. A transfer among the poor leaves total shortfall and the count of poor unchanged but raises the sum of squared shortfalls. Positive spillovers to controls raise the control mean and shrink the difference. Equal Ginis can come from crossing Lorenz curves. A larger IV estimate is consistent with measurement error in schooling or with heterogeneous returns (the instrument estimates an average for those whose schooling it changes) as well as with ability bias, so it does not prove the latter.
