@@ -206,15 +206,15 @@ if your checkout lives elsewhere.
 | C10 | Econometrics I: regression analysis | 13/13 | yes | yes |
 | C12 | Econometrics II: panel data, time series and forecasting | 13/13 | yes | yes |
 | C14 | Industrial organization | 13/13 | yes | yes |
-| C15 | Labor economics | 4/13 | no | no |
-| C16 | Public economics | 5/13 | no | no |
-| C17 | International trade | 2/13 | no | no |
-| C18 | Development economics | 0/13 | no | no |
-| C19 | Economic history | 2/13 | no | no |
-| C20 | Behavioral and experimental economics | 0/13 | no | no |
-| C21 | Environmental and natural resource economics | 0/13 | no | no |
-| C22 | Health economics | 0/13 | no | no |
-| P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | 11/13 | no | no |
+| C15 | Labor economics | 6/13 | no | no |
+| C16 | Public economics | 8/13 | no | no |
+| C17 | International trade | 3/13 | no | no |
+| C18 | Development economics | 3/13 | no | no |
+| C19 | Economic history | 4/13 | no | no |
+| C20 | Behavioral and experimental economics | 1/13 | no | no |
+| C21 | Environmental and natural resource economics | 3/13 | no | no |
+| C22 | Health economics | 2/13 | no | no |
+| P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | 13/13 | yes | no |
 | P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 0/13 | no | no |
 | P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | 13/13 | no | no |
 | P4 | Macroeconomic theory II: money, frictions and heterogeneity | 0/13 | no | no |
@@ -342,3 +342,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics P3 written (0 errors); internal review running; C21 started
 - 2026-12-02: Economics C9 reviewed internally (8 fixes); ready for Codex's review; C22 started
 - 2026-12-02: Economics C12 reviewed internally (9 fixes); ready for Codex's review; P2 started
+- 2026-12-02: Economics P1 written (0 errors); internal review running; P4 started
