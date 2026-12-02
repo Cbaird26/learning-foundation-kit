@@ -363,3 +363,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics P2 and P4 written (0 errors); internal reviews running. P6 had not been started (it dropped out of the launch list); it is being written now
 - 2026-12-02: Economics P4 reviewed internally; ready for Codex's review. Route test of the reviewed new courses: no page or math errors; two over-wide formulas fixed
 - 2026-12-02: Economics P2 reviewed internally (21 fixes plus a follow-up); ready for Codex's review. Only P6 remains (being written)
+- 2026-12-02: Economics exam test: all 65 ready courses' finals scored 100 percent with the answer key in the built page; privacy scan clean

@@ -1,0 +1,279 @@
+@lesson
+title: Limited dependent variables: probit, logit and Tobit
+summary: Derive the likelihood, score and information matrix of the probit model, compute logit and probit estimates by Newton's method, and explain how censoring changes the Tobit likelihood and conditional mean.
+objective: Derive the probit score and the expected (Fisher) information matrix, and contrast them with the logit score and Hessian.
+objective: State what is identified in binary-response models, compute marginal effects, and explain when the MLE exists.
+objective: Write the Tobit likelihood, derive $\mathbb{E}[y\mid x]$ and the truncated mean, and explain why OLS fails.
+objective: Implement Newton's method for the logit model and the probit score and information in plain Python.
+reading: MIT OpenCourseWare 14.382 Econometrics (Chernozhukov): the lecture notes on discrete choice and limited dependent variable models; look up "probit", "logit" and "Tobit".
+
+@article
+Many outcomes are not continuous: employment (yes or no), insurance take-up, hours worked (zero for many people). Least squares on such outcomes ignores their structure. ML (Lesson 5) handles them: write the probability of each observed value, take logs, and maximize.
+
+### Binary response: probit and logit
+
+Let $y_i\in\{0,1\}$ and $x_i\in\mathbb{R}^k$ (including a constant). A **latent-variable** model says $y_i^*=x_i'\beta+\varepsilon_i$, $y_i=1\{y_i^*>0\}$, with $\varepsilon_i$ independent of $x_i$ and with a symmetric cumulative distribution function $F$. Then $P(y_i=1\mid x_i)=F(x_i'\beta)$. **Probit** takes $F=\Phi$, the standard normal, with density $\phi$; **logit** takes $F=\Lambda$, $\Lambda(t)=1/(1+e^{-t})$, with $\Lambda'=\Lambda(1-\Lambda)$. If $\varepsilon\sim N(0,\sigma^2)$, then $P(y=1\mid x)=\Phi(x'\beta/\sigma)$: only $\beta/\sigma$ is identified, so the scale is normalized to $\sigma=1$. Coefficients from probit and logit are not directly comparable (logit coefficients are roughly 1.6 to 1.8 times larger because the logistic has standard deviation $\pi/\sqrt3$) but implied probabilities are usually close.
+
+The log-likelihood, for independent observations, is $\ell(\beta)=\sum[y_i\log F_i+(1-y_i)\log(1-F_i)]$ with $F_i=F(x_i'\beta)$.
+
+### The probit score and information
+
+Write $\Phi_i=\Phi(x_i'\beta)$ and $\phi_i=\phi(x_i'\beta)$. Since $\partial\Phi_i/\partial\beta=\phi_ix_i$,
+$$\frac{\partial\ell}{\partial\beta}=\sum\Big[\frac{y_i}{\Phi_i}-\frac{1-y_i}{1-\Phi_i}\Big]\phi_ix_i=\sum\frac{(y_i-\Phi_i)\,\phi_i}{\Phi_i(1-\Phi_i)}\,x_i .$$
+The score has conditional mean zero given $x_i$, because $\mathbb{E}[y_i\mid x_i]=\Phi_i$. Its conditional variance uses $\operatorname{Var}(y_i\mid x_i)=\Phi_i(1-\Phi_i)$:
+$$\mathbb{E}[s_is_i'\mid x_i]=\frac{\Phi_i(1-\Phi_i)\phi_i^2}{\Phi_i^2(1-\Phi_i)^2}x_ix_i'=\frac{\phi_i^2}{\Phi_i(1-\Phi_i)}x_ix_i'.$$
+Hence the **expected information** is $I_n(\beta)=\sum_i\dfrac{\phi_i^2}{\Phi_i(1-\Phi_i)}x_ix_i'$ and, by the information equality (Lesson 5), $-\mathbb{E}[\partial^2\ell/\partial\beta\partial\beta'\mid X]=I_n(\beta)$. The estimated asymptotic variance is $I_n(\hat\beta)^{-1}$. This is positive definite when $X$ has full column rank, since the weights are positive. Maximizing by **Fisher scoring** is $\beta\leftarrow\beta+I_n(\beta)^{-1}s_n(\beta)$.
+
+For **logit**, $\phi_i/(\Phi_i(1-\Phi_i))$ is replaced by one: the score is $\sum(y_i-\Lambda_i)x_i$ and the Hessian is $-\sum\Lambda_i(1-\Lambda_i)x_ix_i'$, which does not depend on $y$, so observed and expected information coincide and Newton's method is Fisher scoring (also called iteratively reweighted least squares).
+
+**Existence.** Both log-likelihoods are strictly concave when $X$ has full column rank (for probit, a standard but longer proof, stated without proof here), so a maximizer is unique if it exists. It exists unless the data are *separated*: some $b\neq0$ with $x_i'b\ge0$ whenever $y_i=1$ and $x_i'b\le0$ whenever $y_i=0$ (perfect or quasi-complete separation). Then the likelihood increases without bound along the ray $tb$, and Newton's iterations diverge. Check for it in small samples.
+
+**Marginal effects.** The effect of a small change in a continuous regressor $x_j$ on the probability is $\partial P(y=1\mid x)/\partial x_j=f(x'\beta)\beta_j$ ($f=\phi$ or $\Lambda(1-\Lambda)$), which depends on $x$; report it at the mean or, more commonly, as the average over the sample. The linear probability model (OLS on $y$) estimates an average effect directly, and applied economists disagree about when it is adequate: average marginal effects from probit, logit and OLS are often very close, but OLS predictions can leave $[0,1]$ and the approximation can fail when regressors take extreme values. If $\varepsilon$ is heteroskedastic, say $\sigma_i=\exp(x_i'\gamma)$, then $P(y=1\mid x)=\Phi(x'\beta/\sigma_i)$ and the ordinary probit MLE is inconsistent for $\beta/\sigma$.
+
+### Tobit: censored outcomes
+
+Suppose $y_i^*=x_i'\beta+\varepsilon_i$ with $\varepsilon_i\mid x_i\sim N(0,\sigma^2)$, observed as $y_i=\max(y_i^*,0)$ (hours worked, expenditure). The likelihood has a density part and a probability mass part:
+$$\ell(\beta,\sigma)=\sum_{y_i>0}\Big[-\log\sigma+\log\phi\Big(\frac{y_i-x_i'\beta}{\sigma}\Big)\Big]+\sum_{y_i=0}\log\Big[1-\Phi\Big(\frac{x_i'\beta}{\sigma}\Big)\Big].$$
+Let $c=x'\beta/\sigma$ and $\lambda(c)=\phi(c)/\Phi(c)$ (the inverse Mills ratio). For $\varepsilon\sim N(0,\sigma^2)$, $\mathbb{E}[\varepsilon\mid\varepsilon>-a]=\sigma\lambda(a/\sigma)$; therefore
+$$\mathbb{E}[y\mid x,y>0]=x'\beta+\sigma\lambda(c),\qquad\mathbb{E}[y\mid x]=\Phi(c)\,x'\beta+\sigma\phi(c).$$
+Differentiating the second (using $\phi'(c)=-c\phi(c)$, the terms in $\phi$ cancel) gives $\partial\mathbb{E}[y\mid x]/\partial x_j=\Phi(c)\beta_j$. OLS on all observations, or on the positive ones only, is inconsistent for $\beta$: the positive-only regression omits the term $\sigma\lambda(c)$, which is correlated with $x$. Tobit assumes the same mechanism determines whether $y$ is positive and how large it is, and normality and homoskedasticity of $\varepsilon$; if they fail, the MLE is inconsistent, which is why hurdle and selection models (Heckman, 1979) are used.
+
+### Computation
+
+Express the logistic function and use it in a Newton loop. Python (statsmodels `Logit`, `Probit`, and a hand-written Tobit), Stata (`logit`, `probit`, `tobit`) and R (`glm`) all implement this.
+
+```python
+import math
+
+
+def logistic(t):
+    return 1 / (1 + math.exp(-t))
+```
+
+@example
+title: Probit with only a constant
+problem: In a sample of $n=100$, 60 observations have $y=1$. Estimate the probit model $P(y=1)=\Phi(\beta_0)$ with a constant only, and find the standard error of $\hat\beta_0$.
+step: The score $\sum(y_i-\Phi_0)\phi_0/(\Phi_0(1-\Phi_0))$ equals $n(\hat p-\Phi_0)\phi_0/(\Phi_0(1-\Phi_0))$, which is zero when $\Phi(\beta_0)=\hat p=0.6$, so $\hat\beta_0=\Phi^{-1}(0.6)\approx0.2533$.
+step: Expected information $I_n=n\phi(\hat\beta_0)^2/(\hat p(1-\hat p))$ with $\phi(0.2533)\approx0.3863$: $I_n=100\cdot0.1492/0.24\approx62.19$.
+step: Standard error $=I_n^{-1/2}\approx0.1268$. Check with the delta method: $se(\hat p)=\sqrt{0.24/100}=0.0490$ and $\hat\beta_0=\Phi^{-1}(\hat p)$ has derivative $1/\phi(\hat\beta_0)$, so $se=0.0490/0.3863\approx0.1268$, the same.
+answer: $\hat\beta_0\approx0.253$ with standard error $\approx0.127$.
+
+@example
+title: Tobit conditional mean and marginal effect
+problem: A Tobit model has $\sigma=2$ and, for a given individual, $x'\beta=1$ and slope $\beta_1=0.5$ on a regressor $x_1$. Find $\mathbb{E}[y\mid x]$ and the marginal effect of $x_1$ on $\mathbb{E}[y\mid x]$, and compare it with the latent effect.
+step: $c=x'\beta/\sigma=0.5$, $\Phi(0.5)\approx0.6915$ and $\phi(0.5)\approx0.3521$.
+step: $\mathbb{E}[y\mid x]=\Phi(c)\,x'\beta+\sigma\phi(c)=0.6915\cdot1+2\cdot0.3521\approx1.396$.
+step: Marginal effect of $x_1$ on the observed mean: $\Phi(c)\beta_1=0.6915\cdot0.5\approx0.346$, smaller than the effect $\beta_1=0.5$ on the latent variable, because some of the change moves the outcome only among censored observations.
+answer: $\mathbb{E}[y\mid x]\approx1.396$; marginal effect $\approx0.346$ (versus latent effect 0.5).
+
+@mistakes
+- Interpreting probit or logit coefficients as marginal effects on the probability: the effect is $f(x'\beta)\beta_j$ and varies with $x$.
+- Comparing logit and probit coefficients directly: they use different scale normalizations.
+- Running OLS on only the positive observations of a censored variable to "avoid the zeros": the conditional mean of the positives contains the Mills-ratio term, so the estimate is biased.
+- Ignoring perfect separation: with a dummy regressor that perfectly predicts $y$, the MLE does not exist, and software may report a huge coefficient with a huge standard error.
+
+@practice num
+prompt: In a logit model the index for one individual is $x'\beta=-0.4$ and the coefficient on a continuous regressor is $\beta_1=0.9$. Compute the marginal effect of this regressor on $P(y=1\mid x)$ for this individual. Round to three decimal places.
+answer: 0.216
+tol: 0.001
+check: (1 / (1 + exp(0.4))) * (1 - 1 / (1 + exp(0.4))) * 0.9
+hint: The marginal effect is $\Lambda(x'\beta)\,[1-\Lambda(x'\beta)]\,\beta_1$.
+hint: $\Lambda(-0.4)=1/(1+e^{0.4})\approx0.4013$.
+solution: $\Lambda(-0.4)\approx0.4013$, so $\Lambda(1-\Lambda)\approx0.4013\cdot0.5987\approx0.2403$ and the marginal effect is $0.2403\cdot0.9\approx0.216$ probability units per unit of the regressor.
+
+@practice mc
+prompt: In the latent-variable probit model $y^*=\beta_0+\beta_1x+\varepsilon$, $y=1\{y^*>0\}$, with $\varepsilon\sim N(0,\sigma^2)$ independent of $x$, which quantity is identified from the distribution of $(y,x)$?
+choice*: The ratios $\beta_0/\sigma$ and $\beta_1/\sigma$, but not $\beta_0$, $\beta_1$ and $\sigma$ separately.
+choice: $\beta_0$ and $\beta_1$ separately, with $\sigma$ identified from the variance of $y$.
+choice: Only the sign of $\beta_1$.
+choice: $\sigma$, from the share of observations with $y=1$.
+hint: Compute $P(y=1\mid x)$ in terms of $\beta_0,\beta_1,\sigma$.
+solution: $P(y=1\mid x)=P(\varepsilon>-\beta_0-\beta_1x)=\Phi\big((\beta_0+\beta_1x)/\sigma\big)$: multiplying all of $(\beta_0,\beta_1,\sigma)$ by a positive constant leaves the distribution of $(y,x)$ unchanged. Hence the scale is normalized ($\sigma=1$) and the coefficients are identified only up to the common scale, not only their signs.
+
+@practice code
+prompt: Write `logit_newton(y, x, iters=25)` for a logit model with an intercept and one regressor: `y` is a list of 0/1, `x` a list of floats, $P(y_i=1)=\Lambda(b_0+b_1x_i)$. Start at $b=(0,0)$ and run `iters` Newton steps $b\leftarrow b-H^{-1}s$, where $s=\big(\sum(y_i-p_i),\ \sum(y_i-p_i)x_i\big)$ and $H=-\sum p_i(1-p_i)\begin{pmatrix}1&x_i\\x_i&x_i^2\end{pmatrix}$, $p_i=\Lambda(b_0+b_1x_i)$. Return the list `[b0, b1]`. Solve the $2\times2$ system directly (no libraries).
+starter:
+```python
+import math
+
+
+def logit_newton(y, x, iters=25):
+    pass
+```
+tests:
+```python
+import math
+y = [0, 0, 1, 0, 1, 0, 1, 1]
+x = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0]
+b = logit_newton(y, x)
+assert abs(b[0] - (-2.673379620893601)) < 1e-6
+assert abs(b[1] - 1.188168720397156) < 1e-6
+y2 = [0, 1, 0, 1, 1, 0]
+x2 = [1.0, 2.0, 3.0, 4.0, 5.0, 2.5]
+b2 = logit_newton(y2, x2)
+assert abs(b2[0] - (-3.4382908479051535)) < 1e-6
+assert abs(b2[1] - 1.1947457784067468) < 1e-6
+# first-order conditions hold: the score is zero at the solution
+p = [1 / (1 + math.exp(-(b[0] + b[1] * a))) for a in x]
+assert abs(sum(u - v for u, v in zip(y, p))) < 1e-8
+assert abs(sum((u - v) * a for u, v, a in zip(y, p, x))) < 1e-8
+# a single Newton step from zero has a closed form: p = 0.5 everywhere
+b1 = logit_newton([0, 1, 1, 0], [0.0, 1.0, 0.0, 1.0], iters=1)
+assert abs(b1[0] - 0.0) < 1e-9 and abs(b1[1] - 0.0) < 1e-9
+```
+model:
+```python
+import math
+
+
+def logit_newton(y, x, iters=25):
+    """Newton's method for logit with an intercept and one regressor."""
+    b0 = b1 = 0.0
+    for _ in range(iters):
+        p = [1 / (1 + math.exp(-(b0 + b1 * a))) for a in x]
+        s0 = sum(u - v for u, v in zip(y, p))
+        s1 = sum((u - v) * a for u, v, a in zip(y, p, x))
+        w = [v * (1 - v) for v in p]
+        h00 = sum(w)
+        h01 = sum(c * a for c, a in zip(w, x))
+        h11 = sum(c * a * a for c, a in zip(w, x))
+        det = h00 * h11 - h01 * h01
+        # step = information^{-1} * score (information = -H)
+        d0 = (h11 * s0 - h01 * s1) / det
+        d1 = (-h01 * s0 + h00 * s1) / det
+        b0 += d0
+        b1 += d1
+    return [b0, b1]
+```
+hint: Compute the weights $p_i(1-p_i)$ once per iteration and build the three distinct entries of the information matrix.
+hint: Newton's step is $b\leftarrow b+(-H)^{-1}s$; invert the $2\times2$ matrix by the adjugate formula.
+solution: For logit the Hessian is the negative of the weighted cross-product matrix, so the Newton step adds $(-H)^{-1}s$. The first-order test confirms convergence, and the last test shows a case where the score at zero vanishes (the mean of $y$ is one half and $y$ is uncorrelated with $x$), so the iteration stays at zero. A solution that subtracts the step with the wrong sign diverges.
+
+@practice code
+prompt: Write `probit_score_info(y, x, beta)` for a probit model with an intercept and one regressor: `y` is a list of 0/1, `x` a list of floats, `beta` a list `[b0, b1]`, and $\Phi_i=\Phi(b_0+b_1x_i)$ (use `math.erf`: $\Phi(t)=\tfrac12(1+\operatorname{erf}(t/\sqrt2))$). Return `(score, info)`: `score` is the list $\sum_i\frac{(y_i-\Phi_i)\phi_i}{\Phi_i(1-\Phi_i)}(1,x_i)$ and `info` is the $2\times2$ list of rows $\sum_i\frac{\phi_i^2}{\Phi_i(1-\Phi_i)}\begin{pmatrix}1&x_i\\x_i&x_i^2\end{pmatrix}$.
+starter:
+```python
+import math
+
+
+def probit_score_info(y, x, beta):
+    pass
+```
+tests:
+```python
+import math
+s, info = probit_score_info([1, 0, 1, 1, 0], [0.5, -1.0, 1.5, 0.0, 2.0],
+                            [0.2, 0.4])
+assert abs(s[0] - (-0.5956911474163706)) < 1e-9
+assert abs(s[1] - (-1.5429138832117175)) < 1e-9
+assert abs(info[0][0] - 2.796596218949005) < 1e-9
+assert abs(info[0][1] - 1.303998303835829) < 1e-9
+assert abs(info[1][0] - info[0][1]) < 1e-12
+assert abs(info[1][1] - 3.662927792902562) < 1e-9
+# at beta = 0 every weight is phi(0)^2 / 0.25
+s, info = probit_score_info([0, 1, 1, 0], [1.0, 2.0, -0.5, 0.0], [0.0, 0.0])
+assert abs(s[0]) < 1e-12
+assert abs(s[1] - 0.3989422804014327) < 1e-9
+assert abs(info[0][0] - 4 * (1 / (2 * math.pi)) / 0.25) < 1e-9
+```
+model:
+```python
+import math
+
+
+def probit_score_info(y, x, beta):
+    """Probit score and expected information (intercept and one slope)."""
+    s = [0.0, 0.0]
+    info = [[0.0, 0.0], [0.0, 0.0]]
+    for yi, a in zip(y, x):
+        t = beta[0] + beta[1] * a
+        big = 0.5 * (1 + math.erf(t / math.sqrt(2)))
+        small = math.exp(-t * t / 2) / math.sqrt(2 * math.pi)
+        r = (yi - big) * small / (big * (1 - big))
+        w = small * small / (big * (1 - big))
+        v = (1.0, a)
+        for i in range(2):
+            s[i] += r * v[i]
+            for j in range(2):
+                info[i][j] += w * v[i] * v[j]
+    return s, info
+```
+hint: Compute the index $t$, then $\Phi$ and $\phi$ at $t$, for each observation; accumulate the weight $\phi^2/(\Phi(1-\Phi))$ times the outer product of $(1,x_i)$.
+hint: The score weight is $(y_i-\Phi_i)\phi_i/(\Phi_i(1-\Phi_i))$ and the information weight is $\phi_i^2/(\Phi_i(1-\Phi_i))$.
+solution: The score weight contains the residual $y_i-\Phi_i$ and the information weight does not depend on $y_i$. At $\beta=0$ every observation has $\Phi=0.5$, so each weight is $\phi(0)^2/0.25=(1/(2\pi))/0.25$, which the last test checks.
+
+@practice self
+prompt: In a Tobit model $y_i^*=x_i'\beta+\varepsilon_i$, $\varepsilon_i\mid x_i\sim N(0,\sigma^2)$, $y_i=\max(y_i^*,0)$, (a) derive the score of observation $i$ with respect to $\beta$ and $\sigma$ separately for $y_i>0$ and $y_i=0$; (b) derive $\mathbb{E}[y_i\mid x_i,y_i>0]$ and explain why OLS of $y$ on $x$ using only the observations with $y>0$ is inconsistent for $\beta$.
+hint: For $y_i>0$ the contribution is $-\log\sigma+\log\phi((y_i-x_i'\beta)/\sigma)$; for $y_i=0$ it is $\log(1-\Phi(x_i'\beta/\sigma))$.
+hint: For (b), $y_i>0$ means $\varepsilon_i>-x_i'\beta$; use $\mathbb{E}[\varepsilon\mid\varepsilon>-a]=\sigma\phi(a/\sigma)/\Phi(a/\sigma)$.
+solution: (a) Let $e_i=y_i-x_i'\beta$. For $y_i>0$: $\log\phi(e_i/\sigma)=-\tfrac12\log2\pi-e_i^2/(2\sigma^2)$, so $\partial/\partial\beta=e_ix_i/\sigma^2$ and $\partial/\partial\sigma=-1/\sigma+e_i^2/\sigma^3$. For $y_i=0$, with $c_i=x_i'\beta/\sigma$: $\partial\log(1-\Phi(c_i))/\partial\beta=-\phi(c_i)x_i/(\sigma(1-\Phi(c_i)))$ and, since $\partial c_i/\partial\sigma=-x_i'\beta/\sigma^2$, $\partial/\partial\sigma=\phi(c_i)\,x_i'\beta/(\sigma^2(1-\Phi(c_i)))$. (b) $y_i>0\iff\varepsilon_i>-x_i'\beta$, and then $y_i=x_i'\beta+\varepsilon_i$, so $\mathbb{E}[y\mid x,y>0]=x'\beta+\mathbb{E}[\varepsilon\mid\varepsilon>-x'\beta]=x'\beta+\sigma\lambda(c)$ with $\lambda(c)=\phi(c)/\Phi(c)$ (by the symmetric truncated-normal formula: $\mathbb{E}[\varepsilon\mid\varepsilon>-a]=\sigma\phi(a/\sigma)/\Phi(a/\sigma)$). Thus OLS on the positive observations estimates a regression whose error contains $\sigma\lambda(x'\beta/\sigma)$ plus a mean-zero part; that term is a nonlinear function of $x$ and so correlated with $x$ (it decreases in $x'\beta$), leaving the OLS slope inconsistent for $\beta$. $\blacksquare$
+rubric: Part (a): gets both pieces of the likelihood and differentiates each with respect to $\beta$ and $\sigma$ correctly, including the chain rule through $c_i=x_i'\beta/\sigma$.
+rubric: Part (b): derives the truncated mean with the inverse Mills ratio from the event $\varepsilon>-x'\beta$.
+rubric: Explains the inconsistency through the omitted term $\sigma\lambda(c)$ being correlated with $x$.
+
+@quiz num
+prompt: In a Tobit model with $\sigma=2$ and $x'\beta=1.6$ for an individual, compute $\mathbb{E}[y\mid x]=\Phi(c)\,x'\beta+\sigma\phi(c)$ with $c=x'\beta/\sigma$. Round to three decimal places.
+answer: 1.840
+tol: 0.001
+check: 0.5 * (1 + erf(0.8 / sqrt(2))) * 1.6 + 2 * exp(-0.8 ** 2 / 2) / sqrt(2 * pi)
+hint: $c=0.8$; use $\Phi(0.8)\approx0.7881$ and $\phi(0.8)\approx0.2897$.
+solution: $\Phi(0.8)\cdot1.6+2\phi(0.8)\approx0.7881\cdot1.6+2\cdot0.2897\approx1.2610+0.5794\approx1.840$. This exceeds $x'\beta=1.6$ because censoring at zero raises the mean of the observed outcome relative to the latent mean.
+
+@quiz code
+prompt: Write `tobit_loglik(y, x, beta, sigma)` for a Tobit model with an intercept and one regressor, left-censored at 0. `y` is a list of nonnegative floats, `x` a list of floats, `beta` is `[b0, b1]` and `sigma` is positive. For $y_i>0$ the contribution is $-\log\sigma+\log\phi\big((y_i-m_i)/\sigma\big)$ with $m_i=b_0+b_1x_i$; for $y_i=0$ it is $\log\big(1-\Phi(m_i/\sigma)\big)$. Return the sum. Use `math.erf` for $\Phi$.
+starter:
+```python
+import math
+
+
+def tobit_loglik(y, x, beta, sigma):
+    pass
+```
+tests:
+```python
+import math
+y = [0.0, 1.8, 0.0, 2.5, 0.7]
+x = [-0.5, 1.0, 0.2, 1.5, 0.8]
+assert abs(tobit_loglik(y, x, [0.3, 1.2], 1.5) - (-5.66771345631722)) < 1e-9
+assert abs(tobit_loglik(y, x, [0.0, 1.0], 1.0) - (-4.816501537584269)) < 1e-9
+# all observations uncensored: the normal log-likelihood
+yp = [1.0, 2.0, 0.5]
+xp = [0.0, 1.0, 2.0]
+want = sum(-0.5 * math.log(2 * math.pi) - 0.5 * (a - 0.2 - 0.9 * b) ** 2
+           for a, b in zip(yp, xp))
+assert abs(tobit_loglik(yp, xp, [0.2, 0.9], 1.0) - want) < 1e-9
+# all censored at m = 0: each term is log(1/2)
+assert abs(tobit_loglik([0.0, 0.0], [1.0, 2.0], [0.0, 0.0], 3.0)
+           - 2 * math.log(0.5)) < 1e-9
+```
+model:
+```python
+import math
+
+
+def tobit_loglik(y, x, beta, sigma):
+    """Log-likelihood of a Tobit model censored from below at zero."""
+    total = 0.0
+    for yi, a in zip(y, x):
+        m = beta[0] + beta[1] * a
+        if yi > 0:
+            z = (yi - m) / sigma
+            total += (-math.log(sigma) - 0.5 * math.log(2 * math.pi)
+                      - 0.5 * z * z)
+        else:
+            cdf = 0.5 * (1 + math.erf(m / sigma / math.sqrt(2)))
+            total += math.log(1 - cdf)
+    return total
+```
+hint: Branch on whether $y_i>0$: one branch uses the normal density, the other a tail probability.
+hint: The density term needs the factor $1/\sigma$, i.e. $-\log\sigma$ in logs.
+solution: The Tobit likelihood mixes continuous and discrete contributions. A common slip is omitting $-\log\sigma$ in the density part (which the uncensored test with $\sigma=1$ would miss, so the first test uses $\sigma=1.5$), or using $\Phi(m/\sigma)$ rather than $1-\Phi(m/\sigma)$ for the censored terms, which the all-censored test catches.
+
+@quiz self
+prompt: Consider the probit model $P(y_i=1\mid d_i)=\Phi(\beta_0+\beta_1d_i)$ with a binary regressor $d_i\in\{0,1\}$, with $n_0$ observations with $d=0$ and $n_1$ with $d=1$, and sample proportions $\hat p_0,\hat p_1\in(0,1)$ of $y=1$. (a) Derive the score and the expected information matrix. (b) Show that the MLE is $\hat\beta_0=\Phi^{-1}(\hat p_0)$, $\hat\beta_1=\Phi^{-1}(\hat p_1)-\Phi^{-1}(\hat p_0)$. (c) Find $\operatorname{avar}(\hat\beta_1)$ in terms of $w_g=\phi(c_g)^2/(\Phi_g(1-\Phi_g))$ with $c_g=\beta_0+\beta_1g$, and evaluate it for $n_0=n_1=50$, $\hat p_0=0.4$ and $\hat p_1=0.7$.
+hint: Group the sum over observations into the two groups: $x_i=(1,0)$ or $(1,1)$.
+hint: For (c) invert the $2\times2$ information matrix; its (2,2) element of the inverse simplifies to $1/(n_0w_0)+1/(n_1w_1)$.
+solution: (a) Let $\Phi_g=\Phi(c_g)$, $g=0,1$. Group sums give the score $s_0=\sum_g n_g(\hat p_g-\Phi_g)\phi_g/(\Phi_g(1-\Phi_g))$ and $s_1=n_1(\hat p_1-\Phi_1)\phi_1/(\Phi_1(1-\Phi_1))$. The information is $I=\begin{pmatrix}a+b&b\\b&b\end{pmatrix}$ with $a=n_0w_0$, $b=n_1w_1$. (b) Setting $s_1=0$ gives $\Phi_1=\hat p_1$ and then $s_0=0$ gives $\Phi_0=\hat p_0$ (the weights $\phi_g/(\Phi_g(1-\Phi_g))$ are positive), so $\hat\beta_0=\Phi^{-1}(\hat p_0)$ and $\hat\beta_0+\hat\beta_1=\Phi^{-1}(\hat p_1)$. (c) $\det I=ab$, so $(I^{-1})_{22}=(a+b)/(ab)=1/a+1/b=1/(n_0w_0)+1/(n_1w_1)$. At $\hat p_0=0.4$: $c_0=-0.2533$, $\phi(c_0)=0.3863$, $w_0=0.1492/0.24=0.6218$; at $\hat p_1=0.7$: $c_1=0.5244$, $\phi(c_1)=0.3477$, $w_1=0.1209/0.21=0.5757$. So $\operatorname{avar}(\hat\beta_1)=1/31.09+1/28.79=0.0669$ and $se\approx0.259$. $\blacksquare$
+rubric: Derives the score and information matrix correctly in group form (the probit weights and the residual in the score).
+rubric: Solves the first-order conditions to obtain the closed-form MLE by using the positivity of the weights.
+rubric: Inverts the information matrix correctly and evaluates the variance numerically.

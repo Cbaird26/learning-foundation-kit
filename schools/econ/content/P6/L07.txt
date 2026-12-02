@@ -1,0 +1,259 @@
+@lesson
+title: Panel data: fixed effects, random effects and first differences
+summary: Prove that the within (fixed-effects) estimator is unbiased and consistent under strict exogeneity, compare it with first differences and random effects, and compute all three in plain Python.
+objective: State the strict exogeneity assumption and prove unbiasedness and consistency of the within estimator, with its cluster-robust variance.
+objective: Show that the fixed-effects estimator equals least squares with unit dummies and equals first differences when $T=2$.
+objective: Derive the random-effects GLS transformation, state what it additionally assumes, and carry out the Hausman test.
+objective: Implement fixed-effects and random-effects slopes from scratch and explain which regressors each estimator can identify.
+reading: MIT OpenCourseWare 14.382 Econometrics (Chernozhukov): the lecture notes on panel data models; look up "fixed effects", "random effects" and "Hausman test".
+
+@article
+A panel follows $N$ units (people, firms, countries) over $T$ periods. Repeated observations on the same unit let us control for unobserved traits that do not change over time. The workhorse model is
+$$y_{it}=x_{it}'\beta+\alpha_i+u_{it},\qquad i=1,\dots,N,\ t=1,\dots,T,$$
+where $\alpha_i$ is a unit-specific **fixed effect** (unobserved heterogeneity) and $u_{it}$ is an idiosyncratic error. Pooled OLS ignores $\alpha_i$ and is consistent only if $\alpha_i$ is uncorrelated with $x_{it}$. Panel methods differ in what they assume about that correlation.
+
+### Strict exogeneity and the within estimator
+
+**Assumption FE.2 (strict exogeneity).** $\mathbb{E}[u_{it}\mid x_{i1},\dots,x_{iT},\alpha_i]=0$ for all $t$. The error in each period is unrelated to the regressors in *every* period, past, present and future. No lagged dependent variable as a regressor and no feedback from $u_{it}$ to future $x_{is}$ is allowed.
+
+For any variable $v_{it}$ define the unit mean $\bar v_i=T^{-1}\sum_tv_{it}$ and the deviation $\ddot v_{it}=v_{it}-\bar v_i$. Averaging the model over $t$ and subtracting gives $\ddot y_{it}=\ddot x_{it}'\beta+\ddot u_{it}$: the fixed effect cancels because it is constant over time. The **within (fixed-effects) estimator** is OLS on the deviations:
+$$\hat\beta_{FE}=\Big(\sum_{i,t}\ddot x_{it}\ddot x_{it}'\Big)^{-1}\sum_{i,t}\ddot x_{it}\ddot y_{it}.$$
+
+**Theorem 1.** Assume $y_{it}=x_{it}'\beta+\alpha_i+u_{it}$ for $t=1,\dots,T$ with $T\ge2$ fixed, FE.2, and that $\sum_{i,t}\ddot x_{it}\ddot x_{it}'$ is nonsingular (so $x_{it}$ has time variation and includes no time-constant regressor). Then (a) $\mathbb{E}[\hat\beta_{FE}\mid X,\alpha]=\beta$ (unbiasedness), and (b) if the units are iid across $i$ with $A=\mathbb{E}[\ddot X_i'\ddot X_i]$ nonsingular and finite second moments, $\hat\beta_{FE}\xrightarrow{p}\beta$ as $N\to\infty$ with $T$ fixed.
+
+*Proof.* (a) Substituting $\ddot y=\ddot X\beta+\ddot u$ gives $\hat\beta_{FE}-\beta=(\ddot X'\ddot X)^{-1}\ddot X'\ddot u$. Condition on $X=(x_{it})$ and $\alpha$: $\ddot X$ is then fixed. By FE.2, $\mathbb{E}[u_{it}\mid X,\alpha]=0$ for every $t$, so $\mathbb{E}[\ddot u_{it}\mid X,\alpha]=\mathbb{E}[u_{it}\mid X,\alpha]-T^{-1}\sum_s\mathbb{E}[u_{is}\mid X,\alpha]=0$. Hence $\mathbb{E}[\hat\beta_{FE}-\beta\mid X,\alpha]=(\ddot X'\ddot X)^{-1}\ddot X'\,\mathbb{E}[\ddot u\mid X,\alpha]=0$. (b) Write $\hat\beta_{FE}-\beta=(N^{-1}\sum_i\ddot X_i'\ddot X_i)^{-1}N^{-1}\sum_i\ddot X_i'\ddot u_i$. By the law of large numbers the first factor tends to $A^{-1}$ and the average in the second tends to $\mathbb{E}[\ddot X_i'\ddot u_i]=\sum_t\mathbb{E}[\ddot x_{it}\ddot u_{it}]=0$ since $\mathbb{E}[\ddot u_{it}\mid X_i,\alpha_i]=0$. $\blacksquare$
+
+Strict exogeneity is used in an essential way: $\ddot u_{it}$ contains $u_{is}$ for all $s$, so contemporaneous exogeneity alone ($\mathbb{E}[u_{it}\mid x_{it}]=0$) is not enough. The counterexample is a lagged dependent variable (Lesson 8). The central limit theorem gives $\sqrt N(\hat\beta_{FE}-\beta)\to N(0,A^{-1}BA^{-1})$ with $B=\mathbb{E}[\ddot X_i'\ddot u_i\ddot u_i'\ddot X_i]$, estimated by clustering on $i$, which allows arbitrary serial correlation and heteroskedasticity in $u_{it}$ within a unit. The classical variance estimate divides the residual sum of squares by $N(T-1)-k$ (not $NT-k$), because $N$ unit means were estimated.
+
+**Equivalences.** FE equals OLS with a dummy for each unit (the Frisch–Waugh–Lovell theorem: partialling out the dummies is demeaning). With $T=2$, $\ddot x_{i1}=-\ddot x_{i2}=-\Delta x_{i2}/2$, so FE equals the first-difference estimator. The **first-difference (FD)** estimator regresses $\Delta y_{it}=y_{it}-y_{i,t-1}$ on $\Delta x_{it}$; it also removes $\alpha_i$ and is unbiased under FE.2 and the appropriate rank condition. For $T>2$ FE is more efficient if the $u_{it}$ are uncorrelated over time with constant variance, and FD is better if $u_{it}$ is close to a random walk (so $\Delta u_{it}$ is serially uncorrelated).
+
+**What FE cannot do.** A regressor that does not vary over time (gender, a firm's founding year) has $\ddot x_{it}=0$: its coefficient is not identified, and neither is the $\alpha_i$ for fixed $T$ as $N$ grows (the incidental parameters problem, which does not bias $\beta$ in this linear model).
+
+### Random effects
+
+If $\alpha_i$ is *uncorrelated* with every $x_{it}$ (**RE assumption**), the composite error $c_{it}=\alpha_i+u_{it}$ has variance $\sigma_\alpha^2+\sigma_u^2$ and correlation $\sigma_\alpha^2/(\sigma_\alpha^2+\sigma_u^2)$ between periods, and pooled OLS is consistent but inefficient. The GLS estimator is OLS on **quasi-demeaned** data $y_{it}-\theta\bar y_i$, $x_{it}-\theta\bar x_i$ with
+$$\theta=1-\sqrt{\frac{\sigma_u^2}{\sigma_u^2+T\sigma_\alpha^2}}.$$
+Then $\theta=0$ is pooled OLS ($\sigma_\alpha^2=0$) and $\theta\to1$ is FE ($T\sigma_\alpha^2\gg\sigma_u^2$). The variances are estimated from FE and pooled residuals, and the feasible estimator is called random effects. It identifies coefficients on time-invariant regressors but is inconsistent if $\operatorname{Cov}(\alpha_i,x_{it})\neq0$.
+
+The **Hausman (1978) test** compares the two: under the RE assumption both are consistent and RE is efficient, so $\operatorname{Var}(\hat\beta_{FE}-\hat\beta_{RE})=V_{FE}-V_{RE}$ (Hausman's lemma: the difference between an efficient and an inefficient consistent estimator is uncorrelated with the efficient one), and
+$$H=(\hat\beta_{FE}-\hat\beta_{RE})'(\hat V_{FE}-\hat V_{RE})^{-1}(\hat\beta_{FE}-\hat\beta_{RE})\xrightarrow{d}\chi^2_k.$$
+Under the alternative (correlation of $\alpha_i$ with $x_{it}$) only FE is consistent. The usual test assumes homoskedastic errors; with clustering use a regression-based or robust version. A Mundlak (correlated random effects) specification, which adds the unit means $\bar x_i$ as regressors, makes this test a joint test on their coefficients. Applied estimates of, for example, the union wage premium fall sharply from pooled OLS to FE; whether that reflects removal of omitted ability or amplification of measurement error in the differenced data is debated.
+
+### Computation
+
+```python
+def group_means(ids, v):
+    """Mean of v within each id (ids and v are equal-length lists)."""
+    total, count = {}, {}
+    for i, a in zip(ids, v):
+        total[i] = total.get(i, 0.0) + a
+        count[i] = count.get(i, 0) + 1
+    return {i: total[i] / count[i] for i in total}
+```
+
+In Stata: `xtreg y x, fe` and `xtreg y x, re`, `, vce(cluster id)` for robust inference; in Python, `linearmodels` (PanelOLS, RandomEffects) or demeaning by hand.
+
+@example
+title: Within estimator by hand
+problem: Three units are each observed in three periods. Unit A: $x=(1,2,3)$, $y=(2,3,5)$; unit B: $x=(4,5,6)$, $y=(8,9,9)$; unit C: $x=(7,8,9)$, $y=(14,13,15)$. Compute the within slope and the pooled OLS slope.
+step: Unit means: A: $\bar x=2$, $\bar y=10/3$; B: $\bar x=5$, $\bar y=26/3$; C: $\bar x=8$, $\bar y=14$. Within deviations of $x$ are $(-1,0,1)$ in every unit.
+step: $\sum\ddot x\ddot y$: A: $(-1)(-4/3)+(1)(5/3)=3$; B: $(-1)(-2/3)+(1)(1/3)=1$; C: $(-1)(0)+(1)(1)=1$; total 5. $\sum\ddot x^2=2+2+2=6$.
+step: $\hat\beta_{FE}=5/6\approx0.833$. Pooled OLS on all nine points gives $\hat\beta\approx1.683$.
+answer: The within slope is $5/6\approx0.833$; pooled OLS gives about $1.683$, because units with larger $x$ also have much larger $y$ levels (a large fixed effect correlated with $x$), which pooled OLS attributes to $x$.
+
+@example
+title: Random effects weights and a Hausman statistic
+problem: In a panel with $T=4$, $\sigma_\alpha^2=2$ and $\sigma_u^2=1$, find the quasi-demeaning parameter $\theta$. In an application, $\hat\beta_{FE}=0.80$ (standard error 0.10) and $\hat\beta_{RE}=0.62$ (standard error 0.07) for a single coefficient. Compute the Hausman statistic and decide at the 5 percent level (critical value of $\chi^2_1$: 3.84).
+step: $\theta=1-\sqrt{1/(1+4\cdot2)}=1-1/3=2/3$: RE subtracts two thirds of the unit mean, between pooled OLS ($\theta=0$) and FE ($\theta=1$).
+step: $\hat V_{FE}-\hat V_{RE}=0.10^2-0.07^2=0.0051$ and $\hat\beta_{FE}-\hat\beta_{RE}=0.18$.
+step: $H=0.18^2/0.0051\approx6.35>3.84$, so the RE assumption ($\alpha_i$ uncorrelated with $x_{it}$) is rejected, and FE is preferred.
+answer: $\theta=2/3$; $H\approx6.35$, rejecting the random-effects assumption at the 5 percent level.
+
+@mistakes
+- Saying FE "controls for all unobservables": it removes only unit effects that are constant over time; time-varying omitted variables and feedback from past outcomes to $x$ remain problems.
+- Using FE with regressors that never change within a unit and expecting a coefficient: the demeaned regressor is identically zero.
+- Computing classical FE standard errors with $NT-k$ degrees of freedom instead of $N(T-1)-k$, and ignoring serial correlation within units: cluster by unit.
+- Treating a Hausman rejection as showing FE is "correct": it shows the RE assumption is inconsistent with the data, not that strict exogeneity holds.
+
+@practice num
+prompt: Two units are observed three times each. Unit 1: $x=(2,3,7)$, $y=(5,6,12)$; unit 2: $x=(1,4,5)$, $y=(0,3,5)$. Compute the within (fixed-effects) slope in the regression of $y$ on $x$. Round to three decimal places.
+answer: 1.338
+tol: 0.001
+check: float(run("d=[(1,2.,5.),(1,3.,6.),(1,7.,12.),(2,1.,0.),(2,4.,3.),(2,5.,5.)]\nnum=den=0.0\nfor g in (1,2):\n    r=[(a,b) for i,a,b in d if i==g]\n    mx=sum(a for a,b in r)/3\n    my=sum(b for a,b in r)/3\n    num+=sum((a-mx)*(b-my) for a,b in r)\n    den+=sum((a-mx)**2 for a,b in r)\nprint(num/den)"))
+hint: Demean $x$ and $y$ within each unit, then regress the demeaned $y$ on the demeaned $x$ without an intercept.
+hint: Unit 1 has $\bar x=4$ and $\bar y=7.667$; unit 2 has $\bar x=3.333$ and $\bar y=2.667$.
+solution: Unit 1: $\ddot x=(-2,-1,3)$, $\ddot y=(-2.667,-1.667,4.333)$, $\sum\ddot x\ddot y=5.333+1.667+13=20$, $\sum\ddot x^2=14$. Unit 2: $\ddot x=(-2.333,0.667,1.667)$, $\ddot y=(-2.667,0.333,2.333)$, $\sum\ddot x\ddot y=6.222+0.222+3.889=10.333$, $\sum\ddot x^2=8.667$. The slope is $30.333/22.667\approx1.338$ (the pooled OLS slope is 1.514).
+
+@practice mc
+prompt: In $y_{it}=x_{it}\beta+\alpha_i+u_{it}$ the regressor is correlated with the fixed effect, $\operatorname{Cov}(\alpha_i,x_{it})\neq0$, but strict exogeneity $\mathbb{E}[u_{it}\mid x_{i1},\dots,x_{iT},\alpha_i]=0$ holds and $x_{it}$ varies over time. Which estimators are consistent for $\beta$ as $N\to\infty$ with $T$ fixed?
+choice*: Fixed effects (within) and first differences, but not pooled OLS or random effects.
+choice: Random effects and pooled OLS, but not fixed effects.
+choice: All four, because strict exogeneity of $u_{it}$ is enough.
+choice: Only first differences, because the within estimator needs $T\to\infty$.
+hint: Which estimators remove $\alpha_i$ and which leave it in the error?
+solution: The within and first-difference transformations eliminate $\alpha_i$ and then rely only on strict exogeneity of $u_{it}$. Pooled OLS and RE leave (part of) $\alpha_i$ in the error, which is correlated with $x_{it}$. The within estimator needs only $N\to\infty$ with $T$ fixed (and is unbiased for any $N$).
+
+@practice code
+prompt: Write `fe_slope(ids, x, y)` for lists of equal length: `ids[k]` is the unit identifier of observation `k` (any hashable values; observations of a unit need not be adjacent and units may have different numbers of observations), `x` and `y` are floats. Return the within slope $\sum\ddot x\ddot y/\sum\ddot x^2$, where each variable is demeaned by its unit mean.
+starter:
+```python
+def fe_slope(ids, x, y):
+    pass
+```
+tests:
+```python
+ids = [1, 1, 1, 2, 2, 3, 3, 3, 3]
+x = [1.0, 2.0, 4.0, 3.0, 5.0, 2.0, 3.0, 5.0, 6.0]
+y = [2.0, 2.5, 5.0, 6.0, 8.5, 1.0, 2.0, 4.5, 5.0]
+assert abs(fe_slope(ids, x, y) - 1.07) < 1e-9
+# the order of observations does not matter
+perm = [8, 0, 5, 2, 7, 1, 4, 3, 6]
+assert abs(fe_slope([ids[k] for k in perm], [x[k] for k in perm],
+                    [y[k] for k in perm]) - 1.07) < 1e-9
+# adding a unit-specific constant to y changes nothing
+y2 = [a + {1: 10.0, 2: -4.0, 3: 7.0}[i] for a, i in zip(y, ids)]
+assert abs(fe_slope(ids, x, y2) - 1.07) < 1e-9
+# string identifiers
+assert abs(fe_slope(["a", "a", "b", "b"], [1.0, 3.0, 2.0, 6.0],
+                    [1.0, 2.0, 5.0, 9.0]) - 0.9) < 1e-9
+```
+model:
+```python
+def fe_slope(ids, x, y):
+    """Within (fixed-effects) slope with one regressor."""
+    groups = {}
+    for k, i in enumerate(ids):
+        groups.setdefault(i, []).append(k)
+    num = den = 0.0
+    for idx in groups.values():
+        mx = sum(x[k] for k in idx) / len(idx)
+        my = sum(y[k] for k in idx) / len(idx)
+        num += sum((x[k] - mx) * (y[k] - my) for k in idx)
+        den += sum((x[k] - mx) ** 2 for k in idx)
+    return num / den
+```
+hint: Collect the positions of each unit's observations in a dictionary first.
+hint: Accumulate the numerator and denominator over all units, then divide once: do not average the unit-level slopes.
+solution: Within estimation pools deviations from unit means; averaging unit-specific slopes would give a different estimator. The tests check invariance to the order of rows, invariance to unit-specific shifts in $y$ (which is why FE removes $\alpha_i$) and a hand-checkable two-unit case: deviations of $x$ are $(-1,1)$ and $(-2,2)$, of $y$ $(-0.5,0.5)$ and $(-2,2)$, so the slope is $(1+8)/(2+8)=0.9$.
+
+@practice code
+prompt: Write `re_slope(ids, x, y, s2a, s2u)` for a balanced panel (every unit appears the same number $T$ of times) with lists as in a fixed-effects regression. Compute $\theta=1-\sqrt{s2u/(s2u+T\cdot s2a)}$, form quasi-demeaned variables $\tilde x=x-\theta\bar x_i$ and $\tilde y=y-\theta\bar y_i$ (unit means), and return the slope of $\tilde y$ on $\tilde x$ in a regression with an intercept: $\sum(\tilde x-\bar{\tilde x})(\tilde y-\bar{\tilde y})/\sum(\tilde x-\bar{\tilde x})^2$, where $\bar{\tilde x}$ is the mean over all observations. With `s2a = 0` this is pooled OLS.
+starter:
+```python
+import math
+
+
+def re_slope(ids, x, y, s2a, s2u):
+    pass
+```
+tests:
+```python
+ids = [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4]
+x = [1.0, 2.0, 4.0, 2.0, 3.0, 3.5, 5.0, 6.0, 8.0, 4.0, 5.0, 5.5]
+y = [3.0, 3.5, 5.5, 6.0, 7.5, 7.5, 9.0, 11.0, 12.0, 2.0, 3.0, 4.0]
+assert abs(re_slope(ids, x, y, 0.0, 1.0) - 1.0039292730844793) < 1e-9
+assert abs(re_slope(ids, x, y, 2.0, 1.0) - 0.9703484062268346) < 1e-9
+assert abs(re_slope(ids, x, y, 0.5, 2.0) - 0.9947068403908793) < 1e-9
+# a huge random-effect variance approaches the fixed-effects slope
+assert abs(re_slope(ids, x, y, 1e12, 1.0) - 0.95) < 1e-4
+# pooled OLS directly
+mx, my = sum(x) / 12, sum(y) / 12
+ols = (sum((a - mx) * (b - my) for a, b in zip(x, y))
+       / sum((a - mx) ** 2 for a in x))
+assert abs(re_slope(ids, x, y, 0.0, 1.0) - ols) < 1e-9
+```
+model:
+```python
+import math
+
+
+def re_slope(ids, x, y, s2a, s2u):
+    """Random-effects (GLS) slope for a balanced panel."""
+    groups = {}
+    for k, i in enumerate(ids):
+        groups.setdefault(i, []).append(k)
+    T = len(next(iter(groups.values())))
+    theta = 1 - math.sqrt(s2u / (s2u + T * s2a))
+    xt = [0.0] * len(x)
+    yt = [0.0] * len(x)
+    for idx in groups.values():
+        mx = sum(x[k] for k in idx) / len(idx)
+        my = sum(y[k] for k in idx) / len(idx)
+        for k in idx:
+            xt[k] = x[k] - theta * mx
+            yt[k] = y[k] - theta * my
+    mxt = sum(xt) / len(xt)
+    myt = sum(yt) / len(yt)
+    return (sum((a - mxt) * (b - myt) for a, b in zip(xt, yt))
+            / sum((a - mxt) ** 2 for a in xt))
+```
+hint: Compute $T$ from the number of observations of one unit and then $\theta$.
+hint: Subtract $\theta$ times the unit mean from each observation, then compute an ordinary simple regression slope with intercept on the transformed data.
+solution: $\theta=0$ reproduces pooled OLS and $\theta\to1$ reproduces the within estimator, which the tests confirm; the intermediate cases are the GLS weights. Subtracting the full unit mean regardless of $\theta$ would always give fixed effects, and omitting the intercept in the final regression would be wrong because the transformed constant is $1-\theta$, not zero.
+
+@practice self
+prompt: Consider $y_{it}=x_{it}\beta+\alpha_i+u_{it}$ with $x_{it}$ scalar, $t=1,2$, and strict exogeneity $\mathbb{E}[u_{it}\mid x_{i1},x_{i2},\alpha_i]=0$. (a) Show that for $T=2$ the within estimator equals the first-difference estimator. (b) Prove that the first-difference estimator $\hat\beta_{FD}=\sum_i\Delta x_i\Delta y_i/\sum_i\Delta x_i^2$ is unbiased conditional on $(X,\alpha)$ provided $\sum_i\Delta x_i^2>0$. (c) Suppose instead only $\mathbb{E}[u_{it}\mid x_{it},\alpha_i]=0$ (contemporaneous exogeneity) and $x_{i2}$ depends on $u_{i1}$ through $x_{i2}=\gamma u_{i1}+e_{i2}$. Show that the estimator is inconsistent in general.
+hint: For (a), compute $\ddot x_{i1}$ and $\ddot x_{i2}$ in terms of $\Delta x_i=x_{i2}-x_{i1}$.
+hint: For (c), compute $\operatorname{Cov}(\Delta x_i,\Delta u_i)$ and use $\Delta u_i=u_{i2}-u_{i1}$.
+solution: (a) With $T=2$, $\bar x_i=(x_{i1}+x_{i2})/2$ so $\ddot x_{i1}=-\Delta x_i/2$ and $\ddot x_{i2}=\Delta x_i/2$; the same holds for $y$. Then $\sum_t\ddot x_{it}\ddot y_{it}=\tfrac12\Delta x_i\Delta y_i$ and $\sum_t\ddot x_{it}^2=\tfrac12\Delta x_i^2$, so the factors $\tfrac12$ cancel and $\hat\beta_{FE}=\hat\beta_{FD}$. (b) Differencing removes $\alpha_i$: $\Delta y_i=\beta\Delta x_i+\Delta u_i$. So $\hat\beta_{FD}-\beta=\sum\Delta x_i\Delta u_i/\sum\Delta x_i^2$ and, conditioning on $(X,\alpha)$, $\mathbb{E}[\Delta u_i\mid X,\alpha]=\mathbb{E}[u_{i2}\mid X,\alpha]-\mathbb{E}[u_{i1}\mid X,\alpha]=0$ by strict exogeneity, so $\mathbb{E}[\hat\beta_{FD}\mid X,\alpha]=\beta$. (c) $\hat\beta_{FD}-\beta=N^{-1}\sum\Delta x_i\Delta u_i\big/N^{-1}\sum\Delta x_i^2$; the numerator converges to $\mathbb{E}[\Delta x_i\Delta u_i]$. With $x_{i2}=\gamma u_{i1}+e_{i2}$, $\Delta x_i=\gamma u_{i1}+e_{i2}-x_{i1}$, so $\mathbb{E}[\Delta x_i\Delta u_i]=\mathbb{E}[(\gamma u_{i1})(u_{i2}-u_{i1})]-\mathbb{E}[x_{i1}\Delta u_i]+\mathbb{E}[e_{i2}\Delta u_i]=-\gamma\sigma_u^2+\gamma\mathbb{E}[u_{i1}u_{i2}]$; with $u$ serially uncorrelated this is $-\gamma\sigma_u^2\neq0$ if $\gamma\neq0$ (taking $x_{i1}$ and $e_{i2}$ uncorrelated with $u$), so the estimator is inconsistent: feedback from $u_{i1}$ to a later regressor violates strict exogeneity. $\blacksquare$
+rubric: Part (a): expresses the deviations through $\Delta x_i$ and shows the sums are proportional with the factors canceling.
+rubric: Part (b): differences out $\alpha_i$, writes the estimation error, conditions on $(X,\alpha)$ and applies strict exogeneity to both periods.
+rubric: Part (c): computes the probability limit of the numerator and shows it is nonzero, identifying feedback as the violation.
+
+@quiz num
+prompt: In a random-effects panel with $T=5$ periods, $\sigma_\alpha^2=0.5$ and $\sigma_u^2=2$, compute the quasi-demeaning parameter $\theta=1-\sqrt{\sigma_u^2/(\sigma_u^2+T\sigma_\alpha^2)}$. Round to three decimal places.
+answer: 0.333
+tol: 0.001
+check: 1 - sqrt(2 / (2 + 5 * 0.5))
+hint: Compute $\sigma_u^2+T\sigma_\alpha^2$ first.
+solution: $\sigma_u^2+T\sigma_\alpha^2=2+2.5=4.5$ and $\sqrt{2/4.5}=0.6667$, so $\theta=0.333$: RE removes one third of each unit mean, closer to pooled OLS than to fixed effects because the unit effect is small relative to the idiosyncratic noise.
+
+@quiz ms
+prompt: Which of the following are needed for the within estimator to be unbiased (conditional on the regressors and effects) in $y_{it}=x_{it}'\beta+\alpha_i+u_{it}$? Select all that apply.
+choice*: $\mathbb{E}[u_{it}\mid x_{i1},\dots,x_{iT},\alpha_i]=0$ for every $t$.
+choice*: $\sum_{i,t}\ddot x_{it}\ddot x_{it}'$ is nonsingular.
+choice: $\operatorname{Cov}(\alpha_i,x_{it})=0$.
+choice: The errors $u_{it}$ are serially uncorrelated and homoskedastic.
+choice: $T\to\infty$.
+hint: Which parts of the proof of Theorem 1 use each assumption?
+solution: Unbiasedness uses strict exogeneity (so that $\mathbb{E}[\ddot u\mid X,\alpha]=0$) and invertibility of $\ddot X'\ddot X$. Correlation of $\alpha_i$ with $x_{it}$ is allowed: it is exactly what FE is designed for. Serial correlation and heteroskedasticity affect efficiency and standard errors, not unbiasedness. Large $T$ is not needed for the within estimator in the static model.
+
+@quiz code
+prompt: Write `fd_slope(ids, x, y)` for lists of equal length in which the rows of each unit are adjacent and in time order (the unit's earliest observation first). Form first differences within each unit (a unit with $m$ observations contributes $m-1$ differences; no difference is formed across units) and return $\sum\Delta x\Delta y/\sum\Delta x^2$.
+starter:
+```python
+def fd_slope(ids, x, y):
+    pass
+```
+tests:
+```python
+ids = [1, 1, 1, 2, 2, 2]
+x = [0.0, 1.0, 3.0, 2.0, 2.5, 4.5]
+y = [1.0, 2.0, 6.0, 5.0, 4.0, 8.0]
+# dx = 1, 2, 0.5, 2; dy = 1, 4, -1, 4 -> 16.5 / 9.25
+assert abs(fd_slope(ids, x, y) - 16.5 / 9.25) < 1e-9
+ids2 = [1, 1, 2, 2, 2]
+x2 = [1.0, 3.0, 2.0, 3.0, 6.0]
+y2 = [4.0, 5.0, 1.0, 3.0, 4.0]
+# dx = 2, 1, 3; dy = 1, 2, 1  -> (2 + 2 + 3) / (4 + 1 + 9)
+assert abs(fd_slope(ids2, x2, y2) - 7 / 14) < 1e-9
+# no difference is formed across the boundary between two units
+assert abs(fd_slope([1, 1, 2, 2], [0.0, 1.0, 10.0, 12.0],
+                    [0.0, 2.0, 3.0, 7.0]) - 2.0) < 1e-9
+```
+model:
+```python
+def fd_slope(ids, x, y):
+    """First-difference slope; differences are formed within units."""
+    num = den = 0.0
+    for k in range(1, len(ids)):
+        if ids[k] == ids[k - 1]:
+            dx = x[k] - x[k - 1]
+            dy = y[k] - y[k - 1]
+            num += dx * dy
+            den += dx * dx
+    return num / den
+```
+hint: Loop over consecutive pairs of rows and skip a pair when the two ids differ.
+hint: Accumulate $\sum\Delta x\Delta y$ and $\sum\Delta x^2$ and divide at the end.
+solution: First differences remove $\alpha_i$ but only within units; a difference across two units would reintroduce the effects. The first test has two units with three periods, the second has unequal numbers of observations per unit, and the third would fail if the last row of one unit were differenced against the first row of the next.
