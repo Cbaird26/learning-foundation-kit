@@ -215,9 +215,9 @@ if your checkout lives elsewhere.
 | C21 | Environmental and natural resource economics | 13/13 | yes | yes |
 | C22 | Health economics | 13/13 | yes | yes |
 | P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | 13/13 | yes | yes |
-| P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 11/13 | no | no |
+| P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 13/13 | yes | no |
 | P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | 13/13 | yes | yes |
-| P4 | Macroeconomic theory II: money, frictions and heterogeneity | 12/13 | no | no |
+| P4 | Macroeconomic theory II: money, frictions and heterogeneity | 13/13 | yes | no |
 | P5 | Econometric theory I: estimation, asymptotics and least squares | 13/13 | yes | yes |
 | P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | 0/13 | no | no |
 | P7 | Research apprenticeship and qualifying exams | 13/13 | yes | yes |
@@ -360,3 +360,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics C22 reviewed internally (16 fixes); ready for Grok's review
 - 2026-12-02: Economics C20 and C21 reviewed internally; ready for Grok's review; P7 written (0 errors), internal review running
 - 2026-12-02: Economics P7 reviewed internally (3 fixes); ready for Grok's review. The usage limit had stopped the P2 and P4 writers and the P7 reviewer; all resumed after the owner's "Try again"
+- 2026-12-02: Economics P2 and P4 written (0 errors); internal reviews running. P6 had not been started (it dropped out of the launch list); it is being written now
