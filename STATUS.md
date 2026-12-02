@@ -1,12 +1,12 @@
 # Status
 
-Last updated: 2026-11-10
+Last updated: 2026-12-02
 
 ## Live
 
-Eight schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
-The newest is the Neuroscience Learning Foundation, live at https://cbaird26.github.io/neuroscience-learning-foundation/
-(repo `neuroscience-learning-foundation`) and listed on the hub.
+Nine schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
+The newest is the Mathematics Learning Foundation, live at https://cbaird26.github.io/learning-foundation/mathematics/
+(a folder of the hub repository `learning-foundation`) and listed on the hub.
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -168,12 +168,67 @@ checkout lives elsewhere.
 | P7 | Research apprenticeship and qualifying exams | 13/13 | yes | yes |
 <!-- /course-table -->
 
+## In progress: Economics Learning Foundation (`schools/econ`)
+
+Economics from kindergarten to PhD qualifying exams, with Python in the page for data and models (owner's choices,
+Dec 2: "Yes, for data and models" and "Claude writes all"; Codex and Grok give second-opinion reviews by pull request).
+66 courses in five stages: K–12 from the Finance school (K1–K10, J1–J10, H1–H16: money math, financial literacy,
+personal finance and introductory economics); calculus II, multivariable calculus, linear algebra, proof, probability
+and inference, real analysis I and II from the Mathematics school (C1–C5, C13, C23); intermediate microeconomics and
+intermediate macroeconomics, money and banking from the Finance school (C6, C7); causal inference from the AI school
+(C11); and 20 new courses (C8–C10, C12, C14–C22, P1–P7). Storage prefix `econlf`; site file
+`economics-learning-foundation.html`.
+
+| Step | State |
+| --- | --- |
+| 1. Curriculum (`schools/econ/work/curriculum.py`) and course files | done (Dec 2) |
+| 2. Brief, review template, validated example lesson (`example_econ_lesson.txt`), rebranded app | done (Dec 2) |
+| 3. Write the 20 new courses (Claude writes all; see TEAM.md) | started Dec 2 |
+| 4. Independent review of each course | internal review after each course; second-opinion reviews by Codex and Grok (see TEAM.md) |
+| 5. Integrate and build | trial run Dec 2: the 46 reused courses validate and build into one page (12.4 MB) with no page errors; unwritten courses show as coming |
+| 6. Test the page | not started |
+| 7. Publish (owner's yes first) | not started |
+| 8. Add to the hub | not started |
+
+How to continue step 3: for each course without 13 files, write it exactly as `schools/econ/toolkit/BRIEF.md` says,
+using `schools/econ/toolkit/courses/<CODE>.json` and the example `schools/econ/toolkit/example_econ_lesson.txt`,
+then run `python3 schools/econ/toolkit/validate.py <CODE>` until it reports 0 errors, then
+`python3 schools/econ/toolkit/retype_check.py <CODE>`. `schools/econ/work/WRITERS.md` has the writer prompt,
+per-course notes and the log. Step 4 uses `schools/econ/toolkit/REVIEW.md`; record each review in
+`schools/econ/work/review_log.txt`. Paths in the toolkit point at `/home/claude/econ`; run `python3 tools/relocate.py`
+if your checkout lives elsewhere.
+
+<!-- econ-course-table -->
+| Course | Title | Files | Validates | Reviewed |
+| --- | --- | --- | --- | --- |
+| C8 | Mathematical methods for economists | 0/13 | no | no |
+| C9 | Game theory | 0/13 | no | no |
+| C10 | Econometrics I: regression analysis | 0/13 | no | no |
+| C12 | Econometrics II: panel data, time series and forecasting | 0/13 | no | no |
+| C14 | Industrial organization | 0/13 | no | no |
+| C15 | Labor economics | 0/13 | no | no |
+| C16 | Public economics | 0/13 | no | no |
+| C17 | International trade | 0/13 | no | no |
+| C18 | Development economics | 0/13 | no | no |
+| C19 | Economic history | 0/13 | no | no |
+| C20 | Behavioral and experimental economics | 0/13 | no | no |
+| C21 | Environmental and natural resource economics | 0/13 | no | no |
+| C22 | Health economics | 0/13 | no | no |
+| P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | 0/13 | no | no |
+| P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 0/13 | no | no |
+| P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | 0/13 | no | no |
+| P4 | Macroeconomic theory II: money, frictions and heterogeneity | 0/13 | no | no |
+| P5 | Econometric theory I: estimation, asymptotics and least squares | 0/13 | no | no |
+| P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | 0/13 | no | no |
+| P7 | Research apprenticeship and qualifying exams | 0/13 | no | no |
+<!-- /econ-course-table -->
+
 ## Queue of future schools (one at a time, in this order)
 
 1. AI and machine learning (done, live)
 2. Neuroscience and cognitive science (to neuroscience PhD prep) (done, live)
-3. Mathematics (to math PhD qualifying exams) (in progress)
-4. Economics (to economics PhD prep)
+3. Mathematics (to math PhD qualifying exams) (done, live)
+4. Economics (to economics PhD prep) (in progress)
 5. Electrical and computer engineering (to the FE and PE exams)
 6. Nursing (to the NCLEX-RN)
 7. Accounting (to the CPA exam)
@@ -275,3 +330,4 @@ checkout lives elsewhere.
 - 2026-11-10: Math: C19 reviewed internally; all 19 new courses written and reviewed internally; integrating next
 - 2026-11-10: Math: all 64 courses integrated, built and tested; ready to publish
 - 2026-11-10: Math published (Nov 10) at https://cbaird26.github.io/learning-foundation/mathematics/ and on the hub
+- 2026-12-02: Economics school designed: 66 courses (46 reused, 20 new), brief, review template, validated example lesson (price elasticity and total revenue), rebranded app, trial build of the 46 reused courses. Next: write the 20 new courses (Claude writes all).

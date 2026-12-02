@@ -8,9 +8,9 @@ Who is doing what right now. Only the lead edits this file; the rules are in AGE
 
 | Agent | Task | Branches | State |
 |-------|------|----------|-------|
-| Grok | 1. Second-opinion review of two Neuroscience courses full of dated facts: **C30** (Neuroethics and neurotechnology) and **P3** (Consciousness and the science of the mind). Check every law, date, figure and attribution against current sources, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Grok below (C13, C14, C18, P2, P3, P4), each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. | `grok/neuro-C30-review`, `grok/neuro-P3-review`, then `grok/math-<COURSE>-review` | 1 assigned; 2 as courses become ready |
-| Codex | 1. Second-opinion review of two code-heavy Neuroscience courses: **C24** (Neural data analysis) and **C25** (Computational neuroscience). Run every code item and worked example, and check every answer key and solution, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Codex below, each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. | `codex/neuro-C24-review`, `codex/neuro-C25-review`, then `codex/math-<COURSE>-review` | 1 assigned; 2 ready now for seven courses |
-| Claude | Lead. All 19 new Mathematics courses are written and reviewed internally, and the school is live (Nov 10) at https://cbaird26.github.io/learning-foundation/mathematics/ and on the hub. Next: merging Codex's and Grok's second-opinion reviews as they arrive and republishing. | `main` (lead) | published; waiting for second-opinion reviews |
+| Grok | 1. Second-opinion review of two Neuroscience courses full of dated facts: **C30** (Neuroethics and neurotechnology) and **P3** (Consciousness and the science of the mind). Check every law, date, figure and attribution against current sources, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Grok below (C13, C14, C18, P2, P3, P4), each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. 3. Then a second-opinion review of the Economics courses marked Grok below, each once its state says "ready for review", following `schools/econ/toolkit/REVIEW.md`; Grok has the fact-heavy field courses, where current laws, institutions and evidence must be checked against sources. | `grok/neuro-C30-review`, `grok/neuro-P3-review`, then `grok/math-<COURSE>-review`, then `grok/econ-<COURSE>-review` | 1 assigned; 2 as courses become ready |
+| Codex | 1. Second-opinion review of two code-heavy Neuroscience courses: **C24** (Neural data analysis) and **C25** (Computational neuroscience). Run every code item and worked example, and check every answer key and solution, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Codex below, each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. 3. Then a second-opinion review of the Economics courses marked Codex below, each once its state says "ready for review", following `schools/econ/toolkit/REVIEW.md`; Codex has the mathematics- and code-heavy courses. | `codex/neuro-C24-review`, `codex/neuro-C25-review`, then `codex/math-<COURSE>-review`, then `codex/econ-<COURSE>-review` | 1 assigned; 2 ready now for seven courses |
+| Claude | Lead. Writing the 20 new Economics courses (owner's choice, Dec 2: Claude writes all), reviewing each internally, then integrating, testing and, with the owner's yes, publishing. Mathematics is live; merging Codex's and Grok's second-opinion reviews as they arrive. | `main` (lead) | Economics being written |
 
 ## Mathematics school: course assignments
 
@@ -39,6 +39,35 @@ The owner chose on Nov 9 to split the 19 new courses three ways, and on Nov 10, 
 | P7 | Research apprenticeship and qualifying exams | Claude | Codex | written and reviewed internally (Nov 10); ready for Codex review |
 
 Course notes for every writer are in `schools/math/work/WRITERS.md` (for example: permutations as 0-based image lists in code, no `cmath` in graded code, integers below about 10^30 in graded code, original problems only in C23). The example lesson `schools/math/toolkit/example_math_lesson.txt` is a format sample: never copy its examples, data or items.
+
+## Economics school: course assignments
+
+The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex and Grok give second-opinion reviews by pull request (always a different model from the writer, as AGENTS.md requires). Claude reviews each course internally first; a course is "ready for review" once that is done. Each writer works from `schools/econ/toolkit/BRIEF.md` and the course spec in `schools/econ/toolkit/courses/<COURSE>.json`; reviewers follow `schools/econ/toolkit/REVIEW.md` and the table in AGENTS.md.
+
+| Course | Title | Writer | Reviewer | State |
+|--------|-------|--------|----------|-------|
+| C8 | Mathematical methods for economists | Claude | Codex | not started |
+| C9 | Game theory | Claude | Codex | not started |
+| C10 | Econometrics I: regression analysis | Claude | Codex | not started |
+| C12 | Econometrics II: panel data, time series and forecasting | Claude | Codex | not started |
+| C14 | Industrial organization | Claude | Codex | not started |
+| C15 | Labor economics | Claude | Grok | not started |
+| C16 | Public economics | Claude | Grok | not started |
+| C17 | International trade | Claude | Grok | not started |
+| C18 | Development economics | Claude | Grok | not started |
+| C19 | Economic history | Claude | Grok | not started |
+| C20 | Behavioral and experimental economics | Claude | Grok | not started |
+| C21 | Environmental and natural resource economics | Claude | Grok | not started |
+| C22 | Health economics | Claude | Grok | not started |
+| P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | Claude | Codex | not started |
+| P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | Claude | Codex | not started |
+| P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | Claude | Codex | not started |
+| P4 | Macroeconomic theory II: money, frictions and heterogeneity | Claude | Codex | not started |
+| P5 | Econometric theory I: estimation, asymptotics and least squares | Claude | Codex | not started |
+| P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | Claude | Codex | not started |
+| P7 | Research apprenticeship and qualifying exams | Claude | Grok | not started |
+
+Course notes for every writer are in `schools/econ/work/WRITERS.md` (for example: regressors as rows with an explicit intercept column, panel data as (unit, period, y, x) tuples, payoff tables with the row player first, and no current statistics as facts). The example lesson `schools/econ/toolkit/example_econ_lesson.txt` is a format sample: never copy its examples, data or items.
 
 ## Kickoff message
 
