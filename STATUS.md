@@ -183,8 +183,8 @@ intermediate macroeconomics, money and banking from the Finance school (C6, C7);
 | --- | --- |
 | 1. Curriculum (`schools/econ/work/curriculum.py`) and course files | done (Dec 2) |
 | 2. Brief, review template, validated example lesson (`example_econ_lesson.txt`), rebranded app | done (Dec 2) |
-| 3. Write the 20 new courses (Claude writes all; see TEAM.md) | started Dec 2 |
-| 4. Independent review of each course | internal review after each course; second-opinion reviews by Codex and Grok (see TEAM.md) |
+| 3. Write the 20 new courses (Claude writes all; see TEAM.md) | done Dec 2 |
+| 4. Independent review of each course | internal review done for all 20 (Dec 2); second-opinion reviews by Codex and Grok welcome (see TEAM.md) |
 | 5. Integrate and build | trial run Dec 2: the 46 reused courses validate and build into one page (12.4 MB) with no page errors; unwritten courses show as coming |
 | 6. Test the page | not started |
 | 7. Publish (owner's yes first) | not started |
@@ -219,7 +219,7 @@ if your checkout lives elsewhere.
 | P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | 13/13 | yes | yes |
 | P4 | Macroeconomic theory II: money, frictions and heterogeneity | 13/13 | yes | yes |
 | P5 | Econometric theory I: estimation, asymptotics and least squares | 13/13 | yes | yes |
-| P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | 13/13 | yes | no |
+| P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | 13/13 | yes | yes |
 | P7 | Research apprenticeship and qualifying exams | 13/13 | yes | yes |
 <!-- /econ-course-table -->
 
@@ -365,3 +365,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics P2 reviewed internally (21 fixes plus a follow-up); ready for Codex's review. Only P6 remains (being written)
 - 2026-12-02: Economics exam test: all 65 ready courses' finals scored 100 percent with the answer key in the built page; privacy scan clean
 - 2026-12-02: Economics P6 written (0 errors); internal review running (the last of the 20)
+- 2026-12-02: Economics P6 reviewed internally (16 fixes); all 20 new courses written and reviewed internally. Next: integrate, build and test all 66 courses
