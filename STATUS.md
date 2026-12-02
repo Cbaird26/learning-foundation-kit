@@ -202,12 +202,12 @@ if your checkout lives elsewhere.
 | Course | Title | Files | Validates | Reviewed |
 | --- | --- | --- | --- | --- |
 | C8 | Mathematical methods for economists | 13/13 | yes | yes |
-| C9 | Game theory | 13/13 | yes | no |
+| C9 | Game theory | 13/13 | no | no |
 | C10 | Econometrics I: regression analysis | 13/13 | yes | yes |
 | C12 | Econometrics II: panel data, time series and forecasting | 13/13 | no | no |
 | C14 | Industrial organization | 13/13 | yes | yes |
-| C15 | Labor economics | 1/13 | no | no |
-| C16 | Public economics | 3/13 | no | no |
+| C15 | Labor economics | 2/13 | no | no |
+| C16 | Public economics | 4/13 | no | no |
 | C17 | International trade | 0/13 | no | no |
 | C18 | Development economics | 0/13 | no | no |
 | C19 | Economic history | 0/13 | no | no |
@@ -339,3 +339,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics C12 written (0 errors); internal review running
 - 2026-12-02: Economics C8, P5 and C14 reviewed internally; ready for Codex's review; C18, C19 and C20 started
 - 2026-12-02: Economics C10 reviewed internally (9 fixes plus one follow-up); ready for Codex's review
+- 2026-12-02: Economics P3 written (0 errors); internal review running; C21 started
