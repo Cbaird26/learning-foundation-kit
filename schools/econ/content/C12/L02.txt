@@ -1,0 +1,263 @@
+@lesson
+title: Random effects, clustered standard errors and the Hausman test
+summary: Estimate a random-effects model by quasi-demeaning, compute cluster-robust standard errors for panel slopes, and use the Hausman test to compare fixed and random effects while knowing what the test can and cannot show.
+objective: State the random-effects assumptions and compute the quasi-demeaning parameter $\theta$ from variance components.
+objective: Compute a random-effects slope in plain Python and show that $\theta = 0$ gives pooled OLS and $\theta = 1$ gives fixed effects.
+objective: Compute a cluster-robust standard error for a fixed-effects slope and explain the assumptions behind it.
+objective: Compute and interpret the Hausman statistic, including its limitations.
+reading: Hanck, Arnold, Gerber and Schmelzer, Introduction to Econometrics with R: the chapter on regression with panel data, and its discussion of standard errors in panel regression; for the Hausman test, look up the topic in an econometrics text.
+@article
+Lesson 1 allowed the unit effect $\alpha_i$ to be correlated with $x_{it}$ and paid for it by discarding all between-unit variation. If you could assume instead that $\alpha_i$ is unrelated to $x_{it}$, you could use that between-unit variation too and get a more precise estimate. That is the idea of **random effects**. The panel is still a list of tuples `(unit, period, y, x)`, and the model is still
+$$y_{it} = \beta x_{it} + \alpha_i + u_{it}.$$
+
+### The random-effects model and its assumptions
+
+The random-effects (RE) model adds assumptions about $\alpha_i$: (a) $\mathbb{E}[\alpha_i \mid x_{i1}, \dots, x_{iT_i}] = 0$ (after putting a common intercept in the model), so $\alpha_i$ is **uncorrelated with every $x_{it}$**; (b) strict exogeneity of $u_{it}$ as in Lesson 1; (c) $\operatorname{Var}(\alpha_i) = \sigma_\alpha^2$ and $\operatorname{Var}(u_{it}) = \sigma_u^2$, constant, with $u_{it}$ serially uncorrelated and uncorrelated with $\alpha_i$.
+
+The composite error $v_{it} = \alpha_i + u_{it}$ has the same variance in every period but is correlated within a unit: $\operatorname{Corr}(v_{it}, v_{is}) = \rho = \sigma_\alpha^2/(\sigma_\alpha^2 + \sigma_u^2)$ for $t \ne s$. OLS is still consistent under (a) and (b) but not efficient, and its usual standard errors are wrong. Generalized least squares (GLS) accounts for the correlation, and for this error structure it equals OLS on **quasi-demeaned** data:
+$$y_{it} - \theta_i\,\bar y_i = \beta\,(x_{it} - \theta_i\,\bar x_i) + (1 - \theta_i)\,\text{const} + \text{error}, \qquad \theta_i = 1 - \sqrt{\frac{\sigma_u^2}{\sigma_u^2 + T_i\,\sigma_\alpha^2}}.$$
+The constant column becomes $1 - \theta_i$, which is the same for every observation in a balanced panel; in that case the slope is just the ordinary simple-regression slope of the quasi-demeaned $y$ on the quasi-demeaned $x$ (the constant only absorbs the means). In practice $\sigma_u^2$ and $\sigma_\alpha^2$ are estimated from first-stage residuals (feasible GLS).
+
+Two special cases show where RE sits between the estimators of Lesson 1:
+
+- $\theta = 0$ (no unit effect, $\sigma_\alpha^2 = 0$): no transformation, so RE is **pooled OLS**.
+- $\theta = 1$ (the unit effect dominates, or $T_i \to \infty$): full demeaning, so RE is **fixed effects**.
+
+For intermediate $\theta$, RE uses a weighted mix of within and between variation. A synthetic four-unit panel with $T = 3$, where the within slope is $1.125$ and the pooled slope is $1.255$, gives these RE slopes:
+
+| $\theta$ | 0 (pooled) | 0.5 | 1 (fixed effects) |
+|---|---|---|---|
+| slope | 1.255 | 1.187 | 1.125 |
+
+```python
+def re_slope(data, theta):
+    """RE slope: OLS slope of quasi-demeaned y on quasi-demeaned x.
+
+    data is a list of (unit, period, y, x) tuples; theta is a number in [0, 1].
+    """
+    by_unit = {}
+    for unit, period, y, x in data:
+        by_unit.setdefault(unit, []).append((y, x))
+    pairs = []
+    for obs in by_unit.values():
+        y_bar = sum(y for y, _ in obs) / len(obs)
+        x_bar = sum(x for _, x in obs) / len(obs)
+        pairs.extend((y - theta * y_bar, x - theta * x_bar) for y, x in obs)
+    n = len(pairs)
+    y_m = sum(y for y, _ in pairs) / n
+    x_m = sum(x for _, x in pairs) / n
+    sxy = sum((x - x_m) * (y - y_m) for y, x in pairs)
+    return sxy / sum((x - x_m) ** 2 for _, x in pairs)
+```
+
+### Cluster-robust standard errors
+
+The homoskedastic standard error of Lesson 1 assumes the errors are uncorrelated over time within a unit. In real panels they rarely are: an outcome shock in one year tends to persist. A **cluster-robust** (or clustered) variance estimator allows any pattern of heteroskedasticity and serial correlation within a cluster (here, a unit) as long as clusters are independent of each other. For the one-regressor fixed-effects slope, with within residuals $\hat u_{it} = \tilde y_{it} - \hat\beta\tilde x_{it}$ and $G$ clusters,
+$$\widehat{\operatorname{Var}}(\hat\beta_{FE}) = \frac{G}{G - 1}\cdot\frac{\sum_{g}\left(\sum_{t}\tilde x_{gt}\,\hat u_{gt}\right)^2}{\left(\sum_g\sum_t\tilde x_{gt}^2\right)^2}.$$
+The factor $G/(G-1)$ is one common small-sample adjustment; software packages differ in which adjustments they apply, so match their output only after checking which one they use. The clustered standard error can be larger or smaller than the homoskedastic one.
+
+What it needs: many independent clusters, as a rough guide a few dozen at least, since the justification is asymptotic in $G$. With few clusters it can be badly too small, and methods such as the wild cluster bootstrap (Cameron, Gelbach and Miller, 2008) are used. It also needs the right level of clustering: if errors are correlated across units in the same state, cluster by state. A classic measure of what is at stake: for a regressor that is constant within each of equal-size clusters of $T$ observations, with error correlation $\rho$ within clusters, the usual variance is too small by the factor $1 + (T - 1)\rho$ (Moulton's factor, derived under these stated assumptions). Bertrand, Duflo and Mullainathan (2004) showed that ignoring serial correlation made difference-in-differences standard errors far too small, a theme of Lesson 3.
+
+### The Hausman test
+
+Fixed effects is consistent whether or not $\alpha_i$ is correlated with $x_{it}$; random effects is consistent and more efficient only if it is not. **Hausman's test (1978)** compares them. Under the null hypothesis $H_0$ that the RE assumptions hold (including homoskedasticity), both estimators are consistent and RE is efficient. For one slope, the statistic is
+$$H = \frac{(\hat\beta_{FE} - \hat\beta_{RE})^2}{\widehat{\operatorname{Var}}(\hat\beta_{FE}) - \widehat{\operatorname{Var}}(\hat\beta_{RE})},$$
+approximately chi-squared with one degree of freedom under $H_0$ in large samples; the 5 percent critical value is about 3.84. A large $H$ rejects $H_0$ and favors FE. (The variances here are the squared standard errors.)
+
+Limits to keep in mind. (1) The denominator can be zero or negative in a sample, in which case the statistic is not defined; do not report it. (2) The simple formula relies on RE being efficient under $H_0$, so it is invalid if you plug in cluster-robust variances; a regression-based version (adding the unit means of $x$ to the RE regression, in the spirit of Mundlak) is used instead, stated here without derivation. (3) Failing to reject does not show that $\alpha_i$ and $x_{it}$ are uncorrelated: the test can have low power, especially when within variation is small. (4) Rejecting says only that the two estimators differ more than chance allows, which can also reflect misspecification other than the $\alpha_i$ correlation. Applied economists often use FE by default, because the correlation of unit effects with regressors is usually plausible, and use RE when the regressor of interest does not change within units or its variation is as good as random.
+
+@example
+title: Quasi-demeaning a unit's data
+problem: In a random-effects model, $\sigma_u^2 = 1.5$ and $\sigma_\alpha^2 = 1.5$. A unit is observed three times, with $x = (2, 5, 8)$ and $y = (6, 11, 10)$. Compute $\theta$ and the quasi-demeaned observations.
+step: Here $T_i = 3$, so $\sigma_u^2 + T_i\sigma_\alpha^2 = 1.5 + 4.5 = 6$ and the ratio is $1.5/6 = 1/4$.
+step: $\theta = 1 - \sqrt{1/4} = 0.5$.
+step: Unit means: $\bar x = 5$ and $\bar y = 9$, so $\theta\bar x = 2.5$ and $\theta\bar y = 4.5$.
+step: Quasi-demeaned $x$: $(2 - 2.5, 5 - 2.5, 8 - 2.5) = (-0.5, 2.5, 5.5)$. Quasi-demeaned $y$: $(6 - 4.5, 11 - 4.5, 10 - 4.5) = (1.5, 6.5, 5.5)$.
+answer: $\theta = 0.5$; the transformed data are $x^* = (-0.5, 2.5, 5.5)$ and $y^* = (1.5, 6.5, 5.5)$. The transformed values keep half of the unit mean, unlike fixed effects (which removes all of it) or pooled OLS (which removes none).
+
+@example
+title: Reading a Hausman statistic
+problem: A synthetic study reports $\hat\beta_{FE} = 1.8$ with standard error $0.5$ and $\hat\beta_{RE} = 1.5$ with standard error $0.4$. Compute the Hausman statistic and state what it does and does not show at the 5 percent level.
+step: The variances are $0.5^2 = 0.25$ and $0.4^2 = 0.16$, so the denominator is $0.25 - 0.16 = 0.09$, which is positive.
+step: The numerator is $(1.8 - 1.5)^2 = 0.09$, so $H = 0.09/0.09 = 1$.
+step: Compare with the critical value of about 3.84: $1 < 3.84$, so we do not reject $H_0$ (the $p$-value is about 0.32).
+step: Interpretation: the data do not show a significant difference between the two estimates. That does not prove the RE assumptions; the test may have little power in samples of this size. The decision between FE and RE also rests on the research design.
+answer: $H = 1$: not rejected at the 5 percent level. This is weak evidence for RE, not proof.
+
+@mistakes
+- Treating random effects as "FE with more efficiency for free": RE gains efficiency only by assuming $\alpha_i$ is uncorrelated with $x_{it}$, and is inconsistent if that fails.
+- Using the homoskedastic standard error of a panel regression when errors are serially correlated within units: it is typically too small, so $t$ statistics look more significant than they are.
+- Trusting cluster-robust standard errors with very few clusters: the theory is for many clusters, and with a handful of them the standard error can be far too small.
+- Reading a non-rejection in the Hausman test as proof that random effects is correct.
+
+@practice num
+prompt: In a balanced panel with $T = 4$ periods per unit, the variance of the unit effect is $\sigma_\alpha^2 = 2$ and the variance of the idiosyncratic error is $\sigma_u^2 = 1$. Compute the random-effects quasi-demeaning parameter $\theta = 1 - \sqrt{\sigma_u^2/(\sigma_u^2 + T\sigma_\alpha^2)}$, rounded to three decimal places.
+answer: 0.667
+tol: 0.001
+check: 1 - sqrt(1 / (1 + 4 * 2))
+hint: Compute $\sigma_u^2 + T\sigma_\alpha^2$ first.
+solution: $\sigma_u^2 + T\sigma_\alpha^2 = 1 + 8 = 9$, so $\theta = 1 - \sqrt{1/9} = 1 - 1/3 = 2/3 \approx 0.667$. Two thirds of each unit's mean is removed.
+
+@practice mc
+prompt: In a Hausman test comparing fixed-effects and random-effects estimators, what is the null hypothesis, and what does a rejection indicate?
+choice*: The null is that the unit effects are uncorrelated with the regressors (RE is consistent and efficient); rejection indicates the RE and FE estimates differ by more than chance, which favors FE.
+choice: The null is that the unit effects are correlated with the regressors; rejection indicates that FE is inconsistent.
+choice: The null is that fixed effects and pooled OLS are equal; rejection shows that there are time-varying confounders.
+choice: The null is that errors are serially uncorrelated; rejection indicates that clustered standard errors are needed.
+hint: Under which assumption is RE both consistent and efficient?
+solution: The null hypothesis of the Hausman test is that the RE assumptions hold, in particular that $\alpha_i$ is uncorrelated with the regressors, so both estimators are consistent and RE is more efficient. A rejection means the estimators differ more than sampling error explains, which is evidence against RE's assumptions and leads researchers to prefer FE. It is not a test for serial correlation and does not detect time-varying confounders.
+
+@practice code
+prompt: Write `re_slope_from_variances(data, s2_u, s2_a)` for a panel given as a list of `(unit, period, y, x)` tuples, possibly unbalanced. Compute a separate $\theta_i = 1 - \sqrt{s2_u/(s2_u + T_i\,s2_a)}$ for each unit, where $T_i$ is the number of observations of unit $i$, form $y^* = y - \theta_i\bar y_i$ and $x^* = x - \theta_i\bar x_i$ with that unit's own means, and return the ordinary simple-regression slope (with an intercept) of $y^*$ on $x^*$ over all observations. Here `s2_u` and `s2_a` are the variances $\sigma_u^2 > 0$ and $\sigma_\alpha^2 \ge 0$.
+starter:
+```python
+def re_slope_from_variances(data, s2_u, s2_a):
+    pass
+```
+tests:
+```python
+ub = [("k", 0, 5.0, 1.0), ("k", 1, 6.0, 2.0), ("k", 2, 9.0, 4.0),
+      ("l", 0, 3.0, 0.0), ("l", 1, 8.0, 3.0),
+      ("m", 0, 2.0, 2.0), ("m", 1, 2.5, 3.0), ("m", 2, 4.5, 3.5),
+      ("m", 3, 5.0, 5.0)]
+# s2_a = 0 means theta = 0: pooled OLS
+assert abs(re_slope_from_variances(ub, 1.0, 0.0) - 0.6220588235294118) < 1e-9
+# a huge unit effect makes theta close to 1: fixed effects
+assert abs(re_slope_from_variances(ub, 1e-12, 1.0) - 1.3593984962406014) < 1e-4
+# unit-specific theta (T_i = 3, 2, 4) matters
+assert abs(re_slope_from_variances(ub, 1.0, 2.0) - 1.2640467379269205) < 1e-9
+# a common theta computed from the average T gives another answer
+assert abs(re_slope_from_variances(ub, 1.0, 2.0) - 1.2228727025187205) > 0.02
+```
+model:
+```python
+import math
+
+
+def re_slope_from_variances(data, s2_u, s2_a):
+    """RE slope with a unit-specific quasi-demeaning parameter."""
+    by_unit = {}
+    for unit, period, y, x in data:
+        by_unit.setdefault(unit, []).append((y, x))
+    pairs = []
+    for obs in by_unit.values():
+        theta = 1 - math.sqrt(s2_u / (s2_u + len(obs) * s2_a))
+        y_bar = sum(y for y, _ in obs) / len(obs)
+        x_bar = sum(x for _, x in obs) / len(obs)
+        pairs.extend((y - theta * y_bar, x - theta * x_bar) for y, x in obs)
+    n = len(pairs)
+    y_m = sum(y for y, _ in pairs) / n
+    x_m = sum(x for _, x in pairs) / n
+    sxy = sum((x - x_m) * (y - y_m) for y, x in pairs)
+    return sxy / sum((x - x_m) ** 2 for _, x in pairs)
+```
+hint: The only change from a fixed $\theta$ is that $\theta_i$ is computed inside the loop over units, from that unit's own number of observations.
+hint: After the quasi-demeaning, take the ordinary slope with an intercept, which means centering both variables on their overall means.
+solution: With $s2_a = 0$ the parameter is 0 and the answer is pooled OLS; with a very large unit effect it approaches 1 and the answer is the fixed-effects slope. In an unbalanced panel the units have different $T_i$, so each unit gets its own $\theta_i$; the last test checks that using one common $\theta$ gives a visibly different answer.
+
+@practice num
+prompt: A synthetic comparison gives a fixed-effects slope of $0.90$ with standard error $0.20$, and a random-effects slope of $0.62$ with standard error $0.15$. Compute the Hausman statistic $H = (\hat\beta_{FE} - \hat\beta_{RE})^2/(\widehat{\operatorname{Var}}_{FE} - \widehat{\operatorname{Var}}_{RE})$, where the variances are the squared standard errors. Round to two decimal places.
+answer: 4.48
+tol: 0.01
+check: (0.90 - 0.62) ** 2 / (0.20 ** 2 - 0.15 ** 2)
+hint: Square the standard errors to get the variances before subtracting them.
+solution: The numerator is $0.28^2 = 0.0784$ and the denominator is $0.04 - 0.0225 = 0.0175$, so $H = 4.48$. This is above the approximate 5 percent critical value 3.84, so the null that random effects is consistent is rejected at that level, under the test's assumptions.
+
+@practice code
+prompt: Write `cluster_se_fe(data)` for a panel given as a list of `(unit, period, y, x)` tuples with one regressor. Compute the within slope $\hat\beta$, the within residuals $\hat u = \tilde y - \hat\beta\tilde x$, and return the cluster-robust standard error (clusters are units) $\sqrt{\frac{G}{G-1}\sum_g(\sum_t\tilde x_{gt}\hat u_{gt})^2/(\sum\tilde x^2)^2}$ where $G$ is the number of units. Assume $G \ge 2$.
+starter:
+```python
+def cluster_se_fe(data):
+    pass
+```
+tests:
+```python
+cs = [("p", 0, 1.0, 0.0), ("p", 1, 3.0, 1.0), ("p", 2, 2.0, 2.0),
+      ("q", 0, 6.0, 3.0), ("q", 1, 7.0, 4.0), ("q", 2, 10.0, 5.0),
+      ("r", 0, 4.0, 1.0), ("r", 1, 4.0, 2.0), ("r", 2, 8.0, 4.0),
+      ("s", 0, 0.0, 0.0), ("s", 1, 1.0, 2.0), ("s", 2, 3.0, 3.0)]
+assert abs(cluster_se_fe(cs) - 0.23338094752285726) < 1e-9
+# without the G/(G-1) factor the answer would be smaller by sqrt(3/4)
+assert abs(cluster_se_fe(cs) - 0.23338094752285726 * (3 / 4) ** 0.5) > 0.01
+cs2 = [("x", 0, 2.0, 1.0), ("x", 1, 3.0, 2.0), ("x", 2, 7.0, 4.0),
+       ("y", 0, 5.0, 3.0), ("y", 1, 6.0, 3.0), ("y", 2, 4.0, 3.0),
+       ("z", 0, 1.0, 0.0), ("z", 1, 4.0, 2.0), ("z", 2, 4.0, 3.0)]
+# unit y has no variation in x and contributes nothing
+assert abs(cluster_se_fe(cs2) - 0.27836530835928386) < 1e-9
+```
+model:
+```python
+import math
+
+
+def cluster_se_fe(data):
+    """Cluster-robust standard error of the fixed-effects slope."""
+    by_unit = {}
+    for unit, period, y, x in data:
+        by_unit.setdefault(unit, []).append((y, x))
+    tilde = []
+    for obs in by_unit.values():
+        y_bar = sum(y for y, _ in obs) / len(obs)
+        x_bar = sum(x for _, x in obs) / len(obs)
+        tilde.append([(y - y_bar, x - x_bar) for y, x in obs])
+    sxx = sum(x * x for unit in tilde for _, x in unit)
+    beta = sum(x * y for unit in tilde for y, x in unit) / sxx
+    meat = 0.0
+    for unit in tilde:
+        score = sum(x * (y - beta * x) for y, x in unit)
+        meat += score ** 2
+    g = len(by_unit)
+    return math.sqrt(g / (g - 1) * meat / sxx ** 2)
+```
+hint: Demean within units first and compute the slope. Then for each unit, add up $\tilde x\hat u$ over its periods before squaring.
+hint: Square each unit's total, not each observation's term: that is what allows for correlation within a unit.
+solution: The "meat" of the sandwich sums the squared unit-level scores $\sum_t\tilde x_{gt}\hat u_{gt}$, so any pattern of correlation within a unit is allowed, while the denominator is the squared sum of squares of $\tilde x$. A unit with no variation in $x$ has $\tilde x = 0$ and contributes zero. Squaring each observation's term instead would give the heteroskedasticity-robust (White) standard error, which does not allow for serial correlation.
+
+@quiz ms
+prompt: Which of the following are assumptions or properties of cluster-robust standard errors for a panel regression clustered by unit? Select all that apply.
+choice*: Errors may be heteroskedastic and arbitrarily serially correlated within a cluster.
+choice*: Errors in different clusters are assumed to be uncorrelated (independent clusters).
+choice*: The justification is asymptotic in the number of clusters, so they can be unreliable with very few clusters.
+choice: They correct the bias of the fixed-effects coefficient when the regressor is correlated with the unit effect.
+choice: They are guaranteed to be larger than the homoskedastic standard errors.
+hint: Clustering changes the variance estimate, not the coefficient.
+solution: The estimator allows any within-cluster heteroskedasticity and correlation, requires independence across clusters, and relies on a large number of clusters. It changes only the standard error: the coefficient and its bias are untouched. It can be smaller or larger than the homoskedastic standard error.
+
+@quiz code
+prompt: Write `hausman_decision(b_fe, v_fe, b_re, v_re)` where `b_fe` and `b_re` are the fixed- and random-effects slope estimates and `v_fe` and `v_re` are their estimated variances. Compute $H = (b_{FE} - b_{RE})^2/(v_{FE} - v_{RE})$. If `v_fe <= v_re`, the statistic is not defined: return `None`. Otherwise return the string `"reject"` if $H > 3.841$ (the approximate 5 percent critical value of a chi-squared distribution with one degree of freedom) and `"fail to reject"` if not.
+starter:
+```python
+def hausman_decision(b_fe, v_fe, b_re, v_re):
+    pass
+```
+tests:
+```python
+assert hausman_decision(2.0, 0.30, 1.2, 0.10) == "fail to reject"
+assert hausman_decision(2.0, 0.20, 1.2, 0.05) == "reject"
+assert hausman_decision(0.2, 0.30, 1.2, 0.10) == "reject"
+assert hausman_decision(0.5, 0.30, 1.2, 0.10) == "fail to reject"
+assert hausman_decision(1.0, 0.10, 0.0, 0.10) is None
+assert hausman_decision(1.0, 0.05, 0.0, 0.10) is None
+assert hausman_decision(0.88, 0.30, 0.0, 0.10) == "reject"
+assert hausman_decision(0.87, 0.30, 0.0, 0.10) == "fail to reject"
+```
+model:
+```python
+def hausman_decision(b_fe, v_fe, b_re, v_re):
+    """Hausman test for one slope at the 5 percent level."""
+    if v_fe <= v_re:
+        return None
+    h = (b_fe - b_re) ** 2 / (v_fe - v_re)
+    return "reject" if h > 3.841 else "fail to reject"
+```
+hint: Check the sign of the variance difference before dividing.
+hint: Square the difference of estimates, so the sign of the difference does not matter.
+solution: The statistic needs a positive variance difference; otherwise it is undefined and you must not report a decision. The numerator is squared, so a larger RE estimate is treated the same as a larger FE estimate. The last two tests sit on either side of the critical value: $0.88^2/0.2 = 3.872$ and $0.87^2/0.2 = 3.785$.
+
+@quiz num
+prompt: A regressor is constant within each cluster (for example, a policy that applies to a whole state), with clusters of equal size $T = 5$ observations. The error correlation within a cluster is $\rho = 0.4$ and errors are uncorrelated across clusters. Using Moulton's factor, by what factor is the usual (unclustered) standard error too small? Give $\sqrt{1 + (T - 1)\rho}$ to two decimal places.
+answer: 1.61
+tol: 0.01
+check: sqrt(1 + (5 - 1) * 0.4)
+hint: The variance is understated by $1 + (T - 1)\rho$; the standard error by its square root.
+solution: $1 + 4 \times 0.4 = 2.6$ and $\sqrt{2.6} \approx 1.61$: the correct standard error is about 61 percent larger than the naive one. The factor comes from a derivation with equal cluster sizes and a regressor that does not vary within clusters, and is smaller when the regressor varies within clusters.

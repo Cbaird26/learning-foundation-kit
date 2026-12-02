@@ -1,0 +1,436 @@
+@lesson
+title: Maximum likelihood estimation
+summary: Define the likelihood, find the maximum likelihood estimator of a logit model with Newton's method written from scratch, and use it for standard errors and likelihood-ratio tests.
+objective: Write the likelihood, log-likelihood, score and Hessian for a simple model, and explain what the maximum likelihood estimator maximizes.
+objective: Implement Newton's method for the logit model in plain Python, and recognize when it fails (perfect separation).
+objective: Compute standard errors from the inverse of the information matrix and carry out Wald and likelihood-ratio tests.
+objective: Interpret a fitted logit model through odds ratios and average marginal effects.
+reading: Introduction to Econometrics with R: look up the discussion of estimation and inference for probit and logit models (maximum likelihood) in the chapter on regression with a binary dependent variable.
+
+@article
+OLS chooses coefficients to minimize squared errors, which works for a linear conditional mean but not for a model of probabilities. **Maximum likelihood** (ML) offers a general rule: choose the parameter values under which the data we saw would have been most probable.
+
+### The likelihood
+
+Suppose the observations are independent and observation $i$ has probability (or density) $f(y_i \mid x_i; \theta)$ for a parameter vector $\theta$. The **likelihood** is $L(\theta) = \prod_i f(y_i \mid x_i; \theta)$, and the **log-likelihood** $\ell(\theta) = \sum_i \ln f(y_i \mid x_i; \theta)$ is easier to work with, because it turns a product into a sum and has the same maximizer. The **ML estimator** $\hat\theta$ maximizes $\ell$.
+
+For a binary outcome with $\Pr(y_i = 1 \mid x_i) = p_i = G(x_i'\theta)$, each observation contributes $y_i \ln p_i + (1 - y_i)\ln(1 - p_i)$. For a sample with $k$ successes in $n$ Bernoulli trials with a common probability $p$, $\ell(p) = k \ln p + (n - k)\ln(1 - p)$ is maximized at $\hat p = k/n$, the sample proportion.
+
+### Score, Hessian and Newton's method
+
+The **score** is the gradient $s(\theta) = \partial \ell/\partial\theta$ and the **Hessian** is the matrix of second derivatives $H(\theta) = \partial^2\ell/\partial\theta\,\partial\theta'$. The first-order condition is $s(\hat\theta) = 0$. For the logit model with $p_i = \Lambda(x_i'\beta)$,
+$$s(\beta) = \sum_i (y_i - p_i)\,x_i = X'(y - p), \qquad H(\beta) = -\sum_i p_i(1 - p_i)\,x_i x_i' = -X'WX,$$
+where $W$ is the diagonal matrix with entries $p_i(1 - p_i)$. The Hessian is negative definite whenever $X$ has full column rank and all $p_i \in (0,1)$ (for $v \ne 0$, $v'X'WXv = \sum_i p_i(1-p_i)(x_i'v)^2 > 0$), so $\ell$ is **strictly concave** and a solution of $s = 0$ is the unique maximum. There is no closed form, so we iterate **Newton's method**: starting from $\beta^{(0)}$, repeat
+$$\beta^{(t+1)} = \beta^{(t)} - H(\beta^{(t)})^{-1} s(\beta^{(t)}) = \beta^{(t)} + (X'WX)^{-1} X'(y - p^{(t)}),$$
+which means solving one linear system per iteration (with the Gaussian elimination of lesson 5), until the step is tiny. Near the maximum the method roughly doubles the number of correct digits at each step. Newton can overshoot from a poor starting point; halving the step when the log-likelihood falls is a standard safeguard, and starting at $\beta = 0$ is usually safe for a logit model.
+
+**When ML fails: perfect separation.** If some linear combination of the regressors perfectly predicts $y$ (for example, $y = 1$ exactly when $x \ge 5$), the likelihood keeps rising as the coefficient grows without bound: no finite ML estimate exists, and Newton's iterates drift off to infinity. Software may warn of "perfect separation" or "fitted probabilities numerically 0 or 1".
+
+```python
+import math
+
+
+def logistic(z):
+    return 1 / (1 + math.exp(-z))
+
+
+def newton(score, hessian, theta, iters=20, tol=1e-10):
+    """Newton's method for a scalar parameter: solve score(theta) = 0."""
+    for _ in range(iters):
+        step = score(theta) / hessian(theta)
+        theta -= step
+        if abs(step) < tol:
+            break
+    return theta
+
+
+n, k = 20, 14                       # 14 successes in 20 trials (illustrative)
+score = lambda th: k - n * logistic(th)
+hess = lambda th: -n * logistic(th) * (1 - logistic(th))
+print(round(newton(score, hess, 0.0), 4), round(math.log(k / (n - k)), 4))
+```
+
+For an intercept-only logit model, $\ell(\theta) = k\theta - n\ln(1 + e^\theta)$ with $\theta = \ln\frac{p}{1-p}$, and Newton from 0 converges to $\ln(14/6) = 0.8473$, the log of the sample odds, which is why the program prints `0.8473 0.8473`. The log-likelihood at $\theta = 0, 0.5, 0.847, 1.2$ is $-13.86, -12.48, -12.22, -12.47$: it peaks at the ML estimate.
+
+### Properties and inference
+
+Under regularity conditions (a correctly specified model, independent observations, and a parameter in the interior of the parameter space), ML is consistent and asymptotically normal, and asymptotically efficient. These results are stated without proof. The estimated variance is $-H(\hat\theta)^{-1}$, so for the logit model $\widehat{\operatorname{Var}}(\hat\beta) = (X'\hat W X)^{-1}$ and the standard error of $\hat\beta_j$ is the square root of its $j$-th diagonal entry. A **Wald test** uses the usual t-statistic $\hat\beta_j/\operatorname{SE}(\hat\beta_j)$, compared with the standard normal. The **likelihood-ratio (LR) test** compares maximized log-likelihoods of an unrestricted and a restricted model: $LR = 2(\ell_u - \ell_r)$, approximately $\chi^2_q$ under the null with $q$ restrictions (critical value 3.84 for $q = 1$ at 5 percent; p-value $2(1 - \Phi(\sqrt{LR}))$ for $q = 1$ and $e^{-LR/2}$ for $q = 2$). If the model is misspecified, these standard errors are not valid, and robust ("sandwich") versions are used.
+
+### Reading a fitted logit model
+
+Report coefficients with standard errors, **odds ratios** $e^{\hat\beta_j}$ with confidence intervals obtained by exponentiating the interval for $\hat\beta_j$, and **average marginal effects** $\frac{1}{n}\sum_i \hat\beta_j\hat p_i(1 - \hat p_i)$ (lesson 9). The ML estimates describe associations under the model's functional form; as with OLS, a causal reading needs zero conditional mean. In R, `glm(..., family = binomial)` uses a close relative of this Newton algorithm (iteratively reweighted least squares); in Stata, `logit` maximizes the same log-likelihood.
+
+@example
+title: Newton's method by hand
+problem: In a sample of $n = 10$ trials, $k = 6$ are successes (illustrative). Find the ML estimate of the log-odds $\theta$ in the intercept-only logit model, starting from $\theta^{(0)} = 0$, with two Newton steps, and compare it with the exact answer.
+step: The score is $s(\theta) = k - n\Lambda(\theta)$ and the Hessian is $H(\theta) = -n\Lambda(\theta)(1 - \Lambda(\theta))$.
+step: At $\theta^{(0)} = 0$, $\Lambda = 0.5$, so $s = 6 - 5 = 1$ and $H = -10 \times 0.25 = -2.5$. The update is $\theta^{(1)} = 0 - 1/(-2.5) = 0.4$.
+step: At $\theta^{(1)} = 0.4$, $\Lambda = 0.5987$, so $s = 6 - 5.987 = 0.0131$ and $H = -10 \times 0.5987 \times 0.4013 = -2.4026$, giving $\theta^{(2)} = 0.4 + 0.0131/2.4026 = 0.40546$.
+step: The exact answer is $\ln(6/4) = 0.405465$. Two steps already agree to five digits; the step size fell from 0.4 to about 0.005, the quadratic convergence typical of Newton's method near the maximum.
+answer: $\hat\theta = \ln 1.5 \approx 0.4055$, reached to five digits after two Newton steps.
+
+@example
+title: Standard error, odds ratio and confidence interval
+problem: A fitted logit model reports a coefficient of $0.84$ on a regressor with a standard error of $0.31$ (illustrative). Compute the z-statistic, its two-sided normal p-value, the odds ratio and a 95 percent confidence interval for the odds ratio.
+step: The z-statistic is $0.84/0.31 \approx 2.71$.
+step: The normal two-sided p-value is $2(1 - \Phi(2.71)) \approx 0.0067$.
+step: The odds ratio is $e^{0.84} \approx 2.32$: a one-unit increase in the regressor multiplies the odds of the outcome by about 2.3.
+step: Interval for the coefficient: $0.84 \pm 1.96 \times 0.31 = [0.232,\ 1.448]$. Exponentiating the endpoints gives the odds-ratio interval $[1.26,\ 4.25]$, which is asymmetric around 2.32 and excludes 1.
+step: The interval says a wide range of odds ratios is compatible with the data. Whether a change in odds of that size matters in practice depends on the baseline probability and on whether the estimate is causal.
+answer: $z \approx 2.71$, p-value about 0.0067, odds ratio about 2.32 with 95 percent interval about $[1.26, 4.25]$.
+
+@mistakes
+- Treating the score equations as having a solution for every data set: with perfect separation, the ML estimate does not exist and software output (huge coefficients, enormous standard errors) is not meaningful.
+- Using $R^2$ language for ML fits or comparing log-likelihoods across models fitted to different samples: log-likelihoods are comparable only on the same observations and the same outcome.
+- Applying the LR test to models that are not nested (one restricted version of the other): the $\chi^2$ reference distribution then does not apply.
+- Reporting ML standard errors as if they were robust: they rely on the model being correctly specified.
+
+@practice num
+prompt: In a sample of 20 independent Bernoulli trials, 8 are successes. Compute the log-likelihood $\ell(p) = k \ln p + (n - k)\ln(1 - p)$ at the ML estimate $\hat p$. Round to two decimal places.
+answer: -13.46
+tol: 0.01
+check: 8 * log(8 / 20) + 12 * log(12 / 20)
+hint: The ML estimate of a Bernoulli probability is the sample proportion.
+solution: $\hat p = 8/20 = 0.4$, and $\ell(0.4) = 8\ln 0.4 + 12 \ln 0.6 = 8(-0.9163) + 12(-0.5108) = -7.330 - 6.130 = -13.46$. Any other value of $p$ gives a lower log-likelihood.
+
+@practice mc
+prompt: A researcher fits a logit model of whether a loan is repaid (1) on a borrower's credit score. In the sample, every borrower with a score below 600 defaulted and every borrower with a score of 600 or above repaid. What happens when the model is estimated by maximum likelihood?
+choice*: No finite ML estimate exists: the slope's likelihood keeps increasing as the coefficient grows, so Newton's iterates diverge.
+choice: The ML estimate exists and equals the OLS slope of the linear probability model.
+choice: The ML estimate is exactly zero, because the data are perfectly predictable.
+choice: The model is not identified because $y$ is binary.
+hint: Ask what happens to the fitted probabilities as the slope becomes larger and larger.
+solution: With perfect separation, increasing the slope makes the fitted probabilities approach 0 and 1 in the right places, so the log-likelihood approaches its maximum value of zero without reaching it at any finite coefficient. The estimate does not exist, and the coefficient and standard error in software output grow with the number of iterations. Remedies include more data, dropping or merging variables, or penalized likelihood.
+
+@practice code
+prompt: The function `solve(A, b)` (Gaussian elimination) and `logistic` are supplied. Write `fit_logit(X, y, iters=25)` that returns the ML coefficient list of the logit model by Newton's method, starting from all zeros. `X` is a list of rows of regressors with a leading 1 for the intercept, and `y` a list of 0-1 outcomes. At each iteration compute $p_i = \Lambda(x_i'\beta)$, the score $X'(y - p)$ and the matrix $X'WX$ with $W = \operatorname{diag}(p_i(1 - p_i))$, solve $(X'WX)\,\Delta = X'(y - p)$ and update $\beta \leftarrow \beta + \Delta$. Perform exactly `iters` iterations.
+starter:
+```python
+import math
+
+
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def logistic(z):
+    return 1 / (1 + math.exp(-z))
+
+
+def fit_logit(X, y, iters=25):
+    pass
+```
+tests:
+```python
+X = [[1, a] for a in [2, 3, 4, 5, 6, 7, 8, 9]]
+y = [0, 0, 1, 0, 1, 0, 1, 1]
+b = fit_logit(X, y)
+assert abs(b[0] - (-3.2674640)) < 1e-5 and abs(b[1] - 0.5940844) < 1e-5
+score = [sum((yy - logistic(b[0] + b[1] * r[1])) * r[j] for r, yy in zip(X, y))
+         for j in range(2)]
+assert all(abs(s) < 1e-8 for s in score)
+b = fit_logit([[1]] * 8, [1, 1, 1, 1, 1, 0, 0, 0])
+assert abs(b[0] - math.log(5 / 3)) < 1e-8
+x1 = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
+x2 = [1, 2, 3, 4, 5, 6, 2, 3, 4, 5, 6, 7]
+y2 = [0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1]
+b = fit_logit([[1, a, c] for a, c in zip(x1, x2)], y2)
+assert abs(b[0] - (-4.930116)) < 1e-4
+assert abs(b[1] - 3.521409) < 1e-4 and abs(b[2] - 0.792353) < 1e-4
+```
+model:
+```python
+import math
+
+
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def logistic(z):
+    return 1 / (1 + math.exp(-z))
+
+
+def fit_logit(X, y, iters=25):
+    """Maximum likelihood logit coefficients by Newton's method."""
+    k = len(X[0])
+    beta = [0.0] * k
+    for _ in range(iters):
+        p = [logistic(sum(b * v for b, v in zip(beta, row))) for row in X]
+        score = [sum((yi - pi) * row[j] for row, yi, pi in zip(X, y, p))
+                 for j in range(k)]
+        info = [[sum(pi * (1 - pi) * row[i] * row[j] for row, pi in zip(X, p))
+                 for j in range(k)] for i in range(k)]
+        step = solve(info, score)
+        beta = [b + s for b, s in zip(beta, step)]
+    return beta
+```
+hint: The Hessian is minus `info`, so the Newton step $-H^{-1}s$ is `solve(info, score)`.
+hint: Build `info` with entries $\sum_i p_i(1 - p_i) x_{ij} x_{il}$ and `score` with entries $\sum_i (y_i - p_i) x_{ij}$.
+solution: Each iteration is one weighted least squares step. The tests check the coefficients on a one-regressor data set, that the score vanishes at the solution (the first-order condition), the intercept-only case with the closed form $\ln(5/3)$, and a two-regressor data set. For data with perfect separation these iterations would not converge.
+
+@practice code
+prompt: The functions `solve` and `logistic` are supplied. Write `logit_se(X, beta)` that returns the list of standard errors of the logit coefficients at `beta`: the square roots of the diagonal of $(X'WX)^{-1}$, where $W = \operatorname{diag}(p_i(1 - p_i))$ and $p_i = \Lambda(x_i'\beta)$. Compute the inverse by solving $(X'WX)\,c = e_j$ for each unit vector $e_j$ and taking the $j$-th entry of $c$.
+starter:
+```python
+import math
+
+
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def logistic(z):
+    return 1 / (1 + math.exp(-z))
+
+
+def logit_se(X, beta):
+    pass
+```
+tests:
+```python
+x1 = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
+x2 = [1, 2, 3, 4, 5, 6, 2, 3, 4, 5, 6, 7]
+X = [[1, a, c] for a, c in zip(x1, x2)]
+se = logit_se(X, [-4.930116, 3.521409, 0.792353])
+assert abs(se[0] - 3.366857) < 1e-3
+assert abs(se[1] - 1.973178) < 1e-3
+assert abs(se[2] - 0.661736) < 1e-3
+se = logit_se([[1]] * 10, [math.log(4 / 6)])
+assert abs(se[0] - 0.6454972) < 1e-6
+assert abs(logit_se([[1]] * 40, [0.0])[0] - 0.3162278) < 1e-6
+```
+model:
+```python
+import math
+
+
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def logistic(z):
+    return 1 / (1 + math.exp(-z))
+
+
+def logit_se(X, beta):
+    """Standard errors from the inverse information matrix."""
+    k = len(X[0])
+    p = [logistic(sum(b * v for b, v in zip(beta, row))) for row in X]
+    info = [[sum(pi * (1 - pi) * row[i] * row[j] for row, pi in zip(X, p))
+             for j in range(k)] for i in range(k)]
+    ses = []
+    for j in range(k):
+        unit = [1.0 if i == j else 0.0 for i in range(k)]
+        ses.append(math.sqrt(solve(info, unit)[j]))
+    return ses
+```
+hint: Build the information matrix $X'WX$ exactly as in Newton's method.
+hint: Column $j$ of the inverse solves the system with right-hand side the $j$-th unit vector; its $j$-th entry is the variance of $\hat\beta_j$.
+solution: The variance of $\hat\beta$ is the inverse of the information matrix evaluated at the estimate. In the intercept-only case the information is $n\,p(1 - p)$, so the standard error is $1/\sqrt{n\,p(1-p)}$: 0.645 for $n = 10$ and $p = 0.4$, and $1/\sqrt{40 \times 0.25} = 0.316$ at $p = 0.5$ with $n = 40$. These standard errors are valid only if the logit model is correctly specified.
+
+@practice code
+prompt: The functions `fit_logit(X, y)` (Newton's method, 25 iterations) and `log_lik(X, y, beta)` are supplied. Write `lr_test(X_u, X_r, y)` for nested logit models: `X_u` holds the unrestricted rows and `X_r` the restricted rows (some columns dropped), both with a leading 1. Fit both by ML and return `(LR, p)` where $LR = 2(\ell_u - \ell_r)$ and `p` is the large-sample p-value: for $q = 1$ restriction (one fewer column) it is $2(1 - \Phi(\sqrt{LR}))$, computed with `math.erf`; for $q = 2$ it is $e^{-LR/2}$. Raise `ValueError` for any other number of restrictions.
+starter:
+```python
+import math
+
+
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def logistic(z):
+    return 1 / (1 + math.exp(-z))
+
+
+def fit_logit(X, y, iters=25):
+    k = len(X[0])
+    beta = [0.0] * k
+    for _ in range(iters):
+        p = [logistic(sum(b * v for b, v in zip(beta, row))) for row in X]
+        score = [sum((yi - pi) * row[j] for row, yi, pi in zip(X, y, p))
+                 for j in range(k)]
+        info = [[sum(pi * (1 - pi) * row[i] * row[j] for row, pi in zip(X, p))
+                 for j in range(k)] for i in range(k)]
+        step = solve(info, score)
+        beta = [b + s for b, s in zip(beta, step)]
+    return beta
+
+
+def log_lik(X, y, beta):
+    total = 0.0
+    for row, yi in zip(X, y):
+        p = logistic(sum(b * v for b, v in zip(beta, row)))
+        total += yi * math.log(p) + (1 - yi) * math.log(1 - p)
+    return total
+
+
+def lr_test(X_u, X_r, y):
+    pass
+```
+tests:
+```python
+x1 = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1]
+x2 = [1, 2, 3, 4, 5, 6, 2, 3, 4, 5, 6, 7]
+y = [0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1]
+X_u = [[1, a, c] for a, c in zip(x1, x2)]
+X_r1 = [[1, c] for c in x2]
+LR, p = lr_test(X_u, X_r1, y)
+assert abs(LR - 5.054934) < 1e-4 and abs(p - 0.024556) < 1e-4
+LR, p = lr_test(X_u, [[1] for _ in y], y)
+assert abs(LR - 7.902258) < 1e-4 and abs(p - 0.019233) < 1e-4
+assert raises(ValueError, lr_test, X_u, X_u, y)
+```
+model:
+```python
+import math
+
+
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def logistic(z):
+    return 1 / (1 + math.exp(-z))
+
+
+def fit_logit(X, y, iters=25):
+    k = len(X[0])
+    beta = [0.0] * k
+    for _ in range(iters):
+        p = [logistic(sum(b * v for b, v in zip(beta, row))) for row in X]
+        score = [sum((yi - pi) * row[j] for row, yi, pi in zip(X, y, p))
+                 for j in range(k)]
+        info = [[sum(pi * (1 - pi) * row[i] * row[j] for row, pi in zip(X, p))
+                 for j in range(k)] for i in range(k)]
+        step = solve(info, score)
+        beta = [b + s for b, s in zip(beta, step)]
+    return beta
+
+
+def log_lik(X, y, beta):
+    total = 0.0
+    for row, yi in zip(X, y):
+        p = logistic(sum(b * v for b, v in zip(beta, row)))
+        total += yi * math.log(p) + (1 - yi) * math.log(1 - p)
+    return total
+
+
+def lr_test(X_u, X_r, y):
+    """Likelihood-ratio statistic and large-sample p-value (q = 1 or 2)."""
+    q = len(X_u[0]) - len(X_r[0])
+    if q not in (1, 2):
+        raise ValueError("only one or two restrictions")
+    lu = log_lik(X_u, y, fit_logit(X_u, y))
+    lr = log_lik(X_r, y, fit_logit(X_r, y))
+    stat = 2 * (lu - lr)
+    if q == 1:
+        z = math.sqrt(stat)
+        p = 2 * (1 - 0.5 * (1 + math.erf(z / math.sqrt(2))))
+    else:
+        p = math.exp(-stat / 2)
+    return stat, p
+```
+hint: The number of restrictions is the difference in the number of columns.
+hint: For $q = 1$ the statistic is the square of a standard normal under the null, so $p = 2(1 - \Phi(\sqrt{LR}))$.
+solution: Fit each model by ML, take the difference of the maximized log-likelihoods and double it. The $q = 2$ p-value uses the fact that a $\chi^2$ variable with 2 degrees of freedom has survival function $e^{-x/2}$. The raised error covers $q = 0$. Models must be nested for the reference distribution to apply, and the test is asymptotic, so with only 12 observations the p-values are rough.
+
+@quiz ms
+prompt: Which of the following statements about maximum likelihood estimation of a logit model are correct? Select all that apply.
+choice*: The log-likelihood is strictly concave when the regressors have full column rank and all fitted probabilities lie in $(0, 1)$, so a solution of the score equations is the global maximum.
+choice*: With perfect separation of the outcomes by a regressor, no finite ML estimate exists.
+choice*: The estimated variance of the ML estimator is the inverse of the information matrix, which is valid when the model is correctly specified.
+choice: Newton's method needs the data to be normally distributed.
+choice: The likelihood-ratio test can compare any two models fitted to the same data, nested or not, with a $\chi^2$ reference distribution.
+hint: Recall what the Hessian of the logit log-likelihood looks like.
+solution: The Hessian $-X'WX$ is negative definite under full rank and interior probabilities, giving strict concavity; separation makes the likelihood increase without a finite maximizer; and the standard errors come from the inverse information under correct specification. Newton's method uses derivatives, not normality, and the LR test's $\chi^2$ reference applies to nested models.
+
+@quiz num
+prompt: A logit model with a regressor of interest has maximized log-likelihood $-45.2$. The restricted model without that regressor has maximized log-likelihood $-48.1$ on the same data. Compute the likelihood-ratio statistic and its large-sample p-value for $q = 1$, using the normal distribution. Give the p-value as a decimal rounded to three decimal places.
+answer: 0.016
+tol: 0.0005
+check: 2 * (1 - 0.5 * (1 + erf(sqrt(2 * (-45.2 + 48.1)) / sqrt(2))))
+hint: $LR = 2(\ell_u - \ell_r)$, and for one restriction $\sqrt{LR}$ is compared with the standard normal.
+solution: $LR = 2(-45.2 + 48.1) = 5.8$; $\sqrt{5.8} = 2.408$, and $2(1 - \Phi(2.408)) \approx 0.016$. This exceeds the 5 percent critical value 3.84 of the $\chi^2_1$ distribution, so the regressor is significant at 5 percent.
+
+@quiz self
+prompt: A logit model of whether a firm adopts a new technology (1 = adopts) on firm size and age, estimated on an illustrative sample of 500 firms, gives a coefficient of 0.30 on log employment with a standard error of 0.10, and the average marginal effect of log employment is 0.05. (a) Interpret the coefficient as an odds ratio and compute a 95 percent confidence interval for the odds ratio. (b) Interpret the average marginal effect and explain why it is not $0.30$. (c) Explain, using the first-order condition, what the ML estimator is doing, and what could go wrong with Newton's method if size perfectly predicted adoption. (d) Name one reason a causal reading might fail.
+hint: The odds ratio is $e^{0.30}$; the interval endpoints are $e^{0.30 \pm 1.96 \times 0.10}$.
+solution: (a) $e^{0.30} \approx 1.35$: a one-unit increase in log employment (about a 2.7-fold increase in employment) multiplies the odds of adoption by about 1.35. The interval for the coefficient is $0.30 \pm 0.196 = [0.104, 0.496]$, so the odds-ratio interval is $[e^{0.104}, e^{0.496}] \approx [1.11, 1.64]$. (b) The average marginal effect says that, averaged over the sample, a one-unit higher log employment goes with about 5 percentage points higher probability of adoption. It differs from 0.30 because the logit coefficient is a change in the log-odds, and the change in probability is the coefficient times $p(1 - p)$, which is at most 0.25 (so at most $0.075$ here) and averages 0.05/0.30 = 0.167 across the sample. (c) ML chooses the coefficients so that the score $X'(y - p)$ is zero: the fitted probabilities reproduce, in sample, the total of each regressor times the residual; that is the point where the log-likelihood is highest. With perfect separation the likelihood increases as the coefficient grows, so the score never reaches zero at a finite value and Newton's iterates diverge. (d) Larger firms may differ in unobserved ways (management quality, access to credit) that also affect adoption, so zero conditional mean can fail; the model also assumes the logit functional form.
+rubric: Computes the odds ratio $e^{0.30} \approx 1.35$ and an interval of about $[1.11, 1.64]$.
+rubric: Interprets the average marginal effect in percentage points and explains the factor $p(1 - p)$ between coefficient and effect.
+rubric: Explains the first-order condition and why perfect separation prevents convergence.
+rubric: Names a credible threat to a causal interpretation (omitted variables, selection or simultaneity).

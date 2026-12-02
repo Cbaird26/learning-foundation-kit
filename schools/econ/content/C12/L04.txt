@@ -1,0 +1,261 @@
+@lesson
+title: Event studies and staggered adoption
+summary: Estimate dynamic treatment effects with an event study, and explain why a single two-way fixed-effects coefficient can mislead when units adopt a treatment at different times.
+objective: Compute event-time effects relative to the period before adoption and read the lead coefficients as a check on pre-trends.
+objective: Describe, at an intuitive level, how the two-way fixed-effects estimate under staggered adoption mixes comparisons (Goodman-Bacon) and why already-treated units can act as bad controls.
+objective: Compute group-time effects $ATT(g,t)$ with never-treated and not-yet-treated controls, and aggregate them in plain Python.
+objective: Name the main alternative estimators (Callaway and Sant'Anna; Sun and Abraham; de Chaisemartin and D'Haultfœuille) and say what they have in common.
+reading: Hanck, Arnold, Gerber and Schmelzer, Introduction to Econometrics with R: the chapter on experiments and quasi-experiments; for staggered adoption, look up the papers named in this lesson, since the textbook predates them.
+@article
+Policies rarely switch on everywhere at once. Different states adopt a law in different years, firms adopt a technology one after another, and cities roll out a program in waves. In such **staggered adoption** designs the unit's treatment date $g_i$ (the first period it is treated, or `None` if it never is) varies. In this lesson a panel is a list of tuples `(unit, period, y, g)`, where `g` is that unit's adoption period, or `None` for a never-treated unit. Treatment is **absorbing**: once treated, always treated. All data are synthetic.
+
+### Event studies
+
+A single DiD coefficient averages the effects after treatment. An **event study** spells out the pattern in **event time** $k = t - g_i$ (periods since adoption): the effect one period after, two periods after, and so on, and also the "effects" at leads $k < 0$, which should be zero if the treated group was on a parallel trend before adoption. By convention the period just before adoption ($k = -1$) is the reference, and every coefficient is a DiD relative to it. For a cohort $g$ compared with a never-treated group,
+$$\hat\theta_k = \left(\bar y_{g,\,g+k} - \bar y_{g,\,g-1}\right) - \left(\bar y_{C,\,g+k} - \bar y_{C,\,g-1}\right),$$
+where $\bar y_{g,s}$ is the cohort's mean in calendar period $s$ and $C$ the never-treated group. Lead coefficients near zero support (but do not prove) parallel trends; lag coefficients show whether the effect builds up, fades or jumps.
+
+```python
+def event_study(data, g):
+    """Event-time estimates for cohort g against never-treated units.
+
+    data: list of (unit, period, y, g_i) tuples, g_i None if never treated.
+    Returns {k: estimate} with k = period - g; the estimate at k = -1 is 0.
+    """
+    def mean(treated, t):
+        vals = [y for u, p, y, gi in data
+                if p == t and ((gi == g) if treated else (gi is None))]
+        return sum(vals) / len(vals)
+
+    base = g - 1
+    periods = sorted({p for u, p, y, gi in data})
+    return {t - g: (mean(True, t) - mean(True, base))
+            - (mean(False, t) - mean(False, base)) for t in periods}
+```
+
+### Why one TWFE coefficient can mislead
+
+With staggered adoption, the regression $y_{it} = \alpha_i + \lambda_t + \tau D_{it} + u_{it}$ of Lesson 3 still gives one number $\hat\tau_{TWFE}$. If every unit's effect is the same constant, it is a sensible estimate. But if effects differ across cohorts or change with time since adoption, trouble arises. Goodman-Bacon (2021) showed that $\hat\tau_{TWFE}$ is a weighted average of all possible 2 by 2 DiD comparisons in the data: early adopters against never-treated units, late adopters against never-treated units, early against late (before the late group adopts, the late group is a fine control) and late against early (after the early group adopts, the early group is an already-treated "control"). The last kind is the problem: it subtracts the early group's outcome change, which includes its own treatment effect, and when that effect grows over time, the comparison can contribute a negative amount even if every effect is positive. The weights depend on group sizes and on the timing, not on how interesting the effects are. This is a decomposition result, stated without proof here.
+
+A synthetic illustration. Three units, periods 0 to 5, $y_{it} = \alpha_i + 0.5t + \tau_{it}$. Unit E adopts in period 1 with effects 1, 3, 5, 7, 9 in the periods since adoption; unit L adopts in period 3 with an effect of 1 in each treated period; unit N never adopts. Every treated effect is at least 1 and the average treated effect is 3.5. The TWFE coefficient is about 0.64, below every one of the true effects. Nothing is wrong with the arithmetic: the late-versus-early comparison treats E's rising effect as if it were a trend in the controls, and the TWFE estimand is not a sensible average of these effects.
+
+### Fixes: estimate group-time effects, then aggregate
+
+The recent literature agrees on a remedy at an intuitive level: do not use already-treated units as controls, estimate effects separately by cohort and time, and aggregate with weights you choose.
+
+- **Callaway and Sant'Anna (2021)** estimate $ATT(g,t)$, the average effect at time $t$ for the cohort first treated at $g$, as a 2 by 2 DiD against never-treated units or against not-yet-treated units, always using period $g-1$ as the base, and then aggregate (by event time, by cohort or overall).
+- **Sun and Abraham (2021)** show that the common event-study regression with lead and lag dummies can also be contaminated, and propose interacting each cohort with each event-time dummy, then averaging with cohort shares.
+- **de Chaisemartin and D'Haultfœuille (2020)** compare units whose treatment status switches with units that have not switched in the same period, avoiding negative weights.
+
+They share assumptions: no anticipation, parallel trends between the cohort and the control group it is compared with (in the untreated outcomes), and, for the never-treated version, that such a group exists. They differ in details and in how they handle covariates, treatments that switch off, and continuous treatments. In the code below, with a control set $\mathcal{C}_{g,t}$,
+$$\widehat{ATT}(g,t) = \left(\bar y_{g,t} - \bar y_{g,g-1}\right) - \left(\bar y_{\mathcal{C},t} - \bar y_{\mathcal{C},g-1}\right).$$
+Choosing never-treated or not-yet-treated controls is a modeling choice: the first needs a never-treated group, and the second needs parallel trends between the cohort and units treated later.
+
+**What to remember.** These tools fix an estimand problem, not an identification problem: they do not make parallel trends true. With few units per cohort the cohort-by-time estimates are noisy, and inference needs clustering (Lesson 2). When effects are plausibly homogeneous the TWFE estimate may be fine, but you rarely know that in advance, so checking with a heterogeneity-robust estimator is good practice.
+
+@example
+title: Event-time estimates from group means
+problem: One cohort adopts a policy in period 3 (so $g = 3$) and a control group never does. Mean outcomes in periods 0 to 5 are, for the cohort, 10, 11, 12, 16, 18, 19, and for the control group, 6, 7, 8, 9, 10, 11. Compute $\hat\theta_k$ for $k = -2, -1, 0, 1, 2$.
+step: The reference period is $g - 1 = 2$: the cohort's mean is 12 and the control mean is 8, and $\hat\theta_{-1} = 0$ by construction.
+step: Lead $k = -2$ is period 1: $(11 - 12) - (7 - 8) = -1 + 1 = 0$. The groups moved together before adoption.
+step: Event time $k = 0$ is period 3: $(16 - 12) - (9 - 8) = 4 - 1 = 3$.
+step: Event time $k = 1$ is period 4: $(18 - 12) - (10 - 8) = 6 - 2 = 4$. Event time $k = 2$ is period 5: $(19 - 12) - (11 - 8) = 7 - 3 = 4$.
+answer: $\hat\theta = (0, 0, 3, 4, 4)$ for $k = -2, -1, 0, 1, 2$: no sign of a pre-trend, an effect of 3 at adoption that rises to 4 and then levels off.
+
+@example
+title: Aggregating group-time effects
+problem: With cohorts $g = 1$ (adopting in period 1) and $g = 3$ (adopting in period 3), one unit each, the estimated effects $ATT(g,t)$ against never-treated units are: cohort 1 in periods 1 to 5: 1, 3, 5, 7, 9; cohort 3 in periods 3 to 5: 1, 1, 1. Find the average effect at each event time $k$ (equal weights for the two cohorts, since each has one unit) and the equal-weight average over all eight cells.
+step: Event time $k = t - g$. For cohort 1, $k = 0, 1, 2, 3, 4$ have effects 1, 3, 5, 7, 9; for cohort 3, $k = 0, 1, 2$ have effects 1, 1, 1.
+step: At $k = 0$ both cohorts contribute: $(1 + 1)/2 = 1$. At $k = 1$: $(3 + 1)/2 = 2$. At $k = 2$: $(5 + 1)/2 = 3$.
+step: At $k = 3$ only cohort 1 is observed: 7. At $k = 4$: 9. Note the composition changes with $k$, which is a caution when reading the later event times.
+step: The overall average over the eight cells is $(1 + 3 + 5 + 7 + 9 + 1 + 1 + 1)/8 = 28/8 = 3.5$. The TWFE coefficient on the same data is about 0.64, much smaller than every cell it is meant to average.
+answer: Event-time averages 1, 2, 3, 7, 9 for $k = 0, \dots, 4$ and an overall average of 3.5.
+
+@mistakes
+- Reading one TWFE coefficient as "the average effect" when adoption is staggered and effects may vary: it can be badly off, and negative weights can even flip its sign.
+- Using already-treated units as controls, which subtracts their own treatment effects from the comparison.
+- Taking flat lead coefficients as proof of parallel trends: they are evidence only about the pre-period, and with noisy estimates they may be flat by chance.
+- Comparing event-time estimates across $k$ as if the same units contributed at each $k$: later event times often come from fewer, earlier cohorts.
+
+@practice num
+prompt: A cohort adopts a policy in period 4 ($g = 4$) and a never-treated group serves as the control. In periods 2, 3, 4, 5, the cohort's mean outcome is 30.0, 32.5, 41.0, 45.5 and the control group's mean is 20.0, 21.0, 25.5, 26.0. Compute the event-study estimate $\hat\theta_{-2}$ (the lead in period 2, relative to the reference period 3), rounded to one decimal place.
+answer: -1.5
+tol: 0.1
+check: (30.0 - 32.5) - (20.0 - 21.0)
+hint: The reference period is $g - 1 = 3$. Use the cohort's and the controls' period-3 means as the base.
+solution: $\hat\theta_{-2} = (30.0 - 32.5) - (20.0 - 21.0) = -2.5 + 1.0 = -1.5$. A lead of $-1.5$ says the cohort was drifting down relative to the controls before adoption, which is a warning about parallel trends. For comparison, $\hat\theta_0 = (41.0 - 32.5) - (25.5 - 21.0) = 4$ and $\hat\theta_1 = (45.5 - 32.5) - (26.0 - 21.0) = 8$.
+
+@practice mc
+prompt: Which statement about two-way fixed-effects (TWFE) with staggered adoption is correct, in light of the decomposition of Goodman-Bacon?
+choice*: The TWFE coefficient is a weighted average of 2 by 2 DiD comparisons, some of which use already-treated units as controls, so with treatment effects that vary over time or across cohorts it need not be a sensible average of the effects.
+choice: The TWFE coefficient is always the simple average of the effects of all treated units, whatever the pattern of adoption.
+choice: Using already-treated units as controls is harmless, since their treatment effect cancels out in the comparison.
+choice: TWFE is biased whenever adoption is staggered, even if every unit has the same constant treatment effect and parallel trends hold.
+hint: When does the problem arise: with constant effects, or with effects that differ across cohorts or over time?
+solution: Under parallel trends, no anticipation and a constant effect, every 2 by 2 comparison estimates that constant, so the weighted average does too. The problem is heterogeneity: an already-treated control carries its own, possibly growing, treatment effect into the comparison, and the weights have nothing to do with the effects of interest.
+
+@practice code
+prompt: Write `att_gt_notyet(data, g, t)` for a panel of `(unit, period, y, g_i)` tuples (`g_i` is the unit's adoption period, `None` if never treated). Return the estimated $ATT(g,t)$ for cohort $g$ at period $t \ge g$ using as controls all units that are not yet treated at period $t$: units with `g_i` equal to `None` or greater than `t`. The base period is $g - 1$. The estimate is (cohort mean at $t$ minus cohort mean at $g-1$) minus (control mean at $t$ minus control mean at $g-1$). Each unit is observed once per period, and the control group is nonempty.
+starter:
+```python
+def att_gt_notyet(data, g, t):
+    pass
+```
+tests:
+```python
+ys = {"A": [4, 5, 9, 10, 12, 13], "B": [6, 7, 10, 12, 13, 15],
+      "C": [2, 2, 3, 3, 7, 9], "D": [9, 10, 10, 12, 13, 13],
+      "F": [1, 3, 3, 4, 5, 6]}
+gi = {"A": 2, "B": 2, "C": 4, "D": None, "F": None}
+data = [(u, p, float(ys[u][p]), gi[u]) for u in ys for p in range(6)]
+# at t = 2 and 3 unit C (adopting in 4) is still a valid control
+assert abs(att_gt_notyet(data, 2, 2) - 19 / 6) < 1e-9
+assert abs(att_gt_notyet(data, 2, 3) - 11 / 3) < 1e-9
+# at t = 4 unit C is treated and must be dropped from the control group
+assert abs(att_gt_notyet(data, 2, 4) - 4.0) < 1e-9
+assert abs(att_gt_notyet(data, 2, 5) - 5.0) < 1e-9
+# the later cohort against the never-treated units
+assert abs(att_gt_notyet(data, 4, 4) - 3.0) < 1e-9
+assert abs(att_gt_notyet(data, 4, 5) - 4.5) < 1e-9
+```
+model:
+```python
+def att_gt_notyet(data, g, t):
+    """ATT(g, t) against not-yet-treated units, base period g - 1."""
+    def mean(is_member, period):
+        vals = [y for u, p, y, gi in data if p == period and is_member(gi)]
+        return sum(vals) / len(vals)
+
+    def cohort(gi):
+        return gi == g
+
+    def control(gi):
+        return gi is None or gi > t
+
+    return ((mean(cohort, t) - mean(cohort, g - 1))
+            - (mean(control, t) - mean(control, g - 1)))
+```
+hint: Define the control group once, as the units whose adoption period is `None` or later than `t`, and use that same group in both periods of the comparison.
+hint: Take a mean for a set of units in a given period with a small helper, then combine four means.
+solution: The control group is determined by the evaluation period $t$ and is held fixed when computing its base-period mean, so units treated by $t$ are never used as controls. Tests at $t = 4$ and $t = 5$ drop unit C, which adopts in period 4. A solution that defines the controls as units adopting after the cohort's own date $g$ would wrongly keep C at $t = 4$ and fail.
+
+@practice code
+prompt: Write `twfe_staggered(data)` for a balanced panel of `(unit, period, y, g_i)` tuples (`g_i` is the adoption period, `None` if never treated). Define the treatment indicator $D_{it} = 1$ if `g_i` is not `None` and `period >= g_i`, otherwise 0, and return the slope of the doubly demeaned $y$ on the doubly demeaned $D$, where $\tilde z_{it} = z_{it} - \bar z_i - \bar z_t + \bar z$ (the single TWFE coefficient). Assume at least one treated and one untreated observation of $D$, so that $\sum\tilde D^2 > 0$.
+starter:
+```python
+def twfe_staggered(data):
+    pass
+```
+tests:
+```python
+ys = {"A": [4, 5, 9, 10, 12, 13], "B": [6, 7, 10, 12, 13, 15],
+      "C": [2, 2, 3, 3, 7, 9], "D": [9, 10, 10, 12, 13, 13],
+      "F": [1, 3, 3, 4, 5, 6]}
+gi = {"A": 2, "B": 2, "C": 4, "D": None, "F": None}
+data = [(u, p, float(ys[u][p]), gi[u]) for u in ys for p in range(6)]
+assert abs(twfe_staggered(data) - 3.28125) < 1e-9
+assert abs(twfe_staggered(list(reversed(data))) - 3.28125) < 1e-9
+# a constant effect of 2 with unit and time effects is recovered exactly
+alpha = {"a": 3.0, "b": 6.0, "c": 1.0}
+gj = {"a": 1, "b": 3, "c": None}
+clean = [(u, p, alpha[u] + 0.7 * p + (2.0 if gj[u] is not None and p >= gj[u] else 0.0),
+          gj[u]) for u in alpha for p in range(5)]
+assert abs(twfe_staggered(clean) - 2.0) < 1e-9
+```
+model:
+```python
+def twfe_staggered(data):
+    """Single TWFE coefficient with D = 1 from the adoption period on."""
+    units = sorted({u for u, p, y, g in data})
+    periods = sorted({p for u, p, y, g in data})
+    ys = {(u, p): y for u, p, y, g in data}
+    ds = {(u, p): 1.0 if (g is not None and p >= g) else 0.0
+          for u, p, y, g in data}
+
+    def demean(z):
+        u_bar = {u: sum(z[u, p] for p in periods) / len(periods) for u in units}
+        p_bar = {p: sum(z[u, p] for u in units) / len(units) for p in periods}
+        all_bar = sum(z.values()) / len(z)
+        return {k: z[k] - u_bar[k[0]] - p_bar[k[1]] + all_bar for k in z}
+
+    y_t, d_t = demean(ys), demean(ds)
+    return sum(y_t[k] * d_t[k] for k in y_t) / sum(d_t[k] ** 2 for k in y_t)
+```
+hint: First turn the adoption period into a 0/1 treatment indicator for every unit-period.
+hint: Then double-demean both $y$ and $D$ and use the no-intercept slope.
+solution: The regression in the lesson has one coefficient for all treated observations. On the first panel it equals 3.28125, while the average of the group-time effects with never-treated controls is about 3.95 (the weights of TWFE differ from the cohort-size weights). In the second, effects are constant, so the TWFE coefficient recovers the effect exactly: the method is fine when effects are homogeneous.
+
+@practice ms
+prompt: Which of these are assumptions that the Callaway and Sant'Anna $ATT(g,t)$ estimator with never-treated units as the control group relies on? Select all that apply.
+choice*: No anticipation: units' outcomes before adoption are not affected by the coming treatment.
+choice*: Parallel trends in untreated outcomes between each adoption cohort and the never-treated group.
+choice*: There is a group of units that is never treated during the sample.
+choice: Treatment effects are the same in every cohort and every period.
+choice: Adoption dates are randomly assigned.
+hint: The point of group-time estimators is to allow effects to differ by cohort and period.
+solution: The estimator needs no anticipation, parallel trends against the control group it uses, and a never-treated control group for this version. It allows treatment effects to vary by cohort and time, and it does not require random assignment of adoption dates, only the parallel-trends condition.
+
+@quiz num
+prompt: Cohort-specific event-study estimates at event time $k = 1$ are 5.0 for the cohort adopting in period 2 (3 units), 9.0 for the cohort adopting in period 4 (1 unit), and 2.0 for the cohort adopting in period 6 (4 units). Aggregate them into one estimate for $k = 1$, weighting each cohort by its number of units. Give the weighted average to two decimal places.
+answer: 4.00
+tol: 0.01
+check: (3 * 5.0 + 1 * 9.0 + 4 * 2.0) / 8
+hint: Multiply each estimate by its cohort size, add, and divide by the total number of units.
+solution: $(3 \cdot 5.0 + 1 \cdot 9.0 + 4 \cdot 2.0)/8 = 32/8 = 4.00$. An equal-weight average of the three cohort estimates would give 5.33, a different answer, so the choice of weights is part of what is being estimated.
+
+@quiz code
+prompt: Write `overall_att(data)` for a panel of `(unit, period, y, g_i)` tuples (`g_i` is the adoption period, `None` if never treated), balanced. For each cohort $g$ that appears (not `None`) and each period $t \ge g$ in the data, compute $ATT(g,t)$ with never-treated units as controls and base period $g-1$, as (cohort mean at $t$ minus cohort mean at $g-1$) minus (control mean at $t$ minus control mean at $g-1$). Return the weighted average of these cell estimates, with each cell weighted by the number of units in its cohort. Assume every cohort has an adoption period of at least 1 and that never-treated units exist.
+starter:
+```python
+def overall_att(data):
+    pass
+```
+tests:
+```python
+q = {"P": [5, 6, 8, 11, 12], "Q": [2, 4, 5, 9, 10], "R": [7, 7, 9, 9, 11],
+     "S": [3, 4, 5, 6, 8], "U": [6, 7, 8, 10, 10]}
+gq = {"P": 1, "Q": 1, "R": 3, "S": None, "U": None}
+data = [(u, t, float(q[u][t]), gq[u]) for u in q for t in range(5)]
+assert abs(overall_att(data) - 1.3) < 1e-9
+# one cohort of one unit, one control unit: a plain DiD average over post periods
+one = [("a", 0, 1.0, 1), ("a", 1, 4.0, 1), ("a", 2, 6.0, 1),
+       ("b", 0, 2.0, None), ("b", 1, 3.0, None), ("b", 2, 4.0, None)]
+assert abs(overall_att(one) - 2.5) < 1e-9
+# cohort size matters: duplicating the cohort's unit changes nothing within a cohort
+two = one + [("c", 0, 1.0, 1), ("c", 1, 4.0, 1), ("c", 2, 6.0, 1)]
+assert abs(overall_att(two) - 2.5) < 1e-9
+```
+model:
+```python
+def overall_att(data):
+    """Cohort-size-weighted average of ATT(g, t) over cells with t >= g."""
+    periods = sorted({p for u, p, y, g in data})
+    cohorts = sorted({g for u, p, y, g in data if g is not None})
+
+    def mean(is_member, period):
+        vals = [y for u, p, y, gi in data if p == period and is_member(gi)]
+        return sum(vals) / len(vals)
+
+    total = weight = 0.0
+    for g in cohorts:
+        size = len({u for u, p, y, gi in data if gi == g})
+        for t in (p for p in periods if p >= g):
+            att = ((mean(lambda gi: gi == g, t) - mean(lambda gi: gi == g, g - 1))
+                   - (mean(lambda gi: gi is None, t)
+                      - mean(lambda gi: gi is None, g - 1)))
+            total += size * att
+            weight += size
+    return total / weight
+```
+hint: Loop over cohorts, then over periods from the adoption period on; compute each cell with never-treated controls.
+hint: Weight a cell by the cohort's number of units, which is the number of distinct units with that adoption period.
+solution: In the first panel the cells are cohort 1 (two units): 0.5, 1, 3, 3 and cohort 3 (one unit): $-1.5$, $-0.5$, giving $(2 \cdot 7.5 + 1 \cdot (-2))/10 = 1.3$. The second and third tests check that a single cohort reduces to an ordinary average of post-period DiD estimates, and that adding an identical unit to the cohort does not change the cohort's cell estimates.
+
+@quiz ms
+prompt: A researcher estimates TWFE on a staggered-adoption panel and gets a coefficient that is smaller than every one of the group-time effects $ATT(g,t)$ she estimates with a heterogeneity-robust estimator. Which of the following could explain this? Select all that apply.
+choice*: Effects grow over time since adoption, and TWFE uses already-treated early adopters as controls for later adopters.
+choice*: The TWFE weights on the 2 by 2 comparisons differ from the weights she used to aggregate the $ATT(g,t)$.
+choice: The estimates must contain an arithmetic error: a weighted average of numbers cannot be smaller than all of them.
+choice: Parallel trends must fail, since TWFE and the robust estimator would otherwise be identical.
+hint: Under staggered adoption TWFE is a weighted average of comparisons, but not necessarily of the $ATT(g,t)$ with nonnegative weights.
+solution: When effects are dynamic, the late-versus-early comparisons subtract an effect that is growing, so those comparisons can be much lower than any treated cell and can enter with negative implicit weights on the $ATT(g,t)$. A weighted average of the 2 by 2 comparisons is not a weighted average of the $ATT(g,t)$ with positive weights, so there is no arithmetic contradiction. Parallel trends may hold exactly in the example; the difference arises from heterogeneous effects, not from a failure of the assumption.

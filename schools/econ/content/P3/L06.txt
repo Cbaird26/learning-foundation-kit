@@ -1,0 +1,296 @@
+@lesson
+title: Optimal growth under uncertainty
+summary: Solve the stochastic neoclassical growth model with a Markov productivity shock in closed form and by value function iteration, simulate it from a linear congruential generator, and compute a two-period overlapping generations steady state with CRRA utility.
+objective: Write the stochastic growth model as a Bellman equation with a Markov shock, state the stochastic Euler equation, and show that the Bellman operator is a contraction.
+objective: Derive the closed-form value function and policy for logarithmic utility and full depreciation by guess-and-verify.
+objective: Compute the stationary distribution of a finite Markov chain and simulate a chain from uniform draws.
+objective: Solve for the steady state of an overlapping generations economy with CRRA utility numerically.
+reading: QuantEcon, Intermediate Quantitative Economics with Python: look up the lectures on optimal growth, on finite Markov chains, and on optimal savings with a stochastic income process. Search by topic, since titles vary between editions.
+
+@article
+So far the only change over time was the planner's own capital choice. Real economies are hit by shocks, so the planner must choose a rule, a function that says what to do in each contingency. Dynamic programming handles this with one extra argument: the exogenous state.
+
+**Assumptions.** Productivity $z_t$ follows a Markov chain on a finite set $Z = \{z_1, \dots, z_m\}$ with transition matrix $P$, $P_{ij} = \Pr(z_{t+1} = z_j \mid z_t = z_i)$; each row sums to one. At date $t$ the planner observes $(k_t, z_t)$, then chooses $c_t$ and $k_{t+1}$ subject to $c_t + k_{t+1} = z_t k_t^\alpha$ (full depreciation, $0 < \alpha < 1$) and maximizes $\mathbb{E}_0\sum_{t}\beta^t u(c_t)$. The state is $(k, z)$, the control is $k'$; $\beta$, $\alpha$ and $P$ are given. The Bellman equation is
+$$V(k, z_i) = \max_{0 < k' < z_i k^\alpha}\left\{ u(z_i k^\alpha - k') + \beta\sum_{j=1}^m P_{ij} V(k', z_j) \right\}.$$
+
+**Theorem 1.** Let $K = [k_{\min}, k_{\max}]$ and let the feasible set be nonempty for every $(k, z)$. If $u$ is bounded on the set of feasible consumption levels, the operator $T$ defined by the right side of the Bellman equation is a contraction of modulus $\beta$ on the bounded functions on $K \times Z$ with the sup norm, so value function iteration converges from any bounded start.
+
+*Proof.* $T$ maps bounded functions to bounded functions because $u$ is bounded and $\beta < 1$. If $v \le w$ then $\sum_j P_{ij}v(k',z_j) \le \sum_j P_{ij}w(k',z_j)$, so $Tv \le Tw$. For a constant $a \ge 0$, $\sum_j P_{ij}(v + a) = \sum_j P_{ij}v + a$ because the row sums to one, hence $T(v+a) = Tv + \beta a$. Blackwell's theorem (Lesson 3) gives the contraction. $\blacksquare$
+
+The **stochastic Euler equation** is $u'(c_t) = \beta\,\mathbb{E}_t[u'(c_{t+1})\,\alpha z_{t+1}k_{t+1}^{\alpha-1}]$: the marginal utility of consuming today equals the expected discounted marginal utility of the return on the unit invested.
+
+### A closed form
+
+**Theorem 2.** With $u = \ln c$ and the assumptions above, $V(k, z) = B\ln k + D(z)$ with $B = \alpha/(1-\alpha\beta)$, and the optimal policy is $k' = \alpha\beta z k^\alpha$, $c = (1-\alpha\beta)zk^\alpha$.
+
+*Proof (guess and verify).* Substitute the guess. The first-order condition is $1/(zk^\alpha - k') = \beta B/k'$, so $k' = \frac{\beta B}{1+\beta B}zk^\alpha$. At that choice the right side of the Bellman equation equals $(1 + \beta B)(\alpha\ln k + \ln z) + \text{const} + \beta\sum_j P_{ij}D(z_j)$. Matching the coefficient of $\ln k$ gives $B = \alpha(1+\beta B)$, so $B = \alpha/(1-\alpha\beta)$, and then $\beta B/(1+\beta B) = \alpha\beta$. The remaining terms give a linear system $D(z_i) = (1+\beta B)\ln z_i + \kappa + \beta\sum_j P_{ij}D(z_j)$, with $\kappa$ a constant; it has a unique solution because $I - \beta P$ is invertible (its inverse is $\sum_n \beta^n P^n$). The first-order condition is sufficient because the objective is strictly concave in $k'$. Boundedness fails ($\ln c$ is unbounded), so as in Lesson 2 the guess is verified directly against the plan's value. $\blacksquare$
+
+The policy implies $\ln k_{t+1} = \ln(\alpha\beta) + \ln z_t + \alpha\ln k_t$: log capital is a linear autoregression driven by the shock. If $z_t$ has stationary distribution $\pi$, then $\mathbb{E}\ln k = [\ln(\alpha\beta) + \sum_i\pi_i\ln z_i]/(1-\alpha)$. Capital never converges to a point; it converges in distribution.
+
+### Markov chains
+
+**Theorem 3 (stated without proof).** If $P$ is a finite stochastic matrix that is irreducible and aperiodic, there is a unique probability vector $\pi$ with $\pi P = \pi$, and $\pi_0 P^n \to \pi$ for every initial distribution $\pi_0$. For $m = 2$ with $P_{12} = a$ and $P_{21} = b$, $\pi = (b, a)/(a+b)$.
+
+To simulate, draw uniforms $u_t$ on $[0,1)$ and let $z_{t+1}$ be the smallest $j$ with $u_t < \sum_{l \le j}P_{il}$ where $i$ is the current state. Without a library, a simple linear congruential generator supplies uniforms:
+
+```python
+def lcg(seed, n):
+    """n uniforms from the Park-Miller generator x <- 16807 x mod (2^31 - 1)."""
+    m, x, out = 2147483647, seed, []
+    for _ in range(n):
+        x = 16807 * x % m
+        out.append(x / m)
+    return out
+
+
+print([round(u, 4) for u in lcg(12345, 2)])
+```
+
+This prints `[0.0966, 0.834]`. Simulated moments come from a finite sample, so they are close to theory only for long samples; never test a simulation against a single draw.
+
+### Value function iteration with a shock
+
+Evaluate the continuation value $\mathbb{E}[V(k', z')\mid z_i]$ once per $(i, k')$ and reuse it across the current states $k$; on a grid of $N$ points and $m$ shocks one iteration costs about $mN^2$ operations. The result is a policy function $g(k, z)$ that you can compare with the closed form of Theorem 2.
+
+@example
+title: The closed-form policy and the stationary mean of log capital
+problem: Let $\alpha = 0.3$, $\beta = 0.9$, $z \in \{0.9, 1.1\}$ with $P = \begin{pmatrix}0.9 & 0.1\\ 0.2 & 0.8\end{pmatrix}$ and $u = \ln c$. At $k = 0.2$ and $z = 1.1$, find the optimal $k'$ and $c$. Then find the stationary mean of $\ln k$.
+step: The policy is $k' = \alpha\beta zk^\alpha = 0.27 \cdot 1.1 \cdot 0.2^{0.3}$. Since $0.2^{0.3} \approx 0.6171$, $k' \approx 0.1833$.
+step: Consumption is $c = (1-\alpha\beta)zk^\alpha = 0.73 \cdot 1.1 \cdot 0.6171 \approx 0.4955$; check $c + k' = 1.1 \cdot 0.6171 \approx 0.6788$.
+step: The stationary distribution is $\pi = (b, a)/(a+b)$ with $a = 0.1$, $b = 0.2$, so $\pi = (2/3, 1/3)$.
+step: $\mathbb{E}\ln z = \tfrac23\ln 0.9 + \tfrac13\ln 1.1 \approx -0.0703 + 0.0318 = -0.0385$, so $\mathbb{E}\ln k = (\ln 0.27 - 0.0385)/0.7 \approx (-1.3093 - 0.0385)/0.7 \approx -1.925$.
+answer: $k' \approx 0.1833$, $c \approx 0.4955$, and $\mathbb{E}\ln k \approx -1.925$ (a geometric-mean capital stock of about $0.146$).
+
+@example
+title: Simulating a Markov chain from uniform draws
+problem: With $P = \begin{pmatrix}0.9 & 0.1\\ 0.2 & 0.8\end{pmatrix}$ and states indexed $0, 1$, start at state $0$ and use the draws $0.95, 0.15, 0.7$. Find the simulated states.
+step: In state $0$ the cumulative probabilities are $(0.9, 1.0)$. The draw $0.95$ is not below $0.9$ but is below $1.0$, so the next state is $1$.
+step: In state $1$ the cumulative probabilities are $(0.2, 1.0)$. The draw $0.15 < 0.2$, so the next state is $0$.
+step: In state $0$ the draw $0.7 < 0.9$, so the next state is $0$.
+answer: The states are $0, 1, 0, 0$ (the initial state followed by three simulated states).
+
+@mistakes
+- Treating the shock as part of the control: the planner chooses $k'$ after seeing $z$, and $z'$ is drawn afterward, so the continuation value is an expectation over $z'$ given the current $z$.
+- Using the stochastic Euler equation with the expectation outside the marginal utility product, $u'(c_t) = \beta\,\mathbb{E}_t[u'(c_{t+1})]\,\mathbb{E}_t[R_{t+1}]$: that drops the covariance between consumption growth and the return.
+- Expecting the capital stock to converge to a number: with persistent shocks it converges to a distribution, and the right target for a simulation is its moments.
+- Using a row of $P$ as a column: rows are the current state, and each row must sum to one.
+
+@practice num
+prompt: In the stochastic growth model with $u = \ln c$ and full depreciation, take $\alpha = 0.35$, $\beta = 0.95$. When $z = 1.05$ and $k = 2.0$, what is the optimal next-period capital $k'$? Round to four decimal places.
+answer: 0.4450
+tol: 0.0001
+check: 0.35 * 0.95 * 1.05 * 2.0 ** 0.35
+hint: The policy is $k' = \alpha\beta z k^\alpha$.
+hint: $2^{0.35} \approx 1.2746$.
+solution: $\alpha\beta = 0.3325$, and $0.3325 \cdot 1.05 \cdot 1.2746 \approx 0.4450$. Capital next period is the same fraction $\alpha\beta$ of output regardless of $z$ and $k$, a consequence of logarithmic utility and full depreciation (income and substitution effects cancel).
+
+@practice mc
+prompt: Which statement about the Bellman operator $T$ of the stochastic growth model with bounded utility on a compact capital set and a finite-state Markov shock is correct?
+choice*: $T$ is monotone and satisfies $T(v + a) = Tv + \beta a$ for constants $a \ge 0$, because each row of $P$ sums to one; so it is a contraction of modulus $\beta$.
+choice: $T$ is a contraction only if the shock is i.i.d. rather than Markov.
+choice: $T$ is a contraction with modulus $\beta\max_{ij}P_{ij}$.
+choice: $T$ has a fixed point only if $u$ is logarithmic.
+hint: Check where the transition probabilities enter the discounting condition.
+solution: The row sums of $P$ equal one, so adding a constant to $v$ adds the same constant to the expectation, and Blackwell's conditions hold with modulus $\beta$ for any Markov chain on a finite set. Nothing requires logarithmic utility; log is just the case with a closed form.
+
+@practice code
+prompt: Write `simulate_chain(P, s0, draws)` that simulates a Markov chain with transition matrix `P` (a list of rows) from state `s0` (an integer index) using the list of uniform draws `draws`. For each draw `u`, the next state is the smallest index `j` with `u < P[i][0] + ... + P[i][j]`, where `i` is the current state. Return the list of states with `s0` first (length `len(draws) + 1`). For example, with `P = [[0.9, 0.1], [0.2, 0.8]]`, `simulate_chain(P, 0, [0.95, 0.15, 0.7])` returns `[0, 1, 0, 0]`.
+starter:
+```python
+def simulate_chain(P, s0, draws):
+    pass
+```
+tests:
+```python
+P = [[0.9, 0.1], [0.2, 0.8]]
+assert simulate_chain(P, 0, [0.95, 0.15, 0.7]) == [0, 1, 0, 0]
+assert simulate_chain(P, 1, [0.2, 0.19999]) == [1, 1, 0]
+assert simulate_chain(P, 0, [0.9]) == [0, 1]
+assert simulate_chain(P, 1, []) == [1]
+Q = [[0.2, 0.3, 0.5], [0.0, 1.0, 0.0], [0.5, 0.5, 0.0]]
+assert simulate_chain(Q, 0, [0.1, 0.99, 0.6, 0.5]) == [0, 0, 2, 1, 1]
+assert simulate_chain(Q, 2, [0.5, 0.0, 0.2, 0.25]) == [2, 1, 1, 1, 1]
+```
+model:
+```python
+def simulate_chain(P, s0, draws):
+    """Simulate a finite Markov chain from uniform draws."""
+    states = [s0]
+    for u in draws:
+        i = states[-1]
+        cum = 0.0
+        nxt = len(P[i]) - 1
+        for j, p in enumerate(P[i]):
+            cum += p
+            if u < cum:
+                nxt = j
+                break
+        states.append(nxt)
+    return states
+```
+hint: Keep a running cumulative probability along row `i` and stop at the first `j` where `u` is below it.
+hint: A draw exactly equal to a cumulative probability belongs to the next state, because the rule is a strict inequality.
+solution: The rule inverts the cumulative distribution of the row. The tests include draws exactly at a boundary, an absorbing state (row $[0,1,0]$), a three-state chain, and an empty list of draws.
+
+@practice code
+prompt: A two-period-lived overlapping generations economy (Lesson 5) has Cobb–Douglas production $k^\alpha$, depreciation $\delta$, population growth $n$ and CRRA utility $c^{1-\sigma}/(1-\sigma)$ ($\sigma = 1$ is log) with discount factor $\beta$. The young supply one unit of labor, so $w = (1-\alpha)k^\alpha$ and $R = \alpha k^{\alpha-1} + 1 - \delta$. The Euler equation is $c_2/c_1 = (\beta R)^{1/\sigma}$, which with the lifetime budget gives $c_1 = w/(1 + \beta^{1/\sigma}R^{(1-\sigma)/\sigma})$ and saving $s = w - c_1$. Write `olg_steady_state(alpha, beta, sigma, n, delta)` that returns the positive $k$ solving $s/(1+n) = k$, by bisection on $g(k) = s(k)/(1+n) - k$ over $[10^{-6}, 10]$ for 100 iterations, using $g > 0$ to the left of the root. For $\sigma = 1$ and $\delta = 1$ it equals $(\beta(1-\alpha)/((1+\beta)(1+n)))^{1/(1-\alpha)}$.
+starter:
+```python
+def olg_steady_state(alpha, beta, sigma, n, delta):
+    pass
+```
+tests:
+```python
+def closed_log(alpha, beta, n):
+    return (beta * (1 - alpha) / ((1 + beta) * (1 + n))) ** (1 / (1 - alpha))
+
+
+assert abs(olg_steady_state(0.3, 0.9, 1.0, 0.2, 1.0) - closed_log(0.3, 0.9, 0.2)) < 1e-9
+assert abs(olg_steady_state(0.3, 0.9, 1.0, 0.2, 0.4) - closed_log(0.3, 0.9, 0.2)) < 1e-9
+assert abs(olg_steady_state(0.3, 0.9, 2.0, 0.2, 1.0) - 0.161104) < 1e-5
+assert abs(olg_steady_state(0.35, 0.7, 0.5, 0.1, 0.8) - 0.123245) < 1e-5
+k = olg_steady_state(0.4, 0.8, 3.0, 0.0, 0.5)
+w = 0.6 * k ** 0.4
+R = 0.4 * k ** -0.6 + 0.5
+c1 = w / (1 + 0.8 ** (1 / 3) * R ** (-2 / 3))
+assert abs((w - c1) - k) < 1e-8
+assert olg_steady_state(0.3, 0.9, 2.0, 0.2, 1.0) > olg_steady_state(0.3, 0.9, 1.0, 0.2, 1.0)
+```
+model:
+```python
+def olg_steady_state(alpha, beta, sigma, n, delta):
+    """Steady-state capital per worker in the CRRA Diamond economy."""
+    def g(k):
+        w = (1 - alpha) * k ** alpha
+        R = alpha * k ** (alpha - 1) + 1 - delta
+        c1 = w / (1 + beta ** (1 / sigma) * R ** ((1 - sigma) / sigma))
+        return (w - c1) / (1 + n) - k
+
+    lo, hi = 1e-6, 10.0
+    for _ in range(100):
+        mid = 0.5 * (lo + hi)
+        if g(mid) > 0:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+```
+hint: Write helpers for the wage, the return, $c_1$ and saving at a given $k$, then bisect on the sign of $g$.
+hint: If $g(\text{mid}) > 0$, the root lies to the right of `mid`.
+solution: With $\sigma = 1$ saving does not depend on $R$, so the steady state does not depend on $\delta$ and matches the closed form of Lesson 5; the first two tests check both facts. For $\sigma \ne 1$ the interest rate matters, and a more tolerant intertemporal substitution ($\sigma = 0.5$) or a lower one ($\sigma = 2$) changes the saving rate; the tests pin the numbers and check the defining equation $s = (1+n)k$ in a third case.
+
+@practice self
+prompt: In the stochastic growth model with $u = \ln c$, $y = zk^\alpha$ (full depreciation), a finite-state Markov shock and $\beta \in (0,1)$, use guess-and-verify to show that the policy is $k' = \alpha\beta zk^\alpha$ and that $V(k,z) = B\ln k + D(z)$ with $B = \alpha/(1-\alpha\beta)$. Show how $D$ is determined, and explain why the policy does not depend on the transition matrix $P$.
+hint: After the first-order condition, match the coefficients of $\ln k$ on both sides.
+hint: The terms that remain are functions of $z$ only, and the expectation of $D(z')$ enters them.
+solution: Guess $V(k,z) = B\ln k + D(z)$. The first-order condition for $k'$ is $1/(zk^\alpha - k') = \beta B/k'$ (the expectation of $D(z')$ does not depend on $k'$), so $k' = \frac{\beta B}{1+\beta B}zk^\alpha$ and $c = \frac{1}{1+\beta B}zk^\alpha$. Substituting, $V(k,z) = \ln c + \beta B\ln k' + \beta\mathbb{E}[D(z')|z] = (1+\beta B)(\alpha\ln k + \ln z) - (1+\beta B)\ln(1+\beta B) + \beta B\ln(\beta B) + \beta\mathbb{E}[D(z')|z]$. The coefficient of $\ln k$ gives $B = \alpha(1+\beta B)$, so $B = \alpha/(1-\alpha\beta)$, $1+\beta B = 1/(1-\alpha\beta)$ and $\beta B/(1+\beta B) = \alpha\beta$. The terms without $\ln k$ give $D(z_i) = (1+\beta B)\ln z_i + \kappa + \beta\sum_j P_{ij}D(z_j)$, which has a unique solution $D = (I - \beta P)^{-1}[(1+\beta B)\ln z + \kappa\mathbf{1}]$ since $\|\beta P\|_\infty = \beta < 1$. The policy does not depend on $P$ because $D(z')$ does not depend on $k'$: the shock affects the level of the value function but not the marginal value of capital, which is $B/k'$, independent of $z'$. This is a special property of log utility with full depreciation. $\blacksquare$
+rubric: Derives the first-order condition and the policy $k' = \frac{\beta B}{1+\beta B}zk^\alpha$ given the guess.
+rubric: Matches the coefficient of $\ln k$ to obtain $B = \alpha/(1-\alpha\beta)$ and the policy $\alpha\beta zk^\alpha$.
+rubric: Shows that $D$ solves a linear system with a unique solution because $\beta < 1$ and $P$ is stochastic.
+rubric: Explains the independence of $P$ from the fact that the guess makes the marginal value of capital independent of the shock, and notes that boundedness fails so the plan's value must be checked.
+
+@quiz code
+prompt: Write `stationary(P, tol)` that returns the stationary distribution of a finite stochastic matrix `P` (a list of rows) by iterating $\pi \leftarrow \pi P$ from the uniform distribution until the largest absolute change in any component is below `tol`. Return a list of probabilities. For `P = [[0.9, 0.1], [0.2, 0.8]]` and `tol = 1e-12` the result is about `[0.6667, 0.3333]`.
+starter:
+```python
+def stationary(P, tol):
+    pass
+```
+tests:
+```python
+pi = stationary([[0.9, 0.1], [0.2, 0.8]], 1e-12)
+assert abs(pi[0] - 2 / 3) < 1e-8 and abs(pi[1] - 1 / 3) < 1e-8
+Q = [[0.5, 0.5, 0.0], [0.25, 0.5, 0.25], [0.0, 0.5, 0.5]]
+pi = stationary(Q, 1e-12)
+assert all(abs(a - b) < 1e-8 for a, b in zip(pi, [0.25, 0.5, 0.25]))
+pi = stationary([[0.0, 1.0], [1.0, 0.0]], 1e-12)
+assert all(abs(a - 0.5) < 1e-12 for a in pi)
+R = [[0.7, 0.2, 0.1], [0.1, 0.6, 0.3], [0.2, 0.2, 0.6]]
+pi = stationary(R, 1e-13)
+nxt = [sum(pi[i] * R[i][j] for i in range(3)) for j in range(3)]
+assert abs(sum(pi) - 1) < 1e-9
+assert all(abs(a - b) < 1e-8 for a, b in zip(pi, nxt))
+```
+model:
+```python
+def stationary(P, tol):
+    """Stationary distribution of a finite Markov chain by power iteration."""
+    m = len(P)
+    pi = [1.0 / m] * m
+    while True:
+        new = [sum(pi[i] * P[i][j] for i in range(m)) for j in range(m)]
+        gap = max(abs(a - b) for a, b in zip(new, pi))
+        pi = new
+        if gap < tol:
+            return pi
+```
+hint: The new probability of state `j` is the sum over `i` of `pi[i] * P[i][j]`.
+hint: Compare the new vector with the old one before replacing it.
+solution: Multiplying a row vector by $P$ moves the distribution one step. For an irreducible aperiodic chain, Theorem 3 guarantees convergence to the unique $\pi$. A solution that multiplies by the transpose (using rows as columns) fails the asymmetric chains; the periodic chain $[[0,1],[1,0]]$ starts at its stationary distribution, so the loop must terminate there at once.
+
+@quiz num
+prompt: In the stochastic growth model with $u = \ln c$ and full depreciation, let $\alpha = 0.4$, $\beta = 0.95$, $z \in \{0.95, 1.05\}$ and a transition matrix with stationary distribution $(0.5, 0.5)$. Compute the stationary mean of log capital, $\mathbb{E}\ln k = [\ln(\alpha\beta) + \mathbb{E}\ln z]/(1-\alpha)$, to three decimal places.
+answer: -1.615
+tol: 0.001
+check: (log(0.4 * 0.95) + 0.5 * (log(0.95) + log(1.05))) / (1 - 0.4)
+hint: First compute $\mathbb{E}\ln z = 0.5(\ln 0.95 + \ln 1.05)$.
+hint: Then divide $\ln(\alpha\beta) + \mathbb{E}\ln z$ by $1 - \alpha$.
+solution: $\mathbb{E}\ln z \approx -0.00125$ and $\ln 0.38 \approx -0.96758$, so $\mathbb{E}\ln k \approx -0.96883/0.6 \approx -1.615$, a geometric-mean capital stock of about $0.199$. Note that $\mathbb{E}\ln z$ is slightly negative even though $\mathbb{E} z = 1$: by Jensen's inequality, $\mathbb{E}\ln z < \ln\mathbb{E}z$.
+
+@quiz code
+prompt: Write `vfi_growth(grid, z, P, alpha, beta, tol)` for the stochastic growth model with $u = \ln c$ and full depreciation. `grid` is a sorted list of capital values, `z` a list of productivity levels, `P` the transition matrix (list of rows). Start from $V = 0$ and iterate $V_{new}[i][a] = \max_j\{\ln(z_i k_a^\alpha - k_j) + \beta\sum_{l}P[i][l]V[l][j]\}$ over the grid indices $j$ with $z_i k_a^\alpha - k_j > 0$, until $\frac{\beta}{1-\beta}\max|V_{new} - V| < $ `tol`. Return `(V, policy)`, where `V[i][a]` is the value at shock `i` and capital index `a`, and `policy[i][a]` is the maximizing index `j` (the smallest on ties).
+starter:
+```python
+def vfi_growth(grid, z, P, alpha, beta, tol):
+    pass
+```
+tests:
+```python
+grid = [0.04 * (i + 1) for i in range(12)]
+z = [0.9, 1.1]
+P = [[0.9, 0.1], [0.2, 0.8]]
+V, pol = vfi_growth(grid, z, P, 0.3, 0.8, 1e-6)
+assert abs(V[0][0] - (-5.3568)) < 1e-3 and abs(V[1][11] - (-3.7714)) < 1e-3
+for i in range(2):
+    for a in range(12):
+        target = 0.3 * 0.8 * z[i] * grid[a] ** 0.3
+        nearest = min(range(12), key=lambda j: abs(grid[j] - target))
+        assert abs(pol[i][a] - nearest) <= 1
+    assert all(pol[i][a] <= pol[i][a + 1] for a in range(11))
+    assert all(V[i][a] < V[i][a + 1] for a in range(11))
+assert all(pol[0][a] <= pol[1][a] and V[0][a] < V[1][a] for a in range(12))
+```
+model:
+```python
+from math import log
+
+
+def vfi_growth(grid, z, P, alpha, beta, tol):
+    """Value function iteration for the stochastic growth model."""
+    m, N = len(z), len(grid)
+    V = [[0.0] * N for _ in range(m)]
+    policy = [[0] * N for _ in range(m)]
+    while True:
+        EV = [[sum(P[i][l] * V[l][j] for l in range(m)) for j in range(N)] for i in range(m)]
+        new_V = [[0.0] * N for _ in range(m)]
+        diff = 0.0
+        for i in range(m):
+            for a in range(N):
+                y = z[i] * grid[a] ** alpha
+                best, best_j = None, 0
+                for j in range(N):
+                    c = y - grid[j]
+                    if c > 0:
+                        val = log(c) + beta * EV[i][j]
+                        if best is None or val > best:
+                            best, best_j = val, j
+                new_V[i][a] = best
+                policy[i][a] = best_j
+                diff = max(diff, abs(best - V[i][a]))
+        V = new_V
+        if beta / (1 - beta) * diff < tol:
+            return V, policy
+```
+hint: Compute the expected continuation value `EV[i][j]` once per iteration and reuse it for every current capital level.
+hint: Skip grid points with nonpositive consumption; at least the smallest grid point must be feasible in the tests.
+solution: The expectation over next period's shock uses the row of the current shock. Because the true policy is $k' = \alpha\beta zk^\alpha$ (Theorem 2), the grid policy must be within one grid step of the grid point nearest to it, which the test checks; it must also rise with $k$ and with $z$, and the value must rise with both.

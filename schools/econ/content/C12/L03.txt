@@ -1,0 +1,281 @@
+@lesson
+title: Difference-in-differences with panel data
+summary: Estimate a treatment effect by difference-in-differences, state the assumptions that make it causal, and check the pre-trends and the inference.
+objective: Compute a difference-in-differences estimate from group means and from a two-way fixed-effects regression, and show they agree in a balanced panel with one adoption date.
+objective: State the parallel-trends and no-anticipation assumptions and prove that they identify the average effect on the treated.
+objective: Check pre-trends and compute a placebo (randomization) $p$-value in plain Python.
+objective: Explain why standard errors must account for serial correlation and a small number of treated units.
+reading: Hanck, Arnold, Gerber and Schmelzer, Introduction to Econometrics with R: the chapter on experiments and quasi-experiments, the part on differences-in-differences; also the panel-data chapter's section on time fixed effects.
+@article
+A state raises its minimum wage and its neighbor does not. Employment in the first state changes after the increase, but employment changes everywhere over time because of the business cycle. **Difference-in-differences** (DiD) uses the neighbor's change as the yardstick: it subtracts the comparison group's change from the treated group's change, so anything that moves both groups equally cancels. In this lesson a panel is a list of tuples `(unit, period, y, d)`, where $d = D_{it}$ is 1 if unit $i$ is treated in period $t$ and 0 otherwise. All data are synthetic.
+
+### The 2 by 2 estimator
+
+Take a treated group and a control group, each observed before and after the treatment date. With group-by-period means $\bar y$,
+$$\hat\tau_{DiD} = \left(\bar y_{T,\text{post}} - \bar y_{T,\text{pre}}\right) - \left(\bar y_{C,\text{post}} - \bar y_{C,\text{pre}}\right).$$
+With several pre and post periods, use the average of the pre-period means and of the post-period means.
+
+### What it identifies
+
+Let $Y_{it}(0)$ and $Y_{it}(1)$ be unit $i$'s outcomes in period $t$ without and with treatment, and let $G_i = 1$ for the group that is treated at the post date. The target is the **average treatment effect on the treated** (ATT): $\tau = \mathbb{E}[Y_{post}(1) - Y_{post}(0) \mid G = 1]$.
+
+**Theorem.** Suppose (1) *no anticipation*: the treated group's pre-period outcome is $Y_{pre}(0)$, unaffected by the coming treatment; (2) *parallel trends*: $\mathbb{E}[Y_{post}(0) - Y_{pre}(0) \mid G=1] = \mathbb{E}[Y_{post}(0) - Y_{pre}(0) \mid G=0]$; (3) the groups' composition is stable and one unit's treatment does not affect another's outcome. Then the population DiD equals the ATT.
+
+*Proof.* The treated group's observed change is $\mathbb{E}[Y_{post}(1) - Y_{pre}(0) \mid G=1]$ by (1); the control group's observed change is $\mathbb{E}[Y_{post}(0) - Y_{pre}(0) \mid G=0]$ by definition. Add and subtract $\mathbb{E}[Y_{post}(0) \mid G=1]$ in the first change: DiD $= \tau + \left(\mathbb{E}[Y_{post}(0) - Y_{pre}(0) \mid G=1] - \mathbb{E}[Y_{post}(0) - Y_{pre}(0) \mid G=0]\right)$. The bracket is zero by (2). $\blacksquare$
+
+Parallel trends is an assumption about an unobserved counterfactual: what the treated group's trend would have been without treatment. It does not say the groups have equal levels, only equal changes. It also depends on how $y$ is measured: trends can be parallel in levels but not in logs. Treatment assignment need not be random, but anything that differs in trend between the groups and coincides with the treatment (a regional shock, a concurrent policy) biases the estimate.
+
+### Regression form: two-way fixed effects
+
+The regression version is $y_{it} = \alpha_i + \lambda_t + \tau D_{it} + u_{it}$, with a fixed effect for each unit and for each period; $\hat\tau$ is the **two-way fixed-effects** (TWFE) estimate. By the Frisch–Waugh–Lovell theorem, in a balanced panel it equals the slope of the doubly demeaned outcome on the doubly demeaned treatment: $\tilde z_{it} = z_{it} - \bar z_i - \bar z_t + \bar z$. With one adoption date and a never-treated control group, TWFE equals the 2 by 2 DiD of pre and post averages (stated without proof here; it is the one-comparison case of the decomposition in Lesson 4).
+
+Illustration: five units over periods 0 to 3, units T1 and T2 treated from period 2, and units C1, C2 and C3 never treated. Mean outcomes by group:
+
+| period | treated mean | control mean | gap |
+|---|---|---|---|
+| 0 | 11.95 | 10.33 | 1.62 |
+| 1 | 13.05 | 11.30 | 1.75 |
+| 2 | 17.05 | 12.40 | 4.65 |
+| 3 | 17.95 | 13.37 | 4.58 |
+
+The gap is about 1.68 on average before treatment and 4.62 after, so $\hat\tau_{DiD} \approx 2.93$. The data were generated with a true effect of 3, so the estimate recovers the truth up to noise; the code below computes it.
+
+```python
+def did_means(data, post_start):
+    """DiD of pre/post averages for (unit, period, y, d) tuples."""
+    treated = {u for u, t, y, d in data if d == 1}
+
+    def mean(is_treated, is_post):
+        vals = [y for u, t, y, d in data
+                if (u in treated) == is_treated and (t >= post_start) == is_post]
+        return sum(vals) / len(vals)
+
+    return ((mean(True, True) - mean(True, False))
+            - (mean(False, True) - mean(False, False)))
+```
+
+### Checking the design
+
+The most common check is to look at **pre-trends**: do the treated and control groups move together before treatment? A gap that is steady before treatment and jumps at treatment, as in the table, is reassuring. Remember what this can and cannot show. Parallel pre-trends are consistent with parallel post-trends but do not prove them, and a statistical test of pre-trends can have low power, so a failure to reject is weak reassurance. Placebo checks (a fake treatment date in the pre-period, or an outcome the policy should not affect) add evidence.
+
+### Inference
+
+Bertrand, Duflo and Mullainathan (2004) showed that DiD regressions with many periods and serially correlated outcomes produce standard errors that are far too small, so that placebo "effects" are found much too often. The remedy is to cluster at the unit (or higher) level, as in Lesson 2, or to collapse the data to pre and post averages. With few treated units, asymptotic cluster-robust inference is unreliable; **randomization inference** reassigns the treatment to other units, recomputes the estimate each time, and asks how unusual the actual estimate is among them. This tests a sharp hypothesis (no effect for anyone) under the assumption that assignment is exchangeable across units, which is a strong assumption when treated units were chosen for a reason.
+
+**Evidence.** The best-known application is Card and Krueger (1994), who compared fast-food employment in New Jersey, which raised its minimum wage in 1992, with eastern Pennsylvania, which did not, using before and after surveys of restaurants. They found no evidence that employment fell. Later studies, using other data sources and comparison designs, have reached estimates that differ in size and sometimes in sign, and the literature on employment effects of minimum wages remains debated: one DiD study is not settled evidence.
+
+@example
+title: A 2 by 2 estimate by hand
+problem: A synthetic training program is introduced in one group of firms. Mean output per worker is 40 before and 52 after in the treated group, and 35 before and 41 after in the control group. Compute the DiD estimate and say what is assumed.
+step: Treated change: $52 - 40 = 12$.
+step: Control change: $41 - 35 = 6$.
+step: DiD: $12 - 6 = 6$.
+step: Interpretation: if the treated group would have risen by the same 6 as the control group without the program (parallel trends, plus no anticipation), the program raised output by 6 on average for the treated firms. The levels 40 and 35 are not assumed equal.
+answer: $\hat\tau_{DiD} = 6$, which is the ATT only under parallel trends and no anticipation.
+
+@example
+title: Two-period DiD as a first-difference regression
+problem: Five units are observed in two periods. Treated units (treatment starts in period 1): t1 goes from 10 to 15 and t2 from 12 to 19. Control units: c1 goes from 9 to 10, c2 from 11 to 13 and c3 from 8 to 8. Compute the DiD estimate from the first differences.
+step: First differences for the treated units: $15 - 10 = 5$ and $19 - 12 = 7$, with mean $6$.
+step: First differences for the control units: $1$, $2$ and $0$, with mean $1$.
+step: Regressing $\Delta y_i$ on a constant and the treated indicator $G_i$ gives a slope equal to the difference of the two means: $6 - 1 = 5$.
+step: That slope is the DiD estimate: with unit fixed effects and two periods, TWFE reduces to first differences, where the unit effects have cancelled and only the treated indicator remains.
+answer: $\hat\tau_{DiD} = 5$.
+
+@mistakes
+- Treating parallel trends as testable: pre-trends can be examined, but the assumption concerns the post-treatment counterfactual, which is never observed.
+- Requiring the treated and control groups to have the same level: DiD only needs the same change, and levels are absorbed by unit effects.
+- Using ordinary standard errors on a long panel with serially correlated outcomes: they can be much too small. Cluster by unit, or collapse to pre and post means, and be careful with few treated units.
+- Reading a single DiD study as the final answer on a policy effect: different comparison groups and data can give different estimates.
+
+@practice num
+prompt: In a synthetic evaluation of a tutoring program, mean test scores in the treated schools were 63.0 before and 58.5 after, and in the comparison schools 50.0 before and 52.0 after. Compute the DiD estimate, in test-score points, rounded to one decimal place.
+answer: -6.5
+tol: 0.1
+check: (58.5 - 63.0) - (52.0 - 50.0)
+hint: Compute each group's change, and subtract the comparison group's change from the treated group's change.
+solution: The treated change is $-4.5$, the comparison change is $+2.0$, so the DiD is $-4.5 - 2.0 = -6.5$ points. The raw before-and-after change in the treated schools ($-4.5$) understates the shortfall relative to the comparison trend, which rose. Under parallel trends, the program lowered scores by 6.5 points on average in the treated schools.
+
+@practice mc
+prompt: What does the parallel-trends assumption say in a two-group, two-period DiD design?
+choice*: Without treatment, the treated group's average outcome would have changed by the same amount as the control group's average outcome.
+choice: The treated and control groups have the same average outcome before the treatment.
+choice: Treatment was assigned randomly, so the groups are similar in every respect.
+choice: The outcome was moving in parallel in the pre-treatment periods, which proves the post-treatment counterfactual.
+hint: Is the assumption about levels or changes, and about observed or counterfactual outcomes?
+solution: Parallel trends is a statement about counterfactual changes: absent treatment, both groups would have shifted by the same amount. Levels may differ, assignment need not be random, and parallel pre-trends are consistent with the assumption but cannot prove it, since the post-treatment untreated outcome of the treated group is never observed.
+
+@practice code
+prompt: Write `did_twfe(data)` for a balanced panel given as a list of `(unit, period, y, d)` tuples (every unit appears in every period exactly once). Return the two-way fixed-effects estimate: the slope of $\tilde y$ on $\tilde d$ without an intercept, where each variable is doubly demeaned, $\tilde z_{it} = z_{it} - \bar z_i - \bar z_t + \bar z$ (unit mean, period mean and overall mean). Assume $\sum\tilde d^2 > 0$.
+starter:
+```python
+def did_twfe(data):
+    pass
+```
+tests:
+```python
+y = {"U1": [5, 12, 13], "U2": [7, 9, 11], "U3": [2, 3, 6], "U4": [4, 4, 5]}
+d1 = [(u, t, float(y[u][t]), 1 if (u == "U1" and t >= 1) else 0)
+      for u in y for t in range(3)]
+assert abs(did_twfe(d1) - 5.5) < 1e-9
+w = {"V1": [10, 11, 15, 17], "V2": [3, 5, 8, 9], "V3": [6, 6, 7, 9],
+     "V4": [1, 3, 3, 4], "V5": [8, 9, 9, 12], "V6": [5, 6, 7, 7]}
+d2 = [(u, t, float(w[u][t]), 1 if (u in ("V1", "V2") and t >= 2) else 0)
+      for u in w for t in range(4)]
+assert abs(did_twfe(d2) - 3.25) < 1e-9
+# the order of the tuples does not matter
+assert abs(did_twfe(list(reversed(d2))) - 3.25) < 1e-9
+# a regression on d alone with an intercept gives a different number
+naive_t = [y for u, t, y, d in d2 if d == 1]
+naive_c = [y for u, t, y, d in d2 if d == 0]
+assert abs(sum(naive_t) / len(naive_t) - sum(naive_c) / len(naive_c) - 3.25) > 0.5
+```
+model:
+```python
+def did_twfe(data):
+    """TWFE slope in a balanced panel by double demeaning."""
+    units = sorted({u for u, t, y, d in data})
+    periods = sorted({t for u, t, y, d in data})
+    ys = {(u, t): y for u, t, y, d in data}
+    ds = {(u, t): d for u, t, y, d in data}
+
+    def demean(z):
+        u_bar = {u: sum(z[u, t] for t in periods) / len(periods) for u in units}
+        t_bar = {t: sum(z[u, t] for u in units) / len(units) for t in periods}
+        all_bar = sum(z.values()) / len(z)
+        return {k: z[k] - u_bar[k[0]] - t_bar[k[1]] + all_bar for k in z}
+
+    y_t, d_t = demean(ys), demean(ds)
+    return sum(y_t[k] * d_t[k] for k in y_t) / sum(d_t[k] ** 2 for k in y_t)
+```
+hint: Build dictionaries keyed by `(unit, period)` so you can compute unit means, period means and the overall mean of each variable.
+hint: Subtract the unit mean and the period mean and add back the overall mean; then use the no-intercept slope formula.
+solution: Double demeaning removes both the unit effects and the period effects, and by the Frisch–Waugh–Lovell theorem the slope on the demeaned treatment is the TWFE coefficient. In these panels, with one adoption date and never-treated controls, it equals the 2 by 2 DiD of pre and post averages. The last test shows that a naive comparison of treated and control means after adoption, without removing unit and period effects, gives a quite different number.
+
+@practice code
+prompt: Write `pretrend_gap_slope(data, post_start)` for a panel given as a list of `(unit, period, y, d)` tuples. Units with $d = 1$ in any period are the treated group; the others are the control group. For each period before `post_start`, compute the gap (mean $y$ of treated units minus mean $y$ of control units). Return the OLS slope (with an intercept) of this gap on the period number, over the pre-treatment periods only. Assume at least two distinct pre-treatment periods and that every unit is observed in every period. A slope near 0 is consistent with parallel pre-trends.
+starter:
+```python
+def pretrend_gap_slope(data, post_start):
+    pass
+```
+tests:
+```python
+ty = {"A": [3, 4, 6, 9, 12], "B": [5, 7, 8, 12, 14]}
+cy = {"X": [1, 2, 3, 4, 5], "Y": [4, 5, 7, 8, 9], "Z": [2, 2, 4, 5, 6]}
+d1 = [(u, t, float(v[t]), 1 if (u in ty and t >= 3) else 0)
+      for u, v in list(ty.items()) + list(cy.items()) for t in range(5)]
+assert abs(pretrend_gap_slope(d1, 3) - 1 / 3) < 1e-9
+ty2 = {"A": [3, 4, 5, 6, 7], "B": [1, 2, 2, 4, 5]}
+cy2 = {"X": [2, 3, 3, 5, 6], "Y": [1, 1, 2, 3, 4]}
+d2 = [(u, t, float(v[t]), 1 if (u in ty2 and t >= 3) else 0)
+      for u, v in list(ty2.items()) + list(cy2.items()) for t in range(5)]
+assert abs(pretrend_gap_slope(d2, 3) - 0.25) < 1e-9
+# with exactly two pre periods the slope is the change in the gap
+assert abs(pretrend_gap_slope(d2, 2) - 0.5) < 1e-9
+# the post periods must not enter: gaps 0.5, 1.0, 1.0, 1.0, 1.0 flatten the line
+assert abs(pretrend_gap_slope(d2, 5) - 0.1) < 1e-9
+```
+model:
+```python
+def pretrend_gap_slope(data, post_start):
+    """Slope of the treated-minus-control gap over pre-treatment periods."""
+    treated = {u for u, t, y, d in data if d == 1}
+    periods = sorted({t for u, t, y, d in data if t < post_start})
+    gaps = []
+    for p in periods:
+        tr = [y for u, t, y, d in data if t == p and u in treated]
+        co = [y for u, t, y, d in data if t == p and u not in treated]
+        gaps.append(sum(tr) / len(tr) - sum(co) / len(co))
+    n = len(periods)
+    p_bar = sum(periods) / n
+    g_bar = sum(gaps) / n
+    num = sum((p - p_bar) * (g - g_bar) for p, g in zip(periods, gaps))
+    return num / sum((p - p_bar) ** 2 for p in periods)
+```
+hint: Compute the list of gaps for the pre-treatment periods first.
+hint: Then fit a simple regression of the gap on the period number with the usual slope formula.
+solution: A treatment effect would show up as a jump after `post_start`, which this function deliberately ignores; the slope of the gap before treatment measures whether the groups were already diverging. The tests use different values of `post_start` on the same data: the slope changes from 0.5 (two pre-periods) to 0.25 and then to 0.1 as more periods are counted as pre-treatment, so a solution that ignores `post_start` fails.
+
+@practice self
+prompt: A panel has two periods, $t = 1, 2$. Treatment starts in period 2 for the group $G_i = 1$ and never for $G_i = 0$. The model is $y_{it} = \alpha_i + \lambda_t + \tau D_{it} + u_{it}$ with $D_{i1} = 0$ and $D_{i2} = G_i$. Show that the OLS slope in the regression of $\Delta y_i = y_{i2} - y_{i1}$ on a constant and $G_i$ equals the 2 by 2 DiD of group means, and explain why the unit effects do not matter.
+hint: Subtract the period-1 equation from the period-2 equation for each unit.
+hint: For a regression of a variable on a constant and a binary variable, the slope is the difference between the two group means of that variable.
+solution: Differencing gives $\Delta y_i = (\lambda_2 - \lambda_1) + \tau G_i + \Delta u_i$ since $\alpha_i$ appears in both periods and cancels. This is a regression of $\Delta y_i$ on a constant and the binary variable $G_i$. For a binary regressor the OLS slope is $\overline{\Delta y}_{G=1} - \overline{\Delta y}_{G=0}$, the difference of the mean changes of the two groups. Because $\overline{\Delta y}_{G=g} = \bar y_{g,2} - \bar y_{g,1}$, this is the treated change minus the control change, the 2 by 2 DiD. $\blacksquare$ Unit effects cancel because they are constant over time, which is why DiD allows the groups to differ in levels.
+rubric: Differences the model for each unit and shows that the unit effect cancels.
+rubric: Identifies the differenced equation as a regression on a constant and a binary variable and states the slope is the difference of the group means.
+rubric: Connects the difference of mean changes to the 2 by 2 DiD formula.
+
+@quiz ms
+prompt: Which of the following would threaten the claim that a DiD estimate recovers the average effect of a policy on the treated? Select all that apply.
+choice*: A separate regional shock, such as a plant closing, hits the treated region in the same year as the policy.
+choice*: The treated region adopted the policy because its outcomes had just dropped unusually sharply, and outcomes tend to bounce back on their own.
+choice*: Firms in the treated region changed their behavior before the policy took effect, because they knew it was coming.
+choice: The treated and control regions had different average outcomes in every pre-treatment period.
+choice: The treated and control regions have different unit fixed effects.
+hint: Ask which statements make the treated group's counterfactual change differ from the control's change, or break no-anticipation.
+solution: A concurrent shock, mean reversion after a dip, and anticipation each break parallel trends or no anticipation. Different levels and different unit effects are allowed: DiD only compares changes and the unit effects cancel.
+
+@quiz code
+prompt: Write `placebo_pvalue(data, post_start)` for a balanced panel given as a list of `(unit, period, y, d)` tuples in which some units ($k$ of them) are treated from `post_start` on and the rest never. Randomization inference: compute the actual DiD of pre and post averages (the treated group's change in mean $y$ minus the control group's change), then recompute it for every way of choosing $k$ of the units as the "treated" group (use `itertools.combinations` over the sorted unit names; the actual choice is one of them), and return the share of choices whose absolute DiD is at least the actual absolute DiD, allowing for rounding error with a tolerance of $10^{-9}$. Pre-periods are periods before `post_start`, post-periods the rest.
+starter:
+```python
+from itertools import combinations
+
+
+def placebo_pvalue(data, post_start):
+    pass
+```
+tests:
+```python
+yy = {"P": [4, 5, 9, 10], "Q": [6, 6, 9, 11], "R": [3, 5, 5, 6],
+      "S": [7, 8, 8, 9], "T": [2, 3, 4, 4]}
+d1 = [(u, t, float(yy[u][t]), 1 if (u in ("P", "Q") and t >= 2) else 0)
+      for u in yy for t in range(4)]
+assert abs(placebo_pvalue(d1, 2) - 0.1) < 1e-9
+zz = {"P": [4, 5, 6, 8], "Q": [6, 6, 9, 9], "R": [3, 5, 5, 8],
+      "S": [7, 8, 8, 9], "T": [2, 3, 6, 4]}
+d2 = [(u, t, float(zz[u][t]), 1 if (u in ("P", "Q") and t >= 2) else 0)
+      for u in zz for t in range(4)]
+# three assignments tie with the actual estimate of 0.75 and the rest are smaller
+assert abs(placebo_pvalue(d2, 2) - 0.6) < 1e-9
+# a single treated unit: p-value is the rank share among 5 choices
+d3 = [(u, t, float(yy[u][t]), 1 if (u == "P" and t >= 2) else 0)
+      for u in yy for t in range(4)]
+assert 0.2 - 1e-9 <= placebo_pvalue(d3, 2) <= 1.0
+```
+model:
+```python
+from itertools import combinations
+
+
+def placebo_pvalue(data, post_start):
+    """Randomization-inference p-value for a pre/post DiD."""
+    units = sorted({u for u, t, y, d in data})
+    treated = {u for u, t, y, d in data if d == 1}
+    ys = {(u, t): y for u, t, y, d in data}
+
+    def did(group):
+        def change(us):
+            post = [y for (u, t), y in ys.items() if u in us and t >= post_start]
+            pre = [y for (u, t), y in ys.items() if u in us and t < post_start]
+            return sum(post) / len(post) - sum(pre) / len(pre)
+        control = set(units) - set(group)
+        return change(set(group)) - change(control)
+
+    actual = abs(did(treated))
+    choices = list(combinations(units, len(treated)))
+    count = sum(abs(did(c)) >= actual - 1e-9 for c in choices)
+    return count / len(choices)
+```
+hint: Write a helper that returns the DiD for any set of treated units, then loop over all combinations.
+hint: Compare absolute values, with a small tolerance so that ties are counted despite rounding error.
+solution: The actual assignment is one of the possible assignments, so the smallest possible $p$-value is $1/\binom{n}{k}$; with five units and two treated it is 0.1, which is the value in the first test. In the second data set three assignments produce the same DiD as the actual one, and the tolerance makes sure ties are counted. This tests the hypothesis of no effect for any unit, assuming treated units could have been any of the units, which is a strong assumption.
+
+@quiz num
+prompt: In a synthetic repeated cross-section (different individuals in each cell), the cell means, variances and sizes are: treated before $24.0$, variance $36$, $n = 50$; treated after $28.0$, variance $40$, $n = 50$; control before $20.0$, variance $30$, $n = 60$; control after $21.0$, variance $34$, $n = 60$. The four cells are independent, so $\widehat{\operatorname{Var}}(\hat\tau) = \sum s^2/n$ over the four cells. Compute the $t$ statistic $\hat\tau/\widehat{\operatorname{se}}$ for the DiD estimate, rounded to two decimal places.
+answer: 1.87
+tol: 0.01
+check: ((28.0 - 24.0) - (21.0 - 20.0)) / sqrt(36 / 50 + 40 / 50 + 30 / 60 + 34 / 60)
+hint: The DiD estimate is $(28 - 24) - (21 - 20)$. The variance of each cell mean is its variance divided by its size.
+solution: $\hat\tau = 4 - 1 = 3$ and $\widehat{\operatorname{Var}} = 0.72 + 0.80 + 0.50 + 0.5667 = 2.5867$, so the standard error is about 1.608 and $t \approx 1.87$. This is below the usual 5 percent critical value of about 1.96, so the estimate is not statistically significant at that level. The formula assumes independent cells, which would not hold for a panel following the same units.

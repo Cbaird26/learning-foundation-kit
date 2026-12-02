@@ -1,0 +1,210 @@
+@lesson
+title: The method of moments and maximum likelihood
+summary: Construct method-of-moments and maximum likelihood estimators, derive them analytically and numerically for standard models, and state and prove their basic properties.
+objective: Define the method-of-moments and maximum likelihood estimators and derive each for the exponential, normal, gamma and uniform models.
+objective: Prove the invariance property of the MLE and show where the MLE fails to solve a first-order condition.
+objective: Compute a maximum likelihood estimate by Newton's method in plain Python and verify it against the score.
+objective: Derive the Fisher information and the exact bias of an MLE in a worked model.
+reading: MIT OpenCourseWare 14.381 lecture notes: the method of moments and maximum likelihood estimation. Look up the topics by name in the notes.
+
+@article
+Two principles produce most estimators in econometrics. The **method of moments** (MoM) matches population moments to sample moments. **Maximum likelihood** (ML) chooses the parameter under which the observed data were most probable. Both are consistent under conditions proved in Lessons 4 and 5; this lesson constructs and compares them.
+
+### The method of moments
+
+Let $X_1, \dots, X_n$ be iid with distribution depending on $\theta \in \Theta \subset \mathbb{R}^k$, and suppose $\mathbb{E}_\theta|X|^k < \infty$. Define the population moments $\mu_j(\theta) = \mathbb{E}_\theta[X^j]$ and sample moments $\hat\mu_j = \frac1n \sum_i X_i^j$, for $j = 1, \dots, k$. The **method-of-moments estimator** $\hat\theta_{MM}$ solves $\mu_j(\hat\theta) = \hat\mu_j$ for $j = 1, \dots, k$. It exists and is unique when the map $\theta \mapsto (\mu_1(\theta), \dots, \mu_k(\theta))$ is invertible on the relevant range; sample moments can land outside the range of the map, in which case no solution exists, and even when one exists it need not respect restrictions that the data satisfy (such as every observation lying inside a fitted uniform interval).
+
+For the gamma distribution with shape $\alpha$ and rate $\beta$, $\mathbb{E}X = \alpha/\beta$ and $\operatorname{Var}X = \alpha/\beta^2$. Matching the mean $\bar X$ and the variance $s^2 = \frac1n\sum (X_i - \bar X)^2$ gives $\hat\alpha = \bar X^2/s^2$ and $\hat\beta = \bar X/s^2$. The generalized method of moments (Hansen, 1982), which handles more moments than parameters, is a later topic.
+
+### Maximum likelihood
+
+The **likelihood** is $L_n(\theta) = \prod_i f(X_i; \theta)$, the log-likelihood is $\ell_n(\theta) = \sum_i \log f(X_i;\theta)$, and a **maximum likelihood estimator** is any $\hat\theta \in \arg\max_{\theta \in \Theta}\ell_n(\theta)$. When $\ell_n$ is differentiable and the maximum is interior, $\hat\theta$ solves the **score equation** $s_n(\theta) = \partial\ell_n/\partial\theta = 0$. Under the regularity conditions of Lesson 2, the score has mean zero at the true value and variance $nI(\theta)$, where $I(\theta)$ is the Fisher information of one observation.
+
+Four standard derivations.
+
+- **Exponential with rate $\lambda$**: $\ell_n = n\log\lambda - \lambda\sum X_i$, score $n/\lambda - \sum X_i$, so $\hat\lambda = 1/\bar X$; $\ell_n'' = -n/\lambda^2 < 0$ confirms a maximum. The MoM estimator, from $\mathbb{E}X = 1/\lambda$, is the same.
+- **Normal $N(\mu,\sigma^2)$**: $\ell_n = -\frac n2\log(2\pi\sigma^2) - \frac{1}{2\sigma^2}\sum (X_i-\mu)^2$. The $\mu$-score gives $\hat\mu = \bar X$; the $\sigma^2$-score $-\frac{n}{2\sigma^2} + \frac{1}{2\sigma^4}\sum(X_i - \mu)^2 = 0$ gives $\hat\sigma^2 = \frac1n\sum (X_i - \bar X)^2$, which is biased downward by $\sigma^2/n$ (Lesson 2).
+- **Uniform on $(0,\theta)$**: $L_n(\theta) = \theta^{-n}\mathbf 1\{\theta \ge \max X_i\}$ is decreasing for $\theta \ge \max X_i$ and zero below it, so $\hat\theta = \max_i X_i$. The score equation has no solution: this is the case where the support depends on $\theta$ and the regularity conditions fail.
+- **Gamma**: the shape score involves the digamma function and has no closed form, so ML needs numerical optimization, while MoM above is closed form. A common compromise is to use MoM as the starting value for ML.
+
+**Proposition 1 (invariance).** Let $g$ be any function on $\Theta$ and define the induced likelihood $L^*(\eta) = \sup\{L_n(\theta): g(\theta) = \eta\}$. If $\hat\theta$ is an MLE of $\theta$, then $g(\hat\theta)$ maximizes $L^*$, so it is an MLE of $g(\theta)$.
+
+*Proof.* For any $\eta$, $L^*(\eta) = \sup_{g(\theta) = \eta} L_n(\theta) \le \sup_\theta L_n(\theta) = L_n(\hat\theta)$. And $L^*(g(\hat\theta)) \ge L_n(\hat\theta)$ since $\hat\theta$ is feasible for the constraint $g(\theta) = g(\hat\theta)$. So $L^*(g(\hat\theta)) = \sup_\theta L_n$, the maximum possible value of $L^*$. $\blacksquare$
+
+So the MLE of $\sigma$ is $\hat\sigma = \sqrt{\hat\sigma^2}$ and the MLE of the half-life $\log 2/\lambda$ is $\hat\lambda^{-1}\log 2$. Invariance is a property of ML, not of unbiasedness: ML estimators are generally biased in finite samples.
+
+### Numerical maximization
+
+When the score has no closed-form root, apply **Newton's method**: $\theta_{t+1} = \theta_t - s_n(\theta_t)/s_n'(\theta_t)$. It converges quadratically near a root with $s_n' \neq 0$ but can diverge from a poor start, so check the final score, and check that $\ell_n'' < 0$.
+
+```python
+def newton(score, hess, x0, tol=1e-10, maxit=100):
+    """Newton's method for a scalar root of `score` (derivative `hess`)."""
+    x = x0
+    for _ in range(maxit):
+        step = score(x) / hess(x)
+        x -= step
+        if abs(step) < tol:
+            break
+    return x
+```
+
+For a zero-truncated Poisson model, $P(X = x) = \lambda^x e^{-\lambda}/(x!\,(1 - e^{-\lambda}))$ for $x = 1, 2, \dots$, the score per observation is $x/\lambda - 1 - 1/(e^\lambda - 1)$ and its derivative is $-x/\lambda^2 + e^\lambda/(e^\lambda - 1)^2$. With sample mean $\bar x$, the ML equation is $\lambda/(1 - e^{-\lambda}) = \bar x$: the MLE matches the model's mean to the sample mean, as it must in an exponential family. For exams, the standard pattern is: write the log-likelihood, differentiate, solve, check the second-order condition, then compute the information to get the variance of the estimator (Lesson 5).
+
+@example
+title: Exponential rate by ML and the invariance property
+problem: Five waiting times (in minutes) are $0.5, 1.2, 0.3, 2.0, 0.5$ and are modeled as iid exponential with rate $\lambda$. Find the MLE of $\lambda$ and of the median waiting time $\log 2/\lambda$.
+step: The log-likelihood is $\ell(\lambda) = 5\log\lambda - \lambda\sum x_i$ with $\sum x_i = 4.5$.
+step: The score $5/\lambda - 4.5 = 0$ gives $\hat\lambda = 5/4.5 \approx 1.1111$ per minute. Second derivative $-5/\lambda^2 < 0$: a maximum.
+step: By invariance (Proposition 1) the MLE of the median is $\log 2/\hat\lambda = 0.6931 \cdot 0.9 \approx 0.6238$ minutes.
+answer: $\hat\lambda \approx 1.1111$ and the estimated median waiting time is about 0.624 minutes.
+
+@example
+title: Method of moments for the gamma distribution
+problem: Four iid observations are $2, 4, 3, 7$. Estimate the gamma shape $\alpha$ and rate $\beta$ by the method of moments.
+step: $\bar x = 4$ and $s^2 = \frac14[(2-4)^2 + 0 + (3-4)^2 + (7-4)^2] = 14/4 = 3.5$.
+step: $\hat\alpha = \bar x^2/s^2 = 16/3.5 \approx 4.571$ and $\hat\beta = \bar x/s^2 = 4/3.5 \approx 1.143$.
+step: Check: $\hat\alpha/\hat\beta = 4 = \bar x$ and $\hat\alpha/\hat\beta^2 = 3.5 = s^2$, so both moment conditions hold.
+answer: $\hat\alpha \approx 4.571$, $\hat\beta \approx 1.143$.
+
+@mistakes
+- Setting the derivative of the likelihood to zero for the uniform model: the maximum is on the boundary of the support, at $\max X_i$, where the likelihood is discontinuous.
+- Maximizing the likelihood instead of the log-likelihood and then differentiating a product term by term; the log turns the product into a sum, and its maximizer is the same.
+- Treating a solution of the score equation as a maximum without checking the second-order condition, or a local maximum as the global one.
+- Assuming the MLE is unbiased because it has attractive large-sample properties: $\hat\sigma^2$ in the normal model is biased in every finite sample.
+
+@practice num
+prompt: A geometric model gives $P(X = x) = p(1-p)^{x-1}$ for $x = 1, 2, \dots$ (the number of trials up to and including the first success). Eight iid observations sum to 20. Find the MLE of $p$ as a decimal.
+answer: 0.4
+tol: 0.001
+check: 8 / 20
+hint: The log-likelihood is $n\log p + (\sum x_i - n)\log(1-p)$.
+hint: Set the derivative $n/p - (\sum x_i - n)/(1-p)$ to zero.
+solution: $n/p = (\sum x_i - n)/(1 - p)$ gives $n(1-p) = p(\sum x_i - n)$, so $n = p\sum x_i$ and $\hat p = n/\sum x_i = 8/20 = 0.4$, equal to $1/\bar x$.
+
+@practice mc
+prompt: Which statement about maximum likelihood estimators is correct in general?
+choice*: If $\hat\theta$ is an MLE of $\theta$ and $g$ is a function, then $g(\hat\theta)$ is an MLE of $g(\theta)$.
+choice: An MLE is always unbiased in finite samples.
+choice: The MLE always solves the score equation $\partial\ell_n/\partial\theta = 0$.
+choice: The MLE and the method-of-moments estimator always coincide.
+hint: Think of the normal variance, the uniform endpoint and the gamma shape.
+solution: Invariance holds by Proposition 1. The normal variance MLE is biased; the uniform MLE is $\max X_i$, which is not a root of any score equation; and for the gamma family the MLE and MoM estimators of the shape differ.
+
+@practice code
+prompt: Observations $x_i > 0$ are iid with the Weibull density $f(x;k) = k\,x^{k-1}\exp(-x^k)$ (shape $k > 0$, scale fixed at 1). Write `weibull_shape_mle(xs)` returning the MLE of $k$ by Newton's method started at $k = 1$, using the score $n/k + \sum\log x_i - \sum x_i^k \log x_i$ and Hessian $-n/k^2 - \sum x_i^k (\log x_i)^2$. Stop when a Newton step is smaller than `1e-10` in absolute value (at most 100 iterations).
+starter:
+```python
+from math import log
+
+
+def weibull_shape_mle(xs):
+    pass
+```
+tests:
+```python
+from math import log
+
+
+def score(xs, k):
+    n = len(xs)
+    return (n / k + sum(log(x) for x in xs)
+            - sum(x ** k * log(x) for x in xs))
+
+xs = [0.4, 0.9, 1.3, 0.7, 1.1, 0.5, 1.6, 0.8]
+k = weibull_shape_mle(xs)
+assert abs(k - 2.5652241) < 1e-5
+assert abs(score(xs, k)) < 1e-7
+k2 = weibull_shape_mle([2.0, 3.0, 2.5, 3.5])
+assert abs(k2 - 0.7868053) < 1e-5 and k2 > 0
+k3 = weibull_shape_mle([0.5, 0.6, 0.7, 0.8, 0.55])
+assert abs(score([0.5, 0.6, 0.7, 0.8, 0.55], k3)) < 1e-7
+```
+model:
+```python
+from math import log
+
+
+def weibull_shape_mle(xs):
+    """MLE of the Weibull shape k (scale 1) by Newton's method from k = 1."""
+    n = len(xs)
+    logs = [log(x) for x in xs]
+    k = 1.0
+    for _ in range(100):
+        s = n / k + sum(logs) - sum(x ** k * lx for x, lx in zip(xs, logs))
+        h = -n / k ** 2 - sum(x ** k * lx ** 2 for x, lx in zip(xs, logs))
+        step = s / h
+        k -= step
+        if abs(step) < 1e-10:
+            break
+    return k
+```
+hint: Compute the score and Hessian at the current $k$, update $k \leftarrow k - s/h$, and repeat.
+solution: The log-likelihood $n\log k + (k-1)\sum\log x_i - \sum x_i^k$ is concave in $k$ (its second derivative is negative everywhere), so Newton's method from a reasonable start finds the unique maximum. The tests check the root against the score computed independently, and one case with an estimated shape below 1 (a decreasing hazard).
+
+@practice code
+prompt: Observations are iid uniform on $(a, b)$ with $a < b$. Write `uniform_estimates(xs)` returning `((a_mom, b_mom), (a_mle, b_mle))`. The method-of-moments pair matches the mean $\bar x$ and the variance $s^2 = \frac1n\sum(x_i-\bar x)^2$ of the model, which are $(a+b)/2$ and $(b-a)^2/12$, so $a = \bar x - \sqrt{3}\,s$ and $b = \bar x + \sqrt{3}\,s$. The maximum likelihood pair is `(min(xs), max(xs))`.
+starter:
+```python
+def uniform_estimates(xs):
+    pass
+```
+tests:
+```python
+(am, bm), (al, bl) = uniform_estimates([1.0, 2.0, 2.5, 4.0, 5.5])
+assert abs(am - 0.2613872) < 1e-6 and abs(bm - 5.7386128) < 1e-6
+assert al == 1.0 and bl == 5.5
+(am, bm), (al, bl) = uniform_estimates([3.0, 3.0, 3.0])
+assert abs(am - 3.0) < 1e-12 and abs(bm - 3.0) < 1e-12
+(am, bm), (al, bl) = uniform_estimates([0.0, 1.0])
+assert abs(am - (0.5 - 3 ** 0.5 / 2)) < 1e-9
+assert al == 0.0 and bl == 1.0
+assert am < 0.0 < 1.0 < bm
+```
+model:
+```python
+def uniform_estimates(xs):
+    """Method-of-moments and ML estimates of (a, b) for Uniform(a, b) data."""
+    n = len(xs)
+    mean = sum(xs) / n
+    s = (sum((x - mean) ** 2 for x in xs) / n) ** 0.5
+    mom = (mean - 3 ** 0.5 * s, mean + 3 ** 0.5 * s)
+    return mom, (min(xs), max(xs))
+```
+hint: Use the divisor $n$ in $s^2$, because the moment condition matches the model variance to the sample second moment around $\bar x$.
+solution: Matching $(a+b)/2 = \bar x$ and $(b-a)^2/12 = s^2$ gives $b - a = 2\sqrt3\,s$. The last test shows the MoM interval can extend outside the observed range (here beyond $[0, 1]$), which the MLE never does; this is one reason MoM can fail to respect the model's constraints.
+
+@practice self
+prompt: Qualifying-exam problem. $X_1, \dots, X_n$ ($n \ge 3$) are iid Pareto with known scale $x_m > 0$ and unknown shape $\theta > 0$: $f(x;\theta) = \theta x_m^\theta x^{-\theta-1}$ for $x \ge x_m$. (a) Find the MLE $\hat\theta$ and the Fisher information $I(\theta)$. (b) Use the fact that $Y_i = \log(X_i/x_m)$ is exponential with rate $\theta$, so that $\sum Y_i \sim \text{Gamma}(n, \theta)$ with $\mathbb{E}[1/\sum Y_i] = \theta/(n-1)$ and $\mathbb{E}[1/(\sum Y_i)^2] = \theta^2/((n-1)(n-2))$, to find the bias of $\hat\theta$. (c) Find an unbiased estimator and compare its variance to the Cramér–Rao bound.
+hint: $\ell_n = n\log\theta + n\theta\log x_m - (\theta+1)\sum\log X_i$.
+hint: Write $\hat\theta = n/\sum Y_i$ and use the two moments of $1/\sum Y_i$ supplied in the prompt.
+solution: (a) $\ell_n = n\log\theta + n\theta\log x_m - (\theta + 1)\sum\log X_i = n\log\theta - \theta\sum Y_i - \sum\log X_i$, where $Y_i = \log(X_i/x_m)$. The score is $n/\theta - \sum Y_i$, so $\hat\theta = n/\sum Y_i$; the second derivative $-n/\theta^2 < 0$ shows a maximum. Per observation $\partial^2\log f/\partial\theta^2 = -1/\theta^2$, so $I(\theta) = 1/\theta^2$ (the support does not depend on $\theta$, so the information equality applies). (b) $\mathbb{E}\hat\theta = n\,\theta/(n-1)$, so the bias is $\theta/(n-1) > 0$. (c) $\tilde\theta = \frac{n-1}{n}\hat\theta = (n-1)/\sum Y_i$ is unbiased. $\operatorname{Var}(\hat\theta) = n^2\big[\theta^2/((n-1)(n-2)) - \theta^2/(n-1)^2\big] = n^2\theta^2/((n-1)^2(n-2))$, so $\operatorname{Var}(\tilde\theta) = \theta^2/(n-2)$. The Cramér–Rao bound is $\theta^2/n$, which is strictly smaller: the unbiased estimator does not attain it in finite samples, although the ratio tends to 1 as $n$ grows. $\blacksquare$
+rubric: Writes the log-likelihood, solves the score equation for $\hat\theta = n/\sum\log(X_i/x_m)$ and verifies the second-order condition.
+rubric: Computes the Fisher information $1/\theta^2$ by differentiating the log density twice or from the score's variance.
+rubric: Derives the bias $\theta/(n-1)$ from the supplied moment of $1/\sum Y_i$ and builds the unbiased version, then computes its variance $\theta^2/(n-2)$ and compares it with the bound $\theta^2/n$.
+
+@quiz ms
+prompt: Select all statements that are true about the method of moments and maximum likelihood.
+choice*: For the uniform model on $(0,\theta)$ the MLE is the sample maximum, and it does not solve a score equation.
+choice*: A method-of-moments estimate can be incompatible with the data: for a uniform model it can give an interval that does not contain every observation.
+choice*: The MLE of $\sigma^2$ in the normal model is $\frac1n\sum(X_i-\bar X)^2$.
+choice: The method-of-moments estimator always equals the maximum likelihood estimator.
+choice: The maximum likelihood estimator is unbiased whenever the model is correctly specified.
+hint: Check each statement against the uniform, normal and gamma examples of the article.
+solution: The first three statements are shown in the article; for the second, the uniform method-of-moments interval can fail to contain observations that the MLE interval always covers. MoM and ML agree in some models (exponential) and differ in others (gamma shape, uniform). ML estimators are biased in general, for example $\hat\sigma^2$.
+
+@quiz num
+prompt: Ten subjects are observed for an exponentially distributed duration with rate $\lambda$. Six durations are observed fully and four are right-censored (the subject was still active when observation ended). The six full durations plus the four censoring times sum to 24.0. For an exponential model the log-likelihood is $d\log\lambda - \lambda T$, where $d$ is the number of fully observed durations and $T$ the total time at risk. Find the MLE of $\lambda$.
+answer: 0.25
+tol: 0.001
+check: 6 / 24
+hint: Differentiate $d\log\lambda - \lambda T$ and set it to zero.
+solution: The score is $d/\lambda - T = 0$, so $\hat\lambda = d/T = 6/24 = 0.25$. Censored observations contribute time at risk but no event to the count.
+
+@quiz self
+prompt: Qualifying-exam problem. $X_1, \dots, X_n$ are iid $N(\mu, \sigma^2)$ with both parameters unknown. (a) Derive the MLE of $(\mu, \sigma^2)$ and verify the second-order conditions. (b) Derive the Fisher information matrix for one observation and show it is diagonal. (c) Compare the Cramér–Rao bound for unbiased estimators of $\sigma^2$ with the variance of $S^2 = \frac1{n-1}\sum(X_i-\bar X)^2$, which is $2\sigma^4/(n-1)$ for normal data.
+hint: With $v = \sigma^2$, $\log f = -\frac12\log(2\pi v) - (x-\mu)^2/(2v)$.
+solution: (a) The scores are $\sum(X_i-\mu)/v$ and $-n/(2v) + \sum(X_i-\mu)^2/(2v^2)$. Setting them to zero gives $\hat\mu = \bar X$ and $\hat v = \frac1n\sum(X_i-\bar X)^2$. At the solution the Hessian entries are $-n/\hat v$ (for $\mu$), $0$ (cross, since $\sum(X_i-\hat\mu) = 0$) and $n/(2\hat v^2) - \sum(X_i-\bar X)^2/\hat v^3 = n/(2\hat v^2) - n/\hat v^2 = -n/(2\hat v^2)$, so the Hessian is negative definite and the point is a maximum. (b) Using $-\mathbb{E}[\partial^2\log f]$: $I_{\mu\mu} = 1/v$, $I_{vv} = -1/(2v^2) + \mathbb{E}(X-\mu)^2/v^3 = 1/(2v^2)$, and $I_{\mu v} = \mathbb{E}(X-\mu)/v^2 = 0$. So $I = \operatorname{diag}(1/\sigma^2, 1/(2\sigma^4))$. (c) The bound for $\sigma^2$ is $2\sigma^4/n$, which is smaller than $\operatorname{Var}(S^2) = 2\sigma^4/(n-1)$: $S^2$ is unbiased but does not attain the bound in finite samples (no unbiased estimator does here), although the ratio tends to 1. $\blacksquare$
+rubric: Finds both first-order conditions and the estimators $\bar X$ and $\frac1n\sum(X_i - \bar X)^2$, and checks that the Hessian is negative definite at the solution.
+rubric: Computes the information matrix from expected second derivatives, including the zero off-diagonal entry.
+rubric: States the bound $2\sigma^4/n$ for unbiased estimators of $\sigma^2$ and compares it with $2\sigma^4/(n-1)$.

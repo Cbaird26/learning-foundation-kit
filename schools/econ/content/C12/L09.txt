@@ -1,0 +1,393 @@
+@lesson
+title: Stationarity, unit roots and the Dickey–Fuller test
+summary: Distinguish stochastic trends from stationary persistence, compute Dickey-Fuller and augmented Dickey-Fuller statistics from scratch, and interpret them against approximate critical values.
+objective: Define a unit root and contrast a random walk with a stationary AR(1) and with a deterministic trend.
+objective: Compute the Dickey-Fuller $t$ statistic and an augmented version in plain Python.
+objective: Explain why the statistic has a nonstandard distribution and simulate it from random walks.
+objective: State what a unit-root test can and cannot show, including its low power.
+reading: Hanck, Arnold, Gerber and Schmelzer, Introduction to Econometrics with R: the chapter on introduction to time series regression and forecasting, the part on nonstationarity, trends and the augmented Dickey-Fuller test.
+@article
+Is a series that has been rising for years on a deterministic path that it will keep following, or is it wandering with no particular destination, so that its recent rise says little about where it goes next? The two stories call for different methods: one is fitted with a trend, the other with differences. The **Dickey-Fuller test** (Dickey and Fuller, 1979) is the standard first check. All series here are synthetic.
+
+### Three kinds of persistence
+
+Consider the AR(1) $Y_t = \phi Y_{t-1} + u_t$ with white noise $u_t$ of variance $\sigma^2$ (with $\phi$ a coefficient, not a discount factor).
+
+- If $|\phi| < 1$, the series is weakly stationary with variance $\sigma^2/(1 - \phi^2)$: it is persistent but reverts to its mean.
+- If $\phi = 1$, it is a **random walk**, $Y_t = Y_0 + u_1 + \cdots + u_t$, with variance $t\sigma^2$ that grows without bound. The series has a **unit root** and a **stochastic trend**: shocks have permanent effects, the best forecast of the future is the current level, and the first difference $\Delta Y_t = u_t$ is stationary.
+- A series with a **deterministic trend**, $Y_t = a + bt + \text{stationary noise}$, is **trend stationary**: after removing the trend it is stationary, and shocks fade.
+
+Both a random walk with drift and a trend-stationary series can rise steadily, so the picture alone does not tell them apart. The distinction matters because regressions with unit-root series can be spurious (Lesson 5), forecasts behave differently (a shock to a trend-stationary series dies out, one to a random walk does not), and the right transformation differs (differences versus detrending).
+
+### The Dickey-Fuller regression
+
+Subtract $Y_{t-1}$ from both sides of the AR(1): $\Delta Y_t = (\phi - 1)Y_{t-1} + u_t$. With $\delta = \phi - 1$ and a constant added, the **Dickey-Fuller regression** is
+$$\Delta Y_t = \alpha + \delta Y_{t-1} + u_t, \qquad H_0: \delta = 0 \ (\text{unit root}) \quad\text{against}\quad H_1: \delta < 0 \ (\text{stationary}).$$
+The test statistic is the usual OLS $t$ statistic $\hat\delta/\operatorname{SE}(\hat\delta)$, and the test is **one-sided**: only large negative values reject. The alternative $\delta > 0$ ($\phi > 1$) is explosive and is not what the test is built for.
+
+```python
+import math
+
+
+def df_stat(y):
+    """Dickey-Fuller t statistic: regress dy_t on a constant and y_{t-1}."""
+    lag = y[:-1]
+    d = [b - a for a, b in zip(y, y[1:])]
+    n = len(d)
+    m_lag = sum(lag) / n
+    m_d = sum(d) / n
+    sxx = sum((v - m_lag) ** 2 for v in lag)
+    delta = sum((v - m_lag) * (w - m_d) for v, w in zip(lag, d)) / sxx
+    const = m_d - delta * m_lag
+    ssr = sum((w - const - delta * v) ** 2 for v, w in zip(lag, d))
+    se = math.sqrt(ssr / (n - 2) / sxx)
+    return delta / se
+```
+
+### Why not the normal table?
+
+Under $H_0$ the regressor $Y_{t-1}$ is itself nonstationary, so the usual central limit theorem does not apply: the distribution of the $t$ statistic is not Student's $t$ or normal. It is skewed and shifted to the left, and it must be tabulated, typically by simulation. Large-sample critical values from standard tables (quoted here as approximate; small samples need somewhat more negative values, and software uses response-surface formulas) are:
+
+| regression includes | 1% | 5% | 10% |
+|---|---|---|---|
+| no constant | about $-2.58$ | about $-1.95$ | about $-1.62$ |
+| constant | about $-3.43$ | about $-2.86$ | about $-2.57$ |
+| constant and linear trend | about $-3.96$ | about $-3.41$ | about $-3.12$ |
+
+Compare these with $-1.645$, the 5 percent one-sided normal value: using the normal table would reject a true unit root far too often. In the plain constant case, the table's 5 percent value is $-2.86$.
+
+### Augmented Dickey-Fuller and choices
+
+If the errors are serially correlated, the **augmented Dickey-Fuller (ADF)** regression adds $p$ lagged differences:
+$$\Delta Y_t = \alpha + \delta Y_{t-1} + \gamma_1\Delta Y_{t-1} + \cdots + \gamma_p\Delta Y_{t-p} + u_t,$$
+and the same critical values apply to $\hat\delta/\operatorname{SE}(\hat\delta)$. The lag count $p$ is chosen with an information criterion (Lesson 6) or a rule of thumb. If the series trends, include a linear trend in the regression (and use the third row of the table); including a trend when none is present costs power, and omitting one when it is present can wrongly make the test fail to reject. Phillips and Perron (1988) use a different (nonparametric) correction for serial correlation.
+
+### What the test does and does not show
+
+Unit-root tests have **low power** against alternatives near a unit root: a series with $\phi = 0.95$ is stationary, but with a few dozen observations the test will usually fail to reject. A failure to reject is therefore weak evidence that there is a unit root, not proof; a rejection is evidence of mean reversion under the maintained assumptions, not a proof that the model is right. In economic applications, the decision to difference often rests on judgment about the data, and on checking whether conclusions are robust to the choice.
+
+Here is an illustration on synthetic data. Starting at 0, a random walk and an AR(1) with $\phi = 0.5$ were built from the same 24 supplied shocks (the first being $-0.9$, $0.3$, $0.7$, and so on). With the constant-only regression, the random walk (a true unit root) gives $\hat\delta = -0.19$, $\text{SE} = 0.13$ and $t = -1.50$, above $-2.86$, so we do not reject, correctly. The AR(1) gives $\hat\delta = -0.60$, $t = -3.06$, below $-2.86$, and we reject, correctly. With 25 observations and one sample each, this shows how the test works, not how often it is right.
+
+@example
+title: Applying the critical values
+problem: Two Dickey-Fuller regressions with a constant on synthetic series give (a) $\hat\delta = -0.25$ with standard error $0.06$ and (b) $\hat\delta = -0.10$ with standard error $0.045$. Compute the statistics and compare them with the approximate 5 percent critical value $-2.86$.
+step: For (a), $t = -0.25/0.06 \approx -4.17$. This is below $-2.86$ (and below the 1 percent value of about $-3.43$), so we reject the unit root.
+step: For (b), $t = -0.10/0.045 \approx -2.22$, above $-2.86$ (and above the 10 percent value of about $-2.57$), so we fail to reject.
+step: Implied persistence: $\hat\phi = 1 + \hat\delta$ is $0.75$ in (a) and $0.90$ in (b). Series (b) is stationary if $\hat\phi$ is right, but with so little evidence the test cannot tell it from a unit root.
+step: The normal critical value $-1.645$ would have wrongly rejected in (b).
+answer: (a) $t \approx -4.17$: reject; (b) $t \approx -2.22$: fail to reject at 5 percent. The normal table would reject in (b), which is wrong under a unit root.
+
+@example
+title: A Dickey-Fuller regression by hand
+problem: A short synthetic series is $Y = (1, 3, 2, 4, 3, 5)$ with element 0 at period 0. Run the constant-only Dickey-Fuller regression.
+step: The differences are $\Delta Y = (2, -1, 2, -1, 2)$ and the lagged levels are $Y_{t-1} = (1, 3, 2, 4, 3)$, five observations. Their means are $0.8$ and $2.6$.
+step: $S_{xx} = \sum(Y_{t-1} - 2.6)^2 = 5.2$ and $S_{xy} = \sum(Y_{t-1} - 2.6)(\Delta Y_t - 0.8) = -5.4$, so $\hat\delta = -5.4/5.2 \approx -1.038$ and $\hat\alpha = 0.8 + 1.038 \cdot 2.6 = 3.5$.
+step: The residual sum of squares is about $5.19$ with $5 - 2 = 3$ degrees of freedom, so $\hat\sigma^2 \approx 1.731$ and $\operatorname{SE}(\hat\delta) = \sqrt{1.731/5.2} \approx 0.577$.
+step: $t = -1.038/0.577 \approx -1.80$, above $-2.86$: we fail to reject a unit root. With five observations the test has almost no power, so this says very little.
+answer: $\hat\delta \approx -1.04$, $\operatorname{SE} \approx 0.58$, $t \approx -1.80$: fail to reject, but the sample is far too short to conclude anything.
+
+@mistakes
+- Comparing the Dickey-Fuller statistic with the normal or Student $t$ table: the null distribution is shifted left, and the correct 5 percent value with a constant is about $-2.86$.
+- Reading "fail to reject" as "the series has a unit root": the test has low power against near-unit-root alternatives.
+- Using the two-sided rule: only a sufficiently negative statistic rejects.
+- Ignoring a trend: a series with a drift or a deterministic trend needs the version of the test that includes a trend, with its own critical values.
+
+@practice num
+prompt: A Dickey-Fuller regression with a constant gives $\hat\delta = -0.12$ with standard error $0.05$. Compute the test statistic $\hat\delta/\operatorname{SE}(\hat\delta)$ to two decimal places.
+answer: -2.40
+tol: 0.01
+check: -0.12 / 0.05
+hint: The statistic is the coefficient divided by its standard error.
+solution: $t = -0.12/0.05 = -2.40$. Against the approximate 5 percent critical value $-2.86$ this does not reject the unit root (it is also above the 10 percent value of about $-2.57$).
+
+@practice mc
+prompt: Why is the Dickey-Fuller $t$ statistic compared with special critical values, such as about $-2.86$ at 5 percent in the constant-only case, rather than with the usual Student $t$ or normal values?
+choice*: Under the unit-root null the regressor $Y_{t-1}$ is nonstationary, so the $t$ statistic does not have a normal or Student $t$ distribution; its distribution is shifted to the left and was tabulated by simulation.
+choice: Because the regression has so few observations that the normal approximation is poor, whatever the data.
+choice: Because the Dickey-Fuller test is two-sided, so the critical values must be larger in absolute value.
+choice: Because the errors in the Dickey-Fuller regression are always autocorrelated.
+hint: What is the behavior of $Y_{t-1}$ when $\phi = 1$?
+solution: With a unit root, $Y_{t-1}$ is a random walk whose variance grows with $t$, and the usual large-sample theory for OLS (which assumes stationary regressors) fails. The limiting distribution of the $t$ statistic is a nonstandard functional of Brownian motion, skewed to the left, so the critical values are more negative than normal ones. The test is one-sided, and its problem is not small samples or autocorrelation, though both can make things worse.
+
+@practice code
+prompt: Write `adf_stat(y, p)` that returns the augmented Dickey-Fuller $t$ statistic $\hat\delta/\operatorname{SE}(\hat\delta)$ from the OLS regression $\Delta Y_t = \alpha + \delta Y_{t-1} + \gamma_1\Delta Y_{t-1} + \dots + \gamma_p\Delta Y_{t-p} + u_t$ for $t = p + 1, \dots, T - 1$ (so the first usable period needs $p + 1$ earlier observations), on a list `y` in time order. The standard error uses $\hat\sigma^2 = \text{SSR}/(n - k)$, with $n$ rows and $k = p + 2$ coefficients, and $\hat\sigma^2(X'X)^{-1}$. With $p = 0$ it is the plain Dickey-Fuller statistic. The helpers `solve(a, b)` and `inverse(a)` are supplied.
+starter:
+```python
+import math
+
+
+def solve(a, b):
+    n = len(a)
+    m = [row[:] + [b[i]] for i, row in enumerate(a)]
+    for c in range(n):
+        piv = max(range(c, n), key=lambda i: abs(m[i][c]))
+        m[c], m[piv] = m[piv], m[c]
+        for i in range(n):
+            if i != c:
+                f = m[i][c] / m[c][c]
+                m[i] = [u - f * v for u, v in zip(m[i], m[c])]
+    return [m[i][n] / m[i][i] for i in range(n)]
+
+
+def inverse(a):
+    n = len(a)
+    cols = [solve(a, [1.0 if i == j else 0.0 for i in range(n)]) for j in range(n)]
+    return [[cols[j][i] for j in range(n)] for i in range(n)]
+
+
+def adf_stat(y, p):
+    pass
+```
+tests:
+```python
+r = [0.0, 0.8, 1.3, 1.3, 2.2, 1.7, 2.3, 3.1, 2.9, 1.6, 1.0, 1.2, 1.6, 2.7, 2.0,
+     2.0, 2.5, 2.4, 0.7, 1.3, 2.9, 3.6, 3.0, 2.7, 2.9]
+a = [0.0, 0.8, 0.9, 0.45, 1.125, 0.062, 0.631, 1.115, 0.357, -1.122, -1.161,
+     -0.381, 0.21, 1.205, -0.097, -0.049, 0.475, 0.137, -1.631, -0.216, 1.492,
+     1.446, 0.123, -0.238, 0.081]
+assert abs(adf_stat(r, 0) - (-2.9441137916589577)) < 1e-6
+assert abs(adf_stat(r, 1) - (-3.25339197460502)) < 1e-6
+assert abs(adf_stat(r, 2) - (-2.3285229515932397)) < 1e-6
+assert abs(adf_stat(a, 1) - (-4.403021157305867)) < 1e-6
+# p = 0 agrees with the plain regression of the differences on the lagged level
+assert abs(adf_stat(a, 0) - (-3.3077401377893647)) < 1e-6
+```
+model:
+```python
+import math
+
+
+def solve(a, b):
+    n = len(a)
+    m = [row[:] + [b[i]] for i, row in enumerate(a)]
+    for c in range(n):
+        piv = max(range(c, n), key=lambda i: abs(m[i][c]))
+        m[c], m[piv] = m[piv], m[c]
+        for i in range(n):
+            if i != c:
+                f = m[i][c] / m[c][c]
+                m[i] = [u - f * v for u, v in zip(m[i], m[c])]
+    return [m[i][n] / m[i][i] for i in range(n)]
+
+
+def inverse(a):
+    n = len(a)
+    cols = [solve(a, [1.0 if i == j else 0.0 for i in range(n)]) for j in range(n)]
+    return [[cols[j][i] for j in range(n)] for i in range(n)]
+
+
+def adf_stat(y, p):
+    """Augmented Dickey-Fuller t statistic with a constant and p lagged differences."""
+    rows = []
+    targets = []
+    for t in range(p + 1, len(y)):
+        rows.append([1.0, y[t - 1]] + [y[t - j] - y[t - j - 1] for j in range(1, p + 1)])
+        targets.append(y[t] - y[t - 1])
+    k = len(rows[0])
+    xtx = [[sum(r[i] * r[j] for r in rows) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * v for r, v in zip(rows, targets)) for i in range(k)]
+    b = solve(xtx, xty)
+    ssr = sum((v - sum(c * x for c, x in zip(b, r))) ** 2 for r, v in zip(rows, targets))
+    s2 = ssr / (len(rows) - k)
+    return b[1] / math.sqrt(s2 * inverse(xtx)[1][1])
+```
+hint: For each period $t$ from $p + 1$, the row is the constant, the lagged level $y_{t-1}$ and the $p$ lagged differences $y_{t-j} - y_{t-j-1}$.
+hint: The statistic is the second coefficient divided by the square root of $\hat\sigma^2$ times the second diagonal element of $(X'X)^{-1}$.
+solution: Adding lagged differences soaks up serial correlation in the errors while the coefficient on the lagged level is still tested against the Dickey-Fuller critical values. Each added lag uses one more observation and one more coefficient, so the number of rows is $T - 1 - p$. In the first series the statistic moves around as $p$ changes (from $-2.94$ with no lag to $-3.25$ with one and $-2.33$ with two), a reminder that the result can be sensitive to the lag choice, especially with only 25 observations.
+
+@practice code
+prompt: Write `simulate_df_distribution(n_rep, T, seed)` that simulates the null distribution of the Dickey-Fuller statistic. For each `rep` in `range(n_rep)`: draw `z = lcg_normals(T - 1, seed + rep)`, build the random walk `y` with `y[0] = 0.0` and `y[t] = y[t-1] + z[t-1]` for `t = 1, ..., T-1` (so `T` observations), and compute `df_stat(y)`. Return the list of the `n_rep` statistics sorted from smallest to largest. The helpers `lcg_normals(n, seed)` and `df_stat(y)` are supplied.
+starter:
+```python
+import math
+
+
+def lcg_normals(n, seed):
+    """n approximately standard normal draws from a linear congruential generator."""
+    state = seed % 2**31
+    out = []
+    for _ in range(n):
+        s = 0.0
+        for _ in range(4):
+            state = (1103515245 * state + 12345) % 2**31
+            s += state / 2**31
+        out.append((s - 2.0) * math.sqrt(3.0))
+    return out
+
+
+def df_stat(y):
+    """Dickey-Fuller t statistic with a constant (supplied)."""
+    lag = y[:-1]
+    d = [b - a for a, b in zip(y, y[1:])]
+    n = len(d)
+    m_lag = sum(lag) / n
+    m_d = sum(d) / n
+    sxx = sum((v - m_lag) ** 2 for v in lag)
+    delta = sum((v - m_lag) * (w - m_d) for v, w in zip(lag, d)) / sxx
+    const = m_d - delta * m_lag
+    ssr = sum((w - const - delta * v) ** 2 for v, w in zip(lag, d))
+    se = math.sqrt(ssr / (n - 2) / sxx)
+    return delta / se
+
+
+def simulate_df_distribution(n_rep, T, seed):
+    pass
+```
+tests:
+```python
+stats = simulate_df_distribution(100, 40, 5)
+assert len(stats) == 100
+assert all(stats[i] <= stats[i + 1] for i in range(99))
+# the null distribution is shifted left relative to a normal: median near -1.5
+assert -2.2 < stats[49] < -1.0
+# far more than 5 percent of the draws fall below the normal 5 percent point
+assert sum(v < -1.645 for v in stats) / 100 > 0.25
+# but the table value for a constant, about -2.86, cuts off a small tail
+assert sum(v < -2.86 for v in stats) / 100 < 0.15
+assert stats[0] > -6 and stats[-1] < 3
+assert simulate_df_distribution(20, 40, 5) == simulate_df_distribution(20, 40, 5)
+```
+model:
+```python
+import math
+
+
+def lcg_normals(n, seed):
+    """n approximately standard normal draws from a linear congruential generator."""
+    state = seed % 2**31
+    out = []
+    for _ in range(n):
+        s = 0.0
+        for _ in range(4):
+            state = (1103515245 * state + 12345) % 2**31
+            s += state / 2**31
+        out.append((s - 2.0) * math.sqrt(3.0))
+    return out
+
+
+def df_stat(y):
+    """Dickey-Fuller t statistic with a constant (supplied)."""
+    lag = y[:-1]
+    d = [b - a for a, b in zip(y, y[1:])]
+    n = len(d)
+    m_lag = sum(lag) / n
+    m_d = sum(d) / n
+    sxx = sum((v - m_lag) ** 2 for v in lag)
+    delta = sum((v - m_lag) * (w - m_d) for v, w in zip(lag, d)) / sxx
+    const = m_d - delta * m_lag
+    ssr = sum((w - const - delta * v) ** 2 for v, w in zip(lag, d))
+    se = math.sqrt(ssr / (n - 2) / sxx)
+    return delta / se
+
+
+def simulate_df_distribution(n_rep, T, seed):
+    """Sorted Dickey-Fuller statistics for simulated random walks."""
+    stats = []
+    for rep in range(n_rep):
+        z = lcg_normals(T - 1, seed + rep)
+        y = [0.0]
+        for t in range(1, T):
+            y.append(y[-1] + z[t - 1])
+        stats.append(df_stat(y))
+    return sorted(stats)
+```
+hint: Build each random walk as a running sum of the draws, starting at 0, so that it has exactly `T` values.
+hint: Sort the list of statistics at the end.
+solution: The statistics are computed on series that truly have a unit root, so their distribution is the null distribution of the test, here in a finite sample with $T = 40$. Its median is about $-1.5$, and the left tail is much heavier than that of a normal: the share below $-1.645$ is far above 5 percent, while the table value $-2.86$ cuts off only a few percent. The empirical 5th percentile of a simulation with only 100 replications is noisy, which is why the tests check ranges rather than exact values.
+
+@practice self
+prompt: Let $Y_t = \phi Y_{t-1} + u_t$ with $Y_0 = 0$ and $u_t$ independent with mean 0 and variance $\sigma^2$. (a) Show that $\Delta Y_t = (\phi - 1)Y_{t-1} + u_t$. (b) Show that for $\phi = 1$ the variance of $Y_t$ is $t\sigma^2$, so the series is not weakly stationary. (c) Show that for $|\phi| < 1$ the variance of $Y_t$ converges to $\sigma^2/(1 - \phi^2)$ as $t \to \infty$.
+hint: For (b) write $Y_t = u_1 + \dots + u_t$ and use independence.
+hint: For (c) write $Y_t = \sum_{s=0}^{t-1}\phi^su_{t-s}$ and sum a geometric series in $\phi^2$.
+solution: (a) Subtract $Y_{t-1}$ from both sides: $\Delta Y_t = Y_t - Y_{t-1} = \phi Y_{t-1} - Y_{t-1} + u_t = (\phi - 1)Y_{t-1} + u_t$. (b) With $\phi = 1$, repeated substitution gives $Y_t = u_1 + \dots + u_t$; the $u$'s are independent with variance $\sigma^2$, so $\operatorname{Var}(Y_t) = t\sigma^2$, which depends on $t$ (and diverges), so the series is not weakly stationary. (c) Repeated substitution gives $Y_t = \sum_{s=0}^{t-1}\phi^su_{t-s}$, so $\operatorname{Var}(Y_t) = \sigma^2\sum_{s=0}^{t-1}\phi^{2s} = \sigma^2(1 - \phi^{2t})/(1 - \phi^2) \to \sigma^2/(1 - \phi^2)$ since $\phi^{2t} \to 0$ when $|\phi| < 1$. $\blacksquare$ Part (a) shows that testing $\phi = 1$ is the same as testing the coefficient on $Y_{t-1}$ in the Dickey-Fuller regression against 0.
+rubric: Derives the Dickey-Fuller form in (a) by subtracting $Y_{t-1}$ and defining $\delta = \phi - 1$.
+rubric: Writes $Y_t$ as a sum of shocks in (b) and uses independence to get variance $t\sigma^2$, concluding non-stationarity.
+rubric: Sums the geometric series in (c) correctly and uses $|\phi| < 1$ for the limit.
+
+@quiz num
+prompt: A Dickey-Fuller regression gives $\hat\delta = -0.06$, so the estimated AR(1) coefficient is $\hat\phi = 1 + \hat\delta = 0.94$. Compute the implied half-life of a shock, the number of periods $h$ with $\hat\phi^h = 0.5$, to one decimal place.
+answer: 11.2
+tol: 0.1
+check: log(0.5) / log(0.94)
+hint: Solve $0.94^h = 0.5$ by taking natural logarithms of both sides.
+solution: $h = \log(0.5)/\log(0.94) \approx -0.6931/-0.0619 \approx 11.2$ periods. A half-life this long is hard to tell from a unit root in a short sample, which is why the test has low power against such alternatives.
+
+@quiz code
+prompt: Write `unit_root_pipeline(y)` for a list `y` in time order. Compute the Dickey-Fuller statistic with a constant (`df_stat` is supplied). If it is below $-2.86$ (the approximate 5 percent critical value for the constant-only case), return the pair `("level", y)`; otherwise return `("difference", d)` where `d` is the list of first differences `y[t] - y[t-1]` for `t = 1, ..., T-1`. This mimics the common practice of differencing a series when the test does not reject a unit root.
+starter:
+```python
+import math
+
+
+def df_stat(y):
+    """Dickey-Fuller t statistic with a constant (supplied)."""
+    lag = y[:-1]
+    d = [b - a for a, b in zip(y, y[1:])]
+    n = len(d)
+    m_lag = sum(lag) / n
+    m_d = sum(d) / n
+    sxx = sum((v - m_lag) ** 2 for v in lag)
+    delta = sum((v - m_lag) * (w - m_d) for v, w in zip(lag, d)) / sxx
+    const = m_d - delta * m_lag
+    ssr = sum((w - const - delta * v) ** 2 for v, w in zip(lag, d))
+    se = math.sqrt(ssr / (n - 2) / sxx)
+    return delta / se
+
+
+def unit_root_pipeline(y):
+    pass
+```
+tests:
+```python
+rw = [0.0, 0.4, 1.5, 2.2, 2.9, 3.4, 3.9, 4.0, 4.5, 5.7, 5.5, 5.0, 6.4, 6.6, 7.3,
+      7.9, 7.1, 8.8, 10.0, 10.1, 10.6, 10.7, 10.1, 10.0, 10.3]
+ar = [0.0, 0.4, 1.3, 1.35, 1.375, 1.188, 1.094, 0.647, 0.824, 1.612, 0.606, -0.197,
+      1.301, 0.851, 1.125, 1.163, -0.219, 1.591, 1.995, 1.098, 1.049, 0.624, -0.288,
+      -0.244, 0.178]
+kind, out = unit_root_pipeline(rw)
+assert kind == "difference" and len(out) == len(rw) - 1
+assert abs(out[0] - 0.4) < 1e-9 and abs(out[1] - 1.1) < 1e-9
+kind2, out2 = unit_root_pipeline(ar)
+assert kind2 == "level" and out2 == ar
+# the statistic for the random walk is about -1.63 and for the stationary series -3.53
+assert -2.86 < df_stat(rw) < -1.0 and df_stat(ar) < -2.86
+```
+model:
+```python
+import math
+
+
+def df_stat(y):
+    """Dickey-Fuller t statistic with a constant (supplied)."""
+    lag = y[:-1]
+    d = [b - a for a, b in zip(y, y[1:])]
+    n = len(d)
+    m_lag = sum(lag) / n
+    m_d = sum(d) / n
+    sxx = sum((v - m_lag) ** 2 for v in lag)
+    delta = sum((v - m_lag) * (w - m_d) for v, w in zip(lag, d)) / sxx
+    const = m_d - delta * m_lag
+    ssr = sum((w - const - delta * v) ** 2 for v, w in zip(lag, d))
+    se = math.sqrt(ssr / (n - 2) / sxx)
+    return delta / se
+
+
+def unit_root_pipeline(y):
+    """Difference the series unless the Dickey-Fuller test rejects a unit root."""
+    if df_stat(y) < -2.86:
+        return ("level", y)
+    return ("difference", [b - a for a, b in zip(y, y[1:])])
+```
+hint: Compare the statistic with the critical value $-2.86$ and return the matching label.
+hint: The differences pair each element with the next one: `zip(y, y[1:])`.
+solution: A statistic below $-2.86$ rejects the unit root at about 5 percent, so the series is kept in levels; otherwise the function differences it. The rule mimics practice but inherits the test's low power: a stationary but highly persistent series will often be differenced by mistake, which is why careful analysts also look at plots, other tests and the economics.
+
+@quiz ms
+prompt: Which statements about the Dickey-Fuller test are correct? Select all that apply.
+choice*: The null hypothesis is that the series has a unit root, and only sufficiently negative statistics reject it.
+choice*: Failing to reject the null is weak evidence for a unit root, because the test has low power against stationary alternatives close to a unit root.
+choice*: The critical values are more negative than normal critical values because the regressor is nonstationary under the null.
+choice: Rejecting the null proves the series is trend stationary.
+choice: The statistic can be compared with $\pm 1.96$, as for an ordinary $t$ test.
+hint: Recall the null, the one-sidedness, and where the critical values come from.
+solution: The test is one-sided with a unit-root null, its null distribution is nonstandard, and its power is low near the null. A rejection in the constant-only version indicates mean reversion around a constant; it does not by itself establish a deterministic trend, and the usual $\pm 1.96$ values do not apply.

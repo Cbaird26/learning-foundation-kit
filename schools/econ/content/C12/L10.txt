@@ -1,0 +1,289 @@
+@lesson
+title: Cointegration and error-correction models
+summary: Test whether two trending series share a long-run relation with the Engle-Granger procedure, and estimate an error-correction model that links short-run changes to deviations from that relation.
+objective: Define cointegration and distinguish it from a spurious regression between independent random walks.
+objective: Carry out the two steps of the Engle-Granger procedure in plain Python and read the result against approximate critical values.
+objective: Write and estimate an error-correction model and interpret its adjustment coefficient.
+objective: Simulate a cointegrated pair and trace an error-correction path.
+reading: Hanck, Arnold, Gerber and Schmelzer, Introduction to Econometrics with R: the chapter on introduction to time series regression and forecasting, the part on cointegration and the error correction model (the topic may be only briefly covered; look up the Engle-Granger procedure in a time series text).
+@article
+Two prices of the same commodity in different cities can each wander for years like random walks, yet they cannot drift apart forever: arbitrage pulls them back together. Regressions on differences would discard that long-run link, and regressions on levels of independent random walks would find links that are not there. **Cointegration** (Engle and Granger, 1987) is the concept that covers the first case and separates it from the second. All data in this lesson are synthetic.
+
+### Definition
+
+A series is **integrated of order one**, $I(1)$, if it has a unit root, so that its first difference is stationary (Lesson 9). Two $I(1)$ series $X_t$ and $Y_t$ are **cointegrated** if there is a coefficient $\beta$ such that the linear combination
+$$z_t = Y_t - \beta X_t$$
+is stationary, $I(0)$. Both series share the same stochastic trend, and $z_t$ measures the deviation from the long-run relation $Y = \beta X$. For independent random walks no such $\beta$ exists, and a levels regression of one on the other is spurious: it can produce a large $R^2$ and a "significant" slope, but its residuals are themselves a random walk. Cointegration needs both series to be $I(1)$ (check each with the Dickey-Fuller test), and says nothing about which variable causes which.
+
+### The Engle-Granger procedure
+
+1. **Estimate the long-run relation** by OLS of $Y_t$ on a constant and $X_t$ in levels, obtaining $\hat\beta$ and the residuals $\hat z_t$. If the series are cointegrated, $\hat\beta$ is very precise even though its usual standard error is not valid: in large samples it converges at rate $T$ rather than $\sqrt T$, a property called super-consistency (stated here without proof).
+2. **Test the residuals for a unit root** with a Dickey-Fuller regression without a constant, $\Delta\hat z_t = \rho\,\hat z_{t-1} + e_t$ (the residuals have mean zero by construction). The null is *no cointegration* (the residual has a unit root). Because the residuals were estimated to look as stationary as possible, the usual Dickey-Fuller critical values are too lenient. The Engle-Granger critical values are more negative: for one regressor and a constant, about $-3.4$ at the 5 percent level, and they differ a little across tables (quoted as approximate; use the table for your software and number of variables).
+
+```python
+import math
+
+
+def engle_granger(y, x):
+    """Step 1 and 2: levels regression, then DF t statistic on residuals.
+
+    Returns (beta, intercept, t_stat) for lists y and x in time order.
+    """
+    n = len(y)
+    x_bar = sum(x) / n
+    y_bar = sum(y) / n
+    beta = (sum((a - x_bar) * (b - y_bar) for a, b in zip(x, y))
+            / sum((a - x_bar) ** 2 for a in x))
+    alpha = y_bar - beta * x_bar
+    z = [b - alpha - beta * a for a, b in zip(x, y)]
+    lag = z[:-1]
+    dz = [z[t] - z[t - 1] for t in range(1, n)]
+    sll = sum(v * v for v in lag)
+    rho = sum(v * w for v, w in zip(lag, dz)) / sll
+    ssr = sum((w - rho * v) ** 2 for v, w in zip(lag, dz))
+    se = math.sqrt(ssr / (len(dz) - 1) / sll)
+    return beta, alpha, rho / se
+```
+
+A synthetic illustration with 30 observations: $X_t$ is a random walk, $Y_t = 1 + 2X_t + z_t$ with $z_t = 0.5z_{t-1} + e_t$, so the true cointegrating coefficient is 2.
+
+```python
+x = [0.0, -1.7, 0.1, 0.6, -0.1, -0.4, 0.9, 1.7, 0.4, 1.9, 1.3, 1.9, 0.7, 0.0, 0.8,
+     -0.4, -0.3, 0.1, -0.6, 0.9, 1.6, 1.5, 2.5, 3.9, 5.2, 5.1, 5.9, 6.3, 5.2, 4.8]
+y = [1.0, -1.2, 1.3, 2.55, 1.98, 0.59, 3.0, 4.0, 1.9, 4.15, 3.57, 4.28, 2.34, -0.03,
+     1.39, 0.19, 0.8, -0.5, -0.15, 2.33, 4.47, 4.73, 6.27, 8.73, 10.17, 10.88, 13.74,
+     13.27, 11.93, 11.37]
+```
+
+Individually, neither series rejects a unit root (Dickey-Fuller statistics about $-0.9$ for $x$ and $-0.5$ for $y$). `engle_granger(y, x)` gives $\hat\beta \approx 1.987$, an intercept of about $1.003$, and a residual statistic of about $-4.44$, below the approximate $-3.4$: we reject "no cointegration". This is one sample in which the procedure works; with 30 observations and a slow adjustment it often fails to detect real cointegration, because the test has low power.
+
+### The error-correction model
+
+If $Y$ and $X$ are cointegrated, the short-run dynamics of $\Delta Y_t$ should respond to last period's deviation $z_{t-1}$. An **error-correction model** (ECM) is
+$$\Delta Y_t = c + \alpha\,(Y_{t-1} - \beta X_{t-1}) + \gamma\,\Delta X_t + e_t,$$
+with an **adjustment coefficient** $\alpha$ that should be negative: when $Y$ is above its long-run relation ($z_{t-1} > 0$), $Y$ falls back. In the equation, $\alpha = -0.4$ means that 40 percent of the deviation is corrected each period if nothing else happens, so the deviation shrinks by the factor $1 + \alpha = 0.6$ per period. The **Granger representation theorem** (stated without proof) says that cointegrated series can always be represented this way; it is also what makes the pair a coherent system. The ECM can be estimated by OLS when $\beta$ is known or estimated in step 1, with all variables stationary ($\Delta Y_t$, $\Delta X_t$ and $z_{t-1}$).
+
+A derivation shows where the form comes from. Let $Y_t = \beta X_t + z_t$ with $z_t = \rho z_{t-1} + e_t$ and $|\rho| < 1$. Differencing, $\Delta Y_t = \beta\Delta X_t + \Delta z_t = \beta\Delta X_t + (\rho - 1)z_{t-1} + e_t$: an ECM with $\alpha = \rho - 1 < 0$ and $\gamma = \beta$.
+
+### Caveats
+
+The procedure picks one variable as the dependent variable and can give different answers if the roles are reversed (the Johansen (1988) tests treat the variables symmetrically and handle more than two). Cointegration is a statistical property: a plausible economic reason for a long-run relation (arbitrage, a budget constraint) is what makes a finding credible. The estimated relation may also break down if the economy's structure changes. Finally, the low power of unit-root tests means that a failure to find cointegration does not show that none exists.
+
+@example
+title: Deviations and adjustment
+problem: In an ECM with $\Delta Y_t = 0.1 - 0.3\,z_{t-1} + 0.6\,\Delta X_t + e_t$, where $z_{t-1} = Y_{t-1} - \beta X_{t-1}$, the last deviation is $z_{t-1} = 4$ and $X$ is expected to rise by $0.5$. Find the expected change in $Y$, and the deviation after three periods if $X$ stops changing and no new shocks occur and the constant is ignored.
+step: Expected change: $\mathbb{E}[\Delta Y_t] = 0.1 - 0.3 \cdot 4 + 0.6 \cdot 0.5 = 0.1 - 1.2 + 0.3 = -0.8$. The pull back toward the long-run relation dominates.
+step: Each period the deviation shrinks by $1 + \alpha = 0.7$ if $\Delta X = 0$ and the constant and shocks are ignored.
+step: After three periods: $4 \cdot 0.7^3 = 4 \cdot 0.343 = 1.372$.
+step: The half-life of a deviation solves $0.7^h = 0.5$, so $h = \log 0.5/\log 0.7 \approx 1.94$ periods.
+answer: Expected change $-0.8$; the deviation falls from 4 to about $1.37$ after three periods, with a half-life of about 1.9 periods.
+
+@example
+title: Reading an Engle-Granger result
+problem: A residual regression gives $\hat\rho = -0.30$ with standard error $0.10$. The 5 percent Engle-Granger critical value for a levels regression with one regressor and a constant is about $-3.4$ (approximate; check the table for your software). What do you conclude, and what would a naive comparison with the ordinary Dickey-Fuller value $-1.95$ (the no-constant case) have said?
+step: The statistic is $-0.30/0.10 = -3.0$.
+step: Against $-3.4$: $-3.0$ is above it, so we fail to reject the null of no cointegration.
+step: A naive comparison with $-1.95$ would reject. But the residuals come from a regression chosen to minimize their variance, which makes them look more stationary than they are, so the lenient value would reject too often under the null.
+step: The low power of the test means this is not strong evidence against cointegration either.
+answer: $t = -3.0$: fail to reject no cointegration at 5 percent using Engle-Granger values; the ordinary Dickey-Fuller value would wrongly reject.
+
+@mistakes
+- Regressing one trending series on another and interpreting a high $R^2$ and a large $t$ statistic as a relation: with independent random walks this is spurious.
+- Applying the ordinary Dickey-Fuller critical values to the residuals from the levels regression: the Engle-Granger values are more negative.
+- Estimating a model in differences only and ignoring the lagged deviation when the series are cointegrated: this omits the long-run information.
+- Reading cointegration as causation, or as proof that the long-run relation will persist.
+
+@practice num
+prompt: In an error-correction model the adjustment coefficient is $\alpha = -0.4$. A deviation from the long-run relation is $z = 5$ now, and nothing else changes afterward (no shocks, no change in the other variable, no constant). What is the deviation after three periods, $5\,(1 + \alpha)^3$? Give the answer to two decimal places.
+answer: 1.08
+tol: 0.01
+check: 5 * (1 - 0.4) ** 3
+hint: Each period the deviation is multiplied by $1 + \alpha$.
+solution: The deviation shrinks to $5 \cdot 0.6 = 3$, then $1.8$, then $1.08$. About 78 percent of the initial gap has closed after three periods.
+
+@practice mc
+prompt: Which statement best describes what it means for two $I(1)$ series $X_t$ and $Y_t$ to be cointegrated?
+choice*: Some linear combination $Y_t - \beta X_t$ is stationary: the series share a common stochastic trend and cannot drift apart without limit.
+choice: The two series have a high sample correlation and a significant slope in a levels regression.
+choice: The first differences of the two series are cointegrated in the sense that they are correlated.
+choice: Each series is stationary around a deterministic trend, so the two series have parallel trends.
+hint: Is the relation a property of the levels' linear combination, or of correlation in a sample?
+solution: Cointegration means that a linear combination of $I(1)$ series is $I(0)$. High correlation or a significant levels regression can arise with independent random walks (spurious regression) and does not establish it, and deterministic trends are a different story.
+
+@practice code
+prompt: Write `simulate_cointegrated(shocks_x, shocks_z, beta, rho)` that builds a cointegrated pair from supplied shocks (two lists of equal length $n$). Set `x[0] = 0.0` and `z[0] = 0.0`, and for `t = 1, ..., n`: `x[t] = x[t-1] + shocks_x[t-1]`, `z[t] = rho * z[t-1] + shocks_z[t-1]`. Let `y[t] = beta * x[t] + z[t]`. Return the pair of lists `(x, y)`, each with $n + 1$ values. For $|\rho| < 1$ the pair is cointegrated with cointegrating coefficient `beta`; for `rho = 1` it is not.
+starter:
+```python
+def simulate_cointegrated(shocks_x, shocks_z, beta, rho):
+    pass
+```
+tests:
+```python
+x, y = simulate_cointegrated([1.0, 2.0, -1.0], [0.5, -0.5, 1.0], 2.0, 0.5)
+assert len(x) == 4 and len(y) == 4
+assert all(abs(a - b) < 1e-9 for a, b in zip(x, [0.0, 1.0, 3.0, 2.0]))
+assert all(abs(a - b) < 1e-9 for a, b in zip(y, [0.0, 2.5, 5.75, 4.875]))
+# with rho = 1 the deviation z is a random walk: y - beta*x = cumulative sum of shocks_z
+x2, y2 = simulate_cointegrated([1.0, 1.0, 1.0], [0.5, -0.5, 1.0], 3.0, 1.0)
+dev = [b - 3.0 * a for a, b in zip(x2, y2)]
+assert all(abs(a - b) < 1e-9 for a, b in zip(dev, [0.0, 0.5, 0.0, 1.0]))
+# with no shocks to z the pair satisfies y = beta x exactly
+x3, y3 = simulate_cointegrated([1.0, -2.0], [0.0, 0.0], -1.5, 0.3)
+assert all(abs(b + 1.5 * a) < 1e-9 for a, b in zip(x3, y3))
+```
+model:
+```python
+def simulate_cointegrated(shocks_x, shocks_z, beta, rho):
+    """A pair (x, y): x a random walk and y = beta * x + AR(1) deviation."""
+    x = [0.0]
+    z = [0.0]
+    for sx, sz in zip(shocks_x, shocks_z):
+        x.append(x[-1] + sx)
+        z.append(rho * z[-1] + sz)
+    y = [beta * a + b for a, b in zip(x, z)]
+    return x, y
+```
+hint: Build `x` as a running sum of its shocks and `z` recursively from its previous value; then combine them.
+hint: Remember that both lists start at zero and have one more value than the shock lists.
+solution: The random walk $x$ has a stochastic trend, and $y = \beta x + z$ inherits it through $\beta x$ while $z$ stays stationary when $|\rho| < 1$, so $y - \beta x = z$ is stationary: the pair is cointegrated. With $\rho = 1$ the deviation is itself a random walk, so no linear combination is stationary and a regression of $y$ on $x$ would be spurious.
+
+@practice code
+prompt: Write `ecm_fit(y, x, beta)` that estimates the error-correction model $\Delta Y_t = c + \alpha\,z_{t-1} + \gamma\,\Delta X_t + e_t$ by OLS for $t = 1, \dots, T-1$ on lists `y` and `x` in time order, where $z_{t-1} = y_{t-1} - \beta x_{t-1}$ uses the known cointegrating coefficient `beta`. Return the list `[c, alpha, gamma]`. The helper `ols(rows, targets)` (OLS coefficients by the normal equations) is supplied.
+starter:
+```python
+def solve(a, b):
+    n = len(a)
+    m = [row[:] + [b[i]] for i, row in enumerate(a)]
+    for c in range(n):
+        piv = max(range(c, n), key=lambda i: abs(m[i][c]))
+        m[c], m[piv] = m[piv], m[c]
+        for i in range(n):
+            if i != c:
+                f = m[i][c] / m[c][c]
+                m[i] = [u - f * v for u, v in zip(m[i], m[c])]
+    return [m[i][n] / m[i][i] for i in range(n)]
+
+
+def ols(rows, targets):
+    """OLS coefficients for a list of regressor rows and a list of targets."""
+    k = len(rows[0])
+    xtx = [[sum(r[i] * r[j] for r in rows) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * v for r, v in zip(rows, targets)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def ecm_fit(y, x, beta):
+    pass
+```
+tests:
+```python
+x = [3.0, 3.5, 3.2, 4.1, 4.0, 4.8, 4.5, 5.6, 5.2, 6.0, 6.7, 6.1, 7.0, 7.4]
+# build y exactly from an ECM: c = 0.2, alpha = -0.4, gamma = 0.5, beta = 2
+y = [7.0]
+for t in range(1, len(x)):
+    z_prev = y[-1] - 2.0 * x[t - 1]
+    y.append(y[-1] + 0.2 - 0.4 * z_prev + 0.5 * (x[t] - x[t - 1]))
+c, a, g = ecm_fit(y, x, 2.0)
+assert abs(c - 0.2) < 1e-6 and abs(a + 0.4) < 1e-6 and abs(g - 0.5) < 1e-6
+# add small perturbations: the estimates move but stay near the truth
+noise = [0.1, -0.2, 0.15, 0.05, -0.1, 0.2, -0.15, 0.1, 0.0, -0.05, 0.12, -0.1, 0.08, -0.2]
+y2 = [round(v + d, 2) for v, d in zip(y, noise)]
+c2, a2, g2 = ecm_fit(y2, x, 2.0)
+assert abs(c2 - 0.1093) < 0.005 and abs(a2 + 0.4483) < 0.005 and abs(g2 - 0.6670) < 0.005
+# a wrong beta changes the adjustment coefficient estimate
+assert abs(ecm_fit(y, x, 1.0)[1] - (-0.4)) > 0.05
+```
+model:
+```python
+def solve(a, b):
+    n = len(a)
+    m = [row[:] + [b[i]] for i, row in enumerate(a)]
+    for c in range(n):
+        piv = max(range(c, n), key=lambda i: abs(m[i][c]))
+        m[c], m[piv] = m[piv], m[c]
+        for i in range(n):
+            if i != c:
+                f = m[i][c] / m[c][c]
+                m[i] = [u - f * v for u, v in zip(m[i], m[c])]
+    return [m[i][n] / m[i][i] for i in range(n)]
+
+
+def ols(rows, targets):
+    """OLS coefficients for a list of regressor rows and a list of targets."""
+    k = len(rows[0])
+    xtx = [[sum(r[i] * r[j] for r in rows) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * v for r, v in zip(rows, targets)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def ecm_fit(y, x, beta):
+    """OLS estimates [c, alpha, gamma] of the error-correction model."""
+    rows = [[1.0, y[t - 1] - beta * x[t - 1], x[t] - x[t - 1]]
+            for t in range(1, len(y))]
+    targets = [y[t] - y[t - 1] for t in range(1, len(y))]
+    return ols(rows, targets)
+```
+hint: For each $t$ from 1, the row is the constant 1, the lagged deviation `y[t-1] - beta * x[t-1]` and the change `x[t] - x[t-1]`.
+hint: The target is `y[t] - y[t-1]`; pass rows and targets to `ols`.
+solution: The first test builds data exactly from an ECM, so OLS recovers the parameters (a data-generating-process check that the code is right). The second adds small perturbations, so the estimates differ slightly from the truth, as they would in a real sample. The last test shows that the estimate of the adjustment coefficient depends on the cointegrating coefficient used to form the deviation.
+
+@practice self
+prompt: Suppose $Y_t = \beta X_t + z_t$, where $X_t$ is a random walk, $\Delta X_t = v_t$ is white noise, and $z_t = \rho z_{t-1} + e_t$ with $|\rho| < 1$ and $e_t$ white noise. (a) Show that $Y_t - \beta X_t$ is stationary, so the pair is cointegrated. (b) Derive the error-correction form of $\Delta Y_t$ and identify the adjustment coefficient and its sign. (c) State what changes if $\rho = 1$.
+hint: For (a), $Y_t - \beta X_t = z_t$ is an AR(1) with $|\rho| < 1$.
+hint: For (b), difference $Y_t = \beta X_t + z_t$ and write $\Delta z_t = z_t - z_{t-1}$ in terms of $z_{t-1}$.
+solution: (a) $Y_t - \beta X_t = z_t$, a stationary AR(1) (with variance $\sigma_e^2/(1 - \rho^2)$) since $|\rho| < 1$. $X_t$ is $I(1)$ and so is $Y_t$ (a stationary term added to $\beta$ times a random walk), and the combination $Y_t - \beta X_t$ is stationary: the pair is cointegrated with cointegrating vector $(1, -\beta)$. (b) Differencing: $\Delta Y_t = \beta\Delta X_t + \Delta z_t$ and $\Delta z_t = \rho z_{t-1} + e_t - z_{t-1} = (\rho - 1)z_{t-1} + e_t$. Hence $\Delta Y_t = \beta\Delta X_t + (\rho - 1)(Y_{t-1} - \beta X_{t-1}) + e_t$, an ECM with adjustment coefficient $\alpha = \rho - 1 \in (-2, 0)$ for $|\rho| < 1$ (negative: deviations are corrected; for $\rho \in (0, 1)$, $|\alpha| < 1$ and the correction is smooth), and short-run coefficient $\gamma = \beta$. $\blacksquare$ (c) If $\rho = 1$ then $\alpha = 0$: the deviation is a random walk, nothing pulls $Y$ back to $\beta X$, and the series are not cointegrated; a levels regression would be spurious.
+rubric: Shows that $Y_t - \beta X_t = z_t$ is a stationary AR(1) when $|\rho| < 1$ and concludes cointegration.
+rubric: Differences the equation and rewrites $\Delta z_t$ as $(\rho - 1)z_{t-1} + e_t$ to obtain the ECM with $\alpha = \rho - 1$ and $\gamma = \beta$.
+rubric: Identifies the sign of the adjustment coefficient and explains that $\rho = 1$ gives $\alpha = 0$ and no cointegration.
+
+@quiz num
+prompt: In the second step of the Engle-Granger procedure, the regression of the differenced residuals on the lagged residuals gives $\hat\rho = -0.35$ with standard error $0.12$. Compute the test statistic $\hat\rho/\operatorname{SE}(\hat\rho)$ to two decimal places.
+answer: -2.92
+tol: 0.01
+check: -0.35 / 0.12
+hint: The statistic is the coefficient divided by its standard error.
+solution: $-0.35/0.12 \approx -2.92$. This is above the approximate 5 percent Engle-Granger value of about $-3.4$, so we do not reject the null of no cointegration (the ordinary Dickey-Fuller value would be too lenient for these estimated residuals).
+
+@quiz code
+prompt: Write `ecm_path(c, alpha, gamma, beta, y0, x)` that iterates an error-correction model forward for a given path `x` (a list in time order) and starting value `y0`. Set `y[0] = y0` and, for `t = 1, ..., len(x) - 1`, `y[t] = y[t-1] + c + alpha * (y[t-1] - beta * x[t-1]) + gamma * (x[t] - x[t-1])`, with no shocks. Return the list `y` (the same length as `x`).
+starter:
+```python
+def ecm_path(c, alpha, gamma, beta, y0, x):
+    pass
+```
+tests:
+```python
+y = ecm_path(0.0, -0.5, 0.5, 1.0, 1.0, [0.0, 1.0, 1.0])
+assert len(y) == 3
+assert all(abs(a - b) < 1e-9 for a, b in zip(y, [1.0, 1.0, 1.0]))
+# with x constant, y converges to beta * x + c / (-alpha)
+y2 = ecm_path(0.3, -0.5, 0.4, 1.5, 20.0, [10.0] * 40)
+assert abs(y2[-1] - 15.6) < 1e-6
+assert abs(y2[1] - (20.0 + 0.3 - 0.5 * (20.0 - 15.0))) < 1e-9
+# alpha = 0: no error correction, y just accumulates c and gamma * dx
+y3 = ecm_path(0.1, 0.0, 2.0, 1.0, 5.0, [0.0, 1.0, 3.0])
+assert all(abs(a - b) < 1e-9 for a, b in zip(y3, [5.0, 7.1, 11.2]))
+```
+model:
+```python
+def ecm_path(c, alpha, gamma, beta, y0, x):
+    """Iterate the error-correction model without shocks."""
+    y = [y0]
+    for t in range(1, len(x)):
+        z_prev = y[-1] - beta * x[t - 1]
+        y.append(y[-1] + c + alpha * z_prev + gamma * (x[t] - x[t - 1]))
+    return y
+```
+hint: Start the list with `y0`, then compute each new value from the previous value of `y` and the previous and current values of `x`.
+hint: The deviation uses last period's values: `y[t-1] - beta * x[t-1]`.
+solution: Each step adds the constant, the correction proportional to the last deviation and the short-run response to the change in $x$. With a constant $x$, the deviation $z$ obeys $z_t = (1 + \alpha)z_{t-1} + c$, which converges to $c/(-\alpha)$ when $-2 < \alpha < 0$; here $0.3/0.5 = 0.6$, so $y$ settles at $1.5 \cdot 10 + 0.6 = 15.6$. With $\alpha = 0$ nothing pulls $y$ back and it accumulates changes without bound.
+
+@quiz ms
+prompt: Which of the following statements about testing for cointegration with the Engle-Granger procedure are correct? Select all that apply.
+choice*: Both series should be $I(1)$ for the procedure to make sense, so each is first checked for a unit root.
+choice*: The residual-based test needs critical values that are more negative than ordinary Dickey-Fuller values, because the residuals come from an estimated regression.
+choice*: Finding cointegration does not show which variable causes the other, nor that the relation will remain stable.
+choice: A high $R^2$ in the levels regression shows that the series are cointegrated.
+choice: The null hypothesis of the residual test is that the series are cointegrated.
+hint: Recall the null of the residual unit-root test and what makes a levels regression spurious.
+solution: The procedure assumes $I(1)$ series and uses special critical values for estimated residuals. A high $R^2$ also occurs between independent random walks, and the null is that the residual has a unit root, that is, no cointegration. A finding of cointegration is a statistical statement about a linear combination, not a causal or structural one.

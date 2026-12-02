@@ -1,0 +1,392 @@
+@lesson
+title: Nonlinear regression functions: polynomials, logarithms and interactions
+summary: Fit and interpret regressions that are nonlinear in the variables but linear in the coefficients: quadratics, logarithmic specifications and interactions.
+objective: Fit a quadratic regression, compute its marginal effect at a given value and its turning point, and test for nonlinearity.
+objective: Interpret the coefficients of the linear-log, log-linear and log-log specifications, including the exact percent change.
+objective: Interpret an interaction between a binary variable and a continuous variable, including the slope in each group.
+objective: Build regressor rows for these specifications and estimate them with OLS in plain Python.
+reading: Introduction to Econometrics with R: look up the chapter on nonlinear regression functions (polynomials, logarithms and interactions between independent variables).
+
+@article
+A straight line is a restrictive description of most economic relationships. Wages rise with experience, but probably not forever; an extra year of schooling may raise wages by a percentage, not a fixed dollar amount; and the return to schooling may differ between groups of workers. The key fact of this lesson is that a regression can be nonlinear in $X$ and still linear in the coefficients, so OLS and everything from lessons 2 to 6 apply unchanged.
+
+### Polynomials
+
+The **quadratic** model is $Y = \beta_0 + \beta_1 X + \beta_2 X^2 + u$. Include both $X$ and $X^2$ as regressors (two columns in the design matrix). The effect of changing $X$ now depends on where you are:
+$$\frac{dY}{dX} = \beta_1 + 2\beta_2 X.$$
+If $\beta_2 < 0$ the relationship is hump-shaped, with its maximum at the **turning point** $X^* = -\beta_1/(2\beta_2)$; if $\beta_2 > 0$ it is U-shaped. $\beta_1$ alone is the slope only at $X = 0$, which is often outside the data. Test for nonlinearity with a t-test of $\beta_2 = 0$, or with an F-test that all the coefficients on $X^2, X^3, \dots$ are zero. A turning point far outside the observed range of $X$ is an extrapolation, not a finding. Higher-order polynomials fit the sample more closely but can behave wildly between and beyond the data.
+
+### Logarithms
+
+Natural logarithms turn multiplicative relationships into additive ones and let coefficients be read as percentages. Three specifications:
+
+| specification | model | reading of $\beta_1$ |
+|---|---|---|
+| linear-log | $Y = \beta_0 + \beta_1 \ln X$ | a 1 percent increase in $X$ goes with a change in $Y$ of $0.01\,\beta_1$ units |
+| log-linear | $\ln Y = \beta_0 + \beta_1 X$ | a one-unit increase in $X$ goes with a change in $Y$ of about $100\,\beta_1$ percent |
+| log-log | $\ln Y = \beta_0 + \beta_1 \ln X$ | a 1 percent increase in $X$ goes with a $\beta_1$ percent change in $Y$: $\beta_1$ is an elasticity |
+
+These readings are approximations that rest on $\ln(1 + a) \approx a$ for small $a$. The exact statements are: in the log-linear model a one-unit increase in $X$ multiplies $Y$ by $e^{\beta_1}$, a change of $100\,(e^{\beta_1} - 1)$ percent, and a $\Delta X$-unit increase multiplies it by $e^{\beta_1 \Delta X}$; in the log-log model a change of $a$ (as a fraction) in $X$ multiplies $Y$ by $(1 + a)^{\beta_1}$. The approximation is good for small coefficients and small changes and poor otherwise: with $\beta_1 = 0.12$ and a 3-unit change the approximation says 36 percent but the exact change is about 43.3 percent. Models in logs also cannot handle zero or negative values of the logged variable, and a predicted $\ln Y$ must be adjusted before it is turned back into a prediction of $Y$ itself, because exponentiating a conditional mean of $\ln Y$ generally gives less than the conditional mean of $Y$. Choosing between logged and unlogged specifications cannot be done by comparing $R^2$ across different dependent variables.
+
+### Interactions
+
+An **interaction** lets the effect of one variable depend on another. With a dummy $D$ (for example, a sector or a group) and a continuous $S$ (schooling), the log-linear interaction model is
+$$\ln W = \beta_0 + \beta_1 S + \beta_2 D + \beta_3 (S \cdot D) + u.$$
+For $D = 0$ the slope on $S$ is $\beta_1$ and the intercept $\beta_0$; for $D = 1$ the slope is $\beta_1 + \beta_3$ and the intercept $\beta_0 + \beta_2$. So $\beta_3$ is the difference in slopes (test $\beta_3 = 0$ to ask whether the slopes differ), and $\beta_2$ is the gap between the groups only at $S = 0$, not at every $S$: the gap at schooling $S$ is $\beta_2 + \beta_3 S$. Running this one regression gives the same slopes as running separate regressions for the two groups. Interacting two continuous variables, $Y = \dots + \beta_3 X_1 X_2$, makes the effect of $X_1$ equal to $\beta_1 + \beta_3 X_2$.
+
+```python
+import math
+
+
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+s = [8, 10, 12, 12, 14, 16, 10, 12, 14, 16, 18, 18]       # years of schooling
+d = [0] * 6 + [1] * 6                                     # 0-1 group dummy
+w = [8.9, 9.6, 11.7, 11.4, 13.7, 14.7, 13.9, 17.8, 20.3, 26.3, 31.2, 33.1]
+X = [[1, a, g, a * g] for a, g in zip(s, d)]              # 1, S, D, S*D
+b = ols(X, [math.log(v) for v in w])
+print([round(v, 3) for v in b])
+print(round(100 * (math.exp(b[1]) - 1), 2), round(100 * (math.exp(b[1] + b[3]) - 1), 2))
+```
+
+This prints `[1.626, 0.068, -0.023, 0.036]` and then `7.03 10.92`. With invented data: in group 0 one more year of schooling goes with about 7.0 percent higher wages, in group 1 about 10.9 percent; $\hat\beta_3 = 0.036$ is the difference in the log slopes, and the homoskedasticity-only t-statistic on it is about 4.9. The negative $\hat\beta_2$ is the group gap at zero years of schooling, far outside the data, so it has no direct meaning. In R, `lm(log(w) ~ s * d)` fits this model; in Stata, `regress lnw c.s##i.d`.
+
+```text
+summary(lm(log(w) ~ s * d))      # R: s * d expands to s + d + s:d
+```
+
+A significant interaction describes how associations differ across groups; it does not by itself say why. And everything depends on the zero conditional mean assumption: a flexible functional form reduces misspecification of the shape, but it does not remove omitted variable bias.
+
+@example
+title: Reading a quadratic regression
+problem: An analyst estimates hourly wage (in dollars) on years of experience $E$ and $E^2$ and gets $\widehat{W} = 8 + 0.9E - 0.02E^2$ (illustrative coefficients, with experience observed from 0 to 35 years). Find the marginal effect of an extra year at $E = 10$ and at $E = 30$, and the turning point.
+step: The derivative is $dW/dE = 0.9 - 0.04E$.
+step: At $E = 10$ it is $0.9 - 0.4 = 0.5$ dollars per year of experience; at $E = 30$ it is $0.9 - 1.2 = -0.3$, so the fitted profile is declining there.
+step: The turning point is $E^* = 0.9/(2 \times 0.02) = 22.5$ years, inside the observed range, so it is not an extrapolation. The fitted wage there is $8 + 0.9(22.5) - 0.02(22.5)^2 = 18.125$ dollars.
+step: Check that $\beta_2 = -0.02 < 0$, so this is a maximum. Reading $\beta_1 = 0.9$ as "the effect of experience" would be wrong: it is the slope only at $E = 0$.
+answer: Marginal effects: $+0.5$ at 10 years and $-0.3$ at 30 years; maximum fitted wage at 22.5 years of experience.
+
+@example
+title: Interpreting logarithmic specifications
+problem: (a) A linear-log regression gives $\hat Y = 10 + 8 \ln X$. By how much does $\hat Y$ change when $X$ rises by 25 percent? (b) A log-log regression gives $\widehat{\ln R} = 1.1 + 0.6 \ln A$ for monthly rent $R$ and apartment area $A$. What percent change in rent goes with a 20 percent larger apartment? (Both illustrative.)
+step: (a) Exactly, the change is $8 \ln(1.25) = 8 \times 0.2231 = 1.785$ units of $Y$. The rule of thumb "$0.01\,\beta_1$ per 1 percent" would give $0.08 \times 25 = 2.0$, an overstatement for so large a change.
+step: (b) The coefficient $0.6$ is an elasticity: the approximation says a 20 percent increase in $A$ goes with a $0.6 \times 20 = 12$ percent increase in $R$.
+step: Exactly, rent is multiplied by $1.2^{0.6} = 1.1156$, a change of about 11.56 percent, slightly smaller than the approximation.
+step: Both statements describe associations in a made-up sample; they would be causal only if larger apartments were otherwise comparable.
+answer: (a) $+1.785$ units (approximation: 2.0). (b) About $+11.6$ percent exactly (approximation: 12 percent).
+
+@mistakes
+- Treating the coefficient on $X$ in a quadratic as "the effect of $X$": the effect is $\beta_1 + 2\beta_2 X$ and depends on the value of $X$.
+- Reading log coefficients as percent changes for large coefficients or large changes: use $100(e^{\beta} - 1)$ or $(1 + a)^{\beta}$.
+- Interpreting the dummy coefficient in an interaction model as the group gap at every value of $S$: it is the gap at $S = 0$ only.
+- Comparing $R^2$ of a regression of $Y$ with one of $\ln Y$ to choose a specification: they explain variation in different variables.
+
+@practice num
+prompt: A regression of a firm's output $Y$ on the number of workers $L$ gives $\hat Y = 12 + 4.2L - 0.35L^2$ (illustrative, with $L$ observed from 1 to 10). What is the estimated marginal effect of one more worker at $L = 5$? Give a decimal.
+answer: 0.7
+tol: 0.001
+check: 4.2 - 2 * 0.35 * 5
+hint: The marginal effect is the derivative $\beta_1 + 2\beta_2 L$.
+solution: $dY/dL = 4.2 - 0.70L$; at $L = 5$ it is $4.2 - 3.5 = 0.7$. The turning point is at $L = 6$, so the marginal effect falls to zero there.
+
+@practice mc
+prompt: A log-log regression of a firm's sales on its advertising spending gives $\widehat{\ln(\text{sales})} = 4.0 + 0.35\,\ln(\text{advertising})$. Which interpretation is best?
+choice*: A 10 percent higher advertising budget goes with sales about 3.5 percent higher (the approximation), holding the rest of the model fixed.
+choice: One more dollar of advertising raises sales by 0.35 dollars.
+choice: A 1 percent increase in advertising raises sales by exactly 35 percent.
+choice: Sales rise by 0.35 units for each 1 percent increase in advertising.
+hint: In a log-log regression the slope is an elasticity: a percent change in $X$ over a percent change in $Y$.
+solution: The coefficient 0.35 is the estimated elasticity of sales with respect to advertising: a 1 percent difference in advertising goes with about a 0.35 percent difference in sales, hence 3.5 percent for 10 percent (exactly $1.1^{0.35} - 1 \approx 3.39$ percent). It is not a dollar-for-dollar effect.
+
+@practice code
+prompt: The functions `solve` and `ols` are supplied (rows of regressors include a leading 1). Write `quad_turning_point(x, y)` that fits $y = \beta_0 + \beta_1 x + \beta_2 x^2$ by OLS and returns the tuple `(turning_point, beta2, is_maximum)`, where `turning_point` is $-\beta_1/(2\beta_2)$ and `is_maximum` is `True` when $\beta_2 < 0$. Raise `ValueError` if `abs(beta2) < 1e-9` (no curvature).
+starter:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def quad_turning_point(x, y):
+    pass
+```
+tests:
+```python
+tp, b2, mx = quad_turning_point([0, 1, 2, 3, 4, 5, 6], [2, 4.5, 6, 6.5, 6, 4.5, 2])
+assert abs(tp - 3.0) < 1e-9 and abs(b2 - (-0.5)) < 1e-9 and mx is True
+tp, b2, mx = quad_turning_point([1, 2, 3, 4, 5, 6, 7, 8],
+                                [3.1, 5.9, 8.2, 9.1, 9.9, 9.4, 8.6, 6.8])
+assert abs(tp - 5.184375) < 1e-6 and abs(b2 - (-0.380952381)) < 1e-6 and mx is True
+tp, b2, mx = quad_turning_point([0, 1, 2, 3], [1, 0, 1, 4])
+assert abs(tp - 1.0) < 1e-9 and abs(b2 - 1.0) < 1e-9 and mx is False
+assert raises(ValueError, quad_turning_point, [1, 2, 3], [2, 4, 6])
+```
+model:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def quad_turning_point(x, y):
+    """Turning point of the OLS quadratic, its curvature and its type."""
+    b0, b1, b2 = ols([[1, a, a * a] for a in x], y)
+    if abs(b2) < 1e-9:
+        raise ValueError("no curvature")
+    return -b1 / (2 * b2), b2, b2 < 0
+```
+hint: Each row of regressors is `[1, x_i, x_i ** 2]`.
+hint: With $\beta_2 = 0$ the turning point formula divides by zero, so check for that first.
+solution: The first data set is exactly quadratic, so OLS recovers its curvature and peak. The second is noisy, with the peak at about 5.18 inside the data range. The third is U-shaped, which is a minimum, not a maximum. A perfectly linear data set has no curvature. Whether a turning point in real data is believable depends on whether it lies inside the observed range of $x$.
+
+@practice code
+prompt: The functions `solve` and `ols` are supplied. Write `group_slopes(s, d, lny)` for the log-linear interaction model $\ln y = \beta_0 + \beta_1 s + \beta_2 d + \beta_3 (s \cdot d) + u$, where `s` is a list of numbers, `d` is a list of 0-1 dummies and `lny` the logged outcomes. Return the tuple `(slope0, slope1, beta3)`: the slope on `s` for the group with `d = 0`, the slope for `d = 1` (that is, $\beta_1 + \beta_3$) and the interaction coefficient. Use one regression with rows `[1, s, d, s * d]`.
+starter:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def group_slopes(s, d, lny):
+    pass
+```
+tests:
+```python
+s = [10, 12, 14, 16, 10, 12, 14, 16]
+d = [0, 0, 0, 0, 1, 1, 1, 1]
+lw = [2.1, 2.2, 2.35, 2.4, 2.0, 2.3, 2.5, 2.8]
+s0, s1, b3 = group_slopes(s, d, lw)
+assert abs(s0 - 0.0525) < 1e-9 and abs(s1 - 0.13) < 1e-9 and abs(b3 - 0.0775) < 1e-9
+s = [9, 11, 12, 13, 15, 10, 14, 16, 18]
+d = [0, 0, 0, 0, 0, 1, 1, 1, 1]
+lw = [1.9, 2.1, 2.15, 2.3, 2.4, 1.8, 2.2, 2.5, 2.9]
+s0, s1, b3 = group_slopes(s, d, lw)
+assert abs(s0 - 0.085) < 1e-9
+assert abs(s1 - 0.1342857143) < 1e-9
+assert abs(b3 - 0.0492857143) < 1e-9
+assert abs(s1 - s0 - b3) < 1e-12
+```
+model:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def group_slopes(s, d, lny):
+    """Slopes on s for d = 0 and d = 1, and the interaction coefficient."""
+    X = [[1, a, g, a * g] for a, g in zip(s, d)]
+    b = ols(X, lny)
+    return b[1], b[1] + b[3], b[3]
+```
+hint: The slope for the `d = 1` group is the coefficient on `s` plus the coefficient on `s * d`.
+hint: The columns of each row are the constant, `s`, `d` and the product `s * d`, in that order.
+solution: With a fully interacted model the fitted regression equals two separate regressions, one per group, so the two slopes are the simple-regression slopes within each group (the tests use group sizes 4 and 4, then 5 and 4). The interaction coefficient is their difference. The numbers are from invented data.
+
+@practice num
+prompt: In a log-linear regression $\ln Y = \beta_0 + \beta_1 X + u$ the estimated slope is $0.15$. Using the exact formula, by what percent does $Y$ change, on average, when $X$ increases by 4 units? Give the percent rounded to two decimal places.
+answer: 82.21
+unit: %
+tol: 0.01
+check: 100 * (exp(0.15 * 4) - 1)
+hint: A $\Delta X$-unit increase multiplies $Y$ by $e^{\beta_1 \Delta X}$.
+solution: $Y$ is multiplied by $e^{0.15 \cdot 4} = e^{0.60} \approx 1.8221$, a change of about $82.21$ percent. The approximation $100 \beta_1 \Delta X = 60$ percent understates it, because the logarithm approximation is poor for large changes.
+
+@quiz ms
+prompt: In the model $\ln W = \beta_0 + \beta_1 S + \beta_2 D + \beta_3 (S \cdot D) + u$, where $S$ is years of schooling and $D$ is a 0-1 group dummy, which statements are correct? Select all that apply.
+choice*: $\beta_1$ is the slope of $\ln W$ on $S$ for the group with $D = 0$.
+choice*: $\beta_1 + \beta_3$ is the slope of $\ln W$ on $S$ for the group with $D = 1$.
+choice*: $\beta_3$ is the difference between the two groups' slopes, so $\beta_3 = 0$ means equal slopes.
+choice: $\beta_2$ is the gap in $\ln W$ between the groups at every level of schooling.
+choice: $\beta_1$ is the average slope across both groups.
+hint: Plug in $D = 0$ and $D = 1$ and compare the two equations.
+solution: Setting $D = 0$ gives slope $\beta_1$ and $D = 1$ gives $\beta_1 + \beta_3$, so $\beta_3$ is the difference in slopes. The group gap in $\ln W$ is $\beta_2 + \beta_3 S$, equal to $\beta_2$ only at $S = 0$, and $\beta_1$ is the slope of the $D = 0$ group, not an average.
+
+@quiz code
+prompt: The functions `solve`, `ols` and `ssr(X, y)` (sum of squared residuals) are supplied. Write `nonlinearity_f(x, y)` that returns the homoskedasticity-only F-statistic for $H_0$: the coefficients on $x^2$ and $x^3$ are both zero, in the cubic regression $y = \beta_0 + \beta_1 x + \beta_2 x^2 + \beta_3 x^3 + u$ (the restricted model is the straight line). Use $q = 2$ and $n - 4$ denominator degrees of freedom.
+starter:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def ssr(X, y):
+    b = ols(X, y)
+    return sum((yy - sum(bi * xi for bi, xi in zip(b, r))) ** 2
+               for r, yy in zip(X, y))
+
+
+def nonlinearity_f(x, y):
+    pass
+```
+tests:
+```python
+x = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+y1 = [3.2, 4.1, 4.6, 5.5, 5.8, 6.4, 6.5, 6.9, 7.4, 7.5]
+y2 = [2.0, 2.9, 4.6, 5.1, 6.8, 7.0, 8.9, 9.1, 10.9, 11.2]
+assert abs(nonlinearity_f(x, y1) - 17.434515) < 1e-4
+assert abs(nonlinearity_f(x, y2) - 0.336325) < 1e-4
+assert nonlinearity_f(x, y1) > 5.14 > nonlinearity_f(x, y2)
+```
+model:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def ssr(X, y):
+    b = ols(X, y)
+    return sum((yy - sum(bi * xi for bi, xi in zip(b, r))) ** 2
+               for r, yy in zip(X, y))
+
+
+def nonlinearity_f(x, y):
+    """F-statistic for linear against cubic regression (q = 2)."""
+    n = len(x)
+    su = ssr([[1, a, a ** 2, a ** 3] for a in x], y)
+    sr = ssr([[1, a] for a in x], y)
+    return ((sr - su) / 2) / (su / (n - 4))
+```
+hint: Fit the cubic for the unrestricted $SSR$ and the straight line for the restricted one.
+hint: Rows of the cubic design are `[1, x, x ** 2, x ** 3]`.
+solution: The first data set rises with diminishing increments, so a straight line fits poorly ($F \approx 17.4$, well above the $F_{2,6}$ 5 percent value of about 5.14). The second is almost linear ($F \approx 0.34$). The F-test asks whether curvature is present in the sample; whether the curvature is economically meaningful, and whether the shape would hold outside the data, are separate questions.
+
+@quiz self
+prompt: A log-linear regression with an interaction, estimated on an illustrative data set, is $\widehat{\ln W} = 1.50 + 0.08\,S - 0.10\,D + 0.02\,(S \cdot D)$, where $W$ is the hourly wage, $S$ is years of schooling and $D = 1$ for workers in group B and $0$ for those in group A. The standard error of the interaction coefficient is $0.008$. (a) Give the exact percent change in wages associated with one more year of schooling in each group. (b) Compute the estimated gap in $\ln W$ between the groups at $S = 12$ and at $S = 16$, and convert each to a percent difference. (c) Test whether the slopes differ (two-sided, 5 percent, normal critical value). (d) Explain what a reader should not conclude.
+hint: The slope for group B is $0.08 + 0.02$; the gap at $S$ is $-0.10 + 0.02\,S$.
+solution: (a) Group A: $100(e^{0.08} - 1) \approx 8.33$ percent per year; group B: $100(e^{0.10} - 1) \approx 10.52$ percent per year. (b) The gap in $\ln W$ (B minus A) is $-0.10 + 0.02 S$: at $S = 12$ it is $0.14$, a difference of $100(e^{0.14} - 1) \approx 15.03$ percent; at $S = 16$ it is $0.22$, about $24.61$ percent. The gap widens with schooling and is negative at $S$ below 5, so the dummy coefficient $-0.10$ alone is the gap at zero years of schooling, not the typical gap. (c) $t = 0.02/0.008 = 2.5 > 1.96$, so we reject equal slopes at 5 percent (p-value about 0.012). (d) These are associations in the sample: they do not show that schooling causes the wage differences or that group membership causes the gap (omitted variables such as experience or occupation may differ), and the interaction describes differences in slopes rather than explaining them; the intercept gap at $S = 0$ is outside the data and should not be interpreted.
+rubric: Converts log coefficients to exact percent changes with $100(e^{b} - 1)$ and correctly combines $\beta_1$ and $\beta_3$ for group B.
+rubric: Computes the schooling-dependent gap $\beta_2 + \beta_3 S$ at both values and notes that $\beta_2$ alone is the gap only at $S = 0$.
+rubric: Computes $t = 2.5$ and rejects, and states that associations are not causal effects and that the gap at $S = 0$ is not meaningful.

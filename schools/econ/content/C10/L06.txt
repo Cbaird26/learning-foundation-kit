@@ -1,0 +1,466 @@
+@lesson
+title: Joint hypotheses and F-tests
+summary: Test several restrictions on regression coefficients at once with an F-statistic computed from restricted and unrestricted fits, and understand when joint and individual tests disagree.
+objective: State a joint null hypothesis with $q$ restrictions and compute the homoskedasticity-only F-statistic from sums of squared residuals or from $R^2$ values.
+objective: Use approximate large-sample critical values and the normal-based p-value formulas for $q = 1$ and $q = 2$.
+objective: Test a restriction on a combination of coefficients, such as $\beta_1 = \beta_2$, by rewriting the regression.
+objective: Explain why separate t-tests are not a joint test, and why highly correlated regressors can be jointly significant yet individually insignificant.
+reading: Introduction to Econometrics with R: look up the topics on joint hypothesis tests, the F-statistic and the overall regression F-statistic in the chapter on hypothesis tests and confidence intervals in multiple regression.
+
+@article
+Suppose a wage regression has both schooling and experience, and you want to know whether *either* matters. Testing each coefficient separately with a t-test is not the same as testing both together, and the two can give different answers. The tool for several restrictions at once is the **F-test**.
+
+### A joint hypothesis
+
+In $Y = \beta_0 + \beta_1 X_1 + \dots + \beta_k X_k + u$, a joint null with $q$ restrictions has the form $H_0: \beta_1 = 0, \dots, \beta_q = 0$ (or more general linear restrictions), against the alternative that at least one fails. The **unrestricted** regression includes all regressors; the **restricted** one imposes $H_0$ (here, by dropping $X_1, \dots, X_q$). Because the restricted fit has fewer free parameters, its sum of squared residuals cannot be smaller. The **homoskedasticity-only F-statistic** asks whether it is much larger:
+$$F = \frac{(SSR_r - SSR_u)/q}{SSR_u/(n - k - 1)} = \frac{(R^2_u - R^2_r)/q}{(1 - R^2_u)/(n - k - 1)}.$$
+The second form holds when both regressions have the same dependent variable. If the Gauss-Markov conditions and normal errors hold, $F$ has an exact $F_{q,\,n-k-1}$ distribution under $H_0$; without normality, but with i.i.d. sampling, finite fourth moments and homoskedasticity, $qF$ is approximately $\chi^2_q$ in large samples, so $F$ is compared with the $F_{q,\infty}$ critical value. Approximate 5 percent critical values for $F_{q,\infty}$, from standard tables, are 3.84 ($q = 1$), 3.00 ($q = 2$), 2.60 ($q = 3$), 2.37 ($q = 4$) and 2.21 ($q = 5$); in small samples the exact $F_{q,\,n-k-1}$ value is larger (about 4.74 for $F_{2,7}$). With heteroskedasticity, use the robust version of the test (a Wald statistic built from a robust covariance matrix); the SSR formula is not valid then.
+
+For $q = 1$, $F = t^2$, so the F-test and the two-sided t-test agree, and the large-sample p-value is $2(1 - \Phi(\sqrt F))$. For $q = 2$ the chi-square distribution with 2 degrees of freedom has survival function $e^{-x/2}$, so the large-sample p-value is $e^{-F}$. The "overall regression F-statistic" that software prints tests that *all* slope coefficients are zero.
+
+### A restriction on a combination
+
+To test $H_0: \beta_1 = \beta_2$, impose it: $Y = \beta_0 + \beta(X_1 + X_2) + u$ is the restricted model, so compare its $SSR$ with that of the unrestricted fit ($q = 1$). Equivalently, write $Y = \beta_0 + (\beta_1 - \beta_2)X_1 + \beta_2 (X_1 + X_2) + u$ and test whether the coefficient on $X_1$ is zero.
+
+### Why not just run two t-tests?
+
+Rejecting when either $|t_1|$ or $|t_2|$ exceeds 1.96 has probability above 5 percent under $H_0$ (about 9.8 percent if the two statistics were independent). Worse, when $X_1$ and $X_2$ are highly correlated, the individual estimates are imprecise and negatively correlated with each other, so neither t-statistic may be large even though the pair clearly matters. Using the same invented data as in the code below (correlation of the regressors 0.996):
+
+| coefficient | estimate | standard error | t-statistic |
+|---|---|---|---|
+| $X_1$ | 2.363 | 1.744 | 1.35 |
+| $X_2$ | $-1.396$ | 1.692 | $-0.82$ |
+
+Neither is significant, yet $F = 17.6$ for $H_0: \beta_1 = \beta_2 = 0$ far exceeds the table value 4.74. The data say that $X_1$ and $X_2$ jointly explain $Y$ but cannot say how to divide the credit, which is what perfect and near collinearity mean in practice. A joint confidence set for $(\beta_1, \beta_2)$ is an ellipse, not a box.
+
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def ssr(X, y):
+    b = ols(X, y)
+    return sum((yy - sum(bi * xi for bi, xi in zip(b, r))) ** 2
+               for r, yy in zip(X, y))
+
+
+def f_stat(X_u, X_r, y):
+    """Homoskedasticity-only F: unrestricted and restricted regressor rows."""
+    n, k_u, k_r = len(X_u), len(X_u[0]), len(X_r[0])
+    q = k_u - k_r
+    su, sr = ssr(X_u, y), ssr(X_r, y)
+    return ((sr - su) / q) / (su / (n - k_u))
+
+
+x1 = list(range(1, 11))
+x2 = [1.2, 1.7, 3.4, 3.7, 5.3, 5.8, 7.4, 7.9, 9.2, 10.4]
+y = [2.7, 4.1, 5.7, 7.1, 7.3, 9.0, 5.8, 8.8, 12.3, 11.9]   # invented
+X_u = [[1, a, b] for a, b in zip(x1, x2)]
+X_r = [[1] for _ in x1]                                      # drop both slopes
+print(round(f_stat(X_u, X_r, y), 2))
+```
+
+This prints `17.63`. Here `k_u` counts columns including the intercept, so $n - k_u = n - k - 1$. In R, `linearHypothesis(model, c("x1 = 0", "x2 = 0"))` from the `car` package, or `anova(restricted, unrestricted)`, does the same, and `linearHypothesis(..., white.adjust = "hc1")` gives a robust version.
+
+```text
+anova(lm(y ~ 1), lm(y ~ x1 + x2))      # R: F-test of both slopes
+```
+
+@example
+title: An F-test from sums of squared residuals
+problem: A regression of an outcome on five regressors with $n = 40$ observations has $SSR_u = 430$. Dropping three of the regressors gives $SSR_r = 520$. Test at the 5 percent level that the coefficients on those three are all zero. (Illustrative numbers.)
+step: There are $q = 3$ restrictions, and the unrestricted regression has $k = 5$ regressors, so the denominator degrees of freedom are $n - k - 1 = 34$.
+step: $F = \dfrac{(520 - 430)/3}{430/34} = \dfrac{30}{12.647} \approx 2.37$.
+step: The large-sample critical value is 2.60; the exact $F_{3,34}$ value from tables is a little larger (between 2.84 and 2.92, the values for 40 and 30 denominator degrees of freedom).
+step: Since $2.37$ is below either critical value, we do not reject $H_0$ at 5 percent. That is not evidence that the three coefficients are zero: the test may simply lack power with 40 observations.
+answer: $F \approx 2.37$; do not reject the joint null at the 5 percent level.
+
+@example
+title: The F-statistic from R-squared values, and its p-value
+problem: With $n = 100$ observations, a regression with $k = 4$ regressors has $R^2_u = 0.45$. Dropping two of them gives $R^2_r = 0.40$ for the same dependent variable. Test that both coefficients are zero, using the large-sample p-value.
+step: $q = 2$ and $n - k - 1 = 95$.
+step: $F = \dfrac{(0.45 - 0.40)/2}{(1 - 0.45)/95} = \dfrac{0.025}{0.005789} \approx 4.32$.
+step: For $q = 2$ the large-sample p-value is $e^{-F} = e^{-4.318} \approx 0.013$. The large-sample critical value 3.00 is also exceeded.
+step: Reject at 5 percent (the exact $F_{2,95}$ p-value is slightly larger because of the extra uncertainty in the denominator, but still below 0.05). Whether the two variables matter *economically* depends on the size of their coefficients; the test tells us only that they are unlikely to be exactly zero.
+answer: $F \approx 4.32$, p-value about 0.013: reject the joint null at 5 percent.
+
+@mistakes
+- Treating two separate 5 percent t-tests as a joint test: the chance of at least one false rejection exceeds 5 percent, and the tests ignore the covariance of the estimates.
+- Concluding from an insignificant joint F that the variables do not matter: failing to reject is not accepting the null, especially with few observations.
+- Using the SSR form of the F-statistic when errors are heteroskedastic: it is valid only under homoskedasticity, so applied work uses the robust version.
+- Computing $F$ by comparing $R^2$ across regressions with different dependent variables (a regression of $\log y$ and one of $y$, say): the $R^2$ form needs the same $y$ in both.
+
+@practice num
+prompt: A regression with $n = 60$ observations and $k = 4$ regressors has $SSR_u = 700$. Imposing two zero restrictions on coefficients raises the sum of squared residuals to $SSR_r = 840$. Compute the homoskedasticity-only F-statistic, rounded to two decimal places.
+answer: 5.5
+tol: 0.01
+check: ((840 - 700) / 2) / (700 / (60 - 4 - 1))
+hint: The numerator divides the increase in $SSR$ by the number of restrictions $q$.
+hint: The denominator degrees of freedom are $n - k - 1$, with $k$ counting the regressors of the unrestricted model.
+solution: $F = \frac{(840 - 700)/2}{700/55} = \frac{70}{12.727} = 5.50$. This exceeds the large-sample 5 percent critical value 3.00 for $q = 2$, so the restrictions are rejected.
+
+@practice mc
+prompt: In a regression, the coefficients on two highly correlated regressors each have a t-statistic below 1.96 in absolute value, but the F-test of the hypothesis that both coefficients are zero rejects at 5 percent. Which statement is correct?
+choice*: This is possible: with highly correlated regressors the data may show that the pair matters without separating their individual effects.
+choice: This is impossible: if the F-test rejects, at least one t-statistic must exceed 1.96.
+choice: This means the F-test is wrong, because t-tests are more reliable than F-tests.
+choice: This shows both regressors have exactly zero effect, since neither t-statistic is significant.
+hint: Strong correlation between regressors makes the individual estimates imprecise and negatively correlated.
+solution: The joint test uses the whole covariance matrix of the estimates, whereas each t-test looks at one standard error that is inflated by collinearity. Joint rejection with individually insignificant coefficients is a classic symptom of multicollinearity; it does not mean either effect is zero.
+
+@practice code
+prompt: The functions `solve`, `ols` and `ssr(X, y)` (the sum of squared residuals of the OLS fit; `X` is a list of rows including a leading 1) are supplied. Write `drop_test(X, y, drop)` where `drop` is a list of column indices of `X` (not 0) whose coefficients are hypothesized to be zero. Build the restricted regressor rows by deleting those columns, compute the homoskedasticity-only F-statistic with $q$ = `len(drop)`, and return `(F, reject)`, where `reject` is `True` when `F` exceeds the large-sample 5 percent critical value from the dictionary `CRIT = {1: 3.84, 2: 3.00, 3: 2.60, 4: 2.37, 5: 2.21}`. Raise `ValueError` if `drop` is empty.
+starter:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def ssr(X, y):
+    b = ols(X, y)
+    return sum((yy - sum(bi * xi for bi, xi in zip(b, r))) ** 2
+               for r, yy in zip(X, y))
+
+
+CRIT = {1: 3.84, 2: 3.00, 3: 2.60, 4: 2.37, 5: 2.21}
+
+
+def drop_test(X, y, drop):
+    pass
+```
+tests:
+```python
+a = [2, 5, 3, 8, 6, 9, 4, 7, 10, 1, 12, 11]
+b = [1, 3, 2, 2, 5, 4, 6, 3, 7, 5, 6, 8]
+c = [4, 2, 5, 1, 3, 2, 6, 4, 1, 3, 5, 2]
+y = [7.1, 10.9, 9.0, 15.6, 14.4, 16.5, 14.3, 14.1, 21.9, 8.2, 23.9, 23.2]
+X = [[1, p, q, r] for p, q, r in zip(a, b, c)]
+F, rej = drop_test(X, y, [2, 3])
+assert abs(F - 22.686009) < 1e-5 and rej is True
+F, rej = drop_test(X, y, [3])
+assert abs(F - 2.308741) < 1e-5 and rej is False
+F2, _ = drop_test(X, y, [3, 2])
+assert abs(F2 - 22.686009) < 1e-5
+assert raises(ValueError, drop_test, X, y, [])
+```
+model:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def ssr(X, y):
+    b = ols(X, y)
+    return sum((yy - sum(bi * xi for bi, xi in zip(b, r))) ** 2
+               for r, yy in zip(X, y))
+
+
+CRIT = {1: 3.84, 2: 3.00, 3: 2.60, 4: 2.37, 5: 2.21}
+
+
+def drop_test(X, y, drop):
+    """F-test that the coefficients in columns `drop` are all zero."""
+    if not drop:
+        raise ValueError("no restrictions")
+    n, k_u = len(X), len(X[0])
+    q = len(drop)
+    keep = [j for j in range(k_u) if j not in drop]
+    X_r = [[row[j] for j in keep] for row in X]
+    su, sr = ssr(X, y), ssr(X_r, y)
+    F = ((sr - su) / q) / (su / (n - k_u))
+    return F, F > CRIT[q]
+```
+hint: Keep every column whose index is not in `drop`, then compare the two sums of squared residuals.
+hint: Here $n - k - 1$ equals `n - len(X[0])`, because the column count includes the intercept.
+solution: Dropping columns 2 and 3 tests two restrictions ($F = 22.7$, reject); dropping only column 3 is a single restriction whose F equals the square of its t-statistic ($F = 2.31$, $t \approx 1.52$), so it does not reject. The order of the indices does not matter.
+
+@practice code
+prompt: The functions `solve`, `ols` and `ssr` are supplied. Write `equal_coef_f(x1, x2, y)` that returns the homoskedasticity-only F-statistic for $H_0: \beta_1 = \beta_2$ in the regression of `y` on an intercept, `x1` and `x2`. Use the restricted regression of `y` on an intercept and the single regressor `x1 + x2` (add the two lists elementwise).
+starter:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def ssr(X, y):
+    b = ols(X, y)
+    return sum((yy - sum(bi * xi for bi, xi in zip(b, r))) ** 2
+               for r, yy in zip(X, y))
+
+
+def equal_coef_f(x1, x2, y):
+    pass
+```
+tests:
+```python
+x1 = [1, 2, 3, 4, 5, 6, 7]
+x2 = [2, 1, 4, 3, 6, 5, 8]
+y = [5.2, 4.1, 9.5, 8.0, 12.8, 11.0, 15.4]
+assert abs(equal_coef_f(x1, x2, y) - 13.011659) < 1e-5
+y2 = [4.0, 3.5, 6.0, 5.5, 8.5, 6.5, 11.0]
+assert abs(equal_coef_f(x1, x2, y2) - 6.764198) < 1e-5
+assert abs(equal_coef_f(x2, x1, y2) - equal_coef_f(x1, x2, y2)) < 1e-9
+assert equal_coef_f(x1, x2, y) > 0
+```
+model:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def ssr(X, y):
+    b = ols(X, y)
+    return sum((yy - sum(bi * xi for bi, xi in zip(b, r))) ** 2
+               for r, yy in zip(X, y))
+
+
+def equal_coef_f(x1, x2, y):
+    """F-statistic for H0: beta1 = beta2 (one restriction)."""
+    n = len(y)
+    X_u = [[1, a, b] for a, b in zip(x1, x2)]
+    X_r = [[1, a + b] for a, b in zip(x1, x2)]
+    su, sr = ssr(X_u, y), ssr(X_r, y)
+    return (sr - su) / (su / (n - 3))
+```
+hint: Under the restriction $\beta_1 = \beta_2 = \beta$, the model is $y = \beta_0 + \beta(x_1 + x_2) + u$.
+hint: There is one restriction, so $q = 1$, and the unrestricted model has 3 coefficients.
+solution: The restricted model has one free slope; the unrestricted has two, so $q = 1$ and the denominator has $n - 3$ degrees of freedom. The symmetry test confirms that swapping `x1` and `x2` leaves the restriction, and thus $F$, unchanged. Because $q = 1$, $F$ is also the square of the t-statistic on $\beta_1 - \beta_2$.
+
+@practice code
+prompt: Write `f_rejection_rate(reps, seed, crit)`, a Monte Carlo study of the size of the overall F-test when the null is true. Fix $n = 12$, `x1 = [1, ..., 12]` and `x2 = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8]`. In each of `reps` replications take the next 12 draws `v` from `lcg_uniform(seed, 12 * reps)` (consecutive blocks), set `y_i = (v_i - 0.5) * sqrt(12)` (pure noise with mean 0 and variance 1, unrelated to the regressors), regress `y` on an intercept, `x1` and `x2`, and compute the F-statistic for $H_0$: both slopes are zero (the restricted model has only the mean, so $SSR_r = \sum (y_i - \bar y)^2$). Return the fraction of replications with `F > crit`. The helper `ssr(X, y)` is supplied.
+starter:
+```python
+import math
+
+
+def lcg_uniform(seed, count):
+    x = seed
+    out = []
+    for _ in range(count):
+        x = (1103515245 * x + 12345) % 2 ** 31
+        out.append(x / 2 ** 31)
+    return out
+
+
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ssr(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    b = solve(xtx, xty)
+    return sum((yy - sum(bi * xi for bi, xi in zip(b, r))) ** 2
+               for r, yy in zip(X, y))
+
+
+def f_rejection_rate(reps, seed, crit):
+    pass
+```
+tests:
+```python
+exact = f_rejection_rate(200, 1, 4.26)
+approx = f_rejection_rate(200, 1, 3.00)
+assert 0.01 <= exact <= 0.10
+assert approx >= exact + 0.03
+exact2 = f_rejection_rate(200, 2, 4.26)
+approx2 = f_rejection_rate(200, 2, 3.00)
+assert 0.01 <= exact2 <= 0.10
+assert approx2 >= exact2 + 0.03
+assert f_rejection_rate(30, 5, 4.26) == f_rejection_rate(30, 5, 4.26)
+assert f_rejection_rate(200, 1, 1000.0) == 0.0
+```
+model:
+```python
+import math
+
+
+def lcg_uniform(seed, count):
+    x = seed
+    out = []
+    for _ in range(count):
+        x = (1103515245 * x + 12345) % 2 ** 31
+        out.append(x / 2 ** 31)
+    return out
+
+
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ssr(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    b = solve(xtx, xty)
+    return sum((yy - sum(bi * xi for bi, xi in zip(b, r))) ** 2
+               for r, yy in zip(X, y))
+
+
+def f_rejection_rate(reps, seed, crit):
+    """Share of null simulations in which the overall F exceeds crit."""
+    n = 12
+    x1 = list(range(1, 13))
+    x2 = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8]
+    X = [[1, a, b] for a, b in zip(x1, x2)]
+    u = lcg_uniform(seed, n * reps)
+    rejections = 0
+    for r in range(reps):
+        y = [(v - 0.5) * math.sqrt(12) for v in u[r * n:(r + 1) * n]]
+        ybar = sum(y) / n
+        sr = sum((v - ybar) ** 2 for v in y)
+        su = ssr(X, y)
+        F = ((sr - su) / 2) / (su / (n - 3))
+        if F > crit:
+            rejections += 1
+    return rejections / reps
+```
+hint: The restricted $SSR$ is the total sum of squares of `y` around its mean; the unrestricted one comes from `ssr(X, y)`.
+hint: Here $q = 2$ and the denominator degrees of freedom are $12 - 3 = 9$.
+solution: With only 12 observations the exact 5 percent critical value of $F_{2,9}$ is about 4.26, and using it the null is rejected in roughly 5 percent of runs (within Monte Carlo error). The large-sample value 3.00 rejects noticeably more often, so applying large-sample critical values in tiny samples overstates the evidence. The simulation draws pure noise from a formula we chose, so it says how the test behaves in this setup, not what any real data show.
+
+@quiz ms
+prompt: Which of the following statements about the F-test of a joint hypothesis in a regression are correct? Select all that apply.
+choice*: The F-test can reject the joint null even when no individual t-statistic exceeds 1.96 in absolute value.
+choice*: For a single restriction ($q = 1$), the homoskedasticity-only F-statistic equals the square of the t-statistic.
+choice: A rejection tells us which of the tested coefficients is nonzero.
+choice: The homoskedasticity-only F-statistic remains valid in large samples when the errors are heteroskedastic.
+choice: Running two separate t-tests at the 5 percent level gives a joint test of size exactly 5 percent.
+hint: Think about what the null hypothesis says, and which assumptions the SSR formula uses.
+solution: The first two are correct. A joint rejection says that at least one restriction fails, not which one; the SSR form of $F$ needs homoskedasticity, so a robust version is used otherwise; and two separate tests reject a true joint null with probability above 5 percent.
+
+@quiz num
+prompt: With $n = 80$ observations and $k = 5$ regressors, a regression has $R^2_u = 0.62$. Dropping three regressors for the same dependent variable gives $R^2_r = 0.55$. Compute the homoskedasticity-only F-statistic for the hypothesis that the three coefficients are zero, rounded to two decimal places.
+answer: 4.54
+tol: 0.01
+check: ((0.62 - 0.55) / 3) / ((1 - 0.62) / (80 - 5 - 1))
+hint: Use the $R^2$ form of the statistic with $q = 3$ and $n - k - 1 = 74$.
+solution: $F = \frac{(0.62 - 0.55)/3}{(1 - 0.62)/74} = \frac{0.02333}{0.005135} \approx 4.54$. It exceeds the large-sample 5 percent value 2.60 for $q = 3$, so the three coefficients are jointly significant.
+
+@quiz self
+prompt: A regression of test scores of 100 classrooms (an illustrative data set) on teacher experience and teacher salary gives t-statistics of 1.1 and 0.9 for the two coefficients, and the F-statistic for the hypothesis that both coefficients are zero is 7.2. The two regressors have a correlation of 0.95. (a) What are the null and alternative hypotheses of the F-test, and with what critical value (approximately) would you compare 7.2? (b) How can the individual t-statistics be small while the F-statistic is large? (c) What can and cannot a researcher conclude about the separate effects of experience and salary?
+hint: A 5 percent critical value for $F_{2,\infty}$ is 3.00; for $F_{2,95}$ it is a little above 3.
+solution: (a) $H_0: \beta_{\text{exp}} = \beta_{\text{sal}} = 0$ against the alternative that at least one is nonzero ($q = 2$). The large-sample 5 percent critical value is 3.00 (the exact $F_{2,97}$ value is about 3.09), so $7.2$ rejects. (b) With a correlation of 0.95 the variation in one regressor that is not shared with the other is small, so each coefficient is estimated imprecisely (large standard error) and the two estimates are negatively correlated. Each t-test looks at one coefficient alone, while the F-test uses the joint information that the two regressors together explain scores. (c) The researcher can conclude that experience and salary jointly help explain scores, in this sample and under the regression's assumptions. They cannot say how much credit belongs to each, nor that either alone has a nonzero effect; more data with independent variation or a restriction from theory (for example, combining them in one index) would be needed. None of this is causal without zero conditional mean.
+rubric: States the null and alternative correctly and gives an approximately correct critical value (about 3 for $q = 2$) and the decision.
+rubric: Explains that high correlation inflates individual standard errors and that the F-test uses the joint covariance information.
+rubric: Concludes that joint significance does not apportion the effect between the regressors and does not establish causation.

@@ -1,0 +1,293 @@
+@lesson
+title: The assumptions of the regression model and the properties of OLS
+summary: State the assumptions under which OLS is unbiased, consistent and efficient, prove the central results for one regressor, and check them in simulations.
+objective: State the three least squares assumptions (zero conditional mean, i.i.d. sampling, no large outliers) and the extra assumptions behind the Gauss-Markov theorem.
+objective: Prove that the OLS slope is unbiased and derive its variance under homoskedasticity.
+objective: Explain what goes wrong when the zero conditional mean assumption fails, and why heteroskedasticity breaks the usual standard errors but not unbiasedness.
+objective: Run a Monte Carlo study in plain Python to examine bias and variance of the OLS slope.
+reading: Introduction to Econometrics with R: look up the topics on the least squares assumptions and the sampling distribution of the OLS estimators in the chapter on linear regression with one regressor.
+
+@article
+Lesson 2 computed a line. This lesson asks when that line deserves trust. The population model is $Y_i = \beta_0 + \beta_1 X_i + u_i$, where $\beta_1$ is a population parameter and $\hat\beta_1$ is an estimator: a random variable that changes from sample to sample.
+
+### The least squares assumptions
+
+1. **Zero conditional mean:** $\mathbb{E}[u_i \mid X_i] = 0$. Whatever else determines $Y$, it is unrelated to $X$ on average.
+2. **Random sampling:** the pairs $(X_i, Y_i)$ are independent and identically distributed.
+3. **No large outliers:** $X$ and $Y$ have finite fourth moments, so extreme values are rare.
+
+Add that $X$ is not constant ($S_{XX} > 0$). Under these assumptions $\hat\beta_1$ is unbiased, consistent and approximately normal in large samples (stated without proof; the next lesson uses the normal approximation).
+
+### Unbiasedness
+
+Because $\sum (X_i - \bar X) = 0$, we can write $\hat\beta_1 = \sum (X_i - \bar X) Y_i / S_{XX}$. Substitute $Y_i = \beta_0 + \beta_1 X_i + u_i$ and use $\sum (X_i - \bar X) = 0$ and $\sum (X_i - \bar X) X_i = S_{XX}$:
+$$\hat\beta_1 = \beta_1 + \frac{\sum (X_i - \bar X) u_i}{S_{XX}}.$$
+Condition on $X_1, \dots, X_n$. With i.i.d. sampling, $\mathbb{E}[u_i \mid X_1, \dots, X_n] = \mathbb{E}[u_i \mid X_i] = 0$, so $\mathbb{E}[\hat\beta_1 \mid X] = \beta_1$, and by iterated expectations $\mathbb{E}[\hat\beta_1] = \beta_1$. $\blacksquare$
+
+### The variance and the Gauss-Markov theorem
+
+Add two assumptions: **homoskedasticity**, $\operatorname{Var}(u_i \mid X) = \sigma^2$ for all $i$, and errors uncorrelated across observations (given $X$). From the expression above,
+$$\operatorname{Var}(\hat\beta_1 \mid X) = \frac{\sum (X_i - \bar X)^2 \sigma^2}{S_{XX}^2} = \frac{\sigma^2}{S_{XX}}.$$
+The slope is more precise when the noise $\sigma^2$ is small, when the sample is large, and when $X$ is spread out.
+
+**Gauss-Markov theorem (simple regression).** If $Y_i = \beta_0 + \beta_1 X_i + u_i$ with $\mathbb{E}[u_i \mid X] = 0$, $\operatorname{Var}(u_i \mid X) = \sigma^2$, uncorrelated errors and $S_{XX} > 0$, then among all linear estimators $\sum c_i Y_i$ (with weights depending only on $X$) that are unbiased for $\beta_1$ whatever the values of $\beta_0, \beta_1$, OLS has the smallest conditional variance: it is the best linear unbiased estimator (BLUE).
+
+*Proof.* Unbiasedness for all $(\beta_0, \beta_1)$ requires $\sum c_i = 0$ and $\sum c_i X_i = 1$. Write $c_i = w_i + d_i$ with the OLS weights $w_i = (X_i - \bar X)/S_{XX}$, which satisfy the same two conditions, so $\sum d_i = 0$ and $\sum d_i X_i = 0$. Then $\sum w_i d_i = (\sum X_i d_i - \bar X \sum d_i)/S_{XX} = 0$, and $\operatorname{Var}(\sum c_i Y_i \mid X) = \sigma^2 \sum (w_i + d_i)^2 = \sigma^2 (\sum w_i^2 + \sum d_i^2) \ge \sigma^2/S_{XX}$. $\blacksquare$
+
+Without homoskedasticity OLS stays unbiased, but it is no longer the best linear unbiased estimator and the formula $\sigma^2/S_{XX}$ is wrong; the robust standard errors of lesson 4 fix the second problem. Normal errors are *not* needed for any of this; they matter only for exact small-sample $t$ distributions.
+
+### When assumption 1 fails
+
+Suppose $u_i = \gamma (X_i - \mu_X) + v_i$ with $v_i$ unrelated to $X$: something omitted from the model moves with $X$. Then $\mathbb{E}[u_i \mid X_i] \ne 0$, and $\hat\beta_1 \to_p \beta_1 + \gamma$: OLS estimates the wrong thing, and more data does not help. This is the central threat to causal interpretation. A regression of crop yield on fertilizer across farms, where farmers on better soil use more fertilizer, would overstate the effect of fertilizer.
+
+### Checking the theory by simulation
+
+```python
+import math
+
+
+def lcg_uniform(seed, count):
+    """Pseudo-random numbers in [0, 1) from a linear congruential generator."""
+    x = seed
+    out = []
+    for _ in range(count):
+        x = (1103515245 * x + 12345) % 2 ** 31
+        out.append(x / 2 ** 31)
+    return out
+
+
+def ols_slope(x, y):
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    return sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+
+
+def simulate_slopes(x, beta0, beta1, sigma, reps, seed):
+    """OLS slopes from reps simulated samples with mean-zero, sd-sigma errors."""
+    n = len(x)
+    u = lcg_uniform(seed, n * reps)
+    scale = sigma * math.sqrt(12)       # uniform(0,1) has variance 1/12
+    slopes = []
+    for r in range(reps):
+        e = [(v - 0.5) * scale for v in u[r * n:(r + 1) * n]]
+        y = [beta0 + beta1 * a + ei for a, ei in zip(x, e)]
+        slopes.append(ols_slope(x, y))
+    return slopes
+
+
+s = simulate_slopes(list(range(1, 11)), 2, 0.5, 1, 300, 2024)
+mean = sum(s) / len(s)
+sd = math.sqrt(sum((v - mean) ** 2 for v in s) / (len(s) - 1))
+print(round(mean, 3), round(sd, 3))
+```
+
+This prints `0.494 0.104`: the average slope is close to the true $\beta_1 = 0.5$, and the spread is close to $\sigma/\sqrt{S_{XX}} = 1/\sqrt{82.5} \approx 0.110$. The data are generated by a formula we chose, so this checks the algebra of OLS under assumptions we imposed. It cannot tell us whether a real data set satisfies them.
+
+@example
+title: How the spread of the regressor changes the precision
+problem: In a model with $\sigma^2 = 9$, you can choose the values of $X$: either $X = 2, 4, 6, 8, 10$ or the doubled values $X = 4, 8, 12, 16, 20$. Find the standard deviation of $\hat\beta_1$ for each design, assuming the Gauss-Markov conditions.
+step: For the first design, $\bar X = 6$ and $S_{XX} = 16 + 4 + 0 + 4 + 16 = 40$, so $\operatorname{Var}(\hat\beta_1) = 9/40 = 0.225$ and the standard deviation is $\sqrt{0.225} \approx 0.474$.
+step: Doubling every value of $X$ multiplies each deviation by 2, so $S_{XX}$ becomes $4 \cdot 40 = 160$ and $\operatorname{Var}(\hat\beta_1) = 9/160 = 0.05625$.
+step: The standard deviation is $\sqrt{0.05625} \approx 0.237$, half the original. Spreading the values of the regressor over a wider range makes the slope more precise.
+answer: Standard deviation about 0.474 for the first design and 0.237 for the doubled one.
+
+@example
+title: OLS beats another unbiased estimator
+problem: Under the Gauss-Markov conditions with $\sigma^2 = 1$ and $X = 1, 2, 3, 4, 5$, compare OLS with the "two-point" estimator $\tilde\beta_1 = (Y_5 - Y_1)/(X_5 - X_1)$.
+step: Check that $\tilde\beta_1$ is linear and unbiased: its weights are $-1/4$ on $Y_1$ and $1/4$ on $Y_5$, so $\sum c_i = 0$ and $\sum c_i X_i = (5 - 1)/4 = 1$.
+step: Its variance is $\sigma^2 (1/16 + 1/16) = 0.125$.
+step: The OLS variance is $\sigma^2/S_{XX} = 1/10 = 0.1$.
+step: OLS has the smaller variance, as the theorem says, because it uses all five observations. The two-point estimator is unbiased but wastes information.
+answer: $\operatorname{Var}(\hat\beta_1) = 0.1$ versus $\operatorname{Var}(\tilde\beta_1) = 0.125$.
+
+@mistakes
+- Saying OLS is "unbiased" about a particular estimate: unbiasedness is a property of the estimator over repeated samples, and a single estimate can be far from the truth.
+- Believing homoskedasticity or normal errors are needed for unbiasedness: unbiasedness needs only $\mathbb{E}[u \mid X] = 0$ (and random sampling).
+- Believing a large sample repairs a violation of zero conditional mean: with an omitted variable correlated with $X$, the estimator stays inconsistent however large $n$ is.
+- Reading the Gauss-Markov theorem as "OLS is the best estimator": it is best only among linear unbiased estimators, and only under homoskedasticity.
+
+@practice num
+prompt: Assume the Gauss-Markov conditions with $\sigma = 2$ (so $\sigma^2 = 4$) and regressor values $X = 1, 4, 5, 6, 9$. Find the standard deviation of the OLS slope, $\sqrt{\sigma^2/S_{XX}}$, to three decimal places.
+answer: 0.343
+tol: 0.001
+check: 2 / sqrt(sum((a - 5) ** 2 for a in [1, 4, 5, 6, 9]))
+hint: Compute $\bar X$ and then $S_{XX} = \sum (X_i - \bar X)^2$.
+hint: $S_{XX} = 34$; take the square root of $4/34$.
+solution: $\bar X = 5$, $S_{XX} = 16 + 1 + 0 + 1 + 16 = 34$, so $\operatorname{Var}(\hat\beta_1) = 4/34 \approx 0.1176$ and the standard deviation is about $0.343$.
+
+@practice mc
+prompt: A researcher regresses the crop yield of 200 randomly sampled farms on the amount of irrigation each used. Farmers with naturally fertile land irrigate more, and soil fertility also raises yield but is not in the regression. Which assumption fails, and what is the consequence for OLS?
+choice*: Zero conditional mean fails because fertility is in the error and correlated with irrigation: the slope is biased and inconsistent.
+choice: Homoskedasticity fails: the slope is unbiased but its usual standard error is wrong.
+choice: Random sampling fails: the slope is biased in small samples but consistent.
+choice: Normality of the errors fails: the slope is biased, but the bias disappears in large samples.
+hint: Ask whether the omitted variable is related to the regressor, and what that does to $\mathbb{E}[u \mid X]$.
+solution: Soil fertility is part of the error term $u$, and it is correlated with irrigation, so $\mathbb{E}[u \mid X] \ne 0$. Then $\hat\beta_1$ converges to something different from the causal effect, no matter how large the sample. Heteroskedasticity and non-normality do not bias OLS, and the sampling here is random.
+
+@practice code
+prompt: The function `ols_slope(x, y)` is supplied (OLS with an intercept). Write `mean_slope(x, beta0, beta1, shocks)` where `shocks` is a list of error vectors, each the same length as `x`. For each error vector build `y[i] = beta0 + beta1 * x[i] + e[i]`, compute the OLS slope of `y` on `x`, and return the average of those slopes across the error vectors. For example, with errors `[1, -1]` and `[-1, 1]` on `x = [0, 1]` the average slope is exactly `beta1`.
+starter:
+```python
+def ols_slope(x, y):
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    return sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+
+
+def mean_slope(x, beta0, beta1, shocks):
+    pass
+```
+tests:
+```python
+x = [1, 2, 4, 7]
+sym = [[0.5, -1.0, 2.0, 0.3], [-0.5, 1.0, -2.0, -0.3]]
+assert abs(mean_slope(x, 3.0, 1.25, sym) - 1.25) < 1e-9
+assert abs(mean_slope(x, -1.0, -0.4, sym) - (-0.4)) < 1e-9
+one = [[1.0, 0.0, 0.0, 0.0]]
+assert abs(mean_slope([1, 2, 3, 4], 0.0, 2.0, one) - 1.7) < 1e-9
+asym = [[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 2.0]]
+assert abs(mean_slope([1, 2, 3, 4], 0.0, 2.0, asym) - 2.15) < 1e-9
+```
+model:
+```python
+def ols_slope(x, y):
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    return sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+
+
+def mean_slope(x, beta0, beta1, shocks):
+    """Average OLS slope over a list of error vectors."""
+    slopes = []
+    for e in shocks:
+        y = [beta0 + beta1 * a + ei for a, ei in zip(x, e)]
+        slopes.append(ols_slope(x, y))
+    return sum(slopes) / len(slopes)
+```
+hint: Build one `y` per error vector, call `ols_slope`, and average the results.
+hint: Remember $\hat\beta_1 = \beta_1 + \sum (X_i - \bar X) e_i / S_{XX}$: the slope is linear in the errors.
+solution: Because the slope is linear in the errors, the error vectors $e$ and $-e$ cancel exactly in the average, which is unbiasedness in miniature. The third test has a single error vector, where the slope is off by $(X_1 - \bar X)\cdot 1 / S_{XX} = -1.5/5 = -0.3$. The fourth averages two vectors that do not cancel: the slopes are $1.7$ and $2.6$, so the average, $2.15$, misses the truth. Only in expectation over many draws do errors cancel.
+
+@practice code
+prompt: Under the Gauss-Markov conditions with error variance `sigma2`, the OLS slope has variance $\sigma^2/S_{XX}$. The two-point estimator $(Y_n - Y_1)/(X_n - X_1)$, which uses only the first and last observations of `x` (the list is in the order given; `x[0] != x[-1]`), is also linear and unbiased, with variance $2\sigma^2/(X_n - X_1)^2$. Write `slope_variances(x, sigma2)` that returns the tuple `(var_ols, var_two_point)`. For example, for `x = [1, 3]` and `sigma2 = 1` both variances equal `0.5`.
+starter:
+```python
+def slope_variances(x, sigma2):
+    pass
+```
+tests:
+```python
+v_ols, v_two = slope_variances([1, 2, 3, 4, 5], 1.0)
+assert abs(v_ols - 0.1) < 1e-12 and abs(v_two - 0.125) < 1e-12
+v_ols, v_two = slope_variances([0, 1, 10], 1.0)
+assert abs(v_ols - 0.0164835165) < 1e-9 and abs(v_two - 0.02) < 1e-12
+v_ols, v_two = slope_variances([1, 3], 1.0)
+assert abs(v_ols - 0.5) < 1e-12 and abs(v_two - 0.5) < 1e-12
+v_ols, v_two = slope_variances([2, 5, 6, 9, 13], 4.0)
+assert abs(v_two - 8 / 121) < 1e-12
+assert v_ols < v_two
+```
+model:
+```python
+def slope_variances(x, sigma2):
+    """Variances of the OLS slope and of the two-point slope estimator."""
+    n = len(x)
+    xbar = sum(x) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    return sigma2 / sxx, 2 * sigma2 / (x[-1] - x[0]) ** 2
+```
+hint: Compute $S_{XX}$ about the mean of `x` for the OLS variance.
+hint: The two-point variance uses only the distance between the first and last values of `x`.
+solution: The OLS variance is $\sigma^2/S_{XX}$ and the two-point variance is $2\sigma^2/(X_n - X_1)^2$. The Gauss-Markov theorem guarantees the first is never larger; the last assertion checks it on one data set, and with only two points the two estimators coincide. This is a calculation under assumptions, not a claim about any real data set.
+
+@practice code
+prompt: Write `biased_slope_mean(x, beta1, tilt, reps, seed)`: a Monte Carlo study of OLS when the error is correlated with the regressor. Use the supplied generator `lcg_uniform`. For each of `reps` replications take the next `len(x)` draws `v` from `lcg_uniform(seed, len(x) * reps)` (consecutive blocks), form errors `e_i = (v_i - 0.5) * sqrt(12)` (mean 0, variance 1), and set `y_i = 2 + beta1 * x_i + tilt * (x_i - xbar) + e_i`, where `xbar` is the mean of `x`. Return the average over replications of the OLS slope of `y` on `x`. Write the slope computation yourself. The term with `tilt` makes the total error correlated with `x`.
+starter:
+```python
+import math
+
+
+def lcg_uniform(seed, count):
+    x = seed
+    out = []
+    for _ in range(count):
+        x = (1103515245 * x + 12345) % 2 ** 31
+        out.append(x / 2 ** 31)
+    return out
+
+
+def biased_slope_mean(x, beta1, tilt, reps, seed):
+    pass
+```
+tests:
+```python
+x = list(range(1, 11))
+a = biased_slope_mean(x, 0.5, 0.0, 300, 99)
+b = biased_slope_mean(x, 0.5, 0.6, 300, 99)
+c = biased_slope_mean(x, 0.5, 0.6, 300, 5)
+assert abs(a - 0.5) < 0.03
+assert abs(b - 1.1) < 0.03
+assert abs(c - 1.1) < 0.03
+assert abs((b - a) - 0.6) < 1e-9
+assert biased_slope_mean(x, 0.5, 0.6, 20, 1) == biased_slope_mean(x, 0.5, 0.6, 20, 1)
+```
+model:
+```python
+import math
+
+
+def lcg_uniform(seed, count):
+    x = seed
+    out = []
+    for _ in range(count):
+        x = (1103515245 * x + 12345) % 2 ** 31
+        out.append(x / 2 ** 31)
+    return out
+
+
+def biased_slope_mean(x, beta1, tilt, reps, seed):
+    """Average OLS slope when the error contains tilt * (x - xbar)."""
+    n = len(x)
+    xbar = sum(x) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    u = lcg_uniform(seed, n * reps)
+    total = 0.0
+    for r in range(reps):
+        e = [(v - 0.5) * math.sqrt(12) for v in u[r * n:(r + 1) * n]]
+        y = [2 + beta1 * a + tilt * (a - xbar) + ei for a, ei in zip(x, e)]
+        ybar = sum(y) / n
+        total += sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    return total / reps
+```
+hint: The same draws are used whatever `tilt` is, so the difference between two runs isolates the effect of `tilt`.
+hint: Expect the average slope to be about `beta1 + tilt`, because the extra term in the error adds exactly `tilt` to the slope.
+solution: Since $\sum (X_i - \bar X)\cdot \text{tilt}\,(X_i - \bar X)/S_{XX} = \text{tilt}$, the slope picks up exactly the tilt, and the average over replications of the mean-zero shocks is close to zero, so the mean is close to $\beta_1 + \text{tilt}$ (the assertion on the difference of the two runs holds exactly because both use the same draws). More replications or more data would not remove the gap: that is inconsistency. The simulation illustrates the algebra; it does not tell you whether a real regressor is correlated with its error.
+
+@quiz ms
+prompt: Which of the following does the Gauss-Markov theorem (best linear unbiased estimation of the slope by OLS) require? Select all that apply.
+choice*: The conditional mean of the error given the regressors is zero.
+choice*: The conditional variance of the error is the same for all observations.
+choice*: The errors are uncorrelated across observations, given the regressors.
+choice: The errors are normally distributed.
+choice: The sample is large (at least 100 observations).
+hint: The proof uses only means, variances and covariances of the errors.
+solution: The theorem needs zero conditional mean (for unbiasedness), constant variance and no correlation across observations (so that the variance of a linear combination is $\sigma^2 \sum c_i^2$), plus a non-constant regressor. It needs neither normality nor a large sample: it is an exact finite-sample result.
+
+@quiz num
+prompt: Under the Gauss-Markov conditions with $\sigma^2 = 16$, a researcher observes the regressor at each of the values $1, 2, 3, 4, 5$ exactly twice (so $n = 10$). Find the standard deviation of the OLS slope, to three decimal places.
+answer: 0.894
+tol: 0.001
+check: sqrt(16 / (2 * sum((a - 3) ** 2 for a in range(1, 6))))
+hint: Each value appears twice, so $S_{XX}$ is twice the sum for $1, \dots, 5$.
+solution: For $1, \dots, 5$ the sum of squared deviations from 3 is $4 + 1 + 0 + 1 + 4 = 10$, so with each value twice $S_{XX} = 20$. Then $\operatorname{Var} = 16/20 = 0.8$ and the standard deviation is $\sqrt{0.8} \approx 0.894$.
+
+@quiz self
+prompt: Prove that, in the simple regression model $Y_i = \beta_0 + \beta_1 X_i + u_i$ with $\mathbb{E}[u_i \mid X_1, \dots, X_n] = 0$, $\operatorname{Var}(u_i \mid X) = \sigma^2$, errors uncorrelated across observations given $X$, and $S_{XX} > 0$, the OLS slope satisfies $\operatorname{Var}(\hat\beta_1 \mid X) = \sigma^2 / S_{XX}$. State where each assumption is used, and say what changes if the variance of $u_i$ depends on $X_i$.
+hint: Start from $\hat\beta_1 = \beta_1 + \sum (X_i - \bar X) u_i / S_{XX}$.
+solution: Since $\sum (X_i - \bar X) = 0$, $\hat\beta_1 = \sum (X_i - \bar X) Y_i / S_{XX} = \beta_1 + \sum (X_i - \bar X) u_i / S_{XX}$. Conditional on $X$, the weights $w_i = (X_i - \bar X)/S_{XX}$ are constants and $\beta_1$ is a constant, so $\operatorname{Var}(\hat\beta_1 \mid X) = \operatorname{Var}(\sum w_i u_i \mid X)$. Uncorrelated errors make the covariance terms vanish, leaving $\sum w_i^2 \operatorname{Var}(u_i \mid X)$; homoskedasticity gives $\sigma^2 \sum w_i^2 = \sigma^2 S_{XX}/S_{XX}^2 = \sigma^2/S_{XX}$. $\blacksquare$ (Zero conditional mean is not needed for the variance formula itself, but it is what makes $\hat\beta_1$ centered at $\beta_1$.) If $\operatorname{Var}(u_i \mid X) = \sigma_i^2$ depends on $X_i$, the variance is $\sum w_i^2 \sigma_i^2$, which generally differs from $\sigma^2/S_{XX}$, so the usual standard error is wrong (too small or too large); OLS is still unbiased.
+rubric: Writes $\hat\beta_1 - \beta_1$ as a weighted sum of errors with weights $w_i = (X_i - \bar X)/S_{XX}$ and treats the weights as fixed given $X$.
+rubric: Uses uncorrelated errors to drop cross terms and homoskedasticity to factor out $\sigma^2$, and computes $\sum w_i^2 = 1/S_{XX}$.
+rubric: States that with heteroskedasticity the variance is $\sum w_i^2 \sigma_i^2$, so the usual formula is invalid while unbiasedness survives.

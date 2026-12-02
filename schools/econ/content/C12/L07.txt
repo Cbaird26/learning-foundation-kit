@@ -1,0 +1,282 @@
+@lesson
+title: Distributed lag models and dynamic causal effects
+summary: Estimate a distributed lag model by OLS, read its coefficients as dynamic and cumulative multipliers, and state the exogeneity condition that lets them be read causally.
+objective: Write a distributed lag model, estimate it with correctly aligned lags, and compute dynamic and cumulative multipliers.
+objective: Distinguish past-and-present exogeneity from strict exogeneity and say what each buys.
+objective: Reparametrize the model so that a regression coefficient is the cumulative multiplier.
+objective: Explain why serial correlation of the error makes the usual standard errors unreliable.
+reading: Hanck, Arnold, Gerber and Schmelzer, Introduction to Econometrics with R: the chapter on estimation of dynamic causal effects, the parts on the distributed lag model, dynamic multipliers and exogeneity.
+@article
+A central bank changes its policy rate. Output does not respond all at once: it moves a little at first, more over the next few quarters, and then the effect fades. To describe such a pattern we need a regression in which the effect of $X$ is spread over several periods. That is the **distributed lag model**. In this lesson all series are synthetic lists in time order (element 0 at period 0), and nothing is a statement about a real economy.
+
+### The model and its multipliers
+
+The distributed lag model with $r$ lags is
+$$Y_t = \beta_0 + \beta_1 X_t + \beta_2 X_{t-1} + \cdots + \beta_{r+1} X_{t-r} + u_t.$$
+(The $\beta$'s are regression coefficients; there is no discounting here.) Its coefficients have a causal meaning when $X$ can be thought of as something we could change: the **dynamic causal effect** at horizon $h$ is the expected change in $Y_{t+h}$ when $X_t$ is raised by one unit for one period and everything else is held fixed (for example, in an experiment that randomly assigns $X$). In the model, that **dynamic multiplier** is $\beta_{h+1}$ for $h = 0, 1, \dots, r$, and 0 beyond $r$. The **cumulative multiplier** after $h$ periods, $\beta_1 + \cdots + \beta_{h+1}$, is the effect on $Y_{t+h}$ of a *permanent* one-unit rise in $X$ from period $t$ on, and $\beta_1 + \cdots + \beta_{r+1}$ is the **long-run** effect.
+
+### Estimation and alignment
+
+Estimation is OLS of $Y_t$ on a constant, $X_t$ and its $r$ lags, over the $T - r$ periods $t = r, \dots, T-1$ (the first $r$ periods lack a full set of lags). The regressor row for period $t$ is `[1, x[t], x[t-1], ..., x[t-r]]`.
+
+```python
+def solve(a, b):
+    """Solve a x = b for a square matrix a (list of rows)."""
+    n = len(a)
+    m = [row[:] + [b[i]] for i, row in enumerate(a)]
+    for c in range(n):
+        piv = max(range(c, n), key=lambda i: abs(m[i][c]))
+        m[c], m[piv] = m[piv], m[c]
+        for i in range(n):
+            if i != c:
+                f = m[i][c] / m[c][c]
+                m[i] = [u - f * v for u, v in zip(m[i], m[c])]
+    return [m[i][n] / m[i][i] for i in range(n)]
+
+
+def fit_dl(y, x, r):
+    """OLS coefficients [b0, b1, ..., b_{r+1}] of y_t on x_t, ..., x_{t-r}."""
+    rows = [[1.0] + [x[t - i] for i in range(r + 1)] for t in range(r, len(y))]
+    k = r + 2
+    xtx = [[sum(w[i] * w[j] for w in rows) for j in range(k)] for i in range(k)]
+    xty = [sum(w[i] * y[r + n] for n, w in enumerate(rows)) for i in range(k)]
+    return solve(xtx, xty)
+```
+
+As an illustration, take
+
+```python
+x = [1.0, 0.0, 2.0, 1.0, 0.0, 3.0, 1.0, 2.0, 0.0, 1.0, 2.0, 0.0, 3.0, 1.0, 0.0, 2.0, 1.0, 2.0]
+y = [1.9, 2.4, 2.95, 2.85, 1.8, 3.8, 3.15, 3.8, 2.2, 2.15, 3.22, 2.1, 3.88, 3.1, 2.2, 2.85, 2.72, 3.6]
+```
+
+generated as $Y_t = 1 + 0.8X_t + 0.5X_{t-1} + 0.2X_{t-2} + u_t$ with small supplied errors (the first two values of $y$ are not used because they lack lags). `fit_dl(y, x, 2)` returns about $[1.008,\ 0.842,\ 0.449,\ 0.212]$: close to the truth we built in, with the usual sampling error. The estimated long-run multiplier is about $1.50$, versus the true $1.5$.
+
+### When is it causal? Exogeneity
+
+The coefficients are causal dynamic multipliers only if $X$ is **exogenous** in a suitable sense. Two conditions matter:
+
+- **Past and present exogeneity:** $\mathbb{E}[u_t \mid X_t, X_{t-1}, \dots] = 0$. The error is unrelated to current and past $X$. Under this, with stationarity, OLS consistently estimates the dynamic multipliers.
+- **Strict exogeneity:** $\mathbb{E}[u_t \mid \dots, X_{t+1}, X_t, X_{t-1}, \dots] = 0$, which adds future $X$. It fails if $X_{t+1}$ responds to $Y_t$ (feedback). It is stronger than needed for consistent OLS, but needed for efficient estimators such as generalized least squares.
+
+Neither holds automatically. A policy rate set in response to current economic conditions is correlated with the current shock $u_t$, so even past-and-present exogeneity fails and the coefficients mix the effect of the policy with the reason for the policy. Credible dynamic causal estimates need $X$ to move for reasons unrelated to $u_t$: an experiment, a natural experiment, or an exogenous shock series whose construction one can defend. The model is also a restriction: the true effect may last longer than $r$ periods.
+
+### Cumulative multipliers by reparametrization
+
+Add and subtract to rewrite the regression in terms of changes: $\beta_1X_t + \cdots + \beta_{r+1}X_{t-r} = \beta_1\Delta X_t + (\beta_1 + \beta_2)\Delta X_{t-1} + \cdots + (\beta_1 + \cdots + \beta_r)\Delta X_{t-r+1} + (\beta_1 + \cdots + \beta_{r+1})X_{t-r}$. So in a regression of $Y_t$ on $\Delta X_t, \dots, \Delta X_{t-r+1}$ and $X_{t-r}$ the coefficient on $X_{t-r}$ is exactly the long-run cumulative multiplier, and the same regression delivers the standard error of that sum directly.
+
+### Standard errors
+
+In time series regressions the error $u_t$ is usually serially correlated (a shock to $Y$ today tends to echo tomorrow), and the regressors are persistent too. The usual OLS standard errors then are not valid. Lesson 8 introduces the heteroskedasticity-and-autocorrelation-consistent (HAC) standard errors, which are the standard fix in dynamic regressions.
+
+@example
+title: Dynamic and cumulative multipliers
+problem: A distributed lag model with $r = 3$ has estimated slope coefficients $\hat\beta_1, \dots, \hat\beta_4 = (2.0,\ 1.5,\ 0.9,\ 0.4)$ on $X_t, X_{t-1}, X_{t-2}, X_{t-3}$. Find the effect of a temporary one-unit rise in $X$ at each horizon, and the effect of a permanent rise.
+step: Dynamic multipliers for a one-period rise at $t$: $h = 0$: 2.0; $h = 1$: 1.5; $h = 2$: 0.9; $h = 3$: 0.4; and 0 for $h \ge 4$ because the model has no lags beyond 3.
+step: Cumulative multipliers (a permanent rise from $t$): $2.0$, $2.0 + 1.5 = 3.5$, $3.5 + 0.9 = 4.4$, $4.4 + 0.4 = 4.8$.
+step: The long-run effect is $4.8$ and stays there for $h \ge 3$.
+step: Reading these as causal requires past-and-present exogeneity of $X$, and the zero effect beyond $h = 3$ is an assumption of the model, not a finding.
+answer: Temporary rise: $2.0, 1.5, 0.9, 0.4, 0, \dots$; permanent rise: $2.0, 3.5, 4.4, 4.8, 4.8, \dots$.
+
+@example
+title: Aligning lags and counting observations
+problem: A series $X$ has $T = 10$ observations, periods 0 to 9, and a model has the current value and $r = 3$ lags of $X$. How many regression rows are there, what is the first row, and how many residual degrees of freedom does the regression have?
+step: A row for period $t$ needs $X_t, X_{t-1}, X_{t-2}, X_{t-3}$, so $t \ge 3$. The rows are $t = 3, \dots, 9$: seven rows.
+step: The first row (period 3) is $[1,\ X_3,\ X_2,\ X_1,\ X_0]$, with target $Y_3$.
+step: The regression has five coefficients (the constant and four slopes), so the residual degrees of freedom are $7 - 5 = 2$.
+step: Each added lag costs one observation and one coefficient, which is why long lag lengths need long series.
+answer: 7 rows, the first being $[1, X_3, X_2, X_1, X_0]$, and 2 residual degrees of freedom.
+
+@mistakes
+- Misaligning the lags so that $Y_t$ is paired with $X_{t+1}$ or with a shorter row: the row for period $t$ is $X_t, \dots, X_{t-r}$ and the first $r$ periods are dropped.
+- Reading regression coefficients as causal when $X$ responds to the same shocks as $Y$: dynamic causal effects need an exogenous source of variation in $X$.
+- Reading $\beta_{h+1}$ as the effect of a permanent change: the permanent-change effect is the cumulative sum of the coefficients.
+- Using ordinary standard errors in a time series regression with serially correlated errors.
+
+@practice num
+prompt: A distributed lag model estimated on synthetic data has slope coefficients $(0.60,\ 0.35,\ -0.10,\ 0.25)$ on $X_t, X_{t-1}, X_{t-2}, X_{t-3}$. What is the effect on $Y_{t+2}$ of a permanent one-unit increase in $X$ starting at period $t$ (the cumulative multiplier at horizon 2)? Give it to two decimal places.
+answer: 0.85
+tol: 0.01
+check: 0.60 + 0.35 + (-0.10)
+hint: A permanent change affects $Y_{t+2}$ through $X_{t+2}$, $X_{t+1}$ and $X_t$.
+solution: The effect on $Y_{t+2}$ adds the first three coefficients: $0.60 + 0.35 - 0.10 = 0.85$. The fourth coefficient is not included: it describes the effect of $X$ three periods earlier, so it enters the cumulative effect only from horizon 3 on.
+
+@practice mc
+prompt: In the distributed lag model $Y_t = \beta_0 + \sum_{i=0}^{r}\beta_{i+1}X_{t-i} + u_t$, suppose $X_{t+1}$ is set partly in response to the past shock $u_t$ (feedback from $Y$ to later $X$), but $X_t$ and its past are uncorrelated with $u_t$. What follows?
+choice*: Strict exogeneity fails, but past-and-present exogeneity can still hold, so OLS can still consistently estimate the dynamic multipliers.
+choice: Past-and-present exogeneity fails, so OLS is inconsistent.
+choice: OLS is inconsistent, and the dynamic multipliers cannot be estimated by any method.
+choice: Nothing changes: strict exogeneity is still satisfied.
+hint: Which period's $X$ is correlated with $u_t$: current and past values, or future values?
+solution: The error $u_t$ is related to the future value $X_{t+1}$, which violates strict exogeneity but not the condition that $u_t$ is unrelated to $X_t, X_{t-1}, \dots$. Under past-and-present exogeneity (with stationarity), OLS is consistent for the dynamic multipliers; efficient estimators that rely on strict exogeneity, such as GLS, would be invalid.
+
+@practice code
+prompt: Write `simulate_dl(x, coefs, noise)` that generates synthetic outcomes from a distributed lag model. Here `coefs = [b0, b1, ..., b_{r+1}]` (so $r$ = `len(coefs) - 2`), `x` is a list in time order and `noise` is a list of errors of the same length as `x`. Return the list of $Y_t = b_0 + b_1x_t + b_2x_{t-1} + \dots + b_{r+1}x_{t-r} + \text{noise}_t$ for $t = r, \dots, T-1$ (so the result has `len(x) - r` values and its first entry is for period $r$). For example, with `x = [1, 0, 2, 1, 0]`, `coefs = [0.5, 2.0, 1.0]` and zero noise the result is `[1.5, 4.5, 4.5, 1.5]`.
+starter:
+```python
+def simulate_dl(x, coefs, noise):
+    pass
+```
+tests:
+```python
+z = [0.0] * 5
+out = simulate_dl([1, 0, 2, 1, 0], [0.5, 2.0, 1.0], z)
+assert len(out) == 4
+assert all(abs(a - b) < 1e-9 for a, b in zip(out, [1.5, 4.5, 4.5, 1.5]))
+out2 = simulate_dl([2.0, 1.0, 3.0, 0.0, 2.0], [1.0, 0.5, 0.25, 0.1],
+                   [0.1, 0.2, -0.3, 0.4, 0.5])
+assert len(out2) == 3
+assert all(abs(a - b) < 1e-9 for a, b in zip(out2, [2.65, 2.25, 2.8]))
+# no lags: y_t = b0 + b1 x_t + noise_t for every t
+out3 = simulate_dl([1.0, 2.0, 3.0], [1.0, 2.0], [0.0, 0.5, 0.0])
+assert all(abs(a - b) < 1e-9 for a, b in zip(out3, [3.0, 5.5, 7.0]))
+```
+model:
+```python
+def simulate_dl(x, coefs, noise):
+    """Outcomes y_t for t = r..T-1 from a distributed lag model."""
+    r = len(coefs) - 2
+    return [coefs[0] + sum(coefs[1 + i] * x[t - i] for i in range(r + 1)) + noise[t]
+            for t in range(r, len(x))]
+```
+hint: The lag count is `len(coefs) - 2`; loop over periods from that number to the end.
+hint: For period `t`, the coefficient `coefs[1 + i]` multiplies `x[t - i]`; the noise for period `t` is `noise[t]`.
+solution: The first slope multiplies the current $x$, the second the first lag, and so on. The noise list is aligned with `x`, so period $t$ uses `noise[t]`, and the first $r$ periods produce no output because they lack lags. The tests include a model with no lags, where nothing is dropped.
+
+@practice code
+prompt: Write `impulse_response(coefs, horizon, kind)` for a distributed lag model with `coefs = [b0, b1, ..., b_{r+1}]` (the intercept first, so $r$ = `len(coefs) - 2`). It returns a list of `horizon + 1` numbers: the effect on $Y_{t+h}$ for $h = 0, \dots,$ `horizon` of a one-unit change in $X$ at period $t$. If `kind == "temporary"` the change lasts one period (the effect at $h$ is $b_{h+1}$ for $h \le r$ and 0 beyond); if `kind == "permanent"` it lasts forever (the effect at $h$ is $b_1 + \dots + b_{\min(h, r)+1}$). The intercept never enters.
+starter:
+```python
+def impulse_response(coefs, horizon, kind):
+    pass
+```
+tests:
+```python
+c = [3.0, 1.5, -0.5, 0.25, 0.75]
+t = impulse_response(c, 5, "temporary")
+p = impulse_response(c, 5, "permanent")
+assert all(abs(a - b) < 1e-9 for a, b in zip(t, [1.5, -0.5, 0.25, 0.75, 0.0, 0.0]))
+assert all(abs(a - b) < 1e-9 for a, b in zip(p, [1.5, 1.0, 1.25, 2.0, 2.0, 2.0]))
+assert len(t) == 6 and len(p) == 6
+assert impulse_response(c, 1, "permanent") == [1.5, 1.0]
+assert impulse_response([2.0, 0.7], 2, "temporary") == [0.7, 0.0, 0.0]
+assert impulse_response([2.0, 0.7], 2, "permanent") == [0.7, 0.7, 0.7]
+```
+model:
+```python
+def impulse_response(coefs, horizon, kind):
+    """Dynamic (temporary) or cumulative (permanent) response of Y to X."""
+    slopes = coefs[1:]
+    out = []
+    running = 0.0
+    for h in range(horizon + 1):
+        b = slopes[h] if h < len(slopes) else 0.0
+        running += b
+        out.append(b if kind == "temporary" else running)
+    return out
+```
+hint: The slopes are `coefs[1:]`; beyond the last slope the one-period effect is 0.
+hint: For the permanent case keep a running total of the one-period effects.
+solution: The temporary response is the list of slope coefficients padded with zeros, and the permanent response is its running sum, which stays at the long-run multiplier once the lags are exhausted. The constant `b0` shifts the level of $Y$ but not the effect of a change in $X$, so a solution that includes it fails the tests.
+
+@practice text
+prompt: What does this program print?
+```python
+x = [3, 1, 4, 1, 5]
+r = 2
+rows = [[x[t], x[t - 1], x[t - 2]] for t in range(r, len(x))]
+print(rows)
+```
+answer: [[4, 1, 3], [1, 4, 1], [5, 1, 4]]
+check: run("x = [3, 1, 4, 1, 5]\nr = 2\nrows = [[x[t], x[t - 1], x[t - 2]] for t in range(r, len(x))]\nprint(rows)")
+hint: The loop variable `t` runs over 2, 3 and 4; each row lists the current value and its two lags.
+solution: For $t = 2$ the row is $[x_2, x_1, x_0] = [4, 1, 3]$; for $t = 3$ it is $[x_3, x_2, x_1] = [1, 4, 1]$; for $t = 4$ it is $[x_4, x_3, x_2] = [5, 1, 4]$. With five observations and $r = 2$, the first two observations are lost, leaving three rows.
+
+@quiz num
+prompt: A series has $T = 60$ observations. A distributed lag regression includes a constant, the current value and $r = 4$ lags of $X$. How many residual degrees of freedom does the OLS regression have (observations used minus coefficients)?
+answer: 50
+check: (60 - 4) - (1 + 4 + 1)
+hint: The regression uses periods 4 through 59, and has a constant plus five slope coefficients.
+solution: The usable observations are $60 - 4 = 56$. The coefficients are the constant and slopes on $X_t, X_{t-1}, \dots, X_{t-4}$, six in total, so the residual degrees of freedom are $56 - 6 = 50$.
+
+@quiz code
+prompt: Write `cumulative_multiplier(y, x, r)` that estimates the long-run cumulative multiplier by the reparametrized regression: OLS of $Y_t$ on a constant, $\Delta X_t, \Delta X_{t-1}, \dots, \Delta X_{t-r+1}$ (with $\Delta X_s = X_s - X_{s-1}$) and the level $X_{t-r}$, over periods $t = r, \dots, T-1$. Return the coefficient on $X_{t-r}$, which equals the sum $\beta_1 + \dots + \beta_{r+1}$ of the distributed lag coefficients. For $r = 0$ the regression has just a constant and $X_t$. The helpers `solve` and `ols(rows, targets)` are supplied.
+starter:
+```python
+def solve(a, b):
+    n = len(a)
+    m = [row[:] + [b[i]] for i, row in enumerate(a)]
+    for c in range(n):
+        piv = max(range(c, n), key=lambda i: abs(m[i][c]))
+        m[c], m[piv] = m[piv], m[c]
+        for i in range(n):
+            if i != c:
+                f = m[i][c] / m[c][c]
+                m[i] = [u - f * v for u, v in zip(m[i], m[c])]
+    return [m[i][n] / m[i][i] for i in range(n)]
+
+
+def ols(rows, targets):
+    """OLS coefficients for regressor rows and targets (supplied)."""
+    k = len(rows[0])
+    xtx = [[sum(w[i] * w[j] for w in rows) for j in range(k)] for i in range(k)]
+    xty = [sum(w[i] * v for w, v in zip(rows, targets)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def cumulative_multiplier(y, x, r):
+    pass
+```
+tests:
+```python
+x = [2.0, 1.0, 3.0, 0.0, 2.0, 4.0, 1.0, 0.0, 3.0, 2.0, 1.0, 5.0, 2.0, 1.0]
+y = [4.1, 3.9, 6.2, 2.5, 5.0, 8.1, 4.3, 2.2, 6.9, 5.2, 3.4, 9.7, 5.1, 3.6]
+assert abs(cumulative_multiplier(y, x, 1) - 1.513159167876151) < 1e-8
+assert abs(cumulative_multiplier(y, x, 2) - 1.40267175572519) < 1e-8
+assert abs(cumulative_multiplier(y, x, 0) - 1.4413793103448267) < 1e-8
+# with r = 2 the answer is the sum of the three slopes of the level regression
+assert abs(cumulative_multiplier(y, x, 2) - (1.4337322054879298 + 0.027099236641220506
+                                           - 0.05815968640396184)) < 1e-8
+```
+model:
+```python
+def solve(a, b):
+    n = len(a)
+    m = [row[:] + [b[i]] for i, row in enumerate(a)]
+    for c in range(n):
+        piv = max(range(c, n), key=lambda i: abs(m[i][c]))
+        m[c], m[piv] = m[piv], m[c]
+        for i in range(n):
+            if i != c:
+                f = m[i][c] / m[c][c]
+                m[i] = [u - f * v for u, v in zip(m[i], m[c])]
+    return [m[i][n] / m[i][i] for i in range(n)]
+
+
+def ols(rows, targets):
+    """OLS coefficients for regressor rows and targets (supplied)."""
+    k = len(rows[0])
+    xtx = [[sum(w[i] * w[j] for w in rows) for j in range(k)] for i in range(k)]
+    xty = [sum(w[i] * v for w, v in zip(rows, targets)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def cumulative_multiplier(y, x, r):
+    """Coefficient on x[t - r] in the regression with differences of x."""
+    rows = [[1.0] + [x[t - i] - x[t - i - 1] for i in range(r)] + [x[t - r]]
+            for t in range(r, len(y))]
+    return ols(rows, y[r:])[-1]
+```
+hint: For period $t$, the differences are $x_{t-i} - x_{t-i-1}$ for $i = 0, \dots, r-1$, followed by the level $x_{t-r}$.
+hint: The cumulative multiplier is the last coefficient in the list returned by `ols`.
+solution: Substituting $X_{t-i} = X_{t-r} + \sum$ of later differences turns the level regression into one whose last coefficient is the sum of all the distributed-lag slopes; the fitted values are identical, so the coefficient equals the sum of the level-regression slopes exactly, as the last test shows. The practical advantage is that the standard error of the cumulative multiplier comes directly from the regression output.
+
+@quiz ms
+prompt: Which of these situations are consistent with OLS consistently estimating the dynamic multipliers in a distributed lag model (assuming stationarity)? Select all that apply.
+choice*: $X_t$ is a randomly assigned dose in each period, independent of all past and future errors.
+choice*: Future values of $X$ respond to the current error $u_t$, but $X_t$ and its past are uncorrelated with $u_t$.
+choice*: The error $u_t$ is serially correlated, but is uncorrelated with $X_t, X_{t-1}, \dots$.
+choice: $X_t$ is set in the same period in response to the current error $u_t$.
+choice: An unobserved variable that moves $Y_t$ is correlated with $X_t$ and is part of $u_t$.
+hint: The condition is that the error is unrelated to current and past $X$; serial correlation of the error is a separate issue.
+solution: Random assignment satisfies exogeneity. Feedback from the current error to future $X$ breaks strict but not past-and-present exogeneity. Serial correlation of the error leaves OLS consistent (the standard errors need correcting). If $X_t$ responds to $u_t$, or an omitted variable in $u_t$ correlates with $X_t$, the error is correlated with the regressor and OLS is inconsistent for the causal multipliers.

@@ -1,0 +1,325 @@
+@lesson
+title: Instrumental variables regression
+summary: Estimate a causal coefficient when the regressor is endogenous, using an instrument and two-stage least squares, and judge the instrument's strength and validity.
+objective: State the two instrument conditions (relevance and exogeneity), derive the IV estimator for one regressor and one instrument, and show that it equals two-stage least squares.
+objective: Compute 2SLS as two regressions in plain Python, and explain why the second-stage standard errors printed by an ordinary regression are wrong and how to correct them.
+objective: Compute the first-stage F-statistic, apply the rule of thumb for weak instruments, and explain what weak instruments do.
+objective: Explain what a valid instrument can and cannot identify, and why instrument validity is an argument, not a test result.
+reading: Introduction to Econometrics with R: look up the chapter on instrumental variables regression (the IV estimator with a single regressor and a single instrument, general IV regression, and the checks for weak and invalid instruments).
+
+@article
+Suppose we regress wages on schooling, but people with more ability both study longer and earn more, and ability is unobserved. Then schooling is correlated with the error term, $\mathbb{E}[u \mid X] \ne 0$, and OLS is biased and inconsistent. If we can find a variable that moves schooling for reasons unrelated to ability, we can use only that part of the variation. Such a variable is an **instrument**. The idea goes back to Philip Wright (1928), who used it to estimate supply and demand elasticities.
+
+### The two conditions
+
+In $Y = \beta_0 + \beta_1 X + u$ with $\operatorname{Cov}(X, u) \ne 0$, a variable $Z$ is a valid instrument if
+
+1. **Relevance:** $\operatorname{Cov}(Z, X) \ne 0$. The instrument moves $X$.
+2. **Exogeneity:** $\operatorname{Cov}(Z, u) = 0$. The instrument is unrelated to the omitted factors in $u$, and (because $u$ contains everything else that affects $Y$) it affects $Y$ only through $X$.
+
+Take the covariance of both sides of the model with $Z$: $\operatorname{Cov}(Z, Y) = \beta_1 \operatorname{Cov}(Z, X) + \operatorname{Cov}(Z, u)$. Exogeneity kills the last term, and relevance lets us divide:
+$$\beta_1 = \frac{\operatorname{Cov}(Z, Y)}{\operatorname{Cov}(Z, X)}, \qquad \hat\beta_1^{IV} = \frac{S_{ZY}}{S_{ZX}}.$$
+By the law of large numbers $\hat\beta_1^{IV} \to_p \beta_1$ under these conditions. In words, it is the **reduced-form** effect of $Z$ on $Y$ divided by the **first-stage** effect of $Z$ on $X$. With a binary instrument this is the Wald estimator: the difference in mean $Y$ between the two instrument groups divided by the difference in mean $X$.
+
+### Two-stage least squares
+
+With one regressor and one instrument, **2SLS** can be run as two regressions. *Stage 1:* regress $X$ on $Z$ (with intercept) and keep the fitted values $\hat X_i = \hat\pi_0 + \hat\pi_1 Z_i$. *Stage 2:* regress $Y$ on $\hat X$. The slope of stage 2 equals the IV estimator: since $\hat X_i - \bar{\hat X} = \hat\pi_1 (Z_i - \bar Z)$ with $\hat\pi_1 = S_{ZX}/S_{ZZ}$, the second-stage slope is $\sum (\hat X_i - \bar{\hat X})(Y_i - \bar Y)/\sum (\hat X_i - \bar{\hat X})^2 = \hat\pi_1 S_{ZY}/(\hat\pi_1^2 S_{ZZ}) = S_{ZY}/S_{ZX}$. $\blacksquare$ With controls and several instruments, 2SLS regresses $X$ on all exogenous variables (controls and instruments) in stage 1 and uses the fitted values together with the controls in stage 2.
+
+**Standard errors.** Running stage 2 by OLS gives the right coefficient but the wrong standard error. The structural error is $u_i = Y_i - \beta_0 - \beta_1 X_i$, which uses the actual $X_i$; stage 2 computes residuals $Y_i - b_0 - b_1\hat X_i$, which also contain the first-stage noise $b_1(X_i - \hat X_i)$, so the estimate of $\sigma_u^2$ is wrong. The correct homoskedasticity-only variance is $\hat\sigma_u^2 / \sum(\hat X_i - \bar{\hat X})^2$ with $\hat\sigma_u^2 = \frac{1}{n-2}\sum (Y_i - b_0 - b_1 X_i)^2$, using the actual $X$ in the residuals. Software's IV commands do this automatically; a robust version replaces the variance by $\frac{n}{n-2}\sum (Z_i - \bar Z)^2 \hat u_i^2 / S_{ZX}^2$.
+
+```python
+import math
+
+
+def ols_simple(x, y):
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    slope = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    return ybar - slope * xbar, slope
+
+
+def tsls_simple(z, x, y):
+    """2SLS slope with the naive and the corrected second-stage SEs."""
+    n = len(x)
+    c0, c1 = ols_simple(z, x)                      # stage 1
+    xhat = [c0 + c1 * a for a in z]
+    b0, b1 = ols_simple(xhat, y)                   # stage 2
+    xh_bar = sum(xhat) / n
+    sxx_hat = sum((h - xh_bar) ** 2 for h in xhat)
+    naive = [yy - b0 - b1 * h for yy, h in zip(y, xhat)]   # uses xhat: wrong
+    right = [yy - b0 - b1 * xx for yy, xx in zip(y, x)]    # uses actual x
+    se_naive = math.sqrt(sum(r * r for r in naive) / (n - 2) / sxx_hat)
+    se_right = math.sqrt(sum(r * r for r in right) / (n - 2) / sxx_hat)
+    return b1, se_naive, se_right
+
+
+z = [0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2]
+x = [10.7, 11.1, 14.1, 9.2, 12.0, 12.8, 10.6, 11.0, 13.0, 9.7, 11.9, 13.2]
+y = [7.9, 7.0, 10.0, 5.9, 8.6, 8.1, 8.2, 6.9, 8.4, 6.6, 8.5, 8.5]
+print(round(ols_simple(x, y)[1], 3))
+print([round(v, 3) for v in tsls_simple(z, x, y)])
+```
+
+These data were generated from a formula we chose: $X = 10 + 1.5Z + a + $ noise and $Y = 2 + 0.5X + a + $ noise, where $a$ is an "ability" term that the researcher does not see, so the true slope is 0.5. The program prints `0.645` for OLS (biased upward by the omitted $a$) and `[0.496, 0.201, 0.138]`: the 2SLS slope is close to 0.5, and the naive second-stage standard error (0.201) differs from the correct one (0.138). A real study cannot check a result against a known truth, which is why the identifying assumptions must be argued. In R, `ivreg(y ~ x | z)` from the `AER` package, and in Stata, `ivregress 2sls y (x = z), vce(robust)`.
+
+```text
+library(AER)
+summary(ivreg(y ~ x | z), vcov = sandwich, diagnostics = TRUE)   # R
+ivregress 2sls y (x = z), vce(robust)                           // Stata
+estat firststage                                                // Stata: first-stage F
+```
+
+### Weak instruments
+
+If $\operatorname{Cov}(Z, X)$ is small, the instrument is **weak**. Then $\hat\beta^{IV} = \beta_1 + S_{Zu}/S_{ZX}$ has a tiny denominator, so even a tiny sample correlation between $Z$ and $u$ is magnified: 2SLS is biased in finite samples toward the OLS estimate, its distribution is far from normal, and the usual standard errors and confidence intervals are unreliable. The standard diagnostic is the **first-stage F-statistic** on the excluded instruments (with one instrument, the square of the first-stage t-statistic). A common rule of thumb, from the work of Staiger and Stock (1997) and later Stock and Yogo (2005), is that $F$ below about 10 signals a weak instrument; it is a rough guide, not a guarantee. In the data above the first-stage slope is 1.6125 and $F \approx 60$.
+
+### What an instrument identifies, and the evidence
+
+Exogeneity cannot be tested when there is exactly one instrument for one endogenous regressor; with more instruments than endogenous regressors an overidentification test checks whether the instruments agree with each other, but cannot rule out that all are invalid in the same way. When the effect of $X$ differs across people, IV identifies a **local average treatment effect**, an average over those whose $X$ is moved by the instrument (Imbens and Angrist, 1994), which may differ from the average effect in the population. A well-known application is Angrist and Krueger's (1991) use of quarter of birth, which interacts with compulsory schooling laws, as an instrument for years of schooling. Their IV estimates of the return to schooling were of similar magnitude to OLS estimates, but later work argued that the instruments were weak when many were used and that quarter of birth might not be exogenous. The study is a standard case for learning how instruments are assessed, not a settled value for the return to schooling.
+
+@example
+title: The Wald estimator by hand
+problem: Six people (illustrative) have a binary instrument $Z = 0, 0, 0, 1, 1, 1$, an endogenous regressor $X = 10, 12, 11, 13, 15, 14$ and an outcome $Y = 20, 24, 21, 24, 28, 26$. Compute the IV estimate of the slope of $Y$ on $X$.
+step: Group means of $X$: $\bar X_0 = 33/3 = 11$ and $\bar X_1 = 42/3 = 14$, so the first-stage difference is $3$.
+step: Group means of $Y$: $\bar Y_0 = 65/3 \approx 21.667$ and $\bar Y_1 = 78/3 = 26$, so the reduced-form difference is $4.333$.
+step: The Wald (IV) estimate is $\hat\beta_1^{IV} = 4.333/3 \approx 1.444$.
+step: Check with covariances: $S_{ZX} = 4.5\,$ and $S_{ZY} = 6.5$ (sums of cross-products about the means), and $6.5/4.5 = 1.444$, the same.
+answer: $\hat\beta_1^{IV} = 13/9 \approx 1.444$.
+
+@example
+title: First stage, reduced form and instrument strength
+problem: With one instrument, the first-stage regression gives $\hat\pi_1 = 0.8$ with a standard error of $0.2$, and the reduced-form regression of $Y$ on $Z$ gives $\hat\gamma_1 = 0.6$. Compute the IV estimate and the first-stage F-statistic, and say what would change if the first stage were $0.1$ with a standard error of $0.08$. (Illustrative.)
+step: The IV estimate is the reduced form divided by the first stage: $0.6/0.8 = 0.75$.
+step: The first-stage $t$-statistic is $0.8/0.2 = 4$, so $F = t^2 = 16$, above the rule-of-thumb value 10.
+step: If instead $\hat\pi_1 = 0.1$ with standard error $0.08$, then $t = 1.25$ and $F = 1.56$, far below 10: the instrument is weak. The IV estimate would be $0.6/0.1 = 6$, enormously sensitive to small changes in the first stage.
+step: A strong first stage does not validate exogeneity: $F$ speaks to relevance only.
+answer: $\hat\beta^{IV} = 0.75$ with $F = 16$; with the weak first stage $F \approx 1.56$ and the estimate $6$ would not be trustworthy.
+
+@mistakes
+- Using the standard errors printed by the second-stage regression: the coefficient is right but the standard error is not, because the residuals use fitted values of $X$; use an IV routine or compute residuals with the actual $X$.
+- Believing a high first-stage $F$ shows the instrument is valid: it shows relevance only, and exogeneity cannot be established by the first stage.
+- Treating a weak instrument as harmless because the estimator is consistent: with a weak instrument, finite-sample bias toward OLS and unreliable confidence intervals can be severe.
+- Reading an IV estimate as the average effect for everyone: with heterogeneous effects it describes people whose $X$ responds to the instrument.
+
+@practice num
+prompt: The reduced-form regression of an outcome $Y$ on a binary instrument $Z$ has slope $0.9$, and the first-stage regression of the regressor $X$ on $Z$ has slope $0.6$. What is the IV estimate of the effect of $X$ on $Y$? Give a decimal.
+answer: 1.5
+tol: 0.001
+check: 0.9 / 0.6
+hint: The IV estimate is the ratio of two regression slopes.
+solution: $\hat\beta^{IV} = \text{reduced form}/\text{first stage} = 0.9/0.6 = 1.5$. This is valid if $Z$ is relevant (first stage not zero) and exogenous.
+
+@practice mc
+prompt: A researcher uses the last digit of each person's phone number as an instrument for years of schooling in a wage regression. Which assessment is most accurate?
+choice*: The instrument is plausibly exogenous but almost certainly irrelevant, so the IV estimate would be extremely imprecise and unreliable.
+choice: The instrument is relevant but not exogenous, because phone numbers are assigned by wage level.
+choice: The instrument is both relevant and exogenous, so the IV estimate is credible.
+choice: Instruments are not needed here because OLS is unbiased whenever the regressor is observed.
+hint: Check each of the two conditions separately: does the digit move schooling, and is it related to wage determinants?
+solution: A phone-number digit is unrelated to unobserved ability (exogeneity is plausible) but also unrelated to schooling (relevance fails): the first-stage F would be near zero, and the IV estimate would be dominated by noise. Exogeneity alone does not make an instrument useful.
+
+@practice code
+prompt: The function `ols_simple(x, y)` (returning `(intercept, slope)`) is supplied. Write `first_stage_f(z, x)` that returns the first-stage F-statistic for a single instrument: regress `x` on an intercept and `z`, compute the homoskedasticity-only t-statistic of the slope, $\hat\pi_1/\operatorname{SE}(\hat\pi_1)$, where $\operatorname{SE} = \sqrt{\hat\sigma^2/S_{ZZ}}$ with $\hat\sigma^2 = SSR/(n - 2)$, and return its square.
+starter:
+```python
+def ols_simple(x, y):
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    slope = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    return ybar - slope * xbar, slope
+
+
+def first_stage_f(z, x):
+    pass
+```
+tests:
+```python
+z = [0, 0, 1, 1, 1, 0, 1, 0, 1, 0]
+x = [3, 4, 6, 5, 7, 2, 6, 3, 8, 5]
+assert abs(first_stage_f(z, x) - 17.3076923) < 1e-6
+z2 = [1, 2, 3, 4, 5, 6, 7, 8]
+x2 = [5, 3, 6, 4, 5, 7, 4, 6]
+assert abs(first_stage_f(z2, x2) - 0.8727273) < 1e-6
+assert first_stage_f(z, x) > 10 > first_stage_f(z2, x2)
+assert abs(first_stage_f(z, [2 * a for a in x]) - first_stage_f(z, x)) < 1e-9
+```
+model:
+```python
+def ols_simple(x, y):
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    slope = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    return ybar - slope * xbar, slope
+
+
+def first_stage_f(z, x):
+    """F-statistic (squared t) of the instrument in the first stage."""
+    n = len(z)
+    c0, c1 = ols_simple(z, x)
+    zbar = sum(z) / n
+    szz = sum((a - zbar) ** 2 for a in z)
+    ssr = sum((b - c0 - c1 * a) ** 2 for a, b in zip(z, x))
+    se = (ssr / (n - 2) / szz) ** 0.5
+    return (c1 / se) ** 2
+```
+hint: Fit the first stage, compute its residual sum of squares, and divide by $n - 2$.
+hint: The F-statistic for one excluded instrument is the square of the t-statistic on that instrument.
+solution: The t-statistic of a slope is its estimate divided by $\sqrt{\hat\sigma^2/S_{ZZ}}$, and the F-statistic is its square. The first data set has a strong instrument ($F \approx 17.3$), the second a weak one ($F \approx 0.87$). Rescaling $x$ rescales the slope and its standard error together, so $F$ is unchanged, which the last test checks.
+
+@practice code
+prompt: Write `iv_robust_se(z, x, y)` that returns the heteroskedasticity-robust standard error of the IV slope for one regressor and one instrument. First compute $\hat\beta^{IV} = S_{ZY}/S_{ZX}$ and $\hat\beta_0 = \bar y - \hat\beta^{IV}\bar x$, then the residuals $\hat u_i = y_i - \hat\beta_0 - \hat\beta^{IV}x_i$ (with the actual $x$), and return $\sqrt{\frac{n}{n-2}\sum (z_i - \bar z)^2\hat u_i^2}\,/\,|S_{ZX}|$, where $S_{ZX} = \sum (z_i - \bar z)(x_i - \bar x)$.
+starter:
+```python
+def iv_robust_se(z, x, y):
+    pass
+```
+tests:
+```python
+z = [1, 2, 3, 4, 5, 6, 7, 8]
+x = [2.0, 2.6, 3.9, 4.1, 5.2, 5.0, 6.8, 7.1]
+y = [3.1, 3.0, 5.2, 5.1, 7.4, 6.0, 8.9, 9.5]
+assert abs(iv_robust_se(z, x, y) - 0.0837391) < 1e-6
+z = [0, 0, 0, 1, 1, 1]
+x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+y = [2.0, 4.0, 6.0, 8.0, 10.0, 12.0]
+assert abs(iv_robust_se(z, x, y)) < 1e-12
+z = [1, 2, 3, 4, 5, 6, 7, 8]
+x = [2.0, 2.6, 3.9, 4.1, 5.2, 5.0, 6.8, 7.1]
+y = [3.1, 3.0, 5.2, 5.1, 7.4, 6.0, 8.9, 9.5]
+assert abs(iv_robust_se(z, x, [2 * v for v in y]) - 0.1674782) < 1e-6
+```
+model:
+```python
+def iv_robust_se(z, x, y):
+    """Robust (HC1) standard error of the single-instrument IV slope."""
+    n = len(z)
+    zbar, xbar, ybar = sum(z) / n, sum(x) / n, sum(y) / n
+    szx = sum((a - zbar) * (b - xbar) for a, b in zip(z, x))
+    szy = sum((a - zbar) * (b - ybar) for a, b in zip(z, y))
+    b1 = szy / szx
+    b0 = ybar - b1 * xbar
+    meat = sum((a - zbar) ** 2 * (c - b0 - b1 * b) ** 2
+               for a, b, c in zip(z, x, y))
+    return (n / (n - 2) * meat) ** 0.5 / abs(szx)
+```
+hint: The slope is $S_{ZY}/S_{ZX}$; the intercept makes the line pass through the means.
+hint: Weight each squared residual by $(z_i - \bar z)^2$ before summing, and divide by the absolute value of $S_{ZX}$.
+solution: The robust variance replaces the unknown error variances with squared residuals computed from the actual $x$, with weights from the instrument. The second test is a perfect fit ($y = 2x$), so all residuals vanish and so does the standard error. Compare with OLS: the robust formula of lesson 4 has $x$ in the weights; here the weights use $z$ and the denominator is $S_{ZX}$ instead of $S_{XX}$.
+
+@practice code
+prompt: The functions `solve` and `ols` (OLS coefficients for rows of regressors that start with a 1) are supplied. Write `tsls(y, x, exog, inst)` for 2SLS with controls: `exog` is a list of rows of exogenous regressors including the leading 1 (and any controls), `inst` is a list of rows of excluded instruments (one or more values per observation), and `x` is the endogenous regressor. Stage 1 regresses `x` on the columns of `exog` and `inst` together; stage 2 regresses `y` on `exog` and the stage-1 fitted values. Return the list of stage-2 coefficients, with the coefficient on the endogenous regressor last.
+starter:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    out = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        out[i] = (M[i][n] - sum(M[i][j] * out[j] for j in range(i + 1, n))) / M[i][i]
+    return out
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def tsls(y, x, exog, inst):
+    pass
+```
+tests:
+```python
+z1 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+z2 = [0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0]
+w = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8]
+x = [4.3, 4.6, 6.6, 6.3, 9.2, 11.1, 9.2, 11.3, 11.9, 12.1, 14.0, 15.4]
+y = [4.91, 4.25, 7.35, 5.58, 9.34, 11.47, 8.31, 10.18, 10.96, 9.97, 12.3, 13.91]
+exog = [[1, ww] for ww in w]
+inst = [[a, b] for a, b in zip(z1, z2)]
+b = tsls(y, x, exog, inst)
+assert len(b) == 3
+assert abs(b[0] - 1.2281172) < 1e-5
+assert abs(b[1] - 0.3330672) < 1e-5
+assert abs(b[2] - 0.6592509) < 1e-5
+b = tsls(y, x, [[1] for _ in y], [[a] for a in z1])
+n = len(y)
+zbar, xbar, ybar = sum(z1) / n, sum(x) / n, sum(y) / n
+iv = (sum((a - zbar) * (c - ybar) for a, c in zip(z1, y))
+      / sum((a - zbar) * (c - xbar) for a, c in zip(z1, x)))
+assert abs(b[1] - iv) < 1e-9 and abs(b[1] - 0.7782781) < 1e-6
+```
+model:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    out = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        out[i] = (M[i][n] - sum(M[i][j] * out[j] for j in range(i + 1, n))) / M[i][i]
+    return out
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def tsls(y, x, exog, inst):
+    """Two-stage least squares; the endogenous coefficient comes last."""
+    Z = [e + i for e, i in zip(exog, inst)]
+    pi = ols(Z, x)
+    xhat = [sum(p * v for p, v in zip(pi, row)) for row in Z]
+    X2 = [e + [h] for e, h in zip(exog, xhat)]
+    return ols(X2, y)
+```
+hint: Stage 1 uses the exogenous columns and the instrument columns together; join each pair of rows with `+`.
+hint: Stage 2 appends the fitted value as the last entry of each exogenous row.
+solution: The first test has a control and two instruments for one endogenous regressor; the second has only the intercept and one instrument, where 2SLS must equal the covariance ratio $S_{ZY}/S_{ZX}$. The coefficient estimates from this two-step procedure are the 2SLS estimates, but their standard errors would still need the correction described in the article.
+
+@quiz ms
+prompt: Which conditions must a variable $Z$ satisfy to be a valid instrument for an endogenous regressor $X$ in $Y = \beta_0 + \beta_1 X + u$? Select all that apply.
+choice*: $Z$ is correlated with $X$ (relevance).
+choice*: $Z$ is uncorrelated with the error term $u$ (exogeneity), so it affects $Y$ only through $X$.
+choice: $Z$ is uncorrelated with $X$.
+choice: $X$ is uncorrelated with $u$.
+choice: The first-stage $R^2$ is above 0.5.
+hint: If $X$ were uncorrelated with $u$, OLS would be consistent and no instrument would be needed.
+solution: An instrument must move $X$ and be unrelated to the error. It must be correlated with $X$, not uncorrelated; the problem it solves is that $X$ is correlated with $u$; and no particular $R^2$ is required (the usual diagnostic is the first-stage F-statistic on the instruments).
+
+@quiz num
+prompt: In the first-stage regression of the endogenous regressor on a single instrument, the instrument's coefficient has a t-statistic of 2.5. What is the first-stage F-statistic, as a decimal?
+answer: 6.25
+tol: 0.001
+check: 2.5 ** 2
+hint: With one excluded instrument, the F-statistic is the square of the t-statistic.
+solution: $F = t^2 = 6.25$, below the rule-of-thumb value of 10, so the instrument is weak by that standard and 2SLS estimates and confidence intervals based on it should be treated with caution.
+
+@quiz self
+prompt: A researcher proposes to estimate the effect of years of schooling on wages using the distance from a person's childhood home to the nearest college as an instrument for schooling (an illustrative proposal, not a claim about any particular data set). (a) State the two conditions the instrument must satisfy in this application. (b) Give one argument that each condition holds and one argument that it might fail. (c) Describe what the researcher should report to let readers judge the instrument, and what the estimate would represent if returns to schooling differ across people. (d) The researcher runs the second stage by OLS and reports its standard errors. What is wrong?
+hint: Think about who lives near colleges, and about what else distance might affect.
+solution: (a) Relevance: distance is correlated with schooling (conditional on any controls). Exogeneity: distance is uncorrelated with the unobserved determinants of wages (ability, family background, local labor market conditions), so it affects wages only through schooling. (b) Relevance holds if proximity lowers the cost of attending college, so people who grew up farther away complete less schooling, which can be checked in the first stage; it fails if distance barely changes schooling choices. Exogeneity holds if families do not choose where to live based on their children's prospects; it may fail because families that value education may settle near colleges, because college towns have different labor markets and income levels, or because distance proxies for urban versus rural origin, each of which affects wages directly. Controls for region, family background and local conditions can reduce but not eliminate these concerns. (c) Report the first-stage coefficient and F-statistic, the reduced-form effect of distance on wages, the OLS estimate for comparison, results with and without controls, and an explicit argument for exogeneity; if returns differ across people, the estimate describes the effect for those whose schooling changes because of distance (a local average treatment effect), which may differ from the average effect for the population. (d) The coefficient is right but the standard errors are not, because stage 2 computes residuals from the fitted values of schooling rather than from actual schooling; the correct standard errors use the actual regressor in the residuals (and robust or cluster-robust versions when needed).
+rubric: States relevance and exogeneity precisely for this application, including that distance must affect wages only through schooling.
+rubric: Gives balanced arguments for and against each condition, with specific examples, and does not claim the instrument is proved valid.
+rubric: Lists what to report (first stage and F, reduced form, OLS comparison, robustness) and explains the local interpretation under heterogeneous effects.
+rubric: Identifies the standard-error problem in running stage 2 by OLS and the correction.

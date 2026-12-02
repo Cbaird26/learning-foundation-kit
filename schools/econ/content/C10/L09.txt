@@ -1,0 +1,288 @@
+@lesson
+title: Binary dependent variables: linear probability, probit and logit
+summary: Model a yes-or-no outcome with the linear probability model, probit and logit, and compute predicted probabilities, marginal effects and odds ratios.
+objective: Interpret a linear probability model and explain its two weaknesses: fitted probabilities outside $[0, 1]$ and built-in heteroskedasticity.
+objective: Write the probit and logit models, and compute predicted probabilities and the log-likelihood in plain Python.
+objective: Compute and interpret marginal effects (at a point and averaged over the sample) and logit odds ratios.
+objective: Explain why probit and logit coefficients cannot be compared directly with linear probability coefficients.
+reading: Introduction to Econometrics with R: look up the chapter on regression with a binary dependent variable (the linear probability model, probit and logit regression).
+
+@article
+Many economic outcomes are yes-or-no: employed or not, defaults on a loan or not, buys a product or not. Let $Y \in \{0, 1\}$. Then $\mathbb{E}[Y \mid X] = \Pr(Y = 1 \mid X)$, so a regression of $Y$ on $X$ models a *probability*.
+
+### The linear probability model
+
+The **linear probability model** (LPM) is just OLS with a binary $Y$: $\Pr(Y = 1 \mid X) = \beta_0 + \beta_1 X$. Its attraction is simplicity: $\beta_1$ is the change in the probability when $X$ rises by one unit (multiply by 100 for percentage points), the same at every value of $X$. Its weaknesses are built in:
+
+- **Fitted probabilities can leave $[0, 1]$**, because a line is unbounded.
+- **The error is heteroskedastic.** Given $X$, $Y$ is Bernoulli with success probability $p(X)$, so $\operatorname{Var}(u \mid X) = p(X)\,(1 - p(X))$, which varies with $X$ unless the slope is zero. Always use robust standard errors with an LPM.
+- A constant marginal effect is unrealistic near the extremes: going from a 98 percent to a 99.5 percent chance cannot take the same increment as going from 40 to 41.5 percent.
+
+### Probit and logit
+
+Both models pass a linear index $z = \beta_0 + \beta_1 X$ through an S-shaped cumulative distribution function $G$, so probabilities stay between 0 and 1:
+$$\Pr(Y = 1 \mid X) = G(\beta_0 + \beta_1 X), \qquad G = \Phi \text{ (probit)}, \quad G(z) = \Lambda(z) = \frac{1}{1 + e^{-z}} \text{ (logit)}.$$
+One motivation is a latent variable: $Y^* = \beta_0 + \beta_1 X + \varepsilon$ and $Y = 1$ exactly when $Y^* > 0$, with $\varepsilon$ standard normal (probit) or standard logistic (logit). Coefficients are estimated by maximum likelihood (lesson 10). Because the two $G$ functions differ in scale, logit coefficients are typically about 1.6 to 1.8 times probit coefficients for the same data, and neither is comparable with an LPM slope. The signs and significance tests agree in most applications.
+
+**Reading the coefficients.** In a nonlinear model the effect of $X$ on the probability depends on where you are. The **marginal effect** is
+$$\frac{\partial \Pr(Y = 1 \mid X)}{\partial X} = \beta_1\, g(\beta_0 + \beta_1 X), \qquad g = G' ,$$
+with $g(z) = \varphi(z)$ for probit and $g(z) = \Lambda(z)(1 - \Lambda(z))$ for logit. Report it at a stated value of $X$ (such as the mean), or as the **average marginal effect**, the average of this expression over the sample. For a discrete change, compare $G$ at the two values. In the logit model there is another reading: the **odds** $p/(1 - p)$ equal $e^{z}$, so each one-unit increase in $X$ multiplies the odds by $e^{\beta_1}$ (an **odds ratio**), whatever the starting point.
+
+With several regressors, each marginal effect depends on all of them, and in the LPM and the nonlinear models alike, causal interpretation still needs zero conditional mean (no omitted variables correlated with $X$).
+
+### An illustration
+
+Ten illustrative students study $X = 1, 2, \dots, 10$ hours and pass ($Y = 1$) or not: $Y = 0, 0, 0, 0, 1, 0, 1, 1, 1, 1$. The LPM fit is $\hat p = -0.267 + 0.139X$, whose fitted values at 1, 5 and 10 hours are $-0.13$, $0.43$ and $1.13$: two of the ten sample points have fitted "probabilities" outside $[0, 1]$. The logit fit by maximum likelihood is $\hat z = -7.159 + 1.302X$; its probabilities at 1, 5 and 10 hours are $0.003$, $0.343$ and $0.997$, always inside $(0, 1)$. The logit marginal effect at 5 hours is $1.302 \times 0.343 \times 0.657 \approx 0.293$ per hour, far larger than the effect at 2 hours (about 0.013), while the average of the marginal effect over the ten students is about $0.100$, compared with the LPM slope $0.139$.
+
+```python
+import math
+
+
+def ols_simple(x, y):
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    slope = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    return ybar - slope * xbar, slope
+
+
+def logistic(z):
+    """Logistic cumulative distribution function."""
+    return 1 / (1 + math.exp(-z))
+
+
+hours = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+passed = [0, 0, 0, 0, 1, 0, 1, 1, 1, 1]            # invented outcomes
+b0, b1 = ols_simple(hours, passed)
+print(round(b0, 3), round(b1, 3))
+print([round(b0 + b1 * h, 2) for h in (1, 5, 10)])
+c0, c1 = -7.159, 1.302                              # logit coefficients (ML)
+print([round(logistic(c0 + c1 * h), 3) for h in (1, 5, 10)])
+```
+
+This prints `-0.267 0.139`, then `[-0.13, 0.43, 1.13]`, then `[0.003, 0.343, 0.997]`. In R the models are `lm(y ~ x)`, `glm(y ~ x, family = binomial(link = "probit"))` and `glm(y ~ x, family = binomial)`; in Stata, `regress`, `probit` and `logit`, followed by `margins, dydx(x)` for marginal effects.
+
+```text
+glm(y ~ x, family = binomial(link = "logit"))      # R
+logit y x                                          // Stata
+margins, dydx(x)                                   // average marginal effects
+```
+
+The LPM is often preferred for its simple interpretation when probabilities stay away from 0 and 1, and probit or logit when they do not; in many applications the average marginal effects from the three models are close. None of them solves omitted variable bias.
+
+@example
+title: A probit prediction and marginal effect
+problem: A probit model estimates $\Pr(\text{buy} = 1 \mid X) = \Phi(-0.8 + 0.5X)$, with $X$ the number of store visits in the last month (illustrative). Find the probability and the marginal effect at $X = 2$.
+step: The index at $X = 2$ is $z = -0.8 + 0.5 \cdot 2 = 0.2$.
+step: The probability is $\Phi(0.2) \approx 0.579$.
+step: The standard normal density at 0.2 is $\varphi(0.2) = e^{-0.02}/\sqrt{2\pi} \approx 0.391$.
+step: The marginal effect is $\beta_1\varphi(z) = 0.5 \times 0.391 \approx 0.196$: one more visit goes with about 19.6 percentage points higher probability of buying, at this starting point. At $X = 6$ ($z = 2.2$) the effect would be far smaller, about 0.018.
+answer: Probability about 0.579; marginal effect about 0.196 (19.6 percentage points per additional visit).
+
+@example
+title: Odds, odds ratios and discrete changes in a logit model
+problem: A logit model has $\Pr(Y = 1 \mid X) = \Lambda(-2.0 + 0.7X)$. Compute the probability at $X = 3$ and $X = 4$, the odds ratio, and compare the discrete change with the marginal effect at $X = 3$.
+step: At $X = 3$, $z = 0.1$ and $p = \Lambda(0.1) \approx 0.5250$; at $X = 4$, $z = 0.8$ and $p = \Lambda(0.8) \approx 0.6900$.
+step: The odds are $e^{0.1} = 1.105$ at $X = 3$ and $e^{0.8} = 2.226$ at $X = 4$; the odds ratio is $e^{0.7} \approx 2.014$, the same at every starting value of $X$.
+step: The discrete change in probability is $0.6900 - 0.5250 = 0.165$, while the marginal effect at $X = 3$ is $0.7 \times 0.525 \times 0.475 \approx 0.175$. They differ because the effect shrinks as the probability grows past one half, and a derivative is only a local approximation to a one-unit change.
+step: An odds ratio of about 2 does not mean the probability doubles: here it rises from 52.5 to 69.0 percent.
+answer: Probabilities 0.525 and 0.690, odds ratio about 2.01, discrete change 0.165 versus marginal effect 0.175.
+
+@mistakes
+- Reading a probit or logit coefficient as the change in probability: it is the change in the index (or the log-odds); the effect on the probability is $\beta_1 g(z)$ and varies with $X$.
+- Comparing logit, probit and LPM coefficients directly: they are on different scales, so compare marginal effects instead.
+- Treating an odds ratio as a ratio of probabilities: the probability rises by much less than the odds multiply when the baseline probability is large.
+- Using homoskedasticity-only standard errors in a linear probability model, whose errors are heteroskedastic by construction.
+
+@practice num
+prompt: A logit model has $\Pr(Y = 1 \mid X) = \Lambda(-1.5 + 0.5X)$. What is the predicted probability at $X = 4$? Give a decimal rounded to four places.
+answer: 0.6225
+tol: 0.0001
+check: 1 / (1 + exp(-(-1.5 + 0.5 * 4)))
+hint: First compute the index $z = -1.5 + 0.5 \cdot 4$.
+hint: Then apply $\Lambda(z) = 1/(1 + e^{-z})$.
+solution: $z = -1.5 + 2 = 0.5$ and $\Lambda(0.5) = 1/(1 + e^{-0.5}) \approx 0.6225$.
+
+@practice mc
+prompt: In a logit model of whether a household owns a car, the coefficient on household size is $0.4$. Which statement is correct?
+choice*: Each additional household member multiplies the odds of owning a car by $e^{0.4} \approx 1.49$, whatever the starting household size.
+choice: Each additional household member raises the probability of owning a car by 40 percentage points.
+choice: Each additional household member raises the probability by exactly $0.4 \times$ the current probability.
+choice: Each additional household member multiplies the probability of owning a car by 1.49.
+hint: In the logit model the odds equal $e^{\beta_0 + \beta_1 X}$.
+solution: The odds $p/(1 - p) = e^{z}$ are multiplied by $e^{\beta_1} = e^{0.4} \approx 1.49$ for each one-unit increase in $X$. The change in the probability itself depends on the starting probability: it is $\beta_1 p (1 - p)$ for a small change, which is at most $0.4 \times 0.25 = 0.10$.
+
+@practice code
+prompt: Write `logit_ame(x, b0, b1)` that returns the average marginal effect of $x$ on $\Pr(Y = 1)$ in the logit model $\Pr(Y = 1 \mid x) = \Lambda(b_0 + b_1 x)$: the sample average over the values in the list `x` of $b_1\,\Lambda(z_i)(1 - \Lambda(z_i))$ with $z_i = b_0 + b_1 x_i$. For example, with `b1 = 0` the result is `0.0`.
+starter:
+```python
+import math
+
+
+def logistic(z):
+    return 1 / (1 + math.exp(-z))
+
+
+def logit_ame(x, b0, b1):
+    pass
+```
+tests:
+```python
+assert abs(logit_ame([1, 2, 3, 4, 5, 6], -3.0, 0.8) - 0.13908364) < 1e-7
+assert abs(logit_ame([0, 1, 2, 3], -1.0, 1.2) - 0.20015151) < 1e-7
+assert abs(logit_ame([2, 5], 0.0, 0.0)) < 1e-12
+assert abs(logit_ame([5.0], -2.5, 0.5) - 0.125) < 1e-12
+assert logit_ame([1, 2, 3], -2.0, -0.9) < 0
+```
+model:
+```python
+import math
+
+
+def logistic(z):
+    return 1 / (1 + math.exp(-z))
+
+
+def logit_ame(x, b0, b1):
+    """Average marginal effect of x in a logit model."""
+    total = 0.0
+    for xi in x:
+        p = logistic(b0 + b1 * xi)
+        total += b1 * p * (1 - p)
+    return total / len(x)
+```
+hint: For each observation compute $p_i = \Lambda(b_0 + b_1 x_i)$ and then $b_1 p_i (1 - p_i)$.
+hint: Average over the observations; do not evaluate at the mean of `x`.
+solution: The marginal effect is $\beta_1 \Lambda(z)(1 - \Lambda(z))$ at each observation, then averaged. The fourth test evaluates at $z = 0$ where $p = 0.5$, so the effect is $b_1/4 = 0.125$. The last test shows the effect has the sign of the coefficient. Averaging the effects is not the same as the effect at the average $x$.
+
+@practice code
+prompt: The functions `normal_cdf` and `logistic` are supplied. Write `log_likelihood(X, y, beta, link)`, the log-likelihood of a binary-outcome model: $\sum_i [\,y_i \ln p_i + (1 - y_i)\ln(1 - p_i)\,]$ with $p_i = G(x_i'\beta)$, where `X` is a list of rows of regressors (each with a leading 1 for the intercept), `beta` a list of coefficients, and `link` is `"logit"` (use `logistic`) or `"probit"` (use `normal_cdf`). Raise `ValueError` for any other link.
+starter:
+```python
+import math
+
+
+def normal_cdf(z):
+    return 0.5 * (1 + math.erf(z / math.sqrt(2)))
+
+
+def logistic(z):
+    return 1 / (1 + math.exp(-z))
+
+
+def log_likelihood(X, y, beta, link):
+    pass
+```
+tests:
+```python
+X = [[1, 0.5], [1, 1.5], [1, 2.5], [1, 3.5]]
+y = [0, 1, 0, 1]
+assert abs(log_likelihood(X, y, [-1, 0.8], "logit") - (-2.5018661)) < 1e-6
+assert abs(log_likelihood(X, y, [-1, 0.8], "probit") - (-2.7441717)) < 1e-6
+assert abs(log_likelihood(X, y, [0, 0], "logit") - 4 * math.log(0.5)) < 1e-12
+assert abs(log_likelihood(X, y, [0, 0], "probit") - 4 * math.log(0.5)) < 1e-12
+assert raises(ValueError, log_likelihood, X, y, [0, 0], "cloglog")
+```
+model:
+```python
+import math
+
+
+def normal_cdf(z):
+    return 0.5 * (1 + math.erf(z / math.sqrt(2)))
+
+
+def logistic(z):
+    return 1 / (1 + math.exp(-z))
+
+
+def log_likelihood(X, y, beta, link):
+    """Log-likelihood of a logit or probit model."""
+    if link == "logit":
+        G = logistic
+    elif link == "probit":
+        G = normal_cdf
+    else:
+        raise ValueError("unknown link")
+    total = 0.0
+    for row, yi in zip(X, y):
+        p = G(sum(b * v for b, v in zip(beta, row)))
+        total += yi * math.log(p) + (1 - yi) * math.log(1 - p)
+    return total
+```
+hint: Compute the index $x_i'\beta$ as the sum of products of the coefficients and the entries of the row.
+hint: When $y_i = 1$ only the first term counts; when $y_i = 0$ only the second.
+solution: With all coefficients zero every probability is 0.5 under either link, so the log-likelihood is $n \ln 0.5$: the baseline that any fitted model should beat. Maximum likelihood chooses the coefficients that make this number as large as possible, which is the subject of the next lesson.
+
+@practice code
+prompt: The function `ols_simple(x, y)` is supplied (it returns `(intercept, slope)`). Write `lpm_check(x, y)` for a 0-1 outcome `y`: fit the linear probability model of `y` on `x` and return the tuple `(slope, n_outside)`, where `n_outside` counts the observations whose fitted value is strictly below 0 or strictly above 1.
+starter:
+```python
+def ols_simple(x, y):
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    slope = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    return ybar - slope * xbar, slope
+
+
+def lpm_check(x, y):
+    pass
+```
+tests:
+```python
+s, k = lpm_check([1, 2, 3, 4, 5, 6, 7, 8], [0, 0, 0, 1, 0, 1, 1, 1])
+assert abs(s - 1 / 6) < 1e-9 and k == 2
+s, k = lpm_check([10, 20, 30, 40, 50, 60, 70, 80], [0, 0, 1, 0, 1, 1, 1, 1])
+assert abs(s - 0.0154761905) < 1e-9 and k == 2
+s, k = lpm_check([1, 2, 3, 4], [0, 1, 0, 1])
+assert abs(s - 0.2) < 1e-9 and k == 0
+s, k = lpm_check([0, 1, 2, 3, 4, 5, 6, 7], [0, 0, 0, 0, 1, 1, 1, 1])
+assert k == 2
+```
+model:
+```python
+def ols_simple(x, y):
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    slope = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    return ybar - slope * xbar, slope
+
+
+def lpm_check(x, y):
+    """LPM slope and the number of fitted values outside [0, 1]."""
+    b0, b1 = ols_simple(x, y)
+    outside = sum(1 for a in x if b0 + b1 * a < 0 or b0 + b1 * a > 1)
+    return b1, outside
+```
+hint: A fitted value is `b0 + b1 * a`; count those that fall below 0 or above 1.
+hint: Use strict inequalities, so fitted values exactly 0 or 1 are not counted.
+solution: The linear probability model has no mechanism to keep predictions inside the unit interval. In the first data set the fitted values at $x = 1$ and $x = 8$ are $-0.083$ and $1.083$; in the third, the points are not extreme enough to leave the interval. Predictions outside $[0, 1]$ do not make the slope uninformative, but they show where the linear form is a poor description.
+
+@quiz ms
+prompt: Which of the following statements about models for a binary outcome are correct? Select all that apply.
+choice*: Fitted values from a linear probability model can be below 0 or above 1.
+choice*: The error of a linear probability model is heteroskedastic whenever $\beta_1 \ne 0$, so robust standard errors should be used.
+choice*: In probit and logit models the marginal effect of a regressor on the probability depends on the values of the regressors.
+choice: A logit coefficient equals the change in the probability for a one-unit change in the regressor.
+choice: Probit and logit coefficients can be compared directly with linear probability coefficients.
+hint: Think about the variance of a Bernoulli variable and about the chain rule applied to $G(\beta_0 + \beta_1 X)$.
+solution: The LPM's fitted line is unbounded, and $\operatorname{Var}(u \mid X) = p(X)(1 - p(X))$ varies with $X$ when the slope is nonzero. In probit and logit the marginal effect is $\beta_1 g(z)$, which depends on $z$. Coefficients are changes in the index (probit) or the log-odds (logit), not in the probability, and their scales differ from an LPM's.
+
+@quiz num
+prompt: In a probit model $\Pr(Y = 1 \mid X) = \Phi(z)$ with $z = \beta_0 + \beta_1 X$, the index at a particular value of $X$ is $z = 0.4$ and $\beta_1 = 0.9$. Compute the marginal effect of $X$ on the probability at that point, using $\varphi(z) = e^{-z^2/2}/\sqrt{2\pi}$. Give a decimal rounded to four places.
+answer: 0.3314
+tol: 0.0005
+check: exp(-0.5 * 0.4 ** 2) / sqrt(2 * pi) * 0.9
+hint: The marginal effect is $\beta_1 \varphi(z)$.
+solution: $\varphi(0.4) = e^{-0.08}/\sqrt{2\pi} \approx 0.3683$, so the marginal effect is $0.9 \times 0.3683 \approx 0.3314$: about 33 percentage points per unit of $X$ at this point.
+
+@quiz self
+prompt: A researcher studies whether adults (illustrative data) participate in a training program (1 = yes). The linear probability model gives a slope of $0.012$ on age (per year) with a robust standard error of $0.004$. A logit model gives a coefficient of $0.06$ on age, and the average participation rate in the sample is $0.20$. (a) Interpret the LPM slope. (b) Compute the logit marginal effect at the sample mean participation rate, approximating $p(1 - p)$ at $p = 0.20$, and compare it with the LPM slope. (c) Why might the two differ, and what would you check? (d) Does either estimate show that age causes participation?
+hint: At $p = 0.2$ the logit marginal effect is $0.06 \times 0.2 \times 0.8$.
+solution: (a) Each additional year of age is associated with a 0.012 higher probability of participation, that is, 1.2 percentage points, with a $t$-statistic of $0.012/0.004 = 3$. (b) The logit marginal effect near $p = 0.20$ is $0.06 \times 0.20 \times 0.80 = 0.0096$, about 0.96 percentage points per year, a little smaller than the LPM slope of 1.2. (c) The LPM slope averages the effect over a linear approximation, while the logit effect varies with the probability; they differ when many observations have probabilities far from the middle, or when the logit index is not well approximated by a line, and when the sample has a different distribution of ages than the point used. One would compare the average marginal effect over the sample (not only at the mean), check the range of LPM fitted values, and use robust standard errors. (d) No: both describe associations between age and participation. A causal reading of age would require that nothing else related to age and participation (such as employment status or program eligibility rules) is omitted; and age cannot be changed, so the causal question is ill-defined.
+rubric: Interprets the LPM slope as a percentage-point change in probability with its t-statistic.
+rubric: Computes $0.06 \times 0.2 \times 0.8 = 0.0096$ and compares it with 0.012.
+rubric: Explains the differences (constant versus varying effect, range of probabilities) and suggests the average marginal effect and fitted-value checks.
+rubric: States that neither estimate is causal without further assumptions.

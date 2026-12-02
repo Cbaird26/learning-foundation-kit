@@ -1,0 +1,407 @@
+@lesson
+title: Multiple regression and omitted variable bias
+summary: Estimate a regression with several regressors by solving the normal equations, interpret each coefficient, and compute and explain omitted variable bias.
+objective: Write the multiple regression model in matrix form, solve the normal equations with Gaussian elimination, and interpret a coefficient as holding the other regressors fixed.
+objective: Derive the omitted variable bias formula and use its sign rule; verify the exact sample version in code.
+objective: State the least squares assumptions for multiple regression, including no perfect multicollinearity, and compute the adjusted $R^2$.
+objective: Explain the Frisch-Waugh-Lovell theorem (partialling out) and why adding a control variable can change an estimate.
+reading: Introduction to Econometrics with R: look up the chapter on regression models with multiple regressors, including omitted variable bias, the OLS estimator in multiple regression and measures of fit.
+
+@article
+In lesson 2 a regression of wages on schooling gave a slope. But workers with more schooling may have less work experience at the same age, and experience also raises wages. How much of the schooling slope reflects schooling, and how much reflects experience that is correlated with it? **Multiple regression** lets us hold experience fixed.
+
+### The model and the normal equations
+
+With $k$ regressors, $Y_i = \beta_0 + \beta_1 X_{1i} + \dots + \beta_k X_{ki} + u_i$. In matrix form $y = X\beta + u$, where $X$ is $n \times (k+1)$ with one row per observation and a first column of ones for the intercept (we always include that column explicitly). OLS minimizes $\sum \hat u_i^2$, and the first-order conditions are the **normal equations** $(X'X)\hat\beta = X'y$. If the $(k+1)\times(k+1)$ matrix $X'X$ is invertible the solution is unique, and it is the minimum because the objective is a convex quadratic. A coefficient $\hat\beta_j$ is the estimated difference in $Y$ associated with a one-unit difference in $X_j$ *holding the other regressors fixed*.
+
+$X'X$ is invertible exactly when no column of $X$ is an exact linear combination of the others: **no perfect multicollinearity**. A typical way to violate it is the dummy variable trap: including a dummy for every category together with the intercept, since the dummies sum to the column of ones. Near-collinearity does not break OLS, but it inflates standard errors.
+
+```python
+def solve(A, b):
+    """Solve A x = b by Gaussian elimination with partial pivoting."""
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        if abs(M[p][c]) < 1e-12:
+            raise ValueError("singular matrix: perfect multicollinearity")
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    """OLS coefficients; X is a list of rows, with 1 in the first column."""
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+schooling = [10, 12, 12, 14, 14, 16, 16, 18]
+experience = [14, 8, 12, 5, 9, 4, 8, 2]
+wage = [20.9, 18.1, 21.5, 18.8, 22.0, 20.0, 22.9, 21.0]   # illustrative
+X = [[1, s, e] for s, e in zip(schooling, experience)]
+print([round(b, 3) for b in ols(X, wage)])
+```
+
+This prints `[-1.681, 1.17, 0.768]`: holding experience fixed, one more year of schooling goes with \$1.17 more per hour. The data are invented; the point is the contrast with the simple regression of wage on schooling alone, which gives a slope of only $0.146$.
+
+### Omitted variable bias
+
+Suppose the true model is $Y = \beta_0 + \beta_1 X_1 + \beta_2 X_2 + u$ with $\mathbb{E}[u \mid X_1, X_2] = 0$, but we regress $Y$ on $X_1$ alone. The omitted $X_2$ goes into the error, so $\mathbb{E}[\text{error} \mid X_1] \ne 0$ whenever $X_2$ is correlated with $X_1$. In large samples
+$$\hat\beta_1^{\text{short}} \to_p \beta_1 + \beta_2\,\frac{\operatorname{Cov}(X_1, X_2)}{\operatorname{Var}(X_1)}.$$
+The bias is zero if $\beta_2 = 0$ (the omitted variable does not matter) or $\operatorname{Cov}(X_1, X_2) = 0$ (it is unrelated to the included regressor). Otherwise its sign is the product of the two signs. There is an exact sample counterpart. Let $\hat\beta_1, \hat\beta_2$ be the multiple regression coefficients and $\hat\delta$ the slope from regressing $X_2$ on $X_1$ (with intercept). Then
+$$\hat\beta_1^{\text{short}} = \hat\beta_1 + \hat\beta_2\,\hat\delta.$$
+In the example, $\hat\delta = -1.333$ (more schooling goes with less experience), so $0.146 = 1.170 + 0.768 \times (-1.333)$: the omitted experience pulls the short slope far below the long one.
+
+### Partialling out and what a control does
+
+The **Frisch-Waugh-Lovell theorem** (stated without proof): in a regression of $y$ on an intercept, $X_1$ and a set of other regressors $W$, the coefficient on $X_1$ equals the slope from regressing $y$ on $\tilde X_1$, the residual from regressing $X_1$ on the intercept and $W$. Multiple regression thus measures the relationship between $y$ and the part of $X_1$ that $W$ cannot explain. This is why adding a control changes the coefficient on $X_1$ when the control is correlated with it, and why the change equals the omitted variable bias term.
+
+Adding controls does not always help. A control that is itself affected by $X_1$ (a "bad control" such as occupation when asking about the effect of schooling on wages) can remove part of the effect we want. And a control improves a causal estimate only if it removes confounding without introducing new problems; observing more variables does not guarantee that zero conditional mean holds.
+
+### Fit with several regressors
+
+$R^2$ never falls when a regressor is added, even a useless one. The **adjusted $R^2$**, $\bar R^2 = 1 - \frac{n-1}{n-k-1}\frac{SSR}{TSS}$, penalizes extra regressors and can fall. Neither is a test of causal credibility: a high $\bar R^2$ does not show that $\hat\beta_1$ is unbiased, and a low one does not show it is biased. In R: `lm(wage ~ schooling + experience)`.
+
+@example
+title: Omitted variable bias from a formula
+problem: A restaurant chain regresses weekly revenue on advertising spending (both in thousands of dollars) and foot traffic. The long regression gives a coefficient of $1.5$ on advertising and $0.4$ on foot traffic. In an auxiliary regression of foot traffic on advertising, the slope is $-2$ (the busiest locations advertise least). What slope would a regression of revenue on advertising alone give?
+step: The exact decomposition is $\hat\beta_1^{\text{short}} = \hat\beta_1 + \hat\beta_2\hat\delta$, with $\hat\beta_1 = 1.5$, $\hat\beta_2 = 0.4$ and $\hat\delta = -2$.
+step: The bias term is $0.4 \times (-2) = -0.8$.
+step: The short slope is $1.5 - 0.8 = 0.7$.
+step: Sign rule: foot traffic raises revenue ($\hat\beta_2 > 0$) but is negatively related to advertising ($\hat\delta < 0$), so omitting it biases the advertising slope downward, here from 1.5 to 0.7. A manager reading the short regression would underestimate what advertising adds at a given level of traffic.
+answer: The short regression gives a slope of $0.7$, a downward bias of $0.8$ relative to the long regression.
+
+@example
+title: Solving the normal equations for two regressors
+problem: Six observations (illustrative) have $X_1 = 1, 2, 3, 4, 5, 6$, $X_2 = 2, 1, 4, 3, 6, 5$ and $Y = 3, 4, 8, 9, 13, 12$. Find the OLS coefficients.
+step: Means: $\bar X_1 = \bar X_2 = 3.5$ and $\bar Y = 49/6 \approx 8.167$. Working in deviations from means absorbs the intercept.
+step: Sums: $S_{11} = 17.5$, $S_{22} = 17.5$, $S_{12} = 14.5$, $S_{1y} = 36.5$, $S_{2y} = 35.5$. The two normal equations for the slopes are $17.5\,b_1 + 14.5\,b_2 = 36.5$ and $14.5\,b_1 + 17.5\,b_2 = 35.5$.
+step: The determinant is $17.5^2 - 14.5^2 = 96$. By Cramer's rule, $b_1 = (36.5 \cdot 17.5 - 14.5 \cdot 35.5)/96 = 124/96 \approx 1.292$ and $b_2 = (17.5 \cdot 35.5 - 14.5 \cdot 36.5)/96 = 92/96 \approx 0.958$.
+step: The intercept is $\bar Y - b_1 \bar X_1 - b_2 \bar X_2 \approx 8.167 - 1.292 \cdot 3.5 - 0.958 \cdot 3.5 \approx 0.292$.
+step: The regressors are strongly correlated ($S_{12}/\sqrt{S_{11}S_{22}} \approx 0.83$), and the slope of $Y$ on $X_1$ alone is about $2.086$, much larger than $1.292$.
+answer: $\hat Y \approx 0.292 + 1.292 X_1 + 0.958 X_2$.
+
+@mistakes
+- Interpreting a coefficient without "holding the other regressors fixed": its meaning changes when the set of controls changes, which is exactly what omitted variable bias is about.
+- Believing that adding variables always improves the model: $R^2$ rises mechanically, and controls that are consequences of the regressor of interest can distort the estimate.
+- Including a dummy for every category together with an intercept, which makes $X'X$ singular (the dummy variable trap).
+- Using the sign rule for omitted variable bias without checking both signs: the bias is upward only if the omitted variable's effect and its correlation with the included regressor have the same sign.
+
+@practice num
+prompt: In a long regression of an outcome $Y$ on $X_1$ and $X_2$, the coefficients are $\hat\beta_1 = 2.0$ and $\hat\beta_2 = -0.8$. A regression of $X_2$ on $X_1$ (with an intercept) has slope $\hat\delta = 0.5$. What is the slope in the short regression of $Y$ on $X_1$ alone?
+answer: 1.6
+tol: 0.001
+check: 2.0 + (-0.8) * 0.5
+hint: Use the exact sample identity relating the short slope to the long coefficients and the auxiliary slope.
+solution: $\hat\beta_1^{\text{short}} = \hat\beta_1 + \hat\beta_2\hat\delta = 2.0 + (-0.8)(0.5) = 1.6$. The omitted variable has a negative coefficient and is positively related to $X_1$, so the short slope is biased downward.
+
+@practice mc
+prompt: A researcher regresses a factory's output on the number of machines it runs. The quality of the factory's managers raises output, and better managers tend to run more machines, but manager quality is not in the regression. What is the likely direction of the omitted variable bias in the slope on machines?
+choice*: Upward: the omitted variable raises output and is positively correlated with machines.
+choice: Downward: omitted variables always bias coefficients toward zero.
+choice: No bias: manager quality is not in the regression, so it cannot affect the slope.
+choice: Upward, but only if manager quality is measured without error.
+hint: Multiply the sign of the omitted variable's effect on output by the sign of its correlation with the included regressor.
+solution: The bias is $\beta_2 \operatorname{Cov}(X_1, X_2)/\operatorname{Var}(X_1)$ with $\beta_2 > 0$ (managers raise output) and $\operatorname{Cov} > 0$ (good managers run more machines), so it is positive. Omission does not mean the variable has no effect: it moves into the error, and the correlation with the regressor makes the slope pick up some of its effect.
+
+@practice code
+prompt: The functions `solve` and `ols` (OLS with rows of regressors that include a leading 1) are supplied, and so is `ols1`, the simple regression returning `(intercept, slope)`. Write `ovb_decomposition(x1, x2, y)` that returns the tuple `(short, b1, b2, delta)`: `short` is the slope from regressing `y` on an intercept and `x1`; `b1` and `b2` are the coefficients on `x1` and `x2` from the regression of `y` on an intercept, `x1` and `x2`; and `delta` is the slope from regressing `x2` on an intercept and `x1`.
+starter:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        if abs(M[p][c]) < 1e-12:
+            raise ValueError("singular matrix")
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def ols1(x, y):
+    b = ols([[1, a] for a in x], y)
+    return b[0], b[1]
+
+
+def ovb_decomposition(x1, x2, y):
+    pass
+```
+tests:
+```python
+x1 = [1, 2, 3, 4, 5, 6, 7]
+x2 = [3, 1, 4, 2, 6, 5, 7]
+y = [4, 3, 8, 6, 13, 11, 16]
+short, b1, b2, delta = ovb_decomposition(x1, x2, y)
+assert abs(short - 2.0357142857) < 1e-8
+assert abs(b1 - 0.92) < 1e-8 and abs(b2 - 1.42) < 1e-8
+assert abs(delta - 0.7857142857) < 1e-8
+assert abs(short - (b1 + b2 * delta)) < 1e-9
+x1 = [0, 1, 2, 3, 4]
+x2 = [4, 3, 3, 1, 0]
+y = [1, 3, 2, 6, 7]
+short, b1, b2, delta = ovb_decomposition(x1, x2, y)
+assert abs(short - (b1 + b2 * delta)) < 1e-9
+assert delta < 0 and abs(short - b1) > 0.1
+```
+model:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        if abs(M[p][c]) < 1e-12:
+            raise ValueError("singular matrix")
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def ols1(x, y):
+    b = ols([[1, a] for a in x], y)
+    return b[0], b[1]
+
+
+def ovb_decomposition(x1, x2, y):
+    """Short slope, long coefficients on x1 and x2, and the slope of x2 on x1."""
+    short = ols1(x1, y)[1]
+    long_b = ols([[1, a, b] for a, b in zip(x1, x2)], y)
+    delta = ols1(x1, x2)[1]
+    return short, long_b[1], long_b[2], delta
+```
+hint: You need three regressions: `y` on `x1`, `y` on `x1` and `x2`, and `x2` on `x1`.
+hint: Remember the column of ones: each row of regressors is `[1, x1_i, x2_i]` in the long regression.
+solution: The tests check the values and the exact identity $\hat\beta_1^{\text{short}} = \hat\beta_1 + \hat\beta_2\hat\delta$, which holds for any data with $S_{11} > 0$, not only in expectation. In the second data set the regressors are negatively related and the difference between the short and long slopes is large.
+
+@practice code
+prompt: The function `ols(X, y)` is supplied (rows of regressors include a leading 1; the number of columns $k$ counts the intercept). Write `adjusted_r2(X, y)` that returns the adjusted $R^2$, $1 - \frac{n-1}{n-k}\cdot\frac{SSR}{TSS}$, where $SSR$ is the sum of squared residuals from the OLS fit, $TSS = \sum (y_i - \bar y)^2$, $n$ is the number of rows and $k$ the number of columns of `X`.
+starter:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        if abs(M[p][c]) < 1e-12:
+            raise ValueError("singular matrix")
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def adjusted_r2(X, y):
+    pass
+```
+tests:
+```python
+x1 = [1, 2, 3, 4, 5, 6, 7, 8]
+x2 = [2, 1, 4, 3, 5, 7, 6, 8]
+y = [5, 4, 9, 8, 12, 15, 14, 18]
+full = [[1, a, b] for a, b in zip(x1, x2)]
+short = [[1, a] for a in x1]
+assert abs(adjusted_r2(full, y) - 0.9977499439) < 1e-8
+assert abs(adjusted_r2(short, y) - 0.9068282828) < 1e-8
+assert adjusted_r2(full, y) < 0.9983928171
+assert abs(adjusted_r2([[1, 1], [1, 2], [1, 3], [1, 4]], [3, 5, 7, 9]) - 1.0) < 1e-9
+```
+model:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        if abs(M[p][c]) < 1e-12:
+            raise ValueError("singular matrix")
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def adjusted_r2(X, y):
+    """Adjusted R-squared of the OLS fit; k counts the intercept column."""
+    n, k = len(X), len(X[0])
+    b = ols(X, y)
+    ssr = sum((yy - sum(bi * xi for bi, xi in zip(b, r))) ** 2
+              for r, yy in zip(X, y))
+    ybar = sum(y) / n
+    tss = sum((yy - ybar) ** 2 for yy in y)
+    return 1 - (n - 1) / (n - k) * ssr / tss
+```
+hint: Compute the fitted values from the coefficients, then $SSR$ and $TSS$.
+hint: In this lesson's formula $k$ is the number of non-constant regressors, so $n - k - 1$ equals $n$ minus the number of columns of `X`.
+solution: The penalty factor $(n-1)/(n-k)$ uses the number of columns of `X` (intercept included). The last test is a perfect fit with an intercept and one slope, where $SSR = 0$ and the adjusted $R^2$ is exactly 1. The second test shows adjusted $R^2$ below $R^2$ (0.99839 for the full regression).
+
+@practice code
+prompt: The functions `solve` and `ols` are supplied. Write `fwl_coef(y, x1, controls)` that returns the coefficient on `x1` from the regression of `y` on `x1` and the controls, computed by partialling out: regress `x1` on the controls to get residuals `r`, then return $\sum r_i y_i / \sum r_i^2$. Here `controls` is a list of rows, each already starting with a 1 for the intercept (for example `[1, c1, c2]`).
+starter:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        if abs(M[p][c]) < 1e-12:
+            raise ValueError("singular matrix")
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def fwl_coef(y, x1, controls):
+    pass
+```
+tests:
+```python
+x1 = [2, 3, 5, 6, 8, 9]
+c1 = [1, 3, 2, 5, 4, 6]
+c2 = [4, 1, 3, 2, 6, 5]
+y = [7, 6, 12, 11, 17, 16]
+controls = [[1, a, b] for a, b in zip(c1, c2)]
+got = fwl_coef(y, x1, controls)
+assert abs(got - 2.157894737) < 1e-8
+full = ols([[1, a, b, c] for a, b, c in zip(x1, c1, c2)], y)
+assert abs(got - full[1]) < 1e-9
+assert abs(got - full[2]) > 0.5
+only_const = [[1] for _ in x1]
+assert abs(fwl_coef(y, x1, only_const) - ols([[1, a] for a in x1], y)[1]) < 1e-9
+```
+model:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        if abs(M[p][c]) < 1e-12:
+            raise ValueError("singular matrix")
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+    return x
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def fwl_coef(y, x1, controls):
+    """Coefficient on x1 after partialling the controls out of x1."""
+    b = ols(controls, x1)
+    r = [a - sum(bi * ci for bi, ci in zip(b, row))
+         for a, row in zip(x1, controls)]
+    return sum(ri * yi for ri, yi in zip(r, y)) / sum(ri * ri for ri in r)
+```
+hint: First run `ols(controls, x1)` and compute the residual of `x1` for each observation.
+hint: The residuals are orthogonal to the controls, so you do not need to residualize `y`.
+solution: This is the Frisch-Waugh-Lovell theorem in action: the long-regression coefficient on `x1` equals the slope on the part of `x1` unexplained by the controls. The last test shows that with only a constant as control, partialling out just centers `x1`, giving the simple-regression slope. In the full regression the columns are the intercept, `x1` and the two controls, so the coefficient on `x1` is `full[1]`.
+
+@quiz ms
+prompt: Which of the following are needed for OLS to be unbiased in the multiple regression model $Y = \beta_0 + \beta_1 X_1 + \dots + \beta_k X_k + u$ (and consistent, in large samples)? Select all that apply.
+choice*: $\mathbb{E}[u \mid X_1, \dots, X_k] = 0$.
+choice*: No regressor is an exact linear function of the others (no perfect multicollinearity).
+choice*: The observations are drawn independently from the same distribution (i.i.d. sampling), with no large outliers.
+choice: The regressors are uncorrelated with each other.
+choice: The errors are normally distributed.
+hint: Correlation between regressors is not ruled out, only exact linear dependence.
+solution: The three required conditions are zero conditional mean, no perfect multicollinearity and i.i.d. sampling (with finite fourth moments for large-sample inference). Correlated regressors are allowed; they only make individual coefficients less precise. Normality is not needed.
+
+@quiz num
+prompt: In a long regression, the coefficient on $X_1$ is $2.5$ and the coefficient on $X_2$ is $1.2$. The short regression of $Y$ on $X_1$ alone gives a slope of $3.1$. What is the slope from regressing $X_2$ on $X_1$ (with an intercept)? Give a decimal.
+answer: 0.5
+tol: 0.001
+check: (3.1 - 2.5) / 1.2
+hint: Rearrange $\hat\beta_1^{\text{short}} = \hat\beta_1 + \hat\beta_2\hat\delta$ for $\hat\delta$.
+solution: $\hat\delta = (3.1 - 2.5)/1.2 = 0.5$. The omitted $X_2$ has a positive coefficient and is positively related to $X_1$, so the short slope is biased upward by $0.6$.
+
+@quiz self
+prompt: The true model is $Y = \beta_0 + \beta_1 X_1 + \beta_2 X_2 + u$ with $\mathbb{E}[u \mid X_1, X_2] = 0$, and $(X_1, X_2, Y)$ are i.i.d. with finite fourth moments. A researcher regresses $Y$ on $X_1$ alone. Derive the probability limit of the slope, state exactly when it equals $\beta_1$, and explain in two sentences why a "robustness check" that adds many unrelated controls does not by itself fix the problem.
+hint: Substitute the true model into $\hat\beta_1^{\text{short}} = S_{1Y}/S_{11}$ and take probability limits.
+solution: $\hat\beta_1^{\text{short}} = S_{1Y}/S_{11}$ with $S_{1Y}$ the sample covariance of $X_1$ and $Y$. Substituting $Y = \beta_0 + \beta_1X_1 + \beta_2X_2 + u$ gives $S_{1Y} = \beta_1 S_{11} + \beta_2 S_{12} + S_{1u}$, so $\hat\beta_1^{\text{short}} = \beta_1 + \beta_2 S_{12}/S_{11} + S_{1u}/S_{11}$. By the law of large numbers, $S_{12} \to_p \operatorname{Cov}(X_1, X_2)$, $S_{11} \to_p \operatorname{Var}(X_1) > 0$ and $S_{1u} \to_p \operatorname{Cov}(X_1, u) = 0$ (since $\mathbb{E}[u \mid X_1, X_2] = 0$), so the slope converges to $\beta_1 + \beta_2 \operatorname{Cov}(X_1, X_2)/\operatorname{Var}(X_1)$. $\blacksquare$ It equals $\beta_1$ exactly when $\beta_2 \operatorname{Cov}(X_1, X_2) = 0$: the omitted variable is irrelevant or uncorrelated with $X_1$. Adding unrelated controls does not remove the bias because what matters is whether the *omitted confounder* is included, not how many variables are; and a control affected by $X_1$ may even remove part of the effect of interest.
+rubric: Substitutes the true model and decomposes the short slope into $\beta_1$, the $\beta_2 S_{12}/S_{11}$ term and the $S_{1u}/S_{11}$ term.
+rubric: Takes probability limits with the law of large numbers and uses zero conditional mean to drop the last term.
+rubric: States the exact condition for no bias ($\beta_2 = 0$ or $\operatorname{Cov}(X_1, X_2) = 0$) and explains that irrelevant controls do not address a relevant omitted confounder.

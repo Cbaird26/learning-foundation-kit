@@ -1,0 +1,274 @@
+@lesson
+title: Assessing studies: internal and external validity
+summary: Judge whether a regression study can support a causal claim by checking the main threats to internal validity, and whether the result would carry over to other settings.
+objective: Define internal and external validity and list the main threats to internal validity: omitted variables, functional form, measurement error, sample selection, simultaneous causality and inconsistent standard errors.
+objective: Derive and simulate the attenuation bias from classical measurement error in a regressor, and the bias from simultaneous causality in a supply-and-demand system.
+objective: Compute a cluster-robust standard error from scratch and explain when it is needed.
+objective: Write a short critique of a regression study that separates what the data show from what the design cannot show.
+reading: Introduction to Econometrics with R: look up the chapter on assessing studies based on multiple regression (internal and external validity and their threats).
+
+@article
+A regression gives a number. Before using it, ask two questions. Is the number a valid estimate of the effect *in the population and setting studied* (**internal validity**)? And would it also describe other populations and settings (**external validity**)? A study can fail either test while its arithmetic is flawless. The central question for internal validity is whether $\mathbb{E}[u \mid X] = 0$ plausibly holds and whether the standard errors are right; this lesson lists the standard ways the answer can be no.
+
+### Threats to internal validity
+
+1. **Omitted variable bias.** A determinant of $Y$ that is correlated with $X$ and left out (lesson 5). Remedies: include the variable, use fixed effects for stable unobservables, run a randomized experiment, or use instrumental variables (lesson 11).
+2. **Wrong functional form.** The true relationship is nonlinear and the regression is linear, or the interaction is missing (lesson 7). Remedy: nonlinear specifications, and checking sensitivity to them.
+3. **Errors-in-variables.** If the regressor is measured with *classical* error, $X = X^* + w$ with $w$ independent of $X^*$ and of $u$, then in the model $Y = \beta_0 + \beta_1 X^* + u$ the slope converges to
+$$\hat\beta_1 \to_p \beta_1\,\frac{\sigma^2_{X^*}}{\sigma^2_{X^*} + \sigma^2_w},$$
+a number between 0 and $\beta_1$: **attenuation bias**, toward zero. (Noise in $Y$ alone, uncorrelated with $X$, does not bias the slope; it only enlarges standard errors.) *Proof sketch:* $\operatorname{Cov}(X, Y) = \beta_1 \sigma^2_{X^*}$ and $\operatorname{Var}(X) = \sigma^2_{X^*} + \sigma^2_w$, and $\hat\beta_1 \to_p \operatorname{Cov}(X,Y)/\operatorname{Var}(X)$. $\blacksquare$ Other kinds of measurement error can bias in other directions.
+4. **Sample selection.** The sample is chosen in a way related to $Y$: for example, wages are observed only for people who work, and who works depends on the wage offered. Heckman (1979) developed a correction; the basic point is that a regression on the selected sample need not describe the population.
+5. **Simultaneous causality.** $X$ affects $Y$ and $Y$ affects $X$, or both are determined together, as price and quantity are in a market.
+6. **Inconsistent standard errors.** Heteroskedasticity (use robust errors) or correlation of errors across observations, for example among workers in the same firm or students in the same school. With clustered errors the usual and even the White standard errors are too small. The **cluster-robust** estimator for the slope is
+$$\widehat{\operatorname{SE}} = \frac{1}{S_{XX}}\sqrt{\sum_{g} \Big(\sum_{i \in g} (X_i - \bar X)\,\hat u_i\Big)^2},$$
+where $g$ indexes clusters. Observations in different clusters are assumed independent; with few clusters (say fewer than about 30-50) cluster-robust standard errors are themselves unreliable, and specialized corrections such as the wild cluster bootstrap exist. With one observation per cluster the formula reduces to the White estimator without the small-sample factor.
+
+### Simultaneous causality in a market
+
+Let demand be $Q = 10 - P + u$ and supply $Q = 2 + P + v$, with independent shocks $u, v$ of mean zero and variances $\sigma_u^2, \sigma_v^2$. Equating gives the equilibrium $P = (8 + u - v)/2$ and $Q = 6 + (u + v)/2$. We observe only equilibrium pairs. OLS of $Q$ on $P$ converges to $\operatorname{Cov}(P,Q)/\operatorname{Var}(P) = (\sigma_u^2 - \sigma_v^2)/(\sigma_u^2 + \sigma_v^2)$. That is neither the demand slope $-1$ nor the supply slope $+1$: it is a mixture whose weights depend on the relative size of the shocks. If demand shocks dominate, the points trace out the supply curve; if supply shocks dominate, the demand curve. When the variances are equal, the estimated slope is zero. This is why price elasticities cannot be read from a scatter of prices and quantities without a source of variation in only one curve.
+
+```python
+def ols_slope(x, y):
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    return sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+
+
+shocks = [(1, 0), (-1, 0), (0, 1), (0, -1), (2, -1), (-2, 1)]   # (u, v)
+price = [(8 + u - v) / 2 for u, v in shocks]
+quantity = [6 + (u + v) / 2 for u, v in shocks]
+print(round(ols_slope(price, quantity), 3))
+```
+
+This prints `0.273`: neither $-1$ nor $+1$. The six shock pairs are made up; they illustrate the algebra.
+
+### External validity
+
+Even an internally valid estimate may not carry over. The population may differ (different ages, countries, income levels), the setting may differ (institutions, laws, scale of the program) and the intervention may differ when it is expanded. External validity is judged by arguing, with evidence, that the populations and settings are similar in the respects that matter. It cannot be established by a formula. A famous illustration is LaLonde's (1986) comparison of a randomized evaluation of a job-training program with nonexperimental estimates from comparison groups drawn from survey data: many of the nonexperimental estimates differed sharply from the experimental one. Later work disagreed about how far better methods and better comparison groups close that gap, and the evidence remains mixed.
+
+### A checklist for critiquing a study
+
+Ask: what is the causal question and the ideal experiment? What variation in $X$ identifies the effect? What is omitted, and in which direction would it bias? How are variables measured? Who is in the sample and who is missing? Could $Y$ affect $X$? Are the standard errors appropriate to the sampling design? To whom would the result generalize?
+
+@example
+title: Attenuation from measurement error
+problem: The true relationship is $Y = 1 + 0.8X^* + u$. A survey records $X = X^* + w$, with $\operatorname{Var}(X^*) = 9$ and $\operatorname{Var}(w) = 3$, and $w$ independent of $X^*$ and $u$. Find the probability limit of the OLS slope of $Y$ on $X$ and the direction of the bias. (Illustrative numbers.)
+step: The reliability ratio is $\sigma^2_{X^*}/(\sigma^2_{X^*} + \sigma^2_w) = 9/12 = 0.75$.
+step: $\hat\beta_1 \to_p 0.8 \times 0.75 = 0.6$.
+step: The bias is $0.6 - 0.8 = -0.2$: attenuation toward zero. Adding more observations does not help, because the estimator is inconsistent.
+step: The result needs classical error: if the measurement error were correlated with the true value or with $u$, the bias could go either way.
+answer: The slope converges to $0.6$, an attenuation of $0.2$ relative to the true $0.8$.
+
+@example
+title: What OLS recovers from market data
+problem: In the system $Q = 10 - P + u$ (demand) and $Q = 2 + P + v$ (supply) with $\sigma_u^2 = 4$ and $\sigma_v^2 = 1$, what does the large-sample OLS slope of $Q$ on $P$ equal, and what does it say about the demand slope?
+step: The formula is $(\sigma_u^2 - \sigma_v^2)/(\sigma_u^2 + \sigma_v^2) = (4 - 1)/(4 + 1) = 0.6$.
+step: The true demand slope is $-1$ and the supply slope is $+1$, so OLS gives a positive number, between the two and nearer supply, since demand shocks dominate and trace out the supply curve.
+step: A researcher who read $0.6$ as the effect of price on quantity demanded would get even the sign wrong. This is a statement about the model we assumed, which we chose for illustration; real markets are only approximated by such linear systems.
+answer: The OLS slope converges to $0.6$, which is not the demand slope $-1$ (nor the supply slope $+1$).
+
+@mistakes
+- Equating a statistically significant coefficient with a valid causal estimate: significance addresses sampling noise, not bias from omitted variables, selection or simultaneity.
+- Assuming measurement error always biases coefficients toward zero: that holds for classical error in one regressor; error in the dependent variable does not bias the slope, and other error structures can bias in either direction.
+- Using the usual or White standard errors when observations are clustered: with correlation within groups, they are too small and tests reject too often.
+- Treating external validity as a statistical property: it is a judgment about similarity of populations and settings, supported by evidence from several studies where possible.
+
+@practice num
+prompt: A regressor is measured with classical error: the true regressor has variance 4 and the measurement error has variance 1. The true slope is 2. What does the OLS slope converge to? Give a decimal.
+answer: 1.6
+tol: 0.001
+check: 2 * 4 / (4 + 1)
+hint: Multiply the true slope by the reliability ratio $\sigma^2_{X^*}/(\sigma^2_{X^*} + \sigma^2_w)$.
+solution: The reliability ratio is $4/5 = 0.8$, so the slope converges to $2 \times 0.8 = 1.6$, attenuated toward zero.
+
+@practice mc
+prompt: A researcher regresses each school district's average test score on its per-student spending. State and federal programs direct extra money to districts whose scores are low. Which threat to internal validity is most directly at issue?
+choice*: Simultaneous causality: spending may affect scores, and scores also affect spending.
+choice: Heteroskedasticity, which biases the coefficient on spending.
+choice: Classical measurement error in the dependent variable, which biases the slope toward zero.
+choice: Lack of external validity, which makes the regression coefficient biased.
+hint: Ask which direction the arrow of causation can point.
+solution: Because low scores trigger extra funding, causation runs from scores to spending as well as from spending to scores, which biases the OLS slope (here, likely against finding a positive effect). Heteroskedasticity affects standard errors, not the coefficient; noise in the dependent variable alone does not bias the slope; external validity concerns generalization, not bias in the studied population.
+
+@practice code
+prompt: Write `cluster_se_slope(x, y, g)` that returns the cluster-robust standard error of the OLS slope in the regression of `y` on an intercept and `x`, where `g` is a list of cluster labels (one per observation). Use $\frac{1}{S_{XX}}\sqrt{\sum_g \big(\sum_{i \in g} (x_i - \bar x)\hat u_i\big)^2}$ with the OLS residuals $\hat u_i$, and no small-sample correction. Labels may be any hashable values. For example, if every observation is its own cluster, the result is the White standard error without the factor $n/(n-2)$.
+starter:
+```python
+def cluster_se_slope(x, y, g):
+    pass
+```
+tests:
+```python
+x = [1, 2, 3, 2, 3, 4, 5, 6, 7, 6, 7, 8]
+y = [2.0, 3.1, 3.9, 1.2, 2.6, 3.0, 4.8, 6.1, 6.6, 5.0, 6.2, 7.9]
+g = [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4]
+assert abs(cluster_se_slope(x, y, g) - 0.1133005) < 1e-6
+labels = ["a", "a", "a", "b", "b", "b", "c", "c", "c", "d", "d", "d"]
+assert abs(cluster_se_slope(x, y, labels) - 0.1133005) < 1e-6
+single = cluster_se_slope([1, 2, 3, 4, 5], [2, 1, 4, 3, 6], [1, 2, 3, 4, 5])
+assert abs(single - 0.2828427) < 1e-6
+assert cluster_se_slope(x, y, g) > cluster_se_slope(x, y, list(range(12)))
+```
+model:
+```python
+def cluster_se_slope(x, y, g):
+    """Cluster-robust standard error of the OLS slope (no small-sample factor)."""
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    b1 = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    b0 = ybar - b1 * xbar
+    totals = {}
+    for a, b, k in zip(x, y, g):
+        u = b - b0 - b1 * a
+        totals[k] = totals.get(k, 0.0) + (a - xbar) * u
+    return sum(v * v for v in totals.values()) ** 0.5 / sxx
+```
+hint: Add up $(x_i - \bar x)\hat u_i$ within each cluster first, then square each cluster total.
+hint: A dictionary keyed by the cluster label works well for the totals.
+solution: Within a cluster, scores $(x_i - \bar x)\hat u_i$ can reinforce each other when the errors are correlated, and the formula squares the cluster totals rather than the individual terms. With every observation in its own cluster it collapses to the White formula. In the example data the clusters have residuals of the same sign, so the clustered standard error (0.113) is larger than the one that treats the 12 observations as independent (0.083).
+
+@practice code
+prompt: Write `market_slope(n, sd_u, sd_v, seed)`, a simulation of simultaneous causality. Use the supplied `lcg_uniform(seed, 2 * n)`: the first `n` draws give demand shocks `u_i = (v - 0.5) * sqrt(12) * sd_u` and the last `n` give supply shocks `v_i = (v - 0.5) * sqrt(12) * sd_v` (each has mean 0 and standard deviation `sd_u` or `sd_v`). Demand is $Q = 10 - P + u$ and supply is $Q = 2 + P + v$. Solve for the equilibrium price and quantity in each period and return the OLS slope of `Q` on `P`.
+starter:
+```python
+import math
+
+
+def lcg_uniform(seed, count):
+    x = seed
+    out = []
+    for _ in range(count):
+        x = (1103515245 * x + 12345) % 2 ** 31
+        out.append(x / 2 ** 31)
+    return out
+
+
+def market_slope(n, sd_u, sd_v, seed):
+    pass
+```
+tests:
+```python
+equal = market_slope(400, 1.0, 1.0, 1)
+demand_noise = market_slope(400, 2.0, 1.0, 1)
+supply_noise = market_slope(400, 1.0, 2.0, 1)
+assert abs(equal - 0.0) < 0.1
+assert abs(demand_noise - 0.6) < 0.1
+assert abs(supply_noise - (-0.6)) < 0.1
+assert abs(market_slope(400, 1.0, 0.2, 2) - 0.92) < 0.1
+assert market_slope(50, 1.0, 1.0, 3) == market_slope(50, 1.0, 1.0, 3)
+```
+model:
+```python
+import math
+
+
+def lcg_uniform(seed, count):
+    x = seed
+    out = []
+    for _ in range(count):
+        x = (1103515245 * x + 12345) % 2 ** 31
+        out.append(x / 2 ** 31)
+    return out
+
+
+def market_slope(n, sd_u, sd_v, seed):
+    """OLS slope of equilibrium quantity on equilibrium price."""
+    draws = lcg_uniform(seed, 2 * n)
+    u = [(d - 0.5) * math.sqrt(12) * sd_u for d in draws[:n]]
+    v = [(d - 0.5) * math.sqrt(12) * sd_v for d in draws[n:]]
+    price = [(8 + a - b) / 2 for a, b in zip(u, v)]
+    qty = [10 - p + a for p, a in zip(price, u)]
+    pbar, qbar = sum(price) / n, sum(qty) / n
+    spp = sum((p - pbar) ** 2 for p in price)
+    return sum((p - pbar) * (q - qbar) for p, q in zip(price, qty)) / spp
+```
+hint: Set $10 - P + u = 2 + P + v$ and solve for $P$; then plug back into demand for $Q$.
+hint: The equilibrium price is $(8 + u - v)/2$.
+solution: The large-sample slope is $(\sigma_u^2 - \sigma_v^2)/(\sigma_u^2 + \sigma_v^2)$: 0 for equal shocks, $0.6$ when $\sigma_u = 2\sigma_v$ and $-0.6$ in the reverse case. The simulation confirms the algebra for a market we constructed; it shows why equilibrium data alone cannot identify a demand curve, and it says nothing about any real market.
+
+@practice code
+prompt: Write `attenuated_slope(n, beta, sd_w, seed)`, a simulation of measurement error. Use the supplied `lcg_uniform(seed, 2 * n)`: the first `n` draws are the true regressor values `xs` (uniform on $[0, 1)$, variance $1/12$), and the last `n` draws give the measurement errors `w_i = (v - 0.5) * sqrt(12) * sd_w` (mean 0, standard deviation `sd_w`). The outcome is exactly `y_i = beta * xs_i` (no other noise). The researcher observes `x_i = xs_i + w_i`. Return the OLS slope of `y` on the observed `x`.
+starter:
+```python
+import math
+
+
+def lcg_uniform(seed, count):
+    x = seed
+    out = []
+    for _ in range(count):
+        x = (1103515245 * x + 12345) % 2 ** 31
+        out.append(x / 2 ** 31)
+    return out
+
+
+def attenuated_slope(n, beta, sd_w, seed):
+    pass
+```
+tests:
+```python
+assert abs(attenuated_slope(300, 2.0, 0.0, 1) - 2.0) < 1e-9
+for seed in (1, 2, 3):
+    got = attenuated_slope(300, 2.0, 0.3, seed)
+    assert abs(got - 0.9615) < 0.1
+assert attenuated_slope(300, 2.0, 0.3, 1) < 2.0 - 0.5
+assert attenuated_slope(300, -1.0, 0.3, 2) > -1.0 + 0.3
+assert attenuated_slope(40, 1.0, 0.2, 5) == attenuated_slope(40, 1.0, 0.2, 5)
+```
+model:
+```python
+import math
+
+
+def lcg_uniform(seed, count):
+    x = seed
+    out = []
+    for _ in range(count):
+        x = (1103515245 * x + 12345) % 2 ** 31
+        out.append(x / 2 ** 31)
+    return out
+
+
+def attenuated_slope(n, beta, sd_w, seed):
+    """OLS slope of y = beta * x_true on x_true plus classical error."""
+    draws = lcg_uniform(seed, 2 * n)
+    xs = draws[:n]
+    w = [(d - 0.5) * math.sqrt(12) * sd_w for d in draws[n:]]
+    x = [a + b for a, b in zip(xs, w)]
+    y = [beta * a for a in xs]
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    return sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+```
+hint: Build `xs`, then `x = xs + w`, then `y = beta * xs`, and regress `y` on `x`, not on `xs`.
+hint: With $\operatorname{Var}(X^*) = 1/12$ and $\sigma_w = 0.3$, the reliability ratio is $(1/12)/(1/12 + 0.09) \approx 0.48$, so the slope should be about $0.48\beta$.
+solution: With no measurement error the slope is exactly `beta`. With error, the slope is close to $\beta\,\sigma^2_{X^*}/(\sigma^2_{X^*} + \sigma^2_w)$ (about 0.96 for $\beta = 2$), shrunk toward zero whatever the sign of `beta`. This is a simulation of a made-up data generating process that satisfies the classical-error assumptions.
+
+@quiz ms
+prompt: Which of the following are threats to the internal validity of a regression estimate of a causal effect? Select all that apply.
+choice*: An omitted variable that affects $Y$ and is correlated with the regressor of interest.
+choice*: Simultaneous causality between $Y$ and the regressor of interest.
+choice*: Sample selection that depends on the outcome being studied.
+choice: The study population differs from the population to which the policy would be applied.
+choice: The study reports robust rather than homoskedasticity-only standard errors.
+hint: Internal validity is about whether the estimate is right for the population studied.
+solution: Omitted variables, simultaneity and outcome-related selection can bias the estimate in the studied population. A different target population is a threat to external validity. Reporting robust standard errors protects inference rather than threatening it.
+
+@quiz num
+prompt: In the system $Q = 10 - P + u$ (demand) and $Q = 2 + P + v$ (supply), with independent shocks of variances $\sigma_u^2 = 1$ and $\sigma_v^2 = 3$, what does the OLS slope of equilibrium $Q$ on equilibrium $P$ converge to? Give a decimal.
+answer: -0.5
+tol: 0.001
+check: (1 - 3) / (1 + 3)
+hint: The limit is $(\sigma_u^2 - \sigma_v^2)/(\sigma_u^2 + \sigma_v^2)$.
+solution: $(1 - 3)/(1 + 3) = -0.5$. Supply shocks dominate, so the equilibrium points trace out the demand curve, giving a negative slope, but the estimate is still only half the true demand slope of $-1$ in magnitude.
+
+@quiz self
+prompt: A study of an illustrative city reports that neighborhoods with more police officers per resident have higher recorded crime rates, with a highly significant coefficient, and concludes that police cause crime. Write a short critique. Identify at least three threats to internal validity that could explain the finding, say in which direction each would bias the estimate, and describe one design that could address the main problem. Then say what you would need to know before applying the result to another city.
+hint: Think about which way each arrow of causation could point, and how crime is recorded.
+solution: (1) Simultaneous causality: cities and neighborhoods with more crime hire and deploy more police, so crime affects police as well as the reverse; this biases the coefficient upward (toward finding that police go with more crime). (2) Omitted variables: poverty, population density and the presence of nightlife raise both crime and police presence, again biasing upward. (3) Measurement: recorded crime depends on reporting and recording, and more police may mean more crimes are recorded, so the dependent variable partly measures police activity rather than crime; whether this bias is upward depends on how recording works. Statistical significance only says the association is unlikely to be sampling noise. A design that addresses the main problem uses variation in police that is unrelated to current crime: for example, a policy or budget change that shifts police numbers for reasons unrelated to local crime (a natural experiment or an instrument), or a randomized deployment, evaluated with panel data on the same neighborhoods over time. To apply the result elsewhere one would need evidence that the other city has similar crime patterns, policing practices, recording methods and institutions, that the kind of police change studied is the kind being considered, and ideally results from several settings, since external validity is a matter of argument and evidence.
+rubric: Names at least three valid threats (simultaneity, omitted variables, measurement or recording) and states the direction of bias for each.
+rubric: Distinguishes statistical significance from causal validity.
+rubric: Proposes a design with variation in police unrelated to crime (experiment, natural experiment or instrument) and explains why it helps.
+rubric: Discusses external validity as similarity of populations, settings and interventions.

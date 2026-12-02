@@ -1,0 +1,260 @@
+@lesson
+title: Time series data: lags, differences and autocorrelation
+summary: Work with a time series as an ordered list, build lags, differences and growth rates, and compute and interpret sample autocorrelations.
+objective: Compute lags, first differences, percent changes and log differences from a series stored in time order.
+objective: State weak stationarity and explain why autocorrelation, not just the mean, describes a series' memory.
+objective: Compute sample autocorrelations and a Ljung-Box statistic in plain Python and read a correlogram against its approximate bands.
+objective: Explain why regressions with persistent series need special care.
+reading: Hanck, Arnold, Gerber and Schmelzer, Introduction to Econometrics with R: the chapter on introduction to time series regression and forecasting, the parts on notation, lags, differences, logarithms and growth rates, and autocorrelation.
+@article
+Cross-section data are a snapshot; a time series is a movie. Quarterly output, a monthly price index or a daily exchange rate each come with an order, and the order matters: today's value tends to resemble yesterday's. This lesson sets up the notation and the first diagnostic, autocorrelation. All series here are synthetic or illustrative, and nothing in the lesson is a statement about a real economy.
+
+### Series, lags and differences
+
+In this course a time series is a **list in time order**, with element 0 at period 0: `y = [y0, y1, ..., y_{T-1}]` has $T$ observations $Y_0, \dots, Y_{T-1}$. The **first lag** of $Y_t$ is $Y_{t-1}$ and the $j$th lag is $Y_{t-j}$. The **first difference** is $\Delta Y_t = Y_t - Y_{t-1}$; a series of $T$ observations has $T - 1$ differences, and a $j$th lag has $T - j$ usable pairs because the first $j$ periods have no lag.
+
+For a positive series, the **percent change** is $100\,(Y_t - Y_{t-1})/Y_{t-1}$ and the **log difference** is $100\,(\log Y_t - \log Y_{t-1})$, where $\log$ is the natural logarithm. For small changes the two are close, since $\log(1 + x) \approx x$, but they differ for larger changes: a rise from 200 to 210 is 5.00 percent but a log difference of 4.88 log points. Log differences add up across periods (the log difference over two periods is the sum of the two single-period log differences), which is why they are convenient for growth rates.
+
+```python
+y = [10, 12, 11, 14, 15, 13, 16, 18]   # period 0 first
+lag1 = y[:-1]                           # Y_{t-1} paired with y[1:]
+diff = [b - a for a, b in zip(lag1, y[1:])]
+print(diff)                             # [2, -1, 3, 1, -2, 3, 2]
+```
+
+### Stationarity
+
+A series is **weakly (covariance) stationary** if its mean $\mathbb{E}[Y_t] = \mu$ and its variance are finite and do not depend on $t$, and its autocovariance $\gamma_j = \operatorname{Cov}(Y_t, Y_{t-j})$ depends only on the lag $j$, not on $t$. The **autocorrelation** at lag $j$ is $\rho_j = \gamma_j/\gamma_0$. Stationarity does not say the series is independent over time or normally distributed. It says the statistical relationship between observations depends only on how far apart they are. White noise ($\gamma_j = 0$ for $j \ne 0$) is stationary; a series with a deterministic trend has a time-varying mean and is not; a random walk $Y_t = Y_{t-1} + \varepsilon_t$ has a variance that grows with $t$ and is not. Lesson 9 returns to the last case. Stationarity is what lets us learn from one realization: if the relationship between $Y_t$ and $Y_{t-j}$ were different at every date, a single history could not tell us about it.
+
+### Sample autocorrelation
+
+With the sample mean $\bar Y$, the sample autocorrelation at lag $j$ is
+$$\hat\rho_j = \frac{\sum_{t=j}^{T-1}(Y_t - \bar Y)(Y_{t-j} - \bar Y)}{\sum_{t=0}^{T-1}(Y_t - \bar Y)^2}.$$
+(The denominator uses all $T$ observations; this is the standard convention, and it keeps $|\hat\rho_j| \le 1$.) The pattern of $\hat\rho_1, \hat\rho_2, \dots$ is the **correlogram**. For the eight-point series above, $\hat\rho_1 \approx 0.356$, $\hat\rho_2 \approx 0.112$ and $\hat\rho_3 \approx 0.099$.
+
+```python
+def autocorr(y, j):
+    """Sample autocorrelation of the list y at lag j (j >= 1)."""
+    mean = sum(y) / len(y)
+    num = sum((y[t] - mean) * (y[t - j] - mean) for t in range(j, len(y)))
+    return num / sum((v - mean) ** 2 for v in y)
+```
+
+If the data were independent with finite variance, $\hat\rho_j$ would be approximately normal with mean 0 and variance $1/T$ in large samples, so the approximate 95 percent band is $\pm 1.96/\sqrt{T}$. About one in twenty lags will cross the band by chance, so isolated crossings at high lags are not alarming. A joint test of the first $m$ autocorrelations, the **Ljung-Box statistic**
+$$Q = T(T + 2)\sum_{j=1}^{m}\frac{\hat\rho_j^2}{T - j},$$
+is approximately chi-squared with $m$ degrees of freedom under the null of no autocorrelation (for raw data, not for residuals of a fitted model, where the degrees of freedom are reduced). The approximation needs a reasonably long series, and the test says nothing about the form of any dependence.
+
+### Persistence and spurious regression
+
+Persistent series have autocorrelations that start high and decay slowly. Economic aggregates often behave this way, which has two consequences. First, regressions with time series data usually have errors correlated over time, so the usual standard errors are wrong; Lesson 8 gives a fix. Second, when two series are both persistent in a nonstationary way (for example two independent random walks), a regression of one on the other can show a large $R^2$ and a large $t$ statistic even though they are unrelated. This **spurious regression** problem is why we check stationarity and often work with differences, as in Lessons 9 and 10.
+
+Differencing removes a stochastic trend but can also destroy information: if two series share a long-run relationship, regressing differences on differences discards it. That tension motivates cointegration in Lesson 10.
+
+@example
+title: Sample autocorrelations by hand
+problem: A short synthetic series is $Y = (2, 4, 3, 5, 6)$, with element 0 at period 0. Compute $\hat\rho_1$ and $\hat\rho_2$.
+step: The mean is $\bar Y = 4$, so the deviations are $(-2, 0, -1, 1, 2)$ and the sum of squared deviations is $4 + 0 + 1 + 1 + 4 = 10$.
+step: Lag 1 uses the pairs $(t, t-1)$ for $t = 1, \dots, 4$: $0 \cdot (-2) + (-1)\cdot 0 + 1 \cdot (-1) + 2 \cdot 1 = 1$, so $\hat\rho_1 = 1/10 = 0.1$.
+step: Lag 2 uses $t = 2, 3, 4$: $(-1)(-2) + 1 \cdot 0 + 2 \cdot (-1) = 0$, so $\hat\rho_2 = 0$.
+step: With $T = 5$ the approximate band is $\pm 1.96/\sqrt 5 \approx \pm 0.88$, so neither autocorrelation is distinguishable from zero. A series this short can detect only very strong dependence.
+answer: $\hat\rho_1 = 0.1$ and $\hat\rho_2 = 0$, both well inside the band of about $\pm 0.88$.
+
+@example
+title: Percent change versus log difference
+problem: An illustrative price index takes the values 100, 104, 101, 110 in periods 0 to 3. Compute the percent changes and the log differences for periods 1, 2 and 3, and the cumulative log change over the whole sample.
+step: Percent changes: $4.00$, $(101 - 104)/104 = -2.88$ and $(110 - 101)/101 = 8.91$ percent.
+step: Log differences, $100\log(Y_t/Y_{t-1})$: $3.92$, $-2.93$ and $8.54$ log points.
+step: The log differences sum to $3.92 - 2.93 + 8.54 = 9.53$, which equals $100\log(110/100) = 9.53$: log changes add over time.
+step: The percent changes do not add: $4.00 - 2.88 + 8.91 = 10.03$ differs from the actual total change of $10.00$ percent. The gap grows with the size of the moves.
+answer: Percent changes $4.00, -2.88, 8.91$; log differences $3.92, -2.93, 8.54$; the log differences sum to the total log change $9.53$, while the percent changes do not sum to the total percent change.
+
+@mistakes
+- Misaligning a series and its lag: `y[1:]` pairs with `y[:-1]`, and a $j$th lag loses the first $j$ observations.
+- Adding up percent changes to get a multi-period change, which is exact only for log differences.
+- Thinking a stationary series has no autocorrelation: stationarity allows any pattern of $\rho_j$ that depends only on the lag; white noise is the special case with none.
+- Computing sample autocorrelations with a denominator that is not the full-sample variance, or forgetting to subtract the sample mean.
+
+@practice num
+prompt: A synthetic series, in time order starting at period 0, is $Y = (7, 5, 6, 9, 8, 10)$. Compute the sample first-order autocorrelation $\hat\rho_1$ using the full-sample variance in the denominator, rounded to two decimal places.
+answer: 0.27
+tol: 0.01
+check: (lambda y: sum((y[t] - sum(y) / len(y)) * (y[t - 1] - sum(y) / len(y)) for t in range(1, len(y))) / sum((v - sum(y) / len(y)) ** 2 for v in y))([7, 5, 6, 9, 8, 10])
+hint: The mean is 7.5; write the six deviations from the mean.
+hint: The numerator multiplies each deviation by the previous one (five products); the denominator sums all six squared deviations, which equals 17.5.
+solution: Deviations from 7.5 are $(-0.5, -2.5, -1.5, 1.5, 0.5, 2.5)$. The five lag-1 products are $1.25, 3.75, -2.25, 0.75, 1.25$, summing to $4.75$; the sum of squares is $17.5$. So $\hat\rho_1 = 4.75/17.5 \approx 0.27$.
+
+@practice mc
+prompt: Which of these series is weakly stationary, as defined by a constant mean, a constant finite variance and autocovariances that depend only on the lag?
+choice*: White noise: independent draws with mean 0 and variance 1.
+choice: A random walk, $Y_t = Y_{t-1} + \varepsilon_t$ with $Y_0 = 0$ and white-noise $\varepsilon_t$.
+choice: $Y_t = 0.5\,t + \varepsilon_t$ with white-noise $\varepsilon_t$.
+choice: A series whose variance doubles every ten years.
+hint: Check each series for a mean or variance that depends on $t$.
+solution: White noise has a constant mean and variance and zero autocovariances beyond lag 0. The random walk's variance is $t\sigma^2$, growing with $t$; the trend series has mean $0.5t$, changing with $t$; and the last series has a time-varying variance. Each violates a requirement of weak stationarity.
+
+@practice code
+prompt: Write `ljung_box(y, m)` that returns the Ljung-Box statistic $Q = T(T+2)\sum_{j=1}^{m}\hat\rho_j^2/(T-j)$ for a list `y` in time order, where $T$ is `len(y)` and $\hat\rho_j$ is the sample autocorrelation (full-sample variance in the denominator). The helper `autocorr(y, j)` is supplied in the starter. Assume $1 \le m < T$.
+starter:
+```python
+def autocorr(y, j):
+    """Sample autocorrelation at lag j (supplied)."""
+    mean = sum(y) / len(y)
+    num = sum((y[t] - mean) * (y[t - j] - mean) for t in range(j, len(y)))
+    return num / sum((v - mean) ** 2 for v in y)
+
+
+def ljung_box(y, m):
+    pass
+```
+tests:
+```python
+s = [3.0, 1.0, 4.0, 1.0, 5.0, 9.0, 2.0, 6.0]
+assert abs(ljung_box(s, 1) - 0.3509462651985663) < 1e-9
+assert abs(ljung_box(s, 2) - 0.3771438072403818) < 1e-9
+assert abs(ljung_box(s, 3) - 0.7167324150121795) < 1e-9
+# the statistic is not decreasing in m
+assert ljung_box(s, 3) >= ljung_box(s, 2) >= ljung_box(s, 1)
+# a series with strong first-order dependence gives a large statistic
+alt = [1.0, -1.0] * 6
+assert ljung_box(alt, 1) > 8
+```
+model:
+```python
+def autocorr(y, j):
+    """Sample autocorrelation at lag j (supplied)."""
+    mean = sum(y) / len(y)
+    num = sum((y[t] - mean) * (y[t - j] - mean) for t in range(j, len(y)))
+    return num / sum((v - mean) ** 2 for v in y)
+
+
+def ljung_box(y, m):
+    """Ljung-Box Q statistic for the first m autocorrelations."""
+    n = len(y)
+    q = sum(autocorr(y, j) ** 2 / (n - j) for j in range(1, m + 1))
+    return n * (n + 2) * q
+```
+hint: Loop over lags $j = 1, \dots, m$ and add $\hat\rho_j^2/(T - j)$.
+hint: Multiply the sum by $T(T + 2)$ at the end.
+solution: Each squared autocorrelation is divided by its number of usable pairs $T - j$, which up-weights the higher lags relative to the Box-Pierce statistic $T\sum\hat\rho_j^2$. With the alternating series the first autocorrelation is about $-0.92$, so $Q$ is far above the chi-squared 5 percent critical value for one degree of freedom (about 3.84).
+
+@practice text
+prompt: What does this program print? (The list is a series in time order.)
+```python
+y = [5, 8, 6, 9]
+lag1 = y[:-1]
+diff = [b - a for a, b in zip(lag1, y[1:])]
+print(diff, sum(diff))
+```
+answer: [3, -2, 3] 4
+check: run("y = [5, 8, 6, 9]\nlag1 = y[:-1]\ndiff = [b - a for a, b in zip(lag1, y[1:])]\nprint(diff, sum(diff))")
+hint: `zip(lag1, y[1:])` pairs each observation with the one that follows it.
+solution: The pairs are $(5, 8)$, $(8, 6)$ and $(6, 9)$, so the differences are $3, -2, 3$. They add to $4$, which is $Y_3 - Y_0 = 9 - 5$: the first differences telescope.
+
+@practice code
+prompt: Write `significant_lags(y, max_lag)` that returns the list of lags $j = 1, \dots, $ `max_lag` (in increasing order) whose sample autocorrelation exceeds the approximate 95 percent band in absolute value, $|\hat\rho_j| > 1.96/\sqrt{T}$, with $T$ = `len(y)`. The helper `autocorr(y, j)` is supplied in the starter. Return an empty list if no lag crosses the band.
+starter:
+```python
+def autocorr(y, j):
+    """Sample autocorrelation at lag j (supplied)."""
+    mean = sum(y) / len(y)
+    num = sum((y[t] - mean) * (y[t - j] - mean) for t in range(j, len(y)))
+    return num / sum((v - mean) ** 2 for v in y)
+
+
+def significant_lags(y, max_lag):
+    pass
+```
+tests:
+```python
+trend = [float(i) for i in range(12)]
+assert significant_lags(trend, 5) == [1]
+alt = [1.0, -1.0] * 6
+assert significant_lags(alt, 4) == [1, 2, 3, 4]
+noise = [0.5, -1.2, 0.3, 0.9, -0.4, 1.1, -0.8, 0.2, 0.6, -1.0, 0.4, -0.9]
+assert significant_lags(noise, 4) == []
+# a negative autocorrelation counts too, and max_lag limits the search
+assert significant_lags(alt, 2) == [1, 2]
+```
+model:
+```python
+import math
+
+
+def autocorr(y, j):
+    """Sample autocorrelation at lag j (supplied)."""
+    mean = sum(y) / len(y)
+    num = sum((y[t] - mean) * (y[t - j] - mean) for t in range(j, len(y)))
+    return num / sum((v - mean) ** 2 for v in y)
+
+
+def significant_lags(y, max_lag):
+    """Lags whose sample autocorrelation lies outside +/- 1.96/sqrt(T)."""
+    band = 1.96 / math.sqrt(len(y))
+    return [j for j in range(1, max_lag + 1) if abs(autocorr(y, j)) > band]
+```
+hint: Compute the band once from the length of the series.
+hint: Use the absolute value so that negative autocorrelations are caught as well.
+solution: The band is $1.96/\sqrt{12} \approx 0.566$ for twelve observations. The trending series has $\hat\rho_1 = 0.75$ but $\hat\rho_2 \approx 0.51$, inside the band; the alternating series has large autocorrelations of alternating sign at every lag; the noise-like series stays inside the band throughout. With so few observations, only large autocorrelations are detectable.
+
+@quiz num
+prompt: A price index rises from 250 to 265 in one period. By how many log points (that is, $100\,[\log(265) - \log(250)]$) does it rise? Give the answer to two decimal places.
+answer: 5.83
+tol: 0.01
+check: 100 * log(265 / 250)
+hint: The ratio is $265/250$. Take the natural logarithm and multiply by 100.
+solution: The ratio is $1.06$, so the log difference is $100\log 1.06 \approx 5.83$ log points, slightly less than the 6.00 percent change because $\log(1 + x) < x$ for $x > 0$.
+
+@quiz code
+prompt: Write `pacf2(y)` that returns the sample partial autocorrelation at lag 2, defined from the sample autocorrelations as $(\hat\rho_2 - \hat\rho_1^2)/(1 - \hat\rho_1^2)$, for a list `y` in time order. The helper `autocorr(y, j)` is supplied in the starter. Assume $|\hat\rho_1| < 1$.
+starter:
+```python
+def autocorr(y, j):
+    """Sample autocorrelation at lag j (supplied)."""
+    mean = sum(y) / len(y)
+    num = sum((y[t] - mean) * (y[t - j] - mean) for t in range(j, len(y)))
+    return num / sum((v - mean) ** 2 for v in y)
+
+
+def pacf2(y):
+    pass
+```
+tests:
+```python
+z = [2.0, 3.5, 3.0, 4.5, 5.5, 5.0, 6.5, 6.0, 4.0, 3.5]
+assert abs(pacf2(z) - (-0.0753571962393585)) < 1e-9
+v = [1.0, 2.0, 3.0, 5.0, 4.0, 3.0, 2.0, 2.0, 3.0, 4.0]
+assert abs(pacf2(v) - (-0.533306150311745)) < 1e-9
+# agrees with the definition computed directly
+r1 = autocorr(z, 1)
+r2 = autocorr(z, 2)
+assert abs(pacf2(z) - (r2 - r1 * r1) / (1 - r1 * r1)) < 1e-12
+assert abs(pacf2(z) - autocorr(z, 2)) > 0.1
+```
+model:
+```python
+def autocorr(y, j):
+    """Sample autocorrelation at lag j (supplied)."""
+    mean = sum(y) / len(y)
+    num = sum((y[t] - mean) * (y[t - j] - mean) for t in range(j, len(y)))
+    return num / sum((v - mean) ** 2 for v in y)
+
+
+def pacf2(y):
+    """Sample partial autocorrelation at lag 2."""
+    r1 = autocorr(y, 1)
+    r2 = autocorr(y, 2)
+    return (r2 - r1 * r1) / (1 - r1 * r1)
+```
+hint: You need only $\hat\rho_1$ and $\hat\rho_2$.
+hint: Subtract the part of $\hat\rho_2$ that is explained by $\hat\rho_1$ passing through lag 1, then rescale.
+solution: The partial autocorrelation at lag 2 is the correlation between $Y_t$ and $Y_{t-2}$ after removing the linear effect of $Y_{t-1}$. If a series is first-order autoregressive, $\rho_2 = \rho_1^2$ in the population and the partial autocorrelation at lag 2 is 0, which is why the PACF helps choose an autoregression order in Lesson 6. The last test checks that the answer differs from the raw autocorrelation.
+
+@quiz ms
+prompt: Which of the following does weak stationarity require? Select all that apply.
+choice*: The mean of $Y_t$ is the same for every $t$.
+choice*: The covariance between $Y_t$ and $Y_{t-j}$ depends only on $j$.
+choice: The observations are independent over time.
+choice: The observations are normally distributed.
+choice: The series has no autocorrelation at any lag.
+hint: Weak stationarity restricts the first two moments and how they depend on time.
+solution: Weak stationarity needs a constant finite mean and variance and autocovariances that depend only on the lag. It allows dependence over time (any autocorrelation function that depends on the lag alone) and says nothing about the distribution, so independence and normality are not required, and autocorrelation is allowed.

@@ -1,0 +1,269 @@
+@lesson
+title: Vector autoregressions and impulse responses
+summary: Estimate a two-variable VAR equation by equation, check its stability, and compute impulse responses, including orthogonalized responses, while stating what the identifying assumptions are.
+objective: Write a VAR(1) for two series, estimate it with OLS equation by equation, and read its coefficients.
+objective: Compute reduced-form impulse responses as powers of the coefficient matrix and check stability.
+objective: Compute Cholesky-orthogonalized impulse responses and explain why they depend on the ordering of the variables.
+objective: Explain Granger causality as predictive content and say what a VAR can and cannot show about causal effects.
+reading: Hanck, Arnold, Gerber and Schmelzer, Introduction to Econometrics with R: the chapter on introduction to time series regression and forecasting and its discussion of forecasting with several predictors; for vector autoregressions and impulse responses, look up the topic in an econometrics or macroeconometrics text, since the textbook covers it only briefly or not at all.
+@article
+How does output respond to an unexpected rise in the policy interest rate, and how does the policy rate respond to unexpected output news? Each variable depends on the lags of the others, so a single-equation model cannot answer. A **vector autoregression** (VAR), introduced to economics by Sims (1980), treats a small set of variables symmetrically: each is regressed on lags of all of them. This lesson uses two variables and one lag, with synthetic data; nothing here describes a real economy.
+
+### The model
+
+Let $Y_t = (y_{1t}, y_{2t})'$. A **VAR(1)** is
+$$Y_t = c + A\,Y_{t-1} + u_t, \qquad A = \begin{pmatrix} a_{11} & a_{12}\\ a_{21} & a_{22}\end{pmatrix},$$
+with the errors $u_t = (u_{1t}, u_{2t})'$ having mean zero, covariance matrix $\Sigma$ and no serial correlation. Written out: $y_{1t} = c_1 + a_{11}y_{1,t-1} + a_{12}y_{2,t-1} + u_{1t}$ and $y_{2t} = c_2 + a_{21}y_{1,t-1} + a_{22}y_{2,t-1} + u_{2t}$. In this lesson the two series are stored as two lists in time order, element 0 at period 0. A VAR($p$) adds $p - 1$ more lags; the lag length is chosen by an information criterion as in Lesson 6.
+
+**Estimation.** Every equation has the same regressors, so OLS applied to each equation separately gives the same estimates as the more elaborate systems estimator and is efficient (a standard result, stated here without proof). With $T$ observations each equation uses $T - 1$ rows. The errors' covariance is estimated from the residuals, here as $\hat\Sigma = \frac1n\sum\hat u_t\hat u_t'$ with $n$ the number of rows (some texts divide by $n$ minus the number of coefficients per equation).
+
+```python
+def solve(a, b):
+    """Solve a x = b for a square matrix a (list of rows)."""
+    n = len(a)
+    m = [row[:] + [b[i]] for i, row in enumerate(a)]
+    for c in range(n):
+        piv = max(range(c, n), key=lambda i: abs(m[i][c]))
+        m[c], m[piv] = m[piv], m[c]
+        for i in range(n):
+            if i != c:
+                f = m[i][c] / m[c][c]
+                m[i] = [u - f * v for u, v in zip(m[i], m[c])]
+    return [m[i][n] / m[i][i] for i in range(n)]
+
+
+def ols(rows, targets):
+    """OLS coefficients by the normal equations."""
+    k = len(rows[0])
+    xtx = [[sum(r[i] * r[j] for r in rows) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * v for r, v in zip(rows, targets)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def fit_var1(y1, y2):
+    """Equation-by-equation OLS: returns ([c1, a11, a12], [c2, a21, a22])."""
+    rows = [[1.0, y1[t - 1], y2[t - 1]] for t in range(1, len(y1))]
+    return ols(rows, y1[1:]), ols(rows, y2[1:])
+```
+
+As an illustration, 25 observations were generated from $y_{1t} = 0.5y_{1,t-1} + 0.2y_{2,t-1} + u_{1t}$ and $y_{2t} = 0.1y_{1,t-1} + 0.4y_{2,t-1} + u_{2t}$ with correlated shocks, using supplied draws:
+
+```python
+y1 = [0.0, 1.8, -1.1, -2.41, -1.73, -1.54, -0.3, -0.17, 1.34, 1.06, 0.51, -0.95, -2.63,
+      -3.63, -3.98, -2.59, -0.03, 1.9, 0.87, 0.1, 2.15, -0.32, 0.96, 0.06, -0.24]
+y2 = [0.0, 0.0, -0.32, -0.14, 0.6, -0.63, 0.89, 0.13, 1.43, 2.41, 0.47, -0.26, -1.1,
+      -2.8, -2.48, -0.19, -0.44, 0.12, 0.34, 0.02, 1.52, -0.38, 1.42, 1.16, 1.07]
+```
+
+`fit_var1(y1, y2)` returns about $[-0.23,\ 0.54,\ 0.17]$ and $[0.16,\ 0.15,\ 0.36]$: the estimated $\hat A \approx \begin{pmatrix}0.54 & 0.17\\ 0.15 & 0.36\end{pmatrix}$, near the true matrix in the supplied draws but with the sampling error one expects from 24 rows.
+
+### Stability and impulse responses
+
+The VAR is **stable** (so that the series are stationary, given enough time since the start) if all eigenvalues of $A$ have modulus less than 1. For a stable VAR(1), repeated substitution gives the moving-average form $Y_t = \mu + \sum_{h=0}^{\infty}A^h u_{t-h}$, where $\mu = (I - A)^{-1}c$. The **impulse response** of $Y_{t+h}$ to a one-unit shock in $u_{jt}$ at time $t$, with everything else held fixed, is therefore the $j$th column of $A^h$. For the estimated $\hat A$ above, a unit shock to $u_1$ moves $(y_1, y_2)$ by $(1, 0)$ on impact, $(0.54, 0.15)$ one period later, $(0.31, 0.13)$ after two and $(0.19, 0.09)$ after three, decaying geometrically.
+
+### From reduced-form to orthogonalized shocks
+
+The shocks $u_{1t}$ and $u_{2t}$ are typically correlated: in the illustration the estimated correlation is about 0.66. A one-unit shock to $u_1$ "with everything else held fixed", including $u_2$, is a counterfactual that rarely happens. The most common fix is the **Cholesky (recursive) identification**: write $\Sigma = PP'$ with $P$ lower triangular, define $\varepsilon_t = P^{-1}u_t$, which has identity covariance, and compute responses to the uncorrelated, unit-variance shocks $\varepsilon_t$. The response of $Y_{t+h}$ to $\varepsilon_{jt}$ is the $j$th column of $A^hP$. For two variables,
+$$P = \begin{pmatrix} p_{11} & 0\\ p_{21} & p_{22}\end{pmatrix},\quad p_{11} = \sqrt{\sigma_{11}},\ \ p_{21} = \frac{\sigma_{21}}{p_{11}},\ \ p_{22} = \sqrt{\sigma_{22} - p_{21}^2}.$$
+**The ordering is an assumption.** With $y_1$ ordered first, $y_1$ does not respond within the period to the shock labeled $\varepsilon_2$, while $y_2$ responds to both. Nothing in the data can test this: reversing the order gives a different $P$ and different impulse responses (the example below shows the contemporaneous responses), though the fit and forecasts are identical. The ordering needs an economic justification, such as "$y_1$ is slow-moving and reacts to $y_2$ only with a lag". Other identification schemes (restrictions on long-run effects, sign restrictions, external instruments) exist.
+
+### Granger causality and limits
+
+A variable $y_2$ **Granger-causes** $y_1$ (Granger, 1969) if lags of $y_2$ help predict $y_1$ beyond $y_1$'s own lags, tested by an $F$ test that $a_{12} = 0$ (in a VAR with more lags, that all lags of $y_2$ in the $y_1$ equation are zero). This is **predictive content, not causation**: a variable that anticipates a future movement of another can "Granger-cause" it without influencing it. A VAR is also sensitive to the choice of variables, the lag length and omitted variables. Because impulse responses are estimated, they come with sampling uncertainty, usually shown with bootstrap bands; and in short samples they are imprecise. The impulse-response and **forecast error variance decomposition** (the share of $h$-step forecast error variance attributed to each shock) both depend on the identification.
+
+@example
+title: Impulse responses by hand
+problem: A VAR(1) has $A = \begin{pmatrix}0.8 & 0.1\\ 0.3 & 0.5\end{pmatrix}$. Compute the response of $(y_1, y_2)$ to a unit shock in $u_2$ at horizons 0, 1 and 2, and check stability by the trace and determinant.
+step: Horizon 0: the response is the second column of the identity, $(0, 1)'$.
+step: Horizon 1 is $A(0, 1)' = (0.1, 0.5)'$, the second column of $A$.
+step: Horizon 2 is $A(0.1, 0.5)' = (0.8 \cdot 0.1 + 0.1 \cdot 0.5,\ 0.3 \cdot 0.1 + 0.5 \cdot 0.5)' = (0.13, 0.28)'$.
+step: Stability: the trace is $1.3$ and the determinant is $0.8 \cdot 0.5 - 0.1 \cdot 0.3 = 0.37$. The eigenvalues solve $\lambda^2 - 1.3\lambda + 0.37 = 0$, so $\lambda = (1.3 \pm \sqrt{1.69 - 1.48})/2 \approx 0.879$ and $0.421$, both inside the unit circle: stable.
+answer: Responses $(0, 1)$, $(0.1, 0.5)$, $(0.13, 0.28)$; the eigenvalues are about $0.88$ and $0.42$, so the VAR is stable and the responses die out.
+
+@example
+title: Why the ordering matters
+problem: Shocks have covariance matrix $\Sigma = \begin{pmatrix}4 & 2\\ 2 & 10\end{pmatrix}$ (variable 1 first). Find the Cholesky factor, and the contemporaneous responses if the order of the variables is reversed.
+step: With variable 1 first: $p_{11} = \sqrt 4 = 2$, $p_{21} = 2/2 = 1$, $p_{22} = \sqrt{10 - 1} = 3$. So the impact of $\varepsilon_1$ is $(2, 1)$ on $(y_1, y_2)$, and the impact of $\varepsilon_2$ is $(0, 3)$: variable 1 does not respond to $\varepsilon_2$ on impact.
+step: Reverse the order, so variable 2 comes first: $p_{11}' = \sqrt{10} \approx 3.162$, $p_{21}' = 2/3.162 \approx 0.632$, $p_{22}' = \sqrt{4 - 0.4} \approx 1.897$.
+step: Now the first shock moves $(y_2, y_1)$ by $(3.162, 0.632)$ on impact and the second shock moves only $y_1$, by $1.897$: the pattern of who responds to whom on impact has reversed.
+step: Both factorizations satisfy $PP' = \Sigma$ and fit the data equally well; only an assumption about the economy chooses between them.
+answer: First ordering: impacts $(2, 1)$ and $(0, 3)$. Reversed: $(0.632, 3.162)$ for $(y_1, y_2)$ from the first shock and $(1.897, 0)$ from the second.
+
+@mistakes
+- Interpreting reduced-form impulse responses to a "unit shock in $u_1$" as the effect of a policy or structural change: the shocks are correlated forecast errors, not independent causes.
+- Treating the Cholesky ordering as a harmless technicality: it is an identifying assumption, and different orderings give different responses.
+- Reading Granger causality as causality: it is about predictive content.
+- Ignoring stability: if an eigenvalue of $A$ has modulus 1 or more, impulse responses do not die out, and the usual interpretation of the VAR fails (cointegration, Lesson 10, may then be relevant).
+
+@practice num
+prompt: A two-variable VAR(1) has $A = \begin{pmatrix}0.3 & 0.4\\ 0.2 & 0.1\end{pmatrix}$. What is the response of variable 2 at horizon $h = 2$ to a unit reduced-form shock in $u_1$ at time $t$ (the second element of $A^2$'s first column)? Give it to two decimal places.
+answer: 0.08
+tol: 0.01
+check: 0.2 * 0.3 + 0.1 * 0.2
+hint: The response at horizon 1 is the first column of $A$: $(0.3, 0.2)'$. Apply $A$ once more.
+solution: The horizon-1 response is $(0.3, 0.2)'$. At horizon 2 the response of variable 2 is $0.2 \cdot 0.3 + 0.1 \cdot 0.2 = 0.06 + 0.02 = 0.08$ (and variable 1 responds by $0.3 \cdot 0.3 + 0.4 \cdot 0.2 = 0.17$).
+
+@practice mc
+prompt: A researcher computes Cholesky-orthogonalized impulse responses from a two-variable VAR, with output ordered first and an interest rate ordered second. What does this ordering assume?
+choice*: Output does not respond within the period to the interest-rate shock, while the interest rate can respond to the output shock within the period.
+choice: Output causes the interest rate, but not the other way round, at all horizons.
+choice: The reduced-form errors of the two equations are uncorrelated.
+choice: The VAR must have exactly one lag.
+hint: In $P$ the first variable's row has a zero in the column of the second shock.
+solution: In the lower triangular $P$ with output first, the first row is $(p_{11}, 0)$, so the contemporaneous response of output to the second shock is zero by assumption, while the interest rate responds to both. It restricts only impact responses, not later horizons (output responds to the interest-rate shock with a lag through $A$), and it is used precisely because the reduced-form errors are correlated.
+
+@practice code
+prompt: Write `irf_var1(A, h, j)` that returns the reduced-form impulse responses of a two-variable VAR(1) with coefficient matrix `A` (a 2 by 2 list of rows) to a unit shock in equation `j` (0 or 1). Return a list of `h + 1` pairs `[response_of_variable_0, response_of_variable_1]` for horizons $0, 1, \dots, h$, where the response at horizon $k$ is the `j`th column of $A^k$ (and $A^0$ is the identity).
+starter:
+```python
+def irf_var1(A, h, j):
+    pass
+```
+tests:
+```python
+A = [[0.6, 0.1], [-0.2, 0.5]]
+r = irf_var1(A, 3, 1)
+want = [[0.0, 1.0], [0.1, 0.5], [0.11, 0.23], [0.089, 0.093]]
+assert len(r) == 4
+assert all(abs(a - b) < 1e-9 for row, wrow in zip(r, want) for a, b in zip(row, wrow))
+r0 = irf_var1(A, 2, 0)
+want0 = [[1.0, 0.0], [0.6, -0.2], [0.34, -0.22]]
+assert all(abs(a - b) < 1e-9 for row, wrow in zip(r0, want0) for a, b in zip(row, wrow))
+# horizon 0 only: the unit vector
+assert irf_var1(A, 0, 1) == [[0.0, 1.0]]
+# the input matrix must not change
+assert A == [[0.6, 0.1], [-0.2, 0.5]]
+```
+model:
+```python
+def irf_var1(A, h, j):
+    """Responses A^k e_j for k = 0..h of a two-variable VAR(1)."""
+    v = [1.0 if i == j else 0.0 for i in range(2)]
+    out = [v]
+    for _ in range(h):
+        v = [A[0][0] * v[0] + A[0][1] * v[1], A[1][0] * v[0] + A[1][1] * v[1]]
+        out.append(v)
+    return out
+```
+hint: Start from the unit vector $e_j$ and multiply by $A$ once per horizon, keeping each result.
+hint: The matrix-vector product is $(a_{00}v_0 + a_{01}v_1,\ a_{10}v_0 + a_{11}v_1)$.
+solution: The response at horizon $k$ is $A^ke_j$, which can be built recursively as $A$ times the response at horizon $k - 1$. The tests include both shocks and the horizon-0 case, where the response is just the unit vector.
+
+@practice code
+prompt: Write `cholesky_irf(A, sigma, h, j)` that returns the orthogonalized impulse responses of a two-variable VAR(1) with coefficient matrix `A` to a one-standard-deviation Cholesky shock number `j` (0 or 1), where variable 0 is ordered first. The covariance matrix `sigma` is 2 by 2 and positive definite. Compute the lower triangular $P$ with $PP' = \Sigma$: $p_{11} = \sqrt{\sigma_{11}}$, $p_{21} = \sigma_{21}/p_{11}$, $p_{22} = \sqrt{\sigma_{22} - p_{21}^2}$. The response at horizon $k$ is $A^k$ times the `j`th column of $P$. Return a list of `h + 1` pairs, for horizons $0, \dots, h$.
+starter:
+```python
+import math
+
+
+def cholesky_irf(A, sigma, h, j):
+    pass
+```
+tests:
+```python
+A = [[0.6, 0.1], [-0.2, 0.5]]
+S = [[2.0, 1.0], [1.0, 3.0]]
+r0 = cholesky_irf(A, S, 2, 0)
+w0 = [[1.4142135623730951, 0.7071067811865475],
+      [0.9192388155425117, 0.07071067811865467],
+      [0.5586143571373725, -0.14849242404917504]]
+assert all(abs(a - b) < 1e-9 for row, wrow in zip(r0, w0) for a, b in zip(row, wrow))
+r1 = cholesky_irf(A, S, 2, 1)
+w1 = [[0.0, 1.5811388300841898], [0.158113883008419, 0.7905694150420949],
+      [0.1739252713092609, 0.36366193091936366]]
+assert all(abs(a - b) < 1e-9 for row, wrow in zip(r1, w1) for a, b in zip(row, wrow))
+# shock 1 has no impact effect on variable 0 (the Cholesky restriction)
+assert abs(cholesky_irf(A, S, 0, 1)[0][0]) < 1e-12
+# with uncorrelated shocks P is diagonal: impact is the standard deviation
+d = cholesky_irf(A, [[4.0, 0.0], [0.0, 9.0]], 0, 1)
+assert abs(d[0][0]) < 1e-12 and abs(d[0][1] - 3.0) < 1e-9
+```
+model:
+```python
+import math
+
+
+def cholesky_irf(A, sigma, h, j):
+    """Orthogonalized impulse responses with variable 0 ordered first."""
+    p11 = math.sqrt(sigma[0][0])
+    p21 = sigma[1][0] / p11
+    p22 = math.sqrt(sigma[1][1] - p21 ** 2)
+    P = [[p11, 0.0], [p21, p22]]
+    v = [P[0][j], P[1][j]]
+    out = [v]
+    for _ in range(h):
+        v = [A[0][0] * v[0] + A[0][1] * v[1], A[1][0] * v[0] + A[1][1] * v[1]]
+        out.append(v)
+    return out
+```
+hint: Build $P$ from the three formulas, then take its `j`th column as the starting vector.
+hint: Then apply $A$ repeatedly, exactly as for the reduced-form responses.
+solution: The orthogonalized shock $\varepsilon_j$ moves the variables on impact by the `j`th column of $P$, and later responses follow by multiplying by $A$. Shock 0 affects both variables on impact (the second through the correlation $p_{21}$), while shock 1 affects only variable 1 on impact: the contemporaneous zero is the Cholesky identifying assumption.
+
+@practice self
+prompt: Consider the stable VAR(1) $Y_t = c + AY_{t-1} + u_t$ with $\mathbb{E}[u_t] = 0$, covariance matrix $\Sigma$ and no serial correlation. (a) Show that $\partial Y_{t+h}/\partial u_t' = A^h$ (the impulse response of $Y_{t+h}$ to the reduced-form shock $u_t$). (b) Suppose $\Sigma = PP'$ for a lower triangular $P$ with positive diagonal, and define $\varepsilon_t = P^{-1}u_t$. Show that $\operatorname{Cov}(\varepsilon_t) = I$, and give the response of $Y_{t+h}$ to $\varepsilon_{jt}$. (c) Explain why a different ordering of the variables produces different responses even though both fit the data equally well.
+hint: For (a), substitute the VAR into itself $h$ times, and collect the term with $u_t$.
+hint: For (b), use $\operatorname{Cov}(P^{-1}u_t) = P^{-1}\Sigma(P^{-1})'$.
+solution: (a) Repeated substitution gives $Y_{t+h} = (I + A + \dots + A^{h-1})c + A^hY_t + \sum_{s=1}^{h}A^{h-s}u_{t+s}$, and $Y_t = c + AY_{t-1} + u_t$ depends on $u_t$ with coefficient $I$. So the coefficient of $u_t$ in $Y_{t+h}$ is $A^h$: a unit shock in $u_{jt}$ moves $Y_{t+h}$ by the $j$th column of $A^h$. (b) $\operatorname{Cov}(\varepsilon_t) = P^{-1}\Sigma(P^{-1})' = P^{-1}PP'(P')^{-1} = I$, so the elements of $\varepsilon_t$ are uncorrelated with unit variance. Since $u_t = P\varepsilon_t$, the response to $\varepsilon_{jt}$ is $A^hP e_j$, the $j$th column of $A^hP$. $\blacksquare$ (c) The reduced form, the fit and the forecasts depend only on $A$, $c$ and $\Sigma$. Any $P$ with $PP' = \Sigma$ reproduces $\Sigma$, and a different ordering gives a different lower triangular factor $P$, hence a different matrix $A^hP$: the data cannot choose among them, only an economic restriction such as "variable 1 does not react to variable 2 within the period" can.
+rubric: Derives the moving-average form (repeated substitution) and identifies $A^h$ as the coefficient on $u_t$.
+rubric: Shows $\operatorname{Cov}(\varepsilon_t) = I$ using $\Sigma = PP'$ and gives the response $A^hP e_j$.
+rubric: Explains that different orderings give different factorizations of the same $\Sigma$ and that the choice is an identifying assumption, not something the data decide.
+
+@quiz num
+prompt: The estimated covariance matrix of the VAR errors is $\Sigma = \begin{pmatrix}9 & 3\\ 3 & 5\end{pmatrix}$ with variable 1 ordered first. Compute the Cholesky element $p_{22} = \sqrt{\sigma_{22} - p_{21}^2}$ with $p_{21} = \sigma_{21}/\sqrt{\sigma_{11}}$.
+answer: 2
+check: sqrt(5 - (3 / sqrt(9)) ** 2)
+hint: First compute $p_{11} = \sqrt 9$ and $p_{21} = 3/p_{11}$.
+solution: $p_{11} = 3$, $p_{21} = 3/3 = 1$, and $p_{22} = \sqrt{5 - 1} = 2$. Check: $p_{21}^2 + p_{22}^2 = 5 = \sigma_{22}$ and $p_{11}p_{21} = 3 = \sigma_{21}$.
+
+@quiz code
+prompt: Write `is_stable(A)` for a 2 by 2 coefficient matrix `A` (a list of rows) of a VAR(1). Return `True` if both eigenvalues have modulus strictly less than 1, otherwise `False`. Use the trace $\tau$ and determinant $D$: the eigenvalues solve $\lambda^2 - \tau\lambda + D = 0$. If the discriminant $\tau^2 - 4D$ is negative the eigenvalues are complex conjugates with modulus $\sqrt D$; otherwise they are real, $(\tau \pm \sqrt{\tau^2 - 4D})/2$. The module `cmath` is not available.
+starter:
+```python
+import math
+
+
+def is_stable(A):
+    pass
+```
+tests:
+```python
+assert is_stable([[0.5, 0.2], [0.1, 0.4]]) is True
+assert is_stable([[1.0, 0.3], [0.3, 0.9]]) is False
+# complex eigenvalues of modulus 0.9 and 1.05
+c, s = math.cos(0.5), math.sin(0.5)
+assert is_stable([[0.9 * c, -0.9 * s], [0.9 * s, 0.9 * c]]) is True
+assert is_stable([[1.05 * c, -1.05 * s], [1.05 * s, 1.05 * c]]) is False
+# a unit root is not stable
+assert is_stable([[1.0, 0.0], [0.0, 0.5]]) is False
+# a large negative eigenvalue
+assert is_stable([[-1.2, 0.0], [0.0, 0.3]]) is False
+```
+model:
+```python
+import math
+
+
+def is_stable(A):
+    """True if both eigenvalues of the 2 by 2 matrix A lie inside the unit circle."""
+    tau = A[0][0] + A[1][1]
+    det = A[0][0] * A[1][1] - A[0][1] * A[1][0]
+    disc = tau * tau - 4 * det
+    if disc < 0:
+        return math.sqrt(det) < 1
+    root = math.sqrt(disc)
+    return max(abs(tau + root), abs(tau - root)) / 2 < 1
+```
+hint: Compute the trace, the determinant and the discriminant first, then handle the complex and real cases separately.
+hint: For complex conjugate eigenvalues the product of the two (their squared modulus) equals the determinant.
+solution: Complex conjugate eigenvalues have squared modulus equal to $D$ because $\lambda\bar\lambda = D$. For real eigenvalues, the larger modulus is the larger of $|\tau + \sqrt{\mathrm{disc}}|/2$ and $|\tau - \sqrt{\mathrm{disc}}|/2$. The unit-root case $\lambda = 1$ gives modulus exactly 1, which is not strictly inside the unit circle.
+
+@quiz ms
+prompt: Which of the following statements about VARs and impulse responses are correct? Select all that apply.
+choice*: Cholesky-orthogonalized impulse responses depend on the ordering of the variables, and the ordering is an identifying assumption that the data cannot test.
+choice*: Granger causality concerns whether lags of one variable improve the prediction of another, not whether one variable causes the other.
+choice*: Because every equation has the same regressors, equation-by-equation OLS is a valid way to estimate the VAR.
+choice: Reduced-form impulse responses to the errors $u_t$ are structural effects of policy changes without further assumptions.
+choice: A VAR is appropriate for any collection of variables regardless of stationarity, with no change in interpretation.
+hint: Separate what the data can estimate (the reduced form) from what needs an assumption (the structural interpretation).
+solution: Orthogonalized responses depend on an untestable ordering; Granger causality is about prediction; and OLS equation by equation is efficient when the regressors are identical across equations. Reduced-form responses describe the dynamics of forecast errors, not structural policy effects, and the usual interpretation requires a stable (stationary) system or a suitable treatment of unit roots.

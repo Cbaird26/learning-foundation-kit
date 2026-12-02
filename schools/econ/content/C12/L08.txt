@@ -1,0 +1,373 @@
+@lesson
+title: HAC standard errors
+summary: Compute Newey-West (HAC) standard errors for a time series regression, choose the truncation lag, and explain when they help and when they do not.
+objective: Explain why serial correlation in errors and regressors makes ordinary OLS standard errors unreliable, and derive the size of the problem in a simple case.
+objective: Compute a long-run variance with Bartlett weights and a Newey-West standard error from scratch.
+objective: Choose a truncation lag with a rule of thumb and say what it assumes.
+objective: Run a small simulation that compares the rejection rates of naive and HAC $t$ tests.
+reading: Hanck, Arnold, Gerber and Schmelzer, Introduction to Econometrics with R: the chapter on estimation of dynamic causal effects, the part on heteroskedasticity- and autocorrelation-consistent standard errors.
+@article
+Lesson 7 ended with a warning: in time series regressions, the usual standard errors are not trustworthy. The reason is simple. OLS standard errors assume the information in each observation is new. If errors and regressors are both persistent, neighboring observations carry overlapping information, the sample is effectively smaller than its length, and the true sampling variability of $\hat\beta$ is larger than the formula says. **HAC** (heteroskedasticity- and autocorrelation-consistent) standard errors, with the Newey and West (1987) version the standard choice, estimate that variability without specifying the form of the dependence. All data here are synthetic.
+
+### How large is the problem?
+
+Take the simple regression $Y_t = \beta_0 + \beta_1X_t + u_t$ with a demeaned regressor $X_t$ and error $u_t$, and suppose the true $\beta_1 = 0$. The OLS slope has variance, in large samples, of $\operatorname{LRV}(X_tu_t)/(T\,\sigma_X^4)$, where the **long-run variance** is
+$$\operatorname{LRV}(z_t) = \gamma_0 + 2\sum_{j=1}^{\infty}\gamma_j, \qquad \gamma_j = \operatorname{Cov}(z_t, z_{t-j}),$$
+and $z_t = X_tu_t$. The naive formula behaves as if the $z_t$ were uncorrelated, replacing the LRV by $\gamma_0$. Suppose $X_t$ and $u_t$ are independent, zero-mean AR(1) processes with parameters $\rho_x$ and $\rho_u$. Then $\gamma_j(z) = \gamma_j(X)\gamma_j(u) = \sigma_X^2\sigma_u^2(\rho_x\rho_u)^j$, so the LRV is $\sigma_X^2\sigma_u^2\,(1 + \rho_x\rho_u)/(1 - \rho_x\rho_u)$ (a geometric series). The ratio of the true to the naive variance is $(1 + \rho_x\rho_u)/(1 - \rho_x\rho_u)$: with $\rho_x = \rho_u = 0.9$ it is $1.81/0.19 \approx 9.5$, and the naive standard error is too small by a factor of about 3. This is a large-sample result under these stated assumptions; the exercises ask you to derive it.
+
+### The Newey-West estimator
+
+Write the regression as $Y_t = X_t'\beta + u_t$ with a row vector $X_t'$ (a constant and one or more regressors) and OLS residuals $\hat u_t$. The HAC variance estimator is the sandwich
+$$\widehat V = \left(\sum_t X_tX_t'\right)^{-1}\hat\Omega\left(\sum_t X_tX_t'\right)^{-1},$$
+$$\hat\Omega = \sum_{t}\hat u_t^2X_tX_t' + \sum_{j=1}^{m}\left(1 - \frac{j}{m+1}\right)\sum_{t=j}^{T-1}\hat u_t\hat u_{t-j}\left(X_tX_{t-j}' + X_{t-j}X_t'\right).$$
+The first term is White's heteroskedasticity-robust estimator (set $m = 0$). The second adds autocovariances of $X_t\hat u_t$ up to **truncation lag** $m$, with **Bartlett weights** $1 - j/(m+1)$ that decline linearly. The weights are needed: a plain sum of sample autocovariances can give a negative variance estimate, while the Bartlett weights guarantee a positive semidefinite $\hat\Omega$. The estimator is consistent for the variance of $\hat\beta$ if the data are stationary and the truncation lag $m$ grows with $T$, but slowly enough that $m/T \to 0$. The simplest rule of thumb is $m = \lfloor 0.75\,T^{1/3}\rfloor$ or a rounded version of it; other rules exist, and the standard errors change with $m$, so report the lag you used.
+
+The code below computes the slope and its Newey-West standard error for the simple regression, without a small-sample degrees-of-freedom correction (software packages differ on that), and applies it to a synthetic sample generated with a true slope of 0, strongly persistent $x$ and persistent errors:
+
+```python
+import math
+
+
+def solve(a, b):
+    """Solve a x = b for a square matrix a (list of rows)."""
+    n = len(a)
+    m = [row[:] + [b[i]] for i, row in enumerate(a)]
+    for c in range(n):
+        piv = max(range(c, n), key=lambda i: abs(m[i][c]))
+        m[c], m[piv] = m[piv], m[c]
+        for i in range(n):
+            if i != c:
+                f = m[i][c] / m[c][c]
+                m[i] = [u - f * v for u, v in zip(m[i], m[c])]
+    return [m[i][n] / m[i][i] for i in range(n)]
+
+
+def newey_west_se(x, y, m):
+    """Slope and Newey-West standard error for y = b0 + b1 x + u."""
+    n = len(y)
+    rows = [[1.0, v] for v in x]
+    xtx = [[sum(r[i] * r[j] for r in rows) for j in range(2)] for i in range(2)]
+    xty = [sum(r[i] * t for r, t in zip(rows, y)) for i in range(2)]
+    b = solve(xtx, xty)
+    u = [t - b[0] - b[1] * r[1] for r, t in zip(rows, y)]
+    omega = [[0.0, 0.0], [0.0, 0.0]]
+    for lag in range(m + 1):
+        w = 1.0 if lag == 0 else 1 - lag / (m + 1)
+        for t in range(lag, n):
+            s = w * u[t] * u[t - lag]
+            for i in range(2):
+                for j in range(2):
+                    term = rows[t][i] * rows[t - lag][j]
+                    if lag > 0:
+                        term += rows[t - lag][i] * rows[t][j]
+                    omega[i][j] += s * term
+    inv = [solve(xtx, [1.0, 0.0]), solve(xtx, [0.0, 1.0])]   # columns of inverse
+    v11 = sum(inv[1][k] * omega[k][l] * inv[1][l] for k in range(2) for l in range(2))
+    return b[1], math.sqrt(v11)
+```
+
+For the following sample of 24 observations, `newey_west_se(x, y, 3)` returns a slope of about $0.472$ with standard error about $0.276$, while the naive OLS standard error is about $0.165$:
+
+```python
+x = [1.0, 1.1, 0.19, 0.971, 1.074, 0.367, -0.07, -0.863, -1.377, -0.839, -0.555, -0.1,
+     0.11, 0.499, 0.849, 1.364, 0.428, -0.415, -1.173, -1.256, -0.33, -0.497, 0.153, -0.462]
+y = [2.0, 2.8, 2.04, 2.632, 2.706, 2.765, 2.012, 1.21, 0.568, 0.454, 1.363, 1.89,
+     2.112, 1.89, 2.712, 2.97, 2.376, 1.701, 2.561, 2.849, 3.079, 2.463, 1.77, 1.216]
+```
+
+The naive $t$ statistic is about $2.87$, "significant" at 5 percent, although the true slope is 0 by construction; the HAC $t$ statistic is about $1.71$. This is one made-up sample, chosen to show the mechanism, not a proof that HAC always corrects it.
+
+### What HAC does and does not do
+
+HAC changes the standard error, not the coefficient: it does nothing about bias from omitted variables or an endogenous $X$ (Lesson 7). It is an asymptotic fix. In short samples with strongly persistent data, HAC $t$ tests still tend to reject too often, because the long-run variance is itself estimated with error and the truncation lag trades bias against variance; the simulation exercises below show the size of the effect. Alternatives such as fixed-$b$ critical values (using a different reference distribution for the $t$ statistic) and bootstrap methods exist; they are beyond this lesson.
+
+@example
+title: A long-run variance with Bartlett weights
+problem: A series $z_t$ has autocovariances $\gamma_0 = 5$, $\gamma_1 = 3$, $\gamma_2 = 1$, $\gamma_3 = 0.5$ and (assume) zero beyond lag 3. Compute the Bartlett-weighted long-run variance with $m = 3$, and the standard error of the sample mean from $T = 100$ observations, with and without accounting for the autocovariances.
+step: The Bartlett weights for $m = 3$ are $1 - j/4$: $0.75$, $0.50$ and $0.25$ at lags 1, 2, 3.
+step: $\widehat{\operatorname{LRV}} = \gamma_0 + 2\,(0.75\gamma_1 + 0.50\gamma_2 + 0.25\gamma_3) = 5 + 2(2.25 + 0.5 + 0.125) = 5 + 5.75 = 10.75$.
+step: The standard error of the mean accounting for autocorrelation is $\sqrt{10.75/100} \approx 0.328$.
+step: Ignoring the autocovariances, the naive standard error is $\sqrt{5/100} \approx 0.224$, too small by a factor of $\sqrt{10.75/5} \approx 1.47$.
+answer: $\widehat{\operatorname{LRV}} = 10.75$; standard errors $0.328$ (HAC) versus $0.224$ (naive).
+
+@example
+title: Reading a HAC $t$ statistic
+problem: A regression on 100 synthetic observations gives a slope of $0.50$ with naive standard error $0.10$ and Newey-West standard error $0.22$ (truncation lag from the rule of thumb). Compute the lag from the rule, both $t$ statistics, and say what changes at the 5 percent level (critical value about 1.96).
+step: The rule of thumb gives $0.75 \cdot 100^{1/3} = 0.75 \cdot 4.64 \approx 3.48$, so $m = 3$ after rounding down.
+step: Naive $t = 0.50/0.10 = 5.0$.
+step: HAC $t = 0.50/0.22 \approx 2.27$.
+step: Both exceed 1.96, so the conclusion at the 5 percent level is the same, but the evidence is much weaker: the HAC interval $0.50 \pm 1.96 \cdot 0.22$ is about $[0.07, 0.93]$, more than twice as wide as the naive $[0.30, 0.70]$.
+answer: $m = 3$; $t = 5.0$ (naive) versus $2.27$ (HAC); still significant at 5 percent but with a much wider confidence interval.
+
+@mistakes
+- Treating HAC as a cure for bias: it corrects standard errors only, not omitted variables or endogeneity.
+- Reporting a HAC standard error without the truncation lag, or choosing the lag after seeing which one gives the most significant result.
+- Assuming HAC tests have the right size in short samples with very persistent data: the asymptotic justification can be a poor guide when $T$ is small.
+- Forgetting that the Bartlett weights, not a plain sum of autocovariances, are what keep the variance estimate nonnegative.
+
+@practice num
+prompt: A series has autocovariances $\gamma_0 = 4$, $\gamma_1 = 2$ and $\gamma_2 = 1$. Compute the Bartlett long-run variance with truncation lag $m = 2$, $\gamma_0 + 2\sum_{j=1}^{2}(1 - j/3)\gamma_j$, to two decimal places.
+answer: 7.33
+tol: 0.01
+check: 4 + 2 * ((1 - 1 / 3) * 2 + (1 - 2 / 3) * 1)
+hint: The Bartlett weights for $m = 2$ are $2/3$ at lag 1 and $1/3$ at lag 2.
+solution: $4 + 2\,(\tfrac23 \cdot 2 + \tfrac13 \cdot 1) = 4 + 2 \cdot \tfrac53 = 4 + \tfrac{10}{3} = 7.33$. This is about 1.8 times $\gamma_0$, so the variance of a sample mean would be about 83 percent larger than the naive formula says.
+
+@practice mc
+prompt: What problem does a Newey-West (HAC) standard error address in a time series regression?
+choice*: The error terms (and the products of regressors and errors) may be heteroskedastic and serially correlated in an unknown way, which makes the usual OLS standard errors invalid.
+choice: The regressor is correlated with the error, so the OLS coefficient is biased.
+choice: The series has a unit root, so the regression is spurious.
+choice: The lag length of the regression is too short, so the coefficients are biased.
+hint: Does HAC change the coefficient or only its standard error?
+solution: HAC replaces the variance formula that assumes uncorrelated, homoskedastic errors by one that allows heteroskedasticity and autocorrelation. It leaves the OLS coefficient unchanged, so it cannot fix endogeneity, spurious regression from unit roots or a misspecified lag structure.
+
+@practice code
+prompt: Write `bartlett_lrv(z, m)` that returns the Bartlett-weighted long-run variance estimate of a list `z`: $\hat\gamma_0 + 2\sum_{j=1}^{m}(1 - j/(m+1))\hat\gamma_j$, where $\hat\gamma_j = \frac1T\sum_{t=j}^{T-1}(z_t - \bar z)(z_{t-j} - \bar z)$ with the sample mean $\bar z$ and divisor $T$ (the full length) for every lag. With $m = 0$ the result is the sample variance with divisor $T$.
+starter:
+```python
+def bartlett_lrv(z, m):
+    pass
+```
+tests:
+```python
+z = [2.0, 4.0, 3.0, 5.0, 6.0, 4.0, 7.0, 5.0, 8.0, 6.0]
+assert abs(bartlett_lrv(z, 0) - 3.0) < 1e-9
+assert abs(bartlett_lrv(z, 1) - 3.5) < 1e-9
+assert abs(bartlett_lrv(z, 2) - 4.466666666666667) < 1e-9
+assert abs(bartlett_lrv(z, 3) - 4.95) < 1e-9
+# constant series has no variability at any truncation lag
+assert abs(bartlett_lrv([5.0] * 6, 2)) < 1e-12
+# alternating series: negative autocorrelation lowers the long-run variance
+alt = [1.0, -1.0] * 5
+assert bartlett_lrv(alt, 1) < bartlett_lrv(alt, 0) / 2
+```
+model:
+```python
+def bartlett_lrv(z, m):
+    """Bartlett-weighted (Newey-West) long-run variance of the list z."""
+    n = len(z)
+    mean = sum(z) / n
+
+    def gamma(j):
+        return sum((z[t] - mean) * (z[t - j] - mean) for t in range(j, n)) / n
+
+    return gamma(0) + 2 * sum((1 - j / (m + 1)) * gamma(j) for j in range(1, m + 1))
+```
+hint: Write a small helper for the sample autocovariance at lag $j$ that divides by the full length $T$.
+hint: The weight at lag $j$ is `1 - j / (m + 1)`.
+solution: The sample autocovariances are combined with linearly declining weights. Dividing every lag by the full $T$ (rather than $T - j$) is part of the standard definition and keeps the estimate nonnegative. For positively autocorrelated series the long-run variance exceeds the plain variance; for the alternating series, with strong negative first-order autocorrelation, it is much smaller.
+
+@practice code
+prompt: Write `compare_se(x, y, m)` for the regression $y_t = b_0 + b_1x_t + u_t$ estimated by OLS on lists `x` and `y` of equal length in time order. Return the pair `(se_naive, se_hac)` for the slope: the usual homoskedastic standard error $\sqrt{\hat\sigma^2[(X'X)^{-1}]_{11}}$ with $\hat\sigma^2 = \text{SSR}/(T - 2)$, and the Newey-West standard error with Bartlett weights and truncation lag `m` (no small-sample correction). The helper `inverse2(a)` (the inverse of a 2 by 2 matrix) is supplied.
+starter:
+```python
+def inverse2(a):
+    det = a[0][0] * a[1][1] - a[0][1] * a[1][0]
+    return [[a[1][1] / det, -a[0][1] / det], [-a[1][0] / det, a[0][0] / det]]
+
+
+def compare_se(x, y, m):
+    pass
+```
+tests:
+```python
+x = [1.0, 2.0, 0.5, 3.0, 2.5, 1.5, 4.0, 3.5, 2.0, 5.0, 4.0, 3.0, 6.0, 5.0]
+y = [2.1, 3.0, 1.2, 4.4, 3.9, 2.8, 5.9, 5.0, 3.1, 6.8, 5.5, 4.0, 8.0, 6.4]
+n0, h0 = compare_se(x, y, 0)
+assert abs(n0 - 0.036159643973112256) < 1e-9
+assert abs(h0 - 0.03007505206005987) < 1e-9
+n2, h2 = compare_se(x, y, 2)
+assert abs(n2 - 0.036159643973112256) < 1e-9
+assert abs(h2 - 0.02391862992016054) < 1e-9
+n3, h3 = compare_se(x, y, 3)
+assert abs(h3 - 0.021023482751170018) < 1e-9
+```
+model:
+```python
+import math
+
+
+def inverse2(a):
+    det = a[0][0] * a[1][1] - a[0][1] * a[1][0]
+    return [[a[1][1] / det, -a[0][1] / det], [-a[1][0] / det, a[0][0] / det]]
+
+
+def compare_se(x, y, m):
+    """Naive and Newey-West standard errors of the OLS slope."""
+    n = len(y)
+    rows = [[1.0, v] for v in x]
+    xtx = [[sum(r[i] * r[j] for r in rows) for j in range(2)] for i in range(2)]
+    xty = [sum(r[i] * t for r, t in zip(rows, y)) for i in range(2)]
+    inv = inverse2(xtx)
+    b = [inv[i][0] * xty[0] + inv[i][1] * xty[1] for i in range(2)]
+    u = [t - b[0] - b[1] * r[1] for r, t in zip(rows, y)]
+    se_naive = math.sqrt(sum(e * e for e in u) / (n - 2) * inv[1][1])
+    omega = [[0.0, 0.0], [0.0, 0.0]]
+    for lag in range(m + 1):
+        w = 1.0 if lag == 0 else 1 - lag / (m + 1)
+        for t in range(lag, n):
+            s = w * u[t] * u[t - lag]
+            for i in range(2):
+                for j in range(2):
+                    term = rows[t][i] * rows[t - lag][j]
+                    if lag > 0:
+                        term += rows[t - lag][i] * rows[t][j]
+                    omega[i][j] += s * term
+    v11 = sum(inv[1][k] * omega[k][l] * inv[l][1] for k in range(2) for l in range(2))
+    return se_naive, math.sqrt(v11)
+```
+hint: Fit OLS first, then the residuals; the naive standard error uses SSR divided by $T - 2$.
+hint: Build $\hat\Omega$ lag by lag; for lag $j \ge 1$ add both $X_tX_{t-j}'$ and its transpose, times the Bartlett weight and $\hat u_t\hat u_{t-j}$.
+solution: The naive standard error does not depend on `m`; the HAC one does. In this sample the residuals are negatively related over time, so the HAC standard error is smaller than the naive one, the opposite of the usual case with positively autocorrelated errors: the sign of the correction depends on the autocorrelation in the products $x_t\hat u_t$. Because the sandwich is symmetric, the code reads the inverse's second column as its second row.
+
+@practice self
+prompt: Let $X_t$ and $u_t$ be independent, stationary, zero-mean AR(1) processes, $X_t = \rho_xX_{t-1} + \eta_t$ and $u_t = \rho_uu_{t-1} + \epsilon_t$ with $|\rho_x|, |\rho_u| < 1$, with $\operatorname{Var}(X_t) = \sigma_X^2$ and $\operatorname{Var}(u_t) = \sigma_u^2$. For $z_t = X_tu_t$, derive $\operatorname{LRV}(z_t) = \gamma_0 + 2\sum_{j\ge1}\gamma_j$ and show that it equals $\gamma_0(1 + \rho_x\rho_u)/(1 - \rho_x\rho_u)$. Explain what this means for the OLS standard error of the slope in a regression of $u$ (the outcome has true slope 0) on $X$.
+hint: Because $X$ and $u$ are independent, $\operatorname{Cov}(X_tu_t, X_{t-j}u_{t-j}) = \mathbb{E}[X_tX_{t-j}]\,\mathbb{E}[u_tu_{t-j}]$.
+hint: For an AR(1), $\mathbb{E}[X_tX_{t-j}] = \sigma_X^2\rho_x^j$. Then sum a geometric series.
+solution: Since $\mathbb{E}[z_t] = \mathbb{E}[X_t]\mathbb{E}[u_t] = 0$, $\gamma_j(z) = \mathbb{E}[X_tu_tX_{t-j}u_{t-j}] = \mathbb{E}[X_tX_{t-j}]\,\mathbb{E}[u_tu_{t-j}]$ by independence, $= \sigma_X^2\rho_x^j\,\sigma_u^2\rho_u^j = \gamma_0(\rho_x\rho_u)^j$ with $\gamma_0 = \sigma_X^2\sigma_u^2$. Then $\operatorname{LRV} = \gamma_0\,[1 + 2\sum_{j\ge1}(\rho_x\rho_u)^j] = \gamma_0\,[1 + 2\rho_x\rho_u/(1 - \rho_x\rho_u)] = \gamma_0(1 + \rho_x\rho_u)/(1 - \rho_x\rho_u)$, using $|\rho_x\rho_u| < 1$. $\blacksquare$ The OLS slope's large-sample variance is $\operatorname{LRV}(z_t)/(T\sigma_X^4)$, while the naive formula, which treats the $z_t$ as uncorrelated, uses $\gamma_0$ in place of the LRV. The naive variance is therefore too small by the factor $(1 + \rho_x\rho_u)/(1 - \rho_x\rho_u)$ when $\rho_x\rho_u > 0$. For example, with $\rho_x = \rho_u = 0.5$ the factor is $1.25/0.75 \approx 1.67$ in variance, about 1.29 in the standard error.
+rubric: Uses independence to factor the autocovariance of $X_tu_t$ into the product of the two autocovariances.
+rubric: Substitutes the AR(1) autocovariances $\sigma^2\rho^j$ and sums the geometric series correctly, noting the condition $|\rho_x\rho_u| < 1$.
+rubric: Relates the result to the naive standard error, stating that it understates the variance by the factor when $\rho_x\rho_u > 0$.
+
+@quiz num
+prompt: In a regression of a persistent outcome on a persistent regressor, suppose the regressor and the error are independent AR(1) processes with $\rho_x = 0.8$ and $\rho_u = 0.5$, and the true slope is 0. In large samples, by what factor is the naive OLS standard error too small, using the variance ratio $(1 + \rho_x\rho_u)/(1 - \rho_x\rho_u)$? Give the factor for the standard error (the square root of the variance ratio) to two decimal places.
+answer: 1.53
+tol: 0.01
+check: sqrt((1 + 0.8 * 0.5) / (1 - 0.8 * 0.5))
+hint: The product $\rho_x\rho_u$ is 0.4. Compute the variance ratio, then take its square root.
+solution: The variance ratio is $1.4/0.6 \approx 2.33$, so the standard-error ratio is $\sqrt{2.33} \approx 1.53$: the correct standard error is about 53 percent larger than the naive one, under these assumptions and in large samples.
+
+@quiz code
+prompt: Write `size_experiment(n_rep, T, rho_x, rho_u, m, seed)` that estimates by simulation how often a nominal 5 percent test of the (true) null slope $= 0$ rejects when the regressor and error are persistent. For each replication `rep` in `range(n_rep)`: draw `z = lcg_normals(2 * T, seed + rep)`; set `x[0] = z[0]` and `u[0] = z[1]`; for `t >= 1` set `x[t] = rho_x * x[t-1] + z[2*t]` and `u[t] = rho_u * u[t-1] + z[2*t+1]`; regress `u` on `x` (so the true slope is 0) and compute the $t$ statistics `b / se_naive` and `b / se_hac`; count a rejection when the absolute value exceeds 1.96. Return `(naive_rate, hac_rate)`, the fractions of replications that reject. The helpers `lcg_normals(n, seed)` (a deterministic generator of approximately standard normal draws) and `slope_ses(x, y, m)` (returning `(slope, se_naive, se_hac)`) are supplied.
+starter:
+```python
+import math
+
+
+def lcg_normals(n, seed):
+    """n approximately standard normal draws from a linear congruential generator."""
+    state = seed % 2**31
+    out = []
+    for _ in range(n):
+        s = 0.0
+        for _ in range(4):
+            state = (1103515245 * state + 12345) % 2**31
+            s += state / 2**31
+        out.append((s - 2.0) * math.sqrt(3.0))
+    return out
+
+
+def slope_ses(x, y, m):
+    """OLS slope, naive standard error and Newey-West standard error (supplied)."""
+    n = len(y)
+    rows = [[1.0, v] for v in x]
+    xtx = [[sum(r[i] * r[j] for r in rows) for j in range(2)] for i in range(2)]
+    xty = [sum(r[i] * t for r, t in zip(rows, y)) for i in range(2)]
+    det = xtx[0][0] * xtx[1][1] - xtx[0][1] * xtx[1][0]
+    inv = [[xtx[1][1] / det, -xtx[0][1] / det], [-xtx[1][0] / det, xtx[0][0] / det]]
+    b = [inv[i][0] * xty[0] + inv[i][1] * xty[1] for i in range(2)]
+    u = [t - b[0] - b[1] * r[1] for r, t in zip(rows, y)]
+    se_naive = math.sqrt(sum(e * e for e in u) / (n - 2) * inv[1][1])
+    omega = [[0.0, 0.0], [0.0, 0.0]]
+    for lag in range(m + 1):
+        w = 1.0 if lag == 0 else 1 - lag / (m + 1)
+        for t in range(lag, n):
+            s = w * u[t] * u[t - lag]
+            for i in range(2):
+                for j in range(2):
+                    term = rows[t][i] * rows[t - lag][j]
+                    if lag > 0:
+                        term += rows[t - lag][i] * rows[t][j]
+                    omega[i][j] += s * term
+    v11 = sum(inv[1][k] * omega[k][l] * inv[l][1] for k in range(2) for l in range(2))
+    return b[1], se_naive, math.sqrt(v11)
+
+
+def size_experiment(n_rep, T, rho_x, rho_u, m, seed):
+    pass
+```
+tests:
+```python
+a = size_experiment(30, 30, 0.9, 0.9, 3, 12345)
+b = size_experiment(30, 30, 0.0, 0.0, 3, 12345)
+assert a == size_experiment(30, 30, 0.9, 0.9, 3, 12345)
+assert abs(a[0] - 0.5) < 1e-9 and abs(a[1] - 13 / 30) < 1e-9
+assert abs(b[0] - 1 / 30) < 1e-9 and abs(b[1] - 1 / 30) < 1e-9
+# rates are fractions of the 30 replications
+assert all(abs(r * 30 - round(r * 30)) < 1e-9 for r in a + b)
+# persistence makes the naive test over-reject relative to the no-persistence case
+assert a[0] > b[0] + 0.3
+```
+model:
+```python
+import math
+
+
+def lcg_normals(n, seed):
+    """n approximately standard normal draws from a linear congruential generator."""
+    state = seed % 2**31
+    out = []
+    for _ in range(n):
+        s = 0.0
+        for _ in range(4):
+            state = (1103515245 * state + 12345) % 2**31
+            s += state / 2**31
+        out.append((s - 2.0) * math.sqrt(3.0))
+    return out
+
+
+def slope_ses(x, y, m):
+    """OLS slope, naive standard error and Newey-West standard error (supplied)."""
+    n = len(y)
+    rows = [[1.0, v] for v in x]
+    xtx = [[sum(r[i] * r[j] for r in rows) for j in range(2)] for i in range(2)]
+    xty = [sum(r[i] * t for r, t in zip(rows, y)) for i in range(2)]
+    det = xtx[0][0] * xtx[1][1] - xtx[0][1] * xtx[1][0]
+    inv = [[xtx[1][1] / det, -xtx[0][1] / det], [-xtx[1][0] / det, xtx[0][0] / det]]
+    b = [inv[i][0] * xty[0] + inv[i][1] * xty[1] for i in range(2)]
+    u = [t - b[0] - b[1] * r[1] for r, t in zip(rows, y)]
+    se_naive = math.sqrt(sum(e * e for e in u) / (n - 2) * inv[1][1])
+    omega = [[0.0, 0.0], [0.0, 0.0]]
+    for lag in range(m + 1):
+        w = 1.0 if lag == 0 else 1 - lag / (m + 1)
+        for t in range(lag, n):
+            s = w * u[t] * u[t - lag]
+            for i in range(2):
+                for j in range(2):
+                    term = rows[t][i] * rows[t - lag][j]
+                    if lag > 0:
+                        term += rows[t - lag][i] * rows[t][j]
+                    omega[i][j] += s * term
+    v11 = sum(inv[1][k] * omega[k][l] * inv[l][1] for k in range(2) for l in range(2))
+    return b[1], se_naive, math.sqrt(v11)
+
+
+def size_experiment(n_rep, T, rho_x, rho_u, m, seed):
+    """Rejection rates of naive and HAC 5 percent t tests under a true null."""
+    naive = hac = 0
+    for rep in range(n_rep):
+        z = lcg_normals(2 * T, seed + rep)
+        x = [z[0]]
+        u = [z[1]]
+        for t in range(1, T):
+            x.append(rho_x * x[-1] + z[2 * t])
+            u.append(rho_u * u[-1] + z[2 * t + 1])
+        b, se_naive, se_hac = slope_ses(x, u, m)
+        naive += abs(b / se_naive) > 1.96
+        hac += abs(b / se_hac) > 1.96
+    return naive / n_rep, hac / n_rep
+```
+hint: Generate the draws, build `x` and `u` recursively with the stated indices, then call `slope_ses(x, u, m)` and count rejections.
+hint: Divide the counts by `n_rep` at the end.
+solution: When there is no persistence both tests reject close to the nominal 5 percent; with $\rho_x = \rho_u = 0.9$ and 30 observations the naive test rejects in half of the replications and the HAC test, although better, still in more than 40 percent. HAC standard errors are justified asymptotically, and with very persistent data and a short sample they do not fully repair the size. The result is for this particular generator and these 30 replications, so it illustrates the mechanism rather than measuring the exact rates.
+
+@quiz ms
+prompt: Which of the following statements about Newey-West (HAC) standard errors are correct? Select all that apply.
+choice*: They change the estimated standard errors but leave the OLS coefficients unchanged.
+choice*: They allow serial correlation and heteroskedasticity of unknown form, with a justification that relies on a large sample and a truncation lag that grows slowly with it.
+choice*: The Bartlett weights keep the estimated variance matrix from becoming negative.
+choice: With strongly persistent data and few observations, HAC $t$ tests have exactly the nominal size.
+choice: They remove the bias from omitted variables correlated with the regressor.
+hint: Ask whether each statement concerns the coefficient or the standard error, and whether it is an asymptotic or exact claim.
+solution: HAC is a standard-error correction with an asymptotic justification, and the Bartlett weighting makes the variance estimate positive semidefinite. It does not alter the coefficients, cannot remove omitted-variable bias, and in short samples with strongly persistent data it can still over-reject.

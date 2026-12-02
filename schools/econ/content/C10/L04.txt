@@ -1,0 +1,308 @@
+@lesson
+title: Hypothesis tests and confidence intervals for one coefficient
+summary: Compute homoskedasticity-only and heteroskedasticity-robust standard errors for a regression slope, then use them to test a hypothesis and build a confidence interval.
+objective: Compute the t-statistic, the two-sided p-value and a 95 percent confidence interval for a slope from its estimate and standard error.
+objective: Write the homoskedasticity-only and the White (heteroskedasticity-robust) variance estimators for the OLS slope and explain when they differ.
+objective: Explain what a p-value, statistical significance and economic significance each do and do not say.
+objective: Test a hypothesis about a slope with a robust standard error computed from scratch in plain Python.
+reading: Introduction to Econometrics with R: look up the chapter on hypothesis tests and confidence intervals in the single-regressor model, including its sections on heteroskedasticity and homoskedasticity.
+
+@article
+A regression gives a slope of 1.2. Is that far enough from 1 that we can rule out chance? The slope comes from one sample, so we need its standard error: an estimate of the standard deviation of $\hat\beta_1$ across samples. Everything else is the machinery of lesson 1 applied to $\hat\beta_1$.
+
+### The t-statistic, p-value and interval
+
+To test $H_0: \beta_1 = \beta_{1,0}$ against the two-sided alternative $\beta_1 \ne \beta_{1,0}$, compute
+$$t = \frac{\hat\beta_1 - \beta_{1,0}}{\operatorname{SE}(\hat\beta_1)}.$$
+Under the least squares assumptions of lesson 3 and a large sample, $\hat\beta_1$ is approximately normal, so $t$ is approximately standard normal under $H_0$. The two-sided **p-value** is $2(1 - \Phi(|t|))$; rejecting at the 5 percent level means $|t| > 1.96$ (equivalently, $p < 0.05$). The 90, 95 and 99 percent critical values are 1.645, 1.96 and 2.576. The 95 percent **confidence interval** is $\hat\beta_1 \pm 1.96\operatorname{SE}(\hat\beta_1)$; it contains exactly the null values that a 5 percent two-sided test does not reject.
+
+In small samples, with errors that are exactly normal and homoskedastic, the t-statistic has a Student $t$ distribution with $n - 2$ degrees of freedom. Approximate 5 percent two-sided critical values from standard tables are 2.776 (4 degrees of freedom), 2.447 (6), 2.228 (10), 2.086 (20) and 2.042 (30). The normal critical value 1.96 is the limit as the degrees of freedom grow.
+
+### Two standard errors
+
+Lesson 3 showed $\operatorname{Var}(\hat\beta_1 \mid X) = \sum_i w_i^2 \operatorname{Var}(u_i \mid X)$ with $w_i = (X_i - \bar X)/S_{XX}$. If the variance is constant, this is $\sigma^2/S_{XX}$, and we estimate $\sigma^2$ by $\hat\sigma^2 = SSR/(n-2)$. The **homoskedasticity-only standard error** is
+$$\operatorname{SE}_{\text{homo}}(\hat\beta_1) = \sqrt{\frac{\hat\sigma^2}{S_{XX}}}.$$
+If the variance of $u$ depends on $X$ (**heteroskedasticity**: for example, the spread of earnings grows with schooling), this formula can be too small or too large, and tests built on it have the wrong size even in large samples. White (1980) proposed estimating each $\operatorname{Var}(u_i \mid X)$ by the squared residual $\hat u_i^2$. The resulting **heteroskedasticity-robust** (White) standard error, with a common small-sample factor, is
+$$\operatorname{SE}_{\text{rob}}(\hat\beta_1) = \sqrt{\frac{n}{n-2}\cdot\frac{\sum_i (X_i - \bar X)^2 \hat u_i^2}{S_{XX}^2}}.$$
+Without the factor $n/(n-2)$ this is called HC0; with it, HC1, which is what Stata's `robust` option computes for one regressor. Robust standard errors are valid in large samples whether or not the errors are homoskedastic, and they do not change the coefficient estimates. They fix the wrong *variance formula*, not bias: if zero conditional mean fails, a smaller or larger standard error does not help. Because heteroskedasticity is common in economic data, applied work reports robust standard errors by default.
+
+```python
+import math
+
+
+def normal_cdf(z):
+    return 0.5 * (1 + math.erf(z / math.sqrt(2)))
+
+
+def ols_with_se(x, y):
+    """Intercept, slope and homoskedasticity-only SE of the slope."""
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    b1 = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    b0 = ybar - b1 * xbar
+    ssr = sum((b - b0 - b1 * a) ** 2 for a, b in zip(x, y))
+    return b0, b1, math.sqrt(ssr / (n - 2) / sxx)
+
+
+x = [1, 2, 3, 4, 5, 6, 7, 8]
+y = [2.1, 3.0, 3.6, 6.2, 5.0, 9.0, 6.5, 11.9]   # illustrative data
+b0, b1, se = ols_with_se(x, y)
+t = (b1 - 1) / se
+print(round(b1, 3), round(se, 3), round(t, 3))
+print(round(2 * (1 - normal_cdf(abs(t))), 3))
+```
+
+This prints `1.204 0.237 0.859` and `0.391`: the slope is not significantly different from 1. In R the same table comes from `summary(lm(y ~ x))`, and robust standard errors from the `sandwich` and `lmtest` packages; in Stata, `regress y x, vce(robust)`.
+
+```text
+coeftest(lm(y ~ x), vcov = vcovHC(lm(y ~ x), type = "HC1"))   # R
+regress y x, vce(robust)                                      // Stata
+```
+
+### Significance is not importance
+
+A tiny effect can be highly statistically significant in a large sample, and an economically important effect can be statistically insignificant in a small one. Report the estimate, its interval and what it means in the units of the problem, and judge economic significance from context rather than from a p-value. A p-value is the probability, if $H_0$ were true, of a t-statistic at least as extreme as the one observed; it is not the probability that $H_0$ is true. When a researcher tries many specifications and reports the one that clears 1.96, the stated p-value no longer has its meaning. Finally, none of this repairs a violated zero conditional mean: a precise estimate can be precisely wrong.
+
+@example
+title: A homoskedasticity-only test and interval
+problem: With $n = 6$ illustrative observations, $X = 1, \dots, 6$ and $Y = 2.0, 2.9, 4.4, 4.1, 7.2, 5.9$, OLS gives $\hat\beta_1 = 0.9171$ and $\operatorname{SE}_{\text{homo}} = 0.2226$. Test $H_0: \beta_1 = 0$ and give a 95 percent confidence interval.
+step: The t-statistic is $t = 0.9171/0.2226 \approx 4.12$.
+step: The normal p-value is $2(1 - \Phi(4.12)) \approx 0.00004$, so the test rejects at any conventional level.
+step: The normal 95 percent interval is $0.9171 \pm 1.96 \times 0.2226 \approx [0.481,\ 1.353]$.
+step: With $n = 6$ the table critical value for 4 degrees of freedom is about 2.776, so the interval is $0.9171 \pm 2.776 \times 0.2226 \approx [0.299,\ 1.535]$, wider than the normal one. The normal p-value overstates the evidence in samples this small, though $|t| = 4.12$ still exceeds 2.776.
+answer: $t \approx 4.12$; reject $H_0$; the interval is about $[0.48, 1.35]$ with the normal critical value and $[0.30, 1.54]$ with the table value.
+
+@example
+title: Testing a slope with a robust standard error
+problem: An analyst regresses an outcome $Y$ on $X = 2, 4, 5, 7, 8, 10, 11, 13$ with $Y = 5.1, 6.0, 8.4, 8.3, 10.9, 9.7, 13.8, 12.5$ (illustrative data, $n = 8$) and wants to test $H_0: \beta_1 = 1$. The OLS slope is $0.7403$, with $\operatorname{SE}_{\text{homo}} = 0.1293$ and robust (HC1) $\operatorname{SE} = 0.1149$.
+step: Use the robust standard error, since we cannot assume homoskedasticity: $t = (0.7403 - 1)/0.1149 \approx -2.26$.
+step: The normal two-sided p-value is $2(1 - \Phi(2.26)) \approx 0.024$, so the test rejects at 5 percent. The 95 percent interval is $0.7403 \pm 1.96 \times 0.1149 \approx [0.515,\ 0.966]$, which excludes 1.
+step: Compare with the homoskedasticity-only statistic, $(0.7403 - 1)/0.1293 \approx -2.01$ (p-value about 0.045): here the robust standard error is smaller, so the evidence looks stronger; in other samples it is larger. Neither is guaranteed to be better in a given sample.
+step: Caution: $n = 8$ is small. The 5 percent critical value for 6 degrees of freedom is about 2.447, and $|t| = 2.26$ is below it, so with exactly normal errors the null would not be rejected. A robust standard error justifies the normal approximation only in large samples.
+answer: $t \approx -2.26$, p-value about 0.024 by the normal approximation (borderline in so small a sample); 95 percent interval about $[0.52, 0.97]$.
+
+@mistakes
+- Using the homoskedasticity-only standard error by default: if the variance of the error depends on the regressor, the test can reject too often or too rarely, even in large samples.
+- Thinking robust standard errors remove bias: they change only the standard error, not the estimate, so an omitted variable still biases the slope.
+- Reading "not significant" as "no effect": a wide interval that includes zero is also compatible with large effects.
+- Treating a p-value of 0.04 as proof and 0.06 as nothing: the cutoff is a convention, and the estimate and interval carry more information.
+
+@practice num
+prompt: A regression reports $\hat\beta_1 = 0.82$ with a standard error of $0.31$. Compute the t-statistic for $H_0: \beta_1 = 0.25$ against a two-sided alternative, rounded to two decimal places.
+answer: 1.84
+tol: 0.01
+check: (0.82 - 0.25) / 0.31
+hint: The numerator is the estimate minus the hypothesized value, not the estimate itself.
+solution: $t = (0.82 - 0.25)/0.31 = 0.57/0.31 \approx 1.84$. Since $1.84 < 1.96$, the test does not reject at the 5 percent level (the normal p-value is about 0.066).
+
+@practice mc
+prompt: A regression of hourly wages on years of schooling gives a slope whose test of $H_0: \beta_1 = 0$ has a p-value of 0.03. Which statement is correct?
+choice*: If the true slope were zero, a t-statistic at least this large in absolute value would occur in about 3 percent of samples.
+choice: The probability that the true slope is zero is 3 percent.
+choice: There is a 97 percent probability that schooling causes higher wages.
+choice: The effect of schooling on wages is economically large.
+hint: A p-value is computed assuming the null hypothesis is true.
+solution: The p-value is the probability of a result at least as extreme as the one observed *if $H_0$ were true*. It is not the probability of $H_0$, it says nothing about causation, and it says nothing about the size of the effect, which depends on the estimate in context.
+
+@practice code
+prompt: Write `robust_se_slope(x, y)` that returns the heteroskedasticity-robust (HC1) standard error of the OLS slope in the regression of `y` on an intercept and `x`: $\sqrt{\frac{n}{n-2}\cdot\frac{\sum (x_i - \bar x)^2 \hat u_i^2}{S_{XX}^2}}$, where $\hat u_i$ are the OLS residuals and $S_{XX} = \sum (x_i - \bar x)^2$. Assume $n \ge 3$ and a non-constant `x`. The function `ols_with_se` is supplied and returns `(b0, b1, homoskedastic_se)`.
+starter:
+```python
+import math
+
+
+def ols_with_se(x, y):
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    b1 = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    b0 = ybar - b1 * xbar
+    ssr = sum((b - b0 - b1 * a) ** 2 for a, b in zip(x, y))
+    return b0, b1, math.sqrt(ssr / (n - 2) / sxx)
+
+
+def robust_se_slope(x, y):
+    pass
+```
+tests:
+```python
+x = [0, 1, 2, 3]
+y = [1, 0, 3, 2]
+assert abs(robust_se_slope(x, y) - 0.3394112549) < 1e-8
+assert abs(ols_with_se(x, y)[2] - 0.5656854249) < 1e-8
+x = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+y = [3, 5, 4, 8, 6, 9, 12, 8, 15, 11]
+assert abs(robust_se_slope(x, y) - 0.2274478661) < 1e-8
+x = [2, 4, 5, 7, 8, 10, 11, 13]
+y = [5.1, 6.0, 8.4, 8.3, 10.9, 9.7, 13.8, 12.5]
+assert abs(robust_se_slope(x, y) - 0.1148959) < 1e-6
+assert abs(robust_se_slope([1, 2, 3, 4], [2, 4, 6, 8])) < 1e-12
+```
+model:
+```python
+import math
+
+
+def ols_with_se(x, y):
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    b1 = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    b0 = ybar - b1 * xbar
+    ssr = sum((b - b0 - b1 * a) ** 2 for a, b in zip(x, y))
+    return b0, b1, math.sqrt(ssr / (n - 2) / sxx)
+
+
+def robust_se_slope(x, y):
+    """White (HC1) standard error of the OLS slope."""
+    n = len(x)
+    b0, b1, _ = ols_with_se(x, y)
+    xbar = sum(x) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    meat = sum((a - xbar) ** 2 * (b - b0 - b1 * a) ** 2 for a, b in zip(x, y))
+    return math.sqrt(n / (n - 2) * meat / sxx ** 2)
+```
+hint: Get the intercept and slope, form each residual $y_i - b_0 - b_1 x_i$, then the weighted sum of squared residuals.
+hint: Weight each squared residual by $(x_i - \bar x)^2$, divide by $S_{XX}^2$ (squared), and multiply by $n/(n-2)$ before the square root.
+solution: The robust variance replaces the unknown $\operatorname{Var}(u_i \mid X)$ in $\sum w_i^2 \operatorname{Var}(u_i \mid X)$ with $\hat u_i^2$. The first test has $n = 4$, so a missing factor $n/(n-2) = 2$ is caught; the last test has a perfect fit, where all residuals vanish and so does the standard error.
+
+@practice text
+prompt: What does this program print?
+```python
+import math
+x = [1, 2, 3, 4, 5]
+y = [2, 4, 3, 6, 5]
+n = 5
+xbar = sum(x) / n
+ybar = sum(y) / n
+sxx = sum((a - xbar) ** 2 for a in x)
+b1 = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+b0 = ybar - b1 * xbar
+ssr = sum((b - b0 - b1 * a) ** 2 for a, b in zip(x, y))
+se = math.sqrt(ssr / (n - 2) / sxx)
+print(round(b1 / se, 2))
+```
+answer: 2.31
+check: run("import math\nx = [1, 2, 3, 4, 5]\ny = [2, 4, 3, 6, 5]\nn = 5\nxbar = sum(x) / n\nybar = sum(y) / n\nsxx = sum((a - xbar) ** 2 for a in x)\nb1 = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx\nb0 = ybar - b1 * xbar\nssr = sum((b - b0 - b1 * a) ** 2 for a, b in zip(x, y))\nse = math.sqrt(ssr / (n - 2) / sxx)\nprint(round(b1 / se, 2))")
+hint: The program prints the t-statistic for $H_0: \beta_1 = 0$; find the slope and $SSR$ first.
+solution: $\bar x = 3$, $\bar y = 4$, $S_{XX} = 10$ and $S_{XY} = 8$, so $\hat\beta_1 = 0.8$ and $\hat\beta_0 = 1.6$. The residuals are $-0.4, 0.8, -1.0, 1.2, -0.6$, so $SSR = 0.16 + 0.64 + 1 + 1.44 + 0.36 = 3.6$ and $\hat\sigma^2 = 3.6/3 = 1.2$. Then $SE = \sqrt{1.2/10} \approx 0.3464$ and $t = 0.8/0.3464 \approx 2.31$.
+
+@practice code
+prompt: Write `ci_coverage(x, beta1, reps, seed, robust)`, a Monte Carlo study of confidence-interval coverage under heteroskedasticity. In each of `reps` replications take the next `len(x)` draws `v` from `lcg_uniform(seed, len(x) * reps)` (consecutive blocks), set the error `e_i = (v_i - 0.5) * sqrt(12) * 0.5 * x_i` (its spread grows with `x_i`), generate `y_i = 1 + beta1 * x_i + e_i`, and compute the slope and its 95 percent interval `slope ± 1.96 * se`. Use the robust SE if `robust` is true and the homoskedasticity-only SE otherwise (the helper `slope_and_ses(x, y)` returns the slope, the homoskedasticity-only SE and the robust SE). Return the fraction of replications whose interval contains `beta1`.
+starter:
+```python
+import math
+
+
+def lcg_uniform(seed, count):
+    x = seed
+    out = []
+    for _ in range(count):
+        x = (1103515245 * x + 12345) % 2 ** 31
+        out.append(x / 2 ** 31)
+    return out
+
+
+def slope_and_ses(x, y):
+    """Slope, homoskedasticity-only SE and robust (HC1) SE."""
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    b1 = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    b0 = ybar - b1 * xbar
+    res = [b - b0 - b1 * a for a, b in zip(x, y)]
+    homo = math.sqrt(sum(r * r for r in res) / (n - 2) / sxx)
+    rob = math.sqrt(n / (n - 2) * sum((a - xbar) ** 2 * r * r
+                                      for a, r in zip(x, res)) / sxx ** 2)
+    return b1, homo, rob
+
+
+def ci_coverage(x, beta1, reps, seed, robust):
+    pass
+```
+tests:
+```python
+x = [1] * 20 + [5] * 10
+rob = ci_coverage(x, 2.0, 250, 31, True)
+homo = ci_coverage(x, 2.0, 250, 31, False)
+assert 0.88 <= rob <= 0.99
+assert homo < rob - 0.04
+rob2 = ci_coverage(x, 2.0, 250, 7, True)
+homo2 = ci_coverage(x, 2.0, 250, 7, False)
+assert 0.88 <= rob2 <= 0.99
+assert homo2 < rob2 - 0.04
+assert ci_coverage(x, 2.0, 40, 3, True) == ci_coverage(x, 2.0, 40, 3, True)
+```
+model:
+```python
+import math
+
+
+def lcg_uniform(seed, count):
+    x = seed
+    out = []
+    for _ in range(count):
+        x = (1103515245 * x + 12345) % 2 ** 31
+        out.append(x / 2 ** 31)
+    return out
+
+
+def slope_and_ses(x, y):
+    """Slope, homoskedasticity-only SE and robust (HC1) SE."""
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    b1 = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    b0 = ybar - b1 * xbar
+    res = [b - b0 - b1 * a for a, b in zip(x, y)]
+    homo = math.sqrt(sum(r * r for r in res) / (n - 2) / sxx)
+    rob = math.sqrt(n / (n - 2) * sum((a - xbar) ** 2 * r * r
+                                      for a, r in zip(x, res)) / sxx ** 2)
+    return b1, homo, rob
+
+
+def ci_coverage(x, beta1, reps, seed, robust):
+    """Share of 95 percent intervals that contain the true slope."""
+    n = len(x)
+    u = lcg_uniform(seed, n * reps)
+    hits = 0
+    for r in range(reps):
+        v = u[r * n:(r + 1) * n]
+        e = [(vi - 0.5) * math.sqrt(12) * 0.5 * a for vi, a in zip(v, x)]
+        y = [1 + beta1 * a + ei for a, ei in zip(x, e)]
+        b1, homo, rob = slope_and_ses(x, y)
+        se = rob if robust else homo
+        if abs(b1 - beta1) <= 1.96 * se:
+            hits += 1
+    return hits / reps
+```
+hint: An interval `b1 ± 1.96 * se` contains `beta1` exactly when `abs(b1 - beta1) <= 1.96 * se`.
+hint: Use the same draws for both values of `robust` (same `seed`), so that only the standard error differs.
+solution: The design puts 20 observations at a low `x` with small errors and 10 at a high `x` with errors five times larger, so the homoskedasticity-only formula understates the variance of the slope and its intervals cover about 85 percent of the time instead of 95, while the robust intervals come close to 95 (a bit under in this small sample). The numbers describe this made-up design, not any real data set.
+
+@quiz ms
+prompt: Which of these statements about heteroskedasticity-robust (White) standard errors for OLS coefficients are correct? Select all that apply.
+choice*: In large samples they give valid t-statistics whether or not the errors are homoskedastic.
+choice*: In a particular sample they can be larger or smaller than the homoskedasticity-only standard errors.
+choice: They change the OLS coefficient estimates so as to correct for the unequal variances.
+choice: They require the errors to be normally distributed.
+choice: They remove the bias caused by an omitted variable correlated with the regressor.
+hint: Robust standard errors change the estimate of the variance of $\hat\beta$, not $\hat\beta$ itself.
+solution: Robust standard errors estimate the same coefficients with a variance formula that does not assume constant variance, so they are valid in large samples either way and can go in either direction in a given sample. They do not alter the estimates, do not need normality (they rely on the large-sample normal approximation), and cannot fix bias from an omitted variable.
+
+@quiz num
+prompt: A regression reports a slope of 1.8 with a robust standard error of 0.9. Compute the two-sided p-value for $H_0: \beta_1 = 0$ using the normal approximation. Give a decimal rounded to four places.
+answer: 0.0455
+tol: 0.0001
+check: 2 * (1 - 0.5 * (1 + erf((1.8 / 0.9) / sqrt(2))))
+hint: The t-statistic is $1.8/0.9$; the p-value is the probability in both tails beyond $|t|$.
+solution: $t = 2$, and the standard normal has about 2.275 percent in each tail beyond 2, so $p = 2(1 - \Phi(2)) \approx 0.0455$. This is just under 0.05, so the test rejects at 5 percent; the 95 percent interval $1.8 \pm 1.96 \times 0.9 = [0.04, 3.56]$ barely excludes zero.
+
+@quiz self
+prompt: A study of an illustrative job-training program regresses log monthly earnings on months of training for 5,000 workers and reports a slope of 0.004 with a robust standard error of 0.001. (a) Compute the t-statistic, the p-value (normal approximation) and a 95 percent confidence interval. (b) Is the effect statistically significant? Is it economically important? What would you need to know to decide? (c) Name one reason the standard error might understate the true uncertainty and one reason the slope might not be the program's causal effect.
+hint: The slope is the change in log earnings, roughly a proportional change, per month of training.
+solution: (a) $t = 0.004/0.001 = 4$, the p-value is about $0.00006$, and the interval is $0.004 \pm 1.96 \times 0.001 = [0.0020,\ 0.0059]$. (b) The estimate is statistically significant. Economically, 0.004 per month is roughly 0.4 percent higher earnings per month of training, or about 4.8 percent for a year of training; whether that justifies the program's cost depends on how long the gain lasts, who pays the costs and how participants are compared with the earnings they would otherwise have had, so a judgment of importance needs more than the t-statistic. (c) The standard error would be too small if earnings are correlated within groups (for example, workers in the same training center or labor market) and the analysis ignores this; the slope might not be causal if workers who chose more training differ (in motivation or prior skills) in ways that also affect earnings, so zero conditional mean fails.
+rubric: Computes $t = 4$, a p-value near zero and the interval $[0.002, 0.006]$ correctly from the estimate and standard error.
+rubric: Separates statistical significance from economic importance and names what is needed to judge importance (units, size relative to costs, persistence).
+rubric: Gives a specific reason the standard error could be too small (clustering or dependence) and a specific threat to a causal reading (self-selection or omitted variables).

@@ -1,0 +1,299 @@
+@lesson
+title: Experiments and quasi-experiments
+summary: Estimate causal effects from randomized experiments and from natural experiments, using differences in means, difference-in-differences, regression discontinuity and randomization inference, and state what each design assumes.
+objective: Define potential outcomes and the average treatment effect, and show why random assignment makes the difference in means unbiased.
+objective: Compute a difference in means with its standard error, an exact randomization-inference p-value and a difference-in-differences estimate, in plain Python.
+objective: Write the assumptions behind difference-in-differences (parallel trends) and regression discontinuity (continuity, no manipulation), and estimate a regression discontinuity by local linear regression.
+objective: Explain noncompliance, attrition and external validity in experiments, and why the evidence from natural experiments can be mixed.
+reading: Introduction to Econometrics with R: look up the chapter on experiments and quasi-experiments (ideal randomized experiments, threats to validity, differences-in-differences and regression discontinuity).
+
+@article
+Lessons 5 to 11 fought omitted variable bias with controls and instruments. The cleanest weapon is a **randomized experiment**: assign the treatment by chance, so that it cannot be related to anything else. When we cannot randomize, we look for **quasi-experiments**: situations created by policy or nature in which treatment is "as if" random, or in which a credible comparison exists.
+
+### Potential outcomes and the experiment
+
+Each unit $i$ has two **potential outcomes**: $Y_i(1)$ if treated and $Y_i(0)$ if not (Rubin 1974). The individual effect $\tau_i = Y_i(1) - Y_i(0)$ is never observed, because we see only one outcome per unit. The **average treatment effect** (ATE) is $\tau = \mathbb{E}[Y_i(1) - Y_i(0)]$. Let $D_i \in \{0, 1\}$ be the treatment indicator, so we observe $Y_i = D_i Y_i(1) + (1 - D_i) Y_i(0)$.
+
+**Theorem.** If $D_i$ is assigned independently of $(Y_i(1), Y_i(0))$ (random assignment) and both groups are nonempty, the difference in group means is unbiased for the ATE.
+*Proof.* $\mathbb{E}[Y \mid D = 1] - \mathbb{E}[Y \mid D = 0] = \mathbb{E}[Y(1) \mid D = 1] - \mathbb{E}[Y(0) \mid D = 0] = \mathbb{E}[Y(1)] - \mathbb{E}[Y(0)] = \tau$, where the middle step uses independence of $D$ from the potential outcomes. $\blacksquare$ Without randomization, the same difference equals the ATE plus a *selection bias* term: the difference between the treated and untreated in what they would have earned without treatment.
+
+The regression of $Y$ on $D$ gives exactly the difference in means as the slope. Its standard error, in the unequal-variance form, is $\sqrt{s_1^2/n_1 + s_0^2/n_0}$. Adding pre-treatment covariates is not needed for unbiasedness; it can reduce the standard error. Experiments face their own threats: **noncompliance** (some assigned to treatment do not take it; the effect of *assignment* is the intention-to-treat effect, and dividing it by the difference in take-up rates gives an IV estimate of the effect on compliers, as in lesson 11), **attrition** (people drop out, possibly in a way related to treatment), **spillovers** between treated and control units, and limited **external validity**: the people and settings in an experiment may not represent those where a policy will be applied.
+
+```python
+import math
+
+
+def diff_means(treated, control):
+    """Difference in means and its (unequal-variance) standard error."""
+    n1, n0 = len(treated), len(control)
+    m1, m0 = sum(treated) / n1, sum(control) / n0
+    v1 = sum((v - m1) ** 2 for v in treated) / (n1 - 1)
+    v0 = sum((v - m0) ** 2 for v in control) / (n0 - 1)
+    return m1 - m0, math.sqrt(v1 / n1 + v0 / n0)
+
+
+treated = [14, 18, 16, 20, 17, 15]    # invented outcomes
+control = [12, 15, 13, 16, 11, 14]
+d, se = diff_means(treated, control)
+print(round(d, 3), round(se, 3))
+```
+
+This prints `3.167 1.167`: a $t$-statistic of 2.71 (with only 6 units per group the normal approximation is rough). An alternative that needs no large-sample approximation is **randomization inference**: if the treatment had no effect on anyone, the outcomes would be the same under any assignment, so we can compare the observed difference with the differences from *every* possible assignment of the same number of treated units. The share of assignments with a difference at least as extreme as the observed one is an exact p-value for the "no effect for anyone" hypothesis.
+
+### Difference-in-differences
+
+Suppose a program is introduced in a treated group at some date, and we observe a comparison group that is not treated, both before and after. The **difference-in-differences** (DiD) estimate is
+$$\hat\tau_{DiD} = (\bar Y_{T,\text{post}} - \bar Y_{T,\text{pre}}) - (\bar Y_{C,\text{post}} - \bar Y_{C,\text{pre}}).$$
+It equals the coefficient $\beta_3$ on the interaction in $Y = \beta_0 + \beta_1 T + \beta_2 \text{Post} + \beta_3 (T \cdot \text{Post}) + u$. It identifies the effect on the treated if, absent treatment, the two groups' average outcomes would have changed by the same amount (**parallel trends**), nothing else differential happens at the same time, and the composition of the groups does not change because of the treatment. Parallel trends is about counterfactual changes, so it cannot be tested directly; checking that pre-treatment trends were parallel is suggestive, not proof. Standard errors must allow for correlation within units over time (Bertrand, Duflo and Mullainathan, 2004), and when units are treated at different dates, simple two-way regressions can give misleading averages of effects (the work of Goodman-Bacon, Callaway and Sant'Anna, and others in 2021).
+
+**Evidence is mixed.** Card and Krueger (1994) compared fast-food restaurants in New Jersey, where the state minimum wage rose in 1992, with restaurants in nearby eastern Pennsylvania, where it did not, before and after. They found no evidence that employment fell in New Jersey relative to Pennsylvania. Later studies using different data (payroll records) and designs reached varied conclusions, some finding small or no employment effects and others finding negative effects; the literature has not converged on a single answer, and differences in the data, the time horizon and the size of the increase matter.
+
+### Regression discontinuity
+
+When treatment is assigned by a threshold in a **running variable** $X$ (a scholarship for test scores of at least 70; eligibility by age), units just below and just above the cutoff $c$ should be similar except for treatment. The **regression discontinuity** (RD) estimate is the jump in the outcome at $c$ (Thistlethwaite and Campbell, 1960). A simple version fits a separate line on each side within a bandwidth $h$ of the cutoff, using $x - c$ as the regressor, and takes the difference between the two intercepts. It identifies the effect at the cutoff if potential outcomes are continuous in $X$ there and individuals cannot precisely manipulate their running variable (McCrary, 2008, proposed a density test for bunching). The estimate is local: it says nothing about units far from the cutoff, and the choice of bandwidth trades bias (wide) against variance (narrow).
+
+@example
+title: A difference-in-differences calculation
+problem: A city introduces a job program in some neighborhoods (treated) but not others (control). Average employment rates (percent) were, for the treated group, $20.0$ before and $22.5$ after, and for the control group $21.0$ before and $21.5$ after (illustrative). Compute the DiD estimate and state what it assumes.
+step: The treated group's change is $22.5 - 20.0 = 2.5$ percentage points.
+step: The control group's change is $21.5 - 21.0 = 0.5$ percentage points.
+step: $\hat\tau_{DiD} = 2.5 - 0.5 = 2.0$ percentage points.
+step: Assumptions: absent the program, the treated neighborhoods' rate would have risen by 0.5 points like the control group's (parallel trends); no other change hit only one group at the same time; and the groups' composition did not change because of the program. Note that the groups had different levels before ($20.0$ versus $21.0$), which parallel trends allows.
+answer: $\hat\tau_{DiD} = 2.0$ percentage points, valid under parallel trends.
+
+@example
+title: An exact randomization-inference p-value
+problem: Five units are given outcomes $9, 8, 4, 5, 6$ (illustrative). Two of them are chosen by a fair lottery for treatment, and the treated units are those with outcomes $9$ and $8$ (mean $8.5$, versus $5$ for the other three, a difference of $3.5$). Find the exact two-sided p-value for the hypothesis that treatment has no effect on anyone.
+step: Under the null each assignment of 2 treated units out of 5 is equally likely: there are $\binom{5}{2} = 10$ of them, and the outcomes do not change with the assignment.
+step: Differences in means for the 10 assignments (treated outcomes in braces): $\{9,8\}$: 3.5; $\{9,4\}$: 0.17; $\{9,5\}$: 1.0; $\{9,6\}$: 1.83; $\{8,4\}$: $-0.67$; $\{8,5\}$: 0.17; $\{8,6\}$: 1.0; $\{4,5\}$: $-3.17$; $\{4,6\}$: $-2.33$; $\{5,6\}$: $-1.5$.
+step: Only one assignment gives an absolute difference as large as 3.5, so $p = 1/10 = 0.1$.
+step: With five units no result can give a smaller p-value: small samples limit what any test can show, however large the observed difference.
+answer: Exact two-sided p-value $0.1$.
+
+@mistakes
+- Assuming randomization guarantees balance in every sample: it guarantees that differences are due to chance on average, and with small samples chance imbalances remain; the estimate is unbiased but can be imprecise.
+- Reading a DiD estimate as valid without arguing parallel trends: it is an assumption about unobserved counterfactuals, and pre-treatment trends can look parallel while post-treatment trends would have diverged.
+- Extending a regression discontinuity estimate to people far from the cutoff: it is a local estimate at the threshold.
+- Presenting one natural experiment as settling a debate: designs differ in populations, data and size of treatment, and replications can disagree.
+
+@practice num
+prompt: A training program is offered in some districts. Average earnings (in hundreds of dollars a month) were: treated districts $52$ before and $60$ after, comparison districts $48$ before and $53$ after (illustrative). Compute the difference-in-differences estimate, in the same units.
+answer: 3
+tol: 0.001
+check: (60 - 52) - (53 - 48)
+hint: Subtract each group's change over time first, then subtract the comparison group's change from the treated group's.
+solution: The treated group's change is $60 - 52 = 8$, the comparison group's is $53 - 48 = 5$, so $\hat\tau_{DiD} = 8 - 5 = 3$ (hundred dollars a month), assuming parallel trends.
+
+@practice mc
+prompt: Which statement best describes the key identifying assumption of a difference-in-differences design?
+choice*: Without the treatment, the treated and comparison groups would have experienced the same average change in the outcome.
+choice: The treated and comparison groups have the same average outcome level before the treatment.
+choice: Units were randomly assigned to the treated and comparison groups.
+choice: The treatment has the same effect on every unit.
+hint: DiD removes differences in levels between groups, but not differences in how they would have changed.
+solution: Parallel trends concerns counterfactual changes: it allows the groups to differ in levels (the group difference in levels is subtracted out) and does not require random assignment or equal effects. If the groups would have diverged anyway, the DiD estimate confounds that divergence with the treatment effect.
+
+@practice code
+prompt: The functions `solve` and `ols` (OLS coefficients for rows of regressors with a leading 1) are supplied. Write `did_regression(y, treat, post)` where `treat` and `post` are lists of 0-1 indicators (one per observation) and the return value is the OLS coefficient $\hat\beta_3$ on the interaction `treat * post` in the regression of `y` on `[1, treat, post, treat * post]`.
+starter:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    out = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        out[i] = (M[i][n] - sum(M[i][j] * out[j] for j in range(i + 1, n))) / M[i][i]
+    return out
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def did_regression(y, treat, post):
+    pass
+```
+tests:
+```python
+treat = [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
+post = [0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1]
+y = [10, 12, 11, 16, 15, 17, 9, 11, 12, 10, 13, 14]
+assert abs(did_regression(y, treat, post) - 2.75) < 1e-9
+
+
+def mean(v):
+    return sum(v) / len(v)
+
+
+def cell(t, p):
+    return [yy for yy, a, b in zip(y, treat, post) if a == t and b == p]
+
+
+want = (mean(cell(1, 1)) - mean(cell(1, 0))) - (mean(cell(0, 1)) - mean(cell(0, 0)))
+assert abs(did_regression(y, treat, post) - want) < 1e-9
+y2 = [5, 7, 6, 7, 6, 8, 4, 6, 9, 10, 9, 11]
+assert abs(did_regression(y2, treat, post) - (-3.75)) < 1e-9
+```
+model:
+```python
+def solve(A, b):
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        M[c], M[p] = M[p], M[c]
+        for r in range(c + 1, n):
+            f = M[r][c] / M[c][c]
+            for k in range(c, n + 1):
+                M[r][k] -= f * M[c][k]
+    out = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        out[i] = (M[i][n] - sum(M[i][j] * out[j] for j in range(i + 1, n))) / M[i][i]
+    return out
+
+
+def ols(X, y):
+    k = len(X[0])
+    xtx = [[sum(r[i] * r[j] for r in X) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * yy for r, yy in zip(X, y)) for i in range(k)]
+    return solve(xtx, xty)
+
+
+def did_regression(y, treat, post):
+    """Interaction coefficient: the difference-in-differences estimate."""
+    X = [[1, t, p, t * p] for t, p in zip(treat, post)]
+    return ols(X, y)[3]
+```
+hint: Each row of regressors is the constant, `treat`, `post` and their product, in that order.
+hint: The answer is the last entry of the coefficient list.
+solution: With one dummy for each group, one for the period and their interaction, the regression is saturated: it reproduces the four cell means, so the interaction coefficient equals the DiD of cell means, which the second test computes directly. The third data set gives a negative estimate, showing that the sign is not forced. The regression form is useful because it extends to controls and gives standard errors (which should allow for correlation within units).
+
+@practice code
+prompt: Write `permutation_pvalue(treated, control)`, an exact randomization-inference test. Pool all outcomes, and for each way of choosing `len(treated)` of the pooled values as the treated group (all combinations, using `itertools.combinations` on positions), compute the difference between the treated mean and the rest's mean. Return the share of assignments whose absolute difference is at least the observed absolute difference (use `>= observed - 1e-9` to allow for rounding).
+starter:
+```python
+import itertools
+
+
+def permutation_pvalue(treated, control):
+    pass
+```
+tests:
+```python
+assert abs(permutation_pvalue([23, 19, 25, 21], [17, 20, 16, 18, 15]) - 3 / 126) < 1e-12
+assert abs(permutation_pvalue([5, 6], [1, 2, 3]) - 0.1) < 1e-12
+assert permutation_pvalue([4, 4, 4], [4, 4]) == 1.0
+p_swapped = permutation_pvalue([17, 20, 16, 18, 15], [23, 19, 25, 21])
+assert abs(p_swapped - 3 / 126) < 1e-12
+assert 0 < permutation_pvalue([3, 9, 4], [5, 6, 7, 8]) <= 1
+```
+model:
+```python
+import itertools
+
+
+def permutation_pvalue(treated, control):
+    """Exact two-sided randomization-inference p-value for a difference in means."""
+    pooled = list(treated) + list(control)
+    n, k = len(pooled), len(treated)
+    observed = abs(sum(treated) / k - sum(control) / len(control))
+    count = total = 0
+    for comb in itertools.combinations(range(n), k):
+        chosen = set(comb)
+        a = [pooled[i] for i in comb]
+        b = [pooled[i] for i in range(n) if i not in chosen]
+        diff = abs(sum(a) / len(a) - sum(b) / len(b))
+        total += 1
+        if diff >= observed - 1e-9:
+            count += 1
+    return count / total
+```
+hint: Choose positions, not values, so that repeated outcome values are handled correctly.
+hint: The observed assignment is itself one of the combinations, so the p-value is never zero.
+solution: Under the null of no effect for anyone, every assignment of the same size is equally likely, so the p-value is the share of assignments at least as extreme as the observed one. With all outcomes equal, every assignment ties and the p-value is 1. For 4 treated out of 9 there are 126 assignments, and 3 of them are as extreme as the observed split. The test is exact but answers the sharp null hypothesis of no effect for any unit, not a hypothesis about the average effect.
+
+@practice code
+prompt: The function `ols_simple(x, y)` (returning `(intercept, slope)`) is supplied. Write `rd_estimate(x, y, cutoff, h)`, a local linear regression discontinuity estimate. Keep the observations with `abs(x - cutoff) <= h`. Those with `x < cutoff` form the left group and those with `x >= cutoff` the right group. Fit a separate line to each group using the centered regressor `x - cutoff`, and return the right group's intercept minus the left group's intercept (the estimated jump at the cutoff). Raise `ValueError` if either group has fewer than two observations.
+starter:
+```python
+def ols_simple(x, y):
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    slope = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    return ybar - slope * xbar, slope
+
+
+def rd_estimate(x, y, cutoff, h):
+    pass
+```
+tests:
+```python
+x = list(range(1, 13))
+y = [3.1, 3.4, 4.2, 4.4, 5.3, 5.6, 9.4, 9.9, 10.2, 11.1, 11.0, 12.3]
+assert abs(rd_estimate(x, y, 6.5, 10) - 3.1366667) < 1e-6
+assert abs(rd_estimate(x, y, 6.5, 3) - 3.2333333) < 1e-6
+assert abs(rd_estimate(x, y, 6.5, 2) - 3.4) < 1e-6
+assert raises(ValueError, rd_estimate, x, y, 6.5, 0.4)
+assert abs(rd_estimate([1, 2, 3, 4], [1, 2, 3, 4], 2.5, 5)) < 1e-9
+```
+model:
+```python
+def ols_simple(x, y):
+    n = len(x)
+    xbar, ybar = sum(x) / n, sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    slope = sum((a - xbar) * (b - ybar) for a, b in zip(x, y)) / sxx
+    return ybar - slope * xbar, slope
+
+
+def rd_estimate(x, y, cutoff, h):
+    """Jump at the cutoff from separate local linear fits."""
+    left = [(a - cutoff, b) for a, b in zip(x, y) if a < cutoff and cutoff - a <= h]
+    right = [(a - cutoff, b) for a, b in zip(x, y) if a >= cutoff and a - cutoff <= h]
+    if len(left) < 2 or len(right) < 2:
+        raise ValueError("need two observations on each side")
+    a_left, _ = ols_simple([p for p, _ in left], [q for _, q in left])
+    a_right, _ = ols_simple([p for p, _ in right], [q for _, q in right])
+    return a_right - a_left
+```
+hint: Center the running variable at the cutoff, so that each fitted intercept is the fitted outcome at the cutoff.
+hint: Use the condition `abs(a - cutoff) <= h` to select the window, then split by side.
+solution: Centering makes each line's intercept its value at the threshold, so their difference is the estimated discontinuity. With a narrower bandwidth the estimate uses fewer points (here 2 on each side) and is more variable; with a wider one it uses points far from the cutoff and relies more on the linear form. The fifth test has a single straight line through the cutoff, with no jump. The numbers are from invented data.
+
+@quiz ms
+prompt: Which of the following are needed for a difference-in-differences estimate to identify the average effect of a treatment on the treated group? Select all that apply.
+choice*: Absent the treatment, the average outcomes of the two groups would have changed by the same amount over the period.
+choice*: The composition of the treated and comparison groups does not change in response to the treatment.
+choice: The treated and comparison groups had the same average outcome level before the treatment.
+choice: The treatment was randomly assigned to units.
+choice: The treatment has the same effect on every unit.
+hint: DiD allows level differences and is used precisely when assignment is not random.
+solution: Parallel counterfactual trends and stable composition are needed. Equal pre-treatment levels are not required, random assignment is not required (that is what makes DiD useful for quasi-experiments), and effects may differ across units (DiD identifies an average).
+
+@quiz num
+prompt: In a randomized experiment, 50 treated units have an outcome sample standard deviation of 10 and 50 control units have a sample standard deviation of 8. What is the standard error of the difference in means, $\sqrt{s_1^2/n_1 + s_0^2/n_0}$? Round to three decimal places.
+answer: 1.811
+tol: 0.001
+check: sqrt(10 ** 2 / 50 + 8 ** 2 / 50)
+hint: Add the two variances divided by their sample sizes, then take the square root.
+solution: $\sqrt{100/50 + 64/50} = \sqrt{3.28} \approx 1.811$. A difference in means larger than about $1.96 \times 1.811 \approx 3.55$ would be statistically significant at 5 percent in the large-sample approximation.
+
+@quiz self
+prompt: A scholarship is awarded to students whose entrance-exam score is at least 70. A researcher compares college enrollment of students scoring just above and just below 70 and finds a jump of 12 percentage points at the cutoff (an illustrative finding). (a) State the regression discontinuity design and the identifying assumptions. (b) Describe two checks the researcher should run. (c) Explain what the estimate does and does not tell us, including how it differs from a randomized experiment, and what choosing the bandwidth involves.
+hint: Think about whether students or graders can influence scores near the cutoff, and about who is close to 70.
+solution: (a) The running variable is the exam score $X$ and the cutoff is $c = 70$; treatment is the scholarship, assigned if $X \ge 70$. The estimate is the jump in expected enrollment at the cutoff, from fitting the enrollment-score relationship separately on each side (for example, local linear regressions) and comparing their values at 70. It identifies the effect of the scholarship at the cutoff if the expected potential outcomes are continuous in $X$ at 70 (nothing else changes discontinuously there) and students cannot precisely manipulate their scores around the cutoff. (b) Checks: a density test for bunching of scores just above 70 (McCrary-type), which would suggest manipulation; covariate balance, showing that pre-determined characteristics (family income, prior grades) do not jump at the cutoff; plus robustness to the bandwidth and to the functional form, and a placebo test at points where there is no cutoff. (c) The estimate is local: it says what the scholarship does for students near 70, not for those far above or below, and it may not generalize to a different scholarship size or population. Unlike a randomized experiment, it relies on continuity and no manipulation, assumptions that cannot be proved, and it uses only the data near the cutoff, so it is less precise. A narrow bandwidth reduces bias from curvature but uses few observations (high variance); a wide one reduces variance but relies on the functional form away from the cutoff, so researchers show results across several bandwidths.
+rubric: Describes the design (running variable, cutoff, jump comparison) and states continuity and no-manipulation assumptions.
+rubric: Names at least two sensible checks (density test, covariate balance, placebo cutoffs, bandwidth sensitivity).
+rubric: Explains that the estimate is local to the cutoff and compares the assumptions and precision with a randomized experiment.
+rubric: Explains the bias-variance trade-off in bandwidth choice.
