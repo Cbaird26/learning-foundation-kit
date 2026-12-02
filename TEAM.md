@@ -61,7 +61,7 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 | C22 | Health economics | Claude | Grok | being written (Dec 2) |
 | P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | Claude | Codex | written (Dec 2); internal review running |
 | P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | Claude | Codex | being written (Dec 2) |
-| P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | Claude | Codex | written (Dec 2); internal review running |
+| P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | P4 | Macroeconomic theory II: money, frictions and heterogeneity | Claude | Codex | being written (Dec 2) |
 | P5 | Econometric theory I: estimation, asymptotics and least squares | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | Claude | Codex | not started |
