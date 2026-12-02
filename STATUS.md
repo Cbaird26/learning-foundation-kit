@@ -202,10 +202,10 @@ if your checkout lives elsewhere.
 | Course | Title | Files | Validates | Reviewed |
 | --- | --- | --- | --- | --- |
 | C8 | Mathematical methods for economists | 13/13 | yes | no |
-| C9 | Game theory | 11/13 | no | no |
+| C9 | Game theory | 12/13 | no | no |
 | C10 | Econometrics I: regression analysis | 12/13 | no | no |
 | C12 | Econometrics II: panel data, time series and forecasting | 11/13 | no | no |
-| C14 | Industrial organization | 13/13 | no | no |
+| C14 | Industrial organization | 13/13 | yes | no |
 | C15 | Labor economics | 0/13 | no | no |
 | C16 | Public economics | 0/13 | no | no |
 | C17 | International trade | 0/13 | no | no |
@@ -214,11 +214,11 @@ if your checkout lives elsewhere.
 | C20 | Behavioral and experimental economics | 0/13 | no | no |
 | C21 | Environmental and natural resource economics | 0/13 | no | no |
 | C22 | Health economics | 0/13 | no | no |
-| P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | 8/13 | no | no |
+| P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | 9/13 | no | no |
 | P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 0/13 | no | no |
-| P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | 10/13 | no | no |
+| P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | 11/13 | no | no |
 | P4 | Macroeconomic theory II: money, frictions and heterogeneity | 0/13 | no | no |
-| P5 | Econometric theory I: estimation, asymptotics and least squares | 13/13 | yes | no |
+| P5 | Econometric theory I: estimation, asymptotics and least squares | 13/13 | no | no |
 | P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | 0/13 | no | no |
 | P7 | Research apprenticeship and qualifying exams | 0/13 | no | no |
 <!-- /econ-course-table -->
@@ -333,3 +333,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics school designed: 66 courses (46 reused, 20 new), brief, review template, validated example lesson (price elasticity and total revenue), rebranded app, trial build of the 46 reused courses. Next: write the 20 new courses (Claude writes all).
 - 2026-12-02: Economics: writing C8, C9, C10, C12, C14, P1, P3 and P5 (first wave). Math: the method page's fairness paragraph had text left over from the neuroscience school; fixed in `schools/math/src/app_static.js`, and the live page will be rebuilt with the owner's yes.
 - 2026-12-02: Economics P5 and C8 written (0 errors); internal reviews running; C15 and C16 started
+- 2026-12-02: Economics C14 written (0 errors); internal review running
