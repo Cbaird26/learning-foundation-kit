@@ -185,9 +185,9 @@ intermediate macroeconomics, money and banking from the Finance school (C6, C7);
 | 2. Brief, review template, validated example lesson (`example_econ_lesson.txt`), rebranded app | done (Dec 2) |
 | 3. Write the 20 new courses (Claude writes all; see TEAM.md) | done Dec 2 |
 | 4. Independent review of each course | internal review done for all 20 (Dec 2); second-opinion reviews by Codex and Grok welcome (see TEAM.md) |
-| 5. Integrate and build | trial run Dec 2: the 46 reused courses validate and build into one page (12.4 MB) with no page errors; unwritten courses show as coming |
-| 6. Test the page | not started |
-| 7. Publish (owner's yes first) | not started |
+| 5. Integrate and build | done Dec 2: all 66 courses validate and build into one page (17.2 MB, 283 runnable code blocks) |
+| 6. Test the page | done Dec 2: every page of all 66 courses on desktop and phone (no errors), interaction test, all 66 finals at 100 percent with the answer key, privacy scan clean |
+| 7. Publish (owner's yes first) | waiting for the owner's yes |
 | 8. Add to the hub | not started |
 
 How to continue step 3: for each course without 13 files, write it exactly as `schools/econ/toolkit/BRIEF.md` says,
@@ -366,3 +366,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics exam test: all 65 ready courses' finals scored 100 percent with the answer key in the built page; privacy scan clean
 - 2026-12-02: Economics P6 written (0 errors); internal review running (the last of the 20)
 - 2026-12-02: Economics P6 reviewed internally (16 fixes); all 20 new courses written and reviewed internally. Next: integrate, build and test all 66 courses
+- 2026-12-02: Economics built and tested (all 66 courses); waiting for the owner's yes to publish
