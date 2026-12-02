@@ -206,21 +206,21 @@ if your checkout lives elsewhere.
 | C10 | Econometrics I: regression analysis | 13/13 | yes | yes |
 | C12 | Econometrics II: panel data, time series and forecasting | 13/13 | yes | yes |
 | C14 | Industrial organization | 13/13 | yes | yes |
-| C15 | Labor economics | 13/13 | no | no |
+| C15 | Labor economics | 13/13 | yes | no |
 | C16 | Public economics | 13/13 | yes | yes |
-| C17 | International trade | 11/13 | no | no |
-| C18 | Development economics | 10/13 | no | no |
-| C19 | Economic history | 13/13 | no | no |
-| C20 | Behavioral and experimental economics | 9/13 | no | no |
-| C21 | Environmental and natural resource economics | 9/13 | no | no |
-| C22 | Health economics | 9/13 | no | no |
+| C17 | International trade | 12/13 | no | no |
+| C18 | Development economics | 11/13 | no | no |
+| C19 | Economic history | 13/13 | yes | yes |
+| C20 | Behavioral and experimental economics | 10/13 | no | no |
+| C21 | Environmental and natural resource economics | 10/13 | no | no |
+| C22 | Health economics | 10/13 | no | no |
 | P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | 13/13 | yes | yes |
-| P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 4/13 | no | no |
+| P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 5/13 | no | no |
 | P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | 13/13 | yes | yes |
-| P4 | Macroeconomic theory II: money, frictions and heterogeneity | 4/13 | no | no |
+| P4 | Macroeconomic theory II: money, frictions and heterogeneity | 6/13 | no | no |
 | P5 | Econometric theory I: estimation, asymptotics and least squares | 13/13 | yes | yes |
 | P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | 0/13 | no | no |
-| P7 | Research apprenticeship and qualifying exams | 1/13 | no | no |
+| P7 | Research apprenticeship and qualifying exams | 3/13 | no | no |
 <!-- /econ-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
@@ -349,3 +349,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics C19 written (0 errors); internal review running
 - 2026-12-02: Economics C16 reviewed internally (10 fixes); ready for Grok's review
 - 2026-12-02: Economics P1 reviewed internally (25 fixes plus one follow-up); ready for Codex's review
+- 2026-12-02: Economics C19 reviewed internally (6 fixes plus two follow-ups); ready for Grok's review
