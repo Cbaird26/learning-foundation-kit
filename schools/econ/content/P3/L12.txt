@@ -1,0 +1,302 @@
+@lesson
+title: Evaluating business cycle models against data
+summary: Detrend with the Hodrick–Prescott filter, compute business cycle moments from simulated and observed series, judge a model by comparing moments and Euler-equation accuracy, and say what such a comparison does and does not show.
+objective: State the Hodrick–Prescott filter as a minimization problem, prove its solution and two properties, and implement it in plain Python.
+objective: Compute standard deviations, relative volatilities, correlations and autocorrelations of a simulated model and attach sampling error to them.
+objective: Describe simulated-method-of-moments estimation and the identification and policy critiques of moment matching.
+objective: Measure the accuracy of a numerical policy function by its Euler-equation errors.
+reading: QuantEcon, Intermediate Quantitative Economics with Python: look up the lectures on linear approximation and simulation of dynamic models and on the stochastic growth model; for the Hodrick–Prescott filter search the topic. Titles vary between editions, so search by topic.
+
+@article
+A model that cannot be compared with the world is a toy. Business cycle research compares *moments of detrended series*: how volatile each aggregate is relative to output, how strongly it moves with output, and how persistent each is. This lesson gives the tools and the cautions.
+
+### Detrending: the Hodrick–Prescott filter
+
+Let $y \in \mathbb{R}^T$ be the log of a series, $T \ge 3$. Let $K$ be the $(T-2) \times T$ second-difference matrix, whose $t$th row has entries $1, -2, 1$ in columns $t, t+1, t+2$. The **Hodrick–Prescott (HP) filter** with smoothing parameter $\lambda > 0$ chooses the trend $\tau$ to solve
+$$\min_{\tau \in \mathbb{R}^T}\ \sum_{t=1}^T(y_t - \tau_t)^2 + \lambda\sum_{t=2}^{T-1}(\tau_{t+1} - 2\tau_t + \tau_{t-1})^2.$$
+The cycle is $y - \tau$. By convention $\lambda = 1600$ is used for quarterly data; that is a convention and not a theorem, and a different frequency needs a different $\lambda$.
+
+**Theorem 1.** The problem has the unique solution $\tau = (I + \lambda K'K)^{-1}y$. Moreover (i) if $y_t = a + bt$ then $\tau = y$ for every $\lambda$; (ii) the cycle $y - \tau$ sums to zero.
+
+*Proof.* The objective is $\|y - \tau\|^2 + \lambda\|K\tau\|^2$, strictly convex with Hessian $2(I + \lambda K'K)$, which is positive definite; the first-order condition $-(y - \tau) + \lambda K'K\tau = 0$ gives the formula. (i) A sequence linear in $t$ has zero second differences, $Ky = 0$, so $\tau = y$ satisfies $(I + \lambda K'K)y = y$; by uniqueness it is the solution. (ii) The vector of ones satisfies $K\mathbf{1} = 0$, so $\mathbf{1}'(y - \tau) = \lambda\mathbf{1}'K'K\tau = 0$. $\blacksquare$
+
+Criticisms of the filter are real: it uses the whole sample (so the trend at the end changes when data arrive), it can generate cycles in series that have none, and its cyclical component depends on $\lambda$. Moments reported with HP-filtered data should therefore be accompanied by a statement of the filter and, ideally, a robustness check with another detrending method.
+
+### Moments and their sampling error
+
+For detrended (log-deviation) series $x_t$ and output $y_t$, the standard business cycle table reports $\sigma_y$, the relative volatility $\sigma_x/\sigma_y$, the correlation $\operatorname{Corr}(x_t, y_t)$ and the first-order autocorrelation of output. In Python (population formulas, dividing by $T$):
+
+```python
+def mean(a):
+    return sum(a) / len(a)
+
+
+def std(a):
+    m = mean(a)
+    return (sum((v - m) ** 2 for v in a) / len(a)) ** 0.5
+
+
+def corr(a, b):
+    ma, mb = mean(a), mean(b)
+    cov = sum((x - ma) * (y - mb) for x, y in zip(a, b)) / len(a)
+    return cov / (std(a) * std(b))
+
+
+print(round(corr([1, 2, 3, 4], [2, 1, 4, 3]), 2))
+```
+
+This prints `0.6`. A standard deviation estimated from $T$ independent normal draws has standard error approximately $\sigma/\sqrt{2T}$, so with a century of annual data or a few hundred quarters the moments are only moderately precise; a simulation can be made long, but the data cannot, and the comparison must acknowledge the data's sampling error.
+
+### Evaluating a model
+
+**Calibration and moment matching.** Calibrated models are judged on untargeted moments. A close match of targeted moments is automatic and shows nothing. **Estimation.** Simulated method of moments (an application of Hansen's generalized method of moments, 1982) chooses parameters $\theta$ to minimize $[m_{sim}(\theta) - m_{data}]'W[m_{sim}(\theta) - m_{data}]$ with a weighting matrix $W$ (often the inverse of the data moments' covariance); the minimized value gives a test of overidentifying restrictions. Bayesian estimation of larger models (Smets and Wouters, 2007) combines the likelihood with priors.
+
+**What the comparison cannot show.** (1) *Many models fit.* Different shocks and frictions can produce similar moments, so a fit is consistent with, not proof of, the model's story. (2) *Identification of shocks.* The conclusion that productivity shocks drive a large share of the cycle depends on how productivity is measured. Measured productivity (the Solow residual) also moves with unobserved variation in capital utilization and with demand shocks, and structural vector autoregressions (Sims 1980) identifying technology shocks give conflicting answers on whether hours rise or fall after a technology improvement. The evidence is mixed. Models with nominal rigidities and several shocks (Christiano, Eichenbaum and Evans 2005; Smets and Wouters 2007) match impulse responses to identified monetary shocks better, but their conclusions also rest on identifying assumptions. (3) *Policy.* The Lucas critique (1976) warns that reduced-form relationships estimated under one policy rule may change when the rule changes; only parameters that are invariant to policy (preferences, technology) support policy experiments, which is the reason for microfounded models.
+
+### Numerical accuracy: Euler-equation errors
+
+A numerical policy function (from value function iteration or from a linear approximation) should be checked against a condition it was not constructed to satisfy. For the stochastic growth model with log utility and full depreciation, define at each state $(k, z_i)$ the implied consumption $c_E = \big(\beta\sum_jP_{ij}\,\alpha z_jk'^{\alpha-1}/c'_j\big)^{-1}$, where $k' = g(k, z_i)$ and $c'_j = z_jk'^\alpha - g(k', z_j)$; the **Euler error** is $|1 - c_E/c|$ with $c = z_ik^\alpha - k'$. It is zero for the exact policy and small for an accurate approximation. For this model the log-linear solution $\hat k' = \alpha\hat k + \hat z$ is exact; for $\delta < 1$ it is only a first-order approximation whose errors grow away from the steady state.
+
+@example
+title: HP trend of a short series
+problem: Apply the HP filter with $\lambda = 1$ to $y = (0, 1, 0)$.
+step: For $T = 3$, $K = (1, -2, 1)$ is a single row. The solution is $\tau = y - \lambda\,\dfrac{Ky}{1 + \lambda KK'}K'$, using the Sherman–Morrison formula for $(I + \lambda K'K)^{-1}$.
+step: $Ky = 0 - 2 + 0 = -2$ and $KK' = 1 + 4 + 1 = 6$, so the coefficient is $\lambda Ky/(1 + 6\lambda) = -2/7$.
+step: $\tau = y + \tfrac27(1, -2, 1) = (2/7,\ 3/7,\ 2/7) \approx (0.2857, 0.4286, 0.2857)$.
+step: The cycle is $y - \tau = (-2/7,\ 4/7,\ -2/7)$, which sums to zero, as Theorem 1 says.
+answer: Trend $(0.2857, 0.4286, 0.2857)$, cycle $(-0.2857, 0.5714, -0.2857)$.
+
+@example
+title: A sampling-error warning
+problem: A simulation of 80 periods gives a standard deviation of detrended output of $1.6$ percent. About how precisely does this pin down the model's true standard deviation, if the draws are independent and normal?
+step: The standard error is approximately $\sigma/\sqrt{2T}$, so with $T = 80$ it is about $1.6/\sqrt{160} \approx 0.126$ percentage points.
+step: A rough 95 percent range is $1.6 \pm 2 \cdot 0.126$, that is $1.35$ to $1.85$ percent.
+step: With persistent simulated series the effective sample is smaller than $T$, so the true uncertainty is larger than this independent-draw approximation.
+answer: About $\pm 0.25$ percentage points; moments from a short simulation cannot distinguish models whose volatilities differ by that much.
+
+@mistakes
+- Comparing the HP-filtered moments of a model with raw (trending) data, or with data filtered by a different $\lambda$: the moments depend on how the cycle is defined.
+- Reporting a simulated standard deviation from a short sample as the model's moment: the simulation has sampling error and the observed data have their own.
+- Concluding that a model that matches targeted moments is validated: targets are matched by construction, and only untargeted moments test the model.
+- Interpreting small Euler errors as proof that the model is right: they show that the numerical solution is accurate for the model as written, not that the model describes the world.
+
+@practice num
+prompt: A simulated detrended output series of $T = 160$ independent normal draws has a standard deviation $s = 1.9$ (percent). Using the approximation $\sigma/\sqrt{2T}$ with $s$ in place of $\sigma$, find the standard error of $s$ to three decimal places.
+answer: 0.106
+tol: 0.001
+check: 1.9 / (2 * 160) ** 0.5
+hint: $2T = 320$.
+hint: $\sqrt{320} \approx 17.89$.
+solution: $1.9/\sqrt{320} \approx 1.9/17.889 \approx 0.106$ percentage points. Persistence in a real simulated series would make the effective sample smaller and the error larger.
+
+@practice mc
+prompt: Which statement about the Hodrick–Prescott filter with smoothing parameter $\lambda$ is correct?
+choice*: If the log series is exactly linear in time, the HP trend equals the series for every $\lambda$, so the cycle is zero.
+choice: The cycle it produces does not depend on $\lambda$.
+choice: It uses only past data, so the trend at the end of the sample never changes when data arrive.
+choice: It removes a stochastic trend (a random walk) exactly and leaves a stationary cycle.
+hint: Use the first-order condition $(I + \lambda K'K)\tau = y$ and $Ky = 0$ for a linear sequence.
+solution: A linear sequence has zero second differences, so $\tau = y$ minimizes both terms (Theorem 1, part i). The filter is two-sided and uses the whole sample, so end-of-sample trends are revised; the cycle depends on $\lambda$; and it does not remove a random-walk trend exactly (it can leave cycles or create spurious ones).
+
+@practice code
+prompt: A linearized real business cycle model is supplied as a dictionary `p` with keys `'rho'`, `'alpha'`, `'kk'`, `'kz'`, `'ck'`, `'cz'`, `'eta'` and `'cy'`. All variables are log deviations from steady state. Write `rbc_moments(eps, p)` that simulates `T = len(eps)` periods starting from $\hat k_{-1} = \hat z_{-1} = 0$ and for $t = 0, \dots, T-1$ computes: $\hat z_t = \rho\hat z_{t-1} + \text{eps}[t]$; $\hat k_t = kk\cdot\hat k_{t-1} + kz\cdot\hat z_{t-1}$; $\hat h_t = \eta\hat z_t$; $\hat y_t = \hat z_t + \alpha\hat k_t + (1-\alpha)\hat h_t$; $\hat c_t = ck\cdot\hat k_t + cz\cdot\hat z_t$; $\hat\imath_t = (\hat y_t - cy\cdot\hat c_t)/(1 - cy)$. Return a dictionary with `'sd_y'` (the population standard deviation of $\hat y$, dividing by $T$), `'rel_c'`, `'rel_i'`, `'rel_h'` (standard deviations of $\hat c$, $\hat\imath$, $\hat h$ divided by `sd_y`), `'corr_c'`, `'corr_i'`, `'corr_h'` (correlations with $\hat y$, population formulas), and `'ac_y'`, the first-order autocorrelation $\sum_{t=0}^{T-2}(y_t - \bar y)(y_{t+1} - \bar y)/\sum_t(y_t - \bar y)^2$.
+starter:
+```python
+def rbc_moments(eps, p):
+    pass
+```
+tests:
+```python
+p = {'rho': 0.95, 'alpha': 0.33, 'kk': 0.96, 'kz': 0.06, 'ck': 0.55, 'cz': 0.30,
+     'eta': 0.8, 'cy': 0.76}
+eps = [0.027, -0.015, 0.003, 0.011, -0.005, -0.001, 0.0, -0.010, -0.005, -0.001,
+       -0.004, -0.005]
+m = rbc_moments(eps, p)
+assert abs(m['sd_y'] - 0.0178) < 5e-4
+assert m['rel_i'] > 2.5 > 0.3 > m['rel_c'] > 0.1
+assert m['corr_i'] > 0.99 and m['corr_c'] > 0.9 and m['corr_h'] > 0.99
+assert 0.5 < m['ac_y'] < 0.7
+m2 = rbc_moments([2 * e for e in eps], p)
+assert abs(m2['sd_y'] - 2 * m['sd_y']) < 1e-12
+for key in ('rel_c', 'rel_i', 'rel_h', 'corr_c', 'corr_i', 'corr_h', 'ac_y'):
+    assert abs(m2[key] - m[key]) < 1e-9
+q = dict(p, eta=0.0)
+assert abs(rbc_moments(eps, q)['rel_h']) < 1e-12
+```
+model:
+```python
+def rbc_moments(eps, p):
+    """Business cycle moments of a linearized RBC model simulated from shocks."""
+    z_prev = k_prev = 0.0
+    ys, cs, invs, hs = [], [], [], []
+    for e in eps:
+        z = p['rho'] * z_prev + e
+        k = p['kk'] * k_prev + p['kz'] * z_prev
+        h = p['eta'] * z
+        y = z + p['alpha'] * k + (1 - p['alpha']) * h
+        c = p['ck'] * k + p['cz'] * z
+        ys.append(y)
+        cs.append(c)
+        invs.append((y - p['cy'] * c) / (1 - p['cy']))
+        hs.append(h)
+        z_prev, k_prev = z, k
+
+    def mean(a):
+        return sum(a) / len(a)
+
+    def std(a):
+        m = mean(a)
+        return (sum((v - m) ** 2 for v in a) / len(a)) ** 0.5
+
+    def corr(a, b):
+        ma, mb = mean(a), mean(b)
+        cov = sum((x - ma) * (y - mb) for x, y in zip(a, b)) / len(a)
+        return cov / (std(a) * std(b))
+
+    sd_y = std(ys)
+    my = mean(ys)
+    ac = sum((ys[t] - my) * (ys[t + 1] - my) for t in range(len(ys) - 1))
+    ac /= sum((v - my) ** 2 for v in ys)
+    return {
+        'sd_y': sd_y,
+        'rel_c': std(cs) / sd_y,
+        'rel_i': std(invs) / sd_y,
+        'rel_h': std(hs) / sd_y,
+        'corr_c': corr(cs, ys),
+        'corr_i': corr(invs, ys),
+        'corr_h': corr(hs, ys) if std(hs) > 0 else 0.0,
+        'ac_y': ac,
+    }
+```
+hint: Simulate first and store the four series; then write small helpers for the mean, the standard deviation and the correlation.
+hint: Note the timing: capital $\hat k_t$ depends on last period's $\hat k$ and $\hat z$, while $\hat z_t$ already includes the new shock.
+solution: The model is linear, so scaling all shocks scales the standard deviation of output but leaves every relative volatility, correlation and autocorrelation unchanged, which two of the tests check. The investment series is the residual of the resource constraint, so it amplifies fluctuations of output when consumption is smooth: a relative volatility above one. The last test sets hours' response to zero. A correct implementation divides by $T$ in every variance and uses the stated autocorrelation formula.
+
+@practice num
+prompt: A simulated method of moments objective uses $Q = \sum_k w_k(m_k^{sim} - m_k^{data})^2$ with weights $w = (25, 100, 1)$. The simulated moments are $(1.8, 0.45, 2.9)$ and the data moments are $(1.6, 0.55, 3.4)$. Compute $Q$ to two decimal places.
+answer: 2.25
+tol: 0.01
+check: 25 * (1.8 - 1.6) ** 2 + 100 * (0.45 - 0.55) ** 2 + (2.9 - 3.4) ** 2
+hint: Compute each squared difference and weight it.
+hint: The three terms are $25 \cdot 0.04$, $100 \cdot 0.01$ and $0.25$.
+solution: $Q = 1 + 1 + 0.25 = 2.25$. The weights are larger for the moments measured more precisely; estimation picks the parameters that minimize $Q$, and the minimized value is the basis of a specification test.
+
+@practice self
+prompt: A researcher reports that a calibrated real business cycle model, simulated and HP-filtered with $\lambda = 1600$, matches the standard deviation and persistence of detrended output in data. (a) Explain why this is weak evidence for the model. (b) State the Lucas critique and say why it matters for using the model to evaluate policy. (c) Describe two ways to produce stronger evidence about the model, and state one limit of each.
+hint: Ask which moments were targeted by the calibration and how many other models could match the same moments.
+hint: Think of untargeted moments, estimation with standard errors, and impulse responses to identified shocks.
+solution: (a) Output's volatility and persistence are largely controlled by the calibrated productivity process: $\rho$ and $\sigma_\varepsilon$ are typically chosen to reproduce measured productivity, and with a long-lived capital stock the model passes persistence on to output, so a match of these moments is nearly automatic and does not test the model's mechanism. Other models with other shocks (demand, monetary, financial) can produce the same univariate moments, so the match is consistent with but does not establish the claim that productivity shocks drive the cycle; and the measured productivity series itself mixes technology with utilization and demand. (b) The Lucas critique (1976) says that the decision rules of households and firms depend on the policy environment, so relationships estimated in data generated under one policy may break when the policy changes; policy evaluation requires parameters (preferences, technology) that are invariant to the policy, hence a structural model with microfoundations. A model whose fit is merely statistical offers no such guarantee, and a calibrated model passes the critique only if its parameters really are policy-invariant. (c) First, compare the model with untargeted moments (relative volatilities of investment, consumption and hours, comovement, the response of hours to shocks); the limit is that a failure does not say which assumption to change, and a success is still consistent with other models. Second, estimate by simulated method of moments or Bayesian methods with standard errors and test overidentifying restrictions or compare marginal likelihoods; the limit is that results depend on the chosen moments, weighting, priors and the identification of shocks, and evidence on this is mixed. Other answers (impulse responses to identified shocks, out-of-sample forecasting) are acceptable if their limits are stated. $\blacksquare$
+rubric: Explains that targeted or nearly automatic moments give weak evidence and that other models can fit the same moments.
+rubric: States the Lucas critique accurately and links it to policy-invariant structural parameters.
+rubric: Gives two distinct ways to strengthen evidence (untargeted moments, estimation with standard errors, impulse responses, and so on).
+rubric: States a limit for each (identification, dependence on moment choice, no guidance about which assumption fails), and avoids presenting the debate as settled.
+
+@quiz code
+prompt: Write `hp_trend(y, lam)` that returns the Hodrick–Prescott trend $\tau = (I + \lambda K'K)^{-1}y$ for a list `y` of length $T \ge 3$ (at most about 12), as a list. Build $A = I + \lambda K'K$ as a list of rows, where $K$ is the $(T-2) \times T$ second-difference matrix with rows $(1, -2, 1)$, and solve $A\tau = y$ by Gaussian elimination with partial pivoting (do not use any library).
+starter:
+```python
+def hp_trend(y, lam):
+    pass
+```
+tests:
+```python
+t = hp_trend([0.0, 1.0, 0.0], 1.0)
+assert all(abs(a - b) < 1e-9 for a, b in zip(t, [2 / 7, 3 / 7, 2 / 7]))
+t = hp_trend([1, 2, 3, 4, 5, 6], 1600.0)
+assert all(abs(a - b) < 1e-6 for a, b in zip(t, [1, 2, 3, 4, 5, 6]))
+t = hp_trend([2.0, 2.0, 2.0, 2.0], 10.0)
+assert all(abs(a - 2.0) < 1e-9 for a in t)
+y = [1.0, 1.2, 0.9, 1.1, 1.3, 1.0, 0.8, 1.1]
+t = hp_trend(y, 4.0)
+want = [1.0510, 1.0682, 1.0726, 1.0844, 1.0808, 1.0426, 1.0056, 0.9948]
+assert all(abs(a - b) < 1e-3 for a, b in zip(t, want))
+assert abs(sum(a - b for a, b in zip(y, t))) < 1e-9
+big = hp_trend(y, 1e6)
+slope = big[-1] - big[0]
+assert all(abs((big[i + 1] - big[i]) - slope / 7) < 1e-3 for i in range(7))
+```
+model:
+```python
+def hp_trend(y, lam):
+    """Hodrick-Prescott trend by solving (I + lam K'K) tau = y."""
+    T = len(y)
+    K = [[0.0] * T for _ in range(T - 2)]
+    for i in range(T - 2):
+        K[i][i], K[i][i + 1], K[i][i + 2] = 1.0, -2.0, 1.0
+    A = [[(1.0 if i == j else 0.0) + lam * sum(K[r][i] * K[r][j] for r in range(T - 2))
+          for j in range(T)] for i in range(T)]
+    b = [float(v) for v in y]
+    for c in range(T):
+        piv = max(range(c, T), key=lambda r: abs(A[r][c]))
+        A[c], A[piv] = A[piv], A[c]
+        b[c], b[piv] = b[piv], b[c]
+        for r in range(c + 1, T):
+            f = A[r][c] / A[c][c]
+            for k in range(c, T):
+                A[r][k] -= f * A[c][k]
+            b[r] -= f * b[c]
+    tau = [0.0] * T
+    for i in range(T - 1, -1, -1):
+        tau[i] = (b[i] - sum(A[i][j] * tau[j] for j in range(i + 1, T))) / A[i][i]
+    return tau
+```
+hint: Fill each row of $K$ with $1, -2, 1$, then $A_{ij} = \delta_{ij} + \lambda\sum_rK_{ri}K_{rj}$.
+hint: Eliminate below the pivot, then back-substitute from the last row.
+solution: The filter is a linear system with a symmetric positive definite matrix, so Gaussian elimination with pivoting works. The tests check the hand-computed three-point case, that a linear series is its own trend, that a constant series is its own trend, an eight-point example, that the cycle sums to zero (Theorem 1, part ii) and that as $\lambda \to \infty$ the trend approaches a straight line.
+
+@quiz code
+prompt: In the stochastic growth model with log utility, full depreciation and a finite-state shock, write `euler_errors(policy, grid, z, P, alpha, beta)` that returns a list of lists `errors[i][a]` for shock index `i` and capital `grid[a]`. `policy(k, i)` is a Python function giving next-period capital. For each state compute $k' = $ `policy(k, i)`, $c = z_ik^\alpha - k'$, $c'_j = z_jk'^\alpha - $ `policy(k', j)` for every shock index $j$, then $c_E = \big(\beta\sum_jP_{ij}\,\alpha z_jk'^{\alpha-1}/c'_j\big)^{-1}$ and the error $|1 - c_E/c|$.
+starter:
+```python
+def euler_errors(policy, grid, z, P, alpha, beta):
+    pass
+```
+tests:
+```python
+alpha, beta = 0.3, 0.9
+z = [0.9, 1.1]
+P = [[0.9, 0.1], [0.2, 0.8]]
+grid = [0.05, 0.1, 0.15, 0.2, 0.25]
+exact = lambda k, i: alpha * beta * z[i] * k ** alpha
+errs = euler_errors(exact, grid, z, P, alpha, beta)
+assert len(errs) == 2 and len(errs[0]) == 5
+assert all(abs(e) < 1e-10 for row in errs for e in row)
+wrong = lambda k, i: 0.2 * z[i] * k ** alpha
+errs = euler_errors(wrong, grid, z, P, alpha, beta)
+assert all(e > 1e-3 for row in errs for e in row)
+c = 0.9 * 0.15 ** 0.3 - 0.2 * 0.9 * 0.15 ** 0.3
+kp = 0.2 * 0.9 * 0.15 ** 0.3
+cj = [zj * kp ** 0.3 - 0.2 * zj * kp ** 0.3 for zj in z]
+rhs = 0.9 * sum(P[0][j] * 0.3 * z[j] * kp ** (0.3 - 1) / cj[j] for j in range(2))
+assert abs(errs[0][2] - abs(1 - (1 / rhs) / c)) < 1e-9
+```
+model:
+```python
+def euler_errors(policy, grid, z, P, alpha, beta):
+    """Unit-free Euler-equation errors of a policy for the growth model."""
+    m = len(z)
+    out = []
+    for i in range(m):
+        row = []
+        for k in grid:
+            kp = policy(k, i)
+            c = z[i] * k ** alpha - kp
+            rhs = beta * sum(P[i][j] * alpha * z[j] * kp ** (alpha - 1)
+                             / (z[j] * kp ** alpha - policy(kp, j)) for j in range(m))
+            row.append(abs(1 - (1 / rhs) / c))
+        out.append(row)
+    return out
+```
+hint: With log utility $u'(c) = 1/c$, so the Euler equation is $1/c = \beta\,\mathbb{E}[\alpha z'k'^{\alpha-1}/c']$.
+hint: Evaluate the policy at $(k', j)$ to get next period's consumption in each shock state.
+solution: The error measures how far the policy is from satisfying the Euler equation, in units of consumption. For the exact policy $k' = \alpha\beta zk^\alpha$ it is zero up to rounding. An approximate policy has errors of the order of its inaccuracy. This is how you would check a grid or a linear approximation in the project.
+
+@quiz ms
+prompt: Which of the following are good practice when comparing a business cycle model with data? Select all that apply.
+choice*: Apply the same detrending (filter and smoothing parameter) to the model's simulated series and to the observed series.
+choice*: Use untargeted moments for judgments about fit, since targeted moments are matched by construction.
+choice*: Report the sampling error of simulated and observed moments, and simulate long enough that the simulation error is small.
+choice: Treat a good fit of output's volatility as proof that the model's shocks are the main cause of fluctuations.
+choice: Use a different smoothing parameter for the model than for the data to improve the match.
+hint: Think about what makes a comparison fair and what a fit can establish.
+solution: A fair comparison uses identical filters, relies on moments the calibration did not target, and recognizes sampling error. A fit does not prove the model's causal story because other models can match the same moments, and changing the filter to improve the fit defeats the comparison.

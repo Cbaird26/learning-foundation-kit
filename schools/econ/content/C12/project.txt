@@ -1,0 +1,180 @@
+@project
+title: A panel and forecasting study on synthetic data with known answers
+overview: You will study two synthetic data sets whose true parameters you know: a panel of regions with a policy effect of 2.0, and a macroeconomic-style series generated with stated parameters. For each method you will compare what it estimates with the truth, explain every gap by an assumption that fails or holds, and then forecast the series, test it for a unit root and trace a shock through a VAR. The point is to connect each estimator to the assumptions that make it valid, not to learn anything about a real economy.
+goal: Estimate the policy effect in the panel by pooled OLS, fixed effects and difference-in-differences from scratch, compare each with the true value 2.0, and explain the direction and source of each bias.
+goal: Build AR, distributed-lag and VAR models for the series, compare forecasts by pseudo-out-of-sample error, and report HAC standard errors where the errors are serially correlated.
+goal: Test for a unit root, simulating the Dickey-Fuller distribution, and write a report that ties every method to its assumptions and says what each result can and cannot show.
+step: Generate the data with the supplied code (the panel with `make_panel()` and the series with `make_macro()`). Check the shapes, print a few rows, and write down the true parameters from the code's docstrings. Never use a different seed to "fix" a disappointing result: report what the supplied seeds give.
+step: Panel, part 1. Without libraries, compute (a) the pooled OLS slope of $y$ on the treatment indicator $d$ with an intercept, (b) the one-way fixed-effects estimate (within transformation by unit) of the coefficient on $d$, and (c) the difference-in-differences estimate with unit and period effects (double demeaning, or the 2 by 2 comparison of pre and post means). Make a table of the three estimates next to the truth, 2.0.
+step: Panel, part 2. Explain each estimate in terms of the data-generating process: why pooled OLS is far above 2.0 (the treated regions have higher unit effects: selection), why fixed effects without period effects is still too high (all regions share a rising trend and the treated ones are observed with the policy late in the sample), and why the DiD estimate is close to 2.0 (the unit and period effects are removed, and trends are parallel by construction). Check the pre-trends: compute the treated-minus-control gap in each period before adoption and fit its slope. Compute a cluster-robust standard error by region for the DiD (or collapse each region to pre and post means and compare the changes).
+step: Series, part 1. Write a function that fits an AR($p$) by OLS and forecasts. Choose $p$ from 1 to 4 by BIC on a common sample, then evaluate by pseudo-out-of-sample RMSFE: use the first 80 observations as the initial window, re-estimate on an expanding window and forecast one step ahead for the last 40. Compare the AR forecast with the no-change forecast and the sample-mean forecast, and with a distributed-lag model that uses the true regressor $x$ (known at the forecast date; say what you assume about this). Report the three RMSFEs.
+step: Series, part 2. Estimate the distributed lag model of $y$ on $x_t, x_{t-1}$ and report OLS and Newey-West (HAC) standard errors with a stated truncation lag (try 0, 2 and 4). Compare the estimates with the true coefficients (0.6 and 0.3) and the long-run effect 0.9, and comment on how much the HAC standard error differs from the naive one and why.
+step: Unit roots. Compute the Dickey-Fuller statistic (constant, no trend) for $w$ (a random walk), $y$ and $x$. Then simulate the null distribution with random walks of the same length from your own random-number generator, report its 5th percentile, and compare it with the approximate table value $-2.86$ and with the normal value $-1.645$. State what the test would conclude for each series and whether that matches how the series were generated.
+step: VAR. Estimate a VAR(1) for $(y, x)$ equation by equation, check stability, and compute the Cholesky impulse responses to a one-standard-deviation shock to each variable for eight periods under both orderings. Describe which responses change with the ordering and why this reflects an assumption.
+step: Write the report (about three pages). For each method give the estimand, the assumptions it needs, whether they hold in the synthetic data, the estimate and how it compares with the truth. End with a list of what you could and could not conclude, and which conclusions would require assumptions you cannot check in real data.
+material: The panel generator. The first half of the regions are treated from period 5 on; treated regions have higher unit effects; all regions share the trend $0.4t$; the errors are AR(1) with coefficient 0.5; the true policy effect is 2.0. The data are a list of `(unit, period, y, d)` tuples.
+```python
+import math
+
+
+def lcg_normals(n, seed):
+    """n approximately standard normal draws (sum of four uniforms, rescaled)."""
+    state = seed % 2**31
+    out = []
+    for _ in range(n):
+        s = 0.0
+        for _ in range(4):
+            state = (1103515245 * state + 12345) % 2**31
+            s += state / 2**31
+        out.append((s - 2.0) * math.sqrt(3.0))
+    return out
+
+
+def make_panel(seed=2024, n_units=20, periods=10, adopt=5, effect=2.0):
+    """Synthetic panel of (unit, period, y, d) tuples with a known effect.
+
+    Units 0..n_units/2-1 are treated from period `adopt` on. Unit effects are
+    higher for treated units (selection), all units share the trend 0.4 * t,
+    the errors are AR(1) with coefficient 0.5, and the true effect is `effect`.
+    """
+    z = lcg_normals(n_units * (periods + 1), seed)
+    data = []
+    k = 0
+    for i in range(n_units):
+        treated = i < n_units // 2
+        alpha = 3.0 * treated + z[k]
+        k += 1
+        u = 0.0
+        for t in range(periods):
+            u = 0.5 * u + 0.8 * z[k]
+            k += 1
+            d = 1 if (treated and t >= adopt) else 0
+            data.append((i, t, alpha + 0.4 * t + effect * d + u, d))
+    return data
+```
+material: The series generator. The list `x` is an AR(1) with coefficient 0.7; `y` equals $0.5 + 0.6x_t + 0.3x_{t-1} + e_t$ with AR(1) errors ($0.5$) so the true long-run effect of $x$ on $y$ is 0.9; `w` is a random walk. Each is a list in time order with element 0 at period 0. This code needs `lcg_normals` from the panel generator above.
+```python
+def make_macro(seed=77, T=120):
+    """Synthetic series: x (AR(1)), y (distributed lag of x with AR(1) errors), w."""
+    z = lcg_normals(3 * T, seed)
+    x, y, w, e = [0.0], [0.5], [0.0], [0.0]
+    for t in range(1, T):
+        x.append(0.7 * x[-1] + z[3 * t])
+        e.append(0.5 * e[-1] + 0.5 * z[3 * t + 1])
+        y.append(0.5 + 0.6 * x[t] + 0.3 * x[t - 1] + e[t])
+        w.append(w[-1] + z[3 * t + 2])
+    return x, y, w
+```
+material: The truth for each method, for your comparison table (these come from the generators above, so they are known only because the data are synthetic).
+
+| quantity | true value |
+|---|---|
+| policy effect in the panel | 2.0 |
+| unit-effect gap, treated minus control | about 3.0 |
+| common trend in the panel | 0.4 per period |
+| coefficients of $x_t$ and $x_{t-1}$ in the equation for $y$ | 0.6 and 0.3 |
+| autocorrelation of $x$ and of the error in $y$ | 0.7 and 0.5 |
+| $w$ | a random walk (unit root) |
+deliverable: A Python file (or notebook) with from-scratch functions for the within transformation, DiD, cluster-robust or collapsed standard errors, AR fitting and forecasting, the Newey-West standard error, the Dickey-Fuller statistic and its simulation, a VAR(1) fit and impulse responses, with tests or checks that each function reproduces a hand-computed small example. You may cross-check against pandas, statsmodels or R.
+deliverable: A written report of about three pages with the comparison tables (panel estimates versus truth; forecast RMSFEs; standard errors; Dickey-Fuller statistics against the simulated distribution; impulse responses under both orderings) and a section on the assumptions behind each method and what it can and cannot show.
+rubric: Panel estimators are implemented correctly from scratch (within transformation, double demeaning or 2 by 2 DiD) and compared with the truth, with the direction and source of each bias explained from the data-generating process.
+rubric: The pre-trend check and the standard errors are done and interpreted correctly: the report says what a flat pre-trend does and does not prove and why clustering matters.
+rubric: The forecasting comparison is a true pseudo-out-of-sample exercise (only past data in each estimation and each model choice), uses a benchmark, and reports uncertainty honestly given one sample.
+rubric: The unit-root work computes the Dickey-Fuller statistic correctly, simulates its null distribution, and states the test's low power and the approximate nature of the table values.
+rubric: The VAR is estimated and checked for stability, the impulse responses are computed correctly under both orderings, and the report says the ordering is an identifying assumption.
+rubric: The report separates what the synthetic data show about method behavior from claims about the real world, and links each result to the assumptions it needs.
+safety: All data are synthetic. Do not present any of these results as facts about a real economy, and do not use the forecasts for any real decision.
+tutor: In my panel, the fixed-effects estimate with only unit effects is still well above 2.0. How can I check whether the common trend is the reason, using only the code I have written?
+tutor: How should I choose the initial window and the number of forecast origins for the pseudo-out-of-sample comparison, and how can I tell whether a difference in RMSFE is more than noise?
+tutor: My simulated Dickey-Fuller distribution has a 5th percentile different from the table value. Is that a bug or expected, and what should I vary to find out?
+
+@review
+## Week 13 review guide
+
+**Panel data (weeks 1 to 4).** The model is $y_{it} = \beta x_{it} + \alpha_i + u_{it}$, and the *within* estimator subtracts unit means so that $\alpha_i$ drops out; it is unbiased under strict exogeneity and is the same as first differences when $T = 2$. It cannot estimate effects of time-invariant variables and does not remove time-varying confounders. Random effects quasi-demeans with $\theta_i = 1 - \sqrt{\sigma_u^2/(\sigma_u^2 + T_i\sigma_\alpha^2)}$ ($\theta = 0$ is pooled OLS, $\theta = 1$ is fixed effects) and needs $\alpha_i$ uncorrelated with the regressors; the Hausman statistic compares the two. Cluster-robust standard errors allow arbitrary correlation within a cluster, need many independent clusters, and change only the standard error. Difference-in-differences identifies the effect on the treated under parallel trends and no anticipation; pre-trends are suggestive evidence, not proof. With staggered adoption, a single two-way fixed-effects coefficient is a weighted average of 2 by 2 comparisons (some using already-treated units as controls), so estimate group-time effects $ATT(g,t)$ (Callaway and Sant'Anna; Sun and Abraham; de Chaisemartin and D'Haultfœuille) and aggregate.
+
+**Time series (weeks 5 to 8).** A series is a list in time order; weak stationarity needs a constant mean and autocovariances that depend on the lag only. The sample autocorrelation $\hat\rho_j$ uses the full-sample variance, with approximate band $\pm 1.96/\sqrt T$. An AR($p$) is fitted by OLS; iterated forecasts converge to the mean; choose $p$ by BIC on a common sample and judge forecasts by pseudo-out-of-sample RMSFE against a benchmark. A distributed lag model gives dynamic multipliers $\beta_{h+1}$ and cumulative multipliers as partial sums; it needs past-and-present exogeneity for a causal reading. HAC (Newey-West) standard errors use Bartlett weights $1 - j/(m+1)$ and fix standard errors, not bias.
+
+**Unit roots, cointegration, VARs, volatility (weeks 9 to 12).** A unit root makes shocks permanent; the Dickey-Fuller $t$ statistic is compared with nonstandard, left-shifted critical values (about $-2.86$ at 5 percent with a constant) and the test has low power. Engle-Granger tests the residual of a levels regression with more negative critical values (about $-3.4$ with one regressor); the error-correction model has adjustment coefficient $\alpha < 0$. A VAR(1) is estimated equation by equation; impulse responses are columns of $A^h$, and Cholesky responses $A^hP$ depend on the ordering, which is an identifying assumption. Granger causality is predictive content. GARCH(1,1): $\sigma_t^2 = \omega + \alpha r_{t-1}^2 + \beta\sigma_{t-1}^2$, unconditional variance $\omega/(1 - \alpha - \beta)$, persistence $\alpha + \beta < 1$.
+
+**Self-check.** Can you (1) compute a within slope and a cluster-robust standard error by hand, (2) state the parallel-trends theorem and prove it, (3) say what is wrong with one TWFE coefficient under staggered adoption, (4) compute $\hat\rho_j$, an AR forecast and a BIC, (5) compute a Newey-West standard error, (6) carry out a Dickey-Fuller test and say why it has its own critical values, (7) compute impulse responses and explain the ordering, (8) filter a GARCH variance path?
+
+**Common errors.** Reading fixed effects as removing all confounding; trusting ordinary standard errors in time series and panels; choosing a model by in-sample fit; treating "fail to reject" a unit root as proof; reading a VAR or Granger result as causal; presenting a synthetic result as a fact about the world.
+
+@exam self
+prompt: Let $u_t = \rho u_{t-1} + \varepsilon_t$ be a stationary AR(1) with $|\rho| < 1$ and $\varepsilon_t$ white noise with variance $\sigma_\varepsilon^2$. (a) Show that $\gamma_j = \gamma_0\rho^j$ with $\gamma_0 = \sigma_\varepsilon^2/(1 - \rho^2)$. (b) Show that the long-run variance $\gamma_0 + 2\sum_{j\ge1}\gamma_j$ equals $\sigma_\varepsilon^2/(1 - \rho)^2$. (c) For $\rho = 0.5$, compare the large-sample variance of the sample mean $\bar u$ computed with the long-run variance with the naive $\gamma_0/T$, and say what this implies for standard errors of a regression with a constant on a series with such errors.
+hint: For (a), multiply the AR(1) equation by $u_{t-j}$ and take expectations for $j \ge 1$; for $j = 0$ use the variance of the equation.
+hint: For (b), factor $\gamma_0$ and sum a geometric series: $1 + 2\rho/(1 - \rho) = (1 + \rho)/(1 - \rho)$.
+solution: (a) $\operatorname{Var}(u_t) = \rho^2\operatorname{Var}(u_{t-1}) + \sigma_\varepsilon^2$ since $u_{t-1}$ and $\varepsilon_t$ are uncorrelated, and stationarity gives $\gamma_0(1 - \rho^2) = \sigma_\varepsilon^2$. For $j \ge 1$, $\gamma_j = \mathbb{E}[u_tu_{t-j}] = \rho\,\mathbb{E}[u_{t-1}u_{t-j}] + \mathbb{E}[\varepsilon_tu_{t-j}] = \rho\gamma_{j-1}$, since $\varepsilon_t$ is uncorrelated with the past; hence $\gamma_j = \rho^j\gamma_0$. (b) $\operatorname{LRV} = \gamma_0[1 + 2\sum_{j\ge1}\rho^j] = \gamma_0[1 + 2\rho/(1 - \rho)] = \gamma_0(1 + \rho)/(1 - \rho) = \sigma_\varepsilon^2/(1 - \rho)^2$, using $1 - \rho^2 = (1 - \rho)(1 + \rho)$ and $|\rho| < 1$. $\blacksquare$ (c) With $\rho = 0.5$, $\operatorname{LRV} = 4\sigma_\varepsilon^2$ while $\gamma_0 = \sigma_\varepsilon^2/0.75 \approx 1.333\sigma_\varepsilon^2$, so the true large-sample variance of $\bar u$ is $4\sigma_\varepsilon^2/T$ against a naive $1.333\sigma_\varepsilon^2/T$: three times as large, so the naive standard error is too small by a factor of $\sqrt 3 \approx 1.73$. Standard errors that ignore serial correlation are too small when errors are positively autocorrelated; HAC standard errors estimate the long-run variance directly.
+rubric: Derives the autocovariances of the AR(1) correctly, using stationarity for $\gamma_0$ and the recursion $\gamma_j = \rho\gamma_{j-1}$.
+rubric: Sums the geometric series to obtain $\sigma_\varepsilon^2/(1 - \rho)^2$ and states the condition $|\rho| < 1$.
+rubric: Computes the factor of 3 in variance for $\rho = 0.5$ and draws the implication for naive standard errors, linking it to HAC.
+
+@exam num
+prompt: A synthetic VAR(1) has $c = (0.1, 0.2)'$ and $A = \begin{pmatrix}0.5 & 0.1\\ 0.2 & 0.3\end{pmatrix}$, and the last observation is $Y_T = (2, 1)'$. Compute the iterated two-step forecast of the first variable, $\hat y_{1,T+2}$, to two decimal places.
+answer: 0.79
+tol: 0.01
+check: 0.1 + 0.5 * (0.1 + 0.5 * 2 + 0.1 * 1) + 0.1 * (0.2 + 0.2 * 2 + 0.3 * 1)
+hint: First compute the one-step forecast vector $c + AY_T$.
+hint: Then apply the same equation to the one-step forecast vector.
+solution: The one-step forecast is $(0.1 + 0.5 \cdot 2 + 0.1 \cdot 1,\ 0.2 + 0.2 \cdot 2 + 0.3 \cdot 1) = (1.2, 0.9)$. The two-step forecast of the first variable is $0.1 + 0.5 \cdot 1.2 + 0.1 \cdot 0.9 = 0.79$ (and of the second variable $0.2 + 0.2 \cdot 1.2 + 0.3 \cdot 0.9 = 0.71$).
+
+@exam code
+prompt: Write `did_collapsed(data, post_start)` for a panel given as a list of `(unit, period, y, d)` tuples, where units with $d = 1$ in any period are the treated group. First collapse each unit to one number: the mean of its $y$ over periods `>= post_start` minus the mean over earlier periods. Then return a pair `(estimate, se)`: the difference between the mean change of the treated units and the mean change of the control units, and its standard error $\sqrt{s_T^2/n_T + s_C^2/n_C}$, where $s^2$ is the sample variance of the changes (divisor $n - 1$) in each group and $n_T$, $n_C$ are the numbers of units (at least 2 each). This collapse to pre and post means is one remedy for serially correlated errors in DiD.
+starter:
+```python
+import math
+
+
+def did_collapsed(data, post_start):
+    pass
+```
+tests:
+```python
+y = {"A": [3, 4, 8, 9], "B": [5, 5, 9, 12], "C": [2, 4, 5, 8],
+     "D": [6, 7, 8, 9], "E": [4, 4, 6, 5], "F": [1, 3, 3, 4]}
+treated = {"A", "B", "C"}
+data = [(u, t, float(y[u][t]), 1 if (u in treated and t >= 2) else 0)
+        for u in y for t in range(4)]
+est, se = did_collapsed(data, 2)
+assert abs(est - 3.0) < 1e-9
+assert abs(se - 0.6236095644623235) < 1e-9
+sub = [row for row in data if row[0] in ("A", "B", "D", "E")]
+est2, se2 = did_collapsed(sub, 2)
+assert abs(est2 - 3.5) < 1e-9
+assert abs(se2 - 0.3535533905932738) < 1e-9
+# the order of the tuples does not matter
+est3, se3 = did_collapsed(list(reversed(data)), 2)
+assert abs(est3 - 3.0) < 1e-9 and abs(se3 - se) < 1e-12
+```
+model:
+```python
+import math
+
+
+def did_collapsed(data, post_start):
+    """DiD from unit-level pre/post changes with a two-sample standard error."""
+    treated = {u for u, t, y, d in data if d == 1}
+    units = sorted({u for u, t, y, d in data})
+    change = {}
+    for u in units:
+        pre = [y for v, t, y, d in data if v == u and t < post_start]
+        post = [y for v, t, y, d in data if v == u and t >= post_start]
+        change[u] = sum(post) / len(post) - sum(pre) / len(pre)
+    t_vals = [change[u] for u in units if u in treated]
+    c_vals = [change[u] for u in units if u not in treated]
+
+    def mean(a):
+        return sum(a) / len(a)
+
+    def var(a):
+        m = mean(a)
+        return sum((v - m) ** 2 for v in a) / (len(a) - 1)
+
+    est = mean(t_vals) - mean(c_vals)
+    se = math.sqrt(var(t_vals) / len(t_vals) + var(c_vals) / len(c_vals))
+    return est, se
+```
+hint: Compute each unit's change (post mean minus pre mean) in a dictionary, then split the units into treated and control.
+hint: Use the sample variance with divisor $n - 1$ within each group.
+solution: Collapsing each unit to a single before-and-after change removes the serial correlation within units, because each unit contributes one observation, and the two groups are then compared with an ordinary two-sample standard error (the approach used to repair the over-rejection in DiD with serially correlated outcomes). The first test has estimate 3.0 and standard error about 0.62; the second uses only four units, with two per group, which is the minimum for a variance estimate.

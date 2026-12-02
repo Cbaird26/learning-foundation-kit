@@ -47,13 +47,13 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
 | C8 | Mathematical methods for economists | Claude | Codex | written (Dec 2); internal review running |
-| C9 | Game theory | Claude | Codex | being written (Dec 2) |
+| C9 | Game theory | Claude | Codex | written (Dec 2); internal review running |
 | C10 | Econometrics I: regression analysis | Claude | Codex | written (Dec 2); internal review running |
 | C12 | Econometrics II: panel data, time series and forecasting | Claude | Codex | being written (Dec 2) |
 | C14 | Industrial organization | Claude | Codex | written (Dec 2); internal review running |
 | C15 | Labor economics | Claude | Grok | being written (Dec 2) |
 | C16 | Public economics | Claude | Grok | being written (Dec 2) |
-| C17 | International trade | Claude | Grok | not started |
+| C17 | International trade | Claude | Grok | being written (Dec 2) |
 | C18 | Development economics | Claude | Grok | not started |
 | C19 | Economic history | Claude | Grok | not started |
 | C20 | Behavioral and experimental economics | Claude | Grok | not started |
