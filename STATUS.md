@@ -332,3 +332,4 @@ if your checkout lives elsewhere.
 - 2026-11-10: Math published (Nov 10) at https://cbaird26.github.io/learning-foundation/mathematics/ and on the hub
 - 2026-12-02: Economics school designed: 66 courses (46 reused, 20 new), brief, review template, validated example lesson (price elasticity and total revenue), rebranded app, trial build of the 46 reused courses. Next: write the 20 new courses (Claude writes all).
 - 2026-12-02: Economics: writing C8, C9, C10, C12, C14, P1, P3 and P5 (first wave). Math: the method page's fairness paragraph had text left over from the neuroscience school; fixed in `schools/math/src/app_static.js`, and the live page will be rebuilt with the owner's yes.
+- 2026-12-02: Economics P5 and C8 written (0 errors); internal reviews running; C15 and C16 started
