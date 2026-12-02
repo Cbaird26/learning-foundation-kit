@@ -108,52 +108,77 @@ hint: Under which assumption is RE both consistent and efficient?
 solution: The null hypothesis of the Hausman test is that the RE assumptions hold, in particular that $\alpha_i$ is uncorrelated with the regressors, so both estimators are consistent and RE is more efficient. A rejection means the estimators differ more than sampling error explains, which is evidence against RE's assumptions and leads researchers to prefer FE. It is not a test for serial correlation and does not detect time-varying confounders.
 
 @practice code
-prompt: Write `re_slope_from_variances(data, s2_u, s2_a)` for a panel given as a list of `(unit, period, y, x)` tuples, possibly unbalanced. Compute a separate $\theta_i = 1 - \sqrt{s2_u/(s2_u + T_i\,s2_a)}$ for each unit, where $T_i$ is the number of observations of unit $i$, form $y^* = y - \theta_i\bar y_i$ and $x^* = x - \theta_i\bar x_i$ with that unit's own means, and return the ordinary simple-regression slope (with an intercept) of $y^*$ on $x^*$ over all observations. Here `s2_u` and `s2_a` are the variances $\sigma_u^2 > 0$ and $\sigma_\alpha^2 \ge 0$.
+prompt: Write `estimate_theta(data)` for a balanced panel given as a list of `(unit, period, y, x)` tuples (every unit appears the same number of times, $T$). It returns the feasible-GLS quasi-demeaning parameter by the Swamy-Arora variance components. (1) $\hat\sigma_u^2 = \text{SSR}_{FE}/(N - n - 1)$, from the within regression (slope on within-demeaned $x$, residuals $\tilde y - \hat\beta\tilde x$), with $N$ observations and $n$ units. (2) Run the between regression of the unit means $\bar y_i$ on a constant and $\bar x_i$ across the $n$ units, and let $s_B^2 = \text{SSR}_B/(n - 2)$. (3) $\hat\sigma_\alpha^2 = \max(0,\ s_B^2 - \hat\sigma_u^2/T)$. (4) Return $\theta = 1 - \sqrt{\hat\sigma_u^2/(\hat\sigma_u^2 + T\hat\sigma_\alpha^2)}$. Assume $N - n - 1 > 0$ and $n > 2$.
 starter:
 ```python
-def re_slope_from_variances(data, s2_u, s2_a):
+import math
+
+
+def estimate_theta(data):
     pass
 ```
 tests:
 ```python
-ub = [("k", 0, 5.0, 1.0), ("k", 1, 6.0, 2.0), ("k", 2, 9.0, 4.0),
-      ("l", 0, 3.0, 0.0), ("l", 1, 8.0, 3.0),
-      ("m", 0, 2.0, 2.0), ("m", 1, 2.5, 3.0), ("m", 2, 4.5, 3.5),
-      ("m", 3, 5.0, 5.0)]
-# s2_a = 0 means theta = 0: pooled OLS
-assert abs(re_slope_from_variances(ub, 1.0, 0.0) - 0.6220588235294118) < 1e-9
-# a huge unit effect makes theta close to 1: fixed effects
-assert abs(re_slope_from_variances(ub, 1e-12, 1.0) - 1.3593984962406014) < 1e-4
-# unit-specific theta (T_i = 3, 2, 4) matters
-assert abs(re_slope_from_variances(ub, 1.0, 2.0) - 1.2640467379269205) < 1e-9
-# a common theta computed from the average T gives another answer
-assert abs(re_slope_from_variances(ub, 1.0, 2.0) - 1.2228727025187205) > 0.02
+d1 = [("a", 0, 5.0, 1.0), ("a", 1, 6.5, 2.0), ("a", 2, 8.0, 4.0),
+      ("b", 0, 2.0, 0.0), ("b", 1, 5.0, 3.0), ("b", 2, 4.0, 2.0),
+      ("c", 0, 9.0, 3.0), ("c", 1, 10.5, 5.0), ("c", 2, 12.0, 6.0),
+      ("d", 0, 1.0, 1.0), ("d", 1, 0.5, 0.0), ("d", 2, 3.5, 3.0),
+      ("e", 0, 7.0, 2.0), ("e", 1, 6.0, 1.0), ("e", 2, 9.5, 4.0)]
+assert abs(estimate_theta(d1) - 0.9011227625873149) < 1e-9
+d2 = [("a", 0, 5.0, 1.0), ("a", 1, 6.0, 2.0), ("a", 2, 8.0, 4.0),
+      ("b", 0, 5.5, 0.0), ("b", 1, 4.0, 3.0), ("b", 2, 6.0, 2.0),
+      ("c", 0, 6.0, 3.0), ("c", 1, 4.5, 5.0), ("c", 2, 8.0, 6.0),
+      ("d", 0, 5.0, 1.0), ("d", 1, 2.0, 0.0), ("d", 2, 6.0, 3.0),
+      ("e", 0, 5.0, 2.0), ("e", 1, 5.5, 1.0), ("e", 2, 3.0, 4.0)]
+# the between variance is below sigma_u^2 / T here: sigma_alpha^2 is set to 0
+assert estimate_theta(d2) == 0.0
+d3 = [("a", 0, 4.0, 1.0), ("a", 1, 6.0, 2.0), ("a", 2, 7.0, 4.0),
+      ("b", 0, 3.0, 0.0), ("b", 1, 6.5, 3.0), ("b", 2, 5.0, 2.0),
+      ("c", 0, 8.0, 3.0), ("c", 1, 9.0, 5.0), ("c", 2, 11.5, 6.0),
+      ("d", 0, 2.0, 1.0), ("d", 1, 2.0, 0.0), ("d", 2, 5.0, 3.0),
+      ("e", 0, 6.5, 2.0), ("e", 1, 5.0, 1.0), ("e", 2, 8.0, 4.0)]
+assert abs(estimate_theta(d3) - 0.5727528762919329) < 1e-9
+assert abs(estimate_theta(list(reversed(d3))) - 0.5727528762919329) < 1e-9
 ```
 model:
 ```python
 import math
 
 
-def re_slope_from_variances(data, s2_u, s2_a):
-    """RE slope with a unit-specific quasi-demeaning parameter."""
+def estimate_theta(data):
+    """Swamy-Arora feasible-GLS theta for a balanced panel."""
     by_unit = {}
     for unit, period, y, x in data:
         by_unit.setdefault(unit, []).append((y, x))
-    pairs = []
+    n = len(by_unit)
+    big_t = len(next(iter(by_unit.values())))
+    means = []
+    sxy = sxx = 0.0
     for obs in by_unit.values():
-        theta = 1 - math.sqrt(s2_u / (s2_u + len(obs) * s2_a))
-        y_bar = sum(y for y, _ in obs) / len(obs)
-        x_bar = sum(x for _, x in obs) / len(obs)
-        pairs.extend((y - theta * y_bar, x - theta * x_bar) for y, x in obs)
-    n = len(pairs)
-    y_m = sum(y for y, _ in pairs) / n
-    x_m = sum(x for _, x in pairs) / n
-    sxy = sum((x - x_m) * (y - y_m) for y, x in pairs)
-    return sxy / sum((x - x_m) ** 2 for _, x in pairs)
+        y_bar = sum(y for y, _ in obs) / big_t
+        x_bar = sum(x for _, x in obs) / big_t
+        means.append((y_bar, x_bar))
+        for y, x in obs:
+            sxy += (x - x_bar) * (y - y_bar)
+            sxx += (x - x_bar) ** 2
+    beta = sxy / sxx
+    ssr_w = 0.0
+    for obs, (y_bar, x_bar) in zip(by_unit.values(), means):
+        for y, x in obs:
+            ssr_w += ((y - y_bar) - beta * (x - x_bar)) ** 2
+    s2_u = ssr_w / (len(data) - n - 1)
+    ym = sum(m[0] for m in means) / n
+    xm = sum(m[1] for m in means) / n
+    b_b = (sum((m[1] - xm) * (m[0] - ym) for m in means)
+           / sum((m[1] - xm) ** 2 for m in means))
+    a_b = ym - b_b * xm
+    s2_b = sum((m[0] - a_b - b_b * m[1]) ** 2 for m in means) / (n - 2)
+    s2_a = max(0.0, s2_b - s2_u / big_t)
+    return 1 - math.sqrt(s2_u / (s2_u + big_t * s2_a))
 ```
-hint: The only change from a fixed $\theta$ is that $\theta_i$ is computed inside the loop over units, from that unit's own number of observations.
-hint: After the quasi-demeaning, take the ordinary slope with an intercept, which means centering both variables on their overall means.
-solution: With $s2_a = 0$ the parameter is 0 and the answer is pooled OLS; with a very large unit effect it approaches 1 and the answer is the fixed-effects slope. In an unbalanced panel the units have different $T_i$, so each unit gets its own $\theta_i$; the last test checks that using one common $\theta$ gives a visibly different answer.
+hint: Compute the within regression first (it gives the residual variance), then a separate regression of the unit means on each other.
+hint: The between regression has $n$ observations and two coefficients, so its residual variance divides by $n - 2$. Clip a negative $\hat\sigma_\alpha^2$ to zero.
+solution: Fixed effects gives $\hat\sigma_u^2$ and the between regression gives $\sigma_\alpha^2 + \sigma_u^2/T$, because unit means average out $T$ idiosyncratic errors; subtracting leaves $\sigma_\alpha^2$. When the between variance is no larger than $\hat\sigma_u^2/T$, the estimate of $\sigma_\alpha^2$ would be negative, so it is set to 0 and random effects collapses to pooled OLS ($\theta = 0$). The tests cover a case near fixed effects ($\theta \approx 0.9$), the zero case and an intermediate case.
 
 @practice num
 prompt: A synthetic comparison gives a fixed-effects slope of $0.90$ with standard error $0.20$, and a random-effects slope of $0.62$ with standard error $0.15$. Compute the Hausman statistic $H = (\hat\beta_{FE} - \hat\beta_{RE})^2/(\widehat{\operatorname{Var}}_{FE} - \widehat{\operatorname{Var}}_{RE})$, where the variances are the squared standard errors. Round to two decimal places.

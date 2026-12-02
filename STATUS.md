@@ -201,13 +201,13 @@ if your checkout lives elsewhere.
 <!-- econ-course-table -->
 | Course | Title | Files | Validates | Reviewed |
 | --- | --- | --- | --- | --- |
-| C8 | Mathematical methods for economists | 13/13 | no | no |
+| C8 | Mathematical methods for economists | 13/13 | yes | yes |
 | C9 | Game theory | 13/13 | yes | no |
 | C10 | Econometrics I: regression analysis | 13/13 | no | no |
-| C12 | Econometrics II: panel data, time series and forecasting | 13/13 | no | no |
+| C12 | Econometrics II: panel data, time series and forecasting | 13/13 | yes | no |
 | C14 | Industrial organization | 13/13 | no | no |
 | C15 | Labor economics | 0/13 | no | no |
-| C16 | Public economics | 0/13 | no | no |
+| C16 | Public economics | 1/13 | no | no |
 | C17 | International trade | 0/13 | no | no |
 | C18 | Development economics | 0/13 | no | no |
 | C19 | Economic history | 0/13 | no | no |
@@ -218,7 +218,7 @@ if your checkout lives elsewhere.
 | P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 0/13 | no | no |
 | P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | 12/13 | no | no |
 | P4 | Macroeconomic theory II: money, frictions and heterogeneity | 0/13 | no | no |
-| P5 | Econometric theory I: estimation, asymptotics and least squares | 13/13 | no | no |
+| P5 | Econometric theory I: estimation, asymptotics and least squares | 13/13 | yes | no |
 | P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | 0/13 | no | no |
 | P7 | Research apprenticeship and qualifying exams | 0/13 | no | no |
 <!-- /econ-course-table -->
@@ -336,3 +336,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics C14 written (0 errors); internal review running
 - 2026-12-02: Economics C10 written (0 errors); internal review running
 - 2026-12-02: Economics C9 written (0 errors); internal review running; C17 started
+- 2026-12-02: Economics C12 written (0 errors); internal review running
