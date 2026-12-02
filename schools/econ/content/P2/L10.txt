@@ -1,0 +1,171 @@
+@lesson
+title: Auctions and revenue equivalence
+summary: Derive the revenue equivalence theorem from Myerson's lemma, write expected revenue in terms of virtual values, and derive the optimal auction for a given value distribution.
+objective: State and prove the revenue equivalence theorem for independent private values, with its hypotheses, and verify it on first-price, second-price and all-pay auctions.
+objective: Derive the revenue formula in terms of virtual values and the optimal auction (Myerson 1981) for regular distributions, including the reserve price.
+objective: Compute optimal reserve prices and revenues for supplied distributions, and say what changes when equivalence fails.
+objective: Simulate auction revenue from supplied draws in plain Python.
+reading: Osborne and Rubinstein, Models in Microeconomic Theory: the material on auctions, if present in your edition; otherwise look up independent private values auctions, revenue equivalence and optimal auctions in a graduate text on auction theory.
+
+@article
+Last week we characterized incentive-compatible single-object mechanisms. This week we put the seller's problem on top of that characterization. The setting is the **independent private values** (IPV) model: $n$ risk-neutral bidders, bidder $i$ has value $v_i \in [0, \omega]$ drawn independently from $F_i$ with density $f_i > 0$; values are private (they do not depend on others' information). In the symmetric case $F_i = F$.
+
+### Revenue equivalence
+
+Take a standard auction in which, in a symmetric Bayesian equilibrium, the highest-value bidder wins. First-price, second-price (equivalently English), and all-pay auctions all have this property (with reserve zero). Then the equilibrium is a BIC direct mechanism with interim allocation $Q(v) = F(v)^{n-1}$, the probability that all others have lower values.
+
+**Theorem (revenue equivalence).** Suppose $n$ risk-neutral bidders have independent private values drawn from the same distribution $F$ with positive density on $[0, \omega]$. Consider any two auction mechanisms with Bayesian Nash equilibria in which (i) the object always goes to the bidder with the highest value, and (ii) a bidder with value $0$ has expected utility zero. Then each type of bidder has the same expected payment in both, and the seller's expected revenue is the same.
+
+*Proof.* In each equilibrium the associated direct mechanism is BIC with the same interim allocation $Q(v) = F(v)^{n-1}$ by (i). By the Myerson lemma, $M(v) = v\,Q(v) - \int_0^v Q(s)\,ds - U(0)$, and $U(0) = 0$ by (ii). So $M(v)$ is the same function in both mechanisms, and revenue is $n\,\mathbb{E}[M(v)]$. $\blacksquare$
+
+The hypotheses matter: independence, risk neutrality and symmetry of the distributions are needed (with risk-averse bidders the first-price auction raises more than the second-price auction in the standard symmetric model; with asymmetric bidders the formats can be ranked either way), and so are the conditions on the winner and the lowest type. A reserve price or an entry fee that excludes some types changes the allocation rule.
+
+*Verification.* Take $n = 3$ and $F$ uniform on $[0,1]$. Second-price: the winner pays the second-highest value; $\mathbb{E}[\text{second highest}] = (n-1)/(n+1) = 1/2$. First-price: $b(v) = \tfrac23 v$ and $\mathbb{E}[\max] = \tfrac34$, so revenue is $\tfrac23 \cdot \tfrac34 = \tfrac12$. All-pay: $b(v) = \int_0^v s\,dF^{2}(s) = \tfrac23 v^3$ and revenue is $3 \cdot \tfrac23 \,\mathbb{E}[v^3] = 2 \cdot \tfrac14 = \tfrac12$.
+
+### Virtual values and the optimal auction
+
+For any BIC mechanism, expected payment of bidder $i$ is, by the lemma and a change of order of integration (Fubini),
+$$\mathbb{E}[M_i(v_i)] = \int_0^\omega \Bigl[v Q_i(v) - \int_0^v Q_i(s)\,ds\Bigr] f_i(v)\,dv - U_i(0) = \int_0^\omega Q_i(v)\,\psi_i(v)\,f_i(v)\,dv - U_i(0),$$
+where $\psi_i(v) = v - \dfrac{1 - F_i(v)}{f_i(v)}$ is the **virtual value**. Hence the seller's expected revenue is
+$$\mathbb{E}\Bigl[\sum_i \psi_i(v_i)\,x_i(v)\Bigr] - \sum_i U_i(0).$$
+
+**Theorem (Myerson 1981).** Suppose each $\psi_i$ is nondecreasing (the distributions are **regular**). Among all BIC, interim-IR mechanisms, expected revenue is maximized by giving the object to the bidder with the highest virtual value if it is nonnegative (nobody wins if all $\psi_i < 0$), with $U_i(0) = 0$ and payments given by the lemma. In the symmetric regular case this is a second-price auction with reserve price $r$ solving $\psi(r) = 0$.
+
+*Proof.* Revenue is $\mathbb{E}[\sum_i \psi_i(v_i)x_i(v)] - \sum_i U_i(0)$, to be maximized subject to $\sum_i x_i \le 1$ and the lemma's constraints ($Q_i$ nondecreasing, $U_i(0) \ge 0$). Ignore monotonicity first and maximize pointwise: for each profile $v$, put the whole object on the bidder with the largest $\psi_i(v_i)$ when it is nonnegative. Set $U_i(0) = 0$. The resulting $x_i$ is nondecreasing in $v_i$ because $\psi_i$ is, so $Q_i$ is nondecreasing and the mechanism is BIC. It attains the upper bound, so it is optimal. In the symmetric case the highest virtual value belongs to the highest value, and the winner pays the smallest value at which she would still win, namely $\max\{r, \text{second-highest value}\}$. $\blacksquare$ Without regularity, one replaces $\psi_i$ by its *ironed* version; that extension is stated without proof.
+
+For $F$ uniform on $[0,1]$, $\psi(v) = 2v - 1$ and $r = \tfrac12$. With $n = 2$, revenue is $\mathbb{E}[\max(2M - 1, 0)]$ with $M$ the larger value, density $2m$: $\int_{1/2}^1 (2m - 1)\,2m\,dm = \tfrac{5}{12}$, against $\tfrac13$ without a reserve. The reserve excludes some sales, so the outcome is inefficient: the seller trades off efficiency for rent extraction.
+
+### Computing
+
+```python
+def lcg(seed):
+    """Deterministic uniform draws on [0, 1) from a linear congruential generator."""
+    x = seed
+    while True:
+        x = (1103515245 * x + 12345) % 2 ** 31
+        yield x / 2 ** 31
+
+
+gen = lcg(7)
+n, trials = 3, 2000
+profiles = [[next(gen) for _ in range(n)] for _ in range(trials)]
+first = sum(max(p) * (n - 1) / n for p in profiles) / trials
+second = sum(sorted(p)[-2] for p in profiles) / trials
+print(round(first, 2), round(second, 2))
+```
+
+This prints `0.5 0.5`: with 2000 simulated profiles the two formats' average revenues agree to two decimals, as revenue equivalence predicts (simulation error is of order $0.01$).
+
+@example
+title: Optimal reserve price and revenue for two bidders
+problem: Two bidders have independent values with $F(v) = v^2$ on $[0,1]$ (density $2v$). Find the virtual value, check regularity, find the optimal reserve price, and compute the seller's expected revenue under the optimal auction.
+step: Virtual value: $\psi(v) = v - \dfrac{1 - v^2}{2v} = \dfrac{3v^2 - 1}{2v} = \tfrac32 v - \dfrac{1}{2v}$. Its derivative $\tfrac32 + \tfrac{1}{2v^2} > 0$, so $\psi$ is increasing: the distribution is regular.
+step: Reserve price: $\psi(r) = 0$ gives $3r^2 = 1$, so $r = 1/\sqrt3 \approx 0.577$.
+step: Revenue $= \mathbb{E}[\max(\psi(v_1), \psi(v_2), 0)] = \mathbb{E}[\psi(M)\mathbf{1}\{M \ge r\}]$ where $M = \max(v_1, v_2)$ has cdf $v^4$ and density $4v^3$. So revenue $= \int_r^1 \bigl(\tfrac32 m - \tfrac{1}{2m}\bigr)\,4m^3\,dm = \int_r^1 \bigl(6m^4 - 2m^2\bigr)dm = \bigl[\tfrac65 m^5 - \tfrac23 m^3\bigr]_r^1$.
+step: At $m = 1$ the bracket is $\tfrac65 - \tfrac23 = \tfrac{8}{15}$. At $r = 3^{-1/2}$: $r^5 = 3^{-5/2}$ and $r^3 = 3^{-3/2}$, so the bracket is $\tfrac65 \cdot 3^{-5/2} - \tfrac23 \cdot 3^{-3/2} = 3^{-3/2}\bigl(\tfrac{6}{15} - \tfrac23\bigr) = 3^{-3/2}\bigl(-\tfrac{4}{15}\bigr) \approx -0.0513$. Revenue $\approx 0.5333 + 0.0513 = 0.5846$.
+step: Without a reserve the second-price auction earns $\mathbb{E}[\min(v_1, v_2)] = \int_0^1 (1 - F)^2\,dv = \int_0^1 (1 - v^2)^2\,dv = 1 - \tfrac23 + \tfrac15 = \tfrac{8}{15} \approx 0.5333$. The reserve adds about $0.051$.
+answer: $\psi(v) = (3v^2 - 1)/(2v)$, regular; reserve $r = 1/\sqrt3 \approx 0.577$; optimal revenue $\approx 0.585$ against $0.533$ with no reserve.
+
+@mistakes
+- Applying revenue equivalence when its hypotheses fail: risk aversion, asymmetric bidders, reserve prices that differ across formats, or correlated or interdependent values.
+- Treating the optimal reserve as the seller's own value: even with zero cost of the object, the optimal reserve is positive, where $\psi(r) = 0$.
+- Forgetting that the virtual value formula needs $F$ regular; with a non-monotone $\psi$ the highest-virtual-value rule is not monotone and ironing is needed.
+- Assuming the optimal auction is efficient: it trades off efficiency for revenue by excluding low values (and, with asymmetric bidders, by favoring the weaker bidder).
+
+@practice num
+prompt: A seller with zero value for the object runs an optimal auction with independent bidders whose values are uniform on $[4, 20]$ (density $1/16$, with $F(v) = (v - 4)/16$ on this interval). The virtual value is $\psi(v) = v - (1 - F(v))/f(v)$ on $[4,20]$. What is the optimal reserve price?
+answer: 10
+tol: 0.001
+check: (20 + 0) / 2
+hint: Here $(1 - F(v))/f(v) = 20 - v$.
+hint: Set $\psi(r) = 0$ and check that the solution lies inside $[4, 20]$.
+solution: $\psi(v) = v - (20 - v) = 2v - 20$, which is increasing, and $\psi(r) = 0$ gives $r = 10$, inside $[4, 20]$. (If the solution had fallen below $4$, the reserve would not bind: all types would be served.)
+
+@practice mc
+prompt: Which of the following would, by itself, break the revenue equivalence theorem for the first-price and second-price auctions?
+choice*: The bidders are risk averse with identical strictly concave utility of money.
+choice: The common value distribution is changed from uniform to another distribution with positive density.
+choice: The number of bidders is increased from 3 to 6.
+choice: The second-price auction is run as an open ascending (English) auction instead of a sealed-bid auction.
+hint: Which of the theorem's hypotheses concerns the bidders' preferences over money?
+solution: Revenue equivalence is derived for risk-neutral bidders: utility is $v x - t$, which is what makes the payment formula follow from the envelope condition. The particular distribution and the number of bidders are not hypotheses (beyond independence, symmetry and a positive density), and the English auction is strategically equivalent to the second-price auction in IPV. With risk-averse bidders the first-price auction yields higher expected revenue than the second-price auction in the standard symmetric model.
+
+@practice expr
+prompt: Bidders' values are independent with cdf $F(v) = v^2$ and density $2v$ on $[0,1]$. Write the virtual value $\psi(v) = v - \dfrac{1 - F(v)}{f(v)}$ as an expression in `v` (valid for $0 < v \le 1$).
+answer: (3*v^2 - 1)/(2*v)
+vars: v
+domain: v: 0.1..1
+check: lambda v: v - (1 - v ** 2) / (2 * v)
+hint: Substitute $F(v) = v^2$ and $f(v) = 2v$ into the definition.
+hint: Combine the terms over the common denominator $2v$.
+solution: $\psi(v) = v - \dfrac{1 - v^2}{2v} = \dfrac{2v^2 - 1 + v^2}{2v} = \dfrac{3v^2 - 1}{2v}$. It is negative for $v < 1/\sqrt3$, so the seller would not sell to bidders below that value.
+
+@practice code
+prompt: Write `avg_revenue(profiles, reserve)` for a second-price auction with a reserve price. `profiles` is a list of value profiles, each a list of the bidders' values (bidders bid their values; the lists can have any length at least 1). In each profile the object is sold iff the highest value is at least `reserve`, and then the winner pays the larger of `reserve` and the second-highest value (a bidder alone pays `reserve`); otherwise the revenue is $0$. Return the average revenue over the profiles. For example, `avg_revenue([[3, 5], [2, 1]], 3)` returns `1.5`.
+starter:
+```python
+def avg_revenue(profiles, reserve):
+    pass
+```
+tests:
+```python
+assert abs(avg_revenue([[3, 5], [2, 1]], 3) - 1.5) < 1e-9
+assert abs(avg_revenue([[3, 5], [2, 1], [8, 6], [4, 4]], 3) - 3.25) < 1e-9
+assert abs(avg_revenue([[3, 5], [2, 1], [8, 6], [4, 4]], 0) - 3.5) < 1e-9
+# a single bidder pays the reserve when her value is at least the reserve
+assert abs(avg_revenue([[1], [7]], 2) - 1.0) < 1e-9
+assert abs(avg_revenue([[0.2, 0.9], [0.6, 0.7]], 0.5) - 0.55) < 1e-9
+assert avg_revenue([[1, 2, 3]], 10) == 0
+```
+model:
+```python
+def avg_revenue(profiles, reserve):
+    """Average second-price-with-reserve revenue over the given value profiles."""
+    total = 0
+    for values in profiles:
+        ranked = sorted(values, reverse=True)
+        if ranked[0] >= reserve:
+            second = ranked[1] if len(ranked) > 1 else 0
+            total += max(second, reserve)
+    return total / len(profiles)
+```
+hint: Sort each profile from highest to lowest value; the first entry decides whether the object is sold.
+hint: The price is the larger of the reserve and the second entry (use $0$ if there is only one bidder).
+solution: Revenue in a profile is $\max(r, v_{(2)})$ if $v_{(1)} \ge r$ and $0$ otherwise, where $v_{(k)}$ is the $k$-th highest value. The tests include a profile where the reserve exceeds all values (revenue $0$), a profile where the second-highest value equals the reserve, a single bidder, and a profile where the reserve binds above the second value. A solution that charges the second-highest value even below the reserve fails the reserve cases.
+
+@practice self
+prompt: Two bidders have independent values with $F(v) = 1 - e^{-v}$, $v \ge 0$ (exponential with mean $1$; density $e^{-v}$). The seller values the object at zero. (a) Compute the virtual value, show that the distribution is regular, and describe the optimal auction. (b) Compute the seller's expected revenue under the optimal auction, and compare it with the revenue of a second-price auction with no reserve. (c) Show that the optimal auction can be implemented as a second-price auction with a reserve price.
+hint: Here $(1 - F)/f = 1$, so $\psi(v) = v - 1$.
+hint: The revenue is $\mathbb{E}[\max(\psi(v_1), \psi(v_2), 0)] = \mathbb{E}[(M - 1)^+]$ where $M = \max(v_1, v_2)$ has cdf $(1 - e^{-m})^2$.
+solution: (a) $\psi(v) = v - \dfrac{e^{-v}}{e^{-v}} = v - 1$, which is increasing, so the distribution is regular. The optimal auction gives the object to the bidder with the highest virtual value, i.e. the highest value, provided it is at least $1$ (where $\psi = 0$), and to nobody otherwise; payments follow the lemma with $U_i(0) = 0$. (b) Revenue $= \mathbb{E}[(M - 1)^+] = \int_1^\infty \Pr(M > m)\,dm = \int_1^\infty \bigl[1 - (1 - e^{-m})^2\bigr]dm = \int_1^\infty (2e^{-m} - e^{-2m})\,dm = 2e^{-1} - \tfrac12 e^{-2} \approx 0.6681$. Without a reserve, a second-price auction earns $\mathbb{E}[\min(v_1, v_2)] = \tfrac12$ (the minimum of two independent exponentials with mean $1$ is exponential with mean $\tfrac12$). The reserve raises revenue by about $0.168$, a 34 percent gain. (c) Bidder $i$ wins iff $v_i \ge 1$ and $v_i > v_j$; the smallest value at which she still wins is $\max(1, v_j)$, which is her payment by the lemma: for a threshold allocation rule with $U_i(0) = 0$, the winner pays the lowest value at which she would still win. That is the second-price auction with reserve $1$. $\blacksquare$
+rubric: Computes $\psi(v) = v - 1$, verifies it is increasing and identifies the allocation rule (highest value, provided it is at least $1$).
+rubric: Computes the expected revenue $2e^{-1} - e^{-2}/2 \approx 0.668$ correctly and compares with $1/2$ for no reserve.
+rubric: Explains that the payment of the winner is her threshold value $\max(1, v_j)$, which is the second-price auction with reserve $1$.
+
+@quiz ms
+prompt: Which of the following are hypotheses of the revenue equivalence theorem as stated in this lesson (comparing two auction formats with equilibria in which the highest-value bidder wins)? Select all that apply.
+choice*: Bidders are risk neutral.
+choice*: Bidders' values are independent draws from the same distribution with positive density.
+choice*: The lowest possible type has expected utility zero in both equilibria.
+choice: Bidders have the same budgets.
+choice: The seller sets a positive reserve price equal to her own value for the object.
+hint: Look at the objects used in the proof: the allocation rule, the formula for payments and the boundary condition.
+solution: The proof uses the allocation rule $Q(v) = F(v)^{n-1}$ (symmetry, independence and efficiency), the payment formula from the envelope condition (risk neutrality) and the boundary condition $U(0) = 0$. Budgets and a reserve price are not part of the statement (a reserve changes the allocation rule, so equivalence is then stated for equal reserves, a different condition).
+
+@quiz num
+prompt: Four bidders have independent values uniform on $[0,1]$. In the symmetric equilibrium of a first-price auction, bidders bid $\frac{n-1}{n}\,v$. What is the seller's expected revenue? Give a decimal.
+answer: 0.6
+tol: 0.001
+check: (3 / 4) * (4 / 5)
+hint: The expected maximum of $n$ uniform values is $n/(n+1)$.
+hint: Revenue is the equilibrium bid of the highest-value bidder: $\tfrac{n-1}{n}\,\mathbb{E}[\max v]$.
+solution: $\mathbb{E}[\max] = 4/5$ and the winner pays $\tfrac34$ of her value, so revenue is $\tfrac34 \cdot \tfrac45 = 0.6$. This equals the expected second-highest value, $(n-1)/(n+1) = 3/5$, as revenue equivalence predicts.
+
+@quiz self
+prompt: Two bidders have independent values uniform on $[0,1]$ and the seller (value zero) runs a second-price auction with reserve price $r \in [0, 1]$. Derive the seller's expected revenue $R(r)$ as a function of $r$, show that it is maximized at $r = 1/2$, and explain why this is the value at which the virtual value $\psi(v) = 2v - 1$ is zero.
+hint: Condition on how many bidders have a value of at least $r$: none, exactly one (probability $2r(1-r)$), or both (probability $(1-r)^2$). Given both, the expected minimum is $r + (1 - r)/3$.
+hint: After simplifying, $R(r) = \tfrac13 + r^2 - \tfrac43 r^3$.
+solution: If neither value reaches $r$ (probability $r^2$), revenue is $0$. If exactly one does (probability $2r(1-r)$), the winner pays $r$. If both do (probability $(1-r)^2$), the winner pays the lower value, whose conditional expectation is $r + (1-r)/3$ (the minimum of two uniforms on $[r,1]$). So $R(r) = 2r^2(1-r) + (1-r)^2\,\dfrac{1 + 2r}{3}$. Expanding, $(1-r)^2(1+2r) = 1 - 3r^2 + 2r^3$, so $R(r) = 2r^2 - 2r^3 + \tfrac13 - r^2 + \tfrac23 r^3 = \tfrac13 + r^2 - \tfrac43 r^3$. Then $R'(r) = 2r - 4r^2 = 2r(1 - 2r)$, which is positive for $r < \tfrac12$ and negative for $r > \tfrac12$, so $R$ is maximized at $r = \tfrac12$, with $R(\tfrac12) = \tfrac13 + \tfrac14 - \tfrac16 = \tfrac{5}{12}$. This is the reserve at which $\psi(r) = 2r - 1 = 0$: a bidder just at the reserve contributes zero marginal revenue, because the revenue gained from selling to her at $r$ is exactly offset by the rent given to higher types. $\blacksquare$
+rubric: Conditions on the number of bidders above the reserve and computes the payment in each case.
+rubric: Simplifies to $R(r) = 1/3 + r^2 - (4/3)r^3$ and maximizes with the first-order condition, checking the sign of $R'$.
+rubric: Connects the optimum $r = 1/2$ to $\psi(r) = 0$ and gives the intuition, and reports $R = 5/12$.

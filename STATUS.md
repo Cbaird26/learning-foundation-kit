@@ -211,16 +211,16 @@ if your checkout lives elsewhere.
 | C17 | International trade | 13/13 | yes | yes |
 | C18 | Development economics | 13/13 | yes | yes |
 | C19 | Economic history | 13/13 | yes | yes |
-| C20 | Behavioral and experimental economics | 13/13 | no | no |
-| C21 | Environmental and natural resource economics | 13/13 | no | no |
+| C20 | Behavioral and experimental economics | 13/13 | yes | yes |
+| C21 | Environmental and natural resource economics | 13/13 | yes | yes |
 | C22 | Health economics | 13/13 | yes | yes |
 | P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | 13/13 | yes | yes |
-| P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 9/13 | no | no |
+| P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 11/13 | no | no |
 | P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | 13/13 | yes | yes |
-| P4 | Macroeconomic theory II: money, frictions and heterogeneity | 10/13 | no | no |
+| P4 | Macroeconomic theory II: money, frictions and heterogeneity | 11/13 | no | no |
 | P5 | Econometric theory I: estimation, asymptotics and least squares | 13/13 | yes | yes |
 | P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | 0/13 | no | no |
-| P7 | Research apprenticeship and qualifying exams | 11/13 | no | no |
+| P7 | Research apprenticeship and qualifying exams | 13/13 | no | no |
 <!-- /econ-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
@@ -358,3 +358,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics C17 reviewed internally (22 fixes plus one follow-up); ready for Grok's review
 - 2026-12-02: Economics C18 reviewed internally (19 fixes); ready for Grok's review
 - 2026-12-02: Economics C22 reviewed internally (16 fixes); ready for Grok's review
+- 2026-12-02: Economics C20 and C21 reviewed internally; ready for Grok's review; P7 written (0 errors), internal review running

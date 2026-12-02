@@ -56,8 +56,8 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 | C17 | International trade | Claude | Grok | written and reviewed internally (Dec 2); ready for Grok review |
 | C18 | Development economics | Claude | Grok | written and reviewed internally (Dec 2); ready for Grok review |
 | C19 | Economic history | Claude | Grok | written and reviewed internally (Dec 2); ready for Grok review |
-| C20 | Behavioral and experimental economics | Claude | Grok | written (Dec 2); internal review running |
-| C21 | Environmental and natural resource economics | Claude | Grok | written (Dec 2); internal review running |
+| C20 | Behavioral and experimental economics | Claude | Grok | written and reviewed internally (Dec 2); ready for Grok review |
+| C21 | Environmental and natural resource economics | Claude | Grok | written and reviewed internally (Dec 2); ready for Grok review |
 | C22 | Health economics | Claude | Grok | written and reviewed internally (Dec 2); ready for Grok review |
 | P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | Claude | Codex | being written (Dec 2) |
@@ -65,7 +65,7 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 | P4 | Macroeconomic theory II: money, frictions and heterogeneity | Claude | Codex | being written (Dec 2) |
 | P5 | Econometric theory I: estimation, asymptotics and least squares | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | Claude | Codex | not started |
-| P7 | Research apprenticeship and qualifying exams | Claude | Grok | being written (Dec 2) |
+| P7 | Research apprenticeship and qualifying exams | Claude | Grok | written (Dec 2); internal review running |
 
 Course notes for every writer are in `schools/econ/work/WRITERS.md` (for example: regressors as rows with an explicit intercept column, panel data as (unit, period, y, x) tuples, payoff tables with the row player first, and no current statistics as facts). The example lesson `schools/econ/toolkit/example_econ_lesson.txt` is a format sample: never copy its examples, data or items.
 
