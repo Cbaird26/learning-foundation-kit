@@ -208,10 +208,10 @@ if your checkout lives elsewhere.
 | C14 | Industrial organization | 13/13 | yes | yes |
 | C15 | Labor economics | 13/13 | yes | yes |
 | C16 | Public economics | 13/13 | yes | yes |
-| C17 | International trade | 13/13 | no | no |
+| C17 | International trade | 13/13 | yes | yes |
 | C18 | Development economics | 13/13 | no | no |
 | C19 | Economic history | 13/13 | yes | yes |
-| C20 | Behavioral and experimental economics | 13/13 | yes | no |
+| C20 | Behavioral and experimental economics | 13/13 | no | no |
 | C21 | Environmental and natural resource economics | 13/13 | yes | no |
 | C22 | Health economics | 13/13 | no | no |
 | P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | 13/13 | yes | yes |
@@ -220,7 +220,7 @@ if your checkout lives elsewhere.
 | P4 | Macroeconomic theory II: money, frictions and heterogeneity | 9/13 | no | no |
 | P5 | Econometric theory I: estimation, asymptotics and least squares | 13/13 | yes | yes |
 | P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | 0/13 | no | no |
-| P7 | Research apprenticeship and qualifying exams | 8/13 | no | no |
+| P7 | Research apprenticeship and qualifying exams | 9/13 | no | no |
 <!-- /econ-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
@@ -354,3 +354,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics C17 and C18 written (0 errors); internal reviews running
 - 2026-12-02: Economics C22 written (0 errors); internal review running
 - 2026-12-02: Economics C20 written (0 errors); internal review running
+- 2026-12-02: Economics C21 written (0 errors); internal review running
