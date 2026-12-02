@@ -338,3 +338,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics C9 written (0 errors); internal review running; C17 started
 - 2026-12-02: Economics C12 written (0 errors); internal review running
 - 2026-12-02: Economics C8, P5 and C14 reviewed internally; ready for Codex's review; C18, C19 and C20 started
+- 2026-12-02: Economics C10 reviewed internally (9 fixes plus one follow-up); ready for Codex's review
