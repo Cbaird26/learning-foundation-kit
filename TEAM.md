@@ -51,7 +51,7 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 | C10 | Econometrics I: regression analysis | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | C12 | Econometrics II: panel data, time series and forecasting | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | C14 | Industrial organization | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
-| C15 | Labor economics | Claude | Grok | written (Dec 2); internal review running |
+| C15 | Labor economics | Claude | Grok | written and reviewed internally (Dec 2); ready for Grok review |
 | C16 | Public economics | Claude | Grok | written and reviewed internally (Dec 2); ready for Grok review |
 | C17 | International trade | Claude | Grok | being written (Dec 2) |
 | C18 | Development economics | Claude | Grok | being written (Dec 2) |
