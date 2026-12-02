@@ -52,7 +52,7 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 | C12 | Econometrics II: panel data, time series and forecasting | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | C14 | Industrial organization | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | C15 | Labor economics | Claude | Grok | being written (Dec 2) |
-| C16 | Public economics | Claude | Grok | being written (Dec 2) |
+| C16 | Public economics | Claude | Grok | written (Dec 2); internal review running |
 | C17 | International trade | Claude | Grok | being written (Dec 2) |
 | C18 | Development economics | Claude | Grok | being written (Dec 2) |
 | C19 | Economic history | Claude | Grok | being written (Dec 2) |
@@ -65,7 +65,7 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 | P4 | Macroeconomic theory II: money, frictions and heterogeneity | Claude | Codex | being written (Dec 2) |
 | P5 | Econometric theory I: estimation, asymptotics and least squares | Claude | Codex | written and reviewed internally (Dec 2); ready for Codex review |
 | P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | Claude | Codex | not started |
-| P7 | Research apprenticeship and qualifying exams | Claude | Grok | not started |
+| P7 | Research apprenticeship and qualifying exams | Claude | Grok | being written (Dec 2) |
 
 Course notes for every writer are in `schools/econ/work/WRITERS.md` (for example: regressors as rows with an explicit intercept column, panel data as (unit, period, y, x) tuples, payoff tables with the row player first, and no current statistics as facts). The example lesson `schools/econ/toolkit/example_econ_lesson.txt` is a format sample: never copy its examples, data or items.
 

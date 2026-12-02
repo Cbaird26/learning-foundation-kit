@@ -113,45 +113,46 @@ hint: The loss is the triangle between the quantities, whose height is the cost 
 solution: Efficient: $80 - 4q = 40$ gives $q = 10$. With coinsurance: $80 - 4q = 10$ gives $q = 17.5$. At 17.5 the marginal benefit is \$10 against a cost of \$40, a gap of \$30. $DWL = \tfrac12 \times 30 \times 7.5 = 112.5$.
 
 @practice code
-prompt: An insurance market has types given as a list of tuples `(share, expected_cost, max_premium)`. The government pays a subsidy `s` per enrollee, so the premium that buyers pay is the average expected cost of the buyers minus `s` (but not below 0). A type buys if its `max_premium` is at least that premium. Write `unravel_with_subsidy(types, s)` that starts with all types in the pool, and repeatedly recomputes the premium for the current pool (weights are the shares of the types remaining, so they are renormalized) and removes types that will not pay it, until no one leaves. It returns `(staying, premium)`, where `staying` is the list of indices of types that stay, in increasing order, and `premium` is the final premium (or the pair `([], None)` if no one stays). Use a `while` loop, not a `for` loop over a list that changes.
+prompt: An insurance market has types given as a list of tuples `(share, expected_cost, max_premium)`. If the government pays a subsidy `s` per enrollee, the premium that buyers pay, when every type is in the pool, is `max(0, avg - s)`, where `avg` is the share-weighted average expected cost of all types (divide by the total share). Everyone stays in the pool exactly when that premium is at most the lowest `max_premium`. Write `min_subsidy(types)` that returns the smallest subsidy $s \ge 0$ for which no one leaves, found by bisection on $s$ between 0 and `avg` (use at least 60 halvings), using a helper that tests whether everyone stays at a given `s`. Return 0 if no subsidy is needed. For example, for `[(0.5, 100, 150), (0.5, 300, 250)]` the function returns about `50`.
 starter:
 ```python
-def unravel_with_subsidy(types, s):
+def min_subsidy(types):
     pass
 ```
 tests:
 ```python
 types = [(0.4, 500, 900), (0.4, 1500, 1800), (0.2, 3000, 3500)]
-staying, premium = unravel_with_subsidy(types, 0)
-assert staying == [2]
-assert abs(premium - 3000) < 1e-9
-staying, premium = unravel_with_subsidy(types, 300)
-assert staying == [1, 2]
-assert abs(premium - 1700) < 1e-9
-staying, premium = unravel_with_subsidy(types, 600)
-assert staying == [0, 1, 2]
-assert abs(premium - 800) < 1e-9
-assert unravel_with_subsidy([(1.0, 100, 50)], 0) == ([], None)
-assert abs(unravel_with_subsidy([(1.0, 100, 50)], 80)[1] - 20) < 1e-9
+assert abs(min_subsidy(types) - 500) < 1e-6
+assert abs(min_subsidy([(0.5, 100, 150), (0.5, 300, 250)]) - 50) < 1e-6
+assert min_subsidy([(1.0, 100, 200)]) == 0
+assert abs(min_subsidy([(2, 100, 120), (6, 900, 400)]) - 580) < 1e-6
+assert abs(min_subsidy([(0.3, 400, 500), (0.7, 1000, 1100)]) - 320) < 1e-6
 ```
 model:
 ```python
-def unravel_with_subsidy(types, s):
-    """Unraveling of an insurance pool when buyers get a per-person subsidy."""
-    staying = list(range(len(types)))
-    while staying:
-        weight = sum(types[i][0] for i in staying)
-        avg = sum(types[i][0] * types[i][1] for i in staying) / weight
-        premium = max(0.0, avg - s)
-        keep = [i for i in staying if types[i][2] >= premium]
-        if len(keep) == len(staying):
-            return staying, premium
-        staying = keep
-    return [], None
+def min_subsidy(types):
+    """Smallest per-enrollee subsidy that keeps every type in the pool."""
+    total = sum(share for share, _, _ in types)
+    avg = sum(share * cost for share, cost, _ in types) / total
+    lowest = min(wtp for _, _, wtp in types)
+
+    def everyone_stays(s):
+        return max(0.0, avg - s) <= lowest
+
+    if everyone_stays(0.0):
+        return 0.0
+    lo, hi = 0.0, avg
+    for _ in range(100):
+        mid = (lo + hi) / 2
+        if everyone_stays(mid):
+            hi = mid
+        else:
+            lo = mid
+    return hi
 ```
-hint: Each round, compute the average cost over the current pool with weights equal to the shares, subtract the subsidy, and keep the types whose maximum premium is at least that.
-hint: A single pass is not enough: removing one type changes the average cost, which can make others leave.
-solution: The loop repeats until a round removes no one, which is the stable pool. With no subsidy the first round removes the low-risk type, and then the second type, leaving only the highest-cost type. A subsidy of 300 lowers the premium by enough to keep the middle type; 600 keeps everyone. A function that makes a single pass would leave the middle type in with no subsidy, which the first test catches.
+hint: Compute the average cost with the shares as weights, and the lowest maximum premium among the types.
+hint: The set of subsidies at which everyone stays is an interval $[s^*, \infty)$, so bisect: when everyone stays at the midpoint, move the upper end down.
+solution: Everyone stays when $\max(0, \text{avg} - s) \le$ the lowest maximum premium, so the smallest subsidy is $\text{avg} - \text{lowest}$ when that is positive; bisection finds it without using that formula and also handles the case where no subsidy is needed. In the first test the average cost is 1,400 and the lowest maximum premium is 900, so the subsidy is 500; the case with unequal total shares checks that the average is divided by the total share, and the last test has a subsidy of 820 - 500 = 320.
 
 @quiz num
 prompt: A population is 30 percent low-risk with expected claim cost \$400 and 70 percent high-risk with expected claim cost \$1,000. If everyone buys the same policy, what premium (in dollars) just covers the average cost?

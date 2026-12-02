@@ -206,18 +206,18 @@ if your checkout lives elsewhere.
 | C10 | Econometrics I: regression analysis | 13/13 | yes | yes |
 | C12 | Econometrics II: panel data, time series and forecasting | 13/13 | yes | yes |
 | C14 | Industrial organization | 13/13 | yes | yes |
-| C15 | Labor economics | 8/13 | no | no |
-| C16 | Public economics | 10/13 | no | no |
-| C17 | International trade | 5/13 | no | no |
-| C18 | Development economics | 4/13 | no | no |
-| C19 | Economic history | 6/13 | no | no |
-| C20 | Behavioral and experimental economics | 3/13 | no | no |
-| C21 | Environmental and natural resource economics | 4/13 | no | no |
-| C22 | Health economics | 3/13 | no | no |
+| C15 | Labor economics | 12/13 | no | no |
+| C16 | Public economics | 13/13 | yes | no |
+| C17 | International trade | 8/13 | no | no |
+| C18 | Development economics | 7/13 | no | no |
+| C19 | Economic history | 10/13 | no | no |
+| C20 | Behavioral and experimental economics | 6/13 | no | no |
+| C21 | Environmental and natural resource economics | 7/13 | no | no |
+| C22 | Health economics | 6/13 | no | no |
 | P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | 13/13 | no | no |
-| P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 0/13 | no | no |
+| P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | 3/13 | no | no |
 | P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | 13/13 | yes | yes |
-| P4 | Macroeconomic theory II: money, frictions and heterogeneity | 0/13 | no | no |
+| P4 | Macroeconomic theory II: money, frictions and heterogeneity | 2/13 | no | no |
 | P5 | Econometric theory I: estimation, asymptotics and least squares | 13/13 | yes | yes |
 | P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | 0/13 | no | no |
 | P7 | Research apprenticeship and qualifying exams | 0/13 | no | no |
@@ -344,3 +344,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics C12 reviewed internally (9 fixes); ready for Codex's review; P2 started
 - 2026-12-02: Economics P1 written (0 errors); internal review running; P4 started
 - 2026-12-02: Economics P3 reviewed internally (14 fixes plus two follow-ups); ready for Codex's review
+- 2026-12-02: Economics C16 written (0 errors); internal review running; P7 started (all 20 new courses now started)

@@ -1,0 +1,233 @@
+@lesson
+title: The gravity model of trade
+summary: Write and estimate the gravity equation for bilateral trade, interpret its coefficients, and explain what the structural version adds and what can go wrong in estimation.
+objective: State the gravity equation in its simple and structural forms and the assumptions behind each.
+objective: Interpret the coefficients of a log-linear gravity regression as elasticities and compute predicted trade.
+objective: Explain multilateral resistance, fixed effects, zero trade flows and the Poisson pseudo-maximum-likelihood estimator.
+objective: Estimate a gravity equation by least squares in plain Python on a small synthetic data set, and say what such an exercise does and does not show.
+reading: Suranovic, International Trade: Theory and Policy, the discussion of the gravity model of trade (look up "gravity model" in the table of contents).
+
+@article
+Trade between two countries rises with their sizes and falls with the distance between them, much as the gravitational pull between two masses rises with their masses and falls with distance. Tinbergen (1962) first estimated this relationship for trade, and it remains one of the most stable empirical regularities in economics.
+
+### The simple gravity equation
+
+The simple form says that exports $X_{ij}$ from country $i$ to country $j$ are
+$$X_{ij} = G\,\frac{Y_i^{\beta_1}\,Y_j^{\beta_2}}{d_{ij}^{\theta}},$$
+where $Y_i$ and $Y_j$ are the two countries' GDPs, $d_{ij}$ is the distance between them, and $G, \beta_1, \beta_2, \theta$ are constants. Taking logarithms gives an equation that is linear in the parameters:
+$$\ln X_{ij} = \beta_0 + \beta_1\ln Y_i + \beta_2\ln Y_j - \theta\ln d_{ij} + u_{ij},$$
+where $u_{ij}$ is an error term. Each coefficient is an elasticity: a 1 percent rise in distance changes predicted trade by $-\theta$ percent. Theory suggests $\beta_1 = \beta_2 = 1$, since doubling both countries' size should double trade shares in proportion.
+
+### The structural gravity equation
+
+Anderson (1979) and Anderson and van Wincoop (2003) derived gravity from a model. Assume: each country produces a unique good (an Armington model); consumers have CES preferences with elasticity of substitution $\sigma$; trade costs are iceberg costs $t_{ij}$; markets clear; and trade is balanced. Then, stated here without derivation,
+$$X_{ij} = \frac{Y_iY_j}{Y_W}\left(\frac{t_{ij}}{\Pi_i P_j}\right)^{1-\sigma},$$
+where $Y_W$ is world income, and $\Pi_i$ and $P_j$ are **multilateral resistance** terms: averages of the trade costs that exporter $i$ and importer $j$ face with all partners. Trade between $i$ and $j$ depends on their bilateral cost *relative* to those averages: two countries far from each other but even farther from everyone else trade a lot with one another. A regression that omits $\Pi_i$ and $P_j$ and whose error therefore contains them is biased if multilateral resistance is correlated with distance, which is why the structural form matters for estimation.
+
+### Estimation
+
+With a single cross-section, a standard approach is OLS on logs with **exporter and importer fixed effects** (a dummy for each country as exporter and as importer). The fixed effects absorb $Y_i$, $Y_j$, $\Pi_i$ and $P_j$, leaving the coefficients on bilateral variables (distance, a common border, a common language, a trade agreement). Its identifying assumption is that the bilateral variables are uncorrelated with the error, conditional on the fixed effects; for something like a trade agreement that countries choose to sign, this is a strong assumption and panel methods with country-pair fixed effects are used.
+
+Two problems affect OLS on logs. First, many country pairs have zero trade, and $\ln 0$ is undefined; dropping them can bias estimates. Second, under heteroskedasticity, $\mathbb E[\ln u]$ is not zero even if $\mathbb E[u] = 0$ (Jensen's inequality), so the elasticities are biased. Santos Silva and Tenreyro (2006) proposed estimating $\mathbb E[X_{ij}\mid Z_{ij}] = \exp(Z_{ij}\beta)$ by **Poisson pseudo-maximum likelihood (PPML)**, which keeps zeros and is consistent under weak assumptions on the error variance.
+
+### A tiny example
+
+A made-up data set (illustrative numbers, not real countries) has ten country pairs: GDPs in billions of dollars, distance in thousands of kilometers, and exports in billions of dollars. It was generated from $X = 0.002\,Y_iY_j/d$ times a noise factor, then rounded.
+
+| $Y_i$ | $Y_j$ | $d$ | $X$ |
+|---|---|---|---|
+| 500 | 300 | 2.0 | 165.00 |
+| 500 | 120 | 4.5 | 21.33 |
+| 300 | 200 | 1.5 | 104.00 |
+| 300 | 80 | 6.0 | 7.20 |
+| 120 | 60 | 1.0 | 15.12 |
+| 120 | 400 | 5.0 | 13.44 |
+| 800 | 100 | 3.0 | 64.00 |
+| 200 | 150 | 8.0 | 6.38 |
+| 60 | 50 | 2.5 | 2.40 |
+| 400 | 40 | 7.0 | 4.34 |
+
+OLS of $\ln X$ on a constant, $\ln Y_i$, $\ln Y_j$ and $\ln d$ gives (standard errors in parentheses; $n = 10$, $R^2 = 0.994$, residual standard deviation 0.13):
+
+| | coefficient | standard error |
+|---|---|---|
+| constant | $-6.29$ | 0.39 |
+| $\ln Y_i$ | 1.11 | 0.06 |
+| $\ln Y_j$ | 0.94 | 0.06 |
+| $\ln d$ | $-1.20$ | 0.06 |
+
+The estimates are near the values $(1, 1, -1)$ used to generate the data, but the distance elasticity of $-1.20$ is about three standard errors from $-1$: with only ten noisy observations, an estimate can be off by more than its standard error suggests. This shows how the method behaves, not what is true of the world. In Python with a data frame, the same regression is:
+
+```text
+import numpy as np
+import statsmodels.formula.api as smf
+df["lx"], df["ly_i"] = np.log(df.X), np.log(df.Y_i)
+df["ly_j"], df["ld"] = np.log(df.Y_j), np.log(df.d)
+fit = smf.ols("lx ~ ly_i + ly_j + ld", data=df).fit()
+```
+
+### Evidence
+
+Gravity regressions across many countries and years typically find distance elasticities near $-1$ in absolute value, remarkably stable over decades even as transport and communication costs fell (the "distance puzzle", documented in meta-analyses such as Disdier and Head, 2008), and GDP elasticities near 1. McCallum (1995) found that trade between Canadian provinces was more than ten times trade between provinces and US states at similar distances; Anderson and van Wincoop (2003) argued that omitted multilateral resistance had greatly exaggerated this border effect and estimated a much smaller one, on the order of tens of percent. Estimates of the effect of trade agreements on trade vary with data and method: panel studies with pair fixed effects (such as Baier and Bergstrand, 2007) find substantial positive effects, while the estimates differ widely across agreements and specifications.
+
+@example
+title: Reading a fitted gravity equation
+problem: A fitted equation is $\ln\hat X_{ij} = -5.2 + 0.9\ln Y_i + 1.0\ln Y_j - 1.3\ln d_{ij}$, with $Y$ in billions of dollars and $d$ in thousands of kilometers. Predict the percent change in trade if the distance rises from 1.5 to 2.4 (everything else fixed), and find predicted trade for $Y_i = 100$, $Y_j = 400$ and $d = 2$.
+step: The ratio of predictions depends only on the distance coefficient: $(2.4/1.5)^{-1.3} = 1.6^{-1.3}$.
+step: $\ln 1.6 \approx 0.4700$, so $1.6^{-1.3} = e^{-0.6110} \approx 0.5428$: trade falls by about 45.7 percent.
+step: Predicted log trade: $-5.2 + 0.9\ln 100 + \ln 400 - 1.3\ln 2 = -5.2 + 4.1447 + 5.9915 - 0.9011 = 4.0351$.
+step: Exponentiate: $\hat X = e^{4.0351} \approx 56.6$ billion dollars. (The prediction from a log regression is for the median-like value $\exp(\mathbb E\ln X)$, and generally understates the mean of $X$.)
+answer: Trade falls by about 45.7 percent; predicted trade is about \$56.6 billion.
+
+@example
+title: An exact fit recovers the parameters
+problem: Synthetic data satisfy $X = 3\,Y_i^{0.5}Y_j/d$ exactly for the pairs $(Y_i, Y_j, d) = (4, 10, 1)$, $(9, 20, 2)$, $(16, 5, 4)$, $(25, 8, 5)$. Show what OLS on logs returns.
+step: Take logs: $\ln X = \ln 3 + 0.5\ln Y_i + 1\cdot\ln Y_j - 1\cdot\ln d$ holds exactly for every observation.
+step: So the residuals can all be zero with coefficients $(\ln 3, 0.5, 1, -1)$, and these have zero sum of squared residuals, the smallest possible value.
+step: OLS is the unique minimizer when the regressors are not perfectly collinear (the four rows give a full-rank design here), so it returns exactly $(\ln 3, 0.5, 1, -1) = (1.0986, 0.5, 1, -1)$.
+answer: The estimates are $\hat\beta_0 = \ln 3 \approx 1.099$, $\hat\beta_1 = 0.5$, $\hat\beta_2 = 1$, and distance elasticity $-1$; a quick test of any OLS code.
+
+@mistakes
+- Reading a coefficient on $\ln d$ as the change in trade per kilometer: it is an elasticity, the percent change in trade per percent change in distance.
+- Estimating by OLS on logs without addressing zeros and heteroskedasticity, or omitting multilateral resistance, and reading the result as a causal effect of trade costs.
+- Treating a made-up data set's fitted coefficients as evidence about the world: they only show how the estimator behaves.
+- Interpreting an exact prediction from a log regression as the expected value of trade: exponentiating a fitted log understates the mean unless a correction is applied.
+
+@practice num
+prompt: A fitted gravity equation has a distance elasticity of $-1.1$. By what percent does predicted trade change when the distance between two countries rises from 2000 km to 3000 km, with GDPs fixed? Give a percent to one decimal place (negative for a fall).
+answer: -36.0
+unit: %
+tol: 0.1
+check: ((3000 / 2000) ** -1.1 - 1) * 100
+hint: The ratio of predicted trade is the ratio of distances raised to the elasticity.
+solution: $(3000/2000)^{-1.1} = 1.5^{-1.1} \approx 0.640$, so predicted trade falls by about 36.0 percent.
+
+@practice mc
+prompt: In the log-linear gravity regression, the estimated coefficient on $\ln d_{ij}$ is $-1.1$. Which interpretation is correct?
+choice*: A 1 percent increase in distance is associated with a decrease of about 1.1 percent in trade, holding the GDPs fixed.
+choice: Each additional kilometer reduces trade by 1.1 percent.
+choice: Each additional kilometer reduces trade by 1.1 billion dollars.
+choice: A 1 percent increase in distance reduces trade by 1.1 percentage points of GDP.
+hint: In a log-log regression, a coefficient is an elasticity.
+solution: With both variables in logs, the coefficient is the percent change in trade per percent change in distance, conditional on the other regressors. It is a statistical association, and a causal reading requires further assumptions.
+
+@practice num
+prompt: A fitted gravity equation is $\ln\hat X_{ij} = -7 + 1.0\ln Y_i + 0.9\ln Y_j - 1.0\ln d_{ij}$ with $Y$ in billions of dollars and $d$ in thousands of kilometers. Predict $X_{ij}$, in billions of dollars to two decimal places, for $Y_i = 250$, $Y_j = 90$ and $d = 3$.
+answer: 4.36
+tol: 0.01
+check: exp(-7) * 250 * 90 ** 0.9 / 3
+hint: Exponentiating the fitted log gives $e^{-7}\,Y_i\,Y_j^{0.9}/d$.
+solution: $\hat X = e^{-7}\cdot 250 \cdot 90^{0.9}/3 \approx 0.000912 \cdot 250 \cdot 57.4/3 \approx 4.36$ billion dollars.
+
+@practice ms
+prompt: Which of these are reasons that researchers estimate gravity equations by Poisson pseudo-maximum likelihood (PPML) rather than by OLS on $\ln X_{ij}$? Select all that apply.
+choice*: Many country pairs report zero trade, for which the logarithm is undefined.
+choice*: Under heteroskedasticity the expected log of the error is not zero, so OLS on logs can be biased for the elasticities.
+choice*: PPML estimates the conditional mean of trade in levels and is consistent under weak assumptions on the variance.
+choice: PPML guarantees that the estimated effects are causal.
+choice: PPML removes the need for exporter and importer fixed effects in the structural model.
+hint: Think about what the log transformation does to zeros and to the error term.
+solution: PPML keeps zero flows, avoids the log-of-error problem and estimates the mean in levels. It does not solve endogeneity (for example, of trade agreements), and fixed effects are still used to absorb multilateral resistance.
+
+@practice code
+prompt: Write `gravity_ols(data)` where `data` is a list of tuples `(Yi, Yj, d, X)` with positive entries. Return the list `[b0, b1, b2, b3]` of least-squares coefficients in the regression $\ln X = b_0 + b_1\ln Y_i + b_2\ln Y_j + b_3\ln d$ (natural logarithms, with an intercept). The starter supplies `solve(A, b)`, which solves a linear system by Gaussian elimination; use the normal equations $X^\top X b = X^\top y$.
+starter:
+```python
+from math import log
+
+
+def solve(A, b):
+    """Solve A x = b by Gaussian elimination with partial pivoting."""
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for i in range(n):
+        p = max(range(i, n), key=lambda r: abs(M[r][i]))
+        M[i], M[p] = M[p], M[i]
+        for r in range(n):
+            if r != i:
+                f = M[r][i] / M[i][i]
+                M[r] = [a - f * c for a, c in zip(M[r], M[i])]
+    return [M[i][n] / M[i][i] for i in range(n)]
+
+
+def gravity_ols(data):
+    pass
+```
+tests:
+```python
+from math import log
+
+rows = [(10, 20, 2.0), (30, 5, 1.0), (8, 16, 4.0),
+        (50, 50, 3.0), (12, 7, 5.0), (40, 25, 2.5)]
+exact1 = [(a, b, d, 2 * a * b ** 0.5 / d) for a, b, d in rows]
+exact2 = [(a, b, d, 0.5 * a ** 0.8 * b ** 1.2 / d ** 1.5) for a, b, d in rows]
+want1 = [log(2), 1.0, 0.5, -1.0]
+want2 = [log(0.5), 0.8, 1.2, -1.5]
+assert all(abs(g - w) < 1e-6 for g, w in zip(gravity_ols(exact1), want1))
+assert all(abs(g - w) < 1e-6 for g, w in zip(gravity_ols(exact2), want2))
+factors = [1.2, 0.7, 1.1, 0.9, 1.3, 0.8]
+noisy = [(a, b, d, x * f) for (a, b, d, x), f in zip(exact1, factors)]
+b = gravity_ols(noisy)
+res = [log(x) - (b[0] + b[1] * log(a) + b[2] * log(c) + b[3] * log(d))
+       for a, c, d, x in noisy]
+assert abs(sum(res)) < 1e-6
+assert abs(sum(r * log(a) for r, (a, c, d, x) in zip(res, noisy))) < 1e-6
+assert abs(sum(r * log(d) for r, (a, c, d, x) in zip(res, noisy))) < 1e-6
+```
+model:
+```python
+from math import log
+
+
+def solve(A, b):
+    """Solve A x = b by Gaussian elimination with partial pivoting."""
+    n = len(A)
+    M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for i in range(n):
+        p = max(range(i, n), key=lambda r: abs(M[r][i]))
+        M[i], M[p] = M[p], M[i]
+        for r in range(n):
+            if r != i:
+                f = M[r][i] / M[i][i]
+                M[r] = [a - f * c for a, c in zip(M[r], M[i])]
+    return [M[i][n] / M[i][i] for i in range(n)]
+
+
+def gravity_ols(data):
+    """OLS coefficients of ln X on a constant, ln Yi, ln Yj and ln d."""
+    rows = [[1.0, log(yi), log(yj), log(d)] for yi, yj, d, _ in data]
+    y = [log(x) for _, _, _, x in data]
+    k = 4
+    xtx = [[sum(r[i] * r[j] for r in rows) for j in range(k)] for i in range(k)]
+    xty = [sum(r[i] * v for r, v in zip(rows, y)) for i in range(k)]
+    return solve(xtx, xty)
+```
+hint: Build a design matrix with a column of ones and the three log columns, and a vector of $\ln X$.
+hint: Form $X^\top X$ (a 4 by 4 matrix) and $X^\top y$, then call `solve`.
+solution: The exact-fit tests check that the intercept and slopes are recovered (a missing intercept or a base-10 logarithm fails them), and the noisy data test checks the normal equations: with an intercept the residuals sum to zero and are orthogonal to each regressor.
+
+@quiz num
+prompt: A gravity regression finds $\hat\beta_1 = 0.8$ for $\ln Y_i$, $\hat\beta_2 = 1.1$ for $\ln Y_j$ and $-1.2$ for $\ln d$. By what factor does predicted trade change if both GDPs double and the distance halves? Give the factor to two decimal places.
+answer: 8.57
+tol: 0.01
+check: 2 ** 0.8 * 2 ** 1.1 * 2 ** 1.2
+hint: Each variable's change enters as the ratio raised to its coefficient.
+solution: The factor is $2^{0.8}\cdot 2^{1.1}\cdot (1/2)^{-1.2} = 2^{3.1} \approx 8.57$.
+
+@quiz mc
+prompt: Anderson and van Wincoop (2003) argued that gravity regressions of bilateral trade on size and distance can give misleading estimates of the effect of borders. What is the main reason?
+choice*: Bilateral trade depends on the bilateral trade cost relative to each country's trade costs with all partners (multilateral resistance), which a simple regression omits.
+choice: Border effects can never be estimated, since trade data exclude services.
+choice: GDP is measured with error, so the coefficient on distance is always zero.
+choice: Distance has no effect on trade once countries are rich.
+hint: The structural equation has terms other than the bilateral cost.
+solution: The structural gravity equation includes $\Pi_i$ and $P_j$, averages of trade costs with all partners. Omitting them biases estimates, and their method (a structural model with these terms) gave a much smaller border effect than earlier estimates.
+
+@quiz self
+prompt: A researcher regresses $\ln X_{ij}$ on exporter and importer fixed effects, $\ln d_{ij}$ and a dummy for a free trade agreement (FTA), using one cross-section of country pairs, and obtains a coefficient of 0.5 on the FTA dummy. (a) Interpret the coefficient as a percent change in trade. (b) Explain why the estimate may not be a causal effect of the FTA. (c) Describe two changes of design or method that would address the problem.
+hint: Percent change is $e^{b} - 1$. Think about why countries sign agreements.
+solution: (a) The log-linear model implies that trade with an FTA partner is $e^{0.5} \approx 1.65$ times trade without one, a rise of about 65 percent (not 50 percent), holding fixed effects and distance. (b) Countries choose their partners: pairs that already trade a lot, or are expected to, may be more likely to sign, and unobserved pair-specific factors (cultural ties, political relations, preexisting trade costs) are correlated with both the agreement and trade, so the dummy picks up part of those; omitted multilateral resistance is handled by the fixed effects, but pair characteristics are not. (c) Use panel data with country-pair fixed effects and time-varying exporter-time and importer-time effects, so that identification comes from changes in trade within pairs after agreements are signed; allow for lags and anticipation; use PPML to handle zeros and heteroskedasticity; or use instruments or a research design where timing is plausibly independent of trade shocks. A good answer does not claim any of these removes all bias.
+rubric: Converts the coefficient correctly to about 65 percent.
+rubric: Explains endogeneity of agreements (selection, unobserved pair factors) rather than only measurement error.
+rubric: Proposes two concrete design changes (pair fixed effects in panel data, time-varying fixed effects, PPML, instruments, timing designs).
+rubric: Acknowledges remaining limitations.
