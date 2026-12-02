@@ -116,58 +116,54 @@ hint: The triangle has height \$90 (the gap between cost and the price at $Q = 1
 solution: At $P = 90$ she uses $12 - 3.6 = 8.4$ visits, the efficient number. Free care induces 12 visits. The extra 3.6 visits are worth less than \$90 each, on a demand curve that falls from \$90 to \$0 over that range, so the loss is $\tfrac12 \cdot 90 \cdot 3.6 = \$162$.
 
 @practice code
-prompt: A plan has a deductible, a coinsurance rate and an out-of-pocket cap. The helper `out_of_pocket(spending, deductible, coinsurance, cap)` below is supplied and returns the patient's yearly cost. Write two functions. `marginal_price(spending, deductible, coinsurance, cap)` returns the price the patient pays for one more dollar of spending at that level: 1 at or below the deductible, `coinsurance` between the deductible and the point where the cap binds, and 0 once `out_of_pocket` equals `cap`. `expected_oop(outcomes, deductible, coinsurance, cap)` takes `outcomes`, a list of `(probability, spending)` pairs whose probabilities sum to 1, and returns the expected out-of-pocket cost.
+prompt: A patient chooses how many visits to make this year. `values` is a list of her dollar value for the first visit, the second visit, and so on, in decreasing order (`values[0]` is the value of the first visit). Each visit has full price `price`, so total spending on `q` visits is `price * q`. Her plan has a deductible, a coinsurance rate and an out-of-pocket cap, so she pays the deductible and the coinsurance share of spending above it, never more than `cap` in total. The helper `patient_cost(spend, ded, coins, cap)` below is supplied. Write `visits_chosen(values, price, ded, coins, cap)` that returns the number of visits `q` (from 0 to `len(values)`) that maximizes her net benefit, the sum of the values of her first `q` visits minus `patient_cost(price * q, ...)`. If two numbers of visits give net benefits within `1e-9` of each other, return the smaller. Use a loop over `q`.
 starter:
 ```python
-def out_of_pocket(spending, deductible, coinsurance, cap):
-    cost = min(spending, deductible)
-    cost += coinsurance * max(spending - deductible, 0)
-    return min(cost, cap)
+def patient_cost(spend, ded, coins, cap):
+    if spend <= ded:
+        owed = spend
+    else:
+        owed = ded + coins * (spend - ded)
+    return owed if owed < cap else cap
 
 
-def marginal_price(spending, deductible, coinsurance, cap):
-    pass
-
-
-def expected_oop(outcomes, deductible, coinsurance, cap):
+def visits_chosen(values, price, ded, coins, cap):
     pass
 ```
 tests:
 ```python
-assert marginal_price(100, 300, 0.3, 1500) == 1
-assert marginal_price(300, 300, 0.3, 1500) == 1
-assert abs(marginal_price(2000, 300, 0.3, 1500) - 0.3) < 1e-9
-assert marginal_price(5000, 300, 0.3, 1500) == 0
-risk = [(0.7, 0), (0.2, 1000), (0.1, 9000)]
-assert abs(expected_oop(risk, 300, 0.3, 1500) - 252) < 1e-9
-assert abs(expected_oop([(1.0, 200)], 300, 0.3, 1500) - 200) < 1e-9
-assert abs(expected_oop([(0.5, 400), (0.5, 4300)], 300, 0.3, 1500) - 915) < 1e-9
+vals = [400, 350, 300, 250, 200, 150, 100, 60, 40, 20]
+assert visits_chosen(vals, 100, 300, 0.3, 1500) == 9
+assert visits_chosen(vals, 100, 0, 1, 10 ** 9) == 6
+assert visits_chosen(vals, 100, 0, 0, 10 ** 9) == 10
+assert visits_chosen(vals, 100, 300, 0.3, 400) == 10
+assert visits_chosen(vals, 100, 0, 0.5, 10 ** 9) == 8
+assert visits_chosen([90, 80], 100, 0, 1, 10 ** 9) == 0
 ```
 model:
 ```python
-def out_of_pocket(spending, deductible, coinsurance, cap):
-    cost = min(spending, deductible)
-    cost += coinsurance * max(spending - deductible, 0)
-    return min(cost, cap)
+def patient_cost(spend, ded, coins, cap):
+    if spend <= ded:
+        owed = spend
+    else:
+        owed = ded + coins * (spend - ded)
+    return owed if owed < cap else cap
 
 
-def marginal_price(spending, deductible, coinsurance, cap):
-    """Price of one more dollar of spending at this level."""
-    if spending <= deductible:
-        return 1
-    if out_of_pocket(spending, deductible, coinsurance, cap) >= cap:
-        return 0
-    return coinsurance
-
-
-def expected_oop(outcomes, deductible, coinsurance, cap):
-    """Expected out-of-pocket cost over (probability, spending) pairs."""
-    return sum(p * out_of_pocket(s, deductible, coinsurance, cap)
-               for p, s in outcomes)
+def visits_chosen(values, price, ded, coins, cap):
+    """Number of visits that maximizes value minus out-of-pocket cost."""
+    best_q, best_net = 0, 0.0
+    total = 0.0
+    for q in range(1, len(values) + 1):
+        total += values[q - 1]
+        net = total - patient_cost(price * q, ded, coins, cap)
+        if net > best_net + 1e-9:
+            best_q, best_net = q, net
+    return best_q
 ```
-hint: For the marginal price, test the regions in order: at or below the deductible, then cap reached, otherwise the coinsurance rate.
-hint: The expected cost weights the out-of-pocket cost of each outcome by its probability; use the supplied helper.
-solution: The marginal price is the slope of the kinked out-of-pocket function, and the expected cost is a probability-weighted sum of its values. The tests check the three price regions and the deductible boundary, where a version that tested `<` instead of `<=` would return the coinsurance rate. In the risk example the expected cost is $0.2 \cdot 510 + 0.1 \cdot 1500 = 252$, because the high outcome is cut off by the cap.
+hint: For each `q`, add the value of the `q`-th visit to a running total and subtract `patient_cost(price * q, ded, coins, cap)`.
+hint: Start with `q = 0`, net benefit 0, and replace the best only when a larger `q` is better by more than `1e-9`.
+solution: The patient compares total value with the out-of-pocket cost of the whole schedule, so with a deductible and a cap the number of visits depends on the kinked price, not on one coinsurance rate. The tests cover full price (she stops where the marginal value falls to the price: the seventh visit ties at \$100 and the smaller number is returned), free care, a 50 percent coinsurance rate, a low cap above which visits are free (all ten visits), a deductible-plus-coinsurance plan, and a case where no visit is worth its price.
 
 @quiz num
 prompt: Suppose the quantity of care demanded is $Q = A\,P^{-0.3}$, where $P$ is the out-of-pocket price and $A > 0$, so the price elasticity is $-0.3$ at every price. A plan doubles the coinsurance rate from 20 percent to 40 percent of a fixed full price. By what percent does the quantity of care demanded fall? Give the answer to two decimal places.

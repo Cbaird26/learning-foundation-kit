@@ -119,37 +119,46 @@ hint: Let $a = \sqrt{x_1}$ where $x_1 = 178 - 0.25\alpha$ is wealth without a lo
 solution: With $x_2 = 556 - 3a^2$ and $\sqrt{x_2} = 20 - a$, we get $(20 - a)^2 = 556 - 3a^2$, so $a^2 - 10a - 39 = 0$ and $a = 13$. Then $x_1 = 169 = 178 - 0.25\alpha$ gives $\alpha = 36$, which is less than the loss of 156: partial coverage. Check: $x_2 = 22 + 0.75 \cdot 36 = 49 = 7^2$, and $0.5 \cdot 13 + 0.5 \cdot 7 = 10$.
 
 @practice code
-prompt: Extend the idea of unraveling to a market with a per-buyer subsidy. A list `costs` gives each group's expected cost, and a group values coverage at `(1 + theta) * cost`. A buyer pays the premium minus `subsidy` (the premium is the average cost of the buyers and the insurer receives the premium in full). Write `unravel_with_subsidy(costs, theta, subsidy)` that starts with all groups in the market and repeats: set the premium to the buyers' average cost, remove every group whose value is less than `premium - subsidy`, and stop when no group is removed. Return `(buyers, premium)`, where `buyers` is the list of indices (counting from 0, in increasing order) still in the market. Use a `while` loop.
+prompt: Extend the unraveling model to groups of different sizes. Lists `costs` and `sizes` give each group's expected cost and number of people, and a group values coverage at `(1 + theta) * cost`. Start with all groups in the market and repeat: set the premium to the size-weighted average cost of the groups still in the market, remove every group whose value is less than the premium, and stop when no group is removed. Write `unravel_report(costs, sizes, theta)` that returns a tuple `(premium, insured_share, lost_surplus)`: the final premium, the fraction of all people who are insured, and the total value of coverage lost by the people who end up uninsured, the sum over uninsured groups of `sizes[i] * theta * costs[i]`. Use a `while` loop.
 starter:
 ```python
-def unravel_with_subsidy(costs, theta, subsidy):
+def unravel_report(costs, sizes, theta):
     pass
 ```
 tests:
 ```python
 costs = [400, 800, 1200, 1600, 2000]
-assert unravel_with_subsidy(costs, 0.25, 0) == ([3, 4], 1800)
-assert unravel_with_subsidy(costs, 0.25, 300) == ([2, 3, 4], 1600)
-assert unravel_with_subsidy(costs, 0.25, 600) == ([1, 2, 3, 4], 1400)
-assert unravel_with_subsidy([1000, 2000, 3000], 0, 0) == ([2], 3000)
-assert unravel_with_subsidy([1000, 1000, 1000], 0.1, 0) == ([0, 1, 2], 1000)
+p, share, lost = unravel_report(costs, [30, 25, 20, 15, 10], 0.3)
+assert abs(p - 68000 / 45) < 1e-6 and abs(share - 0.45) < 1e-9
+assert abs(lost - 9600) < 1e-6
+p, share, lost = unravel_report(costs, [10, 15, 20, 25, 30], 0.3)
+assert abs(p - 20000 / 11) < 1e-6 and abs(share - 0.55) < 1e-9
+assert abs(lost - 12000) < 1e-6
+p, share, lost = unravel_report([1000, 1000], [3, 7], 0.1)
+assert abs(p - 1000) < 1e-9 and abs(share - 1) < 1e-9 and abs(lost) < 1e-9
+p, share, lost = unravel_report([500, 1500, 2500], [1, 1, 1], 0)
+assert abs(p - 2500) < 1e-9 and abs(share - 1 / 3) < 1e-9 and abs(lost) < 1e-9
 ```
 model:
 ```python
-def unravel_with_subsidy(costs, theta, subsidy):
-    """Equilibrium buyers and premium with a per-buyer subsidy."""
+def unravel_report(costs, sizes, theta):
+    """Premium, insured share and lost value of coverage after unraveling."""
     buyers = list(range(len(costs)))
     while True:
-        premium = sum(costs[i] for i in buyers) / len(buyers)
-        stay = [i for i in buyers
-                if (1 + theta) * costs[i] >= premium - subsidy]
+        people = sum(sizes[i] for i in buyers)
+        premium = sum(costs[i] * sizes[i] for i in buyers) / people
+        stay = [i for i in buyers if (1 + theta) * costs[i] >= premium]
         if stay == buyers:
-            return buyers, premium
+            break
         buyers = stay
+    share = sum(sizes[i] for i in buyers) / sum(sizes)
+    lost = sum(sizes[i] * theta * costs[i]
+               for i in range(len(costs)) if i not in buyers)
+    return premium, share, lost
 ```
-hint: Start from the unraveling loop and change the comparison so that buyers face `premium - subsidy`.
-hint: The insurer still needs to collect the full average cost, so compute the premium from the buyers' costs only.
-solution: The subsidy lowers what a buyer pays, so the marginal buyer is lower-cost and the pool is healthier, which lowers the premium. The tests include no subsidy (a half-unraveled market), two subsidies that each keep more groups in, a case with no risk premium ($\theta = 0$) where the market collapses to its costliest group, and identical groups where nothing unravels. A comparison with the unsubsidized premium instead of `premium - subsidy` would fail the second and third tests.
+hint: The premium must be a size-weighted average: weight each group's cost by the number of people in it.
+hint: After the loop, add up the people in the remaining groups for the share, and the risk premium `theta * cost` of everyone outside them for the lost value.
+solution: The loop is the unraveling process, with the premium weighted by group size. The uninsured people each lose the value of coverage above their own cost, which is the risk premium `theta * cost`; summing over them gives the surplus the market fails to deliver. The tests use two different size distributions with the same costs (bigger low-cost groups make the market unravel further), identical groups (nothing unravels and nothing is lost), and no risk premium ($\theta = 0$), where only the costliest group stays and the lost value is zero because coverage is worth only its cost.
 
 @quiz num
 prompt: Costs are uniformly distributed on $[0, c_{\max}]$ and each person values coverage at $(1+\theta)$ times her expected cost, with $\theta = 0.5$. Insurance is sold at one premium equal to the average cost of the buyers. What fraction of the population is insured in equilibrium? Give the answer as a decimal.
