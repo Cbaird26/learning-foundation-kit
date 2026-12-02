@@ -46,11 +46,11 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
-| C8 | Mathematical methods for economists | Claude | Codex | not started |
-| C9 | Game theory | Claude | Codex | not started |
-| C10 | Econometrics I: regression analysis | Claude | Codex | not started |
-| C12 | Econometrics II: panel data, time series and forecasting | Claude | Codex | not started |
-| C14 | Industrial organization | Claude | Codex | not started |
+| C8 | Mathematical methods for economists | Claude | Codex | being written (Dec 2) |
+| C9 | Game theory | Claude | Codex | being written (Dec 2) |
+| C10 | Econometrics I: regression analysis | Claude | Codex | being written (Dec 2) |
+| C12 | Econometrics II: panel data, time series and forecasting | Claude | Codex | being written (Dec 2) |
+| C14 | Industrial organization | Claude | Codex | being written (Dec 2) |
 | C15 | Labor economics | Claude | Grok | not started |
 | C16 | Public economics | Claude | Grok | not started |
 | C17 | International trade | Claude | Grok | not started |
@@ -59,11 +59,11 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 | C20 | Behavioral and experimental economics | Claude | Grok | not started |
 | C21 | Environmental and natural resource economics | Claude | Grok | not started |
 | C22 | Health economics | Claude | Grok | not started |
-| P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | Claude | Codex | not started |
+| P1 | Microeconomic theory I: choice, consumers, producers and general equilibrium | Claude | Codex | being written (Dec 2) |
 | P2 | Microeconomic theory II: uncertainty, games, information and mechanism design | Claude | Codex | not started |
-| P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | Claude | Codex | not started |
+| P3 | Macroeconomic theory I: dynamic programming, growth and business cycles | Claude | Codex | being written (Dec 2) |
 | P4 | Macroeconomic theory II: money, frictions and heterogeneity | Claude | Codex | not started |
-| P5 | Econometric theory I: estimation, asymptotics and least squares | Claude | Codex | not started |
+| P5 | Econometric theory I: estimation, asymptotics and least squares | Claude | Codex | being written (Dec 2) |
 | P6 | Econometric theory II: instruments, GMM, likelihood, panel data and time series | Claude | Codex | not started |
 | P7 | Research apprenticeship and qualifying exams | Claude | Grok | not started |
 
