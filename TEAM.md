@@ -76,22 +76,22 @@ The owner chose on Dec 3 that Claude writes all 22 new courses and that Codex an
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
 | H16 | Electricity and electronics: circuits, sensors and microcontrollers | Claude | Grok | not started |
-| C14 | Circuit analysis I: DC circuits and transients | Claude | Codex | not started |
-| C15 | Circuit analysis II: AC circuits, power and frequency response | Claude | Codex | not started |
-| C16 | Digital logic design | Claude | Codex | not started |
-| C17 | Signals and systems | Claude | Codex | not started |
-| C18 | Electronics I: semiconductor devices and amplifiers | Claude | Codex | not started |
-| C19 | Electronics II: analog integrated circuits and feedback | Claude | Codex | not started |
-| C20 | Engineering electromagnetics and transmission lines | Claude | Grok | not started |
-| C21 | Embedded systems and microcontrollers | Claude | Codex | not started |
+| C14 | Circuit analysis I: DC circuits and transients | Claude | Codex | writing |
+| C15 | Circuit analysis II: AC circuits, power and frequency response | Claude | Codex | writing |
+| C16 | Digital logic design | Claude | Codex | writing |
+| C17 | Signals and systems | Claude | Codex | writing |
+| C18 | Electronics I: semiconductor devices and amplifiers | Claude | Codex | writing |
+| C19 | Electronics II: analog integrated circuits and feedback | Claude | Codex | writing |
+| C20 | Engineering electromagnetics and transmission lines | Claude | Grok | writing |
+| C21 | Embedded systems and microcontrollers | Claude | Codex | writing |
 | C22 | Electrical measurements and instrumentation laboratory | Claude | Grok | not started |
-| C23 | Control systems | Claude | Codex | not started |
-| C24 | Communication systems | Claude | Codex | not started |
-| C25 | Electric machines and power electronics | Claude | Grok | not started |
+| C23 | Control systems | Claude | Codex | writing |
+| C24 | Communication systems | Claude | Codex | writing |
+| C25 | Electric machines and power electronics | Claude | Grok | writing |
 | C26 | Engineering economics, ethics and professional practice | Claude | Grok | not started |
 | C27 | Senior design project (capstone) | Claude | Grok | not started |
 | C28 | Digital signal processing | Claude | Codex | not started |
-| C29 | Power systems analysis | Claude | Codex | not started |
+| C29 | Power systems analysis | Claude | Codex | writing |
 | P1 | FE Electrical and Computer exam review | Claude | Grok | not started |
 | P2 | PE Electrical Power exam review | Claude | Grok | not started |
 | P3 | PE Electronics, Controls and Communications exam review | Claude | Grok | not started |
