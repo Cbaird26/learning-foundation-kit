@@ -18,15 +18,18 @@ readings), auto-graded practice, quizzes, a project, a cumulative exam, mastery 
 | Hub | https://cbaird26.github.io/learning-foundation/ | `learning-foundation` | | reads all below |
 | AI and machine learning | https://cbaird26.github.io/ai-learning-foundation/ | `ai-learning-foundation` | 66 | `alf` |
 | Coding | https://cbaird26.github.io/coding-learning-foundation/ | `coding-learning-foundation` | 63 | `clf` |
+| Economics | https://cbaird26.github.io/learning-foundation/economics/ | `learning-foundation` (folder `economics/`) | 66 | `econlf` |
 | Finance | https://cbaird26.github.io/finance-learning-foundation/ | `finance-learning-foundation` | 63 | `flf` |
 | Law | https://cbaird26.github.io/law-school-learning-foundation/ | `law-school-learning-foundation` | 67 | `lsl` |
+| Mathematics | https://cbaird26.github.io/learning-foundation/mathematics/ | `learning-foundation` (folder `mathematics/`) | 64 | `mathlf` |
 | Medicine | https://cbaird26.github.io/med-school-learning-foundation/ | `med-school-learning-foundation` | 74 | `msl` |
 | Metaphysics | https://cbaird26.github.io/metaphysics-learning-foundation/ | `metaphysics-learning-foundation` | 63 | `mlf` |
 | Neuroscience and cognitive science | https://cbaird26.github.io/neuroscience-learning-foundation/ | `neuroscience-learning-foundation` | 70 | `nlf` |
 | Theoretical physics | https://cbaird26.github.io/toe-learning-foundation/ | `toe-learning-foundation` | 39 | `toe` |
 
 All repos are under the GitHub account `Cbaird26`. This repo (`learning-foundation-kit`) holds the **sources** for every
-school and the tools to build new ones; the school repos hold only the built page.
+school and the tools to build new ones; the school repos hold only the built page (Mathematics and Economics live as
+folders of the hub repo, because new repos could not be created from the session; either can move to its own repo later).
 
 ## Ground rules (do not break these)
 

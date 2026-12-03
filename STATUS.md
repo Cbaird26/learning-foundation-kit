@@ -4,9 +4,10 @@ Last updated: 2026-12-02
 
 ## Live
 
-Nine schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
-The newest is the Mathematics Learning Foundation, live at https://cbaird26.github.io/learning-foundation/mathematics/
-(a folder of the hub repository `learning-foundation`) and listed on the hub.
+Ten schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
+The newest is the Economics Learning Foundation, live at https://cbaird26.github.io/learning-foundation/economics/
+(a folder of the hub repository `learning-foundation`, like Mathematics) and listed on the hub. The Mathematics page
+was republished on Dec 2 with its method page's fairness paragraph corrected.
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -168,7 +169,7 @@ checkout lives elsewhere.
 | P7 | Research apprenticeship and qualifying exams | 13/13 | yes | yes |
 <!-- /course-table -->
 
-## In progress: Economics Learning Foundation (`schools/econ`)
+## Done: Economics Learning Foundation (`schools/econ`)
 
 Economics from kindergarten to PhD qualifying exams, with Python in the page for data and models (owner's choices,
 Dec 2: "Yes, for data and models" and "Claude writes all"; Codex and Grok give second-opinion reviews by pull request).
@@ -187,8 +188,8 @@ intermediate macroeconomics, money and banking from the Finance school (C6, C7);
 | 4. Independent review of each course | internal review done for all 20 (Dec 2); second-opinion reviews by Codex and Grok welcome (see TEAM.md) |
 | 5. Integrate and build | done Dec 2: all 66 courses validate and build into one page (17.2 MB, 283 runnable code blocks) |
 | 6. Test the page | done Dec 2: every page of all 66 courses on desktop and phone (no errors), interaction test, all 66 finals at 100 percent with the answer key, privacy scan clean |
-| 7. Publish (owner's yes first) | waiting for the owner's yes |
-| 8. Add to the hub | not started |
+| 7. Publish (owner's yes first) | done Dec 2 (owner's choice: a folder of the hub repo, like Mathematics): https://cbaird26.github.io/learning-foundation/economics/ |
+| 8. Add to the hub | done Dec 2 (key `econlf`, color `econ`, glyph `supply`, 66 courses) |
 
 How to continue step 3: for each course without 13 files, write it exactly as `schools/econ/toolkit/BRIEF.md` says,
 using `schools/econ/toolkit/courses/<CODE>.json` and the example `schools/econ/toolkit/example_econ_lesson.txt`,
@@ -228,7 +229,7 @@ if your checkout lives elsewhere.
 1. AI and machine learning (done, live)
 2. Neuroscience and cognitive science (to neuroscience PhD prep) (done, live)
 3. Mathematics (to math PhD qualifying exams) (done, live)
-4. Economics (to economics PhD prep) (in progress)
+4. Economics (to economics PhD prep) (done, live)
 5. Electrical and computer engineering (to the FE and PE exams)
 6. Nursing (to the NCLEX-RN)
 7. Accounting (to the CPA exam)
@@ -367,3 +368,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics P6 written (0 errors); internal review running (the last of the 20)
 - 2026-12-02: Economics P6 reviewed internally (16 fixes); all 20 new courses written and reviewed internally. Next: integrate, build and test all 66 courses
 - 2026-12-02: Economics built and tested (all 66 courses); waiting for the owner's yes to publish
+- 2026-12-02: Economics published (owner's yes) at https://cbaird26.github.io/learning-foundation/economics/ and listed on the hub (ten schools); Mathematics republished with the corrected method page (owner's yes). Both checked live in a browser. Codex and Grok second-opinion reviews of the 20 new Economics courses are welcome by pull request (see TEAM.md). Next in the queue: 5. Electrical and computer engineering
