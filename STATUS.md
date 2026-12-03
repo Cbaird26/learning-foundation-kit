@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 ## Live
 
@@ -224,13 +224,73 @@ if your checkout lives elsewhere.
 | P7 | Research apprenticeship and qualifying exams | 13/13 | yes | yes |
 <!-- /econ-course-table -->
 
+## In progress: Electrical and Computer Engineering Learning Foundation (`schools/ece`)
+
+Electrical and computer engineering from kindergarten to the NCEES FE exam and the three PE Electrical and Computer
+exams, with Python in the page for circuits and signals (owner's choices, Dec 3: "Yes, for circuits and signals",
+"FE plus all three PE exams" and "Claude writes all"; Codex and Grok give second-opinion reviews by pull request).
+73 courses in five stages: K–12 from the Coding school (K1–K11, J1–J10, H1–H15) plus a new high-school course in
+electricity and electronics (H16); calculus II, multivariable calculus, linear algebra, differential equations and
+probability from the Mathematics school (C1–C5); calculus-based physics I and II from the physics pathway (C6, C7);
+programming, discrete mathematics, data structures, computer organization, C, networks, operating systems and
+security from the Coding school (C8–C13, C30, C31); and 22 new courses (H16, C14–C29, P1–P5). Storage prefix `ecelf`;
+site file `electrical-engineering-learning-foundation.html`. Every hands-on activity is low voltage (batteries or a
+listed adapter at 12 volts or less) or simulated; codes and standards are described, never reproduced.
+
+| Step | State |
+| --- | --- |
+| 1. Curriculum (`schools/ece/work/curriculum.py`) and course files | done (Dec 3); the 51 reused courses revalidated with this school's validator |
+| 2. Brief, review template, validated example lesson (`example_ece_lesson.txt`), rebranded app | done (Dec 3) |
+| 3. Write the 22 new courses (Claude writes all; see TEAM.md) | in progress |
+| 4. Independent review of each course | not started |
+| 5. Integrate and build | not started |
+| 6. Test the page | not started |
+| 7. Publish (owner's yes first) | not started |
+| 8. Add to the hub | not started |
+
+How to continue step 3: for each course without 13 files, write it exactly as `schools/ece/toolkit/BRIEF.md` says,
+using `schools/ece/toolkit/courses/<CODE>.json` and the example `schools/ece/toolkit/example_ece_lesson.txt`, then
+run `python3 schools/ece/toolkit/validate.py <CODE>` until it reports 0 errors, then
+`python3 schools/ece/toolkit/retype_check.py <CODE>`. `schools/ece/work/WRITERS.md` has the writer prompt,
+per-course notes and the log. Step 4 uses `schools/ece/toolkit/REVIEW.md`; record each review in
+`schools/ece/work/review_log.txt`. Paths in the toolkit point at `/home/claude/ece`; run `python3 tools/relocate.py`
+if your checkout lives elsewhere. The validator's browser check needs `build/pyworker.js`: build it first with
+`python3 schools/ece/scripts/pyworker.py`.
+
+<!-- ece-course-table -->
+| Course | Title | Files | Validates | Reviewed |
+| --- | --- | --- | --- | --- |
+| H16 | Electricity and electronics: circuits, sensors and microcontrollers | 0/13 | no | no |
+| C14 | Circuit analysis I: DC circuits and transients | 0/13 | no | no |
+| C15 | Circuit analysis II: AC circuits, power and frequency response | 0/13 | no | no |
+| C16 | Digital logic design | 0/13 | no | no |
+| C17 | Signals and systems | 0/13 | no | no |
+| C18 | Electronics I: semiconductor devices and amplifiers | 0/13 | no | no |
+| C19 | Electronics II: analog integrated circuits and feedback | 0/13 | no | no |
+| C20 | Engineering electromagnetics and transmission lines | 0/13 | no | no |
+| C21 | Embedded systems and microcontrollers | 0/13 | no | no |
+| C22 | Electrical measurements and instrumentation laboratory | 0/13 | no | no |
+| C23 | Control systems | 0/13 | no | no |
+| C24 | Communication systems | 0/13 | no | no |
+| C25 | Electric machines and power electronics | 0/13 | no | no |
+| C26 | Engineering economics, ethics and professional practice | 0/13 | no | no |
+| C27 | Senior design project (capstone) | 0/13 | no | no |
+| C28 | Digital signal processing | 0/13 | no | no |
+| C29 | Power systems analysis | 0/13 | no | no |
+| P1 | FE Electrical and Computer exam review | 0/13 | no | no |
+| P2 | PE Electrical Power exam review | 0/13 | no | no |
+| P3 | PE Electronics, Controls and Communications exam review | 0/13 | no | no |
+| P4 | PE Computer Engineering exam review | 0/13 | no | no |
+| P5 | Electrical codes, standards and safety | 0/13 | no | no |
+<!-- /ece-course-table -->
+
 ## Queue of future schools (one at a time, in this order)
 
 1. AI and machine learning (done, live)
 2. Neuroscience and cognitive science (to neuroscience PhD prep) (done, live)
 3. Mathematics (to math PhD qualifying exams) (done, live)
 4. Economics (to economics PhD prep) (done, live)
-5. Electrical and computer engineering (to the FE and PE exams)
+5. Electrical and computer engineering (to the FE and PE exams) (in progress)
 6. Nursing (to the NCLEX-RN)
 7. Accounting (to the CPA exam)
 8. Psychology (to licensure via the EPPP, or a research PhD)
@@ -369,3 +429,4 @@ if your checkout lives elsewhere.
 - 2026-12-02: Economics P6 reviewed internally (16 fixes); all 20 new courses written and reviewed internally. Next: integrate, build and test all 66 courses
 - 2026-12-02: Economics built and tested (all 66 courses); waiting for the owner's yes to publish
 - 2026-12-02: Economics published (owner's yes) at https://cbaird26.github.io/learning-foundation/economics/ and listed on the hub (ten schools); Mathematics republished with the corrected method page (owner's yes). Both checked live in a browser. Codex and Grok second-opinion reviews of the 20 new Economics courses are welcome by pull request (see TEAM.md). Next in the queue: 5. Electrical and computer engineering
+- 2026-12-03: Started Electrical and computer engineering (owner: Python for circuits and signals; FE plus all three PE exams; Claude writes all). Designed: 73 courses (51 reused and revalidated, 22 new), brief with low-voltage safety rules and rules for codes and exam facts, review template, validated example lesson, rebranded app (`ecelf`). Next: write the 22 new courses.

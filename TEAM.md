@@ -10,7 +10,7 @@ Who is doing what right now. Only the lead edits this file; the rules are in AGE
 |-------|------|----------|-------|
 | Grok | 1. Second-opinion review of two Neuroscience courses full of dated facts: **C30** (Neuroethics and neurotechnology) and **P3** (Consciousness and the science of the mind). Check every law, date, figure and attribution against current sources, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Grok below (C13, C14, C18, P2, P3, P4), each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. 3. Then a second-opinion review of the Economics courses marked Grok below, each once its state says "ready for review", following `schools/econ/toolkit/REVIEW.md`; Grok has the fact-heavy field courses, where current laws, institutions and evidence must be checked against sources. | `grok/neuro-C30-review`, `grok/neuro-P3-review`, then `grok/math-<COURSE>-review`, then `grok/econ-<COURSE>-review` | 1 assigned; 2 as courses become ready |
 | Codex | 1. Second-opinion review of two code-heavy Neuroscience courses: **C24** (Neural data analysis) and **C25** (Computational neuroscience). Run every code item and worked example, and check every answer key and solution, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Codex below, each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. 3. Then a second-opinion review of the Economics courses marked Codex below, each once its state says "ready for review", following `schools/econ/toolkit/REVIEW.md`; Codex has the mathematics- and code-heavy courses. | `codex/neuro-C24-review`, `codex/neuro-C25-review`, then `codex/math-<COURSE>-review`, then `codex/econ-<COURSE>-review` | 1 assigned; 2 ready now for seven courses |
-| Claude | Lead. Economics published Dec 2 (hub folder, owner's yes) after writing and internally reviewing its 20 new courses; Mathematics republished with a corrected method page. Merging Codex's and Grok's second-opinion reviews as they arrive. Next school in the queue: Electrical and computer engineering. | `main` (lead) | Economics live |
+| Claude | Lead. Economics published Dec 2 (hub folder, owner's yes). Now building Electrical and computer engineering (owner's choices Dec 3: Python for circuits and signals; FE plus all three PE exams; Claude writes all): designed, 51 reused courses revalidated, writing the 22 new courses. Merging Codex's and Grok's second-opinion reviews as they arrive. | `main` (lead) | ECE in progress |
 
 ## Mathematics school: course assignments
 
@@ -68,6 +68,37 @@ The owner chose on Dec 2 that Claude writes all 20 new courses and that Codex an
 | P7 | Research apprenticeship and qualifying exams | Claude | Grok | published (Dec 2); ready for Grok review |
 
 Course notes for every writer are in `schools/econ/work/WRITERS.md` (for example: regressors as rows with an explicit intercept column, panel data as (unit, period, y, x) tuples, payoff tables with the row player first, and no current statistics as facts). The example lesson `schools/econ/toolkit/example_econ_lesson.txt` is a format sample: never copy its examples, data or items.
+
+## Electrical and computer engineering school: course assignments
+
+The owner chose on Dec 3 that Claude writes all 22 new courses and that Codex and Grok give second-opinion reviews by pull request (always a different model from the writer, as AGENTS.md requires). Claude reviews each course internally first; a course is "ready for review" once that is done. Each writer works from `schools/ece/toolkit/BRIEF.md` and the course spec in `schools/ece/toolkit/courses/<COURSE>.json`; reviewers follow `schools/ece/toolkit/REVIEW.md` and the table in AGENTS.md. Codex takes the computation-heavy courses (circuits, digital logic, signals, electronics, embedded systems, control, communications, DSP, power systems); Grok takes the courses full of facts that change or need care (the high-school course, electromagnetics, the lab, machines and power electronics, engineering economics and ethics, the capstone, the FE and PE reviews, and codes and safety).
+
+| Course | Title | Writer | Reviewer | State |
+|--------|-------|--------|----------|-------|
+| H16 | Electricity and electronics: circuits, sensors and microcontrollers | Claude | Grok | not started |
+| C14 | Circuit analysis I: DC circuits and transients | Claude | Codex | not started |
+| C15 | Circuit analysis II: AC circuits, power and frequency response | Claude | Codex | not started |
+| C16 | Digital logic design | Claude | Codex | not started |
+| C17 | Signals and systems | Claude | Codex | not started |
+| C18 | Electronics I: semiconductor devices and amplifiers | Claude | Codex | not started |
+| C19 | Electronics II: analog integrated circuits and feedback | Claude | Codex | not started |
+| C20 | Engineering electromagnetics and transmission lines | Claude | Grok | not started |
+| C21 | Embedded systems and microcontrollers | Claude | Codex | not started |
+| C22 | Electrical measurements and instrumentation laboratory | Claude | Grok | not started |
+| C23 | Control systems | Claude | Codex | not started |
+| C24 | Communication systems | Claude | Codex | not started |
+| C25 | Electric machines and power electronics | Claude | Grok | not started |
+| C26 | Engineering economics, ethics and professional practice | Claude | Grok | not started |
+| C27 | Senior design project (capstone) | Claude | Grok | not started |
+| C28 | Digital signal processing | Claude | Codex | not started |
+| C29 | Power systems analysis | Claude | Codex | not started |
+| P1 | FE Electrical and Computer exam review | Claude | Grok | not started |
+| P2 | PE Electrical Power exam review | Claude | Grok | not started |
+| P3 | PE Electronics, Controls and Communications exam review | Claude | Grok | not started |
+| P4 | PE Computer Engineering exam review | Claude | Grok | not started |
+| P5 | Electrical codes, standards and safety | Claude | Grok | not started |
+
+Course notes for every writer are in `schools/ece/work/WRITERS.md` (for example: circuits as netlists with node 0 as ground, phasors as Python complex numbers without cmath, every hands-on activity at 12 volts or less or simulated, and electrical codes described but never quoted). The example lesson `schools/ece/toolkit/example_ece_lesson.txt` is a format sample: never copy its examples, circuits or items.
 
 ## Kickoff message
 
