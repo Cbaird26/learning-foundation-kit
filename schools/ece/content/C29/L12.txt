@@ -1,0 +1,184 @@
+@lesson
+title: Stability and economic dispatch
+summary: Analyze the transient stability of a single machine with the swing equation and the equal-area criterion, and dispatch generating units at equal incremental cost.
+objective: Write the swing equation in per-unit form and use it to find the initial acceleration of a rotor.
+objective: Apply the equal-area criterion to find the critical clearing angle and critical clearing time of a machine connected to an infinite bus.
+objective: Solve a two-unit economic dispatch by equal incremental cost and explain how generator limits change the solution.
+objective: Write Python that dispatches several units with output limits.
+reading: NPTEL Power System Analysis (A. K. Sinha, IIT Kharagpur): the lectures on power system stability (the swing equation and the equal-area criterion) and on economic load dispatch.
+@article
+A fault on a line near a power plant removes the electrical load from the generator for a few cycles. The turbine keeps pushing, so the rotor speeds up and its angle swings away from the grid. If the fault is cleared quickly enough, the rotor swings back; if not, it loses synchronism. This is **transient stability**. Separately, the operator must also decide how much each plant produces to meet demand at the least cost, the **economic dispatch**. Both are optimization-and-dynamics problems on top of the network models of earlier lessons.
+
+### The swing equation
+
+Assumptions (the **classical model**): a single synchronous machine with a constant internal emf $E$ behind a constant reactance, connected through a network of constant reactance to an **infinite bus** (a bus of fixed voltage $V$ and frequency); the mechanical input power $P_m$ is constant; damping is neglected. Newton's law for rotation, in per-unit on the machine rating, gives the **swing equation**
+$$\frac{2H}{\omega_s}\frac{d^2\delta}{dt^2} = P_m - P_e,$$
+where $\delta$ is the rotor angle (rad) relative to a synchronously rotating reference, $H$ is the inertia constant (stored kinetic energy at rated speed per MVA rating, in MJ/MVA or seconds), and $\omega_s = 2\pi f$ is the synchronous speed in electrical rad/s (not $f$ itself: a common slip is $\omega_s = 60$). The electrical power delivered to the infinite bus is
+$$P_e = P_{\max}\sin\delta,\qquad P_{\max} = \frac{EV}{X}.$$
+In steady state $P_e = P_m$, so the initial angle is $\delta_0 = \arcsin(P_m/P_{\max})$.
+
+If a three-phase fault at the machine terminals makes $P_e = 0$, the rotor accelerates uniformly at $\alpha = \omega_sP_m/(2H)$, so $\delta(t) = \delta_0 + \tfrac12\alpha t^2$ until the fault is cleared.
+
+### The equal-area criterion
+
+Multiply the swing equation by $d\delta/dt$ and integrate: the rotor's kinetic energy changes by the area between $P_m$ and $P_e$ in the plot of power against angle. The rotor stops accelerating (its speed is back to synchronous) when the **accelerating area** equals the **decelerating area**:
+$$\int_{\delta_0}^{\delta_c}(P_m - P_e^{\text{fault}})\,d\delta = \int_{\delta_c}^{\delta_{\max}}(P_e^{\text{post}} - P_m)\,d\delta.$$
+Here $\delta_c$ is the angle at which the fault is cleared and $\delta_{\max}$ is where the swing turns around. The largest allowed swing is $\delta_{\max} = \pi - \delta_0$ for $P_e^{\text{post}} = P_{\max}\sin\delta$ (beyond that angle the electrical power falls below $P_m$ again and the rotor accelerates away). For a fault with $P_e = 0$ during the fault and the same $P_{\max}$ after it, the **critical clearing angle** is
+$$\cos\delta_{cr} = \frac{P_m}{P_{\max}}(\pi - 2\delta_0) - \cos\delta_0,$$
+which you derive in the quiz. The **critical clearing time** follows from $\delta(t) = \delta_0 + \tfrac12\alpha t^2$:
+$$t_{cr} = \sqrt{\frac{4H(\delta_{cr} - \delta_0)}{\omega_sP_m}}.$$
+Clearing faster than $t_{cr}$ keeps the machine stable (within the model); clearing slower does not.
+
+```python
+import math
+
+
+def critical_angle(pm, pmax):
+    """Critical clearing angle (rad) for Pe = 0 during the fault."""
+    d0 = math.asin(pm / pmax)
+    return math.acos(pm / pmax * (math.pi - 2 * d0) - math.cos(d0))
+
+
+print(round(math.degrees(critical_angle(0.5, 1.0)), 2))
+```
+
+This prints `79.56`: for $P_m/P_{\max} = 0.5$ the machine, initially at $30^\circ$, can be left accelerating until $\delta = 79.6^\circ$.
+
+### Economic dispatch
+
+Each unit $i$ has a fuel cost $C_i(P_i)$ in dollars per hour. The cost curves here are quadratic, $C_i = a_i + b_iP_i + c_iP_i^2$, with illustrative coefficients. To meet a demand $P_D$ at least cost, minimize $\sum C_i$ subject to $\sum P_i = P_D$. Introduce a Lagrange multiplier $\lambda$ for the constraint: at the optimum the **incremental costs are equal**,
+$$\frac{dC_i}{dP_i} = b_i + 2c_iP_i = \lambda\quad\text{for every unit not at a limit},$$
+so each unit's output is $P_i = (\lambda - b_i)/(2c_i)$, and $\lambda$ is found from $\sum P_i = P_D$ (ignoring transmission losses). If a unit's formula output exceeds its maximum (or falls below its minimum), it is held at that limit and $\lambda$ is found from the remaining units. The multiplier $\lambda$ is the cost of one more megawatt-hour of demand. Real systems also include transmission losses and many other constraints (ramp rates, unit commitment), which this lesson ignores.
+
+### Checks
+
+For a swing calculation, check that the clearing angle is between $\delta_0$ and $\delta_{\max}$ and simulate the swing numerically when you can: it must stay below $\delta_{\max}$ for a clearing time shorter than $t_{cr}$ and go beyond it for a longer one. For a dispatch, check that the outputs sum to demand and respect limits and that the incremental costs of unlimited units match.
+
+@example
+title: Critical clearing angle and time
+problem: A generator with $H = 5\ \text{s}$ delivers $P_m = 0.8\ \text{pu}$ to an infinite bus through a network with $P_{\max} = 2.0\ \text{pu}$ (before and after the fault) at 60 Hz. A three-phase fault at the machine's terminals makes $P_e = 0$ until it is cleared. Find the initial angle, the initial acceleration, the critical clearing angle and the critical clearing time.
+step: Initial angle: $\delta_0 = \arcsin(0.8/2.0) = \arcsin0.4 = 23.58^\circ = 0.4115\ \text{rad}$. The limit of the swing is $\delta_{\max} = 180^\circ - 23.58^\circ = 156.42^\circ$.
+step: Acceleration during the fault: $\omega_s = 2\pi(60) = 376.99\ \text{rad/s}$, so $\alpha = \omega_sP_m/(2H) = 376.99(0.8)/10 = 30.16\ \text{rad/s}^2$.
+step: Critical angle: $\cos\delta_{cr} = 0.4(\pi - 0.8230) - \cos(0.4115) = 0.4(2.3186) - 0.9165 = 0.0109$, so $\delta_{cr} = 89.37^\circ = 1.5599\ \text{rad}$.
+step: Critical time: $t_{cr} = \sqrt{4(5)(1.5599 - 0.4115)/(376.99\times0.8)} = \sqrt{0.07616} = 0.276\ \text{s}$, about 16.6 cycles.
+step: Check by simulation: integrating the swing equation with a time step of 20 $\mu$s, a fault cleared at $0.98t_{cr}$ gives a peak angle of $137.9^\circ$ and at $0.995t_{cr}$ a peak of $147.2^\circ$, both below $156.4^\circ$ (stable); a fault cleared at $1.005t_{cr}$ swings through $180^\circ$ and keeps accelerating (unstable).
+answer: $\delta_0 = 23.58^\circ$, $\alpha = 30.16\ \text{rad/s}^2$, $\delta_{cr} \approx 89.4^\circ$, $t_{cr} \approx 0.276\ \text{s}$.
+
+@example
+title: Dispatching two units at equal incremental cost
+problem: Two units have illustrative cost curves $C_1 = 500 + 5.3P_1 + 0.004P_1^2$ and $C_2 = 400 + 5.5P_2 + 0.006P_2^2$ (dollars per hour, $P$ in MW). Find the dispatch for a demand of 600 MW, ignoring losses and limits, and compare the cost with an equal split.
+step: Incremental costs: $dC_1/dP_1 = 5.3 + 0.008P_1$ and $dC_2/dP_2 = 5.5 + 0.012P_2$. Setting each equal to $\lambda$: $P_1 = (\lambda - 5.3)/0.008$ and $P_2 = (\lambda - 5.5)/0.012$.
+step: Demand: $P_1 + P_2 = 600$, so $\lambda\left(\dfrac{1}{0.008} + \dfrac{1}{0.012}\right) = 600 + \dfrac{5.3}{0.008} + \dfrac{5.5}{0.012}$, i.e. $208.33\lambda = 600 + 662.5 + 458.33 = 1720.83$ and $\lambda = 8.26\ \text{\$/MWh}$.
+step: Outputs: $P_1 = (8.26 - 5.3)/0.008 = 370\ \text{MW}$ and $P_2 = (8.26 - 5.5)/0.012 = 230\ \text{MW}$, which sum to 600 MW.
+step: Cost: $C_1(370) = 500 + 1961 + 547.6 = 3008.6$ and $C_2(230) = 400 + 1265 + 317.4 = 1982.4$, a total of \$4991 per hour. An equal split of 300 MW each costs \$5040 per hour, so the dispatch saves \$49 per hour.
+answer: $\lambda = 8.26\ \text{\$/MWh}$, $P_1 = 370\ \text{MW}$, $P_2 = 230\ \text{MW}$, cost \$4991 per hour (\$49 per hour cheaper than an equal split).
+
+@mistakes
+- Using $f$ where $\omega_s$ belongs in the swing equation: $\omega_s = 2\pi f$ in rad/s.
+- Using degrees for $\delta$ in $\delta(t) = \delta_0 + \tfrac12\alpha t^2$ or in the clearing-angle formula: the formulas need radians (convert at the end).
+- Equalizing the total costs or the outputs instead of the incremental costs $dC_i/dP_i$.
+- Applying the equal-incremental-cost result to a unit that is at a limit: such a unit is fixed at its limit, and its incremental cost differs from $\lambda$.
+
+@practice num
+prompt: A machine delivers $P_m = 0.9\ \text{pu}$ to an infinite bus through a network with $P_{\max} = 1.8\ \text{pu}$. Find the initial rotor angle $\delta_0$ in degrees.
+answer: 30
+unit: °
+tol: 0.01
+check: math.degrees(math.asin(0.9 / 1.8))
+hint: $P_m = P_{\max}\sin\delta_0$.
+solution: $\sin\delta_0 = 0.9/1.8 = 0.5$, so $\delta_0 = 30^\circ$.
+
+@practice num
+prompt: A 50 Hz machine has $H = 4\ \text{s}$ and a mechanical input of $P_m = 0.7\ \text{pu}$. Immediately after the electrical output drops to zero, find the rotor angular acceleration $d^2\delta/dt^2$ in rad/s$^2$, to two decimal places.
+answer: 27.49
+unit: rad/s²
+tol: 0.01
+check: 2 * pi * 50 * 0.7 / (2 * 4)
+hint: $\dfrac{2H}{\omega_s}\ddot\delta = P_m - P_e$ with $\omega_s = 2\pi f$.
+solution: $\omega_s = 2\pi(50) = 314.16\ \text{rad/s}$, so $\ddot\delta = \omega_sP_m/(2H) = 314.16(0.7)/8 = 27.49\ \text{rad/s}^2$.
+
+@practice num
+prompt: Two units have illustrative cost curves $C_1 = 8P_1 + 0.01P_1^2$ and $C_2 = 7P_2 + 0.015P_2^2$ (dollars per hour, $P$ in MW). Ignoring limits and losses, find the output of unit 1 in megawatts for a demand of 300 MW, to the nearest megawatt.
+answer: 160
+unit: MW
+tol: 0.1
+check: ((300 + 8 / 0.02 + 7 / 0.03) / (1 / 0.02 + 1 / 0.03) - 8) / 0.02
+hint: Equal incremental cost: $8 + 0.02P_1 = 7 + 0.03P_2 = \lambda$, with $P_1 + P_2 = 300$.
+solution: $P_1 = (\lambda - 8)/0.02$ and $P_2 = (\lambda - 7)/0.03$. Then $\lambda(50 + 33.33) = 300 + 400 + 233.33$, so $\lambda = 11.2\ \text{\$/MWh}$, $P_1 = 160\ \text{MW}$ and $P_2 = 140\ \text{MW}$.
+
+@practice mc
+prompt: Using the equal-area criterion for a machine on an infinite bus, after a fault is cleared the decelerating area is smaller than the accelerating area, even when the rotor reaches the angle $\delta_{\max} = \pi - \delta_0$. What does the criterion predict?
+choice*: The machine loses synchronism, because the rotor still has excess kinetic energy at $\delta_{\max}$.
+choice: The machine is stable, because the rotor angle stops increasing at $\delta_{\max}$.
+choice: The machine is stable, because the system returns to the steady-state angle $\delta_0$.
+choice: The result depends on the sign of the damping, which the criterion includes.
+hint: Beyond $\delta_{\max}$ the electrical power is below the mechanical power again.
+solution: If the decelerating area available up to $\delta_{\max}$ is smaller than the accelerating area, the rotor still has speed above synchronous at $\delta_{\max}$, and beyond that angle $P_e < P_m$ so it accelerates again: it loses synchronism. The criterion neglects damping.
+
+@practice code
+prompt: Write `dispatch(units, demand)` for units with quadratic costs. Each unit is a tuple `(b, c, p_min, p_max)` for the cost $C = a + bP + cP^2$ (the constant $a$ does not matter). Return the list of unit outputs in MW that meet `demand` at the least cost, with every output between its limits: each output is $P_i = \min(p_{\max}, \max(p_{\min}, (\lambda - b_i)/(2c_i)))$, and $\lambda$ is found by bisection (100 steps on $0 \le \lambda \le 1000$) so that the outputs sum to `demand`. Assume that the demand lies between the sum of the minimum and the sum of the maximum outputs.
+starter:
+```python
+def dispatch(units, demand):
+    pass
+```
+tests:
+```python
+p = dispatch([(5.3, 0.004, 50, 400), (5.5, 0.006, 50, 350)], 600)
+assert abs(p[0] - 370) < 1e-6 and abs(p[1] - 230) < 1e-6
+p = dispatch([(8.0, 0.01, 100, 200), (7.0, 0.015, 50, 300), (7.5, 0.02, 40, 250)], 500)
+assert abs(p[0] - 200) < 1e-6
+assert abs(p[1] - 178.57142857142858) < 1e-5 and abs(p[2] - 121.42857142857144) < 1e-5
+p = dispatch([(8, 0.01, 10, 500), (7, 0.015, 10, 500)], 400)
+assert abs(p[0] - 220) < 1e-6 and abs(p[1] - 180) < 1e-6
+p = dispatch([(8, 0.01, 60, 500), (7, 0.015, 50, 500)], 110)
+assert abs(p[0] - 60) < 1e-6 and abs(p[1] - 50) < 1e-6
+assert abs(sum(dispatch([(6, 0.02, 0, 300), (6.5, 0.01, 0, 300)], 280)) - 280) < 1e-6
+```
+model:
+```python
+def dispatch(units, demand):
+    """Least-cost outputs (MW) for quadratic units with output limits."""
+    def outputs(lam):
+        return [min(hi, max(lo, (lam - b) / (2 * c))) for b, c, lo, hi in units]
+
+    lo_l, hi_l = 0.0, 1000.0
+    for _ in range(100):
+        mid = (lo_l + hi_l) / 2
+        if sum(outputs(mid)) < demand:
+            lo_l = mid
+        else:
+            hi_l = mid
+    return outputs((lo_l + hi_l) / 2)
+```
+hint: The total output rises with $\lambda$, so bisect on $\lambda$ until the total reaches the demand.
+hint: Clamp each unit's output between its limits inside the function that computes the total.
+solution: For a trial $\lambda$ each unit's output is its unconstrained value clamped to its limits; the sum is monotonic in $\lambda$, so bisection finds the $\lambda$ at which it equals the demand. A unit that hits a limit stays there while the others share the rest at equal incremental cost. The tests include a unit at its maximum, a case where both units sit at their minima, and a case without limits that matches the closed-form result.
+
+@quiz num
+prompt: A machine delivers $P_m = 0.6\ \text{pu}$ to an infinite bus through a network with $P_{\max} = 1.8\ \text{pu}$ before and after a fault, and $P_e = 0$ during the fault. Find the critical clearing angle in degrees, to one decimal place.
+answer: 97.0
+unit: °
+tol: 0.1
+check: math.degrees(math.acos((0.6 / 1.8) * (math.pi - 2 * math.asin(0.6 / 1.8)) - math.cos(math.asin(0.6 / 1.8))))
+hint: $\delta_0 = \arcsin(1/3)$; then use $\cos\delta_{cr} = (P_m/P_{\max})(\pi - 2\delta_0) - \cos\delta_0$ with angles in radians.
+solution: $\delta_0 = 0.3398\ \text{rad}$, so $\cos\delta_{cr} = (1/3)(\pi - 0.6797) - \cos(0.3398) = 0.8206 - 0.9428 = -0.1222$ and $\delta_{cr} = 97.0^\circ$.
+
+@quiz ms
+prompt: Which of these are assumptions of the classical equal-area stability analysis in this lesson? Select all that apply.
+choice*: The machine is a constant emf behind a constant reactance.
+choice*: The mechanical power input is constant during the swing.
+choice*: Damping is neglected.
+choice: The system has many machines that swing against each other.
+choice: The voltage of the infinite bus changes during the swing.
+hint: The criterion needs a one-machine, infinite-bus system with constant sources.
+solution: The classical model takes a constant emf behind a constant reactance, constant mechanical power and no damping, in a one-machine, infinite-bus system with fixed bus voltage and frequency.
+
+@quiz self
+prompt: Derive the critical clearing angle $\cos\delta_{cr} = \dfrac{P_m}{P_{\max}}(\pi - 2\delta_0) - \cos\delta_0$ from the equal-area criterion for a fault with $P_e = 0$ during the fault and $P_e = P_{\max}\sin\delta$ after clearing, with the limit of the swing at $\delta_{\max} = \pi - \delta_0$.
+hint: Equate $A_1 = P_m(\delta_{cr} - \delta_0)$ to $A_2 = \int_{\delta_{cr}}^{\delta_{\max}}(P_{\max}\sin\delta - P_m)\,d\delta$.
+hint: $\int\sin\delta\,d\delta = -\cos\delta$, and $\cos(\pi - \delta_0) = -\cos\delta_0$.
+solution: The accelerating area is $A_1 = \int_{\delta_0}^{\delta_{cr}}P_m\,d\delta = P_m(\delta_{cr} - \delta_0)$. The decelerating area is $A_2 = \int_{\delta_{cr}}^{\delta_{\max}}(P_{\max}\sin\delta - P_m)\,d\delta = P_{\max}(\cos\delta_{cr} - \cos\delta_{\max}) - P_m(\delta_{\max} - \delta_{cr})$. With $\delta_{\max} = \pi - \delta_0$, $\cos\delta_{\max} = -\cos\delta_0$. Setting $A_1 = A_2$ gives $P_m(\delta_{cr} - \delta_0) = P_{\max}(\cos\delta_{cr} + \cos\delta_0) - P_m(\pi - \delta_0 - \delta_{cr})$. The $\delta_{cr}$ terms on the left and right cancel: $P_m(\delta_{cr} - \delta_0) + P_m(\pi - \delta_0 - \delta_{cr}) = P_m(\pi - 2\delta_0)$, so $P_m(\pi - 2\delta_0) = P_{\max}(\cos\delta_{cr} + \cos\delta_0)$ and $\cos\delta_{cr} = \dfrac{P_m}{P_{\max}}(\pi - 2\delta_0) - \cos\delta_0$.
+rubric: Writes $A_1$ and $A_2$ correctly, with the post-fault electrical power in $A_2$.
+rubric: Uses $\delta_{\max} = \pi - \delta_0$ and $\cos\delta_{\max} = -\cos\delta_0$.
+rubric: Equates the areas, cancels the $\delta_{cr}$ terms and solves for $\cos\delta_{cr}$.

@@ -1,0 +1,153 @@
+@project
+title: Embedded controller design: specify, model and test the firmware for a battery-powered device
+overview: Choose a battery-powered device (a thermostat, a data logger or a line-following robot), specify its behavior, and design its firmware as four parts: a state machine, a task set with a schedulability analysis, a fixed-point filter or control routine and a ring-buffer driver. Model and unit-test each part in plain Python, add a power budget, and write a design report that states every assumption.
+goal: Turn a device description into requirements, a state machine and a task set with periods, worst-case execution times and deadlines.
+goal: Model each firmware part in plain Python with unit tests that use fakes for hardware, and show that the tests would catch typical faults.
+goal: Analyze schedulability and battery life with stated assumptions and check the results by a second method.
+goal: Document the design so that another engineer could review it, including its limits.
+step: Choose the device and write a one-page specification: inputs, outputs, timing requirements (how fast it must react), the battery, and what happens on a fault. Use the supplied thermostat in the material below if you do not choose your own.
+step: State machine: list the states, events, transition table and outputs (say Moore or Mealy). Write `run_machine` in Python from scratch, test every state and event pair (ignored pairs included), and add a button debouncer modeled as in Week 3, with the sample period and count chosen from a stated bounce time.
+step: Task set: list each periodic task with its period, worst-case execution time (an estimate in cycles divided by the clock, with a margin you justify) and deadline. Compute the utilization and the rate-monotonic bound, then write the response-time analysis from scratch (no libraries) and compare it with the EDF condition. Include interrupt service routines as highest-priority load and say how shared data are protected.
+step: Fixed-point routine: choose a Q format for a low-pass filter or a control law (for example a proportional-integral controller), justify its range and resolution, implement rounded and saturating multiply and a filter step with integers only, and test it against a floating-point reference on the supplied synthetic signal. Report the worst-case error in LSBs and show a test that exposes the dead band.
+step: Ring buffer: write a ring buffer for bytes arriving from a (fake) UART in Python, size it from the byte rate and the longest service interval, and test empty, full, wrap-around and overflow behavior. Show that your tests fail on a deliberately broken version (for example, one that omits the modulus).
+step: Power budget: list the operating phases with currents and durations (illustrative values you state), compute average current and battery life with a derating factor, and show a sensitivity table for sleep current and wake interval. Choose a watchdog timeout and explain where in the firmware it is kicked.
+step: Optional: if you have a low-cost microcontroller board and use only batteries or a plug-in adapter at 12 volts or less, write the C version of one part (the ring buffer or the debouncer) and check that it behaves like your Python model. Write the report (design, assumptions, test results, limits, what you would verify on real hardware).
+deliverable: Python files with the four models and their tests, runnable with plain Python and no packages (the Python unit tests may use only assert statements and the standard library).
+deliverable: A design report of 3 to 6 pages containing the specification, state table, task table with analysis, fixed-point format justification, power budget and a list of assumptions and open risks.
+deliverable: A short test log showing which faults each test is designed to catch, including the broken versions that fail.
+rubric: The state machine is complete and tested for every pair of state and event, and the debouncer's parameters follow from the stated bounce time.
+rubric: Schedulability is analyzed with the utilization bound and with response times written from scratch, assumptions are stated, and the conclusion is consistent with the numbers.
+rubric: The fixed-point routine states its Q format, range and resolution, saturates, rounds, and is tested against a reference with an error report in LSBs.
+rubric: The ring buffer is sized from a data rate and its tests include boundary cases and fail on a broken version.
+rubric: The power budget uses a labeled set of illustrative values, derates the battery, gives a sensitivity analysis and explains the watchdog design.
+safety: Everything in this project can be done in Python on your computer. If you choose the optional hardware step, use only batteries or a plug-in DC adapter of 12 volts or less with current limited by the circuit, a resistor or a current-limited supply. Do not connect anything to household or building power. Lithium cells can overheat, burn or burst if shorted, punctured or charged with the wrong charger, and coin cells are dangerous if swallowed, so keep them from small children. Wear eye protection when clipping leads, ventilate when soldering, and never build or operate a radio transmitter.
+material: Default device (thermostat). Illustrative values to use if you do not choose your own device: clock 8 MHz; a 4 s sensor-to-relay reaction requirement; bounce time up to 5 ms.
+
+| task | purpose | worst-case cycles | period (ms) |
+|---|---|---|---|
+| T1 | button scan | 4000 | 10 |
+| T2 | read sensor and run controller | 32000 | 50 |
+| T3 | update display | 96000 | 200 |
+| T4 | log a record | 48000 | 1000 |
+
+Interrupt load: a 1 kHz tick interrupt that costs 150 cycles per interrupt and a UART receive interrupt that costs 120 cycles per byte at 9600 baud (8N1).
+material: Illustrative power profile for the default thermostat (state your own for another device): active 3.0 mA for 15 ms per 1 s cycle, display refresh 1.5 mA for 20 ms per 1 s cycle, relay driver 8 mA for 5 ms per 1 s cycle, sleep 4 µA the rest of the cycle. Battery: 2000 mAh nominal, 75 percent usable.
+material: Synthetic sensor signal for the filter test, generated deterministically (a slow ramp plus pseudo-random noise of up to plus or minus 20 raw counts):
+```python
+def lcg(seed):
+    """Deterministic pseudo-random numbers in [0, 1)."""
+    state = seed
+    while True:
+        state = (1103515245 * state + 12345) % 2 ** 31
+        yield state / 2 ** 31
+
+
+def sensor_samples(n, seed=1):
+    gen = lcg(seed)
+    out = []
+    for i in range(n):
+        noise = round((next(gen) - 0.5) * 40)
+        out.append(2000 + 4 * i + noise)
+    return out
+```
+tutor: How do I choose worst-case execution times for my tasks, and how large should the margin be?
+tutor: My filter output differs from the floating-point reference by more than a few LSBs. How do I find out whether the cause is rounding, saturation or a scaling mistake?
+tutor: Which tests would fail if my ring buffer had an off-by-one error at the wrap-around or in its full test?
+
+@review
+### Week by week
+
+1. **Architecture.** CPU, flash, SRAM, peripherals, clock; an $N$-bit address reaches $2^N$ bytes; $t = N_{\text{cyc}}/f_{\text{clk}}$; CPI is the weighted mean of cycles; utilization $U = C/T$.
+2. **Registers.** Address $=$ base $+$ offset $+$ stride $\times$ index; set `r | m`, clear `r & ~m`, toggle `r ^ m`; fields by shift and mask; mask results to the register width; `volatile`; read-modify-write.
+3. **Digital I/O.** Pull-up and active low; LED resistor $(V_{DD} - V_F)/I$; bounce time $t_b$ and the rule $N T_s > t_b$; debouncer as a counter state machine; polling.
+4. **Interrupts and timers.** Latency, short ISRs, ISR load $r N/f_{\text{clk}}$; period $(P+1)(R+1)/f_{\text{clk}}$ (counting convention!).
+5. **PWM, ADC, DAC.** $D = \text{CCR}/(\text{ARR}+1)$; $V_{\text{avg}} = D V_{DD}$; ADC LSB $= V_{\text{ref}}/2^N$, maximum code $2^N - 1$, clipping, truncation; DAC output $= \text{code}\,V_{\text{ref}}/2^N$.
+6. **Serial.** UART 8N1 is 10 bit times, LSB first; baud divisor and error; SPI mode $= 2\,\text{CPOL} + \text{CPHA}$; I2C address byte $=$ address shifted left plus direction, ACK is SDA low.
+7. **State machines.** States, events, $\delta$; Moore versus Mealy; run-to-completion event loops; $\lceil \log_2 n \rceil$ state bits.
+8. **Scheduling.** $U \le n(2^{1/n} - 1)$ is sufficient for RM; EDF needs $U \le 1$; response time $R = C + \sum \lceil R/T_j \rceil C_j$.
+9. **Concurrency.** Read-modify-write races, torn reads, critical sections, mutex and semaphore, priority inversion and inheritance.
+10. **Fixed point.** Qm.n: $x = r/2^n$, resolution $2^{-n}$; multiply then shift by $n$ with rounding; saturate; accumulator sizing; filter dead band $2^k - 1$.
+11. **Low power and watchdogs.** $I_{\text{avg}}$ from charge per period; life $= Q/I_{\text{avg}}$ with derating; $P \propto \alpha C V^2 f$ and fixed energy per cycle count; watchdog timeout $(R+1)/f_{\text{wd}}$ and where to kick.
+12. **Testing and security.** Fakes behind a HAL; boundary tests; ring buffer indices and sizing; chain of trust, signed updates, debug-port lockdown.
+
+### Self-check
+
+- Can you compute a register address and the result of a mask operation by hand?
+- Can you pick a prescaler and reload value and state the counting convention?
+- Can you convert a voltage to an ADC code, and a duty cycle to a compare value?
+- Can you trace a state machine and a debouncer on an input sequence?
+- Can you do response-time analysis and say what the bound does not prove?
+- Can you find the interleaving that loses an update?
+- Can you size a Q format and an accumulator, and predict a filter's dead band?
+- Can you compute battery life from a duty cycle?
+
+### Most common errors
+
+- Off-by-one in counting: $R + 1$ ticks, ARR $+ 1$ ticks, $2^N - 1$ as the top code.
+- Forgetting to mask `~mask` to the register width in Python.
+- Reading a bound as a necessary condition, or $U \le 1$ as a test for RM.
+- Treating $\gg$ as rounding toward zero, and letting values wrap instead of saturating.
+- Averaging only the active current, or kicking the watchdog from an interrupt.
+
+@exam num
+prompt: A node wakes every 10 s using a 16-bit timer clocked at 32768 Hz. The prescaler register is $P = 7$ (divide by $P + 1$), and the counter counts $0$ to $R$ with period $(P+1)(R+1)/f_{\text{clk}}$. What reload value $R$ gives a 10 s period?
+answer: 40959
+check: 32768 * 10 / 8 - 1
+hint: The tick rate is $32768/8$ ticks per second.
+hint: Ten seconds is $10 \times 4096$ ticks; subtract 1 for $R$.
+solution: The counter ticks at $32768/8 = 4096\ \text{Hz}$, so 10 s is $40{,}960$ ticks, and $R = 40{,}959$, which fits in 16 bits (maximum 65,535). Without the prescaler the count would be $327{,}680$, too large for 16 bits, which is why the prescaler is needed.
+
+@exam code
+prompt: Write `alarm_trace(codes, k, thresh, n)` for a sensor alarm. `codes` is a list of integer ADC codes. A filter starts with `y = codes[0]` (or 0 for an empty list) and, for each code `x` in order (including the first), updates `y = y + ((x - y + (1 << (k - 1))) >> k)` with `k >= 1`. The raw alarm is 1 if `y >= thresh`, else 0. A debouncer starts at the accepted level 0 and accepts a new level only after `n` consecutive raw samples that differ from the accepted level (an agreeing sample resets the count). Return the list of accepted levels, one per sample. For example, `alarm_trace([0, 200, 0, 200, 0, 200, 0, 200], 1, 60, 2)` returns `[0, 0, 0, 0, 1, 1, 1, 1]`.
+starter:
+```python
+def alarm_trace(codes, k, thresh, n):
+    pass
+```
+tests:
+```python
+alt = [0, 200, 0, 200, 0, 200, 0, 200]
+assert alarm_trace(alt, 1, 60, 2) == [0, 0, 0, 0, 1, 1, 1, 1]
+assert alarm_trace([0] * 5, 2, 50, 2) == [0, 0, 0, 0, 0]
+step = [0, 0] + [100] * 6 + [0] * 8
+assert alarm_trace(step, 1, 50, 2) == [0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
+hi = [0, 0, 0] + [255] * 8
+assert alarm_trace(hi, 2, 100, 3) == [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1]
+assert alarm_trace([], 2, 5, 2) == []
+```
+model:
+```python
+def alarm_trace(codes, k, thresh, n):
+    """Filter, compare with a threshold, debounce; return accepted levels."""
+    y = codes[0] if codes else 0
+    stable = 0
+    count = 0
+    out = []
+    for x in codes:
+        y = y + ((x - y + (1 << (k - 1))) >> k)
+        raw = 1 if y >= thresh else 0
+        if raw == stable:
+            count = 0
+        else:
+            count += 1
+            if count >= n:
+                stable = raw
+                count = 0
+        out.append(stable)
+    return out
+```
+hint: Do the three stages in order for each sample: filter step, threshold comparison, debounce step.
+hint: The shift of a negative difference rounds toward $-\infty$ in Python; that is what the formula assumes.
+solution: The filter step is the rounded integer low-pass filter of Week 10, the comparison turns the filtered code into a raw level, and the debouncer of Week 3 accepts a change only after `n` consecutive disagreeing samples. In the alternating-input test the raw level is 1, 0, 1, 1, 1, ... so a debouncer that does not reset on agreement would accept the alarm earlier, and a design without the filter would see the raw 200s immediately.
+
+@exam self
+prompt: Design the firmware architecture of a battery-powered data logger that samples a sensor every 100 ms, writes a record to storage every 10 s and must run for at least one year on a battery. Give the state machine (states and events), the task set with periods and an argument for its schedulability, how the interrupt handler and the main loop share data safely, the power-saving strategy with the quantities you would measure, and the watchdog and testing strategy. State the assumptions behind each argument.
+hint: Start from the events (timer tick, storage done, fault) and give each state a purpose.
+hint: Give each task a period and an assumed execution time, compute $U$, and say which test you use.
+hint: For power, express life as capacity divided by average current and say which phase dominates.
+solution: A sound answer has these parts. State machine: SLEEP (waiting for the timer), SAMPLE (read the sensor on the 100 ms tick), STORE (write a record when the 10 s count is reached), FAULT (storage failure; retry, then log and keep sampling). Events are `tick`, `store_due`, `store_done`, `store_error` and `reset`; event handlers run to completion, and the dispatcher sleeps when the queue is empty. Tasks: sampling (period 100 ms, assumed $C = 2$ ms, $U = 0.02$) and storage (period 10 s, assumed $C = 30$ ms, $U = 0.003$), plus the timer ISR; $U \approx 0.023$ is far below the rate-monotonic bound of 0.828 for two tasks, so the set is schedulable under stated assumptions of independence and negligible overhead, but a slow storage write could block sampling if it cannot be preempted, so response-time analysis should include the storage blocking time. Sharing: the ISR places samples in a ring buffer with a single writer (the ISR) and a single reader (the main loop), or uses a short interrupt-disabled critical section for any shared counter. Power: the average current is dominated by sleep and by the storage write; with a usable capacity $Q$ the life is $Q/I_{\text{avg}}$, so measure sleep current, active current and duration per phase, and keep a margin for derating and temperature. Watchdog: kick once in the main loop after the sampling and storage tasks have each reported progress, with a timeout above the slowest legitimate pass (such as a storage erase) and a defined recovery. Testing: unit tests with a fake clock, fake sensor and fake storage covering the state table, the ring buffer boundary cases and the power model, then measurements on the target. Alternative architectures (for example an RTOS with a task per function) are acceptable if the arguments are equally explicit.
+rubric: Gives a complete state machine with events and ignored or error transitions, and event-driven run-to-completion handlers.
+rubric: Provides a task set with periods and execution-time assumptions, computes utilization and uses a valid schedulability test with its assumptions stated.
+rubric: Protects shared data correctly (single-writer ring buffer or a short critical section) and keeps the interrupt handler short.
+rubric: Connects battery life to average current with the dominant phase identified and quantities to be measured.
+rubric: Describes a watchdog kicked on evidence of progress and a test strategy using fakes and boundary cases.

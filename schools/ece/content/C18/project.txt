@@ -1,0 +1,144 @@
+@project
+title: Amplifier design report: a two-stage amplifier with a gain stage and a follower
+overview: Design a two-stage amplifier (a common-emitter or common-source gain stage followed by an emitter or source follower) to a stated gain, bandwidth and load. Compute its bias point and small-signal performance by hand, check the bias with a Newton solver you write in plain Python using the exponential and square-law device models, confirm the whole design in a free circuit simulator, and write a design report. Building it on a breadboard from a battery supply of 12 V or less is optional.
+goal: Choose a bias point and resistor values from the standard E12 series to meet a specification, showing the bias, gain, input and output resistance and bandwidth calculations by hand.
+goal: Write a Newton solver without libraries for a BJT stage (exponential model) or a MOSFET stage (square-law model) and compare it with the hand bias analysis.
+goal: Check the design in a free circuit simulator and explain every difference between the simulation and the hand analysis.
+goal: Document the design in a report that states assumptions, checks them, and shows whether each specification is met.
+step: Read the specification and device data in the material. Choose the gain-stage device (BJT or MOSFET) and say why. List the quantities you must compute: bias currents, $g_m$, $r_\pi$ or $r_o$, gain, $R_{in}$, $R_{out}$, $f_L$ and $f_H$, and the output swing.
+step: Bias the gain stage by hand: choose a collector (or drain) current, then resistors from the E12 series, with divider bias and an emitter (or source) resistor. For the BJT, run the stability check by recomputing $I_C$ at $\beta = 100$ and $\beta = 200$. Verify the operating region, with $V_{CE} \ge 0.3\ \text{V}$ or $V_{DS} \ge V_{ov}$.
+step: Bias the follower by hand. The follower's quiescent current must be large enough for the output to swing downward by the specified peak voltage into the load: the emitter (or source) current must supply the load's peak current plus the swing across its own bias resistor. Verify its region.
+step: Compute the small-signal parameters and the midband gain of each stage, including the loading of the gain stage by the follower's input resistance and the source and load resistances. Use the two-port cascade model of lesson 11. Compute the overall gain $v_L/v_s$, $R_{in}$ and $R_{out}$.
+step: Estimate $f_L$ by the short-circuit time constants of your coupling and bypass capacitors (choose standard values), and $f_H$ by the Miller effect and by open-circuit time constants. Compare the two estimates. If the specification is missed, adjust the design and repeat.
+step: Write the Newton solver (without NumPy or any solver library) for the bias of your gain stage using the supplied skeleton, and compare its answer with your hand result. Explain the difference (for the BJT, the hand analysis fixes $V_{BE}$ at 0.7 V). State the iteration count at which your solver converges.
+step: Simulate the complete design in a free circuit simulator (DC operating point, an AC sweep from 1 Hz to 100 MHz and a transient test with the specified output amplitude). Record the same quantities as your hand analysis and explain each difference of more than 10 percent.
+step: Optional: build the circuit on a breadboard powered by a 9 V battery or a 12 V (or lower) listed DC adapter, measure the bias voltages with a multimeter and the gain at 1 kHz with a function generator and oscilloscope at a low amplitude, and compare with the calculation. Then write the report.
+material: **Specification** (all values at 25 °C, nominal supply):
+
+| item | requirement |
+|---|---|
+| supply | single $V_{CC}$ or $V_{DD}$ = 12 V |
+| source | sinusoid, source resistance $R_{sig} = 1\ \text{k}\Omega$, amplitude up to 20 mV peak |
+| load | $R_L = 1\ \text{k}\Omega$, AC coupled through a capacitor |
+| midband gain | $|v_L/v_s|$ between 50 and 70 (volts per volt) |
+| output swing | at least 1.5 V peak undistorted into $R_L$ |
+| lower corner | $f_L \le 50\ \text{Hz}$ |
+| upper corner | $f_H \ge 500\ \text{kHz}$ |
+| supply current | as low as you can manage, report it |
+material: **Device data** (illustrative values for the design; use these, not a datasheet). BJT (npn): $\beta = 150$ nominal (design for 100 to 200), $V_A = 100\ \text{V}$, $I_S = 1\times10^{-14}\ \text{A}$, $C_\pi = 15\ \text{pF}$, $C_\mu = 2\ \text{pF}$ at the bias you choose (treat as constant). NMOS: $k_n = 2\ \text{mA/V}^2$ (convention $I_D = \tfrac12 k_n(V_{GS} - V_t)^2$), $V_t = 1\ \text{V}$, $\lambda = 0.02\ \text{V}^{-1}$, $C_{gs} = 3\ \text{pF}$, $C_{gd} = 0.3\ \text{pF}$. Use $V_T = 25.85\ \text{mV}$. Resistors from the E12 series (10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82 times a power of ten); capacitors from the E6 series.
+material: **Newton solver skeleton** (plain Python, no libraries). Complete the loops, then test both solvers on the circuits of your design:
+```python
+import math
+
+VT = 0.02585
+
+
+def bjt_bias_newton(vcc, r1, r2, re, beta, i_s):
+    """Return (v_be, i_c) for divider bias with I_C = I_S exp(V_BE / V_T)."""
+    vth = vcc * r2 / (r1 + r2)
+    rtot = r1 * r2 / (r1 + r2) + (beta + 1) * re
+    v = 0.6
+    for _ in range(100):
+        # f(v) = (vth - v) / rtot - (i_s / beta) * exp(v / VT); update v by Newton
+        # limit each step to 0.1 V and stop when the step is below 1e-12 V
+        pass
+    return v, i_s * math.exp(v / VT)
+
+
+def nmos_bias_newton(vdd, r1, r2, rs, kn, vt):
+    """Return (v_gs, i_d) for gate-divider bias with a source resistor."""
+    vg = vdd * r2 / (r1 + r2)
+    i = 0.0
+    for _ in range(100):
+        # f(i) = 0.5 * kn * (vg - i * rs - vt)**2 - i ; update i by Newton
+        pass
+    return vg - i * rs, i
+```
+material: **Simulator netlist template** (generic SPICE style, to adapt to your free simulator; this is a reference, not code that runs in the browser):
+```text
+VCC vcc 0 DC 12
+VS in 0 AC 1 SIN(0 20m 1k)
+RSIG in n1 1k
+C1 n1 b1 (choose)
+R1 vcc b1 (choose)
+R2 b1 0 (choose)
+Q1 c1 b1 e1 npn (BF=150 VAF=100 IS=1e-14 CJE=15p CJC=2p)
+RC vcc c1 (choose)
+RE e1 0 (choose)
+CE e1 0 (choose)
+C2 c1 b2 (choose)
+R3 vcc b2 (choose)
+R4 b2 0 (choose)
+Q2 vcc b2 e2 npn (same parameters)
+RE2 e2 0 (choose)
+C3 e2 out (choose)
+RL out 0 1k
+```
+deliverable: A design report (3 to 6 pages) with the schematic as a netlist, all hand calculations, the bias table, the gain and bandwidth calculations, the assumption checks, and a specification compliance table.
+deliverable: Your plain-Python Newton solver source with its output for the design, and a comparison with the hand analysis.
+deliverable: Simulator results (operating point, AC response table at decade frequencies, and a transient measurement), with a written discussion of each difference from the hand analysis.
+rubric: The bias point of each stage is computed correctly and the operating region is verified (with the BJT stability check or the MOSFET saturation check).
+rubric: Gain, $R_{in}$ and $R_{out}$ are derived with the stage loading included, with correct units and stated assumptions.
+rubric: $f_L$ and $f_H$ are estimated with a stated method (short-circuit time constants; Miller or open-circuit time constants), and the two $f_H$ methods are compared.
+rubric: The Newton solver is written without libraries, converges, and is compared honestly with the hand result.
+rubric: The simulation is compared with the hand analysis, every large difference is explained, and the report states plainly which specifications are met.
+safety: The hardware build is optional and limited to batteries or a listed plug-in DC adapter at 12 V or less, with the supply current limited by the circuit (use series resistors and, if you have one, a current-limited bench supply set to 12 V or less). Never connect this circuit to mains power or to any wiring in a building. Electrolytic capacitors must be installed with the correct polarity and must be rated above the supply voltage (a reversed or overvolted electrolytic can burst). Do not short a battery, especially a lithium battery, which can overheat or burn, and keep coin cells away from small children. Wear eye protection when clipping component leads. If you solder, use a ventilated area and wash your hands afterward.
+tutor: My Newton solver for the BJT bias converges to $V_{BE} = 0.65\ \text{V}$ but my hand result used 0.7 V. How large an error in $I_C$ does that choice cause, and which should I trust?
+tutor: My Miller estimate of $f_H$ and my open-circuit time constant estimate differ by 15 percent. Which resistances and capacitances account for the difference, and which result should I report?
+tutor: When I simulate, the output clips at about 1.2 V peak even though my hand analysis says 1.5 V. How do I find which transistor limits the swing and what bias change would fix it?
+
+@review
+### Week by week
+
+1. **Semiconductors.** $np = n_i^2$ and charge neutrality give $n \approx N_D$ (or $p \approx N_A$) when doping far exceeds $n_i = 10^{10}\ \text{cm}^{-3}$. Drift current is $q(n\mu_n + p\mu_p)E$. The junction has $V_0 = V_T\ln(N_AN_D/n_i^2)$ and depletion width growing as $\sqrt{V_0 + V_R}$.
+2. **Diodes.** $i_D = I_S(e^{v_D/nV_T} - 1)$; 60 mV per decade at $n = 1$; $r_d = nV_T/I_D$. Constant-voltage-drop (0.7 V) with assume and check; Newton's method for the exponential model.
+3. **Diode circuits.** Full-wave peak $\sqrt2V_{rms} - 1.4\ \text{V}$, ripple $V_r \approx I_L/(2fC)$; Zener series resistor between $(V_{in,max} - V_Z)/(I_{Z,max} + I_{L,min})$ and $(V_{in,min} - V_Z)/(I_{Z,min} + I_{L,max})$.
+4. **BJT bias.** $I_C = \beta I_B$, $V_{BE} \approx 0.7\ \text{V}$; divider bias with $R_{TH}$ and $(\beta+1)R_E$; stability when $R_{TH} \ll (\beta+1)R_E$; check $V_{CE} \ge 0.3\ \text{V}$.
+5. **Small signal.** $g_m = I_C/V_T$, $r_\pi = \beta/g_m$, $r_o = V_A/I_C$; CE gain $-g_m(R_C \parallel R_L \parallel r_o)$.
+6. **Configurations.** CE, CC (gain below 1, low $R_{out}$), CB (low $R_{in} = r_e$).
+7. **MOSFET.** $I_D = \tfrac12k_n(V_{GS} - V_t)^2$ for $V_{DS} \ge V_{GS} - V_t$; triode below that; solve the bias quadratic and reject the root with $V_{GS} < V_t$.
+8. **MOSFET amplifiers.** $g_m = 2I_D/V_{ov}$; CS, CD ($1/g_m$ output) and CG.
+9. **CMOS inverter.** $V_M = [V_{tn} + r(V_{DD} - |V_{tp}|)]/(1 + r)$, $r = \sqrt{k_p/k_n}$; matched noise margins from $V_{IL} = (3V_{DD} + 2V_t)/8$; $P = \alpha CV_{DD}^2f$.
+10. **Frequency response.** Miller capacitance $C_\mu(1 + g_mR_L')$; OCTC; $f_L \approx \sum f_{Li}$; $f_T = g_m/2\pi(C_\pi + C_\mu)$.
+11. **Cascades and pairs.** Interface dividers; $A_d = g_mR_C$; $A_{cm} \approx -R_C/2R_{EE}$; CMRR $\approx g_mR_{EE}$.
+12. **Mirrors.** $I_O = mI_{REF}/(1 + (1 + m)/\beta)$ with an Early factor; $r_o = V_A/I_O$; compliance.
+
+### Self-check
+
+- Can you state the model, its assumptions, and the check that proves each assumption after every problem?
+- Can you find an operating region without looking at the answer: cutoff, active or saturation (BJT), cutoff, triode or saturation (MOSFET)?
+- Do you know when to use $20\log_{10}$ versus $10\log_{10}$, and have you kept peak and RMS values separate?
+
+### Common errors
+
+Using the saturation formula in triode; forgetting base-current terms; applying small-signal formulas to large signals; multiplying stage gains without loading; mixing $f$ and $\omega$; using the wrong root of the bias quadratic.
+
+@exam num
+prompt: A divider-bias CE amplifier has $V_{CC} = 10\ \text{V}$, $R_1 = 56\ \text{k}\Omega$, $R_2 = 12\ \text{k}\Omega$, $R_C = 3.9\ \text{k}\Omega$ and $R_E = 680\ \Omega$ (bypassed for signals), with $\beta = 100$, $V_{BE} = 0.7\ \text{V}$ and $V_T = 25.85\ \text{mV}$. The source has $R_{sig} = 500\ \Omega$ and there is no load; neglect $r_o$ and $r_x$. The transistor has $C_\pi = 10\ \text{pF}$ and $C_\mu = 1\ \text{pF}$. Assuming the active region (verify it), find the upper corner frequency $f_H$ by the Miller approximation, in megahertz to two decimal places. The resistance at the base node is $R_{sig} \parallel R_1 \parallel R_2 \parallel r_\pi$.
+answer: 1.94
+unit: MHz
+tol: 2%
+check: (lambda ic: 1 / (2 * pi * (1 / (1 / 500 + 1 / 56e3 + 1 / 12e3 + ic / 0.02585 / 100)) * (10e-12 + 1e-12 * (1 + ic / 0.02585 * 3900))) / 1e6)(100 * (10 * 12 / 68 - 0.7) / (56e3 * 12e3 / 68e3 + 101 * 680))
+hint: Bias first: $V_{TH} = 1.765\ \text{V}$, $R_{TH} = 9.88\ \text{k}\Omega$, so $I_B = (V_{TH} - V_{BE})/(R_{TH} + 101R_E)$.
+hint: Then $g_m = I_C/V_T$, $r_\pi = \beta/g_m$, the gain magnitude is $g_mR_C$ and $C_{in} = C_\pi + C_\mu(1 + g_mR_C)$.
+solution: $I_B = 1.065/(9882 + 68\,680) = 13.6\ \mu\text{A}$ and $I_C = 1.355\ \text{mA}$, with $V_{CE} = 10 - 1.355(3.9) - 1.369(0.68) = 3.78\ \text{V} > 0.3\ \text{V}$ (active). Then $g_m = 52.4\ \text{mS}$, $r_\pi = 1.907\ \text{k}\Omega$ and $g_mR_C = 204.5$. The base-node resistance is $0.5\ \text{k}\parallel9.88\ \text{k}\parallel1.907\ \text{k} = 381\ \Omega$ and $C_{in} = 10 + 1(205.5) = 215.5\ \text{pF}$, so $f_H = 1/(2\pi \cdot 381 \cdot 215.5\ \text{pF}) = 1.94\ \text{MHz}$. The Miller capacitance accounts for 95 percent of $C_{in}$.
+
+@exam self
+prompt: A colleague wants to double the voltage gain of the divider-bias common-emitter amplifier (a bypassed emitter resistor $R_E = 680\ \Omega$, $\beta \approx 100$, $V_{CC} = 10\ \text{V}$, $I_C \approx 1.4\ \text{mA}$, $R_C = 3.9\ \text{k}\Omega$) by simply doubling $R_C$ while leaving the bias resistors unchanged. Predict, with equations, what happens to the bias point, the operating region, the midband gain, the upper corner frequency and the available output swing. State the assumptions you use and say what you would do instead to double the gain, and what each alternative costs.
+hint: Compute $V_{CE} = V_{CC} - I_CR_C - I_ER_E$ with the new $R_C$ and compare it with 0.3 V.
+hint: The gain is $-g_mR_C$ and $g_m = I_C/V_T$; the Miller capacitance grows with the gain.
+solution: With the bias network unchanged, $I_C$ is set by the base network and $R_E$ (about 1.4 mA), not by $R_C$. Doubling $R_C$ to 7.8 kΩ would drop $I_CR_C \approx 10.6\ \text{V}$ across it, which exceeds $V_{CC}$: $V_{CE} = 10 - 10.6 - 0.9 < 0$, so the transistor saturates, the active-region equations fail, and the real $I_C$ falls (to roughly $(10 - 0.2 - 0.0)/(7.8 + 0.68)\ \text{k}\Omega \approx 1.2\ \text{mA}$ with $V_{CE} \approx 0.2\ \text{V}$) with almost no swing available and a gain far below the prediction. Hence the idea fails unless the bias is changed. Options: (1) raise $I_C$ to raise $g_m$ (gain $\propto I_C$ at fixed $R_C$), which needs $I_CR_C$ to remain below $V_{CC} - V_E - 0.3\ \text{V}$, so at a fixed supply the product $I_CR_C$ is capped near the voltage across $R_C$; gain is then limited to about $(V_{R_C})/V_T$, a ceiling near 150 for 3.9 V across $R_C$. (2) Add a second gain stage, which doubles the gain for the cost of current, parts and a lower overall bandwidth. (3) Use an active load (a current-source load, lesson 12), which gives large gain without a large DC drop but needs a mirror and more transistors. (4) Raise $V_{CC}$, which may not be allowed. Any gain increase raises the Miller capacitance $C_\mu(1 + g_mR_C)$ in proportion, so $f_H$ falls by about the same factor (gain-bandwidth trade-off). The right choice depends on the supply, power, bandwidth and cost constraints.
+rubric: Shows with $V_{CE}$ that doubling $R_C$ without changing the bias drives the transistor toward saturation and invalidates the active-region gain formula.
+rubric: States that gain is $g_mR_C$ with $g_m$ proportional to $I_C$ and explains the limit set by the DC voltage across $R_C$.
+rubric: Predicts that $f_H$ falls roughly in inverse proportion to the gain through the Miller effect.
+rubric: Offers at least two alternatives (a further stage, an active load, a higher supply) with their costs.
+
+@exam num
+prompt: A bridge rectifier fed from a 15 V RMS, 60 Hz secondary (0.7 V per conducting diode) has a filter capacitor of $2200\ \mu\text{F}$ that supplies a constant 60 mA with ripple $V_r = I/(2fC)$. The filtered output, at its lowest, feeds a Zener shunt regulator with $V_Z = 12\ \text{V}$ through a series resistor. The Zener needs at least 5 mA, and the load takes up to 40 mA. Using the lowest voltage at the capacitor (peak minus the full ripple) as the minimum input, find the largest series resistance, in ohms, that keeps the Zener regulating. Give the nearest ohm.
+answer: 169
+unit: Ω
+tol: 1
+check: (15 * sqrt(2) - 1.4 - 0.06 / (2 * 60 * 2200e-6) - 12) / (0.005 + 0.040)
+hint: First find the peak after the diodes, then subtract the ripple to get the lowest input to the regulator.
+hint: $R_{s,\max} = (V_{in,\min} - V_Z)/(I_{Z,\min} + I_{L,\max})$.
+solution: $V_p = 15\sqrt2 - 1.4 = 19.81\ \text{V}$ and $V_r = 0.060/(2 \cdot 60 \cdot 2200\times10^{-6}) = 0.227\ \text{V}$, so $V_{in,\min} = 19.59\ \text{V}$. Then $R_{s,\max} = (19.59 - 12)/(0.005 + 0.040) = 168.6\ \Omega \approx 169\ \Omega$. A standard value below this (for example 150 Ω) must also satisfy the maximum Zener-power limit, which depends on the Zener's rating.

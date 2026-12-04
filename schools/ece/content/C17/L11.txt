@@ -1,0 +1,251 @@
+@lesson
+title: The z-transform
+summary: Compute z-transforms with their regions of convergence, read poles and zeros of a system function H(z), decide causality and stability from the pole radii, and invert simple transforms in plain Python.
+objective: Define the bilateral z-transform, find the transform and ROC of exponential sequences, and apply the delay and convolution properties.
+objective: State the relation of the z-transform to the DTFT and of the ROC to causality and stability.
+objective: Find the poles and zeros of $H(z)$ and test whether a causal system is stable (all poles inside the unit circle).
+objective: Invert a rational $H(z)$ by partial fractions and by power-series division, and check the result numerically.
+reading: MIT OpenCourseWare 6.003 Signals and Systems, Fall 2011: the lectures on the z-transform and on discrete-time system functions (look up "z-transform, ROC, poles and zeros, stability").
+
+@article
+A digital audio equalizer on a phone is a recipe: take each new sample, add a fraction of the previous output, subtract a fraction of the one before, and so on. The designer wants to know whether the recipe settles down or blows up, and what it does at each frequency. The **z-transform** answers both, just as the Laplace transform does for analog systems.
+
+### Definition and ROC
+
+The bilateral **z-transform** of $x[n]$ is
+$$X(z) = \sum_{n=-\infty}^{\infty}x[n]\,z^{-n},$$
+where $z$ is a complex variable. The sum converges only for some $z$, the **region of convergence** (ROC), which is a ring $r_1 < |z| < r_2$ in the $z$-plane. As in week 8, the ROC is part of the answer:
+$$a^n u[n] \leftrightarrow \frac{1}{1 - az^{-1}} = \frac{z}{z - a},\ |z| > |a|; \qquad -a^n u[-n-1] \leftrightarrow \frac{1}{1 - az^{-1}},\ |z| < |a|.$$
+Also $\delta[n] \leftrightarrow 1$ for all $z$ and $u[n] \leftrightarrow z/(z-1)$ for $|z| > 1$.
+
+*Derivation of the first pair.* $\sum_{n=0}^{\infty}a^nz^{-n} = \sum_{n=0}^\infty (a/z)^n = \dfrac{1}{1 - a/z}$, a geometric series that converges when $|a/z| < 1$, that is $|z| > |a|$. $\blacksquare$
+
+**Properties.** Linearity; **delay**: $x[n - k] \leftrightarrow z^{-k}X(z)$; **convolution**: $x * h \leftrightarrow X(z)H(z)$ (the ROC is at least the intersection). The **system function** of an LTI system is $H(z) = Y(z)/X(z)$, the transform of $h[n]$. When the unit circle $|z| = 1$ is in the ROC, the DTFT is $X(e^{j\Omega}) = X(z)|_{z = e^{j\Omega}}$, which links week 10 to this week.
+
+### Poles, zeros, causality and stability
+
+For a rational $H(z)$, write the numerator and denominator in powers of $z$: the roots of the numerator are the **zeros** and the roots of the denominator the **poles**. A right-sided (causal) sequence has an ROC outside a circle, $|z| > \max|p_i|$ (for a rational $H$); a left-sided one has an ROC inside a circle.
+
+An LTI system is BIBO stable if and only if $\sum|h[n]| < \infty$ (week 3), which is exactly when the unit circle lies in the ROC. For a causal system the ROC is $|z| > \max|p_i|$, so the system is **stable if and only if every pole lies strictly inside the unit circle**, $|p_i| < 1$. Compare the Laplace case: there it is the left half-plane that means stable; here it is the inside of the unit circle. For a second-order causal system with real coefficients and $D(z) = z^2 + a_1z + a_2$, both poles are inside the unit circle exactly when $|a_2| < 1$ and $|a_1| < 1 + a_2$ (the "stability triangle", a special case of the Jury test).
+
+### Inverse transforms
+
+For distinct poles, divide $H(z)$ by $z$, expand into partial fractions $H(z)/z = \sum_i r_i/(z - p_i)$, and then $H(z) = \sum_i r_i z/(z - p_i)$, so a causal $h[n] = \sum_i r_i p_i^{\,n}$ for $n \ge 0$ (if the numerator degree does not exceed the denominator degree minus one in $H(z)/z$ form, there are no extra $\delta$ terms). Alternatively, **long division** in powers of $z^{-1}$ gives $h[0], h[1], \ldots$ directly.
+
+### Computing
+
+```python
+import math
+
+
+def z_eval(x, z):
+    """X(z) = sum of x[n] z^(-n) for a finite list x (index 0 at n = 0), z != 0."""
+    total = 0j
+    for n, xn in enumerate(x):
+        total += xn * z ** (-n)
+    return total
+
+
+def pole_radii(a1, a2):
+    """Magnitudes of the roots of z^2 + a1 z + a2 (quadratic formula)."""
+    d = complex(a1 * a1 - 4 * a2, 0)
+    m = math.sqrt(abs(d))                    # complex ** 0.5 is unreliable in
+    t = math.atan2(d.imag, d.real) / 2       # the browser, so use the angle
+    disc = complex(m * math.cos(t), m * math.sin(t))
+    return [abs((-a1 + disc) / 2), abs((-a1 - disc) / 2)]
+
+
+print(round(z_eval([1, 0.5, 0.25], 2).real, 4))
+print([round(r, 4) for r in sorted(pole_radii(-0.9, 0.2))])
+```
+
+This prints `1.3125` (that is $1 + 0.25 + 0.0625$) and `[0.4, 0.5]`: the poles of $z^2 - 0.9z + 0.2$ are at 0.5 and 0.4. In practice, `scipy.signal` finds poles and zeros of long filters and plots them on the unit-circle diagram.
+
+@example
+title: A transform with two exponentials
+problem: Find $X(z)$ and its ROC for $x[n] = (0.5)^nu[n] + 2(-0.3)^nu[n]$. Then decide whether the unit circle is in the ROC and evaluate $X$ at $z = 1$.
+step: Each term uses $a^nu[n] \leftrightarrow 1/(1 - az^{-1})$ for $|z| > |a|$: the first has $|z| > 0.5$, the second has $|z| > 0.3$.
+step: Add them: $X(z) = \dfrac{1}{1 - 0.5z^{-1}} + \dfrac{2}{1 + 0.3z^{-1}}$. The ROC is the intersection, $|z| > 0.5$.
+step: The poles are $z = 0.5$ and $z = -0.3$. The unit circle $|z| = 1$ satisfies $|z| > 0.5$, so it is in the ROC: the sequence is absolutely summable and its DTFT exists.
+step: At $z = 1$, $X(1) = \dfrac{1}{0.5} + \dfrac{2}{1.3} = 2 + 1.5385 = 3.5385$. Check: $\sum x[n] = \sum(0.5)^n + 2\sum(-0.3)^n = 2 + 2/1.3 = 3.5385$.
+answer: $X(z) = \dfrac{1}{1 - 0.5z^{-1}} + \dfrac{2}{1 + 0.3z^{-1}}$ with ROC $|z| > 0.5$; the unit circle is inside the ROC and $X(1) \approx 3.5385$.
+
+@example
+title: Stability and impulse response of a second-order system
+problem: A causal system has $H(z) = \dfrac{1 + z^{-1}}{1 - 0.9z^{-1} + 0.2z^{-2}}$. Find its poles, decide stability, and find $h[n]$. Check $h[0]$, $h[1]$ and $h[2]$ by division.
+step: Multiply the top and bottom by $z^2$: $H(z) = \dfrac{z(z+1)}{z^2 - 0.9z + 0.2} = \dfrac{z(z+1)}{(z - 0.5)(z - 0.4)}$. There is a zero at $z = -1$ (on the unit circle, which is allowed) and at $z = 0$. The poles are at 0.5 and 0.4.
+step: Both poles satisfy $|p| < 1$, so the causal system is stable. Check with the triangle: $a_1 = -0.9$, $a_2 = 0.2$: $|0.2| < 1$ and $|-0.9| < 1.2$.
+step: Partial fractions of $H(z)/z = \dfrac{z+1}{(z - 0.5)(z - 0.4)}$: the residue at 0.5 is $\dfrac{1.5}{0.1} = 15$, and at 0.4 it is $\dfrac{1.4}{-0.1} = -14$. So $h[n] = 15(0.5)^n - 14(0.4)^n$ for $n \ge 0$.
+step: Division check: $y[n] = 0.9y[n-1] - 0.2y[n-2] + x[n] + x[n-1]$ gives $h[0] = 1$, $h[1] = 0.9 + 1 = 1.9$, $h[2] = 0.9(1.9) - 0.2(1) = 1.51$. The formula gives $15 - 14 = 1$, $7.5 - 5.6 = 1.9$ and $3.75 - 2.24 = 1.51$.
+answer: Poles at 0.5 and 0.4 (stable); $h[n] = 15(0.5)^n - 14(0.4)^n$ for $n \ge 0$, so $h = [1, 1.9, 1.51, \ldots]$.
+
+@mistakes
+- Judging $z$-plane stability by the left half-plane: for discrete-time causal systems the pole must be inside the unit circle, $|p| < 1$, whatever the sign of its real part.
+- Forgetting the ROC: $1/(1 - az^{-1})$ is $a^nu[n]$ for $|z| > |a|$ and $-a^nu[-n-1]$ for $|z| < |a|$.
+- Calling a pole on the unit circle stable: $|p| = 1$ gives a sequence that does not decay (a pure oscillation or a constant), which is not BIBO stable.
+- Dropping the $\delta$ terms: if the numerator degree reaches the denominator degree, $H(z)/z$ leaves a constant part, which adds an impulse to $h[n]$.
+
+@practice mc
+prompt: Each system is causal with a rational system function. The poles of $H(z)$ are listed. Which system is BIBO stable?
+choice*: Poles at $z = 0.95$ and $z = -0.7$
+choice: Poles at $z = 1.2$ and $z = 0.3$
+choice: Poles at $z = -1$ and $z = 0.5$
+choice: Poles at $z = 0.8 + 0.7j$ and $z = 0.8 - 0.7j$
+hint: Compute the magnitude of each pole; a causal system is stable only if all are less than 1.
+solution: The magnitudes 0.95 and 0.7 are both below 1. A pole at 1.2 grows, a pole at $-1$ is on the unit circle (a sustained alternation $(-1)^n$), and $0.8 \pm 0.7j$ has magnitude $\sqrt{0.64 + 0.49} \approx 1.063 > 1$.
+
+@practice num
+prompt: Find $X(z)$ at $z = 2$ for $x[n] = (0.8)^nu[n]$ (the ROC is $|z| > 0.8$, which includes $z = 2$). Give the answer to three decimal places.
+answer: 1.667
+tol: 0.001
+check: 1 / (1 - 0.8 / 2)
+hint: Use $X(z) = 1/(1 - az^{-1})$ with $a = 0.8$.
+solution: $X(2) = \dfrac{1}{1 - 0.8/2} = \dfrac{1}{0.6} = 1.667$. Directly, the series $\sum_{n}(0.4)^n = 1/(1 - 0.4)$.
+
+@practice num
+prompt: A causal system has the denominator $z^2 - z + 0.5$. Find the magnitude of its poles (both are equal), to three decimal places.
+answer: 0.707
+tol: 0.001
+check: abs(complex(1, 1) / 2)
+hint: Use the quadratic formula; the discriminant $1 - 4(0.5) = -1$ is negative, so the poles are complex.
+solution: The poles are $z = \dfrac{1 \pm j}{2} = 0.5 \pm 0.5j$, with magnitude $\sqrt{0.25 + 0.25} = 0.707$. Since that is below 1, the causal system is stable. For a complex pair the magnitude of both poles is $\sqrt{a_2}$ when the denominator is $z^2 + a_1z + a_2$.
+
+@practice code
+prompt: A causal rational system function is given by lists `b` and `a` of coefficients of powers of $z^{-1}$ (index $k$ multiplies $z^{-k}$), so $H(z) = \dfrac{b_0 + b_1z^{-1} + \cdots}{a_0 + a_1z^{-1} + \cdots}$ with $a_0 \ne 0$. Write `inverse_z_series(b, a, count)` that returns the first `count` samples of the impulse response by power-series (long) division: $h[n] = \dfrac{1}{a_0}\left(b[n] - \sum_{k=1}^{\min(n, \text{len}(a)-1)}a[k]\,h[n-k]\right)$, where `b[n]` is 0 beyond the list. For example, `inverse_z_series([1], [1, -0.6], 4)` returns about `[1, 0.6, 0.36, 0.216]`.
+starter:
+```python
+def inverse_z_series(b, a, count):
+    pass
+```
+tests:
+```python
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-9 for p, q in zip(u, v))
+
+
+assert close(inverse_z_series([1], [1, -0.6], 5), [1, 0.6, 0.36, 0.216, 0.1296])
+assert close(inverse_z_series([2, -1], [1, 0.5, 0.06], 5), [2, -2, 0.88, -0.32, 0.1072])
+assert close(inverse_z_series([1, 0, 0.5], [1, -1.0, 0.24], 5), [1, 1, 1.26, 1.02, 0.7176])
+assert close(inverse_z_series([3], [2], 3), [1.5, 0, 0])
+assert inverse_z_series([1], [1, -0.5], 0) == []
+```
+model:
+```python
+def inverse_z_series(b, a, count):
+    """First `count` impulse-response samples of B(z^-1) / A(z^-1)."""
+    h = []
+    for n in range(count):
+        value = b[n] if n < len(b) else 0.0
+        for k in range(1, min(n, len(a) - 1) + 1):
+            value -= a[k] * h[n - k]
+        h.append(value / a[0])
+    return h
+```
+hint: Solve $A(z^{-1})H(z) = B(z^{-1})$ coefficient by coefficient: the coefficient of $z^{-n}$ gives $a_0h[n] + \sum_{k\ge 1}a_kh[n-k] = b_n$.
+solution: Matching powers of $z^{-1}$ on both sides of $A(z)H(z) = B(z)$ gives the recursion. The test with a constant numerator and denominator $[2]$ has $h[0] = 1.5$ and zeros after, which a loop with a wrong bound would break; dividing by $a_0$ is easy to forget when $a_0 \ne 1$.
+
+@practice code
+prompt: A causal system has distinct poles `poles` and residues `res` (lists of equal length, possibly complex), so that $h[n] = \operatorname{Re}\sum_i r_i p_i^{\,n}$ for $n \ge 0$. Write `h_from_residues(poles, res, count)` that returns the list of the first `count` samples of $h$ as real numbers. For example, with poles `[0.6, 0.4]` and residues `[2, -1]`, the first samples are `[1, 0.8, 0.52, ...]`.
+starter:
+```python
+def h_from_residues(poles, res, count):
+    pass
+```
+tests:
+```python
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-9 for p, q in zip(u, v))
+
+
+got = h_from_residues([0.6, 0.4], [2, -1], 5)
+b, a = [1, -0.2], [1, -1.0, 0.24]
+want = []
+for n in range(5):
+    v = b[n] if n < len(b) else 0.0
+    for k in range(1, min(n, 2) + 1):
+        v -= a[k] * want[n - k]
+    want.append(v)
+assert close(got, want)
+assert close(h_from_residues([0.5 + 0.5j, 0.5 - 0.5j], [0.5, 0.5], 4), [1, 0.5, 0, -0.25])
+assert close(h_from_residues([-0.5], [3], 3), [3, -1.5, 0.75])
+assert h_from_residues([0.9], [1], 0) == []
+```
+model:
+```python
+def h_from_residues(poles, res, count):
+    """h[n] = Re sum r_i p_i^n for n = 0 .. count - 1."""
+    h = []
+    for n in range(count):
+        total = 0j
+        for p, r in zip(poles, res):
+            total += r * complex(p) ** n
+        h.append(total.real)
+    return h
+```
+hint: For each $n$, add $r_ip_i^n$ over all the poles (convert to `complex` first) and keep the real part.
+solution: Each pole contributes a geometric sequence $r_ip_i^n$. A complex-conjugate pair, with conjugate residues, adds to a real decaying oscillation, and the imaginary parts cancel. The test with poles $0.5 \pm 0.5j$ has $\operatorname{Re}[(0.5 + 0.5j)^n] = 1, 0.5, 0, -0.25$, an oscillation shrinking by $0.707$ per step.
+
+@quiz code
+prompt: A second-order causal system has the denominator $z^2 + a_1z + a_2$ with real coefficients. Write `triangle_stable(a1, a2)` that returns `True` exactly when $|a_2| < 1$ and $|a_1| < 1 + a_2$ (use strict inequalities), and `False` otherwise. For example, `triangle_stable(-0.9, 0.2)` returns `True`, and `triangle_stable(-1.8, 0.9)` returns `True`, while `triangle_stable(-2.0, 1.0)` returns `False`.
+starter:
+```python
+def triangle_stable(a1, a2):
+    pass
+```
+tests:
+```python
+import math
+
+
+def roots_stable(a1, a2):
+    d = complex(a1 * a1 - 4 * a2, 0)
+    t = math.atan2(d.imag, d.real) / 2
+    m = math.sqrt(abs(d))
+    disc = complex(m * math.cos(t), m * math.sin(t))
+    return all(abs(p) < 1 - 1e-9 for p in ((-a1 + disc) / 2, (-a1 - disc) / 2))
+
+
+assert triangle_stable(-0.9, 0.2) is True
+assert triangle_stable(-1.8, 0.9) is True
+assert triangle_stable(-2.0, 1.0) is False
+assert triangle_stable(0.0, 1.0) is False
+assert triangle_stable(1.2, 0.2) is False
+for a1 in (-1.8, -1.0, -0.4, 0.0, 0.7, 1.3, 1.9, 2.5):
+    for a2 in (-0.9, -0.3, 0.0, 0.4, 0.8, 1.2):
+        if abs(a1 * a1 - 4 * a2) > 1e-6 and abs(abs(a1) - 1 - a2) > 1e-6 and abs(a2) != 1:
+            assert triangle_stable(a1, a2) is roots_stable(a1, a2), (a1, a2)
+```
+model:
+```python
+def triangle_stable(a1, a2):
+    """Stability triangle for z^2 + a1 z + a2 (real coefficients)."""
+    return abs(a2) < 1 and abs(a1) < 1 + a2
+```
+hint: Write the two inequalities with `abs` and strict comparisons.
+solution: The triangle has corners $(a_1, a_2) = (-2, 1)$, $(2, 1)$ and $(0, -1)$. Its edges correspond to a pole at $+1$, a pole at $-1$, and complex poles on the unit circle ($a_2 = 1$). The grid test compares the inequalities with the actual root magnitudes away from the edges, and the point $(0, 1)$ (poles $\pm j$) lies on an edge and is not stable.
+
+@quiz ms
+prompt: Which statements about the z-transform are true? Select all that apply.
+choice*: A causal sequence has an ROC outside a circle, $|z| > r$.
+choice*: Delaying a sequence by $k$ samples multiplies its transform by $z^{-k}$.
+choice*: A causal LTI system is stable if and only if all poles of $H(z)$ are inside the unit circle.
+choice: A causal LTI system is stable if and only if all poles of $H(z)$ have negative real part.
+hint: Compare with the Laplace case, where the left half-plane matters, and recall $\sum_n x[n-k]z^{-n} = z^{-k}X(z)$.
+solution: Right-sided sequences have an ROC extending outward from the outermost pole. The delay property follows by substituting $m = n - k$ in the sum. For causal systems the unit circle must be in the ROC, so the poles must be inside it. The negative-real-part test belongs to continuous time.
+
+@quiz text
+prompt: What does this program print?
+```python
+y_prev = 0.0
+h = []
+for n in range(4):
+    x = 1.0 if n == 0 else 0.0
+    y = x + 0.5 * y_prev
+    h.append(y)
+    y_prev = y
+print(h)
+```
+answer: [1.0, 0.5, 0.25, 0.125]
+check: run("y_prev = 0.0\nh = []\nfor n in range(4):\n    x = 1.0 if n == 0 else 0.0\n    y = x + 0.5 * y_prev\n    h.append(y)\n    y_prev = y\nprint(h)")
+hint: The input is a unit impulse; each output is the input plus half the previous output.
+solution: The recursion $y[n] = x[n] + 0.5y[n-1]$ has $H(z) = 1/(1 - 0.5z^{-1})$ and impulse response $(0.5)^nu[n]$, so the program prints the first four values $1, 0.5, 0.25, 0.125$. The pole at 0.5 is inside the unit circle, so the response decays.

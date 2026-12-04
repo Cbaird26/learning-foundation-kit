@@ -1,0 +1,179 @@
+@lesson
+title: Serial communication: UART, SPI and I2C
+summary: Compute UART frame timing and baud-rate error, decode UART frames, and describe SPI modes and I2C addressing and acknowledgment well enough to time a transfer.
+objective: Build and decode a UART frame and compute its duration and throughput.
+objective: Compute a baud-rate divisor and the resulting baud-rate error, and say how much mismatch a receiver tolerates.
+objective: Describe SPI clock polarity and phase and compute an SPI transfer time.
+objective: Describe I2C addressing and acknowledgment and compute a transaction's length.
+reading: Lee and Seshia, Introduction to Embedded Systems: the section on serial interfaces in the chapter on input and output.
+
+@article
+A microcontroller rarely works alone. It reads a sensor chip, writes to a flash memory, talks to a radio or prints debug text to a computer. Wiring eight data lines to each chip would use all its pins, so devices exchange bits one after another over a few wires: **serial communication**. This lesson models three common interfaces in general terms. Details such as voltage levels, maximum speeds and register layouts differ among devices, so always read the data sheets.
+
+### UART: asynchronous serial
+
+A **UART** (universal asynchronous receiver/transmitter) sends bytes on a single line with no shared clock. The line idles high. A **frame** in the common **8N1** format (8 data bits, no parity, 1 stop bit) is:
+
+- one **start bit**, 0, which tells the receiver a frame begins;
+- 8 data bits, **least significant bit first**;
+- one **stop bit**, 1, which returns the line to idle.
+
+So 10 bit times carry 8 bits of data. With **baud rate** $B$ (symbols per second, here equal to bits per second), a bit lasts $1/B$ and a frame lasts $10/B$; the data throughput is at most $0.8B$ bits per second. An optional **parity bit** after the data (even parity: the total number of 1s among data and parity is even) makes a frame 11 bits and lets the receiver detect any single-bit error.
+
+Both ends must use nearly the same baud rate. The receiver detects the falling edge of the start bit, then samples the line in the middle of each bit time using its own clock. If the receiver's clock differs from the sender's by a fractional error $\varepsilon$, then by the time it samples the stop bit (9.5 bit times after the start edge in 8N1) the sampling point has drifted by $9.5\,\varepsilon$ bit times. The sample is still inside the bit if the drift is under half a bit, so $|\varepsilon| < 0.5/9.5 \approx 5.3\%$. That bound covers the combined mismatch of both ends and assumes ideal edges; practical designs aim for 2 to 3 percent or less.
+
+A baud-rate generator divides the clock. With the common convention of 16 samples per bit, an integer divisor $d$ gives
+$$B_{\text{actual}} = \frac{f_{\text{clk}}}{16\,d}, \qquad d = \text{round}\!\left(\frac{f_{\text{clk}}}{16\,B}\right), \qquad \varepsilon = \frac{B_{\text{actual}} - B}{B}.$$
+(Some chips use other oversampling ratios or fractional dividers; check the manual.) Because $d$ is an integer, some clock and baud pairs have large error.
+
+### SPI: synchronous serial with a clock
+
+**SPI** (serial peripheral interface) uses four lines: a clock SCLK driven by the **master**, MOSI (master out, slave in), MISO (master in, slave out) and a chip-select line, usually active low, one per slave. Master and slave exchange one bit on each clock cycle: while the master shifts a bit out, the slave shifts one back. Moving $n$ bits at clock frequency $f_{\text{SCLK}}$ takes $n/f_{\text{SCLK}}$ (plus any chip-select setup).
+
+The **mode** has two settings. **CPOL** is the clock level when idle. **CPHA** says which edge samples data: with CPHA = 0 data is sampled on the first clock edge and changes on the second, with CPHA = 1 data is sampled on the second edge. Mode number $= 2\,\text{CPOL} + \text{CPHA}$. For example, in mode 0 (CPOL = 0, CPHA = 0) the clock idles low and data is sampled on the rising edge; in mode 3 (CPOL = 1, CPHA = 1) the clock idles high, the first edge is falling and the second, sampling edge is rising. Master and slave must use the same mode.
+
+### I2C: two wires, many devices
+
+**I2C** uses two lines, SDA (data) and SCL (clock), both open-drain with pull-up resistors, so any device can pull a line low but none drives it high. The master starts a transaction with a **start condition**, then sends a byte whose upper seven bits are the target's **7-bit address** and whose lowest bit is the direction: 0 for the master writing, 1 for reading. So the address byte is $(\text{address} \ll 1) \mid \text{R/}\overline{\text{W}}$. After every byte, in a ninth clock cycle, the receiver **acknowledges** by pulling SDA low (ACK); if SDA stays high that is a **NACK**, for example because no device has that address. A transaction ends with a **stop condition**. A transaction moving $m$ data bytes takes $9(1 + m)$ SCL cycles, not counting start and stop.
+
+### Models in Python
+
+```python
+def uart_8n1(byte):
+    """Line levels for one 8N1 frame: start, 8 data bits (LSB first), stop."""
+    return [0] + [(byte >> i) & 1 for i in range(8)] + [1]
+
+
+def baud_error(f_clk, baud):
+    d = round(f_clk / (16 * baud))
+    actual = f_clk / (16 * d)
+    return d, 100 * (actual - baud) / baud
+
+
+print(uart_8n1(0x52))
+print(baud_error(8_000_000, 38_400))
+```
+
+The first line prints `[0, 0, 1, 0, 0, 1, 0, 1, 0, 1]` (0x52 is `01010010`, sent LSB first as 0, 1, 0, 0, 1, 0, 1, 0). The second prints `(13, 0.1602...)` with the error as a percent; the exact digits do not matter here.
+
+@example
+title: Baud divisor, error and message time
+problem: An 8 MHz clock drives a UART with 16 samples per bit. Find the divisor and the baud-rate error for 9600 baud, the time for one 8N1 frame, and the time to send a 20-byte message back to back.
+step: $d = \text{round}(8\times10^{6}/(16 \cdot 9600)) = \text{round}(52.08) = 52$.
+step: $B_{\text{actual}} = 8\times10^{6}/(16 \cdot 52) = 9615.4\ \text{baud}$, so $\varepsilon = (9615.4 - 9600)/9600 = +0.16\%$.
+step: The error is far below the 5.3 percent bound and below the 2 to 3 percent design target, so the divisor is acceptable.
+step: One frame is 10 bits: $10/9600 = 1.042\ \text{ms}$ (using the nominal rate).
+step: Twenty back-to-back frames take $20(1.042\ \text{ms}) = 20.8\ \text{ms}$, which is a throughput of $960$ bytes per second.
+answer: $d = 52$, error $+0.16\%$; a frame takes 1.04 ms and a 20-byte message 20.8 ms.
+
+@example
+title: An I2C write transaction
+problem: A master writes 2 data bytes to a device at 7-bit address `0x48` on an I2C bus clocked at 100 kHz. Find the address byte and the length of the transaction in SCL cycles and in time, ignoring start and stop.
+step: For a write the direction bit is 0: $(\texttt{0x48} \ll 1) \mid 0 = \texttt{0x90}$. (A read would use `0x91`.)
+step: Each byte takes 8 data cycles plus 1 acknowledge cycle, 9 in all. There are $1 + 2 = 3$ bytes (address plus two data bytes), so the transaction takes $27$ SCL cycles.
+step: At 100 kHz a cycle lasts $10\ \mu\text{s}$, so the transaction takes $270\ \mu\text{s}$.
+step: If the device is absent, SDA stays high on the ninth cycle of the address byte: a NACK, and the master should stop.
+answer: Address byte `0x90`; 27 cycles, which take 270 µs.
+
+@mistakes
+- Sending the most significant bit first on a UART: standard UART frames send the least significant bit first.
+- Counting 8 bit times per UART frame: with start and stop bits an 8N1 frame is 10 bit times, so the byte rate is $B/10$.
+- Forgetting the direction bit: the I2C address byte is the 7-bit address shifted left by one, so address `0x48` appears on the wire as `0x90` or `0x91`.
+- Using different SPI modes on master and slave, so data is sampled on the wrong edge and every bit is shifted.
+
+@practice num
+prompt: A 16 MHz clock drives a UART with 16 samples per bit, and you want 57600 baud. The divisor is `round(f_clk / (16 * baud))`. What is the baud-rate error as a percent, to two decimal places? (A positive error means the actual rate is higher.)
+answer: 2.12
+unit: %
+tol: 0.01
+check: (16e6 / (16 * round(16e6 / (16 * 57600))) - 57600) / 57600 * 100
+hint: Compute the divisor first, then the actual baud rate $f_{\text{clk}}/(16d)$.
+hint: $16\times10^{6}/(16 \cdot 57600) = 17.36$, so $d = 17$.
+solution: $d = 17$, $B_{\text{actual}} = 10^{6}/17 = 58{,}823.5$, so $\varepsilon = (58{,}823.5 - 57{,}600)/57{,}600 = +2.12\%$. That is inside the 5.3 percent bound but at the edge of the usual 2 to 3 percent target.
+
+@practice num
+prompt: A UART uses 8 data bits, an even parity bit, one start bit and one stop bit (11 bit times per frame) at 38400 baud. How long does one frame last, in microseconds, to one decimal place?
+answer: 286.5
+unit: µs
+tol: 0.1
+check: 11 / 38400 * 1e6
+hint: Frame time is the number of bits divided by the baud rate.
+hint: $11/38400 = 2.865\times10^{-4}$ s.
+solution: $t = 11/38{,}400\ \text{Hz} = 286.5\ \mu\text{s}$.
+
+@practice num
+prompt: A master on an I2C bus clocked at 400 kHz writes 3 data bytes to a device. Counting the address byte and one acknowledge cycle per byte, and ignoring start and stop, how long is the transaction in microseconds?
+answer: 90
+unit: µs
+check: 9 * (1 + 3) / 400e3 * 1e6
+hint: Each byte needs 9 SCL cycles; count the address byte too.
+hint: $9 \times 4 = 36$ cycles.
+solution: There are 4 bytes (address plus 3 data), each 9 cycles, so 36 cycles. At 400 kHz a cycle is 2.5 µs, so the transaction takes 90 µs.
+
+@practice text
+prompt: A device has the 7-bit I2C address `0x3C`. The master reads from it. Type the address byte it puts on the bus, as `0x` followed by two lowercase hexadecimal digits.
+answer: 0x79
+check: '0x' + format((0x3C << 1) | 1, '02x')
+hint: Shift the 7-bit address left by one, then set the lowest bit for a read.
+hint: `0x3C << 1 = 0x78`.
+solution: The shifted address is `0x78`, and a read sets the direction bit to 1, giving `0x79`.
+
+@practice code
+prompt: Write `uart_decode_8e1(bits)` for an 11-element list of line levels (0 or 1) forming a frame in this order: start bit, 8 data bits least significant bit first, an even-parity bit, stop bit. Return the received byte as an `int`. If the start bit is not 0 or the stop bit is not 1, or the list does not have 11 elements, return the string `'framing'` (check this first). Otherwise, if the number of 1s among the 8 data bits and the parity bit is odd, return `'parity'`. For example, `uart_decode_8e1([0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1])` returns `65`.
+starter:
+```python
+def uart_decode_8e1(bits):
+    pass
+```
+tests:
+```python
+assert uart_decode_8e1([0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1]) == 65
+assert uart_decode_8e1([0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1]) == 7
+assert uart_decode_8e1([0] + [1] * 8 + [0, 1]) == 255
+assert uart_decode_8e1([0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1]) == 'parity'
+assert uart_decode_8e1([0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0]) == 'framing'
+assert uart_decode_8e1([1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1]) == 'framing'
+assert uart_decode_8e1([0, 1, 0, 0, 1]) == 'framing'
+```
+model:
+```python
+def uart_decode_8e1(bits):
+    """Decode an 8E1 UART frame; return the byte or an error string."""
+    if len(bits) != 11 or bits[0] != 0 or bits[10] != 1:
+        return 'framing'
+    data = bits[1:9]
+    if (sum(data) + bits[9]) % 2 != 0:
+        return 'parity'
+    return sum(bit << i for i, bit in enumerate(data))
+```
+hint: Check the length and the start and stop bits first, then the parity, then assemble the byte.
+hint: The first data bit after the start bit is bit 0 of the byte, so bit `i` of the data list has weight $2^i$.
+solution: Framing errors take priority over parity errors, as the prompt says. The byte is assembled with the first data bit as bit 0; reading the bits most-significant-first would give 130 instead of 65 for the first test. Even parity means the count of 1s over data and parity is even, so an odd count is an error.
+
+@quiz num
+prompt: An SPI master sends 24 bits at an SCLK frequency of 2.5 MHz. How long does the transfer take, in microseconds, ignoring chip-select setup time?
+answer: 9.6
+unit: µs
+tol: 0.01
+check: 24 / 2.5e6 * 1e6
+hint: One bit moves per clock cycle.
+solution: $t = 24/(2.5\times10^{6}\ \text{Hz}) = 9.6\ \mu\text{s}$.
+
+@quiz mc
+prompt: An SPI link uses CPOL = 0 (clock idles low) and CPHA = 1. On which clock edge is data sampled?
+choice*: The second edge of each cycle, which is the falling edge.
+choice: The first edge of each cycle, which is the rising edge.
+choice: The first edge of each cycle, which is the falling edge.
+choice: Both edges, which doubles the data rate.
+hint: CPHA = 1 samples on the second edge; with the clock idling low the first edge is rising.
+solution: With the clock idling low, a cycle starts with a rising edge, so the second edge is the falling edge, and CPHA = 1 samples on the second edge. CPHA = 0 would sample on the first (rising) edge in this polarity.
+
+@quiz ms
+prompt: Which statements about UART, SPI and I2C are correct? Select all that apply.
+choice*: A UART has no shared clock, so the two ends must use nearly the same baud rate.
+choice*: On an I2C bus a receiver acknowledges a byte by pulling SDA low during the ninth clock cycle.
+choice*: SPI uses a separate chip-select line to choose which slave takes part in a transfer.
+choice: An 8N1 UART frame carries 8 bits of data in 8 bit times.
+choice: In I2C the 7-bit address is sent as the whole first byte, with no direction bit.
+hint: Count the start and stop bits, and recall how the I2C address byte is built.
+solution: UART needs matching baud rates; an I2C ACK is SDA pulled low on the ninth clock; SPI selects a slave with a chip-select line. An 8N1 frame needs 10 bit times for 8 data bits, and the I2C first byte carries the address in its upper seven bits plus a direction bit.

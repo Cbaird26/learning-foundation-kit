@@ -1,0 +1,177 @@
+@lesson
+title: Transformers and generators in power system models
+summary: Build per-unit models of transformers, generators and loads, choose voltage bases across transformers, and assemble a per-unit equivalent circuit from a single-line diagram.
+objective: Choose voltage bases for each zone of a system so that an ideal transformer disappears from the per-unit model.
+objective: Convert transformer and generator data to a common base, including data given in ohms.
+objective: Represent a generator as an emf behind a reactance and a load as a constant impedance in per-unit.
+objective: Write Python that computes a load voltage in a per-unit radial model.
+reading: NPTEL Power System Analysis (A. K. Sinha, IIT Kharagpur): the lectures on modeling of transformers and synchronous machines, and on the per-unit representation of power systems.
+@article
+A single-line diagram shows a generator, a step-up transformer, a line and a motor, each with a nameplate rating. To analyze the whole system we need every element as an impedance or a source on one common base. Transformers are the tricky part, because they change the voltage level.
+
+### The transformer model
+
+Assumptions: balanced, steady-state operation; the magnetizing branch is neglected (the magnetizing current is a few percent of rated current or less); the transformer is represented by its **leakage impedance** $\mathbf{Z}_T = R_T + jX_T$ in series with an ideal transformer of ratio $V_1:V_2$. The nameplate gives $\mathbf{Z}_T$ in per-unit (or percent) on the transformer's own MVA and voltage ratings.
+
+### Voltage bases across a transformer
+
+Pick one $S_{\text{base}}$ for the whole system and a voltage base for one zone, then fix the other zones' voltage bases by the transformers' rated line-to-line voltage ratios:
+$$\frac{V_{\text{base},2}}{V_{\text{base},1}} = \frac{V_{\text{rated},2}}{V_{\text{rated},1}}.$$
+With bases chosen this way the ideal transformer in the per-unit model has a ratio of $1:1$, so it drops out: the per-unit impedance of the leakage branch is the same whether it is computed on the high-voltage or the low-voltage side. Example 2 shows this. The nameplate rating of the transformer need not equal the base: convert $\mathbf{Z}_T$ with the base-change formula of Lesson 1.
+
+For three-phase transformers, the winding connection ($\Delta$–Y and so on) changes the phase angle between the two sides. In the ANSI convention for $\Delta$–Y transformers, the positive-sequence voltage on the high-voltage side leads that on the low-voltage side by $30^\circ$. This shift does not matter for the magnitudes in a balanced study, but it does matter when networks are connected in loops or protection is designed. If a transformer's actual ratio differs from its rated ratio (a tap setting), the per-unit ratio is $a:1$ with $a \ne 1$; Lesson 6 includes it in the bus admittance matrix.
+
+### Generators
+
+For steady-state analysis a synchronous generator is an internal emf $\mathbf{E}$ behind the **synchronous reactance** $X_s$ (resistance neglected). The terminal voltage is
+$$\mathbf{V}_t = \mathbf{E} - jX_s\mathbf{I}.$$
+For fault studies, the same form is used with the **subtransient reactance** $X''_d$ (Lesson 9), which is smaller. The reactances are given in per-unit on the machine rating and converted to the system base like any other.
+
+### Loads
+
+A load of complex power $S_L = P + jQ$ at voltage $V$ is modeled in per-unit by a **constant impedance** $\mathbf{Z}_L = V^2/S_L^{*}$ (with $V$ the nominal 1.0 pu, so $\mathbf{Z}_L = 1/S_{L,\text{pu}}^{*}$), because this keeps the circuit linear. Real loads are not exactly constant-impedance; power flow (Lesson 7) treats them as constant power. The constant-impedance model is reasonable for short studies and for fault calculations, where loads are often neglected altogether.
+
+### Assembling the model
+
+```text
+E1    1 0   1.00 pu emf (generator), 30 MVA, 13.8 kV base zone
+Xg    1 2   j0.200 pu   (generator reactance, own rating = base)
+XT    2 3   j0.0784 pu  (transformer)
+Zl    3 4   0.0315 + j0.1575 pu  (line)
+Load  4 0   constant impedance from its S in pu
+```
+
+This is a netlist in per-unit on 30 MVA with a 13.8 kV generator zone and a 138 kV line zone, as built in Example 1. After solving, convert back: multiply per-unit currents by the zone's $I_{\text{base}}$.
+
+### Check
+
+After building the model, verify that each element's impedance is on the same base, and that the voltage bases of the zones match the transformer ratios. A transformer's per-unit reactance is usually between about 0.05 and 0.15 on its own rating; a value far outside it suggests a base error.
+
+### Python
+
+```python
+def load_voltage(e, z_series, s_load):
+    """Per-unit voltage at a constant-impedance load fed through z_series (complex)."""
+    z_load = 1 / s_load.conjugate()      # S in pu on the system base, V = 1.0 pu
+    return e * z_load / (z_series + z_load)
+
+
+v = load_voltage(1.05, 0.1j, 0.9 + 0.3j)
+print(round(abs(v), 4))
+```
+
+This prints the load voltage magnitude in per-unit, `1.0155`: the load impedance is fixed by $V = 1$, and the drop is then computed.
+
+@example
+title: A generator, transformer and line on one base
+problem: A generator is rated 30 MVA, 13.8 kV with $X = 0.20\ \text{pu}$. A three-phase transformer is rated 35 MVA, 13.2 kV/132 kV (line-to-line) with $X = 0.10\ \text{pu}$ on its own rating. A line on the 132 kV side has a series impedance of $20 + j100\ \Omega$. Choose a base of 30 MVA and 13.8 kV in the generator zone and find the per-unit generator reactance, transformer reactance and line impedance, and the voltage base of the line zone.
+step: Line-zone voltage base from the transformer's rated ratio: $V_{\text{base},2} = 13.8\times\dfrac{132}{13.2} = 138\ \text{kV}$.
+step: Generator: rating and base coincide (30 MVA, 13.8 kV), so $X_g = 0.200\ \text{pu}$.
+step: Transformer: $X_T = 0.10\times\dfrac{30}{35}\times\left(\dfrac{13.2}{13.8}\right)^2 = 0.10\times0.8571\times0.9149 \approx 0.0784\ \text{pu}$. (The transformer's low-voltage rating is 13.2 kV, but the zone base is 13.8 kV.)
+step: Line: $Z_{\text{base},2} = 138^2/30 = 634.8\ \Omega$, so $\mathbf{Z}_l = \dfrac{20 + j100}{634.8} \approx 0.0315 + j0.1575\ \text{pu}$.
+step: Check: the three series elements total $j0.2784 + 0.0315 + j0.1575 = 0.0315 + j0.4359\ \text{pu}$; the base current in the line zone is $30\times10^6/(\sqrt3\cdot138\times10^3) = 125.5\ \text{A}$, so a current of 1 pu is 125.5 A in the line and 1255 A on the generator side.
+answer: $X_g = 0.200\ \text{pu}$, $X_T \approx 0.0784\ \text{pu}$, $\mathbf{Z}_l \approx 0.0315 + j0.1575\ \text{pu}$; the line-zone base is 138 kV.
+
+@example
+title: A transformer's reactance seen from either side
+problem: A 20 MVA three-phase transformer rated 69 kV/12.47 kV (line-to-line) has a leakage reactance of $9.5\ \Omega$ referred to the 69 kV side. The system base is 100 MVA, with 69 kV on the high-voltage side. Find the reactance in per-unit on the system base using the high-voltage side, then using the low-voltage side, and in per-unit on its own rating.
+step: High-voltage side: $Z_{\text{base},H} = 69^2/100 = 47.61\ \Omega$, so $X = 9.5/47.61 \approx 0.1995\ \text{pu}$.
+step: Low-voltage side: the base there is $V_{\text{base},L} = 69\times12.47/69 = 12.47\ \text{kV}$ and $Z_{\text{base},L} = 12.47^2/100 = 1.555\ \Omega$. Referred to this side, $X_L = 9.5\times(12.47/69)^2 = 0.3103\ \Omega$, so $X = 0.3103/1.555 \approx 0.1995\ \text{pu}$, the same value.
+step: Own rating: $Z_{\text{base,own}} = 69^2/20 = 238.05\ \Omega$ gives $9.5/238.05 \approx 0.0399\ \text{pu}$; converting to the 100 MVA base multiplies by $100/20$ and gives $0.1995$, consistent.
+answer: $X \approx 0.1995\ \text{pu}$ on 100 MVA, from either side; $0.0399\ \text{pu}$ on its own rating.
+
+@mistakes
+- Using the transformer's rated voltages as the voltage bases when they differ from the system's zone bases: the base-change formula needs both the rated and the zone voltage.
+- Using the same voltage base on both sides of a transformer, which leaves an uncancelled turns ratio in the per-unit model.
+- Ignoring the 30 degree phase shift of a delta-wye transformer when combining quantities from both sides in an angle-sensitive study.
+- Writing a constant-impedance load as $V^2/S$ instead of $V^2/S^{*}$: the conjugate gives the correct sign of the reactance for a lagging load.
+
+@practice num
+prompt: A transformer has a leakage reactance of $0.08\ \text{pu}$ on its own rating of 15 MVA, 34.5 kV/4.16 kV. The system base is 100 MVA, and the voltage bases are 34.5 kV and 4.16 kV on the two sides. Find its reactance on the system base, to three decimal places.
+answer: 0.533
+tol: 0.001
+check: 0.08 * 100 / 15
+hint: The voltage bases equal the rated voltages, so only the power ratio matters.
+solution: $X = 0.08\times100/15 \approx 0.533\ \text{pu}$.
+
+@practice num
+prompt: A zone has a voltage base of 120 kV (line-to-line). It is connected through a transformer rated 115 kV/13.8 kV (line-to-line) to a second zone. Find the second zone's voltage base in kilovolts, to one decimal place.
+answer: 14.4
+unit: kV
+tol: 0.1
+check: 120 * 13.8 / 115
+hint: The bases follow the ratio of the transformer's rated voltages.
+solution: $V_{\text{base},2} = 120\times13.8/115 = 14.4\ \text{kV}$. The transformer's rated 13.8 kV is below this base, so its per-unit reactance needs the voltage correction $(13.8/14.4)^2$ when converted.
+
+@practice num
+prompt: On a 100 MVA base, a load draws 40 MW at 0.8 power factor lagging at its nominal voltage of 1.0 pu. Model it as a constant impedance and find $\mathbf{Z}_L$ in per-unit, in the form `a+bj`.
+answer: 1.6+1.2j
+tol: 0.001
+check: 1 / (0.4 - 0.3j)
+hint: $S_{\text{pu}} = 0.4 + j0.3$; use $\mathbf{Z}_L = V^2/S^{*}$ with $V = 1$.
+solution: $S = 40/0.8 = 50\ \text{MVA}$, so $S_{\text{pu}} = 0.5\angle36.87^\circ = 0.4 + j0.3$. Then $\mathbf{Z}_L = 1/(0.4 - j0.3) = (0.4 + j0.3)/0.25 = 1.6 + j1.2\ \text{pu}$.
+
+@practice mc
+prompt: A transformer's leakage reactance is converted to a per-unit value using voltage bases on the two sides that are in the ratio of the transformer's rated voltages. Which statement is correct?
+choice*: The per-unit reactance is the same whether it is computed from the high-voltage or the low-voltage side.
+choice: The per-unit reactance on the low-voltage side is larger by the square of the turns ratio.
+choice: The per-unit reactance differs between the two sides by the turns ratio.
+choice: The per-unit reactance is zero on the side that has no tap.
+hint: Think about what happens to both the ohms and the base impedance when you refer them across the transformer.
+solution: Referring ohms across the transformer multiplies them by the square of the turns ratio, and the base impedance of the other zone is also multiplied by the same square when the bases are chosen by the rated ratio, so the ratio is unchanged.
+
+@practice code
+prompt: A radial per-unit model has a generator emf `e` (a `complex`, per-unit), a list `z_series` of series impedances (complex, per-unit; may be empty) and a load given as a complex power `s_load` in per-unit on the system base at nominal voltage 1.0 pu, modeled as a constant impedance. Write `load_voltage_pu(e, z_series, s_load)` returning the complex voltage across the load, per-unit. For example, `load_voltage_pu(1.0, [], 0.5 + 0.2j)` returns `1`.
+starter:
+```python
+def load_voltage_pu(e, z_series, s_load):
+    pass
+```
+tests:
+```python
+assert abs(load_voltage_pu(1.0, [], 0.5 + 0.2j) - 1.0) < 1e-12
+want = 0.8887109687750202 - 0.1040832666132906j
+assert abs(load_voltage_pu(1.0, [0.1 + 0.3j], 0.5 + 0.2j) - want) < 1e-9
+want = 0.861867769146134 - 0.2530590471109926j
+assert abs(load_voltage_pu(1.1, [0.2j, 0.1j, 0.05 + 0.15j], 0.8 + 0.3j) - want) < 1e-9
+want = 1.0396039603960396 - 0.10396039603960397j
+assert abs(load_voltage_pu(1.05, [0.05j, 0.05j], 1.0 + 0j) - want) < 1e-9
+```
+model:
+```python
+def load_voltage_pu(e, z_series, s_load):
+    """Voltage across a constant-impedance load fed through series impedances."""
+    z_load = 1 / s_load.conjugate()
+    z_total = sum(z_series) + z_load
+    return e * z_load / z_total
+```
+hint: Convert the load to an impedance with $\mathbf{Z}_L = 1/S^{*}$, then use the voltage-divider rule.
+hint: The reactive part of a lagging load must come out inductive: use the conjugate of `s_load`.
+solution: The load impedance is $1/S^{*}$ for $V = 1$. The series impedances and the load form a divider across the emf, so $\mathbf{V} = \mathbf{E}\mathbf{Z}_L/(\sum\mathbf{Z} + \mathbf{Z}_L)$. The tests catch a missing conjugate (which turns a lagging load into a leading one), and the empty-list case.
+
+@quiz num
+prompt: A generator has $X_s = 0.25\ \text{pu}$ (resistance neglected) and delivers $0.8 + j0.4\ \text{pu}$ at a terminal voltage of $1.0\angle0^\circ\ \text{pu}$. Find the magnitude of the internal emf $\mathbf{E}$ in per-unit, to three decimal places.
+answer: 1.118
+tol: 0.001
+check: abs(1 + 0.25j * (0.8 + 0.4j).conjugate())
+hint: $\mathbf{I} = (S/\mathbf{V})^{*}$, and $\mathbf{E} = \mathbf{V} + jX_s\mathbf{I}$.
+solution: $\mathbf{I} = 0.8 - j0.4$, so $\mathbf{E} = 1 + j0.25(0.8 - j0.4) = 1 + j0.2 + 0.1 = 1.1 + j0.2$, with magnitude $1.118\ \text{pu}$ at $10.3^\circ$.
+
+@quiz ms
+prompt: Which approximations are used in the per-unit transformer model of this lesson? Select all that apply.
+choice*: The magnetizing branch is neglected.
+choice*: The leakage impedance is the same in per-unit from either side when the bases follow the rated ratio.
+choice*: The ideal-transformer ratio becomes $1:1$ when the voltage bases follow the rated ratio.
+choice: The leakage reactance is zero.
+choice: The same voltage base is used on both sides.
+hint: The leakage reactance is the main element of the model; the bases differ on the two sides.
+solution: The magnetizing branch is omitted, and with voltage bases in the rated ratio the per-unit ratio is $1:1$ and the per-unit leakage impedance is the same from both sides. The leakage reactance itself is the model's key element, and the two sides have different voltage bases.
+
+@quiz self
+prompt: Show that a transformer's leakage impedance has the same per-unit value on both sides when the voltage bases are in the ratio of the rated voltages, $V_{b2}/V_{b1} = V_{r2}/V_{r1}$ with rated ratio $V_{r1}:V_{r2}$ (line-to-line, three-phase). Use a common $S_{\text{base}}$.
+hint: Refer the impedance from side 2 to side 1 by the square of the voltage ratio.
+hint: Compare $Z_2/Z_{b2}$ with $Z_1/Z_{b1}$ where $Z_1 = Z_2(V_{r1}/V_{r2})^2$.
+solution: Let $Z_2$ be the impedance in ohms on side 2. Referred to side 1 it is $Z_1 = Z_2(V_{r1}/V_{r2})^2$. The bases are $Z_{b1} = V_{b1}^2/S_{\text{base}}$ and $Z_{b2} = V_{b2}^2/S_{\text{base}}$, so $Z_{b1}/Z_{b2} = (V_{b1}/V_{b2})^2 = (V_{r1}/V_{r2})^2$. Then $Z_{1,\text{pu}} = Z_1/Z_{b1} = Z_2(V_{r1}/V_{r2})^2/[Z_{b2}(V_{r1}/V_{r2})^2] = Z_2/Z_{b2} = Z_{2,\text{pu}}$.
+rubric: Refers the impedance across the transformer with the square of the rated voltage ratio.
+rubric: Shows that the base impedances are related by the same squared ratio when the bases follow the rated ratio.
+rubric: Concludes that the two per-unit values are equal.

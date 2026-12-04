@@ -1,0 +1,272 @@
+@lesson
+title: Frequency response and filtering
+summary: Find the steady-state response of an LTI system to a sinusoid from its frequency response, describe ideal and practical filters, and compute frequency responses and filter outputs in plain Python.
+objective: Show that complex exponentials are eigenfunctions of LTI systems and define the frequency response $H(j\omega)$ and $H(e^{j\Omega})$.
+objective: Compute the gain and phase of a system at a given frequency and write the output for a sinusoidal input.
+objective: Describe low-pass, high-pass, band-pass and band-stop filters by their magnitude responses.
+objective: Compute the frequency response of a finite impulse response (FIR) filter and design a simple notch filter.
+reading: MIT OpenCourseWare 6.003 Signals and Systems, Fall 2011: the lectures on frequency response and on filtering (look up "frequency response, eigenfunctions, filters").
+
+@article
+A hearing-aid designer must pass speech between roughly 300 Hz and 3 kHz while blocking a 60 Hz hum picked up from power wiring. A mathematical description of what any LTI system does to a tone, one frequency at a time, tells her how. That description is the **frequency response**.
+
+### Complex exponentials are eigenfunctions
+
+Let an LTI system with impulse response $h(t)$ receive the complex exponential $x(t) = e^{j\omega t}$. By the convolution integral,
+$$y(t) = \int h(\tau)\,e^{j\omega(t-\tau)}d\tau = e^{j\omega t}\int h(\tau)e^{-j\omega\tau}d\tau = H(j\omega)\,e^{j\omega t},$$
+where $H(j\omega) = \int h(\tau)e^{-j\omega\tau}d\tau$ is the Fourier transform of $h$. The input comes out multiplied by a complex constant: $e^{j\omega t}$ is an **eigenfunction** and $H(j\omega)$ the eigenvalue. The assumptions: the system is LTI and BIBO stable (so the integral exists), and the input has been applied long enough that transients have died out (steady state). In discrete time, $x[n] = e^{j\Omega n}$ gives $y[n] = H(e^{j\Omega})e^{j\Omega n}$ with $H(e^{j\Omega}) = \sum_n h[n]e^{-j\Omega n}$, a function that repeats every $2\pi$ in $\Omega$. $\blacksquare$
+
+### Response to a real sinusoid
+
+If $h$ is real, then $H(-j\omega) = H(j\omega)^{*}$. Write $x(t) = A\cos(\omega_0 t + \phi) = \tfrac{A}{2}e^{j\phi}e^{j\omega_0 t} + \tfrac{A}{2}e^{-j\phi}e^{-j\omega_0 t}$. Each exponential is scaled by $H$ at its own frequency, and the two results are conjugates, so
+$$y(t) = A\,|H(j\omega_0)|\cos\bigl(\omega_0 t + \phi + \angle H(j\omega_0)\bigr).$$
+The magnitude $|H|$ is the **gain** and the angle $\angle H$ adds to the phase (a negative angle is a lag). The frequency does not change: an LTI system cannot create new frequencies, which is why a distorted output signals nonlinearity.
+
+### Filter types
+
+A **filter** is a system designed to pass some frequencies and reject others. A **low-pass** filter has $|H|\approx 1$ below a cutoff and $|H|\approx 0$ above it; a **high-pass** does the opposite; a **band-pass** passes a band; a **band-stop** (notch) rejects one. The ideal brick-wall low-pass filter has $h(t) = \sin(\omega_c t)/(\pi t)$, which is nonzero for $t < 0$ (not causal), so practical filters approximate it. A standard second-order low-pass is the **Butterworth** response
+$$H(j\omega) = \frac{\omega_c^2}{(j\omega)^2 + \sqrt2\,\omega_c\,(j\omega) + \omega_c^2}, \qquad |H(j\omega)|^2 = \frac{1}{1 + (\omega/\omega_c)^4},$$
+with gain $1/\sqrt2$ (that is $-3\ \text{dB}$) at $\omega_c$ and a decline of 40 dB per decade well above it.
+
+### FIR filters
+
+A finite impulse response filter has $h[n]$ nonzero for $0 \le n \le M-1$, and $y[n] = \sum_{k=0}^{M-1}h[k]x[n-k]$. Its frequency response is the finite sum $H(e^{j\Omega}) = \sum_{k=0}^{M-1}h[k]e^{-j\Omega k}$. For a moving average of $M$ samples, $|H(e^{j\Omega})| = \left|\dfrac{\sin(M\Omega/2)}{M\sin(\Omega/2)}\right|$, with zeros at $\Omega = 2\pi m/M$. For an input $\cos(\Omega n)$ starting at $n = 0$, an FIR output is exactly the steady-state formula for all $n \ge M - 1$, when the input has filled the filter.
+
+### Computing a response
+
+```python
+import math
+
+
+def fir_response(h, omega):
+    """H(e^{j Omega}) of an FIR filter h (list, index 0 at n = 0), Omega in rad/sample."""
+    total = 0j
+    for n, hn in enumerate(h):
+        theta = -omega * n
+        total += hn * complex(math.cos(theta), math.sin(theta))
+    return total
+
+
+H = fir_response([0.5, 0.5], math.pi / 2)
+print(round(abs(H), 4), round(math.degrees(math.atan2(H.imag, H.real)), 1))
+```
+
+This prints `0.7071 -45.0`: the two-point average, at a quarter of the sampling rate, has gain $1/\sqrt2$ and delays the tone by half a sample, which is $\Omega/2 = 45^\circ$. In practice the same calculation for long filters is done with an FFT, and engineers read the result on a magnitude plot in decibels.
+
+@example
+title: A tone through a second-order low-pass filter
+problem: A second-order Butterworth filter with $\omega_c = 1000\ \text{rad/s}$ has the input $x(t) = 3\cos(2000t + 0.2)$, with $t$ in seconds and the phase in radians. Find the steady-state output.
+step: The input frequency is $\omega_0 = 2000\ \text{rad/s}$, so $r = \omega_0/\omega_c = 2$. Gain: $|H| = 1/\sqrt{1 + r^4} = 1/\sqrt{17} \approx 0.2425$.
+step: Phase: the denominator is $(j\omega)^2 + \sqrt2\omega_c(j\omega) + \omega_c^2 = \omega_c^2\left(1 - r^2 + j\sqrt2\,r\right) = \omega_c^2(-3 + j2.828)$. Its angle is $\pi - \arctan(2.828/3) \approx 2.386\ \text{rad}$, so $\angle H = -2.386\ \text{rad}$ ($-136.7^\circ$).
+step: Apply the sinusoid formula: amplitude $3 \times 0.2425 \approx 0.7276$ and phase $0.2 - 2.386 = -2.186\ \text{rad}$.
+step: Check: the tone is an octave above the cutoff, where a second-order filter should be well down: $20\log_{10}(0.2425) \approx -12.3\ \text{dB}$, close to the asymptote of $-12\ \text{dB}$ for one octave of 40 dB per decade.
+answer: $y(t) \approx 0.728\cos(2000t - 2.186)$, with $t$ in seconds and the phase in radians.
+
+@example
+title: A three-point moving average on a sampled tone
+problem: The filter $h = [\tfrac13, \tfrac13, \tfrac13]$ (index 0 at $n = 0$) receives $x[n] = \cos(\pi n/4)$, for $n \ge 0$. Find the steady-state output and the frequency where the gain is zero.
+step: $H(e^{j\Omega}) = \tfrac13\left(1 + e^{-j\Omega} + e^{-j2\Omega}\right)$. Factor out the middle term: $= \tfrac13 e^{-j\Omega}\left(e^{j\Omega} + 1 + e^{-j\Omega}\right) = e^{-j\Omega}\,\dfrac{1 + 2\cos\Omega}{3}$.
+step: At $\Omega = \pi/4$, $\dfrac{1 + 2\cos(\pi/4)}{3} = \dfrac{1 + 1.4142}{3} \approx 0.8047$, which is positive, so $|H| = 0.8047$ and $\angle H = -\pi/4$.
+step: The steady-state output (valid for $n \ge 2$) is $y[n] = 0.8047\cos\bigl(\pi n/4 - \pi/4\bigr) = 0.8047\cos\bigl(\pi(n-1)/4\bigr)$: a delay of exactly one sample, the filter's center.
+step: The gain is zero where $1 + 2\cos\Omega = 0$, that is $\Omega = 2\pi/3$, in agreement with the zeros at $2\pi m/M$ for $M = 3$.
+answer: $y[n] = 0.8047\cos\bigl(\pi(n-1)/4\bigr)$ for $n \ge 2$; the gain is zero at $\Omega = 2\pi/3$ rad/sample.
+
+@mistakes
+- Adding instead of subtracting the lag: the output phase is the input phase plus $\angle H$, and for a lagging system $\angle H$ is negative.
+- Using $f$ where $\omega$ belongs: $H(j\omega)$ takes $\omega = 2\pi f$ in rad/s, and a sampled tone's $\Omega = 2\pi f/f_s$ is in rad/sample.
+- Applying the formula before the transient has died out: for an IIR system the steady-state result holds only after the start-up has decayed, and for an FIR system only once the filter is full.
+- Expecting an LTI system to produce new frequencies: harmonics at the output mean the system is nonlinear (or the input already contained them).
+
+@practice num
+prompt: A 4-point moving-average filter $h = [\tfrac14, \tfrac14, \tfrac14, \tfrac14]$ has frequency response $H(e^{j\Omega}) = \tfrac14\sum_{n=0}^{3}e^{-j\Omega n}$. Find the gain $|H(e^{j\Omega})|$ at $\Omega = \pi/3$ rad/sample, to three decimal places.
+answer: 0.433
+tol: 0.001
+check: abs(sum(complex(math.cos(math.pi / 3 * n), -math.sin(math.pi / 3 * n)) for n in range(4))) / 4
+hint: Use $|H| = \left|\dfrac{\sin(M\Omega/2)}{M\sin(\Omega/2)}\right|$ with $M = 4$.
+hint: Here $M\Omega/2 = 2\pi/3$ and $\Omega/2 = \pi/6$.
+solution: $|H| = \dfrac{\sin(2\pi/3)}{4\sin(\pi/6)} = \dfrac{0.8660}{4(0.5)} = 0.433$.
+
+@practice num
+prompt: A second-order Butterworth low-pass filter $H(j\omega) = \omega_c^2/\bigl((j\omega)^2 + \sqrt2\,\omega_c j\omega + \omega_c^2\bigr)$ has $\omega_c = 500\ \text{rad/s}$. Find its gain in decibels at $\omega = 1500\ \text{rad/s}$, to two decimal places.
+answer: -19.14
+unit: dB
+tol: 0.01
+check: 20 * math.log10(abs(500 ** 2 / ((1j * 1500) ** 2 + 2 ** 0.5 * 500 * 1j * 1500 + 500 ** 2)))
+hint: With $r = \omega/\omega_c = 3$, use $|H|^2 = 1/(1 + r^4)$.
+hint: A gain in decibels from a magnitude uses $20\log_{10}|H| = -10\log_{10}(1 + r^4)$.
+solution: $|H|^2 = 1/(1 + 81) = 1/82$, so the gain is $-10\log_{10}(82) \approx -19.14\ \text{dB}$.
+
+@practice mc
+prompt: An LTI system has $H(e^{j0.5}) = 2e^{-j\pi/6}$. The input is $x[n] = \cos(0.5n)$ for all $n$. What is the output?
+choice*: $2\cos(0.5n - \pi/6)$
+choice: $2\cos(0.5n + \pi/6)$
+choice: $\cos(0.5n - \pi/6)$
+choice: $2\cos(1.0n - \pi/6)$
+hint: The output is $|H|\cos(\Omega n + \angle H)$, and the frequency is unchanged.
+solution: The gain is 2, the phase is added to the input's phase of 0, so it is $-\pi/6$, and the frequency stays at 0.5 rad/sample: $2\cos(0.5n - \pi/6)$. A change of sign in the phase would mean a lead, and doubling the frequency would need a nonlinear system.
+
+@practice code
+prompt: An FIR filter `h` is a list with index 0 at $n = 0$. Write `predict_output(h, A, omega, phi, n)` that returns the steady-state output sample $y[n] = A\,|H|\cos(\Omega n + \phi + \angle H)$ for the input $x[n] = A\cos(\Omega n + \phi)$, where $H = H(e^{j\Omega})$ is computed as $\sum_k h[k]e^{-j\Omega k}$ (write $e^{j\theta}$ as `complex(math.cos(theta), math.sin(theta))`), `omega` is in rad/sample and the angle comes from `math.atan2`. For an FIR filter this is exact whenever $n \ge \text{len}(h) - 1$ and the input starts at $n = 0$.
+starter:
+```python
+import math
+
+
+def predict_output(h, A, omega, phi, n):
+    pass
+```
+tests:
+```python
+import math
+
+
+def run_filter(h, x):
+    return [sum(h[k] * x[n - k] for k in range(len(h)) if 0 <= n - k < len(x))
+            for n in range(len(x))]
+
+
+h = [0.2, 0.5, 0.3, -0.1]
+A, omega, phi = 2.0, 0.9, 0.4
+x = [A * math.cos(omega * n + phi) for n in range(30)]
+y = run_filter(h, x)
+for n in (3, 4, 10, 29):
+    assert abs(predict_output(h, A, omega, phi, n) - y[n]) < 1e-9
+h2 = [1.0, 0.0, -1.0]
+x2 = [math.cos(0.3 * n) for n in range(20)]
+y2 = run_filter(h2, x2)
+assert abs(predict_output(h2, 1.0, 0.3, 0.0, 12) - y2[12]) < 1e-9
+assert abs(predict_output([1.0], 3.0, 1.0, 0.5, 4) - 3 * math.cos(4.5)) < 1e-9
+```
+model:
+```python
+import math
+
+
+def predict_output(h, A, omega, phi, n):
+    """Steady-state output of an FIR filter for a cosine input."""
+    H = 0j
+    for k, hk in enumerate(h):
+        theta = -omega * k
+        H += hk * complex(math.cos(theta), math.sin(theta))
+    gain = abs(H)
+    angle = math.atan2(H.imag, H.real)
+    return A * gain * math.cos(omega * n + phi + angle)
+```
+hint: First compute the complex response $H$ at $\Omega$; then use its magnitude as the gain and its angle as the phase shift.
+solution: The response to a cosine is the cosine scaled by $|H|$ and shifted by $\angle H$. The sign of the exponent in $H$ matters: using $e^{+j\Omega k}$ would give the conjugate and the wrong sign of the phase, which the comparison with the directly filtered signal exposes. The filter in the second test is a two-zero difference whose gain at $\Omega = 0.3$ is far below 2.
+
+@practice code
+prompt: A tone at the discrete-time frequency `omega0` (rad/sample, $0 < \Omega_0 < \pi$) interferes with a signal. Write `notch_fir(omega0)` that returns the 3-tap FIR filter `[1.0, -2*cos(omega0), 1.0]`, with zeros of $H(e^{j\Omega})$ at $\Omega = \pm\Omega_0$, as a list with index 0 at $n = 0$. For example, `notch_fir(math.pi / 2)` returns `[1.0, 0.0, 1.0]` (up to rounding in the middle entry).
+starter:
+```python
+import math
+
+
+def notch_fir(omega0):
+    pass
+```
+tests:
+```python
+import math
+
+
+def resp(h, w):
+    return sum(h[n] * complex(math.cos(-w * n), math.sin(-w * n)) for n in range(len(h)))
+
+
+h = notch_fir(1.0)
+assert len(h) == 3 and abs(h[0] - 1) < 1e-12 and abs(h[2] - 1) < 1e-12
+assert abs(h[1] + 2 * math.cos(1.0)) < 1e-12
+assert abs(resp(h, 1.0)) < 1e-9
+assert abs(abs(resp(h, 0.0)) - (2 - 2 * math.cos(1.0))) < 1e-9
+h2 = notch_fir(2.2)
+assert abs(resp(h2, 2.2)) < 1e-9
+x = [math.cos(2.2 * n + 0.7) for n in range(12)]
+y = [sum(h2[k] * x[n - k] for k in range(3) if n - k >= 0) for n in range(12)]
+assert all(abs(v) < 1e-9 for v in y[2:])
+```
+model:
+```python
+import math
+
+
+def notch_fir(omega0):
+    """Zeros at +/- omega0: H(z) = 1 - 2 cos(omega0) z^-1 + z^-2."""
+    return [1.0, -2.0 * math.cos(omega0), 1.0]
+```
+hint: A zero at $e^{j\Omega_0}$ and its conjugate pair gives the factor $(1 - e^{j\Omega_0}z^{-1})(1 - e^{-j\Omega_0}z^{-1})$.
+solution: Multiplying the two factors gives $1 - 2\cos(\Omega_0)z^{-1} + z^{-2}$, so $H(e^{j\Omega}) = e^{-j\Omega}\bigl(2\cos\Omega - 2\cos\Omega_0\bigr)$, which is zero at $\Omega = \pm\Omega_0$. The tone is removed after the first two samples (the filter must fill), and the gain at $\Omega = 0$ is $2 - 2\cos\Omega_0$, which is why the passband is not flat.
+
+@quiz code
+prompt: Two FIR filters `h1` and `h2` (lists with index 0 at $n = 0$) are cascaded. Write `cascade_response(h1, h2, omega)` that first computes the impulse response of the cascade as the full convolution of `h1` and `h2` (length `len(h1) + len(h2) - 1`), and then returns the complex frequency response $\sum_n h[n]e^{-j\Omega n}$ of that convolution at `omega` rad/sample, writing $e^{j\theta}$ as `complex(math.cos(theta), math.sin(theta))`. For example, with `h1 = h2 = [1, 1]`, the response at `omega = 0` is `4`.
+starter:
+```python
+import math
+
+
+def cascade_response(h1, h2, omega):
+    pass
+```
+tests:
+```python
+import math
+
+
+def resp(h, w):
+    return sum(h[n] * complex(math.cos(-w * n), math.sin(-w * n)) for n in range(len(h)))
+
+
+assert abs(cascade_response([1, 1], [1, 1], 0.0) - 4) < 1e-12
+h1 = [0.5, 0.5]
+h2 = [1.0, -0.3, 0.2]
+for w in (0.0, 0.7, 2.0, 3.0):
+    want = resp(h1, w) * resp(h2, w)
+    assert abs(cascade_response(h1, h2, w) - want) < 1e-9
+assert abs(cascade_response([1.0], [1.0, 2.0], 1.5) - resp([1.0, 2.0], 1.5)) < 1e-9
+assert abs(cascade_response([1, -1], [1, 1], math.pi / 2) - resp([1, 0, -1], math.pi / 2)) < 1e-9
+```
+model:
+```python
+import math
+
+
+def cascade_response(h1, h2, omega):
+    """Frequency response of two cascaded FIR filters via their convolution."""
+    h = [0.0] * (len(h1) + len(h2) - 1)
+    for i, a in enumerate(h1):
+        for j, b in enumerate(h2):
+            h[i + j] += a * b
+    total = 0j
+    for n, hn in enumerate(h):
+        theta = -omega * n
+        total += hn * complex(math.cos(theta), math.sin(theta))
+    return total
+```
+hint: Build the convolution with two loops, then apply the same DTFT sum as for any FIR filter.
+solution: The convolution of the impulse responses is the impulse response of the cascade, and its transform is the product $H_1(e^{j\Omega})H_2(e^{j\Omega})$, which the tests confirm at several frequencies. In the last test $[1,-1]*[1,1] = [1, 0, -1]$, the difference of two samples two apart.
+
+@quiz ms
+prompt: Which of these statements about LTI systems and frequency response are true? Select all that apply.
+choice*: In steady state, a stable LTI system driven by a sinusoid at $\omega_0$ produces a sinusoid at the same $\omega_0$.
+choice*: The discrete-time frequency response $H(e^{j\Omega})$ repeats with period $2\pi$ in $\Omega$.
+choice*: For a real impulse response, $|H(j\omega)|$ at $-\omega$ equals $|H(j\omega)|$.
+choice: A stable LTI system can output a sinusoid at a frequency that its input does not contain.
+hint: Use the eigenfunction property, the definition of $H(e^{j\Omega})$ as a sum of $e^{-j\Omega n}$ terms, and $H(-j\omega) = H(j\omega)^{*}$.
+solution: Complex exponentials pass through LTI systems unchanged in frequency. Since $e^{-j(\Omega + 2\pi)n} = e^{-j\Omega n}$ for integer $n$, the response repeats every $2\pi$. Real $h$ gives conjugate symmetry, hence an even magnitude. New frequencies require a nonlinear or time-varying system.
+
+@quiz text
+prompt: What does this program print?
+```python
+import math
+
+h = [1, 1]
+out = []
+for W in (0, math.pi):
+    H = sum(v * complex(math.cos(W * n), -math.sin(W * n)) for n, v in enumerate(h))
+    out.append(round(abs(H), 3))
+print(out)
+```
+answer: [2.0, 0.0]
+check: run("import math\n\nh = [1, 1]\nout = []\nfor W in (0, math.pi):\n    H = sum(v * complex(math.cos(W * n), -math.sin(W * n)) for n, v in enumerate(h))\n    out.append(round(abs(H), 3))\nprint(out)")
+hint: $H(e^{j\Omega}) = 1 + e^{-j\Omega}$. Evaluate it at $\Omega = 0$ and $\Omega = \pi$.
+solution: At $\Omega = 0$, $H = 1 + 1 = 2$. At $\Omega = \pi$, $H = 1 + e^{-j\pi} = 1 - 1 = 0$. The two-point sum is a low-pass filter: it passes DC with gain 2 and blocks the fastest-varying input, $(-1)^n$.

@@ -1,0 +1,174 @@
+@lesson
+title: Digital baseband transmission: line codes, ISI and the Nyquist criterion
+summary: Encode bits with common line codes, measure intersymbol interference, and compute the bandwidth of Nyquist and raised-cosine signaling.
+objective: Write the waveform levels of unipolar, polar NRZ, Manchester and AMI line codes and compare their DC content, bandwidth and clock content.
+objective: Explain how intersymbol interference arises and compute the eye opening from a pulse's sampled response.
+objective: State the Nyquist criterion for zero ISI and compute the minimum and raised-cosine bandwidths.
+objective: Implement a line encoder in Python.
+reading: MIT OpenCourseWare 6.02 (Fall 2012): the material on transmission over a channel and intersymbol interference; look up "line codes", "eye diagram" and "Nyquist pulse shaping" in a communication-systems text.
+
+@article
+A cable carries bits as voltage levels, and the receiver must recover both the bits and the timing. The choice of levels (the **line code**) decides whether a DC component appears, whether the receiver can extract a clock, and how much bandwidth the signal needs. The channel's own bandwidth then limits how fast symbols can follow each other without smearing together.
+
+### Line codes
+
+The bit rate is $R_b$ (bits/s), and each bit lasts $T_b = 1/R_b$. For a sequence `1 1 0 1 0 0 1`, the levels are:
+
+| code | levels per bit |
+|---|---|
+| unipolar NRZ | $+A, +A, 0, +A, 0, 0, +A$ |
+| polar NRZ | $+A, +A, -A, +A, -A, -A, +A$ |
+| Manchester | $(+,-), (+,-), (-,+), (+,-), (-,+), (-,+), (+,-)$ times $A$ |
+| AMI (bipolar) | $+A, -A, 0, +A, 0, 0, -A$ |
+
+- **Polar NRZ:** $1 \to +A$ and $0 \to -A$. Simple and with zero average if the bits are equally likely, but long runs of equal bits give no transitions to synchronize on.
+- **Manchester:** each bit has a transition in the middle. In this lesson a 1 is a high-to-low transition and a 0 is low-to-high (standards differ on this convention). It has no DC component and carries its clock, at the cost of twice the bandwidth.
+- **AMI** (alternate mark inversion): a 0 is zero volts and successive 1s alternate in sign, starting here with $+A$. There is no DC component, and an unexpected repeated polarity reveals a transmission error.
+
+Taking rectangular pulses, the first null of the power spectrum is at about $R_b$ for NRZ and AMI, and at $2R_b$ for Manchester and for 50-percent-duty unipolar RZ. A Manchester encoder takes only a few lines:
+
+```python
+def manchester(bits):
+    """Half-bit levels (+1/-1): a 1 is high-to-low, a 0 is low-to-high."""
+    levels = []
+    for b in bits:
+        levels += [1, -1] if b == 1 else [-1, 1]
+    return levels
+
+
+print(manchester([1, 0]))
+```
+
+It prints `[1, -1, -1, 1]`.
+
+### Intersymbol interference
+
+Send symbols $a_n$ (for example $\pm1$) as pulses $p(t)$ spaced by the symbol period $T$. The channel output sampled at $t = kT$ is
+$$y_k = \sum_n a_n\,p\big((k-n)T\big) = a_k p_0 + \sum_{n \ne k}a_n p_{k-n}.$$
+The second term is **intersymbol interference** (ISI): neighbors' pulses leaking into the sampling instant. Writing $p_m = p(mT)$, the worst case for $a_n = \pm1$ is $\sum_{m\ne0}|p_m|$, and the **eye opening** (peak distortion) is $p_0 - \sum_{m \ne 0}|p_m|$. The **eye diagram**, an oscilloscope trace of many symbols overlaid, shows this opening as an "eye": the vertical gap is the margin against noise and the horizontal width is the timing tolerance.
+
+### The Nyquist criterion
+
+ISI is zero if $p_m = 0$ for all $m \ne 0$ (with $p_0 = 1$). Nyquist showed this happens exactly when the folded spectrum of the pulse satisfies $\sum_k P(f - k/T) = T$. Among all such pulses, the one with the smallest bandwidth is the $\operatorname{sinc}$ pulse $p(t) = \sin(\pi t/T)/(\pi t/T)$, which is band-limited to
+$$B_{\min} = \frac{R_s}{2} = \frac{1}{2T},$$
+where $R_s = 1/T$ is the symbol rate (baud). That means $2\ \text{symbols/s per hertz}$. The sinc pulse decays slowly ($1/t$) and is sensitive to timing errors, so practical systems use the **raised-cosine** family with roll-off $\alpha$ ($0 \le \alpha \le 1$) and bandwidth
+$$B = \frac{R_s}{2}(1 + \alpha),$$
+which falls as $1/t^3$ for $\alpha > 0$. Both have zero crossings at all nonzero multiples of $T$. For $M$-level signaling, $R_b = R_s\log_2 M$.
+
+@example
+title: Bandwidth of a raised-cosine multilevel system
+problem: A link must carry $R_b = 120\ \text{kb/s}$ using 4-level signaling (two bits per symbol) with raised-cosine pulses of roll-off $\alpha = 0.25$. Find the symbol rate, the bandwidth, and the bandwidth if binary signaling were used instead.
+step: Bits per symbol: $\log_2 4 = 2$, so $R_s = 120/2 = 60\ \text{ksymbols/s}$.
+step: Bandwidth: $B = (R_s/2)(1 + \alpha) = (30\ \text{kHz})(1.25) = 37.5\ \text{kHz}$.
+step: Binary signaling has $R_s = 120\ \text{ksymbols/s}$, so $B = (60\ \text{kHz})(1.25) = 75\ \text{kHz}$.
+step: The bandwidth efficiency is $R_b/B = 3.2\ \text{b/s/Hz}$ for 4-level signaling and $1.6\ \text{b/s/Hz}$ for binary. Multilevel signaling saves bandwidth but needs more signal-to-noise ratio for the same error rate.
+answer: $R_s = 60\ \text{ksymbols/s}$; $B = 37.5\ \text{kHz}$ (binary: $75\ \text{kHz}$).
+
+@example
+title: Worst-case ISI and eye opening
+problem: A binary $\pm1$ system has a sampled pulse response with $p_{-1} = 0.1$ (one symbol ahead), $p_0 = 1$ and $p_1 = 0.4$ (one symbol behind), and zero elsewhere. Find the sample $y_k = a_k + 0.4\,a_{k-1} + 0.1\,a_{k+1}$ for the symbols $a_{k-1}, a_k, a_{k+1} = -1, +1, +1$ and the worst-case eye opening in decibels.
+step: Direct sample: $y_k = 1 + 0.4(-1) + 0.1(+1) = 0.7$.
+step: Worst-case ISI: $|p_{-1}| + |p_1| = 0.5$, so the worst-case samples for $a_k = +1$ are $1 \pm 0.5$ and the smallest is $0.5$.
+step: The eye opening is $p_0 - 0.5 = 0.5$, half of the ISI-free value of 1.
+step: The loss in noise margin is $20\log_{10}(0.5) = -6.02\ \text{dB}$.
+answer: $y_k = 0.7$; the eye opening is $0.5$, a loss of $6.02\ \text{dB}$.
+
+@mistakes
+- Using $R_s$ in place of $R_b$ for multilevel signaling: $R_b = R_s\log_2M$, and the bandwidth depends on $R_s$.
+- Forgetting the $1/2$: the Nyquist minimum is $R_s/2$ and the raised-cosine bandwidth is $(R_s/2)(1+\alpha)$; the factor $R_s(1+\alpha)$ belongs to passband (carrier-modulated) signals.
+- Thinking ISI comes from noise: ISI is caused by the pulse shaping and the channel's limited bandwidth and exists with no noise at all.
+- Assuming every line code has zero DC: unipolar and polar NRZ with unequal numbers of 1s and 0s do not.
+
+@practice num
+prompt: A binary baseband link carries $R_b = 2.4\ \text{Mb/s}$ with raised-cosine pulses of roll-off $\alpha = 0.5$. What is the bandwidth in megahertz, to two decimal places?
+answer: 1.8
+unit: MHz
+tol: 0.01
+check: 2.4 / 2 * 1.5
+hint: For binary signaling $R_s = R_b$, and $B = (R_s/2)(1+\alpha)$.
+solution: $B = (1.2\ \text{MHz})(1.5) = 1.80\ \text{MHz}$.
+
+@practice num
+prompt: A raised-cosine system sends $8000\ \text{symbols/s}$ in a bandwidth of $5.4\ \text{kHz}$. What is its roll-off factor $\alpha$? Give a decimal to two places.
+answer: 0.35
+tol: 0.005
+check: 2 * 5.4 / 8 - 1
+hint: Solve $B = (R_s/2)(1 + \alpha)$ for $\alpha$.
+solution: $1 + \alpha = 2B/R_s = 10.8/8 = 1.35$, so $\alpha = 0.35$.
+
+@practice num
+prompt: A channel has a baseband bandwidth of $3.6\ \text{kHz}$. Using raised-cosine pulses with $\alpha = 0.2$ and 8-level signaling, what is the largest bit rate with zero ISI, in kilobits per second?
+answer: 18
+unit: kb/s
+tol: 0.05
+check: 2 * 3.6 / 1.2 * 3
+hint: Find the symbol rate $R_s = 2B/(1+\alpha)$ first, then multiply by $\log_2 8$.
+solution: $R_s = 7.2/1.2 = 6\ \text{ksymbols/s}$, and 8 levels carry 3 bits per symbol, so $R_b = 18\ \text{kb/s}$.
+
+@practice mc
+prompt: Which line code has a transition in the middle of every bit, no DC component, and a first-null bandwidth of about $2R_b$?
+choice*: Manchester
+choice: Polar NRZ
+choice: AMI (bipolar)
+choice: Unipolar NRZ
+hint: Think about which code guarantees a mid-bit transition.
+solution: Manchester coding puts a transition in the middle of every bit, which supplies a clock and removes the DC component, but uses pulses half as long, so the bandwidth doubles. AMI and the NRZ codes have their first null near $R_b$ and do not guarantee a transition.
+
+@practice code
+prompt: Write `ami_encode(bits)` that takes a list of bits (the integers 0 and 1) and returns a list of levels in $\{-1, 0, +1\}$: each 0 gives 0, and each 1 gives $+1$ or $-1$ alternately, with the first 1 giving $+1$. For example, `ami_encode([1, 0, 1, 1])` returns `[1, 0, -1, 1]`.
+starter:
+```python
+def ami_encode(bits):
+    pass
+```
+tests:
+```python
+assert ami_encode([1, 0, 1, 1]) == [1, 0, -1, 1]
+assert ami_encode([1, 0, 1, 1, 0, 0, 0, 1, 1]) == [1, 0, -1, 1, 0, 0, 0, -1, 1]
+assert ami_encode([0, 0]) == [0, 0]
+assert ami_encode([]) == []
+assert ami_encode([1, 1, 1]) == [1, -1, 1]
+assert ami_encode([1, 0, 0, 1]) == [1, 0, 0, -1]
+```
+model:
+```python
+def ami_encode(bits):
+    """AMI line code: zeros stay 0; ones alternate +1, -1, +1, ..."""
+    levels = []
+    polarity = 1
+    for b in bits:
+        if b == 1:
+            levels.append(polarity)
+            polarity = -polarity
+        else:
+            levels.append(0)
+    return levels
+```
+hint: Keep a variable holding the polarity of the next 1.
+hint: Flip the polarity only when a 1 is encoded; zeros leave it unchanged, so it carries across runs of zeros.
+solution: The state is the polarity of the next mark; it starts at $+1$ and flips after each 1. An encoder that alternated on every bit position, or that restarted after each zero, would fail the tests with runs of zeros between ones.
+
+@quiz num
+prompt: A binary $\pm1$ system has a sampled pulse response $p_{-1} = 0.15$, $p_0 = 1$, $p_1 = 0.35$, $p_2 = -0.1$ and zero elsewhere. What is the worst-case eye opening (as a fraction of $p_0$)? Give a decimal to two places.
+answer: 0.4
+tol: 0.005
+check: 1 - (0.15 + 0.35 + 0.1)
+hint: Subtract the sum of the magnitudes of the nonzero-index samples from $p_0$.
+solution: The worst-case ISI is $0.15 + 0.35 + 0.10 = 0.60$ (signs do not help, since the symbols can align against each), so the eye opening is $1 - 0.6 = 0.40$.
+
+@quiz mc
+prompt: Which condition on the sampled pulse $p(t)$ guarantees zero intersymbol interference at the sampling instants for symbol period $T$?
+choice*: $p(0) = 1$ and $p(nT) = 0$ for every nonzero integer $n$.
+choice: The pulse has finite duration shorter than $T/2$ only.
+choice: $p(t)$ has the same positive value at all multiples of $T$.
+choice: The pulse's spectrum extends over exactly $1/T$ hertz on each side of zero.
+hint: Look at the expression for $y_k$.
+solution: With $p_0 = 1$ and $p_m = 0$ for $m \ne 0$, the sum $y_k = \sum a_np_{k-n}$ reduces to $a_k$. Pulses shorter than a symbol also satisfy it, but are not required; the other statements do not describe the criterion.
+
+@quiz self
+prompt: Explain what the roll-off factor $\alpha$ of a raised-cosine pulse trades off. Include the bandwidth formula, what happens at $\alpha = 0$ and $\alpha = 1$, and the effect on sensitivity to sampling-time errors.
+hint: Compare the sinc pulse's slow decay with the faster decay of a raised cosine.
+solution: The bandwidth is $B = (R_s/2)(1 + \alpha)$. At $\alpha = 0$ it is the minimum $R_s/2$ and the pulse is the sinc, whose tails decay as $1/t$, so a small timing error adds many large ISI terms. At $\alpha = 1$ the bandwidth is $R_s$, twice the minimum, but the tails decay as $1/t^3$, so timing errors cause much less ISI and the filters are easier to build. A designer picks $\alpha$ between these: more excess bandwidth buys timing robustness and gentler filters; less saves spectrum. The choice depends on the spectrum cost and implementation, so there is no single best value.
+rubric: States $B = (R_s/2)(1+\alpha)$ and evaluates it at $\alpha = 0$ and $1$.
+rubric: Relates tail decay to timing-error sensitivity.
+rubric: Describes the trade-off between bandwidth and robustness or filter difficulty.

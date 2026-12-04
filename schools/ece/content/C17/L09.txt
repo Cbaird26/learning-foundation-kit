@@ -1,0 +1,224 @@
+@lesson
+title: Sampling and reconstruction
+summary: State the Nyquist-Shannon sampling theorem, find the Nyquist rate of a signal, compute exactly where an undersampled tone appears, and reconstruct a band-limited signal from its samples.
+objective: State the sampling theorem with its conditions and compute the Nyquist rate of a signal from its highest frequency.
+objective: Compute the aliased frequency of a tone sampled below the Nyquist rate, exactly.
+objective: Explain the role of the anti-aliasing filter and of ideal sinc reconstruction.
+objective: Implement alias computation and sinc interpolation in plain Python.
+reading: MIT OpenCourseWare 6.003 Signals and Systems, Fall 2011: the lectures on sampling and reconstruction (look up "sampling theorem, aliasing, reconstruction").
+
+@article
+A video of a car wheel on a highway sometimes shows the spokes turning slowly, or backward. The camera takes 24 or 30 frames a second, and the spokes pass faster than the frames can follow, so the pattern in the frames is a slower impostor of the real motion. The same effect appears whenever a computer measures a continuous signal at discrete instants, and it is called **aliasing**.
+
+### Sampling and the units to keep straight
+
+Sampling a continuous-time signal $x(t)$ every $T$ seconds gives $x[n] = x(nT)$. The **sampling rate** is $f_s = 1/T$ samples per second (hertz) and the sampling angular frequency is $\omega_s = 2\pi f_s$ in rad/s. A tone of frequency $f$ Hz, $\omega = 2\pi f$ rad/s, becomes a discrete-time tone with $\Omega = \omega T = 2\pi f/f_s$ rad/sample. Keep $f$ (Hz), $\omega$ (rad/s) and $\Omega$ (rad/sample) apart: a frequent error is to use a frequency in rad/s where hertz belongs in the Nyquist rate.
+
+### The sampling theorem
+
+**Nyquist–Shannon sampling theorem.** Suppose $x(t)$ is band-limited: $X(j\omega) = 0$ for $|\omega| > \omega_M$, that is, it has no content above $f_M = \omega_M/2\pi$ hertz. If the sampling rate satisfies $f_s > 2f_M$ (equivalently $\omega_s > 2\omega_M$), then $x(t)$ is completely determined by its samples and can be recovered by
+$$x(t) = \sum_{n=-\infty}^{\infty} x[n]\,\operatorname{sinc}\!\left(\frac{t - nT}{T}\right), \qquad \operatorname{sinc}(u) = \frac{\sin(\pi u)}{\pi u},\ \operatorname{sinc}(0) = 1.$$
+The rate $2f_M$ is the **Nyquist rate**; half the sampling rate, $f_s/2$, is the **Nyquist frequency**. The condition is strict: a sine of frequency exactly $f_s/2$ can be sampled at its zero crossings and look like zero.
+
+*Why it works.* Sampling multiplies $x(t)$ by an impulse train, which in frequency makes copies of $X(j\omega)$ centered at every multiple of $\omega_s$ (scaled by $1/T$). If $\omega_s > 2\omega_M$ the copies do not overlap, and an ideal low-pass filter with cutoff between $\omega_M$ and $\omega_s - \omega_M$ (gain $T$) recovers the original copy. The filter's impulse response is a sinc, which gives the interpolation formula. If $\omega_s < 2\omega_M$ the copies overlap and cannot be separated. $\blacksquare$ (as a sketch at the level of this course)
+
+### Aliasing, exactly
+
+Sampling a cosine at $f$ Hz with rate $f_s$ gives $\cos(2\pi f n/f_s + \phi)$. Adding a multiple $k f_s$ to $f$ changes the angle by $2\pi k n$, which leaves every sample unchanged, so tones at $f$, $f \pm f_s$, $f \pm 2f_s$ produce identical samples. The tone appears at the representative of $f$ in $[-f_s/2, f_s/2)$; since a real cosine at $-f_a$ equals one at $+f_a$ (with the sign of the phase flipped), the apparent frequency is
+$$f_a = \left| f - f_s\cdot\operatorname{round}(f/f_s)\right|, \quad \text{with } \operatorname{round}(f/f_s) = \left\lfloor \frac{2f + f_s}{2f_s}\right\rfloor.$$
+Computing with integers (or `Fraction` objects) avoids rounding errors in the integer part.
+
+### Defending against aliasing
+
+Since aliasing cannot be undone after sampling, real systems pass the signal through an **anti-aliasing low-pass filter** that removes content above $f_s/2$ before the sampler. A real reconstruction uses a **zero-order hold** followed by a smoothing filter instead of ideal sinc interpolation, which would need infinitely many samples and non-causal filtering.
+
+### Computing in Python
+
+```python
+def alias_frequency(f, fs):
+    """Apparent frequency (Hz) of a tone at f Hz sampled at fs Hz (ints or Fractions)."""
+    k = (2 * f + fs) // (2 * fs)       # nearest integer to f / fs
+    return abs(f - k * fs)
+
+
+for f in (700, 1300, 900, 500):
+    print(alias_frequency(f, 1000), end=" ")
+```
+
+This prints `300 300 100 500`: 700 Hz and 1300 Hz both appear at 300 Hz when $f_s = 1000$ Hz, and 500 Hz, exactly at the Nyquist frequency, stays at 500 Hz. Note that the 700 Hz tone, which is above $f_s/2$, folds about 500 Hz to 300 Hz. In practice, oscilloscopes and data acquisition systems document their sampling rate and warn that an undersampled signal can look like a lower-frequency one.
+
+@example
+title: Nyquist rate and the alias of a two-tone signal
+problem: A signal is $x(t) = \cos(2\pi\cdot 1200\,t) + 3\sin(2\pi\cdot 2500\,t)$, with $t$ in seconds. Find its Nyquist rate. If it is sampled at 4000 Hz, find the frequencies at which the two tones appear.
+step: The highest frequency is $f_M = 2500\ \text{Hz}$ (the $2\pi$ shows that these numbers are hertz, not rad/s). The Nyquist rate is $2f_M = 5000\ \text{Hz}$.
+step: A rate of 4000 Hz is below 5000 Hz, so the 2500 Hz tone aliases. The Nyquist frequency is 2000 Hz; the 1200 Hz tone is below it and is unchanged.
+step: For 2500 Hz: $k = \lfloor (5000 + 4000)/8000\rfloor = 1$, so $f_a = |2500 - 4000| = 1500\ \text{Hz}$.
+step: Check: $\cos(2\pi\cdot 2500\,n/4000) = \cos(2\pi\cdot 2500\,n/4000 - 2\pi n) = \cos(2\pi\cdot(-1500)n/4000)$, which equals the samples of a 1500 Hz tone.
+answer: The Nyquist rate is 5000 Hz. Sampled at 4000 Hz, the tones appear at 1200 Hz and 1500 Hz (the 2500 Hz tone is aliased).
+
+@example
+title: Bandwidth of a product
+problem: A signal is the product $x(t) = \cos(2\pi\cdot 300\,t)\cos(2\pi\cdot 700\,t)$. Find its highest frequency and Nyquist rate, and where it appears if sampled at 800 Hz.
+step: Use $\cos A\cos B = \tfrac12[\cos(A - B) + \cos(A + B)]$: the signal contains tones at $700 - 300 = 400\ \text{Hz}$ and $700 + 300 = 1000\ \text{Hz}$.
+step: The highest frequency is 1000 Hz, so the Nyquist rate is 2000 Hz (not $2 \times 700$).
+step: At $f_s = 800\ \text{Hz}$: the 400 Hz tone is exactly at the Nyquist frequency and stays at 400 Hz (its phase determines whether it is visible, a sign that 800 Hz is on the edge). For 1000 Hz, $k = \lfloor 2800/1600\rfloor = 1$, so $f_a = |1000 - 800| = 200\ \text{Hz}$.
+answer: Highest frequency 1000 Hz, Nyquist rate 2000 Hz; sampled at 800 Hz the components appear at 400 Hz and 200 Hz.
+
+@mistakes
+- Using rad/s as hertz: $\cos(8000\pi t)$ has $f = 4000\ \text{Hz}$, so the Nyquist rate is 8000 Hz, not 16000.
+- Taking the Nyquist rate of a product as twice the larger factor: the product has the sum frequency, so the highest frequency is the sum of the frequencies.
+- Believing sampling at exactly $2f_M$ always works: the theorem needs $f_s > 2f_M$, and a sinusoid at exactly $f_s/2$ can vanish at the samples.
+- Trying to repair aliasing by filtering after sampling: the alias is indistinguishable from a real low-frequency tone, so the filter must come before the sampler.
+
+@practice num
+prompt: The signal $x(t) = \cos(3000\pi t) + \cos(8000\pi t)$, with $t$ in seconds, is to be sampled so that it can be reconstructed from its samples. What is its Nyquist rate in hertz?
+answer: 8000
+unit: Hz
+check: 2 * max(3000, 8000) * math.pi / (2 * math.pi)
+hint: The angular frequencies are $3000\pi$ and $8000\pi$ rad/s; convert the larger one to hertz with $f = \omega/2\pi$.
+solution: The highest component is $\omega = 8000\pi$ rad/s, which is $f = 4000\ \text{Hz}$. The Nyquist rate is $2 \times 4000 = 8000\ \text{Hz}$.
+
+@practice num
+prompt: A 4600 Hz sinusoid is sampled at 3000 Hz. At what frequency, in hertz, does it appear in the samples (a nonnegative value)?
+answer: 1400
+unit: Hz
+check: abs(4600 - 3000 * round(4600 / 3000))
+hint: Subtract the multiple of the sampling rate that brings 4600 into the range $-1500$ to $1500$ Hz.
+solution: $4600/3000 = 1.53$, which rounds to 2, so the aliased frequency is $|4600 - 2(3000)| = 1400\ \text{Hz}$. Check: $4600 - 3000 = 1600$ would also be a valid alias but lies outside the Nyquist band; $1600 - 3000 = -1400$, whose magnitude is 1400.
+
+@practice mc
+prompt: Why does a data acquisition system put a low-pass filter before its analog-to-digital converter?
+choice*: Content above half the sampling rate would alias into the band of interest and cannot be removed after sampling.
+choice: The converter needs a smooth signal to avoid quantization noise at every frequency.
+choice: Filtering after sampling cannot remove content above the Nyquist frequency, so the filter lowers the sampling rate.
+choice: It converts the signal's amplitude into the converter's input range.
+hint: Think about what a tone above $f_s/2$ looks like in the samples.
+solution: A tone above $f_s/2$ produces the same samples as a lower-frequency tone, so afterward the two cannot be told apart. The filter must remove such content before sampling. It does not set the sampling rate, and amplitude scaling is a separate job.
+
+@practice code
+prompt: A band-limited signal is sampled with spacing `T` seconds, giving the list `samples` with index 0 at $t = 0$ (so `samples[n]` $= x(nT)$). Write `sinc_interp(samples, T, t)` that returns $\sum_n \text{samples}[n]\operatorname{sinc}((t - nT)/T)$ with $\operatorname{sinc}(u) = \sin(\pi u)/(\pi u)$ and $\operatorname{sinc}(0) = 1$. For example, at $t = nT$ the result equals `samples[n]`.
+starter:
+```python
+import math
+
+
+def sinc_interp(samples, T, t):
+    pass
+```
+tests:
+```python
+import math
+
+s = [math.cos(2 * math.pi * 0.1 * n) for n in range(41)]
+for n in (0, 7, 20, 40):
+    assert abs(sinc_interp(s, 1.0, float(n)) - s[n]) < 1e-9
+assert abs(sinc_interp(s, 1.0, 20.5) - math.cos(2 * math.pi * 0.1 * 20.5)) < 0.01
+assert abs(sinc_interp(s, 1.0, 19.25) - math.cos(2 * math.pi * 0.1 * 19.25)) < 0.01
+T = 0.5
+s2 = [math.cos(2 * math.pi * 0.4 * n * T) for n in range(41)]
+assert abs(sinc_interp(s2, T, 5.1) - math.cos(2 * math.pi * 0.4 * 5.1)) < 0.02
+assert abs(sinc_interp([3.0], 2.0, 1.0) - 3.0 * math.sin(math.pi / 2) / (math.pi / 2)) < 1e-9
+```
+model:
+```python
+import math
+
+
+def sinc_interp(samples, T, t):
+    """Ideal band-limited interpolation from finitely many samples."""
+    total = 0.0
+    for n, xn in enumerate(samples):
+        u = (t - n * T) / T
+        if abs(u) < 1e-12:
+            total += xn
+        else:
+            total += xn * math.sin(math.pi * u) / (math.pi * u)
+    return total
+```
+hint: Compute $u = (t - nT)/T$ for each sample, and treat $u = 0$ separately.
+solution: Each sample contributes a sinc centered at its own sampling instant. At a sampling instant all other sincs are zero, so the sample is reproduced exactly. Between instants the sum is only approximate because the list is finite (the true formula uses infinitely many samples); the tolerance reflects that truncation. Using `t - n` instead of `(t - n * T) / T` fails the test with $T = 0.5$.
+
+@practice code
+prompt: A cosine $x[n] = \cos(2\pi f n/f_s + \phi)$ is sampled at `fs` Hz from a tone of `f` Hz (both positive integers or exact fractions) with phase `phi` radians. Write `alias_info(f, fs, phi)` that returns a tuple `(fa, phi_a)` with `fa >= 0` such that $\cos(2\pi f_a n/f_s + \phi_a)$ gives the same samples. Reduce `f` to $f_r = f - k f_s$ with $k = \lfloor (2f + f_s)/(2f_s)\rfloor$ (integer arithmetic), and if $f_r < 0$ return `(-fr, -phi)`, otherwise `(fr, phi)`. For example, `alias_info(1300, 1000, 0.5)` returns `(300, 0.5)` and `alias_info(900, 1000, 0.5)` returns `(100, -0.5)`.
+starter:
+```python
+def alias_info(f, fs, phi):
+    pass
+```
+tests:
+```python
+import math
+
+assert alias_info(1300, 1000, 0.5) == (300, 0.5)
+assert alias_info(900, 1000, 0.5) == (100, -0.5)
+assert alias_info(300, 1000, 1.0) == (300, 1.0)
+for f, fs, phi in ((900, 1000, 0.5), (4600, 3000, 0.2), (7, 8, 1.1), (13, 5, -0.7)):
+    fa, pa = alias_info(f, fs, phi)
+    assert 0 <= fa <= fs / 2
+    for n in range(12):
+        s1 = math.cos(2 * math.pi * f * n / fs + phi)
+        s2 = math.cos(2 * math.pi * fa * n / fs + pa)
+        assert abs(s1 - s2) < 1e-9
+```
+model:
+```python
+def alias_info(f, fs, phi):
+    """Alias frequency and phase of cos(2 pi f n / fs + phi)."""
+    k = (2 * f + fs) // (2 * fs)
+    fr = f - k * fs
+    if fr < 0:
+        return (-fr, -phi)
+    return (fr, phi)
+```
+hint: Subtract the multiple of `fs` nearest to `f`; the result lies in $[-f_s/2, f_s/2)$.
+hint: A cosine at $-f_r$ equals a cosine at $+f_r$ with the phase negated, because cosine is even.
+solution: Shifting the frequency by $kf_s$ leaves all samples unchanged. If the reduced frequency is negative, use $\cos(-\theta) = \cos\theta$: $\cos(-2\pi|f_r|n/f_s + \phi) = \cos(2\pi|f_r|n/f_s - \phi)$, so the phase changes sign. Forgetting that sign gives samples that agree in magnitude but not in shape, which the loop over $n$ catches for the 900 Hz case.
+
+@quiz code
+prompt: A signal is a sum of terms, each term a product of cosines, given as a list of tuples of frequencies in hertz: `[(300, 700), (150,)]` means $\cos(2\pi\,300t)\cos(2\pi\,700t) + \cos(2\pi\,150t)$. A product of cosines of frequencies $f_1, f_2, \ldots$ has highest frequency $f_1 + f_2 + \cdots$. Write `nyquist_rate_products(terms)` that returns twice the largest such sum over the terms, or `0` for an empty list. For the example above it returns `2000`.
+starter:
+```python
+def nyquist_rate_products(terms):
+    pass
+```
+tests:
+```python
+assert nyquist_rate_products([(300, 700), (150,)]) == 2000
+assert nyquist_rate_products([(100,), (250,)]) == 500
+assert nyquist_rate_products([(100, 100, 100), (250,)]) == 600
+assert nyquist_rate_products([]) == 0
+assert nyquist_rate_products([()]) == 0
+assert nyquist_rate_products([(40, 60), (10, 20)]) == 200
+```
+model:
+```python
+def nyquist_rate_products(terms):
+    """Nyquist rate (Hz) of a sum of products of cosines."""
+    if not terms:
+        return 0
+    return 2 * max(sum(term) for term in terms)
+```
+hint: The highest frequency of each term is the sum of its factors' frequencies; take the maximum over the terms.
+solution: Each product of $m$ cosines contains tones at all sums and differences $\pm f_1 \pm f_2 \cdots$, so its highest frequency is $f_1 + f_2 + \cdots$. The Nyquist rate is twice the largest of these. Taking the largest single factor (700 instead of 1000 in the first test) is the slip the tests detect.
+
+@quiz ms
+prompt: Which statements about sampling are true? Select all that apply.
+choice*: If a signal has no content above $f_M$ and $f_s > 2f_M$, the samples determine the signal.
+choice*: A 700 Hz tone and a 300 Hz tone give identical samples when $f_s = 1000$ Hz (apart from a possible sign of phase).
+choice: Sampling at exactly $2f_M$ is always enough to recover any band-limited signal, including a sine at $f_M$.
+choice: If a signal has been sampled below the Nyquist rate, a digital low-pass filter applied afterwards can remove the alias.
+hint: Recall the condition on $f_s$, and how frequencies $f$ and $f_s - f$ relate.
+solution: The theorem holds for $f_s > 2f_M$. Since $700 = 1000 - 300$, the 700 Hz tone is the mirror alias of the 300 Hz tone (with the phase negated). The condition is strict because a sine at exactly half the sampling rate can be sampled at its zeros. Once aliased, the content sits inside the signal band and cannot be separated by filtering.
+
+@quiz text
+prompt: What does this program print?
+```python
+fs = 8
+for f in (3, 5, 11):
+    k = (2 * f + fs) // (2 * fs)
+    print(abs(f - k * fs), end=" ")
+```
+answer: 3 3 3
+check: run("fs = 8\nfor f in (3, 5, 11):\n    k = (2 * f + fs) // (2 * fs)\n    print(abs(f - k * fs), end=' ')")
+hint: Find $k$ for each tone; $k$ is the integer nearest $f/f_s$.
+solution: For $f = 3$: $k = \lfloor 14/16\rfloor = 0$, giving 3. For $f = 5$: $k = \lfloor 18/16\rfloor = 1$, giving $|5 - 8| = 3$. For $f = 11$: $k = \lfloor 30/16\rfloor = 1$, giving $|11 - 8| = 3$. All three tones look identical at 3 Hz when sampled at 8 Hz.

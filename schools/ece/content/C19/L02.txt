@@ -1,0 +1,198 @@
+@lesson
+title: Gain-bandwidth, slew rate and output limits
+summary: Predict the small-signal bandwidth of an op-amp amplifier from its gain-bandwidth product, and the largest undistorted sinusoid from its slew rate and output swing.
+objective: Derive the closed-loop bandwidth of an amplifier from a single-pole open-loop model.
+objective: Compute the bandwidth of inverting and noninverting amplifiers from the gain-bandwidth product.
+objective: Compute the slew-rate limit and the full-power bandwidth for a sinusoid.
+objective: Decide which limit (bandwidth, slew rate or output swing) governs a given signal.
+reading: Fiore, Operational Amplifiers and Linear Integrated Circuits: Theory and Application. Look up the topics gain-bandwidth product, slew rate and full-power bandwidth in the chapter on op-amp specifications.
+
+@article
+An audio preamplifier built with a general-purpose op-amp has a gain of 20. It handles a quiet 20 kHz tone cleanly, but a loud 20 kHz tone comes out as a triangle with the wrong amplitude. Nothing is broken: the op-amp has hit its slew rate. Frequency limits come in two kinds: a small-signal limit set by the gain-bandwidth product, and a large-signal limit set by how fast the output can change.
+
+### Open-loop model and gain-bandwidth product
+
+Assume the op-amp's open-loop gain has one dominant pole: $A(s) = \dfrac{A_0}{1 + s/\omega_p}$, with DC gain $A_0$ and pole frequency $\omega_p$ (rad/s). For $\omega \gg \omega_p$, $|A| \approx A_0\omega_p/\omega$, so $|A|$ falls 20 dB per decade and equals 1 at the **unity-gain frequency** $\omega_t = A_0\omega_p$, or $f_t = A_0 f_p$. The product of gain and bandwidth is constant: the **gain-bandwidth product** (GBW), $f_t$.
+
+Put this in the feedback formula $A/(1 + A\beta)$ from the last lesson:
+$$A_{cl}(s) = \frac{A_0}{1 + A_0\beta + s/\omega_p} = \frac{A_0/(1 + A_0\beta)}{1 + \dfrac{s}{\omega_p(1 + A_0\beta)}}.$$
+This is again a single pole, at $\omega_{cl} = \omega_p(1 + A_0\beta) \approx \omega_t\beta$ when $A_0\beta \gg 1$. So the closed-loop **-3 dB bandwidth** is
+$$f_{-3\text{dB}} \approx \frac{f_t}{1/\beta} = \frac{f_t}{\text{noise gain}}.$$
+For a noninverting amplifier the noise gain is the gain, $1 + R_2/R_1$. For an inverting amplifier it is $1 + R_2/R_1$ as well, one more than the gain magnitude $R_2/R_1$. The bandwidth is therefore $f_t/11$, not $f_t/10$, for a gain of $-10$. The assumption here is a single dominant pole and $A_0\beta \gg 1$; the next lessons treat the case where other poles matter.
+
+### Slew rate
+
+Inside the op-amp a fixed current charges an internal compensation capacitor, so the output cannot change faster than the **slew rate** SR (volts per microsecond). A sinusoid $v_o = V_p\sin\omega t$ has its steepest slope, $\omega V_p$, at the zero crossings. The output is undistorted only if
+$$\omega V_p \le \text{SR} \quad\Longleftrightarrow\quad f \le f_{FP} = \frac{\text{SR}}{2\pi V_p}.$$
+$f_{FP}$ is the **full-power bandwidth** for a peak output $V_p$ (peak, not RMS). Above it, the output becomes a distorted, triangular wave of lower amplitude. Unlike the small-signal bandwidth, slewing depends on the amplitude: halving $V_p$ doubles $f_{FP}$.
+
+### Output limits
+
+The output cannot exceed the rails. A device on ±15 V supplies may swing only to about ±13 V (a value read from the datasheet), and the peak output current is also limited. If $V_p$ demanded by the input and gain exceeds the swing, the output clips (flattens), whatever the frequency.
+
+### Which limit governs?
+
+Take a noninverting amplifier of gain 20 with $f_t = 1\ \text{MHz}$, SR = 0.5 V/µs and a swing of ±13 V.
+
+```text
+V1  1  0  sinusoid, peak amplitude set by the test (+ at node 1)
+U1  op-amp: + input node 1, − input node 2, output node 3
+R1  2  0  1 kΩ
+R2  3  2  19 kΩ
+output: node 3
+```
+
+- Small-signal bandwidth: $f_t/20 = 50\ \text{kHz}$.
+- Full-power bandwidth at 5 V peak: $0.5\times10^{6}/(2\pi \cdot 5) \approx 15.9\ \text{kHz}$.
+- A 40 kHz, 5 V peak output needs a slope of $2\pi(4\times10^{4})(5) = 1.26\ \text{V/}\mu\text{s}$, over twice the slew rate, so it is slew-limited although 40 kHz is inside the 50 kHz bandwidth.
+- Output swing: 0.75 V peak at the input would demand 15 V and clip.
+
+So the same circuit is limited by bandwidth for small signals (a 0.1 V peak output has $f_{FP} \approx 796\ \text{kHz}$) and by slew rate for large ones.
+
+### Simulating slew limiting
+
+A first-order amplifier with time constant $\tau = 1/\omega_{cl}$ would, without a limit, obey $\dot{y} = (x - y)/\tau$. Slewing adds a limit $|\dot{y}| \le \text{SR}$. A forward-Euler step with step $\Delta t$ is $\Delta y = \text{clip}\big((x - y)\Delta t/\tau,\ \pm\text{SR}\,\Delta t\big)$. This is a model of one effect; it shows how the shape changes, not what a particular device does.
+
+```python
+def step_response(x, dt, tau):
+    """Linear first-order response, output starts at 0 V."""
+    y, out = 0.0, []
+    for xi in x:
+        y += (xi - y) * dt / tau
+        out.append(y)
+    return out
+
+
+print([round(v, 3) for v in step_response([1.0] * 3, 1e-6, 2e-6)])
+```
+
+This prints `[0.5, 0.75, 0.875]`, the familiar exponential approach; in the exercises you add the slew limit.
+
+@example
+title: The largest sinusoid a noninverting amplifier can deliver
+problem: A noninverting amplifier has gain 25 ($R_1 = 1\ \text{k}\Omega$, $R_2 = 24\ \text{k}\Omega$) and an op-amp with $f_t = 8\ \text{MHz}$, SR = 10 V/µs, output swing ±13 V (supplies ±15 V). Find the small-signal bandwidth, then the largest undistorted peak output amplitude at 200 kHz, and the input amplitude that produces it.
+step: Small-signal bandwidth: $f_t/\text{gain} = 8\ \text{MHz}/25 = 320\ \text{kHz}$ (single-pole model assumed).
+step: Slew limit at 200 kHz: $V_p \le \text{SR}/(2\pi f) = (10\times10^{6})/(2\pi \cdot 2\times10^{5}) = 7.96\ \text{V}$.
+step: Swing limit: 13 V, larger than 7.96 V, so slew rate governs.
+step: Gain at 200 kHz: $25/\sqrt{1 + (200/320)^2} \approx 21.2$. The input amplitude is $7.96/21.2 \approx 0.375\ \text{V}$ peak.
+step: Check: full-power bandwidth at the full 13 V swing is $10\times10^{6}/(2\pi \cdot 13) \approx 122\ \text{kHz}$, so only below that frequency can the amplifier deliver the whole swing.
+answer: The bandwidth is 320 kHz; at 200 kHz the largest undistorted output is 7.96 V peak, produced by an input of about 0.375 V peak, and slew rate is the limit.
+
+@example
+title: Does a step slew or settle?
+problem: An inverting amplifier has $R_1 = 2\ \text{k}\Omega$ and $R_2 = 20\ \text{k}\Omega$, with $f_t = 3\ \text{MHz}$ and SR = 1 V/µs. The input steps so that the output should change by 5 V. Find the closed-loop bandwidth, the initial slope the linear model asks for, and the 10 to 90 percent rise time.
+step: The noise gain is $1 + R_2/R_1 = 11$, so $f_{-3\text{dB}} = 3\ \text{MHz}/11 \approx 273\ \text{kHz}$ and $\tau = 1/(2\pi f_{-3\text{dB}}) \approx 0.584\ \mu\text{s}$.
+step: A linear first-order response to a 5 V step starts with slope $5\ \text{V}/\tau \approx 8.57\ \text{V/}\mu\text{s}$, far above SR = 1 V/µs, so the amplifier slews.
+step: While slewing the output ramps at 1 V/µs, so the 10 to 90 percent rise (a 4 V change) takes about 4 µs, instead of $2.2\tau \approx 1.28\ \mu\text{s}$ for the linear case.
+answer: Bandwidth about 273 kHz; the linear model demands 8.57 V/µs, so the output slews and the rise time is about 4 µs rather than 1.28 µs.
+
+@mistakes
+- Using $f_t/|\text{gain}|$ for an inverting amplifier: the bandwidth follows the noise gain $1 + R_2/R_1$, which is one larger.
+- Treating slew rate as a frequency limit independent of amplitude: the limit is $f_{FP} = \text{SR}/(2\pi V_p)$ and it falls as the amplitude rises.
+- Using the RMS output instead of the peak in $f_{FP}$: the formula needs the peak amplitude $V_p$.
+- Forgetting the output swing: a gain of 20 on a 1 V peak input would need 20 V on ±15 V supplies; the output clips first.
+
+@practice num
+prompt: An op-amp with a gain-bandwidth product of 2.5 MHz is used as a noninverting amplifier with a gain of 40. Find the closed-loop -3 dB bandwidth in kilohertz.
+answer: 62.5
+unit: kHz
+tol: 0.1
+check: 2.5e6 / 40 / 1e3
+hint: The bandwidth is the gain-bandwidth product divided by the noise gain.
+hint: For a noninverting amplifier the noise gain equals the closed-loop gain.
+solution: $f_{-3\text{dB}} = f_t/G = 2.5\ \text{MHz}/40 = 62.5\ \text{kHz}$.
+
+@practice num
+prompt: An inverting amplifier has $R_1 = 1\ \text{k}\Omega$ and $R_2 = 15\ \text{k}\Omega$ (gain $-15$) and uses an op-amp with a gain-bandwidth product of 4 MHz. Find the closed-loop -3 dB bandwidth in kilohertz.
+answer: 250
+unit: kHz
+tol: 1
+check: 4e6 / (1 + 15) / 1e3
+hint: Use the noise gain, not the gain magnitude.
+hint: The noise gain is $1 + R_2/R_1$.
+solution: The noise gain is $1 + 15 = 16$, so $f_{-3\text{dB}} = 4\ \text{MHz}/16 = 250\ \text{kHz}$. Using the gain magnitude 15 would give 267 kHz, about 7 percent too high.
+
+@practice num
+prompt: An op-amp has a slew rate of 13 V/µs. What is its full-power bandwidth for a sinusoidal output with a peak amplitude of 10 V? Give the answer in kilohertz to one decimal place.
+answer: 206.9
+unit: kHz
+tol: 0.1
+check: 13e6 / (2 * pi * 10) / 1e3
+hint: The steepest slope of $V_p\sin\omega t$ is $\omega V_p$.
+hint: Set $2\pi f V_p = \text{SR}$, with SR in volts per second.
+solution: $f_{FP} = \text{SR}/(2\pi V_p) = 13\times10^{6}/(2\pi \cdot 10) \approx 2.069\times10^{5}\ \text{Hz} = 206.9\ \text{kHz}$. Check that 10 V peak is inside a ±13 V output swing.
+
+@practice code
+prompt: Write `slew_response(x, dt, tau, sr)` that simulates a first-order amplifier with a slew-rate limit. `x` is a list of input values in volts (the already-amplified target output), `dt` the time step in seconds, `tau` the time constant in seconds and `sr` the slew rate in volts per second. The output `y` starts at 0 V before the first sample. For each input `xi`, compute `d = (xi - y) * dt / tau`, limit `d` to the range from `-sr*dt` to `sr*dt`, add it to `y`, and append the new `y` to the result. Return the list of outputs. For example, `slew_response([5]*5, 1e-6, 1e-6, 1e6)` returns `[1.0, 2.0, 3.0, 4.0, 5.0]`.
+starter:
+```python
+def slew_response(x, dt, tau, sr):
+    pass
+```
+tests:
+```python
+got = slew_response([5] * 5, 1e-6, 1e-6, 1e6)
+assert all(abs(a - b) < 1e-9 for a, b in zip(got, [1.0, 2.0, 3.0, 4.0, 5.0]))
+got = slew_response([0.5] * 3, 1e-6, 2e-6, 1e6)
+assert all(abs(a - b) < 1e-9 for a, b in zip(got, [0.25, 0.375, 0.4375]))
+want = [0.0, 0.0, 1.0, 2.0, 2.5, 2.75, 1.75, 0.75, -0.25, -1.25]
+got = slew_response([0, 0, 3, 3, 3, 3, -3, -3, -3, -3], 1e-6, 2e-6, 1e6)
+assert all(abs(a - b) < 1e-9 for a, b in zip(got, want))
+assert slew_response([], 1e-6, 1e-6, 1e6) == []
+```
+model:
+```python
+def slew_response(x, dt, tau, sr):
+    """First-order response with slew-rate limit; output starts at 0 V."""
+    limit = sr * dt
+    y = 0.0
+    out = []
+    for xi in x:
+        d = (xi - y) * dt / tau
+        d = max(-limit, min(limit, d))
+        y += d
+        out.append(y)
+    return out
+```
+hint: The limit applies to the change per step, $|{\Delta y}| \le \text{SR}\cdot\Delta t$, in both directions.
+hint: Use `max(-limit, min(limit, d))` to clip.
+solution: Each step takes the linear increment and clips it to the largest change slewing allows. For a large step the output ramps at SR; once the remaining error is small the increment falls under the limit and the response becomes exponential. The tests catch a missing clip (the first test), a limit applied only upward (the falling edge in the third test) and a wrong scaling by `dt`.
+
+@practice mc
+prompt: A noninverting amplifier delivers a clean 2 V peak sinusoid at 30 kHz. The amplitude is then raised to 8 V peak at the same frequency, with the output swing still adequate, and the output becomes a distorted triangular wave. What is the cause?
+choice*: Slew-rate limiting: the required slope $2\pi f V_p$ now exceeds the slew rate, and the full-power bandwidth falls as the amplitude rises.
+choice: The gain-bandwidth product drops when the amplitude is raised.
+choice: The closed-loop gain falls because the op-amp's open-loop gain depends on the supply voltage.
+choice: The input bias current increases with the signal amplitude.
+hint: The frequency did not change, so the small-signal bandwidth did not change either.
+solution: The small-signal bandwidth is fixed by $f_t$ and the gain, so it does not depend on amplitude. The slope needed, $2\pi f V_p$, grows four times when the amplitude does, and can pass the slew rate, which turns the sinusoid into a triangle.
+
+@quiz num
+prompt: A sinusoidal output of 2 V peak at 100 kHz must pass through an op-amp amplifier without slew distortion. What is the minimum slew rate required, in volts per microsecond? Give three significant figures.
+answer: 1.26
+unit: V/µs
+tol: 1%
+check: 2 * pi * 1e5 * 2 / 1e6
+hint: The maximum slope of the sinusoid is $2\pi f V_p$.
+hint: Convert from volts per second to volts per microsecond.
+solution: SR $\ge 2\pi f V_p = 2\pi(10^{5})(2) = 1.257\times10^{6}\ \text{V/s} = 1.26\ \text{V/}\mu\text{s}$.
+
+@quiz ms
+prompt: A noninverting amplifier with a gain of 10 uses an op-amp whose gain-bandwidth product is 5 MHz and whose slew rate is 2 V/µs. Which statements are correct under a single-pole model? Select all that apply.
+choice*: The small-signal -3 dB bandwidth is about 500 kHz.
+choice*: Raising the gain to 50 lowers the small-signal bandwidth to about 100 kHz.
+choice*: The full-power bandwidth for a 4 V peak output is about 79.6 kHz.
+choice: The full-power bandwidth is the same for a 1 V peak output as for a 10 V peak output.
+choice: Slew-rate limiting depends on the gain but not on the output amplitude.
+hint: Compute $f_t/G$ for each gain, and $\text{SR}/(2\pi V_p)$ for the amplitude.
+solution: $5\ \text{MHz}/10 = 500\ \text{kHz}$ and $5\ \text{MHz}/50 = 100\ \text{kHz}$. For 4 V peak, $f_{FP} = 2\times10^{6}/(2\pi \cdot 4) = 79.6\ \text{kHz}$. The full-power bandwidth is inversely proportional to the peak amplitude, so it differs for 1 V and 10 V; the slew limit depends on the output slope, hence on amplitude and frequency, and only indirectly on gain.
+
+@quiz self
+prompt: A sensor amplifier must provide a gain of 50 (noninverting) for signals up to 100 kHz with an output of up to 4 V peak, on ±12 V supplies. State the minimum gain-bandwidth product and slew rate the op-amp needs, say what margin you would add and why, and check that the output swing is adequate.
+hint: Bandwidth: the amplifier bandwidth must be at least the signal frequency, and bandwidth equals $f_t/G$.
+hint: Slew rate: use $2\pi f V_p$ for the largest sinusoid.
+solution: Bandwidth: $f_t \ge G \cdot f_{\max} = 50(100\ \text{kHz}) = 5\ \text{MHz}$ at the minimum, which only just reaches the -3 dB point; to keep the gain error at 100 kHz small (a gain error of 1 percent needs the closed-loop pole at about 7 times the signal frequency) a designer would ask for at least 20 to 40 MHz, depending on the accuracy wanted. Slew: SR $\ge 2\pi(10^{5})(4) = 2.51\ \text{V/}\mu\text{s}$, and a margin of two or so allows for tolerances and temperature, so about 5 V/µs. Swing: 4 V peak is well inside the rails of ±12 V (a swing of roughly ±10 V is typical for such supplies), and the input amplitude is $4/50 = 80\ \text{mV}$ peak. The margin chosen is an engineering choice; the minimum values are not.
+rubric: Computes the minimum $f_t = G f_{\max}$ and notes that it gives only a 3 dB drop at the signal's top frequency.
+rubric: Computes SR $\ge 2\pi f V_p \approx 2.5\ \text{V/}\mu\text{s}$ with correct units.
+rubric: Checks the output swing against the supply rails and finds the input amplitude.
+rubric: Justifies a margin on both specifications.

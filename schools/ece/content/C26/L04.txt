@@ -1,0 +1,234 @@
+@lesson
+title: Rate of return and incremental analysis
+summary: Compute the internal rate of return of a cash-flow series, compare it with a MARR, and choose among mutually exclusive alternatives by incremental analysis.
+objective: Define the internal rate of return (IRR) as the rate that makes the present worth zero, and compute it by interpolation and by code.
+objective: Recognize when a cash-flow series can have more than one IRR.
+objective: Choose between mutually exclusive alternatives by the IRR of the increment, and explain why the highest IRR can be the wrong choice.
+objective: Confirm an incremental-IRR decision with present worth.
+reading: Engineering Economics (open textbook), the chapters or sections on rate of return and incremental analysis.
+
+@article
+A design team can buy a basic power supply for a test bench or a more capable one that costs more and saves more. Each has a rate of return, and the cheaper one may have the higher rate. A student who always picks the highest rate of return will sometimes pick the wrong supply. This lesson explains the rate of return and the comparison method that avoids that trap.
+
+### The internal rate of return
+
+For a cash-flow series $C_0, C_1, \dots, C_n$ the **internal rate of return (IRR)**, written $i^*$, is the interest rate at which the present worth is zero:
+$$\text{PW}(i^*) = \sum_{t=0}^{n} \frac{C_t}{(1 + i^*)^t} = 0.$$
+It is the rate earned on the money still invested in the project, with every flow reinvested or financed at $i^*$. A loan has an IRR too: for the borrower it is the effective interest rate paid. The decision rule for a single investment compares the IRR with the MARR: accept if $i^* \ge \text{MARR}$.
+
+For the series $-\$1{,}000, +\$400, +\$400, +\$400$ the PW at 10% is $-\$5.26$, so $i^*$ is just below 10%; it is about 9.70%.
+
+### Finding the IRR
+
+Except for the simplest series there is no formula, so engineers use trial and error, interpolation or software. For a conventional series (one sign change, costs first and then receipts), PW falls as $i$ rises, and a root can be bracketed and refined by **bisection**: evaluate PW at the midpoint of an interval where its sign changes, keep the half where the sign still changes, and repeat.
+
+```python
+def npv(rate, flows):
+    """Present worth of flows[t] at time t (t = 0 is now)."""
+    return sum(c / (1 + rate) ** t for t, c in enumerate(flows))
+
+
+def irr(flows, lo=-0.99, hi=10.0):
+    """IRR by bisection; assumes npv changes sign once between lo and hi."""
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if npv(lo, flows) * npv(mid, flows) <= 0:
+            hi = mid
+        else:
+            lo = mid
+    return (lo + hi) / 2
+
+
+print(round(100 * irr([-1000, 400, 400, 400]), 2))
+```
+
+This prints `9.7`. Linear **interpolation** between two trial rates is quicker by hand: if $\text{PW}(i_1) > 0$ and $\text{PW}(i_2) < 0$, then $i^* \approx i_1 + (i_2 - i_1)\,\dfrac{\text{PW}(i_1)}{\text{PW}(i_1) - \text{PW}(i_2)}$. The estimate improves as the interval narrows, because PW curves bend.
+
+### When the IRR is not unique
+
+If the net cash flows change sign more than once (a large cost late in life, such as decommissioning), PW($i$) can cross zero several times. By Descartes' rule of signs, the number of positive roots of the polynomial in $1/(1+i)$ is at most the number of sign changes in the series. With one sign change there is exactly one meaningful IRR. With more, do not trust an IRR; use present worth at the MARR instead.
+
+### Incremental analysis
+
+Suppose alternatives P and Q are **mutually exclusive** (choose at most one). Choosing the one with the larger IRR ignores the question of what the extra money in the more expensive alternative earns. The correct method, **incremental analysis**:
+
+1. Compare each alternative with the **do-nothing** option; discard any whose IRR is below the MARR.
+2. Order the survivors by increasing first cost.
+3. Take the cheapest as the current best. Compute the **incremental cash flows** (the more expensive alternative minus the current best) and their IRR, $\Delta i^*$.
+4. If $\Delta i^* \ge \text{MARR}$, the extra investment pays for itself: the more expensive alternative becomes the current best. Otherwise keep the cheaper one.
+5. Repeat down the list. The final current best is the choice.
+
+Present worth gives the same decision: choose the alternative with the greatest PW at the MARR. For a conventional increment, $\Delta i^* \ge \text{MARR}$ exactly when the PW of the increment at the MARR is nonnegative.
+
+Incremental analysis assumes the alternatives have the same life (or repeatability), that the MARR is the rate at which any money not invested in the project can earn a return, and that each increment is conventional.
+
+@example
+title: IRR of a single investment by interpolation
+problem: A controller upgrade costs \$25,000 and saves \$7,000 at the end of each year for 5 years. The MARR is 10%. Find the IRR and decide.
+step: Model: a conventional series, $C_0 = -25000$ and five equal savings, so PW decreases with $i$ and has one root.
+step: Try 12%: $\text{PW} = -25000 + 7000(P/A, 12\%, 5) = -25000 + 7000(3.6048) = +\$233.43$. Try 13%: $\text{PW} = -25000 + 7000(3.5172) = -\$379.38$.
+step: Interpolate: $i^* \approx 12\% + 1\% \times \dfrac{233.43}{233.43 + 379.38} = 12.38\%$. Bisection gives 12.376%.
+step: Decide: $12.38\% > 10\%$, so the upgrade is acceptable. Check with the PW at the MARR: $-25000 + 7000(3.7908) = +\$1{,}535.6 > 0$.
+answer: IRR about 12.4%, above the 10% MARR, so accept.
+
+@example
+title: A lower IRR can be the better alternative
+problem: The MARR is 12%. Alternative A costs \$10,000 and returns \$3,000 at the end of each of 6 years. Alternative B costs \$30,000 and returns \$8,000 at the end of each of 6 years. Choose one by incremental analysis and confirm it with present worth.
+step: Each against do-nothing: $\text{IRR}_A \approx 19.9\%$ and $\text{IRR}_B \approx 15.3\%$. Both exceed 12%, so both survive. Order by first cost: A, then B.
+step: Incremental flows B minus A: $-\$20{,}000$ at time 0 and $+\$5{,}000$ per year for 6 years. The IRR solves $20000 = 5000(P/A, i, 6)$, so $(P/A, i, 6) = 4.000$, which gives $\Delta i^* \approx 12.98\%$.
+step: Compare with the MARR: $12.98\% \ge 12\%$, so the extra \$20,000 earns more than the MARR and B is chosen even though its IRR is lower.
+step: Check by PW at 12% with $(P/A, 12\%, 6) = 4.1114$: $\text{PW}_A = -10000 + 3000(4.1114) = \$2{,}334$ and $\text{PW}_B = -30000 + 8000(4.1114) = \$2{,}891$. B is larger; the increment's PW is \$557 > 0.
+answer: Choose B: its incremental IRR is about 13.0%, above the 12% MARR, and its PW (\$2,891) beats A's (\$2,334).
+
+@mistakes
+- Choosing the alternative with the highest IRR: it ignores what the extra investment in the costlier alternative earns.
+- Computing the IRR of the alternative, not of the difference, when comparing the second alternative with the first.
+- Trusting an IRR from a series with several sign changes: the polynomial can have more than one root.
+- Comparing a project's IRR with the interest rate of its loan instead of the MARR.
+
+@practice num
+prompt: A project has present worth $+\$1{,}200$ at an interest rate of 10% and present worth $-\$800$ at 14%. Use linear interpolation to estimate its IRR, as a percent to one decimal place.
+answer: 12.4
+unit: %
+tol: 0.05
+check: 10 + 4 * 1200 / (1200 + 800)
+hint: The IRR is where the PW line crosses zero between the two trial rates.
+hint: $i^* \approx i_1 + (i_2 - i_1)\,\dfrac{\text{PW}_1}{\text{PW}_1 - \text{PW}_2}$.
+solution: $i^* \approx 10 + 4 \times \dfrac{1200}{1200 + 800} = 10 + 2.4 = 12.4\%$.
+
+@practice num
+prompt: An investment of \$12,000 returns \$3,500 at the end of each of 5 years. Find the IRR as a percent to one decimal place. A calculator, a spreadsheet function or trial and error all work.
+answer: 14.1
+unit: %
+tol: 0.1
+check: 100 * irr([-12000] + [3500] * 5)
+hint: Find the rate where $12000 = 3500\,(P/A, i, 5)$, that is, where $(P/A, i, 5) = 3.4286$.
+hint: Try 14% and 15%; the PW changes sign between them, then interpolate.
+solution: At 14%, $\text{PW} = -12000 + 3500(3.4331) = +\$15.8$; at 15%, $\text{PW} = -12000 + 3500(3.3522) = -\$267.5$. Interpolating, $i^* \approx 14 + 15.8/(15.8 + 267.5) = 14.06\%$, about 14.1%.
+
+@practice num
+prompt: Alternative X costs \$10,000 and pays \$14,000 in one lump sum 4 years later. Alternative Y costs \$18,000 and pays \$28,000 in one lump sum 4 years later. Find the incremental rate of return for the extra \$8,000 of Y over X, as a percent to two decimal places.
+answer: 15.02
+unit: %
+tol: 0.01
+check: 100 * ((28000 - 14000) / (18000 - 10000)) ** 0.25 - 100
+hint: The increment is a single payment out at time 0 and a single payment in at time 4.
+hint: Solve $8000(1 + i)^4 = 14000$.
+solution: The incremental flows are $-\$8{,}000$ at time 0 and $+\$14{,}000$ at time 4. Then $(1 + i)^4 = 1.75$ and $i = 1.75^{1/4} - 1 = 15.02\%$. If the MARR is below 15.02%, Y is the better choice, provided X is itself acceptable.
+
+@practice mc
+prompt: The MARR is 10%. Alternative P has an IRR of 22% against do-nothing and costs less than Q. Alternative Q has an IRR of 17% against do-nothing. The incremental IRR of Q over P is 12%. Which alternative should be chosen?
+choice*: Q, because the extra investment in Q earns 12%, more than the MARR.
+choice: P, because it has the higher IRR.
+choice: Q, because its IRR of 17% is larger than the 12% increment.
+choice: Neither, because the incremental IRR is below the IRR of both alternatives.
+hint: The question is whether the extra money in the costlier alternative earns at least the MARR.
+solution: The increment of Q over P earns 12%, which is at least the 10% MARR, so the extra investment is justified and Q is chosen. P's higher IRR does not matter once the increment passes. The increment's IRR is compared with the MARR only, not with the IRRs of the alternatives.
+
+@practice code
+prompt: Write `best_by_increments(alts, marr)` for mutually exclusive alternatives. `alts` is a dictionary from name to a list of cash flows, with index 0 at time 0 and all lists of the same length. Use incremental IRR analysis: compare each alternative with do-nothing (all zeros) and compare in order of increasing first cost (`-flows[0]`), keeping the current best. The helpers `npv` and `irr` are supplied in the starter; use `irr`. Move to a costlier alternative when the IRR of its increment over the current best is at least `marr` (a decimal). Return the name of the final choice, or `None` if no alternative is acceptable. For example, with `marr = 0.1` and `{'S': [-100, 130]}`, the result is `'S'`.
+starter:
+```python
+def npv(rate, flows):
+    return sum(c / (1 + rate) ** t for t, c in enumerate(flows))
+
+
+def irr(flows, lo=-0.99, hi=10.0):
+    # bisection; assumes one sign change
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if npv(lo, flows) * npv(mid, flows) <= 0:
+            hi = mid
+        else:
+            lo = mid
+    return (lo + hi) / 2
+
+
+def best_by_increments(alts, marr):
+    pass
+```
+tests:
+```python
+X = [-8000] + [2600] * 5
+Y = [-20000] + [6000] * 5
+Z = [-12000] + [3700] * 5
+alts = {'X': X, 'Y': Y, 'Z': Z}
+assert best_by_increments(alts, 0.12) == 'Y'
+assert best_by_increments(alts, 0.10) == 'Y'
+assert best_by_increments(alts, 0.13) == 'X'
+assert best_by_increments(alts, 0.15) == 'X'
+assert best_by_increments(alts, 0.20) is None
+assert best_by_increments({'S': [-100, 130]}, 0.10) == 'S'
+```
+model:
+```python
+def npv(rate, flows):
+    return sum(c / (1 + rate) ** t for t, c in enumerate(flows))
+
+
+def irr(flows, lo=-0.99, hi=10.0):
+    # bisection; assumes one sign change
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if npv(lo, flows) * npv(mid, flows) <= 0:
+            hi = mid
+        else:
+            lo = mid
+    return (lo + hi) / 2
+
+
+def best_by_increments(alts, marr):
+    """Choose among alternatives by incremental IRR against do-nothing."""
+    order = sorted(alts, key=lambda name: -alts[name][0])
+    best = None
+    best_flows = [0] * len(alts[order[0]])
+    for name in order:
+        flows = alts[name]
+        increment = [b - a for a, b in zip(best_flows, flows)]
+        if irr(increment) >= marr:
+            best, best_flows = name, flows
+    return best
+```
+hint: Start with do-nothing as the current best: the flows are all zeros.
+hint: For each alternative in order of first cost, compute the increment over the current best (not over the previous alternative) and compare its IRR with the MARR.
+solution: Sorting by first cost and testing each increment against the current best implements the method; do-nothing is just the first current best, so the first test is the alternative's own IRR. The tests catch picking the highest IRR (X at 12%) and comparing each alternative with the previous one in the list instead of the current best (at 12% the increment of Z over X fails, and Y must be compared with X, not Z). At 13% the increment of Y over X, about 12.9%, falls just short.
+
+@quiz num
+prompt: A borrower receives \$10,000 now and repays \$2,400 at the end of each of the next 5 years. Find the effective annual interest rate of the loan, which is the IRR of the cash flows, as a percent to two decimal places.
+answer: 6.4
+unit: %
+tol: 0.02
+check: 100 * irr([10000] + [-2400] * 5)
+hint: Find the rate at which $10000 = 2400\,(P/A, i, 5)$.
+solution: $(P/A, i, 5) = 4.1667$. At 6%, $(P/A) = 4.2124$; at 7%, $4.1002$. Interpolating gives about 6.4%; precisely 6.40%.
+
+@quiz ms
+prompt: Which statements about the IRR and incremental analysis are correct? Select all that apply.
+choice*: The IRR is the interest rate at which a series' present worth equals zero.
+choice*: A series whose net cash flow changes sign several times can have more than one IRR.
+choice*: An increment with $\Delta i^* \ge \text{MARR}$ justifies choosing the costlier alternative over the cheaper one.
+choice: Among mutually exclusive alternatives, the one with the highest IRR always has the greatest present worth at the MARR.
+choice: The IRR of a series depends on the MARR chosen.
+hint: The IRR depends only on the cash flows.
+solution: The IRR is defined by PW($i^*$) = 0 using only the cash flows, so it does not depend on the MARR. Several sign changes can produce several roots. An increment that earns at least the MARR justifies the extra spending. The highest IRR does not guarantee the greatest PW, as the lesson's second example shows.
+
+@quiz text
+prompt: What does this program print?
+```python
+def npv(rate, flows):
+    return sum(c / (1 + rate) ** t for t, c in enumerate(flows))
+
+print(round(npv(0.10, [-100, 60, 60]), 2))
+```
+answer: 4.13
+check: run("def npv(rate, flows):\n    return sum(c / (1 + rate) ** t for t, c in enumerate(flows))\n\nprint(round(npv(0.10, [-100, 60, 60]), 2))")
+hint: The first flow is at time 0, so it is not discounted.
+solution: $-100 + 60/1.1 + 60/1.21 = -100 + 54.545 + 49.587 = 4.13$, so the program prints `4.13`. The positive PW at 10% means the IRR is above 10%.
+
+@quiz self
+prompt: Alternatives M and N are mutually exclusive and have 5-year lives. M costs \$16,000 and returns \$5,000 at the end of each year. N costs \$26,000 and returns \$7,600 at the end of each year. The MARR is 10%. Decide between them by incremental IRR, then confirm the decision with present worth.
+hint: Both pass against do-nothing; study the increment N minus M.
+solution: Against do-nothing, $\text{IRR}_M \approx 17.0\%$ and $\text{IRR}_N \approx 14.1\%$, both above 10%, so both survive. Order by first cost: M, then N. The increment N minus M is $-\$10{,}000$ at time 0 and $+\$2{,}600$ per year for 5 years; its IRR solves $(P/A, i, 5) = 3.846$, which gives $\Delta i^* \approx 9.4\%$. Since $9.4\% < 10\%$, the extra \$10,000 does not earn the MARR, so choose M. Check with PW at 10%, with $(P/A, 10\%, 5) = 3.7908$: $\text{PW}_M = -16000 + 5000(3.7908) = \$2{,}954$ and $\text{PW}_N = -26000 + 7600(3.7908) = \$2{,}810$. M has the larger PW, and the increment's PW is $-\$144$, so the two methods agree.
+rubric: Checks each alternative against do-nothing and orders them by first cost.
+rubric: Forms the incremental flows N minus M and finds an incremental IRR of about 9.4%, below the MARR.
+rubric: Concludes M and confirms it with present worths of about \$2,954 and \$2,810.

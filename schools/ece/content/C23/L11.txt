@@ -1,0 +1,218 @@
+@lesson
+title: State-space models, controllability and pole placement
+summary: Write a plant in state-space form, test controllability with the controllability matrix, and compute a state-feedback gain that places the closed-loop poles with Ackermann's formula, checking the result in code.
+objective: Write a state-space model from a differential equation and relate its eigenvalues to the transfer-function poles.
+objective: Build the controllability matrix and decide controllability from its rank.
+objective: Compute a state-feedback gain that places the poles at chosen locations, by matching coefficients and by Ackermann's formula.
+objective: Add a reference pre-gain and state the assumptions of full-state feedback.
+reading: Feedback Systems (Åström and Murray), the chapter on state feedback (reachability and pole placement).
+
+@article
+Transfer functions describe input–output behavior. A **state-space model** describes the internal variables as well, which lets a controller use all of them and place every pole of the loop, not only one gain's worth.
+
+### State-space models
+
+The **state** $\mathbf{x}$ is a vector of $n$ variables that summarizes the past (positions and velocities, capacitor voltages and inductor currents). A linear time-invariant model is
+$$\dot{\mathbf{x}} = A\mathbf{x} + B u,\qquad y = C\mathbf{x} + Du,$$
+with $A$ $n\times n$, $B$ $n\times 1$ and $C$ $1\times n$ for one input and one output. For a mass–spring–damper with $m\ddot{x} + c\dot{x} + kx = F$, take $x_1 = x$ and $x_2 = \dot{x}$: $\dot{x}_1 = x_2$ and $\dot{x}_2 = -(k/m)x_1 - (c/m)x_2 + F/m$. For $m = 1\ \text{kg}$, $c = 2\ \text{N·s/m}$, $k = 5\ \text{N/m}$ and an input $u$ with a force of $3u$ (a drive of gain 3 newtons per unit input),
+$$A = \begin{bmatrix} 0 & 1\\ -5 & -2\end{bmatrix},\quad B = \begin{bmatrix} 0\\ 3\end{bmatrix},\quad C = \begin{bmatrix}1 & 0\end{bmatrix}.$$
+The transfer function is $G(s) = C(sI - A)^{-1}B + D = \dfrac{3}{s^2 + 2s + 5}$, and its poles are the eigenvalues of $A$: $\det(sI - A) = s^2 + 2s + 5$. The state-space description is not unique (a change of state variables changes $A$, $B$, $C$ but not $G(s)$).
+
+### Controllability
+
+Can the input drive the state anywhere? The **controllability matrix** is
+$$W_c = \begin{bmatrix} B & AB & A^2B & \cdots & A^{n-1}B\end{bmatrix}.$$
+The pair $(A, B)$ is **controllable** exactly when $W_c$ has rank $n$ (Kalman, 1960): then the input can move the state between any two points in finite time. For the mass–spring example, $W_c = \begin{bmatrix}0 & 3\\ 3 & -6\end{bmatrix}$ has determinant $-9 \ne 0$, so it is controllable. For $A = \text{diag}(-1, -1)$ and $B = [1\ 1]^T$, $AB = -B$, so $W_c$ has rank 1: the mode difference $x_1 - x_2$ decays with $e^{-t}$ whatever the input does. An uncontrollable mode is exactly a pole-zero cancellation (lesson 2) that hides an internal mode from the input.
+
+### State feedback and pole placement
+
+With **full-state feedback** $u = -K\mathbf{x} + Nr$ (the gain row $K$ is $1\times n$), the closed loop is $\dot{\mathbf{x}} = (A - BK)\mathbf{x} + BNr$. Its poles are the roots of $\det(sI - A + BK)$. If $(A, B)$ is controllable, **every** set of $n$ desired poles (real or in complex-conjugate pairs) can be reached by a suitable $K$. Two ways to find it:
+
+- **Match coefficients.** For the example, $A - BK = \begin{bmatrix}0 & 1\\ -5 - 3k_1 & -2 - 3k_2\end{bmatrix}$, so $\det(sI - A + BK) = s^2 + (2 + 3k_2)s + (5 + 3k_1)$. For poles at $-3 \pm j4\ \text{s}^{-1}$ (so $\omega_n = 5\ \text{rad/s}$, $\zeta = 0.6$) the desired polynomial is $s^2 + 6s + 25$, which gives $k_2 = 4/3$ and $k_1 = 20/3$.
+- **Ackermann's formula.** With the desired polynomial $\phi(s) = s^n + c_1s^{n-1} + \cdots + c_n$,
+$$K = \begin{bmatrix}0 & \cdots & 0 & 1\end{bmatrix} W_c^{-1}\,\phi(A),\qquad \phi(A) = A^n + c_1A^{n-1} + \cdots + c_nI.$$
+For the example, $W_c^{-1} = \begin{bmatrix}2/3 & 1/3\\ 1/3 & 0\end{bmatrix}$ and $\phi(A) = \begin{bmatrix}20 & 4\\ -20 & 12\end{bmatrix}$, so $K = [1/3\ \ 0]\,\phi(A) = [20/3\ \ 4/3]$, the same result. When the model is in **controller canonical form** (the last row of $A$ is $[-a_0\ \ -a_1\ \cdots\ -a_{n-1}]$, $B = [0\ \cdots\ 0\ 1]^T$), the gains are simply $k_i = c_{n-i+1} - a_{i-1}$: the desired minus the open-loop coefficients.
+
+The closed-loop DC gain from $r$ to $y$ is $N\,C(-(A - BK))^{-1}B$. Choose $N$ to make it 1: for the example $G_{cl}(s) = 3N/(s^2 + 6s + 25)$, so $N = 25/3$. Because this is feedforward scaling, not integral action, the DC gain is only as accurate as the model (see lesson 5). Compare with lesson 3: this closed loop has $\zeta = 0.6$ and no zeros, so its overshoot is $9.48$ percent.
+
+**Assumptions:** the model is LTI, **all states are measured** (otherwise an observer estimates them, a dual design not treated here), and the actuator does not saturate. Pole placement does not tell you *where* to put the poles: that is the design (overshoot, settling time, control effort), and faster poles need larger $K$ and larger inputs.
+
+### Ackermann's formula in code
+
+The program below builds $W_c$, solves $W_c^T v = e_n$ (so that $v^T = e_n^TW_c^{-1}$ without inverting), and evaluates $\phi(A)$ by Horner's rule on matrices. Matrices are lists of rows.
+
+```python
+def mat_mul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(len(b)))
+             for j in range(len(b[0]))] for i in range(len(a))]
+
+
+def mat_add(a, b):
+    return [[x + y for x, y in zip(r, s)] for r, s in zip(a, b)]
+
+
+def mat_scale(c, a):
+    return [[c * x for x in row] for row in a]
+
+
+def solve(a, b):
+    """Solve a x = b by Gaussian elimination with partial pivoting."""
+    n = len(a)
+    m = [list(a[i]) + [b[i]] for i in range(n)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(m[r][c]))
+        m[c], m[p] = m[p], m[c]
+        for r in range(c + 1, n):
+            f = m[r][c] / m[c][c]
+            m[r] = [x - f * y for x, y in zip(m[r], m[c])]
+    x = [0.0] * n
+    for i in range(n - 1, -1, -1):
+        x[i] = (m[i][n] - sum(m[i][j] * x[j] for j in range(i + 1, n))) / m[i][i]
+    return x
+
+
+def ackermann(A, B, poly):
+    """Gain K (list) with det(sI - A + B K) = poly = [1, c1, ..., cn]."""
+    n = len(A)
+    cols = [B]
+    for _ in range(n - 1):
+        cols.append(mat_mul(A, cols[-1]))
+    wc_t = [[cols[i][j][0] for j in range(n)] for i in range(n)]
+    v = solve(wc_t, [0.0] * (n - 1) + [1.0])
+    phi = [[0.0] * n for _ in range(n)]
+    power = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
+    for c in reversed(poly):
+        phi = mat_add(phi, mat_scale(c, power))
+        power = mat_mul(power, A)
+    return [sum(v[i] * phi[i][j] for i in range(n)) for j in range(n)]
+
+
+A = [[0, 1], [-5, -2]]
+B = [[0], [3]]
+print([round(k, 3) for k in ackermann(A, B, [1, 6, 25])])
+```
+
+It prints `[6.667, 1.333]`. Libraries do the same thing (MATLAB's `acker` and `place`, SciPy's `place_poles`), with better numerical behavior for large systems; Ackermann's formula becomes ill-conditioned as $n$ grows.
+
+### Where you meet this
+
+State-feedback design is used in motor drives, flight control and balancing robots; in the PE controls exam and the FE exam you are asked for the controllability test and for a gain that places given poles.
+
+@example
+title: Pole placement for a mass–spring–damper-type plant
+problem: A plant has $A = \begin{bmatrix}0 & 1\\ -4 & -1\end{bmatrix}$ and $B = \begin{bmatrix}0\\ 2\end{bmatrix}$. Check controllability and find $K$ so that the closed-loop poles are at $-2 \pm j2\ \text{s}^{-1}$. Then check the overshoot.
+step: Controllability: $AB = [2\ \ -2]^T$, so $W_c = \begin{bmatrix}0 & 2\\ 2 & -2\end{bmatrix}$ with $\det = -4 \ne 0$: controllable, so any poles can be placed.
+step: Closed loop: $A - BK = \begin{bmatrix}0 & 1\\ -4 - 2k_1 & -1 - 2k_2\end{bmatrix}$, with characteristic polynomial $s^2 + (1 + 2k_2)s + (4 + 2k_1)$.
+step: Desired polynomial: $(s + 2 - j2)(s + 2 + j2) = s^2 + 4s + 8$. Matching: $1 + 2k_2 = 4$ gives $k_2 = 1.5$ and $4 + 2k_1 = 8$ gives $k_1 = 2$, so $K = [2\ \ 1.5]$.
+step: Check with Ackermann: $W_c^{-1} = \begin{bmatrix}1/2 & 1/2\\ 1/2 & 0\end{bmatrix}$, whose last row is $e_2^TW_c^{-1} = [0.5\ \ 0]$. Also $\phi(A) = A^2 + 4A + 8I = \begin{bmatrix}-4 & -1\\ 4 & -3\end{bmatrix} + \begin{bmatrix}0 & 4\\ -16 & -4\end{bmatrix} + \begin{bmatrix}8 & 0\\ 0 & 8\end{bmatrix} = \begin{bmatrix}4 & 3\\ -12 & 1\end{bmatrix}$, hence $K = 0.5 \times [4\ \ 3] = [2\ \ 1.5]$. Same result.
+step: Overshoot: the poles give $\omega_n = \sqrt8 = 2.83\ \text{rad/s}$ and $\zeta = 4/(2\sqrt8) = 0.707$, so with no zeros the overshoot is $4.3$ percent (lesson 3), and $t_s \approx 4/2 = 2\ \text{s}$.
+answer: $K = [2\ \ 1.5]$; the closed loop has $\zeta = 0.707$ and about $4.3$ percent overshoot.
+
+@example
+title: A third-order plant in controller canonical form
+problem: A plant has $A = \begin{bmatrix}0 & 1 & 0\\ 0 & 0 & 1\\ -6 & -11 & -6\end{bmatrix}$ and $B = [0\ \ 0\ \ 1]^T$. Place the closed-loop poles at $-4$ and $-2 \pm j2\ \text{s}^{-1}$.
+step: Open-loop polynomial: $s^3 + 6s^2 + 11s + 6$, so $a_2 = 6$, $a_1 = 11$, $a_0 = 6$; the poles are $-1$, $-2$, $-3$. The pair is in controller canonical form, hence controllable.
+step: Desired polynomial: $(s + 4)(s^2 + 4s + 8) = s^3 + 8s^2 + 24s + 32$.
+step: In controller canonical form $A - BK$ has the last row $[-6 - k_1,\ -11 - k_2,\ -6 - k_3]$, so match: $6 + k_1 = 32$, $11 + k_2 = 24$ and $6 + k_3 = 8$, giving $K = [26\ \ 13\ \ 2]$.
+step: Check with Ackermann in the program above: `ackermann(A, B, [1, 8, 24, 32])` returns `[26.0, 13.0, 2.0]`, and the eigenvalues of $A - BK$ are $-4$ and $-2 \pm j2$.
+answer: $K = [26\ \ 13\ \ 2]$.
+
+@mistakes
+- Testing controllability with the wrong matrix order: $W_c$ is $[B\ \ AB\ \ \cdots\ \ A^{n-1}B]$, not $[B\ \ BA\ \cdots]$.
+- Assuming that any gain can place poles for any system: if $(A, B)$ is not controllable, the uncontrollable poles do not move.
+- Matching the polynomial with the wrong sign of $K$: the closed loop is $A - BK$, so the plant's coefficients enter as $a_i + $ (gain term).
+- Forgetting the pre-gain $N$ for the reference: with $u = -K\mathbf{x}$ alone the output goes to zero and the DC gain from $r$ is not 1.
+
+@practice num
+prompt: A plant has $A = \begin{bmatrix}0 & 1\\ -8 & -6\end{bmatrix}$. What is its larger (less negative) eigenvalue in $\text{s}^{-1}$?
+answer: -2
+tol: 0.001
+check: max(np.linalg.eigvals([[0, 1], [-8, -6]]).real)
+hint: The characteristic polynomial is $\det(sI - A) = s^2 - \text{tr}(A)s + \det A$.
+hint: $\text{tr}(A) = -6$ and $\det A = 8$, so $s^2 + 6s + 8 = 0$.
+solution: $s^2 + 6s + 8 = (s + 2)(s + 4)$, so the eigenvalues are $-2$ and $-4$ and the larger one is $-2\ \text{s}^{-1}$.
+
+@practice num
+prompt: A plant has $A = \begin{bmatrix}0 & 1\\ -2 & -3\end{bmatrix}$ and $B = \begin{bmatrix}0\\ 2\end{bmatrix}$. Find the determinant of the controllability matrix $W_c = [B\ \ AB]$.
+answer: -4
+tol: 0.001
+check: np.linalg.det(np.hstack([np.array([[0], [2]]), np.array([[0, 1], [-2, -3]]) @ np.array([[0], [2]])]))
+hint: Compute $AB$ first.
+hint: $AB = [2\ \ -6]^T$, so $W_c = \begin{bmatrix}0 & 2\\ 2 & -6\end{bmatrix}$.
+solution: $\det W_c = (0)(-6) - (2)(2) = -4$. It is not zero, so the plant is controllable.
+
+@practice mc
+prompt: The controllability matrix of a plant has rank 2, but the plant has $n = 3$ states. What does this mean for state feedback?
+choice*: One mode of the plant cannot be moved by any state-feedback gain: its pole stays where it is.
+choice: Every pole can still be placed, but the gain is larger than usual.
+choice: The plant is unstable.
+choice: The plant has no steady-state response.
+hint: Controllability needs rank equal to the number of states.
+solution: Rank 2 with $n = 3$ means the pair $(A, B)$ is not controllable: one direction in state space is unreachable from the input, and the corresponding pole (eigenvalue of the uncontrollable mode) is unchanged by $u = -K\mathbf{x}$. Whether the plant is stable depends on where that pole is.
+
+@practice tuple
+prompt: A plant in controller canonical form has the open-loop characteristic polynomial $s^3 + 3s^2 + 5s + 7$, that is, $A = \begin{bmatrix}0 & 1 & 0\\ 0 & 0 & 1\\ -7 & -5 & -3\end{bmatrix}$ and $B = [0\ \ 0\ \ 1]^T$. Find the gain $K = (k_1, k_2, k_3)$ that places the closed-loop poles at $-1$, $-2$ and $-5$. Type it like `(1, 2, 3)`.
+answer: (3, 12, 5)
+tol: 0.001
+check: (10 - 7, 17 - 5, 8 - 3)
+hint: The desired polynomial is $(s+1)(s+2)(s+5)$. In controller canonical form, $k_i$ is the difference of the coefficients of $s^{i-1}$, desired minus open loop.
+hint: $(s+1)(s+2)(s+5) = s^3 + 8s^2 + 17s + 10$.
+solution: The desired polynomial is $s^3 + 8s^2 + 17s + 10$. Matching the last row of $A - BK$, $[-7 - k_1,\ -5 - k_2,\ -3 - k_3] = [-10,\ -17,\ -8]$, so $k_1 = 3$, $k_2 = 12$ and $k_3 = 5$.
+
+@practice code
+prompt: For a second-order plant, write `closed_loop_poly(A, B, K)` that returns the coefficients `[1.0, a1, a0]` of $\det(sI - (A - BK)) = s^2 + a_1 s + a_0$. `A` is a 2 by 2 list of rows, `B` is a list of two one-element rows (a column), and `K` is a list holding one row of two gains, for example `[[k1, k2]]`. Use $a_1 = -\text{tr}(A_{cl})$ and $a_0 = \det(A_{cl})$ with $A_{cl} = A - BK$. For example, with `A = [[0, 1], [-2, -3]]`, `B = [[0], [2]]` and `K = [[1, 2]]`, the result is `[1.0, 7.0, 4.0]`.
+starter:
+```python
+def closed_loop_poly(A, B, K):
+    pass
+```
+tests:
+```python
+def close(got, want):
+    return all(abs(g - w) < 1e-9 for g, w in zip(got, want)) and len(got) == len(want)
+
+
+assert close(closed_loop_poly([[0, 1], [-2, -3]], [[0], [2]], [[1, 2]]), [1, 7, 4])
+assert close(closed_loop_poly([[1, 2], [3, 4]], [[1], [0]], [[2, 1]]), [1, -3, -7])
+assert close(closed_loop_poly([[2, 0], [0, -3]], [[1], [1]], [[0, 0]]), [1, 1, -6])
+assert close(closed_loop_poly([[0, 1], [0, 0]], [[1], [1]], [[1, 1]]), [1, 2, 1])
+```
+model:
+```python
+def closed_loop_poly(A, B, K):
+    """Characteristic polynomial coefficients of A - B K (2 x 2 case)."""
+    a_cl = [[A[i][j] - B[i][0] * K[0][j] for j in range(2)] for i in range(2)]
+    trace = a_cl[0][0] + a_cl[1][1]
+    det = a_cl[0][0] * a_cl[1][1] - a_cl[0][1] * a_cl[1][0]
+    return [1.0, -trace, det]
+```
+hint: First form the closed-loop matrix entry by entry: `A[i][j] - B[i][0] * K[0][j]`.
+hint: For a 2 by 2 matrix the characteristic polynomial is $s^2 - \text{tr}\,s + \det$.
+solution: The closed-loop matrix is $A - BK$, where $BK$ is the outer product of the column $B$ and the row $K$. Its characteristic polynomial is $s^2 - \text{tr}(A_{cl})s + \det(A_{cl})$, so the middle coefficient is the negative of the trace. The tests catch a missing minus sign on the trace and a solution that uses $A + BK$ or forgets $BK$ (the third test has $K = 0$, the fourth has a non-trivial outer product with both entries of $B$ nonzero).
+
+@quiz num
+prompt: A plant has $A = \begin{bmatrix}0 & 1\\ -3 & -2\end{bmatrix}$ and $B = \begin{bmatrix}0\\ 4\end{bmatrix}$. With $u = -K\mathbf{x}$ and $K = [k_1\ \ k_2]$, the closed-loop polynomial is $s^2 + (2 + 4k_2)s + (3 + 4k_1)$. Find $k_1$ so that the closed-loop poles are at $-3 \pm j3\ \text{s}^{-1}$. Give a decimal.
+answer: 3.75
+tol: 0.001
+check: ((3**2 + 3**2) - 3) / 4
+hint: The desired polynomial is $(s+3)^2 + 9 = s^2 + 6s + 18$.
+solution: $s^2 + 6s + 18$ matches $s^2 + (2 + 4k_2)s + (3 + 4k_1)$ if $3 + 4k_1 = 18$, so $k_1 = 15/4 = 3.75$ (and $k_2 = 1$).
+
+@quiz ms
+prompt: Which of the following are required for arbitrary pole placement by $u = -K\mathbf{x}$? Select all that apply.
+choice*: The pair $(A, B)$ is controllable.
+choice*: The full state vector is available to the controller (measured or estimated).
+choice*: The desired poles are real or occur in complex-conjugate pairs, so that $K$ is real.
+choice: The plant is open-loop stable.
+choice: The plant has only one pole.
+hint: Think about what controllability means and what $K$ multiplies.
+solution: Controllability allows every pole to be moved, the control law needs the state, and real gains need conjugate pairs. An unstable plant can be stabilized by pole placement, and the plant may have any order.
+
+@quiz self
+prompt: For $A = \begin{bmatrix}-1 & 0\\ 0 & -3\end{bmatrix}$ and $B = \begin{bmatrix}1\\ 0\end{bmatrix}$, compute the controllability matrix, show that the plant is not controllable, and show by computing the closed-loop characteristic polynomial for a general $K = [k_1\ \ k_2]$ that the pole at $-3$ cannot be moved.
+hint: Compute $AB$ and look at the rank of $[B\ \ AB]$.
+hint: $A - BK = \begin{bmatrix}-1 - k_1 & -k_2\\ 0 & -3\end{bmatrix}$ is upper triangular.
+solution: $AB = [-1\ \ 0]^T$, so $W_c = \begin{bmatrix}1 & -1\\ 0 & 0\end{bmatrix}$ has rank 1 (determinant 0) and the plant is not controllable: the second state is not affected by the input. With $K = [k_1\ \ k_2]$, $A - BK = \begin{bmatrix}-1 - k_1 & -k_2\\ 0 & -3\end{bmatrix}$, which is upper triangular, so $\det(sI - A + BK) = (s + 1 + k_1)(s + 3)$. The factor $(s + 3)$ is independent of $K$, so the pole at $-3$ stays, while the other pole can be placed anywhere by $k_1$.
+rubric: Computes $W_c$ and identifies rank 1, hence not controllable.
+rubric: Forms $A - BK$ and finds that it is upper triangular with $-3$ on the diagonal.
+rubric: Concludes that the characteristic polynomial contains the fixed factor $(s+3)$, so that pole cannot be moved.

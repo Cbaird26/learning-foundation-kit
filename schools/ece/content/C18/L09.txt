@@ -1,0 +1,283 @@
+@lesson
+title: CMOS digital circuits: the inverter
+summary: Compute the voltage transfer curve, switching threshold and noise margins of a CMOS inverter from the MOSFET square-law model.
+objective: Explain how the complementary pair makes a logic inverter with no static current in either state.
+objective: Find the switching threshold $V_M$ of an inverter from the transistor strengths and thresholds.
+objective: Derive and use the unity-gain input voltages $V_{IL}$ and $V_{IH}$ to compute noise margins.
+objective: Estimate dynamic power from capacitance, supply voltage, switching frequency and activity factor.
+reading: Semiconductor Devices: Theory and Application by James M. Fiore, the material on MOSFET switching and CMOS logic circuits (look up the inverter and CMOS in its table of contents).
+
+@article
+Every logic gate in a phone processor is built from a complementary pair of MOSFETs, and a chip draws almost no power when nothing is switching. Why? A CMOS inverter puts a PMOS transistor between the supply and the output and an NMOS transistor between the output and ground, with both gates tied to the input. For any input that is clearly high or low, exactly one of the two transistors is off, so no DC path exists from the supply to ground.
+
+### The circuit and its two states
+
+```text
+VDD 1 0 supply voltage V_DD (+ at node 1)
+VIN 2 0 input voltage v_in (+ at node 2)
+MP  pmos: drain node 3, gate node 2, source node 1, k_p, threshold magnitude |V_tp|
+MN  nmos: drain node 3, gate node 2, source node 0, k_n, V_tn
+CL  3 0 load capacitance (the next gates' inputs and the wiring)
+output: the voltage at node 3
+```
+
+With $v_{in} = 0$: the NMOS is off ($v_{GS} = 0 < V_{tn}$) and the PMOS is on ($v_{SG} = V_{DD}$), pulling the output to $V_{OH} = V_{DD}$. With $v_{in} = V_{DD}$ the NMOS is on, the PMOS is off, and $V_{OL} = 0$. In steady state each output level is reached with no static current (apart from small leakage, which this course neglects), and the logic levels are the full supply rails.
+
+### The transfer curve
+
+Assumptions: long-channel square law with $\lambda = 0$, $k_n = \mu_nC_{ox}(W/L)_n$ and $k_p$ defined the same way for the PMOS, using $I = \tfrac12 k(V_{ov})^2$ in saturation. For the NMOS, $V_{GS} = v_{in}$ and $V_{DS} = v_{out}$; for the PMOS, $V_{SG} = V_{DD} - v_{in}$ and $V_{SD} = V_{DD} - v_{out}$. In every static state the two currents are equal. Regions as input rises:
+
+| $v_{in}$ | NMOS | PMOS | output |
+|---|---|---|---|
+| below $V_{tn}$ | off | triode | $V_{DD}$ |
+| just above $V_{tn}$ | saturation | triode | falling |
+| near $V_M$ | saturation | saturation | steep fall |
+| a little higher | triode | saturation | falling |
+| above $V_{DD} - |V_{tp}|$ | triode | off | 0 |
+
+The **switching threshold** $V_M$ is the input at which $v_{out} = v_{in}$; there both transistors are saturated and $\tfrac12 k_n(V_M - V_{tn})^2 = \tfrac12 k_p(V_{DD} - V_M - |V_{tp}|)^2$. Taking square roots and defining $r = \sqrt{k_p/k_n}$:
+$$V_M = \frac{V_{tn} + r\,(V_{DD} - |V_{tp}|)}{1 + r}.$$
+For a **matched** inverter ($k_n = k_p$ and $V_{tn} = |V_{tp}| = V_t$), $V_M = V_{DD}/2$. Since holes have lower mobility, a PMOS must be made wider than the NMOS (by roughly the mobility ratio) to match.
+
+The code below finds the output for a given input by bisection: the NMOS pulls the output down, the PMOS up, and the output settles where their currents are equal.
+
+```python
+def mos_current(vgs, vds, k, vt):
+    """Square-law drain current (A), lambda = 0, for an NMOS (or PMOS in
+    source-referenced voltages)."""
+    if vgs <= vt:
+        return 0.0
+    vov = vgs - vt
+    if vds >= vov:
+        return 0.5 * k * vov * vov
+    return k * (vov * vds - 0.5 * vds * vds)
+
+
+def vtc(vin, vdd, kn, kp, vtn, vtp):
+    """Output voltage of a CMOS inverter for input vin (vtp is |V_tp|)."""
+    lo, hi = 0.0, vdd
+    for _ in range(50):
+        vout = (lo + hi) / 2
+        i_n = mos_current(vin, vout, kn, vtn)
+        i_p = mos_current(vdd - vin, vdd - vout, kp, vtp)
+        if i_n > i_p:
+            hi = vout          # NMOS wins: the output must be lower
+        else:
+            lo = vout
+    return (lo + hi) / 2
+```
+
+### Noise margins
+
+Logic levels are defined by the **unity-gain points** of the curve: $V_{IL}$ is the input where the slope is $dv_{out}/dv_{in} = -1$ on the low side, and $V_{IH}$ the corresponding point on the high side. The **noise margins** are
+$$NM_L = V_{IL} - V_{OL}, \qquad NM_H = V_{OH} - V_{IH}.$$
+They say how much noise a gate output can tolerate before the next gate misreads it.
+
+For the matched inverter, $V_{IL}$ can be derived. At $V_{IL}$ the NMOS is in saturation and the PMOS in triode, so
+$$\tfrac12 (v_i - V_t)^2 = (V_{DD} - v_i - V_t)(V_{DD} - v_o) - \tfrac12(V_{DD} - v_o)^2 \quad(\text{after dividing by } k).$$
+Differentiate with respect to $v_i$ and put $dv_o/dv_i = -1$: the left side gives $v_i - V_t$, the right side $(V_{DD} - v_i - V_t) - 2(V_{DD} - v_o)$. Setting them equal gives $v_o = v_i + V_{DD}/2$. Substituting back, with $V_{DD} - v_o = V_{DD}/2 - v_i$, and expanding gives the linear equation $(2V_{DD} - 4V_t)\,v_i = \tfrac14(3V_{DD} + 2V_t)(V_{DD} - 2V_t)$, so
+$$V_{IL} = \frac{3V_{DD} + 2V_t}{8}, \qquad V_{IH} = \frac{5V_{DD} - 2V_t}{8},$$
+the second following from the symmetry of the matched curve about $V_{DD}/2$. Then $NM_L = V_{IL}$ and $NM_H = V_{DD} - V_{IH} = V_{IL}$, equal. $\blacksquare$ Unmatched inverters have no such tidy formula, and engineers find the unity-gain points numerically.
+
+### Dynamic power
+
+When the output switches between 0 and $V_{DD}$, the supply delivers charge $C_LV_{DD}$ per rising edge, so the energy per cycle drawn from the supply is $C_LV_{DD}^2$ (half is stored on the capacitor and half dissipated in the PMOS; the stored half is dissipated in the NMOS at the falling edge). With switching frequency $f$ and an activity factor $\alpha$ (the average fraction of clock cycles on which the node makes a full 0-to-1-to-0 cycle),
+$$P_{dyn} = \alpha\,C_LV_{DD}^2\,f.$$
+Power therefore falls with the square of the supply voltage, which is why supplies have been lowered over the years. There is also a short-circuit current while both transistors conduct during an input transition, which this lesson omits.
+
+@example
+title: Threshold and noise margins of a matched inverter
+problem: A matched CMOS inverter has $V_{DD} = 3.3\ \text{V}$, $V_{tn} = |V_{tp}| = 0.6\ \text{V}$ and $k_n = k_p$. Find $V_M$, $V_{IL}$, $V_{IH}$, $NM_L$ and $NM_H$, and verify by numerically locating the slope $-1$ points.
+step: Model: square law, $\lambda = 0$, $V_{OL} = 0$ and $V_{OH} = 3.3\ \text{V}$. With $r = 1$ and equal thresholds, $V_M = V_{DD}/2 = 1.65\ \text{V}$.
+step: Low unity-gain point: $V_{IL} = (3(3.3) + 2(0.6))/8 = 11.1/8 = 1.3875\ \text{V}$.
+step: High unity-gain point: $V_{IH} = (5(3.3) - 2(0.6))/8 = 15.3/8 = 1.9125\ \text{V}$.
+step: Margins: $NM_L = 1.3875 - 0 = 1.39\ \text{V}$ and $NM_H = 3.3 - 1.9125 = 1.39\ \text{V}$.
+step: Check the assumed regions: at $V_{IL}$ the output is $v_o = v_i + V_{DD}/2 = 3.04\ \text{V}$, which is above $v_i - V_t = 0.79\ \text{V}$ (NMOS saturated) and gives $V_{SD} = 0.26\ \text{V} < V_{SG} - |V_{tp}| = 1.31\ \text{V}$ (PMOS in triode). A numerical derivative of the curve from the code above gives slope $-1.000$ at $v_{in} = 1.3875\ \text{V}$ and $1.9125\ \text{V}$.
+answer: $V_M = 1.65\ \text{V}$, $V_{IL} = 1.3875\ \text{V}$, $V_{IH} = 1.9125\ \text{V}$, $NM_L = NM_H = 1.39\ \text{V}$.
+
+@example
+title: A skewed inverter
+problem: An inverter has $V_{DD} = 1.8\ \text{V}$, $k_n = 2\ \text{mA/V}^2$, $k_p = 1\ \text{mA/V}^2$, $V_{tn} = 0.40\ \text{V}$ and $|V_{tp}| = 0.45\ \text{V}$. Find $V_M$ and the noise margins.
+step: The strengths differ, so $r = \sqrt{1/2} = 0.7071$.
+step: $V_M = \dfrac{0.40 + 0.7071(1.8 - 0.45)}{1.7071} = \dfrac{1.3545}{1.7071} = 0.794\ \text{V}$: below $V_{DD}/2 = 0.9\ \text{V}$ because the NMOS is stronger.
+step: Check the regions at $v_{in} = V_M$: with $v_{out} = V_M$, the NMOS has $V_{DS} = 0.794 \ge V_{ov} = 0.394$ and the PMOS has $V_{SD} = 1.006 \ge V_{SG} - |V_{tp}| = 0.556$, so both are saturated as assumed.
+step: Unity-gain points have no closed form here; the numerical method (derivative of the curve found by the code above) gives $V_{IL} = 0.652\ \text{V}$ and $V_{IH} = 0.886\ \text{V}$.
+step: Margins: $NM_L = 0.652\ \text{V}$ and $NM_H = 1.8 - 0.886 = 0.914\ \text{V}$. The weak PMOS makes the low margin smaller.
+answer: $V_M \approx 0.794\ \text{V}$; $NM_L \approx 0.652\ \text{V}$ and $NM_H \approx 0.914\ \text{V}$.
+
+@mistakes
+- Assuming $V_M = V_{DD}/2$ for every inverter: it holds only when the transistors are matched in strength and threshold.
+- Taking the noise margin from the points where the output reaches the rails instead of from the unity-gain points.
+- Saying CMOS dissipates no power: the static current is negligible, but switching dissipates $\alpha C_LV_{DD}^2f$.
+- Using the PMOS source-gate and source-drain voltages with the wrong sign: for a PMOS in the inverter, $V_{SG} = V_{DD} - v_{in}$ and $V_{SD} = V_{DD} - v_{out}$.
+
+@practice num
+prompt: A CMOS inverter has $V_{DD} = 2.5\ \text{V}$, $k_n = 3\ \text{mA/V}^2$, $k_p = 1.2\ \text{mA/V}^2$, $V_{tn} = 0.5\ \text{V}$ and $|V_{tp}| = 0.55\ \text{V}$. Find the switching threshold $V_M$ in volts to three decimal places.
+answer: 1.062
+unit: V
+tol: 0.002
+check: (0.5 + sqrt(1.2 / 3) * (2.5 - 0.55)) / (1 + sqrt(1.2 / 3))
+hint: With both transistors saturated, $\sqrt{k_n}(V_M - V_{tn}) = \sqrt{k_p}(V_{DD} - V_M - |V_{tp}|)$.
+hint: $r = \sqrt{k_p/k_n} = 0.6325$.
+solution: $V_M = [V_{tn} + r(V_{DD} - |V_{tp}|)]/(1 + r) = [0.5 + 0.6325(1.95)]/1.6325 = 1.062\ \text{V}$.
+
+@practice num
+prompt: A matched CMOS inverter has $V_{DD} = 2.5\ \text{V}$ and $V_{tn} = |V_{tp}| = 0.5\ \text{V}$. Using the unity-gain points of a matched inverter, find the low noise margin $NM_L$ in volts to three decimal places ($V_{OL} = 0$).
+answer: 1.063
+unit: V
+tol: 0.002
+check: (3 * 2.5 + 2 * 0.5) / 8
+hint: $V_{IL} = (3V_{DD} + 2V_t)/8$ and $NM_L = V_{IL} - V_{OL}$.
+solution: $V_{IL} = (7.5 + 1.0)/8 = 1.0625\ \text{V}$, so $NM_L = 1.0625 - 0 \approx 1.063\ \text{V}$ (and $NM_H$ is the same).
+
+@practice num
+prompt: A node in a CMOS circuit has a load capacitance $C_L = 50\ \text{fF}$ and is in a circuit with $V_{DD} = 1.8\ \text{V}$ clocked at 500 MHz. The node completes a full 0-to-1-to-0 cycle on an average of 20 percent of clock cycles (activity factor 0.2). Find its dynamic power in microwatts to one decimal place.
+answer: 16.2
+unit: µW
+tol: 0.1
+check: 0.2 * 50e-15 * 1.8 ** 2 * 500e6 * 1e6
+hint: $P = \alpha C_LV_{DD}^2 f$ with $f$ in hertz.
+solution: $P = 0.2(50\times10^{-15})(1.8)^2(5\times10^{8}) = 1.62\times10^{-5}\ \text{W} = 16.2\ \mu\text{W}$.
+
+@practice mc
+prompt: A CMOS inverter's input is held exactly at its switching threshold $V_M$ (with $\lambda = 0$ and the output equal to the input). In which regions are the two transistors?
+choice*: Both the NMOS and the PMOS are in saturation, and the supply current is at its largest.
+choice: The NMOS is off and the PMOS is in triode.
+choice: The NMOS is in triode and the PMOS is off.
+choice: Both are off, so no current flows.
+hint: At $V_M$ the output equals the input, so $V_{DS} = v_{GS}$ for the NMOS.
+solution: With $v_{out} = v_{in} = V_M$, the NMOS has $V_{DS} = V_M \ge V_M - V_{tn}$, so it is saturated; the PMOS is likewise saturated. Both conduct, so this is the point of largest short-circuit current from supply to ground. In a fully-high or fully-low input state one device is off.
+
+@practice code
+prompt: The starter supplies `mos_current` and `vtc` (the voltage transfer curve by bisection, with `vtp` the magnitude $|V_{tp}|$). Write `noise_margins(vdd, kn, kp, vtn, vtp)` that returns the tuple `(vm, nml, nmh)`: the switching threshold (the input where output equals input, found by bisection on `vtc`), and the noise margins with $V_{OL} = 0$ and $V_{OH} = V_{dd}$. Find $V_{IL}$ by bisection between `vtn` and `vm` on the condition that the slope of `vtc` equals $-1$, and $V_{IH}$ by bisection between `vm` and `vdd - vtp` the same way. Estimate the slope with a central difference of half-width `1e-5`. Use at most 40 bisection steps for each search. For example, `noise_margins(5, 1e-3, 1e-3, 1, 1)` returns about `(2.5, 2.125, 2.125)`.
+starter:
+```python
+def mos_current(vgs, vds, k, vt):
+    if vgs <= vt:
+        return 0.0
+    vov = vgs - vt
+    if vds >= vov:
+        return 0.5 * k * vov * vov
+    return k * (vov * vds - 0.5 * vds * vds)
+
+
+def vtc(vin, vdd, kn, kp, vtn, vtp):
+    lo, hi = 0.0, vdd
+    for _ in range(50):
+        vout = (lo + hi) / 2
+        i_n = mos_current(vin, vout, kn, vtn)
+        i_p = mos_current(vdd - vin, vdd - vout, kp, vtp)
+        if i_n > i_p:
+            hi = vout
+        else:
+            lo = vout
+    return (lo + hi) / 2
+
+
+def noise_margins(vdd, kn, kp, vtn, vtp):
+    pass
+```
+tests:
+```python
+vm, nml, nmh = noise_margins(5, 1e-3, 1e-3, 1, 1)
+assert abs(vm - 2.5) < 1e-3
+assert abs(nml - 2.125) < 2e-3 and abs(nmh - 2.125) < 2e-3
+vm, nml, nmh = noise_margins(5, 4e-3, 1e-3, 1, 1)
+assert abs(vm - 2.0) < 1e-3
+assert abs(nml - 1.5119) < 2e-3 and abs(nmh - 2.7812) < 2e-3
+vm, nml, nmh = noise_margins(3.3, 1e-3, 2.5e-3, 0.5, 0.5)
+assert abs(vm - 1.9089) < 1e-3
+assert abs(nml - 1.7037) < 2e-3 and abs(nmh - 1.0342) < 2e-3
+```
+model:
+```python
+def mos_current(vgs, vds, k, vt):
+    if vgs <= vt:
+        return 0.0
+    vov = vgs - vt
+    if vds >= vov:
+        return 0.5 * k * vov * vov
+    return k * (vov * vds - 0.5 * vds * vds)
+
+
+def vtc(vin, vdd, kn, kp, vtn, vtp):
+    lo, hi = 0.0, vdd
+    for _ in range(50):
+        vout = (lo + hi) / 2
+        i_n = mos_current(vin, vout, kn, vtn)
+        i_p = mos_current(vdd - vin, vdd - vout, kp, vtp)
+        if i_n > i_p:
+            hi = vout
+        else:
+            lo = vout
+    return (lo + hi) / 2
+
+
+def noise_margins(vdd, kn, kp, vtn, vtp):
+    """Switching threshold and noise margins of a CMOS inverter."""
+    def f(v):
+        return vtc(v, vdd, kn, kp, vtn, vtp)
+
+    def slope(v):
+        h = 1e-5
+        return (f(v + h) - f(v - h)) / (2 * h)
+
+    lo, hi = 0.0, vdd
+    for _ in range(40):                  # output above input: raise the input
+        mid = (lo + hi) / 2
+        if f(mid) > mid:
+            lo = mid
+        else:
+            hi = mid
+    vm = (lo + hi) / 2
+
+    a, b = vtn, vm                       # slope is shallower than -1 below V_IL
+    for _ in range(40):
+        mid = (a + b) / 2
+        if slope(mid) > -1:
+            a = mid
+        else:
+            b = mid
+    vil = (a + b) / 2
+
+    a, b = vm, vdd - vtp                 # slope is steeper than -1 below V_IH
+    for _ in range(40):
+        mid = (a + b) / 2
+        if slope(mid) < -1:
+            a = mid
+        else:
+            b = mid
+    vih = (a + b) / 2
+    return vm, vil, vdd - vih
+```
+hint: The slope has magnitude below 1 for inputs below $V_{IL}$ and above 1 between $V_{IL}$ and $V_{IH}$, so bisection on "slope $> -1$" works on each side of $V_M$.
+hint: Below $V_M$, move the lower end up while the slope is still above $-1$; above $V_M$, move the lower end up while the slope is still below $-1$.
+solution: Three bisections use the same `vtc`: one finds where the output crosses the input, and two find the slope $-1$ points on either side of it. The noise margins then follow from the definitions, $NM_L = V_{IL}$ and $NM_H = V_{dd} - V_{IH}$. The tests include a strong-NMOS inverter and a strong-PMOS inverter, so an answer that assumes $V_M = V_{dd}/2$ or the matched formulas fails them.
+
+@quiz num
+prompt: A matched CMOS inverter has $V_{DD} = 1.2\ \text{V}$ and $V_{tn} = |V_{tp}| = 0.35\ \text{V}$. Find the high noise margin $NM_H = V_{OH} - V_{IH}$ in volts to three decimal places.
+answer: 0.538
+unit: V
+tol: 0.002
+check: 1.2 - (5 * 1.2 - 2 * 0.35) / 8
+hint: $V_{IH} = (5V_{DD} - 2V_t)/8$ and $V_{OH} = V_{DD}$.
+solution: $V_{IH} = (6.0 - 0.7)/8 = 0.6625\ \text{V}$, so $NM_H = 1.2 - 0.6625 = 0.5375 \approx 0.538\ \text{V}$.
+
+@quiz ms
+prompt: Which statements about a static CMOS inverter, in the square-law model with leakage neglected, are true? Select all that apply.
+choice*: In steady state with the input at either rail, no DC current flows from the supply to ground.
+choice*: The output levels are the supply rail and ground.
+choice*: A larger $k_p$ relative to $k_n$ moves the switching threshold $V_M$ upward.
+choice: The dynamic power is independent of the supply voltage.
+choice: The noise margins are always equal to $V_{DD}/2$.
+hint: $V_M$ is the input at which the PMOS and NMOS saturation currents are equal.
+solution: With one transistor off, there is no DC path; the output swings fully to the rails. A stronger PMOS pulls the output up at lower inputs, so the crossing point moves up: $V_M$ rises as $r = \sqrt{k_p/k_n}$ increases. Dynamic power is $\alpha C_LV_{DD}^2f$, so it depends on the square of the supply, and the noise margins depend on the transistor parameters and are not equal to $V_{DD}/2$.
+
+@quiz self
+prompt: Explain why, in a typical CMOS process, the PMOS transistor of an inverter is made wider than the NMOS to get a symmetric transfer curve, what that does to $V_M$ and the noise margins, and what it costs.
+hint: Compare the mobilities of electrons and holes and write $k = \mu C_{ox}W/L$.
+hint: Consider the area and capacitance of a wider transistor.
+solution: Holes have lower mobility than electrons, so a PMOS with the same $W/L$ has a smaller $k_p = \mu_pC_{ox}W/L$. With $k_p < k_n$, $r < 1$ and $V_M$ falls below $V_{DD}/2$ (for equal thresholds), which makes $NM_L$ smaller than $NM_H$. Widening the PMOS raises $k_p$ until $k_p \approx k_n$, which centers $V_M$ near $V_{DD}/2$ and balances the noise margins and the rise and fall times. The cost is area and capacitance: a wider transistor has a larger gate and drain capacitance, so it loads the previous gate and the node itself, which raises the switching energy $C_LV_{DD}^2$ and the delay of the driving gate. Designers often accept a PMOS that is less than fully matched, trading symmetry for area and speed.
+rubric: Links the lower hole mobility to a smaller $k_p$ at equal $W/L$.
+rubric: Describes the effect on $V_M$ and the noise margins.
+rubric: Names the cost of the wider device in area and capacitance and explains the trade-off.

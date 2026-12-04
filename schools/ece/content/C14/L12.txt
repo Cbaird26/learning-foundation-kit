@@ -1,0 +1,394 @@
+@lesson
+title: Solving and simulating circuits with linear algebra
+summary: Assemble the modified nodal analysis equations of a circuit with voltage sources and ideal op-amps, solve them by Gaussian elimination, and simulate RC and RLC transients with backward Euler time stepping.
+objective: Write the modified nodal analysis (MNA) system, with its stamps for resistors, independent sources and ideal op-amps, and count its unknowns.
+objective: Solve a circuit by Gaussian elimination in plain Python and check the result by power balance.
+objective: Derive the backward Euler companion models of a capacitor and an inductor and use them to simulate a transient.
+objective: Explain why backward Euler is stable for any step size, and how its error shrinks with the step.
+reading: Fiore, DC Electrical Circuit Analysis: no chapter covers this lesson's methods; look up modified nodal analysis and numerical integration of circuit transients in a circuit-simulation text, and a SPICE tutorial.
+
+@article
+Everything in this course so far can be done by a program. Circuit simulators (SPICE and its descendants, first described in 1973) read a netlist, build a matrix equation, solve it, and step through time. In this lesson you build the heart of such a program in plain Python and use it to confirm hand results.
+
+### Modified nodal analysis
+
+Nodal analysis (lesson 4) has a weakness: an ideal voltage source has an unknown current but a known voltage. **Modified nodal analysis (MNA)** fixes this by keeping both as unknowns. Collect the $n$ node voltages (nodes $1 \dots n$, ground node 0 omitted) and the currents of the $m$ elements that need them (voltage sources, and ideal op-amps' outputs) in one vector $\mathbf{x}$ of length $n + m$. The system is $\mathbf{A}\mathbf{x} = \mathbf{z}$, and each element is *stamped* into it:
+
+- a **resistor** $R$ between nodes $a$ and $b$ adds $G = 1/R$ to $A_{aa}$ and $A_{bb}$ and $-G$ to $A_{ab}$ and $A_{ba}$ (rows and columns for node 0 are skipped);
+- a **current source** from $a$ to $b$ subtracts its value from $z_a$ and adds it to $z_b$;
+- an **independent voltage source** with + at $a$ and − at $b$ and an extra unknown $i_V$ (the current entering the + terminal) adds $+1$ to $A_{a,k}$ and $-1$ to $A_{b,k}$ (the current appears in the two KCL rows), and the constraint row $k$: $v_a - v_b = V$, which sets $A_{k,a} = 1$, $A_{k,b} = -1$ and $z_k = V$;
+- an **ideal op-amp** with output node $o$, + input $p$ and − input $q$ has an unknown output current $i_U$, added to row $o$ (column $k$), and the constraint row $k$: $v_p - v_q = 0$ (the virtual short). The inputs draw no current, so they add nothing to any KCL row.
+
+The matrix is not symmetric and has zeros on its diagonal in the constraint rows, so the solver must pivot (swap rows), as the Gaussian elimination of lesson 4 does. A dependent source adds off-diagonal terms in the same way. The ideal op-amp stamp has no rail limit; the result is valid only if $|v_o|$ stays within the supply, which you check afterward.
+
+### A program
+
+```python
+def gauss_solve(a, b):
+    """Solve a x = b by Gaussian elimination with partial pivoting."""
+    n = len(b)
+    m = [list(row) + [b[i]] for i, row in enumerate(a)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(m[r][col]))
+        m[col], m[piv] = m[piv], m[col]
+        for r in range(col + 1, n):
+            f = m[r][col] / m[col][col]
+            for c in range(col, n + 1):
+                m[r][c] -= f * m[col][c]
+    x = [0.0] * n
+    for r in range(n - 1, -1, -1):
+        s = m[r][n] - sum(m[r][c] * x[c] for c in range(r + 1, n))
+        x[r] = s / m[r][r]
+    return x
+
+
+def solve_circuit(n, elements):
+    """Node voltages, then voltage-source currents, for R, V and I elements."""
+    vsrc = [e for e in elements if e[0] == 'V']
+    size = n + len(vsrc)
+    a = [[0.0] * size for _ in range(size)]
+    z = [0.0] * size
+    k = n
+    for kind, p, q, val in elements:
+        if kind == 'R':
+            for x, y, s in ((p, p, 1), (q, q, 1), (p, q, -1), (q, p, -1)):
+                if x and y:
+                    a[x - 1][y - 1] += s / val
+        elif kind == 'I':
+            if p:
+                z[p - 1] -= val
+            if q:
+                z[q - 1] += val
+        else:                               # 'V': + terminal at node p
+            for node, s in ((p, 1), (q, -1)):
+                if node:
+                    a[node - 1][k] += s
+                    a[k][node - 1] += s
+            z[k] = val
+            k += 1
+    return gauss_solve(a, z)
+
+
+# V1 = 9 V at node 1; R1 3k (1-2), R2 1k (2-3), R3 2k (3-0), R4 6k (2-0)
+net = [('V', 1, 0, 9.0), ('R', 1, 2, 3e3), ('R', 2, 3, 1e3),
+       ('R', 3, 0, 2e3), ('R', 2, 0, 6e3)]
+print([round(x, 6) for x in solve_circuit(3, net)])
+```
+
+It prints `[9.0, 3.6, 2.4, -0.0018]`: the node voltages in volts and the current entering the source's + terminal, $-1.8\ \text{mA}$, so the source delivers $9 \times 1.8\ \text{mA} = 16.2\ \text{mW}$. The resistors absorb $9.72 + 1.44 + 2.88 + 2.16 = 16.2\ \text{mW}$: the power balances.
+
+The same circuit as a SPICE input file (for reference only; the site does not run SPICE):
+
+```text
+* circuit solved above
+V1 1 0 DC 9
+R1 1 2 3k
+R2 2 3 1k
+R3 3 0 2k
+R4 2 0 6k
+.op
+.end
+```
+
+### Time stepping with backward Euler
+
+To simulate a transient, replace each derivative by a finite difference over a step $h$ and solve a *resistive* circuit at every step. Using the **backward Euler** rule, the derivative at the new time $t_n$ is approximated by the difference back to $t_{n-1}$:
+$$i_C = C\,\frac{v_n - v_{n-1}}{h}.$$
+This is $i_C = G_{eq}v_n - I_{eq}$ with $G_{eq} = C/h$ and $I_{eq} = (C/h)\,v_{n-1}$: a resistor of conductance $C/h$ in parallel with a current source that holds the old voltage. For an inductor, $v_L = L\,(i_n - i_{n-1})/h$ is a resistor $R_{eq} = L/h$ in series with a voltage source $(L/h)\,i_{n-1}$. For the RC circuit driven by a constant $V_s$ through $R$, with $\tau = RC$, one step is
+$$v_n = \frac{v_{n-1} + (h/\tau)V_s}{1 + h/\tau}.$$
+The **forward Euler** alternative, $v_n = v_{n-1} + (h/\tau)(V_s - v_{n-1})$, multiplies the error by $1 - h/\tau$ each step and diverges if $h > 2\tau$. Backward Euler multiplies it by $1/(1 + h/\tau) < 1$ for any $h > 0$: it is stable for every step size on a stable circuit, which is why simulators favor implicit methods for circuits whose time constants differ widely. Its price is accuracy: the error is first order, proportional to $h$. Halving $h$ halves the error; the trapezoid rule, which circuit simulators also offer, is second order.
+
+```python
+tau, h, vs = 1e-3, 0.25e-3, 5.0
+v = 0.0
+for step in range(8):
+    v = (v + h / tau * vs) / (1 + h / tau)
+print(round(v, 4))
+```
+
+This prints `4.1611`, the backward Euler value at $t = 2\ \text{ms}$, against the exact $5(1 - e^{-2}) = 4.3233\ \text{V}$; the forward Euler rule gives $4.4994$ on the other side. Simulation shows how the *model* behaves; it does not show that a real device will behave the same.
+
+@example
+title: MNA of an inverting amplifier
+problem: V1 $= 1.5\ \text{V}$ (+ at node 1) drives R1 $= 5\ \text{k}\Omega$ (node 1 to node 2). R2 $= 20\ \text{k}\Omega$ runs from node 2 to node 3. An ideal op-amp has its + input at ground (node 0), its − input at node 2 and its output at node 3, with $\pm 12\ \text{V}$ rails. Write the MNA equations, solve them, and check the power balance and the rails.
+step: Unknowns: $v_1, v_2, v_3$, the source current $i_V$ (entering V1's + terminal) and the op-amp output current $i_U$ (flowing from node 3 into the op-amp). Five unknowns, so a $5 \times 5$ system ($n = 3$, $m = 2$).
+step: KCL rows (mA, kΩ, V). Node 1: $(v_1 - v_2)/5 + i_V = 0$. Node 2: $(v_2 - v_1)/5 + (v_2 - v_3)/20 = 0$ (the op-amp input draws nothing). Node 3: $(v_3 - v_2)/20 + i_U = 0$. Constraints: $v_1 = 1.5$ and, for the virtual short, $0 - v_2 = 0$.
+step: Solving: $v_2 = 0$, then node 2 gives $v_3 = -(20/5)v_1 = -6\ \text{V}$, so $i_V = -0.3\ \text{mA}$ and $i_U = +0.3\ \text{mA}$. This is the inverting gain $-R_2/R_1 = -4$.
+step: Power: V1 absorbs $1.5(-0.3) = -0.45\ \text{mW}$ (supplies it); R1 absorbs $0.45\ \text{mW}$ and R2 absorbs $1.8\ \text{mW}$; the op-amp absorbs $v_3 i_U = -1.8\ \text{mW}$, that is, it supplies $1.8\ \text{mW}$, which comes from its supply pins. The sum is $-0.45 + 0.45 + 1.8 - 1.8 = 0$.
+step: Rail check: $|v_3| = 6\ \text{V} < 12\ \text{V}$, so the ideal model is valid.
+answer: $v_3 = -6\ \text{V}$, $i_V = -0.3\ \text{mA}$, $i_U = 0.3\ \text{mA}$; the powers balance, and the output is within the rails.
+
+@example
+title: Backward Euler for an RC charging circuit
+problem: An $8\ \text{V}$ step is applied to $R = 2\ \text{k}\Omega$ and $C = 0.5\ \mu\text{F}$ in series, with zero initial voltage. Simulate $v_C$ with backward Euler for $h = 0.5\ \text{ms}$ and compare with the exact response at $2\ \text{ms}$; then say what happens for $h = 0.05\ \text{ms}$.
+step: $\tau = RC = 1\ \text{ms}$, so $h/\tau = 0.5$ and each step is $v_n = (v_{n-1} + 0.5 \cdot 8)/1.5$.
+step: Steps: $v_1 = 4/1.5 = 2.667\ \text{V}$, $v_2 = (2.667 + 4)/1.5 = 4.444\ \text{V}$, $v_3 = 5.630\ \text{V}$, $v_4 = 6.420\ \text{V}$ at $t = 2\ \text{ms}$.
+step: Exact: $8(1 - e^{-2}) = 6.917\ \text{V}$. The backward Euler value is low by $0.50\ \text{V}$ (7.2 percent): at this coarse step it lags the exponential.
+step: With $h = 0.05\ \text{ms}$ (40 steps) the result at $2\ \text{ms}$ is $6.864\ \text{V}$, off by $0.053\ \text{V}$ (0.8 percent): a tenfold smaller step gives roughly a tenfold smaller error, as expected from a first-order method.
+answer: $6.42\ \text{V}$ at $h = 0.5\ \text{ms}$ against $6.917\ \text{V}$ exact; $6.864\ \text{V}$ at $h = 0.05\ \text{ms}$.
+
+@mistakes
+- Forgetting the extra row and column for each voltage source and op-amp: without them the matrix has the wrong size and the sources cannot be stamped.
+- Omitting row pivoting when the matrix has zeros on its diagonal; MNA constraint rows have them, so elimination without pivoting divides by zero.
+- Using forward Euler with a step larger than $2\tau$: the simulation diverges even though the real circuit settles.
+- Concluding that a circuit is stable (or accurate) because a simulation looks smooth; a coarse implicit step is stable but can be seriously inaccurate.
+
+@practice num
+prompt: A circuit has 5 non-ground nodes, 2 independent voltage sources and 1 ideal op-amp. How many unknowns are in its modified nodal analysis system (node voltages plus extra currents)?
+answer: 8
+check: 5 + 2 + 1
+hint: Each voltage source and each ideal op-amp output adds one current unknown.
+solution: There are $5$ node voltages, $2$ source currents and $1$ op-amp output current: $5 + 2 + 1 = 8$ unknowns.
+
+@practice num
+prompt: An RC circuit has $\tau = 2\ \text{ms}$ and is driven by a $10\ \text{V}$ step, starting from $v = 0$. Using backward Euler with $h = 0.5\ \text{ms}$, find $v$ after the first step, in volts.
+answer: 2
+unit: V
+tol: 0.01
+check: (0 + 0.5 / 2 * 10) / (1 + 0.5 / 2)
+hint: $v_1 = (v_0 + (h/\tau)V_s)/(1 + h/\tau)$.
+solution: $h/\tau = 0.25$, so $v_1 = (0 + 0.25 \cdot 10)/1.25 = 2.0\ \text{V}$. The exact value is $10(1 - e^{-0.25}) = 2.21\ \text{V}$.
+
+@practice num
+prompt: An inductor of $20\ \text{mH}$ is simulated with backward Euler using a step of $0.1\ \text{ms}$. What is the resistance of its companion model, in ohms?
+answer: 200
+unit: Ω
+tol: 0.1
+check: 20e-3 / 0.1e-3
+hint: The companion resistance of an inductor is $L/h$, in series with a voltage source $(L/h)\,i_{n-1}$.
+solution: $R_{eq} = L/h = 0.02/0.0001 = 200\ \Omega$.
+
+@practice mc
+prompt: Why is backward Euler widely used for simulating circuits with very different time constants?
+choice*: Its error factor per step stays below 1 for any step size on a stable circuit, so it does not diverge when the step is much larger than the fastest time constant.
+choice: It is exact for every linear circuit, whatever the step.
+choice: It needs no matrix solution, because each step is an explicit formula.
+choice: Its error does not depend on the step size.
+hint: Compare the per-step factor $1/(1 + h/\tau)$ with the forward Euler factor $1 - h/\tau$.
+solution: Backward Euler is implicit: each step solves a resistive circuit, but the factor $1/(1 + h/\tau)$ is always below 1, so the simulation cannot blow up. It is not exact; its error is proportional to $h$.
+
+@practice code
+prompt: Write `rlc_backward_euler(r, l, c, vs, h, n)` that simulates a series RLC circuit with zero initial energy driven by a constant `vs` volts from $t = 0$, using backward Euler with step `h` seconds for `n` steps, and returns the list of the `n + 1` capacitor voltages $v_0, \dots, v_n$ (so `v_0 = 0.0`). At each step solve the two equations $(L/h + R)\,i_n + v_n = V_s + (L/h)\,i_{n-1}$ and $-i_n + (C/h)\,v_n = (C/h)\,v_{n-1}$ for $i_n$ and $v_n$ (a $2\times2$ system). For example, `rlc_backward_euler(10, 1, 1, 2, 0.5, 1)` returns `[0.0, 0.08]`.
+starter:
+```python
+def rlc_backward_euler(r, l, c, vs, h, n):
+    pass
+```
+tests:
+```python
+v = rlc_backward_euler(10, 1, 1, 2, 0.5, 4)
+want = [0.0, 0.08, 0.1696, 0.257152, 0.34087424]
+assert all(abs(a - b) < 1e-9 for a, b in zip(v, want)) and len(v) == 5
+v = rlc_backward_euler(40, 0.01, 10e-6, 10, 1e-6, 1000)
+assert abs(v[-1] - 10.328065244988869) < 1e-6
+assert abs(v[-1] - 10.336784833172752) < 0.02 * 10.34
+v = rlc_backward_euler(1000, 1e-3, 1e-6, 10, 1e-3, 50)
+assert all(0 <= x <= 10.0001 for x in v) and abs(v[-1] - 10) < 1e-3
+assert rlc_backward_euler(5, 1, 1, 3, 0.1, 0) == [0.0]
+```
+model:
+```python
+def rlc_backward_euler(r, l, c, vs, h, n):
+    """Capacitor voltages of a series RLC step response, backward Euler."""
+    v, i = 0.0, 0.0
+    out = [v]
+    for _ in range(n):
+        a11, a12 = l / h + r, 1.0            # row 1: current equation
+        a21, a22 = -1.0, c / h               # row 2: capacitor equation
+        b1 = vs + (l / h) * i
+        b2 = (c / h) * v
+        det = a11 * a22 - a12 * a21
+        i_new = (b1 * a22 - a12 * b2) / det  # Cramer's rule
+        v_new = (a11 * b2 - a21 * b1) / det
+        i, v = i_new, v_new
+        out.append(v)
+    return out
+```
+hint: Each step solves the $2\times2$ system with the previous $i$ and $v$ on the right-hand side; Cramer's rule is enough.
+hint: Update both $i$ and $v$ from the same old values before moving on.
+solution: With the previous state known, the two backward Euler equations are linear in $(i_n, v_n)$. Solve them by Cramer's rule and store the new capacitor voltage. The tests check a hand-verifiable first step, a fine-step run against the exact response (the error of a first-order method is small but not zero), and a stiff circuit with a huge step, where forward Euler would blow up but backward Euler stays bounded.
+
+@practice code
+prompt: A modified nodal analysis solver `mna(n, elements)` is supplied. Elements are tuples: `('R', a, b, ohms)`; `('V', a, b, volts)` with + at `a`; `('I', a, b, amps)` driving current from `a` to `b` through the source; and `('U', out, plus, minus)`, an ideal op-amp. It returns the node voltages $v_1, \dots, v_n$ followed by one extra current per `V` and `U` element, in element order: for a voltage source the current entering its + terminal, and for an op-amp the current flowing from its output node into the op-amp. Write `element_powers(n, elements)` that returns a list with the power absorbed (watts, passive sign convention) by each element, in the same order as `elements`. Use $(v_a - v_b)^2/R$ for a resistor, $(v_a - v_b)I$ for a current source, $V\,i_V$ for a voltage source and $v_{out}\,i_U$ for an op-amp. In a correct solution the list sums to zero. For example, a $2\ \text{V}$ source with a $1\ \text{k}\Omega$ resistor across it (`[('V', 1, 0, 2.0), ('R', 1, 0, 1000.0)]`) gives `[-0.004, 0.004]`.
+starter:
+```python
+def gauss_solve(a, b):
+    """Provided: solve a x = b by Gaussian elimination, partial pivoting."""
+    n = len(b)
+    m = [list(row) + [b[i]] for i, row in enumerate(a)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(m[r][col]))
+        m[col], m[piv] = m[piv], m[col]
+        for r in range(col + 1, n):
+            f = m[r][col] / m[col][col]
+            for c in range(col, n + 1):
+                m[r][c] -= f * m[col][c]
+    x = [0.0] * n
+    for r in range(n - 1, -1, -1):
+        s = m[r][n] - sum(m[r][c] * x[c] for c in range(r + 1, n))
+        x[r] = s / m[r][r]
+    return x
+
+def mna(n, elements):
+    """Provided: MNA solution vector [v1..vn, extra currents in element order]."""
+    size = n + sum(1 for e in elements if e[0] in ('V', 'U'))
+    a = [[0.0] * size for _ in range(size)]
+    z = [0.0] * size
+
+    def put(row, col, value):
+        """Add to a[row][col]; node 0 (ground) has no row or column."""
+        if row != 0 and col != 0:
+            a[row - 1][col - 1] += value
+
+    nxt = n + 1                              # 1-based index of next extra unknown
+    for kind, p, q, val in elements:
+        if kind == 'R':
+            g = 1.0 / val
+            put(p, p, g)
+            put(q, q, g)
+            put(p, q, -g)
+            put(q, p, -g)
+        elif kind == 'I':
+            put_z = [(p, -val), (q, val)]
+            for node, amount in put_z:
+                if node:
+                    z[node - 1] += amount
+        elif kind == 'V':
+            put(p, nxt, 1.0)
+            put(q, nxt, -1.0)
+            put(nxt, p, 1.0)
+            put(nxt, q, -1.0)
+            z[nxt - 1] = val
+            nxt += 1
+        else:
+            put(p, nxt, 1.0)
+            put(nxt, q, 1.0)
+            put(nxt, val, -1.0)
+            nxt += 1
+    return gauss_solve(a, z)
+def element_powers(n, elements):
+    pass
+```
+tests:
+```python
+inv = [('V', 1, 0, 2.0), ('R', 1, 2, 10e3), ('R', 2, 3, 50e3), ('U', 3, 0, 2)]
+p = element_powers(3, inv)
+want = [-0.4e-3, 0.4e-3, 2.0e-3, -2.0e-3]
+assert len(p) == 4 and all(abs(a - b) < 1e-9 for a, b in zip(p, want))
+assert abs(sum(p)) < 1e-12
+cur = [('I', 0, 1, 0.002), ('R', 1, 0, 1500.0), ('R', 1, 2, 500.0), ('R', 2, 0, 1000.0)]
+p = element_powers(2, cur)
+want = [-3e-3, 1.5e-3, 0.5e-3, 1.0e-3]
+assert all(abs(a - b) < 1e-9 for a, b in zip(p, want))
+p = element_powers(1, [('V', 1, 0, 2.0), ('R', 1, 0, 1000.0)])
+assert all(abs(a - b) < 1e-12 for a, b in zip(p, [-0.004, 0.004]))
+buf = [('V', 1, 0, 3.0), ('U', 2, 1, 2), ('R', 2, 3, 1e3), ('R', 3, 0, 2e3)]
+assert abs(sum(element_powers(3, buf))) < 1e-12
+```
+model:
+```python
+def gauss_solve(a, b):
+    """Provided: solve a x = b by Gaussian elimination, partial pivoting."""
+    n = len(b)
+    m = [list(row) + [b[i]] for i, row in enumerate(a)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(m[r][col]))
+        m[col], m[piv] = m[piv], m[col]
+        for r in range(col + 1, n):
+            f = m[r][col] / m[col][col]
+            for c in range(col, n + 1):
+                m[r][c] -= f * m[col][c]
+    x = [0.0] * n
+    for r in range(n - 1, -1, -1):
+        s = m[r][n] - sum(m[r][c] * x[c] for c in range(r + 1, n))
+        x[r] = s / m[r][r]
+    return x
+
+def mna(n, elements):
+    """Provided: MNA solution vector [v1..vn, extra currents in element order]."""
+    size = n + sum(1 for e in elements if e[0] in ('V', 'U'))
+    a = [[0.0] * size for _ in range(size)]
+    z = [0.0] * size
+
+    def put(row, col, value):
+        """Add to a[row][col]; node 0 (ground) has no row or column."""
+        if row != 0 and col != 0:
+            a[row - 1][col - 1] += value
+
+    nxt = n + 1                              # 1-based index of next extra unknown
+    for kind, p, q, val in elements:
+        if kind == 'R':
+            g = 1.0 / val
+            put(p, p, g)
+            put(q, q, g)
+            put(p, q, -g)
+            put(q, p, -g)
+        elif kind == 'I':
+            put_z = [(p, -val), (q, val)]
+            for node, amount in put_z:
+                if node:
+                    z[node - 1] += amount
+        elif kind == 'V':
+            put(p, nxt, 1.0)
+            put(q, nxt, -1.0)
+            put(nxt, p, 1.0)
+            put(nxt, q, -1.0)
+            z[nxt - 1] = val
+            nxt += 1
+        else:
+            put(p, nxt, 1.0)
+            put(nxt, q, 1.0)
+            put(nxt, val, -1.0)
+            nxt += 1
+    return gauss_solve(a, z)
+def element_powers(n, elements):
+    """Power absorbed by each element of a solved MNA circuit."""
+    x = mna(n, elements)
+
+    def volt(node):
+        return x[node - 1] if node else 0.0
+
+    k = n                                    # index of the next extra current
+    powers = []
+    for kind, p, q, val in elements:
+        if kind == 'R':
+            powers.append((volt(p) - volt(q)) ** 2 / val)
+        elif kind == 'I':
+            powers.append((volt(p) - volt(q)) * val)
+        elif kind == 'V':
+            powers.append(val * x[k])        # V times current into + terminal
+            k += 1
+        else:
+            powers.append(volt(p) * x[k])    # output voltage times its current
+            k += 1
+    return powers
+```
+hint: Solve once with `mna`; keep a counter for the extra currents, which appear in element order for voltage sources and op-amps only.
+hint: Node 0 has voltage 0, so write a small helper that returns 0 for it.
+solution: The supplied solver gives the node voltages and the extra currents. Resistors and current sources need only voltages; a voltage source's power is its value times the current entering its + terminal, and the op-amp's power is its output voltage times the current flowing into the output. The sum is the power balance check: the op-amp's negative power is the power it takes from its supply pins and delivers to the circuit. The tests catch using the wrong sign for the source current, forgetting that only `V` and `U` consume an extra-current index, and the missing ground handling.
+
+@quiz num
+prompt: An RL circuit has $\tau = 2\ \text{ms}$ and a final current of $2\ \text{A}$, with zero initial current. Using backward Euler with $h = 1\ \text{ms}$, find the current after the first step, in amperes, to three decimal places.
+answer: 0.667
+unit: A
+tol: 0.001
+check: (0 + 1 / 2 * 2) / (1 + 1 / 2)
+hint: The step has the same form as for the RC circuit: $i_n = (i_{n-1} + (h/\tau)I_\infty)/(1 + h/\tau)$.
+solution: $h/\tau = 0.5$, so $i_1 = (0 + 0.5 \cdot 2)/1.5 = 0.667\ \text{A}$. The exact current is $2(1 - e^{-0.5}) = 0.787\ \text{A}$.
+
+@quiz num
+prompt: Forward Euler is used on a circuit with time constant $\tau$ and a step $h = 3\tau$. By what factor is the error multiplied at each step (give the magnitude of the factor $1 - h/\tau$)?
+answer: 2
+check: abs(1 - 3)
+hint: The error factor is $1 - h/\tau$.
+solution: $1 - 3 = -2$, so the error doubles in magnitude and flips sign at every step: the simulation diverges, although the real circuit settles. Backward Euler would multiply the error by $1/(1 + 3) = 0.25$.
+
+@quiz ms
+prompt: Which statements about modified nodal analysis (MNA) are correct? Select all that apply.
+choice*: Each independent voltage source adds one unknown current and one constraint equation.
+choice*: The matrix generally has zeros on its diagonal, so Gaussian elimination needs row pivoting.
+choice*: An ideal op-amp can be stamped with a virtual-short constraint $v_+ - v_- = 0$ and an unknown output current.
+choice: The matrix is always symmetric.
+choice: The method cannot handle circuits that contain voltage sources.
+hint: MNA exists to handle elements, such as voltage sources, that nodal analysis cannot stamp directly.
+solution: MNA adds an unknown and an equation for each voltage source and ideal op-amp, which puts zeros on the diagonal in the constraint rows and breaks the symmetry; pivoting is therefore required. Handling voltage sources is exactly what MNA is for.

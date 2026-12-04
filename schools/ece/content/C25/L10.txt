@@ -1,0 +1,184 @@
+@lesson
+title: DC-DC converters: buck, boost and buck-boost
+summary: Analyze the buck, boost and buck-boost converters in continuous conduction, and choose a duty cycle, inductor and capacitor for stated ripple limits.
+objective: Derive the voltage ratio of each converter from inductor volt-second balance.
+objective: Compute inductor-current ripple and output-voltage ripple, and check continuous conduction.
+objective: Choose $D$, $L$ and $C$ for a buck converter to meet ripple specifications.
+objective: Check the ripple formulas with a numerical switching simulation in Python.
+reading: MIT OpenCourseWare 6.061 Introduction to Electric Power Systems, the material on DC-DC converters (topic: switching regulators, buck and boost).
+
+@article
+A phone's battery gives about 3.7 V, but its processor wants 0.9 V, its display driver wants 5 V and its radio wants something else. A switching converter changes a dc voltage with very little loss by chopping it with a switch and smoothing it with an inductor and a capacitor. The three basic topologies, buck, boost and buck-boost, are the building blocks of every power supply, and the buck is the one you will design and simulate in this course's project. All work is calculation and simulation.
+
+### The model and its assumptions
+
+Each converter has a switch, a diode, an inductor $L$ and an output capacitor $C$ feeding a load. The switch is on for a fraction $D$ (the **duty cycle**) of each period $T = 1/f$, with $f$ the switching frequency. Assumptions: (1) ideal switch and diode (no drops, no switching loss); (2) lossless $L$ and $C$ (ideal capacitor, no ESR); (3) steady state; (4) **continuous conduction mode** (CCM), the inductor current never reaching zero; (5) the output voltage ripple is small enough that $v_o \approx V_o$ when computing the inductor's current. Check the last two at the end.
+
+### Voltage ratios from volt-second balance
+
+In steady state the inductor's average voltage over a period is zero ($v_L = L\,di_L/dt$, and $i_L$ repeats), so the volt-seconds during the on time equal those during the off time. For the **buck** (switch in series with the input, diode to ground, $L$ then $C$): on, $v_L = V_{in} - V_o$; off, $v_L = -V_o$. So $(V_{in} - V_o)DT = V_o(1-D)T$ and
+$$V_o = DV_{in}\quad(\text{buck}).$$
+For the **boost** (switch to ground after the inductor): on, $v_L = V_{in}$; off, $v_L = V_{in} - V_o$. So $V_{in}D = (V_o - V_{in})(1-D)$ and $V_o = V_{in}/(1-D)$. For the **buck-boost** (inverting): on, $v_L = V_{in}$; off, $v_L = V_o$ (negative); then $V_o = -V_{in}D/(1-D)$.
+
+### Ripple
+
+The inductor current rises linearly during the on time with slope $v_L/L$. The peak-to-peak ripple:
+$$\text{buck: }\ \Delta I_L = \frac{V_o(1-D)}{Lf},\qquad \text{boost and buck-boost: }\ \Delta I_L = \frac{V_{in}D}{Lf}.$$
+The average inductor current is $I_o$ for the buck, and $I_o/(1-D)$ for the boost and buck-boost (average input current, since the output current flows only in the off time). **CCM holds when $\Delta I_L/2 < I_{L,avg}$**. For the buck at the boundary this gives the critical inductance $L_{crit} = (1-D)R/(2f)$ for a load $R$.
+
+The output-voltage ripple, for an ideal capacitor, comes from the charge change:
+
+- buck: the capacitor takes the ripple current's triangular AC part, so $\Delta V_o = \dfrac{\Delta I_L}{8fC}$;
+- boost and buck-boost: the capacitor supplies the full load current during the on time, so $\Delta V_o = \dfrac{I_oD}{fC}$.
+
+A real capacitor's equivalent series resistance (ESR) adds a term $\Delta I_C\cdot\text{ESR}$ that often dominates; the formulas above are the ideal-capacitor part.
+
+### Checking by simulation
+
+A time-stepped simulation applies the on or off inductor voltage and integrates $i_L$ and $v_C$ with small steps. The following buck simulation starts at the ideal dc values and runs until the waveform repeats; each period is divided into `n` steps, and `d * n` is an integer here.
+
+```python
+def buck_sim(vin, d, L, C, R, f, cycles=300, n=100):
+    """Return (current ripple, voltage ripple, mean output) in the last cycle."""
+    dt = 1 / (f * n)
+    v = vin * d
+    i = v / R
+    for _ in range(cycles):
+        i_lo, i_hi, v_lo, v_hi, v_sum = 1e9, -1e9, 1e9, -1e9, 0.0
+        for k in range(n):
+            vs = vin if k < d * n else 0.0   # diode conducts when switch is off
+            i += dt * (vs - v) / L
+            v += dt * (i - v / R) / C
+            i_lo, i_hi = min(i_lo, i), max(i_hi, i)
+            v_lo, v_hi = min(v_lo, v), max(v_hi, v)
+            v_sum += v
+    return i_hi - i_lo, v_hi - v_lo, v_sum / n
+
+
+di, dv, vo = buck_sim(24, 0.5, 47e-6, 47e-6, 4, 100e3)
+print(round(di, 2), round(dv * 1e3, 1), round(vo, 2))
+```
+
+This prints `1.28 34.0 12.0`. The formulas give $\Delta I_L = (12)(0.5)/[(47\times10^{-6})(10^5)] = 1.277\ \text{A}$ and $\Delta V_o = 1.277/[8(10^5)(47\times10^{-6})] = 33.9\ \text{mV}$: agreement within the simulation's step error. A simulation like this (or SPICE) shows the model's behavior; it does not prove that a real converter, with ESR, device drops and switching loss, will match.
+
+@example
+title: Designing a buck converter for stated ripple
+problem: Design a buck converter from $V_{in} = 12\ \text{V}$ to $V_o = 5.0\ \text{V}$ delivering $I_o = 2.0\ \text{A}$ at $f = 200\ \text{kHz}$ with an inductor-current ripple of at most 30 percent of $I_o$ and an output ripple of at most $20\ \text{mV}$ (ideal capacitor). Choose standard values from the E6 series (1.0, 1.5, 2.2, 3.3, 4.7, 6.8) times a power of ten.
+step: Duty cycle: $D = V_o/V_{in} = 5/12 = 0.4167$. The ripple limit is $\Delta I_L \le 0.30(2.0) = 0.60\ \text{A}$.
+step: Inductor: $L \ge \dfrac{V_o(1-D)}{f\,\Delta I_L} = \dfrac{5(0.5833)}{(2\times10^{5})(0.60)} = 24.3\ \mu\text{H}$. The next E6 value above is $33\ \mu\text{H}$, giving $\Delta I_L = 2.917/[(33\times10^{-6})(2\times10^{5})] = 0.442\ \text{A}$.
+step: Capacitor: $C \ge \dfrac{\Delta I_L}{8f\,\Delta V_o} = \dfrac{0.442}{8(2\times10^{5})(0.020)} = 13.8\ \mu\text{F}$; choose $15\ \mu\text{F}$ (E6 gives 15), so $\Delta V_o = 0.442/[8(2\times10^{5})(15\times10^{-6})] = 18.4\ \text{mV}$.
+step: Check CCM: $I_{L,\min} = I_o - \Delta I_L/2 = 2.0 - 0.221 = 1.78\ \text{A} > 0$, and the peak current is $2.22\ \text{A}$: choose an inductor whose saturation current is above that (lesson 1). The assumption of a small ripple on $v_o$ holds ($18\ \text{mV}$ on $5\ \text{V}$).
+answer: $D = 0.417$, $L = 33\ \mu\text{H}$ ($\Delta I_L \approx 0.442\ \text{A}$), $C = 15\ \mu\text{F}$ ($\Delta V_o \approx 18.4\ \text{mV}$ ideal).
+
+@example
+title: A boost converter
+problem: A boost converter raises $V_{in} = 5.0\ \text{V}$ to $V_o = 12\ \text{V}$ for a 1.0 A load at $f = 100\ \text{kHz}$. Find $D$, the average inductor current, the inductance for a current ripple of 20 percent of the average, and the output ripple for $C = 47\ \mu\text{F}$.
+step: $D = 1 - V_{in}/V_o = 1 - 5/12 = 0.5833$.
+step: Average inductor current: $I_L = I_o/(1-D) = 1.0/0.4167 = 2.40\ \text{A}$ (check: input power $5(2.4) = 12\ \text{W}$ equals output power $12(1.0)$ in the ideal model).
+step: Ripple limit $0.20(2.40) = 0.48\ \text{A}$, so $L = \dfrac{V_{in}D}{f\,\Delta I_L} = \dfrac{5(0.5833)}{(10^{5})(0.48)} = 60.8\ \mu\text{H}$.
+step: Output ripple: $\Delta V_o = \dfrac{I_oD}{fC} = \dfrac{(1.0)(0.5833)}{(10^{5})(47\times10^{-6})} = 124\ \text{mV}$. CCM check: $I_{L,\min} = 2.40 - 0.24 = 2.16\ \text{A} > 0$.
+answer: $D = 0.583$, $I_L = 2.40\ \text{A}$, $L \approx 60.8\ \mu\text{H}$, $\Delta V_o \approx 124\ \text{mV}$.
+
+@mistakes
+- Using the buck's $\Delta V_o = \Delta I_L/(8fC)$ for a boost: a boost's capacitor supplies the whole load current when the switch is on, giving $I_oD/(fC)$.
+- Treating the inductor average current as $I_o$ in a boost or buck-boost: it is $I_o/(1-D)$.
+- Dropping the minus sign in the buck-boost: its output is inverted, with magnitude $V_{in}D/(1-D)$.
+- Applying CCM formulas at light load: if $\Delta I_L/2 > I_{L,avg}$ the inductor current reaches zero and the voltage ratio changes.
+
+@practice num
+prompt: A buck converter must produce $9.0\ \text{V}$ from a $24\ \text{V}$ input in continuous conduction with ideal components. Find the duty cycle as a decimal to three decimal places.
+answer: 0.375
+tol: 0.001
+check: 9 / 24
+hint: For a buck converter, $V_o = DV_{in}$.
+solution: $D = 9/24 = 0.375$.
+
+@practice num
+prompt: A buck converter has $V_{in} = 15\ \text{V}$, $V_o = 6.0\ \text{V}$, $L = 33\ \mu\text{H}$ and $f = 300\ \text{kHz}$. Find the peak-to-peak inductor ripple current in amperes, to three decimal places.
+answer: 0.364
+unit: A
+tol: 0.001
+check: 6 * (1 - 6 / 15) / (33e-6 * 300e3)
+hint: First $D = V_o/V_{in}$; then $\Delta I_L = V_o(1-D)/(Lf)$.
+solution: $D = 0.4$ and $\Delta I_L = 6.0(0.6)/[(33\times10^{-6})(3\times10^{5})] = 3.6/9.9 \approx 0.364\ \text{A}$.
+
+@practice num
+prompt: A buck converter's inductor ripple current is $0.50\ \text{A}$ peak to peak, the switching frequency is $250\ \text{kHz}$ and the output capacitor is $10\ \mu\text{F}$ (ideal). Find the output-voltage ripple in millivolts.
+answer: 25
+unit: mV
+tol: 0.5
+check: 0.5 / (8 * 250e3 * 10e-6) * 1e3
+hint: The ripple is $\Delta V_o = \Delta I_L/(8fC)$.
+solution: $\Delta V_o = 0.50/[8(2.5\times10^{5})(10^{-5})] = 0.50/20 = 0.025\ \text{V} = 25\ \text{mV}$.
+
+@practice num
+prompt: A buck converter delivers $V_o = 5.0\ \text{V}$ into a load resistor $R = 2.5\ \Omega$ with $D = 0.25$ and $f = 100\ \text{kHz}$. Find the critical inductance (the boundary of continuous conduction) in microhenries.
+answer: 9.375
+unit: µH
+tol: 0.01
+check: (1 - 0.25) * 2.5 / (2 * 100e3) * 1e6
+hint: At the boundary, the ripple's half-height equals the average current, $\Delta I_L/2 = V_o/R$.
+hint: $\Delta I_L = V_o(1-D)/(Lf)$ gives $L_{crit} = (1-D)R/(2f)$.
+solution: $L_{crit} = (1 - 0.25)(2.5)/(2\times10^{5}) = 9.375\times10^{-6}\ \text{H}$. A larger inductance keeps the converter in CCM at this load.
+
+@practice code
+prompt: Write `boost_design(vin, vo, io, f, di_frac, dv)` for an ideal boost converter in continuous conduction. `vin` and `vo` are the input and output voltages (V), `io` the load current (A), `f` the switching frequency (Hz), `di_frac` the allowed inductor-current ripple as a fraction of the average inductor current, and `dv` the allowed output ripple (V, ideal capacitor). Return a tuple `(d, l, c)`: the duty cycle, the smallest inductance (H) and the smallest capacitance (F). Use $D = 1 - V_{in}/V_o$, $I_L = I_o/(1-D)$, $L = V_{in}D/(f\,\Delta I_L)$ and $C = I_oD/(f\,\Delta V)$. For example, `boost_design(5, 12, 1, 1e5, 0.2, 0.1)` returns about `(0.5833, 6.076e-05, 5.833e-05)`.
+starter:
+```python
+def boost_design(vin, vo, io, f, di_frac, dv):
+    pass
+```
+tests:
+```python
+d, l, c = boost_design(5, 12, 1, 1e5, 0.2, 0.1)
+assert abs(d - 0.5833333333333333) < 1e-9
+assert abs(l - 6.076388888888889e-05) < 1e-11
+assert abs(c - 5.833333333333333e-05) < 1e-11
+d, l, c = boost_design(12, 48, 0.5, 2e5, 0.3, 0.05)
+assert abs(d - 0.75) < 1e-9 and abs(l - 7.5e-05) < 1e-10
+assert abs(c - 3.75e-05) < 1e-10
+d, l, c = boost_design(3.3, 5, 2, 5e5, 0.25, 0.02)
+assert abs(l - 2.96208e-06) < 1e-10 and abs(c - 6.8e-05) < 1e-9
+```
+model:
+```python
+def boost_design(vin, vo, io, f, di_frac, dv):
+    """Duty cycle, minimum L and minimum C of an ideal CCM boost converter."""
+    d = 1 - vin / vo
+    i_l = io / (1 - d)                 # average inductor current
+    di = di_frac * i_l                 # allowed peak-to-peak ripple
+    l = vin * d / (f * di)
+    c = io * d / (f * dv)
+    return d, l, c
+```
+hint: The inductor's average current is $I_o/(1-D)$, not $I_o$; the ripple limit is a fraction of that.
+hint: The output capacitor supplies the load current for the on time $DT$, so $C = I_oD/(f\,\Delta V)$.
+solution: Apply the four formulas in order. Using $I_o$ instead of the average inductor current for the ripple target, or using the buck's capacitor formula, are the typical errors; the tests use different step-up ratios so that neither slip passes.
+
+@quiz num
+prompt: An ideal buck-boost converter has $V_{in} = 9.0\ \text{V}$ and an output of $-15\ \text{V}$ delivering 3.0 A in continuous conduction. Find the average inductor current in amperes.
+answer: 8.0
+unit: A
+tol: 0.05
+check: 3.0 / (1 - 15 / 24)
+hint: First find $D$ from $|V_o| = V_{in}D/(1-D)$.
+hint: The average inductor current is $I_o/(1-D)$.
+solution: $15 = 9D/(1-D)$ gives $D = 15/24 = 0.625$. Then $I_L = 3.0/0.375 = 8.0\ \text{A}$. Check with power: $9(8.0)(0.625) = 45\ \text{W}$ while $15(3.0) = 45\ \text{W}$.
+
+@quiz ms
+prompt: Which assumptions does the basic ripple analysis of a buck converter make? Select all that apply.
+choice*: The inductor current stays positive throughout the period (continuous conduction).
+choice*: The switch and diode are ideal and lossless.
+choice*: The converter is in steady state, so the inductor's average voltage is zero.
+choice: The output capacitor has a large ESR that dominates the ripple.
+choice: The inductor current is constant, with no ripple.
+hint: Review the list of assumptions at the start of the article.
+solution: The analysis assumes CCM, ideal devices and steady state (volt-second balance). Ripple is the quantity being computed, so it cannot be zero, and ESR is deliberately left out of the ideal-capacitor formula.
+
+@quiz self
+prompt: For a buck converter in continuous conduction with ideal components, derive $V_o = DV_{in}$ and $\Delta I_L = V_o(1-D)/(Lf)$ from the inductor's voltage during the on and off intervals.
+hint: Apply the inductor equation $v_L = L\,di/dt$ in each interval and use zero average inductor voltage.
+solution: On time $DT$: the switch connects $V_{in}$, so $v_L = V_{in} - V_o$ and the current rises by $\Delta I_{on} = (V_{in} - V_o)DT/L$. Off time $(1-D)T$: the diode conducts and $v_L = -V_o$, so the current falls by $\Delta I_{off} = V_o(1-D)T/L$. In steady state the current repeats, so the rise equals the fall: $(V_{in} - V_o)D = V_o(1-D)$, giving $V_{in}D = V_o$, that is $V_o = DV_{in}$. The peak-to-peak ripple is the fall: $\Delta I_L = V_o(1-D)T/L = V_o(1-D)/(Lf)$. $\blacksquare$ (Assumes ideal switch and diode, lossless inductor, CCM, and a nearly constant $V_o$.)
+rubric: Writes $v_L = V_{in} - V_o$ during the on time and $-V_o$ during the off time.
+rubric: Equates the rise and fall of the inductor current (volt-second balance) to obtain $V_o = DV_{in}$.
+rubric: Obtains $\Delta I_L = V_o(1-D)/(Lf)$ and states the assumptions.

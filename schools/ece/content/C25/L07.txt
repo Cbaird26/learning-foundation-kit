@@ -1,0 +1,195 @@
+@lesson
+title: Induction machines: the equivalent circuit
+summary: Define slip, build the per-phase equivalent circuit of a three-phase induction motor and use it to find current, power flow, torque and efficiency at a given speed.
+objective: Compute synchronous speed, slip and rotor frequency from $n_s = 120f/P$.
+objective: Solve the per-phase equivalent circuit for stator current, power factor and air-gap power.
+objective: Split air-gap power into rotor copper loss and mechanical power, and compute torque.
+objective: Calculate the equivalent-circuit quantities with Python's complex numbers.
+reading: MIT OpenCourseWare 6.061 Introduction to Electric Power Systems, the notes on induction machines (topic: the induction motor and its per-phase equivalent circuit).
+
+@article
+Most of the world's motors are three-phase induction motors: pumps, fans, compressors and conveyor drives. A squirrel-cage rotor is a set of shorted bars with no electrical connection to anything, yet it produces torque. This lesson explains why and builds the equivalent circuit used to predict how such a motor behaves. All work is calculation; machines at these voltages are never an experiment for learners.
+
+### Rotating field, slip and rotor frequency
+
+Balanced three-phase stator currents of frequency $f$ create a magnetic field rotating at the synchronous speed $n_s = 120f/P$ rpm (for $P$ poles), $\omega_s = 4\pi f/P$ rad/s. If the rotor turned at exactly $n_s$ it would see no changing flux, so no induced voltage, no current and no torque. The rotor therefore runs slower, at speed $n$. The **slip** is
+$$s = \frac{n_s - n}{n_s},\qquad n = (1 - s)\,n_s.$$
+At standstill $s = 1$, and at no load $s \approx 0$. The rotor bars see the field moving past at the slip speed, so the rotor currents have frequency $f_r = sf$. A 4-pole, 60 Hz motor ($n_s = 1800\ \text{rpm}$) at 1746 rpm has $s = 0.03$ and $f_r = 1.8\ \text{Hz}$.
+
+### The per-phase equivalent circuit
+
+The stator acts like a transformer's primary, and the rotor like a short-circuited secondary whose frequency is $sf$. Refer the rotor to the stator side (with the turns ratio squared, as in lesson 2) and work per phase. Assumptions: balanced three-phase voltages, sinusoidal steady state, linear magnetics (constant $X_m$), and the core loss omitted (or lumped with rotational loss). The per-phase quantities (line-to-neutral for a Y-connected stator, RMS) are $V_1 = V_{LL}/\sqrt3$. The circuit:
+
+```text
+V1   1 0  stator phase voltage (RMS phasor, line-to-neutral)
+R1   1 2  stator winding resistance
+X1   2 3  stator leakage reactance (j X1)
+Xm   3 0  magnetizing reactance (j Xm), shunt
+X2   3 4  rotor leakage reactance referred to the stator (j X2')
+R2s  4 0  R2'/s, the rotor resistance divided by the slip
+```
+
+Because $s$ appears only in the last resistor, split it: $R_2'/s = R_2' + R_2'(1-s)/s$. The first term is the real rotor resistance, whose loss is heat; the second, $R_2'(1-s)/s$, is the equivalent of the load, representing the mechanical power. With $I_2'$ the referred rotor current and the rotor branch voltage found from the circuit:
+
+- **Air-gap power**: $P_{ag} = 3I_2'^2\,R_2'/s$, the power crossing the air gap to the rotor.
+- **Rotor copper loss**: $P_{rcl} = 3I_2'^2R_2' = sP_{ag}$.
+- **Converted mechanical power**: $P_{mech} = 3I_2'^2R_2'(1-s)/s = (1-s)P_{ag}$.
+- **Torque**: $T = P_{mech}/\omega_m = P_{ag}/\omega_s$, where $\omega_m = (1-s)\omega_s$ is the shaft speed. The two expressions agree.
+
+So $P_{ag} : P_{rcl} : P_{mech} = 1 : s : (1-s)$. At 3 percent slip, 3 percent of the air-gap power is lost in the rotor: an efficient motor runs at low slip. Shaft power is $P_{mech}$ minus the friction, windage and core losses.
+
+### Solving the circuit
+
+With $\mathbf{Z}_2 = R_2'/s + jX_2'$, the rotor and magnetizing branches are in parallel: $\mathbf{Z}_p = (jX_m\mathbf{Z}_2)/(jX_m + \mathbf{Z}_2)$, and the input impedance is $\mathbf{Z}_{in} = R_1 + jX_1 + \mathbf{Z}_p$. Then $\mathbf{I}_1 = \mathbf{V}_1/\mathbf{Z}_{in}$, and $\mathbf{I}_2' = \mathbf{I}_1\,jX_m/(jX_m + \mathbf{Z}_2)$ by current division. The power factor is $\cos$ of the angle of $\mathbf{Z}_{in}$, lagging.
+
+```python
+import math
+
+
+def stator_current(v_ph, r1, x1, xm, r2, x2, s):
+    """Stator current phasor (A) of the per-phase equivalent circuit."""
+    z2 = r2 / s + 1j * x2
+    zp = (1j * xm) * z2 / (1j * xm + z2)
+    return v_ph / (r1 + 1j * x1 + zp)
+
+
+i = stator_current(230 / math.sqrt(3), 0.6, 1.2, 25, 0.5, 1.2, 0.04)
+print(round(abs(i), 2), round(math.degrees(math.atan2(i.imag, i.real)), 1))
+```
+
+This prints `11.1 -34.4`: a 230 V line-to-line motor with these illustrative parameters draws 11.1 A at a $34.4^\circ$ lag at 4 percent slip. Engineers get the parameters from a no-load test and a locked-rotor test, in the same spirit as the transformer tests of lesson 3.
+
+@example
+title: Operating point of a 4-pole, 60 Hz motor
+problem: A three-phase, 460 V (line-to-line), 60 Hz, 4-pole, Y-connected induction motor has per-phase parameters $R_1 = 0.25\ \Omega$, $X_1 = 0.50\ \Omega$, $X_m = 15\ \Omega$, $R_2' = 0.20\ \Omega$ and $X_2' = 0.50\ \Omega$. At a slip of 0.03 find the speed, the input current and power factor, the air-gap power, the mechanical power, the torque and the efficiency (core and rotational losses neglected).
+step: Speed: $n_s = 1800\ \text{rpm}$, so $n = 0.97(1800) = 1746\ \text{rpm}$. Per-phase voltage: $V_1 = 460/\sqrt3 = 265.6\ \text{V}$.
+step: Rotor branch: $\mathbf{Z}_2 = 0.20/0.03 + j0.50 = 6.667 + j0.50\ \Omega$. In parallel with $j15\ \Omega$ it gives $\mathbf{Z}_p \approx 5.269 + j2.750\ \Omega$, so $\mathbf{Z}_{in} = 0.25 + j0.50 + \mathbf{Z}_p \approx 5.519 + j3.250\ \Omega$.
+step: Stator current: $\mathbf{I}_1 = 265.6/(5.519 + j3.250) \approx 41.5\angle{-30.5^\circ}\ \text{A}$, and the power factor is $\cos30.5^\circ \approx 0.862$ lagging. Rotor current: $I_2' \approx 36.9\ \text{A}$.
+step: Power: $P_{ag} = 3(36.86)^2(6.667) \approx 27.18\ \text{kW}$; $P_{rcl} = 0.03P_{ag} \approx 815\ \text{W}$; $P_{mech} = 0.97P_{ag} \approx 26.36\ \text{kW}$. Torque: $T = P_{ag}/\omega_s = 27180/188.5 \approx 144.2\ \text{N·m}$.
+step: Check by input power: $P_{in} = 3V_1I_1\cos\theta \approx 28.47\ \text{kW}$; the stator copper loss is $3(41.47)^2(0.25) \approx 1290\ \text{W}$, and $28470 - 1290 = 27180\ \text{W}$ equals $P_{ag}$. The efficiency is $26.36/28.47 \approx 92.6\%$ (before friction and windage, which lower it).
+answer: $n = 1746\ \text{rpm}$, $I_1 \approx 41.5\ \text{A}$ at pf $0.862$ lagging, $P_{ag} \approx 27.2\ \text{kW}$, $P_{mech} \approx 26.4\ \text{kW}$, $T \approx 144\ \text{N·m}$, $\eta \approx 92.6\%$.
+
+@example
+title: Slip, rotor frequency and power split from a speed reading
+problem: A 6-pole, 50 Hz induction motor runs at 960 rpm with an air-gap power of $12.0\ \text{kW}$. Find the slip, rotor frequency, rotor copper loss, mechanical power and torque.
+step: $n_s = 120(50)/6 = 1000\ \text{rpm}$, so $s = (1000 - 960)/1000 = 0.04$ and $f_r = sf = 2.0\ \text{Hz}$.
+step: $P_{rcl} = sP_{ag} = 0.04(12000) = 480\ \text{W}$ and $P_{mech} = (1-s)P_{ag} = 11520\ \text{W}$.
+step: Torque two ways: $\omega_s = 2\pi(1000)/60 = 104.7\ \text{rad/s}$ gives $T = 12000/104.7 = 114.6\ \text{N·m}$; $\omega_m = 100.5\ \text{rad/s}$ gives $11520/100.5 = 114.6\ \text{N·m}$.
+answer: $s = 0.04$, $f_r = 2.0\ \text{Hz}$, $P_{rcl} = 480\ \text{W}$, $P_{mech} = 11.52\ \text{kW}$, $T \approx 114.6\ \text{N·m}$.
+
+@mistakes
+- Using $R_2'$ instead of $R_2'/s$ in the circuit: the slip-dependent resistance carries both the rotor loss and the mechanical power.
+- Taking torque as $P_{mech}/\omega_s$ or $P_{ag}/\omega_m$: the pairs are $P_{ag}/\omega_s$ and $P_{mech}/\omega_m$.
+- Mixing line-to-line with per-phase quantities: the equivalent circuit takes the per-phase voltage $V_{LL}/\sqrt3$, and total power is three times the per-phase power.
+- Forgetting that the rotor frequency is $sf$: the rotor sees the slip speed, not the synchronous speed.
+
+@practice num
+prompt: A 4-pole, 60 Hz induction motor runs at 1750 rpm. Find the slip as a decimal to four decimal places.
+answer: 0.0278
+tol: 0.0001
+check: (1800 - 1750) / 1800
+hint: First find the synchronous speed $n_s = 120f/P$.
+solution: $n_s = 1800\ \text{rpm}$, so $s = (1800 - 1750)/1800 \approx 0.0278$.
+
+@practice num
+prompt: The stator of an induction motor is fed at 50 Hz. At a slip of 0.05, what is the frequency of the rotor currents in hertz?
+answer: 2.5
+unit: Hz
+tol: 0.01
+check: 0.05 * 50
+hint: The rotor frequency is the slip times the supply frequency.
+solution: $f_r = sf = 0.05(50) = 2.5\ \text{Hz}$.
+
+@practice num
+prompt: An induction motor operating at a slip of 0.035 has an air-gap power of $15.0\ \text{kW}$. Find the rotor copper loss in watts.
+answer: 525
+unit: W
+tol: 1
+check: 0.035 * 15000
+hint: Rotor copper loss is the fraction $s$ of the air-gap power.
+solution: $P_{rcl} = sP_{ag} = 0.035(15000) = 525\ \text{W}$; the mechanical power is $14475\ \text{W}$.
+
+@practice mc
+prompt: In the per-phase equivalent circuit of an induction motor, how is the resistance $R_2'(1-s)/s$ interpreted?
+choice*: It is the electrical equivalent of the mechanical load: the power in it is the converted mechanical power.
+choice: It is the core-loss resistance, so the power in it is iron loss.
+choice: It is the stator winding resistance, so the power in it is stator copper loss.
+choice: It is the rotor copper resistance, so the power in it is the rotor heat.
+hint: Split $R_2'/s = R_2' + R_2'(1-s)/s$ and ask which part represents loss.
+solution: $R_2'$ carries the rotor copper loss $sP_{ag}$, and the remaining term carries $(1-s)P_{ag}$, the power converted to mechanical form. It vanishes at standstill ($s = 1$), where no mechanical power is produced.
+
+@practice code
+prompt: Write `induction_performance(v_ll, f, poles, r1, x1, xm, r2, x2, s)` for a Y-connected motor's per-phase equivalent circuit (core and rotational losses neglected). `v_ll` is the line-to-line RMS voltage (V), `f` the frequency (Hz), `poles` the number of poles; `r1, x1, xm, r2, x2` are per-phase ohms (rotor values referred to the stator); `s` is the slip (greater than 0). Return a tuple `(torque, efficiency)`: torque in N·m from the air-gap power, and efficiency as a ratio, mechanical power divided by input power. Use complex numbers, and `math.hypot` or `abs` for magnitudes. For example, `induction_performance(460, 60, 4, 0.25, 0.5, 15, 0.2, 0.5, 0.03)` returns about `(144.19, 0.9261)`.
+starter:
+```python
+import math
+
+
+def induction_performance(v_ll, f, poles, r1, x1, xm, r2, x2, s):
+    pass
+```
+tests:
+```python
+import math
+
+t, e = induction_performance(460, 60, 4, 0.25, 0.5, 15, 0.2, 0.5, 0.03)
+assert abs(t - 144.18907540987735) < 1e-6
+assert abs(e - 0.9260593416987482) < 1e-6
+t, e = induction_performance(230, 50, 6, 0.5, 1.0, 30, 0.4, 1.0, 0.05)
+assert abs(t - 50.04228853370665) < 1e-6
+assert abs(e - 0.8868719611021072) < 1e-6
+t, e = induction_performance(400, 50, 4, 1.0, 1.5, 40, 0.8, 1.5, 0.001)
+assert abs(t - 1.1794196302406836) < 1e-6
+assert abs(e - 0.6654031299268148) < 1e-6
+t, e = induction_performance(208, 60, 2, 0.1, 0.3, 8, 0.12, 0.3, 0.02)
+assert abs(t - 17.06884013552465) < 1e-6
+```
+model:
+```python
+import math
+
+
+def induction_performance(v_ll, f, poles, r1, x1, xm, r2, x2, s):
+    """Torque (N m) and efficiency of the per-phase equivalent circuit."""
+    v1 = v_ll / math.sqrt(3)                 # per-phase voltage
+    w_sync = 4 * math.pi * f / poles
+    z2 = r2 / s + 1j * x2
+    zp = (1j * xm) * z2 / (1j * xm + z2)
+    i1 = v1 / (r1 + 1j * x1 + zp)
+    i2 = i1 * (1j * xm) / (1j * xm + z2)     # current division
+    p_ag = 3 * abs(i2) ** 2 * r2 / s
+    p_mech = (1 - s) * p_ag
+    p_in = 3 * (v1 * i1.conjugate()).real
+    return p_ag / w_sync, p_mech / p_in
+```
+hint: Find $\mathbf{I}_1$ from $\mathbf{Z}_{in}$, then the rotor current by current division, then $P_{ag} = 3I_2'^2R_2'/s$.
+hint: Torque is $P_{ag}/\omega_s$ with $\omega_s = 4\pi f/P$; the input power is $3\,\text{Re}\{\mathbf{V}_1\mathbf{I}_1^*\}$.
+solution: The circuit is solved with complex arithmetic exactly as in the article; the rotor current comes from current division through $jX_m$ and $\mathbf{Z}_2$. The tests catch a few usual errors: using $V_{LL}$ instead of $V_{LL}/\sqrt3$ (every value wrong), $R_2'$ instead of $R_2'/s$ (torque far too small) and a missing factor of 3.
+
+@quiz num
+prompt: A Y-connected motor on a 480 V line-to-line supply has per-phase parameters $R_1 = 0.40\ \Omega$, $X_1 = 0.80\ \Omega$, $X_m = 20\ \Omega$, $R_2' = 0.30\ \Omega$ and $X_2' = 0.80\ \Omega$. At a slip of 0.04, find the stator line current in amperes, to one decimal place.
+answer: 36.7
+unit: A
+tol: 0.1
+check: abs((480 / sqrt(3)) / (0.4 + 0.8j + (20j * (0.3 / 0.04 + 0.8j)) / (20j + 0.3 / 0.04 + 0.8j)))
+hint: The rotor branch is $R_2'/s + jX_2'$; combine it in parallel with $jX_m$ and add the stator impedance.
+hint: In a Y connection, the line current equals the phase current, and the phase voltage is $480/\sqrt3$ V.
+solution: $\mathbf{Z}_2 = 7.5 + j0.8$, $\mathbf{Z}_p = (j20)(7.5 + j0.8)/(7.5 + j20.8) \approx 6.136 + j2.982$, so $\mathbf{Z}_{in} \approx 6.536 + j3.782\ \Omega$ and $I_1 = 277.1/7.552 \approx 36.7\ \text{A}$ at a power factor of about 0.866 lagging.
+
+@quiz ms
+prompt: Which statements about an induction motor operating at a small positive slip are correct? Select all that apply.
+choice*: The rotor turns slower than the rotating field.
+choice*: The rotor currents have a frequency lower than the supply frequency.
+choice*: Most of the air-gap power becomes mechanical power; the fraction $s$ of it is lost as rotor heat.
+choice: The rotor turns faster than the rotating field.
+choice: The motor produces torque at $s = 0$.
+hint: Use $n = (1-s)n_s$, $f_r = sf$ and $P_{rcl} = sP_{ag}$.
+solution: With $0 < s < 1$, the rotor is slower than the field, its currents have frequency $sf < f$, and $P_{mech} = (1-s)P_{ag}$. Faster than synchronous speed corresponds to $s < 0$ (generator action), and at $s = 0$ there is no induced rotor current and so no torque.
+
+@quiz self
+prompt: Show that the air-gap power, the rotor copper loss and the converted mechanical power of an induction motor are in the ratio $1 : s : (1-s)$, and that the torque can be written either as $P_{ag}/\omega_s$ or $P_{mech}/\omega_m$.
+hint: Write each power in terms of $3I_2'^2$ and $R_2'$.
+solution: The rotor branch of the circuit has resistance $R_2'/s$ carrying $I_2'$, so $P_{ag} = 3I_2'^2R_2'/s$. The actual rotor resistance dissipates $P_{rcl} = 3I_2'^2R_2' = sP_{ag}$. The rest is $P_{mech} = P_{ag} - P_{rcl} = (1-s)P_{ag}$, so the ratio is $1 : s : (1-s)$. With $\omega_m = (1-s)\omega_s$, $P_{mech}/\omega_m = (1-s)P_{ag}/[(1-s)\omega_s] = P_{ag}/\omega_s$. The torque is thus the same however it is computed. $\blacksquare$
+rubric: Writes $P_{ag} = 3I_2'^2R_2'/s$ and $P_{rcl} = 3I_2'^2R_2'$.
+rubric: Obtains $P_{mech} = (1-s)P_{ag}$ and the ratio $1 : s : (1-s)$.
+rubric: Substitutes $\omega_m = (1-s)\omega_s$ to show the two torque expressions are equal.

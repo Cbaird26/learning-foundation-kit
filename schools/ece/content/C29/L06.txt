@@ -1,0 +1,186 @@
+@lesson
+title: Network matrices: the bus admittance matrix
+summary: Build the bus admittance matrix of a power network by inspection, including line charging, shunt elements and transformer taps, and use it to relate bus currents and voltages.
+objective: Write the nodal equations $\mathbf{I}_{\text{bus}} = \mathbf{Y}_{\text{bus}}\mathbf{V}_{\text{bus}}$ for a power network.
+objective: Build $\mathbf{Y}_{\text{bus}}$ by inspection from branch impedances, line charging, shunts and off-nominal taps.
+objective: Eliminate a bus by Kron reduction and state the properties of $\mathbf{Y}_{\text{bus}}$.
+objective: Write Python that builds and reduces a bus admittance matrix with complex numbers.
+reading: NPTEL Power System Analysis (A. K. Sinha, IIT Kharagpur): the lectures on network matrices, formation of the bus admittance matrix and network reduction.
+@article
+A power flow program starts with a network of hundreds or thousands of buses, and the first thing it builds is one matrix: the bus admittance matrix $\mathbf{Y}_{\text{bus}}$. It is nodal analysis, from your circuits course, applied to a per-unit positive-sequence network.
+
+### The model
+
+Assumptions: balanced, steady-state sinusoidal operation; the network is linear, with each line, transformer and shunt element represented by a per-unit impedance or admittance (Lessons 4 and 5); the reference node is ground (node 0), and the **bus currents** are the currents injected into the network at each bus by generators (positive) or drawn by loads (negative). With $n$ buses (excluding ground), KCL at each bus gives
+$$\mathbf{I}_{\text{bus}} = \mathbf{Y}_{\text{bus}}\mathbf{V}_{\text{bus}},\qquad I_i = \sum_{j=1}^{n}Y_{ij}V_j,$$
+where $\mathbf{V}_{\text{bus}}$ holds the bus voltages with respect to ground.
+
+### Building it by inspection
+
+Let $y_{ij} = 1/z_{ij}$ be the series admittance of the line or transformer between buses $i$ and $j$, and $y_{i0}$ the total shunt admittance from bus $i$ to ground (line charging, capacitor banks, constant-impedance loads).
+
+- **Diagonal** $Y_{ii}$ is the sum of all admittances connected to bus $i$, including shunts to ground: $Y_{ii} = y_{i0} + \sum_{j\ne i}y_{ij}$.
+- **Off-diagonal** $Y_{ij} = Y_{ji} = -y_{ij}$ (the negative of the admittance between the buses; zero if no branch joins them).
+
+A line with total charging susceptance $B_c$ (the nominal-$\pi$ model of Lesson 4) adds $jB_c/2$ to the diagonal entries at *each* end. A transformer with a tap (off-nominal ratio $a:1$, with the tap on the bus $i$ side and series admittance $y$ referred to the other side) is represented by $Y_{ii} \mathrel{+}= y/a^2$, $Y_{jj} \mathrel{+}= y$ and $Y_{ij} = Y_{ji} = -y/a$ (for a real tap and no phase shifter).
+
+### Properties
+
+1. $\mathbf{Y}_{\text{bus}}$ is symmetric when there are no phase-shifting transformers.
+2. It is sparse: most buses connect to only two or three others, so most entries are zero (programs exploit this for large systems).
+3. If the network has no shunt elements to ground, each row sums to zero and $\mathbf{Y}_{\text{bus}}$ is singular: a set of voltages all equal produces zero injected currents. Shunt elements, or a bus tied to a reference through a generator reactance, remove the singularity. Its inverse, when it exists, is the bus impedance matrix $\mathbf{Z}_{\text{bus}}$ (Lesson 9).
+4. Power flow does not solve $\mathbf{I} = \mathbf{Y}\mathbf{V}$ directly, because buses specify power, not current (Lesson 7).
+
+### Kron reduction
+
+If bus $k$ has no external current injection (a pure junction, or one whose injection is eliminated), partition and eliminate it:
+$$Y^{\text{red}}_{ij} = Y_{ij} - \frac{Y_{ik}Y_{kj}}{Y_{kk}}\qquad (i, j \ne k).$$
+The derivation is one line: with $I_k = 0$, $V_k = -\sum_{j\ne k}Y_{kj}V_j/Y_{kk}$, and substituting into the other rows gives the formula. This is **Kron reduction**, used to eliminate internal buses, for example in stability studies.
+
+### A check
+
+Whatever network you build, test it: a network with no shunts must have zero row sums; a symmetric matrix should equal its transpose; and Kron-eliminating a bus that joins two buses in series should give a single branch with the two impedances added.
+
+### Python
+
+```python
+def build_ybus(n, branches, shunts=()):
+    """Bus admittance matrix. Buses are numbered 1..n.
+
+    branches: (i, j, z, b_total): series impedance z (complex) and total
+    line-charging susceptance b_total (siemens or pu); shunts: (i, y).
+    """
+    y = [[0j] * n for _ in range(n)]
+    for i, j, z, b_total in branches:
+        i, j = i - 1, j - 1
+        series = 1 / z
+        y[i][i] += series + 1j * b_total / 2
+        y[j][j] += series + 1j * b_total / 2
+        y[i][j] -= series
+        y[j][i] -= series
+    for i, ys in shunts:
+        y[i - 1][i - 1] += ys
+    return y
+
+
+y = build_ybus(2, [(1, 2, 0.1 + 0.3j, 0.0)])
+print(round(y[0][0].real, 3), round(y[0][0].imag, 3))
+```
+
+This prints `1.0 -3.0`, the admittance $1/(0.1 + j0.3) = 1 - j3$.
+
+@example
+title: Y_bus of a three-bus network
+problem: A three-bus per-unit network has branches 1–2 with $z = 0.02 + j0.06$, 1–3 with $z = 0.08 + j0.24$ and 2–3 with $z = 0.06 + j0.18$, and no shunt elements. Find $\mathbf{Y}_{\text{bus}}$.
+step: Series admittances: $y_{12} = 1/(0.02 + j0.06) = 5 - j15$, $y_{13} = 1/(0.08 + j0.24) = 1.25 - j3.75$, $y_{23} = 1/(0.06 + j0.18) = 1.6667 - j5$.
+step: Diagonals: $Y_{11} = y_{12} + y_{13} = 6.25 - j18.75$; $Y_{22} = y_{12} + y_{23} = 6.667 - j20$; $Y_{33} = y_{13} + y_{23} = 2.917 - j8.75$.
+step: Off-diagonals: $Y_{12} = -y_{12} = -5 + j15$, $Y_{13} = -y_{13} = -1.25 + j3.75$, $Y_{23} = -y_{23} = -1.667 + j5$, with $Y_{ji} = Y_{ij}$.
+step: Check: each row sums to zero, for example row 1: $(6.25 - 5 - 1.25) + j(-18.75 + 15 + 3.75) = 0$.
+answer: $\mathbf{Y}_{\text{bus}} = \begin{bmatrix}6.25 - j18.75 & -5 + j15 & -1.25 + j3.75\\ -5 + j15 & 6.667 - j20 & -1.667 + j5\\ -1.25 + j3.75 & -1.667 + j5 & 2.917 - j8.75\end{bmatrix}$ per-unit.
+
+@example
+title: Eliminating a bus
+problem: Eliminate bus 3 (no injection) from the three-bus network with $\mathbf{Y}_{\text{bus}}$ given by $Y_{11} = 6.25 - j18.75$, $Y_{12} = -5 + j15$, $Y_{13} = -1.25 + j3.75$, $Y_{22} = 6.667 - j20$, $Y_{23} = -1.667 + j5$ and $Y_{33} = 2.917 - j8.75$ (symmetric). Interpret the result.
+step: $Y^{\text{red}}_{11} = Y_{11} - Y_{13}^2/Y_{33}$. Now $Y_{13}^2 = (-1.25 + j3.75)^2 = -12.5 - j9.375$, and dividing by $Y_{33}$ gives $0.5357 - j1.607$. So $Y^{\text{red}}_{11} \approx 5.714 - j17.14$.
+step: $Y^{\text{red}}_{12} = Y_{12} - Y_{13}Y_{23}/Y_{33}$. Now $Y_{13}Y_{23} = (-1.25 + j3.75)(-1.667 + j5) = -16.67 - j12.5$, and dividing by $Y_{33}$ gives $0.714 - j2.143$, so $Y^{\text{red}}_{12} \approx -5.714 + j17.14$.
+step: By symmetry $Y^{\text{red}}_{22} \approx 5.714 - j17.14$, so the reduced matrix is that of a single branch with $y = 5.714 - j17.14$, that is $z = 1/y = 0.0175 + j0.0525$.
+step: Interpretation and check: the direct branch $0.02 + j0.06$ in parallel with the path through bus 3, $(0.08 + j0.24) + (0.06 + j0.18) = 0.14 + j0.42$, gives $\dfrac{(0.02 + j0.06)(0.14 + j0.42)}{0.16 + j0.48} = 0.0175 + j0.0525$, matching.
+answer: $\mathbf{Y}^{\text{red}} = \begin{bmatrix}5.714 - j17.14 & -5.714 + j17.14\\ -5.714 + j17.14 & 5.714 - j17.14\end{bmatrix}$, a single equivalent branch of impedance $0.0175 + j0.0525$ per-unit.
+
+@mistakes
+- Putting the series admittance with a plus sign off the diagonal: $Y_{ij} = -y_{ij}$.
+- Adding the whole line-charging susceptance at one end, instead of half at each end.
+- Forgetting shunt admittances (capacitor banks, charging) on the diagonal, or counting them in the off-diagonals.
+- Treating the bus injection as power rather than current in $\mathbf{I} = \mathbf{Y}\mathbf{V}$: the product $\mathbf{Y}\mathbf{V}$ gives complex current, and power comes from $S_i = V_i I_i^{*}$.
+
+@practice num
+prompt: Bus 1 is connected to bus 2 by a line with $z = 0.05 + j0.2$ and to bus 3 by a line with $z = 0.1 + j0.4$ (per-unit, no charging, no shunts). Find the diagonal entry $Y_{11}$ in the form `a+bj`, to three decimal places.
+answer: 1.765-7.059j
+tol: 0.001
+check: 1 / (0.05 + 0.2j) + 1 / (0.1 + 0.4j)
+hint: $Y_{11}$ is the sum of the admittances of the two lines at bus 1.
+solution: $1/(0.05 + j0.2) = (0.05 - j0.2)/0.0425 = 1.1765 - j4.7059$ and $1/(0.1 + j0.4) = (0.1 - j0.4)/0.17 = 0.5882 - j2.3529$, so $Y_{11} = 1.765 - j7.059$.
+
+@practice num
+prompt: A line between buses 2 and 4 has $z = 0.04 + j0.16$ per-unit and no charging. Find the off-diagonal entry $Y_{24}$ in the form `a+bj`, to three decimal places.
+answer: -1.471+5.882j
+tol: 0.001
+check: -1 / (0.04 + 0.16j)
+hint: $Y_{24} = -y_{24}$, the negative of the line's series admittance.
+solution: $y_{24} = 1/(0.04 + j0.16) = (0.04 - j0.16)/0.0272 = 1.471 - j5.882$, so $Y_{24} = -1.471 + j5.882$.
+
+@practice num
+prompt: Bus 3 is the end of a line with $z = 0.02 + j0.08$ per-unit and total charging susceptance $0.06$ per-unit, and has a capacitor bank of admittance $j0.10$ per-unit to ground. Considering only this line, find the contribution to the diagonal entry $Y_{33}$ in the form `a+bj`, to three decimal places.
+answer: 2.941-11.635j
+tol: 0.001
+check: 1 / (0.02 + 0.08j) + 0.03j + 0.1j
+hint: Half the charging, $j0.03$, goes at bus 3; the capacitor adds $j0.10$.
+solution: $1/(0.02 + j0.08) = 2.941 - j11.765$. Adding $j0.03 + j0.10$ gives $2.941 - j11.635$.
+
+@practice mc
+prompt: A network of buses and series branches has no shunt elements to ground and no line charging. Which statement about its bus admittance matrix is correct?
+choice*: Each row sums to zero, so the matrix is singular.
+choice: It is diagonal, because buses are not connected through admittances.
+choice: Its inverse is the bus impedance matrix, which always exists.
+choice: Its diagonal entries are the negatives of the off-diagonal sums, so every entry is real.
+hint: Add up the entries in one row: the diagonal is the sum of the branch admittances, the off-diagonals are their negatives.
+solution: The diagonal equals the sum of the branch admittances at the bus and the off-diagonals are their negatives, so each row sums to zero. Equal voltages at all buses then give zero currents, so the matrix has a nonzero null vector and is singular; a shunt element removes this. The entries are complex in general.
+
+@practice code
+prompt: Write `kron_reduce(y, k)` that eliminates bus `k` (0-based index) from a bus admittance matrix `y` (a list of lists of complex numbers, assumed to have no injection at bus `k`) and returns the reduced matrix as a new list of lists with row and column `k` removed, using $Y^{\text{red}}_{ij} = Y_{ij} - Y_{ik}Y_{kj}/Y_{kk}$. Do not modify the input.
+starter:
+```python
+def kron_reduce(y, k):
+    pass
+```
+tests:
+```python
+e = [[4 - 12j, -2 + 6j, -2 + 6j], [-2 + 6j, 4 - 12j, -2 + 6j], [-2 + 6j, -2 + 6j, 4 - 12j]]
+r = kron_reduce(e, 1)
+assert len(r) == 2 and len(r[0]) == 2
+assert abs(r[0][0] - (3 - 9j)) < 1e-9 and abs(r[0][1] - (-3 + 9j)) < 1e-9
+y = [[3 - 8j, -1 + 3j, -2 + 5j], [-1 + 3j, 2.5 - 7j, -1.5 + 4j], [-2 + 5j, -1.5 + 4j, 3.5 - 8.5j]]
+r = kron_reduce(y, 0)
+assert abs(r[0][0] - (2.171232876712329 - 5.876712328767123j)) < 1e-9
+assert abs(r[1][1] - (2.171232876712329 - 5.376712328767123j)) < 1e-9
+r = kron_reduce(y, 2)
+assert abs(r[0][1] - (-1.8550295857988166 + 5.35207100591716j)) < 1e-9
+assert y[0][0] == 3 - 8j and len(y) == 3
+```
+model:
+```python
+def kron_reduce(y, k):
+    """Eliminate bus k from the bus admittance matrix y."""
+    n = len(y)
+    keep = [i for i in range(n) if i != k]
+    return [[y[i][j] - y[i][k] * y[k][j] / y[k][k] for j in keep] for i in keep]
+```
+hint: Keep every index except `k`; each kept entry gets a correction $Y_{ik}Y_{kj}/Y_{kk}$.
+hint: Build the list of kept indices first, then use a nested comprehension.
+solution: Remove $k$ from the index list and subtract $Y_{ik}Y_{kj}/Y_{kk}$ from each remaining entry. The tests check the equal-branch case (where the result is a single branch), a case with shunts (where the diagonals differ), a different eliminated bus, and that the input is left unchanged.
+
+@quiz num
+prompt: A three-bus network has line 1–2 with $z = 0.03 + j0.09$ and total charging $0.06$, line 2–3 with $z = 0.05 + j0.15$ and total charging $0.08$, and line 1–3 with $z = 0.1 + j0.3$ and no charging (per-unit). Find $Y_{22}$ in the form `a+bj`, to three decimal places.
+answer: 5.333-15.93j
+tol: 0.001
+check: 1 / (0.03 + 0.09j) + 1 / (0.05 + 0.15j) + 0.03j + 0.04j
+hint: Bus 2 touches line 1–2 and line 2–3; each adds half its charging.
+solution: $y_{12} = 3.333 - j10$ and $y_{23} = 2 - j6$, with charging contributions $j0.03$ and $j0.04$: $Y_{22} = 5.333 - j16 + j0.07 = 5.333 - j15.93$.
+
+@quiz ms
+prompt: Which statements about the bus admittance matrix of a network without phase-shifting transformers are correct? Select all that apply.
+choice*: It is symmetric.
+choice*: It is sparse for a large network.
+choice*: Its diagonal entry for a bus includes shunt admittances connected to that bus.
+choice: Its off-diagonal entries are the positive series admittances.
+choice: It is always invertible.
+hint: Without shunts the rows sum to zero, and off-diagonals carry a minus sign.
+solution: Symmetry, sparsity and the inclusion of shunts on the diagonal are properties. The off-diagonals are negative of the series admittances, and a network without shunts has a singular matrix.
+
+@quiz self
+prompt: Starting from KCL at bus 1 of a network in which bus 1 connects through series admittances $y_{12}$ and $y_{13}$ to buses 2 and 3 and through a shunt admittance $y_{10}$ to ground, derive the first row of $\mathbf{Y}_{\text{bus}}$ and the general rule for $Y_{ii}$ and $Y_{ij}$.
+hint: The current injected at bus 1 equals the sum of the currents leaving through each branch.
+solution: The injected current equals the sum of the branch currents leaving bus 1: $I_1 = y_{12}(V_1 - V_2) + y_{13}(V_1 - V_3) + y_{10}V_1 = (y_{10} + y_{12} + y_{13})V_1 - y_{12}V_2 - y_{13}V_3$. Comparing with $I_1 = Y_{11}V_1 + Y_{12}V_2 + Y_{13}V_3$ gives $Y_{11} = y_{10} + y_{12} + y_{13}$, $Y_{12} = -y_{12}$ and $Y_{13} = -y_{13}$. In general $Y_{ii}$ is the sum of all admittances connected to bus $i$, including shunts, and $Y_{ij} = -y_{ij}$.
+rubric: Writes KCL at bus 1 with each branch current as admittance times voltage difference.
+rubric: Collects the coefficients of $V_1$, $V_2$ and $V_3$ correctly.
+rubric: States the general rule for the diagonal and off-diagonal entries.

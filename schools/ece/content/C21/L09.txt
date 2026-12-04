@@ -1,0 +1,219 @@
+@lesson
+title: Concurrency: shared data, race conditions and RTOS primitives
+summary: Find race conditions in code that shares data between an interrupt handler and the main program or between tasks, and protect them with critical sections, mutexes and priority inheritance.
+objective: Explain how interleaving of read-modify-write steps loses updates, and enumerate the possible outcomes.
+objective: Identify critical sections and protect them with interrupt masking or a mutex.
+objective: Describe semaphores and queues as RTOS primitives.
+objective: Compute response times with and without priority inheritance in a priority-inversion scenario.
+reading: Lee and Seshia, Introduction to Embedded Systems: the chapter on multitasking (threads, mutual exclusion, priority inversion and deadlock).
+
+@article
+A weather station counts pulses from a rain gauge in an interrupt handler, and the main loop reads the count every minute and resets it. Every so often the reported rainfall is wrong by one pulse, and nothing fails on the bench. That is the signature of a **race condition**: the result depends on the exact timing of two flows of control, which varies from run to run.
+
+### Two flows of control
+
+An embedded program has several flows of control that can interrupt one another: the main loop, interrupt handlers and, with an **RTOS** (real-time operating system), several **tasks** (threads) scheduled by priority. They share variables, buffers and peripherals. A statement such as `count++` in C is not one indivisible step; the processor does three:
+
+1. **load** the variable into a register,
+2. **add** 1 to the register,
+3. **store** the register back.
+
+An interrupt between the load and the store can run its own update, and the main code then overwrites it with a stale value. This is a **lost update**. An operation that cannot be interrupted part-way is **atomic**.
+
+### Interleavings
+
+Two flows each run three steps, A1 A2 A3 and B1 B2 B3, and the processor may interleave them in any order that keeps each flow's own order. The number of such interleavings of steps is the binomial coefficient
+$$\binom{6}{3} = 20.$$
+For two flows that each add 1 to a shared variable starting at $x_0$, the result is $x_0 + 2$ only if one flow's load comes after the other's store (the flows do not overlap); any overlap of the load of one with the store of the other gives $x_0 + 1$. Testing rarely hits the unlucky interleavings, so reasoning, not testing, must show a program is race-free.
+
+A related hazard is a **torn read**: on a processor with 8-bit loads, a 16-bit variable is read as two bytes. If an interrupt changes the variable between the two loads, the program combines the old low byte with the new high byte (or the reverse) and gets a value that never existed.
+
+### Critical sections and mutual exclusion
+
+A **critical section** is code that touches shared data and must not be interleaved with other code touching the same data. Ways to protect it:
+
+- **Disable interrupts** briefly around the section, then restore them. It is simple and suits short sections; it raises worst-case interrupt latency by the section's length (Week 4), so keep it to a few instructions.
+- Use an **atomic** instruction if the processor has one for the operation (an atomic increment, or a set/clear register as in Week 2).
+- Use a **mutex** (mutual-exclusion lock) between tasks: a task takes it before the critical section and gives it back after; others that try to take it **block** (wait) until it is free. A mutex cannot be used in an interrupt handler, which must not block.
+
+```c
+uint16_t read_count(void) {
+    uint16_t copy;
+    disable_interrupts();       /* start of critical section */
+    copy = shared_count;        /* two byte loads, now safe  */
+    enable_interrupts();        /* end of critical section   */
+    return copy;
+}
+```
+
+The qualifier `volatile` (Week 2) makes the compiler reread the variable but does nothing to make a multi-step update atomic.
+
+### RTOS primitives
+
+A **semaphore** (introduced by Dijkstra, 1965) is a counter with two operations: *take* (wait; blocks while the count is 0, otherwise decrements it) and *give* (post; increments it and wakes a waiting task). A **binary semaphore** signals an event from an interrupt handler to a task: the ISR gives it, and the task, which has been blocked in take, runs. A **counting semaphore** counts resources or events. A **message queue** passes data between tasks or from an ISR to a task without shared variables.
+
+### Priority inversion
+
+With a mutex, a low-priority task $L$ may hold a lock that a high-priority task $H$ needs. $H$ blocks, which is acceptable if $L$ finishes its section soon. **Priority inversion** occurs when a medium-priority task $M$, which does not use the lock, becomes ready and preempts $L$: $H$ now waits for $M$ as well, for an unbounded time if medium tasks keep arriving. **Priority inheritance** fixes this: while $L$ holds a lock that $H$ waits for, $L$ temporarily runs at $H$'s priority, so $M$ cannot preempt it, and $H$'s blocking is bounded by the length of $L$'s critical section.
+
+### A model in Python
+
+```python
+def lost_update(initial, delta_a, delta_b):
+    """Both flows load before either stores: the final value in memory."""
+    reg_a = initial            # A: load
+    reg_b = initial            # B: load
+    reg_a += delta_a           # A: add
+    reg_b += delta_b           # B: add
+    return reg_b               # A stores, then B stores: B's value remains
+
+
+print(lost_update(5, 1, 1))
+```
+
+This prints `6` where two increments should give 7.
+
+@example
+title: A lost update and how many interleavings cause it
+problem: A shared counter holds 5. Task A and task B each execute `counter += 1`, compiled as load, add, store. Show one interleaving that ends with 6, and count how many of the 20 interleavings end with 7.
+step: Interleaving A1 B1 A2 B2 A3 B3: A loads 5, B loads 5, A computes 6, B computes 6, A stores 6, B stores 6. The counter holds 6, one update lost.
+step: The result is 7 only if neither flow's load sees the counter before the other's store, so one flow must finish all three steps before the other starts.
+step: There are two such orders: A1 A2 A3 B1 B2 B3 and B1 B2 B3 A1 A2 A3.
+step: The other $20 - 2 = 18$ interleavings end with 6.
+step: Check: a test run would show the correct 7 only when the tasks do not overlap at all, which in a fast system is the rare case that hides the bug.
+answer: Final 6 for the interleaving shown; 2 of the 20 interleavings give 7, and 18 give 6.
+
+@example
+title: Priority inversion and inheritance
+problem: Task $L$ (low priority) takes a mutex at $t = 0$ and needs 3 ms of work inside the critical section. Task $H$ (high priority) is released at $t = 1\ \text{ms}$, needs the mutex, and then needs 1 ms of work with it. Task $M$ (medium priority) is released at $t = 2\ \text{ms}$ and runs for 10 ms; it does not use the mutex. Find $H$'s response time (from its release to its completion) without and with priority inheritance, assuming a preemptive priority scheduler and no other work.
+step: Without inheritance: $L$ runs from 0 to 2 ms (2 ms of its 3 ms), and $H$, released at 1 ms, blocks on the mutex. At 2 ms $M$ is released and preempts $L$ (it has higher priority than $L$), running 2 to 12 ms.
+step: $L$ resumes at 12 ms, finishes its last 1 ms at 13 ms and releases the mutex. $H$ then runs 13 to 14 ms.
+step: $H$'s response time is $14 - 1 = 13\ \text{ms}$; $H$ waited for $M$, a task of lower priority.
+step: With inheritance: at 1 ms, when $H$ blocks, $L$ inherits $H$'s priority. $M$, released at 2 ms, cannot preempt $L$. $L$ runs from 1 to 3 ms (the remaining 2 ms), releases the mutex, and drops back to its own priority.
+step: $H$ runs from 3 to 4 ms, so its response time is $4 - 1 = 3\ \text{ms}$, which equals the remaining critical section (2 ms) plus its own work (1 ms). $M$ runs after $H$.
+answer: 13 ms without priority inheritance; 3 ms with it.
+
+@mistakes
+- Believing `count++` is atomic because it is one line of C: it is a load, an add and a store, and an interrupt can fall between them.
+- Relying on `volatile` to make shared data safe: it controls the compiler's reads and writes, not the interleaving of steps.
+- Disabling interrupts for a long computation, which delays every other interrupt (Week 4); keep critical sections to a few instructions.
+- Taking a mutex in an interrupt handler: an ISR cannot wait, so it should give a semaphore or post to a queue instead.
+
+@practice num
+prompt: Two threads each execute 4 steps in order (A1 to A4 and B1 to B4). In how many different ways can the 8 steps be interleaved, keeping each thread's own order?
+answer: 70
+check: comb(8, 4)
+hint: Choose which 4 of the 8 positions belong to thread A.
+solution: The number of ways is $\binom{8}{4} = 70$.
+
+@practice num
+prompt: A 16-bit counter is read by the main program as two 8-bit loads, low byte first and then high byte. The counter holds `0x01FF`. After the low byte is read, an interrupt increments the counter to `0x0200`. The main program then reads the high byte. What decimal value does the main program assemble?
+answer: 767
+check: (0x02 << 8) | 0xFF
+hint: The low byte read was from the old value; the high byte is from the new value.
+hint: Old low byte `0xFF`, new high byte `0x02`.
+solution: The program combines the old low byte `0xFF` with the new high byte `0x02`, giving `0x02FF = 767`, a value the counter never held (it went from 511 to 512).
+
+@practice text
+prompt: Two flows of control interleave as written below. What does the program print?
+```python
+counter = 10
+a = counter
+b = counter
+a += 1
+b += 2
+counter = a
+counter = b
+print(counter)
+```
+answer: 12
+check: run("counter = 10\na = counter\nb = counter\na += 1\nb += 2\ncounter = a\ncounter = b\nprint(counter)")
+hint: Both flows read 10 before either stores.
+solution: Flow A computes 11 and flow B computes 12; A stores 11, then B stores 12, so the counter ends at 12. The correct result with no race would be 13; A's update is lost.
+
+@practice mc
+prompt: What does priority inheritance do?
+choice*: While a low-priority task holds a lock that a higher-priority task is waiting for, it runs temporarily at the higher priority, so a medium-priority task cannot preempt it.
+choice: It permanently raises the priority of every task that ever takes the lock.
+choice: It lets an interrupt handler wait on the lock until it becomes free.
+choice: It makes a read-modify-write on a shared variable atomic by disabling the scheduler for all tasks.
+hint: The inheritance is temporary and applies only to the lock holder.
+solution: Inheritance bounds the blocking of the high-priority task to the length of the critical section. The boost lasts only while the lock is held and the higher-priority task is waiting; it does not change priorities permanently, and it is not a way to let an interrupt handler block.
+
+@practice code
+prompt: Write `possible_finals(initial, amounts)`. Each entry of the list `amounts` is one flow of control that executes three steps on a shared integer `x` that starts at `initial`: step 1 loads `x` into its private register, step 2 adds its amount to the register, step 3 stores the register into `x`. The flows may interleave in any order that keeps each flow's own step order. Return a sorted list of all distinct final values of `x`. For example, `possible_finals(0, [1, 2])` returns `[1, 2, 3]`. Write it recursively or with an explicit stack of states (use a `while` loop with an index if you use a worklist).
+starter:
+```python
+def possible_finals(initial, amounts):
+    pass
+```
+tests:
+```python
+assert possible_finals(0, [1, 1]) == [1, 2]
+assert possible_finals(0, [1, 2]) == [1, 2, 3]
+assert possible_finals(5, [3]) == [8]
+assert possible_finals(0, [1, 1, 1]) == [1, 2, 3]
+assert possible_finals(10, []) == [10]
+assert possible_finals(100, [5, -3]) == [97, 102, 105]
+```
+model:
+```python
+def possible_finals(initial, amounts):
+    """All final values of a shared variable over every interleaving."""
+    n = len(amounts)
+    finals = set()
+
+    def explore(pcs, regs, x):
+        if all(p == 3 for p in pcs):
+            finals.add(x)
+            return
+        for i in range(n):
+            p = pcs[i]
+            if p == 3:
+                continue
+            new_pcs = list(pcs)
+            new_regs = list(regs)
+            new_x = x
+            if p == 0:
+                new_regs[i] = x
+            elif p == 1:
+                new_regs[i] = regs[i] + amounts[i]
+            else:
+                new_x = regs[i]
+            new_pcs[i] = p + 1
+            explore(new_pcs, new_regs, new_x)
+
+    explore([0] * n, [0] * n, initial)
+    return sorted(finals)
+```
+hint: A state is the step counter of each flow, each flow's register and the shared value; try every flow that can take its next step.
+hint: When every flow has finished its three steps, record the shared value.
+solution: Exploring every order of next steps enumerates every interleaving. Checking only the two orders in which one flow runs completely before the other would return a single value; the tests with overlapping flows show the lost-update outcomes, and the `[5, -3]` case shows that the outcomes are the lost-update values `97` and `105` as well as the correct sum `102`.
+
+@quiz num
+prompt: A task $L$ takes a mutex at $t = 0$ and needs 4 ms of work inside the critical section. A higher-priority task $H$ is released at $t = 1$ ms, needs the mutex, and then needs 2 ms of work. A medium-priority task $M$ is released at $t = 2$ ms and runs for 6 ms without using the mutex. There is no priority inheritance and scheduling is preemptive by priority. What is $H$'s response time (release to completion), in milliseconds?
+answer: 11
+unit: ms
+tol: 0.01
+check: (2 + 6 + (4 - 2) + 2) - 1
+hint: Follow the timeline: $L$ runs until $M$ preempts it, then $M$ runs, then $L$ finishes its section, then $H$ runs.
+solution: $L$ runs 0 to 2 ms. $M$ preempts and runs 2 to 8 ms. $L$ finishes its remaining 2 ms from 8 to 10 ms and releases the mutex. $H$ runs 10 to 12 ms. Its response time is $12 - 1 = 11\ \text{ms}$. With priority inheritance, $L$ would finish at 4 ms and $H$ at 6 ms, a response time of 5 ms.
+
+@quiz mc
+prompt: An interrupt handler increments a 16-bit counter on a processor with 8-bit loads, and the main loop reads it. Which measure makes the main loop's read safe?
+choice*: Briefly disable interrupts around the read of both bytes and restore them afterward.
+choice: Declare the counter `volatile`, which makes the two byte loads atomic.
+choice: Read the high byte first and the low byte second, which is always safe.
+choice: Take a mutex in the main loop; the interrupt handler does not need to take it.
+hint: The danger is an interrupt between the two byte loads.
+solution: Disabling interrupts for the two loads makes the pair atomic with respect to the handler. `volatile` does not make a multi-byte read atomic, a fixed byte order does not prevent tearing, and a mutex that the interrupt handler ignores does not stop the interrupt.
+
+@quiz ms
+prompt: Which statements about concurrency in embedded software are correct? Select all that apply.
+choice*: A race condition produces results that depend on timing, so a program can pass many tests and still contain one.
+choice*: An interrupt handler should signal a task with a semaphore or queue rather than waiting for a mutex.
+choice*: Priority inheritance bounds the time a high-priority task is blocked by a lower-priority lock holder.
+choice: A statement written on one line of C is always executed atomically.
+choice: A critical section should be as long as possible so that no other code can interfere.
+hint: Consider what each choice does to timing and latency.
+solution: Races depend on timing and can hide in testing; ISRs must not block, so they give a semaphore or post to a queue; inheritance bounds blocking. One C line can compile into several instructions, and long critical sections delay other work, so they should be as short as possible.

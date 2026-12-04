@@ -1,0 +1,224 @@
+@lesson
+title: Root locus
+summary: Sketch and compute the root locus of a loop as its gain varies, using the angle and magnitude conditions and the standard construction rules, and read gains for desired pole locations.
+objective: State the root-locus conditions and the rules for real-axis segments, asymptotes, breakaway points and imaginary-axis crossings.
+objective: Compute the locus features of a loop with three poles.
+objective: Find the gain that places a dominant pole pair at a chosen damping ratio.
+objective: Compute closed-loop poles versus gain numerically with a polynomial root finder.
+reading: Feedback Systems (Åström and Murray), the discussion of root locus where it appears in the chapters on stability and frequency-domain design; also look up the root locus method (Evans, 1948) in any controls text.
+
+@article
+With a single gain knob in a loop, the closed-loop poles move as you turn it. The **root locus** (Evans, 1948) is the plot of all those pole positions as the gain $K$ goes from $0$ to $\infty$. It shows at a glance how much gain gives how much damping, and where the loop goes unstable.
+
+### The conditions
+
+Write the loop as $L(s) = K\,G_0(s)$ with $G_0(s) = N(s)/D(s)$, $n$ poles and $m$ zeros ($m \le n$), and $K \ge 0$. The closed-loop poles satisfy $1 + KG_0(s) = 0$, that is, $G_0(s) = -1/K$, which is equivalent to two conditions on a point $s$:
+$$\text{angle: } \angle G_0(s) = 180^\circ \pm k\,360^\circ,\qquad \text{magnitude: } K = \frac{1}{|G_0(s)|}.$$
+The angle condition alone decides whether $s$ is on the locus; the magnitude condition then gives the gain there. The angle of $G_0(s)$ is the sum of the angles from the zeros to $s$ minus the sum of the angles from the poles to $s$.
+
+### Construction rules
+
+1. **Branches.** There are $n$ branches. At $K = 0$ they start at the open-loop poles; as $K \to \infty$, $m$ of them end at the zeros and $n - m$ go to infinity.
+2. **Real axis.** A point on the real axis is on the locus if the number of real poles and zeros to its right is odd.
+3. **Asymptotes.** The $n - m$ branches going to infinity approach straight lines at angles $\dfrac{(2k+1)180^\circ}{n - m}$, $k = 0, 1, \dots$, that meet the real axis at the **centroid** $\sigma_a = \dfrac{\sum p_i - \sum z_i}{n - m}$.
+4. **Breakaway and break-in points.** Where branches leave or join the real axis, $dK/ds = 0$ with $K(s) = -D(s)/N(s)$. Only the roots that lie on the locus count.
+5. **Imaginary-axis crossings.** Find them with the Routh array: the gain at which a row of zeros appears and the auxiliary polynomial's roots.
+6. **Departure angle** from a complex pole $p$: $180^\circ + \sum\angle(p - z_i) - \sum\angle(p - p_j)$ over the other poles, with angles measured to $p$.
+
+For gains where the dominant poles are complex, the **damping ratio** is the cosine of the angle between the negative real axis and the line from the origin to the pole. The locus therefore turns a damping specification into a ray, and the intersection of the ray with the locus gives the gain from the magnitude condition.
+
+### A computed example
+
+Take $L(s) = \dfrac{K}{s(s+2)(s+4)}$: three poles at $0$, $-2$, $-4$, no zeros, so $n - m = 3$.
+
+- Real axis: the locus occupies $[-2, 0]$ and $(-\infty, -4]$.
+- Asymptotes: angles $\pm60^\circ$ and $180^\circ$, centroid $\sigma_a = (0 - 2 - 4)/3 = -2$.
+- Breakaway: $K = -(s^3 + 6s^2 + 8s)$, so $dK/ds = -(3s^2 + 12s + 8) = 0$ gives $s = -0.845$ and $s = -3.155$. The first is on the locus ($[-2,0]$) and is the breakaway point; the second is not on the locus (the segment $[-4,-2]$ is excluded by the odd-count rule), so it is rejected. The gain at $s = -0.845$ is $K = 3.08$.
+- Imaginary axis: $s^3 + 6s^2 + 8s + K$ has the Routh $s^1$ entry $(48 - K)/6$, so the crossing is at $K = 48$, where $6s^2 + 48 = 0$ gives $s = \pm j2.83\ \text{rad/s}$.
+
+### Numerical check with a root finder
+
+The following program finds the closed-loop roots with the Durand–Kerner iteration (a simple method that refines all roots at once) for this loop, using only complex numbers.
+
+```python
+def poly_roots(coeffs, iters=200):
+    """Roots of a polynomial (highest power first) by Durand-Kerner."""
+    a = [c / coeffs[0] for c in coeffs]
+    n = len(a) - 1
+    z = [(0.4 + 0.9j) ** k for k in range(n)]
+    for _ in range(iters):
+        for i in range(n):
+            p = a[0]
+            for c in a[1:]:
+                p = p * z[i] + c
+            q = 1
+            for j in range(n):
+                if j != i:
+                    q *= z[i] - z[j]
+            z[i] -= p / q
+    return z
+
+
+def closed_loop_poles(num, den, k):
+    """Roots of den(s) + k*num(s); both lists highest power first."""
+    num = [0.0] * (len(den) - len(num)) + list(num)
+    return poly_roots([d + k * m for d, m in zip(den, num)])
+
+
+for k in (1, 3, 10, 48, 60):
+    r = sorted(closed_loop_poles([1], [1, 6, 8, 0], k),
+               key=lambda z: (z.real, z.imag))
+    print(k, [(round(z.real, 2) + 0.0, round(z.imag, 2) + 0.0) for z in r])
+```
+
+It prints `1 [(-4.11, 0.0), (-1.75, 0.0), (-0.14, 0.0)]`, then `3 [(-4.3, 0.0), (-1.0, 0.0), (-0.7, 0.0)]` for the first two gains (all real), and then complex pairs: for $K = 10$ the pair is $-0.62 \pm j1.31$, at $K = 48$ it is $\pm j2.83$ with the third pole at $-6$, and at $K = 60$ the pair has moved to $0.13 \pm j3.09$, in the right half-plane. These agree with the rules above: the real branches meet near $K = 3.08$, and the crossing is at $K = 48$. (Tools such as MATLAB's `rlocus` or `scipy.signal` do the same sweep.) As a check on any root-locus result, the sum of the closed-loop poles equals the sum of the open-loop poles when $n - m \ge 2$ (here $-6$ for every $K$).
+
+### Where you meet this
+
+The root locus is how engineers choose a gain and see the effect of adding a pole or zero (lesson 10 uses it for compensator design). Exams ask for asymptotes, breakaway points and crossing gains.
+
+@example
+title: Features of a locus
+problem: Find the asymptote angles and centroid, the breakaway point and the gain at it, and the imaginary-axis crossing of $L(s) = \dfrac{K}{s(s+3)(s+6)}$.
+step: Poles at $0$, $-3$, $-6$, no zeros: $n - m = 3$. Asymptote angles $60^\circ$, $180^\circ$, $-60^\circ$; centroid $(0 - 3 - 6)/3 = -3$.
+step: Real-axis segments: $[-3, 0]$ and $(-\infty, -6]$.
+step: $K(s) = -(s^3 + 9s^2 + 18s)$, so $dK/ds = -(3s^2 + 18s + 18) = 0$ gives $s^2 + 6s + 6 = 0$ and $s = -3 \pm \sqrt{3} = -1.27$ or $-4.73$. Only $-1.27$ is on the locus.
+step: Gain at the breakaway: at $s = -3 + \sqrt3 = -1.268$, $K = -(s^3 + 9s^2 + 18s) = -(-2.038 + 14.469 - 22.823) = 10.39$.
+step: Crossing: $s^3 + 9s^2 + 18s + K$ gives the $s^1$ entry $(162 - K)/9$, so $K = 162$ and $9s^2 + 162 = 0$, $s = \pm j4.24\ \text{rad/s}$.
+answer: Asymptotes at $\pm60^\circ$ and $180^\circ$ meeting at $-3$; breakaway at $s = -1.27$ with $K = 10.4$; imaginary-axis crossing at $K = 162$, $\omega = 4.24\ \text{rad/s}$.
+
+@example
+title: Gain for a damping ratio of 0.5
+problem: For $L(s) = \dfrac{K}{s(s+2)(s+4)}$, find the gain at which the dominant closed-loop poles have $\zeta = 0.5$, and the third pole.
+step: A pole with $\zeta = 0.5$ lies on the ray at $\cos^{-1}(0.5) = 60^\circ$ from the negative real axis: $s = -\sigma + j\sigma\sqrt{3}$.
+step: Angle condition: the angle of $L$ must be $-180^\circ$, i.e. $\angle s + \angle(s+2) + \angle(s+4) = 180^\circ$. For $s = -\sigma + j\sqrt3\sigma$ this is $120^\circ + \arctan\dfrac{\sqrt3\sigma}{2 - \sigma} + \arctan\dfrac{\sqrt3\sigma}{4 - \sigma}$ (for $\sigma < 2$), which equals $180^\circ$ at $\sigma = 2/3$.
+step: Pole: $s = -0.667 + j1.155\ \text{s}^{-1}$. Magnitude condition: $K = |s||s+2||s+4| = (1.333)(1.764)(3.528) = 8.30$.
+step: The third pole: the poles sum to $-6$, so it is $-6 + 2(0.667) = -4.67$. This is 7 times farther out than the pair, so the dominant-pole approximation is good.
+step: Check: $s^3 + 6s^2 + 8s + 8.296$ has roots $-4.667$ and $-0.667 \pm j1.155$, so $\zeta = 0.667/1.333 = 0.5$ as required (the exact gain is $224/27 = 8.296$).
+answer: $K \approx 8.30$, with dominant poles $-0.667 \pm j1.155\ \text{s}^{-1}$ and the third pole at $-4.67\ \text{s}^{-1}$.
+
+@mistakes
+- Counting the poles and zeros to the *left* of a test point instead of to the right when finding real-axis segments.
+- Accepting every root of $dK/ds = 0$ as a breakaway point: it must lie on the locus.
+- Reading the gain off a root-locus point without the magnitude condition: the angle condition alone does not give $K$.
+- Using the asymptote centroid when $n - m = 1$ or $m = n$: there are no asymptotes to speak of in those cases.
+
+@practice num
+prompt: Find the asymptote centroid $\sigma_a$ of the root locus of $L(s) = \dfrac{K}{s(s+3)(s+5)}$. Give three decimal places.
+answer: -2.667
+tol: 0.001
+check: (0 - 3 - 5) / 3
+hint: The centroid is the sum of the poles minus the sum of the zeros, divided by $n - m$.
+hint: There are three poles at $0$, $-3$, $-5$ and no zeros.
+solution: $\sigma_a = (0 - 3 - 5 - 0)/(3 - 0) = -8/3 \approx -2.667$. The asymptote angles are $\pm60^\circ$ and $180^\circ$.
+
+@practice ms
+prompt: A loop has $L(s) = \dfrac{K(s+4)}{s(s+1)(s+2)}$ with $K \ge 0$. On which intervals of the real axis does the root locus lie? Select all that apply.
+choice*: Between $-1$ and $0$.
+choice*: Between $-4$ and $-2$.
+choice: Between $-2$ and $-1$.
+choice: To the left of $-4$.
+hint: Count the real poles and zeros to the right of a test point; the point is on the locus when the count is odd.
+solution: Between $-1$ and $0$ one pole (at $0$) lies to the right: odd, so it is on the locus. Between $-2$ and $-1$ two poles lie to the right: even, not on the locus. Between $-4$ and $-2$ three poles lie to the right: odd, on the locus. Left of $-4$ four poles and zeros lie to the right (three poles and the zero at $-4$): even, not on the locus.
+
+@practice num
+prompt: For $L(s) = \dfrac{K}{(s+2)(s+6)}$ the two real branches meet at a breakaway point on the real axis between $-6$ and $-2$. Find the gain $K$ at the breakaway point.
+answer: 4
+tol: 0.01
+check: abs((-4 + 2) * (-4 + 6))
+hint: Set $dK/ds = 0$ for $K = -(s+2)(s+6)$; by symmetry the breakaway is midway between the poles.
+hint: The breakaway is at $s = -4$; evaluate $K = |(s+2)(s+6)|$ there.
+solution: $K(s) = -(s^2 + 8s + 12)$ has $dK/ds = -(2s + 8) = 0$ at $s = -4$, on the locus. $K = -(16 - 32 + 12) = 4$. For $K > 4$ the poles are $-4 \pm j\sqrt{K - 4}$.
+
+@practice code
+prompt: The starter supplies `poly_roots(coeffs)` (roots of a polynomial, highest power first). Write `first_unstable_k(num, den, k_values)` that returns the first `k` in `k_values` (in the order given) for which the closed-loop polynomial `den + k*num` has a root with real part greater than `1e-9`, or `None` if there is no such `k`. Here `num` and `den` are coefficient lists of the open-loop transfer function $N(s)/D(s)$, highest power first, and `num` may have fewer coefficients than `den`, in which case it is aligned at the constant term (the lowest powers). For example, `first_unstable_k([1], [1, 6, 8, 0], [1, 10, 40, 47, 50, 60])` returns `50`.
+starter:
+```python
+def poly_roots(coeffs, iters=200):
+    """Roots of a polynomial (highest power first) by Durand-Kerner."""
+    a = [c / coeffs[0] for c in coeffs]
+    n = len(a) - 1
+    z = [(0.4 + 0.9j) ** k for k in range(n)]
+    for _ in range(iters):
+        for i in range(n):
+            p = a[0]
+            for c in a[1:]:
+                p = p * z[i] + c
+            q = 1
+            for j in range(n):
+                if j != i:
+                    q *= z[i] - z[j]
+            z[i] -= p / q
+    return z
+
+
+def first_unstable_k(num, den, k_values):
+    pass
+```
+tests:
+```python
+assert first_unstable_k([1], [1, 6, 8, 0], [1, 10, 40, 47, 50, 60]) == 50
+assert first_unstable_k([1], [1, 3, 2], [1, 10, 100, 1000]) is None
+assert first_unstable_k([1], [1, 3, 3, 1], [2, 7, 9, 10]) == 9
+assert first_unstable_k([1, -1], [1, 2, 0], [0.5, 1]) == 0.5
+assert first_unstable_k([1, 5], [1, 3, 2, 0], [1, 2, 5, 100]) == 5
+```
+model:
+```python
+def poly_roots(coeffs, iters=200):
+    """Roots of a polynomial (highest power first) by Durand-Kerner."""
+    a = [c / coeffs[0] for c in coeffs]
+    n = len(a) - 1
+    z = [(0.4 + 0.9j) ** k for k in range(n)]
+    for _ in range(iters):
+        for i in range(n):
+            p = a[0]
+            for c in a[1:]:
+                p = p * z[i] + c
+            q = 1
+            for j in range(n):
+                if j != i:
+                    q *= z[i] - z[j]
+            z[i] -= p / q
+    return z
+
+
+def first_unstable_k(num, den, k_values):
+    """First gain whose closed loop has a root in the right half-plane."""
+    num = [0.0] * (len(den) - len(num)) + list(num)
+    for k in k_values:
+        poly = [d + k * m for d, m in zip(den, num)]
+        if max(z.real for z in poly_roots(poly)) > 1e-9:
+            return k
+    return None
+```
+hint: Pad `num` with leading zeros so that its last coefficient lines up with the last coefficient of `den`.
+hint: Form `den + k*num` coefficient by coefficient, find the roots, and test the largest real part.
+solution: The closed-loop characteristic polynomial is $D(s) + kN(s)$, so the coefficient lists must be aligned at the constant term; a solution that pads on the right instead adds `k` to the wrong powers, which the tests with a short `num` (a zero at $s = 1$, and $s + 5$) catch. The first unstable gain in the list is returned, and `None` if the loop stays stable for every listed gain (the second test).
+
+@quiz num
+prompt: Find the breakaway point on the real axis for the root locus of $L(s) = \dfrac{K}{s(s+1)(s+3)}$. Give the value of $s$ to three decimal places.
+answer: -0.451
+tol: 0.001
+check: (-8 + sqrt(8**2 - 4 * 3 * 3)) / 6
+hint: $K(s) = -(s^3 + 4s^2 + 3s)$; set $dK/ds = 0$.
+solution: $3s^2 + 8s + 3 = 0$ gives $s = (-8 \pm \sqrt{28})/6 = -0.451$ or $-2.215$. Only $-0.451$ lies on the locus (segments $[-1, 0]$ and $(-\infty, -3]$); $-2.215$ is between $-3$ and $-1$ and is rejected.
+
+@quiz ms
+prompt: Which statements about the root locus of a loop with $n$ poles and $m$ zeros are correct? Select all that apply.
+choice*: The branches start at the open-loop poles for $K = 0$.
+choice*: $n - m$ branches go to infinity along asymptotes as $K \to \infty$.
+choice*: A real-axis point is on the locus when the number of real poles and zeros to its right is odd.
+choice: A real-axis point is on the locus when the number of real poles and zeros to its left is odd.
+choice: The magnitude condition alone decides whether a point is on the locus.
+hint: Recall the angle and magnitude conditions and rules 1 to 3.
+solution: The first three statements are the standard rules. The test uses the poles and zeros to the right, not the left. The angle condition decides membership; the magnitude condition only gives the gain at a point already on the locus.
+
+@quiz self
+prompt: For $L(s) = \dfrac{K}{s(s+4)}$, find the closed-loop poles as a function of $K$ and describe the root locus. Give the breakaway point, the gain there, and the damping ratio as a function of $K$ for $K > 4$.
+hint: The closed-loop polynomial is $s^2 + 4s + K$.
+hint: For $K > 4$ the poles are $-2 \pm j\sqrt{K - 4}$.
+solution: The characteristic equation is $s^2 + 4s + K = 0$, with roots $s = -2 \pm \sqrt{4 - K}$. For $0 \le K \le 4$ the roots are real and move from $0$ and $-4$ toward each other along the real axis; they meet at $s = -2$ when $K = 4$ (the breakaway point; also $dK/ds = -(2s + 4) = 0$ at $s = -2$). For $K > 4$ they leave as $-2 \pm j\sqrt{K - 4}$ along the vertical line $\text{Re}(s) = -2$, which is also the asymptote ($n - m = 2$, angles $\pm90^\circ$, centroid $-2$). Here $\omega_n = \sqrt{K}$ and $\zeta = 2/\sqrt{K}$, so $\zeta$ falls as $K$ rises; the loop never becomes unstable. Check: $K = 16$ gives $-2 \pm j3.46$ and $\zeta = 0.5$.
+rubric: Obtains the roots $-2 \pm \sqrt{4 - K}$ and identifies the real and complex ranges of $K$.
+rubric: Finds the breakaway at $s = -2$ with $K = 4$ (by symmetry or by $dK/ds = 0$).
+rubric: Gives $\zeta = 2/\sqrt{K}$ and the vertical asymptote at $-2$ with angles $\pm90^\circ$.

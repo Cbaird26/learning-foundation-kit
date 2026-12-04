@@ -1,0 +1,242 @@
+@lesson
+title: Systems described by difference and differential equations
+summary: Run a linear constant-coefficient difference equation in code, find its impulse and step responses and stability, solve a first-order differential equation with the Laplace transform, and simulate it numerically.
+objective: Write a difference equation from a system function and the reverse, and run it with the correct initial-rest assumption.
+objective: Find the impulse response, step response and steady-state gain of a difference equation and test its stability.
+objective: Solve a first-order differential equation with an initial condition using the unilateral Laplace transform.
+objective: Simulate a differential equation with the forward Euler method and state the step-size condition for stability.
+reading: MIT OpenCourseWare 6.003 Signals and Systems, Fall 2011: the lectures on difference and differential equations and on system functions (look up "linear constant-coefficient difference equations, feedback, poles").
+
+@article
+A digital thermostat filter updates its temperature estimate each second: the new estimate is 90 percent of the old one plus 10 percent of the new reading. An analog RC-like sensor obeys a differential equation instead. Both are described by an equation that relates the output to its own past (or its own rate of change) and the input. This lesson connects those equations to everything before it: impulse response, poles, stability and frequency response.
+
+### Difference equations
+
+A linear constant-coefficient **difference equation** is
+$$y[n] + \sum_{k=1}^{N}a_k\,y[n-k] = \sum_{k=0}^{M}b_k\,x[n-k].$$
+Solved for the newest output, $y[n] = \sum_{k=0}^{M}b_kx[n-k] - \sum_{k=1}^{N}a_ky[n-k]$: a recipe a program can run. Two assumptions matter. First, the equation alone does not define a unique system; **initial rest** does: $y[n] = 0$ for $n < 0$ when $x[n] = 0$ for $n < 0$. With initial rest the system is causal, linear and time-invariant. With nonzero initial conditions the output contains an extra part that does not depend on the input, so the zero input no longer gives zero output and the system is not linear.
+
+Taking the $z$-transform with initial rest, each delay becomes $z^{-k}$, so
+$$H(z) = \frac{b_0 + b_1z^{-1} + \cdots + b_Mz^{-M}}{1 + a_1z^{-1} + \cdots + a_Nz^{-N}}.$$
+If $N = 0$ the filter is FIR; otherwise it is **recursive** (IIR) and its impulse response is generally infinite. The poles are the roots of $z^N + a_1z^{N-1} + \cdots + a_N$. The system is stable if all poles are inside the unit circle. In the first-order case $y[n] = ay[n-1] + x[n]$, $H(z) = 1/(1 - az^{-1})$ and $h[n] = a^nu[n]$.
+
+**Steady-state gain.** If the system is stable and the input is a unit step, the output settles to $H(1) = \dfrac{\sum b_k}{1 + \sum a_k}$ (the transform evaluated at $z = 1$, that is $\Omega = 0$). For $y[n] = 0.8y[n-1] + x[n]$ this is $1/0.2 = 5$, and the step response is $5(1 - 0.8^{n+1})$.
+
+### Differential equations and the Laplace transform
+
+A first-order system obeys $\dfrac{dy}{dt} + ay = bx(t)$. The **unilateral** Laplace transform handles initial conditions: $\dfrac{dy}{dt} \leftrightarrow sY(s) - y(0^-)$. Transforming gives $(s + a)Y(s) = bX(s) + y(0^-)$, so
+$$Y(s) = \underbrace{\frac{b}{s+a}X(s)}_{\text{zero-state response}} + \underbrace{\frac{y(0^-)}{s + a}}_{\text{zero-input response}}.$$
+The transfer function is $H(s) = b/(s + a)$, with pole at $s = -a$ (stable if $a > 0$) and impulse response $be^{-at}u(t)$. A second-order system $y'' + 2\zeta\omega_ny' + \omega_n^2y = \omega_n^2x$ has poles at $s = -\zeta\omega_n \pm \omega_n\sqrt{\zeta^2 - 1}$: complex (a decaying oscillation at $\omega_n\sqrt{1-\zeta^2}$ rad/s) when the damping ratio $\zeta < 1$.
+
+### Numerical solution: forward Euler
+
+Replace the derivative by a difference over a step $\Delta$: $y(t + \Delta) \approx y(t) + \Delta\,y'(t)$. For $y' = -ay + x(t)$ this gives $y[k+1] = y[k] + \Delta(-ay[k] + x(k\Delta)) = (1 - a\Delta)y[k] + \Delta\,x(k\Delta)$, a first-order difference equation with pole $1 - a\Delta$. It is stable only if $|1 - a\Delta| < 1$, that is $\Delta < 2/a$: a step that is too large makes the simulation blow up even though the real system is stable. This is a property of the method, not of the system. Accuracy requires $\Delta$ much smaller than the time constant $1/a$.
+
+### Running a difference equation
+
+```python
+def run_difference(b, a, x):
+    """Output y for y[n] = (sum b[k] x[n-k] - sum a[k] y[n-k], k>=1) / a[0].
+
+    Initial rest: x and y are zero before n = 0. The result has len(x) samples.
+    """
+    y = []
+    for n in range(len(x)):
+        acc = 0.0
+        for k, bk in enumerate(b):
+            if n - k >= 0:
+                acc += bk * x[n - k]
+        for k in range(1, len(a)):
+            if n - k >= 0:
+                acc -= a[k] * y[n - k]
+        y.append(acc / a[0])
+    return y
+
+
+print([round(v, 3) for v in run_difference([1], [1, -0.8], [1] * 5)])
+```
+
+This prints `[1.0, 1.8, 2.44, 2.952, 3.362]`, the step response $5(1 - 0.8^{n+1})$ on its way to 5. In practice engineers use `scipy.signal.lfilter(b, a, x)`, which does the same computation, or write the loop in C on a microcontroller, where the two arrays of past values are the filter's memory.
+
+@example
+title: A second-order difference equation
+problem: A system with initial rest obeys $y[n] - 1.2y[n-1] + 0.35y[n-2] = x[n]$. Find $H(z)$, its poles, stability, the steady-state step gain and the impulse response.
+step: $H(z) = \dfrac{1}{1 - 1.2z^{-1} + 0.35z^{-2}} = \dfrac{z^2}{z^2 - 1.2z + 0.35}$. The denominator factors as $(z - 0.7)(z - 0.5)$ since $0.7 + 0.5 = 1.2$ and $0.7 \times 0.5 = 0.35$. The poles are 0.7 and 0.5.
+step: Both poles have magnitude below 1, so the causal system is stable. Triangle check: $a_1 = -1.2$, $a_2 = 0.35$: $|0.35| < 1$ and $|-1.2| < 1.35$.
+step: Steady-state gain: $H(1) = \dfrac{1}{1 - 1.2 + 0.35} = \dfrac{1}{0.15} \approx 6.667$.
+step: Impulse response: $H(z)/z = \dfrac{z}{(z - 0.7)(z - 0.5)}$ has residues $\dfrac{0.7}{0.2} = 3.5$ at 0.7 and $\dfrac{0.5}{-0.2} = -2.5$ at 0.5, so $h[n] = 3.5(0.7)^n - 2.5(0.5)^n$ for $n \ge 0$.
+step: Check by running the equation with $x = \delta$: $h[0] = 1$, $h[1] = 1.2$, $h[2] = 1.2(1.2) - 0.35 = 1.09$. The formula gives $3.5 - 2.5 = 1$, $2.45 - 1.25 = 1.2$ and $1.715 - 0.625 = 1.09$. Also $\sum h = 3.5/0.3 - 2.5/0.5 = 11.667 - 5 = 6.667$, equal to $H(1)$.
+answer: Poles 0.7 and 0.5 (stable); steady-state step gain $1/0.15 \approx 6.667$; $h[n] = 3.5(0.7)^n - 2.5(0.5)^n$ for $n \ge 0$.
+
+@example
+title: A first-order differential equation with an initial condition
+problem: Solve $\dfrac{dy}{dt} + 4y = 2x(t)$ for $x(t) = u(t)$ and $y(0^-) = 1$. Then say for which step sizes forward Euler is stable.
+step: Take the unilateral Laplace transform: $sY - 1 + 4Y = 2/s$, so $Y(s) = \dfrac{2}{s(s+4)} + \dfrac{1}{s+4}$.
+step: Partial fractions: $\dfrac{2}{s(s+4)} = \dfrac{0.5}{s} - \dfrac{0.5}{s+4}$. Therefore $Y(s) = \dfrac{0.5}{s} + \dfrac{0.5}{s+4}$.
+step: Invert: $y(t) = 0.5 + 0.5e^{-4t}$ for $t \ge 0$. Check: $y(0) = 1$ matches the initial condition, and $y' + 4y$ at $t = 0$ is $-2 + 4 = 2 = 2x(0^+)$. As $t \to \infty$, $y \to 0.5 = H(0)$ with $H(s) = 2/(s + 4)$.
+step: Forward Euler has pole $1 - a\Delta = 1 - 4\Delta$, and $|1 - 4\Delta| < 1$ requires $0 < \Delta < 0.5\ \text{s}$. A step $\Delta = 0.1\ \text{s}$ has pole 0.6 (stable but crude, compared with the time constant 0.25 s).
+answer: $y(t) = 0.5 + 0.5e^{-4t}$ for $t \ge 0$; forward Euler is stable for $\Delta < 0.5\ \text{s}$.
+
+@mistakes
+- Running a difference equation from nonzero starting values and calling the result "the impulse response": the impulse response assumes initial rest.
+- Judging stability from the coefficients' signs or sizes instead of the poles: $y[n] = 1.1y[n-1] + x[n]$ has a pole at 1.1 and is unstable, and $y[n] = -0.9y[n-1] + x[n]$ is stable.
+- Using the steady-state gain formula for an unstable system: $H(1)$ is only the settling value when all poles are inside the unit circle (with $1 + \sum a_k = 0$ there is no settling at all).
+- Choosing an Euler step by accuracy alone: a step larger than $2/a$ makes the simulation of $y' = -ay + x$ grow without bound.
+
+@practice num
+prompt: The system $y[n] = 0.75y[n-1] + 2x[n]$ (initial rest) receives a unit step $x[n] = u[n]$. What value does $y[n]$ approach as $n \to \infty$?
+answer: 8
+check: 2 / (1 - 0.75)
+hint: In steady state $y[n] = y[n-1] = y_\infty$ and $x[n] = 1$.
+solution: Setting $y_\infty = 0.75y_\infty + 2$ gives $y_\infty = 2/0.25 = 8$. This equals $H(1) = 2/(1 - 0.75)$, valid because the pole at 0.75 is inside the unit circle.
+
+@practice num
+prompt: A system obeys $\dfrac{dy}{dt} + 5y = x(t)$ with $y(0^-) = 0$ and input $x(t) = u(t)$. Find $y(0.4)$ (with $t$ in seconds), to four decimal places.
+answer: 0.1729
+tol: 0.0001
+check: (1 - math.exp(-5 * 0.4)) / 5
+hint: The step response of $H(s) = 1/(s + 5)$ is $\dfrac{1 - e^{-5t}}{5}$.
+solution: $Y(s) = \dfrac{1}{s(s+5)} = \dfrac{0.2}{s} - \dfrac{0.2}{s+5}$, so $y(t) = 0.2(1 - e^{-5t})$. At $t = 0.4$, $y = 0.2(1 - e^{-2}) = 0.2(0.8647) = 0.1729$.
+
+@practice mc
+prompt: The differential equation $y' = -10y + x(t)$ is simulated with forward Euler, $y[k+1] = (1 - 10\Delta)y[k] + \Delta x[k]$. Which step size $\Delta$ gives a stable simulation?
+choice*: $\Delta = 0.05\ \text{s}$
+choice: $\Delta = 0.25\ \text{s}$
+choice: $\Delta = 0.2\ \text{s}$
+choice: $\Delta = 0.5\ \text{s}$
+hint: The simulation's pole is $1 - 10\Delta$; it must be inside the unit circle.
+solution: $|1 - 10\Delta| < 1$ requires $0 < \Delta < 0.2$. For $\Delta = 0.05$ the pole is 0.5. For $\Delta = 0.2$ the pole is $-1$ (an undamped alternation), and for 0.25 and 0.5 the poles are $-1.5$ and $-4$, which grow.
+
+@practice code
+prompt: Write `euler_response(a, x, dt, steps)` that simulates $\dfrac{dy}{dt} = -ay + x(t)$ with $y(0) = 0$ by forward Euler: $y_{k+1} = y_k + \Delta(-ay_k + x(k\Delta))$, where `x` is a Python function of time `t` (seconds), `a` is in 1/s and `dt` is $\Delta$ in seconds. Return the list of the `steps + 1` values $y_0, \ldots, y_{\text{steps}}$. For example, `euler_response(1, lambda t: 1.0, 0.5, 2)` returns `[0.0, 0.5, 0.75]`.
+starter:
+```python
+def euler_response(a, x, dt, steps):
+    pass
+```
+tests:
+```python
+import math
+
+assert euler_response(1, lambda t: 1.0, 0.5, 2) == [0.0, 0.5, 0.75]
+y = euler_response(3, lambda t: 1.0, 0.001, 1000)
+assert len(y) == 1001
+assert abs(y[-1] - (1 - math.exp(-3)) / 3) < 2e-3
+y = euler_response(2, lambda t: math.sin(t), 0.01, 300)
+exact = (2 * math.sin(3.0) - math.cos(3.0) + math.exp(-6.0)) / 5
+assert abs(y[-1] - exact) < 0.01
+y = euler_response(10, lambda t: 1.0, 0.3, 10)
+assert abs(y[-1]) > 10
+assert euler_response(4, lambda t: 5.0, 0.1, 0) == [0.0]
+```
+model:
+```python
+def euler_response(a, x, dt, steps):
+    """Forward Euler for y' = -a y + x(t), starting from y(0) = 0."""
+    y = [0.0]
+    for k in range(steps):
+        t = k * dt
+        y.append(y[-1] + dt * (-a * y[-1] + x(t)))
+    return y
+```
+hint: Each new value is the old value plus `dt` times the derivative $-ay + x(t)$ evaluated at the old time.
+solution: Forward Euler uses the slope at the start of each interval. The first test is exact arithmetic ($0 \to 0.5 \to 0.75$). The sine test compares with the exact solution $\frac{2\sin t - \cos t + e^{-2t}}{5}$ at $t = 3$. The last long test uses $\Delta = 0.3 > 2/a = 0.2$, so the simulated output oscillates with growing amplitude even though the true system is stable. Evaluating `x` at `t + dt` instead of `t` gives a slightly different (backward-looking input) method and misses the first test.
+
+@practice code
+prompt: Write `steady_gain(b, a)` for the difference equation with coefficient lists `b` and `a` ($a_0 = 1$ is the first entry of `a`, so `a = [1, a1, a2, ...]`) that returns the steady-state gain $H(1) = \sum b_k/\sum a_k$ for a unit-step input. If $\sum a_k = 0$ (a pole at $z = 1$), raise `ValueError`. For example, `steady_gain([1], [1, -0.8])` returns `5.0`.
+starter:
+```python
+def steady_gain(b, a):
+    pass
+```
+tests:
+```python
+def run(b, a, x):
+    y = []
+    for n in range(len(x)):
+        v = sum(b[k] * x[n - k] for k in range(len(b)) if n - k >= 0)
+        v -= sum(a[k] * y[n - k] for k in range(1, len(a)) if n - k >= 0)
+        y.append(v / a[0])
+    return y
+
+
+assert abs(steady_gain([1], [1, -0.8]) - 5.0) < 1e-12
+assert abs(steady_gain([2, 1], [1, -0.5, 0.1]) - 3 / 0.6) < 1e-12
+b, a = [0.5, 0.3, 0.2], [1, -1.1, 0.4]
+y = run(b, a, [1.0] * 200)
+assert abs(steady_gain(b, a) - y[-1]) < 1e-6
+assert abs(steady_gain([1, -1], [1, -0.9]) - 0.0) < 1e-12
+assert raises(ValueError, steady_gain, [1], [1, -1])
+```
+model:
+```python
+def steady_gain(b, a):
+    """Unit-step steady-state gain H(1) of a difference equation."""
+    den = sum(a)
+    if abs(den) < 1e-12:
+        raise ValueError("pole at z = 1: no steady state")
+    return sum(b) / den
+```
+hint: Set $z = 1$ in $H(z)$: every $z^{-k}$ becomes 1, so each coefficient list is simply summed.
+solution: At $z = 1$ the numerator is $\sum b_k$ and the denominator $\sum a_k$ (including $a_0 = 1$). The test with $b = [1, -1]$ is a differencer: it removes the constant part of a step, so the gain is 0. A pole at $z = 1$ (the accumulator) never settles, hence the error. Dividing by $\sum_{k\ge1}a_k$ without the leading 1 is the typical slip.
+
+@quiz code
+prompt: A second-order system $y'' + 2\zeta\omega_ny' + \omega_n^2y = \omega_n^2x$ has poles $p = -\zeta\omega_n \pm \omega_n\sqrt{\zeta^2 - 1}$. Write `second_order_poles(zeta, wn)` that returns the tuple `(p1, p2)` of these two poles as complex numbers, with `p1` using the plus sign and `p2` the minus sign, computing the square root of $\zeta^2 - 1$ as `math.sqrt(zeta * zeta - 1)` when it is nonnegative and as `1j * math.sqrt(1 - zeta * zeta)` otherwise. The damping ratio `zeta` is nonnegative and `wn` is in rad/s. For example, `second_order_poles(1, 10)` returns `(-10, -10)` as complex numbers.
+starter:
+```python
+def second_order_poles(zeta, wn):
+    pass
+```
+tests:
+```python
+p1, p2 = second_order_poles(0.5, 10)
+assert abs(p1 - complex(-5, 8.660254037844386)) < 1e-9
+assert abs(p2 - complex(-5, -8.660254037844386)) < 1e-9
+p1, p2 = second_order_poles(1, 10)
+assert abs(p1 + 10) < 1e-9 and abs(p2 + 10) < 1e-9
+p1, p2 = second_order_poles(2, 5)
+assert abs(p1 - (-5 * (2 - 3 ** 0.5))) < 1e-9
+assert abs(p2 - (-5 * (2 + 3 ** 0.5))) < 1e-9
+p1, p2 = second_order_poles(0, 3)
+assert abs(p1 - 3j) < 1e-9 and abs(p2 + 3j) < 1e-9
+```
+model:
+```python
+import math
+
+
+def second_order_poles(zeta, wn):
+    """Poles of s^2 + 2 zeta wn s + wn^2 = 0."""
+    d = zeta * zeta - 1
+    root = complex(math.sqrt(d), 0) if d >= 0 else 1j * math.sqrt(-d)
+    p1 = complex(-zeta * wn, 0) + wn * root
+    p2 = complex(-zeta * wn, 0) - wn * root
+    return p1, p2
+```
+hint: Use the quadratic formula on $s^2 + 2\zeta\omega_ns + \omega_n^2$; the square root of a negative number is imaginary.
+solution: The roots are $-\zeta\omega_n \pm \omega_n\sqrt{\zeta^2 - 1}$. For $\zeta < 1$ the root is imaginary and the poles are a complex pair with real part $-\zeta\omega_n$ (decay rate) and imaginary part $\pm\omega_n\sqrt{1 - \zeta^2}$ (oscillation). At $\zeta = 1$ the poles coincide, and for $\zeta = 0$ they are on the imaginary axis, so the system oscillates without decay (not BIBO stable).
+
+@quiz ms
+prompt: Which statements about difference and differential equations are true? Select all that apply.
+choice*: A difference equation with initial rest describes a causal LTI system.
+choice*: Forward Euler applied to $y' = -ay + x$ with $a > 0$ can be unstable if the step is too large, even though the differential equation is stable.
+choice*: The zero-input response of a first-order system depends on the initial condition, not on the input.
+choice: A difference equation run from nonzero initial conditions is still a linear system in the input alone, because the equation is linear.
+hint: Ask what the output is when the input is zero, and compare the Euler pole $1 - a\Delta$ with the unit circle.
+solution: Initial rest makes the system causal, linear and time-invariant. The Euler pole $1 - a\Delta$ leaves the unit circle for $\Delta > 2/a$. The zero-input response is $y(0^-)/(s + a)$ in the transform domain. With nonzero initial conditions, the zero input gives a nonzero output, so superposition fails.
+
+@quiz text
+prompt: What does this program print?
+```python
+x = [1, 1, 0]
+y = []
+for n in range(3):
+    prev_x = x[n - 1] if n >= 1 else 0
+    prev_y = y[n - 1] if n >= 1 else 0
+    y.append(x[n] - prev_x + 0.5 * prev_y)
+print(y)
+```
+answer: [1.0, 0.5, -0.75]
+check: run("x = [1, 1, 0]\ny = []\nfor n in range(3):\n    prev_x = x[n - 1] if n >= 1 else 0\n    prev_y = y[n - 1] if n >= 1 else 0\n    y.append(x[n] - prev_x + 0.5 * prev_y)\nprint(y)")
+hint: The equation is $y[n] = x[n] - x[n-1] + 0.5y[n-1]$ with initial rest.
+solution: $y[0] = 1 - 0 + 0 = 1.0$; $y[1] = 1 - 1 + 0.5(1.0) = 0.5$; $y[2] = 0 - 1 + 0.5(0.5) = -0.75$. The first term is a float because `0.5 * 0` is `0.0`.

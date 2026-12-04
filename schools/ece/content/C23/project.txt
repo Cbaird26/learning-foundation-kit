@@ -1,0 +1,103 @@
+@project
+title: Control design study of a DC motor position servo
+overview: Model a DC motor position system with stated parameters, design a PID controller and a lead compensator to stated specifications with root-locus and frequency-response methods, simulate the closed loop in plain Python, check the margins, implement a discrete-time version and write a design report. The work is done by calculation and simulation only.
+goal: Derive the motor's transfer function and a reduced model, and state the assumptions behind each.
+goal: Design and compare a PID controller and a lead compensator against numerical specifications, with the margins of each design computed by a frequency sweep you write.
+goal: Simulate the loop with the full motor equations and a numerical integrator, including the voltage limit, and discretize the final controller.
+goal: Communicate a design as an engineering report that checks every claim by a second method.
+step: Model. From the motor equations in the material, derive $\Theta(s)/V(s) = K_t/\big(s[(Ls+R)(Js+b)+K_tK_e]\big)$, compute its poles, and compute the reduced model $K/(s(\tau s+1))$ with $L \to 0$. State when the reduction is valid and compare the two models' step responses.
+step: Specifications. The closed loop (unity feedback on the shaft angle $\theta$, a command of $r$ radians, the plant input limited to $\pm12\ \text{V}$) must have at most 5 percent overshoot to a 1 rad step, a 2 percent settling time of at most 0.15 s, a ramp-tracking error of at most $0.2\ \text{rad}$ for a command $r(t) = 10t\ \text{rad}$ (with $t$ in seconds), and a peak command voltage of at most $12\ \text{V}$ for the 1 rad step. Show that a pure proportional gain cannot meet the overshoot and the ramp error together (use the reduced model, then check with the full model).
+step: PID. Design a PID controller (or PD with justification) with root-locus methods on the reduced model, and with a Ziegler–Nichols-based starting point computed from the ultimate gain you find by Routh; detune it. Give the gains, the closed-loop poles and the predicted specifications. Write a frequency sweep in plain Python that returns the gain and phase margins of $L(j\omega)$ for the full third-order plant.
+step: Lead–lag. Design a lead compensator by the Bode procedure of lesson 10 (state your phase allowance), check the margins of the full loop with your sweep, and state whether a lag section is needed for the ramp-error specification.
+step: Simulation. Simulate both designs with the full motor equations (three states) using a fourth-order Runge–Kutta integrator written without libraries, with the controller output clamped to $\pm12\ \text{V}$ and with anti-windup for the PID. Measure overshoot, settling time, peak voltage and ramp error, and compare with your predictions.
+step: Digital version. Choose a sample period from the closed-loop bandwidth and your delay-margin estimate, discretize the chosen controller with the Tustin transformation, write the difference equations, and simulate the sampled loop with a zero-order hold on the voltage. Report how the specifications and the phase margin change and find the largest sample period you consider acceptable.
+step: Report. Write a design report of at most five pages: model and assumptions, specifications, the two designs with calculations, simulation results in tables, margins, the digital implementation, and a discussion of what the model leaves out (friction nonlinearity, sensor noise, quantization, saturation) and what you would test on hardware.
+deliverable: A design report with calculations, tables of simulated specifications, and a statement for each design of whether each specification is met.
+deliverable: Your Python source: the RK4 simulator, the margin sweep and the discrete controller, with a short description of how to run it.
+deliverable: A one-page table comparing the PID, the lead compensator and the digital version against every specification.
+rubric: Model and reduction are derived correctly, with the assumptions stated and a check of the reduced model against the full one.
+rubric: The designs follow the course methods (root locus or Bode with stated allowances), and the margins are computed by a sweep you wrote, not read from a library.
+rubric: Simulations use a hand-written integrator with the voltage limit, and the measured specifications are compared honestly with the predictions, including any that fail.
+rubric: The digital controller is derived by the Tustin transformation with correct difference equations, and the effect of sampling on the margins and the specifications is quantified.
+rubric: The report is clear and checks each key result by a second method (a limiting case, a sweep against a formula, a simulation).
+safety: This project is done by calculation and simulation only. If you later build a hardware version, use a small motor driven from batteries or a current-limited plug-in DC supply of 12 volts or less with a fuse or a current-limited bench supply, keep fingers and hair away from the shaft, and wear eye protection; never connect it to mains power.
+material: **Motor parameters** (SI units, illustrative values): armature resistance $R = 1.0\ \Omega$, inductance $L = 1.0\ \text{mH}$, torque and back-EMF constants $K_t = K_e = 0.05\ \text{V·s/rad}$, rotor inertia $J = 5\times10^{-5}\ \text{kg·m}^2$, viscous friction $b = 10^{-5}\ \text{N·m·s/rad}$, voltage limit $\pm12\ \text{V}$. Equations: $L\,di/dt + Ri + K_e\omega = v$ and $J\,d\omega/dt + b\omega = K_t i - T_L$, with $\dot\theta = \omega$.
+material: **Checkpoints** for your model (check your own work against these): the denominator of $\Theta/V$ is $L J s^3 + (Lb + RJ)s^2 + (Rb + K_tK_e)s$ with coefficients $5\times10^{-8}$, $5.001\times10^{-5}$ and $2.51\times10^{-3}$; its poles are $0$, $-53.0$ and $-947\ \text{s}^{-1}$; the reduced model has $K = 19.92\ \text{rad/s per V}$ and $\tau = 19.9\ \text{ms}$; with a constant $12\ \text{V}$ the open-loop speed settles at $239\ \text{rad/s}$.
+material: **Starter code** for the simulator (plain Python, state $x = [i, \omega, \theta]$):
+```python
+R, L, KT, KE, J, B = 1.0, 1e-3, 0.05, 0.05, 5e-5, 1e-5
+
+
+def motor_deriv(x, v, tl=0.0):
+    """x = [i (A), w (rad/s), theta (rad)]; v in volts; tl load torque N*m."""
+    i, w, th = x
+    return [(v - R * i - KE * w) / L, (KT * i - B * w - tl) / J, w]
+
+
+def rk4_step(x, v, dt, tl=0.0):
+    k1 = motor_deriv(x, v, tl)
+    k2 = motor_deriv([a + dt / 2 * b for a, b in zip(x, k1)], v, tl)
+    k3 = motor_deriv([a + dt / 2 * b for a, b in zip(x, k2)], v, tl)
+    k4 = motor_deriv([a + dt * b for a, b in zip(x, k3)], v, tl)
+    return [a + dt / 6 * (p + 2 * q + 2 * r + s)
+            for a, p, q, r, s in zip(x, k1, k2, k3, k4)]
+
+
+x = [0.0, 0.0, 0.0]
+for _ in range(20000):                 # 0.2 s at dt = 10 microseconds
+    x = rk4_step(x, 12.0, 1e-5)
+print(round(x[1], 1), round(x[0], 3))   # prints 239.0 0.048
+```
+material: **Libraries and from-scratch work.** You may use NumPy, SciPy and Matplotlib for plots and for cross-checks (for example, `numpy.roots`, `scipy.signal`). The integrator, the margin sweep, the Routh test for the ultimate gain and the discrete controller must be written without libraries, and each must be checked against a library or a hand calculation.
+tutor: How do I decide how large a phase allowance to use in my lead design, and how do I check the answer without trusting the formulas alone?
+tutor: My simulated overshoot is larger than my second-order prediction. Which assumption of the reduced model could be responsible, and how can I test it?
+tutor: When I discretize my controller, which sample period starts to cost me the phase margin, and how can I estimate it before simulating?
+
+@review
+## Week 13 review: control systems
+
+**Week by week.**
+
+1. *Feedback and models.* Open loop versus closed loop; feedback divides disturbance effects by $1 + L$. Models are LTI, lumped and linearized about an operating point. RLC, mass–spring–damper and DC-motor plants: $\omega_n$, $\zeta$, time constants.
+2. *Transfer functions.* $G(s) = Y/U$ with zero initial conditions; poles, zeros, DC gain. Series $G_1G_2$, parallel $G_1 + G_2$, negative feedback $G/(1 + GH)$; reduce inner loops first.
+3. *Time response.* First order: $63.2\%$ at $\tau$, $t_s \approx 4\tau$. Second order: $\%OS = 100e^{-\zeta\pi/\sqrt{1-\zeta^2}}$ (exact), $t_p = \pi/\omega_d$ (exact), $t_s \approx 4/(\zeta\omega_n)$ and the rise-time fit (approximations), valid only for two poles and no zeros.
+4. *Stability.* Poles in the open left half-plane. Routh array: sign changes in the first column count right-half-plane roots; $\epsilon$ for a lone zero; auxiliary polynomial for a zero row.
+5. *Steady-state error.* Final value theorem needs a stable loop. Type $N$ is the number of integrators; $K_p$, $K_v$, $K_a$; errors $1/(1+K_p)$, $1/K_v$, $1/K_a$.
+6. *Root locus.* Angle and magnitude conditions; real-axis rule (odd count to the right); asymptotes and centroid; breakaway from $dK/ds = 0$ (only on the locus); crossings by Routh.
+7. *PID.* $K_p$, $K_i = K_p/T_i$, $K_d = K_pT_d$; Ziegler–Nichols $0.6K_u$, $P_u/2$, $P_u/8$ then detune; derivative filter and anti-windup.
+8. *Bode and margins.* $20\log_{10}|L|$; $\text{PM} = 180^\circ + \angle L(j\omega_{gc})$; $\text{GM} = -20\log_{10}|L(j\omega_{180})|$; $\text{PM} \approx 100\zeta$ degrees is an approximation.
+9. *Nyquist.* Clockwise encirclements $N$ of $-1$, $Z = N + P$; mirror image for negative frequencies; indentation at integrators.
+10. *Lead and lag.* Lead $a = (1 + \sin\varphi)/(1 - \sin\varphi)$, $\omega_m = 1/(T\sqrt{a})$; lag raises low-frequency gain, zero a decade below crossover; verify by computing the margins.
+11. *State space.* $W_c = [B\ AB\ \cdots]$ full rank; $K = e_n^TW_c^{-1}\phi(A)$; $u = -K\mathbf{x} + Nr$.
+12. *Digital control.* Alias $|f - nf_s|$; ZOH pole $e^{-T/\tau}$; Tustin $s \to \frac{2}{T}\frac{z-1}{z+1}$; stable if $|z| < 1$; sampling lowers the stable gain.
+
+**Self-check.** Can you reduce a two-loop diagram? Build a Routh array with a gain in it? Compute an error constant and check stability first? Sketch a locus from its rules? Compute margins from a sweep? Count encirclements with $P > 0$? Place poles by hand and by Ackermann? Discretize with Tustin?
+
+**Common errors.** Applying the final value theorem to an unstable loop; using $\omega_n$ in $t_p$; $10\log_{10}$ for a voltage ratio; mixing $\omega$ and $f$; reading the phase margin where the phase is $-180^\circ$; sign of $\epsilon$ and counting sign changes in the wrong column; taking every root of $dK/ds = 0$ as a breakaway point; confusing clockwise and counterclockwise; forgetting the allowance in a lead design; using the $s$-plane test in the $z$-plane.
+
+@exam num
+prompt: A unity-feedback loop has $L(s) = \dfrac{K}{s(s+3)(s+9)}$. Find the largest $K$ for which the closed loop is stable.
+answer: 324
+tol: 0.01
+check: (3 + 9) * (3 * 9)
+hint: The characteristic polynomial is $s^3 + 12s^2 + 27s + K$.
+hint: For a cubic $s^3 + a_2s^2 + a_1s + a_0$, stability needs $a_2a_1 > a_0 > 0$.
+solution: $s(s+3)(s+9) + K = s^3 + 12s^2 + 27s + K$. The Routh $s^1$ entry is $(12 \cdot 27 - K)/12$, positive for $K < 324$. At $K = 324$ the loop oscillates at $\sqrt{27} = 5.20\ \text{rad/s}$, so the same value is the gain at which the root locus crosses the imaginary axis and at which the Nyquist plot passes through $-1$.
+
+@exam tuple
+prompt: A unity-feedback loop has $L(s) = \dfrac{324}{s(s + 14.4)}$. Find the ordered pair (percent overshoot of the closed-loop unit-step response, steady-state error to a unit ramp). Give the overshoot in percent and the ramp error as a decimal, like `(12.3, 0.456)`.
+answer: (25.4, 0.0444)
+tol: 1%
+check: (100 * exp(-0.4 * pi / sqrt(1 - 0.4**2)), 14.4 / 324)
+hint: The closed loop is $324/(s^2 + 14.4s + 324)$; find $\omega_n$ and $\zeta$.
+hint: $K_v = \lim sL(s) = 324/14.4$, and the ramp error is $1/K_v$.
+solution: $\omega_n = \sqrt{324} = 18\ \text{rad/s}$ and $2\zeta\omega_n = 14.4$, so $\zeta = 0.4$ and the overshoot is $100e^{-0.4\pi/\sqrt{0.84}} = 25.4$ percent. The loop is type 1 with $K_v = 324/14.4 = 22.5\ \text{s}^{-1}$, so the unit-ramp error is $1/22.5 = 0.0444$. The closed loop is stable, so the final value theorem applies; the overshoot and the ramp error pull in opposite directions as $K$ changes, which is the trade-off of lessons 5 and 10.
+
+@exam self
+prompt: A plant has the state-space model $A = \begin{bmatrix}0 & 1\\ 0 & -4\end{bmatrix}$ and $B = \begin{bmatrix}0\\ 8\end{bmatrix}$ (position and velocity states). (a) Show that it is controllable. (b) Find the state-feedback gain $K$ that places the closed-loop poles at $-5 \pm j5\ \text{s}^{-1}$ and give the overshoot to be expected if the closed loop has no zeros. (c) If the controller is implemented digitally at $T = 0.01\ \text{s}$ with a zero-order hold, where do the corresponding $z$-plane poles lie, and is the sampled loop stable?
+hint: For (b), match $s^2 + (4 + 8k_2)s + 8k_1$ to $(s+5)^2 + 25$.
+hint: For (c) use $z = e^{sT}$ for each pole and compare the magnitude with 1.
+solution: (a) $AB = [8\ \ -32]^T$, so $W_c = \begin{bmatrix}0 & 8\\ 8 & -32\end{bmatrix}$ has determinant $-64 \ne 0$: controllable. (b) $A - BK = \begin{bmatrix}0 & 1\\ -8k_1 & -4 - 8k_2\end{bmatrix}$ has the characteristic polynomial $s^2 + (4 + 8k_2)s + 8k_1$. The desired polynomial is $s^2 + 10s + 50$, so $4 + 8k_2 = 10$ gives $k_2 = 0.75$ and $8k_1 = 50$ gives $k_1 = 6.25$, i.e. $K = [6.25\ \ 0.75]$. With $\omega_n = \sqrt{50} = 7.07\ \text{rad/s}$ and $\zeta = 10/(2\sqrt{50}) = 0.707$, the overshoot of a two-pole, no-zero response is $100e^{-\zeta\pi/\sqrt{1-\zeta^2}} = 4.3$ percent. (c) The ZOH images of the closed-loop poles are $z = e^{(-5 \pm j5)(0.01)} = e^{-0.05}e^{\pm j0.05}$, magnitude $e^{-0.05} = 0.951$ and angle $\pm0.05\ \text{rad} = \pm2.86^\circ$. Both are inside the unit circle, so the sampled response of the exact discretization is stable and looks like the continuous one at the sample instants (a controller implemented by the hold at this fast a rate also keeps a small delay of about $T/2 = 5\ \text{ms}$ that slightly reduces the margin).
+rubric: Computes $W_c$ and shows it has full rank (part a).
+rubric: Matches coefficients to obtain $K = [6.25\ \ 0.75]$ and gives about $4.3$ percent overshoot (part b).
+rubric: Maps the poles with $z = e^{sT}$, finds magnitude $0.951$ inside the unit circle, and concludes stability, mentioning the delay of the hold (part c).

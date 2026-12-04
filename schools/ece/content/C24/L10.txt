@@ -1,0 +1,183 @@
+@lesson
+title: Detection, matched filters and bit error rates
+summary: Derive the matched filter, compute BPSK, QPSK, FSK and QAM bit error rates from $E_b/N_0$ with the Q function, and simulate a BPSK link in Python.
+objective: Show that the matched filter maximizes the output SNR to $2E/N_0$ for white noise.
+objective: Compute the BPSK and QPSK bit error rate $Q\big(\sqrt{2E_b/N_0}\big)$ and invert it to find a required $E_b/N_0$.
+objective: Compare the error rates of coherent BPSK, orthogonal FSK and 16-QAM at equal $E_b/N_0$.
+objective: Simulate bit errors with supplied noise draws and compare them with theory.
+reading: MIT OpenCourseWare 6.02 (Fall 2012): the material on noise, bit error rate and decoding; look up "matched filter", "bit error rate" and "Q function" in a communication-systems text.
+
+@article
+A telecommunications engineer's first question about a digital link is "what is the bit error rate at this $E_b/N_0$?" The answer comes from a short chain of reasoning: the receiver correlates the noisy waveform with the known pulse, compares the result with a threshold, and the noise decides how often that comparison is wrong.
+
+### The matched filter
+
+Suppose the received signal is $r(t) = s(t) + n(t)$ on $0 \le t \le T$, with $s(t)$ a known pulse of energy $E = \int_0^T s^2\,dt$ and $n(t)$ white Gaussian noise with two-sided PSD $N_0/2$. Pass $r$ through a filter with impulse response $h(t)$ and sample at $t = T$. The signal part is $\int s(\tau)h(T-\tau)\,d\tau$ and the noise has variance $\dfrac{N_0}{2}\int h^2\,dt$. By the Cauchy–Schwarz inequality,
+$$\text{SNR} = \frac{\left(\int s(\tau)h(T-\tau)\,d\tau\right)^2}{\dfrac{N_0}{2}\int h^2\,dt} \le \frac{\int s^2\,dt\int h^2\,dt}{\dfrac{N_0}{2}\int h^2\,dt} = \frac{2E}{N_0},$$
+with equality when $h(t) = s(T - t)$ (up to a constant). That is the **matched filter**: the time-reversed pulse. Sampling its output at $t = T$ equals correlating the received signal with $s(t)$, so the peak SNR is $2E/N_0$, depending on the pulse's energy and not its shape. This assumes white Gaussian noise and a known pulse and timing.
+
+### BPSK in AWGN
+
+For BPSK, the correlator output is $r = \pm\sqrt{E_b} + n$, with $n$ Gaussian with zero mean and variance $\sigma^2 = N_0/2$. The decision threshold is zero. An error occurs when a sent $+\sqrt{E_b}$ gives $r < 0$:
+$$P_b = P\!\left(n < -\sqrt{E_b}\right) = Q\!\left(\frac{\sqrt{E_b}}{\sqrt{N_0/2}}\right) = Q\!\left(\sqrt{\frac{2E_b}{N_0}}\right),\qquad Q(x) = \tfrac12\operatorname{erfc}\!\left(\frac{x}{\sqrt2}\right).$$
+QPSK is two BPSK signals in quadrature, each with energy $E_b$ per bit, so with Gray coding its bit error rate is the same, $P_b = Q\big(\sqrt{2E_b/N_0}\big)$, while its symbol error probability is $P_s = 1 - (1-p)^2 \approx 2p$ with $p = Q\big(\sqrt{2E_b/N_0}\big)$.
+
+Other results, all with $E_b/N_0$ as a ratio (not in dB):
+
+| scheme | $P_b$ |
+|---|---|
+| coherent BPSK, QPSK | $Q\big(\sqrt{2E_b/N_0}\big)$ |
+| coherent orthogonal binary FSK | $Q\big(\sqrt{E_b/N_0}\big)$ |
+| noncoherent orthogonal binary FSK | $\tfrac12 e^{-E_b/(2N_0)}$ |
+| 16-QAM, Gray, high-SNR approximation | $\tfrac34 Q\big(\sqrt{0.8\,E_b/N_0}\big)$ |
+
+Orthogonal FSK needs $3\ \text{dB}$ more $E_b/N_0$ than BPSK for the same error rate: its tones are less far apart in signal space.
+
+### Python
+
+```python
+import math
+
+
+def q_func(x):
+    """Gaussian tail probability Q(x)."""
+    return 0.5 * math.erfc(x / math.sqrt(2))
+
+
+def bpsk_ber(ebn0_db):
+    return q_func(math.sqrt(2 * 10 ** (ebn0_db / 10)))
+
+
+print(f"{bpsk_ber(8):.3e}")
+```
+
+This prints `1.909e-04`. To check it by simulation, send $\pm1$ (so $E_b = 1$), add Gaussian noise of standard deviation $\sqrt{N_0/2} = \sqrt{1/(2E_b/N_0)}$, and count wrong signs. In a Monte Carlo run you need on the order of $100/P_b$ bits to see about 100 errors, which gives an estimate good to roughly 10 percent.
+
+@example
+title: BPSK error rate from $E_b/N_0$ in decibels
+problem: A coherent BPSK receiver operates at $E_b/N_0 = 8\ \text{dB}$. Find the bit error rate and the expected number of errors in $10^6$ bits.
+step: Convert to a ratio: $E_b/N_0 = 10^{0.8} = 6.310$.
+step: Argument: $\sqrt{2E_b/N_0} = \sqrt{12.62} = 3.552$.
+step: $P_b = Q(3.552) = \tfrac12\operatorname{erfc}(3.552/\sqrt2) = 1.91\times10^{-4}$.
+step: Expected errors in $10^6$ bits: $191$.
+answer: $P_b \approx 1.91\times10^{-4}$, about 191 errors per million bits.
+
+@example
+title: Required $E_b/N_0$ for a target error rate
+problem: Find the $E_b/N_0$ (in decibels) that coherent BPSK needs for $P_b = 10^{-5}$, and the $E_b/N_0$ that 16-QAM needs using $P_b \approx \tfrac34Q\big(\sqrt{0.8E_b/N_0}\big)$.
+step: BPSK: $Q(x) = 10^{-5}$ gives $x = 4.265$.
+step: $E_b/N_0 = x^2/2 = 9.095$, which is $10\log_{10}(9.095) = 9.59\ \text{dB}$.
+step: 16-QAM: $\tfrac34 Q(y) = 10^{-5}$ means $Q(y) = 1.333\times10^{-5}$, so $y = 4.20$ and $0.8E_b/N_0 = y^2$, so $E_b/N_0 \approx 22.05$.
+step: In decibels: $10\log_{10}(22.05) = 13.43\ \text{dB}$, which is $3.85\ \text{dB}$ more than BPSK.
+step: The approximation is valid at high SNR, where errors to nearest neighbors dominate.
+answer: BPSK: $9.59\ \text{dB}$; 16-QAM: about $13.4\ \text{dB}$, about $3.8\ \text{dB}$ more.
+
+@mistakes
+- Using $E_b/N_0$ in decibels inside the formulas: convert to a ratio first, $10^{(\text{dB})/10}$.
+- Using the noise variance $N_0$ instead of $N_0/2$ in the decision statistic: that moves BPSK by $3\ \text{dB}$.
+- Thinking QPSK is worse than BPSK at the same $E_b/N_0$: with Gray coding, the bit error rates are equal; QPSK just uses half the bandwidth.
+- Confusing symbol error probability and bit error rate for QPSK: $P_s \approx 2P_b$.
+
+@practice num
+prompt: A coherent BPSK receiver operates at $E_b/N_0 = 6\ \text{dB}$. What is its bit error rate? Type it in scientific notation like `2.4e-3`.
+answer: 2.39e-3
+tol: 1%
+check: 0.5 * math.erfc(sqrt(2 * 10 ** 0.6) / sqrt(2))
+hint: Convert $6\ \text{dB}$ to the ratio $10^{0.6}$, then use $Q\big(\sqrt{2E_b/N_0}\big)$.
+solution: $E_b/N_0 = 3.981$, $\sqrt{2(3.981)} = 2.822$, and $Q(2.822) = 2.39\times10^{-3}$.
+
+@practice num
+prompt: What $E_b/N_0$ does coherent BPSK need for a bit error rate of $10^{-6}$? Give the answer in decibels to two decimal places.
+answer: 10.53
+unit: dB
+tol: 0.02
+check: 10 * log10(root(lambda x: 0.5 * math.erfc(x / sqrt(2)) - 1e-6, 3, 7) ** 2 / 2)
+hint: Find $x$ with $Q(x) = 10^{-6}$ (about 4.753), then $E_b/N_0 = x^2/2$.
+solution: $Q(4.753) = 10^{-6}$, so $E_b/N_0 = 4.753^2/2 = 11.30$, that is $10.53\ \text{dB}$.
+
+@practice num
+prompt: A matched-filter receiver sees a rectangular pulse of amplitude $1.5\ \text{V}$ and duration $2\ \mu\text{s}$ (energy defined across $1\ \Omega$) in white noise with $N_0 = 1.0\times10^{-6}\ \text{V}^2/\text{Hz}$. What is the peak output SNR in decibels, to two decimal places?
+answer: 9.54
+unit: dB
+tol: 0.02
+check: 10 * log10(2 * 1.5 ** 2 * 2e-6 / 1e-6)
+hint: The peak SNR is $2E/N_0$ with $E = A^2T$.
+solution: $E = 1.5^2(2\times10^{-6}) = 4.5\times10^{-6}\ \text{V}^2\text{s}$, so $2E/N_0 = 9$, which is $9.54\ \text{dB}$.
+
+@practice mc
+prompt: At the same $E_b/N_0$, how does coherent orthogonal binary FSK compare with coherent BPSK?
+choice*: It needs $3\ \text{dB}$ more $E_b/N_0$ for the same bit error rate.
+choice: It needs $3\ \text{dB}$ less $E_b/N_0$.
+choice: The two have identical error rates.
+choice: It needs $6\ \text{dB}$ more, because it uses twice the bandwidth.
+hint: Compare $Q\big(\sqrt{E_b/N_0}\big)$ with $Q\big(\sqrt{2E_b/N_0}\big)$.
+solution: FSK's argument is smaller by $\sqrt2$, which is a factor of 2 in $E_b/N_0$, that is $3\ \text{dB}$. Bandwidth does not enter these formulas.
+
+@practice code
+prompt: Write `count_bit_errors(bits, noise, ebn0_db)` that simulates BPSK with $E_b = 1$. A bit 1 is sent as $+1$ and a bit 0 as $-1$. The received value is $r = \text{tx} + \sigma\,n_i$ where `noise` holds unit-variance Gaussian draws (one per bit) and $\sigma = \sqrt{N_0/2} = \sqrt{1/(2\,E_b/N_0)}$ with $E_b/N_0 = 10^{\text{ebn0\_db}/10}$. Decide bit 1 if $r > 0$ and bit 0 otherwise. Return the number of wrong decisions. For example, `count_bit_errors([1, 1], [0.0, 0.0], 5)` returns `0`.
+starter:
+```python
+import math
+
+
+def count_bit_errors(bits, noise, ebn0_db):
+    pass
+```
+tests:
+```python
+import math
+
+assert count_bit_errors([1, 1], [0.0, 0.0], 5) == 0
+assert count_bit_errors([1, 1, 1, 1], [-1.2, -1.5, 0.3, -0.9], 0) == 1
+assert count_bit_errors([0, 0, 1, 0], [1.0, 2.2, -0.5, 0.1], 10 * math.log10(2)) == 1
+assert count_bit_errors([0, 0, 0], [10.0, 10.0, 10.0], 10) == 3
+assert count_bit_errors([], [], 3) == 0
+assert count_bit_errors([1, 0], [-3.0, 3.0], 20) == 0
+```
+model:
+```python
+import math
+
+
+def count_bit_errors(bits, noise, ebn0_db):
+    """Number of BPSK errors with Eb = 1 and supplied unit-variance noise."""
+    ebn0 = 10 ** (ebn0_db / 10)
+    sigma = math.sqrt(1 / (2 * ebn0))
+    errors = 0
+    for b, n in zip(bits, noise):
+        r = (1 if b == 1 else -1) + sigma * n
+        decided = 1 if r > 0 else 0
+        if decided != b:
+            errors += 1
+    return errors
+```
+hint: First convert the decibel value to a ratio, then find $\sigma$ from $N_0/2 = 1/(2E_b/N_0)$ with $E_b = 1$.
+hint: Loop over `zip(bits, noise)`, form $r$, compare the sign decision with the sent bit and count the mismatches.
+solution: With $E_b = 1$, $N_0 = 1/(E_b/N_0)$ and the noise standard deviation is $\sqrt{N_0/2}$. Scaling each unit-variance draw by $\sigma$ and adding it to $\pm1$ gives the received value. Using $\sigma = \sqrt{N_0}$ (a missing factor of 2 in the variance) gives two errors in the second test instead of one.
+
+@quiz num
+prompt: A Gray-coded QPSK system operates at $E_b/N_0 = 7\ \text{dB}$. Using $p = Q\big(\sqrt{2E_b/N_0}\big)$ for each quadrature bit, what is the symbol error probability $1 - (1-p)^2$? Type it in scientific notation like `1.5e-3`.
+answer: 1.545e-3
+tol: 1%
+check: 1 - (1 - 0.5 * math.erfc(sqrt(2 * 10 ** 0.7) / sqrt(2))) ** 2
+hint: Find $p = Q\big(\sqrt{2\cdot10^{0.7}}\big)$ first, then a symbol is correct only if both bits are.
+solution: $E_b/N_0 = 5.012$, $p = Q(3.166) = 7.73\times10^{-4}$, and $P_s = 1 - (1-p)^2 = 1.545\times10^{-3}$, about twice the bit error rate.
+
+@quiz ms
+prompt: Which statements about Gray-coded BPSK and QPSK at the same $E_b/N_0$ are correct? Select all that apply.
+choice*: Their bit error rates are equal.
+choice*: QPSK needs about half the bandwidth of BPSK for the same bit rate.
+choice*: QPSK's symbol error probability is about twice its bit error probability at low error rates.
+choice: QPSK has twice the bit error rate of BPSK.
+choice: BPSK needs $3\ \text{dB}$ less $E_b/N_0$ than QPSK for the same bit error rate.
+hint: QPSK is two independent BPSK streams on orthogonal carriers.
+solution: The quadrature streams do not interfere, so each bit sees the same $E_b/N_0$ and error rate as in BPSK, while the symbol rate and bandwidth are halved. A symbol is wrong if either bit is wrong, so $P_s \approx 2P_b$. The two statements about doubled errors or a $3\ \text{dB}$ penalty are false.
+
+@quiz self
+prompt: Derive $P_b = Q\big(\sqrt{2E_b/N_0}\big)$ for equally likely antipodal signals $\pm\sqrt{E_b}$ at the matched-filter output with Gaussian noise of variance $N_0/2$.
+hint: By symmetry the optimum threshold is zero; compute the error probability given that $+\sqrt{E_b}$ was sent.
+solution: The decision statistic is $r = \pm\sqrt{E_b} + n$ with $n \sim \mathcal N(0, N_0/2)$. For equally likely, symmetric hypotheses, the minimum-error threshold is $0$. Given $+\sqrt{E_b}$ sent, an error occurs when $r < 0$, that is $n < -\sqrt{E_b}$: $P(n < -\sqrt{E_b}) = Q\!\left(\sqrt{E_b}/\sqrt{N_0/2}\right) = Q\!\left(\sqrt{2E_b/N_0}\right)$. By symmetry the same holds when $-\sqrt{E_b}$ is sent, so the average is $P_b = Q\big(\sqrt{2E_b/N_0}\big)$.
+rubric: Writes $r = \pm\sqrt{E_b} + n$ with noise variance $N_0/2$.
+rubric: Argues the threshold is zero from symmetry.
+rubric: Expresses the error event as a Gaussian tail and normalizes by the standard deviation.
+rubric: Arrives at $Q\big(\sqrt{2E_b/N_0}\big)$ and notes both symbols give the same result.

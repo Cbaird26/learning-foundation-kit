@@ -1,0 +1,112 @@
+@project
+title: Drive system study for a fan
+overview: You will choose an induction motor for a stated fan, compute its torque-speed curve and efficiency in plain Python, size the voltages and currents of a variable-frequency drive's rectifier and inverter, design and simulate a buck converter for the controller's low-voltage supply, and write a report. All work is calculation and simulation: you never build, open, measure or work on mains-powered or high-voltage equipment.
+goal: Use an induction motor's per-phase equivalent circuit to predict its operating point, starting behavior and efficiency for a fan load.
+goal: Size a diode-rectifier and PWM-inverter drive at the level of voltages, currents and modulation limits, and set volts-per-hertz values.
+goal: Design a buck converter to ripple limits and verify its ripple with a numerical switching simulation.
+goal: Communicate assumptions, checks and results in an engineering report.
+step: Read the material. Write a plain-Python function that solves the per-phase equivalent circuit (complex numbers, no libraries) and returns stator current, power factor, torque, mechanical power and efficiency at a given slip, for a given frequency and voltage. Check it against a hand calculation at one slip.
+step: Find, for each candidate motor, the operating slip at which the motor torque equals the fan torque $T = k\omega^2$ (bisection in plain Python), and tabulate speed, stator current, power factor, efficiency and mechanical power. Compute each motor's maximum torque and starting torque, and confirm that the motor torque exceeds the fan torque at every speed from standstill to the operating point.
+step: Choose a motor and justify the choice in terms of margin, current, efficiency and the nameplate output listed in the material; state which assumptions of the equivalent circuit (neglected core and rotational losses, constant parameters) could change the answer.
+step: Size the drive. For the 460 V line-to-line supply find the loaded dc-link voltage, the diode peak inverse voltage and average current, the largest line-to-line voltage in linear sinusoidal PWM and in six-step operation, the modulation index needed at 60 percent, 80 percent and 100 percent speed with constant volts per hertz, and a minimum inverter current rating with a stated margin over the motor's full-load current.
+step: Compute and plot (or tabulate) the motor's torque-speed curves at 36, 48 and 60 Hz with constant volts per hertz, and the fan's torque curve; find the operating speed at each frequency and the fan power. Use the affinity laws to compare the energy of the drive with running at full speed through the duty profile in the material.
+step: Design the buck converter for the controller supply using the specification in the material: duty cycle, inductance and capacitance chosen from the E12 series, with the continuous-conduction check, the peak inductor current and the predicted ripples.
+step: Simulate your buck converter's switching waveform with a time-stepped plain-Python simulation, extract the inductor-current ripple, the output ripple and the mean output voltage, and compare them with the formulas.
+step: Write the report (about four pages): the application, assumptions, results tables, the checks you made (power balance, limiting cases, simulation against formulas) and the limits of the models.
+material: **Fan load.** The fan's shaft torque is $T_L = k\omega^2$ with $k = 1.2\times10^{-3}\ \text{N·m·s}^2/\text{rad}^2$ at full speed ($\omega$ is the shaft speed in rad/s). Duty profile for the energy comparison (fan power at full speed taken as the value at your operating point at 60 Hz): 40 percent speed for 1000 h, 70 percent speed for 3000 h, 100 percent speed for 3000 h.
+material: **Candidate induction motors.** Three-phase, Y-connected, 460 V line-to-line, 60 Hz, 4-pole. Per-phase equivalent-circuit parameters referred to the stator (illustrative values; core and rotational losses neglected):
+
+| motor | $R_1$ (Ω) | $X_1$ (Ω) | $X_m$ (Ω) | $R_2'$ (Ω) | $X_2'$ (Ω) | nameplate output (kW) |
+|---|---|---|---|---|---|---|
+| A | 0.55 | 0.95 | 28 | 0.45 | 0.95 | 7.5 |
+| B | 0.35 | 0.70 | 22 | 0.30 | 0.70 | 11 |
+| C | 0.22 | 0.50 | 16 | 0.20 | 0.50 | 15 |
+
+Reactances are given at 60 Hz and scale in proportion to frequency; resistances do not change with frequency.
+material: **Drive.** Supply: balanced 460 V line-to-line RMS, 60 Hz. Diode bridge (six-pulse), dc link with a large capacitor, two-level three-phase SPWM inverter. Use $V_{dc} = (3\sqrt2/\pi)V_{LL}$ under load. Volts-per-hertz law: line-to-line voltage $= 460\,f/60$ for $f \le 60\ \text{Hz}$.
+material: **Controller supply (buck converter).** Input $24\ \text{V}$ dc from an auxiliary supply; output $5.0\ \text{V}$ at a load current of $1.0\ \text{A}$ (resistive load $5\ \Omega$); switching frequency $250\ \text{kHz}$; inductor-current ripple at most 30 percent of the load current; output-voltage ripple at most $20\ \text{mV}$ (ideal capacitor); continuous conduction. Use ideal switch and diode.
+material: **Simulation starter (plain Python, fixed time step).** Extend it as needed.
+```python
+def buck_sim(vin, d, L, C, R, f, cycles=300, n=480):
+    """Return (current ripple, voltage ripple, mean output) in the last cycle."""
+    dt = 1 / (f * n)
+    v = vin * d                      # start at the ideal dc values
+    i = v / R
+    for _ in range(cycles):
+        i_lo, i_hi, v_lo, v_hi, v_sum = 1e9, -1e9, 1e9, -1e9, 0.0
+        for k in range(n):
+            vs = vin if k < d * n else 0.0
+            i += dt * (vs - v) / L
+            v += dt * (i - v / R) / C
+            i_lo, i_hi = min(i_lo, i), max(i_hi, i)
+            v_lo, v_hi = min(v_lo, v), max(v_hi, v)
+            v_sum += v
+    return i_hi - i_lo, v_hi - v_lo, v_sum / n
+```
+deliverable: A Python file with the equivalent-circuit solver, the operating-point search, the torque-speed sweep and the buck simulation, runnable with only the standard library.
+deliverable: A report (PDF or Markdown) with tables of motor results, drive voltages and currents, the buck design and the simulation comparison, with the checks you made.
+deliverable: A one-page summary stating your motor choice, the drive ratings and the buck converter values, with the assumptions each depends on.
+rubric: Equivalent-circuit solver and operating-point search are correct (power balance and the $P_{ag} : P_{rcl} : P_{mech}$ split verified) and written without libraries.
+rubric: Motor choice is justified with computed margins (starting torque, current, efficiency) and states the model's limits.
+rubric: Drive sizing uses the correct line-to-line and phase quantities, the 1.35 and 0.612 factors, and discusses the modulation limit at full voltage.
+rubric: Buck design meets both ripple limits with E12 values, includes the continuous-conduction check, and the simulation agrees with the formulas within a few percent.
+rubric: The report states assumptions, units, checks and limitations, and distinguishes calculation from what a real device would do.
+safety: This project is calculation and simulation only. Do not work on, measure or build anything connected to mains power, building wiring, a motor drive, a large capacitor bank, a photovoltaic array or any high-voltage source. Real drives and motors at these ratings are installed and serviced only by qualified, trained persons following their employer's procedures and the applicable standards.
+tutor: My motor's torque exceeds the fan's at the operating point but I am unsure about starting: how do I check that the torque margin holds at every speed?
+tutor: How can I verify my buck simulation is in steady state and my ripple measurement is not distorted by the start-up transient?
+tutor: Why does the drive need overmodulation to give the motor its full voltage, and how would I show that with my numbers?
+
+@review
+### Week by week
+
+1. **Magnetic circuits.** $\mathcal{F} = NI = \Phi\mathcal{R}$, $\mathcal{R} = l/(\mu A)$, $L = N^2/\mathcal{R}$. A gap often dominates. Check $B$ against saturation.
+2. **Transformers.** $V_1/V_2 = N_1/N_2$, $I_1/I_2 = N_2/N_1$, $Z' = a^2Z$, $V = 4.44fN\Phi_{\max}$ (RMS). The practical model adds winding resistance, leakage reactance, $R_c$ and $X_m$.
+3. **Tests, efficiency and regulation.** Open circuit gives $R_c$, $X_m$; short circuit gives $R_{eq}$, $X_{eq}$. $\eta = xS\,\text{pf}/(xS\,\text{pf} + P_c + x^2P_{cu})$, maximum at $P_{cu} = P_c$. Three-phase connections and the $30^\circ$ shift.
+4. **Energy conversion.** $f = \partial W'_f/\partial x$; for linear systems $f = \tfrac12 i^2dL/dx$, $T = \tfrac12 i^2dL/d\theta$; $F = Bli$, $e = Blv$.
+5. **DC machines.** $E_a = K\phi\omega$, $T = K\phi I_a$, $V_t = E_a + I_aR_a$; speed-torque line; field weakening.
+6. **Synchronous machines.** $n_s = 120f/P$; $\mathbf{E}_f = \mathbf{V} + jX_s\mathbf{I}$; $P = 3VE\sin\delta/X_s$ (per-phase values).
+7. **Induction machines.** Slip $s$, $f_r = sf$, per-phase circuit with $R_2'/s$; $P_{ag} : P_{rcl} : P_{mech} = 1 : s : (1-s)$; $T = P_{ag}/\omega_s$.
+8. **Performance and control.** Thévenin form, $s_{\max T} = R_2'/\sqrt{R_{th}^2 + (X_{th}+X_2')^2}$, $T \propto V^2$, starting methods, constant $V/f$.
+9. **Devices.** $P_{cond} = I_{rms}^2R_{DS(on)}$ or $V_0I_{avg} + rI_{rms}^2$; $P_{sw} \approx \tfrac12VI(t_r + t_f)f$; $T_j = T_a + P\sum R_\theta$.
+10. **DC-DC converters.** Buck $V_o = DV_{in}$; boost $V_{in}/(1-D)$; buck-boost $-V_{in}D/(1-D)$; ripple formulas; CCM check.
+11. **Rectifiers and inverters.** Bridge $0.900V_s$; six-pulse $1.35V_{LL}\cos\alpha$; SPWM $V_{LL} = 0.612\,mV_{dc}$.
+12. **Drives and PV.** $V_{dc} \approx 1.35V_{LL}$; affinity laws $P \propto x^3$; $R_{in} = (1-D)^2R_{load}$; perturb and observe.
+
+### Self-check
+
+- Can you state the assumptions of each model and check them afterwards (saturation, small excitation current, constant flux, continuous conduction, linear modulation)?
+- Can you move quantities between sides of a transformer, and between per-phase, line-to-line, peak and RMS values?
+- Can you derive $s_{\max T}$, the maximum-efficiency condition and the buck voltage ratio?
+
+### Common errors
+
+Using $f$ for $\omega$; mixing peak and RMS or line and phase quantities; using $a$ instead of $a^2$ for impedances; forgetting the gap in a magnetic circuit; the sign of a phase angle for lagging or leading current; using $R_2'$ instead of $R_2'/s$; using voltage instead of voltage squared for torque; using the buck's output-ripple formula for a boost.
+
+@exam num
+prompt: A drive is fed from a $400\ \text{V}$ line-to-line (RMS) supply through a six-pulse diode bridge (ideal, continuous current) and a two-level three-phase SPWM inverter. A motor rated $400\ \text{V}$ at $50\ \text{Hz}$ is run with constant volts per hertz up to its base frequency. Find the highest frequency, in hertz, at which the drive can still supply the volts-per-hertz line-to-line voltage within the linear range of SPWM ($m \le 1$). Give it to one decimal place.
+answer: 41.3
+unit: Hz
+tol: 0.1
+check: sqrt(3 / 2) / 2 * (3 * sqrt(2) / pi * 400) / (400 / 50)
+hint: The dc link is $(3\sqrt2/\pi)V_{LL}$ and the linear SPWM limit is $0.612V_{dc}$ (line-to-line RMS).
+hint: The volts-per-hertz setting is $400/50 = 8\ \text{V/Hz}$; solve $8f = 0.612V_{dc}$.
+solution: $V_{dc} = 1.3505(400) = 540.2\ \text{V}$ and the linear limit is $0.6124(540.2) = 330.8\ \text{V}$. Then $f = 330.8/8.0 \approx 41.3\ \text{Hz}$. Above that frequency the drive needs overmodulation to follow the constant volts-per-hertz line.
+
+@exam num
+prompt: A three-phase $\Delta$-Y transformer bank steps $4160\ \text{V}$ line-to-line (delta side) down using a per-phase turns ratio of $10:1$ (delta winding to wye winding). The wye side feeds an ideal six-pulse diode bridge with a continuous load current. Find the average dc output voltage in volts, to the nearest volt.
+answer: 973
+unit: V
+tol: 1
+check: 3 * sqrt(2) / pi * (4160 / 10 * sqrt(3))
+hint: The wye winding's phase voltage is $4160/10$; the bridge is fed by the line-to-line voltage.
+hint: Line-to-line on the wye side is $\sqrt3$ times its phase voltage; then $V_{dc} = 1.3505V_{LL}$.
+solution: The wye phase voltage is $416\ \text{V}$, so the secondary line-to-line voltage is $\sqrt3(416) = 720.5\ \text{V}$ RMS. The bridge gives $V_{dc} = 1.3505(720.5) \approx 973\ \text{V}$.
+
+@exam self
+prompt: An induction motor is driven at electrical angular frequency $\omega_e$ with a stator voltage proportional to $\omega_e$ (constant volts per hertz). Neglect the stator resistance and the magnetizing branch, so the rotor circuit sees a total leakage inductance $L$ (so that its reactance is $\omega_eL$) and a referred resistance $R_2'$. Show that the torque depends only on the slip angular frequency $\omega_{sl} = s\omega_e$, not on $\omega_e$ separately, and use the result to explain why constant volts per hertz keeps the torque-speed curve nearly the same shape at different frequencies. State the assumptions and where they fail.
+hint: Write $I_2' = V/\sqrt{(R_2'/s)^2 + (\omega_eL)^2}$ and $T = 3I_2'^2R_2'/(s\omega_s)$ with $\omega_s = 2\omega_e/P$.
+hint: Multiply numerator and denominator by $s^2$ and use $\omega_{sl} = s\omega_e$.
+solution: With per-phase voltage $V$ across the series $R_2'/s$ and $j\omega_eL$ (stator resistance and the magnetizing branch neglected), $I_2'^2 = V^2/[(R_2'/s)^2 + \omega_e^2L^2] = V^2s^2/(R_2'^2 + \omega_{sl}^2L^2)$. The torque is $T = 3I_2'^2R_2'/(s\omega_s)$, with $\omega_s = 2\omega_e/P$ the synchronous mechanical speed. Then $T = \dfrac{3V^2R_2'\,s}{\omega_s(R_2'^2 + \omega_{sl}^2L^2)}$, and since $s/\omega_s = (\omega_{sl}/\omega_e)(P/2\omega_e) = P\omega_{sl}/(2\omega_e^2)$, $T = \dfrac{3P}{2}\left(\dfrac{V}{\omega_e}\right)^2\dfrac{R_2'\,\omega_{sl}}{R_2'^2 + \omega_{sl}^2L^2}$. With $V/\omega_e$ constant, the torque is a function of $\omega_{sl}$ alone: the same curve against slip speed, shifted along the speed axis by the synchronous speed. The peak torque, at $\omega_{sl} = R_2'/L$, has the same height at every frequency. Assumptions and limits: stator resistance neglected (at low frequency its drop is a large fraction of $V$, so the peak torque falls unless a boost is added), constant $R_2'$ and $L$, an unsaturated core, and linear modulation; above base frequency the voltage is capped, so $V/\omega_e$ falls and so does the torque. $\blacksquare$
+rubric: Obtains the rotor current and the torque in terms of $V$, $R_2'$, $s$ and $\omega_eL$ with the correct $\omega_s = 2\omega_e/P$.
+rubric: Rewrites the torque with $\omega_{sl} = s\omega_e$ and shows it depends on $V/\omega_e$ and $\omega_{sl}$ only.
+rubric: Explains that constant $V/f$ gives shifted copies of one curve with the same peak torque, and names at least two limits of the assumptions (stator resistance at low frequency, voltage cap above base frequency).

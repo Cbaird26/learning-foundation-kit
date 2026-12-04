@@ -1,0 +1,192 @@
+@lesson
+title: Digital control: sampling and discretization
+summary: Discretize a plant with a zero-order hold and a controller with the Tustin transformation, check stability in the $z$-plane, and implement and simulate a discrete-time controller.
+objective: State the sampling theorem's consequence for control (aliasing) and the choice of sampling period.
+objective: Compute the zero-order-hold equivalent of a first-order plant and its pole in the $z$-plane.
+objective: Discretize a compensator with the Tustin (bilinear) transformation.
+objective: Write a digital PID law and explain how sampling reduces the stable gain range.
+reading: Feedback Systems (Åström and Murray), the discussion of implementation of controllers and sampling (in the chapter on PID control and in the text on discrete-time systems); also look up the z-transform and zero-order hold in any digital control text.
+
+@article
+The compensators of the last lessons are implemented today in software: a microcontroller reads a sensor with an analog-to-digital converter every $T$ seconds, computes a command, and a digital-to-analog converter holds that command constant until the next sample. This lesson converts the continuous designs into this setting and shows what sampling costs.
+
+### Sampling and aliasing
+
+A signal sampled at the rate $f_s = 1/T$ can represent frequencies below $f_s/2$ (the Nyquist–Shannon sampling theorem). A sinusoid at $f$ above $f_s/2$ is indistinguishable from one at a lower **alias** frequency: a 70 Hz sinusoid sampled at 100 Hz looks like a 30 Hz one (the alias is $|f - nf_s|$ for the integer $n$ that brings it into $[0, f_s/2]$). An analog **anti-aliasing filter** before the converter removes content above $f_s/2$. For control, a common rule of thumb (not a theorem) is to sample 10 to 30 times faster than the closed-loop bandwidth, because the hold also adds delay.
+
+### Zero-order hold equivalent
+
+A **zero-order hold** (ZOH) keeps $u(t) = u[k]$ for $kT \le t < (k+1)T$. For a plant $G(s)$ the exact sampled description, seen at the sample instants, is $G_d(z) = (1 - z^{-1})\,\mathcal{Z}\{G(s)/s\}$. For a first-order plant $G(s) = \dfrac{K}{\tau s + 1}$ this gives
+$$G_d(z) = \frac{K(1 - p)}{z - p},\qquad p = e^{-T/\tau},$$
+equivalently $y[k+1] = p\,y[k] + K(1 - p)\,u[k]$. It follows from solving the differential equation with $u$ constant over one interval: the state moves toward $Ku$ by the fraction $1 - e^{-T/\tau}$. In general the $s$-plane pole $s_0$ becomes the $z$-plane pole $z_0 = e^{s_0T}$. The left half-plane ($\text{Re}\,s < 0$) maps to the inside of the unit circle, so a discrete-time system is stable exactly when all its poles satisfy $|z| < 1$.
+
+### Tustin discretization of a controller
+
+To implement a continuous compensator $C(s)$, replace $s$ by
+$$s \to \frac{2}{T}\,\frac{z - 1}{z + 1}\qquad\text{(Tustin, or bilinear, transformation)}.$$
+It maps the whole left half-plane into the unit disk, so a stable $C(s)$ stays stable (forward Euler, $s \to (z-1)/T$, can make it unstable), and it keeps the DC gain. It warps the frequency axis: $\omega_{\text{digital}}$ corresponds to $\omega = \frac{2}{T}\tan(\omega T/2)$, so the response matches closely only well below $f_s/2$ (**prewarping** fixes the match at one chosen frequency). For the lead $C(s) = \dfrac{s + 2}{s + 10}$ at $T = 0.05\ \text{s}$, $2/T = 40$:
+$$C(z) = \frac{40(z-1) + 2(z+1)}{40(z-1) + 10(z+1)} = \frac{42z - 38}{50z - 30} = \frac{0.84z - 0.76}{z - 0.6}.$$
+
+### The digital PID law
+
+With the error samples $e[k] = r[k] - y[k]$ and sample period $T$, a common implementation is
+$$u[k] = K_p\,e[k] + K_i\,T\sum_{j=0}^{k} e[j] + K_d\,\frac{e[k] - e[k-1]}{T},$$
+a rectangular approximation of the integral and a backward difference for the derivative. A program keeps the running sum and the previous error between calls; the anti-windup and derivative filter of lesson 7 are added in the same code.
+
+### What sampling costs
+
+The hold delays the command by about $T/2$, which subtracts roughly $\omega T/2$ radians of phase at frequency $\omega$ from the loop; at the crossover this reduces the phase margin by about $\omega_{gc}T/2$ (an approximation). Equivalently, a loop that is unconditionally stable in continuous time with a first-order plant can become unstable in discrete time at a high enough gain. The following program simulates a proportional loop around the ZOH equivalent of $3/(s + 4)$ with $T = 0.1\ \text{s}$:
+
+```python
+import math
+
+
+def zoh_first_order(gain, tau, T):
+    """Exact ZOH equivalent of gain/(tau*s + 1): y[k+1] = p*y[k] + g*u[k]."""
+    p = math.exp(-T / tau)
+    return p, gain * (1.0 - p)
+
+
+def p_loop(kc, gain, tau, T, steps=40):
+    """Unit-step response of the sampled loop u[k] = kc*(1 - y[k])."""
+    p, g = zoh_first_order(gain, tau, T)
+    y = 0.0
+    out = []
+    for _ in range(steps):
+        y = p * y + g * kc * (1.0 - y)
+        out.append(y)
+    return p - g * kc, out
+
+
+for kc in (1, 5, 8):
+    pole, ys = p_loop(kc, 3.0 / 4.0, 0.25, 0.1)
+    print(kc, round(pole, 3), round(max(abs(v) for v in ys), 2))
+```
+
+It prints `1 0.423 0.43`, `5 -0.566 1.24` and `8 -1.308 39279.09`. The closed-loop pole is $p - gk_c$: for $k_c = 5$ it is $-0.566$ (inside the unit circle: the response decays with an alternating sign, which you see as a $1.24$ peak overshoot), while for $k_c = 8$ it is outside ($-1.308$) and the response grows. The continuous loop $3k_c/(s + 4 + 3k_c)$ would be stable for every gain. A simulation shows how the model behaves, and a real loop adds quantization, computation delay and noise.
+
+### Where you meet this
+
+Almost every modern controller is digital: motor drives, flight computers and power-converter controllers run a loop at a fixed rate. Datasheets and design reviews state the sample rate, and the FE and PE exams ask for the $z$-plane stability test and for Tustin and ZOH conversions.
+
+@example
+title: ZOH equivalent and the digital gain limit
+problem: Find the ZOH equivalent of the plant $G(s) = \dfrac{3}{s + 4}$ for a sample period $T = 0.1\ \text{s}$, and find the largest proportional gain $k_c$ for which the sampled loop with $u[k] = k_c(r[k] - y[k])$ is stable.
+step: Write the plant as $K/(\tau s + 1)$: $K = 3/4 = 0.75$ and $\tau = 0.25\ \text{s}$. Then $p = e^{-T/\tau} = e^{-0.4} = 0.6703$.
+step: $G_d(z) = \dfrac{0.75(1 - 0.6703)}{z - 0.6703} = \dfrac{0.2473}{z - 0.6703}$, the pole $e^{-4(0.1)}$ being the image of $s = -4$.
+step: Closed loop: $z - 0.6703 + 0.2473k_c = 0$, so the pole is $z = 0.6703 - 0.2473k_c$.
+step: Stability requires $|z| < 1$. The pole reaches $-1$ when $0.2473k_c = 1.6703$, so $k_c = 6.755$; the loop is stable for $0 < k_c < 6.76$ (for $k_c > 0$ the other bound, $+1$, is never reached).
+step: Check with the simulation: for $k_c = 5$ the pole is $-0.566$ and the response decays; for $k_c = 8$ it is $-1.308$ and the response grows without bound (`39279.09` after 40 samples).
+answer: $G_d(z) = 0.2473/(z - 0.6703)$; the sampled loop is stable for $0 < k_c < 6.76$.
+
+@example
+title: Tustin discretization of a lead compensator
+problem: Discretize $C(s) = \dfrac{s + 2}{s + 10}$ with the Tustin transformation at $T = 0.05\ \text{s}$, give the difference equation, and compare the frequency response at $\omega = 10\ \text{rad/s}$.
+step: With $s = 40\,(z-1)/(z+1)$: $C(z) = \dfrac{40(z - 1) + 2(z + 1)}{40(z - 1) + 10(z + 1)} = \dfrac{42z - 38}{50z - 30} = \dfrac{0.84z - 0.76}{z - 0.6}$.
+step: Difference equation: $u[k] = 0.6\,u[k-1] + 0.84\,e[k] - 0.76\,e[k-1]$ (from $U(z)(z - 0.6) = E(z)(0.84z - 0.76)$, dividing by $z$).
+step: DC gain: $C(1) = (0.84 - 0.76)/(1 - 0.6) = 0.2 = 2/10$, matching the continuous $C(0)$.
+step: Frequency response at $\omega = 10\ \text{rad/s}$, with $z = e^{j\omega T} = e^{j0.5}$: $|C| = 0.728$ and $\angle C = 33.3^\circ$; the continuous $C(j10)$ has $|C| = 0.721$ and $\angle C = 33.7^\circ$. The two agree within about 1 percent because $\omega T = 0.5$ is well below $\pi$.
+answer: $C(z) = (0.84z - 0.76)/(z - 0.6)$, i.e. $u[k] = 0.6u[k-1] + 0.84e[k] - 0.76e[k-1]$, with DC gain $0.2$.
+
+@mistakes
+- Assuming that a stable continuous loop stays stable when sampled: the hold and the sampling delay reduce the gain and phase margins, so a gain limit appears.
+- Using the $s$-plane stability test in the $z$-plane: the discrete-time system is stable when all poles are inside the unit circle, $|z| < 1$, not when their real parts are negative.
+- Sampling below twice the highest frequency of interest (including noise): aliasing folds it into the band and no later filtering can separate it.
+- Using $z = e^{sT}$ with $T$ in milliseconds and the pole in rad/s without converting: $T$ in seconds and $s$ in $\text{s}^{-1}$.
+
+@practice num
+prompt: A 70 Hz sinusoid is sampled at $f_s = 100\ \text{Hz}$. What is the frequency in hertz at which it appears in the sampled data (its alias in the range $0$ to $50\ \text{Hz}$)?
+answer: 30
+unit: Hz
+tol: 0.001
+check: abs(70 - 100)
+hint: The alias frequency is $|f - nf_s|$ for the integer $n$ that puts it in $[0, f_s/2]$.
+hint: $70 - 100 = -30$, and the magnitude is what matters.
+solution: $|70 - 100| = 30\ \text{Hz}$, which lies below $f_s/2 = 50\ \text{Hz}$, so the 70 Hz tone is indistinguishable from a 30 Hz tone.
+
+@practice num
+prompt: A first-order plant has time constant $\tau = 0.5\ \text{s}$ and is sampled with a zero-order hold at $T = 0.1\ \text{s}$. Find the pole $p$ of its ZOH equivalent. Give three decimal places.
+answer: 0.819
+tol: 0.001
+check: exp(-0.1 / 0.5)
+hint: The $z$-plane pole is $e^{s_0T}$ with $s_0 = -1/\tau$.
+hint: $T/\tau = 0.2$.
+solution: $p = e^{-T/\tau} = e^{-0.2} = 0.819$. The pole is close to 1 because the sampling period is short compared with $\tau$.
+
+@practice mc
+prompt: A discrete-time system has poles at $z = 0.9$ and $z = -0.5 \pm j0.7$. Which statement is correct?
+choice*: It is stable, because every pole has magnitude below 1 (the complex pair has magnitude $0.86$).
+choice: It is unstable, because the complex poles have negative real parts.
+choice: It is stable only if all poles are real and positive.
+choice: It is unstable, because $0.9$ is close to 1.
+hint: The stability test in the $z$-plane is on the magnitude $|z|$.
+solution: $|0.9| = 0.9$ and $|-0.5 \pm j0.7| = \sqrt{0.25 + 0.49} = 0.86$, both below 1, so the system is stable. A negative real part is fine in the $z$-plane, and a pole near the unit circle is stable but slow.
+
+@practice num
+prompt: A continuous pole at $s = -3\ \text{s}^{-1}$ is mapped to the $z$-plane with the Tustin transformation at $T = 0.2\ \text{s}$. The Tustin pole is $z = \dfrac{1 + sT/2}{1 - sT/2}$. Find $z$ to three decimal places.
+answer: 0.538
+tol: 0.001
+check: (1 + (-3) * 0.2 / 2) / (1 - (-3) * 0.2 / 2)
+hint: Solve $s = \frac{2}{T}\frac{z-1}{z+1}$ for $z$.
+hint: $sT/2 = -0.3$.
+solution: $z = (1 - 0.3)/(1 + 0.3) = 0.7/1.3 = 0.538$. The exact mapping $e^{sT} = e^{-0.6} = 0.549$ is close, which is why Tustin works well when $|s|T$ is small.
+
+@practice code
+prompt: Write `tustin_first_order(a, b, T)` that discretizes $C(s) = \dfrac{s + b}{s + a}$ with the Tustin transformation $s \to \frac{2}{T}\frac{z-1}{z+1}$ and returns `((n0, n1), d1)` such that $C(z) = \dfrac{n_0 z + n_1}{z + d_1}$ (the denominator normalized to a leading coefficient of 1). `a`, `b` and `T` are numbers with $T > 0$ in seconds and $a \ne -2/T$. For example, `tustin_first_order(10, 2, 0.05)` returns about `((0.84, -0.76), -0.6)`.
+starter:
+```python
+def tustin_first_order(a, b, T):
+    pass
+```
+tests:
+```python
+def close(got, want):
+    (n0, n1), d1 = got
+    (m0, m1), e1 = want
+    return abs(n0 - m0) < 1e-9 and abs(n1 - m1) < 1e-9 and abs(d1 - e1) < 1e-9
+
+
+assert close(tustin_first_order(10, 2, 0.05), ((0.84, -0.76), -0.6))
+assert close(tustin_first_order(20, 4, 0.01),
+             ((204 / 220, -196 / 220), -180 / 220))
+assert close(tustin_first_order(5, 0, 0.1), ((0.8, -0.8), -0.6))
+assert close(tustin_first_order(0, 1, 0.2), ((1.1, -0.9), -1.0))
+```
+model:
+```python
+def tustin_first_order(a, b, T):
+    """Tustin equivalent of (s + b)/(s + a): ((n0, n1), d1)."""
+    k = 2.0 / T
+    den = k + a
+    return ((k + b) / den, (b - k) / den), (a - k) / den
+```
+hint: Substitute $s = k(z-1)/(z+1)$ with $k = 2/T$ and multiply the numerator and denominator by $(z+1)$.
+hint: The numerator becomes $(k + b)z + (b - k)$ and the denominator $(k + a)z + (a - k)$; divide both by $k + a$.
+solution: With $k = 2/T$, $C(z) = \dfrac{k(z-1) + b(z+1)}{k(z-1) + a(z+1)} = \dfrac{(k + b)z + (b - k)}{(k + a)z + (a - k)}$. Dividing by $k + a$ normalizes the denominator. The last test has a pole at the origin ($a = 0$), giving $d_1 = -1$, a pole at $z = 1$ (an integrator), and the third test has a zero at $s = 0$, giving $n_1 = -n_0$ (a zero at $z = 1$). Using forward Euler ($s \to (z-1)/T$) would give different coefficients.
+
+@quiz num
+prompt: A plant $G(s) = \dfrac{2}{0.4s + 1}$ is sampled with a zero-order hold at $T = 0.2\ \text{s}$ and controlled by $u[k] = k_c(r[k] - y[k])$. Find the largest $k_c$ for which the sampled loop is stable. Give two decimal places.
+answer: 2.04
+tol: 0.01
+check: (1 + exp(-0.2 / 0.4)) / (2 * (1 - exp(-0.2 / 0.4)))
+hint: The ZOH equivalent is $y[k+1] = p\,y[k] + g\,u[k]$ with $p = e^{-T/\tau}$ and $g = K(1-p)$.
+solution: $p = e^{-0.5} = 0.6065$ and $g = 2(1 - 0.6065) = 0.7869$. The closed-loop pole is $p - gk_c$, which reaches $-1$ at $k_c = (1 + p)/g = 1.6065/0.7869 = 2.04$.
+
+@quiz ms
+prompt: Which statements about discretizing a controller are correct? Select all that apply.
+choice*: The Tustin transformation maps the left half of the $s$-plane into the inside of the unit circle.
+choice*: The Tustin transformation warps the frequency axis, so the discrete response matches the continuous one best well below half the sample rate.
+choice*: A zero-order hold delays the command on average by about half a sample period, which reduces the phase margin.
+choice: A stable continuous controller stays stable under forward-Euler discretization for any sample period.
+choice: The sampling theorem guarantees that a loop sampled above twice its bandwidth has the same margins as the continuous loop.
+hint: Recall what each mapping does to the stability region and to the phase of the loop.
+solution: Tustin keeps stable poles inside the unit circle and warps frequencies by $\tan(\omega T/2)$. The hold adds about $T/2$ of delay. Forward Euler can map stable poles outside the unit circle when $T$ is large, and the sampling theorem is about reconstructing a signal, not about preserving loop margins.
+
+@quiz self
+prompt: Derive the zero-order-hold equivalent of $G(s) = \dfrac{1}{s + a}$ with sample period $T$ by solving the differential equation $\dot{y} = -ay + u$ with $u$ constant over one sample interval, and give $G_d(z)$. State where the pole of $G_d$ is and for which $a$ the sampled system is stable.
+hint: Over one interval $y(t)$ moves toward the value $u/a$ with the factor $e^{-at}$.
+hint: Evaluate the solution at $t = T$ and write $y[k+1]$ in terms of $y[k]$ and $u[k]$.
+solution: For $t \in [kT, (k+1)T)$ with $u = u[k]$ constant, $y(t) = e^{-a(t - kT)}y[k] + \dfrac{u[k]}{a}\left(1 - e^{-a(t - kT)}\right)$. At $t = (k+1)T$: $y[k+1] = e^{-aT}y[k] + \dfrac{1 - e^{-aT}}{a}\,u[k]$. Taking the $z$-transform, $zY(z) = e^{-aT}Y(z) + \dfrac{1 - e^{-aT}}{a}U(z)$, so $G_d(z) = \dfrac{(1 - e^{-aT})/a}{z - e^{-aT}}$. The pole is at $z = e^{-aT}$, the image of $s = -a$. It is inside the unit circle exactly when $a > 0$, which is also when the continuous plant is stable.
+rubric: Solves the differential equation over one interval with $u$ constant and evaluates it at $t = T$.
+rubric: Writes the difference equation $y[k+1] = e^{-aT}y[k] + \frac{1 - e^{-aT}}{a}u[k]$ and takes its $z$-transform.
+rubric: Gives $G_d(z)$, the pole $e^{-aT}$, and the stability condition $a > 0$.

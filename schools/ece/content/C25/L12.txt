@@ -1,0 +1,173 @@
+@lesson
+title: Motor drives and renewable-energy interfaces
+summary: Size a variable-frequency drive's dc link and voltage settings, estimate fan and pump energy at reduced speed, and use a boost converter and a maximum-power-point search to interface a solar array.
+objective: Compute the dc-link voltage of a diode-rectifier drive and the voltage available from the inverter, and set volts-per-hertz values.
+objective: Apply the fan and pump affinity laws to estimate power and energy at reduced speed.
+objective: Relate a boost converter's duty cycle to the operating point of a photovoltaic source and to its input resistance.
+objective: Write a perturb-and-observe maximum-power-point search in Python.
+reading: MIT OpenCourseWare 6.061 Introduction to Electric Power Systems, the material on power electronics and renewable-energy interfaces (topic: motor drives and photovoltaic converters).
+
+@article
+Factories, buildings and water systems spend large amounts of electrical energy turning fans and pumps, and a motor run at fixed speed against a throttle wastes much of it. A **variable-frequency drive** (VFD) lets the motor run just as fast as needed. A solar array has a related problem: its output voltage and current change with light and temperature, so a converter must hold it at the best operating point. This lesson combines the rectifiers, inverters, converters and induction-motor analysis of the previous lessons. It is about calculation and simulation only: drives, large capacitors and photovoltaic arrays at these voltages are hazardous (a photovoltaic string produces voltage whenever it is lit), and work on them is for qualified persons following their employer's procedures and the applicable standards.
+
+### The structure of a drive
+
+A standard VFD has three stages: a three-phase diode bridge (lesson 11), a **dc link** with a large capacitor (a low-impedance voltage source for the inverter), and a PWM inverter that supplies the motor. With a balanced supply of line-to-line RMS voltage $V_{LL}$, the dc-link voltage under load is about $V_{dc} \approx 1.35V_{LL}$ (up to $\sqrt2 V_{LL} = 1.41V_{LL}$ at no load, where the capacitor charges to the peak). This limits the output: in SPWM's linear range, the maximum line-to-line RMS output is $0.612V_{dc} \approx 0.83V_{LL}$; third-harmonic injection raises it to $0.707V_{dc}$, and six-step operation reaches $0.78V_{dc} \approx 1.05V_{LL}$. A drive therefore needs overmodulation to give a motor its full rated voltage when the supply voltage equals the motor's rating. The drive's current rating must cover the motor's current (including any overload), and the drive's rectifier draws non-sinusoidal line current, which is a power-quality matter handled by line reactors or other means.
+
+### Volts per hertz settings
+
+Below the motor's rated (base) frequency the drive sets $V = (V_{rated}/f_{rated})\,f$ (lesson 8), so that the flux stays constant. A 460 V, 60 Hz motor has $7.67\ \text{V/Hz}$; at 45 Hz the drive commands 345 V, and the synchronous speed of a 4-pole motor is $120(45)/4 = 1350\ \text{rpm}$. Above base frequency the voltage stays at the rated value and the torque capability falls. At very low frequency a voltage boost offsets the stator resistance drop.
+
+### The affinity laws
+
+For a centrifugal fan or pump in a system whose resistance is entirely friction (no static head), the flow is proportional to speed, the pressure or head to speed squared, and the shaft power to speed cubed: with the speed fraction $x = n/n_{rated}$,
+$$Q \propto x,\qquad H \propto x^2,\qquad P \propto x^3.$$
+Running at 80 percent speed delivers 80 percent of the flow for $0.8^3 = 51$ percent of the power. The estimate is the ideal shaft power: motor and drive losses and any static head change the result, which an engineer checks with the real curves. Energy is the integral of power over the operating hours.
+
+```python
+def fan_energy_kwh(p_rated_kw, duty):
+    """Energy (kWh) for a fan; duty is a list of (speed_fraction, hours)."""
+    return sum(p_rated_kw * x ** 3 * hours for x, hours in duty)
+
+
+profile = [(0.5, 2000), (0.8, 3000), (1.0, 3760)]
+print(fan_energy_kwh(15, profile), 15 * 8760)
+```
+
+This prints `83190.0 131400`: the same 15 kW fan, run through an 8760-hour year on this illustrative profile, uses 83,190 kWh instead of the 131,400 kWh of full speed. Throttling a fixed-speed fan reduces power by much less than the cube law, which is the basis of the savings; the policy question of whether the saving justifies a drive's cost depends on prices that you must look up (for energy data, the U.S. Energy Information Administration).
+
+### Photovoltaic interfaces
+
+A photovoltaic (PV) module behaves like a current source in parallel with a diode: $I = I_{sc} - I_0\left(e^{V/a} - 1\right)$, where $I_{sc}$ is the short-circuit current (proportional to the light), $I_0$ a small saturation current and $a$ an effective voltage scale; the numbers below are illustrative. Its power $P = VI$ has a single maximum, the **maximum power point** (MPP), which moves with light and temperature. A **maximum-power-point tracker** (MPPT) adjusts a converter's duty cycle to follow it. **Perturb and observe** is the simplest: change the operating voltage by a small step, observe whether power rose or fell, and continue in the same direction if it rose, otherwise reverse. It settles into a small oscillation about the MPP.
+
+A boost converter in CCM presents an input resistance $R_{in} = (1-D)^2R_{load}$ (from $V_o = V_{in}/(1-D)$ and power balance), so the duty cycle sets the voltage at which the module operates. For grid connection, an inverter follows the converter: the dc link must be high enough for the inverter's linear range to reach the grid voltage. For a three-phase 400 V line-to-line grid, SPWM needs $V_{dc} \ge 400/0.612 \approx 653\ \text{V}$. Interconnection standards (IEEE 1547 for distributed resources) and installation rules (NEC Article 690 for PV systems) govern real systems; read the editions your jurisdiction adopts. Wind systems use the same structure: a generator, a rectifier, a dc link and a grid inverter.
+
+@example
+title: What can a 460 V drive supply?
+problem: A drive is fed from a 460 V (line-to-line RMS) supply with a diode bridge, and it feeds a 460 V, 60 Hz, 4-pole motor. Find the loaded dc-link voltage, the largest line-to-line RMS output in SPWM's linear range and in six-step operation, the modulation index needed at 45 Hz and at 60 Hz, and the volts-per-hertz setting.
+step: Dc link: $V_{dc} = 1.3505(460) = 621.2\ \text{V}$ (the no-load value would be $\sqrt2(460) = 650.5\ \text{V}$).
+step: Limits: linear SPWM gives $0.6124(621.2) = 380.4\ \text{V}$; six-step gives $0.7797(621.2) = 484.4\ \text{V}$.
+step: Volts per hertz: $460/60 = 7.667\ \text{V/Hz}$, so at 45 Hz the drive commands 345 V. The modulation index is $m = 345/380.4 = 0.907$, within the linear range, and the speed is 1350 rpm (less the slip).
+step: At 60 Hz the motor needs 460 V, which requires $m = 460/380.4 = 1.209 > 1$: overmodulation, where the output has more low-order harmonics, but it is below the six-step ceiling of 484 V. A drive reaches full voltage this way, or a supply of higher voltage than the motor rating avoids it.
+answer: $V_{dc} \approx 621\ \text{V}$; linear limit $380\ \text{V}$, six-step limit $484\ \text{V}$; $m = 0.907$ at 45 Hz (345 V) and $m = 1.21$ at 60 Hz (overmodulation).
+
+@example
+title: A boost converter at a photovoltaic panel's maximum power point
+problem: A panel's MPP is $30\ \text{V}$, $8.0\ \text{A}$ (240 W under the assumed light). It feeds a $48\ \text{V}$ dc bus through an ideal boost converter in CCM. Find the duty cycle, the input resistance the converter must present, the equivalent load resistance of the bus, and the inductor current ripple for $L = 100\ \mu\text{H}$ at $f = 50\ \text{kHz}$.
+step: Duty cycle: $D = 1 - V_{in}/V_o = 1 - 30/48 = 0.375$.
+step: The converter must present $R_{in} = V_{mpp}/I_{mpp} = 30/8.0 = 3.75\ \Omega$. The bus draws $240\ \text{W}$ at $48\ \text{V}$, so $R_{load} = 48^2/240 = 9.6\ \Omega$.
+step: Check: $(1-D)^2R_{load} = 0.3906(9.6) = 3.75\ \Omega$, as required.
+step: Ripple: $\Delta I_L = \dfrac{V_{in}D}{Lf} = \dfrac{(30)(0.375)}{(100\times10^{-6})(5\times10^{4})} = 2.25\ \text{A}$, which is 28 percent of the 8.0 A average (the ideal boost converter's inductor carries the panel current), so $I_{L,\min} = 6.9\ \text{A} > 0$: CCM holds.
+answer: $D = 0.375$, $R_{in} = 3.75\ \Omega$, $R_{load} = 9.6\ \Omega$, $\Delta I_L = 2.25\ \text{A}$.
+
+@mistakes
+- Assuming the drive can output the supply voltage in linear modulation: the diode-bridge dc link limits the SPWM linear output to about 83 percent of the line voltage.
+- Applying the cube law to every system: it holds for friction-only systems; with static head the power falls less steeply.
+- Holding $V/f$ constant above base frequency: the drive's voltage is capped, so the flux and torque capability fall.
+- Confusing duty cycle with MPP tracking direction: for a boost converter, a larger $D$ lowers the panel's operating resistance, so $R_{in} = (1-D)^2R_{load}$ falls as $D$ rises.
+
+@practice num
+prompt: A 400 V, 50 Hz motor is run by a drive with constant volts per hertz below base frequency. What line-to-line voltage should the drive command at 35 Hz, in volts?
+answer: 280
+unit: V
+tol: 0.5
+check: 400 / 50 * 35
+hint: The setting is $V_{rated}/f_{rated}$ volts per hertz.
+solution: $400/50 = 8.0\ \text{V/Hz}$, so at 35 Hz the voltage is $8.0(35) = 280\ \text{V}$.
+
+@practice num
+prompt: A drive's three-phase diode bridge is fed from $380\ \text{V}$ line-to-line RMS. Find the loaded dc-link voltage in volts, to the nearest volt.
+answer: 513
+unit: V
+tol: 1
+check: 3 * sqrt(2) / pi * 380
+hint: Use $V_{dc} = (3\sqrt2/\pi)V_{LL}$.
+solution: $V_{dc} = 1.3505(380) \approx 513\ \text{V}$.
+
+@practice num
+prompt: A centrifugal fan needs $22\ \text{kW}$ at full speed in a friction-only system. Using the affinity laws, find the shaft power in kilowatts at 70 percent of full speed, to two decimal places.
+answer: 7.55
+unit: kW
+tol: 0.01
+check: 22 * 0.7 ** 3
+hint: Power is proportional to the cube of the speed fraction.
+solution: $P = 22(0.7)^3 = 22(0.343) = 7.546 \approx 7.55\ \text{kW}$.
+
+@practice mc
+prompt: A drive supplies a motor above its rated frequency while its output voltage is already at its maximum. What happens to the motor's air-gap flux and its torque capability?
+choice*: The flux falls (it is proportional to $V/f$) and the maximum torque falls, the constant-power or field-weakening region.
+choice: The flux rises with frequency, so the maximum torque rises.
+choice: The flux is unchanged because the voltage is unchanged, so the torque capability is unchanged.
+choice: The flux falls but the maximum torque rises, because the speed is higher.
+hint: Flux is proportional to $V/f$ and the torque to the square of the flux.
+solution: With $V$ capped and $f$ rising, $V/f$ falls, so the flux and the maximum torque (roughly proportional to $1/f^2$) fall; the mechanical power capability stays about constant.
+
+@practice code
+prompt: Write `perturb_and_observe(power, v0, step, n)` that performs `n` iterations of a perturb-and-observe maximum-power-point search. `power` is a function of voltage returning watts; start at voltage `v0` with direction `+1` and `p = power(v0)`. Each iteration: set `v_new = v + direction * step`, compute `p_new = power(v_new)`, and if `p_new < p` reverse the direction; then accept the move (`v = v_new`, `p = p_new`). Return the final voltage `v`. For example, with the parabola `lambda v: 400 - (v - 20) ** 2`, `perturb_and_observe(that, 5, 1, 40)` ends within 1 V of 20 V.
+starter:
+```python
+def perturb_and_observe(power, v0, step, n):
+    pass
+```
+tests:
+```python
+import math
+
+def parabola(v):
+    return 400 - (v - 20) ** 2
+
+assert abs(perturb_and_observe(parabola, 5, 1, 40) - 20) <= 1.0
+assert abs(perturb_and_observe(parabola, 40, 1, 40) - 20) <= 1.0
+assert perturb_and_observe(parabola, 12, 2, 0) == 12
+
+def pv_power(v):
+    return v * (8.0 - 1e-8 * (math.exp(v / 1.8) - 1))
+
+v_mpp = max(range(0, 40000), key=lambda k: pv_power(k / 1000)) / 1000
+assert abs(perturb_and_observe(pv_power, 20, 0.5, 100) - v_mpp) <= 0.5
+assert abs(perturb_and_observe(pv_power, 35, 0.5, 100) - v_mpp) <= 0.5
+assert abs(perturb_and_observe(pv_power, 10, 0.2, 300) - v_mpp) <= 0.2
+```
+model:
+```python
+def perturb_and_observe(power, v0, step, n):
+    """Perturb-and-observe MPPT: returns the voltage after n iterations."""
+    v = v0
+    p = power(v)
+    direction = 1
+    for _ in range(n):
+        v_new = v + direction * step
+        p_new = power(v_new)
+        if p_new < p:               # power fell: reverse the direction
+            direction = -direction
+        v, p = v_new, p_new
+    return v
+```
+hint: Compare the new power with the previous one after each step; a fall means you went the wrong way.
+hint: The search keeps moving after it reverses, so it ends up oscillating within a step or two of the peak.
+solution: This is the algorithm described in the article: perturb, observe, and reverse if the power dropped. Near the maximum it oscillates around the peak with an amplitude of about one step, which is why the tests accept a result within one step. A version that never reverses runs off the curve, and one that reverses on a rise instead of a fall moves away from the peak, so both fail.
+
+@quiz num
+prompt: A PV panel's maximum power point is $36\ \text{V}$ and $9.0\ \text{A}$. It feeds a $60\ \text{V}$ dc bus through an ideal boost converter in continuous conduction, operated at the MPP. Find the duty cycle as a decimal.
+answer: 0.4
+tol: 0.005
+check: 1 - 36 / 60
+hint: For a boost converter, $V_o = V_{in}/(1-D)$.
+solution: $D = 1 - 36/60 = 0.40$. The converter then presents $R_{in} = 36/9.0 = 4.0\ \Omega$ to the panel, and the bus resistance is $60^2/324 = 11.1\ \Omega$, since $(0.6)^2(11.1) = 4.0\ \Omega$.
+
+@quiz num
+prompt: A fan needs $22\ \text{kW}$ at full speed (friction-only system) and runs a year on this profile: 60 percent speed for 1500 h, 90 percent speed for 4000 h and 100 percent speed for 2000 h. Using the affinity laws, find the energy used in megawatt-hours, to one decimal place.
+answer: 115.3
+unit: MWh
+tol: 0.1
+check: 22 * (0.6 ** 3 * 1500 + 0.9 ** 3 * 4000 + 1.0 * 2000) / 1000
+hint: Power at each speed is $22x^3$ kW; multiply by hours and add.
+solution: Energy $= 22[0.216(1500) + 0.729(4000) + 1(2000)] = 22[324 + 2916 + 2000] = 115{,}280\ \text{kWh} \approx 115.3\ \text{MWh}$, against $165\ \text{MWh}$ for running the whole 7500 h at full speed.
+
+@quiz self
+prompt: A drive is fed from a three-phase supply with a line-to-line voltage equal to the motor's rated voltage. Explain, with the formulas for the dc link and the inverter output, why the drive cannot give the motor its rated voltage in the linear SPWM range, and describe two ways to resolve it with their consequences.
+hint: Compare $0.612V_{dc}$ with $V_{LL}$ using $V_{dc} \approx 1.35V_{LL}$.
+solution: The diode bridge gives $V_{dc} \approx 1.35V_{LL}$. The linear SPWM limit for the line-to-line RMS output is $0.612V_{dc} \approx 0.83V_{LL}$, which is below the motor's rated voltage when $V_{LL}$ equals that rating. Ways to resolve it: (1) use third-harmonic injection (up to $0.707V_{dc} \approx 0.95V_{LL}$) or overmodulation up to six-step ($0.78V_{dc} \approx 1.05V_{LL}$), accepting low-order harmonics in the motor current and extra heating and torque ripple; (2) choose a motor winding rated for a lower voltage, or supply the drive from a higher voltage (or add a boost stage to raise the dc link), accepting different insulation and cost trade-offs. Operating below the rated voltage at full speed would instead reduce flux and torque capability (field weakening). The best choice depends on the load's torque requirement and cost, so the answer is a design trade-off, not a single rule.
+rubric: Computes the dc link and the linear limit $0.612V_{dc}$ and shows it falls short of the rated voltage.
+rubric: Gives two valid remedies (injection or overmodulation; a lower-voltage winding, higher supply voltage or boost stage).
+rubric: States the consequence of each remedy (harmonics and heating, or cost and insulation) and that the choice depends on the application.

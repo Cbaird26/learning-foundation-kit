@@ -1,0 +1,195 @@
+@lesson
+title: Data converters: DACs and ADCs
+summary: Compute the resolution, quantization error and ideal signal-to-noise ratio of a converter, find the output of an R-2R DAC, and simulate a successive-approximation conversion.
+objective: Compute the LSB size and the quantization error of an N-bit converter.
+objective: Derive and use the quantization SNR of $6.02N + 1.76\ \text{dB}$ and the effective number of bits.
+objective: Compute the output of a binary-weighted or R-2R DAC for a given code.
+objective: Describe flash, successive-approximation and sigma-delta ADCs and their trade-offs.
+reading: Fiore, Operational Amplifiers and Linear Integrated Circuits: Theory and Application. Look up the topics digital-to-analog converters (weighted resistor and R-2R ladder), analog-to-digital converters (flash, successive approximation) and converter resolution.
+
+@article
+A digital thermometer, a microphone input and a motor controller all end in an analog-to-digital converter (ADC), and a speaker or a motor drive begins with a digital-to-analog converter (DAC). The converter turns a continuous voltage into one of $2^N$ levels, and that rounding is a source of error that no later processing can remove. How fine are the levels, and how much noise does the rounding add?
+
+### Resolution and quantization error
+
+An ideal $N$-bit converter with full-scale range $V_{FS}$ divides it into $2^N$ steps. The size of one step is the **least significant bit** (LSB):
+$$\text{LSB} = \frac{V_{FS}}{2^{N}}.$$
+An ADC rounds every input to the nearest level, so the **quantization error** lies between $-\text{LSB}/2$ and $+\text{LSB}/2$. Resolution (the LSB size, or the number of bits) is not accuracy: offset, gain and nonlinearity errors add to it.
+
+**Quantization noise and SNR.** Assume the error is uniformly distributed over one LSB, uncorrelated with the signal. Its mean square is $\text{LSB}^2/12$, so the RMS error is $\text{LSB}/\sqrt{12}$. A full-scale sinusoid has a peak of $V_{FS}/2 = 2^{N-1}\text{LSB}$ and a mean-square value $(2^{N-1}\text{LSB})^2/2$. The ratio, in decibels, is
+$$\text{SNR} = 10\log_{10}\frac{2^{2N-3}\,\text{LSB}^2}{\text{LSB}^2/12} = 10\log_{10}\big(1.5\cdot 2^{2N}\big) = 6.02N + 1.76\ \text{dB}.$$
+Each added bit gains 6.02 dB. A real converter has less; its measured signal-to-noise-and-distortion ratio (SINAD) gives the **effective number of bits**, $\text{ENOB} = (\text{SINAD} - 1.76)/6.02$. The assumptions (a busy signal, spanning many levels, and a full-scale sinusoid) fail for small signals, which have a lower SNR.
+
+A quick check by simulation: quantize a sinusoid of peak $V_{FS}/2$ with 1024 samples covering exactly 37 cycles, with an 8-bit mid-rise quantizer. The measured SNR is 49.8 dB against the formula's 49.9 dB; with 10 bits it is 62.1 dB against 62.0 dB.
+
+### DACs
+
+A **binary-weighted** DAC sums currents through resistors $R, 2R, 4R, \ldots$, which needs a wide range of precise resistors. An **R-2R ladder** needs only two values. In the voltage-mode form below (3 bits), each bit switch connects its $2R$ resistor to $V_{ref}$ (bit = 1) or to ground (bit = 0).
+
+```text
+Rt  n0  0   2R        termination at the least significant end
+Rb0 s0  n0  2R        s0 is V_ref if bit 0 = 1, otherwise 0 V
+Rb1 s1  n1  2R        s1 for bit 1
+Rb2 s2  n2  2R        s2 for bit 2
+Rs1 n0  n1  R
+Rs2 n1  n2  R
+output: the voltage at n2 (the most significant end), unloaded
+```
+
+Solving the node equations for all eight codes gives, exactly, $V_{out} = V_{ref}\,D/2^{N}$, where $D$ is the code as an integer. The ladder looks like $R$ at every node looking toward the termination, which is why each bit halves the contribution of the next. The output resistance is $R$, so the ladder is usually followed by an op-amp buffer. The output reaches $V_{ref}(2^N - 1)/2^N$, not $V_{ref}$, at the top code.
+
+### ADC architectures
+
+- **Flash:** $2^N - 1$ comparators, each with its own reference from a resistor string, convert in one step. Fastest, but the size and power double with each bit; used up to 8 bits or so.
+- **Successive approximation (SAR):** an internal DAC and one comparator do a binary search: set the MSB, compare, keep it if the input is at least the DAC output, and move to the next bit. $N$ comparisons give $N$ bits; moderate speed, good resolution.
+- **Sigma-delta:** a 1-bit quantizer in a feedback loop runs far above the signal bandwidth (oversampling) and shapes the noise to high frequencies, which a digital filter removes. High resolution at low signal bandwidth.
+
+The Nyquist–Shannon sampling theorem sets the sampling rate (at least twice the signal bandwidth), and an anti-aliasing filter ahead of the ADC must remove everything above half that rate, which is the use of the filters from the last two lessons.
+
+### Simulating the quantizer
+
+```python
+import math
+
+
+def quantization_snr(n_bits, samples=1024, cycles=37):
+    """Measured SNR (dB) of a mid-rise quantizer on a full-scale sine."""
+    lsb = 1.0 / 2 ** n_bits               # full scale = 1 V, range -0.5 to 0.5
+    amp = 0.5 - 1e-12                     # stay just inside the top level
+    sig = noise = 0.0
+    for i in range(samples):
+        x = amp * math.sin(2 * math.pi * cycles * i / samples)
+        q = (math.floor(x / lsb) + 0.5) * lsb
+        sig += x * x
+        noise += (q - x) ** 2
+    return 10 * math.log10(sig / noise)
+
+
+print(round(quantization_snr(8), 1), round(6.02 * 8 + 1.76, 1))
+```
+
+This prints `49.8 49.9`. The simulation illustrates the model; it does not prove that a real converter reaches it.
+
+@example
+title: LSB, noise and SNR of a 14-bit converter
+problem: A 14-bit ADC has a 5.0 V full-scale range. Find the LSB, the maximum quantization error, the RMS quantization noise, the ideal SNR for a full-scale sinusoid and the ENOB if a measurement gives SINAD = 80.0 dB.
+step: $\text{LSB} = 5.0\ \text{V}/2^{14} = 305.2\ \mu\text{V}$, and the maximum error is $\pm\text{LSB}/2 = \pm152.6\ \mu\text{V}$.
+step: RMS noise $= \text{LSB}/\sqrt{12} = 305.2\ \mu\text{V}/3.464 = 88.1\ \mu\text{V}$.
+step: Ideal SNR $= 6.02(14) + 1.76 = 86.04\ \text{dB}$.
+step: $\text{ENOB} = (80.0 - 1.76)/6.02 = 13.0$ bits, a loss of one bit relative to the nominal 14 from noise and distortion beyond quantization. Check: SINAD of 80 dB is below the ideal 86 dB, as it must be.
+answer: LSB $= 305.2\ \mu\text{V}$, error $\le \pm152.6\ \mu\text{V}$, RMS noise $= 88.1\ \mu\text{V}$, ideal SNR $= 86.04\ \text{dB}$ and ENOB $\approx 13.0$.
+
+@example
+title: Output of an R-2R DAC
+problem: A 4-bit R-2R DAC has $V_{ref} = 5.00\ \text{V}$. Find its LSB and the unloaded output for the code $1011_2$, and the output for the top code.
+step: $\text{LSB} = V_{ref}/2^{4} = 5.00/16 = 0.3125\ \text{V}$.
+step: The code $1011_2$ is $8 + 2 + 1 = 11$, so $V_{out} = V_{ref} \cdot 11/16 = 3.4375\ \text{V}$.
+step: The top code $1111_2 = 15$ gives $V_{out} = 5.00 \cdot 15/16 = 4.6875\ \text{V}$, one LSB below $V_{ref}$.
+step: Check by superposition: bit 3 alone gives $V_{ref}/2 = 2.5\ \text{V}$, bit 1 gives $V_{ref}/8 = 0.625\ \text{V}$ and bit 0 gives $V_{ref}/16 = 0.3125\ \text{V}$; the sum is $3.4375\ \text{V}$, matching the formula.
+answer: LSB $= 0.3125\ \text{V}$; the code $1011_2$ gives $3.4375\ \text{V}$ and the top code gives $4.6875\ \text{V}$.
+
+@mistakes
+- Dividing the full-scale range by $2^N - 1$ for the LSB: for the usual definition the LSB is $V_{FS}/2^N$ ($2^N$ levels, $2^N - 1$ thresholds).
+- Calling the LSB the maximum quantization error: the error is at most half an LSB for a rounding converter.
+- Applying $6.02N + 1.76\ \text{dB}$ to any signal: it assumes a full-scale sinusoid; a signal using only a quarter of the range loses 12 dB.
+- Expecting the R-2R DAC to reach $V_{ref}$: the top code gives $V_{ref}(2^N - 1)/2^N$.
+
+@practice num
+prompt: A 16-bit DAC has a full-scale range of 2.5 V. Find the LSB size in microvolts to two decimal places.
+answer: 38.15
+unit: µV
+tol: 0.01
+check: 2.5 / 2 ** 16 * 1e6
+hint: $\text{LSB} = V_{FS}/2^{N}$.
+hint: $2^{16} = 65{,}536$.
+solution: $\text{LSB} = 2.5/65{,}536 = 3.815\times10^{-5}\ \text{V} = 38.15\ \mu\text{V}$.
+
+@practice num
+prompt: An ideal converter must have a quantization SNR of at least 90 dB for a full-scale sinusoid. What is the minimum number of bits? Give an integer.
+answer: 15
+tol: 0
+check: ceil((90 - 1.76) / 6.02)
+hint: Solve $6.02N + 1.76 \ge 90$ for $N$.
+hint: $N \ge (90 - 1.76)/6.02$; round up.
+solution: $N \ge 88.24/6.02 = 14.66$, so $N = 15$ (14 bits give only 86.04 dB; 15 bits give 92.06 dB).
+
+@practice num
+prompt: A 5-bit R-2R DAC has $V_{ref} = 3.3\ \text{V}$. Find the unloaded output voltage for the code $10110_2$ in volts, to three decimal places.
+answer: 2.269
+unit: V
+tol: 0.001
+check: 3.3 * 22 / 32
+hint: Convert the code to an integer first.
+hint: $V_{out} = V_{ref}D/2^{N}$ with $N = 5$.
+solution: $10110_2 = 16 + 4 + 2 = 22$, so $V_{out} = 3.3 \cdot 22/32 = 2.269\ \text{V}$.
+
+@practice code
+prompt: Write `sar_bits(vin, vref, n)` that simulates an ideal successive-approximation ADC. Start with `code = 0`; for each bit from the most significant (value `2**(n-1)`) down to the least significant (value 1), set the bit in a trial code and keep it if `vin >= trial * vref / 2**n`. Return the `n` decided bits as a string of `'0'` and `'1'` characters, most significant first. Inputs below 0 give all zeros and inputs at or above `vref` give all ones. For example, `sar_bits(3.9, 5.0, 4)` returns `'1100'`.
+starter:
+```python
+def sar_bits(vin, vref, n):
+    pass
+```
+tests:
+```python
+assert sar_bits(3.9, 5.0, 4) == '1100'
+assert sar_bits(2.5, 5.0, 4) == '1000'
+assert sar_bits(4.0, 5.0, 4) == '1100'
+assert sar_bits(0.0, 5.0, 4) == '0000'
+assert sar_bits(5.0, 5.0, 4) == '1111'
+assert sar_bits(1.0, 3.3, 8) == '01001101'
+assert sar_bits(2.4999, 5.0, 4) == '0111'
+```
+model:
+```python
+def sar_bits(vin, vref, n):
+    """Bits (MSB first) decided by an ideal SAR ADC, as a string."""
+    code = 0
+    for k in range(n - 1, -1, -1):
+        trial = code | (1 << k)
+        if vin >= trial * vref / 2 ** n:
+            code = trial
+    return format(code, '0{}b'.format(n))
+```
+hint: Each step tests whether the input is at least the DAC voltage for the trial code, and keeps the bit if so.
+hint: The DAC voltage for a trial code is `trial * vref / 2**n`.
+solution: The SAR search keeps a bit whenever the input is at least the DAC output with that bit set, so the result is the largest code whose DAC voltage does not exceed the input: $\lfloor 2^n v_{in}/V_{ref}\rfloor$, clipped to the range. This is truncation, not rounding, and the tests check it: an input of 4.0 V gives code 12 ($1100_2$), while rounding would give 13. The edge cases cover zero input, full scale and a value just under a threshold.
+
+@practice mc
+prompt: An ideal 8-bit ADC (a rounding converter) has a full-scale range of 2.56 V. What is the largest quantization error for an input inside the range?
+choice*: $\pm5\ \text{mV}$, half of the 10 mV LSB.
+choice: $\pm10\ \text{mV}$, one LSB.
+choice: $\pm2.56\ \text{mV}$, the full scale divided by 1000.
+choice: $\pm2.89\ \text{mV}$, the LSB divided by $\sqrt{12}$, which is the RMS error rather than the maximum.
+hint: Find the LSB first, then recall how far an input can be from the nearest level.
+solution: $\text{LSB} = 2.56\ \text{V}/256 = 10\ \text{mV}$, and a rounding quantizer is wrong by at most half a step: $\pm5\ \text{mV}$. The RMS error is $10/\sqrt{12} = 2.89\ \text{mV}$, which is a different quantity from the maximum.
+
+@quiz num
+prompt: A 12-bit ADC has a full-scale range of 4.096 V. Find the RMS quantization noise voltage, $\text{LSB}/\sqrt{12}$, in millivolts to three decimal places.
+answer: 0.289
+unit: mV
+tol: 0.001
+check: 4.096 / 2 ** 12 / sqrt(12) * 1000
+hint: The LSB is $4.096\ \text{V}/4096$.
+hint: Divide by $\sqrt{12} = 3.464$.
+solution: $\text{LSB} = 1\ \text{mV}$, so the RMS noise is $1/\sqrt{12} = 0.289\ \text{mV}$.
+
+@quiz ms
+prompt: Which statements about analog-to-digital converters are correct? Select all that apply.
+choice*: A flash ADC uses $2^N - 1$ comparators and converts in one step.
+choice*: A successive-approximation ADC needs $N$ comparisons for $N$ bits.
+choice*: Each additional bit raises the ideal quantization SNR of a full-scale sinusoid by about 6.02 dB.
+choice: A sigma-delta ADC samples at the Nyquist rate and uses a multi-bit flash quantizer.
+choice: A 12-bit ADC is 12-bit accurate whatever its offset and nonlinearity errors.
+hint: Resolution describes the number of levels, not the accuracy.
+solution: The first three are the standard properties. A sigma-delta ADC oversamples with a coarse (often 1-bit) quantizer and shapes the noise; a converter's resolution says nothing about its offset, gain and linearity errors.
+
+@quiz self
+prompt: Derive the ideal quantization SNR of an $N$-bit converter driven by a full-scale sinusoid, $6.02N + 1.76\ \text{dB}$. State the assumptions you make about the quantization error.
+hint: The error is uniform on $\pm\text{LSB}/2$; its mean square is $\text{LSB}^2/12$.
+hint: A sinusoid of peak $A$ has mean square $A^2/2$, and full scale spans $2^N\text{LSB}$.
+solution: Assume the error $e$ is uniformly distributed over $(-\text{LSB}/2, \text{LSB}/2)$, uncorrelated with the signal, and the signal spans many levels. Then $\overline{e^2} = \frac{1}{\text{LSB}}\int_{-\text{LSB}/2}^{\text{LSB}/2}e^2\,de = \text{LSB}^2/12$. A full-scale sinusoid has peak $A = 2^{N-1}\text{LSB}$ and mean square $A^2/2 = 2^{2N-3}\text{LSB}^2$. The ratio is $2^{2N-3} \cdot 12 = 1.5 \cdot 2^{2N}$, and $10\log_{10}(1.5 \cdot 2^{2N}) = 10\log_{10}1.5 + 20N\log_{10}2 = 1.76 + 6.02N\ \text{dB}$.
+rubric: States the uniform-error, uncorrelated and many-levels assumptions.
+rubric: Computes the mean-square error as $\text{LSB}^2/12$ by integration.
+rubric: Finds the mean-square value of the full-scale sinusoid in LSB units.
+rubric: Converts the ratio to decibels and obtains 6.02 and 1.76.

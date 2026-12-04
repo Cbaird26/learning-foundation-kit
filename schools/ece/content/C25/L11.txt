@@ -1,0 +1,181 @@
+@lesson
+title: Rectifiers and inverters
+summary: Compute the average output of single-phase and three-phase rectifiers, and the fundamental output of a PWM inverter from its dc-link voltage and modulation index.
+objective: Compute the average and RMS output of half-wave and full-wave single-phase rectifiers and estimate capacitor-filter ripple.
+objective: Derive and apply the six-pulse three-phase bridge output $V_{dc} = (3\sqrt2/\pi)V_{LL}\approx 1.35\,V_{LL}$, with and without thyristor delay.
+objective: Compute the fundamental output of a sinusoidal-PWM inverter from the modulation index and dc-link voltage.
+objective: Compute rectifier averages numerically in Python.
+reading: MIT OpenCourseWare 6.061 Introduction to Electric Power Systems, the material on rectifiers and inverters (topic: diode rectifiers, phase control and PWM).
+
+@article
+Almost every electronic device has a rectifier somewhere at its power input, turning the alternating line voltage into dc. Larger systems use three-phase rectifiers, and a motor drive follows the rectifier with an inverter that makes ac again at a frequency and voltage it controls. This lesson computes what each stage produces. It is calculation and simulation only: line-voltage converters are never a learner project, and work on them is for qualified persons following their employer's procedures and the applicable standards.
+
+### Single-phase rectifiers
+
+Take an ideal diode (zero drop), a resistive load and a sinusoidal source $v_s = V_m\sin\omega t$ with $V_m = \sqrt2\,V_{s}$ ($V_s$ is the RMS value). A **half-wave** rectifier passes only the positive half-cycle: $V_{avg} = V_m/\pi$ and $V_{rms} = V_m/2$. A **full-wave bridge** (four diodes, two conduct at a time) passes $|v_s|$:
+$$V_{avg} = \frac{2V_m}{\pi} = \frac{2\sqrt2}{\pi}V_s \approx 0.900\,V_s,\qquad V_{rms} = V_s.$$
+The output ripple frequency is $2f$ for the bridge. Adding a large capacitor across the load charges it near the peaks and lets it discharge into the load between them. For a bridge with a constant load current $I$, a small ripple and a capacitor supplying the load for nearly half a line period, the peak-to-peak ripple is approximately
+$$\Delta V \approx \frac{I}{2fC}\quad(f\ \text{is the line frequency}).$$
+With $I = 1.0\ \text{A}$, $f = 60\ \text{Hz}$ and $C = 4700\ \mu\text{F}$ this gives $1.77\ \text{V}$. The capacitor makes the diodes conduct in short, high current pulses, which worsens the line's current distortion.
+
+### The three-phase six-pulse bridge
+
+Six diodes connect a balanced three-phase source (positive sequence $abc$, line-to-line RMS voltage $V_{LL}$) to a dc load. At every instant the diode pair that connects the highest and lowest phase voltages conducts, so the output follows the upper **envelope** of the six line-to-line voltages, $v_{ab}, v_{ac}, v_{bc}, \dots$, each of peak $\sqrt2\,V_{LL}$. Each segment lasts $60^\circ$ and is centered on a peak. The average over one segment, taking $\theta$ from $-30^\circ$ to $+30^\circ$ around the peak, is
+$$V_{dc} = \frac{1}{\pi/3}\int_{-\pi/6}^{\pi/6}\sqrt2\,V_{LL}\cos\theta\,d\theta = \frac{3\sqrt2}{\pi}V_{LL} \approx 1.35\,V_{LL}.$$
+The assumptions: ideal diodes, an ac source with no impedance (no commutation overlap), balanced voltages, and a load current that stays continuous (a large inductance or a resistive load). The output ripple frequency is $6f$ (360 Hz on a 60 Hz supply), so it is smooth with little filtering. Each diode conducts for one third of the period, the line current has the shape of a $120^\circ$-wide rectangular pulse in each half cycle, and the RMS line current is $I_d\sqrt{2/3}$.
+
+If the six diodes are replaced by thyristors, with a firing delay angle $\alpha$ after the natural conduction point, the average output under the same assumptions becomes $V_{dc} = 1.35\,V_{LL}\cos\alpha$. It falls to zero at $\alpha = 90^\circ$ and goes negative beyond it with a continuous current, when the bridge works as a line-commutated inverter (power flows back to the ac side). The ac line current then lags the voltage by $\alpha$ (a displacement), and the rectifier absorbs reactive power.
+
+### PWM inverters
+
+An **inverter** makes ac from a dc link of voltage $V_{dc}$ with switches. A three-phase two-level inverter has three half-bridge legs, each connecting its output to $+V_{dc}/2$ or $-V_{dc}/2$ (measured from the dc-link midpoint). In **sinusoidal pulse-width modulation** (SPWM) each leg compares a sinusoidal reference of peak $mV_{tri}$ with a triangular carrier of peak $V_{tri}$ and a frequency much higher than the output frequency. The **modulation index** is $m = \hat V_{ref}/\hat V_{tri}$. In the linear range $0 \le m \le 1$, the fundamental of each leg voltage has peak $mV_{dc}/2$, so
+$$V_{an,\text{peak}} = \frac{mV_{dc}}{2},\qquad V_{LL,\text{rms}} = \sqrt3\cdot\frac{mV_{dc}}{2\sqrt2} \approx 0.612\,mV_{dc}.$$
+(Here $V_{an,\text{peak}}$ is a line-to-neutral peak amplitude and $V_{LL,\text{rms}}$ is line-to-line RMS.) At $m = 1$ the line-to-line RMS value is $0.612\,V_{dc}$. In **six-step** (square-wave) operation the fundamental line-to-line RMS value is $(\sqrt6/\pi)V_{dc} = 0.78\,V_{dc}$, higher but with large low-order harmonics. The carrier's frequency appears in the harmonics around multiples of itself, which are filtered by the motor's inductance.
+
+### Computing averages
+
+```python
+import math
+
+
+def bridge_average(v_rms, n=1000):
+    """Average of |v| for a bridge rectifier, midpoint rule over one cycle."""
+    vm = math.sqrt(2) * v_rms
+    total = 0.0
+    for j in range(n):
+        total += abs(vm * math.sin(2 * math.pi * (j + 0.5) / n))
+    return total / n
+
+
+print(round(bridge_average(120), 2))
+```
+
+This prints `108.04`, against the exact $2\sqrt2(120)/\pi = 108.04\ \text{V}$ to the digits shown. SPICE and the circuit simulators used by engineers perform this kind of numerical averaging, including real diodes and source impedance.
+
+@example
+title: A six-pulse bridge on a 480 V supply
+problem: A three-phase, 480 V (line-to-line RMS), 60 Hz source feeds an ideal six-diode bridge that supplies a $20\ \Omega$ resistive load. Find the dc output voltage and current, the diode's average current and peak inverse voltage, the RMS line current, the ripple frequency and the power factor at the source.
+step: Model: ideal diodes, zero source impedance, balanced supply. $V_{dc} = 1.3505(480) = 648.2\ \text{V}$ and $I_d = 648.2/20 = 32.4\ \text{A}$ (a resistive load gives continuous current here).
+step: Each diode conducts for a third of the period: $I_{D,avg} = 32.4/3 = 10.8\ \text{A}$. The diode must block the peak line-to-line voltage: $\sqrt2(480) = 678.8\ \text{V}$.
+step: RMS line current $I_L = I_d\sqrt{2/3} = 26.5\ \text{A}$. The ripple frequency is $6(60) = 360\ \text{Hz}$.
+step: Powers: $P = V_{dc}I_d = 21.0\ \text{kW}$; apparent power $S = \sqrt3(480)(26.46) = 22.0\ \text{kVA}$. The power factor is $21.0/22.0 = 0.955$, which equals $3/\pi$: the current is in phase with the voltage but not sinusoidal, so the loss of power factor is all distortion.
+answer: $V_{dc} \approx 648\ \text{V}$, $I_d \approx 32.4\ \text{A}$, $I_{D,avg} = 10.8\ \text{A}$, PIV $\approx 679\ \text{V}$, $I_L \approx 26.5\ \text{A}$, ripple 360 Hz, power factor $\approx 0.955$.
+
+@example
+title: A three-phase PWM inverter's output
+problem: A two-level three-phase inverter has a dc link of $600\ \text{V}$ and uses SPWM with $m = 0.80$. Find the peak and RMS line-to-neutral fundamental, and the line-to-line RMS fundamental. Compare with six-step operation on the same link.
+step: Line-to-neutral peak: $mV_{dc}/2 = 0.80(300) = 240\ \text{V}$; its RMS value is $240/\sqrt2 = 169.7\ \text{V}$.
+step: Line-to-line RMS: $\sqrt3(169.7) = 293.9\ \text{V}$; check with $0.612(0.80)(600) = 293.9\ \text{V}$.
+step: Six-step: $0.78(600) = 467.8\ \text{V}$ line-to-line RMS, which is 59 percent higher. SPWM gives up that voltage for a nearly sinusoidal output current.
+step: Check the assumption: $m = 0.80 \le 1$, so the modulation is linear and the fundamental is proportional to $m$.
+answer: $V_{an} = 240\ \text{V}$ peak ($169.7\ \text{V}$ RMS), $V_{LL} = 293.9\ \text{V}$ RMS; six-step gives $467.8\ \text{V}$.
+
+@mistakes
+- Mixing line-to-line and line-to-neutral: the 1.35 factor is for the line-to-line RMS voltage; with the phase RMS voltage it is $2.34\,V_{ph}$.
+- Using RMS in place of peak in $V_{avg} = 2V_m/\pi$: $V_m = \sqrt2\,V_s$.
+- Giving the inverter output as $mV_{dc}$ line-to-neutral: with a dc-link midpoint reference the peak is $mV_{dc}/2$.
+- Using the six-pulse formula with a discontinuous load current or with large source inductance: overlap lowers the output and the formula no longer holds.
+
+@practice num
+prompt: A single-phase full-wave bridge rectifier (ideal diodes, resistive load) is fed from a $208\ \text{V}$ RMS source. Find the average output voltage in volts, to one decimal place.
+answer: 187.3
+unit: V
+tol: 0.1
+check: 2 * sqrt(2) * 208 / pi
+hint: Use $V_{avg} = 2V_m/\pi$ with $V_m = \sqrt2\,V_s$.
+solution: $V_m = 294.2\ \text{V}$, so $V_{avg} = 2(294.2)/\pi \approx 187.3\ \text{V}$ (that is, $0.900(208)$).
+
+@practice num
+prompt: An ideal three-phase six-pulse diode bridge is fed from a balanced $400\ \text{V}$ line-to-line (RMS) supply and drives a continuous load current. Find the average dc output voltage in volts, to the nearest volt.
+answer: 540
+unit: V
+tol: 1
+check: 3 * sqrt(2) / pi * 400
+hint: Use $V_{dc} = (3\sqrt2/\pi)V_{LL}$.
+solution: $V_{dc} = 1.3505(400) \approx 540\ \text{V}$.
+
+@practice num
+prompt: A full-wave bridge with a smoothing capacitor of $2200\ \mu\text{F}$ supplies a constant $2.0\ \text{A}$ from a $50\ \text{Hz}$ supply. Estimate the peak-to-peak ripple voltage in volts with $\Delta V \approx I/(2fC)$, to one decimal place.
+answer: 9.1
+unit: V
+tol: 0.1
+check: 2.0 / (2 * 50 * 2200e-6)
+hint: The ripple frequency is $2f$, so the capacitor discharges for about $1/(2f)$ s.
+solution: $\Delta V \approx 2.0/[2(50)(2.2\times10^{-3})] = 9.09\ \text{V}$. The estimate assumes the discharge lasts almost half a line period, so it overestimates slightly.
+
+@practice mc
+prompt: A three-phase two-level inverter with a dc link of $V_{dc}$ is run with sinusoidal PWM in its linear range. The modulation index is $m$. What is the peak of the fundamental line-to-neutral output voltage?
+choice*: $mV_{dc}/2$
+choice: $mV_{dc}$
+choice: $mV_{dc}/\sqrt2$
+choice: $0.612\,mV_{dc}$
+hint: Each leg swings between $+V_{dc}/2$ and $-V_{dc}/2$ about the dc-link midpoint.
+solution: The leg voltage's fundamental has peak $m(V_{dc}/2)$. The value $0.612\,mV_{dc}$ is the line-to-line RMS value, and $mV_{dc}/\sqrt2$ does not correspond to either.
+
+@practice code
+prompt: Write `six_pulse_average(v_ll_rms, n)` that returns the average output voltage of an ideal three-phase six-pulse diode bridge numerically. Build the three phase voltages (line-to-neutral, positive sequence $abc$, peak $\sqrt2\,V_{LL}/\sqrt3$): $v_a = V_p\sin\theta$, $v_b = V_p\sin(\theta - 2\pi/3)$, $v_c = V_p\sin(\theta + 2\pi/3)$. At each of `n` sample angles $\theta_j = 2\pi(j + 0.5)/n$ ($j = 0 \dots n-1$), the output equals the largest of the six line-to-line voltages $v_a - v_b$, $v_b - v_c$, $v_c - v_a$ and their negatives, that is, the largest of $|v_a - v_b|$, $|v_b - v_c|$ and $|v_c - v_a|$. Return the mean of those values. For example, `six_pulse_average(480, 720)` returns about `648.23`.
+starter:
+```python
+import math
+
+
+def six_pulse_average(v_ll_rms, n):
+    pass
+```
+tests:
+```python
+import math
+
+exact = 3 * math.sqrt(2) / math.pi
+assert abs(six_pulse_average(480, 720) - 648.2298045279333) < 1e-6
+assert abs(six_pulse_average(400, 720) - 540.1915037732784) < 1e-6
+assert abs(six_pulse_average(1, 720) - exact) < 1e-3
+assert abs(six_pulse_average(208, 60) - 281.0270816569471) < 1e-6
+assert abs(six_pulse_average(0, 100)) < 1e-12
+```
+model:
+```python
+import math
+
+
+def six_pulse_average(v_ll_rms, n):
+    """Average of the upper envelope of the line-to-line voltages."""
+    vp = math.sqrt(2) * v_ll_rms / math.sqrt(3)     # phase peak voltage
+    total = 0.0
+    for j in range(n):
+        th = 2 * math.pi * (j + 0.5) / n
+        va = vp * math.sin(th)
+        vb = vp * math.sin(th - 2 * math.pi / 3)
+        vc = vp * math.sin(th + 2 * math.pi / 3)
+        total += max(abs(va - vb), abs(vb - vc), abs(vc - va))
+    return total / n
+```
+hint: The line-to-line peak is $\sqrt2\,V_{LL}$, and the phase peak is that divided by $\sqrt3$.
+hint: At each sample, take the largest of the three absolute line-to-line differences, then average over the samples.
+solution: The bridge connects the load to the most positive and the most negative phase, so the output is the largest absolute line-to-line voltage at each instant. Averaging over a full cycle gives $1.3505\,V_{LL}$. Using the phase peak as if it were the line-to-line peak (forgetting the $\sqrt3$) makes every value too small by that factor, and the closed-form test with small `v_ll_rms` catches it.
+
+@quiz num
+prompt: A three-phase thyristor bridge (ideal, continuous current, no overlap) is fed from $415\ \text{V}$ line-to-line RMS and fired with a delay angle $\alpha = 45^\circ$. Find the average dc output voltage in volts, to the nearest volt.
+answer: 396
+unit: V
+tol: 1
+check: 3 * sqrt(2) / pi * 415 * cos(45 * pi / 180)
+hint: With a delay angle, $V_{dc} = (3\sqrt2/\pi)V_{LL}\cos\alpha$.
+solution: $V_{dc} = 1.3505(415)\cos45^\circ = 560.4(0.7071) \approx 396\ \text{V}$.
+
+@quiz num
+prompt: A three-phase two-level inverter has $V_{dc} = 400\ \text{V}$ and runs sinusoidal PWM with $m = 0.90$. Find the fundamental line-to-line RMS voltage in volts, to one decimal place.
+answer: 220.5
+unit: V
+tol: 0.1
+check: (3 / 2) ** 0.5 / 2 * 0.9 * 400
+hint: The line-to-line RMS fundamental is $0.612\,mV_{dc}$.
+solution: $V_{LL} = 0.6124(0.90)(400) \approx 220.5\ \text{V}$ RMS.
+
+@quiz self
+prompt: Derive the average output voltage of an ideal three-phase six-pulse diode bridge, $V_{dc} = (3\sqrt2/\pi)V_{LL}$, from the envelope of the line-to-line voltages. State the assumptions.
+hint: One segment of the envelope is a cosine of peak $\sqrt2V_{LL}$ lasting $60^\circ$; average it over that segment.
+solution: Assumptions: ideal diodes, a balanced source with no impedance (no overlap), and a continuous load current. At each instant the conducting pair connects the load to the highest and the lowest phase voltage, so the output is the largest line-to-line voltage. These are sinusoids of peak $V_m = \sqrt2V_{LL}$, spaced $60^\circ$ apart, so the envelope repeats every $\pi/3$ rad, and one segment is $V_m\cos\theta$ for $-\pi/6 \le \theta \le \pi/6$. The average is $V_{dc} = \dfrac{1}{\pi/3}\int_{-\pi/6}^{\pi/6}V_m\cos\theta\,d\theta = \dfrac{3}{\pi}V_m[\sin\theta]_{-\pi/6}^{\pi/6} = \dfrac{3}{\pi}V_m(0.5 + 0.5) = \dfrac{3V_m}{\pi} = \dfrac{3\sqrt2}{\pi}V_{LL} \approx 1.35V_{LL}$. $\blacksquare$
+rubric: States the assumptions (ideal diodes, no overlap, continuous current, balanced source).
+rubric: Identifies the output as the envelope of the line-to-line voltages, with peak $\sqrt2V_{LL}$ and period $\pi/3$.
+rubric: Integrates correctly over one $60^\circ$ segment to obtain $3\sqrt2V_{LL}/\pi$.

@@ -1,0 +1,211 @@
+@lesson
+title: Latches and flip-flops
+summary: Analyze the SR latch, the gated D latch and the SR, D, JK and T flip-flops with characteristic tables and equations, and simulate their behavior.
+objective: Explain how cross-coupled NOR gates store a bit and state the forbidden input of the SR latch.
+objective: Distinguish a level-sensitive latch from an edge-triggered flip-flop and describe a master–slave D flip-flop.
+objective: Write the characteristic table and characteristic equation of the SR, D, JK and T flip-flops, and the JK excitation table.
+objective: Convert one flip-flop type into another and simulate flip-flops with Python integers.
+reading: MIT OpenCourseWare 6.004 Computation Structures, Spring 2017: the material on sequential logic, latches and flip-flops.
+
+@article
+A combinational circuit forgets its inputs the instant they change. A computer must remember: the value in a register, the state of a traffic light, the count of a timer. Memory in digital logic comes from **feedback**: an output wired back to an input so that the circuit has two stable states. The simplest such circuit is two gates.
+
+### The SR latch
+
+Two cross-coupled NOR gates form the **SR latch**:
+
+```text
+G1: Q    = NOR(R, Qbar)
+G2: Qbar = NOR(S, Q)
+inputs: S (set) and R (reset); outputs: Q and Qbar
+```
+
+If $S = R = 0$, each NOR acts as an inverter for the other's output, and the pair holds whatever state it is in: $Q = 1, \overline{Q} = 0$ or $Q = 0, \overline{Q} = 1$. Raising $S$ to 1 forces $\overline{Q} = 0$ and then $Q = 1$ (set); raising $R$ forces $Q = 0$ (reset). The behavior as a table of the next state $Q^+$ in terms of $S$, $R$ and the present state $Q$:
+
+| $S$ | $R$ | $Q^+$ | action |
+|---|---|---|---|
+| 0 | 0 | $Q$ | hold |
+| 1 | 0 | 1 | set |
+| 0 | 1 | 0 | reset |
+| 1 | 1 | not allowed | both outputs 0 |
+
+The characteristic equation is $Q^+ = S + \overline{R}\,Q$ with the constraint $SR = 0$. With $S = R = 1$ both outputs go to 0, and if both inputs then return to 0 together, the gates race and the final state is unpredictable (it may even oscillate for a while). Designers therefore forbid that input.
+
+### Level-sensitive and edge-triggered storage
+
+A **gated D latch** adds two AND gates so that data $D$ reaches the SR latch only while an enable (clock) $G$ is 1: $S = DG$, $R = \overline{D}G$. It is **transparent** while $G = 1$ (the output follows $D$) and holds when $G = 0$. Transparency is a problem in a feedback loop, because a signal can race around the loop several times during one enable pulse.
+
+An **edge-triggered flip-flop** samples its input only at one instant, the rising (or falling) edge of the clock. A **master–slave** D flip-flop gets this from two D latches with opposite enables: the master is transparent while the clock is low and the slave while it is high. At the rising edge the master closes (holding the value of $D$ just before the edge) and the slave opens, so the output changes once per cycle, shortly after the edge. Edge-triggering is what makes synchronous design work: between edges, all logic is free to settle. For the edge to capture the right value, $D$ must be stable for a **setup time** before the edge and a **hold time** after it (week 10); violating this can leave the flip-flop in a **metastable** state, neither 0 nor 1, for an unpredictable time.
+
+### The four flip-flop types
+
+Each type has a characteristic table (next state $Q^+$ after a clock edge) and a characteristic equation:
+
+| type | inputs | $Q^+$ behavior | characteristic equation |
+|---|---|---|---|
+| D | $D$ | $Q^+ = D$ | $Q^+ = D$ |
+| T | $T$ | $T = 0$ hold, $T = 1$ toggle | $Q^+ = T \oplus Q$ |
+| SR | $S, R$ | as the latch; $S = R = 1$ forbidden | $Q^+ = S + \overline{R}Q$, $SR = 0$ |
+| JK | $J, K$ | $00$ hold, $01$ reset, $10$ set, $11$ toggle | $Q^+ = J\overline{Q} + \overline{K}Q$ |
+
+The JK flip-flop removes the SR flip-flop's forbidden input by making $J = K = 1$ a toggle. Setting $J = K = T$ turns it into a T flip-flop. A T flip-flop with $T = 1$ divides the clock frequency by 2: it toggles once per clock period, so its output has half the clock's frequency.
+
+The **excitation table** answers the design question "what inputs make the flip-flop go from $Q$ to $Q^+$?" An X means don't care:
+
+| $Q \to Q^+$ | $D$ | $T$ | $J$ | $K$ |
+|---|---|---|---|---|
+| $0 \to 0$ | 0 | 0 | 0 | X |
+| $0 \to 1$ | 1 | 1 | 1 | X |
+| $1 \to 0$ | 0 | 1 | X | 1 |
+| $1 \to 1$ | 1 | 0 | X | 0 |
+
+### Simulating flip-flops
+
+A flip-flop is a function from (present state, inputs) to next state, applied once per clock edge:
+
+```python
+def dff(q, d):
+    return d
+
+
+def tff(q, t):
+    return q ^ t
+
+
+def run(step, q0, inputs):
+    """Q after each clock edge; `step(q, x)` is the next-state function."""
+    out = []
+    q = q0
+    for x in inputs:
+        q = step(q, x)
+        out.append(q)
+    return out
+
+
+print(run(tff, 0, [1, 1, 0, 1]), run(dff, 1, [0, 1, 1]))
+```
+
+This prints `[1, 0, 0, 1] [0, 1, 1]`. Each element is the state after one rising edge.
+
+@example
+title: Tracing an SR latch
+problem: A NOR SR latch starts with $Q = 0$. The input pairs $(S, R)$ applied in turn are $(1,0), (0,0), (0,1), (0,0), (1,0), (0,0)$. Give $Q$ after each.
+step: $(1,0)$: set, so $Q = 1$ (and $\overline{Q} = 0$).
+step: $(0,0)$: hold, so $Q = 1$. $(0,1)$: reset, so $Q = 0$. $(0,0)$: hold, so $Q = 0$.
+step: $(1,0)$: set, $Q = 1$. $(0,0)$: hold, $Q = 1$.
+step: Check the stored value with the equation $Q^+ = S + \overline{R}Q$: for $(0,0)$ with $Q = 1$, $Q^+ = 0 + 1\cdot 1 = 1$; for $(0,1)$ with $Q = 1$, $Q^+ = 0 + 0 = 0$.
+answer: $Q = 1, 1, 0, 0, 1, 1$. Releasing the input (returning to $S = R = 0$) keeps the last state: that is the memory.
+
+@example
+title: A T flip-flop from a D flip-flop
+problem: Build a T flip-flop from a D flip-flop and find $Q$ after four clock edges when $Q$ starts at 1 and $T = 1, 0, 1, 1$.
+step: The D flip-flop has $Q^+ = D$ and the T flip-flop must have $Q^+ = T \oplus Q$, so connect $D = T \oplus Q$ with one XOR gate whose inputs are $T$ and the flip-flop's own output.
+step: Edge 1: $T = 1$, $Q = 1$, so $D = 1 \oplus 1 = 0$ and $Q^+ = 0$.
+step: Edge 2: $T = 0$, $Q = 0$, so $D = 0$ and $Q = 0$. Edge 3: $T = 1$, $Q = 0$, so $D = 1$ and $Q = 1$. Edge 4: $T = 1$, $Q = 1$, so $D = 0$ and $Q = 0$.
+answer: $Q = 0, 0, 1, 0$ after the four edges, with $D = T \oplus Q$.
+
+@mistakes
+- Applying $S = R = 1$ to a NOR latch and expecting a defined result: both outputs go to 0 and the final state after release is unpredictable.
+- Confusing a latch with a flip-flop: a latch is transparent for a whole clock level; a flip-flop samples at the edge only.
+- Reading $J = K = 1$ as "hold" or "forbidden": it toggles the JK flip-flop.
+- Using the excitation X as a value: an X means either 0 or 1 works, so choose it to simplify the logic.
+
+@practice num
+prompt: A chain of five T flip-flops, each with $T = 1$, is clocked at 40 MHz; each flip-flop's clock input is the previous one's output and the first one is driven by the 40 MHz clock. Find the output frequency of the last flip-flop in megahertz.
+answer: 1.25
+unit: MHz
+tol: 0.01
+check: 40 / 2 ** 5
+hint: Each toggling stage divides the frequency by 2.
+solution: Five stages divide by $2^5 = 32$, so $40/32 = 1.25\ \text{MHz}$.
+
+@practice mc
+prompt: A NOR SR latch has $S = R = 1$ applied for a while, and then both inputs return to 0 at exactly the same instant. What can be said about the latch's final state?
+choice*: It is unpredictable: it depends on which gate switches faster, and the latch may be briefly metastable.
+choice: It holds the state it had before $S = R = 1$ was applied.
+choice: It is always set ($Q = 1$).
+choice: It toggles to the opposite of its previous state.
+hint: With $S = R = 1$ both outputs are 0. What does each NOR see when both inputs fall at once?
+solution: Both gates see two zeros at their inputs and try to switch their outputs to 1 at the same time; whichever is slightly faster wins, so the result is not determined by the logic. This is why $S = R = 1$ is forbidden.
+
+@practice text
+prompt: What does this program print?
+```python
+q = 1
+qs = []
+for j, k in [(0, 1), (1, 1), (1, 0), (0, 0)]:
+    q = (j & (1 - q)) | ((1 - k) & q)
+    qs.append(q)
+print(qs)
+```
+answer: [0, 1, 1, 1]
+check: run("q = 1\nqs = []\nfor j, k in [(0, 1), (1, 1), (1, 0), (0, 0)]:\n    q = (j & (1 - q)) | ((1 - k) & q)\n    qs.append(q)\nprint(qs)")
+hint: The update is the JK characteristic equation $Q^+ = J\overline{Q} + \overline{K}Q$.
+solution: Starting at $Q = 1$: $(0,1)$ resets to 0; $(1,1)$ toggles to 1; $(1,0)$ sets, staying at 1; $(0,0)$ holds 1. The program prints `[0, 1, 1, 1]`.
+
+@practice mc
+prompt: A positive-edge-triggered D flip-flop and a gated D latch (transparent while its enable is 1) both have the same clock as enable, and the signal $D$ changes in the middle of the clock's high period. How do the outputs differ?
+choice*: The latch output follows the change during the high period; the flip-flop output does not change until the next rising edge.
+choice: Both outputs change at the instant $D$ changes.
+choice: The flip-flop output follows the change; the latch holds until the clock falls.
+choice: Neither output changes, because $D$ was stable at the rising edge.
+hint: One device samples only at an edge; the other is transparent for a whole level.
+solution: While the enable is high the latch is transparent and its output follows $D$. The edge-triggered flip-flop captured $D$ at the rising edge only and ignores later changes until the next edge.
+
+@practice code
+prompt: Write `jk_run(q0, pairs)` that simulates a JK flip-flop. `q0` is the initial state (0 or 1) and `pairs` is a list of `(j, k)` tuples, one per clock edge. Return the list of states after each edge, using $Q^+ = J\overline{Q} + \overline{K}Q$. For example, `jk_run(0, [(1, 0), (0, 0), (1, 1), (1, 1), (0, 1)])` returns `[1, 1, 0, 1, 0]`. An empty list gives an empty list.
+starter:
+```python
+def jk_run(q0, pairs):
+    pass
+```
+tests:
+```python
+assert jk_run(0, [(1, 0), (0, 0), (1, 1), (1, 1), (0, 1)]) == [1, 1, 0, 1, 0]
+assert jk_run(1, [(0, 0)]) == [1]
+assert jk_run(0, [(0, 1)]) == [0]
+assert jk_run(1, [(1, 1), (1, 1)]) == [0, 1]
+assert jk_run(1, [(0, 1), (0, 0), (1, 0)]) == [0, 0, 1]
+assert jk_run(0, []) == []
+```
+model:
+```python
+def jk_run(q0, pairs):
+    """States of a JK flip-flop after each clock edge."""
+    q = q0
+    states = []
+    for j, k in pairs:
+        q = (j & (1 - q)) | ((1 - k) & q)
+        states.append(q)
+    return states
+```
+hint: For each pair, compute the new state from $J$, $K$ and the present state.
+hint: $J\overline{Q}$ is `j & (1 - q)` and $\overline{K}Q$ is `(1 - k) & q`.
+solution: Apply the characteristic equation once per pair and record each new state. A wrong use of $K$ instead of $\overline{K}$ fails the hold and toggle tests, and forgetting that the state carries from one edge to the next fails the sequence tests.
+
+@quiz ms
+prompt: A JK flip-flop is in state $Q = 0$ and must go to $Q^+ = 1$ at the next clock edge. Which input pairs $(J, K)$ make it do so? Select all that apply.
+choice*: $J = 1$, $K = 0$
+choice*: $J = 1$, $K = 1$
+choice: $J = 0$, $K = 1$
+choice: $J = 0$, $K = 0$
+hint: Use $Q^+ = J\overline{Q} + \overline{K}Q$ with $Q = 0$.
+solution: With $Q = 0$ the equation gives $Q^+ = J$, so any pair with $J = 1$ works: set ($K = 0$) and toggle ($K = 1$). This is why the excitation table shows K as a don't care for $0 \to 1$.
+
+@quiz num
+prompt: A divider is built from three T flip-flops (all $T = 1$) in a chain, driven by a 12 MHz clock. Find the period of the last flip-flop's output in nanoseconds, to the nearest nanosecond.
+answer: 667
+unit: ns
+tol: 1
+check: 1e9 * 8 / 12e6
+hint: Three divide-by-2 stages divide the frequency by 8.
+solution: The output frequency is $12/8 = 1.5\ \text{MHz}$, so the period is $1/1.5\ \text{MHz} \approx 666.7\ \text{ns}$, or 667 ns.
+
+@quiz self
+prompt: Derive the characteristic equation of a T flip-flop from that of a JK flip-flop with $J = K = T$. Then design a JK flip-flop from a D flip-flop: find $D$ as a function of $J$, $K$ and $Q$.
+hint: Substitute $J = K = T$ into $Q^+ = J\overline{Q} + \overline{K}Q$.
+hint: A D flip-flop has $Q^+ = D$, so $D$ is the JK characteristic expression itself.
+solution: With $J = K = T$: $Q^+ = T\overline{Q} + \overline{T}Q = T \oplus Q$, which is the T characteristic equation (toggle when $T = 1$, hold when $T = 0$). For the JK flip-flop built from a D flip-flop, require $Q^+ = J\overline{Q} + \overline{K}Q$; since $Q^+ = D$, connect $D = J\overline{Q} + \overline{K}Q$, which takes two AND gates, an inverter on $Q$, an inverter on $K$ and an OR gate. Check: $J = K = 1$ gives $D = \overline{Q}$ (toggle); $J = K = 0$ gives $D = Q$ (hold).
+rubric: Substitutes $J = K = T$ and simplifies to the XOR form.
+rubric: States $D = J\overline{Q} + \overline{K}Q$ for the JK from a D flip-flop.
+rubric: Checks the hold and toggle cases.

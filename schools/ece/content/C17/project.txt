@@ -1,0 +1,142 @@
+@project
+title: Signals lab: convolution, DFT, FFT and a notch filter in plain Python
+overview: You will build the core tools of the course from scratch in plain Python: a convolution, a direct DFT, a radix-2 FFT and a difference-equation filter. You will use them to analyze a synthetic signal made of tones plus noise, remove an interfering tone with a notch filter, demonstrate aliasing by sampling below the Nyquist rate, and write a report that ties each result to the theory.
+goal: Implement convolution, the DFT, a radix-2 FFT and a difference-equation filter without any numerical library, and verify each against a hand calculation or against another method.
+goal: Read a spectrum: relate DFT bins to frequencies in hertz and amplitudes, and explain leakage, resolution and the noise floor.
+goal: Design a second-order notch filter, check its poles for stability, predict its frequency response from H(z), and confirm the prediction on the signal.
+goal: Show aliasing quantitatively and explain it with the sampling theorem.
+step: Set up. Copy the signal generator from the first material block into your own file. It makes the signal x[n] at the sampling rate fs = 1024 Hz. Write a plain-Python convolve(x, h) and test it: for x = [2, 1, 3] and h = [1, 2, -1, 1] it must return [2, 5, 3, 7, -2, 3] (length N + M - 1). Also check that sum(y) equals sum(x) times sum(h) on a random-looking pair of your choosing.
+step: Write dft(x), the direct sum with e^{j theta} built as complex(math.cos(theta), math.sin(theta)), and a recursive radix-2 fft(x) for lengths that are powers of two, using X[k] = E[k] + W^k O[k] and X[k + N/2] = E[k] - W^k O[k] with W = e^{-j 2 pi / N}. Verify that fft agrees with dft within 1e-9 for a 64-sample test signal, and count the complex multiplications each performs for N = 64 (counters you add to your functions). Library functions (NumPy) may be used only afterward, as an independent check, not as part of your implementation.
+step: Analyze the signal. Take 256 consecutive samples and compute their spectrum with your FFT. Convert each bin to a frequency, k fs / N, and to an amplitude, 2|X[k]|/N for a real tone away from bins 0 and N/2. List the three strongest bins and compare them with the tone table in the second material block. Estimate the noise floor from the bins that carry no tone, and explain why a 4 Hz resolution follows from your N and fs.
+step: Design the notch. For an interferer at Omega0 = 2 pi (300) / fs rad/sample, use the system function H(z) = (1 - 2 cos(Omega0) z^-1 + z^-2) / (1 - 2 r cos(Omega0) z^-1 + r^2 z^-2) with r = 0.95. Write down the zeros and the poles, show that the poles have magnitude r and are therefore inside the unit circle, and derive the difference equation. Evaluate |H(e^{j Omega})| at 48, 120, 300 and 310 Hz by hand or with complex arithmetic, and predict the amplitude of each tone after filtering.
+step: Filter and compare. Implement the difference equation as run_difference(b, a, x) with initial rest, and run it on 512 samples of the signal. Discard the first 128 output samples (the transient decays like r^n), take the next 256 samples, and compute their spectrum with your FFT. Compare the amplitudes at 48, 120 and 300 Hz with your predictions and with the unfiltered spectrum, in decibels (20 log10 of a ratio of amplitudes), and report the attenuation of the interferer.
+step: Demonstrate aliasing. Sample the tone cos(2 pi 300 t) at 400 Hz (below its Nyquist rate of 600 Hz) for 64 samples, and at 1024 Hz for 64 samples. Compute the spectra with your FFT, find the peak bin in each, convert it to hertz, and compare with the alias frequency formula |f - fs round(f/fs)|. Then sample cos(2 pi 300 t + 0.7) at 400 Hz and show that its samples equal those of a cosine at the alias frequency with the phase sign flipped.
+step: Write the report (about three pages). For each result, state the theory it tests (the convolution length rule, the DFT bin formula, Parseval's relation, the pole-radius stability criterion, the sampling theorem), the number you computed, the number you expected, and any difference you can explain (leakage, the transient, rounding, noise).
+material: **Signal generator.** The signal is the sum of three tones and uniform noise from a linear congruential generator, so everyone gets the same numbers.
+```python
+import math
+
+
+def make_signal(count=512, fs=1024.0, seed=12345):
+    """Tones at 48, 120 and 300 Hz plus noise in [-0.2, 0.2), count samples."""
+    state = seed
+    x = []
+    for n in range(count):
+        state = (1103515245 * state + 12345) % 2 ** 31
+        noise = (state / 2 ** 31 - 0.5) * 0.4
+        t = n / fs
+        x.append(1.0 * math.cos(2 * math.pi * 48 * t)
+                 + 0.5 * math.cos(2 * math.pi * 120 * t + 0.6)
+                 + 1.0 * math.cos(2 * math.pi * 300 * t)
+                 + noise)
+    return x
+```
+material: **Tone table** (fs = 1024 Hz, N = 256 samples, so the bin spacing is 4 Hz and all three tones fall exactly on bins).
+
+| tone | frequency (Hz) | amplitude | phase (rad) | DFT bin |
+|---|---|---|---|---|
+| wanted | 48 | 1.0 | 0 | 12 |
+| wanted | 120 | 0.5 | 0.6 | 30 |
+| interferer | 300 | 1.0 | 0 | 75 |
+material: **Checks for your code.** The first three samples of make_signal() are about 2.4747, 0.7283 and -0.1968. For a 4-point input [2, 1, 0, 1] your DFT must give [4, 2, 0, 2]. For the notch, the gain at 300 Hz is exactly 0 in steady state and the gain at 48 Hz and 120 Hz is close to 1.05.
+deliverable: Python source files for convolve, dft, fft and run_difference, with the tests described in the steps and their printed results.
+deliverable: A report of about three pages with tables of the measured and predicted amplitudes (and plots, if you like, made with any plotting tool), the notch filter's derivation, and the aliasing demonstration.
+deliverable: A short discussion (one paragraph each) of leakage, the transient of the recursive filter, and why aliasing cannot be undone after sampling.
+rubric: Convolution, DFT, FFT and the difference-equation filter are implemented from scratch, pass their stated checks, and the FFT matches the DFT within 1e-9 with fewer multiplications.
+rubric: The spectrum analysis converts bins to hertz and amplitudes correctly, identifies the three tones, and explains resolution and the noise floor.
+rubric: The notch design states zeros and poles, shows stability with pole magnitude below 1, and predicts the filtered amplitudes, which the measurements confirm within a stated tolerance.
+rubric: The aliasing demonstration computes the alias frequency exactly, confirms it with the FFT peak, and explains the phase flip.
+rubric: The report ties each result to the theory, distinguishes what theory predicts from what the simulation shows, and states the assumptions (initial rest, steady state, tones on bins).
+tutor: My FFT matches my DFT for N = 8 but fails for N = 64. How can I find the bug by comparing the even and odd half-length transforms?
+tutor: The filtered spectrum at 48 Hz is 5 percent higher than the input. Is that a bug, or does the notch's frequency response predict it?
+tutor: How do I explain, in terms of the sampling theorem, why the 300 Hz tone sampled at 400 Hz looks like a 100 Hz tone?
+
+@review
+**Week by week.**
+
+1. *Signals.* Even and odd parts $x_e = \tfrac12(x[n] + x[-n])$, $x_o = \tfrac12(x[n] - x[-n])$; shifts and reflections ($x[n_0 - n]$ is a reflection then a delay); a discrete sinusoid $\cos(\Omega n)$ is periodic only if $\Omega/2\pi$ is rational; energy versus power.
+2. *Systems.* Linearity (superposition, zero in gives zero out), time invariance, causality, BIBO stability: prove a property or give one counterexample.
+3. *Discrete convolution.* $y[n] = \sum_k x[k]h[n-k]$; length $N + M - 1$; start indices add; stable if and only if $\sum|h| < \infty$.
+4. *Continuous convolution.* The integral by flip-and-slide with breakpoints; supports add and areas multiply.
+5. *Fourier series.* $c_k = \frac1T\int_T x\,e^{-jk\omega_0 t}dt$, $a_k = 2\operatorname{Re}c_k$, $b_k = -2\operatorname{Im}c_k$; Parseval; Gibbs overshoot about 9 percent of a jump.
+6. *Fourier transform.* $X(j\omega) = \int x\,e^{-j\omega t}dt$; shift, scaling, modulation, convolution theorem; short in time means wide in frequency.
+7. *Frequency response.* $e^{j\omega t}$ is an eigenfunction; $y = A|H|\cos(\omega_0 t + \phi + \angle H)$; FIR response $\sum h[k]e^{-j\Omega k}$.
+8. *Laplace.* $X(s)$ with its ROC; poles and zeros; a causal system is stable when all poles have negative real part.
+9. *Sampling.* Nyquist rate $2f_M$ with $f_s > 2f_M$; alias $|f - f_s\operatorname{round}(f/f_s)|$; anti-aliasing before the sampler.
+10. *DTFT and DFT.* $X[k]$ samples the DTFT at $2\pi k/N$; bin $k$ is at $kf_s/N$; circular versus linear convolution; the FFT costs $N\log_2N$.
+11. *z-transform.* $a^nu[n] \leftrightarrow 1/(1 - az^{-1})$ for $|z| > |a|$; a causal system is stable when all poles are inside the unit circle.
+12. *Difference and differential equations.* Initial rest; $H(z) = B/A$; steady-state step gain $H(1)$; forward Euler needs $\Delta < 2/a$.
+
+**Self-check.** Can you (a) convolve two short lists by hand and check the length and the sum; (b) write a Fourier series coefficient for a given periodic signal; (c) find the gain and phase of a system at one frequency; (d) compute the alias of a tone; (e) compute a four-point DFT by hand; (f) test the stability of a second-order difference equation?
+
+**Common errors.** Mixing $f$ and $\omega$ (or $\Omega$); dropping $\frac1N$ or $\frac1{2\pi}$; a wrong sign on $b_k$ or on a phase; stating a transform without its ROC; judging $z$-plane stability by the left half-plane; reading bins above $N/2$ as high frequencies; running a filter from nonzero initial conditions and calling it LTI; trusting a numerical test as a proof.
+
+@exam num
+prompt: A signal containing tones at 1.5 kHz and 6.5 kHz is sampled at $f_s = 8\ \text{kHz}$ and a 64-point DFT is computed (index 0 at $n = 0$). The 6.5 kHz tone appears at an alias frequency. In which DFT bin $k$ (with $0 \le k \le 32$) does it appear?
+answer: 12
+check: abs(6500 - 8000 * round(6500 / 8000)) * 64 / 8000
+hint: First find the alias frequency of 6500 Hz at the sampling rate 8000 Hz.
+hint: Then use $k = f_aN/f_s$.
+solution: $6500/8000 \approx 0.81$ rounds to 1, so $f_a = |6500 - 8000| = 1500\ \text{Hz}$. The bin is $k = 1500 \cdot 64/8000 = 12$, the same bin as the genuine 1.5 kHz tone: the two cannot be told apart after sampling.
+
+@exam code
+prompt: A causal filter is given by the lists `b` and `a` of its difference equation $a_0y[n] = \sum_k b_kx[n-k] - \sum_{k\ge1}a_ky[n-k]$ (with $a_0 = 1$). Write `filter_gain(b, a, omega)` that returns the gain $|H(e^{j\Omega})| = \left|\dfrac{\sum_kb_ke^{-j\Omega k}}{\sum_ka_ke^{-j\Omega k}}\right|$ at `omega` rad/sample, writing $e^{j\theta}$ as `complex(math.cos(theta), math.sin(theta))`. For example, `filter_gain([1], [1, -0.5], 0.0)` returns `2.0`.
+starter:
+```python
+import math
+
+
+def filter_gain(b, a, omega):
+    pass
+```
+tests:
+```python
+import math
+
+
+def run(b, a, x):
+    y = []
+    for n in range(len(x)):
+        v = sum(b[k] * x[n - k] for k in range(len(b)) if n - k >= 0)
+        v -= sum(a[k] * y[n - k] for k in range(1, len(a)) if n - k >= 0)
+        y.append(v)
+    return y
+
+
+assert abs(filter_gain([1], [1, -0.5], 0.0) - 2.0) < 1e-12
+assert abs(filter_gain([1], [1, -0.5], math.pi) - 1 / 1.5) < 1e-12
+w = math.pi / 3
+assert abs(filter_gain([1, -2 * math.cos(w), 1], [1], w)) < 1e-9
+b, a, w = [0.5, 0.25], [1, -0.6, 0.2], 0.7
+y = run(b, a, [math.cos(w * n) for n in range(400)])
+assert abs(max(abs(v) for v in y[300:]) - filter_gain(b, a, w)) < 0.03
+```
+model:
+```python
+import math
+
+
+def filter_gain(b, a, omega):
+    """Magnitude of H(e^{j omega}) = B / A for a difference equation."""
+    num = 0j
+    for k, bk in enumerate(b):
+        theta = -omega * k
+        num += bk * complex(math.cos(theta), math.sin(theta))
+    den = 0j
+    for k, ak in enumerate(a):
+        theta = -omega * k
+        den += ak * complex(math.cos(theta), math.sin(theta))
+    return abs(num / den)
+```
+hint: The numerator and the denominator are both sums of the form $\sum_k c_ke^{-j\Omega k}$.
+solution: Taking the transform of the difference equation with initial rest gives $H(z) = B(z)/A(z)$ in powers of $z^{-1}$; setting $z = e^{j\Omega}$ gives the frequency response, valid when the unit circle is in the ROC (all poles inside it). The last test compares the formula with the amplitude measured at the output of the running filter. A common slip is to forget the denominator, or to take the magnitude of each sum separately and subtract instead of dividing.
+
+@exam self
+prompt: A sampled signal at $f_s = 1000\ \text{Hz}$ contains a wanted tone and a 125 Hz interferer. (a) Find the discrete-time frequency $\Omega_0$ of the interferer. (b) Design a causal second-order notch filter $H(z) = \dfrac{1 - 2\cos(\Omega_0)z^{-1} + z^{-2}}{1 - 2r\cos(\Omega_0)z^{-1} + r^2z^{-2}}$ with $r = 0.9$: give the zeros and poles, show the filter is stable, and write its difference equation. (c) Show that the gain at $\Omega_0$ is zero. (d) Explain, with the DFT, how you would check the filter on a record of 256 samples, and name two effects that would make the measurement differ slightly from the prediction.
+hint: $\Omega_0 = 2\pi f/f_s$. The zeros are at $e^{\pm j\Omega_0}$ and the poles at $re^{\pm j\Omega_0}$.
+hint: To show zero gain, evaluate the numerator at $z = e^{j\Omega_0}$.
+solution: (a) $\Omega_0 = 2\pi(125)/1000 = \pi/4$ rad/sample, and $\cos\Omega_0 = 0.7071$. (b) The numerator is $(1 - e^{j\Omega_0}z^{-1})(1 - e^{-j\Omega_0}z^{-1})$, so the zeros are $e^{\pm j\pi/4}$ on the unit circle. The denominator is the same with $r$ in each factor, so the poles are $0.9e^{\pm j\pi/4}$, of magnitude 0.9, inside the unit circle: the causal filter is stable. The difference equation, with initial rest, is $y[n] = x[n] - 1.4142x[n-1] + x[n-2] + 1.2728y[n-1] - 0.81y[n-2]$. (c) At $z = e^{j\Omega_0}$ the numerator is $1 - 2\cos\Omega_0e^{-j\Omega_0} + e^{-j2\Omega_0} = e^{-j\Omega_0}\left(e^{j\Omega_0} - 2\cos\Omega_0 + e^{-j\Omega_0}\right) = 0$, while the denominator is nonzero, so $H = 0$. (d) Run the filter from rest on the record, discard the initial transient (it decays like $0.9^n$), compute the DFT of the remaining samples with the FFT, and compare the amplitude at bin $k = 125N/1000$ (for $N = 256$, $k = 32$, exactly on a bin) with and without filtering; the ratio should be close to zero in steady state. Differences come from the leftover transient and from spectral leakage if the tone is not on a bin, as well as from noise and rounding.
+rubric: Finds $\Omega_0 = \pi/4$ and states zeros $e^{\pm j\pi/4}$ and poles $0.9e^{\pm j\pi/4}$ with the magnitude test for stability.
+rubric: Writes the difference equation with the correct signs and coefficients ($-2r\cos\Omega_0 = -1.2728$ moves to $+1.2728y[n-1]$, and $r^2 = 0.81$ gives $-0.81y[n-2]$).
+rubric: Shows the numerator vanishes at $z = e^{j\Omega_0}$ while the denominator does not.
+rubric: Describes the DFT check (bin index, discarding the transient) and names two sources of difference, such as the transient, leakage, noise or rounding.

@@ -1,0 +1,195 @@
+@lesson
+title: Finite state machines and event-driven design
+summary: Specify embedded behavior as a finite state machine, distinguish Moore from Mealy outputs, and simulate a machine driven by a queue of events.
+objective: Define a finite state machine by its states, events, transition function and outputs, and write it as a state table.
+objective: Distinguish Moore outputs from Mealy outputs and trace both on the same input.
+objective: Structure firmware as an event-driven dispatcher with run-to-completion handlers.
+objective: Simulate a state machine in Python and count the state bits an encoding needs.
+reading: Lee and Seshia, Introduction to Embedded Systems: the chapters on discrete dynamics and on composition of state machines.
+
+@article
+A motor controller must behave differently depending on its history: a "start" command does something when the motor is off and nothing when it is already running, and after a fault it must refuse to start until someone resets it. Code full of flags and nested `if` statements for this soon becomes impossible to check. A **finite state machine** (FSM) makes the history explicit and small enough to test exhaustively.
+
+### The model
+
+A finite state machine consists of:
+
+- a finite set of **states** $S$ and a starting state;
+- a finite set of **events** (inputs) $E$, such as a button press, a timer tick, a fault signal or a received byte;
+- a **transition function** $\delta: S \times E \to S$, which gives the next state;
+- an **output** rule.
+
+In a **Moore machine** the output depends only on the current state: $y = \lambda(s)$. In a **Mealy machine** it depends on the state and the input: $y = \lambda(s, e)$. Both are named for the engineers who studied them (1956 and 1955). We use this clocked convention: at each step the machine observes an event, produces its output, and then moves to its next state. A Moore output is therefore a function of the state the machine is in *before* it processes the event, so it lags a Mealy output that reacts to the same event by one step, and Moore machines often need more states for the same behavior.
+
+A machine is written as a **state table**: one row per state and column per event giving the next state (and, for Mealy, the output). A pair $(s, e)$ with no entry means the event is **ignored** in that state, an explicit design decision: it is usually right for a start command while running, and wrong for a fault signal. Check that every pair is either specified or deliberately ignored.
+
+Machines with $n$ states need $\lceil \log_2 n \rceil$ bits in a **binary encoding**, or $n$ bits in a **one-hot** encoding (one bit per state), which makes decoding simple at the cost of more bits.
+
+### Event-driven firmware
+
+In an **event-driven** design, interrupt handlers and the main loop do not call the state-machine code directly. They put events in a queue, and a dispatcher takes them out one at a time:
+
+```c
+for (;;) {
+    event_t e;
+    if (queue_pop(&e)) {
+        state = handle_event(state, e);   /* returns the next state */
+    } else {
+        sleep_until_interrupt();          /* nothing to do */
+    }
+}
+```
+
+Each handler runs to completion: it does a small bounded amount of work and returns, never waiting in a loop. Waiting for time is expressed as a timer event (Week 4) and a state that means "waiting". This keeps response time bounded, lets the processor sleep when the queue is empty, and keeps the logic in one testable function. The queue is shared with interrupt handlers, so it is protected as Week 9 describes.
+
+### A model in Python
+
+Here a Mealy machine is a dictionary from `(state, event)` to `(next_state, output)`, run over a list of events.
+
+```python
+def run_mealy(table, start, events):
+    """Return the list of outputs and the final state."""
+    state, outputs = start, []
+    for e in events:
+        state, out = table[(state, e)]
+        outputs.append(out)
+    return outputs, state
+
+
+# rising-edge detector: the state remembers the previous input
+edge = {
+    (0, 0): (0, 0), (0, 1): (1, 1),
+    (1, 0): (0, 0), (1, 1): (1, 0),
+}
+print(run_mealy(edge, 0, [0, 1, 1, 0, 1]))
+```
+
+This prints `([0, 1, 0, 0, 1], 1)`: the output is 1 exactly at each 0-to-1 change.
+
+@example
+title: A motor controller as a Moore machine
+problem: A motor controller has states OFF, STARTING, RUNNING and FAULT and events `start`, `done` (start-up ramp finished), `stop`, `fault` and `reset`. Transitions: OFF on `start` goes to STARTING; STARTING on `done` goes to RUNNING, on `stop` to OFF, on `fault` to FAULT; RUNNING on `stop` goes to OFF and on `fault` to FAULT; FAULT on `reset` goes to OFF. All other pairs are ignored. The outputs are 0 (OFF), 1 (STARTING), 2 (RUNNING) and 3 (FAULT). Starting in OFF, run the events `start, done, fault, start, reset, start` and give the outputs observed at each step and the final state.
+step: Step 1: the machine is in OFF, so the output is 0. The event `start` moves it to STARTING.
+step: Step 2: output 1 (STARTING). `done` moves it to RUNNING.
+step: Step 3: output 2 (RUNNING). `fault` moves it to FAULT.
+step: Step 4: output 3 (FAULT). `start` has no entry in FAULT, so it is ignored and the state stays FAULT.
+step: Step 5: output 3 again. `reset` moves it to OFF.
+step: Step 6: output 0 (OFF). `start` moves it to STARTING, the final state.
+step: Check: the outputs are $0, 1, 2, 3, 3, 0$, and the ignored `start` in FAULT is exactly the safety behavior the design wanted.
+answer: Outputs $0, 1, 2, 3, 3, 0$; final state STARTING.
+
+@example
+title: Moore versus Mealy edge detector
+problem: Detect each 0-to-1 change of an input. A Mealy detector uses the state "previous input". A Moore detector has states S0 (input low), S1 (just rose) and S2 (input high, already reported) with outputs 0, 1, 0. Both start with a low input. Give the output sequences for the inputs $0, 1, 1, 0, 1$.
+step: Mealy: the output is 1 when the state is 0 (previous low) and the event is 1. Outputs: $0, 1, 0, 0, 1$.
+step: Moore transitions: S0 on 0 stays S0, on 1 goes to S1; S1 on 1 goes to S2, on 0 goes to S0; S2 on 1 stays S2, on 0 goes to S0.
+step: Run it, observing the state before each event: S0 (output 0) then input 0 gives S0; S0 (0) then input 1 gives S1; S1 (1) then input 1 gives S2; S2 (0) then input 0 gives S0; S0 (0) then input 1 gives S1.
+step: Moore outputs: $0, 0, 1, 0, 0$, which is the Mealy sequence delayed by one step, and the Moore machine needs three states where the Mealy machine needs two.
+answer: Mealy: $0,1,0,0,1$; Moore: $0,0,1,0,0$ (one step later).
+
+@mistakes
+- Leaving state-and-event pairs unspecified by accident: decide for each whether the event is ignored, an error, or a transition.
+- Blocking inside a handler (a delay loop or waiting for a pin) instead of returning and waiting for a timer event, which stops the dispatcher.
+- Mixing up the two output types: a Moore output cannot react to an input in the same step; a Mealy output can.
+- Using `if` flags in several functions instead of one state variable, which allows impossible combinations of flags.
+
+@practice num
+prompt: A machine has 11 states. How many bits does a binary encoding of the state need at minimum?
+answer: 4
+check: ceil(log2(11))
+hint: $n$ states need $\lceil \log_2 n \rceil$ bits.
+solution: $2^3 = 8 < 11 \le 16 = 2^4$, so 4 bits are needed.
+
+@practice num
+prompt: A state table has 7 states and 3 events, and every state-and-event pair is given an explicit next state, with no pair left ignored. How many entries does the table have?
+answer: 21
+check: 7 * 3
+hint: There is one entry for each state and event pair.
+solution: $7 \times 3 = 21$ entries.
+
+@practice text
+prompt: A Mealy machine detects each 1-to-0 change of its input. Its state is the previous input, starting at 0, and the output is 1 when the state is 1 and the event is 0. What does this program print?
+```python
+prev = 0
+out = ''
+for x in [1, 1, 0, 0, 1, 0]:
+    out += '1' if (prev == 1 and x == 0) else '0'
+    prev = x
+print(out)
+```
+answer: 001001
+check: run("prev = 0\nout = ''\nfor x in [1, 1, 0, 0, 1, 0]:\n    out += '1' if (prev == 1 and x == 0) else '0'\n    prev = x\nprint(out)")
+hint: The output is 1 only when the previous input was 1 and the current input is 0.
+solution: The inputs 1, 1, 0, 0, 1, 0 give outputs 0 (no previous 1), 0, 1 (1 then 0), 0, 0 (0 then 1), 1 (1 then 0), so the program prints `001001`.
+
+@practice mc
+prompt: What is the difference between a Moore machine and a Mealy machine?
+choice*: A Moore output depends only on the current state; a Mealy output depends on the current state and the current input.
+choice: A Moore machine has no states; a Mealy machine has a finite number of states.
+choice: A Moore output depends on the input only; a Mealy output depends on the state only.
+choice: A Moore machine is always faster than a Mealy machine because it needs fewer states.
+hint: Ask what each output rule is a function of.
+solution: In a Moore machine $y = \lambda(s)$, in a Mealy machine $y = \lambda(s, e)$. Both have states, neither is defined by speed, and Moore machines often need more states, not fewer.
+
+@practice code
+prompt: Write `run_moore(trans, out, start, events)` for a Moore machine. `trans` is a dictionary from `(state, event)` to the next state; a pair that is missing is ignored (the state stays the same). `out` is a dictionary from state to output. For each event, in order, record `out[state]` for the state the machine is in before the event, then apply the event. Return a tuple `(outputs, final_state)`, where `outputs` is the list of recorded values. For example, with `trans = {('off','press'): 'on', ('on','press'): 'off'}` and `out = {'off': 0, 'on': 1}`, `run_moore(trans, out, 'off', ['press', 'press', 'x'])` returns `([0, 1, 0], 'off')`. Use a plain loop.
+starter:
+```python
+def run_moore(trans, out, start, events):
+    pass
+```
+tests:
+```python
+t = {('off', 'press'): 'on', ('on', 'press'): 'off'}
+o = {'off': 0, 'on': 1}
+assert run_moore(t, o, 'off', ['press', 'press', 'x']) == ([0, 1, 0], 'off')
+lamp = {('off', 'press'): 'dim', ('dim', 'press'): 'bright',
+        ('bright', 'press'): 'off', ('dim', 'timeout'): 'off'}
+lo = {'off': 0, 'dim': 1, 'bright': 2}
+ev = ['press', 'press', 'timeout', 'press', 'timeout', 'press', 'press', 'press']
+assert run_moore(lamp, lo, 'off', ev) == ([0, 1, 2, 2, 0, 0, 1, 2], 'off')
+assert run_moore(lamp, lo, 'off', []) == ([], 'off')
+assert run_moore(lamp, lo, 'dim', ['timeout', 'timeout']) == ([1, 0], 'off')
+assert run_moore(lamp, lo, 'bright', ['timeout']) == ([2], 'bright')
+```
+model:
+```python
+def run_moore(trans, out, start, events):
+    """Simulate a Moore machine; unspecified events are ignored."""
+    state = start
+    outputs = []
+    for event in events:
+        outputs.append(out[state])
+        state = trans.get((state, event), state)
+    return outputs, state
+```
+hint: Record the output of the current state first, then compute the next state.
+hint: `trans.get((state, event), state)` keeps the state when the pair is missing.
+solution: The loop records `out[state]` before moving, which is what makes a Moore output lag the event; recording after the move would shift every output by one step. Using `trans[(state, event)]` directly would raise a `KeyError` on an ignored event. The tests include events that are ignored in the current state, an empty event list and a state with no transition for the event.
+
+@quiz num
+prompt: A machine has 9 states. How many more state bits does a one-hot encoding use than a minimum binary encoding?
+answer: 5
+check: 9 - ceil(log2(9))
+hint: One-hot uses one bit per state; binary uses $\lceil \log_2 n \rceil$ bits.
+solution: One-hot needs 9 bits; binary needs $\lceil \log_2 9 \rceil = 4$ bits; the difference is 5.
+
+@quiz ms
+prompt: Which statements about event-driven firmware are correct? Select all that apply.
+choice*: A handler that runs to completion does bounded work and returns, so the dispatcher can serve the next event.
+choice*: Waiting for a time interval can be expressed as a timer event and a "waiting" state.
+choice*: When the event queue is empty, the processor can be put to sleep until the next interrupt.
+choice: A handler should wait in a busy loop until the awaited input arrives, so that no event is missed.
+choice: Every state and event pair must produce a transition to a different state.
+hint: Think about what a blocking handler does to every other event.
+solution: Run-to-completion handlers, timer events and sleeping on an empty queue are the core of the style. Busy-waiting blocks all other events, and ignoring an event (staying in the same state) is a legitimate and often correct choice.
+
+@quiz self
+prompt: Design a Moore state machine for a button with two behaviors: a short press (released before 1 s) and a long press (held for 1 s or more). The inputs are the events `down`, `up` and `tick_1s` (a one-shot timer started by `down`). Give the states, the transition table and the output of each state, and explain how your design avoids reporting a short press when the button is held long.
+hint: You need a state for "idle", one for "pressed, timing" and one for "long press reported".
+hint: Let `up` in the timing state mean a short press, and `tick_1s` move to the long-press state.
+solution: One valid design has four states. IDLE (output none): on `down` go to TIMING. TIMING (output none): on `up` go to SHORT; on `tick_1s` go to LONG. SHORT (output "short press"): on any event go to IDLE (or on `down` go directly to TIMING). LONG (output "long press"): on `up` go to IDLE; `tick_1s` and `down` are ignored. Because `tick_1s` leaves TIMING for LONG, a later `up` is handled in LONG and cannot produce SHORT. Ignored pairs: `up` and `tick_1s` in IDLE, `down` in TIMING and LONG. The Moore outputs appear one step after the event that enters the output state. Other state sets (for example, a Mealy design with three states) are also acceptable if they are complete and consistent.
+rubric: Defines a complete set of states with the transitions for `down`, `up` and `tick_1s`, stating which pairs are ignored.
+rubric: Assigns outputs to states (Moore) so that short and long presses are distinct.
+rubric: Explains that the timeout moves the machine out of the timing state so a long hold cannot later report a short press.
+rubric: Notes that the timer must be started on `down` and that the tick event is ignored when it is not wanted.

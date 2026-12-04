@@ -1,0 +1,190 @@
+@project
+title: A circuit solver in plain Python
+overview: You will write a program that reads a small netlist, solves it by modified nodal analysis with your own Gaussian elimination, and reports node voltages, branch currents and the power balance. You will verify it on six circuits that you also solve by hand, then add a backward Euler time stepper for RC and RLC transients and compare it with the exact solutions.
+goal: Turn nodal analysis, dependent sources and ideal op-amps into a working solver and trust it only after hand checks and a power balance.
+goal: Apply Thévenin, superposition and first- and second-order transient theory to check a program's results.
+goal: Measure how the error of backward Euler depends on the time step and explain it.
+step: Read the netlist format in the material below and write `parse_netlist(text)`, which returns a list of elements with numeric values (handle the suffixes `k`, `m`, `u`, `n` and `meg`, and ignore blank lines and lines starting with `*`). Write it without any library.
+step: Write `solve_dc(elements)` using modified nodal analysis and your own Gaussian elimination with partial pivoting (no NumPy). It must handle R, V, I, the controlled sources G and E, and ideal op-amps U. Map node names to indices with ground as node 0, and report an error message for a singular circuit (for example a floating node).
+step: Write `report(elements, solution)` that prints the node voltages, the current through every resistor and the current of every voltage source (passive sign convention), the power absorbed by each element, and the total absorbed power. A correct solution has a total of zero within rounding; make your program print the check and fail loudly if it is violated. For the op-amp, power is $v_{out}\,i_{out}$ with $i_{out}$ the current entering its output terminal; state in your report where that power comes from.
+step: Solve the six circuits C1 to C6 by hand (nodal, mesh, superposition or Thévenin, as you like, and state the method for each), and run your program on them. For each circuit, tabulate the hand result and the program result for two or three quantities, and explain any difference larger than rounding. For C4 and C5 also state the supply rails you assume (take $\pm 12\ \text{V}$) and check that the outputs stay inside them. For C6, also find the Thévenin equivalent seen by R5 by hand and confirm it with your program by solving for the loaded and unloaded cases.
+step: Add capacitors and inductors with backward Euler companion models: a capacitor becomes a conductance $C/h$ in parallel with a current source $(C/h)\,v_{n-1}$, and an inductor becomes a resistance $L/h$ in series with a voltage source $(L/h)\,i_{n-1}$ (treat it as a voltage-source-like element so its current is an unknown). Write `simulate(elements, h, n)` that returns the node voltages at each step, with zero initial conditions.
+step: Run the transient circuits T1 to T3 and compare the simulated capacitor voltage with the exact solution from lessons 10 and 11. For each circuit give a table of simulated and exact values at five times, and the largest absolute error over the run for the three time steps given in the material. Show that the error shrinks roughly in proportion to $h$.
+step: Write a report of no more than two pages: your solver's structure, the hand-versus-program table, the transient comparison, what the power-balance check can and cannot catch (for example, it will not catch a wrong value that is consistently wrong in all elements), and one limitation of the ideal op-amp model that your program does not represent.
+material: ### Netlist format
+
+One element per line; node 0 is ground; node names are integers. Lowercase or uppercase letters are both accepted. `m` is milli and `meg` is mega, as in SPICE.
+
+```text
+* a comment line
+R1 1 2 1k               resistor between nodes 1 and 2
+V1 1 0 12               voltage source, + terminal at the first node
+I1 0 2 3m               current source; current flows from the first node to the second through the source
+G1 a b c d gm           voltage-controlled current source: current gm*(v(c)-v(d)) flows from a to b through the source
+E1 a b c d mu           voltage-controlled voltage source: v(a)-v(b) = mu*(v(c)-v(d))
+U1 out plus minus       ideal op-amp (no rails in the solver; check them afterward)
+C1 1 0 1u               capacitor (transient only)
+L1 1 2 10m              inductor (transient only)
+```
+material: ### Circuits for hand and program verification
+
+Each circuit is a complete netlist. Node numbers and element names are exactly as written.
+
+```text
+* C1: a series-parallel ladder
+V1 1 0 12
+R1 1 2 1k
+R2 2 0 2k
+R3 2 3 3k
+R4 3 0 6k
+
+* C2: a current source, a floating voltage source and a ladder
+I1 0 1 3m
+R1 1 0 2k
+V1 1 2 5
+R2 2 3 1k
+R3 3 0 4k
+
+* C3: a dependent current source
+V1 1 0 10
+R1 1 2 2k
+R2 2 0 3k
+G1 2 0 1 2 0.25m
+
+* C4: an inverting amplifier
+V1 1 0 0.8
+R1 1 2 4.7k
+R2 2 3 33k
+U1 3 0 2
+
+* C5: a difference amplifier (output at node 5)
+V1 1 0 1.0
+V2 2 0 0.4
+R1 1 3 10k
+R2 2 4 10k
+R3 3 5 30k
+R4 4 0 30k
+U1 5 4 3
+
+* C6: a bridge with a fifth resistor across it
+V1 1 0 10
+R1 1 2 1k
+R2 1 3 2k
+R3 2 0 3k
+R4 3 0 5k
+R5 2 3 4k
+```
+material: ### Transient circuits (zero initial conditions)
+
+```text
+* T1: RC charging, tau = 2 ms
+V1 1 0 5
+R1 1 2 2k
+C1 2 0 1u
+
+* T2: series RLC, underdamped (output: the voltage at node 3)
+V1 1 0 10
+R1 1 2 40
+L1 2 3 10m
+C1 3 0 10u
+
+* T3: series RLC, overdamped (output: the voltage at node 3)
+V1 1 0 12
+R1 1 2 500
+L1 2 3 10m
+C1 3 0 1u
+```
+
+Exact references: T1 is $v_C(t) = V_s(1 - e^{-t/\tau})$. For T2 and T3 use the series RLC step formulas of lesson 11 with $\alpha = R/(2L)$ and $\omega_0 = 1/\sqrt{LC}$. For T2, use steps $h = 20\ \mu\text{s}$, $10\ \mu\text{s}$ and $5\ \mu\text{s}$ over $2\ \text{ms}$; for T3 use $h = 10\ \mu\text{s}$, $5\ \mu\text{s}$ and $2.5\ \mu\text{s}$ over $1\ \text{ms}$; for T1 use $h = 0.2\ \text{ms}$, $0.1\ \text{ms}$ and $0.05\ \text{ms}$ over $10\ \text{ms}$.
+deliverable: The Python program (parser, DC solver, report, transient simulator), written without NumPy or other libraries, with a short comment before each function.
+deliverable: A two-page report with the hand-versus-program table for C1 to C6 and the transient error tables for T1 to T3.
+deliverable: A printed power-balance check for every circuit you ran.
+rubric: Solver correctness: the program matches the hand results of all six circuits to rounding, handles dependent sources and op-amps, and uses its own pivoting Gaussian elimination.
+rubric: Verification: every hand solution states its method, shows the key equations and is compared with the program; discrepancies are explained, and the rails are checked for the op-amp circuits.
+rubric: Power balance and reporting: powers use the passive sign convention, the total is checked, and the report states what the check can and cannot detect.
+rubric: Transient simulation: backward Euler is implemented with companion models, compared with the exact solutions, and the observed first-order error scaling is shown with numbers.
+rubric: Clarity: the report is short, each claim is backed by a number, and the limits of the ideal models are stated.
+tutor: My solver gives a singular matrix for a circuit that I solved by hand. How can I find out whether the netlist or my stamping is at fault?
+tutor: My power balance is off by a small, constant amount in the op-amp circuits. What am I missing about where the op-amp's power comes from?
+tutor: When I halve the time step my backward Euler error does not halve for the RLC circuit. What might be going wrong in the companion model for the inductor?
+
+@review
+### Week by week
+
+- **Weeks 1 and 2:** current $i = dq/dt$, voltage, power $p = vi$, the passive sign convention (current enters the + terminal; $p > 0$ means absorbing). KCL: currents leaving a node sum to zero; KVL: voltages around a loop sum to zero; Ohm's law $v = iR$; $N - 1$ independent KCL and $b - N + 1$ independent KVL equations.
+- **Week 3:** series and parallel equivalents, voltage divider $v_2 = v_s R_2/(R_1 + R_2)$, current divider (the other resistor in the numerator), and loading.
+- **Weeks 4 and 5:** nodal analysis ($\mathbf{G}\mathbf{v} = \mathbf{i}$, supernodes for voltage sources) and mesh analysis ($\mathbf{R}\mathbf{i} = \mathbf{v}$, supermeshes for current sources); Gaussian elimination with pivoting.
+- **Week 6:** linearity, superposition (deactivate independent sources only; power does not superpose), source transformation.
+- **Week 7:** Thévenin and Norton equivalents, $R_{th}$ by a test source when dependent sources are present, maximum power transfer at $R_L = R_{th}$ with $P_{\max} = V_{th}^2/(4R_{th})$.
+- **Week 8:** ideal op-amp: $v_+ = v_-$, no input current, output limited by the rails; inverting $-R_f/R_{in}$, non-inverting $1 + R_f/R_g$, summing, difference.
+- **Week 9:** $i = C\,dv/dt$, $v = L\,di/dt$, energies $\tfrac12Cv^2$ and $\tfrac12Li^2$, continuity of $v_C$ and $i_L$, DC steady state (capacitor open, inductor short).
+- **Week 10:** $x(t) = x(\infty) + [x(0^+) - x(\infty)]e^{-t/\tau}$ with $\tau = R_{th}C$ or $L/R_{th}$.
+- **Week 11:** series $\alpha = R/(2L)$, parallel $\alpha = 1/(2RC)$, $\omega_0 = 1/\sqrt{LC}$; overdamped ($\alpha > \omega_0$), critical ($\alpha = \omega_0$), underdamped ($\omega_d = \sqrt{\omega_0^2 - \alpha^2}$).
+- **Week 12:** modified nodal analysis, extra unknowns for voltage sources and op-amps, pivoting, backward Euler companion models ($C/h$ and $L/h$), first-order accuracy and unconditional stability.
+
+### Self-check
+
+- Can you state the assumptions of each model you used (lumped elements, linearity, ideal op-amp within its rails, DC steady state) and check them afterward?
+- Can you solve one circuit by two methods and confirm it by power balance?
+- Can you find a Thévenin equivalent with a dependent source?
+- Can you write the response of a first-order circuit from three numbers, and classify a second-order circuit from two?
+
+### Common errors
+
+Reversing a current reference and flipping the sign of a power; adding powers from superposition; deactivating dependent sources; taking $\tau$ from the wrong resistance; carrying a resistor current across a switching instant; applying the series damping formula to a parallel circuit; using the ideal op-amp gain without checking the rails; and using $f$ where $\omega$ belongs.
+
+@exam num
+prompt: An $18\ \text{V}$ source is connected to node 1 (+ at node 1, ground as reference); R1 $= 3\ \text{k}\Omega$ runs from node 1 to node 2, and R2 $= 6\ \text{k}\Omega$ from node 2 to ground. R3 $= 1\ \text{k}\Omega$ runs from node 2 to node 3, and a $2\ \mu\text{F}$ capacitor from node 3 to ground, with an initial voltage of $1\ \text{V}$ at $t = 0$ (the source is connected at $t = 0$). Find the capacitor voltage at $t = 9\ \text{ms}$, in volts, to two decimal places.
+answer: 9.55
+unit: V
+tol: 0.02
+check: 12 + (1 - 12) * exp(-9e-3 / ((3e3 * 6e3 / 9e3 + 1e3) * 2e-6))
+hint: Find the Thévenin equivalent seen by the capacitor with the capacitor removed, then use the first-order formula.
+hint: $V_{th} = 18\cdot 6/9$ and $R_{th} = (3 \parallel 6) + 1$ in kilohms.
+solution: $V_{th} = 12\ \text{V}$, $R_{th} = 2 + 1 = 3\ \text{k}\Omega$, so $\tau = (3000)(2\times10^{-6}) = 6\ \text{ms}$. Then $v_C(t) = 12 + (1 - 12)e^{-t/\tau}$, and at $9\ \text{ms}$: $12 - 11e^{-1.5} = 9.55\ \text{V}$.
+
+@exam self
+prompt: A source V1 $= 8\ \text{V}$ (+ at node 1) is connected through R1 $= 2\ \text{k}\Omega$ (node 1 to node 2). R2 $= 2\ \text{k}\Omega$ runs from node 2 to ground. A current-controlled current source draws a current $0.5\,i_1$ from node 2 to ground, where $i_1$ is the current in R1 from node 1 to node 2. The terminals are node 2 and ground. (a) Find the Thévenin equivalent using the open-circuit voltage and a test source, and confirm $R_{th}$ with the short-circuit current. (b) Find the load that receives maximum power and the maximum power. (c) Explain how you would confirm the result by a numerical sweep of the load resistance, and state which assumptions of your analysis the sweep does not test.
+hint: With the independent source deactivated, apply a test current into node 2 and express $i_1$ through $v_2$.
+hint: Open circuit: KCL at node 2 with $i_1 = (8 - v_2)/2\ \text{k}\Omega$.
+solution: (a) Open circuit: KCL at node 2 gives $i_1 = v_2/2 + 0.5i_1$ (mA, kΩ), so $0.5\,i_1 = v_2/2$ and with $i_1 = (8 - v_2)/2$ this is $(8 - v_2)/4 = v_2/2$, so $v_2 = V_{th} = 2.667\ \text{V}$. Test source (8 V source shorted, so $i_1 = -v_2/2$): $i_t = v_2/2 + 0.5i_1 - i_1 = v_2/2 + v_2/4 = 0.75\,v_2$ (mS), so $R_{th} = 1.333\ \text{k}\Omega$. Short circuit ($v_2 = 0$): $i_1 = 4\ \text{mA}$, the dependent source takes $2\ \text{mA}$ and R2 none, so $i_{sc} = 2\ \text{mA}$ and $V_{th}/i_{sc} = 1.333\ \text{k}\Omega$, in agreement. (b) $R_L = R_{th} = 1.333\ \text{k}\Omega$ and $P_{\max} = V_{th}^2/(4R_{th}) = 7.111/5.333 = 1.333\ \text{mW}$. (c) Solve the original circuit with a load resistor for a range of $R_L$ (for example by the solver of lesson 12, with the dependent source stamped) and check that the load power peaks near $1.33\ \text{k}\Omega$ at about $1.33\ \text{mW}$. The sweep tests the algebra of the equivalent but not the assumptions: linearity, that the controlling current lies inside the network, and that the circuit is DC.
+rubric: Finds $V_{th} = 2.67\ \text{V}$ using KCL with the dependent source included (not deactivated).
+rubric: Finds $R_{th} = 1.33\ \text{k}\Omega$ by a test source with only the independent source deactivated, and confirms it with $V_{th}/i_{sc}$.
+rubric: States $R_L = R_{th}$ and $P_{\max} = V_{th}^2/(4R_{th}) = 1.33\ \text{mW}$.
+rubric: Describes a load sweep as the check and names an assumption it does not test.
+
+@exam code
+prompt: A voltage divider has R1 from the source to a node and R2 from that node to ground; a capacitor $C$ is also connected from the node to ground. At $t = 0$ a constant source `vs` is applied, with initial capacitor voltage `v0`. Write `rc_divider_step(vs, r1, r2, c, v0, h, n)` that returns the list of the `n + 1` node voltages $v_0, \dots, v_n$ at times $0, h, \dots, nh$ (volts, ohms, farads, seconds) using backward Euler on the Thévenin equivalent seen by the capacitor: $V_{th} = v_s R_2/(R_1 + R_2)$, $R_{th} = R_1 \parallel R_2$ and $v_k = \dfrac{v_{k-1} + (h/\tau)V_{th}}{1 + h/\tau}$ with $\tau = R_{th}C$. For example, `rc_divider_step(5, 1000, 1000, 1e-6, 2.0, 0.5e-3, 2)` returns `[2.0, 2.25, 2.375]`.
+starter:
+```python
+def rc_divider_step(vs, r1, r2, c, v0, h, n):
+    pass
+```
+tests:
+```python
+got = rc_divider_step(5, 1000, 1000, 1e-6, 2.0, 0.5e-3, 2)
+assert all(abs(a - b) < 1e-9 for a, b in zip(got, [2.0, 2.25, 2.375]))
+got = rc_divider_step(12, 3000, 6000, 10e-6, 0.0, 1e-3, 3)
+want = [0.0, 0.38095238095238093, 0.7437641723356009, 1.0892992117481912]
+assert len(got) == 4 and all(abs(a - b) < 1e-9 for a, b in zip(got, want))
+assert abs(rc_divider_step(12, 3000, 6000, 10e-6, 0.0, 1e-3, 2000)[-1] - 8.0) < 1e-6
+assert all(abs(x - 6.0) < 1e-12 for x in rc_divider_step(9, 2000, 4000, 1e-6, 6.0, 1.0, 3))
+assert rc_divider_step(5, 1000, 1000, 1e-6, 2.0, 1e-3, 0) == [2.0]
+```
+model:
+```python
+def rc_divider_step(vs, r1, r2, c, v0, h, n):
+    """Backward Euler step response of a divider loaded by a capacitor."""
+    vth = vs * r2 / (r1 + r2)            # Thevenin voltage seen by C
+    rth = r1 * r2 / (r1 + r2)            # R1 in parallel with R2
+    x = h / (rth * c)                    # h / tau
+    v = float(v0)
+    out = [v]
+    for _ in range(n):
+        v = (v + x * vth) / (1 + x)
+        out.append(v)
+    return out
+```
+hint: First reduce the divider to its Thévenin equivalent, then apply the one-step backward Euler formula $n$ times.
+hint: $R_{th}$ is $R_1$ in parallel with $R_2$, not their sum.
+solution: The capacitor sees $V_{th} = v_sR_2/(R_1 + R_2)$ behind $R_{th} = R_1 \parallel R_2$, so $\tau = R_{th}C$. Each backward Euler step is $v_k = (v_{k-1} + (h/\tau)V_{th})/(1 + h/\tau)$. The tests cover the starting value, the final value after many steps ($V_{th}$), a start at the equilibrium value (which must not change), and $n = 0$; they catch using $R_1 + R_2$ as the resistance and omitting the Thévenin divider.

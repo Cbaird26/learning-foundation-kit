@@ -1,0 +1,192 @@
+@lesson
+title: Finite state machines: Moore and Mealy
+summary: Describe a synchronous sequential circuit as a Moore or Mealy finite state machine with a state table, choose a state encoding, derive next-state and output equations, and simulate the machine.
+objective: State the difference between Moore and Mealy outputs and its effect on timing.
+objective: Write a state table for a sequence detector and trace it on an input stream.
+objective: Choose a state encoding (binary, Gray or one-hot) and derive next-state and output equations with D flip-flops.
+objective: Simulate a state machine in Python as a dictionary from (state, input) to (next state, output).
+reading: MIT OpenCourseWare 6.004 Computation Structures, Spring 2017: the material on finite state machines.
+
+@article
+A vending machine must remember how much money has been inserted; a serial receiver must remember which bit of a byte it is in. Any circuit whose output depends on the *history* of its inputs, not just their present values, needs state. A **finite state machine (FSM)** is the standard model: a finite set of states, a rule for moving between them, and a rule for the outputs. A synchronous FSM is a register of state flip-flops plus two blocks of combinational logic.
+
+### The model
+
+Let $x$ be the inputs, $s$ the present state held in the state register, and $s^+$ the next state. Every clock edge, $s \leftarrow s^+$, where
+$$s^+ = \delta(s, x) \qquad \text{(next-state logic)}.$$
+The two classic machines differ only in the output function:
+
+- **Moore machine** (Moore, 1956): the output depends on the state only, $z = \lambda(s)$. The output changes just after a clock edge, never in between.
+- **Mealy machine** (Mealy, 1955): the output depends on the state and the present input, $z = \lambda(s, x)$. If the input changes between edges, the output can change between edges too.
+
+A Mealy machine usually needs fewer states because the output is attached to a transition. A Mealy output can react to an input in the same clock cycle; the equivalent Moore machine shows that output one cycle later. A Mealy machine's output can glitch if the inputs do, so when its outputs feed other circuits they are often registered. A Moore machine's output is clean and predictable.
+
+### State tables and diagrams
+
+The site shows no pictures, so describe a state diagram as a **state table**: one row per state, and for each input value the next state and (for Mealy) the output. Here is a machine with two input values:
+
+| state | $x=0$: next / $z$ | $x=1$: next / $z$ |
+|---|---|---|
+| A | A / 0 | B / 0 |
+| B | A / 0 | B / 1 |
+
+Reading it: from B with input 1, stay in B and output 1. For a Moore machine, the table has a single output column per state instead.
+
+### State encoding and implementation
+
+With $k$ states, **state encoding** assigns bit patterns to states. Binary encoding uses $\lceil\log_2 k\rceil$ flip-flops. **Gray encoding** makes states that follow each other differ in one bit. **One-hot encoding** uses one flip-flop per state, with exactly one bit set: it takes $k$ flip-flops, but the next-state logic is usually simple and fast, which is common in FPGAs. Different encodings give different logic, and no encoding is best for every machine. A design procedure:
+
+1. Write the specification as a state diagram or table, with a meaning for each state.
+2. Assign codes to the states.
+3. Write the transition table in terms of the code bits.
+4. Derive $D_i$ for each flip-flop and the output equation, with Karnaugh maps, using unused codes as don't-cares.
+5. Check unused codes, and simulate.
+
+### Simulating an FSM in Python
+
+A Mealy machine is a dictionary from `(state, input)` to `(next_state, output)`. Running it on an input stream is a loop:
+
+```python
+def run_machine(table, state, inputs):
+    """Output string of a Mealy machine on a sequence of input bits."""
+    outputs = ''
+    for x in inputs:
+        state, z = table[(state, x)]
+        outputs += str(z)
+    return outputs
+
+
+machine = {
+    ('A', 0): ('A', 0), ('A', 1): ('B', 0),
+    ('B', 0): ('A', 0), ('B', 1): ('B', 1),
+}
+print(run_machine(machine, 'A', [1, 1, 0, 1, 1]))
+```
+
+This prints `01001`. A Moore machine can be stored the same way, with the output looked up from the state, `out[state]`, instead of from the transition.
+
+@example
+title: A sequence detector for 101, Mealy and Moore
+problem: Design a machine with one serial input $x$ whose output $z$ is 1 when the last three input bits are 101 (overlapping occurrences allowed, so 10101 contains two). Give the Mealy state table and the number of states a Moore machine needs, and trace the Mealy machine on the input 1, 0, 1, 0, 1, 1, 0, 1.
+step: Define the states by progress: S0 (no useful progress: the start, or the last two bits are 00), S1 (the last bit is a 1 that could start 101), S2 (the last two bits are 10).
+step: Mealy transitions: S0: $x=0 \to$ S0 / 0, $x=1 \to$ S1 / 0. S1: $x=0 \to$ S2 / 0, $x=1 \to$ S1 / 0 (the new 1 starts again). S2: $x=0 \to$ S0 / 0, $x=1 \to$ S1 / 1 (101 found; the final 1 can start a new match, so go to S1).
+step: A Moore machine has no output on transitions, so it needs a fourth state S3 ("101 just seen", output 1): S2 with $x = 1$ goes to S3; S3 behaves like S1 for the next input (0 goes to S2, 1 stays at S1). The Moore machine has 4 states, the Mealy machine 3, and the Moore output appears one clock period after the Mealy output.
+step: Trace the Mealy machine: input 1: S0 to S1, output 0. Input 0: S2, 0. Input 1: S1, output 1. Input 0: S2, 0. Input 1: S1, output 1. Input 1: S1, 0. Input 0: S2, 0. Input 1: S1, output 1. The outputs are 0, 0, 1, 0, 1, 0, 0, 1.
+answer: The Mealy table has 3 states and the Moore machine needs 4; the Mealy output on 1, 0, 1, 0, 1, 1, 0, 1 is 00101001.
+
+@example
+title: Encoding and next-state equations
+problem: Implement the 3-state Mealy detector above with two D flip-flops, using the codes S0 = 00, S1 = 01, S2 = 10 ($Q_1Q_0$) and treating code 11 as don't-care. Find $D_1$, $D_0$ and $z$.
+step: List the transitions as (present $Q_1Q_0$, $x$) to next $Q_1^+Q_0^+$ and $z$: $(00,0)\to 00/0$, $(00,1)\to 01/0$, $(01,0)\to 10/0$, $(01,1)\to 01/0$, $(10,0)\to 00/0$, $(10,1)\to 01/1$.
+step: $D_1 = Q_1^+$ is 1 only for $(01, 0)$, that is $Q_1 = 0$, $Q_0 = 1$, $x = 0$; with the don't-cares of code 11 the product is $D_1 = \overline{x}\,Q_0$. The rows with $Q_1 = 1$ give $D_1 = 0$ for both inputs, which this term also gives, and code 11 never occurs.
+step: $D_0 = Q_0^+$ is 1 whenever $x = 1$ (in all three states) and 0 whenever $x = 0$: $D_0 = x$.
+step: The output is 1 only for $(10, 1)$; with 11 a don't-care, $z = Q_1\,x$. Check against the table for all six rows: each gives the listed next state and output.
+answer: $D_1 = \overline{x}\,Q_0$, $D_0 = x$, $z = x\,Q_1$.
+
+@mistakes
+- Making a Moore output depend on the input: a Moore output is a function of the state alone.
+- Forgetting overlap in a sequence detector: after a match, the last bits may start the next match, so the next state is usually not the start state.
+- Assuming a Mealy output is registered: it changes with the input between clock edges.
+- Counting flip-flops as the number of states: binary encoding needs $\lceil\log_2 k\rceil$, one-hot needs $k$.
+
+@practice num
+prompt: A state machine has 37 states. What is the minimum number of flip-flops for a binary state encoding?
+answer: 6
+check: ceil(log2(37))
+hint: Find the smallest $n$ with $2^n \ge 37$.
+solution: $2^5 = 32 < 37 \le 64 = 2^6$, so 6 flip-flops.
+
+@practice num
+prompt: A machine has 12 states. How many more flip-flops does a one-hot encoding need than a minimum-length binary encoding?
+answer: 8
+check: 12 - ceil(log2(12))
+hint: One-hot uses one flip-flop per state; binary uses $\lceil\log_2 12\rceil$.
+solution: One-hot needs 12 flip-flops and binary needs $\lceil\log_2 12\rceil = 4$, a difference of 8.
+
+@practice mc
+prompt: The input of a state machine changes in the middle of a clock period. Which type of machine can show a change in its output before the next clock edge?
+choice*: A Mealy machine, because its output depends on the present input as well as the state.
+choice: A Moore machine, because its output depends on the present input.
+choice: Both types, because the state register is clocked.
+choice: Neither type, because all outputs of a synchronous machine change only at clock edges.
+hint: Check which output function contains the input.
+solution: A Mealy output is $\lambda(s, x)$ and follows $x$ combinationally. A Moore output is $\lambda(s)$ and changes only after the state changes at a clock edge.
+
+@practice text
+prompt: What does this program print?
+```python
+t = {}
+for r in range(3):
+    for b in (0, 1):
+        n = (2 * r + b) % 3
+        t[(r, b)] = (n, int(n == 0))
+s, out = 0, ''
+for b in [1, 0, 0, 1, 0, 1]:
+    s, y = t[(s, b)]
+    out += str(y)
+print(out)
+```
+answer: 000110
+check: run("t = {}\nfor r in range(3):\n    for b in (0, 1):\n        n = (2 * r + b) % 3\n        t[(r, b)] = (n, int(n == 0))\ns, out = 0, ''\nfor b in [1, 0, 0, 1, 0, 1]:\n    s, y = t[(s, b)]\n    out += str(y)\nprint(out)")
+hint: The state is the remainder modulo 3 of the number read so far, most significant bit first: the next remainder is $(2r + b) \bmod 3$.
+solution: The remainders are 1, 2, 1, 0, 0, 1 for the prefixes 1, 10, 100, 1001, 10010 and 100101 (that is 1, 2, 4, 9, 18, 37), so the output is 1 only when the remainder is 0 (prefixes 9 and 18). The program prints `000110`.
+
+@practice code
+prompt: Write `moore_to_mealy(next_state, out_state)`. `next_state` is a dictionary from `(state, input)` to the next state of a Moore machine and `out_state` maps each state to its output. Return the equivalent Mealy table: a dictionary from `(state, input)` to `(next_state, output)` where the output on a transition is the output of the state being entered (so the Mealy machine shows the output in the same cycle as the input that causes it). For example, with `next_state = {('A', 0): 'A', ('A', 1): 'B', ('B', 0): 'A', ('B', 1): 'B'}` and `out_state = {'A': 0, 'B': 1}`, the result has `('A', 1): ('B', 1)` and `('B', 0): ('A', 0)`.
+starter:
+```python
+def moore_to_mealy(next_state, out_state):
+    pass
+```
+tests:
+```python
+ns = {('A', 0): 'A', ('A', 1): 'B', ('B', 0): 'A', ('B', 1): 'B'}
+os = {'A': 0, 'B': 1}
+assert moore_to_mealy(ns, os) == {
+    ('A', 0): ('A', 0), ('A', 1): ('B', 1),
+    ('B', 0): ('A', 0), ('B', 1): ('B', 1)}
+ns2 = {('A', 0): 'A', ('A', 1): 'B', ('B', 0): 'C', ('B', 1): 'B',
+       ('C', 0): 'A', ('C', 1): 'B'}
+os2 = {'A': 0, 'B': 0, 'C': 1}
+m2 = moore_to_mealy(ns2, os2)
+assert m2[('B', 0)] == ('C', 1)
+assert m2[('C', 0)] == ('A', 0)
+assert m2[('A', 1)] == ('B', 0)
+assert len(m2) == 6
+```
+model:
+```python
+def moore_to_mealy(next_state, out_state):
+    """Mealy table whose output is the output of the entered state."""
+    return {(s, x): (n, out_state[n]) for (s, x), n in next_state.items()}
+```
+hint: For each key `(s, x)` the next state is `n`; look up the output of `n`, not of `s`.
+hint: A dictionary comprehension over `next_state.items()` does it in one line.
+solution: In a Moore machine the output belongs to the state; moving it onto the transition into that state gives the Mealy output. Using `out_state[s]` (the state being left) is the common slip: it shifts the output one cycle later, and the tests catch it at `('A', 1)` and `('B', 0)`.
+
+@quiz ms
+prompt: Which statements about Moore and Mealy machines are true? Select all that apply.
+choice*: A Moore machine's output is a function of the present state only.
+choice*: A Mealy machine for a given task often needs fewer states than a Moore machine.
+choice*: A Mealy output can change between clock edges if the input changes.
+choice: A Moore machine cannot be implemented with D flip-flops.
+choice: A Mealy machine's output depends only on the next state.
+hint: Think about where the input enters the output function.
+solution: Moore: $z = \lambda(s)$. Mealy: $z = \lambda(s, x)$, so the output reacts to input changes immediately and attaches to transitions, which saves states. Both types use the same kinds of flip-flops, and neither output is a function of the next state alone.
+
+@quiz num
+prompt: A Mealy machine has 5 states and 2 input bits $x_1x_0$, so 4 input combinations. How many entries (next-state and output pairs) does its complete state table have?
+answer: 20
+check: 5 * 2 ** 2
+hint: One entry per (state, input combination).
+solution: $5 \times 4 = 20$ entries.
+
+@quiz self
+prompt: Design a Mealy machine with one serial input $x$ and output $z$ that is 1 when the last three input bits are 011 (overlapping allowed). Give the state table with the meaning of each state, and the output for the input stream 0, 1, 1, 0, 1, 1, 1, 0, 1, 1. State how many states a Moore machine for the same task would need.
+hint: Remember what portion of 011 has matched so far: nothing, a 0, or 01.
+hint: After a complete match 011, the final 1 cannot start another match, since 011 begins with 0.
+solution: States: S0 (no useful progress: last bit was 1 or start), S1 (the last bit is a 0), S2 (the last two bits are 01). Transitions: S0: $x=0\to$ S1/0, $x=1\to$ S0/0. S1: $x=0\to$ S1/0 (the new 0 starts again), $x=1\to$ S2/0. S2: $x=0\to$ S1/0 (010 ends in a 0), $x=1\to$ S0/1 (011 found). On the stream 0, 1, 1, 0, 1, 1, 1, 0, 1, 1 the outputs are 0, 0, 1, 0, 0, 1, 0, 0, 0, 1. A Moore machine needs an extra state for "011 just seen", so 4 states.
+rubric: Defines three states with clear meanings and a complete table for both inputs.
+rubric: Handles overlap and restart correctly (S2 with 0 goes to S1; S2 with 1 outputs 1 and goes to S0).
+rubric: Gives the correct output stream 0010010001.
+rubric: States that the Moore machine needs 4 states and explains why.

@@ -1,0 +1,193 @@
+@lesson
+title: State machine design and minimization
+summary: Minimize a state table by partitioning into equivalence classes, then encode the reduced machine and check its unused states.
+objective: Define equivalent states and find the equivalence classes of a Moore or Mealy machine by partition refinement.
+objective: Apply the full design flow from specification to minimized, encoded machine and count the flip-flops saved.
+objective: Remove unreachable states and check unused state codes.
+objective: Implement partition refinement in Python on a dictionary state table.
+reading: MIT OpenCourseWare 6.004 Computation Structures, Spring 2017: the material on finite state machines and their implementation.
+
+@article
+The first state diagram you draw for a problem is rarely the smallest. A designer who writes down one state for every situation in the specification often ends up with states that behave identically. Every state costs logic and, when the count crosses a power of two, a flip-flop. **State minimization** finds a machine with the fewest states that behaves exactly the same at the outputs.
+
+### Equivalent states
+
+Two states $s_i$ and $s_j$ of a machine are **equivalent** if, for every possible input sequence, starting from $s_i$ or from $s_j$ gives the same output sequence. Equivalent states can be merged into one without changing the machine's observable behavior. Equivalence is a property of behavior: it does not matter what the states are called, how they are encoded or what they "mean".
+
+Two conditions together are both necessary and sufficient. States $s_i$ and $s_j$ are equivalent if and only if:
+
+1. for every input, they give the same output (for a Moore machine, they have the same state output), and
+2. for every input, their next states are equivalent.
+
+The second condition is recursive, which is why the algorithm works by repeatedly refining a partition.
+
+### Minimization by partitioning
+
+A **partition** divides the states into disjoint blocks. The procedure:
+
+1. **Initial partition.** Put states in the same block if they have the same outputs for every input (Mealy: the same output vector over all inputs; Moore: the same state output). States in different blocks can never be equivalent.
+2. **Refine.** For each block, look at where each state goes for each input, writing the destination *block*. States in the same block whose destination blocks differ for some input are split into separate blocks.
+3. **Repeat** step 2 until a pass changes nothing. The partition is then stable.
+4. Each final block is one state of the minimal machine; its next states and outputs are read off from any member.
+
+The algorithm terminates because every pass either splits a block (there are at most $k$ splits for $k$ states) or stops. The result is the unique minimal machine for completely specified machines. (If the table has don't-care entries, the problem is harder, because "compatible" is not transitive; this lesson treats completely specified machines.)
+
+### Unreachable states and unused codes
+
+A state that cannot be reached from the reset state can be deleted before minimizing. After minimization with $k'$ states, use $\lceil\log_2 k'\rceil$ flip-flops; the $2^n - k'$ unused codes are don't-cares in the next-state logic, but you must **check** where the machine would go if it ever started in an unused code (a power-up glitch, radiation upset), and give each a safe next state if the application needs recovery.
+
+### Choosing the encoding
+
+Minimization does not fix the encoding. A common heuristic assigns codes so that states with the same next state, or states that are neighbors in the diagram, have adjacent codes, which puts the corresponding 1s next to each other on Karnaugh maps. One-hot encoding avoids the question: flip-flops are cheap in programmable logic, and each next-state equation has only a few terms. The only test is the cost of the resulting logic and its speed, so designers try more than one encoding.
+
+### Partition refinement in Python
+
+Represent the machine as a dictionary from `(state, input)` to `(next_state, output)` (the form from week 8) and a partition as a dictionary from state to block number. One refinement step computes a signature for each state: its block and the blocks of its next states.
+
+```python
+def refine_once(table, block_of):
+    """One pass: split blocks whose members go to different blocks."""
+    inputs = sorted({x for _, x in table})
+    ids = {}
+    new_block = {}
+    for s in sorted(block_of):
+        signature = (block_of[s],) + tuple(
+            block_of[table[(s, x)][0]] for x in inputs)
+        new_block[s] = ids.setdefault(signature, len(ids))
+    return new_block
+```
+
+Calling it repeatedly from the initial partition until the number of blocks stops growing completes the algorithm. Learners often forget that one pass is not enough: a pair of states may be separated only after a neighbor has been separated.
+
+@example
+title: Minimizing a Mealy machine by partitioning
+problem: Minimize the Mealy machine with states A to F. Each cell lists next state / output. A: $x=0$: B/0, $x=1$: C/0. B: D/0, E/1. C: D/0, F/1. D: A/0, E/0. E: A/0, E/0. F: A/0, F/0.
+step: Initial partition by output vectors (output for $x=0$, for $x=1$): A is (0,0), B is (0,1), C is (0,1), D is (0,0), E is (0,0), F is (0,0). Blocks: $\{A, D, E, F\}$ and $\{B, C\}$.
+step: Refine. Name the blocks $P_1 = \{A, D, E, F\}$ and $P_2 = \{B, C\}$. A goes to $(P_2, P_2)$; D goes to $(P_1, P_1)$; E goes to $(P_1, P_1)$; F goes to $(P_1, P_1)$. A is split off: $\{A\}$, $\{D, E, F\}$, $\{B, C\}$. For the block $\{B, C\}$: B goes to $D, E$ and C goes to $D, F$, which are all in $\{D, E, F\}$, so B and C stay together.
+step: Refine again. D goes to $A$ and $E$, E goes to $A$ and $E$, F goes to $A$ and $F$: the destinations are in blocks $(\{A\}, \{D,E,F\})$ for all three. B and C also go to the same blocks. No block splits, so the partition is stable.
+step: The minimal machine has three states: $\mathbf{a} = \{A\}$, $\mathbf{b} = \{B, C\}$, $\mathbf{c} = \{D, E, F\}$. Its table: $\mathbf{a}$: $x=0 \to \mathbf{b}/0$, $x=1 \to \mathbf{b}/0$. $\mathbf{b}$: $\mathbf{c}/0$, $\mathbf{c}/1$. $\mathbf{c}$: $\mathbf{a}/0$, $\mathbf{c}/0$. Binary encoding needs 2 flip-flops instead of 3.
+answer: Equivalent states: $B \equiv C$ and $D \equiv E \equiv F$; the minimal machine has 3 states and needs 2 flip-flops (the original needed 3).
+
+@example
+title: Minimizing a Moore machine
+problem: A Moore machine has states A to E with state outputs A:0, B:0, C:1, D:1, E:0. Next states ($x=0$, $x=1$): A: B, C. B: A, D. C: E, C. D: E, D. E: A, E. Minimize it.
+step: Initial partition by state output: $\{A, B, E\}$ (output 0) and $\{C, D\}$ (output 1).
+step: Refine. A goes to $(B, C)$, which are in blocks (0-block, 1-block); B goes to $(A, D)$: (0-block, 1-block); E goes to $(A, E)$: (0-block, 0-block). So E is split off. C goes to $(E, C)$ and D goes to $(E, D)$: both (0-block, 1-block), so C and D stay together.
+step: The partition is now $\{A, B\}$, $\{E\}$, $\{C, D\}$. Refine again: A goes to $(B, C)$ and B to $(A, D)$, both in blocks $(\{A,B\}, \{C,D\})$. C goes to $(E, C)$ and D to $(E, D)$, both in $(\{E\}, \{C,D\})$. Stable.
+step: Merged states: $X = \{A, B\}$ (output 0), $Y = \{C, D\}$ (output 1), $Z = \{E\}$ (output 0). Table: $X$: $x=0 \to X$, $x=1 \to Y$. $Y$: $Z$, $Y$. $Z$: $X$, $Z$. Five states became three; binary encoding drops from 3 flip-flops to 2.
+answer: $A \equiv B$ and $C \equiv D$; the minimal machine has 3 states: $X$ (output 0), $Y$ (output 1) and $Z$ (output 0).
+
+@mistakes
+- Stopping after one refinement pass: a pair of states may be distinguished only by what their neighbors do, which can take several passes.
+- Merging states that merely have the same output: equivalence needs the same behavior for every input sequence, so the next states must also be equivalent.
+- Treating the minimal machine as the one with the smallest logic: fewer states usually helps, but encoding and the unused-state don't-cares also matter.
+- Forgetting to check unused codes: the logic may send an unused state into a loop it never leaves.
+
+@practice num
+prompt: A minimized machine has 5 states. It is implemented with a binary encoding. How many of the possible state codes are unused?
+answer: 3
+check: 2 ** ceil(log2(5)) - 5
+hint: Find the number of flip-flops, then the number of codes they allow.
+solution: Five states need 3 flip-flops, which give $2^3 = 8$ codes, so $8 - 5 = 3$ are unused.
+
+@practice num
+prompt: An implication table compares every pair of distinct states of a machine with 7 states. How many pairs are there?
+answer: 21
+check: comb(7, 2)
+hint: Count unordered pairs.
+solution: $\binom{7}{2} = 21$ pairs.
+
+@practice mc
+prompt: Which statement correctly describes two equivalent states of a completely specified state machine?
+choice*: For every input sequence, starting in either state gives the same output sequence.
+choice: They have the same output for the first input only.
+choice: They have the same next state for every input.
+choice: They have the same binary code.
+hint: Equivalence is about observable behavior over all input sequences.
+solution: Same outputs for every input sequence is the definition. Having the same next state for every input is sufficient but not necessary (the next states may be different yet equivalent), and the encoding has nothing to do with it.
+
+@practice num
+prompt: A Mealy machine has states W, X, Y, Z. Each cell lists next state / output. W: $x=0$: X/0, $x=1$: Y/0. X: W/0, Z/1. Y: W/0, Z/1. Z: Z/0, W/1. After minimization by partitioning, how many states does the machine have?
+answer: 3
+check: float(run("from itertools import product\nt = {'W': [('X', 0), ('Y', 0)], 'X': [('W', 0), ('Z', 1)], 'Y': [('W', 0), ('Z', 1)], 'Z': [('Z', 0), ('W', 1)]}\ndef o(s, q):\n    r = ''\n    for x in q:\n        s, z = t[s][x]\n        r += str(z)\n    return r\nqs = [q for n in range(1, 5) for q in product((0, 1), repeat=n)]\nprint(len({tuple(o(s, q) for q in qs) for s in t}))"))
+hint: Start by grouping states with the same output vector, then refine.
+solution: Output vectors: W (0,0), X (0,1), Y (0,1), Z (0,1). Initial blocks: $\{W\}$ and $\{X, Y, Z\}$. X goes to $(W, Z)$, Y goes to $(W, Z)$ and Z goes to $(Z, W)$: the blocks of the destinations are $(\{W\}, \{X,Y,Z\})$ for X and Y, and $(\{X,Y,Z\}, \{W\})$ for Z, so Z splits off. Then X and Y both go to $W$ and $Z$ and stay together. Final blocks $\{W\}, \{X, Y\}, \{Z\}$: 3 states.
+
+@practice code
+prompt: Write `count_classes(table)` that returns the number of states in the minimal equivalent machine for a completely specified Mealy machine. `table` is a dictionary from `(state, input)` to `(next_state, output)`; the inputs are the same for every state. Start with states grouped by their tuple of outputs (over the sorted inputs), then repeatedly split blocks by the blocks of the next states until the number of blocks no longer changes. Use `while` loops, not a `for` loop over a growing list. For example, a two-state machine whose states behave identically returns 1.
+starter:
+```python
+def count_classes(table):
+    pass
+```
+tests:
+```python
+w = {('W', 0): ('X', 0), ('W', 1): ('Y', 0),
+     ('X', 0): ('W', 0), ('X', 1): ('Z', 1),
+     ('Y', 0): ('W', 0), ('Y', 1): ('Z', 1),
+     ('Z', 0): ('Z', 0), ('Z', 1): ('W', 1)}
+assert count_classes(w) == 3
+toggler = {('A', 0): ('B', 0), ('A', 1): ('B', 0),
+           ('B', 0): ('A', 1), ('B', 1): ('A', 1)}
+assert count_classes(toggler) == 2
+same = {('p', 0): ('q', 0), ('p', 1): ('p', 0),
+        ('q', 0): ('p', 0), ('q', 1): ('q', 0)}
+assert count_classes(same) == 1
+chain = {('a', 0): ('b', 0), ('a', 1): ('b', 0),
+         ('b', 0): ('c', 0), ('b', 1): ('c', 0),
+         ('c', 0): ('d', 0), ('c', 1): ('d', 0),
+         ('d', 0): ('d', 1), ('d', 1): ('d', 1)}
+assert count_classes(chain) == 4
+```
+model:
+```python
+def count_classes(table):
+    """Number of states of the minimal machine (partition refinement)."""
+    states = sorted({s for s, _ in table})
+    inputs = sorted({x for _, x in table})
+    ids = {}
+    block = {}
+    for s in states:
+        out = tuple(table[(s, x)][1] for x in inputs)
+        block[s] = ids.setdefault(out, len(ids))
+    count = len(ids)
+    while True:
+        ids = {}
+        new = {}
+        for s in states:
+            sig = (block[s],) + tuple(block[table[(s, x)][0]] for x in inputs)
+            new[s] = ids.setdefault(sig, len(ids))
+        if len(ids) == count:
+            return count
+        block = new
+        count = len(ids)
+```
+hint: Give each state a block number from its output tuple; then build a signature from its own block and its next states' blocks.
+hint: A refinement never merges blocks, so the partition is stable exactly when the block count stays the same after a pass.
+solution: The loop is partition refinement. The chain test needs three passes (only the last state is separated initially), so an implementation that does a single refinement pass returns 3 instead of 4; the same-behavior machine checks that equivalent states with different names are merged.
+
+@quiz self
+prompt: Minimize the Mealy machine with states P, Q, R, S, T (next state / output). P: $x=0$: Q/0, $x=1$: R/0. Q: P/0, S/1. R: P/0, T/0. S: P/0, S/0. T: P/0, T/0. Show each partition, give the minimal machine's table and the flip-flops needed before and after.
+hint: Group by output vectors first: only one state outputs a 1.
+hint: Refine until stable; check where each state goes for $x = 0$ and $x = 1$.
+solution: Output vectors: P (0,0), Q (0,1), R (0,0), S (0,0), T (0,0). Initial blocks: $\{P, R, S, T\}$ and $\{Q\}$. Refine: P goes to (Q, R) which are in blocks ($\{Q\}$, big); R goes to (P, T), S to (P, S), T to (P, T): all three of R, S, T go to (big, big), but P goes to ($\{Q\}$, big), so P is split off: $\{P\}$, $\{R, S, T\}$, $\{Q\}$. Refine again: R goes to $(P, T)$, S goes to $(P, S)$, T goes to $(P, T)$: the blocks are $(\{P\}, \{R,S,T\})$ for all three. Stable. Minimal states: $p = \{P\}$, $q = \{Q\}$, $r = \{R, S, T\}$. Table: $p$: $x=0 \to q/0$, $x=1 \to r/0$. $q$: $p/0$, $r/1$. $r$: $p/0$, $r/0$. Five states need 3 flip-flops, three states need 2.
+rubric: Forms the correct initial partition from the output vectors.
+rubric: Refines to the final partition $\{P\}, \{Q\}, \{R, S, T\}$ with the destination blocks shown.
+rubric: Writes the 3-state table with correct next states and outputs.
+rubric: Counts 3 flip-flops before and 2 after.
+
+@quiz num
+prompt: A Moore machine has seven states with outputs 0, 0, 1, 2, 1, 0, 2 (states 1 to 7 in order). How many blocks does the initial partition by output contain?
+answer: 3
+check: len(set([0, 0, 1, 2, 1, 0, 2]))
+hint: Count the distinct output values.
+solution: The outputs take the three values 0, 1 and 2, so there are three initial blocks: $\{1, 2, 6\}$, $\{3, 5\}$ and $\{4, 7\}$. Refinement can only split them further.
+
+@quiz mc
+prompt: Why can two states that produce different outputs for some input never be merged?
+choice*: Merging them would change the output sequence for some input sequence, which violates the definition of equivalence.
+choice: Because they would then need a different number of flip-flops.
+choice: Because merged states always create unused state codes.
+choice: Because the next-state logic would no longer be synchronous.
+hint: Consider an input sequence of length one.
+solution: Starting in either state and applying that single input already gives different outputs, so the states are distinguishable and merging would change the machine's behavior.

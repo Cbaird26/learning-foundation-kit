@@ -1,0 +1,182 @@
+@lesson
+title: CMOS logic, noise margins and timing
+summary: Describe CMOS gates as pull-up and pull-down networks, compute noise margins and dynamic power, and find the maximum clock frequency and hold slack of a synchronous path including clock skew.
+objective: Construct the pull-up and pull-down networks of a static CMOS gate and explain why one network is the dual of the other.
+objective: Define the voltage levels $V_{OL}, V_{OH}, V_{IL}, V_{IH}$ and compute the noise margins.
+objective: Estimate propagation delay with an RC model and dynamic power with $P = \alpha C V^2 f$.
+objective: Compute setup and hold slack and the maximum clock frequency $1/(t_{clk\text{-}to\text{-}q} + t_{logic,max} + t_{setup})$, with and without clock skew.
+reading: MIT OpenCourseWare 6.004 Computation Structures, Spring 2017: the material on CMOS logic gates and on timing of synchronous circuits.
+
+@article
+So far a gate has been an idea. A real gate is transistors, and real wires are not exactly 0 or 1 volts: signals droop, pick up noise and take time to move. Digital design works because a gate regenerates its input into a clean output, and it fails when a clock arrives too early or a signal is too slow. This lesson covers the electrical facts a logic designer needs. It is analysis by calculation and simulation only; no mains-powered or high-voltage work is involved.
+
+### CMOS gates
+
+**CMOS** (complementary metal-oxide-semiconductor, from Wanlass and Sah's 1963 circuit) pairs two kinds of transistor. Model assumption: a MOSFET is a voltage-controlled switch. An n-channel transistor (nMOS) conducts when its gate is high and is good at pulling a node down to 0 V; a p-channel transistor (pMOS) conducts when its gate is low and is good at pulling a node up to the supply. A static CMOS gate has two networks between the output and the rails:
+
+- a **pull-down network (PDN)** of nMOS transistors from the output to ground, conducting when the function's output must be 0;
+- a **pull-up network (PUN)** of pMOS transistors from the supply to the output, conducting when it must be 1.
+
+The PUN is the **dual** of the PDN: series becomes parallel and parallel becomes series. For every input combination exactly one network conducts, so (apart from brief switching) there is no direct path from supply to ground and the static power is nearly zero.
+
+A 2-input NAND gate as a netlist (drain, gate, source, body for each transistor; node 4 is the supply, node 0 ground, nodes 1 and 2 the inputs, node 3 the output, node 5 internal):
+
+```text
+V1  4 0 supply, 1.8 V (+ at node 4)
+MP1 3 1 4 4 pMOS   (drain 3, gate 1, source 4, body 4)
+MP2 3 2 4 4 pMOS   (drain 3, gate 2, source 4, body 4)
+MN1 3 1 5 0 nMOS   (drain 3, gate 1, source 5, body 0)
+MN2 5 2 0 0 nMOS   (drain 5, gate 2, source 0, body 0)
+```
+
+The two pMOS transistors are in parallel (pull up if either input is low) and the two nMOS in series (pull down only if both inputs are high): the output is $\overline{AB}$. A NOR gate swaps the arrangement: pMOS in series, nMOS in parallel. A complex gate such as $\overline{AB + C}$ uses nMOS $A$ and $B$ in series, in parallel with nMOS $C$, and the dual pull-up: pMOS $A$ and $B$ in parallel, in series with pMOS $C$; it takes 6 transistors. A gate with $n$ inputs uses $2n$ transistors. Series transistors have more resistance, which slows a gate, so wide-fan-in gates are slow.
+
+### Voltage levels and noise margins
+
+A real driver's high output is at least $V_{OH}$ and its low output at most $V_{OL}$. A real receiver reads any input at or above $V_{IH}$ as high and at or below $V_{IL}$ as low; between them is undefined. The **noise margins** are how much noise a signal can carry from a driver to a receiver of the same family without being misread:
+$$NM_H = V_{OH} - V_{IH}, \qquad NM_L = V_{IL} - V_{OL}.$$
+A positive margin is required; the design's margin is the smaller of the two. A CMOS gate has a steep transfer curve (high gain near the switching threshold), which regenerates a degraded input into a near-rail output.
+
+### Delay and power
+
+The **propagation delay** $t_{pd}$ is the time from the input crossing 50% of the swing to the output crossing 50%; it differs for falling ($t_{pHL}$) and rising ($t_{pLH}$) outputs and is often averaged. In an RC model the transistor that drives the output is a resistance $R_{on}$ charging or discharging the load capacitance $C_L$; an RC step response reaches 50% after $t = RC\ln 2 \approx 0.69\,RC$, so $t_{pd} \approx 0.69\,R_{on}C_L$. More fan-out raises $C_L$ and the delay.
+
+Each time a node charges and discharges, the supply provides energy. The **dynamic power** is
+$$P = \alpha\, C\, V_{DD}^2\, f,$$
+where $C$ is the total switched capacitance, $\alpha$ the average fraction of cycles in which the node switches (activity factor), and $f$ the clock frequency. Lowering $V_{DD}$ cuts power with the square, which is why supply voltages have fallen.
+
+### Timing of a synchronous path
+
+Consider a flip-flop that launches data, combinational logic, and a flip-flop that captures it at the next edge. Each flip-flop's output changes $t_{clk\text{-}to\text{-}q}$ after its clock edge; the logic takes between $t_{logic,min}$ and $t_{logic,max}$; the capturing flip-flop needs the data stable for $t_{setup}$ before and $t_{hold}$ after its edge.
+
+**Setup constraint** (the slowest path): the data must arrive before the next edge less the setup time. With no skew,
+$$T_{clk} \ge t_{clk\text{-}to\text{-}q} + t_{logic,max} + t_{setup}, \qquad f_{max} = \frac{1}{t_{clk\text{-}to\text{-}q} + t_{logic,max} + t_{setup}}.$$
+**Clock skew** $t_{skew}$ is the difference in the clock's arrival time, defined here as (arrival at the capturing flip-flop) minus (arrival at the launching one). If the capturing clock arrives late (positive skew), the data have more time:
+$$T_{clk} \ge t_{clk\text{-}to\text{-}q} + t_{logic,max} + t_{setup} - t_{skew}.$$
+**Hold constraint** (the fastest path): the new data launched by the same edge must not arrive before the capturing flip-flop has finished holding the old data, which with skew is
+$$t_{clk\text{-}to\text{-}q,min} + t_{logic,min} \ge t_{hold} + t_{skew}.$$
+Positive skew helps setup and hurts hold. A setup violation is cured by slowing the clock or speeding the logic; a hold violation does not depend on the clock period at all, so it must be fixed by adding delay to the short path or reducing skew. Use the minimum delays for hold and the maximum for setup.
+
+### Slack
+
+The margin by which a check passes is its **slack**: positive means it passes, negative means it fails. Setup slack is $T_{clk} + t_{skew} - (t_{clk\text{-}to\text{-}q} + t_{logic,max} + t_{setup})$ and hold slack is $t_{clk\text{-}to\text{-}q,min} + t_{logic,min} - t_{hold} - t_{skew}$. For example, with $T_{clk} = 3.0\ \text{ns}$, $t_{clk\text{-}to\text{-}q} = 0.4\ \text{ns}$, $t_{logic,max} = 2.0\ \text{ns}$, $t_{setup} = 0.2\ \text{ns}$, minimum delays $0.3\ \text{ns}$ and $0.1\ \text{ns}$, $t_{hold} = 0.1\ \text{ns}$ and $t_{skew} = +0.1\ \text{ns}$, the setup slack is $3.0 + 0.1 - 2.6 = +0.5\ \text{ns}$ and the hold slack is $0.4 - 0.1 - 0.1 = +0.2\ \text{ns}$: both checks pass. Static timing analysis tools do this arithmetic for every register-to-register path in a design.
+
+@example
+title: Noise margins of a logic family
+problem: A logic family on a 1.8 V supply has $V_{OL} = 0.12\ \text{V}$, $V_{OH} = 1.65\ \text{V}$, $V_{IL} = 0.65\ \text{V}$ and $V_{IH} = 1.15\ \text{V}$. Compute the noise margins and say how much noise a high level can tolerate.
+step: Model: a driver's worst-case outputs connect to a receiver of the same family; noise is a voltage added to the signal on the wire.
+step: $NM_H = V_{OH} - V_{IH} = 1.65 - 1.15 = 0.50\ \text{V}$.
+step: $NM_L = V_{IL} - V_{OL} = 0.65 - 0.12 = 0.53\ \text{V}$.
+step: A high level can sag by 0.50 V and still be read as high; a low level can rise by 0.53 V. The design margin is the smaller, 0.50 V, and it is positive, so the interface works.
+answer: $NM_H = 0.50\ \text{V}$ and $NM_L = 0.53\ \text{V}$; the margin is 0.50 V.
+
+@example
+title: Maximum clock frequency with skew
+problem: A path has $t_{clk\text{-}to\text{-}q} = 0.35\ \text{ns}$, $t_{logic,max} = 1.90\ \text{ns}$, $t_{setup} = 0.25\ \text{ns}$. Its minimum delays are $t_{clk\text{-}to\text{-}q,min} = 0.30\ \text{ns}$ and $t_{logic,min} = 0.10\ \text{ns}$, and $t_{hold} = 0.10\ \text{ns}$. Find $f_{max}$ with zero skew, with the capturing clock 0.20 ns late and with it 0.20 ns early, and check the hold constraint for the late-clock case.
+step: Zero skew: $T \ge 0.35 + 1.90 + 0.25 = 2.50\ \text{ns}$, so $f_{max} = 400\ \text{MHz}$.
+step: Capturing clock 0.20 ns late ($t_{skew} = +0.20\ \text{ns}$): $T \ge 2.50 - 0.20 = 2.30\ \text{ns}$, so $f_{max} \approx 435\ \text{MHz}$.
+step: Capturing clock 0.20 ns early ($t_{skew} = -0.20\ \text{ns}$): $T \ge 2.50 + 0.20 = 2.70\ \text{ns}$, so $f_{max} \approx 370\ \text{MHz}$.
+step: Hold, late-clock case: $0.30 + 0.10 = 0.40\ \text{ns}$ against $t_{hold} + t_{skew} = 0.10 + 0.20 = 0.30\ \text{ns}$. The slack is $+0.10\ \text{ns}$, so hold is met. The faster clock has been bought with hold margin; with a skew of 0.35 ns the slack would be $-0.05\ \text{ns}$, a hold violation that no clock-period change can fix.
+answer: $f_{max} = 400\ \text{MHz}$ (no skew), about 435 MHz (late capture clock, hold slack +0.10 ns) and about 370 MHz (early capture clock).
+
+@mistakes
+- Using the maximum delays for the hold check, or the minimum delays for setup: setup uses the slowest path and hold the fastest.
+- Thinking a hold violation can be fixed by slowing the clock: hold slack does not contain the clock period.
+- Taking the wrong sign for skew: with skew defined as capture arrival minus launch arrival, late capture helps setup and hurts hold.
+- Computing noise margins from the supply rails, $V_{DD}$ and 0 V, rather than from the guaranteed $V_{OH}$, $V_{OL}$, $V_{IH}$, $V_{IL}$.
+
+@practice num
+prompt: A block of logic has a total switched capacitance of 2 pF, an activity factor of 0.1, a supply of 1.2 V and a clock of 500 MHz. Find its dynamic power in microwatts using $P = \alpha C V_{DD}^2 f$.
+answer: 144
+unit: µW
+tol: 1
+check: 0.1 * 2e-12 * 1.2 ** 2 * 500e6 * 1e6
+hint: Convert 2 pF to farads and 500 MHz to hertz before multiplying.
+solution: $P = 0.1 \times 2\times10^{-12} \times 1.44 \times 5\times10^{8} = 1.44\times10^{-4}\ \text{W} = 144\ \mu\text{W}$.
+
+@practice num
+prompt: A path has $t_{clk\text{-}to\text{-}q} = 0.40\ \text{ns}$, $t_{logic,max} = 3.10\ \text{ns}$ and $t_{setup} = 0.30\ \text{ns}$. The capturing clock arrives 0.15 ns later than the launching clock. Find the maximum clock frequency in megahertz, to one decimal place.
+answer: 274.0
+unit: MHz
+tol: 0.1
+check: 1000 / (0.40 + 3.10 + 0.30 - 0.15)
+hint: With late capture the minimum period is the sum of the three delays minus the skew.
+solution: $T_{min} = 0.40 + 3.10 + 0.30 - 0.15 = 3.65\ \text{ns}$, so $f_{max} = 1/3.65\ \text{ns} \approx 274.0\ \text{MHz}$.
+
+@practice num
+prompt: A driver guarantees $V_{OL} = 0.15\ \text{V}$ and $V_{OH} = 1.60\ \text{V}$, and the receiver requires $V_{IL} = 0.60\ \text{V}$ and $V_{IH} = 1.20\ \text{V}$. What is the worst-case noise margin (the smaller of $NM_L$ and $NM_H$), in volts?
+answer: 0.40
+unit: V
+tol: 0.01
+check: min(0.60 - 0.15, 1.60 - 1.20)
+hint: Compute both margins and take the smaller one.
+solution: $NM_L = 0.60 - 0.15 = 0.45\ \text{V}$ and $NM_H = 1.60 - 1.20 = 0.40\ \text{V}$, so the worst case is 0.40 V.
+
+@practice mc
+prompt: Which describes the transistor arrangement of a static CMOS 2-input NOR gate?
+choice*: Two pMOS transistors in series from the supply to the output, and two nMOS transistors in parallel from the output to ground.
+choice: Two pMOS transistors in parallel and two nMOS transistors in series.
+choice: Two nMOS transistors in series on top and two pMOS transistors in parallel on the bottom.
+choice: Two pMOS and two nMOS transistors all in series.
+hint: The output must be 0 if either input is 1, so a single high input must open a path to ground.
+solution: NOR is 0 if $A$ or $B$ is 1: the nMOS transistors are in parallel. It is 1 only when both inputs are 0: the pMOS transistors are in series (the dual).
+
+@practice code
+prompt: Write `timing_check(period, t_cq, t_logic, t_setup, t_cq_min, t_logic_min, t_hold, skew)` that returns a tuple `(setup_slack, hold_slack)` in the same time unit as the inputs. Skew is the capture clock arrival minus the launch clock arrival. Setup slack is `period + skew - (t_cq + t_logic + t_setup)`; hold slack is `t_cq_min + t_logic_min - t_hold - skew`. A positive slack means the check passes. For example `timing_check(4.0, 0.45, 2.2, 0.30, 0.35, 0.15, 0.12, 0.25)` returns about `(1.30, 0.13)`.
+starter:
+```python
+def timing_check(period, t_cq, t_logic, t_setup, t_cq_min, t_logic_min,
+                 t_hold, skew):
+    pass
+```
+tests:
+```python
+a, b = timing_check(4.0, 0.45, 2.2, 0.30, 0.35, 0.15, 0.12, 0.25)
+assert abs(a - 1.30) < 1e-9 and abs(b - 0.13) < 1e-9
+a, b = timing_check(2.0, 0.4, 1.5, 0.3, 0.3, 0.1, 0.1, 0.0)
+assert abs(a + 0.2) < 1e-9 and abs(b - 0.3) < 1e-9
+a, b = timing_check(5.0, 0.5, 2.0, 0.3, 0.2, 0.05, 0.2, 0.4)
+assert abs(a - 2.6) < 1e-9 and abs(b + 0.35) < 1e-9
+a, b = timing_check(3.0, 0.5, 2.0, 0.3, 0.4, 0.2, 0.15, -0.1)
+assert abs(a - 0.1) < 1e-9 and abs(b - 0.55) < 1e-9
+```
+model:
+```python
+def timing_check(period, t_cq, t_logic, t_setup, t_cq_min, t_logic_min,
+                 t_hold, skew):
+    """Setup and hold slack of a flip-flop to flip-flop path."""
+    setup = period + skew - (t_cq + t_logic + t_setup)
+    hold = t_cq_min + t_logic_min - t_hold - skew
+    return setup, hold
+```
+hint: Setup uses the maximum delays and adds the skew to the period; hold uses the minimum delays and subtracts the skew.
+hint: The two slacks are independent: the period does not appear in the hold slack.
+solution: Apply the two inequalities and report how much room each has. The tests include negative skew and a case where setup passes by a wide margin while hold fails, which shows that the clock period cannot fix a hold violation; swapping the sign of the skew in either slack fails at least one test.
+
+@quiz ms
+prompt: A flip-flop to flip-flop path has a hold violation. Which changes would help? Select all that apply.
+choice*: Insert a buffer in the short data path to increase $t_{logic,min}$.
+choice*: Reduce the clock skew so that the capturing clock arrives less late relative to the launching clock.
+choice*: Use a capturing flip-flop with a smaller hold time.
+choice: Lower the clock frequency.
+choice: Reduce the minimum logic delay by using faster gates.
+hint: The hold inequality is $t_{clk\text{-}to\text{-}q,min} + t_{logic,min} \ge t_{hold} + t_{skew}$. Which terms does each change affect?
+solution: More minimum delay on the left side, less skew on the right, or a smaller hold time all increase the hold slack. The clock period does not appear in the hold inequality, so slowing the clock does not help; faster gates make the short path shorter and the violation worse.
+
+@quiz mc
+prompt: Which pair of networks implements the static CMOS gate $F = \overline{AB + C}$?
+choice*: Pull-down: nMOS $A$ and $B$ in series, in parallel with nMOS $C$. Pull-up: pMOS $A$ and $B$ in parallel, in series with pMOS $C$.
+choice: Pull-down: nMOS $A$, $B$ and $C$ all in series. Pull-up: pMOS $A$, $B$ and $C$ all in parallel.
+choice: Pull-down: nMOS $A$ and $B$ in parallel, in series with nMOS $C$. Pull-up: pMOS $A$ and $B$ in series, in parallel with pMOS $C$.
+choice: Pull-down and pull-up both use the same series-parallel arrangement, with nMOS replaced by pMOS.
+hint: The output is 0 when $AB + C = 1$: write the pull-down as that expression, then take the dual for the pull-up.
+solution: The pull-down conducts when $AB + C = 1$: $A$ in series with $B$ (AND), in parallel with $C$ (OR). The pull-up is the dual: series becomes parallel, so $A$ and $B$ in parallel, and that pair in series with $C$. The pull-up conducts when $(\overline{A} + \overline{B})\overline{C} = 1$, which is exactly $\overline{AB + C}$.
+
+@quiz self
+prompt: A synchronous design is limited by setup on a path with $t_{clk\text{-}to\text{-}q} = 0.5\ \text{ns}$, $t_{logic,max} = 2.0\ \text{ns}$ and $t_{setup} = 0.3\ \text{ns}$. Derive the minimum clock period with skew $t_{skew}$ (capture minus launch arrival), explain physically why positive skew helps setup but hurts hold, and say how much hold slack remains at $t_{skew} = +0.3\ \text{ns}$ if $t_{clk\text{-}to\text{-}q,min} + t_{logic,min} = 0.45\ \text{ns}$ and $t_{hold} = 0.1\ \text{ns}$.
+hint: Write the arrival time of the data at the capture flip-flop relative to the launch edge, and the time of the capture edge.
+hint: For hold, compare the earliest new data arrival with the capture clock edge plus the hold time.
+solution: Data launched at time 0 arrive at $t_{clk\text{-}to\text{-}q} + t_{logic,max}$ and must be stable $t_{setup}$ before the capture edge, which occurs at $T_{clk} + t_{skew}$. So $0.5 + 2.0 + 0.3 \le T_{clk} + t_{skew}$ and $T_{clk} \ge 2.8 - t_{skew}$ (ns). A late capture clock gives the data longer to arrive: positive skew helps setup. The same late edge also means the capture flip-flop is still holding the old data until $t_{skew} + t_{hold}$ after the launch edge, so the new data (earliest arrival 0.45 ns) must not come sooner: hold slack $= 0.45 - 0.1 - t_{skew}$. At $t_{skew} = 0.3\ \text{ns}$ the slack is $0.45 - 0.10 - 0.30 = +0.05\ \text{ns}$, so hold is still met but with little margin.
+rubric: Derives $T_{clk} \ge t_{clk\text{-}to\text{-}q} + t_{logic,max} + t_{setup} - t_{skew}$ from arrival and capture times.
+rubric: Explains the opposite effect of skew on setup and hold using the capture edge timing.
+rubric: Computes the hold slack of $+0.05\ \text{ns}$ with the correct formula using minimum delays.

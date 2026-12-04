@@ -75,27 +75,27 @@ The owner chose on Dec 3 that Claude writes all 22 new courses and that Codex an
 
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
-| H16 | Electricity and electronics: circuits, sensors and microcontrollers | Claude | Grok | not started |
-| C14 | Circuit analysis I: DC circuits and transients | Claude | Codex | writing |
-| C15 | Circuit analysis II: AC circuits, power and frequency response | Claude | Codex | writing |
-| C16 | Digital logic design | Claude | Codex | writing |
-| C17 | Signals and systems | Claude | Codex | writing |
-| C18 | Electronics I: semiconductor devices and amplifiers | Claude | Codex | writing |
-| C19 | Electronics II: analog integrated circuits and feedback | Claude | Codex | writing |
-| C20 | Engineering electromagnetics and transmission lines | Claude | Grok | writing |
-| C21 | Embedded systems and microcontrollers | Claude | Codex | writing |
-| C22 | Electrical measurements and instrumentation laboratory | Claude | Grok | not started |
-| C23 | Control systems | Claude | Codex | writing |
-| C24 | Communication systems | Claude | Codex | writing |
-| C25 | Electric machines and power electronics | Claude | Grok | writing |
-| C26 | Engineering economics, ethics and professional practice | Claude | Grok | not started |
+| H16 | Electricity and electronics: circuits, sensors and microcontrollers | Claude | Grok | writing |
+| C14 | Circuit analysis I: DC circuits and transients | Claude | Codex | written; in internal review |
+| C15 | Circuit analysis II: AC circuits, power and frequency response | Claude | Codex | written; in internal review |
+| C16 | Digital logic design | Claude | Codex | internally reviewed; ready for review |
+| C17 | Signals and systems | Claude | Codex | written; in internal review |
+| C18 | Electronics I: semiconductor devices and amplifiers | Claude | Codex | written; in internal review |
+| C19 | Electronics II: analog integrated circuits and feedback | Claude | Codex | written; in internal review |
+| C20 | Engineering electromagnetics and transmission lines | Claude | Grok | written; in internal review |
+| C21 | Embedded systems and microcontrollers | Claude | Codex | internally reviewed; ready for review |
+| C22 | Electrical measurements and instrumentation laboratory | Claude | Grok | writing |
+| C23 | Control systems | Claude | Codex | written; in internal review |
+| C24 | Communication systems | Claude | Codex | internally reviewed; ready for review |
+| C25 | Electric machines and power electronics | Claude | Grok | written; in internal review |
+| C26 | Engineering economics, ethics and professional practice | Claude | Grok | writing |
 | C27 | Senior design project (capstone) | Claude | Grok | not started |
 | C28 | Digital signal processing | Claude | Codex | not started |
-| C29 | Power systems analysis | Claude | Codex | writing |
-| P1 | FE Electrical and Computer exam review | Claude | Grok | not started |
-| P2 | PE Electrical Power exam review | Claude | Grok | not started |
-| P3 | PE Electronics, Controls and Communications exam review | Claude | Grok | not started |
-| P4 | PE Computer Engineering exam review | Claude | Grok | not started |
+| C29 | Power systems analysis | Claude | Codex | written; in internal review |
+| P1 | FE Electrical and Computer exam review | Claude | Grok | writing |
+| P2 | PE Electrical Power exam review | Claude | Grok | writing |
+| P3 | PE Electronics, Controls and Communications exam review | Claude | Grok | writing |
+| P4 | PE Computer Engineering exam review | Claude | Grok | writing |
 | P5 | Electrical codes, standards and safety | Claude | Grok | not started |
 
 Course notes for every writer are in `schools/ece/work/WRITERS.md` (for example: circuits as netlists with node 0 as ground, phasors as Python complex numbers without cmath, every hands-on activity at 12 volts or less or simulated, and electrical codes described but never quoted). The example lesson `schools/ece/toolkit/example_ece_lesson.txt` is a format sample: never copy its examples, circuits or items.

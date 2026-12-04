@@ -1,0 +1,208 @@
+@lesson
+title: PID control and tuning
+summary: Describe what the proportional, integral and derivative terms do, tune a PID controller with the Ziegler–Nichols rules, and simulate a PID loop with anti-windup in plain Python.
+objective: Write the PID control law in parallel and standard forms and convert between their parameters.
+objective: Predict the effect of each term on rise time, overshoot, steady-state error and noise sensitivity.
+objective: Apply the Ziegler–Nichols ultimate-gain and reaction-curve rules and explain why the results are usually detuned.
+objective: Simulate a discrete PID loop and add anti-windup for a saturating actuator.
+reading: Feedback Systems (Åström and Murray), the chapter on PID control.
+
+@article
+PID is the most widely used controller in industry, because three terms and a few rules of thumb give good results without a detailed model. The controller acts on the error $e = r - y$:
+$$u(t) = K_p\,e(t) + K_i\int_0^t e(\tau)\,d\tau + K_d\,\frac{de}{dt}.$$
+This is the **parallel form**; its transfer function is $C(s) = K_p + K_i/s + K_ds$. The **standard (ideal) form** is $C(s) = K_p\left(1 + \dfrac{1}{T_is} + T_ds\right)$ with integral time $T_i = K_p/K_i$ and derivative time $T_d = K_d/K_p$. Minorsky analyzed this kind of control for ship steering in 1922; Ziegler and Nichols published their tuning rules in 1942.
+
+### What each term does
+
+| term | effect | cost |
+|---|---|---|
+| proportional $K_p$ | speeds up the response and reduces error; the output is large when the error is large | leaves a steady-state error for a type 0 plant; high $K_p$ destabilizes |
+| integral $K_i$ | adds an integrator, making the loop one type higher, so a constant error is driven to zero | adds phase lag, overshoot and slow oscillation; windup |
+| derivative $K_d$ | adds phase lead from the error's slope, damping the response | amplifies measurement noise |
+
+For a plant that is type 0, a P controller leaves $e_{ss} = 1/(1 + K_pG(0))$ (lesson 5); adding the integral term makes the error to a step zero, provided the loop stays stable.
+
+### Practical details
+
+**Derivative filter.** An ideal derivative has gain growing with frequency, so real controllers use $K_ds/(1 + sT_d/N)$ with $N$ typically between 5 and 20. **Derivative on measurement:** to avoid a spike (a derivative kick) when the reference steps, compute the derivative from $-y$ instead of $e$; this changes the closed-loop zeros, not the poles. **Anti-windup:** when the actuator saturates (a motor drive can deliver only so many volts), the integral keeps growing, and after the error changes sign the output stays saturated for a long time. A simple remedy is conditional integration: do not integrate while the command is saturated.
+
+### Ziegler–Nichols tuning
+
+Ziegler and Nichols gave two experimental recipes. They aim for a response whose oscillation decays by about a factor of four per cycle, which is aggressive.
+
+**Ultimate-gain method.** With integral and derivative terms off, raise $K_p$ until the loop oscillates steadily. Record the **ultimate gain** $K_u$ and the **ultimate period** $P_u$.
+
+| controller | $K_p$ | $T_i$ | $T_d$ |
+|---|---|---|---|
+| P | $0.5K_u$ | – | – |
+| PI | $0.45K_u$ | $P_u/1.2$ | – |
+| PID | $0.6K_u$ | $P_u/2$ | $P_u/8$ |
+
+**Reaction-curve method.** For a plant that is approximated by $\dfrac{Ke^{-Ls}}{Ts + 1}$ (gain $K$, delay $L$, time constant $T$), the PID rule is $K_p = \dfrac{1.2\,T}{KL}$, $T_i = 2L$, $T_d = 0.5L$. The P rule is $K_p = \dfrac{T}{KL}$ and the PI rule is $K_p = \dfrac{0.9\,T}{KL}$, $T_i = 3.33L$.
+
+For the plant $G(s) = \dfrac{1}{(s+1)^3}$ the characteristic polynomial under proportional gain is $s^3 + 3s^2 + 3s + 1 + K_p$; the Routh array (lesson 4) gives $K_u = 8$ with the auxiliary polynomial $3s^2 + 9 = 0$ at $\omega = \sqrt3\ \text{rad/s}$, so $P_u = 2\pi/\sqrt3 = 3.63\ \text{s}$. The PID rule gives $K_p = 4.8$, $T_i = 1.81\ \text{s}$, $T_d = 0.453\ \text{s}$.
+
+### Simulating the loop
+
+The model is the plant as three cascaded first-order lags, $\dot{x}_1 = u - x_1$, $\dot{x}_2 = x_1 - x_2$, $\dot{x}_3 = x_2 - x_3$ with $y = x_3$, and a discrete PID with Euler integration of the error and derivative on measurement. Euler's method is first-order accurate, so the step is kept small ($2\ \text{ms}$ against a plant time constant of $1\ \text{s}$).
+
+```python
+import math
+
+
+def simulate_pid(kp, ti, td, dt=0.002, t_end=20.0):
+    """Unit-step response of PID control of 1/(s+1)^3; [(t, y)] list."""
+    x1 = x2 = x3 = 0.0
+    integ = 0.0
+    y_prev = 0.0
+    out = []
+    for k in range(int(round(t_end / dt)) + 1):
+        y = x3
+        e = 1.0 - y
+        integ += e * dt
+        dy = (y - y_prev) / dt
+        u = kp * (e + integ / ti - td * dy)
+        y_prev = y
+        out.append((k * dt, y))
+        x1 += dt * (u - x1)
+        x2 += dt * (x1 - x2)
+        x3 += dt * (x2 - x3)
+    return out
+
+
+pu = 2 * math.pi / math.sqrt(3)
+for kp in (4.8, 2.4):
+    ys = simulate_pid(kp, pu / 2, pu / 8)
+    peak = max(y for _, y in ys)
+    t_s = [t for t, y in ys if abs(y - 1) > 0.02][-1]
+    print(kp, round((peak - 1) * 100, 1), round(t_s, 2))
+```
+
+It prints `4.8 52.3 9.87` and `2.4 38.1 10.69`. The Ziegler–Nichols PID gives 52 percent overshoot, which is typical, and halving $K_p$ lowers the overshoot to 38 percent at about the same settling time. In practice, engineers take the Ziegler–Nichols values as a starting point and then **detune** by reducing the gain, until overshoot and robustness (the margins of lesson 8) are acceptable. Such a simulation shows how the model behaves; the real plant has delays, saturation and noise that the model does not.
+
+### Where you meet this
+
+Commissioning a temperature, flow or motor loop means choosing $K_p$, $T_i$ and $T_d$ from a step test or an oscillation test, then checking that nothing saturates. The FE exam asks for the tuning-rule arithmetic and for the effect of each term.
+
+@example
+title: Ziegler–Nichols from an oscillation test
+problem: With integral and derivative action off, a temperature loop oscillates steadily at a proportional gain of $12$ (in the controller's units) with a period of $0.80\ \text{s}$. Give the PID settings in standard and parallel form.
+step: The test gives $K_u = 12$ and $P_u = 0.80\ \text{s}$.
+step: PID rule: $K_p = 0.6K_u = 7.2$, $T_i = P_u/2 = 0.400\ \text{s}$, $T_d = P_u/8 = 0.100\ \text{s}$.
+step: Parallel form: $K_i = K_p/T_i = 7.2/0.4 = 18.0\ \text{s}^{-1}$ (in controller units per second) and $K_d = K_pT_d = 0.72\ \text{s}$.
+step: Check: the controller's zeros come from $T_dT_is^2 + T_is + 1 = 0$: $0.04s^2 + 0.4s + 1 = 0$, a double zero at $s = -5\ \text{s}^{-1}$, which is $1/(2T_d)$; this is the usual Ziegler–Nichols signature.
+answer: $K_p = 7.2$, $T_i = 0.400\ \text{s}$, $T_d = 0.100\ \text{s}$; equivalently $K_i = 18.0\ \text{s}^{-1}$ and $K_d = 0.72\ \text{s}$.
+
+@example
+title: Ziegler–Nichols from a reaction curve
+problem: A step test on a process gives an approximate model $\dfrac{3e^{-0.6s}}{5s + 1}$ (gain $K = 3$, delay $L = 0.6\ \text{s}$, time constant $T = 5\ \text{s}$). Find PI and PID settings from the reaction-curve rules, and state the model's limitation.
+step: The ratio $T/(KL) = 5/(3 \times 0.6) = 2.778$.
+step: PI: $K_p = 0.9 \times 2.778 = 2.50$ and $T_i = 3.33L = 2.00\ \text{s}$.
+step: PID: $K_p = 1.2 \times 2.778 = 3.33$, $T_i = 2L = 1.20\ \text{s}$, $T_d = 0.5L = 0.300\ \text{s}$. Then $K_i = K_p/T_i = 2.78\ \text{s}^{-1}$ and $K_d = K_pT_d = 1.00\ \text{s}$.
+step: Limitation: the rules work best, as a common rule of thumb, for a delay-to-time-constant ratio roughly between $0.1$ and $1$ (here $L/T = 0.12$, near the low end); a larger delay-to-time-constant ratio or a plant that is not well approximated by a first-order lag with delay needs another method. Simulate the result and detune if the overshoot is excessive.
+answer: PI: $K_p = 2.50$, $T_i = 2.00\ \text{s}$. PID: $K_p = 3.33$, $T_i = 1.20\ \text{s}$, $T_d = 0.300\ \text{s}$.
+
+@mistakes
+- Confusing $T_i$ with $K_i$: $K_i = K_p/T_i$, so a larger integral time means a weaker integral action.
+- Using the Ziegler–Nichols settings as a finished design: they typically give 25 to 60 percent overshoot and low margins, so detune.
+- Taking the derivative of a noisy measurement without a filter: the derivative term then amplifies the noise at high frequency.
+- Letting the integrator run while the actuator is saturated: the output stays pinned long after the error has changed sign (windup).
+
+@practice num
+prompt: A loop oscillates steadily with the integral and derivative terms off at proportional gain $K_u = 30$ and period $P_u = 0.50\ \text{s}$. Using the Ziegler–Nichols PID rule, find the parallel-form integral gain $K_i = K_p/T_i$ in $\text{s}^{-1}$.
+answer: 72
+tol: 0.5%
+check: (0.6 * 30) / (0.5 / 2)
+hint: PID rule: $K_p = 0.6K_u$ and $T_i = P_u/2$.
+hint: $K_p = 18$ and $T_i = 0.25\ \text{s}$.
+solution: $K_p = 0.6(30) = 18$ and $T_i = 0.50/2 = 0.25\ \text{s}$, so $K_i = K_p/T_i = 18/0.25 = 72\ \text{s}^{-1}$.
+
+@practice num
+prompt: A plant is modeled as $\dfrac{1.5e^{-0.2s}}{2.5s + 1}$. Using the Ziegler–Nichols reaction-curve rule for a PID controller, find $K_p$.
+answer: 10
+tol: 0.01
+check: 1.2 * 2.5 / (1.5 * 0.2)
+hint: $K_p = 1.2T/(KL)$ with $K = 1.5$, $L = 0.2$ and $T = 2.5$.
+hint: $KL = 0.3$.
+solution: $K_p = \dfrac{1.2(2.5)}{(1.5)(0.2)} = \dfrac{3}{0.3} = 10$. The other settings would be $T_i = 2L = 0.4\ \text{s}$ and $T_d = 0.5L = 0.1\ \text{s}$.
+
+@practice mc
+prompt: A type 0 plant is controlled by a P controller, and the step response settles to a value below the reference. What does adding integral action do, assuming the loop remains stable?
+choice*: It drives the steady-state error to a step to zero, at the cost of extra phase lag that tends to increase overshoot.
+choice: It leaves the steady-state error unchanged but makes the response faster.
+choice: It removes the overshoot, because the integral smooths the error.
+choice: It amplifies measurement noise, which is its main purpose.
+hint: Think of the loop type and the error constant $K_p$ of lesson 5.
+solution: An integrator makes the loop type 1, so the step error is zero if the closed loop is stable. The integrator adds $-90^\circ$ of phase at low frequency, which usually increases the overshoot. Noise amplification is the effect of the derivative term, not the integral.
+
+@practice num
+prompt: A PI controller $C(s) = K_p\left(1 + \dfrac{1}{T_is}\right)$ has $K_p = 2$ and $T_i = 0.5\ \text{s}$. Find the magnitude $|C(j\omega)|$ at $\omega = 4\ \text{rad/s}$. Give three decimal places.
+answer: 2.236
+tol: 0.001
+check: abs(2 * (1 + 1 / (1j * 4 * 0.5)))
+hint: Substitute $s = j\omega$: $1/(j\omega T_i) = -j/(\omega T_i)$.
+hint: $\omega T_i = 2$, so $C = 2(1 - 0.5j)$.
+solution: $C(j4) = 2\left(1 - \dfrac{j}{4 \cdot 0.5}\right) = 2 - j$, so $|C| = \sqrt{4 + 1} = 2.236$. The phase is $-26.6^\circ$: the integral term adds lag at this frequency.
+
+@practice code
+prompt: Write `pi_peak(kp, ki, umax, tau, setpoint, dt, steps)` that simulates a PI controller on the plant $\tau\,\dot{y} = -y + u$ (starting from $y = 0$) with Euler steps and returns the largest value of `y` reached. In each step: compute `e = setpoint - y`; `raw = kp*e + ki*integ` (where `integ` is the running integral of the error, starting at 0); the plant input is `u = min(max(raw, 0.0), umax)` (the actuator saturates between 0 and `umax`); then **only if `0.0 <= raw <= umax`** update `integ += e*dt` (conditional integration); then update `y += dt*(-y + u)/tau` and record the peak. Do this for `steps` steps. For example, `pi_peak(2.0, 4.0, 1.5, 1.0, 1.0, 0.01, 1000)` returns about `1.03957`.
+starter:
+```python
+def pi_peak(kp, ki, umax, tau, setpoint, dt, steps):
+    pass
+```
+tests:
+```python
+assert abs(pi_peak(2.0, 4.0, 1.5, 1.0, 1.0, 0.01, 1000) - 1.0395722352859116) < 1e-6
+assert abs(pi_peak(5, 10, 2, 1, 1.5, 0.01, 1000) - 1.500082647971117) < 1e-6
+assert abs(pi_peak(1.0, 3.0, 1.2, 0.5, 1.0, 0.01, 1500) - 1.0274771027776488) < 1e-6
+assert abs(pi_peak(1.0, 0.5, 100, 1.0, 1.0, 0.01, 1000) - 0.9733875588268207) < 1e-6
+assert pi_peak(1.0, 1.0, 1.0, 1.0, 1.0, 0.01, 0) == 0.0
+```
+model:
+```python
+def pi_peak(kp, ki, umax, tau, setpoint, dt, steps):
+    """Peak output of a saturating PI loop with conditional integration."""
+    y = 0.0
+    integ = 0.0
+    peak = 0.0
+    for _ in range(steps):
+        e = setpoint - y
+        raw = kp * e + ki * integ
+        u = min(max(raw, 0.0), umax)
+        if 0.0 <= raw <= umax:
+            integ += e * dt
+        y += dt * (-y + u) / tau
+        peak = max(peak, y)
+    return peak
+```
+hint: Compute `raw` from the integral as it stands before this step's update, and decide whether to integrate by testing `raw`.
+hint: Keep `peak` as a running maximum of `y` after each Euler update; it starts at 0.0.
+solution: The integrator is frozen whenever the unsaturated command is outside the actuator's range, which limits the windup; the second test (a large setpoint with a small actuator range) overshoots to about 1.9 if the integrator keeps running, and a solution that integrates unconditionally fails it. The fourth test never saturates, so it checks the plain PI behavior, and the last one checks that zero steps return 0.0.
+
+@quiz num
+prompt: In an oscillation test, the loop's steady oscillation has an angular frequency of $5\ \text{rad/s}$. Using the Ziegler–Nichols PID rule, what is the derivative time $T_d = P_u/8$ in seconds? Give three decimal places.
+answer: 0.157
+tol: 0.001
+check: (2 * pi / 5) / 8
+hint: First convert the angular frequency to the period $P_u = 2\pi/\omega$.
+solution: $P_u = 2\pi/5 = 1.257\ \text{s}$, so $T_d = 1.257/8 = 0.157\ \text{s}$. Using the frequency in hertz or radians per second in place of the period is the common slip.
+
+@quiz ms
+prompt: Which of these statements about Ziegler–Nichols tuning are correct? Select all that apply.
+choice*: The ultimate-gain rules need the proportional gain at which the loop oscillates steadily and the period of that oscillation.
+choice*: The resulting loops are usually oscillatory, so the settings are normally detuned.
+choice*: The reaction-curve rules assume the plant is approximated by a first-order lag with a time delay.
+choice: The rules guarantee a stable loop for every plant.
+choice: The rules give zero overshoot.
+hint: Recall what $K_u$, $P_u$ and the first-order-plus-delay model are for, and the quarter-decay design goal.
+solution: Ziegler–Nichols uses $K_u$ and $P_u$ (or a reaction-curve model of gain, delay and time constant) and aims for a quarter-decay response, which has substantial overshoot. The settings are empirical and do not guarantee stability for every plant.
+
+@quiz self
+prompt: Explain integrator windup in a PI loop with a saturating actuator. Describe the response to a large setpoint step with and without anti-windup, and give two ways to prevent windup, with one advantage or drawback of each.
+hint: Think about what the integral of the error does while the output is pinned at its limit.
+hint: One method stops integration; another feeds the amount of saturation back to the integrator.
+solution: When the actuator saturates, the error stays large and the integral keeps growing even though the plant cannot respond. After the output reaches the setpoint the error changes sign, but the large stored integral keeps the command saturated until enough negative error has accumulated: the response overshoots a lot and recovers slowly. With anti-windup the integral stays near the value that holds the output at the setpoint, so the overshoot is small. Conditional integration (stop integrating while the command is saturated and the error would push it further) is simple but can stall the integrator in some cases. Back-calculation feeds the difference between the saturated and the unsaturated command back into the integrator with a gain, which unwinds it smoothly but adds one more tuning parameter. A design choice is therefore a trade of simplicity and tuning effort.
+rubric: Explains that the integral grows while the actuator is saturated and that the stored value keeps the output saturated after the error reverses.
+rubric: Describes the consequence for the step response (large overshoot and slow recovery) versus the response with anti-windup.
+rubric: Names two prevention methods (conditional integration, back-calculation or clamping) with a trade-off for each.

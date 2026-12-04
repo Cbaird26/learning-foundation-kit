@@ -1,0 +1,165 @@
+@lesson
+title: Power semiconductor devices
+summary: Describe the main power switching devices in general terms and estimate a switch's conduction loss, switching loss and junction temperature.
+objective: Describe the roles of diodes, thyristors, power MOSFETs and IGBTs and what each can and cannot control.
+objective: Compute conduction loss from an on-resistance or a forward-drop model, including average and RMS currents.
+objective: Estimate switching loss and total loss for a hard-switched device, and the resulting junction temperature.
+objective: Check that an assumed ideal-switch operating condition is consistent with the device model.
+reading: MIT OpenCourseWare 6.061 Introduction to Electric Power Systems, the material on power electronics (topic: semiconductor switches and their losses).
+
+@article
+A laptop adapter, a phone charger, an electric-vehicle inverter and a wind-turbine converter all rely on semiconductor switches that are either fully on or fully off. An ideal switch would dissipate nothing; real ones lose a little each time they conduct and each time they switch, and the heat sets how small and how fast a converter can be. This lesson covers the device families in general terms and the loss arithmetic you need before sizing a converter. All work is calculation: power converters at line voltage are hazardous and never a learner project.
+
+### The device families
+
+- **Diode (power diode).** Conducts when forward biased, blocks when reverse biased. A silicon junction diode drops roughly 0.6 to 1 V when conducting; a Schottky diode drops less but blocks lower voltages and leaks more. Diodes are not controlled: they switch by the circuit, and a junction diode has a reverse-recovery transient at turn-off.
+- **Thyristor (silicon-controlled rectifier, SCR).** A gate pulse turns it on while the anode is positive; it then latches and stays on until the current falls below a small holding value, which the gate cannot force. Used in phase-controlled rectifiers and at high power, where the ac line (or a circuit) turns it off.
+- **Power MOSFET.** A voltage-controlled switch whose current flows through a channel. When fully on it acts like a small resistance $R_{DS(on)}$; it switches quickly, is a majority-carrier device, and has an internal body diode. The $R_{DS(on)}$ rises steeply with the blocking-voltage rating, so MOSFETs dominate at low and moderate voltages.
+- **Insulated-gate bipolar transistor (IGBT).** A MOSFET gate driving a bipolar output stage: voltage-controlled, with a low conduction drop at high voltage and current, but a slower turn-off with a "tail" current. It is common in drives and inverters from hundreds of volts upward.
+- **Bipolar junction transistor (BJT)** is current-controlled and now rarely used as a power switch in new designs.
+- **Wide-bandgap devices** (silicon carbide and gallium nitride) tolerate higher electric fields and temperatures and can switch with lower loss for a given rating. They are used where high frequency or efficiency matters; their cost and gate-drive needs are design considerations.
+
+Every device has ratings: maximum blocking voltage, current, maximum junction temperature and a safe operating area. Datasheet values differ between parts; the numbers in this lesson are illustrative.
+
+### Conduction loss
+
+When on, a MOSFET dissipates $I_{rms}^2R_{DS(on)}$, where $I_{rms}$ is the RMS value of the current through it over the whole period. For a constant current $I$ carried for a fraction $D$ of each period, $I_{rms}^2 = DI^2$. A diode or IGBT is often modeled as a constant drop plus a resistance, $v = V_0 + r\,i$, giving the loss
+$$P_{cond} = V_0\,I_{avg} + r\,I_{rms}^2.$$
+(Check that the MOSFET model holds: when on, the drop $I R_{DS(on)}$ must be small compared with the gate drive minus the threshold, so the device operates in its ohmic region; otherwise it is out of the switch model.)
+
+### Switching loss
+
+During turn-on and turn-off the device carries current while blocking voltage. In a hard-switched converter with an inductive load, the voltage and current cross linearly over rise and fall times $t_r$ and $t_f$, so the energy per transition is about $\tfrac12 VI\,t$, and
+$$P_{sw} \approx \tfrac12\,V\,I\,(t_r + t_f)\,f_{sw}.$$
+Here $V$ is the blocked voltage and $I$ the switched current (assumptions: linear transitions, no reverse-recovery or capacitor-discharge terms). Switching loss grows linearly with switching frequency, while conduction loss does not depend on it: this is the basic trade-off that sets converter frequency. A small amount of **gate-drive** loss is also present and grows with frequency.
+
+### Thermal limit
+
+Heat flows from the junction to the ambient through series **thermal resistances** $R_{\theta}$ in K/W (junction-to-case, case-to-sink, sink-to-ambient), which add like resistors: $T_j = T_a + P\sum R_\theta$. The result must stay below the device's maximum junction temperature with margin (illustrative limits are 125 to 175 °C).
+
+```python
+def junction_temperature(t_ambient, power, *r_theta):
+    """Junction temperature (deg C) from power (W) and series resistances (K/W)."""
+    return t_ambient + power * sum(r_theta)
+
+
+print(round(junction_temperature(40, 3.2, 1.5, 0.4, 6.1), 1))
+```
+
+This prints `65.6`: 3.2 W through $8.0\ \text{K/W}$ raises the junction by $25.6\ \text{K}$ above the 40 °C ambient. If the answer were close to the limit, you would raise the heat sink's area, lower the frequency or choose a lower-loss device.
+
+@example
+title: Loss budget of a MOSFET in a 100 kHz converter
+problem: A MOSFET switches a 10 A inductor current in a converter with a 48 V input, a duty cycle of 0.5 and a switching frequency of 100 kHz. Take $R_{DS(on)} = 15\ \text{m}\Omega$ and $t_r = t_f = 20\ \text{ns}$ (illustrative values), a constant 10 A during the on time, ambient $50\ \text{°C}$ and total thermal resistance $10\ \text{K/W}$. Find the conduction loss, the switching loss and the junction temperature.
+step: Model: the switch carries 10 A for half of each period, so $I_{rms}^2 = DI^2 = 0.5(100) = 50\ \text{A}^2$. Check the region: the on-state drop is $(10)(0.015) = 0.15\ \text{V}$, small, as an ohmic-region switch requires.
+step: Conduction loss: $P_{cond} = 50(0.015) = 0.75\ \text{W}$.
+step: Switching loss: $P_{sw} = \tfrac12(48)(10)(40\times10^{-9})(10^{5}) = 0.96\ \text{W}$.
+step: Total: $0.75 + 0.96 = 1.71\ \text{W}$. Then $T_j = 50 + (1.71)(10) = 67.1\ \text{°C}$, far below an illustrative 150 °C limit.
+step: Check: doubling the frequency to 200 kHz would raise $P_{sw}$ to 1.92 W and the total to 2.67 W, but the conduction loss would be unchanged; the switching term is why higher-frequency converters need better devices.
+answer: $P_{cond} = 0.75\ \text{W}$, $P_{sw} = 0.96\ \text{W}$, total 1.71 W, and $T_j \approx 67.1\ \text{°C}$.
+
+@example
+title: Loss in a rectifier diode
+problem: A diode is modeled as $V_0 = 0.80\ \text{V}$ in series with $r = 20\ \text{m}\Omega$. It carries a rectangular current pulse of $20\ \text{A}$ for one third of each period and zero otherwise. Find the average and RMS currents and the loss.
+step: Average current: $I_{avg} = 20/3 = 6.667\ \text{A}$.
+step: RMS current: $I_{rms}^2 = (1/3)(20)^2 = 133.3\ \text{A}^2$, so $I_{rms} = 11.55\ \text{A}$.
+step: Loss: $P = V_0I_{avg} + rI_{rms}^2 = (0.80)(6.667) + (0.020)(133.3) = 5.333 + 2.667 = 8.0\ \text{W}$.
+answer: $I_{avg} = 6.67\ \text{A}$, $I_{rms} = 11.5\ \text{A}$, loss $= 8.0\ \text{W}$.
+
+@mistakes
+- Using the average current in the resistive term: the $rI^2$ loss needs the RMS current, while the constant-drop term needs the average.
+- Forgetting that switching loss grows with frequency but conduction loss does not: halving $f_{sw}$ halves only the switching term.
+- Calling the IGBT, MOSFET and thyristor interchangeable: a thyristor cannot be turned off by its gate; MOSFET on-resistance and IGBT drop trade off differently with voltage rating.
+- Using the datasheet's maximum current as the operating point without checking the thermal result: loss and temperature limits come first.
+
+@practice num
+prompt: A MOSFET with $R_{DS(on)} = 25\ \text{m}\Omega$ carries a current whose RMS value (over the whole period) is 8.0 A. Find its conduction loss in watts.
+answer: 1.6
+unit: W
+tol: 0.01
+check: 8.0 ** 2 * 0.025
+hint: Conduction loss is $I_{rms}^2R_{DS(on)}$.
+solution: $P = (8.0)^2(0.025) = 1.6\ \text{W}$.
+
+@practice num
+prompt: A hard-switched device blocks 100 V and switches 5.0 A, with $t_r + t_f = 60\ \text{ns}$ at $f_{sw} = 200\ \text{kHz}$. Estimate its switching loss in watts using the linear-transition formula.
+answer: 3.0
+unit: W
+tol: 0.01
+check: 0.5 * 100 * 5 * 60e-9 * 200e3
+hint: $P_{sw} \approx \tfrac12VI(t_r + t_f)f_{sw}$.
+solution: $P_{sw} = 0.5(100)(5.0)(60\times10^{-9})(2\times10^{5}) = 3.0\ \text{W}$.
+
+@practice num
+prompt: A device dissipates 6.0 W. Its junction-to-case, case-to-sink and sink-to-ambient thermal resistances are $2.0$, $0.5$ and $9.5\ \text{K/W}$, and the ambient temperature is $35\ \text{°C}$. Find the junction temperature in degrees Celsius.
+answer: 107
+unit: °C
+tol: 0.5
+check: 35 + 6.0 * (2.0 + 0.5 + 9.5)
+hint: Thermal resistances in series add.
+solution: The total is $12\ \text{K/W}$, so $T_j = 35 + (6.0)(12) = 107\ \text{°C}$.
+
+@practice mc
+prompt: Which device, once turned on by a short gate pulse, stays on after the gate signal is removed and can be turned off only when its anode current falls below a small holding value?
+choice*: The thyristor (SCR).
+choice: The power MOSFET.
+choice: The IGBT.
+choice: The Schottky diode.
+hint: Think about which device has a regenerative (latching) structure.
+solution: A thyristor latches on after a gate pulse and cannot be turned off by its gate. A MOSFET or IGBT conducts only while the gate voltage is applied, and a diode has no gate at all.
+
+@practice code
+prompt: A MOSFET in a converter dissipates conduction loss `d * i**2 * rds` (with `d` the duty cycle, `i` the switched current in A and `rds` the on-resistance in ohms) and switching loss `0.5 * vds * i * (tr + tf) * f` (with `vds` in V, `tr` and `tf` in seconds and `f` in Hz). Write `max_frequency(p_budget, vds, i, rds, d, tr, tf)` that returns the highest switching frequency in hertz for which the total loss does not exceed `p_budget` watts. If the conduction loss alone reaches or exceeds the budget, return `0.0`. For example, `max_frequency(3, 48, 10, 0.015, 0.5, 20e-9, 20e-9)` returns `234375.0`.
+starter:
+```python
+def max_frequency(p_budget, vds, i, rds, d, tr, tf):
+    pass
+```
+tests:
+```python
+assert abs(max_frequency(3, 48, 10, 0.015, 0.5, 20e-9, 20e-9) - 234375.0) < 1e-3
+assert abs(max_frequency(2, 24, 8, 0.01, 0.4, 15e-9, 25e-9) - 454166.6666666666) < 1e-2
+assert abs(max_frequency(0.5, 24, 8, 0.01, 0.4, 15e-9, 25e-9) - 63541.66666666666) < 1e-2
+assert abs(max_frequency(5, 12, 20, 0.004, 0.3, 30e-9, 30e-9) - 627777.7777777778) < 1e-1
+assert max_frequency(0.2, 24, 8, 0.01, 0.4, 15e-9, 25e-9) == 0.0
+```
+model:
+```python
+def max_frequency(p_budget, vds, i, rds, d, tr, tf):
+    """Highest switching frequency (Hz) that keeps total loss within p_budget."""
+    p_cond = d * i * i * rds
+    if p_cond >= p_budget:
+        return 0.0
+    energy_per_cycle = 0.5 * vds * i * (tr + tf)     # joules per period
+    return (p_budget - p_cond) / energy_per_cycle
+```
+hint: Conduction loss does not depend on frequency; subtract it from the budget first.
+hint: The remaining budget equals $E_{sw}f$, where $E_{sw} = \tfrac12 V I(t_r + t_f)$.
+solution: Switching loss is linear in $f$, so $f_{\max} = (P_{budget} - P_{cond})/E_{sw}$. The last test has a conduction loss (0.256 W) above the budget, where the answer must be zero rather than a negative frequency.
+
+@quiz num
+prompt: A diode is modeled as a constant drop $V_0 = 0.70\ \text{V}$ plus a resistance $r = 15\ \text{m}\Omega$. It carries 30 A during one quarter of each period and zero otherwise. Find its power loss in watts, to two decimal places.
+answer: 8.63
+unit: W
+tol: 0.01
+check: 0.7 * 30 / 4 + 0.015 * 30 ** 2 / 4
+hint: $I_{avg} = 30/4$ A and $I_{rms}^2 = 30^2/4$ A².
+solution: $I_{avg} = 7.5\ \text{A}$ and $I_{rms}^2 = 225\ \text{A}^2$, so $P = (0.70)(7.5) + (0.015)(225) = 5.25 + 3.375 = 8.625 \approx 8.63\ \text{W}$.
+
+@quiz ms
+prompt: Which statements about power semiconductor devices are correct? Select all that apply.
+choice*: A power MOSFET can be turned on and off by its gate voltage.
+choice*: Switching loss in a hard-switched converter increases with switching frequency.
+choice*: A thyristor, once latched on, cannot be turned off by its gate.
+choice: A diode's turn-on and turn-off can be commanded by a gate signal.
+choice: Conduction loss of a MOSFET increases in proportion to the switching frequency.
+hint: Compare $I_{rms}^2R_{DS(on)}$ with $\tfrac12VI(t_r + t_f)f_{sw}$ and recall which devices have gates.
+solution: The MOSFET is gate-controlled; switching loss is proportional to $f_{sw}$; a thyristor latches. A diode has no gate, and the conduction loss depends on the current waveform and $R_{DS(on)}$, not directly on the frequency.
+
+@quiz self
+prompt: A designer can choose the switching frequency of a hard-switched converter. Discuss the engineering trade-offs of choosing a higher or a lower frequency, covering at least device losses, the size of the passive components and thermal design.
+hint: Think about which loss terms grow with frequency and what the inductor and capacitor sizes do as $f$ rises.
+solution: Higher frequency: switching loss $\propto f$ rises, so the device runs hotter and needs a bigger heat sink or a lower-loss device; gate-drive loss rises; electromagnetic interference can become harder to manage. In return, the ripple formulas of the next lesson show that the needed inductance and capacitance fall roughly as $1/f$, so the converter can be smaller and respond faster. Lower frequency: less switching loss and simpler thermal design, but larger magnetic components and capacitors, more audible-range or low-frequency ripple concerns and slower transient response. There is no single best frequency: the choice depends on the efficiency target, cost, volume, the device technology (wide-bandgap devices shift the balance toward higher frequencies) and the application's priorities.
+rubric: Identifies that switching loss grows with frequency while conduction loss does not, and links this to device temperature.
+rubric: States that required inductance and capacitance fall as frequency rises, so size and cost fall.
+rubric: Recognizes that the choice depends on the application's priorities, and presents the arguments on both sides rather than one answer.

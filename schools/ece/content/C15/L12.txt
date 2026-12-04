@@ -1,0 +1,223 @@
+@lesson
+title: The Laplace transform in circuit analysis
+summary: Transform circuits with initial conditions into the s-domain, solve them algebraically, and invert the result by partial fractions to get transient and steady-state responses.
+objective: Use the unilateral Laplace transform pairs and properties needed for circuit analysis, including the derivative and initial and final value theorems.
+objective: Build the s-domain model of resistors, inductors and capacitors with initial conditions, and write $\mathbf{I}(s)$ or $V(s)$ for a circuit.
+objective: Invert a rational function of $s$ by partial fractions and check the result at $t = 0$ and $t \to \infty$.
+objective: Evaluate a time response from poles and residues in Python.
+reading: Fiore, AC Electrical Circuit Analysis: the material on the Laplace transform and its use in circuit analysis (transform pairs, partial fractions, circuit models).
+
+@article
+Phasors give the steady-state response to a sinusoid. But when a switch closes, the voltage is not a sinusoid from the beginning of time, and the circuit starts with energy stored in its inductors and capacitors. The Laplace transform turns the differential equations of such circuits into algebra, and it carries the initial conditions along automatically. It also contains phasor analysis as a special case.
+
+### The transform and its properties
+
+The **unilateral Laplace transform** of a signal $f(t)$ that is zero for $t < 0$ (equivalently, multiplied by the unit step $u(t)$) is
+$$F(s) = \mathcal{L}\{f(t)\} = \int_{0^-}^{\infty} f(t)e^{-st}\,dt,\qquad s = \sigma + j\omega.$$
+The lower limit $0^-$ includes any impulse at the origin and uses initial conditions just before the switching instant. Pairs used in circuit analysis (all for $t \ge 0$):
+
+| $f(t)$ | $F(s)$ |
+|---|---|
+| $\delta(t)$ | $1$ |
+| $u(t)$ | $1/s$ |
+| $e^{-at}$ | $1/(s + a)$ |
+| $t$ | $1/s^2$ |
+| $\cos\omega_0t$ | $s/(s^2 + \omega_0^2)$ |
+| $\sin\omega_0t$ | $\omega_0/(s^2 + \omega_0^2)$ |
+| $e^{-at}\cos\omega_0t$ | $(s + a)/[(s + a)^2 + \omega_0^2]$ |
+| $e^{-at}\sin\omega_0t$ | $\omega_0/[(s + a)^2 + \omega_0^2]$ |
+
+Properties: linearity; the **derivative property** $\mathcal{L}\{f'(t)\} = sF(s) - f(0^-)$; the integral property $\mathcal{L}\{\int_0^tf\} = F(s)/s$. The **initial value theorem** is $f(0^+) = \lim_{s\to\infty}sF(s)$ and the **final value theorem** is $f(\infty) = \lim_{s\to0}sF(s)$; the latter holds only if all poles of $sF(s)$ lie in the open left half-plane (every pole has a negative real part), so it fails for a sustained oscillation.
+
+### Circuit models in the s-domain
+
+Take the transform of each element's law and use the passive sign convention (capital letters are transforms, $\mathbf{I}(s)$ for current):
+
+- Resistor: $V = R\,I$, impedance $R$.
+- Inductor with $i_L(0^-) = I_0$: $V = sL\,I - L I_0$. This is an impedance $sL$ in series with a voltage source $LI_0$ (polarity such that it drives current in the direction of $I_0$), or equivalently $sL$ in parallel with a current source $I_0/s$.
+- Capacitor with $v_C(0^-) = V_0$: $V = I/(sC) + V_0/s$. This is an impedance $1/(sC)$ in series with a voltage source $V_0/s$ (same polarity as $V_0$), or equivalently $1/(sC)$ in parallel with a current source $CV_0$.
+
+Impedance is $\mathbf{Z}(s)$, and every rule of series, parallel, divider, nodal, mesh and Thévenin analysis holds for it. Replacing $s$ by $j\omega$ gives the phasor impedances of lesson 2, and a transfer function $H(s) = V_{out}(s)/V_{in}(s)$ (with zero initial conditions) gives the frequency response as $H(j\omega)$. The **poles** of $H(s)$ (roots of the denominator) set the natural response: a pole at $s = -a$ gives $e^{-at}$ and a pair at $-\alpha \pm j\omega_d$ gives $e^{-\alpha t}\cos(\omega_dt + \phi)$.
+
+**Procedure.** (1) Find the initial conditions $i_L(0^-)$ and $v_C(0^-)$ from the circuit before the switch acts. (2) Draw the s-domain circuit with the initial-condition sources. (3) Solve for the unknown transform. (4) Expand in **partial fractions**; for distinct poles $p_k$ the residue is $r_k = \left[(s - p_k)F(s)\right]_{s = p_k}$ and $f(t) = \sum r_ke^{p_kt}$. (5) Check $f(0^+)$ against the initial value, $f(\infty)$ against the final value, and the derivative or KVL at $t = 0^+$.
+
+### An RL circuit with a step
+
+```text
+V1  1  0  12 V step at t = 0     (+ at node 1)
+R1  1  2  4 Ω
+L1  2  0  2 H                     (initial current i(0-) = 1 A, from node 2 to node 0)
+```
+
+KVL in the s-domain, with $LI_0 = 2\ \text{V}\cdot\text{s}$: $\dfrac{12}{s} = (R + sL)I - LI_0$, so
+$$I(s) = \frac{12/s + 2}{4 + 2s} = \frac{s + 6}{s(s + 2)} = \frac{3}{s} - \frac{2}{s + 2}\ \Rightarrow\ i(t) = 3 - 2e^{-2t}\ \text{A},\ t \ge 0.$$
+The residues come from $\left[(s)I\right]_{s=0} = 6/2 = 3$ and $\left[(s + 2)I\right]_{s=-2} = 4/(-2) = -2$. Check: $i(0^+) = 3 - 2 = 1\ \text{A}$ equals the initial current (an inductor current cannot jump), and $i(\infty) = 3\ \text{A} = 12/4$, the DC value with the inductor a short.
+
+### Time responses in Python
+
+For distinct real poles, each residue is the numerator at the pole divided by the distances to the other poles. A function for one residue:
+
+```python
+def residue(num, poles, k):
+    """Residue of N(s) / prod(s - p) at poles[k] (distinct poles)."""
+    p = poles[k]
+    n = 0.0
+    for c in num:                    # Horner evaluation of N(p)
+        n = n * p + c
+    for j, q in enumerate(poles):
+        if j != k:
+            n /= p - q
+    return n
+
+
+print([residue([1, 6], [0, -2], k) for k in range(2)])
+```
+
+It prints `[3.0, -2.0]`, the two residues found above, so $i(t) = 3e^{0t} - 2e^{-2t}$. Symbolic tools (for example SymPy, or MATLAB's `ilaplace`) do this for general transforms, and a circuit simulator's transient analysis computes the same $i(t)$ numerically.
+
+@example
+title: Series RLC with a step and an initial capacitor voltage
+problem: A series circuit has $R = 60\ \Omega$, $L = 10\ \text{mH}$ and $C = 12.5\ \mu\text{F}$ driven by a $10\ \text{V}$ step at $t = 0$. Before the step, $i_L(0^-) = 0$ and $v_C(0^-) = 2\ \text{V}$. Find $i(t)$ and $v_C(t)$ for $t \ge 0$.
+step: s-domain KVL for the loop: $\dfrac{10}{s} = \left(R + sL + \dfrac{1}{sC}\right)I + \dfrac{V_0}{s}$ with $V_0 = 2\ \text{V}$ and $i_L(0^-) = 0$. So $\left(60 + 0.01s + \dfrac{8\times10^4}{s}\right)I = \dfrac{8}{s}$.
+step: Multiply by $s$: $0.01(s^2 + 6000s + 8\times10^6)I = 8$, so $I(s) = \dfrac{800}{(s + 2000)(s + 4000)}$. The poles are real and distinct: the circuit is overdamped.
+step: Partial fractions: residue at $-2000$ is $800/(2000) = 0.4$ and at $-4000$ is $800/(-2000) = -0.4$. So $i(t) = 0.4\left(e^{-2000t} - e^{-4000t}\right)\ \text{A}$.
+step: Capacitor voltage: $v_C(t) = 2 + \dfrac{1}{C}\int_0^ti\,dt = 2 + 8\times10^4\left[0.4\cdot\dfrac{1 - e^{-2000t}}{2000} - 0.4\cdot\dfrac{1 - e^{-4000t}}{4000}\right] = 10 - 16e^{-2000t} + 8e^{-4000t}\ \text{V}$.
+step: Checks: $v_C(0^+) = 10 - 16 + 8 = 2\ \text{V}$, the initial voltage; $v_C(\infty) = 10\ \text{V}$, the source (no DC current through a capacitor); $i(0^+) = 0$, the initial inductor current. Peak current $0.1\ \text{A}$ occurs at $t = \ln 2/2000 = 0.347\ \text{ms}$.
+answer: $i(t) = 0.4(e^{-2000t} - e^{-4000t})\ \text{A}$ and $v_C(t) = 10 - 16e^{-2000t} + 8e^{-4000t}\ \text{V}$ for $t \ge 0$.
+
+@example
+title: The underdamped natural response
+problem: A series circuit with $R = 20\ \Omega$, $L = 10\ \text{mH}$ and $C = 10\ \mu\text{F}$ has no source. The capacitor starts at $v_C(0^-) = 10\ \text{V}$ and the inductor current is zero. Find $v_C(t)$.
+step: Natural response: $\left(R + sL + \dfrac{1}{sC}\right)I = -\dfrac{V_0}{s}$, so $I(s) = \dfrac{-1000}{s^2 + 2000s + 10^7}$.
+step: The denominator has complex roots $-1000 \pm j3000$ (since $\alpha = R/2L = 1000$ and $\omega_0^2 = 1/LC = 10^7$, so $\omega_d = \sqrt{10^7 - 10^6} = 3000\ \text{rad/s}$): underdamped.
+step: Capacitor voltage: $V_C(s) = \dfrac{V_0}{s} + \dfrac{I(s)}{sC} = \dfrac{10(s + 2000)}{(s + 1000)^2 + 3000^2}$. Write $s + 2000 = (s + 1000) + 1000$ and use the damped cosine and sine pairs.
+step: $v_C(t) = 10e^{-1000t}\left[\cos 3000t + \tfrac13\sin 3000t\right]\ \text{V}$.
+step: Checks: $v_C(0^+) = 10\ \text{V}$; $v_C(\infty) = 0$ (no source); and $i(0^+) = C\,dv_C/dt|_{0} = 10^{-5}\times10[-1000 + 3000/3] = 0$, matching the zero initial inductor current.
+answer: $v_C(t) = 10e^{-1000t}\left(\cos 3000t + \tfrac13\sin 3000t\right)\ \text{V}$, a decaying oscillation at $3000\ \text{rad/s}$.
+
+@mistakes
+- Forgetting the initial-condition source: an inductor needs $-LI_0$ (or a parallel source $I_0/s$) and a capacitor needs $V_0/s$; omitting it gives the zero-state response only.
+- Using the final value theorem when a pole lies on the imaginary axis or in the right half-plane: the limit then does not equal $f(\infty)$.
+- Partial-fraction residues with the wrong sign for a pole at $-a$: the residue is $[(s + a)F(s)]$ evaluated at $s = -a$, and the term is $r\,e^{-at}$.
+- Writing the answer for all $t$: a Laplace solution holds for $t \ge 0$ only.
+
+@practice num
+prompt: A series $R = 10\ \Omega$, $L = 0.5\ \text{H}$ circuit with zero initial current is connected to a $20\ \text{V}$ step at $t = 0$. Using the s-domain solution $I(s) = \dfrac{20}{s(0.5s + 10)}$, find $i(0.05\ \text{s})$ in amperes, to three decimal places.
+answer: 1.264
+unit: A
+tol: 0.001
+check: 2 * (1 - exp(-20 * 0.05))
+hint: Write $I(s) = \dfrac{40}{s(s + 20)} = \dfrac{2}{s} - \dfrac{2}{s + 20}$.
+hint: Then $i(t) = 2(1 - e^{-20t})$; the time constant is $L/R = 0.05\ \text{s}$.
+solution: $i(t) = 2(1 - e^{-20t})\ \text{A}$ for $t \ge 0$. At $t = 0.05\ \text{s}$ (one time constant), $i = 2(1 - e^{-1}) = 1.264\ \text{A}$, which is 63.2 percent of the final value $20/10 = 2\ \text{A}$.
+
+@practice num
+prompt: A circuit's current has the transform $I(s) = \dfrac{s + 8}{s(s + 4)}$. All poles of $sI(s)$ are in the left half-plane. Use the final value theorem to find $i(\infty)$ in amperes.
+answer: 2
+unit: A
+tol: 0.001
+check: 8 / 4
+hint: $i(\infty) = \lim_{s\to0}sI(s)$.
+hint: $sI(s) = (s + 8)/(s + 4)$.
+solution: $sI(s) = (s + 8)/(s + 4) \to 8/4 = 2$ as $s \to 0$. The pole of $sI(s)$ is at $s = -4$, in the left half-plane, so the theorem applies. Partial fractions confirm: $I = 2/s - 1/(s + 4)$, so $i(t) = 2 - e^{-4t}$.
+
+@practice num
+prompt: A series $R = 25\ \Omega$, $L = 0.5\ \text{H}$ circuit is driven by a $50\ \text{V}$ step at $t = 0$, with initial current $i(0^-) = 3\ \text{A}$. Using $I(s) = \dfrac{50/s + L i(0^-)}{R + sL}$, find $i(0.02\ \text{s})$ in amperes, to three decimal places.
+answer: 2.368
+unit: A
+tol: 0.001
+check: 2 + exp(-50 * 0.02)
+hint: $I(s) = \dfrac{100/s + 3}{s + 50} = \dfrac{3s + 100}{s(s + 50)}$.
+hint: Partial fractions give $2/s + 1/(s + 50)$.
+solution: $\dfrac{3s + 100}{s(s + 50)} = \dfrac{2}{s} + \dfrac{1}{s + 50}$, so $i(t) = 2 + e^{-50t}\ \text{A}$. Check: $i(0^+) = 3\ \text{A}$ and $i(\infty) = 50/25 = 2\ \text{A}$. At $t = 0.02\ \text{s}$, $i = 2 + e^{-1} = 2.368\ \text{A}$.
+
+@practice mc
+prompt: A capacitor has initial voltage $V_0$ at $t = 0^-$. Which is its s-domain model (passive sign convention: current enters the $+$ terminal)?
+choice*: An impedance $1/(sC)$ in series with a voltage source $V_0/s$ whose polarity matches $V_0$.
+choice: An impedance $1/(sC)$ in series with a voltage source $V_0$ (a constant, not divided by $s$).
+choice: An impedance $sC$ in series with a voltage source $V_0/s$.
+choice: An impedance $1/(sC)$ in series with a voltage source $sV_0$.
+hint: The capacitor law $v = v(0) + \frac1C\int_0^ti\,dt$ transforms term by term.
+solution: The constant $V_0$ for $t \ge 0$ transforms to $V_0/s$, and the integral becomes $I/(sC)$, so $V = I/(sC) + V_0/s$. The Norton form is $1/(sC)$ in parallel with a current source $CV_0$. The impedance of a capacitor is never $sC$ (that is its admittance).
+
+@practice code
+prompt: Write `inverse_poles(num, poles, times)` that returns a list with $f(t)$ for each $t$ in `times`, where $F(s) = N(s)/\prod_k(s - p_k)$, `num` is the list of numerator coefficients (highest power first), `poles` is a list of distinct real poles $p_k$ (possibly one equal to $0$) and the degree of $N$ is less than the number of poles. Use $f(t) = \sum_k r_ke^{p_kt}$ for $t \ge 0$ with $r_k = N(p_k)/\prod_{j\ne k}(p_k - p_j)$, and return `0.0` for any negative $t$ (the signal is zero before the switch). For example, `inverse_poles([1, 6], [0, -2], [0, 1.0])` returns about `[1.0, 2.7293]`.
+starter:
+```python
+import math
+
+
+def inverse_poles(num, poles, times):
+    pass
+```
+tests:
+```python
+import math
+
+got = inverse_poles([1, 6], [0, -2], [-1, 0, 1.0])
+want = [0.0, 1.0, 3 - 2 * math.exp(-2)]
+assert all(abs(g - h) < 1e-9 for g, h in zip(got, want)) and len(got) == 3
+got = inverse_poles([8], [-2, -4], [0.5])
+assert abs(got[0] - (4 * math.exp(-1) - 4 * math.exp(-2))) < 1e-9
+got = inverse_poles([2, 10, 3], [0, -5, -1], [0, 0.3])
+assert abs(got[0] - 2.0) < 1e-9 and abs(got[1] - 1.5594922998744116) < 1e-9
+assert abs(inverse_poles([5], [-3], [0.2])[0] - 5 * math.exp(-0.6)) < 1e-9
+assert inverse_poles([1], [0], []) == []
+```
+model:
+```python
+import math
+
+
+def inverse_poles(num, poles, times):
+    """Inverse Laplace transform (distinct real poles) sampled at times."""
+    residues = []
+    for k, p in enumerate(poles):
+        top = 0.0
+        for c in num:                       # N(p) by Horner's rule
+            top = top * p + c
+        bottom = 1.0
+        for j, q in enumerate(poles):
+            if j != k:
+                bottom *= p - q
+        residues.append(top / bottom)
+    out = []
+    for t in times:
+        if t < 0:
+            out.append(0.0)
+        else:
+            out.append(sum(r * math.exp(p * t) for r, p in zip(residues, poles)))
+    return out
+```
+hint: Compute the residues once, outside the loop over times; each residue is the numerator at the pole divided by the product of differences to the other poles.
+hint: For each time, add up residue times $e^{pt}$ over the poles; use `0.0` for negative times.
+solution: For distinct simple poles, $F(s) = \sum_k r_k/(s - p_k)$ and each term inverts to $r_ke^{p_kt}u(t)$. The tests catch the usual slips: dropping the constant term from a pole at zero, using $q - p$ in the residue, returning a nonzero value before $t = 0$, and recomputing wrongly for a numerator one degree below the denominator (the third test checks $f(0)$).
+
+@quiz expr
+prompt: A series circuit has $R = 1\ \text{k}\Omega$ and $C = 1\ \text{mF}$, so $RC = 1\ \text{s}$. It is driven by a $6\ \text{V}$ step at $t = 0$, and $v_C(0^-) = 1\ \text{V}$. Write $v_C(t)$ in volts for $t \ge 0$ as an expression in `t` (seconds).
+answer: 6 - 5*exp(-t)
+vars: t
+domain: t: 0..5
+check: lambda t: 6 - 5 * exp(-t)
+hint: The s-domain equation is $\dfrac{6}{s} = RI + \dfrac{I}{sC} + \dfrac{1}{s}$ (with $V_0 = 1\ \text{V}$).
+hint: Find $V_C(s) = \dfrac{6}{s} - \dfrac{5}{s + 1}$ and invert.
+solution: With $RC = 1$, $V_C(s) = \dfrac{V_0}{s} + \dfrac{I}{sC}$ and $I = \dfrac{(6 - 1)/s}{R + 1/(sC)}$, which gives $V_C(s) = \dfrac{1}{s} + \dfrac{5}{s(s + 1)} = \dfrac{6}{s} - \dfrac{5}{s + 1}$. So $v_C(t) = 6 - 5e^{-t}\ \text{V}$. Check: $v_C(0^+) = 1\ \text{V}$ and $v_C(\infty) = 6\ \text{V}$.
+
+@quiz ms
+prompt: Which statements about the s-domain circuit models are correct? Select all that apply.
+choice*: An inductor with initial current $I_0$ is modeled by $sL$ in series with a voltage source $LI_0$, or by $sL$ in parallel with a current source $I_0/s$.
+choice*: Replacing $s$ by $j\omega$ in an impedance $\mathbf{Z}(s)$ gives its phasor impedance.
+choice*: The final value theorem requires all poles of $sF(s)$ to be in the left half-plane.
+choice: A capacitor's s-domain impedance is $sC$.
+choice: The initial-condition sources can be ignored when the circuit is driven by a step.
+hint: Check each model against the element's law $v = L\,di/dt$ or $i = C\,dv/dt$.
+solution: Transforming $v = L\,di/dt$ gives $V = sLI - LI_0$, so a series source $LI_0$ or a parallel source $I_0/s$; $s = j\omega$ recovers phasors; and the final value theorem needs poles in the open left half-plane. A capacitor's impedance is $1/(sC)$, and initial conditions matter whatever the source: they generate the part of the response due to stored energy.
+
+@quiz self
+prompt: A series $R$–$L$ circuit is connected to a DC source $V$ at $t = 0$, with initial inductor current $i(0^-) = I_0$. Use the Laplace transform to derive $i(t)$ for $t \ge 0$. Then explain, using the poles of $I(s)$, why the response approaches $V/R$, and say what $I_0 = V/R$ implies.
+hint: Write KVL in the s-domain with the initial-condition source $LI_0$, solve for $I(s)$ and use partial fractions with poles at $0$ and $-R/L$.
+hint: The residue at $s = 0$ is $V/R$; the residue at $s = -R/L$ is $I_0 - V/R$.
+solution: The s-domain loop equation is $\dfrac{V}{s} + LI_0 = (R + sL)I$, so $I(s) = \dfrac{V/s + LI_0}{R + sL} = \dfrac{V/L + I_0s}{s(s + R/L)}$. The residue at $s = 0$ is $\dfrac{V/L}{R/L} = \dfrac{V}{R}$ and the residue at $s = -R/L$ is $\dfrac{V/L - I_0R/L}{-R/L} = I_0 - \dfrac{V}{R}$. Hence $i(t) = \dfrac{V}{R} + \left(I_0 - \dfrac{V}{R}\right)e^{-Rt/L}$ for $t \ge 0$. $\blacksquare$ The pole at $s = -R/L$ is in the left half-plane, so the exponential term decays with time constant $L/R$ and the response approaches the pole-at-zero term, $V/R$ (the DC value with the inductor acting as a short). If $I_0 = V/R$ the residue at $-R/L$ is zero: the circuit starts in its final state and has no transient.
+rubric: Writes the s-domain KVL including the initial-condition source $LI_0$ and solves for $I(s)$.
+rubric: Obtains the residues $V/R$ and $I_0 - V/R$ and the time-domain $i(t)$.
+rubric: Explains the decay from the left-half-plane pole and that $I_0 = V/R$ eliminates the transient.

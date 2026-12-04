@@ -1,0 +1,269 @@
+@lesson
+title: The discrete-time Fourier transform and the DFT
+summary: Define the DTFT and the discrete Fourier transform, compute the DFT directly in plain Python, relate DFT bins to frequencies in hertz, and explain circular convolution, leakage and the idea of the FFT.
+objective: Define the DTFT and the DFT and state how the DFT samples the DTFT.
+objective: Compute a short DFT by hand and in Python, and map bin indices to frequencies.
+objective: Use Parseval's relation and conjugate symmetry to check a DFT.
+objective: Explain circular versus linear convolution, spectral leakage and why the FFT is fast.
+reading: MIT OpenCourseWare 6.003 Signals and Systems, Fall 2011: the lectures on the discrete-time Fourier transform and on the DFT and FFT (look up "DTFT, DFT, fast Fourier transform").
+
+@article
+A vibration sensor on a motor is sampled 4096 times a second for a quarter of a second. To see whether a bearing is failing, an engineer wants the strength of each frequency in that list of numbers. The **discrete Fourier transform (DFT)** turns $N$ samples into $N$ frequency-domain numbers, and it is the transform that computers actually evaluate.
+
+### The DTFT
+
+For a discrete-time signal $x[n]$ the **discrete-time Fourier transform** is
+$$X(e^{j\Omega}) = \sum_{n=-\infty}^{\infty}x[n]\,e^{-j\Omega n}, \qquad x[n] = \frac{1}{2\pi}\int_{-\pi}^{\pi}X(e^{j\Omega})\,e^{j\Omega n}\,d\Omega.$$
+$\Omega$ is in rad/sample. Because $e^{-j(\Omega + 2\pi)n} = e^{-j\Omega n}$ for integer $n$, the DTFT is periodic with period $2\pi$, and one period, $-\pi \le \Omega < \pi$, carries all the information. It exists for absolutely summable signals. It is the frequency response of week 7 when $x$ is an impulse response.
+
+### The DFT
+
+For a finite signal of length $N$ (index 0 at $n = 0$, zero outside $0 \le n \le N-1$), the **DFT** is
+$$X[k] = \sum_{n=0}^{N-1}x[n]\,e^{-j2\pi kn/N}, \quad k = 0, \ldots, N-1, \qquad x[n] = \frac{1}{N}\sum_{k=0}^{N-1}X[k]\,e^{j2\pi kn/N}.$$
+Comparing with the DTFT, $X[k] = X(e^{j\Omega})$ at $\Omega_k = 2\pi k/N$: the DFT is $N$ equally spaced samples of the DTFT of the finite signal. Computing the DFT directly takes $N^2$ complex multiplications.
+
+### Frequencies, symmetry and Parseval
+
+If the signal was sampled at $f_s$ hertz, bin $k$ corresponds to the frequency $f_k = k f_s/N$ for $k \le N/2$; the **frequency resolution** is $f_s/N$ (longer records resolve closer tones). Bins above $N/2$ stand for negative frequencies: $k$ and $k - N$ are the same bin. For a real signal, $X[N-k] = X[k]^{*}$, so only $k = 0, \ldots, N/2$ carry new information, and a real cosine of amplitude $A$ exactly at bin $k$ (neither 0 nor $N/2$) gives $|X[k]| = |X[N-k]| = AN/2$. Other checks: $X[0] = \sum_n x[n]$, and **Parseval's relation** $\sum_n|x[n]|^2 = \dfrac1N\sum_k|X[k]|^2$.
+
+### Circular convolution and zero-padding
+
+Multiplying two DFTs corresponds to **circular** convolution, with the indices taken modulo $N$: $y[n] = \sum_{m=0}^{N-1}x[m]\,h[(n-m)\bmod N]$. The linear convolution of week 3 has length $N + M - 1$, so to get it from a DFT product, pad both signals with zeros to at least $N + M - 1$ samples; otherwise the tail wraps around and adds to the start. Zero-padding also gives more closely spaced samples of the same DTFT, which draws a smoother curve but does not let you separate tones closer than $f_s/N$.
+
+### Leakage
+
+A tone whose frequency falls exactly on a bin appears in one bin (and its mirror). A tone between bins spreads over many bins: **spectral leakage**, because truncating to $N$ samples multiplies the signal by a rectangular window. Window functions reduce leakage at the cost of resolution.
+
+### The FFT
+
+The **fast Fourier transform** (Cooley and Tukey, 1965) computes the same numbers in about $N\log_2 N$ operations when $N$ is a power of two. For even $N$, split $x$ into its even-indexed and odd-indexed samples, with half-length DFTs $E[k]$ and $O[k]$; then with $W = e^{-j2\pi/N}$,
+$$X[k] = E[k] + W^{k}O[k], \qquad X[k + N/2] = E[k] - W^{k}O[k], \qquad 0 \le k < N/2.$$
+Applying the split again and again reduces the work from $N^2$ to $N\log_2 N$: about 10,000 operations instead of about 1.05 million for $N = 1024$. The project uses it, and C28 develops it.
+
+### Computing the DFT
+
+```python
+import math
+
+
+def dft(x):
+    """Direct DFT of a list x (index 0 at n = 0): N^2 operations."""
+    N = len(x)
+    X = []
+    for k in range(N):
+        total = 0j
+        for n in range(N):
+            theta = -2 * math.pi * k * n / N
+            total += x[n] * complex(math.cos(theta), math.sin(theta))
+        X.append(total)
+    return X
+
+
+X = dft([1, 2, 3, 4])
+print([round(abs(v), 3) for v in X])
+```
+
+This prints `[10.0, 2.828, 2.0, 2.828]`: $X[0] = 10$ is the sum, and $|X[1]| = |X[3]|$ as the conjugate symmetry of a real signal requires. In practice, libraries such as NumPy provide `numpy.fft.fft`, which uses the FFT, and the numbers agree with this direct sum to rounding.
+
+@example
+title: A four-point DFT by hand
+problem: Find the DFT of $x = [2, 1, 0, 1]$ (index 0 at $n = 0$) and check it with Parseval's relation.
+step: For $N = 4$, $e^{-j2\pi kn/4} = (-j)^{kn}$. For $k = 0$ all factors are 1: $X[0] = 2 + 1 + 0 + 1 = 4$.
+step: For $k = 1$ the factors are $1, -j, -1, j$: $X[1] = 2 + 1(-j) + 0(-1) + 1(j) = 2$.
+step: For $k = 2$ the factors are $1, -1, 1, -1$: $X[2] = 2 - 1 + 0 - 1 = 0$. For $k = 3$ the factors are $1, j, -1, -j$: $X[3] = 2 + j + 0 - j = 2$.
+step: So $X = [4, 2, 0, 2]$. The conjugate symmetry $X[3] = X[1]^{*}$ holds, and all values are real because the signal is symmetric about $n = 0$ modulo 4 ($x[1] = x[3]$).
+step: Parseval: $\sum|x|^2 = 4 + 1 + 0 + 1 = 6$ and $\dfrac14\sum|X|^2 = \dfrac14(16 + 4 + 0 + 4) = 6$.
+answer: $X = [4, 2, 0, 2]$.
+
+@example
+title: Which bin does a tone fall in?
+problem: A signal $x(t) = 3\cos(2\pi\cdot 1000\,t)$ is sampled at $f_s = 8000\ \text{Hz}$ and $N = 16$ samples are taken. Find the frequency resolution, the bin of the tone and $|X[k]|$ there, and the highest frequency the DFT can represent.
+step: The resolution is $f_s/N = 8000/16 = 500\ \text{Hz}$, so bin $k$ is at $500k$ Hz.
+step: The tone is at $k = 1000/500 = 2$, exactly on a bin, so there is no leakage. Its mirror is at $k = N - 2 = 14$.
+step: For a cosine of amplitude $A = 3$ exactly on a bin, $|X[2]| = |X[14]| = AN/2 = 3 \cdot 16/2 = 24$, and all other bins are zero.
+step: Bin $N/2 = 8$ corresponds to $f_s/2 = 4000\ \text{Hz}$, the highest frequency before aliasing.
+answer: Resolution 500 Hz; the tone is in bin 2 (and bin 14) with magnitude 24; the highest representable frequency is 4000 Hz.
+
+@mistakes
+- Reading a bin above $N/2$ as a high frequency: bins $k > N/2$ are negative frequencies (or aliases), and for a real signal they mirror bins $N - k$.
+- Forgetting the scale: $X[k]$ is not the amplitude; a cosine of amplitude $A$ gives $AN/2$, and Parseval's relation needs the factor $1/N$.
+- Getting linear convolution from a DFT product without zero-padding: the result is circular, with the tail wrapped around.
+- Expecting zero-padding to improve resolution: it interpolates the same DTFT, and only a longer record (larger $N$ at the same $f_s$) separates closer tones.
+
+@practice num
+prompt: A signal is sampled at $f_s = 9600\ \text{Hz}$ and $N = 32$ samples are taken. In which DFT bin does a 2400 Hz tone fall?
+answer: 8
+check: 2400 * 32 / 9600
+hint: Bin $k$ corresponds to the frequency $kf_s/N$.
+solution: $k = fN/f_s = 2400 \cdot 32/9600 = 8$. The resolution is $9600/32 = 300\ \text{Hz}$, and $2400 = 8 \times 300$.
+
+@practice num
+prompt: A vibration record is sampled at 48000 Hz and a DFT of length 1024 is computed. What is the frequency resolution $f_s/N$ in hertz, to two decimal places?
+answer: 46.88
+unit: Hz
+tol: 0.01
+check: 48000 / 1024
+hint: The spacing between neighboring bins is $f_s/N$.
+solution: $48000/1024 = 46.875\ \text{Hz}$, which rounds to 46.88 Hz. To separate tones 20 Hz apart you would need $N$ larger than $48000/20 = 2400$.
+
+@practice num
+prompt: Find the DFT value $X[1]$ of the signal $x = [1, 2, 0, -1]$ (index 0 at $n = 0$, $N = 4$). Type it in the form $a + bj$, like `3-2j`.
+answer: 1-3j
+tol: 0.001
+check: sum(v * complex(math.cos(-2 * math.pi * n / 4), math.sin(-2 * math.pi * n / 4)) for n, v in enumerate([1, 2, 0, -1]))
+hint: For $N = 4$ and $k = 1$ the factors $e^{-j2\pi n/4}$ are $1, -j, -1, j$ for $n = 0, 1, 2, 3$.
+solution: $X[1] = 1(1) + 2(-j) + 0(-1) + (-1)(j) = 1 - 2j - j = 1 - 3j$.
+
+@practice code
+prompt: The **periodogram** of a real list `x` of length $N$ (index 0 at $n = 0$, $N \le 64$) is $P[k] = |X[k]|^2/N$ for $k = 0, \ldots, N-1$. Write `periodogram(x)` that returns it as a list of $N$ real numbers, computing the real and imaginary parts of $X[k]$ separately as $\sum_n x[n]\cos(2\pi kn/N)$ and $-\sum_n x[n]\sin(2\pi kn/N)$ (no complex numbers needed). By Parseval's relation the entries add up to $\sum_n x[n]^2$. For example, `periodogram([2, 1, 0, 1])` returns about `[4, 1, 0, 1]`.
+starter:
+```python
+import math
+
+
+def periodogram(x):
+    pass
+```
+tests:
+```python
+import math
+
+got = periodogram([2, 1, 0, 1])
+assert len(got) == 4
+assert all(abs(g - w) < 1e-9 for g, w in zip(got, [4, 1, 0, 1]))
+got = periodogram([1, 0, 0, 0])
+assert all(abs(g - 0.25) < 1e-9 for g in got)
+x = [1, 2, 0, -1, 3, 0.5, -2, 1]
+p = periodogram(x)
+assert abs(sum(p) - sum(v * v for v in x)) < 1e-9
+assert abs(p[0] - sum(x) ** 2 / 8) < 1e-9
+assert all(abs(p[k] - p[8 - k]) < 1e-9 for k in range(1, 8))
+assert periodogram([]) == []
+```
+model:
+```python
+import math
+
+
+def periodogram(x):
+    """P[k] = |X[k]|^2 / N computed with real arithmetic."""
+    N = len(x)
+    out = []
+    for k in range(N):
+        re = 0.0
+        im = 0.0
+        for n in range(N):
+            theta = 2 * math.pi * k * n / N
+            re += x[n] * math.cos(theta)
+            im -= x[n] * math.sin(theta)
+        out.append((re * re + im * im) / N)
+    return out
+```
+hint: For each bin $k$, accumulate the cosine sum and the (negated) sine sum, then combine them as $(\text{re}^2 + \text{im}^2)/N$.
+solution: $X[k] = \sum x[n]\cos\theta - j\sum x[n]\sin\theta$, so $|X[k]|^2$ is the sum of the squares of the two real sums. Dividing by $N$ makes the entries add up to the signal energy (Parseval: $\sum|x|^2 = \frac1N\sum|X|^2$). The test with the eight-point signal checks that relation, the DC bin $P[0] = (\sum x)^2/N$, and the symmetry $P[N-k] = P[k]$ of a real signal; forgetting the $1/N$ fails all three.
+
+@practice code
+prompt: A real signal `x` of length $N$ (index 0 at $n = 0$, $N$ even, $N \le 64$) was sampled at `fs` hertz. Write `peak_frequency(x, fs)` that computes the DFT directly (with $e^{-j\theta}$ as `complex(math.cos(theta), -math.sin(theta))` for $\theta = 2\pi kn/N$) and returns the frequency in hertz, $kf_s/N$, of the bin with the largest magnitude among $k = 1, \ldots, N/2$ (the DC bin $k = 0$ is skipped). For example, 16 samples of $\cos(2\pi\cdot 3n/16)$ with `fs = 800` give `150.0`.
+starter:
+```python
+import math
+
+
+def peak_frequency(x, fs):
+    pass
+```
+tests:
+```python
+import math
+
+x = [math.cos(2 * math.pi * 3 * n / 16) for n in range(16)]
+assert abs(peak_frequency(x, 800) - 150.0) < 1e-9
+x = [2.0 + math.sin(2 * math.pi * 5 * n / 16 + 0.3) for n in range(16)]
+assert abs(peak_frequency(x, 800) - 250.0) < 1e-9
+x = [math.cos(2 * math.pi * 13 * n / 16) for n in range(16)]
+assert abs(peak_frequency(x, 800) - 150.0) < 1e-9
+x = [0.5 * math.cos(2 * math.pi * 6 * n / 20) + 1.5 * math.cos(2 * math.pi * 2 * n / 20)
+     for n in range(20)]
+assert abs(peak_frequency(x, 1000) - 100.0) < 1e-9
+```
+model:
+```python
+import math
+
+
+def peak_frequency(x, fs):
+    """Frequency (Hz) of the strongest DFT bin among k = 1 .. N/2."""
+    N = len(x)
+    best_k = 1
+    best_mag = -1.0
+    for k in range(1, N // 2 + 1):
+        total = 0j
+        for n in range(N):
+            theta = 2 * math.pi * k * n / N
+            total += x[n] * complex(math.cos(theta), -math.sin(theta))
+        if abs(total) > best_mag + 1e-9:
+            best_mag = abs(total)
+            best_k = k
+    return best_k * fs / N
+```
+hint: Compute $|X[k]|$ for each $k$ from 1 to $N/2$ and keep the index of the largest.
+solution: Skipping $k = 0$ ignores the DC offset (the second test has a mean of 2, which would otherwise win). Searching only up to $N/2$ avoids the mirror bins. The third test shows aliasing: a tone at bin 13 of 16 is the mirror of bin 3, so the apparent frequency is $3f_s/16 = 150\ \text{Hz}$.
+
+@quiz code
+prompt: Write `linear_via_circular(x, h)` that returns the full linear convolution of the lists `x` and `h` (length `len(x) + len(h) - 1`, index 0 at $n = 0$) by padding both lists with zeros to length $L = \text{len}(x) + \text{len}(h) - 1$ and then computing their circular convolution of length $L$ directly, $y[n] = \sum_{m=0}^{L-1}x_p[m]\,h_p[(n - m) \bmod L]$. For example, `linear_via_circular([1, 2], [1, 1])` returns `[1, 3, 2]`.
+starter:
+```python
+def linear_via_circular(x, h):
+    pass
+```
+tests:
+```python
+assert linear_via_circular([1, 2], [1, 1]) == [1, 3, 2]
+assert linear_via_circular([2, 1, 3], [1, 2, -1, 1]) == [2, 5, 3, 7, -2, 3]
+assert linear_via_circular([5], [4]) == [20]
+y = linear_via_circular([1, 0, 2, 0, 3], [1, -1])
+assert y == [1, -1, 2, -2, 3, -3]
+assert len(linear_via_circular([1] * 6, [1] * 4)) == 9
+```
+model:
+```python
+def linear_via_circular(x, h):
+    """Linear convolution through zero-padding and circular convolution."""
+    L = len(x) + len(h) - 1
+    xp = list(x) + [0] * (L - len(x))
+    hp = list(h) + [0] * (L - len(h))
+    y = []
+    for n in range(L):
+        total = 0
+        for m in range(L):
+            total += xp[m] * hp[(n - m) % L]
+        y.append(total)
+    return y
+```
+hint: Pad both lists to length $L$, then use the index `(n - m) % L` into the padded `h`.
+solution: When $L \ge N + M - 1$ the wrapped-around terms of the circular sum land on zero padding, so the circular result equals the linear one. With a shorter $L$ the tail of the output would wrap and add to the first samples, the typical error. The tests use integer data, so exact comparison is safe.
+
+@quiz ms
+prompt: Which statements about the DFT of a real signal of length $N$ (sampled at $f_s$) are true? Select all that apply.
+choice*: $X[N-k] = X[k]^{*}$.
+choice*: Bin $k$ (for $k \le N/2$) corresponds to the frequency $kf_s/N$.
+choice*: $X[0]$ is the sum of the samples.
+choice: Zero-padding the signal lets the DFT separate two tones that are closer together than $f_s/N$.
+hint: Use the definition of $X[k]$ and the relation between bin spacing and record length.
+solution: Conjugate symmetry holds for real signals, the bin spacing is $f_s/N$, and at $k = 0$ every exponential is 1. Zero-padding samples the same DTFT more finely but cannot separate tones that the original record length cannot resolve.
+
+@quiz text
+prompt: What does this program print?
+```python
+import math
+
+x = [0, 1, 0, 0]
+N = 4
+X = [sum(v * complex(math.cos(2 * math.pi * k * n / N), -math.sin(2 * math.pi * k * n / N))
+         for n, v in enumerate(x)) for k in range(N)]
+print([round(abs(v), 3) for v in X], round(math.atan2(X[1].imag, X[1].real), 3))
+```
+answer: [1.0, 1.0, 1.0, 1.0] -1.571
+check: run("import math\n\nx = [0, 1, 0, 0]\nN = 4\nX = [sum(v * complex(math.cos(2 * math.pi * k * n / N), -math.sin(2 * math.pi * k * n / N))\n         for n, v in enumerate(x)) for k in range(N)]\nprint([round(abs(v), 3) for v in X], round(math.atan2(X[1].imag, X[1].real), 3))")
+hint: With a single nonzero sample at $n = 1$, $X[k] = e^{-j2\pi k/4}$.
+solution: $X[k] = e^{-j\pi k/2}$, so every magnitude is 1 (a delayed impulse has a flat spectrum), and $X[1] = e^{-j\pi/2} = -j$ has angle $-\pi/2 \approx -1.571$ rad: a delay of one sample adds the phase $-2\pi k/N$.

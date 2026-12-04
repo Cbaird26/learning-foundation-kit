@@ -1,0 +1,183 @@
+@lesson
+title: Sampling, quantization and pulse-code modulation
+summary: Choose a sampling rate to avoid aliasing, compute the step size, quantization SNR and bit rate of a PCM system, and map samples to codewords.
+objective: State the Nyquist–Shannon sampling condition and compute the alias of an undersampled tone.
+objective: Compute the step size and the quantization-noise power $\Delta^2/12$ of a uniform quantizer.
+objective: Compute SQNR for a sine wave, including the $6.02n + 1.76\ \text{dB}$ result and the loss at lower amplitudes, and the PCM bit rate $R_b = nf_s$.
+objective: Write a uniform quantizer that maps samples to $n$-bit codewords in Python.
+reading: MIT OpenCourseWare 6.02 (Fall 2012): the material on sampling and quantization; look up "sampling theorem", "quantization noise" and "pulse-code modulation" in a communication-systems text.
+
+@article
+A telephone network carries speech as numbers. The microphone voltage is sampled 8000 times a second, each sample is rounded to one of 256 levels, and the 8-bit codewords are sent as bits. Pulse-code modulation (PCM) turns an analog message into a bit stream. Three questions decide its quality: how often to sample, how finely to round, and what bit rate results.
+
+### Sampling
+
+The **Nyquist–Shannon sampling theorem** says a signal band-limited to $W$ (no spectral content above $W$) is completely determined by samples taken at $f_s \ge 2W$. The minimum, $2W$, is the **Nyquist rate**. The theorem assumes the signal is truly band-limited and that the samples are ideal and uniform; reconstruction uses an ideal low-pass filter.
+
+If $f_s < 2W$, frequencies fold: a tone at $f$ appears at the **alias** frequency $|f - mf_s|$, where $m$ is the integer that puts the result in $[0, f_s/2]$. Real systems therefore put an **anti-aliasing filter** before the sampler, and sample somewhat above the Nyquist rate (for example, speech limited to about $3.4\ \text{kHz}$ is sampled at $8\ \text{kHz}$).
+
+### Uniform quantization
+
+A **uniform quantizer** with $n$ bits has $L = 2^n$ levels spread over the range $-V_{\max}$ to $+V_{\max}$, so the step is
+$$\Delta = \frac{2V_{\max}}{2^n}.$$
+Each sample is rounded to the center of its step, so the error lies in $[-\Delta/2, \Delta/2]$. Assume the signal is large compared with $\Delta$ and never exceeds $\pm V_{\max}$ (no clipping); the error is then approximately uniform on that interval with power
+$$P_q = \frac{\Delta^2}{12}.$$
+
+### SQNR of a sine wave
+
+For a sine of amplitude $A \le V_{\max}$ (signal power $A^2/2$),
+$$\text{SQNR} = \frac{A^2/2}{\Delta^2/12}.$$
+For a **full-scale** sine ($A = V_{\max}$): $\text{SQNR} = \dfrac{V_{\max}^2/2}{(2V_{\max}/2^n)^2/12} = \dfrac{3}{2}\,2^{2n}$, so
+$$\text{SQNR}_{\text{dB}} = 6.02\,n + 1.76\ \text{dB}.$$
+Each added bit buys $6.02\ \text{dB}$. A sine at amplitude $A$ loses $20\log_{10}(V_{\max}/A)$ decibels relative to full scale. A simulation of an 8-bit quantizer on a nearly full-scale sine gives about $49.9\ \text{dB}$, close to the formula's $49.92\ \text{dB}$, which checks the model. Speech has a wide range of amplitudes, so telephone systems use **companding** (the $\mu$-law and A-law compressors) to keep the SQNR more even.
+
+### The bit rate
+
+Sampling at $f_s$ with $n$ bits per sample gives
+$$R_b = n\,f_s\quad\text{(bits per second)}.$$
+Telephone PCM uses $8\ \text{bits}\times 8\ \text{kHz} = 64\ \text{kb/s}$.
+
+### A quantizer in Python
+
+```python
+import math
+
+
+def quantize(x, n_bits, v_max):
+    """Mid-rise uniform quantizer: the reconstruction level for sample x."""
+    levels = 2 ** n_bits
+    step = 2 * v_max / levels
+    index = min(max(math.floor((x + v_max) / step), 0), levels - 1)
+    return -v_max + (index + 0.5) * step
+
+
+print(quantize(0.3, 3, 1.0))
+```
+
+With 3 bits and $V_{\max} = 1\ \text{V}$, $\Delta = 0.25\ \text{V}$ and this prints `0.375`, the center of the step from $0.25$ to $0.5\ \text{V}$. The line with `min` and `max` clips out-of-range inputs to the end steps.
+
+@example
+title: SQNR and bit rate of a 10-bit converter
+problem: A converter with range $\pm 2\ \text{V}$ and $n = 10$ bits samples at $25\ \text{kHz}$. Find the step size, the quantization-noise power, the SQNR for a $1\ \text{V}$-amplitude sine, the SQNR for a full-scale sine, and the bit rate.
+step: Step: $\Delta = 2(2\ \text{V})/2^{10} = 3.906\ \text{mV}$.
+step: Noise power: $\Delta^2/12 = (3.906\times10^{-3})^2/12 = 1.272\times10^{-6}\ \text{V}^2$.
+step: A $1\ \text{V}$ sine has power $0.5\ \text{V}^2$, so $\text{SQNR} = 10\log_{10}(0.5/1.272\times10^{-6}) = 55.9\ \text{dB}$.
+step: Full-scale sine: $6.02(10) + 1.76 = 61.96\ \text{dB}$. Check: the $1\ \text{V}$ sine is $20\log_{10}(2) = 6.02\ \text{dB}$ below full scale, and $61.96 - 6.02 = 55.94\ \text{dB}$.
+step: Bit rate: $R_b = 10 \times 25\ \text{kHz} = 250\ \text{kb/s}$.
+answer: $\Delta = 3.91\ \text{mV}$; $P_q = 1.27\times10^{-6}\ \text{V}^2$; $55.9\ \text{dB}$ at $1\ \text{V}$ amplitude and $62.0\ \text{dB}$ at full scale; $250\ \text{kb/s}$.
+
+@example
+title: Aliasing and choosing the number of bits
+problem: A $7\ \text{kHz}$ tone is sampled at $10\ \text{kHz}$. At what frequency does it appear? Separately, how many bits are needed for a full-scale sine SQNR of at least $70\ \text{dB}$?
+step: The Nyquist frequency is $f_s/2 = 5\ \text{kHz}$, and $7\ \text{kHz}$ is above it, so the tone aliases.
+step: Alias: $|7 - 1(10)| = 3\ \text{kHz}$, within $[0, 5\ \text{kHz}]$. Samples of $7\ \text{kHz}$ and $3\ \text{kHz}$ tones are identical.
+step: Bits: require $6.02n + 1.76 \ge 70$, so $n \ge (70 - 1.76)/6.02 = 11.34$.
+step: $n$ is an integer, so $n = 12$, which gives $6.02(12) + 1.76 = 74.0\ \text{dB}$.
+answer: The tone appears at $3\ \text{kHz}$; $n = 12$ bits.
+
+@mistakes
+- Believing sampling at exactly twice the highest frequency is always enough in practice: real signals are not perfectly band-limited and filters are not ideal, so engineers sample with margin and use an anti-aliasing filter.
+- Applying $6.02n + 1.76\ \text{dB}$ to any signal: it is for a full-scale sine; smaller signals lose $20\log_{10}(V_{\max}/A)$.
+- Using $\Delta = V_{\max}/2^n$: the range spans $-V_{\max}$ to $+V_{\max}$, so $\Delta = 2V_{\max}/2^n$.
+- Confusing the bit rate with the sampling rate: $R_b = nf_s$.
+
+@practice num
+prompt: What is the SQNR in decibels of a full-scale sine wave quantized with a 14-bit uniform quantizer? Give it to two decimal places.
+answer: 86.04
+unit: dB
+tol: 0.01
+check: 6.02 * 14 + 1.76
+hint: Use $6.02n + 1.76\ \text{dB}$.
+solution: $6.02(14) + 1.76 = 86.04\ \text{dB}$.
+
+@practice num
+prompt: A uniform quantizer covers $-5\ \text{V}$ to $+5\ \text{V}$ with 12 bits. What is the step size in millivolts, to three decimal places?
+answer: 2.441
+unit: mV
+tol: 0.001
+check: 10 / 4096 * 1000
+hint: $\Delta = 2V_{\max}/2^n$.
+solution: $\Delta = 10\ \text{V}/4096 = 2.441\ \text{mV}$.
+
+@practice num
+prompt: A signal band-limited to $6\ \text{kHz}$ is sampled at $1.25$ times its Nyquist rate and each sample is coded with 9 bits. What is the PCM bit rate in kilobits per second?
+answer: 135
+unit: kb/s
+tol: 0.5
+check: 1.25 * 2 * 6 * 9
+hint: First find the Nyquist rate $2W$, then the actual $f_s$.
+solution: The Nyquist rate is $12\ \text{kHz}$, so $f_s = 15\ \text{kHz}$ and $R_b = 9 \times 15\ \text{kHz} = 135\ \text{kb/s}$.
+
+@practice mc
+prompt: A sine wave whose amplitude is half of the quantizer's $V_{\max}$ is quantized with $n$ bits. How does its SQNR compare with that of a full-scale sine?
+choice*: It is lower by $6.02\ \text{dB}$, because the signal power is one quarter while the noise power is unchanged.
+choice: It is the same, because the noise is proportional to the signal.
+choice: It is lower by $3.01\ \text{dB}$, because the amplitude is halved.
+choice: It is higher, because there is less clipping.
+hint: The noise power $\Delta^2/12$ depends only on the step size.
+solution: Halving the amplitude divides the signal power by 4 while $\Delta^2/12$ stays fixed, so the SQNR falls by $10\log_{10}(4) = 6.02\ \text{dB}$, as much as one bit is worth.
+
+@practice code
+prompt: A PCM encoder sends each sample's codeword as $n$ bits, most significant bit first. Write `pcm_bitstream(samples, n_bits, v_max)` that returns the whole transmitted bit stream as one string of `'0'` and `'1'` characters, using the codewords $0, \dots, 2^n - 1$ of a mid-rise uniform quantizer with range $-V_{max}$ to $+V_{max}$: codeword $=\lfloor (x + V_{max})/\Delta\rfloor$ with $\Delta = 2V_{max}/2^n$, clipped to the first and last step, and written in natural binary with exactly `n_bits` digits (keep leading zeros). An empty list gives `''`. For example, `pcm_bitstream([0.3, -2.0], 3, 1.0)` returns `'101000'`.
+starter:
+```python
+import math
+
+
+def pcm_bitstream(samples, n_bits, v_max):
+    pass
+```
+tests:
+```python
+assert pcm_bitstream([0.3, -2.0], 3, 1.0) == '101000'
+assert pcm_bitstream([-3.5, -0.2, 0.2, 3.9, 5.0, -5.0], 3, 4.0) == '000011100111111000'
+assert pcm_bitstream([], 4, 1.0) == ''
+assert pcm_bitstream([0.01, -0.01], 8, 1.0) == '1000000101111110'
+assert pcm_bitstream([0.3, -1.2], 2, 2.0) == '1000'
+assert pcm_bitstream([0.4], 3, 1.0) == '101'
+assert pcm_bitstream([0.9], 4, 1.0) == '1111'
+```
+model:
+```python
+import math
+
+
+def pcm_bitstream(samples, n_bits, v_max):
+    """Serial PCM bit stream (MSB first) of a mid-rise uniform quantizer."""
+    levels = 2 ** n_bits
+    step = 2 * v_max / levels
+    words = []
+    for x in samples:
+        index = min(max(math.floor((x + v_max) / step), 0), levels - 1)
+        words.append(format(index, '0' + str(n_bits) + 'b'))
+    return ''.join(words)
+```
+hint: Find each sample's step index first: shift by $V_{max}$, divide by $\Delta$, take the floor and clip it to $0, \dots, 2^n - 1$.
+hint: `format(k, '03b')` writes `k` in binary with exactly three digits, keeping leading zeros; join the codewords in sample order.
+solution: Adding $V_{max}$ moves the lowest step to $[0, \Delta)$, so the floor of the shifted value over $\Delta$ is the step index; out-of-range samples are clipped to the end steps. Each index is then written with exactly $n$ binary digits, most significant first, and the words are concatenated, which is what the line coder transmits. Dropping the leading zeros (with `bin`) makes the stream too short and the receiver loses word alignment, and using `round` instead of `floor` moves a sample such as $0.4\ \text{V}$ (5.6 steps above the bottom) to codeword 6; the tests catch both.
+
+@quiz num
+prompt: A $23\ \text{kHz}$ tone is sampled at $30\ \text{kHz}$. At what frequency, in kilohertz, does it appear in the sampled signal?
+answer: 7
+unit: kHz
+tol: 0.01
+check: abs(23 - 30)
+hint: The tone is above $f_s/2 = 15\ \text{kHz}$; subtract the nearest multiple of $f_s$.
+solution: The alias is $|23 - 30| = 7\ \text{kHz}$, which lies in $[0, 15\ \text{kHz}]$.
+
+@quiz num
+prompt: A sine wave at half of full scale must be quantized with an SQNR of at least $78\ \text{dB}$. What is the smallest number of bits $n$?
+answer: 14
+tol: 0
+check: ceil((78 + 6.02 - 1.76) / 6.02)
+hint: SQNR $= 6.02n + 1.76 - 6.02\ \text{dB}$ for a half-scale sine.
+solution: $6.02n + 1.76 - 6.02 \ge 78$ gives $n \ge 82.26/6.02 = 13.66$, so $n = 14$ (SQNR $= 80.0\ \text{dB}$).
+
+@quiz self
+prompt: Derive $\text{SQNR} = 6.02n + 1.76\ \text{dB}$ for a full-scale sine wave and a uniform $n$-bit quantizer. State the assumption about the quantization error.
+hint: The error is uniform on $[-\Delta/2, \Delta/2]$; compute its mean-square value, then divide the sine's power by it.
+solution: Assume the error $e$ is uniformly distributed on $[-\Delta/2, \Delta/2]$, which holds when the signal is large compared with $\Delta$ and does not clip. Then $E[e^2] = \dfrac{1}{\Delta}\displaystyle\int_{-\Delta/2}^{\Delta/2}e^2\,de = \dfrac{\Delta^2}{12}$. With $\Delta = 2V_{\max}/2^n$ this is $\dfrac{V_{\max}^2}{3\cdot2^{2n}}$. The full-scale sine's power is $V_{\max}^2/2$, so $\text{SQNR} = \dfrac{V_{\max}^2/2}{V_{\max}^2/(3\cdot2^{2n})} = \tfrac32\,2^{2n}$, and $10\log_{10}(1.5) + 2n\cdot10\log_{10}2 = 1.76 + 6.02n\ \text{dB}$.
+rubric: States the uniform-error assumption and when it holds.
+rubric: Computes $E[e^2] = \Delta^2/12$ by integration.
+rubric: Expresses $\Delta$ through $V_{\max}$ and $n$ and forms the ratio of powers.
+rubric: Converts to decibels and obtains $6.02n + 1.76$.

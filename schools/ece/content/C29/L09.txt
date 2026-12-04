@@ -1,0 +1,175 @@
+@lesson
+title: Symmetrical faults
+summary: Compute the currents and bus voltages of a balanced three-phase fault using the Thevenin impedance and the bus impedance matrix.
+objective: State the assumptions of a symmetrical fault study and set up the prefault Thevenin equivalent.
+objective: Compute fault current, short-circuit MVA and post-fault bus voltages for a bolted fault or a fault through an impedance.
+objective: Use the bus impedance matrix to find the fault current and voltages for a fault at any bus.
+objective: Write Python that applies the bus impedance matrix to a fault.
+reading: NPTEL Power System Analysis (A. K. Sinha, IIT Kharagpur): the lectures on symmetrical fault analysis (Thevenin's theorem and the bus impedance matrix).
+@article
+A tree falls across a 138 kV line and all three phases touch. How much current flows, and what must the circuit breakers be rated to interrupt? Fault studies answer that. The simplest case is the **symmetrical (balanced three-phase) fault**, in which all three phases are shorted together, with or without ground. It keeps the system balanced, so a single-phase (per-phase, per-unit) analysis is enough. It is also, for most systems, the fault that produces a large current, which makes it the basis for breaker ratings.
+
+This course treats faults by calculation only. Faults are violent events, and the equipment that creates and clears them is energized at lethal voltages; only qualified, trained persons following their employer's procedures and the applicable standards work near it.
+
+### The model and its assumptions
+
+Standard assumptions for a fault study of the first few cycles (per-unit, positive sequence):
+
+1. The system is balanced and linear, and the network is the Lesson 6 network with elements as per-unit impedances.
+2. Each generator is an emf behind its **subtransient reactance** $X''_d$ (smaller than the synchronous reactance, because it models the first cycles).
+3. Prefault voltages are taken as $1.0\angle0^\circ$ pu at all buses, and loads are neglected (their impedance is large compared with the fault path). This avoids running a power flow first; a power flow solution can be used instead when more accuracy is needed.
+4. Line resistance and charging are often neglected, which makes the results slightly conservative.
+5. Only the symmetrical RMS value of the current is computed. The actual first-cycle current can be larger because of a decaying dc offset; breaker studies apply multiplying factors for this, which we do not compute here.
+
+### Thevenin's theorem at the fault bus
+
+Let the fault occur at bus $k$ through a **fault impedance** $\mathbf{Z}_f$ ($\mathbf{Z}_f = 0$ for a bolted fault). Looking into the network from bus $k$ with all sources turned off (emfs shorted), the network has a **Thevenin impedance** $\mathbf{Z}_{th}$, and the Thevenin voltage is the prefault voltage $V_f = V_k(0)$. Then
+$$\mathbf{I}_f = \frac{V_f}{\mathbf{Z}_{th} + \mathbf{Z}_f}.$$
+Converting to amperes uses the base current of the faulted bus's voltage zone: $I_f = I_{f,\text{pu}}\times S_{\text{base}}/(\sqrt3V_{\text{base}})$. The **short-circuit MVA** of a bus is $S_{sc} = S_{\text{base}}/|\mathbf{Z}_{th}|$ (a bolted three-phase fault at 1.0 pu voltage); it measures the stiffness of the system at that bus.
+
+### The bus impedance matrix
+
+The bus impedance matrix is the inverse of the bus admittance matrix, $\mathbf{Z}_{\text{bus}} = \mathbf{Y}_{\text{bus}}^{-1}$, with each generator's $X''_d$ included as a shunt admittance to ground (so $\mathbf{Y}_{\text{bus}}$ is not singular). Its diagonal entry $Z_{kk}$ is the Thevenin impedance at bus $k$. For a fault at bus $k$ the injected fault current $-\mathbf{I}_f$ changes every bus voltage by $-Z_{ik}\mathbf{I}_f$ (superposition):
+$$\mathbf{I}_f = \frac{V_k(0)}{Z_{kk} + \mathbf{Z}_f},\qquad V_i = V_i(0) - Z_{ik}\mathbf{I}_f.$$
+The voltage at the faulted bus is $V_k = \mathbf{Z}_f\mathbf{I}_f$, zero for a bolted fault. The current in a line between buses $i$ and $j$ with impedance $z_{ij}$ is $(V_i - V_j)/z_{ij}$.
+
+### Checks
+
+KCL at the fault bus: the branch currents flowing into the faulted bus must sum to $\mathbf{I}_f$. The faulted-bus voltage must equal $\mathbf{Z}_f\mathbf{I}_f$.
+
+### Python
+
+```python
+import math
+
+
+def fault_current(zth, zf=0, v_prefault=1.0):
+    """Fault current (complex) at a bus from its Thevenin impedance (pu)."""
+    return v_prefault / (zth + zf)
+
+
+i = fault_current(0.2j)
+print(round(abs(i), 3), round(math.degrees(math.atan2(i.imag, i.real)), 1))
+```
+
+This prints `5.0 -90.0`: with a purely reactive source the fault current lags the voltage by $90^\circ$.
+
+@example
+title: A radial fault study
+problem: A generator (50 MVA, 13.8 kV, $X''_d = 0.18\ \text{pu}$) feeds a transformer (50 MVA, 13.8/138 kV, $X = 0.08\ \text{pu}$) and, through it, a 138 kV line of reactance $0.10\ \text{pu}$ on a 100 MVA base. Use a base of 100 MVA, 13.8 kV in the generator zone (138 kV in the line zone). Find the fault current and the short-circuit MVA for a bolted three-phase fault at the far end of the line, with prefault voltage 1.0 pu, and the same fault with $\mathbf{Z}_f = 0.05\ \text{pu}$ resistive.
+step: Convert to the 100 MVA base: generator $X''_d = 0.18\times100/50 = 0.36\ \text{pu}$ and transformer $X = 0.08\times100/50 = 0.16\ \text{pu}$ (the rated voltages equal the zone bases).
+step: Thevenin impedance at the fault: $\mathbf{Z}_{th} = j(0.36 + 0.16 + 0.10) = j0.62\ \text{pu}$.
+step: Bolted fault: $\mathbf{I}_f = 1.0/j0.62 = -j1.613\ \text{pu}$. The base current in the 138 kV zone is $100\times10^6/(\sqrt3\cdot138\,000) = 418.4\ \text{A}$, so $|I_f| = 1.613\times418.4 \approx 675\ \text{A}$ (RMS, symmetrical).
+step: Short-circuit MVA: $100/0.62 = 161.3\ \text{MVA}$.
+step: With $\mathbf{Z}_f = 0.05$: $|I_f| = 1/|0.05 + j0.62| = 1.608\ \text{pu} = 673\ \text{A}$; the resistive fault impedance reduces the current only slightly because $X_{th}$ dominates.
+answer: Bolted fault: $\mathbf{I}_f = -j1.613\ \text{pu} \approx 675\ \text{A}$ at 138 kV; $S_{sc} \approx 161\ \text{MVA}$. With $\mathbf{Z}_f = 0.05\ \text{pu}$: about 673 A.
+
+@example
+title: Fault at a bus of a three-bus network
+problem: A three-bus per-unit network (100 MVA base) has a generator reactance $X''_d$ of $j0.2$ from bus 1 to ground and $j0.25$ from bus 2 to ground, and lines of reactance $j0.2$ between buses 1 and 2, $j0.1$ between buses 1 and 3, and $j0.15$ between buses 2 and 3. Its bus impedance matrix (all entries imaginary) has $Z_{11} = j0.12871$, $Z_{12} = j0.08911$, $Z_{13} = j0.11287$, $Z_{22} = j0.13861$, $Z_{23} = j0.10891$ and $Z_{33} = j0.17129$. Find the fault current and all bus voltages for a bolted fault at bus 3 with all prefault voltages $1.0\angle0^\circ$.
+step: Fault current: $\mathbf{I}_f = 1/Z_{33} = 1/j0.17129 = -j5.838\ \text{pu}$.
+step: Bus voltages: $V_1 = 1 - Z_{13}\mathbf{I}_f = 1 - (j0.11287)(-j5.838) = 1 - 0.659 = 0.341\ \text{pu}$.
+step: $V_2 = 1 - Z_{23}\mathbf{I}_f = 1 - 0.636 = 0.364\ \text{pu}$ and $V_3 = 1 - Z_{33}\mathbf{I}_f = 0$.
+step: Check with KCL at bus 3: the line currents into bus 3 are $(V_1 - V_3)/j0.1 = -j3.410$ and $(V_2 - V_3)/j0.15 = -j2.428$, which sum to $-j5.838 = \mathbf{I}_f$.
+answer: $\mathbf{I}_f = -j5.838\ \text{pu}$; $V_1 = 0.341$, $V_2 = 0.364$, $V_3 = 0$ (pu).
+
+@mistakes
+- Using the synchronous reactance in place of the subtransient reactance for the first-cycle fault current: it gives a current that is far too small.
+- Applying the base current of the wrong voltage zone: a fault on the 138 kV side uses the 138 kV base current, not the generator's.
+- Forgetting that the faulted-bus voltage is $\mathbf{Z}_f\mathbf{I}_f$ (zero only for a bolted fault).
+- Treating the symmetrical RMS fault current as the peak current the breaker sees; the actual first-cycle current can be larger because of the dc offset.
+
+@practice num
+prompt: At a bus, the Thevenin reactance is $j0.2$ pu on a 50 MVA base. Find the short-circuit MVA of the bus, in MVA.
+answer: 250
+unit: MVA
+tol: 0.5
+check: 50 / 0.2
+hint: $S_{sc} = S_{\text{base}}/|\mathbf{Z}_{th}|$.
+solution: $S_{sc} = 50/0.2 = 250\ \text{MVA}$.
+
+@practice num
+prompt: A 34.5 kV bus has a Thevenin reactance of $j0.08$ pu on a 100 MVA base. Find the bolted three-phase fault current in kiloamperes (RMS), to two decimal places.
+answer: 20.92
+unit: kA
+tol: 0.01
+check: 100e6 / (sqrt(3) * 34.5e3) / 0.08 / 1000
+hint: The fault current in per-unit is $1/0.08$; multiply by the base current at 34.5 kV.
+solution: $I_{\text{base}} = 100\times10^6/(\sqrt3\cdot34\,500) = 1673.5\ \text{A}$, and $I_f = 12.5\times1673.5 = 20.92\ \text{kA}$.
+
+@practice num
+prompt: A bus has Thevenin impedance $\mathbf{Z}_{th} = 0.04 + j0.2$ pu, and a fault with impedance $\mathbf{Z}_f = 0.1$ pu (resistive) occurs there at a prefault voltage of 1.0 pu. Find the magnitude of the fault current in per-unit, to three decimal places.
+answer: 4.096
+tol: 0.001
+check: 1 / abs(0.14 + 0.2j)
+hint: $\mathbf{I}_f = V_f/(\mathbf{Z}_{th} + \mathbf{Z}_f)$.
+solution: $\mathbf{Z}_{th} + \mathbf{Z}_f = 0.14 + j0.2$, with magnitude $0.2442$, so $|I_f| = 1/0.2442 = 4.096\ \text{pu}$.
+
+@practice mc
+prompt: Which set of assumptions is standard for a first-cycle symmetrical fault study?
+choice*: Generators as emfs behind subtransient reactances, prefault voltages of 1.0 pu and loads neglected.
+choice: Generators as emfs behind synchronous reactances, with loads modeled as constant power.
+choice: Generators as ideal voltage sources with zero reactance, so the fault current is infinite.
+choice: Prefault voltages at their power-flow values and the fault current including the dc offset.
+hint: The first cycles are governed by the smallest generator reactance, and the standard hand method avoids a power flow.
+solution: The subtransient reactance describes the first cycles; prefault voltages are set to 1.0 pu; loads are neglected. The synchronous reactance is for steady state, and the dc offset is handled separately by multiplying factors.
+
+@practice code
+prompt: Write `bus_fault(zbus, k, zf, v_pre)` for a three-phase fault at bus `k` (0-based) through the fault impedance `zf` (a number or `complex`, per-unit). `zbus` is the bus impedance matrix (list of lists of complex numbers) and `v_pre` is the list of prefault complex bus voltages. Return a tuple `(i_f, v_post)`: the fault current $\mathbf{I}_f = V_k(0)/(Z_{kk} + \mathbf{Z}_f)$ and the list of post-fault bus voltages $V_i = V_i(0) - Z_{ik}\mathbf{I}_f$.
+starter:
+```python
+def bus_fault(zbus, k, zf, v_pre):
+    pass
+```
+tests:
+```python
+zb = [[0.12871j, 0.08911j, 0.11287j], [0.08911j, 0.13861j, 0.10891j],
+      [0.11287j, 0.10891j, 0.17129j]]
+i_f, v = bus_fault(zb, 0, 0, [1, 1, 1])
+assert abs(i_f - (-7.76940408670655j)) < 1e-9
+assert abs(v[0]) < 1e-12 and abs(v[1] - 0.30766840183357935) < 1e-9
+assert abs(v[2] - 0.12306736073343172) < 1e-9
+i_f, v = bus_fault(zb, 1, 0.02, [1.02, 1.0, 1.01])
+assert abs(i_f - (1.019745739554562 - 7.067347847982893j)) < 1e-9
+assert abs(v[1] - 0.02 * i_f) < 1e-9
+assert abs(v[0] - (0.39022863326624446 - 0.09086954285170701j)) < 1e-9
+i_f, v = bus_fault([[0.12j, 0.08j], [0.08j, 0.15j]], 1, 0.05, [1, 1])
+assert abs(i_f - (2 - 6j)) < 1e-9 and abs(v[0] - (0.52 - 0.16j)) < 1e-9
+```
+model:
+```python
+def bus_fault(zbus, k, zf, v_pre):
+    """Fault current and post-fault bus voltages for a fault at bus k."""
+    i_f = v_pre[k] / (zbus[k][k] + zf)
+    v_post = [v_pre[i] - zbus[i][k] * i_f for i in range(len(v_pre))]
+    return i_f, v_post
+```
+hint: The fault current uses the prefault voltage of the faulted bus and the diagonal entry $Z_{kk}$.
+hint: Column $k$ of $\mathbf{Z}_{\text{bus}}$ gives each bus's voltage change, $-Z_{ik}\mathbf{I}_f$.
+solution: The Thevenin equivalent at bus $k$ gives $\mathbf{I}_f$, and superposition of the injected fault current gives the voltage changes from column $k$. The tests include a fault through an impedance (where the faulted bus voltage is $\mathbf{Z}_f\mathbf{I}_f$) and non-uniform prefault voltages, which catch a model that assumes 1.0 pu everywhere.
+
+@quiz num
+prompt: A two-bus network has $Z_{11} = j0.12$, $Z_{12} = j0.08$ and $Z_{22} = j0.15$ pu. A fault with $\mathbf{Z}_f = 0.05$ pu (resistive) occurs at bus 2, with prefault voltages of 1.0 pu. Find the post-fault voltage magnitude at bus 1, in per-unit, to three decimal places.
+answer: 0.544
+tol: 0.001
+check: abs(1 - 0.08j / (0.15j + 0.05))
+hint: $\mathbf{I}_f = 1/(Z_{22} + \mathbf{Z}_f)$, then $V_1 = 1 - Z_{12}\mathbf{I}_f$.
+solution: $\mathbf{I}_f = 1/(0.05 + j0.15) = 2 - j6$, so $V_1 = 1 - j0.08(2 - j6) = 1 - (0.48 + j0.16) = 0.52 - j0.16$, with magnitude $0.544\ \text{pu}$.
+
+@quiz ms
+prompt: Which statements about a bolted symmetrical three-phase fault study are correct? Select all that apply.
+choice*: A per-phase equivalent can be used because the fault keeps the system balanced.
+choice*: The Thevenin impedance at the faulted bus is the diagonal entry of $\mathbf{Z}_{\text{bus}}$.
+choice*: The voltage at the faulted bus falls to zero.
+choice: Negative- and zero-sequence networks must be included.
+choice: The fault current is limited only by the line resistance.
+hint: Balanced faults involve only the positive-sequence network, and the generators' reactances limit the current.
+solution: A balanced fault is analyzed per phase with the positive-sequence network; $Z_{kk}$ is the Thevenin impedance; a bolted fault ($\mathbf{Z}_f = 0$) makes the faulted bus voltage zero. Sequence networks other than the positive one are not needed, and the current is limited mainly by reactances.
+
+@quiz self
+prompt: Derive $\mathbf{I}_f = V_f/(Z_{kk} + \mathbf{Z}_f)$ and $V_i = V_i(0) - Z_{ik}\mathbf{I}_f$ for a fault at bus $k$ using superposition: the faulted network equals the prefault network plus a current source $-\mathbf{I}_f$ injected at bus $k$ with all other sources turned off.
+hint: With all sources off, the voltage change at bus $i$ is $\Delta V_i = Z_{ik}\times(\text{injected current})$.
+solution: The prefault network has bus voltages $V_i(0)$. A fault draws current $\mathbf{I}_f$ out of bus $k$, which is the same as injecting $-\mathbf{I}_f$ at bus $k$. By superposition the new voltages are $V_i = V_i(0) + Z_{ik}(-\mathbf{I}_f)$, using $\mathbf{V} = \mathbf{Z}_{\text{bus}}\mathbf{I}$ with only bus $k$ injecting. At the faulted bus, $V_k = V_k(0) - Z_{kk}\mathbf{I}_f$. The fault impedance requires $V_k = \mathbf{Z}_f\mathbf{I}_f$, so $V_k(0) - Z_{kk}\mathbf{I}_f = \mathbf{Z}_f\mathbf{I}_f$, giving $\mathbf{I}_f = V_k(0)/(Z_{kk} + \mathbf{Z}_f)$.
+rubric: Represents the fault as an injection of $-\mathbf{I}_f$ at bus $k$ and applies superposition with $\mathbf{V} = \mathbf{Z}_{\text{bus}}\mathbf{I}$.
+rubric: Writes $V_k = V_k(0) - Z_{kk}\mathbf{I}_f$ for the faulted bus.
+rubric: Equates $V_k$ to $\mathbf{Z}_f\mathbf{I}_f$ and solves for $\mathbf{I}_f$.

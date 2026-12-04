@@ -1,0 +1,177 @@
+@lesson
+title: Multistage and differential amplifiers
+summary: Compute the gain of a cascade of loaded stages, and the differential gain, common-mode gain, input resistance and CMRR of a differential pair.
+objective: Find the overall gain of a multistage amplifier by accounting for loading between stages with a two-port model.
+objective: Explain why a follower is often used as the output stage of an amplifier.
+objective: Compute the differential-mode and common-mode gain and the CMRR of a BJT differential pair.
+objective: Describe the large-signal behavior of the pair's current steering and its linear range.
+reading: Semiconductor Devices: Theory and Application by James M. Fiore, the material on multistage amplifiers and differential amplifiers (look up cascaded amplifiers and the differential pair in its table of contents).
+
+@article
+A single transistor stage rarely meets every requirement. A common-emitter stage gives the gain but has a high output resistance, so a low-resistance load takes most of the signal away. An emitter follower has almost no gain but a low output resistance. A cascade of stages combines their strengths. Equally important, sensors often produce a tiny difference signal riding on a large unwanted voltage common to both leads; a **differential amplifier** responds to the difference and ignores the rest.
+
+### Cascades and loading
+
+Model each stage as a two-port with input resistance $R_{in}$, open-circuit voltage gain $A_{vo}$ (the gain with no load) and output resistance $R_o$. When stage 2 is connected to stage 1, stage 2's input resistance is stage 1's load. The overall gain from a source with resistance $R_s$ to a load $R_L$ through $n$ stages is
+$$G_v = \frac{R_{in1}}{R_{in1} + R_s}\,A_{vo1}\,\frac{R_{in2}}{R_{in2} + R_{o1}}\,A_{vo2}\cdots\frac{R_L}{R_L + R_{on}}.$$
+Each factor $R_{in}/(R_{in} + R_{o,\text{previous}})$ is a divider that stage-to-stage loading creates. Assumptions: every stage is linear and unilateral (the output does not affect the input; true of the stages here in the midband), capacitors are short circuits, and no stage is overdriven. Check that each stage's own signal limits hold, in particular the last stage's output swing. The input resistance of a stage may itself depend on its load (a follower's $R_{in}$ includes $(\beta + 1)(R_E \parallel R_L)$), so take care to evaluate it with the actual load connected.
+
+```python
+def cascade_gain(rs, stages, rl):
+    """Overall gain of cascaded two-port stages.
+
+    stages is a list of (r_in, a_vo, r_out) tuples, with the open-circuit
+    gain a_vo of each stage; rs is the source resistance, rl the load.
+    """
+    gain = 1.0
+    r_driver = rs
+    for r_in, a_vo, r_out in stages:
+        gain *= r_in / (r_in + r_driver) * a_vo
+        r_driver = r_out
+    return gain * rl / (rl + r_driver)
+```
+
+### Why a follower at the output
+
+A follower's gain is just under 1, but its small output resistance (tens of ohms) delivers nearly all the voltage to a heavy load, and its large input resistance barely loads the stage ahead. The CE-then-follower pair is the standard two-stage amplifier: the CE stage supplies the voltage gain, the follower supplies drive, and the project at the end of the course uses this arrangement.
+
+### The differential pair
+
+```text
+VCC 5 0 10 V (+ at node 5)
+RC1 5 1 5 kΩ
+RC2 5 2 5 kΩ
+Q1  npn: collector node 1, base node 7, emitter node 3
+Q2  npn: collector node 2, base node 8, emitter node 3
+I1  3 6 1 mA: ideal tail current source (current flows from node 3 to node 6)
+VEE 6 0 10 V (+ at node 0: node 6 is 10 V below ground)
+V1  7 0 input voltage v_1
+V2  8 0 input voltage v_2
+outputs: v at node 1 and v at node 2
+```
+
+Two identical transistors share an emitter node fed by a tail current $I_{EE}$. Define the **differential input** $v_{id} = v_1 - v_2$ and the **common-mode input** $v_{ic} = (v_1 + v_2)/2$. With $v_{id} = 0$ the tail current splits equally; each transistor has $I_C \approx I_{EE}/2$ (taking $\alpha \approx 1$), and $g_m = I_C/V_T$ for each.
+
+**Differential mode.** Apply $v_1 = v_{id}/2$ and $v_2 = -v_{id}/2$. By symmetry the emitter node does not move (a virtual ground for signals), so each transistor is a CE stage with its emitter grounded and input $\pm v_{id}/2$:
+$$v_{o1} = -g_mR_C\,\frac{v_{id}}{2}, \qquad v_{o2} = +g_mR_C\,\frac{v_{id}}{2}.$$
+The gain to one output is $|A_d|_{se} = g_mR_C/2$ and with the output taken between the collectors, $A_d = (v_{o2} - v_{o1})/v_{id} = g_mR_C$. The differential input resistance is $R_{id} = 2r_\pi$.
+
+**Common mode.** Apply the same $v_{ic}$ to both bases. The two emitter currents add through the tail's finite output resistance $R_{EE}$. Neglecting base-current effects, each side acts like a CE stage with $2R_{EE}$ in its emitter:
+$$A_{cm} = \frac{v_{o1}}{v_{ic}} = -\frac{g_mR_C}{1 + 2g_mR_{EE}} \approx -\frac{R_C}{2R_{EE}}.$$
+If the output is taken between the collectors, matching makes $A_{cm} = 0$; real mismatches leave a small residue. The **common-mode rejection ratio** for a single-ended output is
+$$\text{CMRR} = \frac{|A_d|_{se}}{|A_{cm}|} = \frac{1 + 2g_mR_{EE}}{2} \approx g_mR_{EE}.$$
+Raising $R_{EE}$ (with a better current source, lesson 12) raises the CMRR.
+
+**Large-signal behavior.** The tail current is steered between the transistors by $v_{id}$:
+$$i_{C1} = \frac{I_{EE}}{1 + e^{-v_{id}/V_T}}, \qquad i_{C2} = I_{EE} - i_{C1}.$$
+For $|v_{id}| \lesssim V_T/2$ (about 13 mV) the relation is nearly linear; for $|v_{id}| \gtrsim 4V_T = 100\ \text{mV}$ almost all the current goes through one side.
+
+```python
+import math
+
+VT = 0.02585
+for v_id in (0.0, 0.010, 0.02585, 0.100):
+    ic1 = 1.0 / (1 + math.exp(-v_id / VT))        # in units of I_EE
+    print(v_id, round(ic1, 3), round(1 - ic1, 3))
+```
+
+### The MOSFET pair
+
+For a MOSFET pair with tail current $I_{SS}$, each device has $g_m = 2(I_{SS}/2)/V_{ov} = I_{SS}/V_{ov}$; the differential gain with a drain resistor $R_D$ is $g_mR_D$ and the input resistance is infinite at low frequency.
+
+@example
+title: A CE stage followed by an emitter follower
+problem: Stage 1 is a CE amplifier with $I_{C1} = 1\ \text{mA}$, $\beta = 100$, $R_{B1} = 20\ \text{k}\Omega$ (bias network) and $R_{C1} = 4.7\ \text{k}\Omega$. Stage 2 is an emitter follower with $I_{C2} = 2\ \text{mA}$, $\beta = 100$, $R_{B2} = 47\ \text{k}\Omega$ and $R_{E2} = 2.2\ \text{k}\Omega$. The source resistance is $1\ \text{k}\Omega$ and the load is $1\ \text{k}\Omega$. Find the overall gain and compare with a single CE stage driving the load directly. Neglect $r_o$.
+step: Stage 2 (loaded): $g_{m2} = 77.4\ \text{mS}$, $r_{\pi2} = 1.29\ \text{k}\Omega$; $R_E' = 2.2\parallel1 = 0.6875\ \text{k}\Omega$. Its gain is $A_2 = 101(687.5)/(1292 + 101(687.5)) = 0.982$ and $R_{in2} = 47\ \text{k}\parallel(1.29\ \text{k} + 69.4\ \text{k}) = 28.2\ \text{k}\Omega$.
+step: Stage 1: $g_{m1} = 38.7\ \text{mS}$, $r_{\pi1} = 2.585\ \text{k}\Omega$, $R_{in1} = 20\parallel2.585 = 2.29\ \text{k}\Omega$. Its collector load is $R_{C1} \parallel R_{in2} = 4.7\parallel28.2 = 4.03\ \text{k}\Omega$, so $A_1 = -(0.0387)(4029) = -155.9$.
+step: Overall: $G_v = \dfrac{2.29}{2.29 + 1}(-155.9)(0.982) = -106.5$.
+step: Output resistance: $R_o = 2.2\ \text{k}\parallel\left[12.8 + (4.7\ \text{k}\parallel47\ \text{k})/101\right] = 53.8\ \Omega$, small compared with the 1 kΩ load.
+step: Comparison: a single CE stage with the same $R_{C1}$ driving the 1 kΩ load directly has $A_v = -g_m(R_C \parallel R_L) = -31.9$, and $G_v = -22.2$ after the input divider: the two-stage amplifier delivers about 4.8 times the gain.
+answer: $G_v \approx -106.5$ for the cascade, against $-22.2$ for a CE stage alone.
+
+@example
+title: Differential pair gains and CMRR
+problem: A BJT differential pair has $I_{EE} = 1\ \text{mA}$, $R_C = 5\ \text{k}\Omega$ at each collector and a tail current source with output resistance $R_{EE} = 100\ \text{k}\Omega$, with $\beta = 100$ ($V_T = 25.85\ \text{mV}$). Find $g_m$, the differential gain (single-ended and differential output), $R_{id}$, the common-mode gain and the CMRR in decibels.
+step: With $\alpha \approx 1$, each transistor carries $I_C = 0.5\ \text{mA}$: $g_m = 0.5/25.85 = 19.3\ \text{mS}$ and $r_\pi = 100/0.0193 = 5.17\ \text{k}\Omega$.
+step: Differential gain: $g_mR_C = (0.0193)(5000) = 96.7$ between the collectors, or $48.4$ in magnitude to one collector. $R_{id} = 2r_\pi = 10.3\ \text{k}\Omega$.
+step: Common-mode gain to one collector: $A_{cm} = -\dfrac{96.7}{1 + 2(0.0193)(100\ \text{k})} = -\dfrac{96.7}{3869} = -0.025$, close to $-R_C/(2R_{EE}) = -0.025$.
+step: CMRR: $|A_d|_{se}/|A_{cm}| = 48.4/0.025 = 1935$, that is $20\log_{10}(1935) = 65.7\ \text{dB}$.
+step: Check: a 10 mV difference input gives about 0.48 V at one collector, and a 1 V common-mode input gives only 25 mV, as the gains predict. The differential input of 10 mV is just inside the roughly 13 mV linear range, so the linear model is marginal: for accuracy, keep $|v_{id}|$ to a few millivolts.
+answer: $A_d = 96.7$ (differential output), $48.4$ (single-ended), $R_{id} = 10.3\ \text{k}\Omega$, $A_{cm} = -0.025$, CMRR $\approx 65.7\ \text{dB}$.
+
+@mistakes
+- Computing each stage's gain with no load and multiplying: the loading by the next stage's input resistance must be included.
+- Using $g_mR_C$ for the gain to one output: the single-ended gain is half the differential value, $g_mR_C/2$.
+- Forgetting that the emitter resistance in the common-mode half circuit is $2R_{EE}$, since each half sees both emitter currents through the tail.
+- Quoting a CMRR in decibels with $10\log_{10}$: gains are voltage ratios, so use $20\log_{10}$.
+
+@practice num
+prompt: A BJT differential pair has a tail current $I_{EE} = 0.4\ \text{mA}$ and a collector resistor $R_C = 10\ \text{k}\Omega$ on each side (take $\alpha \approx 1$, $V_T = 25.85\ \text{mV}$). Find the magnitude of the voltage gain from the differential input $v_{id}$ to one collector, to one decimal place.
+answer: 38.7
+tol: 0.1
+check: (0.2e-3 / 0.02585) * 10e3 / 2
+hint: Each transistor carries $I_{EE}/2$. The single-ended differential gain is $g_mR_C/2$.
+solution: $I_C = 0.2\ \text{mA}$, $g_m = 7.74\ \text{mS}$, so $g_mR_C = 77.4$ and the gain to one collector is $77.4/2 = 38.7$ in magnitude.
+
+@practice num
+prompt: A differential pair has $g_m = 10\ \text{mS}$ and a tail with output resistance $R_{EE} = 200\ \text{k}\Omega$. Using $\text{CMRR} = (1 + 2g_mR_{EE})/2$ for a single-ended output, find the CMRR in decibels to one decimal place.
+answer: 66.0
+unit: dB
+tol: 0.1
+check: 20 * log10((1 + 2 * 0.01 * 200e3) / 2)
+hint: $2g_mR_{EE} = 4000$.
+solution: $\text{CMRR} = (1 + 4000)/2 = 2000.5$, which is $20\log_{10}(2000.5) = 66.0\ \text{dB}$.
+
+@practice num
+prompt: A BJT differential pair with $\beta = 150$ has a tail current of $0.3\ \text{mA}$, so each transistor carries $0.15\ \text{mA}$ ($V_T = 25.85\ \text{mV}$). Find the differential input resistance $R_{id} = 2r_\pi$ in kilohms to one decimal place.
+answer: 51.7
+unit: kΩ
+tol: 0.1
+check: 2 * 150 / (0.15e-3 / 0.02585) / 1e3
+hint: $r_\pi = \beta/g_m$ with $g_m = I_C/V_T$.
+solution: $g_m = 0.15/25.85 = 5.80\ \text{mS}$, $r_\pi = 150/0.0058 = 25.85\ \text{k}\Omega$, so $R_{id} = 51.7\ \text{k}\Omega$.
+
+@practice num
+prompt: Two cascaded amplifier stages are driven by a source with $R_s = 2\ \text{k}\Omega$. Stage 1 has $R_{in} = 5\ \text{k}\Omega$, open-circuit gain $-80$ and $R_o = 3\ \text{k}\Omega$. Stage 2 has $R_{in} = 20\ \text{k}\Omega$, open-circuit gain $-20$ and $R_o = 1\ \text{k}\Omega$. The load is $2\ \text{k}\Omega$. Find the overall voltage gain $v_L/v_s$ (positive, since two inversions cancel), to one decimal place.
+answer: 662.5
+tol: 7
+check: (5 / (5 + 2)) * (-80) * (20 / (20 + 3)) * (-20) * (2 / (2 + 1))
+hint: Multiply the open-circuit gains by the divider factor at each interface.
+solution: Interface factors: $5/7 = 0.714$ at the input, $20/23 = 0.870$ between stages and $2/3 = 0.667$ at the output. Then $G_v = 0.714(-80)(0.870)(-20)(0.667) = 662$.
+
+@practice mc
+prompt: In a BJT differential pair with an ideal-matched pair, which change raises the common-mode rejection ratio for a single-ended output?
+choice*: Raising the output resistance of the tail current source, $R_{EE}$.
+choice: Raising the collector resistance $R_C$, since it raises both gains equally.
+choice: Lowering the tail current to raise $g_m$.
+choice: Taking the output at one collector only.
+hint: The CMRR is about $g_mR_{EE}$.
+solution: $\text{CMRR} \approx g_mR_{EE}$, so a tail source with a higher output resistance raises it directly. Raising $R_C$ scales $A_d$ and $A_{cm}$ equally, and lowering the tail current lowers $g_m$ (and so the CMRR).
+
+@quiz num
+prompt: A BJT differential pair has a tail current $I_{EE} = 1\ \text{mA}$ and a differential input $v_{id} = 50\ \text{mV}$ (large-signal operation, $V_T = 25.85\ \text{mV}$). Find the collector current of the transistor that is turned on more, in milliamperes, to three decimal places.
+answer: 0.874
+unit: mA
+tol: 0.002
+check: 1 / (1 + exp(-0.05 / 0.02585))
+hint: Use $i_{C1} = I_{EE}/(1 + e^{-v_{id}/V_T})$.
+solution: $v_{id}/V_T = 1.934$, $e^{-1.934} = 0.1445$, so $i_{C1} = 1/1.1445 = 0.874\ \text{mA}$ and the other transistor carries $0.126\ \text{mA}$. A linear model would give a much larger difference, which is why the pair is only linear for small inputs.
+
+@quiz ms
+prompt: Which of these are assumptions behind the differential pair formulas $A_d = g_mR_C$ and $A_{cm} \approx -R_C/(2R_{EE})$? Select all that apply.
+choice*: The two transistors and the two collector resistors are matched.
+choice*: The signals are small enough for the hybrid-pi model.
+choice*: Both transistors stay in the forward-active region.
+choice: The tail current source has zero output resistance.
+choice: The two inputs are always equal.
+hint: The derivation uses symmetry and the small-signal model.
+solution: Symmetry (matching) lets the emitter node be a virtual ground for differential signals; the small-signal model and the active region are needed for the hybrid-pi analysis. The common-mode gain depends on a finite $R_{EE}$, and a real tail source has a large but finite resistance, while the inputs are generally different (the differential input is the point).
+
+@quiz self
+prompt: Derive the differential gain of a BJT differential pair using the half-circuit idea, explaining why the common emitter node can be treated as a small-signal ground for a differential input.
+hint: Apply $+v_{id}/2$ and $-v_{id}/2$ to the bases and consider the sum of the emitter currents.
+hint: Each half becomes a common-emitter stage.
+solution: Apply $v_1 = +v_{id}/2$ and $v_2 = -v_{id}/2$. For matched transistors, the small-signal emitter currents are equal and opposite, $i_{e1} = -i_{e2}$, so the tail node receives no net signal current and its voltage does not change, whatever the tail resistance. The emitter node is therefore at signal ground, and each transistor, with its emitter grounded, is a CE stage with input $\pm v_{id}/2$ and collector load $R_C$. Its collector signal is $v_{o1} = -g_mR_C(v_{id}/2)$ and $v_{o2} = +g_mR_C(v_{id}/2)$. The gain to a single output is $g_mR_C/2$ and the difference between the two outputs is $g_mR_C\,v_{id}$, giving $A_d = g_mR_C$. The input resistance seen by $v_{id}$ is $r_\pi$ in series with $r_\pi$, so $2r_\pi$.
+rubric: Argues from symmetry that the tail node does not move for a differential input.
+rubric: Reduces each half to a grounded-emitter CE stage with input $\pm v_{id}/2$.
+rubric: Obtains $g_mR_C/2$ single-ended and $g_mR_C$ differential, and $R_{id} = 2r_\pi$.

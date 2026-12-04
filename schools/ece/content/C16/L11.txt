@@ -1,0 +1,221 @@
+@lesson
+title: Hardware description languages and programmable logic
+summary: Read and write small Verilog descriptions of combinational and sequential circuits, and explain how FPGAs implement logic with lookup tables.
+objective: Write Verilog modules using continuous assignments, combinational always blocks and clocked always blocks, with the correct assignment operators.
+objective: Describe a finite state machine in Verilog and avoid accidental latches.
+objective: Explain a lookup table (LUT) as a $2^k$-bit memory and compute its contents for a function.
+objective: Describe the flow from a hardware description to an FPGA configuration, and simulate LUTs in Python.
+reading: MIT OpenCourseWare 6.004 Computation Structures, Spring 2017: the material on hardware description of digital systems and programmable logic.
+
+@article
+Drawing gates for a thousand-gate design is hopeless; drawing them for a million is impossible. Digital designers instead *describe* hardware in text, check the description by simulation, and let a tool called a **synthesizer** turn it into gates. A **hardware description language (HDL)** looks like a programming language but describes structure that exists all at once: every statement in a module is a piece of hardware working in parallel. The two standard languages are **Verilog** (created in 1984, standardized as IEEE 1364 in 1995) and **VHDL** (IEEE 1076, 1987). This lesson uses Verilog. Verilog examples here are for reference: they do not run in the browser, but you can run them in any free simulator, and the Python in this lesson models the same ideas.
+
+### Combinational circuits
+
+A **continuous assignment** describes a gate network by an equation; the output follows the inputs at all times:
+
+```verilog
+module mux2 (input a, input b, input s, output y);
+    assign y = s ? b : a;       // 2:1 multiplexer: s = 1 picks b
+endmodule
+```
+
+For larger logic, a combinational `always @(*)` block with blocking assignments (`=`) is convenient. The golden rule: *every output must be assigned on every path*, or the synthesizer infers a **latch** to remember the old value, which is almost never what you want:
+
+```verilog
+module dec2to4 (input [1:0] sel, output reg [3:0] y);
+    always @(*) begin
+        y = 4'b0000;                  // default: all outputs assigned
+        case (sel)
+            2'b00: y = 4'b0001;
+            2'b01: y = 4'b0010;
+            2'b10: y = 4'b0100;
+            2'b11: y = 4'b1000;
+            default: y = 4'b0000;
+        endcase
+    end
+endmodule
+```
+
+Larger designs are built by instantiating smaller modules, which mirrors a schematic: a full adder instance for each bit of an adder.
+
+### Sequential circuits
+
+A flip-flop is described with an `always @(posedge clk)` block and **non-blocking assignments** (`<=`). Non-blocking means that all right-hand sides are evaluated first and then all registers update together, exactly as flip-flops sample at the clock edge. Mixing styles is the classic bug: use `=` in combinational blocks and `<=` in clocked blocks.
+
+```verilog
+module reg4 (input clk, input rst, input load, input [3:0] d,
+             output reg [3:0] q);
+    always @(posedge clk) begin
+        if (rst)
+            q <= 4'd0;          // synchronous reset
+        else if (load)
+            q <= d;             // otherwise q keeps its value
+    end
+endmodule
+```
+
+A state machine is written as three parts: a state register, next-state logic (a combinational block with a `case` on the state) and output logic. The next example shows the usual layout. Always give the next-state variable a default value and the `case` a `default` branch, so that the unused codes go somewhere defined.
+
+A **testbench** is a module with no ports that drives inputs (`initial` blocks, delays written `#5`) and prints or checks outputs; it exists only in simulation. A strong testbench is exhaustive for small blocks, which is exactly what you will do in Python for the project.
+
+### FPGAs and lookup tables
+
+A **field-programmable gate array (FPGA)** is a chip whose logic and wiring are set by a configuration memory after manufacture. Its basic logic element is the **lookup table (LUT)**: a small memory with $k$ address inputs and one output. A $k$-input LUT stores $2^k$ bits, one for each input combination, and the inputs select the stored bit, so *any* Boolean function of $k$ variables can be implemented by loading its truth table. A 4-input LUT holds 16 bits (so there are $2^{16}$ different functions); a 6-input LUT holds 64. A LUT is usually paired with a flip-flop, and groups of these form logic blocks connected by programmable routing. Larger FPGAs also contain dedicated memory blocks, multipliers and clock-management blocks.
+
+Older **programmable logic devices** implement sums of products directly: a programmable AND array feeding an OR array (PLA when both are programmable, PAL when only the AND array is). They are still a useful picture of why sum-of-products minimization matters.
+
+**The flow:** write the HDL; simulate it with a testbench; **synthesize** it into LUTs and flip-flops; **place and route** those onto the chip; run **timing analysis** (the setup and hold calculations of week 10, now computed with real delays); and generate the configuration file that is loaded into the device. A synthesizer is judged by the circuit it produces, so read its report: LUT count, flip-flop count and the longest path.
+
+### LUTs in Python
+
+A LUT's configuration is an integer whose bit $i$ is the output for input number $i$ (the first input as the most significant bit):
+
+```python
+def lut_eval(config, inputs):
+    """Output of a LUT whose truth table is the integer `config`."""
+    index = 0
+    for bit in inputs:                 # first input = most significant bit
+        index = 2 * index + bit
+    return (config >> index) & 1
+
+
+print(lut_eval(0b0110, (0, 1)), lut_eval(0b0110, (1, 1)))
+```
+
+This prints `1 0`: the configuration `0b0110` is XOR (bit 1 and bit 2 set).
+
+@example
+title: Verilog for a sequence detector
+problem: Describe in Verilog the 3-state Mealy detector for the pattern 101 (overlap allowed), with states S0 = 2'd0, S1 = 2'd1, S2 = 2'd2, input $x$, output $z$ and a synchronous reset to S0.
+step: State register: a 2-bit `state` updated on the clock edge with a non-blocking assignment from a combinational `next`, with reset to S0.
+step: Next-state logic as a combinational block: assign `next` a default of S0 and then use a `case` on `state` that mirrors the state table: in S0, $x = 1$ goes to S1; in S1, $x = 0$ goes to S2 and $x = 1$ stays in S1; in S2, $x = 1$ goes to S1 and $x = 0$ goes to S0.
+step: Output: a Mealy output depends on the state and the input, so `z = (state == S2) && x`.
+step: The finished module:
+```verilog
+module det101 (input clk, input rst, input x, output z);
+    localparam S0 = 2'd0, S1 = 2'd1, S2 = 2'd2;
+    reg [1:0] state, next;
+
+    always @(posedge clk) begin
+        if (rst) state <= S0;
+        else     state <= next;
+    end
+
+    always @(*) begin
+        next = S0;                           // default avoids a latch
+        case (state)
+            S0:      next = x ? S1 : S0;
+            S1:      next = x ? S1 : S2;
+            S2:      next = x ? S1 : S0;
+            default: next = S0;              // unused code 2'd3
+        endcase
+    end
+
+    assign z = (state == S2) && x;
+endmodule
+```
+step: Check against the state table of week 8: from S2 with $x = 1$ the output is 1 and the next state is S1; from any other (state, input) pair $z = 0$. The default branch sends the unused code 3 to S0, which is safe.
+answer: A state register, a combinational next-state `case` with a default, and the Mealy output `z = (state == S2) && x`.
+
+@example
+title: LUT contents for a three-input function
+problem: A 3-input LUT must implement the majority function $F = AB + AC + BC$ (output 1 when at least two inputs are 1), with $A$ as the most significant input. Find the configuration word and evaluate the LUT for $ABC = 101$.
+step: List the input numbers where $F = 1$: the combinations $011, 101, 110, 111$, which are numbers 3, 5, 6 and 7.
+step: Set bit $i$ of the configuration for each of those: bits 7, 6, 5 and 3. In binary, bit 7 down to bit 0 is `1110 1000`, which is `0xE8`.
+step: Evaluate $ABC = 101$: that is input number 5, and bit 5 of `0xE8` is 1, so the output is 1 (two inputs are high, as expected). For $ABC = 100$, bit 4 is 0, so the output is 0.
+answer: Configuration `0b11101000 = 0xE8`; the output for $ABC = 101$ is 1.
+
+@mistakes
+- Using blocking assignments (`=`) for flip-flops or non-blocking (`<=`) in combinational logic: use `<=` in clocked blocks and `=` in combinational blocks.
+- Leaving an output unassigned on some path of a combinational block: the synthesizer infers a latch. Give a default value before the `case`.
+- Reading HDL as a program that runs line by line: all `assign` statements and all `always` blocks operate concurrently, like hardware.
+- Thinking a LUT contains gates: it is a $2^k$-bit memory, so its size grows exponentially with the number of inputs, and its delay does not depend on which function is stored.
+
+@practice num
+prompt: An FPGA design uses 20 six-input LUTs. How many configuration bits do the LUT truth tables alone occupy?
+answer: 1280
+check: 20 * 2 ** 6
+hint: A $k$-input LUT stores $2^k$ bits.
+solution: Each six-input LUT stores $2^6 = 64$ bits, so 20 of them hold $20 \times 64 = 1280$ bits.
+
+@practice num
+prompt: A 4-input LUT has inputs $(A, B, C, D)$ with $A$ the most significant bit of its address. Which address (a decimal number from 0 to 15) is selected when $A = 1$, $B = 0$, $C = 1$, $D = 1$?
+answer: 11
+check: int('1011', 2)
+hint: Read the inputs as a binary number with $A$ first.
+solution: The address is $1011_2 = 8 + 2 + 1 = 11$.
+
+@practice mc
+prompt: In a Verilog `always @(posedge clk)` block that models flip-flops, which assignment operator should be used?
+choice*: The non-blocking assignment `<=`, so that all registers sample their inputs before any of them updates.
+choice: The blocking assignment `=`, so that statements run in order and later ones see the new values.
+choice: Either one, because they are always equivalent.
+choice: A continuous `assign` statement inside the block.
+hint: Flip-flops all sample at the same edge, before any output changes.
+solution: Non-blocking assignments evaluate all right-hand sides first and update afterward, which matches simultaneous flip-flops (for example in a shift register `a <= b; b <= c;` does not collapse into one value). Blocking assignments in a clocked block can make registers behave as if they were chained combinationally in the simulation. A continuous `assign` is not allowed inside a procedural block.
+
+@practice text
+prompt: What does this program print?
+```python
+lut = [0, 1, 1, 0, 1, 0, 0, 1]
+print(lut[0b001], lut[0b110], lut[0b111])
+```
+answer: 1 0 1
+check: run("lut = [0, 1, 1, 0, 1, 0, 0, 1]\nprint(lut[0b001], lut[0b110], lut[0b111])")
+hint: Convert each binary index to a number and read that element (index 0 is the first element).
+solution: `0b001` is index 1 (value 1), `0b110` is index 6 (value 0) and `0b111` is index 7 (value 1). The table lists the 3-input parity (odd parity) function. The program prints `1 0 1`.
+
+@practice code
+prompt: Write `lut_config(f, k)` that returns the configuration integer of a `k`-input LUT implementing the Boolean function `f`, which takes `k` arguments that are 0 or 1. Bit `i` of the result is `f(...)` for input number `i`, where `i` is read as `k` bits with the first argument as the most significant bit. For example, `lut_config(lambda a, b: a ^ b, 2)` returns `6`.
+starter:
+```python
+def lut_config(f, k):
+    pass
+```
+tests:
+```python
+assert lut_config(lambda a, b: a ^ b, 2) == 6
+assert lut_config(lambda a, b, c: a & (b ^ c), 3) == 0x60
+assert lut_config(lambda a, b, c: 1 - (a & b & c), 3) == 127
+assert lut_config(lambda a, b, c, d: (a & b) | (c & d), 4) == 0xF888
+assert lut_config(lambda a: 1 - a, 1) == 1
+```
+model:
+```python
+def lut_config(f, k):
+    """Truth-table integer of a k-input function (first input = MSB)."""
+    config = 0
+    for i in range(2 ** k):
+        bits = [(i >> (k - 1 - j)) & 1 for j in range(k)]
+        config |= f(*bits) << i
+    return config
+```
+hint: Loop over all $2^k$ input numbers and unpack each into `k` bits with the first argument most significant.
+hint: Set bit `i` of the result with `config |= value << i`.
+solution: The configuration word is the truth table packed into an integer. The tests use functions that are not symmetric in their arguments (`a & (b ^ c)` and `(a & b) | (c & d)`), so a reversed bit order gives a different word, and the 1-input case checks the smallest table.
+
+@quiz mc
+prompt: A combinational `always @(*)` block assigns the output `y` in the branches `2'b00` and `2'b01` of a `case` on a 2-bit selector, with no default and no assignment for the other two values. What will a synthesizer infer?
+choice*: A latch that holds the old value of `y` when the selector is `2'b10` or `2'b11`.
+choice: A flip-flop clocked by the selector.
+choice: An error, because Verilog requires every `case` to list all values.
+choice: Combinational logic that outputs 0 for the missing values.
+hint: What must the circuit output for an input that is not described?
+solution: If a combinational block does not assign an output on some path, the hardware must remember the previous value there, which is a latch. Giving `y` a default value at the top of the block removes it.
+
+@quiz num
+prompt: A 6-input LUT stores one bit for every input combination. How many different Boolean functions of its six inputs can it implement? Give the answer as the exponent $n$ in $2^n$.
+answer: 64
+check: 2 ** 6
+hint: Each of the $2^6$ stored bits can be chosen independently.
+solution: There are $2^6 = 64$ stored bits, each free to be 0 or 1, so the LUT can implement $2^{64}$ different functions: the exponent is 64.
+
+@quiz self
+prompt: Write a Verilog module `cnt4` for a 4-bit synchronous up counter with inputs `clk`, `rst` (synchronous, active high) and `en`, and a 4-bit output `q`. The counter increments on each rising clock edge when `en` is 1 and holds when `en` is 0. Explain your choice of assignment operator and what the synthesizer builds.
+hint: Use a clocked always block with the sensitivity list `posedge clk`.
+hint: Put the reset first, then the enable, and let the missing `else` hold the value.
+solution: `module cnt4 (input clk, input rst, input en, output reg [3:0] q); always @(posedge clk) begin if (rst) q <= 4'd0; else if (en) q <= q + 4'd1; end endmodule`. The non-blocking assignment `<=` is used because the block describes flip-flops that update together at the clock edge. The synthesizer builds four D flip-flops, an incrementer (half-adder chain) and a multiplexer on each D input so that the register recirculates its value when `en` is 0, plus synchronous reset logic. The counter wraps from 15 to 0 because `q` is 4 bits wide.
+rubric: Uses `always @(posedge clk)` with a synchronous reset taking priority over the enable.
+rubric: Uses non-blocking assignments and explains why.
+rubric: Describes the hardware inferred (four flip-flops, incrementer, hold multiplexer) and notes the wrap-around.

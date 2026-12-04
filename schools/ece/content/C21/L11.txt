@@ -1,0 +1,182 @@
+@lesson
+title: Low-power design and reliability: sleep modes and watchdogs
+summary: Estimate battery life from a duty-cycled current profile, reason about dynamic power and sleep modes, and choose and test a watchdog.
+objective: Compute the average current of a duty-cycled device and its battery life under stated assumptions.
+objective: Use the CMOS dynamic-power relation to compare clock and voltage choices, including the energy of a fixed computation.
+objective: Describe sleep modes and the cost of waking.
+objective: Choose a watchdog timeout and explain how to kick it so that it detects real failures.
+reading: Lee and Seshia, Introduction to Embedded Systems: the discussion of power and energy in the chapter on embedded processors.
+
+@article
+A soil-moisture sensor node is buried in a field, powered by a battery, and is supposed to work for years without anyone visiting. Its microcontroller wakes every minute, measures, transmits and goes back to sleep. Whether it lasts 3 months or 3 years depends almost entirely on how little current it draws while asleep and how briefly it stays awake. A second problem is a node that hangs in an unexpected state far from help; a **watchdog** timer handles that.
+
+### Duty cycling and average current
+
+The device cycles through phases. In phase $k$ it draws a current $I_k$ for a time $t_k$; the phases fit within the period $T$, and the rest of the period is spent asleep at $I_{\text{sleep}}$. The charge drawn per period is $\sum I_k t_k + I_{\text{sleep}}\left(T - \sum t_k\right)$, so the **average current** is
+$$I_{\text{avg}} = \frac{\sum_k I_k t_k + I_{\text{sleep}}\,\bigl(T - \sum_k t_k\bigr)}{T}.$$
+With a battery of usable capacity $Q$ (in ampere-hours), the **battery life** is
+$$t_{\text{life}} = \frac{Q}{I_{\text{avg}}}.$$
+Assumptions: the battery delivers its capacity at a constant voltage independent of the load, the profile repeats exactly, and self-discharge is negligible. Real cells deliver less capacity at high current or low temperature and lose charge over time, so designers derate the nominal capacity (use, say, 80 percent as an illustrative figure) and verify by measurement. When sleep time dominates, $I_{\text{sleep}}$ sets the life; shortening the active time then helps little, and a microamp of sleep leakage can matter more than a milliamp of active current.
+
+### CMOS dynamic power and the energy of a computation
+
+A CMOS circuit's dynamic power is approximately
+$$P_{\text{dyn}} \approx \alpha\, C\, V^{2} f,$$
+where $\alpha$ is the fraction of the capacitance $C$ that switches each cycle, $V$ is the supply voltage and $f$ the clock frequency. Lowering the supply voltage helps quadratically; lowering the clock helps linearly. The energy to run a program of $N$ cycles is $E = P\,t = \alpha C V^2 f \cdot (N/f) = \alpha C V^2 N$, independent of $f$: at a fixed voltage, halving the clock halves the power but doubles the run time, so the energy is unchanged. What saves energy is a lower voltage, fewer cycles, or finishing quickly and then **sleeping** at a very low current (the "race to sleep"). Static leakage, which this relation omits, adds a current that flows even when nothing switches.
+
+### Sleep modes
+
+Microcontrollers offer **power modes**: *active* (everything running), *sleep* or *idle* (CPU clock stopped, peripherals and RAM running; wakes quickly on any interrupt), and *deep sleep* (most clocks off, RAM retained and perhaps a low-frequency timer running; wakes slowly on selected interrupts). Each deeper mode draws less but takes longer and more energy to leave, so a mode only pays off if the sleep interval is longer than its wake-up cost. In an event-driven design (Week 7) the dispatcher enters sleep when the event queue is empty, and a timer or pin interrupt wakes it.
+
+### Watchdogs
+
+A **watchdog timer** is an independent counter, usually on its own slow clock, that resets the microcontroller if firmware does not **kick** (reload) it before it expires. With the convention of Week 4 for a down-counter reloaded with $R$, the timeout is $(R+1)/f_{\text{wd}}$. The timeout must exceed the longest legitimate time between kicks (the worst-case loop time, plus a margin) and be short enough that recovery is timely. A watchdog is effective only if the kick shows that the *system* is healthy: kick it from the main loop after checking that every important task has made progress, and never from a timer interrupt that keeps running while the main loop is hung. After a watchdog reset the firmware should read the reset-cause flag, log it and enter a safe state; a **brownout detector** similarly resets the device when the supply voltage falls too low.
+
+### A model in Python
+
+```python
+def average_current(phases, period, i_sleep):
+    """phases: list of (current_A, duration_s); the rest of the period sleeps."""
+    awake = sum(t for _, t in phases)
+    charge = sum(i * t for i, t in phases) + i_sleep * (period - awake)
+    return charge / period
+
+
+print(round(average_current([(0.01, 0.002)], 1.0, 1e-5) * 1e6, 2))
+```
+
+This prints `29.98` (microamperes): $(10\ \text{mA})(2\ \text{ms}) = 20\ \mu\text{C}$ plus $10\ \mu\text{A} \times 0.998\ \text{s} = 9.98\ \mu\text{C}$, so $29.98\ \mu\text{C}$ per second.
+
+@example
+title: Battery life of a sensor node
+problem: A node wakes every 60 s. It measures at 4 mA for 15 ms, transmits at 20 mA for 6 ms and sleeps at 3 µA the rest of the time. The battery has a nominal capacity of 220 mAh and 80 percent is usable (illustrative values). Find the average current and the life.
+step: Charge in the measurement phase: $(4\ \text{mA})(15\ \text{ms}) = 60\ \mu\text{C}$. In transmission: $(20\ \text{mA})(6\ \text{ms}) = 120\ \mu\text{C}$.
+step: Sleep time: $60 - 0.021 = 59.979\ \text{s}$, so the sleep charge is $(3\ \mu\text{A})(59.979\ \text{s}) = 179.94\ \mu\text{C}$.
+step: Total charge per period: $60 + 120 + 179.94 = 359.94\ \mu\text{C}$, so $I_{\text{avg}} = 359.94\ \mu\text{C}/60\ \text{s} = 6.00\ \mu\text{A}$.
+step: Usable capacity: $0.8 \times 220\ \text{mAh} = 176\ \text{mAh}$. Life: $176\times10^{-3}\ \text{Ah}/(6.00\times10^{-6}\ \text{A}) = 29{,}300\ \text{h}$, about 3.35 years (with 8766 h per year).
+step: Check: sleep accounts for half the charge (180 of 360 µC) even though the node sleeps 99.97 percent of the time, so a 3 µA sleep current matters as much as the radio.
+answer: $I_{\text{avg}} \approx 6.00\ \mu\text{A}$; life about 29,300 h, roughly 3.3 years.
+
+@example
+title: Choosing a watchdog reload value
+problem: A main loop takes at most 40 ms per pass. The watchdog is clocked by a 32 kHz oscillator and counts down from $R$, with timeout $(R+1)/f_{\text{wd}}$. You want a timeout of 100 ms (2.5 times the worst-case pass). The counter has 12 bits. Find $R$.
+step: Timeout in counts: $(R + 1) = f_{\text{wd}} \times T_{\text{wd}} = 32{,}000 \times 0.100 = 3200$.
+step: $R = 3199$.
+step: Check the width: a 12-bit counter holds up to $2^{12} - 1 = 4095 \ge 3199$.
+step: Check the margin: a pass of 40 ms leaves $100 - 40 = 60\ \text{ms}$ of margin, so a normal pass does not trigger a reset, while a hang is detected within 100 ms.
+answer: $R = 3199$.
+
+@mistakes
+- Averaging only the active currents and ignoring sleep, or adding the sleep time to the period twice: the sleep phase is $T$ minus the active time.
+- Concluding that halving the clock halves the energy of a task: the power halves but the run time doubles at fixed voltage, so the energy is unchanged.
+- Kicking the watchdog from a periodic timer interrupt: the interrupt keeps running when the main loop hangs, so the watchdog never fires.
+- Taking a battery's nominal capacity as usable at any current and temperature.
+
+@practice num
+prompt: A device draws 10 mA for 5 ms once every second and 5 µA for the remaining time. What is its average current in microamperes, to one decimal place?
+answer: 55.0
+unit: µA
+tol: 0.1
+check: (10e-3 * 0.005 + 5e-6 * 0.995) * 1e6
+hint: Add the charge of each phase over one period and divide by the period.
+hint: Charge in the active phase: $10\ \text{mA} \times 5\ \text{ms} = 50\ \mu\text{C}$; the sleep phase lasts 0.995 s.
+solution: Active charge $50\ \mu\text{C}$ plus sleep charge $5\ \mu\text{A} \times 0.995\ \text{s} = 4.975\ \mu\text{C}$ gives $54.975\ \mu\text{C}$ per second, so $I_{\text{avg}} = 55.0\ \mu\text{A}$.
+
+@practice num
+prompt: A battery has 1000 mAh of usable capacity and the device's average current is 0.25 mA. How many days does the battery last, to one decimal place?
+answer: 166.7
+unit: days
+tol: 0.1
+check: 1000 / 0.25 / 24
+hint: Life in hours is capacity divided by average current.
+solution: $1000\ \text{mAh}/0.25\ \text{mA} = 4000\ \text{h}$, and $4000/24 = 166.7$ days.
+
+@practice num
+prompt: Using $P_{\text{dyn}} \propto V^2 f$ with constant $\alpha$ and $C$, a design lowers the supply from 3.3 V to 1.8 V and the clock from 48 MHz to 12 MHz. By what factor does the dynamic power change? Give the ratio (new over old) to four decimal places.
+answer: 0.0744
+tol: 0.0001
+check: (1.8 / 3.3) ** 2 * (12 / 48)
+hint: The ratio is $(V_2/V_1)^2 (f_2/f_1)$.
+solution: $(1.8/3.3)^2 = 0.2975$ and $12/48 = 0.25$, so the ratio is $0.0744$: the dynamic power falls to about 7.4 percent of its old value.
+
+@practice num
+prompt: A watchdog counts down from $R$ at 40 kHz with timeout $(R+1)/f_{\text{wd}}$. Find the reload value $R$ for a timeout of 250 ms.
+answer: 9999
+check: 40e3 * 0.250 - 1
+hint: The count of ticks is $f_{\text{wd}} T$.
+solution: $R + 1 = 40{,}000 \times 0.25 = 10{,}000$, so $R = 9999$ (which needs at least a 14-bit counter).
+
+@practice mc
+prompt: A firmware designer kicks the watchdog from a periodic timer interrupt so that "it is always kicked on time". What is wrong with this?
+choice*: The interrupt keeps running even if the main loop has hung, so the watchdog never detects the hang.
+choice: Watchdogs can only be kicked from the main loop's first instruction.
+choice: A timer interrupt cannot access the watchdog's registers.
+choice: It makes the watchdog's timeout shorter than its reload value.
+hint: Ask what the kick is supposed to prove.
+solution: The kick must show that the part of the system that matters is making progress. A timer interrupt runs regardless of a hung main loop, so the watchdog would never expire. Other code may access watchdog registers, and kicking does not change the timeout.
+
+@practice code
+prompt: Write `first_reset(kicks, timeout, end)` that simulates a watchdog. The watchdog starts at time 0, as if kicked at time 0, and resets the system when `timeout` time units have passed since the last kick. `kicks` is a list of kick times (numbers, in increasing order); `end` is the end of the observation. Ignore kicks later than `end`. If a kick arrives when the time since the previous kick (or since 0) is already at least `timeout`, the watchdog has already fired. Return the time of the first reset, or `None` if no reset occurs at or before `end`. For example, `first_reset([10, 20, 30], 15, 100)` returns `45`.
+starter:
+```python
+def first_reset(kicks, timeout, end):
+    pass
+```
+tests:
+```python
+assert first_reset([10, 20, 30], 15, 100) == 45
+assert first_reset([10, 20, 30], 15, 40) is None
+assert first_reset([0, 15], 15, 100) == 15
+assert first_reset([], 50, 100) == 50
+assert first_reset([], 50, 30) is None
+assert first_reset([60], 50, 200) == 50
+assert first_reset([10], 15, 25) == 25
+assert first_reset([5, 10, 15], 20, 12) is None
+```
+model:
+```python
+def first_reset(kicks, timeout, end):
+    """Time of the first watchdog reset, or None."""
+    last = 0
+    for k in kicks:
+        if k > end:
+            break
+        if k - last >= timeout:
+            return last + timeout
+        last = k
+    if last + timeout <= end:
+        return last + timeout
+    return None
+```
+hint: Track the time of the last kick, starting at 0, and compare each gap with the timeout.
+hint: After the last kick, the watchdog may still fire before `end`.
+solution: The loop checks each gap between consecutive kicks, with the start at time 0 counted as a kick. A reset happens at `last + timeout` for the first gap that reaches the timeout. After the loop the final stretch (last kick to `end`) must also be checked, which the test with `[10, 20, 30]` and `end = 40` and the test with an empty list exercise. A gap exactly equal to the timeout counts as a reset, as the test with `[0, 15]` shows.
+
+@quiz num
+prompt: A node draws 2 mA for 10 ms once every 100 s and sleeps at 20 µA for the rest of each period. What is its average current in microamperes, to one decimal place?
+answer: 20.2
+unit: µA
+tol: 0.1
+check: (2e-3 * 0.010 + 20e-6 * (100 - 0.010)) / 100 * 1e6
+hint: Charge per period divided by the period.
+solution: Active charge $2\ \text{mA} \times 10\ \text{ms} = 20\ \mu\text{C}$; sleep charge $20\ \mu\text{A} \times 99.99\ \text{s} = 1999.8\ \mu\text{C}$. The total is $2019.8\ \mu\text{C}$, so $I_{\text{avg}} = 20.2\ \mu\text{A}$: sleep dominates.
+
+@quiz ms
+prompt: Which statements about low-power design and watchdogs are correct? Select all that apply.
+choice*: At a fixed supply voltage, running a fixed number of cycles at half the clock frequency uses the same dynamic energy but takes twice as long.
+choice*: When a device sleeps almost all of the time, its sleep current largely determines its battery life.
+choice*: A watchdog timeout must be longer than the longest legitimate time between kicks.
+choice: Halving the supply voltage halves the dynamic power.
+choice: A watchdog that is kicked unconditionally in an interrupt detects a hung main loop.
+hint: Use $P \propto V^2 f$ and $E = P t$.
+solution: Energy $E = \alpha C V^2 N$ does not depend on the clock at fixed voltage; the average current is dominated by sleep when the duty cycle is small; the timeout must exceed the longest legitimate gap. Halving the voltage cuts dynamic power to a quarter, and an unconditional interrupt kick keeps the watchdog quiet even when the main loop is hung.
+
+@quiz self
+prompt: A data logger has three tasks in its main loop: read a sensor, write a record to storage and update a display. Design a watchdog strategy: how many watchdogs or kick points you would use, what condition must hold before the kick, how you choose the timeout, and what the firmware does after a watchdog reset. Discuss one trade-off.
+hint: Think about what evidence of health the kick should require from each task.
+hint: Give a rule for the timeout based on the worst-case loop time and recovery time.
+solution: A sound design uses one kick point in the main loop, reached only when each task has set a progress flag since the last kick (for example, each task increments or sets a flag when it completes); the kick then clears the flags. The timeout is the worst-case loop time (measured with margin, including a slow storage write) times a safety factor such as 2, limited by how long the device may be unresponsive. After a reset the firmware reads the reset-cause flag, records it (for example in retained memory or a log entry), and starts in a safe state (outputs off, peripherals reinitialized). Trade-off: a short timeout detects hangs quickly but risks resetting during a legitimately slow operation such as flash erase; a long timeout tolerates slow operations but leaves the device unresponsive longer. Splitting into a window or multiple checks improves coverage at the cost of complexity. Other designs (a separate external watchdog, per-task software watchdogs) are acceptable if they reason about these points.
+rubric: Places the kick where it proves the main work is progressing (conditioned on progress of all tasks), not in an interrupt.
+rubric: Chooses the timeout from the worst-case loop time and a margin, with a stated reason.
+rubric: Describes recovery after reset: reading the reset cause, logging and returning to a safe state.
+rubric: Names a trade-off (timeout length, coverage versus complexity) with reasoning on both sides.

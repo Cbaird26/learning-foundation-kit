@@ -1,0 +1,231 @@
+@lesson
+title: Stability of feedback amplifiers: phase margin and compensation
+summary: Find the crossover frequency, phase margin and gain margin of a feedback amplifier from its loop gain, and choose a dominant pole that makes it stable.
+objective: Define loop gain, crossover frequency, phase margin and gain margin, and compute them for a multipole amplifier.
+objective: Relate phase margin to closed-loop damping, peaking and step overshoot for a two-pole loop.
+objective: Explain why feedback amplifiers are least stable at the lowest closed-loop gain.
+objective: Design a dominant-pole compensation that gives a stated phase margin.
+reading: Fiore, Operational Amplifiers and Linear Integrated Circuits: Theory and Application. Look up the topics frequency response of op-amps, stability of feedback circuits, phase margin and frequency compensation.
+
+@article
+A follower built from a fast op-amp rings for several microseconds after a step, or oscillates outright, while the same op-amp wired for a gain of 100 behaves well. Nothing changed but the feedback fraction. The reason is in the loop: at high frequency the amplifier's phase shift can turn negative feedback into positive feedback.
+
+### Why feedback can oscillate
+
+The closed-loop gain is $A_f = A/(1 + T(s))$ with the loop gain $T(s) = A(s)\beta$. If at some frequency $T(j\omega) = -1$, the denominator is zero: the circuit sustains an output with no input. Negative feedback means the loop contributes a phase of $180^\circ$ at DC (the minus sign in $1 + T$); each pole of $A(s)$ then lags the signal by up to $90^\circ$ more, and at high frequency the total approaches $-180^\circ$ in $\angle T$, where the feedback turns positive. The circuit is stable if $|T| < 1$ at the frequency where $\angle T = -180^\circ$.
+
+### Phase margin and gain margin
+
+Take the loop gain
+$$T(j\omega) = \frac{\beta A_0}{\prod_{k}\big(1 + j f/f_{pk}\big)},$$
+with poles at the frequencies $f_{pk}$ and a constant $\beta$. Its phase is $-\sum_k \arctan(f/f_{pk})$, which only decreases. Two margins measure how far the circuit is from instability:
+
+- **Crossover frequency** $f_c$: where $|T| = 1$ (0 dB). The **phase margin** is $\text{PM} = 180^\circ + \angle T(jf_c)$. A positive margin is stable; more is safer.
+- **Gain margin**: at the frequency $f_{180}$ where $\angle T = -180^\circ$, $\text{GM} = -20\log_{10}|T(jf_{180})|$ in dB. A positive GM is stable.
+
+A one-pole (integrator-like) loop has PM $= 90^\circ$. Two poles can never reach $-180^\circ$ at a finite frequency, so a two-pole loop always has a positive PM; a third pole is what makes oscillation possible.
+
+### A worked model
+
+An op-amp model has $A_0 = 10^{5}$, poles at 20 Hz and 5 MHz (so $f_t = A_0 \times 20\ \text{Hz} = 2\ \text{MHz}$). The amplifier is wired as noninverting:
+
+```text
+V1  1  0  signal source (+ at node 1)
+U1  op-amp: + input node 1, − input node 2, output node 3, A(s) as above
+R1  2  0  1 kΩ
+R2  3  2  value sets beta = R1 / (R1 + R2)
+```
+
+With $R_2 = 9\ \text{k}\Omega$, $\beta = 0.1$: the crossover is near $f_t\beta = 200\ \text{kHz}$, far below the 5 MHz pole, and PM $\approx 87.7^\circ$. As a follower ($R_2 = 0$, $\beta = 1$) the crossover moves up to about 1.87 MHz, close to the second pole, and PM falls to $69.5^\circ$. Feedback is least stable at the lowest closed-loop gain, since $\beta$ is largest, the loop gain highest and the crossover nearest the extra poles. This is why datasheets state the minimum gain for which an op-amp is stable.
+
+### Phase margin and the closed-loop response
+
+Model the loop as an integrator and one extra pole: $T(s) = \omega_u/\big(s(1 + s/\omega_2)\big)$, with $\omega_u$ the unity-gain frequency of the integrator part. With unity feedback, the closed loop is $\dfrac{\omega_u\omega_2}{s^2 + \omega_2 s + \omega_u\omega_2}$, a second-order response with $\omega_n = \sqrt{\omega_u\omega_2}$ and $Q = \sqrt{\omega_u/\omega_2}$. The crossover obeys $x^2(1 + x^2) = (\omega_u/\omega_2)^2$ with $x = \omega_c/\omega_2$, and $\text{PM} = 90^\circ - \arctan x$. The step overshoot is $\exp(-\pi\zeta/\sqrt{1 - \zeta^2})$ with $\zeta = 1/(2Q)$. Solving and simulating these equations gives:
+
+| $\omega_u/\omega_2$ | PM | $Q$ | step overshoot |
+|---|---|---|---|
+| 0.1 | $84.3^\circ$ | 0.316 | 0 |
+| 0.25 | $76.3^\circ$ | 0.500 | 0 |
+| 0.5 | $65.5^\circ$ | 0.707 | 4.3 percent |
+| 1 | $51.8^\circ$ | 1.000 | 16.3 percent |
+| 2 | $38.7^\circ$ | 1.414 | 30.5 percent |
+
+A PM of about $65^\circ$ gives a maximally flat closed-loop magnitude ($Q = 0.707$), and designers commonly aim for 45 to 60 degrees or more. Margins below about $45^\circ$ mean visible ringing, and the figures above hold for this two-pole model only.
+
+### Dominant-pole compensation
+
+To stabilize an amplifier for any $\beta$ down to 1, **dominant-pole compensation** adds a pole at a low frequency so that $f_t$ falls below the second pole. Inside real op-amps this is a small capacitor across a gain stage, whose effect is multiplied by the Miller effect (Miller, 1920). The price is bandwidth: lowering $f_t$ lowers every closed-loop bandwidth, as in the last lesson.
+
+### Computing margins
+
+```python
+import math
+
+
+def phase_margin(a0, poles_hz, beta):
+    """Crossover frequency (Hz) and phase margin (degrees) of the loop."""
+    def loop(f):
+        t = beta * a0
+        for p in poles_hz:
+            t = t / (1 + 1j * f / p)
+        return t
+
+    lo, hi = 1e-3, 1e12                 # |T| > 1 at lo, < 1 at hi
+    for _ in range(200):
+        mid = math.sqrt(lo * hi)        # bisect on a log scale
+        if abs(loop(mid)) > 1:
+            lo = mid
+        else:
+            hi = mid
+    t = loop(lo)
+    return lo, 180 + math.degrees(math.atan2(t.imag, t.real))
+
+
+for beta in (1.0, 0.1):
+    fc, pm = phase_margin(1e5, [20, 5e6], beta)
+    print(round(fc / 1e3, 1), round(pm, 1))
+```
+
+This prints `1872.9 69.5` and `199.8 87.7`. Bisection works because $|T|$ falls monotonically with frequency for these real poles.
+
+@example
+title: Phase margin at two feedback fractions
+problem: An op-amp has $A_0 = 2\times10^{5}$ with poles at 100 Hz and 1.5 MHz, so $f_t = 20\ \text{MHz}$. Find the phase margin when it is used with $\beta = 0.01$ (gain 100) and as a follower ($\beta = 1$).
+step: With $\beta = 0.01$, $|T|$ falls from 2000 at DC with a slope of -20 dB per decade above 100 Hz, so the crossover is near $f_t\beta = 200\ \text{kHz}$ (numerically 198 kHz), well below the second pole.
+step: At 198 kHz the phase of $T$ is $-\arctan(198\text{k}/100) - \arctan(198/1500) = -89.97^\circ - 7.52^\circ \approx -97.5^\circ$, so $\text{PM} = 180^\circ - 97.5^\circ \approx 82.5^\circ$.
+step: As a follower the crossover rises to about 5.4 MHz (numerically 5.38 MHz), beyond the 1.5 MHz pole, where the phase is $-90^\circ - \arctan(5.38/1.5) = -90^\circ - 74.4^\circ = -164.4^\circ$, so $\text{PM} \approx 15.6^\circ$.
+step: Interpretation: stable in both cases, but the follower, with $15.6^\circ$, rings heavily (a two-pole loop with this margin has $Q$ above 3). The same op-amp is fine at a gain of 100 and unsuitable at gain 1 without compensation.
+answer: $\text{PM} \approx 82.5^\circ$ at gain 100 and $\approx 15.6^\circ$ as a follower.
+
+@example
+title: Choosing a dominant pole for a follower
+problem: Compensate the amplifier of the previous example (the second pole is at 1.5 MHz, $A_0 = 2\times10^{5}$) by moving the dominant pole from 100 Hz to a lower frequency $f_d$ so that the follower has a phase margin of $60^\circ$. Find $f_d$.
+step: For $\beta = 1$ and a crossover far above $f_d$, $\text{PM} \approx 90^\circ - \arctan(f_c/1.5\ \text{MHz})$. Setting it to $60^\circ$ gives $f_c = (1.5\ \text{MHz})\tan 30^\circ = 866\ \text{kHz}$.
+step: At the crossover $|T| = 1$ means $A_0 f_d/(f_c\sqrt{1 + (f_c/f_{p2})^2}) \approx 1$ (the dominant-pole magnitude is $A_0 f_d/f_c$ above $f_d$), so $f_d = f_c\sqrt{1 + \tan^2 30^\circ}/A_0 = (866\ \text{kHz})(1.1547)/(2\times10^{5}) \approx 5.0\ \text{Hz}$.
+step: Check numerically with poles at 5 Hz and 1.5 MHz: the crossover is 866 kHz and the phase margin is $60.0^\circ$.
+step: The cost: $f_t = (2\times10^{5})(5\ \text{Hz}) = 1\ \text{MHz}$, instead of 20 MHz, so every closed-loop bandwidth drops by a factor of 20.
+answer: $f_d \approx 5.0\ \text{Hz}$, giving $f_t = 1\ \text{MHz}$ and $\text{PM} = 60^\circ$ for the follower.
+
+@mistakes
+- Measuring the phase margin where the phase is $-180^\circ$: PM is read at the crossover ($|T| = 1$); the gain margin is read at $-180^\circ$.
+- Writing $\text{PM} = \angle T(jf_c)$ with the wrong sign: $\angle T$ is negative, and $\text{PM} = 180^\circ + \angle T(jf_c)$.
+- Testing stability only at the intended gain: the follower ($\beta = 1$) has the smallest margin, so check the lowest gain you will use.
+- Treating the open-loop poles as the closed-loop bandwidth: crossover is set by $\beta A_0 f_{p1}$ and the closed-loop poles move with $\beta$.
+
+@practice num
+prompt: A feedback amplifier has two poles in its loop gain. At the crossover frequency of 600 kHz, the dominant pole is far below, and the second pole is at 1.2 MHz. Taking the dominant pole's phase as exactly $-90^\circ$, find the phase margin in degrees to one decimal place.
+answer: 63.4
+unit: °
+tol: 0.1
+check: 90 - math.degrees(math.atan(600 / 1200))
+hint: PM = $180^\circ$ plus the (negative) phase of $T$ at the crossover.
+hint: The second pole contributes $-\arctan(f_c/f_{p2})$.
+solution: $\angle T = -90^\circ - \arctan(0.5) = -90^\circ - 26.57^\circ = -116.57^\circ$, so $\text{PM} = 180^\circ - 116.57^\circ = 63.4^\circ$.
+
+@practice num
+prompt: At the frequency where the loop gain's phase reaches $-180^\circ$, the loop gain has magnitude $|T| = 0.2$. Find the gain margin in decibels to two decimal places.
+answer: 13.98
+unit: dB
+tol: 0.01
+check: 20 * log10(1 / 0.2)
+hint: Gain margin is how many decibels $|T|$ must rise to reach 1.
+hint: $\text{GM} = -20\log_{10}|T|$.
+solution: $\text{GM} = -20\log_{10}(0.2) = 13.98\ \text{dB}$. The loop is stable, and a gain increase by a factor of 5 would bring it to the edge.
+
+@practice num
+prompt: An op-amp with a gain-bandwidth product of 10 MHz is used with a feedback fraction $\beta = 1/50$ (noninverting gain 50). Using the single-pole approximation, estimate the crossover frequency of the loop gain in kilohertz.
+answer: 200
+unit: kHz
+tol: 1
+check: 10e6 / 50 / 1e3
+hint: The loop gain is $\beta A(s)$ and $|A| \approx f_t/f$ above the dominant pole.
+hint: Set $\beta f_t/f_c = 1$.
+solution: With $|A| \approx f_t/f$, $|T| = \beta f_t/f = 1$ at $f_c = \beta f_t = 10\ \text{MHz}/50 = 200\ \text{kHz}$.
+
+@practice code
+prompt: Write `gain_margin_db(a0, poles_hz, beta)` for a loop gain $T(jf) = \beta a_0/\prod_k(1 + jf/f_{pk})$ with at least three real poles (`poles_hz` is a list in hertz). Find the frequency where the phase of $T$ is $-180^\circ$, using the phase $-\sum_k \arctan(f/f_{pk})$ (which decreases steadily with `f`), by bisection on a logarithmic frequency scale between 0.001 Hz and 1e13 Hz with 300 iterations. Return a tuple `(f180_hz, gm_db)` where `gm_db` is $-20\log_{10}|T|$ at that frequency (negative when the loop is unstable). Use only `math` and Python's complex numbers. For example, `gain_margin_db(1e5, [100, 1e6, 1e7], 0.01)` returns about `(3162452, 40.83)`.
+starter:
+```python
+import math
+
+
+def gain_margin_db(a0, poles_hz, beta):
+    pass
+```
+tests:
+```python
+import math
+
+f, gm = gain_margin_db(1e5, [100, 1e6, 1e7], 0.01)
+assert abs(f - 3162451.58) < 5
+assert abs(gm - 40.8288) < 1e-3
+f, gm = gain_margin_db(1e5, [100, 1e6, 1e7], 0.1)
+assert abs(gm - 20.8288) < 1e-3
+f, gm = gain_margin_db(2e3, [1e3, 1e4, 1e5], 1.0)
+assert abs(f - 33316.66) < 1
+assert abs(gm - (-24.2785)) < 1e-3
+```
+model:
+```python
+import math
+
+
+def gain_margin_db(a0, poles_hz, beta):
+    """Frequency of -180 degree phase and the gain margin in dB."""
+    def phase_deg(f):
+        return -sum(math.degrees(math.atan(f / p)) for p in poles_hz)
+
+    lo, hi = 1e-3, 1e13
+    for _ in range(300):
+        mid = math.sqrt(lo * hi)
+        if phase_deg(mid) > -180:
+            lo = mid
+        else:
+            hi = mid
+    t = beta * a0
+    for p in poles_hz:
+        t = t / (1 + 1j * lo / p)
+    return lo, -20 * math.log10(abs(t))
+```
+hint: While the phase is above $-180^\circ$ the frequency is too low; move the lower bound up.
+hint: At the found frequency evaluate $|T|$ from the product of the pole factors, then convert with $-20\log_{10}$.
+solution: Because each $\arctan(f/f_p)$ increases with frequency, the phase is monotonic and bisection finds its $-180^\circ$ crossing. The gain margin is the amount the loop gain could rise before $|T| = 1$ there; a negative result means $|T| > 1$ at $-180^\circ$, so the loop oscillates. The tests catch a wrong sign on the margin, using $10\log_{10}$, and measuring the margin at the unity-gain frequency instead.
+
+@practice mc
+prompt: A unity-gain follower made with an op-amp has too little phase margin and rings. Which change increases its phase margin, under the dominant-pole model?
+choice*: Lower the frequency of the dominant pole so the loop's crossover falls well below the second pole.
+choice: Raise the open-loop DC gain $A_0$ with the poles unchanged, so the loop gain is larger at every frequency.
+choice: Reduce the feedback fraction $\beta$ to a value above 1 with a gain stage in the feedback path.
+choice: Move the second pole to a lower frequency so it is closer to the crossover.
+hint: A larger loop gain raises the crossover frequency; what happens to the phase there?
+solution: Lowering the dominant pole lowers $f_t$ and the crossover, where the second pole's phase lag is smaller. Raising $A_0$ with the poles fixed raises the loop gain, so the crossover moves toward the second pole and the margin shrinks. Moving the second pole down also reduces the margin.
+
+@quiz num
+prompt: A loop gain $T(s) = \omega_u/\big(s(1 + s/\omega_2)\big)$ is closed with unity feedback and has $\omega_u/\omega_2 = 0.8$, so the closed loop is second order with $Q = \sqrt{\omega_u/\omega_2}$. Find the percent overshoot of its step response, using $\zeta = 1/(2Q)$ and overshoot $= \exp(-\pi\zeta/\sqrt{1 - \zeta^2})$. Give the percentage to one decimal place.
+answer: 12.0
+unit: %
+tol: 0.1
+check: 100 * exp(-pi * (1 / (2 * sqrt(0.8))) / sqrt(1 - (1 / (2 * sqrt(0.8))) ** 2))
+hint: Find $Q$ first, then $\zeta$.
+hint: $Q = \sqrt{0.8} = 0.894$, so $\zeta = 0.559$.
+solution: $Q = 0.894$, $\zeta = 1/(2Q) = 0.559$, and the overshoot is $\exp(-\pi \cdot 0.559/\sqrt{1 - 0.3125}) = \exp(-2.118) = 0.120$, or 12.0 percent. The corresponding phase margin is about $56.3^\circ$.
+
+@quiz ms
+prompt: Which statements about phase margin and gain margin are correct? Select all that apply.
+choice*: The phase margin is read at the frequency where $|T| = 1$.
+choice*: A loop with a single pole has a phase margin of $90^\circ$.
+choice*: Lowering the phase margin increases peaking and overshoot in the closed-loop response.
+choice: The phase margin is read at the frequency where $\angle T = -180^\circ$.
+choice: A loop with two poles can become unstable if the gain is raised enough.
+hint: Margins are read at two different frequencies.
+solution: PM is read at the crossover $|T| = 1$; GM is read where $\angle T = -180^\circ$. A single pole gives a phase of $-90^\circ$ at crossover, so PM $= 90^\circ$. Smaller PM means a higher closed-loop $Q$. Two real poles give a phase that approaches but never reaches $-180^\circ$, so raising the gain only raises the crossover and the PM stays positive.
+
+@quiz self
+prompt: A follower uses an op-amp with $A_0 = 5\times10^{4}$ and a second pole at 2 MHz. Design a dominant pole $f_d$ that gives a phase margin of $60^\circ$ for the follower, state the resulting unity-gain bandwidth, and check your answer with the phase and magnitude at the crossover.
+hint: For $\beta = 1$, $\text{PM} \approx 90^\circ - \arctan(f_c/f_{p2})$ when $f_d \ll f_c$.
+hint: Use $|T(jf_c)| = 1$ to find $f_d$, with magnitude $A_0 f_d/(f_c\sqrt{1 + (f_c/f_{p2})^2})$.
+solution: Require $90^\circ - \arctan(f_c/2\ \text{MHz}) = 60^\circ$, so $f_c = (2\ \text{MHz})\tan 30^\circ = 1.155\ \text{MHz}$. Setting $|T| = 1$: $f_d = f_c\sqrt{1 + \tan^2 30^\circ}/A_0 = (1.155\ \text{MHz})(1.1547)/(5\times10^{4}) \approx 26.7\ \text{Hz}$. The unity-gain bandwidth is then $A_0 f_d \approx 1.33\ \text{MHz}$ (the magnitude of $T$ at the crossover includes the second pole, so the bandwidth lies a little above the crossover). Check: at 1.155 MHz the phase is $-90^\circ - 30^\circ - 0.0^\circ$ (the dominant pole contributes just under $-90^\circ$), so the margin is $60^\circ$ to within a fraction of a degree, and the magnitude is $(5\times10^{4})(26.7)/(1.155\times10^{6})/1.1547 = 1.00$.
+rubric: Uses the second pole's phase to find the crossover frequency for a $60^\circ$ margin.
+rubric: Uses $|T| = 1$ at that frequency, including the second pole's magnitude, to find $f_d$.
+rubric: States $f_t = A_0 f_d$ and that it is lower than the uncompensated value.
+rubric: Checks the phase and magnitude at the crossover.

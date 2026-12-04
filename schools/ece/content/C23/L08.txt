@@ -1,0 +1,234 @@
+@lesson
+title: Frequency response: Bode plots and stability margins
+summary: Sketch and compute Bode plots of loop transfer functions, define gain and phase margins, and compute them by sweeping the loop's frequency response in Python.
+objective: Compute the gain in decibels and the phase of a loop transfer function at a given frequency.
+objective: Sketch Bode magnitude asymptotes for a loop with integrators, real poles and zeros.
+objective: Define and compute the gain margin and phase margin and relate the phase margin to damping.
+objective: Find margins numerically by sweeping $L(j\omega)$ in plain Python and state the assumptions that make margins meaningful.
+reading: Feedback Systems (Åström and Murray), the chapter on frequency domain analysis and the part of frequency domain design on stability margins.
+
+@article
+A real plant is never exactly the model you designed with: gains drift, delays creep in. How far can the loop gain or phase be off before the closed loop oscillates? The **stability margins** answer this from the loop's frequency response, and they are what a design review actually asks for.
+
+### The loop frequency response
+
+Put $s = j\omega$ in the loop transfer function $L(s)$ ($\omega$ in rad/s). Then $L(j\omega)$ is a complex number whose magnitude is the gain and whose angle is the phase. A **Bode plot** draws $20\log_{10}|L(j\omega)|$ in decibels and $\angle L(j\omega)$ in degrees against $\omega$ on a logarithmic axis. Write $L$ in time-constant form, as a gain times factors $s$, $(s/\omega_k + 1)$:
+
+| factor | magnitude slope | phase |
+|---|---|---|
+| $K$ | flat at $20\log_{10}K$ | $0^\circ$ |
+| $1/s$ (integrator) | $-20$ dB/decade, through $0$ dB at $\omega = 1$ | $-90^\circ$ |
+| $1/(s/\omega_k + 1)$ | $0$ below $\omega_k$, $-20$ dB/decade above (the **asymptotes**) | $0^\circ \to -90^\circ$, $-45^\circ$ at $\omega_k$ |
+| $(s/\omega_k + 1)$ | $0$ below, $+20$ dB/decade above | $0^\circ \to +90^\circ$ |
+
+Magnitudes in decibels add and phases add over the factors. The asymptote is off by $3.01\ \text{dB}$ at a corner. For example, $L(s) = \dfrac{40}{s(s+2)(s+10)} = \dfrac{2}{s\,(s/2 + 1)(s/10 + 1)}$ has a $-20$ dB/decade slope starting at $6.02\ \text{dB}$ at $\omega = 1\ \text{rad/s}$, a slope of $-40$ dB/decade above the corner $2\ \text{rad/s}$ and $-60$ dB/decade above $10\ \text{rad/s}$. These rules assume a **minimum-phase** transfer function (no right-half-plane poles or zeros), for which the phase is determined by the magnitude slope.
+
+| $\omega$ (rad/s) | 0.5 | 1 | 1.56 | 3 | 4.47 | 10 |
+|---|---|---|---|---|---|---|
+| $20\log_{10}\lvert L\rvert$ (dB) | 11.77 | 5.01 | $-0.01$ | $-9.01$ | $-15.55$ | $-31.14$ |
+| $\angle L$ (degrees) | $-106.9$ | $-122.3$ | $-136.8$ | $-163.0$ | $-180.0$ | $-213.7$ |
+
+### Margins
+
+The **gain crossover frequency** $\omega_{gc}$ is where $|L(j\omega)| = 1$ (0 dB); the **phase margin** is
+$$\text{PM} = 180^\circ + \angle L(j\omega_{gc}),$$
+the extra phase lag the loop could tolerate before the phase reaches $-180^\circ$ at the gain crossover. The **phase crossover frequency** $\omega_{180}$ is where $\angle L = -180^\circ$; the **gain margin** is $\text{GM} = 1/|L(j\omega_{180})|$, or $-20\log_{10}|L(j\omega_{180})|$ in decibels: the factor by which the gain could rise before the loop oscillates. Gain margin and phase margin are different quantities: one is a factor on the magnitude at $\omega_{180}$, the other an angle at $\omega_{gc}$. A pure time delay $T_d$ adds $-\omega T_d$ radians of phase without changing the magnitude, so the loop tolerates an extra delay of $\text{PM}(\text{rad})/\omega_{gc}$, the **delay margin**.
+
+For the example, $\omega_{gc} = 1.56\ \text{rad/s}$ and $\text{PM} = 43.2^\circ$; $\omega_{180} = \sqrt{20} = 4.47\ \text{rad/s}$ (from $s^3 + 12s^2 + 20s + K$ and Routh: marginal at $K = 240$), so $\text{GM} = 240/40 = 6$, which is $15.6\ \text{dB}$. The delay margin is $0.754/1.56 = 0.48\ \text{s}$.
+
+**Assumptions.** Margins are meaningful when $L$ is open-loop stable and $|L|$ crosses 1 only once; then the closed loop is stable exactly when both margins are positive (lesson 9 gives the general rule). For a second-order loop $L = \omega_n^2/(s(s + 2\zeta\omega_n))$, $\text{PM} = \arctan\dfrac{2\zeta}{\sqrt{\sqrt{1 + 4\zeta^4} - 2\zeta^2}}$, which is close to $100\zeta$ degrees for $\zeta \le 0.6$ (an approximation). A phase margin of $30^\circ$ to $60^\circ$ and a gain margin above 6 dB are common design targets, but acceptable values depend on the application.
+
+### Computing the margin by sweeping
+
+The function below sweeps $L(j\omega)$ on a logarithmic grid, finds where the gain falls through 1 by interpolating the decibel gain, and returns $\omega_{gc}$ and the phase margin. If the phase from `atan2` is positive, it is really below $-180^\circ$, so $360^\circ$ is subtracted.
+
+```python
+import math
+
+
+def phase_margin(L, w_lo, w_hi, n=4000):
+    """Gain-crossover frequency (rad/s) and phase margin (degrees).
+
+    L(w) returns the complex loop frequency response at w rad/s.
+    """
+    ws = [w_lo * (w_hi / w_lo) ** (k / (n - 1)) for k in range(n)]
+    gains = [20 * math.log10(abs(L(w))) for w in ws]
+    for k in range(n - 1):
+        if gains[k] > 0 >= gains[k + 1]:
+            frac = gains[k] / (gains[k] - gains[k + 1])
+            wc = ws[k] * (ws[k + 1] / ws[k]) ** frac
+            z = L(wc)
+            phase = math.degrees(math.atan2(z.imag, z.real))
+            if phase > 0:
+                phase -= 360.0
+            return wc, 180.0 + phase
+    return None
+
+
+def loop(w):
+    s = 1j * w
+    return 40 / (s * (s + 2) * (s + 10))
+
+
+wc, pm = phase_margin(loop, 0.01, 1000)
+print(round(wc, 3), round(pm, 1))
+```
+
+It prints `1.559 43.2`, in agreement with the table. MATLAB's `margin` and SciPy-based tools do the same thing with more care.
+
+### Where you meet this
+
+A control design review asks for the phase and gain margins and the delay margin; the PE Electronics, Controls and Communications exam and the FE exam ask you to read them from a Bode plot or compute them for a given $L$.
+
+@example
+title: Margins of a loop with poor damping
+problem: A unity-feedback loop has $L(s) = \dfrac{20}{s(s+1)(s+5)}$. Find the gain margin and the phase margin, and say whether the design is acceptable by a $30^\circ$ and $6\ \text{dB}$ rule of thumb.
+step: Model: $L$ is minimum phase and open-loop stable apart from the integrator at the origin, so margins apply. The characteristic polynomial is $s^3 + 6s^2 + 5s + 20$.
+step: Phase crossover: with $s = j\omega$, $\angle L = -90^\circ - \arctan\omega - \arctan(\omega/5) = -180^\circ$ at $\omega = \sqrt5 = 2.236\ \text{rad/s}$ (also the root of the Routh auxiliary polynomial $6s^2 + 30$ at $K = 30$).
+step: Gain margin: $|L(j\sqrt5)| = \dfrac{20}{\omega\sqrt{\omega^2+1}\sqrt{\omega^2+25}} = \dfrac{20}{2.236 \times 2.449 \times 5.477} = 0.667$, so $\text{GM} = 1.5$, or $20\log_{10}1.5 = 3.52\ \text{dB}$.
+step: Gain crossover and phase margin: a sweep of $|L(j\omega)| = 1$ gives $\omega_{gc} = 1.81\ \text{rad/s}$, where $\angle L = -171.1^\circ$, so $\text{PM} = 8.9^\circ$.
+step: Check: the closed loop is stable (both margins positive; the roots of $s^3 + 6s^2 + 5s + 20$ are $-5.74$ and $-0.13 \pm j1.86$), but the margins are far below the usual targets, so the step response rings for a long time.
+answer: $\text{GM} = 3.52\ \text{dB}$ at $2.24\ \text{rad/s}$ and $\text{PM} = 8.9^\circ$ at $1.81\ \text{rad/s}$: stable but not acceptable by the rule of thumb.
+
+@example
+title: Phase margin and damping of a second-order loop
+problem: A unity-feedback loop has $L(s) = \dfrac{100}{s(s+8)}$. Find $\omega_{gc}$ and the phase margin, compare with the damping ratio of the closed loop, and estimate the overshoot.
+step: The closed loop is $100/(s^2 + 8s + 100)$, so $\omega_n = 10\ \text{rad/s}$ and $\zeta = 8/(2 \times 10) = 0.4$.
+step: Gain crossover: $|L(j\omega)| = 1$ means $\omega^2(\omega^2 + 64) = 10^4$, so $\omega^2 = (-64 + \sqrt{4096 + 40000})/2 = 73.0$ and $\omega_{gc} = 8.54\ \text{rad/s}$.
+step: Phase margin: $\text{PM} = 90^\circ - \arctan(8.54/8) = 90^\circ - 46.9^\circ = 43.1^\circ$.
+step: Check with the formula: $\arctan\dfrac{0.8}{\sqrt{\sqrt{1.1024} - 0.32}} = \arctan\dfrac{0.8}{0.8544} = 43.1^\circ$; the rule of thumb $100\zeta = 40^\circ$ is within about 3 degrees.
+step: Overshoot of this second-order closed loop (lesson 3, exact): $100e^{-0.4\pi/\sqrt{0.84}} = 25.4$ percent.
+answer: $\omega_{gc} = 8.54\ \text{rad/s}$ and $\text{PM} = 43.1^\circ$ for a closed-loop $\zeta = 0.4$ and about $25.4$ percent overshoot.
+
+@mistakes
+- Using $20\log_{10}$ on a power ratio, or $10\log_{10}$ on the magnitude of $L$: the loop gain is a voltage-like ratio, so use $20\log_{10}|L|$.
+- Confusing gain margin with phase margin: the gain margin is read at the phase crossover and the phase margin at the gain crossover.
+- Using the frequency in hertz in $s = j\omega$: $\omega = 2\pi f$ in rad/s.
+- Trusting margins when $L$ has right-half-plane poles or $|L|$ crosses 1 several times: use the Nyquist criterion of lesson 9 instead.
+
+@practice num
+prompt: The plant $G(s) = \dfrac{50}{s + 10}$ is driven by a sinusoid at $\omega = 100\ \text{rad/s}$. What is the gain $20\log_{10}|G(j\omega)|$ in decibels? Give two decimal places.
+answer: -6.06
+unit: dB
+tol: 0.01
+check: 20 * log10(abs(50 / (1j * 100 + 10)))
+hint: $|G(j\omega)| = 50/\sqrt{\omega^2 + 10^2}$.
+hint: $\sqrt{100^2 + 10^2} = 100.5$, so $|G| \approx 0.4975$.
+solution: $|G(j100)| = 50/\sqrt{10100} = 0.4975$, and $20\log_{10}(0.4975) = -6.06\ \text{dB}$ (the corner is at $10\ \text{rad/s}$, a decade lower, so the gain is about $-20\log_{10}(100/50)$).
+
+@practice num
+prompt: A loop has $L(s) = \dfrac{10}{s(0.2s + 1)}$. Find its phase $\angle L(j\omega)$ in degrees at $\omega = 10\ \text{rad/s}$, between $-180^\circ$ and $180^\circ$ (one decimal place).
+answer: -153.4
+unit: °
+tol: 0.1
+check: math.degrees(math.atan2((10 / (1j * 10 * (0.2j * 10 + 1))).imag, (10 / (1j * 10 * (0.2j * 10 + 1))).real))
+hint: The phase is $-90^\circ - \arctan(0.2\omega)$.
+hint: $0.2\omega = 2$ and $\arctan 2 = 63.4^\circ$.
+solution: $\angle L = -90^\circ - \arctan(2) = -90^\circ - 63.4^\circ = -153.4^\circ$. The integrator contributes $-90^\circ$ and the lag factor $-63.4^\circ$; the phase margin would be $26.6^\circ$ if this were the gain crossover.
+
+@practice num
+prompt: A PI controller $C(s) = 2\left(1 + \dfrac{1}{0.8s}\right)$ controls the plant $G(s) = \dfrac{5}{(s+1)(s+5)}$ in a unity-feedback loop, so $L = CG$. Find the phase margin in degrees to one decimal place. (The gain crosses $1$ once, between $0.5$ and $50\ \text{rad/s}$.)
+answer: 63.0
+unit: °
+tol: 0.5
+check: (lambda L, wc: 180 + math.degrees(math.atan2(L(wc).imag, L(wc).real)))(lambda w: 2 * (1 + 1 / (0.8j * w)) * 5 / ((1j * w + 1) * (1j * w + 5)), root(lambda w: abs(2 * (1 + 1 / (0.8j * w)) * 5 / ((1j * w + 1) * (1j * w + 5))) - 1, 0.5, 50))
+hint: Find $\omega_{gc}$ by solving $|L(j\omega)| = 1$ numerically (a sweep or bisection), then evaluate $\angle L(j\omega_{gc})$.
+hint: The phase of $L$ is $-\arctan(1/(0.8\omega)) - \arctan\omega - \arctan(\omega/5)$.
+solution: The sweep gives $\omega_{gc} \approx 1.97\ \text{rad/s}$. There $\angle L = -\arctan\dfrac{1}{1.573} - \arctan(1.966) - \arctan(0.393) = -32.4^\circ - 63.0^\circ - 21.5^\circ \approx -117^\circ$, so $\text{PM} \approx 180^\circ - 117^\circ = 63.0^\circ$. The integral term costs about $32^\circ$ of phase at this frequency.
+
+@practice mc
+prompt: A loop is minimum phase and open-loop stable. Its phase is $-180^\circ$ at $8\ \text{rad/s}$, where $|L| = 0.25$, and $|L| = 1$ at $2\ \text{rad/s}$, where the phase is $-130^\circ$. Which statement is correct?
+choice*: The gain margin is about $12\ \text{dB}$ and the phase margin is $50^\circ$, so the closed loop is stable.
+choice: The gain margin is $50^\circ$ and the phase margin is about $12\ \text{dB}$.
+choice: The phase margin is $130^\circ$, because the phase at the gain crossover is $-130^\circ$.
+choice: The gain margin is $-12\ \text{dB}$, so the closed loop is unstable.
+hint: The gain margin is read where the phase is $-180^\circ$; the phase margin is $180^\circ$ plus the phase where $|L| = 1$.
+solution: At the phase crossover $|L| = 0.25$, so $\text{GM} = 1/0.25 = 4$, that is $20\log_{10}4 = 12.0\ \text{dB}$. At the gain crossover $\text{PM} = 180^\circ - 130^\circ = 50^\circ$. Both are positive for a minimum-phase, open-loop-stable loop, so the closed loop is stable. A gain margin is a ratio (in dB), never an angle.
+
+@practice code
+prompt: Write `gain_margin_db(L, w_lo, w_hi, n)` that finds the gain margin in decibels of a loop whose frequency response is `L(w)` (a function returning a complex number for `w` in rad/s). Use a log-spaced grid of `n` points from `w_lo` to `w_hi` (`ws[k] = w_lo * (w_hi / w_lo) ** (k / (n - 1))`). Scan consecutive pairs of grid frequencies `a, b` and find the first pair where the imaginary part of `L` changes sign (`L(a).imag * L(b).imag < 0`, or `L(b).imag == 0`). Estimate the crossing by linear interpolation of the imaginary part, `wx = a + (b - a) * abs(ya) / (abs(ya) + abs(yb))`, evaluate `z = L(wx)`, and accept it only if `z.real < 0` (a crossing of the negative real axis); then return `-20 * log10(abs(z))`. Skip crossings with `z.real >= 0` and continue. If none is found, return `None`. For example, for `L(w) = 40 / (jw (jw + 2)(jw + 10))` on `0.01..1000` with `n = 2000` the result is about `15.56`.
+starter:
+```python
+import math
+
+
+def gain_margin_db(L, w_lo, w_hi, n):
+    pass
+```
+tests:
+```python
+import math
+
+
+def L1(w):
+    s = 1j * w
+    return 40 / (s * (s + 2) * (s + 10))
+
+
+def L2(w):
+    s = 1j * w
+    return 60 / (s * (s + 4) * (s + 6))
+
+
+def L3(w):
+    return 10 / (1j * w + 1) ** 2
+
+
+def L4(w):
+    return (3 + w) * complex(math.cos(w), math.sin(w))
+
+
+assert abs(gain_margin_db(L1, 0.01, 1000, 2000) - 15.5638) < 0.01
+assert abs(gain_margin_db(L2, 0.01, 1000, 2000) - 12.0418) < 0.01
+assert gain_margin_db(L3, 0.01, 1000, 2000) is None
+assert abs(gain_margin_db(L4, 0.5, 10, 2000) - (-15.7656)) < 0.01
+assert abs(gain_margin_db(L4, 4, 10, 2000) - (-21.8858)) < 0.01
+```
+model:
+```python
+import math
+
+
+def gain_margin_db(L, w_lo, w_hi, n):
+    """Gain margin (dB) from the first negative-real-axis crossing."""
+    ws = [w_lo * (w_hi / w_lo) ** (k / (n - 1)) for k in range(n)]
+    for a, b in zip(ws, ws[1:]):
+        ya, yb = L(a).imag, L(b).imag
+        if ya * yb < 0 or yb == 0:
+            wx = a + (b - a) * abs(ya) / (abs(ya) + abs(yb))
+            z = L(wx)
+            if z.real < 0:
+                return -20 * math.log10(abs(z))
+    return None
+```
+hint: A phase of $-180^\circ$ means the imaginary part of $L(j\omega)$ is zero with a negative real part.
+hint: Scan adjacent grid points for a sign change of the imaginary part, then interpolate and check the real part's sign.
+solution: The phase crossover is where $L(j\omega)$ meets the negative real axis, so the gain margin is $-20\log_{10}|L|$ there. The interpolation refines the crossing between grid points. The fourth and fifth tests use a response that crosses the real axis many times: the crossings with a positive real part (such as $\omega = 2\pi$) must be skipped, and a solution that ignores the sign of the real part returns the wrong value for the last test. A response with no crossing returns `None` (third test).
+
+@quiz num
+prompt: A unity-feedback loop has $L(s) = \dfrac{225}{s(s+9)}$. Find its phase margin in degrees to one decimal place.
+answer: 33.3
+unit: °
+tol: 0.2
+check: 180 - 90 - math.degrees(math.atan(root(lambda w: w**2 * (w**2 + 81) - 225**2, 1, 100) / 9))
+hint: Here $\omega_n = 15$ and $2\zeta\omega_n = 9$, so $\zeta = 0.3$.
+solution: The gain crossover satisfies $\omega^2(\omega^2 + 81) = 225^2$, so $\omega_{gc} = 14.37\ \text{rad/s}$, and $\text{PM} = 90^\circ - \arctan(14.37/9) = 33.3^\circ$. This agrees with the second-order formula for $\zeta = 0.3$ (the rule $100\zeta = 30^\circ$ is a little low).
+
+@quiz ms
+prompt: Which of the following are correct for stability margins of a minimum-phase, open-loop-stable loop with a single gain crossover? Select all that apply.
+choice*: The gain margin is measured at the frequency where the phase is $-180^\circ$.
+choice*: The phase margin is measured at the frequency where $|L| = 1$.
+choice*: A positive gain margin and a positive phase margin indicate a stable closed loop.
+choice: The phase margin is measured where the phase is $-180^\circ$.
+choice: A gain margin of $0\ \text{dB}$ means the loop gain is zero.
+hint: Recall where each margin is read from.
+solution: Gain margin is evaluated at the phase crossover, phase margin at the gain crossover; under the stated assumptions both being positive means a stable loop. A gain margin of 0 dB means $|L| = 1$ at the phase crossover, so the loop is marginally stable, not that the gain is zero.
+
+@quiz self
+prompt: For $L(s) = \dfrac{100}{s(s+2)(s+20)}$, write the loop in time-constant form, give the Bode magnitude asymptotes (slopes and corner frequencies, with the asymptotic gain at $\omega = 1\ \text{rad/s}$), and estimate the phase at $\omega = 2.236\ \text{rad/s}$, the asymptotic gain crossover. Then compare with the exact values $\omega_{gc} = 1.83\ \text{rad/s}$ and $\text{PM} = 42.2^\circ$ and explain the difference.
+hint: Divide numerator and denominator by $2 \times 20 = 40$ to put the factors in the form $(s/\omega_k + 1)$.
+hint: Between the corners the asymptote falls at $-40$ dB/decade; the asymptote crosses 0 dB where $1.25\,(2/\omega)^2 = 1$.
+solution: $L(s) = \dfrac{2.5}{s(s/2 + 1)(s/20 + 1)}$. The asymptotes: $-20$ dB/decade up to the corner at $2\ \text{rad/s}$ (the asymptotic gain at $\omega = 1$ is $20\log_{10}2.5 = 7.96\ \text{dB}$, and at $\omega = 2$ it is $20\log_{10}1.25 = 1.94\ \text{dB}$); then $-40$ dB/decade up to $20\ \text{rad/s}$; then $-60$ dB/decade. The asymptote reaches 0 dB where $1.25(2/\omega)^2 = 1$, i.e., $\omega = 2\sqrt{1.25} = 2.236\ \text{rad/s}$. The phase there is $-90^\circ - \arctan(1.118) - \arctan(0.1118) = -90^\circ - 48.2^\circ - 6.4^\circ = -144.6^\circ$, giving an estimated PM of about $35^\circ$. The exact magnitude at $2.236\ \text{rad/s}$ is $0.741$ (below 1), because the real curve lies below its asymptotes near the corner at $2\ \text{rad/s}$ (by $3\ \text{dB}$ at the corner itself), so the true crossover comes earlier, at $1.83\ \text{rad/s}$. There the phase is $-137.8^\circ$ and $\text{PM} = 42.2^\circ$. The asymptotic estimate is rough (about $7^\circ$ low here); exact margins come from the exact response.
+rubric: Writes the time-constant form $2.5/(s(s/2+1)(s/20+1))$ with corners at 2 and 20 rad/s.
+rubric: Gives the slopes $-20$, $-40$, $-60$ dB/decade and the asymptotic crossover $2.236\ \text{rad/s}$.
+rubric: Estimates the phase there (about $-145^\circ$) and notes that the asymptotic estimate differs from the exact PM of $42.2^\circ$.

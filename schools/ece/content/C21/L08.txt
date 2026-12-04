@@ -1,0 +1,187 @@
+@lesson
+title: Real-time scheduling: deadlines, rate-monotonic and EDF
+summary: Test whether a set of periodic tasks meets its deadlines using utilization bounds, earliest-deadline-first scheduling and response-time analysis.
+objective: Compute processor utilization and the rate-monotonic bound $n(2^{1/n} - 1)$, and say what passing or failing the test means.
+objective: State the schedulability condition for earliest-deadline-first (EDF) scheduling.
+objective: Compute worst-case response times by the fixed-point recurrence and compare them with deadlines.
+objective: State the assumptions behind these tests and when they fail.
+reading: Lee and Seshia, Introduction to Embedded Systems: the chapter on scheduling (rate-monotonic scheduling and earliest deadline first).
+
+@article
+A drone's controller must read its gyroscope every 4 ms, run an attitude filter every 6 ms and log data every 12 ms. If any of these runs late, the aircraft can become unstable. A system with such **hard deadlines** is a **real-time system**: a correct answer delivered late is a failure. With **soft deadlines** a late result only degrades quality. The questions are which task runs when, and how to prove that every deadline is met.
+
+### The task model
+
+We analyze **periodic tasks**. Task $\tau_i$ is released every period $T_i$, needs at most $C_i$ of processor time (its worst-case execution time, from measurement or analysis) and must finish within its deadline $D_i = T_i$ (before the next release). The tests below assume:
+
+- tasks are independent (no sharing of data or resources; Week 9 removes this);
+- the scheduler is **preemptive**: a higher-priority task can interrupt a lower one immediately;
+- context-switch and scheduler time are zero (or included in $C_i$);
+- all tasks may be released at the same instant. This is the worst case for fixed priorities (the critical instant).
+
+The processor's **utilization** is
+$$U = \sum_{i=1}^{n} \frac{C_i}{T_i}.$$
+No scheduler can meet all deadlines if $U > 1$.
+
+### Rate-monotonic scheduling
+
+In **rate-monotonic** (RM) scheduling each task has a fixed priority, and the shorter the period the higher the priority. Liu and Layland showed (1973) that RM is the best fixed-priority assignment for this model, and that $n$ tasks are schedulable if
+$$U \le n\left(2^{1/n} - 1\right).$$
+The bound is 1 for $n = 1$, 0.828 for $n = 2$, 0.780 for $n = 3$ and falls toward $\ln 2 \approx 0.693$ as $n \to \infty$. This condition is **sufficient but not necessary**: if the test passes the set is schedulable; if it fails, the test says nothing and a finer analysis is needed. Sets with harmonic periods (each period a multiple of the next shorter) can be schedulable up to $U = 1$.
+
+### Earliest deadline first
+
+In **earliest deadline first** (EDF) scheduling the priority is dynamic: at every instant the ready task with the nearest deadline runs. Under the assumptions above (with $D_i = T_i$), the task set is schedulable by EDF **if and only if** $U \le 1$. EDF uses the processor more fully than RM but is a little more complex to implement and degrades less predictably when overloaded.
+
+### Response-time analysis
+
+Exact analysis of fixed priorities uses the **worst-case response time** $R_i$, the longest time from release to completion. Let $\text{hp}(i)$ be the tasks with higher priority than $\tau_i$. In the interval $[0, R)$ task $\tau_j$ is released $\lceil R/T_j \rceil$ times, and each release delays $\tau_i$ by $C_j$, so $R_i$ is the smallest solution of
+$$R_i = C_i + \sum_{j \in \text{hp}(i)} \left\lceil \frac{R_i}{T_j} \right\rceil C_j.$$
+Solve by iteration: start with $R^{(0)} = C_i$ and repeat $R^{(k+1)} = C_i + \sum_j \lceil R^{(k)}/T_j \rceil C_j$ until $R^{(k+1)} = R^{(k)}$ (it converges), or stop as soon as the value exceeds $D_i$ (the deadline is missed). Task $\tau_i$ meets its deadline if $R_i \le D_i$. For these assumptions the test is exact.
+
+### Models in Python
+
+```python
+def utilization(tasks):
+    """tasks: list of (C, T) in the same time unit."""
+    return sum(c / t for c, t in tasks)
+
+
+def rm_bound(n):
+    return n * (2 ** (1 / n) - 1)
+
+
+tasks = [(1, 10), (3, 15)]
+print(round(utilization(tasks), 3), round(rm_bound(2), 3))
+```
+
+This prints `0.3 0.828`. The utilization is well below the bound, so the pair is schedulable under RM without further analysis. In practice the $C_i$ come from measurements with a margin, because a task that usually takes 1 ms may take 3 ms on a rare path.
+
+@example
+title: A set the bound cannot decide
+problem: Three tasks have $(C, T)$ in milliseconds: $\tau_1 = (1, 4)$, $\tau_2 = (2, 6)$ and $\tau_3 = (3, 12)$, with $D_i = T_i$. Test the set with the utilization bound, then with response-time analysis under RM, then under EDF.
+step: Utilization: $1/4 + 2/6 + 3/12 = 0.25 + 0.3333 + 0.25 = 0.8333$. The RM bound for $n = 3$ is $3(2^{1/3} - 1) = 0.7798$. Since $0.8333 > 0.7798$ the bound fails, which proves nothing: the test is only sufficient.
+step: RM priorities: shortest period first, so $\tau_1$ is the highest, then $\tau_2$, then $\tau_3$. $R_1 = C_1 = 1\ \text{ms}$.
+step: $R_2$: start at 2. $R = 2 + \lceil 2/4 \rceil(1) = 3$; then $2 + \lceil 3/4 \rceil(1) = 3$. So $R_2 = 3\ \text{ms} \le 6$.
+step: $R_3$: start at 3. $3 + \lceil 3/4 \rceil 1 + \lceil 3/6 \rceil 2 = 6$; then $3 + 2 + 2 = 7$; then $3 + 2 + 4 = 9$; then $3 + 3 + 4 = 10$; then $3 + \lceil 10/4 \rceil 1 + \lceil 10/6 \rceil 2 = 3 + 3 + 4 = 10$. So $R_3 = 10\ \text{ms} \le 12$.
+step: All response times meet their deadlines, so the set is schedulable under RM, even though the bound failed. Under EDF the condition $U = 0.833 \le 1$ also holds.
+answer: The bound is inconclusive, but $R_1 = 1$, $R_2 = 3$, $R_3 = 10$ ms: schedulable under RM, and under EDF since $U \le 1$.
+
+@example
+title: A set that EDF schedules and RM does not
+problem: Two tasks have $(C, T) = (2, 5)$ and $(4, 7)$ ms with $D_i = T_i$. Is the set schedulable under RM? Under EDF?
+step: Utilization: $2/5 + 4/7 = 0.4 + 0.5714 = 0.9714$, above the RM bound for $n = 2$ (0.828) and below 1.
+step: Under RM the task with period 5 ms has priority. Its response time is $R_1 = 2\ \text{ms}$.
+step: For the 7 ms task: start at 4; $4 + \lceil 4/5 \rceil 2 = 6$; then $4 + \lceil 6/5 \rceil 2 = 8$. That already exceeds its deadline of 7 ms, so it misses (the recurrence would give 8 again: $4 + \lceil 8/5 \rceil 2 = 8$).
+step: Under EDF the condition is $U = 0.9714 \le 1$, so every deadline is met.
+step: Check: in the interval $[0, 7)$ the high-priority task is released at 0 and 5, using 4 ms, leaving only 3 ms for the 4 ms task, so the miss is real.
+answer: Not schedulable under RM ($R_2 = 8\ \text{ms} > 7\ \text{ms}$); schedulable under EDF since $U \le 1$.
+
+@mistakes
+- Concluding that a task set is unschedulable because $U$ exceeds the rate-monotonic bound: the bound is only sufficient, and response-time analysis may still pass.
+- Concluding that a set is schedulable because $U \le 1$ without saying which scheduler: $U \le 1$ is the condition for EDF, not for fixed-priority RM.
+- Using $\lfloor R/T_j \rfloor$ instead of the ceiling in the response-time recurrence, which undercounts the releases of a higher-priority task.
+- Ignoring the assumptions: tasks that share data, block on resources or have deadlines shorter than their periods need a different analysis.
+
+@practice num
+prompt: Compute the rate-monotonic utilization bound $n(2^{1/n} - 1)$ for $n = 4$ tasks. Give the answer to four decimal places.
+answer: 0.7568
+tol: 0.0001
+check: 4 * (2 ** (1 / 4) - 1)
+hint: Evaluate $2^{1/4}$ first.
+solution: $2^{1/4} = 1.18921$, so $4(0.18921) = 0.7568$.
+
+@practice num
+prompt: Three periodic tasks have worst-case execution times and periods $(C, T)$ of $(1, 5)$, $(2, 8)$ and $(1, 10)$ milliseconds. What is the total utilization? Give a decimal to two places.
+answer: 0.55
+tol: 0.005
+check: 1/5 + 2/8 + 1/10
+hint: Utilization is the sum of $C_i/T_i$.
+solution: $0.2 + 0.25 + 0.1 = 0.55$. This is below the three-task RM bound of 0.780, so the set is schedulable under RM.
+
+@practice num
+prompt: Under rate-monotonic scheduling, tasks have $(C, T)$ in milliseconds of $(1, 5)$, $(2, 7)$ and $(5, 20)$, with deadlines equal to periods. Find the worst-case response time of the 20 ms task, in milliseconds.
+answer: 12
+unit: ms
+check: float(run("r = 5\nfor _ in range(20):\n    r = 5 + -(-r // 5) * 1 + -(-r // 7) * 2\nprint(r)"))
+hint: Iterate $R = 5 + \lceil R/5 \rceil(1) + \lceil R/7 \rceil(2)$ from $R = 5$.
+hint: The iterates are 5, 8, 11, 12, 12.
+solution: Start at 5: $5 + 1 + 2 = 8$; at 8: $5 + 2 + 4 = 11$; at 11: $5 + 3 + 4 = 12$; at 12: $5 + \lceil 12/5 \rceil + \lceil 12/7 \rceil 2 = 5 + 3 + 4 = 12$. So $R = 12\ \text{ms} \le 20\ \text{ms}$.
+
+@practice mc
+prompt: Two tasks under rate-monotonic scheduling have a total utilization of 0.90, which is above the bound $2(2^{1/2} - 1) = 0.828$. What can you conclude from the utilization test alone?
+choice*: Nothing: the bound is sufficient but not necessary, so the set may or may not be schedulable and needs response-time analysis.
+choice: The set is definitely unschedulable under RM.
+choice: The set is definitely schedulable under RM because the utilization is below 1.
+choice: The set is definitely schedulable under EDF only if the periods are equal.
+hint: Ask whether the test is a necessary condition, a sufficient condition, or both.
+solution: A set that passes the bound is guaranteed schedulable, but one that fails may still be schedulable, so the test is inconclusive and an exact test is needed. Utilization below 1 guarantees schedulability only for EDF, not RM, and EDF needs only $U \le 1$ whatever the periods are.
+
+@practice code
+prompt: Write `rm_response_times(tasks)`. `tasks` is a list of `(C, T)` pairs of positive integers, with each deadline equal to its period. Priorities are rate-monotonic: a task with a smaller period has higher priority, and among equal periods the task earlier in the list has higher priority. Return a list, in the same order as `tasks`, of each task's worst-case response time from the recurrence $R = C + \sum \lceil R/T_j \rceil C_j$ over the higher-priority tasks, started at $R = C$; use integer arithmetic. If the value ever exceeds the task's period, return `None` for that task. For example, `rm_response_times([(2, 4), (3, 5)])` returns `[2, None]`. Use a `while` loop for the iteration.
+starter:
+```python
+def rm_response_times(tasks):
+    pass
+```
+tests:
+```python
+assert rm_response_times([(2, 4), (3, 5)]) == [2, None]
+assert rm_response_times([(1, 2), (1, 3), (1, 6)]) == [1, 2, 6]
+assert rm_response_times([(2, 4), (3, 8)]) == [2, 7]
+assert rm_response_times([(2, 10), (1, 3)]) == [3, 1]
+assert rm_response_times([(3, 6), (3, 6)]) == [3, 6]
+assert rm_response_times([(1, 5)]) == [1]
+assert rm_response_times([]) == []
+```
+model:
+```python
+def rm_response_times(tasks):
+    """Worst-case response times under RM, or None for a missed deadline."""
+    result = []
+    for i, (c, t) in enumerate(tasks):
+        higher = [(cj, tj) for j, (cj, tj) in enumerate(tasks)
+                  if j != i and (tj < t or (tj == t and j < i))]
+        r = c
+        while True:
+            new = c + sum(-(-r // tj) * cj for cj, tj in higher)
+            if new > t:
+                result.append(None)
+                break
+            if new == r:
+                result.append(r)
+                break
+            r = new
+    return result
+```
+hint: For each task, collect the higher-priority tasks, then iterate the recurrence until it stops changing or passes the period.
+hint: Integer ceiling division is `-(-a // b)`. Remember the tie rule for equal periods.
+solution: The recurrence is monotonic, so it either converges to a fixed point or grows beyond the period. Using a floor instead of a ceiling undercounts releases, and with a floor the `(2, 4), (3, 5)` set would wrongly report a response time of 3 for the second task instead of a miss. The equal-period test checks the tie rule, and the order test shows that priority follows period, not list position.
+
+@quiz num
+prompt: Tasks under EDF scheduling already use a utilization of 0.70. A new task with period 10 ms (deadline equal to period) is to be added. What is the largest worst-case execution time, in milliseconds, for which the set is still schedulable under EDF?
+answer: 3
+unit: ms
+tol: 0.001
+check: (1 - 0.70) * 10
+hint: EDF requires the total utilization to stay at or below 1.
+solution: The new task may add at most $1 - 0.70 = 0.30$ utilization, so $C/10 \le 0.30$ and $C \le 3\ \text{ms}$.
+
+@quiz mc
+prompt: A set of two independent periodic tasks has total utilization 0.80, and the periods and deadlines are equal. Which statement is correct?
+choice*: Rate-monotonic scheduling is guaranteed to meet all deadlines, because 0.80 is below the two-task bound of 0.828.
+choice: Rate-monotonic scheduling is guaranteed to miss a deadline, because 0.80 is close to 1.
+choice: EDF cannot be used because the utilization exceeds 0.693.
+choice: Neither scheduler can be analyzed without knowing the processor's clock rate.
+hint: Compare the utilization with $n(2^{1/n} - 1)$ for $n = 2$.
+solution: The bound for two tasks is $2(\sqrt 2 - 1) = 0.828$, and $0.80 \le 0.828$, so RM is guaranteed to work under the stated assumptions. The value 0.693 is the limit for many tasks, EDF works up to 1, and the analysis uses execution times and periods in time units.
+
+@quiz ms
+prompt: Which assumptions does the utilization-based rate-monotonic test $U \le n(2^{1/n} - 1)$ rely on? Select all that apply.
+choice*: The tasks are periodic and independent, with each deadline equal to its period.
+choice*: The scheduler is preemptive with fixed priorities that follow the periods.
+choice*: Context-switch and scheduler overhead are negligible or included in the execution times.
+choice: Every task has the same execution time.
+choice: The priorities change at run time according to the nearest deadline.
+hint: The test is for fixed-priority RM, not for EDF.
+solution: The test assumes independent periodic tasks with deadlines equal to periods, preemptive fixed-priority scheduling and negligible overhead. Execution times may differ, and run-time priorities that follow the nearest deadline describe EDF, a different scheduler.

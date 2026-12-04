@@ -1,0 +1,195 @@
+@lesson
+title: Memories and a datapath with its control unit
+summary: Size and decode memories, describe a register file, and design a small datapath with an FSM control unit that carries out a multi-cycle computation.
+objective: Compute the capacity, address width and chip count of a memory built from smaller memories, with address decoding.
+objective: Describe ROM, SRAM, DRAM and flash qualitatively and a register file with read and write ports.
+objective: Partition a computation into a datapath (registers, ALU, multiplexers) and a control unit (an FSM) and list the control signals for each state.
+objective: Simulate a datapath-and-controller pair in Python and count its clock cycles.
+reading: MIT OpenCourseWare 6.004 Computation Structures, Spring 2017: the material on memories and on building a simple processor datapath with control.
+
+@article
+A processor is a finite state machine with a very large state: its registers and memory. This final lesson of the course puts the pieces together. Memories hold data; a **datapath** moves and transforms the data; a **control unit** (an FSM from weeks 8 and 9) tells the datapath what to do on each clock cycle. Almost every digital system, from a washing-machine controller to a CPU, has this structure.
+
+### Memories
+
+A memory with $n$ address lines and $m$ data bits per word has $2^n$ words and a capacity of $2^n \times m$ bits. A $16\text{K}\times 8$ memory (16K = 16,384 words) needs $n = 14$ address lines, stores 8 bits per word and holds $131{,}072$ bits. In principle a memory is a decoder that selects one row of an array of cells, with the selected row's bits connected to the data pins.
+
+Types, in general terms:
+
+- **ROM** (read-only memory) stores a fixed table. It is a combinational circuit: address in, data out. A ROM with $n$ address lines is a lookup table for any $m$ functions of $n$ variables, exactly like an FPGA LUT.
+- **SRAM** (static RAM) stores each bit in a small cross-coupled latch circuit. It is fast, keeps its data as long as power is applied, and takes more area per bit; processors use it for caches and register files.
+- **DRAM** (dynamic RAM) stores each bit as charge on a capacitor, and the charge leaks, so each row must be periodically read and rewritten (**refresh**). It is denser and cheaper per bit but slower; it is the usual main memory.
+- **Flash** memory is non-volatile (it keeps its data without power) and is written in blocks, with a limited number of write cycles per cell.
+
+**Building larger memories.** To widen a memory, place chips side by side sharing the address lines; to deepen it, use the upper address bits to select one chip. A 64K × 8 memory from four 16K × 8 chips uses address lines $A_{13}\ldots A_0$ for every chip and a 2-to-4 decoder on $A_{15}A_{14}$ to drive the four chip-select inputs. Only the selected chip responds; all others disconnect from the data lines.
+
+A **register file** is a small fast memory of registers with one or more read ports (a multiplexer from the registers selected by a read address) and a write port (a decoder, ANDed with a write enable, that clocks one register). A file of 8 registers has 3-bit read and write addresses.
+
+### The datapath and control unit
+
+A **datapath** contains registers, an ALU (week 5), and multiplexers that route values. Its behavior in a given cycle is set by **control signals**: register load enables, multiplexer selects and the ALU operation. It sends back **status signals** such as "A equals B" or "counter is zero". The **control unit** is an FSM whose inputs are the status signals (and a start request) and whose outputs are the control signals. Each state is one clock cycle of datapath activity, written as **register transfers**, for example `A <- A - B`.
+
+**Design method.** (1) Write the algorithm as a sequence of register transfers and decisions. (2) Choose the registers and operators needed, and draw the datapath. (3) Draw the state diagram: one state per step, transitions on the status signals. (4) List the control signals asserted in each state (a table), then encode and implement the FSM as in week 9. (5) Simulate cycle by cycle and count cycles.
+
+A classic example is Euclid's greatest-common-divisor algorithm by subtraction: while $A \ne B$, replace the larger by the difference. Registers $A$ and $B$, a subtractor and a comparator suffice. The controller states:
+
+| state | register transfer | next state |
+|---|---|---|
+| LOAD | $A \leftarrow a,\ B \leftarrow b$ | CHECK |
+| CHECK | none | DONE if $A = B$; SUBA if $A > B$; SUBB if $A < B$ |
+| SUBA | $A \leftarrow A - B$ | CHECK |
+| SUBB | $B \leftarrow B - A$ | CHECK |
+| DONE | result $= A$ | DONE |
+
+### Simulating the controller
+
+Python can model the controller as a state variable updated once per cycle and the datapath as variables updated by the transfers of the current state:
+
+```python
+def gcd_datapath(a, b):
+    """Run the GCD controller; return (result, clock edges until DONE)."""
+    state, regA, regB, cycles = 'LOAD', 0, 0, 0
+    while state != 'DONE':
+        if state == 'LOAD':
+            regA, regB = a, b
+            nxt = 'CHECK'
+        elif state == 'CHECK':
+            nxt = 'DONE' if regA == regB else ('SUBA' if regA > regB else 'SUBB')
+        elif state == 'SUBA':
+            regA = regA - regB
+            nxt = 'CHECK'
+        else:
+            regB = regB - regA
+            nxt = 'CHECK'
+        state = nxt
+        cycles += 1
+    return regA, cycles
+
+
+print(gcd_datapath(48, 18), gcd_datapath(7, 7))
+```
+
+This prints `(6, 10) (7, 2)`. The second case shows the shortest run: LOAD, then CHECK finds $A = B$, so 2 clock edges. This is a model of the *architecture*; real timing also depends on the setup, hold and skew analysis of week 10, which sets the maximum clock frequency of the slowest register-to-register path (here, the subtractor and the comparator).
+
+@example
+title: Sizing and decoding a memory
+problem: Build a $64\text{K}\times 16$ memory from $16\text{K}\times 8$ chips. How many address lines does the memory have, how many chips are needed, and how are they arranged?
+step: Address lines: $64\text{K} = 2^{16}$ words, so 16 address lines $A_{15}\ldots A_0$. Capacity: $2^{16} \times 16 = 1{,}048{,}576$ bits.
+step: Width: each chip gives 8 bits, so two chips side by side give 16 bits: one holds data bits 15 to 8 and the other bits 7 to 0, with the same address and chip select.
+step: Depth: each chip has $2^{14}$ words, so $2^{16}/2^{14} = 4$ banks are needed. The low 14 address lines go to every chip, and a 2-to-4 decoder on $A_{15}A_{14}$ selects one bank.
+step: Total: 4 banks of 2 chips, so 8 chips. Check by capacity: $8 \times 16\text{K}\times 8\ \text{bits} = 8 \times 131{,}072 = 1{,}048{,}576$ bits.
+answer: 16 address lines, 8 chips (4 banks of 2), with a 2-to-4 decoder on $A_{15}A_{14}$.
+
+@example
+title: Running the GCD controller by hand
+problem: Trace the GCD controller for $a = 48$ and $b = 18$: list the state sequence, the register values and the clock edges used.
+step: Edge 1: LOAD sets $A = 48$, $B = 18$; next state CHECK.
+step: CHECK sees $A > B$ and goes to SUBA (edge 2); SUBA sets $A = 30$ (edge 3, back in CHECK). CHECK again ($30 > 18$) goes to SUBA (edge 4); $A = 12$ (edge 5).
+step: CHECK sees $A < B$ ($12 < 18$) and goes to SUBB (edge 6); $B = 6$ (edge 7). CHECK sees $A > B$ ($12 > 6$) and goes to SUBA (edge 8); $A = 6$ (edge 9).
+step: CHECK sees $A = B = 6$ and goes to DONE (edge 10). The result is 6, and it took 10 clock edges, matching the simulation. Check: $\gcd(48, 18) = 6$ because $48 = 8\cdot 6$ and $18 = 3\cdot 6$.
+answer: The result is 6 after 10 clock edges.
+
+@mistakes
+- Confusing capacity with address width: $2^n$ words times $m$ bits; the number of address lines is $\log_2$ of the number of words, not of the number of bits.
+- Putting the decision logic in the datapath instead of the controller: the datapath only reports status signals; the controller chooses the next state.
+- Forgetting that DRAM needs refresh while SRAM does not, and that flash keeps its data without power.
+- Counting cycles by operations instead of states: every state of the controller costs one clock edge, including states that only test a condition.
+
+@practice num
+prompt: A memory has 4096 words of 16 bits each. What is its capacity in bits?
+answer: 65536
+check: 4096 * 16
+hint: Capacity is the number of words times the bits per word.
+solution: $4096 \times 16 = 65{,}536$ bits, which is $2^{16}$ bits (8 KiB).
+
+@practice num
+prompt: A byte-addressable memory holds 64 KiB (1 KiB = 1024 bytes). How many address lines does it need?
+answer: 16
+check: log2(64 * 1024)
+hint: Each address selects one byte; find $\log_2$ of the number of bytes.
+solution: $64 \times 1024 = 2^{16}$ bytes, so 16 address lines.
+
+@practice mc
+prompt: Which statement about DRAM and SRAM is correct?
+choice*: DRAM stores a bit as charge on a capacitor and must be periodically refreshed; SRAM stores a bit in a cross-coupled circuit and needs no refresh while powered.
+choice: SRAM needs refresh and DRAM does not.
+choice: Both keep their data indefinitely without power.
+choice: DRAM is faster and uses more area per bit than SRAM.
+hint: The word "dynamic" refers to stored charge that leaks.
+solution: Charge on a DRAM capacitor leaks away, so rows must be refreshed; an SRAM cell is a latch and holds its state while power is applied. SRAM is the faster and larger cell; DRAM is denser. Neither is non-volatile (flash is).
+
+@practice text
+prompt: What does this program print?
+```python
+regs = [0] * 4
+regs[1] = 5
+regs[2] = regs[1] + 3
+regs[3] = regs[2] - regs[1]
+print(regs)
+```
+answer: [0, 5, 8, 3]
+check: run("regs = [0] * 4\nregs[1] = 5\nregs[2] = regs[1] + 3\nregs[3] = regs[2] - regs[1]\nprint(regs)")
+hint: Execute the four lines in order, as register-file writes.
+solution: Register 1 gets 5, register 2 gets $5 + 3 = 8$ and register 3 gets $8 - 5 = 3$; register 0 is untouched, so the program prints `[0, 5, 8, 3]`.
+
+@practice code
+prompt: A multiplier controller computes `a * b` (non-negative integers) by repeated addition with the states INIT, TEST, ADD and DONE. INIT sets `acc = 0` and `count = b`, then goes to TEST. TEST goes to DONE if `count == 0`, otherwise to ADD. ADD does `acc = acc + a` and `count = count - 1`, then goes back to TEST. DONE is the final state. Each state transition takes one clock edge. Write `mult_datapath(a, b)` that returns `(product, edges)` where `edges` is the number of clock edges from the start in INIT until DONE is entered. For example, `mult_datapath(6, 4)` returns `(24, 10)`.
+starter:
+```python
+def mult_datapath(a, b):
+    pass
+```
+tests:
+```python
+assert mult_datapath(6, 4) == (24, 10)
+assert mult_datapath(5, 0) == (0, 2)
+assert mult_datapath(0, 3) == (0, 8)
+assert mult_datapath(7, 1) == (7, 4)
+assert mult_datapath(12, 12) == (144, 26)
+```
+model:
+```python
+def mult_datapath(a, b):
+    """Run the repeated-addition controller; return (product, edges)."""
+    state, acc, count, edges = 'INIT', 0, 0, 0
+    while state != 'DONE':
+        if state == 'INIT':
+            acc, count = 0, b
+            nxt = 'TEST'
+        elif state == 'TEST':
+            nxt = 'DONE' if count == 0 else 'ADD'
+        else:                        # ADD
+            acc, count = acc + a, count - 1
+            nxt = 'TEST'
+        state = nxt
+        edges += 1
+    return acc, edges
+```
+hint: Keep a state variable and update the registers according to the current state, then move to the next state and count one edge.
+hint: The loop ends when the state becomes DONE; INIT and the final TEST each cost one edge, and each addition costs two (TEST then ADD).
+solution: The controller is a three-state loop. The edge count is $2b + 2$: one edge for INIT, two per addition (TEST to ADD and ADD to TEST) and one for the last TEST to DONE. The tests include $b = 0$ (no additions), $a = 0$ (cycles still depend on $b$, not on $a$) and a larger case that would expose a miscounted loop.
+
+@quiz num
+prompt: How many $16\text{K}\times 8$ memory chips are needed to build a $32\text{K}\times 16$ memory? Each chip is $16\text{K}\times 8$ (16K = 16,384 words).
+answer: 4
+check: (32 // 16) * (16 // 8)
+hint: Count chips for the depth ($32\text{K}/16\text{K}$ banks) and for the width ($16/8$ chips per bank).
+solution: Two banks (32K words from 16K-word chips) times two chips per bank (16 bits from 8-bit chips) gives 4 chips.
+
+@quiz mc
+prompt: In a datapath with a controller, what is the role of the status signals sent from the datapath to the control unit?
+choice*: They report conditions such as "A equals B" or "counter is zero", which the controller uses to choose its next state.
+choice: They load the registers with new data.
+choice: They select the ALU operation directly.
+choice: They provide the clock to the control unit.
+hint: Status flows from the datapath to the controller; control signals flow the other way.
+solution: Control signals (load enables, selects, ALU operation) go from the controller to the datapath. Status signals go back so the controller can make decisions, such as whether to loop again.
+
+@quiz self
+prompt: Design a datapath and control unit that computes the absolute difference $|A - B|$ of two 8-bit unsigned numbers loaded into registers $A$ and $B$, leaving the result in a register $R$. Give the datapath components, a state table with the register transfer in each state, and trace $A = 13$, $B = 20$.
+hint: A comparator tells the controller whether $A \ge B$; the same subtractor can compute either difference if its inputs are chosen by multiplexers.
+hint: Use states LOAD, CMP, then one of two subtract states, then DONE.
+solution: Datapath: registers $A$, $B$, $R$; a subtractor; a comparator producing the status signal $GE$ ($A \ge B$); two multiplexers choosing the subtractor's operands (or two subtractors). States: LOAD: $A \leftarrow a,\ B \leftarrow b$, next CMP. CMP: no transfer; next SUBAB if $GE = 1$, else SUBBA. SUBAB: $R \leftarrow A - B$, next DONE. SUBBA: $R \leftarrow B - A$, next DONE. DONE: result in $R$, stay. Trace for $A = 13$, $B = 20$: LOAD sets the registers; CMP sees $GE = 0$ and goes to SUBBA; SUBBA sets $R = 20 - 13 = 7$; then DONE. The result 7 is ready after 3 clock edges (LOAD to CMP, CMP to SUBBA, SUBBA to DONE). The longest register-to-register path is the multiplexer, subtractor and the setup of $R$, which sets the maximum clock frequency.
+rubric: Identifies the datapath components (registers, subtractor, comparator, operand selection) and the status signal $GE$.
+rubric: Gives a controller table with the correct register transfer and next state for each state, including both branches.
+rubric: Traces $13, 20$ to the result 7 with the correct state sequence.

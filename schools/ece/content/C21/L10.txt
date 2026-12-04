@@ -1,0 +1,168 @@
+@lesson
+title: Fixed-point arithmetic and numerical issues
+summary: Represent fractions as scaled integers in Q formats, multiply and add them with rounding and saturation, and predict the errors of a fixed-point filter.
+objective: Compute the range, resolution and raw integer of a number in a stated Q format.
+objective: Multiply fixed-point numbers with a rescaling shift, rounding and saturation.
+objective: Choose between wrap-around and saturation, and size an accumulator so that it cannot overflow.
+objective: Predict the steady-state error of an integer first-order filter and the effect of rounding.
+reading: Lee and Seshia, Introduction to Embedded Systems: the section on numeric representations (fixed point and floating point) in the chapter on embedded processors.
+
+@article
+A motor controller runs a filter 10,000 times a second on a processor that has no floating-point hardware. A software floating-point routine would take hundreds of cycles per operation, so the designer stores each number as a plain integer with an implied binary point and does the arithmetic with integer instructions. This is **fixed-point arithmetic**. It is fast and deterministic, and it demands that you track range, resolution and rounding yourself.
+
+### Q formats
+
+A signed **Qm.n** number in this course is a two's-complement integer of $W = 1 + m + n$ bits (one sign bit, $m$ integer bits, $n$ fraction bits); the stored integer is the **raw** value $r$, and the number it represents is
+$$x = \frac{r}{2^{n}}.$$
+(Some texts count the sign bit in $m$ or write only $Qn$; always check which. Q15 means $n = 15$ in 16 bits, so $m = 0$.) The raw value ranges over $-2^{W-1} \le r \le 2^{W-1} - 1$, so
+$$-2^{m} \le x \le 2^{m} - 2^{-n}, \qquad \text{resolution (one LSB)} = 2^{-n}.$$
+For Q15, $x \in [-1, 1 - 2^{-15}]$: the value $+1$ cannot be represented, a common surprise.
+
+**Conversion with rounding.** To store a real $x$, compute $r = \lfloor x\,2^{n} + \tfrac12 \rfloor$ (round to nearest, ties toward $+\infty$), then clamp to the raw range. The conversion error is at most $2^{-n}/2$ for in-range values.
+
+### Addition, multiplication, saturation
+
+Adding two numbers of the same format adds their raw values; the format does not change but the sum can leave the range. Multiplying raws $r_a r_b$ gives a result with $2n$ fraction bits, so shift right by $n$ to return to Qm.n. A right shift of a negative two's-complement integer is an arithmetic shift in Python (it rounds toward $-\infty$), so adding half an LSB first gives round-to-nearest:
+$$r_{\text{prod}} = \left( r_a r_b + 2^{n-1} \right) \gg n \qquad (n \ge 1),$$
+using a double-width intermediate in C (for 16-bit operands a 32-bit product), since $r_a r_b$ needs $2W$ bits. Then **saturate**: clamp to $[-2^{W-1}, 2^{W-1}-1]$.
+
+With **wrap-around** (what C guarantees for unsigned integers and what most processors' adders do), an out-of-range result drops its upper bits: in 16 bits, $32767 + 1$ becomes $-32768$, a huge error of the opposite sign. In C, overflow of a *signed* integer is undefined behavior, so portable fixed-point code checks for overflow or computes in a wider type rather than relying on the wrap. With **saturation** the result sticks at the nearest limit, an error that is as small as possible. Saturation is usually safer in control and audio paths.
+
+An **accumulator** that sums $K$ values, each at most $M$ in magnitude, must hold up to $KM$. For unsigned inputs of $b$ bits, the sum needs $\lceil \log_2(K(2^b - 1) + 1) \rceil$ bits.
+
+### An integer filter and its bias
+
+A first-order low-pass filter (an exponential average) in integer form is
+$$y \leftarrow y + \big((x - y) \gg k\big),$$
+which moves $y$ by $1/2^k$ of the error each sample, with time constant about $2^k$ samples. Because $\gg$ rounds toward $-\infty$, a positive error smaller than $2^k$ gives a step of 0, and $y$ stops short of a constant input $x$ by up to $2^k - 1$ LSBs (a **dead band**). Adding $2^{k-1}$ before the shift rounds to nearest and shrinks the stall to about $2^{k-1} - 1$ LSBs. Keeping extra fraction bits in $y$ (store $y\cdot 2^{k}$) removes the dead band.
+
+### Models in Python
+
+```python
+import math
+
+
+def to_q(x, n, width):
+    """Raw integer for x in a signed format with n fraction bits."""
+    raw = math.floor(x * 2 ** n + 0.5)
+    return max(-(1 << (width - 1)), min((1 << (width - 1)) - 1, raw))
+
+
+def from_q(raw, n):
+    return raw / 2 ** n
+
+
+r = to_q(0.1, 15, 16)
+print(r, round(from_q(r, 15), 6), to_q(1.0, 15, 16))
+```
+
+This prints `3277 0.100006 32767`: 0.1 is stored with an error of $6\times10^{-6}$, under half an LSB ($1.5\times10^{-5}$), and $+1.0$ saturates to the largest Q15 value.
+
+@example
+title: Q1.14 multiplication and saturation
+problem: In a 16-bit Q1.14 format ($m = 1$, $n = 14$, range $[-2, 2)$), multiply $0.7071 \times 0.7071$ and then $1.5 \times 1.5$, with rounding and saturation.
+step: Raw values: $\lfloor 0.7071 \cdot 16384 + 0.5 \rfloor = 11585$. The product is $11585^2 = 134{,}212{,}225$.
+step: Add half an LSB and shift: $(134{,}212{,}225 + 8192) \gg 14 = 134{,}220{,}417 \gg 14 = 8192$, which is $8192/16384 = 0.5$. The exact product is $0.49999\ldots$, so the result is within half an LSB.
+step: For $1.5$: raw $= 24{,}576$. The product is $603{,}979{,}776$; add 8192 and shift by 14 to get $36{,}864$.
+step: The format's largest raw value is $32{,}767$, and $36{,}864$ exceeds it (it represents $2.25$, outside $[-2, 2)$), so saturation clamps the result to $32{,}767 = 1.99994$. With wrap-around the 16-bit pattern would be read as $36{,}864 - 65{,}536 = -28{,}672$, that is $-1.75$, the wrong sign.
+answer: $0.7071 \times 0.7071 \to 8192$ (0.5); $1.5 \times 1.5 \to 32{,}767$ (1.99994) with saturation.
+
+@example
+title: The dead band of an integer filter
+problem: The filter $y \leftarrow y + ((x - y) \gg 3)$ runs with a constant input $x = 1000$ starting from $y = 0$. Where does $y$ stop? Repeat with rounding, $y \leftarrow y + ((x - y + 4) \gg 3)$.
+step: The update is zero when $(x - y) \gg 3 = 0$, that is when $0 \le x - y < 8$. The error shrinks until it reaches 7 and then no longer changes.
+step: So $y$ stops at $1000 - 7 = 993$, a steady-state error of 7 LSBs, which equals $2^k - 1$ for $k = 3$.
+step: With rounding the step is zero when $(x - y + 4) < 8$, that is $x - y \le 3$, so $y$ stops at $997$, an error of 3 LSBs.
+step: Check by simulation (200 steps of each filter): the truncating filter ends at 993 and the rounding filter at 997. A constant input of 0 from above would decay to 0 for the truncating filter, because $\gg$ rounds negative errors away from zero: the bias is one-sided.
+answer: Truncating: stops at 993 (error 7 LSB). Rounding: stops at 997 (error 3 LSB).
+
+@mistakes
+- Forgetting the rescaling shift after a multiply: the raw product has $2n$ fraction bits, so using it directly gives a number $2^n$ times too large.
+- Letting results wrap: an overflow in 16 bits turns a large positive value into a large negative one; saturate or provide headroom.
+- Expecting $+1.0$ in Q15: the largest value is $1 - 2^{-15}$.
+- Treating $\gg$ as division that rounds toward zero: for negative numbers it rounds toward $-\infty$, so truncation errors are biased.
+
+@practice num
+prompt: A signed 16-bit Q2.13 number ($m = 2$, $n = 13$) has a maximum value of $2^{m} - 2^{-n}$. What is that maximum, to five decimal places?
+answer: 3.99988
+tol: 0.00001
+check: 4 - 2 ** -13
+hint: The maximum raw value is 32767, and $x = r/2^{13}$.
+solution: $32767/8192 = 3.99988$, which equals $4 - 2^{-13}$.
+
+@practice num
+prompt: Convert $x = -0.3$ to a Q15 raw integer (16 bits) with $r = \lfloor x\,2^{15} + 0.5 \rfloor$. What is the raw value?
+answer: -9830
+check: floor(-0.3 * 32768 + 0.5)
+hint: $-0.3 \times 32768 = -9830.4$.
+solution: $\lfloor -9830.4 + 0.5 \rfloor = \lfloor -9829.9 \rfloor = -9830$. Its value is $-9830/32768 = -0.299988$, an error of $1.2\times10^{-5}$, which is 0.4 LSB and below the half-LSB bound of $1.5\times10^{-5}$.
+
+@practice num
+prompt: Two Q15 numbers have raw values $12000$ and $-20000$. Their product is rescaled with $(r_a r_b + 2^{14}) \gg 15$ (an arithmetic shift, rounding toward $-\infty$ after adding half an LSB). What is the raw result? It is within range.
+answer: -7324
+check: (12000 * -20000 + 2 ** 14) // 2 ** 15
+hint: The raw product is $-240{,}000{,}000$; add $16{,}384$, then divide by $2^{15}$ rounding down.
+solution: $-240{,}000{,}000 + 16{,}384 = -239{,}983{,}616$, and $\lfloor -239{,}983{,}616/32768 \rfloor = \lfloor -7323.7 \rfloor = -7324$. The exact value is $-7324.2$, so the result is within half an LSB.
+
+@practice mc
+prompt: A fixed-point control loop can occasionally compute a value larger than the format allows. Why is saturation usually preferred to wrap-around?
+choice*: Saturation leaves the result at the nearest representable limit, so the error is as small as possible, while wrap-around turns a large positive value into a large negative one.
+choice: Saturation makes the arithmetic exact, so no value is ever out of range.
+choice: Wrap-around is slower because it needs a double-width multiplier.
+choice: Saturation increases the resolution of the format.
+hint: Compare the size and sign of the error each method gives.
+solution: A clamp keeps the error small and of the right sign, whereas wrap-around reverses the sign of the result. Neither method changes the format's range or resolution, and saturation does not make an overflowing result exact.
+
+@practice code
+prompt: Write `q_mul(a, b, n, width)` that multiplies two signed raw integers `a` and `b` in a format with `n` fraction bits (`n >= 1`) and `width` total bits. Compute `p = (a * b + (1 << (n - 1))) >> n`, then saturate `p` to the range `-2**(width-1)` to `2**(width-1) - 1` and return it. For example, `q_mul(12000, -20000, 15, 16)` returns `-7324`.
+starter:
+```python
+def q_mul(a, b, n, width):
+    pass
+```
+tests:
+```python
+assert q_mul(12000, -20000, 15, 16) == -7324
+assert q_mul(8192, 8192, 14, 16) == 4096
+assert q_mul(24576, 24576, 14, 16) == 32767
+assert q_mul(-32768, -32768, 14, 16) == 32767
+assert q_mul(-3, 5, 15, 16) == 0
+assert q_mul(-12000, 20000, 15, 16) == -7324
+assert q_mul(-32768, 30000, 15, 16) == -30000
+```
+model:
+```python
+def q_mul(a, b, n, width):
+    """Rounded, saturated fixed-point multiply of raw integers."""
+    p = (a * b + (1 << (n - 1))) >> n
+    low = -(1 << (width - 1))
+    high = (1 << (width - 1)) - 1
+    return max(low, min(high, p))
+```
+hint: The raw product has `2n` fraction bits; add half an LSB, shift right by `n`, then clamp.
+hint: The clamp limits are $-2^{W-1}$ and $2^{W-1} - 1$.
+solution: The shift renormalizes the product, the added `1 << (n - 1)` rounds to nearest, and the clamp saturates. Omitting the shift gives values $2^n$ too large; omitting the clamp fails the overflow tests (`1.5 * 1.5` and `-2 * -2` in Q1.14); omitting the rounding term turns the first test into `-7325` and the `-3 * 5` test into `-1`.
+
+@quiz num
+prompt: The filter $y \leftarrow y + ((x - y) \gg 4)$, with integer $x$ and $y$ and truncating shift, runs with a constant input $x = 500$ starting from $y = 0$. What value does $y$ settle at?
+answer: 485
+check: float(run("y = 0\nfor _ in range(500):\n    y += (500 - y) >> 4\nprint(y)"))
+hint: The update stops when $x - y < 2^4$.
+solution: $y$ stops changing when $0 \le 500 - y < 16$; the error shrinks one step at a time near the end, so it stops at $500 - 15 = 485$, a dead band of $2^k - 1 = 15$ LSBs.
+
+@quiz num
+prompt: An accumulator sums 100 unsigned 12-bit samples (each 0 to 4095). What is the minimum number of bits that the accumulator needs to avoid overflow?
+answer: 19
+check: ceil(log2(100 * 4095 + 1))
+hint: The largest possible sum is $100 \times 4095$.
+solution: The maximum sum is $409{,}500$. Since $2^{18} = 262{,}144 < 409{,}501 \le 2^{19} = 524{,}288$, the accumulator needs 19 bits.
+
+@quiz ms
+prompt: Which statements about signed fixed-point arithmetic in a Q format are correct? Select all that apply.
+choice*: The raw integer represents the number $r/2^{n}$, where $n$ is the number of fraction bits.
+choice*: After multiplying two raw values with $n$ fraction bits, a right shift by $n$ restores the format.
+choice*: A signed 16-bit Q15 number cannot represent exactly $+1$.
+choice: Adding two raw values of the same format can never overflow.
+choice: A format with more fraction bits and the same total width has a larger range.
+hint: With a fixed width, bits spent on the fraction are not available for the integer part.
+solution: The scale is $2^{-n}$; a product has $2n$ fraction bits and needs a shift of $n$; Q15's largest value is $1 - 2^{-15}$. Addition can overflow, and with a fixed width more fraction bits give finer resolution but a smaller range.

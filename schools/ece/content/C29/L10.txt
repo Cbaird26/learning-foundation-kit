@@ -1,0 +1,198 @@
+@lesson
+title: Symmetrical components and unsymmetrical faults
+summary: Decompose unbalanced three-phase quantities into symmetrical components and use the sequence networks to compute single-line-to-ground, line-to-line and double-line-to-ground fault currents.
+objective: Transform between phase quantities and positive-, negative- and zero-sequence components with $a = 1\angle120^\circ$.
+objective: State what the three sequence networks represent and how they are connected for each fault type.
+objective: Compute fault currents for single-line-to-ground, line-to-line and double-line-to-ground faults.
+objective: Write Python that computes the sequence components of three phasors.
+reading: NPTEL Power System Analysis (A. K. Sinha, IIT Kharagpur): the lectures on symmetrical components, sequence networks and unsymmetrical fault analysis.
+@article
+Most faults on real lines are not three-phase: a lightning strike flashes one insulator to ground, a branch bridges two conductors. Such faults unbalance the system, and the per-phase method of Lesson 2 fails. Fortescue's method of **symmetrical components** (1918) restores it: any set of three unbalanced phasors is the sum of three balanced sets, and each balanced set is analyzed on its own single-phase network.
+
+### The transformation
+
+Define the operator $a = 1\angle120^\circ = -\tfrac12 + j\tfrac{\sqrt3}{2}$, so $a^2 = 1\angle240^\circ = 1\angle{-120^\circ}$ and $1 + a + a^2 = 0$. Multiplying a phasor by $a$ rotates it by $120^\circ$ counterclockwise. The three **sequence components** (of phase $a$, with magnitudes in the same units as the phasors, peak or RMS as given) are:
+
+- **zero sequence** $V_0$: three equal phasors, in phase;
+- **positive sequence** $V_1$: three equal-magnitude phasors with the sequence $abc$ ($0^\circ$, $-120^\circ$, $+120^\circ$);
+- **negative sequence** $V_2$: three equal-magnitude phasors with the sequence $acb$.
+
+The phase voltages in terms of them are
+$$\begin{bmatrix}V_a\\ V_b\\ V_c\end{bmatrix} = \begin{bmatrix}1 & 1 & 1\\ 1 & a^2 & a\\ 1 & a & a^2\end{bmatrix}\begin{bmatrix}V_0\\ V_1\\ V_2\end{bmatrix},$$
+and the inverse transformation is
+$$V_0 = \tfrac13(V_a + V_b + V_c),\quad V_1 = \tfrac13(V_a + aV_b + a^2V_c),\quad V_2 = \tfrac13(V_a + a^2V_b + aV_c).$$
+The same relations hold for currents. A balanced positive-sequence set has only $V_1$; the neutral current equals $3I_0$.
+
+```python
+import math
+
+A = complex(-0.5, math.sqrt(3) / 2)      # a = 1 at 120 degrees
+
+
+def sequence_to_phase(v0, v1, v2):
+    """Phase quantities (va, vb, vc) from zero, positive, negative sequence."""
+    return v0 + v1 + v2, v0 + A * A * v1 + A * v2, v0 + A * v1 + A * A * v2
+
+
+va, vb, vc = sequence_to_phase(0.1, 1.0, 0.2)
+print(round(abs(va), 3), round(abs(vb), 3))
+```
+
+This prints `1.3 0.854`: the phase magnitudes differ because of the small zero- and negative-sequence parts.
+
+### Sequence networks
+
+Assumptions: a linear, balanced network that is unbalanced only at the fault. Then the three sequence networks do not couple, and each is a per-phase network seen from the fault point:
+
+- **positive sequence**: the usual network, with generator emfs; its Thevenin impedance at the fault bus is $Z_1$ and its Thevenin voltage is the prefault voltage $E$ (take $1.0\angle0^\circ$ pu);
+- **negative sequence**: the same network without sources, impedance $Z_2$ (for static elements $Z_2 = Z_1$; for rotating machines it is somewhat different);
+- **zero sequence**: the network as seen by in-phase currents, impedance $Z_0$, which depends on grounding: zero-sequence current needs a return path, so ungrounded wye windings and delta windings change the network (a transformer delta winding traps zero-sequence current within the delta). The neutral impedance $Z_n$ appears as $3Z_n$ in this network.
+
+### Fault equations (fault at phase $a$, prefault emf $E$)
+
+For all faults, the sequence voltages and currents at the fault point are $V_k = (\text{source}) - Z_kI_k$ with the source only in the positive network.
+
+| fault | boundary conditions | sequence currents |
+|---|---|---|
+| single line-to-ground (phase $a$, impedance $Z_f$) | $I_b = I_c = 0$, $V_a = Z_fI_a$ | $I_0 = I_1 = I_2 = \dfrac{E}{Z_0 + Z_1 + Z_2 + 3Z_f}$, $I_a = 3I_0$ |
+| line-to-line (phases $b$, $c$; $Z_f$ between) | $I_a = 0$, $I_b = -I_c$ | $I_0 = 0$, $I_1 = -I_2 = \dfrac{E}{Z_1 + Z_2 + Z_f}$, $I_b = -jI_1\sqrt3$ |
+| double line-to-ground (phases $b$, $c$ to ground via $Z_f$) | $I_a = 0$, $V_b = V_c = Z_f(I_b + I_c)$ | $I_1 = \dfrac{E}{Z_1 + Z_2\parallel(Z_0 + 3Z_f)}$, $I_2 = -I_1\dfrac{Z_0 + 3Z_f}{Z_2 + Z_0 + 3Z_f}$, $I_0 = -I_1\dfrac{Z_2}{Z_2 + Z_0 + 3Z_f}$ |
+
+The sequence networks are thus in series for a single line-to-ground fault, in parallel (positive and negative) for line-to-line, and all three in parallel (with $3Z_f$ in the zero network) for double line-to-ground. In each case the phase currents follow from the transformation. For the line-to-line fault between $b$ and $c$, $I_b = (a^2 - a)I_1 = -j\sqrt3I_1$.
+
+### Checks
+
+After finding the phase currents, check the boundary conditions: for a line-to-ground fault, $I_b = I_c = 0$; for the line-to-line fault, $I_a = 0$ and $I_b = -I_c$; the neutral current is $3I_0$. A common check on magnitudes: the single-line-to-ground current exceeds the three-phase current when $Z_0 < Z_1$ and is lower when $Z_0 > Z_1$ (with $Z_1 = Z_2$).
+
+@example
+title: Decomposing an unbalanced set of voltages
+problem: The phase voltages at a bus (RMS, per-unit) are $V_a = 1.0\angle0^\circ$, $V_b = 0.8\angle{-110^\circ}$ and $V_c = 0.9\angle125^\circ$. Find the sequence components and check them by reconstructing $V_a$.
+step: Rectangular forms: $V_a = 1$, $V_b = 0.8(\cos110^\circ - j\sin110^\circ) = -0.2736 - j0.7518$, $V_c = 0.9(\cos125^\circ + j\sin125^\circ) = -0.5162 + j0.7372$.
+step: Zero sequence: $V_0 = (V_a + V_b + V_c)/3 = (0.2102 - j0.0146)/3 = 0.0701 - j0.0048 = 0.0702\angle{-3.95^\circ}$ pu.
+step: Positive sequence: $V_1 = (V_a + aV_b + a^2V_c)/3$. Here $aV_b = 0.8\angle10^\circ$ and $a^2V_c = 0.9\angle(125^\circ - 120^\circ) = 0.9\angle5^\circ$, so $V_1 = (1 + 0.7878 + j0.1389 + 0.8966 + j0.0784)/3 = 0.8948 + j0.0725 = 0.8977\angle4.63^\circ$ pu.
+step: Negative sequence: $V_2 = (V_a + a^2V_b + aV_c)/3$. Here $a^2V_b = 0.8\angle(-110^\circ - 120^\circ) = 0.8\angle130^\circ = -0.5142 + j0.6128$ and $aV_c = 0.9\angle245^\circ = -0.3803 - j0.8156$, so $V_2 = (0.1055 - j0.2028)/3 = 0.0352 - j0.0676 = 0.0762\angle{-62.5^\circ}$ pu.
+step: Check: $V_0 + V_1 + V_2 = (0.0701 + 0.8948 + 0.0351) + j(-0.0048 + 0.0725 - 0.0676) = 1.0000 + j0.0001 \approx V_a$, and the other phases reconstruct to $0.8\angle{-110^\circ}$ and $0.9\angle125^\circ$.
+answer: $V_0 \approx 0.0702\angle{-3.95^\circ}$, $V_1 \approx 0.8977\angle4.63^\circ$, $V_2 \approx 0.0762\angle{-62.5^\circ}$ pu.
+
+@example
+title: Fault currents for the three unsymmetrical faults
+problem: At a 13.8 kV bus (base 100 MVA, so $I_{\text{base}} = 4184\ \text{A}$) the Thevenin sequence impedances are $Z_1 = Z_2 = j0.20$ and $Z_0 = j0.50$ pu, with prefault $E = 1.0\angle0^\circ$. Find the fault currents for a bolted single line-to-ground fault on phase $a$, a bolted line-to-line fault between $b$ and $c$, and a bolted double line-to-ground fault on $b$ and $c$.
+step: Single line-to-ground: $I_0 = I_1 = I_2 = 1/(j0.9) = -j1.111$, so $I_a = 3I_0 = -j3.333\ \text{pu} = 13.95\ \text{kA}$. Check: $V_b = V_0 + a^2V_1 + aV_2$ with $V_0 = -j0.5\times(-j1.111) = -0.5556$, $V_1 = 1 - 0.2222 = 0.7778$, $V_2 = -0.2222$ gives $|V_b| = 1.202$ pu: the unfaulted phases' voltages rise.
+step: Line-to-line: $I_1 = 1/(j0.4) = -j2.5$, $I_2 = +j2.5$, $I_0 = 0$, so $I_b = -j\sqrt3I_1 = -j\sqrt3(-j2.5) = -4.330$ and $I_c = +4.330$ pu, magnitude $4.330\ \text{pu} = 18.1\ \text{kA}$, with $I_a = 0$.
+step: Double line-to-ground: $Z_2\parallel Z_0 = j0.1429$, $I_1 = 1/(j0.3429) = -j2.917$, $I_2 = -I_1\dfrac{0.5}{0.7} = +j2.083$ and $I_0 = -I_1\dfrac{0.2}{0.7} = +j0.8333$. The phase currents are $I_b = 4.507\angle163.9^\circ$ and $I_c = 4.507\angle16.1^\circ$ pu, and the ground current is $3I_0 = j2.5$ pu ($10.5\ \text{kA}$).
+step: Compare with the balanced three-phase fault: $1/0.2 = 5\ \text{pu}$. The line-to-line fault gives $(\sqrt3/2)\times5 = 4.33$ for $Z_1 = Z_2$, always $86.6$ percent of the three-phase value.
+answer: Single line-to-ground: $-j3.333$ pu (13.95 kA); line-to-line: 4.330 pu (18.1 kA) in phases $b$ and $c$; double line-to-ground: 4.507 pu in each faulted phase, with 2.5 pu in the ground.
+
+@mistakes
+- Swapping $a$ and $a^2$ in the transformation: $V_1 = (V_a + aV_b + a^2V_c)/3$ for the positive sequence $abc$, and the negative sequence uses $a^2V_b + aV_c$.
+- Forgetting the factor of 3 in $I_a = 3I_0$ and in $3Z_f$ and $3Z_n$ for the zero-sequence network.
+- Using the positive-sequence network alone for an unsymmetrical fault, or including zero-sequence current in a line-to-line fault ($I_0 = 0$ there).
+- Treating a delta winding as a path for zero-sequence current to the line: a delta traps it, so the zero-sequence network is open toward the line at a delta winding.
+
+@practice num
+prompt: A set of voltages has sequence components $V_0 = 0.1$, $V_1 = 1.0$ and $V_2 = 0.2$ (per-unit, RMS, real). Find the magnitude of the phase-$b$ voltage $V_b = V_0 + a^2V_1 + aV_2$, to three decimal places.
+answer: 0.854
+tol: 0.001
+check: abs(0.1 + complex(-0.5, -3 ** 0.5 / 2) * 1.0 + complex(-0.5, 3 ** 0.5 / 2) * 0.2)
+hint: $a^2 = -\tfrac12 - j\tfrac{\sqrt3}{2}$ and $a = -\tfrac12 + j\tfrac{\sqrt3}{2}$.
+solution: $V_b = 0.1 + (-0.5 - j0.866)(1.0) + (-0.5 + j0.866)(0.2) = 0.1 - 0.5 - 0.1 + j(-0.866 + 0.1732) = -0.5 - j0.6928$, with magnitude $0.854\ \text{pu}$.
+
+@practice num
+prompt: A bolted single line-to-ground fault occurs at a bus with $Z_1 = Z_2 = j0.15$ pu and $Z_0 = j0.30$ pu, with prefault voltage $1.0\angle0^\circ$. Find the magnitude of the fault current $I_a$ in per-unit.
+answer: 5
+tol: 0.001
+check: abs(3 / (0.15j + 0.15j + 0.30j))
+hint: $I_a = 3E/(Z_0 + Z_1 + Z_2)$ for $Z_f = 0$.
+solution: $I_a = 3/(j0.6) = -j5$, so $|I_a| = 5.000\ \text{pu}$. The three-phase fault at this bus would give $1/0.15 = 6.667\ \text{pu}$; the single line-to-ground current is lower here because $Z_0 > Z_1$.
+
+@practice num
+prompt: A bolted line-to-line fault between phases $b$ and $c$ occurs at a bus with $Z_1 = Z_2 = j0.25$ pu and prefault voltage $1.0\angle0^\circ$. Find the magnitude of the fault current in phase $b$ in per-unit, to three decimal places.
+answer: 3.464
+tol: 0.001
+check: sqrt(3) / abs(0.25j + 0.25j)
+hint: $I_1 = E/(Z_1 + Z_2)$ and $|I_b| = \sqrt3|I_1|$.
+solution: $|I_1| = 1/0.5 = 2$, so $|I_b| = \sqrt3\times2 = 3.464\ \text{pu}$.
+
+@practice mc
+prompt: In which of these fault types does the zero-sequence network carry current for a fault at a bus (sequence networks as seen from the fault)?
+choice*: Single line-to-ground and double line-to-ground faults.
+choice: Line-to-line and three-phase faults, because both involve only phases.
+choice: Single line-to-ground and line-to-line faults.
+choice: All fault types, because the neutral is always involved.
+hint: Zero-sequence current needs a return path, either through ground or through the neutral.
+solution: Zero-sequence current flows when the fault provides a path to ground: single line-to-ground ($I_0 = I_1 = I_2$) and double line-to-ground. The line-to-line fault has $I_0 = 0$, and the balanced three-phase fault (without ground) has only positive sequence.
+
+@practice code
+prompt: Write `sequence_components(va, vb, vc)` returning the tuple `(v0, v1, v2)` of complex zero-, positive- and negative-sequence components of the three phase phasors (complex), using $a = 1\angle120^\circ$ and the positive sequence $abc$. For example, `sequence_components(1, 1, 1)` returns about `(1, 0, 0)`.
+starter:
+```python
+import math
+
+
+def sequence_components(va, vb, vc):
+    pass
+```
+tests:
+```python
+import math
+a = complex(-0.5, math.sqrt(3) / 2)
+v0, v1, v2 = sequence_components(1, a * a, a)
+assert abs(v0) < 1e-9 and abs(v1 - 1) < 1e-9 and abs(v2) < 1e-9
+v0, v1, v2 = sequence_components(1, a, a * a)
+assert abs(v0) < 1e-9 and abs(v1) < 1e-9 and abs(v2 - 1) < 1e-9
+v0, v1, v2 = sequence_components(1, 0, 0)
+assert all(abs(x - 1 / 3) < 1e-9 for x in (v0, v1, v2))
+v0, v1, v2 = sequence_components(0, 1, -1)
+assert abs(v0) < 1e-9 and abs(v1 - 0.5773502691896257j) < 1e-9
+assert abs(v2 + 0.5773502691896257j) < 1e-9
+va = 100
+vb = 50 * complex(math.cos(math.radians(-150)), math.sin(math.radians(-150)))
+vc = 75 * complex(math.cos(math.radians(100)), math.sin(math.radians(100)))
+v0, v1, v2 = sequence_components(va, vb, vc)
+assert abs(v0 - (14.55837216191943 + 16.286860491971865j)) < 1e-9
+assert abs(v1 - (71.25940558272167 - 16.883836916475065j)) < 1e-9
+assert abs(v2 - (14.182222255358893 + 0.596976424503192j)) < 1e-9
+```
+model:
+```python
+import math
+
+
+def sequence_components(va, vb, vc):
+    """Zero-, positive- and negative-sequence components of three phasors."""
+    a = complex(-0.5, math.sqrt(3) / 2)
+    v0 = (va + vb + vc) / 3
+    v1 = (va + a * vb + a * a * vc) / 3
+    v2 = (va + a * a * vb + a * vc) / 3
+    return v0, v1, v2
+```
+hint: Zero sequence is the average of the three phasors.
+hint: The positive sequence rotates $V_b$ by $a$ and $V_c$ by $a^2$ before averaging; the negative sequence swaps them.
+solution: Apply the three inverse-transformation formulas, with $a = -0.5 + j0.866$. The tests use a positive-sequence set, a negative-sequence set (which an $a \leftrightarrow a^2$ swap would confuse with the first), a single phase, a phase-to-phase set that has no zero sequence, and a general unbalanced set.
+
+@quiz num
+prompt: At a bus, $Z_1 = j0.10$, $Z_2 = j0.12$ and $Z_0 = j0.06$ pu, with prefault voltage $1.0\angle0^\circ$. A bolted double line-to-ground fault on phases $b$ and $c$ occurs. Find the magnitude of the ground current $3I_0$ in per-unit, to two decimal places.
+answer: 14.29
+tol: 0.01
+check: abs(3 * (-1 / (0.1j + (0.12j * 0.06j) / (0.12j + 0.06j))) * 0.12j / (0.12j + 0.06j))
+hint: $I_1 = E/(Z_1 + Z_2\parallel Z_0)$ and $I_0 = -I_1Z_2/(Z_2 + Z_0)$.
+solution: $Z_2\parallel Z_0 = j0.04$, so $I_1 = 1/j0.14 = -j7.143$. Then $I_0 = -I_1(0.12/0.18) = j4.762$ and $|3I_0| = 14.29\ \text{pu}$.
+
+@quiz ms
+prompt: Which statements about symmetrical components are correct for a linear network? Select all that apply.
+choice*: A balanced positive-sequence set has no zero- or negative-sequence components.
+choice*: The neutral current equals three times the zero-sequence phase current.
+choice*: A delta-connected winding blocks zero-sequence current from flowing in the line.
+choice: The sequence networks are connected in series for every fault type.
+choice: The negative-sequence network contains the generator emfs.
+hint: Only the positive-sequence network has sources, and the connection depends on the fault type.
+solution: A balanced $abc$ set is pure positive sequence; the neutral carries $I_a + I_b + I_c = 3I_0$; a delta traps zero-sequence current. The connection of the sequence networks depends on the fault type (series for single line-to-ground, parallel for line-to-line and double line-to-ground), and only the positive-sequence network contains emfs.
+
+@quiz self
+prompt: Show that for a single line-to-ground fault on phase $a$ through impedance $Z_f$, the boundary conditions $I_b = I_c = 0$ and $V_a = Z_fI_a$ lead to $I_0 = I_1 = I_2 = E/(Z_0 + Z_1 + Z_2 + 3Z_f)$.
+hint: Use the inverse transformation with $I_b = I_c = 0$.
+hint: Write $V_a = V_0 + V_1 + V_2$ with $V_1 = E - Z_1I_1$, $V_2 = -Z_2I_2$ and $V_0 = -Z_0I_0$.
+solution: With $I_b = I_c = 0$: $I_0 = I_a/3$, $I_1 = (I_a + aI_b + a^2I_c)/3 = I_a/3$ and $I_2 = I_a/3$, so the three sequence currents are equal; call the common value $I$. The voltage condition is $V_a = V_0 + V_1 + V_2 = Z_fI_a = 3Z_fI$. The sequence networks give $V_1 = E - Z_1I$, $V_2 = -Z_2I$ and $V_0 = -Z_0I$. Substituting, $E - (Z_0 + Z_1 + Z_2)I = 3Z_fI$, so $I = E/(Z_0 + Z_1 + Z_2 + 3Z_f)$ and $I_a = 3I$.
+rubric: Shows $I_0 = I_1 = I_2 = I_a/3$ from the transformation with $I_b = I_c = 0$.
+rubric: Writes the three sequence-network voltage equations and $V_a = V_0 + V_1 + V_2 = 3Z_fI$.
+rubric: Solves for $I$ and states $I_a = 3I$.

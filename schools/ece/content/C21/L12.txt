@@ -1,0 +1,229 @@
+@lesson
+title: Testing, debugging and embedded security
+summary: Unit-test firmware logic on a host computer using fakes, size and test a ring buffer, and describe secure boot and debug-port lockdown in general terms.
+objective: Separate hardware-dependent code from logic so that the logic can be unit-tested with fakes.
+objective: Implement and test a ring buffer, including wrap-around, full and empty cases, and size it from a data rate.
+objective: Choose tests that catch typical faults, and use simple debugging techniques that work on a real board.
+objective: Describe secure boot, signed updates and debug-port lockdown, and their limits.
+reading: Lee and Seshia, Introduction to Embedded Systems: the chapter on security and privacy, and the discussion of verification and testing in the chapters on invariants and on analysis.
+
+@article
+A firmware bug is expensive in a way a desktop bug is not. The device may be sealed in a pipe or flying overhead, there may be no screen, a fault may appear once in ten thousand hours, and the code often controls something that can cause harm. Three habits reduce the risk: test the logic before it touches hardware, learn a few low-cost debugging techniques for the hardware itself, and design for the fact that someone may try to misuse the device.
+
+### Testing with fakes
+
+Most firmware logic (a debouncer, a protocol parser, a state machine, a filter, a ring buffer) is just computation on data. It can run on a laptop if it does not call the hardware directly. The usual structure puts hardware access behind a small interface, a **hardware abstraction layer** (HAL), such as `read_pin()`, `now_ms()` or `uart_write(byte)`. In production the HAL touches registers (Week 2); in tests it is replaced by a **fake**, a simple working substitute whose behavior the test controls and whose use the test can inspect. A fake pin returns a scripted list of levels; a fake clock advances only when the test says so; a fake UART records the bytes written. A **stub** just returns canned values; a **mock** also checks that expected calls were made.
+
+A **unit test** runs one small piece of code against known inputs and **asserts** the expected outputs. Good tests cover the normal case, the boundaries (empty, full, one element, the largest value, a value one past the limit), and the fault you are most likely to have made, such as an off-by-one at a wrap-around. A passing test shows only the cases it covers, so choose cases that would fail if the code were wrong. Tests run in seconds on the host, so they can run on every change. They do not replace testing on the target, where timing, interrupts and electrical effects matter, and the model of the hardware they use is only as good as your understanding of it.
+
+### The ring buffer
+
+A **ring buffer** (circular buffer) is a fixed-size queue in an array. It is the standard way to pass bytes from an interrupt handler to the main loop (for example, received UART bytes). Keep a write index `head`, a read index `tail` and a count of stored items; indices advance modulo the capacity $N$, so they wrap to 0 after $N - 1$.
+
+```python
+class RingBuffer:
+    """Fixed-capacity FIFO; push returns False when full."""
+
+    def __init__(self, capacity):
+        self.buf = [None] * capacity
+        self.head = 0          # next write index
+        self.tail = 0          # next read index
+        self.count = 0
+
+    def push(self, item):
+        if self.count == len(self.buf):
+            return False
+        self.buf[self.head] = item
+        self.head = (self.head + 1) % len(self.buf)
+        self.count += 1
+        return True
+
+    def pop(self):
+        if self.count == 0:
+            return None
+        item = self.buf[self.tail]
+        self.tail = (self.tail + 1) % len(self.buf)
+        self.count -= 1
+        return item
+```
+
+Another common design has no `count` and keeps one slot always empty: it is empty when `head == tail` and full when `(head + 1) % N == tail`, so it stores at most $N - 1$ items. With one producer (the interrupt) that only writes `head` and one consumer (the main loop) that only writes `tail`, each index has a single writer, which can avoid a critical section on a processor whose index reads and writes are atomic; with a shared `count` both sides write it, so a critical section (Week 9) is needed.
+
+**Sizing.** If bytes arrive at rate $r$ (bytes per second) and the main loop empties the buffer at most every $T_{\text{svc}}$, the buffer must hold at least $\lceil r\,T_{\text{svc}} \rceil$ bytes, plus margin. An 8N1 UART at $B$ baud delivers up to $B/10$ bytes per second (Week 6).
+
+A test for the class above, written as plain assertions, with a fake data source:
+
+```python
+rb = RingBuffer(3)
+for x in (1, 2, 3):
+    assert rb.push(x)
+assert not rb.push(4)           # full: rejected
+assert rb.pop() == 1            # first in, first out
+assert rb.push(5)               # head wraps around to index 0
+assert [rb.pop(), rb.pop(), rb.pop()] == [2, 3, 5]
+assert rb.pop() is None         # empty
+print("ring buffer tests pass")
+```
+
+### Debugging on the target
+
+On real hardware, useful low-cost tools are: **assertions** that stop or log at the first violated assumption; a **log** of events in a RAM buffer read out later; toggling a spare pin at interesting moments and watching it with a logic analyzer or oscilloscope (low-voltage signals only; see the safety note below); a **debug port**, a few-wire interface that lets a host computer halt the processor, step through code and read memory and registers; and a **fault handler** that records the cause of a crash. Reproduce a bug by recording the inputs, so a test with fakes can replay them.
+
+### Security in general terms
+
+An embedded device that can be updated or reached over a network can be attacked. Defenses described here are general; the exact mechanisms vary and a real design needs a security review.
+
+- **Secure boot.** On reset a small immutable piece of code (the boot ROM) holds a **public key** (or its hash) and verifies a **digital signature** on the next stage before running it; each stage verifies the next. This is a **chain of trust**. An image altered without the signing key fails verification and is not run. The private signing key must never be on the device.
+- **Signed updates and rollback protection.** The updater accepts only images with a valid signature, and a version counter prevents installing an older, vulnerable image.
+- **Debug-port lockdown.** A debug port can read all memory, so production devices disable it or restrict it to authenticated access (read-out protection), accepting that field diagnosis becomes harder.
+- **Other basics.** Validate the length of every input before copying it into a buffer (the cause of many exploits); give code only the memory and peripherals it needs, using a memory protection unit if there is one; never hard-code secrets in source that is shared; and assume an attacker with physical access can try power or timing tricks, which signatures alone do not stop.
+
+Hardware work for this course stays at 12 V or less from batteries or a plug-in DC adapter with limited current; probing a board's pins with a logic analyzer or oscilloscope at logic levels is within that limit.
+
+@example
+title: Index arithmetic and a wrap-around test
+problem: A ring buffer of capacity 5 (with a `count`) has `head = 3` and `tail = 3` and holds 0 items. Three items are pushed, then two are popped, then four are pushed. State `head`, `tail` and `count` after each step, and say how many of the four last pushes succeed.
+step: After three pushes: `head = (3 + 3) % 5 = 1`, `tail = 3`, `count = 3`.
+step: After two pops: `tail = (3 + 2) % 5 = 0`, `count = 1`, `head = 1`.
+step: Four pushes: there is room for $5 - 1 = 4$ more items, so all four succeed, and `head = (1 + 4) % 5 = 0`, `count = 5`. Now `head == tail == 0` while the buffer is full, so only `count` distinguishes full from empty.
+step: A test should check that a fifth push fails here, because an off-by-one in the full test or a forgotten wrap would pass easier tests but fail this one.
+answer: All four pushes succeed; final `head = 0`, `tail = 0`, `count = 5` (full).
+
+@example
+title: Sizing a receive buffer
+problem: A UART at 57600 baud (8N1) receives continuously. The main loop services the buffer at most every 12 ms in the worst case. What is the smallest power-of-two capacity that cannot overflow, and how much margin does it give?
+step: Byte rate: $57600/10 = 5760$ bytes per second (10 bit times per byte).
+step: Bytes in 12 ms: $5760 \times 0.012 = 69.12$, so at least 70 bytes can arrive between services.
+step: The next power of two at or above 70 is 128 bytes.
+step: Margin: $128 - 70 = 58$ bytes, or about $58/5760 = 10\ \text{ms}$ of extra service delay tolerated. With the one-empty-slot design the usable size is 127, which still exceeds 70.
+answer: 128 bytes (margin of about 58 bytes, roughly 10 ms).
+
+@mistakes
+- Testing only the typical case: a ring buffer that works for five pushes may still fail at the wrap-around, when full or when empty.
+- Calling hardware directly from logic, which makes the logic impossible to test on a host; put hardware behind a small interface.
+- Forgetting that the one-empty-slot design stores $N - 1$ items, or that `head == tail` is ambiguous in a design that also keeps a count.
+- Leaving the debug port open in production, or storing the private signing key on the device.
+
+@practice num
+prompt: A ring buffer has capacity 16. Its write index `head` is 13. Five items are pushed (none popped, no overflow). What is `head` afterward?
+answer: 2
+check: (13 + 5) % 16
+hint: The index advances by one per push and wraps at the capacity.
+solution: $(13 + 5) \bmod 16 = 18 \bmod 16 = 2$.
+
+@practice num
+prompt: A ring buffer of capacity 16 uses the one-slot-empty design (no count). Its `head` is 3 and its `tail` is 11. How many items does it hold?
+answer: 8
+check: (3 - 11) % 16
+hint: The number of items is the distance from `tail` to `head`, going forward and wrapping.
+solution: Items $= (\text{head} - \text{tail}) \bmod 16 = (3 - 11) \bmod 16 = 8$. The items are at indices 11, 12, 13, 14, 15, 0, 1 and 2.
+
+@practice text
+prompt: A buffer of 4 slots is written without any check of how many items it holds, so new items overwrite old ones. What does this program print? Type the list and the number as printed.
+```python
+buf = [0] * 4
+head = 0
+for x in [7, 8, 9, 10, 11, 12]:
+    buf[head] = x
+    head = (head + 1) % 4
+print(buf, head)
+```
+answer: [11, 12, 9, 10] 2
+check: run("buf = [0] * 4\nhead = 0\nfor x in [7, 8, 9, 10, 11, 12]:\n    buf[head] = x\n    head = (head + 1) % 4\nprint(buf, head)")
+hint: The first four values fill the slots, and then the index wraps to 0.
+solution: After 7, 8, 9, 10 the buffer is `[7, 8, 9, 10]` with `head = 0`. Writing 11 and 12 overwrites slots 0 and 1, giving `[11, 12, 9, 10]` and `head = 2`.
+
+@practice mc
+prompt: In unit testing of firmware, what is a fake?
+choice*: A simple working replacement for a hardware dependency, such as a pin, clock or serial port, whose behavior the test controls and can inspect.
+choice: A test that always passes so that the test suite stays green.
+choice: A version of the program that is compiled for a different processor.
+choice: A signature check that is skipped during development.
+hint: Think of how a test supplies pin levels without a real pin.
+solution: A fake substitutes a controllable software object for a hardware interface, which lets logic run on a host. It is not a meaningless test, a cross-compiled build or a bypassed signature check.
+
+@practice code
+prompt: Write a class `OverwritingRing(capacity)` for a fixed-capacity buffer that keeps the newest items. `push(item)` stores the item; if the buffer is already full, the oldest item is discarded first and the attribute `dropped` (starting at 0) increases by 1. `to_list()` returns the stored items from oldest to newest. `len(buf)` returns the number of items stored. Use an array of `capacity` slots with a write index that wraps; do not use `collections.deque`. For example, after pushing 1, 2, 3, 4 into `OverwritingRing(3)`, `to_list()` returns `[2, 3, 4]` and `dropped` is 1.
+starter:
+```python
+class OverwritingRing:
+    def __init__(self, capacity):
+        pass
+```
+tests:
+```python
+r = OverwritingRing(3)
+assert r.to_list() == [] and len(r) == 0
+for x in (1, 2, 3):
+    r.push(x)
+assert r.to_list() == [1, 2, 3] and r.dropped == 0
+r.push(4)
+assert r.to_list() == [2, 3, 4] and r.dropped == 1
+for x in (5, 6, 7):
+    r.push(x)
+assert r.to_list() == [5, 6, 7] and r.dropped == 4 and len(r) == 3
+s = OverwritingRing(4)
+s.push('a')
+s.push('b')
+assert s.to_list() == ['a', 'b'] and len(s) == 2
+t = OverwritingRing(1)
+t.push(1)
+t.push(2)
+assert t.to_list() == [2] and t.dropped == 1
+```
+model:
+```python
+class OverwritingRing:
+    """Fixed-size buffer that overwrites the oldest item when full."""
+
+    def __init__(self, capacity):
+        self.buf = [None] * capacity
+        self.head = 0
+        self.count = 0
+        self.dropped = 0
+
+    def push(self, item):
+        if self.count == len(self.buf):
+            self.dropped += 1
+            self.count -= 1          # the oldest item is overwritten
+        self.buf[self.head] = item
+        self.head = (self.head + 1) % len(self.buf)
+        self.count += 1
+
+    def to_list(self):
+        start = (self.head - self.count) % len(self.buf)
+        return [self.buf[(start + i) % len(self.buf)]
+                for i in range(self.count)]
+
+    def __len__(self):
+        return self.count
+```
+hint: The oldest item is at index `(head - count) % capacity`.
+hint: When full, the write index already points at the oldest item, so writing overwrites it; count the drop and keep the count at the capacity.
+solution: The class keeps a write index and a count. When full, the next write lands on the oldest slot, so only the drop counter changes. Reading starts at `(head - count) % capacity` and walks forward with wrap-around. The tests cover the empty buffer, partial fill, the first overflow, several wraps and a capacity of 1; a version that forgets the modulus fails after the wrap, and one that reads from index 0 returns the items in the wrong order.
+
+@quiz num
+prompt: An 8N1 UART at 115200 baud receives continuously, and the main loop services the buffer at most every 20 ms. What is the smallest power-of-two buffer size, in bytes, that cannot overflow between services?
+answer: 256
+check: 2 ** ceil(log2(ceil(20e-3 * 115200 / 10)))
+hint: Find the byte rate first: 10 bit times per byte.
+solution: The byte rate is $115200/10 = 11{,}520$ bytes per second. In 20 ms up to $230.4$, so 231, bytes arrive. The next power of two is 256.
+
+@quiz mc
+prompt: Which description of secure boot is correct?
+choice*: Each boot stage verifies a digital signature on the next stage, using a public key held in immutable memory, and refuses to run an image whose signature is invalid.
+choice: The device stores its private signing key so that it can sign every image it runs.
+choice: The boot code compares a checksum that anyone can recompute, so any modified image with a correct checksum is accepted as trusted.
+choice: Secure boot encrypts all data on the device and makes the debug port safe to leave open.
+hint: Only the holder of the private key can produce a valid signature.
+solution: Verification with a public key shows that an image was signed by the holder of the private key, which stays off the device. A checksum that anyone can recompute does not show authenticity, and secure boot does not by itself encrypt data or protect an open debug port.
+
+@quiz ms
+prompt: Which practices improve the testability or security of firmware? Select all that apply.
+choice*: Put hardware access behind a small interface so that logic can run on a host with a fake.
+choice*: Check the length of every received input before copying it into a fixed-size buffer.
+choice*: Include boundary cases such as empty, full and wrap-around in the tests of a queue.
+choice: Leave the debug port enabled in production so that anyone can read memory for diagnosis.
+choice: Keep the private signing key in the device so that updates can be signed on site.
+hint: Consider what an attacker could do with an open debug port or with the signing key.
+solution: A HAL boundary, input length checks and boundary tests all help. An open debug port exposes memory and code, and a private key on the device can be extracted, which defeats signing.

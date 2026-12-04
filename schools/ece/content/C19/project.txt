@@ -1,0 +1,120 @@
+@project
+title: Sensor signal chain: a strain-gauge analog front end
+overview: Design the analog front end for a full-bridge strain-gauge sensor: the bridge, an instrumentation amplifier, an anti-aliasing filter and a 12-bit ADC. Compute the gain, bandwidth, noise and error budgets, check the filter response and the loop stability numerically in plain Python and in a free circuit simulator, and write a design report with a bill of materials.
+goal: Combine the course's nonideal op-amp, feedback, filter, converter and noise models in one working signal chain with a written error budget.
+goal: Verify each stage twice: by hand analysis and by a from-scratch Python calculation, then by a free circuit simulator.
+goal: Present the design, its assumptions and its limits clearly enough that another engineer could build and check it.
+step: Read the specifications in the supplied material. Compute the bridge output range and its common-mode level, and choose the INA gain resistor $R_g$ from the standard values so that the full strain range fills as much as possible of the ADC input range without exceeding it. Check the INA output against its rails at the extreme strain and at the extreme zero offset of the bridge.
+step: Compute the INA's gain and its error terms: the output error from the input offset voltage, from the CMRR acting on the bridge common-mode level, and from the gain tolerance. Write the offset and bias-current calculation of Lesson 1 for the supplied parameters, and say which term dominates.
+step: Design the anti-aliasing filter. Find the order of a Butterworth low-pass filter (cutoff 100 Hz) that attenuates content at the lowest alias frequency (sampling rate minus signal bandwidth) by at least the ADC's quantization SNR, then give the section $Q$ values, choose standard component values for Sallen–Key sections, and compute the actual $f_0$ and $Q$ of each. Write a from-scratch Python function (no NumPy, no `cmath`) that evaluates the filter's gain in decibels at any frequency from the section $\omega_0$ and $Q$, and tabulate it at 10 Hz, 100 Hz, 1 kHz and the alias frequency.
+step: Check the stability of the op-amp stages numerically. With the supplied op-amp pole model, write a from-scratch Python function that finds the crossover frequency and phase margin of $T = \beta A$ by bisection, and apply it to the unity-gain follower and to a stage with a gain of 101. Report the phase margin for each and say whether it meets a margin of at least $60^\circ$; if not, say what you would change.
+step: Compute the noise budget. From the supplied densities find the total input-referred RMS noise over the 100 Hz bandwidth, the equivalent noise at the ADC input, and compare with the ADC's RMS quantization noise. Give the signal-to-noise ratio for a full-scale sinusoidal strain and the effective number of bits of the whole chain.
+step: Build the chain in a free circuit simulator (an AC sweep for the filter, a transient test for the INA stage with a small sinusoid on a 2.5 V common mode) and compare the simulated gain and corner frequency with your Python results. Optionally, build the amplifier and filter on a breadboard from a battery or a regulated plug-in adapter of 12 V or less, with a resistor network standing in for the bridge.
+step: Write the design report: a block diagram described in words, the specification table, the component values, the bill of materials with tolerances, the error and noise budgets with each term's source, the verification results (hand, Python, simulator), and a list of assumptions and limits.
+material: **Sensor and ADC specification (all values are given for this project).**
+
+| item | value |
+|---|---|
+| bridge | full bridge of four $350\ \Omega$ gauges, excitation $5.0\ \text{V}$ (DC) |
+| gauge factor | 2.0; the bridge output is $V_{ex}\cdot GF\cdot\varepsilon$ |
+| strain range | $\pm1000\ \mu\varepsilon$ ($\varepsilon = \pm1.0\times10^{-3}$) |
+| bridge zero offset | up to $\pm0.2\ \text{mV/V}$ of excitation |
+| signal bandwidth | 100 Hz |
+| ADC | 12 bits, input range 0 to 3.3 V, sampling rate 4 kS/s |
+| INA reference pin | held at 1.65 V (mid-range) |
+| supply | single 5.0 V; the amplifiers are assumed rail-to-rail |
+material: **Instrumentation amplifier (three op-amp, as in Lesson 12) parameters.**
+
+| item | value |
+|---|---|
+| $R_1$ (input stage) | $25\ \text{k}\Omega$ each |
+| difference stage | $R_3/R_2 = 1$ |
+| input offset voltage (referred to input) | $\pm100\ \mu\text{V}$ |
+| CMRR at the gain you choose | 100 dB |
+| gain tolerance | $\pm0.1$ percent (excluding $R_g$) |
+| input voltage noise density | $10\ \text{nV}/\sqrt{\text{Hz}}$; current noise negligible |
+| gain resistor candidates ($R_g$, E96) | 487, 499, 511, 523 $\Omega$ |
+material: **Op-amp pole model for the stability check (for each op-amp stage).** The open-loop gain is $A(f) = A_0/\big[(1 + jf/f_{p1})(1 + jf/f_{p2})(1 + jf/f_{p3})\big]$ with $A_0 = 2\times10^{5}$, $f_{p1} = 10\ \text{Hz}$, $f_{p2} = 6\ \text{MHz}$ and $f_{p3} = 30\ \text{MHz}$. Use $\beta = 1$ for the follower and $\beta = 1/101$ for the gain-101 stage. Starter code for the bisection:
+
+```python
+import math
+
+
+def loop_gain(f, a0, poles_hz, beta):
+    """Complex loop gain beta*A at frequency f (Hz)."""
+    t = beta * a0
+    for p in poles_hz:
+        t = t / (1 + 1j * f / p)
+    return t
+
+# Write phase_margin(a0, poles_hz, beta): bisect on a log frequency scale
+# for |T| = 1, then return 180 + the phase of T in degrees (use math.atan2).
+```
+material: **Filter section template.** A unity-gain Sallen–Key section has $\omega_0 = 1/\sqrt{R_1R_2C_1C_2}$ and $Q = \sqrt{R_1R_2C_1C_2}/\big(C_2(R_1 + R_2)\big)$, with $C_1$ the feedback capacitor and $C_2$ the capacitor to ground. A first-order section is an RC low-pass buffered by an op-amp. The Butterworth section $Q$ values are $Q_k = 1/(2\sin\theta_k)$ with $\theta_k = (2k - 1)\pi/(2n)$, and the magnitude of the whole filter is the product of the section magnitudes. Use standard E12 capacitors and E96 resistors.
+deliverable: A design report (PDF or Markdown) containing the specification table, the schematic described as a netlist, the component values and bill of materials, and the error and noise budgets.
+deliverable: Your Python source (from-scratch filter response and phase-margin functions, no libraries beyond the standard `math` module) with its printed output.
+deliverable: The simulator files or screenshots of the AC sweep and transient test, with a table comparing simulated and calculated values.
+deliverable: A one-page verification summary stating which results were checked by hand, by Python and by simulation, and where they disagree.
+rubric: Every stage's gain, range and rails are computed with units and checked against the limits (INA output within its rails, ADC input within 0 to 3.3 V).
+rubric: The filter order, section $Q$ values and standard component values are correct, and the actual $f_0$ and $Q$ are computed from the chosen values.
+rubric: The phase-margin function is implemented from scratch and applied to both gain configurations, with a correct interpretation of the result.
+rubric: The noise and error budgets combine independent sources correctly (in quadrature for noise), identify the dominant term and give the SNR and ENOB.
+rubric: Hand, Python and simulator results are compared honestly, with disagreements explained, and the report states its assumptions.
+safety: Any hardware build must run from batteries or a regulated plug-in DC adapter of 12 V or less, with the current limited by the circuit (a series resistor, a fuse or a current-limited bench supply). Do not connect any part of the project to mains (wall-outlet) power, and do not open or modify an adapter. Observe electrolytic capacitor polarity, wear eye protection when clipping leads, and ventilate and wash your hands after soldering. The simulation-only version of the project needs no hardware.
+tutor: How do I decide which term dominates my offset and noise budgets, and how can I check that I combined them correctly?
+tutor: My phase-margin function returns a crossover frequency that seems too high. What should I check in the bisection and in the pole model?
+tutor: How should I choose standard component values for the filter sections so that $f_0$ and $Q$ stay close to the Butterworth targets?
+
+@review
+## Week 13 review guide: Electronics II
+
+**Week by week**
+
+1. **Nonideal op-amps.** Noise gain $1 + R_2/R_1$ multiplies the input offset voltage; finite gain gives $A/(1 + A\beta)$; with $R_3 = R_1 \parallel R_2$ only $I_{OS}R_2$ remains of the bias-current offset.
+2. **Speed and swing.** Bandwidth is $f_t/(\text{noise gain})$; slewing starts when $2\pi fV_p > \text{SR}$, so $f_{FP} = \text{SR}/(2\pi V_p)$ (peak value); outputs clip at the swing limit.
+3. **Feedback.** $A_f = A/(1 + T)$, desensitivity $1/(1 + T)$; series mixing raises $R_{in}$, shunt lowers it; voltage sampling lowers $R_{out}$, current sampling raises it, each by $1 + T$.
+4. **Stability.** PM $= 180^\circ + \angle T(jf_c)$ at $|T| = 1$; gain margin at $\angle T = -180^\circ$; a follower is the worst case; dominant-pole compensation trades bandwidth for margin.
+5. **Active filters.** $H = H_0\omega_0^2/(s^2 + (\omega_0/Q)s + \omega_0^2)$; Sallen–Key $Q = \sqrt{R_1R_2C_1C_2}/(C_2(R_1 + R_2))$; MFB $\omega_0 = 1/\sqrt{R_2R_3C_1C_2}$, $H_0 = -R_3/R_1$.
+6. **Responses.** Butterworth: $Q = 1/(2\sin\theta_k)$, order from $\epsilon^2 = 10^{A_p/10} - 1$; Chebyshev: ripple $\epsilon$, steeper edge, order via $\cosh^{-1}$.
+7. **Oscillators.** Barkhausen $A\beta = 1$; Wien $f_0 = 1/(2\pi RC)$ with $K = 3$ plus amplitude control; phase shift $1/(2\pi\sqrt6RC)$ with gain 29.
+8. **Comparators and timers.** Schmitt thresholds $(1 - \beta)V_{ref} \pm \beta V_{sat}$; 555 astable $f \approx 1.44/((R_A + 2R_B)C)$, one-shot $1.1RC$.
+9. **Converters.** LSB $= V_{FS}/2^N$, error $\pm\text{LSB}/2$, SNR $= 6.02N + 1.76\ \text{dB}$, R-2R output $V_{ref}D/2^N$.
+10. **Power amplifiers.** Class B $\eta = (\pi/4)(V_p/V_{CC})$, worst dissipation at $V_p = 2V_{CC}/\pi$; class A at most 25 percent.
+11. **Supplies.** Linear regulator $\eta \approx V_{out}/V_{in}$, $T_J = T_A + \theta_{JA}P_D$; buck $V_{out} = DV_{in}$.
+12. **Noise and INAs.** $\sqrt{4kTRB}$, sources add in power; $A_d = (1 + 2R_1/R_g)R_3/R_2$; common-mode input error $V_{cm}/\text{CMRR}$.
+
+**Self-check**
+
+- Can you derive $V_O = (1 + R_2/R_1)(V_{OS} - I_{B+}R_3) + I_{B-}R_2$ and the class B efficiency from scratch?
+- Can you compute a phase margin by hand and in code, and explain what it predicts for overshoot?
+- Can you choose an order, $Q$ values and capacitors for a Butterworth filter?
+- Can you say which assumptions (single pole, ideal op-amp, rails, steady state, unilateral loop) each result needs?
+
+**Common errors:** using $f$ where $\omega$ belongs; peak and RMS mixed; the gain magnitude in place of the noise gain; phase margin read at the wrong frequency; $10\log_{10}$ and $20\log_{10}$ swapped; forgetting the dropout, the rails, or the first-order section of an odd-order filter.
+
+@exam num
+prompt: A noninverting amplifier uses $R_1 = 100\ \Omega$ (to ground) and $R_2 = 9.9\ \text{k}\Omega$ (feedback), with a compensating resistor $R_3 = R_1 \parallel R_2 = 99\ \Omega$ in series with the noninverting input. The op-amp has $V_{OS} = +1.0\ \text{mV}$, $I_{B+} = 55\ \text{nA}$ and $I_{B-} = 45\ \text{nA}$. With the signal at zero, the output feeds a 12-bit ADC with a 3.3 V full-scale range. By how many LSBs (to the nearest whole LSB) does the amplifier's output offset move the ADC reading? Give a plain number.
+answer: 124
+tol: 1
+check: (100 * (1e-3 - 55e-9 * 99) + 45e-9 * 9900) / (3.3 / 4096)
+hint: First find the output offset voltage with the full formula $V_O = (1 + R_2/R_1)(V_{OS} - I_{B+}R_3) + I_{B-}R_2$.
+hint: Divide by the LSB, $3.3\ \text{V}/4096$.
+solution: The noise gain is $1 + 9900/100 = 100$. $V_O = 100\big[1.0\ \text{mV} - (55\ \text{nA})(99\ \Omega)\big] + (45\ \text{nA})(9.9\ \text{k}\Omega) = 99.46\ \text{mV} + 0.446\ \text{mV} = 99.9\ \text{mV}$. The LSB is $0.8057\ \text{mV}$, so the offset is $99.9/0.8057 = 124$ LSBs, mostly from $V_{OS}$ multiplied by the noise gain.
+
+@exam tuple
+prompt: A low-pass filter must lose at most 1 dB at 1 kHz and at least 45 dB at 4 kHz. Find the minimum order $n$ of a Butterworth filter that meets this, the number of second-order sections in its realization and the number of first-order sections. Type the three integers as `(n, second, first)`.
+answer: (5, 2, 1)
+check: (5, 2, 1)
+hint: Use $n \ge \log_{10}[(10^{A_s/10} - 1)/(10^{A_p/10} - 1)]\big/\big(2\log_{10}(\omega_s/\omega_p)\big)$ and round up.
+hint: Each complex pole pair is a second-order section; an odd order leaves one real pole.
+solution: The ratio is $(10^{4.5} - 1)/(10^{0.1} - 1) = 31{,}622/0.2589 = 1.22\times10^{5}$, and $\log_{10}$ of it is $5.087$. Dividing by $2\log_{10}4 = 1.204$ gives $4.22$, so $n = 5$. Five poles are two complex pairs (two second-order sections, with $Q = 0.618$ and $1.618$) and one real pole (one first-order section).
+
+@exam self
+prompt: A strain-gauge amplifier's signal has a bandwidth of 200 Hz, and a 12-bit ADC samples it at 8 kS/s. Design a Butterworth anti-aliasing filter with $f_c = 200\ \text{Hz}$ so that content at the lowest alias frequency (the sampling rate minus the signal bandwidth, 7.8 kHz) is attenuated by at least the ideal 12-bit quantization SNR. Find the required order, the section $Q$ values and standard-style component values using unity-gain Sallen–Key sections (equal resistors of 10 kΩ) and a buffered RC section, and state the filter's attenuation at 7.8 kHz.
+hint: Compute the SNR $6.02N + 1.76$ for $N = 12$ and the frequency ratio $7800/200 = 39$; the loss is $10\log_{10}(1 + 39^{2n})$.
+hint: For equal resistors the Sallen–Key section has $C_1 = 4Q^2C_2$ and $\omega_0 = 1/\big(R\sqrt{C_1C_2}\big)$.
+solution: The ideal SNR is $6.02(12) + 1.76 = 74.0\ \text{dB}$. At 39 times the cutoff, a second-order Butterworth loses $10\log_{10}(1 + 39^{4}) = 63.6\ \text{dB}$, which is not enough; a third-order loses $10\log_{10}(1 + 39^{6}) = 95.5\ \text{dB}$, which is enough, so $n = 3$ (each added pole gives about 31.8 dB at this ratio). A third-order Butterworth has one first-order section and one second-order section with $Q = 1/(2\sin 30^\circ) = 1.000$. Second-order section: $C_1 = 4Q^2C_2 = 4C_2$ and $\omega_0 = 1/(2RC_2)$ with $\omega_0 = 2\pi(200) = 1257\ \text{rad/s}$ and $R = 10\ \text{k}\Omega$ gives $C_2 = 39.8\ \text{nF}$ (use 39 nF) and $C_1 = 159\ \text{nF}$ (150 nF in parallel with 8.2 nF gives 158.2 nF; recompute $f_0$ and $Q$ with the pair you choose). First-order section: $RC = 1/\omega_0 = 0.796\ \text{ms}$, so $C = 100\ \text{nF}$ with $R = 7.96\ \text{k}\Omega$ (use 7.87 kΩ). The attenuation at 7.8 kHz is about 95 dB, comfortably more than the 74 dB required, while the passband loss at 200 Hz is 3 dB by design. Using a 12-bit converter, the margin means aliases fall below the quantization noise.
+rubric: Computes the target attenuation from $6.02N + 1.76$ and the frequency ratio 39.
+rubric: Shows that order 2 is insufficient and order 3 is sufficient with the loss formula.
+rubric: Identifies one first-order section and one second-order section with $Q = 1$.
+rubric: Obtains consistent component values for $f_c = 200\ \text{Hz}$ and checks the resulting $f_0$ and $Q$ with standard values.

@@ -1,0 +1,179 @@
+@lesson
+title: Registers and counters
+summary: Design registers, shift registers and ripple and synchronous counters, including a modulo-N counter, and estimate how fast a ripple counter can be clocked.
+objective: Build a register with parallel load and enable from D flip-flops and a multiplexer.
+objective: Trace a shift register and describe serial-to-parallel and parallel-to-serial conversion, ring counters and Johnson counters.
+objective: Design a synchronous binary or modulo-N counter by deriving next-state equations from a state table.
+objective: Compare ripple (asynchronous) and synchronous counters, and handle unused states.
+reading: MIT OpenCourseWare 6.004 Computation Structures, Spring 2017: the material on sequential circuits, registers and synchronous design.
+
+@article
+Flip-flops are useful only in groups. A 32-bit register is 32 D flip-flops sharing a clock. A counter that numbers the pixels in a video line is a few flip-flops plus a little logic. In this lesson all flip-flops are positive-edge-triggered D flip-flops (or T flip-flops, which are D flip-flops with an XOR) unless stated.
+
+### Registers
+
+An $n$-bit **register** is $n$ D flip-flops with a common clock; it stores a word. To keep its value unless told to load, put a 2:1 multiplexer in front of each flip-flop: $D_i = EN\cdot X_i + \overline{EN}\cdot Q_i$. When the enable $EN = 0$ the register recirculates its own output and holds. This hold-or-load structure is the building block of register files and datapaths (week 12).
+
+### Shift registers
+
+In a **shift register** each flip-flop's D input is the output of its neighbor, so each clock edge moves the stored bits one place. With serial input $SI$ shifting left, $Q_0^+ = SI$ and $Q_i^+ = Q_{i-1}$. A shift register converts a serial bit stream to parallel (**SIPO**: shift in $n$ bits, then read all outputs) and, with a load-or-shift multiplexer on each stage, parallel to serial (**PISO**: load a word, then shift it out). Serial links use both.
+
+Two special shift-register counters recirculate their contents:
+
+- A **ring counter** feeds the last stage's output back to the first. Loaded with a single 1, the 1 circulates, giving $n$ states with one flip-flop per state and no decoding logic.
+- A **Johnson (twisted-ring) counter** feeds back the *complement* of the last stage. Starting from all zeros, it fills with 1s and then empties, passing through $2n$ states. Any two successive states differ in one bit, so decoding any one state needs only a 2-input gate and the outputs are free of glitches. For 4 bits the sequence is 0000, 0001, 0011, 0111, 1111, 1110, 1100, 1000.
+
+### Ripple counters
+
+In a **ripple (asynchronous) counter**, T flip-flops with $T = 1$ are chained so that each flip-flop is clocked by the previous one's output. The first toggles on every clock edge, the second on every second edge, and so on: the outputs count in binary. It uses no extra logic, but the flip-flops change one after another, each after its clock-to-output delay $t_{pd}$. After a clock edge the outputs take up to $n\,t_{pd}$ to settle, and during that time they show wrong intermediate values (a count from 0111 to 1000 passes through 0110, 0100 and 0000). The counter is only valid if the next clock edge arrives, and the outputs are read, after it has settled:
+$$f_{max} \approx \frac{1}{n\,t_{pd}}.$$
+Decoding a ripple counter's output with gates can produce brief glitches.
+
+### Synchronous counters
+
+In a **synchronous counter** all flip-flops share one clock, so all outputs change together, within one flip-flop delay. A binary up-counter toggles bit $i$ exactly when all lower bits are 1:
+$$T_0 = 1, \quad T_i = Q_0Q_1\cdots Q_{i-1}.$$
+For other sequences, write the state table (present state, next state), find the flip-flop inputs that produce each transition (using the excitation table of week 6), and minimize them with Karnaugh maps. The inputs for unused states can be treated as don't-cares, but then **check** where the counter goes if it ever lands in an unused state (from a power-up or a noise upset). A counter that always returns to the main sequence is **self-correcting**; one that gets stuck in an unused loop has a **lockout** problem.
+
+A **modulo-$N$ counter** counts $0$ to $N - 1$ and returns to 0; it needs $\lceil \log_2 N\rceil$ flip-flops. Its modulus is the number of states in its cycle, and the output frequency of its terminal count is $f_{clk}/N$.
+
+### Simulating registers and counters
+
+```python
+def shift_left(reg, serial_in, width):
+    """One clock edge of a left-shifting register (an integer of `width` bits)."""
+    return ((reg << 1) | serial_in) & ((1 << width) - 1)
+
+
+def mod_n_up(state, n):
+    """Next state of a modulo-n up counter."""
+    return (state + 1) % n
+
+
+reg = 0b0001
+for bit in (1, 1, 0):
+    reg = shift_left(reg, bit, 4)
+print(format(reg, '04b'), [mod_n_up(s, 3) for s in range(3)])
+```
+
+This prints `1110 [1, 2, 0]`: the register started at 0001, and after shifting in 1, 1, 0 holds 1110.
+
+@example
+title: A synchronous modulo-10 (decade) counter
+problem: Design a synchronous counter with D flip-flops that counts 0, 1, ..., 9 in binary and returns to 0. Find the next-state equations and check what happens in the unused states 10 to 15.
+step: Let the state be $Q_3Q_2Q_1Q_0$. The next-state table for 0 to 9 is: $0\to1, 1\to2, 2\to3, 3\to4, 4\to5, 5\to6, 6\to7, 7\to8, 8\to9, 9\to0$. For D flip-flops, $D_i = Q_i^+$.
+step: $Q_0^+$ is the complement of $Q_0$ in every state, so $D_0 = \overline{Q_0}$. $Q_1^+ = 1$ for states 1, 2, 5, 6; the usual toggle pattern $Q_1\oplus Q_0$ would also give 1 in state 9 (where $Q_1 = 0$, $Q_0 = 1$), so gate it with $\overline{Q_3}$: $D_1 = \overline{Q_3}(Q_1 \oplus Q_0)$.
+step: $Q_2^+ = 1$ for states 3, 4, 5, 6, which is $D_2 = Q_2 \oplus (Q_1Q_0)$. $Q_3^+ = 1$ for states 7 and 8: $D_3 = Q_3\overline{Q_0} + Q_2Q_1Q_0$.
+step: Check by simulating the equations: starting from 0 the states are 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, as required.
+step: Unused states: $10 \to 9$, $11 \to 4$, $12 \to 13 \to 4$, $13 \to 4$, $14 \to 13 \to 4$, $15 \to 8$. Every unused state reaches the main sequence within two clock periods, so the counter is self-correcting.
+answer: $D_0 = \overline{Q_0}$, $D_1 = \overline{Q_3}(Q_1\oplus Q_0)$, $D_2 = Q_2\oplus Q_1Q_0$, $D_3 = Q_3\overline{Q_0} + Q_2Q_1Q_0$; the counter is self-correcting.
+
+@example
+title: How fast can a ripple counter run?
+problem: A 4-bit ripple counter uses flip-flops with a clock-to-output delay of 12 ns. Find the time the outputs take to settle after an input edge and the highest clock frequency at which it counts correctly, and say what happens on the transition from 0111 to 1000.
+step: Model: each flip-flop is clocked by the previous stage's output, so the delays add. Worst case, all four stages change: $4\times 12\ \text{ns} = 48\ \text{ns}$ (ignoring any decoding logic and treating setup times as negligible).
+step: The next clock edge must come after the outputs have settled: $T \ge 48\ \text{ns}$, so $f_{max} \approx 1/(48\ \text{ns}) \approx 20.8\ \text{MHz}$.
+step: On 0111 to 1000, bit 0 falls at 12 ns (0110), then bit 1 falls at 24 ns (0100), then bit 2 falls at 36 ns (0000) and finally bit 3 rises at 48 ns (1000). The outputs briefly show 0110, 0100 and 0000, which are false counts.
+answer: Settling time 48 ns, $f_{max}\approx 20.8\ \text{MHz}$, and the transition passes through 0110, 0100 and 0000.
+
+@mistakes
+- Forgetting that a Johnson counter has $2n$ states, not $n$ (the ring counter has $n$).
+- Assuming all outputs of a ripple counter change at once: they ripple, so decoding them can glitch.
+- Leaving unused states unchecked after using don't-cares: verify where each unused state goes.
+- Using $\lfloor\log_2 N\rfloor$ for the flip-flop count: you need $\lceil \log_2 N\rceil$, for $N = 50$ that is 6 flip-flops, not 5.
+
+@practice num
+prompt: How many flip-flops does a modulo-90 binary counter need at minimum?
+answer: 7
+check: ceil(log2(90))
+hint: Find the smallest $n$ with $2^n \ge 90$.
+solution: $2^6 = 64 < 90 \le 128 = 2^7$, so 7 flip-flops are needed (38 of the 128 states are unused).
+
+@practice num
+prompt: A Johnson counter is built from 6 flip-flops. How many distinct states are in its cycle (its modulus)?
+answer: 12
+check: 2 * 6
+hint: A Johnson counter fills with ones and then empties.
+solution: A Johnson counter with $n$ stages has $2n$ states, so $n = 6$ gives 12 states. The remaining $64 - 12$ states of the 6 flip-flops are unused.
+
+@practice num
+prompt: A 5-bit ripple counter is built from flip-flops with a clock-to-output delay of 9 ns each. Using $f_{max} \approx 1/(n\,t_{pd})$, find the highest clock frequency in megahertz, to one decimal place.
+answer: 22.2
+unit: MHz
+tol: 0.1
+check: 1000 / (5 * 9)
+hint: The worst-case settling time is the sum of the five delays.
+solution: The outputs settle in $5 \times 9 = 45\ \text{ns}$, so $f_{max} \approx 1/45\ \text{ns} \approx 22.2\ \text{MHz}$.
+
+@practice text
+prompt: What does this program print?
+```python
+reg = 0b1011
+for bit in [1, 0, 0]:
+    reg = ((reg << 1) | bit) & 0xF
+print(format(reg, '04b'))
+```
+answer: 1100
+check: run("reg = 0b1011\nfor bit in [1, 0, 0]:\n    reg = ((reg << 1) | bit) & 0xF\nprint(format(reg, '04b'))")
+hint: Shift left, insert the new bit at the right and keep four bits. The three states are 0111, 1110, then the last one.
+solution: From 1011: shifting in 1 gives 0111 (the old MSB falls off), shifting in 0 gives 1110, and shifting in 0 gives 1100. The program prints `1100`.
+
+@practice code
+prompt: Write `johnson_states(n, count)` that returns the first `count` states of an `n`-bit Johnson counter as strings of `n` characters, starting from all zeros. Each clock edge shifts the register left by one place (the old most significant bit is discarded) and puts the complement of the old most significant bit into the least significant position. For example, `johnson_states(3, 7)` returns `['000', '001', '011', '111', '110', '100', '000']`.
+starter:
+```python
+def johnson_states(n, count):
+    pass
+```
+tests:
+```python
+assert johnson_states(3, 7) == ['000', '001', '011', '111', '110', '100', '000']
+assert johnson_states(4, 9) == ['0000', '0001', '0011', '0111', '1111',
+                                '1110', '1100', '1000', '0000']
+assert johnson_states(2, 1) == ['00']
+assert johnson_states(5, 0) == []
+assert johnson_states(1, 4) == ['0', '1', '0', '1']
+```
+model:
+```python
+def johnson_states(n, count):
+    """First `count` states of an n-bit Johnson counter, from all zeros."""
+    mask = (1 << n) - 1
+    state = 0
+    states = []
+    for _ in range(count):
+        states.append(format(state, '0%db' % n))
+        feedback = 1 - ((state >> (n - 1)) & 1)      # complement of the MSB
+        state = ((state << 1) | feedback) & mask
+    return states
+```
+hint: The feedback bit is `1 - msb`, where `msb = (state >> (n - 1)) & 1`.
+hint: Record each state before computing the next one, and mask the shifted value to `n` bits.
+solution: A Johnson counter is a shift register whose input is the complement of its last stage, so it fills with ones and then empties. Feeding back the true MSB would give a ring counter that stays at zero forever, which the first test catches; the one-bit case checks the edge where the MSB is also the LSB.
+
+@quiz num
+prompt: A PISO shift register sends an 8-bit word serially using a shift clock of 25 MHz, one bit per clock period. How long does it take to shift the whole word out, in microseconds?
+answer: 0.32
+unit: µs
+tol: 0.001
+check: 8 / 25e6 * 1e6
+hint: One bit leaves per clock period.
+solution: The clock period is $1/25\ \text{MHz} = 40\ \text{ns}$, so 8 bits take $8 \times 40\ \text{ns} = 320\ \text{ns} = 0.32\ \mu\text{s}$.
+
+@quiz mc
+prompt: Why can decoding the outputs of a ripple counter with a gate produce brief false pulses?
+choice*: The flip-flop outputs change one after another, so the gate inputs pass through intermediate combinations such as 0110 and 0100 on the way from 0111 to 1000.
+choice: The counter's flip-flops need a hold time that is longer than the clock period.
+choice: A ripple counter has more states than a synchronous counter of the same width.
+choice: The T inputs of a ripple counter are connected to the most significant bit.
+hint: Ask whether all flip-flops change at the same instant in a ripple counter.
+solution: Each stage is clocked by the previous stage's output, so the bits change in sequence. A gate that decodes one count can see a transient combination that equals another count and give a glitch.
+
+@quiz self
+prompt: Design a synchronous modulo-6 counter (states 0 to 5 in binary, $Q_2Q_1Q_0$) with T flip-flops. Give the state table with the required $T$ inputs, the equations for $T_2, T_1, T_0$, and check where the counter goes from the unused states 6 and 7.
+hint: For a T flip-flop, $T = Q \oplus Q^+$; list $T_2T_1T_0$ for each state.
+hint: Find the states where each $T_i$ is 1 and write each as a product of state bits; check states 6 and 7 against your equations.
+solution: The transitions and the required $T_2T_1T_0 = Q\oplus Q^+$ are: $000\to001$ ($T = 001$), $001\to010$ (011), $010\to011$ (001), $011\to100$ (111), $100\to101$ (001), $101\to000$ (101). Then $T_0 = 1$ in every state. $T_1 = 1$ in states 1 and 3 only: $T_1 = Q_0\overline{Q_2}$. $T_2 = 1$ in states 3 and 5: $T_2 = Q_0(Q_1 + Q_2)$. Unused states: state 6 (110) gives $T = 001$ plus $T_1 = 0$, $T_2 = 0$, so $110 \oplus 001 = 111$ (state 7); state 7 (111) gives $T_0 = 1$, $T_1 = 1\cdot\overline{1} = 0$, $T_2 = 1\cdot(1 + 1) = 1$, so $T = 101$ and $111\oplus101 = 010$ (state 2). So $6 \to 7 \to 2$: the counter is self-correcting.
+rubric: Builds the state table and obtains $T = Q \oplus Q^+$ for each state.
+rubric: Derives correct equations for $T_0$, $T_1$ and $T_2$.
+rubric: Traces states 6 and 7 through the equations and states the result.
