@@ -1,0 +1,224 @@
+@lesson
+title: Sampling, aliasing and reconstruction in practice
+summary: Predict which frequency a sampled tone appears at, state what the sampling theorem requires, and reconstruct a signal between samples with sinc interpolation and a zero-order hold.
+objective: Relate the analog frequency f, the sampling rate Fs and the digital frequency ω = 2πf/Fs, and compute the alias of a tone.
+objective: State the Nyquist–Shannon sampling theorem with its assumptions and explain the role of the anti-aliasing filter.
+objective: Reconstruct a bandlimited signal from samples with the sinc interpolation formula and estimate the droop of a zero-order-hold DAC.
+objective: Predict the effect of an alias on a digital filter's output by computing the filter's response at the alias frequency.
+reading: dspguide.com, the chapters on analog-to-digital and digital-to-analog conversion and on sampling (aliasing, the sampling theorem); look up the topics by name.
+
+@article
+A speech codec samples at 8000 samples per second, yet a nearby switching supply radiates a whine at 9 kHz. After sampling, the whine does not vanish: it shows up in the recording as a tone at 1 kHz, right in the speech band, and no digital filter can tell it apart from speech. This is **aliasing**, and understanding it explains why every real data converter has an analog filter in front of it.
+
+### Sampling
+
+Sampling a continuous signal $x_a(t)$ every $T = 1/F_s$ seconds gives $x[n] = x_a(nT)$. A cosine $x_a(t) = \cos(2\pi f t + \phi)$ becomes
+$$x[n] = \cos\!\left(2\pi\frac{f}{F_s}\,n + \phi\right) = \cos(\omega n + \phi), \qquad \omega = \frac{2\pi f}{F_s}\ \text{rad/sample}.$$
+Because $\cos(\omega n)$ is the same for $\omega$ and $\omega + 2\pi$ (integer $n$), and also for $-\omega$, every cosine at frequency $f + kF_s$ (integer $k$, positive or negative) produces exactly the same samples as one at $f$. That is the **alias** relationship: a tone at frequency $f$ appears in the sampled data at
+$$f_{\text{alias}} = \Big|\,f - F_s\cdot\text{round}(f/F_s)\Big| \in [0,\,F_s/2],$$
+that is, $f$ folded into the band from 0 to the **Nyquist frequency** $F_s/2$. For the whine, $f = 9000$ and $F_s = 8000$ give $|9000 - 8000| = 1000\ \text{Hz}$. For a sine, the fold from above $F_s/2$ also flips the sign of the sample values (a $180^\circ$ phase shift), a detail that matters when phase is compared.
+
+### The Nyquist–Shannon sampling theorem
+
+If $x_a(t)$ is **bandlimited**, meaning its Fourier transform is zero for $|f| \ge B$, and $F_s > 2B$, then $x_a(t)$ is completely determined by its samples, and can be rebuilt by **sinc interpolation**:
+$$x_a(t) = \sum_{n=-\infty}^{\infty} x[n]\,\operatorname{sinc}(F_s t - n), \qquad \operatorname{sinc}(u) = \frac{\sin(\pi u)}{\pi u},\ \operatorname{sinc}(0) = 1.$$
+The conditions matter: the signal must be bandlimited (a real signal is only approximately so), the samples must be taken at uniform times, and the sum is infinite. Real signals are not bandlimited, so a converter places an analog **anti-aliasing filter** before the sampler to remove content above $F_s/2$ first. This cannot be done afterward in the digital domain: once an alias has landed on 1 kHz, it is indistinguishable from a genuine 1 kHz component.
+
+### Practical converters
+
+A real anti-aliasing filter cannot cut off sharply. If the wanted band ends at $f_{\max}$ and the filter is fully effective (stopband) from $f_{\text{stop}}$, then everything above $f_{\text{stop}}$ folds down to at most $F_s - f_{\text{stop}}$ at the lowest, and to keep the aliases out of the wanted band we need $F_s - f_{\text{stop}} \ge f_{\max}$, that is $f_{\text{stop}} \le F_s - f_{\max}$. The gap between $f_{\max}$ and $f_{\text{stop}}$ is the filter's transition band. **Oversampling**, sampling faster than $2f_{\max}$, widens this gap and makes the analog filter simple; a digital filter then removes the extra bandwidth (week 11).
+
+A real digital-to-analog converter usually holds each sample constant for one sampling period, a **zero-order hold** (ZOH). The hold has the frequency response $\left|\dfrac{\sin(\pi f/F_s)}{\pi f/F_s}\right|$ (the droop), which lowers high frequencies slightly, and it leaves images of the spectrum around multiples of $F_s$ that an analog reconstruction filter must remove. Quantization to $B$ bits adds noise: for a full-scale sine, the signal-to-quantization-noise ratio is about $6.02B + 1.76\ \text{dB}$ in an ideal converter.
+
+### Sampling in Python
+
+```python
+import math
+
+
+def sample_cosine(f, fs, n_samples, phase=0.0):
+    """Samples cos(2*pi*f*n/fs + phase) for n = 0 .. n_samples - 1."""
+    return [math.cos(2 * math.pi * f * n / fs + phase) for n in range(n_samples)]
+
+
+a = sample_cosine(1000, 8000, 16)
+b = sample_cosine(9000, 8000, 16)
+print(round(max(abs(p - q) for p, q in zip(a, b)), 9))
+```
+
+This prints `0.0`: the 9 kHz and 1 kHz cosines have the same samples at $F_s = 8000\ \text{Hz}$, up to floating-point error. In a lab you would test the same thing with a function generator and a data-acquisition board at low voltage, or in a free simulator, and see the apparent frequency on the screen.
+
+**Assumptions.** The alias formula applies to a single sinusoid sampled at a uniform rate with ideal sample times. Jitter, nonuniform sampling and nonlinearity give other effects.
+
+@example
+title: Where do the tones land?
+problem: A signal containing tones at 1000, 5000, 9000 and 12 500 Hz is sampled at $F_s = 8000\ \text{Hz}$ with no anti-aliasing filter. At which frequency does each tone appear in the sampled data?
+step: The Nyquist frequency is 4000 Hz. The 1000 Hz tone is below it, so it appears at 1000 Hz.
+step: The 5000 Hz tone: $5000 - 8000 = -3000$, so it folds to $|{-3000}| = 3000\ \text{Hz}$.
+step: The 9000 Hz tone: $9000 - 8000 = 1000$, so it lands at 1000 Hz, on top of the genuine 1000 Hz tone.
+step: The 12 500 Hz tone: $12\,500 - 16\,000 = -3500$, so it appears at 3500 Hz.
+step: In digital frequency, 1000 Hz is $\omega = 2\pi(1000)/8000 = \pi/4$ rad/sample, and 3000 Hz is $3\pi/4$.
+answer: 1000 Hz, 3000 Hz, 1000 Hz and 3500 Hz; the first and third tones are indistinguishable after sampling.
+
+@example
+title: How fast must we sample for a realistic filter?
+problem: An audio path carries content up to 4.5 kHz. Aliases must not land inside 0 to 4.5 kHz. With $F_s = 12\ \text{kHz}$, where must the analog anti-aliasing filter reach its stopband, and how wide is its transition band?
+step: Content above $f_{\text{stop}}$ folds down to at least $F_s - f_{\text{stop}}$, so we need $F_s - f_{\text{stop}} \ge 4.5\ \text{kHz}$.
+step: Then $f_{\text{stop}} \le 12 - 4.5 = 7.5\ \text{kHz}$.
+step: The filter passes up to 4.5 kHz and must be in its stopband by 7.5 kHz, a transition band of $7.5 - 4.5 = 3\ \text{kHz}$.
+step: Check: a stopband tone at exactly 7.5 kHz aliases to $|7.5 - 12| = 4.5\ \text{kHz}$, the edge of the band, as required.
+answer: The stopband must begin at 7.5 kHz or lower; the transition band is 3 kHz wide. Raising $F_s$ widens it.
+
+@mistakes
+- Using $F_s > f_{\max}$ instead of $F_s > 2f_{\max}$: the theorem needs more than two samples per cycle of the highest frequency.
+- Believing a digital filter can undo aliasing: after sampling, an alias is indistinguishable from a real component at the alias frequency; the anti-aliasing filter must be analog and come first.
+- Applying the fold to a sine without noting the sign: a sine above $F_s/2$ appears at its alias with the sign of its samples flipped, so only a cosine has identical samples at $f$ and its alias.
+- Mixing the units: $\omega$ in rad/sample is $2\pi f/F_s$, and the Nyquist frequency is $F_s/2$ hertz, not $F_s/2$ rad/sample.
+
+@practice num
+prompt: A tone at 23 kHz is sampled at $F_s = 16\ \text{kHz}$ with no anti-aliasing filter. At what frequency does it appear in the sampled data? Give the answer in kilohertz.
+answer: 7
+unit: kHz
+tol: 0.001
+check: abs(23 - 16 * round(23 / 16))
+hint: Subtract the multiple of $F_s$ nearest to the tone's frequency.
+solution: $23/16 = 1.4375$ rounds to 1, and $|23 - 16| = 7\ \text{kHz}$, which is below the Nyquist frequency of 8 kHz, so the tone appears at 7 kHz.
+
+@practice num
+prompt: A 5-point moving-average filter, $h[n] = 0.2$ for $n = 0, \ldots, 4$, is applied to samples taken at 8 kHz. A tone at 11 kHz reaches the sampler without any anti-aliasing filter. By what gain in decibels does the digital filter treat the tone it sees? Give the answer in dB to two decimal places.
+answer: -21.63
+unit: dB
+tol: 0.01
+check: 20 * log10(abs(sum(np.exp(-1j * 2 * pi * 3000 / 8000 * n) for n in range(5)) / 5))
+hint: First find where the tone appears after sampling: it folds to $|11 - 8| = 3\ \text{kHz}$. Then evaluate the filter's response there, using $\omega = 2\pi f/F_s$.
+hint: At $\omega = 3\pi/4$, $|H| = \left|\dfrac{\sin(5\omega/2)}{5\sin(\omega/2)}\right|$.
+solution: The sampled tone looks like a 3 kHz tone, $\omega = 2\pi(3000)/8000 = 0.75\pi$. Then $|H| = \dfrac{|\sin(1.875\pi)|}{5\sin(0.375\pi)} = \dfrac{0.3827}{5(0.9239)} = 0.0828$, which is $-21.63\ \text{dB}$. The digital filter never sees an 11 kHz tone, only its 3 kHz alias, so it attenuates the tone only by the gain it has at 3 kHz.
+
+@practice mc
+prompt: A signal is known to have no content above 3.2 kHz. Which is the smallest of these sampling rates at which the sampling theorem guarantees that the signal can be reconstructed from its samples?
+choice*: 7.0 kHz
+choice: 6.0 kHz
+choice: 4.8 kHz
+choice: 9.6 kHz
+hint: The theorem needs $F_s > 2B$, where $B$ is the highest frequency present.
+solution: $2B = 6.4\ \text{kHz}$, so $F_s$ must exceed 6.4 kHz. Of the rates listed, 6.0 kHz and 4.8 kHz are too low; 9.6 kHz works but is not the smallest, and 7.0 kHz is the smallest that exceeds 6.4 kHz.
+
+@practice code
+prompt: Write `alias_frequency(f, fs)` that returns the frequency in hertz (between 0 and `fs / 2`) at which a cosine of frequency `f >= 0` hertz appears after sampling at `fs` hertz. Use the remainder `r = f % fs` and return the smaller of `r` and `fs - r`. For example, `alias_frequency(9000, 8000)` returns `1000` and `alias_frequency(12500, 8000)` returns `3500`.
+starter:
+```python
+def alias_frequency(f, fs):
+    pass
+```
+tests:
+```python
+assert alias_frequency(9000, 8000) == 1000
+assert alias_frequency(12500, 8000) == 3500
+assert alias_frequency(500, 8000) == 500
+assert alias_frequency(8000, 8000) == 0
+assert alias_frequency(4000, 8000) == 4000
+assert alias_frequency(23000, 16000) == 7000
+```
+model:
+```python
+def alias_frequency(f, fs):
+    """Apparent frequency of a cosine at f hertz sampled at fs hertz."""
+    r = f % fs
+    return min(r, fs - r)
+```
+hint: Reduce `f` modulo `fs` first; that removes whole multiples of the sampling rate.
+hint: A remainder above `fs / 2` folds back as `fs - r`.
+solution: Frequencies that differ by a multiple of $F_s$ give the same samples, so reduce $f$ modulo $F_s$; the cosine is also even, so a remainder $r > F_s/2$ is the same as $F_s - r$. The tests cover a tone below Nyquist, exactly at a multiple of $F_s$ (alias 0, DC), exactly at Nyquist, and tones several multiples above.
+
+@practice code
+prompt: Write `sinc_interpolate(x, fs, t)` that evaluates the ideal-reconstruction sum $x_a(t) = \sum_n x[n]\operatorname{sinc}(F_s t - n)$ over the finite list `x` (index 0 at $n = 0$, so the first sample is at $t = 0$), with `fs` in hertz and `t` in seconds, where $\operatorname{sinc}(u) = \sin(\pi u)/(\pi u)$ and $\operatorname{sinc}(0) = 1$. For example, `sinc_interpolate([0, 0, 1, 0, 0], 100, 0.025)` returns about `0.63662`.
+starter:
+```python
+import math
+
+
+def sinc_interpolate(x, fs, t):
+    pass
+```
+tests:
+```python
+import math
+
+assert abs(sinc_interpolate([0, 0, 1, 0, 0], 100, 0.025) - 2 / math.pi) < 1e-9
+assert abs(sinc_interpolate([3, -1, 4, 1, 5], 1000, 0.003) - 1) < 1e-9
+assert abs(sinc_interpolate([1, 2, 3], 1000, 0.0) - 1) < 1e-9
+tone = [math.cos(2 * math.pi * 50 * n / 1000) for n in range(41)]
+mid = math.cos(2 * math.pi * 50 * 0.0205)
+assert abs(sinc_interpolate(tone, 1000, 0.0205) - mid) < 2e-3
+assert abs(sinc_interpolate([1, 2, 3], 1000, 0.0005) - 1.2732395447351628) < 1e-9
+```
+model:
+```python
+import math
+
+
+def sinc(u):
+    return 1.0 if u == 0 else math.sin(math.pi * u) / (math.pi * u)
+
+
+def sinc_interpolate(x, fs, t):
+    """Ideal bandlimited interpolation of the finite sample list x at time t."""
+    return sum(v * sinc(fs * t - n) for n, v in enumerate(x))
+```
+hint: Each sample contributes `x[n] * sinc(fs * t - n)`; write a small helper for `sinc` that handles `u == 0`.
+hint: Sum over `enumerate(x)`; at a sampling instant $t = n/F_s$ only one term is nonzero.
+solution: The formula is a sum of scaled, shifted sinc functions; each sinc is 1 at its own sample time and 0 at every other sample time, so the interpolation passes through the samples. With only 41 samples the reconstruction of the 50 Hz tone at 20.5 ms (near the middle of the record) is accurate to a few parts in a thousand; near the ends of a finite record the truncation error is larger, which the sum cannot avoid. The second test places $t$ exactly on a sampling instant, where the answer must be the sample itself.
+
+@quiz code
+prompt: A zero-order-hold DAC running at `fs` hertz attenuates a tone at `f` hertz by $\left|\dfrac{\sin(\pi f/F_s)}{\pi f/F_s}\right|$ (equal to 1 at $f = 0$). Write `zoh_droop_db(f, fs)` that returns this attenuation as a gain in decibels (zero or negative). For example, `zoh_droop_db(4000, 8000)` is about `-3.9224`, the droop at the Nyquist frequency.
+starter:
+```python
+import math
+
+
+def zoh_droop_db(f, fs):
+    pass
+```
+tests:
+```python
+assert zoh_droop_db(0, 8000) == 0
+assert abs(zoh_droop_db(4000, 8000) + 3.9223975406030527) < 1e-9
+assert abs(zoh_droop_db(1000, 8000) + 0.22440450238215368) < 1e-9
+assert abs(zoh_droop_db(2000, 16000) - zoh_droop_db(1000, 8000)) < 1e-12
+assert abs(zoh_droop_db(3000, 12000) + 0.9120975839632413) < 1e-9
+```
+model:
+```python
+import math
+
+
+def zoh_droop_db(f, fs):
+    """Zero-order-hold gain in dB at f hertz for sampling rate fs."""
+    if f == 0:
+        return 0.0
+    u = math.pi * f / fs
+    return 20 * math.log10(abs(math.sin(u) / u))
+```
+hint: Let `u = pi * f / fs`. The gain is `abs(sin(u) / u)`, but treat `f = 0` separately.
+hint: Convert to decibels with `20 * log10`.
+solution: At $f = 0$ the ratio is $0/0$, so the function returns 0 dB directly (the limit is 1). Otherwise it applies $20\log_{10}$ to the sinc gain. The droop depends only on $f/F_s$, which the fourth test checks. At the Nyquist frequency the hold loses almost 4 dB, which is why audio converters often compensate with a small digital or analog boost.
+
+@quiz ms
+prompt: Which statements about sampling are true? Select all that apply.
+choice*: A cosine at 3 kHz and a cosine at 13 kHz give identical samples when $F_s = 10\ \text{kHz}$.
+choice*: An anti-aliasing filter must act before the sampler, on the analog signal.
+choice*: Reconstruction of a bandlimited signal from its samples with the sinc formula needs the full (infinite) sequence for an exact result.
+choice: A sine at 7 kHz and a sine at 3 kHz give identical samples when $F_s = 10\ \text{kHz}$.
+choice: A digital low-pass filter applied after sampling can remove an alias without affecting a genuine component at the same frequency.
+hint: Compare the samples $\cos(2\pi fn/F_s)$ and $\sin(2\pi fn/F_s)$ for $f$ and for $F_s - f$.
+solution: For cosines, 13 kHz and 3 kHz differ by $F_s$ and share samples. For sines, $\sin(2\pi\cdot 7n/10) = -\sin(2\pi\cdot 3n/10)$, so the samples differ in sign. An alias that has landed on a genuine frequency cannot be separated from it by any digital processing. The sinc sum is infinite, so exact reconstruction from a finite record is only approximate.
+
+@quiz self
+prompt: A 44.1 kHz audio converter must keep content up to 20 kHz. (a) At which frequency does a 30 kHz tone from a nearby device appear after sampling if no anti-aliasing filter is used? (b) Where must the anti-aliasing filter reach its stopband so that no alias lands in 0 to 20 kHz? (c) Explain how oversampling by a factor of 4 changes the filter's job, and what is done afterward in the digital domain.
+hint: Use the fold $f_{\text{alias}} = |f - F_s\,\text{round}(f/F_s)|$ for part (a) and $f_{\text{stop}} \le F_s - f_{\max}$ for part (b).
+hint: For part (c), compute the new transition band with $F_s = 176.4\ \text{kHz}$ and say which filter then removes the extra bandwidth.
+solution: (a) $|30 - 44.1| = 14.1\ \text{kHz}$, inside the audio band. (b) $f_{\text{stop}} \le 44.1 - 20 = 24.1\ \text{kHz}$, so the analog filter has a transition band of only 4.1 kHz, from 20 to 24.1 kHz, which needs a steep, costly analog filter. (c) At $4\times$ oversampling, $F_s = 176.4\ \text{kHz}$ and $f_{\text{stop}} \le 156.4\ \text{kHz}$: the transition band is 136.4 kHz wide, so a simple low-order analog filter suffices. A sharp digital low-pass filter then removes everything above 20 kHz, and the signal is decimated back to 44.1 kHz (multirate processing, week 11). The cost is a faster converter and more digital computation.
+rubric: Computes the alias of 30 kHz at 44.1 kHz correctly as 14.1 kHz.
+rubric: Derives the stopband edge $F_s - f_{\max} = 24.1\ \text{kHz}$ and the narrow 4.1 kHz transition band.
+rubric: Shows that $4\times$ oversampling widens the permitted transition band and relaxes the analog filter.
+rubric: Names the digital filtering and decimation that follow oversampling.

@@ -1,0 +1,196 @@
+@lesson
+title: Statistics of measurements and least-squares calibration
+summary: Fit a calibration line by least squares from scratch, find the slope and intercept uncertainties, and use the line to convert a new reading to a measurand with its uncertainty.
+objective: Compute the mean, sample standard deviation and standard uncertainty of the mean of repeated readings.
+objective: Compute the least-squares slope and intercept of a line and the uncertainties of both.
+objective: Use a calibration line in reverse to find the measurand for a new reading, with its uncertainty.
+objective: State the assumptions of ordinary least squares and check them with the residuals.
+reading: MIT OpenCourseWare 6.071J (Introduction to Electronics, Signals, and Measurement): look up the course material on statistics of measurements, curve fitting and calibration.
+
+@article
+A sensor gives a voltage; you want a temperature. To convert, you need a **calibration**: measure the sensor at several temperatures known from a better instrument, and fit a line through the data. The fitted line tells you the sensitivity, and its uncertainty tells you how well. Because the readings scatter, the fit has an uncertainty too, and a result that ignores it overstates what you know.
+
+### Repeated readings
+
+For $n$ readings of the same quantity, the mean $\bar{x}$ estimates the value and the sample standard deviation $s = \sqrt{\sum(x_k - \bar{x})^2/(n-1)}$ describes the scatter of one reading. The scatter of the **mean** is smaller: $u(\bar{x}) = s/\sqrt{n}$. Averaging helps only with random scatter; a systematic error (a miscalibrated meter) is the same in every reading. For small $n$ (a few readings) the interval $\bar{x} \pm k\,u$ with $k = 2$ covers somewhat less than 95 percent; the Student $t$ distribution supplies a larger $k$. Do not discard a reading only because it looks odd: find out why it is odd first.
+
+### The least-squares line
+
+Given $n$ points $(x_k, y_k)$, the line $y = mx + b$ that minimizes the sum of squared vertical deviations has
+$$m = \frac{n\sum xy - \sum x\sum y}{\Delta}, \qquad b = \frac{\sum y - m\sum x}{n}, \qquad \Delta = n\sum x^2 - \left(\sum x\right)^2.$$
+The **residuals** are $r_k = y_k - (m x_k + b)$. Their scatter about the line is
+$$s_y = \sqrt{\frac{\sum r_k^2}{n - 2}},$$
+with $n - 2$ in the denominator because two parameters were fitted. The standard uncertainties of the parameters are
+$$u(m) = s_y\sqrt{\frac{n}{\Delta}}, \qquad u(b) = s_y\sqrt{\frac{\sum x^2}{\Delta}}.$$
+These formulas assume that $x$ is known much more precisely than $y$, that the scatter of $y$ about the line is the same at every $x$, that the residuals are independent, and that a straight line is the right model. Check the last by looking at the residuals: a curved pattern means the model is wrong, and the formulas are then not meaningful.
+
+```python
+import math
+
+
+def linear_fit(xs, ys):
+    """Least-squares line: returns (slope, intercept, residual std dev)."""
+    n = len(xs)
+    sx, sy = sum(xs), sum(ys)
+    sxx = sum(x * x for x in xs)
+    sxy = sum(x * y for x, y in zip(xs, ys))
+    delta = n * sxx - sx * sx
+    m = (n * sxy - sx * sy) / delta
+    b = (sy - m * sx) / n
+    ss = sum((y - (m * x + b)) ** 2 for x, y in zip(xs, ys))
+    return m, b, math.sqrt(ss / (n - 2))
+
+
+m, b, s = linear_fit([0, 20, 40, 60, 80], [100.04, 107.71, 115.40, 123.12, 130.83])
+print(round(m, 3), round(b, 3), round(s, 4))
+```
+
+This prints `0.385 100.022 0.0182`. In NumPy the same fit is a call to `numpy.polyfit(xs, ys, 1)`, but writing the formulas yourself shows exactly what the uncertainties assume.
+
+### Using the calibration in reverse
+
+You measure a new reading $y_0$ and want the measurand $x_0 = (y_0 - b)/m$. For a single new reading, the standard uncertainty (assuming the scatter $s_y$ is the dominant uncertainty and neglecting uncertainty in the reference temperatures) is
+$$u(x_0) = \frac{s_y}{\lvert m\rvert}\sqrt{1 + \frac{1}{n} + \frac{(y_0 - \bar{y})^2}{m^2 S_{xx}}}, \qquad S_{xx} = \sum (x_k - \bar{x})^2.$$
+The three terms inside the root are: the scatter of the new reading itself, the uncertainty of where the line sits on average, and the leverage of the slope's uncertainty, which grows as $y_0$ moves away from the center of the calibration data. Calibrate over the range in which you will measure, and prefer readings near the middle.
+
+### Planning the points
+
+The slope uncertainty is $u(m) = s_y/\sqrt{S_{xx}}$, so it shrinks as the points spread out. Put points at both ends of the range and a few between, and take enough points to see curvature. A calibration against a reference instrument is only as good as the reference: its own uncertainty should be several times smaller than what you hope to achieve.
+
+@example
+title: Calibrating a Pt100
+problem: A Pt100's resistance is measured at five reference temperatures: $(0, 100.04)$, $(20, 107.71)$, $(40, 115.40)$, $(60, 123.12)$ and $(80, 130.83)$, with temperature in $^\circ\text{C}$ and resistance in ohms. Fit $R = mT + b$ and find the parameter uncertainties.
+step: Sums: $n = 5$, $\sum T = 200$, $\sum T^2 = 12\,000$, $\sum R = 577.10$, $\sum TR = 24\,623.8$ (so $\Delta = 5(12\,000) - 200^2 = 20\,000$).
+step: Slope: $m = (5 \times 24\,623.8 - 200 \times 577.10)/20\,000 = 0.38495\ \Omega/{}^\circ\text{C}$.
+step: Intercept: $b = (577.10 - 0.38495 \times 200)/5 = 100.022\ \Omega$.
+step: Residuals (ohms): $+0.018,\ -0.011,\ -0.020,\ +0.001,\ +0.012$, with no obvious pattern. $s_y = \sqrt{(0.018^2 + 0.011^2 + 0.020^2 + 0.001^2 + 0.012^2)/3} \approx 0.0182\ \Omega$.
+step: $u(m) = 0.0182\sqrt{5/20\,000} \approx 0.00029\ \Omega/{}^\circ\text{C}$ and $u(b) = 0.0182\sqrt{12\,000/20\,000} \approx 0.014\ \Omega$.
+answer: $m = 0.3850 \pm 0.0003\ \Omega/{}^\circ\text{C}$ and $b = 100.02 \pm 0.01\ \Omega$ (standard uncertainties). The ratio $m/b \approx 0.00385/{}^\circ\text{C}$ matches the Pt100's standard coefficient.
+
+@example
+title: Reading the calibration backward
+problem: A Pt100 calibration gave ($m = 0.38495\ \Omega/{}^\circ\text{C}$, $b = 100.022\ \Omega$, $s_y = 0.0182\ \Omega$, $n = 5$, mean temperature $40\,^\circ\text{C}$, $S_{xx} = 4000\,^\circ\text{C}^2$, mean resistance $115.42\ \Omega$). A new reading of $119.00\ \Omega$ is taken. Find the temperature and its standard uncertainty.
+step: Temperature: $x_0 = (119.00 - 100.022)/0.38495 = 49.30\,^\circ\text{C}$.
+step: Scatter term: $s_y/m = 0.0182/0.38495 = 0.0472\,^\circ\text{C}$.
+step: Inside the root: $1 + 1/5 + (119.00 - 115.42)^2/(0.38495^2 \times 4000) = 1 + 0.2 + 0.0216 = 1.2216$, whose square root is $1.1053$.
+step: $u(x_0) = 0.0472 \times 1.1054 \approx 0.052\,^\circ\text{C}$.
+answer: $T = 49.30 \pm 0.05\,^\circ\text{C}$ (standard uncertainty). This does not include the uncertainty of the reference thermometer, which must be added in quadrature.
+
+@mistakes
+- Dividing the residual sum of squares by $n$ or $n - 1$ instead of $n - 2$.
+- Reporting the scatter of one reading ($s$) as the uncertainty of the mean ($s/\sqrt{n}$), or the reverse.
+- Trusting the formulas for $u(m)$ and $u(b)$ when the residuals show a curve: the model is wrong and the numbers are meaningless.
+- Extrapolating the calibration beyond the range of the data.
+
+@practice num
+prompt: Six readings of a voltage, in volts, are 4.12, 4.09, 4.15, 4.11, 4.13 and 4.10. Find the sample standard deviation $s$ (with $n - 1$ in the denominator), in volts, to four decimal places.
+answer: 0.0216
+unit: V
+tol: 0.0001
+check: sqrt(sum((x - sum([4.12, 4.09, 4.15, 4.11, 4.13, 4.10]) / 6) ** 2 for x in [4.12, 4.09, 4.15, 4.11, 4.13, 4.10]) / 5)
+hint: First find the mean, then the sum of squared deviations from it.
+hint: Divide by $n - 1 = 5$ and take the square root.
+solution: The mean is 4.1167 V. The squared deviations sum to $0.00233$, so $s = \sqrt{0.00233/5} = 0.0216\ \text{V}$.
+
+@practice num
+prompt: Six readings of a voltage, in volts, are 4.12, 4.09, 4.15, 4.11, 4.13 and 4.10. Find the standard uncertainty of their mean, $s/\sqrt{n}$, in volts, to three significant figures.
+answer: 0.00882
+unit: V
+tol: 1%
+check: sqrt(sum((x - sum([4.12, 4.09, 4.15, 4.11, 4.13, 4.10]) / 6) ** 2 for x in [4.12, 4.09, 4.15, 4.11, 4.13, 4.10]) / 5) / sqrt(6)
+hint: Compute $s$ with $n - 1$ in the denominator, then divide by $\sqrt{6}$.
+solution: $s = 0.0216\ \text{V}$ and $u(\bar{x}) = 0.0216/\sqrt{6} = 0.00882\ \text{V}$. Six readings reduce the uncertainty from that of one reading by a factor of about 2.4.
+
+@practice num
+prompt: A calibration measures a sensor's output $y$ at four known inputs $x = 1, 2, 3, 4$ and obtains $y = 2.9, 5.2, 6.8, 9.1$. Find the least-squares slope $m$ of the line $y = mx + b$, to three significant figures.
+answer: 2.02
+tol: 0.005
+check: (4 * (1 * 2.9 + 2 * 5.2 + 3 * 6.8 + 4 * 9.1) - 10 * 24.0) / (4 * 30 - 100)
+hint: Use $m = (n\sum xy - \sum x\sum y)/(n\sum x^2 - (\sum x)^2)$.
+hint: $\sum x = 10$, $\sum y = 24.0$, $\sum x^2 = 30$ and $\sum xy = 70.1$.
+solution: The sums are $\sum xy = 2.9 + 10.4 + 20.4 + 36.4 = 70.1$, so $m = (4 \times 70.1 - 10 \times 24.0)/(4 \times 30 - 100) = 40.4/20 = 2.02$. The intercept is $b = (24.0 - 2.02 \times 10)/4 = 0.95$.
+
+@practice mc
+prompt: The residual standard deviation of a straight-line fit to $n$ points is computed as $\sqrt{\sum r_k^2/(n-2)}$. Why is the denominator $n - 2$?
+choice*: Two parameters (slope and intercept) were estimated from the data, which uses up two degrees of freedom.
+choice: The first and last points always lie exactly on the line, so they are left out.
+choice: One point is used to find the mean, and one is used to find the units.
+choice: It makes the standard deviation equal to the standard uncertainty of the mean.
+hint: Compare with the $n - 1$ in the standard deviation of repeated readings, which estimates one parameter (the mean).
+solution: The fit chooses two numbers from the data, so only $n - 2$ independent pieces of information remain to describe the scatter. In the same way, the sample standard deviation uses $n - 1$ because one parameter, the mean, was estimated. No point lies exactly on the line in general.
+
+@practice code
+prompt: Write `inverse_prediction(xs, ys, y0)` that fits the least-squares line $y = mx + b$ to the calibration points (`xs`, `ys`, at least three, not all `xs` equal) and returns a tuple `(x0, u_x0)` for a new reading `y0`: $x_0 = (y_0 - b)/m$ and $u(x_0) = \dfrac{s_y}{\lvert m\rvert}\sqrt{1 + \dfrac{1}{n} + \dfrac{(y_0 - \bar{y})^2}{m^2 S_{xx}}}$, where $s_y = \sqrt{\sum r^2/(n-2)}$ and $S_{xx} = \sum(x - \bar{x})^2$. For example, `inverse_prediction([1, 2, 3], [3, 5, 7], 6)` returns `(2.5, 0.0)` apart from rounding error.
+starter:
+```python
+import math
+
+
+def inverse_prediction(xs, ys, y0):
+    pass
+```
+tests:
+```python
+import math
+
+x0, u = inverse_prediction([0, 10, 20, 30, 40], [0.52, 1.98, 3.55, 4.97, 6.52], 4.0)
+assert abs(x0 - 23.282188125416948) < 1e-6
+assert abs(u - 0.27693828468359555) < 1e-6
+x0, u = inverse_prediction([0, 1, 2, 3, 4, 5], [0.12, 2.05, 3.88, 6.1, 8.02, 9.95], 5.0)
+assert abs(x0 - 2.4898960739030023) < 1e-6
+assert abs(u - 0.05059968318119112) < 1e-6
+x0, u = inverse_prediction([1, 2, 3], [3, 5, 7], 6)
+assert abs(x0 - 2.5) < 1e-9 and abs(u) < 1e-9
+```
+model:
+```python
+import math
+
+
+def inverse_prediction(xs, ys, y0):
+    """Invert a least-squares calibration line, with a standard uncertainty."""
+    n = len(xs)
+    xbar, ybar = sum(xs) / n, sum(ys) / n
+    sxx = sum((x - xbar) ** 2 for x in xs)
+    sxy = sum((x - xbar) * (y - ybar) for x, y in zip(xs, ys))
+    m = sxy / sxx
+    b = ybar - m * xbar
+    ss = sum((y - (m * x + b)) ** 2 for x, y in zip(xs, ys))
+    s = math.sqrt(ss / (n - 2))
+    x0 = (y0 - b) / m
+    spread = 1 + 1 / n + (y0 - ybar) ** 2 / (m * m * sxx)
+    return x0, s / abs(m) * math.sqrt(spread)
+```
+hint: Fit the line first; the slope is $S_{xy}/S_{xx}$ and the intercept is $\bar{y} - m\bar{x}$.
+hint: Then compute $s_y$ from the residuals with $n - 2$, and apply the formula for $u(x_0)$ with its three terms under the root.
+solution: After fitting, the point estimate is just the inverted line. The uncertainty has three parts: the scatter of one new reading, the uncertainty of the line's average position ($1/n$) and the leverage term, which grows as $y_0$ moves away from $\bar{y}$. The tests catch a missing "1" under the root (the new reading's own scatter), a missing leverage term, and dividing by $n$ instead of $n - 2$.
+
+@quiz num
+prompt: A temperature sensor is calibrated at $x = 0, 25, 50, 75, 100\,^\circ\text{C}$, giving output voltages $y = 0.10, 2.54, 5.07, 7.46, 10.03\ \text{V}$. Using the formulas of this lesson, find the standard uncertainty of the fitted slope $u(m)$ in volts per degree Celsius, to three significant figures.
+answer: 5.73e-4
+unit: V/°C
+tol: 1%
+check: (lambda x, y: (lambda m, b: sqrt(sum((yy - m * xx - b) ** 2 for xx, yy in zip(x, y)) / 3) * sqrt(5 / (5 * sum(v * v for v in x) - sum(x) ** 2)))(*np.polyfit(x, y, 1)))([0, 25, 50, 75, 100], [0.10, 2.54, 5.07, 7.46, 10.03])
+hint: Fit the line, find the residuals and $s_y$ with $n - 2 = 3$, then use $u(m) = s_y\sqrt{n/\Delta}$.
+hint: The slope is about 0.0991 V/°C and $s_y$ is about 0.0453 V; $\Delta = 5(18\,750) - 250^2 = 31\,250$.
+solution: The fit gives $m = 0.09912\ \text{V}/{}^\circ\text{C}$ and $b = 0.084\ \text{V}$, with residual standard deviation $s_y = 0.0453\ \text{V}$. Then $u(m) = 0.0453\sqrt{5/31\,250} = 5.73\times10^{-4}\ \text{V}/{}^\circ\text{C}$. The slope is known to about 0.6 percent.
+
+@quiz ms
+prompt: Which of these are assumptions behind the ordinary least-squares uncertainty formulas for a straight-line calibration? Select all that apply.
+choice*: The reference values $x$ are known much more precisely than the readings $y$.
+choice*: The scatter of $y$ about the line is about the same at every $x$.
+choice*: The residuals are independent of each other.
+choice: The points must be equally spaced in $x$.
+choice: The fitted line must pass through the origin.
+hint: The formulas need a straight-line model and a common scatter, not a particular spacing or intercept.
+solution: The first three are the standard assumptions. Points need not be equally spaced (though spreading them improves the slope), and the intercept is fitted from the data, so the line need not pass through the origin.
+
+@quiz self
+prompt: A Pt100 signal conditioner outputs 0 to 2.50 V for 0 to $100\,^\circ\text{C}$. You want the temperature to a resolution of $0.05\,^\circ\text{C}$ or better; the temperature changes by at most a few degrees per minute (all content below 0.5 Hz), and a mains-frequency (50 or 60 Hz) interference tone is present. Calibration readings at reference temperatures $(0, 0.012)$, $(25, 0.631)$, $(50, 1.258)$, $(75, 1.874)$ and $(100, 2.497)$ (temperature in $^\circ\text{C}$, voltage in volts) were taken. (a) Choose an ADC resolution (bits, with a 2.5 V reference) and a sampling rate and filter, and justify them. (b) Fit $V = mT + b$ and give the slope and intercept with their standard uncertainties.
+hint: The slope is about 0.0249 V/°C, so 0.05 °C corresponds to about 1.2 mV; the LSB must be no larger than that.
+hint: Choose a filter corner above 0.5 Hz but well below the interference frequency, and a sampling rate well above twice the corner.
+solution: (a) Resolution: the slope is about $0.0249\ \text{V}/{}^\circ\text{C}$, so $0.05\,^\circ\text{C}$ is $1.24\ \text{mV}$. With a 2.5 V reference, an 11-bit ADC has LSB $= 2.5/2048 = 1.22\ \text{mV}$, which just meets the requirement with no margin; a 12-bit converter has $0.61\ \text{mV}$, or $0.025\,^\circ\text{C}$, which leaves margin for noise and offset. Sampling: the signal content is below 0.5 Hz, so even 1 Hz would satisfy the theorem, but the interference at 50 or 60 Hz must be removed before sampling: an analog first-order low-pass with a corner near 5 Hz attenuates 50 Hz by about 20 dB, and sampling at 20 to 50 Hz or more, followed by averaging, lets the system average noise down. A higher-order filter attenuates the tone more. (b) $m = 0.02485\ \text{V}/{}^\circ\text{C}$ with $u(m) = 3.3\times10^{-5}\ \text{V}/{}^\circ\text{C}$, and $b = 0.0118\ \text{V}$ with $u(b) = 0.0020\ \text{V}$, from a residual standard deviation of $2.6\ \text{mV}$ (all five residuals within $\pm 4\ \text{mV}$). Other combinations of bits, rate and filter can meet the requirements; the answer depends on the trade-off between cost, noise and speed.
+rubric: Derives the LSB requirement from the resolution and the sensitivity, and justifies the chosen number of bits.
+rubric: Chooses an anti-aliasing filter and a sampling rate consistent with the 0.5 Hz signal band and the interference tone, with reasons.
+rubric: Computes the least-squares slope and intercept correctly (about 0.0249 V/°C and 0.012 V).
+rubric: Gives standard uncertainties of slope and intercept using the residual standard deviation with $n - 2$.

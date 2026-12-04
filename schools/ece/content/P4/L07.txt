@@ -1,0 +1,168 @@
+@lesson
+title: Digital devices: logic, programmable logic and timing analysis
+summary: Simplify Boolean functions, size LUTs and counters, check setup and hold timing, and reason about metastability and synchronizers.
+objective: Simplify functions with Karnaugh maps and Boolean algebra, and list minterms from an expression.
+objective: Describe flip-flops, counters and finite state machines, and count the state bits they need.
+objective: Compute the maximum clock frequency and hold slack of a synchronous path.
+objective: Explain metastability, compute a synchronizer's MTBF, and describe how PALs, CPLDs and FPGAs implement logic.
+reading: NCEES PE Electrical and Computer: Computer Engineering exam specification (the digital devices and programmable logic topics); a digital design text's chapters on combinational logic, sequential circuits, timing and programmable devices.
+
+@article
+Digital-device questions have two speeds. Logic simplification and state-machine questions are quick if your Boolean habits are good. Timing questions are quick if you remember one picture: a signal launched by one flip-flop must arrive at the next one **after** the capturing clock edge's hold window closes and **before** the next edge's setup window opens.
+
+### Combinational logic
+Know De Morgan's laws, $\overline{AB} = \overline{A} + \overline{B}$ and $\overline{A + B} = \overline{A}\,\overline{B}$, absorption ($A + AB = A$), and the consensus theorem ($AB + \overline{A}C + BC = AB + \overline{A}C$). A function is written as a **sum of products** (SOP, from the minterms where it is 1, $\Sigma m$) or a **product of sums** (POS, from the maxterms where it is 0, $\Pi M$). Index minterms with the first-listed variable as the most significant bit.
+
+A **Karnaugh map** arranges a truth table in Gray-code order so that adjacent cells differ in one variable. Circle groups of 1s of size $1, 2, 4, 8, \dots$ (rectangles that may wrap around the edges), as large as possible; each group is a product term with the variables that stay constant. **Don't-care** cells may be used in groups if that helps and ignored otherwise. A $2^n$-to-1 **multiplexer** implements any $n$-input function when its data inputs are tied to 0, 1 or a literal of an extra variable, and an $n$-to-$2^n$ **decoder** plus an OR gate implements any sum of minterms. A ripple-carry adder's delay grows with width because the carry passes through each stage; carry-lookahead logic shortens it.
+
+### Sequential logic
+A **latch** is level-sensitive; a **flip-flop** samples on a clock edge. Next-state equations: D: $Q^+ = D$; T: $Q^+ = T \oplus Q$; JK: $Q^+ = J\overline{Q} + \overline{K}Q$. A **mod-$N$ counter** needs $\lceil\log_2 N\rceil$ flip-flops; a ring counter uses one flip-flop per state; a Johnson (twisted-ring) counter has $2k$ states in $k$ flip-flops. A **finite state machine** with $S$ states needs at least $\lceil\log_2 S\rceil$ state bits. In a **Moore** machine the output depends only on the state; in a **Mealy** machine it depends on the state and the current input, so it can respond one clock sooner. Analysis steps: write the next-state and output equations, make a state table, and trace an input sequence.
+
+### Timing analysis
+A **setup time** $t_{su}$ is how long data must be stable before the clock edge; a **hold time** $t_h$ is how long it must stay stable afterward. Let $t_{cq}$ be the clock-to-output delay of the launching flip-flop and $\delta$ the **clock skew**, defined here as the capture clock's arrival time minus the launch clock's arrival time. For a path with longest logic delay $t_{max}$ and shortest $t_{min}$:
+$$T_{clk} \ge t_{cq} + t_{max} + t_{su} - \delta, \qquad t_{cq,min} + t_{min} \ge t_h + \delta.$$
+Positive skew (capture clock later) gives setup more time and tightens hold; negative skew does the opposite. Maximum frequency is $f_{max} = 1/T_{clk,min}$. **Hold violations cannot be fixed by slowing the clock** (the hold inequality has no period in it); add delay to the short path instead. Slack is the margin in each inequality; negative slack means a violation.
+
+### Metastability and synchronizers
+If an asynchronous input changes inside a flip-flop's setup-and-hold window, the output can linger at an intermediate voltage for an unpredictable time: **metastability**. It cannot be eliminated, only made unlikely. If the output has resolution time $t_r$ before it is used, the **mean time between failures** is commonly modeled as
+$$\text{MTBF} = \frac{e^{t_r/\tau}}{T_w\, f_{clk}\, f_{data}},$$
+where $\tau$ is the flip-flop's resolution time constant, $T_w$ its effective metastability window, $f_{clk}$ the sampling clock frequency and $f_{data}$ the rate of data changes. The exponential makes extra resolution time very effective. A **two-flip-flop synchronizer** gives the first flip-flop a clock period to resolve before the second samples it:
+
+```verilog
+module sync2 (input wire clk, input wire async_in, output reg sync_out);
+    reg meta;
+    always @(posedge clk) begin
+        meta     <= async_in;     // may go metastable
+        sync_out <= meta;         // resolved with high probability
+    end
+endmodule
+```
+Never synchronize the bits of a multi-bit value independently, because different bits can be captured on different cycles; pass a single-bit handshake, a Gray-coded counter or use an asynchronous FIFO.
+
+### Programmable logic
+A **PLA** has programmable AND and OR planes; a **PAL** programs only the AND plane. A **CPLD** is built from product-term blocks and macrocells with flip-flops, with predictable timing and non-volatile configuration in many parts. An **FPGA** is an array of **lookup tables** (LUTs), flip-flops and programmable routing, plus block RAM, multipliers and I/O. A $k$-input LUT stores a $2^k$-bit truth table, so it can implement any function of $k$ inputs; larger functions are split across several LUTs. Designs are written in a hardware description language such as Verilog or VHDL, then synthesized, placed and routed; routing delay often dominates in FPGAs. Compared with an ASIC, an FPGA has no fabrication cost and can be reconfigured but is larger, slower and uses more power per function. In Verilog, use nonblocking assignments (`<=`) for sequential logic and blocking assignments (`=`) in combinational blocks.
+
+### Attacking the problem
+For logic, build the map or the minterm list and read it off. For timing, write the two inequalities with the skew sign defined, plug in the **maximum** delays for setup and the **minimum** delays for hold, and report the slack.
+
+@example
+title: Maximum clock frequency of a register-to-register path
+problem: A flip-flop has $t_{cq} = 0.40\ \text{ns}$ and $t_{su} = 0.30\ \text{ns}$. The logic between two flip-flops has a worst-case delay of 3.1 ns. The capture clock arrives 0.2 ns earlier than the launch clock ($\delta = -0.2\ \text{ns}$). Find the minimum clock period and the maximum frequency.
+step: Write the setup inequality: $T \ge t_{cq} + t_{max} + t_{su} - \delta$.
+step: Substitute: $T \ge 0.40 + 3.1 + 0.30 - (-0.2) = 4.0\ \text{ns}$.
+step: $f_{max} = 1/(4.0\ \text{ns}) = 250\ \text{MHz}$.
+step: Check: without the skew penalty the period would be 3.8 ns (263 MHz), so the early capture clock costs 0.2 ns, as expected for negative skew.
+answer: $T_{clk,min} = 4.0\ \text{ns}$, so $f_{max} = 250\ \text{MHz}$.
+
+@example
+title: Simplifying a four-variable function
+problem: Simplify $f(A,B,C,D) = \Sigma m(0, 2, 5, 7, 8, 10, 13, 15)$.
+step: Write the minterms as binary with $A$ as the most significant bit: 0 = 0000, 2 = 0010, 8 = 1000, 10 = 1010; and 5 = 0101, 7 = 0111, 13 = 1101, 15 = 1111.
+step: The first four all have $B = 0$ and $D = 0$ (they fill the four corners of the K-map), forming one group of four: the term $\overline{B}\,\overline{D}$.
+step: The last four all have $B = 1$ and $D = 1$ (the middle block of the map), forming one group of four: the term $BD$.
+step: $f = \overline{B}\,\overline{D} + BD$, which is $\overline{B \oplus D}$ (XNOR), independent of $A$ and $C$. Check: every minterm with $B = D$ appears in the list, and there are exactly $8$ such combinations.
+answer: $f = \overline{B}\,\overline{D} + BD = \overline{B \oplus D}$.
+
+@mistakes
+- Using the minimum logic delay in the setup check, or the maximum in the hold check: setup uses the slowest path, hold the fastest.
+- Trying to fix a hold violation by lowering the clock frequency; hold does not depend on the period.
+- Treating the first flip-flop of a synchronizer as reliable: it can be metastable, and the second stage exists to give it time to settle.
+- Forgetting that a Mealy output can change when the input changes between clock edges, while a Moore output changes only with the state.
+
+@practice num
+prompt: How many bits of configuration memory (truth-table entries) does a single 5-input lookup table in an FPGA store?
+answer: 32
+unit: bits
+check: 2 ** 5
+hint: A $k$-input LUT stores one output bit for each input combination.
+solution: There are $2^5 = 32$ input combinations, so the LUT stores 32 bits.
+
+@practice num
+prompt: A register-to-register path has $t_{cq} = 0.35\ \text{ns}$, worst-case logic delay 2.85 ns and $t_{su} = 0.25\ \text{ns}$. The capture clock arrives 0.15 ns earlier than the launch clock. What is the maximum clock frequency in megahertz, to one decimal place?
+answer: 277.8
+unit: MHz
+tol: 0.1
+check: 1000 / (0.35 + 2.85 + 0.25 + 0.15)
+hint: With the capture clock early, skew is negative and adds to the required period.
+solution: $T_{min} = 0.35 + 2.85 + 0.25 + 0.15 = 3.60\ \text{ns}$, so $f_{max} = 1/3.60\ \text{ns} \approx 277.8\ \text{MHz}$.
+
+@practice num
+prompt: A path has $t_{cq,min} = 0.30\ \text{ns}$ and a shortest logic delay of 0.05 ns. The capture flip-flop has $t_h = 0.20\ \text{ns}$, and its clock arrives 0.25 ns later than the launch clock. What is the hold slack in nanoseconds? Give a negative number if the hold requirement is violated.
+answer: -0.1
+unit: ns
+tol: 0.005
+check: (0.30 + 0.05) - (0.20 + 0.25)
+hint: Hold slack is the earliest data arrival minus the required stable time, $t_h + \delta$.
+solution: Data arrives no earlier than $0.30 + 0.05 = 0.35\ \text{ns}$ after the launch edge, and it must hold off until $t_h + \delta = 0.20 + 0.25 = 0.45\ \text{ns}$. The slack is $0.35 - 0.45 = -0.10\ \text{ns}$: a violation. Adding at least 0.10 ns of delay to the short path fixes it; lowering the clock frequency does not.
+
+@practice mc
+prompt: What is the purpose of the second flip-flop in a two-flip-flop synchronizer for an asynchronous single-bit input?
+choice: It removes noise from the input by averaging two samples.
+choice*: It samples the first flip-flop's output a full clock period later, giving a metastable output time to resolve before it reaches other logic.
+choice: It guarantees that the first flip-flop never becomes metastable.
+choice: It doubles the frequency at which the input can be sampled.
+hint: The first flip-flop can go metastable; what does the extra stage buy?
+solution: The first flip-flop may enter a metastable state when the input changes near the clock edge. Waiting one more clock period before using its output makes the chance that it is still unresolved fall exponentially, which raises the MTBF. It cannot eliminate metastability or average the input.
+
+@practice code
+prompt: Write `run_mealy(table, start, inputs)` that simulates a Mealy machine. `table` is a dictionary mapping `(state, input)` to `(next_state, output)`, `start` is the initial state and `inputs` is a list of input symbols applied on successive clock edges. Return a tuple `(outputs, final_state)`, where `outputs` is the list of outputs, one per input, each produced by the transition taken on that input. For example, with `{('A', 1): ('B', 0), ('B', 1): ('B', 1)}`, start `'A'` and inputs `[1, 1]`, the result is `([0, 1], 'B')`.
+starter:
+```python
+def run_mealy(table, start, inputs):
+    pass
+```
+tests:
+```python
+# overlapping detector for the input pattern 1, 0, 1
+T = {
+    ('S0', 0): ('S0', 0), ('S0', 1): ('S1', 0),
+    ('S1', 0): ('S2', 0), ('S1', 1): ('S1', 0),
+    ('S2', 0): ('S0', 0), ('S2', 1): ('S1', 1),
+}
+assert run_mealy(T, 'S0', [1, 0, 1, 1, 0, 1, 0]) == ([0, 0, 1, 0, 0, 1, 0], 'S2')
+assert run_mealy(T, 'S0', []) == ([], 'S0')
+assert run_mealy(T, 'S1', [1, 1, 1]) == ([0, 0, 0], 'S1')
+tog = {('Q0', 1): ('Q1', 'rise'), ('Q1', 1): ('Q0', 'fall'),
+       ('Q0', 0): ('Q0', 'hold'), ('Q1', 0): ('Q1', 'hold')}
+assert run_mealy(tog, 'Q0', [1, 0, 1, 1]) == (['rise', 'hold', 'fall', 'rise'], 'Q1')
+```
+model:
+```python
+def run_mealy(table, start, inputs):
+    """Simulate a Mealy machine; return (outputs, final_state)."""
+    state = start
+    outputs = []
+    for symbol in inputs:
+        state, out = table[(state, symbol)]
+        outputs.append(out)
+    return outputs, state
+```
+hint: For each input, look up the pair `(state, symbol)` to get both the next state and the output.
+hint: A Mealy output comes from the transition itself, so record it at the same time as you update the state.
+solution: One table lookup per clock edge gives both the next state and the output for that edge. The tests check the overlapping pattern detector (the output appears on the transition into the last pattern bit), an empty input list that must return the start state, and a machine whose outputs are not 0 and 1, which a solution that tests the output for truth would mishandle.
+
+@quiz list
+prompt: The function $f(A,B,C) = \overline{A}B + AC$ has $A$ as the most significant bit of the minterm index. List the minterm numbers where $f = 1$, separated by commas in any order.
+answer: 2, 3, 5, 7
+check: sorted(m for m in range(8) if (((m >> 2) & 1) == 0 and ((m >> 1) & 1) == 1) or (((m >> 2) & 1) == 1 and (m & 1) == 1))
+hint: Find the minterms of each product term separately: which values of the unused variable keep each term true?
+solution: $\overline{A}B$ is 1 when $A = 0$ and $B = 1$ for either value of $C$: minterms 010 and 011, which are 2 and 3. $AC$ is 1 when $A = 1$ and $C = 1$ for either value of $B$: minterms 101 and 111, which are 5 and 7. The union is $\{2, 3, 5, 7\}$.
+
+@quiz num
+prompt: A synchronizer's first flip-flop has resolution time constant $\tau = 0.20\ \text{ns}$ and an effective window $T_w = 0.10\ \text{ns}$. The sampling clock is 100 MHz, the asynchronous data changes at 10 MHz, and 5.0 ns is available for resolution. Using $\text{MTBF} = e^{t_r/\tau}/(T_w f_{clk} f_{data})$, what is the MTBF in days, to one decimal place?
+answer: 8.3
+unit: days
+tol: 1%
+check: exp(5.0 / 0.20) / (0.10e-9 * 100e6 * 10e6) / 86400
+hint: Evaluate the denominator in SI units first: $T_w$ in seconds, frequencies in hertz.
+solution: The denominator is $(10^{-10})(10^{8})(10^{7}) = 10^{5}\ \text{s}^{-1}$. The numerator is $e^{25} \approx 7.2\times10^{10}$, so MTBF $\approx 7.2\times10^{5}\ \text{s}$, which is about 8.3 days. Giving the flip-flop one more 10 ns clock period would multiply it by $e^{50}$.
+
+@quiz ms
+prompt: Which statements about metastability and synchronizers are true? Select all that apply.
+choice*: Metastability can occur when an input changes within a flip-flop's setup and hold window.
+choice*: Adding resolution time between synchronizer stages increases the MTBF exponentially.
+choice*: Synchronizing each bit of a multi-bit bus separately can produce a value that was never on the bus.
+choice: A metastable flip-flop output always settles within one gate delay.
+choice: Reducing the clock frequency of the combinational logic removes the need for a synchronizer.
+hint: Think about what a synchronizer can and cannot guarantee.
+solution: A violation of the setup and hold window is the cause, and the MTBF grows as $e^{t_r/\tau}$ with resolution time. Independent per-bit synchronizers can capture different bits on different cycles, so a multi-bit value can be corrupted. Metastable settling time is unbounded (only improbable to be long), and slowing logic does nothing for an input that is asynchronous to the sampling clock.

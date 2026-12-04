@@ -1,0 +1,189 @@
+@lesson
+title: Microcontrollers: inputs, outputs and programs
+summary: Describe how a microcontroller reads a sensor through an analog-to-digital converter, decides with a program loop, and drives an LED, and simulate that loop in Python.
+objective: Explain a microcontroller's inputs, outputs and the read-decide-write loop.
+objective: Convert between a voltage and an analog-to-digital converter count, and find the converter's resolution.
+objective: Write a threshold program, and a version with hysteresis, as a simulated loop in Python.
+objective: Explain why a pin drives an LED through a resistor and larger loads through a transistor.
+reading: Lessons In Electric Circuits, Volume IV (Digital), the topic of analog-to-digital conversion; for the microcontroller itself, use the manual of the board you own.
+
+@article
+Inside a remote control, a washing machine's control panel or a toy robot is a tiny computer on a single chip: a **microcontroller**. It has no screen or keyboard. Instead it has **pins** that connect to the world: some read signals in, some send signals out. A program stored in the chip decides what to do. It is the logic of week 10 made programmable: change the program and the same hardware behaves differently.
+
+### Inputs and outputs
+
+A **digital input** pin reads a voltage as a logic 0 or 1, using the thresholds of week 10. A **digital output** pin drives its voltage high (near the supply) or low (near 0 V). An **analog input** is connected to an **analog-to-digital converter** (ADC), which measures a voltage and reports it as a whole number, the **count**. For an ADC with $N$ bits and a reference voltage $V_\text{ref}$:
+$$\text{count} = \left\lfloor \frac{V_\text{in}}{V_\text{ref}} \, 2^N \right\rfloor, \qquad \text{limited to the range } 0 \text{ to } 2^N - 1.$$
+The step between neighboring counts, the **resolution**, is $V_\text{ref}/2^N$. A 10-bit converter with a 5 V reference has $2^{10} = 1024$ counts and a step of about 4.88 mV.
+
+### The loop
+
+A microcontroller program usually does the same few things over and over:
+
+```text
+setup:  configure the sensor pin as an analog input
+        configure the LED pin as a digital output
+loop forever:
+    counts = read the analog input
+    if counts is past the threshold: set the LED pin high
+    else: set the LED pin low
+    wait a short time
+```
+
+The **threshold** is the count at which the decision flips. With the photoresistor divider of week 9, where the sensor is on the bottom, the voltage and so the count rise in the dark. A threshold of 512 on a 10-bit, 5 V converter means "above about 2.5 V".
+
+### Simulating the loop in Python
+
+You do not need a board to test the idea. In Python, a list of voltages stands for the sensor's readings, a function stands for the ADC, and a list of 0s and 1s stands for the LED:
+
+```python
+def adc_counts(volts, vref=5.0, bits=10):
+    """ADC count for an input of volts, clipped to the converter's range."""
+    top = 2 ** bits - 1
+    return max(0, min(top, int(volts / vref * 2 ** bits)))
+
+
+def threshold_loop(volts_list, threshold):
+    """LED state (1 = on) for each reading, on when the count exceeds it."""
+    return [1 if adc_counts(v) > threshold else 0 for v in volts_list]
+
+
+print([adc_counts(v) for v in (0, 1.8, 2.5, 5.0)])
+print(threshold_loop([0.4, 1.8, 3.2, 4.6], 512))
+```
+
+The first line prints `[0, 368, 512, 1023]` (5.0 V clips to the top count, 1023) and the second `[0, 0, 1, 1]`. A simulation shows how the logic behaves; it does not show that the real device will, because real sensors are noisy and real pins have limits.
+
+### Hysteresis
+
+If the reading hovers near the threshold, the LED will flicker on and off. The fix is **hysteresis**: two thresholds. The LED turns on when the count rises *above* the upper threshold, turns off when it falls *below* the lower one, and in between keeps whatever it was doing. This needs the program to remember its last state, which is one reason programs use variables.
+
+### Driving the output
+
+An output pin can supply only a small current, typically about 20 mA or less (check the datasheet of your device). Drive an LED through its series resistor, $R = (V_s - V_f)/I$, as in week 7. For a load that needs more current, such as a buzzer or small motor, let the pin drive a transistor's base through a base resistor (week 8) and let the transistor switch the load from a battery of 9 V or less. A coil load needs its protection diode. Power the whole circuit from a battery, never from mains.
+
+@example
+title: From voltage to a count
+problem: A 10-bit ADC has a reference of 5 V. What count does it report for an input of 1.8 V, and what voltage step does one count represent?
+step: There are $2^{10} = 1024$ counts across 5 V.
+step: Count: $\lfloor 1.8/5 \times 1024 \rfloor = \lfloor 368.64 \rfloor = 368$.
+step: Resolution: $5/1024 \approx 4.88\ \text{mV}$.
+step: Going back, count 368 stands for $368 \times 4.88\ \text{mV} \approx 1.797\ \text{V}$, within one step of the input.
+answer: The ADC reports 368, and one count is about 4.88 mV.
+
+@example
+title: A loop with hysteresis
+problem: A simulated program turns an LED on when the count rises above 600 and off when it falls below 450; in between it keeps its state. The LED starts off. What is the LED's state for the readings 300, 470, 610, 580, 500, 440, 380, 650?
+step: 300: not above 600, so the LED stays off (0). 470: still not above 600, so off (0).
+step: 610: above 600, so the LED turns on (1). 580: between 450 and 600, so it keeps its state (1). 500: between the thresholds, so it stays on (1).
+step: 440: below 450, so the LED turns off (0). 380: below 450, so it stays off (0).
+step: 650: above 600, so the LED turns on (1).
+answer: The LED states are 0, 0, 1, 1, 1, 0, 0, 1. The readings 580 and 500 fall between the thresholds, so the LED keeps its state.
+
+@mistakes
+- Forgetting the converter's limits: the count cannot exceed $2^N - 1$, so an input at the reference voltage gives the top count, not $2^N$.
+- Writing the program as one decision with no memory when a stable output is needed: hysteresis requires remembering the last state.
+- Driving a large load directly from a pin: pins supply only a small current, so use a transistor.
+- Trusting a simulation of the logic as proof that the circuit works: pin limits and noise are not in the model.
+
+@practice num
+prompt: A 12-bit ADC has a 3.3 V reference. What count does it report for an input of 1.00 V? Round down to a whole number, as the converter does.
+answer: 1241
+check: int(1.00 / 3.3 * 4096)
+hint: There are $2^{12} = 4096$ counts across the reference voltage.
+solution: $1.00/3.3 \times 4096 \approx 1241.2$, and the converter reports the whole number below it, 1241.
+
+@practice num
+prompt: An 8-bit ADC has a 5 V reference. What is its resolution (the voltage step for one count) in millivolts, to two decimal places?
+answer: 19.53
+unit: mV
+tol: 0.01
+check: 5 / 2**8 * 1000
+hint: Divide the reference by the number of counts, $2^8$.
+solution: $5/256 \approx 0.01953\ \text{V} = 19.53\ \text{mV}$. A converter with fewer bits has a coarser step.
+
+@practice num
+prompt: A microcontroller output pin is high at about 5 V and drives a red LED (forward voltage 2.0 V, a typical value) through a $330\ \Omega$ resistor to ground. Treating the pin voltage as exactly 5 V, what is the LED current in milliamperes, to two decimal places?
+answer: 9.09
+unit: mA
+tol: 0.01
+check: (5 - 2.0) / 330 * 1000
+hint: The resistor has the pin voltage minus the LED's forward voltage across it.
+solution: $I = (5 - 2.0)/330 \approx 9.09\ \text{mA}$, comfortably below a typical 20 mA pin limit.
+
+@practice mc
+prompt: A project needs to switch on a buzzer that draws 100 mA from a 9 V battery, under the control of one output pin. Which arrangement is appropriate?
+choice*: The pin drives a transistor's base through a base resistor, and the transistor switches the buzzer from the battery.
+choice: The buzzer is connected directly between the pin and ground, because a pin can supply any current.
+choice: The pin is connected directly to the 9 V battery's positive terminal.
+choice: The buzzer is connected between the pin and the 9 V battery with no other parts.
+hint: Compare the load current with a pin's typical limit of about 20 mA.
+solution: A pin supplies only a small current, so it should control the load rather than power it. A transistor switch with a base resistor does this, and the battery supplies the load current. Connecting the pin to a 9 V source could damage the chip.
+
+@practice code
+prompt: Write `hysteresis_loop(counts, on_above, off_below)` that simulates an LED controlled by a list of ADC counts. The LED starts off (0). For each count in order: if the count is greater than `on_above`, the LED turns on (1); otherwise if the count is less than `off_below`, it turns off (0); otherwise it keeps its previous state. Return the list of LED states, one per count. For example, `hysteresis_loop([5, 10, 5], 7, 7)` returns `[0, 1, 0]`.
+starter:
+```python
+def hysteresis_loop(counts, on_above, off_below):
+    pass
+```
+tests:
+```python
+got = hysteresis_loop([200, 510, 400, 320, 280, 310, 505, 505], 500, 300)
+assert got == [0, 1, 1, 1, 0, 0, 1, 1]
+assert hysteresis_loop([5, 10, 5], 7, 7) == [0, 1, 0]
+assert hysteresis_loop([500], 500, 300) == [0]
+assert hysteresis_loop([600, 300], 500, 300) == [1, 1]
+assert hysteresis_loop([], 500, 300) == []
+```
+model:
+```python
+def hysteresis_loop(counts, on_above, off_below):
+    """LED states (0 or 1) for a loop with two thresholds."""
+    state = 0
+    states = []
+    for count in counts:
+        if count > on_above:
+            state = 1
+        elif count < off_below:
+            state = 0
+        states.append(state)
+    return states
+```
+hint: Keep a variable for the LED's current state and update it only at the two thresholds.
+hint: Use `>` for the upper threshold and `<` for the lower one, and append the state after each reading.
+solution: The variable `state` is the program's memory. It changes only when the count is strictly above `on_above` or strictly below `off_below`, and the tests check the boundary cases (a count equal to a threshold changes nothing), an empty list, and a sequence where a simple single threshold would give a different answer.
+
+@quiz text
+prompt: What does this program print?
+```python
+def adc(v, vref=5.0, bits=8):
+    return min(int(v / vref * 2 ** bits), 2 ** bits - 1)
+
+
+print(adc(1.25), adc(5.0))
+```
+answer: 64 255
+check: run("def adc(v, vref=5.0, bits=8):\n    return min(int(v / vref * 2 ** bits), 2 ** bits - 1)\n\n\nprint(adc(1.25), adc(5.0))")
+hint: An 8-bit converter has 256 counts, and the highest count is 255.
+solution: For 1.25 V, $1.25/5 \times 256 = 64$. For 5.0 V, the formula gives 256, but `min` limits it to 255. The program prints `64 255`.
+
+@quiz ms
+prompt: Select all the statements that are true about a microcontroller program that reads a sensor and drives an LED.
+choice*: The program typically repeats a read, decide and write sequence in a loop.
+choice*: Hysteresis uses two thresholds and a remembered state to avoid flicker near a single threshold.
+choice*: An output pin drives an LED through a series resistor that limits the current.
+choice: Adding more bits to the converter increases the supply voltage it can measure.
+choice: A Python simulation of the loop proves that the real circuit meets its pin current limits.
+hint: Think about what each part of the system is responsible for.
+solution: The loop, the two thresholds with memory, and the current-limiting resistor are all standard. More ADC bits make the step smaller, not the range larger; the range is set by the reference voltage. The simulation models the logic only, and the pin limits must be checked against the datasheet.
+
+@quiz self
+prompt: Plan a simulated microcontroller program for a night light powered from 5 V. A photoresistor divider is read by a 10-bit ADC with a 5 V reference, giving a high count in the dark. Say what the program should do each time through the loop, choose two thresholds in counts for the hysteresis and explain how you chose them, and name the test cases you would run in Python before building it.
+hint: Choose thresholds with a margin between the light and dark readings, with the lower one below the upper one.
+hint: Test with readings clearly dark, clearly bright, and wobbling near the thresholds.
+solution: Each time through the loop: read the ADC count; if the count is above the upper threshold, set the LED output on; if it is below the lower threshold, set it off; otherwise leave it as it is; then wait a short time. If the divider gives about 1 V in a lit room and about 4 V in the dark, the counts are about 200 and 820. Choose an upper threshold near 650 and a lower one near 450, which are far from both extremes and about 200 counts apart (about 1 V), so that noise or a passing shadow cannot flip the LED. In Python, run a list of readings: a long run of bright readings (the LED stays off), a long run of dark readings (it stays on), a sequence that rises past 650 and then wobbles between 480 and 620 (the LED stays on), and one that falls below 450 (the LED turns off). Also test the edges: a count exactly at each threshold, and counts of 0 and 1023.
+rubric: Describes the read, decide and write loop with two thresholds and a remembered state.
+rubric: Chooses an upper threshold above a lower threshold, with reasoning based on the light and dark readings.
+rubric: Lists test cases for light, dark, wobble near the thresholds, and the edges.
+rubric: Notes that the real LED needs a resistor or a transistor stage because of the pin's current limit.

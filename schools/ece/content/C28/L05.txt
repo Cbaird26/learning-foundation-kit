@@ -1,0 +1,313 @@
+@lesson
+title: The DFT: circular convolution, zero padding and leakage
+summary: Compute the discrete Fourier transform of a finite record, convolve through it with zero padding, and explain why a tone between bins leaks and why zero padding does not improve resolution.
+objective: Define the N-point DFT and its inverse, and relate bin k to frequency in rad/sample and in hertz.
+objective: Compute circular convolution and use zero padding to obtain linear convolution from the DFT.
+objective: Explain spectral leakage and what zero padding does and does not change.
+objective: Implement a DFT, circular convolution and a DFT-based linear convolution in plain Python.
+reading: dspguide.com, the chapters on the discrete Fourier transform and on FFT convolution; look up the properties of the DFT and the frequency domain description of convolution by name.
+
+@article
+To find the pitch of a violin note you cannot run a filter at every possible frequency. You record a short stretch, say 1024 samples, and compute its **discrete Fourier transform**: one number per frequency bin that says how much of each frequency the record contains. The DFT is the workhorse of spectrum analyzers, audio codecs and fast convolution, and it has three features that surprise everyone the first time: it treats the record as periodic, it can leak, and zero padding changes less than it appears to.
+
+### Definition
+
+For a record $x[0], \ldots, x[N-1]$, the **$N$-point DFT** and its inverse are
+$$X[k] = \sum_{n=0}^{N-1} x[n]\,e^{-j2\pi kn/N}, \qquad x[n] = \frac{1}{N}\sum_{k=0}^{N-1} X[k]\,e^{j2\pi kn/N},$$
+for $k = 0, \ldots, N-1$. The DFT is the DTFT of the finite sequence, sampled at the $N$ frequencies $\omega_k = 2\pi k/N$. Bin $k$ corresponds to the frequency $f_k = kF_s/N$ hertz, and the **bin spacing** is $F_s/N$. For a real input, $X[N-k] = \overline{X[k]}$, so only bins $0, \ldots, N/2$ carry independent information, and a real cosine of amplitude $A$ exactly on bin $k_0$ (for $0 < k_0 < N/2$) gives $|X[k_0]| = AN/2$. **Parseval's relation** is $\sum_n |x[n]|^2 = \dfrac{1}{N}\sum_k |X[k]|^2$.
+
+Both $x[n]$ and $X[k]$ are periodic in their index with period $N$: the DFT implicitly treats the record as one period of an endless repeating signal. That is the source of circular convolution and of leakage.
+
+### Circular convolution and zero padding
+
+The **circular convolution** of two length-$N$ sequences is
+$$(x \circledast h)[n] = \sum_{m=0}^{N-1} x[m]\,h[(n - m) \bmod N],$$
+and the DFT turns it into a product: $\text{DFT}\{x \circledast h\} = X[k]\,H[k]$. Ordinary (linear) convolution differs: it produces $L + M - 1$ samples, while circular convolution folds any samples beyond $N$ back onto the start (**time aliasing**, the time-domain twin of frequency aliasing). If we pad both sequences with zeros to a length $N \ge L + M - 1$, nothing wraps, and the circular result equals the linear one. So:
+
+1. pad $x$ and $h$ with zeros to length $N \ge L + M - 1$;
+2. compute both DFTs and multiply them bin by bin;
+3. take the inverse DFT (the result is real for real inputs, up to rounding error).
+
+With the FFT of week 6 this beats the direct sum for long filters. The DFT of the zero-padded sequence is also what MATLAB and NumPy return when you ask for an FFT longer than the data.
+
+### Leakage and what zero padding does
+
+Take a cosine with $k_0$ cycles in the $N$-sample record. If $k_0$ is an integer, the record holds a whole number of periods, the periodic extension is smooth, and all the energy lands in two bins. If $k_0$ is not an integer (the tone does not fit a whole number of cycles), the periodic extension has a jump at the record boundary, and the energy **leaks** into every bin, falling off slowly with distance from the peak. For the rectangular window implied by simply cutting the record, the nearest sidelobe is only about 13 dB below the peak (week 7 returns to this). A smooth window, such as the Hann window, trades a wider main lobe for much lower sidelobes.
+
+**Zero padding** appends zeros to the record before the DFT. It computes the same underlying DTFT of the original $N$-sample record at more frequencies, like drawing a smooth curve through the same data: peaks are located more accurately and the plot looks smoother. It does **not** improve the ability to separate two close tones, because that is set by the record length: roughly, tones closer than about $F_s/N$ hertz (with $N$ the number of actual data samples) cannot be resolved. Resolution comes from observing longer.
+
+### The DFT in Python
+
+```python
+import math
+
+
+def dft(x):
+    """N-point DFT of the list x (index 0 at n = 0), O(N^2)."""
+    n_pts = len(x)
+    out = []
+    for k in range(n_pts):
+        acc = 0j
+        for n, v in enumerate(x):
+            ang = -2 * math.pi * k * n / n_pts
+            acc += v * complex(math.cos(ang), math.sin(ang))
+        out.append(acc)
+    return out
+
+
+x = [math.cos(2 * math.pi * 2 * n / 8) for n in range(8)]
+print([round(abs(v), 3) for v in dft(x)])
+```
+
+The program prints `[0.0, 0.0, 4.0, 0.0, 0.0, 0.0, 4.0, 0.0]`: a cosine with exactly two cycles in eight samples puts $N/2 = 4$ in bins 2 and 6. A 64-point direct DFT costs about 4000 complex multiplications, which is fine here; real systems use the FFT. **Assumptions:** the record is uniformly sampled, the signal is stationary for the length of the record, and (for the leakage discussion) the tone is steady.
+
+@example
+title: Leakage of a tone between two bins
+problem: Compute the 8-point DFT magnitudes of $x[n] = \cos(2\pi\cdot 2.5\,n/8)$ for $n = 0, \ldots, 7$. Where is the largest bin, how does the result differ from the on-bin case, and what happens if the record is zero-padded to 32 samples?
+step: The tone has 2.5 cycles in the record, midway between bins 2 and 3, so the periodic extension has a jump at the boundary.
+step: Computing the DFT gives the magnitudes $[1.00,\ 1.19,\ 2.80,\ 2.40,\ 1.00,\ 2.40,\ 2.80,\ 1.19]$ for $k = 0, \ldots, 7$.
+step: The peak is 2.80 at bin 2 (and its mirror at bin 6), with 2.40 at bin 3. Energy appears in every bin, including bin 0 and bin 4, far from the tone. An on-bin tone would give two bins of 4.0 and zeros elsewhere.
+step: Check with Parseval: $\frac{1}{8}\sum_k |X[k]|^2 = 4.00$, and $\sum_n x[n]^2 = 4.00$, so no energy was lost.
+step: Pad to 32 samples. The DFT now has bins every $1/32$ cycle per sample; the peak magnitude is 4.0 at bin 10, which is $10/32 = 2.5/8$ cycles per sample, so the peak position now reads correctly even though the tone's leakage is unchanged.
+answer: The 8-point DFT peaks at bin 2 with leakage into every bin; zero padding to 32 samples puts the peak at bin 10 (2.5 cycles in 8 samples) with magnitude 4.0, without changing the resolution set by the 8 data samples.
+
+@example
+title: Circular convolution wraps; zero padding fixes it
+problem: Let $x = [2, 1, 3, 1]$ and $h = [1, 2, 1]$. Compare their linear convolution with the 4-point circular convolution, and choose a DFT length that makes the circular result equal the linear one.
+step: Linear convolution has $4 + 3 - 1 = 6$ samples. Term by term: $y[0] = 2$, $y[1] = 2(2) + 1(1) = 5$, $y[2] = 2(1) + 1(2) + 3(1) = 7$, $y[3] = 1(1) + 3(2) + 1(1) = 8$, $y[4] = 3(1) + 1(2) = 5$ and $y[5] = 1$. The linear result is $[2, 5, 7, 8, 5, 1]$.
+step: With $N = 4$, samples 4 and 5 wrap onto indices 0 and 1: $[2 + 5,\ 5 + 1,\ 7,\ 8] = [7, 6, 7, 8]$. The first two values are wrong as linear-convolution values.
+step: To avoid wrapping, choose $N \ge 6$. Padding both sequences to $N = 6$ makes the circular result $[2, 5, 7, 8, 5, 1]$, equal to the linear one. (A power of two such as 8 would also do and suits the FFT.)
+answer: Linear: $[2, 5, 7, 8, 5, 1]$. 4-point circular: $[7, 6, 7, 8]$ (time aliasing). Use $N \ge 6$.
+
+@mistakes
+- Believing zero padding improves resolution: it interpolates the same spectrum; two tones closer than about $F_s/N$ (with $N$ the number of real samples) stay merged.
+- Using a DFT length shorter than $L + M - 1$ for fast convolution: the result wraps around and the first samples are corrupted.
+- Reading bin $k$ as $k$ hertz: the frequency of bin $k$ is $kF_s/N$, and bins above $N/2$ represent negative frequencies.
+- Expecting a clean two-bin spectrum for any tone: only a tone with a whole number of cycles in the record is leak-free with a rectangular window.
+
+@practice num
+prompt: A 256-point DFT is computed on samples taken at $F_s = 8000\ \text{Hz}$. What is the spacing between adjacent bins, in hertz? Give the answer to two decimal places.
+answer: 31.25
+unit: Hz
+tol: 0.01
+check: 8000 / 256
+hint: Bin $k$ sits at $kF_s/N$.
+solution: Adjacent bins differ by $F_s/N = 8000/256 = 31.25\ \text{Hz}$.
+
+@practice num
+prompt: You want to filter a 100-sample record with a 30-tap FIR filter by multiplying DFTs. What is the smallest power-of-two DFT length that gives the exact linear convolution with no wrap-around?
+answer: 256
+tol: 0
+check: 2 ** ceil(log2(100 + 30 - 1))
+hint: The linear convolution has $L + M - 1$ samples.
+hint: $100 + 30 - 1 = 129$. Find the smallest power of two that is at least 129.
+solution: The result has 129 samples, so $N \ge 129$. The powers of two are 128 (too short by one sample) and 256, so $N = 256$.
+
+@practice mc
+prompt: A 32-sample record contains two cosines whose frequencies differ by 0.02 cycles per sample, which is less than $1/32 = 0.031$ cycles per sample. The record is zero-padded to 1024 samples before the DFT. Which statement is correct?
+choice*: The padded DFT samples the same underlying spectrum much more densely, but the two tones remain unresolved because their main lobes still overlap.
+choice: The padded DFT resolves the two tones, because the bin spacing is now $1/1024$ cycles per sample.
+choice: The padding removes the leakage, because zeros carry no energy.
+choice: The padding reduces the noise in the record by a factor of 32.
+hint: Zero padding does not add information about the signal; the resolution depends on how many real samples were observed.
+solution: Padding evaluates the DTFT of the original 32 samples on a finer grid; it cannot sharpen the main lobes, whose width is set by the 32-sample record. Leakage is a property of the truncation, and zeros do not change the noise in the real samples.
+
+@practice code
+prompt: Write `circular_convolve(x, h)` that returns the $N$-point circular convolution of two lists of the same length $N$ (index 0 at $n = 0$), computed directly from the definition $y[n] = \sum_{m=0}^{N-1} x[m]\,h[(n-m) \bmod N]$. The result is a list of $N$ numbers. For example, `circular_convolve([1, 2, 3, 4], [0, 1, 0, 0])` returns `[4, 1, 2, 3]` (a one-sample circular delay).
+starter:
+```python
+def circular_convolve(x, h):
+    pass
+```
+tests:
+```python
+assert circular_convolve([1, 2, 3, 4], [0, 1, 0, 0]) == [4, 1, 2, 3]
+assert circular_convolve([3, 0, 1, 2], [2, 1, 0, 1]) == [8, 4, 4, 8]
+assert circular_convolve([1, 0, 0, 0, 0], [5, 4, 3, 2, 1]) == [5, 4, 3, 2, 1]
+assert circular_convolve([1, 1, 1], [1, 2, 3]) == [6, 6, 6]
+assert circular_convolve([7], [3]) == [21]
+```
+model:
+```python
+def circular_convolve(x, h):
+    """N-point circular convolution of equal-length lists."""
+    n_pts = len(x)
+    return [sum(x[m] * h[(n - m) % n_pts] for m in range(n_pts))
+            for n in range(n_pts)]
+```
+hint: The index of `h` is `(n - m) % N`; Python's `%` returns a nonnegative result for a negative left operand.
+hint: For each `n`, sum over `m` from 0 to `N - 1`.
+solution: The modulo makes the index wrap around, which is what distinguishes circular from linear convolution. The one-sample-delay test shows the wrap (the last sample returns to the front); the $[1, 1, 1]$ test shows that every output is the sum of all products when one sequence is constant.
+
+@practice code
+prompt: Write `linear_via_dft(x, h)` that returns the linear convolution of the real lists `x` and `h` (index 0 at $n = 0$) by padding both with zeros to length $N = \text{len}(x) + \text{len}(h) - 1$, multiplying their DFTs bin by bin and applying the inverse DFT. Return the real parts as a list of `N` floats. The helpers `dft` and `idft` (direct $O(N^2)$ implementations) are supplied in the starter. For example, `linear_via_dft([1, 2, 3], [1, 1])` is about `[1, 3, 5, 3]`.
+starter:
+```python
+import math
+
+
+def dft(x):
+    n_pts = len(x)
+    out = []
+    for k in range(n_pts):
+        acc = 0j
+        for n, v in enumerate(x):
+            ang = -2 * math.pi * k * n / n_pts
+            acc += v * complex(math.cos(ang), math.sin(ang))
+        out.append(acc)
+    return out
+
+
+def idft(big_x):
+    n_pts = len(big_x)
+    out = []
+    for n in range(n_pts):
+        acc = 0j
+        for k, v in enumerate(big_x):
+            ang = 2 * math.pi * k * n / n_pts
+            acc += v * complex(math.cos(ang), math.sin(ang))
+        out.append(acc / n_pts)
+    return out
+
+
+def linear_via_dft(x, h):
+    pass
+```
+tests:
+```python
+def direct(x, h):
+    y = [0] * (len(x) + len(h) - 1)
+    for i, a in enumerate(x):
+        for j, b in enumerate(h):
+            y[i + j] += a * b
+    return y
+
+
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-9 for p, q in zip(u, v))
+
+
+assert close(linear_via_dft([1, 2, 3], [1, 1]), [1, 3, 5, 3])
+assert close(linear_via_dft([4, -1, 2, 3], [1, -2, 2]), [4, -9, 12, -3, -2, 6])
+x = [1, -2, 0, 3, 1, -1, 2]
+h = [0.5, -1, 2]
+assert close(linear_via_dft(x, h), direct(x, h))
+assert all(isinstance(v, float) for v in linear_via_dft([1, 2], [3]))
+```
+model:
+```python
+import math
+
+
+def dft(x):
+    n_pts = len(x)
+    out = []
+    for k in range(n_pts):
+        acc = 0j
+        for n, v in enumerate(x):
+            ang = -2 * math.pi * k * n / n_pts
+            acc += v * complex(math.cos(ang), math.sin(ang))
+        out.append(acc)
+    return out
+
+
+def idft(big_x):
+    n_pts = len(big_x)
+    out = []
+    for n in range(n_pts):
+        acc = 0j
+        for k, v in enumerate(big_x):
+            ang = 2 * math.pi * k * n / n_pts
+            acc += v * complex(math.cos(ang), math.sin(ang))
+        out.append(acc / n_pts)
+    return out
+
+
+def linear_via_dft(x, h):
+    """Linear convolution through zero-padded DFTs."""
+    n_out = len(x) + len(h) - 1
+    xp = list(x) + [0] * (n_out - len(x))
+    hp = list(h) + [0] * (n_out - len(h))
+    prod = [a * b for a, b in zip(dft(xp), dft(hp))]
+    return [float(v.real) for v in idft(prod)]
+```
+hint: Pad each list with zeros up to `len(x) + len(h) - 1`, then transform both.
+hint: Multiply the two spectra element by element with `zip`, apply `idft`, and keep the `.real` part of each value.
+solution: A product of DFTs is a circular convolution of length $N$; with $N$ equal to the linear length, nothing wraps around, so the circular result equals the linear one. The result is real up to rounding, so the imaginary parts (of order $10^{-16}$) are dropped. The test with unequal-length, non-integer data compares against the direct sum, so a solution that pads to a length that is too short fails.
+
+@quiz code
+prompt: Let `x[n] = cos(2*pi*k0*n/N)` for `n = 0 .. N-1`, where `k0` may be non-integer and `N` is even. Write `leakage_fraction(N, k0)` that computes the $N$-point DFT of `x` and returns `max(P) / sum(P)`, where `P[k] = |X[k]|**2` for $k = 0, \ldots, N/2$ (only the non-negative-frequency bins). It is 1 when the tone sits exactly on a bin and falls as energy leaks into other bins. A direct DFT helper is supplied. For example, `leakage_fraction(16, 4)` returns `1.0`.
+starter:
+```python
+import math
+
+
+def dft(x):
+    n_pts = len(x)
+    out = []
+    for k in range(n_pts):
+        acc = 0j
+        for n, v in enumerate(x):
+            ang = -2 * math.pi * k * n / n_pts
+            acc += v * complex(math.cos(ang), math.sin(ang))
+        out.append(acc)
+    return out
+
+
+def leakage_fraction(N, k0):
+    pass
+```
+tests:
+```python
+assert abs(leakage_fraction(16, 4) - 1.0) < 1e-9
+assert abs(leakage_fraction(32, 6) - 1.0) < 1e-9
+assert abs(leakage_fraction(16, 4.5) - 0.41960219029366436) < 1e-9
+assert abs(leakage_fraction(32, 5.25) - 0.8229501319585338) < 1e-9
+assert abs(leakage_fraction(8, 1.5) - 0.46049571322036426) < 1e-9
+```
+model:
+```python
+import math
+
+
+def dft(x):
+    n_pts = len(x)
+    out = []
+    for k in range(n_pts):
+        acc = 0j
+        for n, v in enumerate(x):
+            ang = -2 * math.pi * k * n / n_pts
+            acc += v * complex(math.cos(ang), math.sin(ang))
+        out.append(acc)
+    return out
+
+
+def leakage_fraction(N, k0):
+    """Share of the one-sided DFT power held by the largest bin."""
+    x = [math.cos(2 * math.pi * k0 * n / N) for n in range(N)]
+    power = [abs(v) ** 2 for v in dft(x)[:N // 2 + 1]]
+    return max(power) / sum(power)
+```
+hint: Build `x`, transform it, and square the magnitudes of bins `0` through `N // 2` only.
+hint: `dft(x)[:N // 2 + 1]` keeps bins 0 to $N/2$ inclusive.
+solution: On a bin center a real cosine puts all its non-negative-frequency power in one bin, so the fraction is 1. Half a bin off (4.5 in 16 samples) the largest bin holds only about 42 percent of the one-sided power. The tests use both integer and non-integer `k0`; a solution that sums all $N$ bins would return about 0.5 for the on-bin tone.
+
+@quiz ms
+prompt: Which statements about the DFT and its uses are true? Select all that apply.
+choice*: For a real input, $X[N-k]$ is the complex conjugate of $X[k]$.
+choice*: Multiplying two length-$N$ DFTs and inverting gives their circular, not linear, convolution.
+choice*: Zero padding a record from 32 to 1024 samples gives a finer sampling of the same DTFT but does not improve the ability to separate two close tones.
+choice: Using a smooth window removes leakage completely and leaves the resolution unchanged.
+choice: A tone with a non-integer number of cycles in the record, analyzed with a rectangular window, puts all its energy in the two bins nearest to it.
+hint: Think of the DFT as samples of the DTFT of the windowed record, with the record repeated periodically.
+solution: Real inputs have conjugate-symmetric DFTs. A product of DFTs is a circular convolution. Padding interpolates the DTFT without adding information. A smooth window lowers the sidelobes but widens the main lobe, so resolution gets worse, and leakage is reduced, not removed. A non-integer tone leaks into every bin with a rectangular window.
+
+@quiz self
+prompt: Let $x[n] = e^{j2\pi k_0 n/N}$ for $n = 0, \ldots, N-1$, where $k_0$ is a real number (not necessarily an integer). Derive a closed form for $|X[k]|$, show that $|X[k]| = N$ for $k = k_0$ and $X[k] = 0$ for every other bin when $k_0$ is an integer, and explain in words why a non-integer $k_0$ leaks into every bin.
+hint: The sum is a geometric series in $r = e^{j2\pi(k_0 - k)/N}$.
+hint: Use $\sum_{n=0}^{N-1} r^n = \dfrac{1 - r^N}{1 - r}$ and $|1 - e^{j\theta}| = 2|\sin(\theta/2)|$.
+solution: $X[k] = \sum_{n=0}^{N-1} e^{j2\pi(k_0 - k)n/N} = \dfrac{1 - e^{j2\pi(k_0 - k)}}{1 - e^{j2\pi(k_0 - k)/N}}$ when the denominator is not zero. Taking magnitudes with $|1 - e^{j\theta}| = 2|\sin(\theta/2)|$ gives $|X[k]| = \left|\dfrac{\sin(\pi(k_0 - k))}{\sin(\pi(k_0 - k)/N)}\right|$. If $k_0$ is an integer, then for $k \ne k_0$ the numerator is $\sin(\pi\cdot\text{integer}) = 0$ while the denominator is nonzero (since $|k_0 - k| < N$), so $X[k] = 0$; for $k = k_0$ every term equals 1 and $X[k_0] = N$. If $k_0$ is not an integer, $\sin(\pi(k_0 - k))$ is nonzero for every integer $k$, so every bin has a nonzero value that decays only like $1/|k_0 - k|$. Physically the record does not contain a whole number of cycles, so the periodic extension has a jump, which has energy at all frequencies. $\blacksquare$
+rubric: Sums the geometric series and writes the closed form with $r = e^{j2\pi(k_0 - k)/N}$.
+rubric: Converts to a ratio of sines using $|1 - e^{j\theta}| = 2|\sin(\theta/2)|$.
+rubric: Shows the integer case: zeros at every other bin and $N$ at $k_0$.
+rubric: Explains leakage for non-integer $k_0$ (nonzero numerator, slow decay, discontinuity in the periodic extension).

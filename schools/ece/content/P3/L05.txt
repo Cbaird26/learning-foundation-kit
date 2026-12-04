@@ -1,0 +1,169 @@
+@lesson
+title: Digital systems: number representation, timing and state machines
+summary: Interpret two's complement numbers, find the maximum clock rate of a synchronous path, choose between Moore and Mealy descriptions, and size memories and timers.
+objective: Convert between unsigned and two's complement values and detect overflow in addition.
+objective: Compute minimum clock period from clock-to-output, logic, setup and skew terms, and recognize a hold violation and its fix.
+objective: Read and simulate a state machine given as a state table.
+objective: Size an address space and a hardware timer period.
+reading: The NCEES website: the specification's digital systems knowledge area; then a digital design text's chapters on sequential circuits, timing and memory.
+
+@article
+Digital questions on the electronics exam are small and exact: a conversion, a timing budget, a state table, a memory size. Nothing here needs a lot of arithmetic, but the answers are unforgiving: one wrong bit or one wrong edge in the timing and you pick a distractor. Learn the five habits below.
+
+### Number representation
+
+An $n$-bit **unsigned** number ranges from $0$ to $2^n - 1$. In **two's complement**, the most significant bit has weight $-2^{n-1}$, so the range is $-2^{n-1}$ to $2^{n-1} - 1$. To read a signed value from bits, take the unsigned value and subtract $2^n$ if the top bit is 1. To negate, invert all bits and add one. The same bit pattern has two meanings, so always ask which interpretation the question wants.
+
+```python
+def to_signed(value, bits):
+    """Interpret an unsigned integer as a two's complement number."""
+    if value >= 1 << (bits - 1):
+        return value - (1 << bits)
+    return value
+```
+
+Addition is the same operation for both interpretations. **Signed overflow** occurs when the two operands have the same sign and the result's sign differs; adding numbers of opposite sign can never overflow. Unsigned overflow is a carry out of the top bit. These are different conditions: a sum can overflow in one interpretation and not the other.
+
+### Combinational logic
+
+A sum-of-products expression is minimized by grouping adjacent 1s on a Karnaugh map in rectangles of size $1, 2, 4, 8, \ldots$ (wraparound allowed), and reading each group as the product of the variables that do not change. Use **don't-care** entries to enlarge groups. De Morgan's laws, $\overline{AB} = \overline{A} + \overline{B}$ and $\overline{A+B} = \overline{A}\,\overline{B}$, convert between NAND-NAND and AND-OR forms.
+
+### Synchronous timing
+
+Between two flip-flops on the same clock, a path takes the launching flip-flop's clock-to-output delay $t_{cq}$, then the combinational delay $t_{logic}$, and must arrive a setup time $t_{su}$ before the next capturing edge. The minimum period is
+$$T_{min} = t_{cq,max} + t_{logic,max} + t_{su} + t_{skew},$$
+where $t_{skew}$ is positive if the capture clock arrives **earlier** than the launch clock (it takes time away from the path) and negative if later. The maximum frequency is $1/T_{min}$. A **hold violation** is the opposite danger: new data arriving too soon after the capture edge, which depends on the *minimum* delays and does not depend on the clock period at all. Slowing the clock does not fix it; adding delay in the data path (or reducing skew) does. Setup uses the maximum delays, hold the minimum delays, and a fast path can be a hold problem while a slow path is a setup problem.
+
+### State machines
+
+A **Moore** machine's output depends only on the current state; a **Mealy** machine's output depends on the current state and the present input, so it can change between clock edges when the input changes. A state table lists, for each (state, input) pair, the next state and the output. A sequence detector for a pattern of $k$ bits needs about $k$ states, and an **overlapping** detector must send the last matched bits back to the right state after a match. For a counter, a modulus-$M$ counter needs $\lceil\log_2 M\rceil$ flip-flops.
+
+### Memory and timers
+
+A memory with $2^a$ words needs $a$ address lines; total bits are words times word width. An address decoder that selects a block of $2^b$ addresses ignores the low $b$ address bits. A hardware timer driven by a clock of frequency $f_{clk}$ through a prescaler of ratio $P$ increments at $f_{clk}/P$; an $n$-bit timer overflows after $2^n$ counts, with period
+$$T_{ovf} = \frac{P\cdot 2^n}{f_{clk}}.$$
+If the timer reloads to a value so that only $M$ counts remain, replace $2^n$ with $M$.
+
+### Attack plan
+
+Write the bit pattern in binary first, mark the interpretation, then compute. For timing, draw the path as a line of delays and add them. For state machines, trace the inputs one by one in a table with columns for state, input, output and next state.
+
+@example
+title: Maximum clock frequency of a pipeline stage
+problem: A path between two flip-flops has a worst-case clock-to-output delay of 0.9 ns, a worst-case logic delay of 3.4 ns and a setup time of 0.6 ns. The clock reaches the capture flip-flop 0.2 ns earlier than the launch flip-flop. The best-case clock-to-output delay is 0.5 ns, the best-case logic delay 0.3 ns and the hold time 0.4 ns. Find the maximum clock frequency and check the hold condition.
+step: Setup uses the worst-case delays, and early capture clock subtracts from the available time: $T_{min} = 0.9 + 3.4 + 0.6 + 0.2 = 5.1\ \text{ns}$.
+step: $f_{max} = 1/(5.1\ \text{ns}) \approx 196\ \text{MHz}$.
+step: Hold uses the best-case delays. New data launched at the launch edge reaches the capture flip-flop $0.2 + 0.5 + 0.3 = 1.0\ \text{ns}$ after the capture edge (the capture clock is early, which helps hold), and the hold time is 0.4 ns, so the margin is $0.6\ \text{ns}$ and the condition is met.
+step: Hold does not depend on the clock period, so the margin is the same at every frequency.
+answer: $f_{max} \approx 196\ \text{MHz}$; the hold condition is met with 0.6 ns of margin.
+
+@example
+title: Signed and unsigned views of the same sum
+problem: Two 8-bit registers hold `0x6B` and `0x5A`. Find the 8-bit sum, interpret it as unsigned and as two's complement, and decide whether signed or unsigned overflow occurred. Also interpret `0xB6` as a two's complement number.
+step: $0x6B = 107$ and $0x5A = 90$, and the sum is $197 = 0xC5$, which fits in 8 bits.
+step: Unsigned: 197 is within $0$ to $255$, so there is no unsigned overflow (no carry out of bit 7).
+step: Signed: the top bit of $0xC5$ is 1, so it reads $197 - 256 = -59$. Both operands are positive and the result is negative, so signed overflow occurred: the true sum, 197, is above the largest signed value, 127.
+step: $0xB6 = 182$ with the top bit set, so the signed value is $182 - 256 = -74$.
+answer: The sum is `0xC5` = 197 unsigned (no overflow) or $-59$ signed (overflow); `0xB6` is $-74$.
+
+@mistakes
+- Using the wrong interpretation: `0xB6` is 182 unsigned but $-74$ in 8-bit two's complement.
+- Adding the skew with the wrong sign: skew toward an earlier capture clock lengthens the required period; a later capture clock shortens it.
+- Trying to fix a hold violation by lowering the clock frequency: hold does not depend on the period; add delay to the short path.
+- Treating a Mealy output like a Moore output: a Mealy output can change as soon as the input changes, before the next clock edge.
+
+@practice num
+prompt: An 8-bit register holds `0xE2`. What is its value if it is interpreted as a two's complement number?
+answer: -30
+check: 0xE2 - 256
+hint: The top bit is 1, so the value is the unsigned value minus $2^8$.
+solution: $0xE2 = 226$ unsigned. Subtracting 256 gives $-30$. As a check, the negation of $-30$ is the complement of $0xE2$ plus one: $0x1D + 1 = 0x1E = 30$.
+
+@practice num
+prompt: A memory organized as 32768 words of 16 bits each must be addressed directly. How many address lines does it need?
+answer: 15
+check: ceil(log2(32768))
+hint: The number of words is $2^a$ for $a$ address lines.
+solution: $32768 = 2^{15}$, so 15 address lines. The 16 bits per word are data lines, not address lines.
+
+@practice num
+prompt: An 8-bit hardware timer is clocked at 16 MHz through a prescaler that divides by 64 and counts from 0 to 255 before overflowing. What is the overflow period in milliseconds, to three decimal places?
+answer: 1.024
+unit: ms
+tol: 0.001
+check: 64 * 256 / 16e6 * 1000
+hint: The timer counts at $16\ \text{MHz}/64$.
+solution: The count rate is $250\ \text{kHz}$, so each count takes $4\ \mu\text{s}$. An overflow takes $256$ counts, which is $1.024\ \text{ms}$.
+
+@practice mc
+prompt: A hold-time violation is found at a flip-flop in a synchronous design. Which action fixes it?
+choice*: Add delay to the data path (or reduce the skew between the clocks) so new data cannot arrive too soon after the capture edge.
+choice: Reduce the clock frequency so more time is available between edges.
+choice: Increase the clock frequency so the data is captured earlier.
+choice: Replace the flip-flop with one that has a shorter setup time.
+hint: Hold compares the earliest new data arrival with the capture edge that just happened.
+solution: A hold violation is a race at one clock edge, not a shortage of time between edges, so the period does not matter. Adding delay (or reducing skew) delays the new data. A shorter setup time helps a different problem.
+
+@practice code
+prompt: A Mealy machine is a dictionary `table` that maps `(state, input_bit)` to `(next_state, output_bit)`. Write `run_mealy(table, start, bits)` that processes the list `bits` from the state `start`, and returns a tuple `(outputs, final_state)`, where `outputs` is the list of the output bits produced by each input in order. For example, with `table = {("A", 0): ("A", 0), ("A", 1): ("B", 1), ("B", 0): ("B", 1), ("B", 1): ("A", 0)}`, the call `run_mealy(table, "A", [1, 0])` returns `([1, 1], "B")`.
+starter:
+```python
+def run_mealy(table, start, bits):
+    pass
+```
+tests:
+```python
+t1 = {("A", 0): ("A", 0), ("A", 1): ("B", 1),
+      ("B", 0): ("B", 1), ("B", 1): ("A", 0)}
+assert run_mealy(t1, "A", [1, 0, 1, 1, 0]) == ([1, 1, 0, 1, 1], "B")
+detect = {("S0", 0): ("S0", 0), ("S0", 1): ("S1", 0),
+          ("S1", 0): ("S0", 0), ("S1", 1): ("S2", 0),
+          ("S2", 0): ("S0", 1), ("S2", 1): ("S2", 0)}
+out, state = run_mealy(detect, "S0", [1, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0])
+assert out == [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1]
+assert state == "S0"
+assert run_mealy(detect, "S1", []) == ([], "S1")
+assert run_mealy(detect, "S1", [1])[0] == [0]
+```
+model:
+```python
+def run_mealy(table, start, bits):
+    """Run a Mealy machine and return (outputs, final_state)."""
+    state = start
+    outputs = []
+    for b in bits:
+        state, out = table[(state, b)]
+        outputs.append(out)
+    return outputs, state
+```
+hint: For each input bit, look up the pair `(state, bit)` in the table.
+hint: The output belongs to the transition you take, and the state you move to is used for the next bit.
+solution: A Mealy output is produced by the transition, so it is read from the same table entry as the next state, before the state is updated for the next input. Tests check an empty input (the start state is returned), a start state other than the first, and a detector whose output appears only after a full pattern.
+
+@quiz num
+prompt: A synchronous path has a worst-case clock-to-output delay of 1.1 ns, a worst-case logic delay of 5.2 ns and a setup time of 0.7 ns. The clock reaches the capture flip-flop 0.3 ns later than it reaches the launch flip-flop. What is the maximum clock frequency in megahertz, to one decimal place?
+answer: 149.3
+unit: MHz
+tol: 0.1
+check: 1e3 / (1.1 + 5.2 + 0.7 - 0.3)
+hint: A later capture clock gives the data extra time.
+solution: $T_{min} = 1.1 + 5.2 + 0.7 - 0.3 = 6.7\ \text{ns}$, so $f_{max} = 1/6.7\ \text{ns} \approx 149.3\ \text{MHz}$. With no skew the answer would be 142.9 MHz.
+
+@quiz ms
+prompt: Which statements about state machines are correct? Select all that apply.
+choice*: The output of a Moore machine depends only on the current state.
+choice*: The output of a Mealy machine can change when the input changes, between clock edges.
+choice*: A modulus-10 counter needs at least four flip-flops.
+choice: A Moore machine can never implement the same input-output behavior as a Mealy machine.
+choice: A state table needs one row per input bit pattern only, not per state.
+hint: A modulus-10 counter has ten states; how many bits encode ten states?
+solution: Moore outputs are functions of state alone; Mealy outputs also depend on the input. $\lceil\log_2 10\rceil = 4$ flip-flops. A Moore machine can reproduce Mealy behavior (usually with more states and an output delayed by a clock), and a state table lists every (state, input) pair.
+
+@quiz self
+prompt: Design a Mealy machine, as a state table, that outputs 1 when the last three input bits (read serially, one per clock) are 1, 0, 1, and allows overlapping matches (so the input 10101 produces two matches). Give the states and their meaning, the table, and trace the input 1 0 1 0 1 0 0 1 to show the outputs.
+hint: Each state records how much of the pattern 101 has been matched so far.
+solution: States: S0 (no useful progress), S1 (the last bit was 1), S2 (the last two bits were 1 0). Table (state, input) to (next state, output): (S0,0) to (S0,0); (S0,1) to (S1,0); (S1,0) to (S2,0); (S1,1) to (S1,0); (S2,0) to (S0,0); (S2,1) to (S1,1). In S2 an input of 1 completes the pattern, and the final 1 can start the next match, so the next state is S1 (that is what permits overlap). Trace of the input 1 0 1 0 1 0 0 1 from S0: S0 gives S1 (0); S1 gives S2 (0); S2 gives S1 (1); S1 gives S2 (0); S2 gives S1 (1); S1 gives S2 (0); S2 gives S0 (0); S0 gives S1 (0). The outputs are 0 0 1 0 1 0 0 0.
+rubric: Defines three states with clear meanings.
+rubric: Gives a complete table with a next state and output for every (state, input) pair.
+rubric: Returns to S1, not S0, after a match so that overlapping matches are found.
+rubric: Traces the sample input correctly, producing the outputs 0 0 1 0 1 0 0 0.

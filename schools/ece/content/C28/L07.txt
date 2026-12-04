@@ -1,0 +1,321 @@
+@lesson
+title: FIR filter design by windowing
+summary: Design a linear-phase low-pass FIR filter by windowing the ideal sinc, choose a window and length from a specification, and measure the result in plain Python.
+objective: Write the exact definitions of the rectangular, Hann, Hamming and Blackman windows, symmetric and periodic.
+objective: Derive the ideal low-pass impulse response and design a windowed-sinc FIR filter for a cutoff given in hertz and a sampling rate.
+objective: Choose a window and a length from a stopband attenuation and a transition width using the standard rules of thumb, and verify the design by computing its response.
+objective: Compute a high-pass filter by spectral inversion and measure a stopband peak in decibels.
+reading: dspguide.com, the chapter on windowed-sinc filters (and the earlier chapters on filter basics); look up the windowed-sinc method and the Hamming and Blackman windows by name.
+
+@article
+A hearing-aid maker wants to remove everything above 4 kHz from a signal sampled at 16 kHz, without changing the shape of the waveform below 4 kHz. A linear-phase FIR low-pass filter does exactly that. How do you get its coefficients? Start from the ideal filter, which has an infinite impulse response, and cut it down to a finite length in a way that does as little harm as possible. That is **windowed-sinc design**.
+
+### The ideal low-pass filter
+
+Let $\omega_c$ be the cutoff in rad/sample. In terms of a cutoff $f_c$ in hertz at sampling rate $F_s$, $\omega_c = 2\pi f_c/F_s$ (equivalently $f_c/F_s$ cycles per sample). The **ideal low-pass** response is 1 for $|\omega| < \omega_c$ and 0 for $\omega_c < |\omega| \le \pi$, and by the inverse DTFT its impulse response is
+$$h_d[n] = \frac{1}{2\pi}\int_{-\omega_c}^{\omega_c} e^{j\omega n}\,d\omega = \frac{\sin(\omega_c n)}{\pi n}, \qquad h_d[0] = \frac{\omega_c}{\pi}.$$
+This is a sinc: two-sided, infinite, and not causal. To make a causal, finite, symmetric filter of **length $L = M + 1$** with $M$ even (so $L$ is odd), shift it to the center $M/2$ and keep $n = 0, \ldots, M$:
+$$h[n] = h_d\!\left[n - \tfrac{M}{2}\right] w[n] = \frac{\sin\big(\omega_c(n - M/2)\big)}{\pi(n - M/2)}\,w[n], \qquad h[M/2] = \frac{\omega_c}{\pi}\,w[M/2].$$
+The shift gives linear phase with a delay of $M/2$ samples; $w[n]$ is the **window**. With $w[n] = 1$ (the **rectangular** window) the result is simply the truncated sinc, whose response overshoots near the cutoff (the Gibbs phenomenon) and has stopband ripple only about 21 dB down, whatever the length. Tapering the ends of the sinc smoothly lowers the ripple.
+
+### Window definitions
+
+For a **symmetric** window of length $L = M + 1$, $n = 0, \ldots, M$, as used in filter design:
+
+- Rectangular: $w[n] = 1$.
+- Hann: $w[n] = 0.5 - 0.5\cos\!\big(2\pi n/M\big)$.
+- Hamming: $w[n] = 0.54 - 0.46\cos\!\big(2\pi n/M\big)$.
+- Blackman: $w[n] = 0.42 - 0.5\cos\!\big(2\pi n/M\big) + 0.08\cos\!\big(4\pi n/M\big)$.
+
+These are symmetric: $w[n] = w[M - n]$. The Hann and Blackman windows are zero at both end samples, so two of the $L$ taps are zero and the filter is effectively two taps shorter. A **periodic** window of length $N$ (used for spectral analysis with the DFT, week 12) replaces the divisor $M$ by $N$, i.e. $\cos(2\pi n/N)$ for $n = 0, \ldots, N - 1$, so that it is the first $N$ points of a symmetric window of length $N + 1$. State which you use: for filter design use the symmetric form.
+
+| window | approx. peak stopband attenuation | length rule of thumb, $L \approx C/\Delta f$ |
+|---|---|---|
+| rectangular | 21 dB | $C \approx 0.9$ |
+| Hann | 44 dB | $C \approx 3.1$ |
+| Hamming | 53 dB | $C \approx 3.3$ |
+| Blackman | 74 dB | $C \approx 5.5$ |
+
+Here $\Delta f = (f_{\text{stop}} - f_{\text{pass}})/F_s$ is the transition width in cycles per sample. These are approximate rules, not guarantees; always verify a design by computing its response. A window with smaller sidelobes buys better stopband attenuation at the price of a wider transition band, which is bought back with more taps.
+
+### From a specification to a filter
+
+Given a passband edge $f_p$, a stopband edge $f_s$ (with $f_s > f_p$), a sampling rate $F_s$ and a minimum stopband attenuation: choose the window whose attenuation meets the requirement, put the cutoff in the middle of the transition band, $f_c = (f_p + f_s)/2$, and take $L$ from the rule above, rounded up to an odd integer. The filter then delays the signal by $(L-1)/2$ samples. Scale the taps so that their sum is 1 to make the DC gain exactly 1. For a **high-pass** filter of odd length, use **spectral inversion**: negate all taps of the low-pass filter and add 1 to the center tap, giving $\delta[n - M/2] - h[n]$. In practice one calls `scipy.signal.firwin` or MATLAB's `fir1`, which implement the same recipe.
+
+### Windows in Python
+
+```python
+import math
+
+
+def window(kind, length, periodic=False):
+    """Rectangular, Hann, Hamming or Blackman window as a list of floats."""
+    if length == 1:
+        return [1.0]
+    d = length if periodic else length - 1
+    out = []
+    for n in range(length):
+        c1 = math.cos(2 * math.pi * n / d)
+        c2 = math.cos(4 * math.pi * n / d)
+        if kind == "rect":
+            out.append(1.0)
+        elif kind == "hann":
+            out.append(0.5 - 0.5 * c1)
+        elif kind == "hamming":
+            out.append(0.54 - 0.46 * c1)
+        elif kind == "blackman":
+            out.append(0.42 - 0.5 * c1 + 0.08 * c2)
+        else:
+            raise ValueError("unknown window")
+    return out
+
+
+print([round(v, 3) for v in window("hamming", 5)])
+print([round(v, 3) for v in window("hann", 5)])
+```
+
+This prints `[0.08, 0.54, 1.0, 0.54, 0.08]` and `[0.0, 0.5, 1.0, 0.5, 0.0]`: the Hamming window does not reach zero at the ends, the Hann window does. **Assumptions:** the design assumes a linear-phase FIR (odd length, symmetric taps), a cutoff and transition band inside $0 < \omega < \pi$, and an LTI filter; the rules of thumb apply to low-pass designs with a moderate transition width.
+
+@example
+title: A 7-tap Hamming-windowed low-pass filter
+problem: Design a 7-tap low-pass filter with a cutoff of 1 kHz at $F_s = 8\ \text{kHz}$ using the symmetric Hamming window. Give the taps before normalization and the DC gain they have.
+step: $\omega_c = 2\pi(1000)/8000 = \pi/4$ rad/sample, $L = 7$, $M = 6$, center at $n = 3$.
+step: The ideal taps are $\dfrac{\sin(\frac{\pi}{4}m)}{\pi m}$ with $m = n - 3$: for $m = \pm3$ it is $0.0750$, for $m = \pm2$ it is $0.1592$, for $m = \pm1$ it is $0.2251$, and at $m = 0$ it is $\omega_c/\pi = 0.25$.
+step: The symmetric Hamming window for $M = 6$ is $0.54 - 0.46\cos(2\pi n/6)$: $0.08,\ 0.31,\ 0.77,\ 1.00,\ 0.77,\ 0.31,\ 0.08$.
+step: Multiply: $h = [0.0060,\ 0.0493,\ 0.1733,\ 0.2500,\ 0.1733,\ 0.0493,\ 0.0060]$ (symmetric, delay 3 samples).
+step: DC gain $= \sum h \approx 0.707$. Such a short filter has a very wide transition band, so the response is far from the ideal 1; dividing every tap by 0.707 would make the DC gain exactly 1.
+answer: $h \approx [0.0060, 0.0493, 0.1733, 0.2500, 0.1733, 0.0493, 0.0060]$ with a DC gain of about 0.707 before normalization.
+
+@example
+title: Choosing a window and a length from a specification
+problem: A low-pass filter at $F_s = 20\ \text{kHz}$ must pass up to 3.0 kHz and have at least 50 dB of attenuation from 4.0 kHz upward. Choose a window and an odd length with the rules of thumb, and give the cutoff and the delay.
+step: Attenuation needed: 50 dB. Hann reaches about 44 dB (not enough); Hamming reaches about 53 dB (enough). Choose Hamming, the shortest sufficient window.
+step: Transition width: $\Delta f = (4.0 - 3.0)/20 = 0.05$ cycles per sample.
+step: Length: $L \approx 3.3/0.05 = 66$, rounded up to the next odd integer, $L = 67$.
+step: Cutoff in the middle of the transition band: $f_c = 3.5\ \text{kHz}$, so $\omega_c = 2\pi(3500)/20000 = 0.35\pi$ rad/sample.
+step: Delay: $(67 - 1)/2 = 33$ samples, which is $33/20000 = 1.65\ \text{ms}$. Verify by computing the response before relying on the design.
+answer: Hamming window, $L = 67$, $f_c = 3.5\ \text{kHz}$ ($\omega_c = 0.35\pi$), delay 33 samples (1.65 ms).
+
+@mistakes
+- Using the periodic window formula (divisor $N$) for a filter design: filter design wants the symmetric form with divisor $M = L - 1$, or the taps will not be symmetric and the phase will not be linear.
+- Forgetting to center the sinc: with $n$ instead of $n - M/2$ the filter is not symmetric and has no linear phase.
+- Using the $0/0$ formula at the center: $h[M/2] = \omega_c w[M/2]/\pi$ has to be written out separately.
+- Reading the window's attenuation as the filter's passband ripple: the attenuation figure describes the stopband peak, and the rule-of-thumb length must be checked by computing the response.
+
+@practice num
+prompt: A symmetric Hamming window with $L = 11$ taps ($M = 10$) is applied to an ideal-sinc design. What is the window value $w[2]$, to three decimal places?
+answer: 0.398
+tol: 0.001
+check: 0.54 - 0.46 * cos(2 * pi * 2 / 10)
+hint: $w[n] = 0.54 - 0.46\cos(2\pi n/M)$ with $M = L - 1 = 10$.
+solution: $w[2] = 0.54 - 0.46\cos(2\pi\cdot 2/10) = 0.54 - 0.46(0.3090) = 0.398$.
+
+@practice num
+prompt: A Blackman-windowed low-pass filter must have a transition band 200 Hz wide at $F_s = 8000\ \text{Hz}$. Using $L \approx 5.5/\Delta f$ with $\Delta f$ in cycles per sample, what is the smallest odd length $L$ that meets the rule?
+answer: 221
+tol: 0
+check: 2 * ceil((5.5 / (200 / 8000) - 1) / 2) + 1
+hint: First find $\Delta f = 200/8000$ cycles per sample, then $5.5/\Delta f$.
+hint: The value $5.5/0.025 = 220$ is even. The smallest odd integer at least as large is one more.
+solution: $\Delta f = 200/8000 = 0.025$, so $L \approx 5.5/0.025 = 220$. A symmetric filter with a whole-sample delay needs an odd length, so $L = 221$ (delay of 110 samples, 13.75 ms).
+
+@practice mc
+prompt: You replace the rectangular window by the Hamming window in a windowed-sinc design and keep the same length $L$ and cutoff. What happens to the filter?
+choice*: The stopband attenuation improves a lot (from about 21 dB to about 53 dB), but the transition band becomes wider.
+choice: The transition band becomes narrower and the stopband attenuation stays about the same.
+choice: The filter loses linear phase because the window is not rectangular.
+choice: The passband gain rises above 1 because the window has values larger than 1.
+hint: Tapering the ends of the sinc lowers sidelobes in the frequency domain, at the cost of a wider main lobe.
+solution: The window multiplies the taps symmetrically, so the filter stays symmetric and has linear phase. A smooth taper reduces the stopband ripple but widens the transition, which is the standard trade-off. The window values never exceed 1, and the DC gain stays near 1.
+
+@practice code
+prompt: Write `windowed_sinc_lowpass(fc, fs, length, kind)` that returns the taps (a list of `length` floats, `length` odd) of a linear-phase low-pass filter with cutoff `fc` hertz at sampling rate `fs` hertz. Use the ideal taps $h_d = \sin(\omega_c m)/(\pi m)$ with $m = n - (\text{length}-1)/2$ and $\omega_c = 2\pi f_c/F_s$ (and $\omega_c/\pi$ at $m = 0$), multiply by the symmetric window `kind` (`"rect"`, `"hann"`, `"hamming"` or `"blackman"`; a `window` helper is supplied), then divide all taps by their sum so that the DC gain is 1. For example, with `fc = 1000`, `fs = 8000`, `length = 5` and `"rect"` the first tap is about `0.156269`.
+starter:
+```python
+import math
+
+
+def window(kind, length, periodic=False):
+    if length == 1:
+        return [1.0]
+    d = length if periodic else length - 1
+    out = []
+    for n in range(length):
+        c1 = math.cos(2 * math.pi * n / d)
+        c2 = math.cos(4 * math.pi * n / d)
+        if kind == "rect":
+            out.append(1.0)
+        elif kind == "hann":
+            out.append(0.5 - 0.5 * c1)
+        elif kind == "hamming":
+            out.append(0.54 - 0.46 * c1)
+        elif kind == "blackman":
+            out.append(0.42 - 0.5 * c1 + 0.08 * c2)
+        else:
+            raise ValueError("unknown window")
+    return out
+
+
+def windowed_sinc_lowpass(fc, fs, length, kind):
+    pass
+```
+tests:
+```python
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-9 for p, q in zip(u, v))
+
+
+h = windowed_sinc_lowpass(1000, 8000, 5, "rect")
+assert close(h, [0.15626896100325674, 0.22099768402875797, 0.2454667099359706,
+                 0.22099768402875797, 0.15626896100325674])
+h = windowed_sinc_lowpass(2000, 10000, 9, "hann")
+assert close(h, [0.0, -0.009206232619950627, 0.04714806640409555,
+                 0.2604607039204002, 0.40319492459090966, 0.2604607039204002,
+                 0.04714806640409555, -0.009206232619950627, 0.0])
+h = windowed_sinc_lowpass(1000, 8000, 7, "hamming")
+assert abs(sum(h) - 1) < 1e-12
+assert close(h, h[::-1])
+assert abs(h[3] - 0.3534557761517712) < 1e-9
+assert abs(sum(windowed_sinc_lowpass(3000, 16000, 21, "blackman")) - 1) < 1e-12
+```
+model:
+```python
+import math
+
+
+def window(kind, length, periodic=False):
+    if length == 1:
+        return [1.0]
+    d = length if periodic else length - 1
+    out = []
+    for n in range(length):
+        c1 = math.cos(2 * math.pi * n / d)
+        c2 = math.cos(4 * math.pi * n / d)
+        if kind == "rect":
+            out.append(1.0)
+        elif kind == "hann":
+            out.append(0.5 - 0.5 * c1)
+        elif kind == "hamming":
+            out.append(0.54 - 0.46 * c1)
+        elif kind == "blackman":
+            out.append(0.42 - 0.5 * c1 + 0.08 * c2)
+        else:
+            raise ValueError("unknown window")
+    return out
+
+
+def windowed_sinc_lowpass(fc, fs, length, kind):
+    """Linear-phase windowed-sinc low-pass taps with unit DC gain."""
+    wc = 2 * math.pi * fc / fs
+    center = (length - 1) / 2
+    win = window(kind, length)
+    taps = []
+    for n in range(length):
+        m = n - center
+        ideal = wc / math.pi if m == 0 else math.sin(wc * m) / (math.pi * m)
+        taps.append(ideal * win[n])
+    total = sum(taps)
+    return [t / total for t in taps]
+```
+hint: Compute the ideal tap for each `n` (special-case `m == 0`), multiply by the window value, and normalize at the end.
+hint: The center is `(length - 1) / 2`; for odd `length` it is an integer, and `m == 0` is true only there.
+solution: The ideal low-pass taps are a sampled, shifted sinc; the window tapers them; the final division makes $\sum h[n] = 1$. The tests check the symmetric result for three windows, the center tap, and the unit DC gain. Omitting the shift by the center produces a one-sided, asymmetric filter, and using $2\pi f_c$ without dividing by $F_s$ moves the cutoff.
+
+@practice code
+prompt: Write `stopband_peak_db(h, w_stop, n_grid)` that returns the largest value of $20\log_{10}|H(e^{j\omega})|$, in decibels, over `n_grid` equally spaced frequencies from `w_stop` to $\pi$ inclusive (both ends included; $\omega_i = \omega_{\text{stop}} + (\pi - \omega_{\text{stop}})\,i/(n_{\text{grid}} - 1)$), for the FIR filter with taps `h` (index 0 at $n = 0$). No frequency in the tests gives $H = 0$ exactly. For example, a 21-tap Hamming-windowed filter in the tests has a stopband peak near $-49.9\ \text{dB}$.
+starter:
+```python
+import math
+
+
+def stopband_peak_db(h, w_stop, n_grid):
+    pass
+```
+tests:
+```python
+assert abs(stopband_peak_db([1.0], 1.0, 5)) < 1e-12
+u = [0.3, 0.4, 0.3]
+assert abs(stopband_peak_db(u, math.pi / 2, 3) - 20 * math.log10(0.4)) < 1e-9
+a = [0.01 * k for k in range(1, 8)] + [0.07] + [0.01 * k for k in range(7, 0, -1)]
+b = stopband_peak_db(a, 0.8, 41)
+assert -40 < b < 20
+assert stopband_peak_db(u, 1.0, 40) < stopband_peak_db(u, 0.1, 40)
+```
+model:
+```python
+import math
+
+
+def stopband_peak_db(h, w_stop, n_grid):
+    """Peak magnitude (dB) of an FIR response on a grid from w_stop to pi."""
+    best = None
+    for i in range(n_grid):
+        w = w_stop + (math.pi - w_stop) * i / (n_grid - 1)
+        total = 0j
+        for n, v in enumerate(h):
+            total += v * complex(math.cos(w * n), -math.sin(w * n))
+        db = 20 * math.log10(abs(total))
+        if best is None or db > best:
+            best = db
+    return best
+```
+hint: For each grid frequency, sum `h[n] * (cos(w n) - j sin(w n))`, take the magnitude in decibels, and keep the largest.
+hint: Use `w = w_stop + (math.pi - w_stop) * i / (n_grid - 1)` so that the last point is exactly $\pi$.
+solution: The stopband peak is the maximum of the magnitude response over the stopband, here sampled on a grid; a grid that is too coarse can miss the true peak, so real checks use many points. In the test $u = [0.3, 0.4, 0.3]$ the magnitude is $|0.4 + 0.6\cos\omega|$, which on the three grid points $\pi/2$, $3\pi/4$ and $\pi$ is 0.4, 0.024 and 0.2, so the peak is 0.4. Using the minimum instead of the maximum, or leaving out the endpoint $\pi$, changes the other tests.
+
+@quiz code
+prompt: Write `highpass_from_lowpass(h)` that converts a symmetric odd-length low-pass FIR filter `h` (a list of floats) into a high-pass filter by spectral inversion: negate every tap, then add 1 to the center tap. Return a new list; raise `ValueError` if `len(h)` is even. For example, `highpass_from_lowpass([0.25, 0.5, 0.25])` returns `[-0.25, 0.5, -0.25]`.
+starter:
+```python
+def highpass_from_lowpass(h):
+    pass
+```
+tests:
+```python
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-12 for p, q in zip(u, v))
+
+
+assert close(highpass_from_lowpass([0.25, 0.5, 0.25]), [-0.25, 0.5, -0.25])
+assert close(highpass_from_lowpass([0.1, 0.2, 0.4, 0.2, 0.1]),
+             [-0.1, -0.2, 0.6, -0.2, -0.1])
+assert close(highpass_from_lowpass([1.0]), [0.0])
+src = [0.1, 0.2, 0.4, 0.2, 0.1]
+highpass_from_lowpass(src)
+assert src == [0.1, 0.2, 0.4, 0.2, 0.1]
+assert abs(sum(highpass_from_lowpass([0.2, 0.3, 0.3, 0.1, 0.1]))) < 1e-12
+assert raises(ValueError, highpass_from_lowpass, [0.5, 0.5])
+```
+model:
+```python
+def highpass_from_lowpass(h):
+    """Spectral inversion: delta[n - M/2] minus the low-pass taps."""
+    if len(h) % 2 == 0:
+        raise ValueError("needs odd length")
+    out = [-v for v in h]
+    out[len(h) // 2] += 1
+    return out
+```
+hint: Build the negated list first, then add 1 at index `len(h) // 2`.
+hint: Do not modify the input list in place.
+solution: In the frequency domain the high-pass response is $e^{-j\omega M/2} - H_{\text{lp}}(e^{j\omega})$. Since the low-pass filter has unit DC gain, the sum of the high-pass taps is $1 - 1 = 0$ and the DC gain is 0. The delayed impulse needs an integer delay $M/2$, so the length must be odd; with an even length the center is half a sample. The test with taps summing to 1 checks that the DC gain of the result is zero.
+
+@quiz ms
+prompt: Which statements about windowed-sinc FIR design are true? Select all that apply.
+choice*: A symmetric, odd-length impulse response gives exactly linear phase with a delay of $(L-1)/2$ samples.
+choice*: The Blackman window gives a larger stopband attenuation than the Hamming window, at the price of a wider transition band for the same length.
+choice*: The symmetric Hann window is zero at its first and last samples.
+choice: With the rectangular window, the stopband attenuation improves steadily as the length grows.
+choice: The cutoff $f_c$ of the ideal filter should be placed at the stopband edge.
+hint: Think about the Gibbs phenomenon, and where the response is halfway between its passband and stopband values.
+solution: The rectangular window's peak sidelobe, and hence the stopband ripple at about 21 dB, does not improve with length; only the transition narrows. The usual cutoff is at the center of the transition band, where the windowed response passes through about half the passband value (about $-6\ \text{dB}$). The other three statements are standard properties of the windows and of symmetric FIR filters.
+
+@quiz self
+prompt: A designer needs a low-pass filter at $F_s = 16\ \text{kHz}$ that passes up to 3 kHz and has at least 50 dB of attenuation from 4 kHz upward, with linear phase. Choose a window, a cutoff frequency, an odd length, and state the delay in samples and in milliseconds. Justify your choices and say how you would verify the design in plain Python.
+hint: Compare the window attenuations (21, 44, 53 and 74 dB) with the 50 dB requirement, then use the length rule $L \approx C/\Delta f$.
+hint: Put the cutoff in the middle of the transition band and verify by computing the response on a grid, as in the stopband-peak function.
+solution: Hann (about 44 dB) is not enough; Hamming (about 53 dB) meets 50 dB with the shortest filter, so choose Hamming. $\Delta f = (4 - 3)/16 = 0.0625$ cycles per sample, so $L \approx 3.3/0.0625 = 52.8$, rounded up to an odd integer, $L = 53$. The cutoff is mid-transition, $f_c = 3.5\ \text{kHz}$, so $\omega_c = 2\pi(3500)/16000 = 0.4375\pi$ rad/sample. The delay is $(53 - 1)/2 = 26$ samples, which is $26/16000 = 1.625\ \text{ms}$. Verify by designing the taps (sinc times the symmetric Hamming window, normalized to unit DC gain), computing $20\log_{10}|H|$ on a fine grid from $\omega = 2\pi(4000)/16000 = 0.5\pi$ to $\pi$, and checking that the peak is at most $-50\ \text{dB}$ and that the passband gain at 3 kHz is within the ripple allowed. A Blackman design (about $L = 88$) is also valid: it exceeds the requirement but costs more taps and delay. If the check fails, lengthen the filter.
+rubric: Chooses a window whose attenuation meets 50 dB and justifies the choice against the alternatives.
+rubric: Computes the transition width in cycles per sample and a length from the rule of thumb, rounded to an odd integer.
+rubric: Places the cutoff mid-transition and states the delay in samples and milliseconds correctly.
+rubric: Describes verifying the design by computing the response on a grid and comparing it with the specification.

@@ -1,0 +1,175 @@
+@lesson
+title: Digital systems and computer systems
+summary: Solve exam-style problems on number representation, Boolean algebra, flip-flops and state machines, timing, memory sizing, processor performance, caches and pipelines.
+objective: Interpret a bit pattern as unsigned or signed two's complement, and detect overflow in addition.
+objective: Simplify Boolean expressions and find the number of flip-flops and the maximum clock frequency of a synchronous design.
+objective: Compute CPU time from instruction counts and CPI, average memory access time, and memory address widths.
+objective: Simulate a Mealy state machine from its state table.
+reading: The current FE Electrical and Computer specification on ncees.org (the digital systems and computer systems topics), and the free FE Reference Handbook (look up its digital logic, number system and computer architecture material).
+@article
+Digital and computer-systems questions are the most mechanical on the exam: given a rule, apply it exactly. Candidates lose points through representation slips (signed against unsigned), off-by-one counts (address lines, flip-flops) and unit slips (nanoseconds against megahertz).
+
+### Number systems
+
+An $n$-bit unsigned integer ranges from $0$ to $2^n - 1$. In **two's complement** the range is $-2^{n-1}$ to $2^{n-1} - 1$, and the most significant bit has weight $-2^{n-1}$. To interpret a pattern as signed, convert it as unsigned and subtract $2^n$ if the top bit is 1. To negate a value, invert every bit and add 1. Hexadecimal groups four bits per digit, so `0x9C` is `1001 1100`. **Overflow** in signed addition occurs when both operands have the same sign and the result has the opposite sign; the carry out of the top bit is a different thing (it signals unsigned overflow). A floating-point number in IEEE 754 single precision has 1 sign bit, 8 exponent bits (bias 127) and 23 fraction bits.
+
+### Boolean algebra
+
+The identities to know cold: $A + AB = A$, $A + \overline{A}B = A + B$, $AB + \overline{A}C + BC = AB + \overline{A}C$ (consensus), and De Morgan's laws, $\overline{AB} = \overline{A} + \overline{B}$ and $\overline{A + B} = \overline{A}\,\overline{B}$. To simplify, group adjacent 1s on a **Karnaugh map** in rectangles of 1, 2, 4 or 8 cells; each group becomes a product term and the groups are ORed. Combinational building blocks: a $2^n$-to-1 multiplexer selects one of $2^n$ inputs with $n$ select lines, an $n$-to-$2^n$ decoder activates one of $2^n$ outputs, and a full adder takes two bits and a carry.
+
+### Sequential logic
+
+A **D flip-flop** copies its input to $Q$ at the clock edge: $Q^+ = D$. A JK flip-flop has $Q^+ = J\overline{Q} + \overline{K}Q$, and a T flip-flop toggles when $T = 1$. A counter or state machine with $N$ states needs $\lceil\log_2N\rceil$ flip-flops. In a **Moore machine** the output depends only on the state; in a **Mealy machine** it depends on the state and the current input, so it can change between clock edges when the input does.
+
+### Timing
+
+In a synchronous path from one register to the next, the clock period must satisfy
+$$T_{clk} \ge t_{clk\to Q} + t_{logic} + t_{setup},$$
+so $f_{max} = 1/T_{clk,min}$. The **setup time** is how long the data must be stable before the clock edge, and the **hold time** is how long it must stay stable after the edge. Setup violations are cured by slowing the clock; hold violations are not, because they do not depend on the period.
+
+### Memory and processors
+
+A memory with $2^k$ locations needs $k$ address lines. A byte-addressable memory with a 24-bit address has $2^{24}$ bytes, which is 16 MiB (a binary mebibyte, $2^{20}$ bytes). A memory of $W$ words of $b$ bits has a capacity of $Wb$ bits.
+
+**Processor performance.** For a program, $\text{CPU time} = \dfrac{\text{instruction count} \times \text{CPI}}{f_{clk}}$, where CPI is the average number of clock cycles per instruction; with several instruction classes, the average CPI is the sum of each class's fraction times its CPI. **Pipelining** overlaps instruction stages: an ideal $k$-stage pipeline approaches one instruction per cycle, but it does not shorten the latency of a single instruction. **Hazards** limit it: a *structural* hazard is a resource conflict, a *data* hazard is a dependence on a result not yet available, and a *control* hazard follows a branch.
+
+**Caches.** The average memory access time is $\text{AMAT} = t_{hit} + (\text{miss rate})(\text{miss penalty})$. Interrupts transfer control to a handler and save the processor state; memory-mapped I/O places device registers in the address space.
+
+### Checking quickly
+
+The signed range is not symmetric: the most negative value has no positive twin. The number of flip-flops is the *ceiling* of the logarithm. A timing answer in nanoseconds converts to megahertz with a factor of 1000: $5.5\ \text{ns}$ is $181.8\ \text{MHz}$.
+
+### Simulating a state machine
+
+```python
+def run(table, state, inputs):
+    """Run a Mealy machine; table maps (state, input) to (next, output)."""
+    outputs = []
+    for bit in inputs:
+        state, out = table[(state, bit)]
+        outputs.append(out)
+    return outputs, state
+
+
+toggle = {("A", 0): ("A", 0), ("A", 1): ("B", 1),
+          ("B", 0): ("B", 1), ("B", 1): ("A", 0)}
+print(run(toggle, "A", [1, 0, 1, 1]))
+```
+
+This prints `([1, 1, 0, 1], 'B')`. The state table is the whole machine, and tracing it row by row is how the exam asks about it.
+
+@example
+title: Signed overflow in 8-bit addition
+problem: Two 8-bit two's complement numbers `0x6B` and `0x3A` are added in an 8-bit adder. Find the 8-bit result, interpret it as a signed number and decide whether signed overflow occurred.
+step: Convert the operands: `0x6B` is $107$ and `0x3A` is $58$, both positive in a signed reading because their top bits are 0.
+step: Add: $107 + 58 = 165 = $ `0xA5` in 8 bits (`1010 0101`).
+step: Interpret the result as signed: the top bit is 1, so the value is $165 - 256 = -91$.
+step: Overflow: two positive operands gave a negative result, so signed overflow occurred. The true sum, $165$, exceeds the largest 8-bit signed value of $127$.
+answer: The result is `0xA5`, which reads as $-91$ in two's complement, and signed overflow occurred.
+
+@example
+title: Maximum clock frequency of a register-to-register path
+problem: A synchronous design has a clock-to-output delay of $0.8\ \text{ns}$, a combinational path delay of $4.2\ \text{ns}$ and a flip-flop setup time of $0.5\ \text{ns}$. Find the minimum clock period and the maximum clock frequency, and say what happens if the combinational delay grows to $5.0\ \text{ns}$.
+step: Minimum period: $T_{min} = 0.8 + 4.2 + 0.5 = 5.5\ \text{ns}$.
+step: Maximum frequency: $f_{max} = 1/(5.5\ \text{ns}) = 181.8\ \text{MHz}$.
+step: With a $5.0\ \text{ns}$ logic delay: $T_{min} = 6.3\ \text{ns}$, so $f_{max} = 158.7\ \text{MHz}$.
+step: Check: adding delay to the path lowers the maximum frequency, so the direction is right.
+answer: $T_{min} = 5.5\ \text{ns}$ and $f_{max} \approx 181.8\ \text{MHz}$; with $5.0\ \text{ns}$ of logic, $f_{max} \approx 158.7\ \text{MHz}$.
+
+@mistakes
+- Reading a hexadecimal pattern as signed when the problem says unsigned, or the reverse: write the top bit and decide before converting.
+- Using the carry out of the top bit as the signed-overflow indicator.
+- Counting flip-flops as $\log_2N$ without rounding up, or address lines for $N$ locations as $N$.
+- Adding the clock-to-output and setup times but forgetting the hold time conditions are separate: a hold violation cannot be cured by lowering the clock frequency.
+
+@practice num
+prompt: The 8-bit pattern `0x9C` is interpreted as a two's complement signed integer. What is its decimal value?
+answer: -100
+tol: 0
+check: 0x9C - 256
+hint: The top bit is 1, so the value is the unsigned value minus 256.
+solution: `0x9C` is $9 \times 16 + 12 = 156$ unsigned. Since the top bit is 1, the signed value is $156 - 256 = -100$.
+
+@practice num
+prompt: A memory chip is organized as 8192 words of 8 bits each. How many address lines does it need?
+answer: 13
+tol: 0
+check: ceil(log2(8192))
+hint: Find $k$ with $2^k = 8192$.
+solution: $8192 = 2^{13}$, so 13 address lines are needed; the 8 data bits are carried by 8 data lines.
+
+@practice num
+prompt: A processor has a clock frequency of $2.0\ \text{GHz}$. A program of $10^{9}$ instructions has the mix 40 percent ALU instructions (CPI 1), 30 percent loads and stores (CPI 3), 20 percent branches (CPI 2) and 10 percent other (CPI 4). Find the execution time in seconds, to three significant figures.
+answer: 1.05
+unit: s
+tol: 0.01
+check: 1e9 * (0.4 * 1 + 0.3 * 3 + 0.2 * 2 + 0.1 * 4) / 2.0e9
+hint: First find the average CPI as the weighted sum.
+solution: $\text{CPI} = 0.4(1) + 0.3(3) + 0.2(2) + 0.1(4) = 2.1$. Then $T = (10^{9})(2.1)/(2\times10^{9}) = 1.05\ \text{s}$.
+
+@practice mc
+prompt: A logic function is given by $F = A\overline{B} + \overline{A}B + AB$. Which expression is equivalent?
+choice*: $A + B$
+choice: $A \oplus B$
+choice: $AB$
+choice: $\overline{A} + \overline{B}$
+hint: Group the first and third terms, which share $A$, and the second and third, which share $B$.
+solution: $A\overline{B} + AB = A$ and $\overline{A}B + AB = B$, so $F = A + B$, which is true in every row of the truth table except $A = B = 0$. The exclusive-OR would be false when $A = B = 1$, which is not the case for $F$.
+
+@practice code
+prompt: Write `run_mealy(table, start, inputs)` that simulates a Mealy machine. `table` is a dictionary mapping `(state, input_bit)` to `(next_state, output_bit)`, `start` is the initial state and `inputs` is a list of input bits. Return a tuple `(outputs, final_state)`, where `outputs` is the list of output bits, one per input. For an empty input list return `([], start)`. For example, with the machine that outputs 1 when the current and previous bits are both 1, `run_mealy(t, 'S0', [1, 1, 0])` returns `([0, 1, 0], 'S0')`.
+starter:
+```python
+def run_mealy(table, start, inputs):
+    pass
+```
+tests:
+```python
+t = {('S0', 0): ('S0', 0), ('S0', 1): ('S1', 0),
+     ('S1', 0): ('S0', 0), ('S1', 1): ('S1', 1)}
+assert run_mealy(t, 'S0', [1, 1, 0]) == ([0, 1, 0], 'S0')
+assert run_mealy(t, 'S0', [1, 1, 1, 0, 1, 1]) == ([0, 1, 1, 0, 0, 1], 'S1')
+assert run_mealy(t, 'S1', []) == ([], 'S1')
+assert run_mealy(t, 'S1', [1]) == ([1], 'S1')
+assert run_mealy(t, 'S1', [0, 1]) == ([0, 0], 'S1')
+```
+model:
+```python
+def run_mealy(table, start, inputs):
+    """Simulate a Mealy machine; return (outputs, final_state)."""
+    state = start
+    outputs = []
+    for bit in inputs:
+        state, out = table[(state, bit)]
+        outputs.append(out)
+    return outputs, state
+```
+hint: At each input bit, look up `(state, bit)` and record the output from the same table entry.
+solution: A Mealy output comes from the same table row as the next state, and it depends on the current input. Starting the machine in `S1` with the input `[1]` already produces an output of 1, which a Moore-style version that outputs from the state before the transition would not.
+
+@quiz num
+prompt: A cache has a hit time of $1.0\ \text{ns}$, a miss rate of 5 percent and a miss penalty of $60\ \text{ns}$ (the extra time on a miss). Find the average memory access time in nanoseconds.
+answer: 4
+unit: ns
+tol: 0.01
+check: 1.0 + 0.05 * 60
+hint: $\text{AMAT} = t_{hit} + (\text{miss rate})(\text{miss penalty})$.
+solution: $\text{AMAT} = 1.0 + 0.05(60) = 4.0\ \text{ns}$. Treating the miss penalty as the total miss time would give $1.0 \times 0.95 + 60 \times 0.05 = 3.95\ \text{ns}$, which is not the same convention.
+
+@quiz num
+prompt: A synchronous counter must cycle through 37 distinct states. What is the smallest number of flip-flops that can implement it?
+answer: 6
+tol: 0
+check: ceil(log2(37))
+hint: $n$ flip-flops give $2^n$ distinct states.
+solution: Five flip-flops give only $2^5 = 32$ states, and six give $2^6 = 64 \ge 37$, so six are needed.
+
+@quiz ms
+prompt: Which statements about pipelined processors are correct? Select all that apply.
+choice*: A data hazard occurs when an instruction needs a result that an earlier instruction has not yet produced.
+choice*: A structural hazard occurs when two instructions need the same hardware resource in the same cycle.
+choice*: Pipelining improves throughput but does not reduce the latency of one instruction.
+choice: Pipelining makes every single instruction finish sooner than it would on a non-pipelined processor.
+choice: Hazards disappear when the clock frequency is lowered.
+hint: Separate throughput (instructions per second) from latency (time for one instruction).
+solution: Data and structural hazards are defined as stated. Pipelining overlaps instructions, so throughput rises toward one instruction per cycle, but each instruction still passes through all of its stages, so its latency does not fall. Hazards come from the instruction sequence and the hardware, not from the clock rate.

@@ -75,21 +75,21 @@ The owner chose on Dec 3 that Claude writes all 22 new courses and that Codex an
 
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
-| H16 | Electricity and electronics: circuits, sensors and microcontrollers | Claude | Grok | writing |
+| H16 | Electricity and electronics: circuits, sensors and microcontrollers | Claude | Grok | internally reviewed; ready for review |
 | C14 | Circuit analysis I: DC circuits and transients | Claude | Codex | internally reviewed; ready for review |
 | C15 | Circuit analysis II: AC circuits, power and frequency response | Claude | Codex | internally reviewed; ready for review |
 | C16 | Digital logic design | Claude | Codex | internally reviewed; ready for review |
 | C17 | Signals and systems | Claude | Codex | internally reviewed; ready for review |
 | C18 | Electronics I: semiconductor devices and amplifiers | Claude | Codex | internally reviewed; ready for review |
-| C19 | Electronics II: analog integrated circuits and feedback | Claude | Codex | written; in internal review |
+| C19 | Electronics II: analog integrated circuits and feedback | Claude | Codex | internally reviewed; ready for review |
 | C20 | Engineering electromagnetics and transmission lines | Claude | Grok | internally reviewed; ready for review |
 | C21 | Embedded systems and microcontrollers | Claude | Codex | internally reviewed; ready for review |
-| C22 | Electrical measurements and instrumentation laboratory | Claude | Grok | writing |
+| C22 | Electrical measurements and instrumentation laboratory | Claude | Grok | written; in internal review |
 | C23 | Control systems | Claude | Codex | internally reviewed; ready for review |
 | C24 | Communication systems | Claude | Codex | internally reviewed; ready for review |
 | C25 | Electric machines and power electronics | Claude | Grok | internally reviewed; ready for review |
-| C26 | Engineering economics, ethics and professional practice | Claude | Grok | writing |
-| C27 | Senior design project (capstone) | Claude | Grok | not started |
+| C26 | Engineering economics, ethics and professional practice | Claude | Grok | written; in internal review |
+| C27 | Senior design project (capstone) | Claude | Grok | written; in internal review |
 | C28 | Digital signal processing | Claude | Codex | not started |
 | C29 | Power systems analysis | Claude | Codex | internally reviewed; ready for review |
 | P1 | FE Electrical and Computer exam review | Claude | Grok | writing |

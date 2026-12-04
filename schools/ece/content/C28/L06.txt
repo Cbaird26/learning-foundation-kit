@@ -1,0 +1,328 @@
+@lesson
+title: The fast Fourier transform
+summary: Derive and implement the radix-2 decimation-in-time FFT, count its operations, and use it for the inverse transform and for two real signals at once.
+objective: Derive the radix-2 decimation-in-time butterfly from the DFT definition.
+objective: Count the complex multiplications of a direct DFT and of an FFT and explain the saving.
+objective: Describe bit-reversed ordering and compute it in plain Python.
+objective: Implement a recursive FFT, an inverse FFT and a two-real-signals-at-once FFT in plain Python and check them against the direct DFT.
+reading: dspguide.com, the chapter on the fast Fourier transform (decimation in time, bit reversal and the butterfly); look up those topics by name.
+
+@article
+A direct DFT of $N = 1024$ samples needs about a million complex multiplications. Do that for every 1024-sample block of CD-quality audio, 43 blocks per second per channel, and you are well past 40 million multiplications per second for a single spectrum display. The **fast Fourier transform** (FFT) computes the identical numbers with about 5000 multiplications per block, a saving of a factor of 200. The algorithm, published by Cooley and Tukey in 1965, is one of the most widely used in engineering.
+
+### The idea: split into even and odd samples
+
+Write the twiddle factor $W_N = e^{-j2\pi/N}$ so that $X[k] = \sum_{n=0}^{N-1} x[n]\,W_N^{kn}$. Assume $N$ is even, and split the sum into the even-indexed samples $n = 2m$ and the odd-indexed samples $n = 2m + 1$, $m = 0, \ldots, N/2 - 1$:
+$$X[k] = \sum_{m=0}^{N/2-1} x[2m]\,W_N^{2mk} + W_N^{k}\sum_{m=0}^{N/2-1} x[2m+1]\,W_N^{2mk}.$$
+Because $W_N^2 = e^{-j2\pi/(N/2)} = W_{N/2}$, each sum is itself a DFT of length $N/2$:
+$$X[k] = E[k] + W_N^{k}\,O[k], \qquad k = 0, \ldots, N-1,$$
+where $E[k]$ is the $N/2$-point DFT of the even-indexed samples and $O[k]$ of the odd-indexed samples. Both $E$ and $O$ have period $N/2$ in $k$, and $W_N^{k + N/2} = -W_N^k$ (since $W_N^{N/2} = e^{-j\pi} = -1$). So, for $k = 0, \ldots, N/2 - 1$, the **butterfly** pair is
+$$X[k] = E[k] + W_N^{k}O[k], \qquad X[k + N/2] = E[k] - W_N^{k}O[k].$$
+One multiplication $W_N^k O[k]$ produces two outputs. This is **decimation in time**, because the input samples are split by even and odd time index.
+
+### Counting operations
+
+If $N = 2^p$, repeat the split $p = \log_2 N$ times, down to length-1 DFTs, which are the samples themselves. Each of the $\log_2 N$ stages has $N/2$ butterflies, each with one complex multiplication and two complex additions. So the FFT uses about $\dfrac{N}{2}\log_2 N$ complex multiplications and $N\log_2 N$ complex additions, against $N^2$ multiplications for the direct sum (some multiplications are by $\pm1$ or $\pm j$ and can be skipped, but the order of growth is $N\log N$). The version above is **radix-2** and needs $N$ to be a power of two; other lengths are padded with zeros or use other factorizations.
+
+### Bit reversal
+
+If you unroll the recursion into a loop that works in place on one array, the input must first be rearranged so that the sample at index $n$ moves to the index whose binary digits are those of $n$ in reverse order (**bit reversal**). For $N = 8$ the input order is $0, 4, 2, 6, 1, 5, 3, 7$. The recursive code below does this implicitly.
+
+### The inverse FFT, and real signals
+
+The inverse DFT is $x[n] = \frac{1}{N}\sum_k X[k]e^{+j2\pi kn/N}$. Conjugating both sides turns it into a forward DFT: $x[n] = \frac{1}{N}\,\overline{\text{DFT}\{\overline{X}\}[n]}$. So **an inverse FFT is a forward FFT of the conjugated spectrum, conjugated again and divided by $N$**. For real data, a complex FFT does twice the needed work; one trick (in the quiz) transforms two real signals at the cost of one complex FFT.
+
+### A radix-2 FFT in Python
+
+```python
+import math
+
+
+def fft(x):
+    """Radix-2 decimation-in-time FFT; len(x) must be a power of two."""
+    n = len(x)
+    if n == 0 or n & (n - 1):
+        raise ValueError("length must be a power of two")
+    if n == 1:
+        return [complex(x[0])]
+    even = fft(x[0::2])
+    odd = fft(x[1::2])
+    out = [0j] * n
+    for k in range(n // 2):
+        ang = -2 * math.pi * k / n
+        t = complex(math.cos(ang), math.sin(ang)) * odd[k]
+        out[k] = even[k] + t
+        out[k + n // 2] = even[k] - t
+    return out
+
+
+spectrum = fft([1, 2, 3, 4, 0, 0, 0, 0])
+print([round(abs(v), 3) for v in spectrum])
+```
+
+It prints `[10.0, 7.254, 2.828, 2.715, 2.0, 2.715, 2.828, 7.254]`, the magnitudes of the DFT of the four samples padded to eight. The symmetry about the middle reflects that the input is real. The recursion has depth $\log_2 N$, so for $N \le 512$ it is fast enough to run in the browser. Production code uses `numpy.fft.fft` or a C library; the algorithm there is a more elaborate relative of this one, so the same mathematics applies. Floating-point rounding makes FFT results differ from a direct DFT by about $10^{-15}$ relative error for these lengths.
+
+@example
+title: A 4-point FFT by hand
+problem: Use the radix-2 decimation-in-time butterfly to compute the 4-point DFT of $x = [3, 1, 0, 2]$, and check one bin with the DFT definition.
+step: Even-indexed samples $[x[0], x[2]] = [3, 0]$ have 2-point DFT $E = [3 + 0,\ 3 - 0] = [3, 3]$. Odd-indexed samples $[x[1], x[3]] = [1, 2]$ have 2-point DFT $O = [1 + 2,\ 1 - 2] = [3, -1]$.
+step: The twiddle factors for $N = 4$ are $W_4^0 = 1$ and $W_4^1 = e^{-j\pi/2} = -j$.
+step: Butterfly for $k = 0$: $X[0] = E[0] + O[0] = 6$, $X[2] = E[0] - O[0] = 0$.
+step: Butterfly for $k = 1$: $W_4^1 O[1] = (-j)(-1) = j$, so $X[1] = E[1] + j = 3 + j$ and $X[3] = E[1] - j = 3 - j$.
+step: Check $X[1]$ with the definition: $X[1] = 3 + 1\cdot e^{-j\pi/2} + 0 + 2e^{-j3\pi/2} = 3 - j + 2j = 3 + j$. The bins $X[1]$ and $X[3]$ are conjugates, as expected for real input.
+answer: $X = [6,\ 3 + j,\ 0,\ 3 - j]$.
+
+@example
+title: How much does the FFT save?
+problem: For $N = 1024$, compare the number of complex multiplications of the direct DFT with the $(N/2)\log_2 N$ count of the radix-2 FFT. Then say how long a processor doing 20 million complex multiplications per second would need for each.
+step: Direct DFT: $N^2 = 1024^2 = 1\,048\,576$ complex multiplications.
+step: FFT: $\log_2 1024 = 10$ stages of $N/2 = 512$ butterflies, so $512 \times 10 = 5120$ multiplications.
+step: The ratio is $1\,048\,576/5120 = 204.8$.
+step: Time at $20\times 10^{6}$ multiplications per second: direct $\approx 52\ \text{ms}$, FFT $\approx 0.26\ \text{ms}$, counting only multiplications (additions, memory access and overhead add to both).
+answer: About 1.05 million versus 5120 complex multiplications, a factor of about 205; roughly 52 ms versus 0.26 ms at 20 million multiplications per second.
+
+@mistakes
+- Using an FFT length that is not a power of two with a radix-2 routine: pad with zeros to the next power of two, which changes the bin spacing and so must be remembered.
+- Forgetting the minus sign in the second butterfly output: $X[k + N/2] = E[k] - W_N^k O[k]$, not a plus.
+- Forgetting the factor $1/N$ (or the conjugations) in the inverse FFT: the inverse needs both.
+- Thinking the FFT is an approximation of the DFT: it computes exactly the same $N$ numbers, apart from rounding error.
+
+@practice num
+prompt: Estimate the number of complex multiplications of a radix-2 FFT with $N = 2048$, using the count $(N/2)\log_2 N$.
+answer: 11264
+tol: 0
+check: 2048 // 2 * 11
+hint: $\log_2 2048 = 11$.
+solution: There are 11 stages of $N/2 = 1024$ butterflies, so $1024 \times 11 = 11\,264$ multiplications. The direct DFT needs $2048^2 \approx 4.2$ million, about 372 times more.
+
+@practice num
+prompt: In a 16-point radix-2 FFT that works in place on a bit-reversed input, the sample with index 11 (binary 1011) is moved to the position whose 4-bit binary number is its reverse. What is that position, as a decimal number?
+answer: 13
+tol: 0
+check: int(format(11, '04b')[::-1], 2)
+hint: Write 11 as a 4-bit number and reverse the order of its digits.
+solution: $11 = 1011_2$; reversed, the digits read $1101_2 = 8 + 4 + 1 = 13$.
+
+@practice mc
+prompt: In the radix-2 decimation-in-time FFT, $E[k]$ and $O[k]$ are the $N/2$-point DFTs of the even-indexed and odd-indexed samples, and $W_N = e^{-j2\pi/N}$. For $0 \le k < N/2$, what is $X[k + N/2]$?
+choice*: $E[k] - W_N^{k}\,O[k]$
+choice: $E[k] + W_N^{k}\,O[k]$
+choice: $E[k] - O[k]$
+choice: $W_N^{k}\,E[k] - O[k]$
+hint: $E$ and $O$ have period $N/2$, but the twiddle factor changes sign: $W_N^{k+N/2} = -W_N^k$.
+solution: Substituting $k + N/2$ into $X[k] = E[k] + W_N^{k}O[k]$ leaves $E$ and $O$ unchanged (period $N/2$) and turns $W_N^{k + N/2}$ into $-W_N^k$. The sum with the plus sign is $X[k]$ itself.
+
+@practice code
+prompt: Write `bit_reverse_order(n)` that returns the list `[r(0), r(1), ..., r(n-1)]`, where `r(i)` is the integer you get by reversing the binary digits of `i` written with exactly $\log_2 n$ bits. `n` must be a power of two (`1` is allowed); otherwise raise `ValueError`. For example, `bit_reverse_order(8)` returns `[0, 4, 2, 6, 1, 5, 3, 7]`. Do not use the FFT.
+starter:
+```python
+def bit_reverse_order(n):
+    pass
+```
+tests:
+```python
+assert bit_reverse_order(8) == [0, 4, 2, 6, 1, 5, 3, 7]
+assert bit_reverse_order(1) == [0]
+assert bit_reverse_order(2) == [0, 1]
+assert bit_reverse_order(16) == [0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15]
+order = bit_reverse_order(64)
+assert [order[i] for i in order] == list(range(64))
+assert raises(ValueError, bit_reverse_order, 12)
+assert raises(ValueError, bit_reverse_order, 0)
+```
+model:
+```python
+def bit_reverse_order(n):
+    """Bit-reversal permutation for a power-of-two length n."""
+    if n < 1 or n & (n - 1):
+        raise ValueError("n must be a power of two")
+    bits = n.bit_length() - 1
+    order = []
+    for i in range(n):
+        r = 0
+        for b in range(bits):
+            r = (r << 1) | ((i >> b) & 1)
+        order.append(r)
+    return order
+```
+hint: For a power of two `n`, the number of bits is `n.bit_length() - 1`.
+hint: Build the reversed number one bit at a time: shift the result left and OR in the lowest remaining bit of `i`.
+solution: Peel off the bits of `i` from the least significant end and push them into `r` from the other end, so the first bit examined ends up as the most significant. A permutation that reverses bits is its own inverse, which the 64-point test checks. The check `n & (n - 1)` is zero exactly for powers of two.
+
+@practice code
+prompt: Write `ifft(big_x)` that returns the inverse DFT of the list `big_x` (length a power of two) as a list of complex numbers, using the supplied `fft` function once: conjugate the spectrum, take the forward FFT, conjugate the result and divide by $N$. For example, `ifft(fft([1, 2, 3, 4]))` is about `[1, 2, 3, 4]` (as complex numbers).
+starter:
+```python
+import math
+
+
+def fft(x):
+    n = len(x)
+    if n == 0 or n & (n - 1):
+        raise ValueError("length must be a power of two")
+    if n == 1:
+        return [complex(x[0])]
+    even = fft(x[0::2])
+    odd = fft(x[1::2])
+    out = [0j] * n
+    for k in range(n // 2):
+        ang = -2 * math.pi * k / n
+        t = complex(math.cos(ang), math.sin(ang)) * odd[k]
+        out[k] = even[k] + t
+        out[k + n // 2] = even[k] - t
+    return out
+
+
+def ifft(big_x):
+    pass
+```
+tests:
+```python
+x = [3, -1, 2, 0, 5, 1, -2, 4]
+back = ifft(fft(x))
+assert len(back) == 8
+assert all(abs(p - q) < 1e-9 for p, q in zip(back, x))
+spec = [10, 0, -2 + 2j, 0, 6, 0, -2 - 2j, 0]
+y = ifft(spec)
+assert all(abs(v.imag) < 1e-9 for v in y)
+assert abs(y[0] - 1.5) < 1e-9
+assert abs(ifft([2 + 0j])[0] - 2) < 1e-12
+z = ifft([0, 0, 8, 0, 0, 0, 0, 0])
+ang = 2 * math.pi * 2 * 3 / 8
+assert abs(z[3] - complex(math.cos(ang), math.sin(ang))) < 1e-9
+```
+model:
+```python
+import math
+
+
+def fft(x):
+    n = len(x)
+    if n == 0 or n & (n - 1):
+        raise ValueError("length must be a power of two")
+    if n == 1:
+        return [complex(x[0])]
+    even = fft(x[0::2])
+    odd = fft(x[1::2])
+    out = [0j] * n
+    for k in range(n // 2):
+        ang = -2 * math.pi * k / n
+        t = complex(math.cos(ang), math.sin(ang)) * odd[k]
+        out[k] = even[k] + t
+        out[k + n // 2] = even[k] - t
+    return out
+
+
+def ifft(big_x):
+    """Inverse FFT through the forward FFT of the conjugated spectrum."""
+    n = len(big_x)
+    conj_spec = [complex(v).conjugate() for v in big_x]
+    forward = fft(conj_spec)
+    return [v.conjugate() / n for v in forward]
+```
+hint: Conjugating a complex number: `complex(v).conjugate()`; this is safe for ints and floats too.
+hint: The three steps are conjugate, `fft`, conjugate again and divide by `n`.
+solution: Conjugating $x[n] = \frac1N\sum_k X[k]e^{j2\pi kn/N}$ gives $\overline{x[n]} = \frac1N\sum_k \overline{X[k]}e^{-j2\pi kn/N}$, a forward DFT of $\overline{X}$. So $x = \frac1N\,\overline{\text{FFT}(\overline{X})}$. The last test is a spectrum with a single nonzero bin: its inverse is a complex exponential. The round trip catches a missing $1/N$ or a missing second conjugation (which leaves the time-reversed signal conjugated).
+
+@quiz code
+prompt: Two real signals `a` and `b` of the same power-of-two length $N$ can be transformed with one complex FFT. Form $z[n] = a[n] + j\,b[n]$ and $Z = \text{FFT}(z)$. Then $A[k] = \dfrac{Z[k] + \overline{Z[(N-k) \bmod N]}}{2}$ and $B[k] = \dfrac{Z[k] - \overline{Z[(N-k) \bmod N]}}{2j}$. Write `two_real_ffts(a, b)` returning the pair `(A, B)` as lists of complex numbers, calling the supplied `fft` exactly once. For example, with `a = [1, 2]` and `b = [3, 4]` it returns `([3, -1], [7, -1])`, as complex numbers.
+starter:
+```python
+import math
+
+
+def fft(x):
+    n = len(x)
+    if n == 0 or n & (n - 1):
+        raise ValueError("length must be a power of two")
+    if n == 1:
+        return [complex(x[0])]
+    even = fft(x[0::2])
+    odd = fft(x[1::2])
+    out = [0j] * n
+    for k in range(n // 2):
+        ang = -2 * math.pi * k / n
+        t = complex(math.cos(ang), math.sin(ang)) * odd[k]
+        out[k] = even[k] + t
+        out[k + n // 2] = even[k] - t
+    return out
+
+
+def two_real_ffts(a, b):
+    pass
+```
+tests:
+```python
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-9 for p, q in zip(u, v))
+
+
+A, B = two_real_ffts([1, 2], [3, 4])
+assert close(A, [3, -1]) and close(B, [7, -1])
+a = [1, -2, 0, 3, 1, 1, -1, 2]
+b = [0, 4, -1, 2, 2, -3, 1, 0]
+A, B = two_real_ffts(a, b)
+assert close(A, fft(a))
+assert close(B, fft(b))
+a = [math.cos(2 * math.pi * 3 * n / 16) for n in range(16)]
+b = [math.sin(2 * math.pi * 5 * n / 16) for n in range(16)]
+A, B = two_real_ffts(a, b)
+assert close(A, fft(a)) and close(B, fft(b))
+```
+model:
+```python
+import math
+
+
+def fft(x):
+    n = len(x)
+    if n == 0 or n & (n - 1):
+        raise ValueError("length must be a power of two")
+    if n == 1:
+        return [complex(x[0])]
+    even = fft(x[0::2])
+    odd = fft(x[1::2])
+    out = [0j] * n
+    for k in range(n // 2):
+        ang = -2 * math.pi * k / n
+        t = complex(math.cos(ang), math.sin(ang)) * odd[k]
+        out[k] = even[k] + t
+        out[k + n // 2] = even[k] - t
+    return out
+
+
+def two_real_ffts(a, b):
+    """FFTs of two real signals from one complex FFT of a + jb."""
+    n = len(a)
+    z = fft([complex(p, q) for p, q in zip(a, b)])
+    big_a = []
+    big_b = []
+    for k in range(n):
+        zc = z[(n - k) % n].conjugate()
+        big_a.append((z[k] + zc) / 2)
+        big_b.append((z[k] - zc) / 2j)
+    return big_a, big_b
+```
+hint: Form `z` with `complex(p, q)` for each pair, run `fft` once, and index the mirror bin with `(n - k) % n`.
+hint: The even part of $Z$ (conjugate-symmetric) belongs to $a$, and the odd part belongs to $b$.
+solution: Since $a$ and $b$ are real, $A$ and $B$ are conjugate-symmetric. Then $Z = A + jB$ and $\overline{Z[N-k]} = A[k] - jB[k]$, because $\overline{A[N-k]} = A[k]$ and $\overline{B[N-k]} = B[k]$. Adding and subtracting those two equations gives the formulas in the prompt. The mirror index for $k = 0$ is $0$, which the modulo handles. The tests compare with separate FFTs, so a sign slip in $B$ or a forgotten conjugate shows up.
+
+@quiz ms
+prompt: Which statements about the radix-2 decimation-in-time FFT are true? Select all that apply.
+choice*: It computes exactly the same $N$ values as the direct DFT, apart from rounding error.
+choice*: Its operation count grows like $N\log_2 N$, not $N^2$.
+choice*: As presented, it needs the length to be a power of two.
+choice: It computes only an approximation of the spectrum, accurate to about $1/N$.
+choice: The inverse transform needs a completely different algorithm from the forward transform.
+hint: The FFT is a reorganization of the DFT sum, and the inverse differs from the forward transform only by a conjugation and a scale factor.
+solution: The even/odd split reorganizes the same sum, so the result is exact in exact arithmetic. The cost is $\frac{N}{2}\log_2 N$ butterflies. Radix-2 halves the length at each stage, hence a power of two. The inverse is the forward FFT of the conjugated spectrum, conjugated and divided by $N$.
+
+@quiz self
+prompt: Derive the two butterfly equations of the radix-2 decimation-in-time FFT from the definition of the $N$-point DFT, for even $N$, and justify the equation for $X[k + N/2]$.
+hint: Split $x[n]$ into even and odd indices and use $W_N^{2mk} = W_{N/2}^{mk}$.
+hint: $E$ and $O$ are periodic in $k$ with period $N/2$, and $W_N^{N/2} = -1$.
+solution: With $W_N = e^{-j2\pi/N}$, $X[k] = \sum_{m=0}^{N/2-1} x[2m]W_N^{2mk} + \sum_{m=0}^{N/2-1} x[2m+1]W_N^{(2m+1)k}$. Since $W_N^{2mk} = e^{-j2\pi mk/(N/2)} = W_{N/2}^{mk}$, the first sum is the $N/2$-point DFT $E[k]$ of the even samples, and the second equals $W_N^{k}\sum_m x[2m+1]W_{N/2}^{mk} = W_N^{k}O[k]$. Hence $X[k] = E[k] + W_N^{k}O[k]$ for all $k$. The sums $E[k]$ and $O[k]$ are periodic in $k$ with period $N/2$ because $W_{N/2}^{m(k + N/2)} = W_{N/2}^{mk}$. Meanwhile $W_N^{k + N/2} = W_N^kW_N^{N/2} = -W_N^k$ since $W_N^{N/2} = e^{-j\pi} = -1$. Therefore, for $0 \le k < N/2$, $X[k + N/2] = E[k] - W_N^kO[k]$. Computing $W_N^kO[k]$ once gives both outputs. $\blacksquare$
+rubric: Splits the sum into even and odd indices and identifies $W_N^2 = W_{N/2}$.
+rubric: Recognizes the two $N/2$-point DFTs $E[k]$ and $O[k]$ and writes $X[k] = E[k] + W_N^kO[k]$.
+rubric: Uses the periodicity of $E$ and $O$ and $W_N^{k+N/2} = -W_N^k$ to obtain the minus sign for $X[k + N/2]$.
+rubric: Notes that one multiplication serves both outputs of the butterfly.

@@ -260,28 +260,28 @@ if your checkout lives elsewhere. The validator's browser check needs `build/pyw
 <!-- ece-course-table -->
 | Course | Title | Files | Validates | Reviewed |
 | --- | --- | --- | --- | --- |
-| H16 | Electricity and electronics: circuits, sensors and microcontrollers | 10/13 | no | no |
+| H16 | Electricity and electronics: circuits, sensors and microcontrollers | 13/13 | yes | yes |
 | C14 | Circuit analysis I: DC circuits and transients | 13/13 | yes | yes |
 | C15 | Circuit analysis II: AC circuits, power and frequency response | 13/13 | yes | yes |
 | C16 | Digital logic design | 13/13 | yes | yes |
 | C17 | Signals and systems | 13/13 | yes | yes |
 | C18 | Electronics I: semiconductor devices and amplifiers | 13/13 | yes | yes |
-| C19 | Electronics II: analog integrated circuits and feedback | 13/13 | no | no |
+| C19 | Electronics II: analog integrated circuits and feedback | 13/13 | yes | yes |
 | C20 | Engineering electromagnetics and transmission lines | 13/13 | yes | yes |
 | C21 | Embedded systems and microcontrollers | 13/13 | yes | yes |
-| C22 | Electrical measurements and instrumentation laboratory | 6/13 | no | no |
+| C22 | Electrical measurements and instrumentation laboratory | 13/13 | no | no |
 | C23 | Control systems | 13/13 | yes | yes |
 | C24 | Communication systems | 13/13 | yes | yes |
 | C25 | Electric machines and power electronics | 13/13 | yes | yes |
-| C26 | Engineering economics, ethics and professional practice | 7/13 | no | no |
-| C27 | Senior design project (capstone) | 5/13 | no | no |
-| C28 | Digital signal processing | 3/13 | no | no |
+| C26 | Engineering economics, ethics and professional practice | 13/13 | yes | no |
+| C27 | Senior design project (capstone) | 13/13 | no | no |
+| C28 | Digital signal processing | 8/13 | no | no |
 | C29 | Power systems analysis | 13/13 | yes | yes |
-| P1 | FE Electrical and Computer exam review | 2/13 | no | no |
-| P2 | PE Electrical Power exam review | 2/13 | no | no |
-| P3 | PE Electronics, Controls and Communications exam review | 4/13 | no | no |
-| P4 | PE Computer Engineering exam review | 2/13 | no | no |
-| P5 | Electrical codes, standards and safety | 0/13 | no | no |
+| P1 | FE Electrical and Computer exam review | 12/13 | no | no |
+| P2 | PE Electrical Power exam review | 10/13 | no | no |
+| P3 | PE Electronics, Controls and Communications exam review | 11/13 | no | no |
+| P4 | PE Computer Engineering exam review | 10/13 | no | no |
+| P5 | Electrical codes, standards and safety | 6/13 | no | no |
 <!-- /ece-course-table -->
 
 ## Queue of future schools (one at a time, in this order)

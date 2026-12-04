@@ -1,0 +1,161 @@
+@lesson
+title: Memory hierarchy and I/O: caches, AMAT, virtual memory, interrupts and DMA
+summary: Split addresses into tag, index and offset, compute average memory access time and effective access time with a TLB, and size interrupt and DMA overhead.
+objective: Derive the tag, index and offset widths of a direct-mapped or set-associative cache.
+objective: Compute AMAT for one or two cache levels and the CPI impact of memory stalls.
+objective: Work virtual-memory problems: page-table size, address translation and effective access time with a TLB.
+objective: Compare polling, interrupt-driven I/O and DMA by CPU overhead.
+reading: NCEES PE Electrical and Computer: Computer Engineering exam specification (the memory and I/O topics); a computer organization text's chapters on caches, virtual memory and I/O.
+@article
+Memory problems on the exam fall into a few templates: split an address, count misses in a short sequence, compute an average time, size a table, or estimate what share of the processor an I/O device consumes. Each reduces to a formula you should write down in seconds.
+
+### Locality and the hierarchy
+Programs reuse data they touched recently (**temporal locality**) and touch data near what they just used (**spatial locality**). A hierarchy of small fast memories (registers, caches) in front of larger slow ones (DRAM, storage) exploits both. SRAM holds a bit as long as power is on; DRAM must be refreshed periodically and is denser and cheaper per bit.
+
+### Cache organization
+A cache stores **blocks** (lines) of $B$ bytes. An address splits into three fields:
+
+$$\underbrace{\text{tag}}_{\text{remaining bits}} \;\big|\; \underbrace{\text{index}}_{\log_2(\text{sets})} \;\big|\; \underbrace{\text{offset}}_{\log_2 B}$$
+
+The number of **sets** is $\text{cache size}/(B \times \text{associativity})$. **Direct-mapped** means one block per set (associativity 1); **$n$-way set-associative** means $n$ blocks per set; **fully associative** means one set, so no index bits. The tag is whatever is left of the address width. Each stored block also carries a valid bit (and a dirty bit for write-back caches), which problems sometimes ask you to include in total storage.
+
+Misses are **compulsory** (first touch), **capacity** (the working set exceeds the cache) or **conflict** (too many blocks map to one set). Associativity reduces conflict misses only. Replacement policies for associative caches include LRU, FIFO and random.
+
+**Write policies**: **write-through** sends every store to the next level (simple, consistent, more traffic, usually with a write buffer); **write-back** updates only the cache and marks the block dirty, writing it out on eviction (less traffic). On a store miss, **write-allocate** fetches the block first, while **no-write-allocate** writes around the cache; write-back caches usually allocate.
+
+### Average memory access time
+$$\text{AMAT} = t_{\text{hit}} + \text{miss rate} \times \text{miss penalty}.$$
+For two levels, the L1 miss penalty is itself an average: $\text{AMAT} = t_{L1} + m_{L1}\,(t_{L2} + m_{L2}\, t_{\text{mem}})$, where $m_{L2}$ is the **local** miss rate (misses per L2 access). The **global** miss rate of L2 is $m_{L1} m_{L2}$. Memory stalls add to CPI: $CPI = CPI_{\text{base}} + (\text{memory accesses per instruction}) \times \text{miss rate} \times \text{penalty}$, and instruction fetches count as accesses.
+
+### Virtual memory
+Each process uses virtual addresses; hardware translates them to physical addresses in fixed-size **pages**. The virtual address splits into a virtual page number (VPN) and a page offset of $\log_2(\text{page size})$ bits. A single-level page table has $2^{\text{VPN bits}}$ entries, so its size is entries $\times$ entry size. The **TLB** caches recent translations. With a single-level table in memory and a TLB access time $t_{\text{TLB}}$:
+$$\text{EAT} = h\,(t_{\text{TLB}} + t_{\text{mem}}) + (1-h)\,(t_{\text{TLB}} + 2 t_{\text{mem}}),$$
+where $h$ is the TLB hit rate. A page that is not in memory causes a **page fault**, serviced from disk at a cost millions of cycles long, so even tiny fault rates dominate. Multilevel page tables trade extra memory references on a TLB miss for much smaller tables.
+
+### I/O
+**Programmed I/O (polling)** keeps the CPU checking a status register; **interrupt-driven I/O** lets the device signal when it needs service, at the cost of a handler entry and exit per event; **DMA** lets a controller move whole blocks between a device and memory while the CPU does other work, interrupting once when the block is done. CPU overhead for interrupts is $(\text{events per second}) \times (\text{handler time})$. A DMA transfer costs the CPU a setup time plus one completion interrupt per block, so it wins when blocks are large and events frequent. Devices can be reached by **memory-mapped I/O** (ordinary load and store instructions to device addresses) or a separate I/O address space with special instructions.
+
+### Attacking the problem
+For caches: count address bits first, then sets, then write the three fields. For a miss sequence: convert addresses to block numbers before indexing, and track the tag of each line. For timing: define "hit time", "penalty" and "miss rate" in the same unit, and say whether a rate is local or global.
+
+@example
+title: Splitting an address
+problem: A 32-bit byte-addressed system has a 32 KiB, 4-way set-associative cache with 64-byte blocks. How many bits are in the offset, index and tag?
+step: Offset: $\log_2 64 = 6$ bits.
+step: Sets: $32768/(64 \times 4) = 128$, so the index is $\log_2 128 = 7$ bits.
+step: Tag: $32 - 7 - 6 = 19$ bits.
+step: Check: a fully associative cache of this size has no index, and a direct-mapped one would have 512 sets and a 17-bit tag, so 19 bits fits more associativity and a smaller index.
+answer: Offset 6 bits, index 7 bits, tag 19 bits.
+
+@example
+title: Two-level AMAT
+problem: An L1 cache has a 1 ns hit time and a 5% miss rate. L2 has an 8 ns access time and a local miss rate of 20%. Main memory takes 80 ns. Find the average memory access time.
+step: The L1 miss penalty is the average L2 access time: $8 + 0.20 \times 80 = 24\ \text{ns}$.
+step: $\text{AMAT} = 1 + 0.05 \times 24 = 2.2\ \text{ns}$.
+step: Check: that is between the L1 hit time (1 ns) and the full-memory path (81 ns), and close to the L1 hit time because misses are rare.
+answer: The AMAT is 2.2 ns.
+
+@mistakes
+- Indexing the cache with the byte address instead of the block number: divide by the block size first.
+- Using a global miss rate where the formula wants a local one (or the reverse) in a two-level AMAT.
+- Forgetting that instruction fetches are memory accesses when adding memory stalls to CPI.
+- Expecting more associativity to cure capacity or compulsory misses: it removes only conflict misses.
+
+@practice num
+prompt: A direct-mapped cache holds 16 KiB of data in 16-byte blocks, with 32-bit byte addresses. How many tag bits does each line store?
+answer: 18
+check: 32 - log2(16 * 1024 // 16) - log2(16)
+hint: Find the offset bits from the block size and the index bits from the number of lines.
+solution: There are $16384/16 = 1024$ lines, so the index is 10 bits; the offset is 4 bits. The tag is $32 - 10 - 4 = 18$ bits.
+
+@practice num
+prompt: A cache has a hit time of 2 cycles, a miss rate of 8 percent and a miss penalty of 50 cycles. What is the average memory access time in cycles?
+answer: 6
+unit: cycles
+tol: 0.01
+check: 2 + 0.08 * 50
+hint: AMAT is the hit time plus the miss rate times the miss penalty.
+solution: $\text{AMAT} = 2 + 0.08 \times 50 = 6$ cycles.
+
+@practice num
+prompt: A system has 40-bit virtual addresses and 16 KiB pages. It uses a single-level page table with 4-byte entries. How large is the page table for one process, in mebibytes (MiB)?
+answer: 256
+unit: MiB
+check: 2 ** (40 - 14) * 4 / 2 ** 20
+hint: The number of entries is $2^{\text{VPN bits}}$, and the VPN is the virtual address minus the offset bits.
+solution: A 16 KiB page has a 14-bit offset, so the VPN is $40 - 14 = 26$ bits and the table has $2^{26}$ entries. At 4 bytes each, that is $2^{28}$ bytes $= 256\ \text{MiB}$ per process, which is why multilevel tables are used.
+
+@practice num
+prompt: A network device interrupts the processor 2500 times per second, and each interrupt costs 8 microseconds of CPU time in the handler. What fraction of the CPU does interrupt handling consume? Give it as a percent.
+answer: 2
+unit: %
+tol: 0.01
+check: 2500 * 8e-6 * 100
+hint: Multiply events per second by the time per event, and convert the fraction to a percent.
+solution: $2500 \times 8\ \mu\text{s} = 0.02\ \text{s}$ of CPU time per second, which is 2 percent.
+
+@practice code
+prompt: Write `direct_mapped_hits(addresses, num_lines, block_size)` that returns the number of hits when the byte addresses in the list are read in order from an initially empty direct-mapped cache with `num_lines` lines of `block_size` bytes. The block number is `address // block_size`, the line is the block number modulo `num_lines`, and the tag is the block number divided (integer division) by `num_lines`. A miss loads the block into its line. For example, `direct_mapped_hits([0, 4, 16, 0], 4, 16)` returns `2`.
+starter:
+```python
+def direct_mapped_hits(addresses, num_lines, block_size):
+    pass
+```
+tests:
+```python
+A = [0, 4, 16, 32, 0, 64, 16, 128, 0, 4]
+assert direct_mapped_hits(A, 4, 16) == 4
+assert direct_mapped_hits([0, 4, 16, 0], 4, 16) == 2
+assert direct_mapped_hits([0, 64, 0, 64, 0, 64], 4, 16) == 0
+assert direct_mapped_hits([0, 4, 8, 12, 16, 20, 24, 28], 2, 16) == 6
+assert direct_mapped_hits([0, 16, 32, 48, 0, 16, 32, 48], 4, 16) == 4
+assert direct_mapped_hits([0, 16, 32, 48, 0, 16, 32, 48], 2, 16) == 0
+assert direct_mapped_hits([], 4, 16) == 0
+```
+model:
+```python
+def direct_mapped_hits(addresses, num_lines, block_size):
+    """Count hits for byte reads in an initially empty direct-mapped cache."""
+    tags = [None] * num_lines
+    hits = 0
+    for addr in addresses:
+        block = addr // block_size
+        line = block % num_lines
+        tag = block // num_lines
+        if tags[line] == tag:
+            hits += 1
+        else:
+            tags[line] = tag
+    return hits
+```
+hint: Keep a list with one stored tag per line, starting as `None`.
+hint: Convert each address to a block number first, then compute the line and the tag from the block number.
+solution: A hit occurs when the line already holds the block's tag; otherwise the tag is replaced. The tests catch indexing with the byte address instead of the block number (addresses 0 and 64 conflict in a 4-line cache of 16-byte blocks, so alternating between them never hits), forgetting that bytes in one block hit after the first miss, and mishandling the empty list.
+
+@quiz num
+prompt: A system with a single-level page table in main memory has a TLB with a 98 percent hit rate. A TLB access takes 1 ns and a main-memory access takes 100 ns. A TLB hit needs one memory access; a miss needs two (page table, then data). What is the effective access time in nanoseconds, to one decimal place?
+answer: 103
+unit: ns
+tol: 0.1
+check: 0.98 * (1 + 100) + 0.02 * (1 + 100 + 100)
+hint: Weight the two cases by the hit and miss rates; both cases pay the TLB lookup.
+solution: A hit costs $1 + 100 = 101\ \text{ns}$ and a miss costs $1 + 100 + 100 = 201\ \text{ns}$. The average is $0.98(101) + 0.02(201) = 98.98 + 4.02 = 103.0\ \text{ns}$.
+
+@quiz mc
+prompt: Compared with a write-through cache, what is true of a write-back cache?
+choice*: Repeated stores to the same block reach the next level only once, when the dirty block is evicted, but each block needs a dirty bit.
+choice: Every store updates the next level immediately, so memory is always consistent with the cache.
+choice: Store misses are never allocated into the cache.
+choice: It removes conflict misses by writing data out sooner.
+hint: Write-back postpones updating the next level until the block leaves the cache.
+solution: A write-back cache combines many stores to one block into a single write at eviction, using a dirty bit to remember which blocks changed. Immediate updates and always-consistent memory describe write-through. Write policy has no effect on conflict misses, and write-back caches normally allocate on a store miss.
+
+@quiz ms
+prompt: Which changes reduce the number of conflict misses in a cache of fixed total capacity? Select all that apply.
+choice*: Increasing the associativity from direct-mapped to 4-way.
+choice*: Adding a small fully associative victim cache that holds recently evicted blocks.
+choice*: Changing from direct-mapped to fully associative placement.
+choice: Prefetching the next block before it is requested.
+choice: Switching from write-through to write-back.
+hint: A conflict miss happens because too many blocks compete for the same set. Which options give blocks more places to live?
+solution: More associativity, a victim cache and fully associative placement all let blocks that map to the same set coexist. Prefetching mainly reduces compulsory misses, and the write policy affects memory traffic, not which blocks conflict.

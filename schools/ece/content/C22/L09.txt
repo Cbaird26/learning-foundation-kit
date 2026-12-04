@@ -1,0 +1,182 @@
+@lesson
+title: Data acquisition: sampling, resolution and aliasing
+summary: Choose an ADC's resolution and sampling rate for a stated signal, and predict quantization error and aliasing.
+objective: Compute an ADC's step size, code and quantization error from its resolution and reference voltage.
+objective: State the Nyquist-Shannon sampling theorem and compute the apparent frequency of an aliased tone.
+objective: Explain why an analog anti-aliasing filter must come before the sampler.
+objective: Separate resolution from accuracy in an ADC specification.
+reading: MIT OpenCourseWare 6.071J (Introduction to Electronics, Signals, and Measurement): look up the course material on analog-to-digital conversion, sampling and aliasing.
+
+@article
+A computer can only work with numbers, so a measured voltage has to be turned into a list of numbers. An **analog-to-digital converter** (ADC) does two things: it **samples** the signal at discrete times and it **quantizes** each sample to one of a finite number of levels. Each step loses information, and the lost information is what this lesson quantifies.
+
+### Resolution and quantization
+
+An ideal unipolar ADC with $N$ bits and a reference voltage $V_{ref}$ (the full-scale range) divides the range into $2^N$ equal steps. One step, the **least significant bit** (LSB), is
+$$\text{LSB} = \frac{V_{ref}}{2^N}.$$
+The output code for an input voltage $v$ is $\lfloor v/\text{LSB} \rfloor$ for a truncating converter, clipped between 0 and $2^N - 1$; many converters round to the nearest code instead. The **quantization error** is the difference between the input and the voltage the code represents. For a rounding converter it lies within $\pm\text{LSB}/2$ and, for a signal that varies over many steps, has an RMS value of $\text{LSB}/\sqrt{12}$. For a full-scale sine wave the ideal signal-to-quantization-noise ratio is
+$$\text{SNR} \approx 6.02N + 1.76\ \text{dB}.$$
+Each extra bit gives about 6 dB. Real converters fall short of this because of circuit noise; the **effective number of bits** (ENOB) states what they actually achieve.
+
+```python
+import math
+
+
+def adc_code(v, vref, bits):
+    """Ideal unipolar truncating ADC, clipped to the code range."""
+    code = math.floor(v / vref * 2 ** bits)
+    return max(0, min(2 ** bits - 1, code))
+
+
+print(adc_code(1.65, 3.3, 12), adc_code(3.3, 3.3, 12), adc_code(-0.1, 3.3, 12))
+```
+
+This prints `2048 4095 0`: half scale is code 2048; an input at full scale clips to the highest code, 4095; and a negative input clips to 0.
+
+### Resolution is not accuracy
+
+A 16-bit ADC has a tiny LSB, but its **accuracy** is set by its offset error, gain error and **nonlinearity** (the deviation of the real steps from a straight line), by the accuracy of its reference voltage, and by noise. Specifications list these separately, and an ADC can resolve 16 bits while being accurate to only 12. Use the LSB to judge how finely the converter can distinguish values and the error specifications to judge how close those values are to the truth.
+
+### Sampling and aliasing
+
+The **Nyquist–Shannon sampling theorem** says that a signal containing no frequencies above $f_{max}$ can be reconstructed exactly from samples taken at a rate $f_s > 2f_{max}$. If the signal has content above $f_s/2$, that content does not disappear: it **aliases** into the band below $f_s/2$ and is indistinguishable from a real low-frequency signal. A sinusoid at $f$ sampled at $f_s$ appears at
+$$f_a = \left| f - k f_s \right|,$$
+where the integer $k$ is chosen so that $f_a \le f_s/2$ (the nearest multiple of $f_s$ to $f$). For $f_s = 10\ \text{kHz}$:
+
+| true frequency | 3 kHz | 7 kHz | 9 kHz | 11 kHz | 13 kHz |
+|---|---|---|---|---|---|
+| apparent frequency | 3 kHz | 3 kHz | 1 kHz | 1 kHz | 3 kHz |
+
+A 7 kHz interference tone therefore looks exactly like a 3 kHz signal after sampling, and no later digital processing can tell them apart. The only remedy is to remove the high-frequency content **before** sampling with an analog **anti-aliasing filter** and to choose $f_s$ well above twice the filter's corner, because a real filter does not cut off sharply. A first-order filter attenuates slowly, so practical systems often sample several times faster than the minimum.
+
+### Choosing resolution and rate
+
+To choose $N$: decide the smallest change you need to resolve, $\Delta$, over a range $V_{ref}$, and require $\text{LSB} \le \Delta$, so $N \ge \log_2(V_{ref}/\Delta)$, rounded up. Check that the ADC's noise and accuracy support that resolution, not just its LSB. To choose $f_s$: find the highest frequency of interest, filter above it, and sample comfortably above twice the filter's stopband edge.
+
+@example
+title: Step size, code and quantization noise
+problem: A 12-bit ADC has a 3.3 V reference. Find the LSB in millivolts, the code (truncating) for an input of 0.500 V, the RMS quantization error for a rounding converter, and the ideal SNR for a full-scale sine wave.
+step: LSB: $3.3/4096 = 0.8057\ \text{mV}$.
+step: Code: $\lfloor 0.500/0.0008057 \rfloor = \lfloor 620.6 \rfloor = 620$.
+step: RMS quantization error: $\text{LSB}/\sqrt{12} = 0.8057/3.464 \approx 0.2326\ \text{mV}$.
+step: Ideal SNR: $6.02(12) + 1.76 = 74.0\ \text{dB}$.
+step: Check: code 620 represents $620 \times 0.8057 = 499.5\ \text{mV}$, within one LSB of the input.
+answer: LSB $\approx 0.806\ \text{mV}$, code 620, RMS error $\approx 0.233\ \text{mV}$, ideal SNR 74.0 dB.
+
+@example
+title: Choosing a sampling rate against an interference tone
+problem: A slow sensor signal has content only below 50 Hz, and a nearby switching supply adds a 1.2 kHz tone. A data logger samples at 1.0 kHz without a filter. Where does the tone appear, does its position depend on the sampling rate, and what is a dependable fix?
+step: The nearest multiple of $f_s = 1000\ \text{Hz}$ to 1200 Hz is 1000 Hz, so $f_a = |1200 - 1000| = 200\ \text{Hz}$.
+step: A 200 Hz alias is above the 50 Hz signal band, so a digital low-pass filter could remove it, but only because it happens to land outside the band.
+step: A slightly different rate would move it: at $f_s = 1150\ \text{Hz}$ the alias is $|1200 - 1150| = 50\ \text{Hz}$, inside the band and impossible to separate.
+step: A robust fix: put an analog low-pass filter (corner near 100 Hz) before the sampler so the 1.2 kHz tone is attenuated before it can alias.
+answer: The tone appears at 200 Hz. Whether an alias lands in the band depends on the sampling rate, so the dependable remedy is an analog anti-aliasing filter ahead of the ADC.
+
+@mistakes
+- Believing that digital filtering after the ADC can remove an alias: once sampled, the alias and a real signal at that frequency are the same numbers.
+- Taking the number of bits as the accuracy: offset, gain error, noise and nonlinearity set accuracy.
+- Using $2^N - 1$ instead of $2^N$ for the number of steps over the range (the LSB is $V_{ref}/2^N$).
+- Sampling at just over twice the signal frequency with a gentle filter: the filter's slope leaves content above $f_s/2$.
+
+@practice num
+prompt: A 10-bit ADC has a 5.00 V reference. What is the size of one LSB in millivolts, to three decimal places?
+answer: 4.883
+unit: mV
+tol: 0.001
+check: 5.00 / 1024 * 1000
+hint: LSB is the reference divided by $2^N$.
+solution: $\text{LSB} = 5.00/1024 = 4.883\ \text{mV}$.
+
+@practice num
+prompt: An 18 kHz sinusoid is sampled at 8 kHz without any anti-aliasing filter. At what frequency, in kilohertz, does the sampled signal appear?
+answer: 2
+unit: kHz
+tol: 0.001
+check: abs(18 - 8 * round(18 / 8))
+hint: Find the multiple of the sampling rate nearest to 18 kHz.
+solution: The nearest multiple of 8 kHz to 18 kHz is 16 kHz, so $f_a = |18 - 16| = 2\ \text{kHz}$. The samples are identical to those of a 2 kHz sinusoid.
+
+@practice num
+prompt: A sensor's output spans 0 to 2.5 V, and you need to resolve changes of 0.1 mV. What is the smallest number of ADC bits for which the LSB, $V_{ref}/2^N$ with $V_{ref} = 2.5\ \text{V}$, is no larger than 0.1 mV?
+answer: 15
+check: ceil(log2(2.5 / 1e-4))
+hint: Require $2.5/2^N \le 10^{-4}$ and take the base-2 logarithm.
+solution: $2^N \ge 2.5/10^{-4} = 25\,000$, so $N \ge \log_2 25\,000 = 14.6$. The smallest whole number of bits is 15. In practice noise and accuracy must support that resolution as well.
+
+@practice mc
+prompt: A 5 kHz tone from a nearby oscillator has been sampled at 8 kHz and shows up in the data at 3 kHz, in the band of interest. Which statement is correct?
+choice*: The 3 kHz component cannot be told from a real 3 kHz signal; the aliasing must be prevented before sampling, by an analog filter.
+choice: Digital low-pass filtering after the ADC can separate the alias from a genuine 3 kHz signal.
+choice: Increasing the ADC's resolution to more bits removes the alias.
+choice: The alias appears only because the ADC is not accurate enough.
+hint: Once sampled, the data contain only numbers at the sampling instants.
+solution: Sampling at 8 kHz makes a 5 kHz tone and a 3 kHz tone produce identical samples, so no processing of the samples can distinguish them. More bits reduce quantization error, not aliasing, and the effect has nothing to do with accuracy. An analog filter before the ADC or a faster sampling rate prevents it.
+
+@practice code
+prompt: Write `quantization_rms(samples, vref, bits)` for a rounding ADC: for each voltage in `samples` find the code $\lfloor v/\text{LSB} + 0.5\rfloor$ with $\text{LSB} = V_{ref}/2^N$, clip it to the range 0 to $2^N - 1$, convert it back to the voltage `code * LSB`, and return the RMS value of the differences between the converted and original voltages (volts). For example, `quantization_rms([0.3], 1.0, 3)` returns about `0.05`.
+starter:
+```python
+import math
+
+
+def quantization_rms(samples, vref, bits):
+    pass
+```
+tests:
+```python
+import math
+
+assert abs(quantization_rms([0.3], 1.0, 3) - 0.05) < 1e-9
+assert abs(quantization_rms([1.0], 1.0, 3) - 0.125) < 1e-9
+assert abs(quantization_rms([0.0, 0.1, 0.2, 0.3, 0.4], 1.0, 2)
+           - 0.07071067811865475) < 1e-9
+ramp = [k / 200 * 0.9 for k in range(200)]
+got = quantization_rms(ramp, 1.0, 6)
+assert abs(got - 1 / 64 / math.sqrt(12)) < 0.0005
+```
+model:
+```python
+import math
+
+
+def quantization_rms(samples, vref, bits):
+    """RMS error of a rounding ADC followed by an ideal reconstruction."""
+    lsb = vref / 2 ** bits
+    total = 0.0
+    for v in samples:
+        code = math.floor(v / lsb + 0.5)
+        code = max(0, min(2 ** bits - 1, code))
+        total += (code * lsb - v) ** 2
+    return math.sqrt(total / len(samples))
+```
+hint: Rounding to the nearest code means adding 0.5 before taking the floor.
+hint: The sample at exactly full scale clips to the top code, which is one LSB below the full-scale voltage.
+solution: Quantize each sample, convert the code back to volts, and average the squared differences before taking the square root. The clipped full-scale case (error equal to one LSB of 0.125 V) catches a solution that forgets to clip, and the ramp test confirms the $\text{LSB}/\sqrt{12}$ rule of thumb for signals that cross many steps.
+
+@quiz num
+prompt: A 14-bit ADC has a 2.5 V reference. What is the LSB in microvolts, to one decimal place?
+answer: 152.6
+unit: µV
+tol: 0.1
+check: 2.5 / 2 ** 14 * 1e6
+hint: LSB is $V_{ref}/2^N$.
+solution: $2.5/16384 = 1.526\times10^{-4}\ \text{V} = 152.6\ \mu\text{V}$.
+
+@quiz mc
+prompt: A 5.2 kHz sinusoid is sampled at 8.0 kHz. At what frequency does it appear in the sampled data?
+choice*: 2.8 kHz
+choice: 5.2 kHz
+choice: 2.6 kHz
+choice: 13.2 kHz
+hint: The apparent frequency is the distance from 5.2 kHz to the nearest multiple of 8.0 kHz.
+solution: 5.2 kHz is above half the sampling rate (4 kHz). The nearest multiple of 8 kHz is 8 kHz, so $f_a = |5.2 - 8.0| = 2.8\ \text{kHz}$. The value 2.6 kHz is half of 5.2, and 13.2 kHz is the sum of the two frequencies, neither of which is the aliasing rule.
+
+@quiz ms
+prompt: Which of these statements about sampling and conversion are true? Select all that apply.
+choice*: To reconstruct a band-limited signal, the sampling rate must exceed twice its highest frequency.
+choice*: For a rounding ADC, the quantization error of a sample lies within plus or minus half an LSB (unless the input is clipped).
+choice*: An ADC can have a small LSB and still be inaccurate because of offset, gain error or nonlinearity.
+choice: Adding one bit of resolution doubles the LSB.
+choice: A digital filter applied to the samples can undo aliasing.
+hint: Each added bit halves the step size.
+solution: The first three are correct. Adding a bit halves the LSB (doubles the number of steps), and aliasing cannot be undone after sampling because the aliased and genuine components produce the same samples.

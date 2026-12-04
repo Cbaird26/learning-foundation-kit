@@ -1,0 +1,284 @@
+@lesson
+title: FIR design by frequency sampling and optimization
+summary: Design a linear-phase FIR filter by specifying its amplitude at the DFT frequencies, understand why a transition sample helps, and describe how the Parks-McClellan method minimizes the worst-case error.
+objective: Derive the type I frequency-sampling impulse response and compute it in plain Python.
+objective: Explain interpolation between the frequency samples and the effect of a transition-band sample.
+objective: Describe least-squares and minimax (equiripple) design, including the Parks-McClellan algorithm and the alternation theorem, without implementing it.
+objective: Turn a stopband attenuation and transition width into a window, a cutoff and an odd length, and measure a weighted design error.
+reading: dspguide.com, the chapter on custom filters (arbitrary frequency responses by design from a frequency-domain specification); look up frequency sampling and equiripple design by name.
+
+@article
+A windowed-sinc filter fixes the response around a cutoff, but what if you want a filter that passes three separate bands, or equalizes a loudspeaker, or matches a measured frequency curve? The **frequency-sampling** method designs a filter directly from a list of desired gains. A third approach, **optimal design**, asks the computer for the filter of a given length that has the smallest possible worst-case error.
+
+### Frequency sampling for a type I filter
+
+Take an odd length $L = M + 1$ (with $M$ even) and a symmetric impulse response, a **type I** linear-phase filter with $H(e^{j\omega}) = e^{-j\omega M/2}A(\omega)$ and a real amplitude response $A(\omega)$. Choose the desired amplitudes $A_k$ at the DFT frequencies $\omega_k = 2\pi k/L$ for $k = 0, \ldots, (L-1)/2$; for the other bins, $A_{L-k} = A_k$ (the response is even). Setting $H[k] = A_k\,e^{-j2\pi k(M/2)/L}$ and taking the inverse DFT, the pairs of bins $k$ and $L-k$ combine into cosines:
+$$h[n] = \frac{1}{L}\left[A_0 + 2\sum_{k=1}^{(L-1)/2} A_k\cos\!\left(\frac{2\pi k\,(n - M/2)}{L}\right)\right], \qquad n = 0, \ldots, M.$$
+The taps are symmetric, $h[n] = h[M - n]$, so the filter has exact linear phase with a delay of $M/2$ samples. By construction, $A(\omega_k) = A_k$ at every sampled frequency. Between the samples the response is an interpolation, and it is not controlled, so it can overshoot. For a low-pass filter with $A_k = 1$ for $k \le K$ and $0$ above, the center tap is $h[M/2] = (1 + 2K)/L$, the fraction of the bins that are passed.
+
+### The transition sample
+
+The jump from 1 to 0 between adjacent bins makes the interpolated response ring: the stopband peaks are only about 20 dB down. Making the bin or two in the transition band take intermediate values (for example 0.5 for one bin) reduces the ripple considerably, at the cost of a transition band about one bin wider. The best values for those transition samples can be found by an optimization (a linear program that minimizes the stopband peak), and tables of them exist; in practice one uses a tool that does the optimization for you.
+
+### Least squares and minimax design
+
+Two standard ways to say "as close as possible" to a desired response $D(\omega)$:
+
+- **Least squares**: minimize $\int |A(\omega) - D(\omega)|^2 d\omega$. For an ideal low-pass target and a length-$L$ filter, Parseval's relation shows that the optimum is simply the truncated ideal impulse response, i.e. the rectangular-window design of week 7. It has the smallest energy of error but ripples near the band edge (Gibbs).
+- **Minimax (Chebyshev)**: minimize the largest weighted error $\max_\omega W(\omega)\,|A(\omega) - D(\omega)|$ over the bands of interest, with a weight $W$ for each band. The solution is **equiripple**: the error oscillates between equal positive and negative peaks, spreading the error evenly.
+
+The **Parks-McClellan algorithm** (Parks and McClellan, early 1970s, built on the Remez exchange algorithm) computes the minimax solution. It rests on the **alternation theorem**: for a type I filter with $M/2 + 1$ free cosine coefficients, a design is optimal exactly when the weighted error reaches its maximum magnitude, alternating in sign, at no fewer than $M/2 + 2$ frequencies in the bands. The algorithm guesses a set of such frequencies, solves for the best fit that makes the error alternate with equal magnitude on them, finds where the error is actually largest, and repeats until the set stops changing. It needs the band edges, the desired gains and the weights. We describe it here rather than implement it; MATLAB (`firpm`), Octave (`remez`) and SciPy (`scipy.signal.remez`) provide it, and you design by choosing $M$ and the weights and checking the result. For a given length and transition width, equiripple designs reach lower stopband error than windowing; for a required error they need fewer taps. A weight of, say, 10 on the stopband trades more passband ripple for a lower stopband.
+
+### Comparing the methods
+
+| method | you specify | strengths | weaknesses |
+|---|---|---|---|
+| window | cutoff, window, length | simple, closed form | error not optimal, no control of ripple split |
+| frequency sampling | gains at $2\pi k/L$ | arbitrary shapes, easy | response between samples not controlled |
+| Parks-McClellan | band edges, gains, weights, length | optimal worst-case error | iterative, needs software, ripple in both bands |
+
+### Computing a type I amplitude in Python
+
+```python
+import math
+
+
+def type1_amplitude(h, w):
+    """Amplitude response A(w) of a symmetric odd-length FIR filter h."""
+    m = (len(h) - 1) // 2
+    return h[m] + 2 * sum(h[m - k] * math.cos(k * w) for k in range(1, m + 1))
+
+
+print(round(type1_amplitude([0.25, 0.5, 0.25], 0.0), 3))
+print(round(type1_amplitude([0.25, 0.5, 0.25], math.pi / 2), 3))
+```
+
+This prints `1.0` and `0.5`. The formula follows from pairing the taps $h[m-k]$ and $h[m+k]$ in the DTFT, which gives $2h[m-k]\cos(k\omega)$. **Assumptions:** the filter is real, symmetric and of odd length; the design specification is an amplitude (real, possibly negative) response with linear phase.
+
+@example
+title: A 9-tap filter from five gain samples
+problem: Design a low-pass type I filter with $L = 9$ by frequency sampling, with $A_0 = A_1 = A_2 = 1$ and $A_3 = A_4 = 0$ (so $K = 2$). Find the taps and check the amplitude at two of the sampled frequencies.
+step: $M = 8$, center at $n = 4$, $\omega_k = 2\pi k/9$. The formula gives $h[n] = \tfrac{1}{9}\left[1 + 2\cos\!\big(\tfrac{2\pi m}{9}\big) + 2\cos\!\big(\tfrac{4\pi m}{9}\big)\right]$ with $m = n - 4$.
+step: At $m = 0$: $h[4] = (1 + 2 + 2)/9 = 0.5556$, which matches $(1 + 2K)/L = 5/9$.
+step: At $m = \pm1$: $\tfrac{1}{9}[1 + 2(0.7660) + 2(0.1736)] = 0.3199$; at $m = \pm2$: $\tfrac{1}{9}[1 + 2(0.1736) + 2(-0.9397)] = -0.0591$; $m = \pm3$: $-0.1111$; $m = \pm4$: $0.0725$.
+step: So $h = [0.0725,\ -0.1111,\ -0.0591,\ 0.3199,\ 0.5556,\ 0.3199,\ -0.0591,\ -0.1111,\ 0.0725]$, with $\sum h = 1.000$.
+step: Check: $A(0) = \sum h = 1$ (equal to $A_0$), and evaluating the amplitude formula at $\omega_3 = 2\pi/3$ gives $A_3 = 0$. At $\omega = \pi$ (not a sampled frequency) the response is $0.165$, which shows the uncontrolled interpolation between samples.
+answer: $h \approx [0.0725, -0.1111, -0.0591, 0.3199, 0.5556, 0.3199, -0.0591, -0.1111, 0.0725]$; the amplitude equals the requested value at each sampled frequency, but not between them.
+
+@example
+title: What a transition sample buys
+problem: A 33-tap low-pass design has gain 1 at bins $k = 0, \ldots, 8$ and gain 0 at bins $k \ge 9$, so $K = 8$. Compare the largest stopband amplitude from bin 10 onward (that is, for $\omega \ge 2\pi\cdot 10/33$) with the version in which bin 9 is set to 0.5 instead of 0.
+step: Compute the taps from the formula for both versions, then evaluate the amplitude response on a 200-point grid from $\omega = 2\pi\cdot 10/33$ to $\pi$.
+step: With the abrupt jump (bin 9 equal to 0), the largest stopband amplitude on the grid is about 0.0923, which is $20\log_{10}(0.0923) \approx -20.7\ \text{dB}$.
+step: With bin 9 set to 0.5, the largest amplitude is about 0.0329, which is about $-29.6\ \text{dB}$, nearly 9 dB lower.
+step: The price: the transition band, where the response passes from 1 to 0, now covers about one more bin ($2\pi/33$ rad/sample), so the stopband starts about one bin later. This is the usual trade between ripple and transition width.
+answer: A single transition sample of 0.5 lowers the stopband peak from about $-20.7$ dB to about $-29.6$ dB at the cost of a wider transition band.
+
+@mistakes
+- Assuming the response between the sampled frequencies follows the "wish list": only the sampled values are guaranteed; in between, the interpolation can overshoot.
+- Confusing the least-squares and the minimax criteria: a least-squares design has the smallest error energy, a minimax design the smallest peak error.
+- Using an even length with a formula meant for odd $L$: the cosine formula above holds for type I (odd $L$, integer delay); even lengths need a different set of formulas.
+- Believing the equiripple filter has no ripple: it spreads the error evenly in both the passband and the stopband.
+
+@practice num
+prompt: A frequency-sampling design for $F_s = 12\ \text{kHz}$ uses length $L = 15$. At what frequency in hertz is the gain sample number $k = 4$ placed?
+answer: 3200
+unit: Hz
+tol: 0.5
+check: 4 * 12000 / 15
+hint: The sampled frequencies are $\omega_k = 2\pi k/L$ rad/sample, that is $f_k = kF_s/L$ hertz.
+solution: $f_4 = 4 \times 12000/15 = 3200\ \text{Hz}$.
+
+@practice num
+prompt: A type I low-pass filter with $L = 21$ taps is designed by frequency sampling with $A_k = 1$ for $k = 0, \ldots, 5$ and $A_k = 0$ for $k = 6, \ldots, 10$. What is the center tap $h[10]$, to four decimal places?
+answer: 0.5238
+tol: 0.0001
+check: (1 + 2 * 5) / 21
+hint: At the center, every cosine equals 1, so $h[M/2] = \dfrac{1}{L}\left[A_0 + 2\sum_{k\ge1}A_k\right]$.
+solution: The sum is $1 + 2(5) = 11$ (bins 0 to 5 contribute), so $h[10] = 11/21 = 0.5238$.
+
+@practice mc
+prompt: Which statement correctly describes a filter designed by the Parks-McClellan algorithm for a given length, band edges and weights?
+choice*: It minimizes the maximum weighted error over the bands, and the error is equiripple.
+choice: It minimizes the total squared error between the actual and desired responses.
+choice: It always has exactly linear phase, whatever the symmetry of the taps.
+choice: It is equivalent to a rectangular-window design with the cutoff at the band edge.
+hint: The method is a minimax (Chebyshev) design built on the Remez exchange algorithm.
+solution: Parks-McClellan solves the minimax problem; the optimal error alternates in sign with equal peaks (the alternation theorem). A least-squares design minimizes total squared error and equals the truncated ideal response for a low-pass target. Linear phase depends on the taps being symmetric (or antisymmetric), which the algorithm assumes but does not by itself guarantee for arbitrary taps.
+
+@practice code
+prompt: Write `freq_sampling_lowpass(length, k_pass, trans=None)` that returns the type I taps (a list of `length` floats; `length` odd) from the formula $h[n] = \frac{1}{L}\left[A_0 + 2\sum_{k=1}^{(L-1)/2} A_k\cos\big(2\pi k(n - M/2)/L\big)\right]$ with $M = L - 1$. Here $A_k = 1$ for $0 \le k \le$ `k_pass`, $A_k = 0$ for larger $k$, except that when `trans` is not `None` and `k_pass + 1 <= (length - 1) // 2`, the single sample $A_{k_{\text{pass}}+1}$ is `trans` instead of 0. For example, `freq_sampling_lowpass(7, 1)` starts with about `-0.114563`.
+starter:
+```python
+import math
+
+
+def freq_sampling_lowpass(length, k_pass, trans=None):
+    pass
+```
+tests:
+```python
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-9 for p, q in zip(u, v))
+
+
+def amp(h, w):
+    m = (len(h) - 1) // 2
+    return h[m] + 2 * sum(h[m - k] * math.cos(k * w) for k in range(1, m + 1))
+
+
+h7 = freq_sampling_lowpass(7, 1)
+assert close(h7, [-0.11456253368640544, 0.07927973315533876,
+                  0.32099708624535245, 0.42857142857142855,
+                  0.32099708624535245, 0.07927973315533876,
+                  -0.11456253368640544])
+h11 = freq_sampling_lowpass(11, 3, 0.4)
+assert close(h11, h11[::-1])
+assert abs(h11[5] - 0.7090909090909091) < 1e-9
+for k, want in enumerate([1, 1, 1, 1, 0.4, 0]):
+    assert abs(amp(h11, 2 * math.pi * k / 11) - want) < 1e-9
+h15 = freq_sampling_lowpass(15, 4)
+assert abs(sum(h15) - 1) < 1e-9
+assert abs(h15[7] - 9 / 15) < 1e-9
+assert close(freq_sampling_lowpass(5, 2, 0.3), freq_sampling_lowpass(5, 2))
+```
+model:
+```python
+import math
+
+
+def freq_sampling_lowpass(length, k_pass, trans=None):
+    """Type I frequency-sampling low-pass taps (odd length)."""
+    half = (length - 1) // 2
+    amps = [1.0 if k <= k_pass else 0.0 for k in range(half + 1)]
+    if trans is not None and k_pass + 1 <= half:
+        amps[k_pass + 1] = trans
+    center = (length - 1) / 2
+    taps = []
+    for n in range(length):
+        total = amps[0]
+        for k in range(1, half + 1):
+            total += 2 * amps[k] * math.cos(2 * math.pi * k * (n - center) / length)
+        taps.append(total / length)
+    return taps
+```
+hint: Build the list of amplitudes $A_0 \ldots A_{(L-1)/2}$ first, including the optional transition sample.
+hint: Then, for each `n`, sum $A_0 + 2\sum A_k\cos(\ldots)$ with the center `(length - 1) / 2` and divide by `length`.
+solution: Each tap is a short cosine series in the desired gains. Setting `trans` only when `k_pass + 1` is a valid bin avoids indexing past the last bin; in the last test (`length = 5`, `k_pass = 2`) all bins are passband, so `trans` is ignored and the filter is a pure impulse. The amplitude test confirms that the design hits the requested value, including the 0.4 transition value, at each sampled frequency.
+
+@practice code
+prompt: Write `window_design_params(fs, f_pass, f_stop, atten_db)` that applies the rules of thumb of week 7 and returns a tuple `(kind, fc, length)`. Choose `kind` as the first window in the list below whose attenuation is at least `atten_db`; set `fc = (f_pass + f_stop) / 2` hertz; and let `length` be the smallest odd integer that is at least $C/\Delta f$, where $\Delta f = (f_{\text{stop}} - f_{\text{pass}})/F_s$ and $C$ is the window's constant. Raise `ValueError` if `atten_db` exceeds 74. The windows are `("rect", 21, 0.9)`, `("hann", 44, 3.1)`, `("hamming", 53, 3.3)` and `("blackman", 74, 5.5)` as (name, attenuation in dB, $C$). For example, `window_design_params(8000, 500, 700, 15)` returns `("rect", 600.0, 37)`.
+starter:
+```python
+import math
+
+
+def window_design_params(fs, f_pass, f_stop, atten_db):
+    pass
+```
+tests:
+```python
+assert window_design_params(8000, 500, 700, 15) == ("rect", 600.0, 37)
+assert window_design_params(20000, 3000, 4000, 50) == ("hamming", 3500.0, 67)
+assert window_design_params(8000, 1000, 1600, 40) == ("hann", 1300.0, 43)
+assert window_design_params(16000, 3000, 4000, 70) == ("blackman", 3500.0, 89)
+assert window_design_params(8000, 1000, 1600, 53)[0] == "hamming"
+assert window_design_params(8000, 1000, 1600, 44)[0] == "hann"
+assert raises(ValueError, window_design_params, 8000, 1000, 1600, 80)
+```
+model:
+```python
+import math
+
+WINDOWS = [("rect", 21, 0.9), ("hann", 44, 3.1),
+           ("hamming", 53, 3.3), ("blackman", 74, 5.5)]
+
+
+def window_design_params(fs, f_pass, f_stop, atten_db):
+    """Window, cutoff (Hz) and odd length from the rules of thumb."""
+    for kind, atten, c in WINDOWS:
+        if atten >= atten_db:
+            df = (f_stop - f_pass) / fs
+            length = math.ceil(c / df)
+            if length % 2 == 0:
+                length += 1
+            return kind, (f_pass + f_stop) / 2, length
+    raise ValueError("attenuation too large for these windows")
+```
+hint: Loop over the list in order and stop at the first window whose attenuation is large enough.
+hint: Take `math.ceil(c / df)`, and add 1 if the result is even.
+solution: The windows are listed from least to most attenuation, so the first one that is sufficient is also the one with the shortest length constant. The cutoff goes mid-transition and the length is rounded up to an odd integer so the delay $(L-1)/2$ is a whole number of samples. The tests include attenuations exactly at a window's rating (44 and 53 dB select that window) and a request above 74 dB, which none of the four windows meets.
+
+@quiz code
+prompt: For a type I filter `h` (symmetric, odd length), the amplitude response is $A(\omega) = h[m] + 2\sum_{k=1}^{m} h[m-k]\cos(k\omega)$ with $m = (\text{len}(h)-1)/2$; a helper `type1_amplitude` is supplied. Write `max_weighted_error(h, bands, n_grid)` where `bands` is a list of tuples `(w_lo, w_hi, desired, weight)`. For each band, evaluate $W\,|A(\omega) - D|$ at `n_grid` equally spaced frequencies from `w_lo` to `w_hi` inclusive, and return the largest value over all bands. For example, a one-tap filter `[0.5]` and the single band `(0, 1, 1, 1)` gives `0.5`.
+starter:
+```python
+import math
+
+
+def type1_amplitude(h, w):
+    m = (len(h) - 1) // 2
+    return h[m] + 2 * sum(h[m - k] * math.cos(k * w) for k in range(1, m + 1))
+
+
+def max_weighted_error(h, bands, n_grid):
+    pass
+```
+tests:
+```python
+assert abs(max_weighted_error([0.5], [(0, 1, 1, 1)], 3) - 0.5) < 1e-12
+h = [0.25, 0.5, 0.25]
+assert abs(max_weighted_error(h, [(0, 1, 1, 1), (2, 3, 0, 10)], 4)
+           - 2.9192658172642885) < 1e-9
+h2 = [0.1, 0.2, 0.4, 0.2, 0.1]
+bands = [(0, 0.5, 1, 1), (1.5, math.pi, 0, 2)]
+assert abs(max_weighted_error(h2, bands, 5) - 0.4605927626939842) < 1e-9
+assert abs(max_weighted_error(h2, bands[:1], 5) - 0.0 - max(
+    abs(type1_amplitude(h2, 0.5 * i / 4) - 1) for i in range(5))) < 1e-12
+assert max_weighted_error(h2, [(0, 0.5, 1, 1)], 5) < max_weighted_error(
+    h2, [(0, 0.5, 1, 2)], 5)
+```
+model:
+```python
+import math
+
+
+def type1_amplitude(h, w):
+    m = (len(h) - 1) // 2
+    return h[m] + 2 * sum(h[m - k] * math.cos(k * w) for k in range(1, m + 1))
+
+
+def max_weighted_error(h, bands, n_grid):
+    """Largest weighted amplitude error over the band grids."""
+    worst = 0.0
+    for w_lo, w_hi, desired, weight in bands:
+        for i in range(n_grid):
+            w = w_lo + (w_hi - w_lo) * i / (n_grid - 1)
+            err = weight * abs(type1_amplitude(h, w) - desired)
+            if err > worst:
+                worst = err
+    return worst
+```
+hint: Loop over the bands, then over the grid points; keep the maximum of `weight * abs(A - desired)`.
+hint: The grid frequency is `w_lo + (w_hi - w_lo) * i / (n_grid - 1)`, so both band edges are included.
+solution: This is the quantity that a Parks-McClellan design minimizes (on a dense grid): the largest weighted deviation from the desired amplitude. A larger weight on a band makes errors there count more, which the last test checks. With one tap, $A(\omega) = 0.5$ for all $\omega$, so the error against the target 1 is 0.5.
+
+@quiz ms
+prompt: Which statements about FIR design methods are true? Select all that apply.
+choice*: A frequency-sampling design matches the desired amplitude exactly at the sampled frequencies $2\pi k/L$ but not necessarily between them.
+choice*: For an ideal low-pass target, the least-squares-optimal filter of a given length is the truncated ideal impulse response.
+choice*: By the alternation theorem, an optimal type I equiripple design has at least $M/2 + 2$ alternating error extrema.
+choice: A minimax design has the smallest possible total squared error among all filters of the same length.
+choice: An equiripple filter has zero ripple in the passband and the stopband.
+hint: Separate the two error criteria: sum of squares versus largest deviation.
+solution: The first three statements are standard results. A minimax design minimizes the peak error, not the total squared error (the truncated sinc does the latter). Equiripple means the ripple has equal peak size across each band, not that the ripple is absent.
+
+@quiz self
+prompt: A hearing-aid project needs a 4 kHz low-pass at $F_s = 16\ \text{kHz}$ with a 1 kHz-wide transition band and 50 dB stopband attenuation. Compare a windowed-sinc design, a frequency-sampling design with transition samples, and a Parks-McClellan design: for each, say what you specify, what you get, and one weakness. Then say which you would try first and why, and what you would check before accepting the filter. There is no single correct choice: argue your reasoning.
+hint: Think about what each method guarantees: window (closed form, error not optimized), frequency sampling (exact at samples only), equiripple (minimum peak error for a given length).
+hint: Mention the checks you can run in plain Python: stopband peak on a fine grid, passband ripple and the delay.
+solution: Windowed-sinc: specify cutoff (about 3.5 kHz at mid-transition), window (Hamming, about 53 dB) and length from the rule $3.3/\Delta f$ with $\Delta f = 1/16$, about 53 taps; simple and closed form, but the error is not optimal and the passband/stopband ripple are tied together. Frequency sampling: specify gains at $2\pi k/L$ with one or two transition samples; flexible for odd shapes and easy to code, but the response between samples is uncontrolled and the best transition values need optimization. Parks-McClellan: specify band edges, gains, a weight (for example a larger weight on the stopband) and a length; gives the smallest worst-case error for that length, so usually the fewest taps for 50 dB, but needs software and some trial and error on the length. A reasonable first attempt is the windowed design for its simplicity as a baseline, then Parks-McClellan if the tap count or delay matters; either is defensible. Before accepting, compute the response on a fine grid and check the stopband peak is below $-50\ \text{dB}$, the passband ripple meets the requirement, and the delay of $(L-1)/2$ samples is acceptable in the application.
+rubric: Describes what each of the three methods takes as specification and what each guarantees.
+rubric: Gives one genuine weakness of each method.
+rubric: Justifies a choice with engineering reasoning (taps, delay, effort), accepting any defensible choice.
+rubric: Names concrete verification checks (stopband peak, passband ripple, delay) done on a fine frequency grid.
