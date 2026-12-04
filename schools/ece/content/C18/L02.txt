@@ -1,0 +1,216 @@
+@lesson
+title: Diodes: models and analysis
+summary: Analyze a diode circuit with the exponential, constant-voltage-drop and small-signal models, and solve the exponential model by Newton iteration in Python.
+objective: Use the Shockley diode equation to relate diode voltage and current, including the 60 mV-per-decade rule and temperature behavior.
+objective: Solve a diode circuit with the constant-voltage-drop model, using assume-and-check to find which diodes conduct.
+objective: Solve the exponential model by Newton iteration and compare it with the constant-voltage-drop answer.
+objective: Compute the small-signal resistance of a forward-biased diode.
+reading: Semiconductor Devices: Theory and Application by James M. Fiore, the chapters on diode characteristics and diode models.
+
+@article
+A phone charger's output stage, an LED indicator and a power-supply rectifier all rely on the same fact: a diode lets current pass one way and blocks it the other. But "one way" is an idealization. How much voltage does a conducting diode drop, and how does that drop change with current and temperature? This lesson gives three models of increasing accuracy and tells you when each is good enough.
+
+### The diode equation
+
+For a silicon pn junction with voltage $v_D$ from anode to cathode and current $i_D$ entering the anode (the passive sign convention), Shockley's diode equation is
+$$i_D = I_S\left(e^{v_D/(nV_T)} - 1\right).$$
+$I_S$ is the **saturation current** (very small, often between $10^{-15}$ and $10^{-12}\ \text{A}$ for small-signal silicon diodes and dependent on junction area and temperature), $V_T = kT/q = 25.85\ \text{mV}$ at 300 K is the thermal voltage, and $n$ is the **emission coefficient**, between 1 and 2 (we use $n = 1$ unless stated). In reverse bias ($v_D \ll -V_T$) the current is about $-I_S$. Real diodes leak more than this and break down at a large reverse voltage, which we treat in lesson 3 for Zener diodes.
+
+In forward bias, $v_D \gg nV_T$ and the $-1$ is negligible:
+$$v_D = nV_T\ln\frac{i_D}{I_S}.$$
+Each tenfold increase in current adds $nV_T\ln 10 = 59.5\ \text{mV}$ (for $n = 1$) to the voltage. That is why the forward drop of a silicon diode sits near 0.6 to 0.8 V for currents from microamperes to tens of milliamperes. At constant current the forward voltage falls by roughly 2 mV for each kelvin of temperature rise, because $I_S$ grows faster with temperature than $nV_T$ does.
+
+### Three ways to analyze a diode circuit
+
+1. **Ideal diode.** A short circuit when conducting and an open circuit when not. Fine for quick logic of what a circuit does when the supplies are many volts.
+2. **Constant-voltage-drop (CVD) model.** A conducting diode is a 0.7 V source (the "+" at the anode); a non-conducting diode is an open circuit. It is the workhorse for hand analysis. Assumption: the current is somewhere between about 0.1 and 10 mA, so that the true drop lies within roughly 0.1 V of 0.7 V.
+3. **Exponential model.** The full diode equation with the circuit's equations, solved numerically.
+
+For the CVD model, use **assume and check**: guess which diodes conduct, replace each by its model, solve, and verify that every assumed-on diode has $i_D > 0$ and every assumed-off diode has $v_D < 0.7\ \text{V}$. If a check fails, change the guess and repeat.
+
+### Solving the exponential model by Newton iteration
+
+A series circuit with source $V_S$, resistor $R$ and a diode satisfies KVL, $V_S = Ri_D + v_D$. Substituting the diode equation gives one equation in $v_D$ that has no closed-form solution. Define
+$$f(v) = \frac{V_S - v}{R} - I_S\left(e^{v/(nV_T)} - 1\right),$$
+the resistor current minus the diode current. The solution is where $f(v) = 0$. **Newton's method** replaces $f$ by its tangent line at the current guess $v_k$ and moves to where the tangent crosses zero:
+$$v_{k+1} = v_k - \frac{f(v_k)}{f'(v_k)}, \qquad f'(v) = -\frac{1}{R} - \frac{I_S}{nV_T}e^{v/(nV_T)}.$$
+Because $f$ decreases steadily and has exactly one zero, a start near 0.6 V converges in a handful of steps. The exponential can send an early step far away, so the code below limits each step to 0.1 V.
+
+```python
+import math
+
+
+def solve_diode(vs, r, i_s, n=1.0, vt=0.02585):
+    """Diode voltage (V) and current (A) for source vs through r to a diode."""
+    v = 0.6
+    for _ in range(200):
+        e = math.exp(v / (n * vt))
+        f = (vs - v) / r - i_s * (e - 1)
+        df = -1 / r - i_s * e / (n * vt)
+        dv = -f / df
+        dv = max(-0.1, min(0.1, dv))     # limit the step: exp grows fast
+        v += dv
+        if abs(dv) < 1e-12:
+            break
+    return v, (vs - v) / r
+
+
+print(solve_diode(5.0, 1000.0, 1e-14))
+```
+
+After the loop, always check the answer by substituting it back into both equations.
+
+### Small-signal resistance
+
+Around a DC operating point $I_D$ a small change in voltage produces a proportional change in current. The slope of the diode curve gives the **dynamic resistance**
+$$r_d = \frac{nV_T}{I_D}.$$
+At $I_D = 1\ \text{mA}$ and $n = 1$, $r_d = 25.85\ \Omega$. Use it only for signals much smaller than $nV_T$ in peak voltage (a few millivolts). Lower currents mean larger $r_d$. The same slope idea returns in lesson 5 for the transistor.
+
+@example
+title: Newton iteration for a series diode circuit
+problem: A 5 V source drives a $2.2\ \text{k}\Omega$ resistor in series with a silicon diode with $I_S = 2\times10^{-15}\ \text{A}$ and $n = 1$ (use $V_T = 25.85\ \text{mV}$). Find the diode voltage and current by Newton's method starting from $v_0 = 0.7\ \text{V}$, and compare with the CVD model.
+step: Write $f(v) = (5 - v)/2200 - 2\times10^{-15}(e^{v/0.02585} - 1)$ and $f'(v) = -1/2200 - (2\times10^{-15}/0.02585)e^{v/0.02585}$.
+step: Iteration 1 from $v_0 = 0.7$: $f \approx +8.03\times10^{-4}\ \text{A}$ and $f' \approx -4.50\times10^{-2}\ \text{S}$, so $v_1 = 0.7 - (8.03\times10^{-4})/(-4.50\times10^{-2}) \approx 0.7178\ \text{V}$.
+step: Continuing: $v_2 \approx 0.71391\ \text{V}$, $v_3 \approx 0.713588\ \text{V}$, $v_4 \approx 0.7135858\ \text{V}$. The change between steps shrinks roughly quadratically, which is Newton's signature.
+step: Current: $I_D = (5 - 0.71359)/2200 \approx 1.948\ \text{mA}$.
+step: CVD model: $I_D = (5 - 0.7)/2200 = 1.955\ \text{mA}$, only 0.3 percent away. Check: $I_S(e^{0.71359/0.02585} - 1) = 1.948\ \text{mA}$, equal to the resistor current.
+answer: $V_D \approx 0.7136\ \text{V}$ and $I_D \approx 1.948\ \text{mA}$; the CVD model gives $1.955\ \text{mA}$.
+
+@example
+title: Assume and check with two diodes
+problem: Two sources feed a shared load through diodes. $V_1 = 12\ \text{V}$ is connected through $D_1$, and $V_2 = 5\ \text{V}$ through $D_2$; both cathodes join at node 2, which has a $1\ \text{k}\Omega$ resistor to ground. Use the CVD model (0.7 V) and find which diodes conduct, the voltage at node 2 and the current in each source.
+step: Netlist:
+```text
+V1 1 0 12 V (+ at node 1)
+V2 3 0 5 V (+ at node 3)
+D1 1 2 silicon diode (anode node 1, cathode node 2), CVD 0.7 V
+D2 3 2 silicon diode (anode node 3, cathode node 2), CVD 0.7 V
+R1 2 0 1 kΩ
+```
+step: Assume both conduct. Then node 2 would be $12 - 0.7 = 11.3\ \text{V}$ through $D_1$ and $5 - 0.7 = 4.3\ \text{V}$ through $D_2$. Node 2 cannot have two voltages, so this guess is wrong.
+step: Assume only $D_1$ conducts. Then $V_2 = 12 - 0.7 = 11.3\ \text{V}$ at node 2 and $i_{D1} = 11.3/1000 = 11.3\ \text{mA}$.
+step: Check $D_2$: its anode is at 5 V and its cathode at 11.3 V, so $v_{D2} = -6.3\ \text{V} < 0.7\ \text{V}$ and it is off. Check $D_1$: $i_{D1} = 11.3\ \text{mA} > 0$ and lies in the range where the CVD model is reasonable.
+answer: Only $D_1$ conducts; node 2 is at 11.3 V; $V_1$ supplies 11.3 mA and $V_2$ supplies none.
+
+@mistakes
+- Using the CVD model outside its range, such as treating a diode carrying a few microamperes as a 0.7 V source, or ignoring that the drop is near 0.8 V at several tens of milliamperes.
+- Forgetting the check step: an assumed-on diode must carry positive current, and an assumed-off diode must have less than 0.7 V across it.
+- Using $r_d = V_T/I_D$ at a point whose current is the large-signal current, or applying $r_d$ to a signal as large as 100 mV, where the exponential is far from linear.
+- Starting Newton's method from a point far above 0.8 V without limiting the step: the exponential makes the first step enormous and the iteration can overflow.
+
+@practice num
+prompt: A silicon diode has $I_S = 1\times10^{-14}\ \text{A}$ and $n = 1$. Using $V_T = 25.85\ \text{mV}$, find its current in milliamperes when the forward voltage is 0.65 V. Give two decimal places.
+answer: 0.83
+unit: mA
+tol: 0.01
+check: 1e3 * 1e-14 * (exp(0.65 / 0.02585) - 1)
+hint: Use $i_D = I_S(e^{v_D/(nV_T)} - 1)$.
+hint: $v_D/V_T = 0.65/0.02585 \approx 25.15$.
+solution: $e^{25.15} \approx 8.32\times10^{10}$, so $i_D \approx (10^{-14})(8.32\times10^{10}) = 0.832\ \text{mA}$.
+
+@practice num
+prompt: A diode has an emission coefficient $n = 1.5$. By how many millivolts must its forward voltage rise for its current to increase tenfold? Use $V_T = 25.85\ \text{mV}$ and give one decimal place.
+answer: 89.3
+unit: mV
+tol: 0.1
+check: 1.5 * 25.85 * log(10)
+hint: The current is proportional to $e^{v_D/(nV_T)}$, so a ratio of 10 needs $\Delta v_D = nV_T\ln 10$.
+solution: $\Delta v_D = (1.5)(25.85\ \text{mV})(2.3026) \approx 89.3\ \text{mV}$ per decade of current.
+
+@practice num
+prompt: A 12 V source drives a $680\ \Omega$ resistor in series with two identical silicon diodes in series, both forward biased. Using the constant-voltage-drop model with 0.7 V per diode, find the current in milliamperes to one decimal place.
+answer: 15.6
+unit: mA
+tol: 0.1
+check: 1e3 * (12 - 2 * 0.7) / 680
+hint: Two conducting diodes each drop 0.7 V and their drops add in series.
+solution: KVL gives $12 = 680\,I + 2(0.7)$, so $I = 10.6/680 = 15.6\ \text{mA}$. This is within the range where the CVD model is a fair approximation.
+
+@practice mc
+prompt: A silicon diode carries a constant 1 mA while its temperature rises from 300 K to 330 K. What happens to its forward voltage?
+choice*: It falls by roughly 60 mV, about 2 mV per kelvin.
+choice: It rises by roughly 60 mV, about 2 mV per kelvin.
+choice: It does not change, because the current is constant.
+choice: It falls by about 2 V, because $I_S$ doubles every few kelvin.
+hint: The current is fixed, so $v_D = nV_T\ln(I/I_S)$ changes only through $V_T$ and $I_S$.
+solution: $I_S$ grows rapidly with temperature, so the logarithm $\ln(I/I_S)$ becomes smaller, and this effect outweighs the rise of $V_T$. The net result is a fall of about 2 mV per kelvin, so about 60 mV over 30 K. A change of volts is far too large, and a constant current does not make the voltage constant.
+
+@practice code
+prompt: A source `vs` volts feeds a resistor `r1` ohms to a node. From that node a diode (saturation current `i_s` amperes, emission coefficient `n`, $V_T = 0.02585\ \text{V}$) and a resistor `r2` ohms both connect to ground; the diode's anode is at the node. Write `node_solution(vs, r1, r2, i_s, n)` that uses Newton's method on the KCL equation at the node, with each step limited to 0.1 V, and returns the tuple `(v_node, i_diode)` in volts and amperes. For example `node_solution(5, 1000, 10000, 1e-14, 1.0)` returns about `(0.6921, 0.004239)`.
+starter:
+```python
+import math
+
+
+def node_solution(vs, r1, r2, i_s, n):
+    pass
+```
+tests:
+```python
+import math
+
+for args in [(5, 1000, 10000, 1e-14, 1.0), (9, 2200, 4700, 5e-15, 1.0),
+             (1.0, 1000, 1000, 1e-14, 1.0), (12, 470, 100, 2e-15, 1.8),
+             (-3, 1000, 1000, 1e-14, 1.0)]:
+    vs, r1, r2, i_s, n = args
+    v, i = node_solution(*args)
+    resid = (vs - v) / r1 - v / r2 - i
+    assert abs(resid) < 1e-9 * max(1.0, abs(vs) / r1)
+    assert abs(i - i_s * (math.exp(v / (n * 0.02585)) - 1)) < 1e-9
+v, i = node_solution(5, 1000, 10000, 1e-14, 1.0)
+assert abs(v - 0.692074) < 1e-4 and abs(i - 0.0042387) < 1e-6
+v, i = node_solution(12, 470, 100, 2e-15, 1.8)
+assert abs(v - 1.356097) < 1e-4
+v, i = node_solution(-3, 1000, 1000, 1e-14, 1.0)
+assert abs(v + 1.5) < 1e-6 and abs(i) < 1e-12
+```
+model:
+```python
+import math
+
+
+def node_solution(vs, r1, r2, i_s, n):
+    """Node voltage and diode current of a source, R1, and a diode || R2."""
+    vt = 0.02585
+    v = 0.6
+    for _ in range(300):
+        e = math.exp(v / (n * vt))
+        f = (vs - v) / r1 - v / r2 - i_s * (e - 1)     # KCL residual
+        df = -1 / r1 - 1 / r2 - i_s * e / (n * vt)
+        dv = max(-0.1, min(0.1, -f / df))
+        v += dv
+        if abs(dv) < 1e-13:
+            break
+    return v, i_s * (math.exp(v / (n * vt)) - 1)
+```
+hint: Write KCL at the node: current in through $R_1$ equals the current down through $R_2$ plus the diode current.
+hint: In the Newton update, the derivative of the residual includes $-1/r_1 - 1/r_2$ as well as the diode's slope.
+solution: The residual is $f(v) = (V_S - v)/R_1 - v/R_2 - I_S(e^{v/(nV_T)} - 1)$ and its derivative is $-1/R_1 - 1/R_2 - (I_S/nV_T)e^{v/(nV_T)}$. Iterate $v \leftarrow v - f/f'$ with each step clamped to $\pm0.1\ \text{V}$. The tests check the KCL residual itself, a reverse-biased case (negative source, where the diode carries only $-I_S$), and a case with $n = 1.8$ that a wrong $nV_T$ would miss.
+
+@quiz num
+prompt: A silicon diode with $n = 1.2$ is biased at a DC current of 0.5 mA. Using $V_T = 25.85\ \text{mV}$, find its small-signal (dynamic) resistance in ohms, to one decimal place.
+answer: 62.0
+unit: Ω
+tol: 0.1
+check: 1.2 * 0.02585 / 0.5e-3
+hint: The dynamic resistance is $r_d = nV_T/I_D$.
+solution: $r_d = (1.2)(0.02585)/(0.5\times10^{-3}) \approx 62.0\ \Omega$.
+
+@quiz ms
+prompt: Which statements about the constant-voltage-drop (CVD) diode model are true? Select all that apply.
+choice*: It replaces a conducting diode with a 0.7 V source and a non-conducting diode with an open circuit.
+choice*: A circuit solved with it must be checked: assumed-on diodes need positive current, assumed-off diodes need less than 0.7 V across them.
+choice*: It is most accurate when the diode current is between about 0.1 mA and 10 mA.
+choice: It predicts that the forward voltage rises by 60 mV for each tenfold increase in current.
+choice: It predicts the small-signal resistance $r_d = V_T/I_D$.
+hint: The CVD model keeps the voltage constant regardless of current.
+solution: The CVD model is the three first statements. It holds the drop at 0.7 V for every current, so it cannot predict the 60 mV-per-decade change or any dynamic resistance; those come from the exponential model.
+
+@quiz self
+prompt: Derive the small-signal resistance of a forward-biased diode from the diode equation. State the approximation that lets you drop the $-1$, and say how small the signal voltage must be for the linear model to hold.
+hint: The small-signal conductance is $dI/dV$ at the bias point.
+hint: Expand $e^{x}$ with $x = v_d/(nV_T)$; keep the first-order term.
+solution: Take $i_D = I_S(e^{v_D/(nV_T)} - 1)$ and write $v_D = V_D + v_d$. For forward bias well above $nV_T$ the $-1$ is negligible, so $i_D \approx I_S e^{V_D/(nV_T)}e^{v_d/(nV_T)} = I_D e^{v_d/(nV_T)}$, where $I_D = I_S e^{V_D/(nV_T)}$. Using $e^x \approx 1 + x$ for $|x| \ll 1$ gives $i_D \approx I_D + (I_D/nV_T)v_d$, so $i_d = v_d/r_d$ with $r_d = nV_T/I_D$, which equals $(di_D/dv_D)^{-1}$ at the bias point. The linearization holds when $|v_d| \ll nV_T$, that is, a few millivolts of peak signal: at $n = 1$ and 1 mV the first neglected term is already about 2 percent of the linear term.
+rubric: Differentiates (or linearizes) the diode equation at the bias point and states that $dI_D/dV_D = I_D/(nV_T)$ when the $-1$ is dropped.
+rubric: States the forward-bias approximation $v_D \gg nV_T$ that removes the $-1$.
+rubric: Gives $r_d = nV_T/I_D$ and a small-signal limit of a few millivolts.

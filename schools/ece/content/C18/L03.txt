@@ -1,0 +1,209 @@
+@lesson
+title: Diode circuits: rectifiers, Zener regulators and clippers
+summary: Design a full-wave rectifier with a filter capacitor and a Zener regulator that holds its output across stated line and load limits.
+objective: Find the peak output and ripple of half-wave and full-wave rectifiers with a filter capacitor, using the constant-voltage-drop model.
+objective: Choose a filter capacitor from a ripple specification and a standard series.
+objective: Design a Zener shunt regulator by choosing a series resistor that works at the worst-case line and load.
+objective: Predict the output of a biased diode clipper.
+reading: Semiconductor Devices: Theory and Application by James M. Fiore, the chapters on diode applications: power supplies, Zener regulation and clipping circuits.
+@article
+Most electronics run on direct current, but power arrives as alternating current. A low-voltage supply for a sensor board has three jobs: convert the AC from a transformer to a one-polarity voltage (**rectify**), smooth it (**filter**), and hold it constant when the input or load changes (**regulate**). Diodes do the first and, with a Zener diode, the third. This lesson is analysis only: the transformers and rectifiers here run from the utility line in practice, and any hands-on supply work in this course stays at 12 V or less from batteries or a listed DC adapter.
+
+### Rectifiers
+
+Take a transformer secondary with RMS voltage $V_{\text{rms}}$. Its peak is $V_p = \sqrt2\,V_{\text{rms}}$ (all sinusoidal voltages in this lesson are given as RMS unless called peak). We use the constant-voltage-drop model, 0.7 V per conducting diode.
+
+A **half-wave rectifier** has one diode and passes only the positive half cycles, so its peak output is $V_p - 0.7\ \text{V}$. A **bridge full-wave rectifier** uses four diodes; on each half cycle two conduct in series, so the peak output is
+$$V_{\text{peak}} = V_p - 2(0.7\ \text{V}) = \sqrt2\,V_{\text{rms}} - 1.4\ \text{V}.$$
+Its output pulses at twice the input frequency $f$.
+
+```text
+V1 1 2 sinusoid, 12 V RMS, 60 Hz (transformer secondary, floating)
+D1 1 3 anode at node 1, cathode at node 3
+D2 2 3 anode at node 2, cathode at node 3
+D3 0 1 anode at node 0, cathode at node 1
+D4 0 2 anode at node 0, cathode at node 2
+C1 3 0 filter capacitor, + at node 3
+I1 3 0 load: constant current drawn from node 3 to node 0
+```
+
+When node 1 is positive relative to node 2, current runs through D1, the load and D4; on the other half cycle through D2, the load and D3.
+
+### The filter capacitor and ripple
+
+Add a capacitor across the load. It charges to the peak while the diodes conduct, then supplies the load alone while the rectified waveform falls. Assume a constant load current $I_L$ and that the capacitor discharges for almost the whole period between peaks. For a full-wave rectifier that period is $1/(2f)$, and the capacitor loses charge $I_L/(2f)$, so the **peak-to-peak ripple** is
+$$V_r \approx \frac{I_L}{2fC}.$$
+The output swings between $V_{\text{peak}}$ and $V_{\text{peak}} - V_r$, and the average output is about $V_{\text{peak}} - V_r/2$. A half-wave rectifier has $V_r \approx I_L/(fC)$, twice as large. The formula is conservative: the capacitor really discharges for slightly less than a full period, so the true ripple is a little smaller. Check the assumption that $V_r$ is small compared with $V_{\text{peak}}$; if it is not, the result is only a rough estimate.
+
+The diodes then conduct only briefly near each peak and carry large pulses, several times the average load current. A design also needs diodes rated for that surge current, and a capacitor rated for more than the peak voltage.
+
+```python
+import math
+
+
+def ripple_sim(vrms, f, c, i_load, drop=1.4, steps=400, cycles=10):
+    """Time-step a full-wave rectifier with constant-current load.
+
+    Returns (highest, lowest) output voltage over the last two cycles.
+    """
+    vp = vrms * math.sqrt(2)
+    dt = 1 / (f * steps)
+    vc = 0.0
+    lo = hi = None
+    for k in range(steps * cycles):
+        t = k * dt
+        v_rect = abs(vp * math.sin(2 * math.pi * f * t)) - drop
+        vc -= i_load * dt / c            # the load drains the capacitor
+        if v_rect > vc:
+            vc = v_rect                  # the diodes recharge it
+        if k >= steps * (cycles - 2):
+            hi = vc if hi is None else max(hi, vc)
+            lo = vc if lo is None else min(lo, vc)
+    return hi, lo
+```
+
+### Zener regulators
+
+A **Zener diode** is designed to operate in reverse breakdown, where its voltage stays near its rated value $V_Z$ over a wide current range. Our model: when the reverse current $I_Z$ exceeds a small minimum $I_{Z,\min}$ (the knee current), the Zener is an ideal voltage source $V_Z$ (its dynamic resistance $r_z$ is taken as zero), and its power is $V_Z I_Z \le P_Z$, the rated power. Below $I_{Z,\min}$ regulation is lost.
+
+In a **shunt regulator** an unregulated input $V_{\text{in}}$ feeds the Zener through a series resistor $R_s$, and the load $I_L$ is connected across the Zener. KCL gives $I_Z = (V_{\text{in}} - V_Z)/R_s - I_L$. The worst cases:
+
+- The Zener has the least current when $V_{\text{in}}$ is lowest and $I_L$ highest. It must still carry $I_{Z,\min}$, giving $R_{s,\max} = \dfrac{V_{\text{in,min}} - V_Z}{I_{Z,\min} + I_{L,\max}}$.
+- The Zener has the most current when $V_{\text{in}}$ is highest and $I_L$ lowest. It must not exceed $I_{Z,\max} = P_Z/V_Z$, giving $R_{s,\min} = \dfrac{V_{\text{in,max}} - V_Z}{I_{Z,\max} + I_{L,\min}}$.
+
+A solution exists only if $R_{s,\min} \le R_{s,\max}$. Choose a standard value between them, then recheck both extremes and compute the power in $R_s$.
+
+### Clippers
+
+A **clipper** limits a signal. Take a source driving a resistor into node 2, a diode from node 2 to a battery. With the CVD model the diode conducts when node 2 rises 0.7 V above the battery's voltage, and then holds node 2 there.
+
+```text
+V1 1 0 sinusoid, 8 V peak, 1 kHz (+ at node 1)
+R1 1 2 1 kΩ
+D1 2 3 anode at node 2, cathode at node 3
+V2 3 0 3 V (+ at node 3)
+```
+
+The output at node 2 follows $v_1$ until it reaches $3.7\ \text{V}$ and then stays at 3.7 V: the diode clips the positive peaks to $V_2 + 0.7\ \text{V}$. On negative half cycles $D_1$ is reverse biased and node 2 follows $v_1$ with no load connected. Reversing the diode and the battery polarity clips the negative peaks instead.
+
+@example
+title: A full-wave supply and its filter capacitor
+problem: A bridge rectifier is fed by a 12 V RMS, 60 Hz secondary (the netlist above) and the load draws a constant 150 mA. Find the peak output, the capacitor for 1 V of ripple, the nearest larger E6 standard value, and the ripple with that value. Compare with a time-stepped simulation.
+step: Peak output: $V_{\text{peak}} = 12\sqrt2 - 1.4 = 15.57\ \text{V}$.
+step: Capacitor: $C = \dfrac{I_L}{2fV_r} = \dfrac{0.150}{2(60)(1)} = 1250\ \mu\text{F}$. The E6 series (1.0, 1.5, 2.2, 3.3, 4.7, 6.8 times a power of ten) offers 1000 and 1500 µF; choose 1500 µF, because 1000 µF would exceed 1 V.
+step: Ripple with 1500 µF: $V_r = \dfrac{0.150}{2(60)(1500\times10^{-6})} = 0.833\ \text{V}$. The output swings from 15.57 V down to about 14.74 V, with an average near 15.15 V.
+step: Check: stepping the circuit in time (the code above, with 400 steps per cycle) gives a maximum of 15.57 V and a minimum of 14.82 V, so a ripple of 0.75 V. The formula is about 11 percent high, as expected for a conservative estimate.
+step: A real electrolytic capacitor has a wide tolerance, so the voltage rating (for example 25 V, an illustrative choice) must exceed 15.57 V with margin.
+answer: $V_{\text{peak}} \approx 15.6\ \text{V}$; $C = 1250\ \mu\text{F}$ needed, so use 1500 µF, giving an estimated ripple of 0.83 V (0.75 V in simulation).
+
+@example
+title: Zener regulator design with line and load limits
+problem: Design a 5.1 V Zener shunt regulator. The input varies from 9 V to 12 V; the load current from 0 to 20 mA. The Zener is rated 500 mW and needs at least 2 mA to regulate. Choose $R_s$ from the E12 series (10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82 times a power of ten) and check the design.
+step: Model: ideal Zener at 5.1 V when $I_Z \ge 2\ \text{mA}$. The maximum Zener current is $I_{Z,\max} = 0.5/5.1 = 98.0\ \text{mA}$.
+step: Upper limit: $R_{s,\max} = \dfrac{9 - 5.1}{0.002 + 0.020} = 177\ \Omega$.
+step: Lower limit: $R_{s,\min} = \dfrac{12 - 5.1}{0.098 + 0} = 70.4\ \Omega$. Since $70.4 < 177$, a design exists.
+step: Choose 120 Ω (E12), between the limits. Check at $V_{\text{in}} = 9\ \text{V}$, $I_L = 20\ \text{mA}$: $I_Z = 3.9/120 - 0.020 = 12.5\ \text{mA} \ge 2\ \text{mA}$. At 12 V with no load: $I_Z = 6.9/120 = 57.5\ \text{mA} < 98\ \text{mA}$.
+step: Power: the resistor dissipates up to $6.9^2/120 = 0.397\ \text{W}$, so use a 1 W part (a half-watt part is too close to its limit); the Zener dissipates at most $5.1 \times 0.0575 = 0.293\ \text{W}$.
+answer: $R_s = 120\ \Omega$ (limits 70.4 Ω to 177 Ω); the Zener current stays between 12.5 mA and 57.5 mA and the output holds at 5.1 V under the ideal-Zener model.
+
+@mistakes
+- Using $f$ of the line instead of $2f$ in $V_r = I_L/(2fC)$ for a full-wave rectifier; with $f$ alone the ripple is doubled (that is the half-wave formula).
+- Using only one diode drop (0.7 V) for a bridge, in which two diodes conduct at any time, or confusing RMS with peak: $V_p = \sqrt2 V_{\text{rms}}$.
+- Designing the Zener's series resistor at the nominal input only; the limits come from the lowest input with the highest load, and the highest input with the lightest load.
+- Forgetting the resistor's own power rating: $R_s$ dissipates $(V_{\text{in,max}} - V_Z)^2/R_s$.
+
+@practice num
+prompt: A full-wave rectifier's filter capacitor is $2200\ \mu\text{F}$. It supplies a constant 80 mA from a 50 Hz source. Using $V_r = I_L/(2fC)$, find the peak-to-peak ripple in volts to three decimal places.
+answer: 0.364
+unit: V
+tol: 0.001
+check: 0.08 / (2 * 50 * 2200e-6)
+hint: The ripple frequency of a full-wave rectifier is twice the input frequency.
+solution: $V_r = \dfrac{0.080}{2(50)(2200\times10^{-6})} = \dfrac{0.080}{0.22} \approx 0.364\ \text{V}$.
+
+@practice num
+prompt: A bridge rectifier uses silicon diodes (0.7 V constant-voltage-drop model) and is driven by a transformer secondary of 18 V RMS. Find the peak output voltage before filtering in volts, to two decimal places.
+answer: 24.06
+unit: V
+tol: 0.01
+check: 18 * sqrt(2) - 1.4
+hint: Convert RMS to peak first, then subtract the drop across the two conducting diodes.
+solution: $V_p = 18\sqrt2 = 25.46\ \text{V}$ and two diodes conduct at once, so $V_{\text{peak}} = 25.46 - 1.4 = 24.06\ \text{V}$.
+
+@practice num
+prompt: A Zener shunt regulator uses $V_Z = 9.1\ \text{V}$. The input varies from 14 V to 18 V, and the load current from 5 mA to 40 mA. The Zener needs at least 3 mA to regulate. Find the largest series resistance, in ohms, that keeps the Zener regulating. Give one decimal place.
+answer: 114.0
+unit: Ω
+tol: 0.5
+check: (14 - 9.1) / (0.003 + 0.040)
+hint: The Zener has the least current at the lowest input and the highest load current.
+solution: $R_{s,\max} = \dfrac{V_{\text{in,min}} - V_Z}{I_{Z,\min} + I_{L,\max}} = \dfrac{4.9}{0.043} \approx 114.0\ \Omega$.
+
+@practice mc
+prompt: A half-wave rectifier and a full-wave rectifier are built with the same input frequency, the same filter capacitor and the same constant load current. How do their peak-to-peak ripples compare?
+choice*: The half-wave ripple is twice the full-wave ripple.
+choice: The half-wave ripple is half the full-wave ripple.
+choice: They are equal, because the capacitor and load are the same.
+choice: The half-wave ripple is four times the full-wave ripple.
+hint: Compare the time between recharging pulses in the two cases.
+solution: A half-wave rectifier recharges the capacitor once per input cycle, so the capacitor discharges for about $1/f$, and $V_r \approx I_L/(fC)$. A full-wave rectifier recharges twice per cycle: $V_r \approx I_L/(2fC)$. The half-wave ripple is therefore twice as large.
+
+@practice code
+prompt: Write `zener_limits(vin_min, vin_max, vz, il_min, il_max, iz_min, p_z)` for a Zener shunt regulator with an ideal Zener (volts, amperes and watts; the maximum Zener current is `p_z / vz`). Return the tuple `(r_min, r_max, ok)`, where `r_min` and `r_max` are the smallest and largest series resistances (ohms) that keep the Zener within its current limits at the worst-case line and load, and `ok` is `True` when `r_min <= r_max`. For example `zener_limits(9, 12, 5.1, 0, 0.02, 0.002, 0.5)` returns about `(70.38, 177.27, True)`.
+starter:
+```python
+def zener_limits(vin_min, vin_max, vz, il_min, il_max, iz_min, p_z):
+    pass
+```
+tests:
+```python
+r_min, r_max, ok = zener_limits(14, 18, 9.1, 0.005, 0.04, 0.003, 1.0)
+assert abs(r_min - 77.4653) < 1e-3 and abs(r_max - 113.9535) < 1e-3 and ok
+r_min, r_max, ok = zener_limits(10, 15, 3.3, 0.01, 0.05, 0.005, 0.5)
+assert abs(r_min - 72.4390) < 1e-3 and abs(r_max - 121.8182) < 1e-3 and ok
+r_min, r_max, ok = zener_limits(6, 20, 5.1, 0, 0.1, 0.002, 0.5)
+assert abs(r_min - 151.98) < 1e-2 and abs(r_max - 8.8235) < 1e-3
+assert ok is False
+```
+model:
+```python
+def zener_limits(vin_min, vin_max, vz, il_min, il_max, iz_min, p_z):
+    """Series-resistor limits (ohms) of a Zener shunt regulator."""
+    iz_max = p_z / vz
+    r_max = (vin_min - vz) / (iz_min + il_max)    # low line, heavy load
+    r_min = (vin_max - vz) / (iz_max + il_min)    # high line, light load
+    return r_min, r_max, r_min <= r_max
+```
+hint: The lowest Zener current occurs at the lowest input voltage and the largest load current; the highest at the highest input and the smallest load.
+hint: Each limit is a voltage across $R_s$ divided by the total current through $R_s$ (Zener plus load).
+solution: At low line and heavy load the resistor current is $I_{Z,\min} + I_{L,\max}$, which sets the largest allowed $R_s$; at high line and light load it is $I_{Z,\max} + I_{L,\min}$, which sets the smallest. If the lower limit exceeds the upper, no resistor works. The third test is such a case: swapping the two limits, or using the same load current in both, fails it.
+
+@quiz num
+prompt: A sinusoidal source $v_1$ of 10 V peak drives a $2.2\ \text{k}\Omega$ resistor into node 2. A diode has its cathode at node 2 and its anode at node 3, and node 3 is held at $-4\ \text{V}$ relative to ground by a battery. Use the 0.7 V constant-voltage-drop model. Find the current in the diode, in milliamperes, when $v_1 = -10\ \text{V}$. Give two decimal places.
+answer: 2.41
+unit: mA
+tol: 0.01
+check: 1e3 * (-4 - 0.7 + 10) / 2200
+hint: When the diode conducts, node 2 sits one diode drop below node 3.
+hint: The diode current equals the current through the resistor, from node 2 toward the source at $-10\ \text{V}$.
+solution: The diode conducts, so $v_2 = -4 - 0.7 = -4.7\ \text{V}$. The resistor carries $(v_2 - v_1)/R = (-4.7 + 10)/2200 = 2.41\ \text{mA}$ from node 2 toward the source, and the same current flows through the diode.
+
+@quiz ms
+prompt: A Zener shunt regulator is designed with an ideal-Zener model and a series resistor $R_s$. Which statements are true? Select all that apply.
+choice*: The Zener current is smallest when the input voltage is lowest and the load current is highest.
+choice*: Raising $R_s$ lowers the Zener current at every operating point, which risks falling below the minimum regulating current.
+choice*: The regulator needs $V_{\text{in}} > V_Z$ at the lowest input for regulation to be possible.
+choice: The Zener's power is largest when the load current is highest.
+choice: The output voltage rises in proportion to the input voltage in the regulating range.
+hint: The Zener takes whatever current the load does not take.
+solution: The Zener current is $(V_{\text{in}} - V_Z)/R_s - I_L$: a lower input or a higher load current reduces it, a larger $R_s$ reduces it, and regulation needs the input above $V_Z$. The Zener's power is largest when the load takes the least current, because the Zener then carries the most. In regulation the ideal output stays at $V_Z$, independent of the input.
+
+@quiz self
+prompt: Explain why the series resistor of a Zener shunt regulator must satisfy both an upper and a lower limit, which worst-case conditions set each limit, and what a designer does when the lower limit exceeds the upper.
+hint: Think about the Zener's minimum current for regulation and its maximum power.
+hint: Consider what can change in the design: the Zener, the input range, the load.
+solution: The Zener regulates only while its current is at least $I_{Z,\min}$, and it must not exceed $I_{Z,\max} = P_Z/V_Z$. The resistor carries the Zener and load currents, $(V_{\text{in}} - V_Z)/R_s = I_Z + I_L$. The smallest Zener current occurs at the lowest input and the highest load, where a resistance that is too large starves it: $R_{s,\max} = (V_{\text{in,min}} - V_Z)/(I_{Z,\min} + I_{L,\max})$. The largest Zener current occurs at the highest input and the lowest load, where a resistance that is too small overloads it: $R_{s,\min} = (V_{\text{in,max}} - V_Z)/(I_{Z,\max} + I_{L,\min})$. If $R_{s,\min} > R_{s,\max}$ the range of input and load is too wide for that Zener. Options include narrowing the input range with a better-filtered supply, choosing a Zener with a higher power rating, or following the Zener with a transistor (an emitter follower) or a regulator integrated circuit; the right choice depends on the requirements.
+rubric: Identifies the minimum Zener current (low line, heavy load) as the source of the upper limit on $R_s$.
+rubric: Identifies the maximum Zener power or current (high line, light load) as the source of the lower limit on $R_s$.
+rubric: Writes both limits as a voltage across $R_s$ divided by the total current through it.
+rubric: Describes at least one way to resolve an infeasible design and the trade-off involved.

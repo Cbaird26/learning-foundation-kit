@@ -1,0 +1,270 @@
+@lesson
+title: AC nodal and mesh analysis
+summary: Write and solve nodal and mesh equations for circuits with impedances and phasor sources, by hand and with a complex linear-equation solver in plain Python.
+objective: Write nodal equations in the form $\mathbf{Y}\mathbf{V} = \mathbf{I}$ for a circuit with R, L, C and current sources, and write mesh equations in the form $\mathbf{Z}\mathbf{I} = \mathbf{V}$.
+objective: Solve a two-unknown AC circuit by hand with complex arithmetic and check it with Kirchhoff's current law.
+objective: Build the admittance matrix from a netlist and solve it in Python with Gaussian elimination on complex numbers.
+reading: Fiore, AC Electrical Circuit Analysis: the material on nodal analysis and mesh analysis of AC circuits.
+
+@article
+A real circuit has more than one loop: the supply, a cable, a filter and a load. Series and parallel reduction stops working once elements connect in a bridge or a ladder with several sources. The two systematic methods you learned for resistive circuits, nodal and mesh analysis, carry over to sinusoidal steady state with one change: resistances become impedances and everything is complex. Phasors in this lesson are peak values, and $\omega$ is the same for every source.
+
+### Nodal analysis
+
+Choose a ground node 0 and write Kirchhoff's current law (KCL) at every other node, using admittances $\mathbf{Y} = 1/\mathbf{Z}$. For $n$ unknown node voltages the equations collect into
+$$\mathbf{Y}\mathbf{V} = \mathbf{I}_s,$$
+where $\mathbf{I}_s$ holds the source currents entering each node. The matrix $\mathbf{Y}$ has simple rules:
+
+- The diagonal entry $Y_{kk}$ is the sum of the admittances of all elements connected to node $k$.
+- The off-diagonal entry $Y_{jk}$ ($j \ne k$) is the negative of the sum of the admittances connected directly between nodes $j$ and $k$.
+- An independent current source adds its phasor to the right-hand side at the node it feeds, and subtracts it from the node it leaves.
+
+An inductor of inductance $L$ contributes $1/(j\omega L)$, a capacitor $j\omega C$, and a resistor $1/R$. A voltage source from a node to ground fixes that node's voltage, so you drop that unknown; a source between two nodes needs a **supernode** (one KCL for the pair plus the constraint). Take this circuit, driven at $\omega = 1000\ \text{rad/s}$:
+
+```text
+V1  1  0  20 V peak, 0 degrees  (+ at node 1)
+R1  1  2  10 Ω
+C1  2  0  100 µF
+L1  2  3  10 mH
+R2  3  0  5 Ω
+I1  0  3  2 A peak, 0 degrees   (current flows from node 0 to node 3 through the source)
+```
+
+At $\omega = 1000\ \text{rad/s}$ the capacitor has $\mathbf{Z}_C = -j10\ \Omega$ and the inductor $\mathbf{Z}_L = j10\ \Omega$. Node 1 is held at $20\angle 0^\circ\ \text{V}$ by the source, so only $\mathbf{V}_2$ and $\mathbf{V}_3$ are unknown. KCL at node 2 (currents leaving) and at node 3 gives
+$$\frac{\mathbf{V}_2 - 20}{10} + \frac{\mathbf{V}_2}{-j10} + \frac{\mathbf{V}_2 - \mathbf{V}_3}{j10} = 0, \qquad \frac{\mathbf{V}_3 - \mathbf{V}_2}{j10} + \frac{\mathbf{V}_3}{5} = 2.$$
+Because $1/(-j10) = j0.1$ and $1/(j10) = -j0.1$, the capacitor and inductor admittances at node 2 cancel in the diagonal, and the system is
+$$\begin{bmatrix} 0.1 & j0.1 \\ j0.1 & 0.2 - j0.1 \end{bmatrix}\begin{bmatrix}\mathbf{V}_2\\ \mathbf{V}_3\end{bmatrix} = \begin{bmatrix}2\\2\end{bmatrix}.$$
+Solving gives $\mathbf{V}_2 = 16 - j8 = 17.89\angle{-26.57^\circ}\ \text{V}$ and $\mathbf{V}_3 = 8 - j4 = 8.944\angle{-26.57^\circ}\ \text{V}$. Check: at node 3, $(\mathbf{V}_3 - \mathbf{V}_2)/(j10) = (-8 + j4)/(j10) = 0.4 + j0.8$ and $\mathbf{V}_3/5 = 1.6 - j0.8$; they sum to $2$, the source current.
+
+### Mesh analysis
+
+Mesh analysis writes Kirchhoff's voltage law (KVL) around each independent loop of a planar circuit, with a clockwise mesh current in each. For $m$ meshes,
+$$\mathbf{Z}\mathbf{I} = \mathbf{V}_s.$$
+The diagonal entry $Z_{kk}$ is the total impedance in mesh $k$. The off-diagonal entry $Z_{jk}$ is the negative of the impedance shared by meshes $j$ and $k$, when both currents circulate clockwise. The right-hand side holds the source voltages that drive each mesh current (positive if the source's $+$ terminal is where the mesh current leaves). Use nodal analysis when the circuit has few nodes or current sources, and mesh analysis when it has few loops or voltage sources.
+
+### Solving the equations in Python
+
+A complex linear system is solved the same way as a real one: Gaussian elimination with partial pivoting works unchanged with Python's `complex`. The browser has no NumPy, so write the solver yourself.
+
+```python
+def solve(a, b):
+    """Solve a x = b for lists of lists / lists of complex numbers."""
+    n = len(b)
+    m = [list(row) + [b[i]] for i, row in enumerate(a)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(m[r][col]))
+        m[col], m[piv] = m[piv], m[col]
+        for r in range(col + 1, n):
+            f = m[r][col] / m[col][col]
+            for c in range(col, n + 1):
+                m[r][c] -= f * m[col][c]
+    x = [0j] * n
+    for r in range(n - 1, -1, -1):
+        s = m[r][n]
+        for c in range(r + 1, n):
+            s -= m[r][c] * x[c]
+        x[r] = s / m[r][r]
+    return x
+
+
+y = [[0.1, 0.1j], [0.1j, 0.2 - 0.1j]]
+v2, v3 = solve(y, [2, 2])
+print(round(v2.real, 3), round(v2.imag, 3), round(v3.real, 3), round(v3.imag, 3))
+```
+
+This prints `16.0 -8.0 8.0 -4.0`. In MATLAB or NumPy the same solve is a single call (`numpy.linalg.solve`), and circuit simulators build the matrix automatically from the netlist, a process called modified nodal analysis. A solution that comes from a program should still pass a hand check, for example KCL at one node.
+
+@example
+title: Mesh analysis of a two-loop circuit
+problem: At $\omega = 400\ \text{rad/s}$ the circuit below is in sinusoidal steady state. Find the mesh currents (peak phasors) and the voltage across the capacitor.
+```text
+V1  1  0  30 V peak, 0 degrees  (+ at node 1)
+R1  1  2  20 Ω
+C1  2  0  125 µF
+R2  2  3  10 Ω
+L1  3  0  30 mH
+```
+step: Impedances at $\omega = 400$: $\mathbf{Z}_C = 1/(j\cdot400\cdot125\times10^{-6}) = -j20\ \Omega$ and $\mathbf{Z}_L = j(400)(0.030) = j12\ \Omega$.
+step: Take mesh current $\mathbf{I}_1$ clockwise through the source, $R_1$ and $C_1$, and $\mathbf{I}_2$ through $R_2$, $L_1$ and the shared capacitor $C_1$, both circulating so that they pass through $C_1$ in opposite directions. Mesh 1: $(20 - j20)\mathbf{I}_1 + j20\,\mathbf{I}_2 = 30$. Mesh 2: $j20\,\mathbf{I}_1 + (10 + j12 - j20)\mathbf{I}_2 = 0$.
+step: From mesh 2, $\mathbf{I}_2 = -j20\mathbf{I}_1/(10 - j8)$. Substituting into mesh 1 and solving gives $\mathbf{I}_1 = 0.6757 + j0.0074 = 0.676\angle 0.63^\circ\ \text{A}$ and $\mathbf{I}_2 = 0.6683 - j0.8168 = 1.055\angle{-50.7^\circ}\ \text{A}$.
+step: Mesh 1's current flows through the capacitor from node 2 to ground and mesh 2's current flows the other way, so the capacitor carries $\mathbf{I}_1 - \mathbf{I}_2$ from node 2 to ground and its voltage is $\mathbf{V}_C = (-j20)(\mathbf{I}_1 - \mathbf{I}_2) = 16.49\angle{-0.52^\circ}\ \text{V}$.
+step: Check with KVL on mesh 1: $20\mathbf{I}_1 + \mathbf{V}_C = 13.51 + j0.15 + 16.49 - j0.15 = 30\ \text{V}$, equal to the source.
+answer: $\mathbf{I}_1 \approx 0.676\angle 0.63^\circ\ \text{A}$, $\mathbf{I}_2 \approx 1.055\angle{-50.7^\circ}\ \text{A}$ and $\mathbf{V}_C \approx 16.5\angle{-0.52^\circ}\ \text{V}$ (all peak).
+
+@example
+title: Nodal analysis with a current source
+problem: At $\omega = 1000\ \text{rad/s}$, find the node voltages (peak phasors) of this circuit.
+```text
+I1  0  1  0.5 A peak, 0 degrees  (current flows from node 0 to node 1 through the source)
+R1  1  0  40 Ω
+L1  1  2  40 mH
+C1  2  0  20 µF
+R2  2  0  25 Ω
+```
+step: Admittances: $1/R_1 = 0.025$, $1/(j\omega L) = 1/(j40) = -j0.025$, $j\omega C = j0.02$, $1/R_2 = 0.04$ (all in siemens).
+step: Node 1: $Y_{11} = 0.025 - j0.025$ and $Y_{12} = -(-j0.025) = j0.025$. Node 2: $Y_{22} = -j0.025 + j0.02 + 0.04 = 0.04 - j0.005$.
+step: The system is $\begin{bmatrix}0.025 - j0.025 & j0.025\\ j0.025 & 0.04 - j0.005\end{bmatrix}\begin{bmatrix}\mathbf{V}_1\\ \mathbf{V}_2\end{bmatrix} = \begin{bmatrix}0.5\\0\end{bmatrix}$.
+step: Solving gives $\mathbf{V}_1 = 9.333 + j5.333 = 10.75\angle 29.7^\circ\ \text{V}$ and $\mathbf{V}_2 = 4.000 - j5.333 = 6.667\angle{-53.1^\circ}\ \text{V}$.
+step: Check KCL at node 2: the current through the inductor is $(\mathbf{V}_1 - \mathbf{V}_2)/(j40) = (5.333 + j10.667)/(j40) = 0.2667 - j0.1333$ and the currents leaving through $C_1$ and $R_2$ are $j0.02\mathbf{V}_2 + 0.04\mathbf{V}_2 = (0.1067 + j0.08) + (0.16 - j0.2133)$, which sum to $0.2667 - j0.1333$.
+answer: $\mathbf{V}_1 \approx 10.75\angle 29.7^\circ\ \text{V}$ and $\mathbf{V}_2 \approx 6.67\angle{-53.1^\circ}\ \text{V}$ (peak).
+
+@mistakes
+- Putting the inductor's impedance $j\omega L$ into the admittance matrix: the matrix wants admittances, so an inductor contributes $1/(j\omega L)$.
+- Wrong signs in the off-diagonal entries: they are the negative of the admittance (or impedance) shared between the two nodes (or meshes).
+- Using different $\omega$ for different sources: phasor analysis requires one frequency; with several frequencies, solve each separately and add the time-domain results.
+- Treating a source phasor's angle as zero for every source: keep each source's own angle in the right-hand side.
+
+@practice num
+prompt: A current source of $3\ \text{mA}$ (peak, $0^\circ$) feeds a node that has a $2\ \text{k}\Omega$ resistor and a $0.5\ \mu\text{F}$ capacitor, both connected from the node to ground. At $\omega = 1000\ \text{rad/s}$, find the amplitude (peak) of the node voltage in volts, to three decimal places.
+answer: 4.243
+unit: V
+tol: 0.001
+check: abs(3e-3 / (1 / 2000 + 1j * 1000 * 0.5e-6))
+hint: One node, one equation: $\mathbf{Y}\mathbf{V} = \mathbf{I}$ with $\mathbf{Y} = 1/R + j\omega C$.
+hint: $\mathbf{Y} = 0.0005 + j0.0005\ \text{S}$, so $\mathbf{V} = 0.003/\mathbf{Y}$.
+solution: $\mathbf{Y} = 5\times10^{-4}(1 + j)\ \text{S}$, so $\mathbf{V} = 3\times10^{-3}/(5\times10^{-4}(1 + j)) = 6/(1 + j) = 3 - j3\ \text{V}$, of magnitude $3\sqrt2 \approx 4.243\ \text{V}$ and angle $-45^\circ$.
+
+@practice tuple
+prompt: A source $20\angle 30^\circ\ \text{V}$ (peak) at $\omega = 1000\ \text{rad/s}$ is connected from node 1 to ground, a $5\ \Omega$ resistor from node 1 to node 2, and a capacitor with $\mathbf{Z}_C = -j12\ \Omega$ from node 2 to ground. Nothing else touches node 2. Find $\mathbf{V}_2$ as `(magnitude in volts, angle in degrees)`, each to two decimal places.
+answer: (18.46, 7.38)
+tol: 0.01
+check: (abs(20 * (math.cos(math.radians(30)) + 1j * math.sin(math.radians(30))) * (-12j) / (5 - 12j)), math.degrees(math.atan2((20 * (math.cos(math.radians(30)) + 1j * math.sin(math.radians(30))) * (-12j) / (5 - 12j)).imag, (20 * (math.cos(math.radians(30)) + 1j * math.sin(math.radians(30))) * (-12j) / (5 - 12j)).real)))
+hint: With nothing else at node 2, the circuit is a voltage divider of impedances.
+hint: $\mathbf{V}_2 = \mathbf{V}_1\,\dfrac{-j12}{5 - j12}$; the angle of the fraction is $-90^\circ - (-67.38^\circ)$.
+solution: $\dfrac{-j12}{5 - j12} = \dfrac{12\angle{-90^\circ}}{13\angle{-67.38^\circ}} = 0.9231\angle{-22.62^\circ}$, so $\mathbf{V}_2 = 20(0.9231)\angle(30^\circ - 22.62^\circ) = 18.46\angle 7.38^\circ\ \text{V}$.
+
+@practice num
+prompt: Two meshes with clockwise currents $\mathbf{I}_1$ and $\mathbf{I}_2$ (peak phasors) share an inductor with $\mathbf{Z} = j3\ \Omega$. Mesh 1 also contains a $4\ \Omega$ resistor and a $10\angle 0^\circ\ \text{V}$ source that drives $\mathbf{I}_1$. Mesh 2 also contains a $6\ \Omega$ resistor and a capacitor with $\mathbf{Z} = -j8\ \Omega$, and no source. Find $\mathbf{I}_2$ in amperes in the form $a + bj$, each part to three decimal places.
+answer: -0.026+0.624j
+tol: 0.001
+check: lin([[4 + 3j, -3j], [-3j, 6 + 3j - 8j]], [10, 0])[1]
+hint: Mesh 1: $(4 + j3)\mathbf{I}_1 - j3\,\mathbf{I}_2 = 10$. Write mesh 2 the same way, with its own impedance on the diagonal.
+hint: Mesh 2: $-j3\,\mathbf{I}_1 + (6 + j3 - j8)\mathbf{I}_2 = 0$. Eliminate $\mathbf{I}_1$ with $\mathbf{I}_1 = (6 - j5)\mathbf{I}_2/(j3)$.
+solution: Substitute $\mathbf{I}_1 = \dfrac{6 - j5}{j3}\mathbf{I}_2$ into mesh 1: $\left[\dfrac{(4 + j3)(6 - j5)}{j3} - j3\right]\mathbf{I}_2 = 10$. The bracket equals $\dfrac{39 - j2}{j3} - j3 = \dfrac{39 - j2 + 9}{j3} = \dfrac{48 - j2}{j3}$, so $\mathbf{I}_2 = \dfrac{j30}{48 - j2} = -0.026 + 0.624j\ \text{A}$.
+
+@practice mc
+prompt: In mesh analysis, two meshes both carry clockwise mesh currents and share one branch of impedance $\mathbf{Z}_{12}$. How does $\mathbf{Z}_{12}$ enter the mesh impedance matrix?
+choice*: As $-\mathbf{Z}_{12}$ in the two off-diagonal entries linking the meshes, and as $+\mathbf{Z}_{12}$ in each of the two diagonal entries.
+choice: As $+\mathbf{Z}_{12}$ in the two off-diagonal entries and nowhere else.
+choice: As $-\mathbf{Z}_{12}$ in the diagonal entries only.
+choice: As $1/\mathbf{Z}_{12}$ in the off-diagonal entries, because mesh analysis uses admittances.
+hint: In the shared branch, the two clockwise currents flow in opposite directions.
+solution: The shared branch carries $\mathbf{I}_1 - \mathbf{I}_2$ in mesh 1's direction, so in mesh 1's KVL it contributes $\mathbf{Z}_{12}(\mathbf{I}_1 - \mathbf{I}_2)$: positive on the diagonal and negative on the off-diagonal. The same holds for mesh 2. Nodal analysis uses admittances; mesh analysis uses impedances.
+
+@practice code
+prompt: Write `node_voltages(elements, w, n)` that returns the node-voltage phasors (a list of complex numbers for nodes $1, \dots, n$; node 0 is ground) of a circuit at angular frequency `w` (rad/s). `elements` is a list of tuples `(kind, a, b, value)`: `'R'` (ohms), `'L'` (henries) and `'C'` (farads) between nodes `a` and `b`, and `'I'`, an independent current source with a complex peak phasor `value` (amperes) whose current flows from node `a` to node `b` through the source. Build the admittance matrix and right-hand side, then solve with the supplied `solve` helper. For example, `node_voltages([('I', 0, 1, 2), ('R', 1, 0, 5)], 1000, 1)` returns about `[10]`.
+starter:
+```python
+def solve(a, b):
+    """Helper (supplied): solve a x = b for complex lists."""
+    n = len(b)
+    m = [list(row) + [b[i]] for i, row in enumerate(a)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(m[r][col]))
+        m[col], m[piv] = m[piv], m[col]
+        for r in range(col + 1, n):
+            f = m[r][col] / m[col][col]
+            for c in range(col, n + 1):
+                m[r][c] -= f * m[col][c]
+    x = [0j] * n
+    for r in range(n - 1, -1, -1):
+        s = m[r][n]
+        for c in range(r + 1, n):
+            s -= m[r][c] * x[c]
+        x[r] = s / m[r][r]
+    return x
+
+
+def node_voltages(elements, w, n):
+    pass
+```
+tests:
+```python
+def close(got, want):
+    ok = len(got) == len(want)
+    return ok and all(abs(g - h) < 1e-9 for g, h in zip(got, want))
+
+assert close(node_voltages([('I', 0, 1, 2), ('R', 1, 0, 5)], 1000, 1), [10])
+assert close(node_voltages([('I', 0, 1, 1), ('C', 1, 0, 1e-6)], 1000, 1), [-1000j])
+assert close(node_voltages([('I', 1, 2, 3), ('R', 1, 0, 10), ('R', 2, 0, 10),
+                            ('C', 1, 2, 50e-6)], 2000, 2), [-6 + 12j, 6 - 12j])
+assert close(node_voltages([('I', 0, 1, 2), ('R', 1, 2, 5), ('L', 2, 0, 0.01),
+                            ('C', 1, 0, 200e-6)], 1000, 2), [5 - 15j, 10 - 10j])
+assert close(node_voltages([('I', 0, 2, 1), ('R', 1, 0, 8), ('R', 1, 2, 8)], 1000, 2), [8, 16])
+```
+model:
+```python
+def solve(a, b):
+    """Helper (supplied): solve a x = b for complex lists."""
+    n = len(b)
+    m = [list(row) + [b[i]] for i, row in enumerate(a)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(m[r][col]))
+        m[col], m[piv] = m[piv], m[col]
+        for r in range(col + 1, n):
+            f = m[r][col] / m[col][col]
+            for c in range(col, n + 1):
+                m[r][c] -= f * m[col][c]
+    x = [0j] * n
+    for r in range(n - 1, -1, -1):
+        s = m[r][n]
+        for c in range(r + 1, n):
+            s -= m[r][c] * x[c]
+        x[r] = s / m[r][r]
+    return x
+
+
+def node_voltages(elements, w, n):
+    """Solve Y V = I for the node voltages of an R, L, C, I circuit."""
+    y = [[0j] * n for _ in range(n)]
+    rhs = [0j] * n
+    for kind, a, b, value in elements:
+        if kind == 'I':
+            if a:
+                rhs[a - 1] -= value
+            if b:
+                rhs[b - 1] += value
+            continue
+        if kind == 'R':
+            adm = 1 / value
+        elif kind == 'L':
+            adm = 1 / (1j * w * value)
+        else:
+            adm = 1j * w * value
+        for i, j, sign in ((a, a, 1), (b, b, 1), (a, b, -1), (b, a, -1)):
+            if i and j:
+                y[i - 1][j - 1] += sign * adm
+    return solve(y, rhs)
+```
+hint: Each two-terminal element with admittance $y$ adds $y$ to both diagonal entries it touches and $-y$ to the two entries linking its nodes; skip any row or column of node 0.
+hint: A current source from node $a$ to node $b$ takes current out of node $a$ (subtract it on the right-hand side) and puts it into node $b$ (add it).
+solution: Build the matrix element by element ("stamping"): the ground node has no equation, so entries whose index is 0 are skipped. An inductor stamps $1/(j\omega L)$ and a capacitor $j\omega C$. A current source from `a` to `b` enters the right-hand side with a minus sign at `a` and a plus sign at `b`. The tests catch the usual slips: stamping the impedance $j\omega L$ instead of the admittance, a wrong sign on the off-diagonal entries, and reversing the source direction.
+
+@quiz num
+prompt: At $\omega = 800\ \text{rad/s}$, a current source of $1.5\angle 0^\circ\ \text{A}$ (peak) flows into node 1. Node 1 has a $20\ \Omega$ resistor to ground and a $25\ \text{mH}$ inductor to node 2. Node 2 has a $30\ \Omega$ resistor and a $10\ \mu\text{F}$ capacitor, both to ground. Find the amplitude (peak) of $\mathbf{V}_2$ in volts, to three significant figures.
+answer: 17.5
+unit: V
+tol: 1%
+check: abs(lin([[1 / 20 + 1 / (1j * 800 * 0.025), -1 / (1j * 800 * 0.025)], [-1 / (1j * 800 * 0.025), 1 / (1j * 800 * 0.025) + 1 / 30 + 1j * 800 * 10e-6]], [1.5, 0])[1])
+hint: Write KCL at nodes 1 and 2 with admittances; the inductor admittance is $1/(j\omega L)$.
+hint: At $\omega = 800$: $j\omega L = j20\ \Omega$, so $1/(j20) = -j0.05\ \text{S}$, and $j\omega C = j0.008\ \text{S}$.
+solution: With $\mathbf{Y}_L = -j0.05\ \text{S}$ the equations are $(0.05 - j0.05)\mathbf{V}_1 + j0.05\,\mathbf{V}_2 = 1.5$ and $j0.05\,\mathbf{V}_1 + (0.0333 - j0.042)\mathbf{V}_2 = 0$. The solution is $\mathbf{V}_1 \approx 18.45 + j3.15\ \text{V}$ and $\mathbf{V}_2 \approx 15.30 - j8.40\ \text{V}$, of magnitude 17.5 V.
+
+@quiz ms
+prompt: Which statements about building the nodal admittance matrix $\mathbf{Y}$ at one frequency are correct? Select all that apply.
+choice*: A capacitor $C$ between node $k$ and ground adds $j\omega C$ to the diagonal entry $Y_{kk}$.
+choice*: A resistor $R$ between nodes $j$ and $k$ adds $-1/R$ to the entries $Y_{jk}$ and $Y_{kj}$.
+choice*: An independent current source changes only the right-hand side, not the matrix.
+choice: An inductor $L$ between node $k$ and ground adds $j\omega L$ to $Y_{kk}$.
+choice: The unknowns are the mesh currents.
+hint: The matrix holds admittances, and an inductor's admittance is the reciprocal of its impedance.
+solution: A capacitor's admittance is $j\omega C$, a resistor's is $1/R$ (with a minus sign off the diagonal), and an ideal current source only injects current on the right-hand side. An inductor contributes $1/(j\omega L)$, not $j\omega L$, and the unknowns in nodal analysis are node voltages, not mesh currents.
+
+@quiz self
+prompt: At $\omega = 500\ \text{rad/s}$, a current source of $1\angle 0^\circ\ \text{A}$ (peak) flows from ground into node 1. A $10\ \Omega$ resistor connects node 1 to node 2. A $20\ \text{mH}$ inductor connects node 2 to node 3. A $100\ \mu\text{F}$ capacitor connects node 3 to ground, and a $20\ \Omega$ resistor connects node 2 to ground. Write the three nodal equations in matrix form with numeric admittances. Then verify that $\mathbf{V}_1 = 14 - j8$, $\mathbf{V}_2 = 4 - j8$ and $\mathbf{V}_3 = 8 - j16$ (volts, peak) satisfy KCL at node 3 and at node 2.
+hint: Compute $\mathbf{Z}_L = j10\ \Omega$ and $\mathbf{Z}_C = -j20\ \Omega$ first, then the admittances $-j0.1$ and $j0.05$ siemens.
+hint: Substitute the given voltages into each equation and show that the left-hand side equals the right-hand side.
+solution: Admittances: $1/10 = 0.1$, $1/(j10) = -j0.1$, $1/(-j20) = j0.05$ and $1/20 = 0.05$ siemens. The equations are node 1: $0.1\,\mathbf{V}_1 - 0.1\,\mathbf{V}_2 = 1$; node 2: $-0.1\,\mathbf{V}_1 + (0.1 + 0.05 - j0.1)\mathbf{V}_2 + j0.1\,\mathbf{V}_3 = 0$; node 3: $j0.1\,\mathbf{V}_2 + (-j0.1 + j0.05)\mathbf{V}_3 = 0$, that is $j0.1\,\mathbf{V}_2 - j0.05\,\mathbf{V}_3 = 0$. Node 3 check: $j0.1(4 - j8) - j0.05(8 - j16) = (0.8 + j0.4) - (0.8 + j0.4) = 0$. Node 2 check: $-0.1(14 - j8) + (0.15 - j0.1)(4 - j8) + j0.1(8 - j16) = (-1.4 + j0.8) + (0.6 - j1.2 - j0.4 - 0.8) + (0.8\,j + 1.6) = 0$ after collecting real parts $(-1.4 + 0.6 - 0.8 + 1.6 = 0)$ and imaginary parts $(0.8 - 1.2 - 0.4 + 0.8 = 0)$. Node 1 also holds: $0.1(14 - j8) - 0.1(4 - j8) = 1$.
+rubric: Converts $L$ and $C$ to admittances $-j0.1\ \text{S}$ and $j0.05\ \text{S}$.
+rubric: Writes the three equations with correct diagonal sums and negative off-diagonal terms, with the source on the right-hand side of node 1 only.
+rubric: Substitutes the given voltages and shows KCL is satisfied at nodes 2 and 3 with explicit complex arithmetic.

@@ -1,0 +1,185 @@
+@lesson
+title: Transformer tests, efficiency and voltage regulation
+summary: Extract a transformer's equivalent-circuit parameters from open-circuit and short-circuit test data, then compute its efficiency and voltage regulation at any load.
+objective: Find $R_c$, $X_m$, $R_{eq}$ and $X_{eq}$ from open-circuit and short-circuit test data.
+objective: Compute efficiency from core and copper losses, and find the load at which efficiency is greatest.
+objective: Compute voltage regulation for lagging, unity and leading power factors.
+objective: Express transformer impedance in per-unit and write the test-to-parameter calculation in Python.
+reading: MIT OpenCourseWare 6.061 Introduction to Electric Power Systems, the notes on transformers (topic: transformer testing, efficiency and regulation).
+
+@article
+A utility buys a distribution transformer on the strength of two numbers from the manufacturer's test report: how much power it burns with nothing connected, and how much it burns at full current with the secondary shorted. From those two tests an engineer builds the equivalent circuit, predicts the efficiency at every load, and estimates how far the secondary voltage sags. This lesson shows how, using RMS values throughout. The tests are done by qualified persons on specialized equipment; for you they are data to analyze, not procedures to carry out.
+
+### The open-circuit test: the shunt branch
+
+Apply rated voltage $V_{oc}$ to one winding (usually the low-voltage one, where the voltage is convenient) with the other winding open. Measure the current $I_{oc}$ and the real power $P_{oc}$. Because $I_{oc}$ is small (a few percent of rated), the series winding drop is negligible, and the power is the core loss. The model's assumption: the shunt branch is across the terminals, so
+$$R_c = \frac{V_{oc}^2}{P_{oc}},\qquad \text{pf}_{oc} = \frac{P_{oc}}{V_{oc}I_{oc}},\qquad I_c = I_{oc}\,\text{pf}_{oc},\quad I_m = I_{oc}\sqrt{1 - \text{pf}_{oc}^2},\quad X_m = \frac{V_{oc}}{I_m}.$$
+These values refer to the side where the test was done; multiply by $a^2$ (or divide) to move them to the other side. The core loss $P_{oc}$ depends on voltage and frequency but barely on load, so it is treated as a constant.
+
+### The short-circuit test: the series branch
+
+Short one winding and apply a reduced voltage $V_{sc}$ to the other, just enough to circulate rated current $I_{sc}$. The shunt branch then carries almost no current (the applied voltage is a few percent of rated), so the measured power is the copper loss, and
+$$R_{eq} = \frac{P_{sc}}{I_{sc}^2},\qquad |Z_{eq}| = \frac{V_{sc}}{I_{sc}},\qquad X_{eq} = \sqrt{|Z_{eq}|^2 - R_{eq}^2}.$$
+These are referred to the winding on which the test voltage was applied. Check the assumption: at $V_{sc}$ the neglected shunt current is far below $I_{sc}$.
+
+```python
+import math
+
+
+def test_parameters(voc, ioc, poc, vsc, isc, psc):
+    """Return (rc, xm, req, xeq) from open- and short-circuit test readings."""
+    pf = poc / (voc * ioc)
+    rc = voc ** 2 / poc
+    xm = voc / (ioc * math.sqrt(1 - pf ** 2))
+    req = psc / isc ** 2
+    xeq = math.sqrt((vsc / isc) ** 2 - req ** 2)
+    return rc, xm, req, xeq
+
+
+print([round(x, 3) for x in test_parameters(120, 0.9, 55, 20, 20.83, 150)])
+```
+
+This prints `[261.8, 154.9, 0.346, 0.896]` for a hypothetical 10 kVA unit: the first two values are in ohms on the 120 V side, the last two in ohms on the 480 V side.
+
+### Efficiency
+
+Losses are the constant core loss $P_c$ and the copper loss, which grows as the square of load current. With the load fraction $x = I/I_{\text{rated}}$ at rated voltage and a load power factor $\text{pf}$,
+$$\eta = \frac{xS\,\text{pf}}{xS\,\text{pf} + P_c + x^2P_{cu,fl}},$$
+where $S$ is the rated apparent power and $P_{cu,fl}$ the full-load copper loss. Setting $d\eta/dx = 0$ shows maximum efficiency occurs where copper loss equals core loss, at $x = \sqrt{P_c/P_{cu,fl}}$ (the proof is a quiz item). Utility transformers are often built to peak at well below full load, because they are lightly loaded most hours.
+
+### Voltage regulation
+
+**Voltage regulation** is the rise in secondary voltage when a load is removed, with the primary voltage held fixed:
+$$\text{VR} = \frac{V_{2,nl} - V_{2,fl}}{V_{2,fl}}\times100\%.$$
+Using the approximate circuit referred to the primary, with the shunt branch at the primary terminals, $\mathbf{V}_1 = a\mathbf{V}_2 + \mathbf{I}_1'\,(R_{eq} + jX_{eq})$ where $a\mathbf{V}_2$ is the referred secondary voltage. A lagging current makes the drop across $jX_{eq}$ add to $a V_2$ almost in phase, so regulation is largest and positive; a leading current can make it negative.
+
+### Per-unit
+
+In per unit, divide by $S_{\text{base}}$ and $V_{\text{base}}$ (the winding's rated values); then $Z_{\text{base}} = V_{\text{base}}^2/S_{\text{base}}$ on that side, and $Z_{pu} = Z/Z_{\text{base}}$. The short-circuit test makes this immediate: $|Z_{eq}|_{pu} = V_{sc}/V_{\text{rated}}$, and $R_{eq,pu} = P_{sc}/S_{\text{rated}}$ at rated current. The per-unit value is the same on both sides, and manufacturers quote it as a percent.
+
+@example
+title: Parameters, efficiency and regulation from test data
+problem: A 25 kVA, 2400 V : 240 V, 60 Hz transformer gives these readings. Open circuit, on the 240 V winding: $240\ \text{V}$, $1.6\ \text{A}$, $170\ \text{W}$. Short circuit, on the 2400 V winding: $62\ \text{V}$, $10.42\ \text{A}$, $200\ \text{W}$. Find the parameters, then the efficiency and the regulation at full load with a power factor of 0.8 lagging.
+step: Open circuit (240 V side): $\text{pf} = 170/(240\cdot1.6) = 0.443$, $I_c = 0.708\ \text{A}$, $I_m = 1.435\ \text{A}$, so $R_c = 240^2/170 \approx 339\ \Omega$ and $X_m = 240/1.435 \approx 167\ \Omega$ (on the 240 V side).
+step: Short circuit (2400 V side): $|Z_{eq}| = 62/10.42 = 5.95\ \Omega$, $R_{eq} = 200/10.42^2 \approx 1.84\ \Omega$, $X_{eq} = \sqrt{5.95^2 - 1.84^2} \approx 5.66\ \Omega$. Per unit with $Z_{\text{base}} = 2400^2/25000 = 230.4\ \Omega$: $|Z_{eq}|_{pu} = 0.0258$, which equals $62/2400$.
+step: Efficiency: rated current is $25000/2400 = 10.417\ \text{A}$, so $P_{cu,fl} \approx 1.842(10.417)^2 \approx 200\ \text{W}$. Output $= 25000(0.8) = 20000\ \text{W}$; losses $= 200 + 170 = 370\ \text{W}$. Then $\eta = 20000/20370 \approx 98.2\%$.
+step: Regulation: with $V_2 = 240\ \text{V}$ at full load, referred $V_2' = 2400\angle0^\circ\ \text{V}$ and $\mathbf{I}_1' = 10.417\angle{-36.87^\circ}\ \text{A}$ (lagging). Then $\mathbf{V}_1 = 2400 + (10.417\angle{-36.87^\circ})(1.842 + j5.658) \approx 2451\ \text{V}$. At no load $V_{2,nl} = V_1/10 = 245.1\ \text{V}$, so $\text{VR} = (245.1 - 240)/240 \approx 2.12\%$.
+step: Check: the shunt-branch current at rated voltage (1.6 A on the 240 V side, or 0.16 A on the 2400 V side) is under 2 percent of rated current, so ignoring it in the regulation calculation is justified.
+answer: $\eta \approx 98.2\%$ and $\text{VR} \approx 2.12\%$ (positive, lagging load).
+
+@example
+title: The load fraction of maximum efficiency
+problem: For the same transformer ($P_c = 170\ \text{W}$, $P_{cu,fl} \approx 200\ \text{W}$, $S = 25\ \text{kVA}$), find the load fraction at which efficiency is greatest and the maximum efficiency at unity power factor.
+step: Set copper loss equal to core loss: $x^2P_{cu,fl} = P_c$, so $x = \sqrt{170/200} \approx 0.922$.
+step: The load is $xS = 0.922(25) \approx 23.1\ \text{kVA}$, and at unity power factor the output is 23.06 kW.
+step: Losses are $2P_c = 340\ \text{W}$, so $\eta_{\max} = 23060/(23060 + 340) \approx 98.55\%$.
+answer: $x \approx 0.922$ and $\eta_{\max} \approx 98.5\%$ at unity power factor.
+
+@mistakes
+- Taking the short-circuit test at rated voltage: it is run at a small fraction of rated voltage; the power it measures is copper loss at rated current only because the core loss at that tiny voltage is negligible.
+- Forgetting which side the parameters refer to: multiply impedances by $a^2$ when moving from the low- to the high-voltage side, and divide when moving back.
+- Computing regulation with $|V_1| = |V_2'| + |I||Z_{eq}|$: the drop is a phasor, and its phase relative to the load current (lagging or leading) decides whether the sum grows or shrinks.
+- Treating the core loss as proportional to load: it is nearly constant; copper loss alone scales with $x^2$.
+
+@practice num
+prompt: An open-circuit test on a transformer's 480 V winding reads $480\ \text{V}$, $0.60\ \text{A}$ and $300\ \text{W}$. Find the core-loss resistance $R_c$, referred to the 480 V side, in ohms.
+answer: 768
+unit: Ω
+tol: 1
+check: 480 ** 2 / 300
+hint: At no load, the real power is dissipated in the shunt $R_c$ across the applied voltage.
+solution: $R_c = V_{oc}^2/P_{oc} = 480^2/300 = 768\ \Omega$. The magnetizing branch carries the reactive part of the current and takes no power.
+
+@practice num
+prompt: A short-circuit test applied to a transformer's high-voltage winding reads $95\ \text{V}$, $8.3\ \text{A}$ and $310\ \text{W}$. Find the equivalent series reactance $X_{eq}$ referred to that winding, in ohms, to two decimal places.
+answer: 10.52
+unit: Ω
+tol: 0.01
+check: sqrt((95 / 8.3) ** 2 - (310 / 8.3 ** 2) ** 2)
+hint: First find $|Z_{eq}| = V_{sc}/I_{sc}$ and $R_{eq} = P_{sc}/I_{sc}^2$.
+hint: Then $X_{eq} = \sqrt{|Z_{eq}|^2 - R_{eq}^2}$.
+solution: $|Z_{eq}| = 95/8.3 = 11.45\ \Omega$ and $R_{eq} = 310/68.89 = 4.50\ \Omega$, so $X_{eq} = \sqrt{131.0 - 20.25} \approx 10.52\ \Omega$.
+
+@practice num
+prompt: A 50 kVA transformer has a core loss of $300\ \text{W}$ and a full-load copper loss of $600\ \text{W}$. At three-quarters of rated load and a power factor of 0.85 (rated voltage), what is its efficiency? Give it as a percent to one decimal place.
+answer: 98.0
+unit: %
+tol: 0.1
+check: 100 * 0.75 * 50e3 * 0.85 / (0.75 * 50e3 * 0.85 + 300 + 600 * 0.75 ** 2)
+hint: Copper loss scales with the square of the load fraction.
+hint: Output $= xS\,\text{pf}$; losses $= P_c + x^2P_{cu,fl}$.
+solution: Output $= 0.75(50000)(0.85) = 31875\ \text{W}$. Losses $= 300 + 600(0.5625) = 637.5\ \text{W}$. $\eta = 31875/32512.5 \approx 0.9804$, that is, 98.0 percent.
+
+@practice mc
+prompt: In the short-circuit test of a transformer, why is the wattmeter reading taken as the copper loss at the test current?
+choice*: The applied voltage is only a few percent of rated, so the flux and core loss are tiny and nearly all the power goes into the winding resistances.
+choice: The short circuit removes the winding resistance, so only the core loss remains.
+choice: The core loss is large at low voltage, so the reading is the core loss, which equals the copper loss.
+choice: The reading is the core loss, because the secondary is shorted and carries no current.
+hint: Core loss depends on the flux, which follows the applied voltage.
+solution: The core loss falls steeply with the flux, which is proportional to voltage, so at a few percent of rated voltage it is negligible. The rated current in the windings produces $I^2R$ loss, and that is what the meter reads.
+
+@practice code
+prompt: A transformer with rated apparent power `s_rated` (VA), core loss `p_core` (W, constant whenever energized) and full-load copper loss `p_cu_fl` (W) is energized for a day. The duty cycle is a list of `(hours, load_fraction, pf)` tuples covering the whole day. Write `all_day_efficiency(s_rated, p_core, p_cu_fl, duty)` that returns the all-day (energy) efficiency as a ratio: energy delivered divided by energy delivered plus energy lost. The load fraction `x` gives output power `x * s_rated * pf` and copper loss `x**2 * p_cu_fl`; the core loss acts for every hour, including hours with `x = 0`. Example: `all_day_efficiency(10e3, 80, 150, [(12, 1.0, 1.0), (12, 0.0, 1.0)])` returns about `0.96993`.
+starter:
+```python
+def all_day_efficiency(s_rated, p_core, p_cu_fl, duty):
+    pass
+```
+tests:
+```python
+assert abs(all_day_efficiency(10e3, 80, 150, [(12, 1.0, 1.0), (12, 0.0, 1.0)]) - 0.9699321047526673) < 1e-9
+assert abs(all_day_efficiency(25e3, 170, 200, [(8, 0.2, 0.9), (8, 0.8, 0.95), (8, 0, 1.0)]) - 0.9732460863082912) < 1e-9
+assert abs(all_day_efficiency(100e3, 400, 1000, [(6, 0.5, 0.8), (10, 0.1, 0.9), (8, 1.0, 1.0)]) - 0.9832927253741733) < 1e-9
+assert abs(all_day_efficiency(5e3, 50, 100, [(24, 0.0, 1.0)])) < 1e-12
+```
+model:
+```python
+def all_day_efficiency(s_rated, p_core, p_cu_fl, duty):
+    """Energy efficiency over a duty cycle of (hours, load_fraction, pf)."""
+    e_out = 0.0
+    e_loss = 0.0
+    for hours, x, pf in duty:
+        e_out += hours * x * s_rated * pf
+        e_loss += hours * (p_core + x ** 2 * p_cu_fl)
+    return e_out / (e_out + e_loss)
+```
+hint: Accumulate energy (watts times hours) for the output and for the losses over each duty entry.
+hint: The core-loss term is added for every entry, even when the load fraction is zero.
+solution: Energy is power times time, so sum $h\,xS\,\text{pf}$ for the output and $h(P_c + x^2P_{cu,fl})$ for the losses, then divide. The all-day efficiency is lower than the efficiency at peak load because the core loss never stops; the tests include a lightly loaded day and a day with no load at all, where a version that skips the idle hours or forgets the square on $x$ fails.
+
+@quiz num
+prompt: A transformer delivers its rated secondary voltage of $7200\ \text{V}$ at a load current of $20\ \text{A}$ with a power factor of 0.85 lagging. Its equivalent series impedance referred to this winding is $0.90 + j3.2\ \Omega$ (shunt branch ignored). Find the voltage regulation as a percent, to two decimal places.
+answer: 0.68
+unit: %
+tol: 0.01
+check: 100 * (abs(7200 + 20 * (0.85 - 1j * (1 - 0.85 ** 2) ** 0.5) * (0.9 + 3.2j)) - 7200) / 7200
+hint: Take the load voltage as the reference and the current as $20\angle{-\arccos 0.85}$ A (lagging).
+hint: The no-load voltage is $|\mathbf{V}_2 + \mathbf{I}\mathbf{Z}_{eq}|$; regulation is $(V_{nl} - V_2)/V_2$.
+solution: $\mathbf{I} = 20(0.85 - j0.5268) = 17.0 - j10.54\ \text{A}$. $\mathbf{I}\mathbf{Z}_{eq} = (17.0 - j10.54)(0.9 + j3.2) \approx 49.0 + j44.9$ V. Then $|7200 + 49.0 + j44.9| \approx 7249.2\ \text{V}$ and $\text{VR} = 49.2/7200 \approx 0.68\%$.
+
+@quiz num
+prompt: A transformer has a core loss of $300\ \text{W}$ and a full-load copper loss of $1200\ \text{W}$. At what fraction of rated load is its efficiency greatest (for a fixed power factor)? Give it as a decimal.
+answer: 0.5
+tol: 0.001
+check: sqrt(300 / 1200)
+hint: Maximum efficiency occurs where the copper loss equals the core loss.
+solution: Setting $x^2(1200) = 300$ gives $x^2 = 0.25$, so $x = 0.5$: at half load both losses are 300 W.
+
+@quiz mc
+prompt: With the primary voltage held constant, a transformer is loaded with a leading power factor load. Which statement about the voltage regulation, using the approximate series-impedance model, is correct?
+choice*: It can be negative: the secondary voltage can rise above its no-load value, because the reactive drop reduces the needed primary voltage.
+choice: It is always positive, because the series impedance always causes a voltage drop.
+choice: It is zero, because a leading current cancels the copper loss.
+choice: It is always more positive than for a lagging load of the same current.
+hint: Add the drop $\mathbf{I}(R_{eq} + jX_{eq})$ to the secondary voltage as phasors, with $\mathbf{I}$ leading.
+solution: A leading current makes the $jX_{eq}$ drop subtract from the voltage magnitude; if it outweighs the resistive drop, $|V_1| < |a V_2|$ and the regulation is negative. A lagging current of the same size gives the largest positive regulation.
+
+@quiz self
+prompt: Show that, for a transformer with constant core loss $P_c$ and full-load copper loss $P_{cu,fl}$, supplying a load at a fixed power factor and rated voltage, the efficiency is greatest when the copper loss equals the core loss. Give the load fraction at which that occurs.
+hint: Write $\eta = 1/(1 + \text{losses}/\text{output})$ and minimize the ratio of losses to output.
+hint: The ratio is $(P_c + x^2P_{cu,fl})/(xS\,\text{pf})$; differentiate with respect to $x$.
+solution: Efficiency is $\eta = \dfrac{xS\,\text{pf}}{xS\,\text{pf} + P_c + x^2P_{cu,fl}} = \dfrac{1}{1 + g(x)}$ with $g(x) = \dfrac{P_c}{xS\,\text{pf}} + \dfrac{xP_{cu,fl}}{S\,\text{pf}}$. Maximizing $\eta$ means minimizing $g$. $g'(x) = -\dfrac{P_c}{x^2S\,\text{pf}} + \dfrac{P_{cu,fl}}{S\,\text{pf}} = 0$ gives $x^2 = P_c/P_{cu,fl}$, so $x = \sqrt{P_c/P_{cu,fl}}$. Since $g'' = 2P_c/(x^3S\,\text{pf}) > 0$, it is a minimum of $g$. At that $x$, $x^2P_{cu,fl} = P_c$: the copper loss equals the core loss. $\blacksquare$
+rubric: Writes the efficiency and the loss terms correctly (constant core loss, copper loss varying with $x^2$).
+rubric: Differentiates (or otherwise minimizes) and obtains $x^2 = P_c/P_{cu,fl}$.
+rubric: Notes that it is a maximum of $\eta$ and that copper loss equals core loss there.

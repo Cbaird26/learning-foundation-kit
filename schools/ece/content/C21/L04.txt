@@ -1,0 +1,183 @@
+@lesson
+title: Interrupts and timers
+summary: Compute timer prescaler and reload values for a target period, and compute the processor load and latency of interrupt-driven code.
+objective: Describe how an interrupt transfers control to an interrupt service routine and returns.
+objective: Compute a timer's period from its clock, prescaler and reload value under a stated counting convention.
+objective: Choose a prescaler and reload value for a target period with minimum error.
+objective: Compute the CPU load an interrupt source imposes.
+reading: Lee and Seshia, Introduction to Embedded Systems: the section on interrupts in the chapter on multitasking, and the section on timers in the chapter on input and output.
+
+@article
+A thermostat must read its sensor exactly once a second, however long the display update takes. A loop that counts instructions would drift as the code changes. The reliable solution is a hardware **timer** that counts clock ticks on its own and raises an **interrupt** when it reaches a set value.
+
+### Interrupts
+
+An **interrupt** is a hardware signal that makes the CPU stop what it is doing, run a short routine and then resume. The sequence is:
+
+1. A peripheral (timer, pin, serial port) raises an interrupt request.
+2. If interrupts are enabled and this one is not masked, the CPU finishes its current instruction, saves the return address and some registers (the **context**), and loads the address of the handler from the **vector table**, a table in memory that holds one handler address per interrupt source.
+3. The **interrupt service routine** (ISR) runs, and clears the peripheral's pending flag.
+4. A return-from-interrupt instruction restores the context and execution continues where it stopped.
+
+**Interrupt latency** is the time from the request to the first ISR instruction. It is the hardware's entry time plus any time the CPU spends with interrupts disabled (for example inside a critical section) or running a higher-priority ISR. Good ISRs are short: they record the event (set a flag, store a byte, increment a counter) and let the main loop do the slow work. Variables shared with the main loop are declared `volatile` in C (Week 2), and Week 9 covers the races they invite.
+
+### Processor load of an interrupt
+
+If an interrupt occurs at rate $r$ (events per second) and each occurrence costs $N_{\text{ISR}}$ cycles including entry and exit, the CPU fraction used is
+$$U = r\,\frac{N_{\text{ISR}}}{f_{\text{clk}}}.$$
+The model assumes a fixed cost and no overlapping interrupts. It must stay well below 1, and the ISR time $N_{\text{ISR}}/f_{\text{clk}}$ must be less than $1/r$, or interrupts pile up.
+
+### Timers
+
+A **timer** is a counter driven by a clock. A **prescaler** divides the input clock first so that slow periods fit in a counter with limited bits. A typical timer counts up from 0 to a **reload** (auto-reload) value, raises an **update** event, and starts again at 0.
+
+**Counting convention (used throughout this course).** The prescaler register holds $P$ and divides the clock by $P + 1$. The counter counts $0, 1, \ldots, R$ and wraps to 0, so one period is $R + 1$ ticks, where $R$ is the reload register. Hence
+$$T = \frac{(P+1)(R+1)}{f_{\text{clk}}}, \qquad f_{\text{update}} = \frac{f_{\text{clk}}}{(P+1)(R+1)}.$$
+Chips differ (some count down, some compare to a match register, some use $P$ rather than $P+1$), so check the reference manual before using a formula. A $B$-bit counter requires $R \le 2^B - 1$.
+
+To find settings for a target period $T$: the needed number of clock cycles is $f_{\text{clk}} T$. Pick a divider $d = P + 1$ so that $f_{\text{clk}} T / d \le 2^B$, then $R + 1 = f_{\text{clk}} T / d$. The settings are exact when $d$ divides $f_{\text{clk}} T$ evenly; otherwise round $R + 1$ and report the error.
+
+### A model in Python
+
+```python
+def timer_period(f_clk, psc, arr):
+    """Update period in seconds: counts 0..arr, prescaler divides by psc + 1."""
+    return (psc + 1) * (arr + 1) / f_clk
+
+
+def isr_load(rate_hz, isr_cycles, f_clk):
+    """Fraction of the CPU used by an interrupt source."""
+    return rate_hz * isr_cycles / f_clk
+
+
+print(timer_period(16_000_000, 15, 999))
+print(round(isr_load(2000, 400, 16_000_000), 3))
+```
+
+This prints `0.001` (a 1 ms tick: 16 MHz divided by 16 is 1 MHz, and 1000 ticks of 1 µs make 1 ms) and `0.05` (5 percent load). In firmware, the ISR for such a tick often just increments a global millisecond counter that the main loop reads.
+
+@example
+title: Prescaler and reload for a 50 ms period
+problem: A 16-bit timer is driven by an 8 MHz clock. Find the prescaler register $P$ and reload register $R$ for a 50 ms update period, using the convention above.
+step: Cycles needed: $f_{\text{clk}}T = (8\times10^{6})(0.050) = 400{,}000$.
+step: The counter holds at most $2^{16} = 65{,}536$ ticks per period, so the divider must satisfy $d \ge 400{,}000/65{,}536 = 6.10$, that is, $d \ge 7$.
+step: Try $d = 7$: $400{,}000/7 = 57{,}142.86$, not an integer, so the period would be inexact. Try $d = 8$: $400{,}000/8 = 50{,}000$ exactly.
+step: So $P = d - 1 = 7$ and $R + 1 = 50{,}000$, giving $R = 49{,}999$, which fits in 16 bits.
+step: Check: $T = (7+1)(49{,}999+1)/(8\times10^{6}) = 400{,}000/(8\times10^{6}) = 0.050\ \text{s}$.
+answer: $P = 7$, $R = 49{,}999$.
+
+@example
+title: Interrupt load and the ISR time budget
+problem: A 16 MHz processor takes an interrupt 20,000 times per second. Each interrupt costs 120 cycles in the handler plus 24 cycles of entry and exit. Find the ISR time per interrupt, the CPU load, and say whether the interrupt period is longer than the ISR time.
+step: Total cycles per interrupt: $120 + 24 = 144$.
+step: ISR time: $144/(16\times10^{6}) = 9\ \mu\text{s}$.
+step: Load: $U = r N_{\text{ISR}}/f_{\text{clk}} = 20{,}000(9\ \mu\text{s}) = 0.18$, or 18 percent.
+step: Check: the interrupt period is $1/20{,}000 = 50\ \mu\text{s}$, longer than 9 µs, so interrupts do not overlap. The remaining 82 percent of the processor is left for everything else.
+answer: 9 µs per interrupt, 18 percent load; the 50 µs period is long enough.
+
+@mistakes
+- Using $P$ or $R$ as the divider or tick count when the convention is $P + 1$ and $R + 1$: the period is then off by one tick in the count, which is large when $R$ is small.
+- Setting a reload value larger than the counter can hold: a 16-bit counter's $R$ is at most 65,535.
+- Doing slow work (display updates, long loops) inside an ISR, which delays every other interrupt.
+- Forgetting to clear the interrupt's pending flag, so the ISR runs again immediately.
+
+@practice num
+prompt: A timer has a 24 MHz input clock, a prescaler register $P = 23$ and a reload register $R = 1999$. Using the convention that the period is $(P+1)(R+1)/f_{\text{clk}}$, what is the update period in milliseconds?
+answer: 2
+unit: ms
+check: (23 + 1) * (1999 + 1) / 24e6 * 1e3
+hint: Evaluate $(P+1)(R+1) = 24 \times 2000$ ticks of the input clock.
+hint: $48{,}000/(24\times10^{6}) = 0.002$ s.
+solution: $(24)(2000) = 48{,}000$ input-clock cycles, and $48{,}000/(24\times10^{6}\ \text{Hz}) = 2\ \text{ms}$.
+
+@practice num
+prompt: A timer is clocked at 16 MHz and its prescaler divides by 64 ($P = 63$). Using the convention that the counter counts $0$ to $R$, find the reload register $R$ for an update period of 10 ms.
+answer: 2499
+check: 16e6 / 64 * 0.010 - 1
+hint: The counter ticks at $16\ \text{MHz}/64$.
+hint: The period needs $(R+1)$ ticks; subtract 1 at the end.
+solution: The tick rate is $16\times10^{6}/64 = 250\ \text{kHz}$, so 10 ms is $2500$ ticks, and $R = 2500 - 1 = 2499$.
+
+@practice num
+prompt: A sampling interrupt occurs 8000 times per second. Each costs 200 clock cycles in total on a 48 MHz processor. What fraction of the CPU does it use? Give a percent to two decimal places.
+answer: 3.33
+unit: %
+tol: 0.01
+check: 8000 * 200 / 48e6 * 100
+hint: Load is $r N_{\text{ISR}}/f_{\text{clk}}$.
+hint: $8000 \times 200 = 1.6\times10^{6}$ cycles per second.
+solution: $U = 1.6\times10^{6}/48\times10^{6} = 0.0333$, so 3.33 percent.
+
+@practice mc
+prompt: A timer's reload register holds $R = 99$ and its prescaler is set to divide by 1. The counter counts $0, 1, \ldots, R$ and then wraps to 0. How many input-clock ticks make up one update period?
+choice*: 100
+choice: 99
+choice: 101
+choice: 198
+hint: Count the values the counter takes in one period.
+solution: The counter takes the values 0 through 99, which is 100 values, so one period is $R + 1 = 100$ ticks. Using $R$ itself gives 99, a common off-by-one slip.
+
+@practice code
+prompt: Write `timer_settings(f_clk, target_s, p_max, r_max)` that returns a tuple `(P, R)` using the convention that the prescaler register $P$ divides by $P + 1$ and the period is $(P + 1)(R + 1)/f_{\text{clk}}$, with $0 \le P \le$ `p_max` and $0 \le R \le$ `r_max`. For each divider $d = P + 1$ let `ticks = round(target_s * f_clk / d)`; skip $d$ unless `1 <= ticks <= r_max + 1`. Choose the $P$ that minimizes the error `abs(ticks * d - target_s * f_clk)` (in clock cycles); if two choices differ in error by less than 1e-9, keep the one with the smaller $P$. Return `(P, ticks - 1)`, or `None` if no divider is feasible. For example, `timer_settings(8e6, 0.05, 15, 65535)` returns `(7, 49999)`.
+starter:
+```python
+def timer_settings(f_clk, target_s, p_max, r_max):
+    pass
+```
+tests:
+```python
+assert timer_settings(8e6, 0.05, 15, 65535) == (7, 49999)
+assert timer_settings(16e6, 1e-3, 255, 255) == (63, 249)
+assert timer_settings(10e6, 3.3e-3, 255, 255) == (131, 249)
+assert timer_settings(12e6, 1e-3, 0, 65535) == (0, 11999)
+assert timer_settings(48e6, 20e-3, 1023, 65535) == (14, 63999)
+assert timer_settings(1e6, 1e-9, 10, 10) is None
+```
+model:
+```python
+def timer_settings(f_clk, target_s, p_max, r_max):
+    """Best (P, R) for the target period; None if the target is unreachable."""
+    cycles = target_s * f_clk
+    best = None
+    best_err = None
+    for p in range(p_max + 1):
+        d = p + 1
+        ticks = round(cycles / d)
+        if ticks < 1 or ticks > r_max + 1:
+            continue
+        err = abs(ticks * d - cycles)
+        if best_err is None or err < best_err - 1e-9:
+            best, best_err = (p, ticks - 1), err
+    return best
+```
+hint: For each divider, compute how many ticks are needed, check that the count fits, and measure the error in clock cycles.
+hint: Update the best choice only when the error is smaller by more than 1e-9, which keeps the smallest $P$ among equal errors.
+solution: A loop over every allowed prescaler is small and easy to check. A solution that picks the first divider that merely fits would return $P = 6$ for the 50 ms case, which gives a period error of one clock cycle even though an exact divider exists. Returning `ticks` instead of `ticks - 1`, or using $P$ as the divider, fails the exact cases.
+
+@quiz num
+prompt: A 16-bit timer with prescaler register $P = 0$ (divide by 1) runs from a 20 MHz clock with its reload register at the maximum, $R = 65{,}535$. Using the convention of this lesson, what is its longest update period in milliseconds, to three decimal places?
+answer: 3.277
+unit: ms
+tol: 0.001
+check: 65536 / 20e6 * 1e3
+hint: The period is $(P+1)(R+1)/f_{\text{clk}}$.
+solution: $T = (1)(65{,}536)/(20\times10^{6}\ \text{Hz}) = 3.2768\ \text{ms}$, about 3.277 ms. A longer period needs a larger prescaler.
+
+@quiz ms
+prompt: Which practices make an interrupt service routine safe and short? Select all that apply.
+choice*: Record the event (for example set a flag or store a byte) and let the main loop do the slow processing.
+choice*: Clear the peripheral's pending flag so the interrupt does not immediately fire again.
+choice*: Declare a variable shared between the ISR and the main loop `volatile` in C.
+choice: Wait in the ISR with a busy loop until the next event arrives.
+choice: Disable all interrupts at the start of every ISR and leave them off for the rest of the program.
+hint: An ISR delays all lower-priority work while it runs.
+solution: Short ISRs record the event, clear the flag and use volatile shared variables. A busy wait inside an ISR blocks everything else, and leaving interrupts disabled forever stops the system from responding to events.
+
+@quiz mc
+prompt: Which change increases the worst-case interrupt latency for a high-priority interrupt?
+choice*: Code in the main loop that disables interrupts for a long time while it updates a data structure.
+choice: Raising the clock frequency of the processor.
+choice: Making an ISR shorter.
+choice: Replacing a busy-wait in the main loop with a sleep instruction that wakes on interrupt.
+hint: Latency includes any time during which the interrupt cannot be taken.
+solution: While interrupts are disabled a request must wait, so a long critical section adds directly to the worst-case latency. A faster clock and shorter ISRs reduce delays, and sleeping until an interrupt does not block it.

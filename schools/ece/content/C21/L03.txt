@@ -1,0 +1,211 @@
+@lesson
+title: Digital I/O, debouncing and polling
+summary: Size pull-up and LED resistors, and model a button debouncer as a state machine that samples at a fixed polling period.
+objective: Explain input and output pin modes, pull-up resistors and active-low signals.
+objective: Compute the current-limiting resistor for an LED and the current a pull-up draws.
+objective: Model a counter-based debouncer and choose its sample period and count.
+objective: Describe polling in a main loop and bound its latency.
+reading: Lee and Seshia, Introduction to Embedded Systems: the section on digital input and output in the chapter on input and output.
+
+@article
+A push button is the simplest input an embedded device has, and it is a good lesson in how the physical world differs from a clean logic signal. When you press it, the metal contacts do not close once: they bounce, making and breaking contact for a few milliseconds. A microcontroller fast enough to see every bounce will count one press as several.
+
+### Pins as inputs and outputs
+
+A **general-purpose input/output** (GPIO) pin is configured by registers (Week 2) as an input or an output. As an input the pin has very high resistance and reads as logic 1 above a threshold voltage and 0 below another. As a **push-pull output** it drives the pin to the supply voltage $V_{DD}$ (logic 1) or to ground (logic 0) with a transistor pair. An **open-drain output** only pulls the pin low or lets it float, which is used where several devices share a line (I2C, Week 6).
+
+An input must never float: an unconnected input picks up noise and reads randomly. A **pull-up resistor** $R_{\text{pu}}$ from the pin to $V_{DD}$ gives it a defined 1, and a button from the pin to ground overrides it with a 0:
+
+```text
+V1   1  0  3.3 V DC (+ at node 1; node 1 is VDD)
+R1   1  2  10 kΩ      (pull-up resistor)
+SW1  2  0  push button (closed when pressed)
+pin  node 2 is the GPIO input
+```
+
+Released, the pin reads 1 (about 3.3 V, since an input draws almost no current). Pressed, the pin reads 0 and the resistor carries $V_{DD}/R_{\text{pu}}$. A signal that is 0 when asserted is **active low**. The assumption is an ideal switch and an input with negligible current.
+
+### Driving an LED
+
+A light-emitting diode is modeled as a constant forward voltage $V_F$ once it conducts. With the pin driving it high through a resistor,
+$$R = \frac{V_{DD} - V_F}{I_F},$$
+assuming the output's own drop is negligible. Check afterward that $I_F$ is within the pin's rated limit, and compute the resistor's power $I_F^2 R$ against its rating.
+
+### Contact bounce
+
+Real switch contacts chatter for a **bounce time** $t_b$ that depends on the switch, typically from under a millisecond to several milliseconds; use the datasheet or measure it. Software debouncing samples the pin at a fixed period $T_s$ and accepts a new level only after it has been seen on $N$ consecutive samples. The debounce is a small **state machine** with two variables, the accepted level and a counter of consecutive disagreeing samples:
+
+```python
+def debounce_step(stable, count, raw, n):
+    """One sample. Returns the new (stable, count)."""
+    if raw == stable:
+        return stable, 0            # agreement: restart the count
+    count += 1
+    if count >= n:
+        return raw, 0               # n consecutive disagreements: accept
+    return stable, count
+
+
+state = (1, 0)
+for raw in (1, 0, 0, 1, 0, 0, 0):
+    state = debounce_step(state[0], state[1], raw, 3)
+print(state)
+```
+
+This prints `(0, 0)`. A single 1 in the middle of the 0s resets the count (the first 0 and the second 0 are discarded), and only the final three 0s are accepted.
+
+The rule for choosing $N$: any quiet interval during bouncing that the debouncer could mistake for a real level lasts less than $t_b$, so choose $N T_s > t_b$. The cost is latency. If the first edge is at time 0 and bouncing ends at $t_b$, the $N$th consistent sample comes within $N T_s$ after that, so a press is reported no later than
+$$t_{\text{report}} \le t_b + N T_s.$$
+
+### Polling
+
+In **polling**, the main loop repeatedly reads inputs and acts on them. A simple firmware skeleton in C (for reference):
+
+```c
+for (;;) {                       /* the super loop */
+    uint8_t raw = (PIN_IN >> 3) & 1u;
+    debounce_update(raw);
+    if (button_pressed_event()) { handle_press(); }
+    wait_until_next_tick();      /* fixed sample period */
+}
+```
+
+Polling is simple and predictable, but it spends CPU time asking, and it can miss an input pulse shorter than the polling period. Interrupts (Week 4) let hardware call the code when something happens instead.
+
+@example
+title: Sizing an LED resistor
+problem: A pin driven from $V_{DD} = 3.3\ \text{V}$ lights an LED with an assumed constant forward voltage $V_F = 2.0\ \text{V}$ (illustrative). You want about 4 mA. Find the resistor, choose the nearest standard E12 value (the series includes 3.3, 3.9, 4.7 times a power of ten), find the actual current and the resistor's power. The pin may supply 8 mA at most (illustrative).
+step: Model: the LED is a 2.0 V drop when conducting, the pin's output drop is negligible, and the pin sits at 3.3 V.
+step: $R = (3.3 - 2.0)/0.004 = 1.3/0.004 = 325\ \Omega$.
+step: The nearest E12 value is $330\ \Omega$ (the series has 3.3 times 100).
+step: Actual current: $I = 1.3\ \text{V}/330\ \Omega = 3.94\ \text{mA}$.
+step: Power in the resistor: $I^2R = (3.94\times10^{-3})^2(330) = 5.12\ \text{mW}$, far below a typical 250 mW resistor rating.
+step: Check of the assumption: 3.94 mA is below the 8 mA pin limit, and the LED current is positive, so the LED does conduct.
+answer: $325\ \Omega$ calculated; with $330\ \Omega$ the current is 3.94 mA and the resistor dissipates 5.12 mW.
+
+@example
+title: Choosing the debounce count
+problem: A switch bounces for up to $t_b = 6\ \text{ms}$ (assumed). The firmware polls every $T_s = 1\ \text{ms}$. Find the smallest count $N$ and the longest delay before a press is reported.
+step: Rule: $N T_s > t_b$, so $N > 6\ \text{ms}/1\ \text{ms} = 6$. Since $N$ is an integer and the inequality is strict, the smallest value is $N = 7$.
+step: Worst-case report time: $t_b + N T_s = 6 + 7(1) = 13\ \text{ms}$ after the first edge.
+step: Check: a person perceives a delay of 13 ms as instantaneous, so the choice is acceptable for a button. Doubling the polling period would need about half the count but give the same reporting time bound.
+answer: $N = 7$ samples; a press is reported within 13 ms of the first contact.
+
+@mistakes
+- Reading a pressed button as 1 on an active-low input: with a pull-up, pressed reads 0.
+- Using $V_{DD}/R$ without subtracting the LED's forward voltage when sizing the LED resistor.
+- Counting any 0 samples in a window instead of consecutive ones, which lets random bounce add up to a false press.
+- Choosing $N T_s$ shorter than the bounce time, or longer than the delay a user will accept.
+
+@practice num
+prompt: A 47 kΩ pull-up resistor connects a pin to a 3.3 V supply, and a button connects the pin to ground. When the button is held pressed, what current does the resistor carry? Give microamperes to one decimal place; assume an ideal switch.
+answer: 70.2
+unit: µA
+tol: 0.1
+check: 3.3 / 47e3 * 1e6
+hint: Pressed, the full supply voltage is across the resistor.
+hint: $I = V_{DD}/R_{\text{pu}}$ in amperes; multiply by $10^6$.
+solution: $I = 3.3\ \text{V}/47{,}000\ \Omega = 7.02\times10^{-5}\ \text{A} = 70.2\ \mu\text{A}$. A larger pull-up wastes less current but is more sensitive to noise and slower to pull the pin up.
+
+@practice num
+prompt: An LED with an assumed constant forward voltage of 2.1 V is driven from a 3.3 V pin through a 220 Ω resistor. Find the LED current in milliamperes to two decimal places.
+answer: 5.45
+unit: mA
+tol: 0.01
+check: (3.3 - 2.1) / 220 * 1e3
+hint: The resistor carries the difference between the supply and the forward voltage.
+hint: $I = (3.3 - 2.1)/220$ in amperes.
+solution: $I = 1.2\ \text{V}/220\ \Omega = 5.45\ \text{mA}$. The LED is assumed to conduct, which holds because the current is positive.
+
+@practice num
+prompt: A switch can bounce for up to 12 ms. A debouncer samples every 2 ms and accepts a new level after $N$ consecutive samples, where $N T_s$ must be strictly greater than the bounce time. What is the smallest integer $N$?
+answer: 7
+check: int(12 / 2) + 1
+hint: Solve $N(2\ \text{ms}) > 12\ \text{ms}$ with $N$ an integer.
+hint: $N = 6$ gives exactly 12 ms, which is not strictly greater.
+solution: $N > 12/2 = 6$, so the smallest integer is $N = 7$ (14 ms).
+
+@practice mc
+prompt: A button connects a GPIO input to ground and a pull-up resistor connects the input to the supply. What does the pin read while the button is held down?
+choice*: Logic 0, because the closed switch connects the pin to ground.
+choice: Logic 1, because the pull-up resistor connects the pin to the supply.
+choice: A random value, because the input is floating.
+choice: Logic 1 for a moment and then 0, because pressing always causes one bounce.
+hint: The closed switch gives the pin a low-resistance path to ground, much lower than the pull-up.
+solution: With the switch closed the pin is tied to ground through the switch, and the pull-up only carries a small current, so the pin reads 0 (active low). It reads 1 only when the button is released, and it floats only if there is no pull-up and the switch is open.
+
+@practice code
+prompt: Write `count_presses(samples, n)` for a button on an active-low pin. `samples` is a list of raw readings (1 = released, 0 = pressed), the debounced level starts at 1, and the debouncer accepts a new level only after `n` consecutive raw samples that differ from the current accepted level (any agreeing sample resets the count). Return the number of presses, where a press is an accepted change from 1 to 0. For example, `count_presses([1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0], 3)` returns `2`. Use a plain loop over the list.
+starter:
+```python
+def count_presses(samples, n):
+    pass
+```
+tests:
+```python
+assert count_presses([1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0], 3) == 2
+assert count_presses([1, 0, 1, 0, 1, 0, 1, 0], 3) == 0
+assert count_presses([0, 0, 0, 1, 1, 1], 2) == 1
+assert count_presses([1, 0, 0, 1, 1, 0, 0, 1, 1], 2) == 2
+assert count_presses([], 3) == 0
+assert count_presses([1, 0, 0, 0, 0, 0, 0], 1) == 1
+```
+model:
+```python
+def count_presses(samples, n):
+    """Number of debounced 1 -> 0 transitions in a list of raw samples."""
+    stable, count, presses = 1, 0, 0
+    for raw in samples:
+        if raw == stable:
+            count = 0
+        else:
+            count += 1
+            if count >= n:
+                stable, count = raw, 0
+                if stable == 0:
+                    presses += 1
+    return presses
+```
+hint: Keep the accepted level, the count of consecutive disagreements and the number of presses.
+hint: Count a press only at the moment the accepted level changes to 0, not for every 0 sample.
+solution: The loop is the debounce state machine from the article with a press counter added. Counting raw falling edges or raw zeros would count every bounce; the second test (a pure chatter that never settles) and the first (two bounces before each real press) catch that. A reset on agreement is what makes the counts consecutive.
+
+@quiz num
+prompt: A switch bounces for at most 4 ms. A debouncer polls every 0.5 ms and requires $N = 10$ consecutive samples. Using the bound $t_{\text{report}} \le t_b + N T_s$, what is the latest time after the first contact at which a press is reported? Give milliseconds.
+answer: 9
+unit: ms
+tol: 0.01
+check: 4 + 10 * 0.5
+hint: Add the bounce time to the time taken by the $N$ confirming samples.
+solution: $N T_s = 10(0.5\ \text{ms}) = 5\ \text{ms}$, so $t_{\text{report}} \le 4 + 5 = 9\ \text{ms}$. Since $N T_s = 5\ \text{ms}$ exceeds $t_b = 4\ \text{ms}$, the count also satisfies the design rule.
+
+@quiz ms
+prompt: Which statements about polling and debouncing are correct? Select all that apply.
+choice*: A debouncer that accepts a level only after $N$ consecutive agreeing samples ignores a glitch shorter than $N$ samples.
+choice*: A polling loop can miss an input pulse that is shorter than the polling period.
+choice*: Raising $N$ makes false presses less likely but raises the reporting delay.
+choice: A floating input with no pull-up or pull-down has a defined logic level.
+choice: Sampling more slowly always shortens the delay before a press is reported.
+hint: Think about what each choice does to false triggers and to latency.
+solution: Requiring $N$ consecutive samples filters shorter glitches; pulses shorter than the polling period can fall between samples; a larger $N$ gives better filtering at the cost of delay. A floating input is undefined, and a longer sample period lengthens $N T_s$ and therefore the delay.
+
+@quiz text
+prompt: What does this program print?
+```python
+n = 3
+stable, count = 0, 0
+out = []
+for raw in [0, 1, 1, 0, 1, 1, 1, 0]:
+    if raw == stable:
+        count = 0
+    else:
+        count += 1
+        if count >= n:
+            stable, count = raw, 0
+    out.append(stable)
+print(''.join(str(b) for b in out))
+```
+answer: 00000011
+check: run("n = 3\nstable, count = 0, 0\nout = []\nfor raw in [0, 1, 1, 0, 1, 1, 1, 0]:\n    if raw == stable:\n        count = 0\n    else:\n        count += 1\n        if count >= n:\n            stable, count = raw, 0\n    out.append(stable)\nprint(''.join(str(b) for b in out))")
+hint: Track `stable` and `count` after each sample; a sample equal to `stable` resets `count`.
+solution: The first two 1s give counts 1 and 2; the 0 equals `stable` and resets the count. The next three 1s reach a count of 3 on the last of them, so `stable` becomes 1 at the seventh sample, and the final 0 only starts a new count. The outputs are 0, 0, 0, 0, 0, 0, 1, 1.

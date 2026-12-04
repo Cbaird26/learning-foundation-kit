@@ -1,0 +1,200 @@
+@lesson
+title: Memory maps, registers and bit manipulation
+summary: Compute register addresses from a memory map and use masks and shifts to set, clear, toggle, extract and insert bit fields.
+objective: Compute the address of a memory-mapped register from a base address, an offset and an index.
+objective: Set, clear and toggle bits in a register of stated width with masks.
+objective: Extract and insert multi-bit fields with shifts and masks.
+objective: Explain why peripheral registers are accessed through volatile pointers and why read-modify-write needs care.
+reading: Lee and Seshia, Introduction to Embedded Systems: the chapters on memory architectures and on input and output.
+
+@article
+To turn on an indicator light, firmware does not call a "light on" instruction. It writes a 1 into one bit of a **peripheral register**, a location that looks like memory but is wired to hardware. This lesson shows how those registers are found and how individual bits are changed without disturbing their neighbors.
+
+### The memory map
+
+A **memory map** lists which address range belongs to which block: flash, SRAM, and one block of registers per peripheral. The CPU reads and writes a peripheral register with the same load and store instructions it uses for SRAM, which is called **memory-mapped I/O**. A peripheral's range starts at its **base address**, and each register sits at an **offset** from it, so
+$$\text{address} = \text{base} + \text{offset}.$$
+When registers form an array (one per channel), channel $k$ is at $\text{base} + \text{offset}_0 + k \cdot s$, where $s$ is the stride in bytes. A 32-bit register takes 4 bytes, so consecutive 32-bit registers are 4 bytes apart. This course writes addresses in hexadecimal (`0x40020028`), with illustrative base addresses; a real chip's reference manual lists the true ones. Bytes are stored **little-endian** in most microcontrollers: the least significant byte of a multi-byte value is at the lowest address.
+
+### Registers as integers
+
+A register of width $W$ bits holds an integer from $0$ to $2^W - 1$. Bit 0 is the least significant bit. Python integers have no fixed width, so a model must mask results to $W$ bits with `& ((1 << W) - 1)`; the complement `~x` in Python is negative and needs that mask.
+
+With a mask `m` that has 1s in the bits you want to affect:
+
+| operation | expression | effect |
+|---|---|---|
+| set bits | `r \| m` | the masked bits become 1 |
+| clear bits | `r & ~m` | the masked bits become 0 |
+| toggle bits | `r ^ m` | the masked bits flip |
+| test a bit | `(r >> n) & 1` | value of bit $n$ |
+
+A **field** is a group of adjacent bits with its own meaning, say $w$ bits wide at bit position $p$ (its lowest bit). Its mask is `((1 << w) - 1) << p`. To **extract** it: `(r >> p) & ((1 << w) - 1)`. To **insert** a value `v`: clear the field, then OR in the shifted value: `(r & ~mask) | (v << p)`, after checking that `v` fits in $w$ bits.
+
+### The same operations in C
+
+C is shown for reference; it does not run on this site.
+
+```c
+#include <stdint.h>
+
+#define GPIO_BASE   0x40020000u
+#define GPIO_OUT    (*(volatile uint32_t *)(GPIO_BASE + 0x08u))
+
+void led_on(void)  { GPIO_OUT |=  (1u << 5); }   /* set bit 5    */
+void led_off(void) { GPIO_OUT &= ~(1u << 5); }   /* clear bit 5  */
+void led_flip(void){ GPIO_OUT ^=  (1u << 5); }   /* toggle bit 5 */
+```
+
+The keyword `volatile` tells the compiler that the value can change outside the program's own flow (a pin changes, a flag is set by hardware) and that each read or write really must happen. Without it a compiler may keep the value in a CPU register, merge two writes into one, or delete a write whose result the program never reads, and the hardware would not do what the code says.
+
+### Read-modify-write
+
+`GPIO_OUT |= (1u << 5)` is three steps: read the register, change a bit, write the whole register back. If an interrupt routine changes another bit of the same register between the read and the write, its change is overwritten (Week 9 treats this race in depth). Many chips therefore provide separate write-only "set" and "clear" registers, where writing a 1 affects only that bit and zeros do nothing, so no read is needed.
+
+### A model in Python
+
+```python
+W = 16
+FULL = (1 << W) - 1
+
+
+def set_bits(r, m):
+    return (r | m) & FULL
+
+
+def clear_bits(r, m):
+    return r & ~m & FULL
+
+
+def get_field(r, pos, width):
+    return (r >> pos) & ((1 << width) - 1)
+
+
+r = 0x00F0
+print(hex(set_bits(r, 0x0003)), hex(clear_bits(r, 0x0030)), get_field(r, 4, 4))
+```
+
+This prints `0xf3 0xc0 15`: the set operation turns on the two low bits, the clear turns off bits 4 and 5, and the field at bits 7 to 4 holds 15 (`0b1111`).
+
+@example
+title: Set, clear and toggle in a 32-bit register
+problem: A 32-bit control register holds `0x00A53C10`. Firmware sets bits 3 and 8 (mask `0x108`), then clears bits 4 and 5 (mask `0x30`), then toggles the lowest eight bits (mask `0xFF`). Find the final value.
+step: Set: `0x00A53C10 | 0x108`. The low 16 bits are `0x3C10 = 0011 1100 0001 0000`; ORing `0000 0001 0000 1000` gives `0011 1101 0001 1000 = 0x3D18`, so the register is `0x00A53D18`.
+step: Clear: `0x3D18 = 0011 1101 0001 1000`; the mask `0x30` covers bits 5 and 4 (`0011 0000`), and bit 4 is 1, so clearing gives `0011 1101 0000 1000 = 0x3D08`. The register is `0x00A53D08`.
+step: Toggle: the low byte is `0x08 = 0000 1000`; XOR with `0xFF` gives `1111 0111 = 0xF7`.
+step: The final value is `0x00A53DF7`. Check: the upper bits were never touched, and the low byte of the final value is the complement of `0x08`.
+answer: `0x00A53DF7`.
+
+@example
+title: Register address and field insertion
+problem: A peripheral has base address `0x40020000`. Its channel registers are 32-bit, start at offset `0x10` and are 4 bytes apart. (a) Find the address of channel 6. (b) That register holds `0x0000FFFF`; its mode field is 3 bits wide at bit position 12. Write the value 5 into the field, leaving all other bits unchanged.
+step: (a) Address $= \text{base} + \text{offset}_0 + 4k = \texttt{0x40020000} + \texttt{0x10} + 4(6)$. Since $4(6) = 24 = \texttt{0x18}$, the address is `0x40020028`.
+step: (b) The field mask is `0b111 << 12 = 0x7000`. Clearing: `0x0000FFFF & ~0x7000 = 0x00008FFF`.
+step: The value 5 is `0b101`, which fits in 3 bits. Shifted: `5 << 12 = 0x5000`.
+step: OR: `0x00008FFF | 0x5000 = 0x0000DFFF`.
+step: Check: extract the field again: `(0xDFFF >> 12) & 0b111 = 0xD & 0b111 = 0b101 = 5`, and the low 12 bits are still `0xFFF`.
+answer: (a) `0x40020028`; (b) `0x0000DFFF`.
+
+@mistakes
+- Setting a field by ORing the new value without clearing the old one first: ORing 5 into a field holding 7 leaves 7.
+- Using `~mask` in Python without masking to the register width: `~0x30` is a negative number, so mask the result to $W$ bits.
+- Counting bits from 1 instead of 0, which moves every mask one place.
+- Leaving out `volatile` on a pointer to a hardware register, so the compiler is free to remove or merge accesses.
+
+@practice text
+prompt: A peripheral has base address `0x50000000`. Its channel registers are 32-bit, the array starts at offset `0x20`, and the stride is 4 bytes. Type the address of channel 9 as `0x` followed by eight lowercase hexadecimal digits.
+answer: 0x50000044
+check: '0x' + format(0x50000000 + 0x20 + 4 * 9, '08x')
+hint: Address $=$ base $+$ offset $+$ stride $\times$ index.
+hint: $4 \times 9 = 36 = \texttt{0x24}$, and `0x20 + 0x24 = 0x44`.
+solution: The address is $\texttt{0x50000000} + \texttt{0x20} + 36 = \texttt{0x50000044}$.
+
+@practice num
+prompt: An 8-bit register holds `0xB7`. Firmware toggles bits 5, 4, 3 and 2 (mask `0x3C`). What decimal value does the register hold afterward?
+answer: 139
+check: 0xB7 ^ 0x3C
+hint: Toggling is XOR with the mask.
+hint: `0xB7 = 1011 0111` and `0x3C = 0011 1100`.
+solution: `1011 0111 XOR 0011 1100 = 1000 1011 = 0x8B = 139`.
+
+@practice num
+prompt: A 16-bit status register holds `0xA7C3`. A 5-bit field occupies bits 12 down to 8 (its lowest bit is bit 8). What decimal value does the field hold?
+answer: 7
+check: (0xA7C3 >> 8) & 0x1F
+hint: Shift right by the field's lowest bit position, then mask with `(1 << 5) - 1`.
+hint: `0xA7C3 >> 8 = 0xA7`, and `0x1F` keeps the low 5 bits.
+solution: `0xA7 = 1010 0111`; the low five bits are `00111 = 7`.
+
+@practice mc
+prompt: Why must a C pointer to a peripheral status register be declared `volatile`?
+choice*: The register can change without the program writing it, so the compiler must perform every read and write rather than reusing a remembered value.
+choice: It makes the register's contents survive when power is removed.
+choice: It makes the read-modify-write sequence atomic so that interrupts cannot interfere.
+choice: It stores the register in flash memory instead of SRAM.
+hint: The qualifier is about what the compiler may assume, not about hardware behavior.
+solution: `volatile` forbids the compiler from caching, merging or deleting accesses to the location, which is needed when hardware changes the value. It does not make anything nonvolatile in the memory sense, does not make a read-modify-write atomic, and does not choose a memory.
+
+@practice code
+prompt: Write `write_field(reg, pos, width, value, bits=32)` that returns the register value (an `int` of `bits` bits) after replacing the `width`-bit field whose lowest bit is `pos` with `value`, leaving all other bits unchanged. If `value` does not fit in `width` bits (negative, or at least `2 ** width`), raise `ValueError`. For example, `write_field(0xAB, 0, 4, 0x5, 8)` returns `0xA5`.
+starter:
+```python
+def write_field(reg, pos, width, value, bits=32):
+    pass
+```
+tests:
+```python
+assert write_field(0xAB, 0, 4, 0x5, 8) == 0xA5
+assert write_field(0xFFFFFFFF, 4, 3, 2) == 0xFFFFFFAF
+assert write_field(0x1234, 8, 4, 0xF, 16) == 0x1F34
+assert write_field(0x0, 28, 4, 9) == 0x90000000
+assert write_field(0xFFFF, 0, 16, 0, 16) == 0
+assert raises(ValueError, write_field, 0, 0, 3, 8)
+assert raises(ValueError, write_field, 0, 0, 3, -1)
+```
+model:
+```python
+def write_field(reg, pos, width, value, bits=32):
+    """Insert value into the width-bit field at bit pos of a bits-bit register."""
+    if value < 0 or value >= (1 << width):
+        raise ValueError("value does not fit in the field")
+    mask = ((1 << width) - 1) << pos
+    full = (1 << bits) - 1
+    return ((reg & ~mask) | (value << pos)) & full
+```
+hint: Build the mask, clear the field in `reg`, then OR in the shifted value.
+hint: Check the range of `value` first, and mask the final result to `bits` bits because `~mask` is negative in Python.
+solution: Clearing the field before inserting is what makes the old contents disappear; ORing alone would leave old 1 bits. The tests include a field whose old bits are all ones (which catches a missing clear), a field at the top of the register, a field as wide as the register, and out-of-range values.
+
+@quiz ms
+prompt: Which statements about bit manipulation on an unsigned 8-bit register `r` are correct? Select all that apply.
+choice*: `r & 0x0F` keeps the lower four bits and forces the upper four to 0.
+choice*: `r | 0x80` forces bit 7 to 1 and leaves the other bits unchanged.
+choice*: `r ^ r` is 0 for every value of `r`.
+choice: `r & 0x01` toggles bit 0.
+choice: `r | 0x00` clears every bit of `r`.
+hint: AND with 0 gives 0, OR with 1 gives 1, XOR of equal bits gives 0.
+solution: ANDing with `0x0F` keeps the low nibble; ORing with `0x80` sets bit 7; a value XORed with itself is 0. `r & 0x01` extracts bit 0 and does not toggle it, and ORing with 0 changes nothing.
+
+@quiz text
+prompt: What does this program print?
+```python
+r = 0b0110_1001
+r |= 1 << 7
+r &= ~(1 << 3) & 0xFF
+r ^= 0b0000_0110
+print(format(r, '08b'))
+```
+answer: 11100111
+check: run("r = 0b0110_1001\nr |= 1 << 7\nr &= ~(1 << 3) & 0xFF\nr ^= 0b0000_0110\nprint(format(r, '08b'))")
+hint: Track the register one line at a time in binary, starting from `01101001`.
+solution: Setting bit 7 gives `11101001`. Clearing bit 3 (which was 1) gives `11100001`. XOR with `00000110` flips bits 2 and 1, giving `11100111`.
+
+@quiz mc
+prompt: A 32-bit value `0x12345678` is stored at address `0x100` in a little-endian memory. Which byte is stored at address `0x100`?
+choice*: `0x78`
+choice: `0x12`
+choice: `0x56`
+choice: `0x34`
+hint: Little-endian puts the least significant byte at the lowest address.
+solution: The least significant byte, `0x78`, is at the lowest address `0x100`; then `0x56` at `0x101`, `0x34` at `0x102` and `0x12` at `0x103`. A big-endian memory would store `0x12` first.

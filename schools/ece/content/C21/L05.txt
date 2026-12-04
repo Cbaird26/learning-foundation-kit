@@ -1,0 +1,201 @@
+@lesson
+title: PWM, ADCs and DACs
+summary: Compute PWM duty cycle, frequency and resolution, and convert between voltages and ADC or DAC codes with stated rounding and range conventions.
+objective: Compute a PWM waveform's duty cycle, frequency, average voltage and resolution from timer settings.
+objective: Compute an ADC's step size and output code, including the maximum code $2^N - 1$ and clipping.
+objective: Bound the quantization error and reconstruct a voltage from a code.
+objective: Compute a DAC's output from its input code.
+reading: Lee and Seshia, Introduction to Embedded Systems: the sections on analog-to-digital conversion, digital-to-analog conversion and pulse width modulation in the chapters on sensors and actuators and on input and output.
+
+@article
+A microcontroller's pins are digital: high or low. Yet firmware must dim an LED, set a motor's speed and read a temperature sensor's voltage. Three techniques bridge the gap: **pulse-width modulation** to make something analog-like from a digital output, an **ADC** to turn a voltage into a number, and a **DAC** to turn a number into a voltage.
+
+### PWM
+
+In **pulse-width modulation** (PWM) a pin switches between $V_{DD}$ and 0 at a fixed frequency, and the fraction of each period spent high is the **duty cycle** $D$. A load that responds slowly (a motor's inertia, an RC filter, the eye) sees the average:
+$$V_{\text{avg}} = D\,V_{DD},$$
+assuming the output swings fully between its rails and the load averages over many periods.
+
+A timer makes the waveform. Use the convention of Week 4: the counter counts $0, \ldots, \text{ARR}$ (so $\text{ARR}+1$ ticks per period) and a **compare** register CCR holds the pin high while the counter is below CCR. Then
+$$D = \frac{\text{CCR}}{\text{ARR} + 1}, \qquad f_{\text{PWM}} = \frac{f_{\text{clk}}}{(P+1)(\text{ARR}+1)}.$$
+CCR $= 0$ gives a constant low and CCR $= \text{ARR}+1$ a constant high (100 percent). The number of distinct duty values is $\text{ARR}+2$, but the resolution is usually stated as $\log_2(\text{ARR}+1)$ bits. For a fixed clock, finer resolution means a lower PWM frequency: $f_{\text{PWM}} \le f_{\text{clk}}/(\text{ARR}+1)$.
+
+### ADC
+
+An $N$-bit **analog-to-digital converter** compares the input $v_{\text{in}}$ with a reference $V_{\text{ref}}$ and produces an integer code. It has $2^N$ codes, from 0 to $2^N - 1$ (never $2^N$). One **least significant bit** (LSB) is
+$$\text{LSB} = \frac{V_{\text{ref}}}{2^N}.$$
+**Convention for this course:** the converter truncates, so
+$$\text{code} = \min\!\left(2^N - 1,\ \left\lfloor v_{\text{in}}/\text{LSB} \right\rfloor\right),$$
+with inputs below 0 giving 0. Inputs from $V_{\text{ref}} - \text{LSB}$ upward all give the maximum code $2^N - 1$ (the converter **clips**). Some converters round to the nearest code instead; the data sheet says which. To reconstruct the input from a code, use the middle of the code's interval, $v \approx (\text{code} + \tfrac12)\,\text{LSB}$; for inputs in range, the **quantization error** then satisfies $|e| \le \text{LSB}/2$. This differs from the accuracy of the converter (offset, gain and noise errors): resolution is not accuracy.
+
+A sampled signal must also respect the Nyquist–Shannon sampling theorem: sample at more than twice the highest frequency present, and remove higher frequencies with an analog **anti-alias filter** before the ADC.
+
+### DAC
+
+An ideal $N$-bit **digital-to-analog converter** produces
+$$v_{\text{out}} = \frac{\text{code}}{2^N}\,V_{\text{ref}}, \qquad 0 \le \text{code} \le 2^N - 1,$$
+so the largest output is one LSB below $V_{\text{ref}}$. A PWM output followed by an RC low-pass filter makes a cheap DAC.
+
+### Models in Python
+
+```python
+import math
+
+
+def pwm_duty(ccr, arr):
+    """Duty cycle as a fraction for a counter that counts 0..arr."""
+    return ccr / (arr + 1)
+
+
+def adc_code(vin, vref, bits):
+    """Truncating ADC: code in 0 .. 2**bits - 1."""
+    lsb = vref / 2 ** bits
+    return max(0, min(2 ** bits - 1, math.floor(vin / lsb)))
+
+
+print(round(pwm_duty(500, 999), 3))
+print(adc_code(2.0, 3.3, 8), adc_code(3.3, 3.3, 8))
+```
+
+This prints `0.5` and `155 255`: a 2.0 V input gives $\lfloor 2.0 \cdot 256/3.3 \rfloor = 155$, and 3.3 V equals $V_{\text{ref}}$, so it clips at 255.
+
+@example
+title: A PWM channel and its average voltage
+problem: A timer on a 16 MHz clock has $P = 0$ and ARR $= 3199$. The output swings between 0 and 3.3 V. Find the PWM frequency, the CCR for a 37.5 percent duty cycle, the average voltage, and the resolution in bits.
+step: Ticks per period: $\text{ARR} + 1 = 3200$, so $f_{\text{PWM}} = 16\times10^{6}/(1 \cdot 3200) = 5000\ \text{Hz}$.
+step: $\text{CCR} = D(\text{ARR}+1) = 0.375(3200) = 1200$ (an integer, so the duty is exact).
+step: Average voltage: $V_{\text{avg}} = 0.375(3.3\ \text{V}) = 1.2375\ \text{V}$.
+step: Resolution: $\log_2 3200 = 11.64$ bits, so about 11 whole bits of usable resolution.
+step: Check: $1200/3200 = 0.375$, and a load with time constant much longer than $1/5000\ \text{s} = 200\ \mu\text{s}$ sees an almost constant voltage.
+answer: 5 kHz, CCR $= 1200$, 1.2375 V, about 11.6 bits.
+
+@example
+title: ADC code, reconstruction and clipping
+problem: A 10-bit ADC has $V_{\text{ref}} = 3.3\ \text{V}$ and truncates. Find the LSB, the code for a 1.000 V input, the voltage reconstructed from that code, and the code for a 3.5 V input.
+step: $\text{LSB} = 3.3/1024 = 3.2227\ \text{mV}$.
+step: $1.000/\text{LSB} = 310.30$, so the code is $\lfloor 310.30 \rfloor = 310$.
+step: Reconstruction: $(310 + 0.5)(3.2227\ \text{mV}) = 1.0006\ \text{V}$, which differs from the input by 0.6 mV, well within $\text{LSB}/2 = 1.61\ \text{mV}$.
+step: 3.5 V exceeds $V_{\text{ref}}$, so the code clips at $2^{10} - 1 = 1023$.
+answer: LSB $= 3.223\ \text{mV}$; code 310; reconstructed 1.0006 V; code 1023 for 3.5 V.
+
+@mistakes
+- Dividing by ARR instead of ARR + 1 for the duty cycle, so 100 percent is never quite reached.
+- Treating the maximum ADC code as $2^N$ rather than $2^N - 1$, or dividing the full scale by $2^N - 1$ in one place and $2^N$ in another.
+- Confusing resolution (the size of one LSB) with accuracy (how close the code is to the true voltage): an ideal 12-bit converter with a noisy reference is not accurate to 12 bits.
+- Applying the average-voltage formula to a load that responds faster than the PWM period, such as an LED seen by a fast camera or a motor with very small inertia.
+
+@practice num
+prompt: A PWM timer counts $0$ to ARR $= 254$ and the compare register is CCR $= 64$. What is the duty cycle as a percent, to two decimal places?
+answer: 25.10
+unit: %
+tol: 0.01
+check: 64 / 255 * 100
+hint: Ticks per period are ARR + 1.
+hint: $D = 64/255$.
+solution: $D = 64/(254+1) = 0.25098$, which is 25.10 percent.
+
+@practice num
+prompt: A timer is clocked at 48 MHz with prescaler register $P = 0$ and ARR $= 2399$. What is its PWM frequency in kilohertz?
+answer: 20
+unit: kHz
+check: 48e6 / (1 * 2400) / 1e3
+hint: $f_{\text{PWM}} = f_{\text{clk}}/((P+1)(\text{ARR}+1))$.
+hint: $\text{ARR} + 1 = 2400$.
+solution: $f_{\text{PWM}} = 48\times10^{6}/2400 = 20{,}000\ \text{Hz} = 20\ \text{kHz}$.
+
+@practice num
+prompt: A 12-bit ADC with $V_{\text{ref}} = 2.5\ \text{V}$ truncates its input to a code. What code does a 1.8 V input give?
+answer: 2949
+check: int(1.8 / 2.5 * 4096)
+hint: The code is $\lfloor v_{\text{in}} 2^{N} / V_{\text{ref}} \rfloor$.
+hint: $1.8 \times 4096/2.5 = 2949.12$.
+solution: $\text{LSB} = 2.5/4096$, and $1.8/\text{LSB} = 2949.12$; truncating gives 2949, below the maximum code 4095.
+
+@practice num
+prompt: An ideal 8-bit DAC has $V_{\text{ref}} = 3.3\ \text{V}$ and $v_{\text{out}} = \text{code}\cdot V_{\text{ref}}/2^8$. What voltage does it output for code 200? Give volts to three decimal places.
+answer: 2.578
+unit: V
+tol: 0.001
+check: 200 / 256 * 3.3
+hint: Divide the code by $2^8 = 256$ first.
+solution: $v_{\text{out}} = (200/256)(3.3\ \text{V}) = 2.578\ \text{V}$. The largest output, at code 255, is 3.287 V, one LSB below the reference.
+
+@practice mc
+prompt: A 10-bit truncating ADC has $V_{\text{ref}} = 3.3\ \text{V}$. What code does it output for an input of exactly 3.3 V?
+choice*: 1023, because the input is at or above full scale and the code clips at the maximum.
+choice: 1024, because $3.3/\text{LSB} = 1024$.
+choice: 1022, because the last code is reserved.
+choice: 512, because full scale maps to the middle code.
+hint: An $N$-bit converter has $2^N$ codes numbered from 0.
+solution: The ratio $3.3/\text{LSB}$ is 1024, but the highest code of a 10-bit converter is $2^{10} - 1 = 1023$, so the output clips at 1023. Code 1024 does not exist in 10 bits.
+
+@practice code
+prompt: Write `pwm_setting(v_target, vdd, arr)` for a PWM output that swings between 0 and `vdd` volts with a counter that counts $0$ to `arr` (so `arr + 1` ticks per period). It returns a tuple `(ccr, v_actual)`: `ccr` is the integer compare value nearest to `v_target / vdd * (arr + 1)` (compute it as `floor(x + 0.5)`), limited to the range 0 to `arr + 1`, and `v_actual` is the average voltage that value gives, `ccr / (arr + 1) * vdd`. For example, `pwm_setting(1.0, 3.3, 999)` returns `(303, 0.9999)` (to 4 decimal places).
+starter:
+```python
+import math
+
+
+def pwm_setting(v_target, vdd, arr):
+    pass
+```
+tests:
+```python
+import math
+
+c, v = pwm_setting(1.0, 3.3, 999)
+assert c == 303 and abs(v - 0.9999) < 1e-9
+c, v = pwm_setting(3.3, 3.3, 999)
+assert c == 1000 and abs(v - 3.3) < 1e-9
+c, v = pwm_setting(5.0, 3.3, 99)
+assert c == 100 and abs(v - 3.3) < 1e-9
+c, v = pwm_setting(-1.0, 3.3, 99)
+assert c == 0 and v == 0
+c, v = pwm_setting(2.0, 5.0, 255)
+assert c == 102 and abs(v - 1.9921875) < 1e-9
+c, v = pwm_setting(1.65, 3.3, 9)
+assert c == 5 and abs(v - 1.65) < 1e-9
+```
+model:
+```python
+import math
+
+
+def pwm_setting(v_target, vdd, arr):
+    """Nearest compare value for a target average voltage, and what it gives."""
+    ticks = arr + 1
+    ccr = math.floor(v_target / vdd * ticks + 0.5)
+    ccr = max(0, min(ticks, ccr))
+    return ccr, ccr / ticks * vdd
+```
+hint: The compare value is the target fraction of the full period in ticks, rounded to the nearest integer.
+hint: Limit the value to between 0 and `arr + 1` inclusive, and use `arr + 1` (not `arr`) as the number of ticks.
+solution: Rounding with `floor(x + 0.5)` chooses the nearest compare value, and clamping handles targets outside the output's range. Dividing by `arr` instead of `arr + 1` gives the wrong value in every test; omitting the clamp breaks the out-of-range tests. The returned voltage is the average the rounded value actually produces, which can differ from the target by up to half a step.
+
+@quiz num
+prompt: A designer needs 10 bits of duty-cycle resolution (ARR $+ 1 = 1024$ ticks per period) from a 16 MHz timer clock with prescaler register $P = 0$. What is the PWM frequency in kilohertz? Give three decimal places.
+answer: 15.625
+unit: kHz
+tol: 0.001
+check: 16e6 / 1024 / 1e3
+hint: $f_{\text{PWM}} = f_{\text{clk}}/((P+1)(\text{ARR}+1))$.
+solution: $f_{\text{PWM}} = 16\times10^{6}/1024 = 15{,}625\ \text{Hz} = 15.625\ \text{kHz}$. To raise the frequency the designer must give up resolution or use a faster timer clock.
+
+@quiz mc
+prompt: A 3-bit truncating ADC has $V_{\text{ref}} = 8\ \text{V}$, so one LSB is 1 V. What code does it give for an input of 4.9 V?
+choice*: 4
+choice: 5
+choice: 3
+choice: 6
+hint: Truncation takes the floor of the input divided by one LSB.
+solution: $\lfloor 4.9/1 \rfloor = 4$. The code 5 is what a converter that rounds to the nearest code would give; it is not the truncating convention used here.
+
+@quiz ms
+prompt: Which statements about ADCs and PWM are correct? Select all that apply.
+choice*: An $N$-bit ADC has $2^N$ distinct output codes, and the largest is $2^N - 1$.
+choice*: For a fixed timer clock, increasing the PWM resolution lowers the maximum PWM frequency.
+choice*: For an input within range, a truncating ADC followed by midpoint reconstruction has an error of at most half an LSB.
+choice: A 12-bit ADC is always accurate to within one part in 4096.
+choice: The average voltage of a PWM waveform with a 25 percent duty cycle swinging between 0 and $V_{DD}$ is $0.75\,V_{DD}$.
+hint: Separate resolution from accuracy, and check $D V_{DD}$.
+solution: The code range and the resolution-versus-frequency trade-off follow from the formulas; midpoint reconstruction gives at most half an LSB of error. Resolution is not accuracy (offset, gain error and noise add to it), and a 25 percent duty cycle averages $0.25\,V_{DD}$.

@@ -1,0 +1,201 @@
+@lesson
+title: Canonical forms and Karnaugh maps
+summary: Write a function as a sum of minterms or a product of maxterms and minimize functions of up to four variables, with don't-care conditions, using Karnaugh maps.
+objective: Convert between a truth table, a sum of minterms $\sum m(\ldots)$ and a product of maxterms $\prod M(\ldots)$.
+objective: Fill a four-variable Karnaugh map, group adjacent cells and read off a minimal sum of products.
+objective: Use don't-care conditions to enlarge groups and state which prime implicants are essential.
+objective: Check a proposed cover of a function by program.
+reading: MIT OpenCourseWare 6.004 Computation Structures, Spring 2017: the material on combinational logic implementation and sum-of-products forms.
+
+@article
+A truth table says what a circuit must do; it does not say how cheaply it can be done. A 4-input function with eight 1s written straight from its table needs eight AND gates; the same function may need only two. The **Karnaugh map**, due to Karnaugh (1953), is a drawing of the truth table arranged so that the algebra of $AB + A\overline{B} = A$ becomes visible as adjacent cells.
+
+### Canonical forms
+
+A **minterm** is a product containing every variable once, complemented or not: $m_i$ is the product that is 1 only for input number $i$, where the inputs $ABCD$ are read as a binary number with $A$ as the most significant bit. For four variables, $m_5 = \overline{A}B\overline{C}D$ (since $0101_2 = 5$). Any function is the OR of the minterms where it is 1, the **canonical sum of products**: $F = \sum m(\ldots)$.
+
+A **maxterm** $M_i$ is the sum that is 0 only for input $i$; $M_5 = A + \overline{B} + C + \overline{D}$. Any function is the AND of the maxterms where it is 0, the **canonical product of sums** $F = \prod M(\ldots)$. If $F = \sum m(1, 2, 6)$ over three variables, then $F = \prod M(0, 3, 4, 5, 7)$: the same eight rows, with the 1 rows and 0 rows swapped between the two lists.
+
+### The Karnaugh map
+
+A $4\times 4$ map has one cell per minterm. Rows are labeled by $AB$ and columns by $CD$, both in **Gray code order** $00, 01, 11, 10$, so that neighboring cells differ in exactly one variable:
+
+| $AB \backslash CD$ | 00 | 01 | 11 | 10 |
+|---|---|---|---|---|
+| 00 | $m_0$ | $m_1$ | $m_3$ | $m_2$ |
+| 01 | $m_4$ | $m_5$ | $m_7$ | $m_6$ |
+| 11 | $m_{12}$ | $m_{13}$ | $m_{15}$ | $m_{14}$ |
+| 10 | $m_8$ | $m_9$ | $m_{11}$ | $m_{10}$ |
+
+The map wraps around: the left and right edges are neighbors, and so are the top and bottom edges. Two adjacent 1s differ in one variable, so by $XY + X\overline{Y} = X$ that variable disappears. A rectangle of $2^k$ ones, with sides that are powers of two, eliminates $k$ variables.
+
+**Rules for a minimal sum of products:**
+
+1. Mark the 1s (and any don't-cares).
+2. Find every **prime implicant**: a rectangle of 1s (and don't-cares) that is as large as possible and cannot be enlarged.
+3. An **essential** prime implicant covers a 1 that no other prime implicant covers; it must be in every cover. Take all of them first.
+4. Cover any remaining 1s with as few and as large rectangles as possible.
+5. Each rectangle becomes a product of the variables that are constant inside it: a variable that is 1 throughout appears uncomplemented, one that is 0 throughout appears complemented.
+
+Groups may overlap, and a group is worth taking only if it covers a 1 not yet covered.
+
+### Don't cares
+
+Sometimes an input combination never occurs (a BCD digit never exceeds 9) or its output is ignored. Mark it $d$ in the map and in $\sum m(\ldots) + d(\ldots)$. A don't-care may be grouped when it makes a rectangle bigger and ignored otherwise. A don't-care is never required to be covered. Remember that the final hardware does produce a definite 0 or 1 there, so a design that uses don't-cares must be safe for inputs that can never occur, or the outputs for those inputs must truly not matter.
+
+### Minimal covers are not always unique, and hazards
+
+When two covers have the same cost, either is correct. Karnaugh maps also reveal **static hazards**: if two adjacent 1s are covered by different terms, a single input change can briefly glitch the output. Adding the consensus term between them removes it; this matters for asynchronous signals and not for outputs sampled only at a clock edge. Beyond about six variables maps are impractical, and the **Quine–McCluskey method** (Quine 1952, McCluskey 1956) does the same job as an algorithm.
+
+### Checking a cover by program
+
+A **cube** is a string such as `'1-0-'`: one character per variable, `'1'` for an uncomplemented literal, `'0'` for a complemented one and `'-'` for a variable that was eliminated.
+
+```python
+from itertools import product
+
+
+def expand_cube(cube):
+    """Sorted minterm numbers covered by a cube such as '1-0-'."""
+    options = {'0': (0,), '1': (1,), '-': (0, 1)}
+    result = []
+    for bits in product(*[options[ch] for ch in cube]):
+        value = 0
+        for bit in bits:                 # first character = most significant
+            value = 2 * value + bit
+        result.append(value)
+    return sorted(result)
+
+
+print(expand_cube('1-0-'))
+```
+
+This prints `[8, 9, 12, 13]`, the rectangle $A\overline{C}$ on the map. Writing a checker for a cover, as the practice problems ask, is how you test a minimization by hand or by machine.
+
+@example
+title: Minimizing a four-variable function
+problem: Minimize $F(A,B,C,D) = \sum m(1, 3, 4, 5, 9, 11, 12, 13)$ as a sum of products.
+step: Fill the map (rows $AB = 00, 01, 11, 10$; columns $CD = 00, 01, 11, 10$). The 1s are at $m_1, m_3$ (row 00, columns 01 and 11), $m_4, m_5$ (row 01, columns 00 and 01), $m_{12}, m_{13}$ (row 11, columns 00 and 01) and $m_9, m_{11}$ (row 10, columns 01 and 11).
+step: Group the four ones in columns $CD = 01$ and $CD = 11$ of rows 00 and 10: $m_1, m_3, m_9, m_{11}$. They wrap from the top row to the bottom row. Here $B = 0$ and $D = 1$ throughout, while $A$ and $C$ change, so the term is $\overline{B}D$.
+step: Group the four ones $m_4, m_5, m_{12}, m_{13}$ (rows 01 and 11, columns 00 and 01): $B = 1$ and $C = 0$ throughout, so the term is $B\overline{C}$.
+step: All eight 1s are covered, and each group is essential: only $\overline{B}D$ covers $m_3$, and only $B\overline{C}$ covers $m_4$. Two prime implicants, no choice.
+step: Check with expand: `-0-1` gives $\{1, 3, 9, 11\}$ and `-10-` gives $\{4, 5, 12, 13\}$; their union is the original list.
+answer: $F = \overline{B}D + B\overline{C}$.
+
+@example
+title: Using don't-care conditions
+problem: Minimize $F = \sum m(2, 4, 5, 6, 10) + d(12, 13, 14, 15)$.
+step: Mark ones at $m_2, m_4, m_5, m_6, m_{10}$ and don't-cares at $m_{12}$ through $m_{15}$ (the entire row $AB = 11$).
+step: Treat don't-cares as 1s while grouping: the four cells $m_4, m_5, m_{12}, m_{13}$ form a rectangle with $B = 1$ and $C = 0$, giving $B\overline{C}$. It covers the 1s $m_4$ and $m_5$ and uses two don't-cares.
+step: The four cells $m_2, m_6, m_{10}, m_{14}$ are column $CD = 10$ with $C = 1$ and $D = 0$ throughout, giving $C\overline{D}$. It covers the 1s $m_2, m_6, m_{10}$ and uses the don't-care $m_{14}$.
+step: Check: the two groups cover every 1 ($2, 4, 5, 6, 10$). The term $AB$ (the whole row $11$) is also a prime implicant, but it covers no 1 that these two do not, so it is not needed.
+answer: $F = B\overline{C} + C\overline{D}$, which turns the don't-cares $m_{12}, m_{13}, m_{14}$ into 1s and leaves $m_{15}$ as 0.
+
+@mistakes
+- Labeling the map in binary order ($00, 01, 10, 11$): neighbors must differ in exactly one bit, so use Gray order $00, 01, 11, 10$.
+- Making groups of 3 or 6 cells: a group must have $2^k$ cells in a rectangle, and the map wraps around its edges.
+- Writing the complemented variable for a variable that is 1 in the group: a 1 gives the plain literal and a 0 gives the barred literal.
+- Covering a don't-care as if it were required, or leaving an essential prime implicant out because the other groups look larger.
+
+@practice num
+prompt: Over the variables $A, B, C, D$ with $A$ as the most significant bit, the product $A\overline{B}C\overline{D}$ is one minterm $m_i$. Find $i$.
+answer: 10
+check: int('1010', 2)
+hint: Write 1 for an uncomplemented variable and 0 for a complemented one, in the order $A, B, C, D$.
+solution: The pattern is $1010_2 = 8 + 2 = 10$, so the product is $m_{10}$.
+
+@practice num
+prompt: $F(A,B,C,D) = \sum m(0, 2, 3, 5, 7, 8, 10, 11, 13, 15)$. Every minimal sum of products for $F$ has the same total number of literals (counting each variable occurrence in each product term, bar or not). How many literals is that?
+answer: 6
+check: 3 * 2
+hint: Find the four prime implicants, each of which covers four cells and has two literals. How many must a cover use?
+solution: The prime implicants are $\overline{B}C$, $\overline{B}\,\overline{D}$, $BD$ and $CD$. The ten ones need at least three groups, and $\overline{B}\,\overline{D}$ and $BD$ are essential; $\overline{B}C$ covers $m_2, m_3, m_{10}, m_{11}$, and $CD$ would cover $m_3, m_{11}, m_7, m_{15}$ so either of them completes a cover. Every minimal cover has 3 terms of 2 literals: 6.
+
+@practice mc
+prompt: Which is the minimal sum of products for $F(A,B,C,D) = \sum m(0, 1, 2, 8, 9, 10, 12, 14)$?
+choice*: $A\overline{D} + \overline{B}\,\overline{C} + \overline{B}\,\overline{D}$
+choice: $A\overline{D} + \overline{B}\,\overline{D}$
+choice: $\overline{B}\,\overline{C} + \overline{B}\,\overline{D} + AB\overline{D}$
+choice: $A\overline{D} + \overline{B}\,\overline{C} + \overline{B}\,\overline{D} + \overline{A}\,\overline{C}\,\overline{D}$
+hint: Map the eight ones. The four corners and the cells next to them form groups that wrap around the edges.
+solution: The group $m_8, m_{10}, m_{12}, m_{14}$ ($A = 1$, $D = 0$) gives $A\overline{D}$; $m_0, m_1, m_8, m_9$ ($B = 0$, $C = 0$) gives $\overline{B}\,\overline{C}$; and $m_0, m_2, m_8, m_{10}$ ($B = 0$, $D = 0$) gives $\overline{B}\,\overline{D}$. The shorter answer misses $m_1$ and $m_9$; the others use redundant or smaller groups.
+
+@practice list
+prompt: Over the variables $A, B, C, D$ with $A$ as the most significant bit, which minterm numbers does the product term $\overline{A}D$ cover? List them in any order, separated by commas.
+answer: 1, 3, 5, 7
+check: [i for i in range(16) if (i >> 3) & 1 == 0 and i & 1 == 1]
+hint: $A = 0$ and $D = 1$ are fixed; $B$ and $C$ take every value.
+solution: With $A = 0$ and $D = 1$ the inputs are $0BC1$, which is 1, 3, 5, 7 for $BC = 00, 01, 10, 11$. Eliminating two variables gives a rectangle of four cells.
+
+@practice code
+prompt: A cover is a list of cubes (strings such as `'1--0'`, first character = $A$ = most significant bit; `'1'` plain, `'0'` complemented, `'-'` eliminated). Write `is_valid_cover(cubes, on, dc)` that returns `True` when the cover is a correct implementation of a function with the minterm lists `on` (must be 1) and `dc` (don't-care): every minterm in `on` is covered by some cube, and no cube covers a minterm that is neither in `on` nor in `dc`. The helper `expand_cube` is supplied. An empty cover is valid only if `on` is empty. For example, `is_valid_cover(['1--0', '-00-'], [8, 9, 14], [])` returns `False` because the cube `'1--0'` covers minterm 10, which is not in `on`.
+starter:
+```python
+from itertools import product
+
+
+def expand_cube(cube):
+    """Sorted minterm numbers covered by a cube such as '1-0-' (supplied)."""
+    options = {'0': (0,), '1': (1,), '-': (0, 1)}
+    result = []
+    for bits in product(*[options[ch] for ch in cube]):
+        value = 0
+        for bit in bits:
+            value = 2 * value + bit
+        result.append(value)
+    return sorted(result)
+
+
+def is_valid_cover(cubes, on, dc):
+    pass
+```
+tests:
+```python
+assert is_valid_cover(['1--0', '-00-', '-0-0'], [0, 1, 2, 8, 9, 10, 12, 14], [])
+assert not is_valid_cover(['1--0', '-00-'], [0, 1, 2, 8, 9, 10, 12, 14], [])
+assert is_valid_cover(['---1', '-11-', '11--'],
+                      [1, 5, 6, 7, 11, 12, 13, 15], [3, 8, 9, 14])
+assert not is_valid_cover(['---1', '-11-', '1---'],
+                          [1, 5, 6, 7, 11, 12, 13, 15], [3, 8, 9, 14])
+assert is_valid_cover([], [], [])
+assert not is_valid_cover([], [3], [])
+```
+model:
+```python
+def is_valid_cover(cubes, on, dc):
+    """True if the cubes cover all of `on` and nothing outside on + dc."""
+    covered = set()
+    for cube in cubes:
+        covered.update(expand_cube(cube))
+    allowed = set(on) | set(dc)
+    return set(on) <= covered and covered <= allowed
+```
+hint: Collect every minterm covered by any cube into one set.
+hint: Two set tests: `on` must be a subset of the covered set, and the covered set must be a subset of `on` together with `dc`.
+solution: A valid cover must be complete (every required 1 is covered) and safe (nothing outside the on-set and the don't-cares is turned into a 1). Don't-cares may be covered but need not be. The tests include a cover that misses a 1, a cover that covers a 0, one that relies on don't-cares, and the empty cover for an empty function.
+
+@quiz self
+prompt: Minimize $F(A,B,C,D) = \sum m(1, 5, 6, 7, 11, 12, 13, 15) + d(3, 8, 9, 14)$ with a Karnaugh map. List all the prime implicants, state which are essential, and give a minimal sum of products. Is the minimal cover unique?
+hint: Mark the ones and don't-cares, then look for the large groups: a column of four, and groups that use $m_{14}$ and $m_{15}$.
+hint: Find which 1s are covered by only one prime implicant; then see how $m_{12}$ can be covered.
+solution: The prime implicants are $D$ (cells $1, 3, 5, 7, 9, 11, 13, 15$ with the don't-cares $3, 9$), $BC$ ($6, 7, 14, 15$, using $d = 14$), $AB$ ($12, 13, 14, 15$, using $d = 14$) and $A\overline{C}$ ($8, 9, 12, 13$, using $d = 8, 9$). $D$ is essential (only it covers $m_1$, $m_5$ and $m_{11}$), and $BC$ is essential (only it covers $m_6$). That leaves $m_{12}$ to be covered by either $AB$ or $A\overline{C}$, which have the same cost. So the minimal covers are $F = D + BC + AB$ and $F = D + BC + A\overline{C}$ (5 literals each); the minimal cover is not unique.
+rubric: Lists the prime implicants $D$, $BC$, $AB$ and $A\overline{C}$, using don't-cares correctly.
+rubric: Identifies the essential prime implicants $D$ and $BC$ with the minterm that makes each essential.
+rubric: Completes the cover with $AB$ or $A\overline{C}$ and observes that both are minimal.
+rubric: States that the don't-care minterms need not all be covered and that the result is not unique.
+
+@quiz num
+prompt: A four-variable function is $F = \sum m(0, 3, 6, 9, 12, 15)$. Written as a product of maxterms, $F = \prod M(\ldots)$ lists the rows where $F = 0$. How many maxterms does the product contain?
+answer: 10
+check: 16 - 6
+hint: A four-variable truth table has 16 rows, and each row is either a minterm of $F$ or a maxterm.
+solution: There are $16 - 6 = 10$ rows where $F = 0$, so the product has 10 maxterms: $M_1, M_2, M_4, M_5, M_7, M_8, M_{10}, M_{11}, M_{13}, M_{14}$.
+
+@quiz mc
+prompt: In a Karnaugh map a cell is marked as a don't-care. Which statement describes how a designer may use it?
+choice*: Treat it as 1 in a group if that makes the group larger, and otherwise ignore it; the implemented circuit gives a definite output there.
+choice: Treat it as 1 in every group, because the circuit's output there is undefined and so may take any value.
+choice: Always leave it out of every group, because covering it could change the function.
+choice: Treat it as 0 only; don't-cares are a notation for maxterms.
+hint: A don't-care is a freedom, not an obligation. Ask what the real circuit outputs for that input.
+solution: Don't-cares may be used where they enlarge a rectangle (fewer literals) and need not be covered. The finished circuit still outputs a definite 0 or 1 for that input, which is acceptable only because the input never occurs or the output is ignored.

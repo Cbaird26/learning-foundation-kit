@@ -261,22 +261,22 @@ if your checkout lives elsewhere. The validator's browser check needs `build/pyw
 | Course | Title | Files | Validates | Reviewed |
 | --- | --- | --- | --- | --- |
 | H16 | Electricity and electronics: circuits, sensors and microcontrollers | 0/13 | no | no |
-| C14 | Circuit analysis I: DC circuits and transients | 0/13 | no | no |
-| C15 | Circuit analysis II: AC circuits, power and frequency response | 0/13 | no | no |
-| C16 | Digital logic design | 0/13 | no | no |
-| C17 | Signals and systems | 0/13 | no | no |
-| C18 | Electronics I: semiconductor devices and amplifiers | 0/13 | no | no |
-| C19 | Electronics II: analog integrated circuits and feedback | 0/13 | no | no |
-| C20 | Engineering electromagnetics and transmission lines | 0/13 | no | no |
-| C21 | Embedded systems and microcontrollers | 0/13 | no | no |
+| C14 | Circuit analysis I: DC circuits and transients | 5/13 | no | no |
+| C15 | Circuit analysis II: AC circuits, power and frequency response | 4/13 | no | no |
+| C16 | Digital logic design | 5/13 | no | no |
+| C17 | Signals and systems | 4/13 | no | no |
+| C18 | Electronics I: semiconductor devices and amplifiers | 4/13 | no | no |
+| C19 | Electronics II: analog integrated circuits and feedback | 1/13 | no | no |
+| C20 | Engineering electromagnetics and transmission lines | 3/13 | no | no |
+| C21 | Embedded systems and microcontrollers | 5/13 | no | no |
 | C22 | Electrical measurements and instrumentation laboratory | 0/13 | no | no |
-| C23 | Control systems | 0/13 | no | no |
-| C24 | Communication systems | 0/13 | no | no |
-| C25 | Electric machines and power electronics | 0/13 | no | no |
+| C23 | Control systems | 4/13 | no | no |
+| C24 | Communication systems | 4/13 | no | no |
+| C25 | Electric machines and power electronics | 4/13 | no | no |
 | C26 | Engineering economics, ethics and professional practice | 0/13 | no | no |
 | C27 | Senior design project (capstone) | 0/13 | no | no |
 | C28 | Digital signal processing | 0/13 | no | no |
-| C29 | Power systems analysis | 0/13 | no | no |
+| C29 | Power systems analysis | 3/13 | no | no |
 | P1 | FE Electrical and Computer exam review | 0/13 | no | no |
 | P2 | PE Electrical Power exam review | 0/13 | no | no |
 | P3 | PE Electronics, Controls and Communications exam review | 0/13 | no | no |

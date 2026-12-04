@@ -1,0 +1,213 @@
+@lesson
+title: Bipolar junction transistors: operation and DC bias
+summary: Find the operating region and bias point of a BJT circuit, and design a voltage-divider bias whose collector current barely depends on the transistor's current gain.
+objective: Identify cutoff, active and saturation regions of an npn transistor from its terminal voltages.
+objective: Apply the active-region relations $i_C = \beta i_B$, $i_E = (\beta + 1)i_B$ and $v_{BE} \approx 0.7\ \text{V}$ to a circuit.
+objective: Solve a voltage-divider bias circuit using a Thévenin equivalent and check the transistor's region.
+objective: Judge bias stability against variation in $\beta$ and design for it.
+reading: Semiconductor Devices: Theory and Application by James M. Fiore, the chapters on bipolar junction transistors and transistor biasing.
+
+@article
+A transistor amplifies only if it sits at the right DC voltages and currents, called its **bias point** or quiescent point (Q-point). Get the bias wrong and the signal is clipped or the transistor never turns on. Bias is also where the transistor's weakest property shows: its current gain $\beta$ varies by a factor of two or more from one part of the same type to the next. A good circuit works anyway.
+
+### The BJT
+
+A **bipolar junction transistor** has two back-to-back pn junctions: for an npn device, an n-type emitter, a thin p-type base and an n-type collector. In **forward-active operation** the base-emitter junction is forward biased and the base-collector junction is reverse biased. Most emitter electrons cross the thin base and are swept into the collector; a small fraction recombines in the base and appears as base current. The collector current follows the diode-like law of the base-emitter junction (the Ebers–Moll model in the forward active region),
+$$i_C = I_S\,e^{v_{BE}/V_T},$$
+with $V_T = 25.85\ \text{mV}$ at 300 K. Key relations in the active region:
+$$i_C = \beta\,i_B, \qquad i_E = i_C + i_B = (\beta + 1)\,i_B, \qquad \alpha = \frac{i_C}{i_E} = \frac{\beta}{\beta + 1}.$$
+Because $i_C$ rises tenfold for each 59.5 mV of $v_{BE}$, $v_{BE}$ stays near **0.7 V** for the currents of interest, and we use $V_{BE} = 0.7\ \text{V}$ for hand analysis. Current gain $\beta$ is typically 50 to 300 for small-signal transistors and is not a precise parameter; datasheets give a range. The current $i_C$ enters the collector and $i_E$ leaves the emitter, with $i_B$ entering the base.
+
+The three regions:
+
+| region | base-emitter | base-collector | behavior |
+|---|---|---|---|
+| cutoff | reverse or below about 0.5 V | reverse | $i_C \approx 0$ |
+| forward active | forward ($\approx 0.7\ \text{V}$) | reverse | $i_C = \beta i_B$ |
+| saturation | forward | forward | $v_{CE} \approx 0.2\ \text{V}$, $i_C < \beta i_B$ |
+
+For the active region the collector must be more positive than the base (or nearly so): require $v_{CE} \ge 0.3\ \text{V}$ in hand design, which keeps $v_{CB} > -0.4\ \text{V}$ and so the collector junction at most slightly forward biased. Always verify this after solving: **assume active, solve, then check** $I_B > 0$ and $V_{CE} \ge 0.3\ \text{V}$.
+
+### Voltage-divider bias
+
+Two resistors $R_1$ (to $V_{CC}$) and $R_2$ (to ground) set the base voltage, $R_E$ in the emitter adds negative feedback, and $R_C$ sets the collector voltage.
+
+```text
+VCC 4 0 12 V (+ at node 4)
+R1  4 1 47 kΩ
+R2  1 0 10 kΩ
+RC  4 2 3.3 kΩ
+Q1  npn: collector node 2, base node 1, emitter node 3
+RE  3 0 1 kΩ
+```
+
+The base network is replaced by its Thévenin equivalent, $V_{TH} = V_{CC}\dfrac{R_2}{R_1 + R_2}$ with $R_{TH} = R_1\parallel R_2$. KVL around the base-emitter loop gives
+$$V_{TH} = I_B R_{TH} + V_{BE} + (\beta + 1)I_B R_E \quad\Rightarrow\quad I_B = \frac{V_{TH} - V_{BE}}{R_{TH} + (\beta + 1)R_E}.$$
+Then $I_C = \beta I_B$ and, from the collector-emitter loop, $V_{CE} = V_{CC} - I_C R_C - I_E R_E$.
+
+### The stability check
+
+If $R_{TH} \ll (\beta + 1)R_E$, then $I_B \approx (V_{TH} - V_{BE})/((\beta+1)R_E)$ and
+$$I_C \approx \frac{\beta}{\beta + 1}\,\frac{V_{TH} - V_{BE}}{R_E} \approx \frac{V_{TH} - V_{BE}}{R_E},$$
+which does not depend on $\beta$. A common rule of thumb is $R_{TH} \le (\beta_{\min} + 1)R_E/10$, using the smallest $\beta$ you must tolerate. The price is more current through the divider (a smaller $R_{TH}$) and a lower input resistance. To see the effect, compute $I_C$ at the lowest and highest expected $\beta$ and compare.
+
+```python
+def bias_cvd(vcc, r1, r2, rc, re, beta, vbe=0.7):
+    """Voltage-divider bias with V_BE fixed. Returns (I_C, V_CE, region)."""
+    vth = vcc * r2 / (r1 + r2)
+    rth = r1 * r2 / (r1 + r2)
+    ib = (vth - vbe) / (rth + (beta + 1) * re)
+    if ib <= 0:
+        return 0.0, vcc, "cutoff"
+    ic = beta * ib
+    vce = vcc - ic * rc - (ic + ib) * re
+    return ic, vce, "active" if vce >= 0.3 else "saturation"
+
+
+for beta in (50, 100, 200):
+    print(beta, bias_cvd(12, 47e3, 10e3, 3.3e3, 1e3, beta))
+```
+
+If the region comes back "saturation", the active-region equations no longer hold: the solved $I_C$ is too large, and the true $I_C$ is lower with $V_{CE} \approx 0.2\ \text{V}$.
+
+@example
+title: Bias point of a divider-bias stage
+problem: Find $I_C$, $V_{CE}$ and the region for the circuit in the article ($V_{CC} = 12\ \text{V}$, $R_1 = 47\ \text{k}\Omega$, $R_2 = 10\ \text{k}\Omega$, $R_C = 3.3\ \text{k}\Omega$, $R_E = 1\ \text{k}\Omega$) with $\beta = 100$ and $V_{BE} = 0.7\ \text{V}$. Then see how much $I_C$ changes if $\beta$ is 50 or 200.
+step: Thévenin: $V_{TH} = 12(10)/(47 + 10) = 2.105\ \text{V}$ and $R_{TH} = 47\parallel10 = 8.246\ \text{k}\Omega$.
+step: Base current (assuming active): $I_B = \dfrac{2.105 - 0.7}{8.246\ \text{k} + 101(1\ \text{k})} = \dfrac{1.405}{109.2\ \text{k}\Omega} = 12.86\ \mu\text{A}$.
+step: Collector current: $I_C = 100(12.86\ \mu\text{A}) = 1.286\ \text{mA}$ and $I_E = 1.299\ \text{mA}$.
+step: Collector-emitter voltage: $V_{CE} = 12 - (1.286)(3.3) - (1.299)(1) = 6.46\ \text{V}$. Check: $I_B > 0$ and $V_{CE} > 0.3\ \text{V}$, so the transistor is active.
+step: Sensitivity: for $\beta = 50$, $I_C = 1.186\ \text{mA}$; for $\beta = 200$, $I_C = 1.343\ \text{mA}$. A fourfold change in $\beta$ moves $I_C$ by only about $-8$ to $+4$ percent relative to 1.286 mA, because $R_{TH} = 8.2\ \text{k}\Omega$ is well below $(\beta+1)R_E \ge 51\ \text{k}\Omega$.
+answer: $I_C \approx 1.29\ \text{mA}$ and $V_{CE} \approx 6.46\ \text{V}$ (active); $I_C$ stays between 1.19 mA and 1.34 mA for $\beta$ from 50 to 200.
+
+@example
+title: Designing a stable bias
+problem: Design divider bias for a transistor with $\beta \approx 150$ (minimum 75) from a 15 V supply. Aim for $I_C \approx 2\ \text{mA}$ (anything from 1.5 to 2.5 mA is acceptable) with about half the supply across the collector-emitter path, using E12 resistors (10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82 times a power of ten).
+step: Voltage budget: $V_{CE} \approx 7.5\ \text{V}$ leaves 7.5 V across $R_C + R_E$, so $R_C + R_E = 7.5/2\ \text{mA} = 3.75\ \text{k}\Omega$. Choose $R_E = 470\ \Omega$ and $R_C = 3.3\ \text{k}\Omega$ (E12).
+step: Base voltage: $V_E \approx I_E R_E = (2.013\ \text{mA})(470) = 0.946\ \text{V}$, so $V_B \approx 1.65\ \text{V}$ and $V_{TH}$ should be about 1.65 V.
+step: Stability: $R_{TH} \le (75 + 1)(470)/10 = 3.6\ \text{k}\Omega$ is the strict rule; a relaxed $R_{TH} \approx 7\ \text{k}\Omega$ is chosen and checked below. Then $R_1 = R_{TH}V_{CC}/V_{TH} \approx 64\ \text{k}\Omega$ and $R_2 = R_{TH}V_{CC}/(V_{CC} - V_{TH}) \approx 7.9\ \text{k}\Omega$; E12 neighbors are 68 kΩ and 8.2 kΩ.
+step: Analyze the E12 design: $V_{TH} = 15(8.2)/76.2 = 1.614\ \text{V}$, $R_{TH} = 7.32\ \text{k}\Omega$. For $\beta = 150$: $I_B = (1.614 - 0.7)/(7.32\ \text{k} + 151(0.47\ \text{k})) = 11.68\ \mu\text{A}$, $I_C = 1.75\ \text{mA}$, $V_{CE} = 15 - 1.75(3.3) - 1.763(0.47) = 8.39\ \text{V}$.
+step: Check the extremes: $\beta = 75$ gives $I_C = 1.59\ \text{mA}$ and $V_{CE} = 8.98\ \text{V}$; $\beta = 300$ gives $I_C = 1.84\ \text{mA}$ and $V_{CE} = 8.05\ \text{V}$. All are active and within 1.5 to 2.5 mA, so the relaxed $R_{TH}$ is acceptable here.
+answer: $R_1 = 68\ \text{k}\Omega$, $R_2 = 8.2\ \text{k}\Omega$, $R_C = 3.3\ \text{k}\Omega$, $R_E = 470\ \Omega$ give $I_C \approx 1.75\ \text{mA}$ ($1.59$ to $1.84\ \text{mA}$ across $\beta = 75$ to 300) with $V_{CE}$ between 8.0 V and 9.0 V.
+
+@mistakes
+- Setting $I_C = \beta I_B$ while the transistor is saturated: if $V_{CE}$ comes out below about 0.2 V, the assumption fails and the answer is wrong.
+- Forgetting that the base current also flows through $R_E$: the emitter current is $(\beta+1)I_B$, which is why $(\beta+1)R_E$ appears in the base loop.
+- Ignoring the stability check and treating $\beta$ as exact: datasheet $\beta$ varies widely, and a design that works only for one value is not a design.
+- Dividing $V_{CC}$ by $R_1$ and $R_2$ as if the base drew no current: the base current loads the divider, which is why the Thévenin resistance appears.
+
+@practice num
+prompt: An npn transistor in the active region has a base current of $20\ \mu\text{A}$ and a current gain $\beta = 120$. Find its collector current in milliamperes, to one decimal place.
+answer: 2.4
+unit: mA
+tol: 0.1
+check: 120 * 20e-3
+hint: In the active region $I_C = \beta I_B$.
+solution: $I_C = 120(20\ \mu\text{A}) = 2400\ \mu\text{A} = 2.4\ \text{mA}$.
+
+@practice num
+prompt: A transistor's common-base current gain is $\alpha = 0.992$. Find its common-emitter current gain $\beta$ to the nearest integer.
+answer: 124
+tol: 1
+check: 0.992 / (1 - 0.992)
+hint: $\alpha = \beta/(\beta + 1)$; solve for $\beta$.
+solution: $\beta = \alpha/(1 - \alpha) = 0.992/0.008 = 124$.
+
+@practice num
+prompt: A divider-bias stage has $V_{CC} = 10\ \text{V}$, $R_1 = 39\ \text{k}\Omega$, $R_2 = 8.2\ \text{k}\Omega$, $R_C = 1.5\ \text{k}\Omega$ and $R_E = 560\ \Omega$. The transistor has $\beta = 120$ and $V_{BE} = 0.7\ \text{V}$. Assuming the active region, find the collector current in milliamperes to two decimal places.
+answer: 1.67
+unit: mA
+tol: 0.02
+check: 120 * (10 * 8.2 / 47.2 - 0.7) / (39 * 8.2 / 47.2 * 1e3 + 121 * 560)
+hint: Find $V_{TH}$ and $R_{TH}$, then $I_B = (V_{TH} - V_{BE})/(R_{TH} + (\beta+1)R_E)$.
+hint: $V_{TH} = 1.737\ \text{V}$ and $R_{TH} = 6.775\ \text{k}\Omega$.
+solution: $I_B = (1.737 - 0.7)/(6775 + 121(560)) = 1.037/74\,535 = 13.9\ \mu\text{A}$, so $I_C = 120 I_B = 1.67\ \text{mA}$. Check: $V_{CE} = 10 - 1.67(1.5) - 1.68(0.56) = 6.55\ \text{V} > 0.3\ \text{V}$, so the active assumption holds.
+
+@practice mc
+prompt: An npn transistor has $V_{BE} = 0.72\ \text{V}$ and $V_{CE} = 0.1\ \text{V}$, with a base current of $50\ \mu\text{A}$ and $\beta = 150$. Which statement is correct?
+choice*: It is saturated, so the collector current is less than $\beta I_B = 7.5\ \text{mA}$.
+choice: It is in the forward-active region, so $I_C = 7.5\ \text{mA}$.
+choice: It is in cutoff, because $V_{CE}$ is below 0.7 V.
+choice: It is in the reverse-active region, because $V_{CE}$ is small.
+hint: A forward-biased base-collector junction means saturation. Compare $V_{BC} = V_{BE} - V_{CE}$ with about 0.5 V.
+solution: $V_{BC} = 0.72 - 0.1 = 0.62\ \text{V}$, so the base-collector junction is forward biased: saturation. The collector current is set by the external circuit and is smaller than $\beta I_B$. Cutoff would need the base-emitter junction to be off.
+
+@practice code
+prompt: Write `bias_exp(vcc, r1, r2, rc, re, beta, i_s)` for a divider-bias npn stage that uses the exponential model $I_C = I_S e^{V_{BE}/V_T}$ (with $V_T = 0.02585\ \text{V}$) and $I_B = I_C/\beta$ instead of a fixed $V_{BE}$. Solve for $V_{BE}$ by Newton's method on $f(v) = (V_{TH} - v)/(R_{TH} + (\beta+1)R_E) - (I_S/\beta)e^{v/V_T}$, starting at 0.6 V with each step limited to 0.1 V. Return the tuple `(v_be, i_c, v_ce)` in volts and amperes (assume the active region; $V_{CE} = V_{CC} - I_C R_C - I_E R_E$). For example `bias_exp(12, 47e3, 10e3, 3.3e3, 1e3, 100, 2e-15)` returns about `(0.7028, 1.2838e-3, 6.467)`.
+starter:
+```python
+import math
+
+
+def bias_exp(vcc, r1, r2, rc, re, beta, i_s):
+    pass
+```
+tests:
+```python
+import math
+
+v, ic, vce = bias_exp(12, 47e3, 10e3, 3.3e3, 1e3, 100, 2e-15)
+assert abs(v - 0.70280) < 1e-4 and abs(ic - 1.28377e-3) < 1e-7
+assert abs(vce - 6.46695) < 1e-3
+v, ic, vce = bias_exp(9, 33e3, 6.8e3, 2.2e3, 680, 200, 5e-15)
+assert abs(v - 0.677559) < 1e-4 and abs(ic - 1.208742e-3) < 1e-7
+assert abs(vce - 5.514713) < 1e-3
+v, ic, vce = bias_exp(15, 100e3, 22e3, 4.7e3, 2.2e3, 80, 1e-14)
+assert abs(v - 0.650162) < 1e-4 and abs(vce - 9.196963) < 1e-3
+assert abs(ic - 1e-14 * math.exp(v / 0.02585)) < 1e-9
+```
+model:
+```python
+import math
+
+
+def bias_exp(vcc, r1, r2, rc, re, beta, i_s):
+    """Divider-bias npn with the exponential model, solved by Newton."""
+    vt = 0.02585
+    vth = vcc * r2 / (r1 + r2)
+    rtot = r1 * r2 / (r1 + r2) + (beta + 1) * re
+    v = 0.6
+    for _ in range(200):
+        e = math.exp(v / vt)
+        f = (vth - v) / rtot - (i_s / beta) * e
+        df = -1 / rtot - (i_s / beta) * e / vt
+        dv = max(-0.1, min(0.1, -f / df))
+        v += dv
+        if abs(dv) < 1e-13:
+            break
+    ic = i_s * math.exp(v / vt)
+    ib = ic / beta
+    return v, ic, vcc - ic * rc - (ic + ib) * re
+```
+hint: The base current is $I_C/\beta = (I_S/\beta)e^{V_{BE}/V_T}$, and it flows through $R_{TH}$ and $(\beta + 1)I_B$ through $R_E$.
+hint: Differentiate $f$ with respect to $v$: $f'(v) = -1/(R_{TH} + (\beta+1)R_E) - (I_S/(\beta V_T))e^{v/V_T}$.
+solution: The base-loop KVL, $V_{TH} - V_{BE} = I_B(R_{TH} + (\beta+1)R_E)$ with $I_B = (I_S/\beta)e^{V_{BE}/V_T}$, is one equation in $V_{BE}$. Newton's method with a clamped step converges in a few iterations. The tests use different saturation currents, so a solution that fixes $V_{BE}$ at 0.7 V cannot pass, and they check that $I_C$ matches the exponential law at the returned $V_{BE}$.
+
+@quiz num
+prompt: A divider-bias stage has $V_{CC} = 9\ \text{V}$, $R_1 = 22\ \text{k}\Omega$, $R_2 = 4.7\ \text{k}\Omega$, $R_C = 2.2\ \text{k}\Omega$ and $R_E = 1.2\ \text{k}\Omega$, with $V_{BE} = 0.7\ \text{V}$. By what percentage does the collector current increase when the transistor is replaced by one with $\beta = 240$ instead of $\beta = 80$? Assume the active region and give one decimal place.
+answer: 3.5
+unit: %
+tol: 0.1
+check: 100 * (lambda b: b * (9 * 4.7 / 26.7 - 0.7) / (22 * 4.7 / 26.7 * 1e3 + (b + 1) * 1200))(240) / (lambda b: b * (9 * 4.7 / 26.7 - 0.7) / (22 * 4.7 / 26.7 * 1e3 + (b + 1) * 1200))(80) - 100
+hint: Compute $I_C = \beta(V_{TH} - V_{BE})/(R_{TH} + (\beta+1)R_E)$ for each $\beta$.
+hint: $V_{TH} = 1.584\ \text{V}$ and $R_{TH} = 3.873\ \text{k}\Omega$.
+solution: For $\beta = 80$: $I_C = 80(0.884)/(3873 + 81(1200)) = 0.700\ \text{mA}$. For $\beta = 240$: $I_C = 240(0.884)/(3873 + 241(1200)) = 0.724\ \text{mA}$. The increase is $0.724/0.700 - 1 \approx 3.5$ percent: the large $(\beta+1)R_E$ compared with $R_{TH} = 3.9\ \text{k}\Omega$ makes the bias nearly independent of $\beta$.
+
+@quiz ms
+prompt: A technician says an npn transistor is in the forward-active region. Which measurements are consistent with that, assuming a silicon device with $V_{BE} \approx 0.7\ \text{V}$? Select all that apply.
+choice*: $V_{BE} = 0.68\ \text{V}$ and $V_{CE} = 4\ \text{V}$.
+choice*: $I_B = 10\ \mu\text{A}$ and $I_C = 1.5\ \text{mA}$ for a device with $\beta = 150$.
+choice*: The base-collector junction is reverse biased.
+choice: $V_{BE} = 0.75\ \text{V}$ and $V_{CE} = 0.1\ \text{V}$.
+choice: $V_{BE} = 0.2\ \text{V}$ and $V_{CE} = 6\ \text{V}$.
+hint: Active means forward base-emitter and reverse (or at most slightly forward) base-collector.
+solution: Active operation requires a forward base-emitter drop near 0.7 V, a collector at least a few tenths of a volt above the emitter, a collector current equal to $\beta I_B$, and a reverse-biased collector junction. The device with $V_{CE} = 0.1\ \text{V}$ is saturated, and the one with $V_{BE} = 0.2\ \text{V}$ is in cutoff.
+
+@quiz self
+prompt: Derive an expression for the collector current of a divider-bias stage as a function of $\beta$, and use it to show when the current becomes independent of $\beta$. State the design rule that follows and one cost of following it.
+hint: Start with KVL around the base-emitter loop using the Thévenin equivalent.
+hint: Compare $R_{TH}$ with $(\beta+1)R_E$.
+solution: The Thévenin loop gives $V_{TH} = I_B R_{TH} + V_{BE} + (\beta+1)I_B R_E$, so $I_B = (V_{TH} - V_{BE})/(R_{TH} + (\beta+1)R_E)$ and $I_C = \beta I_B = \dfrac{\beta}{\beta + 1}\cdot\dfrac{V_{TH} - V_{BE}}{R_E + R_{TH}/(\beta+1)}$. When $R_{TH}/(\beta+1) \ll R_E$ the denominator is $R_E$ and $\beta/(\beta+1) \approx 1$, so $I_C \approx (V_{TH} - V_{BE})/R_E$, independent of $\beta$. A rule of thumb is $R_{TH} \le (\beta_{\min}+1)R_E/10$. The cost is a smaller $R_{TH}$, so the divider draws more standing current from the supply, and a lower input resistance for the amplifier, since $R_{TH}$ appears in parallel with the transistor's input resistance.
+rubric: Writes the base-loop KVL with $R_{TH}$ and $(\beta+1)R_E$ and solves for $I_B$ and $I_C$.
+rubric: Shows the limit $R_{TH}/(\beta+1) \ll R_E$ gives $I_C \approx (V_{TH} - V_{BE})/R_E$.
+rubric: States the design rule and names a cost such as higher divider current or lower input resistance.

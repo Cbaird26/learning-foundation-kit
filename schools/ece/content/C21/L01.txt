@@ -1,0 +1,180 @@
+@lesson
+title: Embedded systems and microcontroller architecture
+summary: Describe what a microcontroller contains, how its address space is organized, and compute how long code takes from instruction counts and the clock.
+objective: Name the parts of a microcontroller (CPU, flash, SRAM, peripherals, buses, clock) and what each is used for.
+objective: Compute the size of an address space from the number of address bits.
+objective: Compute execution time from cycle counts, clock frequency and an instruction mix.
+objective: Decide whether a periodic task fits its period using processor utilization.
+reading: Lee and Seshia, Introduction to Embedded Systems: the chapters on embedded processors and on memory architectures.
+
+@article
+A smart thermostat reads a temperature sensor every second, compares it with a setpoint, drives a relay, updates a small display and listens for button presses. None of this needs a laptop-class computer, and a laptop would drain a battery in hours. The device instead contains a **microcontroller**: a complete small computer on one chip, built to run one program forever and to sense and control the physical world. An **embedded system** is a computing system built into a larger device and dedicated to its function.
+
+### What is on the chip
+
+A microcontroller combines:
+
+- a **CPU** (central processing unit) that fetches and executes instructions. Its **program counter** (PC) holds the address of the next instruction.
+- **flash memory**, nonvolatile (it keeps its contents without power), holding the program and constant data such as lookup tables. It is written rarely (when you load firmware) and read constantly.
+- **SRAM** (static random-access memory), volatile, holding variables, the stack and buffers. It is fast and small, often a few kibibytes to a few hundred kibibytes.
+- **peripherals**: digital input/output pins, timers, analog-to-digital converters, serial interfaces and more. They are controlled through registers (Week 2).
+- a **clock** that sets the pace, and **buses** that carry addresses and data between these blocks.
+
+In this course 1 KiB (kibibyte) $= 2^{10} = 1024$ bytes, and 1 MiB $= 2^{20}$ bytes. Datasheets often write "kB" loosely; check which one is meant.
+
+### Address spaces and architectures
+
+A CPU with an $N$-bit address names $2^N$ distinct byte locations. A 16-bit address reaches $2^{16} = 65{,}536$ bytes (64 KiB); a 32-bit address reaches $2^{32}$ bytes (4 GiB), far more than any microcontroller fills. The **memory map** assigns address ranges to flash, SRAM and peripheral registers (Week 2).
+
+In a **von Neumann** architecture, instructions and data share one memory and one bus, so an instruction fetch and a data access compete. In a **Harvard** architecture, instruction and data memories have separate buses, so the CPU can fetch the next instruction while accessing data. Many microcontrollers are Harvard-like inside and present one address space outside.
+
+### Time from cycles
+
+The clock has frequency $f_{\text{clk}}$ and period $T_{\text{clk}} = 1/f_{\text{clk}}$. Every instruction takes a whole number of clock cycles (the exact number comes from the processor's documentation). For code that takes $N_{\text{cyc}}$ cycles,
+$$t = \frac{N_{\text{cyc}}}{f_{\text{clk}}}.$$
+With an instruction mix, the average **cycles per instruction** (CPI) is the weighted mean $\text{CPI} = \sum_k p_k c_k$, where $p_k$ is the fraction of instructions in class $k$ and $c_k$ its cycles, and $t = N_{\text{instr}}\,\text{CPI}/f_{\text{clk}}$. These models assume no waiting: no stalls for slow memory and no interruption by interrupts. A real program also loses cycles to those, so treat the result as a minimum.
+
+Doubling $f_{\text{clk}}$ halves the time for fixed cycles. It does not make the device better in every way: dynamic power grows roughly in proportion to clock frequency (Week 11), so firmware designers choose the slowest clock that still meets its deadlines.
+
+### Utilization
+
+A periodic task that runs for time $C$ every period $T$ uses a fraction $U = C/T$ of the processor. The sum of $U$ over all tasks must stay below 1, and in practice well below (Week 8 gives exact limits).
+
+### A model in code
+
+```python
+def run_time(cycles, f_clk_hz):
+    """Time in seconds for a given number of clock cycles."""
+    return cycles / f_clk_hz
+
+
+def cpi(mix):
+    """mix: list of (fraction, cycles) pairs whose fractions sum to 1."""
+    return sum(p * c for p, c in mix)
+
+
+print(run_time(5000, 10_000_000))
+print(round(cpi([(0.7, 1), (0.3, 3)]), 2))
+```
+
+This prints `0.0005` and `1.6`. On a real device you would check the model with a spare output pin: set it high at the start of the code and low at the end, and measure the pulse width with an oscilloscope.
+
+@example
+title: Cycles of a counting loop
+problem: A microcontroller runs at 8 MHz. A loop body has three one-cycle instructions followed by a decrement-and-branch instruction that takes 2 cycles when the branch is taken and 1 cycle when it is not. The loop runs 250 times. Find the number of cycles and the time, assuming no stalls or interrupts.
+step: The model: each pass costs 3 cycles of body plus the branch. The branch is taken on every pass except the last, so it is taken 249 times and not taken once.
+step: Cycles: $250(3) + 249(2) + 1(1) = 750 + 498 + 1 = 1249$.
+step: Clock period $T_{\text{clk}} = 1/(8\times10^{6}\ \text{Hz}) = 125\ \text{ns}$.
+step: Time: $t = 1249 / (8\times10^{6}) = 156.125\ \mu\text{s}$.
+step: Check: a rough count of 250 passes at 5 cycles is 1250 cycles, so 1249 is right in magnitude.
+answer: 1249 cycles, which take about 156.1 µs.
+
+@example
+title: Does the control loop fit?
+problem: A control routine takes at most 9000 cycles. It runs once every 5 ms, and the design rule is that it may use at most 60 percent of the processor. Find the slowest clock frequency that satisfies the rule.
+step: The routine must satisfy $C \le 0.60\,T$, with $T = 5\ \text{ms}$, so the allowed run time is $C_{\max} = 0.60(5\ \text{ms}) = 3\ \text{ms}$.
+step: Since $C = N_{\text{cyc}}/f_{\text{clk}}$, we need $f_{\text{clk}} \ge N_{\text{cyc}}/C_{\max} = 9000/(3\times10^{-3}\ \text{s})$.
+step: $f_{\text{clk}} \ge 3\times10^{6}\ \text{Hz} = 3\ \text{MHz}$.
+step: Check: at 3 MHz the routine takes $9000/(3\times10^{6}) = 3\ \text{ms}$, which is 60 percent of 5 ms. Any real clock must be at least this fast; picking a standard value above it leaves margin.
+answer: At least 3 MHz.
+
+@mistakes
+- Treating the number of address bits as the number of bytes: an $N$-bit address reaches $2^N$ bytes, not $N$.
+- Mixing 1 KiB $= 1024$ bytes with 1 kB $= 1000$ bytes when sizing memory.
+- Forgetting that a taken branch and a not-taken branch can cost different cycles, so a loop's count is not simply iterations times one pass.
+- Assuming a faster clock is always better: it raises power, and memory or peripherals may not keep up.
+
+@practice num
+prompt: A processor has an 18-bit address. How many kibibytes (1 KiB = 1024 bytes) of byte-addressed memory can it reach?
+answer: 256
+unit: KiB
+check: 2**18 / 1024
+hint: An $N$-bit address names $2^N$ locations.
+hint: $2^{18} = 262{,}144$ bytes; divide by 1024.
+solution: $2^{18} = 262{,}144$ bytes, and $262{,}144/1024 = 256$ KiB.
+
+@practice num
+prompt: A routine takes 1200 clock cycles on a 20 MHz clock. How long does it take, in microseconds?
+answer: 60
+unit: µs
+check: 1200 / 20e6 * 1e6
+hint: $t = N_{\text{cyc}}/f_{\text{clk}}$.
+hint: $1200/(20\times10^{6}) = 6\times10^{-5}$ s.
+solution: $t = 1200/(20\times10^{6}\ \text{Hz}) = 60\ \mu\text{s}$.
+
+@practice num
+prompt: A program of 8000 instructions has this mix: 50 percent one-cycle arithmetic, 25 percent two-cycle loads and stores, 15 percent three-cycle branches and 10 percent five-cycle multiplies. The clock is 12 MHz and there are no stalls. How long does it take, in milliseconds? Give two decimal places.
+answer: 1.30
+unit: ms
+tol: 0.01
+check: 8000 * (0.5*1 + 0.25*2 + 0.15*3 + 0.1*5) / 12e6 * 1e3
+hint: First find the average cycles per instruction, $\sum p_k c_k$.
+hint: $\text{CPI} = 0.5 + 0.5 + 0.45 + 0.5 = 1.95$; then $t = 8000(1.95)/f_{\text{clk}}$.
+solution: $\text{CPI} = 0.5(1) + 0.25(2) + 0.15(3) + 0.1(5) = 1.95$. Total cycles $= 8000(1.95) = 15{,}600$, so $t = 15{,}600/(12\times10^{6}) = 1.30\ \text{ms}$.
+
+@practice mc
+prompt: What is the defining feature of a Harvard architecture?
+choice*: Instructions and data have separate memories and buses, so an instruction fetch can overlap a data access.
+choice: Instructions and data share one memory and one bus.
+choice: The program is stored in SRAM so that it can be rewritten at any time without power.
+choice: The CPU has no program counter and executes whatever is on the data bus.
+hint: The name distinguishes how instruction fetches and data accesses reach memory.
+solution: A Harvard architecture keeps instruction and data paths separate, which lets a fetch and a data access happen together. Sharing one memory and bus describes a von Neumann architecture. SRAM is volatile, so it cannot keep a program without power, and every stored-program CPU has a program counter.
+
+@practice code
+prompt: A busy-wait delay loop has a fixed overhead of `overhead` cycles plus `cpi` cycles per iteration. Write `loop_count(delay_s, f_hz, overhead, cpi)` that returns the smallest non-negative integer number of iterations whose total cycle count is at least the delay. The delay in cycles is `round(delay_s * f_hz)`. If the overhead alone already covers the delay, return 0. For example, `loop_count(0.001, 8_000_000, 10, 4)` returns `1998`.
+starter:
+```python
+def loop_count(delay_s, f_hz, overhead, cpi):
+    pass
+```
+tests:
+```python
+assert loop_count(0.001, 8_000_000, 10, 4) == 1998
+assert loop_count(50e-6, 16_000_000, 8, 3) == 264
+assert loop_count(1e-6, 1_000_000, 5, 2) == 0
+assert loop_count(2e-3, 4_000_000, 0, 5) == 1600
+assert loop_count(0.0, 1_000_000, 3, 2) == 0
+assert loop_count(1e-3, 3_000_000, 4, 7) == 428
+```
+model:
+```python
+def loop_count(delay_s, f_hz, overhead, cpi):
+    """Smallest iteration count whose total cycles reach the delay."""
+    need = round(delay_s * f_hz) - overhead
+    if need <= 0:
+        return 0
+    return -(-need // cpi)          # ceiling division on integers
+```
+hint: Convert the delay to cycles, subtract the overhead, then divide by the cycles per iteration.
+hint: Round the division up, not down, so the delay is never shorter than requested. Use `-(-a // b)` for integer ceiling.
+solution: The remaining cycles are `need = cycles - overhead`; the count is the ceiling of `need / cpi`, or 0 when `need` is not positive. A floor would give a delay that is too short, and forgetting the overhead gives a count that is too high. The tests include an exact multiple, a delay covered by the overhead, and a case where a ceiling and a floor differ.
+
+@quiz ms
+prompt: Which statements about a typical microcontroller are true? Select all that apply.
+choice*: Program code and constant lookup tables are normally kept in flash memory, which keeps its contents without power.
+choice*: Variables and the stack are normally kept in SRAM, which loses its contents when power is removed.
+choice*: For a fixed number of cycles, doubling the clock frequency halves the execution time.
+choice: A 16-bit address lets the CPU reach 16 bytes of memory.
+choice: A faster clock always lowers the power the chip uses.
+hint: Check each statement against the definitions of volatile memory, $t = N_{\text{cyc}}/f_{\text{clk}}$ and $2^N$.
+solution: Flash is nonvolatile and holds code and constants; SRAM is volatile and holds variables. Time is cycles divided by frequency, so doubling the frequency halves it. A 16-bit address reaches $2^{16}$ bytes, not 16. Dynamic power rises with clock frequency, so a faster clock does not lower power.
+
+@quiz num
+prompt: A periodic task executes 3400 clock cycles on a 16 MHz clock once every 2 ms. What fraction of the processor does it use? Give a percent to one decimal place.
+answer: 10.6
+unit: %
+tol: 0.1
+check: 3400 / 16e6 / 2e-3 * 100
+hint: Utilization is $U = C/T$, with $C$ the run time in seconds.
+hint: $C = 3400/(16\times10^{6}) = 212.5\ \mu\text{s}$.
+solution: $C = 212.5\ \mu\text{s}$ and $T = 2\ \text{ms}$, so $U = 0.2125/2 = 0.10625$, about 10.6 percent.
+
+@quiz mc
+prompt: A designer has code that must finish within a fixed time. Which change is guaranteed to shorten its execution time, if the processor has no stalls and the same instructions run?
+choice*: Raise the clock frequency.
+choice: Add more flash memory.
+choice: Increase the size of the stack.
+choice: Move a constant lookup table from flash to a larger volatile memory with the same access time.
+hint: Time depends on the number of cycles and on the clock period.
+solution: With the same instructions and no stalls the cycle count is fixed, so $t = N_{\text{cyc}}/f_{\text{clk}}$ falls when the frequency rises. More flash or a deeper stack changes capacity, not speed, and moving a table to memory with the same access time changes nothing.

@@ -1,0 +1,242 @@
+@lesson
+title: Convolution in discrete time
+summary: Compute the output of a discrete-time LTI system from its impulse response with the convolution sum, by hand and in Python, and state the length and index of every result.
+objective: Derive the convolution sum from linearity and time invariance and use the properties of convolution.
+objective: Compute a convolution by flip-and-slide, by a table and in Python, with the output length N + M - 1 and the correct indices.
+objective: Relate the impulse response to causality and BIBO stability.
+objective: Implement convolution and its relatives (a single output sample, correlation, deconvolution) from scratch.
+reading: MIT OpenCourseWare 6.003 Signals and Systems, Fall 2011: the lectures on discrete-time LTI systems and convolution (look up "discrete-time convolution, impulse response").
+
+@article
+A room echoes a clap: the microphone hears the clap, then a weaker copy a few milliseconds later, then another. If the room behaves as a linear time-invariant system, then what the microphone records for *any* sound is the sum of the sound and its delayed, scaled copies. That sum is a **convolution**. It is the most important computation in the course.
+
+### From the impulse response to the convolution sum
+
+Let an LTI system respond to the unit impulse $\delta[n]$ with the **impulse response** $h[n]$. Any input is a sum of scaled and shifted impulses, $x[n] = \sum_k x[k]\,\delta[n-k]$ (week 1). By time invariance, $\delta[n-k] \to h[n-k]$. By linearity, the weighted sum of inputs gives the weighted sum of outputs:
+$$y[n] = \sum_{k=-\infty}^{\infty} x[k]\,h[n-k] = (x * h)[n].$$
+Every LTI system is therefore a convolution with its impulse response. The only assumption is that the system is LTI, with a rest (zero) initial condition.
+
+### Computing it, and the length
+
+Conventions for finite signals: $x[n]$ is given as a list whose index 0 holds $x[0]$, of length $N$, zero outside $0 \le n \le N-1$; likewise $h$ has length $M$. Then $x[k]h[n-k]$ is nonzero only if $0 \le k \le N-1$ and $0 \le n-k \le M-1$, so $y[n]$ can be nonzero only for $0 \le n \le N + M - 2$: the output has length $N + M - 1$.
+
+Two ways to see the sum. **Flip and slide:** reverse $h$ to form $h[-k]$, slide it right by $n$ to form $h[n-k]$, multiply with $x[k]$ and add. **Superposition table:** each $x[k]$ contributes the row $x[k]h[n-k]$, starting at $n = k$; add the rows by column. A signal that starts at $n = n_x$ convolved with one that starts at $n = n_h$ gives a result that starts at $n = n_x + n_h$. If you remember that convolution of coefficient lists is polynomial multiplication, you can check any answer: the sum of $y$ equals (sum of $x$)(sum of $h$), and the first and last samples are the products of the first and last samples.
+
+### Properties
+
+Convolution is **commutative** ($x*h = h*x$), **associative** ($(x*h_1)*h_2 = x*(h_1*h_2)$, so cascaded LTI systems can be combined in any order) and **distributive** ($x*(h_1+h_2) = x*h_1 + x*h_2$, parallel systems). The impulse is the identity: $x * \delta = x$, and $x[n] * \delta[n-n_0] = x[n-n_0]$ is a pure delay. The **step response** is $s[n] = \sum_{k=-\infty}^{n} h[k]$, the running sum of $h$.
+
+### Causality and stability from $h$
+
+An LTI system is causal if and only if $h[n] = 0$ for $n < 0$, since $y[n_0]$ then involves $x[k]$ only for $k \le n_0$. It is BIBO stable if and only if $\sum_n |h[n]| < \infty$.
+
+*Proof of sufficiency.* If $|x[k]| \le B$ for all $k$, then $|y[n]| = \left|\sum_k h[k]x[n-k]\right| \le \sum_k |h[k]|\,|x[n-k]| \le B\sum_k |h[k]|$, a finite bound. $\blacksquare$
+
+*Necessity.* If the sum diverges, the bounded input $x[n] = \operatorname{sgn} h[-n]$ gives $y[0] = \sum_k |h[k]| = \infty$. For the echo room, $h$ has a few nonzero samples, so the sum is finite and the room is stable.
+
+### Convolution in Python
+
+```python
+def convolve(x, h):
+    """Full convolution of two lists with index 0 at n = 0: length N + M - 1."""
+    y = [0] * (len(x) + len(h) - 1)
+    for i, xi in enumerate(x):          # each x[i] adds a scaled copy of h
+        for j, hj in enumerate(h):
+            y[i + j] += xi * hj
+    return y
+
+
+print(convolve([1, 2, 3], [1, 1]))
+```
+
+This prints `[1, 3, 5, 3]`: length $3 + 2 - 1 = 4$, with sum $6 \times 2 = 12$. Each input sample adds a copy of $h$ starting at its own index, which is exactly the superposition table. In practice, engineers use library routines (`numpy.convolve`, `scipy.signal.convolve`) that do the same arithmetic faster, and an FFT-based method for long signals (weeks 10 and later, and C28).
+
+@example
+title: A convolution table and its checks
+problem: Compute $y = x * h$ for $x = [2, 1, 3]$ and $h = [1, 2, -1, 1]$, with index 0 at $n = 0$ in both. Give the length of $y$ and check the answer by two methods.
+step: The lengths are $N = 3$ and $M = 4$, so $y$ has $3 + 4 - 1 = 6$ samples, $y[0], \ldots, y[5]$.
+step: Each $x[k]$ contributes $x[k]\,h$ starting at $n = k$. Row for $x[0] = 2$: $2, 4, -2, 2$ at $n = 0..3$. Row for $x[1] = 1$: $1, 2, -1, 1$ at $n = 1..4$. Row for $x[2] = 3$: $3, 6, -3, 3$ at $n = 2..5$.
+step: Add by column. $n=0$: $2$. $n=1$: $4 + 1 = 5$. $n=2$: $-2 + 2 + 3 = 3$. $n=3$: $2 - 1 + 6 = 7$. $n=4$: $1 - 3 = -2$. $n=5$: $3$. So $y = [2, 5, 3, 7, -2, 3]$.
+step: Check 1, the sum: $\sum y = 2+5+3+7-2+3 = 18$ and $(\sum x)(\sum h) = 6 \times 3 = 18$.
+step: Check 2, one sample by flip and slide: $y[3] = x[1]h[2] + x[2]h[1] + x[0]h[3] = (1)(-1) + (3)(2) + (2)(1) = 7$ (the terms with $h$ index outside $0..3$ vanish).
+answer: $y = [2, 5, 3, 7, -2, 3]$, with length 6.
+
+@example
+title: Smoothing with a three-point average
+problem: A sensor gives $x = [3, 6, 9, 3]$ (index 0 at $n = 0$). It passes through the filter with impulse response $h = [\tfrac13, \tfrac13, \tfrac13]$. Find the output, and decide whether the filter is causal and stable.
+step: The output has $4 + 3 - 1 = 6$ samples. Each output is one third of the sum of up to three inputs: $y[n] = \tfrac13(x[n] + x[n-1] + x[n-2])$, with $x$ zero outside $0..3$.
+step: $y[0] = 1$, $y[1] = (3+6)/3 = 3$, $y[2] = (3+6+9)/3 = 6$, $y[3] = (6+9+3)/3 = 6$, $y[4] = (9+3)/3 = 4$, $y[5] = 3/3 = 1$.
+step: Check the sum: $\sum y = 21 = (\sum x)(\sum h) = 21 \times 1$. The first and last samples, 1 and 1, are $3 \cdot \tfrac13$ and $3 \cdot \tfrac13$.
+step: The impulse response is zero for $n < 0$, so the filter is causal, and $\sum|h| = 1$ is finite, so it is BIBO stable.
+answer: $y = [1, 3, 6, 6, 4, 1]$; the filter is causal and stable.
+
+@mistakes
+- Getting the length wrong: the full convolution of lengths $N$ and $M$ has $N + M - 1$ samples, not $N + M$ and not $\max(N, M)$.
+- Forgetting to reverse one signal: summing $x[k]h[k]$ (or $x[k]h[n+k]$) computes a correlation, not a convolution.
+- Losing the starting index: if $x$ starts at $n = -2$ and $h$ at $n = 1$, then $y$ starts at $n = -1$, not at 0.
+- Applying the convolution sum to a system that is not LTI, or with a nonzero initial condition: the sum then does not describe the output.
+
+@practice num
+prompt: Three finite-length LTI systems with impulse responses of lengths 4, 6 and 5 samples are cascaded, so the overall impulse response is $h_1 * h_2 * h_3$. How many samples does it have?
+answer: 13
+check: (4 + 6 - 1) + 5 - 1
+hint: Convolving two signals of lengths $N$ and $M$ gives length $N + M - 1$. Do it twice.
+solution: The first two give $4 + 6 - 1 = 9$ samples, and convolving that with a length-5 signal gives $9 + 5 - 1 = 13$. In general the lengths add and you subtract 1 for each convolution after the first.
+
+@practice num
+prompt: Let $x = [2, -1, 3, 4]$ and $h = [1, 0, -2]$, both with index 0 at $n = 0$. Find $y[3]$ for $y = x * h$.
+answer: 6
+check: 4 * 1 + 3 * 0 + (-1) * (-2)
+hint: Write $y[3] = \sum_k x[k]h[3-k]$ and keep only the $k$ for which both $x[k]$ and $h[3-k]$ exist.
+hint: $k$ runs from 1 to 3, because $h[3-k]$ exists only for $3 - k \in \{0, 1, 2\}$.
+solution: $y[3] = x[1]h[2] + x[2]h[1] + x[3]h[0] = (-1)(-2) + (3)(0) + (4)(1) = 2 + 0 + 4 = 6$.
+
+@practice mc
+prompt: An LTI system has impulse response $h[n]$. The input is $x[n] = \delta[n-3]$. What is the output?
+choice*: $h[n-3]$, the impulse response delayed by 3 samples
+choice: $h[n+3]$, the impulse response advanced by 3 samples
+choice: $3h[n]$, the impulse response multiplied by 3
+choice: $h[3-n]$, the impulse response reflected and then delayed
+hint: Time invariance says that a delayed input produces an equally delayed output.
+solution: The output is $h[n-3]$ by time invariance, or by the sifting property: $\delta[n-3] * h[n] = h[n-3]$. An advance would make a causal system respond before the input arrives.
+
+@practice code
+prompt: Write `conv_at(x, h, n)` that returns the single output sample $y[n]$ of the convolution $y = x * h$, where `x` and `h` are non-empty lists with index 0 at $n = 0$ (zero outside the list), and `n` is any integer, possibly negative or beyond the end. Compute it directly from $y[n] = \sum_k x[k]h[n-k]$, without building the whole output. For example, `conv_at([1, 2, 3], [1, 1], 2)` returns `5`.
+starter:
+```python
+def conv_at(x, h, n):
+    pass
+```
+tests:
+```python
+x = [2, -1, 3, 4]
+h = [1, 0, -2]
+want = [2, -1, -1, 6, -6, -8]
+assert [conv_at(x, h, n) for n in range(6)] == want
+assert conv_at(x, h, -1) == 0
+assert conv_at(x, h, 6) == 0
+assert conv_at(x, h, 50) == 0
+assert conv_at([5], [3], 0) == 15
+assert conv_at([1, 2, 3], [1, 1], 2) == 5
+```
+model:
+```python
+def conv_at(x, h, n):
+    """y[n] = sum over k of x[k] h[n - k], with zeros outside both lists."""
+    total = 0
+    for k in range(len(x)):
+        m = n - k                      # index into h
+        if 0 <= m < len(h):
+            total += x[k] * h[m]
+    return total
+```
+hint: Loop over the indices `k` of `x` and look up `h[n - k]` only when `n - k` is a valid index of `h`.
+solution: Only terms with $0 \le k \le N-1$ and $0 \le n-k \le M-1$ survive. The guard `0 <= n - k < len(h)` returns 0 for $n < 0$ and for $n > N + M - 2$ automatically, and a negative `n - k` must not be allowed to wrap around to the end of the list, which the tests at $n = -1$ and $n = 6$ catch.
+
+@practice code
+prompt: The **autocorrelation** of a list `x` of length $N$ is $r[m] = \sum_n x[n]\,x[n+m]$ for each lag $m$ from $-(N-1)$ to $N-1$. Write `autocorr(x)` that returns the list of the $2N - 1$ values in the order $m = -(N-1), \ldots, N-1$, so that the list index of lag $m$ is $m + N - 1$. For example, `autocorr([1, 2, 3])` returns `[3, 8, 14, 8, 3]`.
+starter:
+```python
+def autocorr(x):
+    pass
+```
+tests:
+```python
+assert autocorr([1, 2, 3]) == [3, 8, 14, 8, 3]
+assert autocorr([2, -1]) == [-2, 5, -2]
+assert autocorr([1, 0, 2]) == [2, 0, 5, 0, 2]
+assert autocorr([4]) == [16]
+r = autocorr([1, -2, 3, 0.5])
+assert len(r) == 7 and abs(r[3] - 14.25) < 1e-12
+assert all(abs(r[i] - r[6 - i]) < 1e-12 for i in range(7))
+```
+model:
+```python
+def autocorr(x):
+    """r[m] = sum_n x[n] x[n+m] for m = -(N-1)..N-1, as a list of length 2N-1."""
+    n_samples = len(x)
+    r = []
+    for m in range(-(n_samples - 1), n_samples):
+        total = 0
+        for n in range(n_samples):
+            if 0 <= n + m < n_samples:
+                total += x[n] * x[n + m]
+        r.append(total)
+    return r
+```
+hint: Autocorrelation is a convolution of `x` with its own reversal, but you can also compute each lag directly.
+hint: For each lag `m`, add `x[n] * x[n + m]` over the values of `n` for which `n + m` is a valid index.
+solution: For lag $m$ the signal is multiplied with a copy of itself shifted by $m$, and the products are added. Using the convolution of `x` with itself (no reversal) would give $[1, 4, 10, 12, 9]$ for $[1,2,3]$ instead: that is the common slip, and the first test catches it. Autocorrelation is always symmetric, $r[-m] = r[m]$, and $r[0]$ is the signal's energy.
+
+@quiz code
+prompt: If $y = x * h$ with $h[0] \ne 0$, the signal $x$ can be recovered one sample at a time. Write `deconvolve(y, h)` where `y` and `h` are lists with index 0 at $n = 0$ and `y` was produced by a convolution of some `x` with `h`. It returns the list `x` of length `len(y) - len(h) + 1`, computed from $x[n] = \dfrac{1}{h[0]}\left(y[n] - \sum_{k=1}^{\min(n, M-1)} h[k]\,x[n-k]\right)$. If `h[0] == 0`, raise `ValueError`. For example, `deconvolve([2, -3, -2, 6, 3], [2, 1])` returns `[1.0, -2.0, 0.0, 3.0]`.
+starter:
+```python
+def deconvolve(y, h):
+    pass
+```
+tests:
+```python
+def convolve(x, h):
+    out = [0.0] * (len(x) + len(h) - 1)
+    for i, a in enumerate(x):
+        for j, b in enumerate(h):
+            out[i + j] += a * b
+    return out
+
+
+got = deconvolve([2, -3, -2, 6, 3], [2, 1])
+assert len(got) == 4
+assert all(abs(g - w) < 1e-9 for g, w in zip(got, [1, -2, 0, 3]))
+x = [2.0, 1.0, 3.0]
+h = [1.0, 2.0, -1.0, 1.0]
+got = deconvolve(convolve(x, h), h)
+assert len(got) == 3 and all(abs(g - w) < 1e-9 for g, w in zip(got, x))
+x = [0.5, -1.5, 2.0, 0.0, 4.0]
+h = [4.0, -2.0, 1.0]
+got = deconvolve(convolve(x, h), h)
+assert len(got) == 5 and all(abs(g - w) < 1e-9 for g, w in zip(got, x))
+assert raises(ValueError, deconvolve, [1, 2], [0, 1])
+```
+model:
+```python
+def deconvolve(y, h):
+    """Recover x from y = x * h by forward substitution (needs h[0] != 0)."""
+    if h[0] == 0:
+        raise ValueError("h[0] must not be zero")
+    n_x = len(y) - len(h) + 1
+    x = []
+    for n in range(n_x):
+        acc = y[n]
+        for k in range(1, min(n, len(h) - 1) + 1):
+            acc -= h[k] * x[n - k]          # remove the part due to earlier x
+        x.append(acc / h[0])
+    return x
+```
+hint: Solve the convolution sum for the newest unknown, $x[n]h[0]$, and use the samples of $x$ you already found.
+solution: In $y[n] = \sum_k h[k]x[n-k]$ the only term containing the new unknown $x[n]$ is $h[0]x[n]$, so $x[n] = (y[n] - \sum_{k\ge1} h[k]x[n-k])/h[0]$. The length of $x$ follows from $N + M - 1 = \text{len}(y)$. The method assumes exact data; with noisy $y$ the errors can grow, which is why practical deconvolution is delicate.
+
+@quiz ms
+prompt: Which of these statements about discrete-time convolution are true? Select all that apply.
+choice*: $x * h = h * x$.
+choice*: Cascading two LTI systems gives the same overall output whichever one comes first.
+choice: The full convolution of a length-5 list with a length-3 list has 8 samples.
+choice: Convolving any signal with $\delta[n]$ gives $\delta[n]$.
+hint: Check the length rule $N + M - 1$, and use the sifting property $x[n] * \delta[n] = x[n]$.
+solution: Convolution is commutative, and the cascade has impulse response $h_1 * h_2 = h_2 * h_1$, so the order does not matter for LTI systems. The length of the product is $5 + 3 - 1 = 7$, not 8. Convolving with $\delta[n]$ leaves the signal unchanged, it does not return $\delta[n]$.
+
+@quiz text
+prompt: What does this program print?
+```python
+x = [1, 2]
+h = [3, 0, 1]
+y = [0] * (len(x) + len(h) - 1)
+for i in range(len(x)):
+    for j in range(len(h)):
+        y[i + j] += x[i] * h[j]
+print(y)
+```
+answer: [3, 6, 1, 2]
+check: run("x = [1, 2]\nh = [3, 0, 1]\ny = [0] * (len(x) + len(h) - 1)\nfor i in range(len(x)):\n    for j in range(len(h)):\n        y[i + j] += x[i] * h[j]\nprint(y)")
+hint: The output has $2 + 3 - 1 = 4$ entries. Each `x[i]` adds a scaled copy of `h` starting at index `i`.
+solution: The row for $x[0] = 1$ is $3, 0, 1$ at indices 0 to 2, and the row for $x[1] = 2$ is $6, 0, 2$ at indices 1 to 3. Adding by column gives $[3, 6, 1, 2]$.

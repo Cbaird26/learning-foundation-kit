@@ -1,0 +1,178 @@
+@lesson
+title: Combinational building blocks: multiplexers, decoders and adders
+summary: Analyze and use multiplexers, decoders, encoders and adders, implement logic functions with a multiplexer, and estimate the delay of a ripple-carry adder.
+objective: Write the output equation of a 2:1 and 4:1 multiplexer and implement a function with a multiplexer using Shannon expansion.
+objective: Explain a decoder as a minterm generator and implement a function with a decoder and an OR gate.
+objective: Derive the sum and carry equations of the half adder and the full adder and chain them into a ripple-carry adder.
+objective: Estimate the worst-case delay of a ripple-carry adder.
+reading: MIT OpenCourseWare 6.004 Computation Structures, Spring 2017: the material on combinational logic building blocks such as multiplexers and adders.
+
+@article
+Hardware designers rarely draw a new gate network for every function. A handful of standard blocks appear in every processor: a block that selects one of several inputs, a block that turns a binary number into a one-hot signal, and a block that adds. Each is a combinational circuit (its outputs depend only on its present inputs), so each is fully described by a truth table or equations.
+
+### Multiplexers
+
+A **multiplexer** (mux) passes one of several data inputs to its output, chosen by select lines. A 2:1 mux with select $S$ and data inputs $I_0, I_1$ has
+$$Y = \overline{S}\,I_0 + S\,I_1.$$
+A 4:1 mux has two select lines $S_1 S_0$ (read as a binary number) and
+$$Y = \overline{S_1}\,\overline{S_0}I_0 + \overline{S_1}S_0 I_1 + S_1\overline{S_0}I_2 + S_1S_0 I_3.$$
+In general a $2^k$:1 mux has $k$ select lines. Larger muxes are built from smaller ones in a tree: 8 inputs use two 4:1 muxes whose outputs feed a 2:1 mux.
+
+**Implementing functions.** Shannon's expansion states that any function can be written $F = \overline{X}\,F_{X=0} + X\,F_{X=1}$, which is exactly a 2:1 mux with select $X$. A $2^k$:1 mux therefore implements any function of $k + 1$ variables if the $k$ most significant variables drive the select lines: for each select combination, the data input is $0$, $1$, the remaining variable or its complement. A function of $k$ variables needs only constants on the data inputs.
+
+### Decoders and encoders
+
+An $n$-to-$2^n$ **decoder** with enable $EN$ has outputs $Y_i = EN\cdot m_i$: it asserts exactly one output, the one numbered by the input, and none when disabled. Because every output is a minterm, any function $F = \sum m(\ldots)$ is the OR of the decoder outputs whose numbers appear in the list. Decoders also select memory locations and registers (week 12). Many real decoders have **active-low** outputs, which are 0 for the selected line and 1 otherwise; the function is then a NAND of the selected outputs, by De Morgan.
+
+An **encoder** does the reverse: it turns a one-hot input into its binary number. A **priority encoder** also handles several asserted inputs by reporting the highest-numbered one, and supplies a "valid" output so that "no input" can be told apart from "input 0".
+
+### Adders
+
+Adding two bits gives a sum bit and a carry. The **half adder** has
+$$S = A \oplus B, \qquad C_{out} = AB.$$
+A column of a multi-bit addition also has a carry in, so the **full adder** adds three bits:
+$$S = A \oplus B \oplus C_{in}, \qquad C_{out} = AB + C_{in}(A \oplus B).$$
+Check the carry equation: $C_{out}$ is 1 when at least two of the three inputs are 1. If $A = B = 1$ the term $AB$ gives 1; if exactly one of $A, B$ is 1, the XOR is 1 and the carry passes through only if $C_{in} = 1$.
+
+Chain $n$ full adders, connecting each carry out to the next stage's carry in, to get an $n$-bit **ripple-carry adder**. It is small and simple, but the carry must travel through all stages, so the worst-case delay grows linearly with $n$. If $t_c$ is the delay from a stage's carry in to its carry out and $t_s$ the delay from a carry in to the sum output, and all operand bits and the first carry in are stable at time 0, the sum bit of stage $n-1$ settles at about
+$$t = (n-1)\,t_c + t_s,$$
+since the carry into stage $n-1$ has passed through $n-1$ stages. Week 5 adds subtraction, overflow and the faster carry-lookahead idea.
+
+### Full adder and ripple adder in Python
+
+```python
+def full_adder(a, b, cin):
+    """One-bit full adder: returns (sum, carry_out) for 0/1 inputs."""
+    s = a ^ b ^ cin
+    cout = (a & b) | (cin & (a ^ b))
+    return s, cout
+
+
+def mux4(sel, inputs):
+    """4:1 multiplexer; sel is 0..3 and inputs is a list of four bits."""
+    return inputs[sel]
+
+
+print(full_adder(1, 1, 1), mux4(2, [0, 1, 1, 0]))
+```
+
+This prints `(1, 1) 1`. Because Python's `^`, `&` and `|` work on whole integers, the same equations add many bit positions at once; the hardware does it with one gate network per bit.
+
+@example
+title: A function with a 4:1 multiplexer
+problem: Implement $F(A,B,C) = \sum m(1, 2, 6, 7)$ with one 4:1 multiplexer whose select lines are $S_1 = A$ and $S_0 = B$, using $C$, $\overline{C}$, 0 and 1 as data inputs.
+step: For each value of $AB$, read the function of $C$ from the truth table. $AB = 00$ covers $m_0, m_1$: only $m_1$ is in the list, so $F = C$.
+step: $AB = 01$ covers $m_2, m_3$: only $m_2$ is in the list ($C = 0$), so $F = \overline{C}$.
+step: $AB = 10$ covers $m_4, m_5$: neither is in the list, so $F = 0$. $AB = 11$ covers $m_6, m_7$: both, so $F = 1$.
+step: Connect $I_0 = C$, $I_1 = \overline{C}$, $I_2 = 0$ and $I_3 = 1$. Check $ABC = 110$: select 3 picks $I_3 = 1$, and $m_6$ is in the list. Check $ABC = 100$: select 2 picks $I_2 = 0$.
+answer: $I_0 = C$, $I_1 = \overline{C}$, $I_2 = 0$, $I_3 = 1$, with $S_1 = A$ and $S_0 = B$; this uses one mux and one inverter.
+
+@example
+title: Adding 7 and 5 with a ripple-carry adder
+problem: A 4-bit ripple-carry adder adds $A = 0111$ and $B = 0101$ with $C_{in} = 0$. Find the sum and the carry out stage by stage.
+step: Stage 0 (least significant bits): $A_0 = 1$, $B_0 = 1$, $C_{in} = 0$ gives $S_0 = 0$ and $C_1 = 1$.
+step: Stage 1: $A_1 = 1$, $B_1 = 0$, $C_1 = 1$ gives $S_1 = 1 \oplus 0 \oplus 1 = 0$ and $C_2 = 1$ (two inputs are 1).
+step: Stage 2: $A_2 = 1$, $B_2 = 1$, $C_2 = 1$ gives $S_2 = 1$ and $C_3 = 1$. Stage 3: $A_3 = 0$, $B_3 = 0$, $C_3 = 1$ gives $S_3 = 1$ and $C_4 = 0$.
+step: Reading $S_3 S_2 S_1 S_0 = 1100 = 12$ with carry out 0. This agrees with $7 + 5 = 12$, which fits in four bits as an unsigned number.
+answer: $S = 1100_2 = 12$, $C_{out} = 0$.
+
+@mistakes
+- Mixing up the select order of a mux: $S_1$ is the most significant select line, so $S_1S_0 = 10$ picks $I_2$, not $I_1$.
+- Forgetting that a decoder output is a single minterm: a function with several 1s needs an OR (or NAND) gate after the decoder.
+- Treating the full-adder carry as $AB$ only: the carry in must propagate when exactly one of $A$ and $B$ is 1.
+- Assuming a ripple-carry adder's delay does not depend on its width: the carry must pass through every stage.
+
+@practice num
+prompt: How many 4:1 multiplexers are needed to build one 16:1 multiplexer in a two-level tree (the first level selects with two lines, the second level combines the first level's outputs)?
+answer: 5
+check: 16 // 4 + 1
+hint: The first level takes the 16 inputs four at a time.
+solution: Four 4:1 muxes handle the 16 inputs and produce four outputs, and one more 4:1 mux selects among those four: $4 + 1 = 5$. The select lines are the two low bits for the first level (shared) and the two high bits for the second.
+
+@practice num
+prompt: A 16-bit ripple-carry adder is built from full adders with a carry-in-to-carry-out delay of 0.30 ns and a carry-in-to-sum delay of 0.40 ns (illustrative values). The operands and the first carry in are stable at time 0. How long, in nanoseconds, until the most significant sum bit has settled?
+answer: 4.9
+unit: ns
+tol: 0.01
+check: 15 * 0.30 + 0.40
+hint: The carry into stage 15 passes through 15 earlier stages.
+solution: The carry into the last stage arrives after $15 \times 0.30 = 4.5\ \text{ns}$, and the sum output follows after another $0.40\ \text{ns}$: $4.9\ \text{ns}$.
+
+@practice tuple
+prompt: A full adder has inputs $A = 0$, $B = 1$ and $C_{in} = 1$. Give the outputs as a tuple (sum, carry out).
+answer: (0, 1)
+check: ((0 ^ 1 ^ 1), (0 & 1) | (1 & (0 ^ 1)))
+hint: The sum is the XOR of the three inputs; the carry is 1 when at least two inputs are 1.
+solution: The sum is $0 \oplus 1 \oplus 1 = 0$. Two of the three inputs are 1, so the carry out is 1. Indeed $0 + 1 + 1 = 10_2$.
+
+@practice mc
+prompt: A 2:1 multiplexer has select input $A$ ($A = 0$ picks $I_0$, $A = 1$ picks $I_1$). To make its output $A \oplus B$, how should the data inputs be connected?
+choice*: $I_0 = B$ and $I_1 = \overline{B}$
+choice: $I_0 = \overline{B}$ and $I_1 = B$
+choice: $I_0 = B$ and $I_1 = B$
+choice: $I_0 = 0$ and $I_1 = B$
+hint: Shannon expansion: $F = \overline{A}F_{A=0} + AF_{A=1}$. Find $A \oplus B$ for $A = 0$ and for $A = 1$.
+solution: When $A = 0$ the XOR equals $B$; when $A = 1$ it equals $\overline{B}$. So $I_0 = B$ and $I_1 = \overline{B}$. Swapping them gives XNOR, tying both to $B$ gives just $B$, and $I_0 = 0$, $I_1 = B$ gives $AB$.
+
+@practice code
+prompt: Write `ripple_add(a, b, cin, width)` that adds two unsigned integers `a` and `b` (each less than `2**width`) and a carry in `cin` (0 or 1) by chaining full adders from bit 0 upward. The function `full_adder` is supplied. Return a tuple `(sum_value, carry_out)` where `sum_value` has exactly `width` bits (an integer from 0 to `2**width - 1`). Do not use the `+` operator on `a` and `b`. For example, `ripple_add(6, 7, 0, 4)` returns `(13, 0)`.
+starter:
+```python
+def full_adder(a, b, cin):
+    """One-bit full adder (supplied): returns (sum, carry_out)."""
+    s = a ^ b ^ cin
+    cout = (a & b) | (cin & (a ^ b))
+    return s, cout
+
+
+def ripple_add(a, b, cin, width):
+    pass
+```
+tests:
+```python
+assert ripple_add(6, 7, 0, 4) == (13, 0)
+assert ripple_add(15, 1, 0, 4) == (0, 1)
+assert ripple_add(9, 9, 1, 4) == (3, 1)
+assert ripple_add(0, 0, 0, 4) == (0, 0)
+assert ripple_add(0, 0, 1, 8) == (1, 0)
+assert ripple_add(255, 255, 1, 8) == (255, 1)
+```
+model:
+```python
+def ripple_add(a, b, cin, width):
+    """Chain `width` full adders; return (sum_value, carry_out)."""
+    total = 0
+    carry = cin
+    for i in range(width):
+        s, carry = full_adder((a >> i) & 1, (b >> i) & 1, carry)
+        total |= s << i
+    return total, carry
+```
+hint: For bit position `i`, the inputs are `(a >> i) & 1` and `(b >> i) & 1`, and the carry from the previous position.
+hint: Set bit `i` of the result with `total |= s << i`, and keep the carry for the next iteration.
+solution: Loop over the bit positions from least to most significant, feeding each full adder the two operand bits and the carry from the previous stage, and place each sum bit in position `i` of the result. The final carry is the carry out. The tests include a carry that ripples through every stage (`15 + 1`), a carry in with all-zero operands, and the largest 8-bit sum, where the sum bits are all ones and the carry out is also 1.
+
+@quiz mc
+prompt: An 8:1 multiplexer has only the constants 0 and 1 connected to its data inputs, and the variables $A$, $B$, $C$ on its three select lines. Which statement is true?
+choice*: It can implement any Boolean function of $A$, $B$ and $C$, by choosing the constant on each data input.
+choice: It can implement any function of four variables without extra gates.
+choice: It can implement only AND and OR functions of $A$, $B$ and $C$.
+choice: It can implement only the three-input XOR function.
+hint: Each data input corresponds to one row of the three-variable truth table.
+solution: The mux is a lookup table: select line combination $i$ chooses data input $I_i$, so the eight constants are the eight outputs of a truth table, and any of the $2^8 = 256$ three-variable functions can be programmed. A fourth variable would need data inputs that are variables, not just constants.
+
+@quiz num
+prompt: A 4-bit ripple-carry adder adds $A = 1101_2$ and $B = 0110_2$ with $C_{in} = 0$. What do its four sum outputs read as an unsigned decimal number (not counting the carry out)?
+answer: 3
+check: (0b1101 + 0b0110) % 16
+hint: Add the numbers, then keep only the low four bits.
+solution: $13 + 6 = 19 = 10011_2$. The four sum bits are $0011 = 3$ and the carry out is 1.
+
+@quiz self
+prompt: Implement $F(A,B,C,D) = \sum m(0, 2, 3, 7, 9, 12, 13, 15)$ with one 8:1 multiplexer whose select lines are $S_2 = A$, $S_1 = B$, $S_0 = C$, using $D$, $\overline{D}$, 0 and 1 as data inputs. Give the table of data inputs and explain how you found each one.
+hint: Each select combination $ABC$ covers two minterms, $m_{2i}$ and $m_{2i+1}$ (that is, $D = 0$ and $D = 1$).
+hint: If only the $D = 0$ minterm is in the list the data input is $\overline{D}$; if only the $D = 1$ minterm, it is $D$; if both, 1; if neither, 0.
+solution: For $ABC = 000$ the minterms are $m_0, m_1$: only $m_0$ is in the list, so $I_0 = \overline{D}$. For $001$ ($m_2, m_3$): both, so $I_1 = 1$. For $010$ ($m_4, m_5$): neither, $I_2 = 0$. For $011$ ($m_6, m_7$): only $m_7$, so $I_3 = D$. For $100$ ($m_8, m_9$): only $m_9$, so $I_4 = D$. For $101$ ($m_{10}, m_{11}$): neither, $I_5 = 0$. For $110$ ($m_{12}, m_{13}$): both, $I_6 = 1$. For $111$ ($m_{14}, m_{15}$): only $m_{15}$, so $I_7 = D$. Check with $ABCD = 1001$: select 100 picks $I_4 = D = 1$, matching $m_9$.
+rubric: Uses $A, B, C$ as the select lines and pairs the minterms $m_{2i}, m_{2i+1}$ for each select value.
+rubric: Gets all eight data inputs right: $\overline{D}, 1, 0, D, D, 0, 1, D$.
+rubric: Explains the rule (neither, both, only $D = 1$, only $D = 0$) and checks at least one input combination.

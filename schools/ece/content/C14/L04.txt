@@ -1,0 +1,233 @@
+@lesson
+title: Nodal analysis
+summary: Solve a circuit by writing KCL at each non-reference node in terms of node voltages, handling voltage sources with supernodes and dependent sources with extra terms, and solve the equations by hand and by Gaussian elimination in Python.
+objective: Write the node-voltage equations of a resistive circuit with current sources, and put them in the matrix form $\mathbf{G}\mathbf{v} = \mathbf{i}$.
+objective: Handle an ideal voltage source with a supernode and a dependent source with a controlling-variable substitution.
+objective: Solve the equations by Gaussian elimination in plain Python.
+objective: Check a nodal solution by KCL at a second node and by power balance.
+reading: Fiore, DC Electrical Circuit Analysis: the material on nodal analysis (look up node-voltage analysis).
+
+@article
+A circuit with ten resistors may have a dozen branch currents, but only a handful of independent nodes. **Nodal analysis** takes the voltages of the nodes, relative to a chosen ground, as the unknowns. Once they are known, every branch voltage is a difference of two node voltages and every resistor current follows from Ohm's law. The method is systematic enough to program, which is why circuit simulators are built on it.
+
+### The method
+
+Assumptions: the circuit is connected, linear, and in DC steady state (constant sources); node 0 is the reference. For $N$ nodes there are $N - 1$ unknown node voltages $v_1, \dots, v_{N-1}$.
+
+1. Choose a reference (ground) node and label the other nodes.
+2. At each non-reference node, write KCL: the sum of currents leaving through the resistors, written as $G(v_{\text{this}} - v_{\text{other}})$ with $G = 1/R$, equals the current injected into the node by current sources.
+3. Collect terms and solve the $N-1$ linear equations.
+
+For a circuit with only resistors and independent current sources, the result has the matrix form
+$$\mathbf{G}\,\mathbf{v} = \mathbf{i}.$$
+The diagonal entry $G_{kk}$ is the sum of the conductances connected to node $k$; the off-diagonal entry $G_{kj}$ is the negative of the total conductance between nodes $k$ and $j$; and $i_k$ is the net source current flowing *into* node $k$. The matrix is symmetric, a useful check.
+
+### Supernodes
+
+An ideal voltage source between two non-reference nodes has an unknown current, so KCL at either node would need that current. Instead, treat the two nodes and the source as one **supernode**: apply KCL to the surface enclosing both (the source's current cancels), and add the constraint equation that the source imposes, such as $v_a - v_b = V_s$. A voltage source from a node to ground simply fixes that node's voltage and removes one unknown.
+
+### Dependent sources
+
+A dependent source's value is written in terms of the controlling voltage or current, which is expressed through node voltages. A controlled current source then adds terms to the equations, usually making the matrix non-symmetric, which is an expected sign of dependent sources; do not "correct" it. For a current-controlled source, first write the controlling current as a function of node voltages with Ohm's law.
+
+### Gaussian elimination in code
+
+Cramer's rule is impractical beyond a $3\times3$ system, and a calculator's matrix inverse hides what is happening. **Gaussian elimination** turns the matrix into upper-triangular form by subtracting multiples of one row from others, then solves by back substitution. To avoid dividing by a tiny number, choose the row with the largest entry in the column as the pivot (partial pivoting).
+
+```python
+def gauss_solve(a, b):
+    """Solve a x = b by Gaussian elimination with partial pivoting."""
+    n = len(b)
+    m = [list(row) + [b[i]] for i, row in enumerate(a)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(m[r][col]))
+        if abs(m[piv][col]) < 1e-12:
+            raise ValueError("singular matrix")
+        m[col], m[piv] = m[piv], m[col]
+        for r in range(col + 1, n):
+            f = m[r][col] / m[col][col]
+            for c in range(col, n + 1):
+                m[r][c] -= f * m[col][c]
+    x = [0.0] * n
+    for r in range(n - 1, -1, -1):
+        s = m[r][n] - sum(m[r][c] * x[c] for c in range(r + 1, n))
+        x[r] = s / m[r][r]
+    return x
+
+
+# Two nodes: 4 mA into node 1; 1 kOhm from node 1 to ground, 2 kOhm between
+# nodes 1 and 2, 2 kOhm from node 2 to ground.  Units: mS, V, mA.
+g = [[1 + 0.5, -0.5],
+     [-0.5, 0.5 + 0.5]]
+print([round(v, 3) for v in gauss_solve(g, [4, 0])])
+```
+
+It prints `[3.2, 1.6]`: node 1 is at $3.2\ \text{V}$ and node 2 at $1.6\ \text{V}$. KCL at node 1 confirms it: $3.2/1 + (3.2 - 1.6)/2 = 4\ \text{mA}$. Since $\mathbf{G}$ is built entry by entry from the netlist ("stamping" each resistor into four entries of the matrix), a program can do it for any circuit. The row sums of $\mathbf{G}$ for a circuit without resistors to ground would be zero, so $\mathbf{G}$ would be singular: every node would have to be tied to the reference by some path.
+
+### Where engineers meet it
+
+Circuit simulators (SPICE) use a generalization called modified nodal analysis, which you meet in the last lesson of this course. The FE exam expects you to write a node equation quickly, and to recognize a supernode.
+
+@example
+title: A three-node circuit
+problem: A $5\ \text{mA}$ current source I1 pushes current from ground into node 1; R1 $= 2\ \text{k}\Omega$ connects node 1 to ground, R2 $= 1\ \text{k}\Omega$ node 1 to node 2, R3 $= 4\ \text{k}\Omega$ node 2 to ground, R4 $= 2\ \text{k}\Omega$ node 2 to node 3, R5 $= 3\ \text{k}\Omega$ node 3 to ground, and I2 $= 2\ \text{mA}$ pushes current from ground into node 3. Find the node voltages and check the power.
+step: Model: DC, ideal sources, node 0 is ground. Netlist: `I1 0 1 5 mA`, `R1 1 0 2 kΩ`, `R2 1 2 1 kΩ`, `R3 2 0 4 kΩ`, `R4 2 3 2 kΩ`, `R5 3 0 3 kΩ`, `I2 0 3 2 mA`. In millisiemens, volts and milliamperes the three KCL equations are below.
+step: Node 1: $(0.5 + 1)v_1 - 1\,v_2 = 5$. Node 2: $-1\,v_1 + (1 + 0.25 + 0.5)v_2 - 0.5\,v_3 = 0$. Node 3: $-0.5\,v_2 + (0.5 + 0.3333)v_3 = 2$.
+step: Solving (by elimination or the Python solver) gives $v_1 = 7.191\ \text{V}$, $v_2 = 5.787\ \text{V}$, $v_3 = 5.872\ \text{V}$.
+step: Check by KCL at node 2: currents leaving are $(5.787 - 7.191)/1 + 5.787/4 + (5.787 - 5.872)/2 = -1.404 + 1.447 - 0.043 \approx 0$.
+step: Power: the sources supply $5(7.191) + 2(5.872) = 47.70\ \text{mW}$ and the resistors absorb $47.70\ \text{mW}$ in total.
+answer: $v_1 \approx 7.19\ \text{V}$, $v_2 \approx 5.79\ \text{V}$, $v_3 \approx 5.87\ \text{V}$; $47.7\ \text{mW}$ supplied and absorbed.
+
+@example
+title: A supernode
+problem: A $10\ \text{V}$ source V1 (+ at node 1) is connected from node 1 to ground. R1 $= 1\ \text{k}\Omega$ runs from node 1 to node 2. A $6\ \text{V}$ source V2 runs from node 2 (+) to node 3. R2 $= 2\ \text{k}\Omega$ runs from node 2 to ground and R3 $= 3\ \text{k}\Omega$ from node 3 to ground. Find $v_2$, $v_3$ and the current supplied by V1.
+step: Netlist: `V1 1 0 10 V (+ at 1)`, `R1 1 2 1 kΩ`, `V2 2 3 6 V (+ at 2)`, `R2 2 0 2 kΩ`, `R3 3 0 3 kΩ`. Node 1 is fixed: $v_1 = 10\ \text{V}$. Nodes 2 and 3 form a supernode around V2.
+step: Constraint: $v_2 - v_3 = 6$. KCL on the supernode (currents leaving, in mA with kΩ): $\dfrac{v_2 - 10}{1} + \dfrac{v_2}{2} + \dfrac{v_3}{3} = 0$.
+step: Substitute $v_3 = v_2 - 6$: $v_2 - 10 + 0.5v_2 + v_2/3 - 2 = 0$, so $\dfrac{11}{6}v_2 = 12$ and $v_2 = 6.545\ \text{V}$, $v_3 = 0.545\ \text{V}$.
+step: V1's current: through R1, $(10 - 6.545)/1 = 3.455\ \text{mA}$, so V1 supplies $34.55\ \text{mW}$. Check: R1 absorbs $11.93\ \text{mW}$, R2 $21.42$, R3 $0.099$, and V2 absorbs $6(0.1818) = 1.09\ \text{mW}$ (its current is the R3 current $0.1818\ \text{mA}$ entering its + terminal); the total is $34.55\ \text{mW}$.
+answer: $v_2 \approx 6.55\ \text{V}$, $v_3 \approx 0.545\ \text{V}$, and V1 supplies $3.45\ \text{mA}$.
+
+@mistakes
+- Writing KCL with some resistor currents entering and some leaving without keeping to one convention; write every resistor current as $G(v_{\text{this}} - v_{\text{other}})$, leaving the node.
+- Applying KCL to one node of a voltage source in a supernode and inventing an unknown current, or forgetting the constraint equation $v_a - v_b = V_s$.
+- Getting the source term's sign wrong: a current source pointing into a node goes on the right-hand side as a positive number.
+- Expecting a symmetric matrix when a dependent source is present; it is normally not symmetric.
+
+@practice num
+prompt: A $2\ \text{mA}$ current source pushes current from ground into node 1. R1 $= 5\ \text{k}\Omega$ connects node 1 to ground, R2 $= 5\ \text{k}\Omega$ connects node 1 to node 2, and R3 $= 10\ \text{k}\Omega$ connects node 2 to ground. A second source draws $0.5\ \text{mA}$ out of node 2 to ground. Find $v_1$ in volts.
+answer: 6.25
+unit: V
+tol: 0.01
+check: lin([[1/5 + 1/5, -1/5], [-1/5, 1/5 + 1/10]], [2, -0.5])[0]
+hint: Work in kilohms, millisiemens and milliamperes. The source that draws current out of node 2 contributes $-0.5\ \text{mA}$ to its right-hand side.
+solution: Node 1: $0.4v_1 - 0.2v_2 = 2$. Node 2: $-0.2v_1 + 0.3v_2 = -0.5$. Eliminating, $v_2 = (0.2v_1 - 0.5)/0.3$, so $0.4v_1 - 0.2(0.2v_1 - 0.5)/0.3 = 2$ gives $v_1 = 6.25\ \text{V}$ (and $v_2 = 2.5\ \text{V}$).
+
+@practice num
+prompt: Node 1 has a $1\ \text{mA}$ current source feeding it from ground, R1 $= 1\ \text{k}\Omega$ from node 1 to ground and R2 $= 1\ \text{k}\Omega$ from node 1 to node 2. Node 2 has R3 $= 2\ \text{k}\Omega$ to ground. A voltage-controlled current source pushes a current of $0.5\,v_1$ (in mA, with $v_1$ in volts, that is a gain of $0.5\ \text{mS}$) from ground into node 2. Find $v_2$ in volts.
+answer: 1
+unit: V
+tol: 0.01
+check: lin([[1 + 1, -1], [-1 - 0.5, 1 + 0.5]], [1, 0])[1]
+hint: The dependent source's current is $0.5v_1$, so it appears on node 2's right-hand side; moving it to the left changes the $v_1$ coefficient in node 2's equation.
+solution: Node 1: $(1 + 1)v_1 - v_2 = 1$. Node 2: $-v_1 + (1 + 0.5)v_2 = 0.5v_1$, that is $-1.5v_1 + 1.5v_2 = 0$, so $v_2 = v_1$. Then $2v_1 - v_1 = 1$ gives $v_1 = v_2 = 1\ \text{V}$. Note the non-symmetric matrix.
+
+@practice num
+prompt: A $4\ \text{mA}$ current source pushes current from ground into node 1. A $5\ \text{V}$ voltage source runs from node 1 (+) to node 2. R1 $= 2\ \text{k}\Omega$ connects node 1 to ground and R2 $= 3\ \text{k}\Omega$ connects node 2 to ground. Find $v_2$ in volts.
+answer: 1.8
+unit: V
+tol: 0.01
+check: lin([[1/2, 1/3], [1, -1]], [4, 5])[1]
+hint: Nodes 1 and 2 form a supernode. Write KCL on it, and the constraint $v_1 - v_2 = 5$.
+solution: KCL on the supernode: $4 = v_1/2 + v_2/3$ (mA, kΩ). With $v_1 = v_2 + 5$, $4 = 2.5 + v_2/2 + v_2/3$, so $v_2 = 1.5/(5/6) = 1.8\ \text{V}$ and $v_1 = 6.8\ \text{V}$.
+
+@practice num
+prompt: A circuit has 6 nodes including the ground node. Two independent voltage sources each connect a different non-ground node directly to ground; all other elements are resistors and current sources. How many unknown node voltages remain to be found by writing KCL equations?
+answer: 3
+check: 6 - 1 - 2
+hint: A node tied to ground by a voltage source has a known voltage.
+solution: Of the $6 - 1 = 5$ non-ground nodes, two have voltages fixed by their sources, leaving $5 - 2 = 3$ unknowns.
+
+@practice code
+prompt: Write `nodal_voltages(n, resistors, isources)` that returns the node voltages $[v_1, \dots, v_n]$ (volts) of a circuit with non-ground nodes $1 \dots n$ and ground node 0. `resistors` is a list of `(a, b, ohms)`; `isources` is a list of `(a, b, amps)`, where the source drives `amps` through itself from node `a` to node `b` (it removes current from `a` and injects it into `b`). Build $\mathbf{G}$ and $\mathbf{i}$ entry by entry and use the supplied `gauss_solve`. Example: `nodal_voltages(1, [(1, 0, 2000)], [(0, 1, 0.003)])` returns `[6.0]`.
+starter:
+```python
+def gauss_solve(a, b):
+    """Provided: solve a x = b by Gaussian elimination, partial pivoting."""
+    n = len(b)
+    m = [list(row) + [b[i]] for i, row in enumerate(a)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(m[r][col]))
+        m[col], m[piv] = m[piv], m[col]
+        for r in range(col + 1, n):
+            f = m[r][col] / m[col][col]
+            for c in range(col, n + 1):
+                m[r][c] -= f * m[col][c]
+    x = [0.0] * n
+    for r in range(n - 1, -1, -1):
+        s = m[r][n] - sum(m[r][c] * x[c] for c in range(r + 1, n))
+        x[r] = s / m[r][r]
+    return x
+
+
+def nodal_voltages(n, resistors, isources):
+    pass
+```
+tests:
+```python
+v = nodal_voltages(1, [(1, 0, 2000)], [(0, 1, 0.003)])
+assert abs(v[0] - 6.0) < 1e-9
+v = nodal_voltages(3, [(1, 0, 1000), (1, 2, 1000), (2, 3, 1000), (3, 0, 1000)],
+                   [(0, 1, 0.004)])
+assert all(abs(a - b) < 1e-9 for a, b in zip(v, [3.0, 2.0, 1.0]))
+v = nodal_voltages(2, [(1, 0, 2000), (1, 2, 3000), (2, 0, 6000)],
+                   [(1, 2, 0.002), (0, 1, 0.003)])
+assert abs(v[0] - 42 / 11) < 1e-9 and abs(v[1] - 72 / 11) < 1e-9
+v = nodal_voltages(2, [(1, 0, 100), (2, 0, 100)], [(2, 0, 0.01)])
+assert abs(v[0]) < 1e-12 and abs(v[1] + 1.0) < 1e-9
+```
+model:
+```python
+def gauss_solve(a, b):
+    """Provided: solve a x = b by Gaussian elimination, partial pivoting."""
+    n = len(b)
+    m = [list(row) + [b[i]] for i, row in enumerate(a)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(m[r][col]))
+        m[col], m[piv] = m[piv], m[col]
+        for r in range(col + 1, n):
+            f = m[r][col] / m[col][col]
+            for c in range(col, n + 1):
+                m[r][c] -= f * m[col][c]
+    x = [0.0] * n
+    for r in range(n - 1, -1, -1):
+        s = m[r][n] - sum(m[r][c] * x[c] for c in range(r + 1, n))
+        x[r] = s / m[r][r]
+    return x
+
+
+def nodal_voltages(n, resistors, isources):
+    """Node voltages of a resistor / current-source circuit."""
+    g = [[0.0] * n for _ in range(n)]
+    i = [0.0] * n
+    for a, b, r in resistors:
+        cond = 1.0 / r
+        for p, q, sign in ((a, a, 1), (b, b, 1), (a, b, -1), (b, a, -1)):
+            if p > 0 and q > 0:           # row/column of ground is dropped
+                g[p - 1][q - 1] += sign * cond
+    for a, b, amps in isources:
+        if a > 0:
+            i[a - 1] -= amps              # leaves node a
+        if b > 0:
+            i[b - 1] += amps              # enters node b
+    return gauss_solve(g, i)
+```
+hint: Each resistor adds $+G$ to the diagonal entries of its two nodes and $-G$ to the two off-diagonal entries; skip any row or column of node 0.
+hint: A current source from `a` to `b` subtracts its current from node `a`'s right-hand side and adds it to node `b`'s.
+solution: Stamp each resistor into the matrix (four entries, ignoring the ground row and column), and stamp each source into the right-hand side with the sign of the direction. Then solve with the supplied function. The tests catch reversing a source's direction, forgetting the ground exclusion (an index error) and a wrong sign on the off-diagonal entries.
+
+@quiz num
+prompt: A $6\ \text{mA}$ current source pushes current from ground into node 1. R1 $= 3\ \text{k}\Omega$ connects node 1 to ground, R2 $= 6\ \text{k}\Omega$ connects node 1 to node 2, R3 $= 3\ \text{k}\Omega$ connects node 2 to ground, R4 $= 6\ \text{k}\Omega$ connects node 2 to node 3, and R5 $= 6\ \text{k}\Omega$ connects node 3 to ground. Find $v_1$ in volts, to two decimal places.
+answer: 13.26
+unit: V
+tol: 0.01
+check: lin([[1/3 + 1/6, -1/6, 0], [-1/6, 1/6 + 1/3 + 1/6, -1/6], [0, -1/6, 1/6 + 1/6]], [6, 0, 0])[0]
+hint: Write three KCL equations in millisiemens and milliamperes; node 3 has only R4 and R5, so it is a divider off node 2.
+solution: Node 3 divides node 2 equally ($v_3 = v_2/2$), so R4 and R5 together look like $12\ \text{k}\Omega$ at node 2. Node 2: $-\tfrac16 v_1 + (\tfrac16 + \tfrac13 + \tfrac1{12})v_2 = 0$, so $v_2 = 0.2857\,v_1$. Node 1: $0.5v_1 - \tfrac16(0.2857v_1) = 6$, so $v_1 = 13.26\ \text{V}$ (then $v_2 = 3.79\ \text{V}$, $v_3 = 1.89\ \text{V}$).
+
+@quiz mc
+prompt: Why do we treat an ideal voltage source connected between two non-reference nodes as a supernode?
+choice*: Its current is not determined by Ohm's law and is unknown, so KCL is applied to the combined surface and the source's voltage supplies an extra equation.
+choice: Because voltage sources have zero resistance, so the two nodes can be merged into one node with one voltage.
+choice: Because a voltage source always supplies current into one node and removes it from the other, so KCL needs no change.
+choice: Because the source's voltage is equal to the node voltage of ground.
+hint: A voltage source's current depends on the rest of the circuit; the two nodes keep different voltages.
+solution: The two nodes remain distinct (their voltages differ by $V_s$), but the source's current is an extra unknown. Enclosing both nodes makes that current an internal one, so it cancels in KCL; the constraint $v_a - v_b = V_s$ restores the equation count.
+
+@quiz mc
+prompt: A nodal-analysis equation set for a circuit of resistors and independent current sources is $\mathbf{G}\mathbf{v} = \mathbf{i}$. Which statement about $\mathbf{G}$ is correct?
+choice*: Each diagonal entry is the sum of the conductances at that node, and each off-diagonal entry is the negative of the conductance directly between the two nodes.
+choice: Each diagonal entry is the sum of the resistances at that node.
+choice: Each off-diagonal entry is the positive conductance between the two nodes.
+choice: $\mathbf{G}$ is non-symmetric whenever the circuit has two or more nodes.
+hint: KCL at a node sums $G(v_{\text{this}} - v_{\text{other}})$ over the resistors there.
+solution: Writing $\sum G_k(v_{\text{this}} - v_{\text{other}})$ puts the sum of conductances on the diagonal and $-G$ off it. Without dependent sources the matrix is symmetric.

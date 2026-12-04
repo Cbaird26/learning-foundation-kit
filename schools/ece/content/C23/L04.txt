@@ -1,0 +1,229 @@
+@lesson
+title: Stability and the Routh–Hurwitz criterion
+summary: Decide whether a feedback loop is stable by building a Routh array from its characteristic polynomial, handle the two special cases, and find the range of gain that keeps the loop stable.
+objective: State bounded-input bounded-output stability and relate it to pole locations.
+objective: Build a Routh array and count right-half-plane roots from the signs in its first column.
+objective: Handle a zero in the first column and a row of zeros with the auxiliary polynomial.
+objective: Find the gain range for stability of a loop and the frequency of marginal oscillation.
+reading: Feedback Systems (Åström and Murray), the discussion of stability of linear systems; look up the Routh–Hurwitz criterion in any controls text.
+
+@article
+A loop that is too aggressive does not just respond badly: it oscillates with growing amplitude or runs away. Before any other specification, a feedback system must be **stable**.
+
+### Stability and poles
+
+A linear time-invariant system is **bounded-input bounded-output (BIBO) stable** if every bounded input produces a bounded output. For a system with a rational transfer function, this holds exactly when every pole has a negative real part. A closed loop's poles are the roots of the **characteristic polynomial**, the numerator of $1 + L(s)$. For example, a loop with $L(s) = K/(s(s+3)(s+4))$ has the characteristic equation $s(s+3)(s+4) + K = s^3 + 7s^2 + 12s + K = 0$. We call the system **marginally stable** if the only poles on the imaginary axis are simple ones and all the others are in the left half-plane (it oscillates at a constant amplitude and is not BIBO stable). Solving for the roots of a high-order polynomial by hand is hard, and the **Routh–Hurwitz criterion** (Routh, 1877; Hurwitz, 1895) avoids it: it counts the right-half-plane roots from the coefficients alone.
+
+### The Routh array
+
+For $a_n s^n + a_{n-1}s^{n-1} + \cdots + a_0$, with $a_n > 0$, a necessary condition for all roots to be in the left half-plane is that every coefficient is positive (a product of factors such as $(s+p)$ and $(s^2 + 2\sigma s + c)$ with positive entries has only positive coefficients). It is not sufficient beyond second order. The array is built from the coefficients, alternating them into the first two rows:
+
+| row | entries |
+|---|---|
+| $s^n$ | $a_n,\ a_{n-2},\ a_{n-4},\ \dots$ |
+| $s^{n-1}$ | $a_{n-1},\ a_{n-3},\ a_{n-5},\ \dots$ |
+| $s^{n-2}$ | $b_1 = \dfrac{a_{n-1}a_{n-2} - a_n a_{n-3}}{a_{n-1}},\ b_2 = \dfrac{a_{n-1}a_{n-4} - a_n a_{n-5}}{a_{n-1}},\ \dots$ |
+
+Each later row is computed from the two rows above it by the same pattern: the new entry is $(\text{row above}_1 \cdot \text{two above}_{k+1} - \text{two above}_1 \cdot \text{row above}_{k+1})/\text{row above}_1$. **The criterion:** the number of sign changes in the first column equals the number of roots in the right half-plane, and all roots are in the left half-plane exactly when there are no sign changes. As a check, take $s^4 + 2s^3 + 3s^2 + 4s + 5$. The first column is $1, 2, 1, -6, 5$: two sign changes, so two roots lie in the right half-plane (the roots are $-1.29 \pm j0.86$ and $0.29 \pm j1.42$).
+
+You may multiply a whole row by a positive constant to simplify numbers. Multiplying by a negative one flips signs and spoils the count.
+
+### Special cases
+
+**A zero alone in the first column.** Replace it by a small positive $\epsilon$ and continue; then read the signs as $\epsilon \to 0^+$. For $s^4 + s^3 + 2s^2 + 2s + 3$ the $s^2$ row is $(\epsilon,\ 3)$ and the $s^1$ entry is $2 - 3/\epsilon \to -\infty$, giving the first column $1, 1, \epsilon, -, 3$: two sign changes, two right-half-plane roots (confirmed: $0.41 \pm j1.29$).
+
+**A whole row of zeros.** The row above it holds an **auxiliary polynomial** $A(s)$ whose roots are symmetric about the origin (pairs $\pm\sigma$ or $\pm j\omega$) and are also roots of the original polynomial. Replace the zero row by the coefficients of $dA/ds$ and continue. The remaining sign changes count right-half-plane roots; the roots of $A(s)$ itself give the imaginary-axis roots when there are no sign changes. In the next section the $\epsilon$ method and this auxiliary polynomial are used on the same loop.
+
+### Gain ranges and the computed array
+
+Routh's criterion shines when the polynomial contains a gain $K$: the first-column entries become functions of $K$, and each must stay positive. At the upper limit the loop is marginally stable: the poles cross the imaginary axis at the frequency given by the auxiliary polynomial. The following plain-Python code builds the first column for numerical coefficients (highest power first) and counts sign changes. It raises an error for either special case, which you then treat by hand.
+
+```python
+def routh_first_column(coeffs):
+    """First column of the Routh array; coeffs are highest power first.
+
+    Raises ValueError if a zero appears in the first column (special case).
+    """
+    n = len(coeffs) - 1
+    row1 = list(coeffs[0::2])
+    row2 = list(coeffs[1::2])
+    width = len(row1)
+    row2 += [0.0] * (width - len(row2))
+    column = [row1[0], row2[0]]
+    for _ in range(n - 1):
+        if row2[0] == 0:
+            raise ValueError("zero in the first column")
+        new = [(row2[0] * row1[i + 1] - row1[0] * row2[i + 1]) / row2[0]
+               for i in range(width - 1)] + [0.0]
+        row1, row2 = row2, new
+        column.append(row2[0])
+    return column
+
+
+def rhp_count(coeffs):
+    """Number of roots in the open right half-plane (regular case only)."""
+    col = routh_first_column(coeffs)
+    if any(c == 0 for c in col):
+        raise ValueError("zero in the first column")
+    return sum(1 for a, b in zip(col, col[1:]) if a * b < 0)
+
+
+print(routh_first_column([1, 2, 3, 4, 5]), rhp_count([1, 2, 3, 4, 5]))
+try:
+    rhp_count([1, 3, 6, 12, 8])
+except ValueError as err:
+    print("special case:", err)
+```
+
+It prints `[1, 2, 1.0, -6.0, 5.0] 2` and then `special case: zero in the first column`: the polynomial $s^4 + 3s^3 + 6s^2 + 12s + 8$ produces a zero row, worked out below. In practice an engineer uses a root finder (NumPy's `roots`, MATLAB's `roots`) to confirm the answer, and the Routh array to see how the answer depends on a parameter.
+
+### Where you meet this
+
+The FE and PE exams ask for the range of gain that keeps a loop stable, and design reviews use the same calculation to find how much gain a loop can tolerate before oscillating.
+
+@example
+title: Range of gain for stability
+problem: A unity-feedback loop has $L(s) = \dfrac{K}{s(s+3)(s+4)}$ with $K > 0$. Find the values of $K$ for which the closed loop is stable and the frequency of oscillation at the limit.
+step: Characteristic equation: $s(s+3)(s+4) + K = s^3 + 7s^2 + 12s + K = 0$.
+step: Routh array: row $s^3$: $1,\ 12$. Row $s^2$: $7,\ K$. Row $s^1$: $b_1 = \dfrac{7(12) - 1(K)}{7} = \dfrac{84 - K}{7}$. Row $s^0$: $K$.
+step: All first-column entries must be positive: $84 - K > 0$ and $K > 0$, so $0 < K < 84$.
+step: At $K = 84$ the $s^1$ row is zero; the auxiliary polynomial comes from the $s^2$ row: $7s^2 + 84 = 0$, so $s = \pm j\sqrt{12} = \pm j3.46\ \text{rad/s}$. The third root is $-7$ (the sum of the roots is $-7$).
+step: Check: numerically, $K = 80$ gives roots $-6.93$ and $-0.033 \pm j3.40$ (stable), $K = 84$ gives $-7$ and $\pm j3.464$, and $K = 90$ gives $-7.10$ and $+0.048 \pm j3.56$ (unstable).
+answer: Stable for $0 < K < 84$; at $K = 84$ the loop oscillates at $\sqrt{12} \approx 3.46\ \text{rad/s}$.
+
+@example
+title: A row of zeros
+problem: Use the Routh array to locate the roots of $P(s) = s^4 + 3s^3 + 6s^2 + 12s + 8$.
+step: Rows: $s^4$: $1,\ 6,\ 8$. $s^3$: $3,\ 12$. $s^2$: $\dfrac{3(6) - 1(12)}{3} = 2$ and $\dfrac{3(8) - 0}{3} = 8$, so $2,\ 8$.
+step: Row $s^1$: $\dfrac{2(12) - 3(8)}{2} = 0$, and the next entry is also 0: a whole row of zeros.
+step: Auxiliary polynomial from the $s^2$ row: $A(s) = 2s^2 + 8$, with roots $s = \pm j2$. Its derivative is $dA/ds = 4s$, so the new $s^1$ row is $4$ and the $s^0$ row is $8$.
+step: First column: $1, 3, 2, 4, 8$, with no sign change. So there are no right-half-plane roots; two roots are on the imaginary axis at $\pm j2\ \text{rad/s}$ and the other two are in the left half-plane.
+step: Check by factoring: $(s^2 + 4)(s^2 + 3s + 2) = s^4 + 3s^3 + 6s^2 + 12s + 8$, with roots $\pm j2$, $-1$ and $-2$. The system is marginally stable.
+answer: Roots $\pm j2$, $-1$ and $-2$: no right-half-plane roots and a marginally stable system.
+
+@mistakes
+- Counting the sign changes among all array entries instead of those in the first column.
+- Using the criterion on a polynomial whose leading coefficient is negative without noting that every sign flips together (the count of sign changes is unchanged, but a negative first entry alone does not mean instability).
+- Differentiating the auxiliary polynomial with respect to a coefficient or forgetting that it is built from the row above the zero row.
+- Reading $K = 84$ as stable: at that gain two poles are on the imaginary axis, and the loop sustains oscillation.
+
+@practice num
+prompt: How many roots of $s^3 + 2s^2 + 3s + 10$ lie in the open right half-plane? Use the Routh array and type the integer.
+answer: 2
+tol: 0
+check: sum(1 for r in np.roots([1, 2, 3, 10]) if r.real > 0)
+hint: The array's first two rows are $(1, 3)$ and $(2, 10)$.
+hint: The $s^1$ entry is $(2\cdot3 - 1\cdot10)/2$; the first column then has a negative entry between positive ones.
+solution: Rows: $s^3$: $1,\ 3$; $s^2$: $2,\ 10$; $s^1$: $(6 - 10)/2 = -2$; $s^0$: $10$. The first column $1, 2, -2, 10$ has two sign changes, so there are two right-half-plane roots. (The roots are $-2.45$ and $0.22 \pm j2.01$.)
+
+@practice num
+prompt: A unity-feedback loop has $L(s) = \dfrac{K}{s(s^2 + 5s + 8)}$, so the characteristic polynomial is $s^3 + 5s^2 + 8s + K$. What is the largest $K$ for which the loop is stable? (At that value the loop is marginal.)
+answer: 40
+tol: 0.01
+check: 5 * 8
+hint: In the Routh array the $s^1$ entry is $(5 \cdot 8 - K)/5$.
+hint: Require that entry to be positive, and $K > 0$.
+solution: The first column is $1,\ 5,\ (40 - K)/5,\ K$, so stability needs $0 < K < 40$. At $K = 40$ the auxiliary polynomial $5s^2 + 40 = 0$ gives oscillation at $\sqrt{8} = 2.83\ \text{rad/s}$.
+
+@practice mc
+prompt: While building a Routh array, an entire row turns out to be zeros. What does that tell you?
+choice*: The row above holds an auxiliary polynomial whose roots (symmetric about the origin) are also roots of the characteristic polynomial.
+choice: The system is certainly unstable, because a zero means a sign change.
+choice: The system has all roots in the left half-plane, because the entries are not negative.
+choice: The coefficients were entered incorrectly, and the array must be discarded.
+hint: Recall what the auxiliary polynomial is and where its roots lie.
+solution: A zero row means the polynomial has roots in symmetric positions about the origin, such as $\pm j\omega$ or $\pm\sigma$. They are the roots of the auxiliary polynomial formed from the row above. The array continues with the derivative of that polynomial; the system is not necessarily unstable (it may only be marginally stable) and the entries need not be wrong.
+
+@practice code
+prompt: The starter supplies `rhp_count(coeffs)` (it counts right-half-plane roots from the Routh array, highest power first, and raises `ValueError` in a special case). Write `stable_k_values(k_values, make_coeffs)` that returns the list of those `k` in `k_values` (in the original order) for which `make_coeffs(k)` is the coefficient list of a polynomial with no right-half-plane roots and no special case. A value of `k` for which `rhp_count` raises `ValueError` is not counted as stable (it is marginal or special). For example, with `make_coeffs = lambda k: [1, 6, 11, k]` and `k_values = [0, 10, 65, 66, 70]` the result is `[10, 65]`.
+starter:
+```python
+def routh_first_column(coeffs):
+    """First column of the Routh array (highest power first)."""
+    n = len(coeffs) - 1
+    row1 = list(coeffs[0::2])
+    row2 = list(coeffs[1::2])
+    width = len(row1)
+    row2 += [0.0] * (width - len(row2))
+    column = [row1[0], row2[0]]
+    for _ in range(n - 1):
+        if row2[0] == 0:
+            raise ValueError("zero in the first column")
+        new = [(row2[0] * row1[i + 1] - row1[0] * row2[i + 1]) / row2[0]
+               for i in range(width - 1)] + [0.0]
+        row1, row2 = row2, new
+        column.append(row2[0])
+    return column
+
+
+def rhp_count(coeffs):
+    """Number of roots in the open right half-plane (regular case only)."""
+    col = routh_first_column(coeffs)
+    if any(c == 0 for c in col):
+        raise ValueError("zero in the first column")
+    return sum(1 for a, b in zip(col, col[1:]) if a * b < 0)
+
+
+def stable_k_values(k_values, make_coeffs):
+    pass
+```
+tests:
+```python
+assert stable_k_values([0, 10, 65, 66, 70], lambda k: [1, 6, 11, k]) == [10, 65]
+assert stable_k_values([1, 2, 4, 5, 6], lambda k: [1, 4, 6, 4, k]) == [1, 2, 4]
+assert stable_k_values([0.5, 1, 2], lambda k: [1, 2, 2, k]) == [0.5, 1, 2]
+assert stable_k_values([], lambda k: [1, 2, 2, k]) == []
+assert stable_k_values([-1, 3], lambda k: [1, 3, 3, k]) == [3]
+```
+model:
+```python
+def stable_k_values(k_values, make_coeffs):
+    """Values of k whose characteristic polynomial has no RHP roots."""
+    stable = []
+    for k in k_values:
+        try:
+            if rhp_count(make_coeffs(k)) == 0:
+                stable.append(k)
+        except ValueError:
+            pass            # marginal or special case: not counted
+    return stable
+```
+hint: Call `rhp_count` inside a `try` block and catch `ValueError`.
+hint: Append `k` only when the count is exactly zero.
+solution: A polynomial passes when `rhp_count` returns 0; the marginal gains (66 for the first test, 5 for the second) make `rhp_count` raise `ValueError` and are excluded, so a solution that does not catch the exception crashes, and one that treats a raised error as stable returns too many values. The last test checks a negative gain, for which the constant coefficient is negative and a sign change appears.
+
+@practice num
+prompt: A unity-feedback loop has $L(s) = \dfrac{K(s+1)}{s(s+2)(s+5)(s+8)}$ with $K > 0$. The characteristic polynomial is $s^4 + 15s^3 + 66s^2 + (80 + K)s + K$. Find the largest $K$ for which the loop is stable, to the nearest 0.1.
+answer: 707.8
+tol: 0.5%
+check: (605 + sqrt(605**2 + 4 * 72800)) / 2
+hint: The $s^2$ row is $\left(\dfrac{910 - K}{15},\ K\right)$. Require the $s^1$ entry to be positive.
+hint: The $s^1$ condition is $(910 - K)(80 + K) > 225K$, a quadratic inequality in $K$.
+solution: Rows: $s^4$: $1,\ 66,\ K$; $s^3$: $15,\ 80 + K$; $s^2$: $\dfrac{15(66) - (80+K)}{15} = \dfrac{910 - K}{15}$ and $K$; $s^1$: $\dfrac{\frac{910-K}{15}(80+K) - 15K}{(910-K)/15}$. For positivity, $(910 - K)(80 + K) - 225K > 0$, that is, $-K^2 + 605K + 72800 > 0$, so $K < (605 + \sqrt{605^2 + 4(72800)})/2 \approx 707.8$ (the other root is negative). At that gain the oscillation frequency is $7.25\ \text{rad/s}$.
+
+@quiz num
+prompt: A unity-feedback loop has $L(s) = \dfrac{K}{s(s+1)(s+10)}$, so the characteristic polynomial is $s^3 + 11s^2 + 10s + K$. Find the upper limit of $K$ for stability.
+answer: 110
+tol: 0.01
+check: 11 * 10
+hint: For $s^3 + a_2 s^2 + a_1 s + K$ the condition is $a_2a_1 > K$.
+solution: The array's $s^1$ entry is $(11 \cdot 10 - K)/11$, positive for $K < 110$. At $K = 110$ the loop oscillates at $\sqrt{10} = 3.16\ \text{rad/s}$.
+
+@quiz ms
+prompt: Which of the following statements about the Routh–Hurwitz criterion are true? Select all that apply.
+choice*: It counts right-half-plane roots without computing the roots.
+choice*: A zero alone in the first column can be treated by replacing it with a small positive $\epsilon$.
+choice*: Positive coefficients are necessary for all roots to be in the left half-plane, but not sufficient for a polynomial of order three or more.
+choice: It gives the number of roots of the polynomial that lie inside the unit circle.
+choice: A system with a row of zeros is always unstable in the BIBO sense, and never marginally stable.
+hint: Recall what the first column measures and what a zero row means.
+solution: Routh–Hurwitz counts left- versus right-half-plane roots (the criterion for the $z$-plane is a different test). A zero in the first column is handled with $\epsilon$. Positivity of the coefficients is necessary but not sufficient beyond second order, for example $s^3 + s^2 + s + 5$ has positive coefficients and two right-half-plane roots. A zero row can come from roots on the imaginary axis, giving marginal stability.
+
+@quiz self
+prompt: For $s^3 + a_2 s^2 + a_1 s + a_0$ with $a_2 > 0$, build the Routh array and show that all three roots have negative real parts exactly when $a_0 > 0$, $a_1 > 0$ and $a_2a_1 > a_0$. Then show that if $a_2a_1 = a_0$ the polynomial has the roots $\pm j\sqrt{a_1}$.
+hint: The $s^1$ entry is $(a_2a_1 - a_0)/a_2$.
+hint: For the marginal case, factor the cubic or use the auxiliary polynomial from the $s^2$ row.
+solution: The array is $s^3$: $1,\ a_1$; $s^2$: $a_2,\ a_0$; $s^1$: $\dfrac{a_2a_1 - a_0}{a_2}$; $s^0$: $a_0$. With $a_2 > 0$ the first column $1,\ a_2,\ (a_2a_1 - a_0)/a_2,\ a_0$ has no sign change exactly when $a_2a_1 > a_0$ and $a_0 > 0$; $a_2a_1 > a_0 > 0$ then also forces $a_1 > 0$. If $a_2a_1 = a_0$, the $s^1$ row is zero, and the auxiliary polynomial $a_2s^2 + a_0 = 0$ gives $s^2 = -a_0/a_2 = -a_1$, so $s = \pm j\sqrt{a_1}$. Indeed $s^3 + a_2s^2 + a_1s + a_2a_1 = (s + a_2)(s^2 + a_1)$. $\blacksquare$
+rubric: Builds the four-row array correctly with the $s^1$ entry $(a_2a_1 - a_0)/a_2$.
+rubric: Translates "no sign change in the first column" into $a_0 > 0$ and $a_2a_1 > a_0$.
+rubric: Obtains the roots $\pm j\sqrt{a_1}$ in the marginal case, by the auxiliary polynomial or by the factorization $(s+a_2)(s^2+a_1)$.

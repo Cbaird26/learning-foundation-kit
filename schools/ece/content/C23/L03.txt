@@ -1,0 +1,202 @@
+@lesson
+title: Time response: first- and second-order systems
+summary: Predict the step response of first- and second-order systems from their poles, compute overshoot, peak time, rise time and settling time, and confirm the numbers by simulating the response in Python.
+objective: Write the step response of a first-order system and read its time constant, rise and settling times.
+objective: Compute percent overshoot, peak time, settling time and rise time of a second-order system from $\zeta$ and $\omega_n$, and say which formulas are exact and which are approximations.
+objective: Convert a specification (overshoot and settling time) into a region of the $s$-plane.
+objective: Simulate a step response with a Runge–Kutta integrator and measure its specifications.
+reading: Feedback Systems (Åström and Murray), the chapter on dynamic behavior; also look up second-order step response specifications in any controls text.
+
+@article
+When a controller is asked to move a motor to a new position, the customer cares about a few numbers: how far it overshoots, how long it takes to arrive and how long until it stays there. These are **time-domain specifications**, and for the models of this course they follow directly from the pole locations.
+
+### First-order systems
+
+For $G(s) = \dfrac{K}{\tau s + 1}$ driven by a unit step, $Y(s) = \dfrac{K}{s(\tau s + 1)}$ and, by partial fractions, $y(t) = K\left(1 - e^{-t/\tau}\right)$ for $t \ge 0$. The pole is at $s = -1/\tau$. The output reaches $63.2$ percent of its final value $K$ at $t = \tau$, $86.5$ percent at $2\tau$, $95.0$ percent at $3\tau$ and $98.2$ percent at $4\tau$. The **2 percent settling time** is the time after which $|y - K| \le 0.02K$ for good: $t_s = \tau\ln 50 = 3.91\tau \approx 4\tau$. The time to go from 10 to 90 percent is $\tau \ln 9 \approx 2.20\tau$.
+
+### Second-order systems
+
+The standard second-order system with no zeros is
+$$T(s) = \frac{\omega_n^2}{s^2 + 2\zeta\omega_n s + \omega_n^2}, \qquad 0 < \zeta < 1,$$
+with undamped natural frequency $\omega_n$ (rad/s) and damping ratio $\zeta$. Its poles are $s = -\sigma \pm j\omega_d$ with $\sigma = \zeta\omega_n$ and damped frequency $\omega_d = \omega_n\sqrt{1 - \zeta^2}$. The unit-step response is
+$$y(t) = 1 - \frac{e^{-\sigma t}}{\sqrt{1-\zeta^2}}\sin(\omega_d t + \phi), \qquad \phi = \arccos\zeta.$$
+The specifications are:
+
+| quantity | formula | status |
+|---|---|---|
+| peak time | $t_p = \pi/\omega_d$ | exact |
+| percent overshoot | $\%OS = 100\,e^{-\zeta\pi/\sqrt{1-\zeta^2}}$ | exact |
+| 2% settling time | $t_s \approx 4/(\zeta\omega_n)$ | approximation |
+| 10–90% rise time | $t_r \approx (1 + 1.039\zeta - 0.417\zeta^2 + 1.76\zeta^3)/\omega_n$ | curve fit |
+
+The settling-time rule comes from requiring the envelope $e^{-\sigma t}$ to fall to 2 percent: $\ln 50/\sigma = 3.91/\sigma$, rounded to 4, and it ignores the sine factor. The rise-time polynomial is an empirical fit for roughly $0 < \zeta < 0.9$. All of these formulas assume this exact form: two poles, no zeros, no other poles. A zero or a third pole nearby changes the overshoot and the speed; a third pole at least five to ten times farther from the origin than the pair is usually negligible (a **dominant-pole** approximation, which you must check).
+
+Overshoot depends only on $\zeta$:
+
+| $\zeta$ | 0.2 | 0.4 | 0.6 | 0.8 |
+|---|---|---|---|---|
+| $\%OS$ | 52.7 | 25.4 | 9.48 | 1.52 |
+
+Because $\sigma$ sets the decay, $\omega_d$ the ringing and $\zeta = \cos\phi$ the angle, specifications become regions of the $s$-plane: a settling time at most $t_s$ means $\sigma \ge 4/t_s$ (to the left of a vertical line); an overshoot limit means $\zeta \ge \zeta_{\min}$ (inside a wedge around the negative real axis).
+
+### Simulating the response
+
+A numerical check is cheap. Write the equation as two first-order equations, $\dot{x}_1 = x_2$ and $\dot{x}_2 = \omega_n^2(1 - x_1) - 2\zeta\omega_n x_2$, where $x_1 = y$ and the unit step is already inserted, and advance them with the classical fourth-order Runge–Kutta (RK4) method.
+
+```python
+import math
+
+
+def step_response(zeta, wn, dt, t_end):
+    """RK4 step response of wn^2/(s^2 + 2*zeta*wn*s + wn^2); [(t, y)]."""
+    def f(x1, x2):
+        return x2, wn * wn * (1.0 - x1) - 2.0 * zeta * wn * x2
+
+    x1, x2 = 0.0, 0.0
+    out = []
+    for k in range(int(round(t_end / dt)) + 1):
+        out.append((k * dt, x1))
+        a1, b1 = f(x1, x2)
+        a2, b2 = f(x1 + dt / 2 * a1, x2 + dt / 2 * b1)
+        a3, b3 = f(x1 + dt / 2 * a2, x2 + dt / 2 * b2)
+        a4, b4 = f(x1 + dt * a3, x2 + dt * b3)
+        x1 += dt / 6 * (a1 + 2 * a2 + 2 * a3 + a4)
+        x2 += dt / 6 * (b1 + 2 * b2 + 2 * b3 + b4)
+    return out
+
+
+resp = step_response(0.6, 10.0, 0.001, 2.0)
+t_pk, y_pk = max(resp, key=lambda p: p[1])
+print(round((y_pk - 1) * 100, 2), round(t_pk, 3))
+```
+
+This prints `9.48 0.393`, matching the formulas ($\%OS = 9.48$ and $t_p = \pi/8 = 0.393\ \text{s}$). The same simulation finds a last exit from the 2 percent band at $0.594\ \text{s}$, while $4/(\zeta\omega_n) = 0.667\ \text{s}$: the rule is slightly conservative here. A simulation shows how the model behaves; it does not show that the real plant will.
+
+### Where you meet this
+
+A datasheet or a requirements document states overshoot and settling time, and the engineer converts them to $\zeta$ and $\omega_n$ with these formulas; the FE exam tests exactly that conversion.
+
+@example
+title: From specification to pole locations
+problem: A closed-loop second-order system must have at most 10 percent overshoot and a 2 percent settling time of at most 1.00 s. Find the smallest $\zeta$ and the smallest $\omega_n$ that meet the specification, and the pole region.
+step: Model: $T(s) = \omega_n^2/(s^2 + 2\zeta\omega_n s + \omega_n^2)$, with no zeros, so the overshoot formula is exact and the settling-time rule is an approximation.
+step: Solve $\%OS = 100e^{-\zeta\pi/\sqrt{1-\zeta^2}}$ for $\zeta$. With $\ell = \ln(0.10) = -2.3026$: $\zeta = \dfrac{-\ell}{\sqrt{\pi^2 + \ell^2}} = \dfrac{2.3026}{\sqrt{9.8696 + 5.3019}} = 0.591$.
+step: Settling: $4/(\zeta\omega_n) \le 1.00\ \text{s}$ gives $\omega_n \ge 4/(0.591 \times 1.00) = 6.77\ \text{rad/s}$, that is, $\sigma = \zeta\omega_n \ge 4.00\ \text{s}^{-1}$.
+step: Region: the poles must lie to the left of $\text{Re}(s) = -4$ and within $\pm\arccos 0.591 = \pm 53.8^\circ$ of the negative real axis. The boundary pole is $-4 \pm j5.46\ \text{s}^{-1}$, since $\omega_d = 6.77\sqrt{1 - 0.591^2} = 5.46\ \text{rad/s}$.
+answer: $\zeta \ge 0.591$ and $\omega_n \ge 6.77\ \text{rad/s}$; the poles lie left of $\text{Re}(s) = -4\ \text{s}^{-1}$ and inside the $\pm 53.8^\circ$ wedge.
+
+@example
+title: Specifications of a given loop, checked by simulation
+problem: A closed loop has $T(s) = \dfrac{50}{s^2 + 4s + 50}$. Find $\omega_n$, $\zeta$, the overshoot, the peak time and the settling time, then compare with an RK4 simulation.
+step: Match the denominator to $s^2 + 2\zeta\omega_n s + \omega_n^2$: $\omega_n = \sqrt{50} = 7.07\ \text{rad/s}$ and $2\zeta\omega_n = 4$, so $\zeta = 4/(2 \times 7.07) = 0.283$. The numerator equals $\omega_n^2$, so the standard form applies and the DC gain is 1.
+step: Overshoot: $\%OS = 100\exp(-0.283\pi/\sqrt{1 - 0.0800}) = 39.6$ percent.
+step: Peak time: $\omega_d = 7.07\sqrt{0.920} = 6.78\ \text{rad/s}$, so $t_p = \pi/6.78 = 0.463\ \text{s}$.
+step: Settling time (approximation): $\sigma = \zeta\omega_n = 2.00\ \text{s}^{-1}$, so $t_s \approx 4/2.00 = 2.00\ \text{s}$. The rise-time fit gives $t_r \approx 0.184\ \text{s}$.
+step: Check: an RK4 run with $\Delta t = 0.1\ \text{ms}$ gives a peak of $1.396$ at $0.463\ \text{s}$, a last exit from the 2 percent band at $1.95\ \text{s}$, and a 10–90 percent rise time of $0.184\ \text{s}$, in agreement with the formulas.
+answer: $\omega_n = 7.07\ \text{rad/s}$, $\zeta = 0.283$, $\%OS = 39.6$, $t_p = 0.463\ \text{s}$, $t_s \approx 2.00\ \text{s}$.
+
+@mistakes
+- Using $\omega_n$ in the peak-time formula: $t_p = \pi/\omega_d$ uses the damped frequency $\omega_d = \omega_n\sqrt{1-\zeta^2}$.
+- Computing the overshoot with $\zeta$ in percent or degrees: $\zeta$ is a pure number between 0 and 1 in the formula.
+- Treating $t_s = 4/(\zeta\omega_n)$ as exact: it is a 2 percent rule of thumb, and ignores extra poles and zeros.
+- Applying the second-order formulas to a system with a zero or a nearby third pole without checking: the overshoot changes, so simulate it.
+
+@practice num
+prompt: A second-order system with no zeros must have exactly 25 percent overshoot. What damping ratio $\zeta$ is needed? Give three decimal places.
+answer: 0.404
+tol: 0.001
+check: -log(0.25) / sqrt(pi**2 + log(0.25)**2)
+hint: Rearrange $\%OS = 100e^{-\zeta\pi/\sqrt{1-\zeta^2}}$ by taking the natural logarithm of $0.25$.
+hint: With $\ell = \ln 0.25$, the result is $\zeta = -\ell/\sqrt{\pi^2 + \ell^2}$.
+solution: $\ell = \ln 0.25 = -1.3863$, so $\zeta = 1.3863/\sqrt{9.8696 + 1.9218} = 1.3863/3.4339 = 0.404$. The table value for $\zeta = 0.4$ is $25.4$ percent, consistent with this.
+
+@practice num
+prompt: A first-order system with time constant $\tau = 0.25\ \text{s}$ and DC gain 1 is given a unit step. At what time does the output reach 90 percent of its final value? Answer in seconds, to three decimal places.
+answer: 0.576
+unit: s
+tol: 0.001
+check: 0.25 * log(10)
+hint: Solve $1 - e^{-t/\tau} = 0.90$.
+hint: $e^{-t/\tau} = 0.10$, so $t = \tau\ln 10$.
+solution: $t = \tau\ln 10 = 0.25 \times 2.3026 = 0.576\ \text{s}$, a little over $2\tau$ (86.5 percent) and below $3\tau$ (95.0 percent).
+
+@practice num
+prompt: A second-order system with no zeros has $\omega_n = 12\ \text{rad/s}$ and $\zeta = 0.6$. Find the peak time in seconds. Give three decimal places.
+answer: 0.327
+unit: s
+tol: 0.001
+check: pi / (12 * sqrt(1 - 0.6**2))
+hint: The peak time is $\pi/\omega_d$.
+hint: $\omega_d = \omega_n\sqrt{1-\zeta^2} = 12\sqrt{0.64}$.
+solution: $\omega_d = 12(0.8) = 9.6\ \text{rad/s}$, so $t_p = \pi/9.6 = 0.327\ \text{s}$.
+
+@practice mc
+prompt: Two second-order systems with no zeros have closed-loop poles at $-3 \pm j4\ \text{s}^{-1}$ (system A) and at $-3 \pm j9\ \text{s}^{-1}$ (system B). Which statement is correct?
+choice*: System B has the larger overshoot, and both have about the same 2 percent settling time.
+choice: System A has the larger overshoot, because its poles are closer to the real axis in angle.
+choice: System B settles faster, because its damped frequency is larger.
+choice: The two systems have the same overshoot, because the real parts are equal.
+hint: Compute $\zeta = \sigma/\omega_n$ for each pair, with $\omega_n = \sqrt{\sigma^2 + \omega_d^2}$.
+solution: System A has $\omega_n = 5$ and $\zeta = 0.60$ ($\%OS \approx 9.5$); system B has $\omega_n = \sqrt{90}$ and $\zeta = 0.316$ ($\%OS \approx 35$). The settling time depends on the real part $\sigma = 3$ for both, so $t_s \approx 4/3 \approx 1.33\ \text{s}$ for each. A larger imaginary part with the same real part means less damping and more overshoot, not faster settling.
+
+@practice code
+prompt: A step response is a list of `(t, y)` samples with increasing `t`. Write `settling_time(samples, final, band=0.02)` that returns the time of the first sample after which every later sample (and that sample) stays within `band * abs(final)` of `final`, that is, within a 2 percent band by default. If the very last sample is still outside the band, return `None`. If every sample is inside the band, return the first sample's time. For example, for samples `[(0, 0), (1, 0.99), (2, 1.05), (3, 1.0), (4, 1.0)]` and `final=1.0` the answer is `3`.
+starter:
+```python
+def settling_time(samples, final, band=0.02):
+    pass
+```
+tests:
+```python
+S1 = [(0, 0), (1, 0.99), (2, 1.05), (3, 1.0), (4, 1.0)]
+assert settling_time(S1, 1.0) == 3
+S2 = [(0, 0), (1, 0.6), (2, 1.1), (3, 0.97), (4, 1.01), (5, 1.0)]
+assert settling_time(S2, 1.0) == 4
+S3 = [(0, 0), (0.5, 2.0), (1, 4.2), (1.5, 4.05), (2, 3.95), (2.5, 4.0)]
+assert settling_time(S3, 4.0) == 1.5
+assert settling_time([(0, 1.0), (1, 1.01), (2, 0.99)], 1.0) == 0
+assert settling_time([(0, 0), (1, 0.5), (2, 0.9)], 1.0) is None
+```
+model:
+```python
+def settling_time(samples, final, band=0.02):
+    """First time after which the response stays within the band."""
+    last_out = -1
+    for i, (t, y) in enumerate(samples):
+        if abs(y - final) > band * abs(final):
+            last_out = i
+    if last_out == len(samples) - 1:
+        return None
+    return samples[last_out + 1][0]
+```
+hint: The settling time is determined by the last sample that is outside the band, not the first one inside it.
+hint: Scan all samples, remember the index of the last one outside the band, and return the time of the next sample.
+solution: A response can enter the band, leave it again (an overshoot) and re-enter, so the first entry is not the settling time. The loop keeps the index of the last out-of-band sample; the answer is the following sample's time, `None` if there is none, and the first time if no sample was ever outside. The band is relative to `abs(final)`: the third test, with a final value of 4, fails a solution that uses an absolute 0.02 band.
+
+@quiz num
+prompt: A closed loop has poles at $-5 \pm j10\ \text{s}^{-1}$ and no zeros (so the standard second-order form with unity DC gain applies). Find the percent overshoot to one decimal place.
+answer: 20.8
+unit: %
+tol: 0.1
+check: 100 * exp(-(5/sqrt(125)) * pi / sqrt(1 - 5**2/125))
+hint: $\zeta = \sigma/\omega_n$ with $\omega_n = \sqrt{\sigma^2 + \omega_d^2}$.
+solution: $\omega_n = \sqrt{25 + 100} = 11.18\ \text{rad/s}$ and $\zeta = 5/11.18 = 0.447$. Then $\%OS = 100\exp(-0.447\pi/\sqrt{1 - 0.2}) = 100e^{-1.571} = 20.8$ percent. (This case happens to give $\zeta\pi/\sqrt{1-\zeta^2} = \pi/2$ exactly.)
+
+@quiz ms
+prompt: Which of the following are needed for the formula $\%OS = 100e^{-\zeta\pi/\sqrt{1-\zeta^2}}$ to give the overshoot of a unit-step response? Select all that apply.
+choice*: The transfer function has exactly two poles, a complex pair with $0 < \zeta < 1$.
+choice*: The transfer function has no zeros.
+choice*: The DC gain is 1, so that the final value is 1 and the percentage is relative to it.
+choice: The settling time is exactly $4/(\zeta\omega_n)$.
+choice: The poles are in the right half-plane.
+hint: The formula is exact for the standard form; ask which conditions define that form.
+solution: The standard form $\omega_n^2/(s^2 + 2\zeta\omega_n s + \omega_n^2)$ has two complex poles, no zero and a DC gain of one. The settling-time rule is a separate approximation, and the poles must be in the left half-plane for a final value to exist.
+
+@quiz self
+prompt: For the standard second-order system with $0 < \zeta < 1$ and the unit-step response $y(t) = 1 - \dfrac{e^{-\sigma t}}{\sqrt{1-\zeta^2}}\sin(\omega_d t + \phi)$, where $\sigma = \zeta\omega_n$, $\omega_d = \omega_n\sqrt{1-\zeta^2}$ and $\phi = \arccos\zeta$, prove that the first peak occurs at $t_p = \pi/\omega_d$ and that the overshoot is $e^{-\zeta\pi/\sqrt{1-\zeta^2}}$ (as a fraction of the final value 1).
+hint: Differentiate $y(t)$ and use $\sigma = \omega_n\cos\phi$, $\omega_d = \omega_n\sin\phi$.
+hint: The derivative simplifies to a single sine of $\omega_d t$; the first positive zero is where $\omega_d t = \pi$.
+solution: Let $\beta = \sqrt{1-\zeta^2} = \sin\phi$. Then $\dot{y} = \dfrac{e^{-\sigma t}}{\beta}\left[\sigma\sin(\omega_d t + \phi) - \omega_d\cos(\omega_d t + \phi)\right]$. With $\sigma = \omega_n\cos\phi$ and $\omega_d = \omega_n\sin\phi$ the bracket is $\omega_n[\cos\phi\sin(\omega_d t+\phi) - \sin\phi\cos(\omega_d t+\phi)] = \omega_n\sin(\omega_d t)$. So $\dot{y} = (\omega_n/\beta)e^{-\sigma t}\sin(\omega_d t)$, which first vanishes after $t = 0$ at $\omega_d t = \pi$, so $t_p = \pi/\omega_d$. There $y(t_p) = 1 - \dfrac{e^{-\sigma\pi/\omega_d}}{\beta}\sin(\pi + \phi) = 1 + \dfrac{e^{-\sigma\pi/\omega_d}}{\beta}\sin\phi = 1 + e^{-\sigma\pi/\omega_d}$, because $\sin\phi = \beta$. Since $\sigma/\omega_d = \zeta/\sqrt{1-\zeta^2}$, the overshoot is $e^{-\zeta\pi/\sqrt{1-\zeta^2}}$. $\blacksquare$
+rubric: Differentiates $y(t)$ correctly and simplifies the derivative to a multiple of $e^{-\sigma t}\sin(\omega_d t)$.
+rubric: Finds the first stationary point at $\omega_d t = \pi$ and names it the peak time.
+rubric: Evaluates $y(t_p)$ using $\sin(\pi + \phi) = -\sin\phi$ and $\sin\phi = \sqrt{1-\zeta^2}$ to obtain the overshoot.

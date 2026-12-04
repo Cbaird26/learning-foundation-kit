@@ -1,0 +1,184 @@
+@lesson
+title: Op-amp circuits and nonideal op-amps: offset, bias currents and finite gain
+summary: Compute how input offset voltage, bias currents and finite open-loop gain shift the output and the gain of an op-amp circuit, and choose a compensating resistor.
+objective: Compute the closed-loop gain of inverting and noninverting amplifiers when the open-loop gain is finite.
+objective: Compute the DC output offset caused by input offset voltage and input bias currents.
+objective: Choose the compensating resistor that cancels the bias-current offset and say what remains.
+objective: Check that a nonideal result keeps the output inside the supply rails.
+reading: Fiore, Operational Amplifiers and Linear Integrated Circuits: Theory and Application. Look up the topics op-amp specifications and nonideal behavior: input offset voltage, input bias and offset currents, and finite open-loop gain.
+
+@article
+A strain-gauge bridge produces a signal of a few millivolts, and an amplifier with a gain of 100 must raise it to a level an analog-to-digital converter can read. With the bridge at rest the output should be 0 V. A real op-amp circuit delivers something else, a few tens of millivolts, before any signal arrives. That error is not noise and does not average away: it is a DC offset built into the amplifier. This lesson finds where it comes from and how large it is.
+
+### The ideal model and what it assumes
+
+The **ideal op-amp** has infinite open-loop gain, infinite input resistance and zero output resistance. With negative feedback it forces the two input voltages equal (the **virtual short**) and draws no input current. That gives the inverting gain $-R_2/R_1$ and the noninverting gain $1 + R_2/R_1$. A real device departs from the model in three ways that matter at DC: finite gain $A$, an input offset voltage and input currents.
+
+### Finite open-loop gain
+
+Let the noninverting input be at $v_+$ and the inverting input at $v_-$, with $v_o = A(v_+ - v_-)$. For the noninverting amplifier, $v_- = \beta v_o$ with $\beta = R_1/(R_1 + R_2)$ (the feedback fraction). Then $v_o = A(v_{\text{in}} - \beta v_o)$, so
+$$\frac{v_o}{v_{\text{in}}} = \frac{A}{1 + A\beta} = \frac{1 + R_2/R_1}{1 + (1 + R_2/R_1)/A}.$$
+The factor $1 + R_2/R_1 = 1/\beta$ is the **noise gain**. For the inverting amplifier the same noise gain appears in the denominator: $v_o/v_{\text{in}} = -(R_2/R_1)\big/\big(1 + (1 + R_2/R_1)/A\big)$. The gain error is about $(1/\beta)/A$ when $A\beta \gg 1$.
+
+### Offset voltage and bias currents
+
+The **input offset voltage** $V_{OS}$ is the small voltage that, modeled as a source in series with the noninverting input, would bring the output to zero. The **input bias currents** $I_{B+}$ and $I_{B-}$ flow into the two inputs; their difference is the **input offset current** $I_{OS} = I_{B+} - I_{B-}$. A circuit with the signal source set to zero (inputs grounded through their resistors) gives the output offset. Let $R_3$ be the resistance from the noninverting input to ground (the source resistance seen there), and write KCL at the inverting node, with $v_- = v_+ = V_{OS} - I_{B+}R_3$:
+$$\frac{v_-}{R_1} + \frac{v_- - v_o}{R_2} + I_{B-} = 0 \;\Rightarrow\; V_O = \Big(1 + \frac{R_2}{R_1}\Big)\big(V_{OS} - I_{B+}R_3\big) + I_{B-}R_2.$$
+This holds for both amplifier types, because with the signal at zero both circuits look the same at DC. The test circuit:
+
+```text
+V1  1  0  signal source, set to 0 V for the offset calculation
+R1  1  2  10 kΩ     (inverting amplifier: input resistor)
+R2  2  4  100 kΩ    (feedback resistor)
+R3  3  0  value chosen below   (resistor from the + input to ground)
+U1  op-amp: + input node 3, − input node 2, output node 4
+model: V_OS in series with the + input; I_B+ flows into node 3, I_B− into node 2
+```
+
+With $R_3 = 0$, $V_{OS} = 2\ \text{mV}$ and $I_{B-} = 80\ \text{nA}$, the output offset is up to $11(2\ \text{mV}) + (100\ \text{k}\Omega)(80\ \text{nA}) = 22\ \text{mV} + 8\ \text{mV} = 30\ \text{mV}$, which is why the amplifier misses 0 V by tens of millivolts.
+
+### The compensating resistor
+
+Choose $R_3 = R_1 \parallel R_2$. Then $(1 + R_2/R_1)R_3 = R_2$, and the bias terms combine to
+$$V_O = \Big(1 + \frac{R_2}{R_1}\Big)V_{OS} + R_2\,(I_{B-} - I_{B+}) = \Big(1 + \frac{R_2}{R_1}\Big)V_{OS} - R_2 I_{OS}.$$
+The compensating resistor cancels the effect of the bias current itself; what remains is the much smaller offset current times $R_2$. Datasheets give $I_{OS}$ as a fraction of $I_B$, often a tenth or less, so the compensation pays off for bipolar-input devices. It cannot cancel $V_{OS}$, which is multiplied by the noise gain. For a worst-case bound, add the magnitudes: $|V_O| \le (1 + R_2/R_1)|V_{OS}| + R_2|I_{OS}|$.
+
+If DC gain matters, the usual cure is to make the DC noise gain 1: a capacitor in series with $R_1$ blocks DC, so $V_{OS}$ passes with a gain of 1 instead of $1 + R_2/R_1$.
+
+### Check the assumptions
+
+The offset formulas assume the op-amp is linear. Add the output offset to the signal and check that the total output stays within the rails (for ±15 V supplies, typically within a volt or two of them). A gain of 1000 on a 5 mV offset gives 5 V of offset before any signal, which eats a third of the swing.
+
+### Computing the gain error
+
+```python
+def inverting_gain(a, r1, r2):
+    """Closed-loop gain of an inverting amplifier with open-loop gain a."""
+    noise_gain = 1 + r2 / r1
+    return -(r2 / r1) / (1 + noise_gain / a)
+
+
+for a in (1e3, 1e4, 1e5):
+    print(a, round(inverting_gain(a, 10e3, 100e3), 3))
+```
+
+This prints `1000.0 -9.891`, `10000.0 -9.989` and `100000.0 -9.999`: a gain of $-10$ needs an open-loop gain well above $10^4$ to be accurate to 0.1 percent.
+
+@example
+title: Output offset of a noninverting amplifier, with and without compensation
+problem: A noninverting amplifier has $R_1 = 1\ \text{k}\Omega$ (from the inverting input to ground) and $R_2 = 49\ \text{k}\Omega$ (feedback), with the source set to 0 V. The op-amp has $V_{OS} = +1.0\ \text{mV}$, $I_{B+} = 45\ \text{nA}$ and $I_{B-} = 35\ \text{nA}$, and runs from ±15 V. Find the output offset with the noninverting input grounded directly ($R_3 = 0$) and with $R_3 = R_1 \parallel R_2$.
+step: The noise gain is $1 + R_2/R_1 = 50$. With $R_3 = 0$ the bias current into the noninverting input drops no voltage, so $V_O = 50(1.0\ \text{mV}) + (49\ \text{k}\Omega)(35\ \text{nA}) = 50\ \text{mV} + 1.715\ \text{mV} = 51.7\ \text{mV}$.
+step: The compensating resistor is $R_3 = R_1 \parallel R_2 = (1\ \text{k}\Omega)(49\ \text{k}\Omega)/(50\ \text{k}\Omega) = 980\ \Omega$.
+step: With it, the bias terms combine to $R_2(I_{B-} - I_{B+}) = (49\ \text{k}\Omega)(-10\ \text{nA}) = -0.49\ \text{mV}$, so $V_O = 50\ \text{mV} - 0.49\ \text{mV} = 49.5\ \text{mV}$.
+step: Check by the full formula: $50[1.0\ \text{mV} - (45\ \text{nA})(980\ \Omega)] + (49\ \text{k}\Omega)(35\ \text{nA}) = 50(0.9559\ \text{mV}) + 1.715\ \text{mV} = 49.5\ \text{mV}$, the same value. Both offsets are far inside the ±15 V rails, so the linear model holds.
+answer: $V_O \approx 51.7\ \text{mV}$ without compensation and $\approx 49.5\ \text{mV}$ with $R_3 = 980\ \Omega$; the offset voltage, multiplied by 50, dominates in both cases.
+
+@example
+title: How large must the open-loop gain be?
+problem: An inverting amplifier has $R_1 = 5\ \text{k}\Omega$ and $R_2 = 100\ \text{k}\Omega$, so its ideal gain is $-20$. Find the actual gain if $A = 5\times10^4$, and the smallest open-loop gain for which the gain magnitude is within 0.1 percent of 20.
+step: The noise gain is $1 + R_2/R_1 = 21$.
+step: With $A = 5\times10^4$: $v_o/v_{\text{in}} = -20/(1 + 21/50000) = -20/1.00042 \approx -19.992$.
+step: A gain within 0.1 percent means $1/(1 + 21/A) \ge 0.999$, that is $21/A \le 1/0.999 - 1 = 1.001\times10^{-3}$.
+step: So $A \ge 21/(1.001\times10^{-3}) \approx 2.10\times10^4$. A device with $A = 5\times10^4$ meets the requirement; a device with $A = 10^4$ would not.
+answer: The gain is about $-19.992$, and the open-loop gain must be at least about $2.10\times10^4$ (about 86.4 dB).
+
+@mistakes
+- Using the ideal gain $1 + R_2/R_1$ in the offset formula for an inverting amplifier: the noise gain $1 + R_2/R_1$, not $R_2/R_1$, multiplies $V_{OS}$ in both amplifier types.
+- Expecting $R_3 = R_1 \parallel R_2$ to remove the offset completely: it cancels the bias-current term only up to $I_{OS}R_2$, and it does nothing about $V_{OS}$.
+- Dividing the gain error by the closed-loop gain instead of the noise gain: the error is about $(1/\beta)/A$, and for an inverting amplifier $1/\beta = 1 + R_2/R_1$.
+- Forgetting the sign of a bias current: $I_{B-}$ adds $+I_{B-}R_2$ to the output, and $I_{B+}$ enters through $-(1 + R_2/R_1)I_{B+}R_3$.
+
+@practice num
+prompt: A noninverting amplifier uses $R_1 = 2\ \text{k}\Omega$ (to ground) and $R_2 = 18\ \text{k}\Omega$ (feedback), so its ideal gain is 10. The op-amp's open-loop gain is $A = 1000$. Find the actual closed-loop gain to two decimal places.
+answer: 9.90
+tol: 0.01
+check: 1000 / (1 + 1000 * 2e3 / 20e3)
+hint: For a noninverting amplifier $v_o/v_{\text{in}} = A/(1 + A\beta)$ with $\beta = R_1/(R_1 + R_2)$.
+hint: Here $\beta = 0.1$, so $A\beta = 100$.
+solution: $\beta = 2/20 = 0.1$ and $A\beta = 100$, so the gain is $1000/101 \approx 9.90$, about 1 percent below the ideal 10.
+
+@practice num
+prompt: An op-amp amplifier has $R_1 = 3.3\ \text{k}\Omega$ and $R_2 = 33\ \text{k}\Omega$. What value of compensating resistor $R_3$ at the noninverting input cancels the bias-current offset? Give it in kilohms to two decimal places.
+answer: 3.00
+unit: kΩ
+tol: 0.01
+check: 3.3 * 33 / (3.3 + 33)
+hint: The compensating resistor equals the resistance the inverting input sees to ground through the feedback network.
+hint: That is $R_1$ in parallel with $R_2$.
+solution: $R_3 = R_1 \parallel R_2 = (3.3)(33)/(36.3)\ \text{k}\Omega = 3.00\ \text{k}\Omega$. With this value $(1 + R_2/R_1)R_3 = R_2$, so equal bias currents cancel.
+
+@practice num
+prompt: An inverting amplifier has $R_1 = 1\ \text{k}\Omega$ and $R_2 = 220\ \text{k}\Omega$, with the noninverting input connected directly to ground ($R_3 = 0$). The op-amp has $V_{OS} = +0.5\ \text{mV}$, $I_{B+} = 20\ \text{nA}$ and $I_{B-} = 20\ \text{nA}$. With the signal source at 0 V, find the output voltage in millivolts to one decimal place.
+answer: 114.9
+unit: mV
+tol: 0.1
+check: 1000 * (0.5e-3 * (1 + 220) + 20e-9 * 220e3)
+hint: With $R_3 = 0$, the noninverting input sits at $V_{OS}$ and $I_{B+}$ drops no voltage.
+hint: $V_O = (1 + R_2/R_1)V_{OS} + I_{B-}R_2$.
+solution: The noise gain is $1 + 220 = 221$, so $V_{OS}$ gives $221(0.5\ \text{mV}) = 110.5\ \text{mV}$, and $I_{B-}R_2 = (20\ \text{nA})(220\ \text{k}\Omega) = 4.4\ \text{mV}$. The total is $114.9\ \text{mV}$. The current $I_{B+}$ has no effect because it flows into a node tied to ground.
+
+@practice code
+prompt: Write `output_offset(r1, r2, r3, vos, ibp, ibn)` that returns the DC output voltage in volts of an op-amp amplifier (inverting or noninverting, with the signal source at zero) whose feedback resistors are `r1` (inverting input to ground) and `r2` (feedback), with `r3` ohms from the noninverting input to ground, offset voltage `vos` in volts, and bias currents `ibp` and `ibn` in amperes flowing into the noninverting and inverting inputs. For example, `output_offset(1000, 9000, 0, 1e-3, 0, 0)` returns `0.01`.
+starter:
+```python
+def output_offset(r1, r2, r3, vos, ibp, ibn):
+    pass
+```
+tests:
+```python
+assert abs(output_offset(1000, 9000, 0, 1e-3, 0, 0) - 0.01) < 1e-9
+assert abs(output_offset(1000, 9000, 0, 0, 0, 100e-9) - 0.0009) < 1e-9
+assert abs(output_offset(2000, 38000, 1900, 0.5e-3, 60e-9, 50e-9) - 0.00962) < 1e-9
+r3 = 10000 * 90000 / 100000
+assert abs(output_offset(10000, 90000, r3, 0, 100e-9, 100e-9)) < 1e-9
+assert abs(output_offset(1000, 19000, 0, -2e-3, 30e-9, 45e-9) - (-0.039145)) < 1e-9
+```
+model:
+```python
+def output_offset(r1, r2, r3, vos, ibp, ibn):
+    """DC output voltage (V) with the signal source at zero."""
+    noise_gain = 1 + r2 / r1
+    v_plus = vos - ibp * r3          # voltage at the noninverting input
+    return noise_gain * v_plus + ibn * r2
+```
+hint: The voltage at the noninverting input is $V_{OS} - I_{B+}R_3$, and it is amplified by the noise gain $1 + R_2/R_1$.
+hint: Add the term from the current $I_{B-}$ flowing through $R_2$.
+solution: With the signal at zero, KCL at the inverting node gives $V_O = (1 + R_2/R_1)(V_{OS} - I_{B+}R_3) + I_{B-}R_2$. The tests catch the usual slips: using $R_2/R_1$ in place of the noise gain, dropping the sign of the $I_{B+}R_3$ term, and forgetting that equal currents cancel when $R_3 = R_1 \parallel R_2$.
+
+@practice mc
+prompt: A noninverting amplifier has $R_3 = R_1 \parallel R_2$ in series with its noninverting input. The bias currents are $I_{B+} = 60\ \text{nA}$ and $I_{B-} = 50\ \text{nA}$. Which statement about the DC output error is correct?
+choice*: The bias-current part of the output offset is $R_2(I_{B-} - I_{B+})$, set by the difference of the currents, which is far smaller than $R_2 I_B$.
+choice: The bias currents now cancel exactly, so only $V_{OS}$ contributes to the output offset.
+choice: The bias-current offset is doubled, because both inputs now carry a resistor.
+choice: The compensating resistor also cancels the input offset voltage.
+hint: Write the output offset formula with $R_3 = R_1 \parallel R_2$ and simplify.
+solution: With $R_3 = R_1 \parallel R_2$, $(1 + R_2/R_1)R_3 = R_2$, so the bias terms reduce to $R_2(I_{B-} - I_{B+})$. The currents here differ by 10 nA, so the term is $R_2(-10\ \text{nA})$; it vanishes only if the currents are equal. The resistor has no effect on $V_{OS}$, which is amplified by the noise gain.
+
+@quiz num
+prompt: A noninverting amplifier has ideal gain 50, so $\beta = 0.02$. The gain must be within 0.25 percent of its ideal value (the actual gain must be at least 99.75 percent of 50). What is the minimum open-loop gain $A$ that meets this? Give a plain number to three significant figures.
+answer: 19950
+tol: 1%
+check: 50 / (1 / 0.9975 - 1)
+hint: The actual gain is $(1/\beta)/(1 + 1/(A\beta))$.
+hint: Require $1/(1 + 50/A) \ge 0.9975$ and solve for $A$.
+solution: The ratio of actual to ideal gain is $1/(1 + 50/A)$. Setting it equal to $0.9975$ gives $50/A = 1/0.9975 - 1 = 2.506\times10^{-3}$, so $A \approx 1.995\times10^4$.
+
+@quiz ms
+prompt: A noninverting amplifier with $R_1 = 1\ \text{k}\Omega$ and $R_2 = 99\ \text{k}\Omega$ has an output offset dominated by the op-amp's $V_{OS}$. Which changes reduce the output offset caused by $V_{OS}$? Select all that apply.
+choice*: Replace the op-amp with one that has a smaller $V_{OS}$.
+choice*: Put a capacitor in series with $R_1$ so that the DC noise gain becomes 1.
+choice*: Reduce the closed-loop gain by changing the resistor ratio, if the application allows it.
+choice: Add a compensating resistor $R_3 = R_1 \parallel R_2$ in series with the noninverting input.
+choice: Raise the supply voltages from ±12 V to ±15 V.
+hint: $V_{OS}$ appears at the output multiplied by $1 + R_2/R_1$ at DC.
+solution: The offset caused by $V_{OS}$ is $(1 + R_2/R_1)V_{OS}$, so a smaller $V_{OS}$, a smaller DC noise gain (a series capacitor makes it 1) or a smaller resistor ratio all reduce it. The compensating resistor acts on the bias-current term only. The supply voltage does not enter the formula; it only sets the rails.
+
+@quiz self
+prompt: For an op-amp amplifier with feedback resistors $R_1$ (inverting input to ground) and $R_2$ (output to inverting input), a resistor $R_3$ from the noninverting input to ground, offset voltage $V_{OS}$ and bias currents $I_{B+}$ and $I_{B-}$, derive the DC output voltage with the signal at zero. Then show what $R_3 = R_1 \parallel R_2$ does to the result.
+hint: Find the noninverting-input voltage first, then write KCL at the inverting node with $v_- = v_+$.
+hint: Substitute $R_3 = R_1R_2/(R_1 + R_2)$ and simplify the product $(1 + R_2/R_1)R_3$.
+solution: The noninverting input is at $v_+ = V_{OS} - I_{B+}R_3$ and, with negative feedback and finite output, $v_- = v_+$. KCL at the inverting node, with the currents leaving the node, gives $v_-/R_1 + (v_- - V_O)/R_2 + I_{B-} = 0$, so $V_O = v_-(1 + R_2/R_1) + I_{B-}R_2 = (1 + R_2/R_1)(V_{OS} - I_{B+}R_3) + I_{B-}R_2$. With $R_3 = R_1R_2/(R_1 + R_2)$, $(1 + R_2/R_1)R_3 = R_2$, so $V_O = (1 + R_2/R_1)V_{OS} - R_2(I_{B+} - I_{B-}) = (1 + R_2/R_1)V_{OS} - R_2 I_{OS}$. The bias currents cancel when they are equal; only $V_{OS}$ and the offset current remain.
+rubric: Finds the noninverting-input voltage $V_{OS} - I_{B+}R_3$ and sets $v_- = v_+$.
+rubric: Writes KCL at the inverting node with the correct current directions and solves for $V_O$.
+rubric: Obtains $V_O = (1 + R_2/R_1)(V_{OS} - I_{B+}R_3) + I_{B-}R_2$.
+rubric: Shows that $R_3 = R_1 \parallel R_2$ reduces the bias terms to $-R_2 I_{OS}$ and leaves the $V_{OS}$ term unchanged.
