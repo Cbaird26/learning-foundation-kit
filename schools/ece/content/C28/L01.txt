@@ -1,0 +1,253 @@
+@lesson
+title: Discrete-time signals and systems
+summary: Describe a discrete-time signal as a list of samples, classify a system as linear, time-invariant, causal and stable, and compute its output by convolution or by a difference equation.
+objective: Build and combine basic sequences (the impulse, the step and sampled sinusoids) and decide whether a sinusoidal sequence is periodic.
+objective: Test a system for linearity, time invariance, causality and bounded-input bounded-output stability.
+objective: Compute the output of an LTI system by convolution and by running its difference equation.
+objective: Implement convolution, recursive filtering and deconvolution in plain Python on short signals.
+reading: dspguide.com, the chapters on linear systems, convolution and the properties of convolution (look for the topics by name).
+
+@article
+A phone records a spoken word as a list of numbers, one every 125 microseconds. A program that removes a hum from that list never sees a voltage or a wire: it sees a **discrete-time signal**, a sequence of numbers, and it changes the sequence with arithmetic. This course studies that arithmetic. Everything starts with two ideas: what a sequence is, and what it means for a computation to be a well-behaved system.
+
+### Sequences and conventions
+
+A discrete-time signal is a function of an integer index, written $x[n]$. In this course:
+
+- A signal stored in a Python list has its first element at $n = 0$, and a signal is zero at every index outside the list unless a problem says otherwise.
+- A signal that is the result of sampling a continuous signal $x_a(t)$ at a rate of $F_s$ samples per second has $x[n] = x_a(n/F_s)$. Until week 4 we ignore the continuous signal and work with the numbers.
+- The **unit impulse** is $\delta[n] = 1$ for $n = 0$ and $0$ otherwise. The **unit step** is $u[n] = 1$ for $n \ge 0$ and $0$ for $n < 0$.
+- A sampled sinusoid is $x[n] = A\cos(\omega n + \phi)$. Here $\omega$ is in **radians per sample**, a dimensionless number; the same symbol $\omega$ is used for the discrete-time frequency throughout the course (it is not the analog $2\pi f$ in rad/s).
+
+Any sequence is a sum of scaled, shifted impulses: $x[n] = \sum_k x[k]\,\delta[n-k]$. That identity is the key to everything below.
+
+A sinusoidal sequence is **periodic** with period $N$ (a positive integer) only if $\omega N$ is a multiple of $2\pi$, that is, only if $\omega/2\pi$ is a rational number. The cosine with $\omega = 1$ rad/sample never repeats exactly, even though the continuous cosine does. Also, $\omega$ and $\omega + 2\pi$ give the identical sequence, so frequencies are only distinguishable over a range of length $2\pi$; this is the seed of aliasing.
+
+The **energy** of a finite sequence is $\sum_n |x[n]|^2$ and its **average power** is the energy divided by the number of samples.
+
+### Systems and their properties
+
+A **system** maps an input sequence to an output sequence, $y = \mathcal{S}\{x\}$. Four properties matter.
+
+- **Linear**: $\mathcal{S}\{a x_1 + b x_2\} = a\,\mathcal{S}\{x_1\} + b\,\mathcal{S}\{x_2\}$ for all constants $a, b$. Squaring is not linear, and neither is adding a constant.
+- **Time-invariant**: delaying the input by $d$ samples delays the output by $d$ samples. The system $y[n] = n\,x[n]$ is linear but not time-invariant, because the multiplier depends on $n$.
+- **Causal**: $y[n]$ depends only on $x[k]$ with $k \le n$. A real-time system must be causal; a program working on a stored file need not be.
+- **BIBO stable**: every bounded input gives a bounded output.
+
+A system that is both linear and time-invariant is **LTI**. An LTI system is completely described by its **impulse response** $h[n]$, the output when $x[n] = \delta[n]$. Because $x$ is a sum of shifted impulses, the output is the **convolution sum**
+$$y[n] = (x * h)[n] = \sum_{k} x[k]\,h[n-k].$$
+If $x$ has $L$ samples and $h$ has $M$ samples, $y$ has $L + M - 1$ samples. An LTI system is causal exactly when $h[n] = 0$ for $n < 0$, and it is BIBO stable exactly when $\sum_n |h[n]| < \infty$ (you will prove the "if" half in the quiz).
+
+### Difference equations
+
+Many systems are written as a **difference equation**,
+$$y[n] = \sum_{k=0}^{M} b_k\,x[n-k] - \sum_{k=1}^{N} a_k\,y[n-k].$$
+With every $a_k = 0$ the output uses only inputs and the system is a **finite impulse response (FIR)** filter: its impulse response is the list $b_0, \ldots, b_M$. With some $a_k \ne 0$ the output feeds back, the impulse response can last forever, and the filter is **infinite impulse response (IIR)**. We assume zero initial conditions (the system is "at rest" before $n = 0$), which makes the system LTI and causal. Without them the output also contains a part that depends on the initial state, and the system is not LTI.
+
+For example, $y[n] = x[n] + 0.5\,y[n-1]$ has $h[n] = 0.5^n\,u[n]$, and $\sum_n |h[n]| = 1/(1 - 0.5) = 2$ is finite, so it is stable. The accumulator $y[n] = x[n] + y[n-1]$ has $h[n] = u[n]$, whose sum diverges: a constant input of 1 gives the unbounded output $1, 2, 3, \ldots$
+
+### Convolution in Python
+
+```python
+def convolve(x, h):
+    """Full linear convolution; len(x) + len(h) - 1 samples, index 0 at n = 0."""
+    y = [0] * (len(x) + len(h) - 1)
+    for i, xi in enumerate(x):
+        for j, hj in enumerate(h):
+            y[i + j] += xi * hj
+    return y
+
+
+print(convolve([1, 2, 3], [1, 1]))
+```
+
+This prints `[1, 3, 5, 3]`: a two-point sum of neighbors, which is $y[n] = x[n] + x[n-1]$. The loop adds each input sample times the whole impulse response, shifted to start at that sample's index, which is the "sum of shifted impulses" picture in code. The cost is about $LM$ multiplications. Engineers use NumPy's `np.convolve` or `scipy.signal.lfilter` for the same job, and the FFT (week 6) for long signals.
+
+@example
+title: Convolution by shifted copies
+problem: An LTI system has the impulse response $h = [1, 2, -1, 1]$ (index 0 at $n = 0$). The input is $x = [2, -1, 3]$. Find the output $y[n]$ and its length.
+step: The output has $3 + 4 - 1 = 6$ samples, $y[0], \ldots, y[5]$.
+step: Each input sample contributes a copy of $h$ scaled by that sample and delayed to start at its index. The sample $x[0] = 2$ gives $[2, 4, -2, 2]$ starting at $n = 0$; $x[1] = -1$ gives $[-1, -2, 1, -1]$ starting at $n = 1$; $x[2] = 3$ gives $[3, 6, -3, 3]$ starting at $n = 2$.
+step: Add the copies index by index. $y[0] = 2$; $y[1] = 4 - 1 = 3$; $y[2] = -2 - 2 + 3 = -1$; $y[3] = 2 + 1 + 6 = 9$; $y[4] = -1 - 3 = -4$; $y[5] = 3$.
+step: Check with the sums: $\sum y = 2 + 3 - 1 + 9 - 4 + 3 = 12$, and $(\sum x)(\sum h) = (4)(3) = 12$. The sum of a convolution is the product of the sums.
+answer: $y = [2, 3, -1, 9, -4, 3]$, six samples.
+
+@example
+title: A recursive system and its stability
+problem: The system $y[n] = x[n] + 0.8\,y[n-1]$ starts at rest. Find its impulse response, the first five outputs for a unit step input, and decide whether it is BIBO stable.
+step: Feed $\delta[n]$ in. $h[0] = 1$ and $h[n] = 0.8\,h[n-1]$ for $n \ge 1$, so $h[n] = 0.8^n$ for $n \ge 0$ and zero before, a causal impulse response.
+step: Step input $x[n] = 1$ for $n \ge 0$: $y[0] = 1$, $y[1] = 1 + 0.8 = 1.8$, $y[2] = 1 + 1.44 = 2.44$, $y[3] = 1 + 1.952 = 2.952$, $y[4] = 1 + 2.3616 = 3.3616$.
+step: Stability: $\sum_{n \ge 0} 0.8^n = \dfrac{1}{1 - 0.8} = 5$, which is finite, so the system is BIBO stable.
+step: Check: the step response approaches $\sum_n h[n] = 5$ (the DC gain), and the values above are climbing toward 5.
+answer: $h[n] = 0.8^n u[n]$; the step response begins $1, 1.8, 2.44, 2.952, 3.3616$ and tends to 5; the system is stable.
+
+@mistakes
+- Forgetting the length rule: a convolution of lengths $L$ and $M$ has $L + M - 1$ samples, not $L$ or $\max(L, M)$.
+- Getting the sign of the feedback terms wrong: with $y[n] = \sum b_k x[n-k] - \sum a_k y[n-k]$ the stored $a_k$ are subtracted, so $y[n] = x[n] + 0.6\,y[n-1]$ has $a_1 = -0.6$.
+- Calling $y[n] = n\,x[n]$ time-invariant because it is linear: linearity and time invariance are separate properties.
+- Treating a sampled sinusoid as always periodic: $\cos(\omega n)$ repeats only when $\omega/2\pi$ is rational.
+
+@practice num
+prompt: What is the fundamental period, in samples, of the sequence $x[n] = \cos(3\pi n/10)$? Give a positive integer.
+answer: 20
+tol: 0
+check: 20
+hint: The sequence repeats after $N$ samples when $\omega N$ is an integer multiple of $2\pi$.
+hint: With $\omega = 3\pi/10$, you need $3\pi N/10 = 2\pi m$, so $N = 20m/3$. Find the smallest positive integer $N$.
+solution: $3\pi N/10 = 2\pi m$ gives $N = 20m/3$. The smallest $m$ that makes $N$ an integer is $m = 3$, so $N = 20$. Since $\omega/2\pi = 3/20$ is already in lowest terms, the denominator is the period.
+
+@practice num
+prompt: An LTI system has impulse response $h = [2, 1, 3]$ and the input is $x = [1, 2, 0, -1]$ (both with index 0 at $n = 0$). Find the output sample $y[3]$.
+answer: 4
+tol: 0
+check: sum([2, 1, 3][k] * ([1, 2, 0, -1][3 - k] if 0 <= 3 - k < 4 else 0) for k in range(3))
+hint: $y[3] = \sum_k h[k]\,x[3-k]$, with $x$ zero outside its list.
+hint: The terms are $h[0]x[3] + h[1]x[2] + h[2]x[1]$.
+solution: $y[3] = (2)(-1) + (1)(0) + (3)(2) = -2 + 0 + 6 = 4$.
+
+@practice mc
+prompt: A causal LTI system has one of the impulse responses below, each defined for $n \ge 0$ and zero for $n < 0$. Which one gives a BIBO stable system?
+choice*: $h[n] = 0.9^n\,u[n]$
+choice: $h[n] = 1.1^n\,u[n]$
+choice: $h[n] = u[n]$
+choice: $h[n] = (-1)^n\,u[n]$
+hint: BIBO stability needs $\sum_n |h[n]|$ to be finite.
+solution: The geometric sum $\sum 0.9^n = 10$ is finite. The sum of $1.1^n$ diverges; $u[n]$ and $(-1)^n u[n]$ have $|h[n]| = 1$ for every $n \ge 0$, so their absolute sums diverge, even though $(-1)^n u[n]$ does not grow. A bounded impulse response is not enough; it must be absolutely summable.
+
+@practice code
+prompt: Write `recursive(b, a, x)` that runs the difference equation $y[n] = \sum_{k=0}^{M} b[k]\,x[n-k] - \sum_{k=1}^{N} a[k]\,y[n-k]$ for the input list `x` (index 0 at $n = 0$, zero before it) and returns the first `len(x)` output samples as a list. `b` is the list of feedforward coefficients, and `a` the list of feedback coefficients with `a[0] = 1` (never used in the sum). Zero initial conditions. For example, `recursive([1], [1, -0.25], [1, 0, 0, 0])` returns `[1, 0.25, 0.0625, 0.015625]`. Use a `while` loop or an index loop over `n`, not a loop over a list that you extend.
+starter:
+```python
+def recursive(b, a, x):
+    pass
+```
+tests:
+```python
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-9 for p, q in zip(u, v))
+
+
+assert close(recursive([1], [1, -0.25], [1, 0, 0, 0]), [1, 0.25, 0.0625, 0.015625])
+assert close(recursive([1], [1, -2], [1, 1, 1, 1]), [1, 3, 7, 15])
+assert close(recursive([1, 1], [1, -0.5, 0.25], [1, 2, 0, -1, 0]),
+             [1, 3.5, 3.5, -0.125, -1.9375])
+assert close(recursive([0.5, 0.5], [1], [4, 0, 0, 4, 0]), [2, 2, 0, 2, 2])
+assert recursive([1], [1, -0.5], []) == []
+```
+model:
+```python
+def recursive(b, a, x):
+    """Zero-state response of a difference equation, len(x) samples."""
+    y = []
+    for n in range(len(x)):
+        acc = 0.0
+        for k in range(len(b)):
+            if n - k >= 0:
+                acc += b[k] * x[n - k]
+        for k in range(1, len(a)):
+            if n - k >= 0:
+                acc -= a[k] * y[n - k]
+        y.append(acc)
+    return y
+```
+hint: For each output index `n`, sum the feedforward terms that exist (`n - k >= 0`), then subtract the feedback terms using outputs you have already appended.
+hint: The feedback sum starts at `k = 1` and subtracts `a[k] * y[n - k]`.
+solution: Each output needs the past outputs, so they are computed in order and appended to `y`. Indices before 0 are treated as zero by skipping them. The tests catch the usual slips: adding the feedback terms instead of subtracting them (the first test would give alternating signs), starting the feedback sum at `k = 0`, and forgetting that an empty input gives an empty output.
+
+@practice code
+prompt: A system is given as a Python function `system(x)` that takes a list and returns a list of the same length (index 0 at $n = 0$). Write `is_shift_invariant(system, x, d)` that returns `True` when delaying the input by `d >= 0` samples delays the output by `d` samples, for this one input. Build the delayed input `xd = [0] * d + x`, then compare `system(xd)` with `[0] * d + system(x)` element by element within a tolerance of `1e-9`. Do not modify `x`. For example, a system that doubles every sample returns `True`.
+starter:
+```python
+def is_shift_invariant(system, x, d):
+    pass
+```
+tests:
+```python
+def avg2(x):
+    return [(x[n] + (x[n - 1] if n > 0 else 0)) / 2 for n in range(len(x))]
+
+
+def ramp(x):
+    return [n * x[n] for n in range(len(x))]
+
+
+def gate(x):
+    return [x[n] if n < 3 else 0 for n in range(len(x))]
+
+
+assert is_shift_invariant(avg2, [1, 2, 3, 0, 1], 2)
+assert is_shift_invariant(lambda s: [2 * v for v in s], [1, -1], 3)
+assert not is_shift_invariant(ramp, [1, 1, 1], 1)
+assert not is_shift_invariant(gate, [1, 1, 1, 1, 1], 2)
+assert is_shift_invariant(ramp, [1, 1, 1], 0)
+```
+model:
+```python
+def is_shift_invariant(system, x, d):
+    """True if system(delay(x)) equals delay(system(x)) for this input."""
+    delayed_in = [0] * d + list(x)
+    out_of_delayed = system(delayed_in)
+    delayed_out = [0] * d + system(list(x))
+    if len(out_of_delayed) != len(delayed_out):
+        return False
+    return all(abs(p - q) < 1e-9 for p, q in zip(out_of_delayed, delayed_out))
+```
+hint: Compute the two outputs separately: one by delaying first, one by delaying last.
+hint: Delay first: `system([0] * d + x)`. Delay last: `[0] * d + system(x)`. Compare them sample by sample.
+solution: Time invariance says the two routes agree. A single input can only show that a system is time-varying (one disagreement is enough), not prove invariance, so the function answers "is it shift-invariant on this input". With `d = 0` every system trivially passes, which the last test checks. The `ramp` and `gate` systems fail because their behavior depends on the absolute index `n`.
+
+@quiz ms
+prompt: Which of these systems are linear? Each defines $y[n]$ from the input $x[n]$. Select all that apply.
+choice*: $y[n] = x[n] - x[n-1]$
+choice*: $y[n] = n\,x[n]$
+choice*: $y[n] = \sum_{k=-\infty}^{n} x[k]$
+choice: $y[n] = 2x[n] + 1$
+choice: $y[n] = x[n]^2$
+hint: Linearity needs superposition: scaling the input scales the output, and the output to a sum is the sum of the outputs. A system that maps zero to a nonzero output cannot be linear.
+solution: The difference, the index-weighted sample and the running sum all obey superposition (the index-weighted one is linear but time-varying). The system $2x[n] + 1$ maps an all-zero input to the constant 1, so it fails; squaring fails because $(a x)^2 = a^2 x^2$.
+
+@quiz code
+prompt: A system with impulse response `h` (index 0 at $n = 0$, `h[0] != 0`) produced the output `y` from an unknown input. Write `deconvolve(y, h)` that returns the input `x` as a list of `len(y) - len(h) + 1` samples, such that the full convolution of `x` and `h` equals `y`. Use the convolution sum: $y[n] = \sum_k h[k]\,x[n-k]$, solved for $x[n]$ one sample at a time using the $x$ values already found. For example, `deconvolve([2, -3, 4, 3], [2, 1])` returns `[1.0, -2.0, 3.0]`.
+starter:
+```python
+def deconvolve(y, h):
+    pass
+```
+tests:
+```python
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-9 for p, q in zip(u, v))
+
+
+assert close(deconvolve([2, -3, 4, 3], [2, 1]), [1, -2, 3])
+assert close(deconvolve([2, -2, 1, -1], [1, -1]), [2, 0, 1])
+assert close(deconvolve([4, 6], [2]), [2, 3])
+assert close(deconvolve([0.5, 1.25, -0.5, -0.5], [0.5, 1, -1]), [1, 0.5])
+```
+model:
+```python
+def deconvolve(y, h):
+    """Recover x from y = x * h (polynomial long division)."""
+    n_x = len(y) - len(h) + 1
+    x = []
+    for n in range(n_x):
+        acc = y[n]
+        for k in range(1, len(h)):
+            if n - k >= 0:
+                acc -= h[k] * x[n - k]
+        x.append(acc / h[0])
+    return x
+```
+hint: Solving the convolution sum for the newest unknown: $x[n] = \big(y[n] - \sum_{k \ge 1} h[k]\,x[n-k]\big)/h[0]$.
+hint: Loop over `n` from 0 to `len(y) - len(h)`; subtract only terms with `n - k >= 0`.
+solution: Because $h[0] \ne 0$, each $y[n]$ contains exactly one new unknown, $h[0]\,x[n]$, so the equation can be solved in order. The last test uses a three-tap $h$ so that a solution that forgets the feedback from earlier $x$ values fails. In practice deconvolution amplifies noise if $h$ has small values in its frequency response, so it is rarely used on measured data without care.
+
+@quiz self
+prompt: Prove that an LTI system whose impulse response satisfies $\sum_n |h[n]| = S < \infty$ is BIBO stable, and give a bound on the output in terms of $S$ and a bound $B$ on the input.
+hint: Start from the convolution sum and take the absolute value of both sides.
+hint: Use $|\sum a_k| \le \sum |a_k|$ and $|x[n-k]| \le B$.
+solution: Suppose $|x[n]| \le B$ for every $n$. Then $|y[n]| = \left|\sum_k h[k]\,x[n-k]\right| \le \sum_k |h[k]|\,|x[n-k]| \le B \sum_k |h[k]| = B\,S$, using the triangle inequality, then the bound on the input. So the output is bounded by $BS$ for every $n$, and the system is BIBO stable. $\blacksquare$
+rubric: Starts from the convolution sum $y[n] = \sum_k h[k]\,x[n-k]$.
+rubric: Applies the triangle inequality to move the absolute value inside the sum.
+rubric: Uses $|x[n-k]| \le B$ for every index and factors $B$ out.
+rubric: Concludes $|y[n]| \le BS$ and states that the bound is finite and does not depend on $n$.

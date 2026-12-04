@@ -1,0 +1,181 @@
+@lesson
+title: Signal processing: sampling, the DFT and digital filters
+summary: Find alias frequencies, DFT resolution and the response of FIR and IIR filters quickly, and recognize when a sampled-signal problem needs the Nyquist condition, a window or a pole location.
+objective: Compute apparent (alias) frequencies and choose a sampling rate and anti-alias filter order.
+objective: Relate DFT length, sampling rate, bin spacing and record time.
+objective: Find the frequency response and stability of a discrete-time filter from its difference equation.
+objective: Simulate a difference equation step by step.
+reading: The NCEES website: the specification's signal-processing knowledge area; then a signals and systems text's chapters on sampling, the discrete Fourier transform and the z-transform.
+
+@article
+Signal-processing problems on the exam come in four flavors: sampling and aliasing, the discrete Fourier transform, difference equations and the z-transform, and the filtering consequences of each. You will rarely need a derivation; you need the four or five relations below and the discipline to keep $f$, $\omega$ and $\Omega$ straight.
+
+### Sampling and aliasing
+
+A signal sampled at $f_s$ samples per second can be reconstructed from its samples only if it contains no frequency components at or above $f_s/2$ (the **Nyquist–Shannon sampling theorem**). A component at frequency $f$ above that limit appears, after sampling, at the **alias frequency**
+$$f_a = \bigl|\,f - m f_s\,\bigr|,\qquad m = \text{the integer nearest to } f/f_s,$$
+which always lands between 0 and $f_s/2$. Once aliased, the component cannot be separated from a genuine one at $f_a$, so the fix is analog: a low-pass **anti-alias filter** ahead of the sampler. For a Butterworth low-pass filter of order $n$ with corner $f_c$, the magnitude is $|H|^2 = 1/\bigl(1 + (f/f_c)^{2n}\bigr)$, so attenuation grows at $20n$ dB per decade past the corner. Sampling faster (oversampling) lets a lower-order filter do the job, because the first alias that matters is farther from the band.
+
+### The discrete Fourier transform
+
+For $N$ samples $x[n]$ at rate $f_s$, the DFT is $X[k] = \sum_{n=0}^{N-1} x[n]e^{-j2\pi kn/N}$, and bin $k$ corresponds to frequency $kf_s/N$. Three relations cover most questions:
+$$\Delta f = \frac{f_s}{N},\qquad T_{record} = \frac{N}{f_s} = \frac{1}{\Delta f},\qquad f_k = k\Delta f.$$
+Bins above $N/2$ mirror those below for a real signal. A tone whose frequency is not a whole number of bins "leaks" into neighboring bins; a **window** (Hann, Hamming) trades a wider main lobe for lower side lobes. Zero-padding interpolates the spectrum but does not improve the ability to separate two close tones: only a longer record does. A fast Fourier transform computes the same result in about $N\log_2 N$ operations, usually with $N$ a power of two.
+
+```python
+import math
+
+
+def dft_mag(x):
+    """Magnitude of the N-point DFT of a list of samples."""
+    n = len(x)
+    out = []
+    for k in range(n):
+        s = sum(x[m] * complex(math.cos(2 * math.pi * k * m / n),
+                               -math.sin(2 * math.pi * k * m / n))
+                for m in range(n))
+        out.append(abs(s))
+    return out
+
+
+print([round(v, 3) for v in dft_mag([1, 0, -1, 0])])
+```
+
+This prints `[0.0, 2.0, 0.0, 2.0]`: a tone at a quarter of the sampling rate falls exactly in bin 1, with its mirror image in bin 3.
+
+### Difference equations, the z-transform and frequency response
+
+A causal linear time-invariant filter obeys $y[n] = \sum_k b_k x[n-k] - \sum_{k\ge1} a_k y[n-k]$. A filter with all $a_k = 0$ for $k\ge 1$ is **FIR** (finite impulse response); otherwise it is **IIR**. Its system function is $H(z) = B(z)/A(z)$ with $z^{-1}$ meaning a one-sample delay. Evaluate on the unit circle, $z = e^{j\Omega}$, for the frequency response; $\Omega = 2\pi f/f_s$ is in radians per sample, and $\Omega = \pi$ is half the sampling rate. A causal filter is **stable** (bounded input gives bounded output) when all its poles lie strictly inside the unit circle, $|z| < 1$. A pole at $z = 1$ is an accumulator: bounded impulse response, unbounded response to a step.
+
+Direct checks that save time: the DC gain is $H(1) = \sum b_k / \sum a_k$ (with $a_0 = 1$), and the gain at half the sampling rate is $H(-1)$.
+
+### Quantization and the exam's habits
+
+An ideal $N$-bit quantizer adds noise of about $6.02N + 1.76$ dB below a full-scale sinusoid. Problems often hand you a sampling rate in hertz and a response in $\Omega$: convert once, at the start, with $\Omega = 2\pi f/f_s$.
+
+@example
+title: Two tones and one sampling rate
+problem: A data logger samples at 9 kHz. The input contains a wanted 2 kHz tone and an unwanted 7 kHz interferer. Where does each tone appear in the sampled data, and what does that mean for the wanted tone? A Butterworth anti-alias filter of order 3 with a 2.5 kHz corner is added: how much does it attenuate the interferer?
+step: The Nyquist limit is $f_s/2 = 4.5\ \text{kHz}$. The 2 kHz tone is below it and stays at 2 kHz.
+step: The 7 kHz tone is above it. The nearest multiple of $f_s$ is $9\ \text{kHz}$, so $f_a = |7 - 9| = 2\ \text{kHz}$.
+step: The interferer lands exactly on the wanted tone: no digital processing can separate them. The filter must act before sampling.
+step: Attenuation: $|H|^2 = 1/\bigl(1 + (7/2.5)^6\bigr) = 1/(1 + 481.9)$, so $|H| \approx 0.0455$, or $-26.8\ \text{dB}$. The interferer's amplitude falls to about 4.6 percent; whether that is enough depends on the interferer's size relative to the wanted tone.
+answer: The 7 kHz tone aliases to 2 kHz, on top of the wanted tone; a third-order filter at 2.5 kHz attenuates it by about 26.8 dB.
+
+@example
+title: DFT bins and record length
+problem: A record of $N = 200$ samples is taken at $f_s = 10\ \text{kHz}$. Find the record duration, the bin spacing, the bin that holds a 700 Hz tone, and say what happens to a 725 Hz tone.
+step: Duration: $T = N/f_s = 200/10{,}000 = 20\ \text{ms}$.
+step: Spacing: $\Delta f = f_s/N = 50\ \text{Hz}$, which is also $1/T$.
+step: The 700 Hz tone is $700/50 = 14$ bins from DC, so it falls exactly in bin 14 (with its mirror in bin 186).
+step: A 725 Hz tone is $14.5$ bins: not a whole number, so it leaks across bins 14 and 15 and others at lower level. A window reduces the leakage at the cost of a wider main lobe.
+answer: $T = 20\ \text{ms}$, $\Delta f = 50\ \text{Hz}$, 700 Hz is bin 14, and 725 Hz leaks into neighboring bins.
+
+@mistakes
+- Folding the alias wrongly: a tone above $f_s/2$ appears at $|f - mf_s|$, not at $f - f_s/2$.
+- Using $f$ where $\Omega$ belongs: a discrete-time frequency response is a function of $\Omega = 2\pi f/f_s$ in radians per sample, and a Nyquist frequency is $\Omega = \pi$.
+- Believing zero-padding improves resolution: it interpolates; the ability to separate close tones depends on the record length $N/f_s$.
+- Reading stability from the pole's sign: a pole at $z = -0.9$ is stable; instability is $|z| \ge 1$ for a causal system.
+
+@practice num
+prompt: A signal containing a 17.5 kHz tone is sampled at 12 kHz with no anti-alias filter. At what frequency does the tone appear in the sampled data? Answer in kilohertz.
+answer: 5.5
+unit: kHz
+tol: 0.01
+check: abs(17.5 - round(17.5 / 12) * 12)
+hint: Find the multiple of the sampling rate nearest to the tone.
+solution: $17.5/12 = 1.46$, so $m = 1$ and $f_a = |17.5 - 12| = 5.5\ \text{kHz}$, which is below the Nyquist limit of 6 kHz.
+
+@practice num
+prompt: A spectrum analyzer routine samples at 8000 Hz and needs a bin spacing no larger than 10 Hz. What is the smallest FFT length that is a power of two and meets the requirement?
+answer: 1024
+check: 2 ** ceil(log2(8000 / 10))
+hint: The bin spacing is $f_s/N$.
+solution: $N \ge f_s/\Delta f = 800$. The next power of two is $1024$, which gives $\Delta f = 7.8125\ \text{Hz}$.
+
+@practice num
+prompt: A filter obeys $y[n] = x[n] - x[n-2]$. Find the magnitude of its frequency response at $\Omega = \pi/4$ radians per sample, to three decimal places.
+answer: 1.414
+tol: 0.001
+check: abs(1 - exp(-2j * pi / 4))
+hint: Take the transform: $H(e^{j\Omega}) = 1 - e^{-j2\Omega}$.
+hint: Factor out $e^{-j\Omega}$ to get $H = e^{-j\Omega}(e^{j\Omega} - e^{-j\Omega}) = 2j\,e^{-j\Omega}\sin\Omega$.
+solution: $|H| = 2|\sin\Omega| = 2\sin(\pi/4) = \sqrt2 \approx 1.414$. The filter has zero gain at $\Omega = 0$ and at $\Omega = \pi$, and its peak gain of 2 is at $\Omega = \pi/2$.
+
+@practice mc
+prompt: Which causal discrete-time system, written as a difference equation, is stable (a bounded input always gives a bounded output)?
+choice*: $y[n] = 0.5\,y[n-1] + x[n]$
+choice: $y[n] = 1.2\,y[n-1] + x[n]$
+choice: $y[n] = -1.05\,y[n-1] + x[n]$
+choice: $y[n] = y[n-1] + x[n]$
+hint: Find the pole of each: for $y[n] = p\,y[n-1] + x[n]$, $H(z) = 1/(1 - pz^{-1})$ has its pole at $z = p$.
+solution: Stability needs every pole inside the unit circle, $|p| < 1$. Only the pole at $0.5$ qualifies. The poles at $1.2$ and $-1.05$ lie outside the unit circle (the negative sign does not help), and the pole at $1$ is an accumulator, which turns a constant input into an unbounded output.
+
+@practice code
+prompt: Write `difference_eq(b, a, x)` that returns the output list of a causal filter $a_0 y[n] = \sum_k b_k x[n-k] - \sum_{k\ge1} a_k y[n-k]$ for the input list `x` (index 0 is $n = 0$; all samples before $n = 0$ are zero). `b` and `a` are lists with `a[0]` nonzero. The output has the same length as `x`. For example, `difference_eq([0.2], [1, -0.8], [1, 0, 0])` returns about `[0.2, 0.16, 0.128]`. Use a `while` loop or `range`, and do not append to a list while looping over it.
+starter:
+```python
+def difference_eq(b, a, x):
+    pass
+```
+tests:
+```python
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-9 for p, q in zip(u, v))
+
+
+assert close(difference_eq([0.2], [1, -0.8], [1, 0, 0, 0, 0]),
+             [0.2, 0.16, 0.128, 0.1024, 0.08192])
+assert close(difference_eq([1, 1, 1, 1], [1], [4, 0, 0, 4, 0, 0]),
+             [4, 4, 4, 8, 4, 4])
+assert close(difference_eq([1, 0.5], [1, -0.5], [1, 1, 1, 1]),
+             [1.0, 2.0, 2.5, 2.75])
+assert close(difference_eq([1], [2, -1], [8, 0, 0]), [4.0, 2.0, 1.0])
+assert difference_eq([1], [1], []) == []
+```
+model:
+```python
+def difference_eq(b, a, x):
+    """Output of a causal filter defined by coefficient lists b and a."""
+    y = []
+    for n in range(len(x)):
+        acc = 0.0
+        for k, bk in enumerate(b):
+            if n - k >= 0:
+                acc += bk * x[n - k]
+        for k in range(1, len(a)):
+            if n - k >= 0:
+                acc -= a[k] * y[n - k]
+        y.append(acc / a[0])
+    return y
+```
+hint: For each $n$, add the input terms $b_k x[n-k]$ that exist, then subtract the earlier outputs times $a_k$.
+hint: Terms whose index $n - k$ is negative are zero. Divide the final sum by `a[0]`.
+solution: The sign of the feedback terms is the usual trap: with $a_1 = -0.8$ the equation reads $y[n] = 0.2x[n] + 0.8y[n-1]$, so `acc -= a[k] * y[n - k]` is right and `+=` is wrong. The tests also check a pure FIR filter (all later `a` terms absent), a case with `a[0]` not 1, and an empty input.
+
+@quiz num
+prompt: A filter obeys $y[n] = 0.9\,y[n-1] + 0.1\,x[n]$ with $y[-1] = 0$. The input is a unit step: $x[n] = 1$ for $n \ge 0$. Find $y[5]$ to three decimal places.
+answer: 0.469
+tol: 0.001
+check: 1 - 0.9 ** 6
+hint: Step through $n = 0, 1, \dots, 5$, or use the closed form $y[n] = 1 - 0.9^{\,n+1}$.
+solution: $y[0] = 0.1$, $y[1] = 0.19$, $y[2] = 0.271$, $y[3] = 0.3439$, $y[4] = 0.40951$, $y[5] = 0.468559 \approx 0.469$. The output approaches the DC gain, $0.1/(1-0.9) = 1$.
+
+@quiz ms
+prompt: Which statements about sampling a continuous-time signal are correct? Select all that apply.
+choice*: A component above half the sampling rate appears at a lower apparent frequency.
+choice*: An analog low-pass filter before the sampler reduces aliasing; a digital filter after sampling cannot undo it.
+choice*: A signal limited to frequencies below $f_s/2$ can in principle be reconstructed from its samples.
+choice: Aliasing happens only when the converter has too few bits.
+choice: Sampling twice as fast as needed lets a digital filter remove aliased components after sampling.
+hint: Aliasing is a consequence of the sampling rate, not of the word length.
+solution: Frequencies above $f_s/2$ fold into the band $0$ to $f_s/2$, and after folding they are indistinguishable from real components there, so only a pre-sampling analog filter helps. Band-limited signals below $f_s/2$ can be reconstructed. Word length sets quantization noise, not aliasing, and a faster rate helps only if the filtering happened before sampling.
+
+@quiz self
+prompt: A signal of interest occupies 0 to 4 kHz. Interference with significant energy extends up to 20 kHz. You can choose the sampling rate and the order of a Butterworth anti-alias filter whose corner is at 4 kHz. Explain how you would choose between sampling at 10 kHz and sampling at 20 kHz, and find the smallest Butterworth order that attenuates the first alias that matters by at least 60 dB for the 20 kHz case. Write $|H|^2 = 1/(1 + (f/f_c)^{2n})$ and state your assumptions.
+hint: With $f_s = 20\ \text{kHz}$, the nearest interference that folds onto the band edge is at $f_s - 4\ \text{kHz}$.
+solution: For $f_s = 20\ \text{kHz}$, interference at $16\ \text{kHz}$ folds to $4\ \text{kHz}$, the band edge, so the filter must attenuate 16 kHz by 60 dB: $10\log_{10}(1 + 4^{2n}) \ge 60$. For $n = 4$ the attenuation is $48.2\ \text{dB}$ and for $n = 5$ it is $60.2\ \text{dB}$, so $n = 5$. At $f_s = 10\ \text{kHz}$, interference from $6\ \text{kHz}$ upward folds into the band, so the filter would have to cut off almost immediately above the band edge, needing a far higher order and a flat passband to 4 kHz; and everything between 6 and 20 kHz would still need removal. A higher sampling rate costs more processing and storage but relaxes the analog filter, which is cheaper and less sensitive to component tolerance. Assumptions: the interference is the only unwanted energy, the filter is an ideal Butterworth with the corner at the band edge (so the passband droops by 3 dB at 4 kHz, which a designer may need to compensate or avoid by placing the corner higher).
+rubric: Identifies the frequency that folds onto the band edge for each sampling rate.
+rubric: Sets up and solves the attenuation inequality to obtain order 5 for 20 kHz.
+rubric: Explains the trade-off between sampling rate and analog filter order.
+rubric: States an assumption or caveat such as the 3 dB droop at the corner or the idealized filter.

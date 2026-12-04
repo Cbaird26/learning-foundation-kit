@@ -1,0 +1,262 @@
+@lesson
+title: The DTFT and frequency response
+summary: Compute the frequency response of an FIR or IIR filter in plain Python, read its magnitude, phase and group delay, and convert between rad/sample and hertz.
+objective: Define the discrete-time Fourier transform and the frequency response H(e^{jω}) of an LTI system, and state its periodicity and symmetry.
+objective: Predict the steady-state output of an LTI system for a sinusoidal input from the magnitude and phase of H(e^{jω}).
+objective: Explain linear phase and group delay, and compute a group delay from the impulse response.
+objective: Convert frequencies between rad/sample and hertz for a given sampling rate and evaluate responses in plain Python.
+reading: dspguide.com, the chapters on the Fourier transform and its properties, and on the frequency response of digital filters (look up the topics by name).
+
+@article
+Run a 3-point moving average over a recording and the hiss gets quieter, while a slow hum stays. How much quieter, at which frequencies, and with what delay? The **frequency response** answers all three, and it is the quantity every filter specification is written in.
+
+### The DTFT and the frequency response
+
+The **discrete-time Fourier transform** (DTFT) of a sequence $x[n]$ is
+$$X(e^{j\omega}) = \sum_{n=-\infty}^{\infty} x[n]\,e^{-j\omega n},$$
+where $\omega$ is in radians per sample. It is the z-transform evaluated on the unit circle, $z = e^{j\omega}$, whenever the unit circle is in the region of convergence. Three facts follow at once:
+
+- **Periodicity**: $X(e^{j(\omega + 2\pi)}) = X(e^{j\omega})$, because $e^{-j2\pi n} = 1$ for integer $n$. Only $-\pi < \omega \le \pi$ (or $0 \le \omega < 2\pi$) needs to be studied.
+- **Conjugate symmetry** for real $x[n]$: $X(e^{-j\omega}) = \overline{X(e^{j\omega})}$, so the magnitude is even and the phase is odd. For real signals we plot only $0 \le \omega \le \pi$.
+- $\omega = 0$ is DC, and $\omega = \pi$ is the fastest possible oscillation, a sign change every sample (the Nyquist frequency).
+
+For an LTI system with impulse response $h[n]$, the **frequency response** is $H(e^{j\omega}) = \sum_n h[n]e^{-j\omega n}$. For a difference equation with coefficients $b_k$ and $a_k$ (with $a_0 = 1$), and a stable system (so the unit circle is inside the region of convergence),
+$$H(e^{j\omega}) = \frac{\sum_k b_k e^{-j\omega k}}{\sum_k a_k e^{-j\omega k}}.$$
+
+### What the frequency response means
+
+Complex exponentials are the eigenfunctions of LTI systems: if the input is $e^{j\omega_0 n}$, the output is $H(e^{j\omega_0})\,e^{j\omega_0 n}$. For a real impulse response, a real input $x[n] = A\cos(\omega_0 n + \phi)$ is a sum of two complex exponentials, and the steady-state output is
+$$y[n] = A\,|H(e^{j\omega_0})|\,\cos\!\big(\omega_0 n + \phi + \angle H(e^{j\omega_0})\big).$$
+The magnitude scales the amplitude and the angle shifts the phase. You prove this in the quiz. "Steady state" means after any transient from the start of the input has died away; for an FIR filter that takes only $M$ samples, for a stable IIR filter it takes longer.
+
+Magnitudes are usually quoted in decibels, $20\log_{10}|H|$, because $|H|$ is a ratio of amplitudes.
+
+### Hertz and radians per sample
+
+If the samples are taken $F_s$ times per second, a sampled analog frequency $f$ (in hertz) corresponds to
+$$\omega = 2\pi f / F_s \quad\text{rad/sample}, \qquad f = \frac{\omega F_s}{2\pi}.$$
+A cutoff may be given in **cycles per sample**, $f/F_s$ (so that $\omega = 2\pi\cdot$ that number), in rad/sample, or in hertz together with $F_s$. Always write which you mean. The Nyquist frequency $\omega = \pi$ is $F_s/2$ hertz. Writing $2\pi f$ without dividing by $F_s$ is a common bug (the result would be in rad/s).
+
+### Linear phase and group delay
+
+The **group delay** is $\tau_g(\omega) = -\dfrac{d\,\angle H(e^{j\omega})}{d\omega}$, in samples. A narrowband signal near $\omega$ is delayed by about $\tau_g(\omega)$ samples. A filter with **linear phase**, $\angle H = -\omega\tau_0$ plus possibly a constant, delays every frequency equally, so a waveform keeps its shape. A real FIR filter of length $L$ with a symmetric impulse response, $h[n] = h[L-1-n]$, has exactly linear phase with delay $\tau_0 = (L-1)/2$ samples: $H(e^{j\omega}) = e^{-j\omega(L-1)/2}A(\omega)$, where the **amplitude response** $A(\omega)$ is real (it may be negative). The delay is a whole number of samples for odd $L$ and half-integer for even $L$. This is the main attraction of FIR filters; IIR filters have nonlinear phase.
+
+Direct differentiation of the phase fails where the phase wraps around $\pm\pi$. A formula without wrapping is
+$$\tau_g(\omega) = \operatorname{Re}\!\left\{\frac{\sum_n n\,h[n]\,e^{-j\omega n}}{\sum_n h[n]\,e^{-j\omega n}}\right\},$$
+obtained by differentiating $H(e^{j\omega})$ with respect to $\omega$ (the numerator is the DTFT of $n\,h[n]$).
+
+### Computing in Python
+
+```python
+import math
+
+
+def dtft(x, w):
+    """DTFT of a finite sequence x (index 0 at n = 0) at w rad/sample."""
+    total = 0j
+    for n, v in enumerate(x):
+        total += v * complex(math.cos(w * n), -math.sin(w * n))
+    return total
+
+
+h = [1 / 3, 1 / 3, 1 / 3]          # 3-point moving average
+for ratio in (0.25, 1 / 3, 0.5):
+    H = dtft(h, math.pi * ratio)
+    print(round(ratio, 3), round(abs(H), 4),
+          round(math.degrees(math.atan2(H.imag, H.real)), 1))
+```
+
+The program prints `0.25 0.8047 -45.0`, `0.333 0.6667 -60.0` and `0.5 0.3333 -90.0`. The phase equals $-\omega$ radians (for example $-\pi/4\ \text{rad} = -45^\circ$ at the first frequency), a delay of one sample, which is $(L-1)/2$ for $L = 3$. The `cmath` module is not available here, so angles come from `math.atan2`; print complex values as a magnitude and an angle, or as rounded real and imaginary parts.
+
+**Assumptions.** Frequency-response results hold for LTI systems in steady state; the filter must be stable for the DTFT of $h[n]$ to exist. In practice you compare such a computation with `scipy.signal.freqz`, MATLAB's `freqz` or Octave's `freqz`.
+
+@example
+title: Steady-state output of a recursive filter
+problem: The filter $y[n] = 0.9\,y[n-1] + 0.1\,x[n]$ has $H(e^{j\omega}) = \dfrac{0.1}{1 - 0.9e^{-j\omega}}$. The input is $x[n] = 2\cos(\pi n/4 + 0.3)$. Find the steady-state output.
+step: The input frequency is $\omega_0 = \pi/4$. Then $e^{-j\omega_0} = 0.7071 - 0.7071j$, so $1 - 0.9e^{-j\omega_0} = 1 - 0.6364 + 0.6364j = 0.3636 + 0.6364j$.
+step: The magnitude of that denominator is $\sqrt{0.3636^2 + 0.6364^2} = 0.7329$, so $|H| = 0.1/0.7329 = 0.1364$.
+step: The denominator's angle is $\arctan(0.6364/0.3636) = 60.26^\circ$, and the numerator is real and positive, so $\angle H = -60.26^\circ = -1.052\ \text{rad}$.
+step: Apply the sinusoid rule: amplitude $2 \times 0.1364 = 0.273$, phase $0.3 - 1.052 = -0.752\ \text{rad}$.
+step: Check: the DC gain is $H(e^{j0}) = 0.1/(1 - 0.9) = 1$, and at $\omega = \pi/4$ the response is much smaller, as expected of a low-pass filter whose pole is at $0.9$.
+answer: $y[n] \approx 0.273\cos(\pi n/4 - 0.752)$ in steady state.
+
+@example
+title: A symmetric FIR filter has linear phase
+problem: The FIR filter with $h = [1, 2, 2, 1]$ (index 0 at $n = 0$) is symmetric. Find its delay in samples, its amplitude response $A(\omega)$, and $H(e^{j\omega})$ at $\omega = \pi/2$.
+step: Length $L = 4$, so the delay is $(L-1)/2 = 1.5$ samples, and $H(e^{j\omega}) = e^{-j1.5\omega}A(\omega)$.
+step: Factor out $e^{-j1.5\omega}$: $H = 1 + 2e^{-j\omega} + 2e^{-j2\omega} + e^{-j3\omega} = e^{-j1.5\omega}\big(e^{j1.5\omega} + e^{-j1.5\omega} + 2e^{j0.5\omega} + 2e^{-j0.5\omega}\big)$, so $A(\omega) = 2\cos(1.5\omega) + 4\cos(0.5\omega)$, which is real.
+step: At $\omega = \pi/2$: $A = 2\cos(0.75\pi) + 4\cos(0.25\pi) = -1.4142 + 2.8284 = 1.4142$, and the phase is $-1.5(\pi/2) = -135^\circ$.
+step: Check by direct sum: $1 + 2(-j) + 2(-1) + (+j) = -1 - j$, whose magnitude is $1.4142$ and angle $-135^\circ$.
+answer: delay 1.5 samples; $A(\omega) = 2\cos(1.5\omega) + 4\cos(0.5\omega)$; $H(e^{j\pi/2}) = 1.414\angle{-135^\circ}$.
+
+@mistakes
+- Treating $\omega$ as hertz or rad/s: $\omega$ here is in rad/sample, and $\omega = 2\pi f/F_s$; forgetting the division by $F_s$ puts the response at the wrong frequency.
+- Reading the phase as a delay in samples without dividing by $\omega$: a phase of $-\pi/2$ at $\omega = \pi/4$ is a delay of 2 samples ($\text{phase}/\omega$), not $\pi/2$.
+- Reporting $20\log_{10}$ of a power, or $10\log_{10}$ of an amplitude ratio: $|H|$ is an amplitude ratio, so use $20\log_{10}|H|$.
+- Using the steady-state formula for a short input burst: the formula holds only after the transient has died away.
+
+@practice num
+prompt: The 4-point moving average $h = [0.25, 0.25, 0.25, 0.25]$ is applied to a signal sampled at 8 kHz. Find the magnitude $|H(e^{j\omega})|$ (a plain ratio, three decimal places) at $\omega = \pi/4$ rad/sample.
+answer: 0.653
+tol: 0.001
+check: abs(sum(np.exp(-1j * (pi / 4) * n) for n in range(4)) / 4)
+hint: $H(e^{j\omega}) = \tfrac14\sum_{n=0}^{3} e^{-j\omega n}$; use the geometric-sum closed form $\dfrac{\sin(2\omega)}{4\sin(\omega/2)}$ for the magnitude.
+solution: $|H| = \left|\dfrac{\sin(4\omega/2)}{4\sin(\omega/2)}\right| = \dfrac{\sin(\pi/2)}{4\sin(\pi/8)} = \dfrac{1}{4(0.38268)} \approx 0.653$. At $\omega = \pi/2$ and $\pi$ this filter has exact zeros.
+
+@practice num
+prompt: A digital filter for audio sampled at $F_s = 16\,000\ \text{Hz}$ has its cutoff at $\omega_c = 0.35\pi$ rad/sample. What is the cutoff in hertz? Round to the nearest hertz.
+answer: 2800
+unit: Hz
+tol: 1
+check: 0.35 * pi * 16000 / (2 * pi)
+hint: Use $f = \omega F_s/(2\pi)$.
+solution: $f = (0.35\pi)(16000)/(2\pi) = 0.175 \times 16000 = 2800\ \text{Hz}$. As a check, $\omega = \pi$ is $F_s/2 = 8000\ \text{Hz}$, and $0.35 \times 8000 = 2800$.
+
+@practice mc
+prompt: A stable LTI system has real coefficients and $H(e^{j0.2\pi}) = 0.5\angle{-40^\circ}$. The input is $x[n] = \cos(0.2\pi n)$. What is the steady-state output?
+choice*: $y[n] = 0.5\cos(0.2\pi n - 40^\circ)$
+choice: $y[n] = 0.5\cos(0.2\pi n + 40^\circ)$
+choice: $y[n] = 2\cos(0.2\pi n - 40^\circ)$
+choice: $y[n] = 0.5\cos(0.4\pi n - 40^\circ)$
+hint: For a real input $\cos(\omega_0 n)$, the output is $|H|\cos(\omega_0 n + \angle H)$.
+solution: The output has the same frequency, amplitude $|H| = 0.5$, and phase shifted by $\angle H = -40^\circ$. A positive phase would mean the output leads the input; changing the frequency or inverting the gain contradicts the eigenfunction property of LTI systems.
+
+@practice code
+prompt: Write `gain_db_at_hz(b, a, fs, freqs)` that returns a list with the gain $20\log_{10}|H(e^{j\omega})|$ in decibels at each frequency in `freqs` (in hertz), for the filter with feedforward coefficients `b` and feedback coefficients `a` (`a[0] = 1`; the denominator is $\sum_k a[k]e^{-j\omega k}$) and sampling rate `fs` hertz. Use $\omega = 2\pi f/F_s$. No frequency in the tests makes the gain exactly zero. For example, `gain_db_at_hz([1, 1], [1], 8000, [1000])` is about `[5.3329]`.
+starter:
+```python
+import math
+
+
+def gain_db_at_hz(b, a, fs, freqs):
+    pass
+```
+tests:
+```python
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-6 for p, q in zip(u, v))
+
+
+assert close(gain_db_at_hz([1, 1], [1], 8000, [0, 1000, 2000]),
+             [6.020599913279624, 5.332906831698536, 3.010299956639812])
+assert close(gain_db_at_hz([0.2], [1, -0.8], 8000, [0, 1000, 2000, 4000]),
+             [0.0, -11.04341255124115, -16.127838567197355, -19.084850188786497])
+assert close(gain_db_at_hz([0.25] * 4, [1], 48000, [2000, 6000, 9000]),
+             [-0.37575311436042846, -3.6979930382208988, -9.94627915440085])
+assert gain_db_at_hz([1, 1], [1], 8000, []) == []
+```
+model:
+```python
+import math
+
+
+def gain_db_at_hz(b, a, fs, freqs):
+    """Gain in dB of b/a at the given frequencies (hertz), rate fs."""
+    out = []
+    for f in freqs:
+        w = 2 * math.pi * f / fs
+        num = 0j
+        for k, c in enumerate(b):
+            num += c * complex(math.cos(w * k), -math.sin(w * k))
+        den = 0j
+        for k, c in enumerate(a):
+            den += c * complex(math.cos(w * k), -math.sin(w * k))
+        out.append(20 * math.log10(abs(num / den)))
+    return out
+```
+hint: Build the complex numbers $e^{-j\omega k} = \cos(\omega k) - j\sin(\omega k)$ and sum separately for the numerator and the denominator.
+hint: The gain in decibels is `20 * math.log10(abs(num / den))`, with `w = 2 * math.pi * f / fs`.
+solution: The frequency response is the ratio of two sums of $c_k e^{-j\omega k}$. The conversion to rad/sample divides by `fs`; leaving that out evaluates the response at the wrong frequency, and using `10 * log10` instead of `20 * log10` halves every gain. The first test has $a = [1]$, a pure FIR filter, and the second a one-pole filter whose DC gain is exactly 1 (0 dB).
+
+@practice code
+prompt: Write `group_delay(h, w)` that returns the group delay in samples at `w` rad/sample for the FIR filter whose impulse response is the list `h` (index 0 at $n = 0$), using $\tau_g(\omega) = \operatorname{Re}\{N(\omega)/H(\omega)\}$, where $H(\omega) = \sum_n h[n]e^{-j\omega n}$ and $N(\omega) = \sum_n n\,h[n]\,e^{-j\omega n}$. Assume $H(\omega) \ne 0$ at the frequencies tested. For example, `group_delay([1, 2, 2, 1], 0.7)` returns `1.5`.
+starter:
+```python
+import math
+
+
+def group_delay(h, w):
+    pass
+```
+tests:
+```python
+assert abs(group_delay([1, 2, 2, 1], 0.7) - 1.5) < 1e-6
+assert abs(group_delay([0, 0, 0, 1], 2.0) - 3.0) < 1e-6
+assert abs(group_delay([1, 0.5], 1.0) - 0.2905381684585622) < 1e-6
+assert abs(group_delay([2, -1, 3], 0.8) - 1.6439608542769153) < 1e-6
+assert abs(group_delay([1, 4, 6, 4, 1], 0.3) - 2.0) < 1e-6
+```
+model:
+```python
+import math
+
+
+def group_delay(h, w):
+    """Group delay (samples) of an FIR filter at w rad/sample."""
+    big_h = 0j
+    big_n = 0j
+    for n, v in enumerate(h):
+        e = complex(math.cos(w * n), -math.sin(w * n))
+        big_h += v * e
+        big_n += n * v * e
+    return (big_n / big_h).real
+```
+hint: Compute $H$ and $N$ in the same loop; the only difference is the extra factor `n` in $N$.
+hint: Divide the complex $N$ by the complex $H$ and take the real part.
+solution: Differentiating $H(e^{j\omega})$ gives $dH/d\omega = -jN(\omega)$, so $\tau_g = -d\angle H/d\omega = \operatorname{Re}\{N/H\}$. The symmetric filters in the tests must give $(L-1)/2$ at every frequency (they have linear phase), and a pure delay of three samples gives 3. The test with $[1, 0.5]$ has a minimum-phase, non-symmetric response whose delay varies with frequency.
+
+@quiz code
+prompt: A real FIR filter `h` of odd or even length `L` is symmetric, `h[n] == h[L - 1 - n]`. Write `amplitude_response(h, w)` that returns the real number $A(\omega)$ such that $H(e^{j\omega}) = e^{-j\omega(L-1)/2}A(\omega)$, with `w` in rad/sample. Compute it as the real part of $e^{j\omega(L-1)/2}H(e^{j\omega})$ from the DTFT sum. For example, `amplitude_response([1, 2, 3, 2, 1], 0.5)` returns about `7.5909`.
+starter:
+```python
+import math
+
+
+def amplitude_response(h, w):
+    pass
+```
+tests:
+```python
+assert abs(amplitude_response([1, 2, 3, 2, 1], 0.5) - 7.59093485929777) < 1e-9
+assert abs(amplitude_response([1, 2, 3, 2, 1], 2.0) - 0.02812541208420645) < 1e-9
+assert abs(amplitude_response([1, 1], 1.0) - 1.7551651237807455) < 1e-9
+assert abs(amplitude_response([2, -1, -1, 2], 0.9) + 0.9248674563331878) < 1e-9
+assert abs(amplitude_response([5], 1.3) - 5) < 1e-9
+```
+model:
+```python
+import math
+
+
+def amplitude_response(h, w):
+    """A(w) for a symmetric FIR filter: H = exp(-jw(L-1)/2) * A."""
+    delay = (len(h) - 1) / 2
+    total = 0j
+    for n, v in enumerate(h):
+        phase = -w * (n - delay)
+        total += v * complex(math.cos(phase), math.sin(phase))
+    return total.real
+```
+hint: Multiplying $H$ by $e^{j\omega(L-1)/2}$ turns each term into $h[n]e^{-j\omega(n - (L-1)/2)}$.
+hint: Sum those terms with the delay `(len(h) - 1) / 2` and keep the real part.
+solution: Each term of the DTFT sum, multiplied by $e^{j\omega(L-1)/2}$, is $h[n]e^{-j\omega(n - (L-1)/2)}$. Pairing the term $n$ with $L-1-n$ (equal coefficients, opposite exponents) gives $2h[n]\cos(\omega(n - (L-1)/2))$, so the sum is real and the imaginary part vanishes. The test on $[2, -1, -1, 2]$ has an even length (a half-sample delay) and a negative amplitude, which a magnitude-only solution gets wrong.
+
+@quiz ms
+prompt: Which statements about the frequency response $H(e^{j\omega})$ of a stable LTI system with a real impulse response are true? Select all that apply.
+choice*: $H(e^{j\omega})$ repeats with period $2\pi$ in $\omega$.
+choice*: $|H(e^{j\omega})| = |H(e^{-j\omega})|$.
+choice*: It equals the system function $H(z)$ evaluated at $z = e^{j\omega}$.
+choice: The response at $\omega = 3\pi$ is different from the response at $\omega = \pi$.
+choice: The phase $\angle H(e^{j\omega})$ is an even function of $\omega$.
+hint: Real coefficients give conjugate symmetry, and $e^{j\omega n}$ is the same for $\omega$ and $\omega + 2\pi$.
+solution: The DTFT is periodic because $e^{-j\omega n}$ has period $2\pi$ in $\omega$ for integer $n$, so $\omega = 3\pi$ and $\omega = \pi$ give the same response. For real $h[n]$, $H(e^{-j\omega}) = \overline{H(e^{j\omega})}$: the magnitude is even and the phase is odd. For a stable system the unit circle lies in the region of convergence, so the DTFT is $H(z)$ at $z = e^{j\omega}$.
+
+@quiz self
+prompt: Show that for a real impulse response $h[n]$ and a stable LTI system, the input $x[n] = A\cos(\omega_0 n + \phi)$ produces the steady-state output $y[n] = A\,|H(e^{j\omega_0})|\cos(\omega_0 n + \phi + \angle H(e^{j\omega_0}))$. Use the fact that the input $e^{j\omega_0 n}$ gives the output $H(e^{j\omega_0})e^{j\omega_0 n}$.
+hint: Write the cosine as the sum of two complex exponentials with conjugate amplitudes.
+hint: Use $H(e^{-j\omega_0}) = \overline{H(e^{j\omega_0})}$ for real $h[n]$ to combine the two outputs into one cosine.
+solution: Write $x[n] = \tfrac{A}{2}e^{j\phi}e^{j\omega_0 n} + \tfrac{A}{2}e^{-j\phi}e^{-j\omega_0 n}$. By linearity and the eigenfunction property, $y[n] = \tfrac{A}{2}e^{j\phi}H(e^{j\omega_0})e^{j\omega_0 n} + \tfrac{A}{2}e^{-j\phi}H(e^{-j\omega_0})e^{-j\omega_0 n}$. For real $h[n]$, $H(e^{-j\omega_0}) = \overline{H(e^{j\omega_0})}$, so the second term is the complex conjugate of the first. Writing $H(e^{j\omega_0}) = |H|e^{j\theta}$, $y[n] = \tfrac{A}{2}|H|\big(e^{j(\omega_0 n + \phi + \theta)} + e^{-j(\omega_0 n + \phi + \theta)}\big) = A|H|\cos(\omega_0 n + \phi + \theta)$. The eigenfunction property itself follows from the convolution sum: $\sum_k h[k]e^{j\omega_0(n-k)} = e^{j\omega_0 n}H(e^{j\omega_0})$. $\blacksquare$
+rubric: Writes the cosine as two complex exponentials with conjugate amplitudes.
+rubric: Applies linearity and the eigenfunction property to each exponential.
+rubric: Uses conjugate symmetry of $H$ for a real impulse response to combine the two terms.
+rubric: Arrives at $A|H|\cos(\omega_0 n + \phi + \angle H)$ and mentions that it is the steady-state (stable system) result.

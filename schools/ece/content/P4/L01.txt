@@ -1,0 +1,161 @@
+@lesson
+title: Data representation: integers, floating point, text, endianness and error detection
+summary: Convert, decode and range-check two's complement, IEEE 754, fixed-point and UTF-8 data, find byte order in memory, and compute CRCs, in the few minutes an exam question allows.
+objective: Decode and encode two's complement integers, detect overflow, and extend signs correctly.
+objective: Decode and encode IEEE 754 single- and double-precision values, including the special cases.
+objective: Work with fixed-point formats, ASCII and UTF-8 bytes, and byte order in memory.
+objective: Compute parity, Hamming-code sizes and CRC remainders.
+reading: NCEES PE Electrical and Computer: Computer Engineering exam specification (the data representation topics; check the current version on ncees.org), plus any digital logic text's chapters on number systems and error detection.
+
+@article
+The PE Computer Engineering exam is written by NCEES and given on computer; it has 85 questions in a 9.5-hour appointment, so the average question gets well under seven minutes. Data representation questions are among the fastest points on the exam because each one is a short, mechanical calculation: decode a bit pattern, find a range, find which byte sits at which address, or compute a check value. The risk is a slip in the conventions, so this lesson stresses those. Always confirm the current specification and exam format at ncees.org, because they change.
+
+### Integers
+An $n$-bit **unsigned** integer covers $0$ to $2^n - 1$. An $n$-bit **two's complement** integer covers $-2^{n-1}$ to $2^{n-1} - 1$, with value $-b_{n-1}2^{n-1} + \sum_{i<n-1} b_i 2^i$. To negate a value, invert every bit and add 1. The most negative value has no positive partner: negating it gives itself.
+
+**Sign extension** copies the sign bit into the new upper bits (widening an 8-bit pattern with a leading 1 fills with 1s); **zero extension** fills with 0s and is correct only for unsigned data. Addition uses the same hardware for both interpretations. **Signed overflow** happens when two operands of the same sign give a result of the opposite sign, equivalently when the carry into the sign bit differs from the carry out of it. The **carry-out** flag signals unsigned overflow. The same bits can overflow in one interpretation and not the other, so always ask which one the question means.
+
+### IEEE 754 floating point
+A normalized value is $(-1)^s \times 1.f \times 2^{e - \text{bias}}$.
+
+| format | sign | exponent | fraction | bias | significant bits |
+|---|---|---|---|---|---|
+| single (32-bit) | 1 | 8 | 23 | 127 | 24 |
+| double (64-bit) | 1 | 11 | 52 | 1023 | 53 |
+
+An exponent field of all zeros means zero (fraction 0) or a **subnormal** number, $0.f \times 2^{1-\text{bias}}$, with no hidden leading 1. An exponent field of all ones means infinity (fraction 0) or NaN. The smallest normalized exponent field is therefore 1 and the largest is $2^k - 2$. To encode: convert to binary, normalize to $1.f \times 2^E$, add the bias to $E$, and copy the fraction bits after the point. Spacing between neighboring values doubles at each power of two, so a single cannot hold every integer above $2^{24}$, and decimal fractions such as 0.1 have no exact binary form. Ties round to the even last bit by default.
+
+### Fixed point
+A **Qm.n** format stores a real value as an integer scaled by $2^{-n}$: $m$ integer bits (state whether the sign bit is included) and $n$ fraction bits. Resolution is $2^{-n}$. Multiplying two Qm.n values gives $2n$ fraction bits, so shift right by $n$ to return to the original format. Fixed point has constant spacing, floating point has constant relative precision.
+
+### Text
+ASCII is a 7-bit code: digits start at 0x30, capital letters at 0x41, lowercase at 0x61, so case differs in bit 5 (value 0x20). **UTF-8** encodes each Unicode code point in 1 to 4 bytes: code points up to U+007F take one byte `0xxxxxxx` (identical to ASCII); up to U+07FF, two bytes `110xxxxx 10xxxxxx`; up to U+FFFF, three bytes `1110xxxx 10xxxxxx 10xxxxxx`; above that, four bytes `11110xxx` followed by three continuation bytes. For U+00E9, the 11-bit pattern `00011 101001` fills the two-byte template to give `0xC3 0xA9`.
+
+### Byte order
+A **little-endian** machine stores the least significant byte at the lowest address; a **big-endian** machine stores the most significant byte there. Network protocols use big-endian ("network byte order"). For the 32-bit value 0x12345678 at address 0x1000, a little-endian machine holds 78, 56, 34, 12 at 0x1000 to 0x1003. Endianness orders bytes, not the bits inside a byte.
+
+### Error detection
+A **parity** bit detects any odd number of flipped bits. A code with minimum Hamming distance $d$ detects $d-1$ bit errors and corrects $\lfloor (d-1)/2 \rfloor$. A single-error-correcting Hamming code with $m$ data bits needs $r$ check bits where $2^r \ge m + r + 1$. A **checksum** adds the words; the Internet checksum is a 16-bit one's-complement sum.
+
+A **CRC** treats the message as a polynomial over GF(2). Append $r$ zeros, where $r$ is the generator's degree (one less than its bit count), divide by the generator using XOR instead of subtraction, and the $r$-bit remainder is the CRC. The sender transmits the message followed by the remainder, and the receiver's division then leaves zero. An $r$-bit CRC with a generator that has a constant term detects every burst error up to $r$ bits long. CRCs detect accidental errors; they are not a security feature.
+
+### Attacking the problem
+Write the bit pattern in groups of four. Decide the interpretation before computing. Check ranges with powers of two ($2^{10} = 1024$, $2^{16} = 65{,}536$), and sanity-check the sign of a result. State the byte order before indexing memory.
+
+@example
+title: Decoding a single-precision pattern
+problem: Decode the 32-bit pattern `0xC2F60000` as an IEEE 754 single-precision number.
+step: Write the bits: `1100 0010 1111 0110 0000 ...`. The sign bit is 1, so the value is negative.
+step: The next 8 bits are `10000101`, which is 133, so the unbiased exponent is $133 - 127 = 6$.
+step: The 23 fraction bits begin `1110110` followed by zeros, so the significand is $1.1110110_2 = 1 + \tfrac12 + \tfrac14 + \tfrac18 + \tfrac1{32} + \tfrac1{64} = 1.921875$.
+step: Value: $-1.921875 \times 2^6 = -123.0$. Check: $123 = 1111011_2 = 1.111011_2 \times 2^6$, which matches the significand.
+answer: The pattern represents $-123.0$.
+
+@example
+title: Signed and unsigned overflow in an 8-bit addition
+problem: An 8-bit adder adds `0x6B` and `0x4A`. Give the 8-bit result, its two's complement value, and whether signed overflow and unsigned overflow occurred.
+step: Binary: `0110 1011 + 0100 1010 = 1011 0101`, so the result is `0xB5`.
+step: As two's complement, `0xB5` is $181 - 256 = -75$. The true sum of $107 + 74 = 181$ exceeds 127, so signed overflow occurred. Both operands were positive and the result is negative, which confirms it.
+step: Carry check: a carry enters the sign bit (bit 6 produces a carry into bit 7) but none leaves it, so the two carries differ, again signaling signed overflow.
+step: As unsigned values, $181 \le 255$ and the carry-out is 0, so there is no unsigned overflow: the same bits are a valid unsigned result.
+answer: Result `0xB5` ($-75$ signed, 181 unsigned); signed overflow yes, unsigned overflow no.
+
+@mistakes
+- Using the biased exponent as if it were the true exponent, or forgetting the hidden leading 1 in the significand (and forgetting that subnormals have no hidden 1).
+- Zero-extending a negative two's complement value: widening a signed pattern requires sign extension.
+- Confusing carry-out with signed overflow: the carry flag is the unsigned condition; signed overflow compares the carries at the sign bit, or the operand and result signs.
+- Reversing bits when you should reverse bytes: endianness changes byte order only, and a hex dump read left to right is the memory order only on a big-endian reading.
+
+@practice num
+prompt: What is the decimal value of the 10-bit two's complement pattern `0b1100101101`?
+answer: -211
+check: int('1100101101', 2) - 1024
+hint: The leading bit is 1, so the value is negative.
+hint: Read the pattern as unsigned, then subtract $2^{10}$.
+solution: As unsigned, `1100101101` is $512 + 256 + 32 + 8 + 4 + 1 = 813$. Subtracting $2^{10} = 1024$ gives $-211$.
+
+@practice num
+prompt: What is the value of the biased exponent field, as a decimal integer, when 0.15625 is stored as an IEEE 754 single-precision number?
+answer: 124
+check: floor(log2(0.15625)) + 127
+hint: Write 0.15625 as $1.f \times 2^E$ with $1 \le 1.f < 2$.
+hint: $0.15625 = 5/32$. Find $E$, then add the single-precision bias.
+solution: $0.15625 = 1.25 \times 2^{-3}$, so $E = -3$ and the stored field is $-3 + 127 = 124$. The full pattern is `0x3E200000`.
+
+@practice mc
+prompt: How many bytes does UTF-8 use to encode the code point U+20AC (the euro sign)?
+choice: 1
+choice: 2
+choice*: 3
+choice: 4
+hint: Compare U+20AC with the code-point ranges that use one, two, three and four bytes.
+solution: U+20AC lies between U+0800 and U+FFFF, the range that needs three bytes (`1110xxxx 10xxxxxx 10xxxxxx`). The bytes are `0xE2 0x82 0xAC`.
+
+@practice num
+prompt: The 32-bit value `0x1A2B3C4D` is stored at address `0x100` in a little-endian machine's byte-addressed memory. What is the byte stored at address `0x102`? Give it as a decimal number from 0 to 255.
+answer: 43
+check: (0x1A2B3C4D >> 16) & 0xFF
+hint: In little-endian order the least significant byte is at the lowest address.
+hint: Address 0x100 holds byte 0 (least significant), 0x101 byte 1, 0x102 byte 2.
+solution: The bytes from least to most significant are `4D`, `3C`, `2B`, `1A`, stored at 0x100, 0x101, 0x102, 0x103. The byte at 0x102 is `0x2B`, which is 43 in decimal.
+
+@practice code
+prompt: Write `crc_remainder(message, generator)` that returns the CRC remainder as a string of `'0'` and `'1'` characters. Both arguments are bit strings; `generator` starts with `'1'`, and the result has `len(generator) - 1` characters. Append that many zeros to the message, divide by the generator using modulo-2 (XOR) arithmetic, and return the remainder. For example, `crc_remainder('1011001110', '10011')` returns `'0101'`.
+starter:
+```python
+def crc_remainder(message, generator):
+    pass
+```
+tests:
+```python
+assert crc_remainder('1011001110', '10011') == '0101'
+assert crc_remainder('11010011101100', '1011') == '100'
+assert crc_remainder('0000', '1011') == '000'
+assert crc_remainder('1', '11') == '1'
+# a received frame (message plus CRC) leaves remainder zero
+assert crc_remainder('1011001110' + '0101', '10011') == '0000'
+```
+model:
+```python
+def crc_remainder(message, generator):
+    """CRC remainder of a bit string for a given generator bit string."""
+    r = len(generator) - 1
+    bits = [int(b) for b in message + '0' * r]
+    gen = [int(b) for b in generator]
+    for i in range(len(message)):
+        if bits[i]:                      # divide only when the leading bit is 1
+            for j, g in enumerate(gen):
+                bits[i + j] ^= g
+    return ''.join(str(b) for b in bits[-r:])
+```
+hint: Work on a list of bits. At each position whose bit is 1, XOR the generator into the bits starting there.
+hint: Remember to append the zeros first, and to return only the last `len(generator) - 1` bits.
+solution: Appending $r$ zeros makes room for the remainder. Scanning left to right, whenever the current bit is 1 the generator is XORed in at that position, which is one step of long division over GF(2); when the scan ends only the last $r$ bits can be nonzero. The tests catch forgetting to append the zeros and returning the whole bit list, and the last test shows that a frame with its CRC attached divides evenly.
+
+@quiz ms
+prompt: Which statements about 8-bit two's complement integers are true? Select all that apply.
+choice*: The representable range is $-128$ to $127$.
+choice*: Negating the most negative value gives the same pattern back.
+choice*: Sign-extending the pattern `0xF0` to 16 bits gives `0xFFF0`.
+choice: Adding two negative numbers can never produce signed overflow.
+choice: Zero-extending the pattern `0xF0` to 16 bits keeps its signed value.
+hint: Think about the range limits and what the extension rules do to the upper bits.
+solution: The range is $-2^7$ to $2^7-1$. The most negative value has no positive counterpart, so invert-and-add-1 returns it unchanged. Sign extension of `0xF0` ($-16$) fills with 1s and gives `0xFFF0`, still $-16$. Two large negative numbers can sum below $-128$, which is signed overflow. Zero extension gives `0x00F0`, which is $+240$, so it changes the signed value.
+
+@quiz num
+prompt: A signal is stored as a 16-bit two's complement value in Q4.12 format (4 integer bits including the sign, 12 fraction bits). What real value does the pattern `0x2A00` represent? Give it to three decimal places.
+answer: 2.625
+tol: 0.001
+check: 0x2A00 / 4096
+hint: The real value is the integer value divided by $2^{12}$.
+solution: The sign bit of `0x2A00` is 0, so the integer value is $0x2A00 = 10752$. Dividing by $2^{12} = 4096$ gives $2.625$. The resolution of this format is $1/4096 \approx 2.44\times10^{-4}$.
+
+@quiz text
+prompt: What does this program print?
+```python
+print(-5 & 0xFF, 0x80 ^ 0xFF)
+```
+answer: 251 127
+check: run("print(-5 & 0xFF, 0x80 ^ 0xFF)")
+hint: Masking a negative Python integer with `0xFF` gives its 8-bit two's complement pattern as an unsigned number.
+solution: In 8-bit two's complement, $-5$ is `0xFB`, which is 251 unsigned. `0x80 ^ 0xFF` flips the seven low bits of `0xFF`, giving `0x7F`, which is 127. The program prints `251 127`.

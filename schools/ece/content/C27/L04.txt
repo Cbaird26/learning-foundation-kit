@@ -1,0 +1,160 @@
+@lesson
+title: System architecture and interfaces
+summary: Decompose a system into functional and physical blocks, define the interfaces between them, and check interface margins and loads with simple calculations.
+objective: Decompose a system into functions and allocate them to blocks that can be designed and tested separately.
+objective: Describe a block diagram and an interface control document for a small system.
+objective: Check an electrical interface for logic-level compatibility and a data link for load.
+objective: Check a power budget against a source's rating.
+reading: NASA Systems Engineering Handbook, the topics on logical decomposition, architecture design and interface management (look up how the handbook describes defining and controlling interfaces).
+@article
+Two students each build half of a wireless plant monitor. One builds the sensor board and the other builds the display unit. On demo day the boards are plugged together and nothing works: one uses 3.3 V signals and the other expects 5 V, the sensor's connector has the ground on the wrong pin, and the data format differs by one byte. Each half works alone. The failure is a failure of the *interfaces*, which are where most integration problems live. This lesson covers how to decompose a system, how to define the boundaries between its parts, and how to check them before building.
+
+### Functional and physical architecture
+
+An **architecture** is the structure of a system: its parts and how they relate. Two views are used together.
+
+- The **functional architecture** lists what the system does, as verbs: *sense soil moisture*, *condition the signal*, *decide*, *communicate*, *indicate*, *supply power*. It says nothing of parts.
+- The **physical architecture** allocates functions to blocks: a sensor, an analog front end, a microcontroller, a radio module, a display, a regulator and a battery.
+
+The map from functions to blocks is the **allocation**. A good allocation gives each block a clear job, keeps closely coupled functions together, and keeps interfaces few and simple. It also follows the requirements: a top-level requirement ("report within 2 s") is divided into budgets for the blocks that contribute (sensing delay, processing time, transmission time).
+
+### Block diagrams in words
+
+The site shows no pictures, so describe a block diagram as blocks and connections. For a small sensor node:
+
+```text
+BLOCK  battery        supplies: 3.0 V nominal, to regulator
+BLOCK  regulator      input: battery; output: 3.3 V rail
+BLOCK  sensor         power: 3.3 V rail; output: analog voltage to ADC
+BLOCK  controller     power: 3.3 V rail; inputs: ADC; outputs: serial TX
+BLOCK  radio module   power: 3.3 V rail; input: serial RX; output: radio link
+LINK   L1  sensor -> controller        analog signal, 0 V to 3.0 V
+LINK   L2  controller -> radio module  serial data, 3.3 V logic
+```
+
+A reviewer can draw this in a minute, and every line is something you can verify. Block diagrams include more than signals: power, ground, mechanical mounting, thermal paths and user actions are all interfaces.
+
+### Interfaces and the interface control document
+
+An **interface** is a boundary across which two blocks exchange something. Common kinds:
+
+- **Electrical**: voltage levels, current limits, connector pinout, grounding and polarity.
+- **Data**: protocol, message format, byte order, rate and timing.
+- **Mechanical**: dimensions, mounting holes, connector position.
+- **Thermal**, **environmental** and **human**: heat to be removed, ingress protection, and what a user sees or touches.
+
+An **interface control document** (ICD) records each interface in one place, and every block's designer works from it. A typical entry for the link L2 above lists: the signal name; direction; source and destination; electrical levels (logic high and low thresholds, maximum current); data format (a serial link of 4800 baud, 8 data bits, no parity, 1 stop bit, with a start-of-message byte); timing; connector pins; the owner who may change it; and the version. Changes to an ICD follow the same controlled process as requirements, since a casual change by one team breaks the other.
+
+An **N-squared (N²) chart** is a table with blocks along the diagonal and an entry in row $i$, column $j$ wherever block $i$ outputs something block $j$ needs. It exposes missing interfaces (a block with inputs but no source) and cycles that complicate design.
+
+### Checking an electrical interface
+
+For a logic link the driver guarantees a high output of at least $V_{OH}$ and a low output of at most $V_{OL}$, and the receiver recognizes a high input at or above $V_{IH}$ and a low input at or below $V_{IL}$. The **noise margins** are
+$$NM_H = V_{OH,\min} - V_{IH,\min}, \qquad NM_L = V_{IL,\max} - V_{OL,\max}.$$
+Positive margins mean the link works for worst-case parts, and larger margins tolerate more noise. These thresholds come from the datasheets of the specific parts; treat values in this lesson as illustrative. Voltage compatibility is only one part: the driver must also supply the receiver's input current, and the two grounds must be common.
+
+### Checking a data link
+
+A serial link at a given **baud rate** carries that many bits per second, and an asynchronous 8N1 format spends 10 bits (start, 8 data, stop) on each byte. So the byte capacity is baud/10 bytes per second. **Utilization** is the offered load divided by that capacity. Designers aim well below 100 percent to leave room for retries and growth, and the target is a requirement, not a habit.
+
+### Checking a power budget
+
+A **power budget** (or current budget) lists each load's worst-case current on a rail and compares the sum with the source's rating. The difference is the **margin**, often expressed as a percentage of the rating. A design with 5 percent margin is fragile; margins are chosen by risk and recorded in the requirements. For a battery, the average current and the peak both matter: a peak that sags the battery voltage may reset the controller.
+
+@example
+title: Logic-level compatibility
+problem: A driver guarantees $V_{OH,\min} = 2.7\ \text{V}$ and $V_{OL,\max} = 0.5\ \text{V}$. A receiver requires $V_{IH,\min} = 2.0\ \text{V}$ and $V_{IL,\max} = 0.8\ \text{V}$. Find both noise margins and say whether the link is compatible.
+step: High-level margin: $NM_H = V_{OH,\min} - V_{IH,\min} = 2.7 - 2.0 = 0.7\ \text{V}$.
+step: Low-level margin: $NM_L = V_{IL,\max} - V_{OL,\max} = 0.8 - 0.5 = 0.3\ \text{V}$.
+step: Both are positive, so the link works for worst-case parts, assuming a common ground and that the driver can supply the receiver's input current.
+step: The low-level margin is smaller, so noise coupled onto a low signal is the more likely failure; mention this in the interface record.
+answer: $NM_H = 0.7\ \text{V}$ and $NM_L = 0.3\ \text{V}$, so the link is compatible with a thinner low-level margin.
+
+@example
+title: Loading of a serial link
+problem: A serial link runs at 19,200 baud in 8N1 format. A node sends a 30-byte message 4 times per second. Find the byte capacity and the utilization.
+step: Each byte takes 10 bits, so the capacity is $19200/10 = 1920\ \text{bytes/s}$.
+step: The offered load is $30 \times 4 = 120\ \text{bytes/s}$.
+step: Utilization is $120/1920 = 0.0625$, or $6.25$ percent.
+step: This leaves plenty of room. If the requirement allowed a maximum of 50 percent utilization, the message length or rate could grow by a factor of about 8 before a change was needed.
+answer: Capacity 1920 bytes/s; utilization 6.25 percent.
+
+@mistakes
+- Defining interfaces only informally in conversation: when two teams each remember different pinouts or byte orders, integration fails.
+- Checking only logic thresholds: the driver's current capability, common ground, timing and connector pinout are interface properties as well.
+- Computing baud as bytes per second: with 8N1 framing each byte costs 10 bits, so capacity is baud divided by 10, not by 8.
+- Leaving a block with no allocated function or an interface with no owner: each unowned item fails at integration.
+
+@practice num
+prompt: A serial link runs at 57,600 baud in 8N1 format (1 start bit, 8 data bits, 1 stop bit). What is its capacity in bytes per second?
+answer: 5760
+unit: bytes/s
+tol: 1
+check: 57600 / 10
+hint: Count the bits sent for each data byte.
+solution: Each byte takes 10 bits, so the capacity is $57{,}600/10 = 5760\ \text{bytes/s}$. Dividing by 8 would ignore the start and stop bits.
+
+@practice num
+prompt: A driver guarantees $V_{OH,\min} = 3.0\ \text{V}$ and a receiver requires $V_{IH,\min} = 2.1\ \text{V}$. What is the high-level noise margin $NM_H$ in volts, to one decimal place?
+answer: 0.9
+unit: V
+tol: 0.05
+check: 3.0 - 2.1
+hint: $NM_H$ compares the weakest high output the driver guarantees with the weakest high input the receiver accepts.
+solution: $NM_H = V_{OH,\min} - V_{IH,\min} = 3.0 - 2.1 = 0.9\ \text{V}$. This is a margin of worst-case values, so typical parts do better.
+
+@practice mc
+prompt: A block labeled "condition the sensor signal" appears in a design review with no part numbers, only a description of what it does. Which view of the architecture is this?
+choice: The physical architecture, because it describes blocks.
+choice*: The functional architecture, because it states a function without allocating it to hardware.
+choice: The interface control document, because it describes a signal.
+choice: The verification matrix, because it describes a requirement.
+hint: Ask whether the box names a part or only a job.
+solution: A function stated without a part belongs to the functional architecture. The physical architecture is what results when functions are allocated to blocks such as an amplifier circuit or a microcontroller input stage.
+
+@practice num
+prompt: A serial link at 9600 baud in 8N1 format carries 16-byte frames at a rate of 20 frames per second. What is the link utilization as a percent, to one decimal place?
+answer: 33.3
+unit: %
+tol: 0.1
+check: 100 * (16 * 20) / (9600 / 10)
+hint: Capacity in bytes per second is baud divided by 10. Compare the offered load in bytes per second with it.
+solution: Capacity is $9600/10 = 960\ \text{bytes/s}$; the offered load is $16 \times 20 = 320\ \text{bytes/s}$. Utilization is $320/960 = 0.333$, or 33.3 percent.
+
+@practice self
+prompt: A battery-powered classroom monitor measures temperature and light level, shows them on a small display and sends a warning to a base unit if the temperature leaves a set range. Write (a) a functional architecture as a list of functions, (b) a physical architecture with allocation as a block list and links in the format used in this lesson, and (c) an interface control entry for the link that carries the warning, including electrical, data, timing and ownership fields. Then explain which interface you would check first for risk and why.
+hint: Start with verbs for the functional list, then give each function to a block.
+hint: An ICD entry should state enough that a second team could build the other end without asking you.
+solution: (a) Functions: measure temperature; measure light; display readings; decide when a limit is crossed; send a warning; supply power. (b) Blocks: battery (4.5 V from three cells); regulator (3.3 V rail); temperature sensor; light sensor; controller; display; radio module. Links: sensor -> controller (analog, 0 V to 3.3 V); controller -> display (serial, 3.3 V logic); controller -> radio module (serial, 3.3 V logic); radio module -> base unit (radio link). Allocation: measure functions to the sensors; decide to the controller; display to the display; send warning to the radio module; power to battery and regulator. (c) ICD entry, link controller -> radio module: signal TX_WARN; direction controller to radio; electrical: 3.3 V logic, high at least 2.7 V, low at most 0.4 V (illustrative; use datasheet values), shared ground; data: serial, 9600 baud 8N1, a message of a start byte, a type byte, a one-byte temperature code and a checksum byte; timing: message sent within 1 s of the limit being crossed; connector: pin names and numbers; owner: controller designer; version and change process. Highest risk: the radio link to the base unit, which depends on range and the environment, so it should be tested first; the controller-radio link is simple but its logic thresholds and ground must be confirmed from datasheets. Other orders are defensible if justified by risk.
+rubric: Separates functions from blocks and allocates each function to a block.
+rubric: Lists blocks and links including power, with every block connected and no orphan function.
+rubric: Gives an ICD entry with signal, direction, electrical, data, timing and ownership information.
+rubric: Names a highest-risk interface with a reason.
+
+@quiz num
+prompt: A 3.3 V regulator is rated for a maximum output of 250 mA. Its loads draw at most 80 mA, 45 mA, 60 mA and 30 mA. What is the margin as a percent of the rating, to the nearest percent?
+answer: 14
+unit: %
+tol: 1
+check: 100 * (250 - (80 + 45 + 60 + 30)) / 250
+hint: Add the worst-case load currents, then find how far the total is below the rating.
+solution: The total load is $80 + 45 + 60 + 30 = 215\ \text{mA}$, so the margin is $250 - 215 = 35\ \text{mA}$, which is $35/250 = 14$ percent of the rating.
+
+@quiz mc
+prompt: Two teams build the halves of a system. When the boards are connected, the data fields arrive in the wrong order and the ground and power pins are swapped. Which artifact most directly failed to prevent this?
+choice: The project schedule.
+choice*: A controlled interface control document that both teams built to.
+choice: The budget.
+choice: The final presentation.
+hint: Which document states pinouts and data formats that both sides must follow?
+solution: Pin assignments and data format are exactly what an interface control document defines and controls. A schedule, budget or presentation does not fix them.
+
+@quiz ms
+prompt: Which items belong in the definition of an interface between a controller board and a sensor board? Select all that apply.
+choice*: The connector pinout, including power and ground.
+choice*: The voltage levels and current limits of each signal.
+choice*: The data format, rate and timing of any serial messages.
+choice*: The owner who may approve changes to the interface.
+choice: The names of the students who built each board.
+hint: Think about what a second team needs to build the other end of the interface.
+solution: Pinout, electrical levels and currents, data format and timing, and the change owner are what a second team needs. Who built a board is not part of the interface; it belongs in project records.

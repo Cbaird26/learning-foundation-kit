@@ -1,0 +1,264 @@
+@lesson
+title: The z-transform and system functions
+summary: Convert a difference equation into a system function H(z), find its poles and zeros, use the poles to judge stability and to read off the impulse response, and compute these in plain Python.
+objective: Define the z-transform of a sequence and use the delay property to turn a difference equation into H(z) = B(z)/A(z).
+objective: Find the poles and zeros of a system function and state the stability condition for a causal system.
+objective: Invert a system function with distinct poles by partial fractions to get the impulse response.
+objective: Evaluate H(z) and find roots of a second-order polynomial in plain Python, including complex roots.
+reading: dspguide.com, the chapter on the z-transform (and, for the recursive filters it describes, the chapters on recursive filters); look up poles and zeros by name.
+
+@article
+A hum-removal filter is specified by one line of code, the difference equation. Engineers rarely stop there: they want to know, at a glance, whether the filter is stable, where it rings and what it does to each frequency. The **z-transform** turns a difference equation into algebra and reveals all of this in a handful of numbers, the poles and zeros.
+
+### The z-transform
+
+The (two-sided) **z-transform** of a sequence $x[n]$ is
+$$X(z) = \sum_{n=-\infty}^{\infty} x[n]\,z^{-n},$$
+where $z$ is a complex variable. The series converges only for some values of $z$, the **region of convergence** (ROC). For a causal sequence, one that is zero for $n < 0$, the ROC is the outside of some circle, $|z| > r$. For $x[n] = p^n u[n]$ the sum is geometric:
+$$X(z) = \sum_{n=0}^{\infty} (p z^{-1})^n = \frac{1}{1 - p z^{-1}}, \qquad |z| > |p|.$$
+Three properties do most of the work: **linearity**; the **delay property**, which says a delay by $k$ samples multiplies the transform by $z^{-k}$; and the **convolution property**, which says $y = x * h$ becomes $Y(z) = H(z)X(z)$. You prove the last one in the quiz.
+
+### From a difference equation to H(z)
+
+Take the transform of $y[n] = \sum_{k=0}^{M} b_k x[n-k] - \sum_{k=1}^{N} a_k y[n-k]$ with zero initial conditions, apply the delay property, and collect terms (with $a_0 = 1$):
+$$H(z) = \frac{Y(z)}{X(z)} = \frac{b_0 + b_1 z^{-1} + \cdots + b_M z^{-M}}{1 + a_1 z^{-1} + \cdots + a_N z^{-N}}.$$
+This **system function** is the transform of the impulse response. For example, $y[n] - 0.7\,y[n-1] = x[n] + x[n-1]$ gives $H(z) = \dfrac{1 + z^{-1}}{1 - 0.7 z^{-1}}$, which equals $\dfrac{z + 1}{z - 0.7}$ after multiplying top and bottom by $z$.
+
+### Poles and zeros
+
+Multiply the numerator and denominator by the highest power of $z$ to write $H(z)$ as a ratio of polynomials in $z$. The roots of the numerator are the **zeros** (where $H = 0$) and the roots of the denominator are the **poles** (where $|H| \to \infty$). Powers of $z$ that cancel leave extra zeros or poles at $z = 0$. The example above has a zero at $z = -1$ and a pole at $z = 0.7$.
+
+**Stability.** A causal LTI system is BIBO stable exactly when **all its poles lie strictly inside the unit circle**, $|p_i| < 1$. The reason is visible in the impulse response below: each pole $p$ contributes a term that behaves like $p^n$, which decays only if $|p| < 1$. Zeros do not affect stability. A pole on the unit circle gives a term that does not decay (the accumulator has a pole at $z = 1$).
+
+**Pole location and behavior.** A real pole $p$ gives a term $p^n$: smooth decay for $0 < p < 1$, and alternating signs for $-1 < p < 0$. A complex-conjugate pair $p = re^{\pm j\theta}$ gives a damped oscillation $r^n\cos(\theta n + \phi)$ at $\theta$ radians per sample: poles close to the unit circle ring for a long time, and the angle sets the frequency.
+
+### Impulse response by partial fractions
+
+If $H(z) = \dfrac{1}{(1 - p_1 z^{-1})(1 - p_2 z^{-1})}$ with $p_1 \ne p_2$, split it into $\dfrac{A_1}{1 - p_1 z^{-1}} + \dfrac{A_2}{1 - p_2 z^{-1}}$, with $A_1 = \dfrac{1}{1 - p_2/p_1}$ and $A_2 = \dfrac{1}{1 - p_1/p_2}$. Each term inverts to $A_i\,p_i^n\,u[n]$ for a causal system, so $h[n] = A_1 p_1^n + A_2 p_2^n$ for $n \ge 0$. This is the same $h[n]$ you would get by running the difference equation on $\delta[n]$.
+
+### Roots of a quadratic in Python
+
+A second-order section (a **biquad**) has $z^2 + a_1 z + a_2$ as its denominator polynomial, and its roots may be complex. The `cmath` module is not available in this site's Python, and raising a complex number to a non-integer power is unreliable there, so we take the complex square root from its magnitude and angle:
+
+```python
+import math
+
+
+def csqrt(z):
+    """Principal square root of a complex number (no cmath, no z ** 0.5)."""
+    m = math.sqrt(abs(z))
+    t = math.atan2(z.imag, z.real) / 2
+    return complex(m * math.cos(t), m * math.sin(t))
+
+
+def quad_roots(a, b, c):
+    """Roots of a z^2 + b z + c = 0 as (r1, r2), with the + sign first."""
+    d = csqrt(complex(b * b - 4 * a * c, 0))
+    return (-b + d) / (2 * a), (-b - d) / (2 * a)
+
+
+for r in quad_roots(1, -1.4, 0.85):
+    print(round(r.real, 3), round(r.imag, 3))
+```
+
+This prints `0.7 0.6` and `0.7 -0.6`: the polynomial $z^2 - 1.4z + 0.85$ has the conjugate pair $0.7 \pm 0.6j$, of magnitude $\sqrt{0.85} \approx 0.922 < 1$, so a causal filter with that denominator is stable. In practice you would call `numpy.roots` or `scipy.signal.tf2zpk`, or use a polynomial root finder in MATLAB or Octave; the code above shows what they compute.
+
+**Assumptions.** Everything in this lesson assumes a linear, time-invariant, causal system at rest. Without causality the ROC changes and the stability rule changes with it.
+
+@example
+title: Poles and zeros of a difference equation
+problem: A filter is defined by $y[n] - y[n-1] + 0.5\,y[n-2] = x[n] + 2x[n-1] + x[n-2]$ with zero initial conditions. Find $H(z)$, its poles and zeros, and decide whether the causal system is stable.
+step: Transform each term with the delay property: $Y(z)\,(1 - z^{-1} + 0.5z^{-2}) = X(z)\,(1 + 2z^{-1} + z^{-2})$, so $H(z) = \dfrac{1 + 2z^{-1} + z^{-2}}{1 - z^{-1} + 0.5z^{-2}}$.
+step: Multiply the top and bottom by $z^2$: $H(z) = \dfrac{z^2 + 2z + 1}{z^2 - z + 0.5}$.
+step: Zeros: $z^2 + 2z + 1 = (z + 1)^2$, so there is a double zero at $z = -1$.
+step: Poles: $z^2 - z + 0.5 = 0$ gives $z = \dfrac{1 \pm \sqrt{1 - 2}}{2} = 0.5 \pm 0.5j$.
+step: Magnitude of each pole: $\sqrt{0.5^2 + 0.5^2} = \sqrt{0.5} \approx 0.707 < 1$, so both poles are inside the unit circle and the causal system is stable.
+answer: $H(z) = \dfrac{(z+1)^2}{z^2 - z + 0.5}$; double zero at $-1$, poles at $0.5 \pm 0.5j$ (magnitude 0.707); the system is stable.
+
+@example
+title: Impulse response by partial fractions
+problem: Find the causal impulse response of $H(z) = \dfrac{1}{(1 - 0.5z^{-1})(1 - 0.25z^{-1})}$ and check its first two samples against the difference equation.
+step: The poles are $p_1 = 0.5$ and $p_2 = 0.25$, distinct, so $h[n] = A_1(0.5)^n + A_2(0.25)^n$.
+step: $A_1 = \dfrac{1}{1 - 0.25/0.5} = 2$ and $A_2 = \dfrac{1}{1 - 0.5/0.25} = -1$.
+step: Therefore $h[n] = 2(0.5)^n - (0.25)^n$ for $n \ge 0$: $h[0] = 1$, $h[1] = 1 - 0.25 = 0.75$, $h[2] = 0.5 - 0.0625 = 0.4375$.
+step: Check with the difference equation. Multiplying out the denominator, $(1 - 0.5z^{-1})(1 - 0.25z^{-1}) = 1 - 0.75z^{-1} + 0.125z^{-2}$, so $h[n] = \delta[n] + 0.75\,h[n-1] - 0.125\,h[n-2]$. Then $h[0] = 1$, $h[1] = 0.75$ and $h[2] = 0.5625 - 0.125 = 0.4375$, matching.
+answer: $h[n] = 2(0.5)^n - (0.25)^n$ for $n \ge 0$ (and 0 for $n < 0$), starting $1, 0.75, 0.4375$.
+
+@mistakes
+- Reading poles and zeros off the powers of $z^{-1}$: $1 - 0.8z^{-1}$ has its pole at $z = 0.8$ (from $z - 0.8 = 0$), not at $z = 1/0.8$ or $z = -0.8$.
+- Using the numerator to judge stability: only the poles decide it; a zero outside the unit circle does not make a causal system unstable.
+- Treating a pole exactly on the unit circle as stable: it gives a term that never decays, so the impulse response is not absolutely summable.
+- Forgetting the sign in the denominator: $y[n] = x[n] - 0.9\,y[n-1]$ gives $A(z) = 1 + 0.9z^{-1}$ and a pole at $z = -0.9$.
+
+@practice num
+prompt: The causal system $y[n] - 0.6\,y[n-1] + 0.25\,y[n-2] = x[n]$ has a complex-conjugate pair of poles. Find the magnitude of each pole, to three decimal places.
+answer: 0.5
+tol: 0.001
+check: abs(np.roots([1, -0.6, 0.25])[0])
+hint: The denominator in $z$ is $z^2 - 0.6z + 0.25$. For a conjugate pair, the product of the two roots is $p\bar p = |p|^2$.
+hint: The product of the roots of $z^2 + a_1 z + a_2$ is $a_2$.
+solution: The poles are the roots of $z^2 - 0.6z + 0.25 = 0$. The discriminant $0.36 - 1 < 0$, so the roots are $0.3 \pm 0.4j$, and $|p|^2 = 0.25$ gives $|p| = 0.5$. Both poles are inside the unit circle, so the system is stable.
+
+@practice num
+prompt: A causal system has the difference equation $y[n] = 0.5\,x[n] + 0.5\,x[n-1] + 0.2\,y[n-1]$. Find its gain at DC, that is $H(z)$ evaluated at $z = 1$. Give the value to three decimal places.
+answer: 1.25
+tol: 0.001
+check: (0.5 + 0.5) / (1 - 0.2)
+hint: The system function is $H(z) = \dfrac{0.5 + 0.5z^{-1}}{1 - 0.2z^{-1}}$; set $z = 1$.
+solution: Moving the feedback term across, $y[n] - 0.2y[n-1] = 0.5x[n] + 0.5x[n-1]$, so $H(z) = \dfrac{0.5 + 0.5z^{-1}}{1 - 0.2z^{-1}}$. At $z = 1$ this is $\dfrac{1}{0.8} = 1.25$. A constant input is multiplied by 1.25 in steady state.
+
+@practice mc
+prompt: Which set of poles belongs to a causal LTI system that is BIBO stable?
+choice*: $z = -0.5$ and $z = 0.9e^{\pm j\pi/4}$
+choice: $z = 0.5$ and $z = 1.05$
+choice: $z = \pm j$ (that is, $e^{\pm j\pi/2}$)
+choice: $z = -1$ and $z = 0.3$
+hint: A causal system is stable when every pole has magnitude strictly less than 1.
+solution: The magnitudes of the poles $-0.5$ and $0.9e^{\pm j\pi/4}$ are 0.5 and 0.9, both below 1. The other sets contain a pole outside the circle (1.05) or poles on it (magnitude exactly 1 for $\pm j$ and for $-1$); poles on the circle give terms that never decay.
+
+@practice code
+prompt: Write `eval_H(b, a, z)` that returns the value of $H(z) = \dfrac{\sum_k b[k]\,z^{-k}}{\sum_k a[k]\,z^{-k}}$ as a complex number, for the coefficient lists `b` and `a` (coefficients of $z^0, z^{-1}, z^{-2}, \ldots$ in that order) and a complex or real `z`. For example, `eval_H([1, 1], [1, -0.5], 1)` returns `4.0`. Use integer powers of `z` only.
+starter:
+```python
+def eval_H(b, a, z):
+    pass
+```
+tests:
+```python
+assert abs(eval_H([1, 1], [1, -0.5], 1) - 4.0) < 1e-9
+assert abs(eval_H([1, 2, 1], [1, -1, 0.5], 1j) - (-1.6 - 0.8j)) < 1e-9
+assert abs(eval_H([2, -1], [1, 0.3, 0.4], -1) - 2.727272727272727) < 1e-9
+assert abs(eval_H([1, 0, -1], [1, 0, 0.81], 1j) - 10.526315789473685) < 1e-9
+assert abs(eval_H([3], [1], 0.5 + 0.5j) - 3) < 1e-9
+```
+model:
+```python
+def eval_H(b, a, z):
+    """H(z) for b, a given as coefficients of z^0, z^-1, z^-2, ..."""
+    num = sum(c * z ** (-k) for k, c in enumerate(b))
+    den = sum(c * z ** (-k) for k, c in enumerate(a))
+    return num / den
+```
+hint: Evaluate the numerator and the denominator as sums of `coefficient * z ** (-k)`.
+hint: `enumerate(b)` gives each power `k` with its coefficient; divide the two sums at the end.
+solution: Each polynomial is a sum of terms $c_k z^{-k}$. Using `z ** (-k)` with an integer `k` is safe for complex `z`. The tests include a complex `z`, a negative real `z` (where a sign slip on the powers would show) and a numerator of length 1.
+
+@practice code
+prompt: A causal second-order system has two distinct poles `p1` and `p2` (complex numbers; either both real or a conjugate pair, so that $p_1 + p_2$ and $p_1 p_2$ are real) and system function $H(z) = \dfrac{1}{(1 - p_1 z^{-1})(1 - p_2 z^{-1})}$. Write `impulse_two_pole(p1, p2, n_samples)` that returns the first `n_samples` values of $h[n]$ (for $n = 0, 1, \ldots$) as a list of real floats, using the closed form $h[n] = \dfrac{p_1^{\,n+1} - p_2^{\,n+1}}{p_1 - p_2}$ and taking the real part of each value. For example, `impulse_two_pole(0.5, -0.25, 3)` returns about `[1.0, 0.25, 0.1875]`.
+starter:
+```python
+def impulse_two_pole(p1, p2, n_samples):
+    pass
+```
+tests:
+```python
+def run_diffeq(p1, p2, n_samples):
+    s, prod = complex(p1 + p2).real, complex(p1 * p2).real
+    h = []
+    for n in range(n_samples):
+        v = 1.0 if n == 0 else 0.0
+        if n >= 1:
+            v += s * h[n - 1]
+        if n >= 2:
+            v -= prod * h[n - 2]
+        h.append(v)
+    return h
+
+
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-9 for p, q in zip(u, v))
+
+
+assert close(impulse_two_pole(0.5, -0.25, 3), [1.0, 0.25, 0.1875])
+assert close(impulse_two_pole(0.5, -0.25, 6), run_diffeq(0.5, -0.25, 6))
+p = complex(0.6, 0.5)
+got = impulse_two_pole(p, p.conjugate(), 8)
+assert all(isinstance(v, float) for v in got)
+assert close(got, run_diffeq(p, p.conjugate(), 8))
+assert abs(got[1] - 1.2) < 1e-9
+assert impulse_two_pole(0.9, 0.3, 0) == []
+```
+model:
+```python
+def impulse_two_pole(p1, p2, n_samples):
+    """Impulse response of 1 / ((1 - p1/z)(1 - p2/z)), distinct poles."""
+    return [complex((p1 ** (n + 1) - p2 ** (n + 1)) / (p1 - p2)).real
+            for n in range(n_samples)]
+```
+hint: The closed form is given in the prompt; for each `n` compute the complex quotient, then take `.real`.
+hint: Wrap each quotient in `complex(...)` before taking `.real`, so that real poles such as `0.5` work as well as complex ones.
+solution: The formula follows from partial fractions: $A_1 p_1^n + A_2 p_2^n$ with $A_1 = p_1/(p_1 - p_2)$ and $A_2 = -p_2/(p_1 - p_2)$. For a conjugate pair the imaginary parts cancel, so the real part is the answer; the test compares with the recursion $h[n] = \delta[n] + (p_1 + p_2)h[n-1] - p_1 p_2 h[n-2]$, which needs no complex numbers. Wrapping the quotient in `complex(...)` first makes `.real` safe for real as well as complex poles.
+
+@quiz code
+prompt: A causal biquad has denominator $A(z) = 1 + a_1 z^{-1} + a_2 z^{-2}$. Write `is_stable_biquad(a1, a2)` that returns `True` when both poles are strictly inside the unit circle (magnitude below 1), and `False` otherwise. Find the poles as the roots of $z^2 + a_1 z + a_2$. The helper `quad_roots` below is supplied in the starter. For example, `is_stable_biquad(-1.2, 0.5)` returns `True`.
+starter:
+```python
+import math
+
+
+def csqrt(z):
+    m = math.sqrt(abs(z))
+    t = math.atan2(z.imag, z.real) / 2
+    return complex(m * math.cos(t), m * math.sin(t))
+
+
+def quad_roots(a, b, c):
+    d = csqrt(complex(b * b - 4 * a * c, 0))
+    return (-b + d) / (2 * a), (-b - d) / (2 * a)
+
+
+def is_stable_biquad(a1, a2):
+    pass
+```
+tests:
+```python
+assert is_stable_biquad(-1.2, 0.5) is True
+assert is_stable_biquad(-1.9, 0.95) is True
+assert is_stable_biquad(0, -1) is False
+assert is_stable_biquad(-2.1, 1.1) is False
+assert is_stable_biquad(0.5, -0.9) is False
+assert is_stable_biquad(0, 0) is True
+```
+model:
+```python
+import math
+
+
+def csqrt(z):
+    m = math.sqrt(abs(z))
+    t = math.atan2(z.imag, z.real) / 2
+    return complex(m * math.cos(t), m * math.sin(t))
+
+
+def quad_roots(a, b, c):
+    d = csqrt(complex(b * b - 4 * a * c, 0))
+    return (-b + d) / (2 * a), (-b - d) / (2 * a)
+
+
+def is_stable_biquad(a1, a2):
+    """True if both roots of z^2 + a1 z + a2 are strictly inside |z| = 1."""
+    return all(abs(r) < 1 - 1e-12 for r in quad_roots(1, a1, a2))
+```
+hint: Get both roots from `quad_roots(1, a1, a2)` and test the magnitude of each.
+hint: Use `all(abs(r) < 1 for r in roots)`; a pole exactly on the circle must count as unstable.
+solution: Stability needs every pole inside the circle, so the function checks both roots. The test $(0, -1)$ has poles at $\pm 1$ (on the circle), $(-2.1, 1.1)$ has poles at 1.1 and 1.0, and $(0.5, -0.9)$ has $|a_2| < 1$ but a pole at about $-1.23$: checking only the product of the poles, $|a_2| < 1$, is not enough.
+
+@quiz ms
+prompt: Which statements are true for a causal LTI system whose system function $H(z)$ is a ratio of polynomials in $z$? Select all that apply.
+choice*: It is BIBO stable exactly when every pole has magnitude strictly less than 1.
+choice*: An FIR filter, with no feedback terms, has all of its poles at $z = 0$.
+choice*: A real pole at $z = -0.9$ contributes a term $(-0.9)^n$, which alternates in sign and decays.
+choice: A zero outside the unit circle makes the system unstable.
+choice: A real pole at $z = -0.9$ gives a smooth, monotonic decay of the impulse response.
+hint: Poles decide stability and the shape of the natural response; zeros shape the response but not its decay.
+solution: Stability depends only on pole magnitudes. For an FIR filter $H(z) = b_0 + b_1 z^{-1} + \cdots + b_M z^{-M}$, which is $z^{-M}$ times a polynomial in $z$, so it has $M$ poles at the origin. A pole at $-0.9$ gives $(-0.9)^n$, which changes sign each sample, so it is not monotonic. A zero location, inside or outside the circle, has no effect on stability.
+
+@quiz self
+prompt: Prove the convolution property of the z-transform: if $y[n] = \sum_k h[k]\,x[n-k]$, then $Y(z) = H(z)X(z)$ wherever all three transforms converge. State the delay property you use on the way, and then explain in one sentence why this lets you read the impulse response from a difference equation.
+hint: Write $Y(z) = \sum_n y[n]z^{-n}$, substitute the convolution sum, and swap the order of the two sums.
+hint: Substitute $m = n - k$ in the inner sum and split $z^{-n} = z^{-k}z^{-m}$.
+solution: $Y(z) = \sum_n \sum_k h[k]\,x[n-k]\,z^{-n}$. Swap the sums (allowed where they converge absolutely): $Y(z) = \sum_k h[k] \sum_n x[n-k]\,z^{-n}$. With $m = n - k$, $z^{-n} = z^{-k}z^{-m}$, so the inner sum is $z^{-k}\sum_m x[m]z^{-m} = z^{-k}X(z)$, which is also the delay property: a delay by $k$ multiplies the transform by $z^{-k}$. Hence $Y(z) = \sum_k h[k]z^{-k}\,X(z) = H(z)X(z)$. $\blacksquare$ Because the transform of a difference equation uses only linearity and the delay property, it gives $Y(z) = B(z)X(z)/A(z)$, so the ratio $B(z)/A(z)$ is $H(z)$, the transform of $h[n]$.
+rubric: Substitutes the convolution sum into the definition of $Y(z)$ and swaps the order of summation.
+rubric: Changes the summation variable to $m = n - k$ and factors $z^{-n} = z^{-k}z^{-m}$.
+rubric: Identifies the inner sum as $z^{-k}X(z)$ (the delay property) and the outer sum as $H(z)$.
+rubric: Explains that transforming the difference equation gives $H(z) = B(z)/A(z)$ as the ratio of output and input transforms.
