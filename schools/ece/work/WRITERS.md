@@ -65,3 +65,8 @@ Log:
 - C27 done: 12 lessons, 96 items, 0 errors (no code items; standards named only in general terms; FMEA practice described as varying between organizations); reviewer started
 - C22 done: 12 lessons, 96 items, 0 errors (8 code items; typical instrument values and Steinhart–Hart coefficients labeled); reviewer started
 - C26 done: 12 lessons, 97 items, 0 errors (8 code items; codes of ethics paraphrased; licensure and IP as general information); reviewer started
+- Review: C27 6 fixes (two FE-exam claims beyond the brief's facts, a battery-versus-regulator mismatch, a guard-band range, a cost-performance statement, a margin percentage); then I added that only the sealed probe goes in the water bath in the exam's verification test
+- P1 done: 12 lessons, 96 items, 0 errors (code items in 11 lessons; exam facts within the brief; no handbook locations); reviewer started
+- Reviews: C22 13 fixes (nine multiple-select solutions that named choices by position, a meter-resolution item, a thermistor temperature, a rounding, a sampling-rate suggestion that would alias the interference to DC, a sensitivity claim, a scalding warning); C26 3 fixes (its log line says 4; the count is 3: a discounting hint, a choice that echoed IEEE wording, and project savings that now use 100/3 kW to match the stated check values)
+- Writers often wrote "the first three are correct" in multiple-select solutions, which the shuffled choices make wrong: I rewrote the six that remained in reviewed courses (C19 three, C20, C23, C27) to name the statements by content, and the reviewers of P3, P4 and C28 are told to look for them
+- P3 done (96 items; EMF and EMC without exposure numbers); P4 done (96 items); reviewers started for both

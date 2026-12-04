@@ -1,0 +1,277 @@
+@lesson
+title: IIR filter design with the bilinear transform
+summary: Design a digital Butterworth filter from an analog prototype with the bilinear transform and frequency prewarping, choose its order from a specification, and compute its coefficients in plain Python.
+objective: State the Butterworth magnitude response and locate the poles of its analog prototype.
+objective: Apply the bilinear transform and explain frequency warping, the stability guarantee and prewarping.
+objective: Compute the order of a digital Butterworth low-pass filter from passband and stopband specifications.
+objective: Compute the coefficients and poles of a digital Butterworth filter in plain Python and verify the response.
+reading: dspguide.com, the chapters on recursive filters and on the Chebyshev filter family (look up the topic of recursive filter design from analog prototypes by name; the bilinear transform is also covered in the chapter on the z-transform).
+
+@article
+A 4th-order IIR low-pass filter can match what takes 50 or more FIR taps: it feeds back its own output, so a few multiplications per sample give a steep roll-off. The trade is that its phase is not linear and that it can be unstable if designed carelessly. Engineers design IIR filters by borrowing a proven analog design and converting it to digital with the **bilinear transform**, which is also how the common tools `scipy.signal.butter` and MATLAB's `butter` work.
+
+### The Butterworth prototype
+
+An analog **Butterworth** low-pass filter of order $N$ and cutoff $\Omega_c$ (rad/s) has the magnitude response
+$$|H_a(j\Omega)|^2 = \frac{1}{1 + (\Omega/\Omega_c)^{2N}}.$$
+It is **maximally flat** at $\Omega = 0$ (no ripple), equals $1/\sqrt2$ ($-3.01\ \text{dB}$) at $\Omega_c$, and falls at $20N$ dB per decade far above. The transfer function that has this magnitude and is stable has its $N$ poles on the left half of a circle of radius $\Omega_c$:
+$$s_k = \Omega_c\,e^{\,j\pi(2k + N - 1)/(2N)}, \qquad k = 1, \ldots, N,$$
+and $H_a(s) = \Omega_c^{N}\big/\prod_{k=1}^{N}(s - s_k)$, which has gain 1 at $s = 0$. For $N = 2$ the poles are at angles $135^\circ$ and $225^\circ$.
+
+### The bilinear transform
+
+Substitute
+$$s = 2F_s\,\frac{1 - z^{-1}}{1 + z^{-1}} \quad\Longleftrightarrow\quad z = \frac{1 + s/(2F_s)}{1 - s/(2F_s)}$$
+into $H_a(s)$ to get $H(z)$, where $F_s$ is the sampling rate in hertz. Three properties make it the standard method:
+
+- **Stability is preserved.** A pole with $\operatorname{Re}(s) < 0$ maps to $|z| < 1$. The imaginary axis maps onto the unit circle, so a stable analog filter gives a stable digital one (you show this in the quiz).
+- **The frequency axis is warped.** On the unit circle $z = e^{j\omega}$, the substitution gives $\Omega = 2F_s\tan(\omega/2)$, a nonlinear map from the whole digital band $0 \le \omega < \pi$ onto the entire analog axis $0 \le \Omega < \infty$. There is no aliasing, but a frequency $\omega$ in the digital filter corresponds to the analog frequency $2F_s\tan(\omega/2)$ rather than $\omega F_s$. With $F_s = 8\ \text{kHz}$, the digital 3 kHz is the analog frequency $(F_s/\pi)\tan(3\pi/8) \approx 6148\ \text{Hz}$.
+- **All zeros at infinity land at $z = -1$.** A Butterworth low-pass has $N$ zeros at $s = \infty$, so the digital filter has $N$ zeros at $z = -1$ (that is, at $\omega = \pi$).
+
+**Prewarping** compensates for the warping at a critical frequency. To put the $-3\ \text{dB}$ point exactly at the digital cutoff $\omega_c = 2\pi f_c/F_s$, design the analog prototype with
+$$\Omega_c = 2F_s\tan(\omega_c/2) = 2F_s\tan(\pi f_c/F_s).$$
+Then $s_k$ maps to $z_k = \dfrac{1 + s_k/(2F_s)}{1 - s_k/(2F_s)}$. With $K = \tan(\omega_c/2)$ one has $\Omega_c/(2F_s) = K$.
+
+### A second-order section in closed form
+
+For $N = 2$ the substitution gives, with $K = \tan(\omega_c/2)$ and $D = 1 + \sqrt2\,K + K^2$,
+$$H(z) = \frac{K^2}{D}\cdot\frac{1 + 2z^{-1} + z^{-2}}{1 + \dfrac{2(K^2 - 1)}{D}z^{-1} + \dfrac{1 - \sqrt2\,K + K^2}{D}z^{-2}}.$$
+The DC gain ($z = 1$) is $1$, the gain at $\omega_c$ is $1/\sqrt2$, and the gain at $\omega = \pi$ is 0.
+
+### Choosing the order
+
+Given the digital passband edge $\omega_p$ (attenuation at most $A_p$ dB) and stopband edge $\omega_s$ (attenuation at least $A_s$ dB), prewarp both: $\Omega_p = \tan(\omega_p/2)$ and $\Omega_s = \tan(\omega_s/2)$ (a common factor $2F_s$ cancels in the ratio). The Butterworth response meets both when
+$$N \ge \frac{\log_{10}\!\big[(10^{A_s/10} - 1)/(10^{A_p/10} - 1)\big]}{2\log_{10}(\Omega_s/\Omega_p)},$$
+and one takes the next integer. Other prototypes (Chebyshev types I and II, elliptic) trade ripple for a steeper roll-off at a given order, and use the same bilinear step. Higher orders are built as cascades of second-order sections (week 10) because high-order direct forms are sensitive to coefficient errors.
+
+### Prototype poles in Python
+
+```python
+import math
+
+
+def butter_poles(order, wc):
+    """Left-half-plane poles of the analog Butterworth low-pass, cutoff wc."""
+    poles = []
+    for k in range(1, order + 1):
+        ang = math.pi * (2 * k + order - 1) / (2 * order)
+        poles.append(wc * complex(math.cos(ang), math.sin(ang)))
+    return poles
+
+
+for p in butter_poles(3, 1.0):
+    print(round(p.real, 3), round(p.imag, 3))
+```
+
+This prints `-0.5 0.866`, `-1.0 0.0` and `-0.5 -0.866`: a pole pair at $\pm 120^\circ$ from the positive real axis and one on the negative real axis. In practice you would call `scipy.signal.butter(N, fc, fs=Fs)` and compare its coefficients with your own. **Assumptions:** the design assumes an LTI filter, a low-pass target and a cutoff inside $0 < f_c < F_s/2$; the bilinear transform changes only the frequency axis, so the shape of the response is that of the analog prototype seen through the warping.
+
+@example
+title: A second-order digital Butterworth filter
+problem: Design a second-order Butterworth low-pass filter with a 1 kHz cutoff at $F_s = 10\ \text{kHz}$. Give $b$ and $a$ and verify the gain at DC and at the cutoff.
+step: $\omega_c = 2\pi(1000)/10000 = 0.2\pi$, so $K = \tan(0.1\pi) = 0.32492$.
+step: $D = 1 + \sqrt2(0.32492) + 0.32492^2 = 1 + 0.45950 + 0.10557 = 1.56508$.
+step: Numerator: $b_0 = K^2/D = 0.06746$, $b_1 = 2K^2/D = 0.13491$, $b_2 = 0.06746$.
+step: Denominator: $a_1 = 2(K^2 - 1)/D = -1.14298$ and $a_2 = (1 - \sqrt2 K + K^2)/D = 0.41280$.
+step: Check DC: $\sum b/\sum a = 0.26983/0.26982 = 1.000$ (equal to 1). At $\omega_c$, the magnitude evaluated from the formula is $0.7071$, which is $-3.01\ \text{dB}$. Poles: $z = 0.5715 \pm 0.2936j$ with $|z| = \sqrt{a_2} = 0.6425 < 1$, so the filter is stable.
+answer: $b \approx [0.06746, 0.13491, 0.06746]$, $a \approx [1, -1.14298, 0.41280]$; gain 1 at DC and $-3.01$ dB at 1 kHz.
+
+@example
+title: Butterworth order from a specification
+problem: A digital low-pass filter at $F_s = 10\ \text{kHz}$ must lose at most 1 dB up to 1 kHz and at least 30 dB from 2 kHz upward. Find the minimum Butterworth order.
+step: Prewarp: $\Omega_p = \tan(\pi\cdot 1000/10000) = 0.32492$ and $\Omega_s = \tan(\pi\cdot 2000/10000) = 0.72654$, so $\Omega_s/\Omega_p = 2.2361$.
+step: Numerator inside the logarithm: $(10^{3} - 1)/(10^{0.1} - 1) = 999/0.25893 = 3858.2$, and $\log_{10}(3858.2) = 3.5864$.
+step: Denominator: $2\log_{10}(2.2361) = 0.69897$.
+step: $N \ge 3.5864/0.69897 = 5.131$, so $N = 6$.
+answer: A sixth-order Butterworth filter. (With $N = 5$ the 30 dB requirement would not quite be met.)
+
+@mistakes
+- Skipping prewarping: designing with $\Omega_c = 2\pi f_c$ puts the digital cutoff at the wrong frequency, increasingly so as $f_c$ approaches $F_s/2$.
+- Using $\omega = \Omega T$ to compare the filters: the bilinear map is $\Omega = 2F_s\tan(\omega/2)$.
+- Rounding the order down: the formula gives the smallest integer that meets both specifications, so round up.
+- Using hertz where rad/s belongs: the prototype's $\Omega_c$ is in rad/s (includes the $2\pi$), and $\omega_c$ is in rad/sample.
+
+@practice num
+prompt: A digital low-pass design has $F_s = 10\ \text{kHz}$ and a cutoff $f_c = 1.5\ \text{kHz}$. For the bilinear transform with prewarping, what analog cutoff $\Omega_c = 2F_s\tan(\pi f_c/F_s)$ should the prototype have, in rad/s? Round to the nearest rad/s.
+answer: 10191
+unit: rad/s
+tol: 1%
+check: 2 * 10000 * tan(pi * 1500 / 10000)
+hint: $\omega_c = 2\pi f_c/F_s$ and $\Omega_c = 2F_s\tan(\omega_c/2)$.
+solution: $\pi f_c/F_s = 0.15\pi = 0.4712$ rad, $\tan(0.4712) = 0.50953$, so $\Omega_c = 2(10000)(0.50953) = 10\,191\ \text{rad/s}$. Without prewarping, $2\pi f_c = 9425\ \text{rad/s}$ would have put the digital cutoff too low by about 8 percent.
+
+@practice num
+prompt: A digital Butterworth low-pass filter at $F_s = 8\ \text{kHz}$ must lose at most 3 dB up to 600 Hz and at least 40 dB from 1500 Hz upward. What is the minimum order? Give an integer.
+answer: 5
+tol: 0
+check: ceil(log10((10 ** 4 - 1) / (10 ** 0.3 - 1)) / (2 * log10(tan(pi * 1500 / 8000) / tan(pi * 600 / 8000))))
+hint: Prewarp both edges with $\tan(\pi f/F_s)$ and use the order formula with $A_p = 3$ dB and $A_s = 40$ dB.
+hint: $\tan(\pi\cdot 1500/8000) = 0.6682$ and $\tan(\pi\cdot 600/8000) = 0.2401$; the formula gives about 4.5.
+solution: $\Omega_s/\Omega_p = 0.6682/0.2401 = 2.783$. The numerator is $(10^{4} - 1)/(10^{0.3} - 1) = 9999/0.9953 = 10047$ with $\log_{10} = 4.002$, and the denominator is $2\log_{10}(2.783) = 0.8888$. So $N \ge 4.50$, and the minimum order is 5.
+
+@practice mc
+prompt: Which statement about the bilinear transform $s = 2F_s(1 - z^{-1})/(1 + z^{-1})$ is correct?
+choice*: It maps the left half of the $s$-plane into the inside of the unit circle, so a stable analog filter gives a stable digital filter, but it warps the frequency axis by $\Omega = 2F_s\tan(\omega/2)$.
+choice: It maps analog frequency to digital frequency linearly, $\omega = \Omega/F_s$, so no prewarping is ever needed.
+choice: It preserves the analog impulse response by sampling it, which causes aliasing.
+choice: It can map a stable analog filter to an unstable digital filter if the cutoff is close to $F_s/2$.
+hint: Think about what happens to the $j\Omega$ axis and to the left half-plane.
+solution: The bilinear transform maps the $j\Omega$ axis onto the unit circle and the left half-plane inside it, so stability is preserved for every cutoff. The price is the tangent warping of the frequency axis, which is why critical frequencies are prewarped. Preserving the impulse response by sampling is the impulse-invariance method, which does alias.
+
+@practice code
+prompt: Write `bilinear_map(s, fs)` that returns the $z$-plane point $z = \dfrac{1 + s/(2F_s)}{1 - s/(2F_s)}$ for a complex (or real) $s$ in rad/s and sampling rate `fs` in hertz. For example, `bilinear_map(0, 8000)` returns `1` and `bilinear_map(-1000, 8000)` is about `0.88235`.
+starter:
+```python
+def bilinear_map(s, fs):
+    pass
+```
+tests:
+```python
+import math
+
+assert abs(bilinear_map(0, 8000) - 1) < 1e-12
+assert abs(bilinear_map(-1000, 8000) - 0.8823529411764706) < 1e-12
+w = 0.6
+z = bilinear_map(1j * 2 * 8000 * math.tan(w / 2), 8000)
+assert abs(z - complex(math.cos(w), math.sin(w))) < 1e-12
+assert abs(abs(bilinear_map(1j * 12345, 8000)) - 1) < 1e-12
+assert abs(bilinear_map(complex(-3000, 5000), 8000)) < 1
+assert abs(bilinear_map(complex(3000, 5000), 8000)) > 1
+```
+model:
+```python
+def bilinear_map(s, fs):
+    """Bilinear transform of a point in the s-plane to the z-plane."""
+    a = s / (2 * fs)
+    return (1 + a) / (1 - a)
+```
+hint: Compute `a = s / (2 * fs)` once, then `(1 + a) / (1 - a)`.
+hint: With `s = j * 2 * fs * tan(w / 2)` the result must land on the unit circle at angle `w`.
+solution: The map sends the imaginary axis to the unit circle (the third and fourth tests) and the left half-plane inside it (the fifth test: real part $-3000$); a point in the right half-plane maps outside (the last test). A typical slip is dividing by `fs` instead of `2 * fs`, which the unit-circle test catches.
+
+@practice code
+prompt: Write `butter2_lowpass(fc, fs)` that returns the tuple `(b, a)` of a second-order digital Butterworth low-pass filter with cutoff `fc` hertz at sampling rate `fs` hertz, each a list of three floats with `a[0] = 1`. Use $K = \tan(\pi f_c/F_s)$, $D = 1 + \sqrt2 K + K^2$, $b = (K^2/D)[1, 2, 1]$ and $a = [1,\ 2(K^2 - 1)/D,\ (1 - \sqrt2 K + K^2)/D]$.
+starter:
+```python
+import math
+
+
+def butter2_lowpass(fc, fs):
+    pass
+```
+tests:
+```python
+import math
+
+
+def mag(b, a, w):
+    num = sum(c * complex(math.cos(w * k), -math.sin(w * k)) for k, c in enumerate(b))
+    den = sum(c * complex(math.cos(w * k), -math.sin(w * k)) for k, c in enumerate(a))
+    return abs(num / den)
+
+
+b, a = butter2_lowpass(1000, 8000)
+assert abs(b[0] - 0.09763107293781749) < 1e-9
+assert abs(b[1] - 2 * b[0]) < 1e-12 and abs(b[2] - b[0]) < 1e-12
+assert abs(a[0] - 1) < 1e-12
+assert abs(a[1] + 0.9428090415820632) < 1e-9
+assert abs(a[2] - 0.3333333333333333) < 1e-9
+b, a = butter2_lowpass(3000, 16000)
+wc = 2 * math.pi * 3000 / 16000
+assert abs(mag(b, a, 0) - 1) < 1e-9
+assert abs(mag(b, a, wc) - 1 / math.sqrt(2)) < 1e-9
+assert mag(b, a, math.pi - 1e-9) < 1e-6
+```
+model:
+```python
+import math
+
+
+def butter2_lowpass(fc, fs):
+    """Second-order Butterworth low-pass via the prewarped bilinear transform."""
+    k = math.tan(math.pi * fc / fs)
+    d = 1 + math.sqrt(2) * k + k * k
+    b = [k * k / d, 2 * k * k / d, k * k / d]
+    a = [1.0, 2 * (k * k - 1) / d, (1 - math.sqrt(2) * k + k * k) / d]
+    return b, a
+```
+hint: $K = \tan(\pi f_c/F_s)$ already includes the prewarping; compute $D$ once and reuse it.
+hint: The three numerator coefficients are $K^2/D$ times $1, 2, 1$.
+solution: The formulas come from substituting the prewarped bilinear map into the second-order prototype. The tests verify the closed-form coefficients for one case and then the defining properties for another: unit gain at DC, $1/\sqrt2$ at the prewarped cutoff (which fails if the $\tan$ argument lacks the factor $\pi f_c/F_s$), and a zero at $\omega = \pi$ from the double zero at $z = -1$.
+
+@quiz code
+prompt: Write `digital_butter_poles(order, fc, fs)` that returns the list of $z$-plane poles of the digital Butterworth low-pass filter of the given order, in the order of the analog poles $k = 1, \ldots, N$. Prewarp first: $\Omega_c = 2F_s\tan(\pi f_c/F_s)$; get the analog poles from the supplied `butter_poles(order, wc)`; and map each by $z = (1 + s/(2F_s))/(1 - s/(2F_s))$. For example, for `order = 2`, `fc = 1000`, `fs = 8000` the poles are about $0.4714 \pm 0.3333j$.
+starter:
+```python
+import math
+
+
+def butter_poles(order, wc):
+    poles = []
+    for k in range(1, order + 1):
+        ang = math.pi * (2 * k + order - 1) / (2 * order)
+        poles.append(wc * complex(math.cos(ang), math.sin(ang)))
+    return poles
+
+
+def digital_butter_poles(order, fc, fs):
+    pass
+```
+tests:
+```python
+got = digital_butter_poles(2, 1000, 8000)
+want = [complex(0.4714045207910316, 0.3333333333333333),
+        complex(0.4714045207910316, -0.3333333333333333)]
+assert len(got) == 2 and all(abs(p - q) < 1e-9 for p, q in zip(got, want))
+p3 = digital_butter_poles(3, 1000, 8000)
+assert abs(p3[1] - 0.4142135623730951) < 1e-9
+assert all(abs(z) < 1 for z in p3)
+p4 = digital_butter_poles(4, 3500, 8000)
+assert len(p4) == 4 and all(abs(z) < 1 for z in p4)
+assert max(abs(z) for z in digital_butter_poles(5, 3900, 8000)) < 1
+assert abs(sum(z.imag for z in p4)) < 1e-9
+```
+model:
+```python
+import math
+
+
+def butter_poles(order, wc):
+    poles = []
+    for k in range(1, order + 1):
+        ang = math.pi * (2 * k + order - 1) / (2 * order)
+        poles.append(wc * complex(math.cos(ang), math.sin(ang)))
+    return poles
+
+
+def digital_butter_poles(order, fc, fs):
+    """Poles of the prewarped bilinear digital Butterworth low-pass."""
+    wc = 2 * fs * math.tan(math.pi * fc / fs)
+    out = []
+    for s in butter_poles(order, wc):
+        a = s / (2 * fs)
+        out.append((1 + a) / (1 - a))
+    return out
+```
+hint: Prewarp the cutoff first, then pass it to `butter_poles` as `wc`.
+hint: Map every analog pole with the bilinear formula; the results must all lie inside the unit circle.
+solution: Prewarping makes the digital $-3$ dB point land exactly at $f_c$; the bilinear map then moves each analog pole inside the unit circle, whatever the order or cutoff (the tests include a cutoff close to Nyquist). Without prewarping, the poles would still be inside the circle but the cutoff would be wrong. The real pole of an odd-order filter, $s = -\Omega_c$, maps to $(1 - K)/(1 + K)$ with $K = \tan(\pi f_c/F_s)$, which is 0.4142 for $f_c/F_s = 1/8$.
+
+@quiz ms
+prompt: Which statements about designing digital IIR filters with the bilinear transform are true? Select all that apply.
+choice*: A stable analog prototype always gives a stable digital filter.
+choice*: The $N$ zeros at infinity of a Butterworth low-pass prototype become $N$ zeros at $z = -1$.
+choice*: Prewarping makes a chosen critical frequency of the digital filter match the prototype's critical frequency exactly.
+choice: The digital magnitude response equals the analog response at the same numeric frequency in hertz, so no prewarping is needed.
+choice: A digital Butterworth low-pass filter has exactly linear phase.
+hint: Review the mapping $\Omega = 2F_s\tan(\omega/2)$ and the pole locations.
+solution: The first three are properties of the transform. Without prewarping the digital response equals the analog response at the warped frequency, not at the same frequency. IIR filters of this type have nonlinear phase; exact linear phase is a property of symmetric FIR filters.
+
+@quiz self
+prompt: Show that the bilinear transform $s = 2F_s(1 - z^{-1})/(1 + z^{-1})$ maps the unit circle $z = e^{j\omega}$ onto the imaginary axis with $\Omega = 2F_s\tan(\omega/2)$, and that it maps $\operatorname{Re}(s) < 0$ to $|z| < 1$. Conclude what this says about stability.
+hint: For the circle, simplify $(1 - e^{-j\omega})/(1 + e^{-j\omega})$ by factoring $e^{-j\omega/2}$ from the numerator and denominator.
+hint: For the half-plane, use the inverse map $z = (1 + s/(2F_s))/(1 - s/(2F_s))$ with $s = \sigma + j\Omega$ and compare $|1 + a|$ with $|1 - a|$ for $a = s/(2F_s)$.
+solution: On the unit circle, $s = 2F_s\dfrac{1 - e^{-j\omega}}{1 + e^{-j\omega}} = 2F_s\dfrac{e^{-j\omega/2}(e^{j\omega/2} - e^{-j\omega/2})}{e^{-j\omega/2}(e^{j\omega/2} + e^{-j\omega/2})} = 2F_s\dfrac{2j\sin(\omega/2)}{2\cos(\omega/2)} = j\,2F_s\tan(\omega/2)$, which is purely imaginary with $\Omega = 2F_s\tan(\omega/2)$. For the half-plane, let $a = s/(2F_s) = \alpha + j\beta$ with $\alpha < 0$. Then $|z|^2 = \dfrac{|1 + a|^2}{|1 - a|^2} = \dfrac{(1 + \alpha)^2 + \beta^2}{(1 - \alpha)^2 + \beta^2}$, and the numerator is smaller than the denominator exactly when $(1 + \alpha)^2 < (1 - \alpha)^2$, i.e. $4\alpha < 0$. So $\operatorname{Re}(s) < 0$ gives $|z| < 1$. A stable causal analog filter has all poles with $\operatorname{Re}(s) < 0$, so all the digital poles lie inside the unit circle and the digital filter is stable. $\blacksquare$
+rubric: Factors the half-angle terms and shows $s = j\,2F_s\tan(\omega/2)$ on the unit circle.
+rubric: Computes $|z|^2$ with $a = \alpha + j\beta$ and compares the numerator with the denominator.
+rubric: Shows that $\alpha < 0$ gives $|z| < 1$.
+rubric: Concludes that stable analog poles map to stable digital poles.
