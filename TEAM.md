@@ -90,13 +90,13 @@ The owner chose on Dec 3 that Claude writes all 22 new courses and that Codex an
 | C25 | Electric machines and power electronics | Claude | Grok | internally reviewed; ready for review |
 | C26 | Engineering economics, ethics and professional practice | Claude | Grok | internally reviewed; ready for review |
 | C27 | Senior design project (capstone) | Claude | Grok | internally reviewed; ready for review |
-| C28 | Digital signal processing | Claude | Codex | not started |
+| C28 | Digital signal processing | Claude | Codex | written; in internal review |
 | C29 | Power systems analysis | Claude | Codex | internally reviewed; ready for review |
-| P1 | FE Electrical and Computer exam review | Claude | Grok | written; in internal review |
-| P2 | PE Electrical Power exam review | Claude | Grok | writing |
-| P3 | PE Electronics, Controls and Communications exam review | Claude | Grok | written; in internal review |
-| P4 | PE Computer Engineering exam review | Claude | Grok | written; in internal review |
-| P5 | Electrical codes, standards and safety | Claude | Grok | writing |
+| P1 | FE Electrical and Computer exam review | Claude | Grok | internally reviewed; ready for review |
+| P2 | PE Electrical Power exam review | Claude | Grok | reviewed |
+| P3 | PE Electronics, Controls and Communications exam review | Claude | Grok | reviewed |
+| P4 | PE Computer Engineering exam review | Claude | Grok | reviewed |
+| P5 | Electrical codes, standards and safety | Claude | Grok | written; in internal review |
 
 Course notes for every writer are in `schools/ece/work/WRITERS.md` (for example: circuits as netlists with node 0 as ground, phasors as Python complex numbers without cmath, every hands-on activity at 12 volts or less or simulated, and electrical codes described but never quoted). The example lesson `schools/ece/toolkit/example_ece_lesson.txt` is a format sample: never copy its examples, circuits or items.
 

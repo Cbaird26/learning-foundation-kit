@@ -241,8 +241,8 @@ listed adapter at 12 volts or less) or simulated; codes and standards are descri
 | --- | --- |
 | 1. Curriculum (`schools/ece/work/curriculum.py`) and course files | done (Dec 3); the 51 reused courses revalidated with this school's validator |
 | 2. Brief, review template, validated example lesson (`example_ece_lesson.txt`), rebranded app | done (Dec 3) |
-| 3. Write the 22 new courses (Claude writes all; see TEAM.md) | in progress |
-| 4. Independent review of each course | not started |
+| 3. Write the 22 new courses (Claude writes all; see TEAM.md) | done (Dec 5): all 22 written, each validates with 0 errors |
+| 4. Independent review of each course | in progress: 20 of 22 reviewed internally, with follow-up fixes; C28 and P5 in review |
 | 5. Integrate and build | not started |
 | 6. Test the page | not started |
 | 7. Publish (owner's yes first) | not started |
@@ -275,13 +275,13 @@ if your checkout lives elsewhere. The validator's browser check needs `build/pyw
 | C25 | Electric machines and power electronics | 13/13 | yes | yes |
 | C26 | Engineering economics, ethics and professional practice | 13/13 | yes | yes |
 | C27 | Senior design project (capstone) | 13/13 | yes | yes |
-| C28 | Digital signal processing | 9/13 | no | no |
+| C28 | Digital signal processing | 13/13 | yes | no |
 | C29 | Power systems analysis | 13/13 | yes | yes |
-| P1 | FE Electrical and Computer exam review | 13/13 | no | no |
-| P2 | PE Electrical Power exam review | 12/13 | no | no |
-| P3 | PE Electronics, Controls and Communications exam review | 13/13 | yes | no |
-| P4 | PE Computer Engineering exam review | 13/13 | yes | no |
-| P5 | Electrical codes, standards and safety | 9/13 | no | no |
+| P1 | FE Electrical and Computer exam review | 13/13 | yes | yes |
+| P2 | PE Electrical Power exam review | 13/13 | yes | yes |
+| P3 | PE Electronics, Controls and Communications exam review | 13/13 | yes | yes |
+| P4 | PE Computer Engineering exam review | 13/13 | yes | yes |
+| P5 | Electrical codes, standards and safety | 13/13 | yes | no |
 <!-- /ece-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
@@ -430,3 +430,4 @@ if your checkout lives elsewhere. The validator's browser check needs `build/pyw
 - 2026-12-02: Economics built and tested (all 66 courses); waiting for the owner's yes to publish
 - 2026-12-02: Economics published (owner's yes) at https://cbaird26.github.io/learning-foundation/economics/ and listed on the hub (ten schools); Mathematics republished with the corrected method page (owner's yes). Both checked live in a browser. Codex and Grok second-opinion reviews of the 20 new Economics courses are welcome by pull request (see TEAM.md). Next in the queue: 5. Electrical and computer engineering
 - 2026-12-03: Started Electrical and computer engineering (owner: Python for circuits and signals; FE plus all three PE exams; Claude writes all). Designed: 73 courses (51 reused and revalidated, 22 new), brief with low-voltage safety rules and rules for codes and exam facts, review template, validated example lesson, rebranded app (`ecelf`). Next: write the 22 new courses.
+- 2026-12-05: Electrical and computer engineering: all 22 new courses written (0 errors each); 20 reviewed internally with follow-up fixes (among them a cyclomatic-complexity bound stated the wrong way round, exam claims beyond the brief's facts, and items that reused worked-example data). C28 and P5 in review; P5's reviewer is replacing an ampacity table that copied a published standard's values with invented ones

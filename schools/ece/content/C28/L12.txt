@@ -1,0 +1,304 @@
+@lesson
+title: Spectral estimation and applications
+summary: Estimate a power spectrum with the windowed periodogram and Welch averaging, choose the segment length from a resolution and variance trade-off, and apply the estimate to find tones in noise.
+objective: Compute a windowed periodogram with a stated normalization and explain why a single periodogram is a noisy estimate.
+objective: Describe Bartlett and Welch averaging and compute the number of segments for a record, a segment length and a hop.
+objective: Relate the segment length and window to frequency resolution and leakage, in bins and in hertz.
+objective: Implement a Welch estimate and a peak-frequency finder in plain Python.
+reading: dspguide.com, the chapters on the discrete Fourier transform and its applications (spectral analysis of signals, windows and averaging of spectra); look up the topics by name.
+
+@article
+A vibration sensor on a pump is sampled at 8 kHz. Somewhere in the record is a bearing tone, buried in broadband noise. A single DFT of the record shows a ragged forest of peaks, and the tone is hard to pick out. **Spectral estimation** turns a finite, noisy record into a reliable picture of how its power is spread over frequency.
+
+### The windowed periodogram
+
+For a record $x[0], \ldots, x[N-1]$ and a window $w[n]$, the **periodogram** is
+$$P[k] = \frac{\left|\sum_{n=0}^{N-1} w[n]\,x[n]\,e^{-j2\pi kn/N}\right|^2}{\sum_{n=0}^{N-1} w[n]^2}, \qquad k = 0, \ldots, N/2,$$
+with bin $k$ at $f_k = kF_s/N$ hertz. This normalization (dividing by the window's energy $\sum w^2$) makes the expected value of $P[k]$ equal to $\sigma^2$ for white noise of variance $\sigma^2$, whatever the window. For spectral analysis the window is the **periodic** form, for example the periodic Hann window $w[n] = 0.5 - 0.5\cos(2\pi n/N)$ for $n = 0, \ldots, N - 1$ (divisor $N$, not $N - 1$; see week 7). A window lowers the leakage from strong components into distant bins, at the price of a wider main lobe: the periodic Hann window has a main lobe four bins wide from null to null, against two bins for the rectangular window.
+
+### Why one periodogram is noisy
+
+The periodogram is not a consistent estimate: for noise-like data, the standard deviation of each bin is about as large as its mean, and it does **not** shrink when $N$ grows; a longer record only gives more bins, each as noisy as before. The remedy is to average several independent estimates.
+
+### Bartlett and Welch averaging
+
+**Bartlett's method** splits the record into $K$ non-overlapping segments of length $N_s$, computes the periodogram of each and averages: the variance falls by about $1/K$. **Welch's method** uses a window on each segment and overlaps segments (50 percent is typical, a hop of $N_s/2$), so that more segments are averaged without wasting the data that the window tapers down; the variance reduction is a little less than $1/K$ because overlapping segments are correlated. With a record of $N$ samples, segment length $N_s$ and hop $H$, the number of whole segments is $K = \lfloor (N - N_s)/H \rfloor + 1$ (for $N \ge N_s$).
+
+### The trade-off, and applications
+
+Averaging costs resolution: each segment has only $N_s$ samples, so the bin spacing is $F_s/N_s$, and two tones closer than about the main-lobe width (four bins for Hann, so $4F_s/N_s$ null to null, with half of that, $2F_s/N_s$, a common practical limit for separating equal tones) cannot be separated. Larger $N_s$ gives finer resolution and fewer segments (more variance); smaller $N_s$ gives smoother estimates and coarser resolution. Zero padding each segment smooths the display but does not change resolution (week 5). Typical uses: finding a tone in noise, measuring the noise floor of a sensor, checking a filter's stopband from its output, and locating interference before choosing a notch or low-pass filter. In practice, `scipy.signal.welch` and MATLAB's `pwelch` do this; their default scalings differ (density in power per hertz, one-sided doubling), so state the scaling you use.
+
+### The periodogram in Python
+
+```python
+import math
+
+
+def dft(x):
+    n_pts = len(x)
+    out = []
+    for k in range(n_pts):
+        acc = 0j
+        for n, v in enumerate(x):
+            ang = -2 * math.pi * k * n / n_pts
+            acc += v * complex(math.cos(ang), math.sin(ang))
+        out.append(acc)
+    return out
+
+
+def periodogram(x, win):
+    """One-sided periodogram, bins 0 .. N/2, normalized by sum(win**2)."""
+    xw = [a * b for a, b in zip(x, win)]
+    energy = sum(b * b for b in win)
+    return [abs(v) ** 2 / energy for v in dft(xw)[:len(x) // 2 + 1]]
+
+
+x = [1, 0, -1, 0, 1, 0, -1, 0]
+print([round(v, 3) for v in periodogram(x, [1.0] * 8)])
+```
+
+This prints `[0.0, 0.0, 2.0, 0.0, 0.0]`: a cosine of amplitude 1 exactly on bin 2 of 8, rectangular window, gives $|X[2]|^2/N = 16/8 = 2$. **Assumptions:** the process is stationary over the record, the segments are long enough to resolve the features of interest, and the scaling is "power per bin" (not per hertz; to get density divide by $F_s$).
+
+@example
+title: How many segments, and at what resolution?
+problem: A record has $N = 4096$ samples at $F_s = 8\ \text{kHz}$. Welch's method uses periodic Hann segments of $N_s = 256$ samples with a 50 percent overlap. Find the number of segments, the bin spacing, and the null-to-null main-lobe width.
+step: The hop is $H = 128$. Number of segments: $K = \lfloor (4096 - 256)/128 \rfloor + 1 = 30 + 1 = 31$.
+step: Bin spacing: $F_s/N_s = 8000/256 = 31.25\ \text{Hz}$.
+step: Main-lobe width of the periodic Hann window, four bins from null to null: $4 \times 31.25 = 125\ \text{Hz}$.
+step: Check the data usage: 31 segments cover samples $0$ to $30 \times 128 + 255 = 4095$, the whole record. A single 4096-point periodogram would have 1.95 Hz bins but would not average anything.
+answer: 31 segments, 31.25 Hz bin spacing, 125 Hz null-to-null main lobe.
+
+@example
+title: Leakage with and without a window
+problem: A real cosine has 5.5 cycles in a record of $N = 32$ samples, halfway between bins 5 and 6. Compare the periodogram relative to its peak (in decibels) at bin 10 for the rectangular window and the periodic Hann window.
+step: Compute $P[k]$ with each window using the normalized definition, and take $10\log_{10}(P[10]/P_{\max})$.
+step: Rectangular window: the peak is at the bins next to the tone and bin 10 is about $-17\ \text{dB}$ below it. The leakage falls off slowly.
+step: Periodic Hann window: bin 10 is about $-47\ \text{dB}$ below the peak, and bins farther away fall below $-57\ \text{dB}$.
+step: The cost: the Hann peak is wider (the energy of the tone spreads over about four bins instead of two), so two tones very close together are harder to separate.
+answer: At bin 10 the rectangular window leaves leakage near $-17$ dB, the Hann window near $-47$ dB: a 30 dB improvement for a wider main lobe.
+
+@mistakes
+- Expecting a longer single periodogram to be smoother: its bins are as noisy as before; only averaging reduces the variance.
+- Using the symmetric window formula for spectral analysis: use the periodic form (divisor $N$) so that the window is the right shape for the DFT.
+- Forgetting that averaging shortens the segments and coarsens the resolution: the bin spacing is $F_s/N_s$, not $F_s/N$.
+- Mixing scalings: power per bin, power per hertz and amplitude differ by factors of $F_s$, $N$ and 2 for one-sided spectra; say which one you report.
+
+@practice num
+prompt: A record of 1000 samples is divided into Welch segments of 128 samples with a hop of 64 samples (only whole segments are used). How many segments are averaged?
+answer: 14
+tol: 0
+check: (1000 - 128) // 64 + 1
+hint: Use $K = \lfloor (N - N_s)/H \rfloor + 1$.
+solution: $(1000 - 128)/64 = 13.6$, whose floor is 13, so $K = 14$. The last segment starts at sample $13 \times 64 = 832$ and ends at 959; the final 40 samples are not used.
+
+@practice num
+prompt: Welch's method with periodic Hann segments of 256 samples is applied to data sampled at $F_s = 16\ \text{kHz}$. What is the null-to-null main-lobe width of the window, in hertz (four bins)?
+answer: 250
+unit: Hz
+tol: 0.5
+check: 4 * 16000 / 256
+hint: First find the bin spacing $F_s/N_s$.
+solution: The spacing is $16000/256 = 62.5\ \text{Hz}$, and four bins make $250\ \text{Hz}$. Two equal tones about half that far apart or closer would blend into one peak.
+
+@practice mc
+prompt: A Welch estimate is made with the same record, but the segment length is halved while the hop is also halved. Which change should you expect?
+choice*: The estimate is smoother (more segments averaged, lower variance) but its frequency resolution is coarser, with the bin spacing doubled.
+choice: The estimate is smoother and its frequency resolution is finer.
+choice: The estimate is noisier and its resolution is finer.
+choice: The estimate is unchanged, because the same data are used.
+hint: Bin spacing is $F_s/N_s$, and the number of segments is about $2N/N_s$ for a 50 percent overlap.
+solution: Halving $N_s$ doubles the bin spacing and widens the main lobe, so resolution gets worse. The number of segments roughly doubles, so the variance falls. The data are the same, but the trade between resolution and variance has moved.
+
+@practice code
+prompt: Write `welch_psd(x, seg, hop)` that returns the Welch spectrum estimate of the list `x` as a list of `seg // 2 + 1` floats. Use segments that start at `0, hop, 2*hop, ...` as long as `start + seg <= len(x)`, multiply each segment by the periodic Hann window $w[n] = 0.5 - 0.5\cos(2\pi n/\text{seg})$ for $n = 0, \ldots, \text{seg}-1$, compute its normalized periodogram $|X_w[k]|^2/\sum w^2$ for $k = 0, \ldots, \text{seg}/2$, and average over the segments. Assume `seg` is even and at least one segment fits. A helper `dft` is supplied. For example, for a constant signal of 20 ones with `seg = 8` and `hop = 4` the result begins `[5.3333, 1.3333, 0, 0, 0]`.
+starter:
+```python
+import math
+
+
+def dft(x):
+    n_pts = len(x)
+    out = []
+    for k in range(n_pts):
+        acc = 0j
+        for n, v in enumerate(x):
+            ang = -2 * math.pi * k * n / n_pts
+            acc += v * complex(math.cos(ang), math.sin(ang))
+        out.append(acc)
+    return out
+
+
+def welch_psd(x, seg, hop):
+    pass
+```
+tests:
+```python
+def close(u, v, tol=1e-9):
+    return len(u) == len(v) and all(abs(p - q) < tol for p, q in zip(u, v))
+
+
+assert close(welch_psd([1.0] * 20, 8, 4), [16 / 3, 4 / 3, 0, 0, 0])
+tone = [math.cos(2 * math.pi * 0.125 * n) + 0.5 for n in range(40)]
+assert close(welch_psd(tone, 16, 8), [8 / 3, 8 / 3, 8 / 3, 2 / 3, 0, 0, 0, 0, 0])
+alt = [(-1) ** n * 1.0 for n in range(18)]
+assert close(welch_psd(alt, 6, 6), [0, 0, 1.0, 4.0])
+assert len(welch_psd(alt, 6, 6)) == 4
+one = welch_psd(alt[:6], 6, 3)
+assert close(one, welch_psd(alt, 6, 6))
+```
+model:
+```python
+import math
+
+
+def dft(x):
+    n_pts = len(x)
+    out = []
+    for k in range(n_pts):
+        acc = 0j
+        for n, v in enumerate(x):
+            ang = -2 * math.pi * k * n / n_pts
+            acc += v * complex(math.cos(ang), math.sin(ang))
+        out.append(acc)
+    return out
+
+
+def welch_psd(x, seg, hop):
+    """Welch estimate: periodic Hann segments, normalized periodograms, mean."""
+    win = [0.5 - 0.5 * math.cos(2 * math.pi * n / seg) for n in range(seg)]
+    energy = sum(w * w for w in win)
+    total = [0.0] * (seg // 2 + 1)
+    count = 0
+    start = 0
+    while start + seg <= len(x):
+        piece = [x[start + n] * win[n] for n in range(seg)]
+        spec = dft(piece)
+        for k in range(seg // 2 + 1):
+            total[k] += abs(spec[k]) ** 2 / energy
+        count += 1
+        start += hop
+    return [t / count for t in total]
+```
+hint: Build the window and its energy once; then loop over segment start positions with a `while` loop.
+hint: Accumulate `abs(spec[k]) ** 2 / energy` for each bin and divide by the number of segments at the end.
+solution: Each segment gives a normalized periodogram; the average of those is the Welch estimate. The constant signal puts all its power in bins 0 and 1 (the Hann main lobe) and the alternating signal in the Nyquist bin 3 (value 4.0, with a leakage value of 1.0 next to it), which the tests check analytically. Using the symmetric window formula or forgetting to divide by $\sum w^2$ changes these values.
+
+@practice code
+prompt: Write `peak_frequency_hz(x, fs, nfft)` that returns the frequency in hertz of the largest bin of the zero-padded, windowed spectrum of `x`. Multiply `x` (length $N$) by the periodic Hann window $0.5 - 0.5\cos(2\pi n/N)$, append zeros to length `nfft` ($\ge N$), compute the DFT magnitude for bins $0, \ldots, \text{nfft}/2$ and return `k * fs / nfft` for the first bin `k` with the largest magnitude. A helper `dft` is supplied. For example, a 1000 Hz cosine sampled at 8000 Hz with `N = nfft = 64` returns `1000.0`.
+starter:
+```python
+import math
+
+
+def dft(x):
+    n_pts = len(x)
+    out = []
+    for k in range(n_pts):
+        acc = 0j
+        for n, v in enumerate(x):
+            ang = -2 * math.pi * k * n / n_pts
+            acc += v * complex(math.cos(ang), math.sin(ang))
+        out.append(acc)
+    return out
+
+
+def peak_frequency_hz(x, fs, nfft):
+    pass
+```
+tests:
+```python
+def tone(f, n):
+    return [math.cos(2 * math.pi * f * i / 8000) for i in range(n)]
+
+
+assert abs(peak_frequency_hz(tone(1000, 64), 8000, 64) - 1000) < 1e-9
+assert abs(peak_frequency_hz(tone(1100, 64), 8000, 128) - 1125) < 1e-9
+assert abs(peak_frequency_hz(tone(2500, 50), 8000, 128) - 2500) < 1e-9
+assert abs(peak_frequency_hz(tone(3000, 64), 8000, 128) - 3000) < 1e-9
+dc = [1.0] * 32
+assert peak_frequency_hz(dc, 8000, 32) == 0
+```
+model:
+```python
+import math
+
+
+def dft(x):
+    n_pts = len(x)
+    out = []
+    for k in range(n_pts):
+        acc = 0j
+        for n, v in enumerate(x):
+            ang = -2 * math.pi * k * n / n_pts
+            acc += v * complex(math.cos(ang), math.sin(ang))
+        out.append(acc)
+    return out
+
+
+def peak_frequency_hz(x, fs, nfft):
+    """Frequency of the strongest bin of the windowed, zero-padded DFT."""
+    n = len(x)
+    padded = [x[i] * (0.5 - 0.5 * math.cos(2 * math.pi * i / n))
+              for i in range(n)] + [0.0] * (nfft - n)
+    mags = [abs(v) for v in dft(padded)[:nfft // 2 + 1]]
+    best = 0
+    for k in range(1, len(mags)):
+        if mags[k] > mags[best] + 1e-12:
+            best = k
+    return best * fs / nfft
+```
+hint: Window with the length of the data, not of `nfft`, and pad with zeros afterwards.
+hint: Search bins `0` to `nfft // 2` for the largest magnitude; keep the first one on a tie.
+solution: Zero padding only samples the spectrum of the windowed record on a finer grid, so a tone at 1100 Hz reads as the nearest bin, 1125 Hz for a 128-point grid (bin spacing 62.5 Hz). It does not improve the ability to separate tones. The DC test checks that bin 0 wins when there is no oscillation. Windowing with a length-`nfft` window (which would include the padded zeros) would distort the shape.
+
+@quiz code
+prompt: Write `welch_segments(n, seg, overlap)` that returns the list of `(start, end)` index pairs (end exclusive) of the whole segments used by Welch's method on a record of `n` samples with segment length `seg` and fractional overlap `overlap` (for example 0.5). The hop is `int(round(seg * (1 - overlap)))`, at least 1; segments start at 0, hop, 2 hop, ... and only whole segments (`start + seg <= n`) are used. For example, `welch_segments(10, 4, 0.5)` returns `[(0, 4), (2, 6), (4, 8), (6, 10)]`.
+starter:
+```python
+def welch_segments(n, seg, overlap):
+    pass
+```
+tests:
+```python
+assert welch_segments(10, 4, 0.5) == [(0, 4), (2, 6), (4, 8), (6, 10)]
+assert welch_segments(10, 4, 0.0) == [(0, 4), (4, 8)]
+assert welch_segments(4, 4, 0.5) == [(0, 4)]
+assert welch_segments(3, 4, 0.5) == []
+assert len(welch_segments(1000, 128, 0.5)) == 14
+assert welch_segments(8, 4, 0.75) == [(0, 4), (1, 5), (2, 6), (3, 7), (4, 8)]
+```
+model:
+```python
+def welch_segments(n, seg, overlap):
+    """Index ranges of the whole Welch segments in a record of n samples."""
+    hop = max(1, int(round(seg * (1 - overlap))))
+    out = []
+    start = 0
+    while start + seg <= n:
+        out.append((start, start + seg))
+        start += hop
+    return out
+```
+hint: Compute the hop first, then step through start positions with a `while` loop.
+hint: The loop condition is `start + seg <= n`; a record shorter than one segment gives an empty list.
+solution: The hop is $N_s(1 - \text{overlap})$, so a 50 percent overlap with $N_s = 128$ is 64, and the count for 1000 samples is $\lfloor (1000 - 128)/64\rfloor + 1 = 14$. Records shorter than a segment give no segments, and 75 percent overlap of a length-4 segment is a hop of 1.
+
+@quiz ms
+prompt: Which statements about spectral estimation are true? Select all that apply.
+choice*: The variance of each periodogram bin of a noise-like signal does not decrease as the record gets longer.
+choice*: Averaging the periodograms of $K$ independent segments reduces the variance by about a factor of $K$.
+choice*: With a fixed record, shorter Welch segments give a smoother estimate but coarser frequency resolution.
+choice: Zero padding each segment improves the ability to separate two close tones.
+choice: Using a Hann window instead of a rectangular window narrows the main lobe.
+hint: Separate what changes the variance (averaging), the resolution (segment length and window) and the display only (zero padding).
+solution: The periodogram is not consistent; averaging reduces variance; shorter segments trade resolution for smoothness. Zero padding only interpolates the spectrum. A Hann window lowers sidelobes but has a wider main lobe than a rectangular window (four bins against two between nulls).
+
+@quiz self
+prompt: A sensor sampled at $F_s = 8\ \text{kHz}$ contains two steady tones near 1000 Hz and 1100 Hz in broadband noise, and a record of 16 384 samples is available. Choose a Welch segment length (a power of two), the window, the hop and say how many segments you get. Explain how you checked that the two tones are resolved and how the choice trades resolution against variance, and say how you would set up the decimator and the averaged-periodogram estimate if only the band below 2 kHz mattered. Several choices are defensible: argue yours.
+hint: Use the working limit "separate equal tones if they are at least $2F_s/N_s$ apart" for a Hann window, and the segment count formula.
+hint: For the decimation part, an output rate of 4 kHz keeps content below 2 kHz; give the anti-aliasing cutoff and the effect on bin spacing.
+solution: The tones are 100 Hz apart. With a Hann window the working limit is $2F_s/N_s \le 100$, so $N_s \ge 160$, and the next power of two is 256 (bin spacing 31.25 Hz, null-to-null main lobe 125 Hz, so the peaks separate with a small valley). A choice of 512 would give a clearer valley with half as many segments. Using 256, the periodic Hann window and 50 percent overlap (hop 128) gives $\lfloor (16384 - 256)/128 \rfloor + 1 = 126$ segments, so the variance is cut by roughly two orders of magnitude relative to one periodogram (somewhat less because of the overlap). Verify by computing the estimate on a synthetic signal with the same tones and noise, and checking that two separate peaks near 1000 and 1100 Hz appear with a dip between them, and that the noise floor is smooth. If only the band below 2 kHz matters, decimate by 2 to a 4 kHz rate after an anti-aliasing low-pass filter with cutoff at 2 kHz (or a little below, with the transition band folded away from the band of interest); then the same 256-point segments give a bin spacing of 15.6 Hz and a null-to-null width of 62.5 Hz, so the resolution is finer for the same computation per segment. The cost is the filter and the loss of the band above 2 kHz.
+rubric: Derives a segment length from the resolution requirement for two tones 100 Hz apart and the window's main-lobe width.
+rubric: Computes the number of segments with the stated hop using $\lfloor (N - N_s)/H \rfloor + 1$.
+rubric: Describes a verification (synthetic signal or visible dip between peaks) and the resolution-variance trade-off.
+rubric: Explains the decimation option with an anti-aliasing filter and its effect on the bin spacing.

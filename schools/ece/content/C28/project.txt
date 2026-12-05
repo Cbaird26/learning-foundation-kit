@@ -1,0 +1,193 @@
+@project
+title: Audio filter project: removing a whine with FIR and IIR filters
+overview: A synthetic audio-like signal sampled at 8 kHz contains two wanted tones and a loud interfering tone at 2 kHz. You design an FIR and an IIR low-pass filter that remove the interference, compare them, implement them in fixed-point arithmetic, resample the result by a rational factor, and write a report.
+goal: Design a windowed-sinc FIR filter and a bilinear-transform Butterworth IIR filter to the same specification, using only plain Python.
+goal: Compare the two designs by frequency response, phase (group delay), order and computational cost, and verify them on the supplied signal with a spectrum estimate.
+goal: Quantize both designs to fixed point, measure the effect of the word length, and explain what you see.
+goal: Resample the filtered signal by a rational factor and justify every filter in the chain.
+step: Generate the signal with the code in the first material field (1024 samples at 8000 Hz). Estimate its spectrum with a Welch estimate (periodic Hann segments of 256 samples, 50 percent overlap) written from scratch with your own radix-2 FFT, and identify the three tones. Record the level of each.
+step: Specification: pass 0 to 800 Hz with at most about 1 dB loss, stop from 1600 Hz with at least 50 dB attenuation. Design the FIR filter: choose a window by the attenuation rule, compute the length from the transition width (odd length), place the cutoff mid-transition, build the taps from the windowed sinc with unit DC gain, and verify the stopband attenuation and passband ripple on a fine grid (at least 400 points) with your own frequency-response function.
+step: Design the IIR filter: find the Butterworth order from the prewarped edges with the specification above, compute the poles with the bilinear transform and prewarping, form second-order sections, and verify the response on the same grid. Check that every pole is inside the unit circle.
+step: Compare the two filters in a table: order or number of taps, multiplications per output sample, delay (group delay at 300 Hz and 600 Hz in samples), and the measured attenuation at 2000 Hz. Filter the signal with both and compare their Welch spectra. Explain why the IIR output is delayed differently at the two tones while the FIR output is not.
+step: Fixed point: quantize the coefficients of both filters to 15, 10 and 6 fractional bits, rounding to nearest. For each word length, recompute the response, report the attenuation at 2000 Hz and the largest passband error, and check the stability of each biquad with the stability triangle. Simulate the IIR filter with rounding of its state variables to the same number of bits and look for a nonzero output after the input stops.
+step: Resample: after filtering, convert the 8 kHz signal to 6 kHz (a ratio of 3 to 4). Give $L$ and $M$ in lowest terms, the cutoff and gain of the single filter you need, design it with your windowed-sinc function, resample, and show with a spectrum estimate that the two wanted tones survive and that no new components appear. Decide, with a calculation, whether the 600 Hz tone and the filter's transition band stay below the new Nyquist frequency.
+step: Write a report of two to four pages with the specification, the designs, the table, the plots (a free plotting tool is fine) and a discussion of which filter you would choose for this task and under which circumstances the other would be better.
+deliverable: Your Python code (the filter designs, the response, the Welch estimate, the FFT and the resampler written without NumPy or SciPy), and the final report.
+deliverable: A comparison table of the FIR and IIR filters, the response plots and the spectra before and after filtering.
+deliverable: A quantization study for 15, 10 and 6 fractional bits, with a statement on stability and limit cycles.
+rubric: The FIR and IIR designs meet the specification as verified by your own frequency-response computations, and the verification method is described.
+rubric: The comparison is quantitative (taps, multiplications, delays, attenuation) and the conclusion about the choice is reasoned from those numbers, not asserted.
+rubric: The quantization study measures the effect at three word lengths and explains stability and rounding effects correctly.
+rubric: The rational resampling uses the correct $L$, $M$, cutoff and gain, and the spectra show that the wanted tones survive.
+rubric: The from-scratch parts (FFT, Welch estimate, design formulas, resampling, response) are written without libraries; libraries are used only to cross-check or to plot.
+material: The synthetic signal. Run this to generate the 1024 samples (a fixed pseudo-random generator, so every learner has the same data). The tones are 300 Hz (amplitude 0.6), 600 Hz (amplitude 0.3) and the interference at 2000 Hz (amplitude 0.5), plus small noise.
+```python
+import math
+
+FS = 8000
+
+
+def make_signal(n=1024):
+    """Wanted tones at 300 and 600 Hz, interference at 2000 Hz, small noise."""
+    state = 12345
+    out = []
+    for i in range(n):
+        state = (1103515245 * state + 12345) % 2147483648
+        noise = state / 2147483648 - 0.5
+        t = i / FS
+        out.append(0.6 * math.sin(2 * math.pi * 300 * t)
+                   + 0.3 * math.sin(2 * math.pi * 600 * t + 0.5)
+                   + 0.5 * math.sin(2 * math.pi * 2000 * t)
+                   + 0.05 * noise)
+    return out
+```
+material: Specification summary: sampling rate 8000 Hz; passband edge 800 Hz (loss at most 1 dB); stopband edge 1600 Hz (attenuation at least 50 dB); final rate 6000 Hz. Use the rules of thumb of week 7 for the FIR window and length, and the order formula of week 9 for the IIR filter; confirm both by computing the responses.
+tutor: How can I check that my FIR design meets 50 dB of stopband attenuation without trusting the rule of thumb?
+tutor: Why does my fixed-point biquad stop being stable at six fractional bits, and what does the stability triangle say about my coefficients?
+tutor: How do I choose the cutoff and gain of the single filter for the 3 to 4 resampling?
+
+@review
+### Key ideas by week
+
+1. **Signals and systems.** $x[n]$ with index 0 at $n = 0$; LTI systems are described by $h[n]$ and the convolution sum, with length $L + M - 1$; difference equations with $a_0 = 1$ and zero initial conditions; BIBO stability needs $\sum|h| < \infty$.
+2. **z-transform.** $H(z) = B(z)/A(z)$; poles and zeros; a causal system is stable when all poles are strictly inside the unit circle; partial fractions give $h[n]$.
+3. **DTFT.** $H(e^{j\omega})$ is $H(z)$ on the unit circle; $\omega$ in rad/sample, $\omega = 2\pi f/F_s$; steady-state output $|H|\cos(\omega n + \phi + \angle H)$; symmetric FIR filters have linear phase with delay $(L-1)/2$.
+4. **Sampling.** Alias frequency $|f - F_s\,\text{round}(f/F_s)|$; the sampling theorem needs bandlimiting and $F_s > 2B$; anti-aliasing before the sampler; ZOH droop.
+5. **DFT.** Bin $k$ at $kF_s/N$; circular convolution; zero padding to $N \ge L + M - 1$; leakage for non-integer-cycle tones; zero padding does not improve resolution.
+6. **FFT.** $X[k] = E[k] + W_N^kO[k]$, $X[k + N/2] = E[k] - W_N^kO[k]$; $\frac N2\log_2N$ multiplications; inverse via conjugation.
+7. **Windowed FIR.** Ideal sinc times a symmetric window; Hamming 53 dB with $L \approx 3.3/\Delta f$; cutoff mid-transition; spectral inversion.
+8. **Frequency sampling and optimal design.** Type I formula; transition samples; least squares versus minimax; Parks-McClellan (equiripple, alternation theorem) described, not implemented.
+9. **IIR by bilinear transform.** $s = 2F_s(1 - z^{-1})/(1 + z^{-1})$; $\Omega = 2F_s\tan(\omega/2)$; prewarp; Butterworth poles; order formula.
+10. **Structures and word length.** Direct forms, cascade of biquads, coefficient quantization, stability triangle, round-off noise $\Delta^2/12$, overflow, limit cycles.
+11. **Multirate.** Decimate: low-pass $\pi/M$ then keep every $M$-th; interpolate: zero insertion then low-pass $\pi/L$ with gain $L$; rational $L/M$ with one filter of cutoff $\min(\pi/L, \pi/M)$.
+12. **Spectral estimation.** Normalized periodogram; Welch averaging; $K = \lfloor (N - N_s)/H\rfloor + 1$; resolution $F_s/N_s$ versus variance.
+
+### Key formulas
+
+- $y[n] = \sum_k h[k]x[n-k]$; $H(e^{j\omega}) = \sum_n h[n]e^{-j\omega n}$; $\omega = 2\pi f/F_s$.
+- $X[k] = \sum_n x[n]e^{-j2\pi kn/N}$; $f_k = kF_s/N$.
+- Hamming: $0.54 - 0.46\cos(2\pi n/M)$ (symmetric, $M = L - 1$).
+- $\Omega_c = 2F_s\tan(\pi f_c/F_s)$.
+
+### Self-check
+
+- Can you find poles and zeros of a difference equation and say whether it is stable?
+- Can you predict where a tone aliases and the filter's gain there?
+- Can you write a DFT, an FFT and a windowed-sinc design from scratch and test them against each other?
+- Can you say why a cascade of biquads beats a high-order direct form?
+
+### Common errors
+
+- Using $f$ (hertz) where $\omega$ (rad/sample) belongs, or forgetting to divide by $F_s$.
+- Mixing symmetric and periodic windows.
+- Believing zero padding improves resolution or that a single longer periodogram is smoother.
+- Skipping prewarping, or rounding an order down.
+- Decimating without an anti-aliasing filter, or interpolating without the gain $L$.
+- Trusting a quantized filter without rechecking stability.
+
+@exam num
+prompt: A tone at 5.5 kHz reaches a sampler running at 8 kHz with no anti-aliasing filter, and the samples pass through the three-point moving average $h = [1/3, 1/3, 1/3]$. By what gain in decibels does the filter treat the tone? Give the answer to one decimal place.
+answer: -22.1
+unit: dB
+tol: 0.1
+check: 20 * log10(abs(sum(np.exp(-1j * 2 * pi * 2500 / 8000 * n) for n in range(3)) / 3))
+hint: First find the alias of the tone at the 8 kHz sampling rate: $|5.5 - 8| = 2.5$ kHz.
+hint: Then $\omega = 2\pi(2500)/8000 = 0.625\pi$ and $|H| = |\sin(3\omega/2)/(3\sin(\omega/2))|$.
+solution: The tone appears at 2.5 kHz, $\omega = 0.625\pi$. Then $|H| = |\sin(0.9375\pi)|/(3\sin(0.3125\pi)) = 0.1951/(3 \times 0.8315) = 0.0782$, and $20\log_{10}(0.0782) = -22.1\ \text{dB}$. The filter never sees 5.5 kHz, only the alias.
+
+@exam code
+prompt: Write `fft_filter(x, h)` that returns the linear convolution of the real lists `x` and `h` using FFTs: pad both with zeros to the smallest power of two $N \ge \text{len}(x) + \text{len}(h) - 1$, multiply the spectra, take the inverse transform (conjugate the product, apply the supplied `fft`, conjugate and divide by $N$), and return the first `len(x) + len(h) - 1` real parts as floats. For example, `fft_filter([1, 2, 3], [1, 1])` is about `[1, 3, 5, 3]`.
+starter:
+```python
+import math
+
+
+def fft(x):
+    n = len(x)
+    if n == 0 or n & (n - 1):
+        raise ValueError("length must be a power of two")
+    if n == 1:
+        return [complex(x[0])]
+    even = fft(x[0::2])
+    odd = fft(x[1::2])
+    out = [0j] * n
+    for k in range(n // 2):
+        ang = -2 * math.pi * k / n
+        t = complex(math.cos(ang), math.sin(ang)) * odd[k]
+        out[k] = even[k] + t
+        out[k + n // 2] = even[k] - t
+    return out
+
+
+def fft_filter(x, h):
+    pass
+```
+tests:
+```python
+def direct(x, h):
+    y = [0] * (len(x) + len(h) - 1)
+    for i, a in enumerate(x):
+        for j, b in enumerate(h):
+            y[i + j] += a * b
+    return y
+
+
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-9 for p, q in zip(u, v))
+
+
+assert close(fft_filter([1, 2, 3], [1, 1]), [1, 3, 5, 3])
+assert close(fft_filter([1, -2, 0, 3, 1], [2, 1, -1]), [2, -3, -3, 8, 5, -2, -1])
+x = [((7 * i) % 11) - 5 for i in range(20)]
+h = [0.5, -1.0, 0.25, 2.0, 1.0]
+assert close(fft_filter(x, h), direct(x, h))
+assert close(fft_filter([3], [4]), [12])
+assert len(fft_filter(list(range(9)), [1, 1, 1, 1, 1, 1, 1, 1, 1])) == 17
+```
+model:
+```python
+import math
+
+
+def fft(x):
+    n = len(x)
+    if n == 0 or n & (n - 1):
+        raise ValueError("length must be a power of two")
+    if n == 1:
+        return [complex(x[0])]
+    even = fft(x[0::2])
+    odd = fft(x[1::2])
+    out = [0j] * n
+    for k in range(n // 2):
+        ang = -2 * math.pi * k / n
+        t = complex(math.cos(ang), math.sin(ang)) * odd[k]
+        out[k] = even[k] + t
+        out[k + n // 2] = even[k] - t
+    return out
+
+
+def fft_filter(x, h):
+    """Linear convolution by zero-padded FFTs."""
+    n_out = len(x) + len(h) - 1
+    n = 1
+    while n < n_out:
+        n *= 2
+    xp = list(x) + [0] * (n - len(x))
+    hp = list(h) + [0] * (n - len(h))
+    prod = [a * b for a, b in zip(fft(xp), fft(hp))]
+    back = fft([v.conjugate() for v in prod])
+    return [float(v.conjugate().real) / n for v in back[:n_out]]
+```
+hint: Find the padded length with a loop that doubles `n` until it reaches `n_out`.
+hint: The inverse is conjugate, `fft`, conjugate, divide by `n`; only the first `n_out` samples are the convolution.
+solution: Zero padding to $N \ge L + M - 1$ prevents the circular convolution from wrapping, so the product of the FFTs inverts to the linear convolution; padding to a power of two satisfies the radix-2 FFT's length requirement. The tests compare with the direct sum, check a length-1 case and the output length for 9 and 9 samples (padded to 32, trimmed to 17).
+
+@exam self
+prompt: You must remove a 60 Hz hum from a 1 kHz-sampled sensor signal whose useful content lies below 40 Hz, with at least 40 dB of attenuation at 60 Hz, and then reduce the rate to 250 Hz for storage. Describe a complete processing chain: choose FIR or IIR for the low-pass filter and justify it (including what the delay does to the signal), give the passband and stopband edges, estimate the filter length or order with the rules from this course, state the decimation factor and where the decimation filter's cutoff goes, and say how you would verify the result in plain Python with a spectrum estimate. There is more than one defensible design: argue your choice.
+hint: The transition band is 40 to 60 Hz at $F_s = 1000$ Hz, so $\Delta f = 0.02$ cycles per sample. Compare the FIR length $3.3/\Delta f$ with a Butterworth order from the order formula.
+hint: Decimating from 1000 Hz to 250 Hz is $M = 4$; the output Nyquist frequency is 125 Hz.
+solution: One defensible design is a Hamming-windowed FIR low-pass: passband to 40 Hz, stopband from 60 Hz, 53 dB of attenuation meets the 40 dB requirement, and $L \approx 3.3/0.02 = 165$ taps (odd, 165), cutoff 50 Hz ($\omega_c = 0.1\pi$), delay 82 samples (82 ms), exactly linear phase so the waveform keeps its shape, which suits recording. An IIR alternative: prewarped edges $\tan(\pi 40/1000) = 0.1263$ and $\tan(\pi 60/1000) = 0.1914$; with $A_p = 1$ dB and $A_s = 40$ dB the order formula gives $N \ge 4.587/0.361 = 12.7$, so $N = 13$, which is high because the transition is so narrow (an elliptic design would need far fewer). It would be implemented as biquads, with nonlinear phase and the quantization concerns of week 10. Because the transition is narrow and the delay is acceptable offline, the FIR is simpler and safer to verify; if low delay or very low cost mattered, an elliptic IIR would be the alternative. Decimation: $M = 1000/250 = 4$. The output Nyquist frequency is 125 Hz and the content of interest is below 40 Hz, so the FIR low-pass above (stopband from 60 Hz) already acts as the anti-aliasing filter: components above 60 Hz are attenuated by at least 40 dB before the rate drops, and the aliases of anything still present fold to $250 - f$, which stays outside the band below 40 Hz for $f$ between 125 and 210 Hz (above that the stopband attenuation still applies); compute only every fourth output to save a factor of 4. Verification: generate a test signal with a 20 Hz tone, a 60 Hz hum and noise, filter and decimate with your code, estimate the spectra with Welch (periodic Hann segments of 256 at the input rate, or of 64 at the output rate) before and after, and check that the 60 Hz line drops by at least 40 dB and the 20 Hz line is unchanged within the passband ripple.
+rubric: Chooses FIR or IIR with a justification that uses the narrow transition band, the delay and the phase behavior.
+rubric: Computes the transition width in cycles per sample and a filter length or order from the course rules, with correct numbers.
+rubric: Gives the decimation factor $M = 4$ and explains why the output rate and the stopband edge keep aliases out of the band of interest.
+rubric: Describes a Python verification with a Welch spectrum before and after (hum attenuation and passband tone).

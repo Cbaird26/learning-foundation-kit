@@ -1,0 +1,282 @@
+@lesson
+title: Filter structures and finite word-length effects
+summary: Implement a filter in direct form and as a cascade of second-order sections, quantize its coefficients, and predict the effects of rounding, including stability loss and limit cycles.
+objective: Write the direct form I, direct form II and transposed direct form II structures and the cascade form of a rational H(z).
+objective: Quantize coefficients to a fixed number of fractional bits and check whether a quantized biquad remains stable.
+objective: Describe, in general terms, round-off noise, overflow and limit cycles in fixed-point filters.
+objective: Run a cascade of biquads and a quantized recursion in plain Python and compare them with the ideal filter.
+reading: dspguide.com, the chapters on recursive filters and on digital signal processors (fixed-point arithmetic and its limits); look up filter structures and quantization effects by name.
+
+@article
+The filter you designed last week lives in a processor with a 16-bit multiplier. The coefficients it stores are not the real numbers from your design, and every product gets rounded. Will the filter still do its job? The same transfer function $H(z)$ can be computed in several ways (**structures**), and the way you arrange the arithmetic decides how badly finite word length hurts.
+
+### Direct forms
+
+For $H(z) = B(z)/A(z)$ with the difference equation $y[n] = \sum_{k=0}^{M} b_k x[n-k] - \sum_{k=1}^{N} a_k y[n-k]$:
+
+- **Direct form I** keeps $M$ past inputs and $N$ past outputs, a total of $M + N$ delays, and implements the equation as written.
+- **Direct form II** exchanges the order of the numerator and denominator (allowed because the system is LTI) and shares the delays through an intermediate signal $w[n] = x[n] - \sum a_k w[n-k]$, $y[n] = \sum b_k w[n-k]$. It needs only $\max(M, N)$ delays (the **canonical** form).
+- **Transposed direct form II**, for a biquad, uses two state variables $s_1, s_2$:
+$$y[n] = b_0x[n] + s_1[n-1],\quad s_1[n] = b_1x[n] - a_1y[n] + s_2[n-1],\quad s_2[n] = b_2x[n] - a_2y[n].$$
+It is popular because the additions can be done in a wide accumulator. All of these give identical output in exact arithmetic; they differ in finite precision.
+
+### Cascade and parallel forms
+
+Factor $H(z)$ into **second-order sections** (biquads): $H(z) = G\prod_i \dfrac{b_{0i} + b_{1i}z^{-1} + b_{2i}z^{-2}}{1 + a_{1i}z^{-1} + a_{2i}z^{-2}}$. The cascade runs the sections one after another. A **parallel** form (a partial-fraction sum) is another option. The reason for the cascade is **coefficient sensitivity**: the roots of a high-order polynomial can move a great deal when its coefficients change slightly, so a direct-form filter of order 6 or more with closely spaced poles near the unit circle is fragile. In a cascade, each pair of poles depends on only two coefficients. The order of the sections and the way poles and zeros are paired affect noise and overflow.
+
+### Coefficient quantization
+
+A fixed-point processor stores a coefficient as a multiple of $2^{-B}$, with $B$ **fractional bits**. A format written $Q1.15$ means one sign bit and 15 fractional bits: values from $-1$ to $1 - 2^{-15}$ in steps of $2^{-15} \approx 3.05\times10^{-5}$. Rounding a coefficient $c$ to $B$ fractional bits gives $\operatorname{round}(c\,2^B)/2^B$, an error of at most $2^{-(B+1)}$. The rounded coefficients define a different filter whose poles and zeros have moved. For a biquad with denominator $1 + a_1z^{-1} + a_2z^{-2}$ the poles are inside the unit circle exactly when $|a_2| < 1$ and $|a_1| < 1 + a_2$ (the **stability triangle**). Poles near the unit circle (narrow-band filters, low cutoff relative to $F_s$) are the most at risk, so a filter that is stable in the design may become unstable, or just have a distorted response, after quantization. Coefficients with magnitude of 1 or more need a format with more integer bits or scaling (a common biquad trick is to store $a_1/2$).
+
+### Signal quantization, overflow and limit cycles
+
+Every product or sum rounded to the word length adds a small error. Modeling each rounding as an independent, uniformly distributed error of step $\Delta = 2^{-B}$ gives a noise variance of $\Delta^2/12$ per rounding (a **model**, valid when the signal is busy compared with $\Delta$), which the filter's own transfer function then shapes. Sums that exceed the range cause **overflow**: wraparound arithmetic turns a large positive value into a large negative one, a severe error, while **saturation** arithmetic clips to the largest value, a milder one. Scaling the signal down at the input trades round-off noise for protection from overflow.
+
+Rounding inside a feedback loop makes the system nonlinear, and can produce **limit cycles**: zero-input oscillations or "stuck" outputs that never decay. In the **dead-band** effect, the output stops at a nonzero value because the rounded feedback exactly reproduces it. Overflow in a recursive filter can sustain larger oscillations. FIR filters have no feedback, so they have neither. A filter with a limit cycle is not LTI, and a real design checks for it (by simulation) and may lower the risk with more bits, magnitude truncation or a different structure.
+
+### Quantizing and filtering in Python
+
+```python
+import math
+
+
+def quantize(x, frac_bits):
+    """Round x to the nearest multiple of 2**-frac_bits (ties go up)."""
+    scale = 2 ** frac_bits
+    return math.floor(x * scale + 0.5) / scale
+
+
+def df2t_biquad(b, a, x):
+    """Biquad in transposed direct form II; b, a have 3 entries, a[0] = 1."""
+    s1 = s2 = 0.0
+    out = []
+    for v in x:
+        y = b[0] * v + s1
+        s1 = b[1] * v - a[1] * y + s2
+        s2 = b[2] * v - a[2] * y
+        out.append(y)
+    return out
+
+
+print(quantize(0.1234, 4), quantize(-0.3, 3), quantize(0.7071, 5))
+print([round(v, 4) for v in df2t_biquad([0.2, 0.4, 0.2], [1, -0.6, 0.2], [1, 0, 0, 0, 0])])
+```
+
+The first line prints `0.125 -0.25 0.71875`; the second line prints the first five samples of the impulse response, `[0.2, 0.52, 0.472, 0.1792, 0.0131]`. The code uses `math.floor(x * scale + 0.5)` so that ties round the same way everywhere; Python's `round` rounds half to even. Real fixed-point code is written in C or in an assembly language for a digital signal processor, with integer arithmetic. **Assumptions:** the error model above assumes rounding, not truncation, and busy signals; the stability triangle applies to a causal second-order section.
+
+@example
+title: A transposed direct form II biquad by hand
+problem: A biquad has $b = [1, 2, 1]$ and $a = [1, -0.5, 0.25]$. Run the transposed direct form II recursion with an impulse input $x = [1, 0, 0, 0]$ and check against the difference equation.
+step: Start with $s_1 = s_2 = 0$. At $n = 0$ the input is 1: $y = b_0\cdot 1 + s_1 = 1$; $s_1 = b_1\cdot 1 - a_1 y + s_2 = 2 + 0.5 = 2.5$; $s_2 = b_2\cdot 1 - a_2 y = 1 - 0.25 = 0.75$.
+step: At $n = 1$ (input 0): $y = 0 + 2.5 = 2.5$; $s_1 = 0 + 0.5(2.5) + 0.75 = 2.0$; $s_2 = 0 - 0.25(2.5) = -0.625$.
+step: At $n = 2$: $y = 2.0$; $s_1 = 0.5(2.0) - 0.625 = 0.375$; $s_2 = -0.25(2.0) = -0.5$.
+step: At $n = 3$: $y = 0.375$. So $h = [1, 2.5, 2.0, 0.375, \ldots]$.
+step: Check with the difference equation $h[n] = b_n + 0.5\,h[n-1] - 0.25\,h[n-2]$: $h[0] = 1$, $h[1] = 2 + 0.5 = 2.5$, $h[2] = 1 + 1.25 - 0.25 = 2.0$, $h[3] = 0 + 1.0 - 0.625 = 0.375$. They agree.
+answer: $h = [1, 2.5, 2.0, 0.375, \ldots]$, the same as the direct recursion.
+
+@example
+title: A poles-near-the-circle filter loses stability when its coefficients are rounded
+problem: A biquad has its poles at $0.95\,e^{\pm j0.2}$, so $a_1 = -2(0.95)\cos 0.2 = -1.8621$ and $a_2 = 0.95^2 = 0.9025$. Round both to 4 fractional bits and find where the poles go.
+step: Quantize: $a_1 \cdot 16 = -29.79$ rounds to $-30$, so $\hat a_1 = -1.875$; $a_2 \cdot 16 = 14.44$ rounds to 14, so $\hat a_2 = 0.875$.
+step: The quantized polynomial is $z^2 - 1.875z + 0.875$, whose discriminant is $1.875^2 - 4(0.875) = 3.5156 - 3.5 = 0.0156$, a small positive number, so the roots are real: $z = (1.875 \pm 0.125)/2 = 1$ and $0.875$.
+step: Check the stability triangle: $|\hat a_1| = 1.875$ is not less than $1 + \hat a_2 = 1.875$, so the condition fails (by equality): one pole is exactly on the unit circle.
+step: The designed pair of lightly damped poles at $0.95\angle{\pm 0.2}$ became real poles at 1 and 0.875. The filter is no longer a resonance, and with a pole at $z = 1$ it is not BIBO stable. Using more fractional bits, or a different structure, avoids this.
+answer: The quantized poles are $z = 1$ and $z = 0.875$: the rounded filter has a pole on the unit circle and is not stable.
+
+@mistakes
+- Assuming a filter that is stable in exact arithmetic stays stable after rounding its coefficients: poles near the unit circle can cross it.
+- Counting fractional bits without the sign bit: a $Q1.15$ coefficient has a range of $[-1, 1)$, and a coefficient such as $1.8$ does not fit.
+- Calling a limit cycle an oscillation of a linear system: it exists only because rounding makes the feedback nonlinear; an unquantized stable filter with zero input decays to zero.
+- Expecting FIR filters to have limit cycles: without feedback, a zero input gives zero output after the last tap.
+
+@practice num
+prompt: A coefficient $c = -0.37$ is stored with 5 fractional bits, rounding to the nearest multiple of $2^{-5}$. What value is stored? Give it to three decimal places.
+answer: -0.375
+tol: 0.001
+check: floor(-0.37 * 32 + 0.5) / 32
+hint: Multiply by $2^5 = 32$, round to an integer, divide by 32.
+solution: $-0.37 \times 32 = -11.84$, which rounds to $-12$, and $-12/32 = -0.375$, an error of $-0.005$ (less than half a step, $1/64 = 0.0156$).
+
+@practice num
+prompt: Rounding each product to $B = 10$ fractional bits (step $\Delta = 2^{-10}$) adds noise of variance $\Delta^2/12$ under the standard model. Express that variance in decibels, $10\log_{10}(\Delta^2/12)$, relative to 1. Give it to the nearest decibel.
+answer: -71
+unit: dB
+tol: 1
+check: 10 * log10((2 ** -10) ** 2 / 12)
+hint: $\Delta = 2^{-10}$, so $\Delta^2 = 2^{-20}$.
+solution: $\Delta^2/12 = 2^{-20}/12 = 7.95\times10^{-8}$, and $10\log_{10}(7.95\times10^{-8}) \approx -71.0\ \text{dB}$. Each extra fractional bit lowers it by about 6 dB.
+
+@practice mc
+prompt: Why are high-order IIR filters usually implemented as a cascade of second-order sections rather than as a single high-order direct form?
+choice*: Each pair of poles then depends on only two coefficients, so rounding the coefficients moves the poles much less than it does in a high-order polynomial.
+choice: The cascade has exactly linear phase, which a direct form cannot have.
+choice: The cascade needs no multiplications, only additions.
+choice: A direct form cannot implement a filter with feedback.
+hint: Think about how sensitive the roots of a high-order polynomial are to small changes in its coefficients.
+solution: Closely spaced roots of a high-order polynomial can move a lot for tiny coefficient errors, whereas in a cascade each biquad's poles depend on its own two denominator coefficients. A cascade of IIR sections does not have linear phase, still needs multiplications, and a direct form can of course implement feedback.
+
+@practice code
+prompt: Write `cascade_filter(sections, x)` that passes the list `x` (index 0 at $n = 0$) through a cascade of biquads, where `sections` is a list of `(b, a)` pairs (each a list of three coefficients, `a[0] = 1`). Section 1 filters `x`, section 2 filters the output of section 1, and so on; return the final output as a list of `len(x)` floats. The function `df2t_biquad(b, a, x)` for a single biquad is supplied in the starter. With no sections the input comes back unchanged.
+starter:
+```python
+def df2t_biquad(b, a, x):
+    s1 = s2 = 0.0
+    out = []
+    for v in x:
+        y = b[0] * v + s1
+        s1 = b[1] * v - a[1] * y + s2
+        s2 = b[2] * v - a[2] * y
+        out.append(y)
+    return out
+
+
+def cascade_filter(sections, x):
+    pass
+```
+tests:
+```python
+def conv(p, q):
+    r = [0.0] * (len(p) + len(q) - 1)
+    for i, u in enumerate(p):
+        for j, v in enumerate(q):
+            r[i + j] += u * v
+    return r
+
+
+def direct(b, a, x):
+    y = []
+    for n in range(len(x)):
+        acc = sum(b[k] * x[n - k] for k in range(len(b)) if n - k >= 0)
+        acc -= sum(a[k] * y[n - k] for k in range(1, len(a)) if n - k >= 0)
+        y.append(acc)
+    return y
+
+
+s1 = ([0.2, 0.4, 0.2], [1, -0.6, 0.2])
+s2 = ([1, 0, -1], [1, 0, 0.25])
+x = [1, 2, -1, 0, 3, 1, -2, 0, 1, 1, 0, -1]
+got = cascade_filter([s1, s2], x)
+want = direct(conv(s1[0], s2[0]), conv(s1[1], s2[1]), x)
+assert len(got) == len(x)
+assert all(abs(p - q) < 1e-9 for p, q in zip(got, want))
+swapped = cascade_filter([s2, s1], x)
+assert all(abs(p - q) < 1e-9 for p, q in zip(swapped, want))
+assert cascade_filter([], [1, 2, 3]) == [1, 2, 3]
+one = cascade_filter([s1], [1, 0, 0])
+assert abs(one[1] - 0.52) < 1e-9 and abs(one[2] - 0.472) < 1e-9
+```
+model:
+```python
+def df2t_biquad(b, a, x):
+    s1 = s2 = 0.0
+    out = []
+    for v in x:
+        y = b[0] * v + s1
+        s1 = b[1] * v - a[1] * y + s2
+        s2 = b[2] * v - a[2] * y
+        out.append(y)
+    return out
+
+
+def cascade_filter(sections, x):
+    """Run x through the biquads in order."""
+    signal = list(x)
+    for b, a in sections:
+        signal = df2t_biquad(b, a, signal)
+    return signal
+```
+hint: Keep a running signal: start with a copy of `x`, then replace it by the output of each section in turn.
+hint: With no sections the loop body never runs, so the copy is returned.
+solution: In exact arithmetic, the cascade equals one filter whose numerator and denominator are the products of the section polynomials, which the first test checks with an independent direct-form recursion; and since LTI filters commute, swapping the sections gives the same output (second test). In fixed-point arithmetic the order would matter for noise and overflow, which is why designers pair and order sections deliberately.
+
+@practice code
+prompt: Write `quantized_biquad_stable(a1, a2, frac_bits)` that rounds `a1` and `a2` to `frac_bits` fractional bits (using `math.floor(v * 2**frac_bits + 0.5) / 2**frac_bits`) and returns `True` when the quantized biquad $1 + \hat a_1z^{-1} + \hat a_2z^{-2}$ is stable, that is, when $|\hat a_2| < 1$ and $|\hat a_1| < 1 + \hat a_2$ (the stability triangle); otherwise `False`. For example, `quantized_biquad_stable(-1.9, 0.95, 6)` returns `True`, while with 3 fractional bits it returns `False`.
+starter:
+```python
+import math
+
+
+def quantized_biquad_stable(a1, a2, frac_bits):
+    pass
+```
+tests:
+```python
+assert quantized_biquad_stable(-1.9, 0.95, 6) is True
+assert quantized_biquad_stable(-1.9, 0.95, 3) is False
+assert quantized_biquad_stable(-1.8, 0.85, 3) is True
+assert quantized_biquad_stable(-1.8, 0.85, 2) is False
+assert quantized_biquad_stable(0.5, -0.9, 8) is False
+assert quantized_biquad_stable(0.0, 0.0, 4) is True
+assert quantized_biquad_stable(-1.97, 0.99, 20) is True
+```
+model:
+```python
+import math
+
+
+def quantized_biquad_stable(a1, a2, frac_bits):
+    """Stability of a biquad after rounding its denominator coefficients."""
+    scale = 2 ** frac_bits
+    q1 = math.floor(a1 * scale + 0.5) / scale
+    q2 = math.floor(a2 * scale + 0.5) / scale
+    return abs(q2) < 1 and abs(q1) < 1 + q2
+```
+hint: Quantize both coefficients with the same scale factor, then apply both inequalities of the stability triangle to the quantized values.
+hint: Test the quantized values, not the originals; the result must be a `bool`.
+solution: With 3 fractional bits, $-1.9$ rounds to $-1.875$ and $0.95$ rounds to $1.0$, so $|\hat a_2| < 1$ fails and the filter is unstable; with 6 bits the values are $-1.90625$ and $0.953125$ and the triangle holds. The test $(0.5, -0.9)$ fails the second inequality even without quantization: $|a_1| = 0.5$ is not less than $1 + a_2 = 0.1$. A typical slip is to test the unquantized coefficients, which would pass the first test twice.
+
+@quiz code
+prompt: A first-order recursive filter in integer arithmetic computes $y[n] = \lfloor a\,y[n-1] + 0.5\rfloor$ for zero input (rounding to the nearest integer, ties up). Write `zero_input_response(a, y0, count)` that returns the list of the first `count` outputs `[y0, y1, ...]`, starting with the initial state `y0` (an integer), using `math.floor`. With $|a| < 1$ an unquantized filter would decay to zero. For example, `zero_input_response(0.5, 9, 6)` returns `[9, 5, 3, 2, 1, 1]`, which gets stuck at 1.
+starter:
+```python
+import math
+
+
+def zero_input_response(a, y0, count):
+    pass
+```
+tests:
+```python
+assert zero_input_response(0.5, 9, 6) == [9, 5, 3, 2, 1, 1]
+assert zero_input_response(0.875, 5, 6) == [5, 4, 4, 4, 4, 4]
+assert zero_input_response(-0.875, 4, 6) == [4, -3, 3, -3, 3, -3]
+assert zero_input_response(-0.875, 9, 8) == [9, -8, 7, -6, 5, -4, 4, -3]
+assert zero_input_response(0.875, 1, 4) == [1, 1, 1, 1]
+assert zero_input_response(0.875, 0, 3) == [0, 0, 0]
+assert zero_input_response(0.5, 7, 1) == [7]
+```
+model:
+```python
+import math
+
+
+def zero_input_response(a, y0, count):
+    """Zero-input response of y[n] = floor(a * y[n-1] + 0.5)."""
+    out = [y0]
+    while len(out) < count:
+        out.append(math.floor(a * out[-1] + 0.5))
+    return out
+```
+hint: Start the list with `y0` and append `math.floor(a * previous + 0.5)` until it has `count` entries.
+hint: Use a `while` loop on the length of the list; a `count` of 1 returns just `[y0]`.
+solution: The rounding makes any state with $|a y| < 0.5$ round back to a nonzero integer: for $a = 0.875$ a small state never reaches zero (the dead band), and for $a = -0.875$ the states settle into the period-2 sequence $3, -3, 3, \ldots$, a limit cycle with a sign change at each step. An unquantized filter with the same $a$ would decay geometrically to 0. The tests include a stuck value, an alternating cycle reached after a transient, and the all-zero state.
+
+@quiz ms
+prompt: Which statements about finite word-length effects are true? Select all that apply.
+choice*: A filter that is stable in exact arithmetic can become unstable after its coefficients are rounded.
+choice*: Zero-input limit cycles arise because rounding inside a feedback loop makes the system nonlinear.
+choice*: A cascade of biquads is usually less sensitive to coefficient rounding than a single high-order direct form.
+choice: FIR filters can sustain zero-input limit cycles because their coefficients are quantized.
+choice: Wraparound arithmetic is gentler than saturation when a sum overflows.
+hint: Ask which structures have feedback and what overflow does in each arithmetic.
+solution: Poles near the unit circle can move across it. Limit cycles need nonlinear feedback. Cascades reduce sensitivity because each pole pair depends on two coefficients. An FIR filter has no feedback, so a zero input gives zero output after the taps empty, whatever the coefficient precision. Wraparound turns a large positive overflow into a large negative value, which is worse than saturation's clipping.
+
+@quiz self
+prompt: A sixth-order Butterworth low-pass filter with cutoff $f_c/F_s = 0.05$ (all poles near $z = 1$) is to run on a processor with 16-bit fixed-point coefficients. Explain whether you would implement it as one direct form or as three biquads, predict what could go wrong with the direct form, and describe how you would check the quantized design in plain Python before building it.
+hint: Poles near $z = 1$ are closely spaced and close to the unit circle; consider what rounding the denominator coefficients does to them.
+hint: Your check should compare the pole magnitudes, or the frequency response, of the ideal and the quantized filters.
+solution: Use a cascade of three biquads. In a sixth-order direct form with $f_c/F_s = 0.05$, the six poles all lie close together near $z = 1$, so the denominator polynomial's roots are very sensitive: rounding the seven coefficients to 16 bits can shift the poles enough to distort the response or push a pole onto or outside the unit circle, and the large coefficients (binomial-like magnitudes) need extra integer bits. In a cascade, each section's pole pair depends on only two coefficients, each of moderate size, so rounding moves the poles far less. Checking in Python: design the filter (bilinear Butterworth), quantize the coefficients to the available fractional bits (for biquads, use the stability triangle $|a_2| < 1$, $|a_1| < 1 + a_2$ on the quantized values), compute the frequency response of the ideal and of the quantized filter on a fine grid, and compare the passband error and the stopband attenuation; also simulate a zero input with integer rounding to look for limit cycles. If the check fails, add bits or change structure.
+rubric: Chooses the cascade of biquads and gives the sensitivity reason (poles clustered near $z = 1$, high-order polynomial roots).
+rubric: Names at least one failure mode of the direct form (pole displacement, instability, coefficient range).
+rubric: Describes a concrete check by quantizing the coefficients and comparing poles or responses.
+rubric: Mentions simulating for limit cycles or overflow.

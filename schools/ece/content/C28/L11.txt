@@ -1,0 +1,280 @@
+@lesson
+title: Multirate processing: decimation and interpolation
+summary: Change the sampling rate of a digital signal by an integer or rational factor with the right anti-aliasing and anti-imaging filters, and count the work saved by computing only the outputs you keep.
+objective: Describe the effect of downsampling and upsampling on the spectrum and the roles of the anti-aliasing and anti-imaging filters.
+objective: Choose the filter cutoff and gain for decimation by M, interpolation by L and rational resampling by L/M.
+objective: Implement decimation, interpolation and rational resampling in plain Python and count multiplications.
+objective: Specify a decimation filter for an audio band from a sampling rate, a passband edge and an output rate.
+reading: dspguide.com, the chapters on digital filters and on audio processing (sampling-rate conversion, decimation and the cost of filtering); look up the topics by name, since this guide treats multirate ideas in several places.
+
+@article
+A studio records at 48 kHz, but a speech codec wants 8 kHz. Throwing away five samples out of every six would alias everything above 4 kHz into the speech band. Going the other way, from 8 kHz to 48 kHz, inserting five zeros between samples would fill the spectrum with copies of the original. **Multirate** signal processing changes the sampling rate properly: filter first or last, and in the right place.
+
+### Downsampling and decimation
+
+**Downsampling by an integer $M$** keeps every $M$-th sample, $y[m] = x[mM]$. In the frequency domain,
+$$Y(e^{j\omega}) = \frac{1}{M}\sum_{k=0}^{M-1} X\!\left(e^{j(\omega - 2\pi k)/M}\right):$$
+the spectrum is stretched by $M$ and $M$ shifted copies are added. If $X$ has content above $\omega = \pi/M$, the copies overlap and the result **aliases**, just as in week 4. **Decimation** is therefore a low-pass filter followed by downsampling: filter with cutoff $\pi/M$ rad/sample (and passband gain 1), then keep every $M$-th sample. The output rate is $F_s/M$, and the filter cutoff is half the output rate in hertz. Downsampling is linear but not time-invariant: delaying the input by one sample does not delay the output by an integer number of output samples.
+
+### Upsampling and interpolation
+
+**Upsampling by an integer $L$** inserts $L - 1$ zeros between samples: $v[n] = x[n/L]$ when $n$ is a multiple of $L$, and $0$ otherwise. In the frequency domain $V(e^{j\omega}) = X(e^{j\omega L})$, which compresses the spectrum by $L$ and creates $L - 1$ extra copies, the **images**, in $0 \le \omega < 2\pi$. **Interpolation** follows the zero insertion with a low-pass **anti-imaging filter** that has cutoff $\pi/L$ and passband gain $L$ (the zeros removed $1 - 1/L$ of the energy, and the gain restores the amplitude). The output rate is $LF_s$. If the filter is causal and symmetric of length $L_h$, the output is delayed by $(L_h - 1)/2$ samples at the new rate.
+
+### Rational rate changes
+
+To go from $F_s$ to $F_s\,L/M$ (for example 44.1 kHz to 48 kHz, which is $L/M = 160/147$), upsample by $L$, low-pass filter with a **single** filter of cutoff $\min(\pi/L,\ \pi/M)$ and gain $L$, then downsample by $M$. One filter serves as both anti-imaging and anti-aliasing filter. Reduce $L/M$ to lowest terms first.
+
+### Saving work
+
+A decimation filter of $L_h$ taps run at the input rate and then thinned by $M$ computes $M - 1$ output samples out of every $M$ for nothing. Computing only the kept outputs, $y[m] = \sum_k h[k]\,x[mM - k]$, cuts the multiplications by a factor of $M$: $L_h$ per output sample instead of $L_h$ per input sample. A **polyphase** implementation organizes the same computation by splitting $h$ into $M$ sub-filters; for interpolation, the multiplications by the inserted zeros are skipped. In practice one uses `scipy.signal.decimate` or `resample_poly`, which design the filter and use the polyphase form. Long decimation chains are often split into stages (for example $M = 64$ as $4 \times 4 \times 4$) because each stage then needs a short, easy filter.
+
+### Rate changes in Python
+
+```python
+def downsample(x, m):
+    """Keep every m-th sample, starting with x[0]."""
+    return x[::m]
+
+
+def upsample(x, l):
+    """Insert l - 1 zeros after each sample."""
+    out = []
+    for v in x:
+        out.append(v)
+        out.extend([0] * (l - 1))
+    return out
+
+
+def fir_same(x, h):
+    """Causal FIR filtering, output truncated to len(x), x zero before n = 0."""
+    return [sum(h[k] * x[n - k] for k in range(len(h)) if n - k >= 0)
+            for n in range(len(x))]
+
+
+print(downsample(list(range(9)), 3))
+print(upsample([1, 2, 3], 3))
+```
+
+This prints `[0, 3, 6]` and `[1, 0, 0, 2, 0, 0, 3, 0, 0]`. **Assumptions:** the integer factors are applied to a uniformly sampled, linear-phase-filtered signal; filter delays are not removed here, so the output is a delayed version of the ideal; the anti-aliasing filter is only as good as its stopband attenuation, so a small amount of aliasing remains.
+
+@example
+title: Decimating by three, filter first
+problem: Decimate $x = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8]$ by $M = 3$ with the three-point moving average $h = [1/3, 1/3, 1/3]$ as the anti-aliasing filter (a crude filter, used here to keep the arithmetic simple). Find the output.
+step: The filtered signal is $v[n] = (x[n] + x[n-1] + x[n-2])/3$ with $x$ zero before $n = 0$. We only need $v[0], v[3], v[6], v[9]$.
+step: $v[0] = 3/3 = 1.000$.
+step: $v[3] = (x[3] + x[2] + x[1])/3 = (1 + 4 + 1)/3 = 2.000$.
+step: $v[6] = (x[6] + x[5] + x[4])/3 = (2 + 9 + 5)/3 = 5.333$, and $v[9] = (x[9] + x[8] + x[7])/3 = (3 + 5 + 6)/3 = 4.667$.
+step: Cost: the filter has 3 taps and is evaluated at 4 output instants, so 12 multiplications instead of 36 if all twelve filter outputs had been computed first.
+answer: $y = [1.000,\ 2.000,\ 5.333,\ 4.667]$, computed with 12 rather than 36 multiplications.
+
+@example
+title: What an unfiltered decimator does to a tone
+problem: A signal sampled at 16 kHz contains a 5 kHz tone. It is decimated by $M = 2$ to 8 kHz. Find where the tone appears with and without an anti-aliasing filter with cutoff $\pi/2$ rad/sample.
+step: The output rate is 8 kHz, so its Nyquist frequency is 4 kHz; the 5 kHz tone is above it.
+step: Without a filter the tone aliases: it appears at $|5 - 8| = 3\ \text{kHz}$. In digital terms $\omega = 2\pi(5000)/16000 = 0.625\pi$ before, and $2 \times 0.625\pi = 1.25\pi \equiv -0.75\pi$ after downsampling, i.e. $0.75\pi$, which is 3 kHz at the new rate.
+step: The anti-aliasing filter has cutoff $\pi/2$ rad/sample, which is 4 kHz at 16 kHz. The tone at $0.625\pi$ is above the cutoff, so a good filter removes (almost all of) it before downsampling.
+step: Check: the filter cutoff in hertz equals half the output rate, $8/2 = 4\ \text{kHz}$, as the rule requires.
+answer: Without a filter the tone appears at 3 kHz, inside the output band; with the $\pi/2$ low-pass filter it is removed.
+
+@mistakes
+- Decimating without filtering first: the discarded samples carry the high-frequency content, which folds into the output band.
+- Using a cutoff of $\pi/M$ for interpolation by $L$ (or $\pi/L$ for decimation by $M$): decimation uses $\pi/M$, interpolation $\pi/L$, rational resampling the smaller of the two.
+- Forgetting the gain $L$ in the anti-imaging filter: the interpolated signal comes out $L$ times too small.
+- Calling downsampling time-invariant: shifting the input by one sample does not shift the output by a whole number of output samples.
+
+@practice tuple
+prompt: A recording at 44 100 Hz must be resampled to 48 000 Hz by upsampling by $L$ and downsampling by $M$. Give $(L, M)$ in lowest terms.
+answer: (160, 147)
+check: (Fraction(48000, 44100).numerator, Fraction(48000, 44100).denominator)
+hint: $L/M = 48000/44100$; divide both by their greatest common divisor.
+solution: $\gcd(48000, 44100) = 300$, so $L/M = 160/147$. The intermediate rate is $160 \times 44\,100 = 7.056\ \text{MHz}$, which is why practical converters use a polyphase filter that never computes the inserted zeros.
+
+@practice num
+prompt: A signal sampled at 48 kHz is decimated by $M = 4$ with no anti-aliasing filter. A tone at 7 kHz is present. At what frequency, in kilohertz, does it appear in the 12 kHz output signal?
+answer: 5
+unit: kHz
+tol: 0.001
+check: abs(7 - 12 * round(7 / 12))
+hint: The output rate is $48/4 = 12\ \text{kHz}$, so the output Nyquist frequency is 6 kHz and the 7 kHz tone is above it.
+solution: Folding about the output rate gives $|7 - 12| = 5\ \text{kHz}$, which is below 6 kHz, so the tone appears at 5 kHz.
+
+@practice mc
+prompt: A signal is upsampled by $L = 4$ by inserting zeros, and then low-pass filtered to remove the spectral images. What cutoff and passband gain should the filter have?
+choice*: Cutoff $\pi/4$ rad/sample and passband gain 4
+choice: Cutoff $\pi/4$ rad/sample and passband gain 1
+choice: Cutoff $\pi$ rad/sample and passband gain 4
+choice: Cutoff $4\pi$ rad/sample and passband gain 1/4
+hint: The images are the copies of the original spectrum centered at multiples of $2\pi/L$; the zeros also cut the signal level by $L$.
+solution: The original band occupies $|\omega| < \pi/4$ after zero insertion, and the images sit above it, so the cutoff is $\pi/L = \pi/4$. Inserting three zeros after every sample reduces the average amplitude of the passband content by a factor of 4, so the filter needs a passband gain of $L = 4$. A cutoff beyond $\pi$ does not exist for a sampled signal.
+
+@practice code
+prompt: Write `decimate_direct(x, h, m)` that decimates the list `x` (index 0 at $n = 0$, zero before it) by the integer `m` using the FIR taps `h`, computing only the outputs that are kept: $y[j] = \sum_{k=0}^{\text{len}(h)-1} h[k]\,x[jm - k]$ for $j = 0, 1, \ldots$ while $jm <$ `len(x)`, treating `x` as zero for negative indices. Return the tuple `(y, mults)` where `mults` is `len(h)` times the number of outputs (one multiplication for each tap of each computed output, including taps that fall on samples before the start). For example, `decimate_direct([2, -1, 0, 3], [0.5, 0.5], 2)` returns `([1.0, -0.5], 4)`.
+starter:
+```python
+def decimate_direct(x, h, m):
+    pass
+```
+tests:
+```python
+def brute(x, h, m):
+    v = [sum(h[k] * x[n - k] for k in range(len(h)) if n - k >= 0)
+         for n in range(len(x))]
+    return v[::m]
+
+
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-9 for p, q in zip(u, v))
+
+
+y, mults = decimate_direct([2, -1, 0, 3], [0.5, 0.5], 2)
+assert close(y, [1.0, -0.5]) and mults == 4
+x = [2, -1, 0, 3, 1, 4, -2, 5, 1, 0]
+h = [0.25, 0.5, 0.25, -0.1]
+y, mults = decimate_direct(x, h, 3)
+assert close(y, brute(x, h, 3))
+assert mults == 4 * 4
+y, mults = decimate_direct(x, h, 1)
+assert close(y, brute(x, h, 1)) and mults == 40
+assert decimate_direct([], [1.0], 2) == ([], 0)
+y, mults = decimate_direct(x, [1.0], 5)
+assert close(y, [2, 4]) and mults == 2
+```
+model:
+```python
+def decimate_direct(x, h, m):
+    """Decimation by m that computes only the kept outputs; returns (y, mults)."""
+    y = []
+    for n in range(0, len(x), m):
+        acc = 0.0
+        for k in range(len(h)):
+            if n - k >= 0:
+                acc += h[k] * x[n - k]
+        y.append(acc)
+    return y, len(h) * len(y)
+```
+hint: Step the output instant `n` through `range(0, len(x), m)`; for each one, sum `h[k] * x[n - k]` over the taps that fall on existing samples.
+hint: The multiplication count is `len(h) * len(y)`.
+solution: Only instants $n = 0, m, 2m, \ldots$ are computed, so the work is $L_h$ per output rather than $L_h$ per input sample, a saving of a factor $m$ against filtering everything and then discarding. The test compares with the brute-force filter-then-thin result. With `m = 1` there is no saving and the count is `len(h) * len(x)`; with `m = 5` and a one-tap filter the output is every fifth input sample.
+
+@practice code
+prompt: Write `interpolate(x, l, h)` that upsamples the list `x` by the integer `l` (inserting `l - 1` zeros after every sample, so the stuffed signal `v` has `l * len(x)` samples with `v[l * n] = x[n]`) and then filters it with the causal FIR taps `h`, returning the first `l * len(x)` samples of the output $y[n] = \sum_k h[k]\,v[n-k]$ (with `v` zero before index 0). The gain of the anti-imaging filter is included in `h`. For example, `interpolate([1, 2, 3], 2, [0.5, 1, 0.5])` returns `[0.5, 1.0, 1.5, 2.0, 2.5, 3.0]`, a linear interpolation delayed by one sample.
+starter:
+```python
+def interpolate(x, l, h):
+    pass
+```
+tests:
+```python
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-9 for p, q in zip(u, v))
+
+
+assert close(interpolate([1, 2, 3], 2, [0.5, 1, 0.5]), [0.5, 1, 1.5, 2, 2.5, 3])
+tri = [1 / 3, 2 / 3, 1, 2 / 3, 1 / 3]
+got = interpolate([3, 6, 0], 3, tri)
+assert len(got) == 9
+assert close(got, [1, 2, 3, 4, 5, 6, 4, 2, 0])
+assert close(interpolate([5], 4, [1, 0, 0, 0]), [5, 0, 0, 0])
+assert interpolate([], 3, [1.0]) == []
+assert close(interpolate([2, 4], 1, [1.0]), [2, 4])
+```
+model:
+```python
+def interpolate(x, l, h):
+    """Zero-stuff by l, then causal FIR filter; keep l * len(x) samples."""
+    v = []
+    for s in x:
+        v.append(s)
+        v.extend([0] * (l - 1))
+    out = []
+    for n in range(len(v)):
+        acc = 0.0
+        for k in range(len(h)):
+            if n - k >= 0:
+                acc += h[k] * v[n - k]
+        out.append(acc)
+    return out
+```
+hint: Build the zero-stuffed list `v` first; then compute each output as a causal convolution sum, skipping indices below 0.
+hint: The output has the same length as `v`, so `l * len(x)` samples.
+solution: Each output is a weighted sum of nearby stuffed samples. With the triangular filter of gain 3 the inserted zeros are replaced by points on straight lines between the samples (linear interpolation), delayed by $(L_h - 1)/2 = 2$ samples: the original sample 3 (stuffed at index 0) appears at index 2, and the original sample 6 (stuffed at index 3) at index 5. A filter with gain 1 instead of 3 would shrink the interpolated values to one third.
+
+@quiz code
+prompt: Write `rational_resample(x, l, m, h)` for the rate change $L/M$: zero-stuff `x` by `l`, filter with the causal FIR taps `h` (gain included), keep the first `l * len(x)` filtered samples, and then keep every `m`-th of them starting at index 0, returning that list. The helpers `upsample` and `fir_same` are supplied in the starter. For example, `rational_resample([1, 2, 3, 4], 2, 2, [0.5, 1, 0.5])` returns `[0.5, 1.5, 2.5, 3.5]`.
+starter:
+```python
+def upsample(x, l):
+    out = []
+    for v in x:
+        out.append(v)
+        out.extend([0] * (l - 1))
+    return out
+
+
+def fir_same(x, h):
+    return [sum(h[k] * x[n - k] for k in range(len(h)) if n - k >= 0)
+            for n in range(len(x))]
+
+
+def rational_resample(x, l, m, h):
+    pass
+```
+tests:
+```python
+def close(u, v):
+    return len(u) == len(v) and all(abs(p - q) < 1e-9 for p, q in zip(u, v))
+
+
+assert close(rational_resample([1, 2, 3, 4], 2, 2, [0.5, 1, 0.5]),
+             [0.5, 1.5, 2.5, 3.5])
+tri = [1 / 3, 2 / 3, 1, 2 / 3, 1 / 3]
+got = rational_resample([3, 6, 0, -3], 3, 2, tri)
+full = fir_same(upsample([3, 6, 0, -3], 3), tri)
+assert close(got, full[::2])
+assert len(got) == 6
+assert len(rational_resample(list(range(10)), 3, 4, tri)) == 8
+assert close(rational_resample([7, 8], 1, 1, [1.0]), [7, 8])
+```
+model:
+```python
+def upsample(x, l):
+    out = []
+    for v in x:
+        out.append(v)
+        out.extend([0] * (l - 1))
+    return out
+
+
+def fir_same(x, h):
+    return [sum(h[k] * x[n - k] for k in range(len(h)) if n - k >= 0)
+            for n in range(len(x))]
+
+
+def rational_resample(x, l, m, h):
+    """Resample by l/m: upsample, filter once, downsample."""
+    filtered = fir_same(upsample(x, l), h)
+    return filtered[::m]
+```
+hint: Chain the helpers: `upsample`, then `fir_same`, then thin the result with the slice `[::m]`.
+hint: The output length is the ceiling of `l * len(x) / m`.
+solution: One filter (with cutoff $\min(\pi/L, \pi/M)$ and gain $L$ in a real design) sits between the upsampler and the downsampler, serving as the anti-imaging and the anti-aliasing filter at once. The length of the output is $\lceil L N/M \rceil$, which the tests check for $N = 10$, $L = 3$, $M = 4$ (30 samples thinned by 4 gives 8). With $L = M = 1$ the function is a plain FIR filter.
+
+@quiz ms
+prompt: Which statements about multirate processing are true? Select all that apply.
+choice*: Downsampling by $M$ without an anti-aliasing filter folds content above $\pi/M$ rad/sample into the output band.
+choice*: Upsampling by $L$ with zero insertion creates $L - 1$ spectral images that an anti-imaging filter must remove.
+choice*: The anti-imaging filter after upsampling by $L$ should have a passband gain of $L$.
+choice: Downsampling by $M$ is a time-invariant operation.
+choice: Interpolating by $L$ creates new information about the signal that was not in the original samples.
+hint: Think of the spectrum stretched by $M$ in decimation and compressed by $L$ in upsampling.
+solution: The first three are the standard results. Downsampling is linear but not time-invariant (a one-sample input delay does not give a whole-sample output delay at the lower rate). Interpolation only fills in values consistent with the existing band-limited signal; it does not add information.
+
+@quiz self
+prompt: A speech system captures audio at $F_s = 48\ \text{kHz}$ and needs a signal at 8 kHz that preserves content up to 3.4 kHz. (a) Find the decimation factor. (b) Find the lowest frequency that would alias into the band 0 to 3.4 kHz, so that the anti-aliasing filter must be fully attenuating from that frequency upward. (c) Using $L_h \approx 3.3/\Delta f$ for a Hamming-windowed filter, estimate the number of taps (odd), and compare the multiplications per second of the naive method (filter at 48 kHz, then thin) with computing only the kept outputs.
+hint: The aliased image of a frequency $f$ above the output Nyquist frequency is $|f - 8000k|$ for the nearest integer $k$.
+hint: For (c), the transition band runs from 3.4 kHz to the frequency found in (b); then $\Delta f$ is its width divided by 48 kHz.
+solution: (a) $M = 48000/8000 = 6$. (b) The output Nyquist frequency is 4 kHz. A component at $f$ between 4 and 8 kHz folds to $8 - f$, which is at most 3.4 kHz when $f \ge 4.6\ \text{kHz}$, so the filter must be fully attenuating from 4.6 kHz upward (components between 3.4 kHz and 4.6 kHz fold into 3.4 to 4.6 kHz, outside the wanted band). (c) The transition band is $4.6 - 3.4 = 1.2\ \text{kHz}$, so $\Delta f = 1200/48000 = 0.025$ and $L_h \approx 3.3/0.025 = 132$, taken as 133 taps. The naive method needs $133 \times 48\,000 \approx 6.4$ million multiplications per second. Computing only the kept outputs needs $133 \times 8000 \approx 1.06$ million per second, one sixth as many. The delay of $(133 - 1)/2 = 66$ input samples (1.375 ms) remains. A multistage design could reduce the cost further.
+rubric: Computes $M = 6$ from the two rates.
+rubric: Finds the 4.6 kHz stopband edge by folding about the output rate.
+rubric: Estimates the tap count from the transition width and the Hamming rule of thumb.
+rubric: Compares the multiplication rates and shows the factor-$M$ saving.
