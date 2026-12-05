@@ -275,13 +275,13 @@ if your checkout lives elsewhere. The validator's browser check needs `build/pyw
 | C25 | Electric machines and power electronics | 13/13 | yes | yes |
 | C26 | Engineering economics, ethics and professional practice | 13/13 | yes | yes |
 | C27 | Senior design project (capstone) | 13/13 | yes | yes |
-| C28 | Digital signal processing | 13/13 | yes | no |
+| C28 | Digital signal processing | 13/13 | no | no |
 | C29 | Power systems analysis | 13/13 | yes | yes |
 | P1 | FE Electrical and Computer exam review | 13/13 | yes | yes |
 | P2 | PE Electrical Power exam review | 13/13 | yes | yes |
 | P3 | PE Electronics, Controls and Communications exam review | 13/13 | yes | yes |
 | P4 | PE Computer Engineering exam review | 13/13 | yes | yes |
-| P5 | Electrical codes, standards and safety | 13/13 | yes | no |
+| P5 | Electrical codes, standards and safety | 13/13 | yes | yes |
 <!-- /ece-course-table -->
 
 ## Queue of future schools (one at a time, in this order)

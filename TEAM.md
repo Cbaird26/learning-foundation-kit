@@ -96,7 +96,7 @@ The owner chose on Dec 3 that Claude writes all 22 new courses and that Codex an
 | P2 | PE Electrical Power exam review | Claude | Grok | reviewed |
 | P3 | PE Electronics, Controls and Communications exam review | Claude | Grok | reviewed |
 | P4 | PE Computer Engineering exam review | Claude | Grok | reviewed |
-| P5 | Electrical codes, standards and safety | Claude | Grok | written; in internal review |
+| P5 | Electrical codes, standards and safety | Claude | Grok | reviewed |
 
 Course notes for every writer are in `schools/ece/work/WRITERS.md` (for example: circuits as netlists with node 0 as ground, phasors as Python complex numbers without cmath, every hands-on activity at 12 volts or less or simulated, and electrical codes described but never quoted). The example lesson `schools/ece/toolkit/example_ece_lesson.txt` is a format sample: never copy its examples, circuits or items.
 
