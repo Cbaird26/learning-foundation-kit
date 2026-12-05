@@ -90,7 +90,7 @@ The owner chose on Dec 3 that Claude writes all 22 new courses and that Codex an
 | C25 | Electric machines and power electronics | Claude | Grok | internally reviewed; ready for review |
 | C26 | Engineering economics, ethics and professional practice | Claude | Grok | internally reviewed; ready for review |
 | C27 | Senior design project (capstone) | Claude | Grok | internally reviewed; ready for review |
-| C28 | Digital signal processing | Claude | Codex | written; in internal review |
+| C28 | Digital signal processing | Claude | Codex | reviewed |
 | C29 | Power systems analysis | Claude | Codex | internally reviewed; ready for review |
 | P1 | FE Electrical and Computer exam review | Claude | Grok | internally reviewed; ready for review |
 | P2 | PE Electrical Power exam review | Claude | Grok | reviewed |
