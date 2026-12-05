@@ -19,6 +19,7 @@ readings), auto-graded practice, quizzes, a project, a cumulative exam, mastery 
 | AI and machine learning | https://cbaird26.github.io/ai-learning-foundation/ | `ai-learning-foundation` | 66 | `alf` |
 | Coding | https://cbaird26.github.io/coding-learning-foundation/ | `coding-learning-foundation` | 63 | `clf` |
 | Economics | https://cbaird26.github.io/learning-foundation/economics/ | `learning-foundation` (folder `economics/`) | 66 | `econlf` |
+| Electrical and computer engineering | https://cbaird26.github.io/learning-foundation/electrical-and-computer-engineering/ | `learning-foundation` (folder `electrical-and-computer-engineering/`) | 73 | `ecelf` |
 | Finance | https://cbaird26.github.io/finance-learning-foundation/ | `finance-learning-foundation` | 63 | `flf` |
 | Law | https://cbaird26.github.io/law-school-learning-foundation/ | `law-school-learning-foundation` | 67 | `lsl` |
 | Mathematics | https://cbaird26.github.io/learning-foundation/mathematics/ | `learning-foundation` (folder `mathematics/`) | 64 | `mathlf` |
@@ -135,8 +136,9 @@ Work one school at a time and commit to this kit after every step, updating STAT
    note), `publish/THIRD-PARTY-NOTICES.md` if needed, and `.nojekyll`; turn on Pages (main, root); open the live URL.
 8. **Add it to the hub.** Add one entry to the `school-data` JSON in `hub/index.html` (title, field, school name, URL,
    color, glyph, from/to, course count, stages, short description, storage prefix as `key`); add a `--c-<color>` pair
-   in the hub's CSS if it needs a new color; push to the `learning-foundation` repo (with the owner's yes); update the
-   copy in this kit.
+   in the hub's CSS if it needs a new color; run `python3 tools/hub_static_sync.py <hub index.html>` so the no-script
+   intro and school list (what crawlers and link previews read) match the data; push to the `learning-foundation`
+   repo (with the owner's yes); update the copy in this kit.
 
 ## The lesson format in one glance
 

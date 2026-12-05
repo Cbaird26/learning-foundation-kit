@@ -4,10 +4,11 @@ Last updated: 2026-12-03
 
 ## Live
 
-Ten schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
-The newest is the Economics Learning Foundation, live at https://cbaird26.github.io/learning-foundation/economics/
-(a folder of the hub repository `learning-foundation`, like Mathematics) and listed on the hub. The Mathematics page
-was republished on Dec 2 with its method page's fairness paragraph corrected.
+Eleven schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
+The newest is the Electrical and Computer Engineering Learning Foundation, live at
+https://cbaird26.github.io/learning-foundation/electrical-and-computer-engineering/ (a folder of the hub repository
+`learning-foundation`, like Mathematics and Economics) and listed on the hub. The hub's no-script intro and school list
+now name all eleven schools (they had fallen behind at eight and six).
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -224,7 +225,7 @@ if your checkout lives elsewhere.
 | P7 | Research apprenticeship and qualifying exams | 13/13 | yes | yes |
 <!-- /econ-course-table -->
 
-## In progress: Electrical and Computer Engineering Learning Foundation (`schools/ece`)
+## Done: Electrical and Computer Engineering Learning Foundation (`schools/ece`)
 
 Electrical and computer engineering from kindergarten to the NCEES FE exam and the three PE Electrical and Computer
 exams, with Python in the page for circuits and signals (owner's choices, Dec 3: "Yes, for circuits and signals",
@@ -245,8 +246,8 @@ listed adapter at 12 volts or less) or simulated; codes and standards are descri
 | 4. Independent review of each course | done (Dec 5): all 22 reviewed internally, with follow-up fixes; Codex and Grok second opinions welcome by pull request |
 | 5. Integrate and build | done (Dec 5): all 73 courses validate with the browser check; the page builds (17.5 MB, 460 runnable code blocks) |
 | 6. Test the page | done (Dec 5): 3,518 route visits on desktop and phone with 0 problems; every course's final scores 100 percent with the answer key; UI flow (Python scratchpad, grading, error log, saved progress) passes; privacy scan clean |
-| 7. Publish (owner's yes first) | waiting for the owner's yes |
-| 8. Add to the hub | not started |
+| 7. Publish (owner's yes first) | done (Dec 5, owner's yes): https://cbaird26.github.io/learning-foundation/electrical-and-computer-engineering/, checked live in a browser (lessons render, in-page Python runs) |
+| 8. Add to the hub | done (Dec 5): card, color, resistor glyph, README row and meta description; no-script intro and list regenerated for all eleven schools |
 
 How to continue step 3: for each course without 13 files, write it exactly as `schools/ece/toolkit/BRIEF.md` says,
 using `schools/ece/toolkit/courses/<CODE>.json` and the example `schools/ece/toolkit/example_ece_lesson.txt`, then
@@ -290,7 +291,7 @@ if your checkout lives elsewhere. The validator's browser check needs `build/pyw
 2. Neuroscience and cognitive science (to neuroscience PhD prep) (done, live)
 3. Mathematics (to math PhD qualifying exams) (done, live)
 4. Economics (to economics PhD prep) (done, live)
-5. Electrical and computer engineering (to the FE and PE exams) (in progress)
+5. Electrical and computer engineering (to the FE and PE exams) (done, live)
 6. Nursing (to the NCLEX-RN)
 7. Accounting (to the CPA exam)
 8. Psychology (to licensure via the EPPP, or a research PhD)
@@ -434,3 +435,4 @@ if your checkout lives elsewhere. The validator's browser check needs `build/pyw
 - 2026-12-05: Electrical and computer engineering: C28 and P5 reviewed internally (25 and 9 fixes; P5's ampacity tables now use invented values); all 22 new courses written and reviewed. All 73 courses validate and build into one page, and all 73 finals score 100 percent with the answer key in the built page
 - 2026-12-05: Electrical and computer engineering layout fixes from screenshots: header shortened to "ECE Learning Foundation" so all seven links fit at laptop widths; display equations in lesson text may now grow into the rest of the article before scrolling (a CSS container query; worth porting to the other schools, whose long names and equations have the same issue); nine very wide equations split into lines
 - 2026-12-05: Electrical and computer engineering built and tested (all 73 courses: 3,518 route visits with 0 problems, every final at 100 percent with the key, UI flow passes); waiting for the owner's yes to publish
+- 2026-12-05: Electrical and computer engineering published (owner's yes) at https://cbaird26.github.io/learning-foundation/electrical-and-computer-engineering/ and listed on the hub (eleven schools); the hub's no-script intro and school list regenerated from its data (new `tools/hub_static_sync.py`). Checked live in a browser: lessons render and in-page Python runs. Codex and Grok second-opinion reviews of the 22 new courses are welcome by pull request (see TEAM.md). Next in the queue: 6. Nursing (to the NCLEX-RN)

@@ -75,28 +75,28 @@ The owner chose on Dec 3 that Claude writes all 22 new courses and that Codex an
 
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
-| H16 | Electricity and electronics: circuits, sensors and microcontrollers | Claude | Grok | internally reviewed; ready for review |
-| C14 | Circuit analysis I: DC circuits and transients | Claude | Codex | internally reviewed; ready for review |
-| C15 | Circuit analysis II: AC circuits, power and frequency response | Claude | Codex | internally reviewed; ready for review |
-| C16 | Digital logic design | Claude | Codex | internally reviewed; ready for review |
-| C17 | Signals and systems | Claude | Codex | internally reviewed; ready for review |
-| C18 | Electronics I: semiconductor devices and amplifiers | Claude | Codex | internally reviewed; ready for review |
-| C19 | Electronics II: analog integrated circuits and feedback | Claude | Codex | internally reviewed; ready for review |
-| C20 | Engineering electromagnetics and transmission lines | Claude | Grok | internally reviewed; ready for review |
-| C21 | Embedded systems and microcontrollers | Claude | Codex | internally reviewed; ready for review |
-| C22 | Electrical measurements and instrumentation laboratory | Claude | Grok | internally reviewed; ready for review |
-| C23 | Control systems | Claude | Codex | internally reviewed; ready for review |
-| C24 | Communication systems | Claude | Codex | internally reviewed; ready for review |
-| C25 | Electric machines and power electronics | Claude | Grok | internally reviewed; ready for review |
-| C26 | Engineering economics, ethics and professional practice | Claude | Grok | internally reviewed; ready for review |
-| C27 | Senior design project (capstone) | Claude | Grok | internally reviewed; ready for review |
-| C28 | Digital signal processing | Claude | Codex | reviewed |
-| C29 | Power systems analysis | Claude | Codex | internally reviewed; ready for review |
-| P1 | FE Electrical and Computer exam review | Claude | Grok | internally reviewed; ready for review |
-| P2 | PE Electrical Power exam review | Claude | Grok | reviewed |
-| P3 | PE Electronics, Controls and Communications exam review | Claude | Grok | reviewed |
-| P4 | PE Computer Engineering exam review | Claude | Grok | reviewed |
-| P5 | Electrical codes, standards and safety | Claude | Grok | reviewed |
+| H16 | Electricity and electronics: circuits, sensors and microcontrollers | Claude | Grok | published (Dec 5); ready for Grok review |
+| C14 | Circuit analysis I: DC circuits and transients | Claude | Codex | published (Dec 5); ready for Codex review |
+| C15 | Circuit analysis II: AC circuits, power and frequency response | Claude | Codex | published (Dec 5); ready for Codex review |
+| C16 | Digital logic design | Claude | Codex | published (Dec 5); ready for Codex review |
+| C17 | Signals and systems | Claude | Codex | published (Dec 5); ready for Codex review |
+| C18 | Electronics I: semiconductor devices and amplifiers | Claude | Codex | published (Dec 5); ready for Codex review |
+| C19 | Electronics II: analog integrated circuits and feedback | Claude | Codex | published (Dec 5); ready for Codex review |
+| C20 | Engineering electromagnetics and transmission lines | Claude | Grok | published (Dec 5); ready for Grok review |
+| C21 | Embedded systems and microcontrollers | Claude | Codex | published (Dec 5); ready for Codex review |
+| C22 | Electrical measurements and instrumentation laboratory | Claude | Grok | published (Dec 5); ready for Grok review |
+| C23 | Control systems | Claude | Codex | published (Dec 5); ready for Codex review |
+| C24 | Communication systems | Claude | Codex | published (Dec 5); ready for Codex review |
+| C25 | Electric machines and power electronics | Claude | Grok | published (Dec 5); ready for Grok review |
+| C26 | Engineering economics, ethics and professional practice | Claude | Grok | published (Dec 5); ready for Grok review |
+| C27 | Senior design project (capstone) | Claude | Grok | published (Dec 5); ready for Grok review |
+| C28 | Digital signal processing | Claude | Codex | published (Dec 5); ready for Codex review |
+| C29 | Power systems analysis | Claude | Codex | published (Dec 5); ready for Codex review |
+| P1 | FE Electrical and Computer exam review | Claude | Grok | published (Dec 5); ready for Grok review |
+| P2 | PE Electrical Power exam review | Claude | Grok | published (Dec 5); ready for Grok review |
+| P3 | PE Electronics, Controls and Communications exam review | Claude | Grok | published (Dec 5); ready for Grok review |
+| P4 | PE Computer Engineering exam review | Claude | Grok | published (Dec 5); ready for Grok review |
+| P5 | Electrical codes, standards and safety | Claude | Grok | published (Dec 5); ready for Grok review |
 
 Course notes for every writer are in `schools/ece/work/WRITERS.md` (for example: circuits as netlists with node 0 as ground, phasors as Python complex numbers without cmath, every hands-on activity at 12 volts or less or simulated, and electrical codes described but never quoted). The example lesson `schools/ece/toolkit/example_ece_lesson.txt` is a format sample: never copy its examples, circuits or items.
 
