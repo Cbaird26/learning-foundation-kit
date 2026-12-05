@@ -244,8 +244,8 @@ listed adapter at 12 volts or less) or simulated; codes and standards are descri
 | 3. Write the 22 new courses (Claude writes all; see TEAM.md) | done (Dec 5): all 22 written, each validates with 0 errors |
 | 4. Independent review of each course | done (Dec 5): all 22 reviewed internally, with follow-up fixes; Codex and Grok second opinions welcome by pull request |
 | 5. Integrate and build | done (Dec 5): all 73 courses validate with the browser check; the page builds (17.5 MB, 460 runnable code blocks) |
-| 6. Test the page | in progress: every course's final scores 100 percent with the answer key in the built page; privacy scan clean |
-| 7. Publish (owner's yes first) | not started |
+| 6. Test the page | done (Dec 5): 3,518 route visits on desktop and phone with 0 problems; every course's final scores 100 percent with the answer key; UI flow (Python scratchpad, grading, error log, saved progress) passes; privacy scan clean |
+| 7. Publish (owner's yes first) | waiting for the owner's yes |
 | 8. Add to the hub | not started |
 
 How to continue step 3: for each course without 13 files, write it exactly as `schools/ece/toolkit/BRIEF.md` says,
@@ -433,3 +433,4 @@ if your checkout lives elsewhere. The validator's browser check needs `build/pyw
 - 2026-12-05: Electrical and computer engineering: all 22 new courses written (0 errors each); 20 reviewed internally with follow-up fixes (among them a cyclomatic-complexity bound stated the wrong way round, exam claims beyond the brief's facts, and items that reused worked-example data). C28 and P5 in review; P5's reviewer is replacing an ampacity table that copied a published standard's values with invented ones
 - 2026-12-05: Electrical and computer engineering: C28 and P5 reviewed internally (25 and 9 fixes; P5's ampacity tables now use invented values); all 22 new courses written and reviewed. All 73 courses validate and build into one page, and all 73 finals score 100 percent with the answer key in the built page
 - 2026-12-05: Electrical and computer engineering layout fixes from screenshots: header shortened to "ECE Learning Foundation" so all seven links fit at laptop widths; display equations in lesson text may now grow into the rest of the article before scrolling (a CSS container query; worth porting to the other schools, whose long names and equations have the same issue); nine very wide equations split into lines
+- 2026-12-05: Electrical and computer engineering built and tested (all 73 courses: 3,518 route visits with 0 problems, every final at 100 percent with the key, UI flow passes); waiting for the owner's yes to publish
