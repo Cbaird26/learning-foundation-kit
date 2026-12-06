@@ -656,6 +656,10 @@ def validate(code, only=None):
             errs.append(f'{w}: this course needs a case study in every lesson: a @case with at least 4 items that join it')
         for cs in L.get('_cases', []):
             if not any((it.get('case') or {}).get('n') == L['_cases'].index(cs) + 1 for it in L['practice'] + L['quiz']): errs.append(f"{w}: the @case at line {cs['line']} has no items (add case: {L['_cases'].index(cs) + 1} to its items)")
+        for j in range(len(L.get('_cases', []))):
+            steps = [CJMM.index(it['cjmm']) for it in L['practice'] + L['quiz'] if (it.get('case') or {}).get('n') == j + 1 and it.get('cjmm') in CJMM]
+            if steps != sorted(steps):
+                errs.append(f"{w}: the items of case {j + 1} must follow the clinical judgment steps in order (recognize cues, analyze cues, prioritize hypotheses, generate solutions, take action, evaluate outcomes); they run: {', '.join(CJMM[s] for s in steps)}")
         seen_cases = set()
         for it in L['practice'] + L['quiz']:
             c = it.get('case')

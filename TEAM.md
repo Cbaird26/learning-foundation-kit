@@ -110,10 +110,10 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 | C5 | Anatomy and physiology II | Claude | Codex | internally reviewed; ready for review |
 | C6 | Microbiology for health professions | Claude | Grok | internally reviewed; ready for review |
 | C7 | Human nutrition for health care | Claude | Codex | internally reviewed; ready for review |
-| C8 | Human growth and development across the lifespan | Claude | Grok | written; in internal review |
+| C8 | Human growth and development across the lifespan | Claude | Grok | internally reviewed; ready for review |
 | C9 | Statistics for the health sciences | Claude | Codex | internally reviewed; ready for review |
 | C10 | Writing and communication in health care | Claude | Grok | internally reviewed; ready for review |
-| C11 | Medical terminology | Claude | Codex | written; in internal review |
+| C11 | Medical terminology | Claude | Codex | internally reviewed; ready for review |
 | N1 | Professional nursing: roles, ethics and law | Claude | Grok | internally reviewed; ready for review |
 | N2 | Fundamentals of nursing practice | Claude | Grok | internally reviewed; ready for review |
 | N3 | Health assessment across the lifespan | Claude | Codex | internally reviewed; ready for review |
@@ -131,8 +131,8 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 | N15 | Community and public health nursing | Claude | Grok | internally reviewed; ready for review |
 | N16 | Evidence-based practice and nursing research | Claude | Codex | internally reviewed; ready for review |
 | N17 | Leadership, management, quality and safety | Claude | Grok | internally reviewed; ready for review |
-| N18 | Clinical judgment and prioritization | Claude | Codex | written; in internal review |
-| N19 | Transition to professional practice | Claude | Grok | writing |
+| N18 | Clinical judgment and prioritization | Claude | Codex | reviewed; case-step order being fixed |
+| N19 | Transition to professional practice | Claude | Grok | written; in internal review |
 | P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | Claude | Grok | writing |
 | P2 | NCLEX-RN review II: physiological integrity | Claude | Grok | writing |
 | P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | Claude | Grok | writing |
