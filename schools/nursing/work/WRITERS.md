@@ -69,3 +69,4 @@ Reused, not rewritten: K1–K9, J1–J8, H1–H10 (from Med School H1, H2, H6–
 - 2026-12-06: C8, C11 and N17 finished after the resume (0 errors each) and are in review
 - 2026-12-06: C7 reviewed (3 fixes; no follow-up needed)
 - 2026-12-06: N14 reviewed (5 fixes; follow-up: hospice certification is by physicians under the Medicare rules, as CMS states, not by nurse practitioners) and N10 reviewed (14 fixes, including its DKA lesson brought up to the 2024 consensus; follow-up: the GI-bleed client is now stated to be a man, to match the male reference ranges)
+- 2026-12-06: N17 reviewed (4 fixes; follow-up: its change-management order item now ties building support to the data gathered first, so the sequence has one defensible order)

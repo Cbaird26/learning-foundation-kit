@@ -524,3 +524,4 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 - 2026-12-06: Nursing: C8, C11 and N17 written and in review (26 of 30 courses written; N19 and P1–P3 still being written)
 - 2026-12-06: Nursing: C7 reviewed internally (20 courses reviewed)
 - 2026-12-06: Nursing: N10 and N14 reviewed internally (22 courses reviewed); N10's DKA lesson now follows the 2024 consensus
+- 2026-12-06: Nursing: N17 reviewed internally (23 courses reviewed)
