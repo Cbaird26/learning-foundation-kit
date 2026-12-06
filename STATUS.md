@@ -334,7 +334,7 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 | N1 | Professional nursing: roles, ethics and law | 13/13 | yes | yes |
 | N2 | Fundamentals of nursing practice | 13/13 | yes | yes |
 | N3 | Health assessment across the lifespan | 13/13 | yes | yes |
-| N4 | Pathophysiology | 13/13 | yes | yes |
+| N4 | Pathophysiology | 13/13 | no | yes |
 | N5 | Pharmacology I: principles and cardiovascular, respiratory and autonomic drugs | 13/13 | yes | yes |
 | N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | 13/13 | yes | yes |
 | N7 | Dosage calculation and medication safety | 13/13 | yes | yes |
@@ -349,10 +349,10 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 | N16 | Evidence-based practice and nursing research | 13/13 | yes | yes |
 | N17 | Leadership, management, quality and safety | 13/13 | yes | yes |
 | N18 | Clinical judgment and prioritization | 13/13 | yes | yes |
-| N19 | Transition to professional practice | 13/13 | yes | no |
-| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | 9/13 | no | no |
-| P2 | NCLEX-RN review II: physiological integrity | 7/13 | no | no |
-| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | 6/13 | no | no |
+| N19 | Transition to professional practice | 13/13 | yes | yes |
+| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | 11/13 | no | no |
+| P2 | NCLEX-RN review II: physiological integrity | 8/13 | no | no |
+| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | 8/13 | no | no |
 <!-- /nursing-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
@@ -526,3 +526,4 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 - 2026-12-06: Nursing: N10 and N14 reviewed internally (22 courses reviewed); N10's DKA lesson now follows the 2024 consensus
 - 2026-12-06: Nursing: N17 reviewed internally (23 courses reviewed)
 - 2026-12-06: Nursing: C8, C11 and N18 reviewed internally; N19 written and in review (27 of 30 written; P1–P3 still being written). The validator now requires the items of each case study to follow the clinical judgment steps in order; 18 existing cases in ten courses are being fixed
+- 2026-12-06: Nursing: N19 reviewed internally (27 courses written and reviewed; P1–P3 still being written)
