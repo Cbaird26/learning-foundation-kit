@@ -128,11 +128,11 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 | N12 | Nursing care of children | Claude | Codex | writing |
 | N13 | Psychiatric-mental health nursing | Claude | Grok | internally reviewed; ready for review |
 | N14 | Care of older adults and palliative care | Claude | Grok | writing |
-| N15 | Community and public health nursing | Claude | Grok | writing |
+| N15 | Community and public health nursing | Claude | Grok | written; in internal review |
 | N16 | Evidence-based practice and nursing research | Claude | Codex | writing |
 | N17 | Leadership, management, quality and safety | Claude | Grok | writing |
 | N18 | Clinical judgment and prioritization | Claude | Codex | writing |
-| N19 | Transition to professional practice | Claude | Grok | not started |
+| N19 | Transition to professional practice | Claude | Grok | writing |
 | P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | Claude | Grok | not started |
 | P2 | NCLEX-RN review II: physiological integrity | Claude | Grok | not started |
 | P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | Claude | Grok | not started |
