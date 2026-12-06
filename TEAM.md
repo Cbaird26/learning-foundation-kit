@@ -124,7 +124,7 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 | N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | Claude | Codex | internally reviewed; ready for review |
 | N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | Claude | Codex | writing |
 | N10 | Adult health III: complex and critical care | Claude | Codex | writing |
-| N11 | Maternal-newborn nursing | Claude | Grok | written; in internal review |
+| N11 | Maternal-newborn nursing | Claude | Grok | internally reviewed; ready for review |
 | N12 | Nursing care of children | Claude | Codex | writing |
 | N13 | Psychiatric-mental health nursing | Claude | Grok | internally reviewed; ready for review |
 | N14 | Care of older adults and palliative care | Claude | Grok | writing |
