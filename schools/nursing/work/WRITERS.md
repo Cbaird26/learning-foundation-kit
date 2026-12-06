@@ -51,3 +51,4 @@ Reused, not rewritten: K1–K9, J1–J8, H1–H10 (from Med School H1, H2, H6–
 
 ## Log
 - 2026-12-05: design done: 60 courses (30 reused from Med School and revalidated, with unit: % added to 11 percent items; 30 new), the Next Generation item types and case studies built into the parser, validator, grader and app, dosage generators for N7 (4,800 test draws pass), brief, review template and the validated example lesson (in place as N8 L03)
+- 2026-12-05: first wave of twelve writers started: C4, C5, C9, C10, N1, N2, N4, N5, N7, N8 (around the example L03), N11, N13
