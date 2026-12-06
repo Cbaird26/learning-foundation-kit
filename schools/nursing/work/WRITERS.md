@@ -62,3 +62,4 @@ Reused, not rewritten: K1–K9, J1–J8, H1–H10 (from Med School H1, H2, H6–
 - 2026-12-05: N15 written (0 errors) and in review; N19 started
 - 2026-12-05: N15 reviewed (8 fixes; follow-ups: its contact-tracing order item now ends with evaluating whether transmission has stopped, and two empty unit lines removed); N3 written (0 errors) and in review. The common faults now name the patterns reviews keep finding: highlight passages with a defensible unkeyed part, order items with a step that fits in several places, blood gases that break Henderson–Hasselbalch, and case records that contradict themselves. P1, P2 and P3 started: all 30 courses are now written or being written
 - 2026-12-05: N16 and N6 written (0 errors) and in review
+- 2026-12-05: N12 and C6 written (0 errors) and in review

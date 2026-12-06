@@ -108,7 +108,7 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 |--------|-------|--------|----------|-------|
 | C4 | Anatomy and physiology I | Claude | Codex | internally reviewed; ready for review |
 | C5 | Anatomy and physiology II | Claude | Codex | internally reviewed; ready for review |
-| C6 | Microbiology for health professions | Claude | Grok | writing |
+| C6 | Microbiology for health professions | Claude | Grok | written; in internal review |
 | C7 | Human nutrition for health care | Claude | Codex | writing |
 | C8 | Human growth and development across the lifespan | Claude | Grok | writing |
 | C9 | Statistics for the health sciences | Claude | Codex | internally reviewed; ready for review |
@@ -125,7 +125,7 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 | N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | Claude | Codex | writing |
 | N10 | Adult health III: complex and critical care | Claude | Codex | writing |
 | N11 | Maternal-newborn nursing | Claude | Grok | internally reviewed; ready for review |
-| N12 | Nursing care of children | Claude | Codex | writing |
+| N12 | Nursing care of children | Claude | Codex | written; in internal review |
 | N13 | Psychiatric-mental health nursing | Claude | Grok | internally reviewed; ready for review |
 | N14 | Care of older adults and palliative care | Claude | Grok | writing |
 | N15 | Community and public health nursing | Claude | Grok | internally reviewed; ready for review |
