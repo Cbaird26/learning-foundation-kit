@@ -323,27 +323,27 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 <!-- nursing-course-table -->
 | Course | Title | Files | Validates | Reviewed |
 | --- | --- | --- | --- | --- |
-| C4 | Anatomy and physiology I | 13/13 | yes | no |
-| C5 | Anatomy and physiology II | 11/13 | no | no |
+| C4 | Anatomy and physiology I | 13/13 | yes | yes |
+| C5 | Anatomy and physiology II | 13/13 | yes | yes |
 | C6 | Microbiology for health professions | 0/13 | no | no |
 | C7 | Human nutrition for health care | 0/13 | no | no |
 | C8 | Human growth and development across the lifespan | 0/13 | no | no |
-| C9 | Statistics for the health sciences | 11/13 | no | no |
-| C10 | Writing and communication in health care | 11/13 | no | no |
+| C9 | Statistics for the health sciences | 13/13 | no | no |
+| C10 | Writing and communication in health care | 13/13 | yes | yes |
 | C11 | Medical terminology | 0/13 | no | no |
-| N1 | Professional nursing: roles, ethics and law | 9/13 | no | no |
-| N2 | Fundamentals of nursing practice | 11/13 | no | no |
+| N1 | Professional nursing: roles, ethics and law | 13/13 | yes | no |
+| N2 | Fundamentals of nursing practice | 13/13 | no | no |
 | N3 | Health assessment across the lifespan | 0/13 | no | no |
-| N4 | Pathophysiology | 8/13 | no | no |
-| N5 | Pharmacology I: principles and cardiovascular, respiratory and autonomic drugs | 10/13 | no | no |
+| N4 | Pathophysiology | 12/13 | no | no |
+| N5 | Pharmacology I: principles and cardiovascular, respiratory and autonomic drugs | 13/13 | no | no |
 | N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | 0/13 | no | no |
-| N7 | Dosage calculation and medication safety | 10/13 | no | no |
-| N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | 9/13 | no | no |
-| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | 0/13 | no | no |
+| N7 | Dosage calculation and medication safety | 13/13 | yes | yes |
+| N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | 12/13 | no | no |
+| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | 1/13 | no | no |
 | N10 | Adult health III: complex and critical care | 0/13 | no | no |
-| N11 | Maternal-newborn nursing | 6/13 | no | no |
+| N11 | Maternal-newborn nursing | 9/13 | no | no |
 | N12 | Nursing care of children | 0/13 | no | no |
-| N13 | Psychiatric-mental health nursing | 8/13 | no | no |
+| N13 | Psychiatric-mental health nursing | 11/13 | no | no |
 | N14 | Care of older adults and palliative care | 0/13 | no | no |
 | N15 | Community and public health nursing | 0/13 | no | no |
 | N16 | Evidence-based practice and nursing research | 0/13 | no | no |
@@ -509,3 +509,4 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 - 2026-12-05: Started Nursing (owner: NCLEX-RN; NCLEX-style case studies and unlimited dosage practice; Claude writes all). Designed: 60 courses (30 reused from Medicine and revalidated, 30 new), the Next Generation NCLEX item types and unfolding case studies in the parser, validator, grader and app, dosage generators for N7, a brief with safety rules, medication and dose rules and the NCLEX facts lessons may state, review template, validated example lesson (in place as N8 L03), rebranded app (`nurslf`). Next: write the 30 new courses.
 - 2026-12-05: Nursing: twelve writers started (C4, C5, C9, C10, N1, N2, N4, N5, N7, N8, N11, N13); the other 18 courses follow as these finish
 - 2026-12-05: Nursing: C4 written (0 errors) and in internal review; N9 started
+- 2026-12-05: Nursing: 9 of 30 courses written (C4, C5, C9, C10, N1, N2, N5, N7 and the first lessons of others); C4 and C10 reviewed internally; five reviews running; 12 writers running. The brief's trailing-zero rule now applies to doses and other medication quantities, not to laboratory values

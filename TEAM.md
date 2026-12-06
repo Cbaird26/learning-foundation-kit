@@ -106,32 +106,32 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
-| C4 | Anatomy and physiology I | Claude | Codex | written; in internal review |
-| C5 | Anatomy and physiology II | Claude | Codex | writing |
+| C4 | Anatomy and physiology I | Claude | Codex | internally reviewed; ready for review |
+| C5 | Anatomy and physiology II | Claude | Codex | written; in internal review |
 | C6 | Microbiology for health professions | Claude | Grok | not started |
 | C7 | Human nutrition for health care | Claude | Codex | not started |
 | C8 | Human growth and development across the lifespan | Claude | Grok | not started |
-| C9 | Statistics for the health sciences | Claude | Codex | writing |
-| C10 | Writing and communication in health care | Claude | Grok | writing |
+| C9 | Statistics for the health sciences | Claude | Codex | written; in internal review |
+| C10 | Writing and communication in health care | Claude | Grok | internally reviewed; ready for review |
 | C11 | Medical terminology | Claude | Codex | not started |
-| N1 | Professional nursing: roles, ethics and law | Claude | Grok | writing |
-| N2 | Fundamentals of nursing practice | Claude | Grok | writing |
-| N3 | Health assessment across the lifespan | Claude | Codex | not started |
+| N1 | Professional nursing: roles, ethics and law | Claude | Grok | written; waiting for internal review |
+| N2 | Fundamentals of nursing practice | Claude | Grok | written; in internal review |
+| N3 | Health assessment across the lifespan | Claude | Codex | writing |
 | N4 | Pathophysiology | Claude | Codex | writing |
-| N5 | Pharmacology I: principles and cardiovascular, respiratory and autonomic drugs | Claude | Grok | writing |
-| N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | Claude | Grok | not started |
-| N7 | Dosage calculation and medication safety | Claude | Codex | writing |
+| N5 | Pharmacology I: principles and cardiovascular, respiratory and autonomic drugs | Claude | Grok | written; in internal review |
+| N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | Claude | Grok | writing |
+| N7 | Dosage calculation and medication safety | Claude | Codex | written; in internal review |
 | N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | Claude | Codex | writing |
 | N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | Claude | Codex | writing |
-| N10 | Adult health III: complex and critical care | Claude | Codex | not started |
+| N10 | Adult health III: complex and critical care | Claude | Codex | writing |
 | N11 | Maternal-newborn nursing | Claude | Grok | writing |
-| N12 | Nursing care of children | Claude | Codex | not started |
+| N12 | Nursing care of children | Claude | Codex | writing |
 | N13 | Psychiatric-mental health nursing | Claude | Grok | writing |
-| N14 | Care of older adults and palliative care | Claude | Grok | not started |
-| N15 | Community and public health nursing | Claude | Grok | not started |
+| N14 | Care of older adults and palliative care | Claude | Grok | writing |
+| N15 | Community and public health nursing | Claude | Grok | writing |
 | N16 | Evidence-based practice and nursing research | Claude | Codex | not started |
 | N17 | Leadership, management, quality and safety | Claude | Grok | not started |
-| N18 | Clinical judgment and prioritization | Claude | Codex | not started |
+| N18 | Clinical judgment and prioritization | Claude | Codex | writing |
 | N19 | Transition to professional practice | Claude | Grok | not started |
 | P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | Claude | Grok | not started |
 | P2 | NCLEX-RN review II: physiological integrity | Claude | Grok | not started |
