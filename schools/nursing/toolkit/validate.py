@@ -623,12 +623,15 @@ def validate(code, only=None):
             continue
         if not os.path.exists(path):
             errs.append(f'{name}: file missing'); continue
+        raw = open(path, encoding='utf-8').read()
         try:
-            L = parse_lesson(open(path, encoding='utf-8').read())
+            L = parse_lesson(raw)
         except FormatError as e:
             errs.append(f'{name}: {e}'); continue
         L['id'] = f'{code}-{wk:02d}'; L['week'] = wk
         w = name
+        if re.search(r'suicid|self-harm', raw, re.I) and '988' not in raw:
+            errs.append(f'{w}: this lesson mentions suicide or self-harm: say once that people in the United States can call or text 988 (the Suicide & Crisis Lifeline) or go to emergency services, as the brief says')
         if not L.get('title'): errs.append(f'{w}: missing title')
         if not L.get('summary'): errs.append(f'{w}: missing summary')
         if len(L.get('objectives', [])) < 2: errs.append(f'{w}: needs 2-4 objectives')
@@ -674,7 +677,10 @@ def validate(code, only=None):
             errs.append('project.txt: file missing')
         else:
             try:
-                project = parse_project(open(ppath, encoding='utf-8').read())
+                praw = open(ppath, encoding='utf-8').read()
+                project = parse_project(praw)
+                if re.search(r'suicid|self-harm', praw, re.I) and '988' not in praw:
+                    errs.append('project: it mentions suicide or self-harm: say once that people in the United States can call or text 988 (the Suicide & Crisis Lifeline) or go to emergency services, as the brief says')
                 if not project.get('title'): errs.append('project: missing title')
                 if len(project.get('steps', [])) < 3: errs.append('project: needs at least 3 steps')
                 if len(project.get('deliverables', [])) < 2: errs.append('project: needs at least 2 deliverables')

@@ -325,30 +325,30 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 | --- | --- | --- | --- | --- |
 | C4 | Anatomy and physiology I | 13/13 | yes | yes |
 | C5 | Anatomy and physiology II | 13/13 | yes | yes |
-| C6 | Microbiology for health professions | 0/13 | no | no |
-| C7 | Human nutrition for health care | 0/13 | no | no |
+| C6 | Microbiology for health professions | 5/13 | no | no |
+| C7 | Human nutrition for health care | 4/13 | no | no |
 | C8 | Human growth and development across the lifespan | 0/13 | no | no |
 | C9 | Statistics for the health sciences | 13/13 | yes | yes |
 | C10 | Writing and communication in health care | 13/13 | yes | yes |
 | C11 | Medical terminology | 0/13 | no | no |
-| N1 | Professional nursing: roles, ethics and law | 13/13 | yes | no |
+| N1 | Professional nursing: roles, ethics and law | 13/13 | yes | yes |
 | N2 | Fundamentals of nursing practice | 13/13 | yes | yes |
-| N3 | Health assessment across the lifespan | 2/13 | no | no |
-| N4 | Pathophysiology | 13/13 | no | no |
+| N3 | Health assessment across the lifespan | 7/13 | no | no |
+| N4 | Pathophysiology | 13/13 | yes | yes |
 | N5 | Pharmacology I: principles and cardiovascular, respiratory and autonomic drugs | 13/13 | yes | yes |
-| N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | 2/13 | no | no |
+| N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | 6/13 | no | no |
 | N7 | Dosage calculation and medication safety | 13/13 | yes | yes |
-| N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | 13/13 | no | no |
-| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | 3/13 | no | no |
-| N10 | Adult health III: complex and critical care | 2/13 | no | no |
-| N11 | Maternal-newborn nursing | 11/13 | no | no |
-| N12 | Nursing care of children | 2/13 | no | no |
-| N13 | Psychiatric-mental health nursing | 13/13 | yes | no |
-| N14 | Care of older adults and palliative care | 2/13 | no | no |
-| N15 | Community and public health nursing | 3/13 | no | no |
-| N16 | Evidence-based practice and nursing research | 0/13 | no | no |
+| N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | 13/13 | yes | yes |
+| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | 6/13 | no | no |
+| N10 | Adult health III: complex and critical care | 5/13 | no | no |
+| N11 | Maternal-newborn nursing | 13/13 | yes | no |
+| N12 | Nursing care of children | 6/13 | no | no |
+| N13 | Psychiatric-mental health nursing | 13/13 | yes | yes |
+| N14 | Care of older adults and palliative care | 6/13 | no | no |
+| N15 | Community and public health nursing | 8/13 | no | no |
+| N16 | Evidence-based practice and nursing research | 5/13 | no | no |
 | N17 | Leadership, management, quality and safety | 0/13 | no | no |
-| N18 | Clinical judgment and prioritization | 2/13 | no | no |
+| N18 | Clinical judgment and prioritization | 5/13 | no | no |
 | N19 | Transition to professional practice | 0/13 | no | no |
 | P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | 0/13 | no | no |
 | P2 | NCLEX-RN review II: physiological integrity | 0/13 | no | no |
@@ -512,3 +512,4 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 - 2026-12-05: Nursing: 9 of 30 courses written (C4, C5, C9, C10, N1, N2, N5, N7 and the first lessons of others); C4 and C10 reviewed internally; five reviews running; 12 writers running. The brief's trailing-zero rule now applies to doses and other medication quantities, not to laboratory values
 - 2026-12-05: Nursing: 11 of 30 courses written; C4, C5, C9, C10, N2 and N7 reviewed internally with follow-up fixes (ready for second-opinion review); N1, N4, N5 and N8 in review; 12 writers running
 - 2026-12-05: Nursing: N13 written and in review; N5 reviewed internally (7 courses now ready for second-opinion review); C7 started
+- 2026-12-05: Nursing: 14 of 30 courses written; 11 reviewed internally with follow-ups (C4, C5, C9, C10, N1, N2, N4, N5, N7, N8, N13); N11 in review; the validator now requires the 988 Lifeline line wherever a lesson mentions suicide or self-harm; 14 writers running
