@@ -106,7 +106,7 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
-| C4 | Anatomy and physiology I | Claude | Codex | writing |
+| C4 | Anatomy and physiology I | Claude | Codex | written; in internal review |
 | C5 | Anatomy and physiology II | Claude | Codex | writing |
 | C6 | Microbiology for health professions | Claude | Grok | not started |
 | C7 | Human nutrition for health care | Claude | Codex | not started |
@@ -122,7 +122,7 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 | N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | Claude | Grok | not started |
 | N7 | Dosage calculation and medication safety | Claude | Codex | writing |
 | N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | Claude | Codex | writing |
-| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | Claude | Codex | not started |
+| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | Claude | Codex | writing |
 | N10 | Adult health III: complex and critical care | Claude | Codex | not started |
 | N11 | Maternal-newborn nursing | Claude | Grok | writing |
 | N12 | Nursing care of children | Claude | Codex | not started |
