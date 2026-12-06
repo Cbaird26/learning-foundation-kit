@@ -131,7 +131,7 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 | N15 | Community and public health nursing | Claude | Grok | internally reviewed; ready for review |
 | N16 | Evidence-based practice and nursing research | Claude | Codex | internally reviewed; ready for review |
 | N17 | Leadership, management, quality and safety | Claude | Grok | internally reviewed; ready for review |
-| N18 | Clinical judgment and prioritization | Claude | Codex | reviewed; case-step order being fixed |
+| N18 | Clinical judgment and prioritization | Claude | Codex | internally reviewed; ready for review |
 | N19 | Transition to professional practice | Claude | Grok | internally reviewed; ready for review |
 | P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | Claude | Grok | writing |
 | P2 | NCLEX-RN review II: physiological integrity | Claude | Grok | writing |
