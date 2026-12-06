@@ -308,8 +308,8 @@ the brief lists exactly which NCLEX facts lessons may state.
 | 3. Write the 30 new courses (Claude writes all; see TEAM.md) | done (Dec 6) |
 | 4. Independent review of each course | done (Dec 6): all 30 reviewed internally, with follow-up fixes; Codex and Grok second opinions welcome (see TEAM.md) |
 | 5. Integrate and build | done (Dec 6): 10.0 MB, all 60 courses |
-| 6. Test the page | in progress: UI flow, Next Generation item and generator tests pass; route and exam tests over all 60 courses running |
-| 7. Publish (owner's yes first) | not started |
+| 6. Test the page | done (Dec 6): 3,612 route visits at desktop and phone widths with 0 problems (after one fix), all 60 finals at 100% with the key, UI flow, Next Generation item and generator tests pass, privacy scan clean |
+| 7. Publish (owner's yes first) | waiting for the owner's yes (planned: hub folder `nursing/`) |
 | 8. Add to the hub | not started |
 
 How to continue step 3: for each course without 13 files, write it exactly as `schools/nursing/toolkit/BRIEF.md`
@@ -530,3 +530,4 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 - 2026-12-06: Nursing: the 18 out-of-order case studies are fixed (no answers changed); N18 reviewed internally; all 27 courses written so far validate and are reviewed internally; P1–P3 still being written
 - 2026-12-06: Nursing: all 30 courses written (P2 and P3 finished last); P1 reviewed internally (28 reviewed); P2 and P3 in review. A trial build of the whole school passes the UI flow and Next Generation item tests; route and exam tests over the new courses are running
 - 2026-12-06: Nursing: P2 and P3 reviewed: all 30 courses written and reviewed internally, and all validate with 0 errors and 0 warnings. Every file that shows the brief's reference ranges now says that laboratories set their own; the brief's NCLEX facts gained two checked against nclex.com and the 2026 candidate bulletin. Final build made (10.0 MB); a phone-width overflow from long week titles fixed; UI, Next Generation and generator tests pass; full route and exam tests running
+- 2026-12-06: Nursing: testing done on the final build (3,612 route visits with 0 problems after fixing one phone overflow in the reused H2 L11; all 60 finals at 100% with the key; UI, Next Generation and generator tests pass; privacy scan clean). Waiting for the owner's yes to publish
