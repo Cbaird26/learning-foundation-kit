@@ -325,31 +325,31 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 | --- | --- | --- | --- | --- |
 | C4 | Anatomy and physiology I | 13/13 | yes | yes |
 | C5 | Anatomy and physiology II | 13/13 | yes | yes |
-| C6 | Microbiology for health professions | 9/13 | no | no |
-| C7 | Human nutrition for health care | 8/13 | no | no |
-| C8 | Human growth and development across the lifespan | 5/13 | no | no |
+| C6 | Microbiology for health professions | 11/13 | no | no |
+| C7 | Human nutrition for health care | 10/13 | no | no |
+| C8 | Human growth and development across the lifespan | 8/13 | no | no |
 | C9 | Statistics for the health sciences | 13/13 | yes | yes |
 | C10 | Writing and communication in health care | 13/13 | yes | yes |
-| C11 | Medical terminology | 4/13 | no | no |
+| C11 | Medical terminology | 7/13 | no | no |
 | N1 | Professional nursing: roles, ethics and law | 13/13 | yes | yes |
 | N2 | Fundamentals of nursing practice | 13/13 | yes | yes |
-| N3 | Health assessment across the lifespan | 11/13 | no | no |
+| N3 | Health assessment across the lifespan | 13/13 | yes | no |
 | N4 | Pathophysiology | 13/13 | yes | yes |
 | N5 | Pharmacology I: principles and cardiovascular, respiratory and autonomic drugs | 13/13 | yes | yes |
-| N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | 10/13 | no | no |
+| N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | 13/13 | yes | no |
 | N7 | Dosage calculation and medication safety | 13/13 | yes | yes |
 | N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | 13/13 | yes | yes |
-| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | 10/13 | no | no |
-| N10 | Adult health III: complex and critical care | 9/13 | no | no |
+| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | 11/13 | no | no |
+| N10 | Adult health III: complex and critical care | 11/13 | no | no |
 | N11 | Maternal-newborn nursing | 13/13 | yes | yes |
 | N12 | Nursing care of children | 10/13 | no | no |
 | N13 | Psychiatric-mental health nursing | 13/13 | yes | yes |
-| N14 | Care of older adults and palliative care | 9/13 | no | no |
-| N15 | Community and public health nursing | 13/13 | yes | no |
-| N16 | Evidence-based practice and nursing research | 10/13 | no | no |
-| N17 | Leadership, management, quality and safety | 5/13 | no | no |
-| N18 | Clinical judgment and prioritization | 8/13 | no | no |
-| N19 | Transition to professional practice | 0/13 | no | no |
+| N14 | Care of older adults and palliative care | 10/13 | no | no |
+| N15 | Community and public health nursing | 13/13 | yes | yes |
+| N16 | Evidence-based practice and nursing research | 13/13 | yes | no |
+| N17 | Leadership, management, quality and safety | 7/13 | no | no |
+| N18 | Clinical judgment and prioritization | 10/13 | no | no |
+| N19 | Transition to professional practice | 2/13 | no | no |
 | P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | 0/13 | no | no |
 | P2 | NCLEX-RN review II: physiological integrity | 0/13 | no | no |
 | P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | 0/13 | no | no |
@@ -515,3 +515,4 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 - 2026-12-05: Nursing: 12 of 30 courses written; 11 reviewed internally with follow-ups (C4, C5, C9, C10, N1, N2, N4, N5, N7, N8, N13); N11 in review; the validator now requires the 988 Lifeline line wherever a lesson mentions suicide or self-harm; 14 writers running
 - 2026-12-05: Nursing: N11 reviewed internally (12 courses written and reviewed)
 - 2026-12-05: Nursing: N15 written and in review; N19 started (only P1–P3 not yet started)
+- 2026-12-05: Nursing: N15 reviewed internally (13 courses written and reviewed); N3 written and in review; P1–P3 started, so every course is now written or being written. The writer prompt's common faults now list the patterns reviews keep finding

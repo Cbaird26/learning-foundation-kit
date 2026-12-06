@@ -116,7 +116,7 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 | C11 | Medical terminology | Claude | Codex | writing |
 | N1 | Professional nursing: roles, ethics and law | Claude | Grok | internally reviewed; ready for review |
 | N2 | Fundamentals of nursing practice | Claude | Grok | internally reviewed; ready for review |
-| N3 | Health assessment across the lifespan | Claude | Codex | writing |
+| N3 | Health assessment across the lifespan | Claude | Codex | written; in internal review |
 | N4 | Pathophysiology | Claude | Codex | internally reviewed; ready for review |
 | N5 | Pharmacology I: principles and cardiovascular, respiratory and autonomic drugs | Claude | Grok | internally reviewed; ready for review |
 | N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | Claude | Grok | writing |
@@ -128,14 +128,14 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 | N12 | Nursing care of children | Claude | Codex | writing |
 | N13 | Psychiatric-mental health nursing | Claude | Grok | internally reviewed; ready for review |
 | N14 | Care of older adults and palliative care | Claude | Grok | writing |
-| N15 | Community and public health nursing | Claude | Grok | written; in internal review |
+| N15 | Community and public health nursing | Claude | Grok | internally reviewed; ready for review |
 | N16 | Evidence-based practice and nursing research | Claude | Codex | writing |
 | N17 | Leadership, management, quality and safety | Claude | Grok | writing |
 | N18 | Clinical judgment and prioritization | Claude | Codex | writing |
 | N19 | Transition to professional practice | Claude | Grok | writing |
-| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | Claude | Grok | not started |
-| P2 | NCLEX-RN review II: physiological integrity | Claude | Grok | not started |
-| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | Claude | Grok | not started |
+| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | Claude | Grok | writing |
+| P2 | NCLEX-RN review II: physiological integrity | Claude | Grok | writing |
+| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | Claude | Grok | writing |
 
 Course notes for every writer are in `schools/nursing/work/WRITERS.md` (for example: invented drug names for weight-based and safe-range problems, typical values for real drugs labeled as teaching values, reference values only from the brief's table, all home skills practice noninvasive, and NCLEX facts only as the brief lists them). The example lesson `schools/nursing/toolkit/example_nursing_lesson.txt` is a format sample (it is also N8 L03): never copy its client, findings or items.
 
