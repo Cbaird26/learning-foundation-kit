@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-03
+Last updated: 2026-12-05
 
 ## Live
 
@@ -285,6 +285,76 @@ if your checkout lives elsewhere. The validator's browser check needs `build/pyw
 | P5 | Electrical codes, standards and safety | 13/13 | yes | yes |
 <!-- /ece-course-table -->
 
+## In progress: Nursing Learning Foundation (`schools/nursing`)
+
+Nursing from kindergarten through the college prerequisites and a BSN-level curriculum to the NCLEX-RN, with
+NCLEX-style case studies and unlimited dosage-calculation practice (owner's choices, Dec 5: "NCLEX-RN", "NCLEX-style
+case studies" and "Unlimited dosage practice", and "Claude writes all"; Codex and Grok give second-opinion reviews by
+pull request). 60 courses in six stages: K–12 from the Medicine school (K1–K9, J1–J8, H1–H10); general biology,
+general chemistry and psychology and sociology for health care from Medicine (C1–C3); and 30 new courses: eight more
+college prerequisites (anatomy and physiology I and II, microbiology, nutrition, lifespan development, statistics,
+writing for health care, medical terminology: C4–C11), nineteen BSN-level nursing courses (N1–N19) and three NCLEX-RN
+reviews (P1–P3). The lesson format gains the Next Generation NCLEX item types (matrix, cloze drop-down, bow-tie,
+highlight, order) and unfolding case studies: a `@case` client record whose tabs update as the case unfolds, with each
+item tagged with its clinical judgment step. N7's practice sessions mix fixed items with freshly generated dosage
+problems (`src/generators.js`). The site runs no code. Storage prefix `nurslf`; site file
+`nursing-learning-foundation.html`. All skills practice at home is noninvasive; doses are invented practice values;
+the brief lists exactly which NCLEX facts lessons may state.
+
+| Step | State |
+| --- | --- |
+| 1. Curriculum (`schools/nursing/work/curriculum.py`) and course files | done (Dec 5); the 30 reused courses revalidated with this school's validator (11 percent items given `unit: %`) |
+| 2. Brief, review template, validated example lesson (`example_nursing_lesson.txt`, also N8 L03), rebranded app with the new item types, case studies and dosage generators | done (Dec 5) |
+| 3. Write the 30 new courses (Claude writes all; see TEAM.md) | in progress |
+| 4. Independent review of each course | not started |
+| 5. Integrate and build | not started |
+| 6. Test the page | not started |
+| 7. Publish (owner's yes first) | not started |
+| 8. Add to the hub | not started |
+
+How to continue step 3: for each course without 13 files, write it exactly as `schools/nursing/toolkit/BRIEF.md`
+says, using `schools/nursing/toolkit/courses/<CODE>.json` and the example
+`schools/nursing/toolkit/example_nursing_lesson.txt`, then run `python3 schools/nursing/toolkit/validate.py <CODE>`
+until it reports 0 errors. N8 L03 is the example lesson and is already in place: keep it. `schools/nursing/work/WRITERS.md`
+has the writer prompt, per-course notes and the log. Step 4 uses `schools/nursing/toolkit/REVIEW.md`; record each
+review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `/home/claude/nursing`; run
+`python3 tools/relocate.py` if your checkout lives elsewhere.
+
+<!-- nursing-course-table -->
+| Course | Title | Files | Validates | Reviewed |
+| --- | --- | --- | --- | --- |
+| C4 | Anatomy and physiology I | 0/13 | no | no |
+| C5 | Anatomy and physiology II | 0/13 | no | no |
+| C6 | Microbiology for health professions | 0/13 | no | no |
+| C7 | Human nutrition for health care | 0/13 | no | no |
+| C8 | Human growth and development across the lifespan | 0/13 | no | no |
+| C9 | Statistics for the health sciences | 0/13 | no | no |
+| C10 | Writing and communication in health care | 0/13 | no | no |
+| C11 | Medical terminology | 0/13 | no | no |
+| N1 | Professional nursing: roles, ethics and law | 0/13 | no | no |
+| N2 | Fundamentals of nursing practice | 0/13 | no | no |
+| N3 | Health assessment across the lifespan | 0/13 | no | no |
+| N4 | Pathophysiology | 0/13 | no | no |
+| N5 | Pharmacology I: principles and cardiovascular, respiratory and autonomic drugs | 0/13 | no | no |
+| N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | 0/13 | no | no |
+| N7 | Dosage calculation and medication safety | 0/13 | no | no |
+| N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | 1/13 | no | no |
+| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | 0/13 | no | no |
+| N10 | Adult health III: complex and critical care | 0/13 | no | no |
+| N11 | Maternal-newborn nursing | 0/13 | no | no |
+| N12 | Nursing care of children | 0/13 | no | no |
+| N13 | Psychiatric-mental health nursing | 0/13 | no | no |
+| N14 | Care of older adults and palliative care | 0/13 | no | no |
+| N15 | Community and public health nursing | 0/13 | no | no |
+| N16 | Evidence-based practice and nursing research | 0/13 | no | no |
+| N17 | Leadership, management, quality and safety | 0/13 | no | no |
+| N18 | Clinical judgment and prioritization | 0/13 | no | no |
+| N19 | Transition to professional practice | 0/13 | no | no |
+| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | 0/13 | no | no |
+| P2 | NCLEX-RN review II: physiological integrity | 0/13 | no | no |
+| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | 0/13 | no | no |
+<!-- /nursing-course-table -->
+
 ## Queue of future schools (one at a time, in this order)
 
 1. AI and machine learning (done, live)
@@ -292,7 +362,7 @@ if your checkout lives elsewhere. The validator's browser check needs `build/pyw
 3. Mathematics (to math PhD qualifying exams) (done, live)
 4. Economics (to economics PhD prep) (done, live)
 5. Electrical and computer engineering (to the FE and PE exams) (done, live)
-6. Nursing (to the NCLEX-RN)
+6. Nursing (to the NCLEX-RN) (in progress)
 7. Accounting (to the CPA exam)
 8. Psychology (to licensure via the EPPP, or a research PhD)
 9. Public health and epidemiology (to the MPH and the CPH exam)
@@ -436,3 +506,4 @@ if your checkout lives elsewhere. The validator's browser check needs `build/pyw
 - 2026-12-05: Electrical and computer engineering layout fixes from screenshots: header shortened to "ECE Learning Foundation" so all seven links fit at laptop widths; display equations in lesson text may now grow into the rest of the article before scrolling (a CSS container query in `schools/ece/src/app.css`; worth porting to the other schools, since their courses that ECE reuses show the same wide equations); nine very wide equations split into lines
 - 2026-12-05: Electrical and computer engineering built and tested (all 73 courses: 3,518 route visits with 0 problems, every final at 100 percent with the key, UI flow passes); waiting for the owner's yes to publish
 - 2026-12-05: Electrical and computer engineering published (owner's yes) at https://cbaird26.github.io/learning-foundation/electrical-and-computer-engineering/ and listed on the hub (eleven schools); the hub's no-script intro and school list regenerated from its data (new `tools/hub_static_sync.py`). Checked live in a browser: lessons render and in-page Python runs. Codex and Grok second-opinion reviews of the 22 new courses are welcome by pull request (see TEAM.md). Next in the queue: 6. Nursing (to the NCLEX-RN)
+- 2026-12-05: Started Nursing (owner: NCLEX-RN; NCLEX-style case studies and unlimited dosage practice; Claude writes all). Designed: 60 courses (30 reused from Medicine and revalidated, 30 new), the Next Generation NCLEX item types and unfolding case studies in the parser, validator, grader and app, dosage generators for N7, a brief with safety rules, medication and dose rules and the NCLEX facts lessons may state, review template, validated example lesson (in place as N8 L03), rebranded app (`nurslf`). Next: write the 30 new courses.

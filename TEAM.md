@@ -8,9 +8,9 @@ Who is doing what right now. Only the lead edits this file; the rules are in AGE
 
 | Agent | Task | Branches | State |
 |-------|------|----------|-------|
-| Grok | 1. Second-opinion review of two Neuroscience courses full of dated facts: **C30** (Neuroethics and neurotechnology) and **P3** (Consciousness and the science of the mind). Check every law, date, figure and attribution against current sources, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Grok below (C13, C14, C18, P2, P3, P4), each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. 3. Then a second-opinion review of the Economics courses marked Grok below, each once its state says "ready for review", following `schools/econ/toolkit/REVIEW.md`; Grok has the fact-heavy field courses, where current laws, institutions and evidence must be checked against sources. | `grok/neuro-C30-review`, `grok/neuro-P3-review`, then `grok/math-<COURSE>-review`, then `grok/econ-<COURSE>-review` | 1 assigned; 2 as courses become ready |
-| Codex | 1. Second-opinion review of two code-heavy Neuroscience courses: **C24** (Neural data analysis) and **C25** (Computational neuroscience). Run every code item and worked example, and check every answer key and solution, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Codex below, each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. 3. Then a second-opinion review of the Economics courses marked Codex below, each once its state says "ready for review", following `schools/econ/toolkit/REVIEW.md`; Codex has the mathematics- and code-heavy courses. | `codex/neuro-C24-review`, `codex/neuro-C25-review`, then `codex/math-<COURSE>-review`, then `codex/econ-<COURSE>-review` | 1 assigned; 2 ready now for seven courses |
-| Claude | Lead. Economics published Dec 2 (hub folder, owner's yes). Now building Electrical and computer engineering (owner's choices Dec 3: Python for circuits and signals; FE plus all three PE exams; Claude writes all): designed, 51 reused courses revalidated, writing the 22 new courses. Merging Codex's and Grok's second-opinion reviews as they arrive. | `main` (lead) | ECE in progress |
+| Grok | 1. Second-opinion review of two Neuroscience courses full of dated facts: **C30** (Neuroethics and neurotechnology) and **P3** (Consciousness and the science of the mind). Check every law, date, figure and attribution against current sources, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Grok below (C13, C14, C18, P2, P3, P4), each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. 3. Then a second-opinion review of the Economics courses marked Grok below, each once its state says "ready for review", following `schools/econ/toolkit/REVIEW.md`; Grok has the fact-heavy field courses, where current laws, institutions and evidence must be checked against sources. 4. Then a second-opinion review of the Electrical and computer engineering courses marked Grok below (all published Dec 5 and ready now), following `schools/ece/toolkit/REVIEW.md`. 5. Then a second-opinion review of the Nursing courses marked Grok below, each once its state says "ready for review", following `schools/nursing/toolkit/REVIEW.md`; Grok has the courses full of facts that change or need care, where guidelines, laws, drug facts and NCLEX facts must be checked against current sources. | `grok/neuro-C30-review`, `grok/neuro-P3-review`, then `grok/math-<COURSE>-review`, then `grok/econ-<COURSE>-review`, then `grok/ece-<COURSE>-review`, then `grok/nursing-<COURSE>-review` | 1 assigned; 2 as courses become ready |
+| Codex | 1. Second-opinion review of two code-heavy Neuroscience courses: **C24** (Neural data analysis) and **C25** (Computational neuroscience). Run every code item and worked example, and check every answer key and solution, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Codex below, each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. 3. Then a second-opinion review of the Economics courses marked Codex below, each once its state says "ready for review", following `schools/econ/toolkit/REVIEW.md`; Codex has the mathematics- and code-heavy courses. 4. Then a second-opinion review of the Electrical and computer engineering courses marked Codex below (all published Dec 5 and ready now), following `schools/ece/toolkit/REVIEW.md`. 5. Then a second-opinion review of the Nursing courses marked Codex below, each once its state says "ready for review", following `schools/nursing/toolkit/REVIEW.md`; Codex has the computation- and case-heavy courses, where every calculation, score and case record must be rechecked. | `codex/neuro-C24-review`, `codex/neuro-C25-review`, then `codex/math-<COURSE>-review`, then `codex/econ-<COURSE>-review`, then `codex/ece-<COURSE>-review`, then `codex/nursing-<COURSE>-review` | 1 assigned; 2 ready now for seven courses |
+| Claude | Lead. Electrical and computer engineering published Dec 5 (hub folder, owner's yes). Now building Nursing (owner's choices Dec 5: NCLEX-RN; NCLEX-style case studies and unlimited dosage practice; Claude writes all): designed, 30 reused courses revalidated, writing the 30 new courses. Merging Codex's and Grok's second-opinion reviews as they arrive. | `main` (lead) | Nursing in progress |
 
 ## Mathematics school: course assignments
 
@@ -99,6 +99,45 @@ The owner chose on Dec 3 that Claude writes all 22 new courses and that Codex an
 | P5 | Electrical codes, standards and safety | Claude | Grok | published (Dec 5); ready for Grok review |
 
 Course notes for every writer are in `schools/ece/work/WRITERS.md` (for example: circuits as netlists with node 0 as ground, phasors as Python complex numbers without cmath, every hands-on activity at 12 volts or less or simulated, and electrical codes described but never quoted). The example lesson `schools/ece/toolkit/example_ece_lesson.txt` is a format sample: never copy its examples, circuits or items.
+
+## Nursing school: course assignments
+
+The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex and Grok give second-opinion reviews by pull request (always a different model from the writer, as AGENTS.md requires). Claude reviews each course internally first; a course is "ready for review" once that is done. Each writer works from `schools/nursing/toolkit/BRIEF.md` and the course spec in `schools/nursing/toolkit/courses/<COURSE>.json`; reviewers follow `schools/nursing/toolkit/REVIEW.md` and the table in AGENTS.md. Codex takes the computation- and case-heavy courses (anatomy and physiology, nutrition, statistics, medical terminology, health assessment, pathophysiology, dosage calculation, adult health I–III, pediatrics, research, clinical judgment); Grok takes the courses full of facts that change or need care (microbiology and infection control, development, writing, professional roles, ethics and law, fundamentals, pharmacology I and II, maternal-newborn, mental health, older adults and palliative care, community health, leadership and delegation, the transition to practice, and the three NCLEX-RN reviews).
+
+| Course | Title | Writer | Reviewer | State |
+|--------|-------|--------|----------|-------|
+| C4 | Anatomy and physiology I | Claude | Codex | not started |
+| C5 | Anatomy and physiology II | Claude | Codex | not started |
+| C6 | Microbiology for health professions | Claude | Grok | not started |
+| C7 | Human nutrition for health care | Claude | Codex | not started |
+| C8 | Human growth and development across the lifespan | Claude | Grok | not started |
+| C9 | Statistics for the health sciences | Claude | Codex | not started |
+| C10 | Writing and communication in health care | Claude | Grok | not started |
+| C11 | Medical terminology | Claude | Codex | not started |
+| N1 | Professional nursing: roles, ethics and law | Claude | Grok | not started |
+| N2 | Fundamentals of nursing practice | Claude | Grok | not started |
+| N3 | Health assessment across the lifespan | Claude | Codex | not started |
+| N4 | Pathophysiology | Claude | Codex | not started |
+| N5 | Pharmacology I: principles and cardiovascular, respiratory and autonomic drugs | Claude | Grok | not started |
+| N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | Claude | Grok | not started |
+| N7 | Dosage calculation and medication safety | Claude | Codex | not started |
+| N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | Claude | Codex | not started |
+| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | Claude | Codex | not started |
+| N10 | Adult health III: complex and critical care | Claude | Codex | not started |
+| N11 | Maternal-newborn nursing | Claude | Grok | not started |
+| N12 | Nursing care of children | Claude | Codex | not started |
+| N13 | Psychiatric-mental health nursing | Claude | Grok | not started |
+| N14 | Care of older adults and palliative care | Claude | Grok | not started |
+| N15 | Community and public health nursing | Claude | Grok | not started |
+| N16 | Evidence-based practice and nursing research | Claude | Codex | not started |
+| N17 | Leadership, management, quality and safety | Claude | Grok | not started |
+| N18 | Clinical judgment and prioritization | Claude | Codex | not started |
+| N19 | Transition to professional practice | Claude | Grok | not started |
+| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | Claude | Grok | not started |
+| P2 | NCLEX-RN review II: physiological integrity | Claude | Grok | not started |
+| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | Claude | Grok | not started |
+
+Course notes for every writer are in `schools/nursing/work/WRITERS.md` (for example: invented drug names for weight-based and safe-range problems, typical values for real drugs labeled as teaching values, reference values only from the brief's table, all home skills practice noninvasive, and NCLEX facts only as the brief lists them). The example lesson `schools/nursing/toolkit/example_nursing_lesson.txt` is a format sample (it is also N8 L03): never copy its client, findings or items.
 
 ## Kickoff message
 
