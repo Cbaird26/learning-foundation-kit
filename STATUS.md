@@ -327,7 +327,7 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 | C5 | Anatomy and physiology II | 13/13 | yes | yes |
 | C6 | Microbiology for health professions | 13/13 | yes | no |
 | C7 | Human nutrition for health care | 12/13 | no | no |
-| C8 | Human growth and development across the lifespan | 9/13 | no | no |
+| C8 | Human growth and development across the lifespan | 10/13 | no | no |
 | C9 | Statistics for the health sciences | 13/13 | yes | yes |
 | C10 | Writing and communication in health care | 13/13 | yes | yes |
 | C11 | Medical terminology | 10/13 | no | no |
@@ -340,15 +340,15 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 | N7 | Dosage calculation and medication safety | 13/13 | yes | yes |
 | N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | 13/13 | yes | yes |
 | N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | 13/13 | yes | no |
-| N10 | Adult health III: complex and critical care | 12/13 | no | no |
+| N10 | Adult health III: complex and critical care | 13/13 | yes | no |
 | N11 | Maternal-newborn nursing | 13/13 | yes | yes |
-| N12 | Nursing care of children | 13/13 | yes | no |
+| N12 | Nursing care of children | 13/13 | no | no |
 | N13 | Psychiatric-mental health nursing | 13/13 | yes | yes |
 | N14 | Care of older adults and palliative care | 12/13 | no | no |
 | N15 | Community and public health nursing | 13/13 | yes | yes |
-| N16 | Evidence-based practice and nursing research | 13/13 | yes | no |
-| N17 | Leadership, management, quality and safety | 9/13 | no | no |
-| N18 | Clinical judgment and prioritization | 11/13 | no | no |
+| N16 | Evidence-based practice and nursing research | 13/13 | yes | yes |
+| N17 | Leadership, management, quality and safety | 10/13 | no | no |
+| N18 | Clinical judgment and prioritization | 12/13 | no | no |
 | N19 | Transition to professional practice | 4/13 | no | no |
 | P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | 0/13 | no | no |
 | P2 | NCLEX-RN review II: physiological integrity | 0/13 | no | no |
@@ -518,3 +518,4 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 - 2026-12-05: Nursing: N15 reviewed internally (13 courses written and reviewed); N3 written and in review; P1–P3 started, so every course is now written or being written. The writer prompt's common faults now list the patterns reviews keep finding
 - 2026-12-05: Nursing: N16 and N6 written and in review (16 of 30 courses written)
 - 2026-12-05: Nursing: N12 and C6 written and in review (18 of 30 courses written; five reviews running)
+- 2026-12-05: Nursing: N9 written and in review (19 of 30 courses written)

@@ -122,7 +122,7 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 | N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | Claude | Grok | written; in internal review |
 | N7 | Dosage calculation and medication safety | Claude | Codex | internally reviewed; ready for review |
 | N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | Claude | Codex | internally reviewed; ready for review |
-| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | Claude | Codex | writing |
+| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | Claude | Codex | written; in internal review |
 | N10 | Adult health III: complex and critical care | Claude | Codex | writing |
 | N11 | Maternal-newborn nursing | Claude | Grok | internally reviewed; ready for review |
 | N12 | Nursing care of children | Claude | Codex | written; in internal review |
