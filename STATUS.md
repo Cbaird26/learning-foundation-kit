@@ -325,34 +325,34 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 | --- | --- | --- | --- | --- |
 | C4 | Anatomy and physiology I | 13/13 | yes | yes |
 | C5 | Anatomy and physiology II | 13/13 | yes | yes |
-| C6 | Microbiology for health professions | 13/13 | yes | no |
-| C7 | Human nutrition for health care | 12/13 | no | no |
-| C8 | Human growth and development across the lifespan | 10/13 | no | no |
+| C6 | Microbiology for health professions | 13/13 | yes | yes |
+| C7 | Human nutrition for health care | 13/13 | yes | no |
+| C8 | Human growth and development across the lifespan | 13/13 | yes | no |
 | C9 | Statistics for the health sciences | 13/13 | yes | yes |
 | C10 | Writing and communication in health care | 13/13 | yes | yes |
-| C11 | Medical terminology | 10/13 | no | no |
+| C11 | Medical terminology | 13/13 | yes | no |
 | N1 | Professional nursing: roles, ethics and law | 13/13 | yes | yes |
 | N2 | Fundamentals of nursing practice | 13/13 | yes | yes |
-| N3 | Health assessment across the lifespan | 13/13 | no | no |
+| N3 | Health assessment across the lifespan | 13/13 | yes | yes |
 | N4 | Pathophysiology | 13/13 | yes | yes |
 | N5 | Pharmacology I: principles and cardiovascular, respiratory and autonomic drugs | 13/13 | yes | yes |
-| N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | 13/13 | no | no |
+| N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | 13/13 | yes | yes |
 | N7 | Dosage calculation and medication safety | 13/13 | yes | yes |
 | N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | 13/13 | yes | yes |
-| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | 13/13 | yes | no |
+| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | 13/13 | yes | yes |
 | N10 | Adult health III: complex and critical care | 13/13 | yes | no |
 | N11 | Maternal-newborn nursing | 13/13 | yes | yes |
-| N12 | Nursing care of children | 13/13 | no | no |
+| N12 | Nursing care of children | 13/13 | yes | yes |
 | N13 | Psychiatric-mental health nursing | 13/13 | yes | yes |
-| N14 | Care of older adults and palliative care | 12/13 | no | no |
+| N14 | Care of older adults and palliative care | 13/13 | yes | no |
 | N15 | Community and public health nursing | 13/13 | yes | yes |
 | N16 | Evidence-based practice and nursing research | 13/13 | yes | yes |
-| N17 | Leadership, management, quality and safety | 10/13 | no | no |
-| N18 | Clinical judgment and prioritization | 12/13 | no | no |
-| N19 | Transition to professional practice | 4/13 | no | no |
-| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | 0/13 | no | no |
-| P2 | NCLEX-RN review II: physiological integrity | 0/13 | no | no |
-| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | 0/13 | no | no |
+| N17 | Leadership, management, quality and safety | 13/13 | yes | no |
+| N18 | Clinical judgment and prioritization | 13/13 | yes | no |
+| N19 | Transition to professional practice | 7/13 | no | no |
+| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | 4/13 | no | no |
+| P2 | NCLEX-RN review II: physiological integrity | 3/13 | no | no |
+| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | 3/13 | no | no |
 <!-- /nursing-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
@@ -519,3 +519,5 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 - 2026-12-05: Nursing: N16 and N6 written and in review (16 of 30 courses written)
 - 2026-12-05: Nursing: N12 and C6 written and in review (18 of 30 courses written; five reviews running)
 - 2026-12-05: Nursing: N9 written and in review (19 of 30 courses written)
+- 2026-12-05: Nursing: 19 courses reviewed internally (C4, C5, C6, C9, C10, N1–N9, N11–N13, N15, N16); C7, N10, N14 and N18 written and in review; the brief now gives the 2024 international consensus elements for diabetic ketoacidosis, and N4 and N9 were updated to them
+- 2026-12-06: Nursing: the 5-hour usage limit had stopped seven writers (C8, C11, N17, N19, P1, P2, P3) and four reviewers (C7, N10, N14, N18) mid-task; all eleven resumed from where they stopped
