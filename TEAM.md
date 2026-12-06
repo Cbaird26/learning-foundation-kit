@@ -133,9 +133,9 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 | N17 | Leadership, management, quality and safety | Claude | Grok | internally reviewed; ready for review |
 | N18 | Clinical judgment and prioritization | Claude | Codex | internally reviewed; ready for review |
 | N19 | Transition to professional practice | Claude | Grok | internally reviewed; ready for review |
-| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | Claude | Grok | writing |
-| P2 | NCLEX-RN review II: physiological integrity | Claude | Grok | writing |
-| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | Claude | Grok | writing |
+| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | Claude | Grok | internally reviewed; ready for review |
+| P2 | NCLEX-RN review II: physiological integrity | Claude | Grok | written; in internal review |
+| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | Claude | Grok | written; in internal review |
 
 Course notes for every writer are in `schools/nursing/work/WRITERS.md` (for example: invented drug names for weight-based and safe-range problems, typical values for real drugs labeled as teaching values, reference values only from the brief's table, all home skills practice noninvasive, and NCLEX facts only as the brief lists them). The example lesson `schools/nursing/toolkit/example_nursing_lesson.txt` is a format sample (it is also N8 L03): never copy its client, findings or items.
 

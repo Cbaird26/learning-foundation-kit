@@ -305,9 +305,9 @@ the brief lists exactly which NCLEX facts lessons may state.
 | --- | --- |
 | 1. Curriculum (`schools/nursing/work/curriculum.py`) and course files | done (Dec 5); the 30 reused courses revalidated with this school's validator (11 percent items given `unit: %`) |
 | 2. Brief, review template, validated example lesson (`example_nursing_lesson.txt`, also N8 L03), rebranded app with the new item types, case studies and dosage generators | done (Dec 5) |
-| 3. Write the 30 new courses (Claude writes all; see TEAM.md) | in progress |
-| 4. Independent review of each course | not started |
-| 5. Integrate and build | not started |
+| 3. Write the 30 new courses (Claude writes all; see TEAM.md) | done (Dec 6) |
+| 4. Independent review of each course | in progress: 28 of 30 reviewed internally with follow-up fixes; P2 and P3 in review |
+| 5. Integrate and build | trial build done (9.9 MB, all 60 courses); final build after the last reviews |
 | 6. Test the page | not started |
 | 7. Publish (owner's yes first) | not started |
 | 8. Add to the hub | not started |
@@ -350,9 +350,9 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 | N17 | Leadership, management, quality and safety | 13/13 | yes | yes |
 | N18 | Clinical judgment and prioritization | 13/13 | yes | yes |
 | N19 | Transition to professional practice | 13/13 | yes | yes |
-| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | 13/13 | yes | no |
-| P2 | NCLEX-RN review II: physiological integrity | 10/13 | no | no |
-| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | 10/13 | no | no |
+| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | 13/13 | yes | yes |
+| P2 | NCLEX-RN review II: physiological integrity | 13/13 | yes | no |
+| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | 13/13 | yes | no |
 <!-- /nursing-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
@@ -528,3 +528,4 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 - 2026-12-06: Nursing: C8, C11 and N18 reviewed internally; N19 written and in review (27 of 30 written; P1–P3 still being written). The validator now requires the items of each case study to follow the clinical judgment steps in order; 18 existing cases in ten courses are being fixed
 - 2026-12-06: Nursing: N19 reviewed internally (27 courses written and reviewed; P1–P3 still being written)
 - 2026-12-06: Nursing: the 18 out-of-order case studies are fixed (no answers changed); N18 reviewed internally; all 27 courses written so far validate and are reviewed internally; P1–P3 still being written
+- 2026-12-06: Nursing: all 30 courses written (P2 and P3 finished last); P1 reviewed internally (28 reviewed); P2 and P3 in review. A trial build of the whole school passes the UI flow and Next Generation item tests; route and exam tests over the new courses are running
