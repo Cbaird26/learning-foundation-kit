@@ -340,19 +340,19 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 | N7 | Dosage calculation and medication safety | 13/13 | yes | yes |
 | N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | 13/13 | yes | yes |
 | N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | 13/13 | yes | yes |
-| N10 | Adult health III: complex and critical care | 13/13 | no | no |
+| N10 | Adult health III: complex and critical care | 13/13 | yes | yes |
 | N11 | Maternal-newborn nursing | 13/13 | yes | yes |
 | N12 | Nursing care of children | 13/13 | yes | yes |
 | N13 | Psychiatric-mental health nursing | 13/13 | yes | yes |
-| N14 | Care of older adults and palliative care | 13/13 | no | no |
+| N14 | Care of older adults and palliative care | 13/13 | yes | yes |
 | N15 | Community and public health nursing | 13/13 | yes | yes |
 | N16 | Evidence-based practice and nursing research | 13/13 | yes | yes |
-| N17 | Leadership, management, quality and safety | 13/13 | no | no |
-| N18 | Clinical judgment and prioritization | 13/13 | no | no |
-| N19 | Transition to professional practice | 8/13 | no | no |
-| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | 5/13 | no | no |
-| P2 | NCLEX-RN review II: physiological integrity | 4/13 | no | no |
-| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | 4/13 | no | no |
+| N17 | Leadership, management, quality and safety | 13/13 | yes | yes |
+| N18 | Clinical judgment and prioritization | 13/13 | yes | yes |
+| N19 | Transition to professional practice | 10/13 | no | no |
+| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | 6/13 | no | no |
+| P2 | NCLEX-RN review II: physiological integrity | 5/13 | no | no |
+| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | 5/13 | no | no |
 <!-- /nursing-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
@@ -523,3 +523,4 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 - 2026-12-06: Nursing: the 5-hour usage limit had stopped seven writers (C8, C11, N17, N19, P1, P2, P3) and four reviewers (C7, N10, N14, N18) mid-task; all eleven resumed from where they stopped
 - 2026-12-06: Nursing: C8, C11 and N17 written and in review (26 of 30 courses written; N19 and P1–P3 still being written)
 - 2026-12-06: Nursing: C7 reviewed internally (20 courses reviewed)
+- 2026-12-06: Nursing: N10 and N14 reviewed internally (22 courses reviewed); N10's DKA lesson now follows the 2024 consensus

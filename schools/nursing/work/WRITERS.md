@@ -68,3 +68,4 @@ Reused, not rewritten: K1–K9, J1–J8, H1–H10 (from Med School H1, H2, H6–
 - 2026-12-05 to 12-06: the 5-hour usage limit stopped eleven agents (writers C8, C11, N17, N19, P1, P2, P3; reviewers N10, N18, C7, N14); all were resumed from their transcripts on Dec 6
 - 2026-12-06: C8, C11 and N17 finished after the resume (0 errors each) and are in review
 - 2026-12-06: C7 reviewed (3 fixes; no follow-up needed)
+- 2026-12-06: N14 reviewed (5 fixes; follow-up: hospice certification is by physicians under the Medicare rules, as CMS states, not by nurse practitioners) and N10 reviewed (14 fixes, including its DKA lesson brought up to the 2024 consensus; follow-up: the GI-bleed client is now stated to be a man, to match the male reference ranges)

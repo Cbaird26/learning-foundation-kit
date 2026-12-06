@@ -123,11 +123,11 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 | N7 | Dosage calculation and medication safety | Claude | Codex | internally reviewed; ready for review |
 | N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | Claude | Codex | internally reviewed; ready for review |
 | N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | Claude | Codex | internally reviewed; ready for review |
-| N10 | Adult health III: complex and critical care | Claude | Codex | written; in internal review |
+| N10 | Adult health III: complex and critical care | Claude | Codex | internally reviewed; ready for review |
 | N11 | Maternal-newborn nursing | Claude | Grok | internally reviewed; ready for review |
 | N12 | Nursing care of children | Claude | Codex | internally reviewed; ready for review |
 | N13 | Psychiatric-mental health nursing | Claude | Grok | internally reviewed; ready for review |
-| N14 | Care of older adults and palliative care | Claude | Grok | written; in internal review |
+| N14 | Care of older adults and palliative care | Claude | Grok | internally reviewed; ready for review |
 | N15 | Community and public health nursing | Claude | Grok | internally reviewed; ready for review |
 | N16 | Evidence-based practice and nursing research | Claude | Codex | internally reviewed; ready for review |
 | N17 | Leadership, management, quality and safety | Claude | Grok | written; in internal review |
