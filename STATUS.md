@@ -4,11 +4,10 @@ Last updated: 2026-12-05
 
 ## Live
 
-Eleven schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
-The newest is the Electrical and Computer Engineering Learning Foundation, live at
-https://cbaird26.github.io/learning-foundation/electrical-and-computer-engineering/ (a folder of the hub repository
-`learning-foundation`, like Mathematics and Economics) and listed on the hub. The hub's no-script intro and school list
-now name all eleven schools (they had fallen behind at eight and six).
+Twelve schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
+The newest is the Nursing Learning Foundation, live at https://cbaird26.github.io/learning-foundation/nursing/ (a
+folder of the hub repository `learning-foundation`, like Mathematics, Economics and Electrical and computer
+engineering) and listed on the hub. The hub's no-script intro and school list name all twelve schools.
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -285,7 +284,7 @@ if your checkout lives elsewhere. The validator's browser check needs `build/pyw
 | P5 | Electrical codes, standards and safety | 13/13 | yes | yes |
 <!-- /ece-course-table -->
 
-## In progress: Nursing Learning Foundation (`schools/nursing`)
+## Done: Nursing Learning Foundation (`schools/nursing`)
 
 Nursing from kindergarten through the college prerequisites and a BSN-level curriculum to the NCLEX-RN, with
 NCLEX-style case studies and unlimited dosage-calculation practice (owner's choices, Dec 5: "NCLEX-RN", "NCLEX-style
@@ -309,8 +308,8 @@ the brief lists exactly which NCLEX facts lessons may state.
 | 4. Independent review of each course | done (Dec 6): all 30 reviewed internally, with follow-up fixes; Codex and Grok second opinions welcome (see TEAM.md) |
 | 5. Integrate and build | done (Dec 6): 10.0 MB, all 60 courses |
 | 6. Test the page | done (Dec 6): 3,612 route visits at desktop and phone widths with 0 problems (after one fix), all 60 finals at 100% with the key, UI flow, Next Generation item and generator tests pass, privacy scan clean |
-| 7. Publish (owner's yes first) | waiting for the owner's yes (planned: hub folder `nursing/`) |
-| 8. Add to the hub | not started |
+| 7. Publish (owner's yes first) | done (Dec 6, owner's yes: "Yes, publish and add to hub"): https://cbaird26.github.io/learning-foundation/nursing/; the Pages deployment succeeded |
+| 8. Add to the hub | done (Dec 6): hub entry (teal, heart-and-plus glyph), README row and no-script fallback (twelve schools) |
 
 How to continue step 3: for each course without 13 files, write it exactly as `schools/nursing/toolkit/BRIEF.md`
 says, using `schools/nursing/toolkit/courses/<CODE>.json` and the example
@@ -362,7 +361,7 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 3. Mathematics (to math PhD qualifying exams) (done, live)
 4. Economics (to economics PhD prep) (done, live)
 5. Electrical and computer engineering (to the FE and PE exams) (done, live)
-6. Nursing (to the NCLEX-RN) (in progress)
+6. Nursing (to the NCLEX-RN) (done, live)
 7. Accounting (to the CPA exam)
 8. Psychology (to licensure via the EPPP, or a research PhD)
 9. Public health and epidemiology (to the MPH and the CPH exam)
@@ -531,3 +530,4 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 - 2026-12-06: Nursing: all 30 courses written (P2 and P3 finished last); P1 reviewed internally (28 reviewed); P2 and P3 in review. A trial build of the whole school passes the UI flow and Next Generation item tests; route and exam tests over the new courses are running
 - 2026-12-06: Nursing: P2 and P3 reviewed: all 30 courses written and reviewed internally, and all validate with 0 errors and 0 warnings. Every file that shows the brief's reference ranges now says that laboratories set their own; the brief's NCLEX facts gained two checked against nclex.com and the 2026 candidate bulletin. Final build made (10.0 MB); a phone-width overflow from long week titles fixed; UI, Next Generation and generator tests pass; full route and exam tests running
 - 2026-12-06: Nursing: testing done on the final build (3,612 route visits with 0 problems after fixing one phone overflow in the reused H2 L11; all 60 finals at 100% with the key; UI, Next Generation and generator tests pass; privacy scan clean). Waiting for the owner's yes to publish
+- 2026-12-06: Nursing published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/nursing/ (hub folder `nursing/`; the Pages deployment succeeded) and listed on the hub, whose no-script fallback now names all twelve schools. Codex and Grok can start their second-opinion reviews (TEAM.md). Next in the queue: 7. Accounting (to the CPA exam)

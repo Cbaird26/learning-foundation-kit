@@ -10,7 +10,7 @@ Who is doing what right now. Only the lead edits this file; the rules are in AGE
 |-------|------|----------|-------|
 | Grok | 1. Second-opinion review of two Neuroscience courses full of dated facts: **C30** (Neuroethics and neurotechnology) and **P3** (Consciousness and the science of the mind). Check every law, date, figure and attribution against current sources, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Grok below (C13, C14, C18, P2, P3, P4), each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. 3. Then a second-opinion review of the Economics courses marked Grok below, each once its state says "ready for review", following `schools/econ/toolkit/REVIEW.md`; Grok has the fact-heavy field courses, where current laws, institutions and evidence must be checked against sources. 4. Then a second-opinion review of the Electrical and computer engineering courses marked Grok below (all published Dec 5 and ready now), following `schools/ece/toolkit/REVIEW.md`. 5. Then a second-opinion review of the Nursing courses marked Grok below, each once its state says "ready for review", following `schools/nursing/toolkit/REVIEW.md`; Grok has the courses full of facts that change or need care, where guidelines, laws, drug facts and NCLEX facts must be checked against current sources. | `grok/neuro-C30-review`, `grok/neuro-P3-review`, then `grok/math-<COURSE>-review`, then `grok/econ-<COURSE>-review`, then `grok/ece-<COURSE>-review`, then `grok/nursing-<COURSE>-review` | 1 assigned; 2 as courses become ready |
 | Codex | 1. Second-opinion review of two code-heavy Neuroscience courses: **C24** (Neural data analysis) and **C25** (Computational neuroscience). Run every code item and worked example, and check every answer key and solution, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Codex below, each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. 3. Then a second-opinion review of the Economics courses marked Codex below, each once its state says "ready for review", following `schools/econ/toolkit/REVIEW.md`; Codex has the mathematics- and code-heavy courses. 4. Then a second-opinion review of the Electrical and computer engineering courses marked Codex below (all published Dec 5 and ready now), following `schools/ece/toolkit/REVIEW.md`. 5. Then a second-opinion review of the Nursing courses marked Codex below, each once its state says "ready for review", following `schools/nursing/toolkit/REVIEW.md`; Codex has the computation- and case-heavy courses, where every calculation, score and case record must be rechecked. | `codex/neuro-C24-review`, `codex/neuro-C25-review`, then `codex/math-<COURSE>-review`, then `codex/econ-<COURSE>-review`, then `codex/ece-<COURSE>-review`, then `codex/nursing-<COURSE>-review` | 1 assigned; 2 ready now for seven courses |
-| Claude | Lead. Electrical and computer engineering published Dec 5 (hub folder, owner's yes). Now building Nursing (owner's choices Dec 5: NCLEX-RN; NCLEX-style case studies and unlimited dosage practice; Claude writes all): designed, 30 reused courses revalidated, writing the 30 new courses. Merging Codex's and Grok's second-opinion reviews as they arrive. | `main` (lead) | Nursing in progress |
+| Claude | Lead. Nursing published Dec 6 (hub folder `nursing/`, owner's yes), after Electrical and computer engineering (Dec 5). Next in the queue: Accounting (to the CPA exam), once the owner says to continue. Merging Codex's and Grok's second-opinion reviews as they arrive. | `main` (lead) | Nursing live |
 
 ## Mathematics school: course assignments
 
@@ -106,36 +106,36 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
-| C4 | Anatomy and physiology I | Claude | Codex | internally reviewed; ready for review |
-| C5 | Anatomy and physiology II | Claude | Codex | internally reviewed; ready for review |
-| C6 | Microbiology for health professions | Claude | Grok | internally reviewed; ready for review |
-| C7 | Human nutrition for health care | Claude | Codex | internally reviewed; ready for review |
-| C8 | Human growth and development across the lifespan | Claude | Grok | internally reviewed; ready for review |
-| C9 | Statistics for the health sciences | Claude | Codex | internally reviewed; ready for review |
-| C10 | Writing and communication in health care | Claude | Grok | internally reviewed; ready for review |
-| C11 | Medical terminology | Claude | Codex | internally reviewed; ready for review |
-| N1 | Professional nursing: roles, ethics and law | Claude | Grok | internally reviewed; ready for review |
-| N2 | Fundamentals of nursing practice | Claude | Grok | internally reviewed; ready for review |
-| N3 | Health assessment across the lifespan | Claude | Codex | internally reviewed; ready for review |
-| N4 | Pathophysiology | Claude | Codex | internally reviewed; ready for review |
-| N5 | Pharmacology I: principles and cardiovascular, respiratory and autonomic drugs | Claude | Grok | internally reviewed; ready for review |
-| N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | Claude | Grok | internally reviewed; ready for review |
-| N7 | Dosage calculation and medication safety | Claude | Codex | internally reviewed; ready for review |
-| N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | Claude | Codex | internally reviewed; ready for review |
-| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | Claude | Codex | internally reviewed; ready for review |
-| N10 | Adult health III: complex and critical care | Claude | Codex | internally reviewed; ready for review |
-| N11 | Maternal-newborn nursing | Claude | Grok | internally reviewed; ready for review |
-| N12 | Nursing care of children | Claude | Codex | internally reviewed; ready for review |
-| N13 | Psychiatric-mental health nursing | Claude | Grok | internally reviewed; ready for review |
-| N14 | Care of older adults and palliative care | Claude | Grok | internally reviewed; ready for review |
-| N15 | Community and public health nursing | Claude | Grok | internally reviewed; ready for review |
-| N16 | Evidence-based practice and nursing research | Claude | Codex | internally reviewed; ready for review |
-| N17 | Leadership, management, quality and safety | Claude | Grok | internally reviewed; ready for review |
-| N18 | Clinical judgment and prioritization | Claude | Codex | internally reviewed; ready for review |
-| N19 | Transition to professional practice | Claude | Grok | internally reviewed; ready for review |
-| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | Claude | Grok | internally reviewed; ready for review |
-| P2 | NCLEX-RN review II: physiological integrity | Claude | Grok | internally reviewed; ready for review |
-| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | Claude | Grok | internally reviewed; ready for review |
+| C4 | Anatomy and physiology I | Claude | Codex | published (Dec 6); ready for second-opinion review |
+| C5 | Anatomy and physiology II | Claude | Codex | published (Dec 6); ready for second-opinion review |
+| C6 | Microbiology for health professions | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| C7 | Human nutrition for health care | Claude | Codex | published (Dec 6); ready for second-opinion review |
+| C8 | Human growth and development across the lifespan | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| C9 | Statistics for the health sciences | Claude | Codex | published (Dec 6); ready for second-opinion review |
+| C10 | Writing and communication in health care | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| C11 | Medical terminology | Claude | Codex | published (Dec 6); ready for second-opinion review |
+| N1 | Professional nursing: roles, ethics and law | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| N2 | Fundamentals of nursing practice | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| N3 | Health assessment across the lifespan | Claude | Codex | published (Dec 6); ready for second-opinion review |
+| N4 | Pathophysiology | Claude | Codex | published (Dec 6); ready for second-opinion review |
+| N5 | Pharmacology I: principles and cardiovascular, respiratory and autonomic drugs | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| N6 | Pharmacology II: anti-infective, endocrine, neurological, psychiatric and high-alert drugs | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| N7 | Dosage calculation and medication safety | Claude | Codex | published (Dec 6); ready for second-opinion review |
+| N8 | Adult health I: perioperative, fluid, respiratory, cardiovascular and hematologic nursing | Claude | Codex | published (Dec 6); ready for second-opinion review |
+| N9 | Adult health II: renal, gastrointestinal, endocrine, neurological, musculoskeletal and immune nursing | Claude | Codex | published (Dec 6); ready for second-opinion review |
+| N10 | Adult health III: complex and critical care | Claude | Codex | published (Dec 6); ready for second-opinion review |
+| N11 | Maternal-newborn nursing | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| N12 | Nursing care of children | Claude | Codex | published (Dec 6); ready for second-opinion review |
+| N13 | Psychiatric-mental health nursing | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| N14 | Care of older adults and palliative care | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| N15 | Community and public health nursing | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| N16 | Evidence-based practice and nursing research | Claude | Codex | published (Dec 6); ready for second-opinion review |
+| N17 | Leadership, management, quality and safety | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| N18 | Clinical judgment and prioritization | Claude | Codex | published (Dec 6); ready for second-opinion review |
+| N19 | Transition to professional practice | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| P1 | NCLEX-RN review I: safe and effective care, health promotion and psychosocial integrity | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| P2 | NCLEX-RN review II: physiological integrity | Claude | Grok | published (Dec 6); ready for second-opinion review |
+| P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | Claude | Grok | published (Dec 6); ready for second-opinion review |
 
 Course notes for every writer are in `schools/nursing/work/WRITERS.md` (for example: invented drug names for weight-based and safe-range problems, typical values for real drugs labeled as teaching values, reference values only from the brief's table, all home skills practice noninvasive, and NCLEX facts only as the brief lists them). The example lesson `schools/nursing/toolkit/example_nursing_lesson.txt` is a format sample (it is also N8 L03): never copy its client, findings or items.
 

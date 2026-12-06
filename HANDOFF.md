@@ -26,6 +26,7 @@ readings), auto-graded practice, quizzes, a project, a cumulative exam, mastery 
 | Medicine | https://cbaird26.github.io/med-school-learning-foundation/ | `med-school-learning-foundation` | 74 | `msl` |
 | Metaphysics | https://cbaird26.github.io/metaphysics-learning-foundation/ | `metaphysics-learning-foundation` | 63 | `mlf` |
 | Neuroscience and cognitive science | https://cbaird26.github.io/neuroscience-learning-foundation/ | `neuroscience-learning-foundation` | 70 | `nlf` |
+| Nursing | https://cbaird26.github.io/learning-foundation/nursing/ | `learning-foundation` (folder `nursing/`) | 60 | `nurslf` |
 | Theoretical physics | https://cbaird26.github.io/toe-learning-foundation/ | `toe-learning-foundation` | 39 | `toe` |
 
 All repos are under the GitHub account `Cbaird26`. This repo (`learning-foundation-kit`) holds the **sources** for every
