@@ -109,7 +109,7 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 | C4 | Anatomy and physiology I | Claude | Codex | internally reviewed; ready for review |
 | C5 | Anatomy and physiology II | Claude | Codex | internally reviewed; ready for review |
 | C6 | Microbiology for health professions | Claude | Grok | internally reviewed; ready for review |
-| C7 | Human nutrition for health care | Claude | Codex | written; in internal review |
+| C7 | Human nutrition for health care | Claude | Codex | internally reviewed; ready for review |
 | C8 | Human growth and development across the lifespan | Claude | Grok | written; in internal review |
 | C9 | Statistics for the health sciences | Claude | Codex | internally reviewed; ready for review |
 | C10 | Writing and communication in health care | Claude | Grok | internally reviewed; ready for review |
