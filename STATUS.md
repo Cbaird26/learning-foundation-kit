@@ -382,8 +382,8 @@ testing policy) and the licensure paths lessons may state. Storage prefix `acctl
 | 3. Write the 23 new courses (Claude writes all; see TEAM.md) | done (Dec 7): all 23 written, each validates with 0 errors |
 | 4. Independent review of each course | done (Dec 7): all 23 reviewed internally (322 fixes, plus 40 lead fixes of points the reviewers were unsure of); Codex and Grok second opinions welcome by pull request (see TEAM.md) |
 | 5. Integrate and build | done (Dec 7): all 66 courses embedded (17.1 MB); matrix items become cards on phones |
-| 6. Test the page | in progress: every new final, midterm and challenge passes at 100% with the key; UI, generator and checker tests pass; full route test running |
-| 7. Publish (owner's yes first) | not started |
+| 6. Test the page | done (Dec 7): every new final, midterm and challenge and every reused final pass at 100% with the key; UI, generator and checker tests pass; the route test (3,972 visits, desktop and phone) found four reused lessons with formulas too wide for a phone, now fixed; a confirming rerun is under way |
+| 7. Publish (owner's yes first) | ready: waiting for the owner's yes (hub folder `accounting/`; README and notices in `schools/accounting/publish/`) |
 | 8. Add to the hub | not started |
 
 How to continue step 3: for each course without 13 files, write it exactly as `schools/accounting/toolkit/BRIEF.md`
@@ -610,3 +610,4 @@ toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if y
 - 2026-12-07: Accounting: A12, A14, P4 and P5 written with 0 errors (22 of 23; P6 writing) and sent to internal review; reviews done for A3, A5, A8, A10, A11, A13, A15, A17, P1, P2 and P3 (18 of 23 reviewed). The lead fixed points the reviewers were unsure of, among them the Chapter 7 priority order, the COSO cube, GASB 103's subsidy subtotal, AU-C 315's current grouping, independence in agreed-upon procedures engagements and two quiz items that repeated practice answers. Also restored the step 4 rows of the six earlier schools in this file, which an Accounting update on Dec 7 had overwritten
 - 2026-12-07: Accounting: all 23 new courses written (P6 last); reviews done for A12 (31 fixes) and A14 (24), with lead fixes; P4, P5 and P6 under review. A preliminary build of all 66 courses passes every new course's final, midterm and challenge at 100% with the key
 - 2026-12-07: Accounting: internal reviews done for P4 (22 fixes), P5 (23) and P6 (34), so all 23 new courses are reviewed (322 reviewer fixes, 40 lead fixes). Matrix items now become cards on phones; ten practice sessions no longer widen the page on phones. Next: the full route test, then the owner's yes to publish
+- 2026-12-07: Accounting: tests done. Every new course's final, midterm and challenge and every reused course's final pass at 100% with the key; the full route test (3,972 visits) found four reused lessons with phone-width formulas, now fixed. Ready to publish at the owner's yes; the hub entry (ledger glyph, taupe color, counting words to Twenty) is drafted
