@@ -1,0 +1,276 @@
+@lesson
+title: Journal entry testing
+summary: Flag journal entries that meet common risk criteria, such as weekend or after-hours posting, round amounts, amounts just below an approval limit, unusual account pairs, unexpected users and posting after period end, and explain what each flag does and does not show.
+objective: Express each journal entry risk criterion as a precise rule in Python.
+objective: Run the rules over a list of entries and report which entries are flagged and why.
+objective: Explain why flagged entries are leads for inquiry and not findings, and why the criteria belong in a written program.
+reading: Python for Everybody (Severance): the chapters on conditionals, functions and dictionaries; the datetime module documentation.
+
+@article
+Birchwood Logistics closes its books on March 31, Year 1. In an audit, the people who prepare the financial statements are also the people who can post journal entries, and the controls over those entries can be bypassed by someone in authority. For this reason the auditing standards (AU-C 240, on fraud in a financial statement audit, for nonissuers; the PCAOB has a counterpart for issuers) tell the auditor to test journal entries and other adjustments in every audit. A ledger holds thousands of entries; an analytic selects the few that look unusual.
+
+### Criteria, written as rules
+
+A criterion must be precise enough to program. Typical ones, with an example rule for each:
+
+- **Weekend posting.** The posting date is a Saturday or Sunday: `weekday() >= 5` (Monday is 0).
+- **After hours.** The posting time is before 6:00 or at or after 20:00. The hours are the company's policy; use its real working hours.
+- **Round amounts.** The amount is a whole multiple of \$1,000, such as 4,500,000 cents. Estimates and plugs tend to be round, while real transactions rarely are.
+- **Just below an approval limit.** The amount is less than the limit that triggers a second approval, but within a band under it, say 95% of the limit or more.
+- **Unusual account pairs.** The debit and credit accounts are a combination not seen before, or not in the list of expected combinations (a debit to Cash and a credit to Depreciation expense, for example).
+- **Unexpected user.** The person who posted is not on the list of users authorized for that kind of entry.
+- **After period end.** The entry is dated in the closed period but posted after the period ended: a late adjustment that changes reported results.
+
+### One entry, several flags
+
+Represent an entry as a dictionary and write a function that returns its flags. Dates and times use `datetime`; amounts are integer cents, so the limit test uses integer arithmetic.
+
+```python
+from datetime import datetime
+
+def flags(e, limit_cents):
+    out = []
+    posted = datetime.strptime(e["posted"], "%Y-%m-%d %H:%M")
+    if posted.weekday() >= 5:
+        out.append("weekend")
+    if posted.hour < 6 or posted.hour >= 20:
+        out.append("after hours")
+    if e["cents"] * 100 >= limit_cents * 95 and e["cents"] < limit_cents:
+        out.append("just below limit")
+    return out
+
+entry = {"id": "JE-101", "posted": "2025-03-15 22:15", "cents": 2450000}
+print(flags(entry, 2500000))
+```
+
+```text
+['weekend', 'after hours', 'just below limit']
+```
+
+March 15 was a Saturday, 22:15 is after 20:00, and 2,450,000 cents is 98% of a 2,500,000-cent (\$25,000) limit. Three flags on one entry make it a stronger lead than a single flag, and a simple count of flags is a common way to rank entries for review.
+
+### What a flag means
+
+Each flag has innocent explanations. A weekend posting may follow a month-end close crunch; a round amount may be a contractual fee; an unusual pair may be a legitimate one-time entry; a late posting may be a routine accrual that was booked in the closing window. The test finds entries that deserve a question: who posted it, who approved it, what supports it. A real fraud can also pass every test: an entry can be posted at 10 a.m. on a Tuesday by an authorized user, for an amount that is not round, and still be wrong. The flags are not a complete list of risks, and the auditor chooses criteria using the company's risks and controls.
+
+### Population and completeness
+
+The test is only as good as the population. Before running it, confirm that the file contains all entries for the period, including automated and top-side adjustments, by agreeing the total debits and credits and the entry count to the trial balance or the system's control totals (week 11 develops this). Write the criteria and their parameters down before looking at the results, so that you do not tune them to find what you expect to find.
+
+### Reference: the same in pandas
+
+```text
+df["posted"] = pd.to_datetime(df["posted"])
+df["weekend"] = df["posted"].dt.dayofweek >= 5
+df["after_hours"] = ~df["posted"].dt.hour.between(6, 19)
+```
+
+### Check your work
+
+Build a few entries that should trip each flag, and confirm that the function flags exactly those. Then test the boundaries: an entry posted at exactly 20:00, an amount exactly at the limit (not below it), and an amount exactly at the bottom of the band.
+
+@example
+title: Testing the band below a limit
+problem: The approval limit is \$20,000. Which of these amounts, in dollars, are in the band of 95% of the limit up to but not including the limit: 18,900; 19,000; 19,999; 20,000?
+step: The bottom of the band is 95% of 20,000 = 19,000.
+step: 18,900 is below the band. 19,000 is in it (the bottom counts). 19,999 is in it.
+step: 20,000 equals the limit and is not below it, so it is outside this test.
+answer: 19,000 and 19,999.
+
+@example
+title: Which day is the weekend?
+problem: Python's `weekday()` returns 0 for Monday. A date's `weekday()` is 4, and the next day's is 5. Which are weekend days?
+step: Monday is 0, Tuesday 1, Wednesday 2, Thursday 3, Friday 4, Saturday 5 and Sunday 6.
+step: A value of 4 is a Friday: not a weekend. The next day, with 5, is a Saturday: a weekend.
+step: The weekend rule is therefore `weekday() >= 5`.
+answer: Friday (4) is not a weekend day; 5 and 6 (Saturday and Sunday) are.
+
+@mistakes
+- Treating a flagged entry as an error or a fraud. A flag is a reason to ask for the support.
+- Testing the limit with `<=`, which flags amounts exactly at the limit, or leaving out the bottom of the band. Decide the boundaries and test them.
+- Running the criteria on an incomplete population, such as only the manual entries, and concluding that all entries were tested.
+- Choosing thresholds after seeing the results. Write the criteria first.
+
+@practice mc
+prompt: Why do the auditing standards tell the auditor to test journal entries in every audit, even when the client's controls appear to work well?
+choice*: Management can override controls by posting or adjusting entries, and the risk of that override is present in every entity.
+choice: Journal entries are the only evidence an auditor ever examines.
+choice: Journal entries are always the result of fraud.
+choice: Automated tests make the auditor's judgment unnecessary.
+hint: Who can post entries, and who designs the controls over them?
+solution: Because people in authority may be able to bypass controls, the risk of management override cannot be ruled out, so journal entries are tested in every audit. The auditor examines many other kinds of evidence, most entries are routine, and the analytics supplement the auditor's judgment rather than replace it.
+
+@practice code
+prompt: Write `flag_timing(posted)` for a posting time written "YYYY-MM-DD HH:MM". Return a list that contains "weekend" if the date is a Saturday or Sunday and "after hours" if the time is before 06:00 or at or after 20:00, in that order. Return an empty list if neither applies.
+starter:
+```python
+from datetime import datetime
+
+def flag_timing(posted):
+    pass
+```
+tests:
+```python
+assert flag_timing("2025-04-02 10:30") == []
+assert flag_timing("2025-04-05 11:00") == ["weekend"]
+assert flag_timing("2025-04-02 20:00") == ["after hours"]
+assert flag_timing("2025-04-06 23:40") == ["weekend", "after hours"]
+assert flag_timing("2025-04-02 06:00") == []
+assert flag_timing("2025-04-02 05:59") == ["after hours"]
+```
+model:
+```python
+from datetime import datetime
+
+def flag_timing(posted):
+    """Timing flags for a posting time 'YYYY-MM-DD HH:MM'."""
+    when = datetime.strptime(posted, "%Y-%m-%d %H:%M")
+    out = []
+    if when.weekday() >= 5:
+        out.append("weekend")
+    if when.hour < 6 or when.hour >= 20:
+        out.append("after hours")
+    return out
+```
+hint: Parse the text with strptime, then use weekday() and hour.
+solution: Saturday and Sunday have weekday values 5 and 6. The hour boundaries matter: 06:00 is inside working hours and 20:00 is outside them, which the last tests check.
+
+@practice num
+prompt: A company's approval limit is \$40,000, and an analytic flags amounts that are at least 95% of the limit but less than the limit. What is the smallest whole-dollar amount that is flagged?
+answer: 38000
+lead: \$
+tol: 0.5
+check: 40000 * 0.95
+hint: Compute 95% of the limit.
+solution: 95% of \$40,000 is \$38,000, and the band includes its bottom, so \$38,000 is the smallest whole-dollar amount flagged. \$37,999 is below the band and \$40,000 is not below the limit.
+
+@practice text
+prompt: What does this program print?
+
+```python
+amounts = [1000, 1250, 5000, 7500, 8000]
+print([a for a in amounts if a % 1000 == 0], 5000 * 100 >= 6000 * 95)
+```
+answer: [1000, 5000, 8000] False
+check: run("amounts = [1000, 1250, 5000, 7500, 8000]\nprint([a for a in amounts if a % 1000 == 0], 5000 * 100 >= 6000 * 95)")
+hint: a % 1000 == 0 keeps the multiples of 1,000.
+solution: Only 1,000, 5,000 and 8,000 are multiples of 1,000. The comparison asks whether 500,000 is at least 570,000, which it is not.
+
+@practice code
+prompt: Write `flag_entry(e, rules)` that returns the list of flags for one journal entry, always in this order, using exactly these labels. The entry `e` is a dictionary with keys "effective" (date "YYYY-MM-DD"), "posted" ("YYYY-MM-DD HH:MM"), "user", "debit", "credit" and "cents". The rules are a dictionary with "limit" (cents), "pairs" (a set of allowed (debit, credit) tuples), "users" (a set of authorized users) and "period_end" ("YYYY-MM-DD"). The flags are: "weekend" (posted on Saturday or Sunday); "after hours" (posted before 06:00 or at or after 20:00); "round amount" (cents is a positive multiple of 100000); "just below limit" (cents at least 95% of the limit but below it); "unusual account pair" ((debit, credit) not in pairs); "unexpected user" (user not in users); "after period end" (effective date on or before period_end but posted date after period_end).
+starter:
+```python
+from datetime import datetime
+
+def flag_entry(e, rules):
+    pass
+```
+tests:
+```python
+rules = {"limit": 2000000, "pairs": {("Cash", "Sales revenue"), ("Rent expense", "Cash")},
+         "users": {"mchen", "pdiaz"}, "period_end": "2025-03-31"}
+e1 = {"effective": "2025-03-10", "posted": "2025-03-10 10:30", "user": "mchen",
+      "debit": "Rent expense", "credit": "Cash", "cents": 150025}
+assert flag_entry(e1, rules) == []
+e2 = dict(e1, posted="2025-03-15 22:15", user="pdiaz", debit="Cash", credit="Sales revenue", cents=1950000)
+assert flag_entry(e2, rules) == ["weekend", "after hours", "just below limit"]
+e3 = dict(e1, effective="2025-03-28", posted="2025-04-02 09:00", user="temp1", debit="Cash",
+          credit="Depreciation expense", cents=500000)
+assert flag_entry(e3, rules) == ["round amount", "unusual account pair", "unexpected user", "after period end"]
+e4 = dict(e1, cents=2000000)
+assert flag_entry(e4, rules) == ["round amount"]
+e5 = dict(e1, cents=1900000, posted="2025-03-11 20:00")
+assert flag_entry(e5, rules) == ["after hours", "round amount", "just below limit"]
+e6 = dict(e1, effective="2025-04-02", posted="2025-04-02 09:00")
+assert flag_entry(e6, rules) == []
+```
+model:
+```python
+from datetime import datetime
+
+def flag_entry(e, rules):
+    """Risk flags for one journal entry, in a fixed order."""
+    when = datetime.strptime(e["posted"], "%Y-%m-%d %H:%M")
+    cents, limit = e["cents"], rules["limit"]
+    out = []
+    if when.weekday() >= 5:
+        out.append("weekend")
+    if when.hour < 6 or when.hour >= 20:
+        out.append("after hours")
+    if cents > 0 and cents % 100000 == 0:
+        out.append("round amount")
+    if cents * 100 >= limit * 95 and cents < limit:
+        out.append("just below limit")
+    if (e["debit"], e["credit"]) not in rules["pairs"]:
+        out.append("unusual account pair")
+    if e["user"] not in rules["users"]:
+        out.append("unexpected user")
+    if e["effective"] <= rules["period_end"] < e["posted"][:10]:
+        out.append("after period end")
+    return out
+```
+hint: Write one if statement per flag, in the order given, appending the label.
+hint: ISO dates compare correctly as text, so the period-end test can compare the strings directly.
+solution: Each criterion is a separate test, so the function returns every flag that applies. The boundaries are the traps: an amount exactly at the limit is not below it, 20:00 is after hours and 06:00 is not, and an entry both dated and posted after the period end is not a late posting.
+
+@practice matrix
+prompt: For each journal entry, choose the kind of risk criterion that it triggers most directly.
+column: Timing
+column: Amount pattern
+column: Account pairing
+column: User
+row: An entry posted at 23:40 on a Sunday => Timing
+row: An entry for 49,500 dollars when the second-approval limit is 50,000 dollars => Amount pattern
+row: A debit to Cash and a credit to Depreciation expense, a combination not seen in the prior year => Account pairing
+row: A payables clerk, who has no authority for payroll accruals, posts a payroll accrual => User
+row: An entry for exactly 250,000 dollars with no cents => Amount pattern
+row: An entry dated March 28 but posted on April 9, after the books were closed => Timing
+hint: Ask what feature of the entry made it stand out: when, how much, which accounts or who.
+solution: The Sunday night posting and the late posting are about timing. The amounts just below a limit and exactly round are about the amount. The odd debit and credit combination is about account pairing, and the clerk posting an entry outside their authority is about the user.
+
+@quiz code
+prompt: Write `near_limit(entries, limit, band)` where `entries` is a list of `(entry_id, cents)` tuples, `limit` is in cents and `band` is a whole number of percent. Return the sorted list of entry ids whose cents are at least `(100 - band)` percent of the limit and less than the limit. Use integer arithmetic. For example, with limit 1000, band 10, an entry of 900 is in the band, 899 is not, and 1000 is not.
+starter:
+```python
+def near_limit(entries, limit, band):
+    pass
+```
+tests:
+```python
+e = [("A", 900), ("B", 899), ("C", 1000), ("D", 999), ("E", 950)]
+assert near_limit(e, 1000, 10) == ["A", "D", "E"]
+assert near_limit(e, 1000, 5) == ["D", "E"]
+assert near_limit([], 1000, 10) == []
+assert near_limit([("Z", 5)], 10, 100) == ["Z"]
+```
+model:
+```python
+def near_limit(entries, limit, band):
+    """Ids of entries in the band just below the limit, sorted."""
+    return sorted(i for i, cents in entries
+                  if cents * 100 >= limit * (100 - band) and cents < limit)
+```
+hint: Avoid floats: compare cents * 100 with limit * (100 - band).
+solution: Multiplying both sides by 100 turns the percentage comparison into integer arithmetic, so there is no rounding at the boundary. The upper test is a strict less-than, which excludes an amount equal to the limit.
+
+@quiz text
+prompt: What does this program print?
+
+```python
+from datetime import date
+d = date(2025, 4, 5)
+print(d.weekday(), d.weekday() >= 5, d.strftime("%a"))
+```
+answer: 5 True Sat
+check: run("from datetime import date\nd = date(2025, 4, 5)\nprint(d.weekday(), d.weekday() >= 5, d.strftime('%a'))")
+hint: April 5, 2025 was a Saturday, and Monday is 0.
+solution: Saturday is the sixth day counting from Monday as 0, so weekday() is 5, which is at least 5, and %a prints the abbreviated day name Sat.
+
+@quiz mc
+prompt: A journal entry test flags an entry of 300,000 dollars posted on a Sunday by an authorized user, with a normal account pair. What is the best next step?
+choice*: Ask for the supporting documents and the approval, and judge the entry from that evidence.
+choice: Conclude that it is fraudulent, because it was posted on a weekend.
+choice: Drop it from the list, because the user is authorized and the account pair is normal.
+choice: Remove it from the ledger.
+hint: A flag is a question, not an answer.
+solution: A weekend posting and a round amount call for inquiry and support; the auditor decides from the evidence. Concluding fraud from a flag goes too far, an authorized user does not clear the entry, and deleting entries from the ledger is never part of testing.

@@ -1,0 +1,318 @@
+@lesson
+title: Audit analytics: duplicates, gaps and outliers
+summary: Test a population of payments for duplicates, gaps in a numbered sequence and unusual amounts, using z-scores and the interquartile range, and explain what each test can and cannot show.
+objective: Find duplicate and near-duplicate payments by building a normalized key and counting it.
+objective: Find missing numbers in a sequence of check or invoice numbers.
+objective: Flag outliers with z-scores and with the interquartile range, and say why the two can disagree.
+reading: Python for Everybody (Severance): the chapters on loops, lists and dictionaries; the statistics module documentation for quantiles and stdev.
+
+@article
+Marlow Wholesale pays its vendors by check. An auditor who tests ten payments by hand sees little; an analytic tests all of them in seconds. Three tests are the workhorses of audit analytics: **duplicates** (was the same bill paid twice?), **gaps** (are any numbered documents missing?) and **outliers** (is any amount unusually large or small?). Each test produces **exceptions**, items that deserve a look. An exception is not a finding: most have an innocent explanation, and the analytic cannot tell which.
+
+### Duplicates
+
+A duplicate payment pays the same obligation twice: the same vendor, the same invoice, the same amount. Build a key from the fields that define "the same" and count how often each key occurs:
+
+```python
+from collections import Counter
+
+payments = [
+    ("Delta Pipe", "INV-77", 120000),
+    ("Kerr Lumber", "INV-12", 45050),
+    ("Delta Pipe", "inv 77", 120000),
+    ("Kerr Lumber", "INV-13", 45050),
+]
+
+def key(p):
+    vendor, invoice, cents = p
+    return (vendor.upper(), "".join(c for c in invoice.upper() if c.isalnum()), cents)
+
+counts = Counter(key(p) for p in payments)
+print([k for k, n in counts.items() if n > 1])
+```
+
+```text
+[('DELTA PIPE', 'INV77', 120000)]
+```
+
+The key ignores case, spaces and punctuation, so "INV-77" and "inv 77" match: this is a **near-duplicate** test, and it catches what an exact comparison misses. Kerr Lumber's two payments have the same amount but different invoice numbers, so they do not match on this key. You could widen the test (same vendor and amount within a few days) and accept more false alarms. Choosing the key is a judgment about the trade-off between missing duplicates and reviewing noise.
+
+### Gaps in a sequence
+
+Checks, invoices and purchase orders are numbered in sequence. A missing number may be a voided check, a spoiled form, a document filed elsewhere, or a payment someone hid. To find the gaps, list every number between the lowest and highest and keep those not present:
+
+```python
+numbers = [5001, 5002, 5004, 5005, 5008]
+present = set(numbers)
+print([n for n in range(min(numbers), max(numbers) + 1) if n not in present])
+```
+
+```text
+[5003, 5006, 5007]
+```
+
+A set makes each membership test fast. A gap test finds only what lies between the lowest and highest numbers seen: it cannot see numbers missing at either end, so compare the range with the first and last numbers the stationery or the system issued. Each gap needs a documented explanation, such as a voided check retained, before it is cleared.
+
+### Outliers: the z-score
+
+The **z-score** of a value is $z = (x - \bar{x}) / s$: how many standard deviations it lies from the mean. A common rule flags $|z| > 3$. It has a built-in weakness. The extreme value is itself part of the mean and the standard deviation, which inflates $s$. In a sample of $n$ values no z-score can exceed $(n - 1)/\sqrt{n}$, so with ten values the limit is about 2.85, and a threshold of 3 can never fire. Take ten amounts, nine near 100 and one at 500:
+
+```python
+import statistics
+data = [100, 102, 98, 101, 99, 103, 97, 100, 101, 500]
+z = (500 - statistics.mean(data)) / statistics.stdev(data)
+print(round(z, 2))
+```
+
+```text
+2.85
+```
+
+The 500 is plainly unusual, yet its z-score is below 3. The z-score also assumes the data are roughly bell shaped, which invoice amounts rarely are.
+
+### Outliers: the interquartile range
+
+The **interquartile range (IQR)** is the third quartile minus the first. Tukey's fences flag a value below $Q_1 - 1.5 \times \text{IQR}$ or above $Q_3 + 1.5 \times \text{IQR}$. Quartiles are not pulled by one extreme value. For the data above the quartiles are 99.25 and 101.75, the IQR is 2.5 and the fences are 95.5 and 105.5, so the 500 is flagged:
+
+```python
+q1, _, q3 = statistics.quantiles(data, n=4, method="inclusive")
+iqr = q3 - q1
+print(q1 - 1.5 * iqr, q3 + 1.5 * iqr)
+```
+
+```text
+95.5 105.5
+```
+
+The IQR fence works on any shape of data, but on very tight data it can flag many ordinary values, and on a skewed population it flags the long tail every time. State which method and threshold you used, because a reviewer must be able to reproduce the exceptions.
+
+### Reference: the same in pandas
+
+```text
+df[df.duplicated(subset=["vendor", "invoice", "cents"], keep=False)]
+q1, q3 = df["cents"].quantile([0.25, 0.75])
+```
+
+### From exception to evidence
+
+Every test ends with a list of exceptions, a count of items tested, and the follow-up: inspect the invoice, the approval, the bank clearing. The analytic narrows the population; the auditor's inquiry and evidence decide whether anything is wrong.
+
+### Check your work
+
+Seed a test with a known duplicate, a known gap and a known outlier, and confirm that your code finds exactly those. Then confirm that the count of items tested equals the population count from the source.
+
+@example
+title: Finding the gaps
+problem: Check numbers received for testing are 8101, 8102, 8105, 8106 and 8109. Which numbers are missing between the lowest and the highest, and what is the next step?
+step: List the full range from 8101 to 8109: nine numbers.
+step: Remove those present (8101, 8102, 8105, 8106, 8109): the missing ones are 8103, 8104, 8107 and 8108.
+step: For each missing number, ask for the voided check or other evidence, and record the explanation.
+answer: 8103, 8104, 8107 and 8108; each needs a documented explanation.
+
+@example
+title: Fences from the quartiles
+problem: A set of invoice amounts has a first quartile of 200 and a third quartile of 260. Which amounts are outliers by the 1.5 times IQR rule?
+step: IQR = 260 - 200 = 60.
+step: Lower fence = 200 - 1.5 * 60 = 110; upper fence = 260 + 1.5 * 60 = 350.
+step: Amounts below 110 or above 350 are flagged.
+answer: Amounts below 110 or above 350.
+
+@mistakes
+- Treating an exception as proof of error. An unexplained item needs evidence, not a conclusion.
+- Using a z-score threshold of 3 on a small population. The maximum possible z-score may be below 3.
+- Testing only exact duplicates. Differences in case, spacing or punctuation hide the same payment.
+- Running a gap test on a range and forgetting that numbers outside the range cannot be seen.
+
+@practice mc
+prompt: A test of vendor checks finds that check number 7242 is missing from an otherwise continuous sequence. What does the gap show?
+choice*: Only that the number is not in the data: it needs an explanation, such as a voided check.
+choice: That the check was certainly issued and hidden.
+choice: That the sequence has a duplicate.
+choice: That the payment amount is an outlier.
+hint: What can a list of numbers tell you about a document that is not in it?
+solution: A gap shows that a number is absent from the data, nothing more. It may be a voided or spoiled check, or something worse; the follow-up evidence decides. It does not itself show a hidden check, a duplicate or an unusual amount.
+
+@practice text
+prompt: What does this program print?
+
+```python
+from collections import Counter
+keys = [("A", 500), ("B", 500), ("A", 500), ("A", 750)]
+dups = [k for k, n in Counter(keys).items() if n > 1]
+print(dups)
+```
+answer: [('A', 500)]
+check: run("from collections import Counter\nkeys = [('A', 500), ('B', 500), ('A', 500), ('A', 750)]\ndups = [k for k, n in Counter(keys).items() if n > 1]\nprint(dups)")
+hint: Count each pair as a whole, not each field separately.
+solution: The pair (A, 500) occurs twice; (B, 500) and (A, 750) occur once each. Only the repeated pair is listed.
+
+@practice code
+prompt: Write `find_gaps(numbers)` that returns the sorted list of integers missing between the smallest and the largest number in `numbers`. The input may be unsorted and may contain repeats. An empty list or a list with one distinct number has no gaps. For example, `find_gaps([3, 1, 4])` returns `[2]`.
+starter:
+```python
+def find_gaps(numbers):
+    pass
+```
+tests:
+```python
+assert find_gaps([5001, 5002, 5004, 5005, 5008]) == [5003, 5006, 5007]
+assert find_gaps([3, 1, 4]) == [2]
+assert find_gaps([]) == []
+assert find_gaps([7]) == []
+assert find_gaps([2, 2, 3, 3]) == []
+```
+model:
+```python
+def find_gaps(numbers):
+    """Integers missing between min and max of numbers, in order."""
+    if not numbers:
+        return []
+    present = set(numbers)
+    return [n for n in range(min(present), max(present) + 1) if n not in present]
+```
+hint: Put the numbers in a set and test each value of the full range.
+hint: Guard the empty list before you call min or max.
+solution: The full range from the lowest to the highest number is compared with the set of numbers present. Using a set handles repeats and unsorted input, and the empty-list guard avoids an error from min on nothing.
+
+@practice num
+prompt: A population of vendor payments has a mean of 400 dollars and a sample standard deviation of 310 dollars. What is the z-score of a payment of 1,640 dollars? Give the answer to two decimal places.
+answer: 4
+unit: standard deviations
+tol: 0.005
+check: (1640 - 400) / 310
+hint: Subtract the mean, then divide by the standard deviation.
+solution: (1,640 - 400) / 310 = 4.00, so the payment lies four standard deviations above the mean, beyond the usual threshold of three. It is an exception to follow up, not a proven error.
+
+@practice code
+prompt: Write `find_duplicates(payments)` where each payment is a tuple `(vendor, invoice, cents)`. Two payments are duplicates when their vendor (ignoring case and surrounding spaces), their invoice (ignoring case and every character that is not a letter or digit) and their cents are equal. Return a sorted list of the normalized keys `(VENDOR, INVOICE, cents)`, in upper case, that occur more than once, each listed once.
+starter:
+```python
+from collections import Counter
+
+def find_duplicates(payments):
+    pass
+```
+tests:
+```python
+p = [("Oak Pallets", "A-100", 9000), ("oak pallets ", "a 100", 9000), ("Oak Pallets", "A-101", 9000)]
+assert find_duplicates(p) == [("OAK PALLETS", "A100", 9000)]
+assert find_duplicates([]) == []
+assert find_duplicates([("X", "1", 5), ("X", "1", 6)]) == []
+q = [("X", "1", 5)] * 3 + [("B", "2", 8)] * 2
+assert find_duplicates(q) == [("B", "2", 8), ("X", "1", 5)]
+```
+model:
+```python
+from collections import Counter
+
+def find_duplicates(payments):
+    """Normalized keys that occur more than once, sorted."""
+    def key(p):
+        vendor, invoice, cents = p
+        return (vendor.strip().upper(), "".join(c for c in invoice.upper() if c.isalnum()), cents)
+    counts = Counter(key(p) for p in payments)
+    return sorted(k for k, n in counts.items() if n > 1)
+```
+hint: Write a small helper that turns a payment into its normalized key.
+hint: Counter counts the keys; keep those with a count above one and sort them.
+solution: Normalizing the vendor and invoice makes "oak pallets " and "Oak Pallets", and "a 100" and "A-100", the same key. Counting the keys and keeping those above one lists each duplicated payment once, which suits an exceptions report.
+
+@practice code
+prompt: Write `iqr_outliers(values)` that returns the sorted list of values lying below Q1 - 1.5 * IQR or above Q3 + 1.5 * IQR, where the quartiles come from `statistics.quantiles(values, n=4, method="inclusive")` and IQR = Q3 - Q1. Return an empty list when there are fewer than four values.
+starter:
+```python
+import statistics
+
+def iqr_outliers(values):
+    pass
+```
+tests:
+```python
+assert iqr_outliers([310, 295, 330, 305, 320, 290, 315, 300, 325, 1900, 312, 308]) == [1900]
+assert iqr_outliers([50, 500, 505, 510, 495, 502, 498, 507]) == [50]
+assert iqr_outliers([1, 2, 3]) == []
+assert iqr_outliers([20, 22, 19, 21, 23, 20, 22, 21]) == []
+```
+model:
+```python
+import statistics
+
+def iqr_outliers(values):
+    """Values outside Tukey's fences (1.5 times the IQR), sorted."""
+    if len(values) < 4:
+        return []
+    q1, _, q3 = statistics.quantiles(values, n=4, method="inclusive")
+    iqr = q3 - q1
+    low, high = q1 - 1.5 * iqr, q3 + 1.5 * iqr
+    return sorted(v for v in values if v < low or v > high)
+```
+hint: Unpack the three quartiles and compute the two fences.
+solution: The fences come from the quartiles, which one extreme value barely moves, so the very large and the very small values fall outside while the ordinary ones do not. Returning an empty list for tiny populations avoids a meaningless test.
+
+@practice ms
+prompt: Select every true statement about audit exception tests.
+choice*: An item on an exception list needs follow-up evidence before anyone concludes that it is an error.
+choice*: A gap test cannot detect numbers missing before the lowest or after the highest number in the data.
+choice*: A z-score threshold of 3 can be unable to flag anything in a small population.
+choice: A near-duplicate test should match only invoices that are written identically.
+choice: An outlier is always an error that must be corrected.
+hint: Think about what each test can see and what an exception proves.
+solution: Exceptions are leads, a gap test sees only inside the observed range, and the maximum z-score shrinks with the population size. A near-duplicate test exists to catch differences in format, and an outlier may be perfectly valid.
+
+@quiz code
+prompt: Write `z_outliers(values, threshold)` that returns the sorted list of values whose z-score has an absolute value greater than `threshold`, using the sample standard deviation (`statistics.stdev`). Return an empty list when there are fewer than two values or when the standard deviation is 0.
+starter:
+```python
+import statistics
+
+def z_outliers(values, threshold):
+    pass
+```
+tests:
+```python
+data = [310, 295, 330, 305, 320, 290, 315, 300, 325, 1900, 312, 308]
+assert z_outliers(data, 3) == [1900]
+assert z_outliers(data, 4) == []
+assert z_outliers([5], 3) == []
+assert z_outliers([4, 4, 4], 1) == []
+d = [100, 102, 98, 101, 99, 103, 97, 100, 101, 500]
+assert z_outliers(d, 3) == [] and z_outliers(d, 2) == [500]
+```
+model:
+```python
+import statistics
+
+def z_outliers(values, threshold):
+    """Values more than `threshold` sample standard deviations from the mean."""
+    if len(values) < 2:
+        return []
+    mean = statistics.mean(values)
+    sd = statistics.stdev(values)
+    if sd == 0:
+        return []
+    return sorted(v for v in values if abs(v - mean) / sd > threshold)
+```
+hint: Compute the mean and standard deviation once, outside the loop.
+solution: Each value's distance from the mean is divided by the standard deviation and compared with the threshold. The last test shows the limitation from the lesson: with ten values the 500 is missed at 3 and caught at 2.
+
+@quiz text
+prompt: What does this program print?
+
+```python
+nums = [10, 11, 13, 14, 14]
+have = set(nums)
+print([n for n in range(10, 15) if n not in have], len(have))
+```
+answer: [12] 4
+check: run("nums = [10, 11, 13, 14, 14]\nhave = set(nums)\nprint([n for n in range(10, 15) if n not in have], len(have))")
+hint: range(10, 15) stops at 14, and a set drops repeats.
+solution: Of 10 to 14, only 12 is missing. The set holds 10, 11, 13 and 14, so it has four members.
+
+@quiz mc
+prompt: A population of 8 payments has one very large amount. A reviewer applies a rule that flags amounts more than 3 sample standard deviations from the mean, and nothing is flagged. What is the best explanation?
+choice*: With few items, the large amount inflates the standard deviation so much that its z-score cannot exceed 3.
+choice: The amount is not unusual.
+choice: Python computed the standard deviation incorrectly.
+choice: The z-score rule applies only to dates.
+hint: The largest possible z-score depends on the number of items.
+solution: In a sample of n items the largest possible z-score is (n - 1)/sqrt(n), which is about 2.47 for 8 items, so the rule cannot fire. An interquartile range test or a lower threshold would help. The amount may well be unusual, Python is not at fault, and z-scores apply to numbers, not dates.

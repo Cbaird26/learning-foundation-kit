@@ -1,0 +1,289 @@
+@lesson
+title: Sampling with Python
+summary: Draw a reproducible simple random sample with a seeded random.Random, select systematic and monetary-unit samples, and explain what a sample can and cannot support.
+objective: Draw a simple random sample with a seeded random.Random and explain why the seed and the selected list must be recorded.
+objective: Select items by systematic selection and by monetary-unit selection from a population of amounts.
+objective: Describe the limits of a sample: it supports a conclusion about the population only when it is selected and evaluated appropriately.
+reading: Python for Everybody (Severance): the chapters on lists and loops; the random module documentation, for Random, sample and seeds.
+
+@article
+Tidewater Components has 12,000 vendor invoices for the year, and the auditor has time to examine 60 of them. How should the 60 be chosen? If the auditor picks the ones that happen to be on top of the pile, the sample says something about the pile, not the year. **Audit sampling** (the subject of AU-C 530 for nonissuer audits) is the application of an audit procedure to less than 100% of a population, so that every item has a chance of selection. A good selection method is **reproducible**: another person can rerun it and get the same items.
+
+### Simple random sampling with a seed
+
+In a **simple random sample** every item has the same chance of being chosen and no item is chosen twice. Python's `random.Random` is a generator that produces the same sequence of values whenever it starts from the same **seed**:
+
+```python
+import random
+
+population = [f"INV-{n}" for n in range(1, 101)]
+rng = random.Random(2025)
+sample = rng.sample(population, 5)
+print(len(sample), len(set(sample)))
+print(random.Random(2025).sample(population, 5) == sample)
+```
+
+```text
+5 5
+True
+```
+
+The sample has five different invoices, and starting a new generator with the same seed gives the same five. Write the seed, the population (its source, date and count) and the Python version in your workpaper, and save the list of selected items: the stream of values a seed produces can differ between Python versions, so the saved list, not the seed alone, is the evidence of what was selected. Never use the clock or an unrecorded seed for an audit selection. Randomness is what makes the selection unbiased; the seed makes it reviewable.
+
+### Systematic selection
+
+In **systematic selection** you choose a random starting position and then every $k$-th item, where the interval is $k = \lfloor N / n \rfloor$ for a population of $N$ items and a sample of $n$. It is simple and spreads the sample across the list:
+
+```python
+items = list(range(1, 101))
+print(items[7::20])
+```
+
+```text
+[8, 28, 48, 68, 88]
+```
+
+With $N = 100$ and $n = 5$ the interval is 20, and a start at position 7 (counting from 0) picks positions 7, 27, 47, 67 and 87. The random start must lie between 0 and $k - 1$. The weakness: if the list has a repeating pattern that matches the interval (for example, every 20th invoice is a certain kind), the sample can be badly biased, so look at how the population is ordered.
+
+### Monetary-unit selection
+
+An auditor testing for overstatement cares about dollars, and large items matter more than small ones. In **monetary-unit selection** every dollar (or cent) in the population is a sampling unit; an item is chosen if a selection point falls inside it. Take the sampling interval as the population's total value divided by the sample size, choose a random start from 1 to the interval, and take the points start, start + interval, start + 2 x interval, and so on, up to the total. Accumulate the amounts, and an item is selected when a point falls in the range after the previous running total, up to and including its own.
+
+```python
+amounts = [4000, 12000, 2500, 30000, 6500]
+interval, start = 20000, 5000
+total = sum(amounts)
+selected, running, point = [], 0, start
+for i, amount in enumerate(amounts):
+    running += amount
+    hit = False
+    while point <= running and point <= total:
+        hit = True
+        point += interval
+    if hit:
+        selected.append(i)
+print(selected)
+```
+
+```text
+[1, 3]
+```
+
+The points are 5,000, 25,000 and 45,000. The first falls in item 1 (4,000 to 16,000), and the other two both fall in item 3 (18,500 to 48,500): one item is selected once even though it was hit twice. Any item at least as large as the interval is certain to be selected. Monetary-unit selection never selects zero-balance items, and it cannot see items that are understated to zero, so it suits tests for overstatement.
+
+### What a sample can support
+
+Whether the selection is statistical (random, with the results evaluated by probability) or not, the auditor must choose a sample size that is appropriate to the risk and the amount of misstatement the auditor can tolerate, and must project what the sample found to the population. A **non-statistical** selection by judgment (all items over a threshold, items from vendors that look odd) is useful for targeting risk, but it cannot support a conclusion about the whole population. The usual practice combines the two: examine every large item, and sample the rest.
+
+### Reference: the same in pandas
+
+```text
+sample = df.sample(n=60, random_state=2025)
+```
+
+### Check your work
+
+Confirm the sample has the right size, no repeats, only items from the population, and that rerunning the code with the same seed gives the same list. For monetary-unit selection, confirm that every item at or above the interval is selected.
+
+@example
+title: Systematic interval and positions
+problem: A population holds 250 invoices, listed in order, and the auditor wants 10. With a random start at position 3 (counting from 0), which positions are selected?
+step: The interval is 250 // 10 = 25.
+step: Start at 3 and add 25 each time: 3, 28, 53, 78, 103, 128, 153, 178, 203, 228.
+step: That is ten positions, and the last one, 228, is below 250.
+answer: Positions 3, 28, 53, 78, 103, 128, 153, 178, 203 and 228.
+
+@example
+title: Interval for monetary-unit selection
+problem: A population of receivables totals \$1,500,000 and the auditor wants 50 sampling units. What is the interval, and which receivable balances are certain to be selected?
+step: Interval = \$1,500,000 / 50 = \$30,000.
+step: A balance of \$30,000 or more spans at least one whole interval, so a selection point must fall within it.
+step: Smaller balances are selected with probability proportional to their size.
+answer: The interval is \$30,000; every balance of \$30,000 or more is selected.
+
+@mistakes
+- Seeding a generator from the clock or an unrecorded value. A reviewer cannot reproduce the selection.
+- Using systematic selection on a list whose order repeats at the same interval, so that the sample sees only one kind of item.
+- Applying monetary-unit selection to find understatements. Items with small or zero recorded amounts are almost never selected.
+- Treating a judgmental selection of "interesting" items as a sample that supports a conclusion about the whole population.
+
+@practice mc
+prompt: An analyst draws a random sample of 40 invoices with a seed that she does not write down, then cannot find the list. What is the main problem?
+choice*: No one can reproduce or review the selection, so the sample cannot be supported.
+choice: Random samples must always be drawn without a seed.
+choice: The sample is automatically biased toward large invoices.
+choice: A seed makes samples worse.
+hint: What does a reviewer need in order to check the selection?
+solution: A recorded seed, the population and the saved list are what let another person confirm what was selected. The seed does not harm randomness, and nothing about an unrecorded seed biases the sample toward large items.
+
+@practice text
+prompt: What does this program print?
+
+```python
+print(list(range(1, 21))[2::5])
+```
+answer: [3, 8, 13, 18]
+check: run("print(list(range(1, 21))[2::5])")
+hint: The slice starts at position 2, which holds the number 3, and steps by 5.
+solution: Positions 2, 7, 12 and 17 hold 3, 8, 13 and 18, and the next position would be 22, which is past the end.
+
+@practice code
+prompt: Write `random_sample(items, n, seed)` that returns a list of `n` different items chosen at random from `items` with `random.Random(seed)`. If `n` is larger than the number of items, return all of them. The same seed and inputs must give the same sample.
+starter:
+```python
+import random
+
+def random_sample(items, n, seed):
+    pass
+```
+tests:
+```python
+pop = [f"PAY-{i}" for i in range(1, 51)]
+s = random_sample(pop, 8, 123)
+assert len(s) == 8 and len(set(s)) == 8
+assert all(x in pop for x in s)
+assert random_sample(pop, 8, 123) == s
+assert len(random_sample(pop, 80, 123)) == 50
+assert random_sample([], 5, 1) == []
+```
+model:
+```python
+import random
+
+def random_sample(items, n, seed):
+    """n distinct items chosen with a seeded generator (all if n is too large)."""
+    rng = random.Random(seed)
+    return rng.sample(list(items), min(n, len(items)))
+```
+hint: Create a Random(seed) and call its sample method.
+hint: Limit n to the number of items with min so that sample does not raise an error.
+solution: A generator created from the seed gives the same selection every time, and sample never repeats an item. The tests check properties (size, uniqueness, membership, repeatability) and never specific values, because the exact items depend on the Python version.
+
+@practice num
+prompt: A population of payables totals \$1,800,000 and the auditor will select 60 sampling units by monetary-unit selection. What is the sampling interval? Give the answer in dollars.
+answer: 30000
+lead: \$
+tol: 0.5
+check: 1800000 / 60
+hint: Divide the population value by the number of sampling units.
+solution: \$1,800,000 / 60 = \$30,000. Any payable of at least \$30,000 is certain to be selected.
+
+@practice code
+prompt: Write `systematic_sample(items, n, start)` that returns `n` items chosen by systematic selection: the interval is `len(items) // n`, and the selection takes the item at position `start`, then every interval-th item after it, stopping after `n` items. The start is a position counted from 0 and is less than the interval. For example, `systematic_sample(list(range(1, 101)), 5, 7)` returns `[8, 28, 48, 68, 88]`.
+starter:
+```python
+def systematic_sample(items, n, start):
+    pass
+```
+tests:
+```python
+assert systematic_sample(list(range(1, 101)), 5, 7) == [8, 28, 48, 68, 88]
+assert systematic_sample(list(range(1, 11)), 5, 0) == [1, 3, 5, 7, 9]
+assert systematic_sample(list("abcdefghij"), 3, 2) == ["c", "f", "i"]
+assert len(systematic_sample(list(range(250)), 10, 3)) == 10
+assert systematic_sample(list(range(7)), 7, 0) == list(range(7))
+```
+model:
+```python
+def systematic_sample(items, n, start):
+    """Every k-th item from position start, where k = len(items) // n."""
+    k = len(items) // n
+    return items[start::k][:n]
+```
+hint: A slice with a step selects every k-th item.
+hint: The slice can run past n items when the population is not an exact multiple of the interval, so cut it to n.
+solution: The slice items[start::k] is exactly systematic selection. With 10 items and n = 3 the interval is 3, so the slice has four items and the final [:n] trims it to three.
+
+@practice code
+prompt: Write `mus_select(amounts, interval, start)` for monetary-unit selection. `amounts` is a list of positive integer amounts (in cents). The selection points are `start`, `start + interval`, `start + 2 * interval`, and so on, up to the total of the amounts. An item is selected when a point is greater than the running total before it and at most the running total including it. Return the sorted list of the positions of the selected items, each listed once. For example, `mus_select([500, 8000, 1200, 2300, 400], 4000, 100)` returns `[0, 1, 4]`.
+starter:
+```python
+def mus_select(amounts, interval, start):
+    pass
+```
+tests:
+```python
+assert mus_select([500, 8000, 1200, 2300, 400], 4000, 100) == [0, 1, 4]
+assert mus_select([4000, 12000, 2500, 30000, 6500], 20000, 5000) == [1, 3]
+assert mus_select([100, 100, 100], 1000, 1) == [0]
+assert mus_select([], 10, 1) == []
+big = mus_select([10, 90, 10, 500, 10], 100, 50)
+assert 3 in big
+```
+model:
+```python
+def mus_select(amounts, interval, start):
+    """Positions of items hit by selection points start, start + interval, ..."""
+    total = sum(amounts)
+    selected, running, point = [], 0, start
+    for i, amount in enumerate(amounts):
+        running += amount
+        hit = False
+        while point <= running and point <= total:
+            hit = True
+            point += interval
+        if hit:
+            selected.append(i)
+    return selected
+```
+hint: Keep a running total and the next selection point; move the point forward by the interval while it is inside the current item.
+solution: A while loop consumes every selection point that falls inside the current item, so a large item that holds several points is added once. An item at least as large as the interval must contain a point, which the last test checks.
+
+@practice ms
+prompt: Select every true statement about sampling.
+choice*: Recording the seed, the population and the selected items lets another person reproduce the selection.
+choice*: In monetary-unit selection, larger items are more likely to be selected than smaller ones.
+choice*: Examining every item above a threshold and sampling the rest is a common way to combine targeted and random selection.
+choice: A judgmental sample of unusual-looking items supports a conclusion about the whole population as well as a random sample does.
+choice: Systematic selection is always unbiased, whatever the order of the list.
+hint: Which statements depend on how items are chosen, and which depend on how the list is ordered?
+solution: Documentation makes a selection reviewable, monetary-unit selection chooses items in proportion to their size, and examining all large items plus a sample of the rest is a standard combination. A judgmental sample cannot be projected to the population, and systematic selection can be biased when the list repeats at the interval.
+
+@quiz code
+prompt: Write `split_large(items, threshold)` for a list of `(item_id, cents)` tuples. Return a pair of sorted lists of ids: first the ids of items whose cents are at least `threshold` (all of which will be examined), then the ids of the remaining items (from which a sample is drawn).
+starter:
+```python
+def split_large(items, threshold):
+    pass
+```
+tests:
+```python
+items = [("B", 5000), ("A", 100000), ("C", 99999), ("D", 100000)]
+assert split_large(items, 100000) == (["A", "D"], ["B", "C"])
+assert split_large([], 10) == ([], [])
+assert split_large([("X", 5)], 5) == (["X"], [])
+assert split_large([("X", 5)], 6) == ([], ["X"])
+```
+model:
+```python
+def split_large(items, threshold):
+    """Ids at or above the threshold, and the ids below it, each sorted."""
+    large = sorted(i for i, cents in items if cents >= threshold)
+    rest = sorted(i for i, cents in items if cents < threshold)
+    return large, rest
+```
+hint: Use the same comparison twice, with >= for one list and < for the other.
+solution: Every item lands in exactly one list, so the two lists together contain every item. The boundary item, with cents equal to the threshold, belongs to the large group.
+
+@quiz text
+prompt: What does this program print?
+
+```python
+import random
+a = random.Random(7).sample(range(100), 3)
+b = random.Random(7).sample(range(100), 3)
+print(a == b, len(set(a)))
+```
+answer: True 3
+check: run("import random\na = random.Random(7).sample(range(100), 3)\nb = random.Random(7).sample(range(100), 3)\nprint(a == b, len(set(a)))")
+hint: Two generators started from the same seed give the same results, and sample never repeats an item.
+solution: Both samples come from generators with the same seed, so they are equal, and a sample without replacement has three different values.
+
+@quiz mc
+prompt: An auditor examines the 25 largest invoices in a population of 3,000 and finds no errors. Which conclusion is appropriate?
+choice*: The 25 items were examined, but because they were chosen by size and not at random, the result cannot be projected to the other invoices.
+choice: The whole population is free of errors.
+choice: The error rate in the population is zero.
+choice: A random sample is no longer needed for any procedure.
+hint: What does a conclusion about a population require of the selection?
+solution: Selecting by size targets risk but does not give every item a chance of selection, so the result applies to the items examined only. A separate sample of the remaining items, or another procedure, is needed for the rest.

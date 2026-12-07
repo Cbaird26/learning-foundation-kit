@@ -1,0 +1,263 @@
+@lesson
+title: Three-way matching and other control tests
+summary: Match purchase orders, receiving reports and vendor invoices in code with quantity and price tolerances, and run related control tests such as segregation of duties and invoices without orders.
+objective: Explain what a three-way match controls and which exceptions it produces.
+objective: Write a matching function with a price tolerance using integer arithmetic.
+objective: Run simple control tests for segregation of duties and for invoices that lack a valid purchase order.
+reading: Python for Everybody (Severance): the chapters on functions, dictionaries and sets.
+
+@article
+Before Redfern Builders pays a supplier, the accounts payable clerk compares three documents: the **purchase order** (what the company ordered and at what price), the **receiving report** (what actually arrived) and the **vendor invoice** (what the supplier is charging). The comparison is the **three-way match**. It is a preventive control over the purchase-to-pay cycle: it keeps the company from paying for goods it did not order, did not receive, or was billed for at the wrong price. Software normally runs the match, and exceptions go to a person. An analytic can rerun the match over a whole year to test whether the control worked.
+
+### The match rules
+
+Each company sets its own rules. Typical ones for one line item:
+
+1. The quantity invoiced must not exceed the quantity received.
+2. The quantity received must not exceed the quantity ordered (or the excess needs approval).
+3. The invoiced unit price must not exceed the purchase order price by more than a **tolerance**, such as 2%.
+
+The tolerance exists because tiny differences are not worth a person's time. Choose it by policy, state it, and test the code at its boundary. Work in whole cents and keep percentages in integer arithmetic to avoid floating-point rounding: an invoiced price exceeds the order price by more than 2% when `inv_price * 100 > po_price * 102`.
+
+```python
+def three_way(po, rcv_qty, inv, tol_pct):
+    out = []
+    if inv["qty"] > rcv_qty:
+        out.append("billed more than received")
+    if rcv_qty > po["qty"]:
+        out.append("received more than ordered")
+    if inv["price"] * 100 > po["price"] * (100 + tol_pct):
+        out.append("price above tolerance")
+    return out
+
+po = {"qty": 100, "price": 2500}
+inv = {"qty": 100, "price": 2560}
+print(three_way(po, 90, inv, 2))
+```
+
+```text
+['billed more than received', 'price above tolerance']
+```
+
+The order was 100 units at 2,500 cents (\$25.00); only 90 arrived; the invoice bills 100 at 2,560 cents. The first rule fires because 100 is more than 90. The price rule fires because 256,000 is more than 255,000. A price of 2,550 cents would be exactly 2% above, which is within tolerance: the test is "more than", not "at least".
+
+### What the company should pay
+
+When the documents disagree the usual policy is to pay for the lesser of the quantity received and the quantity invoiced, at the purchase order price, and to resolve the difference with the vendor. For the order above that is 90 units at \$25.00, or \$2,250.00, not the \$2,560.00 the supplier claims.
+
+### Testing the control, not only running it
+
+An auditor testing this control asks two questions of the data: (1) Did every payment have a matched order, receipt and invoice? (2) When the match failed, was the exception cleared by an authorized person with support? Your code can answer (1) over every payment. Answer (2) takes evidence: the approval record for each exception.
+
+### Other control tests
+
+- **Invoices without a valid purchase order.** List invoices whose order number is blank or not in the order file. They bypassed the control, or the file is incomplete.
+- **Segregation of duties.** One person should not be able to create a vendor and approve payments to it. List vendors whose creator and approver are the same user.
+- **Payments to vendors not in the vendor master file,** and vendors that share a bank account or address with an employee.
+- **Payments above the order amount,** or several invoices against one order that together exceed it.
+- **Invoice splitting.** Several invoices from one vendor, close in date, each just under an approval limit.
+
+Each test lists exceptions, which are leads. Many have simple explanations (a blanket order, an approved one-time purchase), and a test that finds nothing does not prove there is no problem: the data may leave out the very documents that matter, such as receipts that were never recorded.
+
+### Reference: the same in pandas
+
+```text
+m = inv.merge(po, on="po_number", how="left", indicator=True)
+no_po = m[m["_merge"] == "left_only"]
+```
+
+### Check your work
+
+Test each rule at its boundary: a price exactly at the tolerance, a quantity exactly equal to the quantity received, a blank order number. Count the documents in each file and confirm that the exceptions plus the clean items equal the invoices tested.
+
+@example
+title: Applying the match to one line
+problem: A purchase order is for 200 units at \$14.50. Receiving recorded 185 units. The invoice bills 200 units at \$14.50. What is the exception, and what does the company pay if its policy is to pay for the lesser of the quantity received and the quantity invoiced?
+step: Compare quantity invoiced with received: 200 is more than 185, so "billed more than received" is an exception.
+step: The price equals the order price, and received (185) does not exceed ordered (200), so there are no other exceptions.
+step: The lesser quantity is 185, and 185 * \$14.50 = \$2,682.50.
+answer: One exception (billed more than received); pay \$2,682.50.
+
+@example
+title: A price at the tolerance boundary
+problem: The order price is 2,000 cents and the tolerance is 3%. Is an invoiced price of 2,060 cents within tolerance? Is 2,061?
+step: The upper limit is 2,000 * 1.03 = 2,060 cents, written in integers as 2,000 * 103 = 206,000 against price * 100.
+step: 2,060 * 100 = 206,000, which is not more than 206,000: within tolerance.
+step: 2,061 * 100 = 206,100, which is more than 206,000: an exception.
+answer: 2,060 is within tolerance; 2,061 is an exception.
+
+@mistakes
+- Paying the invoice amount because the invoice "looks right", without comparing it with what was ordered and received.
+- Comparing prices with floating-point percentages, so that a price exactly at the tolerance is sometimes flagged and sometimes not. Use integer arithmetic.
+- Treating an empty exceptions list as proof that the control works. The test shows that the documents agree, not that the goods are real or the prices fair.
+- Clearing exceptions with no record of who approved them. A control that is overridden without approval is not operating.
+
+@practice mc
+prompt: Which risk does the three-way match most directly address?
+choice*: Paying for goods that were not ordered, not received, or billed at the wrong price
+choice: Recording sales in the wrong period
+choice: Errors in the depreciation of equipment
+choice: A customer failing to pay an invoice
+hint: Which three documents are compared, and in which cycle?
+solution: The match compares the order, the receipt and the vendor invoice, so it guards the purchase-to-pay cycle against paying for unordered, undelivered or overpriced goods. Sales cutoff, depreciation and customer collections are other cycles with other controls.
+
+@practice text
+prompt: What does this program print?
+
+```python
+print(2575 * 100 > 2500 * 102, 2550 * 100 > 2500 * 102)
+```
+answer: True False
+check: run("print(2575 * 100 > 2500 * 102, 2550 * 100 > 2500 * 102)")
+hint: Compare 257,500 and 255,000 with 255,000.
+solution: 257,500 is more than 255,000, so the first comparison is True. 255,000 is not more than 255,000, so the second is False: a price exactly 2% above the order is within a 2% tolerance.
+
+@practice num
+prompt: A purchase order is for 120 units at \$8.40 each. Receiving recorded 110 units, and the invoice bills 120 units at \$8.40. Company policy is to pay for the lesser of the quantity received and the quantity invoiced, at the order price. What amount should be paid? Give the answer to the nearest cent.
+answer: 924
+lead: \$
+tol: 0.005
+check: min(110, 120) * 8.40
+hint: Which quantity is smaller?
+solution: The lesser quantity is 110 (received), and 110 * \$8.40 = \$924.00. The vendor is asked about the other 10 units.
+
+@practice code
+prompt: Write `three_way(po, rcv_qty, inv, tol_pct)` where `po` and `inv` are dictionaries with keys "qty" and "price" (price in cents) and `rcv_qty` is the quantity received. Return a list of exceptions in this order, using these exact messages: "billed more than received" (invoice quantity above the quantity received); "received more than ordered" (quantity received above the order quantity); "price above tolerance" (invoice price more than `tol_pct` percent above the order price). Use integer arithmetic. Return an empty list when the documents match.
+starter:
+```python
+def three_way(po, rcv_qty, inv, tol_pct):
+    pass
+```
+tests:
+```python
+po = {"qty": 100, "price": 2500}
+assert three_way(po, 100, {"qty": 100, "price": 2500}, 2) == []
+assert three_way(po, 90, {"qty": 100, "price": 2560}, 2) == ["billed more than received", "price above tolerance"]
+assert three_way(po, 100, {"qty": 100, "price": 2550}, 2) == []
+assert three_way(po, 100, {"qty": 100, "price": 2551}, 2) == ["price above tolerance"]
+assert three_way(po, 105, {"qty": 105, "price": 2400}, 2) == ["received more than ordered"]
+assert three_way(po, 80, {"qty": 70, "price": 2500}, 0) == []
+```
+model:
+```python
+def three_way(po, rcv_qty, inv, tol_pct):
+    """Exceptions from matching a purchase order, receipt and invoice."""
+    out = []
+    if inv["qty"] > rcv_qty:
+        out.append("billed more than received")
+    if rcv_qty > po["qty"]:
+        out.append("received more than ordered")
+    if inv["price"] * 100 > po["price"] * (100 + tol_pct):
+        out.append("price above tolerance")
+    return out
+```
+hint: One if statement per rule, appended in the order the prompt lists.
+solution: Each rule is a comparison of integers. The price test multiplies both sides by 100 to avoid floats, and uses "more than", so a price exactly at the tolerance passes. Billing for fewer units than were received is not an exception here, and a price below the order price is not either.
+
+@practice table
+prompt: Stonebridge Contractors pays for the lesser of the quantity received and the quantity invoiced, at the purchase order price; every order line was large enough, and every invoice price equals the order price. Complete the worksheet. Enter quantities as whole numbers and amounts to the cent.
+header: Item | Ordered | Received | Invoiced | Unit price (\$) | Payable quantity | Payable amount (\$)
+cells: Bolts | 100 | 100 | 100 | 0.40 | {{100}} | {{40.00}}
+cells: Hinges | 50 | 40 | 50 | 3.25 | {{40}} | {{130.00}}
+cells: Brackets | 20 | 20 | 18 | 12.00 | {{18}} | {{216.00}}
+cells: Total | | | | | | {{386.00}}
+check: [100, 100 * 0.40, 40, 40 * 3.25, 18, 18 * 12.00, 100 * 0.40 + 40 * 3.25 + 18 * 12.00]
+hint: For each item, the payable quantity is the smaller of received and invoiced.
+hint: Multiply the payable quantity by the unit price, then add the three amounts for the total.
+solution: Bolts: 100 units at \$0.40 is \$40.00. Hinges: only 40 arrived although 50 were billed, so 40 * \$3.25 = \$130.00. Brackets: 18 were billed though 20 arrived, so 18 * \$12.00 = \$216.00. The total payable is \$386.00.
+
+@practice code
+prompt: Write `sod_conflicts(records)` for a list of vendor records, each a dictionary with keys "id", "created_by" and "approved_by". Return the sorted list of ids for which the creator and the approver are the same user, ignoring differences in upper and lower case.
+starter:
+```python
+def sod_conflicts(records):
+    pass
+```
+tests:
+```python
+r = [{"id": "V3", "created_by": "kowen", "approved_by": "KOwen"},
+     {"id": "V1", "created_by": "kowen", "approved_by": "jlim"},
+     {"id": "V2", "created_by": "jlim", "approved_by": "jlim"}]
+assert sod_conflicts(r) == ["V2", "V3"]
+assert sod_conflicts([]) == []
+assert sod_conflicts(r[1:2]) == []
+```
+model:
+```python
+def sod_conflicts(records):
+    """Vendor ids where one user both created and approved the record."""
+    return sorted(r["id"] for r in records
+                  if r["created_by"].lower() == r["approved_by"].lower())
+```
+hint: Compare the two user names after converting both to lower case.
+solution: A segregation-of-duties conflict means one person held both roles. Comparing in lower case avoids missing the same user typed two ways, and sorting makes the exception list reproducible.
+
+@practice code
+prompt: Write `rank_entries(flag_map)` for a dictionary that maps journal entry ids to lists of flags. Return the ids that have at least one flag, ordered by the number of flags (most first), with ties in alphabetical order of the id. For example, with `{"J2": ["weekend"], "J1": ["weekend", "round amount"], "J3": []}` it returns `["J1", "J2"]`.
+starter:
+```python
+def rank_entries(flag_map):
+    pass
+```
+tests:
+```python
+assert rank_entries({"J2": ["weekend"], "J1": ["weekend", "round amount"], "J3": []}) == ["J1", "J2"]
+assert rank_entries({}) == []
+assert rank_entries({"B": ["x"], "A": ["y"]}) == ["A", "B"]
+assert rank_entries({"A": [], "B": []}) == []
+assert rank_entries({"A": ["x"], "B": ["x", "y", "z"], "C": ["x", "y"]}) == ["B", "C", "A"]
+```
+model:
+```python
+def rank_entries(flag_map):
+    """Flagged entry ids, most flags first, ties by id."""
+    flagged = [(i, flags) for i, flags in flag_map.items() if flags]
+    return [i for i, flags in sorted(flagged, key=lambda p: (-len(p[1]), p[0]))]
+```
+hint: Drop the entries with no flags, then sort on a tuple of the negative flag count and the id.
+solution: Ranking by the number of flags gives the reviewer the entries with the most risk indicators first. Breaking ties by id makes the order reproducible, which matters when another accountant reruns the test.
+
+@quiz code
+prompt: Write `unmatched_invoices(invoices, po_numbers)` where `invoices` is a list of `(invoice_id, po_number)` tuples and `po_numbers` is a set of valid order numbers. Return the sorted list of invoice ids whose order number is empty or not in `po_numbers`.
+starter:
+```python
+def unmatched_invoices(invoices, po_numbers):
+    pass
+```
+tests:
+```python
+inv = [("I3", "PO-1"), ("I1", ""), ("I2", "PO-9"), ("I4", "PO-2")]
+assert unmatched_invoices(inv, {"PO-1", "PO-2"}) == ["I1", "I2"]
+assert unmatched_invoices([], {"PO-1"}) == []
+assert unmatched_invoices([("A", "PO-1")], set()) == ["A"]
+assert unmatched_invoices([("A", "PO-1")], {"PO-1"}) == []
+```
+model:
+```python
+def unmatched_invoices(invoices, po_numbers):
+    """Invoice ids with no order number or an unknown one."""
+    return sorted(i for i, po in invoices if not po or po not in po_numbers)
+```
+hint: An empty string is false in a condition, so `not po` tests for a blank.
+solution: An invoice passes only if it names an order that exists. The blank test and the membership test together catch both kinds of exception, and a set makes the membership test fast.
+
+@quiz text
+prompt: What does this program print?
+
+```python
+rcv, inv_qty, price = 40, 50, 325
+print(min(rcv, inv_qty) * price, inv_qty > rcv)
+```
+answer: 13000 True
+check: run("rcv, inv_qty, price = 40, 50, 325\nprint(min(rcv, inv_qty) * price, inv_qty > rcv)")
+hint: min picks the smaller quantity.
+solution: The payable quantity is min(40, 50) = 40, and 40 * 325 = 13,000 cents. The invoice quantity is more than the quantity received, so the comparison prints True.
+
+@quiz mc
+prompt: A three-way match rerun over a full year finds no exceptions. Which conclusion is justified?
+choice*: The documents agree for every payment tested; the test does not show that the goods were genuinely needed or that the receiving reports are honest.
+choice: No fraud has occurred in purchasing.
+choice: The control is effective, and no further work is needed.
+choice: The vendors' prices are all fair.
+hint: What does the match compare, and what can it not see?
+solution: The match shows that the order, receipt and invoice agree. A fictitious vendor with a forged receiving report, collusion, or an inflated order price could still pass, and the test says nothing about whether prices are fair. The result supports, but does not complete, the auditor's conclusion about the control.

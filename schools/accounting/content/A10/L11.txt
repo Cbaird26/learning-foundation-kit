@@ -1,0 +1,291 @@
+@lesson
+title: Data quality, governance and documentation
+summary: Test a data file for completeness, validity and uniqueness, tie an extract to its source with control totals, and document an analytic so that another accountant can rerun it.
+objective: Name the main dimensions of data quality and write a test for each.
+objective: Tie a data extract to its source with record counts, totals and hash totals.
+objective: Describe the governance controls over data and write documentation that lets someone else reproduce an analytic.
+reading: Python for Everybody (Severance): the chapters on files and functions; in your own analytic's folder, the README that describes it.
+
+@article
+Harbor Mill's controller sends the auditor a file of 2025 payments and says it is "all of them." The auditor's analytics will be only as reliable as this file. If it omits a month, duplicates a batch or reformats dates, the best test in the world gives a wrong answer with great confidence. **Data quality** work happens before analysis, and **documentation** lets the work be checked afterward.
+
+### Dimensions of data quality
+
+- **Completeness:** all the records, and all the fields in each record, are present.
+- **Validity:** values have the right form and range: a real date, a number in an amount field, an account code that exists.
+- **Uniqueness:** each real-world event appears once; identifiers that must be unique are.
+- **Consistency:** the same fact has the same form across files (one date format, one vendor spelling).
+- **Timeliness:** the data cover the period needed and were extracted at a known date.
+- **Accuracy:** the data match what happened. Accuracy is the hardest to test with code, because it needs evidence outside the file, such as a bank statement or an invoice.
+
+A test for each of the first three is short:
+
+```python
+rows = [
+    {"id": "P1", "date": "2025-03-02", "amount": "1200.00"},
+    {"id": "P2", "date": "2025-03-04", "amount": ""},
+    {"id": "P1", "date": "2025-03-02", "amount": "1200.00"},
+]
+blank = sum(1 for r in rows if any(not v.strip() for v in r.values()))
+ids = [r["id"] for r in rows]
+extra = len(ids) - len(set(ids))
+print(blank, extra)
+```
+
+```text
+1 1
+```
+
+One row has a blank field, and one row repeats an identifier already seen: with three rows, there are two distinct identifiers. A validity test would try to parse every date and amount, as in week 2, and count the failures.
+
+### Completeness of the population: control totals
+
+The most important question for an audit file is whether it is the whole population. Agree the extract to an independent source using **control totals**:
+
+- the **record count**: number of rows in the extract against the system's report;
+- the **amount total**: the sum of the amounts, in whole cents, against the ledger or the subledger control account;
+- a **hash total**: the sum of a field that has no meaning as an amount, such as check numbers or account numbers. A hash total is not a financial figure; it simply changes if a record is dropped, added or altered, which makes it a cheap check on the integrity of a file as it passes from one system to another.
+
+If any control total differs, find out why before running any test. The differences may be innocent (the system's report includes voided items, or was run at a different time) or may show that part of the population is missing.
+
+### Governance: who controls the data and the analytic
+
+**Data governance** is the set of responsibilities and rules for data. The points that matter to an accountant:
+
+- **Ownership and source:** who produced the data, from which system, on which date, and by what query or report. A file with no known source is weak evidence.
+- **Access:** who can read or change the data and the code. Analytics on payroll or customer data call for **least privilege** (only the access people need) and for removing or masking personal information that the analysis does not require.
+- **Change control:** a record of changes to the code and the data. If the code is edited after seeing results, the change and the reason are recorded.
+- **Retention:** the raw extract, the code, the output and the documentation are kept for as long as policy and law require.
+- **Lineage:** the path from source to result, step by step, so each number in a report can be traced back to the records that produced it.
+
+### Documenting an analytic
+
+A reviewer should be able to rerun your analytic and get the same result. A README, a docstring or a workpaper header should hold:
+
+1. **Purpose:** the question and the risk it addresses.
+2. **Source:** the system, report or query, the date and time, the period, and the control totals agreed.
+3. **Parameters:** thresholds, tolerances, seeds, the Python version, the libraries used (here, the standard library only).
+4. **Steps:** cleaning, tests and what each does, in order.
+5. **Results:** the number of items tested and of exceptions, and how exceptions were followed up.
+6. **Limits:** what the analytic cannot show and any known data problems.
+
+```text
+Analytic: duplicate payment test, March 2025
+Source: AP payments report, run 2025-04-03 09:12, 5,210 rows, total agreed to subledger
+Parameters: key = vendor + invoice + amount; invoice normalized (case, punctuation)
+Python 3.12, standard library only; script dup_test.py, version 2
+Result: 5,210 tested, 4 exceptions, 3 cleared (voided and reissued), 1 under investigation
+Limits: cannot detect duplicates with different invoice numbers
+```
+
+Good documentation records what you did, not only what you meant to do.
+
+### Reference: the same in pandas
+
+```text
+df.isna().sum()
+df["id"].duplicated().sum()
+```
+
+### Check your work
+
+Rerun your analytic from the documentation alone, on a clean copy of the raw file, and confirm you get the same counts. If you cannot, the documentation is incomplete.
+
+@example
+title: Tying an extract to its source
+problem: An extract has 5,210 payment rows totaling \$3,482,615.40. The accounts payable subledger report shows 5,212 payments totaling \$3,498,115.40. Describe the differences and the next step.
+step: The record count differs by 5,212 - 5,210 = 2 rows.
+step: The total differs by \$3,498,115.40 - \$3,482,615.40 = \$15,500.00.
+step: Two missing rows that total \$15,500.00 is a plausible explanation, so find the two payments in the subledger that are not in the extract.
+step: Do not run the tests on this file until the difference is explained, because the extract is not the whole population.
+answer: Two rows and \$15,500.00 are missing from the extract; find them and explain the difference before testing.
+
+@example
+title: A hash total
+problem: A file lists check numbers 2041, 2042 and 2050. What is the hash total, and why is it not a financial amount?
+step: Add the three numbers: 2,041 + 2,042 + 2,050 = 6,133.
+step: The sum has no meaning as money or as a count of anything; check numbers are identifiers.
+step: Its use is that it changes if a record is dropped, added or altered, so the sender and the receiver can compare it.
+answer: 6,133; it is a hash total, used only to detect changes in the file.
+
+@mistakes
+- Running tests on an extract before agreeing its record count and total to the source.
+- Overwriting or editing the raw file. Keep the original untouched and write each cleaned version separately.
+- Documenting only the code's purpose and not its parameters, source and date, so that no one can reproduce the result.
+- Treating the control total as proof of accuracy. It shows that the file is complete, not that each record is right.
+
+@practice mc
+prompt: A file of payments has 4,990 rows, but the accounts payable system's report for the same period shows 5,000 payments. Which dimension of data quality is in doubt?
+choice*: Completeness
+choice: Validity of the date format
+choice: Timeliness of the extract
+choice: Consistency of vendor spellings
+hint: What does a lower row count than the source suggest about the records?
+solution: Rows missing compared with the source is a completeness problem, which affects every conclusion about the population. The other dimensions may or may not be affected, but the count difference points first to completeness.
+
+@practice text
+prompt: What does this program print?
+
+```python
+nums = [2041, 2042, 2050]
+ids = ["A", "B", "A", "C", "B"]
+print(sum(nums), len(ids) - len(set(ids)))
+```
+answer: 6133 2
+check: run("nums = [2041, 2042, 2050]\nids = ['A', 'B', 'A', 'C', 'B']\nprint(sum(nums), len(ids) - len(set(ids)))")
+hint: A set keeps one copy of each distinct value.
+solution: The sum is 6133. There are five ids but three distinct ones, so two ids are repeats.
+
+@practice code
+prompt: Write `control_totals(rows)` for a list of `(check_number, cents)` tuples. Return a tuple `(count, total_cents, hash_total)`: the number of rows, the sum of the cents and the sum of the check numbers. An empty list gives `(0, 0, 0)`.
+starter:
+```python
+def control_totals(rows):
+    pass
+```
+tests:
+```python
+assert control_totals([(2041, 12500), (2042, 8075), (2050, 30000)]) == (3, 50575, 6133)
+assert control_totals([]) == (0, 0, 0)
+assert control_totals([(7, -500)]) == (1, -500, 7)
+assert control_totals([(1, 100), (1, 100)]) == (2, 200, 2)
+```
+model:
+```python
+def control_totals(rows):
+    """Record count, total cents and hash total of the check numbers."""
+    return (len(rows),
+            sum(cents for _, cents in rows),
+            sum(number for number, _ in rows))
+```
+hint: The count is len(rows); the other two are sums over different positions of each tuple.
+solution: The three control totals are computed independently so that a dropped, added or altered record changes at least one. The integer cents keep the total exact, and the last test shows that duplicates are counted.
+
+@practice num
+prompt: A file has the check numbers 3107, 3108, 3111 and 3120. What is the hash total?
+answer: 12446
+check: 3107 + 3108 + 3111 + 3120
+hint: A hash total is just the sum of the identifiers.
+solution: 3,107 + 3,108 + 3,111 + 3,120 = 12,446. The figure is not money; it is only useful for comparing two copies of the file.
+
+@practice code
+prompt: Write `quality_report(rows)` for a list of dictionaries with the keys "id", "date" and "amount" (all text). Return a dictionary with three counts: "blank" (rows in which any of the three values is empty or only spaces), "duplicate_ids" (the number of rows whose id has already appeared in an earlier row) and "bad_dates" (rows whose date is non-empty but is not a real date in the form YYYY-MM-DD).
+starter:
+```python
+from datetime import datetime
+
+def quality_report(rows):
+    pass
+```
+tests:
+```python
+rows = [
+    {"id": "P1", "date": "2025-03-02", "amount": "1200.00"},
+    {"id": "P2", "date": "2025-03-04", "amount": ""},
+    {"id": "P1", "date": "2025-02-30", "amount": "75.00"},
+    {"id": "P3", "date": "03/05/2025", "amount": "10.00"},
+]
+assert quality_report(rows) == {"blank": 1, "duplicate_ids": 1, "bad_dates": 2}
+assert quality_report([]) == {"blank": 0, "duplicate_ids": 0, "bad_dates": 0}
+assert quality_report([{"id": "A", "date": "", "amount": "5"}]) == {"blank": 1, "duplicate_ids": 0, "bad_dates": 0}
+assert quality_report([{"id": "A", "date": "2025-01-01", "amount": "5"}] * 3)["duplicate_ids"] == 2
+```
+model:
+```python
+from datetime import datetime
+
+def quality_report(rows):
+    """Counts of blank rows, repeated ids and unreadable dates."""
+    seen = set()
+    report = {"blank": 0, "duplicate_ids": 0, "bad_dates": 0}
+    for r in rows:
+        if any(not r[k].strip() for k in ("id", "date", "amount")):
+            report["blank"] += 1
+        if r["id"] in seen:
+            report["duplicate_ids"] += 1
+        seen.add(r["id"])
+        if r["date"].strip():
+            try:
+                datetime.strptime(r["date"].strip(), "%Y-%m-%d")
+            except ValueError:
+                report["bad_dates"] += 1
+    return report
+```
+hint: Keep a set of the ids seen so far to detect a repeat.
+hint: Test the date only when it is non-empty, and catch the ValueError that strptime raises.
+solution: One pass through the rows updates three counters. Blank and bad dates are separate problems, so an empty date counts as blank but not as a bad date. A repeated id counts once for each row after the first.
+
+@practice matrix
+prompt: For each data problem, choose the dimension of data quality that it most directly affects.
+column: Completeness
+column: Validity
+column: Uniqueness
+column: Timeliness
+row: A payment record has no vendor name. => Completeness
+row: A date field holds 2025-13-40. => Validity
+row: The same payment appears twice in the extract with the same identifier. => Uniqueness
+row: The extract was last refreshed six weeks before the audit's period end and omits later transactions. => Timeliness
+row: An extract holds 9,870 rows when the system report shows 10,000. => Completeness
+row: An amount field contains the letters "1O0.00", with a letter O. => Validity
+hint: Ask whether the problem is a missing piece, a wrong form, a repeat, or the age or period of the data.
+solution: A missing value and missing rows are completeness. An impossible date and a malformed number are validity. The same identifier twice is a uniqueness problem. Data that stop before the period ends are a timeliness problem.
+
+@practice ms
+prompt: Select every item that belongs in the documentation of an analytic that another accountant must be able to rerun.
+choice*: The source of the data, with the date it was extracted and the control totals that were agreed
+choice*: The parameters, such as thresholds and seeds, and the Python version
+choice*: The number of items tested, the number of exceptions and how they were followed up
+choice*: The known limits of the analytic and of the data
+choice: The analyst's guess about which exceptions will turn out to be fraud
+hint: What would someone need in order to get the same result and to judge it?
+solution: Source and control totals, parameters and version, results and follow-up, and limits let another person reproduce and evaluate the work. A guess about fraud is not documentation of what was done, and it can bias the reviewer.
+
+@quiz code
+prompt: Write `tie_out(count_a, total_a, count_b, total_b)` comparing an extract (a) with its source (b), where totals are in whole cents. Return a list of messages: "count differs by N" if the counts differ, and "total differs by N cents" if the totals differ, where N is a minus b (it may be negative). Return an empty list when both agree, with the count message first.
+starter:
+```python
+def tie_out(count_a, total_a, count_b, total_b):
+    pass
+```
+tests:
+```python
+assert tie_out(5210, 348261540, 5212, 349811540) == ["count differs by -2", "total differs by -1550000 cents"]
+assert tie_out(10, 500, 10, 500) == []
+assert tie_out(11, 500, 10, 500) == ["count differs by 1"]
+assert tie_out(10, 450, 10, 500) == ["total differs by -50 cents"]
+```
+model:
+```python
+def tie_out(count_a, total_a, count_b, total_b):
+    """Differences between an extract and its source, in the form 'a minus b'."""
+    out = []
+    if count_a != count_b:
+        out.append(f"count differs by {count_a - count_b}")
+    if total_a != total_b:
+        out.append(f"total differs by {total_a - total_b} cents")
+    return out
+```
+hint: Compare the counts and the totals separately, then build the messages with f-strings.
+solution: Because the totals are integer cents, the comparison is exact and needs no tolerance. The sign of the difference tells the reader which side is larger.
+
+@quiz text
+prompt: What does this program print?
+
+```python
+rows = [{"id": "A", "v": " "}, {"id": "B", "v": "5"}, {"id": "A", "v": "7"}]
+blank = sum(1 for r in rows if not r["v"].strip())
+print(blank, len({r["id"] for r in rows}))
+```
+answer: 1 2
+check: run("rows = [{'id': 'A', 'v': ' '}, {'id': 'B', 'v': '5'}, {'id': 'A', 'v': '7'}]\nblank = sum(1 for r in rows if not r['v'].strip())\nprint(blank, len({r['id'] for r in rows}))")
+hint: strip() removes spaces, leaving an empty string, which counts as false in a condition.
+solution: The first row's value is only a space, which is blank after strip. The ids are A, B and A, so there are two distinct ids.
+
+@quiz mc
+prompt: An analyst reruns a duplicate-payment test and gets different counts from last month's run on what is supposed to be the same file. Which documentation, if it had been kept, would most directly help find the reason?
+choice*: The record count, total and extraction date of each version of the file, and the version of the code
+choice: The analyst's opinion of the vendors
+choice: A chart of the amounts
+choice: The name of the manager who requested the test
+hint: What could differ between two runs that were meant to be the same?
+solution: A different extract (a later date, an added or dropped row) or a changed version of the code explains different counts. The control totals, dates and version record exactly these things. Opinions, charts and names do not help to reproduce a result.

@@ -1,0 +1,308 @@
+@lesson
+title: Benford's law
+summary: Compare the first-digit pattern of a population of amounts with Benford's expected proportions using a simple deviation measure, and explain why a deviation is a reason to look and not proof of fraud.
+objective: Compute the expected first-digit proportions from the formula log10(1 + 1/d).
+objective: Extract first digits and measure how far a population departs from the expected pattern.
+objective: State when the test is appropriate, what a deviation can mean, and why it proves nothing by itself.
+reading: Python for Everybody (Severance): the chapters on strings and dictionaries; the math module documentation for log10.
+
+@article
+In many large collections of naturally occurring amounts, such as invoice totals, expense claims and account balances, about 30% of the amounts begin with the digit 1 and fewer than 5% begin with 9. This surprises people, who expect each digit to appear one time in nine. Frank Benford published a study of leading digits in 1938, and the pattern now carries his name. Auditors use it as a screening tool: if a population of amounts departs from the pattern, something about how the amounts were produced may deserve a look.
+
+### The expected proportions
+
+**Benford's law** says that the proportion of amounts with first digit $d$ is $\log_{10}(1 + 1/d)$. In Python:
+
+```python
+import math
+expected = {d: math.log10(1 + 1 / d) for d in range(1, 10)}
+print(round(expected[1], 3), round(expected[9], 3))
+```
+
+```text
+0.301 0.046
+```
+
+The nine proportions, as percentages, are 30.1, 17.6, 12.5, 9.7, 7.9, 6.7, 5.8, 5.1 and 4.6, and they add to 100%. Digit 1 is common because growing quantities spend a long time between 1 and 2 (a doubling) before reaching 2 and 3, and far less time between 9 and 10.
+
+### Extracting the first digit
+
+Work from the whole-cents integer, take its text, remove any minus sign, and use the first character that is not a zero:
+
+```python
+def first_digit(cents):
+    return int(str(abs(cents)).lstrip("0")[0])
+
+print(first_digit(12050), first_digit(-9900), first_digit(7))
+```
+
+```text
+1 9 7
+```
+
+An amount of zero has no first digit and is excluded from the test, as is any amount you have set aside for another reason. Using cents keeps amounts like 0.07 correct (7 cents, first digit 7).
+
+### Observed proportions and a deviation measure
+
+Count how many amounts begin with each digit and divide by the number of amounts. Then compare each observed proportion with the expected one. A simple summary is the **mean absolute deviation (MAD)**: the average, over the nine digits, of the absolute difference between the observed and expected proportions.
+
+```python
+amounts = [12050, 18700, 23000, 31500, 9900, 14200, 16800, 45000, 11000, 27500]
+digits = [first_digit(a) for a in amounts]
+observed = {d: digits.count(d) / len(digits) for d in range(1, 10)}
+mad = sum(abs(observed[d] - expected[d]) for d in range(1, 10)) / 9
+print(round(mad, 4))
+```
+
+```text
+0.0623
+```
+
+A MAD of 0 means a perfect match and larger values mean greater departure. Where to draw the line is a judgment. Published rules of thumb exist, but they were set for large populations: choose a threshold before you look at the result, document it, and look also at which digits are off. Digit by digit comparison is more informative than one number.
+
+### When the test is suitable
+
+Benford's pattern is expected when the amounts:
+
+- come from a process that varies widely, spanning several orders of magnitude (from tens to tens of thousands);
+- have no built-in minimum or maximum and are not set by policy;
+- are not assigned numbers, such as check numbers, invoice numbers, phone numbers or account codes;
+- are numerous: hundreds at least, and more for a digit-by-digit comparison. The ten amounts above show the arithmetic only; on so few items the test means nothing.
+
+It is a poor fit for prices set at 4.99, a population of payments just below an approval limit, a fixed monthly fee, or amounts all between 100 and 999.
+
+### What a deviation means
+
+Departures from the pattern have many causes. Some are innocent: a population dominated by one recurring amount, a purchasing limit that bunches amounts below it, rounding, a vendor with a standard price. Some are not: invented amounts, which people tend to make look random, with too few ones and too many sevens, or amounts deliberately kept under a limit. The test cannot tell which. **A deviation is a reason to look, not proof of fraud**, and a population that fits the pattern is not proof that nothing is wrong, since a careful person can produce plausible digits. Follow a flagged digit by listing the transactions that carry it and asking what they have in common (a vendor, a user, a date).
+
+### Reference: the same in pandas
+
+```text
+first = df["cents"].abs().astype(str).str.lstrip("0").str[0].astype(int)
+observed = first.value_counts(normalize=True).sort_index()
+```
+
+### Check your work
+
+Confirm the nine expected proportions add to 1, that the observed counts add to the number of nonzero amounts, and that a deliberately skewed test population (all amounts starting with 1) gives a large MAD.
+
+@example
+title: Expected proportion for a digit
+problem: What proportion of amounts should begin with 4 under Benford's law, as a percentage to one decimal place?
+step: Use $\log_{10}(1 + 1/d)$ with $d = 4$: $\log_{10}(1.25)$.
+step: $\log_{10}(1.25) \approx 0.0969$.
+step: As a percentage that is 9.7%.
+answer: About 9.7%.
+
+@example
+title: One digit against the expectation
+problem: Of 400 amounts, 80 begin with 1. Expected for digit 1 is 30.1%. By how many percentage points does the observed proportion differ?
+step: Observed proportion = 80 / 400 = 0.20, or 20.0%.
+step: Difference = 20.0% - 30.1% = -10.1 percentage points.
+step: Digit 1 is far below its expected proportion. With 400 amounts that is a reason to look at how the amounts arose, not a conclusion.
+answer: 10.1 percentage points below expectation.
+
+@mistakes
+- Treating a Benford deviation as proof of fraud, or a good fit as proof of honesty. Both are only indications.
+- Running the test on assigned numbers or on a population with a policy limit or a fixed price.
+- Applying the test to a few dozen amounts. Small populations differ from the pattern by chance alone.
+- Taking the first character of the text of the amount without removing the minus sign, the leading zeros or the decimal point.
+
+@practice mc
+prompt: Which population is the poorest candidate for a Benford first-digit test?
+choice*: Check numbers 20001 to 21200 issued in sequence
+choice: The amounts of 2,000 supplier invoices from many vendors
+choice: The balances of 900 customer accounts of widely different sizes
+choice: The amounts of 1,500 expense claims across a large company
+hint: Is the number produced by activity, or assigned by a person or system?
+solution: Sequential numbers are assigned, not measured, so their first digits follow the sequence, not Benford's pattern. The other three populations are numerous and span a wide range of sizes, which is where the pattern is expected.
+
+@practice num
+prompt: Under Benford's law, what percentage of amounts should begin with the digit 2? Round to one decimal place.
+answer: 17.6
+unit: %
+tol: 0.05
+check: 100 * math.log10(1 + 1 / 2)
+hint: Use the formula log10(1 + 1/d) with d = 2.
+solution: log10(1.5) is about 0.1761, so 17.6% of amounts should begin with 2.
+
+@practice code
+prompt: Write `first_digit(cents)` that returns the first nonzero digit of an integer number of cents as an int, ignoring the sign, for example `first_digit(-4520)` returns 4. Return None for 0.
+starter:
+```python
+def first_digit(cents):
+    pass
+```
+tests:
+```python
+assert first_digit(4520) == 4
+assert first_digit(-9) == 9
+assert first_digit(100000) == 1
+assert first_digit(0) is None
+assert first_digit(-70) == 7
+```
+model:
+```python
+def first_digit(cents):
+    """First nonzero digit of a whole-cent amount, or None for zero."""
+    text = str(abs(cents)).lstrip("0")
+    return int(text[0]) if text else None
+```
+hint: Take the absolute value, turn it into text and strip leading zeros.
+solution: For an integer, str(abs(cents)) has no leading zeros except for 0 itself, whose text becomes empty after the strip, which is why zero returns None.
+
+@practice text
+prompt: What does this program print?
+
+```python
+import math
+print(round(100 * math.log10(1 + 1 / 9), 1), int(str(-3075).lstrip("-")[0]))
+```
+answer: 4.6 3
+check: run("import math\nprint(round(100 * math.log10(1 + 1 / 9), 1), int(str(-3075).lstrip('-')[0]))")
+hint: The expected proportion of 9 is the smallest of the nine.
+solution: log10(10/9) is about 0.04576, so 100 times it, rounded to one decimal, is 4.6. The text of -3075 without the minus sign starts with 3.
+
+@practice code
+prompt: Write `digit_proportions(amounts)` for a list of integer cents. Return a dictionary with the keys 1 to 9 whose values are the proportion of the nonzero amounts that begin with each digit. Ignore zero amounts and ignore signs. If there are no nonzero amounts, every proportion is 0.0.
+starter:
+```python
+def digit_proportions(amounts):
+    pass
+```
+tests:
+```python
+got = digit_proportions([100, 150, 200, 900])
+assert abs(got[1] - 0.5) < 1e-9 and abs(got[2] - 0.25) < 1e-9 and abs(got[9] - 0.25) < 1e-9
+assert got[3] == 0 and len(got) == 9
+got = digit_proportions([0, -500, 0])
+assert abs(got[5] - 1.0) < 1e-9
+assert all(v == 0 for v in digit_proportions([]).values())
+assert abs(sum(digit_proportions([12, 345, 6789, 21]).values()) - 1.0) < 1e-9
+```
+model:
+```python
+def digit_proportions(amounts):
+    """Share of nonzero amounts starting with each digit 1 to 9."""
+    digits = []
+    for a in amounts:
+        text = str(abs(a)).lstrip("0")
+        if text:
+            digits.append(int(text[0]))
+    n = len(digits)
+    return {d: (digits.count(d) / n if n else 0.0) for d in range(1, 10)}
+```
+hint: Collect the first digits of the nonzero amounts in a list first.
+hint: Divide each count by the number of digits collected, and guard against dividing by zero.
+solution: Gather the first digits, then compute each digit's share, using a conditional so that an empty population gives zeros. The last test checks that the nine proportions add to 1.
+
+@practice code
+prompt: Write `benford_mad(amounts)` for a list of integer cents. It returns the mean absolute deviation between the observed first-digit proportions and Benford's expected proportions log10(1 + 1/d), averaged over the digits 1 to 9. Ignore zero amounts and signs. Return None if there are no nonzero amounts.
+starter:
+```python
+import math
+
+def benford_mad(amounts):
+    pass
+```
+tests:
+```python
+assert benford_mad([]) is None
+assert benford_mad([0, 0]) is None
+assert abs(benford_mad([100, 199, 1000, 15]) - 2 * (1 - math.log10(2)) / 9) < 1e-9
+perfectish = [1] * 301 + [2] * 176 + [3] * 125 + [4] * 97 + [5] * 79 + [6] * 67 + [7] * 58 + [8] * 51 + [9] * 46
+assert benford_mad(perfectish) < 0.001
+assert benford_mad([7000] * 50) > 0.1
+```
+model:
+```python
+import math
+
+def benford_mad(amounts):
+    """Mean absolute deviation of first-digit proportions from Benford's law."""
+    digits = []
+    for a in amounts:
+        text = str(abs(a)).lstrip("0")
+        if text:
+            digits.append(int(text[0]))
+    n = len(digits)
+    if n == 0:
+        return None
+    total = 0.0
+    for d in range(1, 10):
+        observed = digits.count(d) / n
+        total += abs(observed - math.log10(1 + 1 / d))
+    return total / 9
+```
+hint: Get the first digits as in the previous exercise, then loop over the nine digits.
+hint: When every amount starts with 1, the observed proportions are 1 and eight zeros.
+solution: Each digit contributes the absolute gap between its observed share and its expected share, and the nine gaps are averaged. When every amount starts with 1, the gaps are 1 - log10(2) for digit 1 and the sum of the other eight expected shares, also 1 - log10(2), so the MAD is 2(1 - log10 2)/9, which the test uses as a check.
+
+@practice self
+prompt: A Benford test on 3,000 vendor invoice amounts shows digit 5 at 14% when about 7.9% is expected, and a MAD above the threshold you set beforehand. Write four or five sentences for the audit senior: what the result does and does not mean, and what you would do next.
+solution: The result is a reason to look, not evidence of fraud: far more invoices begin with 5 than the pattern predicts, but many innocent causes produce that, for example a vendor with a standard price of about 500 to 599 dollars, a recurring service fee, or a purchasing practice that bunches amounts. With 3,000 amounts the departure is too large to attribute to chance, so it deserves follow-up. I would list the invoices that start with 5, group them by vendor, user and date, and see whether a few vendors or a single approver account for the excess. If a vendor with a fixed price explains most of it, I would document that and exclude the fixed-price items. If a cluster remains unexplained, I would examine the supporting invoices, approvals and receipts for those items.
+rubric: Says the deviation is an indication that calls for follow-up, not proof of fraud.
+rubric: Offers at least one innocent explanation, such as fixed prices.
+rubric: Proposes a concrete next step, such as listing and grouping the invoices that begin with 5.
+hint: Think of what produces many amounts beginning with the same digit, and how you would find out.
+
+@quiz code
+prompt: Write `flag_digits(amounts, tolerance)` that returns the sorted list of digits 1 to 9 whose observed first-digit proportion differs from the Benford proportion log10(1 + 1/d) by more than `tolerance` (an absolute difference in proportions, such as 0.05). Ignore zero amounts and signs. Return an empty list when there are no nonzero amounts.
+starter:
+```python
+import math
+
+def flag_digits(amounts, tolerance):
+    pass
+```
+tests:
+```python
+assert flag_digits([100, 110, 120, 130, 140, 150, 160, 170, 180, 190], 0.1) == [1, 2, 3]
+assert flag_digits([], 0.1) == []
+assert flag_digits([0], 0.05) == []
+assert flag_digits([5000] * 20, 0.05) == [1, 2, 3, 4, 5, 6, 7, 8]
+```
+model:
+```python
+import math
+
+def flag_digits(amounts, tolerance):
+    """Digits whose observed share departs from Benford's by more than tolerance."""
+    digits = []
+    for a in amounts:
+        text = str(abs(a)).lstrip("0")
+        if text:
+            digits.append(int(text[0]))
+    n = len(digits)
+    if n == 0:
+        return []
+    flagged = []
+    for d in range(1, 10):
+        if abs(digits.count(d) / n - math.log10(1 + 1 / d)) > tolerance:
+            flagged.append(d)
+    return flagged
+```
+hint: Compare each digit's observed share with its expected share, one digit at a time.
+solution: When every amount begins with 1, digit 1 is far above its expected share and digits 2, 3 and 4 and above are below theirs; at a tolerance of 0.1 only the digits whose expected share exceeds 0.1 qualify, which are 1, 2 and 3. When all amounts begin with 5, digit 5 is over and each digit whose expected share exceeds 0.05 is under, which covers digits 1 to 8 and leaves only digit 9, whose expected share is 0.046.
+
+@quiz text
+prompt: What does this program print?
+
+```python
+amounts = [120, 135, 1999, 250, 3100]
+firsts = [int(str(a)[0]) for a in amounts]
+print(firsts.count(1), len(firsts), sorted(set(firsts)))
+```
+answer: 3 5 [1, 2, 3]
+check: run("amounts = [120, 135, 1999, 250, 3100]\nfirsts = [int(str(a)[0]) for a in amounts]\nprint(firsts.count(1), len(firsts), sorted(set(firsts)))")
+hint: Write out the list of first digits before counting.
+solution: The first digits are 1, 1, 1, 2 and 3. Three amounts start with 1, there are five amounts, and the distinct digits in order are 1, 2 and 3.
+
+@quiz mc
+prompt: A Benford test on 5,000 payments to many vendors shows digits 4 and 5 with too few payments and digit 9 with too many. A company policy requires a second approval for payments of 10,000 dollars or more. Which statement is the best conclusion?
+choice*: The result is a reason to look; the approval limit may produce amounts just below 10,000, so examine the payments that begin with 9.
+choice: The result proves that the payments are fictitious.
+choice: The result shows the test is invalid because it contradicts Benford's law.
+choice: Benford's law means digits 4 and 5 can never be rare.
+hint: How might a limit change which first digits are common?
+solution: A limit that triggers extra approval can pull amounts to just below it, adding payments that start with 9; that is exactly the kind of pattern worth examining, and it may be innocent or may be someone avoiding review. The deviation proves nothing by itself, and a population with a policy limit is the kind of case where the test's assumptions are weaker.
