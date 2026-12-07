@@ -379,8 +379,8 @@ testing policy) and the licensure paths lessons may state. Storage prefix `acctl
 | --- | --- |
 | 1. Curriculum (`schools/accounting/work/curriculum.py`) and course files | done (Dec 6); the 43 reused courses revalidated with this school's validator (0 errors) |
 | 2. Brief, review template, validated example lesson (`example_accounting_lesson.txt`, also A2 L03), rebranded app with the journal and worksheet types, simulations, Python and journal-entry generators | done (Dec 6): generator tests (18,000 draws) and UI tests (38 checks, desktop and phone) pass |
-| 3. Write the 23 new courses (Claude writes all; see TEAM.md) | in progress: twenty writers running (resumed Dec 7 after the usage limit); A6 done; P5 and P6 start as slots free up |
-| 4. Independent review of each course | not started |
+| 3. Write the 23 new courses (Claude writes all; see TEAM.md) | in progress: 9 of 23 written with 0 errors (A1, A2, A4, A6, A7, A8, A9, A13, A16); the other 14 writing, P4–P6 included |
+| 4. Independent review of each course | in progress (Dec 7): A6, A1, A2, A4, A16 and A7 under review |
 | 5. Integrate and build | not started |
 | 6. Test the page | not started |
 | 7. Publish (owner's yes first) | not started |
@@ -399,26 +399,26 @@ toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if y
 | Course | Title | Files | Validates | Reviewed |
 | --- | --- | --- | --- | --- |
 | A1 | The accounting cycle lab: from journal entries to financial statements | 13/13 | no | no |
-| A2 | Intermediate accounting I | 12/13 | no | no |
-| A3 | Intermediate accounting II | 11/13 | no | no |
-| A4 | Intermediate accounting III | 12/13 | no | no |
-| A5 | Advanced accounting | 10/13 | no | no |
-| A6 | Governmental and not-for-profit accounting | 13/13 | yes | no |
-| A7 | Cost management and performance analysis | 12/13 | no | no |
-| A8 | Accounting information systems and internal control | 12/13 | no | no |
-| A9 | Information systems, security and SOC engagements | 11/13 | no | no |
-| A10 | Data analytics for accounting with Python | 11/13 | no | no |
-| A11 | Auditing and assurance I | 10/13 | no | no |
-| A12 | Auditing and assurance II | 6/13 | no | no |
-| A13 | Federal taxation of individuals | 12/13 | no | no |
-| A14 | Federal taxation of entities and property transactions | 7/13 | no | no |
-| A15 | Tax research, procedure and planning | 8/13 | no | no |
-| A16 | Business law for accountants | 12/13 | no | no |
-| A17 | Professional ethics and responsibilities | 10/13 | no | no |
-| P1 | CPA Exam review: Financial Accounting and Reporting (FAR) | 8/13 | no | no |
-| P2 | CPA Exam review: Auditing and Attestation (AUD) | 10/13 | no | no |
-| P3 | CPA Exam review: Taxation and Regulation (REG) | 8/13 | no | no |
-| P4 | CPA Exam review: Business Analysis and Reporting (BAR) | 0/13 | no | no |
+| A2 | Intermediate accounting I | 13/13 | no | no |
+| A3 | Intermediate accounting II | 13/13 | yes | no |
+| A4 | Intermediate accounting III | 13/13 | no | no |
+| A5 | Advanced accounting | 11/13 | no | no |
+| A6 | Governmental and not-for-profit accounting | 13/13 | no | no |
+| A7 | Cost management and performance analysis | 13/13 | yes | no |
+| A8 | Accounting information systems and internal control | 13/13 | yes | no |
+| A9 | Information systems, security and SOC engagements | 13/13 | yes | no |
+| A10 | Data analytics for accounting with Python | 12/13 | no | no |
+| A11 | Auditing and assurance I | 12/13 | no | no |
+| A12 | Auditing and assurance II | 7/13 | no | no |
+| A13 | Federal taxation of individuals | 13/13 | yes | no |
+| A14 | Federal taxation of entities and property transactions | 9/13 | no | no |
+| A15 | Tax research, procedure and planning | 10/13 | no | no |
+| A16 | Business law for accountants | 13/13 | yes | no |
+| A17 | Professional ethics and responsibilities | 11/13 | no | no |
+| P1 | CPA Exam review: Financial Accounting and Reporting (FAR) | 9/13 | no | no |
+| P2 | CPA Exam review: Auditing and Attestation (AUD) | 13/13 | no | no |
+| P3 | CPA Exam review: Taxation and Regulation (REG) | 10/13 | no | no |
+| P4 | CPA Exam review: Business Analysis and Reporting (BAR) | 1/13 | no | no |
 | P5 | CPA Exam review: Information Systems and Controls (ISC) | 0/13 | no | no |
 | P6 | CPA Exam review: Tax Compliance and Planning (TCP) | 0/13 | no | no |
 <!-- /accounting-course-table -->
@@ -604,3 +604,4 @@ toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if y
 - 2026-12-06: Accounting: first wave of twelve writers started (A1, A2 around the example L03, A3, A4, A5, A6, A7, A8, A10, A11, A13, A16)
 - 2026-12-06: Accounting: second wave of eight writers started (A9, A12, A14, A15, A17, P1, P2, P3); P4, P5 and P6 start as slots free up (at most 20 agents run at once)
 - 2026-12-07: Accounting: the usage limit stopped all twenty writers on Dec 6 (69 lesson files saved); all resumed. A6 (governmental and not-for-profit) done: 116 items, 0 errors. P4 started
+- 2026-12-07: Accounting: A1, A2, A4, A7, A8, A9, A13 and A16 written with 0 errors (9 of 23 with A6); P5 and P6 started; internal reviews started for A6, A1, A2, A4, A16 and A7

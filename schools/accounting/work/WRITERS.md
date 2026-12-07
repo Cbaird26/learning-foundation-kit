@@ -44,3 +44,4 @@ Reused, not rewritten: K1–K10, J1–J10, H1–H16 and C1–C5 from the Finance
 - 2026-12-06: first wave of twelve writers started: A1, A2 (around the example L03), A3, A4, A5, A6, A7, A8, A10, A11, A13, A16
 - 2026-12-06: second wave of eight writers started: A9, A12, A14, A15, A17, P1, P2, P3 (the session runs at most 20 agents at once, so P4, P5 and P6 start as slots free up)
 - 2026-12-07: all twenty writers resumed after the usage limit (it stopped them on Dec 6 with 69 lesson files saved); A6 done: 116 items, 0 errors; P4 started in A6's slot
+- 2026-12-07: written with 0 errors: A1 (119 items), A2 (120), A4 (120), A7 (120), A8 (120), A9 (116), A13 (118), A16 (114); P5 and P6 started; internal reviews started for A6, A1, A2, A4, A16 and A7
