@@ -379,7 +379,7 @@ testing policy) and the licensure paths lessons may state. Storage prefix `acctl
 | --- | --- |
 | 1. Curriculum (`schools/accounting/work/curriculum.py`) and course files | done (Dec 6); the 43 reused courses revalidated with this school's validator (0 errors) |
 | 2. Brief, review template, validated example lesson (`example_accounting_lesson.txt`, also A2 L03), rebranded app with the journal and worksheet types, simulations, Python and journal-entry generators | done (Dec 6): generator tests (18,000 draws) and UI tests (38 checks, desktop and phone) pass |
-| 3. Write the 23 new courses (Claude writes all; see TEAM.md) | in progress (Dec 6): first wave of twelve writers started |
+| 3. Write the 23 new courses (Claude writes all; see TEAM.md) | in progress (Dec 6): twenty writers running; P4, P5 and P6 start as slots free up |
 | 4. Independent review of each course | not started |
 | 5. Integrate and build | not started |
 | 6. Test the page | not started |
@@ -602,3 +602,4 @@ toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if y
 - 2026-12-06: Nursing published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/nursing/ (hub folder `nursing/`; the Pages deployment succeeded) and listed on the hub, whose no-script fallback now names all twelve schools. Codex and Grok can start their second-opinion reviews (TEAM.md). Next in the queue: 7. Accounting (to the CPA exam) (in progress)
 - 2026-12-06: Accounting started (owner's choices: "CPA: Core plus all three Disciplines", "CPA-style simulations", "Unlimited journal-entry practice", "Python in the page", "Claude writes all"). Design done: 66 courses (43 reused from Finance and revalidated with 0 errors; 23 new), the `journal` and `table` item types in the parser, validator, grader and app (cards on phones), simulations with exhibits, Python restored from ECE, journal-entry and worksheet generators for all twelve A1 lessons, the brief with verified 2026 tax amounts, One Big Beautiful Bill Act provisions, CPA Exam facts and licensure paths, the review template and the validated example lesson (A2 L03). Next: the writers
 - 2026-12-06: Accounting: first wave of twelve writers started (A1, A2 around the example L03, A3, A4, A5, A6, A7, A8, A10, A11, A13, A16)
+- 2026-12-06: Accounting: second wave of eight writers started (A9, A12, A14, A15, A17, P1, P2, P3); P4, P5 and P6 start as slots free up (at most 20 agents run at once)

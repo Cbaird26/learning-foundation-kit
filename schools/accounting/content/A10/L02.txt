@@ -1,0 +1,344 @@
+@lesson
+title: Reading and cleaning data with the csv module
+summary: Read a file of transactions with csv.DictReader, convert text to cents and dates, drop or flag bad rows, and keep a log of every change.
+objective: Read a CSV file into a list of dictionaries with the csv module.
+objective: Convert amounts and dates from messy text into whole cents and standard dates, and reject rows that cannot be converted.
+objective: Keep a change log so that a reviewer can see what the cleaning did and rerun it.
+reading: Python for Everybody (Severance): the chapter on files, and the csv module documentation for DictReader.
+
+@article
+Hollis Hardware exports its March purchases from the accounting system into a file that a clerk has also edited by hand. Some amounts carry dollar signs and commas, some credits appear in parentheses, one date is written the American way, vendor names have stray spaces, and one line is empty. An analytic that runs on this file without cleaning it will either crash or, worse, give a wrong answer quietly. Before any test, you clean the data, and you write down what you changed.
+
+### The csv module
+
+A **CSV file** (comma-separated values) is plain text with one record per line. The first line holds the column names. `csv.DictReader` reads each following line into a dictionary keyed by those names, and it handles quoted fields such as `"1,250.00"`, whose comma is part of the amount.
+
+```text
+date,vendor,amount
+2025-03-04, Ridge Tools ,"1,250.00"
+03/05/2025,Birch Paper,(85.50)
+,,
+2025-03-06,Ridge Tools,$300.25
+```
+
+Every value arrives as a **string**, even the amounts. Cleaning means converting each string to the type you need and deciding what to do with the rows that cannot be converted.
+
+### Amounts: strings to whole cents
+
+Strip spaces, dollar signs and commas. Treat parentheses as a negative amount. Then convert with `Decimal`, which reads "85.50" exactly, and multiply by 100 to get integer cents.
+
+```python
+from decimal import Decimal, ROUND_HALF_UP
+
+def to_cents(text):
+    s = text.strip().replace("$", "").replace(",", "")
+    negative = s.startswith("(") and s.endswith(")")
+    if negative:
+        s = s[1:-1]
+    cents = int((Decimal(s) * 100).to_integral_value(ROUND_HALF_UP))
+    return -cents if negative else cents
+
+print(to_cents("(85.50)"), to_cents("$1,250.00"))
+```
+
+```text
+-8550 1250000
+```
+
+Never convert with `float`: going through a float can turn 85.50 into a value that is a tiny amount off, and the error then spreads through every total.
+
+### Dates: strings to date objects
+
+`datetime.strptime(text, "%Y-%m-%d")` reads a date written 2025-03-04, and the format `"%m/%d/%Y"` reads 03/05/2025. When a file mixes formats, try each in turn, and convert everything to one standard form, such as the ISO form 2025-03-05, which also sorts correctly as text. A day-first date such as 05/03/2025 is ambiguous: you must learn from the source system which convention it uses, and say so in your documentation.
+
+### The cleaning loop and the log
+
+A cleaning script is a loop over the rows. For each row it decides to keep it, repair it or reject it, and every decision except "kept unchanged" goes into a **log**. Reading the file above:
+
+```python
+import csv
+
+rows, log = [], []
+with open("march.csv", newline="") as f:
+    for line_no, rec in enumerate(csv.DictReader(f), start=2):
+        if not any(v.strip() for v in rec.values()):
+            log.append(f"line {line_no}: blank row skipped")
+            continue
+        rows.append((rec["vendor"].strip(), to_cents(rec["amount"])))
+print(rows)
+print(log)
+```
+
+```text
+[('Ridge Tools', 125000), ('Birch Paper', -8550), ('Ridge Tools', 30025)]
+['line 4: blank row skipped']
+```
+
+The header is line 1, so the first data row is line 2. (The line numbers match the file only when no field spans several lines.) The first printed amount is 125000 cents because the quoted text "1,250.00" lost its comma first.
+
+### Why the log matters
+
+A reviewer, an auditor or you in six months must be able to reconcile the cleaned file to the original: rows in, rows out, and every row dropped or changed in between. A good log gives counts (read, kept, skipped, repaired) as well as the individual lines. Keep the raw file untouched, write the cleaned data somewhere else, and never overwrite the source. If the counts do not tie, you have lost data.
+
+With pandas the same steps are one-liners, shown here for reference only:
+
+```text
+df = pd.read_csv("march.csv", skip_blank_lines=False)
+df["vendor"] = df["vendor"].str.strip()
+df = df.dropna(how="all")
+```
+
+The one-liners hide the decisions. Whatever tool you use, the change report is still yours to write.
+
+### Check your work
+
+After cleaning, check that rows read = rows kept + rows skipped, that the total of the cleaned amounts agrees with a control total from the source system when one exists, and that no amount is a float.
+
+@example
+title: Converting four amounts
+problem: Convert these strings to whole cents: "$2,010.40", "(75.00)", " 19.5 " and "0.07".
+step: Strip spaces, the dollar sign and the commas: "2010.40", "(75.00)", "19.5", "0.07".
+step: Parentheses mean negative, so remove them and remember the sign: -7500 cents for "(75.00)".
+step: Multiply the decimal values by 100: 201040, 1950 and 7.
+step: Check each by dividing by 100: 2,010.40, 19.50 and 0.07.
+answer: 201040, -7500, 1950 and 7 cents.
+
+@example
+title: Reconciling rows in and rows out
+problem: A cleaning script reads 60 data lines. It skips 5 blank lines and 2 lines with a date that cannot be read, and it keeps the rest. How many rows should the cleaned file hold, and what does the log need to show?
+step: Rows kept = rows read - rows skipped = 60 - 5 - 2 = 53.
+step: The log lists each of the seven skipped lines by line number and the reason.
+step: A reviewer then checks that 53 + 5 + 2 = 60, which equals the number of data lines in the original file.
+answer: 53 rows kept; the log shows five blank lines and two bad dates, 60 in all.
+
+@mistakes
+- Converting amounts with `float(text)`. Use `Decimal` and whole cents.
+- Dropping bad rows without a log. A reviewer cannot tell whether data were lost or the file was just short.
+- Overwriting the raw file with the cleaned one. Always keep the original and write the cleaned version elsewhere.
+- Guessing a date convention. Ask what the source system uses, and record the answer.
+
+@practice mc
+prompt: In a CSV export, a vendor credit memo appears with the amount (85.50). In most accounting exports, what does this mean?
+choice*: A negative amount of 85.50
+choice: A positive amount of 85.50 with a comment
+choice: A text field that must be deleted
+choice: A date in a different format
+hint: Parentheses are how financial statements show a number you subtract.
+solution: In accounting formats parentheses show a negative amount, so the cleaning code converts it to a negative number of cents. Treating it as positive would turn a credit into a charge; it is not a comment, and not a date.
+
+@practice text
+prompt: What does this program print?
+
+```python
+import csv
+lines = ["date,vendor,amount", "2025-04-02,Pine Co,45.10", "2025-04-03,Oak Co,12.00"]
+rows = list(csv.DictReader(lines))
+print(len(rows), rows[1]["vendor"], rows[0]["amount"])
+```
+answer: 2 Oak Co 45.10
+check: run("import csv\nlines = ['date,vendor,amount', '2025-04-02,Pine Co,45.10', '2025-04-03,Oak Co,12.00']\nrows = list(csv.DictReader(lines))\nprint(len(rows), rows[1]['vendor'], rows[0]['amount'])")
+hint: The first line is the header, so it is not a row of data.
+hint: The amount stays a string, so it prints as written.
+solution: The header supplies the keys, leaving two data rows. Row 1 (counting from 0) is Oak Co, and the first row's amount is the unchanged string 45.10.
+
+@practice code
+prompt: Write `parse_amount(text)` that converts an amount written as text into integer cents. Ignore spaces, dollar signs and commas; treat parentheses as negative; return None for an empty string or text that is not a number. For example, `parse_amount("(1,200.50)")` returns -120050 and `parse_amount("")` returns None.
+starter:
+```python
+from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
+
+def parse_amount(text):
+    pass
+```
+tests:
+```python
+assert parse_amount("(1,200.50)") == -120050
+assert parse_amount("  45 ") == 4500
+assert parse_amount("$3,000.07") == 300007
+assert parse_amount("-12.5") == -1250
+assert parse_amount("") is None
+assert parse_amount("n/a") is None
+assert parse_amount("0.29") == 29
+```
+model:
+```python
+from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
+
+def parse_amount(text):
+    """Convert text such as '$1,200.50' or '(45.10)' to integer cents, or None."""
+    s = text.strip().replace("$", "").replace(",", "")
+    if not s:
+        return None
+    negative = s.startswith("(") and s.endswith(")")
+    if negative:
+        s = s[1:-1]
+    try:
+        cents = int((Decimal(s) * 100).to_integral_value(ROUND_HALF_UP))
+    except InvalidOperation:
+        return None
+    return -cents if negative else cents
+```
+hint: Clean the string first, then check for the parentheses, then convert.
+hint: Decimal("n/a") raises InvalidOperation; catch it and return None. Decimal reads 0.29 exactly, so 0.29 * 100 is exactly 29.
+solution: Strip the characters that are formatting, not value. Parentheses set a flag and are removed. Decimal avoids the float error that would make 0.29 times 100 slightly less than 29, and the try/except turns unreadable text into None instead of a crash.
+
+@practice num
+prompt: A cleaning script reads 52 data lines from a transactions file. It skips 4 blank lines, removes 3 exact duplicate lines and removes 2 lines dated outside the audit period. How many rows remain? Give a whole number of rows.
+answer: 43
+unit: rows
+check: 52 - 4 - 3 - 2
+hint: Rows kept equal rows read minus every kind of row removed.
+solution: 52 - 4 - 3 - 2 = 43 rows remain. The log should list the nine removed lines so that 43 + 9 = 52 ties to the source.
+
+@practice code
+prompt: Write `parse_date(text)` that returns a date as an ISO string "YYYY-MM-DD". The text is either already ISO ("2025-04-02") or written month first ("04/02/2025"); ignore spaces around it. Return None when the text is neither format or is not a real date.
+starter:
+```python
+from datetime import datetime
+
+def parse_date(text):
+    pass
+```
+tests:
+```python
+assert parse_date("2025-04-02") == "2025-04-02"
+assert parse_date("04/02/2025") == "2025-04-02"
+assert parse_date("  12/31/2025 ") == "2025-12-31"
+assert parse_date("13/45/2025") is None
+assert parse_date("2025-02-30") is None
+assert parse_date("") is None
+```
+model:
+```python
+from datetime import datetime
+
+def parse_date(text):
+    """Return 'YYYY-MM-DD' for ISO or month-first dates, else None."""
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(text.strip(), fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+    return None
+```
+hint: Try each format in turn; strptime raises ValueError when the text does not fit.
+solution: A loop over the accepted formats, with the ValueError caught, returns the first successful parse in a single standard form. A date that does not exist, such as February 30, fails every format and gives None.
+
+@practice code
+prompt: Write `read_clean(name)` that reads the CSV file `name`, with columns date, vendor and amount, and returns `(rows, log)`. `rows` is a list of tuples `(iso_date, vendor, cents)` with the vendor stripped. A row whose fields are all empty is skipped and logged as "line N: blank row skipped"; a row whose date or amount cannot be read is skipped and logged as "line N: invalid row skipped". N is the line number in the file, where the header is line 1. The helpers `parse_amount` and `parse_date` (which return None on bad input) are supplied.
+starter:
+```python
+import csv
+from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
+
+# Supplied helpers: both return None when the text cannot be read.
+def parse_amount(text):
+    s = text.strip().replace("$", "").replace(",", "")
+    if not s:
+        return None
+    negative = s.startswith("(") and s.endswith(")")
+    if negative:
+        s = s[1:-1]
+    try:
+        cents = int((Decimal(s) * 100).to_integral_value(ROUND_HALF_UP))
+    except InvalidOperation:
+        return None
+    return -cents if negative else cents
+
+def parse_date(text):
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(text.strip(), fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+    return None
+
+def read_clean(name):
+    pass
+```
+tests:
+```python
+write_file("t.csv", 'date,vendor,amount\n2025-04-02, Pine Co ,"1,200.00"\n,,\n04/03/2025,Oak Co,(45.10)\nnot a date,Elm Co,10.00\n')
+rows, log = read_clean("t.csv")
+assert rows == [("2025-04-02", "Pine Co", 120000), ("2025-04-03", "Oak Co", -4510)]
+assert log == ["line 3: blank row skipped", "line 5: invalid row skipped"]
+write_file("u.csv", "date,vendor,amount\n2025-05-01,Fir Co,9.99\n")
+rows, log = read_clean("u.csv")
+assert rows == [("2025-05-01", "Fir Co", 999)] and log == []
+write_file("v.csv", "date,vendor,amount\n")
+assert read_clean("v.csv") == ([], [])
+```
+model:
+```python
+def read_clean(name):
+    """Read a transactions CSV; return (clean rows, change log)."""
+    rows, log = [], []
+    with open(name, newline="") as f:
+        for line_no, rec in enumerate(csv.DictReader(f), start=2):
+            if not any((v or "").strip() for v in rec.values()):
+                log.append(f"line {line_no}: blank row skipped")
+                continue
+            date = parse_date(rec["date"])
+            cents = parse_amount(rec["amount"])
+            if date is None or cents is None:
+                log.append(f"line {line_no}: invalid row skipped")
+                continue
+            rows.append((date, rec["vendor"].strip(), cents))
+    return rows, log
+```
+hint: enumerate(reader, start=2) gives the file's line number, because line 1 is the header.
+hint: A blank row has only empty strings after stripping; test that before you try to parse the fields.
+solution: Loop over the DictReader, check for an all-empty row first, then parse the date and amount and reject the row if either is None, writing a log line each time. Returning the log with the rows lets a reviewer tie rows read to rows kept.
+
+@practice self
+prompt: Your cleaning script produced this log summary for a file of 240 data lines: 6 blank rows skipped; 4 exact duplicate rows removed; 11 vendor names trimmed and changed to one standard form; 3 amounts in parentheses converted to negatives; 2 rows skipped because the date could not be read. Write a change report of four to six sentences for the accountant who will use the file. Say how many rows remain, and say what the reader should check before relying on it.
+solution: The cleaned file holds 228 rows: 240 read, less 6 blank rows, 4 duplicates and 2 rows with unreadable dates. The script did not change any row's meaning: it trimmed and standardized 11 vendor names and converted 3 amounts in parentheses to negative amounts, which are credits. The two rows with unreadable dates were left out, not guessed at, and are listed in the log by line number so that someone can look them up in the source system. Before relying on the file, the reader should confirm that the total of the cleaned amounts agrees with the source system's control total, and decide whether the four duplicates were true duplicates (a repeated export) or two genuine identical transactions.
+rubric: States the correct count of remaining rows (228) and shows that it ties to the 240 rows read.
+rubric: Separates rows removed from values changed, and says the two unreadable dates were not guessed.
+rubric: Names a check against a control total or the source system before the file is used.
+
+@quiz code
+prompt: Write `normalize_vendor(name)` that removes spaces at the ends of a vendor name, collapses any run of spaces inside it to a single space, and writes it in title case. For example, `normalize_vendor("  RIDGE    tools ")` returns "Ridge Tools".
+starter:
+```python
+def normalize_vendor(name):
+    pass
+```
+tests:
+```python
+assert normalize_vendor("  RIDGE    tools ") == "Ridge Tools"
+assert normalize_vendor("birch paper") == "Birch Paper"
+assert normalize_vendor("") == ""
+assert normalize_vendor("Cedar  Point   Supply") == "Cedar Point Supply"
+```
+model:
+```python
+def normalize_vendor(name):
+    """Trim, collapse inner spaces and use title case."""
+    return " ".join(name.split()).title()
+```
+hint: str.split() with no argument splits on any run of whitespace and drops the ends.
+solution: Splitting on whitespace and joining with a single space trims and collapses in one step; title() then standardizes the case so that "RIDGE TOOLS" and "Ridge Tools" are the same vendor.
+
+@quiz text
+prompt: What does this program print?
+
+```python
+s = "  (1,250.00) "
+s = s.strip().replace(",", "")
+print(s.startswith("("), s[1:-1])
+```
+answer: True 1250.00
+check: run("s = '  (1,250.00) '\ns = s.strip().replace(',', '')\nprint(s.startswith('('), s[1:-1])")
+hint: Work out the string after strip and replace, then slice off the first and last characters.
+solution: After stripping and removing the comma the string is (1250.00). It starts with an opening parenthesis, so the first value is True, and s[1:-1] drops the first and last characters, leaving 1250.00.
+
+@quiz mc
+prompt: A script cleans a file of purchases and saves the result under the same file name as the original. Why is this poor practice for an analytic that may be reviewed?
+choice*: The original data are lost, so a reviewer cannot reconcile the cleaned file to its source.
+choice: Python cannot write a file that it has read.
+choice: Cleaned files must always be saved in a different format.
+choice: The cleaned file would contain floats instead of cents.
+hint: Think about what a reviewer needs in order to check your cleaning.
+solution: Keeping the raw file lets anyone rerun the cleaning and tie rows in to rows out. Python can overwrite a file, the file format is a separate matter, and the data type in the cleaned file does not depend on the file name.

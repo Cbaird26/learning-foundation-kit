@@ -1,0 +1,286 @@
+@lesson
+title: Summarizing data: totals, groups and pivots
+summary: Total a ledger by account, by month and by account and month together with dictionaries, defaultdict and Counter, and tie every summary back to the ledger total.
+objective: Group transactions by a key and total each group with a dictionary or defaultdict.
+objective: Build a two-way pivot of account by month as a nested dictionary and read cells from it.
+objective: Check that a summary agrees with the detail it came from.
+reading: Python for Everybody (Severance): the chapters on dictionaries and tuples; the collections module documentation for defaultdict and Counter.
+
+@article
+Larkspur Dental's general ledger for the first two months of Year 1 has five expense postings. The practice manager asks two questions: how much did we spend on each account, and how did spending change from month to month? The answers are **groupings**: put every transaction into a group by a key (the account, the month) and total each group. This is what a trial balance does by account, and what a monthly variance report does by account and month.
+
+### Grouping with a dictionary
+
+Here is the ledger as a list of tuples of (date, account, cents), with debits positive:
+
+```python
+from collections import defaultdict, Counter
+
+gl = [
+    ("2025-01-05", "Rent expense", 150000),
+    ("2025-01-19", "Supplies expense", 23400),
+    ("2025-02-05", "Rent expense", 150000),
+    ("2025-02-11", "Supplies expense", 18750),
+    ("2025-02-26", "Supplies expense", 9900),
+]
+by_account = defaultdict(int)
+for date, account, cents in gl:
+    by_account[account] += cents
+print(dict(by_account))
+```
+
+```text
+{'Rent expense': 300000, 'Supplies expense': 52050}
+```
+
+A `defaultdict(int)` supplies 0 for any key it has not seen, so you can add straight into it. Compare the plain-dictionary version from week 1, which needed `.get(account, 0)`. The totals are in cents: rent is \$3,000.00 and supplies are \$520.50.
+
+### The month key
+
+Dates stored in the ISO form "2025-02-11" make a convenient month key: the first seven characters, `date[:7]`, give "2025-02". Because the text is year first, sorting the keys also puts the months in order.
+
+### Two-way pivots
+
+A **pivot** totals by two keys at once: accounts down the side, months across the top. In Python it is a dictionary of dictionaries:
+
+```python
+pivot = defaultdict(lambda: defaultdict(int))
+for date, account, cents in gl:
+    pivot[account][date[:7]] += cents
+print(pivot["Supplies expense"]["2025-02"])
+```
+
+```text
+28650
+```
+
+February supplies were 18,750 + 9,900 = 28,650 cents. Read as a table, with amounts in dollars:
+
+| Account | 2025-01 (\$) | 2025-02 (\$) | Total (\$) |
+|---|---:|---:|---:|
+| Rent expense | 1,500.00 | 1,500.00 | 3,000.00 |
+| Supplies expense | 234.00 | 286.50 | 520.50 |
+| Total | 1,734.00 | 1,786.50 | 3,520.50 |
+
+The row totals agree with the grouping above (rent \$3,000.00 and supplies \$520.50), and the grand total is the ledger total. That agreement is the check that matters, and the code gives it for free.
+
+### Counting with Counter
+
+`Counter` is a dictionary specialized for counting. `Counter(account for _, account, _ in gl)` counts postings per account, and `.most_common(1)` returns the most frequent one:
+
+```python
+counts = Counter(account for _, account, _ in gl)
+print(counts.most_common(1))
+```
+
+```text
+[('Supplies expense', 3)]
+```
+
+Counts answer different questions from totals: an account with many small postings and an account with one large posting can have the same total.
+
+### Reference: the same in pandas
+
+```text
+df = pd.DataFrame(gl, columns=["date", "account", "cents"])
+df["month"] = df["date"].str[:7]
+print(df.pivot_table(index="account", columns="month", values="cents", aggfunc="sum"))
+```
+
+### What a summary can hide
+
+A total hides its parts. A \$0 net balance may be a large debit and a large credit; an average hides outliers; a pivot of expense by month does not show whether a posting belongs in that month. Summaries tell you where to look, and the detail answers the question.
+
+### Check your work
+
+A summary is only as good as its tie-out. Add up the group totals and compare the result to the total of the whole ledger. If they differ, a transaction fell into no group or into two, or an amount was keyed wrongly.
+
+@example
+title: Totaling by account and checking the total
+problem: Using the five postings in the article (rent 150,000 twice; supplies 23,400, 18,750 and 9,900), find the total by account and check it against the ledger total.
+step: Total rent: 150,000 + 150,000 = 300,000 cents.
+step: Total supplies: 23,400 + 18,750 + 9,900 = 52,050 cents.
+step: The ledger total is the sum of all five postings: 300,000 + 52,050 = 352,050 cents.
+step: The group totals sum to 300,000 + 52,050 = 352,050, which ties. The pivot's grand total in dollars should therefore read 3,520.50.
+answer: Rent \$3,000.00, supplies \$520.50, total \$3,520.50; the groups tie to the ledger.
+
+@example
+title: Reading a pivot cell with code
+problem: With the article's `pivot`, what do `pivot["Rent expense"]["2025-01"]` and `len(pivot)` return?
+step: `pivot` has one key for each account that appears: "Rent expense" and "Supplies expense".
+step: Rent in January is a single posting of 150,000 cents, so the cell is 150000.
+step: There are two accounts, so `len(pivot)` is 2.
+answer: 150000 and 2.
+
+@mistakes
+- Totaling each group correctly but never tying the sum of the groups to the ledger total. A posting dropped by a bad key goes unnoticed.
+- Using a plain dictionary and adding to a key that does not exist yet (a `KeyError`). Use `defaultdict(int)` or `.get`.
+- Building the month key from a date written day first or in mixed formats. Convert dates to ISO form (week 2) before grouping.
+- Reading a count as an amount, or an average as a total. Say which statistic a table holds in its heading.
+
+@practice mc
+prompt: A script totals postings for each account and month. Which structure holds the result so that one cell is found by its account and its month?
+choice*: A dictionary of dictionaries, keyed by account and then by month
+choice: A single list of cents in the order the postings were read
+choice: A set of account names
+choice: A tuple holding only the grand total
+hint: You need two keys to find one cell.
+solution: A nested dictionary maps the account to a dictionary that maps the month to the total, so `pivot[account][month]` finds one cell. A list loses the keys, a set holds no amounts, and a single total cannot show cells.
+
+@practice text
+prompt: What does this program print?
+
+```python
+from collections import Counter
+codes = ["rent", "util", "rent", "supplies", "rent", "util"]
+c = Counter(codes)
+print(c["rent"], c.most_common(1)[0][0], len(c))
+```
+answer: 3 rent 3
+check: run("from collections import Counter\ncodes = ['rent', 'util', 'rent', 'supplies', 'rent', 'util']\nc = Counter(codes)\nprint(c['rent'], c.most_common(1)[0][0], len(c))")
+hint: Count each code first; most_common(1) is a list holding one (value, count) pair.
+solution: Rent occurs three times, which is also the highest count, so it is the most common. There are three distinct codes, so the Counter has length 3.
+
+@practice code
+prompt: Write `totals_by_account(gl)` where `gl` is a list of tuples `(date, account, cents)`. Return a dictionary that maps each account to the total of its cents. For example, `totals_by_account([("2025-03-01", "Rent expense", 500), ("2025-03-09", "Rent expense", 250)])` returns `{"Rent expense": 750}`.
+starter:
+```python
+from collections import defaultdict
+
+def totals_by_account(gl):
+    pass
+```
+tests:
+```python
+assert totals_by_account([("2025-03-01", "Rent expense", 500), ("2025-03-09", "Rent expense", 250)]) == {"Rent expense": 750}
+assert totals_by_account([]) == {}
+got = totals_by_account([("2025-03-01", "Cash", 900), ("2025-03-02", "Sales revenue", -900), ("2025-03-05", "Cash", -400)])
+assert got == {"Cash": 500, "Sales revenue": -900}
+assert sum(got.values()) == -400
+```
+model:
+```python
+from collections import defaultdict
+
+def totals_by_account(gl):
+    """Total cents for each account in a list of (date, account, cents)."""
+    totals = defaultdict(int)
+    for _, account, cents in gl:
+        totals[account] += cents
+    return dict(totals)
+```
+hint: A defaultdict(int) starts every account at zero.
+hint: Return dict(totals) so the result compares equal to an ordinary dictionary.
+solution: Loop once over the ledger, adding each posting to its account's running total. Credits are negative, so the totals can be negative, and the sum of all totals equals the sum of the ledger.
+
+@practice num
+prompt: Cypress Lane Salon's ledger has these postings (amounts in dollars). What is the total of Utilities expense for February? Give the answer to the nearest cent.
+
+| Date | Account | Amount (\$) |
+|---|---|---:|
+| 2025-01-04 | Utilities expense | 182.00 |
+| 2025-01-18 | Supplies expense | 74.00 |
+| 2025-02-02 | Utilities expense | 196.50 |
+| 2025-02-14 | Utilities expense | 31.25 |
+| 2025-02-20 | Supplies expense | 110.00 |
+| 2025-03-03 | Utilities expense | 200.10 |
+answer: 227.75
+lead: \$
+tol: 0.005
+check: (19650 + 3125) / 100
+hint: Keep only the rows for Utilities expense whose date starts with 2025-02.
+solution: Two postings qualify: 196.50 and 31.25, which total \$227.75. The January and March utilities postings and all the supplies postings are in other cells of the pivot.
+
+@practice code
+prompt: Write `pivot(gl)` where `gl` is a list of tuples `(date, account, cents)` with ISO dates such as "2025-02-11". Return a dictionary of dictionaries: `result[account][month]` is the total cents for that account in that month, where the month is the first seven characters of the date. Return ordinary dictionaries.
+starter:
+```python
+from collections import defaultdict
+
+def pivot(gl):
+    pass
+```
+tests:
+```python
+gl = [("2025-01-05", "Rent expense", 100), ("2025-02-05", "Rent expense", 100), ("2025-02-20", "Rent expense", 40), ("2025-02-11", "Supplies expense", 7)]
+got = pivot(gl)
+assert got["Rent expense"] == {"2025-01": 100, "2025-02": 140}
+assert got["Supplies expense"] == {"2025-02": 7}
+assert len(got) == 2
+assert pivot([]) == {}
+assert sum(sum(m.values()) for m in got.values()) == sum(c for _, _, c in gl)
+```
+model:
+```python
+from collections import defaultdict
+
+def pivot(gl):
+    """Total cents by account and month (first seven characters of the date)."""
+    table = defaultdict(lambda: defaultdict(int))
+    for date, account, cents in gl:
+        table[account][date[:7]] += cents
+    return {account: dict(months) for account, months in table.items()}
+```
+hint: The inner key is date[:7].
+hint: Convert the inner defaultdicts to plain dictionaries before returning.
+solution: A dictionary of defaultdicts adds to a cell without checking whether it exists. The last test is the tie-out: the cells of the pivot add up to the ledger total.
+
+@practice ms
+prompt: A manager asks for a summary of expense postings by account. Select every check that would help you confirm the summary is complete.
+choice*: The sum of the account totals equals the sum of all the postings.
+choice*: The number of postings counted across the accounts equals the number of rows in the ledger.
+choice*: No account appears in the ledger that is missing from the summary.
+choice: The largest account total is a round number.
+choice: The summary lists the accounts in alphabetical order.
+hint: A complete summary neither drops nor double counts a posting.
+solution: Tying the total, the count and the list of accounts to the ledger shows that every row went into exactly one group. Whether a total is round, or how the accounts are ordered, says nothing about completeness.
+
+@quiz code
+prompt: Write `top_accounts(totals, n)` where `totals` maps account names to cents. Return a list of the `n` accounts with the largest absolute totals, as `(account, cents)` tuples, largest first. Break ties by account name in alphabetical order.
+starter:
+```python
+def top_accounts(totals, n):
+    pass
+```
+tests:
+```python
+t = {"Rent expense": 300000, "Supplies expense": 52050, "Sales revenue": -900000, "Utilities expense": 52050}
+assert top_accounts(t, 1) == [("Sales revenue", -900000)]
+assert top_accounts(t, 3) == [("Sales revenue", -900000), ("Rent expense", 300000), ("Supplies expense", 52050)]
+assert top_accounts({}, 2) == []
+assert len(top_accounts(t, 10)) == 4
+```
+model:
+```python
+def top_accounts(totals, n):
+    """The n accounts with the largest absolute totals; ties by name."""
+    ranked = sorted(totals.items(), key=lambda item: (-abs(item[1]), item[0]))
+    return ranked[:n]
+```
+hint: Sort with a key that is a tuple: first the negative absolute amount, then the name.
+solution: Sorting on -abs(cents) puts the largest magnitude first, and the account name breaks ties. Slicing with [:n] also handles n larger than the number of accounts.
+
+@quiz text
+prompt: What does this program print?
+
+```python
+from collections import defaultdict
+sales = [("N", 500), ("S", 300), ("N", 250), ("E", 100)]
+by = defaultdict(int)
+for region, cents in sales:
+    by[region] += cents
+print(by["N"], by["W"], len(by))
+```
+answer: 750 0 4
+check: run("from collections import defaultdict\nsales = [('N', 500), ('S', 300), ('N', 250), ('E', 100)]\nby = defaultdict(int)\nfor region, cents in sales:\n    by[region] += cents\nprint(by['N'], by['W'], len(by))")
+hint: Reading a missing key from a defaultdict creates it with the default value.
+solution: N totals 750. The lookup of W creates the key W with value 0, so it prints 0 and the dictionary then has four keys (N, S, E and W). Reading a missing key from a defaultdict changes the dictionary, which is worth remembering before you count its keys.
+
+@quiz mc
+prompt: A pivot of expense accounts by month totals \$41,200, but the ledger's expense postings total \$41,950. What is the most likely explanation to investigate first?
+choice*: Some postings fell outside the grouping, for example a date or account that was not read correctly.
+choice: Python rounded the totals because dictionaries store floats.
+choice: A pivot always differs from the ledger by a small amount.
+choice: The months were sorted in the wrong order.
+hint: A correct grouping puts every posting in exactly one cell.
+solution: A summary that does not tie means a posting was lost or double counted, often because of a bad key or an unreadable date. If amounts are integer cents, rounding does not occur; a pivot must tie exactly; and the sort order of the months does not change any total.

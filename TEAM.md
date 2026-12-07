@@ -153,18 +153,18 @@ The owner chose on Dec 6 that Claude writes all 23 new courses and that Codex an
 | A6 | Governmental and not-for-profit accounting | Claude | Grok | writing |
 | A7 | Cost management and performance analysis | Claude | Codex | writing |
 | A8 | Accounting information systems and internal control | Claude | Grok | writing |
-| A9 | Information systems, security and SOC engagements | Claude | Grok | not started |
+| A9 | Information systems, security and SOC engagements | Claude | Grok | writing |
 | A10 | Data analytics for accounting with Python | Claude | Codex | writing |
 | A11 | Auditing and assurance I | Claude | Codex | writing |
-| A12 | Auditing and assurance II | Claude | Grok | not started |
+| A12 | Auditing and assurance II | Claude | Grok | writing |
 | A13 | Federal taxation of individuals | Claude | Codex | writing |
-| A14 | Federal taxation of entities and property transactions | Claude | Codex | not started |
-| A15 | Tax research, procedure and planning | Claude | Grok | not started |
+| A14 | Federal taxation of entities and property transactions | Claude | Codex | writing |
+| A15 | Tax research, procedure and planning | Claude | Grok | writing |
 | A16 | Business law for accountants | Claude | Grok | writing |
-| A17 | Professional ethics and responsibilities | Claude | Grok | not started |
-| P1 | CPA Exam review: Financial Accounting and Reporting (FAR) | Claude | Codex | not started |
-| P2 | CPA Exam review: Auditing and Attestation (AUD) | Claude | Grok | not started |
-| P3 | CPA Exam review: Taxation and Regulation (REG) | Claude | Grok | not started |
+| A17 | Professional ethics and responsibilities | Claude | Grok | writing |
+| P1 | CPA Exam review: Financial Accounting and Reporting (FAR) | Claude | Codex | writing |
+| P2 | CPA Exam review: Auditing and Attestation (AUD) | Claude | Grok | writing |
+| P3 | CPA Exam review: Taxation and Regulation (REG) | Claude | Grok | writing |
 | P4 | CPA Exam review: Business Analysis and Reporting (BAR) | Claude | Codex | not started |
 | P5 | CPA Exam review: Information Systems and Controls (ISC) | Claude | Grok | not started |
 | P6 | CPA Exam review: Tax Compliance and Planning (TCP) | Claude | Grok | not started |
