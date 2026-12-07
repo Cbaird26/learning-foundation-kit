@@ -41,3 +41,4 @@ Reused, not rewritten: K1–K10, J1–J10, H1–H16 and C1–C5 from the Finance
 
 ## Log
 - 2026-12-06: design done: 66 courses (43 reused from Finance and revalidated with 0 errors; 23 new: A1–A17 and P1–P6), the journal-entry and worksheet item types built into the parser, validator, grader and app alongside the matrix, drop-down, highlight and ordered-response formats and simulations with exhibits (bow-ties and clinical judgment steps removed), Python in the page restored from ECE, journal-entry and worksheet generators for all twelve A1 lessons (18,000 test draws pass), brief with verified 2026 tax amounts, One Big Beautiful Bill Act provisions, CPA Exam facts and licensure paths, review template, and the validated example lesson (in place as A2 L03)
+- 2026-12-06: first wave of twelve writers started: A1, A2 (around the example L03), A3, A4, A5, A6, A7, A8, A10, A11, A13, A16

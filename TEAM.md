@@ -145,22 +145,22 @@ The owner chose on Dec 6 that Claude writes all 23 new courses and that Codex an
 
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
-| A1 | The accounting cycle lab: from journal entries to financial statements | Claude | Codex | not started |
-| A2 | Intermediate accounting I | Claude | Codex | not started |
-| A3 | Intermediate accounting II | Claude | Codex | not started |
-| A4 | Intermediate accounting III | Claude | Codex | not started |
-| A5 | Advanced accounting | Claude | Codex | not started |
-| A6 | Governmental and not-for-profit accounting | Claude | Grok | not started |
-| A7 | Cost management and performance analysis | Claude | Codex | not started |
-| A8 | Accounting information systems and internal control | Claude | Grok | not started |
+| A1 | The accounting cycle lab: from journal entries to financial statements | Claude | Codex | writing |
+| A2 | Intermediate accounting I | Claude | Codex | writing |
+| A3 | Intermediate accounting II | Claude | Codex | writing |
+| A4 | Intermediate accounting III | Claude | Codex | writing |
+| A5 | Advanced accounting | Claude | Codex | writing |
+| A6 | Governmental and not-for-profit accounting | Claude | Grok | writing |
+| A7 | Cost management and performance analysis | Claude | Codex | writing |
+| A8 | Accounting information systems and internal control | Claude | Grok | writing |
 | A9 | Information systems, security and SOC engagements | Claude | Grok | not started |
-| A10 | Data analytics for accounting with Python | Claude | Codex | not started |
-| A11 | Auditing and assurance I | Claude | Codex | not started |
+| A10 | Data analytics for accounting with Python | Claude | Codex | writing |
+| A11 | Auditing and assurance I | Claude | Codex | writing |
 | A12 | Auditing and assurance II | Claude | Grok | not started |
-| A13 | Federal taxation of individuals | Claude | Codex | not started |
+| A13 | Federal taxation of individuals | Claude | Codex | writing |
 | A14 | Federal taxation of entities and property transactions | Claude | Codex | not started |
 | A15 | Tax research, procedure and planning | Claude | Grok | not started |
-| A16 | Business law for accountants | Claude | Grok | not started |
+| A16 | Business law for accountants | Claude | Grok | writing |
 | A17 | Professional ethics and responsibilities | Claude | Grok | not started |
 | P1 | CPA Exam review: Financial Accounting and Reporting (FAR) | Claude | Codex | not started |
 | P2 | CPA Exam review: Auditing and Attestation (AUD) | Claude | Grok | not started |
