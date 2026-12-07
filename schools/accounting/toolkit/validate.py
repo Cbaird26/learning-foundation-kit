@@ -497,6 +497,22 @@ def check_ngn(item, key, errs, warns, batch):
             if len(a) > 60: warns.append(f'{key}: account {a[:30]!r} is long for a drop-down list')
         dr = sum(ln['amt'] for ln in lines if ln['side'] == 'D'); cr = sum(ln['amt'] for ln in lines if ln['side'] == 'C')
         if not any(ln['side'] == 'D' for ln in lines) or not any(ln['side'] == 'C' for ln in lines): errs.append(f'{key}: a journal entry needs at least one debit and one credit')
+        # pairs of listed accounts that would both be acceptable: the key must be the only correct entry from the list
+        keyset = {acc[i] for i in used if i < len(acc)}; listed = set(acc); low = item.get('prompt', '').lower()
+        declares = any(acc[ln['a']] in ('Dividends payable', 'Cash dividends payable', 'Property dividends payable', 'Common stock dividend distributable', 'Cash')
+                       for ln in lines if ln['side'] == 'C' and ln['a'] < len(acc))
+        re_debit = any(acc[ln['a']] == 'Retained earnings' and ln['side'] == 'D' for ln in lines if ln['a'] < len(acc))
+        pairs = [('Dividends', 'Retained earnings'), ('Cash dividends', 'Retained earnings'), ('Stock dividends', 'Retained earnings')]
+        if re_debit and declares and not ({'Dividends', 'Cash dividends', 'Stock dividends', 'Income summary'} & keyset):
+            pairs += [('Retained earnings', 'Dividends'), ('Retained earnings', 'Cash dividends'), ('Retained earnings', 'Stock dividends')]
+        for k_acc, other in tuple(pairs) + (('Sales returns and allowances', 'Sales revenue'), ('Sales discounts', 'Sales revenue'),
+                             ('Unearned revenue', 'Contract liability'), ('Contract liability', 'Unearned revenue'),
+                             ('Allowance for doubtful accounts', 'Allowance for credit losses'), ('Allowance for credit losses', 'Allowance for doubtful accounts'),
+                             ('Bad debt expense', 'Credit loss expense'), ('Credit loss expense', 'Bad debt expense')):
+            if k_acc in keyset and other in listed and other not in keyset and k_acc.lower() not in low:
+                errs.append(f"{key}: the account list has both {k_acc!r} (in the key) and {other!r}, so a second entry would also be right; replace {other!r} with a different distractor, or name {k_acc!r} in the prompt")
+        if 'Income summary' in keyset and 'Retained earnings' in listed and 'Retained earnings' not in keyset and 'income summary' not in low:
+            errs.append(f"{key}: the key closes through Income summary but Retained earnings is also listed; say 'to Income summary' in the prompt or replace Retained earnings")
         if abs(dr - cr) > 0.005: errs.append(f'{key}: the entry does not balance: debits {dr:,.2f}, credits {cr:,.2f}')
         if 'check' in item:
             try:
