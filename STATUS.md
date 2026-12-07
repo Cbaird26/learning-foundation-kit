@@ -354,6 +354,75 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 | P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | 13/13 | yes | yes |
 <!-- /nursing-course-table -->
 
+## In progress: Accounting Learning Foundation (`schools/accounting`)
+
+Accounting from kindergarten through the college business core and a complete accounting degree to the CPA Exam, with
+CPA-style task-based simulations, unlimited journal-entry practice and Python in the page (owner's choices, Dec 6:
+"CPA: Core plus all three Disciplines", "CPA-style simulations", "Unlimited journal-entry practice" and "Python in the
+page", and "Claude writes all"; Codex and Grok give second-opinion reviews by pull request). 66 courses in six stages:
+K–12 and the business core from the Finance school (K1–K10, J1–J10, H1–H16, C1–C5, plus Finance C7 as C6, corporate
+finance I, and Finance C11 as C7, financial statement analysis), all 43 revalidated with 0 errors; and 23 new courses:
+seventeen for the accounting degree (A1–A17: the accounting cycle lab, intermediate accounting I–III, advanced,
+governmental and not-for-profit, cost management, information systems and controls, IT security and SOC engagements,
+data analytics with Python, auditing I–II, three tax courses, business law and professional ethics) and six CPA Exam
+reviews (P1–P6: FAR, AUD and REG, and the BAR, ISC and TCP Disciplines). The lesson format gains two item types,
+`journal` (the learner chooses an account and types a debit or a credit on each line; order-insensitive grading with
+partial feedback) and `table` (worksheet blanks with tolerances), alongside matrix, drop-down, highlight and order
+items and `@case` simulations with exhibits in tabs that update as the task unfolds (the Nursing bow-tie and clinical
+judgment steps are removed). Python runs in the page (Brython, as in ECE). A1's practice sessions mix fixed items with
+freshly generated journal entries and worksheets for all twelve lessons (`src/generators.good.js`). The brief carries
+verified 2026 federal tax amounts and One Big Beautiful Bill Act provisions, the CPA Exam facts (structure, scoring,
+testing policy) and the licensure paths lessons may state. Storage prefix `acctlf`; site file
+`accounting-learning-foundation.html`; planned home: hub folder `accounting/` (publishing needs the owner's yes).
+
+| Step | State |
+| --- | --- |
+| 1. Curriculum (`schools/accounting/work/curriculum.py`) and course files | done (Dec 6); the 43 reused courses revalidated with this school's validator (0 errors) |
+| 2. Brief, review template, validated example lesson (`example_accounting_lesson.txt`, also A2 L03), rebranded app with the journal and worksheet types, simulations, Python and journal-entry generators | done (Dec 6): generator tests (18,000 draws) and UI tests (38 checks, desktop and phone) pass |
+| 3. Write the 23 new courses (Claude writes all; see TEAM.md) | next |
+| 4. Independent review of each course | not started |
+| 5. Integrate and build | not started |
+| 6. Test the page | not started |
+| 7. Publish (owner's yes first) | not started |
+| 8. Add to the hub | not started |
+
+How to continue step 3: for each course without 13 files, write it exactly as `schools/accounting/toolkit/BRIEF.md`
+says, using `schools/accounting/toolkit/courses/<CODE>.json` and the example
+`schools/accounting/toolkit/example_accounting_lesson.txt`, then run `python3 schools/accounting/toolkit/validate.py
+<CODE>` until it reports 0 errors (courses with code items need Playwright's Chromium and run `scripts/pyworker.py`
+once first to build `build/pyworker.js`). A2 L03 is the example lesson and is already in place: keep it.
+`schools/accounting/work/WRITERS.md` has the writer prompt, per-course notes and the log. Step 4 uses
+`schools/accounting/toolkit/REVIEW.md`; record each review in `schools/accounting/work/review_log.txt`. Paths in the
+toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if your checkout lives elsewhere.
+
+<!-- accounting-course-table -->
+| Course | Title | Files | Validates | Reviewed |
+| --- | --- | --- | --- | --- |
+| A1 | The accounting cycle lab: from journal entries to financial statements | 0/13 | no | no |
+| A2 | Intermediate accounting I | 1/13 | no | no |
+| A3 | Intermediate accounting II | 0/13 | no | no |
+| A4 | Intermediate accounting III | 0/13 | no | no |
+| A5 | Advanced accounting | 0/13 | no | no |
+| A6 | Governmental and not-for-profit accounting | 0/13 | no | no |
+| A7 | Cost management and performance analysis | 0/13 | no | no |
+| A8 | Accounting information systems and internal control | 0/13 | no | no |
+| A9 | Information systems, security and SOC engagements | 0/13 | no | no |
+| A10 | Data analytics for accounting with Python | 0/13 | no | no |
+| A11 | Auditing and assurance I | 0/13 | no | no |
+| A12 | Auditing and assurance II | 0/13 | no | no |
+| A13 | Federal taxation of individuals | 0/13 | no | no |
+| A14 | Federal taxation of entities and property transactions | 0/13 | no | no |
+| A15 | Tax research, procedure and planning | 0/13 | no | no |
+| A16 | Business law for accountants | 0/13 | no | no |
+| A17 | Professional ethics and responsibilities | 0/13 | no | no |
+| P1 | CPA Exam review: Financial Accounting and Reporting (FAR) | 0/13 | no | no |
+| P2 | CPA Exam review: Auditing and Attestation (AUD) | 0/13 | no | no |
+| P3 | CPA Exam review: Taxation and Regulation (REG) | 0/13 | no | no |
+| P4 | CPA Exam review: Business Analysis and Reporting (BAR) | 0/13 | no | no |
+| P5 | CPA Exam review: Information Systems and Controls (ISC) | 0/13 | no | no |
+| P6 | CPA Exam review: Tax Compliance and Planning (TCP) | 0/13 | no | no |
+<!-- /accounting-course-table -->
+
 ## Queue of future schools (one at a time, in this order)
 
 1. AI and machine learning (done, live)
@@ -362,7 +431,7 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 4. Economics (to economics PhD prep) (done, live)
 5. Electrical and computer engineering (to the FE and PE exams) (done, live)
 6. Nursing (to the NCLEX-RN) (done, live)
-7. Accounting (to the CPA exam)
+7. Accounting (to the CPA exam) (in progress)
 8. Psychology (to licensure via the EPPP, or a research PhD)
 9. Public health and epidemiology (to the MPH and the CPH exam)
 10. Actuarial science (to the first SOA exams, P and FM)
@@ -530,4 +599,5 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 - 2026-12-06: Nursing: all 30 courses written (P2 and P3 finished last); P1 reviewed internally (28 reviewed); P2 and P3 in review. A trial build of the whole school passes the UI flow and Next Generation item tests; route and exam tests over the new courses are running
 - 2026-12-06: Nursing: P2 and P3 reviewed: all 30 courses written and reviewed internally, and all validate with 0 errors and 0 warnings. Every file that shows the brief's reference ranges now says that laboratories set their own; the brief's NCLEX facts gained two checked against nclex.com and the 2026 candidate bulletin. Final build made (10.0 MB); a phone-width overflow from long week titles fixed; UI, Next Generation and generator tests pass; full route and exam tests running
 - 2026-12-06: Nursing: testing done on the final build (3,612 route visits with 0 problems after fixing one phone overflow in the reused H2 L11; all 60 finals at 100% with the key; UI, Next Generation and generator tests pass; privacy scan clean). Waiting for the owner's yes to publish
-- 2026-12-06: Nursing published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/nursing/ (hub folder `nursing/`; the Pages deployment succeeded) and listed on the hub, whose no-script fallback now names all twelve schools. Codex and Grok can start their second-opinion reviews (TEAM.md). Next in the queue: 7. Accounting (to the CPA exam)
+- 2026-12-06: Nursing published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/nursing/ (hub folder `nursing/`; the Pages deployment succeeded) and listed on the hub, whose no-script fallback now names all twelve schools. Codex and Grok can start their second-opinion reviews (TEAM.md). Next in the queue: 7. Accounting (to the CPA exam) (in progress)
+- 2026-12-06: Accounting started (owner's choices: "CPA: Core plus all three Disciplines", "CPA-style simulations", "Unlimited journal-entry practice", "Python in the page", "Claude writes all"). Design done: 66 courses (43 reused from Finance and revalidated with 0 errors; 23 new), the `journal` and `table` item types in the parser, validator, grader and app (cards on phones), simulations with exhibits, Python restored from ECE, journal-entry and worksheet generators for all twelve A1 lessons, the brief with verified 2026 tax amounts, One Big Beautiful Bill Act provisions, CPA Exam facts and licensure paths, the review template and the validated example lesson (A2 L03). Next: the writers
