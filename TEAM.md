@@ -147,26 +147,26 @@ The owner chose on Dec 6 that Claude writes all 23 new courses and that Codex an
 |--------|-------|--------|----------|-------|
 | A1 | The accounting cycle lab: from journal entries to financial statements | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
 | A2 | Intermediate accounting I | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| A3 | Intermediate accounting II | Claude | Codex | written (Dec 7); internal review in progress |
+| A3 | Intermediate accounting II | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
 | A4 | Intermediate accounting III | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| A5 | Advanced accounting | Claude | Codex | written (Dec 7); internal review in progress |
+| A5 | Advanced accounting | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
 | A6 | Governmental and not-for-profit accounting | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
 | A7 | Cost management and performance analysis | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| A8 | Accounting information systems and internal control | Claude | Grok | written (Dec 7); internal review in progress |
+| A8 | Accounting information systems and internal control | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
 | A9 | Information systems, security and SOC engagements | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
-| A10 | Data analytics for accounting with Python | Claude | Codex | written (Dec 7); internal review in progress |
-| A11 | Auditing and assurance I | Claude | Codex | written (Dec 7); internal review in progress |
-| A12 | Auditing and assurance II | Claude | Grok | writing |
-| A13 | Federal taxation of individuals | Claude | Codex | written (Dec 7); internal review in progress |
-| A14 | Federal taxation of entities and property transactions | Claude | Codex | writing |
-| A15 | Tax research, procedure and planning | Claude | Grok | written (Dec 7); internal review in progress |
+| A10 | Data analytics for accounting with Python | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
+| A11 | Auditing and assurance I | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
+| A12 | Auditing and assurance II | Claude | Grok | written (Dec 7); internal review in progress |
+| A13 | Federal taxation of individuals | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
+| A14 | Federal taxation of entities and property transactions | Claude | Codex | written (Dec 7); internal review in progress |
+| A15 | Tax research, procedure and planning | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
 | A16 | Business law for accountants | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
-| A17 | Professional ethics and responsibilities | Claude | Grok | written (Dec 7); internal review in progress |
-| P1 | CPA Exam review: Financial Accounting and Reporting (FAR) | Claude | Codex | written (Dec 7); internal review in progress |
-| P2 | CPA Exam review: Auditing and Attestation (AUD) | Claude | Grok | written (Dec 7); internal review in progress |
-| P3 | CPA Exam review: Taxation and Regulation (REG) | Claude | Grok | written (Dec 7); internal review in progress |
-| P4 | CPA Exam review: Business Analysis and Reporting (BAR) | Claude | Codex | writing |
-| P5 | CPA Exam review: Information Systems and Controls (ISC) | Claude | Grok | writing |
+| A17 | Professional ethics and responsibilities | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
+| P1 | CPA Exam review: Financial Accounting and Reporting (FAR) | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
+| P2 | CPA Exam review: Auditing and Attestation (AUD) | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
+| P3 | CPA Exam review: Taxation and Regulation (REG) | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
+| P4 | CPA Exam review: Business Analysis and Reporting (BAR) | Claude | Codex | written (Dec 7); internal review in progress |
+| P5 | CPA Exam review: Information Systems and Controls (ISC) | Claude | Grok | written (Dec 7); internal review in progress |
 | P6 | CPA Exam review: Tax Compliance and Planning (TCP) | Claude | Grok | writing |
 
 Course notes for every writer are in `schools/accounting/work/WRITERS.md` (for example: the brief's account names, every journal item's account list with exactly one correct entry, the 2026 tax amounts only from the brief, CPA Exam facts only as the brief lists them, and invented companies only). The example lesson `schools/accounting/toolkit/example_accounting_lesson.txt` is a format sample (it is also A2 L03): never copy its companies, contracts or items.
