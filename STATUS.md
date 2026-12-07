@@ -20,7 +20,7 @@ A school of artificial intelligence and machine learning: 66 courses from kinder
 | 1. Design (curriculum.py, catalog, BRIEF, REVIEW, example lesson) | done |
 | 2. Rebrand the app (storage prefix `alf`, texts, tutor, method and path pages) | done |
 | 3. Write the 20 new courses | done (see table) |
-| 4. Independent review of each course | in progress: A1, A2, A6, A7 and A16 done (44 fixes); ten more under review |
+| 4. Independent review of each course | in progress: A1, A2, A4, A6, A7, A9 and A16 done (59 fixes); eleven more under review |
 | 5. Integrate and build | done Nov 10: all 64 courses validate with the browser check and build into one 16.2 MB page with 315 runnable code blocks |
 | 6. Test the page | done Nov 10: 852 routes with no KaTeX or page errors, every Try-it block matches standard Python (one `random` block differs by design), practice code, final exam, error log and scratchpad work, no page overflows at phone width (896 pages checked; five wide inline formulas rewritten), privacy scan clean |
 | 7. Publish as `ai-learning-foundation` (owner's yes first) | done (approved; live on GitHub Pages) |
@@ -72,7 +72,7 @@ from the AI school (C8–C10, C22, C23), philosophy of mind from the Metaphysics
 | 1. Curriculum (`schools/neuro/work/curriculum.py`) and course files | done |
 | 2. Brief, review template, validated example lesson (`example_neuro_lesson.txt`), rebranded app | done |
 | 3. Write the 21 new courses | done (Nov 8) |
-| 4. Independent review of each course | in progress: A1, A2, A6, A7 and A16 done (44 fixes); ten more under review |
+| 4. Independent review of each course | in progress: A1, A2, A4, A6, A7, A9 and A16 done (59 fixes); eleven more under review |
 | 5. Integrate and build | done (70 courses validate with 0 errors; 16.7 MB page, 289 runnable blocks) |
 | 6. Test the page | done (292 routes, 0 math errors, 0 page errors; Python, grading, exam and error log checked) |
 | 7. Publish as `neuroscience-learning-foundation` (owner's yes first) | done (owner said yes on Nov 8; live at https://cbaird26.github.io/neuroscience-learning-foundation/) |
@@ -131,7 +131,7 @@ logic from the Metaphysics school (C21), theory of computation from the Coding s
 | 1. Curriculum (`schools/math/work/curriculum.py`) and course files | done |
 | 2. Brief, review template, validated example lesson (`example_math_lesson.txt`), rebranded app | done |
 | 3. Write the 19 new courses (owner's choice, Nov 10: Claude writes all 19; Codex and Grok give second-opinion reviews; see TEAM.md) | done (Nov 10) |
-| 4. Independent review of each course | in progress: A1, A2, A6, A7 and A16 done (44 fixes); ten more under review |
+| 4. Independent review of each course | in progress: A1, A2, A4, A6, A7, A9 and A16 done (59 fixes); eleven more under review |
 | 5. Integrate and build | trial run Nov 10: the 52 existing courses pass validation with the browser check and build into one page; the 12 unwritten courses show as coming |
 | 6. Test the page | trial run Nov 10 on the 52: 696 routes with no KaTeX errors or page errors, all 198 Try-it blocks match standard Python (one `random` block differs by design), practice code, final exam, error log and scratchpad work; an American-spelling pass fixed 149 words, mostly in the reused K–12 courses |
 | 7. Publish (owner's yes first) | done Nov 10: live at https://cbaird26.github.io/learning-foundation/mathematics/ as a folder of the hub repository, because this session could not create a new repository (no signed-in browser); it can move to its own `mathematics-learning-foundation` repository later, leaving a redirect page in the folder |
@@ -185,7 +185,7 @@ intermediate macroeconomics, money and banking from the Finance school (C6, C7);
 | 1. Curriculum (`schools/econ/work/curriculum.py`) and course files | done (Dec 2) |
 | 2. Brief, review template, validated example lesson (`example_econ_lesson.txt`), rebranded app | done (Dec 2) |
 | 3. Write the 20 new courses (Claude writes all; see TEAM.md) | done Dec 2 |
-| 4. Independent review of each course | in progress: A1, A2, A6, A7 and A16 done (44 fixes); ten more under review |
+| 4. Independent review of each course | in progress: A1, A2, A4, A6, A7, A9 and A16 done (59 fixes); eleven more under review |
 | 5. Integrate and build | done Dec 2: all 66 courses validate and build into one page (17.2 MB, 283 runnable code blocks) |
 | 6. Test the page | done Dec 2: every page of all 66 courses on desktop and phone (no errors), interaction test, all 66 finals at 100 percent with the answer key, privacy scan clean |
 | 7. Publish (owner's yes first) | done Dec 2 (owner's choice: a folder of the hub repo, like Mathematics): https://cbaird26.github.io/learning-foundation/economics/ |
@@ -242,7 +242,7 @@ listed adapter at 12 volts or less) or simulated; codes and standards are descri
 | 1. Curriculum (`schools/ece/work/curriculum.py`) and course files | done (Dec 3); the 51 reused courses revalidated with this school's validator |
 | 2. Brief, review template, validated example lesson (`example_ece_lesson.txt`), rebranded app | done (Dec 3) |
 | 3. Write the 22 new courses (Claude writes all; see TEAM.md) | done (Dec 5): all 22 written, each validates with 0 errors |
-| 4. Independent review of each course | in progress: A1, A2, A6, A7 and A16 done (44 fixes); ten more under review |
+| 4. Independent review of each course | in progress: A1, A2, A4, A6, A7, A9 and A16 done (59 fixes); eleven more under review |
 | 5. Integrate and build | done (Dec 5): all 73 courses validate with the browser check; the page builds (17.5 MB, 460 runnable code blocks) |
 | 6. Test the page | done (Dec 5): 3,518 route visits on desktop and phone with 0 problems; every course's final scores 100 percent with the answer key; UI flow (Python scratchpad, grading, error log, saved progress) passes; privacy scan clean |
 | 7. Publish (owner's yes first) | done (Dec 5, owner's yes): https://cbaird26.github.io/learning-foundation/electrical-and-computer-engineering/, checked live in a browser (lessons render, in-page Python runs) |
@@ -305,7 +305,7 @@ the brief lists exactly which NCLEX facts lessons may state.
 | 1. Curriculum (`schools/nursing/work/curriculum.py`) and course files | done (Dec 5); the 30 reused courses revalidated with this school's validator (11 percent items given `unit: %`) |
 | 2. Brief, review template, validated example lesson (`example_nursing_lesson.txt`, also N8 L03), rebranded app with the new item types, case studies and dosage generators | done (Dec 5) |
 | 3. Write the 30 new courses (Claude writes all; see TEAM.md) | done (Dec 6) |
-| 4. Independent review of each course | in progress: A1, A2, A6, A7 and A16 done (44 fixes); ten more under review |
+| 4. Independent review of each course | in progress: A1, A2, A4, A6, A7, A9 and A16 done (59 fixes); eleven more under review |
 | 5. Integrate and build | done (Dec 6): 10.0 MB, all 60 courses |
 | 6. Test the page | done (Dec 6): 3,612 route visits at desktop and phone widths with 0 problems (after one fix), all 60 finals at 100% with the key, UI flow, Next Generation item and generator tests pass, privacy scan clean |
 | 7. Publish (owner's yes first) | done (Dec 6, owner's yes: "Yes, publish and add to hub"): https://cbaird26.github.io/learning-foundation/nursing/; the Pages deployment succeeded |
@@ -379,8 +379,8 @@ testing policy) and the licensure paths lessons may state. Storage prefix `acctl
 | --- | --- |
 | 1. Curriculum (`schools/accounting/work/curriculum.py`) and course files | done (Dec 6); the 43 reused courses revalidated with this school's validator (0 errors) |
 | 2. Brief, review template, validated example lesson (`example_accounting_lesson.txt`, also A2 L03), rebranded app with the journal and worksheet types, simulations, Python and journal-entry generators | done (Dec 6): generator tests (18,000 draws) and UI tests (38 checks, desktop and phone) pass |
-| 3. Write the 23 new courses (Claude writes all; see TEAM.md) | in progress: 16 of 23 written with 0 errors; A12, A14, A15, P1, P4, P5 and P6 writing |
-| 4. Independent review of each course | in progress: A1, A2, A6, A7 and A16 done (44 fixes); ten more under review |
+| 3. Write the 23 new courses (Claude writes all; see TEAM.md) | in progress: 18 of 23 written with 0 errors; A12, A14, P4, P5 and P6 writing |
+| 4. Independent review of each course | in progress: A1, A2, A4, A6, A7, A9 and A16 done (59 fixes); eleven more under review |
 | 5. Integrate and build | not started |
 | 6. Test the page | not started |
 | 7. Publish (owner's yes first) | not started |
@@ -402,25 +402,25 @@ toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if y
 | A2 | Intermediate accounting I | 13/13 | yes | yes |
 | A3 | Intermediate accounting II | 13/13 | no | no |
 | A4 | Intermediate accounting III | 13/13 | yes | yes |
-| A5 | Advanced accounting | 13/13 | yes | no |
+| A5 | Advanced accounting | 13/13 | no | no |
 | A6 | Governmental and not-for-profit accounting | 13/13 | yes | yes |
 | A7 | Cost management and performance analysis | 13/13 | yes | yes |
-| A8 | Accounting information systems and internal control | 13/13 | no | no |
+| A8 | Accounting information systems and internal control | 13/13 | yes | yes |
 | A9 | Information systems, security and SOC engagements | 13/13 | yes | yes |
 | A10 | Data analytics for accounting with Python | 13/13 | no | no |
-| A11 | Auditing and assurance I | 13/13 | yes | no |
-| A12 | Auditing and assurance II | 10/13 | no | no |
+| A11 | Auditing and assurance I | 13/13 | no | no |
+| A12 | Auditing and assurance II | 11/13 | no | no |
 | A13 | Federal taxation of individuals | 13/13 | no | no |
 | A14 | Federal taxation of entities and property transactions | 12/13 | no | no |
 | A15 | Tax research, procedure and planning | 13/13 | yes | no |
 | A16 | Business law for accountants | 13/13 | yes | yes |
-| A17 | Professional ethics and responsibilities | 13/13 | yes | no |
+| A17 | Professional ethics and responsibilities | 13/13 | no | no |
 | P1 | CPA Exam review: Financial Accounting and Reporting (FAR) | 13/13 | yes | no |
 | P2 | CPA Exam review: Auditing and Attestation (AUD) | 13/13 | no | no |
-| P3 | CPA Exam review: Taxation and Regulation (REG) | 13/13 | yes | no |
+| P3 | CPA Exam review: Taxation and Regulation (REG) | 13/13 | no | no |
 | P4 | CPA Exam review: Business Analysis and Reporting (BAR) | 4/13 | no | no |
-| P5 | CPA Exam review: Information Systems and Controls (ISC) | 3/13 | no | no |
-| P6 | CPA Exam review: Tax Compliance and Planning (TCP) | 2/13 | no | no |
+| P5 | CPA Exam review: Information Systems and Controls (ISC) | 4/13 | no | no |
+| P6 | CPA Exam review: Tax Compliance and Planning (TCP) | 3/13 | no | no |
 <!-- /accounting-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
@@ -606,3 +606,4 @@ toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if y
 - 2026-12-07: Accounting: the usage limit stopped all twenty writers on Dec 6 (69 lesson files saved); all resumed. A6 (governmental and not-for-profit) done: 116 items, 0 errors. P4 started
 - 2026-12-07: Accounting: A1, A2, A4, A7, A8, A9, A13 and A16 written with 0 errors (9 of 23 with A6); P5 and P6 started; internal reviews started for A6, A1, A2, A4, A16 and A7
 - 2026-12-07: Accounting: 16 of 23 courses written with 0 errors (A3, A5, A10, A11, A17, P2 and P3 added); internal reviews done for A1 (9 fixes), A2 (5), A6 (13), A7 (11) and A16 (6). The validator now rejects a journal account list holding two acceptable accounts (the commonest fault); it caught two more, fixed
+- 2026-12-07: Accounting: A15 and P1 written (18 of 23); reviews done for A4 (10 fixes) and A9 (5)
