@@ -380,9 +380,9 @@ testing policy) and the licensure paths lessons may state. Storage prefix `acctl
 | 1. Curriculum (`schools/accounting/work/curriculum.py`) and course files | done (Dec 6); the 43 reused courses revalidated with this school's validator (0 errors) |
 | 2. Brief, review template, validated example lesson (`example_accounting_lesson.txt`, also A2 L03), rebranded app with the journal and worksheet types, simulations, Python and journal-entry generators | done (Dec 6): generator tests (18,000 draws) and UI tests (38 checks, desktop and phone) pass |
 | 3. Write the 23 new courses (Claude writes all; see TEAM.md) | done (Dec 7): all 23 written, each validates with 0 errors |
-| 4. Independent review of each course | in progress: 20 of 23 done (A1–A17 and P1–P3; 243 fixes, plus 33 lead fixes of points the reviewers were unsure of); P4, P5 and P6 under review |
-| 5. Integrate and build | preliminary build done (Dec 7): all 66 courses embedded (17.1 MB); final build after the last reviews |
-| 6. Test the page | not started |
+| 4. Independent review of each course | done (Dec 7): all 23 reviewed internally (322 fixes, plus 40 lead fixes of points the reviewers were unsure of); Codex and Grok second opinions welcome by pull request (see TEAM.md) |
+| 5. Integrate and build | done (Dec 7): all 66 courses embedded (17.1 MB); matrix items become cards on phones |
+| 6. Test the page | in progress: every new final, midterm and challenge passes at 100% with the key; UI, generator and checker tests pass; full route test running |
 | 7. Publish (owner's yes first) | not started |
 | 8. Add to the hub | not started |
 
@@ -418,9 +418,9 @@ toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if y
 | P1 | CPA Exam review: Financial Accounting and Reporting (FAR) | 13/13 | yes | yes |
 | P2 | CPA Exam review: Auditing and Attestation (AUD) | 13/13 | yes | yes |
 | P3 | CPA Exam review: Taxation and Regulation (REG) | 13/13 | yes | yes |
-| P4 | CPA Exam review: Business Analysis and Reporting (BAR) | 13/13 | no | no |
-| P5 | CPA Exam review: Information Systems and Controls (ISC) | 13/13 | yes | no |
-| P6 | CPA Exam review: Tax Compliance and Planning (TCP) | 13/13 | yes | no |
+| P4 | CPA Exam review: Business Analysis and Reporting (BAR) | 13/13 | yes | yes |
+| P5 | CPA Exam review: Information Systems and Controls (ISC) | 13/13 | yes | yes |
+| P6 | CPA Exam review: Tax Compliance and Planning (TCP) | 13/13 | yes | yes |
 <!-- /accounting-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
@@ -609,3 +609,4 @@ toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if y
 - 2026-12-07: Accounting: A15 and P1 written (18 of 23); reviews done for A4 (10 fixes) and A9 (5)
 - 2026-12-07: Accounting: A12, A14, P4 and P5 written with 0 errors (22 of 23; P6 writing) and sent to internal review; reviews done for A3, A5, A8, A10, A11, A13, A15, A17, P1, P2 and P3 (18 of 23 reviewed). The lead fixed points the reviewers were unsure of, among them the Chapter 7 priority order, the COSO cube, GASB 103's subsidy subtotal, AU-C 315's current grouping, independence in agreed-upon procedures engagements and two quiz items that repeated practice answers. Also restored the step 4 rows of the six earlier schools in this file, which an Accounting update on Dec 7 had overwritten
 - 2026-12-07: Accounting: all 23 new courses written (P6 last); reviews done for A12 (31 fixes) and A14 (24), with lead fixes; P4, P5 and P6 under review. A preliminary build of all 66 courses passes every new course's final, midterm and challenge at 100% with the key
+- 2026-12-07: Accounting: internal reviews done for P4 (22 fixes), P5 (23) and P6 (34), so all 23 new courses are reviewed (322 reviewer fixes, 40 lead fixes). Matrix items now become cards on phones; ten practice sessions no longer widen the page on phones. Next: the full route test, then the owner's yes to publish

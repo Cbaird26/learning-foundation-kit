@@ -77,7 +77,7 @@
         const sel = q.given[ri] || [];
         return '<tr><th scope="row" class="mx-q">' + mdi(r.text) + '</th>' + it.columns.map((c, ci) => {
           const on = sel.indexOf(ci) >= 0, ok = r.answer.indexOf(ci) >= 0;
-          return '<td class="mx-c' + mark(R, on, ok) + '"><label><input type="' + (multi ? 'checkbox' : 'radio') + '" name="mx-' + ri + '" data-r="' + ri + '" data-c="' + ci + '"' +
+          return '<td class="mx-c' + mark(R, on, ok) + '"><label data-col="' + esc(plain(c)) + '"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="mx-' + ri + '" data-r="' + ri + '" data-c="' + ci + '"' +
             (on ? ' checked' : '') + dis(q) + '><span class="sr-only">' + esc(plain(r.text)) + ': ' + esc(plain(c)) + '</span></label></td>';
         }).join('') + '</tr>';
       }).join('');

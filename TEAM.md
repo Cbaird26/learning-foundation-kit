@@ -165,9 +165,9 @@ The owner chose on Dec 6 that Claude writes all 23 new courses and that Codex an
 | P1 | CPA Exam review: Financial Accounting and Reporting (FAR) | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
 | P2 | CPA Exam review: Auditing and Attestation (AUD) | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
 | P3 | CPA Exam review: Taxation and Regulation (REG) | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
-| P4 | CPA Exam review: Business Analysis and Reporting (BAR) | Claude | Codex | written (Dec 7); internal review in progress |
-| P5 | CPA Exam review: Information Systems and Controls (ISC) | Claude | Grok | written (Dec 7); internal review in progress |
-| P6 | CPA Exam review: Tax Compliance and Planning (TCP) | Claude | Grok | written (Dec 7); internal review in progress |
+| P4 | CPA Exam review: Business Analysis and Reporting (BAR) | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
+| P5 | CPA Exam review: Information Systems and Controls (ISC) | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
+| P6 | CPA Exam review: Tax Compliance and Planning (TCP) | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
 
 Course notes for every writer are in `schools/accounting/work/WRITERS.md` (for example: the brief's account names, every journal item's account list with exactly one correct entry, the 2026 tax amounts only from the brief, CPA Exam facts only as the brief lists them, and invented companies only). The example lesson `schools/accounting/toolkit/example_accounting_lesson.txt` is a format sample (it is also A2 L03): never copy its companies, contracts or items.
 
