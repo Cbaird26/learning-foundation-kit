@@ -1,0 +1,276 @@
+/* Accounting Learning Foundation — task-based simulation items (matrix, drop-down cloze, highlight, ordered response,
+   journal entry and worksheet table) and the exhibits shown above every item that belongs to a simulation.
+   Grading lives in checker.js (ToEChecker.grade); this module renders, wires and describes the items. */
+(function () {
+  'use strict';
+  const App = window.ToEApp;
+  const { esc, mdi, md, shuffle, $, $$ } = App;
+  const TYPES = { matrix: 1, cloze: 1, highlight: 1, order: 1, journal: 1, table: 1 };
+  const has = (t) => !!TYPES[t];
+  const idx = (a) => a.map((_, i) => i);
+  const plain = (s) => String(s == null ? '' : s).replace(/[$*`_]/g, '').replace(/\s+/g, ' ').trim();
+  const dis = (q) => (q.done ? ' disabled' : '');
+  const reveal = (s, q) => q.done && s.mode !== 'exam';
+  const mark = (R, on, ok) => (R ? (on && ok ? ' right' : on ? ' wrong' : ok ? ' missed' : '') : (on ? ' sel' : ''));
+  const money = (s) => window.ToEChecker.money(s);
+  const fmt = (v) => (v < 0 ? '(' + Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 4 }) + ')' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 4 }));
+  const jeRows = (it) => Math.max(5, (it.answer || []).length + 2);
+  const filled = (x) => x != null && String(x).trim() !== '';
+  // the learner's journal lines that match the key, one key line each (for marking rows after the item is done)
+  function jeMatches(it, rows) {
+    const used = (it.answer || []).map(() => false);
+    return rows.map((r) => {
+      if (!r || !filled(r.a) || filled(r.d) === filled(r.c)) return false;
+      const amt = money(filled(r.d) ? r.d : r.c), side = filled(r.d) ? 'D' : 'C';
+      const k = it.answer.findIndex((w, j) => !used[j] && Number(w.a) === Number(r.a) && w.side === side && Math.abs(w.amt - amt) < 0.005);
+      if (k >= 0) used[k] = true;
+      return k >= 0;
+    });
+  }
+  function jeTotals(rows) {
+    let d = 0, c = 0;
+    rows.forEach((r) => { const x = money(r.d), y = money(r.c); if (isFinite(x)) d += x; if (isFinite(y)) c += y; });
+    return { d: d, c: c };
+  }
+  function totalsHtml(rows) {
+    const T = jeTotals(rows), bal = Math.abs(T.d - T.c) < 0.005;
+    return '<th scope="row">Totals</th><td class="je-num" data-lab="Debits">' + fmt(Math.round(T.d * 100) / 100) + '</td><td class="je-num" data-lab="Credits">' + fmt(Math.round(T.c * 100) / 100) + '</td>' +
+      '<td class="je-bal ' + (T.d === 0 && T.c === 0 ? '' : bal ? 'ok' : 'off') + '">' + (T.d === 0 && T.c === 0 ? '' : bal ? 'Balanced' : 'Not balanced') + '</td>';
+  }
+
+  // ---------- state ----------
+  function init(q) {
+    const it = q.item;
+    if (it.type === 'matrix') q.given = it.rows.map(() => []);
+    else if (it.type === 'cloze') { q.given = it.blanks.map(() => null); q.order = it.blanks.map((b) => shuffle(idx(b.options))); }
+    else if (it.type === 'highlight') q.given = [];
+    else if (it.type === 'order') {
+      let o = idx(it.entries);
+      for (let k = 0; k < 20 && o.every((v, i) => v === i); k++) o = shuffle(idx(it.entries));
+      q.given = o;
+    } else if (it.type === 'journal') {
+      q.given = Array.from({ length: jeRows(it) }, () => ({ a: '', d: '', c: '' }));
+      q.order = idx(it.accounts).sort((x, y) => it.accounts[x].localeCompare(it.accounts[y]));
+    } else if (it.type === 'table') q.given = it.answer.map(() => '');
+  }
+  const value = (q) => JSON.parse(JSON.stringify(q.given));
+  function incomplete(q) {
+    const it = q.item, g = q.given || {};
+    if (it.type === 'matrix') {
+      if (it.multi) return g.some((a) => a && a.length) ? '' : 'Select at least one option.';
+      return g.some((a) => !a || !a.length) ? 'Choose an option in every row.' : '';
+    }
+    if (it.type === 'cloze') return g.some((v) => v == null) ? 'Choose an option in every drop-down list.' : '';
+    if (it.type === 'highlight') return g.length ? '' : 'Highlight at least one part.';
+    if (it.type === 'journal') return g.some((r) => filled(r.a) && (filled(r.d) || filled(r.c))) ? '' : 'Enter at least one line: choose an account and type its amount.';
+    if (it.type === 'table') return g.some((v) => !filled(v)) ? 'Fill in every blank cell.' : '';
+    return '';
+  }
+
+  // ---------- rendering ----------
+  function render(s, q) {
+    const it = q.item, R = reveal(s, q);
+    if (it.type === 'matrix') {
+      const multi = !!it.multi;
+      const head = '<tr><th scope="col" class="mx-q"><span class="sr-only">Statement</span></th>' + it.columns.map((c) => '<th scope="col">' + mdi(c) + '</th>').join('') + '</tr>';
+      const body = it.rows.map((r, ri) => {
+        const sel = q.given[ri] || [];
+        return '<tr><th scope="row" class="mx-q">' + mdi(r.text) + '</th>' + it.columns.map((c, ci) => {
+          const on = sel.indexOf(ci) >= 0, ok = r.answer.indexOf(ci) >= 0;
+          return '<td class="mx-c' + mark(R, on, ok) + '"><label data-col="' + esc(plain(c)) + '"><input type="' + (multi ? 'checkbox' : 'radio') + '" name="mx-' + ri + '" data-r="' + ri + '" data-c="' + ci + '"' +
+            (on ? ' checked' : '') + dis(q) + '><span class="sr-only">' + esc(plain(r.text)) + ': ' + esc(plain(c)) + '</span></label></td>';
+        }).join('') + '</tr>';
+      }).join('');
+      return '<p class="faint ngn-help">' + (multi ? 'Select every option that applies in each row.' : 'Choose one option in each row.') + '</p>' +
+        '<div class="mx-wrap"><table class="mx"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+    }
+    if (it.type === 'cloze') {
+      const parts = String(it.cloze).replace(/\s*\n\s*/g, ' ').split(/\{(\d+)\}/);
+      let html = '';
+      parts.forEach((p, k) => {
+        if (k % 2 === 0) { html += p ? '<span>' + mdi(p) + '</span>' : ''; return; }
+        const bi = +p - 1, b = it.blanks[bi];
+        if (!b) return;
+        const g = q.given[bi];
+        html += '<select class="cz' + (R ? (g === b.answer ? ' right' : ' wrong') : '') + '" data-b="' + bi + '" aria-label="Drop-down list ' + (bi + 1) + '"' + dis(q) + '>' +
+          '<option value="">Select…</option>' + q.order[bi].map((oi) => '<option value="' + oi + '"' + (g === oi ? ' selected' : '') + '>' + esc(b.options[oi]) + '</option>').join('') + '</select>' +
+          (R && g !== b.answer ? '<span class="cz-fix">' + esc(b.options[b.answer]) + '</span>' : '');
+      });
+      return '<p class="faint ngn-help">Choose the option that best completes each drop-down list.</p><div class="cz-text">' + html + '</div>';
+    }
+    if (it.type === 'highlight') {
+      const sel = new Set(q.given), ans = new Set(it.answer);
+      const html = md(it.passage).replace(/⟦(\d+)⟧/g, (m0, n) => {
+        const i = +n, on = sel.has(i), ok = ans.has(i);
+        return '<button type="button" class="hl' + mark(R, on, ok) + '" data-h="' + i + '" aria-pressed="' + on + '"' + dis(q) + '>' + mdi(it.spans[i] || '') + '</button>';
+      });
+      return '<p class="faint ngn-help">Select every part that answers the question; select a part again to clear it.</p><div class="hl-text">' + html + '</div>';
+    }
+    if (it.type === 'order') {
+      const n = q.given.length;
+      return '<p class="faint ngn-help">Put the entries in the correct order with the arrow buttons.</p><ol class="ord">' + q.given.map((ei, pos) => {
+        const lab = esc(plain(it.entries[ei]));
+        return '<li class="ord-item' + (R ? (ei === pos ? ' right' : ' wrong') : '') + '"><span class="ord-n" aria-hidden="true">' + (pos + 1) + '</span><span class="ord-t">' + mdi(it.entries[ei]) + '</span>' +
+          (q.done ? '' : '<span class="ord-btns"><button type="button" class="btn btn-sm" data-up="' + pos + '"' + (pos === 0 ? ' disabled' : '') + ' aria-label="Move up: ' + lab + '">↑</button>' +
+            '<button type="button" class="btn btn-sm" data-down="' + pos + '"' + (pos === n - 1 ? ' disabled' : '') + ' aria-label="Move down: ' + lab + '">↓</button></span>') + '</li>';
+      }).join('') + '</ol>';
+    }
+    if (it.type === 'journal') {
+      const ok = R ? jeMatches(it, q.given) : [];
+      const opts = (sel) => '<option value="">Select an account…</option>' + q.order.map((ai) => '<option value="' + ai + '"' + (String(sel) === String(ai) ? ' selected' : '') + '>' + esc(it.accounts[ai]) + '</option>').join('');
+      const body = q.given.map((r, ri) => {
+        const used = filled(r.a) || filled(r.d) || filled(r.c);
+        return '<tr class="' + (R && used ? (ok[ri] ? 'right' : 'wrong') : '') + '"><td><select class="je-a" data-r="' + ri + '" aria-label="Line ' + (ri + 1) + ' account"' + dis(q) + '>' + opts(r.a) + '</select></td>' +
+          '<td><input class="je-d je-num" data-r="' + ri + '" inputmode="decimal" autocomplete="off" aria-label="Line ' + (ri + 1) + ' debit" placeholder="Debit" value="' + esc(r.d) + '"' + dis(q) + '></td>' +
+          '<td><input class="je-c je-num" data-r="' + ri + '" inputmode="decimal" autocomplete="off" aria-label="Line ' + (ri + 1) + ' credit" placeholder="Credit" value="' + esc(r.c) + '"' + dis(q) + '></td></tr>';
+      }).join('');
+      return '<p class="faint ngn-help">Record the entry: choose an account on each line you need and type its amount as a debit or a credit. Leave the other lines blank; the order of the lines does not matter.</p>' +
+        '<div class="je-wrap"><table class="je"><thead><tr><th scope="col">Account</th><th scope="col" class="je-num">Debit</th><th scope="col" class="je-num">Credit</th></tr></thead><tbody>' + body + '</tbody>' +
+        '<tfoot><tr class="je-tot">' + totalsHtml(q.given) + '</tr></tfoot></table></div>';
+    }
+    if (it.type === 'table') {
+      const head = '<tr>' + it.header.map((h) => '<th scope="col">' + mdi(h) + '</th>').join('') + '</tr>';
+      const body = it.grid.map((row) => {
+        const label = (row.find((c) => c.t != null && String(c.t).trim()) || {}).t || '';
+        return '<tr>' + row.map((c, ci) => {
+          if (c.k == null) return ci === 0 ? '<th scope="row">' + mdi(c.t) + '</th>' : '<td>' + mdi(c.t) + '</td>';
+          const g = q.given[c.k], ok = R ? money(g) !== null && Math.abs(money(g) - it.answer[c.k]) <= ((it.tols || [])[c.k] != null ? it.tols[c.k] : 0.005) + 1e-9 : false;
+          return '<td class="tb-c' + (R ? (ok ? ' right' : ' wrong') : '') + '"><input class="tb-in je-num" data-k="' + c.k + '" inputmode="decimal" autocomplete="off" aria-label="' + esc(plain(label) + (label ? ', ' : '') + plain(it.header[ci] || 'value')) + '" value="' + esc(g) + '"' + dis(q) + '>' +
+            (R && !ok ? '<span class="tb-fix">' + esc(fmt(it.answer[c.k])) + '</span>' : '') + '</td>';
+        }).join('') + '</tr>';
+      }).join('');
+      return '<p class="faint ngn-help">Fill in each blank cell with a number. Commas are fine; write a negative number as -300 or (300).</p>' +
+        '<div class="tb-wrap"><table class="tb"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+    }
+    return '';
+  }
+
+  // ---------- events ----------
+  function wire(s, q, rerender) {
+    const it = q.item;
+    if (q.done) return;
+    if (it.type === 'matrix') {
+      $$('.mx input').forEach((inp) => inp.addEventListener('change', () => {
+        const r = +inp.dataset.r, c = +inp.dataset.c;
+        if (it.multi) {
+          const a = q.given[r] || [], k = a.indexOf(c);
+          if (inp.checked && k < 0) a.push(c);
+          if (!inp.checked && k >= 0) a.splice(k, 1);
+          q.given[r] = a;
+        } else q.given[r] = [c];
+        $$('input[name="mx-' + r + '"]').forEach((x) => x.closest('td').classList.toggle('sel', x.checked));
+      }));
+    } else if (it.type === 'cloze') {
+      $$('select.cz').forEach((sel) => sel.addEventListener('change', () => { q.given[+sel.dataset.b] = sel.value === '' ? null : +sel.value; }));
+    } else if (it.type === 'highlight') {
+      $$('button.hl').forEach((b) => b.addEventListener('click', () => {
+        const i = +b.dataset.h, k = q.given.indexOf(i);
+        if (k >= 0) q.given.splice(k, 1); else q.given.push(i);
+        b.classList.toggle('sel', k < 0);
+        b.setAttribute('aria-pressed', String(k < 0));
+      }));
+    } else if (it.type === 'order') {
+      $$('[data-up],[data-down]').forEach((b) => b.addEventListener('click', () => {
+        const up = b.dataset.up != null, pos = +(up ? b.dataset.up : b.dataset.down), to = up ? pos - 1 : pos + 1;
+        if (to < 0 || to >= q.given.length) return;
+        const t = q.given[pos]; q.given[pos] = q.given[to]; q.given[to] = t;
+        rerender();
+        const nb = $('[data-' + (up ? 'up' : 'down') + '="' + to + '"]:not([disabled])') || $('[data-' + (up ? 'down' : 'up') + '="' + to + '"]');
+        if (nb) nb.focus();
+      }));
+    } else if (it.type === 'journal') {
+      const tot = () => { const r = $('.je-tot'); if (r) r.innerHTML = totalsHtml(q.given); };
+      $$('select.je-a').forEach((sel) => sel.addEventListener('change', () => { q.given[+sel.dataset.r].a = sel.value === '' ? '' : +sel.value; }));
+      $$('input.je-d,input.je-c').forEach((inp) => inp.addEventListener('input', () => { q.given[+inp.dataset.r][inp.classList.contains('je-d') ? 'd' : 'c'] = inp.value; tot(); }));
+    } else if (it.type === 'table') {
+      $$('input.tb-in').forEach((inp) => inp.addEventListener('input', () => { q.given[+inp.dataset.k] = inp.value; }));
+    }
+    $$('input.je-num').forEach((inp) => inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = $('#check') || $('#submit'); if (b) b.click(); } }));
+  }
+
+  // ---------- answers as text and HTML (error log, results, tutor) ----------
+  function answerOf(it) { return it.answer; }
+  function textOf(it, g) {
+    if (g == null) return '';
+    if (it.type === 'matrix') return it.rows.map((r, i) => plain(r.text) + ': ' + ((g[i] || []).map((c) => plain(it.columns[c])).join(', ') || '(none)')).join('; ');
+    if (it.type === 'cloze') return it.blanks.map((b, i) => (g[i] == null ? '(none)' : b.options[g[i]])).join(' / ');
+    if (it.type === 'highlight') return (g || []).map((i) => plain(it.spans[i])).join('; ');
+    if (it.type === 'order') return (g || []).map((i) => plain(it.entries[i])).join(' → ');
+    if (it.type === 'journal') return jeLines(it, g).map((l) => (l.side === 'D' ? 'Dr ' : 'Cr ') + l.name + ' ' + l.amt).join('; ') || '(no lines)';
+    if (it.type === 'table') return tbCells(it, g).map((c) => c.label + ': ' + c.v).join('; ');
+    return '';
+  }
+  // journal lines and table cells as label/value pairs, for an answer given (rows of {a, d, c}) or the key (lines of {a, side, amt})
+  function jeLines(it, g) {
+    return (g || []).filter((r) => r && (filled(r.a) || filled(r.d) || filled(r.c) || r.side)).map((r) => r.side
+      ? { name: it.accounts[r.a], side: r.side, amt: fmt(r.amt) }
+      : { name: filled(r.a) ? it.accounts[+r.a] : '(no account)', side: filled(r.d) ? 'D' : 'C', amt: filled(r.d) && filled(r.c) ? r.d + ' and ' + r.c : String(filled(r.d) ? r.d : r.c || '(no amount)') });
+  }
+  function tbCells(it, g) {
+    const out = [];
+    it.grid.forEach((row) => {
+      const label = plain((row.find((c) => c.t != null && String(c.t).trim()) || {}).t || '');
+      row.forEach((c, ci) => { if (c.k != null) out.push({ label: (label ? label + ', ' : '') + plain(it.header[ci] || ''), v: g === it.answer ? fmt(g[c.k]) : String(g && filled(g[c.k]) ? g[c.k] : '(blank)') }); });
+    });
+    return out;
+  }
+  function listHtml(it, g) {
+    if (g == null) return '<em>No answer</em>';
+    const li = (xs, tag) => '<' + (tag || 'ul') + ' class="ngn-ans">' + xs.map((x) => '<li>' + x + '</li>').join('') + '</' + (tag || 'ul') + '>';
+    if (it.type === 'matrix') return li(it.rows.map((r, i) => mdi(r.text) + ': <b>' + ((g[i] || []).map((c) => mdi(it.columns[c])).join(', ') || '(none)') + '</b>'));
+    if (it.type === 'cloze') return li(it.blanks.map((b, i) => 'List ' + (i + 1) + ': <b>' + (g[i] == null ? '(none)' : esc(b.options[g[i]])) + '</b>'));
+    if (it.type === 'journal') {
+      const ls = jeLines(it, g);
+      if (!ls.length) return '<em>No lines</em>';
+      return '<table class="je je-mini"><thead><tr><th scope="col">Account</th><th scope="col" class="je-num">Debit</th><th scope="col" class="je-num">Credit</th></tr></thead><tbody>' +
+        ls.map((l) => '<tr><td' + (l.side === 'C' ? ' class="je-cr"' : '') + '>' + esc(l.name) + '</td><td class="je-num">' + (l.side === 'D' ? esc(l.amt) : '') + '</td><td class="je-num">' + (l.side === 'C' ? esc(l.amt) : '') + '</td></tr>').join('') + '</tbody></table>';
+    }
+    if (it.type === 'table') return li(tbCells(it, g).map((c) => esc(c.label) + ': <b>' + esc(c.v) + '</b>'));
+    if (it.type === 'highlight') return (g || []).length ? li(g.map((i) => mdi(it.spans[i]))) : '<em>Nothing highlighted</em>';
+    if (it.type === 'order') return li(g.map((i) => mdi(it.entries[i])), 'ol');
+    return '';
+  }
+  const givenText = (it, g) => textOf(it, g);
+  const correctText = (it) => textOf(it, answerOf(it));
+  const correctHtml = (it) => listHtml(it, answerOf(it));
+  const givenHtml = (q) => listHtml(q.item, q.given);
+  function describe(it) {
+    if (it.type === 'matrix') return 'Matrix item (' + (it.multi ? 'several answers per row allowed' : 'one answer per row') + '). Columns: ' + it.columns.map(plain).join(' | ') + '. Rows: ' + it.rows.map((r) => plain(r.text)).join(' | ');
+    if (it.type === 'cloze') return 'Drop-down item. Text: ' + plain(it.cloze) + '. Lists: ' + it.blanks.map((b, i) => '{' + (i + 1) + '} ' + b.options.join(' / ')).join('; ');
+    if (it.type === 'journal') return 'Journal-entry item. Accounts to choose from: ' + it.accounts.map(plain).join(' | ') + '. The learner enters each line as an account with a debit or a credit amount.';
+    if (it.type === 'table') return 'Worksheet table. Columns: ' + it.header.map(plain).join(' | ') + '. Rows: ' + it.grid.map((row) => row.map((c) => (c.k != null ? '[blank ' + (c.k + 1) + ']' : plain(c.t))).join(' | ')).join(' / ');
+    if (it.type === 'highlight') return 'Highlight item. Selectable parts: ' + it.spans.map(plain).join(' | ');
+    if (it.type === 'order') return 'Ordered-response item. Entries (shuffled for the learner): ' + it.entries.map(plain).join(' | ');
+    return '';
+  }
+  function caseText(it) {
+    const c = it.case;
+    if (!c) return '';
+    return 'Simulation "' + plain(c.title) + '". Exhibits:\n' + c.exhibits.map((e) => '[' + e.tab + ']\n' + e.body).join('\n');
+  }
+
+  // ---------- the exhibits of a task-based simulation ----------
+  function exhibitsHtml(s, q) {
+    const it = q.item, c = it.case;
+    if (!c) return '';
+    if (q.tab == null) { const k = c.exhibits.findIndex((e) => e.new); q.tab = k >= 0 ? k : 0; }
+    const tabs = c.exhibits.map((e, k) => '<button type="button" role="tab" class="cr-tab' + (k === q.tab ? ' on' : '') + '" aria-selected="' + (k === q.tab) + '" data-tab="' + k + '">' +
+      esc(e.tab) + (e.new ? ' <span class="cr-new">Updated</span>' : '') + '</button>').join('');
+    const e = c.exhibits[q.tab] || c.exhibits[0];
+    return '<section class="cr" aria-label="Exhibits"><div class="cr-head"><span class="eyebrow">Simulation</span><b>' + mdi(c.title) + '</b></div>' +
+      '<div class="cr-tabs" role="tablist" aria-label="Exhibits">' + tabs + '</div><div class="cr-body" role="tabpanel">' + md(e.body) + '</div></section>';
+  }
+  function wireExhibits(s, q) {
+    $$('.cr-tab').forEach((b) => b.addEventListener('click', () => {
+      q.tab = +b.dataset.tab;
+      const cr = $('.cr');
+      if (!cr) return;
+      cr.outerHTML = exhibitsHtml(s, q);
+      wireExhibits(s, q);
+      const nb = $('.cr-tab[data-tab="' + q.tab + '"]');
+      if (nb) nb.focus();
+    }));
+  }
+
+  App.NGN = { has, init, value, incomplete, render, wire, givenText, correctText, correctHtml, givenHtml, describe, caseText, exhibitsHtml, wireExhibits };
+})();

@@ -10,7 +10,7 @@ Who is doing what right now. Only the lead edits this file; the rules are in AGE
 |-------|------|----------|-------|
 | Grok | 1. Second-opinion review of two Neuroscience courses full of dated facts: **C30** (Neuroethics and neurotechnology) and **P3** (Consciousness and the science of the mind). Check every law, date, figure and attribution against current sources, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Grok below (C13, C14, C18, P2, P3, P4), each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. 3. Then a second-opinion review of the Economics courses marked Grok below, each once its state says "ready for review", following `schools/econ/toolkit/REVIEW.md`; Grok has the fact-heavy field courses, where current laws, institutions and evidence must be checked against sources. 4. Then a second-opinion review of the Electrical and computer engineering courses marked Grok below (all published Dec 5 and ready now), following `schools/ece/toolkit/REVIEW.md`. 5. Then a second-opinion review of the Nursing courses marked Grok below, each once its state says "ready for review", following `schools/nursing/toolkit/REVIEW.md`; Grok has the courses full of facts that change or need care, where guidelines, laws, drug facts and NCLEX facts must be checked against current sources. 6. Then a second-opinion review of the Accounting courses marked Grok below, each once its state says "ready for review", following `schools/accounting/toolkit/REVIEW.md`; Grok has the courses full of rules, standards and facts that change, where tax law, auditing and governmental standards, ethics rules and CPA Exam facts must be checked against current sources. | `grok/neuro-C30-review`, `grok/neuro-P3-review`, then `grok/math-<COURSE>-review`, then `grok/econ-<COURSE>-review`, then `grok/ece-<COURSE>-review`, then `grok/nursing-<COURSE>-review`, then `grok/accounting-<COURSE>-review` | 1 assigned; 2 as courses become ready |
 | Codex | 1. Second-opinion review of two code-heavy Neuroscience courses: **C24** (Neural data analysis) and **C25** (Computational neuroscience). Run every code item and worked example, and check every answer key and solution, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Codex below, each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. 3. Then a second-opinion review of the Economics courses marked Codex below, each once its state says "ready for review", following `schools/econ/toolkit/REVIEW.md`; Codex has the mathematics- and code-heavy courses. 4. Then a second-opinion review of the Electrical and computer engineering courses marked Codex below (all published Dec 5 and ready now), following `schools/ece/toolkit/REVIEW.md`. 5. Then a second-opinion review of the Nursing courses marked Codex below, each once its state says "ready for review", following `schools/nursing/toolkit/REVIEW.md`; Codex has the computation- and case-heavy courses, where every calculation, score and case record must be rechecked. 6. Then a second-opinion review of the Accounting courses marked Codex below, each once its state says "ready for review", following `schools/accounting/toolkit/REVIEW.md`; Codex has the computation- and code-heavy courses, where every entry, schedule, tax computation and code item must be rechecked. | `codex/neuro-C24-review`, `codex/neuro-C25-review`, then `codex/math-<COURSE>-review`, then `codex/econ-<COURSE>-review`, then `codex/ece-<COURSE>-review`, then `codex/nursing-<COURSE>-review`, then `codex/accounting-<COURSE>-review` | 1 assigned; 2 ready now for seven courses |
-| Claude | Lead. Accounting (to the CPA Exam) published Dec 8 (hub folder `accounting/`, owner's yes); Nursing published Dec 6 (hub folder `nursing/`, owner's yes). Merging Codex's and Grok's second-opinion reviews as they arrive. Next school in the queue: Psychology (see STATUS.md). | `main` (lead) | Accounting published |
+| Claude | Lead. Psychology (to the EPPP, with research methods) in progress since Dec 8: curriculum done, brief and app next (see the Psychology table below). Accounting published Dec 8 (hub folder `accounting/`, owner's yes). Merging Codex's and Grok's second-opinion reviews as they arrive. | `main` (lead) | Psychology design |
 
 ## Mathematics school: course assignments
 
@@ -138,6 +138,40 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 | P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | Claude | Grok | published (Dec 6); ready for second-opinion review |
 
 Course notes for every writer are in `schools/nursing/work/WRITERS.md` (for example: invented drug names for weight-based and safe-range problems, typical values for real drugs labeled as teaching values, reference values only from the brief's table, all home skills practice noninvasive, and NCLEX facts only as the brief lists them). The example lesson `schools/nursing/toolkit/example_nursing_lesson.txt` is a format sample (it is also N8 L03): never copy its client, findings or items.
+
+## Psychology school: course assignments
+
+The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex and Grok give second-opinion reviews by pull request (always a different model from the writer, as AGENTS.md requires). Claude reviews each course internally first; a course is "ready for review" once that is done. Each writer works from `schools/psychology/toolkit/BRIEF.md` and the course spec in `schools/psychology/toolkit/courses/<COURSE>.json`; reviewers follow `schools/psychology/toolkit/REVIEW.md` and the table in AGENTS.md. Codex takes the courses heavy in computation, code and research design (introductory psychology, statistics, research methods, development, social and personality psychology, testing and measurement, history and systems, the advanced statistics and psychometrics courses and the research apprenticeship); Grok takes the clinical, ethical and legal courses and the EPPP reviews, which are full of facts that change.
+
+| Course | Title | Writer | Reviewer | State |
+|--------|-------|--------|----------|-------|
+| C1 | Introduction to psychology | Claude | Codex | not started |
+| C2 | Statistics for the behavioral sciences | Claude | Codex | not started |
+| C3 | Research methods in psychology | Claude | Codex | not started |
+| C7 | Developmental psychology: the lifespan | Claude | Codex | not started |
+| C8 | Social psychology | Claude | Codex | not started |
+| C9 | Personality psychology | Claude | Codex | not started |
+| C10 | Abnormal psychology | Claude | Grok | not started |
+| C15 | Psychological testing and measurement | Claude | Codex | not started |
+| C16 | History and systems of psychology | Claude | Codex | not started |
+| G1 | Advanced statistics I: the general linear model | Claude | Codex | not started |
+| G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | Claude | Codex | not started |
+| G4 | Psychometrics and test construction | Claude | Codex | not started |
+| G5 | Assessment I: cognitive, intellectual and neuropsychological assessment | Claude | Grok | not started |
+| G6 | Assessment II: personality assessment, clinical interviewing and diagnosis | Claude | Grok | not started |
+| G7 | Adult psychopathology | Claude | Grok | not started |
+| G8 | Child and adolescent psychopathology | Claude | Grok | not started |
+| G9 | Evidence-based interventions I: behavioral and cognitive-behavioral therapies | Claude | Grok | not started |
+| G10 | Evidence-based interventions II: psychodynamic, humanistic, family, group and prevention approaches | Claude | Grok | not started |
+| G11 | Biological bases of behavior and psychopharmacology | Claude | Grok | not started |
+| G12 | Social and cultural bases of behavior and multicultural practice | Claude | Grok | not started |
+| G13 | Ethics, law and professional practice in psychology | Claude | Grok | not started |
+| G14 | Supervision, consultation and interprofessional practice | Claude | Grok | not started |
+| G15 | Integrative case conference: formulation, risk and treatment planning | Claude | Grok | not started |
+| G17 | Research apprenticeship: from question to dissertation | Claude | Codex | not started |
+| P1 | EPPP review I: biological, cognitive-affective and social-cultural bases, and lifespan development | Claude | Grok | not started |
+| P2 | EPPP review II: assessment, diagnosis, intervention, prevention and supervision | Claude | Grok | not started |
+| P3 | EPPP review III: research, statistics, ethics and professional practice, with full practice exams | Claude | Grok | not started |
 
 ## Accounting school: course assignments
 

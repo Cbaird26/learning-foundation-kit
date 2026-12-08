@@ -423,6 +423,66 @@ toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if y
 | P6 | CPA Exam review: Tax Compliance and Planning (TCP) | 13/13 | yes | yes |
 <!-- /accounting-course-table -->
 
+## In progress: Psychology Learning Foundation (`schools/psychology`)
+
+Psychology from kindergarten through a college degree in psychology and the doctoral foundations of health service
+psychology to the EPPP, the licensing examination for psychologists, with research methods and statistics strong enough
+for a research PhD (owner's choices, Dec 8: "EPPP plus research methods"; "Clinical case vignettes", "Statistics in
+Python" and "Experiment simulators"; "Claude writes all"; Codex and Grok give second-opinion reviews by pull request).
+70 courses in six stages: K–12 from the Neuroscience school (K1–K11, J1–J9, H1–H14); a psychology degree (C1–C16) that
+reuses seven Neuroscience courses (introductory neuroscience as C4, cognitive psychology as C5, statistics and
+experimental design as C6, sensation and perception as C11, learning and memory as C12, behavioral neuroscience as C13,
+language and cognitive development as C14); doctoral foundations (G1–G17) that reuse Neuroscience P5 (research methods
+and reproducibility, as G3) and C26 (computational cognitive modeling, as G16, an elective); and three EPPP reviews
+(P1–P3). All 43 reused courses revalidated with this school's validator (0 errors); 27 new courses. Planned features:
+clinical case vignettes as `@case` simulations, statistics in Python in the page with generated statistics practice,
+and experiments the learner runs in the page (reaction time, Stroop, visual search, memory) and then analyzes. Storage
+prefix `psychlf`; site file `psychology-learning-foundation.html`; planned home: hub folder `psychology/` (publishing
+needs the owner's yes).
+
+| Step | State |
+| --- | --- |
+| 1. Curriculum (`schools/psychology/work/curriculum.py`) and course files | done (Dec 8): 70 courses; the 43 reused courses revalidated with this school's validator (0 errors) |
+| 2. Brief, review template, validated example lesson, rebranded app with case vignettes, statistics generators and experiment simulators | in progress |
+| 3. Write the 27 new courses (Claude writes all; see TEAM.md) | not started |
+| 4. Independent review of each course | not started |
+| 5. Integrate and build | not started |
+| 6. Test the page | not started |
+| 7. Publish (owner's yes first) | not started |
+| 8. Add to the hub | not started |
+
+<!-- psychology-course-table -->
+| Course | Title | Files | Validates | Reviewed |
+| --- | --- | --- | --- | --- |
+| C1 | Introduction to psychology | 0/13 | no | no |
+| C2 | Statistics for the behavioral sciences | 0/13 | no | no |
+| C3 | Research methods in psychology | 0/13 | no | no |
+| C7 | Developmental psychology: the lifespan | 0/13 | no | no |
+| C8 | Social psychology | 0/13 | no | no |
+| C9 | Personality psychology | 0/13 | no | no |
+| C10 | Abnormal psychology | 0/13 | no | no |
+| C15 | Psychological testing and measurement | 0/13 | no | no |
+| C16 | History and systems of psychology | 0/13 | no | no |
+| G1 | Advanced statistics I: the general linear model | 0/13 | no | no |
+| G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | 0/13 | no | no |
+| G4 | Psychometrics and test construction | 0/13 | no | no |
+| G5 | Assessment I: cognitive, intellectual and neuropsychological assessment | 0/13 | no | no |
+| G6 | Assessment II: personality assessment, clinical interviewing and diagnosis | 0/13 | no | no |
+| G7 | Adult psychopathology | 0/13 | no | no |
+| G8 | Child and adolescent psychopathology | 0/13 | no | no |
+| G9 | Evidence-based interventions I: behavioral and cognitive-behavioral therapies | 0/13 | no | no |
+| G10 | Evidence-based interventions II: psychodynamic, humanistic, family, group and prevention approaches | 0/13 | no | no |
+| G11 | Biological bases of behavior and psychopharmacology | 0/13 | no | no |
+| G12 | Social and cultural bases of behavior and multicultural practice | 0/13 | no | no |
+| G13 | Ethics, law and professional practice in psychology | 0/13 | no | no |
+| G14 | Supervision, consultation and interprofessional practice | 0/13 | no | no |
+| G15 | Integrative case conference: formulation, risk and treatment planning | 0/13 | no | no |
+| G17 | Research apprenticeship: from question to dissertation | 0/13 | no | no |
+| P1 | EPPP review I: biological, cognitive-affective and social-cultural bases, and lifespan development | 0/13 | no | no |
+| P2 | EPPP review II: assessment, diagnosis, intervention, prevention and supervision | 0/13 | no | no |
+| P3 | EPPP review III: research, statistics, ethics and professional practice, with full practice exams | 0/13 | no | no |
+<!-- /psychology-course-table -->
+
 ## Queue of future schools (one at a time, in this order)
 
 1. AI and machine learning (done, live)
@@ -432,7 +492,7 @@ toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if y
 5. Electrical and computer engineering (to the FE and PE exams) (done, live)
 6. Nursing (to the NCLEX-RN) (done, live)
 7. Accounting (to the CPA exam) (done, live)
-8. Psychology (to licensure via the EPPP, or a research PhD)
+8. Psychology (to the EPPP, with research methods for a PhD) (in progress)
 9. Public health and epidemiology (to the MPH and the CPH exam)
 10. Actuarial science (to the first SOA exams, P and FM)
 11. Architecture (to the ARE)
@@ -612,3 +672,4 @@ toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if y
 - 2026-12-07: Accounting: internal reviews done for P4 (22 fixes), P5 (23) and P6 (34), so all 23 new courses are reviewed (322 reviewer fixes, 40 lead fixes). Matrix items now become cards on phones; ten practice sessions no longer widen the page on phones. Next: the full route test, then the owner's yes to publish
 - 2026-12-07: Accounting: tests done. Every new course's final, midterm and challenge and every reused course's final pass at 100% with the key; the full route test (3,972 visits) found four reused lessons with phone-width formulas, now fixed. Ready to publish at the owner's yes; the hub entry (ledger glyph, taupe color, counting words to Twenty) is drafted
 - 2026-12-08: Accounting published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/accounting/ (hub folder `accounting/`; the Pages deployment succeeded) and listed on the hub, whose no-script fallback now names all thirteen schools. A last full route test found 0 problems in 3,972 visits. Codex and Grok can start their second-opinion reviews (TEAM.md). Next in the queue: 8. Psychology (to licensure via the EPPP, or a research PhD)
+- 2026-12-08: Psychology started (owner's choices: "EPPP plus research methods"; "Clinical case vignettes", "Statistics in Python" and "Experiment simulators"; "Claude writes all"). Curriculum done: 70 courses (43 reused from Neuroscience and revalidated with 0 errors; 27 new: nine for the degree, fifteen doctoral foundations and three EPPP reviews). EPPP facts checked with ASPPB: the current Part 1-Knowledge (eight content areas) and Part 2-Skills, and the integrated EPPP from the fourth quarter of 2027 (six domains; the only exam from April 1, 2028). Next: the brief, the app and the example lesson
