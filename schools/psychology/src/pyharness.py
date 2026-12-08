@@ -1,4 +1,4 @@
-"""Coding Learning Foundation: runs a learner's Python code and checks it against tests.
+"""Psychology Learning Foundation: runs a learner's Python code and checks it against tests (with the psystats helper module).
 
 The same file runs in two places:
   * in the browser, inside a Web Worker running Brython (handle(request_json) -> result_json);
@@ -20,6 +20,314 @@ YOUR_CODE = '<your code>'
 TESTS = '<tests>'
 OUT_LIMIT = 200000
 RECURSION_LIMIT = 1000
+
+
+# ---------- psystats: distribution and linear-algebra helpers that learners can import (pure Python) ----------
+PSYSTATS_SRC = r'''"""psystats: probability distributions and small linear-algebra helpers for statistics in the page.
+
+Pure Python (only the math module), so it runs in the browser as well as on a desktop. Use it for p-values,
+critical values and small matrix computations; compute the statistics themselves (means, t, F, r, ...) yourself.
+
+Distributions (cdf = P(X <= x), sf = P(X > x), ppf = the inverse of cdf):
+    norm_cdf(z, mu=0, sigma=1)   norm_sf(z, mu=0, sigma=1)   norm_ppf(p, mu=0, sigma=1)
+    t_cdf(t, df)                 t_sf(t, df)                 t_ppf(p, df)
+    chi2_cdf(x, df)              chi2_sf(x, df)              chi2_ppf(p, df)
+    f_cdf(x, df1, df2)           f_sf(x, df1, df2)           f_ppf(p, df1, df2)
+    binom_pmf(k, n, p)           binom_cdf(k, n, p)
+Linear algebra on lists of lists (a matrix is a list of rows):
+    transpose(A)   matmul(A, B)   solve(A, b)   inv(A)   lstsq(X, y)   eig_sym(A)
+"""
+import math
+
+__all__ = ['norm_cdf', 'norm_sf', 'norm_ppf', 't_cdf', 't_sf', 't_ppf', 'chi2_cdf', 'chi2_sf', 'chi2_ppf',
+           'f_cdf', 'f_sf', 'f_ppf', 'binom_pmf', 'binom_cdf', 'transpose', 'matmul', 'solve', 'inv', 'lstsq', 'eig_sym']
+
+
+def _check_p(p):
+    if not 0 < p < 1:
+        raise ValueError('p must be strictly between 0 and 1')
+
+
+def _bisect(f, p, lo, hi, iters=200):
+    """Solve f(x) = p for increasing f on [lo, hi]."""
+    for _ in range(iters):
+        mid = (lo + hi) / 2
+        if f(mid) < p:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+# ---------- normal ----------
+def norm_cdf(z, mu=0.0, sigma=1.0):
+    if sigma <= 0:
+        raise ValueError('sigma must be positive')
+    return 0.5 * math.erfc(-(z - mu) / (sigma * math.sqrt(2.0)))
+
+
+def norm_sf(z, mu=0.0, sigma=1.0):
+    if sigma <= 0:
+        raise ValueError('sigma must be positive')
+    return 0.5 * math.erfc((z - mu) / (sigma * math.sqrt(2.0)))
+
+
+def norm_ppf(p, mu=0.0, sigma=1.0):
+    _check_p(p)
+    return mu + sigma * _bisect(norm_cdf, p, -40.0, 40.0)
+
+
+# ---------- incomplete beta and gamma ----------
+def _betacf(a, b, x):
+    tiny = 1e-300
+    qab, qap, qam = a + b, a + 1.0, a - 1.0
+    c, d = 1.0, 1.0 - qab * x / qap
+    if abs(d) < tiny:
+        d = tiny
+    d = 1.0 / d
+    h = d
+    for m in range(1, 400):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        d = tiny if abs(d) < tiny else d
+        c = 1.0 + aa / c
+        c = tiny if abs(c) < tiny else c
+        d = 1.0 / d
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        d = tiny if abs(d) < tiny else d
+        c = 1.0 + aa / c
+        c = tiny if abs(c) < tiny else c
+        d = 1.0 / d
+        de = d * c
+        h *= de
+        if abs(de - 1.0) < 1e-15:
+            break
+    return h
+
+
+def _betainc(a, b, x):
+    """The regularized incomplete beta function I_x(a, b)."""
+    if x <= 0:
+        return 0.0
+    if x >= 1:
+        return 1.0
+    lbt = math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log(1.0 - x)
+    bt = math.exp(lbt)
+    if x < (a + 1.0) / (a + b + 2.0):
+        return bt * _betacf(a, b, x) / a
+    return 1.0 - bt * _betacf(b, a, 1.0 - x) / b
+
+
+def _gammainc_lower(a, x):
+    """The regularized lower incomplete gamma function P(a, x)."""
+    if x <= 0:
+        return 0.0
+    gln = math.lgamma(a)
+    if x < a + 1.0:
+        ap, total, delta = a, 1.0 / a, 1.0 / a
+        for _ in range(1000):
+            ap += 1.0
+            delta *= x / ap
+            total += delta
+            if abs(delta) < abs(total) * 1e-16:
+                break
+        return total * math.exp(-x + a * math.log(x) - gln)
+    tiny = 1e-300
+    b = x + 1.0 - a
+    c = 1.0 / tiny
+    d = 1.0 / b
+    h = d
+    for i in range(1, 1000):
+        an = -i * (i - a)
+        b += 2.0
+        d = an * d + b
+        d = tiny if abs(d) < tiny else d
+        c = b + an / c
+        c = tiny if abs(c) < tiny else c
+        d = 1.0 / d
+        de = d * c
+        h *= de
+        if abs(de - 1.0) < 1e-16:
+            break
+    return 1.0 - math.exp(-x + a * math.log(x) - gln) * h
+
+
+# ---------- t ----------
+def _df_ok(df, name='df'):
+    if df <= 0:
+        raise ValueError(name + ' must be positive')
+
+
+def t_cdf(t, df):
+    _df_ok(df)
+    tail = 0.5 * _betainc(df / 2.0, 0.5, df / (df + t * t))
+    return 1.0 - tail if t > 0 else tail
+
+
+def t_sf(t, df):
+    _df_ok(df)
+    tail = 0.5 * _betainc(df / 2.0, 0.5, df / (df + t * t))
+    return tail if t > 0 else 1.0 - tail
+
+
+def t_ppf(p, df):
+    _check_p(p)
+    _df_ok(df)
+    return _bisect(lambda x: t_cdf(x, df), p, -1e6, 1e6, iters=300)
+
+
+# ---------- chi-square ----------
+def chi2_cdf(x, df):
+    _df_ok(df)
+    return 0.0 if x <= 0 else _gammainc_lower(df / 2.0, x / 2.0)
+
+
+def chi2_sf(x, df):
+    return 1.0 - chi2_cdf(x, df)
+
+
+def chi2_ppf(p, df):
+    _check_p(p)
+    _df_ok(df)
+    return _bisect(lambda x: chi2_cdf(x, df), p, 0.0, 1e5, iters=300)
+
+
+# ---------- F ----------
+def f_cdf(x, df1, df2):
+    _df_ok(df1, 'df1')
+    _df_ok(df2, 'df2')
+    return 0.0 if x <= 0 else _betainc(df1 / 2.0, df2 / 2.0, df1 * x / (df1 * x + df2))
+
+
+def f_sf(x, df1, df2):
+    _df_ok(df1, 'df1')
+    _df_ok(df2, 'df2')
+    return 1.0 if x <= 0 else _betainc(df2 / 2.0, df1 / 2.0, df2 / (df2 + df1 * x))
+
+
+def f_ppf(p, df1, df2):
+    _check_p(p)
+    return _bisect(lambda x: f_cdf(x, df1, df2), p, 0.0, 1e6, iters=300)
+
+
+# ---------- binomial ----------
+def binom_pmf(k, n, p):
+    if not (0 <= p <= 1):
+        raise ValueError('p must be between 0 and 1')
+    if k < 0 or k > n:
+        return 0.0
+    return math.comb(n, k) * p ** k * (1 - p) ** (n - k)
+
+
+def binom_cdf(k, n, p):
+    return sum(binom_pmf(i, n, p) for i in range(0, int(math.floor(k)) + 1))
+
+
+# ---------- linear algebra ----------
+def transpose(A):
+    return [list(r) for r in zip(*A)]
+
+
+def matmul(A, B):
+    Bt = transpose(B)
+    if len(A[0]) != len(B):
+        raise ValueError('matmul: the number of columns of A must equal the number of rows of B')
+    return [[sum(a * b for a, b in zip(row, col)) for col in Bt] for row in A]
+
+
+def solve(A, b):
+    """Solve A x = b for a square matrix A (Gaussian elimination with partial pivoting). b is a list."""
+    n = len(A)
+    M = [list(map(float, A[i])) + [float(b[i])] for i in range(n)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(M[r][col]))
+        if abs(M[piv][col]) < 1e-12:
+            raise ValueError('solve: the matrix is singular (or nearly so)')
+        M[col], M[piv] = M[piv], M[col]
+        for r in range(col + 1, n):
+            f = M[r][col] / M[col][col]
+            for c in range(col, n + 1):
+                M[r][c] -= f * M[col][c]
+    x = [0.0] * n
+    for r in range(n - 1, -1, -1):
+        x[r] = (M[r][n] - sum(M[r][c] * x[c] for c in range(r + 1, n))) / M[r][r]
+    return x
+
+
+def inv(A):
+    n = len(A)
+    cols = [solve(A, [1.0 if i == j else 0.0 for i in range(n)]) for j in range(n)]
+    return transpose(cols)
+
+
+def lstsq(X, y):
+    """Least-squares coefficients b minimizing |y - X b|. X is a list of rows (include a column of 1s for an intercept)."""
+    Xt = transpose(X)
+    XtX = matmul(Xt, X)
+    Xty = [sum(a * b for a, b in zip(col, y)) for col in Xt]
+    return solve(XtX, Xty)
+
+
+def eig_sym(A, tol=1e-12, max_sweeps=100):
+    """Eigenvalues and eigenvectors of a symmetric matrix (Jacobi method).
+    Returns (values, vectors): values in decreasing order, vectors[i] the unit eigenvector for values[i]."""
+    n = len(A)
+    a = [list(map(float, r)) for r in A]
+    for i in range(n):
+        for j in range(i + 1, n):
+            if abs(a[i][j] - a[j][i]) > 1e-9 * (1 + abs(a[i][j])):
+                raise ValueError('eig_sym: the matrix must be symmetric')
+    v = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
+    for _ in range(max_sweeps):
+        off = sum(a[i][j] ** 2 for i in range(n) for j in range(n) if i != j)
+        if off < tol:
+            break
+        for p in range(n):
+            for q in range(p + 1, n):
+                if abs(a[p][q]) < 1e-300:
+                    continue
+                theta = (a[q][q] - a[p][p]) / (2 * a[p][q])
+                t = (1.0 if theta >= 0 else -1.0) / (abs(theta) + math.sqrt(theta * theta + 1))
+                c = 1 / math.sqrt(t * t + 1)
+                s = t * c
+                for k in range(n):
+                    akp, akq = a[k][p], a[k][q]
+                    a[k][p] = c * akp - s * akq
+                    a[k][q] = s * akp + c * akq
+                for k in range(n):
+                    apk, aqk = a[p][k], a[q][k]
+                    a[p][k] = c * apk - s * aqk
+                    a[q][k] = s * apk + c * aqk
+                for k in range(n):
+                    vkp, vkq = v[k][p], v[k][q]
+                    v[k][p] = c * vkp - s * vkq
+                    v[k][q] = s * vkp + c * vkq
+    vals = [a[i][i] for i in range(n)]
+    order = sorted(range(n), key=lambda i: -vals[i])
+    vecs = []
+    for i in order:
+        vec = [v[k][i] for k in range(n)]
+        j = max(range(n), key=lambda k: abs(vec[k]))
+        if vec[j] < 0:
+            vec = [-x for x in vec]
+        vecs.append(vec)
+    return [vals[i] for i in order], vecs
+'''
+
+
+def _install_psystats():
+    if 'psystats' in sys.modules:
+        return
+    m = types.ModuleType('psystats')
+    m.__file__ = 'psystats.py'
+    exec(compile(PSYSTATS_SRC, 'psystats.py', 'exec'), m.__dict__)
+    sys.modules['psystats'] = m
+
+
+_install_psystats()
 
 
 class OutputLimit(Exception):

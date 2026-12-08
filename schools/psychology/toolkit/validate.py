@@ -576,12 +576,20 @@ def check_case(item, key, errs, batch):
             if not e['body'].strip(): errs.append(f"{key}: exhibit {e['tab']!r} is empty")
 
 
+BIAS = [
+    (r'(?i)\bcommit(?:s|ted|ting)? suicide\b', 'write "died by suicide" or "suicide" (the brief\'s bias-free language), not "committed suicide"'),
+    (r'(?i)\bthe mentally ill\b', 'write "people with mental illness" (the brief\'s bias-free language), not "the mentally ill"'),
+    (r'(?i)\b(?:a|the) (?:schizophrenic|psychotic|bipolar|anorexic)\b(?! (?:I\b|II\b|type|disorder|episode|features|symptoms|spectrum|illness|depression|patient|client|person|mood))', 'do not use a diagnosis as a noun for a person (write "a person with schizophrenia")'),
+]
+
+
 def check_item(item, where, errs, warns, batch):
     t = item['type']
     key = f"{where} (line {item.get('line')})"
     if not item.get('prompt', '').strip(): errs.append(f'{key}: missing prompt')
     if not item.get('solution', '').strip(): errs.append(f'{key}: missing solution')
     if not item.get('hints'): errs.append(f'{key}: needs at least one hint')
+    if t == 'journal': errs.append(f'{key}: journal items are not used in this school (use a table, matrix or num item)')
     if len(item.get('hints', [])) > 4: warns.append(f'{key}: more than 4 hints')
     if t in ('mc', 'ms'):
         ch = item.get('choices', [])
@@ -682,6 +690,10 @@ def validate(code, only=None):
             errs.append(f'{name}: {e}'); continue
         L['id'] = f'{code}-{wk:02d}'; L['week'] = wk
         w = name
+        for rx, msg in BIAS:
+            for mm in re.finditer(rx, raw):
+                ln = raw[:mm.start()].count('\n') + 1
+                errs.append(f'{w}:{ln}: {msg}')
         if re.search(r'suicid|self-harm', raw, re.I) and '988' not in raw:
             errs.append(f'{w}: this lesson mentions suicide or self-harm: say once that people in the United States can call or text 988 (the Suicide & Crisis Lifeline) or go to emergency services, as the brief says')
         if not L.get('title'): errs.append(f'{w}: missing title')
@@ -705,7 +717,7 @@ def validate(code, only=None):
         nsim = sum(1 for it in L['practice'] + L['quiz'] if it['type'] in SIM or it.get('case'))
         if course.get('profile') == 'S' and nsim < 2: errs.append(f'{w}: a simulations (S) course needs at least 2 simulation-format items per lesson among practice and quiz (journal, table, matrix, cloze, highlight, order, or any item in a @case simulation); has {nsim}')
         if code.startswith('P') and not any(sum(1 for it in L['practice'] + L['quiz'] if (it.get('case') or {}).get('n') == j + 1) >= 3 for j in range(len(L.get('_cases', [])))):
-            errs.append(f'{w}: a CPA review course needs a task-based simulation in every lesson: a @case with at least 3 items that join it')
+            errs.append(f'{w}: an EPPP review course needs a case or scenario in every lesson: a @case with at least 3 items that join it')
         for cs in L.get('_cases', []):
             if not any((it.get('case') or {}).get('n') == L['_cases'].index(cs) + 1 for it in L['practice'] + L['quiz']): errs.append(f"{w}: the @case at line {cs['line']} has no items (add case: {L['_cases'].index(cs) + 1} to its items)")
         seen_cases = set()
@@ -731,6 +743,9 @@ def validate(code, only=None):
             try:
                 praw = open(ppath, encoding='utf-8').read()
                 project = parse_project(praw)
+                for rx, msg in BIAS:
+                    for mm in re.finditer(rx, praw):
+                        errs.append(f'project.txt:{praw[:mm.start()].count(chr(10)) + 1}: {msg}')
                 if re.search(r'suicid|self-harm', praw, re.I) and '988' not in praw:
                     errs.append('project: it mentions suicide or self-harm: say once that people in the United States can call or text 988 (the Suicide & Crisis Lifeline) or go to emergency services, as the brief says')
                 if not project.get('title'): errs.append('project: missing title')

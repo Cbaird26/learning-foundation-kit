@@ -145,33 +145,33 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
-| C1 | Introduction to psychology | Claude | Codex | not started |
-| C2 | Statistics for the behavioral sciences | Claude | Codex | not started |
-| C3 | Research methods in psychology | Claude | Codex | not started |
+| C1 | Introduction to psychology | Claude | Codex | writing |
+| C2 | Statistics for the behavioral sciences | Claude | Codex | writing |
+| C3 | Research methods in psychology | Claude | Codex | writing |
 | C7 | Developmental psychology: the lifespan | Claude | Codex | not started |
 | C8 | Social psychology | Claude | Codex | not started |
 | C9 | Personality psychology | Claude | Codex | not started |
-| C10 | Abnormal psychology | Claude | Grok | not started |
-| C15 | Psychological testing and measurement | Claude | Codex | not started |
+| C10 | Abnormal psychology | Claude | Grok | writing |
+| C15 | Psychological testing and measurement | Claude | Codex | writing |
 | C16 | History and systems of psychology | Claude | Codex | not started |
-| G1 | Advanced statistics I: the general linear model | Claude | Codex | not started |
-| G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | Claude | Codex | not started |
-| G4 | Psychometrics and test construction | Claude | Codex | not started |
-| G5 | Assessment I: cognitive, intellectual and neuropsychological assessment | Claude | Grok | not started |
-| G6 | Assessment II: personality assessment, clinical interviewing and diagnosis | Claude | Grok | not started |
-| G7 | Adult psychopathology | Claude | Grok | not started |
-| G8 | Child and adolescent psychopathology | Claude | Grok | not started |
-| G9 | Evidence-based interventions I: behavioral and cognitive-behavioral therapies | Claude | Grok | not started |
-| G10 | Evidence-based interventions II: psychodynamic, humanistic, family, group and prevention approaches | Claude | Grok | not started |
-| G11 | Biological bases of behavior and psychopharmacology | Claude | Grok | not started |
+| G1 | Advanced statistics I: the general linear model | Claude | Codex | writing |
+| G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | Claude | Codex | writing |
+| G4 | Psychometrics and test construction | Claude | Codex | writing |
+| G5 | Assessment I: cognitive, intellectual and neuropsychological assessment | Claude | Grok | writing |
+| G6 | Assessment II: personality assessment, clinical interviewing and diagnosis | Claude | Grok | writing |
+| G7 | Adult psychopathology | Claude | Grok | writing |
+| G8 | Child and adolescent psychopathology | Claude | Grok | writing |
+| G9 | Evidence-based interventions I: behavioral and cognitive-behavioral therapies | Claude | Grok | writing |
+| G10 | Evidence-based interventions II: psychodynamic, humanistic, family, group and prevention approaches | Claude | Grok | writing |
+| G11 | Biological bases of behavior and psychopharmacology | Claude | Grok | writing |
 | G12 | Social and cultural bases of behavior and multicultural practice | Claude | Grok | not started |
-| G13 | Ethics, law and professional practice in psychology | Claude | Grok | not started |
+| G13 | Ethics, law and professional practice in psychology | Claude | Grok | writing |
 | G14 | Supervision, consultation and interprofessional practice | Claude | Grok | not started |
-| G15 | Integrative case conference: formulation, risk and treatment planning | Claude | Grok | not started |
+| G15 | Integrative case conference: formulation, risk and treatment planning | Claude | Grok | writing |
 | G17 | Research apprenticeship: from question to dissertation | Claude | Codex | not started |
-| P1 | EPPP review I: biological, cognitive-affective and social-cultural bases, and lifespan development | Claude | Grok | not started |
-| P2 | EPPP review II: assessment, diagnosis, intervention, prevention and supervision | Claude | Grok | not started |
-| P3 | EPPP review III: research, statistics, ethics and professional practice, with full practice exams | Claude | Grok | not started |
+| P1 | EPPP review I: biological, cognitive-affective and social-cultural bases, and lifespan development | Claude | Grok | writing |
+| P2 | EPPP review II: assessment, diagnosis, intervention, prevention and supervision | Claude | Grok | writing |
+| P3 | EPPP review III: research, statistics, ethics and professional practice, with full practice exams | Claude | Grok | writing |
 
 ## Accounting school: course assignments
 
