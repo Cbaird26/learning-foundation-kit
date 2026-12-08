@@ -10,7 +10,7 @@ Who is doing what right now. Only the lead edits this file; the rules are in AGE
 |-------|------|----------|-------|
 | Grok | 1. Second-opinion review of two Neuroscience courses full of dated facts: **C30** (Neuroethics and neurotechnology) and **P3** (Consciousness and the science of the mind). Check every law, date, figure and attribution against current sources, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Grok below (C13, C14, C18, P2, P3, P4), each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. 3. Then a second-opinion review of the Economics courses marked Grok below, each once its state says "ready for review", following `schools/econ/toolkit/REVIEW.md`; Grok has the fact-heavy field courses, where current laws, institutions and evidence must be checked against sources. 4. Then a second-opinion review of the Electrical and computer engineering courses marked Grok below (all published Dec 5 and ready now), following `schools/ece/toolkit/REVIEW.md`. 5. Then a second-opinion review of the Nursing courses marked Grok below, each once its state says "ready for review", following `schools/nursing/toolkit/REVIEW.md`; Grok has the courses full of facts that change or need care, where guidelines, laws, drug facts and NCLEX facts must be checked against current sources. 6. Then a second-opinion review of the Accounting courses marked Grok below, each once its state says "ready for review", following `schools/accounting/toolkit/REVIEW.md`; Grok has the courses full of rules, standards and facts that change, where tax law, auditing and governmental standards, ethics rules and CPA Exam facts must be checked against current sources. | `grok/neuro-C30-review`, `grok/neuro-P3-review`, then `grok/math-<COURSE>-review`, then `grok/econ-<COURSE>-review`, then `grok/ece-<COURSE>-review`, then `grok/nursing-<COURSE>-review`, then `grok/accounting-<COURSE>-review` | 1 assigned; 2 as courses become ready |
 | Codex | 1. Second-opinion review of two code-heavy Neuroscience courses: **C24** (Neural data analysis) and **C25** (Computational neuroscience). Run every code item and worked example, and check every answer key and solution, following `schools/neuro/toolkit/REVIEW.md`. 2. Then a second-opinion review of the Mathematics courses marked Codex below, each once its state says "ready for review", following `schools/math/toolkit/REVIEW.md`. 3. Then a second-opinion review of the Economics courses marked Codex below, each once its state says "ready for review", following `schools/econ/toolkit/REVIEW.md`; Codex has the mathematics- and code-heavy courses. 4. Then a second-opinion review of the Electrical and computer engineering courses marked Codex below (all published Dec 5 and ready now), following `schools/ece/toolkit/REVIEW.md`. 5. Then a second-opinion review of the Nursing courses marked Codex below, each once its state says "ready for review", following `schools/nursing/toolkit/REVIEW.md`; Codex has the computation- and case-heavy courses, where every calculation, score and case record must be rechecked. 6. Then a second-opinion review of the Accounting courses marked Codex below, each once its state says "ready for review", following `schools/accounting/toolkit/REVIEW.md`; Codex has the computation- and code-heavy courses, where every entry, schedule, tax computation and code item must be rechecked. | `codex/neuro-C24-review`, `codex/neuro-C25-review`, then `codex/math-<COURSE>-review`, then `codex/econ-<COURSE>-review`, then `codex/ece-<COURSE>-review`, then `codex/nursing-<COURSE>-review`, then `codex/accounting-<COURSE>-review` | 1 assigned; 2 ready now for seven courses |
-| Claude | Lead. Accounting (to the CPA Exam) in progress since Dec 6: design done, writers next (see the Accounting table below). Nursing published Dec 6 (hub folder `nursing/`, owner's yes). Merging Codex's and Grok's second-opinion reviews as they arrive. | `main` (lead) | Accounting writing |
+| Claude | Lead. Accounting (to the CPA Exam) published Dec 8 (hub folder `accounting/`, owner's yes); Nursing published Dec 6 (hub folder `nursing/`, owner's yes). Merging Codex's and Grok's second-opinion reviews as they arrive. Next school in the queue: Psychology (see STATUS.md). | `main` (lead) | Accounting published |
 
 ## Mathematics school: course assignments
 
@@ -145,29 +145,29 @@ The owner chose on Dec 6 that Claude writes all 23 new courses and that Codex an
 
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
-| A1 | The accounting cycle lab: from journal entries to financial statements | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| A2 | Intermediate accounting I | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| A3 | Intermediate accounting II | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| A4 | Intermediate accounting III | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| A5 | Advanced accounting | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| A6 | Governmental and not-for-profit accounting | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
-| A7 | Cost management and performance analysis | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| A8 | Accounting information systems and internal control | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
-| A9 | Information systems, security and SOC engagements | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
-| A10 | Data analytics for accounting with Python | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| A11 | Auditing and assurance I | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| A12 | Auditing and assurance II | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
-| A13 | Federal taxation of individuals | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| A14 | Federal taxation of entities and property transactions | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| A15 | Tax research, procedure and planning | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
-| A16 | Business law for accountants | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
-| A17 | Professional ethics and responsibilities | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
-| P1 | CPA Exam review: Financial Accounting and Reporting (FAR) | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| P2 | CPA Exam review: Auditing and Attestation (AUD) | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
-| P3 | CPA Exam review: Taxation and Regulation (REG) | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
-| P4 | CPA Exam review: Business Analysis and Reporting (BAR) | Claude | Codex | internal review done (Dec 7); ready for second-opinion review |
-| P5 | CPA Exam review: Information Systems and Controls (ISC) | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
-| P6 | CPA Exam review: Tax Compliance and Planning (TCP) | Claude | Grok | internal review done (Dec 7); ready for second-opinion review |
+| A1 | The accounting cycle lab: from journal entries to financial statements | Claude | Codex | published (Dec 8); ready for second-opinion review |
+| A2 | Intermediate accounting I | Claude | Codex | published (Dec 8); ready for second-opinion review |
+| A3 | Intermediate accounting II | Claude | Codex | published (Dec 8); ready for second-opinion review |
+| A4 | Intermediate accounting III | Claude | Codex | published (Dec 8); ready for second-opinion review |
+| A5 | Advanced accounting | Claude | Codex | published (Dec 8); ready for second-opinion review |
+| A6 | Governmental and not-for-profit accounting | Claude | Grok | published (Dec 8); ready for second-opinion review |
+| A7 | Cost management and performance analysis | Claude | Codex | published (Dec 8); ready for second-opinion review |
+| A8 | Accounting information systems and internal control | Claude | Grok | published (Dec 8); ready for second-opinion review |
+| A9 | Information systems, security and SOC engagements | Claude | Grok | published (Dec 8); ready for second-opinion review |
+| A10 | Data analytics for accounting with Python | Claude | Codex | published (Dec 8); ready for second-opinion review |
+| A11 | Auditing and assurance I | Claude | Codex | published (Dec 8); ready for second-opinion review |
+| A12 | Auditing and assurance II | Claude | Grok | published (Dec 8); ready for second-opinion review |
+| A13 | Federal taxation of individuals | Claude | Codex | published (Dec 8); ready for second-opinion review |
+| A14 | Federal taxation of entities and property transactions | Claude | Codex | published (Dec 8); ready for second-opinion review |
+| A15 | Tax research, procedure and planning | Claude | Grok | published (Dec 8); ready for second-opinion review |
+| A16 | Business law for accountants | Claude | Grok | published (Dec 8); ready for second-opinion review |
+| A17 | Professional ethics and responsibilities | Claude | Grok | published (Dec 8); ready for second-opinion review |
+| P1 | CPA Exam review: Financial Accounting and Reporting (FAR) | Claude | Codex | published (Dec 8); ready for second-opinion review |
+| P2 | CPA Exam review: Auditing and Attestation (AUD) | Claude | Grok | published (Dec 8); ready for second-opinion review |
+| P3 | CPA Exam review: Taxation and Regulation (REG) | Claude | Grok | published (Dec 8); ready for second-opinion review |
+| P4 | CPA Exam review: Business Analysis and Reporting (BAR) | Claude | Codex | published (Dec 8); ready for second-opinion review |
+| P5 | CPA Exam review: Information Systems and Controls (ISC) | Claude | Grok | published (Dec 8); ready for second-opinion review |
+| P6 | CPA Exam review: Tax Compliance and Planning (TCP) | Claude | Grok | published (Dec 8); ready for second-opinion review |
 
 Course notes for every writer are in `schools/accounting/work/WRITERS.md` (for example: the brief's account names, every journal item's account list with exactly one correct entry, the 2026 tax amounts only from the brief, CPA Exam facts only as the brief lists them, and invented companies only). The example lesson `schools/accounting/toolkit/example_accounting_lesson.txt` is a format sample (it is also A2 L03): never copy its companies, contracts or items.
 

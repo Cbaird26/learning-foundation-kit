@@ -16,6 +16,7 @@ readings), auto-graded practice, quizzes, a project, a cumulative exam, mastery 
 | School | Live page | Repo | Courses | Storage prefix |
 | --- | --- | --- | --- | --- |
 | Hub | https://cbaird26.github.io/learning-foundation/ | `learning-foundation` | | reads all below |
+| Accounting | https://cbaird26.github.io/learning-foundation/accounting/ | `learning-foundation` (folder `accounting/`) | 66 | `acctlf` |
 | AI and machine learning | https://cbaird26.github.io/ai-learning-foundation/ | `ai-learning-foundation` | 66 | `alf` |
 | Coding | https://cbaird26.github.io/coding-learning-foundation/ | `coding-learning-foundation` | 63 | `clf` |
 | Economics | https://cbaird26.github.io/learning-foundation/economics/ | `learning-foundation` (folder `economics/`) | 66 | `econlf` |

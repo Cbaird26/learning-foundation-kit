@@ -5,7 +5,7 @@ import json, re, html, sys, os
 p = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'hub', 'index.html')
 t = open(p, encoding='utf-8').read()
 S = json.loads(re.search(r'<script[^>]*id="school-data"[^>]*>(.*?)</script>', t, re.S).group(1))
-WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve']
+WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty']
 def list_join(a):
     if len(a) < 2: return ''.join(a)
     serial = len(a) > 2 and any(' and ' in x for x in a)

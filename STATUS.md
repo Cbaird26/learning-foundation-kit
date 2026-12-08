@@ -4,10 +4,10 @@ Last updated: 2026-12-05
 
 ## Live
 
-Twelve schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
-The newest is the Nursing Learning Foundation, live at https://cbaird26.github.io/learning-foundation/nursing/ (a
-folder of the hub repository `learning-foundation`, like Mathematics, Economics and Electrical and computer
-engineering) and listed on the hub. The hub's no-script intro and school list name all twelve schools.
+Thirteen schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
+The newest is the Accounting Learning Foundation, live at https://cbaird26.github.io/learning-foundation/accounting/ (a
+folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer engineering and
+Nursing) and listed on the hub. The hub's no-script intro and school list name all thirteen schools.
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -354,7 +354,7 @@ review in `schools/nursing/work/review_log.txt`. Paths in the toolkit point at `
 | P3 | NCLEX-RN review III: Next Generation NCLEX case studies and full practice exams | 13/13 | yes | yes |
 <!-- /nursing-course-table -->
 
-## In progress: Accounting Learning Foundation (`schools/accounting`)
+## Done: Accounting Learning Foundation (`schools/accounting`)
 
 Accounting from kindergarten through the college business core and a complete accounting degree to the CPA Exam, with
 CPA-style task-based simulations, unlimited journal-entry practice and Python in the page (owner's choices, Dec 6:
@@ -373,7 +373,7 @@ judgment steps are removed). Python runs in the page (Brython, as in ECE). A1's 
 freshly generated journal entries and worksheets for all twelve lessons (`src/generators.good.js`). The brief carries
 verified 2026 federal tax amounts and One Big Beautiful Bill Act provisions, the CPA Exam facts (structure, scoring,
 testing policy) and the licensure paths lessons may state. Storage prefix `acctlf`; site file
-`accounting-learning-foundation.html`; planned home: hub folder `accounting/` (publishing needs the owner's yes).
+`accounting-learning-foundation.html`; home: hub folder `accounting/`, live at https://cbaird26.github.io/learning-foundation/accounting/.
 
 | Step | State |
 | --- | --- |
@@ -382,9 +382,9 @@ testing policy) and the licensure paths lessons may state. Storage prefix `acctl
 | 3. Write the 23 new courses (Claude writes all; see TEAM.md) | done (Dec 7): all 23 written, each validates with 0 errors |
 | 4. Independent review of each course | done (Dec 7): all 23 reviewed internally (322 fixes, plus 40 lead fixes of points the reviewers were unsure of); Codex and Grok second opinions welcome by pull request (see TEAM.md) |
 | 5. Integrate and build | done (Dec 7): all 66 courses embedded (17.1 MB); matrix items become cards on phones |
-| 6. Test the page | done (Dec 7): every new final, midterm and challenge and every reused final pass at 100% with the key; UI, generator and checker tests pass; the route test (3,972 visits, desktop and phone) found four reused lessons with formulas too wide for a phone, now fixed; a confirming rerun is under way |
-| 7. Publish (owner's yes first) | ready: waiting for the owner's yes (hub folder `accounting/`; README and notices in `schools/accounting/publish/`) |
-| 8. Add to the hub | not started |
+| 6. Test the page | done (Dec 7): every new course's final, midterm and challenge and every reused final at 100% with the key; UI, generator and checker tests pass; 3,972 route visits at desktop and phone widths with 0 problems (after fixes to matrices on phones and four wide formulas) |
+| 7. Publish (owner's yes first) | done (Dec 8, owner's yes: "Yes, publish and add to hub"): https://cbaird26.github.io/learning-foundation/accounting/; the Pages deployment succeeded |
+| 8. Add to the hub | done (Dec 8): hub entry (taupe, ledger glyph), README row and no-script fallback (thirteen schools; the hub's counting words now run to twenty) |
 
 How to continue step 3: for each course without 13 files, write it exactly as `schools/accounting/toolkit/BRIEF.md`
 says, using `schools/accounting/toolkit/courses/<CODE>.json` and the example
@@ -431,7 +431,7 @@ toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if y
 4. Economics (to economics PhD prep) (done, live)
 5. Electrical and computer engineering (to the FE and PE exams) (done, live)
 6. Nursing (to the NCLEX-RN) (done, live)
-7. Accounting (to the CPA exam) (in progress)
+7. Accounting (to the CPA exam) (done, live)
 8. Psychology (to licensure via the EPPP, or a research PhD)
 9. Public health and epidemiology (to the MPH and the CPH exam)
 10. Actuarial science (to the first SOA exams, P and FM)
@@ -611,3 +611,4 @@ toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if y
 - 2026-12-07: Accounting: all 23 new courses written (P6 last); reviews done for A12 (31 fixes) and A14 (24), with lead fixes; P4, P5 and P6 under review. A preliminary build of all 66 courses passes every new course's final, midterm and challenge at 100% with the key
 - 2026-12-07: Accounting: internal reviews done for P4 (22 fixes), P5 (23) and P6 (34), so all 23 new courses are reviewed (322 reviewer fixes, 40 lead fixes). Matrix items now become cards on phones; ten practice sessions no longer widen the page on phones. Next: the full route test, then the owner's yes to publish
 - 2026-12-07: Accounting: tests done. Every new course's final, midterm and challenge and every reused course's final pass at 100% with the key; the full route test (3,972 visits) found four reused lessons with phone-width formulas, now fixed. Ready to publish at the owner's yes; the hub entry (ledger glyph, taupe color, counting words to Twenty) is drafted
+- 2026-12-08: Accounting published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/accounting/ (hub folder `accounting/`; the Pages deployment succeeded) and listed on the hub, whose no-script fallback now names all thirteen schools. A last full route test found 0 problems in 3,972 visits. Codex and Grok can start their second-opinion reviews (TEAM.md). Next in the queue: 8. Psychology (to licensure via the EPPP, or a research PhD)
