@@ -1,4 +1,4 @@
-/* Accounting Learning Foundation — exercises: practice, quizzes, tests, placement check, error log, tutor-made practice. */
+/* Psychology Learning Foundation — exercises: practice, quizzes, tests, placement check, error log, tutor-made practice. */
 (function () {
   'use strict';
   const App = window.ToEApp;
@@ -665,18 +665,18 @@
 
   // ---------- starting point: choose a stage, test out with course challenges ----------
   const STARTS = [
-    { key: 'K', who: 'Children starting school, ages about 5 to 11, with a grown-up.', begin: ['K1', 'K4', 'K7'], also: ['K9', 'K10'],
-      note: 'Start math, reading and science together, 15–30 minutes a day. Add money math (K10) once your child can count and add, around grade 1 or 2.' },
-    { key: 'J', who: 'Grades 6 to 8, or anyone who finished elementary math and reading.', begin: ['J1', 'J4', 'J10'], also: ['J5', 'J6', 'J7', 'J8', 'J9'],
-      note: 'Take one math, one English, financial literacy or programming, and one or two science or history courses at a time.' },
-    { key: 'H', who: 'Grades 9 to 12, or adults rebuilding high-school foundations.', begin: ['H1', 'H10', 'H15'], also: ['H4', 'H5', 'H6', 'H14', 'H16'],
-      note: 'Algebra and personal finance first; precalculus, calculus, statistics, Python and economics follow as the math allows.' },
-    { key: 'C', who: 'College students and career changers starting a business or accounting degree.', begin: ['C1', 'C5'], also: ['C2', 'C3', 'C4', 'C6', 'C7'],
-      note: 'Start with financial accounting and business statistics together. Managerial accounting, economics and corporate finance come next, then financial statement analysis.' },
-    { key: 'A', who: 'Accounting students, or anyone who has finished financial accounting and wants the accounting degree.', begin: ['A1', 'A8', 'A13'], also: ['A2', 'A7', 'A10', 'A11', 'A16', 'A17'],
-      note: 'The accounting cycle lab (A1) comes first, with information systems and controls (A8) and individual tax (A13) alongside. Intermediate accounting I to III (A2 to A4) lead to advanced accounting (A5); auditing (A11, A12), the tax sequence (A13 to A15), cost management (A7), data analytics (A10), business law (A16) and ethics (A17) run beside them.' },
-    { key: 'P', who: 'Accounting graduates and final-year students preparing for the CPA Exam.', begin: ['P1', 'P2', 'P3'], also: ['P4', 'P5', 'P6'],
-      note: 'Take one section at a time, starting with the Core section that matches your strongest courses: FAR (P1), AUD (P2) or REG (P3). Then choose one Discipline: BAR (P4) builds on financial reporting and cost accounting, ISC (P5) on systems and controls, and TCP (P6) on tax. All four sections must be passed within your state board\'s credit window, and your board decides when you may sit.' },
+    { key: 'K', who: 'Children starting school, ages about 5 to 11, with a grown-up.', begin: ['K1', 'K4', 'K7'], also: ['K9', 'K10', 'K11'],
+      note: 'Start math, reading and science together, 15–30 minutes a day. Add computational thinking (K10) and first programs (K11) once your child reads comfortably.' },
+    { key: 'J', who: 'Grades 6 to 8, or anyone who finished elementary math and reading.', begin: ['J1', 'J4', 'J5'], also: ['J6', 'J7', 'J8', 'J9'],
+      note: 'Take one math, one English, one science and programming or history at a time.' },
+    { key: 'H', who: 'Grades 9 to 12, or adults rebuilding high-school foundations.', begin: ['H1', 'H7', 'H10'], also: ['H4', 'H6', 'H8', 'H14'],
+      note: 'Algebra, biology and English first; statistics (H6) and Python (H14) matter most for psychology, and precalculus and chemistry follow as you are ready.' },
+    { key: 'C', who: 'College students and career changers starting a psychology degree.', begin: ['C1', 'C2'], also: ['C3', 'C4', 'C5', 'C7', 'C8', 'C10'],
+      note: 'Start with introductory psychology and statistics together, then research methods (C3), where you run experiments on yourself in the Lab. The brain (C4), cognition (C5), development (C7), social (C8) and personality (C9) psychology, psychological disorders (C10), testing (C15) and history (C16) follow, with the second statistics course (C6) before the advanced electives.' },
+    { key: 'G', who: 'Psychology graduates, doctoral students in clinical, counseling or school psychology, and future researchers.', begin: ['G1', 'G6', 'G13'], also: ['G2', 'G3', 'G4', 'G5', 'G7', 'G9', 'G17'],
+      note: 'Advanced statistics (G1), clinical interviewing and diagnosis (G6) and ethics (G13) come first. Psychopathology (G7, G8), assessment (G4, G5) and treatment (G9, G10) follow, with the biological and cultural bases (G11, G12), supervision (G14), the integrative case conference (G15) and the research apprenticeship (G17). Clinical skills are learned under supervision in an accredited program; these courses prepare you for that training.' },
+    { key: 'P', who: 'Doctoral graduates and advanced doctoral students preparing for the EPPP.', begin: ['P1'], also: ['P2', 'P3'],
+      note: 'Work through the three reviews in order: the scientific foundations (P1), the clinical areas (P2), then research, ethics and full practice exams (P3). Your licensing board decides when you may sit and which parts of the EPPP you need; the integrated EPPP replaces the current two parts from late 2027.' },
   ];
   App.route(/^start$/, () => {
     const chips = (arr) => arr.map((c) => App.codeTag(c) + ' <span class="faint">' + esc(COURSES.get(c).title) + '</span>').join('<br>');

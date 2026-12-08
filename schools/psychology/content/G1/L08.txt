@@ -1,0 +1,254 @@
+@lesson
+title: Assumptions, diagnostics and influential cases
+summary: Check a fitted model with residuals, leverage and Cook's distance, and decide what to do about each problem you find.
+objective: List the assumptions of the linear model in order of how much each matters, and say which diagnostics address each.
+objective: Compute leverage (hat values), standardized residuals and Cook's distance in code and apply common flagging rules with judgment.
+objective: Choose a defensible response to nonlinearity, nonconstant variance and influential cases, and report what you did.
+reading: Regression and Other Stories, the chapter on assumptions, diagnostics and model evaluation (look up residual plots, leverage and influence, and which assumptions matter most).
+
+@article
+Ten adults complete a psychotherapy program of different lengths. The number of sessions attended is 2, 3, 4, 5, 6, 7, 8, 9, 10 and 20, and symptom improvement is 5, 6, 9, 8, 11, 10, 13, 12, 15 and 12. The fitted line has a slope of 0.40 improvement points per session ($R^2 = .43$). But nine of the ten people lie close to a much steeper line, and the one who attended 20 sessions has a lot to say about where the line goes. Fitting a model is only half of an analysis; the other half is asking how the model could be wrong.
+
+### The assumptions, ranked by importance
+
+Gelman, Hill and Vehtari rank the assumptions of the linear model roughly as follows (most to least important):
+
+1. **Validity**: the outcome and predictors measure what the question needs, and the model includes the relevant variables.
+2. **Additivity and linearity**: the mean of $y$ is a linear function of the predictors (or the model includes the needed terms and transformations).
+3. **Independence of errors**: no clustering, repeated measures or time-series dependence left unmodeled.
+4. **Equal variance of errors** (homoscedasticity): matters mainly for standard errors and prediction intervals.
+5. **Normality of errors**: the least important for estimating coefficients, and mostly matters for prediction intervals in small samples.
+
+Perfect collinearity is a computational requirement, not an assumption: $X^\top X$ must be invertible.
+
+### Residuals and what they tell you
+
+The raw residual is $e_i = y_i - \hat y_i$. Because points far from the mean of $x$ pull the line toward themselves, their residuals are smaller than their errors would be. **Internally standardized residuals** correct for this:
+
+$$r_i = \frac{e_i}{s\sqrt{1 - h_i}},$$
+
+where $h_i$ is the case's leverage. Plot residuals against fitted values (and against each predictor): a curve signals nonlinearity, a funnel shape signals nonconstant variance, and a case far above or below the rest is an **outlier** in $y$. Plot residual quantiles against normal quantiles (a Q-Q plot) to examine normality, and describe it in words ("the points follow the line except for the two largest residuals").
+
+### Leverage and influence
+
+The **leverage** (hat value) $h_i$ is the $i$th diagonal element of $H = X (X^\top X)^{-1} X^\top$; in simple regression $h_i = 1/n + (x_i - \bar x)^2 / S_{xx}$. It measures how far the case's predictor values are from the center of the data, so $h_i$ ranges from $1/n$ to 1, and the average is $p/n$ for $p$ coefficients. A common flag is $h_i > 2p/n$.
+
+A **high-leverage** case need not be influential; it has the power to move the line. **Influence** depends on both leverage and the size of the residual. **Cook's distance** combines them:
+
+$$D_i = \frac{e_i^2\, h_i}{p\, s^2\, (1 - h_i)^2},$$
+
+which approximates how much all the fitted values change when case $i$ is deleted. Common flags are $D_i > 1$, or $D_i > 4/n$ as a more cautious screen. For the sessions data, the case with 20 sessions has $h = .77$ (the flag is $2p/n = .40$), a standardized residual of $-2.60$ and $D = 11.4$. Fitting the line without that case moves the slope from 0.40 to 1.13 and $R^2$ from .43 to .91. One person determines the story.
+
+### What to do
+
+- **Look first.** Check for data entry or coding errors. A person who attended 20 sessions might be a typo for 12, or a legitimately different case (a client who started a different program).
+- **Do not delete automatically.** Removing cases because they hurt the fit is analyst-driven selection. Delete only for a documented reason that does not depend on the result (an impossible value, a protocol violation recorded in advance), and report it.
+- **Report both.** Show the estimates with and without the influential case, and say that the conclusion is sensitive to it.
+- **Use methods that fit the problem.** For nonlinearity, add a term or transform (next week). For nonconstant variance, use heteroscedasticity-consistent (HC, "sandwich") standard errors, or model the variance. For dependence, use a model that includes it (repeated measures, multilevel models).
+- **Remember that a diagnostic is a flag, not a verdict.** The cut-offs are conventions.
+
+In R, `plot(fit)`, `hatvalues(fit)` and `cooks.distance(fit)` give these diagnostics (reference code only):
+
+```text
+fit <- lm(improvement ~ sessions)
+cooks.distance(fit)
+hatvalues(fit)
+```
+
+@example
+title: Cook's distance for one case
+problem: In a simple regression fitted to 10 people, one person has residual $e = -3.14$, leverage $h = .772$ and the model's residual variance is $s^2 = 6.38$. Compute Cook's distance and compare it with the common flags.
+step: The number of coefficients is $p = 2$.
+step: Numerator: $e^2 h = 9.86 \times 0.772 = 7.61$.
+step: Denominator: $p\,s^2(1-h)^2 = 2 \times 6.38 \times (0.228)^2 = 0.663$.
+step: $D = 7.61/0.663 = 11.5$ (about 11.4 with unrounded values), far above both 1 and $4/n = 0.40$.
+answer: $D \approx 11.4$: this case is highly influential.
+
+@example
+title: Deciding what to do with an influential case
+problem: The 20-session client has an extreme value on the predictor and a poor outcome. List the steps you would take before reporting the result.
+step: Check the record: is 20 a valid count of sessions, and was the client in the same program as the others?
+step: Refit without the case and compare: the slope changes from 0.40 to 1.13, so the conclusion depends on this one person.
+step: Decide, using reasons that do not depend on the result: if the record is wrong and can be corrected, correct it; if the person was not eligible under the protocol, exclude and say so; if the case is valid, keep it.
+step: Report both sets of estimates, describe the case, and discuss whether the straight-line model is appropriate across 2 to 20 sessions (perhaps improvement levels off).
+answer: Verify, compare with and without, exclude only for protocol reasons, report both, and reconsider the model.
+
+@mistakes
+- Deleting the largest residual to improve $R^2$. Cases are removed for documented reasons, not for fit.
+- Testing normality of the outcome or the predictors. The assumption concerns the errors, and it is the least critical one for coefficients.
+- Equating an outlier in $y$ with an influential case. Influence needs leverage; a case at the mean of $x$ with a huge residual moves the intercept but barely the slope.
+- Relying on a formal test of heteroscedasticity or normality instead of looking at plots and thinking about the size of the departure.
+
+@practice num
+prompt: A simple regression ($p = 2$ coefficients) has residual variance $s^2 = 4.0$. One case has residual $e = 3.0$ and leverage $h = .25$. Compute its Cook's distance to two decimals.
+answer: 0.5
+tol: 0.005
+check: (3.0 ** 2 * 0.25) / (2 * 4.0 * (1 - 0.25) ** 2)
+hint: Square the residual, multiply by the leverage, and divide by $p\,s^2(1-h)^2$.
+solution: $D = (9 \times 0.25)/(2 \times 4.0 \times 0.5625) = 2.25/4.5 = 0.50$. That is below 1, so the common rule does not flag it; whether it exceeds the cautious screen $4/n$ depends on the sample size.
+
+@practice code
+prompt: Write `hat_values(x)` that returns the leverage of every case in a simple regression on `x`: $h_i = 1/n + (x_i - \bar x)^2/S_{xx}$.
+starter:
+```python
+import statistics
+
+def hat_values(x):
+    pass
+```
+tests:
+```python
+h = hat_values([1, 2, 3, 4, 5, 6, 7, 15])
+assert len(h) == 8
+assert abs(h[7] - 0.8170) < 0.001
+assert abs(h[0] - 0.2680) < 0.001
+assert abs(sum(h) - 2.0) < 1e-9
+h2 = hat_values([1, 2, 3])
+assert abs(h2[1] - 1 / 3) < 1e-9 and abs(h2[0] - 5 / 6) < 1e-9
+```
+model:
+```python
+import statistics
+
+def hat_values(x):
+    """Leverage of each case in a simple linear regression."""
+    n = len(x)
+    mx = statistics.fmean(x)
+    sxx = sum((a - mx) ** 2 for a in x)
+    return [1 / n + (a - mx) ** 2 / sxx for a in x]
+```
+hint: The leverage is smallest for the case at the mean of $x$ and grows with the squared distance from it.
+solution: The leverages add up to the number of coefficients (2 here), which makes a useful check on your code. The case at $x = 15$ is far from the others, so it holds most of the leverage (.82), much more than $2p/n = 0.5$.
+
+@practice code
+prompt: Write `cooks_distance(x, y)` that fits the simple regression of `y` on `x` and returns the list of Cook's distances $D_i = e_i^2 h_i/(p\,s^2(1-h_i)^2)$ with $p = 2$ and $s^2 = SSE/(n - 2)$. Use `psystats.lstsq` for the coefficients.
+starter:
+```python
+import statistics
+import psystats
+
+def cooks_distance(x, y):
+    pass
+```
+tests:
+```python
+x = [1, 2, 3, 4, 5, 6, 7, 15]
+y = [4, 6, 5, 9, 8, 11, 10, 12]
+d = cooks_distance(x, y)
+assert len(d) == 8
+assert abs(d[7] - 8.007) < 0.01
+assert abs(d[0] - 0.2411) < 0.002
+assert max(d) == d[7]
+d2 = cooks_distance([1, 2, 3, 4, 5], [1, 3, 2, 5, 4])
+assert all(v >= 0 for v in d2)
+```
+model:
+```python
+import statistics
+import psystats
+
+def cooks_distance(x, y):
+    """Cook's distance for every case in a simple regression."""
+    n = len(x)
+    b0, b1 = psystats.lstsq([[1, a] for a in x], y)
+    e = [yi - (b0 + b1 * a) for a, yi in zip(x, y)]
+    s2 = sum(r * r for r in e) / (n - 2)
+    mx = statistics.fmean(x)
+    sxx = sum((a - mx) ** 2 for a in x)
+    out = []
+    for a, r in zip(x, e):
+        h = 1 / n + (a - mx) ** 2 / sxx
+        out.append(r * r * h / (2 * s2 * (1 - h) ** 2))
+    return out
+```
+hint: You need each case's residual, the residual variance $s^2$ and each case's leverage.
+solution: Fit the line, compute residuals and $s^2$ with $n - 2$ degrees of freedom, and combine each residual with its leverage. The last case in the first test has both high leverage and a moderate residual, so its distance (about 8) dwarfs every other. A case with high leverage and a tiny residual would have a small $D$.
+
+@practice table
+prompt: A simple regression has residual variance $s^2 = 4.0$ ($s = 2.0$). Compute each case's internally standardized residual $r = e/(s\sqrt{1 - h})$ to two decimals, and enter 1 in the last column if $|r| > 2$ and 0 otherwise.
+header: Case | Residual e | Leverage h | Standardized residual | Flag (1 or 0)
+cells: A | 2.0 | 0.10 | {{1.05}} | {{0}}
+cells: B | -5.0 | 0.30 | {{-2.99}} | {{1}}
+cells: C | 1.0 | 0.60 | {{0.79}} | {{0}}
+cells: D | -0.5 | 0.15 | {{-0.27}} | {{0}}
+check: [2.0 / (2.0 * (1 - 0.10) ** 0.5), 0, -5.0 / (2.0 * (1 - 0.30) ** 0.5), 1, 1.0 / (2.0 * (1 - 0.60) ** 0.5), 0, -0.5 / (2.0 * (1 - 0.15) ** 0.5), 0]
+tol: 0.01
+hint: Divide each residual by $s\sqrt{1-h}$; a case with high leverage is divided by a smaller number.
+solution: A: $2.0/(2\sqrt{0.9}) = 1.05$. B: $-5.0/(2\sqrt{0.7}) = -2.99$. C: $1.0/(2\sqrt{0.4}) = 0.79$. D: $-0.5/(2\sqrt{0.85}) = -0.27$. Only B exceeds 2 in absolute value. Standardizing by $\sqrt{1-h}$ makes high-leverage cases' residuals larger than their raw size suggests, because those cases pull the line toward themselves.
+
+@practice ms
+prompt: A regression diagnostic shows one case with high leverage and a large Cook's distance. Select every defensible step.
+choice*: Check whether the case's values are data entry errors.
+choice*: Refit without the case and report how the estimates change.
+choice*: Report the result with the case and the sensitivity analysis without it, whichever the main analysis.
+choice*: Consider whether the model is appropriate for the whole range of the predictor.
+choice: Delete the case because it lowers $R^2$.
+choice: Keep the case without comment because a diagnostic is not a test.
+hint: Separate investigating a case from removing it, and removing it for a reason from removing it for its effect.
+solution: Verify the data, quantify the dependence of the result on the case, report openly, and ask whether a single straight line suits the whole range. Dropping a case because of its effect on fit is outcome-driven, while ignoring a case that determines the slope hides a fragile result.
+
+@practice mc
+prompt: A plot of residuals against fitted values shows a funnel: the spread of the residuals grows steadily as the fitted values increase. The researcher's main interest is the slope's standard error. Which response is best?
+choice*: Use heteroscedasticity-consistent (robust) standard errors, or consider a transformation or a model of the variance, and report the diagnostic.
+choice: Delete the cases with the largest fitted values.
+choice: Ignore it, because OLS slopes are biased under unequal variance.
+choice: Switch to a normality test.
+choice: Switch to a smaller sample.
+hint: Unequal variance affects what part of the OLS output, the coefficients or their standard errors?
+solution: With nonconstant variance the OLS coefficients remain unbiased but the usual standard errors and intervals are not trustworthy. Robust (sandwich) standard errors, a variance-stabilizing transformation or a weighted or variance-modeling approach are defensible. Removing cases chosen by the pattern is outcome-driven, and a normality test does not address spread.
+
+@quiz num
+prompt: A multiple regression has $n = 40$ cases and $p = 5$ coefficients including the intercept. What is the flagging value $2p/n$ for leverage?
+answer: 0.25
+tol: 0.0005
+check: 2 * 5 / 40
+hint: The average leverage is $p/n$, and the flag doubles it.
+solution: The average leverage is $5/40 = .125$, so the flag is $2 \times 5/40 = 0.25$. Cases above that value are worth a closer look, though the rule is a convention.
+
+@quiz code
+prompt: Write `robust_slope_se(x, y)` that returns the heteroscedasticity-consistent (HC0) standard error of the slope in simple regression: $\sqrt{\sum (x_i - \bar x)^2 e_i^2}\,/\,S_{xx}$, where $e_i$ are the OLS residuals. Use `psystats.lstsq` for the fit.
+starter:
+```python
+import math
+import statistics
+import psystats
+
+def robust_slope_se(x, y):
+    pass
+```
+tests:
+```python
+x = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+y = [2, 3, 3, 4, 6, 5, 9, 7, 13, 10]
+assert abs(robust_slope_se(x, y) - 0.16017) < 0.0005
+assert robust_slope_se([1, 2, 3, 4], [2, 4, 6, 8]) < 1e-9
+x2 = [1, 2, 3, 4, 5, 6, 7, 15]
+y2 = [4, 6, 5, 9, 8, 11, 10, 12]
+assert abs(robust_slope_se(x2, y2) - 0.1233) < 0.001
+```
+model:
+```python
+import math
+import statistics
+import psystats
+
+def robust_slope_se(x, y):
+    """HC0 standard error of the OLS slope in simple regression."""
+    b0, b1 = psystats.lstsq([[1, a] for a in x], y)
+    mx = statistics.fmean(x)
+    sxx = sum((a - mx) ** 2 for a in x)
+    num = sum((a - mx) ** 2 * (yi - b0 - b1 * a) ** 2 for a, yi in zip(x, y))
+    return math.sqrt(num) / sxx
+```
+hint: Each case contributes its squared distance from the mean of $x$ times its own squared residual.
+solution: The classical formula replaces every squared residual by the average one, $s^2$; the sandwich estimator keeps each case's own squared residual, so it adapts to nonconstant variance. Here the robust standard error (0.160) is slightly smaller than the classical one (0.173), but it can be larger when the variance grows with $x$.
+
+@quiz mc
+prompt: A student checks whether the outcome variable's histogram looks normal, finds it skewed, and concludes that the regression's normality assumption is violated. What is wrong with this check?
+choice*: The assumption concerns the errors (residuals), not the raw outcome, and a skewed outcome can have well-behaved residuals once predictors are in the model.
+choice: Histograms cannot show skewness.
+choice: Normality of the outcome is required but only in large samples.
+choice: The check is correct and the regression must be abandoned.
+choice: Skewness is never a concern in regression.
+hint: Which quantity does the normality assumption describe?
+solution: The model says the errors are normal around the regression line; the marginal distribution of the outcome mixes the predictors' effects with the errors, so its shape can differ. Examine the residuals, and remember that normality of errors matters least for coefficients and mostly affects prediction intervals in small samples.

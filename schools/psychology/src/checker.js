@@ -553,7 +553,7 @@
           const t = String(g[k] == null ? '' : g[k]).trim();
           if (!t) return { correct: false, empty: true, invalid: true, message: 'Fill in every blank cell.' };
           const v = money(t);
-          if (!isFinite(v)) return { correct: false, invalid: true, message: '"' + t + '" is not a number. Type numbers like 1250, 1,250.50, -300 or (300).' };
+          if (!isFinite(v)) return { correct: false, invalid: true, message: '"' + t + '" is not a number. Type numbers like 12.5, -0.83, .42 or 1,250.' };
           if (Math.abs(v - want[k]) <= (tols[k] != null ? tols[k] : 0.005) + 1e-9) right++;
         }
         return right === want.length ? { correct: true } : { correct: false, message: right + ' of ' + want.length + ' cells are right.' };

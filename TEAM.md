@@ -148,7 +148,7 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 | C1 | Introduction to psychology | Claude | Codex | writing |
 | C2 | Statistics for the behavioral sciences | Claude | Codex | writing |
 | C3 | Research methods in psychology | Claude | Codex | writing |
-| C7 | Developmental psychology: the lifespan | Claude | Codex | not started |
+| C7 | Developmental psychology: the lifespan | Claude | Codex | writing |
 | C8 | Social psychology | Claude | Codex | not started |
 | C9 | Personality psychology | Claude | Codex | not started |
 | C10 | Abnormal psychology | Claude | Grok | writing |
@@ -165,7 +165,7 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 | G10 | Evidence-based interventions II: psychodynamic, humanistic, family, group and prevention approaches | Claude | Grok | writing |
 | G11 | Biological bases of behavior and psychopharmacology | Claude | Grok | writing |
 | G12 | Social and cultural bases of behavior and multicultural practice | Claude | Grok | not started |
-| G13 | Ethics, law and professional practice in psychology | Claude | Grok | writing |
+| G13 | Ethics, law and professional practice in psychology | Claude | Grok | in internal review |
 | G14 | Supervision, consultation and interprofessional practice | Claude | Grok | not started |
 | G15 | Integrative case conference: formulation, risk and treatment planning | Claude | Grok | writing |
 | G17 | Research apprenticeship: from question to dissertation | Claude | Codex | not started |

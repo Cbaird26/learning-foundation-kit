@@ -1,4 +1,4 @@
-/* Accounting Learning Foundation — core: utilities, storage, mastery, router and the reading views. */
+/* Psychology Learning Foundation — core: utilities, storage, mastery, router and the reading views. */
 (function () {
   'use strict';
   const CAT = window.TOE_CATALOG;
@@ -63,7 +63,7 @@
   Object.assign(App, { tex, md, mdi, mdx });
 
   // ---------- storage ----------
-  const LS_P = 'acctlf-progress-v1', LS_E = 'acctlf-errorlog-v1';
+  const LS_P = 'psychlf-progress-v1', LS_E = 'psychlf-errorlog-v1';
   const blank = () => ({ v: 1, updatedAt: 0, skills: {}, quizzes: {}, tests: {}, projects: {}, diagnostic: null, days: [], recent: null, explained: {} });
   const Store = (App.Store = {
     data: blank(), elog: { updatedAt: 0, entries: [] }, mode: 'local', db: null, uid: null,
@@ -291,9 +291,9 @@
     const started = CAT.courses.filter((c) => courseStarted(c.code));
     const yours = started.length ? '<section class="section"><h2>Your courses</h2><div class="grid">' + started.map(courseCard).join('') + '</div></section>' : '';
     App.mount(
-      '<div class="masthead"><div class="wrap"><span class="eyebrow">Accounting Learning Foundation</span>' +
-      '<h1>From counting to the CPA Exam, one mastered skill at a time.</h1>' +
-      '<p class="lede">Sixty-six courses that take you from counting and reading through the college business core and a complete accounting degree to the CPA Exam: all three Core sections and all three Disciplines. Every lesson has worked examples and practice that checks your answers, simulations use the CPA Exam\'s task-based formats, journal entries give fresh transactions every time, Python runs in the page for data analytics, and your skills level up as you prove them.</p>' + ladder() + '</div></div>' +
+      '<div class="masthead"><div class="wrap"><span class="eyebrow">Psychology Learning Foundation</span>' +
+      '<h1>From counting to the EPPP, one mastered skill at a time.</h1>' +
+      '<p class="lede">Seventy courses that take you from counting and reading through a complete college degree in psychology and the doctoral foundations of clinical practice and research to the EPPP, the licensing exam for psychologists. Every lesson has worked examples and practice that checks your answers, clinical case vignettes unfold like real cases, you run classic experiments on yourself in the Lab and analyze your own data, statistics come with fresh problems every time and with Python in the page, and your skills level up as you prove them.</p>' + ladder() + '</div></div>' +
       '<div class="wrap"><div class="home-top">' + start +
       '<div class="panel stack"><span class="eyebrow">Your record</span><div class="stats">' +
       '<div class="stat"><div class="n">' + totalPoints().toLocaleString() + '</div><div class="t">mastery points</div></div>' +
@@ -333,7 +333,7 @@
   // ---------- views: courses ----------
   App.route(/^courses$/, () => {
     App.mount('<div class="wrap"><div class="section"><span class="eyebrow">The curriculum</span><h1 style="font-size:var(--s-2xl);letter-spacing:-0.02em">' + CAT.courses.length + ' courses, six stages</h1>' +
-      '<p class="muted" style="max-width:70ch">Course codes are study labels: K elementary school, J middle school, H high school, C the college business core, A the accounting degree, P licensure: the CPA Exam. Follow the prerequisites on each course page; courses run side by side, so financial reporting, tax, auditing and the business courses move forward together. The whole path is a many-year journey; take it one course at a time.</p>' + legend() + '</div>' +
+      '<p class="muted" style="max-width:70ch">Course codes are study labels: K elementary school, J middle school, H high school, C the psychology degree, G the doctoral foundations, P licensure: the EPPP. Follow the prerequisites on each course page; courses run side by side, so statistics and methods, the scientific foundations and the clinical courses move forward together. The whole path is a many-year journey; take it one course at a time.</p>' + legend() + '</div>' +
       CAT.groups.map((g) => '<section class="track"><div class="track-head"><h2>' + esc(g.name) + '</h2><p>' + esc(g.blurb) + '</p></div><div class="grid">' +
         CAT.courses.filter((c) => c.group === g.key).map(courseCard).join('') + '</div></section>').join('') + '</div>');
   }, 'courses');

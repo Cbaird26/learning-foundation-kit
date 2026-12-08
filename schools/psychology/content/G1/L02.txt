@@ -1,0 +1,257 @@
+@lesson
+title: Multiple regression: partial effects and multicollinearity
+summary: Fit a multiple regression with matrix algebra, interpret each coefficient as a partial effect, test the model, and diagnose multicollinearity with the variance inflation factor.
+objective: Fit $y = b_0 + b_1 x_1 + \dots + b_k x_k$ with the normal equations and interpret each slope as holding the other predictors constant.
+objective: Compute $R^2$, adjusted $R^2$, the overall $F$ test and a $t$ test for each coefficient.
+objective: Compute and interpret the variance inflation factor and explain what multicollinearity does and does not damage.
+reading: Regression and Other Stories, the chapter on linear regression with multiple predictors (look up interpreting coefficients, adding predictors and collinearity).
+
+@article
+Ten adults complete a stress rating and a social support rating and report a symptom score. The stress ratings are 12, 15, 9, 20, 18, 11, 14, 22, 16 and 10; support is 26, 31, 30, 18, 29, 22, 19, 21, 25 and 33; and symptoms are 18, 22, 10, 27, 20, 19, 23, 30, 17 and 12. Regressing symptoms on stress alone gives a slope of 1.23. Adding support to the model changes that slope to 0.96. Why does a coefficient change when another predictor joins the model, and what does it now mean?
+
+### The model and its matrix solution
+
+With $k$ predictors the model is $y_i = \beta_0 + \beta_1 x_{i1} + \dots + \beta_k x_{ik} + \varepsilon_i$. In matrix form $y = X\beta + \varepsilon$, where $X$ has a column of 1s and one column per predictor. The least-squares solution is the same formula as before, $b = (X^\top X)^{-1} X^\top y$, and in code it is `psystats.lstsq(X, y)`. Nothing about OLS changes when you add predictors; only the interpretation does.
+
+### Partial effects
+
+In the model with stress and support, $b_1 = 0.96$ is the predicted difference in symptoms between two people who differ by one stress point **and have the same support score**. It is a **partial** (or conditional) slope. A useful way to see it is the residual idea: regress stress on support and keep the residuals (the part of stress that support cannot predict); then $b_1$ is the simple slope of symptoms on those residuals. Stress and support are correlated here ($r = -.51$), so some of stress's simple association with symptoms is shared with support; the partial slope removes the shared part. If predictors were uncorrelated, partial and simple slopes would be equal.
+
+Because it describes a comparison among people with equal values of the other predictors, a partial slope is only as meaningful as that comparison. "Holding support constant" is a statistical adjustment; it is not an experiment, and it cannot adjust for variables you did not measure.
+
+### Fit and tests
+
+$R^2 = 1 - SSE/SST$ never decreases when you add a predictor, even a useless one. **Adjusted $R^2$** penalizes for this:
+
+$$R^2_{adj} = 1 - (1 - R^2)\frac{n - 1}{n - k - 1}.$$
+
+The **overall $F$ test** asks whether any predictor is related to the outcome:
+
+$$F = \frac{R^2 / k}{(1 - R^2)/(n - k - 1)}, \qquad df = (k,\; n - k - 1),$$
+
+with the $p$-value `psystats.f_sf(F, k, n - k - 1)`. Each coefficient has a standard error from $s^2 (X^\top X)^{-1}$, where $s^2 = SSE/(n-k-1)$, and a $t$ test with $n - k - 1$ degrees of freedom. The $t$ test for a coefficient asks whether that predictor adds anything beyond the others. A **partial correlation** can be recovered from it: $r_{partial} = t/\sqrt{t^2 + df}$.
+
+### Multicollinearity
+
+When predictors are strongly correlated with one another, the data cannot separate their effects. The **variance inflation factor** for predictor $j$ is
+
+$$VIF_j = \frac{1}{1 - R_j^2},$$
+
+where $R_j^2$ comes from regressing predictor $j$ on all the other predictors. (**Tolerance** is $1/VIF$.) A VIF of 1 means no overlap; the standard error of $b_j$ is inflated by $\sqrt{VIF_j}$. Common rules of thumb flag values from about 5 to 10, but they are conventions, not tests.
+
+Multicollinearity does **not** bias the coefficients, and it does not reduce $R^2$ or the quality of predictions inside the range of the data. What it does is make individual coefficients unstable: wide standard errors, sign changes when a case is dropped, and an overall $F$ that is significant while no single $t$ is. Remedies are conceptual (combine redundant measures into one scale, drop a redundant predictor with justification, or collect more data) and not a mechanical filter on VIF. In R this is `car::vif()` on a fitted model, shown here for reference only:
+
+```text
+fit <- lm(symptoms ~ stress + support)
+summary(fit)
+```
+
+@example
+title: Fitting and interpreting the stress and support model
+problem: With the ten adults' data from this lesson, the least-squares fit is $b_0 = 16.40$, $b_1 = 0.964$ for stress and $b_2 = -0.424$ for support, with $SSE = 50.86$ and $SST = 339.6$. Predict symptoms for a person with stress 15 and support 25, and interpret $b_2$.
+step: Plug in: $\hat y = 16.40 + 0.964(15) - 0.424(25)$.
+step: Compute the pieces: $0.964 \times 15 = 14.46$ and $0.424 \times 25 = 10.60$.
+step: Add: $\hat y = 16.40 + 14.46 - 10.60 = 20.26$.
+step: Interpret $b_2$: among people with the same stress, each additional support point goes with 0.42 fewer symptom points, which is about half the simple slope of $-0.83$, because stress carries part of that association.
+answer: The predicted symptom score is 20.26. Support's partial slope is $-0.42$ symptoms per point at constant stress.
+
+@example
+title: Overall fit and adjusted $R^2$
+problem: For the same model, find $R^2$, adjusted $R^2$ and the overall $F$ ($n = 10$, $k = 2$). The critical value is $F_{crit}(2, 7) = 4.74$ at $\alpha = .05$.
+step: $R^2 = 1 - 50.86/339.6 = .850$.
+step: $R^2_{adj} = 1 - (1 - .850)(9/7) = .807$.
+step: $F = (.850/2)/(.150/7) = 19.87$, with $df = (2, 7)$.
+step: $19.87 > 4.74$, so $p < .01$ (exactly $p = .001$). The $t$ tests for stress ($t(7) = 4.02$, $p = .005$) and support ($t(7) = -2.14$, $p = .069$) show that stress adds clearly beyond support, while support's addition beyond stress is uncertain in ten people.
+answer: $R^2 = .85$, $R^2_{adj} = .81$, $F(2, 7) = 19.87$, $p = .001$.
+
+@mistakes
+- Reading "holding the other variables constant" as an experimental manipulation. A partial slope compares observed people who happen to share values of the other predictors.
+- Comparing $R^2$ across models with different numbers of predictors without adjusting; the larger model always looks at least as good.
+- Dropping a predictor because its VIF is high without asking whether the theory needs it. High VIF inflates the standard error; it does not bias the estimate.
+- Concluding a predictor is unrelated to the outcome because its $t$ test is not significant in a collinear model. Its simple association may be strong; the model cannot separate it from a correlated predictor.
+
+@practice num
+prompt: A regression with $n = 50$ participants and $k = 4$ predictors has $R^2 = .40$. Compute the adjusted $R^2$. Round to three decimals.
+answer: 0.347
+tol: 0.0005
+check: 1 - (1 - 0.40) * (50 - 1) / (50 - 4 - 1)
+hint: The penalty multiplies $(1 - R^2)$ by $(n-1)/(n-k-1)$.
+solution: $R^2_{adj} = 1 - .60 \times 49/45 = 1 - .6533 = .347$. Adding predictors that add little lowers the adjusted value even though $R^2$ itself cannot fall.
+
+@practice code
+prompt: Write `multiple_regression(columns, y)` that returns the list of least-squares coefficients `[b0, b1, ...]`. `columns` is a list of predictor columns (each a list of numbers, one value per person); add the intercept column of 1s yourself and use `psystats.lstsq`.
+starter:
+```python
+import psystats
+
+def multiple_regression(columns, y):
+    pass
+```
+tests:
+```python
+sessions = [2, 4, 5, 6, 8, 9, 10, 12]
+severity = [30, 22, 28, 18, 25, 15, 20, 12]
+change = [5, 9, 8, 12, 13, 17, 15, 22]
+b = multiple_regression([sessions, severity], change)
+assert len(b) == 3
+assert abs(b[0] - 12.1174) < 0.001
+assert abs(b[1] - 1.0765) < 0.001
+assert abs(b[2] + 0.3307) < 0.001
+b = multiple_regression([[1, 2, 3, 4], [0, 1, 0, 1]], [3, 5.5, 7, 9.5])
+assert abs(b[0] - 1.0) < 1e-6 and abs(b[1] - 2.0) < 1e-6 and abs(b[2] - 0.5) < 1e-6
+```
+model:
+```python
+import psystats
+
+def multiple_regression(columns, y):
+    """Least-squares coefficients for an intercept plus the given predictor columns."""
+    X = [[1.0] + [col[i] for col in columns] for i in range(len(y))]
+    return list(psystats.lstsq(X, y))
+```
+hint: The design matrix is a list of rows, one per person, so each row is `[1, value from column 1, value from column 2, ...]`.
+solution: Build $X$ row by row (the data arrive column by column, so transpose them while adding the 1) and let `lstsq` solve the normal equations. The returned list starts with the intercept, followed by the slopes in the order the columns were given.
+
+@practice table
+prompt: A multiple regression with $k = 3$ predictors and $n = 30$ participants has $SST = 840$ and $SSE = 252$. Complete the ANOVA summary. Round mean squares and $F$ to two decimals and $R^2$ to two decimals.
+header: Quantity | Value
+cells: Regression degrees of freedom | {{3}}
+cells: Regression sum of squares | {{588}}
+cells: Regression mean square | {{196}}
+cells: Residual degrees of freedom | {{26}}
+cells: Residual mean square | {{9.69}}
+cells: F statistic | {{20.22}}
+cells: R-squared | {{0.7}}
+check: [3, 840 - 252, (840 - 252) / 3, 30 - 3 - 1, 252 / 26, ((840 - 252) / 3) / (252 / 26), 1 - 252 / 840]
+tol: 0.02
+hint: Residual degrees of freedom are $n - k - 1$; $SSR = SST - SSE$.
+hint: Each mean square is a sum of squares divided by its degrees of freedom, and $F = MS_{reg}/MS_{res}$.
+solution: $SSR = 840 - 252 = 588$ with 3 df gives $MS = 196$. The residual has $30 - 3 - 1 = 26$ df, so $MS = 252/26 = 9.69$. Then $F = 196/9.69 = 20.22$ on $(3, 26)$ degrees of freedom, and $R^2 = 588/840 = .70$.
+
+@practice code
+prompt: Write `vif(columns, j)` that returns the variance inflation factor of predictor `j` (counting from 0) among `columns`, a list of predictor columns. Regress column `j` on the other columns with `psystats.lstsq` (with an intercept), compute that regression's $R^2$, and return $1/(1 - R^2)$.
+starter:
+```python
+import statistics
+import psystats
+
+def vif(columns, j):
+    pass
+```
+tests:
+```python
+a = [1, 2, 3, 4, 5, 6, 7, 8]
+b = [2, 1, 4, 3, 6, 5, 8, 7]
+c = [5, 3, 6, 2, 7, 4, 9, 8]
+assert abs(vif([a, b, c], 0) - 10.106) < 0.01
+assert abs(vif([a, b, c], 1) - 21.356) < 0.01
+assert abs(vif([a, b, c], 2) - 6.0) < 0.01
+d = [1, 0, 1, 0, 1, 0, 1, 0]
+e = [0, 0, 1, 1, 0, 0, 1, 1]
+assert abs(vif([d, e], 0) - 1.0) < 1e-6
+```
+model:
+```python
+import statistics
+import psystats
+
+def vif(columns, j):
+    """Variance inflation factor of predictor j."""
+    target = columns[j]
+    others = [col for i, col in enumerate(columns) if i != j]
+    X = [[1.0] + [col[i] for col in others] for i in range(len(target))]
+    b = psystats.lstsq(X, target)
+    fitted = [sum(bk * xk for bk, xk in zip(b, row)) for row in X]
+    sse = sum((t - f) ** 2 for t, f in zip(target, fitted))
+    mean = statistics.fmean(target)
+    sst = sum((t - mean) ** 2 for t in target)
+    return 1 / (1 - (1 - sse / sst))
+```
+hint: $R^2 = 1 - SSE/SST$ for the regression of column `j` on the rest.
+hint: The fitted values are each row of $X$ multiplied by the coefficients.
+solution: The VIF asks how well the other predictors reproduce predictor `j`. The more of its variance they explain, the closer $R^2_j$ is to 1 and the larger the VIF. Two uncorrelated predictors give $R_j^2 = 0$ and a VIF of exactly 1, and the standard error of that coefficient is inflated by the square root of the VIF.
+
+@practice ms
+prompt: Two predictors in a regression are correlated at $r = .92$. Select every consequence that multicollinearity of this kind can have.
+choice*: The standard errors of the two coefficients become large.
+choice*: The estimated coefficients can change a great deal if a few cases are removed.
+choice*: The overall $F$ test can be significant while neither $t$ test is.
+choice: The coefficients are biased toward zero.
+choice: $R^2$ must fall.
+choice: Predictions for new people from the same population become impossible.
+hint: Separate precision (how much the estimates vary) from bias (whether they are centered on the truth).
+solution: When two predictors carry almost the same information, the data cannot say which one is responsible, so each partial slope has a large standard error and is unstable, and the overall $F$ can still be significant because together they predict well. OLS remains unbiased, $R^2$ is not reduced, and predictions inside the range of the data remain good.
+
+@practice mc
+prompt: In a sample of clients, the simple regression of symptom improvement on hours of homework has a slope of 2.0 points per hour. After baseline severity is added to the model, the homework slope is 0.4 points per hour. Which interpretation is best?
+choice*: Much of the simple association was shared with baseline severity; the 0.4 compares clients with the same baseline severity.
+choice: Homework has a causal effect of 0.4 points, because adjusted estimates are always causal.
+choice: The simple regression was wrong and baseline severity is the only real predictor.
+choice: Adding a predictor always lowers every other slope.
+choice: The change shows multicollinearity has biased the estimate.
+hint: Compare the simple slope (people differing in homework, and so in everything correlated with it) with the partial slope (people equal on severity).
+solution: When a second predictor is correlated with both homework and improvement, the simple slope mixes the two. The partial slope removes the shared part and compares clients with equal severity. Adjustment helps only for measured variables and does not make a slope causal; adding a predictor can raise or lower other slopes, or leave them unchanged if it is uncorrelated with them; and collinearity inflates variance rather than biasing estimates.
+
+@quiz num
+prompt: In a multiple regression with 23 participants and 2 predictors, one predictor has $t = 2.50$ on 20 degrees of freedom. What is its partial correlation with the outcome, controlling for the other predictor, using $r_{partial} = t/\sqrt{t^2 + df}$? Round to three decimals.
+answer: 0.488
+tol: 0.0005
+check: 2.5 / (2.5 ** 2 + 20) ** 0.5
+hint: Square the $t$ value, add the degrees of freedom, take the square root and divide.
+solution: $r_{partial} = 2.50/\sqrt{6.25 + 20} = 2.50/5.123 = .488$. It is the correlation between the outcome and that predictor after the other predictor's linear effect has been removed from both.
+
+@quiz code
+prompt: Write `overall_test(columns, y)` that fits the multiple regression of `y` on the predictor `columns` (with an intercept, using `psystats.lstsq`) and returns `(r2, F, p)`: $R^2$, the overall $F = \frac{R^2/k}{(1 - R^2)/(n - k - 1)}$ and its $p$-value from `psystats.f_sf`.
+starter:
+```python
+import statistics
+import psystats
+
+def overall_test(columns, y):
+    pass
+```
+tests:
+```python
+x1 = [3, 5, 6, 8, 9, 11, 12, 14, 15]
+x2 = [7, 4, 8, 5, 9, 6, 10, 7, 11]
+y = [10, 12, 16, 15, 22, 20, 27, 26, 33]
+r2, F, p = overall_test([x1, x2], y)
+assert abs(r2 - 0.9872) < 0.001
+assert abs(F - 231.04) < 0.5
+assert 0 < p < 0.0001
+r2, F, p = overall_test([[1, 2, 3, 4, 5, 6], [2, 1, 2, 1, 2, 1]], [3, 1, 4, 1, 5, 9])
+assert abs(r2 - 0.5613) < 0.001
+assert abs(F - 1.919) < 0.01
+assert abs(p - 0.2905) < 0.005
+```
+model:
+```python
+import statistics
+import psystats
+
+def overall_test(columns, y):
+    """Return R-squared, the overall F and its p-value."""
+    n, k = len(y), len(columns)
+    X = [[1.0] + [col[i] for col in columns] for i in range(n)]
+    b = psystats.lstsq(X, y)
+    fitted = [sum(bk * xk for bk, xk in zip(b, row)) for row in X]
+    sse = sum((a - f) ** 2 for a, f in zip(y, fitted))
+    my = statistics.fmean(y)
+    sst = sum((a - my) ** 2 for a in y)
+    r2 = 1 - sse / sst
+    F = (r2 / k) / ((1 - r2) / (n - k - 1))
+    return r2, F, psystats.f_sf(F, k, n - k - 1)
+```
+hint: Find $SSE$ from the fitted values, $SST$ from the deviations of `y` from its mean, and then $R^2$.
+hint: The degrees of freedom for the $p$-value are $k$ and $n - k - 1$, in that order.
+solution: After fitting, $R^2 = 1 - SSE/SST$; the $F$ statistic compares explained variance per predictor with unexplained variance per residual degree of freedom; and the upper-tail $F$ probability is the $p$-value. Swapping the two degrees of freedom would give a different $p$.
+
+@quiz mc
+prompt: A researcher fits a model with three highly correlated predictors and finds $F(3, 46) = 14.2$, $p < .001$, but none of the three coefficient $t$ tests is significant. What is the most defensible conclusion?
+choice*: The predictors jointly predict the outcome, but because they overlap, the data cannot say which one matters most.
+choice: The model is invalid because the $F$ and $t$ tests contradict each other.
+choice: None of the predictors is related to the outcome.
+choice: The sample is too large.
+choice: The researcher should keep only the predictor with the smallest $p$-value and report that it is the true cause.
+hint: What does the overall test ask, and what does each $t$ test ask?
+solution: The overall $F$ asks whether the predictors together explain variance; each $t$ asks whether one predictor adds beyond the other two. With heavy overlap, each adds little beyond the others even though the set predicts well, so there is no contradiction. Selecting the lowest-$p$ predictor as the cause capitalizes on noise.

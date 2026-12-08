@@ -454,33 +454,33 @@ needs the owner's yes).
 <!-- psychology-course-table -->
 | Course | Title | Files | Validates | Reviewed |
 | --- | --- | --- | --- | --- |
-| C1 | Introduction to psychology | 0/13 | no | no |
-| C2 | Statistics for the behavioral sciences | 0/13 | no | no |
-| C3 | Research methods in psychology | 0/13 | no | no |
+| C1 | Introduction to psychology | 11/13 | no | no |
+| C2 | Statistics for the behavioral sciences | 12/13 | no | no |
+| C3 | Research methods in psychology | 10/13 | no | no |
 | C7 | Developmental psychology: the lifespan | 0/13 | no | no |
 | C8 | Social psychology | 0/13 | no | no |
 | C9 | Personality psychology | 0/13 | no | no |
-| C10 | Abnormal psychology | 0/13 | no | no |
-| C15 | Psychological testing and measurement | 0/13 | no | no |
+| C10 | Abnormal psychology | 9/13 | no | no |
+| C15 | Psychological testing and measurement | 9/13 | no | no |
 | C16 | History and systems of psychology | 0/13 | no | no |
-| G1 | Advanced statistics I: the general linear model | 0/13 | no | no |
-| G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | 0/13 | no | no |
-| G4 | Psychometrics and test construction | 0/13 | no | no |
-| G5 | Assessment I: cognitive, intellectual and neuropsychological assessment | 0/13 | no | no |
-| G6 | Assessment II: personality assessment, clinical interviewing and diagnosis | 0/13 | no | no |
-| G7 | Adult psychopathology | 0/13 | no | no |
-| G8 | Child and adolescent psychopathology | 0/13 | no | no |
-| G9 | Evidence-based interventions I: behavioral and cognitive-behavioral therapies | 0/13 | no | no |
-| G10 | Evidence-based interventions II: psychodynamic, humanistic, family, group and prevention approaches | 0/13 | no | no |
-| G11 | Biological bases of behavior and psychopharmacology | 0/13 | no | no |
+| G1 | Advanced statistics I: the general linear model | 8/13 | no | no |
+| G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | 8/13 | no | no |
+| G4 | Psychometrics and test construction | 8/13 | no | no |
+| G5 | Assessment I: cognitive, intellectual and neuropsychological assessment | 8/13 | no | no |
+| G6 | Assessment II: personality assessment, clinical interviewing and diagnosis | 10/13 | no | no |
+| G7 | Adult psychopathology | 8/13 | no | no |
+| G8 | Child and adolescent psychopathology | 7/13 | no | no |
+| G9 | Evidence-based interventions I: behavioral and cognitive-behavioral therapies | 9/13 | no | no |
+| G10 | Evidence-based interventions II: psychodynamic, humanistic, family, group and prevention approaches | 11/13 | no | no |
+| G11 | Biological bases of behavior and psychopharmacology | 11/13 | no | no |
 | G12 | Social and cultural bases of behavior and multicultural practice | 0/13 | no | no |
-| G13 | Ethics, law and professional practice in psychology | 0/13 | no | no |
+| G13 | Ethics, law and professional practice in psychology | 13/13 | yes | no |
 | G14 | Supervision, consultation and interprofessional practice | 0/13 | no | no |
-| G15 | Integrative case conference: formulation, risk and treatment planning | 0/13 | no | no |
+| G15 | Integrative case conference: formulation, risk and treatment planning | 8/13 | no | no |
 | G17 | Research apprenticeship: from question to dissertation | 0/13 | no | no |
-| P1 | EPPP review I: biological, cognitive-affective and social-cultural bases, and lifespan development | 0/13 | no | no |
-| P2 | EPPP review II: assessment, diagnosis, intervention, prevention and supervision | 0/13 | no | no |
-| P3 | EPPP review III: research, statistics, ethics and professional practice, with full practice exams | 0/13 | no | no |
+| P1 | EPPP review I: biological, cognitive-affective and social-cultural bases, and lifespan development | 12/13 | no | no |
+| P2 | EPPP review II: assessment, diagnosis, intervention, prevention and supervision | 10/13 | no | no |
+| P3 | EPPP review III: research, statistics, ethics and professional practice, with full practice exams | 9/13 | no | no |
 <!-- /psychology-course-table -->
 
 ## Queue of future schools (one at a time, in this order)

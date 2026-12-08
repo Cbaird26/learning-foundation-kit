@@ -1,10 +1,12 @@
 (function (root) {
   'use strict';
 
-  /* Accounting Learning Foundation: randomized journal-entry and worksheet practice for the accounting cycle lab (course A1).
-     Every amount is computed in code, and every company, person and transaction is invented for practice.
-     ToEGen.make('A1-04', seed) returns an item in the shape graded by ToEChecker.grade (journal or table).
-     A generator may attach non-enumerable test metadata as `$m`; make() hides it as `item.meta`. */
+  /* Psychology Learning Foundation: randomized statistics practice for Statistics for the behavioral sciences (course C2).
+     Every number is computed in code, and every study, participant and data set is invented for practice.
+     ToEGen.make('C2-04', seed) returns an item in the shape graded by ToEChecker.grade (num, table or mc).
+     Conventions (the same as the course's own items): sample standard deviation with n - 1; z = (x - M) / SD; two-tailed
+     tests at alpha = .05 unless stated; critical values and normal probabilities are given in the prompt, as a printed
+     table would give them. A generator may attach non-enumerable test metadata as `$m`; make() hides it as `item.meta`. */
 
   const G = {};                                   // lesson id -> generator(r) -> item
   const RETRY = { retry: true };
@@ -22,7 +24,7 @@
   function makeR(seed) {
     const rand = mulberry32(Math.imul((seed >>> 0) ^ 0x5bd1e995, 0x9E3779B1));
     rand(); rand();
-    const r = {
+    return {
       rand: rand,
       int: function (a, b) { return a + Math.floor(rand() * (b - a + 1)); },
       pick: function (arr) { return arr[Math.floor(rand() * arr.length)]; },
@@ -32,7 +34,6 @@
         return o;
       },
     };
-    return r;
   }
   function make(key, seed) {
     const gen = G[key];
@@ -46,82 +47,118 @@
     if (!item) throw new Error('Generator ' + key + ' kept rejecting its draws');
     const meta = item.$m;
     delete item.$m;
-    // thousands separators inside math need braces, or TeX spaces them like a list: 2{,}200 (escaped \$ dollar signs are text, not math)
-    const fix = function (s) {
-      if (typeof s !== 'string') return s;
-      return s.replace(/\\\$/g, '\u0001').replace(/\$[^$]+\$/g, function (seg) { return seg.replace(/(\d),(?=\d{3}(?!\d))/g, '$1{,}'); })
-        .replace(/\u0001/g, function () { return '\\$'; });
-    };
-    item.prompt = fix(item.prompt); item.solution = fix(item.solution);
-    if (item.hints) item.hints = item.hints.map(fix);
     item.gen = key;
     item.seed = seed;
     if (meta !== undefined) Object.defineProperty(item, 'meta', { value: meta, enumerable: false });
     return item;
   }
 
-  // ---------- money helpers ----------
-  const c2 = function (x) { return Math.round((x + (x >= 0 ? 1e-9 : -1e-9)) * 100) / 100; };   // to the cent
-  function money(x) {                             // 1,234 or 1,234.50 (no sign)
-    const v = c2(Math.abs(x)), s = Number.isInteger(v) ? String(v) : v.toFixed(2), p = s.split('.');
-    p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    return p.join('.');
+  // ---------- statistics ----------
+  const sum = function (xs) { return xs.reduce(function (a, b) { return a + b; }, 0); };
+  const mean = function (xs) { return sum(xs) / xs.length; };
+  function variance(xs) { const m = mean(xs); return sum(xs.map(function (x) { return (x - m) * (x - m); })) / (xs.length - 1); }
+  const sd = function (xs) { return Math.sqrt(variance(xs)); };
+  function median(xs) { const s = xs.slice().sort(function (a, b) { return a - b; }), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; }
+  function pearson(x, y) {
+    const mx = mean(x), my = mean(y);
+    let sxy = 0, sxx = 0, syy = 0;
+    for (let i = 0; i < x.length; i++) { sxy += (x[i] - mx) * (y[i] - my); sxx += (x[i] - mx) * (x[i] - mx); syy += (y[i] - my) * (y[i] - my); }
+    return { r: sxy / Math.sqrt(sxx * syy), sxy: sxy, sxx: sxx, syy: syy, mx: mx, my: my };
   }
-  const D = function (x) { return (x < 0 ? '−' : '') + '\\$' + money(x); };                 // a dollar amount in text
-  const signed = function (x) { return x > 0 ? '+' + money(x) : x < 0 ? '−' + money(x) : '0'; };
-  const sum = function (xs) { return c2(xs.reduce(function (a, b) { return a + b; }, 0)); };
-  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const COS = ['Alder Lane Design', 'Birchwood Tutoring', 'Cedar Point Landscaping', 'Driftwood Cleaning', 'Elm Street Consulting', 'Fernhill Bike Repair',
-    'Granite Ridge Movers', 'Harborview Printing', 'Ironleaf Fitness Studio', 'Juniper Web Studio', 'Kestrel Pet Grooming', 'Larkspur Catering'];
-  const STORES = ['Bluebell Outfitters', 'Copperline Hardware', 'Dovetail Home Goods', 'Evergreen Garden Supply', 'Foxglove Books', 'Goldfinch Toys',
-    'Hollyhock Kitchenware', 'Indigo Paper Goods'];
-  const PEOPLE = ['A. Delgado', 'B. Okafor', 'C. Lindqvist', 'D. Nakamura', 'E. Haddad', 'F. Moreau', 'G. Patel', 'H. Kowalski'];
+  // log-gamma (Lanczos), regularized incomplete beta and gamma, as in the site's psystats module
+  function lgamma(x) {
+    const g = 7, c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059,
+      12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+    if (x < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * x))) - lgamma(1 - x);
+    x -= 1;
+    let a = c[0];
+    const t = x + g + 0.5;
+    for (let i = 1; i < g + 2; i++) a += c[i] / (x + i);
+    return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
+  }
+  function betacf(a, b, x) {
+    const tiny = 1e-300, qab = a + b, qap = a + 1, qam = a - 1;
+    let c = 1, d = 1 - qab * x / qap;
+    if (Math.abs(d) < tiny) d = tiny;
+    d = 1 / d;
+    let h = d;
+    for (let m = 1; m < 400; m++) {
+      const m2 = 2 * m;
+      let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+      d = 1 + aa * d; if (Math.abs(d) < tiny) d = tiny;
+      c = 1 + aa / c; if (Math.abs(c) < tiny) c = tiny;
+      d = 1 / d; h *= d * c;
+      aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+      d = 1 + aa * d; if (Math.abs(d) < tiny) d = tiny;
+      c = 1 + aa / c; if (Math.abs(c) < tiny) c = tiny;
+      d = 1 / d;
+      const de = d * c;
+      h *= de;
+      if (Math.abs(de - 1) < 1e-15) break;
+    }
+    return h;
+  }
+  function betainc(a, b, x) {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+    return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b;
+  }
+  function gammaincLower(a, x) {
+    if (x <= 0) return 0;
+    const gln = lgamma(a);
+    if (x < a + 1) {
+      let ap = a, tot = 1 / a, del = 1 / a;
+      for (let i = 0; i < 1000; i++) { ap += 1; del *= x / ap; tot += del; if (Math.abs(del) < Math.abs(tot) * 1e-16) break; }
+      return tot * Math.exp(-x + a * Math.log(x) - gln);
+    }
+    const tiny = 1e-300;
+    let b = x + 1 - a, c = 1 / tiny, d = 1 / b, h = d;
+    for (let i = 1; i < 1000; i++) {
+      const an = -i * (i - a);
+      b += 2;
+      d = an * d + b; if (Math.abs(d) < tiny) d = tiny;
+      c = b + an / c; if (Math.abs(c) < tiny) c = tiny;
+      d = 1 / d;
+      const de = d * c;
+      h *= de;
+      if (Math.abs(de - 1) < 1e-16) break;
+    }
+    return 1 - Math.exp(-x + a * Math.log(x) - gln) * h;
+  }
+  const normCdf = function (z) { const p = 0.5 * gammaincLower(0.5, z * z / 2); return z >= 0 ? 0.5 + p : 0.5 - p; };
+  function tCdf(t, df) { const tail = 0.5 * betainc(df / 2, 0.5, df / (df + t * t)); return t > 0 ? 1 - tail : tail; }
+  const chi2Cdf = function (x, df) { return x <= 0 ? 0 : gammaincLower(df / 2, x / 2); };
+  const fCdf = function (x, d1, d2) { return x <= 0 ? 0 : betainc(d1 / 2, d2 / 2, d1 * x / (d1 * x + d2)); };
+  function bisect(f, p, lo, hi) { for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; if (f(mid) < p) lo = mid; else hi = mid; } return (lo + hi) / 2; }
+  const tCrit = function (df, alpha) { return bisect(function (x) { return tCdf(x, df); }, 1 - (alpha || 0.05) / 2, 0, 1e4); };
+  const chi2Crit = function (df) { return bisect(function (x) { return chi2Cdf(x, df); }, 0.95, 0, 1e4); };
+  const fCrit = function (d1, d2) { return bisect(function (x) { return fCdf(x, d1, d2); }, 0.95, 0, 1e4); };
 
-  // the scenario with the company's name in it: "The company bought..." -> "Fernhill Bike Repair bought..."; otherwise "At Fernhill Bike Repair, equipment that..."
-  const poss = function (co) { return /s$/.test(co) ? co + '\'' : co + '\'s'; };   // Movers' and Studio's
-  function lead(co, d) {
-    if (/^The company's/.test(d)) return poss(co) + d.slice(13);
-    return /^The company/.test(d) ? co + d.slice(11) : 'At ' + co + ', ' + d.charAt(0).toLowerCase() + d.slice(1);
+  // ---------- formatting ----------
+  const r2 = function (x) { return Math.round((x + (x >= 0 ? 1e-9 : -1e-9)) * 100) / 100; };
+  const r3 = function (x) { return Math.round((x + (x >= 0 ? 1e-10 : -1e-10)) * 1000) / 1000; };
+  const r4 = function (x) { return Math.round((x + (x >= 0 ? 1e-11 : -1e-11)) * 10000) / 10000; };
+  const f2 = function (x) { return (x < 0 ? '-' : '') + Math.abs(r2(x)).toFixed(2); };
+  const f3 = function (x) { return Math.abs(r3(x)).toFixed(3); };
+  const prob = function (p) { return f4nz(p); };                    // .8413 (APA: no leading zero)
+  function f4nz(p) { const s = r4(p).toFixed(4); return s.replace(/^0\./, '.'); }
+  const list = function (xs) { return xs.join(', '); };
+  const tex = function (s) { return '$' + s + '$'; };
+  // the tolerance for an answer rounded to two decimals, wide enough for rounding of intermediate steps
+  const TOL2 = '0.011';
+  // a tolerance wide enough for a learner who rounds intermediate results to two decimals along the way
+  const pathTol = function (exact, alt, base) { return r3(Math.max(base, Math.abs(exact - alt) + 0.006)); };
+  function num(o) {
+    return { type: 'num', prompt: o.prompt, answer: String(o.answer), tol: o.tol || TOL2, unit: o.unit || '', hints: o.hints, solution: o.why, $m: o.meta };
   }
-  const recordIt = function (d) { return /Record/.test(d) ? '' : ' Record the entry.'; };
-
-  // the journal entry as a markdown table, debits first
-  function entryTable(lines) {
-    const ds = lines.filter(function (l) { return l[1] === 'D'; }), cs = lines.filter(function (l) { return l[1] === 'C'; });
-    return '| Account | Debit | Credit |\n|---|---:|---:|\n' + ds.concat(cs).map(function (l) {
-      return '| ' + l[0] + ' | ' + (l[1] === 'D' ? money(l[2]) : '') + ' | ' + (l[1] === 'C' ? money(l[2]) : '') + ' |';
-    }).join('\n');
-  }
-  // a journal-entry item. o: { prompt, lines: [[account, 'D' | 'C', amount]], confuse: likely wrong accounts, pool: other accounts,
-  // avoid: accounts that must not be listed (they would make a second answer right), hints, why (the explanation before the entry) }
-  function je(r, o) {
-    const lines = o.lines.filter(function (l) { return l[2] !== 0; }).map(function (l) { return [l[0], l[1], c2(l[2])]; });
-    const used = lines.map(function (l) { return l[0]; });
-    if (new Set(used).size !== used.length) throw new Error('an account appears twice: ' + used.join(', '));
-    if (lines.some(function (l) { return !(l[2] > 0); })) again();
-    const dr = sum(lines.filter(function (l) { return l[1] === 'D'; }).map(function (l) { return l[2]; }));
-    const cr = sum(lines.filter(function (l) { return l[1] === 'C'; }).map(function (l) { return l[2]; }));
-    if (Math.abs(dr - cr) > 0.001) throw new Error('unbalanced entry: debits ' + dr + ', credits ' + cr + ' in ' + o.prompt);
-    const avoid = o.avoid || [];
-    const extra = [];
-    const want = r.int(3, 4);
-    (o.confuse || []).forEach(function (a) { if (used.indexOf(a) < 0 && extra.indexOf(a) < 0 && avoid.indexOf(a) < 0 && extra.length < want) extra.push(a); });
-    r.shuffle(o.pool || []).forEach(function (a) { if (used.indexOf(a) < 0 && extra.indexOf(a) < 0 && avoid.indexOf(a) < 0 && extra.length < want) extra.push(a); });
-    const accounts = r.shuffle(used.concat(extra));
-    return {
-      type: 'journal', prompt: o.prompt, accounts: accounts,
-      answer: lines.map(function (l) { return { a: accounts.indexOf(l[0]), side: l[1], amt: l[2] }; }),
-      hints: o.hints, solution: o.why + '\n\n' + entryTable(lines), $m: o.meta,
-    };
-  }
-  // a worksheet item. rows: arrays of cells, each a text or {v: number} for a blank the learner fills in
+  // a worksheet. rows: arrays of cells, each a text or {v: number, tol} for a blank the learner fills in
   function tb(o) {
     const grid = [], answer = [], tols = [];
     o.rows.forEach(function (row) {
       grid.push(row.map(function (c) {
         if (c !== null && typeof c === 'object') {
-          const v = c2(c.v);
-          answer.push(v); tols.push(Number.isInteger(v) ? 0.5 : 0.005);
+          answer.push(c.v); tols.push(c.tol != null ? c.tol : 0.011);
           return { k: answer.length - 1 };
         }
         return { t: String(c) };
@@ -129,530 +166,449 @@
     });
     return { type: 'table', prompt: o.prompt, header: o.header, grid: grid, answer: answer, tols: tols, hints: o.hints, solution: o.why, $m: o.meta };
   }
-  const SERVICE_POOL = ['Cash', 'Accounts receivable', 'Supplies', 'Prepaid insurance', 'Equipment', 'Accounts payable', 'Notes payable', 'Unearned revenue',
-    'Common stock', 'Service revenue', 'Salaries expense', 'Rent expense', 'Utilities expense', 'Supplies expense', 'Insurance expense', 'Salaries payable'];
+  function mc(r, o) {
+    const choices = r.shuffle([o.right].concat(o.wrong));
+    return { type: 'mc', prompt: o.prompt, choices: choices, answer: choices.indexOf(o.right), hints: o.hints, solution: o.why, $m: o.meta };
+  }
 
-  // ---------- A1-01 the accounting equation and transaction analysis (worksheet) ----------
-  const EQ = [
-    { d: function (a) { return 'issued common stock to its owners for ' + D(a) + ' in cash'; }, s: [1, 0, 1], w: 'Cash, an asset, increases and Common stock, part of equity, increases' },
-    { d: function (a) { return 'bought equipment for ' + D(a) + ' in cash'; }, s: [0, 0, 0], w: 'Equipment increases and Cash decreases by the same amount, so total assets do not change' },
-    { d: function (a) { return 'bought supplies on account for ' + D(a); }, s: [1, 1, 0], w: 'Supplies, an asset, and Accounts payable, a liability, both increase' },
-    { d: function (a) { return 'performed services for a customer and received ' + D(a) + ' in cash'; }, s: [1, 0, 1], w: 'Cash increases, and the revenue earned increases equity' },
-    { d: function (a) { return 'performed services on account for ' + D(a); }, s: [1, 0, 1], w: 'Accounts receivable increases, and the revenue earned increases equity' },
-    { d: function (a) { return 'paid ' + D(a) + ' in cash for this month\'s rent'; }, s: [-1, 0, -1], w: 'Cash decreases, and rent expense decreases equity' },
-    { d: function (a) { return 'paid ' + D(a) + ' of its accounts payable'; }, s: [-1, -1, 0], w: 'Cash and Accounts payable both decrease' },
-    { d: function (a) { return 'collected ' + D(a) + ' from customers on account'; }, s: [0, 0, 0], w: 'Cash increases and Accounts receivable decreases by the same amount, so total assets do not change' },
-    { d: function (a) { return 'paid a cash dividend of ' + D(a) + ' to its stockholders'; }, s: [-1, 0, -1], w: 'Cash decreases, and the dividend reduces retained earnings, part of equity' },
-    { d: function (a) { return 'borrowed ' + D(a) + ' from a bank, signing a note payable'; }, s: [1, 1, 0], w: 'Cash and Notes payable both increase' },
-    { d: function (a) { return 'received ' + D(a) + ' in advance for services it will perform next month'; }, s: [1, 1, 0], w: 'Cash increases, and Unearned revenue, a liability, increases: no revenue is earned until the work is done' },
-    { d: function (a) { return 'received a ' + D(a) + ' utility bill for this month, to be paid next month'; }, s: [0, 1, -1], w: 'Accounts payable increases, and utilities expense decreases equity; no cash changes hands yet' },
+  // ---------- invented study contexts ----------
+  const NAMES = ['Ava', 'Ben', 'Chloe', 'Dev', 'Elena', 'Farid', 'Grace', 'Hiro', 'Imani', 'Jonah', 'Keiko', 'Luis', 'Mira', 'Nate', 'Olu', 'Priya'];
+  const MEASURES = [
+    { what: 'scores on a 20-item vocabulary test', unit: 'points', lo: 6, hi: 20 },
+    { what: 'numbers of words recalled from a 24-word list', unit: 'words', lo: 5, hi: 20 },
+    { what: 'hours of sleep the night before a test', unit: 'hours', lo: 4, hi: 10 },
+    { what: 'scores on an invented 30-point stress scale', unit: 'points', lo: 4, hi: 28 },
+    { what: 'numbers of puzzles solved in ten minutes', unit: 'puzzles', lo: 1, hi: 12 },
+    { what: 'minutes spent studying before a quiz', unit: 'minutes', lo: 10, hi: 60 },
   ];
-  G['A1-01'] = function (r) {
-    const co = r.pick(COS), picks = r.shuffle(EQ.map(function (_, i) { return i; })).slice(0, 2);
-    const amts = [r.int(4, 90) * 50, r.int(4, 90) * 50];
-    const tx = picks.map(function (k, j) { return EQ[k].d(amts[j]); });
-    const rows = picks.map(function (k, j) { return ['Transaction ' + (j + 1)].concat(EQ[k].s.map(function (s) { return { v: s * amts[j] }; })); });
-    return tb({
-      prompt: co + ', a new service corporation, had these two transactions:\n\n1. It ' + tx[0] + '.\n2. It ' + tx[1] + '.\n\nFor each transaction, enter its effect on total assets, total liabilities and total equity: a positive number for an increase, a negative number for a decrease, and 0 for no effect.',
-      header: ['Transaction', 'Assets', 'Liabilities', 'Equity'], rows: rows,
-      hints: ['For each transaction, name the accounts that change and decide whether each is an asset, a liability or part of equity.',
-        'Revenue raises equity; expenses and dividends lower it. Trading one asset for another leaves total assets unchanged.'],
-      why: picks.map(function (k, j) {
-        const s = EQ[k].s;
-        return (j + 1) + '. ' + EQ[k].w + '. Effect: assets ' + signed(s[0] * amts[j]) + ', liabilities ' + signed(s[1] * amts[j]) + ', equity ' + signed(s[2] * amts[j]) + '.';
-      }).join('\n') + '\n\nIn every transaction the change in assets equals the change in liabilities plus the change in equity, so the equation stays in balance.',
-      meta: { kinds: picks },
-    });
-  };
+  // measures where one extreme score is realistic
+  const SKEWED = [
+    { what: 'reaction times in milliseconds on a simple detection task', lo: 250, hi: 420, big: [1150, 1400, 1800] },
+    { what: 'minutes taken to finish an online survey', lo: 8, hi: 16, big: [55, 70, 95] },
+    { what: 'numbers of text messages sent in one day', lo: 10, hi: 60, big: [400, 520, 650] },
+    { what: 'days absent from school in one year', lo: 0, hi: 6, big: [38, 45, 60] },
+  ];
+  function sample(r, n, lo, hi) { const xs = []; for (let i = 0; i < n; i++) xs.push(r.int(lo, hi)); return xs; }
 
-  // ---------- A1-02 journal entries for a service business ----------
-  G['A1-02'] = function (r) {
-    const co = r.pick(COS), a = r.int(6, 120) * 25, kind = r.int(0, 12);
-    const K = [
-      function () { return { d: 'issued common stock to its owners for ' + D(a) + ' in cash', lines: [['Cash', 'D', a], ['Common stock', 'C', a]], confuse: ['Service revenue', 'Retained earnings'],
-        why: 'The owners invested cash. Cash, an asset, increases with a debit; Common stock, part of equity, increases with a credit. Money invested by owners is not revenue.' }; },
-      function () { return { d: 'bought office supplies on account for ' + D(a), lines: [['Supplies', 'D', a], ['Accounts payable', 'C', a]], confuse: ['Supplies expense', 'Cash'],
-        why: 'Supplies not yet used are an asset, increased with a debit; the promise to pay later is a liability, increased with a credit.' }; },
-      function () {
-        const T = r.int(10, 60) * 500, down = T * r.pick([0.2, 0.25, 0.3, 0.4]);
-        return { d: 'bought equipment costing ' + D(T) + ', paying ' + D(down) + ' in cash and signing a note payable for the rest', lines: [['Equipment', 'D', T], ['Cash', 'C', down], ['Notes payable', 'C', T - down]],
-          confuse: ['Accounts payable', 'Depreciation expense'], why: 'Equipment increases by its full cost, ' + D(T) + '. Cash decreases by the ' + D(down) + ' paid, and Notes payable increases by the ' + D(T - down) + ' still owed under a formal note.' };
-      },
-      function () { return { d: 'performed services on account for ' + D(a), lines: [['Accounts receivable', 'D', a], ['Service revenue', 'C', a]], confuse: ['Unearned revenue', 'Cash'],
-        why: 'Revenue is earned when the work is done, even before the customer pays. Accounts receivable, an asset, increases with a debit; Service revenue increases with a credit.' }; },
-      function () {
-        const S = r.int(10, 80) * 50, c = r.int(2, S / 50 - 2) * 50;
-        return { d: 'performed services billed at ' + D(S) + ', collecting ' + D(c) + ' in cash and leaving the rest on account', lines: [['Cash', 'D', c], ['Accounts receivable', 'D', S - c], ['Service revenue', 'C', S]],
-          confuse: ['Unearned revenue'], why: 'All ' + D(S) + ' of revenue is earned now. The customer paid ' + D(c) + ' in cash and owes the other ' + D(S - c) + '.' };
-      },
-      function () { return { d: 'paid employees ' + D(a) + ' in salaries for work done this month', lines: [['Salaries expense', 'D', a], ['Cash', 'C', a]], confuse: ['Salaries payable', 'Prepaid insurance'],
-        why: 'Salaries for work already done are an expense, increased with a debit; Cash decreases with a credit. Nothing was owed beforehand, so Salaries payable is not involved.' }; },
-      function () { return { d: 'paid ' + D(a) + ' in cash for this month\'s office rent', lines: [['Rent expense', 'D', a], ['Cash', 'C', a]], confuse: ['Prepaid rent', 'Accounts payable'],
-        why: 'Rent for the current month is used up this month, so it is an expense, increased with a debit. Cash decreases with a credit.' }; },
-      function () { const p = r.int(5, 60) * 120; return { d: 'paid ' + D(p) + ' in cash for a one-year insurance policy that starts today', lines: [['Prepaid insurance', 'D', p], ['Cash', 'C', p]], confuse: ['Insurance expense'],
-        why: 'The policy covers future months, so the payment buys an asset, Prepaid insurance. It becomes Insurance expense month by month through adjusting entries.' }; },
-      function () { return { d: 'collected ' + D(a) + ' from customers for services billed last month', lines: [['Cash', 'D', a], ['Accounts receivable', 'C', a]], confuse: ['Service revenue', 'Unearned revenue'],
-        why: 'The revenue was recorded last month, when the work was done. Collecting it trades one asset for another: Cash increases and Accounts receivable decreases.' }; },
-      function () { return { d: 'paid ' + D(a) + ' to a supplier for supplies bought on account last month', lines: [['Accounts payable', 'D', a], ['Cash', 'C', a]], confuse: ['Supplies', 'Supplies expense'],
-        why: 'The supplies were recorded when they were bought. Paying the bill decreases the liability, Accounts payable, with a debit, and Cash with a credit.' }; },
-      function () { return { d: 'received ' + D(a) + ' in cash from a client for services to be performed next month', lines: [['Cash', 'D', a], ['Unearned revenue', 'C', a]], confuse: ['Service revenue', 'Accounts receivable'],
-        why: 'No work has been done yet, so nothing is earned. The company owes the client the service, a liability: Unearned revenue increases with a credit.' }; },
-      function () { return { d: 'declared and paid a cash dividend of ' + D(a) + ' to its stockholders on the same day', lines: [['Dividends', 'D', a], ['Cash', 'C', a]], confuse: ['Salaries expense', 'Common stock'], avoid: ['Retained earnings', 'Dividends payable'],
-        why: 'A dividend is a distribution of earnings to owners, not an expense. Dividends increases with a debit (it reduces retained earnings when it is closed), and Cash decreases.' }; },
-      function () { return { d: 'received a ' + D(a) + ' bill for this month\'s electricity, to be paid next month', lines: [['Utilities expense', 'D', a], ['Accounts payable', 'C', a]], confuse: ['Cash', 'Prepaid insurance'],
-        why: 'The electricity was used this month, so the expense belongs to this month even though it is unpaid: Utilities expense increases with a debit and Accounts payable with a credit.' }; },
-    ];
-    const k = K[kind]();
-    return je(r, {
-      prompt: co + ', a service corporation, ' + k.d + '. Record the entry.', lines: k.lines, confuse: k.confuse, avoid: k.avoid, pool: SERVICE_POOL,
-      hints: ['Ask what the company received and what it gave up, and name the accounts.', 'Assets, expenses and dividends increase with debits; liabilities, equity and revenue increase with credits. Debits must equal credits.'],
-      why: k.why, meta: { kind: kind },
-    });
-  };
-
-  // ---------- A1-03 posting and account balances (worksheet) ----------
-  G['A1-03'] = function (r) {
-    const co = r.pick(COS);
-    const B = [r.int(20, 80) * 100, r.int(10, 40) * 100, r.int(5, 30) * 100];   // Cash, Accounts receivable, Accounts payable
-    const x = function () { return r.int(2, 40) * 50; };
-    const T = [
-      function (v) { return { d: 'performed services on account, ' + D(v), e: [0, v, 0] }; },
-      function (v) { return { d: 'collected ' + D(v) + ' from customers on account', e: [v, -v, 0] }; },
-      function (v) { return { d: 'paid ' + D(v) + ' to suppliers on account', e: [-v, 0, -v] }; },
-      function (v) { return { d: 'bought supplies on account, ' + D(v), e: [0, 0, v] }; },
-      function (v) { return { d: 'paid salaries of ' + D(v), e: [-v, 0, 0] }; },
-      function (v) { return { d: 'performed services for cash, ' + D(v), e: [v, 0, 0] }; },
-      function (v) { return { d: 'borrowed ' + D(v) + ' from a bank on a note payable', e: [v, 0, 0] }; },
-    ];
-    const picks = r.shuffle(T.map(function (_, i) { return i; })).slice(0, 5);
-    if (picks.indexOf(1) < 0 && picks.indexOf(2) < 0) again();
-    const tx = picks.map(function (k) { return T[k](x()); });
-    const end = [0, 1, 2].map(function (j) { return B[j] + sum(tx.map(function (t) { return t.e[j]; })); });
-    if (end.some(function (v) { return v <= 0; })) again();
-    const names = ['Cash', 'Accounts receivable', 'Accounts payable'];
-    const trace = function (j) {
-      const parts = tx.filter(function (t) { return t.e[j] !== 0; });
-      return names[j] + ': ' + D(B[j]) + parts.map(function (t) { return (t.e[j] > 0 ? ' + ' : ' − ') + D(Math.abs(t.e[j])); }).join('') + ' = ' + D(end[j]) + (j === 2 ? ' (credit)' : ' (debit)') + '.';
-    };
-    return tb({
-      prompt: co + ' began the month with these balances: Cash ' + D(B[0]) + ' (debit), Accounts receivable ' + D(B[1]) + ' (debit) and Accounts payable ' + D(B[2]) + ' (credit). During the month it:\n\n' +
-        tx.map(function (t, i) { return (i + 1) + '. ' + t.d.charAt(0).toUpperCase() + t.d.slice(1) + '.'; }).join('\n') +
-        '\n\nPost the month\'s entries to these three accounts and enter each ending balance.',
-      header: ['Account', 'Ending balance'], rows: names.map(function (n, j) { return [n, { v: end[j] }]; }),
-      hints: ['Write the journal entry for each transaction first, then post only the parts that touch Cash, Accounts receivable or Accounts payable.',
-        'Debits increase Cash and Accounts receivable; credits increase Accounts payable. Start from each beginning balance.'],
-      why: [0, 1, 2].map(trace).join('\n') + '\n\nTransactions that touch none of these accounts on one side (such as revenue or salaries) still change the account on the other side.',
-      meta: { picks: picks },
-    });
-  };
-
-  // ---------- A1-04 adjusting entries ----------
-  G['A1-04'] = function (r) {
-    const co = r.pick(COS), kind = r.int(0, 7);
-    const POOL = ['Cash', 'Accounts receivable', 'Supplies', 'Supplies expense', 'Prepaid insurance', 'Insurance expense', 'Unearned revenue', 'Service revenue',
-      'Salaries payable', 'Salaries expense', 'Depreciation expense', 'Accumulated depreciation—Equipment', 'Equipment', 'Interest payable', 'Interest expense'];
-    let k;
+  // ---------- C2-01 describing data ----------
+  G['C2-01'] = function (r) {
+    const m = r.pick(MEASURES), n = r.int(6, 9), xs = sample(r, n, m.lo, m.hi);
+    if (new Set(xs).size < 4) again();
+    const M = mean(xs), Md = median(xs), S = sd(xs), rng = Math.max.apply(null, xs) - Math.min.apply(null, xs);
+    const kind = r.int(0, 2);
     if (kind === 0) {
-      const P = 12 * r.int(5, 60) * 10, m0 = r.int(1, 10), n = 12 - m0, amt = P / 12 * n;
-      k = { d: 'On ' + MONTHS[m0] + ' 1 the company paid ' + D(P) + ' for a one-year insurance policy starting that day and debited Prepaid insurance. No adjustment has been made since. Record the adjusting entry on December 31.',
-        lines: [['Insurance expense', 'D', amt], ['Prepaid insurance', 'C', amt]], confuse: ['Cash', 'Insurance payable'],
-        why: 'The policy costs ' + D(P) + ' ÷ 12 = ' + D(P / 12) + ' a month, and ' + n + ' months (' + MONTHS[m0] + ' through December) have expired: ' + D(P / 12) + ' × ' + n + ' = ' + D(amt) + '. Move that amount from the asset to expense.' };
-    } else if (kind === 1) {
-      const S = r.int(20, 90) * 20, C = r.int(2, S / 20 - 3) * 20;
-      k = { d: 'The Supplies account shows a balance of ' + D(S) + ' at month end, but a count finds only ' + D(C) + ' of supplies on hand. Record the adjusting entry.',
-        lines: [['Supplies expense', 'D', S - C], ['Supplies', 'C', S - C]], confuse: ['Cash', 'Accounts payable'],
-        why: 'Supplies used = balance − supplies on hand = ' + D(S) + ' − ' + D(C) + ' = ' + D(S - C) + '. Move that amount from the asset to expense, leaving ' + D(C) + ' in Supplies.' };
-    } else if (kind === 2) {
-      const N = r.pick([3, 4, 6, 12]), per = r.int(10, 80) * 10, U = N * per, n = r.int(1, N - 1), m0 = 12 - n;
-      k = { d: 'On ' + MONTHS[m0] + ' 1 a client paid ' + D(U) + ' in advance for ' + N + ' months of service starting that day, and the company credited Unearned revenue. Record the adjusting entry on December 31.',
-        lines: [['Unearned revenue', 'D', per * n], ['Service revenue', 'C', per * n]], confuse: ['Cash', 'Accounts receivable'],
-        why: 'The service is worth ' + D(U) + ' ÷ ' + N + ' = ' + D(per) + ' a month, and ' + n + ' month' + (n > 1 ? 's have' : ' has') + ' been provided by December 31: ' + D(per * n) + ' is now earned. The liability decreases and revenue increases.' };
-    } else if (kind === 3) {
-      const w = r.int(4, 30) * 50, days = r.int(1, 4), day = ['Monday', 'Tuesday', 'Wednesday', 'Thursday'][days - 1];
-      k = { d: 'Employees earn a total of ' + D(w) + ' a day, work Monday through Friday and are paid every Friday for that week. The month ends on a ' + day + '. Record the adjusting entry for wages earned but not yet paid.',
-        lines: [['Salaries expense', 'D', w * days], ['Salaries payable', 'C', w * days]], confuse: ['Cash', 'Prepaid insurance'],
-        why: 'From Monday through ' + day + ', employees worked ' + days + ' day' + (days > 1 ? 's' : '') + ' that will be paid next Friday: ' + D(w) + ' × ' + days + ' = ' + D(w * days) + '. The expense belongs to this month, and the company owes it.' };
-    } else if (kind === 4) {
-      const a = r.int(8, 120) * 25;
-      k = { d: 'The company finished ' + D(a) + ' of work for a client on the last day of the month. It will send the bill next month. Record the adjusting entry.',
-        lines: [['Accounts receivable', 'D', a], ['Service revenue', 'C', a]], confuse: ['Cash', 'Unearned revenue'],
-        why: 'Revenue is earned when the work is done, not when the bill is sent. The client owes the company ' + D(a) + ', an asset.' };
-    } else if (kind === 5) {
-      const N = r.pick([3, 4, 5, 8, 10]), per = r.int(2, 40) * 10, S = r.int(0, 20) * 500, C = S + N * 12 * per;
-      k = { d: 'Equipment that cost ' + D(C) + ' has an estimated useful life of ' + N + ' years and a salvage value of ' + D(S) + '. The company uses the straight-line method. Record the depreciation for one month.',
-        lines: [['Depreciation expense', 'D', per], ['Accumulated depreciation—Equipment', 'C', per]], confuse: ['Equipment', 'Cash'],
-        why: 'Straight-line depreciation is (cost − salvage) ÷ life: (' + D(C) + ' − ' + D(S) + ') ÷ ' + N + ' = ' + D(per * 12) + ' a year, or ' + D(per) + ' a month. Credit the contra-asset, not Equipment itself, so the cost stays on the books.' };
-    } else if (kind === 6) {
-      const N = r.pick([4, 5, 8, 10]), per = r.int(5, 90) * 100, S = r.int(0, 10) * 1000, C = S + N * per;
-      k = { d: 'A delivery van that cost ' + D(C) + ' has an estimated useful life of ' + N + ' years and a salvage value of ' + D(S) + '. The company uses the straight-line method. Record a full year\'s depreciation at year end.',
-        lines: [['Depreciation expense', 'D', per], ['Accumulated depreciation—Equipment', 'C', per]], confuse: ['Equipment', 'Cash'],
-        why: 'Straight-line depreciation is (cost − salvage) ÷ life: (' + D(C) + ' − ' + D(S) + ') ÷ ' + N + ' = ' + D(per) + ' a year. The van is recorded in the Equipment account, so its depreciation is credited to the contra-asset, not to Equipment.' };
-    } else {
-      const P = r.int(5, 40) * 1000, rate = r.pick([6, 8, 9, 12]), m = r.int(1, 5), amt = c2(P * rate / 100 * m / 12), m0 = 12 - m;
-      k = { d: 'On ' + MONTHS[m0] + ' 1 the company borrowed ' + D(P) + ' on a one-year, ' + rate + '% note payable, with all interest due at maturity. Record the adjusting entry on December 31.',
-        lines: [['Interest expense', 'D', amt], ['Interest payable', 'C', amt]], confuse: ['Cash', 'Notes payable'],
-        why: 'Interest = principal × annual rate × fraction of a year: ' + D(P) + ' × ' + rate + '% × ' + m + '/12 = ' + D(amt) + '. It has been incurred but not paid, so it is an expense and a liability.' };
-    }
-    return je(r, {
-      prompt: co + ' prepares monthly financial statements. ' + k.d, lines: k.lines, confuse: k.confuse, pool: POOL,
-      hints: ['Ask what has been used up, earned or incurred by the end of the period that the accounts do not show yet.',
-        'An adjusting entry changes one balance-sheet account and one income-statement account, and it never involves Cash.'],
-      why: k.why, meta: { kind: kind },
-    });
-  };
-
-  // ---------- A1-05 closing entries ----------
-  G['A1-05'] = function (r) {
-    const co = r.pick(COS), kind = r.int(0, 3);
-    const R = r.int(200, 600) * 100, ir = r.pick([0, r.int(2, 20) * 25]);
-    const EXP = r.shuffle(['Salaries expense', 'Rent expense', 'Utilities expense', 'Depreciation expense', 'Supplies expense', 'Insurance expense']).slice(0, r.int(3, 4));
-    const ex = EXP.map(function () { return r.int(20, 200) * 50; });
-    const dv = r.int(5, 40) * 100;
-    const rev = R + ir, exp = sum(ex), ni = rev - exp;
-    if (ni === 0) again();
-    const tb0 = [['Service revenue', R]].concat(ir ? [['Interest revenue', ir]] : []).concat(EXP.map(function (e, i) { return [e, ex[i]]; })).concat([['Dividends', dv]]);
-    const list = tb0.map(function (x) { return x[0] + ' ' + D(x[1]); }).join('; ');
-    const OTHER = ['Cash', 'Accounts receivable', 'Common stock', 'Accumulated depreciation—Equipment', 'Salaries payable', 'Unearned revenue', 'Prepaid insurance'];
-    let k;
-    if (kind === 0) {
-      k = { which: 'the first closing entry, which closes the revenue accounts', lines: [['Service revenue', 'D', R]].concat(ir ? [['Interest revenue', 'D', ir]] : []).concat([['Income summary', 'C', rev]]),
-        confuse: [EXP[0], 'Retained earnings'], why: 'Revenue accounts have credit balances, so each is debited for its balance to bring it to zero, and Income summary is credited for the total, ' + D(rev) + '.' };
-    } else if (kind === 1) {
-      k = { which: 'the second closing entry, which closes the expense accounts', lines: [['Income summary', 'D', exp]].concat(EXP.map(function (e, i) { return [e, 'C', ex[i]]; })),
-        confuse: ['Service revenue', 'Retained earnings', 'Dividends'], why: 'Expense accounts have debit balances, so each is credited for its balance, and Income summary is debited for the total, ' + EXP.map(function (_, i) { return money(ex[i]); }).join(' + ') + ' = ' + D(exp) + '.' };
-    } else if (kind === 2) {
-      k = { which: 'the third closing entry, which closes Income summary',
-        lines: ni > 0 ? [['Income summary', 'D', ni], ['Retained earnings', 'C', ni]] : [['Retained earnings', 'D', -ni], ['Income summary', 'C', -ni]],
-        confuse: ['Dividends', 'Common stock', 'Service revenue'],
-        why: 'After the first two entries, Income summary holds revenues of ' + D(rev) + ' less expenses of ' + D(exp) + ': ' + (ni > 0 ? 'net income of ' + D(ni) + ', a credit balance. Debit Income summary and credit Retained earnings.' : 'a net loss of ' + D(-ni) + ', a debit balance. Credit Income summary and debit Retained earnings, which decreases.') };
-    } else {
-      k = { which: 'the fourth closing entry, which closes the Dividends account', lines: [['Retained earnings', 'D', dv], ['Dividends', 'C', dv]],
-        confuse: ['Income summary', 'Cash', 'Common stock'], why: 'Dividends are not an expense and do not pass through Income summary. The Dividends account, with its debit balance of ' + D(dv) + ', is closed directly to Retained earnings.' };
-    }
-    return je(r, {
-      prompt: poss(co) + ' adjusted trial balance at December 31 shows these temporary accounts: ' + list + '. The company closes its books through an Income summary account in the usual order: revenues, expenses, Income summary, then Dividends. Record ' + k.which + '.',
-      lines: k.lines, confuse: k.confuse, pool: OTHER,
-      hints: ['A closing entry brings a temporary account to zero by recording the opposite of its balance.', 'Revenues and expenses close to Income summary; Income summary and Dividends close to Retained earnings.'],
-      why: k.why, meta: { kind: kind, ni: ni },
-    });
-  };
-
-  // ---------- A1-06 merchandising operations (perpetual system) ----------
-  G['A1-06'] = function (r) {
-    const st = r.pick(STORES), kind = r.int(0, 8);
-    const POOL = ['Cash', 'Accounts receivable', 'Merchandise inventory', 'Accounts payable', 'Sales revenue', 'Cost of goods sold', 'Sales returns and allowances',
-      'Sales discounts', 'Delivery expense', 'Purchases', 'Purchase discounts', 'Purchase returns and allowances', 'Freight-in', 'Supplies'];
-    const PERIODIC = ['Purchases', 'Purchase discounts', 'Purchase returns and allowances', 'Freight-in'];
-    const g = r.int(10, 160) * 50, cost = c2(g * r.pick([0.5, 0.55, 0.6, 0.65, 0.7]));
-    const d1 = r.int(2, 9), sup = r.pick(['a wholesaler', 'a supplier', 'a manufacturer']);
-    let k;
-    if (kind === 0) {
-      k = { d: 'On May ' + d1 + ' the store bought merchandise from ' + sup + ' for ' + D(g) + ' on account, terms 2/10, n/30.', lines: [['Merchandise inventory', 'D', g], ['Accounts payable', 'C', g]], confuse: ['Purchases', 'Cost of goods sold'],
-        why: 'In a perpetual system, purchases go straight into Merchandise inventory at the invoice price; under the gross method the discount is recorded only if it is taken.' };
-    } else if (kind === 1) {
-      const dsc = c2(g * 0.02);
-      k = { d: 'On May ' + d1 + ' the store bought merchandise for ' + D(g) + ' on account, terms 2/10, n/30. On May ' + (d1 + r.int(4, 10)) + ' it paid the invoice in full.', lines: [['Accounts payable', 'D', g], ['Merchandise inventory', 'C', dsc], ['Cash', 'C', g - dsc]],
-        confuse: ['Purchase discounts', 'Sales discounts'], why: 'The payment is within the 10-day discount period, so the store pays 98%: ' + D(g) + ' × 0.98 = ' + D(g - dsc) + '. The whole liability is removed, and in a perpetual system the ' + D(dsc) + ' discount reduces the cost of the inventory.' };
-    } else if (kind === 2) {
-      k = { d: 'On May ' + d1 + ' the store bought merchandise for ' + D(g) + ' on account, terms 2/10, n/30. It paid the invoice in full on June ' + (d1 + r.int(5, 15)) + '.', lines: [['Accounts payable', 'D', g], ['Cash', 'C', g]],
-        confuse: ['Merchandise inventory', 'Purchase discounts'], why: 'The payment is after the 10-day discount period, so the store pays the full ' + D(g) + ' and no discount is recorded.' };
-    } else if (kind === 3) {
-      const x = r.int(2, 20) * 25;
-      k = { d: 'The store returned damaged merchandise that cost ' + D(x) + ' to ' + sup + ' and received credit against its account.', lines: [['Accounts payable', 'D', x], ['Merchandise inventory', 'C', x]],
-        confuse: ['Purchase returns and allowances', 'Sales returns and allowances'], why: 'The store owes less, and it no longer has the goods. In a perpetual system the return reduces Merchandise inventory directly.' };
-    } else if (kind === 4) {
-      const f = r.int(3, 30) * 10;
-      k = { d: 'The store paid a trucking company ' + D(f) + ' in cash to deliver merchandise it bought FOB shipping point.', lines: [['Merchandise inventory', 'D', f], ['Cash', 'C', f]],
-        confuse: ['Freight-in', 'Delivery expense'], why: 'Under FOB shipping point the buyer owns the goods in transit and pays the freight. The cost of getting goods ready for sale is part of their cost, so it is added to Merchandise inventory.' };
-    } else if (kind === 5) {
-      k = { d: 'The store sold merchandise for ' + D(g) + ' on account. The merchandise cost the store ' + D(cost) + '. Record the sale and its cost in one compound entry.',
-        lines: [['Accounts receivable', 'D', g], ['Cost of goods sold', 'D', cost], ['Sales revenue', 'C', g], ['Merchandise inventory', 'C', cost]], confuse: ['Purchases', 'Sales discounts'],
-        why: 'A perpetual system records two things at every sale: the revenue at the selling price (' + D(g) + ') and the cost of the goods that left (' + D(cost) + '), which moves from Merchandise inventory to Cost of goods sold.' };
-    } else if (kind === 6) {
-      const p = r.int(2, 20) * 50, q = c2(p * 0.6);
-      k = { d: 'A customer returned merchandise it had bought on account for ' + D(p) + '. The goods, which had cost the store ' + D(q) + ', were put back into stock. Record the return in one compound entry.',
-        lines: [['Sales returns and allowances', 'D', p], ['Merchandise inventory', 'D', q], ['Accounts receivable', 'C', p], ['Cost of goods sold', 'C', q]], confuse: ['Sales revenue', 'Purchase returns and allowances'],
-        why: 'The sale is partly undone. The selling price goes to the contra-revenue account Sales returns and allowances, and the customer owes ' + D(p) + ' less. The goods return to inventory at their cost of ' + D(q) + ', which comes back out of Cost of goods sold.' };
-    } else if (kind === 7) {
-      const f = r.int(3, 30) * 10;
-      k = { d: 'The store paid ' + D(f) + ' in cash to ship merchandise to a customer, terms FOB destination.', lines: [['Delivery expense', 'D', f], ['Cash', 'C', f]], confuse: ['Merchandise inventory', 'Freight-in'],
-        why: 'Under FOB destination the seller owns the goods until they arrive and pays the shipping. Freight on goods going out to customers is a selling expense, not part of inventory cost.' };
-    } else {
-      const dsc = c2(g * 0.02);
-      k = { d: 'On May ' + d1 + ' the store sold merchandise for ' + D(g) + ' on account, terms 2/10, n/30. On May ' + (d1 + r.int(3, 10)) + ' it received the customer\'s payment in full. Record the collection.',
-        lines: [['Cash', 'D', g - dsc], ['Sales discounts', 'D', dsc], ['Accounts receivable', 'C', g]], confuse: ['Purchase discounts', 'Sales revenue'],
-        why: 'The customer paid within the discount period and took the 2% discount: ' + D(g) + ' × 0.98 = ' + D(g - dsc) + '. The whole receivable is removed, and the ' + D(dsc) + ' discount goes to the contra-revenue account Sales discounts.' };
-    }
-    return je(r, {
-      prompt: st + ' uses a perpetual inventory system and records purchases at their gross amount. ' + k.d + (/Record/.test(k.d) ? '' : ' Record the entry.'),
-      lines: k.lines, confuse: k.confuse, pool: POOL.filter(function (a) { return PERIODIC.indexOf(a) < 0 || k.confuse.indexOf(a) >= 0; }),
-      hints: ['Decide whether the store is the buyer or the seller here, and who owns the goods.', 'In a perpetual system, anything that changes the cost of merchandise on hand goes through Merchandise inventory; Purchases and its related accounts belong to the periodic system.'],
-      why: k.why, meta: { kind: kind },
-    });
-  };
-
-  // ---------- A1-07 payroll ----------
-  G['A1-07'] = function (r) {
-    const co = r.pick(COS), kind = r.int(0, 1), n = r.int(3, 9);
-    const gross = r.int(4, 30) * 500, ss = c2(gross * 0.062), med = c2(gross * 0.0145);   // multiples of $500 keep the taxes to whole cents
-    const POOL = ['Cash', 'Salaries expense', 'Payroll tax expense', 'Salaries payable', 'Social Security taxes payable', 'Medicare taxes payable', 'Federal income taxes payable',
-      'State income taxes payable', 'Federal unemployment taxes payable', 'State unemployment taxes payable', 'Health insurance premiums payable', 'Prepaid insurance'];
-    if (kind === 0) {
-      const fit = Math.round(gross * r.pick([0.08, 0.1, 0.12, 0.14])), sit = r.pick([0, Math.round(gross * r.pick([0.03, 0.04, 0.05]))]), hi = r.pick([0, n * r.int(2, 8) * 10]);
-      const net = c2(gross - ss - med - fit - sit - hi);
-      const lines = [['Salaries expense', 'D', gross], ['Social Security taxes payable', 'C', ss], ['Medicare taxes payable', 'C', med], ['Federal income taxes payable', 'C', fit]]
-        .concat(sit ? [['State income taxes payable', 'C', sit]] : []).concat(hi ? [['Health insurance premiums payable', 'C', hi]] : []).concat([['Salaries payable', 'C', net]]);
-      return je(r, {
-        prompt: poss(co) + ' ' + n + ' employees earned gross pay of ' + D(gross) + ' this period. The company withheld Social Security tax (6.2%), Medicare tax (1.45%), ' + D(fit) + ' of federal income tax' +
-          (sit ? ', ' + D(sit) + ' of state income tax' : '') + (hi ? ' and ' + D(hi) + ' for the employees\' share of health insurance premiums' : '') +
-          '. No employee has reached the Social Security wage base. Record the payroll, with the net pay owed to employees credited to Salaries payable.',
-        lines: lines, confuse: ['Payroll tax expense', 'Cash'], avoid: ['Federal unemployment taxes payable', 'State unemployment taxes payable'].concat(sit ? [] : ['State income taxes payable']).concat(hi ? [] : ['Health insurance premiums payable']), pool: POOL,
-        hints: ['The expense is the full gross pay. Everything withheld is owed to someone else, so each withholding is a liability.', 'Net pay = gross pay − all withholdings; it is what the employees will receive.'],
-        why: 'Social Security: $' + money(gross) + ' \\times 0.062 = ' + money(ss) + '$. Medicare: $' + money(gross) + ' \\times 0.0145 = ' + money(med) + '$. Net pay: ' + D(gross) + ' − ' + [ss, med, fit].concat(sit ? [sit] : []).concat(hi ? [hi] : []).map(D).join(' − ') + ' = ' + D(net) + '. The employer records the full gross pay as expense, a liability for each amount withheld, and the net pay it owes the employees.',
+      return tb({
+        prompt: 'A class project recorded ' + m.what + ' for ' + n + ' participants: ' + list(xs) + '. Complete the descriptive statistics. Use the sample standard deviation (divide by $n - 1$), and round to two decimal places.',
+        header: ['Statistic', 'Value'],
+        rows: [['Mean', { v: r2(M) }], ['Median', { v: r2(Md) }], ['Range', { v: rng, tol: 0.5 }], ['Standard deviation', { v: r2(S) }]],
+        hints: ['The median is the middle score after sorting; with an even number of scores, average the two middle ones.', 'Sum the squared deviations from the mean, divide by $n - 1 = ' + (n - 1) + '$, then take the square root.'],
+        why: 'Sorted: ' + list(xs.slice().sort(function (a, b) { return a - b; })) + '. The mean is $' + sum(xs) + ' / ' + n + ' = ' + f2(M) + '$, the median is ' + f2(Md) + ', and the range is ' + Math.max.apply(null, xs) + ' − ' + Math.min.apply(null, xs) + ' = ' + rng + '. The sum of squared deviations is ' + f2(variance(xs) * (n - 1)) + ', so $s^2 = ' + f2(variance(xs) * (n - 1)) + ' / ' + (n - 1) + ' = ' + f2(variance(xs)) + '$ and $s = ' + f2(S) + '$.',
         meta: { kind: kind },
       });
     }
-    const u = r.int(0, 4) === 0 ? gross : r.int(2, Math.floor(gross / 1000)) * 1000, srate = r.pick([1.5, 2.1, 2.7, 3.4, 4.0]);
-    if (u > gross) again();
-    const futa = c2(u * 0.006), suta = c2(u * srate / 100), tot = c2(ss + med + futa + suta);
-    return je(r, {
-      prompt: poss(co) + ' employees earned gross pay of ' + D(gross) + ' this period, none of it above the Social Security wage base. Of that pay, ' + D(u) + ' is still subject to unemployment taxes' + (u < gross ? ' (the rest went to employees who have already earned more than the yearly limit for those taxes)' : '') +
-        '. The employer pays Social Security tax of 6.2%, Medicare tax of 1.45%, federal unemployment tax at a net rate of 0.6% and state unemployment tax at ' + srate.toFixed(1) + '%. Record the employer\'s payroll taxes.',
-      lines: [['Payroll tax expense', 'D', tot], ['Social Security taxes payable', 'C', ss], ['Medicare taxes payable', 'C', med], ['Federal unemployment taxes payable', 'C', futa], ['State unemployment taxes payable', 'C', suta]],
-      confuse: ['Salaries expense', 'Federal income taxes payable'], avoid: [], pool: POOL,
-      hints: ['The employer matches the employees\' Social Security and Medicare taxes and also pays unemployment taxes; it withholds nothing here.', 'Unemployment taxes apply only to the ' + D(u) + ' still subject to them.'],
-      why: 'Social Security: $' + money(gross) + ' \\times 0.062 = ' + money(ss) + '$. Medicare: $' + money(gross) + ' \\times 0.0145 = ' + money(med) + '$. Federal unemployment: $' + money(u) + ' \\times 0.006 = ' + money(futa) + '$. State unemployment: $' + money(u) + ' \\times ' + (srate / 100).toFixed(3) + ' = ' + money(suta) + '$. Payroll tax expense is the total, ' + D(tot) + '.',
+    if (kind === 1) {
+      return num({
+        prompt: 'Find the sample standard deviation (divide by $n - 1$) of these ' + m.what + ': ' + list(xs) + '. Round to two decimal places.',
+        answer: r2(S),
+        hints: ['First find the mean, ' + tex('M') + '.', 'Square each deviation from the mean, add them, divide by $n - 1$ and take the square root.'],
+        why: 'The mean is ' + f2(M) + '. The squared deviations sum to ' + f2(variance(xs) * (n - 1)) + '; dividing by ' + (n - 1) + ' gives the variance ' + f2(variance(xs)) + ', and its square root is ' + f2(S) + '.',
+        meta: { kind: kind },
+      });
+    }
+    // skewed data: which center?
+    const sk = r.pick(SKEWED), base = sample(r, n - 1, sk.lo, sk.hi), big = r.pick(sk.big);
+    const ys = base.concat([big]), My = mean(ys), Mdy = median(ys);
+    if (My - Mdy < 2) again();
+    return mc(r, {
+      prompt: 'A small study recorded ' + sk.what + ' for ' + ys.length + ' people: ' + list(r.shuffle(ys)) + '. Which value best describes a typical person, and why?',
+      right: 'The median, ' + f2(Mdy) + ', because the one extreme score pulls the mean up',
+      wrong: ['The mean, ' + f2(My) + ', because it uses every score', 'The mode, because it is always the most representative value', 'The range, because it shows the spread'],
+      hints: ['Look for a score far from the rest.', 'Which measure of center is resistant to an extreme score?'],
+      why: 'One score (' + big + ') is far above the others, so the mean (' + f2(My) + ') is pulled toward it, while the median (' + f2(Mdy) + ') stays with the bulk of the data. For skewed data or data with an outlier, report the median (and say why). The mode is not always representative, and the range describes spread, not a typical value.',
       meta: { kind: kind },
     });
   };
 
-  // ---------- A1-08 receivables, bad debts and notes receivable ----------
-  G['A1-08'] = function (r) {
-    const co = r.pick(COS), kind = r.int(0, 6), who = r.pick(PEOPLE);
-    const POOL = ['Cash', 'Accounts receivable', 'Allowance for doubtful accounts', 'Bad debt expense', 'Notes receivable', 'Interest receivable', 'Interest revenue',
-      'Service revenue', 'Notes payable', 'Interest expense'];
-    let k;
+  // ---------- C2-02 z-scores, percentiles and the normal distribution ----------
+  const SCALES = [
+    { name: 'an IQ-style ability test', M: 100, SD: 15 }, { name: 'a T-scored anxiety measure', M: 50, SD: 10 },
+    { name: 'a college entrance exam section', M: 500, SD: 100 }, { name: 'a reading fluency test', M: 120, SD: 24 },
+    { name: 'a memory test', M: 40, SD: 8 }, { name: 'a job-knowledge test', M: 70, SD: 12 },
+  ];
+  G['C2-02'] = function (r) {
+    const s = r.pick(SCALES), kind = r.int(0, 3);
+    const zRaw = r.pick([-1, 1]) * r.int(10, 240) / 100;
+    const x = Math.round(s.M + zRaw * s.SD);
+    const z = r2((x - s.M) / s.SD);
+    if (Math.abs(z) < 0.1 || Math.abs(z) > 2.6) again();
     if (kind === 0) {
-      const x = r.int(4, 60) * 25;
-      k = { d: 'The company uses the allowance method. It decided that the ' + D(x) + ' owed by a customer, ' + who + ', will never be collected and wrote off the account.', lines: [['Allowance for doubtful accounts', 'D', x], ['Accounts receivable', 'C', x]],
-        confuse: ['Bad debt expense', 'Cash'], why: 'Under the allowance method the expense was recorded earlier, when the allowance was estimated. Writing off the account uses up part of the allowance and removes the receivable; it does not touch Bad debt expense.' };
-    } else if (kind === 1) {
-      const x = r.int(4, 60) * 25;
-      k = { d: 'The company uses the allowance method. A customer, ' + who + ', whose ' + D(x) + ' account was written off last year, unexpectedly paid in full. Record the entry that reinstates the account (a second entry will record the cash collected).', lines: [['Accounts receivable', 'D', x], ['Allowance for doubtful accounts', 'C', x]],
-        confuse: ['Bad debt expense', 'Cash'], why: 'Reinstating the account reverses the write-off: the receivable comes back and so does the allowance. The second entry then debits Cash and credits Accounts receivable.' };
-    } else if (kind === 2) {
-      const CS = r.int(100, 900) * 1000, rate = r.pick([0.5, 1, 1.5, 2]), bd = c2(CS * rate / 100), bal = r.int(2, 30) * 100;
-      k = { d: 'Credit sales for the year were ' + D(CS) + '. The company estimates bad debts at ' + rate + '% of credit sales. Before adjustment, Allowance for doubtful accounts has a credit balance of ' + D(bal) + '. Record the year-end adjusting entry.', lines: [['Bad debt expense', 'D', bd], ['Allowance for doubtful accounts', 'C', bd]],
-        confuse: ['Accounts receivable', 'Cash'], why: 'The percentage-of-sales method estimates the expense directly: ' + D(CS) + ' × ' + rate + '% = ' + D(bd) + '. The existing balance in the allowance does not change the amount under this method.' };
-    } else if (kind === 3) {
-      const b = [r.int(100, 600) * 100, r.int(20, 200) * 100, r.int(10, 80) * 100, r.int(2, 30) * 100], pc = [1, 5, 15, 40];
-      const est = b.map(function (x, i) { return c2(x * pc[i] / 100); }), T = sum(est);
-      const debit = r.int(0, 2) === 0, bal = r.int(1, Math.max(1, Math.floor(T / 200))) * 100;
-      const adj = debit ? T + bal : T - bal;
-      if (adj <= 0) again();
-      k = { d: 'An aging of receivables at year end shows: current ' + D(b[0]) + ' (1% expected uncollectible), 1–30 days past due ' + D(b[1]) + ' (5%), 31–60 days ' + D(b[2]) + ' (15%) and over 60 days ' + D(b[3]) + ' (40%). Before adjustment, Allowance for doubtful accounts has a ' + (debit ? 'debit' : 'credit') + ' balance of ' + D(bal) + '. Record the year-end adjusting entry.',
-        lines: [['Bad debt expense', 'D', adj], ['Allowance for doubtful accounts', 'C', adj]], confuse: ['Accounts receivable', 'Cash'],
-        why: 'The aging gives the balance the allowance should have: ' + est.map(money).join(' + ') + ' = ' + D(T) + '. ' + (debit ? 'The allowance has a ' + D(bal) + ' debit balance, so the adjustment must cover it too: ' + D(T) + ' + ' + D(bal) + ' = ' + D(adj) + '.' : 'It already has a ' + D(bal) + ' credit balance, so the adjustment is ' + D(T) + ' − ' + D(bal) + ' = ' + D(adj) + '.') };
-    } else if (kind === 4) {
-      const P = r.int(2, 30) * 500, m = r.pick([3, 4, 6, 9]);
-      k = { d: 'A customer, ' + who + ', who could not pay a ' + D(P) + ' account on time signed a ' + m + '-month, ' + r.pick([6, 8, 9, 10, 12]) + '% note for the amount owed. Record the exchange of the account for the note.', lines: [['Notes receivable', 'D', P], ['Accounts receivable', 'C', P]],
-        confuse: ['Interest revenue', 'Cash'], why: 'One receivable replaces another: the formal note, which earns interest, replaces the account. No interest is earned yet, and no cash changes hands.' };
-    } else if (kind === 5) {
-      const P = r.int(2, 30) * 1000, rate = r.pick([6, 8, 9, 10, 12]), m = r.pick([3, 4, 6, 9]), i = c2(P * rate / 100 * m / 12);
-      k = { d: 'The company collected a ' + D(P) + ', ' + m + '-month, ' + rate + '% note receivable at maturity, with interest. No interest had been accrued on the note.', lines: [['Cash', 'D', P + i], ['Notes receivable', 'C', P], ['Interest revenue', 'C', i]],
-        confuse: ['Interest receivable', 'Accounts receivable'], why: 'Interest = ' + D(P) + ' × ' + rate + '% × ' + m + '/12 = ' + D(i) + '. The company collects the principal plus the interest, ' + D(P + i) + ', and all the interest is earned now because none was accrued earlier.' };
-    } else {
-      const P = r.int(2, 30) * 1000, rate = r.pick([6, 8, 9, 10, 12]), e = r.int(1, 5), i = c2(P * rate / 100 * e / 12);
-      k = { d: 'The company accepted a ' + D(P) + ', one-year, ' + rate + '% note from a customer on ' + MONTHS[12 - e] + ' 1, with interest due at maturity. Record the adjusting entry on December 31.', lines: [['Interest receivable', 'D', i], ['Interest revenue', 'C', i]],
-        confuse: ['Notes receivable', 'Cash'], why: 'Interest earned so far = ' + D(P) + ' × ' + rate + '% × ' + e + '/12 = ' + D(i) + '. It is earned but not yet received, so it is revenue and a receivable.' };
-    }
-    return je(r, {
-      prompt: lead(co, k.d) + recordIt(k.d), lines: k.lines, confuse: k.confuse, pool: POOL,
-      hints: ['Name what the company now has (or no longer has) and what it earned or lost.', 'Under the allowance method, Bad debt expense is recorded only when the allowance is estimated, never when an account is written off.'],
-      why: k.why, meta: { kind: kind },
-    });
-  };
-
-  // ---------- A1-09 plant assets ----------
-  G['A1-09'] = function (r) {
-    const co = r.pick(COS), kind = r.int(0, 4);
-    const POOL = ['Cash', 'Equipment', 'Accumulated depreciation—Equipment', 'Depreciation expense', 'Gain on disposal of equipment', 'Loss on disposal of equipment',
-      'Repairs expense', 'Notes payable', 'Land', 'Supplies expense'];
-    let k;
-    if (kind === 0) {
-      const P = r.int(20, 160) * 250, F = r.int(4, 40) * 25, I = r.int(4, 60) * 25, dmg = r.pick([0, r.int(2, 20) * 25]);
-      const C = P + F + I;
-      k = { d: 'The company bought a machine for ' + D(P) + ' in cash. It also paid ' + D(F) + ' in freight to get the machine delivered and ' + D(I) + ' to install it' + (dmg ? ', and ' + D(dmg) + ' to repair damage that its own employees caused while unloading the machine' : '') + '. Record all of these payments in one entry.',
-        lines: [['Equipment', 'D', C]].concat(dmg ? [['Repairs expense', 'D', dmg]] : []).concat([['Cash', 'C', C + dmg]]), confuse: ['Depreciation expense', 'Supplies expense'],
-        why: 'The cost of a plant asset includes every normal, necessary cost of getting it ready for use: ' + D(P) + ' + ' + D(F) + ' + ' + D(I) + ' = ' + D(C) + '.' + (dmg ? ' The ' + D(dmg) + ' repair was not a necessary cost, because careless handling caused it, so it is an expense of the period.' : '') };
-    } else if (kind === 1) {
-      const N = r.pick([4, 5, 8, 10]), per = r.int(5, 90) * 100, S = r.int(0, 10) * 1000, C = S + N * per;
-      k = { d: 'Equipment that cost ' + D(C) + ' has an estimated useful life of ' + N + ' years and a salvage value of ' + D(S) + '. Using the straight-line method, record the depreciation for one full year.',
-        lines: [['Depreciation expense', 'D', per], ['Accumulated depreciation—Equipment', 'C', per]], confuse: ['Equipment', 'Cash'],
-        why: 'Straight-line: (cost − salvage) ÷ life = (' + D(C) + ' − ' + D(S) + ') ÷ ' + N + ' = ' + D(per) + ' a year.' };
-    } else if (kind === 2) {
-      const N = r.pick([4, 5, 8, 10]), C = r.int(10, 200) * 500, rate = 2 / N, pct = Math.round(200 / N), y1 = c2(C * rate), y2 = c2((C - y1) * rate), S = r.int(0, 4) * 500;
-      if (C - y1 - y2 < S) again();
-      if (!Number.isInteger(y1) || !Number.isInteger(y2)) again();
-      k = { d: 'Equipment that cost ' + D(C) + ' has an estimated useful life of ' + N + ' years and a salvage value of ' + D(S) + '. The company uses the double-declining-balance method. Record the depreciation for the second year.',
-        lines: [['Depreciation expense', 'D', y2], ['Accumulated depreciation—Equipment', 'C', y2]], confuse: ['Equipment', 'Cash'],
-        why: 'The double-declining rate is 2 ÷ ' + N + ' = ' + pct + '% of the book value at the start of each year, ignoring salvage except as a floor. Year 1: ' + D(C) + ' × ' + pct + '% = ' + D(y1) + '. Year 2: (' + D(C) + ' − ' + D(y1) + ') × ' + pct + '% = ' + D(y2) + '. Book value stays above the ' + D(S) + ' salvage value.' };
-    } else if (kind === 3) {
-      const units = r.int(5, 50) * 1000, perU = r.pick([0.1, 0.2, 0.25, 0.4, 0.5, 1, 2]), S = r.int(0, 10) * 500, C = c2(S + units * perU), used = r.int(1, 9) * units / 10, dep = c2(used * perU);
-      k = { d: 'A machine that cost ' + D(C) + ' has an estimated salvage value of ' + D(S) + ' and is expected to produce ' + units.toLocaleString('en-US') + ' units over its life. This year it produced ' + used.toLocaleString('en-US') + ' units. Using the units-of-production method, record this year\'s depreciation.',
-        lines: [['Depreciation expense', 'D', dep], ['Accumulated depreciation—Equipment', 'C', dep]], confuse: ['Equipment', 'Cash'],
-        why: 'Depreciation per unit = (' + D(C) + ' − ' + D(S) + ') ÷ ' + units.toLocaleString('en-US') + ' = ' + D(perU) + '. This year: ' + used.toLocaleString('en-US') + ' × ' + D(perU) + ' = ' + D(dep) + '.' };
-    } else {
-      const C = r.int(20, 200) * 500, AD = r.int(2, Math.floor(C / 500) - 2) * 500, BV = C - AD, SP = r.int(0, Math.floor(C / 250)) * 250;
-      if (SP === BV || SP === 0) again();
-      const gain = SP > BV;
-      k = { d: 'The company sold equipment for ' + D(SP) + ' in cash. The equipment cost ' + D(C) + ', and its accumulated depreciation, updated to the date of sale, is ' + D(AD) + '.',
-        lines: [['Cash', 'D', SP], ['Accumulated depreciation—Equipment', 'D', AD], ['Equipment', 'C', C]].concat(gain ? [['Gain on disposal of equipment', 'C', SP - BV]] : [['Loss on disposal of equipment', 'D', BV - SP]]),
-        confuse: [gain ? 'Loss on disposal of equipment' : 'Gain on disposal of equipment', 'Depreciation expense'],
-        why: 'Book value = ' + D(C) + ' − ' + D(AD) + ' = ' + D(BV) + '. The cash received is ' + (gain ? 'more' : 'less') + ' than book value, so there is a ' + (gain ? 'gain' : 'loss') + ' of ' + D(Math.abs(SP - BV)) + '. Remove both the cost and the accumulated depreciation from the books.' };
-    }
-    return je(r, {
-      prompt: lead(co, k.d) + recordIt(k.d), lines: k.lines, confuse: k.confuse, pool: POOL,
-      hints: ['Cost includes every normal cost of getting the asset ready to use; depreciation spreads that cost, less salvage, over the asset\'s life.', 'Depreciation is credited to Accumulated depreciation, never to the asset account itself.'],
-      why: k.why, meta: { kind: kind },
-    });
-  };
-
-  // ---------- A1-10 liabilities: notes payable, accrued interest and sales tax ----------
-  G['A1-10'] = function (r) {
-    const co = r.pick(COS.concat(STORES)), kind = r.int(0, 4);
-    const POOL = ['Cash', 'Notes payable', 'Interest payable', 'Interest expense', 'Sales revenue', 'Sales tax payable', 'Sales tax expense', 'Notes receivable',
-      'Interest revenue', 'Accounts payable', 'Accounts receivable'];
-    const P = r.int(5, 60) * 1000, rate = r.pick([6, 8, 9, 10, 12]);
-    let k;
-    if (kind === 0) {
-      k = { d: 'The company borrowed ' + D(P) + ' from a bank on a one-year, ' + rate + '% note payable, with interest due at maturity.', lines: [['Cash', 'D', P], ['Notes payable', 'C', P]],
-        confuse: ['Interest expense', 'Interest payable'], why: 'The company receives the cash and owes the principal. Interest builds up with time, so none is recorded on the day the money is borrowed.' };
-    } else if (kind === 1) {
-      const e = r.int(1, 5), i = c2(P * rate / 100 * e / 12);
-      k = { d: 'The company signed a ' + D(P) + ', one-year, ' + rate + '% note payable on ' + MONTHS[12 - e] + ' 1, with interest due at maturity. Record the adjusting entry on December 31.', lines: [['Interest expense', 'D', i], ['Interest payable', 'C', i]],
-        confuse: ['Cash', 'Notes payable'], why: 'Interest = ' + D(P) + ' × ' + rate + '% × ' + e + '/12 = ' + D(i) + '. It has been incurred but not paid, so it is an expense and a liability.' };
-    } else if (kind === 2) {
-      const m = r.pick([6, 9, 12]), e = r.int(1, m - 1), acc = c2(P * rate / 100 * e / 12), rest = c2(P * rate / 100 * (m - e) / 12);
-      if (12 - e < 0) again();
-      k = { d: 'The company signed a ' + D(P) + ', ' + m + '-month, ' + rate + '% note payable on ' + MONTHS[12 - e] + ' 1 of last year, and on December 31 it accrued ' + D(acc) + ' of interest. Record the payment of the note and all its interest at maturity.',
-        lines: [['Notes payable', 'D', P], ['Interest payable', 'D', acc], ['Interest expense', 'D', rest], ['Cash', 'C', P + acc + rest]], confuse: ['Interest revenue', 'Notes receivable'],
-        why: 'Total interest = ' + D(P) + ' × ' + rate + '% × ' + m + '/12 = ' + D(acc + rest) + '. Last year\'s ' + D(acc) + ' is already a liability, so it is paid off; the other ' + m + ' − ' + e + ' = ' + (m - e) + ' months, ' + D(rest) + ', are this year\'s expense. Cash paid: ' + D(P + acc + rest) + '.' };
-    } else if (kind === 3) {
-      const price = r.int(4, 120) * 25, tr = r.pick([4, 5, 6, 7, 8]), tax = c2(price * tr / 100);
-      k = { d: 'The company made cash sales of ' + D(price) + ' plus ' + tr + '% state sales tax.', lines: [['Cash', 'D', price + tax], ['Sales revenue', 'C', price], ['Sales tax payable', 'C', tax]],
-        confuse: ['Sales tax expense', 'Accounts payable'], why: 'Sales tax = ' + D(price) + ' × ' + tr + '% = ' + D(tax) + '. The company collects it for the state, so it is a liability, not revenue. Cash received: ' + D(price + tax) + '.' };
-    } else {
-      const tax = r.int(10, 400) * 5;
-      k = { d: 'The company paid the state the ' + D(tax) + ' of sales tax it collected from customers last month.', lines: [['Sales tax payable', 'D', tax], ['Cash', 'C', tax]],
-        confuse: ['Sales tax expense', 'Sales revenue'], why: 'Sending the tax to the state settles the liability recorded when the tax was collected. It is not an expense: the customers paid it.' };
-    }
-    return je(r, {
-      prompt: lead(co, k.d) + recordIt(k.d), lines: k.lines, confuse: k.confuse, pool: POOL,
-      hints: ['Interest = principal × annual rate × fraction of a year, and it is an expense only for the time that has passed.', 'Money collected for someone else, such as sales tax, is a liability until it is paid over.'],
-      why: k.why, meta: { kind: kind },
-    });
-  };
-
-  // ---------- A1-11 equity transactions in a corporation ----------
-  G['A1-11'] = function (r) {
-    const co = r.pick(COS) + ', Inc.', kind = r.int(0, 6);
-    const PIC = 'Paid-in capital in excess of par—common stock';
-    const POOL = ['Cash', 'Common stock', PIC, 'Preferred stock', 'Treasury stock', 'Paid-in capital from treasury stock', 'Retained earnings', 'Cash dividends',
-      'Cash dividends payable', 'Stock dividends', 'Common stock dividend distributable', 'Dividend revenue', 'Notes payable'];
-    const n = r.int(2, 50) * 100, par = r.pick([1, 2, 5, 10]);
-    let k;
-    if (kind === 0) {
-      const q = par + r.int(1, 30);
-      k = { d: 'The company issued ' + n.toLocaleString('en-US') + ' shares of ' + D(par) + ' par value common stock at ' + D(q) + ' a share, for cash.', lines: [['Cash', 'D', n * q], ['Common stock', 'C', n * par], [PIC, 'C', n * (q - par)]],
-        confuse: ['Retained earnings', 'Treasury stock'], avoid: ['Stock dividends'], why: 'Cash received: ' + n.toLocaleString('en-US') + ' × ' + D(q) + ' = ' + D(n * q) + '. Common stock is credited only for par value, ' + n.toLocaleString('en-US') + ' × ' + D(par) + ' = ' + D(n * par) + '; the rest, ' + D(n * (q - par)) + ', is paid-in capital in excess of par.' };
-    } else if (kind === 1) {
-      const c = r.int(8, 60);
-      k = { d: 'The company bought back ' + n.toLocaleString('en-US') + ' shares of its own common stock at ' + D(c) + ' a share, for cash. It uses the cost method for treasury stock.', lines: [['Treasury stock', 'D', n * c], ['Cash', 'C', n * c]],
-        confuse: ['Common stock', 'Retained earnings'], why: 'Under the cost method, treasury stock is recorded at what the company paid: ' + n.toLocaleString('en-US') + ' × ' + D(c) + ' = ' + D(n * c) + '. Treasury stock is a contra-equity account, so it is debited. Common stock is not changed: the shares are still issued.' };
-    } else if (kind === 2) {
-      const c = r.int(8, 60), s = c + r.int(1, 15), m = r.int(1, n / 100) * 100;
-      k = { d: 'The company holds ' + n.toLocaleString('en-US') + ' shares of treasury stock bought at ' + D(c) + ' a share (cost method). It resold ' + m.toLocaleString('en-US') + ' of them at ' + D(s) + ' a share, for cash.', lines: [['Cash', 'D', m * s], ['Treasury stock', 'C', m * c], ['Paid-in capital from treasury stock', 'C', m * (s - c)]],
-        confuse: ['Gain on sale of treasury stock', 'Common stock'], avoid: ['Retained earnings'], why: 'Treasury stock leaves the books at its cost, ' + m.toLocaleString('en-US') + ' × ' + D(c) + ' = ' + D(m * c) + '. The excess received, ' + D(m * (s - c)) + ', is paid-in capital: a company never reports a gain from trading in its own shares.' };
-    } else if (kind === 3) {
-      const c = r.int(12, 60), s = c - r.int(1, 8), m = r.int(1, n / 100) * 100;
-      k = { d: 'The company holds ' + n.toLocaleString('en-US') + ' shares of treasury stock bought at ' + D(c) + ' a share (cost method). It resold ' + m.toLocaleString('en-US') + ' of them at ' + D(s) + ' a share, for cash. It has no paid-in capital from earlier treasury stock sales.', lines: [['Cash', 'D', m * s], ['Retained earnings', 'D', m * (c - s)], ['Treasury stock', 'C', m * c]],
-        confuse: ['Loss on sale of treasury stock', 'Common stock'], avoid: ['Paid-in capital from treasury stock'], why: 'Treasury stock leaves the books at its cost, ' + D(m * c) + ', but only ' + D(m * s) + ' was received. With no paid-in capital from treasury stock to absorb it, the ' + D(m * (c - s)) + ' shortfall reduces Retained earnings; a company never reports a loss on its own shares.' };
-    } else if (kind === 4) {
-      const out = r.int(10, 200) * 1000, dps = r.pick([0.1, 0.2, 0.25, 0.4, 0.5, 1]), amt = c2(out * dps);
-      k = { d: 'The board of directors declared a cash dividend of ' + D(dps) + ' a share on the ' + out.toLocaleString('en-US') + ' common shares outstanding, payable next month. Record the declaration.', lines: [['Cash dividends', 'D', amt], ['Cash dividends payable', 'C', amt]],
-        confuse: ['Cash', 'Dividend revenue'], avoid: ['Retained earnings', 'Stock dividends'], why: 'Declaring a dividend creates a legal liability: ' + out.toLocaleString('en-US') + ' × ' + D(dps) + ' = ' + D(amt) + '. No cash moves until the payment date. Cash dividends is closed to Retained earnings at year end.' };
-    } else if (kind === 5) {
-      const amt = r.int(10, 400) * 100;
-      k = { d: 'The company paid the ' + D(amt) + ' cash dividend that its board declared last month.', lines: [['Cash dividends payable', 'D', amt], ['Cash', 'C', amt]],
-        confuse: ['Cash dividends', 'Retained earnings'], why: 'The dividend was recorded when it was declared. Paying it settles the liability; it does not change equity again.' };
-    } else {
-      const out = r.int(10, 100) * 1000, pct = r.pick([5, 10, 15]), sh = out * pct / 100, mv = par + r.int(2, 30);
-      k = { d: 'With ' + out.toLocaleString('en-US') + ' shares of ' + D(par) + ' par value common stock outstanding, the board declared a ' + pct + '% stock dividend when the market price was ' + D(mv) + ' a share. Record the declaration (a small stock dividend, recorded at market value).',
-        lines: [['Stock dividends', 'D', sh * mv], ['Common stock dividend distributable', 'C', sh * par], [PIC, 'C', sh * (mv - par)]], confuse: ['Cash dividends payable', 'Cash dividends'], avoid: ['Retained earnings'],
-        why: 'New shares: ' + out.toLocaleString('en-US') + ' × ' + pct + '% = ' + sh.toLocaleString('en-US') + '. A small stock dividend moves their market value, ' + sh.toLocaleString('en-US') + ' × ' + D(mv) + ' = ' + D(sh * mv) + ', out of retained earnings: par value (' + D(sh * par) + ') to Common stock dividend distributable and the rest (' + D(sh * (mv - par)) + ') to paid-in capital. No cash or liability is involved.' };
-    }
-    return je(r, {
-      prompt: lead(co, k.d) + recordIt(k.d), lines: k.lines, confuse: k.confuse, avoid: k.avoid, pool: POOL,
-      hints: ['Common stock is always credited at par value; amounts above par go to a paid-in capital account.', 'A corporation never records a gain or loss on transactions in its own stock, and dividends are never an expense.'],
-      why: k.why, meta: { kind: kind },
-    });
-  };
-
-  // ---------- A1-12 cash control: petty cash and bank reconciliations ----------
-  G['A1-12'] = function (r) {
-    const co = r.pick(COS), kind = r.int(0, 4);
-    const POOL = ['Cash', 'Petty cash', 'Postage expense', 'Office supplies expense', 'Delivery expense', 'Cash over and short', 'Accounts receivable', 'Accounts payable',
-      'Bank service charges expense', 'Interest revenue', 'Notes receivable', 'Miscellaneous expense'];
-    if (kind === 0) {
-      const B = r.int(40, 160) * 100, dit = r.int(4, 40) * 50, oc = r.int(4, 60) * 50, add = r.int(0, 1) ? r.int(1, 9) * 5 : 0, sc = r.int(2, 9) * 5, nsf = r.pick([0, r.int(4, 40) * 25]);
-      const adj = B + dit - oc, K = adj - add + sc + nsf;
-      if (K <= 0) again();
-      return tb({
-        prompt: co + ' is reconciling its bank account at month end. The bank statement shows a balance of ' + D(B) + '; the cash account in the books shows ' + D(K) + '. Deposits in transit total ' + D(dit) + ' and outstanding checks total ' + D(oc) + '. The bank statement also shows ' + (add ? D(add) + ' of interest earned, ' : '') + 'a ' + D(sc) + ' service charge' + (nsf ? ' and a ' + D(nsf) + ' customer check returned for insufficient funds (NSF)' : '') + ', none of which the company has recorded yet. Complete the reconciliation.',
-        header: ['', 'Bank side', 'Book side'],
-        rows: [['Unadjusted balance', money(B), money(K)], ['Add', { v: dit }, { v: add }], ['Deduct', { v: oc }, { v: sc + nsf }], ['Adjusted balance', { v: adj }, { v: adj }]],
-        hints: ['Items the bank knows about but the company does not (interest, service charges, NSF checks) adjust the book side; items the company knows about but the bank does not yet (deposits in transit, outstanding checks) adjust the bank side.',
-          'Both sides must reach the same adjusted balance. Enter 0 where nothing is added or deducted.'],
-        why: 'Bank side: ' + D(B) + ' + ' + D(dit) + ' − ' + D(oc) + ' = ' + D(adj) + '. Book side: ' + D(K) + ' + ' + D(add) + ' − ' + D(sc + nsf) + (nsf ? ' (the ' + D(sc) + ' service charge and the ' + D(nsf) + ' NSF check)' : '') + ' = ' + D(adj) + '. Only the book-side items need journal entries.',
+      return num({
+        prompt: 'Scores on ' + s.name + ' are normally distributed with a mean of ' + s.M + ' and a standard deviation of ' + s.SD + '. ' + r.pick(NAMES) + ' scores ' + x + '. What is the z-score? Round to two decimal places.',
+        answer: z,
+        hints: ['$z = (x - M) / SD$.'],
+        why: '$z = (' + x + ' - ' + s.M + ') / ' + s.SD + ' = ' + f2(z) + '$: the score is ' + f2(Math.abs(z)) + ' standard deviations ' + (z > 0 ? 'above' : 'below') + ' the mean.',
         meta: { kind: kind },
       });
     }
-    let k;
     if (kind === 1) {
-      const F = r.pick([100, 150, 200, 250, 300]);
-      k = { d: 'The company set up a petty cash fund of ' + D(F) + ' by writing a check to the fund\'s custodian.', lines: [['Petty cash', 'D', F], ['Cash', 'C', F]],
-        confuse: ['Miscellaneous expense', 'Cash over and short'], why: 'Setting up the fund moves money from the bank account into the cash box: one asset replaces another. Expenses are recorded later, when the fund is replenished.' };
-    } else if (kind === 2) {
-      const F = r.pick([150, 200, 250, 300]), p = r.int(4, 30) * 2, s = r.int(4, 30) * 2, d = r.int(3, 20) * 2, diff = r.pick([-3, -2, -1, 0, 1, 2, 3]) * r.int(1, 3);
-      const spent = p + s + d, inBox = F - spent - diff;
-      if (inBox <= 0) again();
-      const lines = [['Postage expense', 'D', p], ['Office supplies expense', 'D', s], ['Delivery expense', 'D', d]];
-      if (diff > 0) lines.push(['Cash over and short', 'D', diff]);
-      if (diff < 0) lines.push(['Cash over and short', 'C', -diff]);
-      lines.push(['Cash', 'C', F - inBox]);
-      k = { d: 'The ' + D(F) + ' petty cash fund holds receipts for postage of ' + D(p) + ', office supplies of ' + D(s) + ' and delivery charges of ' + D(d) + ', and ' + D(inBox) + ' in cash. Record the check that replenishes the fund to ' + D(F) + '.',
-        lines: lines, confuse: ['Petty cash', 'Miscellaneous expense'],
-        why: 'The check must restore the fund to ' + D(F) + ': ' + D(F) + ' − ' + D(inBox) + ' = ' + D(F - inBox) + '. The receipts total ' + D(spent) + '. ' + (diff === 0 ? 'They match, so there is no shortage or overage.' : diff > 0 ? 'The fund is ' + D(diff) + ' short, a debit to Cash over and short.' : 'The fund is ' + D(-diff) + ' over, a credit to Cash over and short.') + ' Petty cash itself is not touched: its balance stays ' + D(F) + '.' };
-    } else if (kind === 3) {
-      const nsf = r.int(4, 60) * 25, who = r.pick(PEOPLE);
-      k = { d: 'The company\'s bank statement shows that a ' + D(nsf) + ' check from a customer, ' + who + ', was returned for insufficient funds (NSF). Record the entry on the company\'s books.', lines: [['Accounts receivable', 'D', nsf], ['Cash', 'C', nsf]],
-        confuse: ['Bank service charges expense', 'Accounts payable'], why: 'The company recorded the check as cash when it was deposited, but the bank took the money back. The customer still owes the amount, so the receivable is restored and Cash decreases.' };
-    } else {
-      const x = r.int(10, 200) * 10, err = r.pick([9, 18, 27, 36, 45, 90, 180]) * r.pick([1, -1]), y = x + err;
-      if (y <= 0) again();
-      const too = err > 0;
-      k = { d: 'The company found during its bank reconciliation that a check for ' + D(x) + ' it wrote to pay a supplier on account was recorded in its books as ' + D(y) + '. Record the correcting entry.',
-        lines: too ? [['Cash', 'D', err], ['Accounts payable', 'C', err]] : [['Accounts payable', 'D', -err], ['Cash', 'C', -err]], confuse: ['Miscellaneous expense', 'Cash over and short'],
-        why: 'The books ' + (too ? 'took ' + D(err) + ' too much out of Cash and off Accounts payable, so the correction adds it back to both.' : 'took ' + D(-err) + ' too little out of Cash and off Accounts payable, so the correction takes the rest out of both.') + ' (A difference divisible by 9 often signals transposed digits.)' };
+      const pBelow = normCdf(z), above = r.int(0, 1) === 1;
+      const pa = Math.abs(z), tableP = r4(normCdf(pa));
+      const ans = above ? (z > 0 ? (1 - tableP) : tableP) : (z > 0 ? tableP : (1 - tableP));
+      return num({
+        prompt: 'Scores on ' + s.name + ' are normally distributed with a mean of ' + s.M + ' and a standard deviation of ' + s.SD + '. What percentage of people score ' + (above ? 'above ' : 'below ') + x + '? A table gives $P(Z < ' + f2(pa) + ') = ' + prob(tableP) + '$. Round to two decimal places.',
+        answer: r2(ans * 100), unit: '%', tol: '0.006',
+        hints: ['Convert ' + x + ' to a z-score first.', 'The table gives the area below a positive z; use symmetry and $1 - p$ for the other tail.'],
+        why: '$z = (' + x + ' - ' + s.M + ') / ' + s.SD + ' = ' + f2(z) + '$. The area below $' + f2(pa) + '$ is ' + prob(tableP) + ', so the area ' + (above ? 'above' : 'below') + ' $' + f2(z) + '$ is ' + prob(ans) + ', or ' + f2(ans * 100) + '%.',
+        meta: { kind: kind, pBelow: pBelow },
+      });
     }
-    return je(r, {
-      prompt: lead(co, k.d) + recordIt(k.d), lines: k.lines, confuse: k.confuse, pool: POOL,
-      hints: ['Ask what the company now has in its bank account and in its petty cash box, and which expenses or receivables changed.', 'Petty cash is debited only when the fund is set up or its size changes; replenishing it debits the expenses.'],
-      why: k.why, meta: { kind: kind },
+    if (kind === 2) {
+      const zz = r.pick([-1, 1]) * r.int(5, 250) / 100;
+      const raw = s.M + zz * s.SD;
+      return num({
+        prompt: 'On ' + s.name + ' (mean ' + s.M + ', standard deviation ' + s.SD + '), what raw score corresponds to $z = ' + f2(zz) + '$? Round to two decimal places.',
+        answer: r2(raw),
+        hints: ['Rearrange the z formula: $x = M + z \\times SD$.'],
+        why: '$x = ' + s.M + ' + (' + f2(zz) + ')(' + s.SD + ') = ' + f2(raw) + '$.',
+        meta: { kind: kind },
+      });
+    }
+    if (s.M === 50 && s.SD === 10) again();          // already T-scored
+    const xs = [0, 1, 2].map(function () { return Math.round(s.M + r.int(-200, 200) / 100 * s.SD); });
+    if (new Set(xs).size < 3) again();
+    return tb({
+      prompt: 'Scores on ' + s.name + ' have a mean of ' + s.M + ' and a standard deviation of ' + s.SD + '. Convert each raw score to a z-score and a T-score ($T = 50 + 10z$). Round to two decimal places.',
+      header: ['Raw score', 'z-score', 'T-score'],
+      rows: xs.map(function (v) { const zz = (v - s.M) / s.SD; return [String(v), { v: r2(zz) }, { v: r2(50 + 10 * zz), tol: 0.06 }]; }),
+      hints: ['$z = (x - M)/SD$; then $T = 50 + 10z$.'],
+      why: xs.map(function (v) { const zz = (v - s.M) / s.SD; return v + ': $z = ' + f2(zz) + '$, $T = 50 + 10(' + f2(zz) + ') = ' + f2(50 + 10 * zz) + '$'; }).join('; ') + '.',
+      meta: { kind: kind },
     });
   };
 
-  const api = { generators: G, has: function (k) { return !!G[k]; }, make: make };
+  // ---------- C2-03 sampling distributions and the standard error ----------
+  G['C2-03'] = function (r) {
+    const s = r.pick(SCALES), kind = r.int(0, 2), n = r.pick([4, 9, 16, 25, 36, 49, 64, 100]);
+    const se = s.SD / Math.sqrt(n);
+    if (kind === 0) {
+      return num({
+        prompt: 'Scores on ' + s.name + ' have a population standard deviation of ' + s.SD + '. What is the standard error of the mean for random samples of ' + n + ' people? Round to two decimal places.',
+        answer: r2(se),
+        hints: ['The standard error is $\\sigma / \\sqrt{n}$.'],
+        why: '$\\sigma_M = ' + s.SD + ' / \\sqrt{' + n + '} = ' + s.SD + ' / ' + Math.sqrt(n) + ' = ' + f2(se) + '$.',
+        meta: { kind: kind },
+      });
+    }
+    if (kind === 1) {
+      const k = r.pick([4, 9, 16]);
+      return mc(r, {
+        prompt: 'A researcher increases the sample size from ' + n + ' to ' + n * k + ' people. What happens to the standard error of the mean?',
+        right: 'It is divided by ' + Math.sqrt(k),
+        wrong: ['It is divided by ' + k, 'It stays the same', 'It is multiplied by ' + Math.sqrt(k)],
+        hints: ['The standard error is $\\sigma/\\sqrt{n}$.'],
+        why: 'The standard error depends on $\\sqrt{n}$, so multiplying $n$ by ' + k + ' divides it by $\\sqrt{' + k + '} = ' + Math.sqrt(k) + '$. Larger samples give more precise estimates of the mean, but precision grows with the square root of the sample size, not the sample size itself.',
+        meta: { kind: kind },
+      });
+    }
+    const dev = r.pick([-1, 1]) * r.int(10, 200) / 100 * se;
+    const mbar = r2(s.M + dev), z = r2((mbar - s.M) / se);
+    if (Math.abs(z) < 0.2 || Math.abs(z) > 2.5) again();
+    return num({
+      prompt: 'Scores on ' + s.name + ' have a population mean of ' + s.M + ' and standard deviation of ' + s.SD + '. A random sample of ' + n + ' people has a mean of ' + f2(mbar) + '. What is the z-score of this sample mean in the sampling distribution of the mean? Round to two decimal places.',
+      answer: z,
+      hints: ['Use the standard error, not the standard deviation: $z = (M - \\mu) / (\\sigma/\\sqrt{n})$.'],
+      why: 'The standard error is $' + s.SD + '/\\sqrt{' + n + '} = ' + f2(se) + '$, so $z = (' + f2(mbar) + ' - ' + s.M + ') / ' + f2(se) + ' = ' + f2(z) + '$.',
+      meta: { kind: kind },
+    });
+  };
+
+  // ---------- C2-04 confidence intervals for a mean ----------
+  G['C2-04'] = function (r) {
+    const m = r.pick(MEASURES), n = r.int(8, 30), conf = r.pick([95, 95, 99]);
+    const M = r2(m.lo + r.rand() * (m.hi - m.lo)), S = r2((m.hi - m.lo) / r.pick([3, 4, 5]));
+    const df = n - 1, tc = r3(tCrit(df, conf === 95 ? 0.05 : 0.01)), se = S / Math.sqrt(n), moe = tc * se;
+    const kind = r.int(0, 1);
+    if (kind === 0) {
+      return tb({
+        prompt: 'A sample of ' + n + ' participants had a mean of ' + f2(M) + ' and a standard deviation of ' + f2(S) + ' on ' + m.what + '. Build the ' + conf + '% confidence interval for the population mean. The critical value is $t_{crit}(' + df + ') = ' + tc.toFixed(3) + '$. Round to two decimal places.',
+        header: ['Quantity', 'Value'],
+        rows: [['Standard error', { v: r2(se) }], ['Margin of error', { v: r2(moe), tol: 0.02 }], ['Lower limit', { v: r2(M - moe), tol: 0.02 }], ['Upper limit', { v: r2(M + moe), tol: 0.02 }]],
+        hints: ['Standard error: $s/\\sqrt{n}$.', 'Margin of error: $t_{crit} \\times SE$; the limits are the mean minus and plus the margin.'],
+        why: '$SE = ' + f2(S) + '/\\sqrt{' + n + '} = ' + f2(se) + '$. The margin of error is $' + tc.toFixed(3) + ' \\times ' + f2(se) + ' = ' + f2(moe) + '$, so the ' + conf + '% CI is [' + f2(M - moe) + ', ' + f2(M + moe) + '].',
+        meta: { kind: kind },
+      });
+    }
+    return num({
+      prompt: 'A sample of ' + n + ' people had a mean of ' + f2(M) + ' and a standard deviation of ' + f2(S) + '. What is the margin of error of the ' + conf + '% confidence interval for the mean? The critical value is $t_{crit}(' + df + ') = ' + tc.toFixed(3) + '$. Round to two decimal places.',
+      answer: r2(moe), tol: '0.02',
+      hints: ['First find the standard error, $s/\\sqrt{n}$.', 'Multiply it by the critical value.'],
+      why: '$SE = ' + f2(S) + '/\\sqrt{' + n + '} = ' + f2(se) + '$, and the margin of error is $' + tc.toFixed(3) + ' \\times ' + f2(se) + ' = ' + f2(moe) + '$.',
+      meta: { kind: kind },
+    });
+  };
+
+  // ---------- C2-05 the logic of hypothesis testing ----------
+  const CLAIMS = [
+    ['a new study technique raises test scores', 'the technique has no effect on scores'],
+    ['a mindfulness program lowers stress', 'the program has no effect on stress'],
+    ['caffeine speeds reaction time', 'caffeine has no effect on reaction time'],
+    ['sleep loss impairs memory', 'sleep loss has no effect on memory'],
+  ];
+  G['C2-05'] = function (r) {
+    const kind = r.int(0, 2), c = r.pick(CLAIMS);
+    if (kind === 0) {
+      const truthEffect = r.int(0, 1) === 1, rejects = r.int(0, 1) === 1;
+      const OUT = ['A Type I error', 'A Type II error', 'A correct decision', 'Both a Type I and a Type II error'];
+      const right = truthEffect === rejects ? OUT[2] : rejects ? OUT[0] : OUT[1];
+      const why = truthEffect && rejects ? 'There is a real effect and the null hypothesis was rejected: a correct decision. The probability of this outcome when an effect exists is the power of the test, $1 - \\beta$.'
+        : !truthEffect && !rejects ? 'There is no effect and the null hypothesis was not rejected: a correct decision, whose probability when the null hypothesis is true is $1 - \\alpha$.'
+        : rejects ? 'The null hypothesis is true (there is no effect) but was rejected: a Type I error, whose probability is alpha.'
+        : 'The null hypothesis is false (there is a real effect) but was not rejected: a Type II error, whose probability is beta; power is $1 - \\beta$.';
+      return mc(r, {
+        prompt: 'Researchers test whether ' + c[0] + '. The null hypothesis is that ' + c[1] + '. Suppose that in truth ' + (truthEffect ? c[0].replace(/^a |^the /, 'the ') + ' (there is a real effect)' : 'there is no effect') + ', and the researchers ' + (rejects ? 'reject' : 'fail to reject') + ' the null hypothesis. What has happened?',
+        right: right,
+        wrong: OUT.filter(function (o) { return o !== right; }),
+        hints: ['A Type I error rejects a true null hypothesis; a Type II error fails to reject a false one.', 'One decision cannot be both kinds of error: a Type I error needs a true null hypothesis and a Type II error a false one.'],
+        why: why + ' A single decision can make at most one kind of error.',
+        meta: { kind: kind },
+      });
+    }
+    if (kind === 1) {
+      const p = r.pick([0.003, 0.012, 0.024, 0.041, 0.049, 0.051, 0.068, 0.12, 0.31]), alpha = r.pick([0.05, 0.01]);
+      const rej = p < alpha;
+      return mc(r, {
+        prompt: 'A study testing whether ' + c[0] + ' finds $p = ' + String(p).replace(/^0\./, '.') + '$, with $\\alpha = ' + String(alpha).replace(/^0\./, '.') + '$ (two-tailed). Which conclusion is correct?',
+        right: rej ? 'Reject the null hypothesis: the result is statistically significant' : 'Fail to reject the null hypothesis: the result is not statistically significant',
+        wrong: [rej ? 'Fail to reject the null hypothesis: the result is not statistically significant' : 'Reject the null hypothesis: the result is statistically significant',
+          'Accept the null hypothesis as proven true', 'The probability that the null hypothesis is true is ' + String(p).replace(/^0\./, '.')],
+        hints: ['Compare $p$ with $\\alpha$.', 'A non-significant result does not prove the null hypothesis, and a $p$-value is not the probability that the null is true.'],
+        why: (rej ? '$p < \\alpha$, so the result is significant and the null hypothesis is rejected.' : '$p \\ge \\alpha$, so the null hypothesis is not rejected; this is not proof that it is true, only a lack of evidence against it.') + ' A $p$-value is the probability of data at least this extreme if the null hypothesis were true, not the probability that the null hypothesis is true.',
+        meta: { kind: kind },
+      });
+    }
+    const s = r.pick(SCALES), n = r.pick([16, 25, 36, 49, 64]), se = s.SD / Math.sqrt(n);
+    const mbar = r2(s.M + r.pick([-1, 1]) * r.int(30, 300) / 100 * se), z = r2((mbar - s.M) / se);
+    if (Math.abs(z) < 0.3) again();
+    return num({
+      prompt: 'Scores on ' + s.name + ' have a population mean of ' + s.M + ' and standard deviation of ' + s.SD + '. A sample of ' + n + ' people who took part in a program has a mean of ' + f2(mbar) + '. Compute the one-sample z statistic. (With $\\alpha = .05$, two-tailed, the critical values are $\\pm 1.96$.) Round to two decimal places.',
+      answer: z,
+      hints: ['$z = (M - \\mu)/(\\sigma/\\sqrt{n})$.'],
+      why: '$\\sigma_M = ' + s.SD + '/\\sqrt{' + n + '} = ' + f2(se) + '$, so $z = (' + f2(mbar) + ' - ' + s.M + ')/' + f2(se) + ' = ' + f2(z) + '$, which ' + (Math.abs(z) > 1.96 ? 'exceeds' : 'does not exceed') + ' 1.96 in absolute value, so the null hypothesis is ' + (Math.abs(z) > 1.96 ? 'rejected' : 'not rejected') + '.',
+      meta: { kind: kind },
+    });
+  };
+
+  // ---------- C2-06 one-sample and paired t-tests ----------
+  G['C2-06'] = function (r) {
+    const n = r.int(6, 9), kind = r.int(0, 1);
+    if (kind === 0) {
+      const pre = sample(r, n, 12, 26), d = pre.map(function () { return r.int(-2, 6); }), post = pre.map(function (v, i) { return v - d[i]; });
+      const diffs = pre.map(function (v, i) { return v - post[i]; }), Md = mean(diffs), Sd = sd(diffs);
+      if (!(Sd > 0)) again();
+      const se = Sd / Math.sqrt(n), t = Md / se, df = n - 1, tc = r3(tCrit(df));
+      if (Math.abs(t) > 8) again();
+      const seAlt = r2(r2(Sd) / Math.sqrt(n)), tAlt = r2(Md) / seAlt;
+      return tb({
+        prompt: 'Eight weeks of a sleep program: scores on an invented 30-point stress scale for ' + n + ' participants before and after are\n\n| Participant | ' + pre.map(function (_, i) { return i + 1; }).join(' | ') + ' |\n|---|' + pre.map(function () { return '---:'; }).join('|') + '|\n| Before | ' + pre.join(' | ') + ' |\n| After | ' + post.join(' | ') + ' |\n\nRun a paired-samples t-test on the differences (before minus after). The two-tailed critical value is $t_{crit}(' + df + ') = ' + tc.toFixed(3) + '$. Round to two decimal places.',
+        header: ['Quantity', 'Value'],
+        rows: [['Mean difference', { v: r2(Md) }], ['SD of the differences', { v: r2(Sd) }], ['Standard error', { v: r2(se), tol: 0.015 }], ['t', { v: r2(t), tol: pathTol(t, tAlt, 0.03) }], ['df', { v: df, tol: 0 }]],
+        hints: ['Work with the difference scores: before minus after for each person.', '$t = M_D / (s_D/\\sqrt{n})$ with $df = n - 1$.'],
+        why: 'The differences are ' + list(diffs) + '. $M_D = ' + f2(Md) + '$ and $s_D = ' + f2(Sd) + '$, so $SE = ' + f2(Sd) + '/\\sqrt{' + n + '} = ' + f2(se) + '$ and $t(' + df + ') = ' + f2(Md) + '/' + f2(se) + ' = ' + f2(t) + '$. ' + (Math.abs(t) > tc ? 'This exceeds' : 'This does not exceed') + ' ' + tc.toFixed(3) + ', so the change is ' + (Math.abs(t) > tc ? '' : 'not ') + 'statistically significant.',
+        meta: { kind: kind },
+      });
+    }
+    const mu = r.pick([15, 20, 50, 100]), xs = sample(r, n, mu - 6, mu + 9), M = mean(xs), S = sd(xs);
+    if (!(S > 0)) again();
+    const se = S / Math.sqrt(n), t = (M - mu) / se, df = n - 1;
+    if (Math.abs(t) > 8 || Math.abs(t) < 0.1) again();
+    const tAlt = (r2(M) - mu) / r2(r2(S) / Math.sqrt(n));
+    return num({
+      prompt: 'A test has a published mean of ' + mu + '. A sample of ' + n + ' students scored ' + list(xs) + '. Compute the one-sample t statistic for the test of whether this group differs from ' + mu + '. Use the sample standard deviation and round to two decimal places.',
+      answer: r2(t), tol: String(pathTol(t, tAlt, 0.03)),
+      hints: ['$t = (M - \\mu)/(s/\\sqrt{n})$.'],
+      why: '$M = ' + f2(M) + '$, $s = ' + f2(S) + '$, $SE = ' + f2(S) + '/\\sqrt{' + n + '} = ' + f2(se) + '$, so $t(' + df + ') = (' + f2(M) + ' - ' + mu + ')/' + f2(se) + ' = ' + f2(t) + '$.',
+      meta: { kind: kind },
+    });
+  };
+
+  // ---------- C2-07 independent-samples t-tests ----------
+  G['C2-07'] = function (r) {
+    const n1 = r.int(5, 7), n2 = r.int(5, 7), shift = r.int(0, 5);
+    const a = sample(r, n1, 10 + shift, 20 + shift), b = sample(r, n2, 10, 20);
+    const m1 = mean(a), m2 = mean(b), v1 = variance(a), v2 = variance(b);
+    if (!(v1 > 0 && v2 > 0)) again();
+    const df = n1 + n2 - 2, sp2 = ((n1 - 1) * v1 + (n2 - 1) * v2) / df, se = Math.sqrt(sp2 * (1 / n1 + 1 / n2)), t = (m1 - m2) / se, tc = r3(tCrit(df));
+    if (Math.abs(t) > 8) again();
+    const sp2Alt = ((n1 - 1) * r2(v1) + (n2 - 1) * r2(v2)) / df, seAlt = r2(Math.sqrt(r2(sp2Alt) * (1 / n1 + 1 / n2))), tAlt = (r2(m1) - r2(m2)) / seAlt;
+    return tb({
+      prompt: 'In a memory study, participants who used imagery (group 1) recalled ' + list(a) + ' words, and participants who used rote repetition (group 2) recalled ' + list(b) + ' words. Run an independent-samples t-test with the pooled variance. The two-tailed critical value is $t_{crit}(' + df + ') = ' + tc.toFixed(3) + '$. Round to two decimal places.',
+      header: ['Quantity', 'Value'],
+      rows: [['Mean, group 1', { v: r2(m1) }], ['Mean, group 2', { v: r2(m2) }], ['Pooled variance', { v: r2(sp2), tol: pathTol(sp2, sp2Alt, 0.03) }], ['Standard error of the difference', { v: r2(se), tol: pathTol(se, seAlt, 0.015) }], ['t', { v: r2(t), tol: pathTol(t, tAlt, 0.03) }], ['df', { v: df, tol: 0 }]],
+      hints: ['Pooled variance: $s_p^2 = [(n_1 - 1)s_1^2 + (n_2 - 1)s_2^2]/(n_1 + n_2 - 2)$.', 'Standard error: $\\sqrt{s_p^2(1/n_1 + 1/n_2)}$; then $t = (M_1 - M_2)/SE$.'],
+      why: '$M_1 = ' + f2(m1) + '$, $M_2 = ' + f2(m2) + '$, $s_1^2 = ' + f2(v1) + '$, $s_2^2 = ' + f2(v2) + '$. $s_p^2 = [' + (n1 - 1) + '(' + f2(v1) + ') + ' + (n2 - 1) + '(' + f2(v2) + ')]/' + df + ' = ' + f2(sp2) + '$; $SE = \\sqrt{' + f2(sp2) + '(1/' + n1 + ' + 1/' + n2 + ')} = ' + f2(se) + '$; $t(' + df + ') = ' + f2(m1 - m2) + '/' + f2(se) + ' = ' + f2(t) + '$, which is ' + (Math.abs(t) > tc ? '' : 'not ') + 'significant at $\\alpha = .05$.',
+      meta: { kind: 0 },
+    });
+  };
+
+  // ---------- C2-08 correlation ----------
+  G['C2-08'] = function (r) {
+    const kind = r.int(0, 1);
+    if (kind === 0) {
+      const n = r.int(6, 8), sign = r.pick([1, -1]);
+      const k = r.pick([1, 1.5]), x = sample(r, n, 1, 10), y = x.map(function (v) { return Math.min(20, Math.max(0, Math.round(10 + sign * (v - 5.5) * k + r.int(-3, 3)))); });
+      const s = pearson(x, y);
+      if (!isFinite(s.r) || Math.abs(s.r) > 0.98 || Math.abs(s.r) < 0.15) again();
+      return num({
+        prompt: 'Hours of weekly exercise ($x$) and scores on an invented 20-point fatigue scale ($y$) for ' + n + ' students:\n\n| Student | ' + x.map(function (_, i) { return i + 1; }).join(' | ') + ' |\n|---|' + x.map(function () { return '---:'; }).join('|') + '|\n| $x$ | ' + x.join(' | ') + ' |\n| $y$ | ' + y.join(' | ') + ' |\n\nCompute Pearson\'s $r$. Round to two decimal places.',
+        answer: r2(s.r), tol: '0.011',
+        hints: ['$r = \\dfrac{\\sum (x - M_x)(y - M_y)}{\\sqrt{\\sum (x - M_x)^2 \\sum (y - M_y)^2}}$.'],
+        why: '$M_x = ' + f2(s.mx) + '$, $M_y = ' + f2(s.my) + '$. The sum of cross-products is ' + f2(s.sxy) + ', $\\sum (x - M_x)^2 = ' + f2(s.sxx) + '$ and $\\sum (y - M_y)^2 = ' + f2(s.syy) + '$, so $r = ' + f2(s.sxy) + '/\\sqrt{' + f2(s.sxx) + ' \\times ' + f2(s.syy) + '} = ' + f2(s.r) + '$: a ' + (Math.abs(s.r) >= 0.5 ? 'strong' : Math.abs(s.r) >= 0.3 ? 'moderate' : 'weak') + ' ' + (s.r > 0 ? 'positive' : 'negative') + ' correlation.',
+        meta: { kind: kind },
+      });
+    }
+    const rr = r.pick([-1, 1]) * r.int(20, 90) / 100;
+    return mc(r, {
+      prompt: 'A survey of 300 adults finds $r = ' + f2(rr).replace(/^(-?)0\./, '$1.') + '$ between hours of social media use and loneliness scores. Which conclusion is justified?',
+      right: 'About ' + Math.round(rr * rr * 100) + '% of the variance in loneliness is shared with social media use, and the data cannot show which, if either, causes the other',
+      wrong: ['Social media use causes ' + (rr > 0 ? 'more' : 'less') + ' loneliness', 'About ' + Math.round(Math.abs(rr) * 100) + '% of the variance in loneliness is explained by social media use', 'The correlation is too weak to mean anything because it is below 1'],
+      hints: ['Square $r$ to get the proportion of shared variance.', 'Can a correlation show cause and effect?'],
+      why: '$r^2 = ' + f2(rr * rr) + '$, so about ' + Math.round(rr * rr * 100) + '% of the variance is shared. A correlation alone cannot show causation: the direction could run either way, or a third variable could drive both. $r$ itself is not a percentage of variance.',
+      meta: { kind: kind },
+    });
+  };
+
+  // ---------- C2-09 simple linear regression ----------
+  G['C2-09'] = function (r) {
+    const kind = r.int(0, 1);
+    if (kind === 0) {
+      const n = r.int(5, 7), x = sample(r, n, 1, 12), b0 = r.int(20, 50), b1 = r.pick([2, 3, 4, -2, -3]);
+      const y = x.map(function (v) { return b0 + b1 * v + r.int(-4, 4); });
+      const s = pearson(x, y);
+      if (!(s.sxx > 0) || Math.abs(s.r) < 0.3) again();
+      const slope = s.sxy / s.sxx, icpt = s.my - slope * s.mx, xnew = r.int(2, 11), yhat = icpt + slope * xnew;
+      const aAlt = r2(s.my) - r2(slope) * r2(s.mx), yAlt = r2(aAlt) + r2(slope) * xnew;
+      return tb({
+        prompt: 'Hours of tutoring ($x$) and quiz scores ($y$) for ' + n + ' students: $x$ = ' + list(x) + '; $y$ = ' + list(y) + ' (in the same order). Fit the least-squares line $\\hat{y} = a + bx$ and predict the score for ' + xnew + ' hours. Round to two decimal places.',
+        header: ['Quantity', 'Value'],
+        rows: [['Slope $b$', { v: r2(slope), tol: 0.015 }], ['Intercept $a$', { v: r2(icpt), tol: pathTol(icpt, aAlt, 0.05) }], ['Predicted score for ' + xnew + ' hours', { v: r2(yhat), tol: pathTol(yhat, yAlt, 0.05) }]],
+        hints: ['$b = \\sum (x - M_x)(y - M_y) / \\sum (x - M_x)^2$.', '$a = M_y - bM_x$.'],
+        why: '$M_x = ' + f2(s.mx) + '$, $M_y = ' + f2(s.my) + '$, $\\sum(x - M_x)(y - M_y) = ' + f2(s.sxy) + '$, $\\sum(x - M_x)^2 = ' + f2(s.sxx) + '$, so $b = ' + f2(slope) + '$ and $a = ' + f2(s.my) + ' - (' + f2(slope) + ')(' + f2(s.mx) + ') = ' + f2(icpt) + '$. For ' + xnew + ' hours, $\\hat{y} = ' + f2(icpt) + ' + (' + f2(slope) + ')(' + xnew + ') = ' + f2(yhat) + '$.',
+        meta: { kind: kind },
+      });
+    }
+    const rr = r.pick([-1, 1]) * r.int(30, 85) / 100, sx = r.int(4, 15), sy = r.int(5, 20), mx = r.int(20, 60), my = r.int(40, 90);
+    const b = rr * sy / sx, x0 = mx + r.pick([-1, 1]) * r.int(3, 15), yhat = my + b * (x0 - mx), yAlt = my + r2(b) * (x0 - mx);
+    return num({
+      prompt: 'For a large sample, scores on a practice exam ($x$) have $M_x = ' + mx + '$, $s_x = ' + sx + '$, final exam scores ($y$) have $M_y = ' + my + '$, $s_y = ' + sy + '$, and $r = ' + f2(rr).replace(/^(-?)0\./, '$1.') + '$. Using the regression line, predict the final exam score of a student with a practice score of ' + x0 + '. Round to two decimal places.',
+      answer: r2(yhat), tol: String(pathTol(yhat, yAlt, 0.02)),
+      hints: ['The slope is $b = r(s_y/s_x)$, and the line passes through $(M_x, M_y)$.'],
+      why: '$b = ' + f2(rr) + ' \\times ' + sy + '/' + sx + ' = ' + f2(b) + '$. $\\hat{y} = ' + my + ' + (' + f2(b) + ')(' + x0 + ' - ' + mx + ') = ' + f2(yhat) + '$. Predictions regress toward the mean because $|r| < 1$.',
+      meta: { kind: kind },
+    });
+  };
+
+  // ---------- C2-10 chi-square tests ----------
+  G['C2-10'] = function (r) {
+    const kind = r.int(0, 1);
+    if (kind === 0) {
+      const k = r.pick([3, 4]), per = r.int(10, 25), N = per * k;
+      const obs = [];
+      let left = N;
+      for (let i = 0; i < k - 1; i++) { const o = Math.max(1, per + r.int(-8, 8)); obs.push(o); left -= o; }
+      if (left < 1) again();
+      obs.push(left);
+      const chi = sum(obs.map(function (o) { return (o - per) * (o - per) / per; })), df = k - 1, cc = r3(chi2Crit(df));
+      const chiAlt = sum(obs.map(function (o) { return r2((o - per) * (o - per) / per); }));
+      const labels = ['Option A', 'Option B', 'Option C', 'Option D'].slice(0, k);
+      return tb({
+        prompt: N + ' participants each chose one of ' + k + ' equally attractive designs for a poster. The observed counts were ' + obs.join(', ') + ' (' + labels.join(', ') + '). Test whether the choices depart from equal preference with a chi-square goodness-of-fit test. The critical value is $\\chi^2_{crit}(' + df + ') = ' + cc.toFixed(3) + '$. Round the statistic to two decimal places.',
+        header: ['Quantity', 'Value'],
+        rows: [['Expected count per design', { v: per, tol: 0.01 }], ['Chi-square', { v: r2(chi), tol: pathTol(chi, chiAlt, 0.011) }], ['df', { v: df, tol: 0 }]],
+        hints: ['Under equal preference each design expects $N/k$ choices.', '$\\chi^2 = \\sum (O - E)^2/E$ with $df = k - 1$.'],
+        why: 'Each design expects ' + N + '/' + k + ' = ' + per + '. $\\chi^2 = ' + obs.map(function (o) { return '(' + o + ' - ' + per + ')^2/' + per; }).join(' + ') + ' = ' + f2(chi) + '$ with $df = ' + df + '$, which ' + (chi > cc ? 'exceeds' : 'does not exceed') + ' the critical value, so the null hypothesis of equal preference is ' + (chi > cc ? 'rejected' : 'not rejected') + '.',
+        meta: { kind: kind },
+      });
+    }
+    const a = r.int(8, 40), b = r.int(8, 40), c = r.int(8, 40), d = r.int(8, 40), N = a + b + c + d;
+    const R1 = a + b, C1 = a + c, E11 = R1 * C1 / N;
+    const E = [[R1 * (a + c) / N, R1 * (b + d) / N], [(c + d) * (a + c) / N, (c + d) * (b + d) / N]], O = [[a, b], [c, d]];
+    let chi = 0, chiAlt = 0;
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { chi += (O[i][j] - E[i][j]) * (O[i][j] - E[i][j]) / E[i][j]; chiAlt += r2(Math.pow(O[i][j] - r2(E[i][j]), 2) / r2(E[i][j])); }
+    if (Math.min(E[0][0], E[0][1], E[1][0], E[1][1]) < 5) again();
+    return tb({
+      prompt: 'A survey asked students whether they used retrieval practice (yes or no) and whether they passed a course (pass or fail).\n\n| | Pass | Fail |\n|---|---:|---:|\n| Used retrieval practice | ' + a + ' | ' + b + ' |\n| Did not | ' + c + ' | ' + d + ' |\n\nFind the expected count for the top-left cell under independence and the chi-square statistic for the table, without a continuity correction (critical value $\\chi^2_{crit}(1) = 3.841$). Round to two decimal places.',
+      header: ['Quantity', 'Value'],
+      rows: [['Expected count, used retrieval practice and passed', { v: r2(E11) }], ['Chi-square', { v: r2(chi), tol: pathTol(chi, chiAlt, 0.02) }], ['df', { v: 1, tol: 0 }]],
+      hints: ['$E = (\\text{row total} \\times \\text{column total}) / N$.', 'Sum $(O - E)^2/E$ over all four cells; a 2×2 table has $df = 1$.'],
+      why: 'Row total ' + R1 + ', column total ' + C1 + ', $N = ' + N + '$: $E = ' + R1 + ' \\times ' + C1 + '/' + N + ' = ' + f2(E11) + '$. The expected counts are ' + [E[0][0], E[0][1], E[1][0], E[1][1]].map(f2).join(', ') + ', and $\\chi^2(1, N = ' + N + ') = ' + f2(chi) + '$, which ' + (chi > 3.841 ? 'exceeds' : 'does not exceed') + ' 3.841. A significant result shows an association, not that retrieval practice caused passing.',
+      meta: { kind: kind },
+    });
+  };
+
+  // ---------- C2-11 one-way ANOVA ----------
+  G['C2-11'] = function (r) {
+    const n = r.int(4, 5), base = r.int(8, 14), groups = [0, 1, 2].map(function () { return sample(r, n, base + r.int(-3, 4), base + 6 + r.int(-3, 4)); });
+    const all = groups[0].concat(groups[1], groups[2]), GM = mean(all), k = 3, N = all.length;
+    const ssb = sum(groups.map(function (g) { return g.length * Math.pow(mean(g) - GM, 2); }));
+    const ssw = sum(groups.map(function (g) { const m = mean(g); return sum(g.map(function (x) { return (x - m) * (x - m); })); }));
+    if (!(ssw > 0)) again();
+    const dfb = k - 1, dfw = N - k, msb = ssb / dfb, msw = ssw / dfw, F = msb / msw, fc = r3(fCrit(dfb, dfw));
+    if (F > 30) again();
+    const Falt = r2(msb) / r2(msw);
+    return tb({
+      prompt: 'Scores on a problem-solving task after three kinds of instruction (' + n + ' participants each): worked examples ' + list(groups[0]) + '; practice problems ' + list(groups[1]) + '; video lectures ' + list(groups[2]) + '. Complete the ANOVA summary table. The critical value is $F_{crit}(' + dfb + ', ' + dfw + ') = ' + fc.toFixed(3) + '$. Round to two decimal places.',
+      header: ['Source', 'SS', 'df', 'MS', 'F'],
+      rows: [['Between groups', { v: r2(ssb), tol: 0.02 }, { v: dfb, tol: 0 }, { v: r2(msb), tol: 0.02 }, { v: r2(F), tol: pathTol(F, Falt, 0.03) }],
+        ['Within groups', { v: r2(ssw), tol: 0.02 }, { v: dfw, tol: 0 }, { v: r2(msw), tol: 0.02 }, '']],
+      hints: ['$SS_{between} = \\sum n_j (M_j - M_{grand})^2$; $SS_{within}$ sums the squared deviations of each score from its own group mean.', '$MS = SS/df$ and $F = MS_{between}/MS_{within}$, with $df_{between} = k - 1$ and $df_{within} = N - k$.'],
+      why: 'Group means ' + groups.map(function (g) { return f2(mean(g)); }).join(', ') + '; grand mean ' + f2(GM) + '. $SS_B = ' + f2(ssb) + '$, $SS_W = ' + f2(ssw) + '$, $MS_B = ' + f2(ssb) + '/' + dfb + ' = ' + f2(msb) + '$, $MS_W = ' + f2(ssw) + '/' + dfw + ' = ' + f2(msw) + '$, $F(' + dfb + ', ' + dfw + ') = ' + f2(F) + '$, which is ' + (F > fc ? '' : 'not ') + 'significant at $\\alpha = .05$.' + (F > fc ? ' Post hoc tests would show which groups differ.' : ''),
+      meta: { kind: 0 },
+    });
+  };
+
+  // ---------- C2-12 effect sizes, power and choosing the right test ----------
+  const DESIGNS = [
+    ['Compare the mean anxiety scores of 40 people who received therapy and 40 who were on a waitlist.', 'An independent-samples t-test'],
+    ['Compare the same 25 people\'s reaction times before and after a night without sleep.', 'A paired-samples t-test'],
+    ['Test whether hours of sleep and grade point average are related in 120 students.', 'A Pearson correlation'],
+    ['Compare mean recall across four study methods, with different people in each group.', 'A one-way ANOVA'],
+    ['Test whether class year (four years) and preferred study place (library, home or café) are associated in 300 students.', 'A chi-square test of independence'],
+    ['Test whether a class\'s mean on a standardized test differs from the national mean of 500, with the population standard deviation unknown.', 'A one-sample t-test'],
+  ];
+  G['C2-12'] = function (r) {
+    const kind = r.int(0, 2);
+    if (kind === 0) {
+      const d = r.pick(DESIGNS), tests = DESIGNS.map(function (x) { return x[1]; }).filter(function (t) { return t !== d[1]; });
+      return mc(r, {
+        prompt: 'Which statistical test fits this design? ' + d[0],
+        right: d[1], wrong: r.shuffle(tests).slice(0, 4),
+        hints: ['Ask what kind of variables you have (means or counts), how many groups, and whether the same people are measured twice.'],
+        why: d[0] + ' calls for ' + d[1].charAt(0).toLowerCase() + d[1].slice(1) + ': ' + ({ 'An independent-samples t-test': 'two separate groups compared on a mean', 'A paired-samples t-test': 'the same people measured twice', 'A Pearson correlation': 'the relation between two quantitative variables', 'A one-way ANOVA': 'more than two separate groups compared on a mean', 'A chi-square test of independence': 'two categorical variables', 'A one-sample t-test': 'one sample mean compared with a known value' })[d[1]] + '.',
+        meta: { kind: kind },
+      });
+    }
+    if (kind === 1) {
+      const m1 = r.int(40, 70), diff = r.int(2, 12), m2 = m1 - diff, s1 = r.int(6, 14), s2 = r.int(6, 14), n1 = r.int(15, 40), n2 = r.int(15, 40);
+      const sp = Math.sqrt(((n1 - 1) * s1 * s1 + (n2 - 1) * s2 * s2) / (n1 + n2 - 2)), d = diff / sp;
+      return num({
+        prompt: 'A treatment group ($n = ' + n1 + '$) scored $M = ' + m1 + '$, $SD = ' + s1 + '$ on a well-being scale, and a control group ($n = ' + n2 + '$) scored $M = ' + m2 + '$, $SD = ' + s2 + '$. Compute Cohen\'s $d$ using the pooled standard deviation. Round to two decimal places.',
+        answer: r2(d), tol: '0.011',
+        hints: ['$s_p = \\sqrt{[(n_1 - 1)s_1^2 + (n_2 - 1)s_2^2]/(n_1 + n_2 - 2)}$.', '$d = (M_1 - M_2)/s_p$.'],
+        why: '$s_p = \\sqrt{[' + (n1 - 1) + '(' + s1 * s1 + ') + ' + (n2 - 1) + '(' + s2 * s2 + ')]/' + (n1 + n2 - 2) + '} = ' + f2(sp) + '$, so $d = ' + diff + '/' + f2(sp) + ' = ' + f2(d) + '$, a ' + (d >= 0.8 ? 'large' : d >= 0.5 ? 'medium' : d >= 0.2 ? 'small' : 'very small') + ' effect by Cohen\'s conventions.',
+        meta: { kind: kind },
+      });
+    }
+    const ssb = r.int(20, 200), ssw = r.int(100, 900), eta = ssb / (ssb + ssw);
+    return num({
+      prompt: 'A one-way ANOVA has $SS_{between} = ' + ssb + '$ and $SS_{within} = ' + ssw + '$. What is $\\eta^2$, the proportion of variance in the scores explained by group membership? Round to two decimal places.',
+      answer: r2(eta), tol: '0.006',
+      hints: ['$\\eta^2 = SS_{between}/SS_{total}$, and $SS_{total} = SS_{between} + SS_{within}$.'],
+      why: '$\\eta^2 = ' + ssb + '/(' + ssb + ' + ' + ssw + ') = ' + f2(eta) + '$: groups account for about ' + Math.round(eta * 100) + '% of the variance.',
+      meta: { kind: kind },
+    });
+  };
+
+  const api = { generators: G, has: function (k) { return !!G[k]; }, make: make,
+    _stats: { mean: mean, sd: sd, median: median, pearson: pearson, normCdf: normCdf, tCdf: tCdf, tCrit: tCrit, chi2Crit: chi2Crit, fCrit: fCrit } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ToEGen = api;
 })(typeof window !== 'undefined' ? window : this);

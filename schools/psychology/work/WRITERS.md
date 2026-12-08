@@ -50,3 +50,4 @@ Reused, not rewritten: K1–K11, J1–J9 and H1–H14 from the Neuroscience Lear
 
 ## Log
 - 2026-12-08: design done: 70 courses (43 reused from Neuroscience and revalidated with 0 errors; 27 new: C1–C3, C7–C10, C15, C16, G1, G2, G4–G15, G17 and P1–P3); EPPP facts checked with ASPPB; brief, review template and the validated example lesson (C10 L05, anxiety disorders) written; psystats added to the in-page Python and checked against SciPy in both CPython and the browser.
+- 2026-12-08: G13 written (111 items, 0 errors); internal review queued for the next free slot. Wave 2 started: C7.

@@ -1,0 +1,269 @@
+@lesson
+title: Simple regression revisited and least squares in code
+summary: Fit a simple regression by least squares in plain Python, check its algebraic properties, and test and interpret the slope.
+objective: Compute the least-squares intercept and slope from sums of squares and from the matrix normal equations.
+objective: State the properties of OLS residuals and compute $R^2$, the residual standard error and the standard error and $t$ test of the slope.
+objective: Interpret an intercept and a slope without causal or extrapolated claims.
+reading: Regression and Other Stories, the chapters on linear regression with a single predictor and on fitting regression models (look up least squares, residual standard deviation and $R^2$).
+
+@article
+A researcher asks six students how many hours they slept and then gives each a short recall test. The hours are 4, 5, 6, 6, 7 and 8, and the recall scores are 11, 13, 15, 14, 18 and 20. Every analysis in this course, from a $t$ test to a logistic model, is a close relative of the line you can draw through these six points. Learning to build that line yourself, in code, is the foundation for everything that follows.
+
+### The model and the least-squares idea
+
+The simple linear model says that each outcome is a straight-line part plus an error:
+
+$$y_i = \beta_0 + \beta_1 x_i + \varepsilon_i, \qquad \varepsilon_i \sim N(0, \sigma^2).$$
+
+The parameters $\beta_0$ and $\beta_1$ are unknown. **Ordinary least squares (OLS)** chooses the estimates $b_0$ and $b_1$ that make the sum of squared residuals, $SSE = \sum (y_i - \hat y_i)^2$, as small as possible. Setting the derivatives to zero gives the familiar results:
+
+$$b_1 = \frac{S_{xy}}{S_{xx}} = r\,\frac{s_y}{s_x}, \qquad b_0 = \bar y - b_1 \bar x,$$
+
+where $S_{xx} = \sum (x_i - \bar x)^2$ and $S_{xy} = \sum (x_i - \bar x)(y_i - \bar y)$. The line always passes through the point $(\bar x, \bar y)$.
+
+### The same thing in matrix form
+
+Stack a column of 1s and the predictor into the **design matrix** $X$ (one row per person) and the outcomes into a vector $y$. The least-squares coefficients solve the **normal equations**:
+
+$$X^\top X\, b = X^\top y \quad\Rightarrow\quad b = (X^\top X)^{-1} X^\top y.$$
+
+This is the form that generalizes to any number of predictors. With the site's `psystats` module, `psystats.lstsq(X, y)` returns $b$, and `psystats.solve`, `transpose` and `matmul` let you build the normal equations yourself. Researchers working with a statistics package do the same fit in one line; in R it is `lm(y ~ x)`, which is reference code only and does not run here:
+
+```text
+fit <- lm(recall ~ hours)
+summary(fit)
+```
+
+### Properties you can rely on
+
+When the model has an intercept, OLS residuals $e_i = y_i - \hat y_i$ have these properties, which follow from the normal equations:
+
+- The residuals sum to zero, so their mean is zero.
+- The residuals are uncorrelated with $x$ (and with the fitted values).
+- The fitted line passes through $(\bar x, \bar y)$.
+- $SST = SSR + SSE$: the total variation in $y$ splits into the part the line explains and the part it leaves.
+
+These hold for any data, however badly the model fits. They are algebra, not evidence that the model is right.
+
+### How well, and how precisely
+
+$R^2 = 1 - SSE/SST$ is the proportion of the variation in $y$ that the line accounts for; in simple regression it equals $r^2$. The **residual standard error** is $s = \sqrt{SSE/(n-2)}$, the typical size of a miss in the units of $y$. The standard error of the slope is
+
+$$SE(b_1) = \frac{s}{\sqrt{S_{xx}}}, \qquad t = \frac{b_1}{SE(b_1)}, \quad df = n - 2.$$
+
+The $p$-value is the two-tailed tail area of the $t$ distribution: in code, `2 * psystats.t_sf(abs(t), df)`. A 95% confidence interval is $b_1 \pm t_{crit}\,SE(b_1)$, with $t_{crit}$ from `psystats.t_ppf(0.975, df)`.
+
+### Reading a coefficient honestly
+
+The slope is the predicted difference in $y$ between two people who differ by one unit of $x$. It describes how the outcome is associated with the predictor in this sample; it is not what would happen if you changed one person's $x$, unless the design supports a causal reading. The intercept is the predicted $y$ at $x = 0$, which is only meaningful if $x = 0$ is a plausible value inside the range of your data. Predictions far outside the observed range of $x$ (extrapolation) rest on the unchecked assumption that the line continues.
+
+@example
+title: Fitting the sleep and recall line by hand and in code
+problem: Six students slept 4, 5, 6, 6, 7 and 8 hours and scored 11, 13, 15, 14, 18 and 20 on a recall test. Find the least-squares line for predicting recall from hours of sleep.
+step: Find the means: $\bar x = 36/6 = 6$ and $\bar y = 91/6 = 15.17$.
+step: Compute $S_{xx} = (4-6)^2 + (5-6)^2 + 0 + 0 + (7-6)^2 + (8-6)^2 = 10$.
+step: Compute $S_{xy} = \sum (x_i - 6)(y_i - 15.17) = 23$.
+step: The slope is $b_1 = 23/10 = 2.30$, and the intercept is $b_0 = 15.17 - 2.30 \times 6 = 1.37$.
+step: Check with the matrix form: build $X$ with a column of 1s and the hours, call `psystats.lstsq(X, y)`, and confirm it returns about $[1.37, 2.30]$.
+answer: $\hat y = 1.37 + 2.30x$: each extra hour of sleep goes with a recall score 2.30 points higher in this sample.
+
+@example
+title: Testing the slope and reporting $R^2$
+problem: For the sleep and recall line, $SSE = 1.933$ and $SST = 54.833$ with $n = 6$. Compute $R^2$, the residual standard error, $SE(b_1)$ and the $t$ statistic, and decide at $\alpha = .05$, given $t_{crit}(4) = 2.78$.
+step: $R^2 = 1 - 1.933/54.833 = .965$.
+step: With $n - 2 = 4$ degrees of freedom, $s = \sqrt{1.933/4} = 0.70$.
+step: $SE(b_1) = 0.70 / \sqrt{10} = 0.22$.
+step: $t(4) = 2.30 / 0.22 = 10.46$, which exceeds $2.78$, so $p < .001$.
+step: Report it as APA does: $b = 2.30$, $SE = 0.22$, $t(4) = 10.46$, $p < .001$, $R^2 = .96$. With only six students, the interval is wide and the result is a demonstration, not a finding.
+answer: $R^2 = .965$, $s = 0.70$, $SE(b_1) = 0.22$, $t(4) = 10.46$: the slope differs from zero.
+
+@mistakes
+- Treating the residuals summing to zero as evidence of a good fit. It is true of every OLS line with an intercept, however poor.
+- Reading an intercept as meaningful when $x = 0$ lies far outside the data, such as age 0 in a sample of adults.
+- Swapping the roles of $x$ and $y$. The slope of $y$ on $x$ is $r\,s_y/s_x$; the slope of $x$ on $y$ is $r\,s_x/s_y$, and the two lines differ.
+- Using $n - 1$ instead of $n - 2$ for the residual variance in simple regression, and so getting the wrong $SE$ and $p$-value.
+
+@practice num
+prompt: In a sample of clients, the correlation between number of therapy sessions attended and the drop in a symptom score is $r = .50$. The standard deviation of sessions is $s_x = 4$ and the standard deviation of the drop is $s_y = 10$ points. What is the least-squares slope for predicting the drop from sessions?
+answer: 1.25
+unit: points per session
+tol: 0.005
+check: 0.50 * 10 / 4
+hint: The slope equals the correlation times the ratio of the standard deviations, with the outcome's standard deviation on top.
+solution: $b_1 = r\,s_y/s_x = .50 \times 10 / 4 = 1.25$ points of symptom drop per additional session. Putting $s_x$ on top would answer the question for sessions predicted from the drop, a different line.
+
+@practice code
+prompt: Write `ols_simple(x, y)` that returns the tuple `(b0, b1)` of least-squares intercept and slope for predicting `y` from `x`, using $b_1 = S_{xy}/S_{xx}$ and $b_0 = \bar y - b_1 \bar x$.
+starter:
+```python
+import statistics
+
+def ols_simple(x, y):
+    pass
+```
+tests:
+```python
+b0, b1 = ols_simple([1, 2, 3, 4, 5], [2, 4, 5, 4, 5])
+assert abs(b1 - 0.6) < 1e-9
+assert abs(b0 - 2.2) < 1e-9
+b0, b1 = ols_simple([0, 1, 2, 3], [3, 5, 7, 9])
+assert abs(b0 - 3) < 1e-9 and abs(b1 - 2) < 1e-9
+b0, b1 = ols_simple([1, 2, 3, 4], [10, 10, 10, 10])
+assert abs(b1) < 1e-9 and abs(b0 - 10) < 1e-9
+b0, b1 = ols_simple([2, 4, 6, 8], [1, 5, 4, 8])
+assert abs(b1 - 1.0) < 1e-9
+```
+model:
+```python
+import statistics
+
+def ols_simple(x, y):
+    """Return (intercept, slope) of the least-squares line of y on x."""
+    mx, my = statistics.fmean(x), statistics.fmean(y)
+    sxx = sum((a - mx) ** 2 for a in x)
+    sxy = sum((a - mx) * (b - my) for a, b in zip(x, y))
+    b1 = sxy / sxx
+    return my - b1 * mx, b1
+```
+hint: Compute the two means first, then the two sums of squares and cross-products.
+hint: The intercept uses the slope, so compute the slope first and return the pair in the order intercept, slope.
+solution: Center both variables on their means, divide the cross-product sum by the sum of squares of $x$ to get the slope, and then put the line through the point of means to get the intercept. Dividing by the sum of squares of $y$ instead would give the slope of $x$ on $y$.
+
+@practice table
+prompt: A small study recorded weekly hours of exercise ($x$) and a mood rating ($y$) for five adults: $x$ = 3, 5, 6, 8, 10 and $y$ = 14, 15, 19, 20, 27. Complete the worksheet. Carry full precision and round each answer to two decimals at the end.
+header: Quantity | Value
+cells: Mean of x | {{6.4}}
+cells: Mean of y | {{19}}
+cells: S_xx (sum of squared deviations of x) | {{29.2}}
+cells: S_xy (sum of cross-products) | {{53}}
+cells: Slope b1 | {{1.82}}
+cells: Intercept b0 | {{7.38}}
+cells: Predicted mood at 7 hours of exercise | {{20.09}}
+check: [statistics.mean([3,5,6,8,10]), statistics.mean([14,15,19,20,27]), sum((a - 6.4)**2 for a in [3,5,6,8,10]), sum((a - 6.4)*(b - 19) for a, b in zip([3,5,6,8,10],[14,15,19,20,27])), 53/29.2, 19 - (53/29.2)*6.4, 19 - (53/29.2)*6.4 + (53/29.2)*7]
+tol: 0.05
+hint: Sums of squares use deviations from the mean, so find both means first.
+hint: Slope is $S_{xy}/S_{xx}$; intercept is the mean of $y$ minus the slope times the mean of $x$.
+solution: The means are 6.4 and 19. $S_{xx} = 29.2$ and $S_{xy} = 53$, so $b_1 = 53/29.2 = 1.82$ and $b_0 = 19 - 1.8151 \times 6.4 = 7.38$. At 7 hours the predicted rating is $7.38 + 1.82 \times 7 = 20.09$. This prediction is inside the observed range of 3 to 10 hours, so it is an interpolation.
+
+@practice ms
+prompt: A least-squares line with an intercept has been fitted to a data set. Select every statement that must be true.
+choice*: The residuals sum to zero.
+choice*: The residuals are uncorrelated with the predictor.
+choice*: The fitted line passes through the point of the two means.
+choice*: In simple regression, $R^2$ equals the squared correlation between $x$ and $y$.
+choice: The residuals are normally distributed.
+choice: A high $R^2$ shows that $x$ causes $y$.
+hint: Separate what follows from the algebra of the normal equations from what is an assumption or an interpretation.
+solution: The first three follow directly from the normal equations whenever there is an intercept, and in simple regression $R^2 = r^2$. Normality of residuals is an assumption used for inference, not a property of OLS; and no value of $R^2$ establishes causation.
+
+@practice code
+prompt: Write `slope_test(x, y)` that fits the simple regression of `y` on `x` and returns the tuple `(b1, se, t, p)`: the slope, its standard error $s/\sqrt{S_{xx}}$ with $s^2 = SSE/(n-2)$, the $t$ statistic, and the two-tailed $p$-value from `psystats.t_sf`.
+starter:
+```python
+import math
+import statistics
+import psystats
+
+def slope_test(x, y):
+    pass
+```
+tests:
+```python
+b1, se, t, p = slope_test([2, 4, 5, 7, 9, 10], [8, 9, 13, 12, 17, 16])
+assert abs(b1 - 1.0996) < 0.001
+assert abs(se - 0.2176) < 0.001
+assert abs(t - 5.054) < 0.01
+assert abs(p - 0.0072) < 0.0005
+b1, se, t, p = slope_test([1, 2, 3, 4, 5, 6, 7], [3, 5, 4, 7, 9, 8, 12])
+assert abs(t - 5.949) < 0.01 and abs(p - 0.0019) < 0.0005
+b1, se, t, p = slope_test([1, 2, 3, 4, 5], [5, 3, 4, 2, 1])
+assert b1 < 0 and t < 0 and 0 < p < 1
+```
+model:
+```python
+import math
+import statistics
+import psystats
+
+def slope_test(x, y):
+    """Slope, standard error, t and two-tailed p for simple regression."""
+    n = len(x)
+    mx, my = statistics.fmean(x), statistics.fmean(y)
+    sxx = sum((a - mx) ** 2 for a in x)
+    sxy = sum((a - mx) * (b - my) for a, b in zip(x, y))
+    b1 = sxy / sxx
+    b0 = my - b1 * mx
+    sse = sum((b - (b0 + b1 * a)) ** 2 for a, b in zip(x, y))
+    s = math.sqrt(sse / (n - 2))
+    se = s / math.sqrt(sxx)
+    t = b1 / se
+    p = 2 * psystats.t_sf(abs(t), n - 2)
+    return b1, se, t, p
+```
+hint: Fit the line first, then sum the squared residuals to get $SSE$.
+hint: Use `abs(t)` before calling `psystats.t_sf` and double the result for a two-tailed test; the degrees of freedom are $n - 2$.
+solution: The residual variance divides $SSE$ by $n - 2$ because two parameters were estimated. Dividing the slope by its standard error gives $t$, and doubling the upper-tail area of $|t|$ gives the two-tailed $p$. Using a one-tailed area, or $n - 1$ degrees of freedom, gives a $p$-value that is too small or slightly off.
+
+@practice mc
+prompt: A researcher regresses reaction time (in ms) on age in a sample of adults aged 20 to 60 and reports an intercept of 180 ms. What is the best interpretation?
+choice*: The predicted reaction time at age 0, which lies far outside the data, so it is a mathematical anchor for the line rather than a meaningful prediction; centering age would make the intercept interpretable.
+choice: The average reaction time of newborn infants.
+choice: The average reaction time in the sample.
+choice: The fastest reaction time anyone in the sample showed.
+choice: The amount of reaction time that is not caused by age.
+hint: Ask what value of age makes the age term vanish, and whether that value occurs in the sample.
+solution: The intercept is the predicted outcome when the predictor equals zero. Age 0 is far from the sampled range, so the number extrapolates and is not a statement about infants. Subtracting the mean age from every age would make the intercept the predicted reaction time at the average age, which equals the sample mean when age is the only predictor. The intercept is not the sample's mean in the uncentered model, not an observed minimum, and not a causal share.
+
+@quiz num
+prompt: A simple regression on $n = 12$ participants has $SSE = 45.5$. What is the residual standard error (in the units of the outcome)? Round to two decimals.
+answer: 2.13
+unit: points
+tol: 0.005
+check: (45.5 / (12 - 2)) ** 0.5
+hint: The residual variance is $SSE$ divided by the residual degrees of freedom, which is $n$ minus the number of coefficients.
+solution: With two coefficients, $df = 12 - 2 = 10$, so $s^2 = 45.5/10 = 4.55$ and $s = \sqrt{4.55} = 2.13$ points: a typical prediction miss.
+
+@quiz code
+prompt: Write `normal_equations(x, y)` that builds the design matrix with a column of 1s and `x`, forms $X^\top X$ and $X^\top y$ with `psystats.transpose` and `psystats.matmul`, solves $X^\top X\,b = X^\top y$ with `psystats.solve`, and returns the list `[b0, b1]`. (A column vector is a list of one-item rows.)
+starter:
+```python
+import psystats
+
+def normal_equations(x, y):
+    pass
+```
+tests:
+```python
+b = normal_equations([1, 2, 3, 4, 5, 6, 7], [3, 5, 4, 7, 9, 8, 12])
+assert abs(b[0] - 1.4286) < 0.001
+assert abs(b[1] - 1.3571) < 0.001
+b = normal_equations([0, 1, 2], [1, 3, 5])
+assert abs(b[0] - 1) < 1e-6 and abs(b[1] - 2) < 1e-6
+b = normal_equations([2, 4, 6, 8], [5, 5, 5, 5])
+assert abs(b[0] - 5) < 1e-6 and abs(b[1]) < 1e-6
+```
+model:
+```python
+import psystats
+
+def normal_equations(x, y):
+    """Solve the normal equations for the simple linear model."""
+    X = [[1, a] for a in x]
+    Xt = psystats.transpose(X)
+    xtx = psystats.matmul(Xt, X)
+    xty = psystats.matmul(Xt, [[b] for b in y])
+    return list(psystats.solve(xtx, [row[0] for row in xty]))
+```
+hint: $X$ has one row per person: `[1, x_i]`.
+hint: `psystats.solve(A, b)` expects the right-hand side as a plain list; flatten the one-column product first.
+solution: The design matrix puts the intercept's column of 1s beside the predictor, $X^\top X$ is a $2 \times 2$ matrix of sums, and solving the two equations gives the same intercept and slope as the sums-of-squares formulas. Nothing in this code is specific to one predictor, which is why the same lines will fit multiple regression in the next lesson.
+
+@quiz mc
+prompt: A regression of exam score on weekly study hours in 40 students gives $b_1 = 3.2$ points per hour, $p < .001$. Which statement is best supported by this result alone?
+choice*: Students in this sample who studied one more hour per week scored 3.2 points higher on average, an association whose causal meaning depends on the design.
+choice: If a student starts studying one more hour a week, their score will rise by 3.2 points.
+choice: Study hours explain 3.2% of the variance in scores.
+choice: The relationship is certain to hold for students at other schools.
+choice: A $p$ value below .001 means the effect is large.
+hint: What does a slope compare, and what does a $p$-value tell you about size?
+solution: A slope compares people who differ by one unit of the predictor; it is a description of an association in this sample. The causal change claim needs a design that supports it, 3.2 is a slope and not a percentage of variance, generalizing to other schools needs a different argument, and a small $p$ shows the slope is distinguishable from zero, not that it is large.

@@ -1,4 +1,4 @@
-/* Accounting Learning Foundation — task-based simulation items (matrix, drop-down cloze, highlight, ordered response,
+/* Psychology Learning Foundation — simulation items (matrix, drop-down cloze, highlight, ordered response,
    journal entry and worksheet table) and the exhibits shown above every item that belongs to a simulation.
    Grading lives in checker.js (ToEChecker.grade); this module renders, wires and describes the items. */
 (function () {
