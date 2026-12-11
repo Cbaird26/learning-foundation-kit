@@ -147,14 +147,14 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 |--------|-------|--------|----------|-------|
 | C1 | Introduction to psychology | Claude | Codex | in internal review |
 | C2 | Statistics for the behavioral sciences | Claude | Codex | ready for review (internal review done) |
-| C3 | Research methods in psychology | Claude | Codex | in internal review |
+| C3 | Research methods in psychology | Claude | Codex | ready for review (internal review done) |
 | C7 | Developmental psychology: the lifespan | Claude | Codex | written; review queued |
 | C8 | Social psychology | Claude | Codex | written; review queued |
 | C9 | Personality psychology | Claude | Codex | written; review queued |
 | C10 | Abnormal psychology | Claude | Grok | in internal review |
 | C15 | Psychological testing and measurement | Claude | Codex | in internal review |
 | C16 | History and systems of psychology | Claude | Codex | written; review queued |
-| G1 | Advanced statistics I: the general linear model | Claude | Codex | written; review queued |
+| G1 | Advanced statistics I: the general linear model | Claude | Codex | in internal review |
 | G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | Claude | Codex | in internal review |
 | G4 | Psychometrics and test construction | Claude | Codex | in internal review |
 | G5 | Assessment I: cognitive, intellectual and neuropsychological assessment | Claude | Grok | in internal review |
