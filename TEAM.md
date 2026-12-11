@@ -151,7 +151,7 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 | C7 | Developmental psychology: the lifespan | Claude | Codex | in internal review |
 | C8 | Social psychology | Claude | Codex | in internal review |
 | C9 | Personality psychology | Claude | Codex | in internal review |
-| C10 | Abnormal psychology | Claude | Grok | in internal review |
+| C10 | Abnormal psychology | Claude | Grok | ready for review (internal review done) |
 | C15 | Psychological testing and measurement | Claude | Codex | ready for review (internal review done) |
 | C16 | History and systems of psychology | Claude | Codex | in internal review |
 | G1 | Advanced statistics I: the general linear model | Claude | Codex | in internal review |
@@ -161,7 +161,7 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 | G6 | Assessment II: personality assessment, clinical interviewing and diagnosis | Claude | Grok | ready for review (internal review done) |
 | G7 | Adult psychopathology | Claude | Grok | in internal review |
 | G8 | Child and adolescent psychopathology | Claude | Grok | in internal review |
-| G9 | Evidence-based interventions I: behavioral and cognitive-behavioral therapies | Claude | Grok | in internal review |
+| G9 | Evidence-based interventions I: behavioral and cognitive-behavioral therapies | Claude | Grok | ready for review (internal review done) |
 | G10 | Evidence-based interventions II: psychodynamic, humanistic, family, group and prevention approaches | Claude | Grok | ready for review (internal review done) |
 | G11 | Biological bases of behavior and psychopharmacology | Claude | Grok | ready for review (internal review done) |
 | G12 | Social and cultural bases of behavior and multicultural practice | Claude | Grok | in internal review |

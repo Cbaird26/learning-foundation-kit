@@ -460,7 +460,7 @@ needs the owner's yes).
 | C7 | Developmental psychology: the lifespan | 13/13 | yes | no |
 | C8 | Social psychology | 13/13 | yes | no |
 | C9 | Personality psychology | 13/13 | no | no |
-| C10 | Abnormal psychology | 13/13 | yes | no |
+| C10 | Abnormal psychology | 13/13 | yes | yes |
 | C15 | Psychological testing and measurement | 13/13 | yes | yes |
 | C16 | History and systems of psychology | 13/13 | yes | no |
 | G1 | Advanced statistics I: the general linear model | 13/13 | no | no |
