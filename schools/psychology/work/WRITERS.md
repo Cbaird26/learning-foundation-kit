@@ -51,3 +51,6 @@ Reused, not rewritten: K1–K11, J1–J9 and H1–H14 from the Neuroscience Lear
 ## Log
 - 2026-12-08: design done: 70 courses (43 reused from Neuroscience and revalidated with 0 errors; 27 new: C1–C3, C7–C10, C15, C16, G1, G2, G4–G15, G17 and P1–P3); EPPP facts checked with ASPPB; brief, review template and the validated example lesson (C10 L05, anxiety disorders) written; psystats added to the in-page Python and checked against SciPy in both CPython and the browser.
 - 2026-12-08: G13 written (111 items, 0 errors); internal review queued for the next free slot. Wave 2 started: C7.
+- 2026-12-08: P1 written (107 items, 0 errors) and C2 written (116 items, 0 errors); G13 internal review started; C8 writer started.
+- 2026-12-08: G10, G11 and C1 written (0 errors). The account's 5-hour usage limit then stopped the other writers partway; their files were kept.
+- 2026-12-10: C3 found complete (0 errors); G6 and P2 complete after one lead fix each (a garbled check in G6's project exam; a validator false positive reworded in P2's project). Fresh agents restarted to finish P3, C15, G9, C10, G5, G7, G15, G1, G2, G4 and G8 from where they stopped, and to write C7 and C8 from the start; G13's internal review restarted.
