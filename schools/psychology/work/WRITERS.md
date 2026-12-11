@@ -54,3 +54,6 @@ Reused, not rewritten: K1–K11, J1–J9 and H1–H14 from the Neuroscience Lear
 - 2026-12-08: P1 written (107 items, 0 errors) and C2 written (116 items, 0 errors); G13 internal review started; C8 writer started.
 - 2026-12-08: G10, G11 and C1 written (0 errors). The account's 5-hour usage limit then stopped the other writers partway; their files were kept.
 - 2026-12-10: C3 found complete (0 errors); G6 and P2 complete after one lead fix each (a garbled check in G6's project exam; a validator false positive reworded in P2's project). Fresh agents restarted to finish P3, C15, G9, C10, G5, G7, G15, G1, G2, G4 and G8 from where they stopped, and to write C7 and C8 from the start; G13's internal review restarted.
+- 2026-12-10: P3, C15 and G9 finished (0 errors).
+- 2026-12-10: G15, G5, C10, G7, G2, G4 and G8 finished (0 errors; G4 has 9 long-line warnings in code).
+- 2026-12-10: G1 finished (0 errors); its finisher also corrected an intercept-only deviance in L10 (22.18, not 21.93).

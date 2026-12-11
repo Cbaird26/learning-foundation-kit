@@ -186,16 +186,33 @@
   // ---------- the scratchpad page ----------
   const PAD_KEY = 'psychlf-scratchpad-v1';
   const PAD_START = "# Write any Python here and press Run (or Ctrl+Enter).\n# Example: compare two invented groups with an independent-samples t-test,\n# using psystats, the statistics module built into this site.\nimport math\nimport statistics as st\nfrom psystats import t_sf, t_ppf\n\nimagery = [14, 17, 12, 15, 18, 16, 13]   # words recalled, imagery group\nrote = [11, 12, 9, 13, 10, 12, 11]       # words recalled, rote repetition\n\nn1, n2 = len(imagery), len(rote)\nm1, m2 = st.mean(imagery), st.mean(rote)\nv1, v2 = st.variance(imagery), st.variance(rote)    # sample variances (n - 1)\ndf = n1 + n2 - 2\nsp2 = ((n1 - 1) * v1 + (n2 - 1) * v2) / df          # pooled variance\nse = math.sqrt(sp2 * (1 / n1 + 1 / n2))\nt = (m1 - m2) / se\np = 2 * t_sf(abs(t), df)                            # two-tailed p\nd = (m1 - m2) / math.sqrt(sp2)                      # Cohen's d\nmoe = t_ppf(0.975, df) * se                         # 95% CI half-width\nprint(f\"M = {m1:.2f} vs {m2:.2f}\")\nprint(f\"t({df}) = {t:.2f}, p = {p:.3f}, d = {d:.2f}\")\nprint(f\"95% CI for the difference: [{m1 - m2 - moe:.2f}, {m1 - m2 + moe:.2f}]\")\n";
+  // the Lab hands its data here: App.openInPad(code) puts the code in the scratchpad and keeps what was there for one undo
+  let incoming = null, before = null;
+  App.openInPad = (code) => { incoming = String(code); App.go('python'); };
   App.route(/^python$/, () => {
     let saved = null;
     try { saved = localStorage.getItem(PAD_KEY); } catch (e) { saved = null; }
+    let note = '';
+    if (incoming != null) {
+      before = saved != null && saved !== incoming ? saved : null;
+      saved = incoming; incoming = null;
+      try { localStorage.setItem(PAD_KEY, saved); } catch (e) { /* storage unavailable */ }
+      note = '<p class="pad-note" id="pad-note">Your Lab data are in the editor below. Press Run to analyze them.' +
+        (before != null ? ' <button type="button" class="btn btn-sm btn-quiet" id="pad-undo">Put back the code that was here</button>' : '') + '</p>';
+    }
     App.mount('<div class="wrap"><div class="section"><span class="eyebrow">Scratchpad</span><h1 class="lesson-title">Python in your browser</h1>' +
-      '<p class="lesson-summary">Try anything here. Your code runs on this device, with no installation and no network, and is kept in this browser between visits.</p></div>' +
+      '<p class="lesson-summary">Try anything here. Your code runs on this device, with no installation and no network, and is kept in this browser between visits.</p></div>' + note +
       boxHtml({ id: 'pad', code: saved != null ? saved : PAD_START, reset: PAD_START, stdinBox: true, minRows: 14, label: 'Scratchpad code editor' }) +
       '<div class="prose" style="margin-top:18px"><h2>What runs here</h2><p>This is Brython, which follows Python 3.14 and includes most of the standard library: <code>math</code>, <code>random</code>, <code>collections</code>, <code>itertools</code>, <code>functools</code>, <code>heapq</code>, <code>re</code>, <code>json</code>, <code>dataclasses</code>, <code>datetime</code>, <code>statistics</code>, <code>decimal</code>, <code>csv</code>, <code>unittest</code> and more. This site adds <code>psystats</code>, a small statistics module: the normal, t, chi-square and F distributions (<code>norm_cdf</code>, <code>t_sf</code>, <code>t_ppf</code>, <code>chi2_sf</code>, <code>f_sf</code> and the rest), the binomial distribution, and matrix helpers (<code>matmul</code>, <code>solve</code>, <code>inv</code>, <code>lstsq</code>, <code>eig_sym</code>) for regression and factor analysis. Not available: <code>sqlite3</code>, threads, networking, <code>tkinter</code>, <code>turtle</code> and third-party packages such as NumPy and pandas. A few things differ from standard Python: a <code>for</code> loop over a list does not see items appended during the loop (use a <code>while</code> loop with an index, or <code>collections.deque</code>), <code>cmath</code> is missing (use the built-in complex type with <code>math</code>), the built-in <code>sum</code> of floats can differ in the last digit (<code>math.fsum</code> agrees), and a complex number or a zero-padded <code>0x</code> or <code>0b</code> value formatted with a format specification can print differently (print the real and imaginary parts, or write <code>\'0x\' + format(n, \'04x\')</code>). <code>open()</code> works on in-memory files that disappear when the run ends. Programs are stopped after ' + Math.round(PY.limits.run / 1000) + ' seconds.</p>' +
       '<p>For bigger projects, install Python from <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">python.org</a> and use an editor on your own computer, as the courses explain.</p></div></div>');
     let t;
-    wireBox('pad', { reset: PAD_START, onChange: (v) => { clearTimeout(t); t = setTimeout(() => { try { localStorage.setItem(PAD_KEY, v); } catch (e) { /* storage unavailable */ } }, 400); } });
+    const b = wireBox('pad', { reset: PAD_START, onChange: (v) => { clearTimeout(t); t = setTimeout(() => { try { localStorage.setItem(PAD_KEY, v); } catch (e) { /* storage unavailable */ } }, 400); } });
+    const undo = $('#pad-undo');
+    if (undo && b) undo.addEventListener('click', () => {
+      b.ed.value = before; before = null; b.ed.dispatchEvent(new Event('input'));
+      try { localStorage.setItem(PAD_KEY, b.ed.value); } catch (e) { /* storage unavailable */ }
+      const n = $('#pad-note'); if (n) n.textContent = 'The earlier code is back. Your Lab data are still saved in the Lab.';
+    });
   }, 'python');
 
   App.Code = { boxHtml, wireBox, wireEditor, outputHtml, testsHtml, statusHtml, paintStatus, warm };

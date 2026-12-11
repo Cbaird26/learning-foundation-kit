@@ -443,7 +443,7 @@ needs the owner's yes).
 | Step | State |
 | --- | --- |
 | 1. Curriculum (`schools/psychology/work/curriculum.py`) and course files | done (Dec 8): 70 courses; the 43 reused courses revalidated with this school's validator (0 errors) |
-| 2. Brief, review template, validated example lesson, rebranded app with case vignettes, statistics generators and experiment simulators | in progress: brief (`toolkit/BRIEF.md`, with the EPPP facts checked with ASPPB), review template, writer notes (`work/WRITERS.md`), the validated example lesson (`toolkit/example_psychology_lesson.txt`, also C10 L05), `psystats` in the in-page Python (checked against SciPy), the app rebrand (a psychology example in the Python page) and the generated statistics practice for all twelve C2 lessons (`src/generators.good.js`; every answer rechecked against SciPy) done; the Lab (`src/app_lab.js`) next |
+| 2. Brief, review template, validated example lesson, rebranded app with case vignettes, statistics generators and experiment simulators | done (Dec 10): brief (`toolkit/BRIEF.md`, with the EPPP facts checked with ASPPB), review template, writer notes (`work/WRITERS.md`), the validated example lesson (`toolkit/example_psychology_lesson.txt`, also C10 L05), `psystats` in the in-page Python (checked against SciPy), the app rebrand (a psychology example in the Python page) the generated statistics practice for all twelve C2 lessons (`src/generators.good.js`; every answer rechecked against SciPy) and the Lab (`src/app_lab.js`: simple and choice reaction time, Stroop, visual search, digit span and free recall, with results, charts, Python export and the Python page's undo; an automated participant runs all six, in desktop and phone layouts) done |
 | 3. Write the 27 new courses (Claude writes all; see TEAM.md) | in progress: twenty writers started Dec 8 and the account's 5-hour usage limit stopped fourteen of them partway (their files were kept). Done and validating: C1, C2, C3, G6, G10, G11, G13, P1, P2. Restarted Dec 10 to finish from where they stopped: C10, C15, G1, G2, G4, G5, G7, G8, G9, G15, P3; started: C7, C8; still to start: C9, C16, G12, G14, G17. **If Claude stops, another agent can finish a partial course**: read `toolkit/BRIEF.md`, the course spec `toolkit/courses/<COURSE>.json`, the course note in `work/WRITERS.md` and the existing lessons; write only the missing files (the table below shows how many of the 13 exist); and run `python3 toolkit/validate.py <COURSE>` until it reports 0 errors |
 | 4. Independent review of each course | in progress: internal reviews (Claude, from `toolkit/REVIEW.md`) start as courses are written; G13 first. Codex and Grok second-opinion reviews by pull request follow (TEAM.md) |
 | 5. Integrate and build | not started |
@@ -455,32 +455,32 @@ needs the owner's yes).
 | Course | Title | Files | Validates | Reviewed |
 | --- | --- | --- | --- | --- |
 | C1 | Introduction to psychology | 13/13 | yes | no |
-| C2 | Statistics for the behavioral sciences | 13/13 | yes | no |
+| C2 | Statistics for the behavioral sciences | 13/13 | yes | yes |
 | C3 | Research methods in psychology | 13/13 | yes | no |
-| C7 | Developmental psychology: the lifespan | 0/13 | no | no |
-| C8 | Social psychology | 0/13 | no | no |
-| C9 | Personality psychology | 0/13 | no | no |
-| C10 | Abnormal psychology | 11/13 | no | no |
-| C15 | Psychological testing and measurement | 12/13 | no | no |
-| C16 | History and systems of psychology | 0/13 | no | no |
-| G1 | Advanced statistics I: the general linear model | 10/13 | no | no |
-| G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | 10/13 | no | no |
-| G4 | Psychometrics and test construction | 10/13 | no | no |
-| G5 | Assessment I: cognitive, intellectual and neuropsychological assessment | 11/13 | no | no |
+| C7 | Developmental psychology: the lifespan | 10/13 | no | no |
+| C8 | Social psychology | 12/13 | no | no |
+| C9 | Personality psychology | 9/13 | no | no |
+| C10 | Abnormal psychology | 13/13 | yes | no |
+| C15 | Psychological testing and measurement | 13/13 | yes | no |
+| C16 | History and systems of psychology | 8/13 | no | no |
+| G1 | Advanced statistics I: the general linear model | 13/13 | yes | no |
+| G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | 13/13 | yes | no |
+| G4 | Psychometrics and test construction | 13/13 | yes | no |
+| G5 | Assessment I: cognitive, intellectual and neuropsychological assessment | 13/13 | yes | no |
 | G6 | Assessment II: personality assessment, clinical interviewing and diagnosis | 13/13 | yes | no |
-| G7 | Adult psychopathology | 11/13 | no | no |
-| G8 | Child and adolescent psychopathology | 10/13 | no | no |
-| G9 | Evidence-based interventions I: behavioral and cognitive-behavioral therapies | 12/13 | no | no |
+| G7 | Adult psychopathology | 13/13 | yes | no |
+| G8 | Child and adolescent psychopathology | 13/13 | yes | no |
+| G9 | Evidence-based interventions I: behavioral and cognitive-behavioral therapies | 13/13 | yes | no |
 | G10 | Evidence-based interventions II: psychodynamic, humanistic, family, group and prevention approaches | 13/13 | yes | no |
-| G11 | Biological bases of behavior and psychopharmacology | 13/13 | yes | no |
-| G12 | Social and cultural bases of behavior and multicultural practice | 0/13 | no | no |
+| G11 | Biological bases of behavior and psychopharmacology | 13/13 | no | no |
+| G12 | Social and cultural bases of behavior and multicultural practice | 8/13 | no | no |
 | G13 | Ethics, law and professional practice in psychology | 13/13 | yes | no |
-| G14 | Supervision, consultation and interprofessional practice | 0/13 | no | no |
-| G15 | Integrative case conference: formulation, risk and treatment planning | 11/13 | no | no |
-| G17 | Research apprenticeship: from question to dissertation | 0/13 | no | no |
+| G14 | Supervision, consultation and interprofessional practice | 2/13 | no | no |
+| G15 | Integrative case conference: formulation, risk and treatment planning | 13/13 | yes | no |
+| G17 | Research apprenticeship: from question to dissertation | 3/13 | no | no |
 | P1 | EPPP review I: biological, cognitive-affective and social-cultural bases, and lifespan development | 13/13 | yes | no |
 | P2 | EPPP review II: assessment, diagnosis, intervention, prevention and supervision | 13/13 | yes | no |
-| P3 | EPPP review III: research, statistics, ethics and professional practice, with full practice exams | 12/13 | no | no |
+| P3 | EPPP review III: research, statistics, ethics and professional practice, with full practice exams | 13/13 | yes | no |
 <!-- /psychology-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
