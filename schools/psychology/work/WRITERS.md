@@ -60,3 +60,4 @@ Reused, not rewritten: K1–K11, J1–J9 and H1–H14 from the Neuroscience Lear
 - 2026-12-10: C8 written (110 items, 0 errors).
 - 2026-12-10: C16 (112 items) and C7 (103 items) written (0 errors).
 - 2026-12-10: C9 written (107 items, 0 errors).
+- 2026-12-10: G12 written (115 items, 0 errors).
