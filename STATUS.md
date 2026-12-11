@@ -457,12 +457,12 @@ needs the owner's yes).
 | C1 | Introduction to psychology | 13/13 | yes | no |
 | C2 | Statistics for the behavioral sciences | 13/13 | yes | yes |
 | C3 | Research methods in psychology | 13/13 | yes | no |
-| C7 | Developmental psychology: the lifespan | 12/13 | no | no |
+| C7 | Developmental psychology: the lifespan | 13/13 | yes | no |
 | C8 | Social psychology | 13/13 | yes | no |
-| C9 | Personality psychology | 11/13 | no | no |
+| C9 | Personality psychology | 13/13 | yes | no |
 | C10 | Abnormal psychology | 13/13 | yes | no |
 | C15 | Psychological testing and measurement | 13/13 | yes | no |
-| C16 | History and systems of psychology | 12/13 | no | no |
+| C16 | History and systems of psychology | 13/13 | yes | no |
 | G1 | Advanced statistics I: the general linear model | 13/13 | yes | no |
 | G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | 13/13 | yes | no |
 | G4 | Psychometrics and test construction | 13/13 | yes | no |
@@ -473,11 +473,11 @@ needs the owner's yes).
 | G9 | Evidence-based interventions I: behavioral and cognitive-behavioral therapies | 13/13 | yes | no |
 | G10 | Evidence-based interventions II: psychodynamic, humanistic, family, group and prevention approaches | 13/13 | yes | no |
 | G11 | Biological bases of behavior and psychopharmacology | 13/13 | no | no |
-| G12 | Social and cultural bases of behavior and multicultural practice | 9/13 | no | no |
-| G13 | Ethics, law and professional practice in psychology | 13/13 | yes | no |
-| G14 | Supervision, consultation and interprofessional practice | 4/13 | no | no |
+| G12 | Social and cultural bases of behavior and multicultural practice | 13/13 | yes | no |
+| G13 | Ethics, law and professional practice in psychology | 13/13 | no | no |
+| G14 | Supervision, consultation and interprofessional practice | 8/13 | no | no |
 | G15 | Integrative case conference: formulation, risk and treatment planning | 13/13 | yes | no |
-| G17 | Research apprenticeship: from question to dissertation | 5/13 | no | no |
+| G17 | Research apprenticeship: from question to dissertation | 9/13 | no | no |
 | P1 | EPPP review I: biological, cognitive-affective and social-cultural bases, and lifespan development | 13/13 | yes | yes |
 | P2 | EPPP review II: assessment, diagnosis, intervention, prevention and supervision | 13/13 | yes | no |
 | P3 | EPPP review III: research, statistics, ethics and professional practice, with full practice exams | 13/13 | yes | no |
