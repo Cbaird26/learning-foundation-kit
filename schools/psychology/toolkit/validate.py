@@ -579,7 +579,7 @@ def check_case(item, key, errs, batch):
 BIAS = [
     (r'(?i)\bcommit(?:s|ted|ting)? suicide\b', 'write "died by suicide" or "suicide" (the brief\'s bias-free language), not "committed suicide"'),
     (r'(?i)\bthe mentally ill\b', 'write "people with mental illness" (the brief\'s bias-free language), not "the mentally ill"'),
-    (r'(?i)\b(?:a|the) (?:schizophrenic|psychotic|bipolar|anorexic)\b(?! (?:I\b|II\b|type|disorder|episode|features|symptoms|spectrum|illness|depression|patient|client|person|mood))', 'do not use a diagnosis as a noun for a person (write "a person with schizophrenia")'),
+    (r'(?i)\b(?:a|the) (?:schizophrenic|psychotic|bipolar|anorexic)\b(?! (?:I\b|II\b|cells?\b|neurons?\b|type|disorder|episode|features|symptoms|spectrum|illness|depression|patient|client|person|mood))', 'do not use a diagnosis as a noun for a person (write "a person with schizophrenia")'),
 ]
 
 
