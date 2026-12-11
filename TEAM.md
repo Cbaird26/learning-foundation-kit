@@ -149,7 +149,7 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 | C2 | Statistics for the behavioral sciences | Claude | Codex | ready for review (internal review done) |
 | C3 | Research methods in psychology | Claude | Codex | ready for review (internal review done) |
 | C7 | Developmental psychology: the lifespan | Claude | Codex | written; review queued |
-| C8 | Social psychology | Claude | Codex | written; review queued |
+| C8 | Social psychology | Claude | Codex | in internal review |
 | C9 | Personality psychology | Claude | Codex | written; review queued |
 | C10 | Abnormal psychology | Claude | Grok | in internal review |
 | C15 | Psychological testing and measurement | Claude | Codex | in internal review |
@@ -168,7 +168,7 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 | G13 | Ethics, law and professional practice in psychology | Claude | Grok | ready for review (internal review done) |
 | G14 | Supervision, consultation and interprofessional practice | Claude | Grok | writing |
 | G15 | Integrative case conference: formulation, risk and treatment planning | Claude | Grok | in internal review |
-| G17 | Research apprenticeship: from question to dissertation | Claude | Codex | writing |
+| G17 | Research apprenticeship: from question to dissertation | Claude | Codex | written; review queued |
 | P1 | EPPP review I: biological, cognitive-affective and social-cultural bases, and lifespan development | Claude | Grok | ready for review (internal review done) |
 | P2 | EPPP review II: assessment, diagnosis, intervention, prevention and supervision | Claude | Grok | in internal review |
 | P3 | EPPP review III: research, statistics, ethics and professional practice, with full practice exams | Claude | Grok | in internal review |
