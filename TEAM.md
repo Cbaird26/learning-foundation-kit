@@ -154,7 +154,7 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 | C10 | Abnormal psychology | Claude | Grok | ready for review (internal review done) |
 | C15 | Psychological testing and measurement | Claude | Codex | ready for review (internal review done) |
 | C16 | History and systems of psychology | Claude | Codex | in internal review |
-| G1 | Advanced statistics I: the general linear model | Claude | Codex | in internal review |
+| G1 | Advanced statistics I: the general linear model | Claude | Codex | ready for review (internal review done) |
 | G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | Claude | Codex | ready for review (internal review done) |
 | G4 | Psychometrics and test construction | Claude | Codex | ready for review (internal review done) |
 | G5 | Assessment I: cognitive, intellectual and neuropsychological assessment | Claude | Grok | ready for review (internal review done) |
