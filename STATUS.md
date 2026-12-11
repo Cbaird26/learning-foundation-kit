@@ -462,7 +462,7 @@ needs the owner's yes).
 | C9 | Personality psychology | 13/13 | yes | yes |
 | C10 | Abnormal psychology | 13/13 | yes | yes |
 | C15 | Psychological testing and measurement | 13/13 | yes | yes |
-| C16 | History and systems of psychology | 13/13 | yes | no |
+| C16 | History and systems of psychology | 13/13 | no | no |
 | G1 | Advanced statistics I: the general linear model | 13/13 | yes | yes |
 | G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | 13/13 | yes | yes |
 | G4 | Psychometrics and test construction | 13/13 | yes | yes |
@@ -475,7 +475,7 @@ needs the owner's yes).
 | G11 | Biological bases of behavior and psychopharmacology | 13/13 | yes | yes |
 | G12 | Social and cultural bases of behavior and multicultural practice | 13/13 | yes | yes |
 | G13 | Ethics, law and professional practice in psychology | 13/13 | yes | yes |
-| G14 | Supervision, consultation and interprofessional practice | 13/13 | no | no |
+| G14 | Supervision, consultation and interprofessional practice | 13/13 | yes | yes |
 | G15 | Integrative case conference: formulation, risk and treatment planning | 13/13 | yes | yes |
 | G17 | Research apprenticeship: from question to dissertation | 13/13 | yes | no |
 | P1 | EPPP review I: biological, cognitive-affective and social-cultural bases, and lifespan development | 13/13 | yes | yes |

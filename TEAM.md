@@ -166,7 +166,7 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 | G11 | Biological bases of behavior and psychopharmacology | Claude | Grok | ready for review (internal review done) |
 | G12 | Social and cultural bases of behavior and multicultural practice | Claude | Grok | ready for review (internal review done) |
 | G13 | Ethics, law and professional practice in psychology | Claude | Grok | ready for review (internal review done) |
-| G14 | Supervision, consultation and interprofessional practice | Claude | Grok | in internal review |
+| G14 | Supervision, consultation and interprofessional practice | Claude | Grok | ready for review (internal review done) |
 | G15 | Integrative case conference: formulation, risk and treatment planning | Claude | Grok | ready for review (internal review done) |
 | G17 | Research apprenticeship: from question to dissertation | Claude | Codex | in internal review |
 | P1 | EPPP review I: biological, cognitive-affective and social-cultural bases, and lifespan development | Claude | Grok | ready for review (internal review done) |
