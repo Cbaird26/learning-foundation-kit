@@ -463,9 +463,9 @@ needs the owner's yes).
 | C10 | Abnormal psychology | 13/13 | yes | yes |
 | C15 | Psychological testing and measurement | 13/13 | yes | yes |
 | C16 | History and systems of psychology | 13/13 | yes | no |
-| G1 | Advanced statistics I: the general linear model | 13/13 | no | no |
+| G1 | Advanced statistics I: the general linear model | 13/13 | yes | no |
 | G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | 13/13 | yes | yes |
-| G4 | Psychometrics and test construction | 13/13 | no | no |
+| G4 | Psychometrics and test construction | 13/13 | yes | yes |
 | G5 | Assessment I: cognitive, intellectual and neuropsychological assessment | 13/13 | yes | yes |
 | G6 | Assessment II: personality assessment, clinical interviewing and diagnosis | 13/13 | yes | yes |
 | G7 | Adult psychopathology | 13/13 | yes | yes |
