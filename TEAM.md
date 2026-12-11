@@ -153,7 +153,7 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 | C9 | Personality psychology | Claude | Codex | ready for review (internal review done) |
 | C10 | Abnormal psychology | Claude | Grok | ready for review (internal review done) |
 | C15 | Psychological testing and measurement | Claude | Codex | ready for review (internal review done) |
-| C16 | History and systems of psychology | Claude | Codex | in internal review |
+| C16 | History and systems of psychology | Claude | Codex | ready for review (internal review done) |
 | G1 | Advanced statistics I: the general linear model | Claude | Codex | ready for review (internal review done) |
 | G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | Claude | Codex | ready for review (internal review done) |
 | G4 | Psychometrics and test construction | Claude | Codex | ready for review (internal review done) |
@@ -168,7 +168,7 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 | G13 | Ethics, law and professional practice in psychology | Claude | Grok | ready for review (internal review done) |
 | G14 | Supervision, consultation and interprofessional practice | Claude | Grok | ready for review (internal review done) |
 | G15 | Integrative case conference: formulation, risk and treatment planning | Claude | Grok | ready for review (internal review done) |
-| G17 | Research apprenticeship: from question to dissertation | Claude | Codex | in internal review |
+| G17 | Research apprenticeship: from question to dissertation | Claude | Codex | ready for review (internal review done) |
 | P1 | EPPP review I: biological, cognitive-affective and social-cultural bases, and lifespan development | Claude | Grok | ready for review (internal review done) |
 | P2 | EPPP review II: assessment, diagnosis, intervention, prevention and supervision | Claude | Grok | ready for review (internal review done) |
 | P3 | EPPP review III: research, statistics, ethics and professional practice, with full practice exams | Claude | Grok | ready for review (internal review done) |
