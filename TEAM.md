@@ -148,8 +148,8 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 | C1 | Introduction to psychology | Claude | Codex | ready for review (internal review done) |
 | C2 | Statistics for the behavioral sciences | Claude | Codex | ready for review (internal review done) |
 | C3 | Research methods in psychology | Claude | Codex | ready for review (internal review done) |
-| C7 | Developmental psychology: the lifespan | Claude | Codex | in internal review |
-| C8 | Social psychology | Claude | Codex | in internal review |
+| C7 | Developmental psychology: the lifespan | Claude | Codex | ready for review (internal review done) |
+| C8 | Social psychology | Claude | Codex | ready for review (internal review done) |
 | C9 | Personality psychology | Claude | Codex | ready for review (internal review done) |
 | C10 | Abnormal psychology | Claude | Grok | ready for review (internal review done) |
 | C15 | Psychological testing and measurement | Claude | Codex | ready for review (internal review done) |
@@ -160,11 +160,11 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 | G5 | Assessment I: cognitive, intellectual and neuropsychological assessment | Claude | Grok | ready for review (internal review done) |
 | G6 | Assessment II: personality assessment, clinical interviewing and diagnosis | Claude | Grok | ready for review (internal review done) |
 | G7 | Adult psychopathology | Claude | Grok | ready for review (internal review done) |
-| G8 | Child and adolescent psychopathology | Claude | Grok | in internal review |
+| G8 | Child and adolescent psychopathology | Claude | Grok | ready for review (internal review done) |
 | G9 | Evidence-based interventions I: behavioral and cognitive-behavioral therapies | Claude | Grok | ready for review (internal review done) |
 | G10 | Evidence-based interventions II: psychodynamic, humanistic, family, group and prevention approaches | Claude | Grok | ready for review (internal review done) |
 | G11 | Biological bases of behavior and psychopharmacology | Claude | Grok | ready for review (internal review done) |
-| G12 | Social and cultural bases of behavior and multicultural practice | Claude | Grok | in internal review |
+| G12 | Social and cultural bases of behavior and multicultural practice | Claude | Grok | ready for review (internal review done) |
 | G13 | Ethics, law and professional practice in psychology | Claude | Grok | ready for review (internal review done) |
 | G14 | Supervision, consultation and interprofessional practice | Claude | Grok | in internal review |
 | G15 | Integrative case conference: formulation, risk and treatment planning | Claude | Grok | ready for review (internal review done) |
