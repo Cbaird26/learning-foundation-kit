@@ -149,7 +149,7 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 | C2 | Statistics for the behavioral sciences | Claude | Codex | ready for review (internal review done) |
 | C3 | Research methods in psychology | Claude | Codex | in internal review |
 | C7 | Developmental psychology: the lifespan | Claude | Codex | writing |
-| C8 | Social psychology | Claude | Codex | writing |
+| C8 | Social psychology | Claude | Codex | written; review queued |
 | C9 | Personality psychology | Claude | Codex | writing |
 | C10 | Abnormal psychology | Claude | Grok | written; review queued |
 | C15 | Psychological testing and measurement | Claude | Codex | in internal review |
@@ -157,19 +157,19 @@ The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex an
 | G1 | Advanced statistics I: the general linear model | Claude | Codex | written; review queued |
 | G2 | Advanced statistics II: multilevel, latent-variable and meta-analytic methods | Claude | Codex | written; review queued |
 | G4 | Psychometrics and test construction | Claude | Codex | written; review queued |
-| G5 | Assessment I: cognitive, intellectual and neuropsychological assessment | Claude | Grok | written; review queued |
+| G5 | Assessment I: cognitive, intellectual and neuropsychological assessment | Claude | Grok | in internal review |
 | G6 | Assessment II: personality assessment, clinical interviewing and diagnosis | Claude | Grok | in internal review |
 | G7 | Adult psychopathology | Claude | Grok | written; review queued |
 | G8 | Child and adolescent psychopathology | Claude | Grok | written; review queued |
-| G9 | Evidence-based interventions I: behavioral and cognitive-behavioral therapies | Claude | Grok | written; review queued |
+| G9 | Evidence-based interventions I: behavioral and cognitive-behavioral therapies | Claude | Grok | in internal review |
 | G10 | Evidence-based interventions II: psychodynamic, humanistic, family, group and prevention approaches | Claude | Grok | in internal review |
 | G11 | Biological bases of behavior and psychopharmacology | Claude | Grok | in internal review |
 | G12 | Social and cultural bases of behavior and multicultural practice | Claude | Grok | writing |
 | G13 | Ethics, law and professional practice in psychology | Claude | Grok | in internal review |
 | G14 | Supervision, consultation and interprofessional practice | Claude | Grok | writing |
-| G15 | Integrative case conference: formulation, risk and treatment planning | Claude | Grok | written; review queued |
+| G15 | Integrative case conference: formulation, risk and treatment planning | Claude | Grok | in internal review |
 | G17 | Research apprenticeship: from question to dissertation | Claude | Codex | writing |
-| P1 | EPPP review I: biological, cognitive-affective and social-cultural bases, and lifespan development | Claude | Grok | in internal review |
+| P1 | EPPP review I: biological, cognitive-affective and social-cultural bases, and lifespan development | Claude | Grok | ready for review (internal review done) |
 | P2 | EPPP review II: assessment, diagnosis, intervention, prevention and supervision | Claude | Grok | in internal review |
 | P3 | EPPP review III: research, statistics, ethics and professional practice, with full practice exams | Claude | Grok | in internal review |
 

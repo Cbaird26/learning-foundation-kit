@@ -57,3 +57,4 @@ Reused, not rewritten: K1–K11, J1–J9 and H1–H14 from the Neuroscience Lear
 - 2026-12-10: P3, C15 and G9 finished (0 errors).
 - 2026-12-10: G15, G5, C10, G7, G2, G4 and G8 finished (0 errors; G4 has 9 long-line warnings in code).
 - 2026-12-10: G1 finished (0 errors); its finisher also corrected an intercept-only deviance in L10 (22.18, not 21.93).
+- 2026-12-10: C8 written (110 items, 0 errors).
