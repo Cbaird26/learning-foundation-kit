@@ -494,15 +494,49 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 
 | Step | State |
 | --- | --- |
-| 0. Current CPH exam and MPH competency facts from primary sources | in progress (Dec 15) |
-| 1. Curriculum and course files | not started |
-| 2. Brief, review template, validated example lesson, rebranded app with outbreak simulator, case studies and dashboards | not started |
-| 3. Write the new courses (Claude writes all) | not started |
+| 0. Current CPH exam and MPH competency facts from primary sources | done (Dec 15): NBPHE (handbook, FAQ and the current content outline, whose tenth domain is now named Health Outcomes and Population Perspectives), CEPH (2024 criteria; a revision is under way), WHO (IHR amendments in force Sept 19, 2025; Pandemic Agreement adopted May 2025, its PABS annex still in negotiation), CDC (U.S. withdrawal from WHO completed Jan 22, 2026) and PAHO (U.S. measles elimination status lost, Nov 2026); recorded in `toolkit/BRIEF.md` |
+| 1. Curriculum and course files | done (Dec 15): `work/curriculum.py`, 77 courses: K-12 from Psychology (34), C2-C7 and C14-C17 from Medicine, Nursing, AI and Mathematics, M11 (Health economics, from Economics), M12 (Causal inference and experimentation, from AI), E3 and E6 (Psychology G1 and G2); 29 new; all 48 reused courses revalidated (0 errors) after removing Nursing's NCLEX tags and turning one Nursing bowtie item (C6 L12) into a matrix item |
+| 2. Brief, review template, validated example lesson, rebranded app with outbreak simulator, case studies and dashboards | in progress (Dec 15): brief, review template, writer notes (`work/WRITERS.md`) and the validated example lesson (`toolkit/example_publichealth_lesson.txt`, also M4 L07) done; `phstats` (Poisson and binomial intervals, GLMs by IRLS, Kaplan-Meier, Cox, Runge-Kutta) added to the in-page Python and checked against SciPy in CPython and in the browser; the app (rebrand, outbreak simulator, dashboards, M1 generators) next |
+| 3. Write the new courses (Claude writes all) | starting (Dec 15) |
 | 4. Independent review of each course | not started |
 | 5. Integrate and build | not started |
 | 6. Test the page | not started |
 | 7. Publish (owner's yes first) | not started |
 | 8. Add to the hub | not started |
+
+<!-- publichealth-course-table -->
+| Course | Title | Files | Validates | Reviewed |
+| --- | --- | --- | --- | --- |
+| C1 | Introduction to public health | 0/13 | no | no |
+| C8 | Introduction to epidemiology | 0/13 | no | no |
+| C9 | Health, behavior and society | 0/13 | no | no |
+| C10 | Environmental and occupational health | 0/13 | no | no |
+| C11 | Global health | 0/13 | no | no |
+| C12 | Health systems and health policy | 0/13 | no | no |
+| C13 | Research methods in public health | 0/13 | no | no |
+| M1 | Biostatistics for public health | 0/13 | no | no |
+| M2 | Epidemiologic methods | 0/13 | no | no |
+| M3 | Public health surveillance, data and informatics | 0/13 | no | no |
+| M4 | Infectious disease epidemiology and outbreak investigation | 1/13 | no | no |
+| M5 | Chronic disease, injury and mental health: epidemiology and prevention | 0/13 | no | no |
+| M6 | Population health and health equity | 0/13 | no | no |
+| M7 | Program planning and evaluation | 0/13 | no | no |
+| M8 | Leadership, management and budgeting in public health | 0/13 | no | no |
+| M9 | Health policy, law and ethics | 0/13 | no | no |
+| M10 | Communication and community engagement | 0/13 | no | no |
+| M13 | Applied practice and integrative learning experience | 0/13 | no | no |
+| E1 | Advanced epidemiologic methods: design, bias and bias analysis | 0/13 | no | no |
+| E2 | Causal inference in epidemiology | 0/13 | no | no |
+| E4 | Generalized linear models for health data | 0/13 | no | no |
+| E5 | Survival analysis | 0/13 | no | no |
+| E7 | Infectious disease dynamics and modeling | 0/13 | no | no |
+| E8 | Clinical epidemiology: trials, screening and diagnostic research | 0/13 | no | no |
+| E9 | Social and life-course epidemiology | 0/13 | no | no |
+| E10 | Research apprenticeship and qualifying exams in epidemiology | 0/13 | no | no |
+| P1 | CPH review I: data and analytics, disease and injury prevention, and program planning and evaluation | 0/13 | no | no |
+| P2 | CPH review II: population health, community engagement, communication, policy, and law and ethics | 0/13 | no | no |
+| P3 | CPH review III: leadership and management, with full practice exams | 0/13 | no | no |
+<!-- /publichealth-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
 
@@ -699,3 +733,4 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 - 2026-12-11: Psychology tests done: full route test (4,228 visits) found two reused phone-width formulas (H2 L11, C6 L12), now display math and retested; every new course's final, midterm and challenge and every reused course's final pass at 100% with the key. Ready to publish at `psychology/` once the owner says yes.
 - 2026-12-15: Psychology published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/psychology/ (hub folder `psychology/`; the Pages deployment succeeded) and listed on the hub (fourteen schools). Also with the owner's yes ("Yes, fix Accounting too"): the live Accounting page's Python scratchpad now opens with an accounting example (a loan amortization schedule) instead of the circuit example left over from the ECE school; `schools/accounting/src/app_code.js` updated to match. Next: Public health and epidemiology.
 - 2026-12-15: Public health and epidemiology started (owner's choices: "MPH plus epidemiology PhD prep"; "Outbreak simulator", "Biostatistics in Python", "Outbreak and policy case studies" and "Data dashboards to explore"; "Claude writes all"). First step: current CPH exam and MPH competency facts.
+- 2026-12-15: Public health: curriculum done (77 courses: 48 reused and revalidated, 29 new); brief with current CPH, CEPH and global health facts, review template, writer notes and the validated example lesson (M4 L07) written; phstats added to the in-page Python. Next: writers, and the app with the outbreak simulator and dashboards.

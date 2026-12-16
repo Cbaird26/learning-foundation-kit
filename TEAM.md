@@ -139,6 +139,42 @@ The owner chose on Dec 5 that Claude writes all 30 new courses and that Codex an
 
 Course notes for every writer are in `schools/nursing/work/WRITERS.md` (for example: invented drug names for weight-based and safe-range problems, typical values for real drugs labeled as teaching values, reference values only from the brief's table, all home skills practice noninvasive, and NCLEX facts only as the brief lists them). The example lesson `schools/nursing/toolkit/example_nursing_lesson.txt` is a format sample (it is also N8 L03): never copy its client, findings or items.
 
+## Public health school: course assignments
+
+The owner chose on Dec 15 that Claude writes all 29 new courses and that Codex and Grok give second-opinion reviews by pull request (always a different model from the writer, as AGENTS.md requires): Codex takes the courses heavy in code and calculation, Grok the courses heavy in facts, law and policy. Claude reviews each course internally first; a course is "ready for review" once that is done. The 48 reused courses (K-12 from Psychology, and courses from Medicine, Nursing, AI, Mathematics, Economics and Psychology) were reviewed in their own schools.
+
+| Course | Title | Writer | Reviewer | State |
+|--------|-------|--------|----------|-------|
+| C1 | Introduction to public health | Claude | Grok | not started |
+| C8 | Introduction to epidemiology | Claude | Codex | not started |
+| C9 | Health, behavior and society | Claude | Grok | not started |
+| C10 | Environmental and occupational health | Claude | Grok | not started |
+| C11 | Global health | Claude | Grok | not started |
+| C12 | Health systems and health policy | Claude | Grok | not started |
+| C13 | Research methods in public health | Claude | Codex | not started |
+| M1 | Biostatistics for public health | Claude | Codex | not started |
+| M2 | Epidemiologic methods | Claude | Codex | not started |
+| M3 | Public health surveillance, data and informatics | Claude | Codex | not started |
+| M4 | Infectious disease epidemiology and outbreak investigation | Claude | Codex | not started |
+| M5 | Chronic disease, injury and mental health: epidemiology and prevention | Claude | Grok | not started |
+| M6 | Population health and health equity | Claude | Grok | not started |
+| M7 | Program planning and evaluation | Claude | Grok | not started |
+| M8 | Leadership, management and budgeting in public health | Claude | Grok | not started |
+| M9 | Health policy, law and ethics | Claude | Grok | not started |
+| M10 | Communication and community engagement | Claude | Grok | not started |
+| M13 | Applied practice and integrative learning experience | Claude | Grok | not started |
+| E1 | Advanced epidemiologic methods: design, bias and bias analysis | Claude | Codex | not started |
+| E2 | Causal inference in epidemiology | Claude | Codex | not started |
+| E4 | Generalized linear models for health data | Claude | Codex | not started |
+| E5 | Survival analysis | Claude | Codex | not started |
+| E7 | Infectious disease dynamics and modeling | Claude | Codex | not started |
+| E8 | Clinical epidemiology: trials, screening and diagnostic research | Claude | Codex | not started |
+| E9 | Social and life-course epidemiology | Claude | Grok | not started |
+| E10 | Research apprenticeship and qualifying exams in epidemiology | Claude | Codex | not started |
+| P1 | CPH review I: data and analytics, disease and injury prevention, and program planning and evaluation | Claude | Codex | not started |
+| P2 | CPH review II: population health, community engagement, communication, policy, and law and ethics | Claude | Grok | not started |
+| P3 | CPH review III: leadership and management, with full practice exams | Claude | Grok | not started |
+
 ## Psychology school: course assignments
 
 The owner chose on Dec 8 that Claude writes all 27 new courses and that Codex and Grok give second-opinion reviews by pull request (always a different model from the writer, as AGENTS.md requires). Claude reviews each course internally first; a course is "ready for review" once that is done. Each writer works from `schools/psychology/toolkit/BRIEF.md` and the course spec in `schools/psychology/toolkit/courses/<COURSE>.json`; reviewers follow `schools/psychology/toolkit/REVIEW.md` and the table in AGENTS.md. Codex takes the courses heavy in computation, code and research design (introductory psychology, statistics, research methods, development, social and personality psychology, testing and measurement, history and systems, the advanced statistics and psychometrics courses and the research apprenticeship); Grok takes the clinical, ethical and legal courses and the EPPP reviews, which are full of facts that change.
