@@ -1,13 +1,14 @@
 # Status
 
-Last updated: 2026-12-05
+Last updated: 2026-12-15
 
 ## Live
 
-Thirteen schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
-The newest is the Accounting Learning Foundation, live at https://cbaird26.github.io/learning-foundation/accounting/ (a
-folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer engineering and
-Nursing) and listed on the hub. The hub's no-script intro and school list name all thirteen schools.
+Fourteen schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
+The newest is the Psychology Learning Foundation, live at https://cbaird26.github.io/learning-foundation/psychology/ (a
+folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer engineering,
+Nursing and Accounting) and listed on the hub. The hub's no-script intro and school list name all fourteen schools.
+Next school: Public health and epidemiology (queue item 9).
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -423,7 +424,7 @@ toolkit point at `/home/claude/accounting`; run `python3 tools/relocate.py` if y
 | P6 | CPA Exam review: Tax Compliance and Planning (TCP) | 13/13 | yes | yes |
 <!-- /accounting-course-table -->
 
-## In progress: Psychology Learning Foundation (`schools/psychology`)
+## Done: Psychology Learning Foundation (`schools/psychology`)
 
 Psychology from kindergarten through a college degree in psychology and the doctoral foundations of health service
 psychology to the EPPP, the licensing examination for psychologists, with research methods and statistics strong enough
@@ -448,8 +449,8 @@ needs the owner's yes).
 | 4. Independent review of each course | internal reviews done (Dec 11) for all 27: a separate reviewer per course (Claude, from `toolkit/REVIEW.md`) fixed what it was sure of, then the lead checked every item on its unsure list and fixed the real problems (counts in `work/review_log.txt`). Codex and Grok second-opinion reviews by pull request follow (TEAM.md) |
 | 5. Integrate and build | done (Dec 11): `python3 scripts/build_site.py` gives `site/psychology-learning-foundation.html` (19.2 MB, 70 courses, 199 runnable code blocks); every course validates with 0 errors (the validator's person-first check had flagged "the bipolar cell", a retinal neuron, in C11 L05, which dropped that lesson from the build; the check now allows it) |
 | 6. Test the page | done (Dec 11): the route test of every course (4,228 visits at desktop and phone width) found two reused pages with formulas too wide for a phone (H2 L11, the section formula; C6 L12 practice, the standard error of d), now display math (H2 and C6 retested: 148 visits, 0 problems; the same formulas may still be wide on the live Neuroscience page); every new course's final, midterm and challenge and every reused course's final graded 100% with the key; UI flow (a C1 quiz with a wrong answer, the error log, saved progress, C2 generated problems), the Lab (all six experiments, the Python export in CPython and in the page, phone layout), checker unit tests and generator tests (3000 seeds each, cross-checked with SciPy) all pass |
-| 7. Publish (owner's yes first) | waiting for the owner's yes; a draft hub copy with the `psychology/` folder (`index.html`, `publish/README.md`, `publish/THIRD-PARTY-NOTICES.md`) and the hub entry was tested at desktop and phone width and in dark mode |
-| 8. Add to the hub | not started |
+| 7. Publish (owner's yes first) | done (Dec 15, owner's yes: "Yes, publish and add to hub"): https://cbaird26.github.io/learning-foundation/psychology/ (hub folder `psychology/` with `index.html`, `README.md` and `THIRD-PARTY-NOTICES.md`); the Pages deployment succeeded |
+| 8. Add to the hub | done (Dec 15): hub entry after Nursing (burnt orange `--c-psychology` #b4520e, dark #f2a463, a ψ glyph, key `psychlf`), README row ("Kindergarten to the EPPP", 70 courses) and no-script fallback and intro (fourteen schools). Codex and Grok second-opinion reviews by pull request can follow (TEAM.md) |
 
 <!-- psychology-course-table -->
 | Course | Title | Files | Validates | Reviewed |
@@ -492,7 +493,7 @@ needs the owner's yes).
 5. Electrical and computer engineering (to the FE and PE exams) (done, live)
 6. Nursing (to the NCLEX-RN) (done, live)
 7. Accounting (to the CPA exam) (done, live)
-8. Psychology (to the EPPP, with research methods for a PhD) (in progress)
+8. Psychology (to the EPPP, with research methods for a PhD) (done, live)
 9. Public health and epidemiology (to the MPH and the CPH exam)
 10. Actuarial science (to the first SOA exams, P and FM)
 11. Architecture (to the ARE)
@@ -676,3 +677,4 @@ needs the owner's yes).
 - 2026-12-08: Psychology: brief, review template, writer notes and the validated example lesson (C10 L05, anxiety disorders) done; `psystats` added to the in-page Python (checked against SciPy, in CPython and the browser); twenty writers started (G1, G2, G4, C2, C3, C10, G5–G10, G15, P1–P3, C1, C15, G11, G13); C7, C8, C9, C16, G12, G14 and G17 wait for free slots
 - 2026-12-11: Psychology: all 27 new courses written and internally reviewed (lead fixes logged); validator person-first check fixed for C11's retinal bipolar cells; site built (70 courses); UI, Lab, exam, checker and generator tests pass; route test of every course running; draft hub entry tested. Next: the owner's yes to publish at `psychology/`.
 - 2026-12-11: Psychology tests done: full route test (4,228 visits) found two reused phone-width formulas (H2 L11, C6 L12), now display math and retested; every new course's final, midterm and challenge and every reused course's final pass at 100% with the key. Ready to publish at `psychology/` once the owner says yes.
+- 2026-12-15: Psychology published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/psychology/ (hub folder `psychology/`; the Pages deployment succeeded) and listed on the hub (fourteen schools). Also with the owner's yes ("Yes, fix Accounting too"): the live Accounting page's Python scratchpad now opens with an accounting example (a loan amortization schedule) instead of the circuit example left over from the ECE school; `schools/accounting/src/app_code.js` updated to match. Next: Public health and epidemiology.
