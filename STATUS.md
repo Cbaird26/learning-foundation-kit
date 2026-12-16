@@ -8,7 +8,7 @@ Fourteen schools and the hub are live (see the table in HANDOFF.md). Their sourc
 The newest is the Psychology Learning Foundation, live at https://cbaird26.github.io/learning-foundation/psychology/ (a
 folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer engineering,
 Nursing and Accounting) and listed on the hub. The hub's no-script intro and school list name all fourteen schools.
-Next school: Public health and epidemiology (queue item 9).
+In progress: Public health and epidemiology (queue item 9; see its section below).
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -484,6 +484,26 @@ needs the owner's yes).
 | P3 | EPPP review III: research, statistics, ethics and professional practice, with full practice exams | 13/13 | yes | yes |
 <!-- /psychology-course-table -->
 
+## In progress: Public health and epidemiology Learning Foundation (`schools/publichealth`)
+
+Public health from kindergarten through an undergraduate degree and the MPH core to the CPH exam (the Certified in
+Public Health examination), with an epidemiology track strong enough for PhD study: advanced epidemiologic methods,
+causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH plus epidemiology PhD prep"; features
+"Outbreak simulator", "Biostatistics in Python", "Outbreak and policy case studies" and "Data dashboards to explore";
+"Claude writes all", with Codex and Grok giving second-opinion reviews by pull request).
+
+| Step | State |
+| --- | --- |
+| 0. Current CPH exam and MPH competency facts from primary sources | in progress (Dec 15) |
+| 1. Curriculum and course files | not started |
+| 2. Brief, review template, validated example lesson, rebranded app with outbreak simulator, case studies and dashboards | not started |
+| 3. Write the new courses (Claude writes all) | not started |
+| 4. Independent review of each course | not started |
+| 5. Integrate and build | not started |
+| 6. Test the page | not started |
+| 7. Publish (owner's yes first) | not started |
+| 8. Add to the hub | not started |
+
 ## Queue of future schools (one at a time, in this order)
 
 1. AI and machine learning (done, live)
@@ -494,7 +514,7 @@ needs the owner's yes).
 6. Nursing (to the NCLEX-RN) (done, live)
 7. Accounting (to the CPA exam) (done, live)
 8. Psychology (to the EPPP, with research methods for a PhD) (done, live)
-9. Public health and epidemiology (to the MPH and the CPH exam)
+9. Public health and epidemiology (to the MPH and the CPH exam, with epidemiology PhD prep) (in progress)
 10. Actuarial science (to the first SOA exams, P and FM)
 11. Architecture (to the ARE)
 12. Pharmacy, physician assistant, dentistry or veterinary medicine (each reuses much of Medicine)
@@ -678,3 +698,4 @@ needs the owner's yes).
 - 2026-12-11: Psychology: all 27 new courses written and internally reviewed (lead fixes logged); validator person-first check fixed for C11's retinal bipolar cells; site built (70 courses); UI, Lab, exam, checker and generator tests pass; route test of every course running; draft hub entry tested. Next: the owner's yes to publish at `psychology/`.
 - 2026-12-11: Psychology tests done: full route test (4,228 visits) found two reused phone-width formulas (H2 L11, C6 L12), now display math and retested; every new course's final, midterm and challenge and every reused course's final pass at 100% with the key. Ready to publish at `psychology/` once the owner says yes.
 - 2026-12-15: Psychology published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/psychology/ (hub folder `psychology/`; the Pages deployment succeeded) and listed on the hub (fourteen schools). Also with the owner's yes ("Yes, fix Accounting too"): the live Accounting page's Python scratchpad now opens with an accounting example (a loan amortization schedule) instead of the circuit example left over from the ECE school; `schools/accounting/src/app_code.js` updated to match. Next: Public health and epidemiology.
+- 2026-12-15: Public health and epidemiology started (owner's choices: "MPH plus epidemiology PhD prep"; "Outbreak simulator", "Biostatistics in Python", "Outbreak and policy case studies" and "Data dashboards to explore"; "Claude writes all"). First step: current CPH exam and MPH competency facts.
