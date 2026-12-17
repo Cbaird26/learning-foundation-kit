@@ -145,35 +145,35 @@ The owner chose on Dec 15 that Claude writes all 29 new courses and that Codex a
 
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
-| C1 | Introduction to public health | Claude | Grok | writing (Claude) |
-| C8 | Introduction to epidemiology | Claude | Codex | written; lead review next |
-| C9 | Health, behavior and society | Claude | Grok | writing (Claude) |
-| C10 | Environmental and occupational health | Claude | Grok | writing (Claude) |
-| C11 | Global health | Claude | Grok | writing (Claude) |
-| C12 | Health systems and health policy | Claude | Grok | writing (Claude) |
-| C13 | Research methods in public health | Claude | Codex | writing (Claude) |
+| C1 | Introduction to public health | Claude | Grok | internal review (Claude) |
+| C8 | Introduction to epidemiology | Claude | Codex | internal review (Claude) |
+| C9 | Health, behavior and society | Claude | Grok | written; lead review next |
+| C10 | Environmental and occupational health | Claude | Grok | written; lead review next |
+| C11 | Global health | Claude | Grok | written; lead review next |
+| C12 | Health systems and health policy | Claude | Grok | written; lead review next |
+| C13 | Research methods in public health | Claude | Codex | written; lead review next |
 | M1 | Biostatistics for public health | Claude | Codex | written; lead review next |
 | M2 | Epidemiologic methods | Claude | Codex | written; lead review next |
 | M3 | Public health surveillance, data and informatics | Claude | Codex | written; lead review next |
 | M4 | Infectious disease epidemiology and outbreak investigation | Claude | Codex | written; lead review next |
-| M5 | Chronic disease, injury and mental health: epidemiology and prevention | Claude | Grok | writing (Claude) |
+| M5 | Chronic disease, injury and mental health: epidemiology and prevention | Claude | Grok | written; lead review next |
 | M6 | Population health and health equity | Claude | Grok | writing (Claude) |
 | M7 | Program planning and evaluation | Claude | Grok | writing (Claude) |
-| M8 | Leadership, management and budgeting in public health | Claude | Grok | writing (Claude) |
+| M8 | Leadership, management and budgeting in public health | Claude | Grok | written; lead review next |
 | M9 | Health policy, law and ethics | Claude | Grok | written; lead review next |
 | M10 | Communication and community engagement | Claude | Grok | writing (Claude) |
-| M13 | Applied practice and integrative learning experience | Claude | Grok | not started |
+| M13 | Applied practice and integrative learning experience | Claude | Grok | writing (Claude) |
 | E1 | Advanced epidemiologic methods: design, bias and bias analysis | Claude | Codex | written; lead review next |
 | E2 | Causal inference in epidemiology | Claude | Codex | written; lead review next |
 | E4 | Generalized linear models for health data | Claude | Codex | written; lead review next |
 | E5 | Survival analysis | Claude | Codex | written; lead review next |
 | E7 | Infectious disease dynamics and modeling | Claude | Codex | written; lead review next |
-| E8 | Clinical epidemiology: trials, screening and diagnostic research | Claude | Codex | not started |
-| E9 | Social and life-course epidemiology | Claude | Grok | not started |
-| E10 | Research apprenticeship and qualifying exams in epidemiology | Claude | Codex | not started |
-| P1 | CPH review I: data and analytics, disease and injury prevention, and program planning and evaluation | Claude | Codex | written; lead review next |
-| P2 | CPH review II: population health, community engagement, communication, policy, and law and ethics | Claude | Grok | not started |
-| P3 | CPH review III: leadership and management, with full practice exams | Claude | Grok | not started |
+| E8 | Clinical epidemiology: trials, screening and diagnostic research | Claude | Codex | writing (Claude) |
+| E9 | Social and life-course epidemiology | Claude | Grok | writing (Claude) |
+| E10 | Research apprenticeship and qualifying exams in epidemiology | Claude | Codex | writing (Claude) |
+| P1 | CPH review I: data and analytics, disease and injury prevention, and program planning and evaluation | Claude | Codex | ready for review (internal review done) |
+| P2 | CPH review II: population health, community engagement, communication, policy, and law and ethics | Claude | Grok | writing (Claude) |
+| P3 | CPH review III: leadership and management, with full practice exams | Claude | Grok | writing (Claude) |
 
 ## Psychology school: course assignments
 
