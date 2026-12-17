@@ -1,0 +1,208 @@
+@lesson
+title: Simulating data and rehearsing the analysis
+summary: Write a data-generating mechanism for your design, simulate data with a known effect, run your planned analysis on it, and summarize bias, precision and coverage over repeated simulations.
+objective: Turn a causal diagram into a data-generating mechanism with stated parameters and a known true effect.
+objective: Run the planned analysis on simulated data and judge whether it recovers the truth.
+objective: Summarize a simulation study with bias, empirical standard error, coverage and power, and compute Monte Carlo error.
+objective: Write a small seeded simulation in Python whose properties can be tested.
+reading: The STROBE checklist: the Methods items on bias, study size and statistical methods; look up how STROBE asks authors to describe efforts to address potential sources of bias.
+
+@article
+Before a trial enrolls its first participant, its statisticians have usually run the analysis on invented data. Epidemiologists should do the same. When you simulate data for your design, you know the true effect, so you can see whether your planned analysis recovers it, whether your code runs, whether the confidence intervals mean what they claim, and what happens when an assumption fails. You can do all of this before you see a single outcome in the real data, which is why simulation is the rehearsal of the statistical analysis plan.
+
+### From diagram to data-generating mechanism
+
+A **data-generating mechanism** (DGM) turns your causal diagram into equations from which you can draw people. For each variable, in time order, write how it is generated from its parents plus randomness. For a baseline confounder $L$, exposure $A$ and outcome $Y$:
+
+- $L \sim \text{Bernoulli}(0.3)$
+- $A \sim \text{Bernoulli}(\text{expit}(-0.5 + 1.0 L))$
+- $Y \sim \text{Bernoulli}(\text{expit}(-1.5 - 0.5 A + 1.2 L))$
+
+where $\text{expit}(x) = 1/(1 + e^{-x})$. The coefficients are your assumptions. The **true effect** is defined by the causal contrast, not by the coefficient: here it is the marginal risk under $A = 1$ for everyone minus the marginal risk under $A = 0$, computed by averaging $\Pr(Y = 1 \mid A = a, L)$ over the distribution of $L$. Choose parameters from the literature, pilot data or subject-matter knowledge, make the confounding as strong as you think it could be, and say where you guessed. Do not tune parameters until your method looks good.
+
+### Running the rehearsal
+
+1. Set a seed so that anyone can reproduce your run; use a separate random number generator object per simulation rather than a global one.
+2. Generate a dataset of the planned size.
+3. Run the analysis exactly as the plan states it, including weights, imputation and the variance method, with the same code you will use on real data.
+4. Compare the estimate with the truth, and compare the unadjusted estimate to show what the adjustment does.
+
+If your code cannot recover the truth when its assumptions hold by construction, it will not recover it in real data. Then add the complications you fear: unmeasured confounding, outcome misclassification, missing data, a violated positivity condition. This is also a way to estimate power for designs without a formula (Lesson 5). A **plasmode** simulation keeps the real covariates and simulates only the exposure or outcome from a model, so the correlation structure among covariates is realistic and the real outcomes stay unseen.
+
+### Repeating and summarizing
+
+One simulated dataset shows that code runs. To judge a method, repeat the simulation many times (replications) and summarize the estimates $\hat\theta_1, \ldots, \hat\theta_R$ for true value $\theta$:
+
+- **Bias**: $\bar{\hat\theta} - \theta$.
+- **Empirical standard error**: the standard deviation of $\hat\theta_r$ across replications; compare it with the average of the model-based standard errors.
+- **Coverage**: the proportion of replications whose 95% interval contains $\theta$; it should be near 95%.
+- **Power**: the proportion of replications whose interval excludes the null when the true effect is not null.
+
+Each summary has **Monte Carlo error** because $R$ is finite. For a proportion $\hat\pi$ from $R$ replications, $MCSE = \sqrt{\hat\pi(1 - \hat\pi)/R}$; to know coverage within about half a percentage point at 95%, you need $R$ near 1,900. A report that follows the aims, data-generating mechanisms, estimands, methods and performance measures (the ADEMP structure) lets another person repeat it.
+
+### What simulation cannot do
+
+A simulation shows that your method works under the assumptions you built in. It cannot show that those assumptions hold in the real data. Say so, and use the real data's diagnostics (balance, weights, missingness patterns) as the check on the real analysis.
+
+@example
+title: A data-generating mechanism and its truth
+problem: Use the mechanism above: $L \sim \text{Bernoulli}(0.3)$; $A \mid L \sim \text{Bernoulli}(\text{expit}(-0.5 + 1.0 L))$; $Y \mid A, L \sim \text{Bernoulli}(\text{expit}(-1.5 - 0.5 A + 1.2 L))$. Compute the true marginal risks under $A = 1$ and $A = 0$, and explain why the crude comparison differs.
+step: Risks given $A$ and $L$: $L = 0$: 0.119 for $A = 1$ and 0.182 for $A = 0$; $L = 1$: 0.310 for $A = 1$ and 0.426 for $A = 0$.
+step: Marginal risk under $A = 1$ for everyone: $0.7 \times 0.119 + 0.3 \times 0.310 = 0.176$. Under $A = 0$: $0.7 \times 0.182 + 0.3 \times 0.426 = 0.255$. The true risk ratio is $0.176/0.255 = 0.69$ and the true risk difference is $-7.9$ percentage points.
+step: In the simulated population, people with $L = 1$ are more likely to be exposed (probability 0.62 versus 0.38) and have higher risk of $Y$, so the exposed group has a higher share of high-risk people. The crude risks are 19.8% (exposed) and 23.3% (unexposed), a crude risk ratio of 0.85: confounding hides part of the benefit.
+step: A weighted or standardized analysis of simulated data should come close to 0.69 and 0.18 versus 0.26; the crude analysis should not.
+answer: True marginal risks 17.6% and 25.5% (RR 0.69, RD $-7.9$ points); the crude RR of 0.85 is biased toward the null by confounding.
+
+@example
+title: Monte Carlo error of coverage
+problem: In 500 replications of a simulation, 470 of the 95% intervals contained the true value. Compute the coverage and its Monte Carlo standard error, and say whether the result is consistent with 95%.
+step: Coverage: $470/500 = 94.0\%$.
+step: $MCSE = \sqrt{0.94 \times 0.06/500} = 0.0106$, or 1.06 percentage points.
+step: The distance from 95% is 1.0 point, about one MCSE, so 94.0% is consistent with nominal coverage; with 500 replications, a true coverage of 93% or 96% could not be ruled out either.
+answer: Coverage 94.0% with MCSE 1.06 points: consistent with 95%.
+
+@mistakes
+- Choosing parameters so that the method looks good, or reporting only the scenarios where it does.
+- Running one dataset and concluding that the method "works"; one run only shows that the code runs.
+- Defining the true effect as a model coefficient when the estimand is a marginal risk difference or ratio.
+- Reporting coverage or bias without Monte Carlo error or the number of replications.
+
+@practice mc
+prompt: You simulate data with a known effect, run your planned analysis, and the estimate is close to the truth. What does that show?
+choice*: The analysis code works and can recover the effect when the simulated assumptions hold; it does not show that those assumptions hold in the real data.
+choice: The analysis will give the correct causal effect in the real data.
+choice: The sample size is large enough for any real dataset.
+choice: Confounding is not a problem in the real data.
+choice: The planned analysis no longer needs sensitivity analyses.
+hint: A simulation can only verify what you built into it.
+solution: Recovering the truth in simulated data shows that the code and method work under the data-generating assumptions. Whether the real data satisfy exchangeability, positivity and correct measurement is a separate question that a simulation cannot answer.
+
+@practice matrix
+prompt: Match each description to the performance measure of a simulation study.
+column: Bias
+column: Empirical standard error
+column: Coverage
+column: Power
+row: The average of the estimates across replications minus the true value. => Bias
+row: The standard deviation of the estimates across replications. => Empirical standard error
+row: The proportion of replications whose 95% interval contains the true value. => Coverage
+row: The proportion of replications that reject the null when the true effect is not null. => Power
+hint: Think about what each summary is computed from: the mean, the spread, the intervals or the test results.
+solution: Bias compares the mean estimate with the truth, the empirical standard error is the spread of estimates, coverage counts intervals containing the truth, and power counts rejections when an effect exists.
+
+@practice num
+prompt: A simulation uses 1,000 replications, and 920 of the 95% confidence intervals contain the true value. Compute the Monte Carlo standard error of the coverage, as a percentage rounded to two decimal places.
+answer: 0.86
+unit: percentage points
+tol: 0.005
+check: sqrt(0.92 * 0.08 / 1000) * 100
+hint: Use $\sqrt{\hat\pi(1 - \hat\pi)/R}$ with $\hat\pi = 0.92$.
+solution: $\sqrt{0.92 \times 0.08/1000} = 0.00858$, or 0.86 percentage points. A coverage of 92.0% is about 3.5 MCSE below 95%, so the intervals are probably too narrow.
+
+@practice table
+prompt: In a simulation with a true risk difference of 0.10, eight replications give estimates 0.09, 0.12, 0.07, 0.11, 0.13, 0.08, 0.10 and 0.15, each with a 95% interval equal to the estimate plus and minus 0.04. Complete the summary (mean and bias to three decimal places, coverage to one decimal place).
+header: Summary | Value
+cells: Mean of the estimates | {{0.106}}
+cells: Bias (mean minus true value) | {{0.006}}
+cells: Number of intervals containing 0.10 | {{7}}
+cells: Coverage (%) | {{87.5}}
+check: [(0.09 + 0.12 + 0.07 + 0.11 + 0.13 + 0.08 + 0.10 + 0.15) / 8, (0.09 + 0.12 + 0.07 + 0.11 + 0.13 + 0.08 + 0.10 + 0.15) / 8 - 0.10, sum(1 for e in [0.09, 0.12, 0.07, 0.11, 0.13, 0.08, 0.10, 0.15] if abs(e - 0.10) < 0.0401), 7 / 8 * 100]
+hint: An interval contains 0.10 if the estimate is within 0.04 of 0.10.
+solution: The estimates sum to 0.85, so the mean is 0.10625 (0.106) and the bias is 0.00625 (0.006). All intervals contain 0.10 except the one for 0.15, whose interval runs from 0.11 to 0.19: 7 of 8 is 87.5%. With only eight replications the Monte Carlo error is large (about 11.7 points), so this is a demonstration of the calculation, not evidence about the method.
+
+@practice ms
+prompt: Which items belong in the report of a simulation study so that others can repeat it? Select all that apply.
+choice*: The data-generating mechanism with every parameter value and how the true effect was defined
+choice*: The random seed or generator and the number of replications
+choice*: The analysis methods applied, exactly as they would be applied to real data
+choice*: The performance measures with their Monte Carlo errors
+choice: Only the scenarios in which the method performed well
+choice: The real data used to tune the parameters until the method looked good
+hint: Ask what a stranger would need to rerun the study and judge it fairly.
+solution: The mechanism with parameters and the truth, the seed and replications, the methods and the performance measures with Monte Carlo error allow repetition and fair judgment. Reporting only favorable scenarios and tuning parameters to the method defeat the purpose.
+
+@practice code
+prompt: Write `simulate_cohort(n, seed)` that returns a list of `n` tuples `(l, a, y)` of integers 0 or 1. Use `rng = random.Random(seed)` and, for each person in order, draw $L = 1$ with probability 0.4; then $A = 1$ with probability $0.2 + 0.4L$; then $Y = 1$ with probability $0.10 + 0.10A + 0.20L$. Each variable is drawn with one call `rng.random() < p`, converted to `int`.
+starter:
+```python
+import random
+
+def simulate_cohort(n, seed):
+    pass
+```
+tests:
+```python
+data = simulate_cohort(3000, 42)
+
+def _share(values):
+    values = list(values)
+    return sum(values) / len(values)
+
+def _risk_difference(rows):
+    treated = [r[2] for r in rows if r[1] == 1]
+    untreated = [r[2] for r in rows if r[1] == 0]
+    return _share(treated) - _share(untreated)
+
+assert len(data) == 3000 and all(len(row) == 3 for row in data)
+assert all(v in (0, 1) for row in data for v in row)
+assert simulate_cohort(50, 7) == simulate_cohort(50, 7)
+assert simulate_cohort(50, 7) != simulate_cohort(50, 8)
+assert abs(_share(r[0] for r in data) - 0.4) < 0.04
+assert abs(_share(r[1] for r in data if r[0] == 1) - 0.6) < 0.05
+assert abs(_share(r[1] for r in data if r[0] == 0) - 0.2) < 0.05
+assert _risk_difference(data) > 0.12
+assert 0.03 < _risk_difference([r for r in data if r[0] == 0]) < 0.17
+assert 0.03 < _risk_difference([r for r in data if r[0] == 1]) < 0.17
+```
+model:
+```python
+import random
+
+def simulate_cohort(n, seed):
+    """Simulate n people with a confounder L, an exposure A and an outcome Y."""
+    rng = random.Random(seed)
+    people = []
+    for _ in range(n):
+        l = int(rng.random() < 0.4)
+        a = int(rng.random() < 0.2 + 0.4 * l)
+        y = int(rng.random() < 0.10 + 0.10 * a + 0.20 * l)
+        people.append((l, a, y))
+    return people
+```
+hint: Draw $L$ first, then use its value in the probability for $A$, then use both in the probability for $Y$.
+solution: Each variable is drawn from its parents in time order, which is how the diagram $L \to A$, $L \to Y$, $A \to Y$ becomes data. Using a `random.Random(seed)` object makes the run reproducible without touching the global generator. The true effect of $A$ is $+0.10$ in each stratum, while the crude risk difference is larger (about 0.18 in expectation) because $L$ raises both the chance of exposure and of the outcome; the tests check that the confounding is present and the stratum-specific effects are near 0.10.
+
+@practice self
+prompt: A student's design: a cohort of 3,000 adults, baseline age group and income (confounders), a binary exposure that depends on both, a binary outcome with a true risk ratio of 1.4 given the confounders, and 15% of outcome data missing at random given age group. Write a simulation plan in 6 to 9 sentences: the data-generating mechanism, how you define and compute the true effect, the analysis you will rehearse, the performance measures and the number of replications you would use.
+solution: Generate age group (three levels) and income (two levels) from invented distributions; generate the exposure from a logistic model with age and income terms chosen so that exposure prevalence is about 30% and confounding is moderate; generate the outcome from a log-binomial or logistic model whose conditional risk ratio is 1.4, with baseline risk depending on age and income. Define the true effect as the marginal risk ratio, computed by simulating a very large population (for example 1,000,000 people) with exposure set to 1 and to 0 for everyone, then taking the ratio of the marginal risks. Generate missing outcomes with probability depending on age group, 15% overall. The rehearsed analysis is the planned one: multiple imputation of missing outcomes, inverse probability of treatment weighting, a bootstrap variance and the E-value. Performance measures are bias on the log risk ratio, empirical standard error, coverage and power for the null, with 1,000 replications for a Monte Carlo standard error of coverage of about 0.7 percentage points; also run a scenario with an unmeasured confounder to show how the estimate and the E-value respond. Fix a seed per scenario and store the code.
+rubric: Specifies the generating mechanism for confounders, exposure, outcome and missingness, with parameters.
+rubric: Defines the true effect as a marginal quantity computed from the mechanism, not just a coefficient.
+rubric: Names performance measures and a replication count with reasoning about Monte Carlo error.
+hint: Write the equations in time order and decide how you will know the true marginal effect.
+
+@quiz mc
+prompt: A simulation study reports that its method has 95% coverage but does not give the seed or the number of replications. What is the main problem?
+choice*: Others cannot reproduce the result or judge its Monte Carlo error.
+choice: The method is biased.
+choice: Coverage cannot be computed in a simulation.
+choice: The true effect must be unknown.
+choice: The empirical standard error must be zero.
+hint: What does a reader need to rerun the study and to know how precise the coverage estimate is?
+solution: Without the seed (or generator) and the number of replications, the run cannot be repeated and the Monte Carlo error of the coverage cannot be computed. Nothing in the description implies bias, and coverage is a standard performance measure of simulation studies.
+
+@quiz num
+prompt: You want the Monte Carlo standard error of an estimated coverage of 95% to be no more than 0.5 percentage points (0.005). Using $MCSE = \sqrt{\hat\pi(1 - \hat\pi)/R}$ with $\hat\pi = 0.95$, how many replications are needed?
+answer: 1900
+unit: replications
+tol: 0.5
+check: 0.95 * 0.05 / 0.005**2
+hint: Solve $R = \hat\pi(1 - \hat\pi)/MCSE^2$.
+solution: $R = 0.95 \times 0.05/0.005^2 = 0.0475/0.000025 = 1{,}900$ replications.
+
+@quiz cloze
+prompt: Complete the statement about a plasmode simulation.
+cloze: In a plasmode simulation the analyst keeps the real {1} and simulates the outcome from a model, so the correlation structure among covariates is {2}.
+blank: *covariates | outcomes | exposures and outcomes together
+blank: *realistic | artificial | independent by construction
+hint: A plasmode uses real data for the part that is hard to model.
+solution: A plasmode simulation keeps the real covariates, with their real correlations, and simulates only the outcome (or exposure) from a model with a known effect, so the covariate structure is realistic while the true effect is known.

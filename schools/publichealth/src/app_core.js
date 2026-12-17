@@ -229,6 +229,31 @@
   App.render = render;
   App.rerender = () => { const h = current(); if (!/^(practice|quiz|midterm|final|challenge|start|retry|ai)/.test(h)) render(); };
   App.mount = (html) => { main().innerHTML = html; window.scrollTo(0, 0); };
+  // A long inline formula (one that KaTeX cannot break, such as a square root over a sum) can stick out past the right
+  // edge of a phone screen. Such a formula gets the class katex-wide and scrolls sideways in its own box instead.
+  // Checked after every change to the page and after a resize.
+  function fitMath() {
+    const root = main();
+    if (!root) return;
+    const ks = Array.from(root.querySelectorAll('.katex')).filter((k) => !k.closest('.katex-display'));
+    ks.forEach((k) => k.classList.remove('katex-wide'));          // all writes first, then all reads: one layout
+    const wide = ks.filter((k) => {
+      let box = k.parentElement;
+      while (box && getComputedStyle(box).display.indexOf('inline') === 0) box = box.parentElement;
+      if (!box || !box.clientWidth) return false;
+      const edge = box.getBoundingClientRect().left + box.clientWidth;   // the content's right edge, without a scrollbar
+      return k.getBoundingClientRect().right > edge + 1;
+    });
+    wide.forEach((k) => k.classList.add('katex-wide'));
+  }
+  let fitQueued = false;
+  const queueFit = () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitMath(); }); };
+  if (window.MutationObserver) {
+    const start = () => { const m = main(); if (m) new MutationObserver(queueFit).observe(m, { childList: true, subtree: true }); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  }
+  window.addEventListener('resize', queueFit);
+  if (document.fonts) { document.fonts.ready.then(queueFit); if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', queueFit); }   // widths change when the math fonts arrive
   App.toast = (t) => {
     let el = $('#toast');
     if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }

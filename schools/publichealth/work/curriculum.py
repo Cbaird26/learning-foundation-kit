@@ -563,10 +563,10 @@ C('P3', 'CPH review III: leadership and management, with full practice exams', '
   [('Leadership: change, teams, conflict and negotiation', 'Leadership: strategy, quality improvement and organizational performance', 'Complete supplied timed sets on leadership.'),
    ('Program and resource management: budgets, operations and funding', 'Program and resource management: contracts, sustainability, staffing and community health improvement plans', 'Complete supplied timed sets on program and resource management.'),
    ('Pacing and strategy for a four-hour, 200-item exam', 'Mixed review of all ten domains', 'Complete a supplied timed mixed set across all domains.'),
-   ('Full-length practice exam I', 'Review of practice exam I', 'Week 7 midterm; take a supplied full-length practice exam under timed conditions.'),
-   ('Full-length practice exam II', 'Review of practice exam II', 'Take a second supplied full-length practice exam and analyze it.'),
+   ('Full-length practice exam I', 'Review of practice exam I', 'Week 7 midterm; take a full-length practice exam under timed conditions.'),
+   ('Full-length practice exam II', 'Review of practice exam II', 'Take a second full-length practice exam and analyze it.'),
    ('The last two weeks: targeted review', 'Test day and recertification', 'Write your test-day plan.')],
-  'Final readiness check: take a supplied full-length practice exam under timed conditions, analyze your errors across all ten domains, remediate the weakest areas, and write a test-day plan covering logistics, pacing, breaks and how you will handle difficult items.',
+  'Final readiness check: take a full-length practice exam under timed conditions, analyze your errors across all ten domains, remediate the weakest areas, and write a test-day plan covering logistics, pacing, breaks and how you will handle difficult items.',
   supplement=CPH_SUPP)
 
 # ---------------- write ----------------

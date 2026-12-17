@@ -600,12 +600,12 @@
     }
     if (kind === 1) {
       const crude = r2(1.5 + r.rand() * 4), adj = r2(crude * (0.45 + r.rand() * 0.5));
-      const pc = 100 * (crude - adj) / crude;
+      const pc = 100 * (crude - adj) / adj;
       return num({
-        prompt: 'In an invented study, the crude regression coefficient for daily hours of screen time on a depression score was ' + f2(crude) + ' points per hour. After adjustment for sleep duration it was ' + f2(adj) + '. By what percentage did the coefficient change, computed as $(\\text{crude} - \\text{adjusted})/\\text{crude} \\times 100$? Round to one decimal place.',
+        prompt: 'In an invented study, the crude regression coefficient for daily hours of screen time on a depression score was ' + f2(crude) + ' points per hour. After adjustment for sleep duration it was ' + f2(adj) + '. By what percentage did the coefficient change, using the change-in-estimate formula $(b_{\\text{crude}} - b_{\\text{adjusted}})/b_{\\text{adjusted}} \\times 100$? Round to one decimal place.',
         answer: r1(pc), tol: '0.11', unit: '%',
-        hints: ['Use the crude coefficient as the denominator, as the prompt states.'],
-        why: '$(' + f2(crude) + ' - ' + f2(adj) + ')/' + f2(crude) + ' \\times 100 = ' + f1(pc) + '\\%$. A change of more than about 10% is a common rule of thumb for confounding, but only if sleep is a confounder: if screen time affects depression partly by shortening sleep, sleep is a mediator and adjusting for it removes part of the effect.',
+        hints: ['Use the adjusted coefficient as the denominator, as the formula states.'],
+        why: '$(' + f2(crude) + ' - ' + f2(adj) + ')/' + f2(adj) + ' \\times 100 = ' + f1(pc) + '\\%$. A change of more than about 10% is a common rule of thumb for confounding, but only if sleep is a confounder: if screen time affects depression partly by shortening sleep, sleep is a mediator and adjusting for it removes part of the effect.',
         meta: { kind: kind, crude: crude, adj: adj },
       });
     }

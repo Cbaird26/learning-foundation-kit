@@ -146,34 +146,34 @@ The owner chose on Dec 15 that Claude writes all 29 new courses and that Codex a
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
 | C1 | Introduction to public health | Claude | Grok | ready for review (internal review done) |
-| C8 | Introduction to epidemiology | Claude | Codex | internal review (Claude) |
-| C9 | Health, behavior and society | Claude | Grok | written; lead review next |
-| C10 | Environmental and occupational health | Claude | Grok | written; lead review next |
-| C11 | Global health | Claude | Grok | written; lead review next |
+| C8 | Introduction to epidemiology | Claude | Codex | ready for review (internal review done) |
+| C9 | Health, behavior and society | Claude | Grok | ready for review (internal review done) |
+| C10 | Environmental and occupational health | Claude | Grok | ready for review (internal review done) |
+| C11 | Global health | Claude | Grok | internal review (Claude) |
 | C12 | Health systems and health policy | Claude | Grok | written; lead review next |
-| C13 | Research methods in public health | Claude | Codex | written; lead review next |
-| M1 | Biostatistics for public health | Claude | Codex | internal review (Claude) |
-| M2 | Epidemiologic methods | Claude | Codex | internal review (Claude) |
-| M3 | Public health surveillance, data and informatics | Claude | Codex | internal review (Claude) |
-| M4 | Infectious disease epidemiology and outbreak investigation | Claude | Codex | written; lead review next |
-| M5 | Chronic disease, injury and mental health: epidemiology and prevention | Claude | Grok | written; lead review next |
-| M6 | Population health and health equity | Claude | Grok | writing (Claude) |
-| M7 | Program planning and evaluation | Claude | Grok | written; lead review next |
-| M8 | Leadership, management and budgeting in public health | Claude | Grok | written; lead review next |
-| M9 | Health policy, law and ethics | Claude | Grok | written; lead review next |
-| M10 | Communication and community engagement | Claude | Grok | writing (Claude) |
-| M13 | Applied practice and integrative learning experience | Claude | Grok | writing (Claude) |
-| E1 | Advanced epidemiologic methods: design, bias and bias analysis | Claude | Codex | written; lead review next |
-| E2 | Causal inference in epidemiology | Claude | Codex | written; lead review next |
-| E4 | Generalized linear models for health data | Claude | Codex | written; lead review next |
-| E5 | Survival analysis | Claude | Codex | written; lead review next |
-| E7 | Infectious disease dynamics and modeling | Claude | Codex | written; lead review next |
-| E8 | Clinical epidemiology: trials, screening and diagnostic research | Claude | Codex | writing (Claude) |
-| E9 | Social and life-course epidemiology | Claude | Grok | writing (Claude) |
-| E10 | Research apprenticeship and qualifying exams in epidemiology | Claude | Codex | writing (Claude) |
+| C13 | Research methods in public health | Claude | Codex | internal review (Claude) |
+| M1 | Biostatistics for public health | Claude | Codex | ready for review (internal review done) |
+| M2 | Epidemiologic methods | Claude | Codex | ready for review (internal review done) |
+| M3 | Public health surveillance, data and informatics | Claude | Codex | ready for review (internal review done) |
+| M4 | Infectious disease epidemiology and outbreak investigation | Claude | Codex | ready for review (internal review done) |
+| M5 | Chronic disease, injury and mental health: epidemiology and prevention | Claude | Grok | internal review (Claude) |
+| M6 | Population health and health equity | Claude | Grok | internal review (Claude) |
+| M7 | Program planning and evaluation | Claude | Grok | internal review (Claude) |
+| M8 | Leadership, management and budgeting in public health | Claude | Grok | internal review (Claude) |
+| M9 | Health policy, law and ethics | Claude | Grok | ready for review (internal review done) |
+| M10 | Communication and community engagement | Claude | Grok | internal review (Claude) |
+| M13 | Applied practice and integrative learning experience | Claude | Grok | written; lead review next |
+| E1 | Advanced epidemiologic methods: design, bias and bias analysis | Claude | Codex | ready for review (internal review done) |
+| E2 | Causal inference in epidemiology | Claude | Codex | ready for review (internal review done) |
+| E4 | Generalized linear models for health data | Claude | Codex | internal review (Claude) |
+| E5 | Survival analysis | Claude | Codex | ready for review (internal review done) |
+| E7 | Infectious disease dynamics and modeling | Claude | Codex | internal review (Claude) |
+| E8 | Clinical epidemiology: trials, screening and diagnostic research | Claude | Codex | written; lead review next |
+| E9 | Social and life-course epidemiology | Claude | Grok | written; lead review next |
+| E10 | Research apprenticeship and qualifying exams in epidemiology | Claude | Codex | written; lead review next |
 | P1 | CPH review I: data and analytics, disease and injury prevention, and program planning and evaluation | Claude | Codex | ready for review (internal review done) |
-| P2 | CPH review II: population health, community engagement, communication, policy, and law and ethics | Claude | Grok | writing (Claude) |
-| P3 | CPH review III: leadership and management, with full practice exams | Claude | Grok | writing (Claude) |
+| P2 | CPH review II: population health, community engagement, communication, policy, and law and ethics | Claude | Grok | internal review (Claude) |
+| P3 | CPH review III: leadership and management, with full practice exams | Claude | Grok | internal review (Claude) |
 
 ## Psychology school: course assignments
 
