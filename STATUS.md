@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-15
+Last updated: 2026-12-17
 
 ## Live
 
@@ -8,7 +8,7 @@ Fourteen schools and the hub are live (see the table in HANDOFF.md). Their sourc
 The newest is the Psychology Learning Foundation, live at https://cbaird26.github.io/learning-foundation/psychology/ (a
 folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer engineering,
 Nursing and Accounting) and listed on the hub. The hub's no-script intro and school list name all fourteen schools.
-In progress: Public health and epidemiology (queue item 9; see its section below).
+Public health and epidemiology (queue item 9) is written, reviewed, built and tested, and waits for the owner's yes to publish (see its section below).
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -21,9 +21,9 @@ A school of artificial intelligence and machine learning: 66 courses from kinder
 | 1. Design (curriculum.py, catalog, BRIEF, REVIEW, example lesson) | done |
 | 2. Rebrand the app (storage prefix `alf`, texts, tutor, method and path pages) | done |
 | 3. Write the 20 new courses | done (see table) |
-| 4. Independent review of each course | done (Dec 17): internal Claude reviews (toolkit/REVIEW.md) of all 29 new courses, 370 reviewer fixes, plus about 25 lead fixes after checking the facts each writer flagged (work/review_notes.txt): the 2020 essential services grouping, CDC's 2024 evaluation framework (and the web page's new name for its equity action), the 2020 Census urban definition, P3 no longer promising a site-supplied full-length exam, and consistent intervals and case data. Codex and Grok second-opinion reviews by pull request can follow (TEAM.md) |
-| 5. Integrate and build | done (Dec 17): all 77 courses validate with 0 errors; site built (20.1 MB, 186 runnable code blocks) |
-| 6. Test the page | in progress (Dec 17): every new course's final, midterm and challenge and every reused course's final graded 100% with the key; interface flow (quiz, error log, storage, pages, M1 generated problems) passes; simulator and dashboard tests pass (numbers match Python and SciPy); full route test of all 77 courses running |
+| 4. Independent review of each course | done (see table) |
+| 5. Integrate and build | done Nov 10: all 64 courses validate with the browser check and build into one 16.2 MB page with 315 runnable code blocks |
+| 6. Test the page | done Nov 10: 852 routes with no KaTeX or page errors, every Try-it block matches standard Python (one `random` block differs by design), practice code, final exam, error log and scratchpad work, no page overflows at phone width (896 pages checked; five wide inline formulas rewritten), privacy scan clean |
 | 7. Publish as `ai-learning-foundation` (owner's yes first) | done (approved; live on GitHub Pages) |
 | 8. Add to the hub | done Nov 10: listed between Law and Medicine (color `--c-math` #3e5573, dark #a9bad4, a Σ glyph named `sigma`, key `mathlf`), with a README row |
 
@@ -498,10 +498,10 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 | 1. Curriculum and course files | done (Dec 15): `work/curriculum.py`, 77 courses: K-12 from Psychology (34), C2-C7 and C14-C17 from Medicine, Nursing, AI and Mathematics, M11 (Health economics, from Economics), M12 (Causal inference and experimentation, from AI), E3 and E6 (Psychology G1 and G2); 29 new; all 48 reused courses revalidated (0 errors) after removing Nursing's NCLEX tags and turning one Nursing bowtie item (C6 L12) into a matrix item |
 | 2. Brief, review template, validated example lesson, rebranded app with outbreak simulator, case studies and dashboards | done (Dec 17): brief, review template, writer notes and example lesson (Dec 15); `phstats` checked against SciPy; the outbreak simulator (`src/app_sim.js`: SIR and SEIR by Runge-Kutta, vaccination, distancing, stochastic Gillespie runs; five presets; keep-a-run comparison; Copy as Python, whose output matches the page's numbers in CPython) and three dashboards on invented data (`src/app_dash.js`, data from `work/dashdata/make_dash_data.py`: Riverbend County crude and age-adjusted rates with exact and normal intervals, rate ratios and trends; weekly surveillance against a mean + 2 SD baseline; a harvest-supper outbreak with epidemic curve, attack rates, risk ratios and Mantel-Haenszel stratification), all tested in light, dark and phone layouts and checked against Python and SciPy; fresh-problem generators for all 12 lessons of M1 (`src/generators.good.js`, replacing the Psychology C2 generators that would otherwise have attached to the reused C2), tested on 24,000 draws and checked against SciPy; `publish/README.md` written; the hub entry script prepared and tried on a copy |
 | 3. Write the new courses (Claude writes all) | done (Dec 17): all 29 written, each 0 errors on the validator. On Dec 16 all twelve running writers stopped at a usage limit and resumed on Dec 17 with their files intact |
-| 4. Independent review of each course | in progress (Dec 17): internal Claude reviews (toolkit/REVIEW.md) under way: P1 done (6 fixes); C1, C8 and M1 in review; the lead checks the facts each writer flagged (work/review_notes.txt) |
-| 5. Integrate and build | not started |
-| 6. Test the page | not started |
-| 7. Publish (owner's yes first) | not started |
+| 4. Independent review of each course | done (Dec 17): internal Claude reviews (toolkit/REVIEW.md) of all 29 new courses, 370 reviewer fixes (work/review_log.txt), plus about 25 lead fixes after checking the facts each writer flagged (work/review_notes.txt): the 2020 essential services grouping, CDC's 2024 evaluation framework (and the web page's new name for its equity action), the 2020 Census urban definition, P3 no longer promising a site-supplied full-length exam, and consistent intervals and case data. Codex and Grok second-opinion reviews by pull request can follow (TEAM.md) |
+| 5. Integrate and build | done (Dec 17): all 77 courses validate with 0 errors; `site/public-health-learning-foundation.html` built (20.1 MB, 77 courses, 186 runnable code blocks) |
+| 6. Test the page | done (Dec 17): route test of every course at desktop and phone width (4,654 visits, then 274 more on the final build after the last fixes) with 0 problems, after one app fix (long inline formulas now scroll inside their own box instead of widening the page on phones); every new course's final, midterm and challenge and every reused course's final graded 100% with the key; interface flow (quiz, error log, storage, pages, M1 generated problems) passes; the simulator and dashboard numbers match Python and SciPy; privacy scan of the page, README and notices clean |
+| 7. Publish (owner's yes first) | ready (Dec 17): waiting for the owner's yes to publish at `public-health/` in the hub repository; the publish script (copy the page, README and notices, add the hub card and README row) has been tried on a copy of the hub |
 | 8. Add to the hub | not started |
 
 <!-- publichealth-course-table -->
@@ -739,3 +739,4 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 - 2026-12-17: Public health: all 29 new courses written; 14 internally reviewed; phone overflow from long inline formulas fixed in the app; P3 no longer promises a site-supplied full-length exam.
 - 2026-12-17: Public health: 28 of 29 new courses internally reviewed (345 reviewer fixes and the lead's fact checks); full route test of all 77 courses running.
 - 2026-12-17: Public health: all 29 new courses reviewed; all 77 validate; exams, interface, simulator and dashboards tested; route test running.
+- 2026-12-17: Public health: route test done (every course at desktop and phone width, 0 problems); ready to publish at `public-health/` once the owner says yes. Also fixed: an earlier status edit today had overwritten the AI section's steps 4 to 6; they are restored.
