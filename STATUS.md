@@ -8,7 +8,7 @@ Fifteen schools and the hub are live (see the table in HANDOFF.md). Their source
 The newest is the Public Health Learning Foundation, live at https://cbaird26.github.io/learning-foundation/public-health/
 (a folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer
 engineering, Nursing, Accounting and Psychology) and listed on the hub. The hub's no-script intro and school list name
-all fifteen schools. Next: Actuarial science (queue item 10), starting with the owner's choices.
+all fifteen schools. In progress: Actuarial science (queue item 10; see its section below).
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -538,6 +538,27 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 | P3 | CPH review III: leadership and management, with full practice exams | 13/13 | yes | yes |
 <!-- /publichealth-course-table -->
 
+## In progress: Actuarial science Learning Foundation (`schools/actuarial`)
+
+Actuarial science from kindergarten through a college degree to every exam of the Society of Actuaries' ASA (Exams P,
+FM, FAM, SRM and PA, one of ALTAM or ASTAM, and ATPA) and the VEE subjects (economics, accounting and finance,
+mathematical statistics); Exams P and FM also count as the Casualty Actuarial Society's Exams 1 and 2 (owner's choices,
+Dec 17: "All ASA exams"; features "Fresh exam-style problems", "Interest and annuity tools", "Python for actuarial
+models" and "Life table and loss explorers"; "Claude writes all", with Codex and Grok giving second-opinion reviews by
+pull request).
+
+| Step | State |
+| --- | --- |
+| 0. Current ASA exam facts from primary sources | in progress (Dec 17) |
+| 1. Curriculum and course files | not started |
+| 2. Brief, review template, validated example lesson, rebranded app with interest and annuity tools, life table and loss explorers, fresh exam-style problems and actuarial Python | not started |
+| 3. Write the new courses (Claude writes all) | not started |
+| 4. Independent review of each course | not started |
+| 5. Integrate and build | not started |
+| 6. Test the page | not started |
+| 7. Publish (owner's yes first) | not started |
+| 8. Add to the hub | not started |
+
 ## Queue of future schools (one at a time, in this order)
 
 1. AI and machine learning (done, live)
@@ -549,7 +570,7 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 7. Accounting (to the CPA exam) (done, live)
 8. Psychology (to the EPPP, with research methods for a PhD) (done, live)
 9. Public health and epidemiology (to the MPH and the CPH exam, with epidemiology PhD prep) (done, live)
-10. Actuarial science (to the first SOA exams, P and FM)
+10. Actuarial science (to the ASA exams: P, FM, FAM, SRM, ALTAM or ASTAM, PA and ATPA) (in progress)
 11. Architecture (to the ARE)
 12. Pharmacy, physician assistant, dentistry or veterinary medicine (each reuses much of Medicine)
 13. Chemistry and biochemistry (to PhD prep)
@@ -741,3 +762,4 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 - 2026-12-17: Public health: all 29 new courses reviewed; all 77 validate; exams, interface, simulator and dashboards tested; route test running.
 - 2026-12-17: Public health: route test done (every course at desktop and phone width, 0 problems); ready to publish at `public-health/` once the owner says yes. Also fixed: an earlier status edit today had overwritten the AI section's steps 4 to 6; they are restored.
 - 2026-12-17: Public health published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/public-health/ (hub folder `public-health/`; the Pages deployment succeeded) and listed on the hub (fifteen schools); checked live in a browser. Next: Actuarial science (queue item 10).
+- 2026-12-17: Actuarial science started (owner's choices: "All ASA exams"; "Fresh exam-style problems", "Interest and annuity tools", "Python for actuarial models" and "Life table and loss explorers"; "Claude writes all"). First step: current ASA exam facts from the SOA.
