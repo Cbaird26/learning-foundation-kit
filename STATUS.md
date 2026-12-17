@@ -4,11 +4,11 @@ Last updated: 2026-12-17
 
 ## Live
 
-Fourteen schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
-The newest is the Psychology Learning Foundation, live at https://cbaird26.github.io/learning-foundation/psychology/ (a
-folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer engineering,
-Nursing and Accounting) and listed on the hub. The hub's no-script intro and school list name all fourteen schools.
-Public health and epidemiology (queue item 9) is written, reviewed, built and tested, and waits for the owner's yes to publish (see its section below).
+Fifteen schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
+The newest is the Public Health Learning Foundation, live at https://cbaird26.github.io/learning-foundation/public-health/
+(a folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer
+engineering, Nursing, Accounting and Psychology) and listed on the hub. The hub's no-script intro and school list name
+all fifteen schools. Next: Actuarial science (queue item 10), starting with the owner's choices.
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -484,7 +484,7 @@ needs the owner's yes).
 | P3 | EPPP review III: research, statistics, ethics and professional practice, with full practice exams | 13/13 | yes | yes |
 <!-- /psychology-course-table -->
 
-## In progress: Public health and epidemiology Learning Foundation (`schools/publichealth`)
+## Done: Public health and epidemiology Learning Foundation (`schools/publichealth`)
 
 Public health from kindergarten through an undergraduate degree and the MPH core to the CPH exam (the Certified in
 Public Health examination), with an epidemiology track strong enough for PhD study: advanced epidemiologic methods,
@@ -501,8 +501,8 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 | 4. Independent review of each course | done (Dec 17): internal Claude reviews (toolkit/REVIEW.md) of all 29 new courses, 370 reviewer fixes (work/review_log.txt), plus about 25 lead fixes after checking the facts each writer flagged (work/review_notes.txt): the 2020 essential services grouping, CDC's 2024 evaluation framework (and the web page's new name for its equity action), the 2020 Census urban definition, P3 no longer promising a site-supplied full-length exam, and consistent intervals and case data. Codex and Grok second-opinion reviews by pull request can follow (TEAM.md) |
 | 5. Integrate and build | done (Dec 17): all 77 courses validate with 0 errors; `site/public-health-learning-foundation.html` built (20.1 MB, 77 courses, 186 runnable code blocks) |
 | 6. Test the page | done (Dec 17): route test of every course at desktop and phone width (4,654 visits, then 274 more on the final build after the last fixes) with 0 problems, after one app fix (long inline formulas now scroll inside their own box instead of widening the page on phones); every new course's final, midterm and challenge and every reused course's final graded 100% with the key; interface flow (quiz, error log, storage, pages, M1 generated problems) passes; the simulator and dashboard numbers match Python and SciPy; privacy scan of the page, README and notices clean |
-| 7. Publish (owner's yes first) | ready (Dec 17): waiting for the owner's yes to publish at `public-health/` in the hub repository; the publish script (copy the page, README and notices, add the hub card and README row) has been tried on a copy of the hub |
-| 8. Add to the hub | not started |
+| 7. Publish (owner's yes first) | done (Dec 17, owner's yes: "Yes, publish and add to hub"): https://cbaird26.github.io/learning-foundation/public-health/ (hub folder `public-health/` with `index.html`, `README.md` and `THIRD-PARTY-NOTICES.md`); the Pages deployment succeeded; checked live in a browser (lessons, generated practice, a midterm, the simulator, the three dashboards and the Python page render with no errors, and the Python example runs) |
+| 8. Add to the hub | done (Dec 17): hub entry after Psychology (crimson `--c-publichealth` #b3264f, dark #f28aa5, a people glyph, key `phlf`), README row ("Kindergarten to the CPH exam", 77 courses) and no-script fallback and intro (fifteen schools), checked live. Codex and Grok second-opinion reviews by pull request can follow (TEAM.md) |
 
 <!-- publichealth-course-table -->
 | Course | Title | Files | Validates | Reviewed |
@@ -548,7 +548,7 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 6. Nursing (to the NCLEX-RN) (done, live)
 7. Accounting (to the CPA exam) (done, live)
 8. Psychology (to the EPPP, with research methods for a PhD) (done, live)
-9. Public health and epidemiology (to the MPH and the CPH exam, with epidemiology PhD prep) (in progress)
+9. Public health and epidemiology (to the MPH and the CPH exam, with epidemiology PhD prep) (done, live)
 10. Actuarial science (to the first SOA exams, P and FM)
 11. Architecture (to the ARE)
 12. Pharmacy, physician assistant, dentistry or veterinary medicine (each reuses much of Medicine)
@@ -740,3 +740,4 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 - 2026-12-17: Public health: 28 of 29 new courses internally reviewed (345 reviewer fixes and the lead's fact checks); full route test of all 77 courses running.
 - 2026-12-17: Public health: all 29 new courses reviewed; all 77 validate; exams, interface, simulator and dashboards tested; route test running.
 - 2026-12-17: Public health: route test done (every course at desktop and phone width, 0 problems); ready to publish at `public-health/` once the owner says yes. Also fixed: an earlier status edit today had overwritten the AI section's steps 4 to 6; they are restored.
+- 2026-12-17: Public health published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/public-health/ (hub folder `public-health/`; the Pages deployment succeeded) and listed on the hub (fifteen schools); checked live in a browser. Next: Actuarial science (queue item 10).
