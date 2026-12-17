@@ -21,7 +21,7 @@ A school of artificial intelligence and machine learning: 66 courses from kinder
 | 1. Design (curriculum.py, catalog, BRIEF, REVIEW, example lesson) | done |
 | 2. Rebrand the app (storage prefix `alf`, texts, tutor, method and path pages) | done |
 | 3. Write the 20 new courses | done (see table) |
-| 4. Independent review of each course | done (see table) |
+| 4. Independent review of each course | in progress (Dec 17): internal Claude reviews (toolkit/REVIEW.md) under way: P1 (6 fixes) and C1 (10 fixes plus 2 by the lead) done; C8, M1, M2 and M3 in review; the lead checks the facts each writer flagged (work/review_notes.txt) |
 | 5. Integrate and build | done Nov 10: all 64 courses validate with the browser check and build into one 16.2 MB page with 315 runnable code blocks |
 | 6. Test the page | done Nov 10: 852 routes with no KaTeX or page errors, every Try-it block matches standard Python (one `random` block differs by design), practice code, final exam, error log and scratchpad work, no page overflows at phone width (896 pages checked; five wide inline formulas rewritten), privacy scan clean |
 | 7. Publish as `ai-learning-foundation` (owner's yes first) | done (approved; live on GitHub Pages) |
@@ -497,7 +497,7 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 | 0. Current CPH exam and MPH competency facts from primary sources | done (Dec 15): NBPHE (handbook, FAQ and the current content outline, whose tenth domain is now named Health Outcomes and Population Perspectives), CEPH (2024 criteria; a revision is under way), WHO (IHR amendments in force Sept 19, 2025; Pandemic Agreement adopted May 2025, its PABS annex still in negotiation), CDC (U.S. withdrawal from WHO completed Jan 22, 2026) and PAHO (U.S. measles elimination status lost, Nov 2026); recorded in `toolkit/BRIEF.md` |
 | 1. Curriculum and course files | done (Dec 15): `work/curriculum.py`, 77 courses: K-12 from Psychology (34), C2-C7 and C14-C17 from Medicine, Nursing, AI and Mathematics, M11 (Health economics, from Economics), M12 (Causal inference and experimentation, from AI), E3 and E6 (Psychology G1 and G2); 29 new; all 48 reused courses revalidated (0 errors) after removing Nursing's NCLEX tags and turning one Nursing bowtie item (C6 L12) into a matrix item |
 | 2. Brief, review template, validated example lesson, rebranded app with outbreak simulator, case studies and dashboards | done (Dec 17): brief, review template, writer notes and example lesson (Dec 15); `phstats` checked against SciPy; the outbreak simulator (`src/app_sim.js`: SIR and SEIR by Runge-Kutta, vaccination, distancing, stochastic Gillespie runs; five presets; keep-a-run comparison; Copy as Python, whose output matches the page's numbers in CPython) and three dashboards on invented data (`src/app_dash.js`, data from `work/dashdata/make_dash_data.py`: Riverbend County crude and age-adjusted rates with exact and normal intervals, rate ratios and trends; weekly surveillance against a mean + 2 SD baseline; a harvest-supper outbreak with epidemic curve, attack rates, risk ratios and Mantel-Haenszel stratification), all tested in light, dark and phone layouts and checked against Python and SciPy; fresh-problem generators for all 12 lessons of M1 (`src/generators.good.js`, replacing the Psychology C2 generators that would otherwise have attached to the reused C2), tested on 24,000 draws and checked against SciPy; `publish/README.md` written; the hub entry script prepared and tried on a copy |
-| 3. Write the new courses (Claude writes all) | in progress (Dec 17): 20 of 29 written (0 errors each); the last 9 (M6, M7, M10, M13, E8, E9, E10, P2, P3) being written. On Dec 16 all twelve running writers stopped at a usage limit and resumed on Dec 17 with their files intact |
+| 3. Write the new courses (Claude writes all) | in progress (Dec 17): 21 of 29 written (0 errors each); the last 8 (M6, M10, M13, E8, E9, E10, P2, P3) being written. On Dec 16 all twelve running writers stopped at a usage limit and resumed on Dec 17 with their files intact |
 | 4. Independent review of each course | in progress (Dec 17): internal Claude reviews (toolkit/REVIEW.md) under way: P1 done (6 fixes); C1, C8 and M1 in review; the lead checks the facts each writer flagged (work/review_notes.txt) |
 | 5. Integrate and build | not started |
 | 6. Test the page | not started |
@@ -514,28 +514,28 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 | C11 | Global health | 13/13 | yes | no |
 | C12 | Health systems and health policy | 13/13 | yes | no |
 | C13 | Research methods in public health | 13/13 | yes | no |
-| M1 | Biostatistics for public health | 13/13 | yes | no |
-| M2 | Epidemiologic methods | 13/13 | yes | no |
-| M3 | Public health surveillance, data and informatics | 13/13 | yes | no |
+| M1 | Biostatistics for public health | 13/13 | no | no |
+| M2 | Epidemiologic methods | 13/13 | no | no |
+| M3 | Public health surveillance, data and informatics | 13/13 | no | no |
 | M4 | Infectious disease epidemiology and outbreak investigation | 13/13 | yes | no |
 | M5 | Chronic disease, injury and mental health: epidemiology and prevention | 13/13 | yes | no |
-| M6 | Population health and health equity | 10/13 | no | no |
+| M6 | Population health and health equity | 11/13 | no | no |
 | M7 | Program planning and evaluation | 13/13 | yes | no |
 | M8 | Leadership, management and budgeting in public health | 13/13 | yes | no |
 | M9 | Health policy, law and ethics | 13/13 | yes | no |
-| M10 | Communication and community engagement | 11/13 | no | no |
-| M13 | Applied practice and integrative learning experience | 10/13 | no | no |
+| M10 | Communication and community engagement | 13/13 | yes | no |
+| M13 | Applied practice and integrative learning experience | 11/13 | no | no |
 | E1 | Advanced epidemiologic methods: design, bias and bias analysis | 13/13 | yes | no |
 | E2 | Causal inference in epidemiology | 13/13 | yes | no |
 | E4 | Generalized linear models for health data | 13/13 | yes | no |
 | E5 | Survival analysis | 13/13 | yes | no |
 | E7 | Infectious disease dynamics and modeling | 13/13 | yes | no |
-| E8 | Clinical epidemiology: trials, screening and diagnostic research | 6/13 | no | no |
-| E9 | Social and life-course epidemiology | 4/13 | no | no |
-| E10 | Research apprenticeship and qualifying exams in epidemiology | 5/13 | no | no |
+| E8 | Clinical epidemiology: trials, screening and diagnostic research | 7/13 | no | no |
+| E9 | Social and life-course epidemiology | 5/13 | no | no |
+| E10 | Research apprenticeship and qualifying exams in epidemiology | 6/13 | no | no |
 | P1 | CPH review I: data and analytics, disease and injury prevention, and program planning and evaluation | 13/13 | yes | yes |
-| P2 | CPH review II: population health, community engagement, communication, policy, and law and ethics | 4/13 | no | no |
-| P3 | CPH review III: leadership and management, with full practice exams | 4/13 | no | no |
+| P2 | CPH review II: population health, community engagement, communication, policy, and law and ethics | 5/13 | no | no |
+| P3 | CPH review III: leadership and management, with full practice exams | 5/13 | no | no |
 <!-- /publichealth-course-table -->
 
 ## Queue of future schools (one at a time, in this order)

@@ -145,20 +145,20 @@ The owner chose on Dec 15 that Claude writes all 29 new courses and that Codex a
 
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
-| C1 | Introduction to public health | Claude | Grok | internal review (Claude) |
+| C1 | Introduction to public health | Claude | Grok | ready for review (internal review done) |
 | C8 | Introduction to epidemiology | Claude | Codex | internal review (Claude) |
 | C9 | Health, behavior and society | Claude | Grok | written; lead review next |
 | C10 | Environmental and occupational health | Claude | Grok | written; lead review next |
 | C11 | Global health | Claude | Grok | written; lead review next |
 | C12 | Health systems and health policy | Claude | Grok | written; lead review next |
 | C13 | Research methods in public health | Claude | Codex | written; lead review next |
-| M1 | Biostatistics for public health | Claude | Codex | written; lead review next |
-| M2 | Epidemiologic methods | Claude | Codex | written; lead review next |
-| M3 | Public health surveillance, data and informatics | Claude | Codex | written; lead review next |
+| M1 | Biostatistics for public health | Claude | Codex | internal review (Claude) |
+| M2 | Epidemiologic methods | Claude | Codex | internal review (Claude) |
+| M3 | Public health surveillance, data and informatics | Claude | Codex | internal review (Claude) |
 | M4 | Infectious disease epidemiology and outbreak investigation | Claude | Codex | written; lead review next |
 | M5 | Chronic disease, injury and mental health: epidemiology and prevention | Claude | Grok | written; lead review next |
 | M6 | Population health and health equity | Claude | Grok | writing (Claude) |
-| M7 | Program planning and evaluation | Claude | Grok | writing (Claude) |
+| M7 | Program planning and evaluation | Claude | Grok | written; lead review next |
 | M8 | Leadership, management and budgeting in public health | Claude | Grok | written; lead review next |
 | M9 | Health policy, law and ethics | Claude | Grok | written; lead review next |
 | M10 | Communication and community engagement | Claude | Grok | writing (Claude) |
