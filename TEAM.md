@@ -162,7 +162,7 @@ The owner chose on Dec 15 that Claude writes all 29 new courses and that Codex a
 | M8 | Leadership, management and budgeting in public health | Claude | Grok | ready for review (internal review done) |
 | M9 | Health policy, law and ethics | Claude | Grok | ready for review (internal review done) |
 | M10 | Communication and community engagement | Claude | Grok | ready for review (internal review done) |
-| M13 | Applied practice and integrative learning experience | Claude | Grok | internal review (Claude) |
+| M13 | Applied practice and integrative learning experience | Claude | Grok | ready for review (internal review done) |
 | E1 | Advanced epidemiologic methods: design, bias and bias analysis | Claude | Codex | ready for review (internal review done) |
 | E2 | Causal inference in epidemiology | Claude | Codex | ready for review (internal review done) |
 | E4 | Generalized linear models for health data | Claude | Codex | ready for review (internal review done) |

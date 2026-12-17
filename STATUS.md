@@ -21,9 +21,9 @@ A school of artificial intelligence and machine learning: 66 courses from kinder
 | 1. Design (curriculum.py, catalog, BRIEF, REVIEW, example lesson) | done |
 | 2. Rebrand the app (storage prefix `alf`, texts, tutor, method and path pages) | done |
 | 3. Write the 20 new courses | done (see table) |
-| 4. Independent review of each course | nearly done (Dec 17): internal Claude reviews (toolkit/REVIEW.md) done for 28 of 29 new courses with 345 reviewer fixes, plus about 20 lead fixes after checking the facts each writer flagged (work/review_notes.txt): the 2020 essential services grouping, CDC's 2024 evaluation framework (and the web page's new name for its equity action), the 2020 Census urban definition, consistent intervals and case data; M13 in review. Codex and Grok second-opinion reviews by pull request can follow (TEAM.md) |
-| 5. Integrate and build | done Nov 10: all 64 courses validate with the browser check and build into one 16.2 MB page with 315 runnable code blocks |
-| 6. Test the page | done Nov 10: 852 routes with no KaTeX or page errors, every Try-it block matches standard Python (one `random` block differs by design), practice code, final exam, error log and scratchpad work, no page overflows at phone width (896 pages checked; five wide inline formulas rewritten), privacy scan clean |
+| 4. Independent review of each course | done (Dec 17): internal Claude reviews (toolkit/REVIEW.md) of all 29 new courses, 370 reviewer fixes, plus about 25 lead fixes after checking the facts each writer flagged (work/review_notes.txt): the 2020 essential services grouping, CDC's 2024 evaluation framework (and the web page's new name for its equity action), the 2020 Census urban definition, P3 no longer promising a site-supplied full-length exam, and consistent intervals and case data. Codex and Grok second-opinion reviews by pull request can follow (TEAM.md) |
+| 5. Integrate and build | done (Dec 17): all 77 courses validate with 0 errors; site built (20.1 MB, 186 runnable code blocks) |
+| 6. Test the page | in progress (Dec 17): every new course's final, midterm and challenge and every reused course's final graded 100% with the key; interface flow (quiz, error log, storage, pages, M1 generated problems) passes; simulator and dashboard tests pass (numbers match Python and SciPy); full route test of all 77 courses running |
 | 7. Publish as `ai-learning-foundation` (owner's yes first) | done (approved; live on GitHub Pages) |
 | 8. Add to the hub | done Nov 10: listed between Law and Medicine (color `--c-math` #3e5573, dark #a9bad4, a Σ glyph named `sigma`, key `mathlf`), with a README row |
 
@@ -524,7 +524,7 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 | M8 | Leadership, management and budgeting in public health | 13/13 | yes | yes |
 | M9 | Health policy, law and ethics | 13/13 | yes | yes |
 | M10 | Communication and community engagement | 13/13 | yes | yes |
-| M13 | Applied practice and integrative learning experience | 13/13 | no | no |
+| M13 | Applied practice and integrative learning experience | 13/13 | yes | yes |
 | E1 | Advanced epidemiologic methods: design, bias and bias analysis | 13/13 | yes | yes |
 | E2 | Causal inference in epidemiology | 13/13 | yes | yes |
 | E4 | Generalized linear models for health data | 13/13 | yes | yes |
@@ -738,3 +738,4 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 - 2026-12-17: Public health: M1 practice generators (12 lessons) built and checked against SciPy; publish README written; 20 of 29 new courses written; internal reviews started (P1 done).
 - 2026-12-17: Public health: all 29 new courses written; 14 internally reviewed; phone overflow from long inline formulas fixed in the app; P3 no longer promises a site-supplied full-length exam.
 - 2026-12-17: Public health: 28 of 29 new courses internally reviewed (345 reviewer fixes and the lead's fact checks); full route test of all 77 courses running.
+- 2026-12-17: Public health: all 29 new courses reviewed; all 77 validate; exams, interface, simulator and dashboards tested; route test running.
