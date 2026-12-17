@@ -1,0 +1,289 @@
+@lesson
+title: Inverse probability weighting and marginal structural models
+summary: Estimate the same marginal effect as standardization by weighting each person by the inverse of the probability of the treatment they received, compute stabilized weights and weighted risk differences by hand and with a fitted propensity model, and diagnose extreme weights.
+objective: Define inverse probability (IP) weights and explain the pseudo-population in which treatment is independent of the measured covariates.
+objective: Compute unstabilized and stabilized weights and a weighted risk difference from counts and with phstats.glm_fit.
+objective: Specify a marginal structural model and say how it is fitted and which assumptions it needs.
+objective: Diagnose extreme weights with the mean of the stabilized weights, the largest weight and the effective sample size.
+reading: Causal Inference: What If (Hernán and Robins): the chapter on inverse probability weighting and marginal structural models (look up IP weights, stabilized weights and the pseudo-population).
+
+@article
+Standardization models the outcome. Inverse probability weighting models the treatment instead. Consider the discharge-program data of the last lesson, in which older, high-risk patients were more likely to be enrolled. If we could take a population in which enrollment were unrelated to age, the crude comparison there would be unconfounded. Weighting builds such a population out of the one we have.
+
+### IP weights and the pseudo-population
+
+For a person with covariates $L$ and treatment $A$, the **inverse probability weight** is
+
+$$W = \frac{1}{f(A \mid L)},$$
+
+where $f(A \mid L) = \Pr[A = a \mid L = l]$ is the probability of the treatment the person actually received given their covariates. Treated people from strata where treatment was unlikely get large weights, because each of them stands in for many similar people who were not treated. Weighting each person by $W$ creates a **pseudo-population** in which every stratum of $L$ has equal numbers of treated and untreated people (more precisely, a population in which $A$ and $L$ are independent), with the same covariate distribution as the original and the same causal effect of $A$ on $Y$. In that population there is no confounding by $L$ and the crude weighted comparison estimates the causal effect. Under conditional exchangeability, positivity and consistency,
+
+$$\hat{\Pr}[Y^{a}=1] = \frac{\sum_i W_i\,I(A_i=a)\,Y_i}{\sum_i W_i\,I(A_i=a)},$$
+
+the weighted mean of the outcome among people who received $a$. With a discrete $L$ and no model, this equals the standardized risk of Lesson 6 exactly, so IP weighting and the g-formula target the same quantity by different routes. Their statistical properties differ: weighting needs a correct *treatment* model and standardization a correct *outcome* model.
+
+### Stabilized weights
+
+Weights of the form $1/f(A \mid L)$ can sum to very large pseudo-populations. **Stabilized weights** use a numerator, the marginal probability of the received treatment:
+
+$$SW = \frac{f(A)}{f(A \mid L)}.$$
+
+The mean of the stabilized weights should be close to 1 (in the example below it is exactly 1), and a mean far from 1 suggests a misspecified treatment model or a positivity problem. For a model that includes only treatment, as in the simple comparison here, stabilized and unstabilized weights give the same weighted risks because the numerator is a constant within each treatment arm. Stabilized weights matter when the marginal structural model contains covariates, and for time-varying treatments (Lesson 9), because they keep estimates more stable.
+
+### Marginal structural models
+
+A **marginal structural model** (MSM, Robins) is a model for the mean of a potential outcome, such as
+
+$$E[Y^{a}] = \beta_0 + \beta_1 a,$$
+
+with $\beta_1$ the average causal effect on the risk difference scale. It is marginal because it does not condition on $L$ and structural because it describes potential outcomes, not observed ones. The model is fitted by weighted regression of $Y$ on $A$ with the IP weights. For a binary treatment this model is saturated and gives the weighted risks. If we model effect modification by a baseline variable $V$, $E[Y^{a} \mid V] = \beta_0 + \beta_1 a + \beta_2 aV + \beta_3 V$, the weights should be $f(A \mid V)/f(A \mid L, V)$. A logistic MSM can be fitted the same way for risk ratios and odds ratios.
+
+### Estimating the weights
+
+Real data rarely have enough people in every stratum to count, so we fit a model for treatment, usually a logistic regression of $A$ on $L$, and use its predicted probabilities for $f(A \mid L)$. With `phstats.glm_fit`, `X` has a column of ones and the covariates, and `y` is the treatment. The probability of the received treatment is $\hat p$ for the treated and $1 - \hat p$ for the untreated. As in any model-based method, a misspecified treatment model can bias the estimate.
+
+### Diagnostics and positivity
+
+Because weights are inverses of probabilities, probabilities near zero produce huge weights, and a few people can dominate the estimate. Check the mean and the largest weight, and the **effective sample size** $(\sum W)^2 / \sum W^2$, which is the size of an unweighted sample with the same variance as the weighted one: it equals the sample size only if all weights are equal. Possible responses to extreme weights are to restrict the population to a region where treatment is plausible, to simplify the treatment model, or to **truncate** weights at chosen percentiles, which trades some bias for lower variance. Report the choice made and how the estimate changes with it.
+
+### Other uses
+
+Weights also correct for selection. Inverse probability of censoring weights, defined from the probability of remaining in the study, are the standard tool for the loss to follow-up described in Lesson 4, under the assumption that censoring is explained by measured covariates. Standard errors for weighted estimates should account for the weights and for the estimation of the probabilities, using a robust (sandwich) variance or a bootstrap that repeats both steps.
+
+@example
+title: Weights from counts
+problem: In an invented screening program, 120 people are classified by $L$ (1 for high baseline risk) and whether they were offered a preventive visit ($A$). Counts of the outcome:
+
+| Stratum | Offered: events / total | Not offered: events / total |
+|---|---:|---:|
+| $L=1$ | 9 / 30 | 5 / 10 |
+| $L=0$ | 2 / 20 | 12 / 60 |
+
+Compute the IP weights, the weighted pseudo-population and the IP-weighted risk difference, and show that the stabilized weights average 1.
+step: Probabilities of the received treatment: $\Pr[A=1 \mid L=1] = 30/40 = 0.75$ and $\Pr[A=0 \mid L=1] = 0.25$; $\Pr[A=1 \mid L=0] = 20/80 = 0.25$ and $\Pr[A=0 \mid L=0] = 0.75$. IP weights: offered, $L=1$: $1/0.75 = 1.33$; not offered, $L=1$: $1/0.25 = 4$; offered, $L=0$: $4$; not offered, $L=0$: $1.33$.
+step: Pseudo-population sizes ($n \times W$): offered with $L=1$: $30 \times 1.33 = 40$; not offered with $L=1$: $10 \times 4 = 40$; offered with $L=0$: $20 \times 4 = 80$; not offered with $L=0$: $60 \times 1.33 = 80$. Within each stratum the arms are now the same size, so offering is independent of $L$.
+step: Weighted events: offered $= 9(1.33) + 2(4) = 20$ out of $120$, a risk of $0.167$; not offered $= 5(4) + 12(1.33) = 36$ out of $120$, a risk of $0.300$. The weighted risk difference is $0.167 - 0.300 = -0.133$, the same as standardization: $\tfrac{1}{3}(0.30) + \tfrac{2}{3}(0.10) = 0.167$ and $\tfrac{1}{3}(0.50) + \tfrac{2}{3}(0.20) = 0.300$.
+step: Stabilized weights use $\Pr[A=1] = 50/120 = 0.417$ and $\Pr[A=0] = 0.583$: offered with $L=1$, $0.417/0.75 = 0.556$; not offered with $L=1$, $0.583/0.25 = 2.333$; offered with $L=0$, $1.667$; not offered with $L=0$, $0.778$. Their sum is $30(0.556) + 10(2.333) + 20(1.667) + 60(0.778) = 120$, a mean of exactly 1.
+answer: IP-weighted risks 0.167 and 0.300, $\text{RD} = -0.133$ (same as standardization); stabilized weights average 1.
+
+@example
+title: Large weights
+problem: In an invented stratum, only 1% of people are treated. Eight treated people are observed, and the whole sample has 600 treated people whose unstabilized IP weights total 2,000. What share of the weighted treated sample comes from this stratum, and what does it suggest?
+step: Each treated person in the stratum has the unstabilized weight $1/0.01 = 100$, so the eight of them carry $8 \times 100 = 800$ units of weight.
+step: Share of the treated pseudo-population: $800/2{,}000 = 40\%$, from 8 of 600 people (1.3% of the treated).
+step: The estimate of $\Pr[Y^{a=1}=1]$ now depends heavily on eight people, so its variance is large and it is sensitive to any one of their outcomes. Treatment in this stratum is nearly structural; the analysis should check positivity, consider restricting the population or truncating the weights, and report how the result changes.
+answer: The eight treated people carry 40% of the weight. This is a near violation of positivity: extreme weights give an unstable estimate.
+
+@mistakes
+- Using the probability of treatment, $f(A=1 \mid L)$, as the weight for everyone. Each person is weighted by the probability of the treatment they *actually received*, so untreated people get $1/(1 - \hat p)$.
+- Including in the treatment model variables that are caused by treatment, or that are colliders. The weights should come from a model for treatment given the covariates in a valid adjustment set.
+- Ignoring the weights when computing standard errors. An ordinary standard error from a weighted regression treats the pseudo-population as the real sample and is usually too small or too large.
+- Truncating weights without reporting it. Truncation changes the estimand slightly and the result should be shown with and without it.
+
+@practice num
+prompt: In an invented study, 35% of people received the treatment overall, and a treated person with a particular covariate pattern had a 14% probability of treatment given their covariates. What is that person's stabilized weight $f(A)/f(A \mid L)$, to one decimal place?
+answer: 2.5
+tol: 0.05
+check: 0.35 / 0.14
+hint: Use the probability of the treatment actually received, in both the numerator and denominator.
+solution: The person was treated, so $f(A) = 0.35$ and $f(A \mid L) = 0.14$; the stabilized weight is $0.35/0.14 = 2.5$. This person represents more treated people than are observed because treatment was uncommon for their covariate pattern.
+
+@practice table
+prompt: In an invented cohort, treatment depends on a binary covariate $L$. Complete the table of IP weights ($1/\Pr[\text{received treatment} \mid L]$ within each stratum, from the group sizes), weighted group sizes (group size times weight) and weighted events (events times weight). Give weights to two decimal places and the other entries to one decimal place.
+header: Group | Size | Events | IP weight | Weighted size | Weighted events
+cells: $L=1$, treated | 50 | 20 | {{1.5}} | {{75.0}} | {{30.0}}
+cells: $L=1$, untreated | 25 | 15 | {{3.0}} | {{75.0}} | {{45.0}}
+cells: $L=0$, treated | 25 | 5 | {{5.0}} | {{125.0}} | {{25.0}}
+cells: $L=0$, untreated | 100 | 20 | {{1.25}} | {{125.0}} | {{25.0}}
+check: [75 / 50, 50 * 75 / 50, 20 * 75 / 50, 75 / 25, 25 * 75 / 25, 15 * 75 / 25, 125 / 25, 25 * 125 / 25, 5 * 125 / 25, 125 / 100, 100 * 125 / 100, 20 * 125 / 100]
+hint: Within a stratum, the weight of a group is the stratum size divided by the group size.
+solution: In stratum $L=1$ (75 people), treated people have probability $50/75$ so weight $1.5$, untreated $25/75$ so weight $3.0$. In stratum $L=0$ (125 people) the weights are $5.0$ and $1.25$. Each stratum's pseudo-population is split equally between arms. The weighted risks are $(30 + 25)/200 = 0.275$ for treated and $(45 + 25)/200 = 0.350$ for untreated, a risk difference of $-0.075$.
+
+@practice code
+prompt: Write `ip_weights(records, stabilized=False)` for a list of `(l, a)` tuples (stratum and treatment received). Estimate $f(a \mid l)$ by the proportion of people in the stratum who received treatment $a$, and return the list of weights in the same order as `records`: $1/f(a \mid l)$, or $f(a)/f(a \mid l)$ if `stabilized` is true, where $f(a)$ is the overall proportion who received $a$.
+starter:
+```python
+def ip_weights(records, stabilized=False):
+    pass
+```
+tests:
+```python
+recs = [(0, 1)] + [(0, 0)] * 3 + [(1, 1)] * 3 + [(1, 0)]
+w = ip_weights(recs)
+assert abs(w[0] - 4.0) < 1e-9 and abs(w[1] - 4 / 3) < 1e-9 and abs(w[4] - 4 / 3) < 1e-9 and abs(w[7] - 4.0) < 1e-9
+sw = ip_weights(recs, stabilized=True)
+assert abs(sw[0] - 2.0) < 1e-9 and abs(sw[1] - 2 / 3) < 1e-9
+assert abs(sum(sw) / len(sw) - 1.0) < 1e-9
+w = ip_weights([('x', 1), ('x', 0)])
+assert w == [2.0, 2.0]
+```
+model:
+```python
+from collections import Counter
+
+def ip_weights(records, stabilized=False):
+    """Inverse probability weights from stratum-specific treatment proportions."""
+    stratum = Counter(l for l, a in records)
+    cell = Counter(records)
+    overall = Counter(a for l, a in records)
+    n = len(records)
+    weights = []
+    for l, a in records:
+        p_given_l = cell[(l, a)] / stratum[l]
+        numerator = overall[a] / n if stabilized else 1.0
+        weights.append(numerator / p_given_l)
+    return weights
+```
+hint: Count people in each stratum and in each (stratum, treatment) cell with `collections.Counter`.
+hint: The weight uses the probability of the treatment the person actually received.
+solution: The stratum-specific proportion is the nonparametric estimate of $f(a \mid l)$. Stabilizing multiplies every weight by the marginal probability of the received treatment; the mean of the stabilized weights is exactly 1 when the weights come from stratum proportions. The last test has equal numbers treated and untreated in the only stratum, so both weights are 2.
+
+@practice code
+prompt: Write `ipw_risks(records)` for a list of `(l, a, y)` tuples that returns `(risk1, risk0)`, the IP-weighted risks of the outcome among treated and among untreated, using weights $1/f(a \mid l)$ with $f(a \mid l)$ the proportion of people in stratum $l$ who received $a$. Each risk is $\sum W y / \sum W$ over the people in that treatment arm.
+starter:
+```python
+def ipw_risks(records):
+    pass
+```
+tests:
+```python
+def make(cells):
+    out = []
+    for l, a, n, events in cells:
+        out += [(l, a, 1)] * events + [(l, a, 0)] * (n - events)
+    return out
+
+r1, r0 = ipw_risks(make([(0, 1, 25, 5), (0, 0, 100, 20), (1, 1, 50, 20), (1, 0, 25, 15)]))
+assert abs(r1 - 0.275) < 1e-9 and abs(r0 - 0.35) < 1e-9
+r1, r0 = ipw_risks(make([(0, 1, 20, 4), (0, 0, 20, 4)]))
+assert abs(r1 - 0.2) < 1e-9 and abs(r0 - 0.2) < 1e-9
+r1, r0 = ipw_risks(make([(0, 1, 30, 3), (0, 0, 60, 9), (1, 1, 50, 10), (1, 0, 30, 9), (2, 1, 40, 16), (2, 0, 20, 10)]))
+assert abs(r1 - 0.21304) < 0.0005 and abs(r0 - 0.29348) < 0.0005
+```
+model:
+```python
+from collections import Counter
+
+def ipw_risks(records):
+    """IP-weighted risks among the treated and the untreated."""
+    stratum = Counter(l for l, a, y in records)
+    cell = Counter((l, a) for l, a, y in records)
+    totals = {1: [0.0, 0.0], 0: [0.0, 0.0]}
+    for l, a, y in records:
+        w = stratum[l] / cell[(l, a)]
+        totals[a][0] += w * y
+        totals[a][1] += w
+    return totals[1][0] / totals[1][1], totals[0][0] / totals[0][1]
+```
+hint: The weight of a person is the stratum size divided by the size of the person's (stratum, treatment) cell.
+solution: Weighting each arm by the inverse probability of treatment reproduces the standardized risks exactly when the weights come from stratum counts: compare the third test with the standardization of Lesson 6 on the same counts. The weighted analysis never needs the outcome model.
+
+@practice code
+prompt: Write `ipw_logistic(records)` for a list of `(l, a, y)` tuples with a numeric covariate `l`. Fit the treatment model $\text{logit}\Pr[A=1 \mid L] = \gamma_0 + \gamma_1 L$ with `phstats.glm_fit(X, a, family='binomial')`. Compute stabilized weights $f(a)/f(a \mid l)$ with $f(a)$ the overall proportion who received $a$. Return `(risk1, risk0, max_weight)`: the weighted outcome risks in the treated and in the untreated ($\sum SW\,y / \sum SW$ within each arm), and the largest stabilized weight.
+starter:
+```python
+import math
+import phstats
+
+def ipw_logistic(records):
+    pass
+```
+tests:
+```python
+def make(cells):
+    out = []
+    for l, a, n, events in cells:
+        out += [(l, a, 1)] * events + [(l, a, 0)] * (n - events)
+    return out
+
+cells = [(0, 1, 30, 3), (0, 0, 60, 9), (1, 1, 50, 10), (1, 0, 30, 9), (2, 1, 40, 16), (2, 0, 20, 10)]
+r1, r0, wmax = ipw_logistic(make(cells))
+assert abs(r1 - 0.21304) < 0.001 and abs(r0 - 0.29975) < 0.001
+assert abs(wmax - 1.6940) < 0.005
+r1, r0, wmax = ipw_logistic(make([(0, 1, 20, 4), (0, 0, 20, 8), (1, 1, 20, 8), (1, 0, 20, 12)]))
+assert wmax < 1.5 and 0 < r1 < r0 < 1
+```
+model:
+```python
+import math
+import phstats
+
+def ipw_logistic(records):
+    """IP weighting with a logistic propensity model and stabilized weights."""
+    X = [[1, l] for l, a, y in records]
+    a_list = [a for l, a, y in records]
+    g = phstats.glm_fit(X, a_list, family='binomial')['coef']
+    n = len(records)
+    p_treated = sum(a_list) / n
+    num = {1: 0.0, 0: 0.0}
+    den = {1: 0.0, 0: 0.0}
+    biggest = 0.0
+    for l, a, y in records:
+        p = 1 / (1 + math.exp(-(g[0] + g[1] * l)))
+        w = p_treated / p if a == 1 else (1 - p_treated) / (1 - p)
+        num[a] += w * y
+        den[a] += w
+        biggest = max(biggest, w)
+    return num[1] / den[1], num[0] / den[0], biggest
+```
+hint: Fit the propensity model on the treatment, not the outcome; the weight of a treated person uses $\hat p$, of an untreated person $1 - \hat p$.
+hint: The numerator of each stabilized weight is the overall proportion who received the same treatment level.
+solution: With only a few strata the logistic model is a smooth approximation to the stratum proportions, so the weighted risks are close to, but not identical with, the nonparametric ones of the previous problem. The maximum weight is a quick diagnostic for positivity problems: weights above 10 or 20 deserve a look.
+
+@practice self
+prompt: A colleague says that inverse probability weighting is "just reweighting the data until it looks like a randomized trial, so it cannot be biased." In four to six sentences, explain what the weighting does, which assumptions it still needs, and what you would check in the weights.
+solution: The weighting creates a pseudo-population in which treatment is independent of the measured covariates $L$, so that the weighted comparison is no longer confounded by $L$. It does nothing about unmeasured confounding: conditional exchangeability given $L$ is still assumed. It also assumes positivity (treatment possible at every level of $L$), consistency, and a correct model for treatment given $L$; a misspecified propensity model gives wrong weights. I would check that the mean of the stabilized weights is close to 1, look at the largest weights and the effective sample size, compare covariate balance before and after weighting, and see how the estimate changes under truncation.
+rubric: Explains that weighting removes confounding by measured covariates only.
+rubric: States that exchangeability given measured covariates, positivity, consistency and a correct treatment model are assumed.
+rubric: Names weight diagnostics (mean, maximum, effective sample size, balance, truncation).
+hint: What would remain unbalanced after weighting if an important confounder was never measured?
+
+@quiz mc
+prompt: In an inverse probability weighted analysis with a binary treatment, which weights are used for an untreated person whose estimated probability of treatment, given covariates, is 0.20?
+choice*: $1/0.80 = 1.25$, the inverse of the probability of remaining untreated
+choice: $1/0.20 = 5$, the inverse of the probability of treatment
+choice: $0.20$
+choice: $0.80$
+choice: $1$, because untreated people are the reference group and are not weighted
+hint: The weight uses the probability of the treatment the person actually received.
+solution: An untreated person received "no treatment", whose probability given the covariates is $1 - 0.20 = 0.80$, so the unstabilized weight is $1/0.80 = 1.25$. Using $1/0.20$ would give untreated people the weight meant for the treated; using the probabilities themselves, rather than their inverses, would weight people with common covariate patterns more instead of less.
+
+@quiz num
+prompt: In an invented sample, a stratum has treatment probability 0.02, and 3 treated people from it are observed. The unstabilized IP weights of all treated people in the sample total 600. What percentage of the treated pseudo-population do these 3 people make up?
+answer: 25
+unit: %
+tol: 0.05
+check: 3 * (1 / 0.02) / 600 * 100
+hint: Find the weight of each of the three people first.
+solution: Each treated person in this stratum has the unstabilized weight $1/0.02 = 50$, so the three carry $150$ of the total $600$: 25%, from a handful of people. Such weights make the treated-group estimate unstable.
+
+@quiz code
+prompt: Write `effective_sample_size(weights)` that returns $(\sum w)^2 / \sum w^2$ for a list of positive weights, using `math.fsum` for the sums. Return 0.0 for an empty list.
+starter:
+```python
+import math
+
+def effective_sample_size(weights):
+    pass
+```
+tests:
+```python
+assert abs(effective_sample_size([1, 1, 1, 1]) - 4.0) < 1e-9
+assert abs(effective_sample_size([1, 1, 1, 9]) - 144 / 84) < 1e-9
+assert abs(effective_sample_size([0.5, 0.5, 2.0, 2.0]) - 25 / 8.5) < 1e-9
+assert effective_sample_size([]) == 0.0
+assert effective_sample_size([3.0]) == 1.0
+```
+model:
+```python
+import math
+
+def effective_sample_size(weights):
+    """Kish effective sample size of a set of weights."""
+    if not weights:
+        return 0.0
+    total = math.fsum(weights)
+    return total * total / math.fsum(w * w for w in weights)
+```
+hint: Square the sum of the weights, then divide by the sum of squared weights.
+solution: With equal weights the effective sample size equals the number of people; a single dominant weight pulls it toward 1. In the second test one weight of 9 among three of 1 gives an effective sample size of only 1.7 out of 4 people.

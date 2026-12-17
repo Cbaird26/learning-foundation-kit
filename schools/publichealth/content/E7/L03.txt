@@ -1,0 +1,246 @@
+@lesson
+title: The basic reproduction number and the final size relation
+summary: Define and compute the basic reproduction number, solve the final size relation by iteration in Python, and use it to move between R0 and the share of a population ever infected.
+objective: Define $R_0$ precisely, derive $R_0 = \beta/\gamma$ for the SIR model, and decompose it into contact rate, transmission probability and infectious duration.
+objective: Explain the next-generation idea behind $R_0$ as the dominant eigenvalue of a matrix, and why $R_0 = 1$ is a threshold.
+objective: Derive the final size relation $z = 1 - e^{-R_0 z}$ and solve it by fixed-point iteration in code.
+objective: Estimate $R_0$ from the final size of a completed epidemic and state the assumptions that make this valid.
+reading: Introducing Mathematical Biology (Alex Best): the material on the SIR model, the basic reproduction number and the epidemic threshold; look up the final size of an epidemic.
+
+@article
+Two invented towns each meet the same virus. In Alder Falls, nearly everyone shares a crowded commute; in Quarry Bend, people travel by car and meet few others. A single sick person in Alder Falls infects several people before recovering; in Quarry Bend, barely one. The virus is the same, but the towns differ in how often an infectious person meets a susceptible one. The **basic reproduction number**, $R_0$, summarizes this: it is the expected number of secondary infections caused by one typical infectious person introduced into a completely susceptible population.
+
+### What $R_0$ is and is not
+
+$R_0$ is a property of a pathogen in a particular population, behavior and setting, and not a fixed biological constant. It is defined at the start, before any immunity exists and before control measures. The same pathogen has a different $R_0$ in a nursing home, a school and a rural village. It is not a rate (it has no time unit), and it is not the average number of people one person actually infects over the whole epidemic. Later in an epidemic the relevant quantity is the **effective reproduction number**, $R_e = R_0 \times$ (fraction susceptible), which falls as people are infected or vaccinated (lesson 4). Estimates of $R_0$ come with ranges and depend on the method and the population studied.
+
+### $R_0$ in the SIR model
+
+An infectious person transmits at rate $\beta$ per day and remains infectious for an average of $1/\gamma$ days, so in a fully susceptible population
+
+$$R_0 = \frac{\beta}{\gamma}.$$
+
+It helps to break $\beta$ into behavior and biology. If an infectious person has $c$ contacts per day, and each contact with a susceptible person transmits with probability $\tau$, then $\beta = \tau c$ and $R_0 = \tau\, c\, D$, where $D = 1/\gamma$ is the mean infectious period. Interventions act on different factors: distancing lowers $c$, masks or ventilation lower $\tau$, and isolation lowers $D$.
+
+The threshold follows from the equation for infectious people, $dI/dt = I(\beta S/N - \gamma)$. In a fully susceptible population an epidemic grows if $\beta > \gamma$, that is if $R_0 > 1$, and dies out if $R_0 < 1$. At $R_0 = 1$ each case replaces itself on average.
+
+### The next-generation idea (outline)
+
+For models with several kinds of infected people (latent and infectious, children and adults), $R_0$ is defined through the **next-generation matrix** $K$. Its entry $K_{ij}$ is the expected number of new type-$i$ infections caused by one type-$j$ infectious person over their infectious life in a fully susceptible population. Then $R_0$ is the **dominant eigenvalue** of $K$: the long-run factor by which the number of infections grows from one generation to the next. For the SIR and SEIR models $K$ is a single number, $\beta/\gamma$. Lesson 7 builds a two-by-two $K$ for age groups and finds its eigenvalue with `psystats.eig_sym` in a symmetric case.
+
+### The final size relation
+
+How many people does an epidemic infect in the end? Divide the equations for $S$ and $R$:
+
+$$\frac{dS}{dR} = -\frac{\beta S/N}{\gamma} = -\frac{R_0}{N}\, S, \qquad\text{so}\qquad S(\infty) = S(0)\, e^{-R_0 (R(\infty) - R(0))/N}.$$
+
+Let $z$ be the fraction of the population infected during the epidemic, starting from a negligible number of infectious people and with everyone else susceptible. Then $R(\infty)/N = z$ and $S(\infty)/N = 1 - z$, which gives the **final size relation**
+
+$$z = 1 - e^{-R_0 z}.$$
+
+(Kermack and McKendrick (1927) derived this relation.) It always has the solution $z = 0$. If $R_0 > 1$ it has exactly one other solution between 0 and 1, the final size; if $R_0 \le 1$ the only solution is zero. The relation does not depend on $\gamma$ separately: a slow and a fast pathogen with the same $R_0$ infect the same fraction, and differ only in how quickly. For $R_0 = 1.2$ the final size is 31%, for 1.5 it is 58%, for 5 it is 99%.
+
+There is no formula for $z$ in elementary functions, but **fixed-point iteration** works: start at $z_0 = 0.5$ and repeat $z_{k+1} = 1 - e^{-R_0 z_k}$ until it stops changing. For $R_0 > 1$ the iterates converge to the positive root; the closer $R_0$ is to 1, the slower the convergence.
+
+```python
+import math
+
+def final_size(r0, tol=1e-10):
+    if r0 <= 1:
+        return 0.0
+    z = 0.5
+    while True:
+        z_new = 1 - math.exp(-r0 * z)
+        if abs(z_new - z) < tol:
+            return z_new
+        z = z_new
+```
+
+### Using the relation backward
+
+If an epidemic in a closed population has run its course and a fraction $z$ was infected, rearranging gives $R_0 = -\ln(1 - z)/z$. This estimate assumes homogeneous mixing, lasting immunity, no interventions and an initial population that was fully susceptible. If people who were already immune are counted in the denominator, or if control measures were put in place, the estimate is wrong. An epidemic also overshoots the herd immunity threshold: it keeps infecting people after $R_e$ falls below 1, because the infectious people already present continue to transmit.
+
+@example
+title: From contacts to $R_0$ and the final size
+problem: For an invented respiratory virus, an infectious person has $c = 10$ contacts per day, each contact with a susceptible person transmits with probability $\tau = 0.05$, and the mean infectious period is $D = 4$ days. (a) Find $\beta$, $\gamma$ and $R_0$. (b) Find the final size by iteration.
+step: $\beta = \tau c = 0.05 \times 10 = 0.5$ per day and $\gamma = 1/D = 0.25$ per day.
+step: $R_0 = \beta/\gamma = 0.5/0.25 = 2$, which equals $\tau c D = 0.05 \times 10 \times 4$.
+step: Iterate $z_{k+1} = 1 - e^{-2 z_k}$ from $z_0 = 0.5$: $z_1 = 0.6321$, $z_2 = 0.7175$, $z_3 = 0.7618$, $z_4 = 0.7824$, and the iterates settle at $z = 0.7968$.
+step: Interpretation: about 80% of the population would be infected over the whole epidemic, even though each case replaces itself with only two new ones at the start.
+answer: $\beta = 0.5$, $\gamma = 0.25$, $R_0 = 2$ and a final size of about 79.7% (invented numbers).
+
+@mistakes
+- Treating $R_0$ as a fixed property of the pathogen. It depends on the population, its contacts and the setting, and it is defined before immunity or control.
+- Using $R_0$ where $R_e$ is meant. After some of the population is immune or vaccinated, the number of new infections per case is $R_0 s$, with $s$ the susceptible fraction.
+- Applying the final size relation to an epidemic that was controlled, or in a population where many people were already immune, and reading the result as $R_0$.
+- Expecting an epidemic to stop at the herd immunity threshold. The infection continues past it, and the final size is larger than $1 - 1/R_0$.
+
+@practice num
+prompt: In an SIR model the transmission rate is $\beta = 0.35$ per day and recovery occurs at rate $\gamma = 0.1$ per day. What is $R_0$? Give the answer to two decimal places.
+answer: 3.5
+unit: secondary infections per infectious person
+tol: 0.005
+check: 0.35 / 0.1
+hint: $R_0 = \beta/\gamma$ for the SIR model.
+solution: $R_0 = 0.35/0.1 = 3.5$. Equivalently, the mean infectious period is $1/0.1 = 10$ days, and an infectious person transmits at 0.35 per day, so a typical case produces $0.35 \times 10 = 3.5$ new infections in a fully susceptible population.
+
+@practice num
+prompt: Another invented pathogen is transmitted with probability $\tau = 0.03$ per contact, an infectious person has $c = 14$ contacts per day with susceptible people, and the mean infectious period is $D = 6$ days. If isolation cut the infectious period at home from 6 days to 3 days, what would the new $R_0$ be? Give the answer to two decimal places.
+answer: 1.26
+unit: secondary infections per infectious person
+tol: 0.005
+check: 0.03 * 14 * 3
+hint: $R_0 = \tau\, c\, D$, and only $D$ changes.
+solution: With $D = 3$ days, $R_0 = 0.03 \times 14 \times 3 = 1.26$, half of the original 2.52. Because $R_0$ is proportional to the infectious period, halving $D$ halves $R_0$; in this invented example that is not enough to push $R_0$ below 1 by itself.
+
+@practice code
+prompt: Write `final_size(r0, tol=1e-10)` that returns the fraction of a population ever infected in an SIR epidemic that starts from a negligible number of infectious people in a fully susceptible population. Solve $z = 1 - e^{-R_0 z}$ by fixed-point iteration starting at $z = 0.5$, stopping when successive values differ by less than `tol`. Return `0.0` when $R_0 \le 1$.
+starter:
+```python
+import math
+
+def final_size(r0, tol=1e-10):
+    pass
+```
+tests:
+```python
+assert abs(final_size(2.4) - 0.8786) < 1e-4
+assert abs(final_size(1.3) - 0.4230) < 1e-4
+assert abs(final_size(5.0) - 0.9930) < 1e-4
+assert final_size(0.8) == 0.0 and final_size(1.0) == 0.0
+z = final_size(1.7)
+assert abs(z - (1 - math.exp(-1.7 * z))) < 1e-8
+```
+model:
+```python
+import math
+
+def final_size(r0, tol=1e-10):
+    """Final size fraction by fixed-point iteration of z = 1 - exp(-r0 z)."""
+    if r0 <= 1:
+        return 0.0
+    z = 0.5
+    while True:
+        z_new = 1 - math.exp(-r0 * z)
+        if abs(z_new - z) < tol:
+            return z_new
+        z = z_new
+```
+hint: Without the early return, starting at 0.5 with $R_0 \le 1$ would converge to zero extremely slowly or not at all.
+hint: A `while True` loop that updates `z` and returns when the change is below `tol` does it.
+solution: The final size is a fixed point of $z \mapsto 1 - e^{-R_0 z}$, found by iterating the map. The last test checks the defining equation directly (the residual is near zero), and the cases $R_0 \le 1$ return zero because no epidemic can start there.
+
+@practice table
+prompt: Solve the final size relation for $R_0 = 1.8$ by hand with fixed-point iteration, $z_{k+1} = 1 - e^{-1.8 z_k}$ starting at $z_0 = 0.5$. Enter each iterate to four decimal places, using unrounded values from step to step.
+header: Iteration | $z_k$
+cells: 0 | 0.5000
+cells: 1 | {{0.5934}}
+cells: 2 | {{0.6564}}
+cells: 3 | {{0.6932}}
+cells: 4 | {{0.7128}}
+tol: 0.0006
+check: [1 - math.exp(-1.8 * 0.5), 1 - math.exp(-1.8 * (1 - math.exp(-0.9))), 0.693168523054, 0.712836443279]
+hint: The first iterate is $1 - e^{-0.9}$.
+hint: Each new iterate uses the previous one in the exponent: $e^{-1.8 z_{k}}$.
+solution: $z_1 = 1 - e^{-0.9} = 0.5934$, $z_2 = 1 - e^{-1.8 \times 0.5934} = 0.6564$, $z_3 = 0.6932$ and $z_4 = 0.7128$. The iterates increase and approach the fixed point about 0.7324; each step closes only about a third of the remaining gap, which is why convergence is slow when $R_0$ is not far above 1.
+
+@practice code
+prompt: Write `r0_from_final_size(z)` that returns $R_0 = -\ln(1 - z)/z$ for the fraction $z$ of a closed, fully susceptible, homogeneously mixing population infected over a completed SIR epidemic. It should raise `ValueError` unless $0 < z < 1$.
+starter:
+```python
+import math
+
+def r0_from_final_size(z):
+    pass
+```
+tests:
+```python
+assert abs(r0_from_final_size(0.8) - 2.0118) < 1e-3
+assert abs(r0_from_final_size(0.25) - 1.1507) < 1e-3
+assert raises(ValueError, r0_from_final_size, 0)
+assert raises(ValueError, r0_from_final_size, 1.0)
+z = 0.6
+r0 = r0_from_final_size(z)
+assert abs(z - (1 - math.exp(-r0 * z))) < 1e-9
+```
+model:
+```python
+import math
+
+def r0_from_final_size(z):
+    """R0 implied by a final size fraction z in a closed, homogeneous SIR epidemic."""
+    if not 0 < z < 1:
+        raise ValueError("z must be strictly between 0 and 1")
+    return -math.log(1 - z) / z
+```
+hint: Solve $z = 1 - e^{-R_0 z}$ for $R_0$.
+solution: Rearranging $e^{-R_0 z} = 1 - z$ gives $R_0 = -\ln(1 - z)/z$. At $z = 1$ the logarithm diverges (no finite $R_0$ gives certain infection of everyone) and at $z = 0$ the formula is undefined, so both are rejected. The final test confirms that the result satisfies the final size relation.
+
+@practice mc
+prompt: Two invented outbreaks of the same SIR-type infection, in closed and fully susceptible populations of equal size, have the same $R_0 = 2.2$. In the first, the infectious period is 3 days; in the second, it is 9 days. Which statement is correct?
+choice*: The fractions of each population ever infected are the same, but the epidemic in the first population is faster.
+choice: The first outbreak infects a larger fraction of its population because the transmission rate $\beta$ is larger.
+choice: The second outbreak infects a larger fraction because infectious people stay infectious longer.
+choice: The fraction infected cannot be determined without knowing $\gamma$ separately.
+hint: The final size relation involves only $R_0$.
+solution: The final size depends on $R_0$ alone, $z = 1 - e^{-R_0 z}$. With the same $R_0$, the pathogen with the shorter infectious period has a proportionally larger $\beta$ and so a faster epidemic, but both infect the same fraction. A longer infectious period raises $R_0$ only if $\beta$ is held fixed, and here $R_0$ is held fixed.
+
+@practice self
+prompt: A county board member says, "The report says $R_0$ is 2.5 for this virus, so every sick person will infect two or three others, anywhere in the country." In five or six sentences, explain what is right and what is wrong in this statement, and describe how you could use the [outbreak simulator's SIR preset](#sim-sir) to show the board what $R_0$ means for the course of an epidemic (what would you change, and what would you watch).
+solution: $R_0 = 2.5$ is the average number of secondary infections one infectious person causes at the start in a fully susceptible population with the contact patterns and behavior in which it was estimated; it is not a constant of the virus, and it falls in effect once people are immune or contacts are reduced, since $R_e = R_0 s$. Cases do not all infect exactly two or three people; the number is an average with wide variation, and later cases infect fewer as susceptibles are depleted. A different setting (a crowded nursing home or a sparsely populated area) has a different $R_0$, and an estimate carries an uncertainty range. In the simulator I would run the preset with $R_0$ set to 2.5, note the peak and final size (about 89%), and then lower $R_0$ toward 1 to show that the peak shrinks and arrives later and that below 1 no epidemic occurs; changing the infectious period alone would show that the final size depends on $R_0$ only.
+rubric: Explains $R_0$ as an average in a fully susceptible population and a particular setting, not a constant or a fixed number per case.
+rubric: Says that $R_e$ falls as immunity accumulates or contacts are reduced.
+rubric: Describes a concrete use of the simulator (vary $R_0$, watch peak, timing and final size) and notes the threshold at 1.
+hint: Separate the definition of $R_0$ from what it does not guarantee.
+
+@quiz mc
+prompt: A modeler calculates $R_0$ from the final size of an outbreak with $R_0 = -\ln(1 - z)/z$. Which situation would make this estimate unreliable?
+choice*: A large share of the population was already immune before the outbreak, and the denominator counts the whole population as susceptible
+choice: The outbreak ran its course in a closed population with homogeneous mixing
+choice: The infectious period was exponentially distributed
+choice: The first case was introduced into a fully susceptible population
+hint: The relation assumes a fully susceptible starting population and no interventions.
+solution: The relation assumes everyone was susceptible at the start, so prior immunity (or control measures that changed transmission) would bias the estimate: the fraction infected of the whole population is smaller than the fraction of the susceptible people infected, and the estimate is biased, typically too low. A closed, well-mixed population and an exponential infectious period are the model's own assumptions, and introduction into a fully susceptible population is the situation the relation describes.
+
+@quiz num
+prompt: In a closed population assumed to mix homogeneously, a completed SIR epidemic infected 70% of the people. Using $R_0 = -\ln(1 - z)/z$, what $R_0$ does this imply? Give the answer to two decimal places.
+answer: 1.72
+unit: secondary infections per infectious person
+tol: 0.005
+check: -math.log(1 - 0.7) / 0.7
+hint: Use $z = 0.7$ and the natural logarithm.
+solution: $R_0 = -\ln(0.3)/0.7 = 1.2040/0.7 = 1.72$. An $R_0$ below 2 can still infect most of the population over the whole epidemic.
+
+@quiz code
+prompt: Write `attack_rate_ode(beta, gamma, n, i0, days)` that solves the SIR model with `phstats.ode_rk4` at the daily times $0, 1, \ldots,$ `days`, starting with `i0` infectious people and the rest of the `n` susceptible, and returns the fraction of the population that is no longer susceptible at the end, $(N - S)/N$.
+starter:
+```python
+import phstats
+
+def attack_rate_ode(beta, gamma, n, i0, days):
+    pass
+```
+tests:
+```python
+z = attack_rate_ode(0.32, 0.2, 10000, 1, 400)
+assert abs(z - 0.6421) < 0.002
+assert abs(z - (1 - 2.718281828 ** (-1.6 * 0.6420))) < 0.003
+assert attack_rate_ode(0.15, 0.2, 10000, 1, 400) < 0.01
+assert 0 <= attack_rate_ode(0.5, 0.25, 1000, 5, 100) <= 1
+```
+model:
+```python
+import phstats
+
+def attack_rate_ode(beta, gamma, n, i0, days):
+    """Fraction of the population infected by the end of a numerical SIR run."""
+    def deriv(t, y):
+        s, i, r = y
+        new = beta * s * i / n
+        return [-new, new - gamma * i, gamma * i]
+
+    states = phstats.ode_rk4(deriv, [n - i0, i0, 0], list(range(days + 1)))
+    return (n - states[-1][0]) / n
+```
+hint: Reuse the SIR derivative function from the lesson, and take the last state.
+solution: With $R_0 = 1.6$ the numerical solution gives a final fraction near 0.642, which agrees with the root of the final size relation, because the relation is exact for the model when the initial infection is tiny. The run with $\beta < \gamma$ shows no epidemic at all, with fewer than 1% infected.

@@ -1,0 +1,255 @@
+@lesson
+title: Dashboards and geographic information
+summary: Design a dashboard view around a decision, explain the main pitfalls of maps (small numbers, unit of area, privacy), and compute class breaks, distances and area counts in Python.
+objective: Design a dashboard view for a stated decision and explain each choice of indicator, chart, filter and annotation.
+objective: Describe geocoding, point and area maps, and the pitfalls of maps of small areas (small numbers, the modifiable areal unit problem, ecological inference, privacy).
+objective: Classify values into map classes, find the nearest facility with a distance formula, and count points in areas in Python.
+objective: Describe a map in words for a reader who cannot see it.
+reading: CDC, Updated Guidelines for Evaluating Public Health Surveillance Systems (MMWR, 2001): the part on usefulness and on how surveillance information is disseminated (look up usefulness of a surveillance system).
+
+@article
+The Riverbend County health officer has funds for one mobile outreach team and has to say, by Friday, where it should go first. A table of 60 tract-level numbers would take an afternoon to read; a map of counts would send the team to the largest neighborhoods; a map of rates for tracts of a few hundred people would light up places where one case moved the color. A good dashboard view answers the officer's question, makes the caveats visible, and does not overwhelm. You can try building views on the [Explore the Riverbend County dashboard](#data-county) and the [Explore the surveillance dashboard](#data-surveillance).
+
+### Dashboards: decision first
+
+A **dashboard** is a screen of indicators, charts and maps that is updated regularly and used for monitoring and decisions. Design it backward from the decision.
+
+1. **Who uses it, and for what decision?** The officer deciding where to place a team, an epidemiologist checking for outbreaks, the public looking for local information. Each needs different detail.
+2. **Choose few indicators**, each defined (numerator, denominator, period, case definition) and each tied to the decision. Key figures first, detail on request.
+3. **Pick the display for each indicator** (see week 9): trends as lines, comparisons as bars from zero, places as maps.
+4. **Add filters sparingly** (time, place, age group), and show what is filtered. Filters can create tiny groups with unstable rates.
+5. **Show the caveats where the numbers are**: the date through which data are complete, incomplete recent weeks, small counts flagged or suppressed, a definition change, the source.
+6. **Make it accessible** (color, labels, text alternatives) and fast, and document who maintains it and when it updates.
+
+A dashboard that nobody understands, or that reports a number without its meaning, is worse than a table.
+
+### Geographic information
+
+A **geographic information system (GIS)** stores, analyzes and displays data tied to places. **Geocoding** converts an address into coordinates; the **match rate** is the share of addresses that could be placed and can differ by area (rural routes and new streets are matched less often), which biases a map. Events can be mapped as **points** (each case at a location) or aggregated to **areas** (counts or rates by tract, county or neighborhood) in a **choropleth map**, which shades areas by value.
+
+Aggregating points to areas is a basic operation: for each point, find the area that contains it, and count. The rate then needs the area's population.
+
+### Pitfalls of maps
+
+- **Counts versus rates.** A map of counts shows population. Map rates, and show the population or flag small ones.
+- **Small numbers.** Rates of small areas are unstable: a tract of 400 people with two cases has a very high rate, and with none, a rate of zero. Extreme values on a map are often the smallest areas. Remedies include pooling years or neighboring areas, using larger areas, showing intervals, and **smoothing**, which borrows information from neighbors (empirical Bayes methods do this formally).
+- **The modifiable areal unit problem.** The pattern changes with the boundaries and scale chosen: a hot spot in tracts may vanish in larger zones. Say which units you used and why.
+- **Ecological inference.** A pattern across areas (high poverty and high rates) does not show that the people who are poor are the ones who are ill; individual-level data are needed.
+- **Class breaks and color.** Equal-interval classes divide the range into equal widths; quantile classes put equal numbers of areas in each class; natural breaks follow gaps in the data. The same data look different with each, so state the method.
+- **Privacy.** A dot at a street address in a small area can identify a person. Public maps aggregate to larger areas or displace the points; week 11 returns to this.
+
+Spatial methods also include **cluster detection** (a scan statistic that moves a window over the map and tests whether the count inside is more than chance explains) and **access analyses** (how far residents are from the nearest clinic).
+
+### Describing a map in words
+
+Since a map is an image, give readers a text description: "Rates are highest in the northeast tracts (more than 300 per 100,000) and lowest in the southwest (under 100). Three tracts in the north have populations under 500 and are shown in gray because their rates are unstable." State the highest and lowest areas, the pattern, the data caveats and the source.
+
+### Python helpers
+
+```python
+import math
+
+def haversine_km(lat1, lon1, lat2, lon2):
+    """Great-circle distance in kilometers (Earth radius 6371 km)."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dlat, dlon = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dlat / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlon / 2) ** 2
+    return 2 * 6371 * math.asin(math.sqrt(a))
+```
+
+The same distance function supports access analyses and cluster checks, and it is one of the few geographic computations that needs nothing beyond the standard library.
+
+@example
+title: Pooling small areas
+problem: Four invented tracts had 2, 1, 0 and 6 cases over a year, with populations of 1,000, 500, 400 and 3,000. Compute each tract's rate per 100,000 and the pooled rate of all four. Which tract rates are reliable?
+step: Tract rates per 100,000: $2/1{,}000 \to 200$; $1/500 \to 200$; $0/400 \to 0$; $6/3{,}000 \to 200$.
+step: Pooled: $9$ cases among $4{,}900$ people, $9/4{,}900 = 183.7$ per 100,000.
+step: The rates of 200, 200 and 0 each rest on 2, 1 and 0 cases. A single case more or less would change them by 100 per 100,000 or more, so none is reliable; the pooled rate rests on 9 cases and is a better summary.
+step: On a map, tract 3 would be shaded as the safest with a rate of zero, though the data cannot show it. Flag or pool such tracts.
+answer: Tract rates 200, 200, 0 and 200; pooled rate 183.7 per 100,000.
+
+@example
+title: Equal-interval classes
+problem: Tract rates (per 100,000) are 12, 18, 25, 31, 44 and 60. Make three equal-interval classes between the lowest and highest values, with each class including its lower limit (the highest class includes 60). Assign each rate to a class.
+step: The range is $60 - 12 = 48$, so each class is $48/3 = 16$ wide.
+step: Class 1 is 12 up to (not including) 28; class 2 is 28 up to (not including) 44; class 3 is 44 to 60.
+step: Assignments: 12, 18 and 25 are in class 1; 31 is in class 2; 44 and 60 are in class 3.
+step: A quantile classification of the same six values would put two in each class. Neither is wrong, but the maps give different impressions, so state the method.
+answer: Classes 1, 1, 1, 2, 3, 3.
+
+@mistakes
+- Mapping counts when populations differ, and reading the dark areas as high-risk.
+- Reading a rate of zero in a small area as no risk, or the darkest color in a small area as a hot spot, when each rests on a handful of cases.
+- Drawing a conclusion about individuals from the pattern across areas (ecological fallacy).
+- Publishing a point map of cases at street addresses, which can identify people.
+
+@practice code
+prompt: Write `equal_interval_classes(values, n_classes)` that returns, for each value, its class number from 1 to `n_classes` using equal-width intervals between the minimum and maximum of `values`. Each class includes its lower limit, and the maximum value is in the last class. If all values are equal, every value is in class 1.
+starter:
+```python
+def equal_interval_classes(values, n_classes):
+    pass
+```
+tests:
+```python
+assert equal_interval_classes([12, 18, 25, 31, 44, 60], 3) == [1, 1, 1, 2, 3, 3]
+assert equal_interval_classes([0, 5, 10], 2) == [1, 2, 2]
+assert equal_interval_classes([7, 7, 7], 4) == [1, 1, 1]
+assert equal_interval_classes([1, 2, 3, 4, 5], 5) == [1, 2, 3, 4, 5]
+assert equal_interval_classes([10, 20], 3) == [1, 3]
+```
+model:
+```python
+def equal_interval_classes(values, n_classes):
+    """Class numbers (1 to n_classes) from equal-width intervals."""
+    low, high = min(values), max(values)
+    if high == low:
+        return [1] * len(values)
+    width = (high - low) / n_classes
+    return [min(n_classes, int((v - low) / width) + 1) for v in values]
+```
+hint: The class width is the range divided by the number of classes.
+hint: A value's class is the number of whole widths above the minimum, plus one; the maximum must not go beyond the last class.
+solution: Subtract the minimum, divide by the width, take the whole part and add one. The maximum would land exactly on the upper edge of the last class and get number `n_classes + 1`, so the result is capped at `n_classes`. Equal values have a range of zero, which must be handled before dividing.
+
+@practice code
+prompt: Write `nearest_facility(home, facilities)` for a home location `(latitude, longitude)` in degrees and a dictionary of facility names to `(latitude, longitude)`. Return a tuple `(name, distance_km)` of the nearest facility by great-circle distance with the haversine formula and an Earth radius of 6371 km. The helper `haversine_km` is supplied.
+starter:
+```python
+import math
+
+def haversine_km(lat1, lon1, lat2, lon2):
+    """Supplied: great-circle distance in kilometers."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dlat, dlon = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dlat / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlon / 2) ** 2
+    return 2 * 6371 * math.asin(math.sqrt(a))
+
+def nearest_facility(home, facilities):
+    pass
+```
+tests:
+```python
+name, d = nearest_facility((0, 0), {"east": (0, 1), "far": (0, 5)})
+assert name == "east" and abs(d - 111.19) < 0.05
+name, d = nearest_facility((10, 20), {"a": (10, 20), "b": (11, 20)})
+assert name == "a" and abs(d) < 1e-6
+name, d = nearest_facility((0, 0), {"north": (2, 0), "east": (0, 1)})
+assert name == "east" and abs(d - 111.19) < 0.05
+name, d = nearest_facility((45, 10), {"only": (46, 10)})
+assert name == "only" and abs(d - 111.19) < 0.05
+```
+model:
+```python
+import math
+
+def haversine_km(lat1, lon1, lat2, lon2):
+    """Supplied: great-circle distance in kilometers."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dlat, dlon = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dlat / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dlon / 2) ** 2
+    return 2 * 6371 * math.asin(math.sqrt(a))
+
+def nearest_facility(home, facilities):
+    """Name and distance in km of the facility nearest to home."""
+    best_name, best_distance = None, None
+    for name, (lat, lon) in facilities.items():
+        d = haversine_km(home[0], home[1], lat, lon)
+        if best_distance is None or d < best_distance:
+            best_name, best_distance = name, d
+    return best_name, best_distance
+```
+hint: Compute the distance to every facility and keep the smallest.
+solution: One degree of latitude (or of longitude on the equator) is about 111.19 km on a sphere of radius 6371 km, which the tests use. A loop with a running minimum returns the name along with the distance. The simple straight-line distance ignores roads and travel time, which a real access analysis would add.
+
+@practice num
+prompt: Three small invented tracts had 2, 1 and 4 cases in a year, with populations of 1,500, 800 and 2,700. What is the pooled rate for the three tracts together, per 100,000 population? Round to one decimal place.
+answer: 140.0
+unit: per 100,000
+tol: 0.05
+check: (2 + 1 + 4) / (1500 + 800 + 2700) * 100000
+hint: Add the cases and add the populations, then divide.
+solution: Pooled cases are $2 + 1 + 4 = 7$ and the pooled population is $1{,}500 + 800 + 2{,}700 = 5{,}000$, so the rate is $7/5{,}000 = 140.0$ per 100,000. This is not the mean of the three tract rates (133.3, 125.0 and 148.1), because tracts with larger populations count for more.
+
+@practice table
+prompt: Four invented tracts report cases and populations over one year. Compute each tract's rate per 100,000 (one decimal place) and the pooled rate for all four tracts (one decimal place).
+header: Tract | Cases | Population | Rate per 100,000
+cells: Tract 1 | 3 | 2,000 | {{150.0}}
+cells: Tract 2 | 6 | 4,000 | {{150.0}}
+cells: Tract 3 | 0 | 1,000 | {{0.0}}
+cells: Tract 4 | 11 | 10,000 | {{110.0}}
+cells: All tracts pooled | 20 | 17,000 | {{117.6}}
+check: [3 / 2000 * 100000, 6 / 4000 * 100000, 0, 11 / 10000 * 100000, 20 / 17000 * 100000]
+hint: Divide cases by population in each row, and use the totals for the last row.
+solution: The tract rates are 150.0, 150.0, 0.0 and 110.0 per 100,000, and the pooled rate is $20/17{,}000 = 117.6$. Tract 3's zero rests on a population of 1,000 and zero cases; with a pooled rate of 117.6 we would expect about 1.2 cases there, so the observation of zero is not evidence of lower risk.
+
+@practice matrix
+prompt: Choose the main pitfall that each situation illustrates.
+column: Modifiable areal unit problem
+column: Ecological fallacy
+column: Small-number instability
+column: Privacy risk
+row: A hot spot visible in 60 small tracts disappears when the tracts are combined into 6 larger zones. => Modifiable areal unit problem
+row: A report concludes that, because high-poverty tracts have high rates, poor individuals must be the ones who are ill. => Ecological fallacy
+row: A tract of 400 residents is shaded in the darkest class after two cases. => Small-number instability
+row: A public map places a dot for each case at its street address in a rural township. => Privacy risk
+hint: Is the problem about the boundaries, about inference to individuals, about the number of events, or about identifying people?
+solution: A pattern that depends on the size and shape of the areas is the modifiable areal unit problem. Inferring individual risk from area-level associations is the ecological fallacy. Two cases in a small population make the rate unstable. A dot at an address in a sparsely populated area can identify a person.
+
+@practice self
+prompt: The Riverbend County health officer must decide where to place one mobile outreach team for asthma care for children. Use the [Riverbend County dashboard](#data-county) to look at asthma emergency visits by neighborhood and age group, and the [surveillance dashboard](#data-surveillance) for the pattern over time. In five or six sentences, describe the view you would build for the officer: the indicators, charts, filters and caveats, and explain each choice.
+solution: The main indicator would be the age-specific rate of asthma emergency visits in children, per 10,000 children per year, by neighborhood, with a confidence interval, because the decision is about where children are at highest risk and age adjustment of all ages would hide that; a bar chart starting at zero, sorted by rate, answers "which neighborhoods are highest" better than a map for six areas. A second panel would show the trend over five years for the top neighborhoods so that the officer can see whether a high rate is persistent or a single year. Filters would be limited to age group and year, with counts shown beside every rate and small counts flagged, since filtering to a single age group in a small neighborhood leaves few events. Caveats in view: the source and date, the definition of an asthma emergency visit, and that rates describe neighborhoods and not individual children. I would also show the number of children, because the officer's team has a capacity and the number of children served matters beside the rate.
+rubric: Chooses indicators and displays that fit the decision (rates by neighborhood with intervals, the trend).
+rubric: Limits filters and shows counts and small-number caveats.
+rubric: Gives the source, definitions and the limits of area-level data.
+hint: Say what the officer decides and what each element of the view tells them.
+
+@quiz code
+prompt: Write `count_in_areas(points, areas)` that counts how many points fall in each rectangular area. `points` is a list of `(x, y)` pairs; `areas` is a dictionary from an area name to `(xmin, ymin, xmax, ymax)`. A point on an edge is inside. A point that falls in more than one area is assigned to the first area in the dictionary's order that contains it; a point in no area is ignored. Return a dictionary with every area name as a key (zero if it has no points).
+starter:
+```python
+def count_in_areas(points, areas):
+    pass
+```
+tests:
+```python
+areas = {"north": (0, 5, 10, 10), "south": (0, 0, 10, 5)}
+assert count_in_areas([(1, 1), (2, 7), (3, 5), (9, 9)], areas) == {"north": 3, "south": 1}
+assert count_in_areas([(20, 20)], areas) == {"north": 0, "south": 0}
+assert count_in_areas([], areas) == {"north": 0, "south": 0}
+assert count_in_areas([(10, 0), (0, 10)], areas) == {"north": 1, "south": 1}
+```
+model:
+```python
+def count_in_areas(points, areas):
+    """Number of points in each rectangular area (edges inclusive, first match wins)."""
+    counts = {name: 0 for name in areas}
+    for x, y in points:
+        for name, (xmin, ymin, xmax, ymax) in areas.items():
+            if xmin <= x <= xmax and ymin <= y <= ymax:
+                counts[name] += 1
+                break
+    return counts
+```
+hint: Start with a zero count for every area, then give each point to the first area that contains it.
+solution: Initializing every area with zero ensures areas without points still appear, so their rate can be shown (and flagged) rather than missing. The rule for boundary points makes the point (3, 5), on the edge between the two areas, count once, for the first area. The counts need each area's population before they become rates.
+
+@quiz mc
+prompt: A choropleth map shades 80 small tracts by rate, and the darkest tracts are mostly the ones with the fewest residents. What is the most likely explanation, and what is the best remedy?
+choice*: Small populations make rates unstable and extreme; pool areas or years, smooth the rates, or flag or suppress rates based on few events.
+choice: Small tracts always have the highest true risk, so no remedy is needed.
+choice: The color scale is the wrong hue; switch to red and green.
+choice: The map should show counts instead of rates.
+choice: The tracts should be removed from the map without comment.
+hint: What happens to a rate when a population is small and one case is added?
+solution: With small populations, a handful of cases moves a rate a great deal, so the highest and the lowest rates come disproportionately from the smallest areas. Pooling, smoothing, or flagging rates based on few events addresses it. Counts would show population again, and removing tracts silently hides the problem.
+
+@quiz mc
+prompt: Which statement about the design of a public health dashboard is best?
+choice*: Start from the decision and the user, show a few defined indicators with their data date and caveats, and keep filters limited.
+choice: Include every available indicator so that any user can find any number.
+choice: Show only the most recent value of each indicator, without definitions, to keep it simple.
+choice: Use the same chart type for all indicators for consistency, whatever the question.
+choice: Hide uncertainty and small counts so that the dashboard looks authoritative.
+hint: Who will use the dashboard, and what must they be able to decide?
+solution: A dashboard serves a decision: the user needs a few well-defined indicators in the right display, with the caveats. Including everything overwhelms users, omitting definitions leaves the numbers uninterpretable, one chart type for everything ignores the questions, and hiding uncertainty misleads.

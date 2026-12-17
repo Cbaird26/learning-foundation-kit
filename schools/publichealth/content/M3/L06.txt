@@ -1,0 +1,271 @@
+@lesson
+title: Record linkage and deduplication
+summary: Explain why records must be deduplicated and linked, compare deterministic and probabilistic matching, and deduplicate a line list and score a record pair in Python.
+objective: Explain why duplicate and unlinked records distort surveillance counts and what linkage allows.
+objective: Describe deterministic matching, probabilistic matching (agreement and disagreement weights) and blocking in outline.
+objective: Deduplicate a list of reports on normalized name and date of birth in Python.
+objective: Evaluate a matching rule by its sensitivity and predictive value positive on a reviewed sample.
+reading: CDC, Updated Guidelines for Evaluating Public Health Surveillance Systems (MMWR, 2001): the part on sources of reports and duplicate reporting (look up how reporting sources overlap).
+
+@article
+A county health department receives a report of a hepatitis infection from a laboratory on Monday and another report from the patient's clinic on Thursday. In the line list they appear as two rows with the names "Maria D. Reyes" and "REYES, MARIA" and the same date of birth. Count them as two cases and the county's number is wrong by one; multiply by hundreds of reports from several sources and the error is large. **Deduplication** finds the rows that describe the same person (or the same event) and keeps one. **Record linkage** is the broader task of finding records that refer to the same person across different files, such as joining case reports to a vaccination registry or to death records, to learn what no single file can show.
+
+### Why it matters
+
+Duplicates inflate counts and rates, distort the epidemic curve, and can even trigger false alarms. Missed links do the opposite: a person with two infections may be counted as two people, and a case that is never linked to a death record seems to survive. Linkage makes possible evaluating vaccine coverage among cases, finding people who were tested but not treated, and estimating how many cases a system misses by comparing it with a second source.
+
+### Preparing the data
+
+Linkage works only as well as the data fed to it. First **normalize**: lower-case, strip spaces and punctuation, remove titles and suffixes, put dates in one format, and sort out name order ("Reyes, Maria" or "Maria Reyes"). Compare the same fields that exist in both files, and decide how to handle missing values (a missing value should not count as a disagreement).
+
+### Deterministic matching
+
+**Deterministic matching** declares two records a match when they agree exactly on a chosen set of fields, for example the normalized first name, last name and date of birth, or a unique identifier. It is simple, fast and easy to explain. Its weaknesses: it **misses** pairs with typing errors, nicknames or transposed digits, which leaves duplicates in the data, and it can **falsely merge** different people who share the key fields (twins with similar names, or common names with the same birthday in a large file). Staging rules, such as matching first on an identifier and then on name and date of birth, improve it.
+
+### Probabilistic matching
+
+**Probabilistic matching** (the method of Fellegi and Sunter) weighs the evidence from every field. For each field, two probabilities are estimated:
+
+- $m$: the chance the field agrees if the two records belong to the same person (not 1, because of errors);
+- $u$: the chance the field agrees by coincidence if they belong to different people (small for a date of birth, larger for sex).
+
+An agreement adds a positive **agreement weight** $\log_2(m/u)$ and a disagreement adds a negative **disagreement weight** $\log_2\!\big((1 - m)/(1 - u)\big)$. The weights are summed over the fields. A pair above an upper threshold is called a link, a pair below a lower one a non-link, and pairs between them go to **clerical review**, a person who reads the records. A field that agrees by chance rarely (a full date of birth) carries a large weight; sex, with $u$ near one half, carries little.
+
+Comparing every record with every other would take $n^2$ comparisons, so analysts use **blocking**: compare only records that share a blocking key, such as year of birth or the first letters of the last name, and run several blockings so that one error does not hide a match.
+
+### Evaluating a rule
+
+A matching rule is itself a classifier. On a sample whose true links have been reviewed by hand, compute its **sensitivity** (the proportion of true matches linked) and **predictive value positive** (the proportion of linked pairs that are true matches). Tighter thresholds raise PVP and lower sensitivity. Choose the balance by the use: a count of cases tolerates a few missed duplicates less than a few wrong merges, and a search for a person's records for a clinical alert tolerates the opposite.
+
+### Deduplicating in Python
+
+A dictionary keyed on the normalized fields does deterministic deduplication in one pass: build the key, add the row to a list under that key, and keep one row per key (the earliest report, or a merged row that takes the first non-missing value of each field). Always keep a count of how many rows were merged, and keep the originals.
+
+```python
+groups = {}
+for row in rows:
+    key = (row["first"].strip().lower(), row["last"].strip().lower(), row["dob"])
+    groups.setdefault(key, []).append(row)
+```
+
+### Privacy
+
+Linkage uses identifiers, so it is done by authorized staff in a secure environment, with only the fields needed. Linked files used for analysis are usually stripped of names afterward (week 11).
+
+@example
+title: Deterministic deduplication
+problem: An invented line list has these five reports (name, date of birth, report date): Lena Park, 1988-07-14, Mar 3; lena park, 1988-07-14, Mar 1; Omar Said, 1975-01-20, Mar 2; Omar Said, 1975-02-20, Mar 4; Lena Park, 1988-07-14, Mar 6. Deduplicate on normalized name and date of birth, keeping the earliest report.
+step: Normalize names to lower case: "lena park" and "omar said".
+step: Group by (name, date of birth): (lena park, 1988-07-14) has three rows; (omar said, 1975-01-20) has one; (omar said, 1975-02-20) has one.
+step: Keep the earliest report in each group: Lena Park on Mar 1, Omar Said (January birth date) on Mar 2, and Omar Said (February birth date) on Mar 4. Five rows become three people.
+step: The two Omar Said rows differ by one digit of the month. They may be one person with a typing error or two people; deterministic matching treats them as different, and a probabilistic score or clerical review would look at other fields.
+answer: Three people remain; Lena Park had three reports. The two Omar Said records need review.
+
+@example
+title: Agreement and disagreement weights
+problem: For an invented linkage, last name has $m = 0.95$ and $u = 0.01$, and sex has $m = 0.98$ and $u = 0.50$. Compute each field's agreement weight and disagreement weight (in $\log_2$ units), and the total for a pair that agrees on last name but disagrees on sex.
+step: Last name agreement weight: $\log_2(0.95/0.01) = \log_2 95 = 6.57$.
+step: Last name disagreement weight: $\log_2(0.05/0.99) = -4.31$.
+step: Sex agreement weight: $\log_2(0.98/0.50) = 0.97$; disagreement weight: $\log_2(0.02/0.50) = -4.64$.
+step: Total for agreement on last name and disagreement on sex: $6.57 - 4.64 = 1.93$. A last-name agreement is strong evidence, but a disagreement on sex, which is rarely wrong in a true match, pulls the total down.
+answer: Total weight 1.93 (last name 6.57 and sex -4.64).
+
+@mistakes
+- Treating deterministic matching on a few fields as exact. A key with two people's data in it merges strangers, and a typo hides a duplicate.
+- Counting a missing value as a disagreement. A missing field gives no evidence either way.
+- Choosing a threshold without checking it on reviewed pairs. Report the sensitivity and PVP of the rule on a sample.
+- Discarding the original rows after merging. Keep them, with a note of which were merged, so decisions can be revisited.
+
+@practice code
+prompt: Write `dedupe(rows)` for a list of dictionaries with the keys `first`, `last`, `dob` (an ISO date string) and `report_date` (an ISO date string). Two rows describe the same person when the first name and last name agree after stripping spaces and lower-casing, and `dob` agrees exactly. Keep one row per person: the one with the earliest `report_date`, copied with an added key `n_reports` giving the number of rows for that person. Return the kept rows sorted by `report_date`. Do not change the input rows.
+starter:
+```python
+def dedupe(rows):
+    pass
+```
+tests:
+```python
+rows = [
+    {"first": "Maya", "last": "Ortiz", "dob": "1990-04-02", "report_date": "2025-03-10"},
+    {"first": " maya", "last": "ORTIZ ", "dob": "1990-04-02", "report_date": "2025-03-08"},
+    {"first": "Sam", "last": "Cole", "dob": "1985-12-30", "report_date": "2025-03-09"},
+    {"first": "Sam", "last": "Cole", "dob": "1985-12-03", "report_date": "2025-03-11"},
+]
+out = dedupe(rows)
+assert [r["report_date"] for r in out] == ["2025-03-08", "2025-03-09", "2025-03-11"]
+assert [r["n_reports"] for r in out] == [2, 1, 1]
+assert out[0]["first"] == " maya"
+assert "n_reports" not in rows[0]
+assert dedupe([]) == []
+```
+model:
+```python
+def dedupe(rows):
+    """One row per person (normalized name and dob), keeping the earliest report."""
+    groups = {}
+    for row in rows:
+        key = (row["first"].strip().lower(), row["last"].strip().lower(), row["dob"])
+        groups.setdefault(key, []).append(row)
+    kept = []
+    for members in groups.values():
+        earliest = min(members, key=lambda r: r["report_date"])
+        record = dict(earliest)
+        record["n_reports"] = len(members)
+        kept.append(record)
+    return sorted(kept, key=lambda r: r["report_date"])
+```
+hint: Group the rows in a dictionary whose key is the normalized name and the date of birth.
+hint: Use `min(..., key=...)` to find the earliest report in each group and `dict(row)` to copy it.
+solution: The normalized key makes "Maya Ortiz" and " maya ORTIZ " the same person, while the two rows for Sam Cole with different birth dates stay apart (they would be a matter for review, as typos in dates of birth are common). Copying the earliest row avoids changing the input, and `n_reports` records how many rows were merged so the step can be audited.
+
+@practice code
+prompt: Write `match_weight(params, agreements)` for probabilistic linkage. `params` is a dictionary from a field name to `(m, u)`. `agreements` is a dictionary from the same field names to `True` (the field agrees) or `False`. Return the sum over fields of $\log_2(m/u)$ for an agreeing field and $\log_2\big((1-m)/(1-u)\big)$ for a disagreeing one.
+starter:
+```python
+import math
+
+def match_weight(params, agreements):
+    pass
+```
+tests:
+```python
+assert abs(match_weight({"a": (0.8, 0.1)}, {"a": True}) - 3.0) < 1e-9
+assert abs(match_weight({"a": (0.8, 0.1)}, {"a": False}) - math.log2(0.2 / 0.9)) < 1e-9
+p = {"a": (0.8, 0.1), "b": (0.5, 0.25)}
+assert abs(match_weight(p, {"a": True, "b": False}) - (3 + math.log2(0.5 / 0.75))) < 1e-9
+assert abs(match_weight(p, {"a": True, "b": True}) - 4.0) < 1e-9
+assert match_weight({}, {}) == 0
+```
+model:
+```python
+import math
+
+def match_weight(params, agreements):
+    """Total log2 match weight over the fields."""
+    total = 0.0
+    for field, (m, u) in params.items():
+        if agreements[field]:
+            total += math.log2(m / u)
+        else:
+            total += math.log2((1 - m) / (1 - u))
+    return total
+```
+hint: Loop over the fields in `params` and choose the formula by whether the field agrees.
+solution: An agreeing field adds $\log_2(m/u)$ and a disagreeing field adds $\log_2((1-m)/(1-u))$, which is negative when $m > u$. The second test checks the disagreement weight and the third checks that the weights are added across fields.
+
+@practice num
+prompt: In an invented linkage, the date of birth field has $m = 0.92$ (it agrees in 92% of true matches) and $u = 0.004$ (it agrees by chance in 0.4% of non-matches). What is the agreement weight, $\log_2(m/u)$, rounded to two decimal places?
+answer: 7.85
+tol: 0.005
+check: math.log2(0.92 / 0.004)
+hint: Compute the ratio $m/u$ first, then take the base-2 logarithm (`math.log2` in Python).
+solution: $m/u = 0.92/0.004 = 230$ and $\log_2 230 = 7.85$. A match on a field that agrees by chance in only 0.4% of non-matches is strong evidence, which is why a full date of birth carries more weight than sex.
+
+@practice matrix
+prompt: For each situation, choose the error a matching rule makes.
+column: False match (two different people merged)
+column: Missed match (a duplicate stays in the data)
+row: Two unrelated patients share a common name and the same date of birth, and a name-and-date-of-birth rule treats them as one. => False match (two different people merged)
+row: One report spells the surname "Oyelaran" and another "Oyelaren", otherwise identical, and the rule requires exact equality. => Missed match (a duplicate stays in the data)
+row: Twins share a surname and a date of birth, and the rule ignores the first name. => False match (two different people merged)
+row: The laboratory and the clinic each report the same patient, but one record has the day and month of birth transposed. => Missed match (a duplicate stays in the data)
+row: A person's record from the vaccination registry is not linked to the case report because the registry has a nickname for the first name. => Missed match (a duplicate stays in the data)
+hint: Did the rule join records of different people, or fail to join records of one person?
+solution: Common names with the same birthday and twins are cases where the key is the same for different people, so the rule merges them. Spelling variants, transposed digits and nicknames break exact equality for one person, so the records stay separate.
+
+@practice table
+prompt: Two matching rules were tested on a sample of record pairs whose true status was reviewed by hand. Compute each rule's sensitivity, $TP/(TP + FN)$, and predictive value positive, $TP/(TP + FP)$, as percentages with one decimal place. TP is the number of true matches the rule linked, FP the number of linked pairs that are not true matches, and FN the number of true matches the rule did not link.
+header: Rule | TP | FP | FN | Sensitivity (%) | PVP (%)
+cells: Deterministic | 80 | 4 | 20 | {{80.0}} | {{95.2}}
+cells: Probabilistic | 92 | 8 | 8 | {{92.0}} | {{92.0}}
+check: [80 / (80 + 20) * 100, 80 / (80 + 4) * 100, 92 / (92 + 8) * 100, 92 / (92 + 8) * 100]
+hint: Sensitivity looks at the true matches (TP and FN); PVP looks at the linked pairs (TP and FP).
+solution: Deterministic: $80/100 = 80.0\%$ and $80/84 = 95.2\%$. Probabilistic: $92/100 = 92.0\%$ and $92/100 = 92.0\%$. The deterministic rule makes few false links but misses a fifth of the true matches; the probabilistic rule finds more of them at the cost of more false links.
+
+@practice self
+prompt: A health department must link 40,000 case reports to a vaccination registry to learn the vaccination status of cases. In five or six sentences, outline how you would do the linkage: preparation, matching, blocking, review, how you would check accuracy, and how you would protect privacy.
+solution: Normalize names and dates in both files and keep the fields they share (name, date of birth, sex, address, and an identifier if available). Match deterministically on an identifier or on name and date of birth first, then score the unmatched records probabilistically within blocks (for example year of birth, or the first letters of the surname), with a few different blockings. Set an upper threshold for links and a lower one for non-links, and send the pairs between them to a trained reviewer. Check accuracy by reviewing a random sample of linked and unlinked pairs by hand and estimating the sensitivity and predictive value positive, and report them with the vaccination coverage found. Limit access to the identifiers to authorized staff in a secure environment, drop the names once the link is made, and document the rules used.
+rubric: Normalizes and uses staged or probabilistic matching with blocking.
+rubric: Includes thresholds and clerical review and checks accuracy on a reviewed sample.
+rubric: Addresses privacy and documentation.
+hint: Think about the order of the steps and how you will know the links are right.
+
+@quiz code
+prompt: Write `clean_and_dedupe(filename)` for a CSV file with columns `name`, `dob` and `report_date`. Normalize each name (lower case, remove periods and commas, collapse repeated spaces) and parse `dob` written `MM/DD/YYYY` or `YYYY-MM-DD` into an ISO string with the supplied `iso_date`, which returns `None` for a blank or impossible date. Rows with the same normalized name and the same parsed date of birth are the same person. A row whose date of birth is `None` cannot be matched and counts as its own person. Return the tuple `(unique_people, rows_removed)`, where `rows_removed` is the number of rows minus `unique_people`.
+starter:
+```python
+import csv
+import datetime
+
+def iso_date(text):
+    """Supplied: ISO date from MM/DD/YYYY or YYYY-MM-DD, or None."""
+    text = text.strip()
+    try:
+        if "/" in text:
+            month, day, year = (int(p) for p in text.split("/"))
+        else:
+            year, month, day = (int(p) for p in text.split("-"))
+        return datetime.date(year, month, day).isoformat()
+    except ValueError:
+        return None
+
+def clean_and_dedupe(filename):
+    pass
+```
+tests:
+```python
+write_file("a.csv", "name,dob,report_date\nMaya  Ortiz,04/02/1990,2025-03-08\nmaya ortiz,1990-04-02,2025-03-10\nSam Cole.,12/30/1985,2025-03-09\nSam Cole,12/03/1985,2025-03-11\nAna Lopez,,2025-03-12\nAna Lopez,,2025-03-13\n")
+assert clean_and_dedupe("a.csv") == (5, 1)
+write_file("b.csv", "name,dob,report_date\nLi Chen,2000-01-01,2025-01-01\n")
+assert clean_and_dedupe("b.csv") == (1, 0)
+write_file("c.csv", "name,dob,report_date\nJ. Smith,1970-05-05,2025-02-01\nJ Smith,05/05/1970,2025-02-02\nj  smith,1970-05-05,2025-02-03\n")
+assert clean_and_dedupe("c.csv") == (1, 2)
+```
+model:
+```python
+import csv
+import datetime
+
+def iso_date(text):
+    """Supplied: ISO date from MM/DD/YYYY or YYYY-MM-DD, or None."""
+    text = text.strip()
+    try:
+        if "/" in text:
+            month, day, year = (int(p) for p in text.split("/"))
+        else:
+            year, month, day = (int(p) for p in text.split("-"))
+        return datetime.date(year, month, day).isoformat()
+    except ValueError:
+        return None
+
+def clean_and_dedupe(filename):
+    """Number of distinct people and number of rows removed as duplicates."""
+    keys = set()
+    unmatched = 0
+    total = 0
+    with open(filename) as f:
+        for row in csv.DictReader(f):
+            total += 1
+            name = row["name"].lower().replace(".", "").replace(",", "")
+            name = " ".join(name.split())
+            dob = iso_date(row["dob"])
+            if dob is None:
+                unmatched += 1
+            else:
+                keys.add((name, dob))
+    unique = len(keys) + unmatched
+    return unique, total - unique
+```
+hint: Normalize the name with `replace` and `" ".join(name.split())`.
+hint: Put (name, dob) keys in a set, and count rows with no usable date of birth separately.
+solution: A set of normalized keys counts distinct people. Rows with an unusable date of birth cannot be matched safely, so each stays as its own person, which is why the two Ana Lopez rows remain two people. In the third file, punctuation, spacing and two date formats all collapse to one key.
+
+@quiz mc
+prompt: A probabilistic linkage gives each pair a total weight. Pairs above an upper threshold are linked, pairs below a lower threshold are not linked, and the rest are sent to a person to read. What is the main reason for the middle group?
+choice*: Pairs with intermediate weights are the ones where the evidence is mixed, and a person can resolve them better than a fixed threshold.
+choice: To avoid the need for any probability estimates.
+choice: Because every pair in the middle group is a true match.
+choice: Because blocking cannot be used with thresholds.
+choice: To raise the number of comparisons so that results are more accurate.
+hint: What is the nature of the evidence for a pair that is neither clearly a match nor clearly not?
+solution: Pairs with weights between the thresholds have mixed evidence, so review by a person improves accuracy where an automatic rule would err. The middle group has both matches and non-matches, thresholds still need estimates of $m$ and $u$, and blocking reduces comparisons rather than raising them.

@@ -1,0 +1,238 @@
+@lesson
+title: Modeling interventions, forecasts and uncertainty
+summary: Represent interventions in a transmission model, propagate uncertainty in the inputs to ranges of outcomes by simulation, and report scenarios and forecasts honestly.
+objective: Represent distancing, vaccination and isolation as changes to the parameters or the initial state of a model, and compute their effects on peak and final size.
+objective: Distinguish a scenario (conditional) from a forecast (a prediction) and say what each can support.
+objective: Propagate parameter uncertainty by Monte Carlo sampling with a seeded generator and report the median with a 90% range.
+objective: Check whether forecast intervals are calibrated, and list the sources of uncertainty that an interval does not include.
+reading: Introducing Mathematical Biology (Alex Best): the material on control of epidemics by vaccination, if present; otherwise look up intervention modeling, sensitivity analysis and forecast evaluation in epidemic models.
+
+@article
+A county commissioner asks which of three plans would best reduce hospital demand: two months of distancing, a vaccination campaign, or both. A modeler who answers with one curve for each has answered a different question from the one asked. The honest answer says what each plan is assumed to do, how large its effect could be given what we do not know, and what could make the whole comparison wrong. This lesson puts the tools together.
+
+### Representing interventions
+
+An intervention enters a model in one of a few ways.
+
+- **Reduced contact (distancing, closures).** Multiply $\beta$ by $(1 - \text{reduction})$ between a start and an end time. In code, `deriv(t, y)` uses a $\beta$ that depends on `t`. The effect is to lower and delay the peak; if it ends early, while many people are still susceptible, cases can rebound, because $R_e$ returns above 1.
+- **Vaccination.** Move people from $S$ to an immune state before the outbreak (as in lesson 4), or at a rate during it, with a lag before protection. Coverage times effectiveness sets the immune fraction.
+- **Isolation and treatment.** Shorten the infectious period for the people found (a larger $\gamma$ for a fraction of cases), which lowers $R_0$ in proportion to the share reached and the time saved.
+- **Testing and tracing.** Remove infectious people with a probability and a delay; this is easiest to represent in a stochastic or individual-based model.
+
+Interventions rarely act alone, and they interact with behavior: people change their contacts when risk is high and relax when it falls. A model with fixed intervention dates cannot show this feedback.
+
+### Scenarios and forecasts
+
+A **scenario** says what would happen if stated assumptions held. It supports a comparison of options, and it is not wrong if the assumptions are not met. A **forecast** claims to say what will happen, including how people behave, so it can be scored against reality. Many "projections" released in an emergency are scenarios that are read as forecasts. State which is which, and what is held fixed.
+
+### Sources of uncertainty
+
+There are at least four kinds. **Parameter uncertainty**: $R_0$, the infectious period, vaccine effectiveness are known only as ranges. **Structural uncertainty**: the model may omit a mechanism (age, waning, behavior). **Stochastic variation**: chance, important when cases are few. **Data uncertainty**: reporting delay, undercounting, testing changes. The first can be propagated through the model by simulation; the second cannot be shown by any single model, and the best response is to compare several structurally different models.
+
+### Propagating parameter uncertainty
+
+The usual method is Monte Carlo sampling. (1) Assign each uncertain input a distribution, for example uniform between plausible limits, or normal around a fitted value with its standard error. (2) Draw a set of parameters with a seeded generator. (3) Run the model. (4) Repeat a few hundred times. (5) Summarize each output (peak, final size, hospital demand) by its **median and a 90% range**, the 5th and 95th percentiles. Report the ranges for each scenario side by side; where the ranges overlap, the data do not separate the scenarios. A **sensitivity analysis** varies one input at a time to see which ones drive the answer and so deserve better data.
+
+```python
+import random
+rng = random.Random(7)
+draws = sorted(rng.uniform(2.0, 3.0) for _ in range(200))
+low, median, high = draws[10], draws[100], draws[190]
+```
+
+### Are the intervals calibrated?
+
+A 90% forecast interval is **calibrated** if about 90% of observed values fall inside it. Counting the share of past forecasts that contained the truth is a simple check; far fewer than 90% means that the intervals are too narrow (the usual failure), and far more means they are too wide to be useful. A model-based range from parameter uncertainty alone is almost always too narrow as a forecast interval, because it leaves out structural, behavioral and data uncertainty.
+
+### Communicating
+
+Report the question, the scenarios and their assumptions, the ranges, and what is not included. Show the comparison that the decision needs (peak hospital demand with and without each plan) and avoid precision that the inputs do not support: "between 40% and 60% lower" instead of "52.3% lower". Try the [distancing preset of the outbreak simulator](#sim-distancing) and the [vaccination preset](#sim-vaccination) to see these effects.
+
+@example
+title: Distancing that ends too early
+problem: An invented SIR epidemic has $N = 100{,}000$, $\beta = 0.5$ and $\gamma = 0.2$ per day (so $R_0 = 2.5$) and 10 initial infections. Compare no intervention with a 50% reduction in $\beta$ between day 30 and day 60.
+step: With no intervention, the peak is 23,351 infectious people on day 32, and 89.3% of the population is infected in the end.
+step: During the reduction, $\beta = 0.25$ and the effective reproduction number is $R_e = 1.25 \times s$ with $s$ the susceptible fraction, which is about 0.4 at the peak. So $R_e$ is well below 1, and infection falls while the measure lasts.
+step: Numerical solution: the peak is 21,669 (day 30, when the measure begins) and the final size is 71.7%. By day 60 only 766 people are infectious and 30% are still susceptible, so when contacts return $R_e = 2.5 \times 0.30 = 0.76$ stays below 1 and no second wave follows. (A measure that ended earlier, with more people susceptible, would have allowed a rebound.)
+step: The measure lowered the peak by 7% and the final size by 17 percentage points. It worked here because the epidemic had already used up much of the susceptible pool at the time it began; the timing of a measure matters as much as its strength.
+answer: Peak 21,669 against 23,351 and a final size of 71.7% against 89.3% (invented epidemic).
+
+@mistakes
+- Presenting a scenario as a forecast, or comparing scenarios under different assumptions about everything else.
+- Reporting a range that reflects only the parameter uncertainty that was easy to sample, as if it were the total uncertainty.
+- Reporting a single "best case" for each plan, without ranges, so that the reader cannot see that the plans overlap.
+- Ignoring that an intervention can end: a measure that lowers the peak by delaying infection may leave the same number infected later.
+
+@practice mc
+prompt: A model report states, "Under the assumption that contacts fall by 40% from March 1 and stay down, hospital demand will peak at 410 beds in April." A reader quotes it as "the model predicts 410 beds in April". What is the best response?
+choice*: The statement is a scenario conditional on the stated contact reduction; it is not a forecast, because it does not predict whether contacts will in fact fall by 40%.
+choice: The quote is accurate, because every model output is a prediction.
+choice: The statement is wrong because models cannot include the effect of contacts.
+choice: The statement is a forecast, because it names a date and a number of beds.
+hint: Look for the word that makes the statement conditional.
+solution: The report conditions its result on an assumed behavior (contacts down 40% and staying down). If the assumption fails, the result need not hold, so it supports comparing options and not predicting what will happen. A forecast would have to include a prediction of the behavior as well.
+
+@practice code
+prompt: Write `sir_distancing(beta, gamma, n, i0, days, start, end, reduction)` that solves the SIR model with `phstats.ode_rk4` at daily times $0, \ldots,$ `days`, where $\beta$ is multiplied by $(1 - \text{reduction})$ for times $t$ with `start <= t < end`. Return the tuple `(peak_day, peak_infectious, final_infected)`, where `peak_day` is the day of the maximum number infectious, and `final_infected` is $N - S$ on the last day.
+starter:
+```python
+import phstats
+
+def sir_distancing(beta, gamma, n, i0, days, start, end, reduction):
+    pass
+```
+tests:
+```python
+day, peak, final = sir_distancing(0.5, 0.2, 100000, 10, 250, 0, 0, 0.0)
+assert abs(day - 32) <= 1 and abs(peak - 23351) < 40 and abs(final - 89266) < 60
+day, peak, final = sir_distancing(0.5, 0.2, 100000, 10, 250, 30, 60, 0.5)
+assert peak < 22500 and 65000 < final < 78000
+day2, peak2, final2 = sir_distancing(0.5, 0.2, 100000, 10, 250, 30, 250, 0.7)
+assert peak2 <= peak + 1 and final2 < final
+assert sir_distancing(0.5, 0.2, 1000, 0, 20, 5, 10, 0.5)[1:] == (0, 0)
+```
+model:
+```python
+import phstats
+
+def sir_distancing(beta, gamma, n, i0, days, start, end, reduction):
+    """Peak day, peak size and final size with a temporary reduction in contacts."""
+    def deriv(t, y):
+        s, i, r = y
+        b = beta * (1 - reduction) if start <= t < end else beta
+        new = b * s * i / n
+        return [-new, new - gamma * i, gamma * i]
+
+    states = phstats.ode_rk4(deriv, [n - i0, i0, 0], list(range(days + 1)))
+    infectious = [y[1] for y in states]
+    peak_day = max(range(days + 1), key=lambda d: infectious[d])
+    return peak_day, infectious[peak_day], n - states[-1][0]
+```
+hint: Put the test on `t` inside `deriv`, so that the transmission rate depends on time.
+solution: The derivative function chooses $\beta$ from the current time. The tests check the no-intervention baseline against the theory of lesson 2, a temporary 50% reduction (lower peak and smaller final size), and a longer, stronger reduction. With no initial infections nothing happens whatever the intervention.
+
+@practice table
+prompt: An invented infection has $R_0 = 3$. Three plans are compared by the effective reproduction number at the start, $R_e = R_0 \times (\text{susceptible fraction}) \times (1 - \text{contact reduction})$. Enter the susceptible fraction (from coverage times vaccine effectiveness, all-or-nothing) and $R_e$ for each plan, to two decimal places.
+header: Plan | Coverage and effectiveness | Contact reduction | Susceptible fraction | $R_e$
+cells: A: distancing only | 0 and 0 | 40% | {{1.00}} | {{1.80}}
+cells: B: vaccination only | 60% and 0.8 | 0% | {{0.52}} | {{1.56}}
+cells: C: both | 60% and 0.8 | 40% | {{0.52}} | {{0.94}}
+tol: 0.005
+check: [1.0, 3 * 1.0 * 0.6, 1 - 0.6 * 0.8, 3 * 0.52, 1 - 0.6 * 0.8, 3 * 0.52 * 0.6]
+hint: The susceptible fraction is $1 - c\,\text{VE}$, and contact reduction multiplies $R_e$ by $1 - \text{reduction}$.
+solution: Plan A: $3 \times 1 \times 0.6 = 1.80$. Plan B: susceptible fraction $1 - 0.6 \times 0.8 = 0.52$ and $R_e = 3 \times 0.52 = 1.56$. Plan C: $3 \times 0.52 \times 0.6 = 0.94$. Only the combination brings $R_e$ below 1 in this invented example, and the measures act multiplicatively.
+
+@practice code
+prompt: Write `scenario_range(r0_low, r0_high, ve_low, ve_high, coverage, runs, rng)` that estimates the uncertainty in the final size of an SIR epidemic after vaccination. In each of `runs` draws, sample $R_0$ uniformly from `[r0_low, r0_high]` and vaccine effectiveness uniformly from `[ve_low, ve_high]` with `rng.uniform`, compute $s_0 = 1 - \text{coverage} \times \text{VE}$, and take the final size as $0$ if $R_0 s_0 \le 1$, otherwise the solution of $z = s_0(1 - e^{-R_0 z})$ by fixed-point iteration from $z = 0.5$ (stop when the change is below $10^{-10}$). Sort the results and return the tuple `(low, median, high)`: the values at positions `int(0.05 * (runs - 1))`, `(runs - 1) // 2` and `int(0.95 * (runs - 1))`.
+starter:
+```python
+import math
+
+def scenario_range(r0_low, r0_high, ve_low, ve_high, coverage, runs, rng):
+    pass
+```
+tests:
+```python
+import random
+lo, med, hi = scenario_range(2, 3, 0.7, 0.9, 0.5, 200, random.Random(1))
+assert lo <= med <= hi and 0.25 < med < 0.45 and hi - lo > 0.1
+none = scenario_range(2, 3, 0.7, 0.9, 0.0, 200, random.Random(1))
+assert 0.85 < none[1] < 0.93
+assert scenario_range(2, 3, 0.7, 0.9, 0.9, 100, random.Random(1)) == (0.0, 0.0, 0.0)
+a = scenario_range(2, 3, 0.7, 0.9, 0.5, 50, random.Random(9))
+assert a == scenario_range(2, 3, 0.7, 0.9, 0.5, 50, random.Random(9))
+narrow = scenario_range(2.5, 2.5, 0.8, 0.8, 0.5, 20, random.Random(3))
+assert narrow[2] - narrow[0] < 1e-9
+```
+model:
+```python
+import math
+
+def scenario_range(r0_low, r0_high, ve_low, ve_high, coverage, runs, rng):
+    """Low, median and high (5th, 50th, 95th percentile) final size under uncertainty."""
+    results = []
+    for _ in range(runs):
+        r0 = rng.uniform(r0_low, r0_high)
+        ve = rng.uniform(ve_low, ve_high)
+        s0 = 1 - coverage * ve
+        if r0 * s0 <= 1:
+            results.append(0.0)
+            continue
+        z = 0.5
+        while True:
+            z_new = s0 * (1 - math.exp(-r0 * z))
+            if abs(z_new - z) < 1e-10:
+                break
+            z = z_new
+        results.append(z_new)
+    results.sort()
+    return (results[int(0.05 * (runs - 1))], results[(runs - 1) // 2],
+            results[int(0.95 * (runs - 1))])
+```
+hint: Collect the final sizes in a list, sort it, and read off the three percentiles by position.
+solution: Each draw is a plausible world, and the spread of the sorted results is the parameter uncertainty propagated through the model. Without vaccination the final size is about 89% with a narrow range, while at 50% coverage the range is wide, because the final size is very sensitive to $R_e$ near 1. At 90% coverage every draw falls below the threshold. The range shows only the uncertainty that was sampled.
+
+@practice ms
+prompt: A health department will publish model results for the commissioner. Select every practice that makes the presentation more honest.
+choice*: State that the results are scenarios conditional on the stated assumptions about behavior and vaccine uptake.
+choice*: Show a median and a 90% range for each plan, side by side.
+choice*: Say which sources of uncertainty (structure, behavior, reporting) the ranges do not include.
+choice*: Round the numbers to the precision that the inputs support.
+choice: Show only the most likely curve, since ranges confuse decision makers.
+choice: Report the effect of each plan to the nearest 0.1 percent so that the plans can be ranked.
+hint: Ask what the reader needs to know to judge how much to trust the comparison.
+solution: Conditional wording, ranges for each option, a statement of what is left out and sensible rounding let the reader see how much the plans differ relative to the uncertainty. A single curve hides uncertainty, and false precision suggests a ranking that the inputs cannot support.
+
+@practice self
+prompt: Using the [distancing preset of the outbreak simulator](#sim-distancing) and your own code, compare three plans for an invented epidemic with $R_0 = 2.5$ and a population of 100,000: no intervention, a 40% reduction in contacts for 30 days, and a 40% reduction for 90 days. Run the third plan with the reduction beginning at the same time as the second. In six to eight sentences, report the peak and final size for each plan, explain the differences with $R_e$, give a range you would state for the effect of the 90-day plan given uncertainty in $R_0$ between 2 and 3, and say two things the model does not include.
+solution: Without intervention the peak is about 23% of the population infectious at once, and about 89% are infected at the end. A 30-day reduction of 40% lowers $\beta$ so that $R_0 s$ falls to $2.5 \times 0.6 = 1.5$ times the susceptible fraction; its effect depends on when it starts relative to the epidemic's course, and if it ends while many people are still susceptible, the epidemic can resume, so I would read the final size and any rebound from the runs. A 90-day reduction keeps $R_e$ lower for longer, so the peak is lower and later and the final size is smaller still, though it may still produce a rebound when it ends. For $R_0$ between 2 and 3, a 40% reduction gives $R_0 \times 0.6$ between 1.2 and 1.8, so in the low end it would nearly stop the epidemic and at the high end only slow it; I would report the effect on the peak as a range from these runs (for example, a reduction of a fifth to a half) and not a single number. The model does not include changes in behavior over time or compliance falling off, age-specific contacts and severity, and the uncertainty about reporting; so the result is a scenario, not a forecast.
+rubric: Reports peak and final size for the three plans from runs, and explains the difference with $R_e$.
+rubric: States an uncertainty range for the 90-day plan based on $R_0$ from 2 to 3.
+rubric: Names at least two things the model omits and says the result is a scenario.
+hint: Run each plan for $R_0 = 2$ and $R_0 = 3$ as well, and quote the spread.
+
+@quiz code
+prompt: Write `interval_coverage(forecasts, observed)` that returns the fraction of observed values that lie inside their forecast intervals. `forecasts` is a list of `(low, high)` pairs and `observed` a list of the same length; an observation on the boundary counts as inside. Raise `ValueError` if the lengths differ or the list is empty.
+starter:
+```python
+def interval_coverage(forecasts, observed):
+    pass
+```
+tests:
+```python
+f = [(10, 20), (5, 9), (30, 40), (0, 4)]
+assert abs(interval_coverage(f, [15, 9, 45, 5]) - 0.5) < 1e-9
+assert interval_coverage(f, [10, 5, 30, 0]) == 1.0
+assert interval_coverage(f, [0, 0, 0, 10]) == 0.0
+assert raises(ValueError, interval_coverage, f, [1, 2])
+assert raises(ValueError, interval_coverage, [], [])
+```
+model:
+```python
+def interval_coverage(forecasts, observed):
+    """Fraction of observations inside their (low, high) forecast intervals."""
+    if not forecasts or len(forecasts) != len(observed):
+        raise ValueError("need equal, nonempty lists")
+    inside = sum(1 for (lo, hi), y in zip(forecasts, observed) if lo <= y <= hi)
+    return inside / len(observed)
+```
+hint: Count the pairs where `low <= y <= high`.
+solution: Coverage is the share of observations that fall in their intervals; for 90% intervals it should be about 0.9. A value far below indicates intervals that are too narrow. Boundary values count as inside, and mismatched or empty inputs are rejected.
+
+@quiz num
+prompt: A model issued 20 weekly forecasts, each with a 90% prediction interval. When the outcomes were known, 14 of the 20 observed values were inside their intervals. What was the observed coverage, as a percentage?
+answer: 70
+unit: %
+tol: 0.5
+check: 14 / 20 * 100
+hint: Divide the number inside by the number of forecasts.
+solution: $14/20 = 70\%$, far below the nominal 90%: the intervals are too narrow, as happens when they include only parameter uncertainty and omit structural, behavioral and reporting uncertainty. With 20 forecasts a coverage of 18 of 20 would be typical for well-calibrated intervals.
+
+@quiz mc
+prompt: Two scenarios for an invented outbreak give a peak hospital demand of 310 (90% range 220 to 430) beds under plan X and 270 (90% range 190 to 390) beds under plan Y. Which conclusion is best supported?
+choice*: The ranges overlap widely, so the model does not clearly separate the plans on peak demand; the central values favor Y, but the comparison is uncertain.
+choice: Plan Y is certain to need fewer beds, because its median is lower.
+choice: Plan X is better, because its upper limit is higher and so it is safer.
+choice: The model is wrong, because two plans cannot have overlapping ranges.
+hint: Compare the difference between the medians with the width of the ranges.
+solution: The medians differ by 40 beds but each range is more than 200 beds wide, so many parameter draws would reverse the order. The right statement is that Y is somewhat more likely to need fewer beds, and the choice between them should rest on other considerations or better data. Overlapping ranges are normal.

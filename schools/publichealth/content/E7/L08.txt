@@ -1,0 +1,250 @@
+@lesson
+title: Stochastic models, extinction and early outbreaks
+summary: Simulate chance in transmission with a chain-binomial model and a Gillespie model, and estimate the probability that a single introduction becomes a major outbreak, both by simulation and from $1 - (1/R_0)^{I_0}$.
+objective: Explain why deterministic models fail when few people are infected, and what a stochastic model adds.
+objective: Simulate a chain-binomial (Reed-Frost) and a Gillespie SIR epidemic with a seeded random number generator.
+objective: Derive and use the probability of a major outbreak, $1 - (1/R_0)^{I_0}$, and state the assumption about the infectious period behind it.
+objective: Describe the distribution of outcomes of stochastic epidemics, including minor outbreaks, and report a probability with a number of runs.
+reading: Introducing Mathematical Biology (Alex Best): the material on stochastic models and on branching processes in epidemics, if present; otherwise look up stochastic SIR model, branching process and extinction probability.
+
+@article
+A traveler infected with a new virus arrives in an island town. Will there be an epidemic? A deterministic model says yes whenever $R_0 > 1$, because it follows averages and lets one fraction of an infection grow. But the real answer depends on luck. The traveler may recover before infecting anyone; or infect one person who does the same. With $R_0 = 2$ roughly half of such introductions fizzle out, and half take off. Only a **stochastic model**, in which events happen at random, can say how likely each outcome is.
+
+### Two ways to simulate chance
+
+The **chain-binomial (Reed-Frost) model** is stochastic and discrete in time. In each generation, each of the $S_t$ susceptible people is infected independently with probability $1 - (1-p)^{I_t}$, where $I_t$ is the current number of infectious people. The number of new cases is then a binomial draw, and a generation's cases are the next generation's infectious people (who then recover). The chain ends when a generation has no cases.
+
+The **Gillespie algorithm** simulates continuous time exactly. At each step, with $S$ susceptible and $I$ infectious people out of $N$, there are two kinds of events: infection at rate $\beta S I/N$ and recovery at rate $\gamma I$. Let the total rate be $\Lambda$. Then:
+
+1. The waiting time until the next event is exponential with mean $1/\Lambda$, and can be drawn as $-\ln(u_1)/\Lambda$ for a uniform random number $u_1$.
+2. The event is an infection with probability (infection rate)/$\Lambda$ and a recovery otherwise.
+3. Update the state and repeat until $I = 0$.
+
+In Python, use `random.Random(seed)` so that the run can be repeated, and pass the generator to your functions: `rng.random()` gives a uniform number and `rng.expovariate(rate)` an exponential waiting time.
+
+```python
+import random
+rng = random.Random(2026)
+waiting = rng.expovariate(1.48)
+```
+
+### Early outbreaks as a branching process
+
+When few people are infected, susceptibles are not yet depleted, and each infectious person acts independently, so the infections form a **branching process**: each case has a random number of offspring (the people they infect). In the SIR model, an infectious person recovers at rate $\gamma$, so the infectious period is exponential. Infection and recovery are then competing events, and from any state with $I > 0$ the next event is an infection with probability $\beta/(\beta + \gamma) = R_0/(R_0 + 1)$. Early on, each infection adds an infectious person and each recovery removes one, so $I$ performs a random walk that steps up with probability $R_0/(R_0 + 1)$ and down with probability $1/(R_0 + 1)$. The chance that such a walk, started from one, ever reaches zero is $1/R_0$ (a standard "gambler's ruin" result). With $I_0$ independent starting lines, extinction needs every one to die out, so
+
+$$P(\text{extinction}) = \left(\frac{1}{R_0}\right)^{I_0}, \qquad P(\text{major outbreak}) = 1 - \left(\frac{1}{R_0}\right)^{I_0}.$$
+
+Two conditions matter: $R_0 > 1$ (otherwise the probability is zero) and the exponential infectious period of the model. If the infectious period is fixed, the number of offspring of a case is closer to a Poisson distribution, whose extinction probability $q$ solves $q = e^{R_0(q - 1)}$. For $R_0 = 2$ this gives $q = 0.203$ instead of $0.5$: a major outbreak is likelier when infectious periods vary less. If transmission is highly variable across people (a few superspreading events and many cases who infect nobody), extinction is more likely than either formula says. The probability of a major outbreak is a property of the whole distribution of offspring, not just its mean.
+
+### What stochastic epidemics look like
+
+The outcome has two typical forms. Either the epidemic fades out after a few cases (a **minor outbreak**), or it takes off and, in a large population, ends close to the deterministic final size (a **major outbreak**). Averaging all runs mixes the two and gives a number that matches no individual run. So summarize a set of runs by the fraction that were major (with a definition of major, such as at least 30 people infected, or a share of the population), the distribution of final sizes of the major ones, and the timing: the time to reach a given number of cases varies from run to run even when the epidemic takes off. Report the number of runs with a probability: a fraction from 300 runs has a binomial standard error of about $\sqrt{p(1-p)/300}$, up to 0.03.
+
+In an endemic setting, chance can also end the infection in a small population even though $R_0 > 1$: with low $I^*$, fade-out is common, and small communities cannot sustain some infections. Try the [stochastic preset of the outbreak simulator](#sim-stochastic), which runs 20 stochastic epidemics at once.
+
+@example
+title: The probability that an introduction takes off
+problem: An infection with $R_0 = 2$ and an exponentially distributed infectious period is introduced into a large population. Find the probability of a major outbreak if $I_0 = 1$ and if $I_0 = 3$ people are infectious on arrival.
+step: Extinction for one infectious person: $1/R_0 = 0.5$, so the probability of a major outbreak is $1 - 0.5 = 0.5$.
+step: With three independent starting lines, extinction needs all three to die out: $0.5^3 = 0.125$.
+step: The probability of a major outbreak is $1 - 0.125 = 0.875$.
+step: Check with the random walk: at each event the number infectious rises with probability $2/3$ and falls with probability $1/3$; started from one, the chance of ever hitting zero is the ratio $(1/3)/(2/3) = 0.5$, matching $1/R_0$.
+answer: 0.5 for one introduction and 0.875 for three (an invented infection).
+
+@example
+title: One step of the Gillespie algorithm
+problem: In an invented town of $N = 100$, there are $S = 98$ susceptible and $I = 2$ infectious people, $\beta = 0.5$ per day and $\gamma = 0.25$ per day. A random number generator gives $u_1 = 0.3$ and $u_2 = 0.5$. Take one step.
+step: The infection rate is $0.5 \times 98 \times 2/100 = 0.98$ per day and the recovery rate is $0.25 \times 2 = 0.5$ per day, so the total is $\Lambda = 1.48$.
+step: Waiting time: $-\ln(0.3)/1.48 = 1.204/1.48 = 0.81$ days.
+step: Choose the event: $u_2 \Lambda = 0.5 \times 1.48 = 0.74$, which is below the infection rate $0.98$, so the event is an infection.
+step: The new state is $S = 97$, $I = 3$ at time 0.81 days. The probability that the event was an infection was $0.98/1.48 = 66\%$.
+answer: After 0.81 days there is one more infection, leaving $S = 97$ and $I = 3$.
+
+@mistakes
+- Averaging all stochastic runs and comparing the mean with the deterministic curve. The mean mixes minor and major outbreaks and matches neither.
+- Applying $1 - 1/R_0$ without checking its assumptions: an exponential infectious period, a random-walk start from few cases and no superspreading.
+- Running too few simulations and reporting a probability with false precision. With 20 runs a probability near one half has a standard error of about 0.11.
+- Forgetting to seed the generator or to pass it to the function, so that results cannot be reproduced.
+
+@practice num
+prompt: An infection with $R_0 = 1.6$ and an exponentially distributed infectious period is introduced by two infectious travelers who arrive together in a large susceptible population. What is the probability of a major outbreak, as a percentage to one decimal place?
+answer: 60.9
+unit: %
+tol: 0.05
+check: (1 - (1 / 1.6) ** 2) * 100
+hint: Extinction requires both lines of transmission to die out.
+solution: One line dies out with probability $1/1.6 = 0.625$, and two independent lines both die out with probability $0.625^2 = 0.3906$. The probability of a major outbreak is $1 - 0.3906 = 0.609$, or 60.9%. Even though $R_0$ is well above 1, about two in five such introductions fizzle out.
+
+@practice code
+prompt: Write `chain_binomial(rng, n, i0, p)` that simulates a Reed-Frost epidemic in a population of `n` people, with `i0` infectious in generation 0 and the other `n - i0` susceptible. In each generation, each susceptible person is infected independently with probability $1 - (1-p)^{I}$, where $I$ is the number infectious in that generation, using `rng.random()` for each susceptible. Return the list of the numbers infectious in generations $0, 1, 2, \ldots$, stopping at the last generation with at least one case (do not append a final zero).
+starter:
+```python
+def chain_binomial(rng, n, i0, p):
+    pass
+```
+tests:
+```python
+import random
+assert chain_binomial(random.Random(1), 100, 3, 0) == [3]
+assert chain_binomial(random.Random(1), 50, 2, 1) == [2, 48]
+a = chain_binomial(random.Random(7), 200, 2, 0.02)
+b = chain_binomial(random.Random(7), 200, 2, 0.02)
+assert a == b and a[0] == 2 and sum(a) <= 200 and all(x > 0 for x in a)
+sizes = [sum(chain_binomial(random.Random(k), 100, 1, 0.03)) for k in range(100)]
+assert min(sizes) >= 1 and max(sizes) <= 100 and max(sizes) > 40
+```
+model:
+```python
+def chain_binomial(rng, n, i0, p):
+    """Generation sizes of a Reed-Frost chain-binomial epidemic."""
+    susceptible = n - i0
+    infectious = i0
+    cases = [i0]
+    while infectious > 0 and susceptible > 0:
+        prob = 1 - (1 - p) ** infectious
+        new = sum(1 for _ in range(susceptible) if rng.random() < prob)
+        susceptible -= new
+        infectious = new
+        if new > 0:
+            cases.append(new)
+    return cases
+```
+hint: Compute the infection probability once per generation, then loop over the susceptible people and count how many draws fall below it.
+solution: Each susceptible person has the same chance of escaping every infectious person, $(1-p)^I$, so a binomial count of new cases comes from counting uniform draws below $1 - (1-p)^I$. The tests check the two deterministic extremes (no transmission and certain transmission), reproducibility with the same seed, and a final-size distribution that includes both small and large outbreaks.
+
+@practice table
+prompt: For an infection with an exponentially distributed infectious period in a large population, complete the probability of a major outbreak (as a percentage to one decimal place) for each introduction. Enter 0 where no major outbreak is possible.
+header: $R_0$ | Infectious at introduction | Probability of a major outbreak (%)
+cells: 1.5 | 1 | {{33.3}}
+cells: 1.5 | 3 | {{70.4}}
+cells: 4 | 2 | {{93.8}}
+cells: 0.9 | 5 | {{0}}
+tol: 0.06
+check: [(1 - 1 / 1.5) * 100, (1 - (1 / 1.5) ** 3) * 100, (1 - (1 / 4) ** 2) * 100, 0]
+hint: Use $1 - (1/R_0)^{I_0}$ when $R_0 > 1$.
+solution: With $R_0 = 1.5$ one introduction gives $1 - 0.6667 = 0.333$ and three give $1 - 0.2963 = 0.704$; with $R_0 = 4$ two introductions give $1 - 0.0625 = 0.9375$ (93.8%). Below $R_0 = 1$ the chain of transmission dies out whatever the number introduced, so the probability is zero.
+
+@practice mc
+prompt: An infection has $R_0 = 2$. In model A the infectious period is exponentially distributed; in model B it is fixed at the same mean. One infectious person arrives in a large susceptible population. Which statement about the probability of a major outbreak is correct?
+choice*: It is larger in model B (about 0.80) than in model A (0.50), because the fixed period leaves less variation in the number of people each case infects.
+choice: It is the same in both models, because $R_0$ and the mean infectious period are the same.
+choice: It is larger in model A, because an exponential period sometimes lasts very long.
+choice: It is zero in model B, because a fixed infectious period makes the epidemic deterministic.
+hint: The probability depends on the whole offspring distribution, not only its mean.
+solution: With a fixed infectious period, the number infected by a case is approximately Poisson with mean $R_0$, and its extinction probability solves $q = e^{R_0(q - 1)}$, which gives $q = 0.203$ and so a major outbreak probability of 0.797; with an exponential period the offspring distribution is geometric, which has more variance, with extinction probability $1/R_0 = 0.5$. Chance still matters in model B because infections are random events.
+
+@practice code
+prompt: Write `prob_major(r0, i0, runs, rng, threshold=30)` that estimates the probability of a major outbreak from `i0` initial infectious people. In each of `runs` simulations, repeatedly take the next event: with probability $R_0/(R_0 + 1)$ it is an infection (the number infectious rises by 1), otherwise a recovery (it falls by 1). Stop when the number infectious reaches 0 (a minor outbreak) or `threshold` (a major one). Use `rng.random()` for each event, and return the fraction of runs that reached the threshold.
+starter:
+```python
+def prob_major(r0, i0, runs, rng, threshold=30):
+    pass
+```
+tests:
+```python
+import random
+p = prob_major(3, 1, 400, random.Random(11))
+assert 0.58 < p < 0.76
+p = prob_major(2, 3, 400, random.Random(12))
+assert 0.80 < p < 0.95
+assert prob_major(0.8, 1, 200, random.Random(13)) < 0.03
+assert prob_major(2, 1, 100, random.Random(5)) == prob_major(2, 1, 100, random.Random(5))
+assert prob_major(2, 40, 10, random.Random(1)) == 1.0
+```
+model:
+```python
+def prob_major(r0, i0, runs, rng, threshold=30):
+    """Fraction of simulated introductions that reach `threshold` infectious people."""
+    p_up = r0 / (r0 + 1)
+    major = 0
+    for _ in range(runs):
+        infectious = i0
+        while 0 < infectious < threshold:
+            infectious += 1 if rng.random() < p_up else -1
+        if infectious >= threshold:
+            major += 1
+    return major / runs
+```
+hint: A `while` loop that continues while the number infectious is between 0 and the threshold, with one random draw per event.
+solution: Early in the epidemic the number infectious does a random walk with these step probabilities, so the fraction that reaches the threshold approximates $1 - (1/R_0)^{I_0}$ (0.667 and 0.875 for the first two tests, which have margins of several standard errors). The last test starts above the threshold, so every run counts as major, and the seeded repeat test confirms reproducibility.
+
+@practice ms
+prompt: A stochastic SIR model is run 20 times in a population of 1,000 with $R_0 = 2.5$ and one initial infectious person. Select every statement that is expected to be true.
+choice*: The runs differ from one another although the parameters are identical.
+choice*: Some of the runs end after only a few infections.
+choice*: The runs that take off end with a final size close to that of the deterministic model.
+choice*: About 60% of the runs, with a spread from run to run, are expected to be major outbreaks.
+choice: The mean of all 20 final sizes equals the final size of the deterministic model.
+choice: Every run takes off, because $R_0 > 1$.
+hint: Think about minor outbreaks and how averages mix the two kinds of outcome.
+solution: Chance makes runs differ; with $R_0 = 2.5$ the probability of a major outbreak is $1 - 1/2.5 = 0.6$, so about 12 of 20 runs take off (with a binomial spread), and the others fade out early. The major outbreaks end near the deterministic final size (about 89%), but the mean over all runs is lower, because the minor outbreaks pull it down.
+
+@practice self
+prompt: Open the [stochastic preset of the outbreak simulator](#sim-stochastic) and run 20 simulations with one initial infection and $R_0 = 2$. In five or six sentences, report how many runs were major outbreaks, compare the fraction with $1 - 1/R_0$ and explain any difference, describe the spread of the timing and final size among the major outbreaks, and say what a health department can use from this result that a deterministic curve does not give.
+solution: With $R_0 = 2$ the predicted probability is 0.5, so about 10 of 20 runs should be major outbreaks; a count from 6 to 14 is consistent with the theory, since with 20 runs the standard error of the fraction is about 0.11. The major outbreaks end at similar final sizes (about 80% for $R_0 = 2$), but the time at which they peak varies by weeks, because chance in the first few infections sets how soon exponential growth begins. A deterministic curve gives only the timing and size of an epidemic that happens; the stochastic result tells the department the probability that an introduction does not become an epidemic at all, and how uncertain the timing is, which matters for planning and for judging a few early cases with no spread.
+rubric: Reports the count of major outbreaks and compares it with $1 - 1/R_0$, recognizing the sampling variation with 20 runs.
+rubric: Describes the similar final sizes and varied timing among major outbreaks.
+rubric: Identifies the probability of fade-out and the timing uncertainty as what the stochastic model adds.
+hint: Use the definition of a major outbreak that the simulator uses, and report the number of runs.
+
+@quiz code
+prompt: Write `gillespie_sir(rng, beta, gamma, n, i0)` that simulates a continuous-time stochastic SIR epidemic in a population of `n` with `i0` initial infectious people. At each step compute the infection rate $\beta S I/N$ and the recovery rate $\gamma I$; advance the clock by `rng.expovariate(total_rate)`; the event is an infection if `rng.random() * total_rate` is below the infection rate and a recovery otherwise. Continue until nobody is infectious, and return the pair `(total_ever_infected, end_time)`, where the total includes the initial `i0`.
+starter:
+```python
+def gillespie_sir(rng, beta, gamma, n, i0):
+    pass
+```
+tests:
+```python
+import random
+total, t = gillespie_sir(random.Random(4), 0.0, 0.5, 100, 5)
+assert total == 5 and t > 0
+rng = random.Random(3)
+runs = [gillespie_sir(rng, 0.6, 0.2, 200, 1) for _ in range(20)]
+assert all(1 <= total <= 200 and t > 0 for total, t in runs)
+major = [total for total, _ in runs if total >= 50]
+assert len(major) >= 3 and 160 < sum(major) / len(major) <= 200
+assert min(total for total, _ in runs) < 30
+first = gillespie_sir(random.Random(9), 0.6, 0.2, 200, 1)
+assert first == gillespie_sir(random.Random(9), 0.6, 0.2, 200, 1)
+```
+model:
+```python
+def gillespie_sir(rng, beta, gamma, n, i0):
+    """Gillespie simulation of an SIR epidemic: (total ever infected, end time)."""
+    s, i = n - i0, i0
+    total = i0
+    time = 0.0
+    while i > 0:
+        infection = beta * s * i / n
+        recovery = gamma * i
+        rate = infection + recovery
+        time += rng.expovariate(rate)
+        if rng.random() * rate < infection:
+            s -= 1
+            i += 1
+            total += 1
+        else:
+            i -= 1
+    return total, time
+```
+hint: The loop runs until `i` is zero; each pass draws one waiting time and one event.
+solution: This is exactly the algorithm of the lesson. With $\beta = 0$ nobody is ever infected beyond the initial cases, and each of them recovers after a random time. With $R_0 = 3$ in a population of 200 about one third of introductions fade out and the rest infect most of the population (the deterministic final size is 94%), so the runs split into minor and major outbreaks.
+
+@quiz num
+prompt: An infection has $R_0 = 1.5$ and an exponentially distributed infectious period. Independent infectious travelers arrive one at a time, and each starts a separate line of transmission in a large susceptible population. What is the smallest number of travelers for which the probability that at least one line leads to a major outbreak is at least 0.95?
+answer: 8
+unit: travelers
+tol: 0.01
+check: math.ceil(math.log(0.05) / math.log(1 / 1.5))
+hint: All $k$ lines must die out with probability $(1/1.5)^k$; you need this to be at most 0.05.
+solution: Extinction of all $k$ lines has probability $(2/3)^k$. Solving $(2/3)^k \le 0.05$ gives $k \ge \ln(0.05)/\ln(2/3) = 7.39$, so $k = 8$. With 7 travelers the probability is $1 - (2/3)^7 = 0.941$, just short.
+
+@quiz mc
+prompt: In a stochastic SIR model with $R_0 = 3$ and one initial infection in a population of 10,000, 100 runs give a mean final size well below the deterministic final size of 94%. What is the best explanation?
+choice*: About a third of runs are minor outbreaks that end after a few infections, which pull the mean down; the major outbreaks are close to the deterministic size.
+choice: The stochastic model underestimates the transmission rate, so every run is smaller than it should be.
+choice: Each run is a smaller epidemic because randomness reduces $R_0$.
+choice: The deterministic model is wrong, because it should give a final size equal to the mean of stochastic runs.
+hint: Ask what the distribution of final sizes looks like when about one third of the runs fade out.
+solution: The probability of extinction is $1/R_0 = 1/3$, so about a third of runs are minor outbreaks with final size near zero, while the rest end near 94%; the mean is therefore about $0.67 \times 94\% = 63\%$. The deterministic model describes the major outbreak, not the average over all runs, and randomness does not change $R_0$.

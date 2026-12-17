@@ -1,0 +1,237 @@
+@lesson
+title: Piecewise exponential models and Poisson regression
+summary: Split follow-up time into intervals, fit a piecewise exponential hazard model, and show in Python that it is a Poisson regression with a log person-time offset whose coefficients are log rate ratios.
+objective: Split each person's follow-up into pieces by interval and compute the events and person-time in each.
+objective: Write the piecewise exponential likelihood and show that it has the form of a Poisson likelihood with an offset $\ln(\text{person-time})$.
+objective: Fit the model with `phstats.glm_fit` and interpret $\exp(\beta)$ as a hazard (rate) ratio with a confidence interval.
+objective: Choose cut points, check the estimates against crude rates, and explain how the model relates to the exponential, Weibull and Cox models.
+reading: Germán Rodríguez's survival analysis course materials: the notes on piecewise exponential survival and Poisson regression (look up "piecewise exponential" and "Poisson regression").
+
+@article
+Epidemiologists have been fitting survival models without saying so for a long time: a cohort study that reports events per 1,000 person-years by age band and exposure, and then fits a Poisson regression to compare them, is using a piecewise exponential model. The idea of this week is that this familiar calculation is a full survival model, with a hazard that can change over time and with covariates, and that it can be done with generalized linear model software.
+
+### The piecewise exponential model
+
+Choose cut points $0 = \tau_0 < \tau_1 < \dots < \tau_K$ and assume the hazard is constant within each interval $(\tau_{k-1}, \tau_k]$ (the last interval is open): $h(t \mid x) = \lambda_k \exp(\beta^\top x)$ for $t$ in interval $k$. The baseline hazard $\lambda_k$ may differ between intervals in any way, so the model is flexible about the shape of the hazard, and the covariate effect is a constant ratio: the hazard ratio $\exp(\beta)$ applies in every interval. With one interval it reduces to the exponential model, with many it approaches the Cox model of week 7.
+
+### Splitting the data
+
+Person $i$ with entry $l_i$, exit $y_i$ and event indicator $\delta_i$ is split into one record for each interval the person spends time in. Each record has the interval index $k$, the time spent in it, $t_{ik} = \min(y_i, \tau_k) - \max(l_i, \tau_{k-1})$ (when positive), and the indicator $d_{ik}$, equal to $\delta_i$ in the interval containing the exit time and 0 in earlier ones. A person who is event-free in an interval has $d = 0$. An event at exactly a cut point belongs to the interval that ends there. A person with an event contributes exactly one event, in the last record.
+
+### Likelihood: why Poisson regression works
+
+For record $ik$ with hazard $\lambda_{ik} = \lambda_k\exp(\beta^\top x_i)$ the log-likelihood contribution is $d_{ik}\ln\lambda_{ik} - \lambda_{ik}\,t_{ik}$. Now write the Poisson log-likelihood for an outcome $d$ with mean $\mu = \lambda\,t$:
+
+$$d\ln\mu - \mu - \ln d! = d\ln\lambda + d\ln t - \lambda\,t - \ln d!.$$
+
+The terms $d\ln t$ and $\ln d!$ do not depend on the parameters, so the two log-likelihoods differ by a constant, and maximizing them gives the **same estimates, standard errors and likelihood-ratio tests**. The event counts do not have to be Poisson distributed for this to hold; the equivalence is between likelihood functions. In practice you fit a generalized linear model with
+
+$$\ln E(d_{ik}) = \ln t_{ik} + \alpha_k + \beta^\top x_i,$$
+
+a log link, indicators for the intervals (or a different intercept for each) and the term $\ln t_{ik}$, the **offset**, a covariate whose coefficient is fixed at 1. In `phstats.glm_fit(X, y, family='poisson', offset=...)`, `X` has a column of 1s and the interval indicators and the covariates, `y` holds the event indicators (or counts) and `offset` holds the logarithms of the person-times. Then $\exp(\hat\beta_j)$ is a rate ratio, which is a hazard ratio under this model, with a Wald interval $\exp(\hat\beta_j \pm 1.96\,\operatorname{SE}_j)$.
+
+### Grouped and individual data
+
+Records with the same interval and the same covariate values can be summed: the events add and the person-times add. Fitting the grouped table gives the same $\hat\beta$ and standard errors as fitting the individual records. This is why registries can publish tables of events and person-years (age by sex by period) from which others can fit survival models without individual data. With a single binary exposure and no intervals the model is saturated, and $\exp(\hat\beta)$ equals the crude rate ratio $(d_1/T_1)/(d_0/T_0)$ with standard error $\sqrt{1/d_1 + 1/d_0}$, the formula for a rate ratio you used in earlier courses.
+
+### Choosing intervals, and what the model assumes
+
+Cut points should be few enough that each interval has events (aim for at least 10 or so overall, and at least some in each interval and group) and fine enough to follow the shape of the baseline hazard: put cuts where the hazard is thought to change (early after surgery, after the first year) rather than at equal spacing. Too many intervals add parameters that you do not need; too few produce a biased hazard ratio when the hazard changes within an interval and exposure is related to time. The model assumes proportional hazards (a covariate effect that does not change with time), independent censoring and a constant hazard within each interval. Week 9 shows how to test proportionality by letting the effect differ between intervals, which is simply an interaction of the exposure with the interval indicators.
+
+**Checking your work.** The total of the events in the split data must equal the number of events in the original data, and the total of the person-time must equal the sum of (exit minus entry). With one binary covariate and no intervals, the fitted rate ratio must match the ratio of crude rates.
+
+@example
+title: Splitting follow-up at cut points
+problem: Use cut points at 0, 2 and 5 years. Split one invented person who entered at time 0 and had the event at 6.5, and another who entered at time 1.0 (delayed entry) and had the event at 3.5.
+step: The first person spends 2 years in the interval from 0 to 2 (no event), 3 years in the interval from 2 to 5 (no event) and $6.5 - 5 = 1.5$ years in the open interval after 5, where the event happens: records (1, 2.0, 0), (2, 3.0, 0), (3, 1.5, 1).
+step: The second person enters in the first interval at time 1.0, so spends $2 - 1 = 1.0$ year there (no event), and $3.5 - 2 = 1.5$ years in the second interval, where the event happens: records (1, 1.0, 0), (2, 1.5, 1).
+step: Check: the first person's person-time is $2 + 3 + 1.5 = 6.5 = 6.5 - 0$ and the second's is $1.0 + 1.5 = 2.5 = 3.5 - 1.0$. Each person has exactly one event, in the last record.
+answer: Person 1: (interval 1, 2.0, 0), (2, 3.0, 0), (3, 1.5, 1). Person 2: (1, 1.0, 0), (2, 1.5, 1).
+
+@example
+title: A rate ratio as a Poisson model
+problem: In an invented cohort, 4 events occurred in 60 person-years among exposed people and 8 events in 100 person-years among unexposed people. Fit the model $\ln E(d) = \ln(\text{person-years}) + \alpha + \beta x$ and interpret $\beta$.
+step: With one binary covariate the model has two parameters for two rates, so the fit is exact: $e^{\hat\alpha} = 8/100 = 0.08$ per person-year and $e^{\hat\alpha + \hat\beta} = 4/60 = 0.0667$.
+step: Therefore $\hat\beta = \ln\{(4/60)/(8/100)\} = \ln 0.8333 = -0.182$, and the rate ratio is $\exp(\hat\beta) = 0.83$.
+step: The standard error from the Poisson likelihood is $\sqrt{1/4 + 1/8} = 0.612$, so the 95% interval for the rate ratio is $\exp(-0.182 \pm 1.96 \times 0.612)$, from 0.25 to 2.77.
+step: With only 12 events the interval is wide: the data are compatible with a large reduction or a large increase in the hazard.
+answer: Hazard (rate) ratio 0.83 (95% CI 0.25 to 2.77); the intercept is the unexposed rate, 0.08 per person-year.
+
+@mistakes
+- Omitting the offset, which fits a model for counts instead of rates and gives a different, meaningless coefficient when person-times differ.
+- Putting an event in every record of a person instead of only the record that contains the event time, which counts events more than once.
+- Splitting at too many cut points so that intervals have no events, which makes the baseline coefficients unstable.
+- Reading the Poisson standard errors as requiring Poisson-distributed counts. The equivalence is between likelihoods; the assumption that matters is a constant hazard within each interval.
+
+@practice num
+prompt: In an invented cohort, 18 events occurred in 450 person-years among people with an exposure and 9 events in 360 person-years among people without it. Using $\exp(\ln\text{IRR} \pm 1.96\sqrt{1/a + 1/c})$, what is the upper 95% limit of the rate ratio? Round to two decimal places.
+answer: 3.56
+tol: 0.005
+check: math.exp(math.log((18 / 450) / (9 / 360)) + 1.96 * math.sqrt(1 / 18 + 1 / 9))
+hint: The rate ratio is $(18/450)/(9/360)$.
+hint: The standard error of the log rate ratio is $\sqrt{1/18 + 1/9}$.
+solution: The rate ratio is $0.04/0.025 = 1.60$, $\ln 1.60 = 0.470$, and the standard error is $\sqrt{0.0556 + 0.1111} = 0.408$. The upper limit is $\exp(0.470 + 1.96 \times 0.408) = 3.56$ (the lower limit is 0.72, so the interval includes 1).
+
+@practice num
+prompt: A Poisson regression with a log person-time offset gives a coefficient of $-0.51$ for a binary treatment indicator. What is the estimated hazard ratio for treatment? Round to two decimal places.
+answer: 0.60
+tol: 0.005
+check: math.exp(-0.51)
+hint: The coefficient is on the log scale.
+solution: $\exp(-0.51) = 0.60$: the hazard is estimated to be 40% lower among treated people, at any time, if the proportional hazards assumption holds.
+
+@practice table
+prompt: Split the follow-up of three invented people at cut points 0, 2 and 4 (intervals 0 to 2, 2 to 4 and 4 or later; an interval is entered at its lower cut point). The people have (entry, exit) = (0, 5.5), (1.0, 3.0) and (2.5, 7.0). Complete the person-time in each interval; enter 0 where a person spends no time in the interval; then fill in the interval totals.
+header: Person | Years in 0 to 2 | Years in 2 to 4 | Years in 4 or later
+cells: Person 1 (0 to 5.5) | {{2.0}} | {{2.0}} | {{1.5}}
+cells: Person 2 (1.0 to 3.0) | {{1.0}} | {{1.0}} | {{0}}
+cells: Person 3 (2.5 to 7.0) | {{0}} | {{1.5}} | {{3.0}}
+cells: Total | {{3.0}} | {{4.5}} | {{4.5}}
+check: [2.0, 2.0, 1.5, 1.0, 1.0, 0, 0, 1.5, 3.0, 3.0, 4.5, 4.5]
+hint: Time in an interval is min(exit, upper cut) minus max(entry, lower cut), or 0 if that is negative.
+hint: The three totals must add to the total follow-up, $5.5 + 2.0 + 4.5 = 12$ years.
+solution: Person 1 spends 2.0 years in each of the first two intervals and $5.5 - 4 = 1.5$ in the third. Person 2 enters at 1.0, so has 1.0 year in the first interval and 1.0 in the second, and none in the third. Person 3 enters at 2.5 and has $4 - 2.5 = 1.5$ years in the second interval and $7 - 4 = 3.0$ in the third. The totals are 3.0, 4.5 and 4.5, which add to 12.0 years.
+
+@practice mc
+prompt: Why can a piecewise exponential survival model be fitted with Poisson regression software?
+choice*: The log-likelihood has the same form, up to a constant, as the Poisson log-likelihood with mean equal to the hazard times the person-time in each record.
+choice: Event times in a cohort are Poisson distributed.
+choice: Each person can have many events, which makes the event count Poisson distributed.
+choice: Poisson regression ignores censoring, so the offset is unnecessary.
+choice: The offset is the log of the number of events in each record.
+hint: Write the log-likelihood of one record and compare it with the Poisson log-likelihood, term by term.
+solution: A record with hazard $\lambda$ and time $t$ contributes $d\ln\lambda - \lambda t$ to the survival log-likelihood and $d\ln(\lambda t) - \lambda t - \ln d!$ to the Poisson log-likelihood; the difference does not depend on the parameters. No assumption of Poisson-distributed counts is needed. The offset is the log of the person-time, which accounts for censoring and for the different lengths of the records.
+
+@practice code
+prompt: Write `split_follow_up(entry, exit, event, cuts)` that splits one person's follow-up at the cut points `cuts` (increasing, starting with 0; the last interval is open-ended). Return a list of `(k, time, d)` for each interval the person spends time in: `k` is the interval number starting from 0, `time` the time spent in it and `d` is 1 only in the interval that contains the exit time of a person with `event = 1` (an exit exactly at a cut point belongs to the interval that ends there), otherwise 0.
+starter:
+```python
+def split_follow_up(entry, exit, event, cuts):
+    pass
+```
+tests:
+```python
+cuts = [0, 2, 5]
+assert split_follow_up(0, 6.5, 1, cuts) == [(0, 2, 0), (1, 3, 0), (2, 1.5, 1)]
+assert split_follow_up(1.0, 3.5, 1, cuts) == [(0, 1.0, 0), (1, 1.5, 1)]
+# an event at exactly a cut point stays in the interval that ends there
+assert split_follow_up(0, 2.0, 1, cuts) == [(0, 2.0, 1)]
+# censored: no event anywhere
+rows = split_follow_up(0, 4.0, 0, cuts)
+assert sum(r[2] for r in rows) == 0 and abs(sum(r[1] for r in rows) - 4.0) < 1e-12
+# delayed entry inside the last interval
+assert split_follow_up(6.0, 8.0, 1, cuts) == [(2, 2.0, 1)]
+```
+model:
+```python
+def split_follow_up(entry, exit, event, cuts):
+    """Records (interval, time at risk, event) for one person."""
+    rows = []
+    for k, lower in enumerate(cuts):
+        upper = cuts[k + 1] if k + 1 < len(cuts) else float('inf')
+        start, stop = max(entry, lower), min(exit, upper)
+        if stop > start:
+            d = 1 if event and lower < exit <= upper else 0
+            rows.append((k, stop - start, d))
+    return rows
+```
+hint: For each interval, the person is at risk from `max(entry, lower)` to `min(exit, upper)`; skip the interval if that is not a positive length.
+hint: The event belongs to the interval with `lower < exit <= upper`.
+solution: The function gives the records you would feed to a Poisson regression: one row per interval entered, with the time as the offset (after taking its logarithm) and the event indicator as the outcome. Check that the person-times add up to exit minus entry and that a person with an event has exactly one event.
+
+@practice code
+prompt: The grouped data below are events and person-years by interval (0, 1, 2) and treatment (`x` = 1 treated, 0 untreated) from an invented cohort. Write `adjusted_hr(rows)` that fits a Poisson regression with a log person-time offset, an intercept, indicators for intervals 1 and 2 and the treatment indicator, using `phstats.glm_fit(X, y, family='poisson', offset=offset)`, and returns `(hr, lower, upper)` for treatment with a 95% Wald interval. Each row of `rows` is `(interval, x, events, person_years)`.
+starter:
+```python
+import math
+import phstats
+
+def adjusted_hr(rows):
+    pass
+```
+tests:
+```python
+rows = [(0, 0, 1, 11.0), (0, 1, 1, 11.5), (1, 0, 2, 10.7),
+        (1, 1, 1, 9.7), (2, 0, 1, 5.0), (2, 1, 1, 3.5)]
+hr, lo, hi = adjusted_hr(rows)
+assert abs(hr - 0.853630) < 1e-4
+assert abs(lo - 0.19) < 1e-2 and abs(hi - 3.83) < 2e-2
+# rates exactly proportional in both intervals: the common hazard ratio is that ratio
+same = [(0, 0, 4, 100.0), (0, 1, 6, 75.0), (1, 0, 10, 100.0), (1, 1, 10, 50.0)]
+hr2, lo2, hi2 = adjusted_hr(same)
+assert abs(hr2 - 2.0) < 1e-4 and lo2 < 2.0 < hi2
+```
+model:
+```python
+import math
+import phstats
+
+def adjusted_hr(rows):
+    """Treatment hazard ratio from a piecewise exponential model fitted as Poisson regression."""
+    intervals = sorted({r[0] for r in rows})
+    X, y, offset = [], [], []
+    for k, x, events, py in rows:
+        dummies = [1.0 if k == j else 0.0 for j in intervals[1:]]
+        X.append([1.0] + dummies + [float(x)])
+        y.append(events)
+        offset.append(math.log(py))
+    fit = phstats.glm_fit(X, y, family='poisson', offset=offset)
+    beta, se = fit['coef'][-1], fit['se'][-1]
+    return math.exp(beta), math.exp(beta - 1.96 * se), math.exp(beta + 1.96 * se)
+```
+hint: The design matrix needs a column of 1s, one indicator for each interval except the first, and the treatment column last.
+hint: The offset is the logarithm of the person-years in each row.
+solution: The offset makes the model one for rates; the interval indicators let the baseline hazard differ by interval; the treatment coefficient is a log hazard ratio common to all intervals. With 6 events in both arms combined the interval is very wide. When the rates are exactly proportional across intervals, as in the second test, the common hazard ratio is that proportion.
+
+@quiz num
+prompt: In a Poisson regression for an invented cohort with a log person-years offset, the intercept (the log baseline rate, in events per person-year) is $-3.2$. What is the baseline event rate per 1,000 person-years? Round to one decimal place.
+answer: 40.8
+tol: 0.05
+unit: per 1,000 person-years
+check: math.exp(-3.2) * 1000
+hint: Exponentiate the intercept to get the rate per person-year.
+solution: $\exp(-3.2) = 0.0408$ per person-year, or 40.8 per 1,000 person-years, for the reference group in the reference interval.
+
+@quiz mc
+prompt: In a piecewise exponential model fitted as a Poisson regression, an analyst adds products of the treatment indicator with the indicators of each follow-up interval. What does a treatment coefficient that differs between intervals mean?
+choice*: The hazard ratio for treatment changes over follow-up, so the proportional hazards assumption does not hold.
+choice: The baseline hazard is constant over follow-up.
+choice: Some people were censored in the early intervals.
+choice: The offset was specified incorrectly.
+choice: The model is no longer a survival model.
+hint: The treatment coefficient in each interval is a log hazard ratio in that interval.
+solution: Interval-specific treatment coefficients are interval-specific log hazard ratios; if they differ, the treatment effect depends on time. This interaction is the basis of one check of proportional hazards in week 9. The baseline hazard is already allowed to differ between intervals, and the offset concerns the person-time, not the treatment.
+
+@quiz code
+prompt: Write `pe_loglik(events, pt, rates)` that returns the piecewise exponential log-likelihood (up to a constant) $\sum_k \{d_k\ln\lambda_k - \lambda_k T_k\}$ for the events `events[k]`, person-times `pt[k]` and hazards `rates[k]` in each interval. Treat $0\ln\lambda$ as 0.
+starter:
+```python
+import math
+
+def pe_loglik(events, pt, rates):
+    pass
+```
+tests:
+```python
+ll = pe_loglik([3, 5], [10, 20], [0.3, 0.25])
+assert abs(ll - (-18.54339)) < 1e-4
+# the maximum likelihood rates are events / person-time and beat other rates
+assert pe_loglik([3, 5], [10, 20], [0.4, 0.2]) < ll
+# an interval with no events contributes only -rate * time
+assert abs(pe_loglik([0, 2], [5, 4], [0.1, 0.5]) - (-0.5 + 2 * math.log(0.5) - 2.0)) < 1e-9
+```
+model:
+```python
+import math
+
+def pe_loglik(events, pt, rates):
+    """Piecewise exponential log-likelihood, up to an additive constant."""
+    total = 0.0
+    for d, t, lam in zip(events, pt, rates):
+        if d:
+            total += d * math.log(lam)
+        total -= lam * t
+    return total
+```
+hint: An interval with no events contributes only the $-\lambda T$ term.
+solution: Each interval's contribution is the Poisson kernel $d\ln\lambda - \lambda T$ with $T$ the person-time; it is maximized at $\hat\lambda = d/T$. This is exactly the quantity maximized by Poisson regression with an offset.

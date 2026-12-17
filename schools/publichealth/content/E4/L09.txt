@@ -1,0 +1,252 @@
+@lesson
+title: Ordinal and multinomial outcomes
+summary: Compute category probabilities and interpret coefficients for proportional odds and multinomial logistic models, and choose between them for an outcome with more than two categories.
+objective: Write the proportional odds model, state its assumption, and compute category probabilities from given cutpoints and coefficients.
+objective: Write the multinomial logit model with a reference category and compute the probabilities with the softmax function.
+objective: Interpret exponentiated coefficients from each model correctly (cumulative odds ratio versus relative risk ratio).
+objective: Choose among models for binary, ordered, unordered and count outcomes and recognize when a simpler model discards information.
+reading: Rodríguez's lecture notes on generalized linear models: the chapter on multinomial response models (look up the topics of multinomial logits and ordered logit models; for the proportional odds model, a text on ordinal regression).
+@article
+A survey asks older adults how often they feel lonely: never, sometimes or often. An analyst could collapse this into a yes-no variable and fit a logistic model, which discards the difference between "sometimes" and "often". Or she could treat the three answers as unrelated labels, which discards the order. Models for **ordinal** and **multinomial** outcomes extend logistic regression to three or more categories and use the structure that is there. In this lesson the coefficients are given, because the point is to read the model correctly, and the fitting uses the same Newton-type iteration as week 2 with more parameters.
+
+### The estimand
+
+With outcome categories $1, \dots, J$ the estimand is the vector of category probabilities, $P(Y = j \mid x)$, and contrasts between covariate values. A single odds ratio can summarize those contrasts only under a structural assumption. The two models below make different assumptions.
+
+### Proportional odds (cumulative logit) model
+
+For ordered categories, model the **cumulative probabilities** $P(Y \le j \mid x)$ with a separate cutpoint per boundary and one set of slopes:
+
+$$\text{logit}\,P(Y \le j \mid x) = \theta_j - x\beta, \qquad j = 1, \dots, J - 1, \quad \theta_1 < \theta_2 < \dots.$$
+
+The minus sign is a common convention: a positive $\beta$ moves probability toward higher categories. The category probabilities follow by subtraction, $P(Y = j) = P(Y \le j) - P(Y \le j-1)$, with $P(Y \le 0) = 0$ and $P(Y \le J) = 1$.
+
+Interpretation: $e^{\beta}$ is the **cumulative odds ratio**: the odds of being in a higher category (rather than a lower one) are multiplied by $e^{\beta}$ for a one-unit increase in $x$, **at every cutpoint** — odds of "often" versus "sometimes or never" and odds of "sometimes or often" versus "never". The assumption that this ratio is the same at all cutpoints is the **proportional odds** assumption. The model uses one coefficient per covariate instead of $J - 1$, which gives power and a single summary if the assumption holds.
+
+Check the assumption by fitting separate logistic regressions for each cutpoint ($Y > j$ against $Y \le j$) and comparing the slopes, or with a score test for proportional odds, and by thinking about the biology. If it fails, options are a partial proportional odds model (some covariates with their own slopes per cutpoint), a multinomial model, or a model for a particular cutpoint of clinical interest. Simple alternatives that also respect the order are the continuation-ratio and adjacent-category models.
+
+### Multinomial logit model
+
+For an **unordered** outcome (the kind of transport used to reach a clinic, the type of a diagnosis) choose a reference category, say category 1, and model the log odds of each other category against it:
+
+$$\ln\frac{P(Y = k \mid x)}{P(Y = 1 \mid x)} = x\beta_k, \qquad k = 2, \dots, J.$$
+
+Each non-reference category has its own coefficient vector. Setting $\eta_1 = 0$ for the reference gives the **softmax**:
+
+$$P(Y = k \mid x) = \frac{e^{\eta_k}}{\sum_{m=1}^{J} e^{\eta_m}}.$$
+
+The exponentiated coefficient $e^{\beta_{kj}}$ is the ratio of the odds of category $k$ against the reference, for a one-unit change in $x_j$, often called a **relative risk ratio**. It compares two categories only, and the probabilities of all categories must sum to 1, so a covariate that raises the odds of $k$ against the reference lowers other categories' probabilities in ways that need the full softmax to see. Always summarize with predicted probabilities or marginal effects as well as the ratios.
+
+The multinomial model assumes that the odds between any two categories do not depend on the other categories available (**independence of irrelevant alternatives**), which is reasonable for classification of an outcome and questionable when categories are close substitutes.
+
+### Choosing the model
+
+| Outcome | First model |
+|---|---|
+| Binary | Logistic |
+| Ordered, three or more categories, proportional odds plausible | Proportional odds |
+| Unordered categories | Multinomial logit |
+| Count or rate | Poisson, negative binomial |
+| Ordered but with a proportional-odds violation | Partial proportional odds or multinomial |
+
+Practical points: categories with very few observations make the coefficients unstable, so merge neighboring categories where it is clinically sensible; the number of parameters for a multinomial model is $(J - 1)$ times the number of covariates plus intercepts, so it needs more data. Collapsing an ordinal outcome to binary loses power and depends on the arbitrary cutpoint.
+
+### Fitting
+
+Maximum likelihood is carried out by Newton's method on the multinomial log-likelihood $\sum_i \ln P(Y_i = y_i \mid x_i)$. The `phstats.glm_fit` function covers one linear predictor at a time (binomial, Poisson, Gaussian), so for these models you will write the probabilities yourself, or use a statistical package. Evaluating the log-likelihood at given coefficients is the building block.
+
+@example
+title: Category probabilities from a proportional odds model
+problem: An invented proportional odds model for loneliness (1 = never, 2 = sometimes, 3 = often) has cutpoints $\theta_1 = -0.4$ and $\theta_2 = 1.2$, and linear predictor $\eta = 0.8\,(\text{lives alone}) + 0.3\,(\text{age decades above 60})$. Find the category probabilities for a person who does not live alone and is aged 60, and for a person who lives alone and is aged 80. What is the cumulative odds ratio for living alone?
+step: For the first person $\eta = 0$. $P(Y \le 1) = \text{expit}(-0.4 - 0) = 0.401$ and $P(Y \le 2) = \text{expit}(1.2) = 0.769$. The category probabilities are $0.401$, $0.769 - 0.401 = 0.367$ and $1 - 0.769 = 0.231$.
+step: For the second person $\eta = 0.8 + 0.3 \times 2 = 1.4$. $P(Y \le 1) = \text{expit}(-0.4 - 1.4) = \text{expit}(-1.8) = 0.142$ and $P(Y \le 2) = \text{expit}(1.2 - 1.4) = \text{expit}(-0.2) = 0.450$. The probabilities are $0.142$, $0.308$ and $0.550$.
+step: The cumulative odds ratio for living alone is $e^{0.8} = 2.23$ at both cutpoints: the odds of a higher answer are 2.23 times as large.
+answer: First person: $(0.401, 0.367, 0.231)$; second person: $(0.142, 0.308, 0.550)$; cumulative $\text{OR} = 2.23$.
+
+@example
+title: Softmax with a reference category
+problem: In an invented multinomial model for the type of care first sought (A = primary care clinic, the reference; B = urgent care; C = emergency department), one person has $\eta_B = 0.5$ and $\eta_C = -0.2$. Compute the probabilities of the three categories. What does a coefficient of 0.9 on a covariate in the equation for category B mean?
+step: Exponentiate the linear predictors, including 1 for the reference: $e^{0} = 1$, $e^{0.5} = 1.649$, $e^{-0.2} = 0.819$. Their sum is $3.468$.
+step: The probabilities are $1/3.468 = 0.288$ for A, $1.649/3.468 = 0.475$ for B and $0.819/3.468 = 0.236$ for C, which sum to 1.
+step: The coefficient 0.9 in the equation for B means that a one-unit increase in that covariate multiplies the odds of B against A by $e^{0.9} = 2.46$, with the other covariates held fixed. It says nothing directly about C.
+answer: $P = (0.288, 0.475, 0.236)$; the coefficient is a relative risk ratio of 2.46 for B versus A.
+
+@mistakes
+- Reporting a single odds ratio from a proportional odds model without checking that the odds ratios at different cutpoints are similar.
+- Reversing the direction: with the convention $\text{logit}\,P(Y \le j) = \theta_j - x\beta$, a positive $\beta$ increases the probability of higher categories; software that uses $\theta_j + x\beta$ reverses the sign.
+- Interpreting a multinomial coefficient as the effect on the probability of that category. It is a log odds ratio against the reference category, and the effect on a probability depends on all the categories.
+- Treating an unordered outcome (type of diagnosis) with a proportional odds model, which imposes an order that does not exist.
+- Splitting a rare category into too few observations: the multinomial coefficients for sparse categories are unstable.
+
+@practice num
+prompt: An invented proportional odds model for a four-category outcome has cutpoints $\theta = (-1.0, 0.5, 2.0)$ and $\text{logit}\,P(Y \le j) = \theta_j - \eta$. For a person with $\eta = 0.6$, what is the probability of being in category 3 or 4, $P(Y \ge 3)$? Round to three decimal places.
+answer: 0.525
+unit: probability
+tol: 0.0005
+check: 1 - 1 / (1 + math.exp(-(0.5 - 0.6)))
+hint: Category 3 or higher is the complement of $Y \le 2$, which uses the cutpoint $\theta_2$.
+solution: $P(Y \le 2) = \text{expit}(0.5 - 0.6) = \text{expit}(-0.1) = 0.475$, so $P(Y \ge 3) = 1 - 0.475 = 0.525$.
+
+@practice code
+prompt: Write `ordinal_probs(eta, thetas)` that returns the list of category probabilities of a proportional odds model for a person with linear predictor `eta`, where `thetas` is the increasing list of $J - 1$ cutpoints and $P(Y \le j) = 1/(1 + e^{-(\theta_j - \eta)})$. The result has $J$ probabilities that sum to 1.
+starter:
+```python
+import math
+
+def ordinal_probs(eta, thetas):
+    pass
+```
+tests:
+```python
+p = ordinal_probs(0, [-0.4, 1.2])
+assert len(p) == 3
+assert abs(p[0] - 0.40131) < 1e-4 and abs(p[1] - 0.36721) < 1e-4 and abs(p[2] - 0.23148) < 1e-4
+p = ordinal_probs(0.6, [-1.0, 0.5, 2.0])
+assert abs(p[0] - 0.16798) < 1e-4 and abs(p[3] - 0.19782) < 1e-4
+assert abs(math.fsum(p) - 1) < 1e-12
+# a larger linear predictor moves probability toward the highest category
+assert ordinal_probs(2, [-1.0, 0.5, 2.0])[3] > ordinal_probs(0, [-1.0, 0.5, 2.0])[3]
+# a binary outcome is ordinary logistic regression
+b = ordinal_probs(0.7, [0.0])
+assert abs(b[1] - 1 / (1 + math.exp(-0.7))) < 1e-12
+```
+model:
+```python
+import math
+
+def ordinal_probs(eta, thetas):
+    """Category probabilities of a proportional odds model."""
+    cumulative = [1 / (1 + math.exp(-(t - eta))) for t in thetas] + [1.0]
+    probs = [cumulative[0]]
+    for j in range(1, len(cumulative)):
+        probs.append(cumulative[j] - cumulative[j - 1])
+    return probs
+```
+hint: Compute the cumulative probabilities $P(Y \le j)$ first, adding 1 for the last category.
+hint: Each category probability is the difference of consecutive cumulative probabilities.
+solution: The cumulative probabilities are inverse logits of $\theta_j - \eta$; subtracting consecutive ones gives the category probabilities, and the last cumulative probability is 1. With one cutpoint the model reduces to a logistic regression for $P(Y = 2)$, as the final test checks.
+
+@practice code
+prompt: Write `multinomial_probs(etas)` that returns the list of category probabilities of a multinomial logit model, where `etas` holds the linear predictors of the non-reference categories and the reference category has a linear predictor of 0. The reference category's probability comes first in the result.
+starter:
+```python
+import math
+
+def multinomial_probs(etas):
+    pass
+```
+tests:
+```python
+p = multinomial_probs([0.5, -0.2])
+assert abs(p[0] - 0.28840) < 1e-4 and abs(p[1] - 0.47548) < 1e-4 and abs(p[2] - 0.23612) < 1e-4
+p = multinomial_probs([0, 0])
+assert all(abs(x - 1 / 3) < 1e-12 for x in p)
+p = multinomial_probs([1.2, 0.4])
+assert abs(p[0] - 0.17206) < 1e-4 and abs(p[1] - 0.57126) < 1e-4
+assert abs(math.fsum(p) - 1) < 1e-12
+# the odds of a category against the reference are exp(eta)
+assert abs(p[1] / p[0] - math.exp(1.2)) < 1e-9
+```
+model:
+```python
+import math
+
+def multinomial_probs(etas):
+    """Softmax probabilities with a reference category whose linear predictor is 0."""
+    weights = [1.0] + [math.exp(e) for e in etas]
+    total = math.fsum(weights)
+    return [w / total for w in weights]
+```
+hint: Exponentiate each linear predictor and include a 1 for the reference category.
+hint: Divide each exponentiated value by their sum.
+solution: The softmax divides each exponentiated linear predictor by their total. The reference category contributes $e^0 = 1$, so the ratio of any category's probability to the reference's is $e^{\eta_k}$, which is what the last test checks.
+
+@practice table
+prompt: An invented multinomial model for the type of care sought (A = reference, B, C) has $\eta_B = -0.5 + 0.9x$ and $\eta_C = -1.1 + 0.4x$. For a person with $x = 1$, complete the exponentiated linear predictors (two decimal places) and the category probabilities (three decimal places). Round only at the end.
+header: Category | Linear predictor | exp(linear predictor) | Probability
+cells: A (reference) | 0 | 1.00 | {{0.335}}
+cells: B | 0.4 | {{1.49}} | {{0.499}}
+cells: C | -0.7 | {{0.50}} | {{0.166}}
+tol: 0.005
+check: [1 / (1 + math.exp(0.4) + math.exp(-0.7)), math.exp(0.4), math.exp(0.4) / (1 + math.exp(0.4) + math.exp(-0.7)), math.exp(-0.7), math.exp(-0.7) / (1 + math.exp(0.4) + math.exp(-0.7))]
+hint: The linear predictors at $x = 1$ are $-0.5 + 0.9 = 0.4$ and $-1.1 + 0.4 = -0.7$.
+hint: The denominator is $1 + e^{0.4} + e^{-0.7}$.
+solution: The exponentiated values are $1.00$, $e^{0.4} = 1.49$ and $e^{-0.7} = 0.50$, which sum to $2.99$. The probabilities are $1/2.99 = 0.335$, $1.49/2.99 = 0.499$ and $0.50/2.99 = 0.166$ (computed from unrounded values), and they sum to 1.
+
+@practice matrix
+prompt: Choose the model that best fits each outcome as a first analysis.
+column: Logistic regression
+column: Proportional odds model
+column: Multinomial logit model
+column: Poisson regression
+row: Self-rated pain recorded as none, mild, moderate or severe. => Proportional odds model
+row: The mode of travel to a clinic: walk, bus, car or bicycle. => Multinomial logit model
+row: Whether a patient was readmitted within 30 days (yes or no). => Logistic regression
+row: The number of emergency visits in a year for each of a set of people. => Poisson regression
+row: The stage at diagnosis (stage I, II, III or IV), where interest is in a single association with age across the stages. => Proportional odds model
+hint: Ask whether the outcome has two categories, ordered categories, unordered categories or counts.
+solution: Ordered categories (pain, stage) fit the proportional odds model, whose single slope summarizes the association if the assumption holds. Unordered categories (travel mode) need the multinomial logit, a yes-no outcome needs logistic regression, and counts of events need a count model.
+
+@practice mc
+prompt: A proportional odds model for an ordered outcome gives an odds ratio of 2.0 for a treatment. Separate logistic regressions at the two cutpoints give odds ratios of 1.1 for the upper cutpoint and 3.6 for the lower cutpoint. Which conclusion is best?
+choice*: The proportional odds assumption looks doubtful; the single odds ratio hides a larger effect at one cutpoint, so a partial proportional odds or a multinomial model should be considered.
+choice: The assumption holds because the pooled odds ratio of 2.0 lies between the two.
+choice: The model is correct, because odds ratios from a proportional odds model are always the same at each cutpoint.
+choice: The ordinal outcome should be treated as a count.
+hint: Compare the cutpoint-specific odds ratios with each other.
+solution: Proportional odds means one odds ratio at every cutpoint. Estimates of 1.1 and 3.6 differ greatly, so the assumption is in doubt (with sampling error taken into account, for example by a score test), and the pooled 2.0 describes neither. The pooled value lying between the two is not evidence of proportionality, and the model's single odds ratio is an assumption, not a result.
+
+@quiz mc
+prompt: In a multinomial logit model with category 1 as the reference, the coefficient of a covariate in the equation for category 3 is 0.9. What does $e^{0.9} = 2.46$ mean?
+choice*: A one-unit increase in the covariate multiplies the odds of category 3 versus the reference category by 2.46, other covariates held fixed.
+choice: The probability of category 3 is 2.46 times as large for a one-unit increase in the covariate.
+choice: The odds of category 3 versus every other category are multiplied by 2.46.
+choice: The cumulative odds of category 3 or higher are multiplied by 2.46.
+hint: Which two categories does the log odds in the equation compare?
+solution: Each equation of a multinomial logit model compares one category with the reference, so the exponentiated coefficient is an odds ratio of category 3 against the reference. It is not a ratio of probabilities (those depend on all the categories) and not a cumulative odds ratio, which belongs to the proportional odds model.
+
+@quiz num
+prompt: In an invented proportional odds model, the coefficient for a dose is 0.55 per unit. What is the cumulative odds ratio for a 2-unit increase in dose? Round to two decimal places.
+answer: 3.00
+unit: odds ratio
+tol: 0.005
+check: math.exp(2 * 0.55)
+hint: Two units multiply the log odds by $2$.
+solution: The log cumulative odds ratio for 2 units is $2 \times 0.55 = 1.10$, so the odds ratio is $e^{1.10} = 3.00$ at every cutpoint, under the proportional odds assumption.
+
+@quiz code
+prompt: Write `ordinal_loglik(etas, ys, thetas)` that returns the log-likelihood of a proportional odds model for people with linear predictors `etas` and observed categories `ys` (numbered from 1), given the cutpoints `thetas`: the sum over people of $\ln P(Y = y_i)$, using $P(Y \le j) = 1/(1 + e^{-(\theta_j - \eta)})$.
+starter:
+```python
+import math
+
+def ordinal_loglik(etas, ys, thetas):
+    pass
+```
+tests:
+```python
+ll = ordinal_loglik([0, 1, -1, 0.5], [1, 3, 2, 3], [-0.5, 1.0])
+assert abs(ll - (-3.99479)) < 1e-4
+# a person in the first category of a two-category model contributes ln P(Y = 1)
+assert abs(ordinal_loglik([0.7], [1], [0.0]) - math.log(1 - 1 / (1 + math.exp(-0.7)))) < 1e-9
+# when the model gives the observed categories high probability, the log-likelihood is higher
+good = ordinal_loglik([3, -3], [3, 1], [-0.5, 1.0])
+bad = ordinal_loglik([-3, 3], [3, 1], [-0.5, 1.0])
+assert good > bad
+```
+model:
+```python
+import math
+
+def ordinal_loglik(etas, ys, thetas):
+    """Log-likelihood of a proportional odds model."""
+    total = 0.0
+    for eta, y in zip(etas, ys):
+        cumulative = [1 / (1 + math.exp(-(t - eta))) for t in thetas] + [1.0]
+        upper = cumulative[y - 1]
+        lower = cumulative[y - 2] if y > 1 else 0.0
+        total += math.log(upper - lower)
+    return total
+```
+hint: The probability of category $y$ is the cumulative probability at $y$ minus the cumulative probability at $y - 1$.
+solution: Each person contributes the log of the probability of the category actually observed. The first test sums four such terms to $-3.995$. Linear predictors that point toward the observed categories give a larger log-likelihood than ones that point away, which the final test checks.

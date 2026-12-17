@@ -52,3 +52,4 @@ Reused, not rewritten: K1–K11, J1–J9 and H1–H14 from the Psychology Learni
 
 ## Log
 - 2026-12-15: design done: 77 courses (48 reused and revalidated with 0 errors; 29 new: C1, C8–C13, M1–M10, M13, E1, E2, E4, E5, E7–E10 and P1–P3); CPH, CEPH and current global health facts checked with NBPHE, CEPH, WHO, PAHO and CDC; brief, review template and the validated example lesson (M4 L07, foodborne and waterborne outbreaks) written; phstats added to the in-page Python and checked against SciPy in CPython and in the browser.
+- 2026-12-15: wave 1 writers started: M1, M3, E2, E4, E5, E7, M4 (around the example L07), E1, M2, C8, P1, M9.

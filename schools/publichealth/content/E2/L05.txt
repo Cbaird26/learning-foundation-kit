@@ -1,0 +1,460 @@
+@lesson
+title: Adjustment sets and the backdoor criterion
+summary: Apply the backdoor criterion to a causal diagram to decide which sets of measured variables are sufficient for adjustment, and write Python that finds backdoor paths and checks and enumerates adjustment sets.
+objective: State the backdoor criterion and use it to judge whether a set of covariates is sufficient to control confounding.
+objective: Explain why adjustment sets must not contain descendants of treatment and why conditioning on a collider can create bias.
+objective: Find minimal adjustment sets in a small DAG by hand and in Python.
+objective: Compare the backdoor criterion with rules of thumb such as "adjust for everything measured before treatment".
+reading: Causal Inference: What If (Hernán and Robins): the chapters on confounding and on variable selection (look up the backdoor criterion, adjustment sets and the common-cause approach).
+
+@article
+An invented health system wants the effect of a home-visit program on one-year readmission. Its analyst has twenty variables: age, income, diagnosis, previous admissions, distance from the clinic, the number of home visits in the first month, the patient's blood pressure after enrollment, and others. Which should go into the model? Many analysts add everything that is associated with the outcome, or everything measured before treatment, or everything that changes the treatment coefficient. A causal diagram gives a more principled answer, and sometimes a surprising one.
+
+### The backdoor criterion
+
+A **backdoor path** from $A$ to $Y$ is a path that begins with an arrow *into* $A$. A causal path starts with an arrow out of $A$; backdoor paths are where non-causal association comes from. A set of variables $Z$ satisfies the **backdoor criterion** (Pearl) relative to $A$ and $Y$ in a causal DAG if
+
+1. no member of $Z$ is a **descendant of $A$**, and
+2. $Z$ **blocks every backdoor path** between $A$ and $Y$, in the sense of d-separation (Lesson 3).
+
+If $Z$ satisfies the criterion, then conditional exchangeability holds given $Z$: $Y^{a} \perp A \mid Z$. Combined with positivity and consistency, the causal risk is identified by standardization, $\Pr[Y^{a}=1] = \sum_z \Pr[Y=1 \mid A=a, Z=z]\Pr[Z=z]$, the topic of the next lesson.
+
+### Why each part of the criterion
+
+**Blocking backdoor paths** removes the association that is not causal: conditioning on a common cause $L$ in $A \leftarrow L \to Y$ blocks the fork.
+
+**Excluding descendants of $A$** protects the effect being measured. A mediator $M$ in $A \to M \to Y$ carries part of the total effect, so conditioning on it estimates only the remainder. A descendant that is a collider, like $C$ in $A \to C \leftarrow Y$, opens a non-causal path when conditioned on. A descendant that is a proxy for something on a backdoor path is less harmful but still not covered by the criterion. For these reasons the rule of thumb "adjust for everything measured before treatment" is a good approximation in many studies but is not correct in general.
+
+**Not conditioning on colliders on backdoor paths.** A backdoor path with a collider is already blocked, and conditioning on that collider (or its descendant) opens it. In the **M-structure** $A \leftarrow U_1 \to L \leftarrow U_2 \to Y$, with $A \to Y$, the variable $L$ is measured before treatment and is associated with both $A$ and $Y$, yet adjusting for it creates bias and the empty set is sufficient. This shows why associations in data alone cannot select an adjustment set: the same observed associations can come from different diagrams that call for different adjustments.
+
+### Sufficient, minimal and the common-cause approach
+
+An adjustment set is **sufficient** if it satisfies the criterion. It is **minimal** if no proper subset of it is sufficient. There may be several minimal sets, and a smaller set is not necessarily better: a set may be preferred because its variables are measured more accurately, because it avoids positivity problems, or because it gives more precise estimates. When every common cause of $A$ and $Y$ is measured, adjusting for all of them is sufficient (the common-cause approach). When some are unmeasured, adjustment may still work if the measured variables block the backdoor paths through them, as when a measured variable sits on every path from an unmeasured one to treatment. If there is an open backdoor path with no measured non-collider on it, no set of measured variables is sufficient, and the honest response is a sensitivity analysis (Lesson 12) or a different design.
+
+A pragmatic rule used when the DAG is uncertain is to adjust for every pre-treatment variable that is a cause of treatment, of the outcome or of both, and to leave out variables known to be caused by treatment, and variables that are plausible colliders. This relies on subject-matter knowledge, not on a statistical test of whether a covariate changes the estimate: the change-in-estimate rule can select a collider or a mediator.
+
+### Automating the check
+
+Both parts of the criterion are mechanical. Part 1 needs the descendants of $A$, found by following arrows forward. Part 2 needs the list of paths from $A$ to $Y$ that begin with an arrow into $A$, and a test of each for blocking, which is exactly the d-separation test of Lesson 3. With these two, you can write a function that checks any candidate set, and then loop over subsets to list all the sufficient ones and keep the minimal ones. For graphs of up to about ten variables this brute-force search is instantaneous; larger graphs use algorithms that exploit the structure.
+
+### What the criterion does not do
+
+It does not say that the DAG is right, that positivity holds, or that the variables are measured without error. It also does not guarantee a good estimate: a sufficient set gives an unbiased target, but the estimate is still subject to model misspecification and random error. The DAG is a statement of assumptions that others can inspect and challenge, which is its main value.
+
+@example
+title: The M-structure
+problem: An invented study has the arrows $A \to Y$; $U_1 \to A$; $U_1 \to L$; $U_2 \to L$; $U_2 \to Y$, where $U_1$ and $U_2$ are unmeasured and $L$ is a measured pre-treatment variable. Is the empty set sufficient to estimate the effect of $A$ on $Y$? Is $\{L\}$?
+step: The only backdoor path from $A$ to $Y$ is $A \leftarrow U_1 \to L \leftarrow U_2 \to Y$, which begins with an arrow into $A$.
+step: On that path $L$ is a collider ($U_1 \to L \leftarrow U_2$), and no variable on the path is in the empty set, so the path is blocked at $L$. The empty set contains no descendant of $A$, so it satisfies both parts of the criterion.
+step: Conditioning on $L$ opens the collider and with it the backdoor path, since $U_1$ and $U_2$ become associated. $\{L\}$ contains no descendant of $A$ but fails to block the backdoor path, so it is not sufficient.
+answer: The empty set is sufficient; $\{L\}$ is not. Adjusting for the pre-treatment variable $L$ would introduce bias, though in practice bias from such structures is often small unless the arrows into $L$ are strong.
+
+@example
+title: Several confounders and a mediator
+problem: An invented DAG has the arrows $L \to A$; $L \to Y$; $W \to A$; $W \to Y$; $A \to M$; $M \to Y$; $A \to Y$. Which subsets of $\{L, W, M\}$ are sufficient?
+step: Backdoor paths: $A \leftarrow L \to Y$ and $A \leftarrow W \to Y$. Each is a fork and is blocked only by conditioning on $L$ or on $W$ respectively, so a sufficient set must contain both $L$ and $W$.
+step: $M$ is a descendant of $A$ (a mediator), so no sufficient set may contain it.
+step: Among the eight subsets, only $\{L, W\}$ includes both confounders and excludes $M$.
+answer: Only $\{L, W\}$ is sufficient, and it is also the unique minimal set. Adding $M$ would estimate only the part of the effect not through $M$.
+
+@mistakes
+- Adjusting for everything associated with both treatment and outcome. A collider, or a mediator, can be associated with both and still be the wrong variable to adjust for.
+- Letting statistics choose the set: dropping a covariate because its coefficient is not significant, or keeping one because it changes the estimate by 10%. These rules ignore the causal structure and can retain a collider or discard a confounder.
+- Forgetting that the criterion is about the *total* effect. To study a direct effect, a mediator is intentionally conditioned on, and then new assumptions are needed (Lesson 11).
+- Treating a sufficient set as proof of no confounding. It only shows that the DAG you drew has none left; the DAG itself is an assumption.
+
+@practice matrix
+prompt: In an invented DAG with arrows $B \to A$; $B \to P$; $P \to A$; $P \to Y$; $A \to Y$; $A \to S$; $S \to Y$, the effect of $A$ on $Y$ is of interest. Classify each candidate adjustment set.
+column: Sufficient
+column: Not sufficient: a backdoor path remains open
+column: Not sufficient: contains a descendant of $A$
+row: $\{P\}$ => Sufficient
+row: $\{B\}$ => Not sufficient: a backdoor path remains open
+row: $\{P, S\}$ => Not sufficient: contains a descendant of $A$
+row: $\{P, B\}$ => Sufficient
+row: the empty set => Not sufficient: a backdoor path remains open
+hint: List the backdoor paths first: those that begin with an arrow into $A$.
+solution: The backdoor paths are $A \leftarrow P \to Y$ and $A \leftarrow B \to P \to Y$ (both $B$ and $P$ have arrows into $A$). Conditioning on $P$ blocks both, since $P$ is on each path as a non-collider, so $\{P\}$ and $\{P, B\}$ are sufficient. $\{B\}$ leaves the path through $P$ open alone. $S$ is a descendant of $A$, so $\{P, S\}$ is excluded, and the empty set leaves both paths open.
+
+@practice num
+prompt: In the invented DAG with arrows $B \to A$; $B \to P$; $P \to A$; $P \to Y$; $A \to Y$; $A \to S$; $S \to Y$, how many backdoor paths connect $A$ and $Y$? (A backdoor path starts with an arrow into $A$; paths may not repeat a variable.)
+answer: 2
+check: 2
+hint: Start from the parents of $A$ and follow arrows in either direction toward $Y$ without revisiting a variable.
+solution: Starting from the parent $P$: $A \leftarrow P \to Y$. Starting from the parent $B$: $A \leftarrow B \to P \to Y$. The paths through $S$ begin with an arrow out of $A$, so they are not backdoor paths. There are 2 backdoor paths.
+
+@practice code
+prompt: Write `backdoor_paths(edges, a, y)` that returns the list of all paths between `a` and `y` that begin with an arrow into `a`, each as a list of node names. The helper `all_paths` is supplied. A path begins with an arrow into `a` when its second node is a parent of `a`.
+starter:
+```python
+def all_paths(edges, start, end):
+    # Supplied: every path between two nodes, ignoring arrow direction.
+    neighbors = {}
+    for parent, child in edges:
+        neighbors.setdefault(parent, set()).add(child)
+        neighbors.setdefault(child, set()).add(parent)
+    paths = []
+
+    def extend(path):
+        if path[-1] == end:
+            paths.append(list(path))
+            return
+        for nxt in sorted(neighbors.get(path[-1], ())):
+            if nxt not in path:
+                path.append(nxt)
+                extend(path)
+                path.pop()
+
+    extend([start])
+    return paths
+
+
+def backdoor_paths(edges, a, y):
+    pass
+```
+tests:
+```python
+edges = [('H', 'A'), ('H', 'F'), ('F', 'Y'), ('A', 'Y'), ('G', 'A'), ('G', 'Y'),
+         ('A', 'T'), ('T', 'Y'), ('K', 'G'), ('K', 'F')]
+assert sorted(backdoor_paths(edges, 'A', 'Y')) == [
+    ['A', 'G', 'K', 'F', 'Y'], ['A', 'G', 'Y'], ['A', 'H', 'F', 'K', 'G', 'Y'], ['A', 'H', 'F', 'Y']]
+assert backdoor_paths([('A', 'M'), ('M', 'Y'), ('A', 'Y')], 'A', 'Y') == []
+assert backdoor_paths([('Z', 'A'), ('Z', 'Y')], 'A', 'Y') == [['A', 'Z', 'Y']]
+assert backdoor_paths([('A', 'Y'), ('Y', 'C'), ('A', 'C')], 'A', 'Y') == []
+```
+model:
+```python
+def all_paths(edges, start, end):
+    """All simple paths between two nodes, ignoring arrow direction."""
+    neighbors = {}
+    for parent, child in edges:
+        neighbors.setdefault(parent, set()).add(child)
+        neighbors.setdefault(child, set()).add(parent)
+    paths = []
+
+    def extend(path):
+        if path[-1] == end:
+            paths.append(list(path))
+            return
+        for nxt in sorted(neighbors.get(path[-1], ())):
+            if nxt not in path:
+                path.append(nxt)
+                extend(path)
+                path.pop()
+
+    extend([start])
+    return paths
+
+
+def backdoor_paths(edges, a, y):
+    """Paths from a to y whose first arrow points into a."""
+    arrows = set(edges)
+    return [p for p in all_paths(edges, a, y) if (p[1], a) in arrows]
+```
+hint: For a path `p`, the first arrow points into `a` when the pair `(p[1], a)` is in the edge list.
+solution: The test keeps a path only when its second node is a parent of `a`. Paths that start by leaving `a` (the causal path and paths through mediators or colliders below `a`) are excluded, which leaves the paths through which non-causal association can enter. The last test has the arrow `A -> Y` and a path through a child of both, which is not a backdoor path.
+
+@practice code
+prompt: Write `is_valid_adjustment(edges, a, y, z)` that returns `True` when the set `z` satisfies the backdoor criterion for the effect of `a` on `y`: it contains no descendant of `a` and blocks every backdoor path. The helpers `all_paths`, `descendants` and `path_blocked` (does the set block this path?) are supplied.
+starter:
+```python
+def all_paths(edges, start, end):
+    # Supplied: every path between two nodes, ignoring arrow direction.
+    neighbors = {}
+    for parent, child in edges:
+        neighbors.setdefault(parent, set()).add(child)
+        neighbors.setdefault(child, set()).add(parent)
+    paths = []
+
+    def extend(path):
+        if path[-1] == end:
+            paths.append(list(path))
+            return
+        for nxt in sorted(neighbors.get(path[-1], ())):
+            if nxt not in path:
+                path.append(nxt)
+                extend(path)
+                path.pop()
+
+    extend([start])
+    return paths
+
+
+def descendants(edges, node):
+    # Supplied: all nodes reachable by following arrows forward.
+    children = {}
+    for parent, child in edges:
+        children.setdefault(parent, []).append(child)
+    found, stack = set(), [node]
+    while stack:
+        for child in children.get(stack.pop(), []):
+            if child not in found:
+                found.add(child)
+                stack.append(child)
+    return found
+
+
+def path_blocked(edges, path, z):
+    # Supplied: True if the set z blocks the path (d-separation rules).
+    arrows = set(edges)
+    for i in range(1, len(path) - 1):
+        before, node, after = path[i - 1], path[i], path[i + 1]
+        if (before, node) in arrows and (after, node) in arrows:
+            if node not in z and not (descendants(edges, node) & set(z)):
+                return True
+        elif node in z:
+            return True
+    return False
+
+
+def is_valid_adjustment(edges, a, y, z):
+    pass
+```
+tests:
+```python
+edges = [('H', 'A'), ('H', 'F'), ('F', 'Y'), ('A', 'Y'), ('G', 'A'), ('G', 'Y'),
+         ('A', 'T'), ('T', 'Y'), ('K', 'G'), ('K', 'F')]
+assert is_valid_adjustment(edges, 'A', 'Y', {'H', 'G'}) is True
+assert is_valid_adjustment(edges, 'A', 'Y', {'F', 'G'}) is True
+assert is_valid_adjustment(edges, 'A', 'Y', {'K', 'H', 'G', 'F'}) is True
+assert is_valid_adjustment(edges, 'A', 'Y', {'H'}) is False
+assert is_valid_adjustment(edges, 'A', 'Y', {'H', 'G', 'T'}) is False
+assert is_valid_adjustment(edges, 'A', 'Y', {'F', 'H'}) is False
+assert is_valid_adjustment(edges, 'A', 'Y', set()) is False
+assert is_valid_adjustment([('A', 'Y')], 'A', 'Y', set()) is True
+```
+model:
+```python
+def all_paths(edges, start, end):
+    """All simple paths between two nodes, ignoring arrow direction."""
+    neighbors = {}
+    for parent, child in edges:
+        neighbors.setdefault(parent, set()).add(child)
+        neighbors.setdefault(child, set()).add(parent)
+    paths = []
+
+    def extend(path):
+        if path[-1] == end:
+            paths.append(list(path))
+            return
+        for nxt in sorted(neighbors.get(path[-1], ())):
+            if nxt not in path:
+                path.append(nxt)
+                extend(path)
+                path.pop()
+
+    extend([start])
+    return paths
+
+
+def descendants(edges, node):
+    """All nodes reachable by following arrows forward."""
+    children = {}
+    for parent, child in edges:
+        children.setdefault(parent, []).append(child)
+    found, stack = set(), [node]
+    while stack:
+        for child in children.get(stack.pop(), []):
+            if child not in found:
+                found.add(child)
+                stack.append(child)
+    return found
+
+
+def path_blocked(edges, path, z):
+    """True if the set z blocks the path (d-separation rules)."""
+    arrows = set(edges)
+    for i in range(1, len(path) - 1):
+        before, node, after = path[i - 1], path[i], path[i + 1]
+        if (before, node) in arrows and (after, node) in arrows:
+            if node not in z and not (descendants(edges, node) & set(z)):
+                return True
+        elif node in z:
+            return True
+    return False
+
+
+def is_valid_adjustment(edges, a, y, z):
+    """Backdoor criterion: no descendant of a in z, and every backdoor path blocked."""
+    z = set(z)
+    if z & descendants(edges, a):
+        return False
+    arrows = set(edges)
+    for path in all_paths(edges, a, y):
+        if (path[1], a) in arrows and not path_blocked(edges, path, z):
+            return False
+    return True
+```
+hint: First reject any set that overlaps the descendants of `a`.
+hint: Then check each path whose second node is a parent of `a`; the set must block all of them.
+solution: Both parts of the criterion are checked in turn. The test with `{'F', 'H'}` fails because it leaves open the path through `G`, and `{'H', 'G', 'T'}` fails only because `T` is a mediator. The set `{'K', 'H', 'G', 'F'}` succeeds even though it contains `F`, a collider on one path: the other variables in the set block that path before the collider matters.
+
+@practice code
+prompt: Write `minimal_adjustment_sets(edges, a, y, candidates)` that returns every minimal sufficient adjustment set drawn from the list `candidates`, each as a sorted tuple, in a list sorted by size and then alphabetically. A set is minimal when it is sufficient and no proper subset of it is. The function `is_valid_adjustment` (the backdoor criterion) is supplied.
+starter:
+```python
+import itertools
+
+
+def descendants(edges, node):
+    found, stack = set(), [node]
+    children = {}
+    for parent, child in edges:
+        children.setdefault(parent, []).append(child)
+    while stack:
+        for child in children.get(stack.pop(), []):
+            if child not in found:
+                found.add(child)
+                stack.append(child)
+    return found
+
+
+def is_valid_adjustment(edges, a, y, z):
+    # Supplied: the backdoor criterion.
+    z = set(z)
+    if z & descendants(edges, a):
+        return False
+    arrows = set(edges)
+    nbrs = {}
+    for p, c in edges:
+        nbrs.setdefault(p, set()).add(c)
+        nbrs.setdefault(c, set()).add(p)
+
+    def walk(path):
+        if path[-1] == y:
+            if len(path) > 1 and (path[1], a) in arrows and not blocked(path):
+                return False
+            return True
+        for n in sorted(nbrs.get(path[-1], ())):
+            if n not in path and not walk(path + [n]):
+                return False
+        return True
+
+    def blocked(path):
+        for i in range(1, len(path) - 1):
+            b, m, f = path[i - 1], path[i], path[i + 1]
+            if (b, m) in arrows and (f, m) in arrows:
+                if m not in z and not (descendants(edges, m) & z):
+                    return True
+            elif m in z:
+                return True
+        return False
+
+    return walk([a])
+
+
+def minimal_adjustment_sets(edges, a, y, candidates):
+    pass
+```
+tests:
+```python
+edges = [('H', 'A'), ('H', 'F'), ('F', 'Y'), ('A', 'Y'), ('G', 'A'), ('G', 'Y'),
+         ('A', 'T'), ('T', 'Y'), ('K', 'G'), ('K', 'F')]
+assert minimal_adjustment_sets(edges, 'A', 'Y', ['H', 'F', 'G', 'T', 'K']) == [('F', 'G'), ('G', 'H')]
+mshape = [('A', 'Y'), ('B', 'A'), ('B', 'L'), ('C', 'L'), ('C', 'Y')]
+assert minimal_adjustment_sets(mshape, 'A', 'Y', ['B', 'C', 'L']) == [()]
+assert minimal_adjustment_sets([('U', 'A'), ('U', 'Y'), ('A', 'Y')], 'A', 'Y', ['L']) == []
+assert minimal_adjustment_sets([('U', 'A'), ('U', 'Y'), ('A', 'Y')], 'A', 'Y', ['U', 'L']) == [('U',)]
+```
+model:
+```python
+import itertools
+
+
+def descendants(edges, node):
+    """All nodes reachable by following arrows forward."""
+    found, stack = set(), [node]
+    children = {}
+    for parent, child in edges:
+        children.setdefault(parent, []).append(child)
+    while stack:
+        for child in children.get(stack.pop(), []):
+            if child not in found:
+                found.add(child)
+                stack.append(child)
+    return found
+
+
+def is_valid_adjustment(edges, a, y, z):
+    """Backdoor criterion."""
+    z = set(z)
+    if z & descendants(edges, a):
+        return False
+    arrows = set(edges)
+    nbrs = {}
+    for p, c in edges:
+        nbrs.setdefault(p, set()).add(c)
+        nbrs.setdefault(c, set()).add(p)
+
+    def walk(path):
+        if path[-1] == y:
+            if len(path) > 1 and (path[1], a) in arrows and not blocked(path):
+                return False
+            return True
+        for n in sorted(nbrs.get(path[-1], ())):
+            if n not in path and not walk(path + [n]):
+                return False
+        return True
+
+    def blocked(path):
+        for i in range(1, len(path) - 1):
+            b, m, f = path[i - 1], path[i], path[i + 1]
+            if (b, m) in arrows and (f, m) in arrows:
+                if m not in z and not (descendants(edges, m) & z):
+                    return True
+            elif m in z:
+                return True
+        return False
+
+    return walk([a])
+
+
+def minimal_adjustment_sets(edges, a, y, candidates):
+    """Sufficient adjustment sets from the candidates that have no sufficient proper subset."""
+    valid = []
+    for size in range(len(candidates) + 1):
+        for combo in itertools.combinations(sorted(candidates), size):
+            if is_valid_adjustment(edges, a, y, set(combo)):
+                valid.append(combo)
+    minimal = []
+    for combo in valid:
+        if not any(set(other) < set(combo) for other in valid):
+            minimal.append(combo)
+    return minimal
+```
+hint: Enumerate subsets with `itertools.combinations`, smallest first, and keep the valid ones.
+hint: Keep a valid set only if no other valid set is a proper subset of it.
+solution: Enumerating subsets by increasing size gives results already sorted by size and alphabetically, because the candidates are sorted first. Larger valid sets such as the four-variable set that also includes `K` are dropped because they contain a smaller valid set. When the only confounder is unmeasured, no subset of the measured candidates works and the list is empty.
+
+@practice self
+prompt: An invented study asks whether a community exercise program ($A$) reduces diabetes incidence ($Y$). Neighborhood income ($N$) affects both where programs are placed and diabetes risk. Baseline body mass index ($B$) affects who joins and diabetes risk. The program lowers weight gain ($G$) during follow-up, which lowers diabetes risk. Write the arrow list and choose an adjustment set for the total effect of $A$ on $Y$. Explain in four to six sentences why you include or exclude $N$, $B$ and $G$.
+solution: Arrows: $N \to A$; $N \to Y$; $B \to A$; $B \to Y$; $A \to G$; $G \to Y$; $A \to Y$. The backdoor paths are $A \leftarrow N \to Y$ and $A \leftarrow B \to Y$; the set $\{N, B\}$ blocks both and contains no descendant of $A$, so it satisfies the backdoor criterion. $G$ is caused by the program and lies on the path $A \to G \to Y$, so adjusting for it would remove part of the effect we want, and it must be left out. If income were only measured at the neighborhood level and imperfectly, residual confounding would remain and the DAG's assumption of no other common causes should be examined.
+rubric: Gives the seven arrows with correct directions.
+rubric: Chooses $\{N, B\}$ and justifies it by the two backdoor paths.
+rubric: Excludes $G$ because it is a mediator, a descendant of treatment.
+hint: Which variables are before treatment and cause both treatment and outcome, and which lie on the way from treatment to outcome?
+
+@quiz mc
+prompt: In an invented DAG with arrows $D \to A$; $D \to Y$; $E \to D$; $E \to Y$; $E \to A$; $A \to Y$; $A \to N$; $N \to Y$, which adjustment set satisfies the backdoor criterion for the total effect of $A$ on $Y$?
+choice*: $\{D, E\}$
+choice: $\{D\}$
+choice: $\{E\}$
+choice: $\{D, E, N\}$
+choice: $\{N\}$
+hint: List the backdoor paths, then check each set for open paths and for descendants of $A$.
+solution: The backdoor paths are $A \leftarrow D \to Y$, $A \leftarrow E \to Y$, $A \leftarrow D \leftarrow E \to Y$ and $A \leftarrow E \to D \to Y$. Conditioning on $D$ alone leaves the path through $E$ open and conditioning on $E$ alone leaves $A \leftarrow D \to Y$ open, so both are needed. $N$ is a mediator and a descendant of $A$, so sets that contain it are excluded.
+
+@quiz num
+prompt: In an invented DAG, an unmeasured variable $U$ causes both $A$ and $Y$, a measured variable $B$ is a common cause of $A$ and $Y$, and a measured variable $C$ is caused by both $A$ and $Y$ (and there is an arrow $A \to Y$). How many of the four subsets of the measured variables $\{B, C\}$ (including the empty set) satisfy the backdoor criterion?
+answer: 0
+check: 0
+hint: Which variable would have to be in the set to block $A \leftarrow U \to Y$?
+solution: The backdoor path $A \leftarrow U \to Y$ can only be blocked by conditioning on $U$, which is unmeasured. $B$ blocks only its own path, and $C$ is a collider (and a descendant of $A$). No subset of $\{B, C\}$ is sufficient, so the answer is 0, and the analyst needs a sensitivity analysis or another design.
+
+@quiz cloze
+prompt: Complete the statement about the backdoor criterion.
+cloze: To estimate the total effect of treatment on the outcome, an adjustment set should contain no {1} of treatment, because adjusting for a mediator {2} part of the effect being estimated.
+blank: *descendant | ancestor | sibling
+blank: *removes | adds | doubles
+hint: A mediator lies on a path that starts with an arrow out of treatment.
+solution: A mediator is a descendant of treatment, and conditioning on it blocks the causal path through it, so the adjusted estimate no longer includes that part of the total effect.

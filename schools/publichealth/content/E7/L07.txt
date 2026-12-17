@@ -1,0 +1,238 @@
+@lesson
+title: Heterogeneity: age structure and contact matrices
+summary: Build an age-structured SIR model from a contact matrix, compute $R_0$ as the dominant eigenvalue of a next-generation matrix, and see how structure changes thresholds and the effect of targeted vaccination.
+objective: Write the force of infection for two age groups from a contact matrix and the reciprocity condition that a consistent matrix must satisfy.
+objective: Build the next-generation matrix and compute $R_0$ as its dominant eigenvalue, by formula and with psystats.eig_sym for a symmetric example.
+objective: Explain why heterogeneity in contacts raises $R_0$ above the value computed from average contacts.
+objective: Solve a two-group SIR model with phstats.ode_rk4 and compare attack rates and the effect of vaccinating one group.
+reading: Introducing Mathematical Biology (Alex Best): the material on SIR models with more than one population group; look up next-generation matrix, age-structured epidemic models and contact matrices.
+
+@article
+In an invented city, school-age children have many more daily contacts than older adults, and most of their contacts are with other children. If a respiratory virus arrives, children will likely be infected first and most often, and closing schools will change who infects whom. A model with one homogeneous population cannot show any of this. This lesson adds structure with the smallest example that matters: two groups and a contact matrix.
+
+### The contact matrix
+
+Divide the population into groups $i = 1, \ldots, m$ with sizes $N_i$. Let $C_{ij}$ be the mean number of contacts per day that a person in group $i$ has with people in group $j$, estimated from contact diaries and surveys. Total contacts must be counted the same from both sides: all contacts that group $i$ reports with group $j$ equal all that group $j$ reports with group $i$, so
+
+$$N_i C_{ij} = N_j C_{ji}.$$
+
+This **reciprocity** condition links the matrix to the group sizes, and so the matrix $C$ itself is generally not symmetric. Suppose that a contact between an infectious and a susceptible person transmits with probability $q$. The **force of infection** on group $i$ is
+
+$$\lambda_i = q \sum_j C_{ij}\,\frac{I_j}{N_j},$$
+
+the per-person rate at which susceptible people in group $i$ become infected: each of their $C_{ij}$ contacts with group $j$ meets an infectious person with probability $I_j/N_j$. The age-structured SIR model is, for each group,
+
+$$\frac{dS_i}{dt} = -\lambda_i S_i, \qquad \frac{dI_i}{dt} = \lambda_i S_i - \gamma I_i, \qquad \frac{dR_i}{dt} = \gamma I_i.$$
+
+Real models use age bands of five years and contact matrices from surveys, often adjusted for the age of the infector and for susceptibility that varies with age; the structure is the same.
+
+### The next-generation matrix and $R_0$
+
+Start with everyone susceptible. The expected number of new infections in group $i$ caused by one infectious person in group $j$, over an infectious period of $1/\gamma$ days, is
+
+$$K_{ij} = \frac{q}{\gamma}\, C_{ij}\,\frac{S_i}{N_j}.$$
+
+At the start $S_i = N_i$. This **next-generation matrix** $K$ turns the infectious people of one generation into those of the next, and $R_0$ is its **dominant eigenvalue** (the largest, a positive number for a matrix of positive entries). With reciprocity, $K = (q/\gamma)\, C^{\mathsf{T}}$ at the start, so $R_0 = (q/\gamma)\rho(C)$, where $\rho$ is the largest eigenvalue.
+
+How do you compute it in a browser with only `psystats`? The helper `psystats.eig_sym` finds the eigenvalues of a **symmetric** matrix. The contact matrix is not symmetric, but the matrix $B_{ij} = \sqrt{N_i}\, C_{ij} / \sqrt{N_j}$ is symmetric when reciprocity holds and has the same eigenvalues as $C$. For a $2 \times 2$ matrix, you can also use the closed form: if $K$ has trace $t$ and determinant $d$, its largest eigenvalue is $t/2 + \sqrt{t^2/4 - d}$.
+
+### Heterogeneity raises $R_0$
+
+Compare with the homogeneous model that uses the average number of contacts per person, $\bar{c} = \sum_i N_i \sum_j C_{ij} / N$. The structured $R_0$ is never smaller than $(q/\gamma)\bar{c}$ and is larger whenever people differ in their total contacts. This is because the highly connected people are infected earlier, and they transmit more, so a disease spreads faster than the average person would suggest. The size of the gap measures how much a homogeneous model understates the threat, and how much a targeted intervention can gain.
+
+### Targeted interventions
+
+If a vaccine protects a fraction $v_i$ of group $i$, then $S_i = (1 - v_i)N_i$ in the formula for $K$, and $R_0$ with vaccination (the effective value $R_e$ for a given initial state) is the dominant eigenvalue of the new matrix. Vaccinating the group with the most contacts usually reduces it most per dose. School closure reduces the entries $C_{ij}$ among children, and the matrix shows what remains.
+
+In a model run, groups with more contacts have higher attack rates, and the final size in each group depends on the whole matrix, not only on its own row. You can compare structured and homogeneous behavior in the [outbreak simulator](#sim), which is homogeneous; the contrast with your own two-group code shows what the simulator leaves out. Dependence on the infectious person's age as well as the susceptible's (infectiousness, susceptibility, severity) enters by multiplying rows or columns of the matrix.
+
+@example
+title: $R_0$ for two age groups
+problem: An invented city has $N_1 = 2{,}000$ children and $N_2 = 8{,}000$ adults. The contact matrix (contacts per day) is $C = \begin{pmatrix} 8 & 2 \\ 0.5 & 6 \end{pmatrix}$, with a per-contact transmission probability $q = 0.06$ and recovery rate $\gamma = 0.2$ per day. (a) Check reciprocity. (b) Find $R_0$. (c) Compare with a homogeneous model that uses the average contact rate.
+step: Reciprocity: $N_1 C_{12} = 2000 \times 2 = 4000$ and $N_2 C_{21} = 8000 \times 0.5 = 4000$, so the matrix is consistent.
+step: The next-generation matrix at the start is $K_{ij} = (q/\gamma) C_{ij} N_i / N_j$ with $q/\gamma = 0.3$: $K = \begin{pmatrix} 2.4 & 0.15 \\ 0.6 & 1.8 \end{pmatrix}$.
+step: Trace $t = 4.2$ and determinant $d = 2.4 \times 1.8 - 0.15 \times 0.6 = 4.23$, so $R_0 = 2.1 + \sqrt{4.41 - 4.23} = 2.1 + 0.424 = 2.524$.
+step: The average number of contacts is $(2000 \times 10 + 8000 \times 6.5)/10{,}000 = 7.2$ per person per day, so the homogeneous model gives $0.3 \times 7.2 = 2.16$. The structured model gives about 17% more.
+answer: $R_0 = 2.52$ for the structured model, against 2.16 from average contacts (invented city).
+
+@example
+title: Vaccinating children or adults
+problem: In the same city, a perfect vaccine is given to 1,000 people before an outbreak. Compare $R_e$ if the 1,000 are children (half of the children) or adults (one eighth of the adults).
+step: Children: $v_1 = 0.5$, so $S_1 = 1000$. Then $K_{11} = 2.4 \times 0.5 = 1.2$ and $K_{12} = 0.15 \times 0.5 = 0.075$, with the second row unchanged: $K = \begin{pmatrix} 1.2 & 0.075 \\ 0.6 & 1.8 \end{pmatrix}$.
+step: Trace $3.0$, determinant $1.2 \times 1.8 - 0.075 \times 0.6 = 2.115$, so $R_e = 1.5 + \sqrt{2.25 - 2.115} = 1.867$.
+step: Adults: $v_2 = 0.125$, so the second row of $K$ is multiplied by $0.875$: $K = \begin{pmatrix} 2.4 & 0.15 \\ 0.525 & 1.575 \end{pmatrix}$, with trace 3.975 and determinant 3.7012, so $R_e = 1.9875 + \sqrt{3.9502 - 3.7012} = 2.486$.
+step: The same number of doses lowers $R_e$ from 2.52 to 1.87 when given to the children, and only to 2.49 when given to the adults, because children's contacts drive most transmission in this invented city.
+answer: $R_e = 1.87$ if the 1,000 doses go to children and $2.49$ if they go to adults.
+
+@mistakes
+- Using a contact matrix that violates reciprocity ($N_i C_{ij} \ne N_j C_{ji}$), which counts contacts differently from two sides and misstates $R_0$.
+- Averaging contacts over the population and using the homogeneous formula. The structured $R_0$ is larger when people differ in their contacts.
+- Taking the largest entry or the sum of the matrix as $R_0$. $R_0$ is the dominant eigenvalue of the next-generation matrix.
+- Reading the attack rate of a group as depending only on that group's own contacts. Each group's final size depends on the whole matrix.
+
+@practice num
+prompt: An invented population has $N_1 = 1{,}000$ children and $N_2 = 4{,}000$ adults. Children have 7 contacts per day with other children and 2 with adults; adults have 0.5 contacts per day with children and 5 with other adults. What is the average number of contacts per person per day in the whole population? Give the answer to one decimal place.
+answer: 6.2
+unit: contacts per person per day
+tol: 0.05
+check: (1000 * (7 + 2) + 4000 * (0.5 + 5)) / 5000
+hint: A child has $7 + 2$ contacts per day and an adult has $0.5 + 5$; weight by group size.
+solution: Children have 9 contacts per day and adults 5.5. The population average is $(1000 \times 9 + 4000 \times 5.5)/5000 = 6.2$. Reciprocity holds: $1000 \times 2 = 4000 \times 0.5 = 2000$ contacts per day between the groups.
+
+@practice table
+prompt: For the invented population of 1,000 children and 4,000 adults with contact matrix $C = \begin{pmatrix} 7 & 2 \\ 0.5 & 5 \end{pmatrix}$, per-contact probability $q = 0.04$ and $\gamma = 0.2$ per day, enter the next-generation matrix $K_{ij} = (q/\gamma) C_{ij} N_i/N_j$ and then $R_0$, the dominant eigenvalue of $K$, each to two decimal places.
+header: Quantity | Value
+cells: $K_{11}$ (children from children) | {{1.40}}
+cells: $K_{12}$ (children from adults) | {{0.10}}
+cells: $K_{21}$ (adults from children) | {{0.40}}
+cells: $K_{22}$ (adults from adults) | {{1.00}}
+cells: $R_0$ | {{1.48}}
+tol: 0.005
+check: [0.2 * 7 * 1000 / 1000, 0.2 * 2 * 1000 / 4000, 0.2 * 0.5 * 4000 / 1000, 0.2 * 5 * 4000 / 4000, (2.4 / 2) + math.sqrt((2.4 / 2) ** 2 - (1.4 * 1.0 - 0.1 * 0.4))]
+hint: Here $q/\gamma = 0.2$. Each entry is $0.2\, C_{ij} N_i/N_j$.
+hint: For $R_0$, use trace $t$ and determinant $d$: $t/2 + \sqrt{t^2/4 - d}$.
+solution: The entries are $0.2 \times 7 = 1.40$, $0.2 \times 2 \times 1000/4000 = 0.10$, $0.2 \times 0.5 \times 4000/1000 = 0.40$ and $0.2 \times 5 = 1.00$. The trace is 2.4 and the determinant is $1.4 - 0.04 = 1.36$, so $R_0 = 1.2 + \sqrt{1.44 - 1.36} = 1.48$.
+
+@practice code
+prompt: Write `r0_two_groups(q, gamma, contacts, sizes)` that returns $R_0$ for two groups: `contacts` is the $2 \times 2$ list `C` with `C[i][j]` the daily contacts of a person in group `i` with people in group `j`, and `sizes` the group sizes. Build the symmetric matrix $B_{ij} = \sqrt{N_i}\,C_{ij}/\sqrt{N_j}$, find its largest eigenvalue with `psystats.eig_sym`, and return $(q/\gamma)$ times it. (`eig_sym` returns a pair: the list of eigenvalues and the matrix of eigenvectors.)
+starter:
+```python
+import math
+import psystats
+
+def r0_two_groups(q, gamma, contacts, sizes):
+    pass
+```
+tests:
+```python
+c = [[6, 2], [1, 5]]
+assert abs(r0_two_groups(0.05, 0.25, c, [3000, 6000]) - 1.4) < 1e-6
+assert abs(r0_two_groups(0.05, 0.25, [[4, 4], [4, 4]], [500, 500]) - 1.6) < 1e-6
+assert abs(r0_two_groups(0.1, 0.25, c, [3000, 6000]) - 2.8) < 1e-6
+assert r0_two_groups(0.05, 0.25, c, [3000, 6000]) > 0.2 * (3000 * 8 + 6000 * 6) / 9000
+```
+model:
+```python
+import math
+import psystats
+
+def r0_two_groups(q, gamma, contacts, sizes):
+    """R0 of a two-group SIR model from a reciprocal contact matrix."""
+    b = [[math.sqrt(sizes[i]) * contacts[i][j] / math.sqrt(sizes[j])
+          for j in range(2)] for i in range(2)]
+    values, _vectors = psystats.eig_sym(b)
+    return q / gamma * max(values)
+```
+hint: For $C = \begin{pmatrix} 6 & 2 \\ 1 & 5 \end{pmatrix}$ and sizes 3,000 and 6,000, check by hand that $B$ is symmetric with off-diagonal entry $\sqrt{2}$.
+solution: With reciprocity, $B$ has the same eigenvalues as $C$ but is symmetric, so a symmetric eigenvalue routine applies. For the test data $B = \begin{pmatrix} 6 & \sqrt{2} \\ \sqrt{2} & 5 \end{pmatrix}$, trace 11 and determinant 28, with largest eigenvalue $5.5 + 1.5 = 7$, so $R_0 = 0.2 \times 7 = 1.4$. In the last test, the structured $R_0$ (1.4) exceeds the value from average contacts, $0.2 \times 6.67 = 1.33$.
+
+@practice code
+prompt: Write `two_group_attack_rates(q, gamma, contacts, sizes, i0, days)` that solves the two-group SIR model with `phstats.ode_rk4` at daily times $0, \ldots,$ `days` and returns the fraction of each group infected by the end, as a list `[a0, a1]`. Here $\lambda_i = q\sum_j C_{ij} I_j/N_j$, `i0` is a list with the initial infectious number in each group (the rest of each group is susceptible), and the state is `[S0, S1, I0, I1, R0, R1]`.
+starter:
+```python
+import phstats
+
+def two_group_attack_rates(q, gamma, contacts, sizes, i0, days):
+    pass
+```
+tests:
+```python
+c = [[8, 2], [0.5, 6]]
+a = two_group_attack_rates(0.06, 0.2, c, [2000, 8000], [0, 5], 200)
+assert abs(a[0] - 0.9339) < 0.003 and abs(a[1] - 0.7907) < 0.003
+assert a[0] > a[1]
+none = two_group_attack_rates(0.06, 0.2, c, [2000, 8000], [0, 0], 50)
+assert none == [0, 0]
+low = two_group_attack_rates(0.01, 0.2, c, [2000, 8000], [3, 3], 200)
+assert max(low) < 0.05
+```
+model:
+```python
+import phstats
+
+def two_group_attack_rates(q, gamma, contacts, sizes, i0, days):
+    """Final fractions infected in each of two groups."""
+    def deriv(t, y):
+        s, i = y[0:2], y[2:4]
+        lam = [q * sum(contacts[a][b] * i[b] / sizes[b] for b in range(2))
+               for a in range(2)]
+        ds = [-lam[a] * s[a] for a in range(2)]
+        di = [lam[a] * s[a] - gamma * i[a] for a in range(2)]
+        dr = [gamma * i[a] for a in range(2)]
+        return ds + di + dr
+
+    y0 = [sizes[0] - i0[0], sizes[1] - i0[1], i0[0], i0[1], 0, 0]
+    final = phstats.ode_rk4(deriv, y0, list(range(days + 1)))[-1]
+    return [(sizes[a] - final[a]) / sizes[a] for a in range(2)]
+```
+hint: Compute the two forces of infection from the current infectious fractions, then return the six derivatives in the order of the state.
+solution: The children, who have the most contacts, are infected most (about 93% against 79% of adults in the test), although the adults are not isolated from them. The second test shows that no infection stays no infection, and the third that with a small $q$ ($R_0 < 1$) the outbreak does not take off.
+
+@practice mc
+prompt: Two invented cities have the same population, the same average number of contacts per person (6 per day), the same per-contact transmission probability and the same infectious period. In city A everyone has about 6 contacts per day. In city B, a quarter of the people have 18 contacts per day and the rest have about 2, and people mix at random. Which statement about $R_0$ is correct?
+choice*: $R_0$ is larger in city B, because highly connected people are infected early and transmit more.
+choice: $R_0$ is the same in both cities, because it depends only on the average number of contacts.
+choice: $R_0$ is larger in city A, because contacts are spread evenly and so reach more susceptible people.
+choice: $R_0$ cannot be compared without knowing the group sizes in city A.
+hint: Think about who is most likely to be infected, and how many people each of them can infect.
+solution: With random mixing weighted by the number of contacts, the relevant average is the contact-weighted mean, which exceeds the simple mean when people vary: with proportionate mixing, $R_0$ is proportional to $E[c^2]/E[c]$, which is $84/6 = 14$ contacts per day in city B and 6 in city A. The homogeneous formula using the average contacts understates the threat when contacts are unequal.
+
+@practice self
+prompt: A health department wants to know whether it should give the first available doses of a vaccine to school-age children or to adults over 65, who are at higher risk of severe disease. In six or seven sentences, set out how a two-group (or multi-group) model with a contact matrix can inform this decision: what it can show about transmission, what it cannot show without other inputs, and which values (not model outputs) enter the choice. Do not recommend one group.
+solution: A contact-matrix model can show how $R_e$ and the attack rate in each group change when doses go to one group or the other: if children have the most contacts, vaccinating them may lower the effective reproduction number most per dose and so reduce infections in everyone, including older adults, as in the example of this lesson. It cannot show the benefit of protecting older adults directly from severe disease unless the model includes age-specific severity and an outcome such as hospitalizations or deaths, and the answer depends on how effective the vaccine is in each group and how quickly doses can be delivered. It also depends on contact data being right for the setting, and on the assumption that vaccination is random within the group. Values enter in how a society weighs preventing the most infections against protecting those at highest risk of severe outcomes, fairness between groups and public acceptance, and these are not outputs of the model. The model can compare strategies on the outcomes chosen, with ranges for the uncertain inputs, and the decision rests with those accountable for weighing them.
+rubric: Explains what the contact-matrix model shows about transmission (effects on $R_e$ and attack rates by group).
+rubric: Names inputs needed to speak to severe outcomes (age-specific severity, vaccine effectiveness, delivery speed) and the assumptions.
+rubric: Separates value judgments from model outputs and does not recommend a group.
+hint: Separate what the model can compute from what society has to decide.
+
+@quiz code
+prompt: Write `r0_with_immunity(q, gamma, contacts, sizes, immune)` that returns the dominant eigenvalue of the next-generation matrix of a two-group model when a fraction `immune[i]` of group `i` is immune at the start (perfectly protected). The entries are $K_{ij} = (q/\gamma)\, C_{ij}(1 - v_i)N_i/N_j$. Use the closed form for a $2 \times 2$ matrix with trace $t$ and determinant $d$: the dominant eigenvalue is $t/2 + \sqrt{t^2/4 - d}$.
+starter:
+```python
+import math
+
+def r0_with_immunity(q, gamma, contacts, sizes, immune):
+    pass
+```
+tests:
+```python
+c = [[6, 2], [1, 5]]
+n = [3000, 6000]
+assert abs(r0_with_immunity(0.05, 0.25, c, n, [0, 0]) - 1.4) < 1e-6
+assert abs(r0_with_immunity(0.05, 0.25, c, n, [0.5, 0]) - 1.0828) < 1e-3
+assert abs(r0_with_immunity(0.05, 0.25, c, n, [0, 0.5]) - 1.2531) < 1e-3
+assert abs(r0_with_immunity(0.05, 0.25, c, n, [0.2, 0.4]) - 1.0461) < 1e-3
+assert abs(r0_with_immunity(0.05, 0.25, c, n, [1, 1])) < 1e-9
+```
+model:
+```python
+import math
+
+def r0_with_immunity(q, gamma, contacts, sizes, immune):
+    """Dominant eigenvalue of the next-generation matrix with immune fractions."""
+    k = [[q / gamma * contacts[i][j] * (1 - immune[i]) * sizes[i] / sizes[j]
+          for j in range(2)] for i in range(2)]
+    trace = k[0][0] + k[1][1]
+    det = k[0][0] * k[1][1] - k[0][1] * k[1][0]
+    return trace / 2 + math.sqrt(max(trace ** 2 / 4 - det, 0.0))
+```
+hint: Build $K$ with the factor $(1 - v_i)$ on row $i$; then apply the formula for the largest eigenvalue.
+solution: Immunity in group $i$ multiplies row $i$ of $K$, because it reduces the susceptible people there. With everyone immune $K = 0$ and the eigenvalue is zero. The `max(..., 0.0)` guards against a tiny negative value from rounding when the two eigenvalues coincide.
+
+@quiz num
+prompt: The next-generation matrix of an invented two-group model is $K = \begin{pmatrix} 0.9 & 0.2 \\ 0.3 & 0.6 \end{pmatrix}$. What is $R_0$, the dominant eigenvalue of $K$? Give the answer to three decimal places.
+answer: 1.037
+unit: secondary infections per infectious person
+tol: 0.0005
+check: 1.5 / 2 + math.sqrt((1.5 / 2) ** 2 - (0.9 * 0.6 - 0.2 * 0.3))
+hint: Use trace $t = 1.5$ and determinant $d = 0.9 \times 0.6 - 0.2 \times 0.3$.
+solution: $d = 0.54 - 0.06 = 0.48$, so $R_0 = 0.75 + \sqrt{0.5625 - 0.48} = 0.75 + 0.287 = 1.037$. The infection just exceeds the threshold, though neither diagonal entry alone is above 1: transmission between groups pushes it over.
+
+@quiz mc
+prompt: Which condition must a contact matrix $C$ satisfy to be consistent with the sizes $N_i$ of the groups it describes?
+choice*: $N_i C_{ij} = N_j C_{ji}$: the total contacts that group $i$ has with group $j$ equal those that group $j$ has with group $i$.
+choice: Each row must sum to 1, because the entries are probabilities.
+choice: $C$ must be symmetric, whatever the group sizes.
+choice: The diagonal entries must be zero, because people do not contact their own group.
+hint: A contact has two people in it; count the contacts from each side.
+solution: Every contact between a person in group $i$ and a person in group $j$ is counted once from each side, so the total number of such contacts per day is $N_i C_{ij}$ and also $N_j C_{ji}$. The entries are mean numbers of contacts, not probabilities, and they are symmetric only when the groups have equal size. Contacts within a group are usually the most common.

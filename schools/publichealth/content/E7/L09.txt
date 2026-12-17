@@ -1,0 +1,251 @@
+@lesson
+title: Estimating growth rates, serial intervals and the time-varying reproduction number
+summary: Estimate the early growth rate from incidence data, convert it to a reproduction number through the generation interval, and compute a time-varying reproduction number with the renewal equation.
+objective: Estimate an exponential growth rate and a doubling time from a log-linear fit and from Poisson regression, and judge which days to include.
+objective: Distinguish the generation interval from the serial interval and say why the distinction matters.
+objective: Convert a growth rate to a reproduction number with $R = 1 + rT_g$, $R = e^{rT_g}$ and $R = (1 + r/b)^a$, and state what each assumes.
+objective: Compute the time-varying reproduction number $R_t$ from incidence and a serial interval distribution, and name the main sources of bias.
+reading: Introducing Mathematical Biology (Alex Best): the material on the early exponential phase of an epidemic and the relation of growth rate to $R_0$; look up growth rate, generation time and the renewal equation.
+
+@article
+The first thing a health department sees of a new epidemic is not $R_0$ but counts: 12 cases on Monday, 14 on Tuesday, 19 on Wednesday. Turning these into a decision means answering three questions in order. How fast is it growing? What does that speed imply for the number of people each case infects? And is that number changing as people change their behavior? This lesson goes through each, with real caution about what the data can and cannot say.
+
+### The growth rate
+
+In the early phase, susceptibles are barely depleted and incidence grows exponentially: $I(t) \approx I(0)\,e^{rt}$, where $r$ is the **growth rate** (per day). Taking logarithms gives a straight line, $\ln I(t) = \ln I(0) + rt$, whose slope is $r$. The **doubling time** is $t_d = \ln 2 / r$. The simplest estimate is the ordinary least squares slope of the log counts on the day number:
+
+```python
+import math, statistics
+slope, intercept = statistics.linear_regression(days, [math.log(c) for c in counts])
+doubling = math.log(2) / slope
+```
+
+The log-linear fit treats the log counts as having constant variance, which is wrong for counts: small counts are relatively noisier, and zero counts cannot be logged. A better model is **Poisson regression** with a log link, $\ln E[I_t] = \beta_0 + rt$, fitted by maximum likelihood; `phstats.glm_fit(X, y, family='poisson')` does it with a design matrix of a column of 1s and a column of days, and returns the coefficient for $r$ with its standard error. Both estimates assume that the days chosen are in the exponential phase, that the fraction of cases reported is constant and that reporting delays are stable. Choosing the window is a judgment: too early and counts are tiny and noisy, too late and the susceptible depletion or an intervention has bent the curve. Report the window and an interval.
+
+### Generation and serial intervals
+
+The **generation interval** is the time between the infection of an infector and the infection of the person they infect. It cannot be observed directly, because infection times are unknown. The **serial interval** is the time between symptom onset in the infector and in the infectee, which can be observed from reported pairs. The two have about the same mean but the serial interval has more variance, and it can be **negative** when a person infects someone else before they have symptoms themselves. Serial intervals estimated from chains observed early in an outbreak tend to be too short, because pairs with long intervals have not yet completed.
+
+### From $r$ to $R$
+
+Each infector produces infections spread over time according to the generation interval density $g(\tau)$. In a population growing at rate $r$, those who infected today were infected earlier by a smaller number of cases, so the **Euler-Lotka relation** holds:
+
+$$\frac{1}{R} = \int_0^\infty g(\tau)\,e^{-r\tau}\,d\tau.$$
+
+The right side is the Laplace transform of the generation interval distribution, and its form depends on the distribution. With mean $T_g$ in each case:
+
+| Generation interval | Relation | Where it arises |
+|---|---|---|
+| Exponential | $R = 1 + rT_g$ | The SIR model, with an exponential infectious period and no latent period |
+| Fixed at $T_g$ | $R = e^{rT_g}$ | A limiting case with no variation |
+| Gamma with shape $a$ and rate $b$ ($T_g = a/b$) | $R = (1 + r/b)^a$ | A flexible and realistic family; $a = 1$ gives the exponential case and $a \to \infty$ gives the fixed case |
+
+For a given growth rate and mean generation interval, the less variable the interval, the larger $R$. The same observed growth rate therefore gives different $R$ under different assumptions, and the choice must be justified from data on the generation interval and reported. Because the early epidemic gives $r$ directly but $R$ only through the interval, the uncertainty in the interval is often the largest source of uncertainty in $R$.
+
+### The time-varying reproduction number
+
+The reproduction number changes as immunity builds and people change their behavior. The **renewal equation** says that new cases on day $t$ come from earlier cases, each infecting at the rate set by the serial interval distribution $w_s$ ($s = 1, 2, \ldots$ days, with the weights summing to 1):
+
+$$I_t = R_t \sum_{s=1}^{t} w_s\, I_{t-s}, \qquad R_t = \frac{I_t}{\sum_{s} w_s\, I_{t-s}}.$$
+
+The denominator is the **infectious pressure**: the number of cases expected today if $R_t = 1$. If today's cases exceed it, $R_t > 1$. Real estimates average over a window of days (a week is common) and give an interval, because a single day's ratio is dominated by noise. The estimate is $R_t$ for infections that happened some days earlier than the data, so it lags behind any change in behavior.
+
+### Pitfalls
+
+Reporting delays make the most recent days incomplete (right truncation), which makes $R_t$ fall artificially at the end of the series. Changes in testing change the fraction of cases detected, so $r$ and $R_t$ can move without any change in transmission. Weekday effects add a seven-day pattern. Imported cases violate the assumption that cases come from local infections. And all of the results depend on the serial interval distribution chosen. You can see the early exponential phase of the model in the [SIR preset of the outbreak simulator](#sim-sir).
+
+@example
+title: From counts to $r$, doubling time and $R$
+problem: An invented outbreak has daily incidence 12, 14, 19, 22, 27, 33, 41, 46, 58, 70 on days 0 to 9. Estimate the growth rate from the log-linear fit, the doubling time, and $R$ if the mean generation interval is $T_g = 5$ days under three assumptions: exponential, fixed, and gamma with shape $a = 4$ and rate $b = 0.8$.
+step: The least squares slope of $\ln(\text{counts})$ on day is $r = 0.1958$ per day (a Poisson fit gives $0.1933$ with standard error about $0.021$).
+step: Doubling time: $\ln 2/0.1958 = 3.54$ days.
+step: Exponential: $R = 1 + 0.1958 \times 5 = 1.98$. Fixed: $R = e^{0.1958 \times 5} = 2.66$. Gamma with mean $a/b = 5$: $R = (1 + 0.1958/0.8)^4 = 1.245^4 = 2.40$.
+step: The same data give $R$ between 1.98 and 2.66 depending on the shape of the generation interval; with an interval for $r$ of roughly $0.19 \pm 0.04$ the range of plausible $R$ is wider still.
+answer: $r \approx 0.196$ per day, doubling time 3.5 days, and $R$ of 1.98, 2.66 or 2.40 under the three assumptions (invented data).
+
+@example
+title: One value of $R_t$ from the renewal equation
+problem: With serial interval weights $w_1 = 0.1$, $w_2 = 0.3$, $w_3 = 0.4$ and $w_4 = 0.2$ for days 1 to 4, the incidence on the four previous days was 50 (yesterday), 44, 38 and 30, and today's incidence is 55. Find $R_t$.
+step: Infectious pressure: $0.1 \times 50 + 0.3 \times 44 + 0.4 \times 38 + 0.2 \times 30 = 5 + 13.2 + 15.2 + 6 = 39.4$.
+step: $R_t = 55/39.4 = 1.40$.
+step: Since the weights put most mass on 3 days earlier, the estimate rests mostly on how today compares with three days ago (38 cases), and a single day is noisy: a week's average would be better.
+answer: $R_t \approx 1.40$ for today.
+
+@mistakes
+- Fitting the growth rate to a window that includes the peak or the effect of an intervention, and calling the result the early growth rate.
+- Converting $r$ to $R$ with $1 + rT_g$ without noting that this assumes an exponential generation interval. For a less variable interval, $R$ is larger.
+- Using the serial interval as the generation interval without comment, or the incubation period in place of either.
+- Reading a falling $R_t$ in the last days of a series as a real change without allowing for reporting delays that leave those days incomplete.
+
+@practice num
+prompt: The growth rate of an invented outbreak is estimated to be $r = 0.14$ per day. What is the doubling time, in days, to two decimal places?
+answer: 4.95
+unit: days
+tol: 0.005
+check: math.log(2) / 0.14
+hint: The doubling time is $\ln 2/r$.
+solution: $\ln 2/0.14 = 0.6931/0.14 = 4.95$ days. Doubling time is only meaningful during the exponential phase; after a few doublings, depletion of susceptibles slows the growth.
+
+@practice num
+prompt: For an invented infection the growth rate is $r = 0.10$ per day and the generation interval follows a gamma distribution with shape $a = 4$ and rate $b = 1$ per day. Using $R = (1 + r/b)^a$, find $R$ to two decimal places.
+answer: 1.46
+unit: secondary infections per infectious person
+tol: 0.005
+check: (1 + 0.10 / 1) ** 4
+hint: Compute $1 + r/b$ first.
+solution: $(1 + 0.1/1)^4 = 1.1^4 = 1.4641$, or 1.46. The mean generation interval is $a/b = 4$ days; with an exponential interval of the same mean, $R = 1 + 0.1 \times 4 = 1.40$, and with a fixed interval $R = e^{0.4} = 1.49$.
+
+@practice code
+prompt: Write `growth_rate_ols(counts)` that takes a list of daily counts for days $0, 1, \ldots$ and returns the tuple `(r, doubling_time)` from the least squares slope of the natural logarithm of the counts on the day number, with `doubling_time` $= \ln 2/r$. Raise `ValueError` if any count is zero or negative (the logarithm is undefined), and return `float('inf')` for the doubling time when the slope is zero or negative.
+starter:
+```python
+import math
+import statistics
+
+def growth_rate_ols(counts):
+    pass
+```
+tests:
+```python
+r, td = growth_rate_ols([10 * math.exp(0.1 * t) for t in range(8)])
+assert abs(r - 0.1) < 1e-9 and abs(td - math.log(2) / 0.1) < 1e-6
+r, td = growth_rate_ols([3, 5, 4, 9, 10, 14, 19, 25])
+assert abs(r - 0.3021) < 1e-3 and abs(td - 2.294) < 0.01
+assert raises(ValueError, growth_rate_ols, [4, 0, 6])
+r, td = growth_rate_ols([20, 15, 11, 9])
+assert r < 0 and td == float('inf')
+```
+model:
+```python
+import math
+import statistics
+
+def growth_rate_ols(counts):
+    """Growth rate and doubling time from a log-linear least squares fit."""
+    if any(c <= 0 for c in counts):
+        raise ValueError("counts must be positive")
+    days = list(range(len(counts)))
+    slope, _intercept = statistics.linear_regression(days, [math.log(c) for c in counts])
+    doubling = math.log(2) / slope if slope > 0 else float('inf')
+    return slope, doubling
+```
+hint: Take logs first, then use `statistics.linear_regression(days, logs)`, which returns the slope and the intercept.
+solution: The slope of the log counts is the growth rate $r$. Zero counts cannot be logged (a Poisson model handles them; see the next item of this course), and a falling series has a negative slope with no doubling time, which the function reports as infinity.
+
+@practice mc
+prompt: Two invented analysts study the same outbreak with the same estimated growth rate $r = 0.15$ per day and the same mean generation interval of 5 days. Analyst A assumes a fixed generation interval, analyst B an exponentially distributed one, and analyst C a gamma distribution with shape 3. Which ordering of their estimates of $R$ is correct?
+choice*: A's estimate is the largest and B's the smallest, with C's in between.
+choice: B's estimate is the largest and A's the smallest, with C's in between.
+choice: All three give the same $R$, because $r$ and the mean are the same.
+choice: C's estimate is the largest, because the gamma distribution is the most realistic.
+hint: For the same mean and growth rate, the less variable the interval, the larger $R$.
+solution: The fixed interval gives $R = e^{0.75} = 2.12$, the gamma with shape 3 (rate 0.6) gives $(1 + 0.15/0.6)^3 = 1.95$, and the exponential gives $1 + 0.75 = 1.75$. The fixed case has no variance and the exponential has the most, and the more variable the interval, the lower the $R$ needed to produce a given growth rate.
+
+@practice table
+prompt: With serial interval weights $w_1 = 0.2$, $w_2 = 0.5$, $w_3 = 0.3$, compute the infectious pressure $\sum_s w_s I_{t-s}$ and $R_t = I_t/\text{pressure}$ for days 3 to 5, each to two decimal places.
+header: Day | Incidence | Infectious pressure | $R_t$
+cells: 0 | 20 | - | -
+cells: 1 | 24 | - | -
+cells: 2 | 30 | - | -
+cells: 3 | 36 | {{24.00}} | {{1.50}}
+cells: 4 | 40 | {{29.40}} | {{1.36}}
+cells: 5 | 41 | {{35.00}} | {{1.17}}
+tol: 0.005
+check: [0.2 * 30 + 0.5 * 24 + 0.3 * 20, 36 / 24, 0.2 * 36 + 0.5 * 30 + 0.3 * 24, 40 / 29.4, 0.2 * 40 + 0.5 * 36 + 0.3 * 30, 41 / 35]
+hint: For day 3, the weights multiply days 2, 1 and 0: $0.2 \times 30 + 0.5 \times 24 + 0.3 \times 20$.
+solution: Day 3: pressure $6 + 12 + 6 = 24.00$ and $R_t = 36/24 = 1.50$. Day 4: $7.2 + 15 + 7.2 = 29.40$ and $R_t = 1.36$. Day 5: $8 + 18 + 9 = 35.00$ and $R_t = 1.17$. Incidence is still rising but more slowly than the serial interval implies for a steady $R_t$, so the estimates decline toward 1.
+
+@practice code
+prompt: Write `renewal_rt(incidence, w)` that returns a list with the same length as `incidence` containing $R_t = I_t / \sum_{s=1}^{k} w_s I_{t-s}$, where `w[s - 1]` is the serial interval weight for $s$ days ($k$ is `len(w)`). Return `None` for days $t < k$ (not enough history) and for any day whose infectious pressure is zero.
+starter:
+```python
+def renewal_rt(incidence, w):
+    pass
+```
+tests:
+```python
+out = renewal_rt([1, 2, 4, 8, 16], [1.0])
+assert out[0] is None and all(abs(x - 2) < 1e-9 for x in out[1:])
+out = renewal_rt([10, 10, 10, 10], [0.5, 0.5])
+assert out[:2] == [None, None] and abs(out[2] - 1) < 1e-9 and abs(out[3] - 1) < 1e-9
+out = renewal_rt([5, 8, 12, 15, 15, 12], [0.3, 0.4, 0.3])
+assert abs(out[3] - 15 / (0.3 * 12 + 0.4 * 8 + 0.3 * 5)) < 1e-9
+assert out[5] < 1
+assert renewal_rt([0, 0, 0, 5], [1.0])[3] is None
+```
+model:
+```python
+def renewal_rt(incidence, w):
+    """Time-varying reproduction number from the renewal equation."""
+    k = len(w)
+    result = []
+    for t, cases in enumerate(incidence):
+        if t < k:
+            result.append(None)
+            continue
+        pressure = sum(w[s - 1] * incidence[t - s] for s in range(1, k + 1))
+        result.append(cases / pressure if pressure > 0 else None)
+    return result
+```
+hint: For each day $t \ge k$, the pressure is a weighted sum over the previous $k$ days, with the weight for lag $s$ at `w[s - 1]`.
+solution: The renewal equation divides today's cases by the cases expected if each earlier case infected others according to the serial interval. Constant incidence gives $R_t = 1$, and a doubling every day with a one-day interval gives $R_t = 2$. In the third test the incidence falls after day 4, so $R_t < 1$ at the end of the series (though reporting delay in real data could produce the same pattern).
+
+@practice self
+prompt: A health department's dashboard shows $R_t = 0.85$ for the most recent week, down from 1.3 two weeks earlier, and the director asks if the outbreak is under control. In five or six sentences, explain what $R_t$ means, three reasons why the latest estimate could be misleading (consider reporting, testing and the serial interval), and what you would show the director alongside the number. You can examine the early phase of an epidemic in the [SIR preset](#sim-sir).
+solution: $R_t$ is the average number of people infected by each case, computed here from the ratio of today's cases to the infectious pressure from earlier cases weighted by the serial interval; below 1 means that incidence is expected to fall. The latest week is the least reliable: reporting delays leave the last days incomplete, which makes recent counts and $R_t$ too low; a change in testing (fewer tests or changed eligibility) changes the fraction of cases detected, so $R_t$ can change without a change in transmission; and the estimate depends on the serial interval chosen, and refers to infections that occurred a week or more earlier, so it lags behind current transmission. I would show the director the estimate with its interval and the window, the incidence curve with the last days marked as incomplete, test positivity and the number of tests, and a second indicator (such as hospital admissions or wastewater data) that does not depend on testing, and state that "under control" depends on $R_t$ staying below 1 with confidence.
+rubric: Defines $R_t$ correctly and says what a value below 1 implies.
+rubric: Gives three valid reasons (reporting delay, testing changes, serial interval and lag) that the estimate could be wrong.
+rubric: Recommends showing an interval, incomplete days and independent indicators.
+hint: Think about what the data in the last few days look like, and what changed in how cases are found.
+
+@quiz code
+prompt: Write `growth_rate_poisson(counts)` that fits a Poisson regression with a log link, $\ln E[I_t] = \beta_0 + rt$, to daily counts for days $0, 1, \ldots$ using `phstats.glm_fit`, and returns the tuple `(r, se)` of the estimated growth rate and its standard error. The design matrix has a column of 1s and a column of the day numbers.
+starter:
+```python
+import phstats
+
+def growth_rate_poisson(counts):
+    pass
+```
+tests:
+```python
+import math
+r, se = growth_rate_poisson([8, 7, 12, 13, 19, 22, 30])
+assert abs(r - 0.2432) < 1e-3 and abs(se - 0.0510) < 2e-3
+r, se = growth_rate_poisson([10 * 2 ** (t / 5) for t in range(10)])
+assert abs(r - math.log(2) / 5) < 1e-6
+r, se = growth_rate_poisson([30, 20, 25, 12, 10, 6, 4])
+assert r < 0 and se > 0
+r, se = growth_rate_poisson([0, 1, 0, 3, 2, 5, 7])
+assert r > 0
+```
+model:
+```python
+import phstats
+
+def growth_rate_poisson(counts):
+    """Poisson-regression growth rate and its standard error."""
+    x = [[1, t] for t in range(len(counts))]
+    fit = phstats.glm_fit(x, counts, family='poisson')
+    return fit['coef'][1], fit['se'][1]
+```
+hint: The coefficient for the second column of the design matrix is the growth rate.
+solution: Poisson regression models the counts directly, so zero counts are not a problem (the last test includes zeros), and the standard error reflects the Poisson variance, so a small count series gives a wide interval. Unlike the log-linear fit it gives more weight to the larger counts, which are less noisy.
+
+@quiz num
+prompt: An invented infection has a fixed generation interval of $T_g = 6$ days and an estimated growth rate of $r = 0.08$ per day. Using $R = e^{rT_g}$, what is $R$ to two decimal places?
+answer: 1.62
+unit: secondary infections per infectious person
+tol: 0.005
+check: math.exp(0.08 * 6)
+hint: Multiply $r$ by $T_g$ before exponentiating.
+solution: $R = e^{0.48} = 1.62$. If the generation interval were exponentially distributed with the same mean, the estimate would be $1 + 0.48 = 1.48$, which shows how much the assumption about the shape of the interval matters.
+
+@quiz mc
+prompt: In an invented outbreak, some serial intervals computed from pairs of cases are negative: the person who was infected developed symptoms before the person who infected them. Which explanation is correct?
+choice*: Transmission can occur before the infector has symptoms, so the infectee's symptoms can start first if the incubation period is shorter.
+choice: Reporting errors must be present, because the serial interval cannot be negative.
+choice: The generation interval is negative, so the model should be changed to run backward in time.
+choice: The infectee must have been infected by someone else.
+hint: The serial interval compares times of symptom onset, not times of infection.
+solution: The generation interval, from infection to infection, is positive by definition, but the serial interval is the difference of two onset times. If the infector transmits before symptoms (presymptomatic transmission) and the infectee has a short incubation period, the infectee's onset can precede the infector's. Reporting error may also occur, but negative values do not by themselves show it.

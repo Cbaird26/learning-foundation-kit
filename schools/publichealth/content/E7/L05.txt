@@ -1,0 +1,248 @@
+@lesson
+title: SEIR and SIS models, demography and waning immunity
+summary: Extend the SIR model with a latent stage, with reinfection, with births and deaths and with waning immunity, and compute what each change does to the growth rate, the reproduction number and the long-run level of infection.
+objective: Write the SEIR equations, solve them with phstats.ode_rk4, and explain how a latent period changes the speed and timing of an epidemic but not $R_0$ or the final size.
+objective: Compute the early growth rate of an SEIR model from its characteristic equation.
+objective: Derive the endemic prevalence of an SIS model, $I^*/N = 1 - 1/R_0$.
+objective: Write $R_0$ for models with births and deaths, and describe waning immunity (SIRS) in outline.
+reading: Introducing Mathematical Biology (Alex Best): the material on the SEIR and SIS models and on epidemic models with births and deaths; look up latent period, endemic equilibrium and the SIS model.
+
+@article
+When a new respiratory virus reaches a town, a person infected on Monday is not infectious on Monday. For a few days the virus replicates, the person feels well, and nothing is transmitted. In the SIR model this delay is missing: the moment you are infected you transmit. For a quick-moving epidemic this omission changes the answer a lot. Choosing which compartments to include is the central modeling decision, and the others in this lesson (reinfection, births, waning protection) are variations on it.
+
+### The SEIR model
+
+Add an **exposed** compartment $E$ for people infected but not yet infectious. Exposed people become infectious at rate $\sigma$ per day, so the mean latent period is $1/\sigma$ days:
+
+$$\frac{dS}{dt} = -\frac{\beta S I}{N}, \quad \frac{dE}{dt} = \frac{\beta S I}{N} - \sigma E, \quad \frac{dI}{dt} = \sigma E - \gamma I, \quad \frac{dR}{dt} = \gamma I.$$
+
+In code, one more state and one more line in the derivative function:
+
+```python
+def deriv(t, y):
+    s, e, i, r = y
+    new = beta * s * i / n
+    return [-new, new - sigma * e, sigma * e - gamma * i, gamma * i]
+```
+
+A latent period does three things. It **delays** the epidemic, because infection must pass through $E$ before it adds to $I$. It **slows the early growth**, so the curve is flatter and its peak is lower and later. And it changes **nothing else** that is fixed by $R_0$: a person infected in a fully susceptible population still causes $\beta/\gamma$ infections during the infectious period, so $R_0 = \beta/\gamma$ as before, and the final size relation (lesson 3) gives the same final size. Compare the SIR and SEIR presets of the [outbreak simulator](#sim-seir) and see the curve move without changing the area that is infected in the end.
+
+### The growth rate with a latent period
+
+Early in the epidemic, $S \approx N$, and the infected compartments grow like $e^{rt}$. Substituting this into the equations for $E$ and $I$ gives the **characteristic equation** $(r + \sigma)(r + \gamma) = \beta\sigma$, whose positive root is
+
+$$r = \frac{-(\sigma + \gamma) + \sqrt{(\sigma - \gamma)^2 + 4\beta\sigma}}{2}.$$
+
+For $\sigma \to \infty$ (no latent period) this approaches $\beta - \gamma$, the SIR growth rate. For finite $\sigma$ it is smaller. The doubling time is $\ln 2 / r$. Because the growth rate is what surveillance data show directly (lesson 9), this is how a latent period affects the estimation of $R_0$ from the early epidemic: the same observed $r$ implies a larger $R_0$ when the latent period is longer.
+
+### SIS: infection without lasting immunity
+
+Some infections do not give lasting immunity, and recovered people become susceptible again at once. The **SIS model** has only two compartments:
+
+$$\frac{dI}{dt} = \frac{\beta (N - I) I}{N} - \gamma I.$$
+
+This is a logistic equation. With $R_0 = \beta/\gamma > 1$, the number infected rises to the **endemic equilibrium** $I^* = N(1 - 1/R_0)$ and stays there; with $R_0 \le 1$ the infection dies out. The model has no peak, no wave and no final size: infection persists because recovered people return to the susceptible pool. At equilibrium each infectious person on average replaces themselves, which means that the susceptible fraction is $S^*/N = 1/R_0$.
+
+### Births, deaths and waning immunity
+
+Over years, a population is not closed. Let births and deaths both occur at per-person rate $\mu$ per unit time, so that $N$ stays constant; newborns enter $S$ and deaths remove people from every compartment. An infectious person leaves $I$ by recovering or dying, so the mean infectious period is $1/(\gamma + \mu)$, and for the SIR model with demography
+
+$$R_0 = \frac{\beta}{\gamma + \mu}.$$
+
+For the SEIR model with demography, a person must survive the latent period (with probability $\sigma/(\sigma + \mu)$) before an infectious period of mean $1/(\gamma + \mu)$, so $R_0 = \dfrac{\beta\sigma}{(\sigma + \mu)(\gamma + \mu)}$. Births keep supplying new susceptibles. That makes it possible for an infection to become **endemic** in a population with lasting immunity, which a closed SIR epidemic cannot (lesson 6 studies the equilibrium).
+
+**Waning immunity** adds a flow from $R$ back to $S$ at rate $\omega$ per unit time, the **SIRS** model: the mean duration of protection is $1/\omega$. It can also keep an infection endemic without births, and, like births, it can produce oscillations (lesson 6). Waning is the biological reason why some infections return in the same people.
+
+### How to choose
+
+Add a compartment only when it answers the question. A latent stage matters for the timing and speed of an epidemic, and for estimating $R_0$ from growth. Demography matters on the scale of years. Reinfection matters whenever the question concerns what happens after the first wave. The model that best answers a question is the simplest one that contains the mechanism the question asks about.
+
+@example
+title: How much does a latent period slow the early epidemic?
+problem: An invented respiratory virus has $\beta = 0.5$ per day and $\gamma = 0.2$ per day, so $R_0 = 2.5$, and a mean latent period of 3 days ($\sigma = 1/3$ per day). Compare the early growth rate and doubling time with those of an SIR model with the same $\beta$ and $\gamma$.
+step: SIR: $r = \beta - \gamma = 0.3$ per day, so the doubling time is $\ln 2/0.3 = 2.31$ days.
+step: SEIR: $(\sigma - \gamma)^2 = (0.3333 - 0.2)^2 = 0.01778$ and $4\beta\sigma = 4 \times 0.5 \times 0.3333 = 0.6667$, so $\sqrt{0.6844} = 0.8273$.
+step: $r = (-(0.3333 + 0.2) + 0.8273)/2 = 0.1470$ per day, and the doubling time is $\ln 2/0.1470 = 4.72$ days.
+step: The latent period halves the growth rate and doubles the doubling time, though $R_0 = 2.5$ is the same and the epidemic ends with the same final size (about 89% infected).
+answer: SIR: $r = 0.30$ per day (doubling 2.3 days); SEIR: $r = 0.147$ per day (doubling 4.7 days); $R_0$ and the final size are unchanged.
+
+@example
+title: The SIS endemic level
+problem: In an invented SIS infection in a stable population, $\beta = 0.24$ per day and $\gamma = 0.08$ per day. Find $R_0$ and the endemic prevalence, and the endemic prevalence if a control measure cuts $\beta$ by 40%.
+step: $R_0 = 0.24/0.08 = 3$, so the endemic prevalence is $I^*/N = 1 - 1/3 = 0.667$, or 66.7%.
+step: Cutting $\beta$ by 40% gives $\beta = 0.144$ and $R_0 = 0.144/0.08 = 1.8$.
+step: The new prevalence is $1 - 1/1.8 = 0.444$, or 44.4%.
+answer: $R_0 = 3$ with endemic prevalence 66.7%; after the 40% cut, $R_0 = 1.8$ and prevalence 44.4%. The infection would be eliminated only if the cut brought $R_0$ below 1, which needs $\beta$ to fall by more than two thirds.
+
+@mistakes
+- Believing a latent period reduces the size of the epidemic. With the same $\beta$ and $\gamma$ it changes the speed and the timing, but not $R_0$ or the final size.
+- Using $R_0 = \beta/\gamma$ when births and deaths matter. Deaths shorten the infectious period, so the denominator is $\gamma + \mu$.
+- Expecting an SIS infection to produce a single epidemic wave and then end. It settles at the endemic level $I^* = N(1 - 1/R_0)$ for $R_0 > 1$.
+- Estimating $R_0$ from the observed growth rate with the SIR formula ($R_0 = 1 + r/\gamma$) when the infection has a substantial latent period, which understates $R_0$.
+
+@practice num
+prompt: In an invented chronic infection with births and deaths, $\beta = 1.2$ per year, the recovery rate is $\gamma = 0.5$ per year and the birth and death rate is $\mu = 0.02$ per year. Using the SIR model with demography, what is $R_0$? Give the answer to two decimal places.
+answer: 2.31
+unit: secondary infections per infectious person
+tol: 0.005
+check: 1.2 / (0.5 + 0.02)
+hint: The infectious period is shortened by death at rate $\mu$.
+solution: $R_0 = \beta/(\gamma + \mu) = 1.2/0.52 = 2.31$. Ignoring deaths would give 2.4, slightly too high, because some infectious people die before they can recover and transmit.
+
+@practice code
+prompt: Write `seir_growth_rate(beta, sigma, gamma)` that returns the early exponential growth rate $r$ of an SEIR model, the positive root of $(r + \sigma)(r + \gamma) = \beta\sigma$, which is $r = \left[-(\sigma + \gamma) + \sqrt{(\sigma - \gamma)^2 + 4\beta\sigma}\right]/2$.
+starter:
+```python
+import math
+
+def seir_growth_rate(beta, sigma, gamma):
+    pass
+```
+tests:
+```python
+assert abs(seir_growth_rate(0.5, 1 / 3, 0.2) - 0.14699) < 1e-4
+assert abs(seir_growth_rate(0.4, 0.5, 0.25) - 0.08935) < 1e-4
+assert abs(seir_growth_rate(0.5, 1e6, 0.2) - 0.3) < 1e-4
+assert abs(seir_growth_rate(0.2, 0.5, 0.2)) < 1e-12
+assert seir_growth_rate(0.1, 0.5, 0.2) < 0
+```
+model:
+```python
+import math
+
+def seir_growth_rate(beta, sigma, gamma):
+    """Early growth rate of an SEIR model (negative if R0 < 1)."""
+    disc = math.sqrt((sigma - gamma) ** 2 + 4 * beta * sigma)
+    return (-(sigma + gamma) + disc) / 2
+```
+hint: Compute the square root of the discriminant first, then combine.
+solution: The root is the larger solution of a quadratic in $r$. With very fast progression from exposed to infectious ($\sigma$ large) it approaches the SIR rate $\beta - \gamma$; the case $\beta = \gamma$ gives exactly zero because $R_0 = 1$, and below that the root is negative, a declining outbreak.
+
+@practice matrix
+prompt: An SIR model is extended to an SEIR model with a latent period by adding the exposed compartment, keeping $\beta$ and $\gamma$ unchanged and starting from the same number of infectious people in a closed, fully susceptible population. For each quantity, say what happens.
+column: Decreases
+column: Increases
+column: Does not change
+row: The early exponential growth rate => Decreases
+row: The time at which the number of infectious people peaks => Increases
+row: The basic reproduction number $R_0$ => Does not change
+row: The peak number of infectious people => Decreases
+row: The fraction of the population infected by the end of the epidemic => Does not change
+hint: Think of the latent period as delaying infectiousness, not changing how many people each case infects.
+solution: The latent stage slows the early growth (the growth rate is below $\beta - \gamma$), which delays the peak and lowers it, because the epidemic has more time to use up susceptibles while the infected people accumulate in $E$. $R_0 = \beta/\gamma$ and the final size relation are unchanged, so the final fraction infected is the same.
+
+@practice code
+prompt: Write `simulate_seir(beta, sigma, gamma, n, i0, days)` that solves the SEIR model with `phstats.ode_rk4` at daily times from 0 to `days`, starting with `i0` infectious people, nobody exposed or recovered and the rest of the `n` people susceptible. Return a list of `(s, e, i, r)` tuples of length `days + 1`.
+starter:
+```python
+import phstats
+
+def simulate_seir(beta, sigma, gamma, n, i0, days):
+    pass
+```
+tests:
+```python
+out = simulate_seir(0.5, 1 / 3, 0.2, 100000, 10, 250)
+assert len(out) == 251 and out[0] == (99990, 0, 10, 0)
+assert all(abs(sum(state) - 100000) < 1e-4 for state in out)
+peak_day = max(range(251), key=lambda d: out[d][2])
+assert 62 <= peak_day <= 66 and abs(out[peak_day][2] - 14386) < 30
+assert abs(out[-1][3] - 89266) < 5
+assert simulate_seir(0.5, 1 / 3, 0.2, 1000, 0, 5)[-1] == (1000, 0, 0, 0)
+```
+model:
+```python
+import phstats
+
+def simulate_seir(beta, sigma, gamma, n, i0, days):
+    """Daily (s, e, i, r) states of an SEIR model solved with Runge-Kutta."""
+    def deriv(t, y):
+        s, e, i, r = y
+        new = beta * s * i / n
+        return [-new, new - sigma * e, sigma * e - gamma * i, gamma * i]
+
+    states = phstats.ode_rk4(deriv, [n - i0, 0, i0, 0], list(range(days + 1)))
+    return [tuple(y) for y in states]
+```
+hint: Start from the SIR derivative function and add the exposed compartment, as in the article.
+solution: The test values come from an independent run: the SEIR peak is at about day 64, twice as late as the SIR peak (day 32) with the same $\beta$ and $\gamma$, and it is lower, while the final recovered number is the same as in the SIR model, about 89,266. The population is conserved, and with no initial infectious people nothing happens.
+
+@practice table
+prompt: An invented infection has $\beta = 0.4$ per day and $\gamma = 0.25$ per day. For each mean latent period, enter the progression rate $\sigma = 1/\text{(latent period)}$ and the early growth rate $r$ of the SEIR model, each rounded to three decimal places. Use $r = [-(\sigma + \gamma) + \sqrt{(\sigma - \gamma)^2 + 4\beta\sigma}]/2$.
+header: Latent period (days) | $\sigma$ (per day) | $r$ (per day)
+cells: 2 | {{0.500}} | {{0.089}}
+cells: 4 | {{0.250}} | {{0.066}}
+cells: 6 | {{0.167}} | {{0.053}}
+tol: 0.001
+check: [0.5, (-(0.5 + 0.25) + math.sqrt((0.5 - 0.25) ** 2 + 4 * 0.4 * 0.5)) / 2, 0.25, (-(0.25 + 0.25) + math.sqrt(0 + 4 * 0.4 * 0.25)) / 2, 1 / 6, (-(1 / 6 + 0.25) + math.sqrt((1 / 6 - 0.25) ** 2 + 4 * 0.4 / 6)) / 2]
+hint: Compute $\sigma$ first for each row, and then use the formula with $\beta = 0.4$ and $\gamma = 0.25$.
+solution: The rates are $\sigma = 0.5$, $0.25$ and $0.1667$. The growth rates are $0.0894$, $0.0662$ and $0.0532$ per day: for the same $R_0 = 1.6$, a longer latent period gives slower early growth. For comparison, the SIR growth rate with no latent period would be $0.4 - 0.25 = 0.15$ per day.
+
+@practice num
+prompt: In an SIS infection in a closed population, $\beta = 0.3$ per day and $\gamma = 0.2$ per day. What percentage of the population is infected at the endemic equilibrium? Give the answer to one decimal place.
+answer: 33.3
+unit: %
+tol: 0.05
+check: (1 - 0.2 / 0.3) * 100
+hint: The equilibrium prevalence is $1 - 1/R_0$.
+solution: $R_0 = 0.3/0.2 = 1.5$, so $I^*/N = 1 - 1/1.5 = 0.333$, or 33.3%. At equilibrium the susceptible fraction is $1/R_0 = 66.7\%$, the level at which each infectious person replaces themselves exactly.
+
+@practice self
+prompt: Open the [SEIR preset of the outbreak simulator](#sim-seir) and the [SIR preset](#sim-sir). Compare the two runs: the peak and its day, and the final size. In five or six sentences, report what you saw, explain it with the equations of this lesson (what the latent period does to the growth rate, and why the final size does not change), and say what question a public health agency should use the SEIR rather than the SIR model to answer.
+solution: In the SEIR preset the peak comes later and is lower than in the SIR preset (with the 3-day latent period, roughly twice as late), while the final size is the same, about 89% for $R_0 = 2.5$. The latent period delays infectiousness, so early growth follows the root of $(r + \sigma)(r + \gamma) = \beta\sigma$, which is smaller than the SIR rate $\beta - \gamma$; the epidemic is therefore slower and flatter. The final size relation depends only on $R_0 = \beta/\gamma$, which the latent period does not change. An agency should prefer the SEIR model when timing matters, for example when deciding when hospital demand will peak or how long before an intervention takes effect, and when it estimates $R_0$ from an observed growth rate.
+rubric: Reports a later and lower peak with the same final size in the SEIR run.
+rubric: Explains the growth rate with the characteristic equation and the final size with $R_0$.
+rubric: Names a timing-related question where the latent period matters.
+hint: Compare three numbers from each run: peak height, peak day and final size.
+
+@quiz code
+prompt: Write `simulate_sis(beta, gamma, n, i0, days)` that solves the SIS equation $dI/dt = \beta (N - I) I/N - \gamma I$ with `phstats.ode_rk4` at daily times from 0 to `days` and returns the list of the number infected on each day (length `days + 1`).
+starter:
+```python
+import phstats
+
+def simulate_sis(beta, gamma, n, i0, days):
+    pass
+```
+tests:
+```python
+out = simulate_sis(0.3, 0.1, 1000, 5, 150)
+assert len(out) == 151 and abs(out[0] - 5) < 1e-9
+assert abs(out[-1] - 1000 * (1 - 0.1 / 0.3)) < 1
+assert all(out[d + 1] >= out[d] for d in range(150))
+dying = simulate_sis(0.1, 0.3, 1000, 50, 60)
+assert dying[-1] < 1 and dying[1] < dying[0]
+assert simulate_sis(0.3, 0.1, 1000, 0, 10)[-1] == 0
+```
+model:
+```python
+import phstats
+
+def simulate_sis(beta, gamma, n, i0, days):
+    """Daily number infected in an SIS model."""
+    def deriv(t, y):
+        return [beta * (n - y[0]) * y[0] / n - gamma * y[0]]
+
+    states = phstats.ode_rk4(deriv, [i0], list(range(days + 1)))
+    return [y[0] for y in states]
+```
+hint: There is a single state variable, so `y` is a list with one number.
+solution: The SIS model has one equation because the susceptible number is $N - I$. When $R_0 = 3$ the number infected rises smoothly to the endemic level $N(1 - 1/R_0) = 666.7$, and when $R_0 < 1$ it decays toward zero. With no infection nothing happens.
+
+@quiz num
+prompt: An invented infection with a latent period has $\beta = 0.9$ per year, $\sigma = 0.5$ per year, $\gamma = 0.3$ per year, and birth and death rate $\mu = 0.02$ per year. Using $R_0 = \dfrac{\beta\sigma}{(\sigma + \mu)(\gamma + \mu)}$, find $R_0$ to two decimal places.
+answer: 2.70
+unit: secondary infections per infectious person
+tol: 0.005
+check: 0.9 * 0.5 / ((0.5 + 0.02) * (0.3 + 0.02))
+hint: Multiply the two factors in the denominator before dividing.
+solution: The denominator is $0.52 \times 0.32 = 0.1664$ and the numerator is $0.45$, so $R_0 = 2.70$. Without demography the value would be $0.9/0.3 = 3.0$; deaths during the latent and infectious periods remove some potential transmission.
+
+@quiz mc
+prompt: An infection with temporary immunity follows an SIRS model with waning rate $\omega$, in a closed population with $R_0 > 1$ and no births or deaths. Which statement about the long-run behavior is correct?
+choice*: The infection can persist at an endemic level because recovered people return to the susceptible pool.
+choice: The infection must die out after one wave, because a closed population cannot replace its susceptibles.
+choice: The susceptible fraction at the endemic equilibrium is larger than $1/R_0$.
+choice: The infection always grows without bound until everyone is infectious at the same time.
+hint: Ask what replenishes the susceptible pool in this model.
+solution: Waning immunity moves people from $R$ back to $S$, so susceptibles are replenished even without births, and the infection can persist. At the endemic equilibrium each infectious person still replaces themselves exactly, so the susceptible fraction equals $1/R_0$, and the number infectious is bounded because the total population is fixed.

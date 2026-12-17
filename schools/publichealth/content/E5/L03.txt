@@ -1,0 +1,262 @@
+@lesson
+title: Life tables and the Kaplan-Meier estimator
+summary: Estimate a survival function from censored data with the actuarial life table and the Kaplan-Meier product-limit estimator, write the estimator yourself in Python, and read medians and restricted mean survival times from it.
+objective: Build a life table with the actuarial adjustment for withdrawals and state when it is appropriate.
+objective: Write the Kaplan-Meier estimator as a product over event times of $(1 - d_j/n_j)$ and compute it by hand and in code.
+objective: Read the median survival time and the survival at a fixed time from a Kaplan-Meier curve, and say when the median cannot be estimated.
+objective: Compute a restricted mean survival time and the Nelson-Aalen cumulative hazard from the same table.
+reading: Germán Rodríguez's survival analysis course materials: the notes on life tables and on the Kaplan-Meier estimate of the survival function (look up "Kaplan-Meier" and "life table").
+
+@article
+A cancer registry has followed 100 people after a diagnosis. By the end of the first year 10 have died and 6 have moved away. If you report 10 deaths among 100 people, you ignore the movers; if you report 10 among 94, you ignore that the movers were observed for part of the year. The life table and the Kaplan-Meier estimator are two ways to count correctly.
+
+### The actuarial life table
+
+When follow-up is recorded in intervals (years since diagnosis, say), the **actuarial life table** has one row per interval with $n_j$ people alive and under observation at the start, $d_j$ events and $w_j$ withdrawals (censored) during the interval. People who withdraw are assumed to be at risk for half the interval on average, so the **effective number at risk** is $n_j' = n_j - w_j/2$. The conditional probability of the event in the interval is $q_j = d_j / n_j'$, and survival is the running product
+
+$$\hat S(t_j) = \prod_{k \le j} (1 - q_k).$$
+
+The half-interval convention is reasonable when withdrawals are spread evenly through the interval and the intervals are short. It is the method of public mortality tables and of registries that report grouped data. When exact times are known, it wastes information.
+
+### The Kaplan-Meier estimator
+
+Kaplan and Meier (1958) took the intervals to their limit: every distinct event time is a boundary. Let $t_1 < t_2 < \dots$ be the distinct times at which at least one event occurred, $d_j$ the number of events at $t_j$ and $n_j$ the number at risk just before $t_j$ (people with observed time $\ge t_j$, including those censored at $t_j$). Then
+
+$$\hat S(t) = \prod_{j:\, t_j \le t} \left(1 - \frac{d_j}{n_j}\right).$$
+
+This is the **product-limit** estimator, and it is the nonparametric maximum likelihood estimator of $S(t)$ under independent censoring. Its features follow from the formula:
+
+1. The curve is a **step function** that drops only at event times. Censoring times produce no drop; they only reduce the later $n_j$, which makes the next drops larger.
+2. **Ties between an event and a censoring** at the same time are handled by the convention that the censored person was still at risk when the event happened.
+3. Censoring is allowed to occur at any time, and everyone contributes information while at risk.
+4. If the largest observation is censored, the curve never reaches 0, and the estimate beyond the last event is not defined by the data. Tails based on few people are unstable.
+
+The estimator rests on **independent censoring** and on the assumption that survival does not depend on calendar time of entry, so early and late entrants can be pooled.
+
+### Reading the curve
+
+The **median survival time** is the smallest time at which $\hat S(t) \le 0.5$. If the curve never falls to 0.5 within follow-up the median is "not reached" and you must not report a number; report the survival at a fixed time instead. The **survival at a fixed time** (for example 5-year survival) is the height of the step function there. The **restricted mean survival time** to a horizon $\tau$ is the area under the curve up to $\tau$, $\int_0^\tau \hat S(t)\,dt$, the average event-free time within $\tau$ and a quantity that needs no proportional-hazards assumption. The mean without a horizon is undefined when the curve does not reach 0.
+
+The **Nelson-Aalen estimator** of the cumulative hazard adds the hazard increments, $\hat H(t) = \sum_{t_j \le t} d_j/n_j$, and $\exp\{-\hat H(t)\}$ is a close alternative to Kaplan-Meier. Because $-\ln(1 - x) \ge x$, $\hat S_{KM}(t) \le \exp\{-\hat H(t)\}$.
+
+### Writing it, then using the tools
+
+In week 3 you write the estimator yourself because every later method (variances, the log-rank test, the Cox model) reuses the same table of $t_j$, $n_j$ and $d_j$. Afterward you can use `phstats.km(times, events)`, which returns, for each event time, the tuple (time, at risk, events, survival, standard error); in R, analysts would use the survival package's `survfit`, and the table below is what its summary prints.
+
+```text
+# reference only (R)
+fit <- survfit(Surv(time, status) ~ 1)
+summary(fit)
+```
+
+**Checking your work.** The first $n_j$ must equal the sample size; each next $n_j$ must equal the previous one minus its events and minus every censoring since; survival must be nonincreasing; and when nobody is censored, $\hat S(t)$ equals the proportion with time greater than $t$.
+
+@example
+title: A Kaplan-Meier table by hand
+problem: Eight invented patients have follow-up times in months with event indicators (1 = event, 0 = censored): 2 (1), 3 (1), 3 (0), 5 (1), 6 (0), 7 (1), 7 (1) and 9 (0). Build the Kaplan-Meier table and find the median.
+step: List the distinct event times: 2, 3, 5 and 7. At each one count the number at risk (times $\ge t_j$) and the events.
+step: At 2: $n = 8$, $d = 1$, so $\hat S = 7/8 = 0.875$. At 3: $n = 7$, $d = 1$ (the censored person at 3 is still counted at risk), so $\hat S = 0.875 \times 6/7 = 0.750$.
+step: At 5: $n = 5$ (7 minus the two people with time 3), $d = 1$, so $\hat S = 0.750 \times 4/5 = 0.600$. At 7: $n = 3$ (5 minus one at time 5 and one censored at 6), $d = 2$, so $\hat S = 0.600 \times 1/3 = 0.200$. The censoring at 6 gave no drop but made the drop at 7 a third of those at risk.
+step: The curve first falls to 0.5 or below at time 7, so the median survival time is 7 months.
+answer: $\hat S = 0.875,\ 0.750,\ 0.600,\ 0.200$ at 2, 3, 5 and 7 months; median 7 months.
+
+@example
+title: An actuarial life table
+problem: An invented registry reports, for years 1 to 3 after diagnosis, the number alive and under observation at the start of the year, the deaths and the withdrawals: year 1 (100, 10, 6), year 2 (84, 12, 8) and year 3 (64, 9, 15). Estimate survival at the end of each year.
+step: Effective numbers at risk: $100 - 6/2 = 97$; $84 - 8/2 = 80$; $64 - 15/2 = 56.5$.
+step: Conditional survival: $1 - 10/97 = 0.897$; $1 - 12/80 = 0.850$; $1 - 9/56.5 = 0.841$.
+step: Multiply: $\hat S(1) = 0.897$, $\hat S(2) = 0.897 \times 0.850 = 0.762$, $\hat S(3) = 0.762 \times 0.841 = 0.641$.
+answer: Survival estimates are 0.897, 0.762 and 0.641 at 1, 2 and 3 years.
+
+@mistakes
+- Dropping censored people from the denominator at the start of follow-up instead of keeping them at risk until their censoring time.
+- Giving a median survival time when the curve never reaches 0.5; the correct statement is that the median was not reached.
+- Treating a censored observation as an event, or a tied censoring as occurring before the tied event.
+- Ignoring the unstable right tail: a drop from 0.20 to 0 based on one person is not evidence that everyone eventually fails.
+
+@practice num
+prompt: In an invented cohort the Kaplan-Meier estimate just before month 8 is 0.84. At month 8 there are 14 people at risk, 3 events and 1 censoring (the censored person's time is also 8). What is the estimate just after month 8? Round to two decimal places.
+answer: 0.66
+tol: 0.005
+check: 0.84 * (1 - 3 / 14)
+hint: The person censored at month 8 is still in the risk set at month 8.
+hint: Multiply the previous estimate by one minus events over number at risk.
+solution: The factor is $1 - 3/14 = 11/14$, so $\hat S = 0.84 \times 11/14 = 0.66$. The censored person raises $n$ to 14, but does not count as an event.
+
+@practice table
+prompt: Seven invented patients have follow-up times and event indicators (1 = event, 0 = censored): 1 (1), 2 (1), 2 (0), 4 (1), 5 (0), 6 (1) and 8 (0). Complete the Kaplan-Meier table: the number at risk just before each event time and the estimate after it (three decimal places; carry full precision until the end).
+header: Time | At risk | Events | Survival
+cells: 1 | {{7}} | 1 | {{0.857}}
+cells: 2 | {{6}} | 1 | {{0.714}}
+cells: 4 | {{4}} | 1 | {{0.536}}
+cells: 6 | {{2}} | 1 | {{0.268}}
+tol: 0.003
+check: [7, 6 / 7, 6, 6 / 7 * 5 / 6, 4, 6 / 7 * 5 / 6 * 3 / 4, 2, 6 / 7 * 5 / 6 * 3 / 4 * 1 / 2]
+hint: At risk = number of people with time greater than or equal to the event time.
+hint: Survival after a time is the previous survival times (1 − events ÷ at risk).
+solution: At time 1 all seven are at risk, giving $6/7 = 0.857$. At time 2, six are at risk (the person censored at 2 is still counted), giving $0.857 \times 5/6 = 0.714$. Four remain at risk at time 4 (two were removed at time 2 and one at time 1), giving $0.714 \times 3/4 = 0.536$. At time 6 the person censored at 5 has left, so 2 are at risk, giving $0.536 \times 1/2 = 0.268$.
+
+@practice mc
+prompt: In an invented study the Kaplan-Meier curve falls from 1.0 to 0.62 over 40 months and then stays flat to the end of follow-up because the last six people are all censored. What should the report say about the median survival time?
+choice*: The median was not reached; report the survival at a chosen time such as 36 months instead.
+choice: The median is 40 months, the last observation time.
+choice: The median is 0.62.
+choice: The median can be found by averaging the observed times of all participants.
+choice: The median is undefined because the curve contains censored observations.
+hint: The median is the first time at which the estimated survival is 0.5 or lower.
+solution: The curve never falls to 0.5, so the median cannot be estimated. A median from the mean of observed times would treat censored times as event times. Censoring does not prevent estimating a median; a curve that stays above 0.5 does.
+
+@practice code
+prompt: Write `km_table(times, events)` that returns a list of tuples `(t, n, d, s)` for every distinct event time in increasing order: the time, the number at risk just before it (observations with time at least $t$, including those censored at $t$), the number of events at it and the Kaplan-Meier estimate after it. `events[i]` is 1 for an event and 0 for censoring. Return an empty list when there are no events.
+starter:
+```python
+def km_table(times, events):
+    pass
+```
+tests:
+```python
+import phstats
+t = [2, 3, 3, 5, 6, 7, 7, 9]
+e = [1, 1, 0, 1, 0, 1, 1, 0]
+tab = km_table(t, e)
+assert [(r[0], r[1], r[2]) for r in tab] == [(2, 8, 1), (3, 7, 1), (5, 5, 1), (7, 3, 2)]
+assert all(abs(a - b) < 1e-9 for a, b in zip([r[3] for r in tab], [0.875, 0.75, 0.6, 0.2]))
+# same answer as the course library
+ref = phstats.km(t, e)
+assert all(abs(r[3] - q[3]) < 1e-9 for r, q in zip(tab, ref))
+# no censoring: survival is the proportion with time greater than t
+tab = km_table([4, 1, 3, 2], [1, 1, 1, 1])
+assert [round(r[3], 4) for r in tab] == [0.75, 0.5, 0.25, 0.0]
+assert km_table([5, 6], [0, 0]) == []
+```
+model:
+```python
+def km_table(times, events):
+    """Kaplan-Meier table: (time, at risk, events, survival) at each event time."""
+    table = []
+    surv = 1.0
+    for t in sorted({x for x, e in zip(times, events) if e}):
+        at_risk = sum(1 for x in times if x >= t)
+        d = sum(1 for x, e in zip(times, events) if x == t and e)
+        surv *= 1 - d / at_risk
+        table.append((t, at_risk, d, surv))
+    return table
+```
+hint: Loop over the sorted distinct times at which an event occurred; keep a running product.
+hint: The risk set counts everyone with `x >= t`, whether or not they had an event.
+solution: Each factor $1 - d_j/n_j$ is the conditional probability of surviving past $t_j$ given survival to it. Censored times never appear as rows, but they remove people from later risk sets. The final tests include data with no censoring, where the curve must step down by $1/n$ per event, and data with no events at all.
+
+@practice code
+prompt: Write `median_survival(table)` that takes a Kaplan-Meier table, a list of `(t, n, d, s)` tuples in increasing order of time, and returns the first time at which the survival is 0.5 or less, or `None` if it never is.
+starter:
+```python
+def median_survival(table):
+    pass
+```
+tests:
+```python
+t1 = [(3, 7, 1, 0.8571), (5, 6, 2, 0.5714), (10, 3, 1, 0.3810), (13, 1, 1, 0.0)]
+assert median_survival(t1) == 10
+# the curve lands exactly on 0.5
+assert median_survival([(2, 4, 2, 0.5), (6, 2, 1, 0.25)]) == 2
+# not reached
+assert median_survival([(3, 3, 1, 0.667)]) is None
+assert median_survival([]) is None
+```
+model:
+```python
+def median_survival(table):
+    """First time at which the Kaplan-Meier estimate is at most 0.5, else None."""
+    for t, n, d, s in table:
+        if s <= 0.5:
+            return t
+    return None
+```
+hint: Scan the rows in order and stop at the first row whose survival is at most 0.5.
+solution: The Kaplan-Meier median is the smallest time at which the estimate is at most 0.5, and `None` stands for "not reached". When the estimate equals 0.5 exactly at a step, that step's time is the median under this definition (some software averages that time with the next step; check the documentation).
+
+@practice code
+prompt: Write `life_table(rows)` for an actuarial life table. `rows` is a list of `(n, d, w)` for successive intervals: people at the start, events and withdrawals. Return the list of survival probabilities at the end of each interval, using the effective number at risk $n - w/2$.
+starter:
+```python
+def life_table(rows):
+    pass
+```
+tests:
+```python
+s = life_table([(100, 10, 6), (84, 12, 8), (64, 9, 15)])
+assert all(abs(a - b) < 1e-4 for a, b in zip(s, [0.8969, 0.7624, 0.6409]))
+# no withdrawals: survival is the proportion still alive
+s = life_table([(50, 5, 0), (45, 9, 0)])
+assert abs(s[0] - 0.9) < 1e-9 and abs(s[1] - 0.72) < 1e-9
+# withdrawals only: no change
+assert life_table([(30, 0, 10)]) == [1.0]
+assert life_table([]) == []
+```
+model:
+```python
+def life_table(rows):
+    """Actuarial survival at the end of each interval."""
+    surv, out = 1.0, []
+    for n, d, w in rows:
+        surv *= 1 - d / (n - w / 2)
+        out.append(surv)
+    return out
+```
+hint: Keep a running product of the conditional survival $1 - d/(n - w/2)$.
+solution: The half-withdrawal convention counts each withdrawn person as at risk for half the interval. The no-withdrawal test checks that the formula reduces to a simple proportion.
+
+@quiz num
+prompt: In an invented life table, 50 people start an interval, 4 have the event and 6 withdraw during it. Using the actuarial adjustment, what is the probability of surviving the interval? Round to three decimal places.
+answer: 0.915
+tol: 0.0005
+check: 1 - 4 / (50 - 6 / 2)
+hint: The effective number at risk subtracts half the withdrawals.
+solution: The effective number at risk is $50 - 3 = 47$, so the probability of surviving is $1 - 4/47 = 0.915$. Using 50 would give 0.920 and using 44 (dropping all the withdrawals) would give 0.909.
+
+@quiz mc
+prompt: How does the Kaplan-Meier estimator treat a person who is censored at 6 months and has no event?
+choice*: The person counts in the risk sets at all event times up to 6 months and contributes no drop in the curve.
+choice: The person is treated as having the event at 6 months.
+choice: The person is removed from the data set before the risk sets are formed.
+choice: The person counts in the risk sets at all event times, including those after 6 months.
+choice: The person lowers the curve by $1/n$ at 6 months because follow-up ended.
+hint: What do we know about a censored person's event time?
+solution: We know only that the event time is after 6 months, so the person remains at risk at event times up to 6 months and then leaves the risk set without contributing an event. Treating the person as an event biases survival downward, deleting the person wastes information, and keeping the person afterward assumes information we do not have.
+
+@quiz code
+prompt: Write `rmst(times, events, tau)` that returns the restricted mean survival time up to `tau`, the area under the Kaplan-Meier step function from 0 to `tau`. Use `phstats.km(times, events)`, which returns a list of tuples `(time, at_risk, events, survival, se)`, one per event time. Assume `tau` does not exceed the largest observed time.
+starter:
+```python
+import phstats
+
+def rmst(times, events, tau):
+    pass
+```
+tests:
+```python
+t = [2, 3, 5, 5, 8, 9, 12, 14, 15, 18]
+e = [1, 0, 1, 1, 0, 1, 0, 1, 1, 0]
+assert abs(rmst(t, e, 12) - 9.02) < 1e-9
+assert abs(rmst(t, e, 14) - 10.1) < 1e-9
+# before the first event the curve is 1
+assert abs(rmst(t, e, 1) - 1) < 1e-9
+# no events: the area is tau
+assert abs(rmst([4, 6, 9], [0, 0, 0], 5) - 5) < 1e-9
+```
+model:
+```python
+import phstats
+
+def rmst(times, events, tau):
+    """Area under the Kaplan-Meier curve from 0 to tau."""
+    area, prev, surv = 0.0, 0.0, 1.0
+    for t, n, d, s, se in phstats.km(times, events):
+        if t >= tau:
+            break
+        area += surv * (t - prev)
+        prev, surv = t, s
+    return area + surv * (tau - prev)
+```
+hint: Between consecutive event times the curve is flat, so each piece of area is height times width.
+solution: The area is a sum of rectangles whose heights are the Kaplan-Meier estimates. The last rectangle runs from the last event time before `tau` to `tau`. A restricted mean to 12 months of 9.02 means that, on average, patients were event-free for 9.02 of the first 12 months.

@@ -1,0 +1,230 @@
+@lesson
+title: Detecting aberrations and outbreaks in surveillance data
+summary: Build a baseline from comparable weeks, flag counts above a mean-plus-two-standard-deviations threshold, run a cumulative sum in Python, and explain what an alarm does and does not mean.
+objective: Build a baseline from comparable weeks of earlier years and set a threshold at the mean plus two standard deviations.
+objective: Compute a one-sided cumulative sum (CUSUM) in outline and in code, and say how it differs from a fixed threshold.
+objective: Explain false alarms, missed signals, reporting delay and seasonality as limits of aberration detection.
+objective: Describe what to do after an alarm.
+reading: CDC, Updated Guidelines for Evaluating Public Health Surveillance Systems (MMWR, 2001): the part on sensitivity and timeliness in detecting outbreaks (look up detection of epidemics).
+
+@article
+Every Monday the Lakeshore region receives about 40 weekly counts: enteric illnesses, respiratory illnesses and other conditions, each by county. Most of the numbers are ordinary. The health department's question is which of them is unusual enough to deserve a phone call. A person scanning 40 numbers will notice the large ones and miss a small but sustained rise; a statistical rule can look at every number the same way every week. You can try this on the [Explore the surveillance dashboard](#data-surveillance), where weekly counts appear against a baseline.
+
+### Aberration detection
+
+An **aberration** is a count higher than expected. **Aberration detection** compares the current count with what is expected given past experience, and raises an **alarm** (a flag) when the difference is more than chance would plausibly produce. It is a screening tool: the alarm says "look here", not "an outbreak is happening".
+
+### A baseline from comparable weeks
+
+Most diseases have seasonal patterns, so the expected count for week 30 comes from the weeks that are comparable in past years: the same week and its neighbors in each of the past several years, for example weeks 29 to 31 in each of five years, 15 values. Then:
+
+$$\text{threshold} = \bar{x} + 2s,$$
+
+where $\bar{x}$ and $s$ (divisor $n - 1$) are the mean and standard deviation of the baseline values. A count above the threshold is flagged. Under a normal distribution about 2.3% of values lie above the mean plus two standard deviations; counts are often skewed, so the real rate of false flags can differ, and some systems use a Poisson model or a multiple other than two. Every choice trades **sensitivity** (catching real increases) against the **false alarm rate**.
+
+Good baselines take care:
+
+- **Exclude past epidemics** from the baseline, or they inflate the mean and the threshold.
+- **Account for trend**: if the disease is rising year after year, last year's mean is too low.
+- **Use enough data**: a baseline of three values is very noisy; the neighboring weeks and several years help.
+- **Allow for reporting delay**: the most recent week is often incomplete because reports are still arriving, which makes a real increase look smaller.
+
+### Multiple testing
+
+If a system checks 10 series every week for 52 weeks and each check has a 2.3% chance of a false flag, a few false alarms a month are expected. Too many false alarms exhaust the staff who follow them up, and real ones are ignored. Use the false alarm rate to set what you do: a first review of the data, a phone call, a field investigation.
+
+### The cumulative sum
+
+A fixed threshold looks at one week. A small increase that lasts for weeks may never cross it. The **cumulative sum (CUSUM)** adds up deviations from the expected value, so a persistent small excess accumulates. In its simple one-sided form, with expected value $\mu$, a reference value $k$ (the allowance, often about half a standard deviation), and a decision limit $h$:
+
+$$S_t = \max\bigl(0,\; S_{t-1} + x_t - \mu - k\bigr), \qquad S_0 = 0,$$
+
+and an alarm is raised when $S_t > h$. The $\max$ with 0 resets the sum when the counts are normal, so past quiet weeks do not hide a later increase. A smaller $k$ and $h$ catches smaller shifts sooner and gives more false alarms. In standardized units, values of $k = 0.5$ and $h$ between 3 and 5 are common, chosen to balance false alarms and delay.
+
+### After an alarm
+
+An alarm starts a routine: check the data (duplicates, a data entry error, a reporting change, a delayed batch of reports); look at the line list for person, place and time (are the cases clustered by place, age, source or a common event?); contact clinicians or laboratories; compare with other indicators (syndromic data, wastewater). Then decide whether to investigate. Outbreak investigation (an earlier course's topic) takes over when the signal is real. Record the outcome of every alarm, because the share of alarms that proved real is the system's predictive value positive.
+
+### Python
+
+```python
+import statistics
+
+def threshold(baseline, z=2):
+    return statistics.mean(baseline) + z * statistics.stdev(baseline)
+```
+
+The same few lines make a threshold for every week and condition in a list, which is how a system checks dozens of series quickly.
+
+@example
+title: A threshold from comparable weeks
+problem: In an invented system, the count for week 30 in each of the last five years was 4, 6, 5, 7 and 3. This year's count is 9. Compute the threshold (mean plus two standard deviations, sample SD) and decide whether to flag week 30.
+step: Mean: $(4 + 6 + 5 + 7 + 3)/5 = 5.0$.
+step: Deviations from the mean: $-1, 1, 0, 2, -2$; squares $1, 1, 0, 4, 4$ sum to 10; variance $10/4 = 2.5$; $s = 1.58$.
+step: Threshold: $5.0 + 2(1.58) = 8.16$.
+step: This year's 9 exceeds 8.16, so week 30 is flagged. Next check the data and the line list. With only five baseline values the threshold itself is uncertain.
+answer: Threshold 8.16; the count of 9 is flagged.
+
+@example
+title: A cumulative sum catches a sustained rise
+problem: An invented series has expected value $\mu = 5$ and standard deviation 2. Use $k = 1$ (half a standard deviation) and $h = 4$. Weekly counts are 5, 6, 8, 9, 10. Compute the CUSUM and compare it with the threshold $\mu + 2\sigma = 9$.
+step: $S_1 = \max(0, 0 + 5 - 5 - 1) = 0$; $S_2 = \max(0, 0 + 6 - 5 - 1) = 0$.
+step: $S_3 = \max(0, 0 + 8 - 5 - 1) = 2$; $S_4 = 2 + 9 - 5 - 1 = 5$, which exceeds $h = 4$: the CUSUM alarms in week 4.
+step: The fixed threshold of 9 is not exceeded in week 4 (the count is 9, not above 9); it alarms in week 5 when the count is 10.
+step: The CUSUM alarmed a week earlier because it accumulated the small excesses of weeks 3 and 4. The price is a higher chance of false alarms for a given $h$.
+answer: CUSUM values 0, 0, 2, 5, 9, with the first alarm in week 4; the fixed threshold alarms in week 5.
+
+@mistakes
+- Including past epidemics in the baseline. The mean and standard deviation rise and the threshold hides the next epidemic.
+- Treating an alarm as an outbreak. An alarm is a statistical signal; data errors, duplicates and reporting changes are common causes.
+- Comparing the current week, still incomplete because of reporting delay, with complete weeks in the baseline.
+- Using a threshold without knowing its false alarm rate. Over many series and weeks, even a small false alarm rate yields many alarms.
+
+@practice code
+prompt: Write `flag_week(history, current, z=2)` that returns `True` if `current` is strictly greater than the mean of `history` plus `z` sample standard deviations (`statistics.stdev`, which divides by $n - 1$), and `False` otherwise. `history` is a list of at least two baseline counts.
+starter:
+```python
+import statistics
+
+def flag_week(history, current, z=2):
+    pass
+```
+tests:
+```python
+assert flag_week([10, 12, 11, 13, 9], 16) is True
+assert flag_week([10, 12, 11, 13, 9], 14) is False
+assert flag_week([4, 6, 5, 7, 3], 9) is True
+assert flag_week([4, 6, 5, 7, 3], 8) is False
+assert flag_week([2, 2, 2, 2], 3) is True
+assert flag_week([2, 2, 2, 2], 2) is False
+assert flag_week([10, 12, 11, 13, 9], 13, z=1) is True
+```
+model:
+```python
+import statistics
+
+def flag_week(history, current, z=2):
+    """True if current exceeds the baseline mean plus z sample standard deviations."""
+    return current > statistics.mean(history) + z * statistics.stdev(history)
+```
+hint: The threshold is the mean plus `z` times the sample standard deviation; compare strictly.
+solution: With baseline 10, 12, 11, 13, 9 the mean is 11 and the sample standard deviation is 1.58, so the threshold is 14.16: 16 is flagged and 14 is not. The tests with zero spread (2, 2, 2, 2) check that a count equal to the threshold is not flagged. The sample standard deviation divides by $n - 1$; the population version would give a lower threshold.
+
+@practice code
+prompt: Write `cusum(values, mu, k, h)` for the one-sided CUSUM $S_t = \max(0, S_{t-1} + x_t - \mu - k)$ with $S_0 = 0$. Return a tuple `(sums, first_alarm)`: the list of $S_t$ for each value, and the index (starting at 0) of the first $t$ with $S_t > h$, or `None` if there is no alarm.
+starter:
+```python
+def cusum(values, mu, k, h):
+    pass
+```
+tests:
+```python
+s, a = cusum([5, 6, 8, 9, 10], 5, 1, 4)
+assert s == [0, 0, 2, 5, 9] and a == 3
+s, a = cusum([12, 14, 15, 13, 17, 18], 12, 1, 6)
+assert s == [0, 1, 3, 3, 7, 12] and a == 4
+s, a = cusum([3, 4, 2, 5], 4, 0.5, 3)
+assert a is None and all(x >= 0 for x in s)
+s, a = cusum([20, 0, 0, 0], 5, 1, 100)
+assert s == [14, 8, 2, 0] and a is None
+```
+model:
+```python
+def cusum(values, mu, k, h):
+    """One-sided CUSUM: the sums and the index of the first alarm."""
+    sums = []
+    total = 0
+    first_alarm = None
+    for t, x in enumerate(values):
+        total = max(0, total + x - mu - k)
+        sums.append(total)
+        if first_alarm is None and total > h:
+            first_alarm = t
+    return sums, first_alarm
+```
+hint: Keep a running total, update it with `max(0, ...)` for each value, and record the index of the first value above `h`.
+solution: The running total is reset to zero whenever the update would be negative, which is what stops weeks of low counts from hiding a later rise. The last test shows the reset at work: a single huge week decays by $\mu + k = 6$ per quiet week until it reaches zero. The first alarm is the index of the first sum above $h$, zero-based, so week 4 of the first series has index 3.
+
+@practice num
+prompt: A system monitors 10 independent series every week for 52 weeks. Assume that each check has a probability of 0.0228 of a false alarm when nothing unusual is happening. How many false alarms are expected in a year? Round to one decimal place.
+answer: 11.9
+unit: false alarms
+tol: 0.05
+check: 52 * 10 * 0.0228
+hint: The expected number of false alarms is the number of checks times the probability of a false alarm per check.
+solution: There are $52 \times 10 = 520$ checks, and $520 \times 0.0228 = 11.9$ false alarms are expected per year, about one a month even when nothing is happening. Using a higher multiple than two standard deviations, or requiring two consecutive flagged weeks, lowers the number at the cost of sensitivity.
+
+@practice table
+prompt: An invented series has expected value $\mu = 20$, $k = 2$ and decision limit $h = 8$. Complete the CUSUM with $S_t = \max(0, S_{t-1} + x_t - \mu - k)$ and $S_0 = 0$, and see in which week the first alarm ($S_t > 8$) occurs.
+header: Week | Count | Sum S
+cells: 1 | 20 | {{0}}
+cells: 2 | 24 | {{2}}
+cells: 3 | 25 | {{5}}
+cells: 4 | 21 | {{4}}
+cells: 5 | 29 | {{11}}
+cells: 6 | 22 | {{11}}
+check: [max(0, 20 - 20 - 2), 2, 5, 4, 11, 11]
+hint: Each new sum is the previous sum plus the count, minus $\mu + k = 22$, with a floor of zero.
+solution: Each week subtracts $\mu + k = 22$ from the count. Week 1: $0 + 20 - 22 = -2$, so the sum is reset to 0. Week 2: $0 + 24 - 22 = 2$. Week 3: $2 + 3 = 5$. Week 4: $5 - 1 = 4$. Week 5: $4 + 7 = 11$, above 8: the first alarm. Week 6: $11 + 0 = 11$. A fixed threshold of $\mu + 2\sigma$ might not have flagged weeks 2 to 4.
+
+@practice matrix
+prompt: For each situation, choose the problem it is most likely to cause in a threshold-based detection system.
+column: More false alarms
+column: Missed signals
+column: Delayed alarm
+row: The baseline years include a large outbreak in the same weeks. => Missed signals
+row: A system checks 200 series every week using a threshold that is crossed by chance in about 2% of weeks. => More false alarms
+row: The newest week's reports are incomplete because laboratories report with a delay. => Missed signals
+row: A disease increases steadily every year, but the baseline uses weeks from five years ago. => More false alarms
+row: The signal is a 4-week moving average of the count, which smooths the noise. => Delayed alarm
+hint: Does the situation raise the threshold, lower the expected count, or change when the count is reached?
+solution: An outbreak in the baseline inflates the mean and standard deviation, so the threshold is too high. Checking many series produces false alarms in proportion to the number of checks. Incomplete data lower the current count, so real increases may stay below the threshold. A rising trend makes an old baseline too low, so ordinary counts exceed it. A moving average dampens noise but responds later to a real change.
+
+@practice self
+prompt: Explore the [surveillance dashboard](#data-surveillance) if you like. An invented county's weekly count of an enteric illness was 14, 19 and 26 in the last three weeks. The baseline mean for the comparable weeks over the last five years is 15 with a standard deviation of 4, so the threshold is 23. This is the first week above the threshold. In four to six sentences, say what you would do next and what you would tell the health officer.
+solution: Week 3's count of 26 is above the threshold of 23, and counts rose in the two weeks before, so this deserves a prompt review but is not yet evidence of an outbreak. I would first check the data for duplicates, a batch of late reports and any change in reporting, then read the line list for clustering by place, age, source of exposure or a common event such as a restaurant or a water system, and ask the laboratory whether isolates are related. I would tell the health officer that the count exceeds the expected range, that there are many series and some false alarms, that the data are being checked, and that we will update after contacting the laboratory and the clinics. If cases cluster or isolates match, an investigation begins; otherwise we keep watching, possibly with a cumulative sum, and record the outcome of the alarm.
+rubric: Verifies data quality and reporting changes before concluding.
+rubric: Looks at person, place and time and other sources before escalating.
+rubric: Communicates that an alarm is a signal, not a confirmed outbreak, and records the outcome.
+hint: Consider what could produce a high count other than an outbreak.
+
+@quiz code
+prompt: Write `build_baseline(years, week, window=1)`. `years` is a list of lists: one list of weekly counts per earlier year, where index 0 is week 1. Return a single list containing, for each year in order, the counts for weeks `week - window` through `week + window` (inclusive), skipping weeks outside the year's list (weeks are numbered from 1).
+starter:
+```python
+def build_baseline(years, week, window=1):
+    pass
+```
+tests:
+```python
+yrs = [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]]
+assert build_baseline(yrs, 3) == [2, 3, 4, 7, 8, 9]
+assert build_baseline(yrs, 1) == [1, 2, 6, 7]
+assert build_baseline(yrs, 5, window=2) == [3, 4, 5, 8, 9, 10]
+assert build_baseline(yrs, 3, window=0) == [3, 8]
+assert build_baseline([], 3) == []
+```
+model:
+```python
+def build_baseline(years, week, window=1):
+    """Counts from comparable weeks (week +/- window) of earlier years."""
+    values = []
+    for counts in years:
+        for w in range(week - window, week + window + 1):
+            if 1 <= w <= len(counts):
+                values.append(counts[w - 1])
+    return values
+```
+hint: Week `w` is at index `w - 1`.
+hint: Loop over the years and then over the weeks from `week - window` to `week + window`, keeping those inside the list.
+solution: Each year contributes the target week and its neighbors, which stabilizes a baseline made of only a few years. Weeks before 1 or after the end of the year are skipped, which the tests at the edges check; wrapping around to the neighboring year is another possible rule, to be stated if used.
+
+@quiz mc
+prompt: What is the main advantage of a cumulative sum over a fixed threshold at the mean plus two standard deviations?
+choice*: It accumulates small excesses over several weeks, so it can detect a modest but sustained increase that no single week would flag.
+choice: It never produces a false alarm.
+choice: It does not need an expected value.
+choice: It can distinguish an outbreak from a data error.
+choice: It removes the need to investigate alarms.
+hint: What happens to the sum when each week is only slightly above the expected value?
+solution: The cumulative sum builds up when counts are slightly above expected week after week, and resets to zero when counts are normal. It still has a false alarm rate, it needs an expected value $\mu$, and no statistical method tells a real outbreak from an error; alarms are checked by people.

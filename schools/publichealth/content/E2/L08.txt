@@ -1,0 +1,285 @@
+@lesson
+title: Propensity scores and doubly robust estimation
+summary: Use the propensity score to summarize measured confounders, check covariate balance and overlap, and compute an augmented inverse probability weighted (AIPW) estimator that combines an outcome model and a treatment model, with a bootstrap confidence interval.
+objective: State the balancing property of the propensity score and the ways it is used (weighting, stratification, matching, covariate adjustment).
+objective: Check covariate balance with standardized mean differences and check overlap of propensity scores.
+objective: Compute the AIPW estimator by hand and in Python and explain why it is doubly robust.
+objective: Compute a percentile bootstrap confidence interval with a seeded random number generator.
+reading: Causal Inference: What If (Hernán and Robins): the chapter on outcome regression and propensity scores (look up the propensity score, balance, matching and doubly robust estimators).
+
+@article
+In the last two lessons you estimated the effect of an invented discharge program in two ways: by modeling the outcome (the g-formula) and by modeling treatment (IP weighting). Each relies on one model being right. If you could use both models in a way that protects you when only one of them is right, you would have two chances at getting it correct. That is the idea of doubly robust estimation, and its ingredients are the propensity score and an outcome model.
+
+### The propensity score
+
+The **propensity score** is the probability of treatment given the measured covariates, $e(L) = \Pr[A = 1 \mid L]$. Rosenbaum and Rubin (1983) showed its **balancing property**: within strata of $e(L)$, the distribution of $L$ is the same in the treated and untreated, $A \perp L \mid e(L)$. So if conditional exchangeability holds given $L$, it also holds given the single number $e(L)$, which reduces many covariates to one dimension. The score can be used in four standard ways:
+
+- **IP weighting** by $1/e(L)$ for the treated and $1/(1 - e(L))$ for the untreated (Lesson 7);
+- **stratification** on quantiles of $e(L)$ and combining the stratum effects;
+- **matching** each treated person to untreated people with similar scores;
+- **adjustment** for $e(L)$ as a covariate in an outcome model.
+
+The propensity score is estimated, usually with a logistic regression of $A$ on $L$, and it is judged by what it achieves, not by how well it predicts $A$. A model with excellent discrimination can be a bad sign: strong predictors of treatment push scores to 0 and 1 and break positivity. Variables that cause only treatment (instruments) add variance and, when there is unmeasured confounding, can amplify bias.
+
+### Balance and overlap
+
+After weighting or matching, check **balance**: for each covariate, the **standardized mean difference** $\text{SMD} = (\bar{x}_1 - \bar{x}_0) / \sqrt{(s_1^2 + s_0^2)/2}$, computed in the weighted (or matched) sample, should be near zero; absolute values below 0.1 are a common working threshold, which is a rule of thumb and not a test. Balance on measured covariates says nothing about unmeasured ones. Also check **overlap**: plot or tabulate the scores in the two groups; regions with only treated or only untreated people are regions where the effect is not identified (positivity). Restricting the analysis to the region of overlap changes the target population and must be reported.
+
+### Doubly robust estimation
+
+Let $m_a(L) = E[Y \mid A = a, L]$ be the outcome model's prediction and $\pi_a(L) = \Pr[A = a \mid L]$ the treatment model's probability. The **augmented inverse probability weighted** (AIPW) estimator of $E[Y^{a}]$ is
+
+$$\hat\psi_a = \frac{1}{n}\sum_{i=1}^{n}\left[\frac{I(A_i = a)\,\bigl(Y_i - \hat m_a(L_i)\bigr)}{\hat\pi_a(L_i)} + \hat m_a(L_i)\right].$$
+
+It is the g-formula prediction $\hat m_a$ plus a weighted correction from the residuals of the people who actually received $a$. The estimator is **doubly robust**: under conditional exchangeability, positivity and consistency, it is consistent if *either* the outcome model *or* the treatment model is correctly specified (not necessarily both). If the outcome model is right, the residuals average to zero in every stratum and the weights do not matter. If the treatment model is right, the weights remove the bias of a wrong outcome model. If both are wrong, the estimate is biased, sometimes more than either single-model estimate, so double robustness is a safety net and not a guarantee. The contrast $\hat\psi_1 - \hat\psi_0$ estimates the risk difference. Variants with more flexible, machine-learning models, with sample splitting to control overfitting, build on the same formula and are the topic of more advanced courses.
+
+### Bootstrap confidence intervals
+
+The sampling distribution of $\hat\psi_1 - \hat\psi_0$ is awkward to derive when the models are estimated. The **nonparametric bootstrap** resamples the $n$ people with replacement, recomputes the entire pipeline (fitting both models and computing the estimator) in each resample, and takes percentiles of the results. With $B$ replications and level $1 - \alpha$, the percentile interval runs from the $\alpha/2$ to the $1 - \alpha/2$ quantile of the $B$ estimates. Production analyses use 1,000 replications or more; a few hundred suffice to see how it works. Seed the random number generator (for example with `random.Random(2024)`) so that the analysis can be reproduced.
+
+### Reporting
+
+Report the estimand (risk difference in the population defined by the eligibility criteria), the adjustment set and its justification, the balance after weighting, the overlap, the effective sample size or maximum weight, the estimate with a 95% interval, and how conclusions change across estimators. Agreement among standardization, weighting and AIPW is reassuring about model specification, but they all share the same untestable assumption of no unmeasured confounding.
+
+@example
+title: Double robustness when one model is wrong
+problem: Use the 120-person data of Lesson 7: with $L=1$, 9 events among 30 treated and 5 among 10 untreated; with $L=0$, 2 events among 20 treated and 12 among 60 untreated. The true propensity scores are $\pi_1(L=1) = 0.75$ and $\pi_1(L=0) = 0.25$, and the standardized risk if everyone were treated is $0.167$. Compute $\hat\psi_1$ (a) with the correct treatment model but the poor outcome model $\hat m_1(L) = 0.20$ for everyone; (b) with the correct outcome model (the stratum risks $0.30$ and $0.10$) but a poor treatment model $\hat\pi_1 = 0.5$ for everyone.
+step: (a) Only treated people contribute residual terms. In $L=1$: $\sum (Y - 0.20) = 9 - 30 \times 0.20 = 3$, divided by $0.75$ gives $4$. In $L=0$: $\sum (Y - 0.20) = 2 - 20 \times 0.20 = -2$, divided by $0.25$ gives $-8$. The correction is $(4 - 8)/120 = -0.033$.
+step: The average of the poor predictions is $0.20$, so $\hat\psi_1 = 0.20 - 0.033 = 0.167$: the correct treatment model repaired the outcome model.
+step: (b) With the correct outcome model the residuals of the treated sum to zero in each stratum: $9 - 30 \times 0.30 = 0$ and $2 - 20 \times 0.10 = 0$. The correction is 0 whatever the weights are. The average prediction is $\tfrac{1}{3}(0.30) + \tfrac{2}{3}(0.10) = 0.167$, so $\hat\psi_1 = 0.167$.
+step: If both were wrong ($\hat m_1 = 0.20$ and $\hat\pi_1 = 0.5$), the 50 treated people have $\sum (Y - 0.20) = 11 - 10 = 1$, so the correction is $1/0.5/120 = 0.017$ and $\hat\psi_1 = 0.217$, biased upward by $0.05$.
+answer: $\hat\psi_1 = 0.167$ in both (a) and (b), matching the standardized risk; with both models wrong the estimate is $0.217$.
+
+@example
+title: Standardized mean difference before and after weighting
+problem: In an invented sample, the mean age is 62 years (standard deviation 9) among treated people and 58 years (standard deviation 11) among untreated. After IP weighting, the weighted means are 60.4 and 60.1 and the weighted standard deviations are 10 and 10. Compute the SMD before and after weighting and say whether balance improved.
+step: Before weighting: $\text{SMD} = (62 - 58)/\sqrt{(9^2 + 11^2)/2} = 4/\sqrt{101} = 0.40$.
+step: After weighting: $\text{SMD} = (60.4 - 60.1)/\sqrt{(10^2 + 10^2)/2} = 0.3/10 = 0.03$.
+step: The SMD fell from 0.40 to 0.03, well under the 0.1 working threshold, so age is balanced in the pseudo-population. Other covariates, and unmeasured ones, need their own checks.
+answer: SMD of 0.40 before and 0.03 after weighting: age is balanced after weighting.
+
+@mistakes
+- Judging a propensity model by its predictive accuracy. A highly predictive model can signal a positivity problem; judge it by balance and overlap in the weighted or matched sample.
+- Reading "doubly robust" as "robust to anything". Both models can be wrong, and neither protects against unmeasured confounding.
+- Computing the bootstrap interval by resampling only the final step. Each replication must re-estimate the propensity and outcome models, or the interval is too narrow.
+- Using a p-value for covariate balance. Balance is a property of the sample you analyze, and p-values depend on sample size; use standardized differences.
+
+@practice num
+prompt: Before weighting, an invented sample has a mean systolic blood pressure of 140 mmHg (standard deviation 15) among treated people and 132 mmHg (standard deviation 13) among untreated people. What is the standardized mean difference, $(\bar{x}_1 - \bar{x}_0)/\sqrt{(s_1^2 + s_0^2)/2}$, to two decimal places?
+answer: 0.57
+tol: 0.005
+check: (140 - 132) / math.sqrt((15 ** 2 + 13 ** 2) / 2)
+hint: Pool the variances by averaging them, then take the square root.
+solution: The pooled standard deviation is $\sqrt{(15^2 + 13^2)/2} = \sqrt{197} = 14.04$, so $\text{SMD} = 8/14.04 = 0.57$. This is a large imbalance (above 0.1), so blood pressure should be adjusted for or balanced by weighting.
+
+@practice matrix
+prompt: Each row describes the models in an AIPW analysis. Assume conditional exchangeability given the measured covariates, positivity and consistency hold. Is the AIPW estimator consistent?
+column: Consistent
+column: Not consistent
+row: The outcome model is correctly specified and the treatment model is misspecified. => Consistent
+row: The treatment model is correctly specified and the outcome model is misspecified. => Consistent
+row: Both models are misspecified. => Not consistent
+row: Both models are correctly specified. => Consistent
+hint: Double robustness needs only one of the two models to be right.
+solution: AIPW is consistent if the outcome model or the treatment model is correct. If the outcome model is right the weighted residuals have mean zero, and if the treatment model is right the weights correct a wrong outcome model. With both wrong there is no protection.
+
+@practice code
+prompt: Write `weighted_smd(x, treated, weights)` for lists of covariate values `x`, treatment indicators `treated` (1 or 0) and weights. Compute the weighted mean $m_g = \sum w x / \sum w$ and weighted variance $v_g = \sum w(x - m_g)^2 / \sum w$ in each group, and return $(m_1 - m_0)/\sqrt{(v_1 + v_0)/2}$. Return 0.0 if both variances are zero.
+starter:
+```python
+import math
+
+def weighted_smd(x, treated, weights):
+    pass
+```
+tests:
+```python
+x = [60, 70, 80, 50, 55, 45, 52, 65]
+t = [1, 1, 1, 1, 0, 0, 0, 0]
+assert abs(weighted_smd(x, t, [1] * 8) - 1.14372) < 1e-4
+assert abs(weighted_smd(x, t, [1, 1, 1, 1, 3, 1, 1, 1]) - 1.17547) < 1e-4
+assert abs(weighted_smd([1, 2, 3, 4], [1, 1, 0, 0], [1, 1, 1, 1]) - (-4.0)) < 1e-9
+assert weighted_smd([5, 5, 5, 5], [1, 1, 0, 0], [1, 1, 1, 1]) == 0.0
+```
+model:
+```python
+import math
+
+def weighted_smd(x, treated, weights):
+    """Standardized mean difference with weighted means and variances."""
+    stats = {}
+    for g in (1, 0):
+        xs = [xi for xi, t in zip(x, treated) if t == g]
+        ws = [wi for wi, t in zip(weights, treated) if t == g]
+        total = math.fsum(ws)
+        mean = math.fsum(w * xi for w, xi in zip(ws, xs)) / total
+        var = math.fsum(w * (xi - mean) ** 2 for w, xi in zip(ws, xs)) / total
+        stats[g] = (mean, var)
+    pooled = math.sqrt((stats[1][1] + stats[0][1]) / 2)
+    if pooled == 0:
+        return 0.0
+    return (stats[1][0] - stats[0][0]) / pooled
+```
+hint: Compute the weighted mean and variance separately in each treatment group.
+solution: A weight of 3 on one untreated person moves the untreated mean toward that person and changes the SMD, which is how weighting changes balance. With unit weights this is the ordinary standardized difference. A covariate with no variance gives a 0 by convention to avoid division by zero.
+
+@practice code
+prompt: Write `aipw(records)` for a list of `(l, a, y)` tuples with a numeric covariate `l`. Fit an outcome model $\text{logit}\Pr[Y=1 \mid A, L] = \beta_0 + \beta_1 A + \beta_2 L$ and a treatment model $\text{logit}\Pr[A=1 \mid L] = \gamma_0 + \gamma_1 L$ with `phstats.glm_fit` (both on all people). Return `(psi1, psi0)`, the AIPW estimates of $E[Y^{a=1}]$ and $E[Y^{a=0}]$ from the formula in the article, averaging over everyone.
+starter:
+```python
+import math
+import phstats
+
+def aipw(records):
+    pass
+```
+tests:
+```python
+def make(cells):
+    out = []
+    for l, a, n, events in cells:
+        out += [(l, a, 1)] * events + [(l, a, 0)] * (n - events)
+    return out
+
+cells = [(0, 1, 30, 3), (0, 0, 60, 9), (1, 1, 50, 10), (1, 0, 30, 9), (2, 1, 40, 16), (2, 0, 20, 10)]
+p1, p0 = aipw(make(cells))
+assert abs(p1 - 0.21238) < 0.001 and abs(p0 - 0.29299) < 0.001
+p1, p0 = aipw(make([(0, 1, 40, 4), (0, 0, 40, 8), (1, 1, 20, 8), (1, 0, 20, 12)]))
+assert abs(p1 - 0.2) < 0.001 and abs(p0 - 1 / 3) < 0.001
+```
+model:
+```python
+import math
+import phstats
+
+def aipw(records):
+    """Augmented inverse probability weighted estimates of E[Y^1] and E[Y^0]."""
+    sig = lambda z: 1 / (1 + math.exp(-z))
+    beta = phstats.glm_fit([[1, a, l] for l, a, y in records],
+                           [y for l, a, y in records], family='binomial')['coef']
+    gamma = phstats.glm_fit([[1, l] for l, a, y in records],
+                            [a for l, a, y in records], family='binomial')['coef']
+    total1 = 0.0
+    total0 = 0.0
+    for l, a, y in records:
+        e = sig(gamma[0] + gamma[1] * l)
+        m1 = sig(beta[0] + beta[1] + beta[2] * l)
+        m0 = sig(beta[0] + beta[2] * l)
+        total1 += a * (y - m1) / e + m1
+        total0 += (1 - a) * (y - m0) / (1 - e) + m0
+    n = len(records)
+    return total1 / n, total0 / n
+```
+hint: For each person compute the propensity $e$, and the predictions $m_1$ and $m_0$ for both treatment levels.
+hint: The $a = 1$ term adds $A(Y - m_1)/e$ to $m_1$; the $a = 0$ term adds $(1 - A)(Y - m_0)/(1 - e)$ to $m_0$.
+solution: Each person contributes the model's prediction under the treatment level plus a weighted residual that is nonzero only if the person received that level. The second test has an outcome model and a treatment model that both fit well, giving estimates near the stratified risks. Comparing the first test with the standardization and weighting results on the same counts shows how closely the three estimators agree.
+
+@practice code
+prompt: Write `bootstrap_ci(records, estimator, reps, rng, level=0.95)` that draws `reps` resamples of `records` (each of the same length, drawn with replacement using the `random.Random` object `rng`), applies `estimator` to each, sorts the results and returns `(lower, upper)`: the entries at index `floor(reps * alpha / 2)` and `ceil(reps * (1 - alpha / 2)) - 1`, where `alpha = 1 - level`.
+starter:
+```python
+import math
+import random
+
+def bootstrap_ci(records, estimator, reps, rng, level=0.95):
+    pass
+```
+tests:
+```python
+import random
+data = [3.0, 5.0, 4.0, 6.0, 8.0, 2.0, 7.0, 5.0, 4.0, 6.0, 5.0, 9.0]
+mean = lambda xs: sum(xs) / len(xs)
+lo, hi = bootstrap_ci(data, mean, 200, random.Random(7))
+assert lo <= mean(data) <= hi and lo < hi
+assert (lo, hi) == bootstrap_ci(data, mean, 200, random.Random(7))
+assert 2.0 <= lo and hi <= 9.0
+lo2, hi2 = bootstrap_ci([4.0] * 10, mean, 50, random.Random(1))
+assert lo2 == hi2 == 4.0
+lo3, hi3 = bootstrap_ci(data, mean, 200, random.Random(7), level=0.5)
+assert lo < lo3 and hi3 < hi
+```
+model:
+```python
+import math
+import random
+
+def bootstrap_ci(records, estimator, reps, rng, level=0.95):
+    """Percentile bootstrap confidence interval for any estimator."""
+    n = len(records)
+    estimates = []
+    for _ in range(reps):
+        sample = [records[rng.randrange(n)] for _ in range(n)]
+        estimates.append(estimator(sample))
+    estimates.sort()
+    alpha = 1 - level
+    lower = estimates[int(math.floor(reps * alpha / 2))]
+    upper = estimates[int(math.ceil(reps * (1 - alpha / 2))) - 1]
+    return lower, upper
+```
+hint: A resample is `n` people drawn independently, with replacement, from the original `n`.
+hint: Sort the `reps` estimates and read the interval from the sorted list.
+solution: The interval comes from the sorted bootstrap estimates; the same seed gives the same interval, which makes an analysis reproducible. A narrower level gives a narrower interval, and constant data give a degenerate interval. The estimator argument can be any function of a list of records, so the same code bootstraps a g-formula, weighting or AIPW estimate, provided each replication refits the models inside `estimator`.
+
+@practice ms
+prompt: Select every true statement about the propensity score $e(L) = \Pr[A=1 \mid L]$.
+choice*: Given the propensity score, treatment is independent of the measured covariates $L$
+choice*: It can be used for weighting, stratification, matching or as a covariate in an outcome model
+choice*: Regions with no treated or no untreated people at a given score signal a lack of overlap
+choice: A propensity model that predicts treatment almost perfectly gives the best causal estimates
+choice: Adjusting for the propensity score removes confounding by unmeasured variables
+hint: Think about what the score can and cannot summarize.
+solution: The balancing property says $A \perp L \mid e(L)$, and the score can be used in four standard ways. Lack of overlap shows where positivity fails. A model that predicts treatment almost perfectly implies scores near 0 and 1 and so poor overlap and unstable weights. The propensity score summarizes measured covariates only and cannot remove unmeasured confounding.
+
+@practice self
+prompt: You have estimated the effect of a discharge program on 30-day readmission by standardization (risk difference $-0.08$), IP weighting ($-0.07$) and AIPW ($-0.08$), each with a bootstrap 95% interval that excludes zero. In four to six sentences, say what the agreement among estimators does and does not show, and what you would add before reporting a causal conclusion.
+solution: Agreement suggests that the result is not driven by a misspecified outcome model or treatment model, since the estimators depend on the models differently; this is reassuring about model specification and about extreme weights. It does not address the assumptions all three share: conditional exchangeability given the measured covariates (no unmeasured confounding), positivity and consistency (a well-defined program). I would add a balance table and an overlap plot, report the maximum or effective sample size of the weights, state the assumptions in plain language, and add a sensitivity analysis for unmeasured confounding such as the E-value (Lesson 12) or a negative control outcome before drawing a causal conclusion.
+rubric: States that agreement addresses model dependence but not unmeasured confounding.
+rubric: Names the shared assumptions (exchangeability, positivity, consistency).
+rubric: Proposes diagnostics (balance, overlap, weights) and a sensitivity analysis.
+hint: What do the three estimators have in common?
+
+@quiz mc
+prompt: After weighting by the inverse of an estimated propensity score, every measured covariate has a standardized mean difference below 0.05. Which conclusion is best supported?
+choice*: The measured covariates are balanced in the weighted sample, but unmeasured confounding is not addressed
+choice: The effect estimate is free of confounding
+choice: Positivity is guaranteed to hold
+choice: The treatment model must be correctly specified
+choice: The outcome model is no longer needed for any analysis
+hint: What does balance on measured covariates tell you about variables that were not measured?
+solution: Balance on the measured covariates is the goal of weighting, and it is a good sign for the treatment model, but it says nothing about unmeasured confounders. Balance does not prove positivity or a correct specification (a model can balance the means and still be wrong in other respects), and it does not replace the other assumptions.
+
+@quiz num
+prompt: For one treated person ($A = 1$), the outcome is $Y = 1$, the outcome model predicts $\hat m_1(L) = 0.30$ and the propensity score is $\hat\pi_1(L) = 0.50$. What is this person's contribution $\dfrac{A(Y - \hat m_1)}{\hat\pi_1} + \hat m_1$ to the AIPW estimate of $E[Y^{a=1}]$, to one decimal place?
+answer: 1.7
+tol: 0.05
+check: (1 * (1 - 0.30)) / 0.50 + 0.30
+hint: The residual is the observed outcome minus the prediction, divided by the probability of treatment.
+solution: The residual is $1 - 0.30 = 0.70$; dividing by $0.50$ gives $1.40$; adding the prediction $0.30$ gives $1.7$. A single contribution can exceed 1; only the average over everyone is an estimate of a risk.
+
+@quiz code
+prompt: Write `overlap_region(scores_treated, scores_untreated)` for two lists of propensity scores. Return `(low, high, n_outside)`: the common-support interval, with `low` the larger of the two minimums and `high` the smaller of the two maximums, and `n_outside` the number of people in both lists with a score outside `[low, high]`. If the groups do not overlap (`low > high`), return `(None, None, len(scores_treated) + len(scores_untreated))`.
+starter:
+```python
+def overlap_region(scores_treated, scores_untreated):
+    pass
+```
+tests:
+```python
+assert overlap_region([0.2, 0.4, 0.9], [0.1, 0.3, 0.5, 0.7]) == (0.2, 0.7, 2)
+assert overlap_region([0.3, 0.5], [0.3, 0.5, 0.6]) == (0.3, 0.5, 1)
+assert overlap_region([0.8, 0.9], [0.1, 0.2]) == (None, None, 4)
+assert overlap_region([0.1, 0.2, 0.3], [0.1, 0.2, 0.3]) == (0.1, 0.3, 0)
+```
+model:
+```python
+def overlap_region(scores_treated, scores_untreated):
+    """Common support of two groups' propensity scores and the number of people outside it."""
+    low = max(min(scores_treated), min(scores_untreated))
+    high = min(max(scores_treated), max(scores_untreated))
+    everyone = list(scores_treated) + list(scores_untreated)
+    if low > high:
+        return None, None, len(everyone)
+    return low, high, sum(1 for s in everyone if s < low or s > high)
+```
+hint: The region of overlap starts at the larger minimum and ends at the smaller maximum.
+solution: People outside the common support have no comparable people in the other arm, so their effects are not identified without a model's extrapolation; trimming them changes the target population, and reports should say so. The third test shows two groups with no overlap at all.

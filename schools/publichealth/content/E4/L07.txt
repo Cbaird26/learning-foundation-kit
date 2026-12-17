@@ -1,0 +1,264 @@
+@lesson
+title: Poisson regression for counts and rates with offsets
+summary: Model event counts with person-time using Poisson regression and an offset, report incidence rate ratios with intervals, and check the model against the observed counts.
+objective: Explain why a model for counts with unequal person-time needs an offset, and write the model for a rate.
+objective: Compute rates and a rate ratio with its interval from grouped person-time data, and show that Poisson regression reproduces them.
+objective: Fit a Poisson model with an offset in Python with phstats.glm_fit and interpret rate ratios for exposure and age.
+objective: Compare observed and fitted counts and state the assumptions of the Poisson model.
+reading: Rodríguez's lecture notes on generalized linear models: the chapter on Poisson models for count data (look up the topics of offsets, rates and exposure time, and log-linear models).
+@article
+A nursing-home network records falls: how many falls each group of residents had, and how much time each group spent under observation. One group of residents took a sedative medication and the other did not. The counts of falls are different, but so are the numbers of residents and the lengths of follow-up, so a comparison of counts compares nothing. What the network needs is a **rate**: falls per person-year of observation. Poisson regression with an offset models the rate while using the counts as the data.
+
+### The estimand: the incidence rate ratio
+
+The **incidence rate** (or incidence density) is the number of new events divided by the person-time at risk, $\lambda = D/T$. The estimand of a rate regression is a ratio of rates between covariate patterns, the **incidence rate ratio** (IRR), usually assumed constant across the other covariates. For a person-time group $i$ with $D_i$ events in $T_i$ person-years, the Poisson model says
+
+$$D_i \sim \text{Poisson}(\mu_i), \qquad \mu_i = T_i\,\lambda_i, \qquad \ln\lambda_i = x_i\beta.$$
+
+Substituting, $\ln\mu_i = \ln T_i + x_i\beta$. The term $\ln T_i$ is the **offset**: a covariate whose coefficient is fixed at 1, not estimated. Then $e^{\beta_j}$ is a rate ratio for a one-unit change in $x_j$. With an intercept, $e^{\beta_0}$ is the rate in the reference group, per unit of the time measure used for $T$ (per person-year, or per 1,000 if $T$ is in thousands).
+
+Why not model the counts directly, or the rates $D_i/T_i$ with least squares? Counts from groups with a lot of follow-up are bigger for that reason alone, and rates from small groups are much noisier than rates from large ones. The Poisson likelihood weights each group by the information in its count, and the offset puts the exposure time into the mean.
+
+### Estimation
+
+The score equations from week 1 apply: $\sum (D_i - \hat\mu_i)x_{ij} = 0$. With an intercept, the fitted counts add up to the observed total; with a dummy variable for a group, the fitted counts in that group add up to the observed count in the group. IRLS (week 2) uses weights $\hat\mu_i$ and the working response $(\eta_i - \ln T_i) + (D_i - \hat\mu_i)/\hat\mu_i$.
+
+For one binary exposure, Poisson regression reproduces the textbook calculation exactly. With $a$ events in $T_1$ person-years among the exposed and $c$ events in $T_0$ among the unexposed,
+
+$$\widehat{\text{IRR}} = \frac{a/T_1}{c/T_0}, \qquad \text{SE}(\ln\widehat{\text{IRR}}) = \sqrt{\frac{1}{a} + \frac{1}{c}}.$$
+
+Adding covariates, such as age bands, gives a rate ratio adjusted for them. It is the same logic as a Mantel-Haenszel rate ratio, but the regression handles many covariates and continuous ones.
+
+### Splitting person-time
+
+A person who ages from one band to the next, or whose exposure changes, contributes person-time to more than one cell, and each piece of time carries its own covariate values. Epidemiologists split follow-up by age or calendar time into intervals and treat each interval as a row. A Poisson model on such data is closely related to the Cox model of survival analysis (the baseline rate is the age pattern), and its rate ratios are hazard ratios when the rate is assumed constant within each cell.
+
+### Checking the model
+
+The assumptions are the following.
+
+1. **Events are independent** given the covariates, so that one event does not change another's likelihood. Repeated falls by the same resident break this; use the first fall or account for clustering (week 11).
+2. **The mean is correct**: the log rate is linear in the covariates, and the rate is constant within a cell of person-time.
+3. **The variance equals the mean** (week 8 checks it).
+4. Person-time is measured accurately and does not depend on the outcome (informative censoring would break it).
+
+Compare observed counts with fitted counts in each cell. For a table of grouped data, the **deviance** and the **Pearson statistic** $\sum (D_i - \hat\mu_i)^2/\hat\mu_i$ should be near their residual degrees of freedom when the model fits and the counts are large enough (expected counts of about 5 or more). If the statistic is much larger than its degrees of freedom, the model is missing structure (an interaction, a nonlinear age trend) or the data are overdispersed.
+
+### Rates, proportions and the scale of time
+
+Report rates in a convenient unit, per 1,000 person-years, and name the base. A rate with no denominator is not a rate. Express times consistently: dividing events by person-months and multiplying by 12 gives a yearly rate. Zero counts are fine in Poisson regression (a cell with 0 events and 300 person-years has an expected count of $\mu$, not zero), unlike in a rate ratio with a zero denominator.
+
+### Python workflow
+
+```python
+import math, phstats
+
+X = [[1, e, a2, a3] for ...]            # intercept, exposure, two age dummies
+off = [math.log(t) for t in person_years]
+fit = phstats.glm_fit(X, events, family='poisson', offset=off)
+irr = [math.exp(b) for b in fit['coef']]
+```
+
+R's `glm(events ~ exposure + age, offset = log(py), family = poisson)` does the same.
+
+@example
+title: A rate ratio by hand and by regression
+problem: In an invented study of a seasonal-worker program, there were 45 injuries in 1,500 person-years among workers using a new protective protocol and 24 injuries in 1,600 person-years among workers on the old protocol. Compute the rates per 1,000 person-years, the incidence rate ratio and its 95% interval, and say what the Poisson regression coefficients would be.
+step: Rates: $45/1{,}500 = 0.030$, which is 30.0 per 1,000 person-years, and $24/1{,}600 = 0.015$, or 15.0 per 1,000 person-years.
+step: The rate ratio is $0.030/0.015 = 2.0$. The standard error of its log is $\sqrt{1/45 + 1/24} = 0.253$.
+step: The interval is $\exp(\ln 2 \pm 1.96 \times 0.253) = \exp(0.693 \pm 0.495)$, from $1.22$ to $3.28$.
+step: A Poisson regression with an intercept, a 0/1 variable for the new protocol and the offset $\ln(\text{person-years})$ gives the same numbers: the exposure coefficient is $\ln 2 = 0.693$ with standard error $0.253$, and the intercept is $\ln(0.015) = -4.20$, the log rate in the old-protocol group.
+answer: Rates of 30.0 and 15.0 per 1,000 person-years; $\text{IRR} = 2.0$ (95% CI 1.22 to 3.28). The regression reproduces this.
+
+@example
+title: Predicting a count from a rate model
+problem: An invented Poisson model with a person-year offset has $\ln\lambda = -4.1 + 0.62E + 0.45\,(\text{age decades above 65})$, where $\lambda$ is the rate per person-year. How many events are expected in 800 person-years among exposed people at age 85 (two decades above 65)? What is the rate ratio per decade of age?
+step: The linear predictor for the rate is $-4.1 + 0.62 + 0.45 \times 2 = -2.58$, so the rate is $e^{-2.58} = 0.0758$ per person-year, or 75.8 per 1,000 person-years.
+step: The expected count is rate times person-time: $0.0758 \times 800 = 60.6$ events. Equivalently $\mu = \exp(\ln 800 + \eta) = \exp(6.685 - 2.58)$.
+step: The rate ratio per decade is $e^{0.45} = 1.57$, and for two decades $e^{0.90} = 2.46$.
+answer: About 60.6 events are expected; each decade of age multiplies the rate by 1.57.
+
+@mistakes
+- Fitting a Poisson model to counts without an offset when the groups have different person-time, so that the coefficients mix the effect of exposure with the length of follow-up.
+- Entering person-years as an ordinary covariate (not logged, with an estimated coefficient), which leaves the model without a rate interpretation. An offset is $\ln T$ with its coefficient fixed at 1.
+- Using person-years for a denominator in the numerator's group but the population count in the other group, or mixing person-months with person-years.
+- Treating several events in the same person as independent without considering clustering, and then reading the narrow interval as precise.
+- Comparing counts or the unadjusted rates of populations with different age structures. Adjust for age (or standardize) before concluding.
+
+@practice num
+prompt: An invented clinic follow-up records 14 hospitalizations in 2,100 person-months. Express the rate per 1,000 person-years (12 person-months make one person-year). Round to the nearest whole number.
+answer: 80
+unit: per 1,000 person-years
+tol: 0.5
+check: 14 / (2100 / 12) * 1000
+hint: Convert the person-months to person-years first.
+solution: $2{,}100/12 = 175$ person-years, so the rate is $14/175 = 0.080$ per person-year, which is 80 per 1,000 person-years.
+
+@practice table
+prompt: An invented trial of a worker-safety program has three exposure levels. Complete the rates per 1,000 person-years (one decimal place), the rate ratios against the lowest level (two decimal places) and their 95% limits $\exp(\ln\text{IRR} \pm 1.96\sqrt{1/a + 1/c})$ (two decimal places), where $a$ is the number of events in the level and $c$ the number in the lowest level.
+header: Level | Events | Person-years | Rate per 1,000 | IRR | Lower | Upper
+cells: Low (reference) | 12 | 800 | {{15.0}} | 1.00 | - | -
+cells: Medium | 20 | 700 | {{28.6}} | {{1.90}} | {{0.93}} | {{3.90}}
+cells: High | 36 | 650 | {{55.4}} | {{3.69}} | {{1.92}} | {{7.10}}
+tol: 0.06
+check: [12 / 800 * 1000, 20 / 700 * 1000, (20 / 700) / (12 / 800), math.exp(math.log((20 / 700) / (12 / 800)) - 1.96 * math.sqrt(1 / 20 + 1 / 12)), math.exp(math.log((20 / 700) / (12 / 800)) + 1.96 * math.sqrt(1 / 20 + 1 / 12)), 36 / 650 * 1000, (36 / 650) / (12 / 800), math.exp(math.log((36 / 650) / (12 / 800)) - 1.96 * math.sqrt(1 / 36 + 1 / 12)), math.exp(math.log((36 / 650) / (12 / 800)) + 1.96 * math.sqrt(1 / 36 + 1 / 12))]
+hint: The rate is events divided by person-years, multiplied by 1,000.
+hint: The standard error for each comparison uses the events in that level and in the reference level.
+solution: The rates are $12/800 = 15.0$, $20/700 = 28.6$ and $36/650 = 55.4$ per 1,000 person-years. The rate ratios are $28.6/15.0 = 1.90$ and $55.4/15.0 = 3.69$, with limits $\exp(\ln 1.90 \pm 1.96\sqrt{1/20 + 1/12}) = 0.93$ to $3.90$ and $\exp(\ln 3.69 \pm 1.96\sqrt{1/36 + 1/12}) = 1.92$ to $7.10$. The rate rises with each level, and the interval for the medium level includes 1.
+
+@practice code
+prompt: Write `irr_ci(a, t1, c, t0)` that returns the incidence rate ratio and its 95% confidence interval as `(irr, lower, upper)` for $a$ events in $t_1$ person-years among the exposed and $c$ events in $t_0$ person-years among the unexposed, using $\exp(\ln\text{IRR} \pm 1.96\sqrt{1/a + 1/c})$.
+starter:
+```python
+import math
+
+def irr_ci(a, t1, c, t0):
+    pass
+```
+tests:
+```python
+irr, lo, hi = irr_ci(30, 500, 20, 800)
+assert abs(irr - 2.4) < 1e-9
+assert abs(lo - 1.36297) < 1e-4 and abs(hi - 4.22607) < 1e-4
+irr, lo, hi = irr_ci(12, 240, 12, 240)
+assert abs(irr - 1) < 1e-9 and abs(lo - 0.44925) < 1e-4 and abs(hi - 2.22591) < 1e-4
+# person-time matters: the same counts with unequal person-time
+irr, lo, hi = irr_ci(30, 1000, 20, 800)
+assert abs(irr - 1.2) < 1e-9
+# doubling the person-time of both groups does not change the ratio
+assert abs(irr_ci(30, 1000, 20, 800)[0] - irr_ci(30, 2000, 20, 1600)[0]) < 1e-12
+```
+model:
+```python
+import math
+
+def irr_ci(a, t1, c, t0):
+    """Incidence rate ratio with a 95% Wald interval on the log scale."""
+    irr = (a / t1) / (c / t0)
+    se = math.sqrt(1 / a + 1 / c)
+    return irr, math.exp(math.log(irr) - 1.96 * se), math.exp(math.log(irr) + 1.96 * se)
+```
+hint: Compute each rate as events divided by person-years.
+solution: The rate ratio is the ratio of the two rates, and its logarithm has standard error $\sqrt{1/a + 1/c}$, which depends on the events only: the person-time enters the estimate but, with the Poisson assumption, adds no further variance. The third test shows that equal counts with different person-time give a rate ratio different from 1.
+
+@practice code
+prompt: Write `fit_rate_model(X, events, person_years)` that fits a Poisson regression with a log person-year offset using `phstats.glm_fit`, and returns a list of tuples `(irr, lower, upper)` for each coefficient after the intercept, with 95% Wald limits.
+starter:
+```python
+import math
+import phstats
+
+def fit_rate_model(X, events, person_years):
+    pass
+```
+tests:
+```python
+# columns: intercept, exposure, age 75-84, age 85 and older
+X = [[1, 0, 0, 0], [1, 0, 1, 0], [1, 0, 0, 1], [1, 1, 0, 0], [1, 1, 1, 0], [1, 1, 0, 1]]
+events = [22, 33, 32, 14, 34, 70]
+py = [420, 380, 210, 150, 210, 260]
+out = fit_rate_model(X, events, py)
+assert len(out) == 3
+assert abs(out[0][0] - 1.80361) < 1e-3
+assert abs(out[0][1] - 1.35562) < 1e-3 and abs(out[0][2] - 2.39965) < 1e-3
+assert abs(out[1][0] - 1.69379) < 1e-3
+assert abs(out[2][0] - 2.88176) < 1e-3
+# without the offset the exposure estimate is different
+plain = phstats.glm_fit(X, events, family='poisson')
+assert abs(math.exp(plain['coef'][1]) - out[0][0]) > 0.2
+```
+model:
+```python
+import math
+import phstats
+
+def fit_rate_model(X, events, person_years):
+    """Rate ratios with 95% limits from a Poisson model with a person-time offset."""
+    offset = [math.log(t) for t in person_years]
+    fit = phstats.glm_fit(X, events, family='poisson', offset=offset)
+    out = []
+    for b, s in zip(fit['coef'][1:], fit['se'][1:]):
+        out.append((math.exp(b), math.exp(b - 1.96 * s), math.exp(b + 1.96 * s)))
+    return out
+```
+hint: The offset is the natural log of the person-years, one value per row.
+hint: Exponentiate each slope and its limits, skipping the intercept.
+solution: Each row is a cell of person-time, and the offset turns the fitted mean into a rate. After adjustment for age, the rate in the exposed group is 1.80 times that in the unexposed (95% CI 1.36 to 2.40), and the oldest age band has 2.88 times the rate of the youngest. Omitting the offset ignores that the cells have very different amounts of person-time, as the last test shows.
+
+@practice code
+prompt: Write `fitted_counts(coef, X, person_years)` that returns the list of fitted counts $\mu_i = T_i\exp(x_i\beta)$ for a Poisson rate model, given the coefficients, the rows of $X$ and the person-years $T_i$, and a second function `pearson_stat(events, fitted)` that returns $\sum (D_i - \mu_i)^2/\mu_i$.
+starter:
+```python
+import math
+
+def fitted_counts(coef, X, person_years):
+    pass
+
+def pearson_stat(events, fitted):
+    pass
+```
+tests:
+```python
+coef = [-2.95396, 0.58979, 0.52697, 1.05840]
+X = [[1, 0, 0, 0], [1, 0, 1, 0], [1, 0, 0, 1], [1, 1, 0, 0], [1, 1, 1, 0], [1, 1, 0, 1]]
+py = [420, 380, 210, 150, 210, 260]
+mu = fitted_counts(coef, X, py)
+expected = [21.8959, 33.5549, 31.5493, 14.1041, 33.4451, 70.4507]
+assert all(abs(m - e) < 0.01 for m, e in zip(mu, expected))
+assert abs(math.fsum(mu) - 205) < 0.01
+events = [22, 33, 32, 14, 34, 70]
+assert abs(pearson_stat(events, mu) - 0.02897) < 1e-3
+assert pearson_stat([5, 5], [5, 5]) == 0
+assert abs(pearson_stat([10], [5]) - 5.0) < 1e-12
+```
+model:
+```python
+import math
+
+def fitted_counts(coef, X, person_years):
+    """Expected events in each row of a Poisson rate model."""
+    return [t * math.exp(sum(b * v for b, v in zip(coef, row)))
+            for row, t in zip(X, person_years)]
+
+def pearson_stat(events, fitted):
+    """Pearson chi-square statistic for counts."""
+    return sum((d - m) ** 2 / m for d, m in zip(events, fitted))
+```
+hint: The fitted count is the person-time multiplied by the fitted rate.
+solution: The fitted counts add up to the observed total of 205 because the model has an intercept (the score equation for the intercept). The Pearson statistic is only 0.03 on 2 residual degrees of freedom, so the model reproduces these six counts very closely.
+
+@practice mc
+prompt: A Poisson regression for the number of injuries in work groups of different sizes and follow-up times includes $\ln(\text{person-years})$. Which statement describes the role of this term?
+choice*: It is an offset with its coefficient fixed at 1, so that the model describes the rate of injury per person-year.
+choice: It is an ordinary covariate whose coefficient is estimated to adjust for group size.
+choice: It is the response of the model, replacing the number of injuries.
+choice: It is a weight that multiplies each group's contribution to the deviance.
+hint: Write $\ln\mu = \ln T + x\beta$ and ask what $\mu/T$ is.
+solution: With the offset, $\ln(\mu/T) = x\beta$, so the model describes the rate per unit of person-time and a coefficient is a log rate ratio. If the term were an estimated covariate its coefficient would be free and the model would no longer be a rate model, and it is neither the response nor a weight.
+
+@quiz mc
+prompt: In an invented cohort, 8 events occurred in the exposed group over 400 person-years and 20 events in the unexposed group over 2,000 person-years. Which statement is correct?
+choice*: The rate ratio is 2.0: the exposed rate is 20 per 1,000 person-years and the unexposed rate is 10 per 1,000.
+choice: The rate ratio is 0.4, the ratio of the counts of events.
+choice: The rate ratio is 5.0, the ratio of the person-years.
+choice: The rate ratio cannot be computed because the groups have different amounts of person-time.
+hint: Compute the rate in each group first.
+solution: The exposed rate is $8/400 = 0.020$ and the unexposed rate is $20/2{,}000 = 0.010$, giving a ratio of 2.0. The counts alone ($8$ versus $20$) are misleading because the exposed group has one fifth of the person-time. Unequal person-time is exactly what rates account for.
+
+@quiz num
+prompt: In an invented cohort, the baseline rate is 12.5 events per 1,000 person-years, and a Poisson model gives an incidence rate ratio of 1.6 for an exposure. How many events are expected among 3,200 person-years of exposed follow-up?
+answer: 64
+unit: events
+tol: 0.01
+check: 12.5 / 1000 * 1.6 * 3200
+hint: Multiply the baseline rate by the rate ratio to get the exposed rate, then by the person-years.
+solution: The exposed rate is $12.5 \times 1.6 = 20$ per 1,000 person-years, so $3{,}200$ person-years give $20 \times 3.2 = 64$ expected events.
+
+@quiz table
+prompt: A rate model for invented data gives the coefficients below for rates of an outcome per person-year. Complete the incidence rate ratios and the 95% limits, rounded to two decimal places. Round only at the end.
+header: Predictor | Coefficient | SE | IRR | Lower | Upper
+cells: Exposure (yes versus no) | 0.40 | 0.12 | {{1.49}} | {{1.18}} | {{1.89}}
+tol: 0.01
+check: [math.exp(0.40), math.exp(0.40 - 1.96 * 0.12), math.exp(0.40 + 1.96 * 0.12)]
+hint: Exponentiate the coefficient and the two ends of $\hat\beta \pm 1.96\,\text{SE}$.
+solution: The rate ratio is $e^{0.40} = 1.49$, and the limits are $\exp(0.40 \pm 0.235)$, which are $1.18$ and $1.89$.

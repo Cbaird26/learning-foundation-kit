@@ -1,0 +1,280 @@
+@lesson
+title: Standardization and the parametric g-formula
+summary: Estimate the risk if everyone were treated and the risk if no one were by standardizing stratum-specific risks to the covariate distribution of the whole population, first from counts and then with an outcome regression whose predictions are averaged.
+objective: Write the standardized risk $\sum_l \Pr[Y=1 \mid A=a, L=l]\Pr[L=l]$ and say which identifiability conditions justify it.
+objective: Compute standardized risks, risk differences and risk ratios from stratified counts by hand and in Python.
+objective: Carry out the parametric g-formula: fit an outcome model with phstats.glm_fit, predict for everyone under each treatment level and average.
+objective: Explain why the coefficient of treatment in a logistic model is not the marginal effect that standardization estimates.
+reading: Causal Inference: What If (Hernán and Robins): the chapter on standardization and the parametric g-formula (look up standardization, the outcome model and the g-formula).
+
+@article
+In an invented county hospital system, patients aged 65 or older are much more likely to be offered a new discharge program, and also much more likely to be readmitted. A crude comparison of readmission among enrolled and not enrolled will therefore understate the program's benefit. The backdoor criterion (Lesson 5) says that conditioning on age group blocks the confounding, so we can compare enrolled and not enrolled *within* age groups. But the question is about the whole population: what would the readmission risk have been if everyone had been offered the program, compared with no one? Standardization answers that.
+
+### The estimand and the standardized risk
+
+The target is $\Pr[Y^{a}=1]$ for $a = 1$ and $a = 0$, and a contrast such as $\text{RD} = \Pr[Y^{a=1}=1] - \Pr[Y^{a=0}=1]$. Under conditional exchangeability given $L$, positivity and consistency (Lesson 2),
+
+$$\Pr[Y^{a}=1] = \sum_{l} \Pr[Y=1 \mid A=a, L=l]\;\Pr[L=l].$$
+
+This is **standardization**: take the risk under treatment level $a$ in each stratum of $L$ and average them with the distribution of $L$ in the *whole* target population. It is the same arithmetic as direct age standardization in descriptive epidemiology, with the study population as the standard. The weights are $\Pr[L=l]$ of everyone, not of the treated or the untreated. Using the treated people's distribution of $L$ instead answers a different question, the effect in the treated, which Hernán and Robins call the effect of treatment on the treated.
+
+When $L$ has many variables or continuous ones, there are not enough people in each stratum, so we fit an outcome model. That gives the **parametric g-formula** for a point treatment (Robins's g-formula, 1986). The steps:
+
+1. Fit a model for $\Pr[Y=1 \mid A, L]$, such as a logistic regression of $Y$ on $A$ and $L$ (and interactions if needed).
+2. Make two copies of the data in which every person has $A = 1$ in one and $A = 0$ in the other, with their own observed $L$.
+3. Use the model to predict each person's risk in each copy.
+4. Average the predictions over everyone in each copy; these are the estimates of $\Pr[Y^{a=1}=1]$ and $\Pr[Y^{a=0}=1]$.
+5. Contrast them: difference, ratio or odds ratio, as the question demands.
+
+Averaging over the observed $L$ values of all people is a Monte Carlo way of summing over $\Pr[L=l]$, so there is no need to model the distribution of $L$.
+
+### What the model buys and costs
+
+A model borrows information across strata, which makes the method usable with many covariates, but the estimate is only as good as the model. If the outcome model is misspecified (for example, it omits an interaction between $A$ and $L$ that exists), the g-formula can be biased even when all three identifiability conditions hold. A **saturated** model, one with a parameter for every combination of $A$ and $L$ in the data, reproduces the stratum-specific risks exactly, so its g-formula estimate equals the nonparametric standardized risk. In practice analysts compare a simple model with richer ones, and the next lessons give estimators that rely on a model for treatment instead (Lesson 7) or on both (Lesson 8).
+
+### Conditional versus marginal effects
+
+In a logistic model with $A$ and $L$, $\exp(\hat\beta_A)$ is a **conditional** odds ratio, the ratio of odds comparing $A = 1$ with $A = 0$ at the same value of $L$. The standardized risks give a **marginal** odds ratio for the whole population. They differ even when $L$ is not a confounder, because the odds ratio is *non-collapsible*: averaging stratum-specific odds ratios does not give the population one. Risk differences and risk ratios computed from standardized risks do not have this problem, which is one reason they are the usual causal contrasts. Report the one that matches the causal question, and say which.
+
+### Uncertainty
+
+The standard error of a standardized risk depends on the model and on the sampling of $L$, so a delta-method formula is awkward. The bootstrap resamples whole people with replacement, repeats steps 1 to 5 each time and uses the spread of the results. We will use it in Lesson 8 with a seeded random number generator and a small number of replications.
+
+### In Python and in R
+
+With `phstats.glm_fit(X, y, family='binomial')` the model fit takes a few lines; the predicted risk for a person is the inverse logit of $X\beta$. The same analysis in R is shown below for reference (it does not run on this site).
+
+```text
+fit <- glm(y ~ a + l, family = binomial, data = d)
+d1 <- transform(d, a = 1); d0 <- transform(d, a = 0)
+mean(predict(fit, d1, type = "response")) - mean(predict(fit, d0, type = "response"))
+```
+
+@example
+title: Standardization from stratified counts
+problem: In an invented hospital system, 200 discharged patients are classified by age group $L$ (1 for 65 or older) and by enrollment in a discharge program $A$ (1 for enrolled). Counts of readmission within 30 days:
+
+| Stratum | Enrolled: readmitted / total | Not enrolled: readmitted / total |
+|---|---:|---:|
+| $L=1$ | 18 / 60 | 10 / 20 |
+| $L=0$ | 4 / 40 | 16 / 80 |
+
+Assume conditional exchangeability given $L$, positivity and consistency. Compute the standardized risks, risk difference and risk ratio, and compare with the crude values.
+step: Stratum risks: for $L=1$, $18/60 = 0.30$ enrolled and $10/20 = 0.50$ not; for $L=0$, $4/40 = 0.10$ enrolled and $16/80 = 0.20$ not. Both strata exist in both arms, so positivity holds.
+step: Distribution of $L$ in all 200 patients: $\Pr[L=1] = (60+20)/200 = 0.40$ and $\Pr[L=0] = 0.60$.
+step: Standardized risk if everyone were enrolled: $0.40 \times 0.30 + 0.60 \times 0.10 = 0.18$. If no one were: $0.40 \times 0.50 + 0.60 \times 0.20 = 0.32$.
+step: $\text{RD} = 0.18 - 0.32 = -0.14$ and $\text{RR} = 0.18/0.32 = 0.56$. The crude risks are $22/100 = 0.22$ enrolled and $26/100 = 0.26$ not, a crude $\text{RD} = -0.04$ and $\text{RR} = 0.85$: the program looks much less helpful in the crude data because enrollees are mostly older, high-risk patients.
+answer: Standardized risks 0.18 and 0.32, $\text{RD} = -0.14$, $\text{RR} = 0.56$; the crude $\text{RD}$ of $-0.04$ is biased toward the null by confounding by age.
+
+@example
+title: The parametric g-formula on the same data
+problem: A logistic model without interaction, $\text{logit}\Pr[Y=1 \mid A, L] = \beta_0 + \beta_1 A + \beta_2 L$, is fitted by maximum likelihood to the 200 patients above and gives $\hat\beta_0 = -1.382$, $\hat\beta_1 = -0.831$, $\hat\beta_2 = 1.370$. Use the g-formula to estimate the standardized risks, and compare the conditional odds ratio with the marginal odds ratio.
+step: Predicted risks (inverse logit of each linear predictor): enrolled with $L=1$ is $0.301$; not enrolled with $L=1$ is $0.497$; enrolled with $L=0$ is $0.099$; not enrolled with $L=0$ is $0.201$.
+step: Average over the observed distribution of $L$ (40% with $L=1$): if everyone were enrolled, $0.40 \times 0.301 + 0.60 \times 0.099 = 0.180$; if no one were, $0.40 \times 0.497 + 0.60 \times 0.201 = 0.319$.
+step: These are close to the nonparametric 0.18 and 0.32 because the data have almost no interaction, so $\text{RD} = -0.139$.
+step: The conditional odds ratio is $\exp(-0.831) = 0.44$. The marginal odds ratio is $(0.180/0.820)/(0.319/0.681) = 0.47$. They differ because the odds ratio is non-collapsible; the risk difference of $-0.139$ is what the program would do on the risk scale in this population.
+answer: Parametric g-formula: risks 0.180 and 0.319, $\text{RD} = -0.139$; conditional $\text{OR} = 0.44$, marginal $\text{OR} = 0.47$.
+
+@mistakes
+- Weighting the stratum risks by the distribution of $L$ among the treated for one arm and among the untreated for the other. Both arms must use the same weights, those of the target population, or the comparison reflects different populations.
+- Reading $\exp(\hat\beta_A)$ from a logistic model as the population-average odds ratio. It is conditional on the covariates in the model and differs from the marginal odds ratio even without confounding.
+- Averaging predictions only over the treated (or only over the untreated). The g-formula predicts for *everyone* under each treatment level; restricting to one group changes the target to the effect in that group.
+- Trusting the model without checking it. A model that omits an interaction or a nonlinear term can bias the estimate even when the DAG is right.
+
+@practice num
+prompt: Under conditional exchangeability, positivity and consistency, an invented three-stratum population has the following risks if everyone were treated: 0.12 in stratum 1 (40% of the population), 0.40 in stratum 2 (35%) and 0.56 in stratum 3 (25%). What is the standardized risk under treatment, to three decimal places?
+answer: 0.328
+tol: 0.0005
+check: 0.40 * 0.12 + 0.35 * 0.40 + 0.25 * 0.56
+hint: Multiply each stratum's risk by that stratum's share of the whole population and add.
+solution: $0.40 \times 0.12 + 0.35 \times 0.40 + 0.25 \times 0.56 = 0.048 + 0.140 + 0.140 = 0.328$; the weights are the shares of the whole population.
+
+@practice table
+prompt: An invented population has three age strata. Assume conditional exchangeability, positivity and consistency. Complete the table of weighted risks (the share times the risk) and the standardized risks under treatment and under no treatment, to three decimal places.
+header: Stratum | Share of population | Risk, treated | Risk, untreated | Share × risk, treated | Share × risk, untreated
+cells: Under 40 | 0.50 | 0.10 | 0.20 | {{0.05}} | {{0.10}}
+cells: 40 to 64 | 0.30 | 0.20 | 0.35 | {{0.06}} | {{0.105}}
+cells: 65 or older | 0.20 | 0.40 | 0.60 | {{0.08}} | {{0.12}}
+cells: Standardized risk | 1.00 | (none) | (none) | {{0.19}} | {{0.325}}
+check: [0.50 * 0.10, 0.50 * 0.20, 0.30 * 0.20, 0.30 * 0.35, 0.20 * 0.40, 0.20 * 0.60, 0.50 * 0.10 + 0.30 * 0.20 + 0.20 * 0.40, 0.50 * 0.20 + 0.30 * 0.35 + 0.20 * 0.60]
+tol: 0.0006
+hint: Each entry in the last two columns is the share times the risk; the last row adds each column.
+solution: The weighted risks are $0.05, 0.06, 0.08$ for treatment and $0.10, 0.105, 0.12$ for no treatment. Their sums are the standardized risks, $0.190$ and $0.325$, so $\text{RD} = -0.135$ and $\text{RR} = 0.58$.
+
+@practice code
+prompt: Write `standardize(records)` for a list of `(l, a, y)` tuples (stratum $l$, treatment $a \in \{0, 1\}$ and outcome $y \in \{0, 1\}$). Return `(risk1, risk0)`, the standardized risks under treatment and under no treatment, where the weights are the proportions of all people in each stratum. Raise `ValueError` if some stratum has nobody at one of the treatment levels.
+starter:
+```python
+def standardize(records):
+    pass
+```
+tests:
+```python
+def make(cells):
+    out = []
+    for l, a, n, events in cells:
+        out += [(l, a, 1)] * events + [(l, a, 0)] * (n - events)
+    return out
+
+cells = [(0, 1, 30, 3), (0, 0, 60, 9), (1, 1, 50, 10), (1, 0, 30, 9), (2, 1, 40, 16), (2, 0, 20, 10)]
+r1, r0 = standardize(make(cells))
+assert abs(r1 - 0.21304) < 0.0005 and abs(r0 - 0.29348) < 0.0005
+r1, r0 = standardize(make([(0, 1, 10, 4), (0, 0, 30, 6)]))
+assert abs(r1 - 0.4) < 1e-9 and abs(r0 - 0.2) < 1e-9
+assert raises(ValueError, standardize, make([(0, 1, 10, 2), (0, 0, 10, 3), (1, 0, 10, 5)]))
+```
+model:
+```python
+def standardize(records):
+    """Standardized risks under treatment and under no treatment."""
+    cells = {}
+    for l, a, y in records:
+        n, events = cells.get((l, a), (0, 0))
+        cells[(l, a)] = (n + 1, events + y)
+    strata = {l for l, _ in cells}
+    total = len(records)
+    risks = []
+    for a in (1, 0):
+        risk = 0.0
+        for l in strata:
+            if (l, a) not in cells:
+                raise ValueError('positivity violated in stratum %r' % (l,))
+            n_l = cells.get((l, 1), (0, 0))[0] + cells.get((l, 0), (0, 0))[0]
+            n, events = cells[(l, a)]
+            risk += (n_l / total) * (events / n)
+        risks.append(risk)
+    return risks[0], risks[1]
+```
+hint: Count people and events in each (stratum, treatment) cell, and the number of people in each stratum regardless of treatment.
+hint: Both treatment levels use the same weights: the stratum's share of everyone.
+solution: The weights are $n_l/N$ for stratum $l$ across both treatment arms. The first test has a larger share of treated people in some strata than others, so a method that weighted by the treated or untreated distribution alone would give a different answer. The last test has a stratum with no treated people, a positivity violation.
+
+@practice code
+prompt: Write `gformula(records)` for a list of `(l, a, y)` tuples with a numeric covariate `l`. Fit a logistic model $\text{logit}\Pr[Y=1 \mid A, L] = \beta_0 + \beta_1 A + \beta_2 L$ with `phstats.glm_fit(X, y, family='binomial')`, predict each person's risk with `a` set to 1 and then to 0, and return the averages `(risk1, risk0)` over all people.
+starter:
+```python
+import math
+import phstats
+
+def gformula(records):
+    pass
+```
+tests:
+```python
+def make(cells):
+    out = []
+    for l, a, n, events in cells:
+        out += [(l, a, 1)] * events + [(l, a, 0)] * (n - events)
+    return out
+
+cells = [(0, 1, 30, 3), (0, 0, 60, 9), (1, 1, 50, 10), (1, 0, 30, 9), (2, 1, 40, 16), (2, 0, 20, 10)]
+r1, r0 = gformula(make(cells))
+assert abs(r1 - 0.21274) < 0.001 and abs(r0 - 0.29427) < 0.001
+assert abs((r1 - r0) - (-0.08153)) < 0.001
+r1, r0 = gformula(make([(0, 1, 40, 8), (0, 0, 40, 8), (1, 1, 20, 8), (1, 0, 20, 8)]))
+assert abs(r1 - r0) < 1e-4
+```
+model:
+```python
+import math
+import phstats
+
+def gformula(records):
+    """Parametric g-formula with an additive logistic outcome model."""
+    X = [[1, a, l] for l, a, y in records]
+    y = [y for l, a, y in records]
+    beta = phstats.glm_fit(X, y, family='binomial')['coef']
+
+    def risk(a, l):
+        eta = beta[0] + beta[1] * a + beta[2] * l
+        return 1 / (1 + math.exp(-eta))
+
+    n = len(records)
+    risk1 = sum(risk(1, l) for l, a, y in records) / n
+    risk0 = sum(risk(0, l) for l, a, y in records) / n
+    return risk1, risk0
+```
+hint: The design matrix has a column of ones, the treatment and the covariate; `coef` holds the estimates in that order.
+hint: Predict with the inverse logit, $1/(1 + e^{-\eta})$, once with `a = 1` and once with `a = 0` for every person, then average.
+solution: Setting `a` for everyone while keeping each person's own `l` is the g-formula's two data copies. The second test has no association between treatment and the outcome in either stratum, so the two averages coincide. With an additive logistic model the result is close to, but not the same as, the nonparametric standardization of the previous problem on the same data.
+
+@practice order
+prompt: Put the steps of the parametric g-formula for a point treatment in order.
+entry: Fit an outcome model for $\Pr[Y=1 \mid A, L]$ in the observed data
+entry: Create copies of the data in which everyone is assigned $A=1$ and in which everyone is assigned $A=0$
+entry: Predict each person's outcome risk in each copy from the fitted model
+entry: Average the predicted risks over all people in each copy
+entry: Contrast the two averages as a risk difference or risk ratio
+hint: The model has to exist before it can predict, and the averages have to exist before they can be contrasted.
+solution: The outcome model is fitted to the observed data first. The predictions then use the model in the two copies in which treatment has been set, the predictions are averaged over everyone, and the two averages are compared as the causal contrast.
+
+@practice self
+prompt: An analyst fits a logistic model of readmission on enrollment and age group and reports "the program reduced the odds of readmission by 56% (odds ratio 0.44)." A manager asks what this means for the whole system's readmissions. In four to six sentences, explain what the odds ratio is, why it does not directly answer the manager's question and what you would compute instead.
+solution: The odds ratio of 0.44 is a conditional effect: it compares the odds of readmission for enrolled and not enrolled patients of the same age group, assuming the model is right. The manager's question is about the whole population, and the odds ratio does not translate into a number of readmissions prevented: it depends on the baseline risk, and a conditional odds ratio differs from the marginal odds ratio because the odds ratio is non-collapsible. I would use the parametric g-formula (or standardization): predict each patient's risk if enrolled and if not enrolled, average each over all patients and report the risk difference, the risk ratio and the number of readmissions averted per 100 patients, with bootstrap confidence intervals and the assumptions of conditional exchangeability given age group, positivity and consistency stated in plain words.
+rubric: Says the odds ratio is conditional on the covariates and not a population-average effect.
+rubric: Notes that odds ratios do not give absolute numbers of events averted and are non-collapsible.
+rubric: Proposes standardization or the g-formula with risk-scale contrasts and states the assumptions.
+hint: What does the manager need in order to count readmissions prevented?
+
+@quiz mc
+prompt: Standardization estimates $\Pr[Y^{a=1}=1]$ as $\sum_l \Pr[Y=1 \mid A=1, L=l]\Pr[L=l]$. Which choice of weights $\Pr[L=l]$ gives the average causal effect in the whole population?
+choice*: The proportion of everyone in the population in each stratum, the same for both treatment levels
+choice: The proportion of treated people in each stratum for both treatment levels
+choice: The proportion of untreated people in each stratum for both treatment levels
+choice: The proportion of treated people in each stratum for treatment and of untreated people for no treatment
+choice: Equal weights on all strata regardless of their size
+hint: The weights define the population to which the effect refers.
+solution: The effect in the whole population needs the covariate distribution of the whole population, the same in both arms. Treated-only weights give the effect in the treated; using each arm's own distribution compares different populations and reintroduces confounding; equal weights describe a population that does not exist unless the strata are equally sized.
+
+@quiz num
+prompt: In an invented cohort of 500 people, stratum $L=0$ has 300 people: 150 treated with 21 outcomes and 150 untreated with 30 outcomes. Stratum $L=1$ has 200 people: 50 treated with 25 outcomes and 150 untreated with 105 outcomes. Assuming conditional exchangeability given $L$, positivity and consistency, what is the standardized risk difference (treated minus untreated), to three decimal places?
+answer: -0.116
+tol: 0.0005
+check: (0.6 * 21 / 150 + 0.4 * 25 / 50) - (0.6 * 30 / 150 + 0.4 * 105 / 150)
+hint: Use shares 0.6 and 0.4 for both arms.
+solution: Under treatment the standardized risk is $0.6 \times 0.14 + 0.4 \times 0.50 = 0.284$; under no treatment it is $0.6 \times 0.20 + 0.4 \times 0.70 = 0.400$. The risk difference is $0.284 - 0.400 = -0.116$.
+
+@quiz code
+prompt: Write `saturated_gformula(records)` for a list of `(l, a, y)` tuples with a binary covariate `l`. Fit a logistic model with an intercept, `a`, `l` and the product `a * l` using `phstats.glm_fit`, predict each person's risk with `a = 1` and with `a = 0`, and return the risk difference `risk1 - risk0` averaged over all people.
+starter:
+```python
+import math
+import phstats
+
+def saturated_gformula(records):
+    pass
+```
+tests:
+```python
+def make(cells):
+    out = []
+    for l, a, n, events in cells:
+        out += [(l, a, 1)] * events + [(l, a, 0)] * (n - events)
+    return out
+
+records = make([(0, 1, 20, 2), (0, 0, 60, 12), (1, 1, 70, 28), (1, 0, 30, 18)])
+expected = (80 / 180 * 0.1 + 100 / 180 * 0.4) - (80 / 180 * 0.2 + 100 / 180 * 0.6)
+assert abs(saturated_gformula(records) - expected) < 1e-4
+records = make([(0, 1, 40, 4), (0, 0, 40, 8), (1, 1, 10, 5), (1, 0, 30, 6)])
+expected = (80 / 120 * 0.1 + 40 / 120 * 0.5) - (80 / 120 * 0.2 + 40 / 120 * 0.2)
+assert abs(saturated_gformula(records) - expected) < 1e-4
+```
+model:
+```python
+import math
+import phstats
+
+def saturated_gformula(records):
+    """g-formula risk difference from a saturated logistic model for binary l."""
+    X = [[1, a, l, a * l] for l, a, y in records]
+    y = [y for l, a, y in records]
+    b = phstats.glm_fit(X, y, family='binomial')['coef']
+
+    def risk(a, l):
+        return 1 / (1 + math.exp(-(b[0] + b[1] * a + b[2] * l + b[3] * a * l)))
+
+    n = len(records)
+    return sum(risk(1, l) - risk(0, l) for l, a, y in records) / n
+```
+hint: Add the product column to the design matrix and use it again when predicting.
+solution: A saturated model reproduces each stratum's observed risk exactly, so the g-formula returns the nonparametric standardized risk difference, which the tests compute directly from the counts. Differences between a simple model and this one show how much the additive assumption matters.

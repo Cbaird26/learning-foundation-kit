@@ -1,0 +1,267 @@
+@lesson
+title: Fitting models to data
+summary: Fit the parameters of a transmission model to incidence data by least squares and by Poisson likelihood, quantify the uncertainty, and recognize when parameters cannot be identified.
+objective: Write an observation model that links model incidence to reported counts, and choose a loss function (least squares or Poisson likelihood) with reasons.
+objective: Fit a transmission rate to supplied incidence data by grid search in Python, using a numerical SIR solution.
+objective: Compute a log-likelihood, a likelihood-ratio interval and an information criterion, and say what each tells you.
+objective: Explain identifiability, overfitting and validation, and test a fitting procedure by simulating data and recovering known parameters.
+reading: Introducing Mathematical Biology (Alex Best): the material on fitting epidemic models to data, if present; otherwise look up parameter estimation, least squares and likelihood in epidemic models.
+
+@article
+A model is only as useful as its parameters, and the parameters of an emerging outbreak are not known in advance. Fitting a model to the case counts is how they are found. It is also how a model's story meets the data and can be wrong, which is why every fit should come with a check that it could recover what it was built to find.
+
+### The ingredients of a fit
+
+A fit has four parts.
+
+1. **A model** that predicts what is observed. For a daily incidence series the model's output is the number of new infections each day, $\mu_t(\theta) = S_t - S_{t+1}$, obtained from the numerical solution of the SIR model with parameters $\theta$ (say $\beta$, with $\gamma$ and the starting numbers fixed).
+2. **An observation model** that links the model to reported data: reported cases $=\rho \times$ new infections, where $\rho$ is the fraction reported, possibly with a delay from infection to report; the observed counts $y_t$ vary around $\mu_t$.
+3. **A loss function** that scores the mismatch.
+4. **A search** for the parameters that minimize the loss.
+
+The code for step 1 is the solver that you already have, plus a difference of successive susceptible counts:
+
+```python
+import phstats
+
+def sir_incidence(beta, gamma, n, i0, days):
+    """New infections on each of days 0 .. days-1."""
+    def deriv(t, y):
+        s, i, r = y
+        new = beta * s * i / n
+        return [-new, new - gamma * i, gamma * i]
+    states = phstats.ode_rk4(deriv, [n - i0, i0, 0], list(range(days + 1)))
+    return [states[d][0] - states[d + 1][0] for d in range(days)]
+```
+
+### Loss functions
+
+**Least squares** minimizes $\sum_t (y_t - \mu_t)^2$. It is the maximum likelihood method if the errors are normal with constant variance, which counts are not: the variance of a count grows with its mean, so least squares lets the largest counts dominate the fit. **Poisson likelihood** takes $y_t \sim \text{Poisson}(\mu_t)$, so that
+
+$$\ln L(\theta) = \sum_t \left[ y_t \ln \mu_t - \mu_t - \ln(y_t!) \right],$$
+
+and the best parameters maximize it. Real surveillance counts typically vary more than a Poisson distribution allows (**overdispersion**: reporting batches, clusters, superspreading), and a negative binomial likelihood, which has an extra dispersion parameter, handles this; ignoring it makes intervals too narrow. Another choice is to fit to the logarithm of the counts, which treats errors as proportional.
+
+### Searching and measuring uncertainty
+
+With one or two parameters a **grid search** is enough: evaluate the loss over a grid and take the minimum. For more parameters, use a local search (such as the Nelder-Mead simplex) from several starting points, because the surface may have several minima. Then quantify the uncertainty:
+
+- A **likelihood-ratio (profile) interval** for $\theta$ contains all values whose log-likelihood is within $\tfrac{1}{2}\chi^2_{1,0.95} = 1.92$ of the maximum, that is, $2(\ln L_{\max} - \ln L(\theta)) < 3.84$.
+- A **bootstrap** resamples or simulates new data from the fitted model, refits, and reports the spread of the refitted values. This is the usual choice when the likelihood is hard to write.
+
+Both intervals are conditional on the model being right, including the observation model. If the model is misspecified, the interval can be tight and wrong.
+
+### Identifiability
+
+A parameter is **identifiable** if the data can distinguish its values from others. Early in an epidemic, incidence grows as $e^{rt}$ with $r = \beta - \gamma$, so the data fix the combination $\beta - \gamma$ but not $\beta$ and $\gamma$ separately: a fast, short infection and a slow, long one with the same $r$ fit equally well. Similarly the fraction reported $\rho$ and the initial number infected trade off: halve both numbers and the curve of reported cases hardly changes. The usual remedies are to fix some parameters from outside data (the infectious period from clinical studies, the reporting fraction from a serological survey), use informative priors, or obtain more informative data, such as the peak and the decline.
+
+### Overfitting, validation and comparison
+
+A model with many parameters can fit the noise. Compare candidate models with an **information criterion**: $\text{AIC} = 2k - 2\ln L_{\max}$ (smaller is better), where $k$ is the number of fitted parameters, or by **out-of-sample prediction**: fit to the first weeks, forecast the last days, and measure the error on days that the fit never saw. A fit that is excellent in sample and poor out of sample is overfitted.
+
+Finally, **simulate and recover**: generate a data set from the model with known parameters (for example from a run copied out of the [outbreak simulator](#sim-sir)), add noise, fit it with your procedure, and check that the true values fall in the intervals. A procedure that cannot recover known values cannot be trusted with unknown ones. This is also where you estimate the growth rate and reproduction number of a series, as in lesson 9, as a quick check on the fitted $R_0$.
+
+@example
+title: Comparing two candidate models
+problem: Reported cases on three days are $y = (12, 18, 27)$. Candidate model A predicts $(10, 16, 25)$ and model B predicts $(13, 19, 26)$. Compare them by the sum of squares and by the Poisson log-likelihood (ignoring the terms $\ln y_t!$, which are the same for both).
+step: Model A: squared errors $4, 4, 4$, total 12. Model B: squared errors $1, 1, 1$, total 3. Least squares prefers B.
+step: Poisson log-likelihood without the constant: $\sum_t (y_t \ln \mu_t - \mu_t)$. For A: $12\ln 10 - 10 + 18\ln 16 - 16 + 27\ln 25 - 25 = 113.447$.
+step: For B: $12\ln 13 - 13 + 18\ln 19 - 19 + 27\ln 26 - 26 = 113.748$.
+step: B is better under both criteria. The log-likelihood difference of 0.30 gives $2 \times 0.30 = 0.60$, well below 3.84, so with so few observations the data cannot distinguish the models strongly.
+answer: Model B fits better (sum of squares 3 against 12; log-likelihood higher by 0.30), but the difference is small compared with the statistical noise.
+
+@mistakes
+- Fitting the first days and the peak with the same simple model and reading the best-fit $R_0$ as a property of the pathogen when $\beta$ and $\gamma$ are not separately identifiable.
+- Using least squares on raw counts without noting that it gives the days with the largest counts almost all the weight.
+- Reporting an interval from a Poisson likelihood for overdispersed data, which is too narrow.
+- Judging a model by its fit to the data it was fitted to. Check predictions on days not used in the fit.
+
+@practice mc
+prompt: Daily reported counts of a new infection range from 2 to 300 over three weeks. An analyst fits an SIR model by minimizing the sum of squared differences between model and observed counts. Which criticism is most justified?
+choice*: The variance of counts grows with their size, so the fit is dominated by the days with the largest counts, and a Poisson or negative binomial likelihood would weight days more appropriately.
+choice: A sum of squares cannot be computed for counts, since they are integers.
+choice: The fit would be better if only the first three days were used, since early data are the most accurate.
+choice: Least squares always gives the same answer as maximum likelihood, so no criticism applies.
+hint: Think about how much a miss of 10 cases matters on a day with 20 cases and on a day with 300.
+solution: Squared errors on the largest days dominate the sum, though a miss of 10 on a day with 300 is small and a miss of 10 on a day with 20 is large. Count data are better modeled with a likelihood whose variance grows with the mean. The sum of squares is computable, and equals the maximum likelihood criterion only when errors are normal with constant variance; the earliest days have the smallest counts and the most relative noise.
+
+@practice table
+prompt: Observed daily cases are $y = (20, 31, 50, 78)$. Model A predicts $(22, 33, 46, 70)$ and model B predicts $(18, 30, 52, 81)$. Enter the squared error for each day and the sum of squares for each model.
+header: Day | Observed | Model A | Model B | Squared error A | Squared error B
+cells: 1 | 20 | 22 | 18 | {{4}} | {{4}}
+cells: 2 | 31 | 33 | 30 | {{4}} | {{1}}
+cells: 3 | 50 | 46 | 52 | {{16}} | {{4}}
+cells: 4 | 78 | 70 | 81 | {{64}} | {{9}}
+cells: Sum | - | - | - | {{88}} | {{18}}
+tol: 0.5
+check: [(20 - 22) ** 2, (20 - 18) ** 2, (31 - 33) ** 2, (31 - 30) ** 2, (50 - 46) ** 2, (50 - 52) ** 2, (78 - 70) ** 2, (78 - 81) ** 2, 4 + 4 + 16 + 64, 4 + 1 + 4 + 9]
+hint: The squared error for a day is $(y - \mu)^2$, and the sum adds the four days.
+solution: Model A has errors of 2, 2, 4 and 8 cases, giving squares $4 + 4 + 16 + 64 = 88$. Model B has errors of 2, 1, 2 and 3 cases, giving $4 + 1 + 4 + 9 = 18$. Least squares prefers model B; note how the single largest-count day contributes most of A's total.
+
+@practice num
+prompt: An observation model says reported cases equal a fraction $\rho$ of new infections. Over three weeks, a fitted SIR model produces 18,400 new infections in total, and 4,140 cases were reported. Estimating $\rho$ by matching totals, what is $\rho$ as a percentage to one decimal place?
+answer: 22.5
+unit: %
+tol: 0.05
+check: 4140 / 18400 * 100
+hint: Divide the reported total by the model's total infections.
+solution: $\rho = 4140/18400 = 0.225$, or 22.5%. This estimate is only as good as the model's count of infections; if $\rho$ and the initial number infected are both free, the data cannot separate them in the early growth phase.
+
+@practice code
+prompt: Write `fit_beta_sse(data, gamma, n, i0, grid)` that returns the value of $\beta$ in `grid` that minimizes the sum of squared differences between the observed daily incidence `data` and the daily incidence of the SIR model with that $\beta$ (population `n`, `i0` initially infectious, recovery rate `gamma`, for `len(data)` days). A function `sir_incidence(beta, gamma, n, i0, days)` that returns the model's new infections for days $0, \ldots,$ `days - 1` is supplied in the starter.
+starter:
+```python
+import phstats
+
+def sir_incidence(beta, gamma, n, i0, days):
+    """Model new infections on each of `days` days (supplied)."""
+    def deriv(t, y):
+        s, i, r = y
+        new = beta * s * i / n
+        return [-new, new - gamma * i, gamma * i]
+    states = phstats.ode_rk4(deriv, [n - i0, i0, 0], list(range(days + 1)))
+    return [states[d][0] - states[d + 1][0] for d in range(days)]
+
+def fit_beta_sse(data, gamma, n, i0, grid):
+    pass
+```
+tests:
+```python
+data = [3, 6, 8, 21, 17, 30, 35, 50, 78, 96, 119, 159, 242, 277]
+coarse = [0.3 + 0.05 * k for k in range(11)]
+assert abs(fit_beta_sse(data, 0.25, 20000, 10, coarse) - 0.55) < 1e-9
+fine = [0.40 + 0.01 * k for k in range(31)]
+assert abs(fit_beta_sse(data, 0.25, 20000, 10, fine) - 0.55) < 0.015
+exact = sir_incidence(0.42, 0.25, 20000, 10, 14)
+assert abs(fit_beta_sse(exact, 0.25, 20000, 10, fine) - 0.42) < 1e-9
+assert fit_beta_sse(exact, 0.25, 20000, 10, [0.9]) == 0.9
+```
+model:
+```python
+import phstats
+
+def sir_incidence(beta, gamma, n, i0, days):
+    """Model new infections on each of `days` days (supplied)."""
+    def deriv(t, y):
+        s, i, r = y
+        new = beta * s * i / n
+        return [-new, new - gamma * i, gamma * i]
+    states = phstats.ode_rk4(deriv, [n - i0, i0, 0], list(range(days + 1)))
+    return [states[d][0] - states[d + 1][0] for d in range(days)]
+
+def fit_beta_sse(data, gamma, n, i0, grid):
+    """Grid-search least squares estimate of the transmission rate."""
+    best_beta, best_sse = None, float('inf')
+    for beta in grid:
+        model = sir_incidence(beta, gamma, n, i0, len(data))
+        sse = sum((y - m) ** 2 for y, m in zip(data, model))
+        if sse < best_sse:
+            best_beta, best_sse = beta, sse
+    return best_beta
+```
+hint: Loop over the grid, compute the model incidence and the sum of squares, and keep the best value seen so far.
+solution: A grid search evaluates the loss at each candidate and keeps the smallest. The data here were generated from $\beta = 0.55$ with Poisson noise (invented), and the fit recovers it. The third test is a parameter-recovery check: data without noise, generated by the model itself at $\beta = 0.42$, must give back exactly that value when it is on the grid.
+
+@practice ms
+prompt: Early in an outbreak, daily reported cases grow exponentially. Select every statement about what the early data can and cannot identify in an SIR model with unknown $\beta$, $\gamma$, reporting fraction $\rho$ and initial infections $I_0$.
+choice*: The growth rate $r = \beta - \gamma$ can be estimated well, but $\beta$ and $\gamma$ cannot be separated without outside information.
+choice*: A larger $I_0$ combined with a smaller $\rho$ can produce nearly the same reported counts.
+choice*: Fixing $\gamma$ from clinical data on the infectious period lets $\beta$ be estimated from the growth rate.
+choice*: Data covering the peak and decline carry more information about the model's parameters than the early growth alone.
+choice: Early data alone identify $R_0 = \beta/\gamma$ precisely, whatever the other parameters.
+choice: Fitting more parameters always makes identification easier.
+hint: Early incidence is determined by one number, the growth rate, plus a scale.
+solution: The exponential phase fixes $r$ and a scale (the product of $\rho$ and $I_0$ in effect), so separate values of $\beta$ and $\gamma$, or of $\rho$ and $I_0$, need other information, such as the infectious period from clinical studies. The peak and decline depend on depletion of susceptibles and so carry information about $R_0$ and the population size. Adding free parameters makes identification harder, not easier.
+
+@practice code
+prompt: Write `r_and_R(counts, a, b)` that estimates the growth rate $r$ and the reproduction number $R$ from a list of daily counts for days $0, 1, \ldots$. Fit a Poisson regression with a log link, $\ln E[I_t] = \beta_0 + rt$, with `phstats.glm_fit`, and convert $r$ to $R$ for a gamma-distributed generation interval with shape `a` and rate `b` with $R = (1 + r/b)^a$. Return the tuple `(r, R)`.
+starter:
+```python
+import phstats
+
+def r_and_R(counts, a, b):
+    pass
+```
+tests:
+```python
+import math
+r, big_r = r_and_R([10 * math.exp(0.1 * t) for t in range(8)], 4, 1)
+assert abs(r - 0.1) < 1e-6 and abs(big_r - 1.4641) < 1e-4
+r, big_r = r_and_R([10 * math.exp(0.1 * t) for t in range(8)], 1, 0.2)
+assert abs(big_r - 1.5) < 1e-4
+r, big_r = r_and_R([3, 5, 4, 9, 10, 14, 19, 25], 3, 0.6)
+assert abs(r - 0.2982) < 1e-3 and abs(big_r - 3.355) < 0.03
+r, big_r = r_and_R([30, 20, 25, 12, 10, 6, 4], 3, 0.6)
+assert r < 0 and big_r < 1
+```
+model:
+```python
+import phstats
+
+def r_and_R(counts, a, b):
+    """Poisson-regression growth rate and the implied reproduction number."""
+    x = [[1, t] for t in range(len(counts))]
+    fit = phstats.glm_fit(x, counts, family='poisson')
+    r = fit['coef'][1]
+    return r, (1 + r / b) ** a
+```
+hint: The second coefficient is $r$; then apply the gamma formula.
+solution: The growth rate comes from the regression and the interval distribution converts it into $R$. With $a = 1$ the gamma is exponential with mean $1/b = 5$ days and $R = 1 + 5r$, which the second test checks. A falling series has $r < 0$ and so $R < 1$.
+
+@practice self
+prompt: Open the [SIR preset of the outbreak simulator](#sim-sir) and copy the code that reproduces a run. Use it to generate 14 days of daily incidence, add noise of your own (for example, Poisson counts by simulation), and fit $\beta$ by grid search with $\gamma$ fixed at its true value. In five or six sentences, report whether the fit recovers the true $\beta$, what happens to the answer if you also leave $\gamma$ free, and what this tells you about fitting early outbreak data.
+solution: With $\gamma$ fixed and a few weeks of noisy incidence, the grid search should return a value of $\beta$ close to the true value (within a few percent), because the model is correctly specified and the growth rate and later curvature constrain it. If $\gamma$ is also free and only the early growth phase is used, many pairs $(\beta, \gamma)$ with the same difference $\beta - \gamma$ fit equally well, so the estimates of $\beta$ and $\gamma$ separately drift and are strongly correlated while $r = \beta - \gamma$ stays stable; including the peak and decline helps. This shows that a fitting procedure should be checked on simulated data first, and that $\gamma$ should be fixed from independent information or the intervals should show the correlation.
+rubric: Reports the recovery of $\beta$ with $\gamma$ fixed, and compares it with the true value.
+rubric: Explains that early data fix $\beta - \gamma$ and not each separately.
+rubric: Concludes with the value of simulate-and-recover checks and outside information.
+hint: Compare the fitted value with the true one, then repeat with $\gamma$ allowed to change.
+
+@quiz code
+prompt: Write `poisson_loglik(counts, expected)` that returns the Poisson log-likelihood $\sum_t [y_t \ln \mu_t - \mu_t - \ln(y_t!)]$ of observed counts given expected counts. Use `math.lgamma(y + 1)` for $\ln(y!)$, and raise `ValueError` if the lists have different lengths or any expected value is not positive.
+starter:
+```python
+import math
+
+def poisson_loglik(counts, expected):
+    pass
+```
+tests:
+```python
+assert abs(poisson_loglik([2, 0], [1.5, 0.5]) - (-1.8822)) < 1e-3
+assert abs(poisson_loglik([3], [3]) - (-1.4960)) < 1e-3
+y = [4, 9, 15]
+assert poisson_loglik(y, y) > poisson_loglik(y, [5, 8, 14])
+assert raises(ValueError, poisson_loglik, [1, 2], [1.0])
+assert raises(ValueError, poisson_loglik, [1], [0.0])
+```
+model:
+```python
+import math
+
+def poisson_loglik(counts, expected):
+    """Log-likelihood of counts under independent Poisson means."""
+    if len(counts) != len(expected) or any(m <= 0 for m in expected):
+        raise ValueError("lengths must match and expected values must be positive")
+    return math.fsum(y * math.log(m) - m - math.lgamma(y + 1)
+                     for y, m in zip(counts, expected))
+```
+hint: Compute one term per day and add them up; `math.lgamma(y + 1)` equals $\ln(y!)$.
+solution: The likelihood of a single count is $\mu^y e^{-\mu}/y!$, and the log of a product over days is the sum of the logs. The test with `expected` equal to `counts` shows that the log-likelihood is highest at the saturated model, which is why model comparison must penalize parameters. The validation errors reject mismatched lengths and nonpositive means, for which the logarithm is undefined.
+
+@quiz num
+prompt: Two models are fitted to the same data. Model A has $k = 2$ parameters and maximum log-likelihood $\ln L = -120.4$. Model B has $k = 3$ parameters and $\ln L = -118.9$. Using $\text{AIC} = 2k - 2\ln L$, what is the AIC of model B minus the AIC of model A? Give the answer to one decimal place (a negative value favors B).
+answer: -1.0
+unit: AIC units
+tol: 0.05
+check: (2 * 3 + 2 * 118.9) - (2 * 2 + 2 * 120.4)
+hint: Compute each AIC separately and subtract.
+solution: $\text{AIC}_A = 4 + 240.8 = 244.8$ and $\text{AIC}_B = 6 + 237.8 = 243.8$, so the difference is $-1.0$. B has the lower AIC, but the third parameter improves the log-likelihood by only 1.5, a small gain, so the preference is weak.
+
+@quiz mc
+prompt: An SIR model with 12 free parameters fits the first six weeks of an outbreak almost perfectly, but its forecast for week 7 misses the observed counts badly, while a three-parameter model fits the first six weeks less closely and forecasts week 7 well. What is the best interpretation?
+choice*: The larger model has probably overfitted noise in the first six weeks, and out-of-sample prediction is the better guide to which model to trust.
+choice: The larger model is right, and the data in week 7 must be in error.
+choice: Close agreement with the data used in the fit proves the model's mechanisms are correct.
+choice: The smaller model is wrong, because a model with fewer parameters cannot forecast.
+hint: Compare performance on data that the fit never saw.
+solution: Many free parameters can follow random fluctuation in the fitted data, which produces a close in-sample fit and poor prediction. The held-out week reveals this; in-sample fit alone does not show that the mechanisms are correct. The simpler model has no disadvantage in forecasting for having fewer parameters.

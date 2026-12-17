@@ -106,7 +106,7 @@ tests:
 ```python
 rr, lo, hi = risk_ratio_ci(30, 10, 6, 44)
 assert abs(rr - 6.25) < 1e-9
-assert abs(lo - 2.8977) < 0.001 and abs(hi - 13.4804) < 0.001
+assert abs(lo - 2.8891) < 0.001 and abs(hi - 13.5207) < 0.001
 rr, lo, hi = risk_ratio_ci(10, 90, 10, 90)
 assert abs(rr - 1) < 1e-9 and lo < 1 < hi
 ```

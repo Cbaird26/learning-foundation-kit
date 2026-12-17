@@ -1,0 +1,315 @@
+@lesson
+title: Correlated data: generalized estimating equations
+summary: Explain why clustered outcomes need more than a standard GLM, define a GEE with a working correlation structure, and compute an independence-working GEE with a cluster-robust variance in Python.
+objective: Describe how clustering inflates the variance of an estimate and compute the design effect for an exchangeable correlation.
+objective: State what a generalized estimating equation estimates (a population-averaged, marginal effect) and what the working correlation structure does.
+objective: Compute the cluster-robust sandwich variance for logistic and Poisson models.
+objective: Choose among independence, exchangeable, autoregressive and unstructured working correlations and name the limits of GEE with few clusters.
+reading: Rodríguez's lecture notes on generalized linear models do not cover estimating equations in depth; look up generalized estimating equations (Liang and Zeger) in a text on longitudinal or clustered data analysis, and read the part on working correlation and robust standard errors.
+@article
+A cluster-randomized study assigns 8 invented clinics to a new reminder system or usual care, and records, for three patients in each clinic, whether the patient completed a screening test. Patients in the same clinic share staff, a neighborhood and a culture of care, so their outcomes are more alike than those of patients in different clinics. The regression models of weeks 3 to 8 assume independent observations. Treating 24 correlated patients as 24 independent ones gives intervals that are too narrow, as if the study were larger than it is. **Generalized estimating equations** (GEE), introduced by Liang and Zeger in 1986, give valid inference for the regression coefficients of a GLM when observations are grouped into clusters or repeated measurements.
+
+### Clustering and the design effect
+
+Suppose a cluster has $m$ observations with common variance $\sigma^2$ and a common correlation $\rho$ between any two of them, the **intraclass correlation**. The variance of the cluster mean is
+
+$$\text{Var}(\bar y) = \frac{\sigma^2}{m}\left[1 + (m - 1)\rho\right].$$
+
+The factor $1 + (m-1)\rho$ is the **design effect** for a cluster-level mean: the variance relative to $m$ independent observations. With $m = 12$ and $\rho = 0.08$ the design effect is 1.88, so 600 patients in clusters carry the information of $600/1.88 \approx 319$ independent patients, the **effective sample size**. Even a small $\rho$ matters when clusters are large. For a covariate that varies **within** clusters (the patient's own risk factor) the variance can be smaller than the independence calculation says, since comparisons are made inside clusters; the design effect is largest for covariates that are constant within clusters, such as the clinic's treatment assignment.
+
+### The GEE
+
+A GEE specifies:
+
+1. A **mean model**, as in any GLM: $g(\mu_{ij}) = x_{ij}\beta$ for observation $j$ in cluster $i$, with the usual link.
+2. A **variance function** $V(\mu_{ij})$ from the GLM family.
+3. A **working correlation** structure $R(\alpha)$ for the observations within a cluster.
+
+The coefficients solve the estimating equations
+
+$$\sum_{i} D_i^\top V_i^{-1}(y_i - \mu_i) = 0, \qquad V_i = A_i^{1/2} R(\alpha) A_i^{1/2},$$
+
+where $D_i$ holds the derivatives of the means with respect to the coefficients and $A_i$ is the diagonal matrix of variances. With $R = I$ the equations are the ordinary GLM score equations, so an **independence-working GEE gives the same coefficients as the GLM**, and only the variance changes. The working correlation is a device for efficiency, not a claim about the truth.
+
+| Working correlation | Meaning | Typical use |
+|---|---|---|
+| Independence | No correlation assumed | Safe default; coefficients equal the GLM's |
+| Exchangeable | Same correlation $\rho$ between any two in a cluster | Clusters with no ordering: clinics, households, schools |
+| Autoregressive, AR(1) | Correlation $\rho^{|j - k|}$ decays with the time lag | Repeated measures at equally spaced times |
+| Unstructured | Each pair has its own correlation | Few, fixed measurement times and many clusters |
+
+### The robust variance
+
+The key property of GEE is that the sandwich variance gives valid standard errors **even if the working correlation is wrong**, as long as the mean model is right and clusters are independent of each other:
+
+$$\widehat{\text{Var}}(\hat\beta) = B^{-1}\left(\sum_i U_i U_i^\top\right)B^{-1}, \qquad U_i = X_i^\top (y_i - \hat\mu_i), \quad B = X^\top W X.$$
+
+Here, for independence working, $B$ is the usual information matrix, and the meat adds up the products of each cluster's total score vector with itself. The sum over observations in a cluster before squaring is what captures the correlation. The independence version is the same sandwich as week 6, with the squared residual of a person replaced by the squared sum of residuals in a cluster. If every cluster has size 1 the two coincide.
+
+### Interpretation: population-averaged
+
+GEE coefficients describe **marginal** (population-averaged) effects: the odds ratio compares the average risk in the population when exposure is present with the average risk when it is absent. A mixed (random-effects) model describes **cluster-specific** effects, conditional on the cluster's random intercept. For nonlinear links these differ: marginal odds ratios are closer to 1 than cluster-specific ones. Choose GEE when the question is about the population as a whole, as in policy and trial questions, and a mixed model when the cluster-specific effect or the variance between clusters is the question.
+
+### Limits
+
+- **Few clusters.** The sandwich estimator is consistent as the number of clusters grows. With fewer than about 30 to 40 clusters, standard errors are biased downward and intervals have too little coverage; bias-corrected sandwich estimators, a $t$ reference distribution or a cluster bootstrap are recommended. With 8 clusters, as in the opening, even those cannot rescue a precise estimate.
+- **Missing data.** Ordinary GEE needs data missing completely at random; weighted GEE relaxes this.
+- **Model checking.** The working correlation can be compared with criteria derived from the quasi-likelihood, but the choice rarely changes the point estimates much.
+- **Cluster-level treatment.** In a cluster-randomized trial the effective sample size is closer to the number of clusters than the number of patients.
+
+### In Python
+
+`phstats.glm_fit` gives the independence-working coefficients. The cluster sandwich needs a few lines of matrix algebra, which you write in the exercises. R's `geepack` and Python's statistical packages offer exchangeable and other working correlations through an iterative moment estimate of $\rho$ from the Pearson residuals.
+
+@example
+title: A cluster-robust variance by hand
+problem: Four invented clinics each enroll three patients. The numbers of patients who completed screening are 1, 2, 0 and 3. Fit an intercept-only logistic model and compare the naive and cluster-robust standard errors of the intercept.
+step: There are 12 patients and 6 completers, so $\hat p = 0.5$ and $\hat\beta_0 = \text{logit}(0.5) = 0$. Each weight is $\hat p(1 - \hat p) = 0.25$, so $B = 12 \times 0.25 = 3$.
+step: The naive variance is $1/B = 1/3$, so the naive standard error is $0.577$.
+step: The sum of residuals in each clinic is the number of completers minus $3 \times 0.5$: $-0.5$, $0.5$, $-1.5$ and $1.5$. Their squares add up to $0.25 + 0.25 + 2.25 + 2.25 = 5$.
+step: The robust variance is $B^{-1}(5)B^{-1} = 5/9$, and the robust standard error is $0.745$. The ratio of variances is $(5/9)/(1/3) = 1.67$, the design effect for these data.
+answer: Naive $\text{SE} = 0.577$; cluster-robust $\text{SE} = 0.745$. Clustering makes the intercept 29% less precise than independence would suggest.
+
+@example
+title: Effective sample size
+problem: An invented trial randomizes 40 schools, with 25 students each, and the outcome has an intraclass correlation of $\rho = 0.04$. Find the design effect and the effective sample size for a school-level comparison.
+step: The design effect is $1 + (m - 1)\rho = 1 + 24 \times 0.04 = 1.96$.
+step: There are $40 \times 25 = 1{,}000$ students, so the effective sample size is $1{,}000/1.96 = 510$.
+step: A 960-student trial with 40 clusters of 24 and the same $\rho$ would carry almost the same information, so adding students inside clusters gives diminishing returns.
+answer: Design effect 1.96, effective sample size 510 students: about half of the nominal 1,000.
+
+@mistakes
+- Fitting a logistic or Poisson model to clustered data and reporting the model-based standard errors, which are too small for covariates that are constant within clusters.
+- Believing that the choice of working correlation changes what the coefficients mean. With a correct mean model, any working correlation gives consistent estimates and valid robust standard errors; the choice affects efficiency.
+- Reading GEE odds ratios as cluster-specific effects, or comparing them directly with mixed-model odds ratios.
+- Using the robust variance with a handful of clusters and reporting a narrow interval.
+- Summing the squared residuals of individuals rather than squaring each cluster's summed score, which ignores the correlation.
+
+@practice num
+prompt: An invented trial has clusters of 12 patients each, with an intraclass correlation of $\rho = 0.08$, and 600 patients in all. Find the effective sample size, $n/[1 + (m - 1)\rho]$, to the nearest whole patient.
+answer: 319
+unit: patients
+tol: 0.5
+check: 600 / (1 + 11 * 0.08)
+hint: First compute the design effect $1 + (m - 1)\rho$.
+solution: The design effect is $1 + 11 \times 0.08 = 1.88$, so the effective sample size is $600/1.88 = 319$ patients: the 600 correlated patients provide about as much information as 319 independent ones.
+
+@practice code
+prompt: Write `cluster_robust_se(X, y, mu, clusters, family='binomial')` that returns the list of cluster-robust standard errors for a fitted logistic (`'binomial'`) or Poisson (`'poisson'`) model with independence working. Use bread $B^{-1}$ with $B = \sum_i w_i x_i x_i^\top$ and $w_i = \mu_i(1 - \mu_i)$ (binomial) or $\mu_i$ (Poisson), and meat $\sum_c U_c U_c^\top$ where $U_c = \sum_{i \in c} (y_i - \mu_i)x_i$ is the summed score of cluster $c$. `clusters` has one label per row. Use `psystats.inv` and `psystats.matmul`.
+starter:
+```python
+import math
+import psystats
+
+def cluster_robust_se(X, y, mu, clusters, family='binomial'):
+    pass
+```
+tests:
+```python
+X = [[1]] * 12
+y = [1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1]
+cl = [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3]
+se = cluster_robust_se(X, y, [0.5] * 12, cl)
+assert abs(se[0] - math.sqrt(5 / 9)) < 1e-9
+se = cluster_robust_se(X, y, [0.5] * 12, cl, family='poisson')
+assert abs(se[0] - math.sqrt(5 / 36)) < 1e-9
+# singleton clusters: the ordinary robust variance (meat 3, bread 1/3)
+se = cluster_robust_se(X, y, [0.5] * 12, list(range(12)))
+assert abs(se[0] - math.sqrt(1 / 3)) < 1e-9
+```
+model:
+```python
+import math
+import psystats
+
+def cluster_robust_se(X, y, mu, clusters, family='binomial'):
+    """Cluster-robust standard errors for a GLM with independence working."""
+    p = len(X[0])
+    if family == 'binomial':
+        w = [m * (1 - m) for m in mu]
+    else:
+        w = list(mu)
+    bread = psystats.inv([[sum(wi * row[j] * row[k] for wi, row in zip(w, X))
+                           for k in range(p)] for j in range(p)])
+    scores = {}
+    for row, yi, mi, c in zip(X, y, mu, clusters):
+        u = scores.setdefault(c, [0.0] * p)
+        for j in range(p):
+            u[j] += (yi - mi) * row[j]
+    meat = [[sum(u[j] * u[k] for u in scores.values()) for k in range(p)] for j in range(p)]
+    cov = psystats.matmul(psystats.matmul(bread, meat), bread)
+    return [math.sqrt(cov[j][j]) for j in range(p)]
+```
+hint: Add up the residual times the covariate vector within each cluster before forming the outer product.
+hint: Use a dictionary keyed by the cluster label to accumulate the cluster scores.
+solution: The meat is the sum over clusters of the outer product of the cluster's summed score, which is where within-cluster correlation enters. In the first test the four cluster residual sums give a meat of 5 and a bread of $1/3$, so $\text{Var} = 5/9$, as in the worked example. When every observation is its own cluster, the formula collapses to the ordinary sandwich of week 6.
+
+@practice code
+prompt: Write `gee_independence(X, y, clusters, family='binomial')` that fits the model with `phstats.glm_fit` and returns the tuple `(coef, naive_se, robust_se)`. The function `cluster_robust_se(X, y, mu, clusters, family)` is supplied for you; call it with the fitted means from `fit['fitted']`.
+starter:
+```python
+import math
+import phstats
+import psystats
+
+def cluster_robust_se(X, y, mu, clusters, family='binomial'):
+    """Supplied: cluster-robust standard errors with independence working."""
+    p = len(X[0])
+    w = [m * (1 - m) for m in mu] if family == 'binomial' else list(mu)
+    bread = psystats.inv([[sum(wi * row[j] * row[k] for wi, row in zip(w, X))
+                           for k in range(p)] for j in range(p)])
+    scores = {}
+    for row, yi, mi, c in zip(X, y, mu, clusters):
+        u = scores.setdefault(c, [0.0] * p)
+        for j in range(p):
+            u[j] += (yi - mi) * row[j]
+    meat = [[sum(u[j] * u[k] for u in scores.values()) for k in range(p)] for j in range(p)]
+    cov = psystats.matmul(psystats.matmul(bread, meat), bread)
+    return [math.sqrt(cov[j][j]) for j in range(p)]
+
+def gee_independence(X, y, clusters, family='binomial'):
+    pass
+```
+tests:
+```python
+cl = [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7]
+E = [0, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0, 0]
+y = [0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0]
+X = [[1, e] for e in E]
+coef, naive, robust = gee_independence(X, y, cl)
+assert abs(coef[0] - (-0.98083)) < 1e-3 and abs(coef[1] - 0.51083) < 1e-3
+assert abs(naive[1] - 0.88506) < 1e-3 and abs(robust[1] - 0.73570) < 1e-3
+assert abs(robust[0] - 0.62082) < 1e-3
+coef, naive, robust = gee_independence(X, y, cl, family='poisson')
+assert abs(coef[1] - 0.34377) < 1e-3 and abs(robust[1] - 0.48481) < 1e-3
+assert abs(naive[1] - 0.73030) < 1e-3
+```
+model:
+```python
+import math
+import phstats
+import psystats
+
+def cluster_robust_se(X, y, mu, clusters, family='binomial'):
+    """Supplied: cluster-robust standard errors with independence working."""
+    p = len(X[0])
+    w = [m * (1 - m) for m in mu] if family == 'binomial' else list(mu)
+    bread = psystats.inv([[sum(wi * row[j] * row[k] for wi, row in zip(w, X))
+                           for k in range(p)] for j in range(p)])
+    scores = {}
+    for row, yi, mi, c in zip(X, y, mu, clusters):
+        u = scores.setdefault(c, [0.0] * p)
+        for j in range(p):
+            u[j] += (yi - mi) * row[j]
+    meat = [[sum(u[j] * u[k] for u in scores.values()) for k in range(p)] for j in range(p)]
+    cov = psystats.matmul(psystats.matmul(bread, meat), bread)
+    return [math.sqrt(cov[j][j]) for j in range(p)]
+
+def gee_independence(X, y, clusters, family='binomial'):
+    """GEE with independence working correlation: GLM coefficients, cluster-robust errors."""
+    fit = phstats.glm_fit(X, y, family=family)
+    robust = cluster_robust_se(X, y, fit['fitted'], clusters, family)
+    return fit['coef'], fit['se'], robust
+```
+hint: Fit the GLM first, then pass its fitted means to the supplied function.
+hint: `glm_fit` returns the model-based (naive) standard errors under the key `se`.
+solution: An independence-working GEE has the same coefficients as the ordinary GLM; only the standard errors change. In these 24 patients in 8 clinics, the exposure varies within each clinic, so the robust standard error (0.736) is smaller than the naive one (0.885): clustering does not always widen intervals, because the comparison is made within clusters. With only 8 clusters, however, neither number is reliable.
+
+@practice code
+prompt: Write `exchangeable_corr(m, rho)` that returns the $m \times m$ exchangeable correlation matrix (1 on the diagonal, `rho` everywhere else) as a list of lists, and `variance_of_mean(sigma2, m, rho)` that returns the variance of the mean of $m$ observations with common variance `sigma2` and that correlation matrix, computed by summing every entry of $\sigma^2 R$ and dividing by $m^2$.
+starter:
+```python
+def exchangeable_corr(m, rho):
+    pass
+
+def variance_of_mean(sigma2, m, rho):
+    pass
+```
+tests:
+```python
+R = exchangeable_corr(3, 0.3)
+assert R == [[1, 0.3, 0.3], [0.3, 1, 0.3], [0.3, 0.3, 1]]
+assert exchangeable_corr(1, 0.5) == [[1]]
+v = variance_of_mean(4.0, 12, 0.08)
+assert abs(v - 4.0 / 12 * (1 + 11 * 0.08)) < 1e-9
+assert abs(variance_of_mean(2.0, 5, 0.0) - 2.0 / 5) < 1e-12
+# perfect correlation: the mean has the variance of one observation
+assert abs(variance_of_mean(2.0, 5, 1.0) - 2.0) < 1e-12
+```
+model:
+```python
+def exchangeable_corr(m, rho):
+    """Exchangeable correlation matrix."""
+    return [[1 if i == j else rho for j in range(m)] for i in range(m)]
+
+def variance_of_mean(sigma2, m, rho):
+    """Variance of the mean of m equally correlated observations."""
+    R = exchangeable_corr(m, rho)
+    total = sum(sum(row) for row in R)
+    return sigma2 * total / m ** 2
+```
+hint: The sum of all entries of the matrix is $m + m(m - 1)\rho$.
+solution: Summing the matrix gives $m + m(m-1)\rho$, so the variance of the mean is $\sigma^2[1 + (m-1)\rho]/m$, the formula in the article. With $\rho = 0$ it falls to $\sigma^2/m$, and with $\rho = 1$ the observations are copies of one another, so averaging them removes no variance.
+
+@practice table
+prompt: Four invented clinics each enroll 4 patients, and the numbers who completed a screening test are 0, 1, 3 and 4. Fit an intercept-only logistic model. Complete the residual sum for each clinic (completers minus $4\hat p$), its square, and then the naive and cluster-robust standard errors of the intercept (three decimal places). The naive variance is $1/B$ with $B = n\hat p(1 - \hat p)$, and the robust variance is $B^{-1}(\sum U_c^2)B^{-1}$.
+header: Clinic | Completers | Residual sum | Squared | Quantity | Value
+cells: 1 | 0 | {{-2}} | {{4}} | Total of squares | {{10}}
+cells: 2 | 1 | {{-1}} | {{1}} | Naive SE | {{0.500}}
+cells: 3 | 3 | {{1}} | {{1}} | Robust SE | {{0.791}}
+cells: 4 | 4 | {{2}} | {{4}} | - | -
+tol: 0.005
+check: [0 - 4 * 0.5, 4, 10, 1 - 2, 1, math.sqrt(1 / (16 * 0.25)), 3 - 2, 1, math.sqrt(10 / (16 * 0.25) ** 2), 4 - 2, 4]
+hint: The overall proportion is 8 of 16, so $\hat p = 0.5$ and each clinic expects $4 \times 0.5 = 2$ completers.
+hint: $B = 16 \times 0.25 = 4$.
+solution: With $\hat p = 0.5$, the residual sums are $0 - 2 = -2$, $-1$, $1$ and $2$, and their squares add up to 10. The naive standard error is $\sqrt{1/4} = 0.500$ and the robust one is $\sqrt{10/16} = 0.791$, a ratio of 1.58: the within-clinic clustering of completion makes the naive interval much too narrow.
+
+@practice mc
+prompt: A cluster-randomized trial assigns 12 invented villages to an intervention or control and analyzes patients' binary outcomes with a GEE (exchangeable working correlation, robust variance). The analyst reports the odds ratio as "the odds ratio for a patient in a particular village". Which comment is best?
+choice*: A GEE odds ratio is a marginal, population-averaged effect, so it describes the whole population, not a particular village; with only 12 clusters the robust variance also needs a small-sample correction.
+choice: The statement is correct, because GEE conditions on the village's random effect.
+choice: The statement is correct only if the working correlation is unstructured.
+choice: The GEE odds ratio is invalid, because the working correlation is probably wrong.
+hint: Which type of effect does a marginal model estimate?
+solution: GEE models the marginal mean, averaged over clusters, so its coefficients are population-averaged; cluster-specific odds ratios belong to random-effects models. A wrong working correlation costs efficiency but not validity of the estimates or the robust variance, and with 12 clusters the sandwich variance is biased low, so a small-sample correction or a cluster-level analysis is advisable.
+
+@practice matrix
+prompt: Choose the working correlation structure that best suits each design.
+column: Independence
+column: Exchangeable
+column: Autoregressive, AR(1)
+column: Unstructured
+row: Patients nested in clinics, with no natural order within a clinic and a common level of similarity. => Exchangeable
+row: Blood pressure measured monthly for 12 months in each participant, with correlation falling as months get farther apart. => Autoregressive, AR(1)
+row: Few distinct measurement times (three visits for everyone), many participants, and no wish to assume a pattern. => Unstructured
+row: A first analysis in which coefficients should equal an ordinary generalized linear model's, with the robust variance protecting inference. => Independence
+row: Children in households, where any two children in a household are about equally alike. => Exchangeable
+hint: Think about whether the observations in a cluster are ordered in time and whether the number of cluster members is fixed.
+solution: Exchangeable fits unordered clusters with a common similarity (clinics, households). AR(1) fits equally spaced repeated measures with decaying correlation. An unstructured matrix suits a few fixed visits with many clusters, because it needs a parameter for each pair. Independence working reproduces the GLM coefficients and relies on the robust variance for inference.
+
+@quiz mc
+prompt: In an independence-working GEE for clustered binary outcomes, how do the coefficients and the standard errors compare with those of an ordinary logistic regression that ignores the clusters?
+choice*: The coefficients are identical, and the cluster-robust standard errors can differ, being larger for covariates that are constant within clusters.
+choice: Both the coefficients and the standard errors are identical.
+choice: The coefficients differ, because GEE reweights the clusters, but the standard errors are identical.
+choice: The coefficients are identical, and the standard errors are always smaller.
+hint: Independence working means the estimating equations are the ordinary score equations.
+solution: With an independence working correlation the estimating equations equal the logistic score equations, so the point estimates agree. Only the variance estimator changes. It is typically larger for cluster-level covariates, though for a covariate that varies within clusters it can be smaller, so it is not "always smaller".
+
+@quiz num
+prompt: An invented trial has 25 students in each school, an intraclass correlation of $\rho = 0.04$ and 1,000 students. What is the design effect, $1 + (m - 1)\rho$? Round to two decimal places.
+answer: 1.96
+unit: design effect
+tol: 0.005
+check: 1 + 24 * 0.04
+hint: The cluster size $m$ is 25.
+solution: The design effect is $1 + 24 \times 0.04 = 1.96$, so the 1,000 students carry the information of about $1{,}000/1.96 = 510$ independent students.
+
+@quiz mc
+prompt: A cluster-randomized trial has 6 villages per arm. Which statement about analyzing it with GEE and the standard sandwich variance is best?
+choice*: The sandwich variance is unreliable with so few clusters; a small-sample correction, a $t$ reference distribution or a cluster-level analysis should be used.
+choice: The sandwich variance is exact for any number of clusters, because it makes no assumptions.
+choice: The number of patients per village matters, and the number of villages does not.
+choice: The working correlation structure should be chosen to give the narrowest interval.
+hint: The sandwich estimator is justified as the number of clusters grows.
+solution: The robust variance relies on a large number of independent clusters, and with a dozen it is biased downward and intervals are too narrow. The number of clusters, not of patients, drives the precision of a cluster-level treatment effect, and picking a working correlation for the narrowest interval would be a form of data dredging.

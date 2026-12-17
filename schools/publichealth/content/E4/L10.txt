@@ -1,0 +1,289 @@
+@lesson
+title: Goodness of fit, diagnostics, discrimination and calibration
+summary: Assess a fitted binary-outcome model with residuals and influence measures, then separate how well it ranks people (the c-statistic) from how well its predicted risks match observed risks (calibration).
+objective: Use grouped deviance, Pearson residuals, leverage and the Hosmer-Lemeshow comparison appropriately, and explain why ungrouped deviance is not a test of fit.
+objective: Compute the c-statistic by counting concordant pairs, and interpret it as a measure of discrimination.
+objective: Build a calibration table of observed versus expected events by risk group and summarize calibration in the large and the calibration slope.
+objective: Explain optimism and overfitting, and why a model needs validation beyond its apparent performance.
+reading: Rodríguez's lecture notes on generalized linear models: the sections on residuals and goodness of fit for logit models (look up the topics of deviance, Pearson residuals and the Hosmer-Lemeshow idea; for the c-statistic and calibration, a text on clinical prediction models).
+@article
+An invented hospital builds a model for 30-day readmission from age, diagnosis and prior admissions. The model fits without any error message, and every coefficient has a small $p$-value. Two questions remain that no coefficient answers. Does the model **rank** patients correctly: do those who return tend to have higher predicted risks than those who do not? And is it **calibrated**: when it says 30%, do about 30 in 100 return? A model can do well on one and badly on the other, and the answers depend on the purpose. This lesson gives the tools for both, and for catching individual observations that drive the fit.
+
+### Residuals and influence
+
+For each observation the **Pearson residual** is $r_i = (y_i - \hat\mu_i)/\sqrt{V(\hat\mu_i)}$, which for a binary outcome is $(y_i - \hat p_i)/\sqrt{\hat p_i(1 - \hat p_i)}$. The **deviance residual** takes the signed square root of each observation's contribution to the deviance. Large residuals (say beyond 2 or 3) flag poorly fitted observations, though for individual binary data residuals take only two values at each fitted probability and plots are hard to read. Group the data, or smooth, before plotting.
+
+**Leverage** $h_i$ is the diagonal of the hat matrix $W^{1/2}X(X^\top W X)^{-1}X^\top W^{1/2}$. It measures how far an observation's covariates are from the others, adjusted for the weights, and the leverages add up to the number of parameters. An observation with high leverage and a large residual is **influential**: dropping it moves the coefficients. Cook's distance and the change in a coefficient when one person is removed (the "dfbeta") quantify that. Influential points call for checking the data, not automatic deletion.
+
+### Goodness of fit
+
+When the data are **grouped** into covariate patterns with many observations each, the deviance and the Pearson statistic follow approximate chi-square distributions with (number of patterns minus parameters) degrees of freedom and test the fit against the saturated model. With **individual** binary data and continuous predictors, almost every pattern has one person, and these statistics do not follow a chi-square distribution: the deviance of an ungrouped logistic model is $-2\ell$ and carries no information about fit.
+
+The **Hosmer-Lemeshow** statistic is a compromise: sort people by predicted risk, divide them into $g$ groups (often 10, with at least about 5 expected events per group), and compare the observed and expected number of events with
+
+$$X^2_{HL} = \sum_{k=1}^{g}\frac{(O_k - n_k\bar p_k)^2}{n_k\bar p_k(1 - \bar p_k)},$$
+
+referred to a chi-square distribution with $g - 2$ degrees of freedom. It is a rough overall check with low power in small samples and depends on how the groups are formed, so look at the observed-versus-expected table itself, not only the $p$-value.
+
+### Discrimination: the c-statistic
+
+**Discrimination** is the ability to separate people who have the outcome from those who do not. The **c-statistic** (the area under the receiver operating characteristic curve) is the probability that a randomly chosen person with the outcome has a higher predicted risk than a randomly chosen person without it, counting ties as one half. Compute it by counting concordant pairs:
+
+$$c = \frac{\#\text{concordant pairs} + \tfrac12\#\text{tied pairs}}{\#\text{events} \times \#\text{non-events}}.$$
+
+A value of 0.5 is no better than a coin; 1.0 is perfect ranking. What counts as "good" depends on the use: a value around 0.7 is common for models of complex outcomes, and a value of 0.9 is rare outside well-defined tasks. The c-statistic depends only on the ordering of the predictions, so it is unchanged by any monotone transformation of the risks, and it is **not a measure of fit or of calibration**. It also depends on the case mix: a model looks better in a population with a wider spread of risk.
+
+### Calibration
+
+**Calibration** is the agreement between predicted and observed risks. Its summaries are:
+
+- **Calibration in the large:** the mean predicted risk against the observed proportion, or the ratio of observed to expected events (O/E).
+- **A calibration table or plot:** divide by predicted risk (deciles or quintiles), and for each group compare the mean predicted risk with the observed proportion. A line along the diagonal indicates good calibration.
+- **The calibration slope:** the coefficient obtained by regressing the outcome on the model's linear predictor in new data. A slope below 1 means the predictions are too extreme (high risks too high, low risks too low), the typical signature of overfitting.
+
+Poor calibration is more common than poor discrimination when a model is moved to a new population, since the baseline risk differs. Recalibration (updating the intercept, and perhaps the slope) is often enough.
+
+### Overfitting and validation
+
+Fitting and judging a model on the same data is optimistic: the **apparent** c-statistic and calibration are better than they will be in new patients, especially when there are many candidate predictors relative to the number of events (a common planning guide is at least 10 events per candidate predictor, and often more). **Internal validation** by bootstrap resampling or cross-validation estimates the optimism; splitting the sample once wastes data. **External validation** in a different time or place is the real test. Report discrimination and calibration together, and describe how the model was built (the TRIPOD statement is a guideline for reporting prediction models).
+
+A model for explaining an association (an adjusted odds ratio) needs correct specification, not high discrimination: a strong risk factor can have a large odds ratio and still add little to the c-statistic. Do not mix the two goals.
+
+### Python workflow
+
+With `phstats.glm_fit` you get `fitted` probabilities, then compute the c-statistic by pair counting (quadratic in the sample size, fine for hundreds of observations), a calibration table by sorting on the fitted risk, and the Hosmer-Lemeshow statistic from the table.
+
+@example
+title: The c-statistic by counting pairs
+problem: A model gives these invented predicted risks to eight patients, in order of the list, with outcomes: predicted $(0.10, 0.20, 0.35, 0.55, 0.55, 0.60, 0.70, 0.90)$ and outcome $(0, 0, 1, 0, 1, 1, 0, 1)$. Compute the c-statistic.
+step: The events have predicted risks $0.35, 0.55, 0.60, 0.90$ and the non-events $0.10, 0.20, 0.55, 0.70$, so there are $4 \times 4 = 16$ event/non-event pairs.
+step: Event $0.35$ beats $0.10$ and $0.20$ (2 concordant) and loses to $0.55$ and $0.70$. Event $0.55$ beats $0.10$ and $0.20$ (2), ties with the non-event $0.55$ (0.5) and loses to $0.70$. Event $0.60$ beats $0.10$, $0.20$ and $0.55$ (3) and loses to $0.70$. Event $0.90$ beats all four (4).
+step: The concordant count with ties as one half is $2 + 2.5 + 3 + 4 = 11.5$, so $c = 11.5/16 = 0.719$.
+answer: $c = 0.719$: in 72% of event/non-event pairs, the person with the event had the higher predicted risk (ties counted as one half).
+
+@example
+title: A calibration check by risk group
+problem: An invented risk model is checked in three groups of 50 patients, ordered by predicted risk. Mean predicted risks are 0.08, 0.20 and 0.45, and the numbers of observed events are 3, 14 and 20. Compare observed with expected events and compute the Hosmer-Lemeshow statistic. The critical value of chi-square with 1 degree of freedom at $\alpha = 0.05$ is 3.84.
+step: Expected events $n_k\bar p_k$: $50 \times 0.08 = 4$, $50 \times 0.20 = 10$, $50 \times 0.45 = 22.5$. Observed: 3, 14, 20.
+step: The contributions $(O - E)^2/[n\bar p(1 - \bar p)]$ are $(3 - 4)^2/3.68 = 0.272$, $(14 - 10)^2/8 = 2.000$ and $(20 - 22.5)^2/12.375 = 0.505$, for $X^2_{HL} = 2.78$.
+step: With $g - 2 = 1$ degree of freedom, $2.78 < 3.84$, so there is no clear evidence of miscalibration, although the middle group has 4 more events than expected and a sample of 150 has little power.
+answer: $X^2_{HL} = 2.78$ on 1 degree of freedom: no clear lack of calibration, but the middle risk group is under-predicted.
+
+@mistakes
+- Treating the deviance of an ungrouped logistic model as a chi-square goodness-of-fit statistic, or concluding "the model fits" from a high c-statistic.
+- Calling a model "good" because its apparent c-statistic is high, without internal validation, in a sample with few events per predictor.
+- Reporting only discrimination: a model with a c-statistic of 0.85 can overstate every patient's risk by a factor of 2.
+- Reading a Hosmer-Lemeshow $p$-value above 0.05 as proof of good calibration, in a small sample with low power, without looking at the observed and expected counts.
+- Forgetting that the c-statistic counts ties as one half, so that a model with few distinct predicted values is penalized.
+
+@practice num
+prompt: A model is evaluated on an invented sample with 40 event/non-event pairs. In 28 pairs the person with the event had the higher predicted risk, in 4 pairs the two had equal predicted risks, and in 8 pairs the person without the event had the higher predicted risk. What is the c-statistic? Round to two decimal places.
+answer: 0.75
+unit: c-statistic
+tol: 0.005
+check: (28 + 0.5 * 4) / 40
+hint: Count tied pairs as one half of a concordant pair.
+solution: $c = (28 + 0.5 \times 4)/40 = 30/40 = 0.75$.
+
+@practice code
+prompt: Write `c_statistic(y, p)` that returns the c-statistic for outcomes `y` (1 for an event, 0 for a non-event) and predicted risks `p`, by comparing every event with every non-event: a pair counts 1 if the event's predicted risk is higher, 0.5 if equal and 0 if lower. Divide by the number of pairs.
+starter:
+```python
+def c_statistic(y, p):
+    pass
+```
+tests:
+```python
+assert abs(c_statistic([1, 0, 1, 0, 0, 1], [0.8, 0.3, 0.6, 0.6, 0.2, 0.4]) - 7.5 / 9) < 1e-9
+pred = [0.72, 0.52, 0.85, 0.33, 0.15, 0.55, 0.66, 0.42, 0.25, 0.08,
+        0.12, 0.47, 0.78, 0.05, 0.60, 0.38, 0.18, 0.30, 0.22, 0.92]
+out = [1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1]
+assert abs(c_statistic(out, pred) - 84 / 99) < 1e-9
+# reversing the predictions gives 1 - c
+assert abs(c_statistic(out, [1 - x for x in pred]) - (1 - 84 / 99)) < 1e-9
+# constant predictions give 0.5
+assert abs(c_statistic(out, [0.3] * 20) - 0.5) < 1e-12
+# only the ranking matters
+assert abs(c_statistic(out, [x ** 3 for x in pred]) - 84 / 99) < 1e-9
+```
+model:
+```python
+def c_statistic(y, p):
+    """Probability that an event has a higher predicted risk than a non-event (ties count 1/2)."""
+    events = [pi for yi, pi in zip(y, p) if yi == 1]
+    nonevents = [pi for yi, pi in zip(y, p) if yi == 0]
+    score = 0.0
+    for e in events:
+        for n in nonevents:
+            if e > n:
+                score += 1
+            elif e == n:
+                score += 0.5
+    return score / (len(events) * len(nonevents))
+```
+hint: Split the predicted risks into those of events and those of non-events, then loop over all pairs.
+hint: The denominator is the number of events times the number of non-events.
+solution: Pair counting reproduces the area under the receiver operating characteristic curve. The 20-person data have 9 events and 11 non-events, hence 99 pairs, of which 84 are concordant. Reversing the predictions turns concordant pairs into discordant ones, constant predictions tie every pair, and applying an increasing function such as cubing changes no ranks, so the c-statistic does not change.
+
+@practice code
+prompt: Write `calibration_table(y, p, groups)` that sorts people by predicted risk (smallest first) and splits them into `groups` groups of nearly equal size, group $k$ holding the people with sorted positions from $\lfloor kn/g\rfloor$ up to but not including $\lfloor (k+1)n/g\rfloor$. Return a list with one tuple `(n_k, mean_predicted, observed_proportion)` for each group.
+starter:
+```python
+def calibration_table(y, p, groups):
+    pass
+```
+tests:
+```python
+pred = [0.72, 0.52, 0.85, 0.33, 0.15, 0.55, 0.66, 0.42, 0.25, 0.08,
+        0.12, 0.47, 0.78, 0.05, 0.60, 0.38, 0.18, 0.30, 0.22, 0.92]
+out = [1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1]
+t = calibration_table(out, pred, 5)
+assert [row[0] for row in t] == [4, 4, 4, 4, 4]
+assert abs(t[0][1] - 0.1) < 1e-9 and abs(t[0][2] - 0.0) < 1e-9
+assert abs(t[2][1] - 0.4) < 1e-9 and abs(t[2][2] - 0.5) < 1e-9
+assert abs(t[4][1] - 0.8175) < 1e-9 and abs(t[4][2] - 1.0) < 1e-9
+t10 = calibration_table(out, pred, 10)
+assert len(t10) == 10 and abs(t10[2][1] - 0.2) < 1e-9 and abs(t10[2][2] - 0.5) < 1e-9
+# the group sizes add up to the number of people, and events are conserved
+assert sum(row[0] for row in t10) == 20
+assert abs(sum(row[0] * row[2] for row in t10) - 9) < 1e-9
+```
+model:
+```python
+def calibration_table(y, p, groups):
+    """Mean predicted risk and observed proportion within groups of sorted predicted risk."""
+    n = len(y)
+    order = sorted(range(n), key=lambda i: p[i])
+    table = []
+    for k in range(groups):
+        members = order[k * n // groups:(k + 1) * n // groups]
+        size = len(members)
+        mean_pred = sum(p[i] for i in members) / size
+        observed = sum(y[i] for i in members) / size
+        table.append((size, mean_pred, observed))
+    return table
+```
+hint: Sort the indices by predicted risk and slice them using integer division.
+hint: Within a group, average the predictions and average the outcomes.
+solution: Each tuple compares the average predicted risk with the observed proportion in a group. In the 20-person data the lowest quintile has mean predicted risk 0.10 and no events, and the highest has 0.82 and all four people with events, a table that follows the diagonal fairly well. With only four people per quintile, a single event changes the observed proportion by 25 percentage points, so small groups are noisy.
+
+@practice table
+prompt: A risk model is checked in three groups of 40 patients (ordered by predicted risk) in an invented validation sample. Complete the expected events $n\bar p$ (one decimal place), the observed risk (three decimal places) and each group's Hosmer-Lemeshow contribution $(O - E)^2/[n\bar p(1 - \bar p)]$ (three decimal places), then the total. Round only at the end.
+header: Group | n | Mean predicted | Observed events | Expected events | Observed risk | HL contribution
+cells: Low | 40 | 0.05 | 5 | {{2.0}} | {{0.125}} | {{4.737}}
+cells: Middle | 40 | 0.25 | 8 | {{10.0}} | {{0.200}} | {{0.533}}
+cells: High | 40 | 0.60 | 21 | {{24.0}} | {{0.525}} | {{0.938}}
+cells: Total | - | - | - | - | - | {{6.208}}
+tol: 0.01
+check: [40 * 0.05, 5 / 40, (5 - 2.0) ** 2 / (40 * 0.05 * 0.95), 40 * 0.25, 8 / 40, (8 - 10.0) ** 2 / (40 * 0.25 * 0.75), 40 * 0.60, 21 / 40, (21 - 24.0) ** 2 / (40 * 0.60 * 0.40), (5 - 2.0) ** 2 / (40 * 0.05 * 0.95) + (8 - 10.0) ** 2 / (40 * 0.25 * 0.75) + (21 - 24.0) ** 2 / (40 * 0.60 * 0.40)]
+hint: Expected events are the group size times the mean predicted risk.
+hint: The denominator of each contribution is $n\bar p(1 - \bar p)$.
+solution: Expected events are $2.0$, $10.0$ and $24.0$, and observed risks are $0.125$, $0.200$ and $0.525$. The contributions are $9/1.9 = 4.737$, $4/7.5 = 0.533$ and $9/9.6 = 0.938$, a total of $6.21$ on $3 - 2 = 1$ degree of freedom. Since $6.21 > 3.84$ (the critical value at $\alpha = 0.05$), there is evidence of miscalibration: low-risk patients have more events than predicted and high-risk patients fewer, the pattern of predictions that are too extreme (a calibration slope below 1).
+
+@practice code
+prompt: Write `hosmer_lemeshow(y, p, groups)` that sorts people by predicted risk, splits them into `groups` groups as in a calibration table (group $k$ holds sorted positions from $\lfloor kn/g\rfloor$ up to but not including $\lfloor (k+1)n/g\rfloor$), and returns the tuple `(statistic, df, p_value)`, with $X^2_{HL} = \sum_k (O_k - n_k\bar p_k)^2/[n_k\bar p_k(1 - \bar p_k)]$, $\text{df} = g - 2$ and the $p$-value from `phstats.chi2_sf`.
+starter:
+```python
+import phstats
+
+def hosmer_lemeshow(y, p, groups):
+    pass
+```
+tests:
+```python
+pred = [0.72, 0.52, 0.85, 0.33, 0.15, 0.55, 0.66, 0.42, 0.25, 0.08,
+        0.12, 0.47, 0.78, 0.05, 0.60, 0.38, 0.18, 0.30, 0.22, 0.92]
+out = [1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1]
+stat, df, pv = hosmer_lemeshow(out, pred, 5)
+assert df == 3 and abs(stat - 1.61948) < 1e-3 and abs(pv - 0.65498) < 1e-3
+stat, df, pv = hosmer_lemeshow(out, pred, 4)
+assert df == 2 and abs(stat - 0.72597) < 1e-3 and abs(pv - 0.69560) < 1e-3
+# one event in each pair of equally predicted people matches the predictions exactly
+exact = hosmer_lemeshow([1, 0, 0, 1, 1, 0, 0, 1], [0.5] * 8, 4)
+assert abs(exact[0]) < 1e-12 and exact[1] == 2
+```
+model:
+```python
+import phstats
+
+def hosmer_lemeshow(y, p, groups):
+    """Hosmer-Lemeshow statistic for groups of sorted predicted risk."""
+    n = len(y)
+    order = sorted(range(n), key=lambda i: p[i])
+    stat = 0.0
+    for k in range(groups):
+        members = order[k * n // groups:(k + 1) * n // groups]
+        size = len(members)
+        mean_pred = sum(p[i] for i in members) / size
+        observed = sum(y[i] for i in members)
+        expected = size * mean_pred
+        stat += (observed - expected) ** 2 / (size * mean_pred * (1 - mean_pred))
+    df = groups - 2
+    return stat, df, phstats.chi2_sf(stat, df)
+```
+hint: Reuse the grouping idea from the calibration table.
+hint: Observed events are the sum of `y` in the group; expected events are the group size times the mean prediction.
+solution: With five groups of four, the statistic is 1.62 on 3 degrees of freedom ($p = 0.65$), so the sample of 20 gives no sign of miscalibration. That is weak reassurance: with so few people, the test has little power, and the calibration table itself should be examined.
+
+@practice mc
+prompt: A prediction model for an invented outcome has a c-statistic of 0.86 in a validation cohort, but the average predicted risk is 24% and the observed risk is 12%. Which statement is best?
+choice*: The model ranks patients well but is poorly calibrated in the large; it overstates risk and needs recalibration (for example, of its intercept) before its predicted risks are used.
+choice: The model is well calibrated, because the c-statistic is high.
+choice: The model should be abandoned, because a c-statistic does not measure anything useful.
+choice: The model discriminates poorly, because predicted and observed risks differ.
+hint: Which of the two measures depends only on the order of the predictions?
+solution: The c-statistic uses only the ranking of predicted risks, and a value of 0.86 shows good discrimination. The predicted risks are twice the observed ones, a calibration-in-the-large problem that a change of intercept often repairs. Discrimination and calibration are different properties, and neither implies the other.
+
+@practice ms
+prompt: A logistic regression for an individual-level binary outcome with continuous predictors has been fitted. Select all the statements that are correct.
+choice*: The deviance of this model is $-2\ell$ and cannot be compared with a chi-square distribution as a test of fit.
+choice*: An observation with high leverage and a large residual can change the estimated coefficients substantially.
+choice*: Grouping people by predicted risk and comparing observed with expected events gives a more useful check of fit.
+choice: A c-statistic of 0.9 shows that the model is well calibrated.
+choice: The apparent c-statistic in the data used to fit the model is an unbiased estimate of performance in new patients.
+hint: Think about what is estimated from the same data that built the model.
+solution: With individual data the deviance is only $-2\ell$ and carries no information on fit. Leverage times a large residual defines influence. Grouped observed-versus-expected counts show where the fit fails. A high c-statistic says nothing about calibration, and the apparent performance is optimistic because the model was tuned to the same data.
+
+@quiz mc
+prompt: Which technique gives the best estimate of how a newly built prediction model will perform in similar new patients, using a single data set?
+choice*: Internal validation by bootstrap resampling or cross-validation, which estimates the optimism of the apparent performance.
+choice: Reporting the c-statistic in the data used to build the model.
+choice: Dropping predictors with large $p$-values and refitting on the same data.
+choice: Reporting the model's deviance divided by its degrees of freedom.
+hint: Which approach tests the model on data that were not used to fit it?
+solution: Resampling methods repeat the model-building process on resampled data and evaluate on the data left out or on the original sample, to estimate the optimism. The apparent c-statistic is optimistic, dropping predictors on the same data adds more optimism, and the deviance ratio is not a measure of predictive performance.
+
+@quiz num
+prompt: A risk model predicts 150 events in a validation sample of an invented population, and 120 events are observed. What is the observed-to-expected ratio (O/E), a measure of calibration in the large? Round to two decimal places.
+answer: 0.80
+unit: O/E
+tol: 0.005
+check: 120 / 150
+hint: Divide the observed number of events by the expected number.
+solution: $\text{O/E} = 120/150 = 0.80$: the model predicts 25% more events than occur, overstating risk.
+
+@quiz code
+prompt: Write `brier_score(y, p)` that returns the Brier score, the mean squared difference between the 0/1 outcomes `y` and the predicted risks `p`: $\frac{1}{n}\sum_i (p_i - y_i)^2$. Lower is better.
+starter:
+```python
+def brier_score(y, p):
+    pass
+```
+tests:
+```python
+pred = [0.72, 0.52, 0.85, 0.33, 0.15, 0.55, 0.66, 0.42, 0.25, 0.08,
+        0.12, 0.47, 0.78, 0.05, 0.60, 0.38, 0.18, 0.30, 0.22, 0.92]
+out = [1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 1]
+assert abs(brier_score(out, pred) - 0.159695) < 1e-6
+assert brier_score([1, 0], [1.0, 0.0]) == 0
+assert abs(brier_score([1, 0, 1, 0], [0.5, 0.5, 0.5, 0.5]) - 0.25) < 1e-12
+assert brier_score(out, pred) < brier_score(out, [0.45] * 20)
+```
+model:
+```python
+def brier_score(y, p):
+    """Mean squared error of predicted risks."""
+    return sum((pi - yi) ** 2 for yi, pi in zip(y, p)) / len(y)
+```
+hint: Square each difference between the prediction and the outcome, then take the mean.
+solution: A perfect prediction scores 0 and a constant prediction of 0.5 scores 0.25. The model's score of 0.160 beats the score of predicting the overall event rate of 0.45 for everyone, which shows that the model carries information beyond the average risk. The Brier score reflects both discrimination and calibration.

@@ -1,0 +1,258 @@
+@lesson
+title: Logistic regression
+summary: Model a binary outcome with logistic regression, read coefficients as log odds ratios, compute odds ratios with confidence intervals and predicted probabilities, and fit models with phstats.glm_fit.
+objective: Explain the logit link and why logistic regression is used for a binary outcome.
+objective: Convert coefficients and their standard errors into odds ratios with 95% confidence intervals.
+objective: Compute a predicted probability from a fitted model and compare a crude with an adjusted odds ratio.
+objective: Fit a logistic regression in Python with phstats.glm_fit and recognize its limits (sparse data, overfitting).
+reading: Introductory Statistics for the Life and Biomedical Sciences (OpenIntro): the material on logistic regression (look up the logit, odds ratios from coefficients and predicted probabilities).
+
+@article
+A health department wants to know which adults have been diagnosed with a condition, and how much more likely smokers are to have it after accounting for age and sex. The outcome is yes or no, and linear regression would fit it badly: it can predict probabilities below 0 or above 1, and the spread of a yes/no variable is not constant. **Logistic regression** is the standard model for a binary outcome, and it produces adjusted odds ratios, the measure of lesson 7 extended to several predictors.
+
+### The model
+
+Let $p$ be the probability of the outcome for a person with predictors $x_1, \dots, x_k$. The **odds** are $p/(1-p)$ and the **logit** is the log odds. The model says the logit is linear in the predictors:
+
+$$\ln\frac{p}{1-p} = \beta_0 + \beta_1 x_1 + \dots + \beta_k x_k, \qquad p = \frac{1}{1 + e^{-(\beta_0 + \beta_1 x_1 + \dots + \beta_k x_k)}}.$$
+
+The probability always lies between 0 and 1. The coefficients are estimated by **maximum likelihood** (the values that make the observed data most probable), found by iteratively reweighted least squares; there is no closed-form solution, and software does the iterations.
+
+### Coefficients are log odds ratios
+
+A one-unit increase in $x_j$, holding the other predictors fixed, adds $\beta_j$ to the log odds, that is, multiplies the odds by $e^{\beta_j}$. So
+
+$$\text{OR}_j = e^{\beta_j}, \qquad 95\%\ \text{CI: } \exp\!\left(b_j \pm 1.96\,\text{SE}(b_j)\right).$$
+
+For a binary predictor, $e^{\beta}$ is the odds ratio comparing the two groups; for a continuous one, it is the odds ratio per unit (the odds ratio per 10 units is $e^{10\beta}$). When the only predictor is binary, logistic regression returns the cross-product odds ratio and the Woolf interval of lesson 7. With more predictors, the coefficient is an **adjusted odds ratio**, and comparing it with the crude odds ratio shows confounding as in lesson 10. The intercept's exponential is the odds when all predictors are 0. An odds ratio is not a risk ratio; for a common outcome, the odds ratio overstates the risk ratio.
+
+### Testing and fit
+
+The **Wald test** of $\beta_j = 0$ uses $z = b_j/\text{SE}(b_j)$ and the normal distribution; it matches the confidence interval. The **likelihood ratio test** compares two nested models using their **deviances**: the drop in deviance, $D_{\text{reduced}} - D_{\text{full}}$, follows a chi-square distribution with degrees of freedom equal to the number of parameters dropped. It is preferred for small samples. Cautions: with few outcome events relative to the number of predictors (a common guideline asks for 10 or more events per predictor) the estimates are unstable; if a predictor perfectly separates the outcomes (for example no one in one stratum has the outcome), the maximum likelihood estimate does not exist and the coefficient runs to infinity; and a model only adjusts for the variables that were measured.
+
+For counts with person-time (lesson 8) the same machinery with a log link gives **Poisson regression**: `exp(b)` is then an adjusted rate ratio, and the log person-time enters as an **offset**.
+
+### In Python
+
+`phstats.glm_fit` takes a design matrix with a column of 1s and needs more rows than coefficients. For individual data, give 0 or 1 in `y` and leave `n` out; for grouped data, give the number of events in `y` and the number of people in `n`, with at least one more group than parameters.
+
+```python
+import math
+import phstats
+
+# grouped data: (smoker, older, events, people)
+groups = [(1, 1, 24, 50), (0, 1, 18, 60), (1, 0, 12, 70), (0, 0, 10, 90)]
+X = [[1, s, o] for s, o, e, t in groups]
+y = [e for s, o, e, t in groups]
+n = [t for s, o, e, t in groups]
+fit = phstats.glm_fit(X, y, family='binomial', n=n)
+b, se = fit['coef'], fit['se']
+odds_ratio = math.exp(b[1])              # adjusted odds ratio for smoking
+low, high = math.exp(b[1] - 1.96 * se[1]), math.exp(b[1] + 1.96 * se[1])
+```
+
+```text
+fit <- glm(case ~ smoker + age + sex, family = binomial, data = d)
+exp(cbind(OR = coef(fit), confint.default(fit)))   # Wald intervals
+```
+
+@example
+title: A logistic model reproduces the two-by-two odds ratio
+problem: In an invented survey, 36 of 120 smokers and 14 of 120 nonsmokers have a condition. Fit a logistic regression of the condition on smoking (1 for smokers) and interpret the coefficient. The maximum likelihood fit has intercept $-2.024$ and slope $1.177$ with $\text{SE} = 0.347$.
+step: The intercept is the log odds in nonsmokers, $\ln(14/106) = -2.024$, so the odds in nonsmokers are $0.132$, a probability of $14/120 = 0.117$.
+step: The slope is the log odds ratio, $1.177$, so $\text{OR} = e^{1.177} = 3.24$. This equals the cross-product ratio $(36 \times 106)/(84 \times 14) = 3.24$.
+step: The 95% interval is $\exp(1.177 \pm 1.96 \times 0.347)$, from 1.64 to 6.41, which equals the Woolf interval.
+step: Smokers have about 3.2 times the odds of the condition. Since the condition is not rare here (21% overall), the risk ratio is smaller: $0.30/0.117 = 2.57$.
+answer: $\text{OR} = 3.24$ (95% CI 1.64 to 6.41).
+
+@example
+title: From coefficients to a predicted probability
+problem: An invented model for the same condition has $\text{logit}(p) = -3.2 + 0.045\,\text{age} + 0.8\,\text{smoker}$ (age in years, smoker 1 or 0). Find the odds ratio for 10 additional years of age, and the predicted probability for a 60-year-old smoker.
+step: The odds ratio per year is $e^{0.045}$, so for 10 years it is $e^{10 \times 0.045} = e^{0.45} = 1.57$ (not $10 \times 1.046$).
+step: For a 60-year-old smoker, the logit is $-3.2 + 0.045 \times 60 + 0.8 = 0.30$.
+step: The probability is $1/(1 + e^{-0.30}) = 0.574$.
+answer: $\text{OR} = 1.57$ per 10 years; predicted probability 0.574 (57.4%).
+
+@mistakes
+- Reading an odds ratio as a risk ratio when the outcome is common, or "twice the odds" as "twice the risk".
+- Scaling an odds ratio per year linearly to get the odds ratio per decade. Multiply the coefficient, not the odds ratio: $e^{10\beta}$.
+- Fitting a model with too few outcome events for the number of predictors, or ignoring a coefficient with an enormous standard error, which signals sparse data or separation.
+- Forgetting that the intercept refers to someone with every predictor at 0, which may be impossible (age 0).
+
+@practice num
+prompt: An invented logistic regression gives a coefficient of 0.47 for a binary exposure. What is the adjusted odds ratio? Round to two decimal places.
+answer: 1.60
+tol: 0.005
+check: math.exp(0.47)
+hint: The odds ratio is $e^{b}$.
+solution: $e^{0.47} = 1.60$: the odds of the outcome are 1.6 times as high in the exposed group, holding the other predictors fixed.
+
+@practice num
+prompt: An invented logistic model gives a logit of $-1.2$ for a particular person, and $e^{1.2} = 3.3201$. What is the predicted probability of the outcome? Round to three decimal places.
+answer: 0.231
+tol: 0.0005
+check: 1 / (1 + math.exp(1.2))
+hint: $p = 1/(1 + e^{-\text{logit}})$.
+solution: $p = 1/(1 + e^{1.2}) = 1/(1 + 3.3201) = 0.231$. Equivalently, the odds are $e^{-1.2} = 0.301$, and $0.301/1.301 = 0.231$.
+
+@practice code
+prompt: Write `logistic_or_from_table(a, b, c, d)` that fits a logistic regression with `phstats.glm_fit` to the individual-level data of a two-by-two table: one row per person, with design row `[1, 1]` for the $a + b$ exposed people and `[1, 0]` for the $c + d$ unexposed people, and an outcome of 1 for the $a$ exposed and $c$ unexposed people with the event and 0 for everyone else. Return `(or_, lower, upper)`: the odds ratio $e^{b_1}$ and its Wald 95% interval from `coef` and `se`.
+starter:
+```python
+import math
+import phstats
+
+def logistic_or_from_table(a, b, c, d):
+    pass
+```
+tests:
+```python
+o, lo, hi = logistic_or_from_table(6, 4, 3, 12)
+assert abs(o - 6.0) < 0.001
+assert abs(lo - 1.00254) < 0.001 and abs(hi - 35.909) < 0.05
+o, lo, hi = logistic_or_from_table(4, 6, 2, 8)
+assert abs(o - 2.6667) < 0.001
+assert abs(lo - 0.36074) < 0.001 and abs(hi - 19.712) < 0.05
+o, lo, hi = logistic_or_from_table(5, 5, 5, 5)
+assert abs(o - 1) < 1e-6 and lo < 1 < hi
+```
+model:
+```python
+import math
+import phstats
+
+def logistic_or_from_table(a, b, c, d):
+    """Odds ratio and Wald 95% interval from a logistic regression on grouped two-by-two data."""
+    X = [[1, 1]] * (a + b) + [[1, 0]] * (c + d)
+    y = [1] * a + [0] * b + [1] * c + [0] * d
+    fit = phstats.glm_fit(X, y, family='binomial')
+    beta, se = fit['coef'][1], fit['se'][1]
+    return math.exp(beta), math.exp(beta - 1.96 * se), math.exp(beta + 1.96 * se)
+```
+hint: The outcome list has $a$ ones, then $b$ zeros for the exposed, and $c$ ones, then $d$ zeros for the unexposed, in the same order as the design rows.
+solution: With one binary predictor, the logistic model is saturated and reproduces the cross-product odds ratio and the Woolf interval exactly, a useful check on any fitted model. The slope is the second coefficient because the first column of the design matrix is the intercept.
+
+@practice code
+prompt: Write `adjusted_or(strata)` where `strata` is a list of tuples `(x, z, events, total)` for each combination of a binary exposure `x` and a binary confounder `z`. Return `(crude_or, adj_or, lower, upper)`: the crude odds ratio from the table collapsed over `z` (cross-product ratio), and the adjusted odds ratio for `x` with its Wald 95% interval from a logistic regression of the events on `x` and `z` with `phstats.glm_fit` (design matrix rows `[1, x, z]`).
+starter:
+```python
+import math
+import phstats
+
+def adjusted_or(strata):
+    pass
+```
+tests:
+```python
+strata = [(1, 1, 30, 60), (0, 1, 12, 30), (1, 0, 8, 40), (0, 0, 30, 150)]
+crude, adj, lo, hi = adjusted_or(strata)
+assert abs(crude - 2.0138) < 0.001
+assert abs(adj - 1.2171) < 0.001
+assert abs(lo - 0.6612) < 0.002 and abs(hi - 2.2402) < 0.005
+strata = [(1, 1, 20, 40), (0, 1, 20, 40), (1, 0, 10, 40), (0, 0, 10, 40)]
+crude, adj, lo, hi = adjusted_or(strata)
+assert abs(crude - 1) < 1e-6 and abs(adj - 1) < 1e-4
+```
+model:
+```python
+import math
+import phstats
+
+def adjusted_or(strata):
+    """Crude odds ratio and z-adjusted odds ratio with a Wald 95% interval."""
+    a = sum(e for x, z, e, t in strata if x == 1)
+    b = sum(t - e for x, z, e, t in strata if x == 1)
+    c = sum(e for x, z, e, t in strata if x == 0)
+    d = sum(t - e for x, z, e, t in strata if x == 0)
+    crude = a * d / (b * c)
+    X = [[1, x, z] for x, z, e, t in strata]
+    fit = phstats.glm_fit(X, [e for x, z, e, t in strata], family='binomial',
+                          n=[t for x, z, e, t in strata])
+    beta, se = fit['coef'][1], fit['se'][1]
+    return crude, math.exp(beta), math.exp(beta - 1.96 * se), math.exp(beta + 1.96 * se)
+```
+hint: Add up the events and non-events by exposure to collapse over the confounder for the crude odds ratio.
+solution: The crude odds ratio ignores the confounder, while the model compares exposed and unexposed within the same level of $z$. Here exposure is much commoner in the high-risk stratum, so the adjusted odds ratio is much closer to 1. In the second data set the risk depends on $z$ but exposure is balanced across it, so there is no confounding and both estimates equal 1.
+
+@practice table
+prompt: Complete the odds ratio table for an invented logistic regression. The coefficient for age is per 10 years. Round each odds ratio and limit to two decimal places, using $\exp(b \pm 1.96\,\text{SE})$ and working from the unrounded values.
+header: Term | Coefficient b | SE | Odds ratio | Lower 95% limit | Upper 95% limit
+cells: Age (per 10 years) | 0.32 | 0.11 | {{1.38}} | {{1.11}} | {{1.71}}
+cells: Smoker (vs not) | 0.85 | 0.30 | {{2.34}} | {{1.30}} | {{4.21}}
+cells: Male (vs female) | -0.20 | 0.25 | {{0.82}} | {{0.50}} | {{1.34}}
+tol: 0.01
+check: [math.exp(0.32), math.exp(0.32 - 1.96 * 0.11), math.exp(0.32 + 1.96 * 0.11), math.exp(0.85), math.exp(0.85 - 1.96 * 0.30), math.exp(0.85 + 1.96 * 0.30), math.exp(-0.20), math.exp(-0.20 - 1.96 * 0.25), math.exp(-0.20 + 1.96 * 0.25)]
+hint: Exponentiate the coefficient and each limit $b \pm 1.96\,\text{SE}$ on the log scale.
+solution: Each odds ratio is $e^{b}$ and its limits are $e^{b \pm 1.96\,\text{SE}}$. Age and smoking have intervals that exclude 1. The interval for male sex, 0.50 to 1.34, includes 1, so the data do not show that men and women differ after adjustment for the other terms.
+
+@practice matrix
+prompt: For each study question, choose the regression model that fits the outcome.
+column: Linear regression
+column: Logistic regression
+column: Poisson regression with person-time
+row: Systolic blood pressure (mmHg) is the outcome, and age and sodium intake are predictors. => Linear regression
+row: Whether a patient died within 30 days of surgery (yes or no) is the outcome, and age and the type of surgery are predictors. => Logistic regression
+row: The number of new infections in each hospital over a year, with each hospital's person-days at risk as the exposure time. => Poisson regression with person-time
+row: Whether a child has completed a vaccine series (yes or no) is the outcome, and household income and distance to the clinic are predictors. => Logistic regression
+row: Birth weight in grams is the outcome, and maternal age and smoking are predictors. => Linear regression
+hint: Look at the outcome: a measurement, a yes or no, or a count over time at risk.
+solution: A continuous measurement suits linear regression, a yes or no outcome suits logistic regression, and a count of events over varying person-time suits Poisson regression with the log person-time as an offset.
+
+@practice mc
+prompt: An invented logistic regression reports an adjusted odds ratio of 2.0 for smoking (95% CI 1.3 to 3.1) for a common outcome. Which statement is correct?
+choice*: The odds of the outcome in smokers are about twice the odds in nonsmokers with the same age and sex, and the risk ratio is smaller than 2 because the outcome is common.
+choice: Smokers are twice as likely to have the outcome as nonsmokers of any age.
+choice: Smoking causes the outcome in 2% of smokers.
+choice: The odds ratio is 2.0 only for the average person in the study.
+choice: The outcome is twice as common in the whole sample as in the population.
+hint: What does the odds ratio compare, and what is held fixed?
+solution: The adjusted odds ratio compares odds between smokers and nonsmokers with the other predictors held fixed. For a common outcome the odds ratio lies farther from 1 than the risk ratio, so "twice as likely" overstates the effect. The odds ratio is not a percentage of smokers and says nothing about causation by itself.
+
+@quiz code
+prompt: Write `predict_probability(coef, x)` that returns the predicted probability from a logistic model, where `coef` is the list `[intercept, b1, b2, ...]` and `x` is the list of predictor values `[x1, x2, ...]`. It must not overflow for very large or very small linear predictors: use $1/(1 + e^{-\eta})$ when $\eta \ge 0$ and $e^{\eta}/(1 + e^{\eta})$ otherwise, where $\eta$ is the linear predictor.
+starter:
+```python
+import math
+
+def predict_probability(coef, x):
+    pass
+```
+tests:
+```python
+assert abs(predict_probability([-4.0, 0.05, 0.9], [70, 1]) - 0.59869) < 1e-4
+assert abs(predict_probability([0.0, 1.0], [0]) - 0.5) < 1e-12
+assert predict_probability([-800.0], []) < 1e-100
+assert abs(predict_probability([800.0], []) - 1.0) < 1e-12
+```
+model:
+```python
+import math
+
+def predict_probability(coef, x):
+    """Predicted probability from a logistic model, stable for large |eta|."""
+    eta = coef[0] + sum(b * v for b, v in zip(coef[1:], x))
+    if eta >= 0:
+        return 1 / (1 + math.exp(-eta))
+    e = math.exp(eta)
+    return e / (1 + e)
+```
+hint: The linear predictor is the intercept plus each coefficient times its predictor value.
+solution: Computing $e^{-\eta}$ for $\eta = -800$ would overflow, so the formula is arranged so that the exponential's argument is never positive. The first test is a typical person (logit 0.4, probability 0.60); the last two test the extremes.
+
+@quiz num
+prompt: An invented logistic regression has a coefficient of 0.045 per year of age. What is the odds ratio for a 20-year difference in age? Round to two decimal places.
+answer: 2.46
+tol: 0.005
+check: math.exp(20 * 0.045)
+hint: Multiply the coefficient by 20 before exponentiating.
+solution: The log odds ratio for 20 years is $20 \times 0.045 = 0.90$, so $\text{OR} = e^{0.90} = 2.46$. Compounding the odds ratio per year gives the same number: $1.046^{20} = 2.46$.
+
+@quiz mc
+prompt: A researcher models whether a patient was readmitted within 30 days (yes or no) with ordinary linear regression and finds that some predicted values are negative. Which is the best explanation and remedy?
+choice*: A linear model does not keep predictions between 0 and 1; logistic regression models the log odds, so predicted probabilities stay in range.
+choice: The negative values show that readmission is protective, so the model is fine.
+choice: The sample is too small; adding patients will make the linear predictions positive.
+choice: The negative values come from the intercept, which must be removed.
+choice: Predictions should be squared to remove the negative sign.
+hint: What range of values can a probability take?
+solution: A linear model for a 0/1 outcome can predict outside the range of a probability. Logistic regression models the logit and transforms back, so predicted probabilities always lie between 0 and 1. The remedies proposed in the other choices do not address the problem.

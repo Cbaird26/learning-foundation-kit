@@ -1,0 +1,298 @@
+@lesson
+title: Data quality, cleaning and documentation in Python
+summary: Assess the quality of a line list on completeness, validity, consistency and uniqueness, clean it reproducibly in Python with the standard library, and document every change.
+objective: Define the dimensions of data quality and recognize a problem of each kind in a line list.
+objective: Standardize dates and categorical values and report completeness and validity with the csv module and dictionaries.
+objective: Explain why raw data are kept unchanged and how a cleaning script and a log make an analysis reproducible.
+objective: Write a short data dictionary and cleaning log for a line list.
+reading: CDC, Updated Guidelines for Evaluating Public Health Surveillance Systems (MMWR, 2001): the part on data quality (look up completeness and validity of recorded values).
+
+@article
+A county epidemiologist opens a line list of 300 reports that arrived from three sources. The column for sex holds "F", "female", "Female " and "2". Some onset dates are written 03/07/2025 and others 2025-03-07, a few are in the future, and a handful have an onset after the date of report. If she counts and graphs these data as they are, she will undercount the women, lose the cases whose dates cannot be read, and draw an epidemic curve that has impossible days. The work between receiving data and analyzing them is called **cleaning**, and it is often the largest part of a surveillance analyst's week.
+
+### Dimensions of data quality
+
+Data quality is not one thing. Name the problem and you can usually name the repair.
+
+- **Completeness**: how many values are present, field by field. A blank onset date is missing; "unknown" is a recorded value that carries no information, and should usually be counted as missing for completeness.
+- **Validity**: whether a recorded value is allowed and plausible: an age of 214, a month 13, a sex outside the code list.
+- **Consistency**: whether values agree within a record (onset not after the date of report) and across records and sources (the same code means the same thing).
+- **Uniqueness**: whether each person or event appears once. Duplicates are the subject of week 6.
+- **Timeliness and accuracy**: how soon the data arrive, and how close they are to the truth, which is usually checked against a source such as a medical record.
+
+Data quality is judged against the use. A field that is 60% complete may be fine for describing the age distribution of a large series and useless for an analysis by race and ethnicity if the missing values are concentrated in a particular reporter.
+
+### Rules for cleaning
+
+1. **Never edit the raw file.** Keep the data as received, read-only, and write the cleaned data to a new file.
+2. **Clean with code, not by hand.** A script makes every change visible and repeatable when a corrected file arrives next week.
+3. **Standardize before you count.** Trim spaces, make case consistent, map variants to a code list, and convert dates to one format (ISO 8601: year-month-day).
+4. **Do not silently fix or fill.** If a value is impossible, set it to missing and flag it, rather than guessing. Imputing a value is an analytic decision to be described, not a cleaning step to be hidden.
+5. **Log every change** with the count of records affected, and keep a **data dictionary** that says what each field means, its allowed values, and how missing values are coded.
+6. **Check after cleaning**: the number of records, the counts by category, and a few records read by eye.
+
+### Reading and cleaning a file in Python
+
+The standard library is enough for a line list of thousands of rows. The `csv` module reads a file into dictionaries; the string methods strip and lower-case text; `datetime.date` rejects impossible dates.
+
+```python
+import csv, datetime
+
+def parse_date(text):
+    text = text.strip()
+    try:
+        if "/" in text:
+            m, d, y = (int(p) for p in text.split("/"))
+        else:
+            y, m, d = (int(p) for p in text.split("-"))
+        return datetime.date(y, m, d).isoformat()
+    except ValueError:
+        return None
+
+with open("line_list.csv") as f:
+    rows = list(csv.DictReader(f))
+```
+
+`collections.Counter` over a column shows every variant spelling at once, which is the quickest way to design a mapping. Analysts who work in R do the same thing with a data frame; the logic is the same, and the log of changes is what matters.
+
+```text
+# Reference only (R): count the variants of a column, then standardize
+table(line_list$sex)
+line_list$sex <- ifelse(tolower(trimws(line_list$sex)) %in% c("f", "female"), "F", ...)
+```
+
+### Reporting the quality
+
+For each field, report **completeness** $= (n - \text{missing}) / n$ and **validity** $= (\text{complete} - \text{invalid}) / \text{complete}$, with the denominators stated. Report them by source if the sources differ, because the problems usually do. A short data-quality table at the front of a report tells readers what the data can support.
+
+### Documentation
+
+A cleaning log is a list of lines such as: "Standardized sex to F, M or U (38 records changed; 5 coded U)"; "Set 4 onset dates after the report date to missing"; "Removed 12 exact duplicates (see week 6)". Anyone who reads it can reproduce the clean file from the raw one, and a reviewer can see which decisions might change the findings.
+
+@example
+title: Standardizing variants and counting them
+problem: The sex column of an invented line list of 10 records holds: F, female, Female , f, M, m, male, 2, (blank), F. The code list is F, M and U (unknown). Write the mapping and the resulting counts.
+step: Strip spaces and lower-case each value: f, female, female, f, m, m, male, 2, (blank), f.
+step: Map f and female to F, m and male to M, and everything else (the code 2 whose meaning is not documented, and the blank) to U.
+step: Count: F is 5 (F, female, Female, f, F); M is 3 (M, m, male); U is 2.
+step: Log it: "Sex standardized; 2 records set to U, one with undocumented code 2". Do not guess that 2 means female without a data dictionary that says so.
+answer: F 5, M 3, U 2.
+
+@example
+title: Completeness and validity by field
+problem: An invented line list has 120 records. Onset date is blank in 9 records, and among the remaining ones 6 have an onset date after the date of report. Compute the completeness and validity of the onset date.
+step: Complete values: $120 - 9 = 111$, so completeness is $111/120 = 92.5\%$.
+step: Invalid among the complete: 6, so valid values are $111 - 6 = 105$.
+step: Validity is $105/111 = 94.6\%$, with the denominator the 111 records that have a date.
+step: State both with their denominators. The six invalid dates are set to missing and flagged, so after cleaning the field is $105/120 = 87.5\%$ complete.
+answer: Completeness 92.5%, validity 94.6% (of the 111 with a date).
+
+@mistakes
+- Editing the raw file in a spreadsheet. The change leaves no trace and cannot be repeated when the next file arrives.
+- Replacing impossible values with a guess (the mean age, the likely date) without saying so. Set them to missing or flag them and describe the analytic choice separately.
+- Computing validity with all records as the denominator. A blank is missing, not invalid; use the records that have a value.
+- Standardizing dates by treating `03/07/2025` and `07/03/2025` as the same format. Agree on the order (month first or day first) with the data source.
+
+@practice code
+prompt: Write `parse_date(text)` for date strings written either `MM/DD/YYYY` (for example `3/7/2025`) or `YYYY-MM-DD`. Return the date in ISO form `YYYY-MM-DD`, or `None` when the text is blank, is not a date or is an impossible date (a month 13, or 30 February). Ignore spaces around the text.
+starter:
+```python
+import datetime
+
+def parse_date(text):
+    pass
+```
+tests:
+```python
+assert parse_date("03/07/2025") == "2025-03-07"
+assert parse_date("2025-11-30") == "2025-11-30"
+assert parse_date("  4/9/2025 ") == "2025-04-09"
+assert parse_date("") is None
+assert parse_date("02/30/2025") is None
+assert parse_date("13/01/2025") is None
+assert parse_date("2024-02-29") == "2024-02-29"
+assert parse_date("2023-02-29") is None
+assert parse_date("not a date") is None
+```
+model:
+```python
+import datetime
+
+def parse_date(text):
+    """Convert MM/DD/YYYY or YYYY-MM-DD to ISO form; None if blank or invalid."""
+    text = text.strip()
+    if not text:
+        return None
+    try:
+        if "/" in text:
+            month, day, year = (int(part) for part in text.split("/"))
+        else:
+            year, month, day = (int(part) for part in text.split("-"))
+        return datetime.date(year, month, day).isoformat()
+    except ValueError:
+        return None
+```
+hint: Split on `/` or `-` and convert the parts to integers.
+hint: `datetime.date(year, month, day)` raises `ValueError` for an impossible date, and so does converting text that is not a number.
+solution: Decide the order of the parts from the separator, build a `datetime.date`, and let it reject impossible dates (it knows about leap years, as the two tests for 29 February show). Catching `ValueError` handles both impossible dates and text that is not numeric, and stripping spaces first handles stray blanks.
+
+@practice code
+prompt: Write `clean_file(filename)` for a CSV file with the columns `name`, `sex` and `onset`. Return a list of dictionaries, one per row, with the same three keys: `name` stripped and in title case (`" maya ORTIZ "` becomes `"Maya Ortiz"`); `sex` as `"F"` for female or f, `"M"` for male or m (ignoring case and spaces), and `"U"` for anything else; and `onset` as an ISO date string, or `None` if blank or invalid. Dates are written `MM/DD/YYYY` or `YYYY-MM-DD`. A helper `iso_date(text)` is supplied.
+starter:
+```python
+import csv
+import datetime
+
+def iso_date(text):
+    """Supplied: ISO date from MM/DD/YYYY or YYYY-MM-DD, or None."""
+    text = text.strip()
+    try:
+        if "/" in text:
+            month, day, year = (int(p) for p in text.split("/"))
+        else:
+            year, month, day = (int(p) for p in text.split("-"))
+        return datetime.date(year, month, day).isoformat()
+    except ValueError:
+        return None
+
+def clean_file(filename):
+    pass
+```
+tests:
+```python
+write_file("ll.csv", "name,sex,onset\n  maya ORTIZ ,female,03/07/2025\nDaniel reyes,M ,2025-03-09\nAna Lopez,,13/01/2025\nKen Wu,2,2025-02-30\n")
+rows = clean_file("ll.csv")
+assert len(rows) == 4
+assert rows[0] == {"name": "Maya Ortiz", "sex": "F", "onset": "2025-03-07"}
+assert rows[1] == {"name": "Daniel Reyes", "sex": "M", "onset": "2025-03-09"}
+assert rows[2] == {"name": "Ana Lopez", "sex": "U", "onset": None}
+assert rows[3]["sex"] == "U" and rows[3]["onset"] is None
+write_file("ll2.csv", "name,sex,onset\nli chen,F,\n")
+assert clean_file("ll2.csv") == [{"name": "Li Chen", "sex": "F", "onset": None}]
+```
+model:
+```python
+import csv
+import datetime
+
+def iso_date(text):
+    """Supplied: ISO date from MM/DD/YYYY or YYYY-MM-DD, or None."""
+    text = text.strip()
+    try:
+        if "/" in text:
+            month, day, year = (int(p) for p in text.split("/"))
+        else:
+            year, month, day = (int(p) for p in text.split("-"))
+        return datetime.date(year, month, day).isoformat()
+    except ValueError:
+        return None
+
+def clean_file(filename):
+    """Read a line list and return standardized rows."""
+    codes = {"f": "F", "female": "F", "m": "M", "male": "M"}
+    cleaned = []
+    with open(filename) as f:
+        for row in csv.DictReader(f):
+            cleaned.append({
+                "name": row["name"].strip().title(),
+                "sex": codes.get(row["sex"].strip().lower(), "U"),
+                "onset": iso_date(row["onset"]),
+            })
+    return cleaned
+```
+hint: Use `csv.DictReader` on the open file, and a dictionary from lower-case variants to codes with `get(..., "U")`.
+hint: Strip before lower-casing the sex value, and call `iso_date` on the onset text.
+solution: A mapping dictionary with a default of `"U"` standardizes the sex variants and sends undocumented codes (the code 2) to unknown rather than guessing. The helper turns impossible dates into `None`, and the file itself is never modified: the function returns new dictionaries.
+
+@practice num
+prompt: A cleaned invented line list has 250 records. The onset date is blank in 30 records, and 18 of the records that have an onset date have an onset after the date of report. What percentage of the records that have an onset date are valid? Round to one decimal place.
+answer: 91.8
+unit: %
+tol: 0.05
+check: (250 - 30 - 18) / (250 - 30) * 100
+hint: The denominator is the records that have an onset date, not all 250.
+solution: Records with a date: $250 - 30 = 220$. Valid among them: $220 - 18 = 202$. Validity is $202/220 = 91.8\%$. Completeness is a different number, $220/250 = 88.0\%$; report each with its own denominator.
+
+@practice table
+prompt: An invented line list has 200 records. For each field compute completeness, $(200 - \text{missing})/200$, and validity among the complete values, $(\text{complete} - \text{invalid})/\text{complete}$, as percentages with one decimal place.
+header: Field | Missing | Invalid (among complete) | Completeness (%) | Validity (%)
+cells: Onset date | 14 | 6 | {{93.0}} | {{96.8}}
+cells: Sex | 4 | 0 | {{98.0}} | {{100.0}}
+cells: Age | 10 | 5 | {{95.0}} | {{97.4}}
+check: [(200 - 14) / 200 * 100, (200 - 14 - 6) / (200 - 14) * 100, (200 - 4) / 200 * 100, (200 - 4 - 0) / (200 - 4) * 100, (200 - 10) / 200 * 100, (200 - 10 - 5) / (200 - 10) * 100]
+hint: Complete values are 200 minus the missing ones.
+solution: Onset date: $186/200 = 93.0\%$ complete and $180/186 = 96.8\%$ valid. Sex: $196/200 = 98.0\%$ and $196/196 = 100.0\%$. Age: $190/200 = 95.0\%$ and $185/190 = 97.4\%$. Validity uses the complete values as its denominator, which is why it is higher than the share of all records that are both present and valid.
+
+@practice matrix
+prompt: Choose the dimension of data quality that each problem mainly concerns.
+column: Completeness
+column: Validity
+column: Consistency
+column: Uniqueness
+row: A record gives the patient's age as 214 years. => Validity
+row: The onset date is blank in one report in five. => Completeness
+row: One person's positive test appears in two rows with the same date of birth and the same name. => Uniqueness
+row: A record's report date is earlier than its onset date. => Consistency
+row: Sex is written "female" by one reporter and "F" by another. => Consistency
+hint: Does the problem concern one value being present, one value being allowed, two values agreeing, or one person appearing once?
+solution: An age of 214 is outside the allowed range: validity. A blank is a missing value: completeness. The same person twice is a uniqueness problem. A report before onset is a contradiction between two fields in a record, and two spellings of one category are inconsistent coding across sources.
+
+@practice self
+prompt: An invented line list of 300 reports has these problems: sex is written in six ways; 14 onset dates are after the report date; the dates use two formats; 22 rows are exact duplicates; and there is no field that identifies the reporting source. You have a raw file and may write a Python script. In five or six sentences, describe how you would handle the problems and document your work.
+solution: Leave the raw file as received and write a script that reads it with the csv module and writes a new cleaned file, so the steps can be rerun on the next file. Map the six spellings to F, M and U and count how many were changed; convert both date formats to ISO dates, checking whether the month comes first; set the 14 impossible onsets to missing and flag them rather than guessing, since a correct date may be recoverable from the reporter; and remove the 22 exact duplicates, recording their count and the rule used. Ask the data provider what the missing source field should be, and note it in the data dictionary as missing for now. Keep a log with the number of rows at the start and end and the changes made in each step, and report completeness and validity by field in a short data-quality table. Check the cleaned file by counting categories and reading a sample of rows.
+rubric: Preserves the raw file and uses a repeatable script.
+rubric: Standardizes categories and dates and handles impossible values without silent guessing.
+rubric: Keeps a log and a data dictionary, and reports quality measures.
+hint: Think about what a colleague would need to rerun your work next week.
+
+@quiz code
+prompt: Write `completeness(rows, fields)` for a list of dictionaries. A value is missing if it is `None`, an empty or blank string, or the text `"unknown"` in any capitalization. Return a dictionary from each field in `fields` to the percentage of rows with a value present, or `0.0` for every field if `rows` is empty.
+starter:
+```python
+def completeness(rows, fields):
+    pass
+```
+tests:
+```python
+rows = [
+    {"age": 30, "sex": "F", "onset": "2025-03-01"},
+    {"age": None, "sex": "Unknown", "onset": ""},
+    {"age": 41, "sex": " ", "onset": "2025-03-04"},
+    {"age": 0, "sex": "M", "onset": "2025-03-05"},
+]
+c = completeness(rows, ["age", "sex", "onset"])
+assert abs(c["age"] - 75.0) < 1e-9
+assert abs(c["sex"] - 50.0) < 1e-9
+assert abs(c["onset"] - 75.0) < 1e-9
+assert completeness([], ["age"]) == {"age": 0.0}
+```
+model:
+```python
+def completeness(rows, fields):
+    """Percentage of rows with a non-missing value for each field."""
+    def present(value):
+        if value is None:
+            return False
+        text = str(value).strip().lower()
+        return text not in ("", "unknown")
+
+    result = {}
+    for field in fields:
+        if rows:
+            result[field] = sum(1 for r in rows if present(r[field])) / len(rows) * 100
+        else:
+            result[field] = 0.0
+    return result
+```
+hint: Write a small helper that decides whether one value is present; an age of 0 is present.
+solution: Convert each value to stripped lower-case text and compare with the missing codes, so that `"Unknown"` and a blank string both count as missing but the number 0 does not. A truthiness test (`if value`) would wrongly treat an age of 0 as missing, which the last row tests.
+
+@quiz mc
+prompt: Which practice best makes a data cleaning process reproducible?
+choice*: Keep the raw file unchanged, do every change in a script, and write a log of what each step changed.
+choice: Correct errors by hand in the original spreadsheet and save it under the same name.
+choice: Fill every missing value with the column mean so no data are lost.
+choice: Delete every record that has any problem.
+choice: Clean only the fields used in the first analysis and remember what was done.
+hint: What would let a colleague repeat your work on next week's file?
+solution: A script plus a log makes each change visible and repeatable, and keeping the raw data lets anyone start again. Editing the original, filling values with the mean or deleting records without a rule hides analytic decisions, and relying on memory cannot be reproduced.

@@ -1,0 +1,247 @@
+@lesson
+title: Time-varying covariates and immortal time bias
+summary: Set up survival data in counting-process (start, stop] format when exposure changes over follow-up, allocate person-time to the correct exposure state in Python, and recognize and avoid immortal time bias.
+objective: Write a person's follow-up as one or more (start, stop] records with the covariate value that applied during each record.
+objective: Explain the partial likelihood with a time-varying covariate, and why the covariate value that matters is the one at the event time.
+objective: Define immortal time bias, find the immortal person-time in a design, and show how it creates a spurious protective effect.
+objective: Choose between a time-varying exposure, a landmark analysis and a target-trial design, and name the limits of time-varying covariates (internal biomarkers, time-varying confounding affected by earlier exposure).
+reading: Germán Rodríguez's survival analysis course materials: the notes on time-varying covariates and the counting-process data format (look up "time-varying covariates").
+
+@article
+A cohort study of people with a chronic condition follows them from the date of diagnosis and records who ever received a certain drug. The analysis compares people who received the drug at any time with people who never did, and finds that drug users have far lower mortality. The result is attractive, and it is wrong in a specific, predictable way: to receive the drug later, a person had to survive until the start of treatment. This is **immortal time bias**, and it is a design error that no amount of covariate adjustment will repair.
+
+### Time-varying covariates
+
+A covariate can change over follow-up: starting a medication, a hospital stay, a biomarker, calendar-period exposure. Written $x_i(t)$, it enters the Cox model as $h(t \mid x) = h_0(t)\exp\{\beta^\top x(t)\}$, so the hazard ratio compares people by their **current** covariate value at each time. The partial likelihood is the same as in week 7 with the covariate evaluated at the event time:
+
+$$\ell_P(\beta) = \sum_{i:\,\delta_i=1}\Big[\beta^\top x_i(t_i) - \ln\sum_{j\in R_i}\exp\{\beta^\top x_j(t_i)\}\Big].$$
+
+The risk set at $t_i$ includes everyone under observation at $t_i$ with their value of $x$ at that time.
+
+### Counting-process format
+
+Software and your own code handle this by splitting each person's follow-up into **(start, stop] records**, each with constant covariate values and the event indicator set only on the last record that ends with the event. A person who starts a drug at time $s$ and is followed to time $y$ becomes two records, $(0, s]$ with exposure 0 and $(s, y]$ with exposure 1 and the person's event indicator. A person who never starts is one record, $(0, y]$. A person whose exposure starts at entry is one exposed record. Records of one person must not overlap or leave gaps, and the number of records exceeds the number of people. The same format handles left truncation (entry time is the first "start"), recurrent events (week 12) and several time scales.
+
+The records let you compute a **person-time by exposure state**: the time before treatment is **unexposed** time, even for a person who is treated later, and the time after the start is exposed. Rates and rate ratios from this allocation are valid without any assumption about immortality.
+
+### Immortal time bias
+
+Suppose the analysis defines exposure as "ever received the drug during follow-up" and counts the person's entire follow-up, from entry, as exposed. The time from entry to the start of treatment, during which the person cannot die *and still become a treated person*, is **immortal time**: by the definition of the group, no event can occur in it. Adding it to the exposed person-time inflates the denominator of the exposed rate without adding events, producing an artificially low rate and a spurious protective effect. The bias gets larger the longer the delay before treatment and the shorter the follow-up. It has led to reports of large benefits that disappeared when the analysis was done correctly. Related errors misclassify the unexposed time of treated people and place the time zero at different points for the two groups (for example, at diagnosis for the unexposed and at the first prescription for the exposed).
+
+### Remedies
+
+1. **Time-varying exposure.** Everyone starts unexposed at time zero and switches when treatment starts; unexposed time before the start is allocated to the unexposed rate, as above. This is the simplest correct analysis in a cohort with variable start times.
+2. **Landmark analysis.** Choose a landmark time, keep people still at risk at that time, classify exposure by the status at the landmark and start follow-up there. It avoids immortal time but loses people and events before the landmark, and the answer depends on the landmark; use several.
+3. **Emulate a target trial.** State the target trial: eligibility, treatment strategies, assignment, time zero, follow-up and outcome. Then align time zero (the moment of eligibility and treatment assignment) for everyone, which removes the design source of immortal time. Clone-censor-weight methods handle strategies that begin after a grace period; these belong to the causal inference track.
+
+### Limits of time-varying covariates
+
+- An **internal** time-varying covariate (a biomarker measured on the person) exists only while the person is alive, so the model describes the hazard conditional on the biomarker and is not a model of the effect of changing it, and it should not be used to predict survival directly.
+- When a time-varying confounder is affected by earlier exposure (blood pressure after a treatment that also changes blood pressure), conventional adjustment blocks part of the treatment effect and conditions on a collider path; methods such as marginal structural models are needed, with weights estimated from the treatment and censoring models.
+- Time-varying coefficients (week 9) and time-varying covariates are different things: the first changes the effect over time and the second changes the covariate value.
+
+**Checking your work.** For each person, the record lengths must sum to exit minus entry; each person has at most one event, in the last record; and the total person-time by state must equal the total follow-up whatever the allocation.
+
+@example
+title: Immortal time in a drug comparison
+problem: Ten invented patients, followed from diagnosis, have (follow-up end in months, death indicator, month the drug was started or none): (36, 0, 6), (30, 1, 12), (24, 0, 10), (18, 1, 9), (40, 0, 20), (8, 1, none), (14, 1, none), (20, 0, none), (26, 1, none), (12, 0, none). Compare the death rates in "ever treated" and "never treated" with the time-varying analysis.
+step: Biased classification (ever treated from diagnosis): the five treated patients have 2 deaths in $36 + 30 + 24 + 18 + 40 = 148$ person-months; the five untreated have 3 deaths in $8 + 14 + 20 + 26 + 12 = 80$. Rate ratio: $(2/148)/(3/80) = 0.36$, an apparent 64% reduction.
+step: Immortal time: the treated patients spent $6 + 12 + 10 + 9 + 20 = 57$ person-months between diagnosis and the first dose, in which they could not die and still be classified as treated.
+step: Time-varying allocation: exposed time is $30 + 18 + 14 + 9 + 20 = 91$ person-months with 2 deaths; unexposed time is the 57 months before treatment plus the 80 months of never-treated patients, 137 person-months, with 3 deaths.
+step: Rate ratio: $(2/91)/(3/137) = 0.0220/0.0219 = 1.00$. The drug has no association with death in these invented data; the apparent benefit came entirely from the immortal time.
+answer: The biased rate ratio is 0.36; the time-varying analysis gives 1.00 (2 deaths in 91 person-months exposed, 3 in 137 unexposed).
+
+@example
+title: Counting-process records and risk sets
+problem: A patient enters at month 0, starts a drug at month 6 and dies at month 15. Another is never treated and is censored at month 10. Write the records and say who is in the risk set, and with which exposure, at month 15.
+step: Patient 1: records (0, 6] with exposure 0 and no event, and (6, 15] with exposure 1 and an event. Patient 2: one record (0, 10] with exposure 0 and no event (censored).
+step: The risk set at time $t$ contains the records with start $< t \le$ stop. At $t = 15$, only the second record of patient 1 qualifies, since patient 2's record ended at 10. The partial likelihood term for this event is $e^{\beta}/e^{\beta} = 1$, which contributes nothing because no one else was at risk.
+step: At $t = 6$ (if another patient had an event then), patient 1's first record (0, 6] is still in the risk set with exposure 0, because the stop 6 is not before $t = 6$; the exposed record starts after 6.
+answer: Records: (0, 6] exposure 0; (6, 15] exposure 1 with event; (0, 10] exposure 0 censored. At month 15 only the exposed record is at risk.
+
+@mistakes
+- Classifying people by "ever exposed" and counting their follow-up from entry, which puts immortal time in the exposed group.
+- Starting follow-up at diagnosis for the unexposed and at the first prescription for the exposed, so that time zero differs between groups.
+- Creating overlapping or gapped records, or placing the event indicator on every record of a person who had an event.
+- Treating a biomarker measured after baseline as if it were a baseline confounder when it lies on the causal path from the exposure.
+
+@practice mc
+prompt: In an invented study of a cancer screening visit, people are followed from the date of diagnosis. Those who had a "supportive care consultation" at any time after diagnosis are classified as consulted; all others as not consulted. Consulted people appear to survive longer. Which feature of the design most likely produces a spurious benefit?
+choice*: People had to survive from diagnosis until the consultation to be classed as consulted, so the time before it is immortal time.
+choice: Consulted people are older than those not consulted.
+choice: The outcome is death, which is a rare event.
+choice: Cancer registries do not record consultations accurately.
+choice: The comparison is made with a Cox model rather than a logistic model.
+hint: When could a person who died in the first weeks after diagnosis become a "consulted" person?
+solution: Because consultation happens some time after diagnosis, a person who died before it could never be classed as consulted, so their time is in the comparison group, while consulted people have guaranteed survival until their consultation. Measurement error, age and the rarity of death may matter in other ways but do not produce this directional bias.
+
+@practice num
+prompt: In an invented cohort, four patients start a drug at months 3, 9, 5 and 7 after entry. If each is classified as exposed from entry, how many person-months of immortal time are added to the exposed group? Give your answer in person-months.
+answer: 24
+tol: 0.01
+unit: person-months
+check: 3 + 9 + 5 + 7
+hint: Immortal time is the time between entry and the start of treatment for each treated person.
+solution: The time before treatment cannot contain a death among people classified as treated, so the immortal time is $3 + 9 + 5 + 7 = 24$ person-months. The correct analysis counts this time as unexposed.
+
+@practice table
+prompt: Allocate the follow-up of four invented patients to unexposed and exposed time (months), where the exposure is a drug started after entry and time before the first dose counts as unexposed. A patient with no drug start is unexposed throughout. Enter 0 where nothing applies, and complete the totals.
+header: Patient (follow-up months, drug start) | Unexposed months | Exposed months
+cells: A (22, started at 7) | {{7}} | {{15}}
+cells: B (12, never started) | {{12}} | {{0}}
+cells: C (30, started at 18) | {{18}} | {{12}}
+cells: D (16, started at 4) | {{4}} | {{12}}
+cells: Total | {{41}} | {{39}}
+check: [7, 22 - 7, 12, 0, 18, 30 - 18, 4, 16 - 4, 7 + 12 + 18 + 4, 15 + 0 + 12 + 12]
+hint: For a treated patient, the unexposed time is the start month and the exposed time is the follow-up minus the start month.
+solution: Patient A: 7 unexposed and $22 - 7 = 15$ exposed. B: 12 unexposed and 0 exposed. C: 18 and 12. D: 4 and 12. The totals are 41 unexposed and 39 exposed months, which add to the total follow-up of 80 months.
+
+@practice mc
+prompt: An analyst wants to avoid immortal time bias in a study of a drug started at different times after diagnosis, and chooses a landmark analysis at 6 months. Which description is correct?
+choice*: Keep people alive and under observation at 6 months, classify them by whether they had started the drug by then, and start follow-up at 6 months.
+choice: Keep everyone and classify them by whether they ever started the drug at any time, with follow-up from diagnosis.
+choice: Keep only the people who started the drug before 6 months and compare them with the general population.
+choice: Remove everyone who died after 6 months, because they cannot be compared.
+choice: Start follow-up at diagnosis for those who never started the drug and at the start of treatment for those who did.
+hint: In a landmark analysis, exposure is fixed by information up to the landmark, and follow-up begins at the landmark.
+solution: A landmark analysis classifies exposure only from what happened before the landmark time and counts events only afterward, among those still at risk at the landmark, so no one is guaranteed to survive because of their classification. The other designs either keep immortal time (ever treated from diagnosis), or use different time zeros in the two groups. Landmark analyses lose people who die before the landmark and can give different results at different landmarks.
+
+@practice code
+prompt: Write `counting_process(records)` where `records` is a list of `(id, end, event, start)`: the person's follow-up runs from time 0 to `end`, `event` is 1 or 0, and `start` is the time exposure begins, or `None` if it never does (a `start` of 0 or less means exposed from entry; assume `start < end`). Return the list of `(id, t0, t1, event, exposed)` records in the order of the input, one record for an unexposed, always-exposed or never-exposed person and two for a person whose exposure starts inside the follow-up; the event indicator belongs to the last record only.
+starter:
+```python
+def counting_process(records):
+    pass
+```
+tests:
+```python
+rows = counting_process([(1, 15, 1, 6), (2, 10, 0, None)])
+assert rows == [(1, 0, 6, 0, 0), (1, 6, 15, 1, 1), (2, 0, 10, 0, 0)]
+# exposed from entry: a single exposed record
+assert counting_process([(3, 8, 1, 0)]) == [(3, 0, 8, 1, 1)]
+# a censored person who starts exposure: no event on either record
+r = counting_process([(4, 20, 0, 5)])
+assert r == [(4, 0, 5, 0, 0), (4, 5, 20, 0, 1)]
+# the lengths of a person's records add up to the follow-up
+rows = counting_process([(5, 12.5, 1, 3.5), (6, 7, 1, None)])
+assert abs(sum(b - a for i, a, b, _, _ in rows if i == 5) - 12.5) < 1e-12
+assert sum(r[3] for r in rows) == 2
+```
+model:
+```python
+def counting_process(records):
+    """Split follow-up into (start, stop] records with a time-varying exposure indicator."""
+    rows = []
+    for pid, end, event, start in records:
+        if start is None:
+            rows.append((pid, 0, end, event, 0))
+        elif start <= 0:
+            rows.append((pid, 0, end, event, 1))
+        else:
+            rows.append((pid, 0, start, 0, 0))
+            rows.append((pid, start, end, event, 1))
+    return rows
+```
+hint: Handle the three cases separately: never exposed, exposed from entry, exposed from `start`.
+solution: A person whose exposure begins inside follow-up is unexposed on $(0, s]$ and exposed on $(s, y]$, and the event can occur only in the last record. The records of one person are contiguous, which the sum-of-lengths test checks.
+
+@practice code
+prompt: Write `immortal_time_rates(records)` where `records` is a list of `(end, event, start)` with `start` the drug start time or `None`. Return `(biased_rr, correct_rr)`. The biased rate ratio classifies a person as exposed for all of their follow-up from time 0 if they ever have a start time, and compares the exposed and unexposed rates (events divided by person-time). The correct rate ratio allocates the time before `start` to the unexposed group and the time from `start` on to the exposed group. Both ratios are exposed rate divided by unexposed rate.
+starter:
+```python
+def immortal_time_rates(records):
+    pass
+```
+tests:
+```python
+q = [(10, 1, 4), (15, 0, 5), (8, 1, None), (12, 1, None), (20, 0, 3)]
+b, c = immortal_time_rates(q)
+assert abs(b - (1 / 45) / (2 / 20)) < 1e-9
+assert abs(c - (1 / 33) / (2 / 32)) < 1e-9
+# exposure from entry means no immortal time, so the two analyses agree
+b2, c2 = immortal_time_rates([(10, 1, 0), (10, 0, None), (10, 1, None), (10, 0, 0)])
+assert abs(b2 - c2) < 1e-9
+# delayed start: the biased ratio is smaller than the correct one
+b3, c3 = immortal_time_rates([(30, 1, 15), (30, 0, 15), (10, 1, None), (10, 0, None)])
+assert abs(b3 - (1 / 60) / (1 / 20)) < 1e-9 and abs(c3 - (1 / 30) / (1 / 50)) < 1e-9
+assert b3 < c3
+```
+model:
+```python
+def immortal_time_rates(records):
+    """Rate ratios for a delayed-start exposure: biased 'ever treated' and time-varying."""
+    be = bpt_e = bu = bpt_u = 0.0
+    ce = cpt_e = cu = cpt_u = 0.0
+    for end, event, start in records:
+        if start is None:
+            bu += event
+            bpt_u += end
+            cu += event
+            cpt_u += end
+        else:
+            be += event
+            bpt_e += end
+            ce += event
+            cpt_e += end - max(start, 0)
+            cpt_u += max(start, 0)
+    biased = (be / bpt_e) / (bu / bpt_u)
+    correct = (ce / cpt_e) / (cu / cpt_u)
+    return biased, correct
+```
+hint: In the correct analysis, an event in a treated person is an exposed event, since it happens after the drug started.
+hint: Both methods give the never-treated people to the unexposed group; they differ in where the pre-treatment time of treated people goes.
+solution: The biased analysis puts the whole follow-up of treated people, including the time before treatment, in the exposed denominator. The correct analysis puts that time in the unexposed denominator. Here the delay before treatment is large, so the biased ratio is much smaller (0.22) than the correct one (0.48).
+
+@quiz num
+prompt: An invented cohort of five patients is converted to counting-process format. Three of the five start a drug after entry and before the end of their follow-up; the other two never start. How many (start, stop] records are in the data set?
+answer: 8
+tol: 0.01
+unit: records
+check: 5 + 3
+hint: A person who changes exposure contributes two records; others contribute one.
+solution: The three patients who start the drug contribute two records each (before and after the start) and the two who do not contribute one each: $3 \times 2 + 2 = 8$ records.
+
+@quiz mc
+prompt: A researcher defines a treated group as patients who filled at least one prescription during the first two years after a diagnosis, and an untreated group as the others, with follow-up from diagnosis in both. Which fix changes the analysis to avoid immortal time bias while keeping all patients?
+choice*: Treat the prescription as a time-varying exposure: everyone is unexposed from diagnosis and becomes exposed on the date of the first fill.
+choice: Adjust for age and sex in the Cox model.
+choice: Use the log-rank test instead of the Cox model.
+choice: Exclude patients with a follow-up shorter than two years only from the untreated group.
+choice: Restrict to patients who filled a prescription on the day of diagnosis.
+hint: The problem is where the time before the first fill is counted, not who the patients are.
+solution: Making the exposure time-varying allocates the time before the first fill to the unexposed state, so that exposed time begins only when the person can first be exposed. Adjusting for covariates or choosing another test does not change the misallocated time, excluding people only from one group would add selection bias, and restricting to day-of-diagnosis fills changes the question.
+
+@quiz code
+prompt: Write `tv_partial_loglik(rows, beta)` for a Cox model with one time-varying covariate. `rows` is a list of `(start, stop, event, x)` records in counting-process form. For every distinct event time $t$ (a stop with event = 1), the risk set is the records with `start < t <= stop`; add $\beta\sum_{\text{events at }t}x - d_t\ln\sum_{R}e^{\beta x}$, with $d_t$ the number of events at $t$.
+starter:
+```python
+import math
+
+def tv_partial_loglik(rows, beta):
+    pass
+```
+tests:
+```python
+rows = [(0, 3, 0, 0), (3, 9, 1, 1), (0, 7, 1, 0), (0, 5, 0, 0), (5, 12, 0, 1), (0, 4, 1, 0)]
+assert abs(tv_partial_loglik(rows, 0) - (-3.178054)) < 1e-5
+assert abs(tv_partial_loglik(rows, 0.7) - (-3.920256)) < 1e-5
+assert abs(tv_partial_loglik(rows, -0.5) - (-2.770270)) < 1e-5
+# a record that ends before an event time is not in that risk set
+short = [(0, 2, 0, 1), (0, 5, 1, 0), (0, 6, 0, 1)]
+assert abs(tv_partial_loglik(short, 1.0) - (-math.log(1 + math.e))) < 1e-9
+```
+model:
+```python
+import math
+
+def tv_partial_loglik(rows, beta):
+    """Log partial likelihood with a time-varying covariate (counting-process rows)."""
+    total = 0.0
+    for t in sorted({stop for start, stop, event, x in rows if event}):
+        risk = [x for start, stop, event, x in rows if start < t <= stop]
+        failed = [x for start, stop, event, x in rows if event and stop == t]
+        total += beta * sum(failed) - len(failed) * math.log(sum(math.exp(beta * v) for v in risk))
+    return total
+```
+hint: The covariate value used for a person at time $t$ is the value on the record that contains $t$.
+solution: The only change from week 7 is that the risk set is built from records whose interval contains $t$, so a person's covariate value can differ between event times. The last test has a record that ends at 2, before the event at 5, so it is not in that risk set.

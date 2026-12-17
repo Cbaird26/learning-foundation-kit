@@ -1,0 +1,262 @@
+@lesson
+title: Overdispersion and negative binomial models
+summary: Detect overdispersion in count data with the Pearson statistic, correct standard errors by quasi-Poisson scaling or a robust variance, and fit a negative binomial model with a given dispersion.
+objective: Explain what overdispersion is, its common sources and what it does to standard errors and intervals.
+objective: Compute the Pearson dispersion statistic from observed and fitted counts and judge it against its degrees of freedom.
+objective: Apply the quasi-Poisson correction and write the iteratively reweighted least squares update for a negative binomial model with a given dispersion parameter.
+objective: Choose among Poisson with robust errors, quasi-Poisson and negative binomial models and report the choice.
+reading: Rodríguez's lecture notes on generalized linear models: the chapter on Poisson models for count data (look up the topics of overdispersion and the negative binomial and quasi-likelihood extensions; if the notes do not cover them, a text on count data regression will).
+@article
+Fifteen invented school districts report their annual count of nurse visits for asthma, and each reports its student-years of enrollment. Seven districts ran an indoor-air program. The Poisson model with a student-year offset gives a clean rate ratio and a narrow interval. But the districts also differ in building age, in how they record visits and in many things nobody measured, so the counts bounce around their fitted values far more than a Poisson distribution allows. The Poisson interval then claims more precision than the data have.
+
+### Overdispersion
+
+A Poisson count has variance equal to its mean. Real counts often have variance larger than the mean, which is **overdispersion**. Common sources:
+
+- **Unmeasured heterogeneity.** Units with the same covariates have different true rates (clinics, neighborhoods, people).
+- **Clustering and correlation.** Events in the same person or household are dependent, so counts come in clumps.
+- **Contagion or a rate that changes within a cell.** One event raises the probability of the next, or the rate is not constant over the person-time of a cell.
+- **Omitted covariates and a misspecified mean.** Missing structure looks like extra variance.
+
+If the mean model is correct, the Poisson coefficients remain consistent, since the Poisson score equations are unbiased for any distribution with the right mean. What goes wrong is the **variance**: the model-based standard errors are too small, intervals too narrow and $p$-values too small. If the mean model is wrong, the estimates are biased too.
+
+### Detecting it
+
+For grouped data, the **Pearson statistic**
+
+$$X^2 = \sum_i \frac{(y_i - \hat\mu_i)^2}{\hat\mu_i}$$
+
+has expected value near its residual degrees of freedom $n - p$ when the Poisson model holds. The **dispersion estimate** is $\hat\phi = X^2/(n - p)$. A value near 1 is consistent with the Poisson assumption, and a value well above 1 (say, 1.5 or more with enough observations) signals overdispersion. The deviance ratio can also be used, but it is unreliable when counts are small. Sparse counts (fitted means below about 1 or 2) make both statistics unstable, so look at residual plots and group the data.
+
+A value below 1 (underdispersion) is rare in health data and usually points to something like a cap on events or regular spacing.
+
+### Remedies
+
+1. **Quasi-Poisson.** Keep the Poisson mean model and the point estimates, and multiply every variance by $\hat\phi$. Standard errors are multiplied by $\sqrt{\hat\phi}$. It has no likelihood, so there is no AIC, and the likelihood ratio test is replaced by an $F$-type comparison.
+2. **Robust (sandwich) variance.** The estimator of week 6 applies to Poisson models for counts as well. It does not need a specific form for the extra variance.
+3. **Negative binomial.** Suppose each unit's mean is multiplied by an unobserved factor $G$ with mean 1 and variance $\alpha$ (a gamma distribution), and the count given $G$ is Poisson. The marginal distribution is negative binomial with
+
+$$E(Y) = \mu, \qquad \text{Var}(Y) = \mu + \alpha\mu^2.$$
+
+Here $\alpha > 0$ is the **dispersion parameter** (as $\alpha \to 0$ the model becomes Poisson). The variance grows with the square of the mean, which fits counts where the heterogeneity is proportional to the rate. With a log link and a given $\alpha$, the model is a GLM and IRLS applies with weight
+
+$$W_i = \frac{\mu_i}{1 + \alpha\mu_i}, \qquad z_i = (\eta_i - o_i) + \frac{y_i - \mu_i}{\mu_i}.$$
+
+Compared with Poisson, large means are down-weighted and the standard errors are larger. In practice $\alpha$ is estimated by maximum likelihood jointly with $\beta$ (software does this), and here it is supplied.
+
+The exponentiated coefficients are rate ratios as before. They are not identical to the Poisson ones, because the weights differ, but should be close when the mean model is right.
+
+### Choosing
+
+- **Poisson with a robust variance** is a safe default for rate ratios: it needs only the mean model and does not need a distributional assumption, at some cost in efficiency.
+- **Negative binomial** gains efficiency when the variance form is right and gives a likelihood for model comparison; check that $\hat\alpha$ is stable.
+- **Quasi-Poisson** is a simple fix when variance is proportional to the mean ($\text{Var} = \phi\mu$).
+- If overdispersion comes from known clusters, model the clustering directly (week 11).
+- **Excess zeros** (many people with no events at all) are a separate problem, handled by zero-inflated or hurdle models, which are beyond this course.
+
+Whatever the choice, report the dispersion statistic and the method used for standard errors.
+
+@example
+title: Pearson dispersion and the quasi-Poisson correction
+problem: A Poisson model with two parameters is fitted to six invented groups. The observed counts are $y = (2, 9, 4, 15, 1, 7)$ and the fitted means are $\hat\mu = (4, 6, 5, 8, 3, 6)$. Compute the Pearson statistic, the dispersion estimate, and the factor by which standard errors should be inflated.
+step: The terms $(y - \mu)^2/\mu$ are $4/4 = 1.000$, $9/6 = 1.500$, $1/5 = 0.200$, $49/8 = 6.125$, $4/3 = 1.333$ and $1/6 = 0.167$.
+step: The Pearson statistic is $X^2 = 10.325$ on $n - p = 6 - 2 = 4$ degrees of freedom.
+step: The dispersion estimate is $\hat\phi = 10.325/4 = 2.58$, well above 1.
+step: Quasi-Poisson standard errors are the Poisson ones multiplied by $\sqrt{2.58} = 1.61$, so a Poisson interval is about 1.6 times too narrow.
+answer: $X^2 = 10.33$ on 4 degrees of freedom, $\hat\phi = 2.58$; multiply the Poisson standard errors by 1.61. The group with 15 against 8 expected contributes most of the excess.
+
+@example
+title: Variance under a negative binomial model
+problem: A negative binomial model has $\alpha = 0.5$. For a unit with mean $\mu = 10$, compare its variance and its IRLS weight with those of a Poisson model.
+step: Variance: $\mu + \alpha\mu^2 = 10 + 0.5 \times 100 = 60$, compared with 10 for Poisson. The standard deviation is 7.7 rather than 3.2.
+step: IRLS weight: $W = \mu/(1 + \alpha\mu) = 10/(1 + 5) = 1.667$, compared with 10 for Poisson.
+step: For an intercept-only model, the information is the sum of the weights, so the standard error of the intercept is larger by $\sqrt{10/1.667} = \sqrt{6} = 2.45 = \sqrt{1 + \alpha\mu}$.
+answer: Variance 60 (against 10), weight 1.667 (against 10); standard errors are $\sqrt{1 + \alpha\mu} = 2.45$ times those of the Poisson model for units with mean 10.
+
+@mistakes
+- Reporting a Poisson interval for a rate ratio from counts whose Pearson ratio is 3 or more. The interval is too narrow by a factor of about $\sqrt{\hat\phi}$.
+- Computing the dispersion statistic with $n$ instead of $n - p$ degrees of freedom, or from individual-level data with mostly zero counts, where the statistic is not informative.
+- Switching to a negative binomial model to "fix" a poor fit caused by a missing covariate or interaction. Overdispersion can be a symptom of a misspecified mean.
+- Comparing a quasi-Poisson model with a negative binomial one by AIC (the quasi-Poisson model has no likelihood).
+- Treating the negative binomial coefficients as a different effect from the Poisson ones: both estimate a rate ratio, and a large difference is a warning about the mean model.
+
+@practice num
+prompt: A Poisson model with 2 parameters is fitted to eight invented groups with observed counts $y = (1, 6, 0, 11, 4, 8, 3, 9)$ and fitted means $\hat\mu = (3, 5, 2, 7, 5, 6, 4, 6)$. Compute the dispersion estimate $\hat\phi = X^2/(n - p)$. Round to two decimal places.
+answer: 1.41
+unit: dispersion
+tol: 0.005
+check: sum((a - m) ** 2 / m for a, m in zip([1, 6, 0, 11, 4, 8, 3, 9], [3, 5, 2, 7, 5, 6, 4, 6])) / 6
+hint: Sum $(y - \mu)^2/\mu$ over the eight groups, then divide by $8 - 2 = 6$.
+solution: The terms are $1.333$, $0.200$, $2.000$, $2.286$, $0.200$, $0.667$, $0.250$ and $1.500$, which sum to $X^2 = 8.436$. Dividing by 6 degrees of freedom gives $\hat\phi = 1.41$: a modest excess, which would inflate standard errors by $\sqrt{1.41} = 1.19$.
+
+@practice code
+prompt: Write `dispersion(y, mu, n_params)` that returns the Pearson dispersion estimate $X^2/(n - p)$, where $X^2 = \sum (y_i - \mu_i)^2/\mu_i$ and `n_params` is the number of fitted coefficients.
+starter:
+```python
+def dispersion(y, mu, n_params):
+    pass
+```
+tests:
+```python
+assert abs(dispersion([2, 9, 4, 15, 1, 7], [4, 6, 5, 8, 3, 6], 2) - 2.58125) < 1e-9
+assert abs(dispersion([1, 6, 0, 11, 4, 8, 3, 9], [3, 5, 2, 7, 5, 6, 4, 6], 2) - 1.40595) < 1e-4
+assert dispersion([5, 5, 5], [5, 5, 5], 1) == 0
+# one fitted parameter leaves n - 1 degrees of freedom
+assert abs(dispersion([8, 12, 6, 14], [10, 10, 10, 10], 1) - (4 + 4 + 16 + 16) / 10 / 3) < 1e-12
+```
+model:
+```python
+def dispersion(y, mu, n_params):
+    """Pearson chi-square divided by the residual degrees of freedom."""
+    pearson = sum((yi - mi) ** 2 / mi for yi, mi in zip(y, mu))
+    return pearson / (len(y) - n_params)
+```
+hint: The residual degrees of freedom are the number of groups minus the number of parameters.
+solution: The Pearson statistic sums the squared standardized residuals, and dividing by the residual degrees of freedom puts it on a scale where 1 is what the Poisson model predicts. The first set of counts gives 2.58 and the second 1.41.
+
+@practice code
+prompt: Write `quasi_poisson(X, y, person_years)` that fits a Poisson regression with a log person-year offset using `phstats.glm_fit` and returns `(coef, se_scaled, phi)`: the coefficients, the standard errors multiplied by $\sqrt{\hat\phi}$ (but never reduced when $\hat\phi < 1$), and the Pearson dispersion estimate $\hat\phi$. Use `fit['fitted']` for the fitted means.
+starter:
+```python
+import math
+import phstats
+
+def quasi_poisson(X, y, person_years):
+    pass
+```
+tests:
+```python
+py = [300, 450, 250, 520, 380, 410, 350, 280, 500, 420, 330, 460]
+events = [3, 1, 8, 7, 12, 2, 14, 12, 8, 10, 9, 16]
+X = [[1, 0]] * 6 + [[1, 1]] * 6
+coef, se, phi = quasi_poisson(X, events, py)
+assert abs(coef[1] - 0.72470) < 1e-3
+assert abs(phi - 2.80261) < 1e-3
+assert abs(se[1] - 0.35432) < 1e-3 and abs(se[0] - 0.29142) < 1e-3
+# data that are not overdispersed keep the Poisson standard errors
+coef2, se2, phi2 = quasi_poisson([[1, 0], [1, 1], [1, 0], [1, 1]], [10, 10, 10, 10], [1, 1, 1, 1])
+assert phi2 < 1e-9 and abs(se2[1] - math.sqrt(1 / 20 + 1 / 20)) < 1e-4
+```
+model:
+```python
+import math
+import phstats
+
+def quasi_poisson(X, y, person_years):
+    """Poisson fit with quasi-Poisson standard errors."""
+    offset = [math.log(t) for t in person_years]
+    fit = phstats.glm_fit(X, y, family='poisson', offset=offset)
+    mu = fit['fitted']
+    phi = sum((yi - m) ** 2 / m for yi, m in zip(y, mu)) / (len(y) - len(X[0]))
+    scale = math.sqrt(max(phi, 1.0))
+    return fit['coef'], [s * scale for s in fit['se']], phi
+```
+hint: Compute $\hat\phi$ from the fitted means, then scale each standard error by $\sqrt{\max(\hat\phi, 1)}$.
+solution: The coefficients are the Poisson ones; only the standard errors change. In the twelve-clinic data the Pearson statistic is 28.03 on 10 degrees of freedom, so $\hat\phi = 2.80$ and the exposure standard error rises from 0.212 to 0.354, widening the interval for the rate ratio, 2.06, from 1.36 to 3.12 (Poisson) to 1.03 to 4.13 (quasi-Poisson).
+
+@practice code
+prompt: Write `nb_irls(X, y, alpha, offset, iterations=25)` that fits a negative binomial regression with a log link and a given dispersion `alpha` by IRLS from zero coefficients. With $\eta_i = x_i\beta + o_i$ and $\mu_i = e^{\eta_i}$, use the weight $W_i = \mu_i/(1 + \alpha\mu_i)$ and working response $z_i = (\eta_i - o_i) + (y_i - \mu_i)/\mu_i$, and solve the weighted normal equations with `psystats.solve`. Run `iterations` updates, then return `(coef, se)` where `se` comes from the diagonal of the inverse of $X^\top W X$ (`psystats.inv`) at the final coefficients.
+starter:
+```python
+import math
+import psystats
+
+def nb_irls(X, y, alpha, offset, iterations=25):
+    pass
+```
+tests:
+```python
+py = [300, 450, 250, 520, 380, 410, 350, 280, 500, 420, 330, 460]
+events = [3, 1, 8, 7, 12, 2, 14, 12, 8, 10, 9, 16]
+X = [[1, 0]] * 6 + [[1, 1]] * 6
+off = [math.log(t) for t in py]
+coef, se = nb_irls(X, events, 0.3, off)
+assert abs(coef[0] - (-4.19259)) < 1e-3 and abs(coef[1] - 0.70224) < 1e-3
+assert abs(se[0] - 0.28234) < 1e-3 and abs(se[1] - 0.37970) < 1e-3
+# a very small dispersion reproduces the Poisson fit
+coef, se = nb_irls(X, events, 1e-9, off)
+assert abs(coef[1] - 0.72470) < 1e-3 and abs(se[1] - 0.21165) < 1e-3
+# the NB standard error is larger than the Poisson one
+assert nb_irls(X, events, 0.3, off)[1][1] > 0.25
+```
+model:
+```python
+import math
+import psystats
+
+def nb_irls(X, y, alpha, offset, iterations=25):
+    """Negative binomial regression (log link, fixed alpha) by IRLS."""
+    p = len(X[0])
+    beta = [0.0] * p
+
+    def parts(b):
+        eta = [sum(bj * v for bj, v in zip(b, row)) + o for row, o in zip(X, offset)]
+        mu = [math.exp(e) for e in eta]
+        w = [m / (1 + alpha * m) for m in mu]
+        z = [(e - o) + (yi - m) / m for e, o, yi, m in zip(eta, offset, y, mu)]
+        xtwx = [[sum(wi * row[j] * row[k] for wi, row in zip(w, X)) for k in range(p)]
+                for j in range(p)]
+        return w, z, xtwx
+
+    for _ in range(iterations):
+        w, z, xtwx = parts(beta)
+        xtwz = [sum(wi * row[j] * zi for wi, row, zi in zip(w, X, z)) for j in range(p)]
+        beta = psystats.solve(xtwx, xtwz)
+    _, _, xtwx = parts(beta)
+    cov = psystats.inv(xtwx)
+    return beta, [math.sqrt(cov[j][j]) for j in range(p)]
+```
+hint: The weights are smaller than the Poisson weights, which are $\mu_i$.
+hint: Recompute the weights at the final coefficients for the standard errors.
+solution: The only change from the Poisson update of week 2 is the weight $\mu/(1 + \alpha\mu)$. With $\alpha = 0.3$ the exposure rate ratio is $e^{0.702} = 2.02$ and its standard error is 0.380, larger than the Poisson 0.212 and close to the quasi-Poisson 0.354. With a tiny $\alpha$ the weights return to $\mu$ and the Poisson fit reappears.
+
+@practice matrix
+prompt: In a count model, a unit has mean $\mu = 10$. Choose the model whose variance function gives each variance, when the quasi-Poisson dispersion is $\phi = 2$ and the negative binomial dispersion is $\alpha = 0.2$.
+column: Poisson
+column: Quasi-Poisson with a dispersion of 2
+column: Negative binomial with a dispersion of 0.2
+row: The variance of the count is 10. => Poisson
+row: The variance of the count is 20. => Quasi-Poisson with a dispersion of 2
+row: The variance of the count is 30. => Negative binomial with a dispersion of 0.2
+row: The variance is a constant multiple of the mean, whatever the mean. => Quasi-Poisson with a dispersion of 2
+row: The variance grows with the square of the mean. => Negative binomial with a dispersion of 0.2
+hint: Evaluate $\mu$, $\phi\mu$ and $\mu + \alpha\mu^2$ at $\mu = 10$.
+solution: Poisson: $V = \mu = 10$. Quasi-Poisson: $V = \phi\mu = 20$, proportional to the mean. Negative binomial: $V = \mu + \alpha\mu^2 = 10 + 0.2 \times 100 = 30$, with a squared term that makes the variance grow faster than the mean.
+
+@practice mc
+prompt: A Poisson rate model for counts of injuries in 30 invented work crews has a Pearson dispersion estimate of 3.4 on 27 degrees of freedom. The rate ratio for a safety training program is 0.70 with a model-based 95% interval of 0.55 to 0.89. Which statement is best?
+choice*: The data are overdispersed; the point estimate stands, but the interval is too narrow and should be widened by quasi-Poisson, robust or negative binomial methods.
+choice: The data are underdispersed, so the interval is too wide and may be narrowed.
+choice: The rate ratio is biased and must be discarded, because overdispersion always biases the estimate.
+choice: The interval is correct, because the Pearson statistic applies only to individual-level data.
+hint: Compare 3.4 with 1, and ask which parts of the output depend on the variance.
+solution: A dispersion estimate of 3.4 is well above 1, so the variance is greater than the Poisson model assumes. If the mean model is correct the coefficient is still consistent, but the model-based standard error is too small by about $\sqrt{3.4} = 1.8$, so the interval needs a correction. The statistic is meaningful for grouped counts like these, and overdispersion widens intervals; it does not by itself bias the estimate.
+
+@quiz mc
+prompt: Which statement best describes the negative binomial model with a log link and dispersion $\alpha$ for count data?
+choice*: It has variance $\mu + \alpha\mu^2$, so it allows more variance than the mean, and as $\alpha$ approaches zero it becomes the Poisson model.
+choice: It has variance $\alpha\mu$, so it is the same as the quasi-Poisson model.
+choice: It has variance $\mu(1 - \mu)$ and is used for binary outcomes.
+choice: It has variance equal to the mean and corrects bias in the coefficients.
+hint: Write the variance with $\alpha = 0$ and see which model results.
+solution: The negative binomial variance $\mu + \alpha\mu^2$ exceeds the mean when $\alpha > 0$ and equals it when $\alpha = 0$ (Poisson). Quasi-Poisson has variance proportional to the mean, a Bernoulli variance is $\mu(1 - \mu)$, and the negative binomial model is meant to allow extra variance, not to correct bias.
+
+@quiz num
+prompt: A Poisson model with 1 parameter (an intercept only) is fitted to four invented groups. The counts are 4, 8, 2 and 10, and the fitted mean is 6 for every group. Compute the Pearson dispersion estimate. Round to two decimal places.
+answer: 2.22
+unit: dispersion
+tol: 0.005
+check: ((4 - 6) ** 2 + (8 - 6) ** 2 + (2 - 6) ** 2 + (10 - 6) ** 2) / 6 / 3
+hint: The residual degrees of freedom are $4 - 1 = 3$.
+solution: $X^2 = (4 + 4 + 16 + 16)/6 = 6.667$ and $\hat\phi = 6.667/3 = 2.22$.
+
+@quiz table
+prompt: A Poisson model for invented clinic counts gives an exposure coefficient of 0.50 with a Poisson standard error of 0.15, and the dispersion estimate is $\hat\phi = 4.0$. Complete the quasi-Poisson standard error (two decimal places) and the rate ratio with its 95% limits (two decimal places) based on it. Round only at the end.
+header: Quantity | Value
+cells: Quasi-Poisson standard error | {{0.30}}
+cells: Rate ratio | {{1.65}}
+cells: Lower limit | {{0.92}}
+cells: Upper limit | {{2.97}}
+check: [0.15 * math.sqrt(4.0), math.exp(0.50), math.exp(0.50 - 1.96 * 0.15 * math.sqrt(4.0)), math.exp(0.50 + 1.96 * 0.15 * math.sqrt(4.0))]
+hint: Multiply the Poisson standard error by $\sqrt{\hat\phi}$.
+solution: $\sqrt{4.0} = 2$, so the standard error is $0.30$. The rate ratio is $e^{0.50} = 1.65$ and the limits are $\exp(0.50 \pm 1.96 \times 0.30)$, from $0.92$ to $2.97$. The Poisson interval, $1.23$ to $2.21$, excluded 1, and the quasi-Poisson interval does not.

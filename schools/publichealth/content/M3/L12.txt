@@ -1,0 +1,232 @@
+@lesson
+title: Health information systems, interoperability and informatics
+summary: Describe how health information moves to public health (electronic laboratory reporting, electronic case reporting, health information exchange), explain interoperability, and process structured reports in Python.
+objective: Describe the main health information systems that feed surveillance and the flow of data between them.
+objective: Explain electronic laboratory reporting, electronic case reporting and health information exchange in general terms, with their benefits and limits.
+objective: Distinguish syntactic, semantic and organizational interoperability.
+objective: Parse a structured message, map local codes to standard codes and apply a reporting trigger in Python, and outline a data-sharing plan.
+reading: CDC, Updated Guidelines for Evaluating Public Health Surveillance Systems (MMWR, 2001): the part on simplicity, flexibility and stability of surveillance systems (look up system architecture and flexibility).
+
+@article
+At 8:40 on a Tuesday morning a laboratory result for a reportable infection is finalized. Years ago a clerk would have copied it onto a paper form and faxed it, and the health department would have keyed it in days later. Today the laboratory's computer system sends the result, as a structured electronic message, to the state's surveillance system within minutes, where it is matched to an existing case or creates a new one, and a notification goes to the local health department. **Public health informatics** is the discipline that designs, builds and manages these systems and the data they carry so that information gets to those who must act on it, in a form they can use.
+
+### The systems that feed public health
+
+- **Electronic health records (EHRs)** hold clinicians' notes, diagnoses, orders and results. They are designed for care and billing; public health uses them secondarily.
+- **Laboratory information systems** hold test orders and results. Laboratories send results of reportable conditions to health departments by **electronic laboratory reporting (ELR)**, which is faster and more complete than manual reports.
+- **Electronic case reporting (eCR)** is the automatic generation and electronic transmission of a case report from the EHR to public health when the record meets **trigger** criteria for a reportable condition. A report can carry clinical details that a laboratory result lacks (symptoms, onset, treatment, and pregnancy or occupation), and the health department sends back confirmation or guidance.
+- **Health information exchange (HIE)** is the secure electronic sharing of health information among organizations (hospitals, clinics, laboratories, health departments). An exchange can provide a data feed to public health or let public health look up records to complete an investigation, under agreements and consent rules.
+- **Registries and immunization information systems** collect records for defined conditions or services (week 3).
+- **The health department's surveillance system** receives, deduplicates (week 6), classifies (week 2) and analyzes the data.
+
+Benefits of electronic reporting are timeliness, completeness (more cases reach the health department), better data quality (standard fields, fewer typing errors) and lower burden on staff. Risks and limits include duplicates when several routes carry the same case, incomplete or inaccurate fields that the sender does not control, uneven capacity (smaller clinics and health departments may lack the resources), and security risks.
+
+### Interoperability
+
+**Interoperability** is the ability of different systems to exchange data and use what they receive. It has levels:
+
+- **Syntactic (technical) interoperability**: the systems agree on the format and structure of messages, so that one can read the fields and values of the other.
+- **Semantic interoperability**: they agree on meaning, using **standard vocabularies** for laboratory tests, diseases and other concepts, so that a code means the same thing at both ends.
+- **Organizational interoperability**: legal agreements, policies, governance and trust that allow data to flow (week 11).
+
+In practice most of the work is semantic: a laboratory may use its own local codes for tests, which must be **mapped** (a crosswalk) to standard codes before the health department can classify them. Codes that do not map ("unmapped codes") are a common data-quality problem and have to be tracked.
+
+### Data modernization and governance
+
+Many health departments are modernizing: replacing separate disease-specific systems with shared platforms, moving to cloud services, using automated feeds and standard formats. The principles remain: define the data, the use and the decision; agree on standards; protect privacy and security; document the flows; and plan for people and funds to maintain the system. Because each part of the system can be a point of failure, public health agencies map **data flows** (who sends what to whom, how often and in what format) and monitor the flows for breaks; a laboratory that stops sending for two days is itself a signal.
+
+### Equity and capacity
+
+Systems that rely on large electronic health record systems or on well-funded health departments leave out places without them: small and rural clinics, tribal health programs and community clinics. If those places are missing, the data under-represent the people they serve. Data modernization should be planned with the sources that are hardest to connect, and the resulting data should be examined for who is missing.
+
+### Python for structured data
+
+Programs read structured messages, check them, map codes and apply triggers. The standard library has `json` for the common text format of structured data and string methods for simple delimited formats:
+
+```python
+import json
+record = json.loads('{"dx": ["A01", "B20"]}')
+```
+
+Automatic checks of the incoming data (required fields present, codes mapped, dates valid) catch problems at the door, and a count of what failed is a measure of data quality for each sender.
+
+@example
+title: Mapping local codes to standard codes
+problem: An invented laboratory sends test results with local codes. The crosswalk (invented) is: FLU-A to 1001, FLU-B to 1002, RSV to 1003. A day's results have codes FLU-A, RSV, FLU-A, COV-X, FLU-B and RSV. Map them and report the share mapped.
+step: Map each code: FLU-A to 1001, RSV to 1003, FLU-A to 1001, COV-X has no entry, FLU-B to 1002, RSV to 1003.
+step: Mapped: 5 of 6 results, $5/6 = 83.3\%$.
+step: The unmapped code COV-X goes to a list of unmapped codes for the data steward and the laboratory. Do not guess a mapping, and do not drop the result silently.
+step: Until it is mapped, the result is held for review so that it cannot be missed by the case classification.
+answer: 5 of 6 results are mapped (83.3%); COV-X is unmapped.
+
+@example
+title: Does a record trigger an electronic case report?
+problem: In an invented eCR system, the trigger codes for reportable conditions are B01 and B05. A patient's record has the diagnosis codes J20 and B05. Does it trigger a report? Another patient has J20 and A09 only.
+step: Compare each diagnosis code with the trigger set {B01, B05}.
+step: Patient 1 has B05, which is in the set, so the record triggers a case report to public health.
+step: Patient 2 has J20 and A09, neither in the set, so there is no trigger.
+step: Triggers are matched on codes, so a condition coded in an unexpected way (a local code, a free-text diagnosis) will be missed. This is one reason the system's sensitivity is evaluated, and why codes are mapped.
+answer: Patient 1 triggers a report; patient 2 does not.
+
+@mistakes
+- Treating electronic reporting as complete. Records without the trigger code, small clinics without connections and unmapped local codes are all missing.
+- Dropping or guessing results with unmapped codes. Track them, hold them for review and fix the crosswalk.
+- Confusing the formats of messages with their meaning. Two systems can exchange files perfectly and still disagree about what a code means.
+- Counting electronic reports from several routes as separate cases. Deduplicate across routes.
+
+@practice code
+prompt: Write `parse_report(text)` for an invented message format: fields are separated by `|`, and each field is `key=value`. Return a dictionary of keys to values (strings). Strip spaces around keys and values, ignore empty fields, and let a later field replace an earlier one with the same key. A field without `=` is ignored.
+starter:
+```python
+def parse_report(text):
+    pass
+```
+tests:
+```python
+assert parse_report("id=17|dx=B05|onset=2025-03-02") == {"id": "17", "dx": "B05", "onset": "2025-03-02"}
+assert parse_report(" id = 17 | dx = B05 ||") == {"id": "17", "dx": "B05"}
+assert parse_report("id=1|id=2") == {"id": "2"}
+assert parse_report("garbage|id=9") == {"id": "9"}
+assert parse_report("") == {}
+assert parse_report("note=a=b") == {"note": "a=b"}
+```
+model:
+```python
+def parse_report(text):
+    """Parse 'key=value|key=value' into a dictionary."""
+    result = {}
+    for field in text.split("|"):
+        if "=" not in field:
+            continue
+        key, value = field.split("=", 1)
+        result[key.strip()] = value.strip()
+    return result
+```
+hint: Split on `|`, then split each field on the first `=` only.
+solution: Splitting each field at the first equals sign keeps values that contain an equals sign (the last test). Fields without an equals sign, including empty ones, are skipped, and assigning into a dictionary lets a later key replace an earlier one.
+
+@practice code
+prompt: Write `map_codes(codes, crosswalk)` that maps each local code in `codes` (a list of strings) to its standard code using the dictionary `crosswalk`. Return a tuple `(mapped, unmapped, percent_mapped)`: `mapped` is the list of standard codes in the order of the input with `None` for a code that is not in the crosswalk, `unmapped` is the sorted list of distinct local codes that are not in the crosswalk, and `percent_mapped` is the percentage of the input codes that were mapped (`0.0` for an empty list).
+starter:
+```python
+def map_codes(codes, crosswalk):
+    pass
+```
+tests:
+```python
+cw = {"FLU-A": "1001", "FLU-B": "1002", "RSV": "1003"}
+m, u, p = map_codes(["FLU-A", "RSV", "COV-X", "FLU-B", "COV-X", "ZZ"], cw)
+assert m == ["1001", "1003", None, "1002", None, None]
+assert u == ["COV-X", "ZZ"]
+assert abs(p - 50.0) < 1e-9
+m, u, p = map_codes(["RSV"], cw)
+assert m == ["1003"] and u == [] and abs(p - 100.0) < 1e-9
+m, u, p = map_codes([], cw)
+assert m == [] and u == [] and p == 0.0
+```
+model:
+```python
+def map_codes(codes, crosswalk):
+    """Map local codes to standard codes; report the unmapped ones."""
+    mapped = [crosswalk.get(c) for c in codes]
+    unmapped = sorted({c for c in codes if c not in crosswalk})
+    if not codes:
+        return mapped, unmapped, 0.0
+    percent = sum(1 for m in mapped if m is not None) / len(codes) * 100
+    return mapped, unmapped, percent
+```
+hint: `crosswalk.get(code)` returns `None` when the code is missing.
+solution: A lookup with a default of `None` keeps the position of every result so that nothing is silently dropped, and the set of unmapped codes goes to the data steward. The percentage counts results, not distinct codes, which is what a reader of the data-quality report needs.
+
+@practice num
+prompt: Before electronic laboratory reporting, the median delay between a test result and the health department's receipt was 9 days. After it, the median delay was 2 days. By what percentage did the median delay fall? Round to one decimal place.
+answer: 77.8
+unit: %
+tol: 0.05
+check: (9 - 2) / 9 * 100
+hint: Percent reduction is the decrease divided by the starting value.
+solution: The delay fell by $9 - 2 = 7$ days, which is $7/9 = 77.8\%$ of the original. Compare also the proportion of delays within a target time and the completeness of the reports; a faster system that carries fewer cases is not an improvement.
+
+@practice table
+prompt: An invented health department received 500 reports of a reportable condition by three routes in a month. For each route compute its share of all reports and the percentage received within one day (both as percentages with one decimal place).
+header: Route | Reports | Share of all reports (%) | Received within 1 day | On time (%)
+cells: Fax | 120 | {{24.0}} | 54 | {{45.0}}
+cells: Electronic laboratory report | 300 | {{60.0}} | 285 | {{95.0}}
+cells: Electronic case report | 80 | {{16.0}} | 76 | {{95.0}}
+check: [120 / 500 * 100, 54 / 120 * 100, 300 / 500 * 100, 285 / 300 * 100, 80 / 500 * 100, 76 / 80 * 100]
+hint: A route's share uses the total number of reports; its on-time percentage uses that route's own reports.
+solution: The shares are $120/500 = 24.0\%$, $300/500 = 60.0\%$ and $80/500 = 16.0\%$. The on-time percentages are $54/120 = 45.0\%$, $285/300 = 95.0\%$ and $76/80 = 95.0\%$. Electronic routes are far more timely, and fax, 24% of reports, is the main source of late ones.
+
+@practice matrix
+prompt: Choose the level of interoperability that each problem or solution concerns.
+column: Syntactic (format)
+column: Semantic (shared meaning)
+column: Organizational (agreements and policy)
+row: Two systems exchange files, but one puts the date before the patient identifier and the other expects the reverse, so the receiver cannot read the fields. => Syntactic (format)
+row: A laboratory's local code for a test is mapped to the standard code that the health department uses. => Semantic (shared meaning)
+row: A signed agreement says which agency may query which records and under what conditions. => Organizational (agreements and policy)
+row: Two systems use the same standard code, but one uses it for a screening test and one for a diagnostic test with a different meaning, and the definitions are reconciled. => Semantic (shared meaning)
+row: A health department and a hospital system adopt a common message layout. => Syntactic (format)
+hint: Is the problem about the layout of data, the meaning of codes, or the rules and trust between organizations?
+solution: Field order and layout are syntactic. Local-to-standard mapping and agreement about what a code means are semantic. Who may query what, and under what conditions, is organizational. A common message layout is a syntactic solution.
+
+@practice self
+prompt: A county health department and a hospital system propose to share emergency department visit data (for syndromic surveillance) and electronic case reports (for reportable conditions). In five or six sentences, outline a data-sharing plan: the purposes and data elements, the legal basis and agreement, the security and privacy measures, how you would check data quality, and who is responsible.
+solution: Purposes: detect outbreaks early from visit data, and complete case reports for reportable conditions to speed investigations. Data elements are limited to the minimum necessary: for visits, date and time, a chief complaint, age band, sex, and a geographic area such as zip code; for case reports, the identifiers and clinical fields that investigators need. The legal basis is the state reporting law and the HIPAA permission to disclose to a public health authority for surveillance; a written data-sharing agreement states the purpose, elements, permitted and prohibited uses (no re-identification or onward sharing), the security requirements, the small-cell rule for publication, retention and destruction, breach notification and the review date. Security includes encrypted transmission, role-based access with logs, and secure storage. Quality is checked by monitoring the volume of messages for breaks, the completeness and validity of key fields, the share of unmapped codes, and duplicates across routes, with a monthly report to the hospital. A named data steward in each organization is responsible, with a contact for problems, and the plan is reviewed with legal and ethics staff before it starts.
+rubric: States purposes and limits the data elements to the minimum necessary.
+rubric: Names the legal basis and the contents of the agreement.
+rubric: Covers security and privacy measures and quality monitoring.
+rubric: Assigns responsibility and review.
+hint: Think of the agreement as answering who, what, why, how safely and what if something goes wrong.
+
+@quiz code
+prompt: Write `triggers_report(record_json, trigger_codes)` for an electronic case reporting rule. `record_json` is a JSON text for an object with a key `"diagnoses"` holding a list of diagnosis code strings (the key may be missing, or the list empty). `trigger_codes` is a collection of codes. Return `True` if any diagnosis code, compared without regard to case and ignoring spaces at the ends, matches a trigger code (compared the same way), otherwise `False`.
+starter:
+```python
+import json
+
+def triggers_report(record_json, trigger_codes):
+    pass
+```
+tests:
+```python
+t = {"B01", "B05"}
+assert triggers_report('{"diagnoses": ["J20", "b05"]}', t) is True
+assert triggers_report('{"diagnoses": ["J20", "A09"]}', t) is False
+assert triggers_report('{"diagnoses": [" B01 "]}', t) is True
+assert triggers_report('{"diagnoses": []}', t) is False
+assert triggers_report('{"name": "x"}', t) is False
+assert triggers_report('{"diagnoses": ["B05"]}', ["b01", "b05"]) is True
+```
+model:
+```python
+import json
+
+def triggers_report(record_json, trigger_codes):
+    """True if any diagnosis code in the record matches a trigger code."""
+    record = json.loads(record_json)
+    wanted = {code.strip().lower() for code in trigger_codes}
+    return any(code.strip().lower() in wanted for code in record.get("diagnoses", []))
+```
+hint: Normalize both the record's codes and the trigger codes in the same way before comparing.
+solution: `json.loads` turns the text into a dictionary, `get` with a default of an empty list handles a missing key, and comparing lower-cased, stripped codes avoids missing a trigger because of capitalization or stray spaces. Returning `True` or `False` explicitly (the `any` function does) makes the tests with `is` pass.
+
+@quiz mc
+prompt: Which statement best describes electronic case reporting (eCR)?
+choice*: The automatic creation and electronic transmission of a case report from a health record to public health when the record meets reportable-condition trigger criteria.
+choice: A clinician faxes a paper form to the health department for each patient.
+choice: A health department phones a sample of clinics every week to ask about cases.
+choice: Counting emergency department visits by chief complaint without any diagnosis.
+choice: A national survey in which people report their symptoms online.
+hint: What starts the report, and how does it travel?
+solution: In eCR, the health record system detects a trigger and sends a report to public health without manual steps. Faxing is manual reporting, telephoning clinics is active surveillance, counting visits by complaint is syndromic surveillance, and a survey is a sample of people, not case reports.
+
+@quiz mc
+prompt: A laboratory and a health department exchange messages that both systems can read without errors, but many results are held because the laboratory's own test codes are not in the health department's list. Which level of interoperability is lacking, and what is the usual fix?
+choice*: Semantic interoperability; map the local codes to the standard codes in a maintained crosswalk and track the unmapped ones.
+choice: Syntactic interoperability; change the order of the fields in every message.
+choice: Organizational interoperability; replace the health department's system.
+choice: None; held results are a sign that the system works.
+choice: Semantic interoperability; delete the unmapped results.
+hint: The messages are readable, so the problem lies in what the codes mean.
+solution: Messages that can be read have the right format, so the gap is in shared meaning: the local codes lack a mapping. The fix is a maintained crosswalk, with the unmapped codes tracked and fixed. Deleting results would hide cases.

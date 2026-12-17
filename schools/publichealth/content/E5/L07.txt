@@ -1,0 +1,256 @@
+@lesson
+title: The Cox proportional hazards model and partial likelihood
+summary: State the Cox model, derive its partial likelihood, compute the partial likelihood and a Newton-Raphson fit for a tiny data set yourself, and then fit and test models with phstats.cox_fit.
+objective: Write the Cox model $h(t \mid x) = h_0(t)\exp(\beta^\top x)$ and say what it assumes and what it leaves unspecified.
+objective: Derive the partial likelihood as a product over event times of the conditional probability that the person who failed is the one who should have, given the risk set.
+objective: Compute the log partial likelihood, its score and information, and a Newton-Raphson step for a small data set in Python.
+objective: Fit a Cox model with `phstats.cox_fit` and carry out Wald and likelihood-ratio tests.
+reading: Germán Rodríguez's survival analysis course materials: the notes on the Cox proportional hazards model and the partial likelihood (look up "Cox regression" and "partial likelihood").
+
+@article
+The piecewise exponential model of week 6 lets the baseline hazard be a step function and estimates one parameter per step. Cox (1972) took a different route: leave the baseline hazard completely unspecified, and estimate the covariate effects from only the **order** in which people fail. The result, the **Cox proportional hazards model**, became the standard regression model for time-to-event data.
+
+### The model
+
+$$h(t \mid x) = h_0(t)\,\exp(\beta_1 x_1 + \dots + \beta_p x_p),$$
+
+where $h_0(t)$ is the baseline hazard, the hazard of someone with all covariates equal to 0, and can have any shape. There is no intercept in $\beta^\top x$, because it would be absorbed by $h_0$. Compare two people who differ by one unit in $x_1$ with the other covariates equal: the ratio of their hazards is $\exp(\beta_1)$ at every time. That is the proportional hazards assumption: the effect of a covariate multiplies the hazard by a constant, and the hazards of two people never cross. In terms of the cumulative hazard, $H(t \mid x) = H_0(t)\exp(\beta^\top x)$ and $S(t \mid x) = S_0(t)^{\exp(\beta^\top x)}$.
+
+### The partial likelihood
+
+Suppose a person with covariate value $x_i$ fails at time $t_i$ and $R_i$ is the **risk set** at $t_i$ (those still under observation and event-free just before $t_i$). Given that exactly one person from $R_i$ fails at $t_i$, the probability that it is person $i$ is the ratio of hazards,
+
+$$\frac{h_0(t_i)\exp(\beta^\top x_i)}{\sum_{j \in R_i} h_0(t_i)\exp(\beta^\top x_j)} = \frac{\exp(\beta^\top x_i)}{\sum_{j \in R_i}\exp(\beta^\top x_j)}.$$
+
+The unknown $h_0(t_i)$ cancels. The product of these terms over all event times is the **partial likelihood**:
+
+$$L_P(\beta) = \prod_{i:\,\delta_i = 1}\frac{\exp(\beta^\top x_i)}{\sum_{j \in R_i}\exp(\beta^\top x_j)}, \qquad \ell_P(\beta) = \sum_{i:\,\delta_i=1}\Big[\beta^\top x_i - \ln\sum_{j \in R_i} e^{\beta^\top x_j}\Big].$$
+
+Only event times contribute; censored people appear only in the denominators of the event times at which they were at risk, so censoring is handled automatically. Cox (1972) proposed maximizing it and Cox (1975) justified the procedure; it behaves like an ordinary likelihood: $\hat\beta$ is consistent and asymptotically normal, with variance from the inverse of the observed information. Because it uses only the ranks of the event times, any increasing transformation of time gives the same estimates. The cost is that the partial likelihood carries no information about the baseline hazard, which is estimated afterward (week 8). Left truncation is handled by defining the risk set to include only people who have entered by $t_i$.
+
+### Score, information and Newton-Raphson
+
+Let $S^{(0)}(\beta, t) = \sum_{j \in R}e^{\beta^\top x_j}$ and let $\bar x(\beta, t)$ be the weighted mean of $x_j$ in the risk set with weights $e^{\beta^\top x_j}/S^{(0)}$. The **score** and the **information** for one covariate are
+
+$$U(\beta) = \sum_{i:\,\delta_i=1}\big[x_i - \bar x(\beta, t_i)\big], \qquad I(\beta) = \sum_{i:\,\delta_i=1}\operatorname{Var}_\beta(x \mid R_i),$$
+
+so the score compares each failing person with the weighted average of the risk set. The Newton-Raphson iteration is $\beta^{(m+1)} = \beta^{(m)} + I(\beta^{(m)})^{-1}U(\beta^{(m)})$; it converges in a handful of steps from $\beta = 0$, and $\operatorname{SE}(\hat\beta) = I(\hat\beta)^{-1/2}$. At $\beta = 0$ the score is the sum of observed minus expected for a binary covariate, which is the numerator of the log-rank statistic: the log-rank test is the score test of the Cox model.
+
+### Ties
+
+Several people may fail at the same recorded time. The **Breslow** approximation, used by `phstats.cox_fit`, puts the whole risk set (including all those who fail at that time) in the denominator of each tied event: the contribution of $d$ ties at time $t$ is $\exp(\beta^\top \sum x_i)/\{S^{(0)}\}^d$. It is simple and accurate when ties are few. Efron's approximation is closer when ties are many. Many ties are a sign that time was recorded coarsely, and a discrete-time model may be preferable.
+
+### Inference
+
+For a coefficient, the **Wald test** is $z = \hat\beta/\operatorname{SE}(\hat\beta)$ with interval $\exp(\hat\beta \pm 1.96\operatorname{SE})$ for the hazard ratio. The **likelihood-ratio test** compares $2\{\ell_P(\hat\beta) - \ell_P(0)\}$ with chi-square on $p$ degrees of freedom, the better test in small samples or with large coefficients. Both use the number of events as the sample size: a rule of thumb asks for about 10 events per covariate, although this is only a guide.
+
+**Checking your work.** The log partial likelihood is at its largest at $\hat\beta$ (any other $\beta$ gives a smaller value); the score at $\hat\beta$ is 0; the ratio of $\ell_P(0)$ to $\ell_P(\hat\beta)$ is computed from the same risk sets; and for a binary covariate with no ties, the score at 0 equals $O - E$ of the log-rank test.
+
+@example
+title: A partial likelihood by hand
+problem: Six invented patients have times and event indicators (1 = event) and a binary covariate $x$ (1 = treated): (2, 1, 1), (3, 1, 0), (4, 0, 1), (6, 1, 0), (7, 1, 1) and (9, 0, 0). Write the partial likelihood and evaluate it at $\beta = 0$.
+step: The event times are 2, 3, 6 and 7. The risk sets, with the number treated: at 2, all six people (3 treated); at 3, five people (2 treated); at 6, three people (1 treated); at 7, two people (1 treated).
+step: Contributions: at time 2 the failing person is treated: $e^{\beta}/(3e^{\beta} + 3)$. At time 3 the failing person is untreated: $1/(2e^{\beta} + 3)$. At time 6: $1/(e^{\beta} + 2)$. At time 7: $e^{\beta}/(e^{\beta} + 1)$.
+step: At $\beta = 0$ every contribution is one over the size of the risk set: $L_P(0) = \frac16\cdot\frac15\cdot\frac13\cdot\frac12$, so $\ell_P(0) = -(1.792 + 1.609 + 1.099 + 0.693) = -5.193$.
+step: The patient censored at time 4 appears in the risk sets at times 2 and 3 only; the patient censored at 9 is in all four.
+answer: $\ell_P(0) = -5.193$.
+
+@example
+title: One Newton step, then the fit
+problem: For the same six patients, compute the score and the information at $\beta = 0$, take one Newton step, and report the fitted hazard ratio.
+step: At $\beta = 0$ the weighted mean of $x$ in a risk set is the proportion treated: $3/6$, $2/5$, $1/3$ and $1/2$.
+step: Score: the failing people have $x = 1, 0, 0, 1$, so $U(0) = (1 - 0.5) + (0 - 0.4) + (0 - 0.333) + (1 - 0.5) = 0.267$.
+step: Information: $\sum p(1 - p) = 0.25 + 0.24 + 0.222 + 0.25 = 0.962$. One step gives $\beta^{(1)} = 0 + 0.267/0.962 = 0.277$. Iterating gives $\hat\beta = 0.274$ with $\operatorname{SE} = 1/\sqrt{I(\hat\beta)} = 1.01$.
+step: The hazard ratio is $\exp(0.274) = 1.32$, with a 95% interval from $\exp(0.274 - 1.96 \times 1.01) = 0.18$ to $\exp(0.274 + 1.96 \times 1.01) = 9.5$. The likelihood-ratio statistic is $2\{-5.156 - (-5.193)\} = 0.07$, so with 4 events nothing can be concluded.
+answer: $\hat\beta = 0.274$ (SE 1.01); HR 1.32 (95% CI 0.18 to 9.5).
+
+@mistakes
+- Including an intercept column in the covariate matrix of a Cox model. The baseline hazard plays that role, and an intercept makes the model unidentifiable.
+- Counting censored people as if they were removed at the start: they stay in the risk sets for every event time before their censoring time.
+- Reading a hazard ratio as a ratio of survival times or of risks. It is a ratio of instantaneous event rates among people still at risk.
+- Using the number of people rather than the number of events to judge whether the model has enough information.
+
+@practice num
+prompt: At an event time in an invented Cox model, the risk set contains four people with $x = 1, 0, 0, 1$. The person with $x = 1$ (the first) fails. With $\beta = 0.7$, what is that person's contribution $\exp(\beta x_i)/\sum_{j \in R}\exp(\beta x_j)$ to the partial likelihood? Round to three decimal places.
+answer: 0.334
+tol: 0.0005
+check: math.exp(0.7) / (2 * math.exp(0.7) + 2)
+hint: The denominator adds $\exp(0.7)$ for each person with $x = 1$ and 1 for each with $x = 0$.
+solution: The denominator is $2e^{0.7} + 2 = 4.0275 + 2 = 6.0275$, and the numerator is $e^{0.7} = 2.0138$, so the contribution is $0.334$. With $\beta = 0$ it would be $1/4 = 0.25$; a positive $\beta$ makes the failure of a treated person more probable.
+
+@practice table
+prompt: Five invented patients have times, event indicators and a binary covariate $x$: (2, 1, 0), (3, 1, 1), (5, 0, 1), (6, 1, 0) and (8, 1, 1). For $\beta = 0.4$, complete the denominator $\sum_{j \in R}\exp(\beta x_j)$ of each event time and the log contribution $\beta x_i - \ln(\text{denominator})$ (three decimal places), then the log partial likelihood.
+header: Event time | Failing x | Denominator | Log contribution
+cells: 2 | 0 | {{6.475}} | {{-1.868}}
+cells: 3 | 1 | {{5.475}} | {{-1.300}}
+cells: 6 | 0 | {{2.492}} | {{-0.913}}
+cells: 8 | 1 | {{1.492}} | {{0.000}}
+cells: Total | - | - | {{-4.081}}
+tol: 0.003
+check: [2 + 3 * math.exp(0.4), -math.log(2 + 3 * math.exp(0.4)), 1 + 3 * math.exp(0.4), 0.4 - math.log(1 + 3 * math.exp(0.4)), 1 + math.exp(0.4), -math.log(1 + math.exp(0.4)), math.exp(0.4), 0.4 - math.log(math.exp(0.4)), -math.log(2 + 3 * math.exp(0.4)) + 0.4 - math.log(1 + 3 * math.exp(0.4)) - math.log(1 + math.exp(0.4)) + 0.4 - math.log(math.exp(0.4))]
+hint: At time 2 all five patients are at risk; at time 3 the first has gone; at time 6 only the last two remain; at time 8 only the last.
+hint: Patients with $x = 0$ add 1 to the denominator and patients with $x = 1$ add $e^{0.4} = 1.492$.
+solution: At time 2: three patients have $x = 1$ and two have $x = 0$, so the denominator is $2 + 3(1.492) = 6.475$ and the failing patient ($x = 0$) contributes $-\ln 6.475 = -1.868$. At time 3: $1 + 3(1.492) = 5.475$ and $0.4 - \ln 5.475 = -1.300$. At time 6, the patients at risk are the one with $x = 0$ (failing) and the last one: $1 + 1.492 = 2.492$ and $-0.913$. At time 8, only the last patient is at risk, so the contribution is exactly $0.4 - \ln e^{0.4} = 0$. The total is $-4.081$.
+
+@practice mc
+prompt: Which statement about the Cox partial likelihood is correct?
+choice*: The baseline hazard cancels from each term, so the covariate effects are estimated without assuming a shape for the baseline hazard.
+choice: It uses the exact event times, so a change of time scale such as taking logarithms of time would change the estimates.
+choice: It is a full likelihood, so it also gives an estimate of the baseline hazard directly.
+choice: Censored observations are dropped before the likelihood is formed.
+choice: It requires the baseline hazard to be constant.
+hint: Look at the ratio of hazards for the person who fails and the others in the risk set.
+solution: The ratio $h_0(t_i)e^{\beta x_i} / \sum_j h_0(t_i)e^{\beta x_j}$ does not involve $h_0$, which is why the model is semiparametric. Only the order of event times enters, so monotone transformations of time do not change the estimates. Censored people stay in the risk sets until they are censored, and the baseline hazard must be estimated separately.
+
+@practice code
+prompt: Write `partial_loglik(times, events, x, beta)` for a Cox model with one covariate `x` and Breslow's handling of ties: for every distinct event time $t$, add $\beta\sum_{\text{events at }t} x_i - d_t\ln\sum_{j:\,y_j \ge t}e^{\beta x_j}$, where $d_t$ is the number of events at $t$.
+starter:
+```python
+import math
+
+def partial_loglik(times, events, x, beta):
+    pass
+```
+tests:
+```python
+t = [1, 3, 4, 5, 8, 9, 11]
+e = [1, 1, 1, 0, 1, 1, 0]
+x = [0, 1, 0, 1, 1, 0, 1]
+assert abs(partial_loglik(t, e, x, 0) - (-7.138867)) < 1e-5
+assert abs(partial_loglik(t, e, x, 0.5) - (-7.782684)) < 1e-5
+assert abs(partial_loglik(t, e, x, -0.82865) - (-6.722473)) < 1e-4
+# ties (Breslow): two events at time 2
+assert abs(partial_loglik([2, 2, 3, 5], [1, 1, 1, 0], [1, 0, 1, 0], 0.3) - (-3.349360)) < 1e-5
+assert abs(partial_loglik([2, 2, 3, 5], [1, 1, 1, 0], [1, 0, 1, 0], 0) - (-3.465736)) < 1e-5
+```
+model:
+```python
+import math
+
+def partial_loglik(times, events, x, beta):
+    """Cox log partial likelihood for one covariate, Breslow ties."""
+    total = 0.0
+    for t in sorted({y for y, e in zip(times, events) if e}):
+        denom = sum(math.exp(beta * xj) for y, xj in zip(times, x) if y >= t)
+        failed = [xi for y, e, xi in zip(times, events, x) if e and y == t]
+        total += beta * sum(failed) - len(failed) * math.log(denom)
+    return total
+```
+hint: The risk set at $t$ is everyone with time at least $t$, whether or not they have an event.
+hint: With $\beta = 0$ each event contributes $-\ln(\text{size of the risk set})$.
+solution: The log partial likelihood sums over event times, never over censoring times, but censored people are in the denominators. The tie tests check the Breslow convention that the whole risk set is used for each of the $d_t$ tied events.
+
+@practice code
+prompt: Write `cox_newton(times, events, x)` that fits a one-covariate Cox model (Breslow ties) by Newton-Raphson from $\beta = 0$: at each step compute the score $U = \sum_{\text{events}}\{x_i - \bar x\}$ and the information $I = \sum_{\text{events}} \operatorname{Var}(x)$ over the risk sets, with weights $e^{\beta x_j}$, and update $\beta \leftarrow \beta + U/I$ until the step is smaller than $10^{-10}$ (at most 50 steps). Return `(beta, se)` with $\operatorname{SE} = 1/\sqrt I$ at the solution. A tied event time counts once for each tied event.
+starter:
+```python
+import math
+
+def cox_newton(times, events, x):
+    pass
+```
+tests:
+```python
+import phstats
+t = [1, 3, 4, 5, 8, 9, 11]
+e = [1, 1, 1, 0, 1, 1, 0]
+x = [0, 1, 0, 1, 1, 0, 1]
+b, se = cox_newton(t, e, x)
+assert abs(b - (-0.82865)) < 1e-4 and abs(se - 0.92020) < 1e-4
+# same answer as the course library
+fit = phstats.cox_fit(t, e, [[v] for v in x])
+assert abs(b - fit['coef'][0]) < 1e-6 and abs(se - fit['se'][0]) < 1e-5
+# ties and a second data set, checked against the library
+t2, e2, x2 = [2, 2, 3, 5, 6], [1, 1, 1, 0, 1], [1, 0, 1, 0, 1]
+b2, se2 = cox_newton(t2, e2, x2)
+fit2 = phstats.cox_fit(t2, e2, [[v] for v in x2])
+assert abs(b2 - fit2['coef'][0]) < 1e-5 and abs(se2 - fit2['se'][0]) < 1e-4
+```
+model:
+```python
+import math
+
+def cox_newton(times, events, x):
+    """Newton-Raphson fit of a one-covariate Cox model with Breslow ties."""
+    event_times = sorted({y for y, e in zip(times, events) if e})
+
+    def score_info(beta):
+        u = info = 0.0
+        for t in event_times:
+            risk = [(math.exp(beta * xj), xj) for y, xj in zip(times, x) if y >= t]
+            s0 = sum(w for w, _ in risk)
+            s1 = sum(w * xj for w, xj in risk)
+            s2 = sum(w * xj * xj for w, xj in risk)
+            mean = s1 / s0
+            d = sum(1 for y, e in zip(times, events) if e and y == t)
+            u += sum(xi for y, e, xi in zip(times, events, x) if e and y == t) - d * mean
+            info += d * (s2 / s0 - mean * mean)
+        return u, info
+
+    beta = 0.0
+    for _ in range(50):
+        u, info = score_info(beta)
+        step = u / info
+        beta += step
+        if abs(step) < 1e-10:
+            break
+    return beta, 1 / math.sqrt(score_info(beta)[1])
+```
+hint: For a risk set with weights $w_j = e^{\beta x_j}$, the weighted mean is $\sum w_jx_j/\sum w_j$ and the weighted variance is $\sum w_jx_j^2/\sum w_j$ minus the mean squared.
+hint: Check the score and information at $\beta = 0$ with a data set small enough to do by hand before you iterate.
+solution: The score compares each failing person's covariate with the weighted average over their risk set, and the information is the weighted variance in the risk set. Newton-Raphson on a concave log partial likelihood converges quickly. The agreement with `phstats.cox_fit` confirms the algorithm; the library applies the same idea with several covariates.
+
+@quiz num
+prompt: A Cox model for an invented cohort gives a log hazard ratio of $-0.35$ for a treatment, with standard error 0.15. What is the upper limit of the 95% confidence interval for the hazard ratio? Round to two decimal places.
+answer: 0.95
+tol: 0.005
+check: math.exp(-0.35 + 1.96 * 0.15)
+hint: Compute the interval on the log scale, then exponentiate.
+solution: On the log scale the upper limit is $-0.35 + 1.96 \times 0.15 = -0.056$, and $\exp(-0.056) = 0.95$. The lower limit is $\exp(-0.644) = 0.53$, so the interval of 0.53 to 0.95 excludes 1.
+
+@quiz mc
+prompt: Which situation requires changing how the risk set is defined in a Cox model?
+choice*: People enter the cohort at different times after the time origin (delayed entry), and time since diagnosis is the time scale.
+choice: Some participants are censored at the end of the study.
+choice: The covariate is binary rather than continuous.
+choice: The baseline hazard has a bathtub shape.
+choice: Two participants have the same covariate values.
+hint: Who could not have been observed to fail before they entered?
+solution: With delayed entry, a person belongs to the risk set at $t$ only if they entered before $t$, otherwise the earlier follow-up is wrongly counted as at risk. Censoring at the end of the study is handled by the standard risk set; the baseline hazard's shape and the type of covariate do not affect the construction.
+
+@quiz code
+prompt: Write `cox_tests(times, events, X)` that fits `phstats.cox_fit(times, events, X)` (`X` is a list of rows, one per person, with no column of 1s) and returns `(lr_chi2, lr_p, wald_ps)`: the likelihood-ratio statistic $2(\ell - \ell_0)$ from the fit's `loglik` and `loglik_null` with its $p$-value from `phstats.chi2_sf` on as many degrees of freedom as there are covariates, and a list with the two-sided Wald $p$-value of each coefficient, $2\,\text{norm\_sf}(|\hat\beta/\operatorname{SE}|)$ from `phstats.norm_sf`.
+starter:
+```python
+import phstats
+
+def cox_tests(times, events, X):
+    pass
+```
+tests:
+```python
+t = [1.2, 2.5, 3.1, 3.8, 4.4, 5.0, 5.9, 6.3, 7.7, 8.2, 9.0, 10.0]
+e = [1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1, 0]
+x1 = [1, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0]
+x2 = [5.2, 6.1, 5.5, 6.0, 5.0, 6.2, 4.5, 5.4, 5.8, 5.6, 4.9, 5.7]
+lr, p, wp = cox_tests(t, e, [[a, b] for a, b in zip(x1, x2)])
+assert abs(lr - 1.28685) < 1e-3 and abs(p - 0.52549) < 1e-3
+assert len(wp) == 2 and abs(wp[0] - 0.41238) < 1e-3 and abs(wp[1] - 0.40408) < 1e-3
+# one covariate: one degree of freedom
+lr1, p1, wp1 = cox_tests(t, e, [[a] for a in x1])
+assert len(wp1) == 1 and 0 <= p1 <= 1 and lr1 >= 0
+```
+model:
+```python
+import phstats
+
+def cox_tests(times, events, X):
+    """Likelihood-ratio test of all coefficients and Wald p-values of each."""
+    fit = phstats.cox_fit(times, events, X)
+    lr = 2 * (fit['loglik'] - fit['loglik_null'])
+    p = phstats.chi2_sf(lr, len(fit['coef']))
+    wald = [2 * phstats.norm_sf(abs(b / s)) for b, s in zip(fit['coef'], fit['se'])]
+    return lr, p, wald
+```
+hint: The degrees of freedom of the likelihood-ratio test equal the number of coefficients.
+solution: The likelihood-ratio test asks whether all coefficients are jointly 0; the Wald $p$-values ask about each coefficient alone. With 8 events and two covariates, neither is significant, and the data have little information. The point of the example is the mechanics, not the finding.

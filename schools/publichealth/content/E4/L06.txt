@@ -1,0 +1,253 @@
+@lesson
+title: Risk ratios and risk differences: log-binomial and modified Poisson models
+summary: Estimate adjusted risk ratios with log-binomial and modified Poisson regression, compute a robust (sandwich) variance, and obtain risk differences by standardizing a fitted model.
+objective: Explain why the odds ratio is often not the quantity wanted in a cohort study and which models target the risk ratio or the risk difference directly.
+objective: Fit a modified Poisson model to a binary outcome, and state why the model-based standard errors are too large and what the robust variance does.
+objective: Compute a robust sandwich variance for a Poisson model in Python.
+objective: Estimate a marginal risk ratio and risk difference by standardizing predictions from a fitted logistic model.
+reading: Rodríguez's lecture notes on generalized linear models: the chapters on logit and Poisson models (look up the topics of link functions and the log link for proportions; for robust variance, any text on sandwich estimators).
+@article
+A cohort study of 1,000 children follows a school-based program and records whether each child had an asthma-related emergency visit in a year. About 30% of the children had one. The logistic regression says the program has an adjusted odds ratio of 0.55. The program staff ask: "So by how much does it reduce the chance a child has a visit?" The odds ratio does not answer that question, and with an outcome this common it exaggerates the effect that a risk ratio would show. This lesson gives the models that answer the question that cohort investigators actually ask.
+
+### The estimands
+
+In a cohort with a binary outcome, the usual estimands are the **risk ratio** $\text{RR} = P(Y = 1 \mid E = 1)/P(Y = 1 \mid E = 0)$ and the **risk difference** $\text{RD} = P(Y = 1 \mid E = 1) - P(Y = 1 \mid E = 0)$, each conditional on covariates or marginal over a population. The risk difference is the scale for public health impact (the number of events prevented, or the number needed to treat $1/\text{RD}$), and the risk ratio is the scale for etiologic comparison. The odds ratio is neither. It approximates the risk ratio only when the outcome is rare in every covariate stratum.
+
+### Log-binomial regression
+
+Keep the Bernoulli distribution and change the link from logit to log: $\ln p_i = x_i\beta$, so $e^{\beta_j}$ is a risk ratio. The model is a proper GLM, but the log link does not guarantee $p_i \le 1$. The likelihood is defined only for $x_i\beta \le 0$ for every person, so the maximum can sit on the boundary of the allowed region. Standard IRLS routines then fail to converge, or stop at a point that is not the maximum. Fits fail most often when the outcome is common and the covariates include continuous variables with a wide range. Constrained optimization or starting values from a Poisson fit help.
+
+### Modified Poisson regression
+
+The key is that the Poisson score equations, $\sum (y_i - \mu_i)x_{ij} = 0$, are unbiased estimating equations for $\beta$ whenever the **mean model** $E(Y_i \mid x_i) = \exp(x_i\beta)$ is correct, whatever the distribution of $Y_i$. A Bernoulli outcome has mean $p_i = \exp(x_i\beta)$ under the log-risk model, so the Poisson coefficients are consistent for the log risk ratios. Zou (2004) proposed this "modified Poisson" approach: use `glm_fit(..., family='poisson')` on the 0/1 outcome and replace the model-based variance by a robust one.
+
+The Poisson variance function says $\text{Var}(Y) = \mu$, but a Bernoulli outcome has $\text{Var}(Y) = \mu(1 - \mu)$, which is smaller. Model-based standard errors, $(X^\top W X)^{-1}$, are therefore **too large**: they are conservative. For an exposed-unexposed comparison the model-based standard error of the log risk ratio is $\sqrt{1/a + 1/c}$ (the events only), while the correct one is $\sqrt{1/a - 1/n_1 + 1/c - 1/n_0}$.
+
+### The robust (sandwich) variance
+
+When the variance model is wrong but the mean model is right, the variance of $\hat\beta$ is estimated by the **sandwich**:
+
+$$\widehat{\text{Var}}(\hat\beta) = \underbrace{(X^\top W X)^{-1}}_{\text{bread}}\ \underbrace{\left(\sum_i (y_i - \hat\mu_i)^2\, x_i x_i^\top\right)}_{\text{meat}}\ (X^\top W X)^{-1},$$
+
+with $W = \text{diag}(\hat\mu_i)$ for the Poisson model. The meat uses the squared residuals in place of the variance the model assumes, so it reflects the actual variability. This is the "HC0" form; small-sample corrections divide residuals by $\sqrt{1 - h_i}$ and matter little with hundreds of observations. For binary data with a single binary exposure the sandwich standard error reproduces exactly the standard error of the risk ratio from the two-by-two table.
+
+Other consequences of the modified Poisson approach: fitted values can exceed 1 for a few people (check them; a few are tolerable, many suggest a poor mean model), and the intervals use the robust standard error on the log scale, $\exp(\hat\beta \pm 1.96\,\text{SE}_{\text{robust}})$.
+
+### Risk differences and marginal standardization
+
+A **risk difference** from a linear-probability or identity-link binomial model is direct but can predict risks outside $[0, 1]$. A flexible alternative is **standardization** (the g-formula for a single time point), which separates the model from the estimand:
+
+1. Fit a model for $P(Y = 1 \mid E, C)$ with the confounders $C$, for example a logistic model.
+2. For every person in the study, compute the predicted risk with the exposure set to 1 and with the exposure set to 0, leaving that person's covariates unchanged.
+3. Average the predictions over the study population: $\hat R_1 = \frac{1}{n}\sum_i \hat p_i(E = 1, c_i)$ and $\hat R_0$ likewise.
+4. The marginal risk ratio is $\hat R_1/\hat R_0$ and the marginal risk difference is $\hat R_1 - \hat R_0$.
+
+These are **marginal** effects for this population's covariate mix, and they differ from the conditional estimates in a model with interaction or, for the odds ratio, even without it. Confidence intervals come from the bootstrap or the delta method. The bootstrap is easy to program but needs hundreds of refits, so on the site you will compute the point estimates and leave the resampling to a statistical package.
+
+### Which model to use
+
+| Goal | Reasonable model |
+|---|---|
+| Odds ratio, case-control data | Logistic |
+| Adjusted risk ratio in a cohort | Modified Poisson; log-binomial if it converges |
+| Adjusted risk difference | Standardization from a logistic model; identity-link binomial if it converges |
+| Rate ratio with person-time | Poisson with an offset (week 7) |
+
+State the estimand, name the model, and report the variance estimator.
+
+@example
+title: Model-based and robust standard errors for a risk ratio
+problem: In an invented cohort, 30 of 100 exposed participants and 15 of 100 unexposed participants had the outcome. Fit a Poisson model to the binary outcome with an intercept and the exposure, and compare the model-based and robust standard errors of the exposure coefficient.
+step: The Poisson fit reproduces the observed means in each group, so $\hat\mu = 0.30$ for the exposed and $0.15$ for the unexposed. The coefficient of the exposure is $\ln(0.30/0.15) = \ln 2 = 0.693$, so $\text{RR} = 2.0$.
+step: Model-based standard error: $\sqrt{1/a + 1/c} = \sqrt{1/30 + 1/15} = 0.316$.
+step: Robust standard error: $\sqrt{1/a - 1/n_1 + 1/c - 1/n_0} = \sqrt{1/30 - 1/100 + 1/15 - 1/100} = \sqrt{0.0800} = 0.283$.
+step: The 95% intervals are $\exp(0.693 \pm 1.96 \times 0.316)$, from 1.08 to 3.72, using the model-based standard error, and $\exp(0.693 \pm 1.96 \times 0.283)$, from 1.15 to 3.48, using the robust one. The model-based interval is wider and conservative.
+answer: $\text{RR} = 2.0$; the robust 95% CI is 1.15 to 3.48 (the model-based interval, 1.08 to 3.72, is too wide).
+
+@example
+title: Standardizing a logistic model
+problem: A logistic model fitted in an invented cohort gives $\text{logit}(p) = -2 + 0.9E + 0.7C$, where $C$ is a binary confounder present in 40% of participants. Find the standardized risks, risk ratio and risk difference for the exposure.
+step: For $C = 0$ (60% of the cohort): the risk is $\text{expit}(-2 + 0.9) = \text{expit}(-1.1) = 0.250$ if exposed and $\text{expit}(-2) = 0.119$ if unexposed.
+step: For $C = 1$ (40%): the risk is $\text{expit}(-2 + 0.9 + 0.7) = \text{expit}(-0.4) = 0.401$ if exposed and $\text{expit}(-1.3) = 0.214$ if unexposed.
+step: Standardized risks: $\hat R_1 = 0.6(0.250) + 0.4(0.401) = 0.310$ and $\hat R_0 = 0.6(0.119) + 0.4(0.214) = 0.157$.
+step: $\text{RR} = 0.310/0.157 = 1.97$ and $\text{RD} = 0.310 - 0.157 = 0.153$, about 15 additional events per 100 people.
+answer: Marginal $\text{RR} = 1.97$ and $\text{RD} = 0.153$, while the conditional odds ratio is $e^{0.9} = 2.46$, larger than the risk ratio because the outcome is common.
+
+@mistakes
+- Reporting the exponentiated logistic coefficient as a risk ratio for a common outcome ("the program reduced the risk by 45%" from an odds ratio of 0.55).
+- Using the model-based standard errors of a Poisson model for a binary outcome. They are too large, and the intervals are conservative.
+- Applying a Poisson model to a binary outcome in a design that is not a cohort or trial, for example in a case-control study where the sampling does not preserve risks.
+- Forgetting that a log-binomial or Poisson model can predict a risk above 1, and not checking the fitted values.
+- Averaging the conditional odds ratios, or the probabilities at the mean covariate values, when the target is a marginal risk difference. Predict for each person and then average.
+
+@practice mc
+prompt: In an invented cohort study, 25% of unexposed and 40% of exposed participants had the outcome, and the analyst fitted a logistic regression and reported an adjusted odds ratio of 2.0. A reviewer asks for the risk ratio. Which modeling response is best?
+choice*: Fit a modified Poisson model (or a log-binomial model) with the same covariates and a robust variance, and report the exponentiated exposure coefficient.
+choice: Report the odds ratio of 2.0 as the risk ratio, because the exposure is binary.
+choice: Take the square root of the odds ratio to obtain the risk ratio.
+choice: Refit the logistic model with a probit link, which estimates risk ratios directly.
+hint: Which link makes the exponentiated coefficient a ratio of risks?
+solution: A log link makes $e^{\beta}$ a ratio of risks, and a Poisson model with a robust variance estimates it without the convergence problems of the log-binomial model. With these risks the crude odds ratio is $(0.40/0.60)/(0.25/0.75) = 2.0$ and the risk ratio is $0.40/0.25 = 1.6$, so the odds ratio overstates it. No simple function turns one into the other without the baseline risk, and a probit link estimates neither.
+
+@practice num
+prompt: In an invented cohort, 18 of 60 exposed and 9 of 90 unexposed people had the outcome. A Poisson model with an intercept and a binary exposure is fitted to the 0/1 outcome. What is the robust standard error of the exposure coefficient, $\sqrt{1/a - 1/n_1 + 1/c - 1/n_0}$? Round to three decimal places.
+answer: 0.373
+unit: standard error
+tol: 0.0005
+check: math.sqrt(1 / 18 - 1 / 60 + 1 / 9 - 1 / 90)
+hint: For a single binary exposure the robust standard error equals the standard error of the log risk ratio from the two-by-two table.
+solution: With $a = 18$, $n_1 = 60$, $c = 9$ and $n_0 = 90$: $1/18 - 1/60 + 1/9 - 1/90 = 0.0556 - 0.0167 + 0.1111 - 0.0111 = 0.1389$, whose square root is $0.373$. The model-based standard error, $\sqrt{1/18 + 1/9} = 0.408$, is about 10% larger.
+
+@practice table
+prompt: A logistic model fitted to an invented cohort is $\text{logit}(p) = -1.5 + 0.8E + 1.1C$, where $C$ is a binary confounder present in 30% of the cohort. Complete the standardization: the predicted risks for each level of $C$ (three decimal places), the standardized risks, the risk ratio (two decimal places) and the risk difference (three decimal places). Round only at the end.
+header: Quantity | Exposed | Unexposed
+cells: Risk, C = 0 (70% of cohort) | {{0.332}} | {{0.182}}
+cells: Risk, C = 1 (30% of cohort) | {{0.599}} | {{0.401}}
+cells: Standardized risk | {{0.412}} | {{0.248}}
+cells: Risk ratio | {{1.66}} | -
+cells: Risk difference | {{0.164}} | -
+tol: 0.006
+check: [1 / (1 + math.exp(0.7)), 1 / (1 + math.exp(1.5)), 1 / (1 + math.exp(-0.4)), 1 / (1 + math.exp(0.4)), 0.7 / (1 + math.exp(0.7)) + 0.3 / (1 + math.exp(-0.4)), 0.7 / (1 + math.exp(1.5)) + 0.3 / (1 + math.exp(0.4)), (0.7 / (1 + math.exp(0.7)) + 0.3 / (1 + math.exp(-0.4))) / (0.7 / (1 + math.exp(1.5)) + 0.3 / (1 + math.exp(0.4))), (0.7 / (1 + math.exp(0.7)) + 0.3 / (1 + math.exp(-0.4))) - (0.7 / (1 + math.exp(1.5)) + 0.3 / (1 + math.exp(0.4)))]
+hint: The linear predictor for each cell is $-1.5 + 0.8E + 1.1C$; the risk is its inverse logit.
+hint: Weight the two stratum risks by 0.7 and 0.3 within each exposure column.
+solution: For $C = 0$: $\text{expit}(-0.7) = 0.332$ exposed and $\text{expit}(-1.5) = 0.182$ unexposed. For $C = 1$: $\text{expit}(0.4) = 0.599$ and $\text{expit}(-0.4) = 0.401$. Standardized risks: $0.7(0.332) + 0.3(0.599) = 0.412$ and $0.7(0.182) + 0.3(0.401) = 0.248$. The risk ratio is $0.412/0.248 = 1.66$ and the risk difference $0.164$, while the conditional odds ratio is $e^{0.8} = 2.23$.
+
+@practice code
+prompt: Write `modified_poisson(X, y)` that fits a Poisson regression (log link) to a 0/1 outcome with `phstats.glm_fit` and returns `(coef, robust_se)`, where `robust_se` is the list of square roots of the diagonal of the sandwich covariance $(X^\top W X)^{-1}\left(\sum_i (y_i - \mu_i)^2 x_i x_i^\top\right)(X^\top W X)^{-1}$ with $W = \text{diag}(\mu_i)$. Use `fit['fitted']` for the fitted means and `psystats.inv` for the inverse.
+starter:
+```python
+import math
+import phstats
+import psystats
+
+def modified_poisson(X, y):
+    pass
+```
+tests:
+```python
+X = [[1, 1]] * 20 + [[1, 0]] * 24
+y = [1] * 6 + [0] * 14 + [1] * 3 + [0] * 21
+coef, se = modified_poisson(X, y)
+assert abs(coef[1] - math.log(2.4)) < 1e-6
+assert abs(se[1] - math.sqrt(1 / 6 - 1 / 20 + 1 / 3 - 1 / 24)) < 1e-6
+assert abs(se[1] - 0.70711) > 0.05
+E = [0, 1, 0, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1,
+     0, 0, 0, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1]
+C = [1, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0,
+     0, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 1, 0, 1, 1]
+Y = [1, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0,
+     0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1]
+coef, se = modified_poisson([[1, e, c] for e, c in zip(E, C)], Y)
+assert abs(coef[1] - 0.62658) < 1e-3 and abs(coef[2] - 0.29672) < 1e-3
+assert abs(se[0] - 0.54315) < 1e-3 and abs(se[1] - 0.56973) < 1e-3 and abs(se[2] - 0.45358) < 1e-3
+```
+model:
+```python
+import math
+import phstats
+import psystats
+
+def modified_poisson(X, y):
+    """Poisson regression for a binary outcome with a robust (sandwich) covariance."""
+    fit = phstats.glm_fit(X, y, family='poisson')
+    mu = fit['fitted']
+    p = len(X[0])
+    bread = psystats.inv([[sum(m * row[j] * row[k] for m, row in zip(mu, X))
+                           for k in range(p)] for j in range(p)])
+    meat = [[sum((yi - m) ** 2 * row[j] * row[k] for yi, m, row in zip(y, mu, X))
+             for k in range(p)] for j in range(p)]
+    tmp = psystats.matmul(bread, meat)
+    cov = psystats.matmul(tmp, bread)
+    return fit['coef'], [math.sqrt(cov[j][j]) for j in range(p)]
+```
+hint: Build the bread from the weights $\mu_i$ and the meat from the squared residuals.
+hint: Multiply bread, meat and bread with `psystats.matmul`.
+solution: The first tests use a two-by-two table, where the robust standard error equals the textbook standard error of the log risk ratio, $\sqrt{1/6 - 1/20 + 1/3 - 1/24} = 0.639$, and differs from the model-based $0.707$. In the 36-person cohort the adjusted risk ratio for the exposure is $e^{0.627} = 1.87$, but with 14 events the interval is wide.
+
+@practice code
+prompt: Write `standardized_risks(coef, X, exposure_col)` that returns the tuple `(risk1, risk0, rr, rd)` from a fitted logistic model. `coef` holds the coefficients, and `X` is the list of rows of the study population, each starting with 1 for the intercept. For every person compute the predicted probability with the exposure column set to 1 and set to 0 (leaving everything else unchanged), and average each over all people. The risk ratio is `risk1 / risk0` and the risk difference is `risk1 - risk0`.
+starter:
+```python
+import math
+
+def standardized_risks(coef, X, exposure_col):
+    pass
+```
+tests:
+```python
+E = [0, 1, 0, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1,
+     0, 0, 0, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 0, 1]
+C = [1, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0,
+     0, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 1, 0, 1, 1]
+X = [[1, e, c] for e, c in zip(E, C)]
+r1, r0, rr, rd = standardized_risks([-1.37247, 0.95659, 0.50127], X, 1)
+assert abs(r1 - 0.46286) < 1e-3 and abs(r0 - 0.25119) < 1e-3
+assert abs(rr - 1.84266) < 1e-3 and abs(rd - 0.21167) < 1e-3
+# an exposure coefficient of zero gives no effect
+r1, r0, rr, rd = standardized_risks([-1.0, 0.0, 0.5], X, 1)
+assert abs(rr - 1) < 1e-12 and abs(rd) < 1e-12
+# the input rows are not changed
+assert X[0] == [1, 0, 1]
+```
+model:
+```python
+import math
+
+def standardized_risks(coef, X, exposure_col):
+    """Marginal risks, risk ratio and risk difference by standardizing a logistic model."""
+    def expit(z):
+        return 1 / (1 + math.exp(-z))
+
+    total1 = total0 = 0.0
+    for row in X:
+        base = sum(b * v for j, (b, v) in enumerate(zip(coef, row)) if j != exposure_col)
+        total1 += expit(base + coef[exposure_col])
+        total0 += expit(base)
+    n = len(X)
+    risk1, risk0 = total1 / n, total0 / n
+    return risk1, risk0, risk1 / risk0, risk1 - risk0
+```
+hint: For each person the linear predictor is the sum over the other columns plus either `coef[exposure_col]` or nothing.
+hint: Average the probabilities, not the linear predictors.
+solution: Setting the exposure to 1 and to 0 for everyone, then averaging the predictions, gives the risks the whole study population would have had under each exposure, with the confounders kept as observed. In this cohort the marginal risk ratio is 1.84 and the risk difference 0.21, whereas the logistic odds ratio of $e^{0.957} = 2.60$ overstates the risk ratio because 39% of the participants had the outcome.
+
+@practice matrix
+prompt: Choose the model to which each statement applies.
+column: Logistic regression
+column: Log-binomial regression
+column: Poisson regression with a robust variance
+row: The exponentiated exposure coefficient is an odds ratio. => Logistic regression
+row: The exponentiated coefficient is a risk ratio, and the fit can fail to converge when fitted risks approach 1. => Log-binomial regression
+row: The exponentiated coefficient is a risk ratio from a model that always converges, but its model-based standard errors are too large unless a sandwich estimator is used. => Poisson regression with a robust variance
+row: Fitted probabilities can never exceed 1 whatever the covariates. => Logistic regression
+row: The Bernoulli likelihood is maximized with a log link under the constraint that every fitted probability is at most 1. => Log-binomial regression
+hint: Match the link function to what its exponentiated coefficient estimates.
+solution: The logit link gives odds ratios and keeps every fitted probability in $(0, 1)$. The log link with the Bernoulli likelihood (log-binomial) gives risk ratios but must keep fitted probabilities at most 1, which is why it can fail to converge. Poisson regression with a robust variance gives risk ratios using a different likelihood for the mean model, and needs the sandwich estimator because the Poisson variance is wrong for binary data.
+
+@quiz mc
+prompt: A cohort study of an invented vaccine finds a risk of infection of 40% in the unvaccinated and 30% in the vaccinated. Which estimate of effect corresponds to a robust Poisson regression for the exposure alone, and how does it compare with the odds ratio?
+choice*: The risk ratio is $0.30/0.40 = 0.75$, and the odds ratio, $0.43/0.67 = 0.64$, is farther from 1.
+choice: The risk ratio is $0.64$, because the odds ratio and risk ratio are equal for a binary exposure.
+choice: The risk ratio is $0.75$ and so is the odds ratio, because the outcome is binary.
+choice: The risk ratio is $0.43$, the ratio of the odds.
+hint: Compute the odds of each group and compare the two ratios.
+solution: Poisson regression with a log link on the 0/1 outcome estimates the ratio of the risks, $0.30/0.40 = 0.75$. The odds are $0.30/0.70 = 0.43$ and $0.40/0.60 = 0.67$, and their ratio is $0.64$, farther from 1 than the risk ratio because the outcome is common.
+
+@quiz num
+prompt: In an invented trial, the risk of the outcome is 18% in the control group and 12% in the treated group, and the effect is estimated as a risk difference. How many people must be treated to prevent one outcome (the number needed to treat, $1/|\text{RD}|$)? Round to the nearest whole number.
+answer: 17
+unit: people
+tol: 0.5
+check: 1 / (0.18 - 0.12)
+hint: Compute the risk difference as a proportion first.
+solution: The risk difference is $0.12 - 0.18 = -0.06$, so $\text{NNT} = 1/0.06 = 16.7$, which rounds to 17 people. A risk ratio of $0.12/0.18 = 0.67$ alone would not give the number needed to treat without a baseline risk.
+
+@quiz table
+prompt: A modified Poisson model for an invented cohort gives a coefficient of 0.47 for an exposure, with a robust standard error of 0.20. Complete the risk ratio and its 95% limits, rounded to two decimal places.
+header: Estimate | Value
+cells: Risk ratio | {{1.60}}
+cells: Lower 95% limit | {{1.08}}
+cells: Upper 95% limit | {{2.37}}
+check: [math.exp(0.47), math.exp(0.47 - 1.96 * 0.20), math.exp(0.47 + 1.96 * 0.20)]
+hint: Build the interval on the log scale, then exponentiate the limits.
+solution: The risk ratio is $e^{0.47} = 1.60$, and the limits are $\exp(0.47 \pm 1.96 \times 0.20) = \exp(0.078)$ and $\exp(0.862)$, which are $1.08$ and $2.37$.

@@ -1,4 +1,4 @@
-/* Psychology Learning Foundation — exercises: practice, quizzes, tests, placement check, error log, tutor-made practice. */
+/* Public Health Learning Foundation — exercises: practice, quizzes, tests, placement check, error log, tutor-made practice. */
 (function () {
   'use strict';
   const App = window.ToEApp;
@@ -670,13 +670,15 @@
     { key: 'J', who: 'Grades 6 to 8, or anyone who finished elementary math and reading.', begin: ['J1', 'J4', 'J5'], also: ['J6', 'J7', 'J8', 'J9'],
       note: 'Take one math, one English, one science and programming or history at a time.' },
     { key: 'H', who: 'Grades 9 to 12, or adults rebuilding high-school foundations.', begin: ['H1', 'H7', 'H10'], also: ['H4', 'H6', 'H8', 'H14'],
-      note: 'Algebra, biology and English first; statistics (H6) and Python (H14) matter most for psychology, and precalculus and chemistry follow as you are ready.' },
-    { key: 'C', who: 'College students and career changers starting a psychology degree.', begin: ['C1', 'C2'], also: ['C3', 'C4', 'C5', 'C7', 'C8', 'C10'],
-      note: 'Start with introductory psychology and statistics together, then research methods (C3), where you run experiments on yourself in the Lab. The brain (C4), cognition (C5), development (C7), social (C8) and personality (C9) psychology, psychological disorders (C10), testing (C15) and history (C16) follow, with the second statistics course (C6) before the advanced electives.' },
-    { key: 'G', who: 'Psychology graduates, doctoral students in clinical, counseling or school psychology, and future researchers.', begin: ['G1', 'G6', 'G13'], also: ['G2', 'G3', 'G4', 'G5', 'G7', 'G9', 'G17'],
-      note: 'Advanced statistics (G1), clinical interviewing and diagnosis (G6) and ethics (G13) come first. Psychopathology (G7, G8), assessment (G4, G5) and treatment (G9, G10) follow, with the biological and cultural bases (G11, G12), supervision (G14), the integrative case conference (G15) and the research apprenticeship (G17). Clinical skills are learned under supervision in an accredited program; these courses prepare you for that training.' },
-    { key: 'P', who: 'Doctoral graduates and advanced doctoral students preparing for the EPPP.', begin: ['P1'], also: ['P2', 'P3'],
-      note: 'Work through the three reviews in order: the scientific foundations (P1), the clinical areas (P2), then research, ethics and full practice exams (P3). Your licensing board decides when you may sit and which parts of the EPPP you need; the integrated EPPP replaces the current two parts from late 2027.' },
+      note: 'Algebra, biology and English first; statistics (H6) and Python (H14) matter most for public health, and precalculus, calculus and chemistry follow as you are ready.' },
+    { key: 'C', who: 'College students and career changers starting a public health degree.', begin: ['C1', 'C7'], also: ['C2', 'C8', 'C9', 'C12', 'C13', 'C14'],
+      note: 'Start with the introduction to public health and health statistics together, with biology (C2). Introductory epidemiology (C8) follows statistics; health behavior (C9), health systems and policy (C12), research methods (C13) and data science in Python (C14) come next, then environmental (C10) and global health (C11). If you are headed for doctoral epidemiology, add calculus (C15), linear algebra (C16) and probability (C17).' },
+    { key: 'M', who: 'Public health graduates, MPH students and people working in public health.', begin: ['M1', 'M2'], also: ['M3', 'M4', 'M6', 'M7', 'M9', 'M10'],
+      note: 'Biostatistics (M1) and epidemiologic methods (M2) come first, together. Surveillance and data (M3), outbreak investigation (M4), chronic disease and injury (M5) and population health and equity (M6) build on them; program planning and evaluation (M7), leadership and budgeting (M8), policy, law and ethics (M9) and communication (M10) can run alongside, with health economics (M11) and causal inference (M12) as you are ready. The capstone (M13) comes last.' },
+    { key: 'E', who: 'MPH graduates and doctoral students in epidemiology.', begin: ['E1', 'E3'], also: ['E2', 'E4', 'E5', 'E6', 'E7', 'E8'],
+      note: 'Advanced methods (E1) and the general linear model (E3) come first. Causal inference (E2), generalized linear models (E4), survival analysis (E5) and multilevel methods (E6) follow, with infectious disease modeling (E7), clinical epidemiology (E8) and social epidemiology (E9) by interest, and the research apprenticeship (E10) last.' },
+    { key: 'P', who: 'MPH students and graduates, and eligible public health professionals, preparing for the CPH exam.', begin: ['P1'], also: ['P2', 'P3'],
+      note: 'Work through the three reviews in order: data, disease prevention and program planning (P1), population health, communities, communication, policy and law (P2), then leadership, management and full practice exams (P3). NBPHE decides who is eligible; check its current handbook before you register.' },
   ];
   App.route(/^start$/, () => {
     const chips = (arr) => arr.map((c) => App.codeTag(c) + ' <span class="faint">' + esc(COURSES.get(c).title) + '</span>').join('<br>');

@@ -1,0 +1,252 @@
+@lesson
+title: Interpreting hazard ratios and adjusted survival curves
+summary: Report and interpret hazard ratios with intervals, estimate the baseline cumulative hazard after a Cox fit, and turn a model into adjusted and standardized survival curves and absolute differences in Python.
+objective: Interpret a hazard ratio per unit, per standard step and for categories, and say what it does not mean (a risk ratio, a ratio of survival times).
+objective: Explain why the hazard ratio is non-collapsible and why it can change over time even when the treatment effect is "constant" in a causal sense.
+objective: Compute the Breslow estimate of the baseline cumulative hazard and the model-based survival $S(t \mid x) = \exp\{-\hat H_0(t)e^{\hat\beta^\top x}\}$.
+objective: Compute a covariate-standardized survival curve and an absolute difference in survival from a fitted Cox model.
+reading: Germán Rodríguez's survival analysis course materials: the notes on the Cox model, estimating the baseline survival function and predicted survival (look up "baseline hazard" and "Breslow estimator").
+
+@article
+A trial reports that a new treatment has a hazard ratio of 0.60 (95% CI 0.41 to 0.89) for death. A patient asks: "How much longer will I live?" A hazard ratio does not answer that, and the gap between what the Cox model estimates and what people want to know is the subject of this week.
+
+### Reading a hazard ratio
+
+For a binary covariate the hazard ratio $\exp(\hat\beta)$ is the factor by which the hazard in the group $x = 1$ differs from the group $x = 0$ at any time, among people still at risk, if the model is right and the other covariates are equal. For a continuous covariate $\exp(\hat\beta)$ applies per unit, and per $k$ units it is $\exp(k\hat\beta)$ with interval $\exp\{k(\hat\beta \pm 1.96\operatorname{SE})\}$; report it for a clinically meaningful step (10 years of age, one standard deviation) and not for one unit of an arbitrary scale. For a categorical covariate each hazard ratio is relative to the reference category, which should be a sensible and well-populated group. A coefficient in a model with an interaction no longer has a single hazard ratio: the ratio for $x_1$ depends on the value of the interacting covariate.
+
+### What a hazard ratio is not
+
+A hazard ratio of 0.60 is **not** a 40% lower risk of death by a given time and **not** a 40% longer survival: it compares instantaneous rates among the people at risk at each time. If the baseline survival at 5 years is 0.80, then the survival in the group with a hazard ratio of 2 is $0.80^2 = 0.64$ (the relation $S(t \mid x) = S_0(t)^{\text{HR}}$), a risk of 0.20 against 0.36, a risk ratio of 1.8 and a risk difference of 16 percentage points, but at a 5-year baseline survival of 0.98 the same hazard ratio gives risks of 0.02 and 0.04. Absolute differences, which matter to patients and policy makers, need the baseline.
+
+Two cautions about the interpretation deserve attention. First, the hazard ratio is **non-collapsible**: even with no confounding, the hazard ratio of a treatment adjusted for a strong prognostic factor differs from the marginal (unadjusted) hazard ratio, moving away from 1, because the groups compared at later times are different mixes of people. The adjusted hazard ratio is not "more correct" in a causal sense, only conditional on different covariates. Second, a hazard at time $t$ compares only the people who survived to $t$, so even in a randomized trial the groups at later times have been **selected** by the treatment; a hazard ratio that changes over time may reflect this selection and not a changing biological effect. For these reasons, report an absolute measure alongside it: a survival difference at a clinically relevant time, or a difference in restricted mean survival time.
+
+### The baseline hazard after the fit
+
+The partial likelihood has no baseline hazard, but you can estimate it afterward. The **Breslow estimator** of the baseline cumulative hazard, with $\hat\beta$ fixed at its estimate, is
+
+$$\hat H_0(t) = \sum_{t_j \le t}\frac{d_j}{\sum_{k \in R_j}\exp(\hat\beta^\top x_k)},$$
+
+the Nelson-Aalen estimator with each person weighted by their relative hazard. With all coefficients 0 it reduces to the Nelson-Aalen estimator of week 3. The baseline refers to the covariate pattern $x = 0$, so **center** continuous covariates (age minus 60) so that "baseline" is a person who exists.
+
+### Adjusted and standardized curves
+
+The estimated survival for a given covariate pattern $x$ is
+
+$$\hat S(t \mid x) = \exp\{-\hat H_0(t)\,e^{\hat\beta^\top x}\} = \hat S_0(t)^{\exp(\hat\beta^\top x)}.$$
+
+This is the "adjusted survival curve" for one profile, such as a 70-year-old treated woman. It is conditional on the profile you choose, which may be rare in the data. A **covariate-standardized (marginal) curve** averages over the study population instead. For a treatment $a$, set everyone's treatment to $a$ and average the individual survival curves:
+
+$$\hat S_a(t) = \frac1n\sum_{i=1}^{n}\exp\{-\hat H_0(t)\,e^{\hat\beta_a a + \hat\gamma^\top z_i}\}.$$
+
+This is the direct standardization of survival, the g-formula applied to a Cox model. The difference $\hat S_1(t) - \hat S_0(t)$ is a marginal risk difference (with a causal interpretation only under the usual assumptions of no unmeasured confounding, consistency and positivity). Confidence intervals for a standardized curve come from the bootstrap, resampling people and repeating the whole fit.
+
+### Checking your work
+
+The model-based curve at a covariate pattern with $\exp(\hat\beta^\top x) = 1$ must equal $\exp\{-\hat H_0(t)\}$; the standardized curves must stay between 0 and 1 and must decrease; with a treatment coefficient of 0 the two standardized curves coincide; and the Breslow estimate must be a step function that rises only at event times.
+
+@example
+title: Reporting hazard ratios from a fitted model
+problem: An invented Cox model of death among older patients gives $\hat\beta = -0.51$ (SE 0.20) for a new treatment (1 = new, 0 = standard), $\hat\beta = 0.42$ (SE 0.10) per 10 years of age and $\hat\beta = -0.22$ (SE 0.18) for female sex (1 = female). Report the hazard ratios with 95% intervals and interpret them.
+step: Treatment: $\exp(-0.51) = 0.60$ and $\exp(-0.51 \pm 1.96 \times 0.20)$ gives 0.41 to 0.89.
+step: Age: $\exp(0.42) = 1.52$ per 10 years, with an interval of $\exp(0.42 \pm 0.196)$, which is 1.25 to 1.85. For a 20-year difference the hazard ratio is $\exp(0.84) = 2.32$, not $2 \times 1.52$.
+step: Female sex: $\exp(-0.22) = 0.80$ (95% CI 0.56 to 1.14), compatible with no difference.
+step: Interpretation: among patients of the same age and sex, the hazard of death at any time is about 40% lower with the new treatment, if proportional hazards holds. This does not by itself say how many more patients survive five years; that depends on the baseline.
+answer: HR for treatment 0.60 (0.41 to 0.89); per 10 years of age 1.52 (1.25 to 1.85); female sex 0.80 (0.56 to 1.14).
+
+@example
+title: From the baseline hazard to a patient's curve
+problem: For the model above (with age centered at 60), the estimated baseline cumulative hazard at 3 years is $\hat H_0(3) = 0.25$, and the age coefficient is 0.042 per year. Estimate the 3-year survival of a treated 70-year-old and of an untreated 60-year-old (ignore sex).
+step: Treated 70-year-old: the linear predictor is $-0.51 + 0.042 \times 10 = -0.09$, so the relative hazard is $e^{-0.09} = 0.914$.
+step: The cumulative hazard is $0.25 \times 0.914 = 0.229$, so $\hat S(3) = e^{-0.229} = 0.796$.
+step: Untreated 60-year-old: the linear predictor is 0 and $\hat S(3) = e^{-0.25} = 0.779$.
+step: The treated 70-year-old has slightly higher modeled survival than the untreated 60-year-old, because the treatment effect offsets ten years of age. This is a statement about the model for those profiles, not a prediction for a patient.
+answer: $\hat S(3) = 0.796$ for the treated 70-year-old and $0.779$ for the untreated 60-year-old.
+
+@mistakes
+- Saying that a hazard ratio of 0.60 means a 40% lower risk of the event by the end of follow-up, or 40% longer survival.
+- Reporting the hazard ratio per one unit of a variable on a scale such as dollars or days, so that the ratio looks trivial (1.0003), without rescaling to a meaningful step.
+- Multiplying hazard ratios across categories when the model has an interaction, or reading the coefficient of a main effect as "the" effect when an interaction is present.
+- Treating the adjusted survival curve of one covariate profile as if it described the whole study population.
+
+@practice num
+prompt: In an invented cohort, the Cox coefficient for age is 0.035 per year. What is the hazard ratio for a person 10 years older than another with the same other covariates? Round to two decimal places.
+answer: 1.42
+tol: 0.005
+check: math.exp(0.035 * 10)
+hint: A difference of 10 years multiplies the coefficient by 10 before exponentiating.
+solution: $\exp(0.035 \times 10) = \exp(0.35) = 1.42$. Hazard ratios compound across years: $1.0356^{10} = 1.42$; multiplying the per-year hazard ratio 1.0356 by 10 would be wrong.
+
+@practice num
+prompt: A Cox model for an invented cohort has an estimated baseline cumulative hazard $\hat H_0(5) = 0.30$ at 5 years. A person has a linear predictor $\hat\beta^\top x = 0.4$ relative to the baseline. What is that person's estimated survival at 5 years? Round to three decimal places.
+answer: 0.639
+tol: 0.0005
+check: math.exp(-0.30 * math.exp(0.4))
+hint: First multiply the baseline cumulative hazard by the relative hazard $e^{0.4}$.
+solution: The relative hazard is $e^{0.4} = 1.492$, the person's cumulative hazard is $0.30 \times 1.492 = 0.4475$, and the survival is $e^{-0.4475} = 0.639$. The baseline survival is $e^{-0.30} = 0.741$.
+
+@practice table
+prompt: An invented Cox model gives these coefficients. Complete the hazard ratio and the lower and upper limits of its 95% confidence interval for each row (two decimal places).
+header: Covariate | Coefficient | SE | HR | Lower | Upper
+cells: Current smoking | 0.69 | 0.25 | {{1.99}} | {{1.22}} | {{3.25}}
+cells: Statin use | -0.36 | 0.15 | {{0.70}} | {{0.52}} | {{0.94}}
+check: [math.exp(0.69), math.exp(0.69 - 1.96 * 0.25), math.exp(0.69 + 1.96 * 0.25), math.exp(-0.36), math.exp(-0.36 - 1.96 * 0.15), math.exp(-0.36 + 1.96 * 0.15)]
+hint: Compute the interval limits on the coefficient scale first, then exponentiate each.
+solution: Smoking: $\exp(0.69) = 1.99$ with limits $\exp(0.69 \mp 0.49)$, which are 1.22 and 3.25. Statin use: $\exp(-0.36) = 0.70$ with limits $\exp(-0.36 \mp 0.294)$, which are 0.52 and 0.94. The smoking interval is asymmetric around 1.99 because it is symmetric on the log scale.
+
+@practice mc
+prompt: An invented trial of a relapse-prevention program reports a hazard ratio of 0.75 for relapse. Which interpretation is best supported if the proportional hazards assumption holds?
+choice*: At any time, among participants who have not yet relapsed, the relapse rate in the program group is 75% of the rate in the comparison group.
+choice: By the end of follow-up, 25% fewer program participants have relapsed than comparison participants.
+choice: Program participants stay relapse-free 25% longer than comparison participants.
+choice: Each participant's own risk of relapse is reduced by 25% over the follow-up period.
+choice: The median time to relapse in the program group is exactly 1/0.75 times that in the comparison group, whatever the shape of the hazard.
+hint: A hazard ratio compares rates at a given time among those still at risk, not proportions by the end of follow-up.
+solution: The hazard ratio compares instantaneous relapse rates among those still relapse-free. The proportion who have relapsed by a given time depends on the baseline survival (a hazard ratio of 0.75 corresponds to a risk ratio near 0.75 only when the event is rare). The ratio of median survival times equals $1/\text{HR}$ only for an exponential distribution, and more generally for a Weibull with $\text{HR}^{-1/p}$. The reduction is a property of the group-level rate, not of each person's risk.
+
+@practice code
+prompt: Write `breslow_cumhaz(times, events, X, beta)` that returns the Breslow estimate of the baseline cumulative hazard as a list of `(t, H0)` at each distinct event time, where $\hat H_0$ adds $d_j/\sum_{k \in R_j}\exp(\beta^\top x_k)$ at each event time $t_j$ and $d_j$ is the number of events there. `X` is a list of covariate rows and `beta` a list of coefficients of the same length.
+starter:
+```python
+import math
+
+def breslow_cumhaz(times, events, X, beta):
+    pass
+```
+tests:
+```python
+t = [2.0, 3.5, 4.0, 5.5, 6.0, 7.5, 8.0, 9.5, 11.0, 12.0]
+e = [1, 1, 0, 1, 1, 0, 1, 1, 0, 1]
+tr = [0, 0, 1, 0, 1, 1, 0, 1, 1, 1]
+age = [1.0, 0.5, -0.5, 1.5, 0.0, -1.0, 0.8, -0.3, 0.2, -0.6]
+X = [[a, b] for a, b in zip(tr, age)]
+out = breslow_cumhaz(t, e, X, [-1.7766, 0.49753])
+assert [row[0] for row in out] == [2.0, 3.5, 5.5, 6.0, 8.0, 9.5, 12.0]
+assert abs(out[0][1] - 0.13537) < 2e-3 and abs(out[3][1] - 0.99115) < 5e-3
+assert abs(out[-1][1] - 11.6527) < 0.3
+# with beta = 0 it is the Nelson-Aalen estimator
+na = breslow_cumhaz(t, e, X, [0, 0])
+assert abs(na[0][1] - 0.1) < 1e-9 and abs(na[1][1] - (0.1 + 1 / 9)) < 1e-9
+# nondecreasing
+assert all(b[1] >= a[1] for a, b in zip(out, out[1:]))
+```
+model:
+```python
+import math
+
+def breslow_cumhaz(times, events, X, beta):
+    """Breslow baseline cumulative hazard at each event time."""
+    weights = [math.exp(sum(b * v for b, v in zip(beta, row))) for row in X]
+    cum, out = 0.0, []
+    for t in sorted({y for y, e in zip(times, events) if e}):
+        d = sum(1 for y, e in zip(times, events) if e and y == t)
+        denom = sum(w for y, w in zip(times, weights) if y >= t)
+        cum += d / denom
+        out.append((t, cum))
+    return out
+```
+hint: Each person's weight is $\exp(\beta^\top x)$; the denominator at $t_j$ sums the weights of the risk set.
+solution: With $\beta = 0$ every weight is 1 and the denominator is the number at risk, which gives the Nelson-Aalen estimator. With the fitted coefficients, people with a high relative hazard count more in the denominators, so the baseline hazard is smaller than the crude Nelson-Aalen estimate.
+
+@practice code
+prompt: Write `standardized_survival(times, events, X, t)` that fits `phstats.cox_fit(times, events, X)` (column 0 of `X` is a binary treatment, the remaining columns are covariates), computes the Breslow baseline cumulative hazard at time `t` (the sum over event times up to and including `t`), and returns `(s1, s0)`: the average over all people of the survival at `t` when the treatment is set to 1 and when it is set to 0, keeping each person's own covariates, $\exp\{-\hat H_0(t)\exp(\hat\beta^\top x^{(a)})\}$.
+starter:
+```python
+import math
+import phstats
+
+def standardized_survival(times, events, X, t):
+    pass
+```
+tests:
+```python
+tm = [2.0, 3.5, 4.0, 5.5, 6.0, 7.5, 8.0, 9.5, 11.0, 12.0]
+ev = [1, 1, 0, 1, 1, 0, 1, 1, 0, 1]
+tr = [0, 0, 1, 0, 1, 1, 0, 1, 1, 1]
+age = [1.0, 0.5, -0.5, 1.5, 0.0, -1.0, 0.8, -0.3, 0.2, -0.6]
+X = [[a, b] for a, b in zip(tr, age)]
+s1, s0 = standardized_survival(tm, ev, X, 8.0)
+assert abs(s1 - 0.7486) < 5e-3 and abs(s0 - 0.2100) < 5e-3
+s1, s0 = standardized_survival(tm, ev, X, 9.5)
+assert abs(s1 - 0.5021) < 5e-3 and abs(s0 - 0.0327) < 5e-3
+# before the first event nobody has failed
+assert standardized_survival(tm, ev, X, 1.0) == (1.0, 1.0)
+s1, s0 = standardized_survival(tm, ev, X, 3.5)
+assert abs(s1 - 0.9412) < 5e-3 and abs(s0 - 0.7044) < 5e-3
+```
+model:
+```python
+import math
+import phstats
+
+def standardized_survival(times, events, X, t):
+    """Marginal survival at t if everyone were treated (s1) or untreated (s0)."""
+    beta = phstats.cox_fit(times, events, X)['coef']
+    weights = [math.exp(sum(b * v for b, v in zip(beta, row))) for row in X]
+    h0 = 0.0
+    for tj in sorted({y for y, e in zip(times, events) if e}):
+        if tj > t:
+            break
+        d = sum(1 for y, e in zip(times, events) if e and y == tj)
+        h0 += d / sum(w for y, w in zip(times, weights) if y >= tj)
+    out = []
+    for a in (1, 0):
+        total = 0.0
+        for row in X:
+            lp = beta[0] * a + sum(b * v for b, v in zip(beta[1:], row[1:]))
+            total += math.exp(-h0 * math.exp(lp))
+        out.append(total / len(X))
+    return out[0], out[1]
+```
+hint: Set the treatment column to 1 for everyone, then to 0, each time leaving the covariates as they are.
+hint: Average the individual survival probabilities, not the linear predictors.
+solution: The standardized survival under each treatment is the average of everyone's modeled survival with the treatment set to that value. Under no unmeasured confounding, consistency and positivity the difference $s_1 - s_0$ is a marginal causal risk difference, not a ratio of hazards, and it needs no assumption that the same person is observed under both. At small sample sizes the estimate is very uncertain; confidence intervals come from the bootstrap.
+
+@quiz num
+prompt: In an invented cohort the survival at 3 years in the reference group is 0.90. Under a proportional hazards model, a group with a hazard ratio of 1.5 relative to the reference has what estimated survival at 3 years? Round to two decimal places.
+answer: 0.85
+tol: 0.005
+check: 0.90 ** 1.5
+hint: Use $S(t \mid x) = S_0(t)^{\text{HR}}$.
+solution: $0.90^{1.5} = 0.854$, so about 0.85. The risk of the event rises from 0.10 to 0.146, a risk ratio of 1.46: close to the hazard ratio only because the event is uncommon, since a hazard ratio is not a risk ratio in general.
+
+@quiz mc
+prompt: In an invented randomized trial, the unadjusted hazard ratio for treatment is 0.80, and after adjustment for a strong prognostic factor measured at baseline the hazard ratio is 0.70. Randomization balanced the factor, so it is not a confounder. What is the best explanation for the difference?
+choice*: The hazard ratio is non-collapsible: adjusting for a strong predictor of the outcome changes it even without confounding.
+choice: Randomization failed.
+choice: The adjusted analysis must be wrong because the unadjusted one is unbiased.
+choice: The proportional hazards assumption holds only in the unadjusted analysis.
+choice: Adjustment always moves a hazard ratio toward 1.
+hint: Think about the comparison of the groups at later times: who is left in each group?
+solution: Hazard ratios, like odds ratios, are non-collapsible: the conditional ratio (given the prognostic factor) differs from the marginal ratio even without confounding, and the conditional ratio is usually farther from 1. Neither analysis is wrong; they answer different questions. Reporting a standardized absolute difference removes the ambiguity.
+
+@quiz code
+prompt: Write `hr_report(beta, se, per=1)` that returns `(hr, lower, upper)`: the hazard ratio for a difference of `per` units of a covariate with coefficient `beta` and standard error `se`, with its 95% interval $\exp\{\text{per}\times(\beta \pm 1.96\,se)\}$.
+starter:
+```python
+import math
+
+def hr_report(beta, se, per=1):
+    pass
+```
+tests:
+```python
+hr, lo, hi = hr_report(0.12, 0.04, 10)
+assert abs(hr - 3.320117) < 1e-5
+assert abs(lo - 1.515886) < 1e-4 and abs(hi - 7.271772) < 1e-3
+hr, lo, hi = hr_report(-0.5, 0.1)
+assert abs(hr - math.exp(-0.5)) < 1e-9 and lo < hr < hi
+# a negative step reverses the direction
+hr2, lo2, hi2 = hr_report(0.12, 0.04, -10)
+assert abs(hr2 * 3.320117 - 1) < 1e-4 and lo2 < hr2 < hi2
+```
+model:
+```python
+import math
+
+def hr_report(beta, se, per=1):
+    """Hazard ratio and 95% interval for a difference of per units of a covariate."""
+    limits = sorted(per * (beta + z * se) for z in (-1.96, 1.96))
+    return math.exp(per * beta), math.exp(limits[0]), math.exp(limits[1])
+```
+hint: Scale the coefficient and its standard error by the same number of units; for a negative step the limits swap.
+solution: The interval is computed on the log scale and exponentiated, so it scales with `per` in the exponent. Sorting the limits keeps the lower limit below the upper limit when `per` is negative.

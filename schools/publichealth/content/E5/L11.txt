@@ -1,0 +1,251 @@
+@lesson
+title: Competing risks and cumulative incidence
+summary: Define cause-specific hazards and the cumulative incidence function, compute it with the Aalen-Johansen estimator in Python, and show why one minus a Kaplan-Meier curve that censors competing events overestimates the risk.
+objective: Define a competing event and distinguish it from censoring, and write the cause-specific hazards, the overall survival and the cumulative incidence function of each cause.
+objective: Compute the cumulative incidence by the Aalen-Johansen approach for a small data set, by hand and in code.
+objective: Explain why $1 - \hat S_{KM}$, treating competing events as censored, overestimates the cumulative incidence and when the bias is small.
+objective: Choose between cause-specific hazard ratios and subdistribution hazard ratios according to the question, and fit cause-specific Cox models with `phstats.cox_fit`.
+reading: Germán Rodríguez's survival analysis course materials: the notes on competing risks and multiple decrement models (look up "competing risks" and "cumulative incidence").
+
+@article
+A cohort of older adults is followed for dementia. Some develop dementia, some die first, and some are still alive and dementia-free when follow-up ends. A person who dies without dementia can never develop it, which is not true of a person who simply moves away. Death here is a **competing event**: an event that prevents the event of interest from occurring. Treating it like ordinary censoring is the commonest error in the analysis of cause-specific outcomes, and it is why this week's estimator exists.
+
+### Censoring is not competing risk
+
+Under independent censoring, a censored person still has a future event time, and we may imagine what would have happened had we kept watching. A person who has had a competing event has no future event time for the event of interest. The data are $(Y_i, \epsilon_i)$: the time of the first event or censoring and the **type** $\epsilon_i \in \{0, 1, 2, \dots\}$ with 0 for censoring. Examples: relapse versus death in remission; death from a given cause versus death from other causes; a device failure from wear versus from an accident; dementia versus death.
+
+### Hazards, survival and cumulative incidence
+
+The **cause-specific hazard** is $h_k(t) = \lim_{\Delta\to0}P(t \le T < t + \Delta,\ \epsilon = k \mid T \ge t)/\Delta$: the rate of events of type $k$ among people still free of every event. The overall hazard is $h(t) = \sum_k h_k(t)$, and **overall event-free survival** is $S(t) = \exp\{-\int_0^t h(u)du\}$. The **cumulative incidence function** (CIF) of cause $k$ is the probability of having an event of type $k$ by time $t$ in the presence of the competing causes:
+
+$$F_k(t) = P(T \le t,\ \epsilon = k) = \int_0^t S(u^-)\,h_k(u)\,du.$$
+
+It depends on the hazards of all causes, because $S(u^-)$ is the probability of still being event-free just before $u$. The identity $S(t) + \sum_k F_k(t) = 1$ always holds: everyone is event-free, has had cause 1, or has had cause 2, and so on.
+
+### The Aalen-Johansen estimator
+
+With $t_j$ the distinct times at which some event occurred, $n_j$ the number at risk, $d_{kj}$ the events of type $k$ and $d_j = \sum_k d_{kj}$ all events at $t_j$, the nonparametric estimate of the cumulative incidence of cause $k$ (the Aalen-Johansen estimator, in this simple case) is
+
+$$\hat F_k(t) = \sum_{t_j \le t}\hat S(t_{j-1})\frac{d_{kj}}{n_j}, \qquad \hat S(t_j) = \prod_{i \le j}\Big(1 - \frac{d_i}{n_i}\Big).$$
+
+Each step is the chance of still being event-free just before $t_j$, multiplied by the proportion of those at risk who have a type-$k$ event at $t_j$. The estimate $\hat S$ is the Kaplan-Meier estimate of the time to the first event of any type (so competing events and the event of interest both count as events), and the CIFs of all causes plus $\hat S$ add to 1. The curve $\hat F_k$ is a step function that rises only at times of type-$k$ events and stays below 1 unless every person eventually has a type-$k$ event.
+
+### Why one minus Kaplan-Meier overestimates
+
+The tempting alternative is to compute the Kaplan-Meier estimate of cause $k$, treating other causes as censored, and take $1 - \hat S_k(t)$. Censoring a person at a competing event implies that the person is still at risk of the event of interest, with the same hazard as those who remain, so their probability mass is redistributed to the people who stay. This estimates the risk in a hypothetical world in which the competing event could be removed, and it exceeds the true cumulative incidence: $1 - \hat S_k(t) \ge \hat F_k(t)$, with a gap that grows with the incidence of the competing events. If the competing event is rare or the follow-up short, the two are close; in older cohorts, where death is common, they can differ greatly. The cumulative incidences of all causes then sum to more than 1 when each is computed by $1 - $ KM, which is impossible for real probabilities.
+
+### Which hazard ratio?
+
+Two regression approaches serve different questions. A **cause-specific hazard** model (a Cox model with the event of interest as the event and competing events censored) estimates the effect of covariates on the *rate* of the cause among people still at risk: it answers etiologic questions, such as whether an exposure changes the biology of dementia. A **subdistribution hazard** model (Fine and Gray) models the hazard of the CIF, which keeps people who had a competing event in the risk set. It relates covariates to the cumulative incidence and is used for prediction and for the absolute risk; its coefficient mixes the effects on the event of interest and on the competing event, so it can suggest a treatment effect on dementia that is only an effect on death. Report the cumulative incidence of every cause together with the cause-specific hazard ratios, as no single number describes the whole picture.
+
+### Assumptions
+
+Estimating the CIF requires **independent censoring** conditional on covariates for all causes; it does not require independence of the causes (this is not identifiable from the data). Statements about the cause-specific hazard of one cause "if the other causes were removed" need further, untestable assumptions.
+
+**Checking your work.** At every time the CIFs of all causes and the overall survival must add to 1 (when there is no censoring before that time, exactly; with censoring, the sum of the estimates is still 1); each CIF must be nondecreasing; and $1 - \text{KM}$ for a cause must be at least the CIF of that cause.
+
+@example
+title: Cumulative incidence by the Aalen-Johansen estimator
+problem: Ten invented patients in remission have times (months) and outcome types (1 = relapse, 2 = death without relapse, 0 = censored): (2, 1), (3, 2), (4, 1), (5, 0), (6, 2), (7, 1), (8, 0), (9, 1), (10, 2), (12, 0). Estimate the cumulative incidence of relapse by 12 months and compare it with one minus the Kaplan-Meier estimate that censors deaths.
+step: Event-free survival and the increments of the relapse CIF at each event time: $t = 2$: $n = 10$, one relapse, increment $1 \times 1/10 = 0.100$, $\hat S = 0.900$. $t = 3$: $n = 9$, one death, no increment, $\hat S = 0.800$. $t = 4$: $n = 8$, one relapse, increment $0.800/8 = 0.100$, $\hat S = 0.700$.
+step: $t = 6$: $n = 6$ (the person censored at 5 is gone), one death, $\hat S = 0.583$. $t = 7$: $n = 5$, one relapse, increment $0.583/5 = 0.117$, $\hat S = 0.467$. $t = 9$: $n = 3$, one relapse, increment $0.467/3 = 0.156$, $\hat S = 0.311$. $t = 10$: $n = 2$, one death, $\hat S = 0.156$.
+step: Sum of increments: $\hat F_1(12) = 0.100 + 0.100 + 0.117 + 0.156 = 0.472$.
+step: Censoring the three deaths gives Kaplan-Meier factors $9/10$, $7/8$, $4/5$ and $2/3$ at the four relapse times, so $\hat S_1 = 0.420$ and $1 - \hat S_1 = 0.580$.
+step: The naive risk of 0.58 exceeds the cumulative incidence of 0.47 by more than 10 percentage points, because deaths occurred in 3 of the 10 patients and the naive estimate assumes they remain at risk of relapse.
+answer: Cumulative incidence of relapse by 12 months 0.472 (47.2%); one minus Kaplan-Meier is 0.580.
+
+@mistakes
+- Treating a competing event as censoring and then reporting $1 - $ Kaplan-Meier as the risk. The result overestimates and the risks of the causes may exceed 1 in total.
+- Treating different kinds of censoring alike: loss to follow-up (the person is still at risk) is not the same as a competing event (the person is not).
+- Reading a subdistribution hazard ratio as an effect on the biology of the event of interest, when it also reflects the effect on the competing event.
+- Reporting only the cumulative incidence of the event of interest and not that of the competing event, which hides the reason a risk is low (people died of something else).
+
+@practice num
+prompt: In an invented cohort with relapse and death without relapse, event-free survival just before a time is 0.72. At that time 12 people are at risk and 3 of them relapse. What is the increment this adds to the cumulative incidence of relapse?
+answer: 0.18
+tol: 0.005
+check: 0.72 * 3 / 12
+hint: Multiply the survival just before the time by the proportion of those at risk who relapse.
+solution: The increment is $\hat S(t_{j-1})\,d_{1j}/n_j = 0.72 \times 3/12 = 0.18$. The cumulative incidence of relapse rises by 18 percentage points at this time.
+
+@practice table
+prompt: Six invented patients have times and outcome types (1 = event of interest, 2 = competing event, 0 = censored): (1, 1), (2, 2), (3, 1), (4, 0), (5, 2) and (6, 1). Complete the Aalen-Johansen table: the event-free survival after each event time and the cumulative incidence of the event of interest after it (three decimal places).
+header: Time | Type | At risk | Event-free survival after | Cumulative incidence after
+cells: 1 | 1 | 6 | {{0.833}} | {{0.167}}
+cells: 2 | 2 | 5 | {{0.667}} | {{0.167}}
+cells: 3 | 1 | 4 | {{0.500}} | {{0.333}}
+cells: 5 | 2 | 2 | {{0.250}} | {{0.333}}
+cells: 6 | 1 | 1 | {{0.000}} | {{0.583}}
+tol: 0.003
+check: [5 / 6, 1 / 6, 5 / 6 * 4 / 5, 1 / 6, 5 / 6 * 4 / 5 * 3 / 4, 1 / 6 + 5 / 6 * 4 / 5 * 1 / 4, 5 / 6 * 4 / 5 * 3 / 4 * 1 / 2, 1 / 6 + 5 / 6 * 4 / 5 * 1 / 4, 0, 1 / 6 + 5 / 6 * 4 / 5 * 1 / 4 + 5 / 6 * 4 / 5 * 3 / 4 * 1 / 2]
+hint: Event-free survival is multiplied at every event time by $1 - d/n$, whatever its type; the cumulative incidence increases only at type-1 times.
+hint: The increment at a type-1 time is the survival just before that time times $1/n$.
+solution: At time 1: $\hat S = 5/6 = 0.833$ and the increment is $1/6 = 0.167$. At time 2 (a competing event): $\hat S = 0.833 \times 4/5 = 0.667$ and the cumulative incidence stays at 0.167. At time 3: the increment is $0.667/4 = 0.167$, giving 0.333, and $\hat S = 0.667 \times 3/4 = 0.500$. At time 5 (competing, 2 at risk after the person censored at 4 left): $\hat S = 0.5 \times 1/2 = 0.250$. At time 6: the increment is $0.250/1 = 0.250$, giving 0.583, and $\hat S = 0$. The two cumulative incidences and $\hat S$ add to 1 at every time.
+
+@practice mc
+prompt: Why does one minus the Kaplan-Meier estimate for the event of interest, with competing events treated as censored, overestimate the cumulative incidence?
+choice*: Censoring at a competing event keeps those people in the risk set as if they could still have the event of interest, which they cannot.
+choice: Kaplan-Meier does not allow ties between different event types.
+choice: Censored observations are always dropped from the denominator.
+choice: The Greenwood variance is too small when there are competing events.
+choice: The log-rank test is not valid with competing events, so the estimates are biased.
+hint: Think about who is left in the risk set at later times, and what the estimate assumes about the people who died.
+solution: A person who has the competing event has left the population at risk of the event of interest permanently. Treating them as censored assumes they would have had the same future hazard as those who remain, so the estimate refers to a world without the competing event and is larger. Ties and the variance formula are not the source of the bias.
+
+@practice ms
+prompt: Select every statement that is true of the cumulative incidence functions (CIFs) in a cohort with two competing causes and some independent censoring, estimated by the Aalen-Johansen approach.
+choice*: At each time, the two CIFs and the overall event-free survival add up to 1.
+choice*: Each CIF is nondecreasing and rises only at times when an event of its own type occurs.
+choice*: The CIF of one cause depends on the hazard of the other cause.
+choice: The CIF of a cause equals one minus the Kaplan-Meier estimate that censors the other cause.
+choice: The CIF of a cause can be estimated without knowing which cause each event belongs to.
+choice: The CIFs require that the two causes be independent.
+hint: Write the increment $\hat S(t_{j-1})d_{kj}/n_j$ and see what it depends on.
+solution: The CIFs and the event-free survival partition the probability, each CIF only increases at its own events, and each increment uses the overall survival, which includes the hazard of the other cause. One minus Kaplan-Meier with censoring of the other cause is larger. The cause of each event must be known, and independence of the causes is neither required nor testable.
+
+@practice code
+prompt: Write `cumulative_incidence(times, causes, cause)` that returns a list of `(t, cif)` at every distinct event time (of any cause), the Aalen-Johansen cumulative incidence of the given cause after that time. `causes[i]` is 0 for censoring, 1, 2, ... for event types. At each event time, the increment is $\hat S(t^-)\,d_{k}/n$ and then $\hat S$ is multiplied by $1 - d/n$, where $d$ counts events of all types at that time.
+starter:
+```python
+def cumulative_incidence(times, causes, cause):
+    pass
+```
+tests:
+```python
+t = [1, 2, 2, 3, 5, 6, 7, 8]
+c = [1, 2, 1, 2, 0, 1, 0, 1]
+out = cumulative_incidence(t, c, 1)
+assert [r[0] for r in out] == [1, 2, 3, 6, 8]
+assert all(abs(a[1] - b) < 1e-5 for a, b in zip(out, [0.125, 0.25, 0.25, 0.416667, 0.75]))
+out2 = cumulative_incidence(t, c, 2)
+assert abs(out2[-1][1] - 0.25) < 1e-9
+# the CIFs of all causes add to 1 when the last person has an event
+assert abs(out[-1][1] + out2[-1][1] - 1) < 1e-9
+# without competing events it is one minus Kaplan-Meier
+only = cumulative_incidence([2, 4, 6, 8], [1, 1, 0, 1], 1)
+assert abs(only[1][1] - 0.5) < 1e-9 and abs(only[-1][1] - 1.0) < 1e-9
+# no events of the requested type
+assert cumulative_incidence([1, 2], [1, 1], 2) == [(1, 0.0), (2, 0.0)]
+```
+model:
+```python
+def cumulative_incidence(times, causes, cause):
+    """Aalen-Johansen cumulative incidence of one cause after each event time."""
+    surv, cif, out = 1.0, 0.0, []
+    for t in sorted({x for x, c in zip(times, causes) if c}):
+        at_risk = sum(1 for x in times if x >= t)
+        d_all = sum(1 for x, c in zip(times, causes) if x == t and c)
+        d_k = sum(1 for x, c in zip(times, causes) if x == t and c == cause)
+        cif += surv * d_k / at_risk
+        surv *= 1 - d_all / at_risk
+        out.append((t, cif))
+    return out
+```
+hint: Update the cumulative incidence with the survival before this time, and only then update the survival.
+hint: The number at risk includes everyone with time at least $t$, whatever happens to them at $t$.
+solution: The estimator separates two jobs: the overall survival, which is reduced by events of every type, and the cumulative incidence, which grows only by events of the requested type. At the tied time 2, one person has a competing event and one has the event of interest, so the survival falls by $2/7$ and the incidence rises by $d_k/n = 1/7$ of the survival before that time. The last assertion checks that the increments are zero when nobody has the requested cause.
+
+@practice code
+prompt: Write `naive_vs_cif(times, causes, t_star)` that returns `(cif, naive)` at time `t_star` for cause 1: the Aalen-Johansen cumulative incidence (each increment is the overall event-free survival just before the time, times events of cause 1 over the number at risk) and the naive risk $1 - \hat S_1(t^*)$ from `phstats.km(times, events)`, where `events[i]` is 1 only when `causes[i] == 1` (all other causes are treated as censored). Use the last event time not after `t_star` for both; if there is no event by then, return `(0.0, 0.0)`.
+starter:
+```python
+import phstats
+
+def naive_vs_cif(times, causes, t_star):
+    pass
+```
+tests:
+```python
+t = [1, 2, 2, 3, 5, 6, 7, 8]
+c = [1, 2, 1, 2, 0, 1, 0, 1]
+cif, naive = naive_vs_cif(t, c, 6)
+assert abs(cif - 0.416667) < 1e-5 and abs(naive - 0.5) < 1e-9
+# the naive risk is never smaller than the cumulative incidence
+for ts in (1, 2, 3, 5, 8):
+    a, b = naive_vs_cif(t, c, ts)
+    assert b >= a - 1e-12
+# nothing has happened yet
+assert naive_vs_cif(t, c, 0.5) == (0.0, 0.0)
+# no competing events: the two agree
+a, b = naive_vs_cif([2, 4, 6, 8], [1, 1, 0, 1], 5)
+assert abs(a - b) < 1e-9
+```
+model:
+```python
+import phstats
+
+def naive_vs_cif(times, causes, t_star):
+    """Cumulative incidence of cause 1 and the naive 1 - KM at t_star."""
+    surv, cif = 1.0, 0.0
+    for t in sorted({x for x, c in zip(times, causes) if c}):
+        if t > t_star:
+            break
+        at_risk = sum(1 for x in times if x >= t)
+        d_all = sum(1 for x, c in zip(times, causes) if x == t and c)
+        d_1 = sum(1 for x, c in zip(times, causes) if x == t and c == 1)
+        cif += surv * d_1 / at_risk
+        surv *= 1 - d_all / at_risk
+    km_surv = 1.0
+    for row in phstats.km(times, [1 if c == 1 else 0 for c in causes]):
+        if row[0] <= t_star:
+            km_surv = row[3]
+    return cif, 1 - km_surv
+```
+hint: The naive estimate treats every cause other than 1 as censoring, so `events` is 1 only for cause 1.
+hint: Both estimates are step functions: use the last step at or before `t_star`.
+solution: The two estimates start together and differ as soon as a competing event removes someone from the risk set. With the invented data the naive risk at 6 is 0.50 against a cumulative incidence of 0.417. When there are no competing events the two estimators are identical, as the last test shows.
+
+@quiz num
+prompt: In an invented cohort with two causes of failure and no censoring before the time of interest, the cumulative incidence of cause 1 is 0.25 and that of cause 2 is 0.35 at 5 years. What is the probability of being free of both events at 5 years?
+answer: 0.40
+tol: 0.005
+check: 1 - 0.25 - 0.35
+hint: The two cumulative incidences and the event-free survival partition the cohort.
+solution: Everyone is event-free, has had cause 1 or has had cause 2, so $S(5) = 1 - 0.25 - 0.35 = 0.40$.
+
+@quiz mc
+prompt: A study asks whether a nutrition supplement changes the biological rate at which people develop dementia, among older adults, many of whom die before developing dementia. Which analysis best matches this etiologic question?
+choice*: A cause-specific hazard model for dementia, with death without dementia treated as censoring, reported with the cumulative incidence of both outcomes.
+choice: A Kaplan-Meier curve of dementia that treats death as an ordinary event of interest.
+choice: A subdistribution hazard model alone, interpreted as the effect on the biology of dementia.
+choice: A logistic regression of ever having dementia among those still alive at the end.
+choice: A log-rank test of death between supplement groups.
+hint: Which hazard describes the rate of dementia among those still free of both dementia and death?
+solution: The cause-specific hazard compares the rate of dementia among people still at risk of it, which is the etiologic question. Reporting the cumulative incidences of both outcomes shows the absolute risks and the competing deaths. A subdistribution hazard mixes the effect on dementia with the effect on death, and restricting to the survivors would introduce selection.
+
+@quiz code
+prompt: Write `cause_specific_hr(times, causes, x, cause)` that fits a Cox model for the event type `cause` with all other types and censoring treated as censored, using `phstats.cox_fit` with the single binary covariate `x`, and returns `(hr, lower, upper)` with a 95% Wald interval.
+starter:
+```python
+import math
+import phstats
+
+def cause_specific_hr(times, causes, x, cause):
+    pass
+```
+tests:
+```python
+t = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+c = [1, 2, 1, 0, 1, 2, 1, 2, 0, 1]
+x = [1, 0, 1, 0, 1, 1, 0, 0, 1, 0]
+hr, lo, hi = cause_specific_hr(t, c, x, 1)
+assert abs(hr - 4.16228) < 1e-3 and abs(lo - 0.40788) < 1e-2 and abs(hi - 42.475) < 0.1
+hr2, lo2, hi2 = cause_specific_hr(t, c, x, 2)
+assert abs(hr2 - 0.77190) < 1e-3 and lo2 < hr2 < hi2
+# the two causes give different answers from the same data
+assert abs(hr - hr2) > 1
+```
+model:
+```python
+import math
+import phstats
+
+def cause_specific_hr(times, causes, x, cause):
+    """Cause-specific hazard ratio for a binary covariate, other causes censored."""
+    events = [1 if c == cause else 0 for c in causes]
+    fit = phstats.cox_fit(times, events, [[v] for v in x])
+    b, se = fit['coef'][0], fit['se'][0]
+    return math.exp(b), math.exp(b - 1.96 * se), math.exp(b + 1.96 * se)
+```
+hint: The event indicator is 1 only for the requested cause.
+solution: A cause-specific hazard ratio is an ordinary Cox model in which competing events are censored; it is appropriate for the rate among people still at risk, not for the absolute risk. The two causes have different hazard ratios, so reporting only one would hide that the covariate acts in different directions on the causes. With 10 people the intervals are extremely wide; the point of the exercise is the setup.

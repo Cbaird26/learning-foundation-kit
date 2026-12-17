@@ -1,0 +1,244 @@
+@lesson
+title: Multiple linear regression and confounding
+summary: Fit a regression with several predictors, interpret an adjusted coefficient, and detect confounding by comparing crude and adjusted estimates, in Python.
+objective: Write and interpret a multiple linear regression model, including a dummy variable for a binary or categorical predictor.
+objective: Fit a model by least squares with a design matrix and compute coefficient standard errors and confidence intervals.
+objective: Define a confounder and distinguish it from an effect modifier and a mediator.
+objective: Detect confounding by comparing the crude and adjusted coefficients, and recognize collinearity.
+reading: Introductory Statistics for the Life and Biomedical Sciences (OpenIntro): the material on multiple regression (look up multiple predictors, adjusted coefficients, indicator variables and model selection).
+
+@article
+In an invented survey, adults who exercise more have lower fasting glucose, and the simple regression slope is clearly negative. But younger adults exercise more and also have lower glucose. How much of the association belongs to physical activity and how much to age? **Multiple regression** answers by estimating the association of glucose with activity among people of the *same age*.
+
+### The model
+
+With outcome $y$ and predictors $x_1, \dots, x_p$, the model is
+
+$$y = \beta_0 + \beta_1 x_1 + \beta_2 x_2 + \dots + \beta_p x_p + \varepsilon.$$
+
+In matrix form, $\hat{\boldsymbol\beta} = (X^\top X)^{-1}X^\top \mathbf{y}$, where each row of the design matrix $X$ holds a 1 (for the intercept) and a person's predictor values. The coefficient $\beta_j$ is the average change in $y$ for a one-unit increase in $x_j$ **holding the other predictors fixed** ("adjusted for" them). A binary predictor is coded 0 or 1 (a **dummy** or indicator variable), and its coefficient is the adjusted mean difference between the groups. A categorical predictor with $k$ levels needs $k - 1$ dummies, with the omitted level as the reference.
+
+Inference follows lesson 9. The residual variance is $s^2 = \text{SSE}/(n - p - 1)$, the standard error of $b_j$ is $s\sqrt{[(X^\top X)^{-1}]_{jj}}$, and $t = b_j/\text{SE}(b_j)$ with $n - p - 1$ degrees of freedom gives the p-value and the interval $b_j \pm t_{0.975}\,\text{SE}(b_j)$. The **adjusted $R^2$**, $1 - (1 - R^2)(n-1)/(n-p-1)$, penalizes predictors that add little.
+
+### Confounding
+
+A **confounder** is a variable that (1) is associated with the exposure, (2) is associated with the outcome independently of the exposure, and (3) is not on the causal pathway from exposure to outcome (it is not a consequence of the exposure). In a causal diagram with $A$ the exposure, $Y$ the outcome and $L$ the confounder: $L \to A$; $L \to Y$; $A \to Y$. Ignoring $L$ mixes its effect into the estimate of $A \to Y$. Do not confuse confounding with two other ideas:
+
+- **Effect modification:** the effect of the exposure differs across levels of a third variable (a vaccine works better in one age group). It is a finding to report by stratum, not a bias to remove.
+- **Mediation:** the exposure acts through an intermediate variable ($A \to M \to Y$). Adjusting for a mediator removes part of the effect you may want to estimate.
+
+### Detecting confounding
+
+Compare the **crude** coefficient (from the model with the exposure alone) with the **adjusted** coefficient (with the suspected confounder added). A common rule of thumb calls the variable a confounder worth adjusting for when the coefficient changes by more than about 10%: $(b_{\text{crude}} - b_{\text{adjusted}})/b_{\text{adjusted}}$. Do not decide on statistical significance of the confounder's own coefficient, and do not decide by how the p-value of the exposure changes. The decision should rest on subject-matter knowledge, ideally a causal diagram, with the data as a check. For categorical exposures, the Mantel-Haenszel method does the same adjustment by strata of the confounder.
+
+### Cautions
+
+**Collinearity:** when two predictors are strongly correlated (age and years since graduation), their coefficients become imprecise, with large standard errors, even though the model predicts well. **Overfitting:** adding many predictors to a small data set fits noise; a common guideline is at least 10 to 15 observations per predictor. **Residual confounding:** adjusting for a crude measure of a confounder (age in decades) leaves some confounding behind. And regression adjusts only for what was measured.
+
+### In Python
+
+```python
+import psystats
+
+X = [[1, 55, 25], [1, 40, 30], [1, 58, 35], [1, 36, 40]]   # intercept, exposure, confounder
+y = [83.0, 82.0, 86.0, 94.0]
+b = psystats.lstsq(X, y)          # coefficients in column order
+
+XtX_inv = psystats.inv(psystats.matmul(psystats.transpose(X), X))
+```
+
+```text
+fit <- lm(glucose ~ activity + age + sex, data = d)
+summary(fit); confint(fit)
+```
+
+@example
+title: Crude and adjusted coefficients
+problem: In an invented sample of 12 adults, fasting glucose (mg/dL), minutes of daily physical activity and age were recorded. Ages: 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 40, 50. Activity: 55, 40, 58, 36, 48, 30, 44, 25, 38, 20, 52, 34. Glucose: 83, 82, 86, 94, 89, 96, 98, 100, 105, 102, 87, 96. A least-squares fit of glucose on activity alone gives a slope of $-0.464$ mg/dL per minute (SE 0.140), and the fit with age added gives the coefficients in the steps below. Judge whether age confounds the association.
+step: Age is related to the exposure: the correlation between age and activity is $-0.73$, so older adults here were less active.
+step: With age in the model, the coefficient for activity is $-0.042$ mg/dL per minute (SE 0.098), and the coefficient for age is $+0.494$ mg/dL per year (SE 0.084), with 9 residual degrees of freedom.
+step: The activity coefficient shrinks from $-0.464$ to $-0.042$, a change of about 91% toward zero. Age is related to the outcome (its adjusted coefficient is large relative to its SE) and is not caused by activity, so it meets all three criteria for a confounder.
+step: The 95% interval for the adjusted activity coefficient, $-0.042 \pm 2.262 \times 0.098$, runs from $-0.26$ to 0.18, so once age is held fixed these data show no clear association. With only 12 people the interval is wide, and the result does not prove there is no effect.
+answer: Crude $-0.46$; adjusted $-0.04$ (95% CI $-0.26$ to 0.18) mg/dL per minute: most of the crude association reflects age.
+
+@mistakes
+- Adjusting for a variable on the causal path between the exposure and the outcome (a mediator) and reporting the result as the total effect.
+- Choosing confounders by whether they are statistically significant in the model rather than by their relationships to the exposure and the outcome.
+- Reading a coefficient without its units and without saying what is held fixed.
+- Reporting an average adjusted coefficient when the effect clearly differs across groups. That is effect modification; report the groups separately.
+
+@practice num
+prompt: An invented model for fasting insulin has the fitted equation $\hat{y} = 62.0 + 0.55\,\text{age} + 4.5\,\text{male} - 0.30\,\text{activity}$, where male is 1 for men and 0 for women and activity is in minutes per day. What is the predicted value for a man aged 50 who does 30 minutes of activity per day? Give a number to one decimal place.
+answer: 85.0
+tol: 0.05
+check: 62.0 + 0.55 * 50 + 4.5 * 1 - 0.30 * 30
+hint: Substitute the person's values for every predictor, with male equal to 1.
+solution: $62.0 + 0.55 \times 50 + 4.5 \times 1 - 0.30 \times 30 = 62.0 + 27.5 + 4.5 - 9.0 = 85.0$.
+
+@practice num
+prompt: In an invented analysis, the crude coefficient for an exposure is 0.62 and the coefficient adjusted for a suspected confounder is 0.41. Using the change-in-estimate formula $(b_{\text{crude}} - b_{\text{adjusted}})/b_{\text{adjusted}} \times 100$, what is the percent change? Round to one decimal place.
+answer: 51.2
+unit: %
+tol: 0.05
+check: (0.62 - 0.41) / 0.41 * 100
+hint: Subtract the adjusted coefficient from the crude one and divide by the adjusted one.
+solution: $(0.62 - 0.41)/0.41 = 0.512$, a change of 51.2%, far above the 10% rule of thumb, so adjustment matters.
+
+@practice code
+prompt: Write `multiple_regression(columns, y)` where `columns` is a list of predictor columns (each a list with one value per observation) and `y` is the outcome list. Return the list of least-squares coefficients `[intercept, b1, b2, ...]`. Build the design matrix with a leading column of 1s and use `psystats.lstsq`.
+starter:
+```python
+import psystats
+
+def multiple_regression(columns, y):
+    pass
+```
+tests:
+```python
+x1 = [0, 1, 2, 3, 4, 5, 6, 7]
+x2 = [30, 45, 35, 50, 40, 55, 45, 60]
+y = [64, 70, 69, 76, 73, 79, 78, 86]
+b = multiple_regression([x1, x2], y)
+assert len(b) == 3
+assert abs(b[0] - 53.345) < 0.01 and abs(b[1] - 1.56) < 0.001 and abs(b[2] - 0.346) < 0.001
+b = multiple_regression([[1, 2, 3, 4], [0, 1, 0, 1]], [3, 8, 7, 12])
+assert all(abs(u - v) < 1e-6 for u, v in zip(b, [1, 2, 3]))
+```
+model:
+```python
+import psystats
+
+def multiple_regression(columns, y):
+    """Least-squares coefficients [intercept, b1, ...] for the given predictor columns."""
+    rows = [[1.0] + [col[i] for col in columns] for i in range(len(y))]
+    return list(psystats.lstsq(rows, y))
+```
+hint: Each row of the design matrix is a 1 followed by that observation's value from every column.
+solution: The design matrix has one row per person and one column per coefficient. The second test is an exact fit ($y = 1 + 2x_1 + 3x_2$), which checks that the columns are in the right order.
+
+@practice code
+prompt: Write `crude_vs_adjusted(x, z, y)` that returns `(crude, adjusted, pct_change)`: the slope of $y$ on $x$ alone, the coefficient of $x$ in the model with $x$ and $z$, and the percent change $(\text{crude} - \text{adjusted})/\text{adjusted} \times 100$. Use `psystats.lstsq`.
+starter:
+```python
+import psystats
+
+def crude_vs_adjusted(x, z, y):
+    pass
+```
+tests:
+```python
+x = [0, 1, 2, 3, 4, 5, 6, 7]
+z = [30, 45, 35, 50, 40, 55, 45, 60]
+y = [64, 70, 69, 76, 73, 79, 78, 86]
+crude, adj, pct = crude_vs_adjusted(x, z, y)
+assert abs(crude - 2.63095) < 0.001 and abs(adj - 1.56) < 0.001
+assert abs(pct - 68.65) < 0.05
+x = [1, 2, 3, 4, 1, 2, 3, 4]
+z = [0, 0, 0, 0, 1, 1, 1, 1]
+y = [10, 12, 13, 15, 15, 16, 19, 20]
+crude, adj, pct = crude_vs_adjusted(x, z, y)
+assert abs(crude - 1.7) < 1e-6 and abs(adj - 1.7) < 1e-6 and abs(pct) < 1e-6
+```
+model:
+```python
+import psystats
+
+def crude_vs_adjusted(x, z, y):
+    """Crude and z-adjusted coefficients of x, and the percent change between them."""
+    crude = psystats.lstsq([[1.0, xi] for xi in x], y)[1]
+    adjusted = psystats.lstsq([[1.0, xi, zi] for xi, zi in zip(x, z)], y)[1]
+    return crude, adjusted, (crude - adjusted) / adjusted * 100
+```
+hint: Fit two models and take the coefficient of $x$, which is the second coefficient in each.
+solution: In the first data set the exposure is correlated with the confounder, and the coefficient falls by two thirds when the confounder is added. In the second the exposure and the confounder are uncorrelated, so the crude and adjusted coefficients agree: a variable that is unrelated to the exposure cannot confound it.
+
+@practice table
+prompt: Complete the coefficient table for an invented model fitted to 12 adults (9 residual degrees of freedom). The 97.5th percentile of the $t$ distribution with 9 degrees of freedom is 2.262. Round the $t$ statistic and the limits to two decimal places, working from the unrounded values.
+header: Term | Estimate | SE | t | Lower 95% limit | Upper 95% limit
+cells: Intercept | 12.4 | 3.1 | {{4.00}} | {{5.39}} | {{19.41}}
+cells: Age (per year) | 0.38 | 0.09 | {{4.22}} | {{0.18}} | {{0.58}}
+cells: Male (vs female) | 5.2 | 2.4 | {{2.17}} | {{-0.23}} | {{10.63}}
+tol: 0.01
+check: [12.4 / 3.1, 12.4 - 2.262 * 3.1, 12.4 + 2.262 * 3.1, 0.38 / 0.09, 0.38 - 2.262 * 0.09, 0.38 + 2.262 * 0.09, 5.2 / 2.4, 5.2 - 2.262 * 2.4, 5.2 + 2.262 * 2.4]
+hint: $t$ is the estimate divided by its standard error; the limits are the estimate plus or minus $2.262 \times \text{SE}$.
+solution: For age, $t = 0.38/0.09 = 4.22$ and the interval is $0.38 \pm 0.204$, or 0.18 to 0.58. For male sex, $t = 2.17$ and the interval, $5.2 \pm 5.43$, runs from $-0.23$ to 10.63; it includes 0 even though $t$ exceeds 2, because the critical value with 9 degrees of freedom is 2.262.
+
+@practice matrix
+prompt: For each situation, choose the role of the third variable in the relationship described.
+column: Confounder
+column: Effect modifier
+column: Mediator
+row: Age, in a study of physical activity and diabetes where older adults are less active and also more likely to have diabetes. => Confounder
+row: Sex, when a vaccine's effectiveness is 80% in women and 50% in men. => Effect modifier
+row: Blood pressure, in a study of sodium intake and stroke, if sodium raises blood pressure and higher blood pressure causes stroke. => Mediator
+row: Smoking, in a study of alcohol and lung cancer where people who drink more are more likely to smoke and smoking causes lung cancer. => Confounder
+row: Age group, when a screening program's effect on mortality is twice as large in people over 65 as in younger people. => Effect modifier
+row: Weight loss, in a study of a diet program and blood sugar, if the program lowers blood sugar partly by reducing weight. => Mediator
+hint: Ask whether the third variable causes the exposure or the outcome, whether it is caused by the exposure, or whether it changes the size of the effect.
+solution: A confounder is related to both the exposure and the outcome and is not caused by the exposure. An effect modifier changes the size of the exposure effect across its levels. A mediator lies on the path from exposure to outcome, so adjusting for it removes part of the effect.
+
+@practice ms
+prompt: Select all conditions that a variable must meet to be considered a confounder of an exposure-outcome relationship.
+choice*: It is associated with the exposure.
+choice*: It is associated with the outcome independently of the exposure.
+choice*: It is not an intermediate step on the causal path from the exposure to the outcome.
+choice: Its coefficient is statistically significant in the model.
+choice: It is caused by the exposure.
+hint: Think of the three criteria in the causal diagram $L \to A$, $L \to Y$.
+solution: A confounder is related to both the exposure and the outcome and is not on the causal pathway. Statistical significance is not part of the definition, and a variable caused by the exposure is a mediator (or a descendant of the exposure) rather than a confounder.
+
+@quiz code
+prompt: Write `ols_se(X, y)` where `X` is a design matrix (a list of rows, including a column of 1s) and `y` is the outcome list. Return `(coef, se)`: the least-squares coefficients and their standard errors $s\sqrt{[(X^\top X)^{-1}]_{jj}}$, with $s^2 = \text{SSE}/(n - p)$ where $p$ is the number of columns. Use `psystats.lstsq`, `psystats.transpose`, `psystats.matmul` and `psystats.inv`.
+starter:
+```python
+import math
+import psystats
+
+def ols_se(X, y):
+    pass
+```
+tests:
+```python
+X = [[1, 1, 30], [1, 2, 34], [1, 3, 31], [1, 4, 40], [1, 5, 38], [1, 6, 44]]
+y = [10.2, 12.1, 12.9, 16.0, 16.8, 19.5]
+coef, se = ols_se(X, y)
+assert abs(coef[0] - 2.6227) < 0.001 and abs(coef[1] - 1.28297) < 0.001
+assert abs(coef[2] - 0.20655) < 0.001
+assert abs(se[0] - 0.56623) < 0.001
+assert abs(se[1] - 0.059935) < 0.001 and abs(se[2] - 0.020552) < 0.001
+```
+model:
+```python
+import math
+import psystats
+
+def ols_se(X, y):
+    """Least-squares coefficients and their standard errors."""
+    n, p = len(X), len(X[0])
+    coef = list(psystats.lstsq(X, y))
+    sse = sum((yi - sum(c * v for c, v in zip(coef, row))) ** 2 for row, yi in zip(X, y))
+    s2 = sse / (n - p)
+    xtx_inv = psystats.inv(psystats.matmul(psystats.transpose(X), X))
+    se = [math.sqrt(s2 * xtx_inv[j][j]) for j in range(p)]
+    return coef, se
+```
+hint: The residuals are `yi` minus the fitted value from the coefficients; the diagonal of $(X^\top X)^{-1}$ gives the variance multipliers.
+solution: The residual variance divides the sum of squared residuals by $n - p$, the residual degrees of freedom, and each standard error scales the corresponding diagonal element of $(X^\top X)^{-1}$. These are the standard errors that a regression table reports.
+
+@quiz num
+prompt: An invented multiple regression with 3 predictors fitted to 40 people has $R^2 = 0.62$. Compute the adjusted $R^2$ using $1 - (1 - R^2)(n-1)/(n-p-1)$. Round to two decimal places.
+answer: 0.59
+tol: 0.005
+check: 1 - (1 - 0.62) * 39 / 36
+hint: Here $n - 1 = 39$ and $n - p - 1 = 36$.
+solution: $1 - 0.38 \times 39/36 = 1 - 0.4117 = 0.588$, so the adjusted $R^2$ is 0.59, slightly below the unadjusted 0.62.
+
+@quiz mc
+prompt: In an invented study, the association between a medication and blood pressure is strongly positive in men and about zero in women. Pooling both sexes and adjusting for sex gives a single coefficient. What is the best course?
+choice*: Report the association separately for men and women, because sex modifies the effect and a single adjusted coefficient hides this.
+choice: Report only the adjusted coefficient, because adjustment removes all differences between men and women.
+choice: Drop the women from the analysis, because their association is zero.
+choice: Treat sex as a mediator and remove it from the model.
+choice: Treat the difference as a bias to be corrected by adjustment.
+hint: What does it mean when the effect differs across the levels of a third variable?
+solution: A difference in effect across levels of sex is effect modification, which is a finding to report by stratum (or with an interaction term). A single adjusted coefficient averages two different effects, and sex is neither a mediator nor a bias to be removed.

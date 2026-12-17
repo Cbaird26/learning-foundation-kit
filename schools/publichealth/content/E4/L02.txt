@@ -1,0 +1,349 @@
+@lesson
+title: Fitting GLMs by iteratively reweighted least squares in Python
+summary: Write iteratively reweighted least squares for logistic and Poisson regression in Python, recognize when it fails to converge, and check it against phstats.glm_fit.
+objective: Derive the IRLS update from the score equations and identify the weights and the working response for logistic and Poisson models.
+objective: Implement a few iterations of IRLS on a small data set with plain Python and the matrix helpers in psystats.
+objective: Diagnose nonconvergence, including complete separation, and read the covariance matrix and standard errors from the final weighted least squares step.
+objective: Use phstats.glm_fit for fitting once you can reproduce its result.
+reading: Rodríguez's lecture notes on generalized linear models: the sections on maximum likelihood estimation by iteratively reweighted least squares and on the Newton-Raphson algorithm for logit models (look up these topics).
+@article
+Last week's score equations, $\sum_i (y_i - \mu_i)x_{ij} = 0$, have no closed-form solution for logistic or Poisson regression, because $\mu_i$ is a nonlinear function of the coefficients. Every statistical package solves them by iteration. The method is called **iteratively reweighted least squares** (IRLS), and it is simple enough that you can write it in twelve lines of Python. Writing it once is the best way to understand what `glm_fit` returns, why a fit sometimes fails, and where standard errors come from.
+
+### From Newton's method to weighted least squares
+
+The estimand does not change: we want the coefficients $\beta$ that maximize the log-likelihood. Newton-Raphson updates a current guess $\beta^{(t)}$ by the score $U = X^\top(y - \mu)$ divided by the curvature. For a canonical link the expected and observed curvatures are the same matrix, $X^\top W X$, where $W$ is a diagonal matrix of **weights**:
+
+$$\beta^{(t+1)} = \beta^{(t)} + (X^\top W X)^{-1} X^\top (y - \mu).$$
+
+A little algebra rewrites this as a weighted least squares problem. Define the **working response**
+
+$$z_i = \eta_i + \frac{y_i - \mu_i}{W_{ii}}, \qquad \text{so that} \qquad \beta^{(t+1)} = (X^\top W X)^{-1} X^\top W z.$$
+
+Each iteration is a weighted linear regression of $z$ on $X$, with weights that are recomputed from the current coefficients, hence "iteratively reweighted."
+
+| Model | Mean $\mu_i$ | Weight $W_{ii}$ | Working response $z_i$ |
+|---|---|---|---|
+| Logistic | $\text{expit}(\eta_i)$ | $\mu_i(1 - \mu_i)$ | $\eta_i + (y_i - \mu_i)/[\mu_i(1 - \mu_i)]$ |
+| Poisson, log link | $\exp(\eta_i)$ | $\mu_i$ | $\eta_i + (y_i - \mu_i)/\mu_i$ |
+
+With an offset, $\eta_i = x_i\beta + o_i$, the offset is held fixed and removed from the working response: $z_i = (\eta_i - o_i) + (y_i - \mu_i)/W_{ii}$.
+
+### The algorithm
+
+1. Start from $\beta^{(0)}$. Zero is common and works for logistic regression. A Poisson model with large counts converges faster from $\beta_0 = \ln \bar y$.
+2. Compute $\eta$, $\mu$, $W$ and $z$.
+3. Solve $(X^\top W X)\beta = X^\top W z$.
+4. Stop when the largest change in a coefficient is below a tolerance such as $10^{-8}$ (or when the deviance stops changing); otherwise repeat.
+
+Convergence is typically quick: logistic fits on well-behaved data need five to eight iterations, and the changes shrink rapidly once the fit is close.
+
+In Python with the site's helpers:
+
+```python
+import psystats
+
+def irls_step(X, y, beta):
+    eta = [sum(b * v for b, v in zip(beta, row)) for row in X]
+    mu = [1 / (1 + math.exp(-e)) for e in eta]
+    ...  # weights w = mu(1 - mu), z = eta + (y - mu) / w
+    # then solve the normal equations (X'WX) beta = X'Wz with psystats.solve
+```
+
+R users call `glm(y ~ x, family = binomial)`, which runs this same loop. After you can reproduce the loop, `phstats.glm_fit(X, y, family='binomial')` is a faster way to the same answer, and it returns `coef`, `se`, `cov`, `deviance`, `loglik` and `iterations`.
+
+### Standard errors
+
+At convergence, $\text{Var}(\hat\beta) \approx (X^\top \hat W X)^{-1}$, the inverse of the information matrix. The standard errors are the square roots of its diagonal. For a model with an intercept and one binary exposure, the exposure coefficient is the log odds ratio and its standard error equals Woolf's: $\sqrt{1/a + 1/b + 1/c + 1/d}$. This is why a regression with one binary predictor gives the same answer as the two-by-two table. The Wald interval is $\hat\beta \pm 1.96\,\text{SE}$.
+
+### When IRLS fails
+
+- **Complete separation.** If a covariate pattern perfectly predicts the outcome (every person with $x > 3$ has the event and no one with $x \le 3$ does), the likelihood has no maximum: the coefficients grow without limit, the weights go to zero, and the algorithm either stops at the iteration limit with an enormous coefficient and standard error or fails with a numerical error. The remedy is not a better algorithm. Reconsider the model: collapse sparse categories, drop or recode the covariate, or use penalized likelihood.
+- **Quasi-separation and sparse cells.** A cell with zero events gives the same symptom for the corresponding coefficient.
+- **Poor starting values or extreme covariates.** Huge covariate values (income in dollars next to age in years) make $X^\top W X$ nearly singular. Rescale covariates and center them.
+- **Collinearity.** Two nearly identical columns also make $X^\top W X$ nearly singular, and the standard errors explode.
+
+Checking convergence means reading `converged` and `iterations`, not just the coefficients.
+
+### Why write it yourself
+
+A fit you can reproduce is a fit you can debug. The same loop also fits models that packaged routines do not: negative binomial with a chosen dispersion (week 8), a conditional likelihood for matched pairs (week 5), or a model with a custom weight. Starting next week, the course uses `phstats.glm_fit` for the fitting and puts your attention on interpretation.
+
+@example
+title: One IRLS iteration by hand
+problem: Four invented participants have exposure scores $x = 0, 1, 2, 3$ and outcomes $y = 0, 1, 0, 1$. Starting from $\beta = (0, 0)$, carry out one IRLS step for a logistic model with an intercept and slope.
+step: At $\beta = (0, 0)$ every linear predictor is $\eta = 0$, so every $\mu = 0.5$ and every weight is $W = 0.5 \times 0.5 = 0.25$.
+step: The working response is $z = 0 + (y - 0.5)/0.25$, which is $-2$ for $y = 0$ and $+2$ for $y = 1$: $z = (-2, 2, -2, 2)$.
+step: Form the weighted sums. $X^\top W X = 0.25\begin{pmatrix} 4 & 6 \\ 6 & 14 \end{pmatrix} = \begin{pmatrix} 1 & 1.5 \\ 1.5 & 3.5 \end{pmatrix}$ and $X^\top W z = 0.25\,(\sum z,\ \sum x z) = 0.25\,(0,\ 4) = (0, 1)$.
+step: Solve. The determinant of $X^\top W X$ is $3.5 - 2.25 = 1.25$, so $\beta = \frac{1}{1.25}\begin{pmatrix} 3.5 & -1.5 \\ -1.5 & 1 \end{pmatrix}(0, 1)^\top = (-1.2, 0.8)$.
+step: Repeating the step gives $(-1.356, 0.904)$, then $(-1.3623, 0.9082)$, and the fourth iteration agrees to five decimals: the maximum likelihood estimate is $\hat\beta = (-1.3623, 0.9082)$.
+answer: After one step $\beta = (-1.2, 0.8)$. The algorithm converges in four iterations to $\hat\beta = (-1.3623, 0.9082)$, an odds ratio of $e^{0.9082} = 2.48$ per unit of $x$.
+
+@example
+title: Poisson IRLS with no covariates
+problem: Four invented clinics record monthly counts $y = (2, 4, 3, 7)$. Fit an intercept-only Poisson model by IRLS from $\beta_0 = 0$ and compare the result with the closed form.
+step: With only an intercept, $\mu = e^{\beta_0}$ is the same for every clinic, $W = \mu$ and $z = \beta_0 + (y - \mu)/\mu$. The weighted regression of $z$ on a constant is the mean of $z$, so $\beta_0^{(t+1)} = \beta_0 + (\bar y - \mu)/\mu$ with $\bar y = 4$.
+step: From $\beta_0 = 0$ ($\mu = 1$): $\beta_0 = 0 + (4 - 1)/1 = 3.000$. Then $\mu = e^{3} = 20.09$ and $\beta_0 = 3 + (4 - 20.09)/20.09 = 2.199$.
+step: Continuing, $1.643$, $1.417$, $1.387$ and $1.3863$. The first steps overshoot because the log link is steeply curved far from the solution; once close, the convergence is very fast.
+step: The closed form is $\hat\beta_0 = \ln \bar y = \ln 4 = 1.3863$. The standard error is $1/\sqrt{\sum \mu} = 1/\sqrt{16} = 0.25$, from $(X^\top W X)^{-1}$ with $W = 4$ in each of four rows.
+answer: $\hat\beta_0 = 1.3863$, matching $\ln 4$, with standard error $0.25$. Six iterations from a start of zero; starting from $\ln \bar y$ would converge in one.
+
+@mistakes
+- Updating the coefficients with a weighted regression of $y$ instead of the working response $z$: the response of the weighted regression is $z$, not $y$.
+- Forgetting to subtract the offset when forming $z$ in a Poisson model with person-time, so that the offset is counted twice.
+- Reading the coefficients from a fit that stopped at the iteration limit. Check `converged`, and be suspicious of coefficients with magnitude above about 10 and standard errors in the hundreds.
+- Taking separation for a software bug and raising the iteration limit. More iterations only make the coefficient larger.
+
+@practice order
+prompt: Put the steps of one pass through the IRLS algorithm for a generalized linear model in the correct order.
+entry: Choose starting coefficients, such as all zeros
+entry: Compute the linear predictor, the fitted means and the weights from the current coefficients
+entry: Form the working response from the linear predictor and the residuals divided by the weights
+entry: Solve the weighted least squares equations for the new coefficients
+entry: Compare the new coefficients with the old ones and stop if the largest change is below the tolerance
+hint: You cannot compute weights without fitted means, and you cannot compute fitted means without coefficients.
+solution: Start from initial coefficients, compute the means and weights, build the working response, solve the weighted least squares problem, and check for convergence before repeating. The convergence check comes last because it compares the newly solved coefficients with the previous ones.
+
+@practice num
+prompt: A logistic model currently has $\beta = (-0.85, 0)$ for an intercept and one predictor, so every observation has fitted probability $\text{expit}(-0.85)$. For an observation with $y = 1$, compute the IRLS working response $z = \eta + (y - \mu)/[\mu(1 - \mu)]$. Round to two decimal places.
+answer: 2.49
+unit: working response
+tol: 0.005
+check: -0.85 + (1 - 1 / (1 + math.exp(0.85))) / ((1 / (1 + math.exp(0.85))) * (1 - 1 / (1 + math.exp(0.85))))
+hint: First compute $\mu = 1/(1 + e^{0.85})$.
+hint: For $y = 1$ the residual is $1 - \mu$, which cancels part of the weight: $z = \eta + 1/\mu$.
+solution: $\mu = 1/(1 + e^{0.85}) = 0.2994$, so $\mu(1 - \mu) = 0.2098$ and the residual is $0.7006$. Then $z = -0.85 + 0.7006/0.2098 = -0.85 + 3.340 = 2.49$. An observation with $y = 1$ but a low fitted probability gets a large positive working response, pulling the next fit toward it.
+
+@practice table
+prompt: A logistic model has $\beta = (-1, 0.5)$ for an intercept and one predictor. Complete the IRLS quantities for three invented participants. Give the fitted probability $\mu$ and the weight $W = \mu(1 - \mu)$ to three decimal places and the working response $z$ to two decimal places. Round only at the end.
+header: x | y | Linear predictor | Probability | Weight | Working response
+cells: 1 | 0 | -0.5 | {{0.378}} | {{0.235}} | {{-2.11}}
+cells: 3 | 1 | 0.5 | {{0.622}} | {{0.235}} | {{2.11}}
+cells: 5 | 1 | 1.5 | {{0.818}} | {{0.149}} | {{2.72}}
+tol: 0.01
+check: [1 / (1 + math.exp(0.5)), (1 / (1 + math.exp(0.5))) * (1 - 1 / (1 + math.exp(0.5))), -0.5 + (0 - 1 / (1 + math.exp(0.5))) / ((1 / (1 + math.exp(0.5))) * (1 - 1 / (1 + math.exp(0.5)))), 1 / (1 + math.exp(-0.5)), (1 / (1 + math.exp(-0.5))) * (1 - 1 / (1 + math.exp(-0.5))), 0.5 + (1 - 1 / (1 + math.exp(-0.5))) / ((1 / (1 + math.exp(-0.5))) * (1 - 1 / (1 + math.exp(-0.5)))), 1 / (1 + math.exp(-1.5)), (1 / (1 + math.exp(-1.5))) * (1 - 1 / (1 + math.exp(-1.5))), 1.5 + (1 - 1 / (1 + math.exp(-1.5))) / ((1 / (1 + math.exp(-1.5))) * (1 - 1 / (1 + math.exp(-1.5))))]
+hint: The linear predictor is $-1 + 0.5x$; the probability is its inverse logit.
+hint: The working response is $\eta + (y - \mu)/W$.
+solution: For $x = 1$: $\mu = 0.378$, $W = 0.235$ and $z = -0.5 + (0 - 0.378)/0.235 = -2.11$. For $x = 3$: $\mu = 0.622$, $W = 0.235$ and $z = 0.5 + 0.378/0.235 = 2.11$. For $x = 5$: $\mu = 0.818$, $W = 0.149$ and $z = 1.5 + 0.182/0.149 = 2.72$. The weights are largest where the fitted probability is near one-half, because those observations carry the most information about the slope.
+
+@practice code
+prompt: Write `irls_step(X, y, beta)` that performs one IRLS update for a logistic regression and returns the new coefficient list. `X` is a list of rows (each starts with 1 for the intercept), `y` is a list of 0/1 outcomes and `beta` is the current coefficient list. Form $\eta$, $\mu$, $W = \mu(1-\mu)$ and $z = \eta + (y - \mu)/W$, then solve $(X^\top W X)\beta^{\text{new}} = X^\top W z$ with `psystats.solve`.
+starter:
+```python
+import math
+import psystats
+
+def irls_step(X, y, beta):
+    pass
+```
+tests:
+```python
+new = irls_step([[1, 0], [1, 1], [1, 2], [1, 3]], [0, 1, 0, 1], [0, 0])
+assert abs(new[0] - (-1.2)) < 1e-6 and abs(new[1] - 0.8) < 1e-6
+X = [[1, x] for x in range(1, 9)]
+y = [0, 0, 1, 0, 1, 0, 1, 1]
+new = irls_step(X, y, [0, 0])
+assert abs(new[0] - (-2.142857)) < 1e-5 and abs(new[1] - 0.476190) < 1e-5
+# a start at the maximum likelihood estimate returns the same coefficients
+mle = [-2.673380, 0.594084]
+new = irls_step(X, y, mle)
+assert abs(new[0] - mle[0]) < 1e-4 and abs(new[1] - mle[1]) < 1e-4
+```
+model:
+```python
+import math
+import psystats
+
+def irls_step(X, y, beta):
+    """One iteratively reweighted least squares update for logistic regression."""
+    p = len(beta)
+    eta = [sum(b * v for b, v in zip(beta, row)) for row in X]
+    mu = [1 / (1 + math.exp(-e)) for e in eta]
+    w = [m * (1 - m) for m in mu]
+    z = [e + (yi - m) / wi for e, yi, m, wi in zip(eta, y, mu, w)]
+    xtwx = [[sum(wi * row[j] * row[k] for wi, row in zip(w, X)) for k in range(p)]
+            for j in range(p)]
+    xtwz = [sum(wi * row[j] * zi for wi, row, zi in zip(w, X, z)) for j in range(p)]
+    return psystats.solve(xtwx, xtwz)
+```
+hint: Build $X^\top W X$ entry by entry: the $(j, k)$ entry is the sum over observations of $w_i x_{ij} x_{ik}$.
+hint: Pass the matrix and the vector $X^\top W z$ to `psystats.solve(A, b)`.
+solution: The function turns the current coefficients into means, weights and a working response, forms the weighted normal equations and solves them. The first test reproduces the hand calculation of the worked example, $(-1.2, 0.8)$; the last test checks the fixed-point property: at the maximum likelihood estimate the update returns the same coefficients.
+
+@practice code
+prompt: Write `irls_logistic(X, y, tol=1e-8, max_iter=25)` that runs `irls_step`-style updates (the function is supplied for you) from $\beta = 0$ until the largest absolute change in any coefficient is below `tol`, or until `max_iter` iterations have been done. Return the tuple `(beta, iterations, converged)`.
+starter:
+```python
+import math
+import psystats
+
+def irls_step(X, y, beta):
+    """Supplied: one IRLS update for logistic regression."""
+    p = len(beta)
+    eta = [sum(b * v for b, v in zip(beta, row)) for row in X]
+    mu = [1 / (1 + math.exp(-e)) for e in eta]
+    w = [m * (1 - m) for m in mu]
+    z = [e + (yi - m) / wi for e, yi, m, wi in zip(eta, y, mu, w)]
+    xtwx = [[sum(wi * row[j] * row[k] for wi, row in zip(w, X)) for k in range(p)]
+            for j in range(p)]
+    xtwz = [sum(wi * row[j] * zi for wi, row, zi in zip(w, X, z)) for j in range(p)]
+    return psystats.solve(xtwx, xtwz)
+
+def irls_logistic(X, y, tol=1e-8, max_iter=25):
+    pass
+```
+tests:
+```python
+X = [[1, x] for x in range(1, 9)]
+y = [0, 0, 1, 0, 1, 0, 1, 1]
+beta, iters, ok = irls_logistic(X, y)
+assert ok and iters == 6
+assert abs(beta[0] - (-2.673380)) < 1e-4 and abs(beta[1] - 0.594084) < 1e-4
+# a coarser tolerance stops sooner
+beta2, iters2, ok2 = irls_logistic(X, y, tol=1e-2)
+assert ok2 and iters2 < iters
+# complete separation: the slope keeps growing and the algorithm reports non-convergence
+Xs = [[1, 1], [1, 2], [1, 3], [1, 4]]
+ys = [0, 0, 1, 1]
+b5, n5, ok5 = irls_logistic(Xs, ys, max_iter=5)
+b10, n10, ok10 = irls_logistic(Xs, ys, max_iter=10)
+assert not ok5 and not ok10 and n10 == 10
+assert b10[1] > b5[1] + 5
+```
+model:
+```python
+import math
+import psystats
+
+def irls_step(X, y, beta):
+    """Supplied: one IRLS update for logistic regression."""
+    p = len(beta)
+    eta = [sum(b * v for b, v in zip(beta, row)) for row in X]
+    mu = [1 / (1 + math.exp(-e)) for e in eta]
+    w = [m * (1 - m) for m in mu]
+    z = [e + (yi - m) / wi for e, yi, m, wi in zip(eta, y, mu, w)]
+    xtwx = [[sum(wi * row[j] * row[k] for wi, row in zip(w, X)) for k in range(p)]
+            for j in range(p)]
+    xtwz = [sum(wi * row[j] * zi for wi, row, zi in zip(w, X, z)) for j in range(p)]
+    return psystats.solve(xtwx, xtwz)
+
+def irls_logistic(X, y, tol=1e-8, max_iter=25):
+    """Fit a logistic regression by IRLS; return (beta, iterations, converged)."""
+    beta = [0.0] * len(X[0])
+    for iteration in range(1, max_iter + 1):
+        new = irls_step(X, y, beta)
+        change = max(abs(a - b) for a, b in zip(new, beta))
+        beta = new
+        if change < tol:
+            return beta, iteration, True
+    return beta, max_iter, False
+```
+hint: Keep the old coefficients, compute the new ones, and compare them entry by entry.
+hint: Return as soon as the largest change is below `tol`; if the loop ends, return with `converged` false.
+solution: The loop is the whole algorithm: update, measure the change, stop or repeat. On the eight-person data it converges in six iterations to the estimate $(-2.673, 0.594)$. With perfectly separated data the slope grows by about two units every iteration and never settles, so the function reports `converged` as false instead of returning a misleading estimate.
+
+@practice code
+prompt: Write `logit_from_table(a, b, c, d)` that uses `phstats.glm_fit` to fit a logistic regression to a two-by-two table (exposed: $a$ cases and $b$ non-cases; unexposed: $c$ cases and $d$ non-cases) with an intercept and one binary exposure column (1 for exposed). Expand the table to one row per person, with $y = 1$ for a case, and return the tuple `(slope, se)` of the exposure coefficient.
+starter:
+```python
+import phstats
+
+def logit_from_table(a, b, c, d):
+    pass
+```
+tests:
+```python
+import math
+slope, se = logit_from_table(12, 18, 6, 24)
+assert abs(slope - math.log(12 * 24 / (18 * 6))) < 1e-6
+assert abs(se - math.sqrt(1 / 12 + 1 / 18 + 1 / 6 + 1 / 24)) < 1e-6
+slope, se = logit_from_table(9, 21, 4, 26)
+assert abs(slope - 1.02450) < 1e-4 and abs(se - 0.66872) < 1e-4
+# equal odds in the two groups give a slope of zero
+slope, se = logit_from_table(5, 15, 10, 30)
+assert abs(slope) < 1e-6
+```
+model:
+```python
+import phstats
+
+def logit_from_table(a, b, c, d):
+    """Fit a logistic model to a 2x2 table; return the exposure slope and its SE."""
+    X, y = [], []
+    for x, cases, noncases in ((1, a, b), (0, c, d)):
+        X += [[1, x]] * (cases + noncases)
+        y += [1] * cases + [0] * noncases
+    fit = phstats.glm_fit(X, y, family='binomial')
+    return fit['coef'][1], fit['se'][1]
+```
+hint: Build one row `[1, x]` per person: $a + b$ rows with $x = 1$ and $c + d$ rows with $x = 0$.
+hint: `glm_fit` returns a dictionary; the slope is the second entry of `coef`.
+solution: With a single binary predictor the fitted coefficient is exactly the log odds ratio, $\ln(ad/bc)$, and its standard error is Woolf's $\sqrt{1/a + 1/b + 1/c + 1/d}$, because the model has one parameter per group. This is why a regression with a single binary predictor reproduces the table analysis.
+
+@practice mc
+prompt: A logistic regression stops at the iteration limit with a slope of 21.7 and a standard error of 3,400, and the deviance is near zero. Every participant with a baseline score above 4 had the outcome, and none with a score of 4 or below did. What is the best interpretation?
+choice*: The data show complete separation: the maximum likelihood estimate does not exist, and the model needs to be reconsidered rather than run for more iterations.
+choice: The slope is very large because the exposure is a strong cause of the outcome; the odds ratio can be reported with a wide interval.
+choice: The software needs a smaller convergence tolerance, which would reduce the standard error.
+choice: The standard error is large because the sample is too large, so a random subsample should be analyzed.
+hint: What does a perfect split of outcomes by a covariate do to the likelihood as the slope grows?
+solution: When a covariate perfectly separates the outcomes, the likelihood keeps increasing as the slope grows, so no finite maximum exists and the reported slope and standard error are artifacts of where the algorithm stopped. The remedy is to change the model (collapse or recode the covariate, or use penalized estimation), not to run more iterations, change the tolerance or discard data, and the coefficient is not a measure of causal strength.
+
+@quiz mc
+prompt: In the IRLS algorithm for Poisson regression with a log link, what are the weight and the working response for an observation with fitted mean $\mu$, linear predictor $\eta$ and outcome $y$ (no offset)?
+choice*: Weight $\mu$ and working response $\eta + (y - \mu)/\mu$
+choice: Weight $\mu(1 - \mu)$ and working response $\eta + (y - \mu)/[\mu(1 - \mu)]$
+choice: Weight $1$ and working response $y$
+choice: Weight $1/\mu$ and working response $\eta + (y - \mu)\mu$
+hint: The weight is the variance function times the squared derivative of the mean with respect to the linear predictor; for a log link and a Poisson variance, both are $\mu$ in the end.
+solution: For the Poisson family with a log link the weight is $\mu$ and the working response is $\eta + (y - \mu)/\mu$. The weight $\mu(1 - \mu)$ belongs to the logistic model, and a constant weight with $y$ as the response is ordinary least squares, which ignores the mean-variance relationship.
+
+@quiz num
+prompt: In a logistic IRLS iteration, one participant has a current linear predictor of $\eta = 1.0$. What weight $W = \mu(1 - \mu)$ does this participant carry in the next weighted regression? Round to three decimal places.
+answer: 0.197
+unit: weight
+tol: 0.0005
+check: (1 / (1 + math.exp(-1))) * (1 - 1 / (1 + math.exp(-1)))
+hint: Compute $\mu = 1/(1 + e^{-1})$ first.
+solution: $\mu = 0.7311$, so $W = 0.7311 \times 0.2689 = 0.197$. The largest possible weight is $0.25$, reached when $\mu = 0.5$, and it falls toward zero as $\mu$ approaches 0 or 1.
+
+@quiz code
+prompt: Write `irls_step_poisson(X, y, beta, offset)` that performs one IRLS update for a Poisson regression with a log link and an offset. With $\eta_i = x_i\beta + o_i$ and $\mu_i = e^{\eta_i}$, the weight is $\mu_i$ and the working response is $z_i = (\eta_i - o_i) + (y_i - \mu_i)/\mu_i$. Return the new coefficients as a list, solving the weighted normal equations with `psystats.solve`.
+starter:
+```python
+import math
+import psystats
+
+def irls_step_poisson(X, y, beta, offset):
+    pass
+```
+tests:
+```python
+X = [[1, 0], [1, 1], [1, 0], [1, 1]]
+y = [3, 8, 2, 10]
+new = irls_step_poisson(X, y, [0, 0], [0, 0, 0, 0])
+assert abs(new[0] - 1.5) < 1e-6 and abs(new[1] - 6.5) < 1e-6
+off = [math.log(2), math.log(4), math.log(1), math.log(5)]
+new = irls_step_poisson(X, y, [0.5, 0.5], off)
+assert abs(new[0] - 0.510884) < 1e-5 and abs(new[1] - 0.224874) < 1e-5
+# an exact fit stays put: counts equal to the means for beta = (ln 2, 0)
+new = irls_step_poisson([[1, 0], [1, 1]], [2, 2], [math.log(2), 0.0], [0, 0])
+assert abs(new[0] - math.log(2)) < 1e-9 and abs(new[1]) < 1e-9
+```
+model:
+```python
+import math
+import psystats
+
+def irls_step_poisson(X, y, beta, offset):
+    """One IRLS update for Poisson regression with a log link and an offset."""
+    p = len(beta)
+    eta = [sum(b * v for b, v in zip(beta, row)) + o for row, o in zip(X, offset)]
+    mu = [math.exp(e) for e in eta]
+    z = [(e - o) + (yi - m) / m for e, o, yi, m in zip(eta, offset, y, mu)]
+    xtwx = [[sum(m * row[j] * row[k] for m, row in zip(mu, X)) for k in range(p)]
+            for j in range(p)]
+    xtwz = [sum(m * row[j] * zi for m, row, zi in zip(mu, X, z)) for j in range(p)]
+    return psystats.solve(xtwx, xtwz)
+```
+hint: The offset is added to the linear predictor to get $\mu$, and subtracted again when forming $z$.
+solution: The weights equal the fitted means, and the working response removes the offset because the offset has a fixed coefficient of one and is not estimated. At the starting values with no offset, the first test reproduces the group means of $y - 1$ plus the intercept shift: $(1.5, 6.5)$.

@@ -1,0 +1,266 @@
+@lesson
+title: Logistic regression for case-control data and conditional logistic regression
+summary: Explain why logistic regression gives valid odds ratios but an uninterpretable intercept in a case-control study, and estimate the odds ratio in 1:1 matched pairs with the conditional likelihood.
+objective: Show that case-control sampling shifts the intercept of a logistic model by the log ratio of the sampling fractions and leaves the slopes unchanged.
+objective: Write the conditional likelihood for 1:1 matched pairs and see that it equals a logistic regression on within-pair differences with no intercept.
+objective: Compute a matched-pair odds ratio and its interval from discordant pairs, and fit a conditional logistic model by Newton's method in Python.
+objective: Choose between ordinary and conditional logistic regression for unmatched, frequency-matched and individually matched designs.
+reading: Rodríguez's lecture notes on generalized linear models: the chapter on logit models for binary data (look up the topics of retrospective sampling and conditional likelihood, and a text on matched case-control analysis).
+@article
+A case-control study of a rare cancer enrolls every one of 150 cases in a registry and a sample of 1,500 controls from a source population of 12,150 people who did not develop the disease. In the source population the risk is $150/12{,}150 \approx 1.2\%$, yet in the study sample the "risk" of being a case is $150/1{,}650 \approx 9\%$. The investigators chose that ratio, not nature. If you fit a logistic regression to such data and report a predicted probability from the model, you will report a number that describes the study design. This lesson shows what the model still estimates correctly, and what to do when the design adds individual matching.
+
+### The estimand: the exposure odds ratio
+
+In a cohort, the model $\text{logit}\,P(Y = 1 \mid x) = \beta_0 + \beta x$ describes risk. In a case-control study you sample on the outcome, so the quantity you can estimate is the odds ratio. The odds ratio has a symmetry: the odds ratio for disease given exposure equals the odds ratio for exposure given disease. Prentice and Pyke showed in 1979 that ordinary logistic regression fitted to case-control data gives maximum likelihood estimates of the slopes of the population model, with the usual standard errors. Only the intercept changes.
+
+### Sampling and the intercept
+
+Let $f_1$ be the fraction of cases and $f_0$ the fraction of non-cases included in the sample, with $f_1$ and $f_0$ unrelated to the covariates. The odds of being a case in the sample are the population odds multiplied by $f_1/f_0$, so
+
+$$\beta_0^{\text{study}} = \beta_0^{\text{population}} + \ln\frac{f_1}{f_0}, \qquad \beta_j^{\text{study}} = \beta_j^{\text{population}}.$$
+
+If $f_1$ and $f_0$ are known (the registry took all cases, and the controls are a known fraction of the source population), the intercept can be corrected by subtracting $\ln(f_1/f_0)$, and predicted risks then become meaningful. Usually they are not known, so the intercept is not interpretable and **absolute risks are not estimable from a case-control study** without outside information. This is also why a model fitted to case-control data cannot be used to predict risk in clinical practice without recalibration.
+
+Two other points follow. First, if controls are sampled with probability that depends on a covariate (frequency matching on age group, for example), the covariate should be in the model, and its coefficient is not interpretable. Second, with density (risk-set) sampling of controls, the odds ratio estimates the incidence rate ratio without a rare-disease assumption.
+
+### Individual matching
+
+In a **matched** case-control study each case is paired with one or more controls that share matching factors (age within two years, sex, neighborhood). Matching improves efficiency, but it does not by itself remove confounding by the matching factors: the analysis must account for it. Ignoring the matching in a 1:1 study biases the odds ratio toward the null when the matching factor is related to the exposure.
+
+The pair is the natural unit. Give each pair its own intercept $\alpha_k$ to describe that pair's baseline risk:
+
+$$\text{logit}\,P(Y_{kj} = 1) = \alpha_k + \beta x_{kj}.$$
+
+An ordinary logistic regression with a dummy variable for every pair has as many nuisance parameters as pairs, and its estimate of $\beta$ does not converge to the true value as the number of pairs grows. In 1:1 matching the estimated odds ratio approaches the square of the true one. The remedy is the **conditional likelihood**: condition on the fact that each pair contains exactly one case. The probability that the case is the member with covariates $x_1$ and not the member with $x_0$ is
+
+$$\frac{e^{\alpha_k + \beta x_1}}{e^{\alpha_k + \beta x_1} + e^{\alpha_k + \beta x_0}} = \frac{e^{\beta x_1}}{e^{\beta x_1} + e^{\beta x_0}} = \frac{1}{1 + e^{-\beta (x_1 - x_0)}},$$
+
+and the pair intercept has cancelled. This is a logistic probability in the within-pair difference $d = x_{\text{case}} - x_{\text{control}}$, with no intercept. The log conditional likelihood of $n$ pairs is
+
+$$\ell(\beta) = \sum_{i} -\ln\!\left(1 + e^{-\beta d_i}\right),$$
+
+with score $U = \sum d_i (1 - p_i)$ and information $I = \sum d_i^2 p_i(1 - p_i)$, where $p_i = 1/(1 + e^{-\beta d_i})$. Newton's method gives $\beta \leftarrow \beta + U/I$, and $\text{SE} = 1/\sqrt{I}$.
+
+Some consequences:
+
+- **Concordant pairs** (both exposed, or both unexposed, with $d = 0$) contribute nothing. Only discordant pairs carry information.
+- For a binary exposure with $b$ pairs in which only the case was exposed and $c$ pairs in which only the control was exposed, the conditional odds ratio is $b/c$ with $\text{SE}(\ln\text{OR}) = \sqrt{1/b + 1/c}$. This is the matched-pairs (McNemar) odds ratio.
+- A variable that is the same within every pair, such as a matching factor, has $d = 0$ and its effect cannot be estimated. It can only modify the exposure effect through a product term.
+- Matching on a variable that is a consequence of the exposure, or matching too finely so that few pairs are informative, wastes data or causes overmatching.
+
+With more than one control per case (1:$m$), the conditional likelihood has a similar form with a sum over the set. In R, `clogit` and in Python's statistical packages conditional logistic routines do this. Here you write the 1:1 case yourself.
+
+### Where it appears
+
+Matched case-control designs are common in outbreak investigations and in studies of rare outcomes with a few well-known confounders such as age and sex. Reporting should say how the controls were selected, which factors were matched, and that a conditional analysis was used.
+
+@example
+title: How sampling moves the intercept
+problem: An invented source population has 200 exposed people who develop a disease and 4,800 who do not, and 100 unexposed people who develop it and 9,900 who do not. A case-control study takes all cases and 5% of the non-cases. Compute the odds ratio in the population and in the sample, and the intercepts of a logistic model for being a case.
+step: Population odds ratio: $(200 \times 9{,}900)/(4{,}800 \times 100) = 4.125$.
+step: The sample has all 300 cases and 5% of the non-cases: $0.05 \times 4{,}800 = 240$ exposed controls and $0.05 \times 9{,}900 = 495$ unexposed controls. The sample odds ratio is $(200 \times 495)/(240 \times 100) = 4.125$, the same.
+step: With an intercept and a binary exposure, the intercept is the log odds of being a case among the unexposed. In the population it is $\ln(100/9{,}900) = -4.595$; in the sample it is $\ln(100/495) = -1.599$.
+step: The difference is $-1.599 - (-4.595) = 2.996 = \ln(1/0.05) = \ln 20$, as the formula $\ln(f_1/f_0)$ predicts with $f_1 = 1$ and $f_0 = 0.05$.
+answer: The odds ratio is 4.125 in both; the intercept is $-4.595$ in the population and $-1.599$ in the sample, shifted by $\ln 20 = 3.00$.
+
+@example
+title: A matched-pair odds ratio by Newton's method
+problem: In an invented 1:1 matched case-control study, 27 pairs have an exposed case and an unexposed control, and 9 pairs have an unexposed case and an exposed control. The other pairs are concordant. Find the conditional odds ratio and its 95% interval, and show that the conditional likelihood gives the same answer.
+step: Closed form: $\text{OR} = 27/9 = 3.0$ and $\text{SE}(\ln\text{OR}) = \sqrt{1/27 + 1/9} = 0.385$. The interval is $\exp(\ln 3 \pm 1.96 \times 0.385)$, from $1.41$ to $6.38$.
+step: Conditional likelihood: the 27 pairs have $d = +1$ and the 9 have $d = -1$. The score is $27\,(1 - p_+) - 9\,(1 - p_-)$ with $p_\pm = 1/(1 + e^{\mp\beta})$, so $1 - p_+ = 1/(1 + e^{\beta})$ and $1 - p_- = e^{\beta}/(1 + e^{\beta})$.
+step: Setting $U = 0$: $27/(1 + e^{\beta}) = 9\,e^{\beta}/(1 + e^{\beta})$, so $e^{\beta} = 27/9 = 3$ and $\hat\beta = 1.0986$.
+step: Newton's method from $\beta = 0$ reaches $1.0986$ in five iterations, and $\text{SE} = 1/\sqrt{I} = 0.385$, matching the closed form.
+answer: $\widehat{\text{OR}} = 3.0$ (95% CI 1.41 to 6.38), identical from the closed form and from the conditional likelihood.
+
+@mistakes
+- Reading the intercept of a case-control logistic model as the baseline risk, or using the fitted probabilities as the risk in the source population.
+- Analyzing a 1:1 matched study as if the controls were unmatched, which biases the odds ratio toward the null when the matching factor is associated with the exposure, or entering a dummy variable for each pair, which gives about the square of the true odds ratio.
+- Counting all pairs, including concordant ones, in the denominator of a matched odds ratio: only discordant pairs matter.
+- Trying to estimate the effect of a variable that was matched on, which does not vary within pairs.
+
+@practice mc
+prompt: A logistic regression is fitted to an invented case-control study in which all 220 cases and 880 randomly chosen controls were included. The fitted model gives a probability of 0.20 for a person with no exposure. What does that probability represent?
+choice*: A feature of the sampling design; the model's slopes remain valid odds ratios, but the intercept does not describe risk in the source population.
+choice: The risk of disease in unexposed people in the source population.
+choice: The incidence rate in unexposed people, because the study sampled all cases.
+choice: The probability that an unexposed person is exposed.
+hint: The sampling fractions of cases and non-cases were chosen by the investigators.
+solution: Taking all cases and a small fraction of non-cases inflates the proportion of cases in the sample, and the intercept absorbs the log ratio of the sampling fractions. The slopes estimate the population log odds ratios, but the intercept, and so any predicted probability, is a feature of the design unless the sampling fractions are known and used to correct it.
+
+@practice num
+prompt: A case-control study includes all 80 cases and a random 640 of the 3,200 non-cases in an invented source population. By how much does the intercept of its logistic regression exceed the intercept of the population model? Give $\ln(f_1/f_0)$ rounded to two decimal places.
+answer: 1.61
+unit: log odds
+tol: 0.005
+check: math.log(1 / (640 / 3200))
+hint: The sampling fraction is 1 for the cases and $640/3200$ for the non-cases.
+solution: $f_1 = 1$ and $f_0 = 640/3200 = 0.2$, so $\ln(f_1/f_0) = \ln 5 = 1.61$. The slopes are unchanged by the sampling.
+
+@practice table
+prompt: For each of three invented 1:1 matched case-control studies, the counts of discordant pairs are given: $b$ pairs with an exposed case and unexposed control, and $c$ pairs with an unexposed case and exposed control. Complete the matched odds ratio $b/c$ (two decimal places), the standard error of its natural logarithm $\sqrt{1/b + 1/c}$ (three decimal places) and the 95% confidence limits $\exp(\ln\text{OR} \pm 1.96\,\text{SE})$ (two decimal places). Round only at the end.
+header: Study | b | c | OR | SE of ln OR | Lower | Upper
+cells: A | 45 | 18 | {{2.50}} | {{0.279}} | {{1.45}} | {{4.32}}
+cells: B | 12 | 30 | {{0.40}} | {{0.342}} | {{0.20}} | {{0.78}}
+cells: C | 22 | 11 | {{2.00}} | {{0.369}} | {{0.97}} | {{4.12}}
+tol: 0.01
+check: [45 / 18, math.sqrt(1 / 45 + 1 / 18), math.exp(math.log(45 / 18) - 1.96 * math.sqrt(1 / 45 + 1 / 18)), math.exp(math.log(45 / 18) + 1.96 * math.sqrt(1 / 45 + 1 / 18)), 12 / 30, math.sqrt(1 / 12 + 1 / 30), math.exp(math.log(12 / 30) - 1.96 * math.sqrt(1 / 12 + 1 / 30)), math.exp(math.log(12 / 30) + 1.96 * math.sqrt(1 / 12 + 1 / 30)), 22 / 11, math.sqrt(1 / 22 + 1 / 11), math.exp(math.log(22 / 11) - 1.96 * math.sqrt(1 / 22 + 1 / 11)), math.exp(math.log(22 / 11) + 1.96 * math.sqrt(1 / 22 + 1 / 11))]
+hint: The matched odds ratio is the ratio of the two kinds of discordant pairs.
+hint: The standard error uses only the two discordant counts, not the concordant pairs.
+solution: Study A: $45/18 = 2.50$, $\text{SE} = \sqrt{1/45 + 1/18} = 0.279$, and the interval is $1.45$ to $4.32$. Study B: $12/30 = 0.40$, $\text{SE} = 0.342$, interval $0.20$ to $0.78$, a protective association. Study C: $22/11 = 2.00$, $\text{SE} = 0.369$, interval $0.97$ to $4.12$, which includes 1 by a small margin: the estimate is compatible with no association.
+
+@practice code
+prompt: Write `clogit_1d(d, tol=1e-10, max_iter=50)` that fits a 1:1 matched conditional logistic model with one covariate by Newton's method. `d` is the list of within-pair differences (case minus control). Start at $\beta = 0$; at each step $p_i = 1/(1 + e^{-\beta d_i})$, score $U = \sum d_i(1 - p_i)$, information $I = \sum d_i^2 p_i(1 - p_i)$, and $\beta \leftarrow \beta + U/I$ until the change is below `tol`. Return the tuple `(beta, se)` with $\text{SE} = 1/\sqrt{I}$.
+starter:
+```python
+import math
+
+def clogit_1d(d, tol=1e-10, max_iter=50):
+    pass
+```
+tests:
+```python
+beta, se = clogit_1d([1] * 27 + [-1] * 9 + [0] * 5)
+assert abs(beta - math.log(3)) < 1e-6
+assert abs(se - math.sqrt(1 / 27 + 1 / 9)) < 1e-6
+beta, se = clogit_1d([2, 0, 3, -1, 3, 0, 1, 2, 0, 2])
+assert abs(beta - 1.27466) < 1e-4 and abs(se - 0.80988) < 1e-4
+# concordant pairs add nothing
+beta2, se2 = clogit_1d([2, 3, -1, 3, 1, 2, 2])
+assert abs(beta2 - beta) < 1e-8 and abs(se2 - se) < 1e-8
+# reversing every difference reverses the sign of the coefficient
+beta3, se3 = clogit_1d([-x for x in [2, 0, 3, -1, 3, 0, 1, 2, 0, 2]])
+assert abs(beta3 + beta) < 1e-8
+```
+model:
+```python
+import math
+
+def clogit_1d(d, tol=1e-10, max_iter=50):
+    """Conditional logistic regression for 1:1 matched pairs with one covariate."""
+    beta = 0.0
+    for _ in range(max_iter):
+        p = [1 / (1 + math.exp(-beta * x)) for x in d]
+        score = sum(x * (1 - pi) for x, pi in zip(d, p))
+        info = sum(x * x * pi * (1 - pi) for x, pi in zip(d, p))
+        step = score / info
+        beta += step
+        if abs(step) < tol:
+            break
+    p = [1 / (1 + math.exp(-beta * x)) for x in d]
+    info = sum(x * x * pi * (1 - pi) for x, pi in zip(d, p))
+    return beta, 1 / math.sqrt(info)
+```
+hint: Compute the score and information inside a loop and update $\beta$ by their ratio.
+hint: Recompute the information at the final $\beta$ for the standard error.
+solution: The conditional likelihood is a logistic likelihood in the differences with no intercept. In the first test, only the 36 discordant pairs matter and the fit equals $\ln(27/9)$ with Woolf-like standard error $\sqrt{1/27 + 1/9}$. Pairs with $d = 0$ add nothing to the score or the information, which the third test confirms, and reversing the coding of case and control reverses the sign of the coefficient.
+
+@practice code
+prompt: Write `clogit_via_glm(pairs)` where `pairs` is a list of tuples `(x_case, x_control)`. Compute each difference $d = x_{\text{case}} - x_{\text{control}}$ and fit the conditional model through an ordinary logistic regression with no intercept: for every other pair (the second, fourth, and so on, counting from the first as number 0), use $-d$ with outcome 0, and for the rest use $d$ with outcome 1. Fit with `phstats.glm_fit`, using a single column for the difference, and return `(coef, se)`.
+starter:
+```python
+import phstats
+
+def clogit_via_glm(pairs):
+    pass
+```
+tests:
+```python
+pairs = [(3, 1), (2, 2), (4, 1), (1, 2), (5, 2), (3, 3), (2, 1), (4, 2), (1, 1), (3, 1)]
+coef, se = clogit_via_glm(pairs)
+assert abs(coef - 1.27466) < 1e-3
+assert abs(se - 0.80988) < 1e-3
+# swapping the roles of every case and control reverses the sign
+coef2, se2 = clogit_via_glm([(b, a) for a, b in pairs])
+assert abs(coef2 + coef) < 1e-3 and abs(se2 - se) < 1e-3
+```
+model:
+```python
+import phstats
+
+def clogit_via_glm(pairs):
+    """Conditional logistic regression for 1:1 pairs via logistic regression on differences."""
+    X, y = [], []
+    for i, (xc, x0) in enumerate(pairs):
+        d = xc - x0
+        if i % 2 == 0:
+            X.append([d])
+            y.append(1)
+        else:
+            X.append([-d])
+            y.append(0)
+    fit = phstats.glm_fit(X, y, family='binomial')
+    return fit['coef'][0], fit['se'][0]
+```
+hint: If every outcome were 1, the likelihood would have no maximum; flipping the sign of half of the differences and giving them an outcome of 0 changes nothing in the likelihood but makes the data estimable.
+hint: Do not include a column of 1s in `X`.
+solution: The conditional probability that the case is the exposed member of the pair is $1/(1 + e^{-\beta d})$. Flipping the sign of $d$ and the outcome gives the same likelihood term, because $1 - 1/(1 + e^{\beta d}) = 1/(1 + e^{-\beta d})$, so a standard logistic fit without an intercept gives the conditional estimate, here $1.275$ with standard error $0.81$.
+
+@practice matrix
+prompt: Choose the analysis that matches each design.
+column: Ordinary logistic regression
+column: Conditional logistic regression
+column: Poisson regression with a person-time offset
+row: A case-control study in which controls were sampled at random from the source population and not matched to cases. => Ordinary logistic regression
+row: A case-control study in which each case was individually matched to one control of the same age and sex. => Conditional logistic regression
+row: A cohort study that reports the number of events and the person-years in each exposure group. => Poisson regression with a person-time offset
+row: A case-control study in which controls were chosen to have the same age-group distribution as cases, with no individual pairing, and age group is entered as a covariate. => Ordinary logistic regression
+row: A case-control study in which each case has three controls matched on the day of onset and the neighborhood. => Conditional logistic regression
+hint: Ask whether the design contains matched sets, and whether the outcome is a case indicator or a count with person-time.
+solution: A study without matched sets uses ordinary logistic regression, including a frequency-matched study analyzed with the matching variable as a covariate. Individually matched sets (pairs or one case with several controls) need the conditional likelihood so that the set-specific baseline drops out. Counts of events with person-years call for Poisson regression with an offset.
+
+@practice mc
+prompt: A 1:1 matched case-control study of 80 pairs is analyzed by an ordinary logistic regression that ignores the matching on age and neighborhood, both of which are associated with the exposure. What is the most likely consequence for the exposure odds ratio?
+choice*: It is biased toward the null, because the matched design makes cases and controls more alike in the exposure than the source population.
+choice: It is biased away from the null by a factor of two.
+choice: It is unbiased, because the odds ratio does not depend on the sampling of controls.
+choice: It cannot be computed, because matched data have no variation in the outcome.
+hint: Matching on a factor linked to the exposure makes controls more like cases in the exposure.
+solution: When the matching factors are related to the exposure, the matched controls resemble cases in exposure more than a random sample would, and an unmatched analysis shrinks the odds ratio toward 1. The conditional analysis uses only within-pair comparisons. Squaring the odds ratio is the error of adding a dummy variable for each pair, not of ignoring the matching.
+
+@quiz mc
+prompt: Which statement about logistic regression for a case-control study that includes every case in a registry and a sample of controls is correct?
+choice*: The slope coefficients estimate the log odds ratios of the source population; the intercept depends on the ratio of the sampling fractions.
+choice: The slope coefficients must be multiplied by the sampling fraction of controls to estimate population odds ratios.
+choice: The fitted probabilities are the risks in the source population.
+choice: The odds ratios are biased unless the controls are as numerous as the cases.
+hint: The sampling fractions are part of the intercept.
+solution: Sampling on the outcome shifts only the intercept, by the log of the ratio of the sampling fractions, so the slopes keep their meaning as log odds ratios and need no rescaling. Fitted probabilities describe the study sample, not the population, and the number of controls per case affects precision, not the validity of the odds ratio.
+
+@quiz num
+prompt: In an invented 1:1 matched case-control study, 21 pairs have only the case exposed and 14 pairs have only the control exposed; the remaining 65 pairs are concordant. What is the matched odds ratio? Round to two decimal places.
+answer: 1.50
+unit: odds ratio
+tol: 0.005
+check: 21 / 14
+hint: Only the discordant pairs count.
+solution: The matched odds ratio is the ratio of the discordant counts: $21/14 = 1.50$. The 65 concordant pairs do not enter the estimate or its standard error.
+
+@quiz code
+prompt: Write `population_intercept(b0_study, cases_sampled, cases_total, controls_sampled, controls_total)` that returns the intercept of the population model from the intercept of a logistic regression fitted to case-control data, by subtracting $\ln(f_1/f_0)$, where $f_1$ is the fraction of all cases that were sampled and $f_0$ the fraction of all non-cases that were sampled.
+starter:
+```python
+import math
+
+def population_intercept(b0_study, cases_sampled, cases_total, controls_sampled, controls_total):
+    pass
+```
+tests:
+```python
+b0 = population_intercept(-1.5993876, 300, 300, 495, 9900)
+assert abs(b0 - (-1.5993876 - math.log(20))) < 1e-9
+assert abs(population_intercept(-0.5, 80, 200, 400, 4000) - (-0.5 - math.log(4))) < 1e-9
+# sampling every case and every control changes nothing
+assert abs(population_intercept(-3.0, 50, 50, 900, 900) - (-3.0)) < 1e-12
+```
+model:
+```python
+import math
+
+def population_intercept(b0_study, cases_sampled, cases_total, controls_sampled, controls_total):
+    """Recover the population intercept from case-control sampling fractions."""
+    f1 = cases_sampled / cases_total
+    f0 = controls_sampled / controls_total
+    return b0_study - math.log(f1 / f0)
+```
+hint: Compute the two sampling fractions first.
+solution: The study intercept equals the population intercept plus $\ln(f_1/f_0)$, so subtracting that term recovers it. With 80 of 200 cases ($f_1 = 0.4$) and 400 of 4,000 controls ($f_0 = 0.1$) the correction is $\ln 4 = 1.39$. The correction is valid only when the sampling fractions are known and do not depend on the covariates.
