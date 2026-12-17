@@ -21,7 +21,7 @@ A school of artificial intelligence and machine learning: 66 courses from kinder
 | 1. Design (curriculum.py, catalog, BRIEF, REVIEW, example lesson) | done |
 | 2. Rebrand the app (storage prefix `alf`, texts, tutor, method and path pages) | done |
 | 3. Write the 20 new courses | done (see table) |
-| 4. Independent review of each course | in progress (Dec 17): internal Claude reviews (toolkit/REVIEW.md) done for 14 courses (P1, C1, C8, M1, M2, M3, M4, M9, E1, E2, E5, C9, C10 and the lead's fixes), 12 more in review, 4 queued (E8, E9, E10, M13); the lead checks the facts each writer flagged (work/review_notes.txt) and fixed outdated facts (2020 essential services grouping, 2024 CDC evaluation framework, Census 2020 urban areas) |
+| 4. Independent review of each course | nearly done (Dec 17): internal Claude reviews (toolkit/REVIEW.md) done for 28 of 29 new courses with 366 reviewer fixes, plus about 20 lead fixes after checking the facts each writer flagged (work/review_notes.txt): the 2020 essential services grouping, CDC's 2024 evaluation framework (and the web page's new name for its equity action), the 2020 Census urban definition, consistent intervals and case data; M13 in review. Codex and Grok second-opinion reviews by pull request can follow (TEAM.md) |
 | 5. Integrate and build | done Nov 10: all 64 courses validate with the browser check and build into one 16.2 MB page with 315 runnable code blocks |
 | 6. Test the page | done Nov 10: 852 routes with no KaTeX or page errors, every Try-it block matches standard Python (one `random` block differs by design), practice code, final exam, error log and scratchpad work, no page overflows at phone width (896 pages checked; five wide inline formulas rewritten), privacy scan clean |
 | 7. Publish as `ai-learning-foundation` (owner's yes first) | done (approved; live on GitHub Pages) |
@@ -512,30 +512,30 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 | C9 | Health, behavior and society | 13/13 | yes | yes |
 | C10 | Environmental and occupational health | 13/13 | yes | yes |
 | C11 | Global health | 13/13 | yes | yes |
-| C12 | Health systems and health policy | 13/13 | yes | no |
-| C13 | Research methods in public health | 13/13 | yes | no |
+| C12 | Health systems and health policy | 13/13 | yes | yes |
+| C13 | Research methods in public health | 13/13 | yes | yes |
 | M1 | Biostatistics for public health | 13/13 | yes | yes |
 | M2 | Epidemiologic methods | 13/13 | yes | yes |
 | M3 | Public health surveillance, data and informatics | 13/13 | yes | yes |
 | M4 | Infectious disease epidemiology and outbreak investigation | 13/13 | yes | yes |
-| M5 | Chronic disease, injury and mental health: epidemiology and prevention | 13/13 | yes | no |
-| M6 | Population health and health equity | 13/13 | yes | no |
-| M7 | Program planning and evaluation | 13/13 | no | no |
-| M8 | Leadership, management and budgeting in public health | 13/13 | yes | no |
+| M5 | Chronic disease, injury and mental health: epidemiology and prevention | 13/13 | yes | yes |
+| M6 | Population health and health equity | 13/13 | yes | yes |
+| M7 | Program planning and evaluation | 13/13 | yes | yes |
+| M8 | Leadership, management and budgeting in public health | 13/13 | yes | yes |
 | M9 | Health policy, law and ethics | 13/13 | yes | yes |
-| M10 | Communication and community engagement | 13/13 | yes | no |
-| M13 | Applied practice and integrative learning experience | 13/13 | yes | no |
+| M10 | Communication and community engagement | 13/13 | yes | yes |
+| M13 | Applied practice and integrative learning experience | 13/13 | no | no |
 | E1 | Advanced epidemiologic methods: design, bias and bias analysis | 13/13 | yes | yes |
 | E2 | Causal inference in epidemiology | 13/13 | yes | yes |
-| E4 | Generalized linear models for health data | 13/13 | no | no |
+| E4 | Generalized linear models for health data | 13/13 | yes | yes |
 | E5 | Survival analysis | 13/13 | yes | yes |
-| E7 | Infectious disease dynamics and modeling | 13/13 | no | no |
-| E8 | Clinical epidemiology: trials, screening and diagnostic research | 13/13 | yes | no |
-| E9 | Social and life-course epidemiology | 13/13 | yes | no |
-| E10 | Research apprenticeship and qualifying exams in epidemiology | 13/13 | yes | no |
+| E7 | Infectious disease dynamics and modeling | 13/13 | yes | yes |
+| E8 | Clinical epidemiology: trials, screening and diagnostic research | 13/13 | yes | yes |
+| E9 | Social and life-course epidemiology | 13/13 | yes | yes |
+| E10 | Research apprenticeship and qualifying exams in epidemiology | 13/13 | yes | yes |
 | P1 | CPH review I: data and analytics, disease and injury prevention, and program planning and evaluation | 13/13 | yes | yes |
-| P2 | CPH review II: population health, community engagement, communication, policy, and law and ethics | 13/13 | yes | no |
-| P3 | CPH review III: leadership and management, with full practice exams | 13/13 | yes | no |
+| P2 | CPH review II: population health, community engagement, communication, policy, and law and ethics | 13/13 | yes | yes |
+| P3 | CPH review III: leadership and management, with full practice exams | 13/13 | yes | yes |
 <!-- /publichealth-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
@@ -737,3 +737,4 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 - 2026-12-17: Public health: outbreak simulator and three data dashboards built and tested (numbers checked against Python and SciPy); 12 of 29 new courses written (C8, M1, M2, M3, M4, M9, E1, E2, E4, E5, E7, P1), 12 more being written after a usage-limit pause; lead review of the written courses next.
 - 2026-12-17: Public health: M1 practice generators (12 lessons) built and checked against SciPy; publish README written; 20 of 29 new courses written; internal reviews started (P1 done).
 - 2026-12-17: Public health: all 29 new courses written; 14 internally reviewed; phone overflow from long inline formulas fixed in the app; P3 no longer promises a site-supplied full-length exam.
+- 2026-12-17: Public health: 28 of 29 new courses internally reviewed (366 reviewer fixes and the lead's fact checks); full route test of all 77 courses running.
