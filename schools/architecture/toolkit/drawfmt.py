@@ -18,7 +18,7 @@ the figure is scaled to fit the page. One shape per line:
     title TEXT                                 optional caption shown under the figure
     scale TEXT                                 optional scale note (for example 1/4" = 1'-0")
     rect   [ID] X Y W H        [options]       a rectangle (a layer, a room, a member)
-    poly   [ID] X,Y X,Y X,Y ...[options]       a closed polygon (at least three points)
+    poly   [ID] X,Y X,Y X,Y ...[options]       a closed polygon (at least three points; X Y X Y ... also works)
     pline  [ID] X,Y X,Y ...    [options]       an open polyline (at least two points)
     circle [ID] CX CY R        [options]       a circle (a column, a pipe, a fixture)
     line   [ID] X1 Y1 X2 Y2    [options]       a line
@@ -37,8 +37,8 @@ rigid, gypsum, steel, glass, water, membrane), weight=1|2|3|4 (line weight, thin
 line), center (a center line), label="TEXT" (text written at the middle of a rect, poly or circle).
 An ID is a word that starts with a letter (letters, digits, - and _). Shapes with an ID can be named as hotspot answers.
 """
+import math
 import re
-import shlex
 
 FILLS = {'none', 'white', 'solid', 'dark', 'brick', 'concrete', 'cmu', 'stone', 'earth', 'gravel', 'wood', 'plywood',
          'insulation', 'rigid', 'gypsum', 'steel', 'glass', 'water', 'membrane'}
@@ -55,6 +55,36 @@ FLAGS = {'dash', 'center'}
 
 class DrawError(Exception):
     pass
+
+
+def tokens(line, where):
+    """Split a drawing line on spaces, keeping "quoted text" (with \\" for a quote mark inside it) as one token.
+    Each token is (text, quoted): quoted is True when the token starts with a quote mark (it is words, not a number)."""
+    out, i, n = [], 0, len(line)
+    while i < n:
+        if line[i].isspace():
+            i += 1
+            continue
+        buf, starts = '', line[i] == '"'
+        while i < n and not line[i].isspace():
+            if line[i] == '"':
+                j, part = i + 1, ''
+                while j < n and line[j] != '"':
+                    if line[j] == '\\' and j + 1 < n:
+                        part += line[j + 1]
+                        j += 2
+                        continue
+                    part += line[j]
+                    j += 1
+                if j >= n:
+                    raise DrawError(f'{where}: a quotation mark is not closed')
+                buf += part
+                i = j + 1
+            else:
+                buf += line[i]
+                i += 1
+        out.append((buf, starts))
+    return out
 
 
 def _num(tok, where):
@@ -79,12 +109,11 @@ def parse(src):
         if kind in ('title', 'scale'):
             if len(head) < 2:
                 raise DrawError(f'{where}: {kind} needs text')
-            out[kind] = head[1].strip().strip('"')
+            v = head[1].strip()
+            out[kind] = v[1:-1] if len(v) > 1 and v[0] == '"' and v[-1] == '"' else v
             continue
-        try:
-            toks = shlex.split(line, posix=True)
-        except ValueError as e:
-            raise DrawError(f'{where}: {e} (check the quotation marks)')
+        toks = [t for t, _ in tokens(line, where)]
+        quoted = [q for _, q in tokens(line, where)]
         if kind == 'size':
             if len(toks) != 3:
                 raise DrawError(f'{where}: size needs a width and a height')
@@ -97,15 +126,18 @@ def parse(src):
         if kind not in NEEDS and kind not in ('poly', 'pline'):
             raise DrawError(f'{where}: unknown shape {kind!r} (use rect, poly, pline, circle, line, arrow, text, dim, door, window, stair, north, grid or zone)')
         rest = toks[1:]
+        rq = quoted[1:]
         shape = {'k': kind}
-        if rest and kind in ALLOWS_ID and ID_RE.match(rest[0]) and not NUM_RE.match(rest[0]) and not PT_RE.match(rest[0]) and '=' not in rest[0]:
+        if rest and kind in ALLOWS_ID and not rq[0] and ID_RE.match(rest[0]) and not NUM_RE.match(rest[0]) and not PT_RE.match(rest[0]) and '=' not in rest[0]:
             shape['id'] = rest[0]
-            rest = rest[1:]
+            rest, rq = rest[1:], rq[1:]
         if kind == 'zone' and 'id' not in shape:
             raise DrawError(f'{where}: a zone needs an ID (zone ID X Y W H)')
         nums, pts, opts, flags, texts = [], [], {}, set(), []
-        for t in rest:
-            if PT_RE.match(t):
+        for t, q in zip(rest, rq):
+            if q:
+                texts.append(t)
+            elif PT_RE.match(t):
                 m = PT_RE.match(t)
                 pts.append([_num(m.group(1), where), _num(m.group(2), where)])
             elif NUM_RE.match(t):
@@ -121,8 +153,11 @@ def parse(src):
                 texts.append(t)
         if kind in ('poly', 'pline'):
             need = 3 if kind == 'poly' else 2
+            if nums and not pts and len(nums) % 2 == 0:
+                pts = [[nums[i], nums[i + 1]] for i in range(0, len(nums), 2)]
+                nums = []
             if nums or len(pts) < need:
-                raise DrawError(f'{where}: {kind} needs at least {need} points written X,Y with no space after the comma')
+                raise DrawError(f'{where}: {kind} needs at least {need} points, written X,Y X,Y ... (or as pairs of numbers)')
             shape['pts'] = pts
         else:
             if pts:
@@ -207,7 +242,30 @@ def parse(src):
         raise DrawError('a drawing needs at least one shape')
     if len(out['shapes']) > 400:
         raise DrawError('a drawing may have at most 400 shapes')
+    for k in ('title', 'scale'):
+        if out[k] is None:
+            del out[k]
     return out
+
+
+NARROW = set("iljtfr.,:;'\"()[]|!-′″ ")
+
+
+def text_width(words, size):
+    """The estimated width of a line of text in the site's sans-serif face (Atkinson Hyperlegible), in drawing units."""
+    w = 0.0
+    for ch in words:
+        if ch in 'mwMW':
+            w += 0.82
+        elif ch == ' ':
+            w += 0.3
+        elif ch in NARROW:
+            w += 0.33
+        elif ch.isupper() or ch.isdigit():
+            w += 0.66
+        else:
+            w += 0.55
+    return w * size
 
 
 def bounds(shape):
@@ -231,13 +289,15 @@ def bounds(shape):
     return 0, 0, 0, 0
 
 
-def contains(shape, x, y, pad=0.0):
-    """Whether the point (x, y) is inside a clickable shape, within pad drawing units of its edge."""
+def dist(shape, x, y):
+    """Distance from the point (x, y) to a clickable shape (0 inside it); the same test as ToEChecker.hotHit's hotDist."""
     k = shape['k']
     if k in ('rect', 'zone'):
-        return shape['x'] - pad <= x <= shape['x'] + shape['w'] + pad and shape['y'] - pad <= y <= shape['y'] + shape['h'] + pad
+        dx = max(shape['x'] - x, 0.0, x - (shape['x'] + shape['w']))
+        dy = max(shape['y'] - y, 0.0, y - (shape['y'] + shape['h']))
+        return math.hypot(dx, dy)
     if k == 'circle':
-        return (x - shape['cx']) ** 2 + (y - shape['cy']) ** 2 <= (shape['r'] + pad) ** 2
+        return max(0.0, math.hypot(x - shape['cx'], y - shape['cy']) - shape['r'])
     if k == 'poly':
         pts = shape['pts']
         inside = False
@@ -249,16 +309,37 @@ def contains(shape, x, y, pad=0.0):
                 inside = not inside
             j = i
         if inside:
-            return True
+            return 0.0
+        best = math.inf
         for i in range(len(pts)):
             (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % len(pts)]
             dx, dy = x2 - x1, y2 - y1
             L2 = dx * dx + dy * dy
-            t = 0 if L2 == 0 else max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / L2))
-            if (x - x1 - t * dx) ** 2 + (y - y1 - t * dy) ** 2 <= pad * pad:
-                return True
-        return False
-    return False
+            t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / L2))
+            best = min(best, math.hypot(x - x1 - t * dx, y - y1 - t * dy))
+        return best
+    return math.inf
+
+
+def regions(d):
+    """The clickable regions of a drawing: shapes with an ID that are rect, poly, circle or zone, in drawing order."""
+    return [s for s in d['shapes'] if s.get('id') and s['k'] in CLICKABLE]
+
+
+def hit(d, x, y):
+    """The ID of the region a mark at (x, y) falls in, as the site decides it: the topmost region containing the mark,
+    else the nearest region within 1.5% of the drawing's larger side, else None."""
+    R = regions(d)
+    for s in reversed(R):
+        if dist(s, x, y) == 0:
+            return s['id']
+    pad = 0.015 * max(d['w'], d['h'])
+    best, bd = None, math.inf
+    for s in R:
+        dd = dist(s, x, y)
+        if dd <= pad and dd < bd:
+            best, bd = s['id'], dd
+    return best
 
 
 def area(shape):
@@ -273,31 +354,99 @@ def area(shape):
     return 0.0
 
 
-def pad_for(d):
-    """The click tolerance used by the site: 1.5% of the drawing's larger side."""
-    return 0.015 * max(d['w'], d['h'])
+def samples(d, shape, n=48):
+    """Grid points inside a region (n by n over its bounding box), for measuring how much of it can be clicked."""
+    x0, y0, x1, y1 = bounds(shape)
+    out = []
+    for i in range(n):
+        for j in range(n):
+            x = x0 + (i + 0.5) * (x1 - x0) / n
+            y = y0 + (j + 0.5) * (y1 - y0) / n
+            if dist(shape, x, y) == 0:
+                out.append((x, y))
+    return out
+
+
+def key_point(d, answer_ids):
+    """A point that the grader counts as right: the clickable point of the first answer region nearest its center."""
+    for a in answer_ids:
+        s = next((s for s in regions(d) if s['id'] == a), None)
+        if not s:
+            continue
+        x0, y0, x1, y1 = bounds(s)
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        good = [(x, y) for x, y in samples(d, s) if hit(d, x, y) in answer_ids]
+        if good:
+            x, y = min(good, key=lambda p: (p[0] - cx) ** 2 + (p[1] - cy) ** 2)
+            return [round(x, 2), round(y, 2)]
+    return None
 
 
 def check(d, answer_ids=None):
-    """Problems with a parsed drawing (and, for a hotspot, its answer IDs) as a list of messages; empty means fine."""
+    """Problems with a parsed drawing (and, for a hotspot, its answer IDs) as (level, message) pairs, level 'error' or
+    'warning'; an empty list means fine."""
     probs = []
     W, H = d['w'], d['h']
+    M = max(W, H)
     for s in d['shapes']:
         x0, y0, x1, y1 = bounds(s)
-        if x0 < -0.05 * W or y0 < -0.05 * H or x1 > 1.05 * W or y1 > 1.05 * H:
-            probs.append(f'shape {s.get("id") or s["k"]} reaches outside the drawing size {W} by {H}')
-    if answer_ids is not None:
-        byid = {s['id']: s for s in d['shapes'] if 'id' in s}
-        if not answer_ids:
-            probs.append('a hotspot item needs answer: with one or more shape IDs')
-        for a in answer_ids:
-            if a not in byid:
-                probs.append(f'answer ID {a!r} is not a shape in the drawing')
-            elif byid[a]['k'] not in CLICKABLE:
-                probs.append(f'answer ID {a!r} is a {byid[a]["k"]}; answers must be rect, poly, circle or zone shapes')
-            elif area(byid[a]) < 0.0004 * W * H:
-                probs.append(f'answer region {a!r} is too small to click reliably (make it at least about 2% of the drawing in each direction, or add a zone)')
-        clickable = [s for s in d['shapes'] if s['k'] in CLICKABLE and 'id' in s]
-        if len(clickable) < 3:
-            probs.append('a hotspot drawing should have at least three shapes with IDs, so that the answer is one choice among several')
+        if x0 < -0.02 * W or y0 < -0.02 * H or x1 > 1.02 * W or y1 > 1.02 * H:
+            probs.append(('error', f'shape {s.get("id") or s["k"]} reaches outside the drawing size {W} by {H} (enlarge size or move the shape)'))
+    fs = M / 40
+    for s in d['shapes']:
+        # text extent, estimated from character widths of the site's sans-serif face
+        if s['k'] in ('text', 'rect', 'poly', 'circle', 'zone') and (s.get('text') if s['k'] == 'text' else s.get('label')):
+            words = s['text'] if s['k'] == 'text' else s['label']
+            size = s.get('size') or fs
+            wide = text_width(words, size)
+            if s['k'] == 'text':
+                x, y, anchor = s['x'], s['y'], s.get('anchor', 'start')
+                if s.get('rot'):
+                    wide = 0  # rotated text: not estimated
+            else:
+                x0, y0, x1, y1 = bounds(s)
+                x, y, anchor = (x0 + x1) / 2, (y0 + y1) / 2, 'middle'
+            left = x - (wide if anchor == 'end' else wide / 2 if anchor == 'middle' else 0)
+            if left < -0.02 * W or left + wide > 1.02 * W:
+                probs.append(('error', f'the text {words[:40]!r} runs past the {"left" if left < -0.02 * W else "right"} edge of the drawing '
+                                       f'(about {wide:.0f} units wide at size {size:g}); move it, shorten it, set a smaller size= or enlarge the drawing'))
+            if y - size / 2 < -0.02 * H or y + size / 2 > 1.02 * H:
+                probs.append(('error', f'the text {words[:40]!r} runs past the top or bottom edge of the drawing'))
+    for s in d['shapes']:
+        words = s.get('text') or s.get('label') or ''
+        if re.search(r'\$[^$]+\$|\\[A-Za-z]+', words):
+            probs.append(('error', f'drawing text {words[:40]!r} is plain text: write symbols without $...$ or TeX (use Unicode: ², °, ×, ½, ′ and ″)'))
+    if answer_ids is None:
+        return probs
+    R = regions(d)
+    byid = {s['id']: s for s in d['shapes'] if s.get('id')}
+    if not answer_ids:
+        probs.append(('error', 'a hotspot item needs answer: with one or more region IDs'))
+        return probs
+    total = 0.0
+    for a in answer_ids:
+        if a not in byid:
+            probs.append(('error', f'answer ID {a!r} is not a shape in the drawing'))
+            continue
+        s = byid[a]
+        if s['k'] not in CLICKABLE:
+            probs.append(('error', f'answer ID {a!r} is a {s["k"]}; answer regions must be rect, poly, circle or zone shapes'))
+            continue
+        x0, y0, x1, y1 = bounds(s)
+        small = min(x1 - x0, y1 - y0)
+        if small < 0.025 * M - 1e-9:
+            probs.append(('error', f'answer region {a!r} is only {small:g} units across; make it at least {0.025 * M:.4g} units '
+                                   f'(2.5% of the drawing\'s larger side) so it can be clicked on a phone (draw thin layers thicker than to scale, or add a zone)'))
+        pts = samples(d, s)
+        ok = sum(1 for x, y in pts if hit(d, x, y) in answer_ids)
+        if pts and ok < 0.5 * len(pts):
+            probs.append(('error', f'answer region {a!r} is mostly covered by other regions drawn after it (only {100 * ok / len(pts):.0f}% of it counts as right); '
+                                   'draw it after them or give the covering shapes no ID'))
+        total += area(s)
+    if total > 0.3 * W * H:
+        probs.append(('warning', f'the answer regions cover {100 * total / (W * H):.0f}% of the drawing, so a guess is often right; make the answer a smaller part of the drawing'))
+    others = [s for s in R if s['id'] not in answer_ids]
+    if len(others) < 2:
+        probs.append(('error', 'a hotspot drawing needs at least two regions with IDs that are not the answer (the plausible wrong places), '
+                               'so that a mark in the wrong place names what was marked'))
     return probs

@@ -15,6 +15,7 @@ from fractions import Fraction
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lessonfmt import parse_lesson, parse_project, FormatError
+import drawfmt
 
 CONTENT = '/home/claude/architecture/content'
 BUILD = '/home/claude/architecture/build'
@@ -325,11 +326,11 @@ def sql(setup, query):
 ENV['run_c'] = run_c
 ENV['sql'] = sql
 
-# ---------------- the actuarial module for check expressions: act.sult().a_due(65, 0.05), act.annuity_immediate(10, 0.05) ----------------
+# ---------------- the building module for check expressions: bld.beam(20, [('w', 0, 20, 1.5)]).max_moment(), bld.u_factor([...]) ----------------
 sys.path.insert(0, '/home/claude/architecture/src')
-import pyharness as _pyharness  # installs psystats, phstats and actuarial (the same code the site runs)
-import actuarial as _actuarial
-ENV['act'] = _actuarial
+import pyharness as _pyharness  # installs the building module (the same code the site runs)
+import building as _building
+ENV['bld'] = _building
 
 HARNESS = '/home/claude/architecture/src/pyharness.py'
 
@@ -400,7 +401,7 @@ def parse_domain(spec):
 WORDS = lambda s: len(re.findall(r'\w+', re.sub(r'\$\$[\s\S]*?\$\$|\$[^$]*\$', ' m ', (s or '').replace('\\$', ' D '))))
 NGN = {'matrix', 'cloze', 'highlight', 'order', 'journal', 'table'}
 SIM = NGN                      # simulation formats: these, plus any item that joins a @case
-AUTO = {'num', 'expr', 'list', 'tuple', 'mc', 'ms', 'code', 'text'} | NGN
+AUTO = {'num', 'expr', 'list', 'tuple', 'mc', 'ms', 'code', 'text', 'hotspot'} | NGN
 NEEDS_CHECK = {'num', 'expr', 'list', 'tuple'}
 MODEL_SECS = 2.0       # CPython time limit for a model solution with its tests
 BROWSER_MS = 4000      # browser (Brython) time limit for the same; the site allows 8 s
@@ -571,6 +572,21 @@ def check_ngn(item, key, errs, warns, batch):
             if m: errs.append(f'{key}: {fld} names an option by its position ("{m.group(0)}"); the site shuffles options, so name it by its content')
 
 
+def check_hotspot(item, key, errs, warns, batch):
+    d, ans = item.get('drawing'), item.get('answer', [])
+    if not d: errs.append(f'{key}: a hotspot item needs a drawing:'); return
+    for lvl, msg in drawfmt.check(d, ans):
+        (errs if lvl == 'error' else warns).append(f'{key}: {msg}')
+    if any(a not in {s.get('id') for s in drawfmt.regions(d)} for a in ans): return
+    kp = drawfmt.key_point(d, ans)
+    if kp is None: errs.append(f'{key}: no point of the answer region counts as right (other regions cover it)'); return
+    item['kp'] = kp
+    wrong = [p for p in (drawfmt.key_point(d, [s['id']]) for s in drawfmt.regions(d) if s['id'] not in ans) if p]
+    batch['items'].append({'key': key, 'type': 'hotspot', 'drawing': d, 'answer': ans, 'kp': kp, 'wrong': wrong})
+    if not re.search(r'\b(click|mark|select|place|identify|indicate|tap|point to|locate|show)\b', item.get('prompt', ''), re.I):
+        warns.append(f'{key}: say in the prompt what to mark (for example "Click the layer that ...")')
+
+
 def check_case(item, key, errs, batch):
     c = item.get('case')
     if item.get('cjmm'): errs.append(f'{key}: cjmm: belongs to the nursing school; leave it out (simulations here have no clinical judgment steps)')
@@ -615,6 +631,7 @@ def check_item(item, where, errs, warns, batch):
             if m: errs.append(f'{key}: {fld} names a choice by its position ("{m.group(0)}"); the site shuffles choices, so name it by its content')
     if t == 'bowtie': errs.append(f'{key}: this school has no bowtie items (they belong to the nursing school): use matrix, cloze, highlight, order or table'); return
     if t in NGN: check_ngn(item, key, errs, warns, batch)
+    if t == 'hotspot': check_hotspot(item, key, errs, warns, batch)
     check_case(item, key, errs, batch)
     if t == 'self' and len(item.get('rubric', [])) < 2: errs.append(f'{key}: self item needs at least 2 rubric lines')
     if t == 'num':
@@ -740,6 +757,18 @@ def validate(code, only=None):
         for k, o in enumerate(L.get('objectives', [])): batch['tex'].append({'key': f'{w} objective {k+1}', 'text': o})
         for k, m in enumerate(L.get('mistakes', [])): batch['tex'].append({'key': f'{w} mistake {k+1}', 'text': m})
         lessons.append(L)
+    # drawings and hotspots: an architecture course is visual (new courses, once all twelve lessons parse)
+    if not only and not course.get('reusedFrom') and len(lessons) == 12:
+        prof, lvl = course.get('profile'), course.get('level')
+        has_hot = lambda L: any(it['type'] == 'hotspot' for it in L['practice'] + L['quiz'])
+        has_draw = lambda L: has_hot(L) or '```drawingjson' in json.dumps(L, ensure_ascii=False)
+        n_hot, n_draw = sum(1 for L in lessons if has_hot(L)), sum(1 for L in lessons if has_draw(L))
+        school = lvl in ('elementary', 'middle', 'high')
+        need_draw = 9 if prof == 'D' else 6 if prof == 'H' else 9 if prof == 'T' else 0
+        need_hot = 4 if school else {'D': 6, 'T': 6, 'X': 6, 'H': 3, 'E': 2, 'P': 2}.get(prof, 0)
+        if school and prof == 'H': need_hot = 3
+        if n_draw < need_draw: errs.append(f'course: only {n_draw} of 12 lessons have a drawing (a ```drawing figure or a hotspot item); this course needs at least {need_draw} (see the brief, Drawings)')
+        if n_hot < need_hot: errs.append(f'course: only {n_hot} of 12 lessons have a hotspot item among practice and quiz; this course needs at least {need_hot} (see the brief, Content standards)')
     project = None
     ppath = os.path.join(d, 'project.txt')
     if not only or 'project' in only:

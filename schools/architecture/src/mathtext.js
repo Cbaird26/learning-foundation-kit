@@ -4,6 +4,9 @@
 (function (root) {
   'use strict';
   const PH = (i) => '\u0001' + i + '\u0002';
+  // renderers for special fenced blocks (```drawingjson figures, registered by app_draw.js)
+  const blockRenderers = {};
+  const codeBlock = (c) => (blockRenderers[c.lang] ? blockRenderers[c.lang](c.body) : '<pre class="code"><code' + (c.lang ? ' data-lang="' + esc(c.lang) + '"' : '') + '>' + highlight(c.lang, c.body) + '</code></pre>');
 
   function protect(src) {
     const maths = [];
@@ -145,7 +148,7 @@
     let out = html.join('\n');
     out = out.replace(/\u0003(\d+)\u0004/g, (m, k) => {
       const c = p.codes[+k];
-      if (c.block) return '<pre class="code"><code' + (c.lang ? ' data-lang="' + esc(c.lang) + '"' : '') + '>' + highlight(c.lang, c.body) + '</code></pre>';
+      if (c.block) return codeBlock(c);
       return '<code>' + esc(c.body) + '</code>';
     });
     return placeMath(out, p, renderMath);
@@ -165,12 +168,12 @@
     let out = p.text.split(/\n{2,}/).map((para) => inline(para).replace(/\n/g, '<br>')).join('<br><br>');
     out = out.replace(/\u0003(\d+)\u0004/g, (m, k) => {
       const c = p.codes[+k];
-      return c.block ? '<pre class="code"><code' + (c.lang ? ' data-lang="' + esc(c.lang) + '"' : '') + '>' + highlight(c.lang, c.body) + '</code></pre>' : '<code>' + esc(c.body) + '</code>';
+      return c.block ? codeBlock(c) : '<code>' + esc(c.body) + '</code>';
     });
     return placeMath(out, p, renderMath);
   }
 
-  const api = { protect: protect, renderMarkdown: renderMarkdown, renderInline: renderInline, esc: esc, highlight: highlight };
+  const api = { protect: protect, renderMarkdown: renderMarkdown, renderInline: renderInline, esc: esc, highlight: highlight, blockRenderers: blockRenderers };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ToEText = api;
 })(typeof window !== 'undefined' ? window : this);

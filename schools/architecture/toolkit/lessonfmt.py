@@ -16,7 +16,9 @@ Fields are 'key: value'. A line that does not start with a known key continues t
 Text inside ``` fences is verbatim: it never starts a field or a section (so code may contain
 'name: value' lines and @decorators). Code fields (starter, tests, model, stdin, stdout) hold one fenced block.
 """
+import json
 import re
+import drawfmt
 
 RAW_SECTIONS = {'article', 'mistakes', 'review'}
 REPEATABLE = {'objective', 'step', 'hint', 'choice', 'choice*', 'rubric', 'goal', 'deliverable', 'tutor', 'material', 'accept', 'stdin', 'stdout',
@@ -25,10 +27,10 @@ KNOWN = {'title', 'summary', 'objective', 'reading', 'problem', 'step', 'answer'
          'tol', 'form', 'const', 'unit', 'lead', 'choice', 'choice*', 'hint', 'solution', 'rubric', 'overview', 'goal',
          'deliverable', 'safety', 'tutor', 'note', 'material', 'starter', 'tests', 'model', 'stdin', 'stdout', 'accept',
          'column', 'row', 'multi', 'cloze', 'blank', 'condition', 'action', 'parameter', 'passage', 'entry', 'case', 'cjmm',
-         'exhibit', 'update', 'account', 'line', 'header', 'cells'}
+         'exhibit', 'update', 'account', 'line', 'header', 'cells', 'drawing'}
 CODE_FIELDS = ('starter', 'tests', 'model', 'stdin', 'stdout')
 NGN_TYPES = {'matrix', 'cloze', 'bowtie', 'highlight', 'order', 'journal', 'table'}
-ITEM_TYPES = {'num', 'expr', 'list', 'tuple', 'mc', 'ms', 'self', 'code', 'text'} | NGN_TYPES
+ITEM_TYPES = {'num', 'expr', 'list', 'tuple', 'mc', 'ms', 'self', 'code', 'text', 'hotspot'} | NGN_TYPES
 CJMM_STEPS = ('recognize cues', 'analyze cues', 'prioritize hypotheses', 'generate solutions', 'take action', 'evaluate outcomes')
 HL_RE = re.compile(r'\[\[(\*?)(.+?)\]\]')
 BLANK_RE = re.compile(r'\{(\d+)\}')
@@ -169,6 +171,19 @@ def build_item(sec):
             item['stdout'] = outs[0]
     elif any(k in f for k in CODE_FIELDS):
         raise FormatError(f"line {sec['line']}: fields {', '.join(k for k in CODE_FIELDS if k in f)} belong only in a code item")
+    if t == 'hotspot':
+        src = f.get('drawing', '')
+        if not src.strip():
+            raise FormatError(f"line {sec['line']}: a hotspot item needs a drawing: field holding one ```drawing block")
+        if not re.match(r'^\s*```(drawing)?\s*$', src.split('\n')[0]):
+            raise FormatError(f"line {sec['line']}: the drawing: field must start with a ```drawing line on the line after drawing:")
+        try:
+            item['drawing'] = drawfmt.parse(unfence(src))
+        except (FormatError, drawfmt.DrawError) as e:
+            raise FormatError(f"line {sec['line']}: drawing: {e}")
+        item['answer'] = [a for a in re.split(r'[,\s]+', f.get('answer', '').strip()) if a]
+    elif 'drawing' in f:
+        raise FormatError(f"line {sec['line']}: drawing: belongs only in a hotspot item; to show a figure, put a ```drawing block in the prompt or the text")
     if t == 'text':
         try:
             item['answer'] = unfence(f.get('answer', '')).rstrip('\n') if f.get('answer', '').lstrip().startswith('```') else f.get('answer', '')
@@ -360,6 +375,36 @@ def resolve_case(item, cases):
 # 'prompt' must be a known key too
 KNOWN.add('prompt')
 
+FIG_RE = re.compile(r'^([ \t]*)```drawing[ \t]*\n(.*?)^[ \t]*```[ \t]*$', re.S | re.M)
+
+
+def figures(obj, path=''):
+    """Turn every ```drawing block in the text fields of a parsed lesson into a ```drawingjson block holding the parsed
+    drawing (the site draws it); a mistake in a drawing raises FormatError naming where it is."""
+    if isinstance(obj, str):
+        if '```drawing' not in obj:
+            return obj
+        def sub(m):
+            try:
+                d = drawfmt.parse(m.group(2))
+            except drawfmt.DrawError as e:
+                raise FormatError(f'{path}: {e}')
+            bad = [msg for lvl, msg in drawfmt.check(d) if lvl == 'error']
+            if bad:
+                raise FormatError(f'{path}: drawing: {bad[0]}')
+            return m.group(1) + '```drawingjson\n' + json.dumps(d, separators=(',', ':'), ensure_ascii=False) + '\n' + m.group(1) + '```'
+        out = FIG_RE.sub(sub, obj)
+        if re.search(r'```drawing\s*$', out, re.M):
+            raise FormatError(f'{path}: a ```drawing block is not closed with ``` on a line of its own')
+        return out
+    if isinstance(obj, list):
+        return [figures(v, f'{path} {i + 1}'.strip()) for i, v in enumerate(obj)]
+    if isinstance(obj, dict):
+        if isinstance(obj.get('line'), int):
+            path = f"{path} (line {obj['line']})".strip()
+        return {k: (v if k == 'drawing' else figures(v, f'{path} {k}'.strip())) for k, v in obj.items()}
+    return obj
+
 
 def parse_lesson(text):
     secs = parse_sections(text)
@@ -394,7 +439,7 @@ def parse_lesson(text):
         else:
             raise FormatError(f"line {s['line']}: unknown section @{k} in a lesson file")
     lesson['_cases'] = [{'title': c['title'], 'line': c['line'], 'n': len(c['exhibits'])} for c in cases]
-    return lesson
+    return figures(lesson)
 
 
 def parse_project(text):
@@ -426,4 +471,4 @@ def parse_project(text):
         else:
             raise FormatError(f"line {s['line']}: unknown section @{k} in project.txt")
     proj['_cases'] = [{'title': c['title'], 'line': c['line'], 'n': len(c['exhibits'])} for c in cases]
-    return proj
+    return figures(proj)

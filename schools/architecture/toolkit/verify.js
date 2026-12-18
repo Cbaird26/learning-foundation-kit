@@ -33,6 +33,12 @@ function numValue(s, item) {
 for (const it of batch.items) {
   const key = it.key;
   try {
+    if (it.type === 'hotspot') {
+      const g = K.grade(it, { x: it.kp[0], y: it.kp[1] });
+      if (!g.correct) err(key, `the grader does not accept a mark at (${it.kp}) inside the answer region`);
+      (it.wrong || []).forEach((p) => { if (K.grade(it, { x: p[0], y: p[1] }).correct) err(key, `the grader accepts a mark at (${p}) in a region that is not the answer`); });
+      continue;
+    }
     if (it.type === 'num' && it.expected !== undefined) {
       const v = numValue(it.answer, it);
       const e = it.expected;

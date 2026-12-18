@@ -1,4 +1,4 @@
-"""Actuarial Science Learning Foundation: runs a learner's Python code and checks it against tests (with the psystats, phstats and actuarial helper modules).
+"""Architecture Learning Foundation: runs a learner's Python code and checks it against tests (with the building helper module).
 
 The same file runs in two places:
   * in the browser, inside a Web Worker running Brython (handle(request_json) -> result_json);
@@ -22,1986 +22,1351 @@ OUT_LIMIT = 200000
 RECURSION_LIMIT = 1000
 
 
-# ---------- psystats: distribution and linear-algebra helpers that learners can import (pure Python) ----------
-PSYSTATS_SRC = r'''"""psystats: probability distributions and small linear-algebra helpers for statistics in the page.
+# ---------- building: structures, building science, sun, light, sound, egress, cost and schedule (generated from src/building.py by scripts/embed_building.py; edit building.py, not this) ----------
+BUILDING_SRC = r'''"""building: structures, building science, sun and daylight, lighting, acoustics, egress, cost and schedule helpers
+for architecture in the page.
 
-Pure Python (only the math module), so it runs in the browser as well as on a desktop. Use it for p-values,
-critical values and small matrix computations; compute the statistics themselves (means, t, F, r, ...) yourself.
+Pure Python (only the math module), so it runs in the browser as well as on a desktop. Units are U.S. customary
+unless a function says otherwise (feet, inches, pounds, kips, degrees Fahrenheit, Btu per hour). Code values (live
+loads, occupant load factors, egress width factors, ventilation rates) are never built in: pass the values from the
+code edition you are using. Every function has a docstring: help(building.beam) shows it.
 
-Distributions (cdf = P(X <= x), sf = P(X > x), ppf = the inverse of cdf):
-    norm_cdf(z, mu=0, sigma=1)   norm_sf(z, mu=0, sigma=1)   norm_ppf(p, mu=0, sigma=1)
-    t_cdf(t, df)                 t_sf(t, df)                 t_ppf(p, df)
-    chi2_cdf(x, df)              chi2_sf(x, df)              chi2_ppf(p, df)
-    f_cdf(x, df1, df2)           f_sf(x, df1, df2)           f_ppf(p, df1, df2)
-    binom_pmf(k, n, p)           binom_cdf(k, n, p)
-Linear algebra on lists of lists (a matrix is a list of rows):
-    transpose(A)   matmul(A, B)   solve(A, b)   inv(A)   lstsq(X, y)   eig_sym(A)
+    import building as bld
+    b = bld.beam(20, [('w', 0, 20, 1.5), ('P', 10, 6)])     # 20 ft simple span, 1.5 kip/ft and 6 kips at midspan
+    print(b.reactions, round(b.max_moment(), 2))           # {'A': 18.0, 'B': 18.0} 105.0
+    print(bld.u_factor([0.68, 0.45, 13, 0.62, 0.17]))      # wall U-factor from layer R-values
+    print(bld.sun_position(40, bld.day_of_year(6, 21), 12)) # (altitude, azimuth) at solar noon
 """
 import math
 
-__all__ = ['norm_cdf', 'norm_sf', 'norm_ppf', 't_cdf', 't_sf', 't_ppf', 'chi2_cdf', 'chi2_sf', 'chi2_ppf',
-           'f_cdf', 'f_sf', 'f_ppf', 'binom_pmf', 'binom_cdf', 'transpose', 'matmul', 'solve', 'inv', 'lstsq', 'eig_sym']
+__all__ = [
+    # units, scales and dimensions
+    'f_to_c', 'c_to_f', 'r_to_rsi', 'rsi_to_r', 'u_to_si', 'u_from_si', 'btuh_to_w', 'w_to_btuh', 'tons_to_btuh',
+    'btuh_to_tons', 'kwh_to_kbtu', 'kbtu_to_kwh', 'fc_to_lux', 'lux_to_fc', 'ft_to_m', 'm_to_ft', 'sf_to_m2', 'm2_to_sf',
+    'to_ft_in', 'from_ft_in', 'real_length', 'paper_length', 'distance', 'path_length',
+    # geometry, site and program
+    'polygon_area', 'polygon_centroid', 'polygon_perimeter', 'far', 'lot_coverage', 'buildable_area', 'gross_area',
+    'efficiency_ratio', 'slope_percent', 'grade_elevation', 'interpolate_elevation', 'runoff_cfs', 'rain_harvest_gal',
+    # structures
+    'rect_section', 'circle_section', 'pipe_section', 'built_up', 'beam', 'Beam', 'simple_uniform', 'simple_point',
+    'cantilever_uniform', 'cantilever_point', 'truss', 'bending_stress', 'shear_stress_rect', 'axial_stress',
+    'euler_load', 'slenderness', 'required_section_modulus', 'required_inertia', 'lrfd_combos', 'live_load_reduction',
+    'concrete_mn', 'plastic_moment', 'tributary_load',
+    # heat and moisture
+    'r_total', 'u_factor', 'parallel_path_u', 'heat_flow', 'ua_total', 'infiltration_cfm', 'sensible_air',
+    'latent_air', 'total_air', 'annual_heating_btu', 'sat_pressure', 'dew_point', 'relative_humidity',
+    'temperature_profile', 'glaser',
+    # sun, daylight, lighting
+    'day_of_year', 'declination', 'hour_angle', 'solar_altitude', 'solar_azimuth', 'sun_position', 'noon_altitude',
+    'sunrise_hour', 'day_length', 'profile_angle', 'overhang_depth', 'shadow_depth', 'daylight_factor',
+    'average_daylight_factor', 'room_cavity_ratio', 'lumen_fixtures', 'lumen_illuminance', 'point_illuminance',
+    # acoustics
+    'sabine_rt', 'absorption', 'db_add', 'db_distance', 'noise_reduction', 'stc',
+    # systems and energy
+    'ventilation_oa', 'duct_velocity', 'duct_area', 'round_duct_diameter', 'current', 'voltage_drop', 'eui',
+    'pv_annual_kwh', 'pv_size_kw',
+    # egress and accessibility
+    'occupant_load', 'egress_width', 'ramp_run', 'ramp_runs', 'stair_risers', 'stair_comfort',
+    # cost, economics, practice and schedule
+    'escalate', 'present_value', 'future_value', 'annuity_pv', 'npv', 'irr', 'simple_payback', 'discounted_payback',
+    'life_cycle_cost', 'apply_markups', 'unit_cost_total', 'utilization', 'overhead_rate', 'breakeven_multiplier',
+    'net_multiplier', 'billing_rate', 'profit_margin', 'earned_value', 'payment_application', 'cpm',
+]
 
 
-def _check_p(p):
-    if not 0 < p < 1:
-        raise ValueError('p must be strictly between 0 and 1')
+def _num(x, name):
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
+        raise TypeError('%s must be a number, not %r' % (name, x))
+    return float(x)
 
 
-def _bisect(f, p, lo, hi, iters=200):
-    """Solve f(x) = p for increasing f on [lo, hi]."""
-    for _ in range(iters):
-        mid = (lo + hi) / 2
-        if f(mid) < p:
-            lo = mid
+# =====================================================================================================================
+# units, scales and dimensions
+# =====================================================================================================================
+def f_to_c(f):
+    """Degrees Fahrenheit to degrees Celsius."""
+    return (f - 32.0) * 5.0 / 9.0
+
+
+def c_to_f(c):
+    """Degrees Celsius to degrees Fahrenheit."""
+    return c * 9.0 / 5.0 + 32.0
+
+
+def r_to_rsi(r):
+    """An R-value in h·ft²·°F/Btu to RSI in m²·K/W (multiply by 0.1761)."""
+    return r * 0.17611
+
+
+def rsi_to_r(rsi):
+    """RSI in m²·K/W to an R-value in h·ft²·°F/Btu (divide by 0.1761)."""
+    return rsi / 0.17611
+
+
+def u_to_si(u):
+    """A U-factor in Btu/(h·ft²·°F) to W/(m²·K) (multiply by 5.678)."""
+    return u * 5.6783
+
+
+def u_from_si(u_si):
+    """A U-factor in W/(m²·K) to Btu/(h·ft²·°F)."""
+    return u_si / 5.6783
+
+
+def btuh_to_w(btuh):
+    """Btu per hour to watts (1 W = 3.412 Btu/h)."""
+    return btuh / 3.41214
+
+
+def w_to_btuh(w):
+    """Watts to Btu per hour."""
+    return w * 3.41214
+
+
+def tons_to_btuh(tons):
+    """Tons of refrigeration to Btu per hour (1 ton = 12,000 Btu/h)."""
+    return tons * 12000.0
+
+
+def btuh_to_tons(btuh):
+    """Btu per hour to tons of refrigeration."""
+    return btuh / 12000.0
+
+
+def kwh_to_kbtu(kwh):
+    """Kilowatt-hours to thousands of Btu (1 kWh = 3.412 kBtu)."""
+    return kwh * 3.41214
+
+
+def kbtu_to_kwh(kbtu):
+    """Thousands of Btu to kilowatt-hours."""
+    return kbtu / 3.41214
+
+
+def fc_to_lux(fc):
+    """Footcandles to lux (1 fc = 10.764 lux)."""
+    return fc * 10.7639
+
+
+def lux_to_fc(lux):
+    """Lux to footcandles."""
+    return lux / 10.7639
+
+
+def ft_to_m(ft):
+    """Feet to meters."""
+    return ft * 0.3048
+
+
+def m_to_ft(m):
+    """Meters to feet."""
+    return m / 0.3048
+
+
+def sf_to_m2(sf):
+    """Square feet to square meters."""
+    return sf * 0.09290304
+
+
+def m2_to_sf(m2):
+    """Square meters to square feet."""
+    return m2 / 0.09290304
+
+
+def to_ft_in(feet, denominator=16):
+    """A length in feet written as feet and inches to the nearest 1/denominator inch: to_ft_in(12.5) is 12'-6"."""
+    feet = _num(feet, 'feet')
+    sign = '-' if feet < 0 else ''
+    total = round(abs(feet) * 12 * denominator)          # in units of 1/denominator inch
+    ft, rem = divmod(total, 12 * denominator)
+    inch, frac = divmod(rem, denominator)
+    s = "%s%d'-%d" % (sign, ft, inch)
+    if frac:
+        g = math.gcd(int(frac), int(denominator))
+        s += ' %d/%d' % (frac // g, denominator // g)
+    return s + '"'
+
+
+def from_ft_in(text):
+    """Feet from a dimension such as 12'-6 1/2", 12' 6", 7'-0", 6", 3/4" or 6''; a plain number is taken as feet."""
+    s = str(text).strip()
+    for a, b in (('\u2032', "'"), ('\u2033', '"'), ('\u2019', "'"), ('\u201d', '"'), ("''", '"')):
+        s = s.replace(a, b)
+    neg = s.startswith('-')
+    if neg:
+        s = s[1:].strip()
+    if "'" not in s and '"' not in s:
+        v = float(s)
+        return -v if neg else v
+    ft = 0.0
+    if "'" in s:
+        a, s = s.split("'", 1)
+        ft = float(a.strip()) if a.strip() else 0.0
+    s = s.replace('"', ' ').strip()
+    if s.startswith('-'):
+        s = s[1:]
+    inch = 0.0
+    for part in s.replace('-', ' ').split():
+        if '/' in part:
+            n, d = part.split('/')
+            inch += float(n) / float(d)
         else:
-            hi = mid
-    return (lo + hi) / 2
+            inch += float(part)
+    v = ft + inch / 12.0
+    return -v if neg else v
 
 
-# ---------- normal ----------
-def norm_cdf(z, mu=0.0, sigma=1.0):
-    if sigma <= 0:
-        raise ValueError('sigma must be positive')
-    return 0.5 * math.erfc(-(z - mu) / (sigma * math.sqrt(2.0)))
+def real_length(paper_inches, inches_per_foot):
+    """The real length in feet of a line measured on a drawing: at 1/4" = 1'-0" (inches_per_foot=0.25), 3 inches on
+    paper is 12 feet."""
+    return paper_inches / inches_per_foot
 
 
-def norm_sf(z, mu=0.0, sigma=1.0):
-    if sigma <= 0:
-        raise ValueError('sigma must be positive')
-    return 0.5 * math.erfc((z - mu) / (sigma * math.sqrt(2.0)))
+def paper_length(real_feet, inches_per_foot):
+    """The length in inches on a drawing of a real length in feet, at a scale of inches_per_foot inches to the foot."""
+    return real_feet * inches_per_foot
 
 
-def norm_ppf(p, mu=0.0, sigma=1.0):
-    _check_p(p)
-    return mu + sigma * _bisect(norm_cdf, p, -40.0, 40.0)
+def distance(p, q):
+    """The straight-line distance between two points (x, y)."""
+    return math.hypot(q[0] - p[0], q[1] - p[1])
 
 
-# ---------- incomplete beta and gamma ----------
-def _betacf(a, b, x):
-    tiny = 1e-300
-    qab, qap, qam = a + b, a + 1.0, a - 1.0
-    c, d = 1.0, 1.0 - qab * x / qap
-    if abs(d) < tiny:
-        d = tiny
-    d = 1.0 / d
-    h = d
-    for m in range(1, 400):
-        m2 = 2 * m
-        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
-        d = 1.0 + aa * d
-        d = tiny if abs(d) < tiny else d
-        c = 1.0 + aa / c
-        c = tiny if abs(c) < tiny else c
-        d = 1.0 / d
-        h *= d * c
-        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
-        d = 1.0 + aa * d
-        d = tiny if abs(d) < tiny else d
-        c = 1.0 + aa / c
-        c = tiny if abs(c) < tiny else c
-        d = 1.0 / d
-        de = d * c
-        h *= de
-        if abs(de - 1.0) < 1e-15:
-            break
-    return h
+def path_length(points):
+    """The length of a path through points [(x, y), ...] in order (an exit access travel path, say)."""
+    return sum(distance(points[i], points[i + 1]) for i in range(len(points) - 1))
 
 
-def _betainc(a, b, x):
-    """The regularized incomplete beta function I_x(a, b)."""
-    if x <= 0:
-        return 0.0
-    if x >= 1:
-        return 1.0
-    lbt = math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log(1.0 - x)
-    bt = math.exp(lbt)
-    if x < (a + 1.0) / (a + b + 2.0):
-        return bt * _betacf(a, b, x) / a
-    return 1.0 - bt * _betacf(b, a, 1.0 - x) / b
+# =====================================================================================================================
+# geometry, site and program
+# =====================================================================================================================
+def polygon_area(points):
+    """The area of a polygon with corners [(x, y), ...] in order (either direction), by the shoelace formula."""
+    n = len(points)
+    if n < 3:
+        raise ValueError('a polygon needs at least 3 corners')
+    s = sum(points[i][0] * points[(i + 1) % n][1] - points[(i + 1) % n][0] * points[i][1] for i in range(n))
+    return abs(s) / 2.0
 
 
-def _gammainc_lower(a, x):
-    """The regularized lower incomplete gamma function P(a, x)."""
-    if x <= 0:
-        return 0.0
-    gln = math.lgamma(a)
-    if x < a + 1.0:
-        ap, total, delta = a, 1.0 / a, 1.0 / a
-        for _ in range(1000):
-            ap += 1.0
-            delta *= x / ap
-            total += delta
-            if abs(delta) < abs(total) * 1e-16:
-                break
-        return total * math.exp(-x + a * math.log(x) - gln)
-    tiny = 1e-300
-    b = x + 1.0 - a
-    c = 1.0 / tiny
-    d = 1.0 / b
-    h = d
-    for i in range(1, 1000):
-        an = -i * (i - a)
-        b += 2.0
-        d = an * d + b
-        d = tiny if abs(d) < tiny else d
-        c = b + an / c
-        c = tiny if abs(c) < tiny else c
-        d = 1.0 / d
-        de = d * c
-        h *= de
-        if abs(de - 1.0) < 1e-16:
-            break
-    return 1.0 - math.exp(-x + a * math.log(x) - gln) * h
+def polygon_centroid(points):
+    """The centroid (x, y) of a polygon with corners [(x, y), ...] in order."""
+    n = len(points)
+    a = cx = cy = 0.0
+    for i in range(n):
+        x1, y1 = points[i]
+        x2, y2 = points[(i + 1) % n]
+        c = x1 * y2 - x2 * y1
+        a += c
+        cx += (x1 + x2) * c
+        cy += (y1 + y2) * c
+    if abs(a) < 1e-12:
+        raise ValueError('the polygon has no area')
+    return (cx / (3 * a), cy / (3 * a))
 
 
-# ---------- t ----------
-def _df_ok(df, name='df'):
-    if df <= 0:
-        raise ValueError(name + ' must be positive')
+def polygon_perimeter(points):
+    """The perimeter of a closed polygon with corners [(x, y), ...]."""
+    return path_length(list(points) + [points[0]])
 
 
-def t_cdf(t, df):
-    _df_ok(df)
-    tail = 0.5 * _betainc(df / 2.0, 0.5, df / (df + t * t))
-    return 1.0 - tail if t > 0 else tail
+def far(gross_floor_area, lot_area):
+    """Floor area ratio: total gross floor area divided by lot area."""
+    return gross_floor_area / lot_area
 
 
-def t_sf(t, df):
-    _df_ok(df)
-    tail = 0.5 * _betainc(df / 2.0, 0.5, df / (df + t * t))
-    return tail if t > 0 else 1.0 - tail
+def lot_coverage(footprint_area, lot_area):
+    """Lot coverage as a fraction: building footprint area divided by lot area (multiply by 100 for percent)."""
+    return footprint_area / lot_area
 
 
-def t_ppf(p, df):
-    _check_p(p)
-    _df_ok(df)
-    return _bisect(lambda x: t_cdf(x, df), p, -1e6, 1e6, iters=300)
+def buildable_area(lot_width, lot_depth, front, rear, side, other_side=None):
+    """The area left for building on a rectangular lot after setbacks (front and rear from the depth, a side setback
+    from each side of the width; other_side if the two sides differ)."""
+    w = lot_width - side - (side if other_side is None else other_side)
+    d = lot_depth - front - rear
+    return max(w, 0.0) * max(d, 0.0)
 
 
-# ---------- chi-square ----------
-def chi2_cdf(x, df):
-    _df_ok(df)
-    return 0.0 if x <= 0 else _gammainc_lower(df / 2.0, x / 2.0)
+def gross_area(net_area, efficiency):
+    """Gross floor area needed for a net (assignable) area at a net-to-gross efficiency (0.70 means 70% of the gross
+    area is assignable): net / efficiency."""
+    return net_area / efficiency
 
 
-def chi2_sf(x, df):
-    return 1.0 - chi2_cdf(x, df)
+def efficiency_ratio(net_area, gross_area):
+    """Net-to-gross efficiency: net (assignable) area divided by gross area."""
+    return net_area / gross_area
 
 
-def chi2_ppf(p, df):
-    _check_p(p)
-    _df_ok(df)
-    return _bisect(lambda x: chi2_cdf(x, df), p, 0.0, 1e5, iters=300)
+def slope_percent(rise, run):
+    """Slope in percent: 100 * rise / run (a 1:12 ramp is 8.33%)."""
+    return 100.0 * rise / run
 
 
-# ---------- F ----------
-def f_cdf(x, df1, df2):
-    _df_ok(df1, 'df1')
-    _df_ok(df2, 'df2')
-    return 0.0 if x <= 0 else _betainc(df1 / 2.0, df2 / 2.0, df1 * x / (df1 * x + df2))
+def grade_elevation(start_elevation, slope_pct, distance):
+    """The elevation reached from start_elevation after a horizontal distance at a slope in percent (negative slopes
+    go down)."""
+    return start_elevation + slope_pct / 100.0 * distance
 
 
-def f_sf(x, df1, df2):
-    _df_ok(df1, 'df1')
-    _df_ok(df2, 'df2')
-    return 1.0 if x <= 0 else _betainc(df2 / 2.0, df1 / 2.0, df2 / (df2 + df1 * x))
+def interpolate_elevation(e1, e2, d_from_1, d_total):
+    """The elevation of a point between two known spot elevations (or contours) e1 and e2 that are d_total apart,
+    at d_from_1 from the first, by straight-line interpolation."""
+    return e1 + (e2 - e1) * d_from_1 / d_total
 
 
-def f_ppf(p, df1, df2):
-    _check_p(p)
-    return _bisect(lambda x: f_cdf(x, df1, df2), p, 0.0, 1e6, iters=300)
+def runoff_cfs(c, intensity_in_per_h, area_acres):
+    """Peak storm runoff by the rational method, Q = C i A, in cubic feet per second (C the runoff coefficient,
+    i the rainfall intensity in inches per hour, A the drainage area in acres)."""
+    return c * intensity_in_per_h * area_acres
 
 
-# ---------- binomial ----------
-def binom_pmf(k, n, p):
-    if not (0 <= p <= 1):
-        raise ValueError('p must be between 0 and 1')
-    if k < 0 or k > n:
-        return 0.0
-    return math.comb(n, k) * p ** k * (1 - p) ** (n - k)
+def rain_harvest_gal(roof_area_sf, rain_inches, efficiency=1.0):
+    """Gallons of rain caught by a roof: area * depth (1 inch on 1 ft² is 0.623 gallons) * collection efficiency."""
+    return roof_area_sf * rain_inches / 12.0 * 7.48052 * efficiency
 
 
-def binom_cdf(k, n, p):
-    return sum(binom_pmf(i, n, p) for i in range(0, int(math.floor(k)) + 1))
+# =====================================================================================================================
+# structures
+# =====================================================================================================================
+def rect_section(b, h):
+    """Section properties of a solid rectangle b wide and h deep (bending about the horizontal axis x):
+    a dict with A, Ix, Iy, Sx, Sy, rx, ry (units from b and h, for example inches)."""
+    A = b * h
+    Ix, Iy = b * h ** 3 / 12.0, h * b ** 3 / 12.0
+    return {'A': A, 'Ix': Ix, 'Iy': Iy, 'Sx': Ix / (h / 2.0), 'Sy': Iy / (b / 2.0), 'rx': math.sqrt(Ix / A), 'ry': math.sqrt(Iy / A)}
 
 
-# ---------- linear algebra ----------
-def transpose(A):
-    return [list(r) for r in zip(*A)]
+def circle_section(d):
+    """Section properties of a solid circle of diameter d: a dict with A, I, S, r."""
+    A = math.pi * d ** 2 / 4.0
+    I = math.pi * d ** 4 / 64.0
+    return {'A': A, 'I': I, 'S': I / (d / 2.0), 'r': d / 4.0}
 
 
-def matmul(A, B):
-    Bt = transpose(B)
-    if len(A[0]) != len(B):
-        raise ValueError('matmul: the number of columns of A must equal the number of rows of B')
-    return [[sum(a * b for a, b in zip(row, col)) for col in Bt] for row in A]
+def pipe_section(d_out, d_in):
+    """Section properties of a round tube (pipe) with outside and inside diameters: a dict with A, I, S, r."""
+    A = math.pi * (d_out ** 2 - d_in ** 2) / 4.0
+    I = math.pi * (d_out ** 4 - d_in ** 4) / 64.0
+    return {'A': A, 'I': I, 'S': I / (d_out / 2.0), 'r': math.sqrt(I / A)}
 
 
-def solve(A, b):
-    """Solve A x = b for a square matrix A (Gaussian elimination with partial pivoting). b is a list."""
+def built_up(rects):
+    """Section properties about the horizontal centroidal axis of a shape made of rectangles (a T-beam, an I-shape,
+    a channel on its back): rects is a list of (b, h, y_bottom), each rectangle's width, depth and the height of its
+    bottom edge above the base. Returns a dict with A, y (centroid height above the base), I, S_top, S_bottom and the
+    overall depth (the parallel-axis theorem: I = sum of b h^3/12 + A d^2)."""
+    A = sum(b * h for b, h, y0 in rects)
+    if A <= 0:
+        raise ValueError('the rectangles have no area')
+    yc = sum(b * h * (y0 + h / 2.0) for b, h, y0 in rects) / A
+    I = sum(b * h ** 3 / 12.0 + b * h * (y0 + h / 2.0 - yc) ** 2 for b, h, y0 in rects)
+    top = max(y0 + h for b, h, y0 in rects)
+    bot = min(y0 for b, h, y0 in rects)
+    return {'A': A, 'y': yc, 'I': I, 'S_top': I / (top - yc), 'S_bottom': I / (yc - bot), 'depth': top - bot}
+
+
+class Beam:
+    """A statically determinate beam made by beam(): simply supported (with or without overhangs) or a cantilever.
+
+    Attributes: L, supports, loads, total_load and reactions (a dict: 'A' and 'B' for two supports; 'R' and 'M' for a
+    cantilever's fixed-end force and moment, the moment counterclockwise at a left fixed end or clockwise at a right
+    fixed end, the way that holds the beam up).
+    Methods: V(x) and M(x) (shear just right of x, and bending moment at x, sagging positive; pass left=True for the
+    value just left of x), max_moment(), min_moment(), max_moment_at(), max_shear(), deflection(x, E, I) and
+    max_deflection(E, I) (downward positive, in units consistent with the loads, spans, E and I)."""
+
+    def __init__(self, L, loads, supports):
+        self.L = _num(L, 'L')
+        self.loads = [tuple(l) for l in loads]
+        self.supports = supports
+        for ld in self.loads:
+            if ld[0] == 'P':
+                if len(ld) != 3 or not 0 <= ld[1] <= self.L:
+                    raise ValueError("a point load is ('P', x, P) with 0 <= x <= L")
+            elif ld[0] == 'w':
+                if len(ld) != 4 or not 0 <= ld[1] < ld[2] <= self.L:
+                    raise ValueError("a uniform load is ('w', x1, x2, w) with 0 <= x1 < x2 <= L")
+            elif ld[0] == 'M':
+                if len(ld) != 3 or not 0 <= ld[1] <= self.L:
+                    raise ValueError("a moment is ('M', x, M), clockwise positive, with 0 <= x <= L")
+            else:
+                raise ValueError("loads are ('P', x, P), ('w', x1, x2, w) or ('M', x, M)")
+        # total load and its moment about x = 0 (downward loads positive; clockwise applied moments positive)
+        F = sum(l[2] for l in self.loads if l[0] == 'P') + sum(l[3] * (l[2] - l[1]) for l in self.loads if l[0] == 'w')
+        M0 = sum(l[2] * l[1] for l in self.loads if l[0] == 'P') \
+            + sum(l[3] * (l[2] - l[1]) * (l[1] + l[2]) / 2.0 for l in self.loads if l[0] == 'w') \
+            + sum(l[2] for l in self.loads if l[0] == 'M')
+        self.total_load = F
+        self._fixed = 0.0
+        if supports == 'cantilever':                    # fixed at x = 0, free at x = L
+            self.reactions = {'R': F, 'M': M0}
+            self._pts = [(0.0, F)]
+            self._fixed = M0
+        elif supports == 'cantilever-right':            # fixed at x = L, free at x = 0
+            self.reactions = {'R': F, 'M': F * self.L - M0}
+            self._pts = [(self.L, F)]
+        else:
+            a, b = supports
+            a, b = float(a), float(b)
+            if not 0 <= a < b <= self.L:
+                raise ValueError('supports=(a, b) needs 0 <= a < b <= L')
+            RB = (M0 - F * a) / (b - a)
+            RA = F - RB
+            self.reactions = {'A': RA, 'B': RB}
+            self._pts = [(a, RA), (b, RB)]
+        self._cache = {}
+
+    def V(self, x, left=False):
+        """Shear at x (up on the part to the left positive): just right of x, or just left of x with left=True."""
+        inc = (lambda p: p < x) if left else (lambda p: p <= x)
+        v = sum(r for xr, r in self._pts if inc(xr))
+        for l in self.loads:
+            if l[0] == 'P' and inc(l[1]):
+                v -= l[2]
+            elif l[0] == 'w' and x > l[1]:
+                v -= l[3] * (min(x, l[2]) - l[1])
+        return v
+
+    def M(self, x, left=True):
+        """Bending moment at x (sagging positive) from the forces to the left of x; an applied moment exactly at x counts
+        only with left=False (the value just right of x)."""
+        m = sum(r * (x - xr) for xr, r in self._pts if xr < x)
+        for l in self.loads:
+            if l[0] == 'P' and l[1] < x:
+                m -= l[2] * (x - l[1])
+            elif l[0] == 'w' and x > l[1]:
+                e = min(x, l[2])
+                m -= l[3] * (e - l[1]) * (x - (l[1] + e) / 2.0)
+            elif l[0] == 'M' and (l[1] < x or (not left and l[1] == x)):
+                m += l[2]
+        if self.supports == 'cantilever' and (x > 0 or not left):
+            m -= self._fixed
+        return m
+
+    def _critical_x(self):
+        if 'x' in self._cache:
+            return self._cache['x']
+        xs = {0.0, self.L}
+        for l in self.loads:
+            xs.update(l[1:3] if l[0] == 'w' else (l[1],))
+        for xr, r in self._pts:
+            xs.add(xr)
+        xs = sorted(float(x) for x in xs)
+        out = set(xs)
+        for i in range(len(xs) - 1):        # zero shear inside a segment (V is linear between these points)
+            a, b = xs[i], xs[i + 1]
+            va, vb = self.V(a), self.V(b, left=True)
+            if va * vb < 0:
+                out.add(a + (b - a) * va / (va - vb))
+        self._cache['x'] = sorted(out)
+        return self._cache['x']
+
+    def max_moment(self):
+        """The largest (most positive, sagging) bending moment."""
+        return max(max(self.M(x), self.M(x, left=False)) for x in self._critical_x())
+
+    def min_moment(self):
+        """The most negative (hogging) bending moment, as over the support of an overhang or at a cantilever's root."""
+        return min(min(self.M(x), self.M(x, left=False)) for x in self._critical_x())
+
+    def max_moment_at(self):
+        """Where the bending moment is largest in absolute value."""
+        return max(self._critical_x(), key=lambda x: max(abs(self.M(x)), abs(self.M(x, left=False))))
+
+    def max_shear(self):
+        """The largest shear in absolute value."""
+        return max(max(abs(self.V(x)), abs(self.V(x, left=True))) for x in self._critical_x())
+
+    # Deflection: integrate y'' = M / EI exactly. Between critical points M is a polynomial of degree two or less, so
+    # Simpson's rule gives the slope exactly and the trapezoid rule with its end correction gives the deflection
+    # exactly; constants C1 x + C2 are then added to meet the supports.
+    def _setup(self, E, I):
+        key = (float(E), float(I))
+        if self._cache.get('EI') == key:
+            return
+        EI = key[0] * key[1]
+        xs = self._critical_x()
+        th, y = [0.0], [0.0]
+        for i in range(len(xs) - 1):
+            t1, y1 = self._step(xs[i], xs[i + 1], th[i], y[i], EI)
+            th.append(t1)
+            y.append(y1)
+        self._cache.update(EI=key, xs=xs, th=th, y=y, EIv=EI, C=(0.0, 0.0))
+        if self.supports == 'cantilever':
+            C1, C2 = 0.0, 0.0
+        elif self.supports == 'cantilever-right':
+            C1 = -th[-1]
+            C2 = -(y[-1] + C1 * self.L)
+        else:
+            a, b = self.supports
+            ya, yb = self._raw(a), self._raw(b)
+            C1 = -(yb - ya) / (b - a)
+            C2 = -ya - C1 * a
+        self._cache['C'] = (C1, C2)
+
+    def _step(self, a, b, th_a, y_a, EI):
+        h = b - a
+        if h <= 0:
+            return th_a, y_a
+        ma, mb = self.M(a, left=False), self.M(b)
+        th_b = th_a + h / 6.0 * (ma + 4.0 * self.M(a + h / 2.0) + mb) / EI
+        y_b = y_a + h / 2.0 * (th_a + th_b) + h * h / 12.0 * (ma - mb) / EI
+        return th_b, y_b
+
+    def _raw(self, x):
+        c = self._cache
+        xs = c['xs']
+        i = max(k for k in range(len(xs)) if xs[k] <= x) if x > xs[0] else 0
+        i = min(i, len(xs) - 1)
+        return self._step(xs[i], x, c['th'][i], c['y'][i], c['EIv'])[1]
+
+    def deflection(self, x, E, I):
+        """Deflection at x, downward positive, with E and I in units consistent with the loads and spans (kips and
+        inches with E in ksi and I in in^4: give spans in inches and loads in kips per inch)."""
+        self._setup(E, I)
+        C1, C2 = self._cache['C']
+        return -(self._raw(x) + C1 * x + C2)
+
+    def max_deflection(self, E, I):
+        """The largest downward deflection (consistent units, as for deflection()). For the upward deflection of an
+        overhang's tip, use deflection(x, E, I) at the tip (it is negative)."""
+        f = lambda x: self.deflection(x, E, I)
+        n = 400
+        xs = [self.L * i / n for i in range(n + 1)] + self._critical_x()
+        best = max(xs, key=f)
+        a, b = max(0.0, best - self.L / n), min(self.L, best + self.L / n)
+        g = (math.sqrt(5.0) - 1) / 2.0
+        for _ in range(80):                       # golden-section search for the peak near the best sample
+            c, d = b - g * (b - a), a + g * (b - a)
+            if f(c) > f(d):
+                b = d
+            else:
+                a = c
+        return max(f(best), f((a + b) / 2.0))
+
+
+def beam(L, loads, supports=None):
+    """A beam of span L with loads, solved by statics: returns a Beam (see help(Beam)).
+
+    loads: a list of ('P', x, P) point loads, ('w', x1, x2, w) uniform loads from x1 to x2 and ('M', x, M) applied
+    moments (clockwise positive); downward loads are positive. Use one set of units (feet and kips: w in kips/ft).
+    supports: (a, b) for a pin at a and a roller at b (default (0, L); 0 < a or b < L gives overhangs),
+    'cantilever' for a beam fixed at x = 0 and free at L, or 'cantilever-right' for fixed at L.
+
+        b = beam(24, [('w', 0, 24, 2.0)])          # 2 kip/ft on a 24 ft simple span
+        b.reactions['A'], b.max_moment()           # 24.0 kips, 144.0 kip-ft (w L^2 / 8)"""
+    return Beam(L, loads, (0, L) if supports is None else supports)
+
+
+def simple_uniform(w, L, E=None, I=None):
+    """Simple span L with uniform load w: reactions w L/2, maximum shear w L/2, maximum moment w L^2/8 at midspan and,
+    when E and I are given (consistent units), maximum deflection 5 w L^4 / (384 E I)."""
+    out = {'R': w * L / 2.0, 'Vmax': w * L / 2.0, 'Mmax': w * L ** 2 / 8.0}
+    if E is not None and I is not None:
+        out['defl'] = 5.0 * w * L ** 4 / (384.0 * E * I)
+    return out
+
+
+def simple_point(P, L, a=None, E=None, I=None):
+    """Simple span L with a point load P at a from the left support (midspan if a is None): reactions, maximum moment
+    P a b / L under the load and, with E and I, the deflection under a midspan load P L^3 / (48 E I) (or the maximum
+    deflection for an off-center load)."""
+    a = L / 2.0 if a is None else a
+    b = L - a
+    out = {'RA': P * b / L, 'RB': P * a / L, 'Vmax': P * max(a, b) / L, 'Mmax': P * a * b / L}
+    if E is not None and I is not None:
+        if abs(a - b) < 1e-12 * L:
+            out['defl'] = P * L ** 3 / (48.0 * E * I)
+        else:
+            s = min(a, b)       # maximum deflection, on the side of the longer segment
+            out['defl'] = P * s * (L ** 2 - s ** 2) ** 1.5 / (9.0 * math.sqrt(3.0) * E * I * L)
+    return out
+
+
+def cantilever_uniform(w, L, E=None, I=None):
+    """Cantilever of length L with uniform load w: support reaction w L, moment at the support w L^2/2 (hogging) and,
+    with E and I, tip deflection w L^4 / (8 E I)."""
+    out = {'R': w * L, 'Vmax': w * L, 'Mmax': w * L ** 2 / 2.0}
+    if E is not None and I is not None:
+        out['defl'] = w * L ** 4 / (8.0 * E * I)
+    return out
+
+
+def cantilever_point(P, L, E=None, I=None):
+    """Cantilever of length L with a point load P at the free end: reaction P, support moment P L and, with E and I,
+    tip deflection P L^3 / (3 E I)."""
+    out = {'R': P, 'Vmax': P, 'Mmax': P * L}
+    if E is not None and I is not None:
+        out['defl'] = P * L ** 3 / (3.0 * E * I)
+    return out
+
+
+def _solve(A, b):
+    """Solve A x = b by Gaussian elimination with partial pivoting (small dense systems)."""
     n = len(A)
     M = [list(map(float, A[i])) + [float(b[i])] for i in range(n)]
-    for col in range(n):
-        piv = max(range(col, n), key=lambda r: abs(M[r][col]))
-        if abs(M[piv][col]) < 1e-12:
-            raise ValueError('solve: the matrix is singular (or nearly so)')
-        M[col], M[piv] = M[piv], M[col]
-        for r in range(col + 1, n):
-            f = M[r][col] / M[col][col]
-            for c in range(col, n + 1):
-                M[r][c] -= f * M[col][c]
-    x = [0.0] * n
-    for r in range(n - 1, -1, -1):
-        x[r] = (M[r][n] - sum(M[r][c] * x[c] for c in range(r + 1, n))) / M[r][r]
-    return x
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c]))
+        if abs(M[p][c]) < 1e-12:
+            raise ValueError('the truss is unstable or the supports do not hold it (the equations have no single solution)')
+        M[c], M[p] = M[p], M[c]
+        for r in range(n):
+            if r != c and M[r][c] != 0:
+                f = M[r][c] / M[c][c]
+                for k in range(c, n + 1):
+                    M[r][k] -= f * M[c][k]
+    return [M[i][n] / M[i][i] for i in range(n)]
 
 
-def inv(A):
-    n = len(A)
-    cols = [solve(A, [1.0 if i == j else 0.0 for i in range(n)]) for j in range(n)]
-    return transpose(cols)
+def truss(nodes, members, supports, loads):
+    """Member forces of a statically determinate plane truss by the method of joints (all joints at once).
 
-
-def lstsq(X, y):
-    """Least-squares coefficients b minimizing |y - X b|. X is a list of rows (include a column of 1s for an intercept)."""
-    Xt = transpose(X)
-    XtX = matmul(Xt, X)
-    Xty = [sum(a * b for a, b in zip(col, y)) for col in Xt]
-    return solve(XtX, Xty)
-
-
-def eig_sym(A, tol=1e-12, max_sweeps=100):
-    """Eigenvalues and eigenvectors of a symmetric matrix (Jacobi method).
-    Returns (values, vectors): values in decreasing order, vectors[i] the unit eigenvector for values[i]."""
-    n = len(A)
-    a = [list(map(float, r)) for r in A]
-    for i in range(n):
-        for j in range(i + 1, n):
-            if abs(a[i][j] - a[j][i]) > 1e-9 * (1 + abs(a[i][j])):
-                raise ValueError('eig_sym: the matrix must be symmetric')
-    v = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
-    for _ in range(max_sweeps):
-        off = sum(a[i][j] ** 2 for i in range(n) for j in range(n) if i != j)
-        if off < tol:
-            break
-        for p in range(n):
-            for q in range(p + 1, n):
-                if abs(a[p][q]) < 1e-300:
-                    continue
-                theta = (a[q][q] - a[p][p]) / (2 * a[p][q])
-                t = (1.0 if theta >= 0 else -1.0) / (abs(theta) + math.sqrt(theta * theta + 1))
-                c = 1 / math.sqrt(t * t + 1)
-                s = t * c
-                for k in range(n):
-                    akp, akq = a[k][p], a[k][q]
-                    a[k][p] = c * akp - s * akq
-                    a[k][q] = s * akp + c * akq
-                for k in range(n):
-                    apk, aqk = a[p][k], a[q][k]
-                    a[p][k] = c * apk - s * aqk
-                    a[q][k] = s * apk + c * aqk
-                for k in range(n):
-                    vkp, vkq = v[k][p], v[k][q]
-                    v[k][p] = c * vkp - s * vkq
-                    v[k][q] = s * vkp + c * vkq
-    vals = [a[i][i] for i in range(n)]
-    order = sorted(range(n), key=lambda i: -vals[i])
-    vecs = []
-    for i in order:
-        vec = [v[k][i] for k in range(n)]
-        j = max(range(n), key=lambda k: abs(vec[k]))
-        if vec[j] < 0:
-            vec = [-x for x in vec]
-        vecs.append(vec)
-    return [vals[i] for i in order], vecs
-'''
-
-
-def _install_psystats():
-    if 'psystats' in sys.modules:
-        return
-    m = types.ModuleType('psystats')
-    m.__file__ = 'psystats.py'
-    exec(compile(PSYSTATS_SRC, 'psystats.py', 'exec'), m.__dict__)
-    sys.modules['psystats'] = m
-
-
-_install_psystats()
-
-
-# ---------- phstats: epidemiology and biostatistics helpers built on psystats (pure Python) ----------
-PHSTATS_SRC = r'''"""phstats: biostatistics and epidemiology helpers for public health in the page.
-
-Pure Python (the math module and psystats), so it runs in the browser as well as on a desktop. It contains everything
-in psystats (distributions and small linear algebra), plus:
-
-    poisson_pmf(k, mu)      poisson_cdf(k, mu)      poisson_sf(k, mu)       (cdf = P(X <= k), sf = P(X > k))
-    poisson_ci(k, conf=0.95)                 exact (Garwood) interval for the mean of a Poisson count k
-    binom_ci(x, n, conf=0.95, method='wilson')   interval for a proportion x/n: 'wilson' or 'exact' (Clopper-Pearson)
-    glm_fit(X, y, family='binomial', offset=None, n=None, max_iter=50)
-        maximum likelihood for a generalized linear model by iteratively reweighted least squares.
-        family: 'gaussian' (identity link), 'binomial' (logit link) or 'poisson' (log link). X is a list of rows
-        (include a column of 1s for an intercept); for 'binomial', y holds successes out of n trials (n defaults to 1
-        for every row); for 'poisson', offset is a list of log person-times (or None).
-        Returns a dict: coef, se, cov, deviance, loglik, fitted, iterations, converged, df_resid.
-    km(times, events)
-        Kaplan-Meier estimate: a list of (time, at_risk, events, survival, se) at each distinct event time,
-        with Greenwood's standard error; events[i] is 1 for an event and 0 for a censored time.
-    cox_fit(times, events, X, max_iter=50)
-        Cox proportional hazards model by Newton-Raphson on the partial likelihood (Breslow's method for ties).
-        X is a list of rows of covariates (no column of 1s). Returns a dict: coef, se, cov, loglik, loglik_null,
-        iterations, converged.
-    ode_rk4(deriv, y0, times, substeps=1)
-        solves dy/dt = deriv(t, y) with the classical Runge-Kutta method; y is a list of numbers and deriv returns a
-        list of the same length. Returns the list of states at each of the times (the first state is y0).
-"""
-import math
-from psystats import *
-from psystats import __all__ as _ps_all
-
-__all__ = list(_ps_all) + ['poisson_pmf', 'poisson_cdf', 'poisson_sf', 'poisson_ci', 'binom_ci', 'glm_fit', 'km',
-                           'cox_fit', 'ode_rk4']
-
-
-def poisson_pmf(k, mu):
-    """P(X = k) for a Poisson count with mean mu."""
-    if k < 0 or int(k) != k:
-        return 0.0
-    k = int(k)
-    if mu < 0:
-        raise ValueError('poisson_pmf: mu must be >= 0')
-    if mu == 0:
-        return 1.0 if k == 0 else 0.0
-    return math.exp(-mu + k * math.log(mu) - math.lgamma(k + 1))
-
-
-def poisson_cdf(k, mu):
-    """P(X <= k) for a Poisson count with mean mu."""
-    if k < 0:
-        return 0.0
-    k = int(math.floor(k))
-    if mu == 0:
-        return 1.0
-    if k <= 1000:
-        return min(1.0, math.fsum(poisson_pmf(i, mu) for i in range(k + 1)))
-    return chi2_sf(2 * mu, 2 * (k + 1))
-
-
-def poisson_sf(k, mu):
-    """P(X > k) for a Poisson count with mean mu."""
-    if k < 0:
-        return 1.0
-    k = int(math.floor(k))
-    if mu == 0:
-        return 0.0
-    if k <= 1000:
-        c = poisson_cdf(k, mu)
-        return 1.0 - c if c < 0.5 else chi2_cdf(2 * mu, 2 * (k + 1))
-    return chi2_cdf(2 * mu, 2 * (k + 1))
-
-
-def poisson_ci(k, conf=0.95):
-    """Exact (Garwood) confidence interval for the mean of a Poisson count k: (lower, upper)."""
-    if k < 0 or int(k) != k:
-        raise ValueError('poisson_ci: k must be a whole number >= 0')
-    a = 1 - conf
-    lower = 0.0 if k == 0 else chi2_ppf(a / 2, 2 * k) / 2
-    upper = chi2_ppf(1 - a / 2, 2 * k + 2) / 2
-    return (lower, upper)
-
-
-def binom_ci(x, n, conf=0.95, method='wilson'):
-    """Confidence interval for a proportion x/n: method 'wilson' (score) or 'exact' (Clopper-Pearson)."""
-    if not (0 <= x <= n) or n <= 0:
-        raise ValueError('binom_ci: need 0 <= x <= n and n > 0')
-    a = 1 - conf
-    if method == 'wilson':
-        z = norm_ppf(1 - a / 2)
-        phat = x / n
-        den = 1 + z * z / n
-        center = (phat + z * z / (2 * n)) / den
-        half = z * math.sqrt(phat * (1 - phat) / n + z * z / (4 * n * n)) / den
-        return (max(0.0, center - half), min(1.0, center + half))
-    if method == 'exact':
-        if x == 0:
-            lower = 0.0
+    nodes: {'A': (x, y), ...}; members: [('A', 'B'), ...]; supports: {'A': 'pin', 'E': 'roller'} (a roller pushes
+    vertically; 'roller-x' pushes horizontally); loads: {'C': (Fx, Fy), ...} with y up (a 10-kip gravity load is
+    (0, -10)). Returns {'forces': {'A-B': force, ...} (tension positive, compression negative), 'reactions':
+    {'A': (Rx, Ry), ...}}. Needs 2 * joints = members + reaction components."""
+    names = list(nodes)
+    idx = {n: i for i, n in enumerate(names)}
+    unknowns = [('m', k) for k in range(len(members))]
+    for n, kind in supports.items():
+        if kind == 'pin':
+            unknowns += [('rx', n), ('ry', n)]
+        elif kind in ('roller', 'roller-y'):
+            unknowns += [('ry', n)]
+        elif kind == 'roller-x':
+            unknowns += [('rx', n)]
         else:
-            f = f_ppf(1 - a / 2, 2 * (n - x + 1), 2 * x)
-            lower = x / (x + (n - x + 1) * f)
-        if x == n:
-            upper = 1.0
+            raise ValueError("supports are 'pin', 'roller' (vertical reaction) or 'roller-x' (horizontal reaction)")
+    if len(unknowns) != 2 * len(names):
+        raise ValueError('a determinate truss needs members + reactions = 2 x joints (%d + %d vs %d)'
+                         % (len(members), len(unknowns) - len(members), 2 * len(names)))
+    A = [[0.0] * len(unknowns) for _ in range(2 * len(names))]
+    b = [0.0] * (2 * len(names))
+    for j, u in enumerate(unknowns):
+        if u[0] == 'm':
+            p, q = members[u[1]]
+            (x1, y1), (x2, y2) = nodes[p], nodes[q]
+            L = math.hypot(x2 - x1, y2 - y1)
+            cx, cy = (x2 - x1) / L, (y2 - y1) / L
+            # tension pulls joint p toward q and joint q toward p
+            A[2 * idx[p]][j] += cx
+            A[2 * idx[p] + 1][j] += cy
+            A[2 * idx[q]][j] -= cx
+            A[2 * idx[q] + 1][j] -= cy
+        elif u[0] == 'rx':
+            A[2 * idx[u[1]]][j] = 1.0
         else:
-            f = f_ppf(1 - a / 2, 2 * (x + 1), 2 * (n - x))
-            upper = (x + 1) * f / (n - x + (x + 1) * f)
-        return (lower, upper)
-    raise ValueError("binom_ci: method must be 'wilson' or 'exact'")
-
-
-def _wls(X, z, w):
-    """Weighted least squares: solve (X'WX) b = X'Wz; returns (b, inverse of X'WX)."""
-    p = len(X[0])
-    XtWX = [[math.fsum(X[i][a] * w[i] * X[i][b] for i in range(len(X))) for b in range(p)] for a in range(p)]
-    XtWz = [math.fsum(X[i][a] * w[i] * z[i] for i in range(len(X))) for a in range(p)]
-    return solve(XtWX, XtWz), inv(XtWX)
-
-
-def _xlogy(x, y):
-    return 0.0 if x == 0 else x * math.log(y)
-
-
-def glm_fit(X, y, family='binomial', offset=None, n=None, max_iter=50):
-    """Fit a generalized linear model by iteratively reweighted least squares (see the module help)."""
-    N = len(X)
-    if N == 0 or len(y) != N:
-        raise ValueError('glm_fit: X and y must have the same, nonzero number of rows')
-    p = len(X[0])
-    if any(len(r) != p for r in X):
-        raise ValueError('glm_fit: every row of X must have the same length')
-    if N <= p:
-        raise ValueError('glm_fit: need more rows than columns')
-    X = [[float(v) for v in r] for r in X]
-    y = [float(v) for v in y]
-    off = [0.0] * N if offset is None else [float(v) for v in offset]
-    if family == 'gaussian':
-        b, XtXi = _wls(X, y, [1.0] * N)
-        fitted = [math.fsum(X[i][j] * b[j] for j in range(p)) for i in range(N)]
-        rss = math.fsum((y[i] - fitted[i]) ** 2 for i in range(N))
-        s2 = rss / (N - p)
-        cov = [[s2 * v for v in row] for row in XtXi]
-        ll = -N / 2 * (math.log(2 * math.pi * rss / N) + 1)
-        return {'coef': b, 'se': [math.sqrt(cov[j][j]) for j in range(p)], 'cov': cov, 'deviance': rss, 'loglik': ll,
-                'fitted': fitted, 'iterations': 1, 'converged': True, 'df_resid': N - p}
-    if family == 'binomial':
-        m = [1.0] * N if n is None else [float(v) for v in n]
-        if any(not (0 <= y[i] <= m[i]) for i in range(N)):
-            raise ValueError('glm_fit: binomial y must lie between 0 and its number of trials')
-        mu = [(y[i] + 0.5) / (m[i] + 1) * m[i] for i in range(N)]
-        eta = [math.log((mu[i] / m[i]) / (1 - mu[i] / m[i])) for i in range(N)]
-    elif family == 'poisson':
-        if any(v < 0 for v in y):
-            raise ValueError('glm_fit: poisson y must be >= 0')
-        mu = [v + 0.1 for v in y]
-        eta = [math.log(mu[i]) - off[i] for i in range(N)]
-    else:
-        raise ValueError("glm_fit: family must be 'gaussian', 'binomial' or 'poisson'")
-
-    def deviance(mu):
-        if family == 'binomial':
-            return 2 * math.fsum(_xlogy(y[i], y[i] / mu[i]) + _xlogy(m[i] - y[i], (m[i] - y[i]) / (m[i] - mu[i])) for i in range(N))
-        return 2 * math.fsum(_xlogy(y[i], y[i] / mu[i]) - (y[i] - mu[i]) for i in range(N))
-
-    dev = deviance(mu)
-    b, covu, converged, it = None, None, False, 0
-    for it in range(1, max_iter + 1):
-        if family == 'binomial':
-            pr = [mu[i] / m[i] for i in range(N)]
-            w = [m[i] * pr[i] * (1 - pr[i]) for i in range(N)]
-            z = [eta[i] + (y[i] - mu[i]) / w[i] for i in range(N)]
+            A[2 * idx[u[1]] + 1][j] = 1.0
+    for n, (fx, fy) in loads.items():
+        b[2 * idx[n]] -= fx
+        b[2 * idx[n] + 1] -= fy
+    x = _solve(A, b)
+    forces, reactions = {}, {n: [0.0, 0.0] for n in supports}
+    for j, u in enumerate(unknowns):
+        v = 0.0 if abs(x[j]) < 1e-10 else x[j]
+        if u[0] == 'm':
+            forces['%s-%s' % members[u[1]]] = v
         else:
-            w = mu[:]
-            z = [eta[i] + (y[i] - mu[i]) / mu[i] for i in range(N)]
-        b, covu = _wls(X, z, w)
-        eta = [math.fsum(X[i][j] * b[j] for j in range(p)) for i in range(N)]
-        if family == 'binomial':
-            mu = []
-            for i in range(N):
-                e = max(-30.0, min(30.0, eta[i]))
-                q = 1 / (1 + math.exp(-e))
-                q = min(max(q, 1e-12), 1 - 1e-12)
-                mu.append(m[i] * q)
-        else:
-            mu = [math.exp(min(eta[i] + off[i], 700.0)) for i in range(N)]
-        new = deviance(mu)
-        if abs(new - dev) / (abs(new) + 0.1) < 1e-10:
-            dev = new
-            converged = True
-            break
-        dev = new
-    if family == 'binomial':
-        ll = math.fsum(math.lgamma(m[i] + 1) - math.lgamma(y[i] + 1) - math.lgamma(m[i] - y[i] + 1)
-                       + _xlogy(y[i], mu[i] / m[i]) + _xlogy(m[i] - y[i], 1 - mu[i] / m[i]) for i in range(N))
-        w = [mu[i] * (1 - mu[i] / m[i]) for i in range(N)]
-    else:
-        ll = math.fsum(_xlogy(y[i], mu[i]) - mu[i] - math.lgamma(y[i] + 1) for i in range(N))
-        w = mu[:]
-    XtWX = [[math.fsum(X[i][a] * w[i] * X[i][c] for i in range(N)) for c in range(p)] for a in range(p)]
-    cov = inv(XtWX)
-    return {'coef': b, 'se': [math.sqrt(cov[j][j]) for j in range(p)], 'cov': cov, 'deviance': dev, 'loglik': ll,
-            'fitted': mu, 'iterations': it, 'converged': converged, 'df_resid': N - p}
+            reactions[u[1]][0 if u[0] == 'rx' else 1] = v
+    return {'forces': forces, 'reactions': {n: tuple(v) for n, v in reactions.items()}}
 
 
-def km(times, events):
-    """Kaplan-Meier estimate: list of (time, at_risk, events, survival, se) at each distinct event time."""
-    if len(times) != len(events):
-        raise ValueError('km: times and events must have the same length')
-    data = sorted(zip(times, events))
+def bending_stress(M, S):
+    """Extreme-fiber bending stress f = M / S (for example kip-in and in³ give ksi; convert kip-ft by * 12)."""
+    return M / S
+
+
+def shear_stress_rect(V, b, h):
+    """Maximum shear stress in a rectangular section: 1.5 V / (b h)."""
+    return 1.5 * V / (b * h)
+
+
+def axial_stress(P, A):
+    """Axial stress P / A."""
+    return P / A
+
+
+def euler_load(E, I, L, K=1.0):
+    """Euler's critical buckling load of a column: pi^2 E I / (K L)^2 (consistent units; K the effective length
+    factor: 1.0 pinned-pinned, 0.5 fixed-fixed, 0.7 fixed-pinned, 2.0 fixed-free in theory)."""
+    return math.pi ** 2 * E * I / (K * L) ** 2
+
+
+def slenderness(L, r, K=1.0):
+    """Slenderness ratio K L / r (L and r in the same units)."""
+    return K * L / r
+
+
+def required_section_modulus(M, Fb):
+    """Section modulus needed to keep bending stress at or below the allowable Fb: S = M / Fb."""
+    return M / Fb
+
+
+def required_inertia(w, L, E, limit=360.0):
+    """Moment of inertia a simple span with uniform load w needs so that its deflection is at most L/limit:
+    I = 5 w L^4 / (384 E (L / limit)) (consistent units)."""
+    return 5.0 * w * L ** 4 / (384.0 * E * (L / limit))
+
+
+def lrfd_combos(D=0.0, L=0.0, Lr=0.0, S=0.0, R=0.0, W=0.0, E=0.0):
+    """The basic strength-design (LRFD) load combinations of ASCE 7-16 (2.3.1 and the seismic ones of 2.3.6 with the
+    vertical seismic effect taken as zero), for load effects of one sign (wind and earthquake as given, not reversed).
+    Returns a dict from the combination's name to its value; max(...values()) is the governing one. Check the
+    edition your jurisdiction adopts; a problem's own combinations take precedence."""
+    roof = max(Lr, S, R)
+    return {
+        '1.4D': 1.4 * D,
+        '1.2D + 1.6L + 0.5(Lr or S or R)': 1.2 * D + 1.6 * L + 0.5 * roof,
+        '1.2D + 1.6(Lr or S or R) + (L or 0.5W)': 1.2 * D + 1.6 * roof + max(L, 0.5 * W),
+        '1.2D + 1.0W + L + 0.5(Lr or S or R)': 1.2 * D + 1.0 * W + L + 0.5 * roof,
+        '0.9D + 1.0W': 0.9 * D + 1.0 * W,
+        '1.2D + 1.0E + L + 0.2S': 1.2 * D + 1.0 * E + L + 0.2 * S,
+        '0.9D + 1.0E': 0.9 * D + 1.0 * E,
+    }
+
+
+def live_load_reduction(L0, KLL, AT, floors=1):
+    """Reduced live load L = L0 (0.25 + 15 / sqrt(KLL AT)) (ASCE 7 4.7.2, U.S. units: psf and ft²), applied only when
+    KLL AT >= 400 ft², and not below 0.50 L0 for members supporting one floor or 0.40 L0 for two or more. Code limits
+    on which loads may be reduced (assembly, heavy live loads, garages) are not checked."""
+    if KLL * AT < 400:
+        return float(L0)
+    L = L0 * (0.25 + 15.0 / math.sqrt(KLL * AT))
+    return max(L, (0.5 if floors <= 1 else 0.4) * L0)
+
+
+def concrete_mn(b, d, As, fc, fy):
+    """Nominal moment strength of a singly reinforced rectangular concrete beam with the steel yielding (Whitney
+    stress block): a = As fy / (0.85 fc b), Mn = As fy (d - a/2). Inputs in inches and ksi give kip-in; returns
+    (Mn, a). Multiply by phi = 0.90 for a tension-controlled section."""
+    a = As * fy / (0.85 * fc * b)
+    return As * fy * (d - a / 2.0), a
+
+
+def plastic_moment(Fy, Z):
+    """Plastic moment of a steel section Mp = Fy Z (ksi and in³ give kip-in; divide by 12 for kip-ft)."""
+    return Fy * Z
+
+
+def tributary_load(pressure, area):
+    """Load on a member from a pressure (psf) over its tributary area (ft²): pressure * area, in pounds."""
+    return pressure * area
+
+
+# =====================================================================================================================
+# heat and moisture
+# =====================================================================================================================
+def _rvals(layers):
     out = []
-    s, gw = 1.0, 0.0
-    ts = sorted(set(t for t, e in data if e))
-    for t in ts:
-        n = sum(1 for u, _ in data if u >= t)
-        d = sum(1 for u, e in data if u == t and e)
-        s *= 1 - d / n
-        if n > d:
-            gw += d / (n * (n - d))
-            se = s * math.sqrt(gw)
+    for l in layers:
+        if isinstance(l, (int, float)):
+            out.append(float(l))
+        elif isinstance(l, (tuple, list)) and len(l) >= 2:
+            out.append(float(l[1]))
         else:
-            se = 0.0
-        out.append((t, n, d, s, se))
+            raise ValueError("layers are R-values, or (name, R) or (name, R, perm) tuples")
     return out
 
 
-def cox_fit(times, events, X, max_iter=50):
-    """Cox proportional hazards model (Breslow ties), fitted by Newton-Raphson (see the module help)."""
-    N = len(times)
-    if N == 0 or len(events) != N or len(X) != N:
-        raise ValueError('cox_fit: times, events and X must have the same, nonzero length')
-    p = len(X[0])
-    X = [[float(v) for v in r] for r in X]
-    ets = sorted(set(times[i] for i in range(N) if events[i]))
-
-    def parts(b):
-        xb = [math.fsum(X[i][j] * b[j] for j in range(p)) for i in range(N)]
-        ll = 0.0
-        g = [0.0] * p
-        H = [[0.0] * p for _ in range(p)]
-        for t in ets:
-            R = [i for i in range(N) if times[i] >= t]
-            D = [i for i in range(N) if times[i] == t and events[i]]
-            d = len(D)
-            mx = max(xb[i] for i in R)
-            r = [math.exp(xb[i] - mx) for i in R]
-            s0 = math.fsum(r)
-            s1 = [math.fsum(r[k] * X[i][j] for k, i in enumerate(R)) / s0 for j in range(p)]
-            s2 = [[math.fsum(r[k] * X[i][a] * X[i][c] for k, i in enumerate(R)) / s0 for c in range(p)] for a in range(p)]
-            ll += math.fsum(xb[i] for i in D) - d * (mx + math.log(s0))
-            for j in range(p):
-                g[j] += math.fsum(X[i][j] for i in D) - d * s1[j]
-            for a in range(p):
-                for c in range(p):
-                    H[a][c] -= d * (s2[a][c] - s1[a] * s1[c])
-        return ll, g, H
-
-    b = [0.0] * p
-    ll, g, H = parts(b)
-    ll0 = ll
-    converged, it = False, 0
-    for it in range(1, max_iter + 1):
-        step = solve([[-v for v in row] for row in H], g)
-        lam = 1.0
-        while True:
-            nb = [b[j] + lam * step[j] for j in range(p)]
-            nll, ng, nH = parts(nb)
-            if nll >= ll - 1e-12 or lam < 1e-6:
-                break
-            lam /= 2
-        done = abs(nll - ll) < 1e-10 * (abs(nll) + 1)
-        b, ll, g, H = nb, nll, ng, nH
-        if done:
-            converged = True
-            break
-    cov = inv([[-v for v in row] for row in H])
-    return {'coef': b, 'se': [math.sqrt(cov[j][j]) for j in range(p)], 'cov': cov, 'loglik': ll, 'loglik_null': ll0,
-            'iterations': it, 'converged': converged}
-
-
-def ode_rk4(deriv, y0, times, substeps=1):
-    """Solve dy/dt = deriv(t, y) with the classical fourth-order Runge-Kutta method; returns the states at times."""
-    y = [float(v) for v in y0]
-    out = [y[:]]
-    for k in range(len(times) - 1):
-        t = float(times[k])
-        h = (float(times[k + 1]) - t) / substeps
-        for _ in range(substeps):
-            k1 = deriv(t, y)
-            k2 = deriv(t + h / 2, [y[i] + h / 2 * k1[i] for i in range(len(y))])
-            k3 = deriv(t + h / 2, [y[i] + h / 2 * k2[i] for i in range(len(y))])
-            k4 = deriv(t + h, [y[i] + h * k3[i] for i in range(len(y))])
-            y = [y[i] + h / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]) for i in range(len(y))]
-            t += h
-        out.append(y[:])
-    return out
-'''
-
-
-def _install_phstats():
-    if 'phstats' in sys.modules:
-        return
-    m = types.ModuleType('phstats')
-    m.__file__ = 'phstats.py'
-    exec(compile(PHSTATS_SRC, 'phstats.py', 'exec'), m.__dict__)
-    sys.modules['phstats'] = m
-
-
-_install_phstats()
-
-
-# ---------- actuarial: interest, life contingencies, loss models, credibility, reserving, options, learning ----------
-ACTUARIAL_SRC = r'''"""actuarial: interest theory, life contingencies, loss models, credibility, reserving, option pricing and
-statistical learning helpers for actuarial science in the page.
-
-Pure Python (the math module, psystats and phstats), so it runs in the browser as well as on a desktop. It contains
-everything in psystats and phstats (distributions, small linear algebra, glm_fit), plus the functions below.
-Interest rates are effective per period unless a name says otherwise, and times are in periods.
-
-Interest
-    v(i)  d_from_i(i)  i_from_d(d)  delta_from_i(i)  i_from_delta(delta)
-    nominal_i(i, m)  nominal_d(i, m)       i^(m) and d^(m) equivalent to the effective rate i
-    i_from_nominal(im, m)  i_from_nominal_d(dm, m)
-    annuity_immediate(n, i)  annuity_due(n, i)  accum_immediate(n, i)  accum_due(n, i)
-    perpetuity_immediate(i)  perpetuity_due(i)  annuity_continuous(n, i)
-    increasing_annuity_immediate(n, i)  decreasing_annuity_immediate(n, i)
-    geometric_annuity_immediate(n, i, g)   first payment 1 at time 1, each later one (1 + g) times the one before
-    annuity_mthly_immediate(n, i, m)  annuity_mthly_due(n, i, m)   1/m paid m times a year for n years
-    pv(cashflows, i, times=None)  fv(cashflows, i, times=None, at=None)   times default to 0, 1, 2, ...
-    irr(cashflows, times=None)            the yield rate (a root of the present value), by bisection
-    loan_payment(principal, n, i, due=False)  loan_balance(principal, n, i, k)
-    amortization_schedule(principal, n, i, payment=None)
-        -> list of (k, payment, interest, principal_repaid, balance)
-    bond_price(face, coupon_rate, n, j, redemption=None)      coupon_rate and j per coupon period
-    bond_schedule(face, coupon_rate, n, j, redemption=None)
-        -> list of (k, coupon, interest, amortization, book_value)
-    macaulay_duration(cashflows, times, i)  modified_duration(cashflows, times, i)
-    convexity(cashflows, times, i)  macaulay_convexity(cashflows, times, i)
-    forward_rates(spots)  spot_rates(forwards)  pv_spot(cashflows, spots)   cash flows at times 1, 2, ..., n
-
-Life contingencies (insurance pays at the end of the year of death; annuities are annual unless m is given)
-    LifeTable(x0, lx, fractional='udd')   lx[k] is l at age x0 + k; 'udd' or 'cf' (constant force) between ages
-        .l(x)  .p(x, t=1)  .q(x, t=1, u=0)  .d(x)  .e(x, n=None)  .e_complete(x, n=None)
-        .A(x, i, n=None)          whole life (n=None) or n-year term insurance
-        .E(x, n, i)               pure endowment
-        .A_endow(x, n, i)         endowment insurance
-        .a_due(x, i, n=None)  .a_imm(x, i, n=None)
-        .A_deferred(x, u, i, n=None)  .a_due_deferred(x, u, i, n=None)
-        .a_due_m(x, m, i, n=None, method='udd')   method 'udd', 'woolhouse2' or 'woolhouse3'
-        .A_m(x, m, i, n=None, endowment=False)  .A_bar(x, i, n=None, endowment=False)   under UDD
-        .IA(x, i, n=None)          increasing whole life or term insurance (benefit k+1 in year k+1)
-    MakehamLaw(A, B, c)  GompertzLaw(B, c)
-        .mu(x)  .p(x, t)  .e_complete(x)  .table(x0=20, omega=130, l0=100000.0)
-    sult()                     the Standard Ultimate Life Table: Makeham A = 0.00022, B = 0.0000027, c = 1.124, l20 = 100,000
-    select_p(law, x, s, t)     t p_[x]+s for the two-year select model mu_[x]+s = 0.9^(2-s) mu_(x+s)
-    joint_a_due(tx, ty, x, y, i, n=None)  joint_A(tx, ty, x, y, i, n=None)       independent lives, first death
-    last_a_due(tx, ty, x, y, i, n=None)   last_A(tx, ty, x, y, i, n=None)        last survivor
-
-Loss models (parameters as in Loss Models)
-    Exponential(theta)  Gamma(alpha, theta)  Pareto(alpha, theta)  Lognormal(mu, sigma)  Weibull(tau, theta)
-    Uniform(a, b)
-        .pdf(x) .cdf(x) .sf(x) .mean() .moment(k) .variance() .quantile(p) .VaR(p) .TVaR(p)
-        .lev(d, k=1)  E[(X ^ d)^k]     .mean_excess(d)
-    Poisson(lam)  Binomial(m, q)  NegBinomial(r, beta)  Geometric(beta)  ZeroModified(base, p0)
-        .pmf(k) .cdf(k) .mean() .variance() .ab() -> (a, b) .pgf(z)
-    expected_payment(sev, deductible=0, max_covered=None, coinsurance=1.0, inflation=0.0, per='loss',
-                     franchise=False)
-    loss_elimination_ratio(sev, d)
-    aggregate_moments(freq, sev)  -> (mean, variance)
-    discretize(sev, h, n)         rounding method: probabilities on 0, h, ..., (n-1)h
-    panjer(freq, f, kmax)         compound probabilities g[0..kmax] for severity probabilities f on 0, 1, 2, ...
-    stop_loss(g, d, h=1.0)        E[(S - d)+] for a discrete distribution g on 0, h, 2h, ...
-
-Credibility and reserving
-    lf_full_standard(p=0.90, k=0.05, cv=0.0)   expected claims for full credibility, (y_p / k)^2 (1 + cv^2)
-    lf_z(n, n_full)                             partial credibility min(1, sqrt(n / n_full))
-    buhlmann_z(n, epv, vhm)                     n / (n + epv / vhm)
-    buhlmann_straub(X, m, mu='exposure')        empirical Bayes: dict with mu, v, a, k, z, means, estimates
-    chain_ladder(tri, tail=1.0)                 tri: cumulative rows, oldest first, each shorter by one
-        -> dict with factors, cdf, latest, ultimate, reserve, total_reserve
-    bornhuetter_ferguson(tri, premiums, elr, tail=1.0)   same keys, with BF ultimates and reserves
-
-Options
-    black_scholes(S, K, T, r, sigma, q=0.0, kind='call')   black_scholes_delta(...)
-    binomial_price(S, K, T, r, u, d, n, kind='call', american=False, q=0.0)
-
-Statistical learning
-    ols(X, y)          X with a column of 1s; dict with coef, se, t, p, rss, sigma2, r2, adj_r2, df_resid,
-                       fitted, resid, loglik, aic, bic (aic = -2 loglik + 2(p + 1), bic likewise with ln n)
-    islr_criteria(rss, n, d, sigma2)   ISLR's Cp (= AIC for least squares) and BIC: dict with cp, aic, bic
-    ridge(X, y, lam)  lasso(X, y, lam)  minimize RSS + lam * sum(b^2) or lam * sum(|b|); X without the 1s
-                       column; the intercept is not penalized. Return (intercept, coefficients).
-    knn_predict(X_train, y_train, X_new, k, kind='regression')     kind 'regression' or 'classification'
-    pca(X, scale=True) dict with variances, pve, loadings (one list per component), scores
-    kmeans(X, k, seed=0, n_init=5, max_iter=100)   dict with labels, centers, within_ss
-    acf(x, lag)        sample autocorrelation r_lag
-    ar1_fit(x)         AR(1) y_t = b0 + b1 y_(t-1) + e_t with b1 = r1 and b0 = mean (1 - b1); dict with b0, b1, s2
-    gini(counts)  entropy(counts)  classification_error(counts)
-"""
-import math
-import random as _random
-import psystats as _ps
-from phstats import *
-from phstats import __all__ as _ph_all
-
-_INF = float('inf')
-
-
-def _check_rate(i):
-    if i <= -1:
-        raise ValueError('an interest rate must be greater than -1')
-
-
-# ======================================================== interest ========================================================
-def v(i):
-    _check_rate(i)
-    return 1.0 / (1.0 + i)
-
-
-def d_from_i(i):
-    _check_rate(i)
-    return i / (1.0 + i)
-
-
-def i_from_d(d):
-    if d >= 1:
-        raise ValueError('a discount rate must be less than 1')
-    return d / (1.0 - d)
-
-
-def delta_from_i(i):
-    _check_rate(i)
-    return math.log1p(i)
+def r_total(layers):
+    """Total R-value of layers in series (R-values, or (name, R) tuples; include the air films)."""
+    return sum(_rvals(layers))
 
 
-def i_from_delta(delta):
-    return math.expm1(delta)
-
-
-def nominal_i(i, m):
-    _check_rate(i)
-    return m * ((1.0 + i) ** (1.0 / m) - 1.0)
+def u_factor(layers):
+    """U-factor of layers in series: 1 / (sum of R), in Btu/(h·ft²·°F) for R in h·ft²·°F/Btu."""
+    return 1.0 / r_total(layers)
 
-
-def nominal_d(i, m):
-    _check_rate(i)
-    return m * (1.0 - (1.0 + i) ** (-1.0 / m))
-
 
-def i_from_nominal(im, m):
-    return (1.0 + im / m) ** m - 1.0
+def parallel_path_u(paths):
+    """U-factor of an assembly with parallel heat-flow paths (framing and cavity): paths is a list of
+    (area_fraction, layers), the fractions summing to 1; U = sum of fraction / R_path."""
+    tot = sum(f for f, l in paths)
+    if abs(tot - 1.0) > 1e-6:
+        raise ValueError('the area fractions add to %g, not 1' % tot)
+    return sum(f / r_total(l) for f, l in paths)
 
 
-def i_from_nominal_d(dm, m):
-    return (1.0 - dm / m) ** (-m) - 1.0
+def heat_flow(U, area, dT):
+    """Conductive heat flow Q = U A dT (Btu/h for U in Btu/(h·ft²·°F), A in ft², dT in °F)."""
+    return U * area * dT
 
 
-def annuity_immediate(n, i):
-    _check_rate(i)
-    if i == 0:
-        return float(n)
-    return (1.0 - (1.0 + i) ** (-n)) / i
+def ua_total(assemblies):
+    """Total UA of a building's envelope: assemblies is a list of (U, area); returns sum of U * A (Btu/(h·°F))."""
+    return sum(u * a for u, a in assemblies)
 
 
-def annuity_due(n, i):
-    return annuity_immediate(n, i) * (1.0 + i)
+def infiltration_cfm(ach, volume):
+    """Air leakage in cubic feet per minute from air changes per hour: ach * volume / 60."""
+    return ach * volume / 60.0
 
-
-def accum_immediate(n, i):
-    _check_rate(i)
-    if i == 0:
-        return float(n)
-    return ((1.0 + i) ** n - 1.0) / i
-
-
-def accum_due(n, i):
-    return accum_immediate(n, i) * (1.0 + i)
-
-
-def perpetuity_immediate(i):
-    if i <= 0:
-        raise ValueError('a perpetuity needs a positive interest rate')
-    return 1.0 / i
-
-
-def perpetuity_due(i):
-    return perpetuity_immediate(i) * (1.0 + i)
-
-
-def annuity_continuous(n, i):
-    _check_rate(i)
-    if i == 0:
-        return float(n)
-    return (1.0 - (1.0 + i) ** (-n)) / math.log1p(i)
-
-
-def increasing_annuity_immediate(n, i):
-    """(Ia) for n periods: payments 1, 2, ..., n at times 1, 2, ..., n."""
-    _check_rate(i)
-    if i == 0:
-        return n * (n + 1) / 2.0
-    return (annuity_due(n, i) - n * (1.0 + i) ** (-n)) / i
-
-
-def decreasing_annuity_immediate(n, i):
-    """(Da) for n periods: payments n, n - 1, ..., 1 at times 1, 2, ..., n."""
-    _check_rate(i)
-    if i == 0:
-        return n * (n + 1) / 2.0
-    return (n - annuity_immediate(n, i)) / i
-
-
-def geometric_annuity_immediate(n, i, g):
-    """Payments 1, (1+g), (1+g)^2, ... at times 1, 2, ..., n."""
-    _check_rate(i)
-    if abs(i - g) < 1e-15:
-        return n / (1.0 + i)
-    return (1.0 - ((1.0 + g) / (1.0 + i)) ** n) / (i - g)
-
-
-def annuity_mthly_immediate(n, i, m):
-    """1/m paid at the end of every 1/m of a period for n periods."""
-    if i == 0:
-        return float(n)
-    return (1.0 - (1.0 + i) ** (-n)) / nominal_i(i, m)
-
-
-def annuity_mthly_due(n, i, m):
-    if i == 0:
-        return float(n)
-    return (1.0 - (1.0 + i) ** (-n)) / nominal_d(i, m)
-
-
-def _times(cashflows, times):
-    if times is None:
-        return list(range(len(cashflows)))
-    if len(times) != len(cashflows):
-        raise ValueError('cashflows and times must have the same length')
-    return list(times)
-
-
-def pv(cashflows, i, times=None):
-    """Present value at time 0 of cash flows at the given times (default 0, 1, 2, ...)."""
-    _check_rate(i)
-    t = _times(cashflows, times)
-    return math.fsum(c * (1.0 + i) ** (-s) for c, s in zip(cashflows, t))
-
-
-npv = pv
-
-
-def fv(cashflows, i, times=None, at=None):
-    """Accumulated value at time `at` (default: the last time)."""
-    t = _times(cashflows, times)
-    if at is None:
-        at = max(t)
-    return pv(cashflows, i, t) * (1.0 + i) ** at
-
-
-def irr(cashflows, times=None, lo=-0.99, hi=1.0):
-    """A yield rate: the i in (lo, hi], widened up to 1000%, where the present value changes sign."""
-    t = _times(cashflows, times)
-    f = lambda r: pv(cashflows, r, t)
-    a, b = lo, hi
-    fa, fb = f(a), f(b)
-    while fa * fb > 0 and b < 10:
-        b = b * 2 + 0.5
-        fb = f(b)
-    if fa * fb > 0:
-        raise ValueError('irr: the present value does not change sign; no yield rate found')
-    for _ in range(200):
-        c = (a + b) / 2
-        fc = f(c)
-        if fa * fc <= 0:
-            b, fb = c, fc
-        else:
-            a, fa = c, fc
-        if b - a < 1e-14:
-            break
-    return (a + b) / 2
-
-
-def loan_payment(principal, n, i, due=False):
-    return principal / (annuity_due(n, i) if due else annuity_immediate(n, i))
-
-
-def loan_balance(principal, n, i, k):
-    """Outstanding balance just after the k-th level payment of an n-payment loan (payments in arrears)."""
-    return loan_payment(principal, n, i) * annuity_immediate(n - k, i)
-
-
-def amortization_schedule(principal, n, i, payment=None):
-    """Rows (k, payment, interest, principal_repaid, balance) for k = 1..n; level payments unless one is given."""
-    pmt = loan_payment(principal, n, i) if payment is None else float(payment)
-    rows, bal = [], float(principal)
-    for k in range(1, n + 1):
-        interest = bal * i
-        repaid = pmt - interest
-        bal = bal - repaid
-        rows.append((k, pmt, interest, repaid, bal))
-    return rows
-
-
-def bond_price(face, coupon_rate, n, j, redemption=None):
-    """Price at a yield of j per period of a bond paying face * coupon_rate at the end of each of n periods."""
-    c = face if redemption is None else redemption
-    return face * coupon_rate * annuity_immediate(n, j) + c * (1.0 + j) ** (-n)
-
-
-def bond_schedule(face, coupon_rate, n, j, redemption=None):
-    """Rows (k, coupon, interest, amortization, book_value); amortization is negative for a discount bond."""
-    bv = bond_price(face, coupon_rate, n, j, redemption)
-    coupon = face * coupon_rate
-    rows = []
-    for k in range(1, n + 1):
-        interest = bv * j
-        amort = coupon - interest
-        bv = bv - amort
-        rows.append((k, coupon, interest, amort, bv))
-    return rows
-
-
-def _price_parts(cashflows, times, i):
-    _check_rate(i)
-    if len(times) != len(cashflows):
-        raise ValueError('cashflows and times must have the same length')
-    p = math.fsum(c * (1.0 + i) ** (-t) for c, t in zip(cashflows, times))
-    if p == 0:
-        raise ValueError('the present value is zero')
-    return p
-
-
-def macaulay_duration(cashflows, times, i):
-    p = _price_parts(cashflows, times, i)
-    return math.fsum(t * c * (1.0 + i) ** (-t) for c, t in zip(cashflows, times)) / p
-
-
-def modified_duration(cashflows, times, i):
-    return macaulay_duration(cashflows, times, i) / (1.0 + i)
-
-
-def convexity(cashflows, times, i):
-    """(1/P) d^2P/di^2 = sum t(t+1) c v^(t+2) / P."""
-    p = _price_parts(cashflows, times, i)
-    return math.fsum(t * (t + 1) * c * (1.0 + i) ** (-t - 2) for c, t in zip(cashflows, times)) / p
-
-
-def macaulay_convexity(cashflows, times, i):
-    """(1/P) d^2P/d(delta)^2 = sum t^2 c v^t / P."""
-    p = _price_parts(cashflows, times, i)
-    return math.fsum(t * t * c * (1.0 + i) ** (-t) for c, t in zip(cashflows, times)) / p
-
-
-def forward_rates(spots):
-    """One-period forward rates f_1..f_n from annual effective spot rates s_1..s_n."""
-    out, prev = [], 1.0
-    for t, s in enumerate(spots, 1):
-        acc = (1.0 + s) ** t
-        out.append(acc / prev - 1.0)
-        prev = acc
+
+def sensible_air(cfm, dT):
+    """Sensible heat carried by air (standard air): 1.08 * cfm * dT, in Btu/h."""
+    return 1.08 * cfm * dT
+
+
+def latent_air(cfm, d_grains):
+    """Latent heat carried by air: 0.68 * cfm * (difference in humidity ratio, grains of water per pound of dry air),
+    in Btu/h."""
+    return 0.68 * cfm * d_grains
+
+
+def total_air(cfm, d_enthalpy):
+    """Total heat carried by air: 4.5 * cfm * (difference in enthalpy, Btu per pound of dry air), in Btu/h."""
+    return 4.5 * cfm * d_enthalpy
+
+
+def annual_heating_btu(UA, hdd, efficiency=1.0):
+    """Annual heating energy by the degree-day method: UA (Btu/(h·°F)) * 24 h * heating degree days / efficiency,
+    in Btu (divide by 1e6 for MMBtu)."""
+    return UA * 24.0 * hdd / efficiency
+
+
+def sat_pressure(T, unit='F'):
+    """Saturation vapor pressure of water over a flat surface at temperature T (°F, or °C with unit='C'), in
+    pascals, by the Magnus formula (Alduchov and Eskridge coefficients; within about 0.4% from -40 °C to 50 °C)."""
+    c = f_to_c(T) if unit.upper() == 'F' else float(T)
+    return 610.94 * math.exp(17.625 * c / (c + 243.04))
+
+
+def dew_point(T, rh, unit='F'):
+    """Dew point of air at temperature T (°F, or °C with unit='C') and relative humidity rh (percent, 0-100), in the
+    same unit, by the Magnus formula."""
+    c = f_to_c(T) if unit.upper() == 'F' else float(T)
+    if not 0 < rh <= 100:
+        raise ValueError('rh is a percent between 0 and 100')
+    g = math.log(rh / 100.0) + 17.625 * c / (243.04 + c)
+    td = 243.04 * g / (17.625 - g)
+    return c_to_f(td) if unit.upper() == 'F' else td
+
+
+def relative_humidity(T, td, unit='F'):
+    """Relative humidity in percent of air at temperature T with dew point td (same unit)."""
+    return 100.0 * sat_pressure(td, unit) / sat_pressure(T, unit)
+
+
+def temperature_profile(layers, t_in, t_out):
+    """Temperatures at the faces of layers in series, from the inside air to the outside air: layers are R-values or
+    (name, R) tuples listed from inside to outside (include the inside and outside air films first and last).
+    Returns a list of len(layers) + 1 temperatures; the temperature drop across each layer is in proportion to its R."""
+    rs = _rvals(layers)
+    tot = sum(rs)
+    out, t = [float(t_in)], float(t_in)
+    for r in rs:
+        t -= (t_in - t_out) * r / tot
+        out.append(t)
     return out
 
 
-def spot_rates(forwards):
-    out, acc = [], 1.0
-    for t, f in enumerate(forwards, 1):
-        acc *= 1.0 + f
-        out.append(acc ** (1.0 / t) - 1.0)
+def glaser(layers, t_in, rh_in, t_out, rh_out, unit='F'):
+    """A Glaser (dew-point) check of a wall or roof for condensation by vapor diffusion in steady winter conditions.
+
+    layers: (name, R, perm) from inside to outside, where perm is the layer's vapor permeance in U.S. perms (an air film
+    or an air space has a very large permeance: use 1e6). Temperatures follow the R-values; the vapor pressure falls in
+    a straight line through the vapor resistances (1 / perm). Returns a list, one entry per interface from inside to
+    outside: {'after': name of the layer to its inside, 'T': temperature, 'p_sat': saturation pressure (Pa),
+    'p': vapor pressure (Pa), 'condensing': p > p_sat}. A first check only: once condensation starts, the real
+    vapor profile differs."""
+    for l in layers:
+        if not (isinstance(l, (tuple, list)) and len(l) == 3):
+            raise ValueError('glaser layers are (name, R, perm) tuples')
+    temps = temperature_profile([(n, r) for n, r, p in layers], t_in, t_out)
+    p_in = rh_in / 100.0 * sat_pressure(t_in, unit)
+    p_out = rh_out / 100.0 * sat_pressure(t_out, unit)
+    res = [1.0 / p for n, r, p in layers]
+    tot = sum(res)
+    out, acc = [], 0.0
+    names = ['inside air'] + [n for n, r, p in layers]
+    for i, T in enumerate(temps):
+        if i > 0:
+            acc += res[i - 1]
+        pv = p_in - (p_in - p_out) * acc / tot
+        ps = sat_pressure(T, unit)
+        out.append({'after': names[i], 'T': T, 'p_sat': ps, 'p': pv, 'condensing': pv > ps + 1e-9})
     return out
 
 
-def pv_spot(cashflows, spots):
-    """Present value of cash flows at times 1..n discounted with spot rates s_1..s_n."""
-    if len(cashflows) > len(spots):
-        raise ValueError('need a spot rate for every cash flow')
-    return math.fsum(c * (1.0 + s) ** (-t) for t, (c, s) in enumerate(zip(cashflows, spots), 1))
+# =====================================================================================================================
+# sun, daylight and lighting
+# =====================================================================================================================
+_MONTH_DAYS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 
 
-# =================================================== life contingencies ===================================================
-class LifeTable:
-    """A life table: lx[k] is l at age x0 + k (integer ages); l is 0 beyond the last age."""
+def day_of_year(month, day):
+    """The day number (1-365) of a date in a year that is not a leap year: day_of_year(6, 21) is 172."""
+    if not 1 <= month <= 12 or not 1 <= day <= _MONTH_DAYS[month - 1]:
+        raise ValueError('not a date: month %r, day %r' % (month, day))
+    return sum(_MONTH_DAYS[:month - 1]) + day
 
-    def __init__(self, x0, lx, fractional='udd'):
-        if fractional not in ('udd', 'cf'):
-            raise ValueError("fractional must be 'udd' or 'cf'")
-        self.x0 = int(x0)
-        self.lx = [float(v) for v in lx]
-        if any(b > a for a, b in zip(self.lx, self.lx[1:])):
-            raise ValueError('lx must not increase with age')
-        self.fractional = fractional
-        self.omega = self.x0 + len(self.lx)
 
-    def __repr__(self):
-        return 'LifeTable(ages %d to %d)' % (self.x0, self.omega - 1)
+def declination(day):
+    """Solar declination in degrees on day number day (1-365), by Cooper's formula
+    23.45 sin(360 (284 + n) / 365): about +23.45 at the June solstice and -23.45 at the December solstice."""
+    return 23.45 * math.sin(math.radians(360.0 * (284 + day) / 365.0))
 
-    def _li(self, k):
-        k = int(k)
-        if k < self.x0:
-            raise ValueError('age %s is below the table' % k)
-        return self.lx[k - self.x0] if k < self.omega else 0.0
 
-    def l(self, x):
-        k = math.floor(x)
-        s = x - k
-        if s == 0:
-            return self._li(k)
-        a, b = self._li(k), self._li(k + 1)
-        if self.fractional == 'udd' or b == 0:
-            return a - s * (a - b)
-        return a * (b / a) ** s
+def hour_angle(solar_hour):
+    """The hour angle in degrees at a solar time (hours, 12 = solar noon): 15 * (hour - 12), negative in the morning."""
+    return 15.0 * (solar_hour - 12.0)
 
-    def p(self, x, t=1):
-        lx = self.l(x)
-        if lx == 0:
-            raise ValueError('nobody is alive at age %s in this table' % x)
-        return self.l(x + t) / lx
 
-    def q(self, x, t=1, u=0):
-        """u|t q_x: the probability of dying between ages x + u and x + u + t."""
-        lx = self.l(x)
-        return (self.l(x + u) - self.l(x + u + t)) / lx
+def solar_altitude(lat, decl, solar_hour):
+    """The sun's altitude above the horizon in degrees at latitude lat (north positive), declination decl and solar
+    time solar_hour: sin(alt) = sin(lat) sin(decl) + cos(lat) cos(decl) cos(hour angle). Negative: below the horizon."""
+    f, d, h = math.radians(lat), math.radians(decl), math.radians(hour_angle(solar_hour))
+    s = math.sin(f) * math.sin(d) + math.cos(f) * math.cos(d) * math.cos(h)
+    return math.degrees(math.asin(max(-1.0, min(1.0, s))))
 
-    def d(self, x):
-        return self._li(x) - self._li(x + 1)
 
-    def _n(self, x, n):
-        top = self.omega - int(x)
-        return top if n is None else min(int(n), top)
+def solar_azimuth(lat, decl, solar_hour):
+    """The sun's azimuth as a compass bearing in degrees, clockwise from true north (90 east, 180 south, 270 west)."""
+    f, d, h = math.radians(lat), math.radians(decl), math.radians(hour_angle(solar_hour))
+    # east, north and up components of the direction to the sun
+    e = -math.cos(d) * math.sin(h)
+    n = math.cos(f) * math.sin(d) - math.sin(f) * math.cos(d) * math.cos(h)
+    return math.degrees(math.atan2(e, n)) % 360.0
 
-    def e(self, x, n=None):
-        """Curtate expectation of life (temporary when n is given)."""
-        n = self._n(x, n)
-        return math.fsum(self.p(x, k) for k in range(1, n + 1))
 
-    def e_complete(self, x, n=None):
-        """Complete expectation of life, assuming UDD within each year."""
-        nn = self._n(x, n)
-        return self.e(x, nn) + (1.0 - self.p(x, nn)) / 2.0
+def sun_position(lat, day, solar_hour):
+    """(altitude, azimuth) of the sun in degrees at latitude lat on day number day at solar time solar_hour; the
+    azimuth is a compass bearing (180 = due south)."""
+    d = declination(day)
+    return solar_altitude(lat, d, solar_hour), solar_azimuth(lat, d, solar_hour)
 
-    def E(self, x, n, i):
-        return self.p(x, n) * (1.0 + i) ** (-n)
 
-    def A(self, x, i, n=None):
-        nn = self._n(x, n)
-        vv = 1.0 / (1.0 + i)
-        lx = self.l(x)
-        return math.fsum(vv ** (k + 1) * (self.l(x + k) - self.l(x + k + 1)) / lx for k in range(nn))
+def noon_altitude(lat, decl):
+    """The sun's altitude at solar noon: 90 - |latitude - declination| degrees."""
+    return 90.0 - abs(lat - decl)
 
-    def A_endow(self, x, n, i):
-        return self.A(x, i, n) + self.E(x, n, i)
 
-    def a_due(self, x, i, n=None):
-        nn = self._n(x, n)
-        vv = 1.0 / (1.0 + i)
-        lx = self.l(x)
-        return math.fsum(vv ** k * self.l(x + k) / lx for k in range(nn))
-
-    def a_imm(self, x, i, n=None):
-        nn = self._n(x, n)
-        vv = 1.0 / (1.0 + i)
-        lx = self.l(x)
-        return math.fsum(vv ** k * self.l(x + k) / lx for k in range(1, nn + 1))
-
-    def A_deferred(self, x, u, i, n=None):
-        return self.E(x, u, i) * self.A(x + u, i, n)
-
-    def a_due_deferred(self, x, u, i, n=None):
-        return self.E(x, u, i) * self.a_due(x + u, i, n)
-
-    def IA(self, x, i, n=None):
-        """Increasing insurance: benefit k + 1 if death occurs in year k + 1."""
-        nn = self._n(x, n)
-        vv = 1.0 / (1.0 + i)
-        lx = self.l(x)
-        return math.fsum((k + 1) * vv ** (k + 1) * (self.l(x + k) - self.l(x + k + 1)) / lx for k in range(nn))
-
-    def a_due_m(self, x, m, i, n=None, method='udd'):
-        """Annuity-due of 1 a year paid in m installments: UDD, or Woolhouse with 2 or 3 terms."""
-        whole = n is None
-        a = self.a_due(x, i, n)
-        tail = 0.0 if whole else self.E(x, n, i)
-        if method == 'udd':
-            im, dm, d = nominal_i(i, m), nominal_d(i, m), d_from_i(i)
-            alpha = i * d / (im * dm)
-            beta = (i - im) / (im * dm)
-            return alpha * a - beta * (1.0 - tail)
-        if method in ('woolhouse2', 'woolhouse3'):
-            out = a - (m - 1) / (2.0 * m) * (1.0 - tail)
-            if method == 'woolhouse3':
-                dl = math.log1p(i)
-                mu_x = self._mu(x)
-                corr = dl + mu_x
-                if not whole:
-                    corr -= self.E(x, n, i) * (dl + self._mu(x + n))
-                out -= (m * m - 1) / (12.0 * m * m) * corr
-            return out
-        raise ValueError("method must be 'udd', 'woolhouse2' or 'woolhouse3'")
-
-    def _mu(self, x):
-        """Force of mortality approximated by -(ln p_(x-1) + ln p_x) / 2 (or -ln p_x at the first age)."""
-        if x - 1 >= self.x0:
-            return -(math.log(self.p(x - 1)) + math.log(self.p(x))) / 2.0
-        return -math.log(self.p(x))
-
-    def A_m(self, x, m, i, n=None, endowment=False):
-        """Insurance paid at the end of the 1/m-year of death, under UDD."""
-        out = i / nominal_i(i, m) * self.A(x, i, n)
-        if endowment:
-            out += self.E(x, n, i)
-        return out
-
-    def A_bar(self, x, i, n=None, endowment=False):
-        """Insurance paid at the moment of death, under UDD."""
-        out = i / math.log1p(i) * self.A(x, i, n)
-        if endowment:
-            out += self.E(x, n, i)
-        return out
-
-
-class MakehamLaw:
-    """Makeham's law: mu(x) = A + B c^x."""
-
-    def __init__(self, A, B, c):
-        if B <= 0 or c <= 1 or A < 0:
-            raise ValueError('need A >= 0, B > 0 and c > 1')
-        self.A_, self.B, self.c = float(A), float(B), float(c)
-
-    def mu(self, x):
-        return self.A_ + self.B * self.c ** x
-
-    def p(self, x, t):
-        lc = math.log(self.c)
-        return math.exp(-self.A_ * t - self.B * self.c ** x * (self.c ** t - 1.0) / lc)
-
-    def e_complete(self, x, upper=150.0, steps=3000):
-        h = (upper - x) / steps
-        s = self.p(x, 0) + self.p(x, upper - x)
-        for k in range(1, steps):
-            s += (4 if k % 2 else 2) * self.p(x, k * h)
-        return s * h / 3.0
-
-    def table(self, x0=20, omega=130, l0=100000.0, fractional='udd'):
-        return LifeTable(x0, [l0 * self.p(x0, k) for k in range(omega - x0 + 1)], fractional)
-
-
-class GompertzLaw(MakehamLaw):
-    """Gompertz's law: mu(x) = B c^x."""
-
-    def __init__(self, B, c):
-        MakehamLaw.__init__(self, 0.0, B, c)
-
-
-SULT_LAW = MakehamLaw(0.00022, 2.7e-6, 1.124)
-
-
-def sult():
-    """The Standard Ultimate Life Table (Makeham A = 0.00022, B = 0.0000027, c = 1.124; l20 = 100,000)."""
-    return SULT_LAW.table(20, 130, 100000.0)
-
-
-def select_p(law, x, s, t):
-    """t p_[x]+s under the two-year select model mu_[x]+r = 0.9^(2-r) mu(x+r) for r < 2 (ultimate after)."""
-    if s < 0 or t < 0:
-        raise ValueError('s and t must be nonnegative')
-
-    def integral(r0, r1):
-        # integral of mu_[x]+r dr from r0 to r1, splitting at the end of the select period
-        total = 0.0
-        a, b = r0, min(r1, 2.0)
-        if b > a:
-            lc, l9 = math.log(law.c), math.log(0.9)
-            k = 0.9 ** 2
-            # 0.81 * 0.9^-r * (A + B c^(x+r))
-            total += k * law.A_ * (0.9 ** (-b) - 0.9 ** (-a)) / (-l9)
-            g = lc - l9
-            total += k * law.B * law.c ** x * (math.exp(g * b) - math.exp(g * a)) / g
-        a2 = max(r0, 2.0)
-        if r1 > a2:
-            total += -math.log(law.p(x + a2, r1 - a2))
-        return total
-
-    return math.exp(-integral(s, s + t))
-
-
-def _pair(tx, ty, x, y, t):
-    return tx.p(x, t) * ty.p(y, t)
-
-
-def joint_a_due(tx, ty, x, y, i, n=None):
-    nn = min(tx._n(x, n), ty._n(y, n))
-    return math.fsum((1.0 + i) ** (-k) * _pair(tx, ty, x, y, k) for k in range(nn))
-
-
-def joint_A(tx, ty, x, y, i, n=None):
-    """Insurance on the first death of two independent lives (term if n is given)."""
-    nn = min(tx._n(x, n), ty._n(y, n))
-    return math.fsum((1.0 + i) ** (-k - 1) * (_pair(tx, ty, x, y, k) - _pair(tx, ty, x, y, k + 1)) for k in range(nn))
-
-
-def last_a_due(tx, ty, x, y, i, n=None):
-    return tx.a_due(x, i, n) + ty.a_due(y, i, n) - joint_a_due(tx, ty, x, y, i, n)
-
-
-def last_A(tx, ty, x, y, i, n=None):
-    return tx.A(x, i, n) + ty.A(y, i, n) - joint_A(tx, ty, x, y, i, n)
-
-
-# ====================================================== loss models ======================================================
-def _gamma_p(a, x):
-    return 0.0 if x <= 0 else _ps._gammainc_lower(a, x)
-
-
-class _Severity:
-    def sf(self, x):
-        return 1.0 - self.cdf(x)
-
-    def variance(self):
-        return self.moment(2) - self.mean() ** 2
-
-    def lev(self, d, k=1):
-        """E[(X ^ d)^k] by Simpson's rule on k x^(k-1) S(x) (subclasses give exact first moments)."""
-        if d == _INF:
-            return self.moment(k)
-        if d <= 0:
-            return 0.0
-        steps = 2000
-        h = d / steps
-        f = lambda x: k * x ** (k - 1) * self.sf(x)
-        s = f(0.0) + f(d)
-        for j in range(1, steps):
-            s += (4 if j % 2 else 2) * f(j * h)
-        return s * h / 3.0
-
-    def VaR(self, p):
-        return self.quantile(p)
-
-    def TVaR(self, p):
-        q = self.quantile(p)
-        return q + (self.mean() - self.lev(q)) / (1.0 - p)
-
-    def mean_excess(self, d):
-        return (self.mean() - self.lev(d)) / self.sf(d)
-
-    def _bisect_q(self, p, hi):
-        if not 0 < p < 1:
-            raise ValueError('p must be between 0 and 1')
-        lo = 0.0
-        while self.cdf(hi) < p:
-            hi *= 2
-        for _ in range(200):
-            mid = (lo + hi) / 2
-            if self.cdf(mid) < p:
-                lo = mid
-            else:
-                hi = mid
-        return (lo + hi) / 2
-
-
-class Exponential(_Severity):
-    def __init__(self, theta):
-        if theta <= 0:
-            raise ValueError('theta must be positive')
-        self.theta = float(theta)
-
-    def pdf(self, x):
-        return 0.0 if x < 0 else math.exp(-x / self.theta) / self.theta
-
-    def cdf(self, x):
-        return 0.0 if x <= 0 else -math.expm1(-x / self.theta)
-
-    def mean(self):
-        return self.theta
-
-    def moment(self, k):
-        return self.theta ** k * math.gamma(k + 1)
-
-    def lev(self, d, k=1):
-        if k == 1:
-            return self.theta if d == _INF else self.theta * (-math.expm1(-d / self.theta))
-        return _Severity.lev(self, d, k)
-
-    def quantile(self, p):
-        return -self.theta * math.log1p(-p)
-
-
-class Gamma(_Severity):
-    def __init__(self, alpha, theta):
-        if alpha <= 0 or theta <= 0:
-            raise ValueError('alpha and theta must be positive')
-        self.alpha, self.theta = float(alpha), float(theta)
-
-    def pdf(self, x):
-        if x <= 0:
-            return 0.0
-        a, t = self.alpha, self.theta
-        return math.exp((a - 1) * math.log(x) - x / t - math.lgamma(a) - a * math.log(t))
-
-    def cdf(self, x):
-        return _gamma_p(self.alpha, x / self.theta)
-
-    def mean(self):
-        return self.alpha * self.theta
-
-    def moment(self, k):
-        return self.theta ** k * math.exp(math.lgamma(self.alpha + k) - math.lgamma(self.alpha))
-
-    def lev(self, d, k=1):
-        if d == _INF:
-            return self.moment(k)
-        if d <= 0:
-            return 0.0
-        a, t = self.alpha, self.theta
-        return self.moment(k) * _gamma_p(a + k, d / t) + d ** k * (1.0 - _gamma_p(a, d / t))
-
-    def quantile(self, p):
-        if not 0 < p < 1:
-            raise ValueError('p must be between 0 and 1')
-        return self.theta / 2.0 * chi2_ppf(p, 2 * self.alpha)
-
-
-class Pareto(_Severity):
-    """The two-parameter Pareto of Loss Models: F(x) = 1 - (theta / (x + theta))^alpha."""
-
-    def __init__(self, alpha, theta):
-        if alpha <= 0 or theta <= 0:
-            raise ValueError('alpha and theta must be positive')
-        self.alpha, self.theta = float(alpha), float(theta)
-
-    def pdf(self, x):
-        return 0.0 if x < 0 else self.alpha * self.theta ** self.alpha / (x + self.theta) ** (self.alpha + 1)
-
-    def cdf(self, x):
-        return 0.0 if x <= 0 else 1.0 - (self.theta / (x + self.theta)) ** self.alpha
-
-    def mean(self):
-        if self.alpha <= 1:
-            return _INF
-        return self.theta / (self.alpha - 1)
-
-    def moment(self, k):
-        if k >= self.alpha:
-            return _INF
-        out = self.theta ** k * math.gamma(k + 1)
-        for j in range(1, int(k) + 1):
-            out /= (self.alpha - j)
-        return out
-
-    def lev(self, d, k=1):
-        if k == 1:
-            if d == _INF:
-                return self.mean()
-            if d <= 0:
-                return 0.0
-            a, t = self.alpha, self.theta
-            if abs(a - 1) < 1e-12:
-                return -t * math.log(t / (d + t))
-            return t / (a - 1) * (1.0 - (t / (d + t)) ** (a - 1))
-        return _Severity.lev(self, d, k)
-
-    def quantile(self, p):
-        if not 0 < p < 1:
-            raise ValueError('p must be between 0 and 1')
-        return self.theta * ((1.0 - p) ** (-1.0 / self.alpha) - 1.0)
-
-
-class Lognormal(_Severity):
-    def __init__(self, mu, sigma):
-        if sigma <= 0:
-            raise ValueError('sigma must be positive')
-        self.mu, self.sigma = float(mu), float(sigma)
-
-    def pdf(self, x):
-        if x <= 0:
-            return 0.0
-        z = (math.log(x) - self.mu) / self.sigma
-        return math.exp(-z * z / 2) / (x * self.sigma * math.sqrt(2 * math.pi))
-
-    def cdf(self, x):
-        return 0.0 if x <= 0 else norm_cdf((math.log(x) - self.mu) / self.sigma)
-
-    def mean(self):
-        return math.exp(self.mu + self.sigma ** 2 / 2)
-
-    def moment(self, k):
-        return math.exp(k * self.mu + k * k * self.sigma ** 2 / 2)
-
-    def lev(self, d, k=1):
-        if d == _INF:
-            return self.moment(k)
-        if d <= 0:
-            return 0.0
-        m, s = self.mu, self.sigma
-        z = (math.log(d) - m) / s
-        return self.moment(k) * norm_cdf(z - k * s) + d ** k * (1.0 - norm_cdf(z))
-
-    def quantile(self, p):
-        return math.exp(self.mu + self.sigma * norm_ppf(p))
-
-
-class Weibull(_Severity):
-    def __init__(self, tau, theta):
-        if tau <= 0 or theta <= 0:
-            raise ValueError('tau and theta must be positive')
-        self.tau, self.theta = float(tau), float(theta)
-
-    def pdf(self, x):
-        if x <= 0:
-            return 0.0
-        z = (x / self.theta) ** self.tau
-        return self.tau * z * math.exp(-z) / x
-
-    def cdf(self, x):
-        return 0.0 if x <= 0 else -math.expm1(-(x / self.theta) ** self.tau)
-
-    def mean(self):
-        return self.theta * math.gamma(1 + 1 / self.tau)
-
-    def moment(self, k):
-        return self.theta ** k * math.gamma(1 + k / self.tau)
-
-    def lev(self, d, k=1):
-        if d == _INF:
-            return self.moment(k)
-        if d <= 0:
-            return 0.0
-        z = (d / self.theta) ** self.tau
-        return self.moment(k) * _gamma_p(1 + k / self.tau, z) + d ** k * math.exp(-z)
-
-    def quantile(self, p):
-        return self.theta * (-math.log1p(-p)) ** (1 / self.tau)
-
-
-class Uniform(_Severity):
-    def __init__(self, a, b):
-        if not b > a:
-            raise ValueError('need a < b')
-        self.a, self.b = float(a), float(b)
-
-    def pdf(self, x):
-        return 1.0 / (self.b - self.a) if self.a <= x <= self.b else 0.0
-
-    def cdf(self, x):
-        if x <= self.a:
-            return 0.0
-        if x >= self.b:
-            return 1.0
-        return (x - self.a) / (self.b - self.a)
-
-    def mean(self):
-        return (self.a + self.b) / 2
-
-    def moment(self, k):
-        return (self.b ** (k + 1) - self.a ** (k + 1)) / ((k + 1) * (self.b - self.a))
-
-    def lev(self, d, k=1):
-        if k == 1 and self.a >= 0:
-            if d == _INF or d >= self.b:
-                return self.mean()
-            if d <= 0:
-                return 0.0
-            if d <= self.a:
-                return float(d)
-            w = self.b - self.a
-            return d - (d - self.a) ** 2 / (2 * w)
-        return _Severity.lev(self, d, k)
-
-    def quantile(self, p):
-        return self.a + p * (self.b - self.a)
-
-
-class _Frequency:
-    def cdf(self, k):
-        return math.fsum(self.pmf(j) for j in range(int(k) + 1))
-
-
-class Poisson(_Frequency):
-    def __init__(self, lam):
-        if lam < 0:
-            raise ValueError('lam must be nonnegative')
-        self.lam = float(lam)
-
-    def pmf(self, k):
-        return poisson_pmf(k, self.lam)
-
-    def mean(self):
-        return self.lam
-
-    def variance(self):
-        return self.lam
-
-    def ab(self):
-        return 0.0, self.lam
-
-    def pgf(self, z):
-        return math.exp(self.lam * (z - 1))
-
-
-class Binomial(_Frequency):
-    def __init__(self, m, q):
-        if not 0 <= q < 1:
-            raise ValueError('q must be in [0, 1)')
-        self.m, self.q = int(m), float(q)
-
-    def pmf(self, k):
-        return binom_pmf(k, self.m, self.q) if 0 <= k <= self.m else 0.0
-
-    def mean(self):
-        return self.m * self.q
-
-    def variance(self):
-        return self.m * self.q * (1 - self.q)
-
-    def ab(self):
-        return -self.q / (1 - self.q), (self.m + 1) * self.q / (1 - self.q)
-
-    def pgf(self, z):
-        return (1 + self.q * (z - 1)) ** self.m
-
-
-class NegBinomial(_Frequency):
-    def __init__(self, r, beta):
-        if r <= 0 or beta <= 0:
-            raise ValueError('r and beta must be positive')
-        self.r, self.beta = float(r), float(beta)
-
-    def pmf(self, k):
-        if k < 0:
-            return 0.0
-        r, b = self.r, self.beta
-        return math.exp(math.lgamma(r + k) - math.lgamma(r) - math.lgamma(k + 1) + k * math.log(b / (1 + b)) - r * math.log1p(b))
-
-    def mean(self):
-        return self.r * self.beta
-
-    def variance(self):
-        return self.r * self.beta * (1 + self.beta)
-
-    def ab(self):
-        b = self.beta
-        return b / (1 + b), (self.r - 1) * b / (1 + b)
-
-    def pgf(self, z):
-        return (1 - self.beta * (z - 1)) ** (-self.r)
-
-
-class Geometric(NegBinomial):
-    def __init__(self, beta):
-        NegBinomial.__init__(self, 1.0, beta)
-
-
-class ZeroModified(_Frequency):
-    """A zero-modified (a, b, 1) distribution from an (a, b, 0) base with probability p0 at zero (p0 = 0: truncated)."""
-
-    def __init__(self, base, p0):
-        if not 0 <= p0 < 1:
-            raise ValueError('p0 must be in [0, 1)')
-        self.base, self.p0M = base, float(p0)
-        self._scale = (1 - self.p0M) / (1 - base.pmf(0))
-
-    def pmf(self, k):
-        if k < 0:
-            return 0.0
-        return self.p0M if k == 0 else self._scale * self.base.pmf(k)
-
-    def mean(self):
-        return self._scale * self.base.mean()
-
-    def variance(self):
-        m2 = self._scale * (self.base.variance() + self.base.mean() ** 2)
-        return m2 - self.mean() ** 2
-
-    def ab(self):
-        return self.base.ab()
-
-    def pgf(self, z):
-        b0 = self.base.pmf(0)
-        return self.p0M + (1 - self.p0M) * (self.base.pgf(z) - b0) / (1 - b0)
-
-
-def expected_payment(sev, deductible=0.0, max_covered=None, coinsurance=1.0, inflation=0.0, per='loss', franchise=False):
-    """Expected insurer payment per loss (per='loss') or per payment (per='payment'): ordinary deductible d,
-    maximum covered loss u (the policy limit is coinsurance * (u - d)), coinsurance and uniform inflation."""
-    r = 1.0 + inflation
-    d = deductible / r
-    u = _INF if max_covered is None else max_covered / r
-    if u < d:
-        raise ValueError('max_covered must be at least the deductible')
-    out = coinsurance * r * (sev.lev(u) - sev.lev(d))
-    if franchise:
-        out += coinsurance * r * d * sev.sf(d)
-    if per == 'payment':
-        return out / sev.sf(d)
-    if per != 'loss':
-        raise ValueError("per must be 'loss' or 'payment'")
-    return out
-
-
-def loss_elimination_ratio(sev, d):
-    return sev.lev(d) / sev.mean()
-
-
-def aggregate_moments(freq, sev):
-    """Mean and variance of S = X_1 + ... + X_N (compound model)."""
-    en, vn = freq.mean(), freq.variance()
-    ex, vx = sev.mean(), sev.variance()
-    return en * ex, en * vx + vn * ex * ex
-
-
-def discretize(sev, h, n):
-    """Severity probabilities on 0, h, ..., (n-1)h by the rounding method; the last carries the rest of the tail."""
-    f = [sev.cdf(h / 2.0)]
-    for j in range(1, n - 1):
-        f.append(sev.cdf(j * h + h / 2.0) - sev.cdf(j * h - h / 2.0))
-    f.append(1.0 - sev.cdf((n - 1) * h - h / 2.0))
-    return f
-
-
-def panjer(freq, f, kmax):
-    """Probabilities g[0..kmax] of the compound distribution (severity probabilities f on 0, 1, 2, ...)."""
-    a, b = freq.ab()
-    f0 = f[0] if f else 0.0
-    g = [freq.pgf(f0)]
-    if isinstance(freq, ZeroModified):
-        p0, p1 = freq.pmf(0), freq.pmf(1)
-        extra = p1 - (a + b) * p0
-    else:
-        extra = 0.0
-    den = 1.0 - a * f0
-    for k in range(1, kmax + 1):
-        s = math.fsum((a + b * j / k) * f[j] * g[k - j] for j in range(1, min(k, len(f) - 1) + 1))
-        fk = f[k] if k < len(f) else 0.0
-        g.append((s + extra * fk) / den)
-    return g
-
-
-def stop_loss(g, d, h=1.0):
-    """E[(S - d)+] for S with probabilities g on 0, h, 2h, ... (the listed values must carry all the probability)."""
-    es = math.fsum(k * h * p for k, p in enumerate(g))
-    lim = math.fsum(min(k * h, d) * p for k, p in enumerate(g))
-    return es - lim
-
-
-# =================================================== credibility, reserving ===================================================
-def lf_full_standard(p=0.90, k=0.05, cv=0.0):
-    y = norm_ppf((1 + p) / 2)
-    return (y / k) ** 2 * (1 + cv * cv)
-
-
-def lf_z(n, n_full):
-    return min(1.0, math.sqrt(n / n_full))
-
-
-def buhlmann_z(n, epv, vhm):
-    if vhm <= 0:
+def sunrise_hour(lat, decl):
+    """Solar time of sunrise in hours (geometric, sun's center on a flat horizon): 12 - arccos(-tan lat tan decl)/15.
+    Returns 0.0 if the sun does not set and 12.0 if it does not rise."""
+    c = -math.tan(math.radians(lat)) * math.tan(math.radians(decl))
+    if c <= -1:
         return 0.0
-    return n / (n + epv / vhm)
+    if c >= 1:
+        return 12.0
+    return 12.0 - math.degrees(math.acos(c)) / 15.0
 
 
-def buhlmann_straub(X, m, mu='exposure'):
-    """Nonparametric empirical Bayes (Buhlmann-Straub) from observations X[i][j] with exposures m[i][j]."""
-    r = len(X)
-    if r < 2 or len(m) != r:
-        raise ValueError('need observations for at least two groups')
-    mi = [math.fsum(row) for row in m]
-    mtot = math.fsum(mi)
-    xbar_i = [math.fsum(mm * xx for mm, xx in zip(m[i], X[i])) / mi[i] for i in range(r)]
-    xbar = math.fsum(mi[i] * xbar_i[i] for i in range(r)) / mtot
-    num = math.fsum(m[i][j] * (X[i][j] - xbar_i[i]) ** 2 for i in range(r) for j in range(len(X[i])))
-    den = sum(len(X[i]) - 1 for i in range(r))
-    vhat = num / den
-    ahat = (math.fsum(mi[i] * (xbar_i[i] - xbar) ** 2 for i in range(r)) - vhat * (r - 1)) / (mtot - math.fsum(x * x for x in mi) / mtot)
-    if ahat <= 0:
-        z = [0.0] * r
-        k = _INF
-    else:
-        k = vhat / ahat
-        z = [mi[i] / (mi[i] + k) for i in range(r)]
-    if mu == 'exposure':
-        muhat = xbar
-    elif mu == 'credibility':
-        muhat = math.fsum(z[i] * xbar_i[i] for i in range(r)) / math.fsum(z) if sum(z) > 0 else xbar
-    else:
-        raise ValueError("mu must be 'exposure' or 'credibility'")
-    est = [z[i] * xbar_i[i] + (1 - z[i]) * muhat for i in range(r)]
-    return {'mu': muhat, 'v': vhat, 'a': ahat, 'k': k, 'z': z, 'means': xbar_i, 'estimates': est}
+def day_length(lat, decl):
+    """Hours from sunrise to sunset (geometric)."""
+    return 2.0 * (12.0 - sunrise_hour(lat, decl))
 
 
-def _check_triangle(tri):
-    n = len(tri)
-    for i, row in enumerate(tri):
-        if len(row) != n - i:
-            raise ValueError('row %d of the triangle must have %d values (oldest year first)' % (i, n - i))
+def profile_angle(altitude, sun_azimuth, wall_azimuth):
+    """The profile (shadow) angle in degrees of the sun on a wall facing the compass bearing wall_azimuth (180 for a
+    south wall): tan(profile) = tan(altitude) / cos(sun azimuth - wall azimuth). Returns None if the sun is behind the
+    wall."""
+    g = math.radians(sun_azimuth - wall_azimuth)
+    if math.cos(g) <= 1e-12:
+        return None
+    return math.degrees(math.atan(math.tan(math.radians(altitude)) / math.cos(g)))
 
 
-def chain_ladder(tri, tail=1.0):
-    """Volume-weighted chain-ladder on a cumulative triangle (oldest accident year first)."""
-    _check_triangle(tri)
-    n = len(tri)
-    factors = []
-    for j in range(n - 1):
-        num = math.fsum(tri[i][j + 1] for i in range(n - j - 1))
-        den = math.fsum(tri[i][j] for i in range(n - j - 1))
-        factors.append(num / den)
-    cdf = [1.0] * n
-    cdf[n - 1] = tail
-    for j in range(n - 2, -1, -1):
-        cdf[j] = cdf[j + 1] * factors[j]
-    latest = [row[-1] for row in tri]
-    ult = [latest[i] * cdf[n - 1 - i] for i in range(n)]
-    res = [ult[i] - latest[i] for i in range(n)]
-    return {'factors': factors, 'cdf': cdf, 'latest': latest, 'ultimate': ult, 'reserve': res,
-            'total_reserve': math.fsum(res)}
+def overhang_depth(height, profile_deg):
+    """Projection of a horizontal overhang that fully shades a window whose sill is height below the overhang at a
+    profile angle: height / tan(profile)."""
+    return height / math.tan(math.radians(profile_deg))
 
 
-def bornhuetter_ferguson(tri, premiums, elr, tail=1.0):
-    cl = chain_ladder(tri, tail)
-    n = len(tri)
-    res = [premiums[i] * elr * (1.0 - 1.0 / cl['cdf'][n - 1 - i]) for i in range(n)]
-    ult = [cl['latest'][i] + res[i] for i in range(n)]
-    return {'factors': cl['factors'], 'cdf': cl['cdf'], 'latest': cl['latest'], 'ultimate': ult, 'reserve': res,
-            'total_reserve': math.fsum(res)}
+def shadow_depth(projection, profile_deg):
+    """How far down a wall the shadow of a horizontal overhang of a given projection reaches: projection * tan(profile)."""
+    return projection * math.tan(math.radians(profile_deg))
 
 
-# ======================================================== options ========================================================
-def _bs_d(S, K, T, r, sigma, q):
-    if S <= 0 or K <= 0 or T <= 0 or sigma <= 0:
-        raise ValueError('S, K, T and sigma must be positive')
-    d1 = (math.log(S / K) + (r - q + sigma * sigma / 2) * T) / (sigma * math.sqrt(T))
-    return d1, d1 - sigma * math.sqrt(T)
+def daylight_factor(inside, outside):
+    """Daylight factor in percent: 100 * indoor illuminance / simultaneous outdoor illuminance under an overcast sky."""
+    return 100.0 * inside / outside
 
 
-def black_scholes(S, K, T, r, sigma, q=0.0, kind='call'):
-    """Black-Scholes price of a European option; r and q are continuously compounded."""
-    d1, d2 = _bs_d(S, K, T, r, sigma, q)
-    if kind == 'call':
-        return S * math.exp(-q * T) * norm_cdf(d1) - K * math.exp(-r * T) * norm_cdf(d2)
-    if kind == 'put':
-        return K * math.exp(-r * T) * norm_cdf(-d2) - S * math.exp(-q * T) * norm_cdf(-d1)
-    raise ValueError("kind must be 'call' or 'put'")
+def average_daylight_factor(glass_area, surface_area, transmittance, sky_angle, reflectance, maintenance=1.0):
+    """Average daylight factor in percent (BRE/Littlefair): DF = T W theta M / (A (1 - R^2)), with W the glass area,
+    A the total area of the room's surfaces (floor, ceiling, walls and windows), T the glass transmittance, theta the
+    angle of visible sky in degrees from the middle of the window, R the area-weighted mean reflectance and M a
+    maintenance factor."""
+    return transmittance * glass_area * sky_angle * maintenance / (surface_area * (1.0 - reflectance ** 2))
 
 
-def black_scholes_delta(S, K, T, r, sigma, q=0.0, kind='call'):
-    d1, _ = _bs_d(S, K, T, r, sigma, q)
-    if kind == 'call':
-        return math.exp(-q * T) * norm_cdf(d1)
-    if kind == 'put':
-        return -math.exp(-q * T) * norm_cdf(-d1)
-    raise ValueError("kind must be 'call' or 'put'")
+def room_cavity_ratio(length, width, cavity_height):
+    """Room cavity ratio for the lumen method: 5 h (L + W) / (L W), with h the height from the work plane to the
+    luminaires."""
+    return 5.0 * cavity_height * (length + width) / (length * width)
 
 
-def binomial_price(S, K, T, r, u, d, n, kind='call', american=False, q=0.0):
-    """Price on an n-step binomial tree with up and down factors u and d; r and q continuously compounded."""
-    h = T / n
-    p = (math.exp((r - q) * h) - d) / (u - d)
-    if not 0 < p < 1:
-        raise ValueError('the tree allows arbitrage: need d < exp((r - q) h) < u')
-    disc = math.exp(-r * h)
-    pay = (lambda s: max(s - K, 0.0)) if kind == 'call' else (lambda s: max(K - s, 0.0))
-    if kind not in ('call', 'put'):
-        raise ValueError("kind must be 'call' or 'put'")
-    vals = [pay(S * u ** j * d ** (n - j)) for j in range(n + 1)]
-    for step in range(n - 1, -1, -1):
-        vals = [disc * (p * vals[j + 1] + (1 - p) * vals[j]) for j in range(step + 1)]
-        if american:
-            vals = [max(vals[j], pay(S * u ** j * d ** (step - j))) for j in range(step + 1)]
-    return vals[0]
+def lumen_fixtures(illuminance, area, lumens_per_fixture, cu, llf):
+    """Number of luminaires for an average illuminance by the lumen method: E A / (lumens * CU * LLF) (footcandles
+    and ft², or lux and m²). Round up to a whole number and a workable layout."""
+    return illuminance * area / (lumens_per_fixture * cu * llf)
 
 
-# =================================================== statistical learning ===================================================
-def ols(X, y):
-    """Least squares with inference (X includes a column of 1s for an intercept)."""
-    n, p = len(X), len(X[0])
-    if n <= p:
-        raise ValueError('ols: need more rows than columns')
-    Xt = transpose(X)
-    XtX = matmul(Xt, X)
-    XtXi = inv(XtX)
-    b = solve(XtX, [math.fsum(Xt[a][i] * y[i] for i in range(n)) for a in range(p)])
-    fitted = [math.fsum(X[i][j] * b[j] for j in range(p)) for i in range(n)]
-    resid = [y[i] - fitted[i] for i in range(n)]
-    rss = math.fsum(e * e for e in resid)
-    ybar = math.fsum(y) / n
-    tss = math.fsum((v - ybar) ** 2 for v in y)
-    dfr = n - p
-    s2 = rss / dfr
-    se = [math.sqrt(s2 * XtXi[j][j]) for j in range(p)]
-    t = [b[j] / se[j] if se[j] > 0 else _INF for j in range(p)]
-    pv_ = [2 * t_sf(abs(tt), dfr) for tt in t]
-    r2 = 1 - rss / tss if tss > 0 else 1.0
-    adj = 1 - (1 - r2) * (n - 1) / dfr
-    ll = -n / 2 * (math.log(2 * math.pi * rss / n) + 1)
-    return {'coef': b, 'se': se, 't': t, 'p': pv_, 'rss': rss, 'tss': tss, 'sigma2': s2, 'r2': r2, 'adj_r2': adj,
-            'df_resid': dfr, 'fitted': fitted, 'resid': resid, 'loglik': ll, 'aic': -2 * ll + 2 * (p + 1),
-            'bic': -2 * ll + math.log(n) * (p + 1)}
+def lumen_illuminance(n_fixtures, lumens_per_fixture, cu, llf, area):
+    """Average maintained illuminance by the lumen method: N * lumens * CU * LLF / A."""
+    return n_fixtures * lumens_per_fixture * cu * llf / area
 
 
-def islr_criteria(rss, n, d, sigma2):
-    """ISLR's model selection criteria for least squares with d predictors and sigma2 from the full model."""
-    cp = (rss + 2 * d * sigma2) / n
-    return {'cp': cp, 'aic': cp, 'bic': (rss + math.log(n) * d * sigma2) / n}
+def point_illuminance(intensity, distance, angle=0.0):
+    """Illuminance from a point source by the inverse-square and cosine laws: I cos(angle) / d^2 (candelas and feet give
+    footcandles; meters give lux); angle in degrees between the light's direction and the surface's normal."""
+    return intensity * math.cos(math.radians(angle)) / distance ** 2
 
 
-def _center(X, y):
-    n, p = len(X), len(X[0])
-    xm = [math.fsum(X[i][j] for i in range(n)) / n for j in range(p)]
-    ym = math.fsum(y) / n
-    Xc = [[X[i][j] - xm[j] for j in range(p)] for i in range(n)]
-    yc = [v - ym for v in y]
-    return Xc, yc, xm, ym
+# =====================================================================================================================
+# acoustics
+# =====================================================================================================================
+def absorption(surfaces):
+    """Total sound absorption in sabins: surfaces is a list of (area, absorption coefficient); sum of S * alpha."""
+    return sum(s * a for s, a in surfaces)
 
 
-def ridge(X, y, lam):
-    """Minimize RSS + lam * sum(b_j^2) over the slopes (X has no column of 1s). Returns (intercept, slopes)."""
-    Xc, yc, xm, ym = _center(X, y)
-    p = len(Xc[0])
-    Xt = transpose(Xc)
-    A = matmul(Xt, Xc)
-    for j in range(p):
-        A[j][j] += lam
-    b = solve(A, [math.fsum(Xt[j][i] * yc[i] for i in range(len(yc))) for j in range(p)])
-    return ym - math.fsum(xm[j] * b[j] for j in range(p)), b
+def sabine_rt(volume, total_absorption, units='ft'):
+    """Reverberation time in seconds by Sabine's formula: 0.049 V / A in feet (ft³ and ft² sabins) or 0.161 V / A in
+    meters (units='m')."""
+    k = 0.049 if units == 'ft' else 0.161
+    return k * volume / total_absorption
 
 
-def lasso(X, y, lam, max_iter=2000, tol=1e-10):
-    """Minimize RSS + lam * sum(|b_j|) by coordinate descent (X has no column of 1s). Returns (intercept, slopes)."""
-    Xc, yc, xm, ym = _center(X, y)
-    n, p = len(Xc), len(Xc[0])
-    b = [0.0] * p
-    col_ss = [math.fsum(Xc[i][j] ** 2 for i in range(n)) for j in range(p)]
-    r = yc[:]
-    for _ in range(max_iter):
-        change = 0.0
-        for j in range(p):
-            if col_ss[j] == 0:
-                continue
-            rho = math.fsum(Xc[i][j] * (r[i] + Xc[i][j] * b[j]) for i in range(n))
-            if rho > lam / 2:
-                new = (rho - lam / 2) / col_ss[j]
-            elif rho < -lam / 2:
-                new = (rho + lam / 2) / col_ss[j]
-            else:
-                new = 0.0
-            if new != b[j]:
-                diff = new - b[j]
-                for i in range(n):
-                    r[i] -= Xc[i][j] * diff
-                change = max(change, abs(diff))
-                b[j] = new
-        if change < tol:
-            break
-    return ym - math.fsum(xm[j] * b[j] for j in range(p)), b
+def db_add(*levels):
+    """The combined sound level of sources in decibels: 10 log10(sum of 10^(L/10)). Two equal sources add 3 dB."""
+    if len(levels) == 1 and isinstance(levels[0], (list, tuple)):
+        levels = levels[0]
+    return 10.0 * math.log10(sum(10 ** (l / 10.0) for l in levels))
 
 
-def knn_predict(X_train, y_train, X_new, k, kind='regression'):
-    """K-nearest-neighbor predictions (Euclidean distance; ties in distance keep the earlier training row)."""
-    out = []
-    for x in X_new:
-        dist = sorted(range(len(X_train)), key=lambda i: (math.fsum((a - b) ** 2 for a, b in zip(X_train[i], x)), i))
-        nb = [y_train[i] for i in dist[:k]]
-        if kind == 'regression':
-            out.append(math.fsum(nb) / k)
-        elif kind == 'classification':
-            counts = {}
-            for lab in nb:
-                counts[lab] = counts.get(lab, 0) + 1
-            best = max(counts.values())
-            out.append(next(lab for lab in nb if counts[lab] == best))
-        else:
-            raise ValueError("kind must be 'regression' or 'classification'")
-    return out
+def db_distance(level, d1, d2, source='point'):
+    """Sound level at distance d2 from a source measured as level at d1, in free field: drops 20 log10(d2/d1)
+    (6 dB per doubling) from a point source, or 10 log10(d2/d1) (3 dB per doubling) from a line source."""
+    return level - (20.0 if source == 'point' else 10.0) * math.log10(d2 / d1)
 
 
-def pca(X, scale=True):
-    """Principal components of the columns of X (centered, and scaled to unit variance when scale is True)."""
-    n, p = len(X), len(X[0])
-    means = [math.fsum(X[i][j] for i in range(n)) / n for j in range(p)]
-    Z = [[X[i][j] - means[j] for j in range(p)] for i in range(n)]
-    if scale:
-        sds = [math.sqrt(math.fsum(Z[i][j] ** 2 for i in range(n)) / (n - 1)) for j in range(p)]
-        Z = [[Z[i][j] / sds[j] if sds[j] > 0 else 0.0 for j in range(p)] for i in range(n)]
-    S = [[math.fsum(Z[i][a] * Z[i][b] for i in range(n)) / (n - 1) for b in range(p)] for a in range(p)]
-    vals, vecs = eig_sym(S)   # vecs[c] is the unit eigenvector of vals[c]; its largest entry is positive
-    loadings = [list(vec) for vec in vecs]
-    tot = math.fsum(vals)
-    scores = [[math.fsum(Z[i][r] * loadings[c][r] for r in range(p)) for c in range(p)] for i in range(n)]
-    return {'variances': vals, 'pve': [v_ / tot for v_ in vals], 'loadings': loadings, 'scores': scores}
+def noise_reduction(tl, wall_area, room_absorption):
+    """Noise reduction between rooms through a partition: NR = TL - 10 log10(S / A), with S the partition's area and A the
+    receiving room's total absorption (sabins, same area units)."""
+    return tl - 10.0 * math.log10(wall_area / room_absorption)
 
 
-def kmeans(X, k, seed=0, n_init=5, max_iter=100):
-    """K-means clustering (Lloyd's algorithm from random starts); keeps the run with the smallest within SS."""
-    rng = _random.Random(seed)
-    n = len(X)
+_STC_CONTOUR = (-16, -13, -10, -7, -4, -1, 0, 1, 2, 3, 4, 4, 4, 4, 4, 4)
+
+
+def stc(tl):
+    """Sound Transmission Class from transmission loss in dB at the 16 one-third-octave bands from 125 to 4000 Hz
+    (ASTM E413): the highest contour (named by its value at 500 Hz) for which the deficiencies below it total at most
+    32 dB and no single deficiency exceeds 8 dB."""
+    if len(tl) != 16:
+        raise ValueError('stc needs 16 transmission-loss values, 125 Hz to 4000 Hz')
     best = None
-    for _ in range(n_init):
-        centers = [list(X[i]) for i in rng.sample(range(n), k)]
-        labels = [0] * n
-        for _ in range(max_iter):
-            new = [min(range(k), key=lambda c: math.fsum((a - b) ** 2 for a, b in zip(X[i], centers[c]))) for i in range(n)]
-            for c in range(k):
-                members = [X[i] for i in range(n) if new[i] == c]
-                if members:
-                    centers[c] = [math.fsum(col) / len(members) for col in zip(*members)]
-            if new == labels:
-                break
-            labels = new
-        wss = math.fsum(math.fsum((a - b) ** 2 for a, b in zip(X[i], centers[labels[i]])) for i in range(n))
-        if best is None or wss < best['within_ss']:
-            best = {'labels': labels, 'centers': centers, 'within_ss': wss}
+    for s in range(0, 151):
+        d = [max(0.0, s + c - t) for c, t in zip(_STC_CONTOUR, tl)]
+        if sum(d) <= 32 + 1e-9 and max(d) <= 8 + 1e-9:
+            best = s
     return best
 
 
-def acf(x, lag):
-    n = len(x)
-    m = math.fsum(x) / n
-    den = math.fsum((v_ - m) ** 2 for v_ in x)
-    return math.fsum((x[t] - m) * (x[t - lag] - m) for t in range(lag, n)) / den
+# =====================================================================================================================
+# systems and energy
+# =====================================================================================================================
+def ventilation_oa(people, area, rp, ra):
+    """Breathing-zone outdoor airflow in the form of ASHRAE 62.1's ventilation rate procedure: Rp * people + Ra * area
+    (cfm, with Rp in cfm per person and Ra in cfm per ft² taken from the standard's table for the space)."""
+    return rp * people + ra * area
 
 
-def ar1_fit(x):
-    """AR(1) estimates as in Frees: b1 = r1, b0 = mean * (1 - b1), s2 from the residuals with n - 3 divisor."""
-    n = len(x)
-    b1 = acf(x, 1)
-    m = math.fsum(x) / n
-    b0 = m * (1 - b1)
-    res = [x[t] - (b0 + b1 * x[t - 1]) for t in range(1, n)]
-    rm = math.fsum(res) / len(res)
-    s2 = math.fsum((e - rm) ** 2 for e in res) / (n - 3)
-    return {'b0': b0, 'b1': b1, 's2': s2}
+def duct_velocity(cfm, area_sf):
+    """Air velocity in feet per minute: airflow (cfm) / duct area (ft²)."""
+    return cfm / area_sf
 
 
-def _props(counts):
-    tot = math.fsum(counts)
-    if tot <= 0:
-        raise ValueError('counts must add to a positive number')
-    return [c / tot for c in counts]
+def duct_area(cfm, velocity_fpm):
+    """Duct cross-section area in ft² for an airflow at a velocity: cfm / fpm."""
+    return cfm / velocity_fpm
 
 
-def gini(counts):
-    return 1.0 - math.fsum(pp * pp for pp in _props(counts))
+def round_duct_diameter(area_sf):
+    """Diameter in inches of a round duct with a given area in ft²."""
+    return 12.0 * math.sqrt(4.0 * area_sf / math.pi)
 
 
-def entropy(counts):
-    return -math.fsum(pp * math.log(pp) for pp in _props(counts) if pp > 0)
+def current(watts, volts, power_factor=1.0, phases=1):
+    """Current in amperes: W / (V pf) for single phase, W / (sqrt(3) V pf) for three phase (V line to line)."""
+    k = math.sqrt(3.0) if phases == 3 else 1.0
+    return watts / (k * volts * power_factor)
 
 
-def classification_error(counts):
-    return 1.0 - max(_props(counts))
+def voltage_drop(amps, length_ft, ohms_per_1000ft, phases=1):
+    """Voltage drop in a feeder or branch circuit: 2 I R L / 1000 for single phase (out and back), sqrt(3) I R L / 1000
+    for three phase, with R the conductor's resistance per 1,000 ft and L the one-way length."""
+    k = math.sqrt(3.0) if phases == 3 else 2.0
+    return k * amps * ohms_per_1000ft * length_ft / 1000.0
 
 
-__all__ = list(_ph_all) + [
-    'v', 'd_from_i', 'i_from_d', 'delta_from_i', 'i_from_delta', 'nominal_i', 'nominal_d', 'i_from_nominal',
-    'i_from_nominal_d', 'annuity_immediate', 'annuity_due', 'accum_immediate', 'accum_due', 'perpetuity_immediate',
-    'perpetuity_due', 'annuity_continuous', 'increasing_annuity_immediate', 'decreasing_annuity_immediate',
-    'geometric_annuity_immediate', 'annuity_mthly_immediate', 'annuity_mthly_due', 'pv', 'npv', 'fv', 'irr',
-    'loan_payment', 'loan_balance', 'amortization_schedule', 'bond_price', 'bond_schedule', 'macaulay_duration',
-    'modified_duration', 'convexity', 'macaulay_convexity', 'forward_rates', 'spot_rates', 'pv_spot',
-    'LifeTable', 'MakehamLaw', 'GompertzLaw', 'SULT_LAW', 'sult', 'select_p', 'joint_a_due', 'joint_A', 'last_a_due',
-    'last_A', 'Exponential', 'Gamma', 'Pareto', 'Lognormal', 'Weibull', 'Uniform', 'Poisson', 'Binomial',
-    'NegBinomial', 'Geometric', 'ZeroModified', 'expected_payment', 'loss_elimination_ratio', 'aggregate_moments',
-    'discretize', 'panjer', 'stop_loss', 'lf_full_standard', 'lf_z', 'buhlmann_z', 'buhlmann_straub',
-    'chain_ladder', 'bornhuetter_ferguson', 'black_scholes', 'black_scholes_delta', 'binomial_price', 'ols',
-    'islr_criteria', 'ridge', 'lasso', 'knn_predict', 'pca', 'kmeans', 'acf', 'ar1_fit', 'gini', 'entropy',
-    'classification_error']
+def eui(annual_kbtu, area_sf):
+    """Energy use intensity in kBtu per square foot per year."""
+    return annual_kbtu / area_sf
+
+
+def pv_annual_kwh(kw_dc, peak_sun_hours, derate):
+    """Annual output of a photovoltaic array: rated kW (DC) * average peak sun hours per day * 365 * derate (the
+    whole-system factor for inverter, wiring, soiling and temperature losses)."""
+    return kw_dc * peak_sun_hours * 365.0 * derate
+
+
+def pv_size_kw(annual_kwh, peak_sun_hours, derate):
+    """Array size in kW (DC) to produce annual_kwh: annual_kwh / (peak sun hours * 365 * derate)."""
+    return annual_kwh / (peak_sun_hours * 365.0 * derate)
+
+
+# =====================================================================================================================
+# egress and accessibility (pass the code's values)
+# =====================================================================================================================
+def occupant_load(area, area_per_occupant):
+    """Design occupant load: floor area / occupant load factor (area per occupant), rounded up to a whole person."""
+    return int(math.ceil(area / area_per_occupant - 1e-9))
+
+
+def egress_width(occupants, inches_per_occupant):
+    """Required egress width in inches: occupants * width factor (inches per occupant from the code, for stairways or
+    for other egress components). Code minimum widths still apply."""
+    return occupants * inches_per_occupant
+
+
+def ramp_run(rise, slope=1.0 / 12.0):
+    """Horizontal run of a ramp for a rise at a slope (rise / slope): a 30 in. rise at 1:12 needs 360 in. (30 ft)."""
+    return rise / slope
+
+
+def ramp_runs(total_rise, max_rise=30.0, slope=1.0 / 12.0):
+    """Ramp runs needed for a total rise (inches) when one run may rise at most max_rise (30 in. under the 2010 ADA
+    Standards, 405.6, at a slope no steeper than 1:12, 405.2): returns (number of runs, rise per run, run length per
+    run, number of intermediate landings)."""
+    n = int(math.ceil(total_rise / max_rise - 1e-9))
+    per = total_rise / n
+    return n, per, per / slope, n - 1
+
+
+def stair_risers(total_rise, max_riser):
+    """Equal risers for a stair: the fewest risers no taller than max_riser (inches, from the code), the riser height
+    and the number of treads (one fewer than the risers in a straight flight): (risers, riser_height, treads)."""
+    n = int(math.ceil(total_rise / max_riser - 1e-9))
+    return n, total_rise / n, n - 1
+
+
+def stair_comfort(riser, tread):
+    """The comfort rule 2R + T (in inches; about 24 to 25 in. feels natural)."""
+    return 2 * riser + tread
+
+
+# =====================================================================================================================
+# cost, economics, practice and schedule
+# =====================================================================================================================
+def escalate(cost, rate, years):
+    """A cost escalated at an annual rate (0.04 for 4%) for some years: cost * (1 + rate)^years."""
+    return cost * (1.0 + rate) ** years
+
+
+def present_value(amount, rate, years):
+    """Present value of an amount received after some years at a discount rate: amount / (1 + rate)^years."""
+    return amount / (1.0 + rate) ** years
+
+
+def future_value(amount, rate, years):
+    """Future value of an amount after some years at a rate: amount * (1 + rate)^years."""
+    return amount * (1.0 + rate) ** years
+
+
+def annuity_pv(payment, rate, years):
+    """Present value of a level annual payment at the end of each year for some years:
+    payment * (1 - (1 + rate)^-years) / rate."""
+    if rate == 0:
+        return payment * years
+    return payment * (1.0 - (1.0 + rate) ** -years) / rate
+
+
+def npv(rate, cashflows):
+    """Net present value of cash flows at the ends of years 0, 1, 2, ... (cashflows[0] now, usually the negative first
+    cost)."""
+    return sum(c / (1.0 + rate) ** t for t, c in enumerate(cashflows))
+
+
+def irr(cashflows, lo=-0.99, hi=1.0):
+    """Internal rate of return: the rate at which npv(rate, cashflows) is zero (found by bisection)."""
+    f = lambda r: npv(r, cashflows)
+    a, b = lo, hi
+    while f(a) * f(b) > 0 and b < 1e6:
+        b *= 2
+    if f(a) * f(b) > 0:
+        raise ValueError('no rate makes the net present value zero')
+    for _ in range(200):
+        m = (a + b) / 2.0
+        if f(a) * f(m) <= 0:
+            b = m
+        else:
+            a = m
+    return (a + b) / 2.0
+
+
+def simple_payback(first_cost, annual_savings):
+    """Simple payback in years: first cost / annual savings."""
+    return first_cost / annual_savings
+
+
+def discounted_payback(first_cost, annual_savings, rate):
+    """Years until discounted savings repay the first cost (fractional within the last year); None if never within
+    100 years."""
+    paid = 0.0
+    for t in range(1, 101):
+        pv = annual_savings / (1.0 + rate) ** t
+        if paid + pv >= first_cost:
+            return t - 1 + (first_cost - paid) / pv
+        paid += pv
+    return None
+
+
+def life_cycle_cost(first_cost, annual_cost, rate, years, replacements=(), residual=0.0, escalation=0.0):
+    """Life-cycle cost in present value: first cost + the present value of an annual cost (escalating at escalation per
+    year, paid at the end of each year) + replacements [(year, cost), ...] - the present value of the residual value at
+    the end."""
+    tot = float(first_cost)
+    for t in range(1, int(years) + 1):
+        tot += annual_cost * (1.0 + escalation) ** (t - 1) / (1.0 + rate) ** t
+    for y, c in replacements:
+        tot += c / (1.0 + rate) ** y
+    return tot - residual / (1.0 + rate) ** years
+
+
+def apply_markups(cost, *rates):
+    """A cost with markups applied one after another (each on the running total): apply_markups(100000, 0.10, 0.05) is
+    100000 * 1.10 * 1.05. The order matters only when a markup is a fixed amount; percentage markups compound."""
+    for r in rates:
+        cost *= 1.0 + r
+    return cost
+
+
+def unit_cost_total(items):
+    """Total of a unit-cost estimate: items is a list of (quantity, unit cost); returns the sum of quantity * unit cost."""
+    return sum(q * c for q, c in items)
+
+
+def utilization(billable_hours, total_hours):
+    """Utilization (chargeable ratio): hours charged to projects / total hours worked (multiply by 100 for percent)."""
+    return billable_hours / total_hours
+
+
+def overhead_rate(indirect_expenses, direct_labor):
+    """Overhead rate: total indirect (overhead) expenses / direct labor expense (1.6 means $1.60 of overhead for each
+    dollar of direct labor)."""
+    return indirect_expenses / direct_labor
+
+
+def breakeven_multiplier(overhead_rate_):
+    """Break-even multiplier on direct labor: 1 + overhead rate (direct labor plus overhead, with no profit)."""
+    return 1.0 + overhead_rate_
+
+
+def net_multiplier(net_operating_revenue, direct_labor):
+    """Net multiplier: net operating revenue / direct labor expense (the firm's earned multiplier on its labor)."""
+    return net_operating_revenue / direct_labor
+
+
+def billing_rate(hourly_cost, multiplier):
+    """Hourly billing rate: direct hourly salary cost * multiplier."""
+    return hourly_cost * multiplier
+
+
+def profit_margin(profit, net_operating_revenue):
+    """Profit as a fraction of net operating revenue (multiply by 100 for percent)."""
+    return profit / net_operating_revenue
+
+
+def earned_value(pv, ev, ac, bac=None):
+    """Earned-value measures from planned value (PV), earned value (EV) and actual cost (AC): cost variance EV - AC,
+    schedule variance EV - PV, CPI = EV / AC, SPI = EV / PV, and with the budget at completion (BAC) the estimate at
+    completion BAC / CPI and the variance at completion BAC - EAC."""
+    out = {'CV': ev - ac, 'SV': ev - pv, 'CPI': ev / ac, 'SPI': ev / pv}
+    if bac is not None:
+        out['EAC'] = bac / out['CPI']
+        out['VAC'] = bac - out['EAC']
+    return out
+
+
+def payment_application(scheduled_values, percent_complete, stored=0.0, retainage=0.10, previous=0.0,
+                        change_orders=0.0, stored_retainage=None):
+    """A contractor's application for payment in the form of AIA G702 and its continuation sheet G703.
+
+    scheduled_values and percent_complete are lists (percents 0-100) for the lines of the schedule of values; stored is
+    the value of materials presently stored; retainage is the fraction withheld from completed work (and from stored
+    materials, unless stored_retainage gives another fraction); previous is the total of previous certificates for
+    payment; change_orders is the net change to the contract sum. Returns a dict: contract_sum (G702 line 3),
+    completed (work completed to date), completed_and_stored (line 4), retainage (line 5), earned_less_retainage
+    (line 6), current_payment_due (line 8) and balance_to_finish (line 9, which includes retainage)."""
+    if len(scheduled_values) != len(percent_complete):
+        raise ValueError('one percent complete for each scheduled value')
+    contract = sum(scheduled_values) + change_orders
+    done = sum(v * p / 100.0 for v, p in zip(scheduled_values, percent_complete))
+    total = done + stored
+    ret = done * retainage + stored * (retainage if stored_retainage is None else stored_retainage)
+    earned = total - ret
+    return {'contract_sum': contract, 'completed': done, 'completed_and_stored': total, 'retainage': ret,
+            'earned_less_retainage': earned, 'current_payment_due': earned - previous,
+            'balance_to_finish': contract - earned}
+
+
+def cpm(activities):
+    """Critical path method for activities on nodes: activities is {name: (duration, [predecessors])}. Returns
+    {'duration': project length, 'critical': [names on the critical path in order], 'times': {name: {'ES', 'EF', 'LS',
+    'LF', 'float'}}} with finish-to-start links and no lags."""
+    acts = {k: (float(v[0]), list(v[1])) for k, v in activities.items()}
+    for k, (d, pre) in acts.items():
+        for p in pre:
+            if p not in acts:
+                raise ValueError('%r lists a predecessor %r that is not an activity' % (k, p))
+    order, seen, temp = [], set(), set()
+
+    def visit(n):
+        if n in seen:
+            return
+        if n in temp:
+            raise ValueError('the activities form a loop through %r' % n)
+        temp.add(n)
+        for p in acts[n][1]:
+            visit(p)
+        temp.discard(n)
+        seen.add(n)
+        order.append(n)
+    for n in acts:
+        visit(n)
+    T = {}
+    for n in order:
+        es = max([T[p]['EF'] for p in acts[n][1]] or [0.0])
+        T[n] = {'ES': es, 'EF': es + acts[n][0]}
+    dur = max(t['EF'] for t in T.values())
+    succ = {n: [m for m in acts if n in acts[m][1]] for n in acts}
+    for n in reversed(order):
+        lf = min([T[s]['LS'] for s in succ[n]] or [dur])
+        T[n]['LF'] = lf
+        T[n]['LS'] = lf - acts[n][0]
+        T[n]['float'] = T[n]['LS'] - T[n]['ES']
+    crit = [n for n in order if abs(T[n]['float']) < 1e-9]
+    crit.sort(key=lambda n: (T[n]['ES'], T[n]['EF']))
+    return {'duration': dur, 'critical': crit, 'times': T}
 '''
 
 
-def _install_actuarial():
-    if 'actuarial' in sys.modules:
+def _install_building():
+    if 'building' in sys.modules:
         return
-    m = types.ModuleType('actuarial')
-    m.__file__ = 'actuarial.py'
-    exec(compile(ACTUARIAL_SRC, 'actuarial.py', 'exec'), m.__dict__)
-    sys.modules['actuarial'] = m
+    m = types.ModuleType('building')
+    m.__file__ = 'building.py'
+    exec(compile(BUILDING_SRC, 'building.py', 'exec'), m.__dict__)
+    sys.modules['building'] = m
 
 
-_install_actuarial()
+_install_building()
+# ---------- end building ----------
 
 
 class OutputLimit(Exception):

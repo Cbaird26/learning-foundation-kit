@@ -1,11 +1,11 @@
-/* Psychology Learning Foundation — simulation items (matrix, drop-down cloze, highlight, ordered response,
-   journal entry and worksheet table) and the exhibits shown above every item that belongs to a simulation.
+/* Architecture Learning Foundation — simulation items (matrix, drop-down cloze, highlight, ordered response,
+   worksheet table and hotspot on a drawing) and the exhibits shown above every item that belongs to a simulation.
    Grading lives in checker.js (ToEChecker.grade); this module renders, wires and describes the items. */
 (function () {
   'use strict';
   const App = window.ToEApp;
   const { esc, mdi, md, shuffle, $, $$ } = App;
-  const TYPES = { matrix: 1, cloze: 1, highlight: 1, order: 1, journal: 1, table: 1 };
+  const TYPES = { matrix: 1, cloze: 1, highlight: 1, order: 1, journal: 1, table: 1, hotspot: 1 };
   const has = (t) => !!TYPES[t];
   const idx = (a) => a.map((_, i) => i);
   const plain = (s) => String(s == null ? '' : s).replace(/[$*`_]/g, '').replace(/\s+/g, ' ').trim();
@@ -52,6 +52,7 @@
       q.given = Array.from({ length: jeRows(it) }, () => ({ a: '', d: '', c: '' }));
       q.order = idx(it.accounts).sort((x, y) => it.accounts[x].localeCompare(it.accounts[y]));
     } else if (it.type === 'table') q.given = it.answer.map(() => '');
+    else if (it.type === 'hotspot') q.given = null;
   }
   const value = (q) => JSON.parse(JSON.stringify(q.given));
   function incomplete(q) {
@@ -64,12 +65,36 @@
     if (it.type === 'highlight') return g.length ? '' : 'Highlight at least one part.';
     if (it.type === 'journal') return g.some((r) => filled(r.a) && (filled(r.d) || filled(r.c))) ? '' : 'Enter at least one line: choose an account and type its amount.';
     if (it.type === 'table') return g.some((v) => !filled(v)) ? 'Fill in every blank cell.' : '';
+    if (it.type === 'hotspot') return q.given ? '' : 'Click the drawing to place your mark.';
     return '';
+  }
+
+  // ---------- hotspot on a drawing ----------
+  const regionName = (id) => String(id).replace(/[-_]+/g, ' ');
+  function hotRegion(it, g) {
+    if (!g) return null;
+    return window.ToEChecker.hotHit(it.drawing, g.x, g.y);
+  }
+  function hotSvg(it, g, opts) {
+    const ok = opts.reveal && g ? window.ToEChecker.grade(it, g).correct : false;
+    return window.ToEDraw.svg(it.drawing, { hot: !!opts.hot, mark: g, markCls: opts.reveal ? (ok ? 'right' : 'wrong') : '', answer: opts.reveal ? it.answer : null,
+      label: opts.hot ? 'Drawing to mark' + (it.drawing.title ? ': ' + it.drawing.title : '') + '. Click to place your mark, or use the arrow keys to move it.' : undefined });
+  }
+  function hotWhere(it, g) {
+    const d = it.drawing;
+    return g ? 'Your mark is ' + Math.round(100 * g.x / d.w) + '% of the way across and ' + Math.round(100 * g.y / d.h) + '% of the way down.' : 'No mark yet.';
   }
 
   // ---------- rendering ----------
   function render(s, q) {
     const it = q.item, R = reveal(s, q);
+    if (it.type === 'hotspot') {
+      const ok = R && q.given ? window.ToEChecker.grade(it, q.given).correct : false;
+      return '<p class="faint ngn-help">Click or tap the drawing to place your mark; click again to move it. With the keyboard, focus the drawing and use the arrow keys (hold Shift to move farther).</p>' +
+        '<figure class="dw-fig dw-hotfig"><div class="dw-wrap">' + hotSvg(it, q.given, { hot: !q.done, reveal: R }) + '</div>' + window.ToEDraw.caption(it.drawing) + '</figure>' +
+        '<p class="sr-only" aria-live="polite" id="dw-live">' + esc(hotWhere(it, q.given)) + '</p>' +
+        (R ? '<p class="faint dw-key">' + (ok ? 'Your mark is in the right region (outlined).' : 'The right region is outlined; your mark is shown as a red target.') + '</p>' : '');
+    }
     if (it.type === 'matrix') {
       const multi = !!it.multi;
       const head = '<tr><th scope="col" class="mx-q"><span class="sr-only">Statement</span></th>' + it.columns.map((c) => '<th scope="col">' + mdi(c) + '</th>').join('') + '</tr>';
@@ -184,6 +209,37 @@
       $$('input.je-d,input.je-c').forEach((inp) => inp.addEventListener('input', () => { q.given[+inp.dataset.r][inp.classList.contains('je-d') ? 'd' : 'c'] = inp.value; tot(); }));
     } else if (it.type === 'table') {
       $$('input.tb-in').forEach((inp) => inp.addEventListener('input', () => { q.given[+inp.dataset.k] = inp.value; }));
+    } else if (it.type === 'hotspot') {
+      const d = it.drawing, t = Math.max(d.w, d.h) / 64;
+      const clamp = (v, hi) => Math.max(0, Math.min(hi, v));
+      const hook = (el) => {
+        const place = (x, y, focus) => {
+          q.given = { x: Math.round(clamp(x, d.w) * 10) / 10, y: Math.round(clamp(y, d.h) * 10) / 10 };
+          const fresh = document.createElement('div');
+          fresh.innerHTML = hotSvg(it, q.given, { hot: true, reveal: false });
+          const nel = fresh.firstChild;
+          el.replaceWith(nel);
+          hook(nel);
+          if (focus) nel.focus();
+          const live = $('#dw-live');
+          if (live) live.textContent = hotWhere(it, q.given);
+        };
+        el.addEventListener('click', (e) => { const pt = window.ToEDraw.pointFromEvent(el, e); place(pt.x, pt.y, false); });
+        el.addEventListener('keydown', (e) => {
+          const step = (e.shiftKey ? 2.5 : 0.5) * t, mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+          if (mv) {
+            e.preventDefault();
+            const g = q.given || { x: d.w / 2, y: d.h / 2 };
+            place(q.given ? g.x + mv[0] * step : g.x, q.given ? g.y + mv[1] * step : g.y, true);
+          } else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (!q.given) place(d.w / 2, d.h / 2, true);
+            else if (e.key === 'Enter') { const b = $('#check') || $('#submit'); if (b) b.click(); }
+          }
+        });
+      };
+      const el = $('svg.dw-hot');
+      if (el) hook(el);
     }
     $$('input.je-num').forEach((inp) => inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = $('#check') || $('#submit'); if (b) b.click(); } }));
   }
@@ -198,6 +254,11 @@
     if (it.type === 'order') return (g || []).map((i) => plain(it.entries[i])).join(' → ');
     if (it.type === 'journal') return jeLines(it, g).map((l) => (l.side === 'D' ? 'Dr ' : 'Cr ') + l.name + ' ' + l.amt).join('; ') || '(no lines)';
     if (it.type === 'table') return tbCells(it, g).map((c) => c.label + ': ' + c.v).join('; ');
+    if (it.type === 'hotspot') {
+      if (g === it.answer) return 'the region marked ' + it.answer.map(regionName).join(' or ');
+      const id = hotRegion(it, g);
+      return id ? 'a mark in the region ' + regionName(id) : 'a mark outside every region of the drawing';
+    }
     return '';
   }
   // journal lines and table cells as label/value pairs, for an answer given (rows of {a, d, c}) or the key (lines of {a, side, amt})
@@ -228,6 +289,7 @@
     if (it.type === 'table') return li(tbCells(it, g).map((c) => esc(c.label) + ': <b>' + esc(c.v) + '</b>'));
     if (it.type === 'highlight') return (g || []).length ? li(g.map((i) => mdi(it.spans[i]))) : '<em>Nothing highlighted</em>';
     if (it.type === 'order') return li(g.map((i) => mdi(it.entries[i])), 'ol');
+    if (it.type === 'hotspot') return '<div class="dw-mini">' + hotSvg(it, g === it.answer ? null : g, { reveal: true }) + '</div>';
     return '';
   }
   const givenText = (it, g) => textOf(it, g);
@@ -241,6 +303,12 @@
     if (it.type === 'table') return 'Worksheet table. Columns: ' + it.header.map(plain).join(' | ') + '. Rows: ' + it.grid.map((row) => row.map((c) => (c.k != null ? '[blank ' + (c.k + 1) + ']' : plain(c.t))).join(' | ')).join(' / ');
     if (it.type === 'highlight') return 'Highlight item. Selectable parts: ' + it.spans.map(plain).join(' | ');
     if (it.type === 'order') return 'Ordered-response item. Entries (shuffled for the learner): ' + it.entries.map(plain).join(' | ');
+    if (it.type === 'hotspot') {
+      const d = it.drawing, words = d.shapes.filter((x) => x.text || x.label).map((x) => plain(x.text || x.label));
+      const regs = d.shapes.filter((x) => x.id && /^(rect|poly|circle|zone)$/.test(x.k)).map((x) => regionName(x.id) + (x.label ? ' (labeled ' + plain(x.label) + ')' : ''));
+      return 'Hotspot item: the learner clicks one place on a drawing' + (d.title ? ' titled "' + plain(d.title) + '"' : '') + '. Regions of the drawing: ' + regs.join(' | ') +
+        (words.length ? '. Words shown in the drawing: ' + words.join(' | ') : '') + '.';
+    }
     return '';
   }
   function caseText(it) {

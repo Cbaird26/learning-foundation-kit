@@ -483,9 +483,52 @@
     const v = parseFloat(t.replace(/,/g, ''));
     return neg ? -v : v;
   }
+  // ---------- hotspot items: which region of a drawing a mark {x, y} falls in ----------
+  // The topmost region with an ID (rect, poly, circle or zone, later shapes on top) that contains the mark; if none
+  // does, the nearest region within 1.5% of the drawing's larger side; otherwise none. The validator's Python copy
+  // (drawfmt.hit) must give the same answers.
+  const HOT = { rect: 1, poly: 1, circle: 1, zone: 1 };
+  function hotDist(sh, x, y) {
+    if (sh.k === 'rect' || sh.k === 'zone') {
+      const dx = Math.max(sh.x - x, 0, x - (sh.x + sh.w)), dy = Math.max(sh.y - y, 0, y - (sh.y + sh.h));
+      return Math.hypot(dx, dy);
+    }
+    if (sh.k === 'circle') return Math.max(0, Math.hypot(x - sh.cx, y - sh.cy) - sh.r);
+    if (sh.k === 'poly') {
+      const P = sh.pts;
+      let inside = false;
+      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+        const xi = P[i][0], yi = P[i][1], xj = P[j][0], yj = P[j][1];
+        if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+      }
+      if (inside) return 0;
+      let best = Infinity;
+      for (let i = 0; i < P.length; i++) {
+        const a = P[i], b = P[(i + 1) % P.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+        const t = L2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2));
+        best = Math.min(best, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy));
+      }
+      return best;
+    }
+    return Infinity;
+  }
+  function hotHit(d, x, y) {
+    const R = ((d && d.shapes) || []).filter((sh) => sh.id && HOT[sh.k]);
+    for (let i = R.length - 1; i >= 0; i--) if (hotDist(R[i], x, y) === 0) return R[i].id;
+    const pad = 0.015 * Math.max(d.w, d.h);
+    let best = null, bd = Infinity;
+    R.forEach((sh) => { const dd = hotDist(sh, x, y); if (dd <= pad && dd < bd) { bd = dd; best = sh.id; } });
+    return best;
+  }
+
   function grade(item, input) {
     const type = item.type;
     try {
+      if (type === 'hotspot') {
+        if (!input || !isFinite(input.x) || !isFinite(input.y)) return { correct: false, empty: true, invalid: true, message: 'Click the drawing to place your mark first.' };
+        const id = hotHit(item.drawing, Number(input.x), Number(input.y));
+        return { correct: id != null && (item.answer || []).indexOf(id) >= 0 };
+      }
       if (type === 'mc') return { correct: Number(input) === Number(item.answer) };
       if (type === 'ms') {
         const want = (item.answer || []).map(Number).sort().join(',');
@@ -646,7 +689,7 @@
   }
 
   const api = { normText: normText, money: money, parse: parse, evaluate: evaluate, grade: grade, preview: preview, toTex: toTex, freeVars: freeVars,
-    splitList: splitList, stripBrackets: stripBrackets, samplePoints: samplePoints, parseDomain: parseDomain, C: C };
+    splitList: splitList, stripBrackets: stripBrackets, samplePoints: samplePoints, parseDomain: parseDomain, C: C, hotHit: hotHit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ToEChecker = api;
 })(typeof window !== 'undefined' ? window : this);
