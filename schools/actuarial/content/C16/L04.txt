@@ -1,0 +1,258 @@
+@lesson
+title: Loans and bonds in code: amortization and bond schedules, yields by root finding
+summary: Write functions that build a loan amortization schedule and a bond price, and solve for a bond's yield by bisection.
+objective: Build a loan amortization schedule as a list of rows and check that the balance reaches zero.
+objective: Price a bond from its cash flows and see why the price falls when the yield rises.
+objective: Find a yield that matches a given price by bisection, and explain why a bracket is needed.
+objective: Check each function against the actuarial module or a closed form.
+reading: lifelib documentation: how its example models handle cash flows that depend on a rate (look up the discounting and projection examples); and your interest theory text on amortization and bonds.
+
+@article
+Imani Okoye, a trainee at the invented Northfield Credit Union, is asked for two things: the repayment schedule of a member's \$18,500 car loan, and the yield on a bond the credit union is thinking of buying at a quoted price. The first is a direct calculation. The second has no formula, because the unknown yield sits inside a polynomial of high degree, so she needs a method that searches for it. Both are common in actuarial work and both are easy to code.
+
+### The loan schedule in code
+
+A level loan of $L$ repaid by $n$ payments at the end of each period at an effective rate $j$ per period has payment $P = L/a_{\angl{n}\,j}$. Each row follows the same three rules, with $B_0 = L$:
+
+$$I_k = j\,B_{k-1}, \qquad P_k = P - I_k, \qquad B_k = B_{k-1} - P_k.$$
+
+```python
+def amortization_schedule(L, n, j):
+    payment = L * j / (1 - (1 + j) ** -n) if j else L / n
+    rows, balance = [], L
+    for k in range(1, n + 1):
+        interest = j * balance
+        principal = payment - interest
+        balance -= principal
+        rows.append((k, payment, interest, principal, balance))
+    return rows
+```
+
+Three checks catch most bugs: the last balance is zero (to rounding), the principal column adds to $L$, and the interest column adds to $nP - L$. For monthly loans the rate per month is the nominal rate convertible monthly divided by 12, and $n$ counts months. You can compare any schedule with the [loan tool](#tools-loan).
+
+### Pricing a bond
+
+A bond with face value $F$, coupon rate $r$ per coupon period, $n$ coupon periods and redemption value equal to $F$ (unless stated) has price at a yield $j$ per coupon period
+
+$$P = F r\,a_{\angl{n}\,j} + F v_j^n.$$
+
+U.S. bonds pay coupons twice a year, so a "5% bond" has $r = 2.5\%$ per half-year, and a yield of "5.4% convertible semiannually" means $j = 2.7\%$ per half-year. The book value schedule follows the same pattern as a loan: interest is $j$ times the opening book value, the coupon is $Fr$, and the book value moves by the difference. When $j > r$ the price is below face (a discount) and the book value rises toward $F$; when $j < r$ the price is above face (a premium) and it falls toward $F$. The [bond tool](#tools-bond) shows the price against the yield.
+
+### Yield by bisection
+
+The price $P(j)$ is a continuous, decreasing function of $j$ for $j \geq 0$ (a higher yield means a lower price). To find the yield for a quoted price, find the $j$ at which $P(j)$ equals it. **Bisection** does this with two numbers $\text{lo}$ and $\text{hi}$ whose prices **bracket** the target, meaning $P(\text{lo}) \geq \text{price} \geq P(\text{hi})$:
+
+1. Take the midpoint $m = (\text{lo} + \text{hi})/2$.
+2. If $P(m)$ is above the target price, the yield is higher than $m$, so set $\text{lo} = m$; otherwise set $\text{hi} = m$.
+3. Repeat until $\text{hi} - \text{lo}$ is smaller than a tolerance.
+
+Each step halves the interval, so 35 steps shrink an interval of length 0.1 to below $10^{-11}$. Without a bracket the method has no guarantee, so the code should check the bracket first and raise an error when the target price is impossible.
+
+### Where actuaries meet this
+
+Yields, internal rates of return and implied rates are found by root finding throughout actuarial work, and Exam FM tests loans and bonds as two of its five topic areas. Spreadsheets do the same with a goal-seek tool; code makes the method visible and repeatable. This course cannot advise you on any particular loan or investment; a licensed professional can.
+
+@example
+title: A car loan schedule
+problem: Imani's invented member borrows \$18,500 and repays it with 36 level payments at the end of each month, at a nominal rate of 7.2% convertible monthly. Find the payment, the first two rows of the schedule, the balance after 12 payments and the total interest.
+step: The monthly rate is $j = 0.072/12 = 0.006$ and $n = 36$, so $a_{\angl{36}\,0.006} = 32.290749$ and the payment is $P = 18{,}500/32.290749 = \$572.92$.
+step: Row 1: interest $0.006 \times 18{,}500 = \$111.00$, principal $572.92 - 111.00 = \$461.92$, balance \$18,038.08. Row 2: interest \$108.23, principal \$464.69, balance \$17,573.39.
+step: The balance after 12 payments is the present value of the 24 payments still to come, $572.92 \times a_{\angl{24}\,0.006} = \$12{,}770.34$.
+step: Check the total interest: $36 \times 572.92 - 18{,}500 = \$2{,}125.10$ (using the unrounded payment). The schedule's last balance must be 0.
+answer: Payment \$572.92; first rows as above; \$12,770.34 owed after 12 payments; total interest \$2,125.10.
+
+@example
+title: A bond yield by bisection
+problem: An invented bond has face value \$1,000, pays a coupon of \$25 every half-year and has 6 coupon periods left, with redemption at \$1,000. Find the yield per half-year that gives a price of \$987.00, by bisection on $[0, 0.1]$.
+step: Check the bracket: at $j = 0$ the price is \$1,150.00 and at $j = 0.1$ it is \$673.36, so \$987.00 lies between them.
+step: Midpoint 0.05 gives \$873.11, below 987.00, so the yield is lower: the interval becomes $[0, 0.05]$. Midpoint 0.025 gives exactly \$1,000.00, because the yield equals the coupon rate; that is above 987.00, so the interval becomes $[0.025, 0.05]$.
+step: Midpoint 0.0375 gives \$933.94 (too low), then 0.03125 gives \$966.28 (too low), then 0.028125 gives \$982.97 (too low), then 0.0265625 gives \$991.44 (too high). The interval is now $[0.0265625, 0.028125]$.
+step: Continuing to a tolerance of $10^{-10}$ gives $j = 0.027379$ per half-year, which is a nominal annual yield convertible semiannually of $2 \times 2.7379\% = 5.4758\%$. Check: pricing at $j = 0.027379$ returns \$987.00.
+answer: About 2.7379% per half-year, or 5.476% nominal convertible semiannually.
+
+@mistakes
+- Using an annual rate as the rate per period in a monthly or semiannual calculation: divide a nominal rate by the number of periods per year, and count $n$ in periods.
+- Computing interest on the closing balance instead of the opening balance, so every row is slightly wrong and the last balance is not zero.
+- Starting bisection with a bracket that does not contain the target: check that $P(\text{lo}) \geq \text{price} \geq P(\text{hi})$ before you loop.
+- Updating the wrong end of the bracket: because the price falls as the yield rises, a price above the target means the yield must go up.
+
+@practice num
+prompt: An invented \$42,000 loan is repaid with 60 level payments at the end of each month at a nominal rate of 4.2% convertible monthly. Find the monthly payment, to the nearest cent.
+answer: 777.29
+unit: dollars
+tol: 0.005
+check: 42000 * (0.042 / 12) / (1 - (1 + 0.042 / 12) ** -60)
+hint: The monthly rate is $0.042/12 = 0.0035$.
+hint: $P = L/a_{\angl{60}\,0.0035}$.
+solution: With $j = 0.0035$, $a_{\angl{60}\,0.0035} = 54.033858$, so $P = 42{,}000/54.033858 = \$777.29$.
+
+@practice code
+prompt: Write `amortization_schedule(L, n, j)` that returns a list of `n` tuples `(k, payment, interest, principal, balance)` for a loan of `L` repaid by `n` level payments at the end of each period at the effective rate `j` per period. Interest is `j` times the opening balance; do not round. At `j == 0` the payment is `L / n`.
+starter:
+```python
+def amortization_schedule(L, n, j):
+    pass
+```
+tests:
+```python
+rows = amortization_schedule(18500, 36, 0.006)
+assert len(rows) == 36 and rows[0][0] == 1 and rows[-1][0] == 36
+assert abs(rows[0][1] - 572.9195103) < 1e-6 and abs(rows[0][2] - 111.0) < 1e-9
+assert abs(rows[0][3] - 461.9195103) < 1e-6 and abs(rows[0][4] - 18038.0804897) < 1e-6
+assert abs(rows[1][2] - 108.2284829) < 1e-6
+assert abs(rows[-1][4]) < 1e-6
+assert abs(sum(r[3] for r in rows) - 18500) < 1e-6
+rows = amortization_schedule(1200, 4, 0.0)
+assert all(abs(r[1] - 300) < 1e-9 and abs(r[2]) < 1e-12 for r in rows)
+assert abs(rows[1][4] - 600) < 1e-9
+```
+model:
+```python
+def amortization_schedule(L, n, j):
+    """Rows (k, payment, interest, principal, balance) of a level end-of-period loan."""
+    payment = L / n if j == 0 else L * j / (1 - (1 + j) ** -n)
+    rows = []
+    balance = L
+    for k in range(1, n + 1):
+        interest = j * balance
+        principal = payment - interest
+        balance -= principal
+        rows.append((k, payment, interest, principal, balance))
+    return rows
+```
+hint: Compute the level payment first, from $L = P\,a_{\angl{n}}$.
+hint: In each row, interest comes from the opening balance, then principal = payment − interest, then the balance falls by the principal.
+solution: The payment makes the present value of the payments equal to the loan, and each row applies $I_k = jB_{k-1}$, $P_k = P - I_k$, $B_k = B_{k-1} - P_k$. The tests check the first rows against hand values, that the final balance is zero and that the principal column adds to the loan, and that a zero rate repays the same amount each period with no interest.
+
+@practice table
+prompt: An invented bond has face value \$1,000, pays a coupon of \$20 every half-year (a 4% bond with semiannual coupons) and has 4 coupon periods to maturity, with redemption at \$1,000. It is bought at the price of \$981.19, which gives a yield of 2.5% per half-year. Complete the book value schedule. Each period, round the interest and the accumulation of discount to the cent and carry the rounded book value forward.
+header: Period | Coupon (\$) | Interest (\$) | Discount accumulated (\$) | Book value after (\$)
+cells: 0 | — | — | — | 981.19
+cells: 1 | 20.00 | {{24.53}} | {{4.53}} | {{985.72}}
+cells: 2 | 20.00 | {{24.64}} | {{4.64}} | {{990.36}}
+cells: 3 | 20.00 | {{24.76}} | {{4.76}} | {{995.12}}
+cells: 4 | 20.00 | {{24.88}} | {{4.88}} | {{1000.00}}
+tol: 0.011
+check: [24.53, 4.53, 985.72, 24.64, 4.64, 990.36, 24.76, 4.76, 995.12, 24.88, 4.88, 1000.00]
+hint: Interest is 2.5% of the book value at the start of the period.
+hint: The discount accumulated is interest minus coupon, and it is added to the book value.
+solution: Period 1: $0.025 \times 981.19 = 24.53$, so the book value rises by $24.53 - 20.00 = 4.53$ to 985.72. Period 2: $0.025 \times 985.72 = 24.64$, accumulation 4.64, book value 990.36. Period 3: 24.76, 4.76, 995.12. Period 4: 24.88, 4.88, 1,000.00. The bond sells at a discount because the yield is higher than the coupon rate, so the book value climbs to the redemption value.
+
+@practice code
+prompt: Write `bond_price(face, coupon_rate, n, j)` that returns the price of a bond with face value `face`, coupon `face * coupon_rate` paid at the end of each of `n` coupon periods, and redemption at `face` at the end of period `n`, at the yield `j` per coupon period. Handle `j == 0` (no discounting) and `n == 0` (the price is the redemption value).
+starter:
+```python
+def bond_price(face, coupon_rate, n, j):
+    pass
+```
+tests:
+```python
+assert abs(bond_price(1000, 0.025, 6, 0.03) - 972.9140428) < 1e-6
+assert abs(bond_price(1000, 0.025, 6, 0.01) - 1086.9321471) < 1e-6
+assert abs(bond_price(800, 0.02, 8, 0.035) - 717.5125336) < 1e-6
+assert abs(bond_price(1000, 0.02, 4, 0.0) - 1080) < 1e-9
+assert abs(bond_price(1000, 0.04, 0, 0.05) - 1000) < 1e-9
+assert abs(bond_price(1000, 0.03, 8, 0.03) - 1000) < 1e-9
+```
+model:
+```python
+def bond_price(face, coupon_rate, n, j):
+    """Price at yield j per coupon period; redemption at face."""
+    coupon = face * coupon_rate
+    if j == 0:
+        return coupon * n + face
+    annuity = (1 - (1 + j) ** -n) / j
+    return coupon * annuity + face * (1 + j) ** -n
+```
+hint: The price is the present value of the coupons plus the present value of the redemption.
+hint: The coupons are an annuity-immediate of $Fr$ per period at the yield $j$.
+solution: $P = Fr\,a_{\angl{n}\,j} + F v_j^n$. A zero yield sums the cash flows, no periods leaves only the redemption, and a yield equal to the coupon rate gives a price equal to face, which is a useful check on any bond function.
+
+@practice code
+prompt: Write `bond_yield(price, face, coupon_rate, n)` that finds the yield `j` per coupon period for which a bond (face `face`, coupon `face * coupon_rate` at the end of each of `n` periods, redemption `face`) has the given price, by bisection on the bracket $[0, 1]$ until the interval is shorter than $10^{-10}$. Raise a `ValueError` if the price is outside the prices at $j = 0$ and $j = 1$. The starter supplies `bond_price`.
+starter:
+```python
+def bond_price(face, coupon_rate, n, j):
+    """Supplied: price at yield j per period, redemption at face."""
+    coupon = face * coupon_rate
+    if j == 0:
+        return coupon * n + face
+    annuity = (1 - (1 + j) ** -n) / j
+    return coupon * annuity + face * (1 + j) ** -n
+
+
+def bond_yield(price, face, coupon_rate, n):
+    pass
+```
+tests:
+```python
+assert abs(bond_yield(972.9140428, 1000, 0.025, 6) - 0.03) < 1e-7
+assert abs(bond_yield(1086.9321471, 1000, 0.025, 6) - 0.01) < 1e-7
+assert abs(bond_yield(1000, 1000, 0.035, 10) - 0.035) < 1e-7
+assert abs(bond_yield(987.0, 1000, 0.025, 6) - 0.027379) < 1e-6
+assert raises(ValueError, bond_yield, 5000, 1000, 0.025, 6)
+assert raises(ValueError, bond_yield, 0.001, 1000, 0.025, 6)
+```
+model:
+```python
+def bond_price(face, coupon_rate, n, j):
+    """Supplied: price at yield j per period, redemption at face."""
+    coupon = face * coupon_rate
+    if j == 0:
+        return coupon * n + face
+    annuity = (1 - (1 + j) ** -n) / j
+    return coupon * annuity + face * (1 + j) ** -n
+
+
+def bond_yield(price, face, coupon_rate, n):
+    """Yield per period by bisection on [0, 1]."""
+    lo, hi = 0.0, 1.0
+    if not bond_price(face, coupon_rate, n, hi) <= price <= bond_price(face, coupon_rate, n, lo):
+        raise ValueError("price is not bracketed")
+    while hi - lo > 1e-10:
+        mid = (lo + hi) / 2
+        if bond_price(face, coupon_rate, n, mid) > price:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+```
+hint: The price falls as the yield rises, so a computed price above the target means the yield must be higher than the midpoint.
+hint: Check the bracket before the loop: the price at $j = 0$ must be at least the target and the price at $j = 1$ at most the target.
+solution: Because the price decreases as the yield increases, bisection keeps an interval whose end prices straddle the target. A computed price above the target moves `lo` up to the midpoint and one below moves `hi` down. The bracket check turns an impossible price into an error instead of a meaningless answer, and the third test confirms that a bond priced at face has a yield equal to its coupon rate.
+
+@practice cloze
+prompt: An invented bond has a coupon rate of 3.5% per half-year and is priced to yield 4% per half-year, with 6 half-years to maturity and redemption at face value.
+cloze: The price is {1} the face value, and as the bond approaches maturity its book value {2} toward the redemption value.
+blank: *below | above | equal to
+blank: *rises | falls | stays constant
+hint: Compare the yield with the coupon rate.
+solution: The yield is higher than the coupon rate, so the coupons are worth less than the interest the investor requires and the price is below face. The book value then rises each period by the interest minus the coupon, reaching face at maturity.
+
+@practice self
+prompt: A colleague's bisection code for a bond yield runs forever when the quoted price is \$4,000 on a \$1,000 face bond. Explain why bisection fails here, what check the code should make before looping, and one more safeguard.
+solution: The price of a \$1,000 face bond is at most the price at a yield of zero, which is the sum of its coupons and face value, so a price of \$4,000 may lie outside the range of prices that any yield in the bracket can produce. Then no yield in the bracket matches it and the loop moves the same end every time without converging to anything meaningful. The code should check, before looping, that the price at the low end of the bracket is at least the target and the price at the high end at most the target, and raise an error otherwise. A second safeguard is a cap on the number of iterations so that a mistake cannot loop forever.
+hint: What range of prices can yields between 0 and 1 produce?
+rubric: Explains that the target price is outside the range of prices the bracket produces.
+rubric: Says the bracket must be checked before the loop and an error raised.
+rubric: Names a second safeguard such as an iteration cap or a tolerance test.
+
+@quiz mc
+prompt: In a bisection search for a bond's yield, the price at the midpoint of the current interval is higher than the quoted price. What should the next step do?
+choice*: Move the lower end of the interval up to the midpoint, because the yield must be higher than the midpoint.
+choice: Move the upper end of the interval down to the midpoint, because the yield must be lower than the midpoint.
+choice: Stop, because the yield equals the midpoint.
+choice: Double the interval, because the bracket was too small.
+choice: Replace the price by its reciprocal and start again.
+hint: A higher yield gives a lower price.
+solution: The price falls as the yield rises, so a computed price above the target means the midpoint yield is too low, and the true yield lies above it. Moving the upper end down would search the wrong half. The midpoint is the answer only when its price matches the target, and neither doubling the interval nor taking reciprocals is part of the method.
+
+@quiz num
+prompt: An invented \$9,600 loan is repaid with 24 level payments at the end of each month at a nominal rate of 6% convertible monthly. Find the interest in the 11th payment, to the nearest cent.
+answer: 28.70
+unit: dollars
+tol: 0.005
+check: 0.005 * (9600 * 0.005 / (1 - 1.005 ** -24)) * (1 - 1.005 ** -14) / 0.005
+hint: The interest in payment 11 is the monthly rate times the balance after payment 10.
+hint: The balance after 10 payments is the present value of the 14 payments still to come.
+solution: The monthly rate is 0.5% and the payment is $9{,}600/a_{\angl{24}\,0.005} = \$425.48$. After 10 payments the balance is $425.48 \times a_{\angl{14}\,0.005} = \$5{,}739.15$, so the interest in the 11th payment is $0.005 \times 5{,}739.15 = \$28.70$.

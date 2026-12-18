@@ -1,0 +1,294 @@
+@lesson
+title: Monte Carlo simulation: random numbers and simulated present values
+summary: Simulate random outcomes with a seeded random-number generator, estimate an expected present value and its standard error, and test a simulation by its properties rather than its random values.
+objective: Create a seeded `random.Random` generator and use it to simulate a death year and a present value.
+objective: Compute a Monte Carlo mean and its standard error, and say how the error shrinks as runs increase.
+objective: Compare a simulated estimate with an exact value and judge the difference in standard errors.
+objective: Write tests for simulation code that check properties and reproducibility instead of specific random numbers.
+reading: lifelib documentation: how its models handle projections and what they leave deterministic (look up the discussion of cash flow projection in the documentation); and your actuarial mathematics or simulation text on Monte Carlo estimation.
+
+@article
+Most of the models so far are deterministic: given the assumptions, they return one number. Real outcomes are random. Whether a particular policyholder dies during a 3-year term is a matter of chance, and the present value of that policy's benefit is either 0 or $v^k$ for the year $k$ of death. **Monte Carlo simulation** estimates an expected value by generating many random outcomes and averaging them. It is useful when the exact expectation is hard to compute and, in this lesson, also a way to check a formula we can compute exactly.
+
+### Random numbers in Python
+
+The `random` module's `Random(seed)` creates a generator. `rng.random()` returns a uniform number in $[0, 1)$, and `rng.gauss(mu, sigma)` returns a normal draw. A **seed** makes the sequence reproducible: two generators with the same seed give the same sequence on the same system, which is how a team reruns a result. Pass the generator into functions as an argument (`def simulate(rng, ...)`) so that a caller controls the seed and a test can use its own.
+
+### Simulating a death
+
+Suppose the probability of death in each year is a constant $q$, and a 1-unit benefit is paid at the end of the year of death if death occurs within the term. For each year $k = 1, \dots, \text{term}$, draw $u$ from the uniform distribution; if $u < q$, the life dies that year and the present value is $v^k$; otherwise it survives to the next year. If it survives the whole term, the present value is 0.
+
+```python
+def simulate_term_pv(rng, q, term, i):
+    for year in range(1, term + 1):
+        if rng.random() < q:
+            return (1 + i) ** -year
+    return 0.0
+```
+
+Each call is one **simulation** (a run). Averaging many gives an estimate of the expected present value $A^{\;1}_{x:\angl{n}}$, which here equals $\sum_{k=1}^{n} v^k (1-q)^{k-1} q$.
+
+### The estimate and its error
+
+With $N$ simulated values $Z_1, \dots, Z_N$, the estimate is the sample mean $\bar{Z}$, and its **standard error** is $s/\sqrt{N}$, where $s^2 = \sum (Z_k - \bar{Z})^2/(N-1)$ is the sample variance (divided by $N - 1$). The standard error says how far $\bar{Z}$ is typically from the true mean. It falls like $1/\sqrt{N}$: to halve the error, use four times as many runs. By the central limit theorem, $\bar{Z}$ is within about two standard errors of the exact mean about 95% of the time, and almost never farther than five or six.
+
+### Testing a simulation
+
+A simulation returns different numbers for different seeds, and the same seed can give different numbers on different systems, so a test must not compare with a specific random value. Test properties instead:
+
+- **Range**: every simulated present value is 0 or one of $v^1, \dots, v^n$; the mean lies between 0 and $v$.
+- **Extreme cases**: $q = 1$ always gives $v$, and $q = 0$ always gives 0.
+- **Reproducibility**: two runs with the same seed give identical results.
+- **Statistical agreement**: the estimate lies within, say, six standard errors of the exact value (a test that almost never fails by chance but catches real bugs).
+
+Keep simulations small in lessons and tests: a few thousand runs are enough to see the pattern.
+
+### Random returns
+
+The same method handles uncertain interest. If each year's return $R_t$ is a random draw with mean $m$, independent across years, then a fund $F_t = F_{t-1}(1 + R_t) + D$ has expected value $E[F_t] = E[F_{t-1}](1+m) + D$, the same as a deterministic fund at the rate $m$; simulation adds the spread of outcomes around it.
+
+### Where actuaries meet this
+
+Simulation is used to price products with random guarantees, to measure the risk of a portfolio and to check formulas. Exam ASTAM's aggregate models and the loss simulation of the next lesson build on it. Always report the standard error with the estimate. This course cannot advise you on gambling or any personal financial decision; random draws here are only a modeling tool.
+
+@example
+title: One simulated life, step by step
+problem: A life has a 4% chance of death in each year of a 3-year term, and the benefit of 1 is paid at the end of the year of death, discounted at an annual effective rate of 5%. Three simulated lives use the uniform draws below. Find each present value.
+step: Life 1 draws $u = 0.31, 0.07, 0.02$. In year 1, $0.31 \geq 0.04$ so the life survives; in year 2, $0.07 \geq 0.04$ survives; in year 3, $0.02 < 0.04$ so the life dies and the present value is $1.05^{-3} = 0.8638$.
+step: Life 2 draws $u = 0.01$ in year 1: $0.01 < 0.04$, so it dies at once and the present value is $1.05^{-1} = 0.9524$.
+step: Life 3 draws $0.55, 0.40, 0.91$: it survives all three years, so the present value is 0.
+step: The three values are 0.8638, 0.9524 and 0; their mean is 0.6054, a poor estimate from only three runs. The exact value is $A^{\;1}_{x:\angl{3}} = 0.104770$, which is why Monte Carlo needs thousands of runs when events are rare.
+answer: 0.8638, 0.9524 and 0.
+
+@example
+title: How accurate is the average?
+problem: For the same 3-year, 4%-per-year term insurance at 5%, the exact expected present value is 0.104770 and the standard deviation of one simulated value is about 0.2905. Find the standard error of a simulation with 1,000 runs and with 10,000 runs.
+step: The standard error is $s/\sqrt{N}$: for 1,000 runs, $0.2905/\sqrt{1000} = 0.00919$.
+step: For 10,000 runs, $0.2905/\sqrt{10{,}000} = 0.002905$.
+step: Ten times as many runs cut the error by $\sqrt{10} \approx 3.16$, not by 10, so each extra digit of accuracy costs 100 times as many runs.
+step: Interpret: with 1,000 runs, an estimate between about 0.0864 and 0.1231 (two standard errors either side of 0.104770) would be unsurprising, so a result of 0.095 does not suggest a bug.
+answer: Standard errors of about 0.0092 (1,000 runs) and 0.0029 (10,000 runs).
+
+@mistakes
+- Comparing a simulated result with a specific number from a previous run, or from another computer: tests should check properties and tolerances.
+- Reporting a simulated mean without a standard error, which hides how much of the result is luck.
+- Dividing the variance by $N$ instead of $N - 1$ in a sample variance, or forgetting the square root in the standard error.
+- Creating a new generator with the same seed inside a loop, which repeats the same draw each time instead of continuing the sequence.
+
+@practice num
+prompt: An invented life has a probability of death of 0.03 in each year of a 5-year term. A benefit of 1 is paid at the end of the year of death, within the term, and discounted at an annual effective rate of 4%. Find the exact expected present value, to four decimal places.
+answer: 0.1261
+unit: dollars per dollar of benefit
+tol: 0.00005
+check: sum((1 / 1.04) ** k * 0.97 ** (k - 1) * 0.03 for k in range(1, 6))
+hint: The benefit is paid in year $k$ with probability $(1 - q)^{k-1} q$.
+hint: Add $v^k (1-q)^{k-1} q$ over $k = 1, \dots, 5$.
+solution: The terms are $0.03/1.04 = 0.028846$, $0.97 \times 0.03/1.04^2 = 0.026904$, $0.97^2 \times 0.03/1.04^3 = 0.025094$, then 0.023406 and 0.021829, which sum to 0.1261.
+
+@practice code
+prompt: Write `mean_and_se(values)` that returns the tuple `(mean, standard_error)` of a list of simulated values, where the standard error is $s/\sqrt{N}$ and $s^2$ is the sample variance (divide by $N - 1$). Raise a `ValueError` if there are fewer than two values.
+starter:
+```python
+import math
+
+
+def mean_and_se(values):
+    pass
+```
+tests:
+```python
+m, se = mean_and_se([2, 4, 4, 6])
+assert abs(m - 4) < 1e-12 and abs(se - 0.8164965809) < 1e-9
+m, se = mean_and_se([5, 5, 5])
+assert m == 5 and se == 0
+m, se = mean_and_se([0, 0.8638, 0, 0, 0.9524, 0, 0.8638, 0])
+assert abs(m - 0.335) < 1e-12 and abs(se - 0.16374886) < 1e-7
+assert raises(ValueError, mean_and_se, [1.0])
+```
+model:
+```python
+import math
+
+
+def mean_and_se(values):
+    """Sample mean and its standard error s / sqrt(N)."""
+    n = len(values)
+    if n < 2:
+        raise ValueError("need at least two values")
+    mean = math.fsum(values) / n
+    variance = math.fsum((z - mean) ** 2 for z in values) / (n - 1)
+    return mean, math.sqrt(variance / n)
+```
+hint: Compute the mean first, then the sum of squared deviations divided by $N - 1$.
+hint: The standard error is the square root of (variance divided by $N$).
+solution: The mean estimates the expected value, and $s^2/N$ is the variance of that mean, so its square root is the standard error. Dividing by $N - 1$ corrects the bias that comes from measuring deviations from the sample's own mean. The function uses `math.fsum` so the result does not depend on the order of the summation.
+
+@practice table
+prompt: Eight invented simulated present values (in dollars per dollar of benefit) are 0, 0.8638, 0, 0, 0.9524, 0, 0.8638 and 0. Complete the summary to four decimal places. Use the sample variance, which divides by $N - 1 = 7$.
+header: Quantity | Value
+cells: Sum of the eight values | {{2.6800}}
+cells: Sample mean | {{0.3350}}
+cells: Sample variance | {{0.2145}}
+cells: Standard error of the mean | {{0.1637}}
+tol: 0.00006
+check: [2.68, 2.68 / 8, 0.21450952, 0.16374886]
+hint: The sample mean is the sum divided by 8.
+hint: The standard error is the square root of the variance divided by 8.
+solution: The sum is $0.8638 + 0.9524 + 0.8638 = 2.68$ and the mean is $0.335$. The squared deviations add to about 1.5016, and dividing by 7 gives the sample variance 0.2145. The standard error is $\sqrt{0.2145/8} = 0.1637$, so a mean of 0.335 from eight runs is accurate to a few tenths at best.
+
+@practice code
+prompt: Write `simulate_term_pv(rng, q, term, i)` that simulates one life: for each year `1, …, term` draw `rng.random()`, and if it is less than `q` the life dies that year and the function returns the present value `(1 + i) ** -year` of a benefit of 1 paid at the end of that year; if the life survives the whole term, return `0.0`.
+starter:
+```python
+def simulate_term_pv(rng, q, term, i):
+    pass
+```
+tests:
+```python
+import random
+v = 1 / 1.05
+assert abs(simulate_term_pv(random.Random(1), 1.0, 3, 0.05) - v) < 1e-15
+assert simulate_term_pv(random.Random(1), 0.0, 3, 0.05) == 0.0
+allowed = [0.0, v, v ** 2, v ** 3]
+rng = random.Random(7)
+runs = [simulate_term_pv(rng, 0.04, 3, 0.05) for _ in range(2000)]
+assert all(any(abs(x - a) < 1e-12 for a in allowed) for x in runs)
+assert abs(sum(runs) / 2000 - 0.10477) < 0.04
+a = [simulate_term_pv(random.Random(5), 0.3, 4, 0.05) for _ in range(3)]
+assert a[0] == a[1] == a[2]
+```
+model:
+```python
+def simulate_term_pv(rng, q, term, i):
+    """One simulated present value of a term insurance of 1 paid at the end of the year of death."""
+    for year in range(1, term + 1):
+        if rng.random() < q:
+            return (1 + i) ** -year
+    return 0.0
+```
+hint: Loop over the years in order and stop at the first death.
+hint: A draw $u < q$ means death in that year; if the loop ends, the life survived the term.
+solution: Each year the uniform draw decides death with probability $q$, so the death year has the geometric distribution truncated at the term. The tests use the extreme cases $q = 1$ and $q = 0$, check that every value is one of the allowed present values, check the mean against the exact 0.10477 with a very wide tolerance (more than six standard errors), and check that a fixed seed repeats.
+
+@practice num
+prompt: An invented fund starts at \$5,000 and receives \$400 at the end of each year for 5 years. Each year's return is random, independent of the others, with a mean of 6%, and the fund earns that return before the deposit is added. Find the expected value of the fund at the end of year 5, to the nearest cent.
+answer: 8945.97
+unit: dollars
+tol: 0.005
+check: 5000 * 1.06 ** 5 + 400 * (1.06 ** 5 - 1) / 0.06
+hint: The expectation of $F_t = F_{t-1}(1 + R_t) + D$ uses $E[R_t] = 0.06$, because the returns are independent of the earlier fund.
+hint: Then the expected fund follows the deterministic recursion at 6%.
+solution: Taking expectations, $E[F_t] = E[F_{t-1}](1.06) + 400$, which is the deterministic fund at 6%. So $E[F_5] = 5{,}000(1.06)^5 + 400\,s_{\angl{5}\,0.06} = 6{,}691.13 + 2{,}254.84 = \$8{,}945.97$. A simulation would scatter around this value, and its average would converge to it.
+
+@practice mc
+prompt: A function `mc_term(q, term, i, n, seed)` returns a Monte Carlo estimate of a term insurance value whose exact value is known. Which test is most sound for checking it?
+choice*: Check that the estimate lies within about six standard errors of the exact value and that two calls with the same seed give identical results.
+choice: Check that the estimate equals the value printed the last time the function ran on the author's computer.
+choice: Check that the estimate equals the exact value to six decimal places.
+choice: Check only that the estimate is a number, because random output cannot be tested.
+choice: Check that the estimate is larger than 0.
+hint: A good test should fail for a wrong formula and should almost never fail by bad luck.
+solution: A statistical-agreement test with a generous number of standard errors catches a wrong formula and almost never fails by chance, and reproducibility under a fixed seed checks the plumbing. A stored number depends on the system's random generator, an exact match is impossible with a finite number of runs, random output can be tested by its properties, and a positive value is a test almost any wrong code would pass.
+
+@practice self
+prompt: A colleague writes a test that calls a simulation with seed 42 and asserts that the estimate equals 0.1031. The test passes on her laptop but fails when a different system runs it. Explain why, and propose a better test.
+solution: A specific random value depends on the random-number generator's implementation, so the same seed can yield a different sequence on a different system or after a library update; the test then fails although the code is correct. A better test checks properties that hold for any valid sequence: the estimate lies within several standard errors of the exact value when one is known; each simulated value is one of the possible outcomes; extreme probabilities (0 or 1) give extreme results; and two calls with the same seed on the same system match each other. The number of runs should be large enough that a failure by chance is practically impossible.
+hint: Think about what could differ between two computers that run the same code.
+rubric: Explains that a seed's sequence can differ between systems or versions.
+rubric: Proposes a property or tolerance test instead of a specific random value.
+rubric: Mentions a standard-error-based tolerance, or reproducibility or extreme cases.
+
+@quiz num
+prompt: A simulation of 400 runs gives a standard error of 0.020. Assuming the standard deviation of a single run stays the same, how many runs are needed for a standard error of 0.005?
+answer: 6400
+unit: runs
+tol: 0.5
+check: 400 * (0.020 / 0.005) ** 2
+hint: The standard error is $s/\sqrt{N}$.
+hint: Cutting the standard error by a factor of 4 needs $4^2$ times as many runs.
+solution: With $s/\sqrt{400} = 0.020$ we get $s = 0.4$, and $0.4/\sqrt{N} = 0.005$ gives $\sqrt{N} = 80$ and $N = 6{,}400$.
+
+@quiz mc
+prompt: In a simulation, a student creates `random.Random(10)` inside the function that simulates one life, so every call starts a new generator with seed 10. What is the consequence?
+choice*: Every simulated life uses the same random draws, so all the runs are identical and the average has no information beyond one run.
+choice: The runs are independent, because each generator is new.
+choice: The simulation is faster and the standard error is smaller.
+choice: The function becomes unbiased, because the seed is fixed.
+choice: Nothing, because seeds are ignored when a generator is created inside a function.
+hint: What does a seed do to the sequence of draws?
+solution: A new generator with the same seed repeats the same sequence, so each call returns the same outcome, and averaging identical values does not add information. The runs are not independent, the standard error computed from identical values is zero and misleading, and the seed is not ignored. The generator should be created once and passed into the function.
+
+@quiz code
+prompt: Write `mc_term_insurance(q, term, i, n, seed)` that creates one `random.Random(seed)`, simulates `n` lives with `simulate_term_pv`, and returns the tuple `(mean, standard_error)` from `mean_and_se`. The starter supplies both helper functions.
+starter:
+```python
+import math
+import random
+
+
+def simulate_term_pv(rng, q, term, i):
+    """Supplied: one simulated present value of a term insurance of 1."""
+    for year in range(1, term + 1):
+        if rng.random() < q:
+            return (1 + i) ** -year
+    return 0.0
+
+
+def mean_and_se(values):
+    """Supplied: sample mean and standard error."""
+    n = len(values)
+    if n < 2:
+        raise ValueError("need at least two values")
+    mean = math.fsum(values) / n
+    variance = math.fsum((z - mean) ** 2 for z in values) / (n - 1)
+    return mean, math.sqrt(variance / n)
+
+
+def mc_term_insurance(q, term, i, n, seed):
+    pass
+```
+tests:
+```python
+exact = sum((1 / 1.05) ** k * 0.98 ** (k - 1) * 0.02 for k in range(1, 11))
+m1, se1 = mc_term_insurance(0.02, 10, 0.05, 2000, 11)
+m2, se2 = mc_term_insurance(0.02, 10, 0.05, 2000, 11)
+assert (m1, se1) == (m2, se2)
+assert se1 > 0 and 0 <= m1 <= 1 / 1.05
+assert abs(m1 - exact) < 6 * se1 + 0.005
+assert raises(ValueError, mc_term_insurance, 0.02, 10, 0.05, 1, 3)
+m0, se0 = mc_term_insurance(0.0, 5, 0.05, 50, 3)
+assert m0 == 0 and se0 == 0
+```
+model:
+```python
+import math
+import random
+
+
+def simulate_term_pv(rng, q, term, i):
+    """Supplied: one simulated present value of a term insurance of 1."""
+    for year in range(1, term + 1):
+        if rng.random() < q:
+            return (1 + i) ** -year
+    return 0.0
+
+
+def mean_and_se(values):
+    """Supplied: sample mean and standard error."""
+    n = len(values)
+    if n < 2:
+        raise ValueError("need at least two values")
+    mean = math.fsum(values) / n
+    variance = math.fsum((z - mean) ** 2 for z in values) / (n - 1)
+    return mean, math.sqrt(variance / n)
+
+
+def mc_term_insurance(q, term, i, n, seed):
+    """Monte Carlo estimate and standard error of a term insurance value."""
+    rng = random.Random(seed)
+    values = [simulate_term_pv(rng, q, term, i) for _ in range(n)]
+    return mean_and_se(values)
+```
+hint: Create the generator once, before the loop, and pass it to every call.
+hint: Collect the simulated values in a list and hand the list to `mean_and_se`.
+solution: One generator continues its sequence across the runs, so the simulated lives are different and the estimate is reproducible for a given seed. The tests check reproducibility, the range of the mean, the agreement with the exact value within six standard errors (plus a tiny allowance), the error for too few runs, and the degenerate case $q = 0$, where every run is 0.

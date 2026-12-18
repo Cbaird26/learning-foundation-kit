@@ -1,0 +1,289 @@
+@lesson
+title: Life tables in code: building a table from a mortality law
+summary: Build a life table from Makeham's law by recursion, compute survival probabilities and expectations from its $l_x$ column, and check it against the actuarial module.
+objective: Compute ${}_tp_x$ from Makeham's law in closed form and in code.
+objective: Build the $l_x$ column of a life table from a law and a radix, and check it.
+objective: Compute $d_x$, $q_x$, ${}_tp_x$ and the curtate expectation $e_x$ from an $l_x$ list.
+objective: Compare a table you built with the table in the actuarial module.
+reading: lifelib documentation: how its models read a mortality table and look up a rate by age (look up the term life example models); and your actuarial mathematics text on life tables and parametric laws.
+
+@article
+The invented Cedar Ridge Life needs a mortality table for a new product, and the pricing actuary decides to build it from a law instead of typing in numbers from a book. A law gives the force of mortality $\mu_x$ at every age, and from the force of mortality everything else follows: survival probabilities, deaths and expectations of life. The code is short, and the checks tell you quickly when it is wrong.
+
+### Makeham's law
+
+Benjamin Gompertz proposed in 1825 that the force of mortality grows exponentially with age; William Makeham added a constant in 1860:
+
+$$\mu_x = A + B c^x, \qquad {}_tp_x = \exp\left(-\int_0^t \mu_{x+s}\,ds\right) = \exp\left(-At - \frac{B c^x (c^t - 1)}{\ln c}\right).$$
+
+Gompertz's law is the case $A = 0$. With $c > 1$ the term $Bc^x$ grows with age, so mortality rises at an increasing rate. The Standard Ultimate Life Table (SULT) of this school's notation is Makeham's law with $A = 0.00022$, $B = 2.7 \times 10^{-6}$, $c = 1.124$ and $l_{20} = 100{,}000$. The closed form for ${}_tp_x$ is the single most useful formula here; everything below is bookkeeping around it.
+
+### Building the table
+
+Choose a starting age $x_0$, a **radix** $l_{x_0}$ (the number of lives at the start, often 100,000), and an upper age $\omega$ at which the table stops. Then $l_{x+1} = l_x\,p_x$, where $p_x = {}_1p_x$ from the formula above:
+
+```python
+def makeham_lx(x0, omega, l0, A, B, c):
+    lx = [l0]
+    for x in range(x0, omega):
+        lx.append(lx[-1] * makeham_p(x, 1, A, B, c))
+    return lx
+```
+
+The list `lx[k]` is $l_{x_0 + k}$. From it, the standard columns follow: $d_x = l_x - l_{x+1}$, $q_x = d_x/l_x$, ${}_tp_x = l_{x+t}/l_x$, and ${}_{u|t}q_x = (l_{x+u} - l_{x+u+t})/l_x$.
+
+### Expectations
+
+The curtate expectation of life is $e_x = \sum_{k \ge 1} {}_kp_x$, the expected number of whole years lived. From the table it is the sum of the later $l$ values divided by $l_x$:
+
+$$e_x = \frac{l_{x+1} + l_{x+2} + \cdots}{l_x}.$$
+
+For the SULT, $e_{65} = 22.242$ years. The complete expectation $\mathring{e}_x$ is about half a year larger (under the uniform distribution of deaths).
+
+### Checks for a table
+
+- The first entry is the radix, and the list falls with age.
+- The deaths column adds to the radix minus the last $l$.
+- The table agrees with the closed form: $l_{x_0+k} = l_{x_0}\,{}_kp_{x_0}$.
+- It agrees with `act.MakehamLaw(A, B, c).table(x0, omega, l0)` from the actuarial module, which returns a `LifeTable` with `.l`, `.p`, `.q`, `.e` and more.
+
+A table that stops at $\omega$ implicitly says that nobody lives beyond it; with Makeham's law and $\omega = 130$ the number alive is negligible, so the cut-off hardly matters. Try the SULT and other Makeham parameters in the [life table explorer](#explore-life).
+
+### Where actuaries meet this
+
+Parametric laws smooth sparse data and extend tables to ages with few observations. Exam FAM covers survival models and the Makeham and Gompertz laws, and every premium and reserve in the next lessons uses a table like this one.
+
+@example
+title: One-year survival from the formula
+problem: Using Makeham's law with $A = 0.00022$, $B = 2.7 \times 10^{-6}$ and $c = 1.124$, find $p_{65}$ and $q_{65}$.
+step: With $t = 1$ the formula is $p_{65} = \exp(-A - B c^{65}(c - 1)/\ln c)$.
+step: Compute the pieces: $c^{65} = 1{,}994.39$, so $Bc^{65} = 0.0053849$; $(c-1)/\ln c = 0.124/0.116894 = 1.060792$.
+step: The exponent is $-(0.00022 + 0.0053849 \times 1.060792) = -(0.00022 + 0.0057122) = -0.0059322$, so $p_{65} = e^{-0.0059322} = 0.994085$ and $q_{65} = 0.005915$.
+step: Check against the SULT: its $q_{65}$ is 0.005915, the same.
+answer: $p_{65} = 0.994085$ and $q_{65} = 0.005915$.
+
+@example
+title: Building three rows and an expectation
+problem: Build the first rows of a Makeham table that starts at age 65 with radix $l_{65} = 100{,}000$ and the same law, and state $e_{65}$ for the whole table up to age 130.
+step: Use $l_{x+1} = l_x\,p_x$ with $p_{65} = 0.994085$ and $p_{66} = 0.993381$: $l_{66} = 100{,}000 \times 0.994085 = 99{,}408.53$ and $l_{67} = 99{,}408.53 \times 0.993381 = 98{,}750.60$.
+step: The deaths are $d_{65} = 591.47$ and $d_{66} = 657.94$, so $q_{66} = 657.94/99{,}408.53 = 0.006619$, and the survival probability grows less as age rises.
+step: Continue the recursion to age 130, then add $l_{66}, l_{67}, \dots$ and divide by $l_{65}$: the curtate expectation is $e_{65} = 22.242$ years.
+step: Check: ${}_{10}p_{65} = l_{75}/l_{65} = 0.900864$, the same as the closed form $\exp(-10A - Bc^{65}(c^{10}-1)/\ln c)$.
+answer: $l_{66} = 99{,}408.53$, $l_{67} = 98{,}750.60$ and $e_{65} = 22.242$.
+
+@mistakes
+- Using $c^{x}$ with a stored age index (0, 1, 2, …) instead of the actual age $x$: Makeham's formula needs the real age.
+- Treating $l_{x+1} = l_x\,q_x$ instead of $l_x\,p_x$: the recursion multiplies by the survival probability.
+- Dividing by the wrong $l$: ${}_tp_x$ divides $l_{x+t}$ by $l_x$, not by the radix.
+- Including $l_x$ itself in the sum for the curtate expectation: $e_x$ starts at ${}_1p_x$, so the sum begins with $l_{x+1}$.
+
+@practice num
+prompt: Using Makeham's law with $A = 0.00022$, $B = 2.7 \times 10^{-6}$ and $c = 1.124$, find ${}_5p_{70}$ to four decimal places.
+answer: 0.9355
+unit: probability
+tol: 0.00005
+check: exp(-0.00022 * 5 - 2.7e-6 * 1.124 ** 70 * (1.124 ** 5 - 1) / log(1.124))
+hint: Use ${}_tp_x = \exp\left(-At - \dfrac{Bc^x(c^t - 1)}{\ln c}\right)$ with $x = 70$ and $t = 5$.
+hint: Evaluate $c^{70}$ and $c^5$ first and round only at the end.
+solution: The exponent is $-0.0011 - 2.7 \times 10^{-6} \times 1.124^{70} \times (1.124^5 - 1)/\ln 1.124$, which is about $-0.06672$ in total, so ${}_5p_{70} = e^{-0.06672} = 0.9355$.
+
+@practice code
+prompt: Write `makeham_p(x, t, A, B, c)` that returns ${}_tp_x$ under Makeham's law, ${}_tp_x = \exp\left(-At - Bc^x(c^t - 1)/\ln c\right)$, for $c > 1$ and $t \ge 0$.
+starter:
+```python
+import math
+
+
+def makeham_p(x, t, A, B, c):
+    pass
+```
+tests:
+```python
+assert abs(makeham_p(20, 1, 0.00022, 2.7e-6, 1.124) - 0.9997503610) < 1e-9
+assert abs(makeham_p(65, 10, 0.00022, 2.7e-6, 1.124) - 0.9008637854) < 1e-9
+assert abs(makeham_p(70, 5, 0.00022, 2.7e-6, 1.124) - 0.9354543887) < 1e-9
+assert makeham_p(50, 0, 0.00022, 2.7e-6, 1.124) == 1
+assert abs(makeham_p(50, 10, 0.01, 0.0, 1.1) - math.exp(-0.1)) < 1e-12
+p5 = makeham_p(80, 5, 0.00022, 2.7e-6, 1.124)
+p2 = makeham_p(80, 2, 0.00022, 2.7e-6, 1.124)
+p3 = makeham_p(82, 3, 0.00022, 2.7e-6, 1.124)
+assert abs(p2 * p3 - p5) < 1e-12
+```
+model:
+```python
+import math
+
+
+def makeham_p(x, t, A, B, c):
+    """Probability that a life aged x survives t more years under Makeham's law."""
+    exponent = A * t + B * c ** x * (c ** t - 1) / math.log(c)
+    return math.exp(-exponent)
+```
+hint: The integral of $\mu_{x+s} = A + Bc^{x+s}$ from 0 to $t$ is $At + Bc^x(c^t - 1)/\ln c$.
+hint: The survival probability is $e^{-\text{integral}}$.
+solution: Integrating the force of mortality gives the exponent, and the survival probability is its negative exponential. The tests check known values, the case $t = 0$, the case $B = 0$ (a constant force, which is exponential survival) and the multiplicative rule ${}_5p_{80} = {}_2p_{80}\,{}_3p_{82}$, which any correct survival function must obey.
+
+@practice num
+prompt: An invented life table has the following survivors: $l_{70} = 8{,}000$, $l_{71} = 7{,}600$, $l_{72} = 7{,}150$, $l_{73} = 6{,}650$, $l_{74} = 6{,}100$ and $l_{75} = 5{,}490$. Find ${}_{2|3}q_{70}$, the probability that a life aged 70 survives 2 years and then dies within the next 3 years, to four decimal places.
+answer: 0.2075
+unit: probability
+tol: 0.00005
+check: (7150 - 5490) / 8000
+hint: ${}_{u|t}q_x = (l_{x+u} - l_{x+u+t})/l_x$.
+hint: Here $u = 2$, $t = 3$, so the numerator is $l_{72} - l_{75}$.
+solution: The deaths between exact ages 72 and 75 are $7{,}150 - 5{,}490 = 1{,}660$, and dividing by the 8,000 alive at age 70 gives ${}_{2|3}q_{70} = 0.2075$.
+
+@practice code
+prompt: Write `makeham_lx(x0, omega, l0, A, B, c)` that returns the list of $l_x$ for ages `x0`, `x0 + 1`, …, `omega` (so the list has `omega - x0 + 1` entries), starting with `l0` and using $l_{x+1} = l_x\,p_x$ with $p_x = {}_1p_x$ from Makeham's law. The starter supplies `makeham_p`.
+starter:
+```python
+import math
+
+
+def makeham_p(x, t, A, B, c):
+    """Supplied: survival probability under Makeham's law."""
+    return math.exp(-(A * t + B * c ** x * (c ** t - 1) / math.log(c)))
+
+
+def makeham_lx(x0, omega, l0, A, B, c):
+    pass
+```
+tests:
+```python
+lx = makeham_lx(60, 64, 100000.0, 0.00022, 2.7e-6, 1.124)
+assert len(lx) == 5 and lx[0] == 100000.0
+expected = [100000.0, 99660.1788738, 99282.3065704, 98861.9850000, 98394.3514801]
+assert all(abs(a - b) < 1e-4 for a, b in zip(lx, expected))
+assert all(lx[k] > lx[k + 1] for k in range(4))
+big = makeham_lx(20, 130, 100000.0, 0.00022, 2.7e-6, 1.124)
+assert len(big) == 111 and abs(big[1] - 99975.0361) < 1e-3
+assert abs(big[45] - 100000 * makeham_p(20, 45, 0.00022, 2.7e-6, 1.124)) < 1e-6
+assert makeham_lx(90, 90, 500.0, 0.00022, 2.7e-6, 1.124) == [500.0]
+```
+model:
+```python
+import math
+
+
+def makeham_p(x, t, A, B, c):
+    """Supplied: survival probability under Makeham's law."""
+    return math.exp(-(A * t + B * c ** x * (c ** t - 1) / math.log(c)))
+
+
+def makeham_lx(x0, omega, l0, A, B, c):
+    """l_x for ages x0..omega by the recursion l_{x+1} = l_x * p_x."""
+    lx = [l0]
+    for x in range(x0, omega):
+        lx.append(lx[-1] * makeham_p(x, 1, A, B, c))
+    return lx
+```
+hint: Start the list with `l0` and append one value for each age from `x0` up to `omega - 1`.
+hint: Use the actual age $x$ in `makeham_p`, not the list index.
+solution: Each new entry is the last entry times the one-year survival probability at the current age. A table from 20 to 130 has 111 entries; the test also checks that the 45th step agrees with the closed form $l_{20}\,{}_{45}p_{20}$, which confirms that the recursion and the formula describe the same law, and that using the age (not the index) in the formula gives the right values.
+
+@practice table
+prompt: An invented life table has survivors $l_{95} = 1{,}000$, $l_{96} = 760$, $l_{97} = 520$, $l_{98} = 250$, $l_{99} = 80$ and $l_{100} = 0$. Complete the deaths $d_x$ and the probabilities of death $q_x$ (to four decimal places).
+header: Age $x$ | $l_x$ | $d_x$ | $q_x$
+cells: 95 | 1000 | {{240}} | {{0.2400}}
+cells: 96 | 760 | {{240}} | {{0.3158}}
+cells: 97 | 520 | {{270}} | {{0.5192}}
+cells: 98 | 250 | {{170}} | {{0.6800}}
+cells: 99 | 80 | {{80}} | {{1.0000}}
+tol: 0.00006
+check: [240, 240 / 1000, 240, 240 / 760, 270, 270 / 520, 170, 170 / 250, 80, 80 / 80]
+hint: $d_x = l_x - l_{x+1}$.
+hint: $q_x = d_x / l_x$.
+solution: The deaths are 240, 240, 270, 170 and 80, which add to the 1,000 who started, as they must. Dividing by $l_x$ gives $q_{95} = 0.2400$, $q_{96} = 0.3158$, $q_{97} = 0.5192$, $q_{98} = 0.6800$ and $q_{99} = 1.0000$, because everyone alive at 99 has died by 100.
+
+@practice code
+prompt: Write `curtate_expectation(lx)` that returns the curtate expectation of life at the first age of the list, $e_{x_0} = (l_{x_0+1} + l_{x_0+2} + \cdots)/l_{x_0}$, where `lx[k]` is $l_{x_0+k}$. Raise a `ValueError` if `lx[0]` is not positive.
+starter:
+```python
+def curtate_expectation(lx):
+    pass
+```
+tests:
+```python
+import actuarial as act
+assert abs(curtate_expectation([1000, 800, 500, 200, 0]) - 1.5) < 1e-12
+assert abs(curtate_expectation([100]) - 0) < 1e-12
+assert abs(curtate_expectation([100, 100, 100, 0]) - 2.0) < 1e-12
+law = act.MakehamLaw(0.00022, 2.7e-6, 1.124)
+table = law.table(x0=65, omega=130, l0=100000.0)
+lx = [table.l(x) for x in range(65, 131)]
+assert abs(curtate_expectation(lx) - 22.2420840) < 1e-6
+assert raises(ValueError, curtate_expectation, [0, 0])
+```
+model:
+```python
+def curtate_expectation(lx):
+    """e_x at the first age: expected whole years lived."""
+    if lx[0] <= 0:
+        raise ValueError("lx[0] must be positive")
+    return sum(lx[1:]) / lx[0]
+```
+hint: $e_x = \sum_{k \ge 1} l_{x+k}/l_x$, so leave out the first entry of the list.
+hint: Check `lx[0]` before dividing.
+solution: The expected number of whole years lived is the sum of the survival probabilities ${}_kp_x = l_{x+k}/l_x$ for $k \ge 1$. The first test is hand-checkable ($0.8 + 0.5 + 0.2 = 1.5$), and the Makeham test compares with the SULT-type value $e_{65} = 22.242$ from the module.
+
+@practice self
+prompt: Your Makeham table runs from age 20 to age 130 and shows 0.0000 survivors at 130. A colleague says, "So Makeham's law says nobody lives past 130." Write three or four sentences explaining what the cut-off really means and how you would check that it does not distort a calculation.
+solution: Makeham's law itself gives a positive survival probability at every age, so the table's cut-off at 130 is a modeling choice: the table stops where the number of survivors is negligible. The check is to look at $l_{130}$ relative to $l_{20}$ (about $10^{-35}$ of the radix here), and to see that changing the cut-off from 130 to 140 changes no result you care about, such as $e_{65}$, to the precision you report. A cut-off matters if it is placed where many people are still alive, because it would then force them all to die at once and lower every expectation.
+hint: Compare the number alive at the cut-off with the radix.
+rubric: States that the law itself gives positive survival at every age and the cut-off is a modeling choice.
+rubric: Describes a check such as comparing the survivors at the cut-off with the radix, or moving the cut-off and seeing whether results change.
+rubric: Says what goes wrong if the cut-off is too early.
+
+@quiz mc
+prompt: In Makeham's law $\mu_x = A + Bc^x$ with $A, B > 0$ and $c > 1$, which statement is correct?
+choice*: The force of mortality increases with age, and it rises faster at older ages because of the term $Bc^x$.
+choice: The force of mortality is constant, because $A$ does not depend on age.
+choice: The force of mortality decreases with age, because $c^x$ is a discount factor.
+choice: The force of mortality equals the probability of death $q_x$ at every age.
+choice: The force of mortality is $A$ at young ages and $Bc^x$ at old ages, with no overlap.
+hint: Look at how $c^x$ behaves when $c > 1$.
+solution: The term $Bc^x$ grows exponentially with $x$ when $c > 1$, and it is added to the constant $A$, so the force of mortality rises and rises faster as age increases. It is not constant (the constant $A$ is only one term), $c^x$ grows rather than discounts, the force of mortality is a rate and not the probability $q_x$, and the two terms act together at every age.
+
+@quiz num
+prompt: Using Makeham's law with $A = 0.00022$, $B = 2.7 \times 10^{-6}$ and $c = 1.124$, find ${}_3q_{80}$, the probability that a life aged 80 dies within 3 years, to four decimal places.
+answer: 0.1063
+unit: probability
+tol: 0.00005
+check: 1 - exp(-0.00022 * 3 - 2.7e-6 * 1.124 ** 80 * (1.124 ** 3 - 1) / log(1.124))
+hint: ${}_3q_{80} = 1 - {}_3p_{80}$.
+hint: Use the closed form for ${}_tp_x$ with $x = 80$ and $t = 3$.
+solution: ${}_3p_{80} = \exp(-0.00066 - 2.7 \times 10^{-6} \times 1.124^{80} \times (1.124^3 - 1)/\ln 1.124) = 0.8937$, so ${}_3q_{80} = 1 - 0.8937 = 0.1063$.
+
+@quiz code
+prompt: Write `survival_prob(lx, x0, x, t)` that returns ${}_tp_x = l_{x+t}/l_x$ from a list `lx` in which `lx[k]` is $l_{x_0+k}$. Ages beyond the end of the list have $l = 0$, so the result is 0 there. Raise a `ValueError` if $l_x$ is not positive or if `x` is below `x0`.
+starter:
+```python
+def survival_prob(lx, x0, x, t):
+    pass
+```
+tests:
+```python
+table = [1000, 800, 500, 200, 0]
+assert abs(survival_prob(table, 90, 90, 2) - 0.5) < 1e-12
+assert abs(survival_prob(table, 90, 92, 1) - 0.4) < 1e-12
+assert survival_prob(table, 90, 91, 0) == 1
+assert survival_prob(table, 90, 93, 5) == 0
+assert raises(ValueError, survival_prob, table, 90, 94, 1)
+assert raises(ValueError, survival_prob, table, 90, 89, 1)
+```
+model:
+```python
+def survival_prob(lx, x0, x, t):
+    """t-year survival probability from the l_x list that starts at age x0."""
+    if x < x0:
+        raise ValueError("age is below the start of the table")
+    start = lx[x - x0]
+    if start <= 0:
+        raise ValueError("no survivors at age x")
+    k = x + t - x0
+    end = lx[k] if k < len(lx) else 0.0
+    return end / start
+```
+hint: The index of age $x$ in the list is `x - x0`.
+hint: If the later age is past the end of the list, the number alive is 0.
+solution: The probability is the number alive at age $x+t$ divided by the number alive at age $x$. Converting ages to list positions is the usual source of off-by-one errors, which the tests check at several ages, and the ValueErrors handle ages the table cannot answer.

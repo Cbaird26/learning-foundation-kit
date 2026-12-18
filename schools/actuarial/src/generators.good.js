@@ -1,15 +1,18 @@
 (function (root) {
   'use strict';
 
-  /* Public Health Learning Foundation: randomized practice for Biostatistics for public health (course M1).
-     Every number is computed in code, and every study, place and data set is invented for practice.
-     ToEGen.make('M1-04', seed) returns an item in the shape graded by ToEChecker.grade (num, table or mc).
-     Conventions (the same as the course's own items): sample standard deviation with n - 1; the Welch t-test unless a
-     prompt says pooled; Pearson's chi-square without a continuity correction; the Wald interval for a proportion; ratio
-     intervals on the log scale (risk ratio sqrt(1/a - 1/(a+b) + 1/c - 1/(c+d)), Woolf for the odds ratio, sqrt(1/a + 1/c)
-     for a rate ratio); z = 1.96 for 95%; critical values a hand computation needs are given in the prompt.
+  /* Actuarial Science Learning Foundation: fresh exam-style problems for Probability for risk and insurance (C5),
+     Theory of interest (C7), Long-term actuarial mathematics (A1) and Short-term actuarial mathematics (A2).
+     Every number is computed in code, and every person, company and policy is invented for practice.
+     ToEGen.make('C7-04', seed) returns an item in the shape graded by ToEChecker.grade (num, table or mc).
+     Conventions (the same as the courses' own items): rates are annual effective unless a prompt says otherwise; level
+     payments are at the end of each period unless a prompt says at the start; insurance benefits are paid at the end of
+     the year of death unless a prompt says otherwise; the Standard Ultimate Life Table (SULT) is Makeham's law with
+     A = 0.00022, B = 0.0000027, c = 1.124 and l_20 = 100,000 at 5% interest; fractional ages follow UDD unless a prompt
+     says otherwise; every table value, normal probability and critical value a hand computation needs is in the prompt.
+     Money in text is written with an escaped dollar sign (\$) so that it is not read as math.
+     This file is built by scripts/build_generators.py from src/gen/head.js, the part files and src/gen/tail.js.
      A generator attaches non-enumerable test metadata as `$m`; make() hides it as `item.meta`. */
-
   const G = {};                                   // lesson id -> generator(r) -> item
   const RETRY = { retry: true };
   function again() { throw RETRY; }               // reject this draw; make() redraws
@@ -173,537 +176,117 @@
     return { type: 'mc', prompt: o.prompt, choices: choices, answer: choices.indexOf(o.right), hints: o.hints, solution: o.why, $m: o.meta };
   }
 
-  // ---------- invented public health contexts ----------
-  const f1 = function (x) { return (x < 0 ? '-' : '') + Math.abs(Math.round((x + (x >= 0 ? 1e-9 : -1e-9)) * 10) / 10).toFixed(1); };
-  const f4 = function (x) { return (x < 0 ? '-' : '') + Math.abs(r4(x)).toFixed(4); };
-  const r1 = function (x) { return Math.round((x + (x >= 0 ? 1e-9 : -1e-9)) * 10) / 10; };
-  const comma = function (n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
-  const SYM = [
-    { what: 'systolic blood pressures (mm Hg) of adults at a workplace screening', unit: 'mm Hg', lo: 104, hi: 152 },
-    { what: 'ages (years) of people vaccinated at a pop-up clinic', unit: 'years', lo: 19, hi: 74 },
-    { what: 'minutes walked per day by participants in a walking program', unit: 'minutes', lo: 12, hi: 58 },
-    { what: 'hemoglobin values (g/L) of pregnant people at a first prenatal visit', unit: 'g/L', lo: 102, hi: 138 },
-  ];
-  const SKEW = [
-    { what: 'lengths of hospital stay (days) of patients admitted with pneumonia', unit: 'days', lo: 2, hi: 7, big: [24, 31, 38] },
-    { what: 'days from symptom onset to a positive test among reported cases', unit: 'days', lo: 1, hi: 5, big: [17, 21, 26] },
-    { what: 'emergency department wait times (minutes) on one evening', unit: 'minutes', lo: 15, hi: 60, big: [240, 290, 330] },
-  ];
-  function sample(r, n, lo, hi) { const xs = []; for (let i = 0; i < n; i++) xs.push(r.int(lo, hi)); return xs; }
-  function binomPmf(n, k, p) { return Math.exp(lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1) + k * Math.log(p) + (n - k) * Math.log(1 - p)); }
-  function poisPmf(k, lam) { return Math.exp(-lam + k * Math.log(lam) - lgamma(k + 1)); }
-  function choose(n, k) { return Math.round(Math.exp(lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1))); }
-  const Z = 1.96;
 
-  // ---------- M1-01 data, variables and distributions ----------
-  G['M1-01'] = function (r) {
-    const kind = r.int(0, 2);
-    if (kind === 0) {
-      const m = r.pick(SYM), n = r.int(6, 9), xs = sample(r, n, m.lo, m.hi);
-      if (new Set(xs).size < 4) again();
-      const M = mean(xs), Md = median(xs), S = sd(xs);
-      return tb({
-        prompt: 'These are the ' + m.what + ' (invented): ' + list(xs) + '. Compute the mean, the median and the sample standard deviation (divide by $n - 1$). Round to two decimal places.',
-        header: ['Statistic', 'Value (' + m.unit + ')'],
-        rows: [['Mean', { v: r2(M) }], ['Median', { v: r2(Md) }], ['Standard deviation', { v: r2(S), tol: pathTol(S, Math.sqrt(sum(xs.map(function (x) { return (x - r2(M)) * (x - r2(M)); })) / (n - 1)), 0.011) }]],
-        hints: ['Sort the values to find the median; with an even count it is the mean of the middle two.', 'Sum the squared deviations from the mean and divide by $n - 1 = ' + (n - 1) + '$ before taking the square root.'],
-        why: 'Sorted: ' + list(xs.slice().sort(function (a, b) { return a - b; })) + '. Mean $= ' + sum(xs) + '/' + n + ' = ' + f2(M) + '$; median $= ' + f2(Md) + '$; the squared deviations add to ' + f2(sum(xs.map(function (x) { return (x - M) * (x - M); }))) + ', so $s = \\sqrt{' + f2(sum(xs.map(function (x) { return (x - M) * (x - M); }))) + '/' + (n - 1) + '} = ' + f2(S) + '$ ' + m.unit + '.',
-        meta: { kind: kind, xs: xs },
-      });
-    }
-    if (kind === 1) {
-      const m = r.pick(SKEW), n = r.int(7, 9), xs = sample(r, n - 1, m.lo, m.hi).concat([r.pick(m.big)]);
-      const M = mean(xs), Md = median(xs);
-      if (M - Md < 2) again();
-      const xsShown = r.shuffle(xs);
-      return mc(r, {
-        prompt: 'These are the ' + m.what + ' (invented): ' + list(xsShown) + '. The mean is ' + f2(M) + ' and the median is ' + f2(Md) + '. Which summary best describes a typical value, and why?',
-        right: 'The median (' + f2(Md) + '), because one very long value pulls the mean up and the distribution is right-skewed.',
-        wrong: ['The mean (' + f2(M) + '), because it uses every value and is always the most representative summary.',
-          'The mean (' + f2(M) + '), because a right-skewed distribution has its mean below the median.',
-          'Neither: with one extreme value the data should be summarized by the range alone.'],
-        hints: ['Look for one value far from the rest, and ask which summary it moves.'],
-        why: 'One value (' + Math.max.apply(null, xs) + ' ' + m.unit + ') sits far above the others. It raises the mean to ' + f2(M) + ' but barely moves the median (' + f2(Md) + '). For right-skewed data report the median, with the interquartile range or the full range, and say how many extreme values there were.',
-        meta: { kind: kind, xs: xs },
-      });
-    }
-    const mu = r.int(118, 132), s = r.int(11, 18), x = mu + r.pick([-1, 1]) * r.int(8, 30);
-    const z = (x - mu) / s;
-    return num({
-      prompt: 'In an invented screening program, systolic blood pressure had a mean of ' + mu + ' mm Hg and a standard deviation of ' + s + ' mm Hg. What is the $z$-score of a person whose systolic pressure was ' + x + ' mm Hg? Round to two decimal places.',
-      answer: r2(z), tol: TOL2,
-      hints: ['$z = (x - \\bar{x})/s$: how many standard deviations the value lies from the mean.'],
-      why: '$z = (' + x + ' - ' + mu + ')/' + s + ' = ' + f2(z) + '$: the value is ' + f2(Math.abs(z)) + ' standard deviations ' + (z > 0 ? 'above' : 'below') + ' the mean.',
-      meta: { kind: kind, mu: mu, s: s, x: x },
-    });
-  };
+  // ---------- numbers and money in actuarial text ----------
+  // round half away from zero to d decimals (with a nudge for binary representation)
+  function roundTo(x, d) {
+    const k = Math.pow(10, d), s = x < 0 ? -1 : 1;
+    return s * Math.round((Math.abs(x) + 1e-9) * k) / k;
+  }
+  // fixed decimals without thousands separators: fx(0.123456, 4) = '0.1235'
+  function fx(x, d) { const y = roundTo(x, d); return (y === 0 ? 0 : y).toFixed(d); }
+  const f4 = function (x) { return fx(x, 4); };
+  const f5 = function (x) { return fx(x, 5); };
+  const f6 = function (x) { return fx(x, 6); };
+  // thousands separators: fmtc(1234567.891) = '1,234,567.89'; fmtc(98576.43, 1) = '98,576.4'
+  function fmtc(x, d) {
+    d = d == null ? 2 : d;
+    const y = roundTo(x, d);
+    const parts = Math.abs(y).toFixed(d).split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (y < 0 ? '-' : '') + parts.join('.');
+  }
+  // money in text: usd(1250) = '\\$1,250.00' in JS source, which the page shows as $1,250.00; usd(1250, 0) = '\\$1,250'
+  function usd(x, d) { return (roundTo(x, d == null ? 2 : d) < 0 ? '-' : '') + '\\$' + fmtc(Math.abs(x), d == null ? 2 : d); }
+  // a number inside math, with TeX-safe thousands separators: tnum(1234.5, 2) = '1{,}234.50'
+  function tnum(x, d) { return fmtc(x, d == null ? 2 : d).replace(/,/g, '{,}'); }
+  // percents: pct(0.0525) = '5.25%' in text; tpct(0.0525) = '5.25\\%' inside math (a bare % starts a TeX comment)
+  function pct(x, d) { return fx(100 * x, d == null ? 2 : d) + '%'; }
+  function tpct(x, d) { return fx(100 * x, d == null ? 2 : d) + '\\%'; }
 
-  // ---------- M1-02 the binomial and Poisson distributions ----------
-  G['M1-02'] = function (r) {
-    const kind = r.int(0, 2);
-    if (kind === 0) {
-      const n = r.int(8, 15), p = r.pick([0.2, 0.25, 0.3, 0.4, 0.45, 0.6]), k = Math.max(0, Math.min(n, Math.round(n * p) + r.int(-2, 2)));
-      const P = binomPmf(n, k, p);
-      return num({
-        prompt: 'In an invented county, ' + Math.round(p * 100) + '% of adults had a flu vaccination by October. In a random sample of ' + n + ' adults, what is the probability that exactly ' + k + ' had been vaccinated? Use the binomial distribution and round to four decimal places.',
-        answer: r4(P), tol: '0.0006',
-        hints: ['$P(X = k) = \\binom{n}{k} p^k (1-p)^{n-k}$.', '$\\binom{' + n + '}{' + k + '} = ' + choose(n, k) + '$.'],
-        why: '$P(X = ' + k + ') = \\binom{' + n + '}{' + k + '}(' + p + ')^{' + k + '}(' + r2(1 - p) + ')^{' + (n - k) + '} = ' + choose(n, k) + ' \\times ' + f4(Math.pow(p, k)) + ' \\times ' + f4(Math.pow(1 - p, n - k)) + ' = ' + f4(P) + '$. In Python: `math.comb(' + n + ', ' + k + ') * ' + p + '**' + k + ' * ' + r2(1 - p) + '**' + (n - k) + '`.',
-        meta: { kind: kind, n: n, p: p, k: k },
-      });
-    }
-    if (kind === 1) {
-      const n = r.int(5, 20), p = r.pick([0.02, 0.03, 0.05, 0.08, 0.1, 0.12, 0.15]);
-      const P = 1 - Math.pow(1 - p, n);
-      return num({
-        prompt: 'In an invented outbreak, each close contact of a case has ' + (/^(8|11(?!\d)|18(?!\d))/.test(String(Math.round(p * 100))) ? 'an ' : 'a ') + Math.round(p * 100) + '% chance of being infected, independently of the others. A case had ' + n + ' close contacts. What is the probability that at least one contact is infected? Round to four decimal places.',
-        answer: r4(P), tol: '0.0006',
-        hints: ['"At least one" is the complement of "none": $P(X \\ge 1) = 1 - P(X = 0)$.', '$P(X = 0) = (1 - p)^n$.'],
-        why: '$P(X \\ge 1) = 1 - (1 - ' + p + ')^{' + n + '} = 1 - ' + f4(Math.pow(1 - p, n)) + ' = ' + f4(P) + '$. Independence is an assumption: contacts in one household share exposures, which makes infections cluster.',
-        meta: { kind: kind, n: n, p: p },
-      });
-    }
-    const lam = r.pick([1.2, 1.5, 1.8, 2.0, 2.4, 2.6, 3.0, 3.5]), k = r.int(Math.ceil(lam) + 1, Math.ceil(lam) + 4);
-    let below = 0; for (let j = 0; j < k; j++) below += poisPmf(j, lam);
-    const P = 1 - below;
-    return num({
-      prompt: 'An invented state averages ' + lam + ' reported cases of a rare infection per month, and cases arrive independently (a Poisson process). What is the probability of ' + k + ' or more cases in a month? Round to four decimal places.',
-      answer: r4(P), tol: '0.0006',
-      hints: ['$P(X \\ge ' + k + ') = 1 - P(X \\le ' + (k - 1) + ')$.', '$P(X = j) = e^{-\\lambda}\\lambda^j/j!$ with $\\lambda = ' + lam + '$.'],
-      why: 'Add $P(X = 0)$ through $P(X = ' + (k - 1) + ')$: ' + Array.from({ length: k }, function (u, j) { return f4(poisPmf(j, lam)); }).join(' + ') + ' = ' + f4(below) + '. So $P(X \\ge ' + k + ') = 1 - ' + f4(below) + ' = ' + f4(P) + '$. In Python: `1 - phstats.poisson_cdf(' + (k - 1) + ', ' + lam + ')`.',
-      meta: { kind: kind, lam: lam, k: k },
-    });
-  };
+  // true when every pair of values differs by at least rel (relative) and 1e-4 (absolute); check numeric mc choices
+  // with it before building them, and call again() when it fails
+  function spread(vals, rel) {
+    rel = rel == null ? 0.005 : rel;
+    for (let a = 0; a < vals.length; a++) for (let b = a + 1; b < vals.length; b++)
+      if (!(Math.abs(vals[a] - vals[b]) >= Math.max(1e-4, rel * Math.max(Math.abs(vals[a]), Math.abs(vals[b]))))) return false;
+    return true;
+  }
 
-  // ---------- M1-03 sampling distributions and confidence intervals ----------
-  G['M1-03'] = function (r) {
-    const kind = r.int(0, 2);
-    if (kind === 0) {
-      const n = r.int(12, 30), m = r.pick([{ what: 'daily sodium intake (mg)', mu: [2900, 3600], s: [700, 1100], d: 0 }, { what: 'hours of sleep a night', mu: [6.2, 7.4], s: [0.9, 1.5], d: 1 }, { what: 'systolic blood pressure (mm Hg)', mu: [118, 134], s: [11, 19], d: 0 }]);
-      const xbar = m.d ? r1(m.mu[0] + r.rand() * (m.mu[1] - m.mu[0])) : r.int(m.mu[0], m.mu[1]);
-      const s = m.d ? r1(m.s[0] + r.rand() * (m.s[1] - m.s[0])) : r.int(m.s[0], m.s[1]);
-      const tc = r3(tCrit(n - 1)), se = s / Math.sqrt(n), lo = xbar - tc * se, hi = xbar + tc * se;
-      const loR = xbar - tc * r2(se), hiR = xbar + tc * r2(se);
-      return tb({
-        prompt: 'An invented random sample of ' + n + ' adults had mean ' + m.what + ' of ' + xbar + ' with a standard deviation of ' + s + '. Build the 95% confidence interval for the population mean. The $t$ critical value with ' + (n - 1) + ' degrees of freedom is ' + tc.toFixed(3) + '. Round to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Standard error', { v: r2(se) }], ['Lower limit', { v: r2(lo), tol: pathTol(lo, loR, 0.011) }], ['Upper limit', { v: r2(hi), tol: pathTol(hi, hiR, 0.011) }]],
-        hints: ['$SE = s/\\sqrt{n}$.', 'The interval is $\\bar{x} \\pm t^* \\times SE$.'],
-        why: '$SE = ' + s + '/\\sqrt{' + n + '} = ' + f2(se) + '$; the margin is $' + tc.toFixed(3) + ' \\times ' + f2(se) + ' = ' + f2(tc * se) + '$, so the interval is ' + f2(lo) + ' to ' + f2(hi) + '.',
-        meta: { kind: kind, n: n, xbar: xbar, s: s, tc: tc },
-      });
-    }
-    if (kind === 1) {
-      const n = r.int(8, 40) * 10, x = r.int(Math.round(n * 0.12), Math.round(n * 0.7)), p = x / n;
-      const se = Math.sqrt(p * (1 - p) / n), lo = p - Z * se, hi = p + Z * se;
-      const loR = r3(p) - Z * r4(se), hiR = r3(p) + Z * r4(se);
-      const what = r.pick(['reported eating five servings of fruit and vegetables a day', 'had a dental visit in the past year', 'knew the signs of a stroke', 'had a working smoke alarm at home']);
-      return tb({
-        prompt: 'In an invented survey of ' + n + ' randomly sampled households, ' + x + ' ' + what + '. Build the 95% Wald confidence interval for the population proportion, $\\hat{p} \\pm 1.96\\sqrt{\\hat{p}(1-\\hat{p})/n}$. Give the proportions to three decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Sample proportion', { v: r3(p), tol: 0.0011 }], ['Lower limit', { v: r3(lo), tol: pathTol(lo, loR, 0.0011) }], ['Upper limit', { v: r3(hi), tol: pathTol(hi, hiR, 0.0011) }]],
-        hints: ['$\\hat{p} = ' + x + '/' + n + '$.', 'The standard error is $\\sqrt{\\hat{p}(1-\\hat{p})/n}$.'],
-        why: '$\\hat{p} = ' + f3(p) + '$, $SE = \\sqrt{' + f3(p) + ' \\times ' + f3(1 - p) + '/' + n + '} = ' + f4(se) + '$, so the interval is $' + f3(p) + ' \\pm ' + f4(Z * se) + '$: ' + f3(lo) + ' to ' + f3(hi) + '.',
-        meta: { kind: kind, n: n, x: x },
-      });
-    }
-    const s = r.int(8, 30), n = r.pick([16, 25, 36, 49, 64, 81, 100, 144]);
-    return num({
-      prompt: 'An invented measurement has a standard deviation of ' + s + ' units in the population. What is the standard error of the mean of a random sample of ' + n + ' people? Round to two decimal places.',
-      answer: r2(s / Math.sqrt(n)), tol: TOL2,
-      hints: ['$SE = \\sigma/\\sqrt{n}$; quadrupling $n$ halves the standard error.'],
-      why: '$SE = ' + s + '/\\sqrt{' + n + '} = ' + s + '/' + Math.sqrt(n) + ' = ' + f2(s / Math.sqrt(n)) + '$.',
-      meta: { kind: kind, s: s, n: n },
-    });
-  };
+  // ---------- interest ----------
+  function aImm(n, i) { return i === 0 ? n : (1 - Math.pow(1 + i, -n)) / i; }          // a-angle-n at i
+  function aDue(n, i) { return i === 0 ? n : aImm(n, i) * (1 + i); }                   // a-double-dot-angle-n
+  function sImm(n, i) { return i === 0 ? n : (Math.pow(1 + i, n) - 1) / i; }
+  function sDue(n, i) { return i === 0 ? n : sImm(n, i) * (1 + i); }
+  function dOf(i) { return i / (1 + i); }
+  function deltaOf(i) { return Math.log(1 + i); }
+  function effFromNominal(im, m) { return Math.pow(1 + im / m, m) - 1; }               // i from i^(m)
+  function nominalFromEff(i, m) { return m * (Math.pow(1 + i, 1 / m) - 1); }          // i^(m) from i
+  function effFromNominalD(dm, m) { return Math.pow(1 - dm / m, -m) - 1; }             // i from d^(m)
+  function Ia(n, i) { return (aDue(n, i) - n * Math.pow(1 + i, -n)) / i; }             // (Ia)-angle-n: 1, 2, ..., n at the ends
+  function Da(n, i) { return (n - aImm(n, i)) / i; }                                    // (Da)-angle-n: n, n-1, ..., 1
 
-  // ---------- M1-04 hypothesis tests, p-values and errors ----------
-  G['M1-04'] = function (r) {
-    const kind = r.int(0, 2);
-    if (kind === 0 || kind === 1) {
-      const p0 = r.pick([0.8, 0.85, 0.9, 0.95]), n = r.int(10, 40) * 10;
-      const x = Math.round(n * (p0 + r.pick([-1, 1]) * (0.01 + r.rand() * 0.06)));
-      if (x >= n || x <= 0) again();
-      const ph = x / n, se = Math.sqrt(p0 * (1 - p0) / n), z = (ph - p0) / se;
-      if (Math.abs(Math.abs(z) - Z) < 0.08) again();
-      const what = r.pick(['two-year-olds up to date on measles vaccination', 'adults screened for colorectal cancer on schedule', 'pregnant people with a first-trimester prenatal visit']);
-      const ctx = 'An invented health department targets ' + Math.round(p0 * 100) + '% for the share of ' + what + '. A random sample of ' + n + ' records found ' + x + ' (' + f1(100 * ph) + '%).';
-      if (kind === 0) {
-        const zR = (r3(ph) - p0) / r4(se);
-        return num({
-          prompt: ctx + ' Test $H_0: p = ' + p0 + '$ against a two-sided alternative with the one-sample $z$-test for a proportion, $z = (\\hat{p} - p_0)/\\sqrt{p_0(1-p_0)/n}$. What is $z$? Round to two decimal places.',
-          answer: r2(z), tol: String(pathTol(z, zR, 0.011)),
-          hints: ['Under $H_0$ the standard error uses $p_0$, not $\\hat{p}$.', '$SE = \\sqrt{' + p0 + ' \\times ' + r2(1 - p0) + '/' + n + '}$.'],
-          why: '$SE = \\sqrt{' + p0 + ' \\times ' + r2(1 - p0) + '/' + n + '} = ' + f4(se) + '$, so $z = (' + f3(ph) + ' - ' + p0 + ')/' + f4(se) + ' = ' + f2(z) + '$. ' + (Math.abs(z) > Z ? 'Since $|z| > 1.96$, the difference is statistically significant at the 0.05 level.' : 'Since $|z| < 1.96$, the sample is compatible with the target at the 0.05 level.'),
-          meta: { kind: kind, p0: p0, n: n, x: x },
-        });
-      }
-      const sig = Math.abs(z) > Z, below = z < 0;
-      return mc(r, {
-        prompt: ctx + ' The one-sample $z$ statistic is ' + f2(z) + '. Using a two-sided test at $\\alpha = 0.05$ (critical value 1.96), what should the department conclude?',
-        right: sig ? 'Reject $H_0$: the true share is probably ' + (below ? 'below' : 'above') + ' the target.' : 'Do not reject $H_0$: the sample is compatible with the target, which is not the same as proving the target is met.',
-        wrong: sig ? ['Do not reject $H_0$: the sample is compatible with the target.', 'Accept $H_0$: the sample proves that the true share equals the target.', 'Reject $H_0$: the true share is probably ' + (below ? 'above' : 'below') + ' the target.']
-          : ['Reject $H_0$: the true share is probably ' + (below ? 'below' : 'above') + ' the target.', 'Accept $H_0$: the sample proves that the true share equals the target exactly.', 'Reject $H_0$, because any difference from the target is meaningful.'],
-        hints: ['Compare $|z|$ with 1.96, and remember that failing to reject is not proof of the null.'],
-        why: '$|z| = ' + f2(Math.abs(z)) + (sig ? ' > 1.96$, so the difference is statistically significant: the evidence points to a true share ' + (below ? 'below' : 'above') + ' the target. Whether a difference of ' + f1(Math.abs(100 * (ph - p0))) + ' percentage points matters is a public health judgment, not a statistical one.' : ' < 1.96$, so the sample does not show a difference from the target. It does not prove there is none: a small sample has low power.'),
-        meta: { kind: kind, p0: p0, n: n, x: x },
-      });
-    }
-    const S = r.pick([
-      ['A syndromic surveillance system signals an outbreak of gastrointestinal illness, but investigation finds only the usual background of cases.', 'A type I error (a false positive)'],
-      ['A trial concludes that a smoking-cessation text program has no effect, but the program truly raises quit rates by a small amount.', 'A type II error (a false negative)'],
-      ['A study plans 80% power to detect a 5-point drop in systolic blood pressure.', 'An 80% chance of a significant result if the true drop is 5 points'],
-      ['A test of a new screening program uses $\\alpha = 0.05$.', 'A 5% chance of a significant result when the program truly has no effect'],
-    ]);
-    const all = ['A type I error (a false positive)', 'A type II error (a false negative)', 'An 80% chance of a significant result if the true drop is 5 points', 'A 5% chance of a significant result when the program truly has no effect'];
-    return mc(r, {
-      prompt: S[0] + ' Which description fits?',
-      right: S[1], wrong: all.filter(function (x) { return x !== S[1]; }),
-      hints: ['A type I error rejects a true null; a type II error fails to reject a false null; power is 1 minus the type II error rate.'],
-      why: S[1] + '. ' + (S[1].indexOf('type I ') >= 0 ? 'The null (no outbreak) was true, and the system rejected it.' : S[1].indexOf('type II') >= 0 ? 'The null (no effect) was false, and the trial failed to reject it, often because the sample was too small to detect a small effect.' : S[1].indexOf('80%') >= 0 ? 'Power is the probability of rejecting the null when a specified alternative is true.' : 'The significance level is the probability of rejecting the null when it is true.'),
-      meta: { kind: kind },
-    });
-  };
+  // ---------- life tables ----------
+  // a life table from integer-age l values starting at age x0; l is 0 beyond the last age given
+  function lifeTable(x0, lx) {
+    const L = function (x) { const k = x - x0; return k < 0 ? NaN : k < lx.length ? lx[k] : 0; };
+    const top = function (x, n) { const t = x0 + lx.length - x; return n == null ? t : Math.min(n, t); };
+    const T = {
+      x0: x0, omega: x0 + lx.length, l: L,
+      p: function (x, t) { return L(x + (t == null ? 1 : t)) / L(x); },               // t p x
+      q: function (x, t) { return 1 - T.p(x, t == null ? 1 : t); },                    // t q x
+      d: function (x) { return L(x) - L(x + 1); },
+      e: function (x, n) { let s = 0; for (let k = 1; k <= top(x, n); k++) s += T.p(x, k); return s; },   // curtate e_x (or n-year temporary)
+      E: function (x, n, i) { return Math.pow(1 + i, -n) * T.p(x, n); },                // n E x
+      Aterm: function (x, n, i) {                                                       // A^1_{x:n} (whole life when n is null), end of year of death
+        let s = 0; const lx0 = L(x);
+        for (let k = 0; k < top(x, n); k++) s += Math.pow(1 + i, -(k + 1)) * (L(x + k) - L(x + k + 1)) / lx0;
+        return s;
+      },
+      A: function (x, i) { return T.Aterm(x, null, i); },
+      Aendow: function (x, n, i) { return T.Aterm(x, n, i) + T.E(x, n, i); },          // A_{x:n}
+      adue: function (x, i, n) {                                                        // a-double-dot_x (or the n-year temporary)
+        let s = 0;
+        for (let k = 0; k < top(x, n); k++) s += Math.pow(1 + i, -k) * T.p(x, k);
+        return s;
+      },
+    };
+    return T;
+  }
+  // the Standard Ultimate Life Table: integer ages 20 to 130 (l = 0 from 131), values as in the SOA's table at 5%
+  const SULT = (function () {
+    const A = 0.00022, B = 2.7e-6, c = 1.124, lnc = Math.log(c), lx = [];
+    for (let x = 20; x <= 130; x++) lx.push(100000 * Math.exp(-A * (x - 20) - B * Math.pow(c, 20) * (Math.pow(c, x - 20) - 1) / lnc));
+    return lifeTable(20, lx);
+  })();
 
-  // ---------- M1-05 comparing means ----------
-  G['M1-05'] = function (r) {
-    const kind = r.int(0, 2);
-    if (kind === 0) {
-      const n1 = r.int(15, 45), n2 = r.int(15, 45), m1 = r.int(120, 140), m2 = m1 - r.int(2, 12), s1 = r.int(10, 20), s2 = r.int(8, 22);
-      const v1 = s1 * s1 / n1, v2 = s2 * s2 / n2, se = Math.sqrt(v1 + v2), t = (m1 - m2) / se;
-      const df = Math.pow(v1 + v2, 2) / (v1 * v1 / (n1 - 1) + v2 * v2 / (n2 - 1));
-      const tR = (m1 - m2) / r2(se);
-      return tb({
-        prompt: 'In an invented trial, ' + n2 + ' adults in a low-sodium meal program had mean systolic blood pressure ' + m2 + ' mm Hg (SD ' + s2 + ') at 12 weeks, and ' + n1 + ' adults in usual care had mean ' + m1 + ' mm Hg (SD ' + s1 + '). Compute the Welch two-sample $t$ statistic for usual care minus the program, its standard error and its degrees of freedom (Welch-Satterthwaite). Round to two decimal places (degrees of freedom to one).',
-        header: ['Quantity', 'Value'],
-        rows: [['Standard error of the difference', { v: r2(se) }], ['$t$', { v: r2(t), tol: pathTol(t, tR, 0.011) }], ['Degrees of freedom', { v: r1(df), tol: 0.3 }]],
-        hints: ['$SE = \\sqrt{s_1^2/n_1 + s_2^2/n_2}$.', '$\\text{df} = (s_1^2/n_1 + s_2^2/n_2)^2 / [(s_1^2/n_1)^2/(n_1 - 1) + (s_2^2/n_2)^2/(n_2 - 1)]$.'],
-        why: '$s_1^2/n_1 = ' + f3(v1) + '$ and $s_2^2/n_2 = ' + f3(v2) + '$, so $SE = \\sqrt{' + f3(v1 + v2) + '} = ' + f2(se) + '$ and $t = ' + (m1 - m2) + '/' + f2(se) + ' = ' + f2(t) + '$ with ' + f1(df) + ' degrees of freedom.',
-        meta: { kind: kind, n1: n1, n2: n2, m1: m1, m2: m2, s1: s1, s2: s2 },
-      });
+  // ---------- the normal distribution ----------
+  // the standard normal quantile (Acklam's rational approximation polished with two Newton steps)
+  function normInv(p) {
+    if (!(p > 0 && p < 1)) return p === 0 ? -Infinity : p === 1 ? Infinity : NaN;
+    const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.3577518672690, -30.66479806614716, 2.506628277459239];
+    const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+    const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+    const e = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+    const tailQ = function (q) { return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((e[0] * q + e[1]) * q + e[2]) * q + e[3]) * q + 1); };
+    let x;
+    if (p < 0.02425) x = tailQ(Math.sqrt(-2 * Math.log(p)));
+    else if (p > 1 - 0.02425) x = -tailQ(Math.sqrt(-2 * Math.log(1 - p)));
+    else {
+      const q = p - 0.5, t = q * q;
+      x = (((((a[0] * t + a[1]) * t + a[2]) * t + a[3]) * t + a[4]) * t + a[5]) * q / (((((b[0] * t + b[1]) * t + b[2]) * t + b[3]) * t + b[4]) * t + 1);
     }
-    if (kind === 1) {
-      const n = r.int(6, 8), before = sample(r, n, 128, 156), after = before.map(function (b) { return b - r.int(-4, 12); });
-      const d = before.map(function (b, i) { return b - after[i]; });
-      if (new Set(d).size < 3) again();
-      const md = mean(d), sdd = sd(d), t = md / (sdd / Math.sqrt(n));
-      if (!isFinite(t)) again();
-      const tR = r2(md) / (r2(sdd) / Math.sqrt(n));
-      return tb({
-        prompt: 'An invented pilot measured systolic blood pressure (mm Hg) in the same ' + n + ' adults before and after eight weeks of a salt-reduction program.\n\n| Before | ' + before.join(' | ') + ' |\n|' + Array(n + 2).join('---|') + '\n| After | ' + after.join(' | ') + ' |\n\nCompute the mean of the differences (before minus after), their standard deviation and the paired $t$ statistic. Round to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Mean difference', { v: r2(md) }], ['SD of the differences', { v: r2(sdd) }], ['Paired $t$', { v: r2(t), tol: pathTol(t, tR, 0.011) }]],
-        hints: ['Work with the ' + n + ' differences only: before minus after for each person.', '$t = \\bar{d}/(s_d/\\sqrt{n})$ with $n - 1 = ' + (n - 1) + '$ degrees of freedom.'],
-        why: 'The differences are ' + list(d) + '. Their mean is ' + f2(md) + ' and SD ' + f2(sdd) + ', so $t = ' + f2(md) + '/(' + f2(sdd) + '/\\sqrt{' + n + '}) = ' + f2(t) + '$ with ' + (n - 1) + ' degrees of freedom. A pilot without a control group cannot separate the program from regression to the mean or other changes over the eight weeks.',
-        meta: { kind: kind, before: before, after: after },
-      });
-    }
-    const n = r.int(8, 20), ms = [r.int(20, 34), r.int(20, 34), r.int(20, 34)], ss = [r.int(4, 9), r.int(4, 9), r.int(4, 9)];
-    if (Math.max.apply(null, ms) - Math.min.apply(null, ms) < 3) again();
-    const gm = mean(ms), msb = n * sum(ms.map(function (m) { return (m - gm) * (m - gm); })) / 2, msw = mean(ss.map(function (s) { return s * s; })), F = msb / msw;
-    return tb({
-      prompt: 'An invented study compared weekly minutes of vigorous activity (in tens of minutes) among adults in three neighborhoods, ' + n + ' adults each. The means were ' + list(ms) + ' and the standard deviations ' + list(ss) + '. Compute the one-way ANOVA mean squares and $F$. Round to two decimal places.',
-      header: ['Quantity', 'Value'],
-      rows: [['$MS_{between}$', { v: r2(msb) }], ['$MS_{within}$', { v: r2(msw) }], ['$F$', { v: r2(F), tol: pathTol(F, r2(msb) / r2(msw), 0.011) }]],
-      hints: ['With equal group sizes, $MS_{within}$ is the mean of the three variances.', '$MS_{between} = n\\sum(\\bar{x}_j - \\bar{x})^2/(k - 1)$ with $k = 3$ groups.'],
-      why: 'The grand mean is ' + f2(gm) + '. $MS_{between} = ' + n + ' \\times ' + f2(sum(ms.map(function (m) { return (m - gm) * (m - gm); }))) + '/2 = ' + f2(msb) + '$; $MS_{within} = (' + ss.map(function (s) { return s * s; }).join(' + ') + ')/3 = ' + f2(msw) + '$; $F = ' + f2(F) + '$ with 2 and ' + (3 * n - 3) + ' degrees of freedom (the 0.05 critical value is ' + f2(fCrit(2, 3 * n - 3)) + ').',
-      meta: { kind: kind, n: n, ms: ms, ss: ss },
-    });
-  };
+    for (let k = 0; k < 2; k++) x -= (normCdf(x) - p) * Math.sqrt(2 * Math.PI) * Math.exp(x * x / 2);
+    return x;
+  }
+  // what the exam's normal table shows: z rounded to two decimals, Phi(z) to four decimals
+  function phiTable(z) { return r4(normCdf(roundTo(z, 2))); }
 
-  // ---------- M1-06 contingency tables, chi-square and exact tests ----------
-  G['M1-06'] = function (r) {
-    const kind = r.int(0, 2);
-    if (kind === 0) {
-      const n1 = r.int(6, 20) * 10, n0 = r.int(6, 20) * 10, a = r.int(Math.round(0.15 * n1), Math.round(0.55 * n1)), c = r.int(Math.round(0.1 * n0), Math.round(0.45 * n0));
-      const b = n1 - a, d = n0 - c, n = n1 + n0, m1 = a + c, m0 = b + d;
-      const Ea = n1 * m1 / n, chi = n * Math.pow(a * d - b * c, 2) / (n1 * n0 * m1 * m0);
-      if (Math.min(Ea, n1 * m0 / n, n0 * m1 / n, n0 * m0 / n) < 5) again();
-      return tb({
-        prompt: 'In an invented trial, ' + a + ' of ' + n1 + ' adults in a quit-line program and ' + c + ' of ' + n0 + ' in usual care had stopped smoking at six months. Compute the expected count of quitters in the program group under independence, and Pearson\'s chi-square statistic without a continuity correction. Round to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Expected quitters, program group', { v: r2(Ea) }], ['$\\chi^2$', { v: r2(chi), tol: pathTol(chi, chi * 1.002, 0.011) }]],
-        hints: ['Expected count $=$ row total $\\times$ column total $/$ grand total.', 'For a two-by-two table, $\\chi^2 = n(ad - bc)^2/[(a+b)(c+d)(a+c)(b+d)]$, with 1 degree of freedom.'],
-        why: 'Expected $= ' + n1 + ' \\times ' + m1 + '/' + n + ' = ' + f2(Ea) + '$. $\\chi^2 = ' + n + '(' + a + ' \\times ' + d + ' - ' + b + ' \\times ' + c + ')^2/(' + n1 + ' \\times ' + n0 + ' \\times ' + m1 + ' \\times ' + m0 + ') = ' + f2(chi) + '$, ' + (chi > 3.841 ? 'above' : 'below') + ' the critical value 3.84 with 1 degree of freedom.',
-        meta: { kind: kind, a: a, b: b, c: c, d: d },
-      });
-    }
-    if (kind === 1) {
-      const rows = [r.int(30, 90), r.int(30, 90)], cols = [r.int(20, 70), r.int(20, 70), r.int(20, 70)];
-      const n = rows[0] + rows[1], scale = n / sum(cols);
-      const colT = cols.map(function (x) { return Math.round(x * scale); });
-      colT[2] = n - colT[0] - colT[1];
-      if (colT[2] < 15) again();
-      const E = [rows[0] * colT[0] / n, rows[0] * colT[2] / n, rows[1] * colT[1] / n];
-      return tb({
-        prompt: 'An invented survey cross-classified ' + n + ' adults by insurance (insured ' + rows[0] + ', uninsured ' + rows[1] + ') and their usual source of care (a doctor\'s office ' + colT[0] + ', a clinic ' + colT[1] + ', none ' + colT[2] + '). Under independence, what are the expected counts in these cells, and how many degrees of freedom does the chi-square test have? Round counts to two decimal places.',
-        header: ['Cell', 'Expected count'],
-        rows: [['Insured, doctor\'s office', { v: r2(E[0]) }], ['Insured, none', { v: r2(E[1]) }], ['Uninsured, clinic', { v: r2(E[2]) }], ['Degrees of freedom', { v: 2, tol: 0 }]],
-        hints: ['Expected $=$ row total $\\times$ column total $/$ $n$.', 'Degrees of freedom $= (r - 1)(c - 1)$.'],
-        why: 'Insured, office: $' + rows[0] + ' \\times ' + colT[0] + '/' + n + ' = ' + f2(E[0]) + '$; insured, none: $' + rows[0] + ' \\times ' + colT[2] + '/' + n + ' = ' + f2(E[1]) + '$; uninsured, clinic: $' + rows[1] + ' \\times ' + colT[1] + '/' + n + ' = ' + f2(E[2]) + '$. Degrees of freedom $= (2 - 1)(3 - 1) = 2$.',
-        meta: { kind: kind, rows: rows, cols: colT },
-      });
-    }
-    const a = r.int(1, 4), c = r.int(0, 3), n1 = r.int(8, 14), n0 = r.int(8, 14);
-    const m1 = a + c, emin = Math.min(n1 * m1 / (n1 + n0), n0 * m1 / (n1 + n0));
-    if (m1 < 2 || emin >= 5) again();
-    return mc(r, {
-      prompt: 'In an invented cluster of a rare infection, ' + a + ' of ' + n1 + ' people who used a hot tub and ' + c + ' of ' + n0 + ' who did not became ill. The smallest expected count is ' + f2(emin) + '. Which test of association fits best?',
-      right: 'Fisher\'s exact test, because expected counts are small.',
-      wrong: ['Pearson\'s chi-square test, because the table is two-by-two.', 'A two-sample $t$-test on the proportions ill.', 'No test can be done with so few cases.'],
-      hints: ['The chi-square approximation needs expected counts of about 5 or more in every cell.'],
-      why: 'With an expected count of ' + f2(emin) + ', the chi-square approximation is unreliable; Fisher\'s exact test computes the p-value from the hypergeometric distribution of the table. Small outbreaks often need exact methods.',
-      meta: { kind: kind },
-    });
-  };
-
-  // ---------- M1-07 risk ratios, odds ratios and their confidence intervals ----------
-  G['M1-07'] = function (r) {
-    const kind = r.int(0, 2);
-    const n1 = r.int(8, 30) * 10, n0 = r.int(8, 30) * 10;
-    const a = r.int(Math.max(5, Math.round(0.08 * n1)), Math.round(0.4 * n1)), c = r.int(Math.max(5, Math.round(0.04 * n0)), Math.round(0.3 * n0));
-    const b = n1 - a, d = n0 - c, R1 = a / n1, R0 = c / n0;
-    if (kind === 0) {
-      const RR = R1 / R0, s = Math.sqrt(1 / a - 1 / n1 + 1 / c - 1 / n0), lo = Math.exp(Math.log(RR) - Z * s), hi = Math.exp(Math.log(RR) + Z * s);
-      const RRr = r2(RR), loR = Math.exp(Math.log(RRr) - Z * s), hiR = Math.exp(Math.log(RRr) + Z * s);
-      if (Math.abs(RR - 1) < 0.15) again();
-      return tb({
-        prompt: 'In an invented cohort, ' + a + ' of ' + n1 + ' workers exposed to silica dust and ' + c + ' of ' + n0 + ' unexposed workers developed a chronic cough within five years. Compute the risk ratio and its 95% confidence interval on the log scale, $\\exp(\\ln RR \\pm 1.96\\sqrt{1/a - 1/(a+b) + 1/c - 1/(c+d)})$. Round to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Risk ratio', { v: RRr }], ['Lower limit', { v: r2(lo), tol: pathTol(lo, loR, 0.011) }], ['Upper limit', { v: r2(hi), tol: pathTol(hi, hiR, 0.011) }]],
-        hints: ['Risks: $' + a + '/' + n1 + '$ and $' + c + '/' + n0 + '$.', 'Work out $\\ln RR$ and its standard error, then exponentiate the two limits.'],
-        why: '$RR = ' + f3(R1) + '/' + f3(R0) + ' = ' + f2(RR) + '$; $SE(\\ln RR) = ' + f3(s) + '$; the interval is $\\exp(' + f3(Math.log(RR)) + ' \\pm 1.96 \\times ' + f3(s) + ')$ = ' + f2(lo) + ' to ' + f2(hi) + '. Report it as RR = ' + f2(RR) + ' (95% CI ' + f2(lo) + ' to ' + f2(hi) + ').',
-        meta: { kind: kind, a: a, b: b, c: c, d: d },
-      });
-    }
-    if (kind === 1) {
-      const OR = (a * d) / (b * c), s = Math.sqrt(1 / a + 1 / b + 1 / c + 1 / d), lo = Math.exp(Math.log(OR) - Z * s), hi = Math.exp(Math.log(OR) + Z * s);
-      const ORr = r2(OR), loR = Math.exp(Math.log(ORr) - Z * s), hiR = Math.exp(Math.log(ORr) + Z * s);
-      if (Math.abs(OR - 1) < 0.15) again();
-      return tb({
-        prompt: 'In an invented case-control study of hip fracture in older adults, ' + a + ' of ' + n1 + ' cases and ' + c + ' of ' + n0 + ' controls took a sedating medication. Compute the odds ratio and its 95% Woolf confidence interval, $\\exp(\\ln OR \\pm 1.96\\sqrt{1/a + 1/b + 1/c + 1/d})$. Round to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Odds ratio', { v: ORr }], ['Lower limit', { v: r2(lo), tol: pathTol(lo, loR, 0.011) }], ['Upper limit', { v: r2(hi), tol: pathTol(hi, hiR, 0.011) }]],
-        hints: ['Here $a$ and $b$ are exposed and unexposed cases ($' + a + '$ and $' + b + '$), $c$ and $d$ exposed and unexposed controls ($' + c + '$ and $' + d + '$).', '$OR = ad/bc$.'],
-        why: '$OR = (' + a + ' \\times ' + d + ')/(' + b + ' \\times ' + c + ') = ' + f2(OR) + '$; $SE(\\ln OR) = \\sqrt{1/' + a + ' + 1/' + b + ' + 1/' + c + ' + 1/' + d + '} = ' + f3(s) + '$; the interval is ' + f2(lo) + ' to ' + f2(hi) + '. In a case-control study the odds ratio estimates the rate ratio under incidence-density sampling of controls.',
-        meta: { kind: kind, a: a, b: b, c: c, d: d },
-      });
-    }
-    const RD = R1 - R0, s = Math.sqrt(R1 * (1 - R1) / n1 + R0 * (1 - R0) / n0), lo = RD - Z * s, hi = RD + Z * s;
-    return tb({
-      prompt: 'In an invented trial, ' + a + ' of ' + n1 + ' children given a reminder-recall letter and ' + c + ' of ' + n0 + ' children whose families got no letter were still missing a vaccine dose at age two. Compute the risk difference (letter minus no letter) and its 95% Wald confidence interval, in percentage points to one decimal place.',
-      header: ['Quantity', 'Percentage points'],
-      rows: [['Risk difference', { v: r1(100 * RD), tol: 0.11 }], ['Lower limit', { v: r1(100 * lo), tol: 0.16 }], ['Upper limit', { v: r1(100 * hi), tol: 0.16 }]],
-      hints: ['$RD = \\hat{p}_1 - \\hat{p}_0$.', '$SE = \\sqrt{\\hat{p}_1(1-\\hat{p}_1)/n_1 + \\hat{p}_0(1-\\hat{p}_0)/n_0}$.'],
-      why: '$RD = ' + f3(R1) + ' - ' + f3(R0) + ' = ' + f3(RD) + '$ (' + f1(100 * RD) + ' points); $SE = ' + f4(s) + '$; the interval is ' + f1(100 * lo) + ' to ' + f1(100 * hi) + ' points.' + (RD < 0 ? ' The number needed to treat, $1/|RD|$, is about ' + Math.ceil(1 / Math.abs(RD)) + ' letters to prevent one child from missing a dose.' : ''),
-      meta: { kind: kind, a: a, b: b, c: c, d: d },
-    });
-  };
-
-  // ---------- M1-08 rates, person-time and comparing rates ----------
-  G['M1-08'] = function (r) {
-    const kind = r.int(0, 2);
-    if (kind === 0 || kind === 2) {
-      const a = r.int(12, 80), c = r.int(10, 80), p1 = r.int(30, 120) * 100, p0 = r.int(30, 150) * 100;
-      const R1 = 1000 * a / p1, R0 = 1000 * c / p0, IRR = R1 / R0;
-      if (Math.abs(IRR - 1) < 0.15) again();
-      const ctx = 'In an invented cohort of nurses, ' + a + ' needlestick injuries occurred in ' + comma(p1) + ' person-years among those working night shifts and ' + c + ' in ' + comma(p0) + ' person-years among those working days.';
-      if (kind === 2) {
-        return num({
-          prompt: ctx + ' What is the incidence rate difference, night minus day, per 1,000 person-years? Round to two decimal places.',
-          answer: r2(R1 - R0), tol: String(pathTol(R1 - R0, r2(R1) - r2(R0), 0.011)),
-          hints: ['Compute each rate per 1,000 person-years first: events $\\times$ 1,000 $/$ person-years.'],
-          why: 'Night: $' + a + ' \\times 1{,}000/' + comma(p1).replace(',', '{,}') + ' = ' + f2(R1) + '$; day: $' + f2(R0) + '$ per 1,000 person-years; the difference is ' + f2(R1 - R0) + ' per 1,000 person-years: about ' + f2(Math.abs(R1 - R0)) + ' ' + (R1 > R0 ? 'extra' : 'fewer') + ' injuries for every 1,000 years of night work.',
-          meta: { kind: kind, a: a, c: c, p1: p1, p0: p0 },
-        });
-      }
-      const s = Math.sqrt(1 / a + 1 / c), lo = Math.exp(Math.log(IRR) - Z * s), hi = Math.exp(Math.log(IRR) + Z * s);
-      const IR = r2(IRR), loR = Math.exp(Math.log(IR) - Z * s), hiR = Math.exp(Math.log(IR) + Z * s);
-      return tb({
-        prompt: ctx + ' Compute both rates per 1,000 person-years, the rate ratio (night over day) and its 95% confidence interval, $\\exp(\\ln IRR \\pm 1.96\\sqrt{1/a + 1/c})$. Round to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Night rate per 1,000 person-years', { v: r2(R1) }], ['Day rate per 1,000 person-years', { v: r2(R0) }], ['Rate ratio', { v: IR, tol: pathTol(IRR, r2(R1) / r2(R0), 0.011) }], ['Lower limit', { v: r2(lo), tol: pathTol(lo, loR, 0.011) }], ['Upper limit', { v: r2(hi), tol: pathTol(hi, hiR, 0.011) }]],
-        hints: ['Rate $=$ events $\\times$ 1,000 $/$ person-years.', 'The standard error of $\\ln IRR$ uses only the two event counts: $\\sqrt{1/' + a + ' + 1/' + c + '}$.'],
-        why: 'Rates ' + f2(R1) + ' and ' + f2(R0) + ' per 1,000 person-years; $IRR = ' + f2(IRR) + '$; $SE(\\ln IRR) = ' + f3(s) + '$; the interval is ' + f2(lo) + ' to ' + f2(hi) + '.',
-        meta: { kind: kind, a: a, c: c, p1: p1, p0: p0 },
-      });
-    }
-    const n = r.int(6, 8), times = [], events = [];
-    for (let i = 0; i < n; i++) { times.push(r.int(1, 10) / 2); events.push(r.rand() < 0.35 ? 1 : 0); }
-    const E = sum(events), PT = sum(times);
-    if (E === 0 || E === n) again();
-    const rate = 100 * E / PT;
-    const rows = times.map(function (t, i) { return '| ' + (i + 1) + ' | ' + t + ' | ' + (events[i] ? 'developed diabetes' : 'no event; follow-up ended') + ' |'; }).join('\n');
-    return tb({
-      prompt: 'An invented study followed ' + n + ' adults with prediabetes. Each row gives the years of follow-up until diabetes or the end of follow-up.\n\n| Person | Years followed | Outcome |\n|---|---|---|\n' + rows + '\n\nCompute the total person-years, the number of new cases and the incidence rate per 100 person-years (two decimal places).',
-      header: ['Quantity', 'Value'],
-      rows: [['Person-years', { v: PT, tol: 0.01 }], ['New cases', { v: E, tol: 0 }], ['Rate per 100 person-years', { v: r2(rate) }]],
-      hints: ['Every person contributes time until the event or the end of follow-up, whichever comes first.', 'Rate $=$ cases $\\times$ 100 $/$ person-years.'],
-      why: 'Person-years $= ' + times.join(' + ') + ' = ' + PT + '$; ' + E + ' new cases; rate $= ' + E + ' \\times 100/' + PT + ' = ' + f2(rate) + '$ per 100 person-years. With so few events, the rate is very imprecise.',
-      meta: { kind: kind, times: times, events: events },
-    });
-  };
-
-  // ---------- M1-09 correlation and simple linear regression ----------
-  G['M1-09'] = function (r) {
-    const kind = r.int(0, 2);
-    if (kind === 0) {
-      const n = r.int(5, 7), b = r.pick([-1, 1]) * (0.4 + r.rand() * 1.2);
-      const x = r.shuffle([2, 4, 5, 7, 8, 10, 11, 13, 14].slice(0, 9)).slice(0, n).sort(function (u, v) { return u - v; });
-      const y = x.map(function (xx) { return Math.round(30 + b * xx + r.int(-3, 3)); });
-      const P = pearson(x, y), slope = P.sxy / P.sxx, icpt = P.my - slope * P.mx;
-      if (Math.abs(P.r) < 0.3 || new Set(y).size < 3) again();
-      return tb({
-        prompt: 'An invented study of ' + n + ' counties recorded the percentage of adults who smoke ($x$) and the rate of hospital admissions for chronic lung disease per 10,000 adults ($y$).\n\n| $x$ | ' + x.join(' | ') + ' |\n|' + Array(n + 2).join('---|') + '\n| $y$ | ' + y.join(' | ') + ' |\n\nCompute the least-squares slope, the intercept and Pearson\'s $r$. Round to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Slope $b_1$', { v: r2(slope) }], ['Intercept $b_0$', { v: r2(icpt), tol: pathTol(icpt, P.my - r2(slope) * P.mx, 0.011) }], ['$r$', { v: r2(P.r) }]],
-        hints: ['$b_1 = S_{xy}/S_{xx}$ with $S_{xy} = \\sum(x - \\bar{x})(y - \\bar{y})$ and $S_{xx} = \\sum(x - \\bar{x})^2$.', '$b_0 = \\bar{y} - b_1\\bar{x}$; $r = S_{xy}/\\sqrt{S_{xx}S_{yy}}$.'],
-        why: '$\\bar{x} = ' + f2(P.mx) + '$, $\\bar{y} = ' + f2(P.my) + '$, $S_{xy} = ' + f2(P.sxy) + '$, $S_{xx} = ' + f2(P.sxx) + '$, $S_{yy} = ' + f2(P.syy) + '$. Slope $' + f2(slope) + '$, intercept $' + f2(icpt) + '$, $r = ' + f2(P.r) + '$. These are counties, not people: an ecological association does not show that smokers are the ones admitted.',
-        meta: { kind: kind, x: x, y: y },
-      });
-    }
-    if (kind === 1) {
-      const b0 = r1(4.2 + r.rand() * 1.2), b1 = r3(0.02 + r.rand() * 0.015), age = r.int(25, 75);
-      const yhat = b0 - b1 * age;
-      return num({
-        prompt: 'In an invented sample of adults who never smoked, the fitted line for lung function was $\\widehat{FEV_1} = ' + b0 + ' - ' + b1 + ' \\times \\text{age}$, with $FEV_1$ in liters and age in years (data from ages 25 to 75). What is the predicted $FEV_1$ at age ' + age + '? Round to two decimal places.',
-        answer: r2(yhat), tol: TOL2,
-        hints: ['Substitute the age into the equation.'],
-        why: '$' + b0 + ' - ' + b1 + ' \\times ' + age + ' = ' + f2(yhat) + '$ liters. The slope means about ' + Math.round(b1 * 1000) + ' mL less per year of age on average; predictions outside ages 25 to 75 would be extrapolation.',
-        meta: { kind: kind, b0: b0, b1: b1, age: age },
-      });
-    }
-    const rr = r2(r.pick([-1, 1]) * (0.2 + r.rand() * 0.7));
-    return num({
-      prompt: 'In an invented study of ' + r.int(40, 200) + ' census tracts, the correlation between median household income and the rate of preventable hospital stays was $r = ' + f2(rr) + '$. What percentage of the variation in the rate is accounted for by a straight-line relationship with income? Round to one decimal place.',
-      answer: r1(100 * rr * rr), tol: '0.11', unit: '%',
-      hints: ['In simple linear regression, $R^2 = r^2$.'],
-      why: '$r^2 = (' + f2(rr) + ')^2 = ' + f4(rr * rr) + '$, about ' + f1(100 * rr * rr) + '% of the variance. The rest reflects other causes and noise; and an association between tracts does not by itself show what income does for any person.',
-      meta: { kind: kind, r: rr },
-    });
-  };
-
-  // ---------- M1-10 multiple linear regression and confounding ----------
-  G['M1-10'] = function (r) {
-    const kind = r.int(0, 2);
-    if (kind === 0) {
-      const b0 = r.int(92, 104), bAge = r2(0.3 + r.rand() * 0.4), bSalt = r2(1 + r.rand() * 2), bAct = r2(-(0.5 + r.rand() * 2));
-      const age = r.int(30, 70), salt = r.int(2, 6), act = r.pick([0, 1]);
-      const yhat = b0 + bAge * age + bSalt * salt + bAct * act;
-      return num({
-        prompt: 'An invented regression of systolic blood pressure (mm Hg) gave $\\hat{y} = ' + b0 + ' + ' + f2(bAge) + '\\,\\text{age} + ' + f2(bSalt) + '\\,\\text{sodium} ' + f2(bAct).replace('-', '- ') + '\\,\\text{active}$, with age in years, sodium in grams a day and active $= 1$ for adults meeting the activity guideline. What is the predicted pressure for a ' + age + '-year-old eating ' + salt + ' g of sodium a day who is ' + (act ? '' : 'not ') + 'active? Round to two decimal places.',
-        answer: r2(yhat), tol: TOL2,
-        hints: ['Substitute each value, with active $= ' + act + '$.'],
-        why: '$' + b0 + ' + ' + f2(bAge) + ' \\times ' + age + ' + ' + f2(bSalt) + ' \\times ' + salt + ' ' + f2(bAct).replace('-', '- ') + ' \\times ' + act + ' = ' + f2(yhat) + '$ mm Hg.',
-        meta: { kind: kind, b0: b0, bAge: bAge, bSalt: bSalt, bAct: bAct, age: age, salt: salt, act: act },
-      });
-    }
-    if (kind === 1) {
-      const crude = r2(1.5 + r.rand() * 4), adj = r2(crude * (0.45 + r.rand() * 0.5));
-      const pc = 100 * (crude - adj) / adj;
-      return num({
-        prompt: 'In an invented study, the crude regression coefficient for daily hours of screen time on a depression score was ' + f2(crude) + ' points per hour. After adjustment for sleep duration it was ' + f2(adj) + '. By what percentage did the coefficient change, using the change-in-estimate formula $(b_{\\text{crude}} - b_{\\text{adjusted}})/b_{\\text{adjusted}} \\times 100$? Round to one decimal place.',
-        answer: r1(pc), tol: '0.11', unit: '%',
-        hints: ['Use the adjusted coefficient as the denominator, as the formula states.'],
-        why: '$(' + f2(crude) + ' - ' + f2(adj) + ')/' + f2(adj) + ' \\times 100 = ' + f1(pc) + '\\%$. A change of more than about 10% is a common rule of thumb for confounding, but only if sleep is a confounder: if screen time affects depression partly by shortening sleep, sleep is a mediator and adjusting for it removes part of the effect.',
-        meta: { kind: kind, crude: crude, adj: adj },
-      });
-    }
-    const b = r2(r.pick([-1, 1]) * (0.5 + r.rand() * 3));
-    const right = 'Among adults of the same age and sex, each additional year of schooling is associated with a ' + f2(Math.abs(b)) + '-point ' + (b > 0 ? 'higher' : 'lower') + ' average score.';
-    return mc(r, {
-      prompt: 'An invented multiple regression of a health literacy score on years of schooling, age and sex gave a coefficient of ' + f2(b) + ' for years of schooling. Which interpretation is correct?',
-      right: right,
-      wrong: ['Each additional year of schooling causes the score of every person to change by ' + f2(b) + ' points.',
-        'Years of schooling explains ' + f2(Math.abs(b)) + '% of the variation in the score.',
-        'Among adults of the same age and sex, each additional point of the score is associated with ' + f2(Math.abs(b)) + ' more years of schooling.'],
-      hints: ['A coefficient in a multiple regression compares people who differ by one unit in that variable and have the same values of the others.'],
-      why: right + ' It is an average association, not a causal effect for each person, and it describes the outcome per unit of the predictor, not the other way around.',
-      meta: { kind: kind, b: b },
-    });
-  };
-
-  // ---------- M1-11 logistic regression ----------
-  G['M1-11'] = function (r) {
-    const kind = r.int(0, 2);
-    if (kind === 0) {
-      const beta = r3(r.pick([-1, 1]) * (0.2 + r.rand() * 1.1)), se = r3(0.08 + r.rand() * 0.25);
-      const OR = Math.exp(beta), lo = Math.exp(beta - Z * se), hi = Math.exp(beta + Z * se);
-      return tb({
-        prompt: 'An invented logistic regression of flu vaccination (yes or no) among adults gave a coefficient of ' + beta.toFixed(3) + ' (standard error ' + se.toFixed(3) + ') for having a regular source of care, adjusted for age and insurance. Compute the adjusted odds ratio and its 95% confidence interval. Round to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Odds ratio', { v: r2(OR) }], ['Lower limit', { v: r2(lo) }], ['Upper limit', { v: r2(hi) }]],
-        hints: ['$OR = e^{\\beta}$.', 'The interval is $e^{\\beta \\pm 1.96\\,SE}$: compute it on the coefficient scale, then exponentiate.'],
-        why: '$OR = e^{' + beta.toFixed(3) + '} = ' + f2(OR) + '$; the interval is $e^{' + beta.toFixed(3) + ' \\pm 1.96 \\times ' + se.toFixed(3) + '}$ = ' + f2(lo) + ' to ' + f2(hi) + '. Vaccination is common, so this odds ratio would overstate the risk ratio.',
-        meta: { kind: kind, beta: beta, se: se },
-      });
-    }
-    if (kind === 1) {
-      const b0 = r2(-(3 + r.rand() * 2)), b1 = r3(0.03 + r.rand() * 0.04), age = r.int(30, 80);
-      const lp = b0 + b1 * age, p = 1 / (1 + Math.exp(-lp));
-      return num({
-        prompt: 'An invented logistic model for having hypertension gave $\\text{logit}(p) = ' + f2(b0) + ' + ' + b1.toFixed(3) + ' \\times \\text{age}$, with age in years. What is the predicted probability for a ' + age + '-year-old? Round to three decimal places.',
-        answer: r3(p), tol: '0.0015',
-        hints: ['Compute the linear predictor first, then $p = 1/(1 + e^{-\\text{logit}})$.'],
-        why: 'Logit $= ' + f2(b0) + ' + ' + b1.toFixed(3) + ' \\times ' + age + ' = ' + f3(lp).replace(/^/, lp < 0 ? '-' : '') + '$; $p = 1/(1 + e^{' + f3(-lp).replace(/^/, -lp < 0 ? '-' : '') + '}) = ' + f3(p) + '$.',
-        meta: { kind: kind, b0: b0, b1: b1, age: age },
-      });
-    }
-    const b = r3(0.3 + r.rand() * 1.2), OR = Math.exp(b);
-    return mc(r, {
-      prompt: 'In an invented logistic regression of current asthma on living within 150 meters of a major road (1 = yes), adjusted for age, sex and smoking at home, the coefficient was ' + b.toFixed(3) + ' ($e^{' + b.toFixed(3) + '} = ' + f2(OR) + '$). Which interpretation is correct?',
-      right: 'Adjusted for age, sex and smoking at home, the odds of asthma are ' + f2(OR) + ' times as high for people living near a major road.',
-      wrong: ['People living near a major road are ' + f2(OR) + ' times as likely to have asthma, whatever the prevalence.',
-        'Living near a major road raises the probability of asthma by ' + b.toFixed(3) + ' percentage points.',
-        'Adjusted for age, sex and smoking at home, ' + Math.round(100 * b) + '% of asthma is caused by living near a major road.'],
-      hints: ['Exponentiating a logistic coefficient gives an odds ratio, not a risk ratio or a difference in probability.'],
-      why: '$e^{\\beta}$ is the adjusted odds ratio. It approximates the risk ratio only when the outcome is rare; asthma is common enough that the risk ratio would be smaller. The coefficient itself is a difference in log odds.',
-      meta: { kind: kind, b: b },
-    });
-  };
-
-  // ---------- M1-12 nonparametric methods, sample size, power and reporting ----------
-  G['M1-12'] = function (r) {
-    const kind = r.int(0, 2);
-    if (kind === 0) {
-      const p = r.pick([0.1, 0.2, 0.3, 0.4, 0.5]), E = r.pick([0.02, 0.03, 0.04, 0.05]);
-      const n = Math.ceil(Z * Z * p * (1 - p) / (E * E) - 1e-9);
-      return num({
-        prompt: 'An invented health department plans a survey to estimate the share of adults who had a blood pressure check in the past year. A pilot suggests about ' + Math.round(100 * p) + '%. How many adults are needed for a 95% margin of error of ' + Math.round(100 * E) + ' percentage points, $n = 1.96^2 p(1-p)/E^2$, rounded up?',
-        answer: n, tol: '0.01',
-        hints: ['Use $p = ' + p + '$ and $E = ' + E + '$, and round up to the next whole person.'],
-        why: '$n = 1.96^2 \\times ' + p + ' \\times ' + r2(1 - p) + '/' + E + '^2 = ' + f2(Z * Z * p * (1 - p) / (E * E)) + '$, so ' + n + ' adults (before allowing for nonresponse, which raises the number to invite).',
-        meta: { kind: kind, p: p, E: E },
-      });
-    }
-    if (kind === 1) {
-      const sigma = r.int(8, 20), delta = r.int(3, 10);
-      const raw = 2 * Math.pow(1.96 + 0.84, 2) * sigma * sigma / (delta * delta), n = Math.ceil(raw - 1e-9);
-      if (n < 8) again();
-      return num({
-        prompt: 'An invented trial will compare mean systolic blood pressure between two groups. The standard deviation is about ' + sigma + ' mm Hg, and the smallest difference worth detecting is ' + delta + ' mm Hg. With a two-sided $\\alpha = 0.05$ ($z = 1.96$) and 80% power ($z = 0.84$), how many participants are needed per group, $n = 2(z_{\\alpha/2} + z_{\\beta})^2\\sigma^2/\\Delta^2$, rounded up?',
-        answer: n, tol: '0.01',
-        hints: ['$(1.96 + 0.84)^2 = 7.84$.'],
-        why: '$n = 2 \\times 7.84 \\times ' + sigma * sigma + '/' + delta * delta + ' = ' + f2(raw) + '$, so ' + n + ' per group, ' + 2 * n + ' in all, before allowing for dropout. Halving the difference to detect would multiply the sample size by four.',
-        meta: { kind: kind, sigma: sigma, delta: delta },
-      });
-    }
-    const S = r.pick([
-      ['Two independent groups of 12 patients each, with hospital stays (days) that are strongly right-skewed with a few very long stays.', 'The Wilcoxon rank-sum (Mann-Whitney) test'],
-      ['The same 10 adults rated their pain before and after a program, on a 0 to 10 scale with skewed differences.', 'The Wilcoxon signed-rank test'],
-      ['Three independent groups of 9 children each, with skewed numbers of missed school days.', 'The Kruskal-Wallis test'],
-    ]);
-    const all = ['The Wilcoxon rank-sum (Mann-Whitney) test', 'The Wilcoxon signed-rank test', 'The Kruskal-Wallis test', 'Pearson\'s chi-square test'];
-    return mc(r, {
-      prompt: 'Invented data: ' + S[0] + ' Which rank-based test fits the design?',
-      right: S[1], wrong: all.filter(function (x) { return x !== S[1]; }),
-      hints: ['Match the test to the design: two independent groups, paired measurements, or more than two groups.'],
-      why: S[1] + ' fits: ' + (S[1].indexOf('rank-sum') >= 0 ? 'it compares two independent groups using ranks, so a few very long stays do not dominate.' : S[1].indexOf('signed-rank') >= 0 ? 'it ranks the paired differences, so it suits repeated measurements on the same people.' : 'it extends the rank-sum test to more than two independent groups.') + ' Chi-square is for categorical outcomes.',
-      meta: { kind: kind },
-    });
-  };
 
   const api = { generators: G, has: function (k) { return !!G[k]; }, make: make,
-    _stats: { mean: mean, sd: sd, median: median, pearson: pearson, normCdf: normCdf, tCdf: tCdf, tCrit: tCrit, chi2Crit: chi2Crit, fCrit: fCrit } };
+    _stats: { mean: mean, sd: sd, median: median, pearson: pearson, normCdf: normCdf, normInv: normInv, phiTable: phiTable, tCdf: tCdf, tCrit: tCrit, chi2Crit: chi2Crit, fCrit: fCrit },
+    _act: { spread: spread, roundTo: roundTo, fx: fx, fmtc: fmtc, usd: usd, tnum: tnum, pct: pct, tpct: tpct, aImm: aImm, aDue: aDue, sImm: sImm, sDue: sDue,
+      dOf: dOf, deltaOf: deltaOf, effFromNominal: effFromNominal, nominalFromEff: nominalFromEff, effFromNominalD: effFromNominalD,
+      Ia: Ia, Da: Da, lifeTable: lifeTable, SULT: SULT } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ToEGen = api;
 })(typeof window !== 'undefined' ? window : this);

@@ -1,0 +1,273 @@
+@lesson
+title: Model validation: checks, reconciliation and sensitivity testing
+summary: Validate a model with internal checks that totals add, a reconciliation to an independent hand calculation and sensitivity tests, and write up what a reviewer finds.
+objective: Write checks that test a model's internal consistency, such as totals that must add up.
+objective: Reconcile a model's result to an independent calculation and explain what agreement does and does not show.
+objective: Run a sensitivity test by changing one assumption at a time and report the change in the output.
+objective: Report a failed check clearly enough for the modeler to find the cause.
+reading: lifelib documentation: how its example models are tested and compared with other calculations (look up the discussion of model checks and tests); and the actuarial standard of practice on modeling (ASOP No. 56) for what validation is expected to cover.
+
+@article
+At the invented Brightwater Pensions, a junior analyst has built a loan schedule model, and Ayesha Rahman, the reviewer, is asked to sign it off. She does not read every line of code first. She runs checks: does the schedule end at zero, do the columns add to the right totals, does the result agree with a hand calculation, and how much does it move when an assumption changes? A model that passes these has earned some trust; one that fails them has told the reviewer exactly where to look.
+
+### Kinds of check
+
+- **Input checks**: the inputs are in range (a rate that is not negative by accident, probabilities between 0 and 1, lists of equal length). Failing early is cheaper than a wrong answer later.
+- **Internal consistency checks**: relationships that must hold inside the model. In a loan schedule, each row's interest plus principal equals the payment, the principal column adds to the loan, and the last balance is zero; in a profit test, the signature is the profit times the survival probability; in a triangle, the total reserve is the total ultimate minus the total paid.
+- **Reconciliation to an independent calculation**: recompute one result by a different route (a closed form, a hand calculation, a spreadsheet, another program) and compare. Agreement to a tolerance supports the implementation. It does not show that the assumptions are right.
+- **Reasonableness and limiting cases**: the sign and size of results make sense; a zero rate, a zero term or a probability of 0 or 1 gives a case you can compute by hand.
+- **Sensitivity tests**: change one assumption at a time by a stated amount and record how the output moves. Large, unexpected sensitivities or no sensitivity where there should be some are both findings.
+- **Regression tests**: after any change, rerun the saved tests, and compare the new outputs with the old ones to see what moved.
+
+### A reconciliation, step by step
+
+Write the independent calculation first or from a different formula, not from the model's own code. Compute the difference and the relative difference, and compare it with a tolerance chosen before you look: for floating-point arithmetic a relative difference of $10^{-9}$ is typical; for results compared with a hand calculation rounded to cents, half a cent. A difference that is small but not zero needs an explanation, such as rounding; a large one needs the model fixed.
+
+### Sensitivity testing in code
+
+A sensitivity test reruns the model with one input multiplied by a factor and compares the new output with the base output. If `model(**params)` is a function of named inputs, then for each multiplier $m$ compute `model(**dict(base, name=base[name] * m))` and the percent change $100\,(\text{new}/\text{base} - 1)$. Change one input at a time, so you can see which one moves the result, and leave the base dictionary untouched. For the value of a 10-year term insurance with a constant probability of death $q = 0.02$ per year at an annual effective rate of 5%, the value is 0.142397; raising $q$ by 10% gives 0.155385, a rise of 9.1%, and lowering the interest rate to 4% gives 0.149338, a rise of 4.9%. Mortality moves the result nearly proportionally, interest much less, which tells the reviewer where assumption quality matters most.
+
+### Reporting a finding
+
+A good finding says what was checked, what was expected, what was found, and the size of the difference. "Final balance is 685.07, expected 0" is better than "schedule is wrong". If you can, say where the cause may lie (for example, interest charged on the wrong balance), but separate the evidence from the guess.
+
+### Where actuaries meet this
+
+The actuarial standard of practice on modeling (ASOP No. 56) expects, in principle, that actuaries understand the models they use, test them and be able to explain their limitations. Models also reach other people through peer review, so reviewers need checks they can rerun. A spreadsheet model is validated the same way, with a check cell next to each total.
+
+@example
+title: Catching an error with three checks
+problem: A model's 3-payment schedule for a \$3,000 loan at an annual effective rate of 5% shows a payment of \$1,101.63 and these rows (interest, principal, balance after): row 1: 150.00, 951.63, 2,048.37; row 2: 102.42, 999.21, 1,049.16; row 3: 52.46, 1,049.17, -0.01. A second model version shows row 2's interest as 150.00. Which checks catch the second version?
+step: First version: each row has interest plus principal equal to the payment (150.00 + 951.63 = 1,101.63), the interest equals 5% of the previous balance (0.05 × 2,048.37 = 102.42), the principal adds to $951.63 + 999.21 + 1{,}049.17 = 3{,}000.01$, and the last balance is $-0.01$, zero to rounding.
+step: Second version: row 2's interest of 150.00 is not 5% of 2,048.37, so the check "interest equals the rate times the previous balance" fails at row 2.
+step: The wrong interest also changes that row's principal, so the principal column no longer adds to \$3,000 and the final balance is no longer zero: the other two checks fail as well.
+step: The first failing check, interest against the previous balance, points to row 2 and to the interest formula, which is where the repair should start.
+answer: The interest-rule check fails at row 2, and the principal-total and final-balance checks also fail.
+
+@example
+title: A sensitivity table
+problem: The value of an invented 10-year term insurance (benefit 1 at the end of the year of death, constant probability of death $q$ each year, annual effective rate $i$) is 0.142397 at $q = 0.02$ and $i = 5\%$. Report the sensitivity to $q$ and to $i$.
+step: Raise $q$ by 10% to 0.022: the value is 0.155385, a change of $+9.1\%$. Lower $q$ by 10% to 0.018: 0.129191, a change of $-9.3\%$.
+step: Lower $i$ to 4%: 0.149338, a change of $+4.9\%$. Raise $i$ to 6%: 0.135938, a change of $-4.5\%$.
+step: Compare the sizes: a 10% change in the mortality assumption moves the value by about 9%, whereas a 1 percentage point change in the interest rate (a 20% change in $i$) moves it by about 5%.
+step: Interpret: the result is almost proportional to mortality, so errors in the mortality assumption pass straight into the answer. A sensitivity table does not say which assumption is right, only which ones matter most.
+answer: About +9.1% and -9.3% for a 10% change in $q$; about +4.9% and -4.5% for a 1 point change in $i$.
+
+@mistakes
+- Reconciling to a calculation that uses the same code or the same formula as the model, which cannot catch a shared error: the independent calculation must take a different route.
+- Treating agreement on one case as proof of the model: it supports that case, and the edge cases need their own checks.
+- Changing two assumptions at once in a sensitivity test, so you cannot tell which one caused the change.
+- Choosing the tolerance after seeing the difference.
+
+@case
+title: A reviewer examines a loan schedule
+exhibit: Loan and assumptions
+An invented \$8,000 loan is repaid with 4 level payments at the end of each year at an annual effective rate of 6%. The model's level payment is \$2,308.73.
+exhibit: Model output
+| Year | Payment (\$) | Interest (\$) | Principal (\$) | Balance after (\$) |
+|---:|---:|---:|---:|---:|
+| 1 | 2,308.73 | 480.00 | 1,828.73 | 6,171.27 |
+| 2 | 2,308.73 | 480.00 | 1,828.73 | 4,342.54 |
+| 3 | 2,308.73 | 480.00 | 1,828.73 | 2,513.81 |
+| 4 | 2,308.73 | 480.00 | 1,828.73 | 685.08 |
+exhibit: Hand check
+The reviewer computes $a_{\angl{4}\,0.06} = (1 - 1.06^{-4})/0.06 = 3.465106$ and the payment $8{,}000/3.465106 = \$2{,}308.73$.
+
+@practice num
+case: 1
+prompt: A correct schedule has total interest equal to the total payments minus the loan. By how much does the total interest in the Model output exceed the correct total interest? Use the exact payment from the closed form, and round to the nearest cent.
+answer: 685.07
+unit: dollars
+tol: 0.005
+check: 4 * 480 - (4 * (8000 * 0.06 / (1 - 1.06 ** -4)) - 8000)
+hint: Correct total interest = 4 × payment − 8,000.
+hint: The model's total interest is the sum of its interest column.
+solution: The correct total interest is $4 \times 2{,}308.7319 - 8{,}000 = \$1{,}234.93$. The model's interest column adds to $4 \times 480.00 = \$1{,}920.00$. The excess is \$685.07, which is also the amount left in the final balance (up to rounding), a clue about the cause.
+
+@practice matrix
+case: 1
+prompt: A reviewer applies five checks to the Model output. For each check, choose whether the model passes or fails.
+column: Pass
+column: Fail
+row: The payment equals the closed-form level payment => Pass
+row: In every row, interest plus principal equals the payment => Pass
+row: The balance after the last payment is zero => Fail
+row: The principal column adds to the amount borrowed => Fail
+row: The interest in year 2 equals 6% of the balance after year 1 => Fail
+hint: Check the last balance against 0, and the interest in year 2 against 0.06 × 6,171.27.
+hint: The principal column adds to $4 \times 1{,}828.73 = 7{,}314.92$.
+solution: The payment of \$2,308.73 matches the closed form, and every row has interest plus principal equal to the payment ($480.00 + 1{,}828.73$). But the final balance is \$685.08, not zero; the principal column adds to \$7,314.92, not \$8,000; and year 2's interest should be $0.06 \times 6{,}171.27 = \$370.28$, not \$480.00.
+
+@practice mc
+case: 1
+prompt: Which is the most likely cause of the failed checks in the Model output?
+choice*: The interest in each year was computed on the original loan amount instead of on the outstanding balance.
+choice: The payment was computed as an annuity-due instead of an annuity-immediate.
+choice: A nominal rate of 6% convertible monthly was used instead of an annual effective rate of 6%.
+choice: The loan was assumed to have five payments instead of four.
+choice: The principal was added to the balance instead of subtracted from it.
+hint: Compare each year's interest with the interest on the original \$8,000.
+solution: Every year's interest is exactly $0.06 \times 8{,}000 = \$480.00$, the interest on the original loan, so the model never lets the interest fall as the balance falls. The payment itself is correct for a four-payment annuity-immediate at 6% effective, which rules out an annuity-due or a nominal-rate error, and the balance does fall by the principal each year, so the principal is subtracted correctly.
+
+@practice self
+case: 1
+prompt: Write a finding of three or four sentences that the reviewer could send to the modeler. State what was checked, what was found, the size of the difference, and the likely cause, and keep the evidence separate from the guess.
+solution: The schedule was checked against three relationships. The payment of \$2,308.73 matches the closed-form payment, and each row's interest plus principal equals the payment. However, the balance after the fourth payment is \$685.08 instead of 0, the principal column adds to \$7,314.92 instead of \$8,000, and the year-2 interest of \$480.00 should be \$370.28 (6% of the \$6,171.27 balance). The pattern, with interest equal to \$480.00 (6% of \$8,000) in every year, suggests that interest is being charged on the original loan balance instead of the outstanding balance; please confirm in the interest formula, and rerun the checks after the fix.
+hint: Start with what passed, then what failed, with numbers, then the possible cause.
+rubric: Says what was checked and what passed.
+rubric: Gives the failing results with their numbers (final balance, principal total or the year-2 interest).
+rubric: Offers a likely cause and labels it as a suspicion to be confirmed.
+
+@practice num
+prompt: An invented 8-year term insurance pays 1 at the end of the year of death, with a constant probability of death of 0.015 each year and an annual effective rate of 5%, and its value is 0.092364. If the probability of death is raised by 50% to 0.0225, the value becomes 0.135254. Find the percent change in the value, to one decimal place.
+answer: 46.4
+unit: %
+tol: 0.05
+check: (0.135254 / 0.092364 - 1) * 100
+hint: Percent change = 100 × (new value / base value − 1).
+solution: $0.135254/0.092364 = 1.4644$, so the value rises by 46.4%, slightly less than the 50% rise in the probability of death, because later deaths are discounted more and survival reduces the weight of later years.
+
+@practice code
+prompt: Write `check_schedule(rows, loan, j, tol=0.01)` that tests a loan schedule whose rows are `(k, payment, interest, principal, balance)`, with `j` the interest rate per period. Return the list of names of the checks that fail, in this order: `"row_sum"` (some row has `abs(payment - interest - principal) > tol`), `"interest_rule"` (some row's interest differs by more than `tol` from `j` times the previous balance, which is `loan` for row 1), `"principal_total"` (the principal column does not add to `loan` within `tol`) and `"final_balance"` (the last balance is more than `tol` from 0). A good schedule returns an empty list.
+starter:
+```python
+def check_schedule(rows, loan, j, tol=0.01):
+    pass
+```
+tests:
+```python
+good = [(1, 2308.7319, 480.0, 1828.7319, 6171.2681), (2, 2308.7319, 370.2761, 1938.4558, 4232.8123),
+        (3, 2308.7319, 253.9687, 2054.7632, 2178.0491), (4, 2308.7319, 130.6829, 2178.0490, 0.0001)]
+assert check_schedule(good, 8000, 0.06) == []
+bug = [(k, 2308.7319, 480.0, 1828.7319, 8000 - k * 1828.7319) for k in range(1, 5)]
+assert check_schedule(bug, 8000, 0.06) == ["interest_rule", "principal_total", "final_balance"]
+changed = [good[0], (2, 2308.7319, 370.2761, 1943.4558, 4232.8123), good[2], good[3]]
+assert check_schedule(changed, 8000, 0.06) == ["row_sum", "principal_total"]
+assert check_schedule(good, 8000, 0.06, tol=1e-9) != []
+assert check_schedule([(1, 100.0, 5.0, 95.0, 0.0)], 95.0, 0.0526315789) == []
+```
+model:
+```python
+def check_schedule(rows, loan, j, tol=0.01):
+    """Names of the internal-consistency checks that a loan schedule fails."""
+    failed = []
+    if any(abs(pay - interest - principal) > tol for _, pay, interest, principal, _ in rows):
+        failed.append("row_sum")
+    previous = loan
+    interest_bad = False
+    for _, _, interest, _, balance in rows:
+        if abs(interest - j * previous) > tol:
+            interest_bad = True
+        previous = balance
+    if interest_bad:
+        failed.append("interest_rule")
+    if abs(sum(r[3] for r in rows) - loan) > tol:
+        failed.append("principal_total")
+    if abs(rows[-1][4]) > tol:
+        failed.append("final_balance")
+    return failed
+```
+hint: Keep the previous balance in a variable that starts at `loan`.
+hint: Build the list of failures in the order the prompt gives, adding a name only if its check fails.
+solution: Each check tests one relationship that a correct schedule must satisfy. The bug case reproduces the case's error (interest on the original loan), which fails three checks at once, the second case changes one principal and fails only the two checks that involve principal and the row total, and a very tight tolerance shows that rounded schedules fail an exact test, so the tolerance must be chosen to match the rounding.
+
+@practice code
+prompt: Write `sensitivity(model, base, name, multipliers)` that returns a list of tuples `(multiplier, value, pct_change)`, one for each multiplier `m` in `multipliers`: `value` is `model(**changed)` where `changed` is a copy of `base` with `base[name]` multiplied by `m`, and `pct_change` is `100 * (value / base_value - 1)` with `base_value = model(**base)`. Do not change `base`. Raise a `KeyError` if `name` is not in `base`.
+starter:
+```python
+def sensitivity(model, base, name, multipliers):
+    pass
+```
+tests:
+```python
+def product(x, y):
+    return x * y
+
+base = {"x": 10, "y": 2}
+out = sensitivity(product, base, "x", [0.5, 1, 2])
+assert [row[1] for row in out] == [10, 20, 40]
+assert [round(row[2], 9) for row in out] == [-50.0, 0.0, 100.0]
+assert base == {"x": 10, "y": 2}
+
+def term_value(q, term, i):
+    v = 1 / (1 + i)
+    return sum(v ** k * (1 - q) ** (k - 1) * q for k in range(1, term + 1))
+
+out = sensitivity(term_value, {"q": 0.02, "term": 10, "i": 0.05}, "q", [1.1])
+assert abs(out[0][1] - 0.15538467) < 1e-7 and abs(out[0][2] - 9.121037) < 1e-4
+assert sensitivity(product, base, "y", []) == []
+assert raises(KeyError, sensitivity, product, base, "z", [1.0])
+```
+model:
+```python
+def sensitivity(model, base, name, multipliers):
+    """Change one input of `model` by each multiplier and report the output change."""
+    if name not in base:
+        raise KeyError(name)
+    base_value = model(**base)
+    rows = []
+    for m in multipliers:
+        changed = dict(base)
+        changed[name] = base[name] * m
+        value = model(**changed)
+        rows.append((m, value, 100 * (value / base_value - 1)))
+    return rows
+```
+hint: Compute the base value once, before the loop.
+hint: Copy `base` with `dict(base)` for each multiplier so the original is never changed.
+solution: Each row is the model rerun with one input scaled, compared with the base result, which is what a one-at-a-time sensitivity test does. Copying the dictionary protects the base case, the zero-length list of multipliers returns an empty list, and the second test reproduces the term insurance sensitivity of the article.
+
+@quiz mc
+prompt: A reviewer recomputes a model's result with a different method (a closed-form formula) and finds that the two agree to nine decimal places. What has been shown?
+choice*: The model's calculation reproduces the independent calculation for that case, which supports the implementation but says nothing about whether the assumptions are right.
+choice: The assumptions in the model are correct.
+choice: The model is correct for every possible set of inputs.
+choice: Sensitivity testing is no longer needed.
+choice: The model's documentation is complete.
+hint: What did the two calculations have in common?
+solution: Both calculations used the same inputs, so agreement shows only that the model computes what the formula says for those inputs. It does not test the assumptions, other inputs, edge cases, the documentation or how much the result depends on each assumption, which are the jobs of other checks.
+
+@quiz num
+prompt: An invented 5-year term insurance pays 1 at the end of the year of death, with a constant probability of death 0.03 each year and an annual effective rate of 4%. Its value is 0.126079. When the probability of death is raised by 25% to 0.0375, the value becomes 0.155347. Find the percent change in the value, to one decimal place.
+answer: 23.2
+unit: %
+tol: 0.05
+check: (0.155347 / 0.126079 - 1) * 100
+hint: Percent change = 100 × (new / base − 1).
+solution: $0.155347/0.126079 = 1.23213$, so the value rises by 23.2%, a little less than the 25% increase in the probability of death.
+
+@quiz code
+prompt: Write `run_checks(checks)` where `checks` is a list of `(name, function)` pairs and each function takes no arguments. Return a dictionary mapping each name to `"pass"` if the function returns `True`, `"fail"` if it returns anything else, and `"error"` if it raises an exception. One failing or broken check must not stop the others from running.
+starter:
+```python
+def run_checks(checks):
+    pass
+```
+tests:
+```python
+def divide():
+    return 1 / 0
+
+checks = [("adds", lambda: 1 + 1 == 2), ("wrong", lambda: 2 + 2 == 5), ("broken", divide), ("none", lambda: None)]
+assert run_checks(checks) == {"adds": "pass", "wrong": "fail", "broken": "error", "none": "fail"}
+assert run_checks([]) == {}
+assert list(run_checks(checks).keys()) == ["adds", "wrong", "broken", "none"]
+assert run_checks([("one", lambda: 1)]) == {"one": "fail"}
+```
+model:
+```python
+def run_checks(checks):
+    """Run each check, recording pass, fail or error without stopping."""
+    results = {}
+    for name, check in checks:
+        try:
+            outcome = check()
+        except Exception:
+            results[name] = "error"
+        else:
+            results[name] = "pass" if outcome is True else "fail"
+    return results
+```
+hint: Wrap the call in `try` and `except` so that an exception in one check does not end the run.
+hint: Compare the outcome with `True` using `is`, so that `1` or `None` does not pass.
+solution: A check that raises an exception is a finding of a different kind from one that returns False, so it gets its own label. Running every check, whatever happens to the others, gives the reviewer a complete picture in one pass. Requiring the result to be exactly `True` keeps a check that accidentally returns a number from passing.

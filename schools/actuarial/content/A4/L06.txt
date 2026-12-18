@@ -1,0 +1,283 @@
+@lesson
+title: Principal components and clustering for features
+summary: Use principal components analysis to summarize correlated numeric variables and k-means clustering to group similar records, and judge when the new variables help a predictive model.
+objective: Explain what principal components are, compute the proportion of variance each explains from a correlation matrix, and choose how many to keep.
+objective: Carry out the steps of the k-means algorithm by hand and compute the within-cluster sum of squares.
+objective: Explain why variables are standardized before either method, and why both are unsupervised.
+objective: Read prcomp-style R output and decide whether principal components or clusters should be used as features.
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the unsupervised learning chapter, on principal components analysis and on k-means and hierarchical clustering (look up "proportion of variance explained" and "K-means clustering").
+
+@article
+Amara Okafor is building a pricing model at an invented insurer, Northfield Casualty, from a telematics file with eight driving measures per policy: miles driven, share of driving at night, hard-braking events per 100 miles, average speed above the limit, and so on. Many of them move together. Putting all eight in a model makes the coefficients unstable and hard to interpret, and she would also like to know whether there are natural types of driver. Both questions are **unsupervised**: they look only at the predictors, never at the target. Exam PA's Data Transformations and Unsupervised Learning topic carries 10 to 20 percent of the exam's weight, and its two main tools are principal components and clustering.
+
+### Principal components analysis
+
+Start with $p$ numeric variables that have been **standardized** (mean 0, standard deviation 1; otherwise the variable with the largest units would dominate the result). The first **principal component** is the linear combination $Z_1 = \phi_{11}X_1 + \dots + \phi_{p1}X_p$, with the weights (the **loadings**) scaled so that their squares add to 1, that has the largest variance. The second is the combination with the largest variance among those uncorrelated with the first, and so on, up to $p$ components. The components are the eigenvectors of the correlation matrix of the original variables, and the variance of each is the corresponding **eigenvalue** $\lambda_k$. The eigenvalues add to $p$, the total variance of $p$ standardized variables, so
+
+$$\text{PVE}_k = \frac{\lambda_k}{p}$$
+
+is the **proportion of variance explained** by component $k$. For two standardized variables with correlation $r$, the correlation matrix has eigenvalues $1 + r$ and $1 - r$: the stronger the correlation, the more of the information is in the first component.
+
+**How many components?** Plot the PVE (a **scree plot**) and look for the elbow where the curve flattens, or keep enough components to reach a stated share of the total variance, or keep the components whose variance exceeds 1, the average for a standardized variable. The rule is a judgment, and the choice should be explained. The **scores** of the kept components, one value per record, replace the original variables as features.
+
+Strengths: the components are uncorrelated with each other, which helps linear models, and there are fewer of them. Weaknesses: each component mixes all the variables, so a coefficient is harder to explain to a regulator or a customer; the direction of greatest variance in the predictors need not be the direction that predicts the target; and the whole transformation must be fitted on the training data and then applied unchanged to new data.
+
+### Reading R output
+
+```text
+> summary(prcomp(drivers[, 2:6], scale. = TRUE))
+Importance of components:
+                          PC1    PC2    PC3    PC4    PC5
+Standard deviation     1.5652 1.1000 0.8944 0.6000 0.4243
+Proportion of Variance 0.4900 0.2420 0.1600 0.0720 0.0360
+Cumulative Proportion  0.4900 0.7320 0.8920 0.9640 1.0000
+```
+
+The variances of the components are the squares of the standard deviations, 2.45, 1.21, 0.80, 0.36 and 0.18, which add to 5 (so five standardized variables went in). The first two components explain 73.2% of the total variance, the first three explain 89.2%, and only the first two have a variance above 1.
+
+### K-means clustering
+
+**K-means** divides $n$ records into $K$ groups so that the **within-cluster sum of squares**
+
+$$\text{WSS} = \sum_{k=1}^{K} \sum_{i \in C_k} \lVert x_i - \mu_k \rVert^2$$
+
+is small, where $\mu_k$ is the centroid (the mean vector) of cluster $C_k$. The algorithm is: (1) choose $K$ starting centers; (2) assign every record to its nearest center; (3) replace each center by the mean of its assigned records; (4) repeat steps 2 and 3 until the assignments stop changing. WSS never increases from one pass to the next, but the result can be a local minimum that depends on the starting centers, so run the algorithm from several starts and keep the best. Choose $K$ with an elbow plot of WSS against $K$ (WSS always falls as $K$ grows, so look for where the gains become small), or from the business use. Standardize first, because distances depend on units. The algorithm will return $K$ clusters from any data, whether or not real groups exist, so describe each cluster by its averages and judge whether the groups make sense. **Hierarchical clustering** instead builds a tree of merges (a dendrogram), and cutting the tree at a chosen height gives the clusters.
+
+A cluster label can be used as a categorical feature, and cluster membership can summarize a family of variables. It should also be created from the training data only.
+
+@example
+title: Variance explained with two variables
+problem: Two standardized variables have a correlation of 0.80. Find the eigenvalues of their correlation matrix, the proportion of variance each principal component explains, and the loadings of the first component.
+step: The correlation matrix is $\begin{pmatrix} 1 & 0.8 \\ 0.8 & 1 \end{pmatrix}$ with eigenvalues $1 + r = 1.8$ and $1 - r = 0.2$, which add to $p = 2$.
+step: The proportions of variance are $1.8/2 = 0.90$ and $0.2/2 = 0.10$.
+step: The first component is along the direction in which the two variables move together, so its loadings are $(1/\sqrt{2}, 1/\sqrt{2}) = (0.7071, 0.7071)$, whose squares add to 1.
+step: Interpretation: with a correlation this high, one component carries 90% of the information, and a model could use it in place of the two variables.
+answer: Eigenvalues 1.8 and 0.2; proportions 0.90 and 0.10; first loadings (0.7071, 0.7071).
+
+@example
+title: Two passes of k-means
+problem: Six invented records have values (1, 1), (2, 1), (1, 3), (6, 5), (7, 7) and (8, 6). Start with two centers (1, 1) and (2, 1) and run the algorithm until the clusters stop changing.
+step: First assignment (squared distance to each center): (1, 1) is nearer the first center (0 against 1) and (2, 1) is nearer the second. (1, 3) is nearer the first (4 against 5). (6, 5), (7, 7) and (8, 6) are nearer the second (for (6, 5): 41 against 32).
+step: New centers: the first cluster is $\{(1,1), (1,3)\}$ with center $(1, 2)$; the second is $\{(2,1), (6,5), (7,7), (8,6)\}$ with center $(5.75, 4.75)$.
+step: Second assignment: (2, 1) is now nearer the first center (squared distance 2 against 28.1), and the other points stay where they are. The clusters are $\{(1,1), (2,1), (1,3)\}$ and $\{(6,5), (7,7), (8,6)\}$, with centers $(1.333, 1.667)$ and $(7, 6)$.
+step: A third assignment changes nothing, so the algorithm stops. The within-cluster sum of squares is $3.333 + 4 = 7.333$.
+answer: Clusters $\{(1,1), (2,1), (1,3)\}$ and $\{(6,5), (7,7), (8,6)\}$ with centers (1.333, 1.667) and (7, 6) and WSS 7.333.
+
+@mistakes
+- Running PCA or k-means on unstandardized variables, so that the variable with the largest units decides the result.
+- Assuming the first principal component is the one most related to the target: PCA ignores the target.
+- Fitting PCA or the clusters on all the data, including the test set, instead of on the training data.
+- Treating the clusters as discovered facts about the world rather than a summary that depends on $K$, the starting centers and the variables used.
+
+@practice num
+prompt: A principal components analysis of four standardized variables for an invented data set gives eigenvalues of 2.4, 0.9, 0.5 and 0.2 for the correlation matrix. What percent of the total variance do the first two components explain together? Give the answer as a percent to one decimal place.
+answer: 82.5
+unit: %
+tol: 0.05
+check: (2.4 + 0.9) / 4 * 100
+hint: The eigenvalues add to the number of standardized variables.
+solution: The total variance is $p = 4$ (and indeed $2.4 + 0.9 + 0.5 + 0.2 = 4$), so the first two components explain $(2.4 + 0.9)/4 = 0.825$, or 82.5%.
+
+@practice cloze
+prompt: Complete the statement about clustering.
+cloze: K-means uses distances between records, so a variable measured in dollars with a very large range would {1} the clusters unless the variables are first {2}, and because the method never looks at the target it is a type of {3} learning.
+blank: *dominate | have no effect on | be ignored in | stabilize
+blank: *standardized | rounded | sorted | grouped
+blank: *unsupervised | supervised | reinforcement | regression
+hint: Think about which variable contributes most to a squared distance if all are left in their own units.
+solution: The squared distance is a sum over variables, so a variable with a huge range dominates it, and standardizing puts the variables on a common scale. Since there is no target, clustering is unsupervised learning.
+
+@practice code
+prompt: Write `pve(X)` that takes a data set `X` (a list of rows, each a list of numbers, with at least two rows and at least two columns) and returns the list of proportions of variance explained by the principal components of the standardized variables, from largest to smallest. Build the correlation matrix yourself (sample statistics with divisor $n - 1$) and use `psystats.eig_sym` for its eigenvalues, which it returns in decreasing order together with the eigenvectors.
+starter:
+```python
+import math
+import psystats
+
+def pve(X):
+    pass
+```
+tests:
+```python
+X = [[3, 10, 1.0], [5, 8, 2.9], [2, 12, 0.7], [8, 5, 1.1], [7, 6, 2.8], [4, 9, 2.0], [6, 7, 0.5]]
+res = pve(X)
+assert len(res) == 3
+assert abs(res[0] - 0.708418) < 1e-5 and abs(res[1] - 0.289222) < 1e-5 and abs(res[2] - 0.00236) < 1e-5
+assert abs(sum(res) - 1) < 1e-9
+Y = [[1, 2], [2, 4], [3, 6], [4, 8]]
+res = pve(Y)
+assert abs(res[0] - 1) < 1e-9 and abs(res[1]) < 1e-9
+Z = [[1, 5], [2, 3], [3, 4], [4, 4]]
+res = pve(Z)
+assert res[0] >= res[1] and abs(sum(res) - 1) < 1e-9
+```
+model:
+```python
+import math
+import psystats
+
+
+def correlation_matrix(X):
+    """Sample correlation matrix of the columns of X."""
+    n = len(X)
+    p = len(X[0])
+    cols = [[row[j] for row in X] for j in range(p)]
+    means = [math.fsum(c) / n for c in cols]
+    sds = [math.sqrt(math.fsum((v - m) ** 2 for v in c) / (n - 1)) for c, m in zip(cols, means)]
+    corr = []
+    for a in range(p):
+        row = []
+        for b in range(p):
+            cov = math.fsum((cols[a][i] - means[a]) * (cols[b][i] - means[b]) for i in range(n)) / (n - 1)
+            row.append(cov / (sds[a] * sds[b]))
+        corr.append(row)
+    return corr
+
+
+def pve(X):
+    """Proportion of variance explained by each principal component."""
+    corr = correlation_matrix(X)
+    values, _ = psystats.eig_sym(corr)
+    p = len(corr)
+    return [v / p for v in values]
+```
+hint: The correlation of two columns is their sample covariance divided by the product of their sample standard deviations.
+hint: The eigenvalues of a $p \times p$ correlation matrix add to $p$.
+solution: The principal components of standardized data are the eigenvectors of the correlation matrix, and the variance of each is its eigenvalue. Dividing each eigenvalue by $p$ gives the proportion of variance explained, so the list adds to 1. The second test uses two perfectly correlated columns, where one component carries everything.
+
+@practice code
+prompt: Write `kmeans_step(points, centers)` that does one pass of the k-means algorithm. `points` is a list of coordinate lists and `centers` is a list of coordinate lists. Assign each point to the center with the smallest squared Euclidean distance (the lowest-numbered center in a tie), then compute the new center of each cluster as the mean of its points. A cluster with no points keeps its old center. Return `(labels, new_centers)`, where `labels[i]` is the index of the center chosen for `points[i]`.
+starter:
+```python
+def kmeans_step(points, centers):
+    pass
+```
+tests:
+```python
+P = [[0, 0], [0, 2], [4, 4], [6, 4], [5, 0]]
+labels, new = kmeans_step(P, [[0, 0], [5, 3]])
+assert labels == [0, 0, 1, 1, 1]
+assert abs(new[0][0] - 0.0) < 1e-9 and abs(new[0][1] - 1.0) < 1e-9
+assert abs(new[1][0] - 5.0) < 1e-9 and abs(new[1][1] - 8 / 3) < 1e-9
+labels, new = kmeans_step(P, [[0, 0], [100, 100]])
+assert labels == [0, 0, 0, 0, 0]
+assert new[1] == [100, 100]
+assert abs(new[0][0] - 3.0) < 1e-9 and abs(new[0][1] - 2.0) < 1e-9
+labels, new = kmeans_step([[1], [3]], [[2], [2]])
+assert labels == [0, 0] and new[1] == [2]
+```
+model:
+```python
+def kmeans_step(points, centers):
+    """One k-means pass: assign points to the nearest center, then recompute the centers."""
+    def sq_dist(a, b):
+        return sum((u - v) ** 2 for u, v in zip(a, b))
+
+    labels = []
+    for point in points:
+        distances = [sq_dist(point, c) for c in centers]
+        labels.append(distances.index(min(distances)))
+    new_centers = []
+    for k, old in enumerate(centers):
+        members = [p for p, lab in zip(points, labels) if lab == k]
+        if not members:
+            new_centers.append(list(old))
+        else:
+            dim = len(old)
+            new_centers.append([sum(m[d] for m in members) / len(members) for d in range(dim)])
+    return labels, new_centers
+```
+hint: `list.index(min(values))` returns the first, lowest-numbered, minimum.
+hint: Guard the mean against a cluster with no members.
+solution: The two halves of the algorithm are an assignment to the nearest center and an update of each center to the mean of its cluster. Ties go to the lowest-numbered center, and an empty cluster keeps its center so that the number of clusters does not change. Repeating this function until the labels stop changing is the k-means algorithm.
+
+@practice table
+prompt: An invented portfolio of six policies, with standardized scores on two measures, has been grouped into two clusters. Cluster 1 holds the points (2, 3), (3, 5) and (4, 4), and cluster 2 holds the points (10, 10), (11, 8) and (12, 12). Compute each cluster's center and its within-cluster sum of squares (the sum of the squared Euclidean distances of its points to its center).
+header: Cluster | Points | Mean of first measure | Mean of second measure | Within-cluster SS
+cells: 1 | 3 | {{3}} | {{4}} | {{4}}
+cells: 2 | 3 | {{11}} | {{10}} | {{10}}
+tol: 0.001
+check: [(2 + 3 + 4) / 3, (3 + 5 + 4) / 3, (1 + 1) + (0 + 1) + (1 + 0), (10 + 11 + 12) / 3, (10 + 8 + 12) / 3, (1 + 0) + (0 + 4) + (1 + 4)]
+hint: Each center is the mean of the coordinates of its points.
+hint: The within-cluster SS adds, over the points, the squared differences from the center in both coordinates.
+solution: Cluster 1 has center $(3, 4)$ and squared distances $2$, $1$ and $1$, which add to 4. Cluster 2 has center $(11, 10)$ and squared distances $1$, $4$ and $5$, which add to 10. The total within-cluster sum of squares is 14.
+
+@practice ms
+prompt: An analyst runs a principal components analysis on six invented standardized variables and gets the output below. Select all statements the output supports.
+
+```text
+> summary(prcomp(risk[, 2:7], scale. = TRUE))
+Importance of components:
+                          PC1    PC2    PC3    PC4    PC5    PC6
+Standard deviation     1.6125 1.2000 0.9000 0.7000 0.6000 0.4000
+Proportion of Variance 0.4333 0.2400 0.1350 0.0817 0.0600 0.0267
+Cumulative Proportion  0.4333 0.6733 0.8083 0.8900 0.9500 1.0000
+```
+choice*: Three components are needed to explain at least 80% of the total variance
+choice*: The variance of the second component is $1.2^2 = 1.44$
+choice*: Only the first two components have a variance greater than 1
+choice*: The six components together explain 100% of the total variance
+choice: The first component is the original variable that is most related to the target
+choice: The first component explains 1.6125% of the variance
+hint: The proportion of variance is the component's variance divided by the sum of the variances, which is 6 here.
+solution: The cumulative proportion first exceeds 0.80 at the third component (0.8083). The variance of a component is the square of its standard deviation, so the second has $1.44$, and only the first two have variances (2.6 and 1.44) above 1. All six components together always explain everything. The first component is a combination of all the variables rather than one original variable, PCA does not use the target, and 1.6125 is a standard deviation, not a percentage.
+
+@practice self
+prompt: An invented insurer has eight highly correlated telematics measures per policy (such as miles, night driving and hard braking) and wants to predict claim frequency with a generalized linear model. A colleague suggests replacing the eight measures with the first three principal components. Another suggests replacing them with a cluster label from k-means. In 130 to 200 words, give one advantage and one disadvantage of each approach, and recommend what the analyst should check before choosing.
+hint: Think about explainability, stability of coefficients and whether the method looks at the target.
+solution: Model answer. The principal components are uncorrelated, so the coefficients of the model are more stable than with eight correlated measures, and three components may keep most of the variance; but each component mixes all eight measures, so a coefficient is harder to explain to the business or a regulator, and the directions of greatest variance in the measures are not necessarily those that predict claims. A cluster label is easy to describe (for example "high-mileage night drivers") and uses one factor with few levels, but it throws away variation within each cluster, the result depends on the number of clusters and the starting centers, and the groups may not reflect real differences in risk. Before choosing, the analyst should standardize the measures, fit the components or clusters on the training data only, check how much variance the components keep, check that the clusters are stable across different starts, and compare the claim-frequency models, using the original measures, the components and the cluster label, on held-out data.
+rubric: Gives one correct advantage and one correct disadvantage for each approach.
+rubric: Notes that both are unsupervised and may not capture what predicts claims.
+rubric: Recommends specific checks: standardizing, fitting on training data, and comparing models on held-out data.
+
+@quiz mc
+prompt: A principal components analysis is run on standardized predictors, and the first component explains 62% of their total variance. Which statement is correct?
+choice*: The first component is the direction in which the predictors vary most, and it may or may not be the direction most related to the target
+choice: The first component is the predictor with the largest correlation with the target
+choice: The first component explains 62% of the variance of the target
+choice: The remaining components are correlated with the first one
+choice: The loadings of the first component must all be positive
+hint: PCA uses only the predictors.
+solution: The first component maximizes the variance of a combination of the predictors and ignores the target, so its relation to the target is an empirical question. It is not a single predictor, it says nothing directly about the variance of the target, the components are uncorrelated by construction, and loadings can have either sign.
+
+@quiz num
+prompt: A principal components analysis of six standardized variables for an invented data set gives variances 2.1, 1.3 and 0.9 for the first three components. What percent of the total variance is left unexplained if only these three components are kept? Give the answer as a percent to two decimal places.
+answer: 28.33
+unit: %
+tol: 0.005
+check: (6 - (2.1 + 1.3 + 0.9)) / 6 * 100
+hint: The total variance of six standardized variables is 6.
+solution: The three kept components explain $2.1 + 1.3 + 0.9 = 4.3$ of the total 6, which is 71.67%, so 28.33% is left unexplained.
+
+@quiz code
+prompt: Write `within_ss(points, labels)` that returns the within-cluster sum of squares: group the points by label, find each group's mean, and add the squared Euclidean distances of every point to the mean of its own group.
+starter:
+```python
+def within_ss(points, labels):
+    pass
+```
+tests:
+```python
+assert abs(within_ss([[2, 3], [3, 5], [4, 4], [10, 10], [11, 8], [12, 12]], [0, 0, 0, 1, 1, 1]) - 14) < 1e-9
+assert abs(within_ss([[1], [2], [6]], [0, 0, 1]) - 0.5) < 1e-9
+assert abs(within_ss([[1], [2], [6]], [0, 0, 0]) - 14) < 1e-9
+assert abs(within_ss([[5, 5]], [0])) < 1e-12
+assert within_ss([], []) == 0
+```
+model:
+```python
+def within_ss(points, labels):
+    """Sum of squared distances of points to the mean of their own cluster."""
+    groups = {}
+    for point, label in zip(points, labels):
+        groups.setdefault(label, []).append(point)
+    total = 0.0
+    for members in groups.values():
+        dim = len(members[0])
+        center = [sum(m[d] for m in members) / len(members) for d in range(dim)]
+        for m in members:
+            total += sum((m[d] - center[d]) ** 2 for d in range(dim))
+    return total
+```
+hint: Collect the points of each label in a dictionary of lists first.
+solution: Each cluster's center is the mean of its points in every coordinate, and the within-cluster sum of squares is the total squared distance from the points to their own centers. This is the quantity that k-means tries to reduce and that an elbow plot shows for different numbers of clusters. A single point in its own cluster contributes zero.

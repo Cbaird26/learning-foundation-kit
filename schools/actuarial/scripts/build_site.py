@@ -1,4 +1,4 @@
-"""Assemble the offline site: one self-contained HTML file with the app, KaTeX, the catalog, the journal-entry
+"""Assemble the offline site: one self-contained HTML file with the app, KaTeX, the catalog, the practice
 generators, every finished course and the in-page Python runner embedded.
 Output: /home/claude/actuarial/site/actuarial-science-learning-foundation.html (opens by double-click, no server or network needed)."""
 import base64, json, os, re, glob, hashlib, subprocess, sys, tempfile
@@ -96,7 +96,7 @@ def main():
     os.makedirs(SITE, exist_ok=True)
     tpl = read(os.path.join(SRC, 'index.template.html'))
     gens = read(os.path.join(SRC, 'generators.good.js'))
-    app = '\n'.join(read(os.path.join(SRC, f)) for f in ('pyrunner.js', 'app_core.js', 'app_code.js', 'app_ngn.js', 'app_ex.js', 'app_tutor.js', 'app_sim.js', 'app_dash.js', 'app_static.js'))
+    app = '\n'.join(read(os.path.join(SRC, f)) for f in ('pyrunner.js', 'app_core.js', 'app_code.js', 'app_ngn.js', 'app_ex.js', 'app_tutor.js', 'app_viz.js', 'app_tools.js', 'app_explore.js', 'app_static.js'))
     app += "\nwindow.ToEApp.katexReady = function () { var h = (location.hash || '').slice(1); var s = window.ToEApp.sessions[h]; if (s) window.ToEApp.renderSession(s); else window.ToEApp.render(); };\nwindow.ToEApp.boot();\n"
     ready, blocks, courses = {}, [], []
     codes = {c['code'] for c in json.load(open(os.path.join(SRC, 'catalog.json')))['courses']}

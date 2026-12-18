@@ -1,0 +1,287 @@
+@lesson
+title: Regularized generalized linear models for a business problem
+summary: Fit ridge and lasso models, explain how the penalty shrinks coefficients, and fit and read a Poisson or logistic generalized linear model for a claims problem.
+objective: Compute ridge and lasso slopes for one predictor from the penalty formulas, and explain why only the lasso sets coefficients exactly to zero.
+objective: Standardize predictors, trace the number of nonzero lasso coefficients as the penalty grows, and explain how a penalty is chosen.
+objective: Fit a Poisson GLM with a log-exposure offset, and interpret exponentiated coefficients as rate ratios (and, for a logistic GLM, as odds ratios).
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the chapter on linear model selection and regularization (look up "ridge regression" and "the lasso"), and the logistic regression section of the classification chapter.
+
+@article
+Cedar Ridge Mutual wants to predict the dollar cost of claims from a dozen rating fields, and the data set has 400 policies. A plain least-squares fit gives a coefficient for each field, and several of them are large and of opposite signs: the fields overlap, and the fit is chasing noise. **Regularization** adds a price for large coefficients, so the fit trades a little bias for a lot less variance. It is the standard first tool when there are many correlated predictors, and in an assessment it is the model whose coefficients you can still explain to the business.
+
+### Ridge and lasso
+
+For a response $y$ and predictors $x_1, \dots, x_p$, least squares chooses the coefficients to minimize the residual sum of squares, $\text{RSS}$. The two penalized fits add a price, controlled by a penalty $\lambda \ge 0$:
+
+$$\text{ridge:}\quad \text{RSS} + \lambda \sum_{j=1}^{p} \beta_j^2, \qquad\qquad \text{lasso:}\quad \text{RSS} + \lambda \sum_{j=1}^{p} |\beta_j|.$$
+
+(Hoerl and Kennard introduced ridge regression in 1970 and Tibshirani the lasso in 1996.) The intercept is not penalized. With $\lambda = 0$ both give least squares, and as $\lambda$ grows all slopes shrink toward zero.
+
+With one predictor the answers are short. Write $S_{xx} = \sum (x_i - \bar{x})^2$ and $S_{xy} = \sum (x_i - \bar{x})(y_i - \bar{y})$. Least squares gives the slope $S_{xy}/S_{xx}$, and with the penalty as written above
+
+$$\hat\beta_{\text{ridge}} = \frac{S_{xy}}{S_{xx} + \lambda}, \qquad \hat\beta_{\text{lasso}} = \frac{\text{sign}(S_{xy})\,\max\!\big(|S_{xy}| - \lambda/2,\; 0\big)}{S_{xx}}.$$
+
+Ridge divides by a bigger number, so it shrinks smoothly but never reaches zero. The lasso subtracts a fixed amount from the numerator and stops at zero, so a small enough effect is removed from the model. That is why the lasso is also a variable-selection method, and why ridge is often preferred when many predictors each carry a little of the signal. In both cases the intercept is $\bar{y} - \hat\beta\bar{x}$.
+
+### Standardize first
+
+The penalty treats coefficients as comparable, so predictors must be on comparable scales. A coefficient on "sum insured in dollars" is tiny and one on "number of claims" is large, and a penalty would punish the second far more. **Standardize** each predictor to mean 0 and sample standard deviation 1 (divide by $n - 1$) before fitting, and keep the means and standard deviations from the training data so that new data can be transformed the same way. Coefficients are then per standard deviation of the predictor, and you convert back when you explain them.
+
+### Choosing the penalty
+
+The penalty $\lambda$ is not estimated by the fit: you choose it. The usual method is $k$-fold cross-validation (week 7): fit the model for a grid of $\lambda$ values and keep the one with the best held-out error, or the largest $\lambda$ within one standard error of the best for a simpler model. Tracing how many coefficients are nonzero over the grid, the **lasso path**, shows which predictors enter first. Those are the strongest signals, and an analyst can report them.
+
+### Generalized linear models
+
+A **generalized linear model** (Nelder and Wedderburn, 1972) models the mean of a response from a family of distributions through a link function and a linear predictor. Two cases are central in insurance.
+
+- **Poisson with the log link** for claim counts: $\ln E[N] = \beta_0 + \beta_1 x_1 + \cdots + \ln(e)$, where $e$ is the exposure (policy-years) and $\ln e$ is an **offset**: a term with a coefficient fixed at 1. Each $\exp(\beta_j)$ is a **rate ratio**: the multiplier on the claim frequency for a one-unit increase in $x_j$.
+- **Binomial with the logit link** for yes/no outcomes: $\ln\big(p/(1-p)\big) = \beta_0 + \sum \beta_j x_j$. Each $\exp(\beta_j)$ is an **odds ratio**.
+
+The functions in `phstats` and `actuarial` fit these by maximum likelihood: `glm_fit(X, y, family='poisson', offset=...)`. Penalized versions of both models add the same $\lambda$ penalty to the negative log-likelihood; the least-squares `ridge` and `lasso` in `actuarial` show the same behavior on small data.
+
+### Where this goes in a report
+
+A regularized GLM is an answer to "which factors matter, and by how much?" Report the chosen $\lambda$ and how you chose it, the standardized coefficients ranked by size, the factors the lasso dropped, and the rate ratios or odds ratios in business units. State that shrinkage biases each coefficient toward zero on purpose, so the coefficients should be read as a ranking of influence rather than as exact effects.
+
+@example
+title: Ridge and lasso slopes for one predictor
+problem: For an invented data set, $x = 2, 4, 6, 8, 10$ and $y = 5, 9, 12, 18, 21$. Find the ridge and lasso fits with $\lambda = 8$, using the penalties above.
+step: $\bar{x} = 6$ and $\bar{y} = 13$. $S_{xx} = 16 + 4 + 0 + 4 + 16 = 40$ and $S_{xy} = (-4)(-8) + (-2)(-4) + 0 + (2)(5) + (4)(8) = 82$. Least squares gives the slope $82/40 = 2.05$.
+step: Ridge: slope $= 82/(40 + 8) = 1.7083$ and intercept $13 - 1.7083 \times 6 = 2.75$.
+step: Lasso: slope $= (82 - 8/2)/40 = 78/40 = 1.95$ and intercept $13 - 1.95 \times 6 = 1.30$.
+step: Both slopes are smaller than 2.05. Neither is zero here because $\lambda/2 = 4$ is far below $S_{xy} = 82$; the lasso reaches zero only when $\lambda \ge 2|S_{xy}| = 164$.
+answer: Ridge $2.75 + 1.7083x$; lasso $1.30 + 1.95x$.
+
+@example
+title: Reading a Poisson rate ratio
+problem: An invented Poisson frequency model with a log-exposure offset has $\hat\beta_0 = -2.30$ for rural policies and $\hat\beta_1 = 0.40$ for the indicator of an urban address. Find the claim frequency per policy-year for each group and the rate ratio.
+step: Rural: $\exp(-2.30) = 0.1003$ claims per policy-year.
+step: Urban: $\exp(-2.30 + 0.40) = \exp(-1.90) = 0.1496$ claims per policy-year.
+step: The rate ratio is $\exp(0.40) = 1.4918$, and also $0.1496/0.1003 = 1.4918$.
+step: Read it: urban policies have about 49% more claims per policy-year than rural policies, holding the other model terms fixed. It is a statement about the model's frequencies, not about any individual.
+answer: Rural 0.1003, urban 0.1496 claims per policy-year; rate ratio 1.4918.
+
+@mistakes
+- Fitting a penalized model without standardizing the predictors, so that the penalty depends on units rather than on importance.
+- Using the whole data set to choose $\lambda$ and then reporting the same data's error: that is the optimism of choosing on the test set (week 7).
+- Treating a coefficient the lasso set to zero as proof that the predictor is unrelated to the outcome. A correlated twin may have taken its place.
+- Forgetting the offset in a frequency model, which makes exposure look like a rating factor.
+
+@practice num
+prompt: For an invented single-predictor fit, the centered sums are $S_{xx} = 40$ and $S_{xy} = 36$. Find the ridge slope for $\lambda = 10$, using $\hat\beta = S_{xy}/(S_{xx} + \lambda)$, to three decimal places.
+answer: 0.72
+tol: 0.0005
+check: 36 / (40 + 10)
+hint: Add the penalty to $S_{xx}$ in the denominator.
+solution: $\hat\beta = 36/(40 + 10) = 0.720$, compared with the least-squares slope $36/40 = 0.900$. The ridge slope is 20% smaller.
+
+@practice mc
+prompt: Which statement about ridge and lasso regression is correct?
+choice*: As $\lambda$ increases, the lasso can set some coefficients exactly to zero, while ridge shrinks every coefficient toward zero without making it exactly zero.
+choice: Ridge removes predictors from the model and the lasso keeps them all.
+choice: Both penalties are applied to the intercept, which is shrunk toward zero.
+choice: A larger $\lambda$ always lowers the error on new data.
+hint: Compare the two single-predictor formulas.
+solution: The lasso subtracts a fixed amount in the numerator, so a small enough coefficient reaches zero. Ridge divides by a larger denominator, so the slope shrinks but never equals zero. The intercept is not penalized, and the error on new data first falls and then rises as $\lambda$ grows.
+
+@practice code
+prompt: Write `ridge_fit(x, y, lam)` for two equal-length lists of numbers. Return `(intercept, slope)` for the ridge fit with one predictor: slope $= S_{xy}/(S_{xx} + \lambda)$ and intercept $\bar{y} - \text{slope} \cdot \bar{x}$.
+starter:
+```python
+def ridge_fit(x, y, lam):
+    pass
+```
+tests:
+```python
+import actuarial as act
+x = [1, 2, 3, 4, 5]
+y = [2.1, 3.9, 6.2, 7.8, 10.1]
+b0, b1 = ridge_fit(x, y, 5.0)
+assert abs(b1 - 1.3266667) < 1e-6 and abs(b0 - 2.04) < 1e-6
+b0, b1 = ridge_fit(x, y, 0.0)
+assert abs(b1 - 1.99) < 1e-9 and abs(b0 - 0.05) < 1e-9
+ref0, ref1 = act.ridge([[v] for v in x], y, 3.0)
+c0, c1 = ridge_fit(x, y, 3.0)
+assert abs(c0 - ref0) < 1e-6 and abs(c1 - ref1[0]) < 1e-6
+```
+model:
+```python
+def ridge_fit(x, y, lam):
+    """Intercept and slope of one-predictor ridge regression."""
+    n = len(x)
+    xbar = sum(x) / n
+    ybar = sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    sxy = sum((a - xbar) * (b - ybar) for a, b in zip(x, y))
+    slope = sxy / (sxx + lam)
+    return ybar - slope * xbar, slope
+```
+hint: Compute $\bar{x}$, $\bar{y}$, $S_{xx}$ and $S_{xy}$ first.
+solution: The penalty enters only through the denominator of the slope, and the intercept makes the line pass through $(\bar{x}, \bar{y})$. With $\lambda = 0$ the function returns the least-squares line, which is the check that the formula is right; the last test compares the answer with the site's `ridge` function.
+
+@practice code
+prompt: Write `lasso_fit(x, y, lam)` that returns `(intercept, slope)` for the one-predictor lasso with penalty $\lambda|\beta|$ added to the residual sum of squares: slope $= \text{sign}(S_{xy})\max(|S_{xy}| - \lambda/2, 0)/S_{xx}$ and intercept $\bar{y} - \text{slope} \cdot \bar{x}$.
+starter:
+```python
+def lasso_fit(x, y, lam):
+    pass
+```
+tests:
+```python
+import actuarial as act
+x = [1, 2, 3, 4, 5]
+y = [2.1, 3.9, 6.2, 7.8, 10.1]
+b0, b1 = lasso_fit(x, y, 10.0)
+assert abs(b1 - 1.49) < 1e-9 and abs(b0 - 1.55) < 1e-9
+b0, b1 = lasso_fit(x, y, 40.0)
+assert b1 == 0.0 and abs(b0 - 6.02) < 1e-9
+b0, b1 = lasso_fit(x, [10 - v for v in y], 10.0)
+assert abs(b1 + 1.49) < 1e-9
+ref0, ref1 = act.lasso([[v] for v in x], y, 30.0)
+c0, c1 = lasso_fit(x, y, 30.0)
+assert abs(c0 - ref0) < 1e-6 and abs(c1 - ref1[0]) < 1e-6
+```
+model:
+```python
+def lasso_fit(x, y, lam):
+    """Intercept and slope of one-predictor lasso regression (soft thresholding)."""
+    n = len(x)
+    xbar = sum(x) / n
+    ybar = sum(y) / n
+    sxx = sum((a - xbar) ** 2 for a in x)
+    sxy = sum((a - xbar) * (b - ybar) for a, b in zip(x, y))
+    shrunk = max(abs(sxy) - lam / 2, 0.0)
+    slope = (shrunk / sxx) * (1 if sxy >= 0 else -1)
+    return ybar - slope * xbar, slope
+```
+hint: Shrink the absolute value of $S_{xy}$ by $\lambda/2$, stop at zero, then put the sign back.
+solution: This is soft thresholding: the numerator moves toward zero by $\lambda/2$ and stops there. When the penalty is large enough, the slope is exactly zero and the fit is the mean of $y$. The third test checks that a negative relationship keeps its sign.
+
+@practice table
+prompt: For an invented predictor, the centered sums are $S_{xx} = 30$ and $S_{xy} = 54$. Complete the ridge and lasso slopes for each penalty $\lambda$ using the one-predictor formulas, to two decimal places. Enter 0 where a slope is exactly zero.
+header: Penalty $\lambda$ | Ridge slope | Lasso slope
+cells: 0 | {{1.80}} | {{1.80}}
+cells: 6 | {{1.50}} | {{1.70}}
+cells: 30 | {{0.90}} | {{1.30}}
+cells: 120 | {{0.36}} | {{0}}
+check: [54 / 30, 54 / 30, 54 / 36, (54 - 3) / 30, 54 / 60, (54 - 15) / 30, 54 / 150, max(54 - 60, 0) / 30]
+hint: Ridge divides by $S_{xx} + \lambda$; the lasso subtracts $\lambda/2$ from $S_{xy}$ and then divides by $S_{xx}$.
+solution: Ridge: $54/30 = 1.80$, $54/36 = 1.50$, $54/60 = 0.90$, $54/150 = 0.36$. Lasso: $54/30 = 1.80$, $(54 - 3)/30 = 1.70$, $(54 - 15)/30 = 1.30$ and, at $\lambda = 120$, $54 - 60 < 0$, so the slope is 0. At the largest penalty ridge still has a nonzero slope and the lasso has none.
+
+@practice code
+prompt: Write `lasso_path_counts(X, y, lams)`. `X` is a list of rows of numbers (without a column of 1s). Standardize each column to mean 0 and sample standard deviation 1 (dividing by $n - 1$), then for each penalty in `lams` fit `actuarial.lasso(Z, y, lam)` on the standardized columns and count the slopes whose absolute value exceeds `1e-9`. Return the list of counts.
+starter:
+```python
+import actuarial as act
+
+
+def lasso_path_counts(X, y, lams):
+    pass
+```
+tests:
+```python
+X = [[1, 10, 3], [2, 8, 5], [3, 12, 2], [4, 9, 6], [5, 11, 4], [6, 7, 3],
+     [7, 13, 5], [8, 10, 2], [9, 12, 6], [10, 8, 4], [11, 9, 3], [12, 11, 5]]
+y = [14.1, 17.0, 21.2, 22.8, 27.5, 28.0, 36.1, 34.3, 41.9, 37.6, 43.0, 47.9]
+assert lasso_path_counts(X, y, [0, 5, 20, 60, 1000]) == [3, 3, 2, 1, 0]
+counts = lasso_path_counts(X, y, [0, 1, 5, 20, 60, 1000])
+assert all(a >= b for a, b in zip(counts, counts[1:]))
+assert lasso_path_counts(X, y, []) == []
+```
+model:
+```python
+import math
+
+import actuarial as act
+
+
+def standardize(X):
+    """Columns scaled to mean 0 and sample standard deviation 1."""
+    n = len(X)
+    cols = list(zip(*X))
+    out = []
+    for col in cols:
+        mean = sum(col) / n
+        sd = math.sqrt(sum((a - mean) ** 2 for a in col) / (n - 1))
+        out.append([(a - mean) / sd for a in col])
+    return [list(row) for row in zip(*out)]
+
+
+def lasso_path_counts(X, y, lams):
+    """Number of nonzero lasso slopes on standardized predictors for each penalty."""
+    Z = standardize(X)
+    counts = []
+    for lam in lams:
+        _, slopes = act.lasso(Z, y, lam)
+        counts.append(sum(1 for b in slopes if abs(b) > 1e-9))
+    return counts
+```
+hint: Write a small `standardize` helper that returns the standardized rows, then loop over the penalties.
+hint: The first value returned by `act.lasso` is the intercept; the second is the list of slopes.
+solution: Standardizing puts the three predictors on the same scale before the penalty is applied. As the penalty grows, the number of nonzero slopes can only stay the same or fall, and here the third predictor leaves first and the second next, so the first is the strongest signal. The same pipeline, with a cross-validated penalty, is how a lasso is used for selection.
+
+@practice self
+prompt: A claims analyst has 400 policies and 25 correlated rating fields (some measured in dollars, some in counts, some indicators) and wants a model for expected claim cost that the underwriting team can read. Explain whether you would use ridge, the lasso or both, what you would do to the predictors first, how you would pick the penalty, and what you would tell the underwriters about the coefficients.
+solution: With many correlated fields and a need to explain the model, the lasso is attractive because it removes weak predictors, and ridge is attractive for stability. A sensible plan fits both (or an elastic net that mixes them) and compares them by cross-validated error. Standardize every predictor first, with means and standard deviations computed on the training data only, so that the penalty does not depend on units; leave indicators in the same standardization or scale them consistently and say so. Choose $\lambda$ by $k$-fold cross-validation over a grid, perhaps taking the largest value within one standard error of the best for a simpler model, and keep a final test set untouched. Tell the underwriters which fields the lasso kept and their standardized sizes (a ranking of influence), convert the main ones to business units, and say that shrinkage biases the coefficients toward zero by design, that a dropped field may be correlated with a kept one, and that the model describes associations in this file, not causes.
+hint: Cover the choice of method, the preparation of the predictors, the choice of the penalty and the honest reading of the coefficients.
+rubric: Standardizes the predictors using training-data statistics and says why.
+rubric: Chooses the penalty by cross-validation (not on the test data) and compares ridge and the lasso.
+rubric: Explains the coefficients honestly: shrinkage bias, correlated predictors, association not cause.
+
+@quiz code
+prompt: Write `rate_ratios(X, claims, exposure)` that fits a Poisson GLM with the log link and a log-exposure offset using `phstats.glm_fit(X, claims, family='poisson', offset=...)`, where `X` is a list of rows with a first column of 1s, and returns the list of `exp(coef)` values (the baseline claim frequency per unit of exposure first, then the rate ratios).
+starter:
+```python
+import math
+
+import phstats
+
+
+def rate_ratios(X, claims, exposure):
+    pass
+```
+tests:
+```python
+X = [[1, 0], [1, 1], [1, 0], [1, 1]]
+claims = [10, 18, 6, 12]
+exposure = [100, 120, 80, 100]
+r = rate_ratios(X, claims, exposure)
+assert len(r) == 2
+assert abs(r[0] - 16 / 180) < 1e-6
+assert abs(r[1] - (30 / 220) / (16 / 180)) < 1e-4
+r2 = rate_ratios([[1, 0], [1, 1], [1, 1]], [5, 12, 8], [50, 60, 40])
+assert abs(r2[0] - 0.1) < 1e-6 and abs(r2[1] - 2.0) < 1e-4
+```
+model:
+```python
+import math
+
+import phstats
+
+
+def rate_ratios(X, claims, exposure):
+    """Exponentiated coefficients of a Poisson GLM with a log-exposure offset."""
+    offset = [math.log(e) for e in exposure]
+    fit = phstats.glm_fit(X, claims, family="poisson", offset=offset)
+    return [math.exp(b) for b in fit["coef"]]
+```
+hint: The offset is the natural logarithm of the exposure for each row.
+solution: With one binary predictor, the fitted frequency for each group equals its total claims divided by its total exposure, so the baseline is $16/180$ and the ratio is the ratio of the two groups' frequencies. The offset is what turns a model of counts into a model of rates; without it, the 120 policy-years of one row would be treated like the 80 of another.
+
+@quiz num
+prompt: An invented logistic regression for whether a claim is confirmed has a coefficient of 0.47 for "number of prior claims", with a logit link. By what factor do the odds of being confirmed change for a policyholder with 3 more prior claims, other terms equal? Give the factor to two decimal places.
+answer: 4.10
+tol: 0.005
+check: exp(3 * 0.47)
+hint: Each additional prior claim multiplies the odds by $\exp(0.47)$.
+solution: Each prior claim multiplies the odds by $e^{0.47} = 1.60$, so three claims multiply them by $e^{3 \times 0.47} = e^{1.41} = 4.10$. The factors multiply, they do not add, and it is the odds, not the probability, that are multiplied.
+
+@quiz mc
+prompt: In a Poisson claim-count model with a log link, what is the role of the log-exposure offset $\ln(e_i)$?
+choice*: It makes the model describe claims per unit of exposure, by entering the linear predictor with a coefficient fixed at 1.
+choice: It is a rating factor whose coefficient is estimated from the data.
+choice: It standardizes the other predictors to mean 0 and variance 1.
+choice: It is the penalty that keeps the coefficients from growing.
+hint: A policy covered for two years should expect about twice the claims of the same policy covered for one.
+solution: The expected count is proportional to exposure, $E[N_i] = e_i \exp(x_i'\beta)$, which on the log scale adds $\ln e_i$ with a coefficient of exactly 1. It is not estimated, it is not a standardization and it is not a penalty.

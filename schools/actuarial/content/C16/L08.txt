@@ -1,0 +1,292 @@
+@lesson
+title: Frequency–severity simulation, aggregate losses, VaR and TVaR
+summary: Simulate a year of aggregate losses from a claim count and claim sizes, then estimate VaR and TVaR from the sorted simulated sample and check them against closed forms.
+objective: Simulate a Poisson claim count and exponential claim sizes with a seeded generator.
+objective: Build a sample of simulated aggregate losses and estimate its mean.
+objective: Compute VaR and TVaR from a sorted sample under a stated convention.
+objective: Check the simulated results against the exact mean and variance of a compound Poisson model, and against closed forms for an exponential severity.
+reading: your actuarial text or the Loss Models text on the collective risk model and on VaR and TVaR (look up "aggregate loss" and "tail value at risk"); lifelib documentation on how its models treat stochastic scenarios (look up the discussion of scenarios).
+
+@article
+The invented Northfield Casualty insures a small portfolio of workshops. In a year the number of claims is random and so is the size of each claim, and management asks two questions: what is the expected total, and how bad could a bad year be? The second question is about a quantile of the total, and a simulation answers it by running thousands of invented years and looking at the worst ones. The model behind it is the **collective risk model** that Filip Lundberg introduced in 1903.
+
+### The model
+
+Let $N$ be the number of claims in a year (the frequency) and $X_1, X_2, \dots$ the claim sizes (the severities), independent of each other and of $N$. The **aggregate loss** is $S = X_1 + \cdots + X_N$, with $S = 0$ when $N = 0$. For a Poisson $N$ with mean $\lambda$ and severities with mean $\theta_X = E[X]$ and second moment $E[X^2]$:
+
+$$E[S] = \lambda\,E[X], \qquad \text{Var}(S) = \lambda\,E[X^2].$$
+
+For an exponential severity with mean $\theta$, $E[X] = \theta$ and $E[X^2] = 2\theta^2$.
+
+### Simulating a year
+
+Draw $N$, then draw $N$ severities and add them. A Poisson count can be generated with Knuth's method: multiply uniform draws until the product falls to $e^{-\lambda}$ or below, and count the multiplications. An exponential severity with mean $\theta$ is `rng.expovariate(1 / theta)`.
+
+```python
+def poisson_draw(rng, lam):
+    limit = math.exp(-lam)
+    k, product = 0, rng.random()
+    while product > limit:
+        k += 1
+        product *= rng.random()
+    return k
+```
+
+(This method suits small $\lambda$; for very large $\lambda$ the exponential underflows.) A simulated year is then `sum(rng.expovariate(1 / theta) for _ in range(poisson_draw(rng, lam)))`. Repeat it for each simulated year and keep the list of totals.
+
+### VaR and TVaR from a sorted sample
+
+**Value at risk**, $\text{VaR}_p$, is the $p$-th quantile of the loss: the loss that is exceeded with probability $1 - p$. **Tail value at risk**, $\text{TVaR}_p$, is the expected loss given that the loss exceeds $\text{VaR}_p$. From a sample of $n$ values sorted in increasing order, use this convention throughout the course: let $k = \lceil p\,n \rceil$; then
+
+$$\text{VaR}_p \approx s_k \quad (\text{the } k\text{-th smallest value}), \qquad \text{TVaR}_p \approx \text{the average of the } n - k \text{ largest values}$$
+
+(when $k = n$, there is nothing above, and TVaR is taken as the largest value). Computing $p\,n$ in floating point can land just above an integer, so round it first: `k = ceil(round(p * n, 9))`. For an exponential severity with mean $\theta$ the exact values are $\text{VaR}_p = -\theta\ln(1-p)$ and $\text{TVaR}_p = \text{VaR}_p + \theta$, which is a good test for the code.
+
+### How accurate is it?
+
+The mean of the simulated totals has standard error $s/\sqrt{n}$, as in the last lesson. A tail estimate is noisier: with 1,000 simulated years, $\text{TVaR}_{0.99}$ averages only the 10 largest values. To estimate a deep tail you need many more runs, or a smarter method such as Panjer's recursion (1981), which the [loss model explorer](#explore-loss) uses to compute the exact aggregate distribution of a discretized model.
+
+### Where actuaries meet this
+
+Frequency–severity models underlie pricing and reserving for property and casualty insurance, reinsurance and risk capital, and VaR and TVaR are standard risk measures. Exams FAM and ASTAM test the moments and the measures by formula; simulation shows what the formulas mean. As always, a risk measure describes a model, not the future.
+
+@example
+title: VaR and TVaR from 20 simulated years
+problem: Twenty invented simulated annual losses, in thousands of dollars, are: 1.2, 0.0, 3.4, 2.2, 0.8, 5.1, 2.9, 1.7, 4.0, 0.0, 6.3, 2.5, 3.1, 1.9, 7.8, 2.0, 0.5, 3.8, 4.6, 9.4. Find $\text{VaR}_{0.9}$ and $\text{TVaR}_{0.9}$ with the convention of this lesson, and also $\text{VaR}_{0.75}$ and $\text{TVaR}_{0.75}$.
+step: Sort: 0.0, 0.0, 0.5, 0.8, 1.2, 1.7, 1.9, 2.0, 2.2, 2.5, 2.9, 3.1, 3.4, 3.8, 4.0, 4.6, 5.1, 6.3, 7.8, 9.4, so $n = 20$.
+step: For $p = 0.9$, $k = \lceil 0.9 \times 20 \rceil = 18$. $\text{VaR}_{0.9}$ is the 18th smallest value, 6.3. The $n - k = 2$ largest values are 7.8 and 9.4, so $\text{TVaR}_{0.9} = (7.8 + 9.4)/2 = 8.6$.
+step: For $p = 0.75$, $k = 15$, so $\text{VaR}_{0.75}$ is the 15th smallest value, 4.0, and $\text{TVaR}_{0.75}$ averages the five largest, $(4.6 + 5.1 + 6.3 + 7.8 + 9.4)/5 = 6.64$.
+step: Check: in each case TVaR is larger than VaR, as it must be, and both rise with $p$.
+answer: $\text{VaR}_{0.9} = 6.3$ and $\text{TVaR}_{0.9} = 8.6$; $\text{VaR}_{0.75} = 4.0$ and $\text{TVaR}_{0.75} = 6.64$ (thousands of dollars).
+
+@example
+title: Exact moments to check a simulation
+problem: An invented portfolio has Poisson claim counts with mean 3 per year and exponential claim sizes with mean \$1,000. Find the mean and standard deviation of the annual aggregate loss, and the standard error of a simulated mean from 2,000 simulated years.
+step: The mean is $\lambda\theta = 3 \times 1{,}000 = \$3{,}000$.
+step: The variance is $\lambda E[X^2] = 3 \times 2 \times 1{,}000^2 = 6{,}000{,}000$, so the standard deviation is $\sqrt{6{,}000{,}000} = \$2{,}449.49$.
+step: The standard error of the mean of 2,000 simulated years is $2{,}449.49/\sqrt{2000} = \$54.77$.
+step: A correct simulation should therefore give a mean between about \$2,890 and \$3,110 (two standard errors), and almost never outside \$2,670 to \$3,330 (six standard errors).
+answer: Mean \$3,000, standard deviation \$2,449.49 and a standard error of about \$54.77.
+
+@mistakes
+- Drawing one severity and multiplying it by the count, instead of drawing a separate severity for every claim: this overstates the variance of the total.
+- Forgetting that $N = 0$ gives a total of 0, which makes the distribution of $S$ have a point mass at 0.
+- Taking the value at position $\lfloor p\,n \rfloor$ or $p\,n$ (an index that may be out of range) instead of the $k$-th smallest value with $k = \lceil p\,n \rceil$, and mixing up the position with the zero-based list index $k - 1$.
+- Averaging the $n - k$ largest values with a different convention for $k$ than the one used for VaR, so that TVaR comes out below VaR.
+
+@practice num
+prompt: An invented insurer's claim sizes are exponential with mean \$2,000 per claim. Find $\text{TVaR}_{0.95}$ of one claim size, to the nearest dollar, using $\text{TVaR}_p = \text{VaR}_p + \theta$ with $\text{VaR}_p = -\theta\ln(1-p)$.
+answer: 7991
+unit: dollars
+tol: 0.6
+check: -2000 * log(0.05) + 2000
+hint: First find $\text{VaR}_{0.95} = -2{,}000\ln(0.05)$.
+hint: Then add the mean $\theta = 2{,}000$.
+solution: $\text{VaR}_{0.95} = -2{,}000 \times \ln 0.05 = 2{,}000 \times 2.995732 = \$5{,}991.46$, and $\text{TVaR}_{0.95} = 5{,}991.46 + 2{,}000 = \$7{,}991.46$, or \$7,991 to the nearest dollar. The memoryless property of the exponential distribution explains the $+\theta$: given a loss above VaR, the excess has the same exponential distribution.
+
+@practice code
+prompt: Write `poisson_draw(rng, lam)` that returns one Poisson($\lambda$) count using Knuth's method: start with `k = 0` and `product = rng.random()`, and while `product > math.exp(-lam)`, add 1 to `k` and multiply `product` by another `rng.random()`. Return `k`.
+starter:
+```python
+import math
+
+
+def poisson_draw(rng, lam):
+    pass
+```
+tests:
+```python
+import random
+assert poisson_draw(random.Random(1), 0.0) == 0
+rng = random.Random(3)
+draws = [poisson_draw(rng, 3.0) for _ in range(1500)]
+assert all(isinstance(d, int) and d >= 0 for d in draws)
+mean = sum(draws) / 1500
+var = sum((d - mean) ** 2 for d in draws) / 1499
+assert abs(mean - 3.0) < 0.3 and abs(var - 3.0) < 1.0
+a = [poisson_draw(random.Random(9), 2.5) for _ in range(3)]
+assert a[0] == a[1] == a[2]
+assert max(poisson_draw(random.Random(s), 0.2) for s in range(200)) <= 6
+```
+model:
+```python
+import math
+
+
+def poisson_draw(rng, lam):
+    """One Poisson(lam) draw by Knuth's multiplication method (small lam)."""
+    limit = math.exp(-lam)
+    k = 0
+    product = rng.random()
+    while product > limit:
+        k += 1
+        product *= rng.random()
+    return k
+```
+hint: The count is the number of extra uniform draws multiplied in before the product drops to $e^{-\lambda}$ or below.
+hint: With $\lambda = 0$ the limit is 1, and the first draw is below 1, so the loop does not run.
+solution: The product of $k + 1$ uniform draws falls below $e^{-\lambda}$ at a step whose index is Poisson distributed, which is Knuth's method. The tests check that a zero mean gives 0, that the sample mean and variance of 1,500 draws are near $\lambda = 3$ (both equal $\lambda$ for a Poisson distribution) with wide tolerances, that the draws are non-negative integers and that a fixed seed reproduces.
+
+@practice code
+prompt: Write `var_tvar(samples, p)` that returns `(VaR, TVaR)` from a list of simulated losses using this convention: sort the values in increasing order, let `n` be the number of values and `k = ceil(round(p * n, 9))`; VaR is the `k`-th smallest value; TVaR is the average of the `n - k` largest values, or the largest value when `k == n`. Raise a `ValueError` if `p` is not strictly between 0 and 1 or if the list is empty.
+starter:
+```python
+import math
+
+
+def var_tvar(samples, p):
+    pass
+```
+tests:
+```python
+data = list(range(1, 21))
+assert var_tvar(data, 0.9) == (18, 19.5)
+assert var_tvar(data, 0.5) == (10, 15.5)
+assert var_tvar(data, 0.99) == (20, 20)
+assert var_tvar(data[::-1], 0.75) == (15, 18.0)
+v, t = var_tvar([0, 0, 1200, 1500, 2300, 2900, 4100, 5200, 7600, 12400], 0.8)
+assert v == 5200 and abs(t - 10000) < 1e-9
+assert raises(ValueError, var_tvar, [], 0.9)
+assert raises(ValueError, var_tvar, [1, 2, 3], 1.0)
+```
+model:
+```python
+import math
+
+
+def var_tvar(samples, p):
+    """Empirical VaR and TVaR: k-th smallest value and the mean of the n - k largest."""
+    if not samples or not 0 < p < 1:
+        raise ValueError("need a non-empty sample and 0 < p < 1")
+    s = sorted(samples)
+    n = len(s)
+    k = math.ceil(round(p * n, 9))
+    var = s[k - 1]
+    tail = s[k:]
+    tvar = math.fsum(tail) / len(tail) if tail else s[-1]
+    return var, tvar
+```
+hint: Sort first. The $k$-th smallest value sits at list index `k - 1`.
+hint: The tail is the slice `s[k:]`; if it is empty, use the largest value.
+solution: With the data 1 to 20 and $p = 0.9$, $k = 18$, VaR is 18 and the tail is 19 and 20, averaging 19.5. At $p = 0.99$, $k = 20 = n$, so no values lie above and the largest value is returned for both. Sorting a reversed list gives the same answer, which the fourth test checks, and the error cases guard against a quantile level outside $(0, 1)$.
+
+@practice table
+prompt: Ten invented simulated annual losses (in dollars) are, in increasing order: 0, 0, 1,200, 1,500, 2,300, 2,900, 4,100, 5,200, 7,600 and 12,400. With the convention of this lesson ($k = \lceil p\,n \rceil$, VaR the $k$-th smallest value, TVaR the average of the $n - k$ largest, or the largest value when $k = n$), complete the table. Enter whole dollars.
+header: $p$ | $k$ | VaR (\$) | TVaR (\$)
+cells: 0.5 | 5 | {{2300}} | {{6440}}
+cells: 0.8 | 8 | {{5200}} | {{10000}}
+cells: 0.9 | 9 | {{7600}} | {{12400}}
+tol: 0.5
+check: [2300, (2900 + 4100 + 5200 + 7600 + 12400) / 5, 5200, (7600 + 12400) / 2, 7600, 12400]
+hint: VaR is the $k$-th value counting from the smallest.
+hint: TVaR averages the values after position $k$.
+solution: For $p = 0.5$, $k = 5$: VaR is 2,300 and TVaR is $(2{,}900 + 4{,}100 + 5{,}200 + 7{,}600 + 12{,}400)/5 = 6{,}440$. For $p = 0.8$, $k = 8$: VaR is 5,200 and TVaR is $(7{,}600 + 12{,}400)/2 = 10{,}000$. For $p = 0.9$, $k = 9$: VaR is 7,600 and only one value lies above it, so TVaR is 12,400. With only ten values the tail estimates rest on very few observations.
+
+@practice code
+prompt: Write `simulate_aggregate(rng, lam, theta, n_years)` that returns a list of `n_years` simulated annual aggregate losses. In each year draw a claim count with `poisson_draw(rng, lam)` and add that many claim sizes drawn with `rng.expovariate(1 / theta)` (mean `theta`). A year with no claims has total 0. The starter supplies `poisson_draw`.
+starter:
+```python
+import math
+
+
+def poisson_draw(rng, lam):
+    """Supplied: one Poisson(lam) draw by Knuth's method."""
+    limit = math.exp(-lam)
+    k = 0
+    product = rng.random()
+    while product > limit:
+        k += 1
+        product *= rng.random()
+    return k
+
+
+def simulate_aggregate(rng, lam, theta, n_years):
+    pass
+```
+tests:
+```python
+import random
+totals = simulate_aggregate(random.Random(21), 3.0, 1000.0, 1000)
+assert len(totals) == 1000 and all(t >= 0 for t in totals)
+mean = math.fsum(totals) / 1000
+assert abs(mean - 3000) < 500
+assert any(t == 0 for t in totals) and max(totals) > 6000
+assert simulate_aggregate(random.Random(2), 0.0, 1000.0, 5) == [0, 0, 0, 0, 0]
+assert simulate_aggregate(random.Random(8), 2.0, 500.0, 6) == simulate_aggregate(random.Random(8), 2.0, 500.0, 6)
+assert simulate_aggregate(random.Random(1), 2.0, 500.0, 0) == []
+```
+model:
+```python
+import math
+
+
+def poisson_draw(rng, lam):
+    """Supplied: one Poisson(lam) draw by Knuth's method."""
+    limit = math.exp(-lam)
+    k = 0
+    product = rng.random()
+    while product > limit:
+        k += 1
+        product *= rng.random()
+    return k
+
+
+def simulate_aggregate(rng, lam, theta, n_years):
+    """Simulated annual aggregate losses: Poisson counts, exponential claim sizes."""
+    totals = []
+    for _ in range(n_years):
+        claims = poisson_draw(rng, lam)
+        totals.append(sum(rng.expovariate(1 / theta) for _ in range(claims)))
+    return totals
+```
+hint: For each year draw the count first, then draw that many separate claim sizes.
+hint: `sum` of an empty generator is 0, which handles a year with no claims.
+solution: Each year gets its own count and its own severities, so the total has both sources of variation. The tests check the length, non-negativity and the mean against the exact \$3,000 with a tolerance of more than six standard errors (the standard error is about \$77 for 1,000 years), that some years have no claims and some have large totals, that a zero frequency gives zeros and that the same seed reproduces.
+
+@practice ms
+prompt: Select every statement that is correct for VaR and TVaR at level $p$ for a loss distribution.
+choice*: $\text{TVaR}_p$ is at least as large as $\text{VaR}_p$.
+choice*: $\text{VaR}_p$ is the loss that is exceeded with probability $1 - p$.
+choice*: $\text{TVaR}_p$ takes into account how large the losses beyond $\text{VaR}_p$ are.
+choice*: Both measures increase as $p$ increases.
+choice: $\text{TVaR}_p$ is the probability that the loss exceeds $\text{VaR}_p$.
+choice: $\text{VaR}_p$ is the average of all losses beyond the $p$-th quantile.
+hint: Recall that VaR is a quantile and TVaR is an average over the tail.
+solution: VaR is the $p$-th quantile, so a fraction $1 - p$ of outcomes exceed it, and TVaR is the average loss in the tail beyond it, so it is at least VaR and reflects how bad the tail is. Raising $p$ moves the quantile up and the tail average with it. TVaR is an expected loss, not a probability, and the average of the losses beyond the quantile is TVaR, not VaR.
+
+@practice self
+prompt: A manager asks, "Why do we look at TVaR when we already have the 99% VaR, and why does the simulation need so many runs for 99%?" Write a short answer for a non-actuary in four or five sentences.
+solution: The 99% VaR says that a loss bigger than that value should happen in about one year in a hundred, but it says nothing about how large the loss is when that bad year does arrive; TVaR averages the losses in those worst years and so shows the size of the tail. Both depend on the extreme end of the distribution, which a simulation samples rarely: with 1,000 simulated years only about 10 lie beyond the 99% VaR, so the estimates move a lot from one run to the next. More runs, a standard error or a repeat with different seeds shows how much the estimate can be trusted. Both numbers also depend entirely on the model's frequency and severity assumptions.
+hint: Say what VaR does not tell you, then say how many simulated years fall in the tail.
+rubric: Explains that VaR gives a threshold but not the size of losses beyond it, while TVaR averages the tail.
+rubric: Explains that a tail estimate rests on few simulated values, so it is noisy.
+rubric: Uses plain language and mentions model assumptions or the need for more runs.
+
+@quiz mc
+prompt: Which procedure correctly simulates one year of aggregate losses in a model with a random claim count and independent claim sizes?
+choice*: Draw the claim count, draw a separate claim size for each claim, and add the sizes (the total is 0 if there are no claims).
+choice: Draw the claim count and one claim size, and multiply them.
+choice: Draw the claim sizes first, then keep as many of them as the average claim count.
+choice: Draw only the claim sizes, because the count is fixed at its mean.
+choice: Draw the claim count and report it as the aggregate loss.
+hint: The total is a random sum of random claim sizes.
+solution: The aggregate loss is the sum of $N$ independent claim sizes with $N$ itself random, so each claim needs its own draw. Multiplying one size by the count makes the sizes perfectly dependent and overstates the variance; fixing the count at its mean removes the frequency risk; and the count alone ignores severity.
+
+@quiz num
+prompt: An invented portfolio has Poisson claim counts with mean 3.2 per year and independent exponential claim sizes with mean \$1,850. Find the standard deviation of the annual aggregate loss, to the nearest dollar.
+answer: 4680
+unit: dollars
+tol: 0.6
+check: sqrt(3.2 * 2 * 1850 ** 2)
+hint: For a compound Poisson variable, $\text{Var}(S) = \lambda\,E[X^2]$.
+hint: For an exponential distribution with mean $\theta$, $E[X^2] = 2\theta^2$.
+solution: $\text{Var}(S) = 3.2 \times 2 \times 1{,}850^2 = 21{,}904{,}000$, so the standard deviation is $\sqrt{21{,}904{,}000} = \$4{,}680$ to the nearest dollar.
+
+@quiz num
+prompt: Claim sizes are exponential with mean \$1,500. Find $\text{VaR}_{0.99}$ of one claim size, to the nearest dollar.
+answer: 6908
+unit: dollars
+tol: 0.6
+check: -1500 * log(0.01)
+hint: $\text{VaR}_p = -\theta\ln(1-p)$ for an exponential distribution with mean $\theta$.
+solution: $\text{VaR}_{0.99} = -1{,}500 \times \ln 0.01 = 1{,}500 \times 4.605170 = \$6{,}907.76$, or \$6,908 to the nearest dollar.

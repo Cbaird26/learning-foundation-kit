@@ -1,0 +1,301 @@
+@lesson
+title: Generalized linear models: the exponential family, link functions, logistic and Poisson regression
+summary: Describe a generalized linear model by its exponential family distribution and link function, and fit and interpret logistic regression for a binary response and Poisson regression for claim counts with an exposure offset.
+objective: State the three parts of a GLM (random component, linear predictor and link) and the mean and variance of an exponential family distribution.
+objective: Match a response to a family and its canonical link, and interpret a coefficient under the logit and log links.
+objective: Fit a Poisson regression with an exposure offset and a logistic regression in Python and read their R summaries.
+objective: Compute predicted probabilities, odds ratios and expected claim counts from fitted coefficients.
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the sections on logistic regression and on the Poisson regression model (look up "logistic regression" and "generalized linear models"). Frees, Regression Modeling with Actuarial and Financial Applications, has a chapter on generalized linear models.
+
+@article
+Lakeshore Mutual, an invented insurer, wants to price auto insurance by territory and driver age. The response is the number of claims, which is a non-negative integer, with a variance that grows with the mean. A linear regression can predict negative counts and assumes a constant variance. A second question, whether a policyholder will lapse, has a 0-or-1 response whose mean is a probability and cannot leave the interval from 0 to 1. A **generalized linear model** (GLM, Nelder and Wedderburn, 1972) keeps the linear predictor and replaces the normal distribution and the identity relationship with ones that fit the response. GLMs are the main tool of insurance pricing, and Exam SRM and Exam PA both test them.
+
+### The three parts of a GLM
+
+1. **Random component.** Each response $Y_i$ is independent with a distribution from the **linear exponential family**, with density
+$$f(y;\theta,\phi) = \exp\Bigl\{\frac{y\theta - b(\theta)}{\phi} + c(y,\phi)\Bigr\}.$$
+Its mean is $\mu = b'(\theta)$ and its variance is $\text{Var}(Y) = \phi\,b''(\theta) = \phi\,V(\mu)$, where $\phi > 0$ is the **dispersion parameter** and $V(\mu)$ the **variance function**.
+2. **Systematic component.** The **linear predictor** is $\eta_i = \beta_0 + \beta_1 x_{i1} + \dots + \beta_p x_{ip}$.
+3. **Link function.** A monotone function $g$ connects the mean to the linear predictor: $g(\mu_i) = \eta_i$, or $\mu_i = g^{-1}(\eta_i)$.
+
+The common families are:
+
+| Distribution | Variance function $V(\mu)$ | Canonical link $g(\mu)$ | Typical use |
+|---|---|---|---|
+| Normal | $1$ | identity, $\mu$ | symmetric responses |
+| Poisson | $\mu$ | log, $\ln\mu$ | claim counts |
+| Binomial (proportion) | $\mu(1-\mu)$ | logit, $\ln\frac{\mu}{1-\mu}$ | yes/no responses |
+| Gamma | $\mu^2$ | inverse, $1/\mu$ | claim severity |
+| Inverse Gaussian | $\mu^3$ | $1/\mu^2$ | skewed severities |
+
+The **canonical link** is the link for which $\theta = \eta$. Other links are allowed: severity is often modeled with a gamma distribution and a log link, because the log link gives multiplicative effects.
+
+### Estimation
+
+There is no closed form for the coefficients, as there is in least squares. **Maximum likelihood** estimates are found by **iteratively reweighted least squares**, which repeats a weighted least squares fit with weights that depend on the current fit until it converges. In Python's `phstats.glm_fit(X, y, family, offset, n)` the family is `'poisson'`, `'binomial'` or `'gaussian'`. The estimates are approximately normal for large samples, with standard errors from the inverse of the information matrix, so the Wald statistic $z = b_j/\text{se}(b_j)$ is compared with the standard normal distribution.
+
+### Logistic regression
+
+For a binary response $Y$ with $P(Y = 1) = p$, the logit link gives
+$$\ln\frac{p}{1 - p} = \beta_0 + \beta_1 x_1 + \dots + \beta_p x_p, \qquad p = \frac{1}{1 + e^{-\eta}}.$$
+The ratio $p/(1-p)$ is the **odds**. A one-unit increase in $x_j$ adds $\beta_j$ to the **log-odds** and multiplies the odds by $e^{\beta_j}$, the **odds ratio**, with the other predictors held fixed. The effect on the probability itself depends on the starting point. A classification rule predicts "1" when $p$ exceeds a chosen threshold, often 0.5; moving the threshold trades sensitivity against specificity.
+
+### Poisson regression for claim counts
+
+For a claim count $Y_i$ over an exposure $e_i$ (car-years), the model is $Y_i \sim \text{Poisson}(\mu_i)$ with
+$$\ln\mu_i = \ln e_i + \beta_0 + \beta_1 x_{i1} + \dots + \beta_p x_{ip}.$$
+The term $\ln e_i$ is an **offset**: a predictor whose coefficient is fixed at 1, so that $\mu_i = e_i\,\exp(\mathbf{x}_i^{\top}\boldsymbol\beta)$ and $\exp(\mathbf{x}_i^{\top}\boldsymbol\beta)$ is the claim frequency per unit of exposure. A policy insured for half a year has half the expected claims, other things equal. With the log link the coefficients act multiplicatively: $e^{\beta_j}$ is the **relativity** of one level against the baseline, the factor an actuary would put in a rating table.
+
+Here is the R summary for four invented rating cells, with the number of claims as the response, the exposure in car-years as the offset, and territory and an age band as the predictors:
+
+```text
+Call:
+glm(formula = claims ~ territory + ageband + offset(log(exposure)),
+    family = poisson, data = cells)
+
+Coefficients:
+               Estimate Std. Error z value Pr(>|z|)
+(Intercept)     -2.6147     0.2766  -9.452  < 2e-16 ***
+territoryUrban   0.5599     0.2943   1.902   0.0571 .
+agebandYoung     0.6267     0.2752   2.277   0.0228 *
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+(Dispersion parameter for poisson family taken to be 1)
+
+    Null deviance: 8.9422  on 3  degrees of freedom
+Residual deviance: 0.2126  on 1  degrees of freedom
+AIC: 23.67
+
+Number of Fisher Scoring iterations: 4
+```
+
+The baseline cell is Rural, Mature. The "dispersion parameter taken to be 1" line reminds us that the Poisson and binomial families fix $\phi = 1$; Lesson 8 explains deviance and AIC.
+
+@example
+title: Odds and probabilities from a logistic model
+problem: An invented lapse model has $\ln\frac{p}{1-p} = -2.2 + 0.3x$, where $x$ is the renewal premium increase in percentage points. Find the probability of lapse at $x = 4$ and $x = 8$, and the effect of one more point on the odds.
+step: At $x = 4$ the log-odds are $-2.2 + 1.2 = -1.0$, so the odds are $e^{-1} = 0.3679$ and $p = 0.3679/1.3679 = 0.2689$.
+step: At $x = 8$ the log-odds are $-2.2 + 2.4 = 0.2$, the odds are $e^{0.2} = 1.2214$, and $p = 1.2214/2.2214 = 0.5498$.
+step: One more point multiplies the odds by $e^{0.3} = 1.3499$ at any starting value. Four more points multiply them by $e^{1.2} = 3.320$, which is the ratio $1.2214/0.3679$ of the two odds above.
+step: The probability rose from 0.2689 to 0.5498, a change of 0.281 for the four points; the same four points starting from a low or a high probability would change it by less, because the probability is a curve in $x$ and not a line.
+answer: $p = 0.2689$ and $0.5498$; each point multiplies the odds by 1.3499.
+
+@example
+title: Reading a Poisson regression with an offset
+problem: Use the cell model output above. Find the expected claim frequency per car-year for an Urban, Young cell, the relativity of Young against Mature, and the expected number of claims in 100 car-years of Urban, Young exposure.
+step: The linear predictor for Urban, Young is $-2.6147 + 0.5599 + 0.6267 = -1.4281$, so the frequency is $e^{-1.4281} = 0.2398$ claims per car-year.
+step: The Young relativity is $e^{0.6267} = 1.871$: at the same territory, young drivers have about 87% more claims per car-year than mature drivers.
+step: With an exposure of 100 car-years, the expected number of claims is $100 \times 0.2398 = 23.98$. The offset enters as the multiplier $e_i$, so doubling the exposure doubles the expected count.
+answer: Frequency 0.2398 per car-year, Young relativity 1.871, and 23.98 expected claims.
+
+@mistakes
+- Treating $e^{\beta}$ as a change in probability. In logistic regression it is a ratio of odds, and in Poisson regression with a log link a ratio of expected counts.
+- Leaving the exposure out of a claim count model, or putting it in as an ordinary predictor with a free coefficient instead of an offset with coefficient 1.
+- Reading the logit-scale coefficient as the change in the probability of the event.
+- Confusing the link with the distribution: the link relates the mean to the linear predictor, and the distribution describes the scatter of the response around its mean.
+
+@case
+title: A lapse model for renewal notices
+exhibit: Data dictionary
+Invented sample of 40 policies that received a renewal notice. The response `lapse` is 1 if the policyholder did not renew and 0 if the policy renewed; 15 of the 40 lapsed. The predictor `increase` is the premium increase on the notice in percentage points, and `tenure` is the number of years the policy has been in force. The model is a logistic regression.
+exhibit: Model output
+```text
+Call:
+glm(formula = lapse ~ increase + tenure, family = binomial, data = pol)
+
+Coefficients:
+            Estimate Std. Error z value Pr(>|z|)
+(Intercept)  -1.1008     0.9779  -1.126   0.2603
+increase      0.2675     0.0823   3.252   0.0011 **
+tenure       -0.2825     0.1287  -2.194   0.0282 *
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+(Dispersion parameter for binomial family taken to be 1)
+
+    Null deviance: 52.925  on 39  degrees of freedom
+Residual deviance: 31.862  on 37  degrees of freedom
+AIC: 37.862
+
+Number of Fisher Scoring iterations: 5
+```
+
+@practice matrix
+prompt: Choose the distribution family that a modeler would normally start with for each response in a GLM.
+column: Poisson
+column: Binomial
+column: Gamma
+column: Normal
+row: The number of claims reported by each policy in a year, with exposure varying. => Poisson
+row: Whether each policyholder lapses at renewal, coded 1 for lapse and 0 for renew. => Binomial
+row: The size of each paid claim, which is positive and right-skewed. => Gamma
+row: The difference between actual and expected loss ratio for each program, which can be negative and has a roughly constant spread. => Normal
+hint: Match the support of the response (counts, 0 or 1, positive amounts, any real number) to the family.
+solution: Counts call for the Poisson, a yes/no response for the binomial (logistic regression), positive skewed amounts for the gamma, and a real-valued response with constant variance for the normal. The family sets the variance function: $\mu$ for the Poisson, $\mu(1 - \mu)$ for the binomial, $\mu^2$ for the gamma and a constant for the normal.
+
+@practice code
+prompt: Write `logistic_predict(coef, x, threshold)` that returns the tuple `(p, label)`. Here `coef` is the list $[\beta_0, \beta_1, \dots]$, `x` is the list $[1, x_1, \dots]$ including the leading 1, $p = 1/(1 + e^{-\eta})$ with $\eta = \sum \beta_j x_j$, and `label` is 1 if $p \ge$ `threshold` and 0 otherwise. The function must not overflow for a linear predictor such as $-800$ or $800$.
+starter:
+```python
+def logistic_predict(coef, x, threshold):
+    pass
+```
+tests:
+```python
+p, label = logistic_predict([-2.0, 0.35, -0.1], [1, 8, 3], 0.5)
+assert abs(p - 0.622459) < 1e-6 and label == 1
+p, label = logistic_predict([-2.0, 0.35, -0.1], [1, 8, 3], 0.7)
+assert label == 0
+p, label = logistic_predict([-800.0], [1], 0.5)
+assert p < 1e-300 and label == 0
+p, label = logistic_predict([800.0], [1], 0.5)
+assert p == 1.0 and label == 1
+```
+model:
+```python
+import math
+
+
+def logistic_predict(coef, x, threshold):
+    """Probability and class label from a fitted logistic regression."""
+    eta = sum(b * v for b, v in zip(coef, x))
+    if eta >= 0:
+        p = 1 / (1 + math.exp(-eta))
+    else:
+        e = math.exp(eta)
+        p = e / (1 + e)
+    return p, 1 if p >= threshold else 0
+```
+hint: First compute the linear predictor as the sum of coefficient times value.
+hint: For a very negative linear predictor, write $p = e^{\eta}/(1 + e^{\eta})$, which cannot overflow.
+solution: The linear predictor is $-2 + 0.35 \times 8 - 0.1 \times 3 = 0.5$, so $p = 1/(1 + e^{-0.5}) = 0.6225$. With a threshold of 0.5 the policy is classified as 1, with a threshold of 0.7 as 0. The two branches are algebraically equal; choosing between them keeps `math.exp` from overflowing when $\eta$ is large and negative (where $e^{-\eta}$ would be astronomically large).
+
+@practice num
+case: 1
+prompt: Use the fitted coefficients to find the estimated probability of lapse for a policy with a premium increase of 10 percentage points and a tenure of 5 years, to three decimal places.
+answer: 0.540
+unit: probability
+tol: 0.001
+check: 1 / (1 + exp(-(-1.1008 + 0.2675 * 10 - 0.2825 * 5)))
+hint: Compute the log-odds $\eta = b_0 + b_1 \times 10 + b_2 \times 5$ first.
+hint: Then $p = 1/(1 + e^{-\eta})$.
+solution: $\eta = -1.1008 + 2.675 - 1.4125 = 0.1617$, so $p = 1/(1 + e^{-0.1617}) = 1/1.8509 = 0.540$.
+
+@practice num
+case: 1
+prompt: By what factor does the odds of lapse change if the premium increase on the notice is 5 percentage points higher, with tenure unchanged? Give the answer to two decimal places.
+answer: 3.81
+unit: times
+tol: 0.01
+check: exp(5 * 0.2675)
+hint: A one-point increase multiplies the odds by $e^{b_1}$.
+solution: Five more points add $5 \times 0.2675 = 1.3375$ to the log-odds and multiply the odds by $e^{1.3375} = 3.81$. The same factor applies at any starting premium increase and tenure, but the change in the probability does not.
+
+@practice mc
+case: 1
+prompt: Which interpretation of the tenure coefficient, $-0.2825$, is correct?
+choice*: Each additional year of tenure multiplies the odds of lapse by about 0.75, with the premium increase held fixed.
+choice: Each additional year of tenure lowers the probability of lapse by 0.2825.
+choice: Each additional year of tenure lowers the probability of lapse by about 25 percentage points.
+choice: Tenure explains 28.25% of the variation in lapses.
+choice: Each additional year of tenure multiplies the odds of lapse by $-0.2825$.
+hint: On the logit scale, a coefficient is a change in log-odds, and $e^{-0.2825}$ is the corresponding factor on the odds.
+solution: The coefficient is the change in the log-odds per year, so the odds are multiplied by $e^{-0.2825} = 0.754$, a drop of about 25% in the odds. The change in the probability depends on where one starts, so no single number gives it. The coefficient is not a variance share, and a factor cannot be negative.
+
+@practice code
+prompt: Write `poisson_loglik(y, mu)` that returns the Poisson log-likelihood $\ell = \sum_i \bigl[y_i\ln\mu_i - \mu_i - \ln(y_i!)\bigr]$ for lists of observed counts `y` and fitted means `mu`. Use `math.lgamma(y + 1)` for $\ln(y!)$.
+starter:
+```python
+import math
+
+
+def poisson_loglik(y, mu):
+    pass
+```
+tests:
+```python
+assert abs(poisson_loglik([0, 2, 5], [1.2, 2.5, 4.0]) - (-4.416586)) < 1e-5
+assert abs(poisson_loglik([3], [3.0]) - (3 * math.log(3) - 3 - math.log(6))) < 1e-9
+assert abs(poisson_loglik([0, 0], [0.5, 1.5]) - (-2.0)) < 1e-9
+assert poisson_loglik([4, 1], [4.0, 1.0]) > poisson_loglik([4, 1], [3.0, 2.0])
+```
+model:
+```python
+import math
+
+
+def poisson_loglik(y, mu):
+    """Poisson log-likelihood of counts y with means mu."""
+    return math.fsum(k * math.log(m) - m - math.lgamma(k + 1) for k, m in zip(y, mu))
+```
+hint: A count of 0 contributes $-\mu_i$ only, because $0 \times \ln\mu_i = 0$ and $\ln 0! = 0$.
+solution: The log of the Poisson probability $e^{-\mu}\mu^{y}/y!$ is $y\ln\mu - \mu - \ln y!$, and independence turns the likelihood of the sample into the sum of these. The last test shows the point of maximum likelihood: with means equal to the observed counts the log-likelihood is higher than with the means 3 and 2. The terms $\ln y!$ do not depend on the fitted means, so they cancel in comparisons of models fitted to the same data.
+
+@practice code
+prompt: Write `relativities(cells)` for a Poisson frequency model with an exposure offset. Each cell is a tuple `(urban, young, exposure, claims)` where `urban` and `young` are 0 or 1. Fit $\ln\mu = \ln(\text{exposure}) + \beta_0 + \beta_1\,\text{urban} + \beta_2\,\text{young}$ with `phstats.glm_fit` and return the tuple `(base_frequency, urban_relativity, young_relativity)` of $e^{\beta_0}$, $e^{\beta_1}$ and $e^{\beta_2}$.
+starter:
+```python
+import math
+import phstats
+
+
+def relativities(cells):
+    pass
+```
+tests:
+```python
+cells = [(0, 0, 200, 12), (0, 1, 90, 8), (1, 0, 180, 19), (1, 1, 100, 17)]
+base, urban, young = relativities(cells)
+assert abs(base - 0.058690) < 1e-5
+assert abs(urban - 1.823321) < 1e-4
+assert abs(young - 1.564142) < 1e-4
+cells = [(0, 0, 100, 5), (0, 1, 100, 10), (1, 0, 100, 10), (1, 1, 100, 20)]
+base, urban, young = relativities(cells)
+assert abs(base - 0.05) < 1e-4 and abs(urban - 2) < 1e-3 and abs(young - 2) < 1e-3
+```
+model:
+```python
+import math
+import phstats
+
+
+def relativities(cells):
+    """Baseline frequency and relativities from a Poisson GLM with an exposure offset."""
+    X = [[1.0, u, g] for u, g, e, c in cells]
+    y = [c for u, g, e, c in cells]
+    offset = [math.log(e) for u, g, e, c in cells]
+    fit = phstats.glm_fit(X, y, family='poisson', offset=offset)
+    b0, b1, b2 = fit['coef']
+    return math.exp(b0), math.exp(b1), math.exp(b2)
+```
+hint: Build the design matrix with a column of 1s, then the urban and young indicators; the offset is the log of each cell's exposure.
+solution: The exposure enters through the offset, so the fitted coefficients describe claims per unit of exposure, and exponentiating them gives the baseline frequency (0.0587 claims per car-year for Rural, Mature in the first test) and the relativities. In the second test the claims are exactly multiplicative: doubling for each of the two characteristics, so the fit reproduces the relativities 2 and 2 and a base frequency of 5/100.
+
+@quiz num
+prompt: In a Poisson regression with a log link, a policy has linear predictor (excluding the offset) $\eta = -2.9 + 0.4 = -2.5$ and an exposure of 85 car-years. Find the expected number of claims, to two decimal places.
+answer: 6.98
+unit: claims
+tol: 0.005
+check: 85 * exp(-2.5)
+hint: The expected count is the exposure times the frequency $e^{\eta}$.
+solution: The claim frequency is $e^{-2.5} = 0.08208$ per car-year, and over 85 car-years the expected number of claims is $85 \times 0.08208 = 6.98$.
+
+@quiz mc
+prompt: In a Poisson GLM with a log link, an indicator for "garaged vehicle" has coefficient $-0.223$ and the other predictors are held fixed. Which statement is correct?
+choice*: Garaged vehicles have about 20% fewer expected claims per unit of exposure than the baseline level.
+choice: Garaged vehicles have 0.223 fewer claims per car-year than the baseline level.
+choice: Garaged vehicles have a 22.3% lower probability of a claim.
+choice: Garaged vehicles have about 22.3% fewer expected claims, because the coefficient is the percentage change.
+choice: Garaged vehicles have expected claims multiplied by $-0.223$.
+hint: With a log link, the effect of an indicator is a multiplier $e^{\beta}$.
+solution: The relativity is $e^{-0.223} = 0.80$, so expected claims per unit of exposure are about 20% lower. The coefficient is a change in $\ln\mu$, not in $\mu$, and it is close to the percentage change only for small coefficients (here $e^{-0.223} - 1 = -20\%$, not $-22.3\%$).
+
+@quiz num
+prompt: In a logistic regression an invented policy has odds of lapse of 0.8 (that is, $p/(1-p) = 0.8$). Find its probability of lapse, to four decimal places.
+answer: 0.4444
+unit: probability
+tol: 0.00005
+check: 0.8 / 1.8
+hint: Solve $p/(1 - p) = 0.8$ for $p$.
+solution: From $p = 0.8(1 - p)$ we get $p = 0.8/1.8 = 0.4444$. Odds below 1 correspond to probabilities below one half.

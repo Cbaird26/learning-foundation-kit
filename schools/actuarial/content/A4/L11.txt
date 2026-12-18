@@ -1,0 +1,291 @@
+@lesson
+title: Comparing and selecting models: metrics, lift and the business decision
+summary: Evaluate and compare models with the right metric for the target, build and read confusion matrices, ROC curves, AUC and lift, and choose a model and a decision threshold for the business.
+objective: Compute RMSE, accuracy, sensitivity, specificity and precision from predictions and a threshold.
+objective: Compute the area under the ROC curve by comparing pairs of observations, and the lift of a model's top-scored records.
+objective: Choose a classification threshold from the costs of the two kinds of error.
+objective: Compare candidate models on held-out data, weighing accuracy, interpretability and fairness, and recommend one.
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the discussion of the confusion matrix, sensitivity, specificity and the ROC curve in the classification chapter, and of test error in the statistical learning chapter (look up "confusion matrix" and "ROC curve").
+
+@article
+Three models for member lapse are ready: a GLM, a pruned tree and a random forest. Rosa Delgado, the analyst at an invented health plan, has to say which one the retention team should use. "Which is most accurate?" is not enough of a question. Accurate on what data, by what measure, at what threshold, at what cost of being wrong, and can the team explain it? This lesson is about answering that, and it is the last technical step before the communication of week 12. Exam PA asks candidates to compare models on test-set output and to defend a choice in words.
+
+### Measures for numeric targets
+
+On held-out data with actual values $y_i$ and predictions $\hat{y}_i$:
+
+- **RMSE** $= \sqrt{\frac{1}{n}\sum(y_i - \hat{y}_i)^2}$ is in the units of the target and punishes large errors. **MAE** $= \frac{1}{n}\sum|y_i - \hat{y}_i|$ is less sensitive to extremes.
+- **$R^2$** compares the model's squared error with that of predicting the mean.
+- For counts and positive amounts, the **deviance** of the distribution used (Poisson, gamma) on the test data is often the better measure, because it matches the model's assumptions about the variance.
+
+Always compare with the baseline of predicting the training mean.
+
+### Measures for classification
+
+A classifier gives each record a score (a predicted probability), and a **threshold** turns it into a prediction: positive if the score is at least the threshold. Comparing the predictions with the actual outcomes gives the **confusion matrix**:
+
+| | Actual positive | Actual negative |
+|---|---|---|
+| Predicted positive | true positives (TP) | false positives (FP) |
+| Predicted negative | false negatives (FN) | true negatives (TN) |
+
+- **Accuracy** $= (TP + TN)/n$.
+- **Sensitivity** (recall, true positive rate) $= TP/(TP + FN)$: the share of actual positives found.
+- **Specificity** $= TN/(TN + FP)$: the share of actual negatives correctly left alone. The **false positive rate** is $1 - $ specificity.
+- **Precision** $= TP/(TP + FP)$: the share of predicted positives that are real.
+
+Accuracy can mislead when the positive class is rare: if 3% of records are positive, predicting "negative" for everyone is 97% accurate and finds nothing. Lowering the threshold raises sensitivity and lowers specificity, and raising it does the opposite.
+
+For example, a table printed by R for an invented lapse model on 700 test members:
+
+```text
+> table(predicted = pred, actual = test$lapse)
+         actual
+predicted   0   1
+        0 540  62
+        1  60  38
+```
+
+Here sensitivity is $38/100 = 0.38$, specificity $540/600 = 0.90$, accuracy $578/700 = 0.826$ and precision $38/98 = 0.388$. A rule that predicted "no lapse" for everyone would have an accuracy of $600/700 = 0.857$, higher than the model's, which shows why accuracy is not enough.
+
+### The ROC curve and AUC
+
+Varying the threshold from high to low traces the **ROC curve**, which plots sensitivity (vertical) against the false positive rate (horizontal). A useless model follows the diagonal, a perfect one goes through the top left corner. The **area under the curve** (AUC) summarizes it, and it has a direct meaning: the AUC is the probability that a randomly chosen positive record has a higher score than a randomly chosen negative record, counting ties as one half. To compute it by hand, compare every positive with every negative:
+
+$$\text{AUC} = \frac{\#\{\text{pairs with positive score} > \text{negative score}\} + \tfrac{1}{2}\#\{\text{ties}\}}{n_+ \, n_-}.$$
+
+An AUC of 0.5 is no better than chance and 1 is perfect. AUC ignores calibration (whether a score of 0.3 means 30%) and the threshold, so it is a measure of ranking only.
+
+### Lift
+
+Sort the test records by score, highest first. The **lift** at a fraction $f$ is the event rate among the top $f$ of records divided by the overall event rate, so a lift of 2.5 means that the group has 2.5 times the base rate. A **gains chart** plots the share of all events captured against the share of records contacted. Lift is natural when the business can act on only a fixed fraction of records (the retention team can phone 20% of members).
+
+### The business decision
+
+A threshold should come from costs. If a false negative costs $c_{FN}$ and a false positive costs $c_{FP}$, the expected total cost is $c_{FP}\cdot FP + c_{FN}\cdot FN$, to be minimized over thresholds on held-out data. If the scores are well-calibrated probabilities, the best threshold is $c_{FP}/(c_{FP} + c_{FN})$, because contacting a record is worthwhile when the probability times the cost avoided exceeds the cost of acting.
+
+### Choosing among models
+
+Compare the models on the same held-out data, with the same metric, and look at the uncertainty (cross-validation standard errors, or the difference on the same records). Then weigh the rest of the picture: interpretability and the need to explain the model to regulators and customers, the effort to maintain it, how it behaves on different groups of customers (a model can have a good overall AUC and a very different error rate for one group, which deserves attention and discussion, not an automatic rule), and the cost of an error. If two models are close, the simpler one is usually preferable.
+
+@example
+title: Confusion matrix and AUC for ten test records
+problem: Ten invented test records have actual outcomes (1 = lapsed) 1, 0, 1, 1, 0, 0, 1, 0, 0, 0 and model scores 0.9, 0.8, 0.7, 0.6, 0.55, 0.5, 0.45, 0.4, 0.3, 0.2. Find the confusion matrix, sensitivity, specificity and accuracy at a threshold of 0.5 (positive if the score is at least 0.5), and the AUC.
+step: Records with score at least 0.5 are predicted positive: the first six. Of these, those with actual 1 are the first, third and fourth, so $TP = 3$ and $FP = 3$.
+step: The remaining four are predicted negative; one of them (score 0.45) is actually 1, so $FN = 1$ and $TN = 3$.
+step: Sensitivity $= 3/4 = 0.75$, specificity $= 3/6 = 0.50$ and accuracy $= 6/10 = 0.60$.
+step: AUC: there are 4 positives (scores 0.9, 0.7, 0.6, 0.45) and 6 negatives (0.8, 0.55, 0.5, 0.4, 0.3, 0.2), so 24 pairs. The positive 0.9 beats all 6 negatives, 0.7 beats 5 (all but 0.8), 0.6 beats 5, and 0.45 beats 3 (0.4, 0.3, 0.2), a total of 19. $\text{AUC} = 19/24 = 0.792$.
+answer: $TP = 3$, $FP = 3$, $FN = 1$, $TN = 3$; sensitivity 0.75, specificity 0.50, accuracy 0.60; AUC 0.792.
+
+@example
+title: Choosing a threshold from costs
+problem: For the same ten records, a false positive (contacting a member who would have stayed) costs \$20 and a false negative (missing a member who lapses) costs \$200. Compare the total cost at thresholds of 0.5, 0.45 and 0.4.
+step: At 0.5 the matrix has $FP = 3$ and $FN = 1$: cost $3(20) + 1(200) = \$260$.
+step: At 0.45 the record scoring 0.45 (an actual lapse) becomes positive: $FP = 3$ and $FN = 0$, so the cost is $3(20) = \$60$.
+step: At 0.4 the record scoring 0.4 (an actual stay) also becomes positive: $FP = 4$ and $FN = 0$, a cost of $4(20) = \$80$.
+step: The cheapest of the three is 0.45. Because a miss costs ten times a false alarm, the cost-minimizing threshold is low. With a well-calibrated model the theoretical threshold would be $20/(20 + 200) = 0.091$; with only ten records, the observed best threshold is only a rough guide, and a real choice should be made on much more test data.
+answer: Costs of \$260, \$60 and \$80; the threshold of 0.45 is cheapest.
+
+@mistakes
+- Judging a classifier by accuracy alone when one class is rare.
+- Reading an AUC as a probability of lapse or as a statement about calibration: it measures only how well the scores rank positives above negatives.
+- Choosing the threshold, the model and the hyperparameters on the same test data and then quoting its performance as if it were new.
+- Ignoring how a model's errors differ across groups of customers, or its interpretability, when the metric differences are small.
+
+@practice num
+prompt: A model for an invented lapse problem is tested on 500 members who did not lapse and 100 members who lapsed. At the chosen threshold it flags 80 of the non-lapsers as positive and 70 of the lapsers as positive. Find the specificity of the model at this threshold, as a proportion to two decimal places.
+answer: 0.84
+unit: proportion
+tol: 0.005
+check: (500 - 80) / 500
+hint: Specificity is the share of actual negatives that are predicted negative.
+solution: Of the 500 non-lapsers, 80 are flagged and so 420 are correctly left alone: specificity $= 420/500 = 0.84$. The sensitivity is $70/100 = 0.70$, and the false positive rate is $1 - 0.84 = 0.16$.
+
+@practice cloze
+prompt: Complete the statement about thresholds.
+cloze: When the threshold for predicting the positive class is lowered, the model's sensitivity {1} and its specificity {2}. A lower threshold is most appropriate when a false negative is {3} than a false positive.
+blank: *rises or stays the same | falls | is unchanged by the threshold | cannot be computed
+blank: *falls or stays the same | rises | is unchanged by the threshold | cannot be computed
+blank: *more costly | less costly | exactly as costly | impossible to count
+hint: Lowering the threshold makes more records positive.
+solution: More records are predicted positive, so more actual positives are found (sensitivity cannot fall) and more actual negatives are flagged (specificity cannot rise). That trade is worth making when missing a positive costs more than a false alarm.
+
+@practice code
+prompt: Write `confusion_metrics(actual, scores, threshold)` where `actual` is a list of 0s and 1s and `scores` are predicted probabilities. A record is predicted positive if its score is at least `threshold`. Return a dictionary with keys `"tp"`, `"fp"`, `"tn"`, `"fn"` (counts) and `"accuracy"`, `"sensitivity"`, `"specificity"`, `"precision"` (proportions). Use 0 for a proportion whose denominator is 0.
+starter:
+```python
+def confusion_metrics(actual, scores, threshold):
+    pass
+```
+tests:
+```python
+m = confusion_metrics([1, 1, 0, 0, 1, 0, 0, 1], [0.8, 0.4, 0.6, 0.2, 0.9, 0.3, 0.5, 0.7], 0.5)
+assert (m["tp"], m["fp"], m["tn"], m["fn"]) == (3, 2, 2, 1)
+assert abs(m["accuracy"] - 0.625) < 1e-12 and abs(m["sensitivity"] - 0.75) < 1e-12
+assert abs(m["specificity"] - 0.5) < 1e-12 and abs(m["precision"] - 0.6) < 1e-12
+m = confusion_metrics([1, 0, 0], [0.1, 0.2, 0.3], 0.9)
+assert (m["tp"], m["fp"], m["tn"], m["fn"]) == (0, 0, 2, 1)
+assert m["precision"] == 0 and m["sensitivity"] == 0 and abs(m["specificity"] - 1) < 1e-12
+m = confusion_metrics([0, 0], [0.5, 0.6], 0.5)
+assert m["sensitivity"] == 0 and m["fp"] == 2
+```
+model:
+```python
+def confusion_metrics(actual, scores, threshold):
+    """Confusion counts and the usual proportions at a given threshold."""
+    tp = fp = tn = fn = 0
+    for a, s in zip(actual, scores):
+        predicted = s >= threshold
+        if predicted and a == 1:
+            tp += 1
+        elif predicted:
+            fp += 1
+        elif a == 1:
+            fn += 1
+        else:
+            tn += 1
+
+    def ratio(num, den):
+        return num / den if den else 0
+
+    return {
+        "tp": tp, "fp": fp, "tn": tn, "fn": fn,
+        "accuracy": ratio(tp + tn, tp + fp + tn + fn),
+        "sensitivity": ratio(tp, tp + fn),
+        "specificity": ratio(tn, tn + fp),
+        "precision": ratio(tp, tp + fp),
+    }
+```
+hint: Classify each record into one of four cells by its predicted and actual values.
+hint: Guard each division in case a denominator is zero.
+solution: A record is a true positive if it is predicted and actually positive, a false positive if predicted but actually negative, and so on. The proportions then follow from the four counts; sensitivity uses the actual positives, specificity the actual negatives and precision the predicted positives, which is why precision is 0 here when nothing is predicted positive.
+
+@practice code
+prompt: Write `auc(actual, scores)` that returns the area under the ROC curve as the proportion of (positive, negative) pairs in which the positive record has the higher score, counting a tie as one half. Return `None` if there are no positive records or no negative records.
+starter:
+```python
+def auc(actual, scores):
+    pass
+```
+tests:
+```python
+assert abs(auc([1, 1, 0, 0, 1, 0, 0, 1], [0.8, 0.4, 0.6, 0.2, 0.9, 0.3, 0.5, 0.7]) - 0.875) < 1e-12
+assert abs(auc([1, 0], [0.5, 0.5]) - 0.5) < 1e-12
+assert auc([1, 1, 0, 0], [0.9, 0.8, 0.2, 0.1]) == 1.0
+assert auc([1, 1, 0, 0], [0.1, 0.2, 0.8, 0.9]) == 0.0
+assert auc([1, 1], [0.3, 0.4]) is None
+assert auc([0, 0, 0], [0.3, 0.4, 0.5]) is None
+```
+model:
+```python
+def auc(actual, scores):
+    """AUC as the share of positive-negative pairs ranked correctly (ties count half)."""
+    positives = [s for a, s in zip(actual, scores) if a == 1]
+    negatives = [s for a, s in zip(actual, scores) if a == 0]
+    if not positives or not negatives:
+        return None
+    wins = 0.0
+    for p in positives:
+        for q in negatives:
+            if p > q:
+                wins += 1
+            elif p == q:
+                wins += 0.5
+    return wins / (len(positives) * len(negatives))
+```
+hint: Separate the scores of the positives and of the negatives first.
+hint: Every positive is compared with every negative; add 1 for a win and 0.5 for a tie.
+solution: The area under the ROC curve equals the probability that a randomly chosen positive outranks a randomly chosen negative, so counting the winning pairs and dividing by the number of pairs computes it exactly. The tie rule gives 0.5 when the scores do not separate the classes at all, and perfect separation gives 1.
+
+@practice table
+prompt: An invented lapse model scores 1,000 test members, who are divided into five bands of 200 by score, from highest to lowest. In all 100 members lapsed, so the overall rate is 0.10. Complete the table: the lapse rate in each band, and the lift, which is the band's lapse rate divided by 0.10.
+header: Band | Members | Lapsed | Lapse rate | Lift
+cells: Top | 200 | 50 | {{0.25}} | {{2.5}}
+cells: Second | 200 | 28 | {{0.14}} | {{1.4}}
+cells: Middle | 200 | 12 | {{0.06}} | {{0.6}}
+cells: Fourth | 200 | 7 | {{0.035}} | {{0.35}}
+cells: Lowest | 200 | 3 | {{0.015}} | {{0.15}}
+tol: 0.00005
+check: [50 / 200, 50 / 200 / 0.1, 28 / 200, 28 / 200 / 0.1, 12 / 200, 12 / 200 / 0.1, 7 / 200, 7 / 200 / 0.1, 3 / 200, 3 / 200 / 0.1]
+hint: The lapse rate in a band is the number of lapses divided by 200.
+hint: Lift is the band's rate divided by the overall rate of 0.10.
+solution: The lapse rates are 0.25, 0.14, 0.06, 0.035 and 0.015, and the lifts are 2.5, 1.4, 0.6, 0.35 and 0.15. The top band has two and a half times the average lapse rate and contains half of all the lapses, so contacting only the top 20% of members would reach 50% of those who lapse.
+
+@practice ms
+prompt: An analyst evaluates a classifier for an invented policy-lapse problem on 700 test records and prints the confusion matrix below, with rows for the predicted value and columns for the actual value. Select all statements the output supports.
+
+```text
+> table(predicted = pred2, actual = test2$lapse)
+         actual
+predicted   0   1
+        0 560  40
+        1  40  60
+```
+choice*: The sensitivity is 0.60
+choice*: The specificity is about 0.933
+choice*: The accuracy is about 0.886
+choice*: Of the records predicted to lapse, 60% actually lapsed
+choice: The AUC of the model is 0.60
+choice: The false positive rate is 0.40
+hint: Sensitivity uses the actual-1 column, and precision uses the predicted-1 row.
+solution: There are $40 + 60 = 100$ actual lapses, of which 60 are found, so the sensitivity is 0.60, and the specificity is $560/600 = 0.933$. Accuracy is $620/700 = 0.886$, and the precision is $60/100 = 0.60$. The AUC cannot be found from the confusion matrix at one threshold, since it uses the scores at every threshold. The false positive rate is $40/600 = 0.067$, which is one minus the specificity; the 0.40 confuses it with the share of false positives among the predicted positives.
+
+@practice self
+prompt: An invented insurer has tested three lapse models on the same 5,000 held-out policies. The GLM has an AUC of 0.74 and can be explained coefficient by coefficient; the pruned tree has an AUC of 0.70 and can be explained as five rules; the random forest has an AUC of 0.77 and can only be summarized by variable importance. The retention team can phone 15% of customers, and a false negative costs much more than a call. In 130 to 200 words, recommend one model, giving your reasons, and say what additional evidence you would want before the decision is final.
+hint: There is no single right answer; weigh accuracy, explainability and the business use, and be explicit about the trade-off.
+solution: Model answer. I would recommend the GLM unless the held-out lift at 15% shows a clear business gain from the forest. The forest has the best AUC (0.77 against 0.74), but a difference of 0.03 may or may not be material: I would check the lift and the number of lapses captured in the top 15% of scores, which is what the team will actually use, and the uncertainty in the difference. The GLM's coefficients can be explained to the retention team, to management and to regulators, it is easy to monitor and update, and it can be checked for how its errors differ across customer groups. The tree is simple but noticeably less accurate. Before deciding I would want the lift or gains at the 15% cutoff for each model with standard errors, the calibration of each model's probabilities, the comparison of error rates across customer groups, and the cost of maintaining the forest. If the forest captured substantially more of the lapses at 15% and the company accepts a less explainable model, the forest would be a reasonable choice.
+rubric: Makes a clear recommendation and gives reasons that weigh accuracy against explainability.
+rubric: Connects the evaluation to the business use (the top 15%, the cost of a false negative).
+rubric: Names additional evidence (lift at the cutoff, uncertainty, calibration, group comparison).
+
+@quiz mc
+prompt: Which statement about the area under the ROC curve (AUC) is correct?
+choice*: It is the probability that a randomly chosen positive record receives a higher score than a randomly chosen negative record, with ties counted as one half
+choice: It is the proportion of records classified correctly at the best threshold
+choice: It equals the probability of the event for an average record
+choice: It depends on the threshold chosen for the classification
+choice: A value of 0 means the model ranks no better than chance
+hint: Think about the pairs of one positive and one negative record.
+solution: The AUC is the probability that a random positive outranks a random negative, so it measures ranking over all thresholds, not accuracy at one of them. It says nothing about the probability of the event. A value of 0.5 (not 0) means no better than chance, and a value of 0 would mean that the scores always rank the records in the wrong order.
+
+@quiz num
+prompt: At a chosen threshold, an invented lapse model on 1,000 test members has 30 true positives, 70 false positives, 20 false negatives and 880 true negatives. Every member predicted positive is contacted at a cost of \$25, and every missed lapse (false negative) costs \$300. Find the total cost, in dollars.
+answer: 8500
+unit: dollars
+tol: 0.5
+check: 25 * (30 + 70) + 300 * 20
+hint: The contacted members are all those predicted positive, true and false.
+solution: The predicted positives number $30 + 70 = 100$, costing $100 \times 25 = \$2{,}500$, and the 20 missed lapses cost $20 \times 300 = \$6{,}000$, for a total of \$8,500. Lowering the threshold would add contacts and reduce misses, and the cost-minimizing threshold balances the two.
+
+@quiz code
+prompt: Write `lift_at(actual, scores, fraction)` that returns the lift of the top fraction of records by score. Sort the records by score from highest to lowest (ties in the order they appear), take the top `k = max(1, int(fraction * n + 1e-9))` records, and return (the proportion of events among them) divided by (the proportion of events among all records). Return 0 if there are no events.
+starter:
+```python
+def lift_at(actual, scores, fraction):
+    pass
+```
+tests:
+```python
+a = [0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1]
+s = [0.1, 0.9, 0.2, 0.3, 0.8, 0.15, 0.4, 0.35, 0.05, 0.6, 0.25, 0.7]
+assert abs(lift_at(a, s, 0.25) - 3.0) < 1e-9
+assert abs(lift_at(a, s, 0.5) - 2.0) < 1e-9
+assert abs(lift_at(a, s, 1.0) - 1.0) < 1e-9
+assert abs(lift_at(a, s, 0.1) - 3.0) < 1e-9
+assert lift_at([0, 0, 0], [0.1, 0.2, 0.3], 0.5) == 0
+```
+model:
+```python
+def lift_at(actual, scores, fraction):
+    """Event rate in the top fraction of scores divided by the overall event rate."""
+    n = len(actual)
+    total_events = sum(actual)
+    if total_events == 0:
+        return 0
+    k = max(1, int(fraction * n + 1e-9))
+    order = sorted(range(n), key=lambda i: -scores[i])
+    top_events = sum(actual[i] for i in order[:k])
+    return (top_events / k) / (total_events / n)
+```
+hint: Sort the record numbers by score, highest first, and look at the first `k` of them.
+solution: The lift compares the event rate in the records the model ranks highest with the average event rate, so a lift of 3 means three times as many events per record as the portfolio overall. At a fraction of 1 the top group is everyone and the lift is exactly 1, which the third test checks.

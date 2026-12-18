@@ -1,0 +1,288 @@
+@lesson
+title: Generalized linear models: interactions, interpretation, validation and regularization
+summary: Add and test interactions, interpret and compare fitted GLMs with confidence intervals, likelihood-ratio tests, AIC and BIC, validate them on held-out data, and shrink coefficients with ridge and lasso penalties.
+objective: Interpret interaction terms and coefficients of a GLM, with confidence intervals for rate ratios and odds ratios.
+objective: Compare nested models with a likelihood-ratio test and compare any models with AIC and BIC.
+objective: Validate a model with a holdout set or k-fold cross-validation.
+objective: Explain how ridge and lasso penalties work, why predictors are standardized first, and how the penalty is chosen.
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the chapters on resampling (cross-validation) and on linear model selection and regularization (look up "k-fold cross-validation", "ridge regression" and "the lasso").
+
+@article
+Last week Chidi Okeke fitted a Poisson frequency model with an offset. This week he has to decide what stays in it. Should the effect of a young driver depend on whether the vehicle is urban? Is a model with six more coefficients really better, or just better on the data it has seen? How much can he trust a coefficient, and what if there are fifty candidate predictors and only a few thousand claims? These are the questions of model building, and Exam PA's GLM tasks (25 to 35 percent of the exam) ask all of them.
+
+### Interactions and interpretation
+
+On the log scale an interaction is additive, so on the rate scale it is multiplicative. For indicators $x_1$ (young) and $x_2$ (urban), the model $\ln \mu = \ln e + \beta_0 + \beta_1 x_1 + \beta_2 x_2 + \beta_3 x_1 x_2$ gives rate ratios, compared with the base cell, of $e^{\beta_1}$ for young rural, $e^{\beta_2}$ for old urban and $e^{\beta_1 + \beta_2 + \beta_3}$ for young urban. If $\beta_3 = 0$ the effects simply multiply. A positive $\beta_3$ means that being young costs more (as a ratio) in an urban area than in a rural one.
+
+A coefficient estimate has a standard error, and a **Wald** $z$ value is estimate over standard error. An approximate 95% **confidence interval** for a coefficient is $\hat\beta \pm 1.96\,\text{se}$, and exponentiating both ends gives an interval for a rate ratio or an odds ratio. An interval for a ratio that contains 1 is consistent with no effect.
+
+### Comparing models
+
+For **nested** models (the smaller is the larger with some coefficients set to 0), the **likelihood-ratio test** compares the drop in deviance, $\Delta D = D_{\text{small}} - D_{\text{large}}$, with a chi-square distribution whose degrees of freedom are the number of extra parameters. A large $\Delta D$ is evidence that the extra terms help. For any pair of models fitted to the same data, **AIC** $= -2\ell + 2p$ and **BIC** $= -2\ell + p\ln n$ trade fit against the number of parameters $p$; smaller is better. BIC penalizes each parameter more heavily once $n > 7$, so it tends to choose smaller models than AIC. Neither is proof: fit measures computed on the training data reward models that have adapted to noise.
+
+R's `anova` shows the likelihood-ratio test. For the fleet data of week 7, adding the young-by-urban interaction:
+
+```text
+> anova(m_main, m_int, test = "Chisq")
+Model 1: claims ~ young + urban
+Model 2: claims ~ young * urban
+  Resid. Df Resid. Dev Df Deviance Pr(>Chi)
+1         5     0.3148
+2         4     0.2918  1  0.02294   0.8796
+```
+
+The interaction lowers the deviance by only 0.023 for one extra parameter, a $p$-value of 0.88, so there is no evidence that the effect of a young driver differs by area. The AIC rises from 45.55 to 47.52, in agreement: the simpler model is preferred.
+
+### Validation
+
+Measure performance on data not used to fit the model. A **holdout** (test) set is simple, but the answer depends on which records landed in it. In **$k$-fold cross-validation** the training data are split into $k$ folds; each fold in turn is held out while the model is fitted to the others, and the $k$ held-out errors are combined. Common choices are $k = 5$ or $10$. Use the validation results to choose among models or tuning values, and keep a final test set for one last, honest estimate. All steps that use the data to choose something (a transformation, a set of levels, a penalty) belong inside the loop.
+
+### Regularization
+
+With many predictors, ordinary maximum likelihood overfits. **Regularization** adds a penalty on the size of the coefficients (not the intercept) to the quantity being minimized:
+
+- **Ridge**: minimize $\text{RSS} + \lambda\sum\beta_j^2$ (or, for a GLM, the negative log-likelihood plus the penalty). Coefficients shrink toward zero but are not set exactly to zero.
+- **Lasso**: minimize $\text{RSS} + \lambda\sum|\beta_j|$ (Tibshirani, 1996). Some coefficients become exactly zero, so the lasso also selects variables.
+- **Elastic net**: a mixture of the two.
+
+The tuning parameter $\lambda \ge 0$ controls the strength: $\lambda = 0$ gives ordinary fitting, and a very large $\lambda$ sets every slope to zero. Choose $\lambda$ by cross-validation. Since the penalty depends on the size of the coefficients, which depends on the units of the predictors, **standardize the predictors first**. Shrinkage adds some bias but can reduce variance a lot, so the predictions on new data often improve. As an illustration, here is the lasso path for an invented data set of 16 records with four predictors that all have a standard deviation near 1:
+
+| $\lambda$ | $x_1$ | $x_2$ | $x_3$ | $x_4$ |
+|---:|---:|---:|---:|---:|
+| 0 | 1.607 | −1.311 | 0.310 | 0.254 |
+| 8 | 1.083 | −1.244 | 0.085 | 0.192 |
+| 20 | 0.309 | −1.015 | 0 | 0.137 |
+| 40 | 0 | −0.612 | 0 | 0 |
+| 80 | 0 | 0 | 0 | 0 |
+
+As $\lambda$ increases, $x_3$ is the first predictor to leave the model, and $x_2$, the strongest, is the last.
+
+@example
+title: A confidence interval for a rate ratio
+problem: In an invented frequency model, the coefficient for a vehicle having a telematics device is 0.62 with a standard error of 0.21. Find the Wald $z$ value, the approximate 95% confidence interval for the coefficient, and the interval for the rate ratio.
+step: The $z$ value is $0.62/0.21 = 2.95$, well beyond 1.96.
+step: The interval for the coefficient is $0.62 \pm 1.96(0.21) = 0.62 \pm 0.4116$, that is, $(0.2084, 1.0316)$.
+step: Exponentiate both ends: $e^{0.2084} = 1.2317$ and $e^{1.0316} = 2.8056$. The point estimate of the rate ratio is $e^{0.62} = 1.8589$.
+step: The interval for the rate ratio, (1.23, 2.81), does not contain 1, consistent with the significant $z$ value, but it is wide: the data allow anything from a 23% to a 181% higher rate.
+answer: $z = 2.95$; rate ratio 1.86 with a 95% interval of about (1.23, 2.81).
+
+@example
+title: Likelihood-ratio test, AIC and BIC
+problem: Two invented Poisson models are fitted to the same 200 records. Model A has 3 parameters and deviance 40.2. Model B adds 2 parameters and has deviance 33.1. The 5% critical value of a chi-square distribution with 2 degrees of freedom is 5.991. Compare the models by the likelihood-ratio test, AIC and BIC.
+step: The drop in deviance is $\Delta D = 40.2 - 33.1 = 7.1$ on 2 degrees of freedom. It exceeds 5.991, so the extra terms improve the fit significantly at the 5% level.
+step: A change in deviance is twice a change in log-likelihood (the saturated model is the same for both), so $\text{AIC}_B - \text{AIC}_A = -7.1 + 2(2) = -3.1$, and AIC prefers model B.
+step: $\text{BIC}_B - \text{BIC}_A = -7.1 + 2\ln 200 = -7.1 + 10.60 = 3.50$, and BIC prefers model A, because its penalty per parameter is $\ln 200 = 5.30$ rather than 2.
+step: The criteria disagree, and that is information: the improvement is real but modest. The choice depends on whether the business values simplicity and explainability more than a small gain in fit, and held-out data can settle it.
+answer: The likelihood-ratio test and AIC prefer B; BIC prefers A.
+
+@mistakes
+- Judging a model by its training performance alone, which always favors the more flexible model.
+- Choosing a transformation, a set of variables or a penalty using the full data and then cross-validating, so that the validation data have already influenced the model.
+- Applying a lasso or ridge penalty to predictors in different units without standardizing them.
+- Reading a non-significant interaction as proof that there is none: it may only mean the data cannot tell.
+
+@practice num
+prompt: In an invented lapse model, the coefficient of an indicator for a service-credit program is $-0.31$, with standard error 0.12. Find the upper end of the approximate 95% confidence interval for the odds ratio ($e^{\beta}$), using the multiplier 1.96, to four decimal places.
+answer: 0.9279
+unit: odds ratio
+tol: 0.00005
+check: math.exp(-0.31 + 1.96 * 0.12)
+hint: The interval for the coefficient is $\hat\beta \pm 1.96\,\text{se}$; exponentiate the upper end.
+solution: The upper end of the interval for the coefficient is $-0.31 + 1.96(0.12) = -0.0748$, and $e^{-0.0748} = 0.9279$. The lower end is $e^{-0.5452} = 0.5797$, so the interval (0.58, 0.93) lies below 1: the program is associated with lower odds of lapse.
+
+@practice cloze
+prompt: Complete the statement about regularization.
+cloze: As the penalty parameter $\lambda$ of a lasso model increases, the estimated coefficients {1} and the flexibility of the model {2}. The value of $\lambda$ is usually chosen by {3}.
+blank: *shrink toward zero | grow in size | become uncorrelated | stay unchanged
+blank: *decreases | increases | stays the same | becomes undefined
+blank: *cross-validation | minimizing the training error | maximizing the number of predictors | the largest value that fits
+hint: Think about what happens at a very large penalty.
+solution: A larger penalty pushes the coefficients toward zero (and some exactly to zero for the lasso), which makes the model less flexible. Training error always favors the smallest penalty, so the penalty is chosen by cross-validation, which estimates the error on data not used to fit.
+
+@practice code
+prompt: Write `select_model(models, n, criterion)` where `models` is a list of `(name, loglik, p)` tuples (the maximized log-likelihood and the number of parameters), `n` is the number of observations and `criterion` is `"aic"` or `"bic"`. Use $\text{AIC} = -2\ell + 2p$ and $\text{BIC} = -2\ell + p\ln n$. Return the name of the model with the smallest criterion; on a tie, return the first.
+starter:
+```python
+import math
+
+def select_model(models, n, criterion):
+    pass
+```
+tests:
+```python
+assert select_model([("a", -30.2, 3), ("b", -28.9, 4)], 40, "aic") == "b"
+assert select_model([("a", -30.2, 3), ("b", -28.9, 4)], 40, "bic") == "a"
+models = [("small", -100, 3), ("big", -95, 6)]
+assert select_model(models, 1000, "aic") == "big"
+assert select_model(models, 1000, "bic") == "small"
+assert select_model([("a", -50, 2), ("b", -50, 2)], 100, "aic") == "a"
+```
+model:
+```python
+import math
+
+
+def select_model(models, n, criterion):
+    """Name of the model with the smallest AIC or BIC."""
+    penalty = 2 if criterion == "aic" else math.log(n)
+    best_name = None
+    best_value = None
+    for name, loglik, p in models:
+        value = -2 * loglik + penalty * p
+        if best_value is None or value < best_value:
+            best_name, best_value = name, value
+    return best_name
+```
+hint: Both criteria have the form $-2\ell$ plus a penalty per parameter; only the penalty differs.
+hint: Use a strict inequality when updating the best model so that ties keep the first.
+solution: AIC charges 2 per parameter and BIC charges $\ln n$, so the same function handles both with a different penalty. In the third and fourth tests the extra three parameters gain 10 units of $-2\ell$, which pays for itself under AIC (penalty 6) but not under BIC with $n = 1000$ (penalty $3 \times 6.91 = 20.7$), showing why BIC prefers smaller models in large samples.
+
+@practice code
+prompt: Write `cv_rmse(X, y, k)` that returns the $k$-fold cross-validated root mean squared error of an ordinary least squares fit. `X` is a list of rows that includes a leading 1 for the intercept. Put row $i$ in fold $i \bmod k$. For each fold in turn, fit least squares with `psystats.lstsq(X_train, y_train)` (it returns the list of coefficients) to the rows outside the fold and predict the rows inside it. Return the square root of the average squared prediction error over all $n$ rows.
+starter:
+```python
+import math
+import psystats
+
+def cv_rmse(X, y, k):
+    pass
+```
+tests:
+```python
+X = [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8]]
+y = [2.1, 3.9, 6.2, 7.8, 10.1, 12.2, 13.8, 16.1]
+assert abs(cv_rmse(X, y, 4) - 0.1927402) < 1e-5
+assert abs(cv_rmse(X, y, 8) - 0.2010023) < 1e-5
+X2 = [[1, 1, 1], [1, 2, 4], [1, 3, 9], [1, 4, 16], [1, 5, 25], [1, 6, 36], [1, 7, 49], [1, 8, 64]]
+assert abs(cv_rmse(X2, y, 4) - 0.2592836) < 1e-5
+X0 = [[1] for _ in y]
+assert abs(cv_rmse(X0, y, 4) - 4.9670162) < 1e-5
+```
+model:
+```python
+import math
+import psystats
+
+
+def cv_rmse(X, y, k):
+    """k-fold cross-validated RMSE of least squares; row i belongs to fold i % k."""
+    n = len(y)
+    total = 0.0
+    for fold in range(k):
+        train = [i for i in range(n) if i % k != fold]
+        test = [i for i in range(n) if i % k == fold]
+        beta = psystats.lstsq([X[i] for i in train], [y[i] for i in train])
+        for i in test:
+            prediction = sum(b * v for b, v in zip(beta, X[i]))
+            total += (y[i] - prediction) ** 2
+    return math.sqrt(total / n)
+```
+hint: Loop over folds; inside, build the training and test index lists with the remainder rule.
+hint: Accumulate squared errors over all folds before dividing by $n$ and taking the square root.
+solution: Each row is predicted exactly once, by a model that did not see it, so the squared errors are honest out-of-sample errors and their average estimates the prediction error. With $k = n$ the method is leave-one-out. The quadratic model (third test) fits the training rows slightly better but predicts new rows worse than the straight line here, and the intercept-only model is far worse, which is the kind of comparison cross-validation is for.
+
+@practice table
+prompt: An invented frequency model has the log-scale coefficients intercept $-2.9$, young $0.5$, urban $0.3$ and young-by-urban interaction $0.4$, with exposure as an offset. Complete the table of linear predictors $\eta$ (without the offset) and the claim rate per vehicle-year $e^{\eta}$ for the four cells, to four decimal places.
+header: Young | Urban | Linear predictor | Rate per vehicle-year
+cells: 0 | 0 | {{-2.9}} | {{0.055}}
+cells: 0 | 1 | {{-2.6}} | {{0.0743}}
+cells: 1 | 0 | {{-2.4}} | {{0.0907}}
+cells: 1 | 1 | {{-1.7}} | {{0.1827}}
+tol: 0.00005
+check: [-2.9, math.exp(-2.9), -2.9 + 0.3, math.exp(-2.6), -2.9 + 0.5, math.exp(-2.4), -2.9 + 0.5 + 0.3 + 0.4, math.exp(-1.7)]
+hint: Add the coefficients that apply to each cell, including the interaction only when both indicators are 1.
+hint: The rate is $e^{\eta}$.
+solution: The linear predictors are $-2.9$, $-2.6$, $-2.4$ and $-2.9 + 0.5 + 0.3 + 0.4 = -1.7$, with rates 0.0550, 0.0743, 0.0907 and 0.1827. Without the interaction the young urban rate would be $0.055\,e^{0.5}e^{0.3} = 0.1224$, so the interaction raises it by a factor of $e^{0.4} = 1.49$.
+
+@practice ms
+prompt: An analyst compares two nested Poisson models for an invented data set in R. Select all statements the output supports.
+
+```text
+> anova(m1, m2, test = "Chisq")
+Model 1: claims ~ age_band + region
+Model 2: claims ~ age_band + region + vehicle_type
+  Resid. Df Resid. Dev Df Deviance Pr(>Chi)
+1        40     52.400
+2        38     43.900  2    8.500  0.01426 *
+```
+choice*: Model 2 has two more parameters than model 1
+choice*: The drop in deviance of 8.5 is statistically significant at the 5% level
+choice*: The likelihood-ratio statistic is compared with a chi-square distribution with 2 degrees of freedom
+choice*: The output alone does not show how model 2 will perform on new data
+choice: Model 2 reduces the deviance by 8.5%
+choice: The $p$-value of 0.01426 is the probability that model 2 is correct
+hint: The degrees of freedom column gives the number of extra parameters.
+solution: The residual degrees of freedom fall from 40 to 38, so two parameters were added, and the deviance drop of $52.4 - 43.9 = 8.5$ is referred to a chi-square distribution with 2 degrees of freedom, giving $p = 0.014 < 0.05$. A deviance drop of 8.5 on a deviance of 52.4 is about 16%, not 8.5%. A $p$-value is not the probability that a model is correct. Everything shown is for the data used to fit the models, so held-out data are needed to judge performance on new cases.
+
+@practice self
+prompt: An invented insurer's retention team has fitted a logistic model for lapse (the log odds of lapsing in the next year). The estimates (standard errors) are: intercept $-2.00$ (0.15); price increase at renewal, per percentage point, $0.12$ (0.03); automatic payment enrolled, $-0.65$ (0.14); tenure, per year, $-0.08$ (0.02). For a reader who is not a statistician, write 100 to 170 words interpreting the three predictors, using odds ratios, and stating one caution about the interpretation.
+hint: Exponentiate each coefficient to get an odds ratio, and remember that the effect is on the odds, not on the probability.
+solution: Model answer. Holding the other variables fixed, each additional percentage point of price increase multiplies the odds of lapse by about 1.13 ($e^{0.12}$), so a 5-point increase multiplies them by about 1.82. Customers enrolled in automatic payment have about half the odds of lapse of those who are not ($e^{-0.65} = 0.52$), and each extra year of tenure lowers the odds by about 8% ($e^{-0.08} = 0.92$). The estimates are large relative to their standard errors, so they are unlikely to be due to chance. As a caution, these are associations in observational data: customers who choose automatic payment may differ in other ways, and a model of odds does not say how much a given price change would change the probability of lapse, which depends on the starting level.
+rubric: Converts at least two coefficients to odds ratios correctly and describes them in plain words, holding other variables fixed.
+rubric: Notes that the estimates are precise relative to their standard errors, or otherwise comments on uncertainty.
+rubric: Gives a valid caution (association not cause, odds not probability, or extrapolation).
+
+@quiz mc
+prompt: Why should predictors be standardized before fitting a lasso model?
+choice*: The penalty is applied to the size of the coefficients, which depends on each predictor's units, so unstandardized predictors would be penalized unequally
+choice: Standardizing guarantees that every coefficient is nonzero
+choice: The lasso cannot be computed for predictors with a nonzero mean
+choice: Standardizing makes the response variable normally distributed
+choice: Standardizing removes the need to choose the penalty parameter
+hint: Rescale a predictor by 1,000 and ask what happens to its coefficient and to its penalty.
+solution: A predictor measured in small units needs a large coefficient, and so is penalized more than the same information in large units; standardizing puts every predictor on the same footing. It does not change which coefficients can be zero, is not required for computation, says nothing about the response, and the penalty must still be chosen, by cross-validation.
+
+@quiz num
+prompt: Two invented models are fitted to the same 500 observations. Model A has maximized log-likelihood $-420.5$ and 6 parameters. Model B has maximized log-likelihood $-417.3$ and 9 parameters. Find $\text{BIC}_B - \text{BIC}_A$ using $\text{BIC} = -2\ell + p\ln n$, to two decimal places.
+answer: 12.24
+unit: none
+tol: 0.005
+check: (-2 * -417.3 + 9 * math.log(500)) - (-2 * -420.5 + 6 * math.log(500))
+hint: The difference is $-2(\ell_B - \ell_A) + (p_B - p_A)\ln n$.
+solution: $-2(-417.3 + 420.5) = -6.4$ and $3 \ln 500 = 3 \times 6.2146 = 18.64$, so the difference is $12.24$. Model A has the smaller BIC. Model B has the smaller AIC by only $-6.4 + 6 = -0.4$, which shows how much heavier the BIC penalty is at this sample size.
+
+@quiz code
+prompt: Write `standardized_lasso(X, y, lam)` that fits a lasso on standardized predictors and returns `(intercept, slopes)` on the original scale. Standardize each column of `X` (a list of rows without a column of 1s) with its mean and its sample standard deviation (divisor $n - 1$), call `actuarial.lasso(Z, y, lam)` (which returns `(intercept, slopes)` for the standardized columns), then convert: each original slope is the standardized slope divided by the column's standard deviation, and the original intercept is the returned intercept minus the sum of the original slopes times the column means.
+starter:
+```python
+import math
+import actuarial
+
+def standardized_lasso(X, y, lam):
+    pass
+```
+tests:
+```python
+X = [[-0.94, 0.22, 1.29], [1.53, 1.18, 0.05], [0.33, -0.24, -1.31], [-0.46, 0.94, 0.25], [-0.32, -1.05, -0.09],
+     [-0.58, 0.04, 0.48], [-2.27, -0.09, -1.45], [-0.93, -1.23, 1.11], [0.67, 0.49, -0.74], [-1.43, -0.38, 0.2]]
+y = [3.08, 6.97, 5.67, 4.04, 5.63, 4.71, 1.09, 4.34, 5.43, 3.09]
+a, b = standardized_lasso(X, y, 0)
+assert abs(a - 5.14491) < 1e-3 and abs(b[0] - 1.69519) < 1e-3 and abs(b[1] + 0.70022) < 1e-3 and abs(b[2] - 0.11572) < 1e-3
+a, b = standardized_lasso(X, y, 10)
+assert abs(a - 4.81849) < 1e-3 and abs(b[0] - 0.93975) < 1e-3 and abs(b[1]) < 1e-6 and abs(b[2]) < 1e-6
+a, b = standardized_lasso(X, y, 1000)
+assert abs(a - 4.405) < 1e-6 and all(abs(v) < 1e-9 for v in b)
+```
+model:
+```python
+import math
+import actuarial
+
+
+def standardized_lasso(X, y, lam):
+    """Lasso on standardized columns; coefficients returned on the original scale."""
+    n = len(X)
+    p = len(X[0])
+    means = [math.fsum(row[j] for row in X) / n for j in range(p)]
+    sds = [
+        math.sqrt(math.fsum((row[j] - means[j]) ** 2 for row in X) / (n - 1))
+        for j in range(p)
+    ]
+    Z = [[(row[j] - means[j]) / sds[j] for j in range(p)] for row in X]
+    intercept, slopes = actuarial.lasso(Z, y, lam)
+    original = [slopes[j] / sds[j] for j in range(p)]
+    intercept = intercept - sum(original[j] * means[j] for j in range(p))
+    return intercept, original
+```
+hint: Standardize first, then convert the answer back; a standardized slope is the change in the response per standard deviation of the predictor.
+solution: The penalty sees the standardized columns, so all predictors are treated alike. A change of one standard deviation in column $j$ is a change of $\text{sd}_j$ original units, so the original slope is the standardized slope divided by $\text{sd}_j$, and the intercept must be shifted so that the fitted line still passes through the means. At $\lambda = 0$ the result is the ordinary least squares fit, and at a large $\lambda$ every slope is zero and the intercept is the mean of the response.

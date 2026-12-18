@@ -1,0 +1,286 @@
+@lesson
+title: Generalized linear models: choosing a distribution and link, offsets and weights
+summary: Specify a generalized linear model by choosing a distribution, a link and an offset for the target, fit it with iteratively reweighted least squares, and read the coefficients and deviance in R output.
+objective: Choose a distribution family and link function suited to counts, yes-or-no outcomes and positive skewed amounts.
+objective: Use an offset for exposure in a Poisson frequency model and explain how it differs from a weight.
+objective: Interpret coefficients on the log and logit scales as multiplicative effects on a rate and on the odds.
+objective: Read a glm summary in R and compute deviance-based quantities, and fit a GLM in Python with the course's phstats module.
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the sections on logistic regression and on Poisson regression, and the general discussion of generalized linear models (look up "Poisson regression" and "link function").
+
+@article
+Chidi Okeke, a pricing actuary at an invented insurer, wants to predict how many claims a policy will have in a year. A linear regression of the claim count on the policy's characteristics would sometimes predict a negative count, would treat the variability of a count near 0 as it treats that of a count near 20, and ignores that a policy in force for three months has had less time to produce a claim than one in force for twelve. A **generalized linear model** (GLM, Nelder and Wedderburn, 1972) fixes all three. Generalized linear models carry 25 to 35 percent of the weight of Exam PA, the highest published range of its five topics.
+
+### The three parts of a GLM
+
+1. **Random component.** The target $Y_i$ has a distribution from the exponential family (normal, Poisson, binomial, gamma and others) with mean $\mu_i$. The variance depends on the mean in a way the family fixes, for example $\text{Var}(Y) = \mu$ for the Poisson and $\text{Var}(Y) = \phi\,\mu^2$ for the gamma.
+2. **Systematic component.** A **linear predictor** $\eta_i = \beta_0 + \beta_1 x_{i1} + \dots + \beta_p x_{ip}$, which may include indicator variables, transformed variables and interactions.
+3. **Link function** $g$, linking them: $g(\mu_i) = \eta_i$, so $\mu_i = g^{-1}(\eta_i)$.
+
+| Target | Family | Usual link | Why |
+|---|---|---|---|
+| Count of claims | Poisson | log: $\ln \mu = \eta$ | Counts are non-negative integers; the mean cannot go below 0 |
+| Yes-or-no outcome | Binomial | logit: $\ln\frac{\mu}{1-\mu} = \eta$ | A probability stays between 0 and 1 |
+| Positive, right-skewed amount | Gamma | log | Positive values whose spread grows with the mean |
+| Roughly symmetric numeric | Normal (Gaussian) | identity | Ordinary regression |
+
+The **log link** makes the model multiplicative: $\mu = e^{\beta_0}e^{\beta_1 x_1}\cdots$, and a one-unit increase in $x_1$ multiplies the mean by $e^{\beta_1}$. The **logit link** makes the model one for the **odds**, $\mu/(1-\mu)$: a one-unit increase in $x_1$ multiplies the odds by $e^{\beta_1}$, and the probability is $\mu = 1/(1+e^{-\eta})$. A coefficient is not a change in probability, because the effect on the probability depends on where you start. Pure-premium models often combine a Poisson frequency model with a gamma severity model, or fit one Tweedie model to the cost per policy; both ideas build on this lesson.
+
+### Fitting: maximum likelihood
+
+The coefficients are found by **maximum likelihood**, using **iteratively reweighted least squares** (IRLS): repeat a weighted least squares fit, with weights and a working response updated from the current fitted means, until the coefficients stop changing. In Python the course's `phstats.glm_fit(X, y, family, offset, n)` does this for the normal, binomial and Poisson families, with `X` a list of rows including a column of 1s.
+
+### Offsets and weights
+
+A policy with exposure $e_i$ (earned car-years) expects claims in proportion to the exposure, so for a Poisson model with a log link
+
+$$\ln \mu_i = \ln e_i + \eta_i, \qquad\text{that is,}\qquad \mu_i = e_i\,e^{\eta_i}.$$
+
+The term $\ln e_i$ is an **offset**: a variable in the linear predictor whose coefficient is fixed at 1 rather than estimated. Then $e^{\eta_i}$ is the claim *rate per unit of exposure*, and the coefficients describe how the rate depends on the predictors. An alternative with the same estimates is to model the observed frequency $y_i/e_i$ with weights $e_i$ (Poisson family, log link), because a rate based on more exposure is more reliable. In general a **weight** says how much a row should count, and an offset says what a row's mean is expected to be in proportion to. Use an offset for a known exposure that scales the expected count; use weights for rows that represent different numbers of underlying observations.
+
+### Deviance and fit statistics
+
+The **deviance** compares the model with a perfectly fitting (saturated) model, $D = 2(\ell_{\text{sat}} - \ell_{\text{model}})$, so smaller is better. For the Poisson,
+
+$$D = 2\sum_i \left[y_i \ln\frac{y_i}{\hat\mu_i} - (y_i - \hat\mu_i)\right],$$
+
+with the first term taken as 0 when $y_i = 0$. The **null deviance** is for the intercept-only model, and the **residual deviance** for the fitted model. For the Poisson, $\text{AIC} = -2\ell + 2p$ and $\text{BIC} = -2\ell + p\ln n$ with $p$ coefficients. A **Pearson residual** is $(y_i - \hat\mu_i)/\sqrt{\text{Var}(\hat\mu_i)}$.
+
+### Reading R output
+
+For eight invented cells of a fleet's data (claims, exposure in vehicle-years, a young-driver indicator and an urban indicator):
+
+```text
+> summary(glm(claims ~ young + urban, family = poisson, offset = log(exposure), data = fleet))
+Coefficients:
+            Estimate Std. Error z value Pr(>|z|)
+(Intercept)  -2.6160     0.1193  -21.94  < 2e-16 ***
+young         0.4323     0.1558    2.77  0.00552 **
+urban         0.3575     0.1506    2.37  0.01761 *
+
+    Null deviance: 15.5963  on 7  degrees of freedom
+Residual deviance:  0.3148  on 5  degrees of freedom
+AIC: 45.547
+```
+
+The claim rate for a non-young rural vehicle is $e^{-2.616} = 0.073$ per vehicle-year. Young drivers have a rate $e^{0.4323} = 1.54$ times as large, and urban vehicles $e^{0.3575} = 1.43$ times as large, holding the other variable fixed. The predictors cut the deviance from 15.60 to 0.31 at the cost of two parameters, and the residual deviance is small relative to its 5 degrees of freedom. The $z$ value is the estimate divided by its standard error.
+
+@example
+title: A Poisson model with one indicator, by hand
+problem: An invented fleet has 400 vehicle-years of exposure with 36 claims on rural routes and 250 vehicle-years with 40 claims on urban routes. Fit a Poisson model with a log link and an offset of the log of exposure, with an urban indicator. Find the coefficients and the rate ratio.
+step: With only an intercept and one indicator, maximum likelihood reproduces the observed rate in each group: the rural rate is $36/400 = 0.09$ and the urban rate is $40/250 = 0.16$ claims per vehicle-year.
+step: The intercept is the log of the base group's rate: $\beta_0 = \ln 0.09 = -2.4079$.
+step: The coefficient of the urban indicator is the log of the ratio of the rates: $\beta_1 = \ln(0.16/0.09) = 0.5754$.
+step: The rate ratio is $e^{0.5754} = 1.778$: urban vehicles have 77.8% more claims per vehicle-year. The fitted claims equal the observed ones in each group (36 and 40), as maximum likelihood requires for a model with an intercept.
+answer: $\beta_0 = -2.4079$, $\beta_1 = 0.5754$, rate ratio 1.778.
+
+@example
+title: From a logit to a probability and an odds ratio
+problem: An invented lapse model has $\ln\frac{p}{1-p} = -1.8 + 0.7\,\text{online} - 0.4\,\text{tenure}$, where online is 1 for a policy bought online and tenure is in years. Find the lapse probability for an online policy with tenure 3 years, and the factor by which one more year of tenure changes the odds.
+step: The linear predictor is $\eta = -1.8 + 0.7(1) - 0.4(3) = -2.3$.
+step: The probability is $p = 1/(1 + e^{2.3}) = 1/(1 + 9.9742) = 0.0911$.
+step: One more year of tenure changes $\eta$ by $-0.4$, so it multiplies the odds by $e^{-0.4} = 0.6703$: the odds fall by about 33%.
+step: Check the effect on the probability: with tenure 4, $\eta = -2.7$ and $p = 0.0630$, a fall of 0.028, not a fall of 33% of anything simple. The effect on the probability depends on where you start, which is why a logit coefficient is described through the odds.
+answer: $p = 0.0911$; each extra year multiplies the odds by 0.6703.
+
+@mistakes
+- Reading a logit coefficient as a change in probability instead of a change in the log odds.
+- Putting exposure in the model as an ordinary predictor with an estimated coefficient, when a Poisson frequency model should have it as an offset with coefficient 1.
+- Fitting a normal model to a count or to a skewed positive amount without checking whether the variance grows with the mean.
+- Comparing the deviance of models fitted to different data, or of models with different targets.
+
+@practice matrix
+prompt: Choose the distribution family and link that best suit each target.
+column: Poisson with log link
+column: Binomial with logit link
+column: Gamma with log link
+column: Normal with identity link
+row: The number of claims on a policy during the policy year, with varying exposure => Poisson with log link
+row: Whether a policyholder lapses at renewal => Binomial with logit link
+row: The paid amount of a claim, always positive and right-skewed => Gamma with log link
+row: The difference between a house's appraised and listed value in a roughly symmetric data set => Normal with identity link
+hint: Look at the type of target: count, yes or no, positive skewed amount, or symmetric numeric.
+solution: A count with exposure suits the Poisson with a log link, a yes-or-no outcome the binomial with a logit link, a positive right-skewed amount the gamma with a log link, and a roughly symmetric numeric difference ordinary (normal) regression with the identity link.
+
+@practice num
+prompt: A Poisson model with a log link and an offset of the natural log of exposure (in vehicle-years) has linear predictor $\eta = -2.2 + 0.35\,x$, where $x = 1$ for a vehicle with a safety feature. Find the expected number of claims for a vehicle with the safety feature that is in force for 4.5 vehicle-years. Give the answer to four decimal places.
+answer: 0.7076
+unit: claims
+tol: 0.00005
+check: 4.5 * math.exp(-2.2 + 0.35)
+hint: The expected count is $\mu = e \times e^{\eta}$ with exposure $e$.
+solution: $\eta = -2.2 + 0.35 = -1.85$, so the rate is $e^{-1.85} = 0.15724$ claims per vehicle-year and $\mu = 4.5 \times 0.15724 = 0.7076$.
+
+@practice code
+prompt: Write `poisson_deviance(y, mu)` that returns the Poisson deviance $D = 2\sum_i [\,y_i \ln(y_i/\mu_i) - (y_i - \mu_i)\,]$ for observed counts `y` and fitted means `mu`, taking the first term as 0 when $y_i = 0$.
+starter:
+```python
+import math
+
+def poisson_deviance(y, mu):
+    pass
+```
+tests:
+```python
+assert abs(poisson_deviance([2, 0, 5], [1.5, 0.5, 4]) - 1.3821638) < 1e-6
+assert abs(poisson_deviance([3, 3], [3, 3])) < 1e-12
+assert abs(poisson_deviance([0, 0], [1, 2]) - 6) < 1e-9
+assert abs(poisson_deviance([4], [2]) - 2 * (4 * math.log(2) - 2)) < 1e-9
+assert poisson_deviance([], []) == 0
+```
+model:
+```python
+import math
+
+
+def poisson_deviance(y, mu):
+    """Poisson deviance, with y * ln(y / mu) taken as 0 when y is 0."""
+    total = 0.0
+    for obs, fit in zip(y, mu):
+        term = obs * math.log(obs / fit) if obs > 0 else 0.0
+        total += term - (obs - fit)
+    return 2 * total
+```
+hint: Handle $y_i = 0$ separately, since $0 \cdot \ln 0$ is taken as 0.
+hint: Each observation contributes a non-negative amount to the deviance.
+solution: The deviance adds up, over observations, twice the gap between the saturated model's log-likelihood and the model's. For a zero count only the term $\mu_i$ remains, which is why a zero must not be sent to the logarithm. A perfect fit gives 0, as the second test shows.
+
+@practice code
+prompt: Write `fit_frequency(x, claims, exposure)` that fits a Poisson GLM with a log link, an intercept and one numeric predictor `x`, with the natural log of `exposure` as an offset. Use `phstats.glm_fit`, whose `X` is a list of rows including a column of 1s. Return a dictionary with keys `"intercept"`, `"slope"` and `"rate_ratio"` (the exponential of the slope).
+starter:
+```python
+import math
+import phstats
+
+def fit_frequency(x, claims, exposure):
+    pass
+```
+tests:
+```python
+res = fit_frequency([0, 0, 0, 1, 1, 1], [6, 9, 5, 14, 12, 17], [100, 120, 90, 80, 70, 110])
+assert abs(res["intercept"] + 2.7408400) < 1e-4
+assert abs(res["slope"] - 0.9413585) < 1e-4
+assert abs(res["rate_ratio"] - math.exp(res["slope"])) < 1e-9
+res = fit_frequency([0, 1, 0, 1], [10, 20, 10, 20], [100, 100, 100, 100])
+assert abs(res["intercept"] - math.log(0.1)) < 1e-4 and abs(res["slope"] - math.log(2)) < 1e-4
+assert abs(res["rate_ratio"] - 2) < 1e-3
+res = fit_frequency([0, 1, 0, 1], [10, 20, 20, 40], [100, 100, 200, 200])
+assert abs(res["rate_ratio"] - 2) < 1e-3
+```
+model:
+```python
+import math
+import phstats
+
+
+def fit_frequency(x, claims, exposure):
+    """Poisson frequency model with a log-exposure offset and one predictor."""
+    design = [[1.0, float(v)] for v in x]
+    offset = [math.log(e) for e in exposure]
+    fit = phstats.glm_fit(design, claims, family="poisson", offset=offset)
+    intercept, slope = fit["coef"]
+    return {"intercept": intercept, "slope": slope, "rate_ratio": math.exp(slope)}
+```
+hint: Build `X` as rows `[1, x_i]` and the offset as the list of log exposures.
+hint: With a binary predictor the fitted rate in each group equals the group's claims divided by its exposure, so you can check your answer by hand.
+solution: The offset enters the linear predictor with a coefficient of 1, so the fitted mean is the exposure times the exponential of the linear predictor, and the coefficients describe rates per unit of exposure. With a binary predictor the maximum likelihood fit reproduces each group's observed rate, which is why the second test (rates 0.1 and 0.2) gives the intercept $\ln 0.1$ and the slope $\ln 2$. The third test shows that exposures that differ between rows do not change the rate ratio.
+
+@practice table
+prompt: A Poisson frequency model has produced fitted claim rates per vehicle-year for three invented groups. For each group, find the expected number of claims (exposure times fitted rate) and the Pearson residual $(y - \hat\mu)/\sqrt{\hat\mu}$ to three decimal places. Use the unrounded expected count in the residual.
+header: Group | Exposure | Fitted rate | Observed claims | Expected claims | Pearson residual
+cells: A | 500 | 0.082 | 47 | {{41}} | {{0.937}}
+cells: B | 320 | 0.115 | 31 | {{36.8}} | {{-0.956}}
+cells: C | 180 | 0.21 | 45 | {{37.8}} | {{1.171}}
+tol: 0.0006
+check: [500 * 0.082, (47 - 41) / math.sqrt(41), 320 * 0.115, (31 - 36.8) / math.sqrt(36.8), 180 * 0.21, (45 - 37.8) / math.sqrt(37.8)]
+hint: Expected claims are the exposure times the fitted rate.
+hint: For the Poisson the variance equals the mean.
+solution: The expected counts are 41, 36.8 and 37.8. The Pearson residuals are $(47 - 41)/\sqrt{41} = 0.937$, $(31 - 36.8)/\sqrt{36.8} = -0.956$ and $(45 - 37.8)/\sqrt{37.8} = 1.171$. None is far from 0, so these three groups show no strong misfit.
+
+@practice ms
+prompt: An analyst fits a logistic model for the lapse of an invented book of policies, using grouped data, and prints the output below. Select all statements the output supports.
+
+```text
+> summary(glm(cbind(lapsed, n - lapsed) ~ newbiz + discount, family = binomial, data = lapse))
+Coefficients:
+            Estimate Std. Error z value Pr(>|z|)
+(Intercept) -2.38656    0.15813  -15.09  < 2e-16 ***
+newbiz       0.87885    0.18674    4.71 2.52e-06 ***
+discount    -0.54815    0.19423   -2.82  0.00477 **
+
+    Null deviance: 31.9514  on 7  degrees of freedom
+Residual deviance:  0.9556  on 5  degrees of freedom
+```
+choice*: Holding the discount fixed, the odds of lapse for new business are about 2.41 times the odds for other business
+choice*: Both the new-business and discount coefficients are statistically significant at the 5% level
+choice*: Holding new business fixed, a discount multiplies the odds of lapse by about 0.58
+choice*: Adding the two predictors reduces the deviance from 31.95 to 0.96
+choice: A discount reduces the probability of lapse by 0.548
+choice: The intercept is the probability of lapse for policies that are not new business and have no discount
+hint: Exponentiate a logit coefficient to get an odds ratio.
+solution: $e^{0.87885} = 2.41$ is the odds ratio for new business and $e^{-0.54815} = 0.58$ the odds ratio for a discount. The $p$-values are far below 0.05, and the deviance falls from 31.95 on 7 degrees of freedom to 0.96 on 5. A logit coefficient is a change in the log odds, not in the probability, and the intercept is a log odds ($-2.387$, which corresponds to a probability of about 0.084), not a probability.
+
+@practice self
+prompt: An invented insurer wants to model the total paid claim cost per policy in a year with a generalized linear model. About 92% of policies have no claim, and among the rest the cost is positive and strongly right-skewed. Policies have different exposures. In 120 to 200 words, outline two reasonable ways to structure the model (naming the families, links and how exposure enters), and say which checks you would run.
+hint: Think about the zeros and the skewed positive amounts, and about how exposure should enter each part.
+solution: Model answer. One approach is a two-part model: a Poisson (or binomial) model for the number of claims, with a log link and the log of exposure as an offset, combined with a gamma model with a log link for the average cost of a claim given that there is a claim, with the claim counts as weights. The expected cost per policy is the expected number of claims times the expected severity, and each part can use different predictors. A second approach is a single Tweedie model with a log link for the cost per policy, which allows a probability mass at zero and a skewed positive part, with exposure as an offset or as a weight on the pure premium. I would compare the approaches on held-out data, check the residuals and the fitted values against the actual averages by group, check that the claim-count model is not much more variable than a Poisson (overdispersion), and look at whether the combined model reproduces the total observed cost.
+rubric: Describes frequency and severity models with sensible families and links, or a Tweedie model.
+rubric: Says how exposure enters (offset for counts, weight or offset for the pure premium).
+rubric: Names checks such as held-out comparison, residuals, overdispersion and reproducing totals.
+
+@quiz mc
+prompt: An invented insurer records, for each policy, the number of claims and the exposure in policy-years, which varies from 0.1 to 1. It wants a model of the claim rate per policy-year. Which specification is best?
+choice*: A Poisson model with a log link and the natural log of exposure as an offset
+choice: A normal model with an identity link for the number of claims, with exposure left out
+choice: A Poisson model with a log link in which exposure is an ordinary predictor with an estimated coefficient
+choice: A binomial model with a logit link for the number of claims
+choice: A gamma model with a log link for the number of claims
+hint: The expected number of claims should be proportional to exposure.
+solution: With the log of exposure as an offset the expected count is the exposure times the rate, which is what proportionality requires, and the Poisson is the natural family for counts. A normal model for counts can predict negative values and ignores the exposure, an estimated coefficient on exposure would not be forced to equal 1, a binomial model is for the number of successes in a fixed number of trials, and the gamma is for positive continuous amounts.
+
+@quiz num
+prompt: In an invented lapse model with a logit link, the lapse probability for a baseline group is 0.10. A characteristic has an odds ratio of 2 (it doubles the odds of lapse). Find the lapse probability for a policy with the characteristic and otherwise baseline values, to four decimal places.
+answer: 0.1818
+unit: probability
+tol: 0.00005
+check: (0.1 / 0.9 * 2) / (1 + 0.1 / 0.9 * 2)
+hint: Convert the probability to odds first: odds $= p/(1-p)$.
+solution: The baseline odds are $0.10/0.90 = 0.1111$, which double to $0.2222$, and the probability is odds$/(1 + $odds$) = 0.2222/1.2222 = 0.1818$. Doubling the odds does not double the probability.
+
+@quiz code
+prompt: Write `lapse_probabilities(beta, rows)` that returns the fitted probabilities of a logistic model: for each row of predictors (a list that already includes the leading 1 for the intercept) compute $\eta = \sum_j \beta_j x_j$ and return $1/(1 + e^{-\eta})$. The function must not overflow for very large positive or negative $\eta$ (for example $\pm 800$).
+starter:
+```python
+import math
+
+def lapse_probabilities(beta, rows):
+    pass
+```
+tests:
+```python
+p = lapse_probabilities([-2.3, 0.0], [[1, 5], [1, 0]])
+assert abs(p[0] - 0.0911230) < 1e-6 and abs(p[1] - 0.0911230) < 1e-6
+p = lapse_probabilities([0.0, 1.0], [[1, 0], [1, 2]])
+assert abs(p[0] - 0.5) < 1e-12 and abs(p[1] - 0.8807971) < 1e-6
+p = lapse_probabilities([800.0], [[1], [-1]])
+assert abs(p[0] - 1.0) < 1e-12 and abs(p[1]) < 1e-12
+assert lapse_probabilities([0.0], []) == []
+```
+model:
+```python
+import math
+
+
+def lapse_probabilities(beta, rows):
+    """Logistic probabilities, computed so that large |eta| does not overflow."""
+    probabilities = []
+    for row in rows:
+        eta = sum(b * x for b, x in zip(beta, row))
+        if eta >= 0:
+            probabilities.append(1 / (1 + math.exp(-eta)))
+        else:
+            e = math.exp(eta)
+            probabilities.append(e / (1 + e))
+    return probabilities
+```
+hint: For negative $\eta$, write the probability as $e^{\eta}/(1 + e^{\eta})$ so that the exponential is of a negative number.
+solution: The two algebraically equal forms of the logistic function behave differently in floating point: $e^{-\eta}$ overflows when $\eta$ is a large negative number, while $e^{\eta}$ underflows harmlessly to 0. Choosing the form by the sign of $\eta$ is the standard way to evaluate it safely. The first test uses a zero slope so that every row has the same probability.

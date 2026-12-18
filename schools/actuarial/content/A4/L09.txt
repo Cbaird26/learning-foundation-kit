@@ -1,0 +1,299 @@
+@lesson
+title: Decision trees: building, pruning and validating
+summary: Grow a regression or classification tree by recursive binary splitting, measure the quality of a split with RSS or Gini impurity, prune the tree by cost complexity, and read tree and complexity-table output.
+objective: Compute the best split of a node for a numeric predictor using RSS (regression) or Gini impurity (classification).
+objective: Describe how a tree is grown, why it overfits, and how cost-complexity pruning and cross-validation choose its size.
+objective: Read an rpart-style tree and complexity table and translate them into plain rules.
+objective: State the strengths and weaknesses of a single tree compared with a GLM.
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the chapter on tree-based methods, the sections on regression trees, classification trees and pruning (look up "recursive binary splitting" and "cost complexity pruning").
+
+@article
+Fatima Rahman, an analyst at an invented health plan, wants a rule the care-management team can apply on a clipboard: "members with these characteristics are the most likely to be admitted to hospital". A GLM gives a formula; a **decision tree** gives a flowchart. The tree splits the members by one question at a time (a prior admission? age under 50?), and each final group (a **leaf**) gets a single prediction. Tree-based models carry 10 to 20 percent of Exam PA's weight, and this week is the single tree; next week we combine many.
+
+### Growing a tree
+
+The algorithm is **recursive binary splitting**, and it is **greedy**:
+
+1. Start with all the training records in one node (the root).
+2. For every predictor and every possible cut point (for a numeric predictor, between consecutive distinct values; for a factor, a division of its levels into two groups), compute how much the split improves the fit.
+3. Make the best split, producing two child nodes, and repeat the process within each child.
+4. Stop when a rule is met: too few records in a node (`minbucket`), a maximum depth, or an improvement below a threshold (the complexity parameter `cp`).
+
+**Regression trees** predict the mean of the target in a leaf, and the quality of a split is the reduction in the residual sum of squares, $\text{RSS} = \sum (y_i - \bar{y}_{\text{node}})^2$. **Classification trees** predict the majority class (or the proportion of each class) in a leaf, and a split is judged by the **impurity** of the children. For a node with class proportions $p_k$,
+
+$$\text{Gini} = 1 - \sum_k p_k^2, \qquad \text{entropy} = -\sum_k p_k \ln p_k,$$
+
+and each is 0 for a pure node. The impurity of a split is the average of the children's impurities weighted by their numbers of records, and the **gain** is the parent's impurity minus that weighted average.
+
+Greedy means that a split is chosen for its immediate gain, without looking ahead, so the tree is not guaranteed to be the best possible one, but it is fast. Trees need no scaling and no dummy variables for ordered splits, deal naturally with non-linear effects and interactions (a split within a split is an interaction), and are easy to explain.
+
+### Overfitting and pruning
+
+A tree grown until every leaf holds a single record fits the training data perfectly and predicts new data badly: it has memorized the noise. The remedy is **cost-complexity pruning**. For each $\alpha \ge 0$ there is a subtree $T$ of the full tree that minimizes
+
+$$\text{RSS}(T) + \alpha\,|T|,$$
+
+where $|T|$ is the number of leaves (for a classification tree, replace the RSS by the misclassification count or the deviance). A larger $\alpha$ gives a smaller tree. The value of $\alpha$ (R's `cp` is a scaled version) is chosen by cross-validation: the complexity table records the cross-validated error `xerror` and its standard error `xstd` for each size. A common choice is the tree with the smallest `xerror`, and the more conservative **one-standard-error rule** chooses the smallest tree whose `xerror` is within one `xstd` of the minimum.
+
+```text
+> printcp(fit)
+        CP nsplit rel error xerror   xstd
+1 0.240000      0     1.000  1.003 0.0500
+2 0.090000      1     0.760  0.745 0.0480
+3 0.040000      2     0.670  0.700 0.0500
+4 0.010000      3     0.630  0.712 0.0510
+5 0.005000      4     0.615  0.730 0.0520
+```
+
+`rel error` is the training error relative to the root, so it always falls as splits are added; `xerror` is the cross-validated error relative to the root, and it is smallest, 0.700, at two splits. The one-standard-error threshold is $0.700 + 0.050 = 0.750$, and the tree with one split has `xerror` 0.745, below it, so the rule chooses one split; pruning at `cp = 0.09` gives that tree.
+
+### Strengths and weaknesses
+
+A single tree is easy to explain and to use, handles interactions and mixed variable types, and gives a ranking of variable importance (the total gain each variable produces). Its weaknesses: it has **high variance** (a small change in the data can change the splits at the top and so the whole tree), it predicts in steps, so it is crude for smooth relationships (a GLM may be better when the effects are roughly additive and smooth), and variables with many levels or many possible cut points have more chances to look good by accident. Week 10 shows how combining trees addresses the variance.
+
+@example
+title: Choosing between a parent and its children with Gini
+problem: A node of an invented tree holds 50 members, of whom 20 lapsed and 30 stayed. Splitting on whether the member uses automatic payment gives 30 members who do (6 lapsed) and 20 who do not (14 lapsed). Find the gain in Gini impurity.
+step: The parent has $p = 20/50 = 0.4$, so $\text{Gini} = 1 - 0.4^2 - 0.6^2 = 0.48$.
+step: The automatic-payment child has $p = 6/30 = 0.2$, so $\text{Gini} = 1 - 0.2^2 - 0.8^2 = 0.32$. The other child has $p = 14/20 = 0.7$, so $\text{Gini} = 1 - 0.7^2 - 0.3^2 = 0.42$.
+step: The weighted impurity of the split is $(30 \times 0.32 + 20 \times 0.42)/50 = (9.6 + 8.4)/50 = 0.36$.
+step: The gain is $0.48 - 0.36 = 0.12$. A competing split with a larger gain would be preferred; this one is made only if it is the best available.
+answer: The split reduces the Gini impurity from 0.48 to 0.36, a gain of 0.12.
+
+@example
+title: The best split for a numeric predictor
+problem: Six invented policies have a risk score $x$ of 1, 2, 3, 4, 5 and 6 and claim costs $y$ of 10, 12, 11, 20, 22 and 21. Find the best single split for a regression tree.
+step: Candidate cut points lie between consecutive values: 1.5, 2.5, 3.5, 4.5 and 5.5.
+step: The cost at the root is $\text{RSS} = \sum (y - 16)^2 = 36 + 16 + 25 + 16 + 36 + 25 = 154$.
+step: For the cut at 3.5, the left node $\{10, 12, 11\}$ has mean 11 and RSS $1 + 1 + 0 = 2$, and the right node $\{20, 22, 21\}$ has mean 21 and RSS $1 + 1 + 0 = 2$, so the total is 4.
+step: Every other cut point leaves a mixed group with a much larger RSS (for example, at 2.5 the right node $\{11, 20, 22, 21\}$ has RSS 77 and the left has RSS 2), so the best split is at 3.5, which reduces the RSS from 154 to 4.
+answer: Split at 3.5, with predictions 11 and 21 and RSS 4.
+
+@mistakes
+- Reading `rel error` in a complexity table as a measure of out-of-sample performance: it is the training error and always falls.
+- Letting a tree grow without a stopping rule or pruning, so that it memorizes the training data.
+- Treating the top split as the only important variable: a different sample could pick a different variable that is almost as good.
+- Choosing a tree's size by its performance on the test set and then reporting that test performance as unbiased.
+
+@practice num
+prompt: A node of an invented classification tree contains 10 records of class A, 30 of class B and 10 of class C. Find the Gini impurity of the node, to two decimal places.
+answer: 0.56
+unit: none
+tol: 0.005
+check: 1 - (10 / 50) ** 2 - (30 / 50) ** 2 - (10 / 50) ** 2
+hint: The class proportions are $p_A = 0.2$, $p_B = 0.6$ and $p_C = 0.2$.
+solution: $\text{Gini} = 1 - (0.2^2 + 0.6^2 + 0.2^2) = 1 - 0.44 = 0.56$. A pure node would have impurity 0, and the largest possible value for three classes is $1 - 3(1/3)^2 = 0.667$.
+
+@practice cloze
+prompt: Complete the statement about pruning.
+cloze: A tree grown until every leaf contains one record has a training error of {1}, but it usually predicts new data {2}. Cost-complexity pruning adds a penalty proportional to the number of leaves, and the penalty is chosen by {3}.
+blank: *zero | one | 50 percent | undefined
+blank: *poorly | perfectly | exactly as it fits the training data | without any error
+blank: *cross-validation | the training error | the root node's error | the number of predictors
+hint: Think about what happens when every leaf is a single record.
+solution: A tree with one record per leaf reproduces the training targets, so its training error is zero, but it has fitted the noise and generalizes poorly. The penalty on the number of leaves is chosen by cross-validation, which estimates performance on new data.
+
+@practice code
+prompt: Write `best_split(x, y)` for a regression tree with one numeric predictor. Consider the cut points halfway between consecutive distinct sorted values of `x`; for each, put the records with `x` at most the cut in the left node and the rest in the right node, and compute the total RSS (each node's squared deviations from its own mean, added). Return `(cut, rss)` for the cut with the smallest total RSS. If `x` has only one distinct value, return `(None, rss_of_whole_set)`.
+starter:
+```python
+def best_split(x, y):
+    pass
+```
+tests:
+```python
+cut, rss = best_split([1, 2, 3, 4, 5, 6, 7, 8], [5, 6, 5, 6, 20, 22, 21, 23])
+assert cut == 4.5 and abs(rss - 6) < 1e-9
+cut, rss = best_split([3, 1, 2, 10, 11, 12], [2, 1, 3, 9, 8, 10])
+assert cut == 6.5 and abs(rss - 4) < 1e-9
+cut, rss = best_split([1, 1, 2, 2], [1, 3, 10, 12])
+assert cut == 1.5 and abs(rss - 4) < 1e-9
+cut, rss = best_split([5, 5, 5], [1, 2, 6])
+assert cut is None and abs(rss - 14) < 1e-9
+```
+model:
+```python
+def sse(values):
+    """Sum of squared deviations from the mean."""
+    if not values:
+        return 0.0
+    mean = sum(values) / len(values)
+    return sum((v - mean) ** 2 for v in values)
+
+
+def best_split(x, y):
+    """Cut point of x that minimizes the total RSS of a one-split regression tree."""
+    distinct = sorted(set(x))
+    best_cut, best_rss = None, sse(list(y))
+    first = True
+    for low, high in zip(distinct, distinct[1:]):
+        cut = (low + high) / 2
+        left = [yy for xx, yy in zip(x, y) if xx <= cut]
+        right = [yy for xx, yy in zip(x, y) if xx > cut]
+        total = sse(left) + sse(right)
+        if first or total < best_rss:
+            best_cut, best_rss = cut, total
+            first = False
+    return best_cut, best_rss
+```
+hint: Write a helper for the sum of squared deviations of a list from its own mean.
+hint: Only cut points between distinct values create two non-empty nodes.
+solution: Greedy splitting evaluates every candidate cut and keeps the one with the smallest total RSS of the two children. Cut points are halfway between distinct values, because records with equal `x` cannot be separated. When there is only one distinct value no split exists, and the function returns the RSS of the whole set with no cut. Whenever at least two distinct values exist, a split is returned, as the third test shows.
+
+@practice code
+prompt: Write `best_gini_split(x, labels)` for a classification tree with one numeric predictor and labels 0 or 1. Consider cut points halfway between consecutive distinct sorted values of `x`, with records at most the cut going left. For each cut compute the weighted Gini impurity $(n_L G_L + n_R G_R)/n$, where $G = 1 - p^2 - (1-p)^2$ and $p$ is the proportion of 1s in a node. Return `(cut, weighted_gini)` for the cut with the smallest weighted impurity (the first on a tie). If `x` has one distinct value, return `(None, gini_of_whole_set)`.
+starter:
+```python
+def best_gini_split(x, labels):
+    pass
+```
+tests:
+```python
+cut, g = best_gini_split([1, 2, 3, 4, 5, 6, 7, 8], [0, 0, 0, 1, 1, 0, 1, 1])
+assert cut == 3.5 and abs(g - 0.2) < 1e-9
+cut, g = best_gini_split([10, 20, 30, 40], [0, 0, 1, 1])
+assert cut == 25.0 and abs(g) < 1e-12
+cut, g = best_gini_split([1, 1, 2, 2], [0, 1, 0, 1])
+assert cut == 1.5 and abs(g - 0.5) < 1e-9
+cut, g = best_gini_split([4, 4, 4, 4], [0, 1, 1, 1])
+assert cut is None and abs(g - 0.375) < 1e-9
+```
+model:
+```python
+def gini(labels):
+    """Gini impurity of a list of 0/1 labels."""
+    if not labels:
+        return 0.0
+    p = sum(labels) / len(labels)
+    return 1 - p ** 2 - (1 - p) ** 2
+
+
+def best_gini_split(x, labels):
+    """Cut point of x that minimizes the weighted Gini impurity of the two children."""
+    n = len(x)
+    distinct = sorted(set(x))
+    best_cut, best_value = None, gini(list(labels))
+    first = True
+    for low, high in zip(distinct, distinct[1:]):
+        cut = (low + high) / 2
+        left = [lab for xx, lab in zip(x, labels) if xx <= cut]
+        right = [lab for xx, lab in zip(x, labels) if xx > cut]
+        value = (len(left) * gini(left) + len(right) * gini(right)) / n
+        if first or value < best_value - 1e-12:
+            best_cut, best_value = cut, value
+            first = False
+    return best_cut, best_value
+```
+hint: Write a helper for the Gini impurity of a list of 0/1 labels, with an empty list giving 0.
+hint: Compare impurities with a small tolerance so that floating-point noise does not change which cut wins a tie.
+solution: The structure is the same as for the regression split, with the weighted Gini impurity of the children in place of the total RSS. A split into pure nodes, as in the second test, has weighted impurity 0. A split that does not separate the classes at all (third test) leaves the weighted impurity at 0.5, which is the impurity of the parent.
+
+@practice table
+prompt: An invented parent node has 100 records, of which 40 are events. Two candidate splits are being compared by Gini impurity. Split A (age under 30): the left child has 30 records with 18 events and the right child has 70 records with 22 events. Split B (urban): the left child has 50 records with 25 events and the right child has 50 records with 15 events. Complete the table, to four decimal places.
+header: Split | Left Gini | Right Gini | Weighted Gini | Gain over parent
+cells: A | {{0.48}} | {{0.431}} | {{0.4457}} | {{0.0343}}
+cells: B | {{0.5}} | {{0.42}} | {{0.46}} | {{0.02}}
+tol: 0.00005
+check: [1 - 0.6 ** 2 - 0.4 ** 2, 1 - (22 / 70) ** 2 - (48 / 70) ** 2, (30 * 0.48 + 70 * (1 - (22 / 70) ** 2 - (48 / 70) ** 2)) / 100, 0.48 - (30 * 0.48 + 70 * (1 - (22 / 70) ** 2 - (48 / 70) ** 2)) / 100, 0.5, 1 - 0.3 ** 2 - 0.7 ** 2, 0.46, 0.02]
+hint: The parent's Gini impurity is $1 - 0.4^2 - 0.6^2 = 0.48$.
+hint: The weighted Gini impurity weights each child by its share of the 100 records.
+solution: Split A: left $p = 18/30 = 0.6$, Gini 0.4800; right $p = 22/70 = 0.3143$, Gini 0.4310; weighted $(30 \times 0.48 + 70 \times 0.4310)/100 = 0.4457$, gain $0.48 - 0.4457 = 0.0343$. Split B: left $p = 0.5$, Gini 0.5000; right $p = 0.3$, Gini 0.4200; weighted 0.4600, gain 0.0200. Split A has the larger gain, so the tree would make it first.
+
+@practice ms
+prompt: An analyst grows a regression tree for an invented cost target and prints its complexity table. Select all statements the output supports.
+
+```text
+> printcp(fit2)
+        CP nsplit rel error xerror   xstd
+1 0.310000      0     1.000  1.010 0.0600
+2 0.110000      1     0.690  0.720 0.0550
+3 0.030000      2     0.580  0.600 0.0500
+4 0.010000      3     0.550  0.610 0.0510
+5 0.002000      4     0.540  0.640 0.0520
+```
+choice*: The cross-validated error is smallest for the tree with two splits
+choice*: The training error (rel error) keeps falling as splits are added, while the cross-validated error rises after two splits
+choice*: By the one-standard-error rule, the tree with two splits is also the tree to choose
+choice*: The tree with four splits fits the training data best
+choice: The tree with four splits is the best choice because it has the smallest rel error
+choice: The column xerror is the training error
+hint: The one-standard-error threshold is the smallest xerror plus its xstd.
+solution: The smallest `xerror` is 0.600 at two splits. The threshold of the one-standard-error rule is $0.600 + 0.050 = 0.650$; the tree with one split has `xerror` 0.720, above it, so the smallest tree within the threshold is the one with two splits. The training error `rel error` falls steadily (to 0.540 at four splits), but that says nothing about new data, so the four-split tree is the best fit to the training data but not the best choice. `xerror` is cross-validated, not training, error.
+
+@practice self
+prompt: An analyst for an invented insurer fits a regression tree for annual claim cost. The printed tree is below (n is the number of policies, the deviance is the sum of squared deviations and yval is the mean cost). Write 90 to 150 words that translate the tree into three plain rules for a claims manager and give one limitation of using a single tree like this.
+
+```text
+n= 600
+
+node), split, n, deviance, yval
+      * denotes terminal node
+
+1) root 600 480000 1200
+  2) prior_claims< 1 400 210000 900
+    4) vehicle_age>=8 330 120000 750 *
+    5) vehicle_age< 8 70 50000 1607 *
+  3) prior_claims>=1 200 140000 1800 *
+```
+hint: Follow each path from the root to a leaf and read the conditions along it.
+solution: Model answer. First, policies with no prior claims and a vehicle at least 8 years old have an average annual claim cost of about \$750 (330 policies); this is the lowest-cost group. Second, policies with no prior claims and a vehicle under 8 years old average about \$1,607 (70 policies). Third, policies with at least one prior claim average \$1,800 (200 policies), the highest-cost group, whatever the vehicle's age. A limitation is that a single tree is unstable and crude: another sample could produce different splits, every policy in a leaf gets the same prediction, and the 70-policy leaf has few records, so its average may not be reliable. The tree should be validated on held-out data before it is used.
+rubric: States each of the three leaf rules correctly with its average cost.
+rubric: Identifies the lowest-cost and highest-cost groups.
+rubric: Gives a valid limitation (instability, step predictions, small leaf, need for validation).
+
+@quiz mc
+prompt: Which statement about a single decision tree is correct?
+choice*: A small change in the training data can change the splits near the top of the tree, which makes a single tree a high-variance model
+choice: A tree fitted by recursive binary splitting is guaranteed to be the tree with the smallest possible training error for its number of leaves
+choice: Predictors must be standardized before they can be used in a tree
+choice: The training error of a tree can only rise as more splits are made
+choice: A classification tree can only be used when there are exactly two classes
+hint: The algorithm is greedy and the splits depend on the data in hand.
+solution: Greedy splitting near the top depends strongly on the sample, so trees have high variance. The greedy algorithm does not guarantee the best tree of a given size, trees are not affected by monotone rescaling of predictors, the training error never rises as splits are added, and classification trees handle any number of classes.
+
+@quiz num
+prompt: A fully grown regression tree has subtrees with 1, 2, 3 and 4 leaves whose training RSS values are 900, 620, 520 and 480. For cost-complexity pruning with $\alpha = 60$ per leaf, minimizing $\text{RSS}(T) + \alpha|T|$, how many leaves does the best subtree have?
+answer: 3
+unit: leaves
+tol: 0.01
+check: min(range(1, 5), key=lambda k: [900, 620, 520, 480][k - 1] + 60 * k)
+hint: Compute $\text{RSS} + 60 \times \text{leaves}$ for each subtree.
+solution: The costs are $900 + 60 = 960$, $620 + 120 = 740$, $520 + 180 = 700$ and $480 + 240 = 720$. The minimum, 700, is for the tree with 3 leaves. A smaller $\alpha$ would favor more leaves, and a larger one fewer.
+
+@quiz code
+prompt: Write `predict_tree(tree, rows)` that returns the prediction of a fitted tree for each row. A tree is a nested dictionary: a leaf is `{"value": v}`, and an internal node is `{"feature": j, "threshold": t, "left": subtree, "right": subtree}`. A row goes to the left subtree if `row[j] <= t` and to the right subtree otherwise. Return the list of leaf values, in the order of `rows`.
+starter:
+```python
+def predict_tree(tree, rows):
+    pass
+```
+tests:
+```python
+tree = {
+    "feature": 0, "threshold": 2.5,
+    "left": {"value": 10},
+    "right": {"feature": 1, "threshold": 40,
+              "left": {"value": 20}, "right": {"value": 35}},
+}
+assert predict_tree(tree, [[1, 99], [2.5, 0], [3, 40], [3, 41], [9, 10]]) == [10, 10, 20, 35, 20]
+assert predict_tree({"value": 7}, [[1], [2]]) == [7, 7]
+assert predict_tree(tree, []) == []
+```
+model:
+```python
+def predict_one(node, row):
+    """Follow the splits from the root to a leaf and return its value."""
+    while "value" not in node:
+        if row[node["feature"]] <= node["threshold"]:
+            node = node["left"]
+        else:
+            node = node["right"]
+    return node["value"]
+
+
+def predict_tree(tree, rows):
+    """Predictions of a tree stored as nested dictionaries."""
+    return [predict_one(tree, row) for row in rows]
+```
+hint: Keep moving to the left or right child until you reach a node that has a value.
+solution: A prediction is the value of the leaf reached by answering each split's question about the row. The comparison uses "at most", so a row exactly at a threshold goes left, as the tests check. A tree with only a leaf predicts the same value for every row.

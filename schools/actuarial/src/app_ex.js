@@ -1,4 +1,4 @@
-/* Public Health Learning Foundation — exercises: practice, quizzes, tests, placement check, error log, tutor-made practice. */
+/* Actuarial Science Learning Foundation — exercises: practice, quizzes, tests, placement check, error log, tutor-made practice. */
 (function () {
   'use strict';
   const App = window.ToEApp;
@@ -556,7 +556,7 @@
       const title = { mid: 'Midterm', final: 'Cumulative final', challenge: 'Course challenge' }[kind];
       const desc = { mid: 'Weeks 1–6. Closed book, about ' + Math.round(c.finalMinutes / 2) + ' minutes. Unseen questions.', final: 'All twelve weeks plus cumulative problems. Closed book, ' + c.finalMinutes + ' minutes, as the syllabus requires.', challenge: 'One question from every week. Pass at 85% to show what you know; take it 1–2 weeks after the final as your second cumulative assessment.' }[kind];
       App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="#course-' + hashCode(code) + '">← ' + code + ' ' + esc(c.title) + '</a></div><div class="ex-card"><span class="eyebrow">' + code + ' · ' + title + '</span><h1 style="font-size:var(--s-xl)">' + esc(title) + '</h1><p class="muted">' + esc(desc) + '</p>' +
-        '<ul class="checklist"><li><span class="tick"></span><span>Scrap paper, a pencil' + (c.level === 'college' || c.level === 'professional' ? ', a calculator for numerical questions' : '') + ' and a quiet ' + (kind === 'challenge' ? 'half hour' : 'block of time') + '.</span></li><li><span class="tick"></span><span>No notes, answer key, documentation or AI. The tutor is switched off.</span></li><li><span class="tick"></span><span>Work every problem fully before you enter the answer. In Python questions you may run your code as often as you like before you submit it.</span></li></ul>' +
+        '<ul class="checklist"><li><span class="tick"></span><span>Scrap paper, a pencil' + (c.level === 'college' || c.level === 'advanced' || c.level === 'professional' ? ', a calculator for numerical questions (the SOA allows only certain models; see the course\'s first lesson)' : '') + ' and a quiet ' + (kind === 'challenge' ? 'half hour' : 'block of time') + '.</span></li><li><span class="tick"></span><span>No notes, answer key, documentation or AI. The tutor is switched off.</span></li><li><span class="tick"></span><span>Work every problem fully before you enter the answer. In Python questions you may run your code as often as you like before you submit it.</span></li></ul>' +
         '<div class="row"><button class="btn btn-primary" id="begin">Begin</button><a class="btn btn-quiet" href="#course-' + hashCode(code) + '">Not now</a></div></div></div></div>');
       $('#begin').addEventListener('click', () => runRoute(m[0], () => examSession(code, kind, content)));
     });
@@ -665,20 +665,18 @@
 
   // ---------- starting point: choose a stage, test out with course challenges ----------
   const STARTS = [
-    { key: 'K', who: 'Children starting school, ages about 5 to 11, with a grown-up.', begin: ['K1', 'K4', 'K7'], also: ['K9', 'K10', 'K11'],
-      note: 'Start math, reading and science together, 15–30 minutes a day. Add computational thinking (K10) and first programs (K11) once your child reads comfortably.' },
-    { key: 'J', who: 'Grades 6 to 8, or anyone who finished elementary math and reading.', begin: ['J1', 'J4', 'J5'], also: ['J6', 'J7', 'J8', 'J9'],
-      note: 'Take one math, one English, one science and programming or history at a time.' },
-    { key: 'H', who: 'Grades 9 to 12, or adults rebuilding high-school foundations.', begin: ['H1', 'H7', 'H10'], also: ['H4', 'H6', 'H8', 'H14'],
-      note: 'Algebra, biology and English first; statistics (H6) and Python (H14) matter most for public health, and precalculus, calculus and chemistry follow as you are ready.' },
-    { key: 'C', who: 'College students and career changers starting a public health degree.', begin: ['C1', 'C7'], also: ['C2', 'C8', 'C9', 'C12', 'C13', 'C14'],
-      note: 'Start with the introduction to public health and health statistics together, with biology (C2). Introductory epidemiology (C8) follows statistics; health behavior (C9), health systems and policy (C12), research methods (C13) and data science in Python (C14) come next, then environmental (C10) and global health (C11). If you are headed for doctoral epidemiology, add calculus (C15), linear algebra (C16) and probability (C17).' },
-    { key: 'M', who: 'Public health graduates, MPH students and people working in public health.', begin: ['M1', 'M2'], also: ['M3', 'M4', 'M6', 'M7', 'M9', 'M10'],
-      note: 'Biostatistics (M1) and epidemiologic methods (M2) come first, together. Surveillance and data (M3), outbreak investigation (M4), chronic disease and injury (M5) and population health and equity (M6) build on them; program planning and evaluation (M7), leadership and budgeting (M8), policy, law and ethics (M9) and communication (M10) can run alongside, with health economics (M11) and causal inference (M12) as you are ready. The capstone (M13) comes last.' },
-    { key: 'E', who: 'MPH graduates and doctoral students in epidemiology.', begin: ['E1', 'E3'], also: ['E2', 'E4', 'E5', 'E6', 'E7', 'E8'],
-      note: 'Advanced methods (E1) and the general linear model (E3) come first. Causal inference (E2), generalized linear models (E4), survival analysis (E5) and multilevel methods (E6) follow, with infectious disease modeling (E7), clinical epidemiology (E8) and social epidemiology (E9) by interest, and the research apprenticeship (E10) last.' },
-    { key: 'P', who: 'MPH students and graduates, and eligible public health professionals, preparing for the CPH exam.', begin: ['P1'], also: ['P2', 'P3'],
-      note: 'Work through the three reviews in order: data, disease prevention and program planning (P1), population health, communities, communication, policy and law (P2), then leadership, management and full practice exams (P3). NBPHE decides who is eligible; check its current handbook before you register.' },
+    { key: 'K', who: 'Children starting school, ages about 5 to 11, with a grown-up.', begin: ['K1', 'K4', 'K7'], also: ['K9', 'K10'],
+      note: 'Start math, reading and science together, 15–30 minutes a day. Money math (K10) fits once your child adds and subtracts with confidence.' },
+    { key: 'J', who: 'Grades 6 to 8, or anyone who finished elementary math and reading.', begin: ['J1', 'J4', 'J5'], also: ['J6', 'J7', 'J8', 'J9', 'J10'],
+      note: 'Take one math, one English, one science and programming, history or financial literacy at a time.' },
+    { key: 'H', who: 'Grades 9 to 12, or adults rebuilding high-school foundations.', begin: ['H1', 'H10', 'H7'], also: ['H4', 'H5', 'H6', 'H14', 'H15', 'H16'],
+      note: 'Algebra, English and a science first; precalculus (H4), calculus (H5), statistics and probability (H6) and Python (H14) matter most for actuarial science, with personal finance (H15) and economics (H16) alongside.' },
+    { key: 'C', who: 'College students and career changers starting an actuarial science degree.', begin: ['C1', 'C2'], also: ['C3', 'C4', 'C5', 'C7', 'C8', 'C10', 'C15'],
+      note: 'Start with the introduction to actuarial science and calculus II together. Probability (C5) follows calculus and prepares Exam P; the theory of interest (C7) needs only calculus I and prepares Exam FM, so many students take them side by side. Mathematical statistics (C6), economics (C8, C9), accounting and corporate finance (C10, C11) cover the VEE subjects; investments, derivatives and risk management (C12–C14), data science (C15) and actuarial modeling in Python (C16) round out the degree.' },
+    { key: 'A', who: 'Candidates who have passed or are ready for Exams P and FM, working toward the ASA.', begin: ['A1', 'A2'], also: ['A3', 'A8'],
+      note: 'The two halves of Exam FAM come first: long-term (A1) and short-term (A2) actuarial mathematics. Statistics for risk modeling (A3) can run alongside, then predictive analytics (A4) and the ATPA rehearsal (A7). Take ALTAM (A5) or ASTAM (A6), whichever your exam choice is, after FAM; actuarial practice and professionalism (A8) fits any time after C1.' },
+    { key: 'P', who: 'Candidates preparing for a specific SOA exam.', begin: ['P1', 'P2'], also: ['P3', 'P4', 'P5', 'P6'],
+      note: 'Take the review for the exam you will sit next, after the course that teaches it: P1 for Exam P, P2 for FM, P3 for FAM, P4 for SRM, P5 for ALTAM or ASTAM, P6 for PA. Check the SOA\'s current syllabus and exam schedule before you register.' },
   ];
   App.route(/^start$/, () => {
     const chips = (arr) => arr.map((c) => App.codeTag(c) + ' <span class="faint">' + esc(COURSES.get(c).title) + '</span>').join('<br>');

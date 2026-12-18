@@ -1,0 +1,240 @@
+@lesson
+title: Python for actuaries: cash flows, functions and tests
+summary: Represent cash flows as lists of amounts and times, write small documented functions that discount and accumulate them, and write tests that catch the usual mistakes.
+objective: Store a set of cash flows as parallel lists of amounts and times and loop over them with zip and enumerate.
+objective: Write a function that returns a present value or an accumulated value and document it.
+objective: Write assert-based tests for a normal case, an edge case and a case a wrong formula would fail.
+objective: Compare floating-point results with a tolerance instead of an equality test.
+reading: lifelib documentation: how its models organize inputs and calculations as functions (look up the "quick start" material and the idea of a "space" of related calculations).
+
+@article
+Dana Okafor, an analyst at the invented Cedar Ridge Life, is handed a list of promised payments from an old contract: \$50 at the end of each of three years and \$1,050 at the end of the fourth. Her manager asks, "What is that stream worth today at an annual effective rate of 6%?" She could press buttons on a calculator, but she will be asked the same question again with other payments and other rates. A short, tested function answers it every time.
+
+### Cash flows as data
+
+A cash flow is an amount at a time. The simplest Python model of several cash flows is two lists of equal length, one for amounts and one for times measured in years from today:
+
+```python
+amounts = [50, 50, 50, 1050]
+times = [1, 2, 3, 4]
+```
+
+Positive amounts are received and negative amounts are paid. Three tools do most of the work: `zip(amounts, times)` walks both lists together, `enumerate(amounts, start=1)` supplies the times 1, 2, 3, … when payments come at the end of each year, and `sum` or `math.fsum` adds the results. (When you print or test a float total, round it or use `math.fsum`, because the built-in `sum` of floats can differ in the last digits between Python systems.)
+
+### Discounting in a function
+
+The present value at an annual effective rate $i$ is $\sum_t C_t\, v^t$ with $v = 1/(1+i)$. As a function:
+
+```python
+def present_value(amounts, times, i):
+    """Present value of amounts received at the given times, effective rate i."""
+    v = 1 / (1 + i)
+    return sum(c * v ** t for c, t in zip(amounts, times))
+```
+
+A function should do one job, have a name that says what it returns, and carry a docstring that states the units and the timing convention. The same list structure also accumulates: the accumulated value at time $T$ is $\sum_t C_t (1+i)^{T-t}$, so a payment made after $T$ is discounted back to $T$.
+
+### Tests
+
+A **test** states an answer you know independently and fails loudly when the function disagrees. In Python the simplest test is an `assert`. Write at least three kinds:
+
+- **A normal case** checked by hand: one payment of 110 at time 1 at 10% is worth 100.
+- **An edge case**: an empty list is worth 0, a payment at time 0 is worth itself, and a rate of 0 gives the plain sum.
+- **A case a typical mistake would fail**: a function that forgets to discount returns the plain sum, so any test with a positive rate and a positive time catches it; a function that discounts a time-1 payment by $v^2$ is caught by a hand value.
+
+```python
+assert abs(present_value([110], [1], 0.10) - 100) < 1e-9
+assert present_value([], [], 0.05) == 0
+```
+
+Compare floats with a tolerance, as above, never with `==`, because $1.1 \times 100$ and $110$ may differ in the 14th digit. Tests are also documentation: a reviewer reading them learns what the function is supposed to do.
+
+### Checking against the actuarial module
+
+The site's module offers `act.pv(cashflows, i, times=None)`. It is not a replacement for your function; it is a second opinion. When your function and the module agree on several cases, including one with fractional times such as 0.5 and 3.5, you have much better evidence than from one case.
+
+### Where actuaries meet this
+
+Valuing a payment stream is the building block of every reserve, premium and pension calculation, and Exam FM tests it directly. Modeling teams write exactly these small functions and tests before they build anything larger.
+
+@example
+title: Valuing Dana's payment stream
+problem: Payments of \$50 at the end of years 1, 2 and 3 and \$1,050 at the end of year 4 are discounted at an annual effective rate of 6%. Find the present value and write a test that checks it.
+step: Set up the data: `amounts = [50, 50, 50, 1050]` and `times = [1, 2, 3, 4]`, with $v = 1/1.06 = 0.943396$.
+step: Discount each payment: $50v = 47.17$, $50v^2 = 44.50$, $50v^3 = 41.98$ and $1{,}050v^4 = 831.70$.
+step: Add them: the present value is $47.17 + 44.50 + 41.98 + 831.70 = \$965.35$, or 965.3489 before rounding.
+step: Turn it into a test: `assert abs(present_value(amounts, times, 0.06) - 965.3489) < 0.0001`. The tolerance is smaller than the rounding in the expected value but far larger than floating-point noise.
+answer: \$965.35, and the assert above documents it.
+
+@example
+title: Three tests for one function
+problem: Choose tests for `accumulated_value(amounts, times, i, at)`, which accumulates cash flows to time `at` at an annual effective rate $i$.
+step: A hand case: one payment of 100 at time 0, accumulated to time 2 at 10%, is $100 \times 1.21 = 121$. The test `abs(accumulated_value([100], [0], 0.10, 2) - 121) < 1e-9` checks the direction of the interest.
+step: An edge case: at a rate of 0 the answer is the plain sum, `accumulated_value([5, 7], [1, 3], 0.0, 4) == 12`.
+step: A case that catches a common mistake: a payment after the accumulation date must be discounted back, so a payment of 110 at time 1, accumulated to time 0 at 10%, is worth 100, not 110.
+step: Run all three. A function that gets the sign of the exponent wrong fails the first and third tests at once, which points straight to the bug.
+answer: The three asserts above: a hand value, a zero-rate edge case and a payment after the accumulation date.
+
+@mistakes
+- Using the built-in `sum` of floats in an exact comparison or an exact print: round the total, or compare with a tolerance, or use `math.fsum`.
+- Mixing up the lists: amounts in the times list and times in the amounts list run without any error and return nonsense.
+- Writing a test whose expected value was copied from the function's own output; the test then proves nothing. Derive the expected value by hand or from a different method.
+- Forgetting that `zip` stops at the shorter list, so two lists of different lengths silently drop cash flows.
+
+@practice num
+prompt: Invented payments of \$200 at time 0.5, \$350 at time 2 and \$500 at time 3.5 (times in years) are discounted at an annual effective rate of 5%. Find the present value, to the nearest cent.
+answer: 934.15
+unit: dollars
+tol: 0.005
+check: 200 * 1.05 ** -0.5 + 350 * 1.05 ** -2 + 500 * 1.05 ** -3.5
+hint: Discount each amount by $v^t$ with $v = 1/1.05$; fractional times are fine.
+hint: Add the three present values and round only at the end.
+solution: The present values are $200 \times 1.05^{-0.5} = 195.18$, $350 \times 1.05^{-2} = 317.46$ and $500 \times 1.05^{-3.5} = 421.51$, so the total is \$934.15.
+
+@practice code
+prompt: Write `present_value(amounts, times, i)` that returns the present value at time 0 of `amounts[k]` received at time `times[k]` (years), at the annual effective rate `i`. Raise a `ValueError` if the two lists have different lengths.
+starter:
+```python
+def present_value(amounts, times, i):
+    pass
+```
+tests:
+```python
+assert abs(present_value([50, 50, 50, 1050], [1, 2, 3, 4], 0.06) - 965.3489438730) < 1e-6
+assert abs(present_value([200, 350, 500], [0.5, 2, 3.5], 0.05) - 934.1499197613) < 1e-6
+assert present_value([], [], 0.05) == 0
+assert abs(present_value([100, 200], [1, 2], 0.0) - 300) < 1e-9
+assert abs(present_value([110], [1], 0.10) - 100) < 1e-9
+assert raises(ValueError, present_value, [1, 2], [1], 0.05)
+```
+model:
+```python
+def present_value(amounts, times, i):
+    """Present value of amounts received at the given times, effective rate i."""
+    if len(amounts) != len(times):
+        raise ValueError("amounts and times must have the same length")
+    v = 1 / (1 + i)
+    return sum(c * v ** t for c, t in zip(amounts, times))
+```
+hint: Compute $v = 1/(1+i)$ once, then discount each amount by $v^t$.
+hint: Compare the lengths before you use `zip`, because `zip` quietly stops at the shorter list.
+solution: The present value is $\sum C_k v^{t_k}$. Checking the lengths first turns a silent loss of cash flows into an error. The tests include fractional times, an empty stream, a zero rate and a one-payment hand check where 110 at time 1 is worth 100 at 10%.
+
+@practice text
+prompt: Predict the exact output of this program.
+```python
+flows = [100, 100, 1100]
+total = 0
+for t, c in enumerate(flows, start=1):
+    total += c * 1.05 ** -t
+print(round(total, 2))
+```
+answer: 1136.16
+check: str(round(100 * 1.05 ** -1 + 100 * 1.05 ** -2 + 1100 * 1.05 ** -3, 2))
+hint: `enumerate(flows, start=1)` gives the times 1, 2, 3 alongside the amounts.
+hint: Discount each amount at 5% and add; the print rounds to two decimals.
+solution: The loop discounts 100 at time 1, 100 at time 2 and 1,100 at time 3, giving $95.24 + 90.70 + 950.22 = 1{,}136.16$, and `print` shows `1136.16`.
+
+@practice code
+prompt: Write `accumulated_value(amounts, times, i, at)` that returns the value at time `at` of `amounts[k]` paid at time `times[k]`, at the annual effective rate `i`: a payment before `at` is accumulated, a payment after `at` is discounted back, and a payment at `at` is unchanged.
+starter:
+```python
+def accumulated_value(amounts, times, i, at):
+    pass
+```
+tests:
+```python
+assert abs(accumulated_value([100, 200, 300], [0, 1, 2], 0.05, 3) - 651.2625) < 1e-9
+assert abs(accumulated_value([300, 300, 300], [1, 2, 3], 0.04, 3) - 936.48) < 1e-9
+assert abs(accumulated_value([110], [1], 0.10, 0) - 100) < 1e-9
+assert abs(accumulated_value([500, -200, 800], [0, 2, 4], 0.06, 5) - 1278.9095888) < 1e-6
+assert accumulated_value([], [], 0.05, 3) == 0
+assert abs(accumulated_value([5, 7], [1, 3], 0.0, 4) - 12) < 1e-9
+```
+model:
+```python
+def accumulated_value(amounts, times, i, at):
+    """Value at time `at` of the cash flows, effective rate i."""
+    growth = 1 + i
+    return sum(c * growth ** (at - t) for c, t in zip(amounts, times))
+```
+hint: A payment at time $t$ is worth $C(1+i)^{T-t}$ at time $T$.
+hint: The exponent $T - t$ is negative for a payment after $T$, which discounts it back.
+solution: Each payment is multiplied by $(1+i)^{T-t}$. For a payment made before $T$ the exponent is positive and interest is added; for one made after $T$ it is negative and interest is removed. The test with 110 at time 1 accumulated to time 0 catches a function that only handles earlier payments.
+
+@practice table
+prompt: Invented payments of \$400, \$600 and \$800 are due at the end of years 1, 2 and 3, and the annual effective rate is 7%. The discount factors $v^t$ are shown to six decimals for reference; compute each present value from the exact $v^t$ and round it to the cent, then add them.
+header: Time | Payment (\$) | Discount factor | Present value (\$)
+cells: 1 | 400 | 0.934579 | {{373.83}}
+cells: 2 | 600 | 0.873439 | {{524.06}}
+cells: 3 | 800 | 0.816298 | {{653.04}}
+cells: Total | 1800 | | {{1550.93}}
+check: [round(400 * 1.07 ** -1, 2), round(600 * 1.07 ** -2, 2), round(800 * 1.07 ** -3, 2), round(400 * 1.07 ** -1 + 600 * 1.07 ** -2 + 800 * 1.07 ** -3, 2)]
+hint: Present value = payment × discount factor.
+hint: Add the three present values for the total.
+solution: $400 \times 0.934579 = 373.83$, $600 \times 0.873439 = 524.06$ and $800 \times 0.816298 = 653.04$. They add to \$1,550.93, which is less than the \$1,800 of payments because every payment is in the future and money earns interest.
+
+@practice ms
+prompt: Select every property that a correct `present_value(amounts, times, i)` function, with a positive effective rate $i$ and amounts received at the given times, must satisfy.
+choice*: With an empty list of cash flows the result is 0.
+choice*: A single amount received at time 0 is worth exactly that amount.
+choice*: Doubling every amount doubles the result.
+choice*: Raising the rate lowers the present value of a positive amount received at a positive time.
+choice: The result always equals the plain sum of the amounts.
+choice: The result is the same whatever the times are.
+hint: Test each statement with one payment of 100.
+solution: An empty stream has no value, a payment at time 0 is not discounted, the sum is linear in the amounts, and a higher rate shrinks $v^t$ for $t > 0$. The result equals the plain sum only at a zero rate or when every time is 0, and the times matter, because later payments are discounted more.
+
+@practice self
+prompt: You have written `present_value(amounts, times, i)`. List four tests you would write for it, and for each say what mistake it would catch. At least one test must use a hand-computed value.
+solution: (1) One payment of 110 at time 1 at 10% is worth 100: a hand-computed value that catches a missing or reversed discount. (2) An empty list gives 0: catches a crash or a wrong starting value. (3) A zero rate gives the plain sum: catches a division by zero or a formula that cannot handle the zero rate. (4) Lists of different lengths raise an error: catches silent dropping of cash flows by `zip`. Fractional times compared against the module's `act.pv` would be a good fifth test.
+hint: Think of a normal case, an edge case and one mistake you could plausibly make.
+rubric: Gives at least four distinct tests, one of them with a value computed by hand.
+rubric: Says what mistake each test would catch.
+rubric: Includes at least one edge case (empty list, zero rate, time 0 or mismatched lengths).
+
+@quiz mc
+prompt: A function `present_value(amounts, times, i)` is supposed to discount at an effective rate $i$ but, by mistake, returns the plain sum of the amounts. Which single test would catch the mistake?
+choice*: `abs(present_value([105], [1], 0.05) - 100) < 1e-9`
+choice: `present_value([], [], 0.05) == 0`
+choice: `abs(present_value([100], [0], 0.05) - 100) < 1e-9`
+choice: `abs(present_value([100, 200], [1, 2], 0.0) - 300) < 1e-9`
+choice: `present_value([0, 0], [1, 2], 0.05) == 0`
+hint: A test catches the mistake only if the right answer and the plain sum differ.
+solution: With a positive rate and a positive time, the right answer (100) differs from the plain sum (105), so the first test fails for the faulty function. The empty list, the payment at time 0, the zero rate and the zero amounts are all cases where discounting changes nothing, so the faulty function passes them.
+
+@quiz num
+prompt: An invented contract pays \$900 at the end of year 2 and \$700 at the end of year 5. Find its present value at an annual effective rate of 8%, to the nearest cent.
+answer: 1248.01
+unit: dollars
+tol: 0.005
+check: 900 * 1.08 ** -2 + 700 * 1.08 ** -5
+hint: Discount each payment by $1.08^{-t}$.
+hint: $1.08^{-2} = 0.857339$ and $1.08^{-5} = 0.680583$.
+solution: $900 \times 0.857339 = 771.61$ and $700 \times 0.680583 = 476.41$, which add to \$1,248.01 after rounding only at the end.
+
+@quiz code
+prompt: Write `net_cash_flows(inflows, outflows)` that returns a list whose $k$-th element is `inflows[k] - outflows[k]`. Raise a `ValueError` if the lists have different lengths. Use it to see why a function should check its inputs: a quiet mismatch would drop periods.
+starter:
+```python
+def net_cash_flows(inflows, outflows):
+    pass
+```
+tests:
+```python
+assert net_cash_flows([100, 120, 90], [80, 130, 40]) == [20, -10, 50]
+assert net_cash_flows([], []) == []
+assert net_cash_flows([5], [5]) == [0]
+assert raises(ValueError, net_cash_flows, [1, 2, 3], [1, 2])
+assert raises(ValueError, net_cash_flows, [1], [1, 2])
+```
+model:
+```python
+def net_cash_flows(inflows, outflows):
+    """Net cash flow in each period: inflow minus outflow."""
+    if len(inflows) != len(outflows):
+        raise ValueError("inflows and outflows must have the same length")
+    return [a - b for a, b in zip(inflows, outflows)]
+```
+hint: Compare the lengths first, then subtract element by element with `zip`.
+solution: Subtracting outflows from inflows gives the net flow for each period. Because `zip` stops at the shorter list, a length check is the only thing that prevents a missing period from vanishing without any error.

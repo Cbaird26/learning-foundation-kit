@@ -1,0 +1,250 @@
+@lesson
+title: Feature engineering and data transformations
+summary: Create model-ready variables by transforming, binning, encoding, combining and interacting the raw ones, and justify each choice by what the data show and what the model needs.
+objective: Choose among a logarithm, standardization, binning and level combination for a given variable, and explain the choice.
+objective: Encode a factor with indicator (dummy) variables and identify the base level.
+objective: Build an interaction term and interpret how it changes the effect of another variable.
+objective: Read model-matrix output in R and explain how features change a model's coefficients.
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the sections on qualitative predictors, interaction terms and non-linear transformations of the predictors in the linear regression chapter (look up "dummy variable" and "interaction term").
+
+@article
+Ngozi Eze, a modeler at an invented dental plan, has a table of members with age, region (twelve levels), plan type, last year's paid amount and tenure. The model she plans to fit will not use these columns as they stand. The paid amount is extremely right-skewed, three regions have a handful of members each, and she suspects that the effect of age differs by plan type. **Feature engineering** is the creation of the variables a model actually uses from the raw columns. It sits inside Exam PA's Data Transformations and Unsupervised Learning topic, weighted 10 to 20 percent, and it often matters more to the result than the choice of algorithm.
+
+### Transforming a numeric variable
+
+- **Logarithm.** For a positive, right-skewed variable that spans orders of magnitude (income, last year's paid amount), $\ln x$ pulls in the tail and makes multiplicative differences additive. Use $\ln(x + 1)$ when zeros occur. A model with $\ln y$ as the target and a coefficient $\beta$ on a one-unit increase of a predictor multiplies the *typical* $y$ by $e^{\beta}$, which is approximately $1 + \beta$ only when $\beta$ is small. Predictions made on the log scale and transformed back are biased low for the *mean* of $y$, because of Jensen's inequality, so check the back-transformed predictions against actual averages.
+- **Polynomial or piecewise terms.** If a plot of the target against a predictor curves, add $x^2$ or use bands.
+- **Standardization.** Replace $x$ by $z = (x - \bar{x})/s$. Coefficients then refer to a one-standard-deviation change and are comparable across variables. Standardizing is essential before methods that depend on scale (principal components, clustering and the penalties of week 8) and is harmless for the others. Use the mean and standard deviation of the *training* data for new data, too.
+- **Binning.** Cut a numeric variable into ordered bands (age under 18, 18 to 39, 40 to 64, 65 and over). Bands allow a non-linear effect without a formula, and bands guard against outliers, but they throw away within-band information and create jumps at the cut points. Choose cut points that follow the data's structure or the business's, not chance.
+
+### Encoding and combining factor levels
+
+Most models need numbers, so a factor with $k$ levels becomes $k - 1$ **indicator (dummy) variables** that equal 1 for one level and 0 otherwise. The level with no indicator is the **base level**, and each coefficient is a comparison with it. Using all $k$ indicators together with an intercept makes the columns add to the intercept column, which is perfect collinearity, so one must be dropped. A good base level is a common one, such as the largest, so that comparisons rest on plenty of data. R builds the indicators automatically:
+
+```text
+> head(model.matrix(~ region, data = members), 4)
+  (Intercept) regionNorth regionSouth
+1           1           0           1
+2           1           1           0
+3           1           0           0
+4           1           0           1
+```
+
+Region has at least three levels, Central is the base level (record 3 has zeros in both indicator columns), and records 1 and 4 are in the South.
+
+A factor with many levels, some very small, produces unstable coefficients. **Combine levels** that are similar in the target and in meaning (or group the rare ones into "other"), and do this using the training data and a rule you can explain. Ordinal factors can be left as factors or turned into numbers when the steps are plausibly equal.
+
+### Interactions
+
+An **interaction** lets the effect of one variable depend on another. For a numeric $x_1$ and an indicator $x_2$, the model $\eta = \beta_0 + \beta_1 x_1 + \beta_2 x_2 + \beta_3 x_1 x_2$ has slope $\beta_1$ in $x_1$ when $x_2 = 0$ and $\beta_1 + \beta_3$ when $x_2 = 1$. Without the product term the two groups are forced to have the same slope. Include an interaction when a plot or domain knowledge suggests the effect differs by group, and keep the main effects in the model when the interaction is in it.
+
+### Feature work and honesty
+
+Every transformation should be decided on the training data, applied the same way to validation and test data, and explained to the reader of your report. Creating many candidate features and keeping the ones that look best on the test set is a form of data snooping. Adding features that encode a prohibited or sensitive characteristic indirectly is an ethical and legal question to raise early, not after the model is built.
+
+@example
+title: Reading a coefficient on the log scale
+problem: A model for the natural logarithm of a member's annual paid amount has a coefficient of 0.04 for each year of tenure and 0.12 for a member having used a preventive care program. By what percent does the typical paid amount change for the program, and for ten more years of tenure?
+step: A coefficient $\beta$ on the log scale multiplies the typical amount by $e^{\beta}$.
+step: The program: $e^{0.12} = 1.1275$, so the typical paid amount is 12.75% higher, close to the 12% a reader might guess.
+step: Ten years of tenure: $e^{10 \times 0.04} = e^{0.40} = 1.4918$, so the typical paid amount is 49.18% higher, not the 40% that adding up the coefficients as percentages would suggest.
+step: The approximation $e^{\beta} \approx 1 + \beta$ is good for small $\beta$ and gets worse as it grows.
+answer: 12.75% higher for the program and 49.18% higher for ten more years of tenure.
+
+@example
+title: How an interaction changes a slope
+problem: A linear predictor is $\eta = 2 + 0.5\,x_1 + 1.5\,x_2 + 0.8\,x_1 x_2$, where $x_1$ is a numeric score and $x_2$ is 1 for an online policy and 0 for an agent-sold policy. Find $\eta$ for $x_1 = 3$ in each channel, and the slope in $x_1$ in each channel.
+step: Agent-sold ($x_2 = 0$): $\eta = 2 + 0.5(3) = 3.5$.
+step: Online ($x_2 = 1$): $\eta = 2 + 0.5(3) + 1.5 + 0.8(3) = 7.4$.
+step: The slope in $x_1$ is $0.5$ for agent-sold policies and $0.5 + 0.8 = 1.3$ for online policies.
+step: Check: the difference between the channels at $x_1 = 3$ is $1.5 + 0.8 \times 3 = 3.9$, and $7.4 - 3.5 = 3.9$. The channel effect itself depends on $x_1$.
+answer: $\eta = 3.5$ (agent) and $7.4$ (online); slopes 0.5 and 1.3.
+
+@mistakes
+- Including all $k$ indicators of a factor along with an intercept, which makes the columns perfectly collinear.
+- Choosing bands, combined levels or transformations by looking at the test set.
+- Taking logarithms of values that can be zero or negative without a plan (an offset such as $\ln(x + 1)$, or a different transformation).
+- Computing the standardizing mean and standard deviation separately for the training and test data, which changes the meaning of a unit.
+
+@practice num
+prompt: A model for the natural logarithm of a repair cost has a coefficient of 0.18 for a vehicle having an alarm system. By what percent does the typical repair cost change for a vehicle with an alarm, compared with one without, all else equal? Give the answer as a percent to two decimal places.
+answer: 19.72
+unit: %
+tol: 0.005
+check: (math.exp(0.18) - 1) * 100
+hint: A coefficient $\beta$ on the log scale multiplies the typical amount by $e^{\beta}$.
+solution: $e^{0.18} = 1.1972$, so the typical repair cost is 19.72% higher for a vehicle with an alarm. The approximation $1 + \beta$ would give 18%, which understates the change.
+
+@practice matrix
+prompt: Choose the feature-engineering step that best fits each situation.
+column: Log transform
+column: Standardize
+column: Combine levels
+column: Add an interaction
+row: A positive claim-amount predictor that ranges from \$50 to \$5,000,000 and is strongly right-skewed => Log transform
+row: Predictors measured in years, dollars and miles will be used in principal components analysis => Standardize
+row: A factor has 40 levels and 15 of them have fewer than 10 records each => Combine levels
+row: A plot shows that the effect of vehicle age on loss is much larger for one coverage type than for the other => Add an interaction
+hint: Match the problem to the tool: a skewed tail, different scales, sparse levels or an effect that depends on another variable.
+solution: A logarithm compresses a tail that spans orders of magnitude, standardizing puts variables with different units on the same scale before scale-sensitive methods, combining levels makes sparse factor levels stable, and an interaction lets one variable's effect differ by another.
+
+@practice num
+prompt: A linear predictor for an invented pricing model is $\eta = 1.2 + 0.3\,a + 0.5\,u + 0.2\,a\,u$, where $a$ is the centered age of the building in decades and $u$ is 1 for an urban property and 0 for a rural property. Find $\eta$ for an urban property with $a = 4$.
+answer: 3.7
+unit: none
+tol: 0.0005
+check: 1.2 + 0.3 * 4 + 0.5 * 1 + 0.2 * 4 * 1
+hint: Substitute $a = 4$ and $u = 1$, including the product term.
+hint: The product term is $0.2 \times 4 \times 1$.
+solution: $\eta = 1.2 + 0.3(4) + 0.5(1) + 0.2(4)(1) = 1.2 + 1.2 + 0.5 + 0.8 = 3.7$. For a rural property with the same age, $\eta = 1.2 + 1.2 = 2.4$: the slope in $a$ is 0.3 for rural and 0.5 for urban properties.
+
+@practice code
+prompt: Write `make_bins(x, edges, labels)` that assigns each value in `x` to a band. `edges` is a sorted list of cut points and `labels` has one more entry than `edges`. A value less than `edges[0]` gets `labels[0]`; a value in `[edges[k-1], edges[k])` gets `labels[k]` (a value equal to a cut point goes to the band above it); a value at least `edges[-1]` gets the last label. Return the list of labels in the same order as `x`.
+starter:
+```python
+def make_bins(x, edges, labels):
+    pass
+```
+tests:
+```python
+labels = ["under 18", "18-39", "40-64", "65+"]
+assert make_bins([5, 18, 18.5, 40, 65, 90], [18, 40, 65], labels) == ["under 18", "18-39", "18-39", "40-64", "65+", "65+"]
+assert make_bins([], [18, 40, 65], labels) == []
+assert make_bins([3, 7], [10], ["low", "high"]) == ["low", "low"]
+assert make_bins([10, 11], [10], ["low", "high"]) == ["high", "high"]
+assert make_bins([2.5], [], ["all"]) == ["all"]
+```
+model:
+```python
+import bisect
+
+
+def make_bins(x, edges, labels):
+    """Label each value by the band [edges[k-1], edges[k]) that contains it."""
+    return [labels[bisect.bisect_right(edges, value)] for value in x]
+```
+hint: Count how many cut points are at or below the value.
+hint: A value equal to a cut point belongs to the band above it, so use the number of cut points less than or equal to the value as the label index.
+solution: The number of cut points at or below a value is exactly the index of its band, because the bands are closed on the left and open on the right. The standard library's `bisect_right` finds that count quickly. The tests include a value equal to a cut point (it goes up) and the degenerate case with no cut points.
+
+@practice code
+prompt: Write `dummy_encode(values, levels=None)` that turns a list of category labels into indicator variables. If `levels` is not given, use the sorted distinct labels. The first level is the base level and gets no column. Return `(columns, rows)`, where `columns` is the list of the other levels in order and each row is a list of 0s and 1s with one entry per column for the corresponding value (all 0 for the base level).
+starter:
+```python
+def dummy_encode(values, levels=None):
+    pass
+```
+tests:
+```python
+cols, rows = dummy_encode(["N", "S", "C", "S"])
+assert cols == ["N", "S"]
+assert rows == [[1, 0], [0, 1], [0, 0], [0, 1]]
+cols, rows = dummy_encode(["N", "S", "C", "S"], levels=["S", "N", "C"])
+assert cols == ["N", "C"]
+assert rows == [[1, 0], [0, 0], [0, 1], [0, 0]]
+cols, rows = dummy_encode(["a", "a"])
+assert cols == [] and rows == [[], []]
+assert dummy_encode([]) == ([], [])
+```
+model:
+```python
+def dummy_encode(values, levels=None):
+    """Indicator columns for every level except the first (the base level)."""
+    if levels is None:
+        levels = sorted(set(values))
+    columns = list(levels[1:])
+    rows = [[1 if value == level else 0 for level in columns] for value in values]
+    return columns, rows
+```
+hint: Decide the list of levels first, then drop the first one.
+hint: Each row is a list with a 1 in the position of the value's own level, or all zeros for the base level.
+solution: The base level is the first level in the order used, so the sorted order gives a default and an explicit `levels` list lets the analyst choose a more common level as the base. Each category is compared with the others by a 1 or 0 in its own column; the base level is the row of zeros, so its effect is absorbed by the intercept. Dropping one column avoids the collinearity of using all the indicators with an intercept.
+
+@practice ms
+prompt: An analyst prints the first rows of the model matrix for an invented fleet data set in R. Select all statements the output supports.
+
+```text
+> head(model.matrix(~ vehicle + annual_miles, data = fleet), 5)
+  (Intercept) vehicleSUV vehicleTruck annual_miles
+1           1          0            1         9200
+2           1          1            0        14100
+3           1          0            0        11800
+4           1          0            1         7400
+5           1          1            0        10300
+```
+choice*: The base level of vehicle is the level that has no indicator column, and record 3 belongs to it
+choice*: Records 1 and 4 are trucks
+choice*: Vehicle has at least three levels
+choice*: Annual miles was entered as a numeric variable, not as a factor
+choice: Record 2 is a truck
+choice: SUV is the base level of vehicle
+hint: A record with 0 in every indicator column is in the base level.
+solution: The indicators are vehicleSUV and vehicleTruck, so the base level is the level that has neither indicator, and record 3 has zeros in both columns. Records 1 and 4 have a 1 in the truck column, record 2 is an SUV, and the base level is not the SUV, whose indicator appears. A factor with two indicators plus a base level has at least three levels, and annual miles appears as one column with its actual values, so it is numeric.
+
+@practice self
+prompt: An invented dental plan will predict whether a member has a claim above \$1,000 next year. The raw columns are: age in years (18 to 90), region (12 levels, three of which each contain fewer than 1% of the members), last year's paid amount (zero for 40% of members, extremely right-skewed), tenure in years, and plan type (basic or premium). The analyst suspects that the effect of age differs by plan type. In 120 to 200 words, propose and justify four features or transformations, saying for each what problem it addresses and what could go wrong.
+hint: Match each of the raw columns' problems to a tool from the lesson.
+solution: Model answer. (1) Combine the three small regions with the most similar region, or into an "other" level, using the training data, because coefficients for factor levels with a handful of members are unstable; the risk is hiding a real difference, so compare the target rates before combining. (2) Replace last year's paid amount with $\ln(1 + \text{amount})$, perhaps together with an indicator for zero, because the skew would let a few large values dominate and the zeros would break a plain logarithm; the risk is that coefficients are then on a log scale and must be explained. (3) Add an interaction of age with plan type, because the suspected difference in the age effect cannot be represented by main effects; the risk is more parameters and a harder explanation, so keep it only if validation shows an improvement. (4) Optionally bin age into bands or standardize it if the model needs it; the risk of bands is jumps at the cut points.
+rubric: Proposes four specific features that match the data's problems (sparse levels, skew with zeros, an interaction, scaling or bands).
+rubric: Gives a reason for each in terms of the model's needs.
+rubric: Names a realistic risk or check for each, such as validating on held-out data.
+
+@quiz mc
+prompt: A factor has four levels. A modeler creates four indicator variables, one for each level, and fits a regression that also has an intercept. What is the problem?
+choice*: The four indicators add to the intercept column, so the columns are perfectly collinear and the coefficients are not uniquely determined
+choice: The model will have too few parameters to fit the data
+choice: The coefficients will all be zero
+choice: The base level will have the largest coefficient
+choice: The residuals will be biased upward
+hint: Add up the four indicator columns for any record.
+solution: Every record belongs to exactly one level, so the four indicators sum to 1 in every row, which is the intercept column. Perfect collinearity means the coefficients are not identified. Dropping one indicator makes it the base level and fixes the problem.
+
+@quiz num
+prompt: A factor with 7 levels and another factor with 4 levels are both coded with indicator variables, using a base level for each. How many indicator columns does the full interaction between the two factors add to the model matrix (the products of every indicator of the first with every indicator of the second)?
+answer: 18
+unit: columns
+tol: 0.01
+check: (7 - 1) * (4 - 1)
+hint: Each factor has one fewer indicator than levels.
+solution: The first factor has $7 - 1 = 6$ indicators and the second has $4 - 1 = 3$, and the interaction has one column for each pair, so $6 \times 3 = 18$ columns. This is why interactions between factors with many levels quickly use up the data.
+
+@quiz code
+prompt: Write `standardize(x)` that returns the list of $z$-scores $(x_i - \bar{x})/s$ using the sample standard deviation $s$ with divisor $n - 1$. If all values are equal (or there is only one), return a list of zeros of the same length.
+starter:
+```python
+import math
+
+def standardize(x):
+    pass
+```
+tests:
+```python
+z = standardize([2, 4, 4, 4, 5, 5, 7, 9])
+assert abs(z[0] + 1.403122) < 1e-6 and abs(z[1] + 0.467707) < 1e-6
+assert abs(z[4]) < 1e-12 and abs(z[7] - 1.870829) < 1e-6
+z = standardize([1, 3])
+assert abs(z[0] + 0.7071068) < 1e-6 and abs(z[1] - 0.7071068) < 1e-6
+assert standardize([5, 5, 5]) == [0, 0, 0]
+assert standardize([7]) == [0]
+assert abs(sum(standardize([10, 20, 35, 50]))) < 1e-9
+```
+model:
+```python
+import math
+
+
+def standardize(x):
+    """z-scores with the sample standard deviation (divisor n - 1)."""
+    n = len(x)
+    mean = math.fsum(x) / n
+    if n < 2:
+        return [0] * n
+    var = math.fsum((v - mean) ** 2 for v in x) / (n - 1)
+    if var == 0:
+        return [0] * n
+    s = math.sqrt(var)
+    return [(v - mean) / s for v in x]
+```
+hint: Compute the mean, then the sample variance with divisor $n - 1$, then the square root.
+hint: Guard the division for a constant list or a list of one value.
+solution: Each value is centered at the mean and scaled by the sample standard deviation, so the result has mean 0 and sample standard deviation 1, which the last test checks through the sum. A constant variable has no spread, so its $z$-scores are set to zero rather than dividing by zero. In practice the mean and standard deviation come from the training data and are reused unchanged on new data.

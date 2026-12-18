@@ -1,0 +1,297 @@
+@lesson
+title: Decision trees, bagging, random forests and boosting
+summary: Grow and prune regression and classification trees with the RSS, Gini index and entropy, and explain how bagging, random forests and boosting combine many trees to improve prediction.
+objective: Find the best binary split of a node by the residual sum of squares for a regression tree and by the Gini index, entropy or classification error for a classification tree.
+objective: Describe cost complexity pruning and the role of its tuning parameter.
+objective: Explain bagging, out-of-bag estimation, random forests and boosting, and how each changes the bias and the variance of a single tree.
+objective: Compute the pieces of these methods on small data and compare a tree ensemble with a GLM using validation error.
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the chapter on tree-based methods (look up "regression trees", "cost complexity pruning", "bagging", "random forests" and "boosting").
+
+@article
+An underwriter at Southgate Mutual wants a rule for sending renewal notices: low-risk policies get a standard notice, the rest get a call. A **decision tree** produces such a rule as a short list of questions: is the premium increase above 5%? Is the policy younger than 3 years? Trees are easy to explain, handle categorical and numeric predictors together and need no transformations. A single tree, however, predicts poorly because it has a high variance, and the second half of this lesson shows how combining many trees repairs that. Decision trees and their ensembles carry 20–25% of Exam SRM.
+
+### Regression trees
+
+A **regression tree** divides the predictor space into regions $R_1, \dots, R_J$ (the **terminal nodes** or leaves) and predicts for every observation in $R_m$ the mean response $\hat{y}_{R_m}$ of the training observations in it. The regions are built by **recursive binary splitting**: starting from all the data, choose the predictor $X_j$ and **cut point** $s$ that split the observations into $\{X_j < s\}$ and $\{X_j \ge s\}$ with the smallest total residual sum of squares
+$$\sum_{i \in R_1}(y_i - \hat{y}_{R_1})^2 + \sum_{i \in R_2}(y_i - \hat{y}_{R_2})^2,$$
+then repeat inside each part. The method is **top-down** and **greedy**: each split is the best now, with no look-ahead. Growth stops when nodes are small or the gain is tiny. A tree grown this large **overfits**.
+
+### Pruning
+
+**Cost complexity pruning** shrinks the large tree $T_0$. For each $\alpha \ge 0$ there is a subtree $T$ that minimizes
+$$\sum_{m=1}^{|T|}\sum_{i \in R_m}(y_i - \hat{y}_{R_m})^2 + \alpha|T|,$$
+where $|T|$ is the number of terminal nodes. The parameter $\alpha$ penalizes size: at $\alpha = 0$ the full tree wins, and as $\alpha$ grows the subtrees get smaller. Choose $\alpha$ by cross-validation and refit.
+
+### Classification trees
+
+For a qualitative response the prediction in a node is the **majority class**, and the node's class proportions $\hat{p}_k$ measure its **impurity**:
+
+- classification error rate $E = 1 - \max_k \hat{p}_k$;
+- **Gini index** $G = \sum_k \hat{p}_k(1 - \hat{p}_k)$;
+- **entropy** $D = -\sum_k \hat{p}_k\ln\hat{p}_k$.
+
+All three are zero for a pure node. A candidate split is scored by the average impurity of the two child nodes, weighted by their sizes; the best split minimizes it. The Gini index and entropy are more sensitive to node purity than the error rate and are used to grow the tree; the error rate is often used when pruning for prediction accuracy. A split can lead to two children with the same majority class and still be worthwhile, because it increases purity.
+
+### Strengths and weaknesses
+
+Trees mirror human decision-making, can be drawn and read, and capture interactions and nonlinearities automatically. Their predictions are less accurate than the best alternatives, and they are not robust: a small change in the data can change the whole tree. This is the high variance that ensembles attack.
+
+### Bagging
+
+**Bagging** (bootstrap aggregation, Breiman 1996) draws $B$ bootstrap samples, each a random sample of size $n$ taken with replacement from the training data, grows a deep, unpruned tree on each, and averages the predictions (or takes the majority vote for classification): $\hat{f}_{\text{bag}}(x) = \frac{1}{B}\sum_b \hat{f}^{*b}(x)$. Averaging reduces variance and leaves the bias nearly unchanged. A bootstrap sample omits each observation with probability $(1 - 1/n)^n \approx e^{-1} = 0.368$, so about one third of the observations are **out of bag** (OOB) for each tree. Predicting each observation from only the trees that did not use it gives the **OOB error**, a free estimate of the test error that needs no separate validation set. Bagged trees are less interpretable, but **variable importance** (the total reduction in RSS or Gini caused by splits on a predictor, averaged over trees) shows which predictors matter.
+
+### Random forests
+
+If one predictor is very strong, every bagged tree splits on it first, so the trees are correlated and averaging helps less. A **random forest** (Breiman, 2001) decorrelates the trees: at each split only a random subset of $m$ of the $p$ predictors is considered. Common choices are $m \approx \sqrt{p}$ for classification and $m \approx p/3$ for regression; $m = p$ is bagging. Adding trees does not cause overfitting; the number $B$ only needs to be large enough for the error to settle.
+
+### Boosting
+
+**Boosting** builds trees **sequentially**, each one correcting the errors of the earlier ones. Start with $\hat{f}(x) = 0$ and residuals $r_i = y_i$; for $b = 1, \dots, B$ fit a small tree $\hat{f}^b$ with $d$ splits to the residuals, then update
+$$\hat{f}(x) \leftarrow \hat{f}(x) + \lambda\hat{f}^b(x), \qquad r_i \leftarrow r_i - \lambda\hat{f}^b(x_i),$$
+where $\lambda$ is a small **shrinkage** (learning rate), so the fit improves slowly. The tuning parameters are $B$, $\lambda$ and the depth $d$ (often $d = 1$, a **stump**); unlike bagging, boosting can overfit if $B$ is too large, and $B$ is chosen by cross-validation. Boosting mostly reduces bias. Its fit to the residuals is a form of gradient descent: Friedman's gradient boosting (2001) generalizes it to other loss functions, and Freund and Schapire's AdaBoost (1997) is an earlier classification version.
+
+### Choosing among methods
+
+A tree is the right tool when the rule must be explained; a GLM when the form and the coefficients must be filed with a regulator; an ensemble when prediction accuracy is what counts. Compare them by cross-validation or a held-out test set, using the same error measure (MSE, deviance or error rate).
+
+@example
+title: The best split by RSS
+problem: Six invented policies have a predictor $x = 1, 2, 3, 4, 5, 6$ and annual claim cost $y = 2, 3, 2, 8, 9, 10$ (in hundreds of dollars). Find the best first split of a regression tree.
+step: The candidate cut points are between adjacent values: $1.5, 2.5, 3.5, 4.5, 5.5$.
+step: For each cut, compute the mean of each side and the total RSS: the cut at 1.5 gives 53.2, at 2.5 gives 39.25, at 3.5 gives 2.667, at 4.5 gives 25.25 and at 5.5 gives 46.8. For the cut at 3.5 the left side $\{2, 3, 2\}$ has mean 2.333 and RSS $0.111 + 0.444 + 0.111 = 0.667$, and the right side $\{8, 9, 10\}$ has mean 9 and RSS $1 + 0 + 1 = 2$, so the total is 2.667.
+step: The best cut is $x < 3.5$, which predicts 2.333 on the left and 9 on the right. Before the split the RSS was 69.33 around the overall mean of 5.667, so the split removes 96% of it.
+answer: Split at $x = 3.5$ with predictions 2.333 and 9.0 and RSS 2.667.
+
+@example
+title: Comparing impurity measures
+problem: A node holds 20 invented renewal policies: 12 renewed and 8 lapsed. A split on "premium increase above 5%" sends 10 policies left (9 renewed, 1 lapsed) and 10 right (3 renewed, 7 lapsed). Find the Gini index, entropy and error rate before and after the split.
+step: Parent: $G = 2(0.6)(0.4) = 0.48$, $D = -0.6\ln 0.6 - 0.4\ln 0.4 = 0.6730$, $E = 0.4$.
+step: Left child $(0.9, 0.1)$: $G = 0.18$, $D = 0.3251$, $E = 0.1$. Right child $(0.3, 0.7)$: $G = 0.42$, $D = 0.6109$, $E = 0.3$.
+step: The weighted averages with weights $\tfrac{10}{20}$ each are $G = 0.30$, $D = 0.4680$ and $E = 0.20$.
+step: All three fall, so the split increases purity: the Gini index drops by 0.18, which is the improvement a tree algorithm would record for this split and credit to the predictor in its variable importance.
+answer: Gini 0.48 to 0.30, entropy 0.6730 to 0.4680, error rate 0.40 to 0.20.
+
+@mistakes
+- Using the full, unpruned tree for prediction. It fits the training data perfectly and has high variance; prune it or use an ensemble.
+- Scoring a split by the average of the two child impurities without weighting by their sizes.
+- Believing that adding more trees makes a random forest or bagged model overfit. It does not; boosting is the method that can overfit as $B$ grows.
+- Forgetting that a bootstrap sample is drawn with replacement, so it contains duplicates and omits about 36.8% of the observations.
+
+@practice code
+prompt: Write `best_split(x, y)` for a regression tree with one predictor. Consider cut points at the midpoints between adjacent distinct sorted values of `x`; the left node holds the observations with `x` below the cut. Return `(cut, rss)` for the cut that minimizes the total residual sum of squares of the two nodes, each predicted by its mean.
+starter:
+```python
+def best_split(x, y):
+    pass
+```
+tests:
+```python
+cut, rss = best_split([1, 2, 3, 4, 5, 6, 7, 8], [3.1, 2.9, 3.4, 3.0, 7.9, 8.2, 8.4, 7.8])
+assert abs(cut - 4.5) < 1e-9 and abs(rss - 0.3675) < 1e-9
+cut, rss = best_split([1, 1, 2, 2, 3], [1, 1.2, 5, 5.2, 9])
+assert abs(cut - 1.5) < 1e-9 and abs(rss - 10.18) < 1e-9
+cut, rss = best_split([2, 4, 5, 7, 9, 11], [3.0, 3.5, 4.0, 9.0, 10.5, 9.5])
+assert abs(cut - 6.0) < 1e-9 and abs(rss - 1.666667) < 1e-5
+cut, rss = best_split([9, 11, 2, 7, 5, 4], [10.5, 9.5, 3.0, 9.0, 4.0, 3.5])
+assert abs(cut - 6.0) < 1e-9
+```
+model:
+```python
+def best_split(x, y):
+    """Best cut of a one-predictor regression tree node by total RSS."""
+    values = sorted(set(x))
+    best = None
+    for a, b in zip(values, values[1:]):
+        cut = (a + b) / 2
+        left = [v for u, v in zip(x, y) if u < cut]
+        right = [v for u, v in zip(x, y) if u >= cut]
+        ml = sum(left) / len(left)
+        mr = sum(right) / len(right)
+        rss = sum((v - ml) ** 2 for v in left) + sum((v - mr) ** 2 for v in right)
+        if best is None or rss < best[1]:
+            best = (cut, rss)
+    return best
+```
+hint: Sort the distinct values of `x`; each pair of neighbors gives one candidate cut.
+hint: For each cut, split the responses into two lists, take each list's mean, and add the two sums of squared deviations.
+solution: The tree greedily tries every midpoint, scores the two nodes' RSS around their own means and keeps the smallest. Repeated values of `x` give no cut between them, since all the observations with the same `x` must go to the same side, which the second test checks. The last test lists the same data in another order: the answer cannot depend on the order of the rows.
+
+@practice code
+prompt: Write `split_impurity(left, right, kind)` for a classification tree. `left` and `right` are lists of class counts in the two child nodes; `kind` is `'gini'`, `'entropy'` (natural logarithm) or `'error'`. Return the average impurity of the two children, weighted by their sizes. Use $G = \sum \hat{p}(1 - \hat{p})$, $D = -\sum \hat{p}\ln\hat{p}$ (a class with $\hat{p} = 0$ contributes 0) and $E = 1 - \max\hat{p}$.
+starter:
+```python
+import math
+
+
+def split_impurity(left, right, kind):
+    pass
+```
+tests:
+```python
+assert abs(split_impurity([14, 2], [4, 10], 'gini') - 0.307143) < 1e-6
+assert abs(split_impurity([14, 2], [4, 10], 'entropy') - 0.480137) < 1e-6
+assert abs(split_impurity([14, 2], [4, 10], 'error') - 0.2) < 1e-9
+assert split_impurity([5, 0], [0, 5], 'gini') == 0
+assert abs(split_impurity([5, 0], [0, 5], 'entropy')) < 1e-12
+assert abs(split_impurity([3, 3, 4], [2, 5, 3], 'gini') - 0.64) < 1e-9
+```
+model:
+```python
+import math
+
+
+def impurity(counts, kind):
+    """Gini index, entropy or error rate of a node with the given class counts."""
+    n = sum(counts)
+    p = [c / n for c in counts]
+    if kind == 'gini':
+        return sum(q * (1 - q) for q in p)
+    if kind == 'entropy':
+        return -sum(q * math.log(q) for q in p if q > 0)
+    return 1 - max(p)
+
+
+def split_impurity(left, right, kind):
+    """Impurity of a split: children's impurities weighted by size."""
+    nl, nr = sum(left), sum(right)
+    return (nl * impurity(left, kind) + nr * impurity(right, kind)) / (nl + nr)
+```
+hint: Write a helper that gives the impurity of a single node from its counts.
+hint: Weight each child's impurity by its share of the observations.
+solution: The three measures agree that a perfectly separating split has impurity zero (the pure-children tests) and rank candidate splits similarly but not identically; the error rate is the least sensitive to purity, since it only looks at the largest proportion. The weights are the children's sizes: a small, impure child counts for less than a large one. You can check your helper against `actuarial.gini` and `actuarial.entropy`.
+
+@practice code
+prompt: Write `boost_fit(x, y, B, lam)` that returns the list of fitted values after $B$ rounds of boosting with stumps. Start with $\hat{f} = 0$ and residuals $r = y$. In each round, fit a stump to the current residuals with the helper `fit_stump` supplied in the starter (it returns `(cut, left_mean, right_mean)`), then add `lam` times the stump's prediction to the fitted values and subtract it from the residuals.
+starter:
+```python
+def fit_stump(x, r):
+    """Best single split of x for the responses r: returns (cut, left_mean, right_mean)."""
+    values = sorted(set(x))
+    best = None
+    for a, b in zip(values, values[1:]):
+        cut = (a + b) / 2
+        left = [v for u, v in zip(x, r) if u < cut]
+        right = [v for u, v in zip(x, r) if u >= cut]
+        ml = sum(left) / len(left)
+        mr = sum(right) / len(right)
+        rss = sum((v - ml) ** 2 for v in left) + sum((v - mr) ** 2 for v in right)
+        if best is None or rss < best[0]:
+            best = (rss, cut, ml, mr)
+    return best[1], best[2], best[3]
+
+
+def boost_fit(x, y, B, lam):
+    pass
+```
+tests:
+```python
+x = [1, 2, 3, 4, 5, 6]
+y = [2.0, 3.0, 2.5, 8.0, 9.0, 10.0]
+f = boost_fit(x, y, 1, 1.0)
+assert all(abs(a - b) < 1e-9 for a, b in zip(f, [2.5, 2.5, 2.5, 9.0, 9.0, 9.0]))
+f = boost_fit(x, y, 2, 0.5)
+assert all(abs(a - b) < 1e-9 for a, b in zip(f, [1.875, 1.875, 1.875, 6.75, 6.75, 6.75]))
+def mse(f):
+    return sum((a - b) ** 2 for a, b in zip(y, f)) / len(y)
+assert mse(boost_fit(x, y, 50, 0.2)) < mse(boost_fit(x, y, 5, 0.2)) < mse(boost_fit(x, y, 1, 0.2))
+assert boost_fit(x, y, 0, 0.5) == [0.0] * 6
+```
+model:
+```python
+def fit_stump(x, r):
+    """Best single split of x for the responses r: returns (cut, left_mean, right_mean)."""
+    values = sorted(set(x))
+    best = None
+    for a, b in zip(values, values[1:]):
+        cut = (a + b) / 2
+        left = [v for u, v in zip(x, r) if u < cut]
+        right = [v for u, v in zip(x, r) if u >= cut]
+        ml = sum(left) / len(left)
+        mr = sum(right) / len(right)
+        rss = sum((v - ml) ** 2 for v in left) + sum((v - mr) ** 2 for v in right)
+        if best is None or rss < best[0]:
+            best = (rss, cut, ml, mr)
+    return best[1], best[2], best[3]
+
+
+def boost_fit(x, y, B, lam):
+    """Fitted values after B rounds of boosting with stumps and shrinkage lam."""
+    fitted = [0.0] * len(y)
+    resid = list(y)
+    for _ in range(B):
+        cut, ml, mr = fit_stump(x, resid)
+        step = [ml if u < cut else mr for u in x]
+        fitted = [f + lam * s for f, s in zip(fitted, step)]
+        resid = [r - lam * s for r, s in zip(resid, step)]
+    return fitted
+```
+hint: Inside the loop, fit the stump to the current residuals, never to the original responses.
+hint: The stump's prediction for each `x` is its left mean below the cut and its right mean at or above it.
+solution: With $B = 1$ and $\lambda = 1$ the fit is the single stump: the means 2.5 and 9. With $\lambda = 0.5$ each round takes only half a step, so the first round gives 1.25 and 4.5, and the second round, fitted to the residuals, adds $0.5 \times 1.25 = 0.625$ and $0.5 \times 4.5 = 2.25$, for 1.875 and 6.75 in all, still short of the stump's values 2.5 and 9: this is the slow learning that shrinkage is meant to give. More rounds drive the training error down, which the property test checks; the training error always falls with $B$, while the test error eventually turns up.
+
+@practice num
+prompt: A random forest is built from bootstrap samples of size $n = 40$ drawn with replacement from 40 invented policies. Find the probability that a given policy is out of bag for a particular tree, to four decimal places.
+answer: 0.3632
+unit: probability
+tol: 0.00005
+check: (1 - 1 / 40) ** 40
+hint: A policy is missed by one draw with probability $1 - 1/n$, and the $n$ draws are independent.
+solution: Each of the 40 draws misses the policy with probability $39/40$, so it is out of bag with probability $(39/40)^{40} = 0.3632$, close to the limit $e^{-1} = 0.3679$ for large $n$. On average, a little over a third of the policies are out of bag for each tree.
+
+@practice matrix
+prompt: Match each description to the method.
+column: Single pruned tree
+column: Bagging
+column: Random forest
+column: Boosting
+row: Trees are grown one after another, each fitted to the residuals of the current model and added with a small shrinkage factor. => Boosting
+row: Each tree is grown deep on a bootstrap sample and the predictions are averaged, with all predictors considered at every split. => Bagging
+row: At each split only a random subset of the predictors is considered, so that the trees are less correlated. => Random forest
+row: The size of the tree is chosen by minimizing the RSS plus a penalty $\alpha$ times the number of terminal nodes. => Single pruned tree
+hint: Ask whether the trees are grown independently or in sequence, and how the predictors are chosen at each split.
+solution: Boosting is sequential and fits residuals; bagging averages independent deep trees using every predictor at each split; a random forest adds the random predictor subset at each split to decorrelate the trees; and cost complexity pruning shrinks one tree with the penalty $\alpha|T|$.
+
+@practice num
+prompt: A large invented regression tree is pruned back to subtrees with 1, 3, 5 and 8 terminal nodes, whose residual sums of squares on the training data are 500, 320, 270 and 255. With the cost complexity penalty $\alpha = 20$ per terminal node, find the number of terminal nodes of the subtree that minimizes $\text{RSS} + \alpha|T|$ among these four.
+answer: 5
+unit: terminal nodes
+tol: 0.01
+check: min([(500 + 20 * 1, 1), (320 + 20 * 3, 3), (270 + 20 * 5, 5), (255 + 20 * 8, 8)])[1]
+hint: Compute $\text{RSS} + 20|T|$ for each subtree.
+solution: The criteria are $500 + 20 = 520$, $320 + 60 = 380$, $270 + 100 = 370$ and $255 + 160 = 415$. The minimum, 370, belongs to the subtree with 5 terminal nodes. The largest tree has the smallest RSS but pays too much for its size at this $\alpha$; at $\alpha = 0$ it would win.
+
+@practice self
+prompt: An analyst at an invented insurer compares models for predicting claim frequency on a held-out test set of 5,000 policies, using the Poisson deviance per policy (smaller is better): a Poisson GLM, 0.842; a single pruned tree, 0.903; a random forest, 0.801; and a boosted tree ensemble, 0.795. The GLM's rating factors must be filed with a regulator and explained to agents. Recommend an approach for the pricing team and justify it, including how you would use the ensemble even if the GLM is used for the rate filing.
+hint: Weigh the size of the accuracy gain against the need to explain and file the rating factors.
+solution: The ensembles are more accurate than the GLM on the held-out data: the boosted ensemble's deviance is 0.047 (5.6%) below the GLM's and the random forest's is 0.041 (4.9%) below, while the single pruned tree is worse than the GLM, which is typical of a single tree. Yet the filing requires explainable factors, so a reasonable recommendation is to file the GLM and to use the boosted ensemble to find what the GLM misses: variable importance and the ensemble's residual patterns point to interactions or nonlinear effects (a territory by age interaction, say) that can be added to the GLM as new terms, closing part of the gap while keeping the model explainable. The final comparison should be repeated on a fresh test set and on cross-validation folds to confirm that a difference of 0.05 is larger than the fold-to-fold noise, and the lift should be translated into dollars of loss ratio before deciding whether the added complexity pays.
+rubric: Compares the test deviances and notes that the ensembles beat the GLM and the single tree.
+rubric: Weighs accuracy against explainability and filing requirements, and reaches a clear recommendation.
+rubric: Describes using the ensemble's variable importance or residuals to improve the GLM.
+
+@quiz mc
+prompt: A modeler builds a random forest classifier of an invented claim indicator from $p = 36$ rating variables. Which choice of the number $m$ of predictors considered at each split is the usual default for classification, and what does $m = p$ give?
+choice*: $m = \sqrt{36} = 6$; with $m = p$ the forest becomes bagging.
+choice: $m = 36/3 = 12$; with $m = p$ the forest becomes boosting.
+choice: $m = 6$; with $m = p$ the forest becomes a single tree.
+choice: $m = 18$; with $m = p$ the forest becomes bagging.
+choice: $m = 1$; with $m = p$ the forest becomes boosting.
+hint: The default is about $\sqrt{p}$ for classification and $p/3$ for regression.
+solution: For classification the default is $m \approx \sqrt{p} = 6$. With $m = p$ every split can use all the predictors, and the forest is just bagging. The value $p/3$ is the regression default, and boosting is a different algorithm that does not choose splits at random.
+
+@quiz num
+prompt: A node of an invented classification tree has 40 policies: 10 lapsed and 30 renewed. Find the Gini index of the node, to four decimal places.
+answer: 0.375
+unit: none
+tol: 0.00005
+check: 2 * (10 / 40) * (30 / 40)
+hint: With two classes, $G = \hat{p}_1(1 - \hat{p}_1) + \hat{p}_2(1 - \hat{p}_2)$.
+solution: The proportions are 0.25 and 0.75, so $G = 0.25 \times 0.75 + 0.75 \times 0.25 = 0.375$. The maximum value for two classes is 0.5 at a 50/50 node.
+
+@quiz num
+prompt: In a boosting algorithm with shrinkage $\lambda = 0.1$, an invented policy has an actual cost of 12 and a current boosted prediction of 9 (residual 3). The next tree predicts 2.5 for this policy. Find the policy's residual after the update $r \leftarrow r - \lambda\hat{f}^b(x)$, to two decimal places.
+answer: 2.75
+unit: none
+tol: 0.005
+check: 12 - (9 + 0.1 * 2.5)
+hint: The update adds $\lambda$ times the new tree's prediction to the fitted value.
+solution: The new fitted value is $9 + 0.1 \times 2.5 = 9.25$, so the residual is $12 - 9.25 = 2.75$. Only a tenth of the tree's suggestion is used in each round, so many rounds are needed to close the gap.

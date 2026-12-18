@@ -1,0 +1,279 @@
+@lesson
+title: Loss development triangles and the chain-ladder in code
+summary: Store a cumulative loss triangle as lists, compute volume-weighted age-to-age factors, project the lower triangle with the chain-ladder method and read the reserve.
+objective: Describe a loss development triangle and read its latest diagonal.
+objective: Compute volume-weighted age-to-age factors and cumulative development factors in code.
+objective: Project ultimate losses and reserves for each accident year, with and without a tail factor.
+objective: Convert an incremental triangle to a cumulative one and check the projection against the actuarial module.
+reading: lifelib documentation, for how it keeps projection results in tables by period (look up its discussion of model outputs); and your actuarial text on loss reserving and the chain-ladder method (look up "loss development triangle").
+
+@article
+A property insurer cannot close its books on a year's claims when the year ends: some claims are reported late, some take years to settle, and payments keep coming. The reserving actuary at the invented Northfield Casualty therefore tracks, for each **accident year** (the year in which losses occurred), the total paid so far at the end of each **development age** (12 months, 24 months, and so on). The grid of these amounts is a **loss development triangle**, and the **chain-ladder method** uses its history to project how much more will be paid.
+
+### The triangle
+
+In this school, triangles have accident years in rows, oldest first, and development ages in columns. The triangle below is invented: cumulative paid losses in thousands of dollars, valued at the end of the fourth accident year, so the oldest year has four ages and the newest has one.
+
+| Accident year | Age 1 | Age 2 | Age 3 | Age 4 |
+|---|---:|---:|---:|---:|
+| 2021 | 1,200 | 1,900 | 2,250 | 2,400 |
+| 2022 | 1,300 | 2,050 | 2,450 | |
+| 2023 | 1,450 | 2,300 | | |
+| 2024 | 1,600 | | | |
+
+In code, a triangle is a list of rows of decreasing length: `tri = [[1200, 1900, 2250, 2400], [1300, 2050, 2450], [1450, 2300], [1600]]`. The last entry of each row is the **latest diagonal**, the most recent value for each accident year. The amounts are cumulative, so each row is non-decreasing; an incremental triangle holds the payment in each period and is turned into a cumulative one by a running total.
+
+### Age-to-age factors
+
+The **age-to-age factor** $f_k$ from age $k$ to age $k + 1$ measures how much cumulative losses grow in that step. The chain-ladder method of this school uses **volume-weighted** factors: add up the age-$(k+1)$ values of every accident year that has them, and divide by the sum of the age-$k$ values of those same years:
+
+$$f_k = \frac{\sum_{\text{years with age } k+1} C_{k+1}}{\sum_{\text{years with age } k+1} C_k}.$$
+
+For the triangle above, $f_1 = (1{,}900 + 2{,}050 + 2{,}300)/(1{,}200 + 1{,}300 + 1{,}450) = 6{,}250/3{,}950 = 1.5823$. The denominator leaves out 2024, because that year has no age-2 value yet.
+
+### Cumulative development factors and ultimates
+
+The **cumulative development factor** of an accident year currently at age $m$ is the product of the remaining age-to-age factors, times a **tail factor** for development beyond the last observed age (1 if none is expected). The projected **ultimate** is the latest value times this factor, and the **reserve** is the ultimate minus the latest value (here, paid to date):
+
+$$\text{ultimate} = C_{\text{latest}} \cdot f_m f_{m+1} \cdots f_{n-1} \cdot f_{\text{tail}}, \qquad \text{reserve} = \text{ultimate} - C_{\text{latest}}.$$
+
+The method assumes that each accident year will develop in future as the earlier ones did, which is a strong assumption: a change in claim handling, a large single claim or a new type of claim breaks the pattern. In 1993 Mack derived the standard errors of the chain-ladder estimates; this lesson computes only the point estimates. The module's `act.chain_ladder(tri, tail=1.0)` returns the factors, cumulative factors, ultimates and reserves; use it to check your own function.
+
+### Checks
+
+- The oldest year's reserve is 0 when the tail factor is 1, because it is already at the last age.
+- Ultimates are never below the latest values (factors are at least 1 for cumulative paid losses).
+- A tail factor above 1 raises every reserve, and the oldest year acquires a reserve.
+- Total reserve equals total ultimate minus total latest.
+
+### Where actuaries meet this
+
+The chain-ladder is the standard first method in reserving for property and casualty insurance, and Exam FAM and ASTAM cover it, often with the Bornhuetter–Ferguson method (1972). Spreadsheets show triangles as grids, and code makes a repeated reserve study consistent and testable.
+
+@example
+title: A three-year triangle by hand
+problem: A cumulative paid triangle (thousands of dollars, invented) has accident year 1 at ages 1 to 3 with 500, 800 and 900; accident year 2 at ages 1 and 2 with 540 and 880; and accident year 3 at age 1 with 600. Find the volume-weighted factors, the ultimates and the total reserve with no tail.
+step: $f_1$ uses accident years 1 and 2: $f_1 = (800 + 880)/(500 + 540) = 1{,}680/1{,}040 = 1.615385$.
+step: $f_2$ uses accident year 1 only: $f_2 = 900/800 = 1.125$.
+step: Ultimates: year 1 is at the last age, so 900; year 2 is $880 \times 1.125 = 990$; year 3 is $600 \times 1.615385 \times 1.125 = 1{,}090.38$.
+step: Reserves are ultimate minus latest: 0, $990 - 880 = 110$ and $1{,}090.38 - 600 = 490.38$, so the total reserve is \$600.38 thousand. Check: the total of the ultimates, 2,980.38, minus the latest diagonal, 2,380, gives the same 600.38.
+answer: Factors 1.615385 and 1.125; ultimates 900, 990 and 1,090.38; total reserve 600.38 (thousands of dollars).
+
+@example
+title: The effect of a tail factor
+problem: Repeat the previous example with a tail factor of 1.05 for development after age 3.
+step: The cumulative factors for each accident year each gain a factor 1.05: year 1 is $1.05$, year 2 is $1.125 \times 1.05 = 1.18125$ and year 3 is $1.615385 \times 1.125 \times 1.05 = 1.908173$.
+step: The ultimates are $900 \times 1.05 = 945.00$, $880 \times 1.18125 = 1{,}039.50$ and $600 \times 1.908173 = 1{,}144.90$.
+step: The reserves are 45.00, 159.50 and 544.90, total \$749.40 thousand, up from 600.38. The oldest year, which had no reserve, now has one.
+step: Interpret: the tail factor is a judgment about development beyond the triangle, and a 5% tail adds about 25% to the total reserve here, so its choice matters and must be stated with the result.
+answer: Total reserve 749.40 (thousands of dollars) with the 1.05 tail.
+
+@mistakes
+- Averaging the individual year-to-year ratios (the simple average) when the method calls for the volume-weighted factor, which divides the sums.
+- Including in the denominator of $f_k$ the age-$k$ value of a year that has no age-$(k+1)$ value yet.
+- Applying a factor to the wrong age: a year at age $m$ needs the factors from age $m$ onward, not from age 1.
+- Applying the method to an incremental triangle: the factors need cumulative values.
+
+@practice num
+prompt: An invented cumulative paid triangle (thousands of dollars) has accident year 1 with 320 at age 1 and 500 at age 2, accident year 2 with 350 at age 1 and 560 at age 2, and accident year 3 with 380 at age 1 only. Find the volume-weighted age-to-age factor from age 1 to age 2, to four decimal places.
+answer: 1.5821
+unit: factor
+tol: 0.00005
+check: (500 + 560) / (320 + 350)
+hint: Only accident years 1 and 2 have an age-2 value.
+hint: Divide the sum of their age-2 values by the sum of their age-1 values.
+solution: $f_1 = (500 + 560)/(320 + 350) = 1{,}060/670 = 1.5821$. Year 3's age-1 value of 380 is left out of the denominator because it has no age-2 partner.
+
+@practice code
+prompt: Write `age_to_age_factors(tri)` that returns the list of volume-weighted age-to-age factors of a cumulative triangle `tri` whose rows have lengths `n, n-1, …, 1`. Factor `k` (starting at 0) divides the sum of the age-`k+2` values by the sum of the age-`k+1` values of the accident years that have an age-`k+2` value. Raise a `ValueError` if the row lengths are not `n, n-1, …, 1`.
+starter:
+```python
+def age_to_age_factors(tri):
+    pass
+```
+tests:
+```python
+tri = [[1200, 1900, 2250, 2400], [1300, 2050, 2450], [1450, 2300], [1600]]
+f = age_to_age_factors(tri)
+assert len(f) == 3
+assert abs(f[0] - 1.5822784810) < 1e-9 and abs(f[1] - 1.1898734177) < 1e-9 and abs(f[2] - 1.0666666667) < 1e-9
+f = age_to_age_factors([[500, 800, 900], [540, 880], [600]])
+assert abs(f[0] - 1.6153846154) < 1e-9 and f[1] == 1.125
+assert age_to_age_factors([[100]]) == []
+assert raises(ValueError, age_to_age_factors, [[1, 2, 3], [1, 2, 3], [1]])
+```
+model:
+```python
+def age_to_age_factors(tri):
+    """Volume-weighted age-to-age factors of a cumulative triangle."""
+    n = len(tri)
+    if [len(row) for row in tri] != list(range(n, 0, -1)):
+        raise ValueError("rows must have lengths n, n-1, ..., 1")
+    factors = []
+    for k in range(n - 1):
+        rows = [row for row in tri if len(row) > k + 1]
+        factors.append(sum(row[k + 1] for row in rows) / sum(row[k] for row in rows))
+    return factors
+```
+hint: For factor `k`, select the rows with more than `k + 1` entries first.
+hint: The numerator and the denominator must use the same selected rows.
+solution: Selecting the rows that have both ages and summing over them gives the volume-weighted factor. The first test matches the hand calculation $6{,}250/3{,}950$, the second has a factor with one year only, and the shape check stops a malformed triangle from silently giving wrong factors.
+
+@practice table
+prompt: Complete the projection of the invented cumulative paid triangle below (thousands of dollars) with the chain-ladder method, using the volume-weighted factors $f_1 = 1.582278$, $f_2 = 1.189873$ and $f_3 = 1.066667$ with no tail. Round each projected value to one decimal place.
+header: Accident year | Age 1 | Age 2 | Age 3 | Age 4
+cells: 2021 | 1200 | 1900 | 2250 | 2400
+cells: 2022 | 1300 | 2050 | 2450 | {{2613.3}}
+cells: 2023 | 1450 | 2300 | {{2736.7}} | {{2919.2}}
+cells: 2024 | 1600 | {{2531.6}} | {{3012.3}} | {{3213.2}}
+tol: 0.11
+check: [2450 * 1.066667, 2300 * 1.189873, 2300 * 1.189873 * 1.066667, 1600 * 1.582278, 1600 * 1.582278 * 1.189873, 1600 * 1.582278 * 1.189873 * 1.066667]
+hint: Each projected value is the one to its left times the factor for that step.
+hint: Use the unrounded projected value when you project the next step.
+solution: 2022 at age 4: $2{,}450 \times 1.066667 = 2{,}613.3$. 2023 at age 3: $2{,}300 \times 1.189873 = 2{,}736.7$, then at age 4: $2{,}736.7 \times 1.066667 = 2{,}919.2$. 2024 at age 2: $1{,}600 \times 1.582278 = 2{,}531.6$, at age 3: $3{,}012.3$, at age 4: $3{,}213.2$. The ultimates are the age-4 column, and each reserve is the age-4 value minus the latest diagonal.
+
+@practice code
+prompt: Write `chain_ladder(tri, tail=1.0)` that returns a dictionary with the keys `"factors"` (the volume-weighted age-to-age factors), `"ultimate"` (a list with the ultimate for each accident year) and `"reserve"` (a list of ultimate minus latest value) and `"total_reserve"` (their sum). An accident year currently at age `m` (a row of length `m`) has ultimate equal to its latest value times the product of `factors[m-1:]` times `tail`. The starter supplies `age_to_age_factors`.
+starter:
+```python
+def age_to_age_factors(tri):
+    """Supplied: volume-weighted age-to-age factors of a cumulative triangle."""
+    n = len(tri)
+    factors = []
+    for k in range(n - 1):
+        rows = [row for row in tri if len(row) > k + 1]
+        factors.append(sum(row[k + 1] for row in rows) / sum(row[k] for row in rows))
+    return factors
+
+
+def chain_ladder(tri, tail=1.0):
+    pass
+```
+tests:
+```python
+import actuarial as act
+tri = [[1200, 1900, 2250, 2400], [1300, 2050, 2450], [1450, 2300], [1600]]
+r = chain_ladder(tri)
+ref = act.chain_ladder(tri)
+assert all(abs(a - b) < 1e-6 for a, b in zip(r["ultimate"], ref["ultimate"]))
+assert abs(r["total_reserve"] - 2395.6497356) < 1e-5
+assert r["reserve"][0] == 0
+small = [[500, 800, 900], [540, 880], [600]]
+assert abs(chain_ladder(small)["total_reserve"] - 600.3846154) < 1e-6
+assert abs(chain_ladder(small, tail=1.05)["total_reserve"] - 749.4038462) < 1e-6
+assert abs(chain_ladder(tri, tail=1.03)["total_reserve"] - 2730.0192277) < 1e-5
+```
+model:
+```python
+def age_to_age_factors(tri):
+    """Supplied: volume-weighted age-to-age factors of a cumulative triangle."""
+    n = len(tri)
+    factors = []
+    for k in range(n - 1):
+        rows = [row for row in tri if len(row) > k + 1]
+        factors.append(sum(row[k + 1] for row in rows) / sum(row[k] for row in rows))
+    return factors
+
+
+def chain_ladder(tri, tail=1.0):
+    """Chain-ladder ultimates and reserves for a cumulative triangle."""
+    factors = age_to_age_factors(tri)
+    ultimate = []
+    reserve = []
+    for row in tri:
+        cdf = tail
+        for f in factors[len(row) - 1:]:
+            cdf *= f
+        ult = row[-1] * cdf
+        ultimate.append(ult)
+        reserve.append(ult - row[-1])
+    return {"factors": factors, "ultimate": ultimate, "reserve": reserve,
+            "total_reserve": sum(reserve)}
+```
+hint: For a row of length `m`, the factors still to come are `factors[m - 1:]`.
+hint: Multiply them together with the tail factor, then multiply by the row's latest value.
+solution: The cumulative factor for an accident year is the product of the remaining age-to-age factors and the tail. The oldest year has no remaining factors, so its reserve is zero unless a tail is used. The tests compare with the module on the 4-year triangle, check hand values on the 3-year triangle with and without a tail, and check that a tail of 1.03 changes the reserve as expected.
+
+@practice ms
+prompt: Select every assumption or limitation of the chain-ladder method with volume-weighted factors.
+choice*: Each accident year is assumed to develop in future in the same proportions as earlier years did.
+choice*: The method needs cumulative values, so an incremental triangle must be accumulated first.
+choice*: A tail factor above 1 is a judgment about development beyond the oldest observed age.
+choice*: A change in claim settlement speed can make past factors a poor guide to the future.
+choice: The method gives a standard error for the reserve without any extra assumption.
+choice: The oldest accident year always has the largest reserve.
+hint: Think about what the method uses from the past and what it leaves out.
+solution: The method applies past development patterns to the future, needs cumulative amounts, relies on a judgmental tail and is sensitive to changes in how claims are handled. It does not give standard errors on its own (Mack's method adds them with further assumptions), and the oldest year usually has the smallest reserve, since most of its losses have already been paid.
+
+@practice num
+prompt: An invented cumulative paid triangle (thousands of dollars) has accident year 2021 with 1,200, 1,900, 2,250 and 2,400 at ages 1 to 4; 2022 with 1,300, 2,050 and 2,450 at ages 1 to 3; 2023 with 1,450 and 2,300 at ages 1 and 2; and 2024 with 1,600 at age 1. Using volume-weighted factors and a tail factor of 1.03 for development after age 4, find the total reserve, to the nearest thousand dollars.
+answer: 2730
+unit: thousands of dollars
+tol: 0.6
+check: act.chain_ladder([[1200, 1900, 2250, 2400], [1300, 2050, 2450], [1450, 2300], [1600]], tail=1.03)["total_reserve"]
+hint: Compute the three volume-weighted factors, then each year's cumulative factor including the 1.03 tail.
+hint: The 2021 accident year now has a reserve of $2{,}400 \times 0.03$.
+solution: The factors are 1.582278, 1.189873 and 1.066667, so the cumulative factors including the tail are 1.03 for 2021, 1.098667 for 2022, 1.307275 for 2023 and 2.068472 for 2024 (rounded). The ultimates are 2,472.0, 2,691.7, 3,006.7 and 3,309.6, the reserves are 72.0, 241.7, 706.7 and 1,709.6, and the total is about 2,730.0, or 2,730 thousand dollars.
+
+@practice self
+prompt: A reserving analyst projects a total reserve of \$2.4 million with the chain-ladder method, and a manager says, "Good, that is the amount we will pay." Write four or five sentences explaining what the number is, why it is uncertain, and two things the analyst should do before relying on it.
+solution: The total is a point estimate of the future payments for the accident years in the triangle, produced by assuming that each year will develop as past years did; it is not a prediction that is guaranteed. It is uncertain because the pattern may change (faster or slower settlement, large claims, a new type of claim), because there are few observations behind the later factors and because the tail factor is a judgment. Before relying on it the analyst should test sensitivity (a different tail, a different set of years in the average), compare with another method such as one based on expected loss ratios, and describe the range of reasonable results. The analyst should also check the data for changes in coverage or processing that affect development.
+hint: Name what the method assumes, then what you would do to test it.
+rubric: Explains that the figure is an estimate that rests on the assumption that the past pattern continues.
+rubric: Names sources of uncertainty (pattern change, few data points, tail factor).
+rubric: Proposes at least two actions (sensitivity tests, comparison with another method, data checks).
+
+@quiz mc
+prompt: Which expression gives the volume-weighted age-to-age factor from age 1 to age 2 in a cumulative triangle?
+choice*: The sum of the age-2 values divided by the sum of the age-1 values, over the accident years that have an age-2 value.
+choice: The average of the ratios of age-2 value to age-1 value, one ratio for each accident year that has both.
+choice: The sum of all age-2 values divided by the sum of all age-1 values, including the newest accident year's age-1 value.
+choice: The latest value of the oldest accident year divided by its age-1 value.
+choice: The difference between the average age-2 value and the average age-1 value.
+hint: Volume-weighted means that large accident years count more, which happens when you divide sums.
+solution: The weights come from dividing the sum by the sum, using only the years that have both ages. Averaging the individual ratios gives the simple average, a different method; including the newest year's age-1 value in the denominator puts in a value with no age-2 partner and lowers the factor; one year's ratio ignores the other years; and a difference of averages is an additive pattern rather than a multiplicative factor.
+
+@quiz num
+prompt: An invented cumulative paid triangle (thousands of dollars) has accident year 1 with 800, 1,300 and 1,500 at ages 1 to 3; accident year 2 with 900 and 1,400 at ages 1 and 2; and accident year 3 with 1,000 at age 1. Using volume-weighted factors and no tail, find the projected ultimate for accident year 3, to the nearest thousand.
+answer: 1833
+unit: thousands of dollars
+tol: 0.6
+check: 1000 * ((1300 + 1400) / (800 + 900)) * (1500 / 1300)
+hint: Accident year 3 needs both factors: from age 1 to 2 and from age 2 to 3.
+hint: $f_1 = (1{,}300 + 1{,}400)/(800 + 900)$ and $f_2 = 1{,}500/1{,}300$.
+solution: $f_1 = 2{,}700/1{,}700 = 1.588235$ and $f_2 = 1{,}500/1{,}300 = 1.153846$, so the ultimate for accident year 3 is $1{,}000 \times 1.588235 \times 1.153846 = 1{,}832.6$, or 1,833 thousand dollars to the nearest thousand.
+
+@quiz code
+prompt: Write `cumulative_from_incremental(inc)` that converts an incremental triangle (a list of rows, each row holding the payments in each development period) into a cumulative one, with each entry the running total of its row. Do not change the input.
+starter:
+```python
+def cumulative_from_incremental(inc):
+    pass
+```
+tests:
+```python
+inc = [[100, 50, 20], [110, 60], [120]]
+cum = cumulative_from_incremental(inc)
+assert cum == [[100, 150, 170], [110, 170], [120]]
+assert inc == [[100, 50, 20], [110, 60], [120]]
+assert cumulative_from_incremental([]) == []
+assert cumulative_from_incremental([[5, 0, 0, 7]]) == [[5, 5, 5, 12]]
+assert all(row == sorted(row) for row in cumulative_from_incremental([[3, 1, 4], [1, 5], [9]]))
+```
+model:
+```python
+def cumulative_from_incremental(inc):
+    """Running totals along each row of an incremental triangle."""
+    cumulative = []
+    for row in inc:
+        total = 0
+        new_row = []
+        for amount in row:
+            total += amount
+            new_row.append(total)
+        cumulative.append(new_row)
+    return cumulative
+```
+hint: Keep a running total for each row and append it after each addition.
+hint: Build new lists instead of changing the input rows.
+solution: A cumulative amount at age $k$ is the sum of the incremental payments up to age $k$, so a running total per row does it. Building new lists leaves the input intact, and non-negative payments give rows that never decrease, which the last test checks.

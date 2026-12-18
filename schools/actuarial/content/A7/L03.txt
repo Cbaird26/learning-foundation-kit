@@ -1,0 +1,269 @@
+@lesson
+title: Data cleaning: missing values, outliers and inconsistent records
+summary: Find and handle missing values, outliers and inconsistent records in a small insurance data set, in code, with every decision recorded in a cleaning log.
+objective: Distinguish a recorded zero from a missing value, and handle missing values with a documented rule and a missing-value indicator.
+objective: Flag outliers with interquartile-range fences and decide, with the data dictionary, whether each one is an error, a rare real event or both.
+objective: Standardize inconsistent labels, remove exact duplicates and find records that contradict each other, then summarize every step in a cleaning log.
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the sections that discuss outliers and high-leverage points in linear regression (look up "outliers" and "high leverage points"). For data quality, look up the Actuarial Standard of Practice on data quality (ASOP No. 23).
+
+@article
+Lakeshore Mutual sends you an invented file of 1,250 homeowners claims. Before you fit anything, you open it. Some home ages are blank. One paid amount is \$9,800 in a column where almost everything is below \$2,000. The state column holds "TX", "tx ", "Texas" and "T X". Twelve rows appear twice. None of this is unusual, and all of it can change a model's results. Cleaning is not tidying: it is a set of decisions about what the data mean, each of which should be recorded so that a reader can see what you did and why.
+
+### Missing values
+
+Start with a rule that never changes: **an empty field is not a zero**. A missing home age is unknown; a paid amount of 0 is a claim that paid nothing. Count missing values by column before you do anything else.
+
+Then ask why the value is missing, because the answer decides what is safe.
+
+- **Missing completely at random:** the blank has nothing to do with any variable. Dropping or filling it does little harm.
+- **Missing at random:** the blank depends on other recorded fields (for example, older policies never recorded a roof type). Fill using those fields or add an indicator.
+- **Missing not at random:** the blank depends on the missing value itself or on something unrecorded (an applicant skipped the question because the answer was unfavorable). No technique removes the problem; document it.
+
+Common treatments are to drop rows (only when few are missing and the reason is random), to fill with a typical value such as the median of the recorded values, and to add an **indicator column** that is 1 when the value was missing. The indicator lets a model learn that "missing" itself is informative. Whatever you fill with, compute it from the **training data only**, and apply the same number to new data; computing it from the whole file lets information from the data you will later test on leak into training (week 7).
+
+### Outliers
+
+An **outlier** is a value far from the others. Two simple rules are common. The **interquartile-range (IQR) fences** flag a value below $Q_1 - k\,\text{IQR}$ or above $Q_3 + k\,\text{IQR}$, with $\text{IQR} = Q_3 - Q_1$ and usually $k = 1.5$. A rule based on the mean and standard deviation is less robust, because outliers inflate both. With $n$ sorted values $x_{(0)}, \dots, x_{(n-1)}$, a quantile at probability $p$ lies at position $h = (n-1)p$; interpolate linearly between the neighbors of $h$.
+
+Flagging is not deleting. Ask three questions:
+
+1. Is it impossible (a home age of 400, a loss date before the policy began)? Then it is an error, so fix it from the source or set it to missing.
+2. Is it possible but rare (a \$9,800 claim)? Then it may be exactly the kind of claim the business cares about. Deleting it removes the signal.
+3. Does the data dictionary explain it (a negative paid amount may be a recovery)? Then it is neither.
+
+### Inconsistent records
+
+- **Labels:** the same category written several ways. Strip spaces, fix case, collapse repeated spaces and map to one code, with an explicit "unknown" for what cannot be mapped.
+- **Duplicates:** the same claim twice. Define the key (claim number, or policy number plus loss date), keep the first record, and count the removals.
+- **Contradictions:** a loss date before the policy start date, a closed claim with no closing date, a payment larger than the policy limit. Flag them with a rule per fact, and decide whether each is an error to fix, a record to set aside or a real event.
+
+### The cleaning log
+
+Keep the raw file untouched, do all cleaning in code, and write one line per step: what rule, how many records affected, how many remain. The Actuarial Standard of Practice on data quality (ASOP No. 23) asks actuaries, in general terms, to review data for reasonableness and consistency, to disclose significant limitations and to say what they did about them. A cleaning log is the working record that makes those statements possible. Many cleaning choices also show up again in the report's limitations section.
+
+@example
+title: Median imputation with an indicator
+problem: An invented column of home ages for seven policies reads 12, (missing), 30, 25, (missing), 18, 44. Fill the missing values with the median of the recorded values and add a missing-value indicator.
+step: The recorded values, sorted, are 12, 18, 25, 30, 44. There are five of them, so the median is the middle one, 25.
+step: Fill both blanks with 25: 12, 25, 30, 25, 25, 18, 44.
+step: The indicator is 0 for recorded and 1 for filled: 0, 1, 0, 1, 0, 0, 0.
+step: Check: the indicator sums to 2, the number of missing values, and the filled values did not change the median, which is still 25.
+answer: Filled ages 12, 25, 30, 25, 25, 18, 44 with indicator 0, 1, 0, 1, 0, 0, 0.
+
+@example
+title: IQR fences for a column of paid amounts
+problem: An invented column holds nine paid amounts in dollars: 800, 950, 1,100, 1,200, 1,250, 1,400, 1,500, 1,650 and 9,800. Find the fences with $k = 1.5$ and the values they flag.
+step: With $n = 9$, $Q_1$ is at position $h = 8 \times 0.25 = 2$ in the sorted list (counting from 0), so $Q_1 = 1{,}100$. $Q_3$ is at position $8 \times 0.75 = 6$, so $Q_3 = 1{,}500$.
+step: $\text{IQR} = 1{,}500 - 1{,}100 = 400$. The fences are $1{,}100 - 600 = 500$ and $1{,}500 + 600 = 2{,}100$.
+step: Only 9,800 is outside the fences, so it is flagged.
+step: Decision: look up the claim before touching it. If it is a large genuine loss, keep it, and consider a transformation (week 4) rather than deleting it.
+answer: Fences 500 and 2,100 flag the single value 9,800.
+
+@mistakes
+- Filling a missing value with 0: this changes "unknown" into a fact and distorts averages.
+- Computing the fill value from the whole file before splitting into training and test data.
+- Deleting every flagged outlier without asking whether it is an error: the largest claims are often the ones that matter.
+- Cleaning in place so that nobody, including you, can say what was changed.
+
+@practice num
+prompt: An invented column of ages of vehicles has 11 sorted values: 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 40. Using linear interpolation for the quartiles (the position of a quantile at probability $p$ is $(n-1)p$, counting from 0), find the upper IQR fence with $k = 1.5$.
+answer: 19
+unit: years
+tol: 0.001
+check: 11.5 + 1.5 * (11.5 - 6.5)
+hint: $Q_1$ is at position 2.5 and $Q_3$ at position 7.5, halfway between neighbors.
+hint: $Q_1 = 6.5$ and $Q_3 = 11.5$, so $\text{IQR} = 5$.
+solution: $Q_1$ is halfway between 6 and 7, which is 6.5. $Q_3$ is halfway between 11 and 12, which is 11.5. Then $\text{IQR} = 5$ and the upper fence is $11.5 + 1.5 \times 5 = 19$, so the value 40 is flagged and no other.
+
+@practice code
+prompt: Write `iqr_outliers(values, k=1.5)`. `values` is a list of numbers and `None` (missing). Compute $Q_1$ and $Q_3$ from the recorded values only, with linear interpolation at position $(n-1)p$, and return the list of positions (in the original list) whose value is below $Q_1 - k\,\text{IQR}$ or above $Q_3 + k\,\text{IQR}$. Missing values are never flagged.
+starter:
+```python
+def iqr_outliers(values, k=1.5):
+    pass
+```
+tests:
+```python
+v = [10, 12, 11, 13, 12, 95, 11, 10, 13, 12, None]
+assert iqr_outliers(v) == [5]
+assert iqr_outliers(v, k=0.5) == [0, 5, 7]
+assert iqr_outliers([1, 2, 3, 4]) == []
+assert iqr_outliers([None, None]) == []
+assert iqr_outliers([5, 5, 5, 5, 6]) == [4]
+```
+model:
+```python
+def quantile(sorted_values, p):
+    """Quantile by linear interpolation at position (n - 1) * p."""
+    h = (len(sorted_values) - 1) * p
+    lo = int(h)
+    frac = h - lo
+    if lo + 1 >= len(sorted_values):
+        return sorted_values[lo]
+    return sorted_values[lo] + frac * (sorted_values[lo + 1] - sorted_values[lo])
+
+
+def iqr_outliers(values, k=1.5):
+    """Positions of values outside the interquartile-range fences."""
+    recorded = sorted(x for x in values if x is not None)
+    if not recorded:
+        return []
+    q1 = quantile(recorded, 0.25)
+    q3 = quantile(recorded, 0.75)
+    spread = q3 - q1
+    low, high = q1 - k * spread, q3 + k * spread
+    return [i for i, x in enumerate(values) if x is not None and (x < low or x > high)]
+```
+hint: Sort only the recorded values to find the quartiles, but report positions in the original list.
+hint: Position $(n-1)p$ may fall between two sorted values: weight the neighbors by the fractional part.
+solution: The quartiles come from the recorded values, interpolating linearly. With the data 5, 5, 5, 5, 6 the IQR is zero, so any value other than 5 is outside the fences. The test with `k=0.5` shows how a smaller multiplier flags more values; positions refer to the original list, with the missing value skipped.
+
+@practice code
+prompt: Write `standardize_state(label, names)` that returns a two-letter code. Strip the label, collapse runs of spaces to one space and convert to upper case. If the result is a key of the dictionary `names` (full names in upper case), return its code. If it is two letters, return it. Otherwise (including `None` and an empty label) return `"UNKNOWN"`.
+starter:
+```python
+def standardize_state(label, names):
+    pass
+```
+tests:
+```python
+names = {"TEXAS": "TX", "OHIO": "OH", "NEW YORK": "NY"}
+assert standardize_state("  tx ", names) == "TX"
+assert standardize_state("Texas", names) == "TX"
+assert standardize_state("new   york ", names) == "NY"
+assert standardize_state("oh", names) == "OH"
+assert standardize_state("n/a", names) == "UNKNOWN"
+assert standardize_state("T1", names) == "UNKNOWN"
+assert standardize_state(None, names) == "UNKNOWN"
+assert standardize_state("", names) == "UNKNOWN"
+```
+model:
+```python
+def standardize_state(label, names):
+    """Map messy state labels to a two-letter code or UNKNOWN."""
+    if label is None:
+        return "UNKNOWN"
+    text = " ".join(label.split()).upper()
+    if text in names:
+        return names[text]
+    if len(text) == 2 and text.isalpha():
+        return text
+    return "UNKNOWN"
+```
+hint: `" ".join(label.split())` strips the ends and collapses repeated spaces in one step.
+hint: Check the dictionary of names before the two-letter rule.
+solution: The order of the tests matters: a full name must be looked up before a length test, and anything that does not match a rule becomes an explicit `"UNKNOWN"` instead of being dropped. A two-character label such as "T1" is not a state, so the rule also checks that the characters are letters.
+
+@practice table
+prompt: A cleaning log for an invented file of 1,250 claims records each step. Complete the number of records remaining after each step, and the percentage of the original 1,250 that remain at the end, to two decimal places.
+header: Step | Records affected | Records remaining
+cells: Raw file | 0 | 1250
+cells: Remove exact duplicate rows | 37 | {{1213}}
+cells: Set aside rows with a loss date before the policy start | 14 | {{1199}}
+cells: Remove rows with a missing outcome | 21 | {{1178}}
+cells: Percent of the raw file remaining | | {{94.24}}
+check: [1250 - 37, 1250 - 37 - 14, 1250 - 37 - 14 - 21, (1250 - 37 - 14 - 21) / 1250 * 100]
+hint: Each step removes its records from the number remaining after the step before.
+solution: $1{,}250 - 37 = 1{,}213$, then $1{,}213 - 14 = 1{,}199$, then $1{,}199 - 21 = 1{,}178$. The share remaining is $1{,}178/1{,}250 = 94.24\%$. Rows removed because the outcome is missing are the most important to describe in a report, because they may not be a random sample of the claims.
+
+@practice code
+prompt: Write `impute(values, fill=None)` for a list of numbers and `None`. If `fill` is `None`, use the median of the recorded values (the mean of the two middle values when their number is even). Return a tuple `(filled, indicators, fill_used)`: the list with `None` replaced by the fill value, a list with 1 where a value was missing and 0 elsewhere, and the fill value used (`None` if there was nothing to fill with).
+starter:
+```python
+def impute(values, fill=None):
+    pass
+```
+tests:
+```python
+assert impute([3.0, None, 9.0, 5.0]) == ([3.0, 5.0, 9.0, 5.0], [0, 1, 0, 0], 5.0)
+filled, flags, used = impute([2, None, 4, None, 10, 20])
+assert filled == [2, 7.0, 4, 7.0, 10, 20] and flags == [0, 1, 0, 1, 0, 0] and used == 7.0
+assert impute([3.0, None, 9.0], fill=7.0) == ([3.0, 7.0, 9.0], [0, 1, 0], 7.0)
+assert impute([None, None]) == ([None, None], [1, 1], None)
+```
+model:
+```python
+def median(values):
+    """Median of a non-empty list."""
+    s = sorted(values)
+    n = len(s)
+    mid = n // 2
+    return s[mid] if n % 2 == 1 else (s[mid - 1] + s[mid]) / 2
+
+
+def impute(values, fill=None):
+    """Replace missing values by a fill value (the median by default) and flag them."""
+    recorded = [x for x in values if x is not None]
+    if fill is None and recorded:
+        fill = median(recorded)
+    indicators = [1 if x is None else 0 for x in values]
+    if fill is None:
+        return list(values), indicators, None
+    filled = [fill if x is None else x for x in values]
+    return filled, indicators, fill
+```
+hint: Compute the median of the recorded values only, and write it as a small helper.
+hint: Return the fill value so that it can be applied unchanged to new data later.
+solution: Returning the fill value is the point of the third output: computed on training data, it can be passed back in through `fill` for new data, so that nothing from the new data enters the rule. The third test passes a fill value from outside, and the last covers a column with nothing recorded.
+
+@practice self
+prompt: In an invented file of 800 new homeowners claims, the column "claims in the prior five years" is blank for 18% of rows. A data analyst notes that the blanks occur mostly on policies that began less than a year before the claim. Describe how you would treat the blanks, what you would record in the cleaning log and what you would say in the report.
+solution: The pattern suggests the blanks are not random: a policy that began recently may simply have no recorded prior history, or the history was not collected at application. Before filling, check the data dictionary and ask the data owner what a blank means (no prior claims, history not collected, or unknown). Then keep the information that the value was missing: add an indicator column for the blank, and fill the number with a stated rule computed from the training data only (for example 0 if the dictionary says a blank means none, otherwise the median), so that the model can treat the group separately. Do not drop 18% of the rows. In the cleaning log, record the count of blanks, the rule, the fill value and the owner's answer. In the report, state that the blanks are concentrated in newer policies, that the fill rule is an assumption, and that predictions for newly written policies are less reliable.
+hint: Ask first why the values are blank, then what a model and a reader need to know.
+rubric: Recognizes that the blanks are linked to policy age (not random) and asks what a blank means.
+rubric: Proposes a rule with an indicator column and a fill computed from training data only, and does not simply drop the rows.
+rubric: States what goes in the cleaning log and in the report's limitations.
+
+@quiz code
+prompt: Write `drop_duplicates(rows, key)` for a list of dictionaries and a list of key column names. Keep the first record for each distinct combination of key values, preserve the original order and return the new list of records.
+starter:
+```python
+def drop_duplicates(rows, key):
+    pass
+```
+tests:
+```python
+rows = [
+    {"claim": "C1", "date": "2026-01-04", "paid": 100},
+    {"claim": "C2", "date": "2026-01-05", "paid": 250},
+    {"claim": "C1", "date": "2026-01-04", "paid": 100},
+    {"claim": "C1", "date": "2026-02-01", "paid": 75},
+]
+assert drop_duplicates(rows, ["claim", "date"]) == [rows[0], rows[1], rows[3]]
+assert drop_duplicates(rows, ["claim"]) == [rows[0], rows[1]]
+assert drop_duplicates([], ["claim"]) == []
+assert len(drop_duplicates(rows, ["claim", "date", "paid"])) == 3
+```
+model:
+```python
+def drop_duplicates(rows, key):
+    """Keep the first row for each combination of the key columns."""
+    seen = set()
+    kept = []
+    for row in rows:
+        k = tuple(row[c] for c in key)
+        if k not in seen:
+            seen.add(k)
+            kept.append(row)
+    return kept
+```
+hint: Build a tuple of the key values for each row and remember which tuples you have seen.
+solution: A set of key tuples gives the first-occurrence rule in one pass and preserves order. The choice of key is a modeling decision: with the key `claim` alone the third row is a duplicate, and so is the fourth, which may be a second payment on the same claim, so the key should be chosen from the data dictionary.
+
+@quiz num
+prompt: An invented column of ages has six values, two of them missing: 20, (missing), 25, (missing), 30, 100. Fill the missing values with the median of the recorded values, and find the mean of the filled column of six values, to two decimal places.
+answer: 38.33
+unit: years
+tol: 0.005
+check: (20 + 25 + 30 + 100 + 2 * statistics.median([20, 25, 30, 100])) / 6
+hint: The median of an even number of recorded values is the mean of the two middle values.
+solution: The recorded values 20, 25, 30, 100 have median $(25 + 30)/2 = 27.5$. The filled column is 20, 27.5, 25, 27.5, 30, 100, whose sum is 230, so the mean is $230/6 = 38.33$. The mean of the recorded values alone is 43.75, pulled up by the 100, which is why the median is the usual fill value for skewed data.
+
+@quiz mc
+prompt: An invented claims file of 4,000 rows has six negative values in the "paid amount" column. The data dictionary says the field is "total paid, net of recoveries from other parties". What is the best first action?
+choice*: Keep the rows, flag them and treat the negatives as possible recoveries, because the dictionary says the field is net of recoveries.
+choice: Delete the six rows, because a payment cannot be negative.
+choice: Replace the six values by zero so that no row has a negative amount.
+choice: Replace each negative by its absolute value, since the sign is a typing error.
+hint: What does the data dictionary say about the field?
+solution: A field net of recoveries can legitimately be negative when a recovery exceeds the payments to date, so the values are not errors on their face. Keep them, flag them, and ask the data owner if you are unsure. Deleting them removes real claims, setting them to zero hides recoveries, and taking absolute values reverses the meaning.

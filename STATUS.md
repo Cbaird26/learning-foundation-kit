@@ -551,9 +551,9 @@ pull request).
 | --- | --- |
 | 0. Current ASA exam facts from primary sources | done (Dec 17): SOA pages and the current syllabi (Exam P January 2027, FM February 2027, FAM February 2027, SRM January 2027, PA April 2027, ALTAM and ASTAM fall 2026), the ASA requirements, VEE, the e-learning modules, FAP, ATPA, the allowed calculators, the Code of Professional Conduct and the CAS's Exams 1 and 2; the SOA board's June 2026 decision to study optimizing the ASA pathway (nothing decided); recorded in `toolkit/BRIEF.md` |
 | 1. Curriculum and course files | done (Dec 17): `work/curriculum.py`, 66 courses: K-12 from Accounting (36, the finance line with money math, financial literacy, personal finance and economics), calculus II, multivariable calculus and linear algebra from Mathematics, microeconomics, macroeconomics, financial accounting and corporate finance from Accounting (the VEE subjects), investments, derivatives and risk management from Finance, data science from AI; 19 new (C1, C5, C6, C7, C16, A1-A8, P1-P6); all 47 reused courses revalidated with 0 errors |
-| 2. Brief, review template, validated example lesson, rebranded app with interest and annuity tools, life table and loss explorers, fresh exam-style problems and actuarial Python | in progress (Dec 17): the in-page `actuarial` Python module (interest, life contingencies with the Standard Ultimate Life Table, loss models, Panjer's recursion, coverage modifications, credibility, chain-ladder and Bornhuetter-Ferguson, Black-Scholes and binomial trees, OLS, ridge, lasso, KNN, PCA, k-means, time series helpers) is built and checked against SciPy, NumPy, scikit-learn and published SULT values, and runs identically in the browser; the writer brief, review template, writer notes and example lesson (C7 L07, loans; 0 errors) are done; check expressions can use the module (`act`), and `toolkit/act.py` computes with it from the shell. Next: the tools, explorers and generators |
-| 3. Write the new courses (Claude writes all) | in progress (Dec 17): twelve writers running (C1, C5, C6, C7, C16, A1-A6, A8); A7 and P1-P6 wait for free slots |
-| 4. Independent review of each course | not started |
+| 2. Brief, review template, validated example lesson, rebranded app with interest and annuity tools, life table and loss explorers, fresh exam-style problems and actuarial Python | in progress (Dec 17): the in-page `actuarial` Python module (interest, life contingencies with the Standard Ultimate Life Table, loss models, Panjer's recursion, coverage modifications, credibility, chain-ladder and Bornhuetter-Ferguson, Black-Scholes and binomial trees, OLS, ridge, lasso, KNN, PCA, k-means, time series helpers) is built and checked against SciPy, NumPy, scikit-learn and published SULT values, and runs identically in the browser; the writer brief, review template, writer notes and example lesson (C7 L07, loans; 0 errors) are done; check expressions can use the module (`act`). The app is rebranded, with interest and annuity tools (time value of money, loans, bonds, yields and spot and forward rates, duration and immunization) and life table and loss explorers, all checked against the module, each with "copy as Python"; no errors, overflow or formula errors at phone and desktop widths. The exam-style problem generators are now built from `src/gen/head.js` (shared interest, SULT and normal helpers, checked against published values), part files and `src/gen/tail.js` by `scripts/build_generators.py`; a 2000-seed test and a Python cross-check gate each part; two writers are writing the generators for C5, C7, A1 and A2 (48 lessons)
+| 3. Write the new courses (Claude writes all) | in progress (Dec 17): 11 of 19 written and validated with 0 errors (C1, C5, C6, C7, C16, A1, A2, A4, A5, A6, A8); A3, A7 and P1-P6 being written |
+| 4. Independent review of each course | in progress (Dec 17): Claude reviews of C5, C7 and A2 running; Codex and Grok second-opinion reviews come after |
 | 5. Integrate and build | not started |
 | 6. Test the page | not started |
 | 7. Publish (owner's yes first) | not started |
@@ -562,25 +562,25 @@ pull request).
 <!-- actuarial-course-table -->
 | Course | Title | Files | Validates | Reviewed |
 | --- | --- | --- | --- | --- |
-| C1 | Introduction to actuarial science | 0/13 | no | no |
-| C5 | Probability for risk and insurance | 0/13 | no | no |
-| C6 | Mathematical statistics | 0/13 | no | no |
-| C7 | Theory of interest | 1/13 | no | no |
-| C16 | Actuarial modeling in Python | 0/13 | no | no |
-| A1 | Long-term actuarial mathematics: survival models, insurance, annuities, premiums and policy values | 0/13 | no | no |
-| A2 | Short-term actuarial mathematics: loss models, credibility, pricing and reserving | 0/13 | no | no |
-| A3 | Statistics for risk modeling | 0/13 | no | no |
-| A4 | Predictive analytics | 0/13 | no | no |
-| A5 | Advanced long-term actuarial mathematics | 0/13 | no | no |
-| A6 | Advanced short-term actuarial mathematics | 0/13 | no | no |
-| A7 | Advanced topics in predictive analytics | 0/13 | no | no |
-| A8 | Actuarial practice and professionalism | 0/13 | no | no |
-| P1 | Exam P review | 0/13 | no | no |
-| P2 | Exam FM review | 0/13 | no | no |
-| P3 | Exam FAM review | 0/13 | no | no |
-| P4 | Exam SRM review | 0/13 | no | no |
-| P5 | ALTAM and ASTAM review: the written-answer exams | 0/13 | no | no |
-| P6 | Exam PA review | 0/13 | no | no |
+| C1 | Introduction to actuarial science | 13/13 | yes | no |
+| C5 | Probability for risk and insurance | 13/13 | no | no |
+| C6 | Mathematical statistics | 13/13 | yes | no |
+| C7 | Theory of interest | 13/13 | no | no |
+| C16 | Actuarial modeling in Python | 13/13 | yes | no |
+| A1 | Long-term actuarial mathematics: survival models, insurance, annuities, premiums and policy values | 13/13 | yes | no |
+| A2 | Short-term actuarial mathematics: loss models, credibility, pricing and reserving | 13/13 | no | no |
+| A3 | Statistics for risk modeling | 12/13 | no | no |
+| A4 | Predictive analytics | 13/13 | yes | no |
+| A5 | Advanced long-term actuarial mathematics | 13/13 | yes | no |
+| A6 | Advanced short-term actuarial mathematics | 13/13 | yes | no |
+| A7 | Advanced topics in predictive analytics | 5/13 | no | no |
+| A8 | Actuarial practice and professionalism | 13/13 | yes | no |
+| P1 | Exam P review | 5/13 | no | no |
+| P2 | Exam FM review | 4/13 | no | no |
+| P3 | Exam FAM review | 4/13 | no | no |
+| P4 | Exam SRM review | 2/13 | no | no |
+| P5 | ALTAM and ASTAM review: the written-answer exams | 2/13 | no | no |
+| P6 | Exam PA review | 2/13 | no | no |
 <!-- /actuarial-course-table -->
 
 ## Queue of future schools (one at a time, in this order)

@@ -1,0 +1,338 @@
+@lesson
+title: Ensembles: bagging, random forests and boosting; tuning hyperparameters
+summary: Combine many trees by bagging, random forests and boosting to reduce variance or bias, choose hyperparameters by cross-validation, and read out-of-bag and importance output.
+objective: Explain why averaging many bootstrap trees reduces variance, and how a random forest reduces the correlation between the trees.
+objective: Carry out gradient boosting for squared error by hand and in code, and explain the roles of the learning rate and the number of trees.
+objective: Compute the out-of-bag proportion and the variance of an average of correlated predictions.
+objective: Describe a tuning plan using cross-validation, and read random-forest output.
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the sections on bagging, random forests and boosting in the tree-based methods chapter (look up "out-of-bag error estimation" and "boosting").
+
+@article
+Last week's single tree was easy to explain and unstable. Fatima Rahman, the analyst at the invented health plan, found that refitting it on a different random 80% of her data changed the first split. Averaging many trees fixes that: the average of unstable predictions is much more stable than any one of them. **Ensembles** of trees are among the most accurate general-purpose predictors, and they are the second half of the tree-based models topic of Exam PA (10 to 20 percent of the exam). They give up the flowchart: we trade interpretability for accuracy, and we recover some of it with importance measures and partial-dependence plots.
+
+### Bagging
+
+**Bagging** (bootstrap aggregation, Breiman, 1996) builds $B$ trees, each on a **bootstrap sample**: $n$ records drawn from the training set with replacement. The predictions are averaged for a regression target (or combined by a majority vote for a classification target). If each tree's prediction has variance $\sigma^2$ and the correlation between any two trees' predictions is $\rho$, the average has variance
+
+$$\rho\,\sigma^2 + \frac{1-\rho}{B}\,\sigma^2.$$
+
+More trees shrink only the second term, so the benefit has a floor of $\rho\sigma^2$, and bagging does not overfit as $B$ grows. The trees are usually grown deep (little bias), because averaging removes their variance.
+
+Each bootstrap sample leaves out a record with probability $(1 - 1/n)^n$, which approaches $e^{-1} = 0.368$ as $n$ grows. So each tree has about 37% of the records that it never saw, called its **out-of-bag** (OOB) records. Predicting each record using only the trees for which it was out of bag gives an **OOB error**, an honest error estimate that needs no separate validation set.
+
+### Random forests
+
+A **random forest** (Breiman, 2001) adds one idea: at every split, only a random subset of $m$ of the $p$ predictors (`mtry`) is considered. If one predictor is very strong, ordinary bagged trees all split on it first and look alike (high $\rho$). Restricting the choice makes the trees different, which lowers $\rho$ and so lowers the variance of the average. Common defaults are about $p/3$ for regression and $\sqrt{p}$ for classification. With $m = p$ a random forest is bagging. The hyperparameters are the number of trees, `mtry` and the minimum leaf size; the number of trees needs only to be large enough for the error to settle.
+
+```text
+> rf
+Call: randomForest(formula = lapse ~ ., data = train, ntree = 500, mtry = 3, importance = TRUE)
+               Type of random forest: classification
+                     Number of trees: 500
+No. of variables tried at each split: 3
+
+        OOB estimate of  error rate: 18.1%
+Confusion matrix:
+     0   1 class.error
+0  610  38  0.05864198
+1  107  45  0.70394737
+```
+
+There are 800 training records (610 + 38 + 107 + 45), and 145 of them are misclassified by their OOB predictions: $145/800 = 18.1\%$. Notice the class errors: 5.9% of retained members (class 0) are misclassified but 70.4% of the lapsers (class 1), so the overall error rate hides that the model finds few of the members the business cares about. The cutoff on the predicted probability can be changed (next week).
+
+**Variable importance** ranks the predictors by how much they improve the splits (the mean decrease in Gini impurity) or by how much the OOB error rises when a predictor's values are shuffled. It shows which variables matter, not in which direction, and importance can be spread among correlated predictors.
+
+### Boosting
+
+Bagging averages independent deep trees to cut variance. **Boosting** builds *small* trees one after another, each correcting the errors of the model so far, which cuts bias. For squared error (**gradient boosting**, Friedman, 2001):
+
+1. Start with $F_0(x) = \bar{y}$.
+2. For $m = 1, \dots, M$: compute the residuals $r_i = y_i - F_{m-1}(x_i)$, fit a small tree $f_m$ to them, and update $F_m(x) = F_{m-1}(x) + \eta\,f_m(x)$.
+
+The **learning rate** (shrinkage) $\eta$, typically small (0.01 to 0.1), makes each tree a cautious step, and the trees are limited in depth (`interaction depth`), often one to five splits. Unlike bagging, boosting can overfit if $M$ is too large, so $M$ is chosen by cross-validation, and a smaller $\eta$ needs a larger $M$. Other hyperparameters include the fraction of records sampled for each tree.
+
+### Tuning
+
+A **hyperparameter** is a setting chosen before fitting that is not estimated by the fit: `mtry`, the learning rate, the number of trees, the tree depth, the minimum leaf size. Choose them by **grid search** (or random search): for each combination fit the model in cross-validation and record the error, and then keep the combination with the lowest error (or the simplest one within a standard error of the lowest). The final test set is used once, at the end. Tuning has a cost in time, so start with a coarse grid and refine it.
+
+@example
+title: How far can averaging go?
+problem: Each of many trees has a prediction variance of $\sigma^2 = 4$. Find the variance of the average of $B = 100$ trees when the correlation between the trees' predictions is $\rho = 0.5$ (bagging) and when it is $\rho = 0.2$ (a random forest).
+step: Use $\text{Var} = \rho\sigma^2 + (1-\rho)\sigma^2/B$.
+step: Bagging: $0.5(4) + 0.5(4)/100 = 2 + 0.02 = 2.02$.
+step: Random forest: $0.2(4) + 0.8(4)/100 = 0.8 + 0.032 = 0.832$.
+step: Adding trees helps very little once $B$ is large, since the first term does not depend on $B$. Reducing the correlation, as the random subset of predictors does, is what moves the floor.
+answer: Variances 2.02 and 0.832.
+
+@example
+title: Two rounds of boosting by hand
+problem: Four invented records have $x = 1, 2, 3, 4$ and $y = 3, 5, 9, 11$. Fit gradient boosting for squared error with stumps (one split) and a learning rate of $\eta = 0.5$. Find the fitted values after two rounds.
+step: $F_0 = \bar{y} = 7$ for every record, and the residuals are $-4, -2, 2, 4$.
+step: Round 1: the best stump splits at 2.5, with mean residual $-3$ on the left and $+3$ on the right. The update is $F_1 = 7 + 0.5(-3) = 5.5$ for $x = 1, 2$ and $7 + 0.5(3) = 8.5$ for $x = 3, 4$.
+step: The new residuals are $-2.5, -0.5, 0.5, 2.5$. Round 2: the best stump again splits at 2.5, with means $-1.5$ and $+1.5$, so $F_2 = 5.5 - 0.75 = 4.75$ for $x = 1, 2$ and $8.5 + 0.75 = 9.25$ for $x = 3, 4$.
+step: The fitted values are 4.75, 4.75, 9.25, 9.25. Each round closes half of the remaining gap to the group means, 4 and 10, which the model approaches as the number of rounds grows. With $\eta = 1$ the first round alone would have reached them.
+answer: 4.75, 4.75, 9.25 and 9.25.
+
+@mistakes
+- Believing that adding trees to a random forest causes overfitting: it does not, but adding trees to a boosted model can.
+- Tuning hyperparameters on the test set, or reporting the best cross-validation score as if it were an independent estimate of performance.
+- Reading variable importance as the direction or size of an effect.
+- Judging a classification forest only by its overall error rate when the class of interest is rare.
+
+@practice num
+prompt: Each tree in an invented ensemble has prediction variance $\sigma^2 = 9$, and any two trees' predictions have correlation $\rho = 0.3$. Find the variance of the average of $B = 50$ trees, to three decimal places.
+answer: 2.826
+unit: none
+tol: 0.0005
+check: 0.3 * 9 + (1 - 0.3) * 9 / 50
+hint: $\text{Var} = \rho\sigma^2 + (1 - \rho)\sigma^2/B$.
+solution: $0.3(9) + 0.7(9)/50 = 2.7 + 0.126 = 2.826$. Even with infinitely many trees the variance would be at least $\rho\sigma^2 = 2.7$.
+
+@practice matrix
+prompt: Match each description to the method it describes.
+column: Bagging
+column: Random forest
+column: Boosting
+row: Small trees are built one after another, each fitted to the errors of the model so far => Boosting
+row: Each tree is fitted to a bootstrap sample and every split may use any predictor => Bagging
+row: Each split considers only a random subset of the predictors, which lowers the correlation between trees => Random forest
+row: A learning rate scales down each new tree's contribution => Boosting
+hint: Ask whether the trees are built independently or sequentially, and what restricts the predictors at a split.
+solution: Boosting is sequential and uses a learning rate, bagging builds independent trees on bootstrap samples with all the predictors available at each split, and a random forest adds a random subset of predictors at each split.
+
+@practice code
+prompt: Complete `bagging_predict(x_train, y_train, x_new, n_trees, seed)`. It fits `n_trees` regression stumps, each on a bootstrap sample of the training records (draw `len(x_train)` indices with `rng.randrange`, with replacement, where `rng = random.Random(seed)`), using the supplied helper `fit_stump`, and returns for every value in `x_new` the average of the stumps' predictions. A stump predicts its left mean when `x <= cut` and its right mean otherwise (or its single mean if `cut` is `None`).
+starter:
+```python
+import random
+
+def fit_stump(x, y):
+    """Supplied: best one-split regression stump. Returns (cut, left_mean, right_mean)."""
+    xs = sorted(set(x))
+    if len(xs) < 2:
+        m = sum(y) / len(y)
+        return None, m, m
+    best = None
+    for a, b in zip(xs, xs[1:]):
+        c = (a + b) / 2
+        left = [v for u, v in zip(x, y) if u <= c]
+        right = [v for u, v in zip(x, y) if u > c]
+        ml, mr = sum(left) / len(left), sum(right) / len(right)
+        sse = sum((v - ml) ** 2 for v in left) + sum((v - mr) ** 2 for v in right)
+        if best is None or sse < best[0] - 1e-12:
+            best = (sse, c, ml, mr)
+    return best[1], best[2], best[3]
+
+
+def bagging_predict(x_train, y_train, x_new, n_trees, seed):
+    pass
+```
+tests:
+```python
+xs = list(range(1, 11))
+ys = [0] * 5 + [10] * 5
+pred = bagging_predict(xs, ys, [1, 6, 10], 50, 3)
+assert len(pred) == 3
+assert all(0 <= p <= 10 for p in pred)
+assert pred[0] < 3 and pred[2] > 7
+assert bagging_predict(xs, ys, [1, 6, 10], 50, 3) == pred
+assert bagging_predict([1, 2, 3], [4, 4, 4], [2], 5, 1) == [4.0]
+assert bagging_predict(xs, ys, [], 5, 1) == []
+```
+model:
+```python
+import random
+
+
+def fit_stump(x, y):
+    """Supplied: best one-split regression stump. Returns (cut, left_mean, right_mean)."""
+    xs = sorted(set(x))
+    if len(xs) < 2:
+        m = sum(y) / len(y)
+        return None, m, m
+    best = None
+    for a, b in zip(xs, xs[1:]):
+        c = (a + b) / 2
+        left = [v for u, v in zip(x, y) if u <= c]
+        right = [v for u, v in zip(x, y) if u > c]
+        ml, mr = sum(left) / len(left), sum(right) / len(right)
+        sse = sum((v - ml) ** 2 for v in left) + sum((v - mr) ** 2 for v in right)
+        if best is None or sse < best[0] - 1e-12:
+            best = (sse, c, ml, mr)
+    return best[1], best[2], best[3]
+
+
+def bagging_predict(x_train, y_train, x_new, n_trees, seed):
+    """Average of regression stumps fitted to bootstrap samples."""
+    rng = random.Random(seed)
+    n = len(x_train)
+    stumps = []
+    for _ in range(n_trees):
+        idx = [rng.randrange(n) for _ in range(n)]
+        stumps.append(fit_stump([x_train[i] for i in idx], [y_train[i] for i in idx]))
+    predictions = []
+    for value in x_new:
+        total = 0.0
+        for cut, left_mean, right_mean in stumps:
+            if cut is None or value <= cut:
+                total += left_mean
+            else:
+                total += right_mean
+        predictions.append(total / n_trees)
+    return predictions
+```
+hint: For each tree, draw `n` indices with replacement and build the bootstrap `x` and `y` lists from them.
+hint: Average over trees for each new value separately.
+solution: Each stump sees a different bootstrap sample, so its cut and means vary; the average of their predictions is smoother and more stable than any one stump's. The tests check properties, not exact values, because a bagged prediction is random: it lies within the range of the data, it is close to the group means at the ends, and the same seed reproduces it exactly. A bootstrap sample can contain only one distinct `x`, which is why the helper allows a stump with no cut.
+
+@practice code
+prompt: Complete `boost(x, y, n_rounds, eta)`, gradient boosting for squared error with stumps. Start with the mean of `y` for every record. In each round, compute the residuals, fit a stump to them with the supplied `fit_stump`, and add `eta` times the stump's prediction to every record's fitted value. Return the list of fitted values for the training records after `n_rounds` rounds.
+starter:
+```python
+def fit_stump(x, y):
+    """Supplied: best one-split regression stump. Returns (cut, left_mean, right_mean)."""
+    xs = sorted(set(x))
+    if len(xs) < 2:
+        m = sum(y) / len(y)
+        return None, m, m
+    best = None
+    for a, b in zip(xs, xs[1:]):
+        c = (a + b) / 2
+        left = [v for u, v in zip(x, y) if u <= c]
+        right = [v for u, v in zip(x, y) if u > c]
+        ml, mr = sum(left) / len(left), sum(right) / len(right)
+        sse = sum((v - ml) ** 2 for v in left) + sum((v - mr) ** 2 for v in right)
+        if best is None or sse < best[0] - 1e-12:
+            best = (sse, c, ml, mr)
+    return best[1], best[2], best[3]
+
+
+def boost(x, y, n_rounds, eta):
+    pass
+```
+tests:
+```python
+f = boost([1, 2, 3, 4, 5, 6], [2, 3, 2, 8, 9, 10], 3, 0.5)
+exp = [2.8333333, 2.8333333, 2.8333333, 7.8333333, 8.8333333, 8.8333333]
+assert all(abs(a - b) < 1e-5 for a, b in zip(f, exp))
+f = boost([1, 2, 3, 4, 5, 6], [2, 3, 2, 8, 9, 10], 200, 1.0)
+assert all(abs(a - b) < 1e-3 for a, b in zip(f, [2, 3, 2, 8, 9, 10]))
+f = boost([10, 20, 30], [4, 8, 9], 0, 0.5)
+assert all(abs(a - 7) < 1e-12 for a in f)
+f = boost([5, 5, 5], [1, 2, 6], 4, 0.5)
+assert all(abs(a - 3) < 1e-9 for a in f)
+```
+model:
+```python
+def fit_stump(x, y):
+    """Supplied: best one-split regression stump. Returns (cut, left_mean, right_mean)."""
+    xs = sorted(set(x))
+    if len(xs) < 2:
+        m = sum(y) / len(y)
+        return None, m, m
+    best = None
+    for a, b in zip(xs, xs[1:]):
+        c = (a + b) / 2
+        left = [v for u, v in zip(x, y) if u <= c]
+        right = [v for u, v in zip(x, y) if u > c]
+        ml, mr = sum(left) / len(left), sum(right) / len(right)
+        sse = sum((v - ml) ** 2 for v in left) + sum((v - mr) ** 2 for v in right)
+        if best is None or sse < best[0] - 1e-12:
+            best = (sse, c, ml, mr)
+    return best[1], best[2], best[3]
+
+
+def boost(x, y, n_rounds, eta):
+    """Gradient boosting with stumps for squared error; returns training fitted values."""
+    fitted = [sum(y) / len(y)] * len(y)
+    for _ in range(n_rounds):
+        residuals = [yy - ff for yy, ff in zip(y, fitted)]
+        cut, left_mean, right_mean = fit_stump(x, residuals)
+        fitted = [
+            ff + eta * (left_mean if cut is None or xx <= cut else right_mean)
+            for ff, xx in zip(fitted, x)
+        ]
+    return fitted
+```
+hint: The stump is fitted to the residuals, not to `y`.
+hint: Update all the fitted values at the end of each round, using the stump's prediction for each `x`.
+solution: Each round fits a stump to what the model still gets wrong and adds a fraction `eta` of it, so the fitted values approach the data gradually. With zero rounds the fit is the mean, and with many rounds and `eta = 1` the stumps keep chipping away until the training data are fitted almost exactly, which is why too many rounds overfit and the number of rounds must be chosen by cross-validation.
+
+@practice ms
+prompt: An analyst prints the variable importance (mean decrease in Gini impurity) of a random forest for an invented claim-prediction problem. Select all statements the output supports.
+
+```text
+> importance(rf2)[, "MeanDecreaseGini"]
+prior_claims  vehicle_age annual_miles       region          age
+        88.4         61.2         47.9         20.3         35.7
+```
+choice*: Prior claims is the most important predictor by this measure
+choice*: Region is the least important predictor by this measure
+choice*: Vehicle age is ranked ahead of age
+choice*: The output does not say whether a higher value of prior claims raises or lowers the predicted risk
+choice: Prior claims increases the claim probability by 88.4 percentage points
+choice: Region could be removed from the model without any change in its predictions
+hint: Importance is a ranking of how much a variable improved the splits.
+solution: Importance values rank the variables: prior claims (88.4) is highest, then vehicle age (61.2), annual miles (47.9), age (35.7) and region (20.3). The measure says nothing about the direction or the size of an effect on the probability, and a low importance does not mean that removing a variable changes nothing; the forest would give somewhat different predictions without it.
+
+@practice self
+prompt: An invented insurer has 5,000 training policies and 30 predictors, and wants a gradient boosted tree model for the probability of a claim. In 120 to 190 words, describe a plan to tune it: which hyperparameters to tune, how to evaluate each setting, how to choose among the results, and how to keep the final performance estimate honest.
+hint: List the hyperparameters from the lesson, and think about which data are used for which purpose.
+solution: Model answer. I would tune the number of trees, the learning rate, the depth of the trees (interaction depth), the minimum number of records in a leaf, and perhaps the fraction of records sampled for each tree. First I would set aside a test set that is not touched until the end. On the remaining training data I would use 5-fold cross-validation to evaluate a grid of settings, for example learning rates of 0.01, 0.05 and 0.1, depths of 1, 3 and 5, and several leaf sizes, and for each combination I would record the cross-validated error (such as the deviance of the predicted probabilities) at a range of tree counts, so that the best number of trees comes from the validation curve. I would choose the setting with the lowest cross-validated error, or the simplest one within one standard error of it, then refit it on all the training data and evaluate it once on the test set. Using the test set only once keeps the reported performance honest, and I would document the grid and the choice.
+rubric: Names relevant hyperparameters (number of trees, learning rate, depth, leaf size).
+rubric: Describes cross-validation on training data to evaluate settings and choose the number of trees.
+rubric: Keeps a test set untouched until a single final evaluation, and documents the process.
+
+@quiz mc
+prompt: A boosted model's error on the training data keeps falling as more trees are added, but its cross-validated error falls and then rises. What should the analyst do?
+choice*: Choose the number of trees where the cross-validated error is lowest (or use a smaller learning rate and re-tune the number of trees)
+choice: Add more trees, because the training error is still falling
+choice: Report the training error as the model's expected error on new data
+choice: Switch to a single deep tree, because boosting cannot be tuned
+choice: Tune the number of trees using the test set so that the test error looks best
+hint: Which error measures performance on data the model did not see?
+solution: A rising cross-validated error with a falling training error is overfitting, and the number of trees should be chosen from the cross-validation curve. Training error is optimistic, a single deep tree would have even higher variance, and tuning on the test set uses up the data that should give an honest final estimate.
+
+@quiz num
+prompt: A bootstrap sample of $n = 20$ records is drawn with replacement. What is the probability that a particular record is not in the sample, to four decimal places?
+answer: 0.3585
+unit: probability
+tol: 0.00005
+check: (1 - 1 / 20) ** 20
+hint: Each of the 20 draws misses the record with probability $1 - 1/20$.
+solution: The draws are independent, so the probability that the record is missed by all 20 is $(1 - 1/20)^{20} = 0.95^{20} = 0.3585$. As $n$ grows this approaches $e^{-1} = 0.3679$, which is why about 37% of the records are out of bag for each tree.
+
+@quiz code
+prompt: Write `oob_fraction(n, n_boot, seed)` that estimates the average proportion of records left out of a bootstrap sample. Using `rng = random.Random(seed)`, draw `n_boot` bootstrap samples; each draws `n` indices with `rng.randrange(n)`, with replacement. For each sample compute the proportion of the `n` records that were never drawn, and return the average of these proportions over the samples.
+starter:
+```python
+import random
+
+def oob_fraction(n, n_boot, seed):
+    pass
+```
+tests:
+```python
+assert oob_fraction(1, 10, 5) == 0.0
+f = oob_fraction(200, 30, 7)
+assert 0.33 < f < 0.40
+assert oob_fraction(200, 30, 7) == f
+g = oob_fraction(10, 20, 2)
+assert 0 <= g < 1 and abs(g * 10 * 20 - round(g * 10 * 20)) < 1e-6
+```
+model:
+```python
+import random
+
+
+def oob_fraction(n, n_boot, seed):
+    """Average proportion of records missing from a bootstrap sample."""
+    rng = random.Random(seed)
+    total = 0.0
+    for _ in range(n_boot):
+        drawn = {rng.randrange(n) for _ in range(n)}
+        total += (n - len(drawn)) / n
+    return total / n_boot
+```
+hint: A set of the drawn indices tells you how many distinct records were drawn.
+solution: The number of records left out of a sample is $n$ minus the number of distinct indices drawn. Averaging the proportion over many samples gives a value close to $e^{-1} \approx 0.368$ for a large $n$, the share of records that are out of bag for a typical tree. For $n = 1$ the only record is always drawn, so the proportion is exactly 0.

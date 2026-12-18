@@ -1,0 +1,276 @@
+@lesson
+title: Exploration and feature engineering for a large data set
+summary: Explore a cleaned data set with one-way and two-way summaries, and build features (ratios, bands, transformations, indicators and smoothed encodings) that a model can use without leaking the outcome.
+objective: Summarize the target rate by category and by band, and read a one-way table against the overall base rate.
+objective: Work with a large file by sampling, and give the sampling error of a rate computed from a sample.
+objective: Build ratio, band, log, one-hot and smoothed target-encoded features, and fit encodings on training data only.
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the sections on qualitative predictors and on non-linear transformations of predictors in the linear regression chapter (look up "dummy variables" and "non-linear transformations").
+
+@article
+After cleaning, the Harbor Point Mutual referrals file is trustworthy, and now you need to find out what it says. Which regions have more confirmed referrals? Does the share confirmed change with the policy's age? Are the amounts so skewed that one claim will dominate a model's fit? Exploration answers these questions before modeling, and it feeds feature engineering: the work of turning raw columns into inputs a model can use.
+
+### Explore with the target in view
+
+Start with the **base rate**, the overall share of the target. Then look at the target by one variable at a time, in a **one-way table**: for each category (or band of a numeric column), the number of rows, the number of positives, the rate, and the **lift**, the group's rate divided by the base rate. Read the counts as carefully as the rates: a rate of 40% based on five rows is a rumor.
+
+Next, look at pairs of variables. A **two-way table** shows how the rate changes across two categorical variables. For numeric variables, the **sample correlation** between two columns is
+
+$$r = \frac{\sum (x_i - \bar{x})(y_i - \bar{y})}{\sqrt{\sum (x_i - \bar{x})^2 \sum (y_i - \bar{y})^2}},$$
+
+which measures a linear association between $-1$ and $1$. Two predictors with $|r|$ near 1 carry almost the same information, which matters for coefficient interpretation (week 5). A correlation with a binary target is a rough screen only.
+
+The site shows no images, so in this course you describe plots in numbers: counts per band, quantiles, rates. In a real report you would also draw them.
+
+### When the file is large
+
+A real assessment file can be too big to explore by hand. Draw a **random sample** with a fixed seed so that the work can be repeated, explore on the sample, and then confirm important findings on the full file. A rate estimated from a simple random sample of $n$ rows has standard error about
+
+$$\text{SE} = \sqrt{\frac{\hat{p}(1-\hat{p})}{n}}.$$
+
+```python
+import random
+
+rng = random.Random(2026)
+sample = rng.sample(range(100000), 2000)   # positions of 2,000 rows
+```
+
+A rate of 6% from 2,000 rows has an SE of about 0.5 percentage points, so differences of one point between groups of that size are within noise.
+
+### Feature engineering
+
+A **feature** is any column used as a model input. Good features come from understanding the problem, not from the algorithm.
+
+- **Ratios and differences.** A claim of \$18,000 means something different on a \$240,000 home than on a \$900,000 one. The ratio of claim to sum insured, 0.075 against 0.02, carries that.
+- **Dates to durations.** Raw dates are labels. The number of days from the policy start to the loss is a feature, and "days since the claim was reported" is one only if it is known at scoring time.
+- **Bands.** Cutting a numeric variable into bands (home age under 10, 10 to 29, 30 and over) lets a model capture steps. Choose edges from the business or from quantiles, not by looking at the target.
+- **Transformations.** For a right-skewed amount, the logarithm compresses the tail. For a rate or share, no transformation may be needed.
+- **One-hot encoding.** A category with $L$ levels becomes $L$ indicator columns (or $L - 1$ if the model has an intercept and no penalty).
+- **Smoothed target encoding.** A category with many levels (a ZIP code) can be replaced by the target rate within it, but small groups give noisy rates. Shrink toward the overall rate $\bar{y}$: with $n_c$ rows and $k_c$ positives in category $c$ and a strength $m$,
+
+$$\hat{y}_c = \frac{k_c + m\,\bar{y}}{n_c + m}.$$
+
+A category with few rows stays near $\bar{y}$ and a category with many rows approaches its own rate.
+
+**Every feature must pass one test: would it be known when the model scores a case?** Target encoding is the trap here. If the rate for a category is computed with the row's own outcome in it, or on data that includes the test set, the feature carries the answer. Fit encodings, band edges and fill values on the training rows, then apply them unchanged to new rows.
+
+### A modest rule on how many features
+
+Features are cheap and models are flexible, so it is easy to build hundreds. Each one adds chances to find a pattern that is not there. Keep a log of what each feature means and why it should relate to the target, and prefer a handful of features you can explain over a long list you cannot. Regularization (week 5) and validation (week 7) are what keep a long list honest.
+
+@example
+title: A one-way table with lift
+problem: In an invented file of 1,000 claims, 46 were confirmed after review. The North region has 400 claims with 28 confirmed, the South 300 with 12 and the East 300 with 6. Compute each region's rate and lift.
+step: The base rate is $46/1000 = 4.6\%$.
+step: North: $28/400 = 7.0\%$, lift $0.07/0.046 = 1.52$. South: $12/300 = 4.0\%$, lift $0.87$. East: $6/300 = 2.0\%$, lift $0.43$.
+step: Check that the counts are consistent: $28 + 12 + 6 = 46$ and $400 + 300 + 300 = 1000$.
+step: Read it: the North rate is about one and a half times the base rate and the East rate is less than half of it. With 300 rows and 6 positives the East rate still has a large sampling error ($\sqrt{0.02 \times 0.98/300} \approx 0.8$ points), so do not over-read it.
+answer: Rates 7.0%, 4.0% and 2.0%, with lifts 1.52, 0.87 and 0.43.
+
+@example
+title: Smoothing a small group's rate
+problem: In the same invented file, the West region has 5 claims with 2 confirmed. The base rate of the file is 0.05. Find the smoothed target encoding with strength $m = 20$.
+step: The raw rate is $2/5 = 0.40$, which rests on five claims.
+step: Apply the formula: $\hat{y}_{\text{West}} = (2 + 20 \times 0.05)/(5 + 20) = 3/25 = 0.12$.
+step: Check the direction: the smoothed value lies between the base rate 0.05 and the raw rate 0.40, closer to the base rate because the group is small compared with $m$.
+answer: 0.12.
+
+@mistakes
+- Reading a rate without its count: a high rate from a handful of rows is mostly noise.
+- Computing a target encoding on the whole file, including the rows later used for testing, or including a row's own outcome in its own feature.
+- Cutting bands by looking for the cutoffs that separate the target best on the same data used to evaluate the model.
+- Building features from fields recorded after the scoring date (days the claim stayed open, whether an investigator was assigned).
+
+@practice matrix
+prompt: Match each situation to the feature treatment that suits it best.
+column: Log transform
+column: One-hot encoding
+column: Ratio feature
+column: Bands
+column: Smoothed target encoding
+row: A paid-amount column from \$50 to \$250,000 with a long right tail => Log transform
+row: A vehicle-use column with four unordered categories and many rows in each => One-hot encoding
+row: Claim amount and sum insured are both recorded, and larger insured values bring larger claims => Ratio feature
+row: Risk changes in steps at known ages rather than smoothly with age => Bands
+row: A ZIP-code column with 400 levels, many with only a few claims => Smoothed target encoding
+hint: Match the problem in each row to what the treatment fixes.
+solution: A long tail calls for a log transform; unordered categories with plenty of data call for one-hot columns; two amounts that scale together call for a ratio; step changes call for bands; many sparse levels call for an encoding that shrinks small groups toward the overall rate.
+
+@practice code
+prompt: Write `group_rate(rows, key, target)` for a list of dictionaries, a category column `key` and a 0/1 column `target`. Return a dictionary that maps each category to a tuple `(n, rate)`, with the number of rows in the category and the share of them whose target is 1.
+starter:
+```python
+def group_rate(rows, key, target):
+    pass
+```
+tests:
+```python
+rows = [
+    {"g": "N", "y": 1}, {"g": "N", "y": 0}, {"g": "N", "y": 0}, {"g": "N", "y": 1},
+    {"g": "S", "y": 0}, {"g": "S", "y": 0}, {"g": "S", "y": 1},
+    {"g": "S", "y": 0}, {"g": "S", "y": 0}, {"g": "S", "y": 0},
+]
+out = group_rate(rows, "g", "y")
+assert set(out) == {"N", "S"}
+assert out["N"][0] == 4 and abs(out["N"][1] - 0.5) < 1e-9
+assert out["S"][0] == 6 and abs(out["S"][1] - 1 / 6) < 1e-9
+assert group_rate([], "g", "y") == {}
+```
+model:
+```python
+def group_rate(rows, key, target):
+    """Count and target rate for each category."""
+    counts = {}
+    positives = {}
+    for row in rows:
+        c = row[key]
+        counts[c] = counts.get(c, 0) + 1
+        positives[c] = positives.get(c, 0) + row[target]
+    return {c: (counts[c], positives[c] / counts[c]) for c in counts}
+```
+hint: Keep two dictionaries, one for the counts and one for the number of positives.
+solution: One pass accumulates the number of rows and the sum of the 0/1 target for each category, and the rate is their ratio. Always keep the count beside the rate, because the rate of a small group is unreliable.
+
+@practice code
+prompt: Write `pearson(x, y)` that returns the sample correlation of two equal-length lists of numbers by the formula $r = \sum (x_i - \bar{x})(y_i - \bar{y}) / \sqrt{\sum (x_i - \bar{x})^2 \sum (y_i - \bar{y})^2}$. Return `None` if either list has zero variance.
+starter:
+```python
+import math
+
+
+def pearson(x, y):
+    pass
+```
+tests:
+```python
+assert abs(pearson([1, 2, 3, 4, 5], [2, 4, 5, 4, 5]) - 0.7745967) < 1e-6
+assert abs(pearson([1, 2, 3], [3, 2, 1]) + 1.0) < 1e-9
+assert abs(pearson([1, 2, 3], [10, 20, 30]) - 1.0) < 1e-9
+assert pearson([4, 4, 4], [1, 2, 3]) is None
+assert abs(pearson([0, 1, 0, 1], [1, 1, 0, 0])) < 1e-9
+```
+model:
+```python
+import math
+
+
+def pearson(x, y):
+    """Sample correlation of two lists, or None if one has no variation."""
+    n = len(x)
+    mx = math.fsum(x) / n
+    my = math.fsum(y) / n
+    sxy = math.fsum((a - mx) * (b - my) for a, b in zip(x, y))
+    sxx = math.fsum((a - mx) ** 2 for a in x)
+    syy = math.fsum((b - my) ** 2 for b in y)
+    if sxx == 0 or syy == 0:
+        return None
+    return sxy / math.sqrt(sxx * syy)
+```
+hint: Center both lists first; the three sums share the same means.
+solution: The numerator is the sum of cross-products of the centered values and the denominator is the geometric mean of the two sums of squares. A column with no variation has no defined correlation, so the function returns `None` instead of dividing by zero. The last test has zero correlation because the two columns are balanced against each other.
+
+@practice num
+prompt: In an invented file, the overall referral rate is 0.10. A category has 8 claims, 3 of them confirmed. Find its smoothed target encoding with strength $m = 20$, to four decimal places.
+answer: 0.1786
+tol: 0.00005
+check: (3 + 20 * 0.10) / (8 + 20)
+hint: Use $\hat{y}_c = (k_c + m\,\bar{y})/(n_c + m)$.
+solution: $\hat{y}_c = (3 + 20 \times 0.10)/(8 + 20) = 5/28 = 0.1786$. The raw rate is $3/8 = 0.375$, and the encoding moves most of the way back toward 0.10 because the group is small relative to $m = 20$.
+
+@practice code
+prompt: Write `fit_encoding(rows, key, target, m)` that returns a tuple `(mapping, prior)`: `prior` is the overall mean of the 0/1 `target` column, and `mapping` maps each category to its smoothed encoding $(k_c + m \cdot \text{prior})/(n_c + m)$. Fitting only on the rows you are given is the point: a function that computes the encoding takes only training rows.
+starter:
+```python
+def fit_encoding(rows, key, target, m):
+    pass
+```
+tests:
+```python
+rows = [
+    {"g": "N", "y": 1}, {"g": "N", "y": 0}, {"g": "N", "y": 0}, {"g": "N", "y": 1},
+    {"g": "S", "y": 0}, {"g": "S", "y": 0}, {"g": "S", "y": 1},
+    {"g": "S", "y": 0}, {"g": "S", "y": 0}, {"g": "S", "y": 0},
+]
+mapping, prior = fit_encoding(rows, "g", "y", 5)
+assert abs(prior - 0.3) < 1e-9
+assert abs(mapping["N"] - 3.5 / 9) < 1e-9
+assert abs(mapping["S"] - 2.5 / 11) < 1e-9
+mapping0, _ = fit_encoding(rows, "g", "y", 0)
+assert abs(mapping0["N"] - 0.5) < 1e-9
+```
+model:
+```python
+def fit_encoding(rows, key, target, m):
+    """Smoothed target encoding fitted on the given rows."""
+    prior = sum(row[target] for row in rows) / len(rows)
+    counts, positives = {}, {}
+    for row in rows:
+        c = row[key]
+        counts[c] = counts.get(c, 0) + 1
+        positives[c] = positives.get(c, 0) + row[target]
+    mapping = {c: (positives[c] + m * prior) / (counts[c] + m) for c in counts}
+    return mapping, prior
+```
+hint: Compute the overall rate first, then the count and number of positives for each category.
+hint: When $m = 0$ the encoding is the raw category rate.
+solution: The encoding shrinks each category's raw rate toward the overall rate by adding $m$ pseudo-observations at the overall rate. The function returns the prior as well, because a category not seen in training is encoded with the prior when new data arrive. Because the function only sees the rows passed in, calling it on training rows alone keeps test outcomes out of the feature.
+
+@practice table
+prompt: An invented file of 1,000 claims has three sales channels. Complete the rates (confirmed divided by claims, as a percent) and the total row, to one decimal place for the rates.
+header: Channel | Claims | Confirmed | Rate (%)
+cells: Agent | 600 | 24 | {{4.0}}
+cells: Online | 250 | 15 | {{6.0}}
+cells: Phone | 150 | 3 | {{2.0}}
+cells: Total | {{1000}} | {{42}} | {{4.2}}
+check: [24 / 600 * 100, 15 / 250 * 100, 3 / 150 * 100, 600 + 250 + 150, 24 + 15 + 3, (24 + 15 + 3) / 1000 * 100]
+hint: The total rate is total confirmed divided by total claims, not the average of the three rates.
+solution: The rates are $24/600 = 4.0\%$, $15/250 = 6.0\%$ and $3/150 = 2.0\%$. The totals are 1,000 claims and 42 confirmed, so the base rate is 4.2%. The simple average of the three rates is 4.0%, which is not the base rate, because the channels have different sizes.
+
+@practice self
+prompt: A teammate proposes three features for a model that scores new homeowners claims three days after notice: (a) the ratio of the first repair estimate to the sum insured, (b) the number of days from policy start to the loss date, and (c) the share of confirmed claims in the policyholder's ZIP code, computed over the whole file, which includes the claim being scored. Say which features you would keep, which you would change and why, and how you would fit any encoding.
+solution: Keep (a) and (b): both are known by day three, they are built from recorded amounts and dates, and they have a plausible link to the outcome (a repair estimate that is large compared with the insured value, and a loss soon after the policy began). Change (c): computed over the whole file, it contains the claim's own outcome and the outcomes of test claims, so it leaks the target and will make the model look better than it will be on new claims. Fit the encoding on training rows only, exclude a claim's own outcome (or fit it within cross-validation folds), shrink small ZIP codes toward the overall rate with a smoothing strength, give new ZIP codes the overall rate and record the strength and the fit rows in the log.
+hint: For each feature ask whether its value exists on day three and whether it contains the outcome.
+rubric: Keeps (a) and (b) with a reason tied to what is known at scoring time.
+rubric: Identifies (c) as leakage because the row's own outcome and test outcomes are in the feature.
+rubric: Describes a fix: fit on training rows only, smoothing, a default for unseen categories.
+
+@quiz code
+prompt: Write `cut(values, edges)` for a list of numbers (or `None`) and a sorted list of band edges. The band of a value is the number of edges that are less than or equal to it, so with edges `[25, 65]` the bands are 0 (under 25), 1 (25 to under 65) and 2 (65 and over). A `None` stays `None`. Return the list of bands.
+starter:
+```python
+def cut(values, edges):
+    pass
+```
+tests:
+```python
+assert cut([20, 25, 64, 65, 90], [25, 65]) == [0, 1, 1, 2, 2]
+assert cut([None, 30], [25, 65]) == [None, 1]
+assert cut([5, 10], []) == [0, 0]
+assert cut([-1, 0, 7], [0, 5]) == [0, 1, 2]
+```
+model:
+```python
+def cut(values, edges):
+    """Band index of each value: the number of edges at or below it."""
+    return [None if x is None else sum(1 for e in edges if e <= x) for x in values]
+```
+hint: Count how many edges are less than or equal to the value.
+solution: A value's band is the number of edges it has reached. A value equal to an edge falls in the band above it, as the second and fourth tests show. Missing values stay missing so that the indicator or fill rule from the cleaning stage can handle them.
+
+@quiz num
+prompt: A rate of 6% is estimated from a simple random sample of 2,000 rows drawn from a very large file. Find the standard error of the estimated rate, as a percentage to two decimal places.
+answer: 0.53
+unit: %
+tol: 0.005
+check: sqrt(0.06 * 0.94 / 2000) * 100
+hint: Use $\text{SE} = \sqrt{\hat{p}(1-\hat{p})/n}$.
+solution: $\text{SE} = \sqrt{0.06 \times 0.94/2000} = \sqrt{0.0000282} = 0.00531$, or 0.53 percentage points. A difference of less than about one point between two groups of this size is within the noise of the estimates.
+
+@quiz ms
+prompt: A model will score new auto glass claims two days after the claim is reported. Which of these candidate features would leak information that is not available at scoring time?
+choice*: The number of days the claim stayed open before it closed
+choice*: Whether a special investigator was assigned to the claim after the second week
+choice: The ratio of the repair shop's first quote to the vehicle's insured value
+choice: The number of days between the policy start date and the loss date
+choice: The vehicle's age at the loss date
+hint: Which of these values only exist once the claim has developed?
+solution: The days the claim stayed open and a later assignment of an investigator are both recorded after day two, and they are consequences of how the claim went, so they leak the outcome. The first quote, the policy-to-loss interval and the vehicle's age are all known when the claim is reported.
