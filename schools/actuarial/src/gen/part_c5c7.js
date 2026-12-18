@@ -1103,3 +1103,546 @@
     });
   };
 
+
+  // ====================================================================================================
+  // C7 THEORY OF INTEREST
+  // ====================================================================================================
+  function pfR6(x) { return roundTo(x, 6); }
+  function pfAngl(n) { return '\\angl{' + n + '}'; }
+  function pfPct(x) { return fx(100 * x, 2); }          // 0.0575 -> '5.75' (a percent without its sign)
+  function pfRate(r, lo, hi) { return r.int(lo, hi) / 1000; }   // a rate in tenths of a percent, e.g. 0.055
+
+  // ---------- C7-01 Interest: accumulation functions, simple and compound interest, present value ----------
+  G['C7-01'] = function (r) {
+    const kind = r.pick(['accum-fn', 'simple-equiv', 'pv-flows', 'time-to-grow', 'accum-table', 'fraction-mc']);
+    const who = pfWho(r), co = pfCo(r);
+    if (kind === 'accum-fn') {
+      const b = r.int(30, 80) / 1000, c = r.int(2, 6) / 1000, K = r.pick([1000, 2500, 5000, 8000, 10000]), k = r.int(2, 6);
+      const a = function (t) { return 1 + b * t + c * t * t; };
+      const ask = r.pick(['rate', 'interest']);
+      const ik = (a(k) - a(k - 1)) / a(k - 1), intr = K * (a(k) - a(k - 1));
+      return num({
+        prompt: who + ' deposits ' + usd(K, 0) + ' in a fund at ' + co + ' whose accumulation function is ' + pfM('a(t) = 1 + ' + b + 't + ' + c + 't^2') + ' (with ' + pfM('t') + ' in years). ' +
+          (ask === 'rate' ? 'Find the effective annual rate of interest earned by the fund during year ' + k + ' (from time ' + (k - 1) + ' to time ' + k + '), as a percent to two decimal places.' : 'Find the interest earned during year ' + k + ' (from time ' + (k - 1) + ' to time ' + k + '), to the nearest cent.'),
+        answer: ask === 'rate' ? r2(100 * ik) : r2(intr), tol: '0.01', unit: ask === 'rate' ? '%' : 'dollars',
+        hints: ['The accumulated value at time ' + pfM('t') + ' is ' + pfM('A(t) = ' + tnum(K, 0) + 'a(t)') + '.', ask === 'rate' ? pfM('i_{' + k + '} = [a(' + k + ')-a(' + (k - 1) + ')]/a(' + (k - 1) + ')') + '.' : 'Interest in year ' + pfM(k) + ' is ' + pfM('A(' + k + ') - A(' + (k - 1) + ')') + '.'],
+        why: pfM('a(' + k + ') = ' + fx(a(k), 6) + '\\text{ and }a(' + (k - 1) + ') = ' + fx(a(k - 1), 6)) + '. ' + (ask === 'rate' ? pfM('i_{' + k + '} = (' + fx(a(k), 6) + ' - ' + fx(a(k - 1), 6) + ')/' + fx(a(k - 1), 6) + ' = ' + tpct(ik, 2)) + '.' : 'Interest = ' + usd(K, 0) + ' × (' + fx(a(k), 6) + ' − ' + fx(a(k - 1), 6) + ') = ' + usd(intr) + '.'),
+        meta: { kind: kind, b: b, c: c, K: K, k: k, ask: ask },
+      });
+    }
+    if (kind === 'simple-equiv') {
+      const rs = pfRate(r, 40, 120), k = r.int(3, 12);
+      const i = Math.pow(1 + k * rs, 1 / k) - 1;
+      return num({
+        prompt: 'A deposit at ' + co + ' earns simple interest at ' + pct(rs, 1) + ' per year for ' + k + ' years. At what annual effective rate of compound interest would the same deposit accumulate to the same amount in ' + k + ' years? Give the rate as a percent to two decimal places.',
+        answer: r2(100 * i), tol: '0.01', unit: '%',
+        hints: ['Compare the accumulation factors: simple interest gives ' + pfM('1 + ' + k + '(' + fx(rs, 3) + ')') + ' and compound interest gives ' + pfM('(1+i)^{' + k + '}') + '.', 'Set them equal and take the ' + pfM(k) + 'th root.'],
+        why: 'Simple interest accumulates ' + pfM('1 + ' + k + '(' + fx(rs, 3) + ') = ' + fx(1 + k * rs, 4)) + ' per dollar. Setting ' + pfM('(1+i)^{' + k + '} = ' + fx(1 + k * rs, 4)) + ' gives ' + pfM('i = ' + fx(1 + k * rs, 4) + '^{1/' + k + '} - 1 = ' + tpct(i, 2)) + '.',
+        meta: { kind: kind, rs: rs, k: k },
+      });
+    }
+    if (kind === 'pv-flows') {
+      const i = pfRate(r, 35, 95), ts = [r.int(1, 4), r.int(5, 8), r.int(9, 14)], cf = [r.int(4, 30) * 100, r.int(4, 30) * 100, r.int(4, 30) * 100];
+      const pv = sum(cf.map(function (c, k) { return c * Math.pow(1 + i, -ts[k]); })), alt = sum(cf.map(function (c, k) { return c * pfR6(Math.pow(1 + i, -ts[k])); }));
+      return num({
+        prompt: co + ' owes ' + who + ' ' + cf.map(function (c, k) { return usd(c, 0) + ' in ' + ts[k] + ' years'; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + '. At an annual effective rate of ' + pct(i, 1) + ', find the present value of these payments today, to the nearest cent.',
+        answer: r2(pv), tol: pfTolM(pv, alt), unit: 'dollars',
+        hints: ['Discount each payment separately: ' + pfM('C\\,v^{t}') + ' with ' + pfM('v = 1/(1+i) = ' + fx(1 / (1 + i), 6)) + '.', 'Add the three present values.'],
+        why: cf.map(function (c, k) { return usd(c, 0) + ' × ' + fx(Math.pow(1 + i, -ts[k]), 6) + ' = ' + usd(c * Math.pow(1 + i, -ts[k])); }).join('; ') + '. The total is ' + usd(pv) + '.',
+        meta: { kind: kind, i: i, t: ts, cf: cf },
+      });
+    }
+    if (kind === 'time-to-grow') {
+      const P = r.pick([2000, 5000, 8000, 10000, 25000]), mult = r.pick([1.5, 2, 2.5, 3]);
+      const useD = r.pick([false, true]);
+      const rate = useD ? pfRate(r, 30, 90) : pfRate(r, 35, 95);
+      const g = useD ? -Math.log(1 - rate) : Math.log(1 + rate);
+      const n = Math.log(mult) / g;
+      if (n < 3 || n > 40) again();
+      return num({
+        prompt: who + ' invests ' + usd(P, 0) + ' at ' + co + ' at an annual effective ' + (useD ? 'rate of discount of ' + pct(rate, 1) : 'rate of interest of ' + pct(rate, 1)) + '. After how many years will the fund first reach ' + usd(P * mult, 0) + '? Give the time in years to two decimal places (treat time as continuous).',
+        answer: r2(n), tol: '0.01', unit: 'years',
+        hints: [useD ? 'An effective discount rate ' + pfM('d') + ' means each year multiplies the fund by ' + pfM('(1-d)^{-1}') + '.' : 'Each year multiplies the fund by ' + pfM('1+i') + '.', 'Solve ' + pfM(fx(mult, 1) + ' = ' + (useD ? '(1-d)^{-n}' : '(1+i)^n')) + ' with logarithms.'],
+        why: (useD ? pfM('(1-' + fx(rate, 3) + ')^{-n} = ' + fx(mult, 1) + '\\Rightarrow n = \\dfrac{\\ln ' + fx(mult, 1) + '}{-\\ln(1-' + fx(rate, 3) + ')} = \\dfrac{' + fx(Math.log(mult), 6) + '}{' + fx(g, 6) + '} = ' + fx(n, 2)) : pfM('(1+' + fx(rate, 3) + ')^n = ' + fx(mult, 1) + '\\Rightarrow n = \\dfrac{\\ln ' + fx(mult, 1) + '}{\\ln ' + fx(1 + rate, 3) + '} = \\dfrac{' + fx(Math.log(mult), 6) + '}{' + fx(g, 6) + '} = ' + fx(n, 2))) + ' years.',
+        meta: { kind: kind, P: P, mult: mult, rate: rate, useD: useD },
+      });
+    }
+    if (kind === 'accum-table') {
+      const b = r.int(50, 90) / 1000, c = r.int(2, 6) / 1000, K = r.pick([2000, 5000, 10000]);
+      const a = function (t) { return 1 + b * t + c * t * t; };
+      const rows = [];
+      for (let k = 1; k <= 4; k++) rows.push([String(k), { v: r2(K * a(k)), tol: 0.01 }, { v: r2(100 * (a(k) - a(k - 1)) / a(k - 1)), tol: 0.01 }]);
+      return tb({
+        prompt: who + ' deposits ' + usd(K, 0) + ' at time 0 in a fund at ' + co + ' with accumulation function ' + pfM('a(t) = 1 + ' + b + 't + ' + c + 't^2') + '. Complete the table: the fund value at the end of each year to the nearest cent, and the effective annual rate of interest earned during that year as a percent to two decimal places.',
+        header: ['End of year k', 'Fund value A(k) (dollars)', 'Rate in year k (%)'], rows: rows,
+        hints: ['The value at time ' + pfM('k') + ' is ' + pfM('A(k) = ' + tnum(K, 0) + 'a(k)') + '.', 'The rate in year ' + pfM('k') + ' is ' + pfM('i_k = A(k)/A(k-1) - 1') + ', with ' + pfM('A(0) = ' + tnum(K, 0)) + '.'],
+        why: 'For example, ' + pfM('a(1) = ' + fx(a(1), 6)) + ' gives ' + usd(K * a(1)) + ' and ' + pfM('i_1 = ' + tpct(a(1) - 1, 2)) + '; ' + pfM('a(2) = ' + fx(a(2), 6)) + ' gives ' + usd(K * a(2)) + ' and ' + pfM('i_2 = (' + fx(a(2), 6) + ' - ' + fx(a(1), 6) + ')/' + fx(a(1), 6) + ' = ' + tpct(a(2) / a(1) - 1, 2)) + '. The same steps give years 3 and 4.',
+        meta: { kind: kind, b: b, c: c, K: K },
+      });
+    }
+    // mc: accumulation over a fractional number of years
+    const K = r.pick([2000, 5000, 8000, 12000]), i = pfRate(r, 60, 120), n = r.int(2, 5), f = r.pick([0.25, 0.5, 0.75]), t = n + f;
+    const vals = [K * Math.pow(1 + i, t), K * (1 + i * t), K * Math.pow(1 + i, n) * (1 + f * i), K * Math.pow(1 + i, n + 1), K * Math.pow(1 + i, n)];
+    if (!spread(vals)) again();
+    const right = usd(vals[0]), wrong = vals.slice(1).map(function (x) { return usd(x); });
+    return mc(r, {
+      prompt: who + ' deposits ' + usd(K, 0) + ' at ' + co + ' at an annual effective rate of ' + pct(i, 1) + ' compounded in the usual way, so that the accumulation function is ' + pfM('(1+i)^t') + ' for every time ' + pfM('t') + '. What is the accumulated value after ' + t + ' years?',
+      right: right, wrong: wrong,
+      hints: ['With compound interest the exponent is the elapsed time in years, whole or fractional.'],
+      why: pfM(tnum(K, 0) + '(1+' + fx(i, 3) + ')^{' + t + '} = ' + right) + '. ' + wrong[0] + ' uses simple interest, ' + pfM(tnum(K, 0) + '(1+it)') + ', which understates compound growth. ' + wrong[1] + ' compounds for ' + n + ' whole years and then adds simple interest for the fraction, a different convention from the one stated. ' + wrong[2] + ' rounds the time up to ' + (n + 1) + ' years, and ' + wrong[3] + ' rounds it down to ' + n + ' years.',
+      meta: { kind: kind, K: K, i: i, t: t },
+    });
+  };
+
+  // ---------- C7-02 Nominal and effective rates, discount, force of interest ----------
+  G['C7-02'] = function (r) {
+    const kind = r.pick(['nominal-eff', 'equiv-rates', 'force', 'disc-price', 'rates-table', 'eff-mc']);
+    const co = pfCo(r), who = pfWho(r);
+    const mname = { 2: 'semiannually', 4: 'quarterly', 12: 'monthly' };
+    if (kind === 'nominal-eff') {
+      const m = r.pick([2, 4, 12]), j = pfRate(r, 50, 140), dir = r.pick(['to-eff', 'from-eff', 'to-d']);
+      if (dir === 'to-eff') {
+        const i = effFromNominal(j, m);
+        return num({
+          prompt: 'A savings account at ' + co + ' pays a nominal annual rate of ' + pct(j, 1) + ' convertible ' + mname[m] + '. Find the annual effective rate of interest as a percent to two decimal places.',
+          answer: r2(100 * i), tol: '0.01', unit: '%',
+          hints: ['Interest of ' + pfM('i^{(' + m + ')}/' + m) + ' is credited each ' + (m === 2 ? 'half-year' : m === 4 ? 'quarter' : 'month') + '.', pfM('1+i = (1+i^{(' + m + ')}/' + m + ')^{' + m + '}') + '.'],
+          why: pfM('1+i = (1+' + fx(j, 3) + '/' + m + ')^{' + m + '} = ' + fx(1 + i, 6)) + ', so ' + pfM('i = ' + tpct(i, 2)) + '.',
+          meta: { kind: kind, dir: dir, j: j, m: m },
+        });
+      }
+      if (dir === 'from-eff') {
+        const i = pfRate(r, 50, 140), jm = nominalFromEff(i, m);
+        return num({
+          prompt: 'A loan at ' + co + ' charges an annual effective rate of ' + pct(i, 1) + '. Find the equivalent nominal annual rate convertible ' + mname[m] + ', as a percent to two decimal places.',
+          answer: r2(100 * jm), tol: '0.01', unit: '%',
+          hints: ['Equivalent rates give the same accumulation over a year: ' + pfM('(1+i^{(' + m + ')}/' + m + ')^{' + m + '} = 1+i') + '.', 'Solve for ' + pfM('i^{(' + m + ')}') + '.'],
+          why: pfM('i^{(' + m + ')} = ' + m + '[(1+i)^{1/' + m + '} - 1] = ' + m + '[' + fx(Math.pow(1 + i, 1 / m), 6) + ' - 1] = ' + tpct(jm, 2)) + '.',
+          meta: { kind: kind, dir: dir, i: i, m: m },
+        });
+      }
+      const d = effFromNominal(j, m) / (1 + effFromNominal(j, m));
+      return num({
+        prompt: 'A savings account at ' + co + ' pays a nominal annual rate of interest of ' + pct(j, 1) + ' convertible ' + mname[m] + '. Find the equivalent annual effective rate of discount, as a percent to two decimal places.',
+        answer: r2(100 * d), tol: '0.01', unit: '%',
+        hints: ['First find the annual effective rate of interest ' + pfM('i = (1+i^{(' + m + ')}/' + m + ')^{' + m + '}-1') + '.', 'Then ' + pfM('d = i/(1+i)') + ', which is the same as ' + pfM('d = 1 - v') + '.'],
+        why: pfM('i = (1+' + fx(j, 3) + '/' + m + ')^{' + m + '} - 1 = ' + tpct(effFromNominal(j, m), 4)) + ' and ' + pfM('d = i/(1+i) = ' + tpct(d, 2)) + '.',
+        meta: { kind: kind, dir: dir, j: j, m: m },
+      });
+    }
+    if (kind === 'equiv-rates') {
+      const m = r.pick([2, 4, 12]), p = r.pick([2, 4, 12]);
+      if (p === m) again();
+      const dm = pfRate(r, 40, 110);
+      const i = effFromNominalD(dm, m), ip = nominalFromEff(i, p);
+      return num({
+        prompt: 'A discount note at ' + co + ' is quoted at a nominal annual rate of discount of ' + pct(dm, 1) + ' convertible ' + mname[m] + '. Find the equivalent nominal annual rate of interest convertible ' + mname[p] + ', as a percent to two decimal places.',
+        answer: r2(100 * ip), tol: '0.01', unit: '%',
+        hints: ['Convert to the annual effective rate first: ' + pfM('1+i = (1-d^{(' + m + ')}/' + m + ')^{-' + m + '}') + '.', 'Then ' + pfM('i^{(' + p + ')} = ' + p + '[(1+i)^{1/' + p + '}-1]') + '.'],
+        why: pfM('1+i = (1-' + fx(dm, 3) + '/' + m + ')^{-' + m + '} = ' + fx(1 + i, 6)) + ', so ' + pfM('i = ' + tpct(i, 4)) + '. Then ' + pfM('i^{(' + p + ')} = ' + p + '[' + fx(1 + i, 6) + '^{1/' + p + '} - 1] = ' + tpct(ip, 2)) + '.',
+        meta: { kind: kind, dm: dm, m: m, p: p },
+      });
+    }
+    if (kind === 'force') {
+      const a0 = r.int(20, 60) / 1000, b0 = r.int(2, 8) / 1000, t1 = r.int(0, 3), t2 = t1 + r.int(3, 8), K = r.pick([2000, 5000, 10000, 20000]);
+      const ex = a0 * (t2 - t1) + b0 * (t2 * t2 - t1 * t1) / 2, av = K * Math.exp(ex), alt = K * Math.exp(roundTo(ex, 5));
+      return num({
+        prompt: who + ' deposits ' + usd(K, 0) + ' at ' + co + ' at time ' + t1 + ' (in years). The force of interest at time ' + pfM('t') + ' is ' + pfM('\\delta_t = ' + a0 + ' + ' + b0 + 't') + '. Find the accumulated value at time ' + t2 + ', to the nearest cent.',
+        answer: r2(av), tol: pfTolM(av, alt), unit: 'dollars',
+        hints: ['The accumulation from time ' + pfM('t_1') + ' to ' + pfM('t_2') + ' is ' + pfM('\\exp\\left(\\int_{t_1}^{t_2}\\delta_t\\,dt\\right)') + '.', pfM('\\int_{' + t1 + '}^{' + t2 + '}(' + a0 + '+' + b0 + 't)\\,dt = ' + a0 + '(' + (t2 - t1) + ') + ' + b0 + '(' + t2 + '^2-' + t1 + '^2)/2') + '.'],
+        why: 'The integral is ' + pfM(fx(ex, 6)) + ', so the accumulation factor is ' + pfM('e^{' + fx(ex, 6) + '} = ' + fx(Math.exp(ex), 6)) + ' and the accumulated value is ' + usd(K, 0) + ' × ' + fx(Math.exp(ex), 6) + ' = ' + usd(av) + '.',
+        meta: { kind: kind, a0: a0, b0: b0, t1: t1, t2: t2, K: K },
+      });
+    }
+    if (kind === 'disc-price') {
+      const m = r.pick([2, 4, 12]), dm = pfRate(r, 40, 100), n = r.int(2, 6), F = r.pick([5000, 10000, 25000, 50000]);
+      const pr = F * Math.pow(1 - dm / m, m * n), alt = F * pfR6(Math.pow(1 - dm / m, m * n));
+      return num({
+        prompt: co + ' sells a zero-coupon note that pays ' + usd(F, 0) + ' in ' + n + ' years. The price is set using a nominal annual rate of discount of ' + pct(dm, 1) + ' convertible ' + mname[m] + '. Find the price today, to the nearest cent.',
+        answer: r2(pr), tol: pfTolM(pr, alt), unit: 'dollars',
+        hints: ['With a nominal discount rate ' + pfM('d^{(' + m + ')}') + ', each ' + (m === 2 ? 'half-year' : m === 4 ? 'quarter' : 'month') + ' multiplies the value by ' + pfM('1-d^{(' + m + ')}/' + m) + ' when discounting.', 'There are ' + m * n + ' such periods in ' + n + ' years.'],
+        why: pfM('P = ' + tnum(F, 0) + '(1-' + fx(dm, 3) + '/' + m + ')^{' + m * n + '} = ' + tnum(F, 0) + '(' + fx(1 - dm / m, 6) + ')^{' + m * n + '} = ' + tnum(pr, 2)) + ', so the price is ' + usd(pr) + '.',
+        meta: { kind: kind, m: m, dm: dm, n: n, F: F },
+      });
+    }
+    if (kind === 'rates-table') {
+      const i = pfRate(r, 40, 120);
+      const rows = [['Annual effective interest rate i', pfPct(i)],
+        ['Nominal interest rate i^(2), convertible semiannually', { v: r2(100 * nominalFromEff(i, 2)), tol: 0.01 }],
+        ['Nominal interest rate i^(4), convertible quarterly', { v: r2(100 * nominalFromEff(i, 4)), tol: 0.01 }],
+        ['Nominal interest rate i^(12), convertible monthly', { v: r2(100 * nominalFromEff(i, 12)), tol: 0.01 }],
+        ['Annual effective discount rate d', { v: r2(100 * dOf(i)), tol: 0.01 }],
+        ['Nominal discount rate d^(4), convertible quarterly', { v: r2(100 * 4 * (1 - Math.pow(1 + i, -1 / 4))), tol: 0.01 }],
+        ['Force of interest delta', { v: r2(100 * deltaOf(i)), tol: 0.01 }]];
+      return tb({
+        prompt: 'At ' + co + ', the annual effective rate of interest is ' + pct(i, 1) + '. Fill in each equivalent rate as a percent to two decimal places.',
+        header: ['Rate', 'Value (%)'], rows: rows,
+        hints: ['Equivalent rates give the same accumulation over a year. Nominal interest: ' + pfM('i^{(m)} = m[(1+i)^{1/m}-1]') + '; discount: ' + pfM('d = i/(1+i)') + ' and ' + pfM('d^{(m)} = m[1-(1+i)^{-1/m}]') + '.', 'The force of interest is ' + pfM('\\delta = \\ln(1+i)') + '.'],
+        why: pfM('i^{(2)} = ' + tpct(nominalFromEff(i, 2), 2)) + ', ' + pfM('i^{(4)} = ' + tpct(nominalFromEff(i, 4), 2)) + ', ' + pfM('i^{(12)} = ' + tpct(nominalFromEff(i, 12), 2)) + ', ' + pfM('d = ' + fx(i, 3) + '/' + fx(1 + i, 3) + ' = ' + tpct(dOf(i), 2)) + ', ' + pfM('d^{(4)} = 4[1-(' + fx(1 + i, 3) + ')^{-1/4}] = ' + tpct(4 * (1 - Math.pow(1 + i, -1 / 4)), 2)) + ' and ' + pfM('\\delta = \\ln ' + fx(1 + i, 3) + ' = ' + tpct(deltaOf(i), 2)) + '.',
+        meta: { kind: kind, i: i },
+      });
+    }
+    // mc: nominal versus effective
+    const m = r.pick([2, 4, 12]), j = r.int(80, 160) / 1000;
+    const vals = [effFromNominal(j, m), j, Math.exp(j) - 1, effFromNominalD(j, m), nominalFromEff(j, m)];
+    if (!spread(vals, 0.003)) again();
+    const right = pct(vals[0], 2), wrong = vals.slice(1).map(function (x) { return pct(x, 2); });
+    return mc(r, {
+      prompt: 'A credit union deposit at ' + co + ' pays a nominal annual interest rate of ' + pct(j, 1) + ' convertible ' + mname[m] + '. What is the annual effective rate of interest?',
+      right: right, wrong: wrong,
+      hints: ['Interest is credited ' + m + ' times a year at ' + pfM('i^{(' + m + ')}/' + m) + ' each time. Compound it over a year.'],
+      why: pfM('i = (1+' + fx(j, 3) + '/' + m + ')^{' + m + '} - 1 = ' + tpct(vals[0], 2)) + '. ' + wrong[0] + ' is the nominal rate itself, ignoring the compounding within the year. ' + wrong[1] + ' treats the nominal rate as a force of interest, ' + pfM('e^{j}-1') + '. ' + wrong[2] + ' uses the discount formula ' + pfM('(1-d^{(m)}/m)^{-m}-1') + ' on an interest rate. ' + wrong[3] + ' converts in the wrong direction, treating the rate as an effective rate and finding the nominal rate that matches it.',
+      meta: { kind: kind, j: j, m: m },
+    });
+  };
+
+  // ---------- C7-03 Equations of value, yield rates, solving for time and rate ----------
+  G['C7-03'] = function (r) {
+    const kind = r.pick(['single-payment', 'solve-x', 'yield-rate', 'time-to-target', 'pv-table', 'compare-mc']);
+    const who = pfWho(r), co = pfCo(r);
+    if (kind === 'single-payment' || kind === 'compare-mc') {
+      const i = pfRate(r, 40, 100), t1 = r.int(1, 3), t2 = t1 + r.int(2, 4), T = t2 + r.int(2, 5), D1 = r.int(5, 40) * 100, D2 = r.int(5, 40) * 100;
+      const key = D1 * Math.pow(1 + i, T - t1) + D2 * Math.pow(1 + i, T - t2);
+      const prompt = who + ' owes ' + co + ' ' + usd(D1, 0) + ' due in ' + t1 + ' years and ' + usd(D2, 0) + ' due in ' + t2 + ' years. ' + who + ' wants to settle both debts with one payment in ' + T + ' years. At an annual effective rate of ' + pct(i, 1);
+      if (kind === 'single-payment') {
+        const alt = D1 * pfR6(Math.pow(1 + i, T - t1)) + D2 * pfR6(Math.pow(1 + i, T - t2));
+        return num({
+          prompt: prompt + ', find the amount of that single payment, to the nearest cent.',
+          answer: r2(key), tol: pfTolM(key, alt), unit: 'dollars',
+          hints: ['Choose the date of the new payment, time ' + T + ', as the comparison date and accumulate each debt to it.', pfM('X = D_1(1+i)^{' + T + '-' + t1 + '} + D_2(1+i)^{' + T + '-' + t2 + '}') + '.'],
+          why: 'At time ' + T + ', ' + usd(D1, 0) + ' has accumulated for ' + (T - t1) + ' years and ' + usd(D2, 0) + ' for ' + (T - t2) + ' years: ' + pfM('X = ' + tnum(D1, 0) + '(' + fx(1 + i, 3) + ')^{' + (T - t1) + '} + ' + tnum(D2, 0) + '(' + fx(1 + i, 3) + ')^{' + (T - t2) + '} = ' + tnum(key, 2)) + '. The single payment is ' + usd(key) + '.',
+          meta: { kind: kind, i: i, t1: t1, t2: t2, T: T, D1: D1, D2: D2 },
+        });
+      }
+      const vals = [key, D1 * Math.pow(1 + i, -t1) + D2 * Math.pow(1 + i, -t2), D1 + D2, D1 * Math.pow(1 + i, t1 - T) + D2 * Math.pow(1 + i, t2 - T), D1 * (1 + i * (T - t1)) + D2 * (1 + i * (T - t2))];
+      if (!spread(vals)) again();
+      const right = usd(vals[0]), wrong = vals.slice(1).map(function (x) { return usd(x); });
+      return mc(r, {
+        prompt: prompt + ', what is the amount of that single payment?',
+        right: right, wrong: wrong,
+        hints: ['The payment is made at time ' + T + ', so the debts must be moved to that date. Is each debt earlier or later than time ' + T + '?'],
+        why: 'Both debts fall due before time ' + T + ', so each is accumulated: ' + pfM(tnum(D1, 0) + '(1+i)^{' + (T - t1) + '} + ' + tnum(D2, 0) + '(1+i)^{' + (T - t2) + '} = ' + right) + '. ' + wrong[0] + ' is the present value at time 0, never moved to time ' + T + '. ' + wrong[1] + ' adds the debts with no interest. ' + wrong[2] + ' discounts each debt back from its due date instead of accumulating it forward to time ' + T + ', the wrong direction. ' + wrong[3] + ' accumulates with simple interest instead of compound interest.',
+        meta: { kind: kind, i: i, t1: t1, t2: t2, T: T, D1: D1, D2: D2 },
+      });
+    }
+    if (kind === 'solve-x') {
+      const i = pfRate(r, 40, 100), L = r.int(10, 80) * 500, a = r.int(2, 4), b = a + r.int(2, 4), mult = r.pick([2, 3]);
+      const X = L / (Math.pow(1 + i, -a) + mult * Math.pow(1 + i, -b)), alt = L / (pfR6(Math.pow(1 + i, -a)) + mult * pfR6(Math.pow(1 + i, -b)));
+      return num({
+        prompt: who + ' borrows ' + usd(L, 0) + ' from ' + co + ' at an annual effective rate of ' + pct(i, 1) + ' and agrees to repay it with a payment of ' + pfM('X') + ' at the end of year ' + a + ' and a payment of ' + pfM(mult + 'X') + ' at the end of year ' + b + '. Find ' + pfM('X') + ', to the nearest cent.',
+        answer: r2(X), tol: pfTolM(X, alt), unit: 'dollars',
+        hints: ['At the loan date, the loan equals the present value of the repayments: ' + pfM(tnum(L, 0) + ' = Xv^{' + a + '} + ' + mult + 'Xv^{' + b + '}') + '.', 'Factor out ' + pfM('X') + ' and divide.'],
+        why: pfM(tnum(L, 0) + ' = X[v^{' + a + '} + ' + mult + 'v^{' + b + '}] = X[' + fx(Math.pow(1 + i, -a), 6) + ' + ' + mult + '(' + fx(Math.pow(1 + i, -b), 6) + ')] = X(' + fx(Math.pow(1 + i, -a) + mult * Math.pow(1 + i, -b), 6) + ')') + ', so ' + pfM('X = ' + tnum(L, 0) + '/' + fx(Math.pow(1 + i, -a) + mult * Math.pow(1 + i, -b), 6) + ' = ' + tnum(X, 2)) + '.',
+        meta: { kind: kind, i: i, L: L, a: a, b: b, mult: mult },
+      });
+    }
+    if (kind === 'yield-rate') {
+      const t1 = r.int(1, 3), t2 = t1 + r.int(1, 4), C1 = r.int(4, 30) * 100, C2 = r.int(4, 30) * 100, i0 = r.int(30, 140) / 1000;
+      const P = r2(C1 * Math.pow(1 + i0, -t1) + C2 * Math.pow(1 + i0, -t2));
+      const y = pfBisect(function (i) { return C1 * Math.pow(1 + i, -t1) + C2 * Math.pow(1 + i, -t2) - P; }, 0, 1);
+      return num({
+        prompt: who + ' invests ' + usd(P) + ' at ' + co + ' in a contract that returns ' + usd(C1, 0) + ' at the end of year ' + t1 + ' and ' + usd(C2, 0) + ' at the end of year ' + t2 + '. Find the annual effective yield rate, as a percent to two decimal places.',
+        answer: r2(100 * y), tol: '0.01', unit: '%',
+        hints: ['The yield rate ' + pfM('i') + ' makes the present value of the returns equal the investment: ' + pfM(tnum(P, 2) + ' = ' + tnum(C1, 0) + 'v^{' + t1 + '} + ' + tnum(C2, 0) + 'v^{' + t2 + '}') + '.', 'Solve numerically (a financial calculator, or trial and error): try rates and adjust until the present value of the returns is ' + usd(P) + '.'],
+        why: 'Solving ' + pfM(tnum(P, 2) + ' = ' + tnum(C1, 0) + '(1+i)^{-' + t1 + '} + ' + tnum(C2, 0) + '(1+i)^{-' + t2 + '}') + ' numerically gives ' + pfM('i = ' + tpct(y, 4)) + ', or ' + fx(100 * y, 2) + '%. Check: ' + usd(C1, 0) + ' × ' + fx(Math.pow(1 + y, -t1), 6) + ' + ' + usd(C2, 0) + ' × ' + fx(Math.pow(1 + y, -t2), 6) + ' = ' + usd(C1 * Math.pow(1 + y, -t1) + C2 * Math.pow(1 + y, -t2)) + '.',
+        meta: { kind: kind, P: P, t1: t1, t2: t2, C1: C1, C2: C2 },
+      });
+    }
+    if (kind === 'time-to-target') {
+      const P = r.pick([3000, 5000, 8000, 12000]), mult = r.pick([1.4, 1.6, 1.8, 2.2, 2.5]), i = pfRate(r, 35, 95);
+      const T = P * mult, n = Math.log(T / P) / Math.log(1 + i);
+      if (n < 3 || n > 30) again();
+      return num({
+        prompt: who + ' puts ' + usd(P, 0) + ' into an account at ' + co + ' that earns an annual effective rate of ' + pct(i, 1) + ' and wants it to grow to ' + usd(T, 0) + '. How many years does it take? Give the time in years to two decimal places.',
+        answer: r2(n), tol: '0.01', unit: 'years',
+        hints: ['Solve ' + pfM(tnum(P, 0) + '(1+i)^n = ' + tnum(T, 0)) + ' for ' + pfM('n') + ' using logarithms.', pfM('n = \\ln(' + fx(mult, 1) + ')/\\ln(1+i)') + '.'],
+        why: pfM('(1+' + fx(i, 3) + ')^n = ' + fx(mult, 1) + '\\ \\Rightarrow\\ n = \\dfrac{\\ln ' + fx(mult, 1) + '}{\\ln ' + fx(1 + i, 3) + '} = \\dfrac{' + fx(Math.log(mult), 6) + '}{' + fx(Math.log(1 + i), 6) + '} = ' + fx(n, 2)) + ' years.',
+        meta: { kind: kind, P: P, T: T, i: i },
+      });
+    }
+    // pv-table
+    const i = pfRate(r, 40, 100), ts = [1, 3, 5, 8].map(function (t) { return t + r.int(0, 1); }), cf = ts.map(function () { return r.int(5, 40) * 100; });
+    const pvs = cf.map(function (c, k) { return c * Math.pow(1 + i, -ts[k]); });
+    const rows = ts.map(function (t, k) { return [String(t), usd(cf[k], 0), { v: r2(pvs[k]), tol: 0.01 }]; });
+    rows.push(['Total', usd(sum(cf), 0), { v: r2(sum(pvs)), tol: 0.02 }]);
+    return tb({
+      prompt: co + ' expects the following payments. At an annual effective rate of ' + pct(i, 1) + ', fill in the present value of each payment at time 0 (to the nearest cent) and the total present value. Compute each from the stated rate without rounding the discount factors.',
+      header: ['Time (years)', 'Payment', 'Present value (dollars)'], rows: rows,
+      hints: ['Each present value is ' + pfM('C(1+i)^{-t}') + '.', 'The total is the sum of the four present values, which is the value of the equation of value at time 0.'],
+      why: cf.map(function (c, k) { return usd(c, 0) + ' × ' + fx(Math.pow(1 + i, -ts[k]), 6) + ' = ' + usd(pvs[k]); }).join('; ') + '. The total present value is ' + usd(sum(pvs)) + '.',
+      meta: { kind: kind, i: i, t: ts, cf: cf },
+    });
+  };
+
+  // ---------- C7-04 Level annuities ----------
+  G['C7-04'] = function (r) {
+    const kind = r.pick(['loan-payment', 'accum-due', 'deferred', 'solve-n', 'perpetuity', 'factor-table', 'deferred-mc']);
+    const who = pfWho(r), co = pfCo(r);
+    const i = pfRate(r, 35, 95);
+    if (kind === 'loan-payment') {
+      const L = r.int(10, 80) * 1000, n = r.int(5, 25);
+      const P = L / aImm(n, i), alt = L / pfR6(aImm(n, i));
+      return num({
+        prompt: who + ' borrows ' + usd(L, 0) + ' from ' + co + ' at an annual effective rate of ' + pct(i, 1) + ' and repays it with level payments at the end of each year for ' + n + ' years. Find the annual payment, to the nearest cent.',
+        answer: r2(P), tol: pfTolM(P, alt), unit: 'dollars',
+        hints: ['The loan is the present value of an annuity-immediate: ' + pfM('L = P\\,a_{' + pfAngl(n) + '}') + '.', pfM('a_{' + pfAngl(n) + '} = (1-v^{' + n + '})/i') + '.'],
+        why: pfM('a_{' + pfAngl(n) + '} = (1-1.' + String(Math.round(i * 1000)).padStart(3, '0') + '^{-' + n + '})/' + fx(i, 3) + ' = ' + fx(aImm(n, i), 6)) + ', so ' + pfM('P = ' + tnum(L, 0) + '/' + fx(aImm(n, i), 6) + ' = ' + tnum(P, 2)) + ', or ' + usd(P) + ' a year.',
+        meta: { kind: kind, L: L, n: n, i: i },
+      });
+    }
+    if (kind === 'accum-due') {
+      const P = r.int(4, 30) * 100, n = r.int(8, 30);
+      const av = P * sDue(n, i), alt = P * pfR6(sDue(n, i));
+      return num({
+        prompt: who + ' deposits ' + usd(P, 0) + ' at the start of each year for ' + n + ' years into a retirement account at ' + co + ' earning an annual effective rate of ' + pct(i, 1) + '. Find the account balance at the end of year ' + n + ', immediately after the interest for the year is credited, to the nearest cent.',
+        answer: r2(av), tol: pfTolM(av, alt), unit: 'dollars',
+        hints: ['Deposits at the start of each year form an annuity-due; the balance at the end of year ' + n + ' is its accumulated value ' + pfM('P\\,\\ddot{s}_{' + pfAngl(n) + '}') + '.', pfM('\\ddot{s}_{' + pfAngl(n) + '} = (1+i)s_{' + pfAngl(n) + '} = [(1+i)^{' + n + '}-1]/d') + '.'],
+        why: pfM('\\ddot{s}_{' + pfAngl(n) + '} = ((1+' + fx(i, 3) + ')^{' + n + '}-1)/d = ' + fx(sDue(n, i), 6) + '\\text{ with }d = ' + fx(dOf(i), 6)) + ', so the balance is ' + usd(P, 0) + ' × ' + fx(sDue(n, i), 6) + ' = ' + usd(av) + '.',
+        meta: { kind: kind, P: P, n: n, i: i },
+      });
+    }
+    if (kind === 'deferred') {
+      const P = r.int(8, 40) * 100, k = r.int(3, 12), m = r.int(8, 25);
+      const pv = P * aImm(m, i) * Math.pow(1 + i, -k), alt = P * pfR6(aImm(m, i)) * pfR6(Math.pow(1 + i, -k));
+      return num({
+        prompt: who + ' will receive ' + usd(P, 0) + ' at the end of each year for ' + m + ' years from ' + co + ', with the first payment at the end of year ' + (k + 1) + '. Find the present value today at an annual effective rate of ' + pct(i, 1) + ', to the nearest cent.',
+        answer: r2(pv), tol: pfTolM(pv, alt), unit: 'dollars',
+        hints: ['The annuity-immediate of ' + m + ' payments, valued one period before its first payment, is at time ' + k + '.', pfM('PV = P\\,a_{' + pfAngl(m) + '}\\,v^{' + k + '}') + '.'],
+        why: 'Just before the first payment, at time ' + k + ', the value is ' + usd(P, 0) + ' × ' + pfM('a_{' + pfAngl(m) + '} = ' + fx(aImm(m, i), 6)) + ' = ' + usd(P * aImm(m, i)) + '. Discounting ' + k + ' years: ' + usd(P * aImm(m, i)) + ' × ' + fx(Math.pow(1 + i, -k), 6) + ' = ' + usd(pv) + '.',
+        meta: { kind: kind, P: P, k: k, m: m, i: i },
+      });
+    }
+    if (kind === 'solve-n') {
+      const L = r.int(10, 60) * 1000, P = Math.round(L * i * r.int(14, 30) / 10 / 100) * 100;
+      if (P <= L * i * 1.1) again();
+      const n = -Math.log(1 - L * i / P) / Math.log(1 + i), nf = Math.floor(n);
+      if (n - nf < 0.08 || n - nf > 0.92 || nf < 3) again();
+      return num({
+        prompt: who + ' borrows ' + usd(L, 0) + ' from ' + co + ' at an annual effective rate of ' + pct(i, 1) + ' and repays it with payments of ' + usd(P, 0) + ' at the end of each year, followed by a smaller final payment one year after the last full payment. How many full payments of ' + usd(P, 0) + ' are made?',
+        answer: nf, tol: '0', unit: 'payments',
+        hints: ['Solve ' + pfM(tnum(L, 0) + ' = ' + tnum(P, 0) + '\\,a_{' + pfAngl('n') + '}') + ' for ' + pfM('n') + '; it will not be a whole number.', pfM('a_{' + pfAngl('n') + '} = (1-v^n)/i') + ' gives ' + pfM('v^n = 1 - Li/P') + '.'],
+        why: pfM('a_{' + pfAngl('n') + '} = ' + tnum(L, 0) + '/' + tnum(P, 0) + ' = ' + fx(L / P, 6)) + ', so ' + pfM('v^n = 1 - ' + fx(i, 3) + '(' + fx(L / P, 6) + ') = ' + fx(1 - L * i / P, 6)) + ' and ' + pfM('n = -\\ln(' + fx(1 - L * i / P, 6) + ')/\\ln(' + fx(1 + i, 3) + ') = ' + fx(n, 4)) + '. So ' + nf + ' full payments are made, and the final smaller payment follows.',
+        meta: { kind: kind, L: L, P: P, i: i },
+      });
+    }
+    if (kind === 'perpetuity') {
+      const P = r.int(10, 60) * 500, f = r.int(1, 8), due = r.pick([false, true]);
+      // payments of P forever: first at the end of year f (immediate form deferred f-1 years)
+      const pv = P / i * Math.pow(1 + i, -(f - 1));
+      return num({
+        prompt: co + ' wants to endow a scholarship that pays ' + usd(P, 0) + ' at the end of each year forever, with the first payment at the end of year ' + f + '. At an annual effective rate of ' + pct(i, 1) + ', find the amount that must be deposited today, to the nearest cent.',
+        answer: r2(pv), tol: pfTolM(pv, P / i * pfR6(Math.pow(1 + i, -(f - 1)))), unit: 'dollars',
+        hints: ['A perpetuity-immediate pays at the end of each year, starting one year after the date at which it is valued, and is worth ' + pfM('P/i') + ' there.', f === 1 ? 'Here the first payment is one year from today, so no deferral is needed.' : 'Here that date is the end of year ' + (f - 1) + ', so discount ' + pfM('P/i') + ' back ' + (f - 1) + ' years.'],
+        why: 'At time ' + (f - 1) + ' the perpetuity is worth ' + usd(P, 0) + '/' + fx(i, 3) + ' = ' + usd(P / i) + '. ' + (f === 1 ? 'That time is today, so the deposit is ' + usd(pv) + '.' : 'Discounting ' + (f - 1) + ' years gives ' + usd(P / i) + ' × ' + fx(Math.pow(1 + i, -(f - 1)), 6) + ' = ' + usd(pv) + '.'),
+        meta: { kind: kind, P: P, f: f, i: i },
+      });
+    }
+    if (kind === 'factor-table') {
+      const ns = [r.int(5, 12), r.int(15, 30)];
+      const rows = ns.map(function (n) {
+        return [String(n), { v: r4(aImm(n, i)), tol: 0.0001 }, { v: r4(aDue(n, i)), tol: 0.0001 }, { v: r4(sImm(n, i)), tol: 0.0001 }, { v: r4(sDue(n, i)), tol: 0.0001 }];
+      });
+      return tb({
+        prompt: 'At an annual effective rate of ' + pct(i, 1) + ', fill in the value of an annuity of 1 per year for ' + ns[0] + ' years and for ' + ns[1] + ' years, to four decimal places.',
+        header: ['Number of payments n', 'Present value, payments at year ends', 'Present value, payments at year starts', 'Accumulated value at time n, payments at year ends', 'Accumulated value at time n, payments at year starts'], rows: rows,
+        hints: ['Annuity-immediate: ' + pfM('a_{' + pfAngl('n') + '} = (1-v^n)/i') + ' and ' + pfM('s_{' + pfAngl('n') + '} = ((1+i)^n-1)/i') + '.', 'The annuity-due factors are the immediate factors times ' + pfM('1+i') + ': ' + pfM('\\ddot{a}_{' + pfAngl('n') + '} = (1+i)a_{' + pfAngl('n') + '}') + ' and ' + pfM('\\ddot{s}_{' + pfAngl('n') + '} = (1+i)s_{' + pfAngl('n') + '}') + '.'],
+        why: ns.map(function (n) { return 'For ' + pfM('n = ' + n) + ': ' + pfM('a_{' + pfAngl(n) + '} = ' + f4(aImm(n, i)) + ',\\ \\ddot{a}_{' + pfAngl(n) + '} = ' + f4(aDue(n, i)) + ',\\ s_{' + pfAngl(n) + '} = ' + f4(sImm(n, i)) + ',\\ \\ddot{s}_{' + pfAngl(n) + '} = ' + f4(sDue(n, i))); }).join('. ') + '.',
+        meta: { kind: kind, i: i, ns: ns },
+      });
+    }
+    // mc: a deferred annuity
+    const P = r.int(8, 40) * 100, k = r.int(3, 10), m = r.int(8, 20);
+    const vals = [P * aImm(m, i) * Math.pow(1 + i, -k), P * aImm(m, i) * Math.pow(1 + i, -(k + 1)), P * aImm(m, i) * Math.pow(1 + i, -(k - 1)), P * aDue(m, i) * Math.pow(1 + i, -k), P * aImm(k + m, i)];
+    if (!spread(vals)) again();
+    const right = usd(vals[0]), wrong = vals.slice(1).map(function (x) { return usd(x); });
+    return mc(r, {
+      prompt: co + ' will pay ' + who + ' ' + usd(P, 0) + ' at the end of each year for ' + m + ' years, with the first payment at the end of year ' + (k + 1) + '. At an annual effective rate of ' + pct(i, 1) + ', what is the present value today of these payments?',
+      right: right, wrong: wrong,
+      hints: ['The ' + m + ' payments form an annuity-immediate. At what time is it valued by the formula ' + pfM('a_{' + pfAngl(m) + '}') + '?'],
+      why: 'The annuity-immediate formula values the payments one period before the first one, which is time ' + k + '. So ' + pfM('PV = P\\,a_{' + pfAngl(m) + '}\\,v^{' + k + '} = ' + right) + '. ' + wrong[0] + ' discounts ' + (k + 1) + ' years, as if the first payment came at the end of year ' + (k + 2) + '. ' + wrong[1] + ' discounts only ' + (k - 1) + ' years. ' + wrong[2] + ' uses an annuity-due factor for payments made at the end of the year. ' + wrong[3] + ' is the value of ' + (k + m) + ' payments with none deferred.',
+      meta: { kind: kind, P: P, k: k, m: m, i: i },
+    });
+  };
+
+  // ---------- C7-05 Annuities payable more or less often than interest is convertible; continuous annuities ----------
+  G['C7-05'] = function (r) {
+    const kind = r.pick(['mthly-nominal', 'every-k-years', 'continuous', 'mthly-effective', 'mthly-table', 'frequency-mc']);
+    const who = pfWho(r), co = pfCo(r);
+    if (kind === 'mthly-nominal') {
+      const P = r.int(2, 12) * 50, n = r.int(3, 20), j = pfRate(r, 50, 100);
+      const pv = P * aImm(12 * n, j / 12), alt = P * pfR6(aImm(12 * n, j / 12));
+      return num({
+        prompt: who + ' takes a ' + n + '-year car loan from ' + co + ' at a nominal annual rate of ' + pct(j, 1) + ' convertible monthly and repays it with payments of ' + usd(P, 0) + ' at the end of each month. Find the amount borrowed, to the nearest cent.',
+        answer: r2(pv), tol: pfTolM(pv, alt), unit: 'dollars',
+        hints: ['Payments and interest conversion are both monthly, so work with the monthly rate ' + pfM('j = i^{(12)}/12 = ' + fx(j / 12, 6)) + ' and ' + pfM(12 * n) + ' payments.', 'The amount borrowed is the present value ' + pfM('P\\,a_{' + pfAngl(12 * n) + '\\,j}') + '.'],
+        why: pfM('j = ' + fx(j, 3) + '/12 = ' + fx(j / 12, 6)) + ', and ' + pfM('a_{' + pfAngl(12 * n) + '\\,j} = (1-(1+j)^{-' + 12 * n + '})/j = ' + fx(aImm(12 * n, j / 12), 6)) + '. The amount borrowed is ' + usd(P, 0) + ' × ' + fx(aImm(12 * n, j / 12), 6) + ' = ' + usd(pv) + '.',
+        meta: { kind: kind, P: P, n: n, j: j },
+      });
+    }
+    if (kind === 'every-k-years') {
+      const k = r.pick([2, 3, 4, 5]), cnt = r.int(4, 10), N = k * cnt, P = r.int(4, 30) * 100, i = pfRate(r, 40, 90);
+      const pv = P * aImm(N, i) / sImm(k, i), alt = P * pfR6(aImm(N, i)) / pfR6(sImm(k, i));
+      return num({
+        prompt: 'A trust at ' + co + ' pays ' + usd(P, 0) + ' at the end of every ' + k + 'th year for ' + N + ' years (so ' + cnt + ' payments, the first at the end of year ' + k + '). At an annual effective rate of ' + pct(i, 1) + ', find the present value today, to the nearest cent.',
+        answer: r2(pv), tol: pfTolM(pv, alt), unit: 'dollars',
+        hints: ['Find the level payment ' + pfM('R') + ' made at the end of every year that is equivalent to ' + usd(P, 0) + ' at the end of every ' + k + ' years: ' + pfM('R\\,s_{' + pfAngl(k) + '} = ' + tnum(P, 0)) + '.', 'Then the present value is ' + pfM('R\\,a_{' + pfAngl(N) + '}') + '.'],
+        why: pfM('R = ' + tnum(P, 0) + '/s_{' + pfAngl(k) + '} = ' + tnum(P, 0) + '/' + fx(sImm(k, i), 6) + ' = ' + tnum(P / sImm(k, i), 4)) + ', and ' + pfM('a_{' + pfAngl(N) + '} = ' + fx(aImm(N, i), 6)) + ', so the present value is ' + usd(P / sImm(k, i)) + ' × ' + fx(aImm(N, i), 6) + ' = ' + usd(pv) + '.',
+        meta: { kind: kind, k: k, N: N, P: P, i: i },
+      });
+    }
+    if (kind === 'continuous') {
+      const R = r.int(4, 40) * 500, n = r.int(5, 25), i = pfRate(r, 40, 90), dl = Math.log(1 + i);
+      const pv = R * (1 - Math.exp(-dl * n)) / dl, alt = R * (1 - pfR6(Math.exp(-dl * n))) / pfR6(dl);
+      return num({
+        prompt: co + ' pays a pension that is modeled as a continuous payment stream at an annual rate of ' + usd(R, 0) + ' per year for ' + n + ' years. At an annual effective interest rate of ' + pct(i, 1) + ', find the present value, to the nearest cent.',
+        answer: r2(pv), tol: pfTolM(pv, alt), unit: 'dollars',
+        hints: ['A continuous annuity of ' + pfM('R') + ' per year has present value ' + pfM('R\\,\\bar{a}_{' + pfAngl(n) + '}') + ', with ' + pfM('\\bar{a}_{' + pfAngl(n) + '} = (1-v^n)/\\delta') + '.', 'The force of interest is ' + pfM('\\delta = \\ln(1+i) = ' + fx(dl, 6)) + '.'],
+        why: pfM('\\delta = \\ln ' + fx(1 + i, 3) + ' = ' + fx(dl, 6)) + ' and ' + pfM('\\bar{a}_{' + pfAngl(n) + '} = (1-' + fx(Math.pow(1 + i, -n), 6) + ')/' + fx(dl, 6) + ' = ' + fx((1 - Math.pow(1 + i, -n)) / dl, 6)) + '. The present value is ' + usd(R, 0) + ' × ' + fx((1 - Math.pow(1 + i, -n)) / dl, 6) + ' = ' + usd(pv) + '.',
+        meta: { kind: kind, R: R, n: n, i: i },
+      });
+    }
+    if (kind === 'mthly-effective') {
+      const P = r.int(2, 14) * 50, n = r.int(3, 15), i = pfRate(r, 40, 90), jm = Math.pow(1 + i, 1 / 12) - 1;
+      const pv = P * aImm(12 * n, jm), alt = P * aImm(12 * n, roundTo(jm, 7));
+      return num({
+        prompt: who + ' will receive ' + usd(P, 0) + ' at the end of each month for ' + n + ' years from an annuity issued by ' + co + '. The annual effective rate of interest is ' + pct(i, 1) + '. Find the present value, to the nearest cent.',
+        answer: r2(pv), tol: pfTolM(pv, alt), unit: 'dollars',
+        hints: ['The effective monthly rate is ' + pfM('j = (1+i)^{1/12}-1') + '; use it with ' + pfM(12 * n) + ' monthly payments.', pfM('PV = P\\,a_{' + pfAngl(12 * n) + '\\,j}') + '. (Equivalently ' + pfM('12P\\,a^{(12)}_{' + pfAngl(n) + '}') + ' with ' + pfM('a^{(12)}_{' + pfAngl(n) + '} = a_{' + pfAngl(n) + '}\\,i/i^{(12)}') + '.)'],
+        why: pfM('j = ' + fx(1 + i, 3) + '^{1/12} - 1 = ' + fx(jm, 7)) + ', and ' + pfM('a_{' + pfAngl(12 * n) + '\\,j} = (1-(1+j)^{-' + 12 * n + '})/j = ' + fx(aImm(12 * n, jm), 6)) + '. The present value is ' + usd(P, 0) + ' × ' + fx(aImm(12 * n, jm), 6) + ' = ' + usd(pv) + '.',
+        meta: { kind: kind, P: P, n: n, i: i },
+      });
+    }
+    if (kind === 'mthly-table') {
+      const i = pfRate(r, 40, 90), n = r.int(8, 25);
+      const rows = [2, 4, 12].map(function (m) {
+        const im = nominalFromEff(i, m);
+        return [String(m), { v: r2(100 * im), tol: 0.01 }, { v: r4(aImm(n, i) * i / im), tol: 0.0001 }];
+      });
+      return tb({
+        prompt: 'At an annual effective rate of ' + pct(i, 1) + ', ' + pfM('a_{' + pfAngl(n) + '} = ' + f4(aImm(n, i))) + '. For an annuity of total ' + n + ' years paying 1 per year in ' + pfM('m') + ' equal installments at the end of each ' + pfM('1/m') + ' of a year, fill in the equivalent nominal rate ' + pfM('i^{(m)}') + ' as a percent to two decimal places and the present value ' + pfM('a^{(m)}_{' + pfAngl(n) + '}') + ' to four decimal places.',
+        header: ['m (payments per year)', 'Nominal rate i^(m) (%)', 'Present value of the annuity a^(m)'], rows: rows,
+        hints: [pfM('i^{(m)} = m[(1+i)^{1/m}-1]') + '.', pfM('a^{(m)}_{' + pfAngl(n) + '} = \\dfrac{i}{i^{(m)}}\\,a_{' + pfAngl(n) + '}') + '.'],
+        why: [2, 4, 12].map(function (m) { const im = nominalFromEff(i, m); return 'For ' + pfM('m = ' + m) + ': ' + pfM('i^{(' + m + ')} = ' + tpct(im, 2) + '\\text{ and }a^{(' + m + ')}_{' + pfAngl(n) + '} = ' + fx(i, 3) + '(' + f4(aImm(n, i)) + ')/' + fx(im, 6) + ' = ' + f4(aImm(n, i) * i / im)); }).join('. ') + '.',
+        meta: { kind: kind, i: i, n: n },
+      });
+    }
+    // mc: monthly payments
+    const P = r.int(2, 12) * 50, n = r.int(5, 20), i = pfRate(r, 50, 100), jm = Math.pow(1 + i, 1 / 12) - 1, dl = Math.log(1 + i);
+    const vals = [P * aImm(12 * n, jm), 12 * P * aImm(n, i), P * aImm(12 * n, i / 12), P * aImm(12 * n, jm) * (1 + jm), 12 * P * (1 - Math.exp(-dl * n)) / dl];
+    if (!spread(vals)) again();
+    const right = usd(vals[0]), wrong = vals.slice(1).map(function (x) { return usd(x); });
+    return mc(r, {
+      prompt: co + ' pays ' + who + ' ' + usd(P, 0) + ' at the end of each month for ' + n + ' years. At an annual effective rate of ' + pct(i, 1) + ', what is the present value of the payments?',
+      right: right, wrong: wrong,
+      hints: ['Payments are monthly, so the interest rate per period must be the effective monthly rate equivalent to the annual effective rate.'],
+      why: pfM('j = (1+i)^{1/12}-1 = ' + fx(jm, 7)) + ' and ' + pfM('PV = P\\,a_{' + pfAngl(12 * n) + '\\,j} = ' + right) + '. ' + wrong[0] + ' pays the year\'s ' + usd(12 * P, 0) + ' at the end of each year, which delays the money. ' + wrong[1] + ' divides the annual effective rate by 12 as if it were a nominal rate convertible monthly. ' + wrong[2] + ' uses an annuity-due (payments at the start of each month). ' + wrong[3] + ' treats the payments as a continuous stream.',
+      meta: { kind: kind, P: P, n: n, i: i },
+    });
+  };
+
+  // ---------- C7-06 Varying annuities ----------
+  G['C7-06'] = function (r) {
+    const kind = r.pick(['increasing', 'arithmetic', 'decreasing', 'geometric', 'perpetuity', 'pv-table', 'geometric-mc']);
+    const who = pfWho(r), co = pfCo(r);
+    const i = pfRate(r, 40, 95);
+    if (kind === 'increasing') {
+      const P = r.int(2, 20) * 50, n = r.int(5, 20);
+      const pv = P * Ia(n, i), alt = P * pfR6(Ia(n, i));
+      return num({
+        prompt: co + ' pays a benefit of ' + usd(P, 0) + ' at the end of year 1, ' + usd(2 * P, 0) + ' at the end of year 2, and so on, increasing by ' + usd(P, 0) + ' each year, with the last payment of ' + usd(n * P, 0) + ' at the end of year ' + n + '. At an annual effective rate of ' + pct(i, 1) + ', find the present value, to the nearest cent.',
+        answer: r2(pv), tol: pfTolM(pv, alt), unit: 'dollars',
+        hints: ['Payments ' + pfM('P, 2P, \\ldots, nP') + ' at the end of the years form ' + pfM('P\\,(Ia)_{' + pfAngl(n) + '}') + '.', pfM('(Ia)_{' + pfAngl(n) + '} = (\\ddot{a}_{' + pfAngl(n) + '} - nv^n)/i') + '.'],
+        why: pfM('\\ddot{a}_{' + pfAngl(n) + '} = ' + fx(aDue(n, i), 6) + ',\\ nv^n = ' + fx(n * Math.pow(1 + i, -n), 6)) + ', so ' + pfM('(Ia)_{' + pfAngl(n) + '} = (' + fx(aDue(n, i), 6) + ' - ' + fx(n * Math.pow(1 + i, -n), 6) + ')/' + fx(i, 3) + ' = ' + fx(Ia(n, i), 6)) + '. The present value is ' + usd(P, 0) + ' × ' + fx(Ia(n, i), 6) + ' = ' + usd(pv) + '.',
+        meta: { kind: kind, P: P, n: n, i: i },
+      });
+    }
+    if (kind === 'arithmetic') {
+      const n = r.int(6, 20), F = r.int(10, 40) * 100, up = r.pick([true, false]);
+      const G0 = up ? r.int(2, 10) * 20 : -r.int(2, 8) * 10;
+      if (F + (n - 1) * G0 <= 0) again();
+      const base = (aImm(n, i) - n * Math.pow(1 + i, -n)) / i;
+      const pv = F * aImm(n, i) + G0 * base, alt = F * pfR6(aImm(n, i)) + G0 * pfR6(base);
+      return num({
+        prompt: co + ' pays ' + who + ' a ' + n + '-year annuity with the first payment of ' + usd(F, 0) + ' at the end of year 1, and each later payment ' + (up ? usd(G0, 0) + ' larger' : usd(-G0, 0) + ' smaller') + ' than the one before (the last payment is at the end of year ' + n + '). At an annual effective rate of ' + pct(i, 1) + ', find the present value, to the nearest cent.',
+        answer: r2(pv), tol: pfTolM(pv, alt), unit: 'dollars',
+        hints: ['Split the payments into a level part ' + pfM('F') + ' and an arithmetic part ' + pfM('0, G, 2G, \\ldots, (n-1)G') + '.', pfM('PV = F\\,a_{' + pfAngl(n) + '} + G\\,\\dfrac{a_{' + pfAngl(n) + '}-nv^n}{i}') + ' (with ' + pfM('G') + ' negative for a decreasing sequence).'],
+        why: pfM('a_{' + pfAngl(n) + '} = ' + fx(aImm(n, i), 6)) + ' and ' + pfM('(a_{' + pfAngl(n) + '}-nv^n)/i = ' + fx(base, 6)) + '. So ' + pfM('PV = ' + tnum(F, 0) + '(' + fx(aImm(n, i), 6) + ') ' + (G0 < 0 ? '-' : '+') + ' ' + Math.abs(G0) + '(' + fx(base, 6) + ') = ' + tnum(pv, 2)) + ', or ' + usd(pv) + '.',
+        meta: { kind: kind, n: n, F: F, G: G0, i: i },
+      });
+    }
+    if (kind === 'decreasing') {
+      const P = r.int(2, 20) * 50, n = r.int(5, 15);
+      const av = P * Da(n, i) * Math.pow(1 + i, n), alt = P * pfR6(Da(n, i)) * pfR6(Math.pow(1 + i, n));
+      return num({
+        prompt: who + ' deposits ' + usd(n * P, 0) + ' at the end of year 1, ' + usd((n - 1) * P, 0) + ' at the end of year 2, and so on, with each deposit ' + usd(P, 0) + ' smaller than the one before, until a final deposit of ' + usd(P, 0) + ' at the end of year ' + n + '. The account at ' + co + ' earns an annual effective rate of ' + pct(i, 1) + '. Find the account balance at the end of year ' + n + ', to the nearest cent.',
+        answer: r2(av), tol: pfTolM(av, alt), unit: 'dollars',
+        hints: ['The deposits ' + pfM('nP, (n-1)P, \\ldots, P') + ' have present value ' + pfM('P\\,(Da)_{' + pfAngl(n) + '}') + ', where ' + pfM('(Da)_{' + pfAngl(n) + '} = (n - a_{' + pfAngl(n) + '})/i') + '.', 'Accumulate the present value ' + n + ' years: multiply by ' + pfM('(1+i)^{' + n + '}') + '.'],
+        why: pfM('(Da)_{' + pfAngl(n) + '} = (' + n + ' - ' + fx(aImm(n, i), 6) + ')/' + fx(i, 3) + ' = ' + fx(Da(n, i), 6)) + '. Present value ' + usd(P, 0) + ' × ' + fx(Da(n, i), 6) + ' = ' + usd(P * Da(n, i)) + ', and the balance at the end of year ' + n + ' is ' + usd(P * Da(n, i)) + ' × ' + fx(Math.pow(1 + i, n), 6) + ' = ' + usd(av) + '.',
+        meta: { kind: kind, P: P, n: n, i: i },
+      });
+    }
+    if (kind === 'geometric') {
+      const n = r.int(6, 25), F = r.int(10, 60) * 100, g = r.int(15, 60) / 1000;
+      if (Math.abs(g - i) < 0.005) again();
+      const q = (1 + g) / (1 + i), pv = F * (1 - Math.pow(q, n)) / (i - g), alt = F * (1 - pfR6(Math.pow(q, n))) / (i - g);
+      return num({
+        prompt: 'A pension at ' + co + ' pays ' + usd(F, 0) + ' at the end of year 1, and each later payment is ' + pct(g, 1) + ' larger than the one before, for ' + n + ' years in all (the last payment is at the end of year ' + n + '). At an annual effective rate of ' + pct(i, 1) + ', find the present value, to the nearest cent.',
+        answer: r2(pv), tol: pfTolM(pv, alt), unit: 'dollars',
+        hints: ['The payments are ' + pfM('F, F(1+g), F(1+g)^2, \\ldots') + ', a geometric progression.', pfM('PV = F\\,\\dfrac{1-\\left(\\frac{1+g}{1+i}\\right)^n}{i-g}') + '.'],
+        why: pfM('\\dfrac{1+g}{1+i} = \\dfrac{' + fx(1 + g, 3) + '}{' + fx(1 + i, 3) + '} = ' + fx(q, 6) + '\\text{, so }PV = ' + tnum(F, 0) + '\\times\\dfrac{1-' + fx(Math.pow(q, n), 6) + '}{' + fx(i - g, 3) + '} = ' + tnum(pv, 2)) + '. The present value is ' + usd(pv) + '.',
+        meta: { kind: kind, n: n, F: F, g: g, i: i },
+      });
+    }
+    if (kind === 'perpetuity') {
+      const mode = r.pick(['arith', 'geo']);
+      if (mode === 'arith') {
+        const P = r.int(2, 20) * 50, pv = P * (1 + i) / (i * i);
+        return num({
+          prompt: co + ' establishes a fund that pays ' + usd(P, 0) + ' at the end of year 1, ' + usd(2 * P, 0) + ' at the end of year 2, ' + usd(3 * P, 0) + ' at the end of year 3, and so on, increasing by ' + usd(P, 0) + ' each year forever. At an annual effective rate of ' + pct(i, 1) + ', find the amount needed today, to the nearest cent.',
+          answer: r2(pv), tol: '0.01', unit: 'dollars',
+          hints: ['The present value of the increasing perpetuity-immediate is ' + pfM('P\\,(Ia)_{\\infty}') + ', with ' + pfM('(Ia)_\\infty = \\dfrac{1}{id} = \\dfrac{1+i}{i^2}') + '.'],
+          why: pfM('(Ia)_\\infty = (1+' + fx(i, 3) + ')/' + fx(i, 3) + '^2 = ' + fx((1 + i) / (i * i), 4)) + ', so the amount is ' + usd(P, 0) + ' × ' + fx((1 + i) / (i * i), 4) + ' = ' + usd(pv) + '.',
+          meta: { kind: kind, mode: mode, P: P, i: i },
+        });
+      }
+      const F = r.int(10, 60) * 100, g = r.int(10, Math.round(i * 1000) - 8) / 1000;
+      if (g <= 0 || i - g < 0.008) again();
+      const pv = F / (i - g);
+      return num({
+        prompt: co + ' sets up a perpetual payment stream with ' + usd(F, 0) + ' at the end of year 1 and each later payment ' + pct(g, 1) + ' larger than the one before, forever. At an annual effective rate of ' + pct(i, 1) + ', find the present value, to the nearest cent.',
+        answer: r2(pv), tol: pfTolM(pv, pv), unit: 'dollars',
+        hints: ['A geometric perpetuity converges when ' + pfM('g<i') + ': ' + pfM('PV = F/(i-g)') + '.'],
+        why: pfM('PV = F/(i-g) = ' + tnum(F, 0) + '/(' + fx(i, 3) + '-' + fx(g, 3) + ') = ' + tnum(pv, 2)) + ', or ' + usd(pv) + '.',
+        meta: { kind: kind, mode: mode, F: F, g: g, i: i },
+      });
+    }
+    if (kind === 'pv-table') {
+      const F = r.int(10, 40) * 100, G0 = r.int(2, 10) * 50, n = 4;
+      const pays = [0, 1, 2, 3].map(function (k) { return F + k * G0; });
+      const pvs = pays.map(function (p, k) { return p * Math.pow(1 + i, -(k + 1)); });
+      const rows = pays.map(function (p, k) { return [String(k + 1), { v: p, tol: 0.01 }, { v: r2(pvs[k]), tol: 0.01 }]; });
+      rows.push(['Total', '', { v: r2(sum(pvs)), tol: 0.02 }]);
+      return tb({
+        prompt: co + ' pays ' + who + ' an annuity for ' + n + ' years. The first payment, at the end of year 1, is ' + usd(F, 0) + ', and each later payment is ' + usd(G0, 0) + ' larger than the one before. At an annual effective rate of ' + pct(i, 1) + ', fill in each payment and its present value (to the nearest cent), then the total present value.',
+        header: ['End of year', 'Payment (dollars)', 'Present value (dollars)'], rows: rows,
+        hints: ['Payment ' + pfM('k') + ' is ' + pfM('F + (k-1)G') + ' with ' + pfM('F = ' + F) + ' and ' + pfM('G = ' + G0) + '.', 'Discount payment ' + pfM('k') + ' by ' + pfM('v^k') + ' and add the four present values.'],
+        why: pays.map(function (p, k) { return 'Year ' + (k + 1) + ': ' + usd(p, 0) + ' × ' + fx(Math.pow(1 + i, -(k + 1)), 6) + ' = ' + usd(pvs[k]); }).join('; ') + '. The total is ' + usd(sum(pvs)) + ' (the same as ' + pfM(tnum(F, 0) + 'a_{' + pfAngl(n) + '} + ' + G0 + '(a_{' + pfAngl(n) + '}-' + n + 'v^{' + n + '})/i') + ').',
+        meta: { kind: kind, F: F, G: G0, i: i },
+      });
+    }
+    // mc: geometric annuity
+    const n = r.int(8, 20), F = r.int(10, 50) * 100, g = r.int(15, 50) / 1000;
+    if (Math.abs(g - i) < 0.008) again();
+    const q = (1 + g) / (1 + i);
+    const vals = [F * (1 - Math.pow(q, n)) / (i - g), F * aImm(n, i), F * aImm(n, i - g), F * (1 - Math.pow(q, n)) / (i + g), F * (1 + g) * (1 - Math.pow(q, n)) / (i - g)];
+    if (i - g <= 0.01 || !spread(vals)) again();
+    const right = usd(vals[0]), wrong = vals.slice(1).map(function (x) { return usd(x); });
+    return mc(r, {
+      prompt: co + ' pays ' + who + ' ' + usd(F, 0) + ' at the end of year 1, with each later payment ' + pct(g, 1) + ' larger than the one before, for ' + n + ' years. At an annual effective rate of ' + pct(i, 1) + ', what is the present value of the payments?',
+      right: right, wrong: wrong,
+      hints: ['The ratio of successive payments is ' + pfM('1+g') + ', so each discounted payment is ' + pfM('\\frac{1+g}{1+i}') + ' times the previous one.'],
+      why: pfM('PV = F\\,\\dfrac{1-((1+g)/(1+i))^{' + n + '}}{i-g} = ' + right) + '. ' + wrong[0] + ' ignores the growth and treats the payments as level. ' + wrong[1] + ' uses ' + pfM('a_{' + pfAngl(n) + '}') + ' at the rate ' + pfM('i-g') + ' instead of the proper ratio. ' + wrong[2] + ' puts ' + pfM('i+g') + ' in the denominator, a sign error. ' + wrong[3] + ' starts the progression with a first payment of ' + pfM('F(1+g)') + ' instead of ' + pfM('F') + '.',
+      meta: { kind: kind, n: n, F: F, g: g, i: i },
+    });
+  };
+

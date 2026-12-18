@@ -181,7 +181,7 @@ The owner chose on Dec 17 that Claude writes all 19 new courses and that Codex a
 
 | Course | Title | Writer | Reviewer | State |
 |--------|-------|--------|----------|-------|
-| C1 | Introduction to actuarial science | Claude | Grok | written; internal review next |
+| C1 | Introduction to actuarial science | Claude | Grok | ready for review (internal review done) |
 | C5 | Probability for risk and insurance | Claude | Codex | ready for review (internal review done) |
 | C6 | Mathematical statistics | Claude | Grok | ready for review (internal review done) |
 | C7 | Theory of interest | Claude | Codex | ready for review (internal review done) |
@@ -189,16 +189,16 @@ The owner chose on Dec 17 that Claude writes all 19 new courses and that Codex a
 | A1 | Long-term actuarial mathematics | Claude | Codex | ready for review (internal review done) |
 | A2 | Short-term actuarial mathematics | Claude | Codex | ready for review (internal review done) |
 | A3 | Statistics for risk modeling | Claude | Codex | ready for review (internal review done) |
-| A4 | Predictive analytics | Claude | Codex | written; internal review next |
+| A4 | Predictive analytics | Claude | Codex | ready for review (internal review done) |
 | A5 | Advanced long-term actuarial mathematics | Claude | Grok | ready for review (internal review done) |
 | A6 | Advanced short-term actuarial mathematics | Claude | Grok | ready for review (internal review done) |
 | A7 | Advanced topics in predictive analytics | Claude | Codex | written; internal review next |
-| A8 | Actuarial practice and professionalism | Claude | Grok | written; internal review next |
-| P1 | Exam P review | Claude | Codex | written; internal review next |
+| A8 | Actuarial practice and professionalism | Claude | Grok | ready for review (internal review done) |
+| P1 | Exam P review | Claude | Codex | ready for review (internal review done) |
 | P2 | Exam FM review | Claude | Codex | written; internal review next |
-| P3 | Exam FAM review | Claude | Grok | written; internal review next |
+| P3 | Exam FAM review | Claude | Grok | ready for review (internal review done) |
 | P4 | Exam SRM review | Claude | Codex | written; internal review next |
-| P5 | ALTAM and ASTAM review | Claude | Grok | being written (11/13 files) |
+| P5 | ALTAM and ASTAM review | Claude | Grok | written; internal review next |
 | P6 | Exam PA review | Claude | Grok | written; internal review next |
 
 ## Psychology school: course assignments
