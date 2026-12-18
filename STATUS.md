@@ -8,7 +8,7 @@ Sixteen schools and the hub are live (see the table in HANDOFF.md). Their source
 The newest is the Actuarial Science Learning Foundation, live at https://cbaird26.github.io/learning-foundation/actuarial-science/
 (a folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer
 engineering, Nursing, Accounting, Psychology and Public health) and listed on the hub. The hub's no-script intro and
-school list name all sixteen schools. Next in the queue: Architecture (queue item 11), not started.
+school list name all sixteen schools. In progress: Architecture (queue item 11; see its section below).
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -583,6 +583,30 @@ pull request).
 | P6 | Exam PA review | 13/13 | yes | yes |
 <!-- /actuarial-course-table -->
 
+## In progress: Architecture Learning Foundation (`schools/architecture`)
+
+A school of architecture from kindergarten through a professional degree of the kind the National Architectural
+Accrediting Board (NAAB) accredits (design studios, history and theory, structures, building systems and science,
+materials and assemblies, codes and accessibility, site and urban design, construction documents and specifications,
+digital design and professional practice) to review courses for all six divisions of NCARB's Architect Registration
+Examination (ARE 5.0: Practice Management, Project Management, Programming & Analysis, Project Planning & Design,
+Project Development & Documentation, Construction & Evaluation). Owner's choices, Dec 18: "Degree plus all six ARE
+divisions"; features "Fresh ARE-style problems", "Structures and building science tools", "Drawing-based hotspot
+questions" and "Python for building performance"; "Claude writes all", with Codex and Grok giving second-opinion reviews
+by pull request.
+
+| Step | State |
+| --- | --- |
+| 0. Current ARE, AXP and licensure facts from primary sources | done (Dec 18): NCARB's ARE 5.0 Guidelines (June 2026) and ARE booklet (April 2026): six divisions (Practice Management 65 items, 2 h 40 min; Project Management, Programming & Analysis and Construction & Evaluation 75 items, 3 h each; Project Planning & Design and Project Development & Documentation 100 items, 4 h 5 min each; 19 h 50 min in all), section weights, case studies in every division, item types (multiple choice, check-all-that-apply, hotspot), on-screen calculator and reference formulas, pass/fail scoring, 60-day retakes and three attempts a year, the April 27, 2026 objective update; NCARB's Pathways to Practice (ARE 6.0 and AXP 2.0 late 2028 or early 2029 at the earliest; passed ARE 5.0 divisions stay valid); AXP (3,740 hours in six areas; settings A and O); licensure (55 jurisdictions; education, experience, examination); NAAB's 2020 Conditions (rev. 2024): degree types and the program and student criteria |
+| 1. Curriculum and course files | next |
+| 2. Brief, review template, validated example lesson, rebranded app with structures and building science tools, drawing-based hotspot questions, fresh ARE-style problems and building Python | not started |
+| 3. Write the new courses (Claude writes all) | not started |
+| 4. Independent review of each course | not started |
+| 5. Integrate and build | not started |
+| 6. Test the page | not started |
+| 7. Publish (owner's yes first) | not started |
+| 8. Add to the hub | not started |
+
 ## Queue of future schools (one at a time, in this order)
 
 1. AI and machine learning (done, live)
@@ -595,7 +619,7 @@ pull request).
 8. Psychology (to the EPPP, with research methods for a PhD) (done, live)
 9. Public health and epidemiology (to the MPH and the CPH exam, with epidemiology PhD prep) (done, live)
 10. Actuarial science (to the ASA exams: P, FM, FAM, SRM, ALTAM or ASTAM, PA and ATPA) (done, live)
-11. Architecture (to the ARE)
+11. Architecture (to the ARE: all six ARE 5.0 divisions) (in progress)
 12. Pharmacy, physician assistant, dentistry or veterinary medicine (each reuses much of Medicine)
 13. Chemistry and biochemistry (to PhD prep)
 14. Earth and climate science (to graduate study)
@@ -793,3 +817,4 @@ pull request).
 - 2026-12-18: Actuarial science: a usage limit paused eight agents overnight; all resumed. All 19 new courses written (2,235 lesson items) and reviewed by Claude (215 fixes, plus lead fixes in `work/review_notes.txt`); the validator's leftover CPH rule requiring a case in every exam-review lesson was removed. Generators for every lesson of C5, C7, A1 and A2 (48 generators, 233 kinds) pass a 2,000-seed test and an independent Python cross-check (24,240 values, 0 mismatches); a wording review of every kind is running. All 66 courses validate (6,197 items); the 19 new courses' 1,172 routes show no problems. Also repaired: status edits made with a first-match pattern had overwritten the AI section's step 4, the Psychology section's step 2 and the Public health section's step 3; they are restored from history, and actuarial rows are now edited only inside their own section.
 - 2026-12-18: Actuarial science: generator wording reviewed (about 250 fixes, no wrong keys); all 66 courses validate; every new course's final, midterm and challenge graded right with its key in the browser; interface, tools and explorers tested; route test of all 66 courses at desktop and phone width (3,992 visits) found no problems. Ready to publish at `actuarial-science/` once the owner says yes.
 - 2026-12-18: Actuarial science published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/actuarial-science/ (hub folder `actuarial-science/`; the Pages deployment succeeded; checked live) and listed on the hub (sixteen schools). Its 19 new courses are ready for Codex and Grok second-opinion reviews (TEAM.md). Next: Architecture (queue item 11).
+- 2026-12-18: Architecture started (owner's choices: "Degree plus all six ARE divisions"; "Fresh ARE-style problems", "Structures and building science tools", "Drawing-based hotspot questions" and "Python for building performance"; "Claude writes all"). Step 0 done: current ARE 5.0, AXP, licensure and NAAB facts from NCARB and NAAB.
