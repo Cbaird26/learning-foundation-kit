@@ -1,0 +1,18 @@
+# Writer runs (Actuarial Science Learning Foundation)
+
+Template (background):
+Write course CODE (TITLE) of the Actuarial Science Learning Foundation. Read /home/claude/actuarial/toolkit/BRIEF.md first and follow it exactly; your course data is /home/claude/actuarial/toolkit/courses/CODE.json. Write only /home/claude/actuarial/content/CODE/L01.txt to L12.txt and project.txt. LEVEL_NOTE COURSE_NOTE COMMON_FAULTS
+
+Level notes:
+- degree, T (C5, C6, C7): Undergraduate actuarial course aimed at the matching exam: notation exactly as the brief gives it, every formula with its assumptions (payment timing, rate convention), every value computed with python3 or the act.py helper and checked in `check:`; num, table, mc, ms, matrix and cloze items, a case where natural, self items for derivations and explanations, and at most one code item per lesson.
+- degree, E (C1): Introductory survey of the profession: situations first (a household, a small insurer, a pension plan), simple expected values and premiums computed, the ASA pathway stated exactly as the brief allows; matrix, mc, ms, cloze, order, table and num items, cases with exhibits, and self items with model answers and rubrics for memos and explanations.
+- degree or ASA, P (C16, A3, A4, A7): Modeling in Python: at least two code items per lesson (usually three) on small invented data, learners writing the core computation themselves and using the actuarial module for the heavy lifting afterward; num, table and self items on interpretation; every value computed in the model solution and recomputed in the check.
+- ASA, T (A1, A2, A5, A6): Exam-level actuarial mathematics: notation exactly as the SOA uses it, every table value a computation needs given in the prompt (SULT at 5% unless stated, computed with the act.py helper), every assumption stated (UDD, payment timing, ordinary or franchise deductible, per loss or per payment); num and table items at exam difficulty, mc items with distractors from real errors, and (in A5 and A6) self items in the written-answer style with full worked model answers and rubrics that reward method and explanation.
+- ASA, E (A8): Professional practice: a situation, the framework, the decision and the communication in most lessons; the Code of Professional Conduct and the standards of practice paraphrased, never quoted; self items with model answers and rubrics, and matrix, mc, ms, cloze, order and highlight items on the control cycle, the Code and the standards; contested questions presented fairly.
+- review, X (P1-P6): Exam review: original exam-style items (five choices for P, FM, FAM and SRM; written answers with model solutions and rubrics for ALTAM, ASTAM and PA), full worked solutions with a note on the fastest method, the exam's facts exactly as the brief gives them in week 1, timed sets described in the article (how many questions, how many minutes), and self items for error analysis and study plans.
+
+Course notes: see the prompt files (one per course); the notes below record decisions that affect several courses.
+- C7 week 7 is the example lesson (loans: amortization schedules and outstanding balances). C7 week 8, C16 week 4 and P2 week 3 must use entirely new loans, numbers and items.
+- Fresh generated problems exist for every lesson of C5, C7, A1 and A2 (written separately); writers write their own items in the same notation and difficulty.
+- The SULT (Makeham A = 0.00022, B = 2.7e-6, c = 1.124, l20 = 100,000, i = 5%) is the default table in A1, A5, P3 and P5; values are computed with toolkit/act.py and given in prompts.
+- The tools and explorers: #tools, #tools-tvm, #tools-loan, #tools-bond, #tools-yield, #tools-duration, #explore-life, #explore-loss.

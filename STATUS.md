@@ -551,8 +551,8 @@ pull request).
 | --- | --- |
 | 0. Current ASA exam facts from primary sources | done (Dec 17): SOA pages and the current syllabi (Exam P January 2027, FM February 2027, FAM February 2027, SRM January 2027, PA April 2027, ALTAM and ASTAM fall 2026), the ASA requirements, VEE, the e-learning modules, FAP, ATPA, the allowed calculators, the Code of Professional Conduct and the CAS's Exams 1 and 2; the SOA board's June 2026 decision to study optimizing the ASA pathway (nothing decided); recorded in `toolkit/BRIEF.md` |
 | 1. Curriculum and course files | done (Dec 17): `work/curriculum.py`, 66 courses: K-12 from Accounting (36, the finance line with money math, financial literacy, personal finance and economics), calculus II, multivariable calculus and linear algebra from Mathematics, microeconomics, macroeconomics, financial accounting and corporate finance from Accounting (the VEE subjects), investments, derivatives and risk management from Finance, data science from AI; 19 new (C1, C5, C6, C7, C16, A1-A8, P1-P6); all 47 reused courses revalidated with 0 errors |
-| 2. Brief, review template, validated example lesson, rebranded app with interest and annuity tools, life table and loss explorers, fresh exam-style problems and actuarial Python | in progress (Dec 17): the in-page `actuarial` Python module (interest, life contingencies with the Standard Ultimate Life Table, loss models, Panjer's recursion, coverage modifications, credibility, chain-ladder and Bornhuetter-Ferguson, Black-Scholes and binomial trees, OLS, ridge, lasso, KNN, PCA, k-means, time series helpers) is built and checked against SciPy, NumPy, scikit-learn and published SULT values, and runs identically in the browser; the writer brief is written |
-| 3. Write the new courses (Claude writes all) | not started |
+| 2. Brief, review template, validated example lesson, rebranded app with interest and annuity tools, life table and loss explorers, fresh exam-style problems and actuarial Python | in progress (Dec 17): the in-page `actuarial` Python module (interest, life contingencies with the Standard Ultimate Life Table, loss models, Panjer's recursion, coverage modifications, credibility, chain-ladder and Bornhuetter-Ferguson, Black-Scholes and binomial trees, OLS, ridge, lasso, KNN, PCA, k-means, time series helpers) is built and checked against SciPy, NumPy, scikit-learn and published SULT values, and runs identically in the browser; the writer brief, review template, writer notes and example lesson (C7 L07, loans; 0 errors) are done; check expressions can use the module (`act`), and `toolkit/act.py` computes with it from the shell. Next: the tools, explorers and generators |
+| 3. Write the new courses (Claude writes all) | in progress (Dec 17): twelve writers running (C1, C5, C6, C7, C16, A1-A6, A8); A7 and P1-P6 wait for free slots |
 | 4. Independent review of each course | not started |
 | 5. Integrate and build | not started |
 | 6. Test the page | not started |
@@ -565,7 +565,7 @@ pull request).
 | C1 | Introduction to actuarial science | 0/13 | no | no |
 | C5 | Probability for risk and insurance | 0/13 | no | no |
 | C6 | Mathematical statistics | 0/13 | no | no |
-| C7 | Theory of interest | 0/13 | no | no |
+| C7 | Theory of interest | 1/13 | no | no |
 | C16 | Actuarial modeling in Python | 0/13 | no | no |
 | A1 | Long-term actuarial mathematics: survival models, insurance, annuities, premiums and policy values | 0/13 | no | no |
 | A2 | Short-term actuarial mathematics: loss models, credibility, pricing and reserving | 0/13 | no | no |
@@ -788,3 +788,4 @@ pull request).
 - 2026-12-17: Public health published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/public-health/ (hub folder `public-health/`; the Pages deployment succeeded) and listed on the hub (fifteen schools); checked live in a browser. Next: Actuarial science (queue item 10).
 - 2026-12-17: Actuarial science started (owner's choices: "All ASA exams"; "Fresh exam-style problems", "Interest and annuity tools", "Python for actuarial models" and "Life table and loss explorers"; "Claude writes all"). First step: current ASA exam facts from the SOA.
 - 2026-12-17: Actuarial science: curriculum done (66 courses: 47 reused and revalidated, 19 new); current ASA exam facts from the SOA recorded in the brief; the in-page `actuarial` Python module built and checked (SULT values match the published table). Next: example lesson, review template, writers, and the tools and explorers.
+- 2026-12-17: Actuarial science: writer brief, review template and example lesson (C7 L07) done; twelve writers started (C1, C5, C6, C7, C16, A1-A6, A8); A7 and P1-P6 queued. Next: the interest and annuity tools, the explorers and the generators.
