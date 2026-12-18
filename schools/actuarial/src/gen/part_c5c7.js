@@ -55,6 +55,19 @@
     return (lo + hi) / 2;
   }
   function pfSign(x) { return x < 0 ? '-' : ''; }
+  // an ordinal in words-and-digits: 1st, 2nd, 3rd, 4th, 11th, 21st
+  function pfOrd(n) {
+    const t = n % 100, u = n % 10;
+    return n + (t >= 11 && t <= 13 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th');
+  }
+  // 'a' or 'an' before a number: an 8-year, an 11-year, an 18-year, a 10-year
+  function pfA(n) { return /^(8|11|18|8\d)/.test(String(n)) ? 'an' : 'a'; }
+  // '1 year' or '5 years'
+  function pfYrs(n) { return n + (n === 1 ? ' year' : ' years'); }
+  // a plain number for TeX: 1 instead of 1.0, 2.5 stays 2.5
+  function pfTrim(x) { return String(+x); }
+  // 'a, b and c' joined with an Oxford-free 'and'
+  function pfAnd(list) { return list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]; }
 
   // ====================================================================================================
   // C5 PROBABILITY FOR RISK AND INSURANCE
@@ -62,7 +75,7 @@
 
   // ---------- C5-01 General probability ----------
   G['C5-01'] = function (r) {
-    const kind = r.pick(['venn3', 'panel', 'audit', 'claimno', 'exactly-one-mc']);
+    const kind = r.pick(['venn3', 'panel', 'audit', 'claimno', 'exactly-one-mc', 'exactly-one-mc']);
     if (kind === 'venn3') {
       const c = pfSplit(r, 100, 8, 3);
       const oA = c[0], oB = c[1], oC = c[2], ab = c[3], ac = c[4], bc = c[5], abc = c[6];
@@ -104,8 +117,8 @@
         hints: ['Count all committees, then remove those that miss at least one group (the complement), using inclusion–exclusion on the three "missing group" events.',
           'Total ' + pfM('\\binom{' + T + '}{' + k + '}') + '; missing the adjusters leaves ' + pfM('\\binom{' + (T - m[0]) + '}{' + k + '}') + ' committees; add back the committees missing two groups.'],
         why: 'There are ' + pfM('\\binom{' + T + '}{' + k + '} = ' + tnum(all, 0)) + ' committees in all. Missing the adjusters: ' + pfM('\\binom{' + (T - m[0]) + '}{' + k + '} = ' + tnum(w1, 0)) + '; missing the underwriters: ' + pfM('\\binom{' + (T - m[1]) + '}{' + k + '} = ' + tnum(w2, 0)) +
-          '; missing the analysts: ' + pfM('\\binom{' + (T - m[2]) + '}{' + k + '} = ' + tnum(w3, 0)) + '. Missing two groups: ' + tnum(p12, 0) + ' (only analysts), ' + tnum(p13, 0) + ' (only underwriters) and ' + tnum(p23, 0) + ' (only adjusters); missing all three is impossible. ' +
-          'Inclusion–exclusion gives ' + tnum(all, 0) + ' − ' + tnum(w1 + w2 + w3, 0) + ' + ' + tnum(p12 + p13 + p23, 0) + ' = ' + tnum(ans, 0) + ' committees.',
+          '; missing the analysts: ' + pfM('\\binom{' + (T - m[2]) + '}{' + k + '} = ' + tnum(w3, 0)) + '. Missing two groups means all ' + k + ' people come from the third group, which can be done in ' + fmtc(p12, 0) + ' ways (all analysts), ' + fmtc(p13, 0) + ' ways (all underwriters) and ' + fmtc(p23, 0) + ' ways (all adjusters); missing all three groups is impossible. ' +
+          'Inclusion–exclusion gives ' + pfM(tnum(all, 0) + ' - ' + tnum(w1 + w2 + w3, 0) + ' + ' + tnum(p12 + p13 + p23, 0) + ' = ' + tnum(ans, 0)) + ' committees.',
         meta: { kind: kind, m: m, k: k },
       });
     }
@@ -118,7 +131,7 @@
       let low = 0;
       for (let x = 0; x < j; x++) low += pfHyper(N, D, n, x);
       return num({
-        prompt: co + ' holds ' + N + ' claim files, of which ' + D + ' contain a coding error. ' + who + ' audits ' + n + ' files chosen at random without replacement. Find the probability that at least ' + j + ' of the audited files contain a coding error, to four decimal places.',
+        prompt: co + ' holds ' + N + ' claim files, of which ' + D + ' contain a coding error. ' + who + ' audits ' + n + ' files chosen at random without replacement. Find the probability that at least ' + j + ' of the audited files ' + (j === 1 ? 'contains' : 'contain') + ' a coding error, to four decimal places.',
         answer: r4(p), tol: '0.0001',
         hints: ['Every set of ' + n + ' files is equally likely, so each probability is a ratio of counts: ' + pfM('\\binom{' + D + '}{x}\\binom{' + (N - D) + '}{' + n + '-x}\\big/\\binom{' + N + '}{' + n + '}') + '.',
           j === 1 ? 'It is easier to compute the complement, no file with an error.' : 'Add the probabilities for ' + j + ' up to ' + Math.min(n, D) + ' errors, or subtract those for fewer than ' + j + ' from 1.'],
@@ -133,11 +146,11 @@
       for (let k = 0; k < L; k++) perm *= 26 - k;
       const ans = perm * 9 * Math.pow(10, Dg - 1);
       return num({
-        prompt: 'Claim numbers at ' + co + ' consist of ' + L + ' letters followed by ' + Dg + ' digits. The ' + L + ' letters (from the 26-letter alphabet) must all be different, the digits may repeat, and the first digit cannot be 0. How many different claim numbers are possible?',
+        prompt: 'Claim numbers at ' + co + ' consist of ' + L + ' letters followed by ' + Dg + ' digits. The ' + L + ' letters (from the 26-letter alphabet) must be different from one another, the digits may repeat, and the first digit cannot be 0. How many different claim numbers are possible?',
         answer: ans, tol: '0', unit: 'claim numbers',
         hints: ['Use the multiplication rule: count the choices for each position in turn.', 'Letters: ' + Array.from({ length: L }, function (_, k) { return 26 - k; }).join(' × ') + '. Digits: the first has 9 choices, each of the others has 10.'],
-        why: 'The letters form an ordered selection without repetition: ' + Array.from({ length: L }, function (_, k) { return 26 - k; }).join(' × ') + ' = ' + tnum(perm, 0) + '. The first digit has 9 choices and each of the other ' + (Dg - 1) + ' digits has 10, giving ' + 9 * Math.pow(10, Dg - 1) +
-          ' digit strings. By the multiplication rule there are ' + tnum(perm, 0) + ' × ' + tnum(9 * Math.pow(10, Dg - 1), 0) + ' = ' + tnum(ans, 0) + ' claim numbers.',
+        why: 'The letters form an ordered selection without repetition: ' + Array.from({ length: L }, function (_, k) { return 26 - k; }).join(' × ') + ' = ' + fmtc(perm, 0) + '. The first digit has 9 choices and each of the other ' + (Dg - 1) + ' digits has 10, giving ' + fmtc(9 * Math.pow(10, Dg - 1), 0) +
+          ' digit strings. By the multiplication rule there are ' + pfM(tnum(perm, 0) + '\\times' + tnum(9 * Math.pow(10, Dg - 1), 0) + ' = ' + tnum(ans, 0)) + ' claim numbers.',
         meta: { kind: kind, L: L, D: Dg },
       });
     }
@@ -153,17 +166,17 @@
     return mc(r, {
       prompt: 'At ' + co + ', ' + pfM('\\Pr(A) = ' + fx(a, 2)) + ', ' + pfM('\\Pr(B) = ' + fx(b, 2)) + ' and ' + pfM('\\Pr(A\\cap B) = ' + fx(c, 2)) + ' for two events ' + pfM('A') + ' and ' + pfM('B') + '. What is the probability that exactly one of the two events occurs?',
       right: right, wrong: wrong,
-      hints: ['"Exactly one" means ' + pfM('A') + ' without ' + pfM('B') + ', or ' + pfM('B') + ' without ' + pfM('A') + '.', pfM('\\Pr(A\\cap B^c) = \\Pr(A\\,) - \\Pr(A\\cap B)') + '.'],
-      why: pfM('\\Pr(A\\cap B^c) = ' + fx(a, 2) + ' - ' + fx(c, 2) + '') + ' and ' + pfM('\\Pr(A^c\\cap B) = ' + fx(b, 2) + ' - ' + fx(c, 2)) + ', so exactly one event occurs with probability ' + pfM('\\Pr(A\\,)+\\Pr(B\\,)-2\\Pr(A\\cap B) = ' + right) + '. ' +
-        wrong[0] + ' is ' + pfM('\\Pr(A\\cup B)') + ', which also counts the case where both occur. ' + wrong[1] + ' is the probability of neither event. ' + wrong[2] + ' wrongly assumes independence, ' + pfM('\\Pr(A\\cap B) = \\Pr(A\\,)\\Pr(B\\,)') +
-        ', which the problem does not state. ' + wrong[3] + ' is ' + pfM('\\Pr(A\\,)+\\Pr(B\\,)') + ' with the overlap never removed.',
+      hints: ['"Exactly one" means ' + pfM('A') + ' without ' + pfM('B') + ', or ' + pfM('B') + ' without ' + pfM('A') + '.', pfM('\\Pr(A\\cap B^c) = \\Pr(A) - \\Pr(A\\cap B)') + '.'],
+      why: pfM('\\Pr(A\\cap B^c) = ' + fx(a, 2) + ' - ' + fx(c, 2) + '') + ' and ' + pfM('\\Pr(A^c\\cap B) = ' + fx(b, 2) + ' - ' + fx(c, 2)) + ', so exactly one event occurs with probability ' + pfM('\\Pr(A)+\\Pr(B)-2\\Pr(A\\cap B) = ' + right) + '. ' +
+        wrong[0] + ' is ' + pfM('\\Pr(A\\cup B)') + ', which also counts the case where both occur. ' + wrong[1] + ' is the probability of neither event. ' + wrong[2] + ' wrongly assumes independence, ' + pfM('\\Pr(A\\cap B) = \\Pr(A)\\Pr(B)') +
+        ', which the problem does not state. ' + wrong[3] + ' is ' + pfM('\\Pr(A)+\\Pr(B)') + ' with the overlap never removed.',
       meta: { kind: kind, a: a, b: b, c: c },
     });
   };
 
   // ---------- C5-02 Conditional probability, independence, Bayes ----------
   G['C5-02'] = function (r) {
-    const kind = r.pick(['bayes3', 'update', 'test', 'indep', 'table', 'conditional-mc']);
+    const kind = r.pick(['bayes3', 'update', 'test', 'indep', 'table', 'conditional-mc', 'conditional-mc']);
     const classes = ['low-risk', 'moderate-risk', 'high-risk'];
     if (kind === 'bayes3' || kind === 'update' || kind === 'table') {
       const sh = pfSplit(r, 100, 3, 15);
@@ -259,7 +272,7 @@
       prompt: 'For two events ' + pfM('A') + ' and ' + pfM('B') + ' in a homeowners portfolio, ' + pfM('\\Pr(A) = ' + fx(a, 2)) + ', ' + pfM('\\Pr(B) = ' + fx(b, 2)) + ' and ' + pfM('\\Pr(A\\cap B) = ' + fx(c, 2)) + '. What is ' + pfM('\\Pr(A\\mid B)') + '?',
       right: right, wrong: wrong,
       hints: ['The conditioning event ' + pfM('B') + ' becomes the new sample space, so it belongs in the denominator.'],
-      why: pfM('\\Pr(A\\mid B) = \\Pr(A\\cap B)/\\Pr(B\\,) = ' + fx(c, 2) + '/' + fx(b, 2) + ' = ' + right) + '. ' + wrong[0] + ' is ' + pfM('\\Pr(B\\mid A)') + ', with the roles of the events swapped. ' + wrong[1] + ' divides by ' + pfM('\\Pr(A\\cup B)') + ' instead of ' + pfM('\\Pr(B\\,)') + '. ' + wrong[2] + ' is ' + pfM('\\Pr(A\\mid B^c)') +
+      why: pfM('\\Pr(A\\mid B) = \\Pr(A\\cap B)/\\Pr(B) = ' + fx(c, 2) + '/' + fx(b, 2) + ' = ' + right) + '. ' + wrong[0] + ' is ' + pfM('\\Pr(B\\mid A)') + ', with the roles of the events swapped. ' + wrong[1] + ' divides by ' + pfM('\\Pr(A\\cup B)') + ' instead of ' + pfM('\\Pr(B)') + '. ' + wrong[2] + ' is ' + pfM('\\Pr(A\\mid B^c)') +
         ', the wrong conditioning event. ' + wrong[3] + ' is the joint probability ' + pfM('\\Pr(A\\cap B)') + ', never divided by anything.',
       meta: { kind: kind, a: a, b: b, c: c },
     });
@@ -267,7 +280,7 @@
 
   // ---------- C5-03 Discrete random variables ----------
   G['C5-03'] = function (r) {
-    const kind = r.pick(['pmf-var', 'capped-payout', 'cdf-recover', 'linear-mc']);
+    const kind = r.pick(['pmf-var', 'capped-payout', 'cdf-recover', 'linear-mc', 'linear-mc']);
     if (kind === 'pmf-var') {
       const K = r.int(4, 6), c = pfSplit(r, 100, K, 4), u = r.int(0, K - 1);
       const xs = []; for (let k = 0; k < K; k++) xs.push(k);
@@ -328,7 +341,7 @@
 
   // ---------- C5-04 Discrete distributions ----------
   G['C5-04'] = function (r) {
-    const kind = r.pick(['binomial', 'poisson', 'negbin', 'pois-table', 'geom-mc']);
+    const kind = r.pick(['binomial', 'poisson', 'negbin', 'pois-table', 'geom-mc', 'geom-mc']);
     if (kind === 'binomial') {
       const n = r.int(12, 30), p = r.int(5, 40) / 100, lo = r.int(1, 3), hi = lo + r.int(2, 4);
       let ans = 0;
@@ -407,7 +420,7 @@
 
   // ---------- C5-05 Continuous random variables ----------
   G['C5-05'] = function (r) {
-    const kind = r.pick(['poly-density', 'pareto-pct', 'pareto-cond', 'piecewise-mean', 'survival-mc']);
+    const kind = r.pick(['poly-density', 'pareto-pct', 'pareto-cond', 'piecewise-mean', 'survival-mc', 'survival-mc']);
     if (kind === 'poly-density') {
       const p = r.int(1, 3), m = r.pick([2, 3, 4, 5, 6, 8, 10]);
       const c = (p + 1) * (p + 2) / Math.pow(m, p + 2);
@@ -482,7 +495,7 @@
 
   // ---------- C5-06 Continuous distributions ----------
   G['C5-06'] = function (r) {
-    const kind = r.pick(['expo-memoryless', 'gamma-wait', 'normal-prob', 'normal-pct', 'beta', 'normal-mc']);
+    const kind = r.pick(['expo-memoryless', 'gamma-wait', 'normal-prob', 'normal-pct', 'beta', 'normal-mc', 'normal-mc']);
     const zs = function () { return r.int(20, 220) / 100; };
     if (kind === 'expo-memoryless') {
       const th = r.int(4, 40) / 2, s = r.int(2, 30), t = r.int(2, 20);
@@ -574,7 +587,7 @@
 
   // ---------- C5-07 Insurance payments ----------
   G['C5-07'] = function (r) {
-    const kind = r.pick(['ded-limit', 'uniform-infl', 'per-payment', 'ler', 'loss-table', 'order-mc']);
+    const kind = r.pick(['ded-limit', 'uniform-infl', 'per-payment', 'ler', 'loss-table', 'order-mc', 'order-mc']);
     const co = pfCo(r);
     if (kind === 'ded-limit') {
       const th = r.pick([800, 1000, 1500, 2000, 2500, 4000]), d = r.pick([250, 500, 1000, 1500]), u = r.pick([1000, 2000, 3000, 5000]);
@@ -665,7 +678,7 @@
 
   // ---------- C5-08 Transformations and moment generating functions ----------
   G['C5-08'] = function (r) {
-    const kind = r.pick(['mgf-linear', 'mgf-discrete', 'sum-poisson', 'cdf-transform', 'lognormal-mc']);
+    const kind = r.pick(['mgf-linear', 'mgf-discrete', 'sum-poisson', 'cdf-transform', 'lognormal-mc', 'lognormal-mc']);
     if (kind === 'mgf-linear') {
       const fam = r.pick(['bin', 'pois', 'gamma']);
       const a = r.int(2, 5), b = r.int(1, 20);
@@ -758,7 +771,7 @@
 
   // ---------- C5-09 Joint distributions ----------
   G['C5-09'] = function (r) {
-    const kind = r.pick(['joint-pmf', 'joint-density', 'race', 'marginal-table', 'cond-mc']);
+    const kind = r.pick(['joint-pmf', 'joint-density', 'race', 'marginal-table', 'cond-mc', 'cond-mc']);
     if (kind === 'joint-pmf') {
       const c = pfSplit(r, 100, 9, 2);
       const P = function (x, y) { return c[3 * x + y] / 100; };
@@ -871,7 +884,7 @@
 
   // ---------- C5-10 Covariance, correlation, conditional expectation ----------
   G['C5-10'] = function (r) {
-    const kind = r.pick(['cov-sd', 'agg-sd', 'mix-var', 'rho', 'var-diff-mc']);
+    const kind = r.pick(['cov-sd', 'agg-sd', 'mix-var', 'rho', 'var-diff-mc', 'var-diff-mc']);
     const co = pfCo(r);
     if (kind === 'cov-sd') {
       const sx = r.int(3, 12), sy = r.int(3, 12), rho = r.pick([-0.6, -0.4, -0.2, 0.2, 0.3, 0.5, 0.7, 0.8]), a = r.pick([1, 2, 3]), b = r.pick([-2, -1, 1, 2, 3]);
@@ -941,7 +954,7 @@
 
   // ---------- C5-11 Sums of independent variables and order statistics ----------
   G['C5-11'] = function (r) {
-    const kind = r.pick(['series', 'parallel', 'order-uniform', 'sum-normal', 'order-table', 'min-max-mc']);
+    const kind = r.pick(['series', 'parallel', 'order-uniform', 'sum-normal', 'order-table', 'min-max-mc', 'min-max-mc']);
     const co = pfCo(r);
     if (kind === 'series') {
       const n = r.int(3, 6), th = r.pick([100, 200, 300, 500, 800]);
@@ -1028,7 +1041,7 @@
 
   // ---------- C5-12 The central limit theorem ----------
   G['C5-12'] = function (r) {
-    const kind = r.pick(['clt-total', 'binom-cc', 'premium', 'pois-cc', 'cc-mc']);
+    const kind = r.pick(['clt-total', 'binom-cc', 'premium', 'pois-cc', 'cc-mc', 'cc-mc']);
     const co = pfCo(r);
     if (kind === 'clt-total') {
       const n = r.pick([64, 81, 100, 144, 196, 225, 400]), sq = Math.sqrt(n), mu = r.int(8, 40) * 100, sg = r.pick([200, 300, 400, 500, 800]);
@@ -1114,7 +1127,7 @@
 
   // ---------- C7-01 Interest: accumulation functions, simple and compound interest, present value ----------
   G['C7-01'] = function (r) {
-    const kind = r.pick(['accum-fn', 'simple-equiv', 'pv-flows', 'time-to-grow', 'accum-table', 'fraction-mc']);
+    const kind = r.pick(['accum-fn', 'simple-equiv', 'pv-flows', 'time-to-grow', 'accum-table', 'fraction-mc', 'fraction-mc']);
     const who = pfWho(r), co = pfCo(r);
     if (kind === 'accum-fn') {
       const b = r.int(30, 80) / 1000, c = r.int(2, 6) / 1000, K = r.pick([1000, 2500, 5000, 8000, 10000]), k = r.int(2, 6);
@@ -1182,21 +1195,21 @@
     }
     // mc: accumulation over a fractional number of years
     const K = r.pick([2000, 5000, 8000, 12000]), i = pfRate(r, 60, 120), n = r.int(2, 5), f = r.pick([0.25, 0.5, 0.75]), t = n + f;
-    const vals = [K * Math.pow(1 + i, t), K * (1 + i * t), K * Math.pow(1 + i, n) * (1 + f * i), K * Math.pow(1 + i, n + 1), K * Math.pow(1 + i, n)];
+    const vals = [K * Math.pow(1 + i, t), K * (1 + i * t), K * Math.pow(1 + i, -t), K * Math.pow(1 + i, n + 1), K * Math.pow(1 + i, n)];
     if (!spread(vals)) again();
     const right = usd(vals[0]), wrong = vals.slice(1).map(function (x) { return usd(x); });
     return mc(r, {
       prompt: who + ' deposits ' + usd(K, 0) + ' at ' + co + ' at an annual effective rate of ' + pct(i, 1) + ' compounded in the usual way, so that the accumulation function is ' + pfM('(1+i)^t') + ' for every time ' + pfM('t') + '. What is the accumulated value after ' + t + ' years?',
       right: right, wrong: wrong,
       hints: ['With compound interest the exponent is the elapsed time in years, whole or fractional.'],
-      why: pfM(tnum(K, 0) + '(1+' + fx(i, 3) + ')^{' + t + '} = ' + right) + '. ' + wrong[0] + ' uses simple interest, ' + pfM(tnum(K, 0) + '(1+it)') + ', which understates compound growth. ' + wrong[1] + ' compounds for ' + n + ' whole years and then adds simple interest for the fraction, a different convention from the one stated. ' + wrong[2] + ' rounds the time up to ' + (n + 1) + ' years, and ' + wrong[3] + ' rounds it down to ' + n + ' years.',
+      why: pfM(tnum(K, 0) + '(1+' + fx(i, 3) + ')^{' + t + '} = ' + right) + '. ' + wrong[0] + ' uses simple interest, ' + pfM(tnum(K, 0) + '(1+it)') + ', which understates compound growth. ' + wrong[1] + ' is the present value ' + pfM(tnum(K, 0) + '(1+i)^{-t}') + ', discounting instead of accumulating. ' + wrong[2] + ' rounds the time up to ' + (n + 1) + ' years, and ' + wrong[3] + ' rounds it down to ' + n + ' years.',
       meta: { kind: kind, K: K, i: i, t: t },
     });
   };
 
   // ---------- C7-02 Nominal and effective rates, discount, force of interest ----------
   G['C7-02'] = function (r) {
-    const kind = r.pick(['nominal-eff', 'equiv-rates', 'force', 'disc-price', 'rates-table', 'eff-mc']);
+    const kind = r.pick(['nominal-eff', 'equiv-rates', 'force', 'disc-price', 'rates-table', 'eff-mc', 'eff-mc']);
     const co = pfCo(r), who = pfWho(r);
     const mname = { 2: 'semiannually', 4: 'quarterly', 12: 'monthly' };
     if (kind === 'nominal-eff') {
@@ -1298,7 +1311,7 @@
 
   // ---------- C7-03 Equations of value, yield rates, solving for time and rate ----------
   G['C7-03'] = function (r) {
-    const kind = r.pick(['single-payment', 'solve-x', 'yield-rate', 'time-to-target', 'pv-table', 'compare-mc']);
+    const kind = r.pick(['single-payment', 'solve-x', 'yield-rate', 'time-to-target', 'pv-table', 'compare-mc', 'compare-mc']);
     const who = pfWho(r), co = pfCo(r);
     if (kind === 'single-payment' || kind === 'compare-mc') {
       const i = pfRate(r, 40, 100), t1 = r.int(1, 3), t2 = t1 + r.int(2, 4), T = t2 + r.int(2, 5), D1 = r.int(5, 40) * 100, D2 = r.int(5, 40) * 100;
@@ -1376,7 +1389,7 @@
 
   // ---------- C7-04 Level annuities ----------
   G['C7-04'] = function (r) {
-    const kind = r.pick(['loan-payment', 'accum-due', 'deferred', 'solve-n', 'perpetuity', 'factor-table', 'deferred-mc']);
+    const kind = r.pick(['loan-payment', 'accum-due', 'deferred', 'solve-n', 'perpetuity', 'factor-table', 'deferred-mc', 'deferred-mc']);
     const who = pfWho(r), co = pfCo(r);
     const i = pfRate(r, 35, 95);
     if (kind === 'loan-payment') {
@@ -1452,21 +1465,21 @@
     }
     // mc: a deferred annuity
     const P = r.int(8, 40) * 100, k = r.int(3, 10), m = r.int(8, 20);
-    const vals = [P * aImm(m, i) * Math.pow(1 + i, -k), P * aImm(m, i) * Math.pow(1 + i, -(k + 1)), P * aImm(m, i) * Math.pow(1 + i, -(k - 1)), P * aDue(m, i) * Math.pow(1 + i, -k), P * aImm(k + m, i)];
+    const vals = [P * aImm(m, i) * Math.pow(1 + i, -k), P * aImm(m, i) * Math.pow(1 + i, -(k + 1)), P * aImm(m, i) * Math.pow(1 + i, -(k - 1)), P * m * Math.pow(1 + i, -k), P * aImm(k + m, i)];
     if (!spread(vals)) again();
     const right = usd(vals[0]), wrong = vals.slice(1).map(function (x) { return usd(x); });
     return mc(r, {
       prompt: co + ' will pay ' + who + ' ' + usd(P, 0) + ' at the end of each year for ' + m + ' years, with the first payment at the end of year ' + (k + 1) + '. At an annual effective rate of ' + pct(i, 1) + ', what is the present value today of these payments?',
       right: right, wrong: wrong,
       hints: ['The ' + m + ' payments form an annuity-immediate. At what time is it valued by the formula ' + pfM('a_{' + pfAngl(m) + '}') + '?'],
-      why: 'The annuity-immediate formula values the payments one period before the first one, which is time ' + k + '. So ' + pfM('PV = P\\,a_{' + pfAngl(m) + '}\\,v^{' + k + '} = ' + right) + '. ' + wrong[0] + ' discounts ' + (k + 1) + ' years, as if the first payment came at the end of year ' + (k + 2) + '. ' + wrong[1] + ' discounts only ' + (k - 1) + ' years. ' + wrong[2] + ' uses an annuity-due factor for payments made at the end of the year. ' + wrong[3] + ' is the value of ' + (k + m) + ' payments with none deferred.',
+      why: 'The annuity-immediate formula values the payments one period before the first one, which is time ' + k + '. So ' + pfM('PV = P\\,a_{' + pfAngl(m) + '}\\,v^{' + k + '} = ' + right) + '. ' + wrong[0] + ' discounts ' + (k + 1) + ' years, as if the first payment came at the end of year ' + (k + 2) + '. ' + wrong[1] + ' discounts only ' + (k - 1) + ' years. ' + wrong[2] + ' counts the ' + m + ' payments at face value, ' + pfM(m + 'P') + ', with no interest, and discounts only the deferral. ' + wrong[3] + ' is the value of ' + (k + m) + ' payments with none deferred.',
       meta: { kind: kind, P: P, k: k, m: m, i: i },
     });
   };
 
   // ---------- C7-05 Annuities payable more or less often than interest is convertible; continuous annuities ----------
   G['C7-05'] = function (r) {
-    const kind = r.pick(['mthly-nominal', 'every-k-years', 'continuous', 'mthly-effective', 'mthly-table', 'frequency-mc']);
+    const kind = r.pick(['mthly-nominal', 'every-k-years', 'continuous', 'mthly-effective', 'mthly-table', 'frequency-mc', 'frequency-mc']);
     const who = pfWho(r), co = pfCo(r);
     if (kind === 'mthly-nominal') {
       const P = r.int(2, 12) * 50, n = r.int(3, 20), j = pfRate(r, 50, 100);
@@ -1528,21 +1541,21 @@
     }
     // mc: monthly payments
     const P = r.int(2, 12) * 50, n = r.int(5, 20), i = pfRate(r, 50, 100), jm = Math.pow(1 + i, 1 / 12) - 1, dl = Math.log(1 + i);
-    const vals = [P * aImm(12 * n, jm), 12 * P * aImm(n, i), P * aImm(12 * n, i / 12), P * aImm(12 * n, jm) * (1 + jm), 12 * P * (1 - Math.exp(-dl * n)) / dl];
+    const vals = [P * aImm(12 * n, jm), 12 * P * aImm(n, i), P * aImm(12 * n, i / 12), P * aImm(12 * n, i), 12 * P * aDue(n, i)];
     if (!spread(vals)) again();
     const right = usd(vals[0]), wrong = vals.slice(1).map(function (x) { return usd(x); });
     return mc(r, {
       prompt: co + ' pays ' + who + ' ' + usd(P, 0) + ' at the end of each month for ' + n + ' years. At an annual effective rate of ' + pct(i, 1) + ', what is the present value of the payments?',
       right: right, wrong: wrong,
       hints: ['Payments are monthly, so the interest rate per period must be the effective monthly rate equivalent to the annual effective rate.'],
-      why: pfM('j = (1+i)^{1/12}-1 = ' + fx(jm, 7)) + ' and ' + pfM('PV = P\\,a_{' + pfAngl(12 * n) + '\\,j} = ' + right) + '. ' + wrong[0] + ' pays the year\'s ' + usd(12 * P, 0) + ' at the end of each year, which delays the money. ' + wrong[1] + ' divides the annual effective rate by 12 as if it were a nominal rate convertible monthly. ' + wrong[2] + ' uses an annuity-due (payments at the start of each month). ' + wrong[3] + ' treats the payments as a continuous stream.',
+      why: pfM('j = (1+i)^{1/12}-1 = ' + fx(jm, 7)) + ' and ' + pfM('PV = P\\,a_{' + pfAngl(12 * n) + '\\,j} = ' + right) + '. ' + wrong[0] + ' pays the year\'s ' + usd(12 * P, 0) + ' at the end of each year, which delays the money. ' + wrong[1] + ' divides the annual effective rate by 12 as if it were a nominal rate convertible monthly. ' + wrong[2] + ' uses the annual effective rate ' + pct(i, 1) + ' as the rate for each month. ' + wrong[3] + ' pays the year\'s ' + usd(12 * P, 0) + ' at the start of each year, which is too early.',
       meta: { kind: kind, P: P, n: n, i: i },
     });
   };
 
   // ---------- C7-06 Varying annuities ----------
   G['C7-06'] = function (r) {
-    const kind = r.pick(['increasing', 'arithmetic', 'decreasing', 'geometric', 'perpetuity', 'pv-table', 'geometric-mc']);
+    const kind = r.pick(['increasing', 'arithmetic', 'decreasing', 'geometric', 'perpetuity', 'pv-table', 'geometric-mc', 'geometric-mc']);
     const who = pfWho(r), co = pfCo(r);
     const i = pfRate(r, 40, 95);
     if (kind === 'increasing') {
@@ -1643,6 +1656,559 @@
       hints: ['The ratio of successive payments is ' + pfM('1+g') + ', so each discounted payment is ' + pfM('\\frac{1+g}{1+i}') + ' times the previous one.'],
       why: pfM('PV = F\\,\\dfrac{1-((1+g)/(1+i))^{' + n + '}}{i-g} = ' + right) + '. ' + wrong[0] + ' ignores the growth and treats the payments as level. ' + wrong[1] + ' uses ' + pfM('a_{' + pfAngl(n) + '}') + ' at the rate ' + pfM('i-g') + ' instead of the proper ratio. ' + wrong[2] + ' puts ' + pfM('i+g') + ' in the denominator, a sign error. ' + wrong[3] + ' starts the progression with a first payment of ' + pfM('F(1+g)') + ' instead of ' + pfM('F') + '.',
       meta: { kind: kind, n: n, F: F, g: g, i: i },
+    });
+  };
+
+
+  // ---------- C7-07 Loans: amortization ----------
+  G['C7-07'] = function (r) {
+    const kind = r.pick(['balance', 'principal-portion', 'total-interest', 'final-payment', 'schedule-table', 'interest-mc', 'interest-mc']);
+    const who = pfWho(r), co = pfCo(r);
+    const i = pfRate(r, 40, 95), L = r.int(10, 90) * 1000, n = r.int(8, 25), k = r.int(3, n - 3);
+    const P = L / aImm(n, i), Pr = r2(P);
+    const bal = function (j) { return P * aImm(n - j, i); };
+    const loanTxt = who + ' borrows ' + usd(L, 0) + ' from ' + co + ' at an annual effective rate of ' + pct(i, 1) + ', to be repaid with ' + n + ' level payments at the end of each year.';
+    if (kind === 'balance') {
+      const alt = Pr * aImm(n - k, i);
+      return num({
+        prompt: loanTxt + ' Find the outstanding loan balance immediately after the payment at the end of year ' + k + ', to the nearest cent.',
+        answer: r2(bal(k)), tol: pfTolM(bal(k), alt), unit: 'dollars',
+        hints: ['Find the level payment ' + pfM('P = L/a_{' + pfAngl(n) + '}') + ' first.', 'Prospectively, the balance is the present value of the ' + (n - k) + ' remaining payments: ' + pfM('B_{' + k + '} = P\\,a_{' + pfAngl(n - k) + '}') + '.'],
+        why: pfM('P = ' + tnum(L, 0) + '/' + fx(aImm(n, i), 6) + ' = ' + tnum(P, 2)) + '. The ' + (n - k) + ' remaining payments have present value ' + pfM('B_{' + k + '} = P\\,a_{' + pfAngl(n - k) + '} = ' + tnum(P, 2) + '(' + fx(aImm(n - k, i), 6) + ') = ' + tnum(bal(k), 2)) + '. (Retrospectively: ' + usd(L, 0) + '(1+i)^{' + k + '} minus the accumulated payments gives the same value.)',
+        meta: { kind: kind, L: L, n: n, i: i, k: k },
+      });
+    }
+    if (kind === 'principal-portion') {
+      const pk = P * Math.pow(1 + i, -(n - k + 1)), alt = Pr * pfR6(Math.pow(1 + i, -(n - k + 1)));
+      return num({
+        prompt: loanTxt + ' Find the amount of principal repaid by the payment at the end of year ' + k + ', to the nearest cent.',
+        answer: r2(pk), tol: pfTolM(pk, alt), unit: 'dollars',
+        hints: ['The principal repaid in payment ' + pfM('t') + ' is ' + pfM('P\\,v^{n-t+1}') + ', or the payment minus ' + pfM('i') + ' times the previous balance.', 'First find ' + pfM('P = L/a_{' + pfAngl(n) + '}') + '.'],
+        why: pfM('P = ' + tnum(P, 2)) + '. The principal repaid in payment ' + k + ' is ' + pfM('P\\,v^{' + (n - k + 1) + '} = ' + tnum(P, 2) + '(' + fx(Math.pow(1 + i, -(n - k + 1)), 6) + ') = ' + tnum(pk, 2)) + '. Check: interest ' + usd(i * bal(k - 1)) + ' on the previous balance ' + usd(bal(k - 1)) + ' leaves ' + usd(P) + ' − ' + usd(i * bal(k - 1)) + ' = ' + usd(pk) + '.',
+        meta: { kind: kind, L: L, n: n, i: i, k: k },
+      });
+    }
+    if (kind === 'total-interest') {
+      const ti = k * P - (L - bal(k)), alt = k * Pr - (L - Pr * aImm(n - k, i));
+      return num({
+        prompt: loanTxt + ' Find the total interest paid in the first ' + k + ' payments, to the nearest cent.',
+        answer: r2(ti), tol: pfTolM(ti, alt), unit: 'dollars',
+        hints: ['Total paid in ' + k + ' payments is ' + pfM(k + 'P') + ', of which the part that reduced the principal is ' + pfM('L - B_{' + k + '}') + '.', 'The rest is interest.'],
+        why: pfM('P = ' + tnum(P, 2)) + ' and ' + pfM('B_{' + k + '} = P\\,a_{' + pfAngl(n - k) + '} = ' + tnum(bal(k), 2)) + '. Principal repaid: ' + usd(L) + ' − ' + usd(bal(k)) + ' = ' + usd(L - bal(k)) + '. Payments total ' + k + ' × ' + usd(P) + ' = ' + usd(k * P) + ', so interest is ' + usd(ti) + '.',
+        meta: { kind: kind, L: L, n: n, i: i, k: k },
+      });
+    }
+    if (kind === 'final-payment') {
+      const Lq = r.int(10, 60) * 1000, Pq = Math.round(Lq * i * r.int(14, 30) / 10 / 100) * 100;
+      if (Pq <= Lq * i * 1.1) again();
+      const nn = -Math.log(1 - Lq * i / Pq) / Math.log(1 + i), nf = Math.floor(nn);
+      if (nn - nf < 0.08 || nn - nf > 0.92 || nf < 3) again();
+      const fin = (Lq * Math.pow(1 + i, nf) - Pq * sImm(nf, i)) * (1 + i);
+      return num({
+        prompt: who + ' borrows ' + usd(Lq, 0) + ' from ' + co + ' at an annual effective rate of ' + pct(i, 1) + ' and pays ' + usd(Pq, 0) + ' at the end of each year for as many years as needed, then a smaller final payment one year after the last full payment. Find the final payment, to the nearest cent.',
+        answer: r2(fin), tol: '0.01', unit: 'dollars',
+        hints: ['Find the number of full payments ' + pfM('n') + ' from ' + pfM('a_{' + pfAngl('n') + '} \\le L/P') + ' (round down).', 'The final payment is the balance after the last full payment, grown one year: ' + pfM('(L(1+i)^n - P\\,s_{' + pfAngl('n') + '})(1+i)') + '.'],
+        why: pfM('n = -\\ln(1 - Li/P)/\\ln(1+i) = ' + fx(nn, 4)) + ', so there are ' + nf + ' full payments. The balance after them is ' + usd(Lq, 0) + '(' + fx(Math.pow(1 + i, nf), 6) + ') − ' + usd(Pq, 0) + '(' + fx(sImm(nf, i), 6) + ') = ' + usd(Lq * Math.pow(1 + i, nf) - Pq * sImm(nf, i)) + '. One more year of interest gives the final payment ' + usd(fin) + '.',
+        meta: { kind: kind, L: Lq, P: Pq, i: i },
+      });
+    }
+    if (kind === 'schedule-table') {
+      let B = L; const rows = [];
+      for (let t = 1; t <= 4; t++) {
+        const it = r2(i * B), pr = roundTo(Pr - it, 2), nb = roundTo(B - pr, 2);
+        rows.push([String(t), { v: it, tol: 0.02 }, { v: pr, tol: 0.02 }, { v: nb, tol: 0.02 }]);
+        B = nb;
+      }
+      return tb({
+        prompt: loanTxt + ' The level payment, to the nearest cent, is ' + usd(Pr) + '. Complete the first four rows of the amortization schedule, rounding each entry to the nearest cent and carrying the rounded balance forward.',
+        header: ['Year', 'Interest (dollars)', 'Principal repaid (dollars)', 'Balance after payment (dollars)'], rows: rows,
+        hints: ['Interest in a year is ' + pfM('i') + ' times the balance at the start of the year.', 'Principal repaid is the payment minus the interest; the new balance is the old balance minus the principal repaid.'],
+        why: rows.map(function (rw, t) { return 'Year ' + (t + 1) + ': interest ' + usd(rw[1].v) + ', principal ' + usd(rw[2].v) + ', balance ' + usd(rw[3].v); }).join('; ') + '.',
+        meta: { kind: kind, L: L, n: n, i: i, P: Pr },
+      });
+    }
+    // mc: the interest in a payment
+    const vals = [i * bal(k - 1), i * bal(k), i * L, P - i * bal(k - 1), P * i];
+    if (!spread(vals)) again();
+    const right = usd(vals[0]), wrong = vals.slice(1).map(function (x) { return usd(x); });
+    return mc(r, {
+      prompt: loanTxt + ' How much of the payment at the end of year ' + k + ' is interest?',
+      right: right, wrong: wrong,
+      hints: ['Interest accrues on the balance outstanding during the year, that is, the balance just after the previous payment.'],
+      why: pfM('P = ' + tnum(P, 2) + '\\text{ and }B_{' + (k - 1) + '} = P\\,a_{' + pfAngl(n - k + 1) + '} = ' + tnum(bal(k - 1), 2)) + ', so the interest is ' + pfM(fx(i, 3) + '\\times' + tnum(bal(k - 1), 2) + ' = ' + right) + '. ' + wrong[0] + ' charges interest on the balance after payment ' + k + ', one year too late. ' + wrong[1] + ' charges interest on the original loan, as if nothing had been repaid. ' + wrong[2] + ' is the principal repaid, not the interest. ' + wrong[3] + ' takes ' + pfM('i') + ' times the payment.',
+      meta: { kind: kind, L: L, n: n, i: i, k: k },
+    });
+  };
+
+  // ---------- C7-08 Sinking funds, refinancing, varying payments ----------
+  G['C7-08'] = function (r) {
+    const kind = r.pick(['sf-cost', 'sf-yield', 'sf-net', 'refinance', 'varying-balance', 'sf-table', 'sf-mc', 'sf-mc']);
+    const who = pfWho(r), co = pfCo(r);
+    const i = pfRate(r, 60, 110), j = pfRate(r, 30, Math.round(i * 1000) - 15), L = r.int(10, 80) * 1000, n = r.int(6, 20);
+    if (j <= 0.02) again();
+    const D = L / sImm(n, j);
+    const sfTxt = who + ' borrows ' + usd(L, 0) + ' from ' + co + ' for ' + n + ' years at an annual effective rate of ' + pct(i, 1) + ', paying the interest at the end of each year. To repay the principal, ' + who + ' makes level deposits at the end of each year into a sinking fund earning an annual effective rate of ' + pct(j, 1) + ', which will exactly accumulate to ' + usd(L, 0) + ' at the end of year ' + n + '.';
+    if (kind === 'sf-cost') {
+      const alt = L * i + L / pfR6(sImm(n, j));
+      return num({
+        prompt: sfTxt + ' Find the total amount paid out each year (interest plus sinking fund deposit), to the nearest cent.',
+        answer: r2(L * i + D), tol: pfTolM(L * i + D, alt), unit: 'dollars',
+        hints: ['Annual interest is ' + pfM('Li') + '. The deposit ' + pfM('D') + ' satisfies ' + pfM('D\\,s_{' + pfAngl(n) + '\\,j} = L') + '.', 'Total outlay is ' + pfM('Li + L/s_{' + pfAngl(n) + '\\,j}') + '.'],
+        why: 'Interest: ' + usd(L, 0) + ' × ' + fx(i, 3) + ' = ' + usd(L * i) + '. Deposit: ' + pfM('s_{' + pfAngl(n) + '\\,j} = ' + fx(sImm(n, j), 6)) + ', so ' + usd(L, 0) + '/' + fx(sImm(n, j), 6) + ' = ' + usd(D) + '. Total ' + usd(L * i + D) + ' a year.',
+        meta: { kind: kind, L: L, n: n, i: i, j: j },
+      });
+    }
+    if (kind === 'sf-yield') {
+      const out = L * i + r2(D);
+      const y = pfBisect(function (x) { return out * aImm(n, x) - L; }, 0.0001, 1);
+      return num({
+        prompt: sfTxt + ' The yearly outlay (interest plus deposit) is ' + usd(out) + '. Find the annual effective yield rate the borrower actually pays on the loan, as a percent to two decimal places.',
+        answer: r2(100 * y), tol: '0.01', unit: '%',
+        hints: ['Treat the yearly outlay as the payment of an ordinary loan: ' + pfM(tnum(L, 0) + ' = ' + tnum(out, 2) + '\\,a_{' + pfAngl(n) + '\\,y}') + '.', 'Solve for ' + pfM('y') + ' numerically; it will be above ' + pct(i, 1) + ', because the sinking fund earns less than the loan costs.'],
+        why: pfM('a_{' + pfAngl(n) + '\\,y} = ' + tnum(L, 0) + '/' + tnum(out, 2) + ' = ' + fx(L / out, 6)) + ' gives ' + pfM('y = ' + tpct(y, 4)) + ', which is more than ' + pct(i, 1) + '.',
+        meta: { kind: kind, L: L, n: n, out: out },
+      });
+    }
+    if (kind === 'sf-net') {
+      const k = r.int(3, n - 2), fund = D * sImm(k, j), alt = r2(D) * sImm(k, j);
+      return num({
+        prompt: sfTxt + ' Find the net amount of the debt (the loan minus the sinking fund balance) immediately after the deposit at the end of year ' + k + ', to the nearest cent.',
+        answer: r2(L - fund), tol: pfTolM(L - fund, L - alt), unit: 'dollars',
+        hints: ['The deposit is ' + pfM('D = L/s_{' + pfAngl(n) + '\\,j}') + ', and the fund after ' + k + ' deposits is ' + pfM('D\\,s_{' + pfAngl(k) + '\\,j}') + '.', 'Net debt = loan − fund balance.'],
+        why: pfM('D = ' + tnum(L, 0) + '/' + fx(sImm(n, j), 6) + ' = ' + tnum(D, 2)) + '. The fund holds ' + pfM('D\\,s_{' + pfAngl(k) + '\\,j} = ' + tnum(D, 2) + '(' + fx(sImm(k, j), 6) + ') = ' + tnum(fund, 2)) + ', so the net debt is ' + usd(L) + ' − ' + usd(fund) + ' = ' + usd(L - fund) + '.',
+        meta: { kind: kind, L: L, n: n, j: j, k: k },
+      });
+    }
+    if (kind === 'refinance') {
+      const P = L / aImm(n, i), k = r.int(2, n - 3), n2 = r.int(5, 20), i2 = pfRate(r, 35, Math.round(i * 1000) - 10);
+      if (i2 <= 0.03) again();
+      const B = P * aImm(n - k, i), P2 = B / aImm(n2, i2), alt = (r2(P) * aImm(n - k, i)) / pfR6(aImm(n2, i2));
+      return num({
+        prompt: who + ' borrows ' + usd(L, 0) + ' from ' + co + ' at an annual effective rate of ' + pct(i, 1) + ', to be repaid with ' + n + ' level payments at the end of each year. Right after the payment at the end of year ' + k + ', ' + who + ' refinances the outstanding balance with a new loan at an annual effective rate of ' + pct(i2, 1) + ', repaid with ' + n2 + ' level payments at the end of each year. Find the new annual payment, to the nearest cent.',
+        answer: r2(P2), tol: pfTolM(P2, alt), unit: 'dollars',
+        hints: ['The new loan equals the outstanding balance after payment ' + k + ': ' + pfM('B_{' + k + '} = P\\,a_{' + pfAngl(n - k) + '}') + '.', 'The new payment is ' + pfM('B_{' + k + '}/a_{' + pfAngl(n2) + '\\,i_2}') + '.'],
+        why: pfM('P = ' + tnum(P, 2)) + ' and ' + pfM('B_{' + k + '} = ' + tnum(P, 2) + '(' + fx(aImm(n - k, i), 6) + ') = ' + tnum(B, 2)) + '. The new payment is ' + pfM(tnum(B, 2) + '/' + fx(aImm(n2, i2), 6) + ' = ' + tnum(P2, 2)) + '.',
+        meta: { kind: kind, L: L, n: n, i: i, k: k, n2: n2, i2: i2 },
+      });
+    }
+    if (kind === 'varying-balance') {
+      const F = r.int(10, 40) * 100, G0 = r.int(2, 10) * 50, nn = r.int(6, 15), k = r.int(2, nn - 3);
+      let b = 0;
+      for (let t = k + 1; t <= nn; t++) b += (F + (t - 1) * G0) * Math.pow(1 + i, -(t - k));
+      const m = nn - k, first = F + k * G0, base = (aImm(m, i) - m * Math.pow(1 + i, -m)) / i;
+      const alt = first * pfR6(aImm(m, i)) + G0 * pfR6(base);
+      return num({
+        prompt: co + ' makes a loan to ' + who + ' at an annual effective rate of ' + pct(i, 1) + '. The loan is repaid with payments at the end of each year for ' + nn + ' years: ' + usd(F, 0) + ' at the end of year 1, and each later payment is ' + usd(G0, 0) + ' larger than the one before. Find the outstanding balance immediately after the payment at the end of year ' + k + ', to the nearest cent.',
+        answer: r2(b), tol: pfTolM(b, alt), unit: 'dollars',
+        hints: ['The balance is the present value of the remaining ' + m + ' payments. The first remaining payment is ' + pfM(F + ' + ' + k + '(' + G0 + ') = ' + first) + '.', 'Value the remaining payments as an arithmetic annuity: ' + pfM('(' + first + ')a_{' + pfAngl(m) + '} + ' + G0 + '(a_{' + pfAngl(m) + '} - ' + m + 'v^{' + m + '})/i') + '.'],
+        why: 'The ' + m + ' remaining payments start at ' + usd(first, 0) + ' and rise by ' + usd(G0, 0) + ': ' + pfM(first + '\\,a_{' + pfAngl(m) + '} + ' + G0 + '\\,(a_{' + pfAngl(m) + '}-' + m + 'v^{' + m + '})/i = ' + first + '(' + fx(aImm(m, i), 6) + ') + ' + G0 + '(' + fx(base, 6) + ') = ' + tnum(b, 2)) + '.',
+        meta: { kind: kind, F: F, G: G0, n: nn, i: i, k: k },
+      });
+    }
+    if (kind === 'sf-table') {
+      const Dr = r2(D); let bal = 0; const rows = [];
+      for (let t = 1; t <= 4; t++) {
+        const it = r2(j * bal), nb = roundTo(bal + it + Dr, 2);
+        rows.push([String(t), { v: it, tol: 0.02 }, { v: nb, tol: 0.02 }]);
+        bal = nb;
+      }
+      return tb({
+        prompt: sfTxt + ' The yearly deposit, to the nearest cent, is ' + usd(Dr) + '. Complete the first four rows of the sinking fund schedule, rounding each entry to the nearest cent and carrying the rounded balance forward.',
+        header: ['Year', 'Interest earned by the fund (dollars)', 'Fund balance after deposit (dollars)'], rows: rows,
+        hints: ['Interest earned in a year is ' + pfM('j') + ' times the balance at the start of the year (the deposit comes at the end).', 'New balance = old balance + interest + deposit.'],
+        why: rows.map(function (rw, t) { return 'Year ' + (t + 1) + ': interest ' + usd(rw[1].v) + ', balance ' + usd(rw[2].v); }).join('; ') + '. In year 1 the fund has no balance to earn interest, so the first balance is the deposit.',
+        meta: { kind: kind, L: L, n: n, j: j, D: Dr },
+      });
+    }
+    // mc: sinking fund outlay
+    const vals = [L * i + D, L / aImm(n, i), L * i, L / sImm(n, j), L * (i + 1 / n)];
+    if (!spread(vals)) again();
+    const right = usd(vals[0]), wrong = vals.slice(1).map(function (x) { return usd(x); });
+    return mc(r, {
+      prompt: sfTxt + ' What is the total amount paid out each year, interest plus sinking fund deposit?',
+      right: right, wrong: wrong,
+      hints: ['The yearly cost has two parts: the interest on the full loan, and the deposit that grows at the fund\'s own rate.'],
+      why: 'Interest ' + usd(L * i) + ' plus the deposit ' + pfM('L/s_{' + pfAngl(n) + '\\,j} = ' + usd(D)) + ' gives ' + right + '. ' + wrong[0] + ' is the level payment of an ordinary amortized loan at ' + pct(i, 1) + ', which ignores the sinking fund. ' + wrong[1] + ' is the interest alone, with the sinking fund deposit forgotten. ' + wrong[2] + ' is the deposit alone, with the interest forgotten. ' + wrong[3] + ' assumes the fund earns no interest, so the deposit is ' + pfM('L/n') + '.',
+      meta: { kind: kind, L: L, n: n, i: i, j: j },
+    });
+  };
+
+  // ---------- C7-09 Bonds ----------
+  function pfBondPrice(F, rc, C, y, n) { return F * rc * aImm(n, y) + C * Math.pow(1 + y, -n); }
+  G['C7-09'] = function (r) {
+    const kind = r.pick(['price', 'book-value', 'amortization', 'yield', 'schedule-table', 'price-mc', 'price-mc']);
+    const co = pfCo(r);
+    const F = r.pick([1000, 5000, 10000]), yrs = r.int(4, 15), n = 2 * yrs;
+    const cr = pfRate(r, 30, 90), jn = pfRate(r, 30, 100);
+    if (Math.abs(cr - jn) < 0.012) again();
+    const rc = cr / 2, y = jn / 2;
+    const prem = r.pick([1, 1, 1.03, 1.05]), C = F * prem;
+    const px = pfBondPrice(F, rc, C, y, n);
+    const bondTxt = co + ' issues a ' + yrs + '-year bond with face value ' + usd(F, 0) + ' and an annual coupon rate of ' + pct(cr, 1) + ' paid semiannually, redeemable at ' + (prem === 1 ? 'par' : usd(C, 0)) + ' at maturity';
+    if (kind === 'price') {
+      const alt = F * rc * pfR6(aImm(n, y)) + C * pfR6(Math.pow(1 + y, -n));
+      return num({
+        prompt: bondTxt + '. An investor wants a yield of ' + pct(jn, 1) + ' per year, a nominal rate convertible semiannually. Find the price the investor should pay, to the nearest cent.',
+        answer: r2(px), tol: pfTolM(px, alt), unit: 'dollars',
+        hints: ['Work per half-year: coupon ' + pfM('Fr = ' + usd(F * rc).replace('\\$', '\\$')) + ' (use ' + usd(F, 0) + ' × ' + fx(rc, 4) + '), ' + n + ' periods, and a yield of ' + pfM(fx(y, 4)) + ' per period.', pfM('P = Fr\\,a_{' + pfAngl(n) + '\\,y} + C\\,v^{' + n + '}') + '.'],
+        why: 'The semiannual coupon is ' + usd(F * rc) + ' and the semiannual yield is ' + pfM(tpct(y, 2)) + '. ' + pfM('a_{' + pfAngl(n) + '} = ' + fx(aImm(n, y), 6) + '\\text{ and }v^{' + n + '} = ' + fx(Math.pow(1 + y, -n), 6)) + ', so the price is ' + usd(F * rc) + ' × ' + fx(aImm(n, y), 6) + ' + ' + usd(C, 0) + ' × ' + fx(Math.pow(1 + y, -n), 6) + ' = ' + usd(px) + '.',
+        meta: { kind: kind, F: F, rc: rc, C: C, y: y, n: n },
+      });
+    }
+    if (kind === 'book-value') {
+      const k = r.int(3, n - 3), bv = pfBondPrice(F, rc, C, y, n - k), alt = F * rc * pfR6(aImm(n - k, y)) + C * pfR6(Math.pow(1 + y, -(n - k)));
+      return num({
+        prompt: bondTxt + ', bought to yield ' + pct(jn, 1) + ' nominal per year convertible semiannually. Find the book value of the bond immediately after the ' + k + 'th coupon is paid, to the nearest cent.',
+        answer: r2(bv), tol: pfTolM(bv, alt), unit: 'dollars',
+        hints: ['The book value is the price of the remaining cash flows at the original yield: ' + pfM('BV_k = Fr\\,a_{' + pfAngl(n - k) + '\\,y} + C\\,v^{' + (n - k) + '}') + '.', 'After ' + k + ' coupons, ' + (n - k) + ' coupons remain.'],
+        why: 'With ' + (n - k) + ' coupons left, ' + pfM('a_{' + pfAngl(n - k) + '} = ' + fx(aImm(n - k, y), 6) + '\\text{ and }v^{' + (n - k) + '} = ' + fx(Math.pow(1 + y, -(n - k)), 6)) + '. So ' + usd(F * rc) + ' × ' + fx(aImm(n - k, y), 6) + ' + ' + usd(C, 0) + ' × ' + fx(Math.pow(1 + y, -(n - k)), 6) + ' = ' + usd(bv) + '.',
+        meta: { kind: kind, F: F, rc: rc, C: C, y: y, n: n, k: k },
+      });
+    }
+    if (kind === 'amortization') {
+      const k = r.int(2, n - 2), bvPrev = pfBondPrice(F, rc, C, y, n - k + 1);
+      const amort = Math.abs(F * rc - y * bvPrev), isPrem = F * rc > y * bvPrev;
+      return num({
+        prompt: bondTxt + ', bought to yield ' + pct(jn, 1) + ' nominal per year convertible semiannually. Find the amount by which the book value is ' + (isPrem ? 'written down (amortization of premium)' : 'written up (accumulation of discount)') + ' when the ' + k + 'th coupon is paid, to the nearest cent.',
+        answer: r2(amort), tol: pfTolM(amort, amort), unit: 'dollars',
+        hints: ['Interest earned in a period is ' + pfM('y') + ' times the book value at its start; the coupon is ' + usd(F * rc) + '.', 'The change in book value is the difference between the two. The book value before coupon ' + k + ' is the price of the remaining ' + (n - k + 1) + ' coupons.'],
+        why: 'Book value before coupon ' + k + ': ' + usd(bvPrev) + '. Interest earned ' + usd(y * bvPrev) + ' = ' + fx(y, 4) + ' × ' + usd(bvPrev) + '; coupon ' + usd(F * rc) + '. The difference ' + usd(amort) + ' is ' + (isPrem ? 'the premium written down (the coupon exceeds the interest earned)' : 'the discount accumulated (the interest earned exceeds the coupon)') + '.',
+        meta: { kind: kind, F: F, rc: rc, C: C, y: y, n: n, k: k },
+      });
+    }
+    if (kind === 'yield') {
+      const P = r2(pfBondPrice(F, rc, F, y, n));
+      const yy = pfBisect(function (x) { return pfBondPrice(F, rc, F, x, n) - P; }, 0.0005, 0.5);
+      return num({
+        prompt: co + ' issues a ' + yrs + '-year bond with face value ' + usd(F, 0) + ' and an annual coupon rate of ' + pct(cr, 1) + ' paid semiannually, redeemable at par. An investor buys it for ' + usd(P) + '. Find the investor\'s yield as a nominal annual rate convertible semiannually, as a percent to two decimal places.',
+        answer: r2(200 * yy), tol: '0.01', unit: '%',
+        hints: ['Find the half-yearly yield ' + pfM('y') + ' that solves ' + pfM(tnum(P, 2) + ' = ' + usd(F * rc).replace('\\$', '') + '\\,a_{' + pfAngl(n) + '\\,y} + ' + tnum(F, 0) + 'v^{' + n + '}') + ' numerically.', 'The nominal annual yield is ' + pfM('2y') + '.'],
+        why: 'Solving numerically gives a half-yearly yield ' + pfM('y = ' + tpct(yy, 4)) + ', so the nominal annual yield convertible semiannually is ' + pfM('2y = ' + tpct(2 * yy, 2)) + '. Check: ' + usd(F * rc) + ' × ' + fx(aImm(n, yy), 6) + ' + ' + usd(F, 0) + ' × ' + fx(Math.pow(1 + yy, -n), 6) + ' = ' + usd(pfBondPrice(F, rc, F, yy, n)) + '.',
+        meta: { kind: kind, F: F, rc: rc, n: n, P: P },
+      });
+    }
+    if (kind === 'schedule-table') {
+      const P = r2(px), cp = r2(F * rc); let B = P; const rows = [];
+      for (let t = 1; t <= 4; t++) {
+        const it = r2(y * B), am = roundTo(Math.abs(cp - it), 2);
+        if (am < 4.2) again();
+        const nb = roundTo(cp > it ? B - am : B + am, 2);
+        rows.push([String(t), { v: it, tol: 0.02 }, { v: am, tol: 0.02 }, { v: nb, tol: 0.02 }]);
+        B = nb;
+      }
+      return tb({
+        prompt: bondTxt + ', bought for ' + usd(P) + ' (a yield of ' + pct(jn, 1) + ' nominal per year convertible semiannually). The semiannual coupon is ' + usd(cp) + '. Complete the first four rows of the amortization schedule: the interest earned, the amount by which the book value changes (premium amortized or discount accumulated, as a positive number), and the book value after the coupon. Round each entry to the nearest cent and carry the rounded book value forward.',
+        header: ['Coupon', 'Interest earned (dollars)', 'Change in book value (dollars)', 'Book value after coupon (dollars)'], rows: rows,
+        hints: ['Interest earned is the half-yearly yield ' + pfM(fx(y, 4)) + ' times the book value at the start of the period.', 'The book value falls by (coupon − interest) for a premium bond and rises by (interest − coupon) for a discount bond.'],
+        why: rows.map(function (rw, t) { return 'Coupon ' + (t + 1) + ': interest ' + usd(rw[1].v) + ', change ' + usd(rw[2].v) + ', book value ' + usd(rw[3].v); }).join('; ') + '. The bond is bought at a ' + (P > C ? 'premium' : 'discount') + ', so the book value ' + (P > C ? 'falls' : 'rises') + ' toward the redemption value.',
+        meta: { kind: kind, F: F, rc: rc, C: C, y: y, P: P },
+      });
+    }
+    // mc: bond price
+    if (prem === 1) again();
+    const iann = Math.pow(1 + y, 2) - 1;
+    const vals = [px, pfBondPrice(F, rc, C, jn, n), F * cr * aImm(yrs, iann) + C * Math.pow(1 + iann, -yrs), pfBondPrice(F, rc, F, y, n), pfBondPrice(F, cr, C, y, n)];
+    if (!spread(vals)) again();
+    const right = usd(vals[0]), wrong = vals.slice(1).map(function (x) { return usd(x); });
+    return mc(r, {
+      prompt: bondTxt + '. An investor wants a yield of ' + pct(jn, 1) + ' per year, a nominal rate convertible semiannually. What price should the investor pay?',
+      right: right, wrong: wrong,
+      hints: ['Use the half-year as the period: the coupon is the coupon rate divided by 2 times the face value, the yield per period is half the nominal yield, and the redemption value is not the face value.'],
+      why: pfM('P = Fr\\,a_{' + pfAngl(n) + '\\,y} + C\\,v^{' + n + '}') + ' with ' + pfM('Fr = ' + usd(F * rc)) + ' (' + n + ' periods at ' + pfM(tpct(y, 2)) + ') gives ' + right + '. ' + wrong[0] + ' uses the full nominal yield ' + pct(jn, 1) + ' as the yield per half-year. ' + wrong[1] + ' pays the coupons once a year and uses the annual effective yield. ' + wrong[2] + ' redeems at the face value instead of ' + usd(C, 0) + '. ' + wrong[3] + ' uses the annual coupon rate as the coupon per half-year, doubling the coupons.',
+      meta: { kind: kind, F: F, rc: rc, C: C, y: y, n: n },
+    });
+  };
+
+  // ---------- C7-10 Callable bonds, NPV and IRR ----------
+  G['C7-10'] = function (r) {
+    const kind = r.pick(['callable', 'npv', 'irr', 'reinvest', 'twr-dwr', 'npv-table', 'callable-mc', 'callable-mc']);
+    const co = pfCo(r), who = pfWho(r);
+    if (kind === 'callable' || kind === 'callable-mc') {
+      const F = r.pick([1000, 5000]), yrs = r.int(12, 25), a = r.int(5, 9), cr = pfRate(r, 40, 100), jn = pfRate(r, 40, 100);
+      if (Math.abs(cr - jn) < 0.015) again();
+      const rc = cr / 2, y = jn / 2;
+      const prices = []; for (let t = 2 * a; t <= 2 * yrs; t++) prices.push(pfBondPrice(F, rc, F, y, t));
+      const pmin = Math.min.apply(null, prices), pmax = Math.max.apply(null, prices);
+      const tmin = 2 * a + prices.indexOf(pmin);
+      const txt = co + ' issues a ' + yrs + '-year bond with face value ' + usd(F, 0) + ' and an annual coupon rate of ' + pct(cr, 1) + ' paid semiannually. The bond may be redeemed at par (' + usd(F, 0) + ') by the issuer on any coupon date from the end of year ' + a + ' to maturity at the end of year ' + yrs + '. An investor wants a yield of at least ' + pct(jn, 1) + ' per year, a nominal rate convertible semiannually, whenever the bond is redeemed';
+      if (kind === 'callable') {
+        return num({
+          prompt: txt + '. Find the highest price the investor can pay and still be sure of that yield, to the nearest cent.',
+          answer: r2(pmin), tol: pfTolM(pmin, pmin), unit: 'dollars',
+          hints: ['Compare the coupon rate with the yield rate. If the coupon rate is higher, the bond sells at a premium, and early redemption hurts the investor (a premium is lost sooner); if it is lower, the bond sells at a discount and the latest redemption hurts the investor.', 'Compute the price at the worst redemption date and use that.'],
+          why: 'The semiannual coupon rate is ' + pfM(tpct(rc, 2)) + ' and the semiannual yield is ' + pfM(tpct(y, 2)) + '. ' + (rc > y ? 'The coupon rate exceeds the yield, so the bond sells at a premium and the issuer\'s best choice is the earliest redemption date: ' : 'The coupon rate is below the yield, so the bond sells at a discount and the issuer\'s best choice is the latest redemption date, maturity: ') + 'redemption after ' + tmin + ' coupons gives ' + usd(F * rc) + ' × ' + fx(aImm(tmin, y), 6) + ' + ' + usd(F, 0) + ' × ' + fx(Math.pow(1 + y, -tmin), 6) + ' = ' + usd(pmin) + '. The price at any other date is higher (up to ' + usd(pmax) + '), so ' + usd(pmin) + ' guarantees the yield.',
+          meta: { kind: kind, F: F, yrs: yrs, a: a, rc: rc, y: y },
+        });
+      }
+      const mid = 2 * a + Math.floor((2 * yrs - 2 * a) / 2), pmid = pfBondPrice(F, rc, F, y, mid);
+      const pyr = pfBondPrice(F, rc, F, jn, tmin);
+      const vals = [pmin, pmax, pmid, F, pyr];
+      if (!spread(vals)) again();
+      const right = usd(pmin), wrong = vals.slice(1).map(function (x) { return usd(x); });
+      return mc(r, {
+        prompt: txt + '. What is the highest price the investor can pay and still be sure of that yield?',
+        right: right, wrong: wrong,
+        hints: ['Is the bond bought at a premium or at a discount? That decides which redemption date is worst for the investor.'],
+        why: (rc > y ? 'The coupon rate exceeds the yield: a premium bond, so the worst case is the earliest redemption, after ' + tmin + ' coupons.' : 'The coupon rate is below the yield: a discount bond, so the worst case is the latest redemption, at maturity after ' + tmin + ' coupons.') + ' The price at that date is ' + right + '. ' + wrong[0] + ' is the price at the other extreme date, which is best for the investor and does not guarantee the yield. ' + wrong[1] + ' is the price for a redemption halfway between. ' + wrong[2] + ' is the face value, ignoring the difference between the coupon and yield rates. ' + wrong[3] + ' uses the full nominal yield as the rate per half-year.',
+        meta: { kind: kind, F: F, yrs: yrs, a: a, rc: rc, y: y },
+      });
+    }
+    if (kind === 'npv') {
+      const i = pfRate(r, 40, 120), I = r.int(20, 80) * 1000, cf = [r.int(5, 25) * 1000, r.int(5, 25) * 1000, r.int(5, 25) * 1000, r.int(5, 25) * 1000];
+      const pv = sum(cf.map(function (c, t) { return c * Math.pow(1 + i, -(t + 1)); })), v = pv - I;
+      if (Math.abs(v) < 500) again();
+      const alt = sum(cf.map(function (c, t) { return c * pfR6(Math.pow(1 + i, -(t + 1))); })) - I;
+      return num({
+        prompt: co + ' can invest ' + usd(I, 0) + ' now in a project that returns ' + cf.map(function (c, t) { return usd(c, 0) + ' at the end of year ' + (t + 1); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + '. At an annual effective rate of ' + pct(i, 1) + ', find the net present value of the project (present value of returns minus the investment), to the nearest cent. A negative answer means the project loses value.',
+        answer: r2(v), tol: pfTolM(v, alt), unit: 'dollars',
+        hints: ['Discount each return to time 0 at ' + pct(i, 1) + ' and add them.', 'Subtract the ' + usd(I, 0) + ' invested at time 0.'],
+        why: cf.map(function (c, t) { return usd(c, 0) + ' × ' + fx(Math.pow(1 + i, -(t + 1)), 6) + ' = ' + usd(c * Math.pow(1 + i, -(t + 1))); }).join('; ') + '. The returns have present value ' + usd(pv) + ', so the net present value is ' + usd(pv) + ' − ' + usd(I, 0) + ' = ' + (v < 0 ? '−' : '') + usd(Math.abs(v)) + '.',
+        meta: { kind: kind, i: i, I: I, cf: cf },
+      });
+    }
+    if (kind === 'irr') {
+      const i0 = r.int(40, 180) / 1000, R1 = r.int(5, 30) * 1000, R2 = r.int(5, 30) * 1000;
+      const I = r2(R1 / (1 + i0) + R2 / Math.pow(1 + i0, 2));
+      const v = (-R1 + Math.sqrt(R1 * R1 + 4 * R2 * I)) / (2 * R2), y = 1 / v - 1;
+      return num({
+        prompt: co + ' invests ' + usd(I) + ' now in a project that returns ' + usd(R1, 0) + ' at the end of year 1 and ' + usd(R2, 0) + ' at the end of year 2. Find the internal rate of return, as an annual effective percent to two decimal places.',
+        answer: r2(100 * y), tol: '0.01', unit: '%',
+        hints: ['The internal rate of return makes the net present value zero: ' + pfM(tnum(I, 2) + ' = ' + tnum(R1, 0) + 'v + ' + tnum(R2, 0) + 'v^2') + '.', 'This is a quadratic in ' + pfM('v = 1/(1+i)') + ': ' + pfM(tnum(R2, 0) + 'v^2 + ' + tnum(R1, 0) + 'v - ' + tnum(I, 2) + ' = 0') + '. Take the positive root.'],
+        why: pfM('v = \\dfrac{-' + tnum(R1, 0) + ' + \\sqrt{' + tnum(R1, 0) + '^2 + 4(' + tnum(R2, 0) + ')(' + tnum(I, 2) + ')}}{2(' + tnum(R2, 0) + ')} = ' + fx(v, 6)) + ', so ' + pfM('i = 1/v - 1 = ' + tpct(y, 4)) + ', or ' + fx(100 * y, 2) + '%.',
+        meta: { kind: kind, I: I, R1: R1, R2: R2 },
+      });
+    }
+    if (kind === 'reinvest') {
+      const F = r.pick([1000, 5000, 10000]), n = r.int(5, 15), c0 = pfRate(r, 60, 110), kr = pfRate(r, 20, Math.round(c0 * 1000) - 15);
+      if (kr < 0.02) again();
+      const av = F * c0 * sImm(n, kr) + F, y = Math.pow(av / F, 1 / n) - 1;
+      return num({
+        prompt: who + ' buys a ' + n + '-year bond at ' + co + ' for its face value of ' + usd(F, 0) + '. The bond pays an annual coupon of ' + pct(c0, 1) + ' of face at the end of each year and is redeemed at par at the end of year ' + n + '. ' + who + ' reinvests each coupon at an annual effective rate of ' + pct(kr, 1) + ' until the end of year ' + n + '. Find the annual effective yield rate actually earned over the ' + n + ' years, as a percent to two decimal places.',
+        answer: r2(100 * y), tol: '0.01', unit: '%',
+        hints: ['Accumulate the coupons at the reinvestment rate: ' + pfM('Fr\\,s_{' + pfAngl(n) + '\\,k}') + ', and add the redemption of ' + pfM('F') + '.', 'The yield ' + pfM('y') + ' satisfies ' + pfM('F(1+y)^{' + n + '} = \\text{total at time } ' + n) + '.'],
+        why: pfM('s_{' + pfAngl(n) + '\\,k} = ' + fx(sImm(n, kr), 6)) + ', so the coupons accumulate to ' + usd(F * c0) + ' × ' + fx(sImm(n, kr), 6) + ' = ' + usd(F * c0 * sImm(n, kr)) + ' and the total at time ' + n + ' is ' + usd(av) + '. Then ' + pfM('(1+y)^{' + n + '} = ' + fx(av / F, 6) + '\\Rightarrow y = ' + tpct(y, 4)) + ', which is less than the coupon rate ' + pct(c0, 1) + ' because the reinvestment rate is lower.',
+        meta: { kind: kind, F: F, n: n, c0: c0, kr: kr },
+      });
+    }
+    if (kind === 'twr-dwr') {
+      const A0 = r.pick([10000, 20000, 50000]), Dp = r.pick([2000, 5000, 10000]), s = r.pick([0.25, 0.5, 0.75]);
+      const g1 = r.int(-30, 80) / 1000, g2 = r.int(-30, 80) / 1000;
+      const Vs = r2(A0 * (1 + g1)), B = r2((Vs + Dp) * (1 + g2));
+      const which = r.pick(['time', 'dollar']);
+      const twr = (Vs / A0) * (B / (Vs + Dp)) - 1, dwr = (B - A0 - Dp) / (A0 + Dp * (1 - s));
+      const ans = which === 'time' ? twr : dwr;
+      if (Math.abs(100 * ans) < 2.5) again();
+      return num({
+        prompt: who + '\'s account at ' + co + ' holds ' + usd(A0, 0) + ' at the start of the year. At the point ' + fx(s, 2) + ' of the way through the year, just before a deposit of ' + usd(Dp, 0) + ', the account is worth ' + usd(Vs) + '. At the end of the year it is worth ' + usd(B) + '. ' + (which === 'time'
+          ? 'Find the time-weighted annual rate of return, as a percent to two decimal places.'
+          : 'Find the dollar-weighted annual rate of return ' + pfM('i') + ', defined by ' + pfM(tnum(A0, 0) + '(1+i) + ' + tnum(Dp, 0) + '(1+' + fx(1 - s, 2) + 'i) = ' + tnum(B, 2)) + ' (simple interest for the part of the year after the deposit), as a percent to two decimal places.'),
+        answer: r2(100 * ans), tol: '0.01', unit: '%',
+        hints: which === 'time'
+          ? ['Split the year at the deposit. The growth factor of the first part is ' + pfM('V_s/A_0') + ' and of the second part is ' + pfM('B/(V_s + D)') + '.', 'Multiply the two growth factors and subtract 1.']
+          : ['Solve the equation of value for ' + pfM('i') + ' (it is linear): ' + pfM('i = \\dfrac{B - A_0 - D}{A_0 + D(1-s)}') + '.', 'Here the deposit is invested for ' + fx(1 - s, 2) + ' of a year.'],
+        why: which === 'time'
+          ? pfM('\\dfrac{' + tnum(Vs, 2) + '}{' + tnum(A0, 0) + '} = ' + fx(Vs / A0, 6) + '\\text{ and }\\dfrac{' + tnum(B, 2) + '}{' + tnum(Vs + Dp, 2) + '} = ' + fx(B / (Vs + Dp), 6)) + ', so the time-weighted return is ' + pfM(fx(Vs / A0, 6) + '\\times' + fx(B / (Vs + Dp), 6) + ' - 1 = ' + tpct(twr, 2)) + '.'
+          : pfM('i = \\dfrac{' + tnum(B, 2) + ' - ' + tnum(A0, 0) + ' - ' + tnum(Dp, 0) + '}{' + tnum(A0, 0) + ' + ' + tnum(Dp, 0) + '(' + fx(1 - s, 2) + ')} = ' + tpct(dwr, 2)) + '.',
+        meta: { kind: kind, A0: A0, Dp: Dp, s: s, Vs: Vs, B: B, which: which },
+      });
+    }
+    // npv-table
+    const fA = [-r.int(20, 50) * 1000, r.int(10, 30) * 1000, r.int(10, 30) * 1000, r.int(10, 30) * 1000];
+    const fB = [-r.int(20, 50) * 1000, r.int(5, 15) * 1000, r.int(10, 25) * 1000, r.int(20, 40) * 1000];
+    const rates = [0.04, 0.08, 0.12];
+    const npv = function (f, i) { return sum(f.map(function (c, t) { return c * Math.pow(1 + i, -t); })); };
+    if (rates.some(function (i) { return Math.abs(npv(fA, i)) < 50 || Math.abs(npv(fB, i)) < 50; })) again();
+    const rows = rates.map(function (i) { return [pct(i, 0), { v: r2(npv(fA, i)), tol: 0.01 }, { v: r2(npv(fB, i)), tol: 0.01 }]; });
+    return tb({
+      prompt: co + ' compares two projects with cash flows (in dollars) at times 0, 1, 2 and 3 of ' + fA.map(function (c) { return (c < 0 ? '−' : '') + fmtc(Math.abs(c), 0); }).join(', ') + ' for project A and ' + fB.map(function (c) { return (c < 0 ? '−' : '') + fmtc(Math.abs(c), 0); }).join(', ') + ' for project B. Fill in each net present value at the given annual effective rate, to the nearest cent (a negative value is typed with a minus sign).',
+      header: ['Rate i', 'NPV of project A (dollars)', 'NPV of project B (dollars)'], rows: rows,
+      hints: ['The net present value is ' + pfM('\\sum_t C_t(1+i)^{-t}') + ' with the investment at time 0 counted as negative.', 'Compute each of the six values separately from the stated rate.'],
+      why: rates.map(function (i) { return 'At ' + pct(i, 0) + ': A is ' + usd(npv(fA, i)) + ' and B is ' + usd(npv(fB, i)); }).join('; ') + '.',
+      meta: { kind: kind, fA: fA, fB: fB, rates: rates },
+    });
+  };
+
+  // ---------- C7-11 The term structure ----------
+  G['C7-11'] = function (r) {
+    const kind = r.pick(['forward', 'multi-forward', 'pv-curve', 'par-coupon', 'bootstrap', 'spot-table', 'forward-mc', 'forward-mc']);
+    const co = pfCo(r);
+    let s;
+    // build a gently rising curve instead
+    const b0 = r.int(30, 55) / 1000, st = r.int(3, 8) / 1000;
+    s = [1, 2, 3, 4, 5].map(function (k) { return roundTo(b0 + st * (k - 1) - (k > 3 ? st * (k - 3) * 0.5 : 0), 3); });
+    const sp = function (t) { return s[t - 1]; };
+    const fw = function (a, b) { return Math.pow(Math.pow(1 + sp(b), b) / Math.pow(1 + sp(a), a), 1 / (b - a)) - 1; };
+    const spTxt = s.map(function (x, k) { return pfM('s_{' + (k + 1) + '} = ' + tpct(x, 1)); }).join(', ');
+    if (kind === 'forward') {
+      const k = r.int(2, 5), f = fw(k - 1, k);
+      return num({
+        prompt: 'The annual effective spot rates (zero-coupon yields) on bonds issued by ' + co + ' for terms of 1 to 5 years are ' + spTxt + '. Find the one-year forward rate for the year from time ' + (k - 1) + ' to time ' + k + ', as an annual effective percent to two decimal places.',
+        answer: r2(100 * f), tol: '0.01', unit: '%',
+        hints: ['A ' + k + '-year investment at the spot rate must equal a ' + (k - 1) + '-year investment at its spot rate followed by one year at the forward rate.', pfM('(1+s_{' + k + '})^{' + k + '} = (1+s_{' + (k - 1) + '})^{' + (k - 1) + '}(1+f_{' + (k - 1) + ',' + k + '})') + '.'],
+        why: pfM('1+f = (1+' + fx(sp(k), 3) + ')^{' + k + '}/(1+' + fx(sp(k - 1), 3) + ')^{' + (k - 1) + '} = ' + fx(Math.pow(1 + sp(k), k), 6) + '/' + fx(Math.pow(1 + sp(k - 1), k - 1), 6) + ' = ' + fx(1 + f, 6)) + ', so ' + pfM('f_{' + (k - 1) + ',' + k + '} = ' + tpct(f, 2)) + '.',
+        meta: { kind: kind, s: s, k: k },
+      });
+    }
+    if (kind === 'multi-forward') {
+      const a = r.int(1, 2), b = r.int(a + 2, 5), f = fw(a, b);
+      return num({
+        prompt: 'The annual effective spot rates on bonds issued by ' + co + ' for terms of 1 to 5 years are ' + spTxt + '. Find the annualized forward rate for the ' + (b - a) + ' years from time ' + a + ' to time ' + b + ', as an annual effective percent to two decimal places.',
+        answer: r2(100 * f), tol: '0.01', unit: '%',
+        hints: [pfM('(1+s_{' + b + '})^{' + b + '} = (1+s_{' + a + '})^{' + a + '}(1+f)^{' + (b - a) + '}') + '.', 'Solve for ' + pfM('f') + ' with a ' + pfM('1/' + (b - a)) + ' power.'],
+        why: pfM('(1+f)^{' + (b - a) + '} = ' + fx(Math.pow(1 + sp(b), b), 6) + '/' + fx(Math.pow(1 + sp(a), a), 6) + ' = ' + fx(Math.pow(1 + f, b - a), 6)) + ', so ' + pfM('f = ' + fx(Math.pow(1 + f, b - a), 6) + '^{1/' + (b - a) + '} - 1 = ' + tpct(f, 2)) + '.',
+        meta: { kind: kind, s: s, a: a, b: b },
+      });
+    }
+    if (kind === 'pv-curve') {
+      const cf = [1, 2, 3, 4].map(function () { return r.int(5, 40) * 100; });
+      const pv = sum(cf.map(function (c, t) { return c * Math.pow(1 + sp(t + 1), -(t + 1)); })), alt = sum(cf.map(function (c, t) { return c * pfR6(Math.pow(1 + sp(t + 1), -(t + 1))); }));
+      return num({
+        prompt: 'The annual effective spot rates on bonds issued by ' + co + ' for terms of 1 to 5 years are ' + spTxt + '. Find the present value of payments of ' + cf.map(function (c) { return usd(c, 0); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' due at the ends of years 1, 2, 3 and 4 respectively, to the nearest cent.',
+        answer: r2(pv), tol: pfTolM(pv, alt), unit: 'dollars',
+        hints: ['Discount each payment at the spot rate for its own term: ' + pfM('C_t(1+s_t)^{-t}') + '.', 'Add the four present values.'],
+        why: cf.map(function (c, t) { return usd(c, 0) + ' × ' + fx(Math.pow(1 + sp(t + 1), -(t + 1)), 6) + ' = ' + usd(c * Math.pow(1 + sp(t + 1), -(t + 1))); }).join('; ') + '. The total is ' + usd(pv) + '.',
+        meta: { kind: kind, s: s, cf: cf },
+      });
+    }
+    if (kind === 'par-coupon') {
+      const n = r.int(3, 5);
+      let den = 0; for (let t = 1; t <= n; t++) den += Math.pow(1 + sp(t), -t);
+      const c = (1 - Math.pow(1 + sp(n), -n)) / den;
+      return num({
+        prompt: 'The annual effective spot rates on bonds issued by ' + co + ' for terms of 1 to 5 years are ' + spTxt + '. Find the annual coupon rate (a percent of face, coupons paid at the end of each year) of a ' + n + '-year bond issued by ' + co + ' that sells at par, as a percent to two decimal places.',
+        answer: r2(100 * c), tol: '0.01', unit: '%',
+        hints: ['A par bond has price equal to face value: ' + pfM('1 = c\\sum_{t=1}^{' + n + '}v_t + v_{' + n + '}') + ' with ' + pfM('v_t = (1+s_t)^{-t}') + '.', pfM('c = (1 - v_{' + n + '})/\\sum_{t=1}^{' + n + '}v_t') + '.'],
+        why: 'The discount factors are ' + Array.from({ length: n }, function (_, t) { return pfM('v_{' + (t + 1) + '} = ' + fx(Math.pow(1 + sp(t + 1), -(t + 1)), 6)); }).join(', ') + '. Their sum is ' + fx(den, 6) + ', so ' + pfM('c = (1 - ' + fx(Math.pow(1 + sp(n), -n), 6) + ')/' + fx(den, 6) + ' = ' + tpct(c, 2)) + '.',
+        meta: { kind: kind, s: s, n: n },
+      });
+    }
+    if (kind === 'bootstrap') {
+      const s1 = s[0], s2 = s[1], s3t = s[2] + r.int(-2, 2) / 1000, c = r.int(30, 70) / 10;
+      const P = r2(c / (1 + s1) + c / Math.pow(1 + s2, 2) + (100 + c) / Math.pow(1 + s3t, 3));
+      const v3 = (P - c / (1 + s1) - c / Math.pow(1 + s2, 2)) / (100 + c), s3 = Math.pow(v3, -1 / 3) - 1;
+      return num({
+        prompt: 'The 1-year and 2-year annual effective spot rates on bonds issued by ' + co + ' are ' + pfM('s_1 = ' + tpct(s1, 1)) + ' and ' + pfM('s_2 = ' + tpct(s2, 1)) + '. A 3-year bond with face value 100 and an annual coupon of ' + c + ' paid at the end of each year sells for ' + fx(P, 2) + '. Find the 3-year spot rate ' + pfM('s_3') + ', as an annual effective percent to two decimal places.',
+        answer: r2(100 * s3), tol: '0.01', unit: '%',
+        hints: ['Price the first two coupons with the known spot rates: ' + pfM(c + '/(1+s_1) + ' + c + '/(1+s_2)^2') + '.', 'The remainder of the price is the present value of ' + pfM(fx(100 + c, 1)) + ' at time 3, which gives ' + pfM('(1+s_3)^{-3}') + '.'],
+        why: 'The first two coupons are worth ' + fx(c / (1 + s1), 4) + ' + ' + fx(c / Math.pow(1 + s2, 2), 4) + ' = ' + fx(c / (1 + s1) + c / Math.pow(1 + s2, 2), 4) + '. So ' + pfM('(1+s_3)^{-3} = (' + fx(P, 2) + ' - ' + fx(c / (1 + s1) + c / Math.pow(1 + s2, 2), 4) + ')/' + fx(100 + c, 1) + ' = ' + fx(v3, 6)) + ' and ' + pfM('s_3 = ' + fx(v3, 6) + '^{-1/3} - 1 = ' + tpct(s3, 2)) + '.',
+        meta: { kind: kind, s1: s1, s2: s2, c: c, P: P },
+      });
+    }
+    if (kind === 'spot-table') {
+      const rows = s.map(function (x, k) {
+        return [String(k + 1), pfPct(x), { v: r4(Math.pow(1 + x, -(k + 1))), tol: 0.0001 }, k === 0 ? 'same as spot' : { v: r2(100 * fw(k, k + 1)), tol: 0.01 }];
+      });
+      return tb({
+        prompt: 'The annual effective spot rates (percent) on bonds issued by ' + co + ' are shown. Fill in each discount factor ' + pfM('v_k = (1+s_k)^{-k}') + ' to four decimal places and each one-year forward rate ' + pfM('f_{k-1,k}') + ' as a percent to two decimal places.',
+        header: ['Term k (years)', 'Spot rate s_k (%)', 'Discount factor', 'One-year forward rate for year k (%)'], rows: rows,
+        hints: ['The discount factor is ' + pfM('(1+s_k)^{-k}') + '.', 'The forward rate for year ' + pfM('k') + ' is ' + pfM('v_{k-1}/v_k - 1') + ', using the unrounded discount factors.'],
+        why: s.map(function (x, k) { return 'k = ' + (k + 1) + ': ' + pfM('v = ' + f4(Math.pow(1 + x, -(k + 1)))) + (k > 0 ? ', ' + pfM('f = ' + tpct(fw(k, k + 1), 2)) : ''); }).join('; ') + '.',
+        meta: { kind: kind, s: s },
+      });
+    }
+    // mc: forward rate
+    const k = r.int(3, 5), f = fw(k - 1, k);
+    const vals = [f, sp(k), sp(k) - sp(k - 1), sp(k - 1), Math.pow(Math.pow(1 + sp(k), k) / Math.pow(1 + sp(k - 1), k - 1), 1 / k) - 1];
+    if (!spread(vals, 0.01)) again();
+    const right = pct(vals[0], 2), wrong = vals.slice(1).map(function (x) { return pct(x, 2); });
+    return mc(r, {
+      prompt: 'The annual effective spot rates on bonds issued by ' + co + ' for terms of 1 to 5 years are ' + spTxt + '. What is the one-year forward rate for the year from time ' + (k - 1) + ' to time ' + k + '?',
+      right: right, wrong: wrong,
+      hints: ['Forward rates come from the ratio of accumulation factors: the ' + k + '-year factor over the ' + (k - 1) + '-year factor.'],
+      why: pfM('1+f = (1+s_{' + k + '})^{' + k + '}/(1+s_{' + (k - 1) + '})^{' + (k - 1) + '}') + ' gives ' + pfM('f = ' + tpct(f, 2)) + '. ' + wrong[0] + ' is the ' + k + '-year spot rate, an average over all ' + k + ' years. ' + wrong[1] + ' is the difference of the two spot rates, which ignores the compounding. ' + wrong[2] + ' is the previous spot rate ' + pfM('s_{' + (k - 1) + '}') + ', which is the average over the first ' + (k - 1) + ' years only. ' + wrong[3] + ' takes the ' + k + 'th root of the ratio of accumulation factors, spreading the one-year growth over ' + k + ' years instead of one.',
+      meta: { kind: kind, s: s, k: k },
+    });
+  };
+
+  // ---------- C7-12 Duration, convexity, immunization ----------
+  G['C7-12'] = function (r) {
+    const kind = r.pick(['macaulay', 'price-estimate', 'redington-zero', 'matching', 'duration-table', 'duration-mc', 'duration-mc']);
+    const co = pfCo(r);
+    const i = pfRate(r, 40, 100);
+    const flows = function () {
+      const ts = [r.int(1, 3), r.int(4, 6), r.int(7, 10)];
+      return { t: ts, c: ts.map(function () { return r.int(5, 40) * 1000; }) };
+    };
+    const stats = function (f) {
+      const pv = f.c.map(function (c, k) { return c * Math.pow(1 + i, -f.t[k]); });
+      const P = sum(pv), D = sum(pv.map(function (p, k) { return p * f.t[k]; })) / P;
+      const dd = sum(f.c.map(function (c, k) { return c * f.t[k] * (f.t[k] + 1) * Math.pow(1 + i, -f.t[k] - 2); })) / P;
+      return { pv: pv, P: P, D: D, Dm: D / (1 + i), C: dd };
+    };
+    if (kind === 'macaulay') {
+      const f = flows(), st = stats(f), d = pfDec(st.D);
+      return num({
+        prompt: co + ' owes liabilities of ' + f.c.map(function (c, k) { return usd(c, 0) + ' at the end of year ' + f.t[k]; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + '. At an annual effective rate of ' + pct(i, 1) + ', find the Macaulay duration of the liabilities, in years, to ' + d.w + '.',
+        answer: roundTo(st.D, d.d), tol: d.tol, unit: 'years',
+        hints: ['The Macaulay duration is the present-value-weighted average time: ' + pfM('\\bar d = \\sum t\\,PV_t\\big/\\sum PV_t') + '.', 'Compute each present value ' + pfM('C_t v^t') + ' first.'],
+        why: f.c.map(function (c, k) { return 'Year ' + f.t[k] + ': PV ' + usd(st.pv[k]); }).join('; ') + '. Total ' + usd(st.P) + '. The weighted times sum to ' + fx(sum(st.pv.map(function (p, k) { return p * f.t[k]; })), 2) + ', so ' + pfM('\\bar d = ' + fx(sum(st.pv.map(function (p, k) { return p * f.t[k]; })), 2) + '/' + fx(st.P, 2) + ' = ' + fx(st.D, 4)) + ' years.',
+        meta: { kind: kind, i: i, t: f.t, c: f.c },
+      });
+    }
+    if (kind === 'price-estimate') {
+      const f = flows(), st = stats(f), dl = r.pick([-0.01, 0.01, 0.015, -0.015]);
+      const est = st.P * (1 - st.Dm * dl + st.C * dl * dl / 2);
+      const alt = st.P * (1 - roundTo(st.Dm, 4) * dl + roundTo(st.C, 4) * dl * dl / 2);
+      return num({
+        prompt: co + ' owes liabilities of ' + f.c.map(function (c, k) { return usd(c, 0) + ' at the end of year ' + f.t[k]; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + '. At an annual effective rate of ' + pct(i, 1) + ' the present value is ' + usd(st.P) + '. Use the modified duration ' + pfM('D_{mod} = ' + f4(st.Dm)) + ' and the convexity ' + pfM('C = ' + f4(st.C)) + ' (the second derivative of the present value with respect to ' + pfM('i') + ', divided by the present value) to estimate the present value if the rate changes to ' + pct(i + dl, 1) + ', to the nearest cent.',
+        answer: r2(est), tol: pfTolM(est, alt), unit: 'dollars',
+        hints: ['The second-order estimate is ' + pfM('P(i+\\Delta) \\approx P\\,[1 - D_{mod}\\Delta + \\tfrac12 C\\Delta^2]') + '.', 'Here ' + pfM('\\Delta = ' + fx(dl, 3)) + '.'],
+        why: pfM('\\Delta = ' + fx(dl, 3)) + ', so ' + pfM('P[1 - ' + f4(st.Dm) + '(' + fx(dl, 3) + ') + \\tfrac12(' + f4(st.C) + ')(' + fx(dl, 3) + ')^2] = ' + tnum(st.P, 2) + '(' + fx(1 - st.Dm * dl + st.C * dl * dl / 2, 6) + ') = ' + tnum(est, 2)) + '. The exact present value at the new rate is ' + usd(sum(f.c.map(function (c, k) { return c * Math.pow(1 + i + dl, -f.t[k]); }))) + ', close to the estimate.',
+        meta: { kind: kind, i: i, t: f.t, c: f.c, dl: dl, Dm: roundTo(st.Dm, 4), C: roundTo(st.C, 4) },
+      });
+    }
+    if (kind === 'redington-zero') {
+      const T = r.int(6, 10), a = r.int(2, T - 2), b = r.int(T + 2, T + 6), Lq = r.int(10, 80) * 1000;
+      const PVL = Lq * Math.pow(1 + i, -T), PVb = PVL * (T - a) / (b - a), face = PVb * Math.pow(1 + i, b), alt = PVL * (T - a) / (b - a) * pfR6(Math.pow(1 + i, b));
+      return num({
+        prompt: co + ' must pay ' + usd(Lq, 0) + ' at the end of year ' + T + '. It will immunize this liability against small changes in the interest rate by buying two zero-coupon bonds, one maturing at the end of year ' + a + ' and one at the end of year ' + b + ', so that the present value and the Macaulay duration of the assets equal those of the liability. The annual effective rate is ' + pct(i, 1) + '. Find the maturity value of the year-' + b + ' bond, to the nearest cent.',
+        answer: r2(face), tol: pfTolM(face, alt), unit: 'dollars',
+        hints: ['Let the present values invested in the two bonds be ' + pfM('A') + ' and ' + pfM('B') + '. Then ' + pfM('A + B = PV_L') + ' and ' + pfM(a + 'A + ' + b + 'B = ' + T + '\\,PV_L') + ' (duration of a zero-coupon bond is its maturity).', 'Solve for ' + pfM('B = PV_L\\,(T-a)/(b-a)') + ' and accumulate it ' + b + ' years.'],
+        why: pfM('PV_L = ' + tnum(Lq, 0) + '(1+' + fx(i, 3) + ')^{-' + T + '} = ' + tnum(PVL, 2)) + '. The two conditions give ' + pfM('B = PV_L\\dfrac{' + T + '-' + a + '}{' + b + '-' + a + '} = ' + tnum(PVb, 2)) + ' invested in the year-' + b + ' bond, whose maturity value is ' + pfM(tnum(PVb, 2) + '(1+' + fx(i, 3) + ')^{' + b + '} = ' + tnum(face, 2)) + '. (The convexity condition holds because the assets are spread more widely than the liability.)',
+        meta: { kind: kind, i: i, T: T, a: a, b: b, L: Lq },
+      });
+    }
+    if (kind === 'matching') {
+      const L = [r.int(15, 40) * 1000, r.int(15, 40) * 1000, r.int(20, 60) * 1000];
+      const c3 = pfRate(r, 40, 80), c2 = pfRate(r, 30, 70), y3 = pfRate(r, 40, 90), y2 = pfRate(r, 40, 90), y1 = pfRate(r, 30, 80);
+      const F3 = L[2] / (1 + c3), F2 = (L[1] - c3 * F3) / (1 + c2), F1 = L[0] - c3 * F3 - c2 * F2;
+      if (F1 <= 0 || F2 <= 0) again();
+      const P3 = F3 * (c3 * aImm(3, y3) + Math.pow(1 + y3, -3)), P2 = F2 * (c2 * aImm(2, y2) + Math.pow(1 + y2, -2)), P1 = F1 / (1 + y1);
+      const cost = P3 + P2 + P1;
+      return num({
+        prompt: co + ' has liabilities of ' + usd(L[0], 0) + ', ' + usd(L[1], 0) + ' and ' + usd(L[2], 0) + ' due at the ends of years 1, 2 and 3. It will match them exactly with a 3-year bond (annual coupon rate ' + pct(c3, 1) + ', priced to yield ' + pct(y3, 1) + '), a 2-year bond (annual coupon rate ' + pct(c2, 1) + ', priced to yield ' + pct(y2, 1) + ') and a 1-year zero-coupon bond (priced to yield ' + pct(y1, 1) + '), all annual effective yields, bought with face amounts chosen so that the cash received each year equals the liability due. Coupons are paid annually and all bonds are redeemed at par. Find the total cost of the portfolio today, to the nearest cent.',
+        answer: r2(cost), tol: '0.01', unit: 'dollars',
+        hints: ['Match from the longest liability backward: the 3-year bond\'s face ' + pfM('F_3') + ' covers the year-3 liability with its final coupon and redemption, so ' + pfM('F_3(1+c_3) = L_3') + '.', 'Then the year-2 liability less the 3-year bond\'s coupon is covered by the 2-year bond; the 1-year zero covers what is left in year 1. Price each bond at its own yield and add.'],
+        why: pfM('F_3 = ' + tnum(L[2], 0) + '/' + fx(1 + c3, 3) + ' = ' + tnum(F3, 2)) + '; the year-2 liability less the 3-year coupon is ' + usd(L[1], 0) + ' − ' + usd(c3 * F3) + ', so ' + pfM('F_2 = ' + tnum(L[1] - c3 * F3, 2) + '/' + fx(1 + c2, 3) + ' = ' + tnum(F2, 2)) + '; the 1-year face is ' + usd(L[0], 0) + ' − ' + usd(c3 * F3) + ' − ' + usd(c2 * F2) + ' = ' + usd(F1) + '. Prices: 3-year ' + usd(P3) + ', 2-year ' + usd(P2) + ', 1-year ' + usd(P1) + ', for a total of ' + usd(cost) + '.',
+        meta: { kind: kind, L: L, c3: c3, c2: c2, y3: y3, y2: y2, y1: y1 },
+      });
+    }
+    if (kind === 'duration-table') {
+      const f = flows(); f.t = [1, 2, 3, 4]; f.c = f.t.map(function () { return r.int(5, 40) * 1000; });
+      const pv = f.c.map(function (c, k) { return c * Math.pow(1 + i, -f.t[k]); }), tp = pv.map(function (p, k) { return p * f.t[k]; });
+      const rows = f.t.map(function (t, k) { return [String(t), usd(f.c[k], 0), { v: r2(pv[k]), tol: 0.01 }, { v: r2(tp[k]), tol: 0.01 }]; });
+      rows.push(['Total', usd(sum(f.c), 0), { v: r2(sum(pv)), tol: 0.02 }, { v: r2(sum(tp)), tol: 0.02 }]);
+      return tb({
+        prompt: co + ' owes the payments below. At an annual effective rate of ' + pct(i, 1) + ', fill in the present value of each payment, the present value times the time, and the two totals, to the nearest cent. (The Macaulay duration is the second total divided by the first.)',
+        header: ['Time t (years)', 'Payment', 'Present value (dollars)', 't × present value (dollars)'], rows: rows,
+        hints: ['Each present value is ' + pfM('C(1+i)^{-t}') + '.', 'Multiply each present value by its time ' + pfM('t') + ', then add each column.'],
+        why: f.t.map(function (t, k) { return 'Year ' + t + ': PV ' + usd(pv[k]) + ', t × PV ' + usd(tp[k]); }).join('; ') + '. The totals are ' + usd(sum(pv)) + ' and ' + usd(sum(tp)) + ', so the Macaulay duration is ' + fx(sum(tp) / sum(pv), 4) + ' years.',
+        meta: { kind: kind, i: i, t: f.t, c: f.c },
+      });
+    }
+    // mc: duration and the price change
+    const f = flows(), st = stats(f), dl = r.pick([0.005, 0.01, 0.015]);
+    const key = st.P * st.D * dl / (1 + i);
+    const vals = [key, st.P * st.D * dl, st.P * st.D * dl * (1 + i), st.P * st.C * dl];
+    if (!spread(vals)) again();
+    const right = 'falls by ' + usd(vals[0]), wrong = [wrongTxt(vals[1], 'falls'), 'rises by ' + usd(vals[0]), wrongTxt(vals[2], 'falls'), wrongTxt(vals[3], 'falls')];
+    function wrongTxt(x, w) { return w + ' by ' + usd(x); }
+    return mc(r, {
+      prompt: co + '\'s liabilities of ' + f.c.map(function (c, k) { return usd(c, 0) + ' at the end of year ' + f.t[k]; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' have a present value of ' + usd(st.P) + ' and a Macaulay duration of ' + fx(st.D, 4) + ' years at an annual effective rate of ' + pct(i, 1) + '. Using duration only, what is the approximate change in the present value if the rate rises to ' + pct(i + dl, 1) + '?',
+      right: right, wrong: wrong,
+      hints: ['The percentage change is minus the modified duration times the rate change, and the modified duration is the Macaulay duration divided by ' + pfM('1+i') + '.'],
+      why: pfM('D_{mod} = ' + fx(st.D, 4) + '/' + fx(1 + i, 3) + ' = ' + fx(st.Dm, 4)) + ' and ' + pfM('\\Delta PV \\approx -PV\\,D_{mod}\\Delta = -' + tnum(st.P, 2) + '(' + fx(st.Dm, 4) + ')(' + fx(dl, 3) + ')') + ', so the present value ' + right + '. ' + wrong[0] + ' uses the Macaulay duration without dividing by ' + pfM('1+i') + '. ' + wrong[1] + ' has the correct size but the wrong sign: present values fall when rates rise. ' + wrong[2] + ' multiplies by ' + pfM('1+i') + ' instead of dividing, which overstates the modified duration. ' + wrong[3] + ' is the convexity term alone, not the duration effect.',
+      meta: { kind: kind, i: i, t: f.t, c: f.c, dl: dl },
     });
   };
 

@@ -192,14 +192,14 @@ The owner chose on Dec 17 that Claude writes all 19 new courses and that Codex a
 | A4 | Predictive analytics | Claude | Codex | ready for review (internal review done) |
 | A5 | Advanced long-term actuarial mathematics | Claude | Grok | ready for review (internal review done) |
 | A6 | Advanced short-term actuarial mathematics | Claude | Grok | ready for review (internal review done) |
-| A7 | Advanced topics in predictive analytics | Claude | Codex | written; internal review next |
+| A7 | Advanced topics in predictive analytics | Claude | Codex | ready for review (internal review done) |
 | A8 | Actuarial practice and professionalism | Claude | Grok | ready for review (internal review done) |
 | P1 | Exam P review | Claude | Codex | ready for review (internal review done) |
-| P2 | Exam FM review | Claude | Codex | written; internal review next |
+| P2 | Exam FM review | Claude | Codex | ready for review (internal review done) |
 | P3 | Exam FAM review | Claude | Grok | ready for review (internal review done) |
-| P4 | Exam SRM review | Claude | Codex | written; internal review next |
-| P5 | ALTAM and ASTAM review | Claude | Grok | written; internal review next |
-| P6 | Exam PA review | Claude | Grok | written; internal review next |
+| P4 | Exam SRM review | Claude | Codex | ready for review (internal review done) |
+| P5 | ALTAM and ASTAM review | Claude | Grok | ready for review (internal review done) |
+| P6 | Exam PA review | Claude | Grok | ready for review (internal review done) |
 
 ## Psychology school: course assignments
 

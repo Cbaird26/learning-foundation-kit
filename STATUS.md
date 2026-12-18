@@ -21,7 +21,7 @@ A school of artificial intelligence and machine learning: 66 courses from kinder
 | 1. Design (curriculum.py, catalog, BRIEF, REVIEW, example lesson) | done |
 | 2. Rebrand the app (storage prefix `alf`, texts, tutor, method and path pages) | done |
 | 3. Write the 20 new courses | done (see table) |
-| 4. Independent review of each course | in progress (Dec 17): Claude reviews (toolkit/REVIEW.md) done for 14 courses (C1, C5, C6, C7, C16, A1-A6, A8, P1, P3; work/review_log.txt); A7, P2 and P4-P6 under review (a usage limit paused several agents overnight; they resumed on Dec 18); lead fixes after checking the facts writers and reviewers flagged (work/review_notes.txt): the Code of Professional Conduct's precepts with their real numbers (checked against the SOA's copy of the Code), VEE timing (from the SOA's VEE FAQ), the ASOPs' term "deviation" (ASOP No. 1), tighter table tolerances, a consistent trend period in an A2 case, the chi-square degrees of freedom when parameters come from ungrouped data, leveraging under inflation, and the effect of recovery in a multiple state model. Codex and Grok second-opinion reviews follow (TEAM.md) |
+| 4. Independent review of each course | Claude reviews done (Dec 18): Claude reviews (toolkit/REVIEW.md) done for all 19 new courses (215 fixes; work/review_log.txt); lead fixes after checking the facts writers and reviewers flagged (work/review_notes.txt): the Code of Professional Conduct's precepts with their real numbers (checked against the SOA's copy of the Code), VEE timing (from the SOA's VEE FAQ), the ASOPs' term "deviation" (ASOP No. 1), tighter table tolerances, a consistent trend period in an A2 case, the chi-square degrees of freedom when parameters come from ungrouped data, leveraging under inflation, and the effect of recovery in a multiple state model. Codex and Grok second-opinion reviews follow (TEAM.md) |
 | 5. Integrate and build | done Nov 10: all 64 courses validate with the browser check and build into one 16.2 MB page with 315 runnable code blocks |
 | 6. Test the page | done Nov 10: 852 routes with no KaTeX or page errors, every Try-it block matches standard Python (one `random` block differs by design), practice code, final exam, error log and scratchpad work, no page overflows at phone width (896 pages checked; five wide inline formulas rewritten), privacy scan clean |
 | 7. Publish as `ai-learning-foundation` (owner's yes first) | done (approved; live on GitHub Pages) |
@@ -444,7 +444,7 @@ needs the owner's yes).
 | Step | State |
 | --- | --- |
 | 1. Curriculum (`schools/psychology/work/curriculum.py`) and course files | done (Dec 8): 70 courses; the 43 reused courses revalidated with this school's validator (0 errors) |
-| 2. Brief, review template, validated example lesson, rebranded app with case vignettes, statistics generators and experiment simulators | done (Dec 10): brief (`toolkit/BRIEF.md`, with the EPPP facts checked with ASPPB), review template, writer notes (`work/WRITERS.md`), the validated example lesson (`toolkit/example_psychology_lesson.txt`, also C10 L05), `psystats` in the in-page Python (checked against SciPy), the app rebrand (a psychology example in the Python page) the generated statistics practice for all twelve C2 lessons (`src/generators.good.js`; every answer rechecked against SciPy) and the Lab (`src/app_lab.js`: simple and choice reaction time, Stroop, visual search, digit span and free recall, with results, charts, Python export and the Python page's undo; an automated participant runs all six, in desktop and phone layouts) done |
+| 2. Brief, review template, validated example lesson, rebranded app with case vignettes, statistics generators and experiment simulators | done (Dec 18): the in-page `actuarial` Python module (checked against SciPy, NumPy, scikit-learn and published SULT values; identical in the browser), the writer brief, review template, writer notes and example lesson; the rebranded app with interest and annuity tools and life table and loss explorers (all checked against the module, each with "copy as Python"); and fresh exam-style problems for every lesson of C5, C7, A1 and A2 (48 generators, 233 kinds, built from `src/gen/` by `scripts/build_generators.py`): each passes a 2,000-seed test (keys graded right, also when rounded as asked; near misses wrong; sensible tolerances; balanced math and escaped money; KaTeX renders; five distinct, well-separated choices) and an independent Python cross-check of 24,240 values from the items' inputs (0 mismatches); a wording review of every kind is running |
 | 3. Write the 27 new courses (Claude writes all; see TEAM.md) | done (Dec 11): all 27 new courses written and validating with 0 errors. Twenty writers started Dec 8; the account's 5-hour usage limit stopped fourteen partway, and fresh agents finished them from where they stopped on Dec 10 |
 | 4. Independent review of each course | internal reviews done (Dec 11) for all 27: a separate reviewer per course (Claude, from `toolkit/REVIEW.md`) fixed what it was sure of, then the lead checked every item on its unsure list and fixed the real problems (counts in `work/review_log.txt`). Codex and Grok second-opinion reviews by pull request follow (TEAM.md) |
 | 5. Integrate and build | done (Dec 11): `python3 scripts/build_site.py` gives `site/psychology-learning-foundation.html` (19.2 MB, 70 courses, 199 runnable code blocks); every course validates with 0 errors (the validator's person-first check had flagged "the bipolar cell", a retinal neuron, in C11 L05, which dropped that lesson from the build; the check now allows it) |
@@ -573,14 +573,14 @@ pull request).
 | A4 | Predictive analytics | 13/13 | yes | yes |
 | A5 | Advanced long-term actuarial mathematics | 13/13 | yes | yes |
 | A6 | Advanced short-term actuarial mathematics | 13/13 | yes | yes |
-| A7 | Advanced topics in predictive analytics | 13/13 | no | no |
+| A7 | Advanced topics in predictive analytics | 13/13 | yes | yes |
 | A8 | Actuarial practice and professionalism | 13/13 | yes | yes |
 | P1 | Exam P review | 13/13 | yes | yes |
-| P2 | Exam FM review | 13/13 | yes | no |
+| P2 | Exam FM review | 13/13 | yes | yes |
 | P3 | Exam FAM review | 13/13 | yes | yes |
-| P4 | Exam SRM review | 13/13 | no | no |
-| P5 | ALTAM and ASTAM review: the written-answer exams | 13/13 | yes | no |
-| P6 | Exam PA review | 13/13 | yes | no |
+| P4 | Exam SRM review | 13/13 | yes | yes |
+| P5 | ALTAM and ASTAM review: the written-answer exams | 13/13 | yes | yes |
+| P6 | Exam PA review | 13/13 | yes | yes |
 <!-- /actuarial-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
