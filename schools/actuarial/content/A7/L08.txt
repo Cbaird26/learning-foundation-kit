@@ -1,0 +1,270 @@
+@lesson
+title: Interpreting models: variable importance and partial dependence
+summary: Explain a fitted model with coefficients, permutation importance and partial dependence, computed by hand and in code on small examples, and state what each explanation can and cannot show.
+objective: Read the coefficients of a logistic or Poisson model as odds ratios or rate ratios, with a Wald statistic for each.
+objective: Compute permutation importance for a predictor and partial dependence over a grid of values for any model that can produce predictions.
+objective: State the limits of each explanation (correlated predictors, unrealistic combinations, association rather than cause).
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the discussion of variable importance in the tree-based methods chapter, and the interpretation of logistic regression coefficients (look up "variable importance" and "odds ratio").
+
+@article
+Harbor Point Mutual's investigators will not trust a score they cannot explain. A model that ranks claims well but is a black box faces three questions from the business. Which inputs does it rely on most? How does the predicted risk change as one input changes? And is it safe to act on this? Interpretation answers the first two with measurements and the third with judgment. The methods in this lesson work on any fitted model, which is why they apply equally to a GLM, a random forest and a boosted ensemble.
+
+### Coefficients
+
+In a logistic model with a logit link, $\ln\big(p/(1-p)\big) = \beta_0 + \sum_j \beta_j x_j$, so a one-unit increase in $x_j$ multiplies the odds by $e^{\beta_j}$. In a Poisson model with a log link, it multiplies the expected count (per unit of exposure) by $e^{\beta_j}$. Each coefficient has a standard error, and the **Wald statistic** $z_j = \hat\beta_j/\text{se}(\hat\beta_j)$ measures how many standard errors the estimate is from zero. For a standardized predictor, the coefficient is the effect of one standard deviation and coefficients can be ranked. All of this is *conditional*: the effect of $x_j$ holding the others fixed, in a model that may be wrong.
+
+### Permutation importance
+
+A model that does not depend on a predictor will predict just as well if that predictor's values are scrambled. **Permutation importance** (Breiman used it for random forests) measures the drop in performance when one column is shuffled:
+
+1. Score the fitted model on held-out data and record the error $E_0$ (for example, mean squared error or the Brier score).
+2. Shuffle one column, so that its values are reassigned among the rows, and score again to get $E_{\pi}$.
+3. The importance of the column is $E_{\pi} - E_0$, averaged over several shuffles.
+
+Compute it on held-out data (or out-of-fold predictions) so that it describes what the model uses to predict new cases rather than what it memorized. The same procedure works for any model and any error measure. One limit: when two predictors are strongly correlated, shuffling one leaves the other to carry the information, so both can look unimportant. Group correlated predictors and shuffle them together, or report the correlation.
+
+### Partial dependence
+
+**Partial dependence** shows how the model's average prediction changes with one predictor. For a grid of values $g$ of predictor $j$, set $x_j = g$ in *every* row, predict, and average:
+
+$$\text{PD}_j(g) = \frac{1}{n}\sum_{i=1}^{n} \hat f\big(g,\, x_{i,-j}\big),$$
+
+where $x_{i,-j}$ are the other predictors of row $i$ at their observed values. Plotting $\text{PD}_j$ against $g$ shows a rise, a plateau or a reversal that a single coefficient cannot. Because the site shows no images, describe the curve in numbers: the values at a few grid points, and the largest change. The **individual conditional expectation (ICE)** curve is the same computation for a single row, before averaging. Curves that cross show an interaction that the average hides.
+
+Partial dependence has limits worth stating in a report. It assumes the other predictors could take any value at the same time as the grid value, so with strongly correlated predictors it evaluates the model at combinations that never occur. It describes the model, not the world, and it averages over the sample you give it.
+
+### What explanations are not
+
+Importance and partial dependence describe how the *model* behaves on this *data*. They do not show cause. A model may use "estimated repair cost" heavily because that is correlated with the outcome, and cutting repair costs would not change who is investigated. They also cannot detect a model that is wrong in a way the data do not show: a biased target, leaked features, or groups that are poorly represented (week 10). Say what you checked and what you did not.
+
+### Putting it in a report
+
+For the business reader, choose three or four of the strongest predictors by permutation importance, describe each in words with the partial dependence at two or three values ("the predicted referral rate is about 7% at ages under 10 and about 12% at ages over 50, averaging over all other fields"), and attach the caveats (correlated fields, association not cause). Cross-check: if a coefficient, an importance and a partial dependence curve disagree about a predictor, find out why before you report it.
+
+@example
+title: Permutation importance by hand
+problem: A fitted model predicts $\hat y = 2x_1 + 3x_2$. On four invented held-out cases, $(x_1, x_2, y)$ is $(1, 0, 2)$, $(2, 1, 7)$, $(3, 0, 6)$ and $(4, 1, 11)$. Find the permutation importance of $x_1$ with its values moved two rows down the list (row $i$ takes the value of row $i+2$, wrapping around), and of $x_2$ with its values moved one row (row $i$ takes the value of row $i+1$, wrapping around), using the mean squared error.
+step: The model fits these four cases exactly, so the baseline error is $E_0 = 0$.
+step: For $x_1$, the shuffled column is $3, 4, 1, 2$. The predictions are $2(3) + 0 = 6$, $2(4) + 3 = 11$, $2(1) + 0 = 2$ and $2(2) + 3 = 7$. The errors against $y = 2, 7, 6, 11$ are $4, 4, -4, -4$, so the mean squared error is $16$ and the importance is $16$.
+step: For $x_2$, the shuffled column is $1, 0, 1, 0$. The predictions are $2 + 3 = 5$, $4 + 0 = 4$, $6 + 3 = 9$ and $8 + 0 = 8$. The errors are $3, -3, 3, -3$, so the mean squared error is $9$ and the importance is $9$.
+step: Read it: $x_1$ matters more to this model on these cases. With so few rows and one shuffle each, a real analysis averages over many shuffles.
+answer: Importance 16 for $x_1$ and 9 for $x_2$.
+
+@example
+title: Partial dependence at two values
+problem: A model predicts the probability of a confirmed claim as $\hat f = 0.05 + 0.002\,\text{age} + 0.03\,\text{claims}$, where age is the home's age in years and claims is the number of prior claims. Three invented policies have (age, claims) equal to $(10, 0)$, $(30, 1)$ and $(50, 2)$. Find the partial dependence on age at 20 and at 40.
+step: Set age to 20 in every row and average over the observed claims $0, 1, 2$, whose mean is 1.
+step: $\text{PD}(20) = 0.05 + 0.002 \times 20 + 0.03 \times 1 = 0.05 + 0.04 + 0.03 = 0.12$.
+step: $\text{PD}(40) = 0.05 + 0.08 + 0.03 = 0.16$.
+step: Check: the model is linear in age, so $\text{PD}$ rises by $0.002 \times 20 = 0.04$ between 20 and 40, from 0.12 to 0.16.
+answer: 0.12 at age 20 and 0.16 at age 40.
+
+@mistakes
+- Computing permutation importance on the training data, which rewards predictors the model memorized.
+- Reading importance of one of two strongly correlated predictors as the importance of the information they share: shuffling one leaves the other to carry it.
+- Describing a partial dependence curve as the effect of changing a policy's feature, when it is an average of the model's predictions over other fields held at observed values.
+- Reporting an odds ratio without saying that it holds the other terms in the model fixed.
+
+@practice num
+prompt: A model predicts $\hat y = 3x_1 + x_2$. Four invented held-out cases have $(x_1, x_2, y)$ equal to $(1, 5, 8)$, $(2, 3, 9)$, $(3, 4, 13)$ and $(4, 2, 14)$. Shuffle $x_2$ so that row $i$ takes the value of row $i+1$ (the last row takes the first row's value), keep $x_1$ as it is, and find the permutation importance of $x_2$ as the increase in mean squared error.
+answer: 4.5
+tol: 0.001
+check: sum(((3 * a + b) - c) ** 2 for a, b, c in zip([1, 2, 3, 4], [3, 4, 2, 5], [8, 9, 13, 14])) / 4 - sum(((3 * a + b) - c) ** 2 for a, b, c in zip([1, 2, 3, 4], [5, 3, 4, 2], [8, 9, 13, 14])) / 4
+hint: First find the baseline error with the original values: the model fits exactly.
+hint: The shuffled $x_2$ is $3, 4, 2, 5$.
+solution: The original predictions are $8, 9, 13, 14$, equal to $y$, so $E_0 = 0$. With the shuffled $x_2 = 3, 4, 2, 5$ the predictions are $6, 10, 11, 17$, with errors $-2, 1, -2, 3$ and mean squared error $(4 + 1 + 4 + 9)/4 = 4.5$. The importance is $4.5 - 0 = 4.5$.
+
+@practice code
+prompt: Write `permutation_importance(predict, X, y, col, shifts)`. `predict` takes one row (a list) and returns a number; `X` is a list of rows. For each `s` in `shifts`, build a copy of `X` in which column `col` of row `i` is replaced by the original value in row `(i + s) % n`, and compute the mean squared error of `predict` against `y`. Return the average over the shifts of that error minus the baseline error on the original `X`.
+starter:
+```python
+def permutation_importance(predict, X, y, col, shifts):
+    pass
+```
+tests:
+```python
+X = [[1, 0], [2, 1], [3, 0], [4, 1], [5, 0], [6, 1]]
+y = [3.0, 7.0, 9.0, 15.0, 16.0, 23.0]
+f = lambda r: 3 * r[0] + r[1]
+assert abs(permutation_importance(f, X, y, 0, [1, 2, 3, 4, 5]) - 78.0) < 1e-9
+assert abs(permutation_importance(f, X, y, 1, [1, 2, 3, 4, 5]) - 1.6) < 1e-9
+assert abs(permutation_importance(f, X, y, 0, [0])) < 1e-12
+g = lambda r: 5.0
+assert abs(permutation_importance(g, X, y, 0, [1, 2])) < 1e-12
+assert X[0] == [1, 0]
+```
+model:
+```python
+def mse(predict, X, y):
+    """Mean squared error of a prediction function."""
+    return sum((predict(row) - t) ** 2 for row, t in zip(X, y)) / len(y)
+
+
+def permutation_importance(predict, X, y, col, shifts):
+    """Average increase in mean squared error when one column is shifted among the rows."""
+    n = len(X)
+    base = mse(predict, X, y)
+    total = 0.0
+    for s in shifts:
+        shuffled = [list(row) for row in X]
+        for i in range(n):
+            shuffled[i][col] = X[(i + s) % n][col]
+        total += mse(predict, shuffled, y) - base
+    return total / len(shifts)
+```
+hint: Copy the rows before you change a column, so the original `X` is untouched.
+hint: Compute the baseline error once, before the loop over shifts.
+solution: Shifting a column among rows breaks its link with the outcome while keeping its distribution, so the increase in error measures how much the model relied on it. A shift of 0 changes nothing, and a model that ignores a column has importance zero for it, as in the last two tests. The first predictor has the larger importance because the model gives it three times the weight, and its values vary more.
+
+@practice code
+prompt: Write `partial_dependence(predict, X, col, grid)`. For each value `g` in `grid`, set column `col` to `g` in every row of a copy of `X`, apply `predict` to each row, and average. Return the list of averages in the order of the grid. Do not change `X`.
+starter:
+```python
+def partial_dependence(predict, X, col, grid):
+    pass
+```
+tests:
+```python
+X = [[1, 0], [2, 1], [3, 0], [4, 1], [5, 0], [6, 1]]
+add = lambda r: 3 * r[0] + r[1]
+pd0 = partial_dependence(add, X, 0, [0, 2])
+assert abs(pd0[0] - 0.5) < 1e-9 and abs(pd0[1] - 6.5) < 1e-9
+prod = lambda r: r[0] * r[1]
+pd1 = partial_dependence(prod, X, 1, [0, 1, 2])
+assert all(abs(a - b) < 1e-9 for a, b in zip(pd1, [0.0, 3.5, 7.0]))
+pd2 = partial_dependence(prod, X, 0, [10])
+assert abs(pd2[0] - 5.0) < 1e-9
+assert X[2] == [3, 0]
+```
+model:
+```python
+def partial_dependence(predict, X, col, grid):
+    """Average prediction when one column is set to each grid value in every row."""
+    result = []
+    for g in grid:
+        total = 0.0
+        for row in X:
+            changed = list(row)
+            changed[col] = g
+            total += predict(changed)
+        result.append(total / len(X))
+    return result
+```
+hint: For each grid value, loop over all the rows, change the one column in a copy and predict.
+solution: Partial dependence sets one feature to a grid value for all rows and averages the predictions, so the other features keep their observed values and their distribution. For the product model, setting the second column to $g$ gives $g$ times the mean of the first column (3.5), so the curve is $0, 3.5, 7$. The copy in the loop leaves `X` unchanged, which the last test checks.
+
+@practice code
+prompt: Write `coef_summary(X, y)` for a list of rows `X` whose first column is 1 and a 0/1 outcome `y`. Fit a logistic regression with `phstats.glm_fit(X, y, family='binomial')`, and return a list with one tuple `(odds_ratio, z)` for each predictor (excluding the intercept), where `odds_ratio` is `exp(coef)` and `z` is `coef / se`.
+starter:
+```python
+import math
+
+import phstats
+
+
+def coef_summary(X, y):
+    pass
+```
+tests:
+```python
+c1 = [0, 0, 0, 1, 0, 1, 2, 0, 1, 0, 2, 1, 3, 0, 1, 2, 0, 3, 1, 2, 0, 1, 3, 2]
+c2 = [1.0, 2.5, 4.0, 3.0, 0.5, 5.5, 2.0, 1.5, 4.5, 6.0, 3.5, 0.8,
+      5.0, 2.2, 3.8, 6.5, 1.2, 4.2, 2.8, 5.8, 3.1, 0.6, 6.2, 4.8]
+y = [0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0]
+X = [[1, a, b] for a, b in zip(c1, c2)]
+out = coef_summary(X, y)
+assert len(out) == 2
+assert abs(out[0][0] - 1.98424) < 1e-3 and abs(out[0][1] - 1.11392) < 1e-3
+assert abs(out[1][0] - 2.45493) < 1e-3 and abs(out[1][1] - 2.08957) < 1e-3
+```
+model:
+```python
+import math
+
+import phstats
+
+
+def coef_summary(X, y):
+    """Odds ratios and Wald statistics for the predictors of a logistic regression."""
+    fit = phstats.glm_fit(X, y, family="binomial")
+    return [(math.exp(b), b / s) for b, s in zip(fit["coef"][1:], fit["se"][1:])]
+```
+hint: `glm_fit` returns `coef` and `se` lists with the intercept first; skip the first entry of each.
+solution: Each odds ratio is the multiplier on the odds for a one-unit increase in a predictor, other terms fixed, and the Wald statistic is the estimate divided by its standard error. Here each additional prior claim multiplies the odds by about 1.98 but with $z$ near 1.1, which is not distinguishable from no effect with only 24 cases, while the second predictor has $z$ near 2.1. Reporting the odds ratio without its uncertainty would overstate what the data show.
+
+@practice table
+prompt: A model's predicted probability of a confirmed claim is $\hat f = 0.02 + 0.03\min(g, 2) + 0.01\,x_2$, where $g$ is the number of prior claims and $x_2$ is a second predictor. Three invented policies have $x_2$ equal to 1, 2 and 3. Complete the partial dependence on prior claims at each grid value, to two decimal places.
+header: Prior claims $g$ | Partial dependence
+cells: 1 | {{0.07}}
+cells: 2 | {{0.10}}
+cells: 3 | {{0.10}}
+cells: 4 | {{0.10}}
+check: [0.02 + 0.03 * 1 + 0.01 * 2, 0.02 + 0.03 * 2 + 0.01 * 2, 0.02 + 0.03 * 2 + 0.01 * 2, 0.02 + 0.03 * 2 + 0.01 * 2]
+hint: The mean of $x_2$ over the three policies is 2, and the model is linear in $x_2$.
+solution: Averaging over the three policies replaces $x_2$ by its mean, 2, because the model is linear in it: $0.02 + 0.03\min(g, 2) + 0.02$. At $g = 1$ this is $0.07$; at $g = 2, 3$ and 4 the term $\min(g, 2)$ stays at 2, so the curve plateaus at $0.10$. A coefficient on $g$ would have shown a steady rise; the partial dependence shows that the model's effect stops after two prior claims.
+
+@practice ms
+prompt: Two predictors in an invented model, "estimated repair cost" and "sum insured," are strongly correlated. The model is a boosted ensemble. Which statements about its interpretation are correct? Select all that apply.
+choice*: Shuffling only one of the two columns can understate its importance, because the other column still carries most of the shared information.
+choice*: Partial dependence for one of them evaluates the model at combinations of the two that may never occur in the data.
+choice: A large permutation importance for repair cost proves that reducing repair costs would reduce the chance of a confirmed claim.
+choice: Permutation importance must be computed on the training data, because the model knows those rows best.
+choice: Strong correlation between predictors makes permutation importance undefined.
+hint: Think about what the model can still learn from the unshuffled column, and about what an importance measures.
+solution: With two correlated predictors, shuffling one leaves the other to supply the information, which understates importance, and partial dependence sets one to values that may not occur with the other. Importance describes the model's use of a column, not the effect of changing it in the world, it should be computed on held-out data, and it is defined (but harder to read) when predictors are correlated.
+
+@practice self
+prompt: A tuned boosting model ranks claims for review. Permutation importance on held-out data puts "days from policy start to loss" first, "estimated repair cost relative to sum insured" second and "region" third. The partial dependence on days from policy start falls from 0.14 for losses in the first 30 days to 0.05 for losses after 300 days, then is flat. Write a short paragraph for the claims director that explains what the model relies on, what the curve shows and what the director should not conclude.
+solution: The model relies mostly on how soon after the policy began the loss happened, then on the size of the repair estimate compared with the insured value, and then on region. The partial dependence shows that, averaging over the other fields, the predicted probability that a claim is confirmed is about 0.14 for losses in the first 30 days and falls to about 0.05 for losses after 300 days, then stays flat, so the model treats the first months of a policy as the period of highest risk of a confirmed claim. The director should not conclude that early losses are fraudulent, or that changing when a policy starts would change outcomes: the model describes an association in the historical data, the importances are measured on held-out claims and may be shared among correlated fields, and a high predicted probability is a reason to review a claim first, not a finding about the policyholder. The region's importance should be checked for fairness concerns before it is used to prioritize claims.
+rubric: States what the model relies on, in order, and describes the curve with its numbers.
+rubric: Says that the explanations describe the model and are not causal, and that a flag is not a finding.
+rubric: Raises a caution about correlated fields or a fairness check for region.
+hint: Say what, how much, and what not to conclude.
+
+@quiz code
+prompt: Write `ice_curve(predict, row, col, grid)` that returns the list of predictions for a single row (an individual conditional expectation curve) when column `col` of the row is set to each value in `grid`. The original row must not change.
+starter:
+```python
+def ice_curve(predict, row, col, grid):
+    pass
+```
+tests:
+```python
+f = lambda r: 3 * r[0] + r[1]
+row = [2, 1]
+assert ice_curve(f, row, 0, [0, 1, 2]) == [1, 4, 7]
+assert ice_curve(f, row, 1, [10]) == [16]
+assert row == [2, 1]
+assert ice_curve(f, row, 0, []) == []
+```
+model:
+```python
+def ice_curve(predict, row, col, grid):
+    """Predictions for one row as one column is set to each grid value."""
+    out = []
+    for g in grid:
+        changed = list(row)
+        changed[col] = g
+        out.append(predict(changed))
+    return out
+```
+hint: Copy the row inside the loop before you change it.
+solution: An ICE curve is the partial dependence computation for one row before averaging. Averaging the ICE curves of all rows gives the partial dependence curve, and curves with different shapes reveal interactions that the average hides.
+
+@quiz num
+prompt: The partial dependence of an invented model's predicted referral rate is 0.082 at a home age of 20 and 0.047 at a home age of 60. By what percent does the average predicted rate change from age 20 to age 60? Give the answer as a signed percent to two decimal places.
+answer: -42.68
+unit: %
+tol: 0.005
+check: (0.047 - 0.082) / 0.082 * 100
+hint: The relative change is the difference divided by the starting value.
+solution: $(0.047 - 0.082)/0.082 = -0.4268$, a fall of 42.68%. This is a statement about the model's average prediction across the sample when age is set to each value, not a prediction for a particular policy.
+
+@quiz mc
+prompt: Which statement about partial dependence is correct?
+choice*: It averages the model's predictions with one predictor set to each grid value in every row, and it can evaluate the model at unrealistic combinations if predictors are strongly correlated.
+choice: It shows the causal effect of changing one predictor for an individual policyholder.
+choice: It is computed only for linear models, because other models have no predictions to average.
+choice: It is identical to the coefficient of the predictor in every model.
+hint: Recall the formula: set, predict, average.
+solution: Partial dependence sets a predictor to each grid value in all rows, predicts and averages, so it describes the model over the observed distribution of the other fields, and with correlated predictors some of those combinations are unrealistic. It is not causal, it works for any model that makes predictions, and it equals a coefficient only for a linear model on the linear scale.

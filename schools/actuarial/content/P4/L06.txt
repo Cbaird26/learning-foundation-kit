@@ -1,0 +1,217 @@
+@lesson
+title: Decision trees and ensembles: timed sets
+summary: Solve exam-style questions on regression and classification trees, Gini and entropy splits, cost complexity pruning, bagging, random forests and boosting in about six minutes each.
+objective: Compute the Gini index, the entropy and the misclassification error of a node and of a split, and choose the better split.
+objective: Read a printed tree, make a prediction from it and find the reduction in RSS from a split.
+objective: Apply cost complexity pruning with a given $\alpha$.
+objective: State what bagging, random forests and boosting change and which tuning parameters control them.
+reading: The SOA's Exam SRM syllabus, Decision Trees: the learning objectives on regression and classification trees, pruning, bagging, random forests and boosting (look up "cost complexity pruning" and "out-of-bag error" in the tree chapter of the statistical learning text on the syllabus).
+
+@article
+Decision Trees carry 20–25% of the exam, roughly seven to nine questions, and they are the topic where a calm candidate gains the most: the computations are short and the concept questions have a small number of standard answers. A set of seven questions should take about 42 minutes. Most of the arithmetic is a weighted average of node impurities.
+
+### How a tree is built
+
+A **regression tree** uses recursive binary splitting: at each node, choose the predictor and cutpoint that minimize the total residual sum of squares of the two resulting regions, then repeat inside each region. The prediction in a terminal node (leaf) is the mean response there. A **classification tree** predicts the most common class in the leaf and chooses splits by an impurity measure. For a node with class proportions $\hat p_k$:
+
+$$\text{Gini: } G = \sum_k \hat p_k(1 - \hat p_k), \qquad \text{entropy: } D = -\sum_k \hat p_k \ln \hat p_k, \qquad \text{classification error: } E = 1 - \max_k \hat p_k.$$
+
+A split is scored by the **weighted average** of the two child impurities, with weights equal to the share of observations going to each child. The best split gives the lowest weighted impurity. Gini and entropy are more sensitive to node purity than the classification error, which is why they are used for growing a tree; the error rate can fail to improve after a split that did improve purity, a standard exam trap.
+
+### Pruning
+
+A tree grown to the end overfits. **Cost complexity pruning** chooses, for a tuning parameter $\alpha \ge 0$, the subtree $T$ that minimizes
+
+$$\sum_{m=1}^{|T|}\ \sum_{i \in R_m}(y_i - \hat y_{R_m})^2 + \alpha\,|T|,$$
+
+where $|T|$ is the number of leaves. At $\alpha = 0$ this is the full tree and as $\alpha$ grows the chosen subtrees get smaller; $\alpha$ is picked by cross-validation.
+
+### Reading printed tree output
+
+R's `rpart` prints one line per node: the node number, the split, the number of observations, the deviance (the RSS in a regression tree) and the predicted value, with `*` marking a leaf. Invented output for a regression tree on 200 vehicles:
+
+```text
+n= 200
+
+node), split, n, deviance, yval
+      * denotes terminal node
+
+1) root 200 12530.0 40.0
+  2) age< 30 100 1700.0 34.0 *
+  3) age>=30 100 3630.0 46.0
+    6) distance< 12 60 520.0 42.0 *
+    7) distance>=12 40 710.0 52.0 *
+```
+
+A node's deviance is the RSS around its own mean, so the drop in RSS from a split is the parent's deviance minus the sum of the two children's. Here the first split cuts the RSS from 12,530 to $1{,}700 + 3{,}630 = 5{,}330$, a reduction of 7,200. To predict, follow the splits: a vehicle aged 35 with distance 20 lands in node 7, with prediction 52.
+
+### Ensembles
+
+A single tree has high variance. **Bagging** grows $B$ deep trees on bootstrap samples and averages them (or takes a majority vote), which lowers variance without much change in bias. The observations left out of a bootstrap sample (about 36.8% of them, $(1 - 1/n)^n$ for each) are **out-of-bag**, and predicting each one with the trees that did not use it gives the out-of-bag error. A **random forest** is bagging with one change: at each split only a random subset of $m$ of the $p$ predictors is considered (about $\sqrt p$ for classification and $p/3$ for regression is a common default), which decorrelates the trees; $m = p$ is bagging itself. **Boosting** grows trees sequentially, each fitted to the current residuals and added with a **shrinkage** factor $\lambda$: $\hat f \leftarrow \hat f + \lambda\hat f^{\,b}$ and $r_i \leftarrow r_i - \lambda\hat f^{\,b}(x_i)$. Its tuning parameters are the number of trees $B$ (too many can overfit), $\lambda$ and the number of splits $d$ in each tree.
+
+For comparison, a logistic regression on the same kind of data returns a coefficient table rather than a tree; a tree can capture interactions that a main-effects GLM misses, at the cost of higher variance.
+
+```text
+Coefficients:
+            Estimate Std. Error z value Pr(>|z|)
+(Intercept)  -1.4000     0.3000  -4.667  3.1e-06
+age_band      0.6000     0.1500   4.000  6.3e-05
+```
+
+### Under the clock
+
+Write the impurity formula once and evaluate each child; weight by sizes, not by 50–50. For concept questions on ensembles, the four phrases to hold are: bagging reduces variance, a random forest decorrelates trees, boosting fits residuals sequentially, and a small $\lambda$ needs a larger $B$.
+
+@example
+title: Choosing the best regression split
+problem: Six invented observations have $x = 1, 2, 3, 4, 5, 6$ and $y = 3, 5, 4, 10, 12, 11$. Compare the cutpoints $x < 2.5$ and $x < 3.5$ by the total RSS of the two regions.
+step: For $x < 2.5$ the regions are $\{3, 5\}$ with mean 4 and RSS 2, and $\{4, 10, 12, 11\}$ with mean 9.25 and RSS $27.5625 + 0.5625 + 7.5625 + 3.0625 = 38.75$. The total is 40.75.
+step: For $x < 3.5$ the regions are $\{3, 5, 4\}$ with mean 4 and RSS 2, and $\{10, 12, 11\}$ with mean 11 and RSS 2, a total of 4.
+step: The cutpoint 3.5 is better by a wide margin; it separates the low group from the high group.
+step: Check: the total RSS before splitting is $\sum (y - 7.5)^2 = 77.5$, and the split at 3.5 removes all but 4 of it.
+answer: The cutpoint $x < 3.5$, with total RSS 4 against 40.75.
+
+@example
+title: Pruning with a penalty
+problem: Four nested invented subtrees have 1, 2, 3 and 4 leaves and training RSS 6,000, 4,100, 3,500 and 3,300. Which subtree does cost complexity pruning choose for $\alpha = 300$?
+step: Compute $\text{RSS} + \alpha|T|$: $6000 + 300 = 6300$, $4100 + 600 = 4700$, $3500 + 900 = 4400$, $3300 + 1200 = 4500$.
+step: The smallest value is 4,400, at three leaves.
+step: Check: moving from three to four leaves lowers the RSS by only 200, less than the penalty $\alpha = 300$ for one more leaf, so the fourth leaf does not pay for itself.
+answer: The three-leaf subtree.
+
+@mistakes
+- Averaging the two child impurities without weights, so a node holding 5% of the data counts as much as one holding 95%.
+- Using $\log_2$ or $\log_{10}$ for entropy when the question expects the natural logarithm, or forgetting the minus sign.
+- Saying a random forest averages trees grown on the full sample: each tree uses a bootstrap sample, and each split considers a random subset of the predictors.
+- Treating a smaller $\lambda$ in boosting as a way to need fewer trees (it needs more).
+
+@case
+title: A lapse model
+exhibit: Candidate splits
+A node of a classification tree holds 100 invented policies, 40 of which lapsed and 60 of which stayed in force. Two splits are being compared.
+
+| Split | Child | Policies | Lapsed | Stayed |
+|---|---|---:|---:|---:|
+| A (premium band) | Left | 50 | 35 | 15 |
+| A (premium band) | Right | 50 | 5 | 45 |
+| B (region) | Left | 70 | 30 | 40 |
+| B (region) | Right | 30 | 10 | 20 |
+exhibit: Note
+Classes are lapsed and stayed. Use natural logarithms for entropy, and predict the majority class in each child.
+
+@case
+title: A regression tree for repair costs
+exhibit: Tree output
+An invented regression tree for the average repair cost of 200 vehicles, with node deviance equal to the node's residual sum of squares:
+
+```text
+n= 200
+
+node), split, n, deviance, yval
+      * denotes terminal node
+
+1) root 200 8420.0 30.0
+  2) age< 30 80 1520.0 24.0 *
+  3) age>=30 120 2100.0 34.0
+    6) mileage< 40 70 300.0 31.0 *
+    7) mileage>=40 50 288.0 38.2 *
+```
+
+@practice num
+case: 1
+prompt: Find the weighted Gini index of the two children after split A.
+answer: 0.30
+unit: none
+tol: 0.0005
+check: 0.5 * 2 * 0.7 * 0.3 + 0.5 * 2 * 0.1 * 0.9
+hint: In a two-class node, $G = 2\hat p(1 - \hat p)$.
+hint: The two children are the same size, so the weights are 0.5 and 0.5.
+solution: Left: $\hat p = 35/50 = 0.7$, $G = 2(0.7)(0.3) = 0.42$. Right: $\hat p = 5/50 = 0.1$, $G = 2(0.1)(0.9) = 0.18$. The weighted average is $0.5(0.42) + 0.5(0.18) = 0.30$, below the parent's $2(0.4)(0.6) = 0.48$. Fastest method: with two classes $G = 2\hat p\hat q$, so you only need $\hat p$ for each child.
+
+@practice num
+case: 1
+prompt: Find the weighted entropy of the two children after split A, to four decimal places.
+answer: 0.4680
+unit: none
+tol: 0.0001
+check: 0.5 * -(0.7 * math.log(0.7) + 0.3 * math.log(0.3)) + 0.5 * -(0.1 * math.log(0.1) + 0.9 * math.log(0.9))
+hint: Entropy is $-\sum \hat p_k\ln\hat p_k$.
+solution: Left: $-(0.7\ln 0.7 + 0.3\ln 0.3) = 0.6109$. Right: $-(0.1\ln 0.1 + 0.9\ln 0.9) = 0.3251$. The weighted average is $0.5(0.6109) + 0.5(0.3251) = 0.4680$. The parent's entropy is $0.6730$, so the split reduces entropy by 0.2050.
+
+@practice mc
+case: 1
+prompt: Which statement about split B is correct?
+choice*: It lowers the weighted Gini index below the parent's, but its weighted misclassification error equals the parent's
+choice: It lowers both the weighted Gini index and the misclassification error
+choice: It raises the weighted Gini index above the parent's
+choice: It is preferred to split A by every impurity measure
+choice: It has a weighted Gini index of exactly 0.30
+hint: Find the majority class in each child of split B.
+solution: Both children of split B have "stayed" as their majority class (40 of 70 and 20 of 30), so each child predicts "stayed" and the errors are 30 and 10, a total of 40 out of 100: the same 0.40 as the parent. Its weighted Gini is $0.7(0.4898) + 0.3(0.4444) = 0.4762$, which is below the parent's 0.48 but far above split A's 0.30. This is why trees are grown with Gini or entropy rather than the error rate.
+
+@practice num
+case: 2
+prompt: A vehicle aged 40 with mileage 45 has an actual repair cost of 41.5. Find the squared prediction error of the tree for this vehicle, to two decimal places.
+answer: 10.89
+unit: none
+tol: 0.005
+check: (41.5 - 38.2) ** 2
+hint: Follow the splits to the leaf to get the prediction.
+solution: Age 40 is at least 30, so the vehicle goes to node 3; mileage 45 is at least 40, so it goes to node 7, a leaf with prediction 38.2. The squared error is $(41.5 - 38.2)^2 = 3.3^2 = 10.89$. Fastest method: read the leaf, then square the difference.
+
+@practice num
+case: 2
+prompt: By how much does the split on mileage reduce the residual sum of squares?
+answer: 1512
+unit: none
+tol: 0.5
+check: 2100 - (300 + 288)
+hint: The split divides node 3 into nodes 6 and 7.
+solution: Before the split node 3 has deviance 2,100; after it the two leaves have $300 + 288 = 588$. The reduction is $2100 - 588 = 1{,}512$. The first split reduced the RSS by $8420 - (1520 + 2100) = 4{,}800$, which is a different question.
+
+@practice num
+case: 2
+prompt: What proportion of the total sum of squares of the repair costs is explained by this tree (one minus the tree's RSS over the root deviance), to four decimal places?
+answer: 0.7496
+unit: none
+tol: 0.00005
+check: 1 - (1520 + 300 + 288) / 8420
+hint: The tree's RSS is the sum of the deviances of its leaves.
+solution: The leaves are nodes 2, 6 and 7, so the tree's RSS is $1520 + 300 + 288 = 2{,}108$. The proportion explained is $1 - 2108/8420 = 0.7496$. Adding the deviance of node 3 as well would count the same observations twice.
+
+@practice num
+prompt: Three invented subtrees with 2, 3 and 4 leaves have training RSS 620, 540 and 520. Find the value of $\alpha$ at which cost complexity pruning is indifferent between the subtree with 2 leaves and the subtree with 3 leaves.
+answer: 80
+unit: none
+tol: 0.0001
+check: 620 - 540
+hint: Set $620 + 2\alpha = 540 + 3\alpha$.
+solution: $620 + 2\alpha = 540 + 3\alpha$ gives $\alpha = 80$: the third leaf lowers the RSS by 80, so it is worth its penalty only when $\alpha$ is below 80. Check: at $\alpha = 80$ both subtrees score 780.
+
+@quiz mc
+prompt: Which statement about random forests is correct?
+choice*: At each split only a random subset of the predictors is considered, which makes the trees less correlated than in bagging
+choice: Every split considers all the predictors, and the trees differ only by their bootstrap samples
+choice: The trees are grown one after another, each fitted to the residuals of the previous ones
+choice: Each tree is pruned back to a stump before averaging
+choice: Using $m = p$ predictors at each split gives boosting
+hint: Which feature distinguishes a forest from bagging?
+solution: The random subset of $m$ predictors at each split decorrelates the trees, so averaging them reduces variance more than averaging correlated bagged trees. Trees fitted to residuals describe boosting, and $m = p$ gives bagging, not boosting.
+
+@quiz num
+prompt: A bagged model uses $B = 200$ trees, each grown on a bootstrap sample of size $n = 40$ drawn with replacement. About how many of the 200 trees would a particular observation be out-of-bag for, to one decimal place? Use the exact probability $(1 - 1/n)^n$.
+answer: 72.6
+unit: trees
+tol: 0.05
+check: 200 * (39 / 40) ** 40
+hint: Find the probability that the observation is missed by all 40 draws of one tree.
+solution: The probability that the observation is not in a given bootstrap sample is $(39/40)^{40} = 0.3632$, so it is out-of-bag for about $200 \times 0.3632 = 72.6$ trees. The limit $e^{-1}$ would give 73.6.
+
+@quiz num
+prompt: In boosting with shrinkage $\lambda = 0.1$, the current fit at a point $x$ is $\hat f(x) = 2$ and the observed response is $y = 12$. The next tree, fitted to the residuals, predicts 9 at $x$. Find the residual at $x$ after this tree is added.
+answer: 9.1
+unit: none
+tol: 0.0001
+check: 12 - (2 + 0.1 * 9)
+hint: The new fit is the old fit plus $\lambda$ times the tree's prediction.
+solution: The new fit is $2 + 0.1 \times 9 = 2.9$ and the new residual is $12 - 2.9 = 9.1$. The shrinkage factor means each tree removes only a tenth of what it predicts, which is why a small $\lambda$ needs many trees.

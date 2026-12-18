@@ -1,0 +1,277 @@
+@lesson
+title: Validation: cross-validation, leakage, holdout testing and calibration
+summary: Estimate how a model will perform on new claims with cross-validation, time-based splits and a final holdout, avoid the kinds of leakage that make estimates too good, and check whether predicted probabilities are calibrated.
+objective: Build $k$-fold cross-validation in code and compute a cross-validated error, and explain the roles of training, validation and test data.
+objective: Recognize target, preprocessing, duplicate-row and time leakage, and fix each one (out-of-fold encoding, fitting on training folds only, grouped and time-based splits).
+objective: Build a calibration table, compute the Brier score, and say what each shows about predicted probabilities.
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the sections on cross-validation in the resampling chapter (look up "k-fold cross-validation" and "the validation set approach").
+
+@article
+Northfield Casualty's analyst fits a model to 5,000 referred claims and finds an AUC of 0.91 on the same claims. A colleague asks whether that number will hold next year. It will not, and the question is by how much. **Validation** is the work of estimating performance on claims the model has not seen, honestly enough that the estimate can be trusted when the business acts on it. It is also the stage in which most mistakes in take-home projects are made.
+
+### Three sets of data
+
+- **Training data** fit the model's parameters.
+- **Validation data** choose among models and settings (the penalty $\lambda$, the number of boosting rounds, which features to keep).
+- **Test data** estimate the final model's performance, once. If you change the model after looking at the test result, the test data have become validation data, and you need new ones.
+
+With a few thousand rows, a single validation set is noisy and wastes data, so you rotate. In **$k$-fold cross-validation**, split the training rows into $k$ folds; for each fold, fit on the other $k-1$ and score on the fold; then combine the $k$ scores, weighting each by its fold's size when the folds differ. Typical choices are $k = 5$ or $10$. The result estimates how the *modeling procedure* will do on new data. Training error is always optimistic, and the gap grows with model flexibility. Keep the test set out of this loop entirely.
+
+### Leakage
+
+**Leakage** is any way in which information the model could not have at scoring time reaches its training. It makes estimates too good and models disappointing. The common kinds:
+
+1. **Target leakage:** a feature that records the outcome or its consequences (days a claim stayed open, an investigator's assignment). Remove it, using the scoring date as the rule.
+2. **Preprocessing leakage:** a step that uses all rows, including those held out, before the split: a median fill, a standardization, a target encoding, a feature selection by correlation with the target. Every such step is part of the model. Fit it inside each training fold and apply it to the held-out fold.
+3. **Duplicate and group leakage:** the same policyholder, or the same claim in two versions, appears in both training and held-out rows. A random split then tests memory rather than prediction. Split by group (all rows of a policyholder in one fold).
+4. **Time leakage:** training on later claims and testing on earlier ones, when the model will score future claims. Use a **time-based split**: fit on data before a cutoff, test on data after it. It also shows drift, because fraud patterns, prices and claim-handling practices change.
+
+An **out-of-fold encoding** shows the fix for target encoding. To encode each row, use the target mean computed only from rows in the other folds, so a row's own outcome (and its fold's) never enters its feature.
+
+### Estimating performance for rare outcomes
+
+When the outcome is rare, a random fold can contain few positives, and the fold-to-fold scores vary widely. Use **stratified** folds (each fold has about the same share of positives), report the spread across folds as well as the average, and compare models on the same folds so that differences are paired.
+
+### Calibration
+
+A model is **calibrated** if, among cases that receive a predicted probability near $p$, about a proportion $p$ have the outcome. Ranking measures such as AUC do not check this. To build a **calibration table**, cut the predictions into bins and for each bin report the number of cases, the mean prediction and the observed rate. A model that predicts 0.45 for a group whose observed rate is 0.31 overstates risk there. The **Brier score** summarizes both ranking and calibration:
+
+$$\text{Brier} = \frac{1}{n}\sum_{i=1}^{n}(p_i - y_i)^2,$$
+
+with lower values better. If a model ranks well but is miscalibrated, rescale the predictions on a separate validation set (fitting a simple function from score to observed rate), and say that you did so. A prediction that is used only to order claims for review needs good ranking, whereas an expected-cost calculation needs calibrated probabilities.
+
+### Reporting a validation result
+
+State the splitting scheme, what was fitted inside each fold, the number of rows and positives in each part, the measure and its spread, the test result for each final candidate, and any reason the estimate could still be optimistic. A table of measures with no description of how they were obtained cannot be checked.
+
+@example
+title: A cross-validated error with unequal folds
+problem: An invented model is scored with 3-fold cross-validation on 25 claims. The folds have 10, 10 and 5 claims, and their mean squared errors are 4.0, 5.0 and 9.0. Find the cross-validated mean squared error.
+step: Weight each fold's error by its size: the squared errors add up to $10 \times 4.0 + 10 \times 5.0 + 5 \times 9.0 = 40 + 50 + 45 = 135$.
+step: Divide by the 25 claims: $135/25 = 5.4$.
+step: The unweighted average of the three fold errors is $6.0$, which gives the small fold of 5 claims as much weight as the folds of 10.
+answer: 5.4.
+
+@example
+title: One bin of a calibration table
+problem: A model gives 200 invented claims predicted probabilities between 0.10 and 0.15, averaging 0.12. Of them, 30 were confirmed after review. Compare the mean prediction with the observed rate.
+step: The observed rate is $30/200 = 0.15$.
+step: The mean prediction is $0.12$, so the model underpredicts in this bin by $0.15 - 0.12 = 0.03$.
+step: Read the gap against its noise: with 200 claims, the standard error of an observed rate near 0.15 is $\sqrt{0.15 \times 0.85/200} = 0.025$, so a gap of 0.03 is about 1.2 standard errors and is not strong evidence of miscalibration.
+answer: Observed 0.15 against predicted 0.12; the gap of 0.03 is within sampling noise.
+
+@mistakes
+- Standardizing, filling or encoding with all rows before splitting, and then cross-validating only the model fit.
+- Using a random split when the rows are grouped (several claims per policyholder) or ordered in time and the model will score future data.
+- Looking at the test result, changing the model and testing again: the test set has then been used for tuning.
+- Reporting only the average of the folds, with no spread and no description of what was fitted inside them.
+
+@practice num
+prompt: A file of 103 training claims is divided into 5 folds as evenly as possible, with the first folds taking the extra claims (fold sizes differ by at most one). How many claims are in the largest fold?
+answer: 21
+unit: claims
+tol: 0.01
+check: -(-103 // 5)
+hint: Divide 103 by 5 and look at the remainder.
+solution: $103 = 5 \times 20 + 3$, so three folds have 21 claims and two folds have 20. The largest fold has 21.
+
+@practice code
+prompt: Write `kfold_indices(n, k)` that returns a list of `k` lists of positions `0, 1, ..., n-1`. Position `i` belongs to fold `i % k`, and each list is in increasing order.
+starter:
+```python
+def kfold_indices(n, k):
+    pass
+```
+tests:
+```python
+folds = kfold_indices(10, 3)
+assert folds == [[0, 3, 6, 9], [1, 4, 7], [2, 5, 8]]
+assert sorted(i for f in folds for i in f) == list(range(10))
+assert kfold_indices(4, 4) == [[0], [1], [2], [3]]
+assert kfold_indices(2, 3) == [[0], [1], []]
+```
+model:
+```python
+def kfold_indices(n, k):
+    """Fold j holds the positions i with i % k == j."""
+    return [list(range(j, n, k)) for j in range(k)]
+```
+hint: Fold $j$ starts at position $j$ and steps by $k$.
+solution: Taking every $k$-th position gives folds whose sizes differ by at most one, and each position lands in exactly one fold. With fewer rows than folds, some folds are empty, as the last test shows. In practice you would shuffle the rows with a fixed seed first, or stratify, so that the folds do not follow the order of the file.
+
+@practice code
+prompt: Write `cv_mse(x, y, k)` that returns the $k$-fold cross-validated mean squared error of a one-predictor least squares line. Use the supplied `kfold_indices`. For each fold, fit slope $= S_{xy}/S_{xx}$ and intercept $\bar{y} - \text{slope}\cdot\bar{x}$ on the other folds, predict the held-out rows, and return the sum of all squared prediction errors divided by the number of rows.
+starter:
+```python
+def kfold_indices(n, k):
+    """Supplied: fold j holds the positions i with i % k == j."""
+    return [list(range(j, n, k)) for j in range(k)]
+
+
+def cv_mse(x, y, k):
+    pass
+```
+tests:
+```python
+x = [1, 2, 3, 4, 5, 6, 7, 8]
+y = [2.0, 4.5, 5.0, 8.5, 9.0, 12.5, 13.0, 16.5]
+assert abs(cv_mse(x, y, 4) - 0.935856) < 1e-5
+assert abs(cv_mse(x, y, 8) - 0.831812) < 1e-5
+n = len(x)
+xb, yb = sum(x) / n, sum(y) / n
+slope = sum((a - xb) * (b - yb) for a, b in zip(x, y)) / sum((a - xb) ** 2 for a in x)
+train_mse = sum((b - (yb + slope * (a - xb))) ** 2 for a, b in zip(x, y)) / n
+assert cv_mse(x, y, 4) > train_mse
+```
+model:
+```python
+def kfold_indices(n, k):
+    """Fold j holds the positions i with i % k == j."""
+    return [list(range(j, n, k)) for j in range(k)]
+
+
+def fit_line(x, y):
+    """Least squares intercept and slope."""
+    n = len(x)
+    xb, yb = sum(x) / n, sum(y) / n
+    slope = sum((a - xb) * (b - yb) for a, b in zip(x, y)) / sum((a - xb) ** 2 for a in x)
+    return yb - slope * xb, slope
+
+
+def cv_mse(x, y, k):
+    """Cross-validated mean squared error of a least squares line."""
+    n = len(x)
+    total = 0.0
+    for fold in kfold_indices(n, k):
+        held = set(fold)
+        train = [i for i in range(n) if i not in held]
+        b0, b1 = fit_line([x[i] for i in train], [y[i] for i in train])
+        total += sum((y[i] - b0 - b1 * x[i]) ** 2 for i in fold)
+    return total / n
+```
+hint: Fit on the rows outside the fold and compute errors only on the rows inside it.
+solution: Every row is predicted once, by a line that did not see it, and the squared errors are pooled and divided by $n$, which is the size-weighted average of the fold errors. The cross-validated error (0.94 with 4 folds) is larger than the training error (0.48) as expected, because the training error is optimistic. With $k = n$ this is leave-one-out cross-validation.
+
+@practice ms
+prompt: An analyst scores a model for confirmed claims by cross-validation. Which of these practices leak information from the held-out rows into the training data? Select all that apply.
+choice*: Standardizing every predictor with the mean and standard deviation of all rows, then splitting into folds
+choice*: Keeping only the 10 predictors most correlated with the outcome over all rows, then cross-validating the model on those 10
+choice*: Randomly splitting claims when several claims of the same policyholder are in the file and the model will score new policyholders
+choice: Computing the median used to fill missing values from the training folds only, and applying it to the held-out fold
+choice: Training on claims reported before a cutoff date and testing on claims reported after it
+hint: For each practice ask whether a held-out row's outcome or values influenced anything fitted before scoring it.
+solution: Standardizing and selecting predictors by correlation with the outcome are steps fitted with the held-out rows included, so they leak. A random split with repeated policyholders puts the same policyholder in training and held-out data, which rewards memory. Filling with the training median and splitting by date are the correct patterns.
+
+@practice table
+prompt: A model's predictions on 800 invented test claims are grouped into three bins. Complete the observed rate (confirmed divided by claims) and the difference observed minus mean predicted for each bin, to two decimal places.
+header: Bin | Claims | Mean predicted | Confirmed | Observed rate | Observed minus predicted
+cells: Under 0.10 | 400 | 0.04 | 12 | {{0.03}} | {{-0.01}}
+cells: 0.10 to under 0.30 | 300 | 0.18 | 66 | {{0.22}} | {{0.04}}
+cells: 0.30 and above | 100 | 0.45 | 31 | {{0.31}} | {{-0.14}}
+check: [12 / 400, 12 / 400 - 0.04, 66 / 300, 66 / 300 - 0.18, 31 / 100, 31 / 100 - 0.45]
+hint: Observed rate = confirmed divided by claims in the bin.
+solution: The observed rates are $12/400 = 0.03$, $66/300 = 0.22$ and $31/100 = 0.31$. The model is close to calibrated in the first two bins (differences $-0.01$ and $+0.04$) but predicts an average of 0.45 in the top bin where only 0.31 are confirmed, so it overstates risk for the highest-scored claims. The ranking may still be good; the probabilities need rescaling before they feed an expected-cost calculation.
+
+@practice code
+prompt: Write `calibration_table(p, y, edges)` for predicted probabilities `p`, 0/1 outcomes `y` and increasing bin edges. Bin $i$ holds the cases with `edges[i] <= p < edges[i+1]`, and the last bin also holds `p == edges[-1]`. Return a list with one tuple `(n, mean_p, rate)` per bin, with `(0, None, None)` for an empty bin.
+starter:
+```python
+def calibration_table(p, y, edges):
+    pass
+```
+tests:
+```python
+p = [0.05, 0.08, 0.2, 0.25, 0.3, 0.6, 0.9, 1.0]
+y = [0, 0, 1, 0, 1, 1, 1, 1]
+t = calibration_table(p, y, [0, 0.1, 0.3, 1.0])
+assert t[0][0] == 2 and abs(t[0][1] - 0.065) < 1e-9 and t[0][2] == 0
+assert t[1][0] == 2 and abs(t[1][1] - 0.225) < 1e-9 and abs(t[1][2] - 0.5) < 1e-9
+assert t[2][0] == 4 and abs(t[2][1] - 0.7) < 1e-9 and t[2][2] == 1.0
+t2 = calibration_table([0.5], [1], [0, 0.2, 0.4, 1.0])
+assert t2[0] == (0, None, None) and t2[1] == (0, None, None) and t2[2][0] == 1
+```
+model:
+```python
+def calibration_table(p, y, edges):
+    """Count, mean prediction and observed rate in each bin of predicted probability."""
+    bins = len(edges) - 1
+    members = [[] for _ in range(bins)]
+    for pi, yi in zip(p, y):
+        for b in range(bins):
+            last = b == bins - 1
+            if edges[b] <= pi < edges[b + 1] or (last and pi == edges[b + 1]):
+                members[b].append((pi, yi))
+                break
+    table = []
+    for group in members:
+        if not group:
+            table.append((0, None, None))
+        else:
+            n = len(group)
+            table.append((n, sum(g[0] for g in group) / n, sum(g[1] for g in group) / n))
+    return table
+```
+hint: Put each case in the first bin whose range contains it, treating the top edge specially.
+solution: The table compares the mean predicted probability with the observed rate in each bin, which is the calibration check. In the test data the lowest bin predicts 0.065 and observes 0, the middle bin predicts 0.225 and observes 0.5 and the top bin predicts 0.7 and observes 1.0. With so few cases such gaps mean little, which is why a real table also reports the bin counts.
+
+@practice self
+prompt: A file has 9,000 referred homeowners claims from 2022 to 2026. About 15% of policyholders appear in more than one claim. The model will score claims reported in 2027. Design the validation plan: how you split the data, what you fit inside each fold, how you tune, how you use a final test set and how you check calibration.
+solution: Use the dates: hold out the most recent year (2026) as a final test set that is touched once, and treat 2022–2025 as training and validation data. Within the training years, use grouped folds, with all of a policyholder's claims in one fold, so that repeated policyholders cannot appear on both sides; consider a rolling scheme (train on earlier years, validate on the next) because the model will predict forward and patterns drift. Inside each training fold, fit every data-dependent step on the training part only: medians for filling, standardization, band edges, out-of-fold target encodings and feature selection. Tune the penalty, number of boosting rounds and other settings on the validation folds and record every setting tried. Use stratified or at least balanced folds if positives are rare, and report each fold's score as well as the mean. Then fit the final model on all training years, score the 2026 test set once, and report the measure with its uncertainty. Build a calibration table on the validation predictions (and the test set) to check the probabilities against observed rates, and recalibrate on validation data only if needed.
+rubric: Uses a time-based final test set and grouped folds for repeated policyholders.
+rubric: Fits every data-dependent preprocessing step inside the training part of each fold.
+rubric: Keeps the test set for one final evaluation and includes a calibration check.
+hint: Consider what could appear on both sides of a split: policyholders, and the future.
+
+@quiz code
+prompt: Write `oof_mean_encoding(keys, y, k)` for a list of category labels and 0/1 outcomes. Use folds where position `i` is in fold `i % k`. For each row, return the mean of `y` over the rows of the same category that are not in its own fold; if no such rows exist, use the mean of `y` over all rows outside the fold. Return the list of encoded values in the original order.
+starter:
+```python
+def oof_mean_encoding(keys, y, k):
+    pass
+```
+tests:
+```python
+keys = ["a", "a", "b", "b", "a", "b"]
+y = [1, 0, 1, 1, 0, 0]
+enc = oof_mean_encoding(keys, y, 3)
+assert enc == [0.0, 1.0, 1.0, 0.5, 1.0, 1.0]
+assert abs(enc[0] - 1 / 3) > 0.1
+enc2 = oof_mean_encoding(["a", "b", "c", "a"], [1, 0, 1, 0], 2)
+assert enc2 == [0.0, 1.0, 0.0, 1.0]
+```
+model:
+```python
+def oof_mean_encoding(keys, y, k):
+    """Target mean of the same category, computed only from rows outside the row's fold."""
+    n = len(keys)
+    out = [0.0] * n
+    for j in range(k):
+        held = [i for i in range(n) if i % k == j]
+        train = [i for i in range(n) if i % k != j]
+        if not train:
+            continue
+        overall = sum(y[i] for i in train) / len(train)
+        for i in held:
+            same = [y[t] for t in train if keys[t] == keys[i]]
+            out[i] = sum(same) / len(same) if same else overall
+    return out
+```
+hint: Handle one fold at a time: the training rows are all rows with a different fold number.
+solution: A row's encoding never uses its own outcome or the outcomes of other rows in its fold, so the encoded feature cannot carry the answer into a model fitted on it. The second test has categories that are absent from the other fold, which fall back to the overall mean of the other fold. A full-sample mean for the first row would be one third; the out-of-fold value is 0.
+
+@quiz num
+prompt: Five invented claims have predicted probabilities 0.8, 0.1, 0.6, 0.3 and 0.2, and outcomes 1, 0, 0, 1 and 0. Find the Brier score, to three decimal places.
+answer: 0.188
+tol: 0.0005
+check: statistics.mean([(0.8 - 1) ** 2, (0.1 - 0) ** 2, (0.6 - 0) ** 2, (0.3 - 1) ** 2, (0.2 - 0) ** 2])
+hint: Square each prediction error and average.
+solution: The squared errors are $0.04, 0.01, 0.36, 0.49$ and $0.04$, which add to $0.94$, and $0.94/5 = 0.188$. The two worst errors are the confident wrong prediction of 0.6 for a case that was not confirmed and the low prediction of 0.3 for one that was.
+
+@quiz mc
+prompt: A model will score claims reported in 2027, and the file has claims from 2022 to 2026. A pricing team notes that claim-handling practices changed in 2025. Which validation design gives the most trustworthy estimate of next year's performance?
+choice*: Fit on claims through 2025 and test on 2026 claims, with any tuning done inside the earlier years.
+choice: Shuffle all claims from 2022 to 2026 and hold out a random 20%.
+choice: Fit on the 2026 claims and test on the 2022 claims, because the oldest data are the most stable.
+choice: Fit and test on the same claims, because a flexible model will fit them best.
+hint: The model will be used on claims later than any it was fitted on.
+solution: The model will predict forward in time, so the test data should come after the training data, which also shows the effect of practices that changed. A random split mixes later claims into training and rewards patterns that will not repeat, a reversed split tests the past from the future, and testing on the training claims measures only fit.

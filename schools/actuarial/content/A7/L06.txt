@@ -1,0 +1,359 @@
+@lesson
+title: Tree ensembles: random forests and gradient boosting, tuned
+summary: Build a tree split, a bagged ensemble and a gradient boosted ensemble from first principles at small scale, and tune the settings that control how much each one fits.
+objective: Choose the best split of a numeric predictor by the reduction in the sum of squared errors, and compute a split's weighted Gini impurity.
+objective: Explain how bagging and random forests reduce variance and how gradient boosting reduces bias in steps, and carry out boosting rounds with stumps by hand and in code.
+objective: Name the main tuning settings of each ensemble, say which direction increases overfitting, and describe how to tune without spending the test data.
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the chapter on tree-based methods (look up "bagging", "random forests" and "boosting").
+
+@article
+A regularized GLM fits a smooth, additive structure. If the claim risk of a policy jumps when two factors occur together (an old roof and a high-wind region), a GLM finds the jump only if you build the interaction by hand. **Tree-based models** find such structure on their own, and **ensembles** of trees are usually the strongest models you can fit to a table of a few thousand rows. The cost is interpretability and a set of settings you must tune.
+
+### A tree is a sequence of splits
+
+A regression tree (Breiman, Friedman, Olshen and Stone, 1984) splits the rows by a rule such as "home age $< 22.5$" and predicts the mean response in each part. For a numeric predictor, the best split among all thresholds, usually the midpoints between consecutive distinct values, is the one that minimizes the total sum of squared errors, $\text{SSE}$, of the two parts. For a yes/no response, a split minimizes the weighted **Gini impurity** instead. With a share $p$ of positives in a part, its impurity is $2p(1-p)$, and a split's score is the average of the two parts' impurities weighted by their sizes. A **stump** is a tree with one split. Deep trees fit the training data closely and generalize poorly, which is why they are used in ensembles.
+
+### Bagging and random forests
+
+**Bagging** (Breiman, 1996) draws many **bootstrap samples** (random samples of the same size, with replacement), fits a tree to each and averages the predictions. Averaging reduces variance. A bootstrap sample of $n$ rows leaves out each row with probability $(1 - 1/n)^n$, which is about 0.368 for large $n$, so every tree has rows it never saw. Predicting each row by averaging only the trees that did not use it gives the **out-of-bag error**, a free estimate of test error. A **random forest** (Breiman, 2001) adds a second source of randomness: at each split only a random subset of $m$ of the $p$ predictors is allowed. Without it, a dominant predictor leads every tree's first split and the trees look alike, so averaging helps less. Adding trees to a forest does not cause overfitting; it only stabilizes the average.
+
+### Gradient boosting
+
+**Gradient boosting** (Friedman, 2001) builds the ensemble in sequence. For squared error:
+
+1. Start with the mean of the response, $F_0 = \bar{y}$.
+2. In round $b$, compute the residuals $r_i = y_i - F_{b-1}(x_i)$ and fit a small tree to them.
+3. Update $F_b(x) = F_{b-1}(x) + \eta\, h_b(x)$, where $h_b$ is the tree's prediction and $\eta$ is the **learning rate**, a small number such as 0.1.
+
+Each round corrects what the ensemble still gets wrong. Boosting reduces bias, and unlike bagging it will overfit if it is run for too many rounds. A smaller $\eta$ needs more rounds but usually generalizes better.
+
+### The settings to tune
+
+| Setting | Raising it makes the model | Where it applies |
+|---|---|---|
+| Number of boosting rounds | fit more closely (more overfitting) | boosting |
+| Learning rate $\eta$ | fit more per round (more overfitting at the same rounds) | boosting |
+| Tree depth or number of leaves | capture more interactions (more overfitting) | both |
+| Minimum rows per leaf | smoother, less overfit | both |
+| Predictors tried per split $m$ | trees more alike, less variance reduction | forest |
+| Number of trees | more stable (no overfitting) | forest |
+
+**Tune on data the final test does not see.** Divide the training rows into folds (week 7), try a grid of settings, score each by held-out error and keep the best. Boosting is often tuned by fixing a small learning rate and choosing the number of rounds where held-out error stops improving (early stopping). Report the grid and the winning setting, and report the test error once, at the end, on data that played no part in tuning. A model tuned until it wins on the test set has no test set left.
+
+### A fair comparison with the GLM
+
+An ensemble earns its place only if it beats the simpler model on held-out data by enough to matter to the business. Compare it with the regularized GLM from week 5 on the same folds and the same measure. If the gain is small, the GLM's coefficients may be worth more than the ensemble's extra accuracy.
+
+@example
+title: Choosing a split by sum of squared errors
+problem: An invented sample has $x = 1, 2, 3, 4, 5$ and $y = 6, 8, 7, 19, 21$. Find the best split threshold among the midpoints and the reduction in SSE.
+step: The SSE before splitting is around the mean $12.2$: $(6-12.2)^2 + (8-12.2)^2 + (7-12.2)^2 + (19-12.2)^2 + (21-12.2)^2 = 206.8$.
+step: Try each midpoint. At 1.5 the SSE after is 158.75, at 2.5 it is 116.67, at 3.5 it is $2 + 2 = 4$ (the left part $6, 8, 7$ has mean 7 and SSE 2; the right part $19, 21$ has mean 20 and SSE 2), and at 4.5 it is 110.
+step: The best threshold is 3.5, with the two leaf predictions 7 and 20, and the SSE falls by $206.8 - 4 = 202.8$.
+answer: Threshold 3.5, reducing the SSE from 206.8 to 4.
+
+@example
+title: Two rounds of boosting with stumps
+problem: An invented sample has $x = 1, 2, 3$ and $y = 4, 8, 18$. Use gradient boosting for squared error with the same stump in both rounds (it separates $x \le 2$ from $x = 3$) and learning rate $\eta = 0.25$. Find the predictions after two rounds.
+step: Start: $F_0 = (4 + 8 + 18)/3 = 10$. The residuals are $-6, -2, 8$.
+step: Round 1: the leaf means of the residuals are $-4$ (for $x = 1, 2$) and $8$ (for $x = 3$). Then $F_1 = 10 + 0.25 \times (-4) = 9$ for $x = 1, 2$ and $10 + 0.25 \times 8 = 12$ for $x = 3$.
+step: Round 2: residuals are $4 - 9 = -5$, $8 - 9 = -1$ and $18 - 12 = 6$. The leaf means are $-3$ and $6$, so $F_2 = 9 - 0.75 = 8.25$ for $x = 1, 2$ and $12 + 1.5 = 13.5$ for $x = 3$.
+step: Check the direction: the predictions are moving toward the leaf means of $y$, which are 6 and 18, a fraction of the remaining gap each round.
+answer: 8.25, 8.25 and 13.5.
+
+@mistakes
+- Tuning on the test set (or on the same folds used for the final estimate) and then reporting that error as an honest one.
+- Believing that adding more trees to a random forest overfits it, or that adding more rounds to boosting never does.
+- Comparing a tuned ensemble with an untuned GLM, or the reverse.
+- Using very deep trees in boosting: each round then fits noise.
+
+@practice num
+prompt: A bagged ensemble draws bootstrap samples of size $n = 25$ with replacement from 25 rows. What is the probability that a given row is not in a particular bootstrap sample, as a percent to two decimal places?
+answer: 36.04
+unit: %
+tol: 0.005
+check: (24 / 25) ** 25 * 100
+hint: Each draw misses the row with probability $1 - 1/n$, and the 25 draws are independent.
+solution: The probability is $(1 - 1/25)^{25} = 0.96^{25} = 0.3604$, or 36.04%. As $n$ grows it approaches $e^{-1} = 36.79\%$. This is why each tree in a bagged ensemble leaves out about a third of the rows, which gives the out-of-bag estimate.
+
+@practice code
+prompt: Write `best_split(x, y)` that tries each midpoint between consecutive distinct sorted values of `x` as a threshold (rows with `x` at most the threshold go left) and returns `(threshold, sse)` for the threshold with the smallest total sum of squared errors around the two parts' means. If `x` has fewer than two distinct values, return `(None, sse_of_all_y)`. On a tie, take the smaller threshold.
+starter:
+```python
+def best_split(x, y):
+    pass
+```
+tests:
+```python
+t, s = best_split([1, 2, 3, 4, 5, 6], [3, 5, 4, 12, 14, 13])
+assert t == 3.5 and abs(s - 4.0) < 1e-9
+t, s = best_split([1, 1, 2, 2], [1, 3, 10, 14])
+assert t == 1.5 and abs(s - 10.0) < 1e-9
+t, s = best_split([4, 4, 4], [1, 2, 6])
+assert t is None and abs(s - 14.0) < 1e-9
+t, s = best_split([3, 1, 2], [9, 1, 2])
+assert t == 2.5 and abs(s - 0.5) < 1e-9
+```
+model:
+```python
+def sse(values):
+    """Sum of squared errors around the mean."""
+    if not values:
+        return 0.0
+    m = sum(values) / len(values)
+    return sum((v - m) ** 2 for v in values)
+
+
+def best_split(x, y):
+    """Best threshold on x by total SSE, with its SSE."""
+    distinct = sorted(set(x))
+    if len(distinct) < 2:
+        return None, sse(y)
+    best_t, best_s = None, None
+    for a, b in zip(distinct, distinct[1:]):
+        t = (a + b) / 2
+        left = [yi for xi, yi in zip(x, y) if xi <= t]
+        right = [yi for xi, yi in zip(x, y) if xi > t]
+        total = sse(left) + sse(right)
+        if best_s is None or total < best_s - 1e-12:
+            best_t, best_s = t, total
+    return best_t, best_s
+```
+hint: Write a small `sse` helper for a list of numbers, then loop over midpoints.
+hint: The rows need not be sorted: filter them by comparing each `x` with the threshold.
+solution: Thresholds between equal `x` values would not separate any rows, so only midpoints of distinct values are tried. The tie rule keeps the first (smallest) threshold when a later one is no better. The fourth test has unsorted input to check that the function pairs each `x` with its `y`.
+
+@practice code
+prompt: Write `boost_stumps(x, y, rounds, lr)` for gradient boosting with squared error and one numeric predictor. Start with the mean of `y`. In each round, compute the residuals, fit a stump to them with the supplied `fit_stump` (it returns `(threshold, left_mean, right_mean)`, with `threshold` equal to `None` if no split is possible) and add `lr` times the stump's prediction to every training case. Return the list of predictions for the training `x` after all rounds.
+starter:
+```python
+def fit_stump(x, r):
+    """Supplied: the best split of r on x, returned as (threshold, left_mean, right_mean)."""
+    distinct = sorted(set(x))
+    mean_all = sum(r) / len(r)
+    if len(distinct) < 2:
+        return None, mean_all, mean_all
+    best = None
+    for a, b in zip(distinct, distinct[1:]):
+        t = (a + b) / 2
+        left = [ri for xi, ri in zip(x, r) if xi <= t]
+        right = [ri for xi, ri in zip(x, r) if xi > t]
+        lm, rm = sum(left) / len(left), sum(right) / len(right)
+        total = sum((v - lm) ** 2 for v in left) + sum((v - rm) ** 2 for v in right)
+        if best is None or total < best[0] - 1e-12:
+            best = (total, t, lm, rm)
+    return best[1], best[2], best[3]
+
+
+def boost_stumps(x, y, rounds, lr):
+    pass
+```
+tests:
+```python
+x = [1, 2, 3, 4]
+y = [10, 12, 30, 34]
+p1 = boost_stumps(x, y, 1, 0.5)
+assert all(abs(a - b) < 1e-9 for a, b in zip(p1, [16.25, 16.25, 26.75, 26.75]))
+p2 = boost_stumps(x, y, 2, 0.5)
+assert all(abs(a - b) < 1e-9 for a, b in zip(p2, [13.625, 13.625, 29.375, 29.375]))
+p0 = boost_stumps(x, y, 0, 0.5)
+assert all(abs(a - 21.5) < 1e-9 for a in p0)
+p60 = boost_stumps(x, y, 60, 0.5)
+assert all(abs(a - b) < 0.01 for a, b in zip(p60, [10, 12, 30, 34]))
+```
+model:
+```python
+def fit_stump(x, r):
+    """The best split of r on x, returned as (threshold, left_mean, right_mean)."""
+    distinct = sorted(set(x))
+    mean_all = sum(r) / len(r)
+    if len(distinct) < 2:
+        return None, mean_all, mean_all
+    best = None
+    for a, b in zip(distinct, distinct[1:]):
+        t = (a + b) / 2
+        left = [ri for xi, ri in zip(x, r) if xi <= t]
+        right = [ri for xi, ri in zip(x, r) if xi > t]
+        lm, rm = sum(left) / len(left), sum(right) / len(right)
+        total = sum((v - lm) ** 2 for v in left) + sum((v - rm) ** 2 for v in right)
+        if best is None or total < best[0] - 1e-12:
+            best = (total, t, lm, rm)
+    return best[1], best[2], best[3]
+
+
+def boost_stumps(x, y, rounds, lr):
+    """Gradient boosting with stumps for squared error; training predictions."""
+    pred = [sum(y) / len(y)] * len(y)
+    for _ in range(rounds):
+        resid = [yi - pi for yi, pi in zip(y, pred)]
+        t, left, right = fit_stump(x, resid)
+        if t is None:
+            pred = [pi + lr * left for pi in pred]
+        else:
+            pred = [pi + lr * (left if xi <= t else right) for xi, pi in zip(x, pred)]
+    return pred
+```
+hint: Recompute the residuals at the start of every round, from the current predictions.
+hint: Add `lr * left` when `x <= threshold` and `lr * right` otherwise.
+solution: Each round fits a stump to what the ensemble still gets wrong and adds a fraction `lr` of it. With one round and `lr = 0.5` the predictions move halfway from the mean 21.5 toward the leaf means of the residuals. With 60 rounds later stumps split at other thresholds and the predictions approach the observed values 10, 12, 30 and 34: the ensemble has memorized four training cases, which is why the number of rounds must be tuned on held-out data.
+
+@practice table
+prompt: Carry out the first round of gradient boosting by hand for four invented policies. The start prediction is the mean of $y$, which is 21.5. The stump separates the first two cases from the last two; its leaf values are the mean residuals of each part ($-10.5$ and $10.5$), and the learning rate is $\eta = 0.5$. Complete the residuals and the predictions after round 1, to two decimal places.
+header: Case | y | Residual | Prediction after round 1
+cells: 1 | 10 | {{-11.5}} | {{16.25}}
+cells: 2 | 12 | {{-9.5}} | {{16.25}}
+cells: 3 | 30 | {{8.5}} | {{26.75}}
+cells: 4 | 34 | {{12.5}} | {{26.75}}
+check: [10 - 21.5, 21.5 + 0.5 * (-10.5), 12 - 21.5, 21.5 + 0.5 * (-10.5), 30 - 21.5, 21.5 + 0.5 * 10.5, 34 - 21.5, 21.5 + 0.5 * 10.5]
+hint: Residual = $y$ minus 21.5. The new prediction is 21.5 plus $\eta$ times the leaf value.
+solution: The residuals are $10 - 21.5 = -11.5$, $-9.5$, $8.5$ and $12.5$. The leaf values are the means of the residuals in each part, $-10.5$ and $+10.5$. After round 1, cases 1 and 2 are predicted $21.5 + 0.5 \times (-10.5) = 16.25$ and cases 3 and 4 are predicted $26.75$. Each prediction has moved halfway to its leaf mean, which is the effect of the learning rate.
+
+@practice ms
+prompt: Which changes make a gradient boosting model more likely to overfit the training data? Select all that apply.
+choice*: Running more boosting rounds with the same learning rate and tree depth
+choice*: Allowing much deeper trees in each round
+choice: Raising the minimum number of rows required in each leaf
+choice: Averaging more bootstrap trees in a random forest
+choice: Lowering the learning rate while keeping the number of rounds the same
+hint: Ask for each change whether the model can now fit the training data more closely.
+solution: More rounds and deeper trees let the model fit training noise. A larger minimum leaf size forces smoother trees. Adding trees to a random forest averages away variance rather than adding fit, and a lower learning rate with the same rounds fits less per round.
+
+@practice code
+prompt: Write `bagged_stump_predict(x, y, x_new, n_trees, seed)`. Use `random.Random(seed)` to draw `n_trees` bootstrap samples (`len(x)` positions drawn with replacement by `rng.randrange(len(x))`). Fit a stump on each bootstrap sample with the supplied `fit_stump`, and return, for each value in `x_new`, the mean of the trees' predictions.
+starter:
+```python
+import random
+
+
+def fit_stump(x, r):
+    """Supplied: the best split of r on x, returned as (threshold, left_mean, right_mean)."""
+    distinct = sorted(set(x))
+    mean_all = sum(r) / len(r)
+    if len(distinct) < 2:
+        return None, mean_all, mean_all
+    best = None
+    for a, b in zip(distinct, distinct[1:]):
+        t = (a + b) / 2
+        left = [ri for xi, ri in zip(x, r) if xi <= t]
+        right = [ri for xi, ri in zip(x, r) if xi > t]
+        lm, rm = sum(left) / len(left), sum(right) / len(right)
+        total = sum((v - lm) ** 2 for v in left) + sum((v - rm) ** 2 for v in right)
+        if best is None or total < best[0] - 1e-12:
+            best = (total, t, lm, rm)
+    return best[1], best[2], best[3]
+
+
+def bagged_stump_predict(x, y, x_new, n_trees, seed):
+    pass
+```
+tests:
+```python
+x = [1, 2, 3, 4, 5, 6, 7, 8]
+y = [5, 6, 5, 7, 20, 21, 19, 22]
+a = bagged_stump_predict(x, y, [2, 7], 40, 11)
+b = bagged_stump_predict(x, y, [2, 7], 40, 11)
+assert a == b and len(a) == 2
+assert min(y) <= a[0] <= max(y) and min(y) <= a[1] <= max(y)
+assert a[0] < 12 < a[1]
+c = bagged_stump_predict([1, 2, 3], [4, 4, 4], [10], 5, 3)
+assert abs(c[0] - 4) < 1e-9
+```
+model:
+```python
+import random
+
+
+def fit_stump(x, r):
+    """The best split of r on x, returned as (threshold, left_mean, right_mean)."""
+    distinct = sorted(set(x))
+    mean_all = sum(r) / len(r)
+    if len(distinct) < 2:
+        return None, mean_all, mean_all
+    best = None
+    for a, b in zip(distinct, distinct[1:]):
+        t = (a + b) / 2
+        left = [ri for xi, ri in zip(x, r) if xi <= t]
+        right = [ri for xi, ri in zip(x, r) if xi > t]
+        lm, rm = sum(left) / len(left), sum(right) / len(right)
+        total = sum((v - lm) ** 2 for v in left) + sum((v - rm) ** 2 for v in right)
+        if best is None or total < best[0] - 1e-12:
+            best = (total, t, lm, rm)
+    return best[1], best[2], best[3]
+
+
+def bagged_stump_predict(x, y, x_new, n_trees, seed):
+    """Average of stumps fitted to bootstrap samples."""
+    rng = random.Random(seed)
+    n = len(x)
+    stumps = []
+    for _ in range(n_trees):
+        idx = [rng.randrange(n) for _ in range(n)]
+        stumps.append(fit_stump([x[i] for i in idx], [y[i] for i in idx]))
+    out = []
+    for value in x_new:
+        total = 0.0
+        for t, left, right in stumps:
+            total += left if (t is None or value <= t) else right
+        out.append(total / n_trees)
+    return out
+```
+hint: Draw the positions first, then build the bootstrap `x` and `y` from them.
+hint: A stump with no threshold predicts a constant, so use its left mean.
+solution: Each stump sees a different bootstrap sample, so the stumps differ in their thresholds, and averaging them gives a smoother prediction than any one stump. The tests check properties, not specific values: the same seed gives the same answer, predictions lie within the range of the responses, the low and high cases are separated, and a constant response gives that constant.
+
+@practice self
+prompt: You have fitted a regularized GLM and a tuned gradient boosting model to a file of 3,000 claims to predict whether a claim is confirmed after review. Both were scored by 5-fold cross-validation, and boosting has a higher AUC by 0.01. Describe how you would tune the boosting model, how you would decide which model to recommend and what you would write in the report about the comparison.
+solution: Tune with a grid or random search on a few settings (learning rate, number of rounds, tree depth, minimum rows per leaf), scoring each on held-out folds of the training data, and keep a final test set that no tuning step touched. For boosting, fix a small learning rate and choose the number of rounds by early stopping. Record every setting tried. A 0.01 gain in AUC may be inside the fold-to-fold variation, so compare the two models fold by fold and report the spread, not only the average. Recommend the model on the business measure (precision among the claims the unit can review, or net benefit) and on practical grounds: the GLM is easier to explain, to check for unfair differences between groups and to maintain, and boosting should win only if the gain on the business measure is clear. In the report, give the grid, the winning settings, the same-fold comparison, the one final test result for each model, and the reasons for the recommendation.
+rubric: Tunes on held-out folds with a stated grid and keeps a final test set untouched.
+rubric: Notes that a small AUC gain may be within fold-to-fold variation and compares on the business measure.
+rubric: Weighs interpretability and maintenance, and says what the report will show.
+hint: Think about three things: how to tune, whether 0.01 is a real difference, and what the business needs.
+
+@quiz code
+prompt: Write `weighted_gini(left, right)` for two lists of 0/1 labels (the two sides of a split). The Gini impurity of a list with a share $p$ of ones is $2p(1-p)$, and an empty list has impurity 0. Return the average of the two impurities weighted by the sizes of the lists.
+starter:
+```python
+def weighted_gini(left, right):
+    pass
+```
+tests:
+```python
+assert abs(weighted_gini([1, 0, 0, 0, 0, 0], [1, 1, 1, 0, 1]) - 0.2969697) < 1e-6
+assert weighted_gini([1, 1, 1], [0, 0]) == 0.0
+assert abs(weighted_gini([1, 0], [1, 0]) - 0.5) < 1e-9
+assert abs(weighted_gini([], [1, 0, 0, 0]) - 0.375) < 1e-9
+```
+model:
+```python
+def impurity(labels):
+    """Gini impurity 2p(1 - p) of a list of 0/1 labels."""
+    if not labels:
+        return 0.0
+    p = sum(labels) / len(labels)
+    return 2 * p * (1 - p)
+
+
+def weighted_gini(left, right):
+    """Weighted average Gini impurity of the two sides of a split."""
+    n = len(left) + len(right)
+    return (len(left) * impurity(left) + len(right) * impurity(right)) / n
+```
+hint: Write a helper that returns the impurity of one list, with the empty list handled.
+solution: A pure side has $p = 0$ or $p = 1$ and impurity 0, and an evenly mixed side has $p = 0.5$ and impurity 0.5. The weighted average lets a large side count for more than a small one. A split is good when the weighted impurity is far below the impurity of the parent, which for the first test is $2 \times (5/11)(6/11) = 0.4959$.
+
+@quiz num
+prompt: A random forest with 10 predictors considers a random subset of 3 of them at each split (each subset equally likely). What is the probability that one particular dominant predictor is absent from the candidate set at each of three given splits, if the three subsets are drawn independently? Give the answer to three decimal places.
+answer: 0.343
+tol: 0.0005
+check: (1 - 3 / 10) ** 3
+hint: A given predictor is in a subset of 3 of 10 with probability $3/10$.
+solution: At one split the predictor is absent with probability $1 - 3/10 = 0.7$, so at three independent splits it is absent at all three with probability $0.7^3 = 0.343$. This is how a random forest forces trees to use other predictors and makes them less alike.
+
+@quiz mc
+prompt: Which statement best contrasts bagging with gradient boosting?
+choice*: Bagging fits trees independently to bootstrap samples and averages them, mainly reducing variance; boosting fits trees in sequence to the current residuals, mainly reducing bias.
+choice: Bagging fits trees in sequence to residuals and boosting fits them independently to bootstrap samples.
+choice: Both fit trees independently, and they differ only in the loss function.
+choice: Boosting never overfits and bagging always does.
+hint: Which method needs the previous tree to exist before the next one can be fitted?
+solution: In bagging the trees are independent, so they can be fitted in any order and their average has lower variance. In boosting each tree is fitted to the residuals of the ensemble so far, which reduces bias step by step and can overfit if run too long. The other statements swap the methods or are false.
