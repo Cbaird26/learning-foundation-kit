@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-17
+Last updated: 2026-12-18
 
 ## Live
 
@@ -789,3 +789,5 @@ pull request).
 - 2026-12-17: Actuarial science started (owner's choices: "All ASA exams"; "Fresh exam-style problems", "Interest and annuity tools", "Python for actuarial models" and "Life table and loss explorers"; "Claude writes all"). First step: current ASA exam facts from the SOA.
 - 2026-12-17: Actuarial science: curriculum done (66 courses: 47 reused and revalidated, 19 new); current ASA exam facts from the SOA recorded in the brief; the in-page `actuarial` Python module built and checked (SULT values match the published table). Next: example lesson, review template, writers, and the tools and explorers.
 - 2026-12-17: Actuarial science: writer brief, review template and example lesson (C7 L07) done; twelve writers started (C1, C5, C6, C7, C16, A1-A6, A8); A7 and P1-P6 queued. Next: the interest and annuity tools, the explorers and the generators.
+- 2026-12-17: Actuarial science: tools (time value of money, loans, bonds, yields, duration and immunization) and explorers (life table, loss) built and checked against the module; generator framework in `src/gen/`; writers finished C1, C5-C7, C16, A1-A6 and A8; reviews started. Lead fact checks: the Code's precept numbers (SOA's copy of the Code), VEE timing (SOA VEE FAQ), the ASOPs' term "deviation" (ASOP No. 1).
+- 2026-12-18: Actuarial science: a usage limit paused eight agents overnight; all resumed. All 19 new courses written (2,235 lesson items) and reviewed by Claude (215 fixes, plus lead fixes in `work/review_notes.txt`); the validator's leftover CPH rule requiring a case in every exam-review lesson was removed. Generators for every lesson of C5, C7, A1 and A2 (48 generators, 233 kinds) pass a 2,000-seed test and an independent Python cross-check (24,240 values, 0 mismatches); a wording review of every kind is running. All 66 courses validate (6,197 items); the 19 new courses' 1,172 routes show no problems. Also repaired: status edits made with a first-match pattern had overwritten the AI section's step 4, the Psychology section's step 2 and the Public health section's step 3; they are restored from history, and actuarial rows are now edited only inside their own section.
