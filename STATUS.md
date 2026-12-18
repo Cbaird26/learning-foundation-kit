@@ -598,14 +598,49 @@ by pull request.
 | Step | State |
 | --- | --- |
 | 0. Current ARE, AXP and licensure facts from primary sources | done (Dec 18): NCARB's ARE 5.0 Guidelines (June 2026) and ARE booklet (April 2026): six divisions (Practice Management 65 items, 2 h 40 min; Project Management, Programming & Analysis and Construction & Evaluation 75 items, 3 h each; Project Planning & Design and Project Development & Documentation 100 items, 4 h 5 min each; 19 h 50 min in all), section weights, case studies in every division, item types (multiple choice, check-all-that-apply, hotspot), on-screen calculator and reference formulas, pass/fail scoring, 60-day retakes and three attempts a year, the April 27, 2026 objective update; NCARB's Pathways to Practice (ARE 6.0 and AXP 2.0 late 2028 or early 2029 at the earliest; passed ARE 5.0 divisions stay valid); AXP (3,740 hours in six areas; settings A and O); licensure (55 jurisdictions; education, experience, examination); NAAB's 2020 Conditions (rev. 2024): degree types and the program and student criteria |
-| 1. Curriculum and course files | next |
-| 2. Brief, review template, validated example lesson, rebranded app with structures and building science tools, drawing-based hotspot questions, fresh ARE-style problems and building Python | not started |
+| 1. Curriculum and course files | done (Dec 18): `work/curriculum.py`, 65 courses: K-12 and physics I from Electrical and computer engineering (35: the math, science, reading and writing, history and Python line, with ECE's physics I as C2); 30 new: K12 Drawing and building, J10 Design and drawing 6-8, H15 Architectural drawing and design, H16 Art and architecture through history, the degree C1 and C3-C21 (introduction to architecture, drawing and representation, three design studios and a comprehensive studio, two history and theory courses, two structures courses, materials and construction, two environmental systems courses, site and urban design, codes and accessibility, construction documents, digital design in Python, sustainable design, professional practice, project management) and P1-P6 (one review for each ARE division); all 35 reused courses revalidated with 0 errors (2,944 items); catalog built (65 course files) |
+| 2. Brief, review template, validated example lesson, rebranded app with structures and building science tools, drawing-based hotspot questions, fresh ARE-style problems and building Python | next |
 | 3. Write the new courses (Claude writes all) | not started |
 | 4. Independent review of each course | not started |
 | 5. Integrate and build | not started |
 | 6. Test the page | not started |
 | 7. Publish (owner's yes first) | not started |
 | 8. Add to the hub | not started |
+
+<!-- architecture-course-table -->
+| Course | Title | Files | Validates | Reviewed |
+| --- | --- | --- | --- | --- |
+| K12 | Drawing and building: shapes, maps, models and the places we use | 0/13 | no | no |
+| J10 | Design and drawing 6–8: sketching, perspective, scale models and the built environment | 0/13 | no | no |
+| H15 | Architectural drawing and design: drafting, CAD concepts and a first studio | 0/13 | no | no |
+| H16 | Art and architecture through history: a visual survey | 0/13 | no | no |
+| C1 | Introduction to architecture: the profession, design thinking and the path to licensure | 0/13 | no | no |
+| C3 | Architectural drawing and representation: orthographic, axonometric, perspective and diagrams | 0/13 | no | no |
+| C4 | Design studio I: space, form and order | 0/13 | no | no |
+| C5 | History of architecture I: from the ancient world to 1750 | 0/13 | no | no |
+| C6 | History of architecture II: 1750 to the present, and architectural theory | 0/13 | no | no |
+| C7 | Structures I: statics and strength of materials | 0/13 | no | no |
+| C8 | Building materials and construction methods | 0/13 | no | no |
+| C9 | Design studio II: site, program and the small building | 0/13 | no | no |
+| C10 | Environmental systems I: climate, comfort and building science | 0/13 | no | no |
+| C11 | Structures II: wood, steel and concrete systems, lateral loads and foundations | 0/13 | no | no |
+| C12 | Environmental systems II: mechanical, plumbing, fire protection, electrical, lighting and acoustics | 0/13 | no | no |
+| C13 | Site planning, landscape and urban design | 0/13 | no | no |
+| C14 | Codes, life safety and accessibility | 0/13 | no | no |
+| C15 | Design studio III: housing and the urban block | 0/13 | no | no |
+| C16 | Construction documents, specifications and detailing | 0/13 | no | no |
+| C17 | Digital design and building performance in Python | 0/13 | no | no |
+| C18 | Sustainable design and climate action | 0/13 | no | no |
+| C19 | Comprehensive design studio: integrating structure, envelope, systems and code | 0/13 | no | no |
+| C20 | Professional practice: the firm, ethics, law and business | 0/13 | no | no |
+| C21 | Project management and delivery: contracts, schedules, budgets and construction administration | 0/13 | no | no |
+| P1 | ARE review: Practice Management | 0/13 | no | no |
+| P2 | ARE review: Project Management | 0/13 | no | no |
+| P3 | ARE review: Programming & Analysis | 0/13 | no | no |
+| P4 | ARE review: Project Planning & Design | 0/13 | no | no |
+| P5 | ARE review: Project Development & Documentation | 0/13 | no | no |
+| P6 | ARE review: Construction & Evaluation | 0/13 | no | no |
+<!-- /architecture-course-table -->
 
 ## Queue of future schools (one at a time, in this order)
 
@@ -818,3 +853,4 @@ by pull request.
 - 2026-12-18: Actuarial science: generator wording reviewed (about 250 fixes, no wrong keys); all 66 courses validate; every new course's final, midterm and challenge graded right with its key in the browser; interface, tools and explorers tested; route test of all 66 courses at desktop and phone width (3,992 visits) found no problems. Ready to publish at `actuarial-science/` once the owner says yes.
 - 2026-12-18: Actuarial science published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/actuarial-science/ (hub folder `actuarial-science/`; the Pages deployment succeeded; checked live) and listed on the hub (sixteen schools). Its 19 new courses are ready for Codex and Grok second-opinion reviews (TEAM.md). Next: Architecture (queue item 11).
 - 2026-12-18: Architecture started (owner's choices: "Degree plus all six ARE divisions"; "Fresh ARE-style problems", "Structures and building science tools", "Drawing-based hotspot questions" and "Python for building performance"; "Claude writes all"). Step 0 done: current ARE 5.0, AXP, licensure and NAAB facts from NCARB and NAAB.
+- 2026-12-18: Architecture step 1 done: curriculum (65 courses: 35 reused from Electrical and computer engineering, 30 new), catalog and course files; the reused courses revalidated with 0 errors. Next: the brief, the drawing and hotspot item type, the `building` Python module, the tools and the example lesson.
