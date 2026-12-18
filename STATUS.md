@@ -4,11 +4,11 @@ Last updated: 2026-12-18
 
 ## Live
 
-Fifteen schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
-The newest is the Public Health Learning Foundation, live at https://cbaird26.github.io/learning-foundation/public-health/
+Sixteen schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
+The newest is the Actuarial Science Learning Foundation, live at https://cbaird26.github.io/learning-foundation/actuarial-science/
 (a folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer
-engineering, Nursing, Accounting and Psychology) and listed on the hub. The hub's no-script intro and school list name
-all fifteen schools. In progress: Actuarial science (queue item 10; see its section below).
+engineering, Nursing, Accounting, Psychology and Public health) and listed on the hub. The hub's no-script intro and
+school list name all sixteen schools. Next in the queue: Architecture (queue item 11), not started.
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -538,7 +538,7 @@ causal inference and infectious-disease modeling (owner's choices, Dec 15: "MPH 
 | P3 | CPH review III: leadership and management, with full practice exams | 13/13 | yes | yes |
 <!-- /publichealth-course-table -->
 
-## In progress: Actuarial science Learning Foundation (`schools/actuarial`)
+## Done: Actuarial science Learning Foundation (`schools/actuarial`)
 
 Actuarial science from kindergarten through a college degree to every exam of the Society of Actuaries' ASA (Exams P,
 FM, FAM, SRM and PA, one of ALTAM or ASTAM, and ATPA) and the VEE subjects (economics, accounting and finance,
@@ -556,8 +556,8 @@ pull request).
 | 4. Independent review of each course | done (Dec 18): Claude reviews (toolkit/REVIEW.md) of all 19 new courses (215 fixes; work/review_log.txt); lead fixes after checking the facts writers and reviewers flagged (work/review_notes.txt): the Code of Professional Conduct's precepts with their real numbers (checked against the SOA's copy of the Code), VEE timing (from the SOA's VEE FAQ), the ASOPs' term "deviation" (ASOP No. 1), tighter table tolerances, a consistent trend period in an A2 case, the chi-square degrees of freedom when parameters come from ungrouped data, leveraging under inflation, and the effect of recovery in a multiple state model. Codex and Grok second-opinion reviews follow (TEAM.md) |
 | 5. Integrate and build | done (Dec 18): all 66 courses validate with 0 errors (6,197 items, code items checked in CPython and in the browser); the page builds to 17.2 MB with 66 courses, 116 runnable code blocks and the 48 generators |
 | 6. Test the page | done (Dec 18): every final, midterm and course challenge of the 19 new courses taken with its answer key in the browser and graded right (two first-run misses were faults in the test script, now fixed); the interface test passes (a wrong quiz answer is graded and logged, progress and the error log persist across reloads, the generated problems of C5, C7, A1 and A2 appear in every lesson and are graded right with their keys); every tool and explorer matches the Python module and its copied Python runs and prints what the page shows; privacy scan clean; the route test visited every route of all 66 courses at desktop and phone width (3,992 visits: no page, view or formula errors and no sideways overflow) |
-| 7. Publish (owner's yes first) | ready (Dec 18): waiting for the owner's yes; the page would go to the hub repository `learning-foundation` as folder `actuarial-science/` (index.html, README.md, THIRD-PARTY-NOTICES.md) |
-| 8. Add to the hub | ready (Dec 18): the hub change (color `--c-actuarial` #7a5f00, dark #e3c04a; a survival-curve glyph; key `aslf`; listed after Accounting; README row; sixteen schools in the intro) was tried on a scratch copy of the hub in light, dark and phone views |
+| 7. Publish (owner's yes first) | done (Dec 18): with the owner's yes ("Yes, publish and add to hub"), committed to the hub repository `learning-foundation` as folder `actuarial-science/` (index.html identical to the tested build, README.md, THIRD-PARTY-NOTICES.md); the Pages deployment succeeded; live at https://cbaird26.github.io/learning-foundation/actuarial-science/ (title and pages checked live: 24 routes with no page or formula errors and no overflow; the generators present; Python runs with the actuarial module and prints the expected values) |
+| 8. Add to the hub | done (Dec 18): listed on the hub after Accounting (color `--c-actuarial` #7a5f00, dark #e3c04a; a survival-curve glyph named `survival`; key `aslf`), with a README row and the no-script list; the hub now says "Sixteen self-study schools" (checked live: 16 cards, the card links to the school) |
 
 <!-- actuarial-course-table -->
 | Course | Title | Files | Validates | Reviewed |
@@ -594,7 +594,7 @@ pull request).
 7. Accounting (to the CPA exam) (done, live)
 8. Psychology (to the EPPP, with research methods for a PhD) (done, live)
 9. Public health and epidemiology (to the MPH and the CPH exam, with epidemiology PhD prep) (done, live)
-10. Actuarial science (to the ASA exams: P, FM, FAM, SRM, ALTAM or ASTAM, PA and ATPA) (in progress)
+10. Actuarial science (to the ASA exams: P, FM, FAM, SRM, ALTAM or ASTAM, PA and ATPA) (done, live)
 11. Architecture (to the ARE)
 12. Pharmacy, physician assistant, dentistry or veterinary medicine (each reuses much of Medicine)
 13. Chemistry and biochemistry (to PhD prep)
@@ -792,3 +792,4 @@ pull request).
 - 2026-12-17: Actuarial science: tools (time value of money, loans, bonds, yields, duration and immunization) and explorers (life table, loss) built and checked against the module; generator framework in `src/gen/`; writers finished C1, C5-C7, C16, A1-A6 and A8; reviews started. Lead fact checks: the Code's precept numbers (SOA's copy of the Code), VEE timing (SOA VEE FAQ), the ASOPs' term "deviation" (ASOP No. 1).
 - 2026-12-18: Actuarial science: a usage limit paused eight agents overnight; all resumed. All 19 new courses written (2,235 lesson items) and reviewed by Claude (215 fixes, plus lead fixes in `work/review_notes.txt`); the validator's leftover CPH rule requiring a case in every exam-review lesson was removed. Generators for every lesson of C5, C7, A1 and A2 (48 generators, 233 kinds) pass a 2,000-seed test and an independent Python cross-check (24,240 values, 0 mismatches); a wording review of every kind is running. All 66 courses validate (6,197 items); the 19 new courses' 1,172 routes show no problems. Also repaired: status edits made with a first-match pattern had overwritten the AI section's step 4, the Psychology section's step 2 and the Public health section's step 3; they are restored from history, and actuarial rows are now edited only inside their own section.
 - 2026-12-18: Actuarial science: generator wording reviewed (about 250 fixes, no wrong keys); all 66 courses validate; every new course's final, midterm and challenge graded right with its key in the browser; interface, tools and explorers tested; route test of all 66 courses at desktop and phone width (3,992 visits) found no problems. Ready to publish at `actuarial-science/` once the owner says yes.
+- 2026-12-18: Actuarial science published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/actuarial-science/ (hub folder `actuarial-science/`; the Pages deployment succeeded; checked live) and listed on the hub (sixteen schools). Its 19 new courses are ready for Codex and Grok second-opinion reviews (TEAM.md). Next: Architecture (queue item 11).
