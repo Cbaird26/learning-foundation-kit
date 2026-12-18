@@ -1,0 +1,302 @@
+@lesson
+title: Unsupervised methods in a business workflow: segmentation
+summary: Segment policies with k-means, choose the number of segments, profile the segments against the outcome and decide how a segmentation can safely be used in a modeling workflow.
+objective: Carry out the assign-and-update steps of k-means, compute the within-cluster sum of squares and run the algorithm to convergence in code.
+objective: Standardize features, choose the number of segments with the elbow in the within-cluster sum of squares, and explain why several starting points are used.
+objective: Profile segments (size, feature means, outcome rate and lift) and say how a segmentation can enter a model without leaking the outcome.
+reading: James, Witten, Hastie, Tibshirani and Taylor, An Introduction to Statistical Learning with Applications in Python: the clustering section of the unsupervised learning chapter (look up "K-means clustering").
+
+@article
+Cedar Ridge Mutual has 20,000 homeowners policies and one service team. The team asks: "Are there kinds of policy that deserve different handling?" Nobody has defined those kinds, and no column says which policy is which. **Unsupervised learning** finds structure without a target. In a business workflow, the most common use is **segmentation**: grouping policies that look alike on a few chosen measures, so that each group can be described, named and treated as a unit (a service tier, a review queue, a pricing study).
+
+### K-means
+
+Given $n$ points $x_1, \dots, x_n$ (each a vector of features) and a number of segments $K$, **$k$-means** looks for $K$ centers $c_1, \dots, c_K$ and an assignment of every point to one center that together minimize the **within-cluster sum of squares**
+
+$$\text{WSS} = \sum_{k=1}^{K} \sum_{i \in C_k} \lVert x_i - c_k \rVert^2.$$
+
+The standard algorithm (Lloyd's) alternates two steps from a starting set of centers:
+
+1. **Assign** each point to the nearest center by squared Euclidean distance (break ties by the lower index).
+2. **Update** each center to the mean of the points assigned to it (an empty cluster keeps its old center).
+
+Each pass lowers WSS or leaves it unchanged, and the algorithm stops when the assignments no longer change. It finds a *local* minimum: different starting centers can give different segmentations with different WSS. The practice is to run it from several starts (for example, with several seeds) and keep the segmentation with the lowest WSS. The function `act.kmeans(X, k, seed=0)` returns the labels, the centers and the WSS.
+
+### Prepare the features
+
+K-means uses distances, so the scale of each feature matters. A feature in dollars (a sum insured of \$250,000) dominates one in years (a home age of 40), and the clusters would reflect the dollars alone. **Standardize** each feature to mean 0 and standard deviation 1 on the data you segment. Use only features that describe the policies' characteristics and are available when the segment will be used. Leave out the outcome, and think carefully before including any characteristic of a person that rating or fair-treatment rules limit (week 10). Categorical features need care, since distances between category codes mean nothing; one-hot indicators work only with caution, and many analysts segment on numeric features and describe the categories afterward.
+
+### Choosing $K$
+
+WSS always falls as $K$ rises, down to zero when each point is its own cluster, so you cannot choose $K$ by minimizing it. Instead, look for the **elbow**: the value of $K$ after which the improvement becomes small. A simple rule takes the smallest $K$ whose step to $K + 1$ lowers WSS by less than a chosen fraction, such as 20%. Combine the statistics with business judgment: a segmentation of 12 groups that nobody can describe or act on is worse than one of 4 that is clear. Also check that no segment is so small that it cannot be used.
+
+### Profile the segments
+
+After the segments are formed, profile them: the number of policies, the mean of each feature (in original units), and, if there is an outcome, its rate in each segment and the **lift** against the overall rate. Give each segment a plain-language name based on its profile ("newer homes, few prior claims") and not on a person. Profiles compared with an outcome show whether the segmentation is *useful for the question*, though the clustering never saw the outcome.
+
+### Using a segmentation in a model
+
+A segment label can serve as a feature in a supervised model. If the segmentation uses only features (no outcome), it does not leak the outcome directly, but it is still a fitted object: fit the standardization and the clusters on training rows only, then assign the validation and test rows to the nearest training center. Otherwise the clusters use information from the rows you test on. Also remember that segments are descriptive. Two policies in one segment are similar on the chosen features; that says nothing about why they behave as they do.
+
+### Limits
+
+K-means finds roughly round clusters of similar spread, is pulled by outliers and depends on the starting centers. Different features give different segmentations, and a segmentation that is stable on one year of data may shift in the next. Record the features, the scaling, the seed and the number of starts, so that the segmentation can be reproduced and checked.
+
+@example
+title: One round of k-means in one dimension
+problem: Five invented values are 1, 2, 3, 10 and 12. Start with centers 3 and 5. Carry out one assign step and one update step, and find the WSS after the update.
+step: Assign: 1, 2 and 3 are nearer to 3 than to 5, and 10 and 12 are nearer to 5. The clusters are $\{1, 2, 3\}$ and $\{10, 12\}$.
+step: Update: the new centers are the means, $2$ and $11$.
+step: WSS after the update: $(1-2)^2 + (2-2)^2 + (3-2)^2 + (10-11)^2 + (12-11)^2 = 2 + 2 = 4$.
+step: A second pass assigns every value to the same cluster, so the algorithm has converged: the assignments no longer change.
+answer: Clusters $\{1, 2, 3\}$ and $\{10, 12\}$, centers 2 and 11, WSS 4.
+
+@example
+title: Reading an elbow
+problem: An invented segmentation of policies gives the WSS of 400, 150, 60, 52 and 48 for $K = 1, 2, 3, 4$ and 5. Using the rule "choose the smallest $K$ whose step to $K+1$ lowers WSS by less than 20%", choose $K$.
+step: From $K = 1$ to 2: $(400 - 150)/400 = 62.5\%$. From 2 to 3: $(150 - 60)/150 = 60\%$. From 3 to 4: $(60 - 52)/60 = 13.3\%$.
+step: The first step below 20% is from 3 to 4, so $K = 3$.
+step: Check with the business: describe the three segments by their feature means. If two of them would be handled the same way, consider $K = 2$.
+answer: $K = 3$.
+
+@mistakes
+- Clustering unstandardized features, so that the feature with the largest numbers decides the segments.
+- Running k-means once, from one starting point, and presenting the result as the segmentation of the data.
+- Choosing $K$ by the smallest WSS, which always favors more clusters.
+- Fitting the segmentation on all rows (including the test rows) and then using the labels as a feature in a model that is tested on those same rows.
+
+@practice num
+prompt: A cluster of three invented policies has two standardized features: $(0, 0)$, $(4, 0)$ and $(2, 6)$. Its center is $(2, 2)$. Find the cluster's contribution to the within-cluster sum of squares.
+answer: 32
+tol: 0.001
+check: ((0 - 2) ** 2 + (0 - 2) ** 2) + ((4 - 2) ** 2 + (0 - 2) ** 2) + ((2 - 2) ** 2 + (6 - 2) ** 2)
+hint: Add the squared differences in both coordinates for each point, then add the three results.
+solution: The point $(0, 0)$ contributes $4 + 4 = 8$, the point $(4, 0)$ contributes $4 + 4 = 8$ and the point $(2, 6)$ contributes $0 + 16 = 16$, so the total is 32.
+
+@practice code
+prompt: Write `lloyd_step(points, centers)` for lists of numeric vectors. Assign each point to the nearest center by squared Euclidean distance (the lower index on a tie), replace each center by the mean of its points (an empty cluster keeps its old center), and return `(labels, new_centers, wss)`, where `wss` is the within-cluster sum of squares of the points around the new centers.
+starter:
+```python
+def lloyd_step(points, centers):
+    pass
+```
+tests:
+```python
+P = [[1, 1], [1.5, 2], [3, 4], [5, 7], [3.5, 5], [4.5, 5], [3.5, 4.5]]
+labels, new, wss = lloyd_step(P, [[1, 1], [5, 7]])
+assert labels == [0, 0, 0, 1, 1, 1, 1]
+assert abs(new[0][0] - 1.833333) < 1e-5 and abs(new[0][1] - 2.333333) < 1e-5
+assert abs(new[1][0] - 4.125) < 1e-9 and abs(new[1][1] - 5.375) < 1e-9
+assert abs(wss - 12.208333) < 1e-5
+labels, new, wss = lloyd_step([[0, 0], [1, 1]], [[0, 0], [100, 100]])
+assert labels == [0, 0] and new[1] == [100, 100] and abs(wss - 1.0) < 1e-9
+labels, new, wss = lloyd_step([[2, 2], [4, 4]], [[3, 3], [3, 3]])
+assert labels == [0, 0]
+```
+model:
+```python
+def squared_distance(a, b):
+    """Squared Euclidean distance between two vectors."""
+    return sum((x - y) ** 2 for x, y in zip(a, b))
+
+
+def lloyd_step(points, centers):
+    """One assign step and one update step of k-means."""
+    labels = [
+        min(range(len(centers)), key=lambda j: (squared_distance(p, centers[j]), j))
+        for p in points
+    ]
+    new_centers = []
+    for j in range(len(centers)):
+        members = [p for p, lab in zip(points, labels) if lab == j]
+        if members:
+            new_centers.append([sum(col) / len(members) for col in zip(*members)])
+        else:
+            new_centers.append(list(centers[j]))
+    wss = sum(squared_distance(p, new_centers[lab]) for p, lab in zip(points, labels))
+    return labels, new_centers, wss
+```
+hint: Use `min` over the center indices with a key that includes the index, so that ties go to the lower index.
+hint: `zip(*members)` groups the members' coordinates by feature.
+solution: The assign step labels each point with its nearest center, and the update step moves each center to the mean of its points. An empty cluster keeps its old center, as the second test shows (the center at 100, 100 never gains a point). The within-cluster sum of squares is measured around the new centers, so repeated steps can only lower it or leave it unchanged.
+
+@practice code
+prompt: Write `kmeans_fit(points, centers, max_iter=100)` using the supplied `lloyd_step`. Repeat the step, starting from `centers`, until the labels do not change from one pass to the next or `max_iter` passes have been made. Return `(labels, centers, wss)` from the last pass.
+starter:
+```python
+def lloyd_step(points, centers):
+    """Supplied: assign each point to the nearest center, then move each center to its mean."""
+    def d2(a, b):
+        return sum((x - y) ** 2 for x, y in zip(a, b))
+
+    labels = [min(range(len(centers)), key=lambda j: (d2(p, centers[j]), j)) for p in points]
+    new = []
+    for j in range(len(centers)):
+        members = [p for p, lab in zip(points, labels) if lab == j]
+        new.append([sum(c) / len(members) for c in zip(*members)] if members else list(centers[j]))
+    wss = sum(d2(p, new[lab]) for p, lab in zip(points, labels))
+    return labels, new, wss
+
+
+def kmeans_fit(points, centers, max_iter=100):
+    pass
+```
+tests:
+```python
+import actuarial as act
+B = [[1, 1], [1.5, 1.2], [0.8, 0.9], [1.2, 1.4], [5, 5], [5.2, 4.8],
+     [4.8, 5.3], [5.1, 5.1], [9, 1], [8.8, 1.3], [9.2, 0.8], [9.1, 1.2]]
+labels, centers, wss = kmeans_fit(B, [[1, 1], [1.5, 1.2], [9, 1]])
+assert labels == [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2]
+assert abs(wss - 0.8675) < 1e-9
+assert abs(wss - act.kmeans(B, 3, seed=0)["within_ss"]) < 1e-9
+labels, centers, wss = kmeans_fit(B, [[1, 1], [1.5, 1.2], [9, 1]], max_iter=1)
+assert abs(wss - 37.3) < 1e-9
+labels, centers, wss = kmeans_fit(B, [[0, 0], [10, 10]])
+assert abs(wss - 64.46875) < 1e-9
+assert wss > act.kmeans(B, 2, seed=0)["within_ss"]
+```
+model:
+```python
+def lloyd_step(points, centers):
+    """Assign each point to the nearest center, then move each center to its mean."""
+    def d2(a, b):
+        return sum((x - y) ** 2 for x, y in zip(a, b))
+
+    labels = [min(range(len(centers)), key=lambda j: (d2(p, centers[j]), j)) for p in points]
+    new = []
+    for j in range(len(centers)):
+        members = [p for p, lab in zip(points, labels) if lab == j]
+        new.append([sum(c) / len(members) for c in zip(*members)] if members else list(centers[j]))
+    wss = sum(d2(p, new[lab]) for p, lab in zip(points, labels))
+    return labels, new, wss
+
+
+def kmeans_fit(points, centers, max_iter=100):
+    """Run Lloyd's algorithm until the labels stop changing."""
+    previous = None
+    wss = None
+    for _ in range(max_iter):
+        labels, centers, wss = lloyd_step(points, centers)
+        if labels == previous:
+            break
+        previous = labels
+    return previous, centers, wss
+```
+hint: Remember the labels from the previous pass and compare them with the new ones.
+hint: Stop when the labels are equal; the centers after that pass are the final centers.
+solution: Convergence means that an assign step changes nothing, so the loop compares each pass's labels with the last pass's. The first test starts one center inside the first group and reaches the three groups; a single pass (`max_iter=1`) stops earlier with a larger WSS. The last test starts from poor centers and ends at a local minimum with a WSS of 64.47, higher than the 62.10 found by `act.kmeans` from its own start. This is why several starting points are used.
+
+@practice mc
+prompt: A segmentation of homeowners policies uses two features: the sum insured in dollars (values near 250,000) and the home's age in years (values near 40). The analyst runs k-means on the raw values. What is the most likely consequence?
+choice*: The distances are dominated by the sum insured, so the segments largely reflect the dollar amount and ignore the home's age.
+choice: The algorithm will not converge, because the features have different units.
+choice: The home's age will dominate, because small numbers produce small distances.
+choice: The result is the same as with standardized features, because k-means is scale invariant.
+hint: Compare the size of a typical difference in each feature.
+solution: A difference of \$20,000 in sum insured is 20,000 in the distance, while a difference of 20 years in age is 20, so the dollar feature decides the segments. K-means still converges, and it is not scale invariant. Standardizing each feature gives them equal weight.
+
+@practice table
+prompt: An invented file of 1,000 policies is divided into three segments (without using the outcome). Complete each segment's referral rate (referred divided by policies, as a percent) and its lift against the overall rate of 5.0%, to two decimal places for the lift.
+header: Segment | Policies | Referred | Rate (%) | Lift
+cells: A | 500 | 15 | {{3.0}} | {{0.60}}
+cells: B | 300 | 24 | {{8.0}} | {{1.60}}
+cells: C | 200 | 11 | {{5.5}} | {{1.10}}
+check: [15 / 500 * 100, 15 / 500 / 0.05, 24 / 300 * 100, 24 / 300 / 0.05, 11 / 200 * 100, 11 / 200 / 0.05]
+hint: Lift = segment rate divided by overall rate.
+solution: The rates are $15/500 = 3.0\%$, $24/300 = 8.0\%$ and $11/200 = 5.5\%$. Dividing by 5.0% gives lifts of $0.60$, $1.60$ and $1.10$. Segment B is referred 1.6 times as often as the file as a whole. The segmentation never used the outcome, so these differences show that its features carry some information about it.
+
+@practice code
+prompt: Write `choose_k(ks, wss, frac)`. `ks` is an increasing list of cluster counts and `wss` the corresponding within-cluster sums of squares. Return the first `k` in `ks` for which the improvement to the next entry, `(wss[i] - wss[i+1]) / wss[i]`, is less than `frac`. If no step is that small, return the last `k`.
+starter:
+```python
+def choose_k(ks, wss, frac):
+    pass
+```
+tests:
+```python
+assert choose_k([1, 2, 3, 4, 5], [100, 40, 12, 10, 9.5], 0.2) == 3
+assert choose_k([1, 2, 3, 4, 5], [100, 40, 12, 10, 9.5], 0.05) == 5
+assert choose_k([2, 3, 4], [50, 49, 20], 0.1) == 2
+assert choose_k([1, 2, 3], [100, 50, 20], 0.01) == 3
+assert choose_k([3], [10], 0.2) == 3
+```
+model:
+```python
+def choose_k(ks, wss, frac):
+    """Smallest k whose step to the next k lowers the WSS by less than frac."""
+    for i in range(len(ks) - 1):
+        improvement = (wss[i] - wss[i + 1]) / wss[i]
+        if improvement < frac:
+            return ks[i]
+    return ks[-1]
+```
+hint: Compare each entry with the next one, in order, and stop at the first small improvement.
+solution: The improvement is measured as a fraction of the current WSS, and the function returns the first $k$ after which more clusters buy little. With a fraction of 0.2, the steps are 60%, 70% and 17%, so $k = 3$; with 0.05 no step is that small and the last value is returned. The result is a starting point for judgment, not an answer.
+
+@practice self
+prompt: The claims director wants to segment 20,000 homeowners policies to assign them to service tiers. Available fields include home age, sum insured, number of prior claims, years with the company, region, the number of customer service calls last year and the policyholder's age. Describe how you would build and check the segmentation, which fields you would hesitate to use and why, and how you would make the segments usable by the service team.
+solution: Choose numeric fields that describe the policy and its history and that the service team can act on: home age, sum insured, prior claims, years with the company and calls last year. Standardize them on the data used for the segmentation. Run k-means for $K$ from 2 to 8 from several seeds each, keep the lowest WSS for each $K$, and choose $K$ by the elbow and by whether the segments can be described and handled differently, with a minimum size for each. Check stability by rerunning on a second sample or year and comparing the labels. Hesitate over the policyholder's age (and region if it stands in for a protected group): rules on what may be used differ by jurisdiction and line of business and can limit it, and a segment built on such a characteristic can lead to treating people differently on that basis, so involve compliance and review the profiles for such patterns before use. Profile each segment by size, feature means in original units and, for evidence of usefulness, the rate of the outcome the service team cares about, then give each segment a descriptive name. Document the features, scaling, seeds and starts so that the segmentation can be reproduced.
+rubric: Standardizes numeric features and chooses $K$ with the elbow and business judgment, using several starts.
+rubric: Identifies a characteristic that may be limited by fairness rules (or a proxy for one) and routes it to review.
+rubric: Profiles the segments in original units, names them and records the settings for reproducibility.
+hint: Cover the build, the fields to avoid, and how to make the result usable.
+
+@quiz code
+prompt: Write `segment_profile(rows, labels, columns, target)` for a list of dictionaries, a list of segment labels (one per row), a list of numeric column names and a 0/1 target column. Return a dictionary that maps each label to a dictionary with `"n"` (the number of rows), `"means"` (a dictionary of the mean of each column in the segment) and `"rate"` (the mean of the target in the segment).
+starter:
+```python
+def segment_profile(rows, labels, columns, target):
+    pass
+```
+tests:
+```python
+rows = [
+    {"age": 10, "calls": 1, "y": 0}, {"age": 12, "calls": 3, "y": 1},
+    {"age": 40, "calls": 0, "y": 0}, {"age": 44, "calls": 2, "y": 0},
+    {"age": 50, "calls": 4, "y": 1}, {"age": 46, "calls": 2, "y": 1},
+]
+prof = segment_profile(rows, [0, 0, 1, 1, 1, 1], ["age", "calls"], "y")
+assert prof[0]["n"] == 2 and abs(prof[0]["means"]["age"] - 11) < 1e-9
+assert abs(prof[0]["means"]["calls"] - 2) < 1e-9 and abs(prof[0]["rate"] - 0.5) < 1e-9
+assert prof[1]["n"] == 4 and abs(prof[1]["means"]["age"] - 45) < 1e-9
+assert abs(prof[1]["rate"] - 0.5) < 1e-9
+assert set(prof) == {0, 1}
+```
+model:
+```python
+def segment_profile(rows, labels, columns, target):
+    """Size, feature means and outcome rate of each segment."""
+    groups = {}
+    for row, lab in zip(rows, labels):
+        groups.setdefault(lab, []).append(row)
+    profile = {}
+    for lab, members in groups.items():
+        n = len(members)
+        profile[lab] = {
+            "n": n,
+            "means": {c: sum(m[c] for m in members) / n for c in columns},
+            "rate": sum(m[target] for m in members) / n,
+        }
+    return profile
+```
+hint: Collect the rows of each label in a dictionary first.
+solution: Profiling groups the rows by segment and summarizes each group. The outcome rate is computed after the segments are formed, so the segmentation itself never used the outcome. The feature means are in original units, which makes the profile readable by the business.
+
+@quiz num
+prompt: An invented segmentation has a within-cluster sum of squares of 1,200 with $K = 1$ (the total sum of squares around the overall mean) and 300 with $K = 3$. What percent of the total sum of squares is explained by the three segments, as $(1200 - 300)/1200$?
+answer: 75
+unit: %
+tol: 0.01
+check: (1200 - 300) / 1200 * 100
+hint: The explained part is the total less the within-cluster part.
+solution: The total variation is 1,200, and 300 remains within segments, so $900/1200 = 75\%$ is explained by the differences among the segment centers. A high percentage is not by itself a reason to choose $K = 3$: it always rises with $K$, so it is read together with the elbow and the business use.
+
+@quiz mc
+prompt: A segmentation was built from policy features only, without the outcome. Segment 3 has a referral rate of 14% against 6% overall. An analyst wants to use the segment label as a feature in a supervised model that is tested on held-out claims. Which approach is sound?
+choice*: Fit the standardization and the clusters on the training rows only, and assign the held-out rows to the nearest training center.
+choice: Fit the clusters on all rows, including the held-out rows, because the clustering never used the outcome.
+choice: Fit the clusters separately on the training and the held-out rows, so that each has its own segments.
+choice: Skip the held-out check, because segment rates already prove the label predicts the outcome.
+hint: The clusters and the scaling are fitted objects.
+solution: The clustering is a fitted step like any other. Fitting it on all rows uses the held-out rows' features to shape the segments, and fitting it separately gives labels that mean different things in each set. Held-out claims should be assigned to the training clusters, with the standardization from the training rows, and the profile rates alone say nothing about performance on new data.

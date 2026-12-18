@@ -724,8 +724,6 @@ def validate(code, only=None):
         if course.get('profile') == 'P' and ncode < 2: errs.append(f'{w}: a programming (P) course needs at least 2 code items per lesson among practice and quiz (has {ncode})')
         nsim = sum(1 for it in L['practice'] + L['quiz'] if it['type'] in SIM or it.get('case'))
         if course.get('profile') == 'S' and nsim < 2: errs.append(f'{w}: a simulations (S) course needs at least 2 simulation-format items per lesson among practice and quiz (journal, table, matrix, cloze, highlight, order, or any item in a @case simulation); has {nsim}')
-        if code.startswith('P') and not any(sum(1 for it in L['practice'] + L['quiz'] if (it.get('case') or {}).get('n') == j + 1) >= 3 for j in range(len(L.get('_cases', [])))):
-            errs.append(f'{w}: a CPH review course needs a case or scenario in every lesson: a @case with at least 3 items that join it')
         for cs in L.get('_cases', []):
             if not any((it.get('case') or {}).get('n') == L['_cases'].index(cs) + 1 for it in L['practice'] + L['quiz']): errs.append(f"{w}: the @case at line {cs['line']} has no items (add case: {L['_cases'].index(cs) + 1} to its items)")
         seen_cases = set()

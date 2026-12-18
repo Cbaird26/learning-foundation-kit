@@ -183,23 +183,23 @@ The owner chose on Dec 17 that Claude writes all 19 new courses and that Codex a
 |--------|-------|--------|----------|-------|
 | C1 | Introduction to actuarial science | Claude | Grok | written; internal review next |
 | C5 | Probability for risk and insurance | Claude | Codex | ready for review (internal review done) |
-| C6 | Mathematical statistics | Claude | Grok | written; internal review next |
+| C6 | Mathematical statistics | Claude | Grok | ready for review (internal review done) |
 | C7 | Theory of interest | Claude | Codex | ready for review (internal review done) |
-| C16 | Actuarial modeling in Python | Claude | Codex | written; internal review next |
-| A1 | Long-term actuarial mathematics | Claude | Codex | written; internal review next |
+| C16 | Actuarial modeling in Python | Claude | Codex | ready for review (internal review done) |
+| A1 | Long-term actuarial mathematics | Claude | Codex | ready for review (internal review done) |
 | A2 | Short-term actuarial mathematics | Claude | Codex | ready for review (internal review done) |
-| A3 | Statistics for risk modeling | Claude | Codex | written; internal review next |
+| A3 | Statistics for risk modeling | Claude | Codex | ready for review (internal review done) |
 | A4 | Predictive analytics | Claude | Codex | written; internal review next |
-| A5 | Advanced long-term actuarial mathematics | Claude | Grok | written; internal review next |
-| A6 | Advanced short-term actuarial mathematics | Claude | Grok | written; internal review next |
-| A7 | Advanced topics in predictive analytics | Claude | Codex | being written (8/13 files) |
+| A5 | Advanced long-term actuarial mathematics | Claude | Grok | ready for review (internal review done) |
+| A6 | Advanced short-term actuarial mathematics | Claude | Grok | ready for review (internal review done) |
+| A7 | Advanced topics in predictive analytics | Claude | Codex | written; internal review next |
 | A8 | Actuarial practice and professionalism | Claude | Grok | written; internal review next |
-| P1 | Exam P review | Claude | Codex | being written (8/13 files) |
-| P2 | Exam FM review | Claude | Codex | being written (7/13 files) |
-| P3 | Exam FAM review | Claude | Grok | being written (7/13 files) |
-| P4 | Exam SRM review | Claude | Codex | being written (6/13 files) |
-| P5 | ALTAM and ASTAM review | Claude | Grok | being written (4/13 files) |
-| P6 | Exam PA review | Claude | Grok | being written (7/13 files) |
+| P1 | Exam P review | Claude | Codex | written; internal review next |
+| P2 | Exam FM review | Claude | Codex | written; internal review next |
+| P3 | Exam FAM review | Claude | Grok | written; internal review next |
+| P4 | Exam SRM review | Claude | Codex | written; internal review next |
+| P5 | ALTAM and ASTAM review | Claude | Grok | being written (11/13 files) |
+| P6 | Exam PA review | Claude | Grok | written; internal review next |
 
 ## Psychology school: course assignments
 
