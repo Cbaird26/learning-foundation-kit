@@ -321,7 +321,8 @@
           '    """Distribution function of the payment per loss."""', '    if y < 0:', '        return 0.0', '    if cap is not None and y >= cap:', '        return 1.0', '    return X.cdf((y / alpha + d) / (1 + infl))',
           'n = ' + nf, 'f = [F_pay(h / 2)] + [F_pay(j * h + h / 2) - F_pay(j * h - h / 2) for j in range(1, n - 1)] + [1 - F_pay((n - 1) * h - h / 2)]',
           'g = act.panjer(N, f, ' + (g.length - 1) + ')', 'print(f"P(S = 0) = {g[0]:.4f}, E[S] is about {sum(k * h * q for k, q in enumerate(g)):,.2f}")',
-          'print(f"stop-loss premium above ' + pyf(ret) + ': {act.stop_loss(g, ' + pyf(ret) + ', h):,.2f}")');
+          'R = ' + pyf(ret) + '   # the stop-loss retention',
+          'print(f"stop-loss premium above {R:,.0f}: {act.stop_loss(g, R, h):,.2f}")');
       }
       return { html: '<div class="stats sim-stats n8">' + tiles + '</div>' + chart1 + '<div class="stats sim-stats n4">' + aggTiles + '</div>' + chart2, python: py.join('\n') + '\n' };
     },

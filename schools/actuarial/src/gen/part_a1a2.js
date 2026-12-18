@@ -2,9 +2,11 @@
   // ---------- helpers (every name starts with fa) ----------
   const faFirst = ['Dana', 'Marcus', 'Priya', 'Owen', 'Lena', 'Tomas', 'Mei', 'Amara', 'Hector', 'Sofia', 'Kwame', 'Ingrid', 'Rafael', 'Yuki', 'Noor', 'Elias', 'Camila', 'Dmitri', 'Fatima', 'Jonas'];
   const faLast = ['Whitfield', 'Ortega', 'Raman', 'Castillo', 'Brooks', 'Alvarez', 'Lin', 'Okafor', 'Lindqvist', 'Tanaka', 'Haddad', 'Novak', 'Mensah', 'Ferreira', 'Kowalski', 'Bianchi', 'Nakamura', 'Sullivan', 'Adeyemi', 'Petrov'];
-  const faCos = ['Bayview Mutual', 'Granite Peak Life', 'Meridian Casualty', 'Harbor Point Credit Union', 'Cedar Ridge Assurance', 'Lakeshore Mutual', 'Summit Trail Insurance', 'Redwood Fidelity Life', 'Northgate Casualty', 'Silverbrook Insurance', 'Evergreen Pension Trust', 'Copperfield Mutual'];
+  const faCos = ['Bayview Mutual', 'Granite Peak Life', 'Meridian Assurance', 'Harbor Point Life', 'Cedar Ridge Assurance', 'Lakeshore Mutual', 'Summit Trail Insurance', 'Redwood Fidelity Life', 'Northgate Assurance', 'Silverbrook Insurance', 'Evergreen Life', 'Copperfield Mutual'];
+  const faCosP = ['Bayview Mutual', 'Granite Peak Mutual', 'Meridian Casualty', 'Harbor Point Casualty', 'Cedar Ridge Assurance', 'Lakeshore Mutual', 'Summit Trail Insurance', 'Redwood Casualty', 'Northgate Casualty', 'Silverbrook Insurance', 'Evergreen Casualty', 'Copperfield Mutual'];
   function faName(r) { return r.pick(faFirst) + ' ' + r.pick(faLast); }
   function faCo(r) { return r.pick(faCos); }
+  function faCoP(r) { return r.pick(faCosP); }
   function faM(s) { return '$' + s + '$'; }
   function faAng(n) { return '\\angl{' + n + '}'; }
   // a tolerance (as a string) that covers the key and the listed alternative answers, within what the test allows
@@ -55,8 +57,8 @@
         answer: key, tol: faTolOf(key, [alt], 0.01), unit: 'dollars',
         hints: ['First find the final average salary and the unreduced pension: accrual rate × years of service × final average salary.',
           'Reduce for early retirement (a simple reduction), then increase the first payment by the annual increase for ' + (k - 1) + ' years.'],
-        why: 'The final average salary is (' + fmtc(s1, 0) + ' + ' + fmtc(s2, 0) + ' + ' + fmtc(s3, 0) + ')/3 = ' + usd(fas) + '. The unreduced pension is ' + pct(acc, 2) + ' × ' + n + ' × ' + usd(fas) + ' = ' + usd(unred) +
-          '. The early retirement reduction is ' + pct(red * early, 0) + ' (' + early + ' × ' + pct(red, 0) + '), so the first payment is ' + usd(unred) + ' × ' + fx(1 - red * early, 2) + ' = ' + usd(red1) + '. Payment ' + k + ' is ' + (k - 1) + ' increases later: ' + usd(red1) + ' × ' + fx(1 + cola, 3) + '^' + (k - 1) + ' = ' + usd(key) + '.',
+        why: 'The final average salary is (' + usd(s1, 0) + ' + ' + usd(s2, 0) + ' + ' + usd(s3, 0) + ')/3 = ' + usd(fas) + '. The unreduced pension is ' + pct(acc, 2) + ' × ' + n + ' × ' + usd(fas) + ' = ' + usd(unred) +
+          '. The early retirement reduction is ' + pct(red * early, 0) + ' (' + early + ' × ' + pct(red, 0) + '), so the first payment is ' + usd(unred) + ' × ' + fx(1 - red * early, 2) + ' = ' + usd(red1) + '. Payment ' + k + ' is ' + (k - 1) + ' increases later: ' + usd(red1) + ' × ' + faM(fx(1 + cola, 3) + '^{' + (k - 1) + '}') + ' = ' + usd(key) + '.',
         meta: { kind: kind, n: n, acc: acc, sal: [s1, s2, s3], early: early, red: red, cola: cola, k: k },
       });
     }
@@ -67,13 +69,13 @@
       const per = 12 * M * (p2 * v * v + p3 * v * v * v + p4 * Math.pow(v, 4));
       const key = r2(cnt * per);
       return num({
-        prompt: co + ' sells a disability income policy that pays ' + usd(M, 0) + ' a month while the insured is disabled, after a one-year elimination period, for at most four years. To keep the model simple, the year\'s benefit of 12 × ' + usd(M, 0) +
-          ' is paid at the end of year ' + 'k' + ' only if the insured is disabled at that time, and no benefit is paid for year 1. The probabilities that an insured is disabled at the ends of years 1, 2, 3 and 4 are ' +
+        prompt: co + ' sells a disability income policy that pays ' + usd(M, 0) + ' a month while the insured is disabled, after a one-year elimination period, with coverage lasting four years in all. To keep the model simple, the benefit for each of years 2, 3 and 4 is 12 × ' + usd(M, 0) +
+          ', paid at the end of that year only if the insured is disabled at that time; no benefit is paid for year 1 because of the elimination period. The probabilities that an insured is disabled at the ends of years 1, 2, 3 and 4 are ' +
           ps.map(function (p) { return fx(p, 3); }).join(', ') + ' respectively. At an annual effective rate of ' + pct(i, 1) + ', find the expected present value of the benefits for a block of ' + fmtc(cnt, 0) + ' identical policies, to the nearest cent.',
         answer: key, tol: '0.01', unit: 'dollars',
-        hints: ['Each policy\'s expected present value is the annual benefit times the sum of (probability disabled at the end of year k) × v^k for the years that pay.',
+        hints: ['Each policy\'s expected present value is the annual benefit times the sum, over the years that pay, of ' + faM('\\Pr(\\text{disabled at the end of year } k)\\,v^k') + '.',
           'Year 1 pays nothing because of the elimination period. Multiply the result for one policy by the number of policies.'],
-        why: 'The annual benefit is 12 × ' + usd(M, 0) + ' = ' + usd(12 * M, 0) + '. For one policy the expected present value is ' + usd(12 * M, 0) + ' × (' + fx(p2, 3) + ' v² + ' + fx(p3, 3) + ' v³ + ' + fx(p4, 3) + ' v⁴) with v = 1/' + fx(1 + i, 3) + ', which is ' + usd(per) +
+        why: 'The annual benefit is 12 × ' + usd(M, 0) + ' = ' + usd(12 * M, 0) + '. For one policy the expected present value is ' + usd(12 * M, 0) + ' × ' + faM('(' + fx(p2, 3) + 'v^2 + ' + fx(p3, 3) + 'v^3 + ' + fx(p4, 3) + 'v^4)') + ' with ' + faM('v = 1/' + fx(1 + i, 3)) + ', which is ' + usd(per) +
           '. For ' + fmtc(cnt, 0) + ' policies the total is ' + usd(key) + '.',
         meta: { kind: kind, M: M, i: i, cnt: cnt, p: ps },
       });
@@ -90,12 +92,12 @@
     if (new Set(strs).size < 5) again();
     return mc(r, {
       prompt: who + ' joins a defined contribution plan at ' + co + ' with a first-year salary of ' + usd(S0, 0) + '. Salary rises ' + pct(sg, 1) + ' a year. At the end of each year ' + who.split(' ')[0] + ' and the employer together contribute ' + pct(c, 0) +
-        ' of that year\'s salary, and the account earns ' + pct(j, 0) + ' a year. After ' + n + ' years of contributions the account is used to buy a life annuity-due; the price of 1 a year of that annuity is ' + fx(ad, 1) +
-        '. The replacement ratio is the first annual annuity payment divided by the salary in year ' + n + '. Which is the replacement ratio?',
+        ' of that year\'s salary, and the account earns interest at an annual effective rate of ' + pct(j, 0) + '. After ' + n + ' years of contributions the account is used to buy a life annuity-due, at a price of ' + fx(ad, 1) + ' for each 1 of annual payment' +
+        '. The replacement ratio is the first annual annuity payment divided by the salary in year ' + n + '. What is the replacement ratio?',
       right: strs[0], wrong: strs.slice(1),
       hints: ['Each contribution is a percent of that year\'s salary, so the contributions grow with salary and then accumulate at the account rate to the end of year ' + n + '.',
         'The annuity payment is the account divided by the price per 1 of annual annuity-due; compare it with the final-year salary.'],
-      why: 'The account is the sum over years k of ' + pct(c, 0) + ' × ' + usd(S0, 0) + ' × ' + fx(1 + sg, 3) + '^(k−1) × ' + fx(1 + j, 2) + '^(' + n + '−k), which equals ' + usd(fund) + '. The annual annuity payment is ' + usd(fund) + '/' + fx(ad, 1) + ' = ' + usd(fund / ad) +
+      why: 'The account is ' + faM('\\sum_{k=1}^{' + n + '} ' + tpct(c, 0) + '\\times\\$' + tnum(S0, 0) + '\\times ' + fx(1 + sg, 3) + '^{k-1}\\times ' + fx(1 + j, 2) + '^{' + n + '-k}') + ', which equals ' + usd(fund) + '. The annual annuity payment is ' + usd(fund) + '/' + fx(ad, 1) + ' = ' + usd(fund / ad) +
         ', and the final salary is ' + usd(Sn) + ', so the ratio is ' + strs[0] + '. ' + strs[1] + ' accumulates every contribution one year too long (contributions treated as made at the start of the year). ' + strs[2] + ' ignores salary growth in the contributions. ' +
         strs[3] + ' divides by the price of an annuity-immediate, ' + fx(ad - 1, 1) + ', instead of the annuity-due price. ' + strs[4] + ' compares the income with the first-year salary instead of the final salary.',
       meta: { kind: kind, S0: S0, sg: sg, c: c, n: n, j: j, ad: ad },
@@ -109,10 +111,10 @@
       const x = r.int(30, 60), w = r.int(35, 70), n = r.int(12, w - 6), om = x + w;
       const m1 = n - n * n / (2 * w), m2 = n * n - 2 * n * n * n / (3 * w), key = r3(m2 - m1 * m1);
       return num({
-        prompt: 'Mortality follows de Moivre\'s law with limiting age ω = ' + om + '. For a life aged ' + x + ', let ' + faM('T_{' + x + '}') + ' be the future lifetime and let ' + faM('Y = \\min(T_{' + x + '}, ' + n + ')') +
-          ' be the number of years the life survives in the next ' + n + ' years (so Y = ' + n + ' if the life is still alive then). Find ' + faM('\\operatorname{Var}(Y)') + ', to three decimal places.',
+        prompt: 'Mortality follows de Moivre\'s law with limiting age ' + faM('\\omega = ' + om) + '. For a life aged ' + x + ', let ' + faM('T_{' + x + '}') + ' be the future lifetime and let ' + faM('Y = \\min(T_{' + x + '}, ' + n + ')') +
+          ' be the number of years the life survives in the next ' + n + ' years (so ' + faM('Y = ' + n) + ' if the life is still alive then). Find ' + faM('\\operatorname{Var}(Y)') + ', to three decimal places.',
         answer: key, tol: '0.001',
-        hints: ['Under de Moivre ' + faM('{}_tp_{' + x + '} = 1 - t/' + w) + ' for 0 ≤ t ≤ ' + w + '. Use ' + faM('E[Y^k] = \\int_0^{' + n + '} k\\,t^{k-1}\\,{}_tp_{' + x + '}\\,dt') + '.',
+        hints: ['Under de Moivre ' + faM('{}_tp_{' + x + '} = 1 - t/' + w) + ' for ' + faM('0 \\le t \\le ' + w) + '. Use ' + faM('E[Y^k] = \\int_0^{' + n + '} k\\,t^{k-1}\\,{}_tp_{' + x + '}\\,dt') + '.',
           'Compute ' + faM('E[Y]') + ' and ' + faM('E[Y^2]') + ' separately and subtract.'],
         why: 'With ' + faM('{}_tp_{' + x + '} = 1 - t/' + w) + ', ' + faM('E[Y] = \\int_0^{' + n + '}(1 - t/' + w + ')\\,dt = ' + n + ' - ' + n + '^2/(2\\cdot ' + w + ') = ' + fx(m1, 4)) + ' and ' + faM('E[Y^2] = \\int_0^{' + n + '} 2t(1 - t/' + w + ')\\,dt = ' + n + '^2 - 2\\cdot ' + n + '^3/(3\\cdot ' + w + ') = ' + fx(m2, 4)) +
           '. So ' + faM('\\operatorname{Var}(Y) = ' + fx(m2, 4) + ' - ' + fx(m1, 4) + '^2 = ' + fx(key, 3)) + '.',
@@ -126,7 +128,7 @@
       if (!(key > 0.02 && key < 0.9)) again();
       const alt = r4(S(x + a) / S(x)) - r4(S(x + b) / S(x));
       return num({
-        prompt: 'Mortality follows Makeham\'s law with force of mortality ' + faM('\\mu_y = A + Bc^y') + ', where A = ' + fx(A, 4) + ', B = ' + fx(B, 5) + ' and c = ' + fx(c, 2) + '. Find the probability that a life aged ' + x + ' dies between ages ' + (x + a) + ' and ' + (x + b) + ', that is ' + faM('{}_{' + a + '|' + (b - a) + '}q_{' + x + '}') + ', to four decimal places.',
+        prompt: 'Mortality follows Makeham\'s law with force of mortality ' + faM('\\mu_y = A + Bc^y') + ', where ' + faM('A = ' + fx(A, 4)) + ', ' + faM('B = ' + fx(B, 5)) + ' and ' + faM('c = ' + fx(c, 2)) + '. Find the probability that a life aged ' + x + ' dies between ages ' + (x + a) + ' and ' + (x + b) + ', that is ' + faM('{}_{' + a + '|' + (b - a) + '}q_{' + x + '}') + ', to four decimal places.',
         answer: key, tol: faTolOf(key, [alt], 0.0001),
         hints: ['Under Makeham\'s law ' + faM('{}_tp_x = \\exp\\{-At - Bc^x(c^t - 1)/\\ln c\\}') + '.',
           faM('{}_{u|t}q_x = {}_up_x - {}_{u+t}p_x') + '.'],
@@ -174,7 +176,7 @@
       return tb({
         prompt: 'A small invented life table for a group of annuitants at Cedar Ridge Assurance starts at age ' + x + ' and has no survivors at age ' + (x + 5) + '. Complete the table: the number of deaths ' + faM('d_y = l_y - l_{y+1}') + ', the probability of death ' + faM('q_y = d_y/l_y') +
           ' to four decimal places, and the curtate expectation of life ' + faM('e_y = \\sum_{k\\ge 1} {}_kp_y') + ' to three decimal places. Compute each entry from the values of ' + faM('l_y') + ' (not from rounded entries).',
-        header: ['Age y', 'l_y', 'd_y', 'q_y', 'curtate e_y'], rows: rows,
+        header: ['Age $y$', '$l_y$', '$d_y$', '$q_y$', 'Curtate $e_y$'], rows: rows,
         hints: ['Deaths are the drop in l from one age to the next; at the last age every survivor dies in the year.',
           faM('e_y = (l_{y+1} + l_{y+2} + \\cdots)/l_y') + ' sums the survivors at every later age and divides by the survivors at age y.'],
         why: 'Deaths: ' + dd.join(', ') + '. ' + faM('q_y = d_y/l_y') + ': ' + qq.map(function (q) { return fx(q, 4); }).join(', ') + '. For example ' + faM('e_{' + x + '} = (' + l.slice(1, 5).join(' + ') + ')/' + l[0] + ' = ' + fx(ee[0], 3)) + '. The curtate expectations are ' + ee.slice(0, 4).map(function (e) { return fx(e, 3); }).join(', ') + ' for the first four ages, and 0 at the last age since nobody survives it.',
@@ -186,7 +188,7 @@
       const la = faSV(a).l, la1 = faSV(a + 1).l, lb = faSV(b).l, lb1 = faSV(b + 1).l;
       const l1 = la - f * (la - la1), l2 = lb - g * (lb - lb1), key = r4(l2 / l1);
       return num({
-        prompt: 'Using the following values from a life table, find the probability that a life aged ' + fx(a + f, 2) + ' survives to age ' + fx(b + g, 2) + ', assuming a uniform distribution of deaths between integer ages. ' + faM('l_{' + a + '} = ' + fmtc(la, 1) + ',\\; l_{' + (a + 1) + '} = ' + tnum(la1, 1) + ',\\; l_{' + b + '} = ' + tnum(lb, 1) + ',\\; l_{' + (b + 1) + '} = ' + tnum(lb1, 1)) + '. Give the answer to four decimal places.',
+        prompt: 'Using the following values from a life table, find the probability that a life aged ' + fx(a + f, 2) + ' survives to age ' + fx(b + g, 2) + ', assuming a uniform distribution of deaths between integer ages. ' + faM('l_{' + a + '} = ' + tnum(la, 1) + ',\\; l_{' + (a + 1) + '} = ' + tnum(la1, 1) + ',\\; l_{' + b + '} = ' + tnum(lb, 1) + ',\\; l_{' + (b + 1) + '} = ' + tnum(lb1, 1)) + '. Give the answer to four decimal places.',
         answer: key, tol: '0.0001',
         hints: ['Under UDD, ' + faM('l_{y+s} = l_y - s\\,(l_y - l_{y+1})') + ' for 0 ≤ s ≤ 1.',
           'The probability is ' + faM('l_{' + fx(b + g, 2) + '}/l_{' + fx(a + f, 2) + '}') + '.'],
@@ -227,8 +229,8 @@
       right: strs[0], wrong: strs.slice(1),
       hints: ['Write the probability as ' + faM('1 - l_{' + fx(age + t + s, 1) + '}/l_{' + fx(age + t, 1) + '}') + ' with ' + faM('l') + ' interpolated by the stated assumption.',
         asm === 'UDD' ? faM('{}_sq_{x+t} = sq_x/(1 - tq_x)') + ' under UDD.' : asm === 'CF' ? 'Under a constant force ' + faM('{}_sp_{x+t} = (p_x)^s') + ' whatever the age within the year.' : faM('{}_sq_{x+t} = sq_x/(1 - (1-s-t)q_x)') + ' under the Balducci assumption.'],
-      why: 'Under ' + names[asm] + ' the probability is ' + strs[0] + ' (' + (asm === 'UDD' ? faM('sq/(1 - tq)') : asm === 'CF' ? faM('1 - (1-q)^s') : faM('sq/(1 - (1-s-t)q)')) + ' with s = ' + fx(s, 1) + ', t = ' + fx(t, 1) + ', q = ' + fx(q, 3) + '). ' +
-        (function () { const o = []; let i = 1; ['UDD', 'CF', 'BAL'].forEach(function (k) { if (k !== asm) { o.push(strs[i] + ' is the value under ' + (k === 'UDD' ? 'UDD' : k === 'CF' ? 'a constant force' : 'the Balducci assumption') + ', which was not the stated assumption'); i++; } }); return o.join('; '); })() +
+      why: 'Under ' + names[asm] + ' the probability is ' + strs[0] + ' (' + (asm === 'UDD' ? faM('sq/(1 - tq)') : asm === 'CF' ? faM('1 - (1-q)^s') : faM('sq/(1 - (1-s-t)q)')) + ' with ' + faM('s = ' + fx(s, 1) + ',\\; t = ' + fx(t, 1) + ',\\; q = ' + fx(q, 3)) + '). ' +
+        (function () { const o = []; let i = 1; ['UDD', 'CF', 'BAL'].forEach(function (k) { if (k !== asm) { o.push(strs[i] + ' is the value under ' + (k === 'UDD' ? 'UDD' : k === 'CF' ? 'a constant force' : 'the Balducci assumption')); i++; } }); return o.join(' and ') + ', neither of which is the assumption stated in the problem'; })() +
         '. ' + strs[3] + ' is ' + faM('s\\,q_x') + ', which ignores that the life is already ' + fx(t, 1) + ' into the year, and ' + strs[4] + ' is ' + faM('(s+t)\\,q_x') + ', the probability of dying between ages ' + age + ' and ' + fx(age + t + s, 1) + ' without conditioning on survival to age ' + fx(age + t, 1) + '.',
       meta: { kind: kind, age: age, q: q, s: s, t: t, asm: asm },
     });
@@ -243,7 +245,7 @@
     return { a: a, rows: rows };
   }
   function faSelectMd(T) {
-    return faTable(['Select age [x]', 'q_[x]', 'q_[x]+1', 'q_{x+2} (ultimate)', 'age x + 2'], T.rows.map(function (rw) { return [String(rw.x), fx(rw.q0, 4), fx(rw.q1, 4), fx(rw.u, 4), String(rw.x + 2)]; }));
+    return faTable(['Select age $[x]$', '$q_{[x]}$', '$q_{[x]+1}$', 'Ultimate $q_{x+2}$', 'Age $x+2$'], T.rows.map(function (rw) { return [String(rw.x), fx(rw.q0, 4), fx(rw.q1, 4), fx(rw.u, 4), String(rw.x + 2)]; }));
   }
   G['A1-04'] = function (r) {
     const kind = r.pick(['select-prob', 'select-apv', 'select-table', 'select-mc']);
@@ -269,11 +271,11 @@
       const key = r2(F * A);
       return num({
         prompt: 'Granite Peak Life issues a 3-year term insurance with a death benefit of ' + usd(F, 0) + ', paid at the end of the year of death, to a life selected at age ' + x + '. Mortality has a two-year select period: ' + faM('q_{[' + x + ']} = ' + fx(f1, 2) + '\\,q_{' + x + '}') + ', ' + faM('q_{[' + x + ']+1} = ' + fx(f2, 2) + '\\,q_{' + (x + 1) + '}') + ' and ultimate mortality after that, where ' +
-          faM('q_{' + x + '} = ' + fx(q0, 6) + ',\\; q_{' + (x + 1) + '} = ' + fx(q1, 6) + ',\\; q_{' + (x + 2) + '} = ' + fx(q2, 6)) + '. The interest rate is 5% per year. Find the actuarial present value of the benefit, to the nearest cent.',
+          faM('q_{' + x + '} = ' + fx(q0, 6) + ',\\; q_{' + (x + 1) + '} = ' + fx(q1, 6) + ',\\; q_{' + (x + 2) + '} = ' + fx(q2, 6)) + '. The annual effective interest rate is 5%. Find the actuarial present value of the benefit, to the nearest cent.',
         answer: key, tol: '0.01', unit: 'dollars',
         hints: ['First build the select death probabilities: ' + faM('q_{[x]}') + ' and ' + faM('q_{[x]+1}') + ' from the factors, then ' + faM('q_{x+2}') + ' is ultimate.',
-          'APV = F × (v q₁ + v² p₁ q₂ + v³ p₁ p₂ q₃) for the three years of the select-then-ultimate path.'],
-        why: 'The select probabilities are ' + faM('q_{[' + x + ']} = ' + fx(f1, 2) + '(' + fx(q0, 6) + ') = ' + fx(sq1, 7)) + ' and ' + faM('q_{[' + x + ']+1} = ' + fx(f2, 2) + '(' + fx(q1, 6) + ') = ' + fx(sq2, 7)) + '. The APV is ' + usd(F, 0) + ' × (v(' + fx(sq1, 7) + ') + v²(' + fx(1 - sq1, 7) + ')(' + fx(sq2, 7) + ') + v³(' + fx((1 - sq1) * (1 - sq2), 7) + ')(' + fx(q2, 6) + ')) = ' + usd(F, 0) + ' × ' + fx(A, 7) + ' = ' + usd(key) + '.',
+          faM('\\text{APV} = F\\,(v\\,q_1 + v^2\\,p_1 q_2 + v^3\\,p_1 p_2 q_3)') + ', where ' + faM('q_1, q_2, q_3') + ' are the death probabilities in years 1, 2 and 3 (the first two select, the third ultimate) and ' + faM('p_k = 1 - q_k') + '.'],
+        why: 'The select probabilities are ' + faM('q_{[' + x + ']} = ' + fx(f1, 2) + '(' + fx(q0, 6) + ') = ' + fx(sq1, 7)) + ' and ' + faM('q_{[' + x + ']+1} = ' + fx(f2, 2) + '(' + fx(q1, 6) + ') = ' + fx(sq2, 7)) + '. Then ' + faM('A = v(' + fx(sq1, 7) + ') + v^2(' + fx(1 - sq1, 7) + ')(' + fx(sq2, 7) + ') + v^3(' + fx((1 - sq1) * (1 - sq2), 7) + ')(' + fx(q2, 6) + ') = ' + fx(A, 7)) + ', so the APV is ' + usd(F, 0) + ' × ' + fx(A, 7) + ' = ' + usd(key) + '.',
         meta: { kind: kind, x: x, F: F, f1: f1, f2: f2 },
       });
     }
@@ -290,7 +292,7 @@
       return tb({
         prompt: 'Part of a select and ultimate table with a two-year select period is shown. The values of ' + faM('l_{x+2}') + ' (ultimate) are given for the three select ages x, together with the select probabilities of death. Reconstruct the numbers of lives ' + faM('l_{[x]+1}') + ' and ' + faM('l_{[x]}') +
           ' for each row, working back from ' + faM('l_{x+2}') + ' with ' + faM('l_{[x]+1} = l_{x+2}/(1 - q_{[x]+1})') + ' and ' + faM('l_{[x]} = l_{[x]+1}/(1 - q_{[x]})') + '. Round each entry to one decimal place and use the rounded ' + faM('l_{[x]+1}') + ' to compute ' + faM('l_{[x]}') + '.',
-        header: ['Select age x', 'q_[x]', 'q_[x]+1', 'l_[x]', 'l_[x]+1', 'l_{x+2}'], rows: rows,
+        header: ['Select age $x$', '$q_{[x]}$', '$q_{[x]+1}$', '$l_{[x]}$', '$l_{[x]+1}$', '$l_{x+2}$'], rows: rows,
         hints: ['A life selected at x who survives the first year is one of the ' + faM('l_{[x]+1}') + ' lives; surviving the second year leaves ' + faM('l_{x+2}') + '.',
           faM('l_{[x]+1}\\,p_{[x]+1} = l_{x+2}') + ', so divide by ' + faM('1 - q_{[x]+1}') + '; then repeat one step back.'],
         why: qa.map(function (z, k) { return 'Row ' + (a + k) + ': ' + faM('l_{[' + (a + k) + ']+1} = ' + fx(L[k], 1) + '/(1 - ' + fx(z[1], 4) + ') = ' + fx(z[2], 1)) + ' and ' + faM('l_{[' + (a + k) + ']} = ' + fx(z[2], 1) + '/(1 - ' + fx(z[0], 4) + ') = ' + fx(z[3], 1)) + '.'; }).join(' '),
@@ -411,7 +413,7 @@
         return num({
           prompt: who + ', aged ' + x + ', will receive ' + usd(P, 0) + ' at the start of each year for the next ' + n + ' years, provided ' + who.split(' ')[0] + ' is alive to receive each payment. Mortality follows the Standard Ultimate Life Table at 5% interest, with ' + given + '. Find the actuarial present value of these payments, to the nearest cent.',
           answer: key, tol: faTolOf(key, [alt], 0.01), unit: 'dollars',
-          hints: ['This is an ' + n + '-year temporary life annuity-due: ' + faM('\\ddot{a}_{x:' + faAng('n') + '} = \\ddot{a}_x - {}_nE_x\\,\\ddot{a}_{x+n}') + '.',
+          hints: ['This is a ' + n + '-year temporary life annuity-due: ' + faM('\\ddot{a}_{x:' + faAng('n') + '} = \\ddot{a}_x - {}_nE_x\\,\\ddot{a}_{x+n}') + '.',
             'Multiply by the annual payment.'],
           why: faM('\\ddot{a}_{' + x + ':' + faAng(n) + '} = ' + fx(ax, 4) + ' - ' + fx(nE, 5) + '(' + fx(axn, 4) + ') = ' + fx(tdue, 5)) + ', so the APV is ' + usd(P, 0) + ' × ' + fx(tdue, 5) + ' = ' + usd(key) + '.',
           meta: { kind: kind, x: x, n: n, P: P },
@@ -427,7 +429,7 @@
         hints: ['Payments at the end of each year form an annuity-immediate: ' + faM('a_{x:' + faAng('n') + '} = \\ddot{a}_{x:' + faAng('n') + '} - 1 + {}_nE_x') + '.',
           faM('\\ddot{a}_{x:' + faAng('n') + '} = \\ddot{a}_x - {}_nE_x\\ddot{a}_{x+n}') + '.'],
         why: faM('\\ddot{a}_{' + x + ':' + faAng(n) + '} = ' + fx(ax, 4) + ' - ' + fx(nE, 5) + '(' + fx(axn, 4) + ') = ' + fx(tdue, 5)) + ' and ' + faM('a_{' + x + ':' + faAng(n) + '} = ' + fx(tdue, 5) + ' - 1 + ' + fx(nE, 5) + ' = ' + fx(tdue - 1 + nE, 5)) + ', giving ' + s[0] + '. ' + s[1] + ' is the annuity-due, with the first payment now rather than at the end of year 1. ' + s[2] +
-          ' subtracts 1 but forgets to add back the last payment ' + faM('{}_nE_x') + '. ' + s[3] + ' is the whole life annuity-immediate, which does not stop at year ' + n + '. ' + s[4] + ' adds ' + faM('{}_nE_x') + ' instead of subtracting the first payment: one payment too many.',
+          ' subtracts 1 but forgets to add back the last payment ' + faM('{}_nE_x') + '. ' + s[3] + ' is the whole life annuity-immediate, which does not stop at year ' + n + '. ' + s[4] + ' adds ' + faM('{}_nE_x') + ' to the temporary annuity-due without removing the payment at time 0, so it counts one payment too many.',
         meta: { kind: kind, x: x, n: n, P: P },
       });
     }
@@ -492,7 +494,7 @@
           prompt: who + ', aged ' + x + ', buys a whole life annuity that pays ' + usd(X, 0) + ' at the start of each ' + faPer[m] + ' while alive. Mortality follows the Standard Ultimate Life Table at 5% interest, with ' + faM(faAgeD(x) + ' = ' + fx(ax, 4)) + '. Assume a uniform distribution of deaths between integer ages. Find the actuarial present value of the annuity, to the nearest cent.',
           answer: key, tol: '0.01', unit: 'dollars',
           hints: ['Value 1 a year payable ' + m + ' times a year: ' + faM('\\ddot{a}^{(' + m + ')}_x \\approx \\alpha(' + m + ')\\,\\ddot{a}_x - \\beta(' + m + ')') + ' under UDD, with ' + faM('\\alpha(m) = \\dfrac{id}{i^{(m)}d^{(m)}}') + ' and ' + faM('\\beta(m) = \\dfrac{i - i^{(m)}}{i^{(m)}d^{(m)}}') + '.',
-            'At 5%, ' + faM('\\alpha(' + m + ') = ' + fx(ab.alpha, 5) + ' and \\beta(' + m + ') = ' + fx(ab.beta, 5)) + '. The annual payment is ' + m + ' × ' + usd(X, 0) + '.'],
+            'At 5%, ' + faM('\\alpha(' + m + ') = ' + fx(ab.alpha, 5)) + ' and ' + faM('\\beta(' + m + ') = ' + fx(ab.beta, 5)) + '. The annual payment is ' + m + ' × ' + usd(X, 0) + '.'],
           why: faM('i^{(' + m + ')} = ' + fx(ab.im, 6) + ',\\; d^{(' + m + ')} = ' + fx(ab.dm, 6) + ',\\; \\alpha(' + m + ') = ' + fx(ab.alpha, 6) + ',\\; \\beta(' + m + ') = ' + fx(ab.beta, 6)) + '. So ' + faM('\\ddot{a}^{(' + m + ')}_{' + x + '} = ' + fx(ab.alpha, 6) + '(' + fx(ax, 4) + ') - ' + fx(ab.beta, 6) + ' = ' + fx(amm, 5)) + ', and the APV is ' + m + ' × ' + usd(X, 0) + ' × ' + fx(amm, 5) + ' = ' + usd(key) + '.',
           meta: { kind: kind, x: x, m: m, X: X },
         });
@@ -573,14 +575,14 @@
       const A = type === 'whole' ? sv.A : sv.A - nE * sn.A, ad = type === 'whole' ? sv.a : sv.a - nE * sn.a;
       const key = r2(((F + s) * A + e0 + e * (ad - 1)) / (ad - f1 - c * (ad - 1)));
       const alt = r2(((F + s) * (type === 'whole' ? A : roundTo(A, 5)) + e0 + e * (roundTo(ad, 4) - 1)) / (roundTo(ad, 4) - f1 - c * (roundTo(ad, 4) - 1)));
-      const given = type === 'whole' ? faM(faAgeA(x) + ' = ' + fx(sv.A, 5) + ' and ' + faAgeD(x) + ' = ' + fx(sv.a, 4)) :
-        faM(faAgeA(x) + ' = ' + fx(sv.A, 5) + ',\\; ' + faAgeD(x) + ' = ' + fx(sv.a, 4) + ',\\; ' + faAgeA(x + n) + ' = ' + fx(sn.A, 5) + ',\\; ' + faAgeD(x + n) + ' = ' + fx(sn.a, 4) + ' and {}_{' + n + '}E_{' + x + '} = ' + fx(nE, 5));
+      const given = type === 'whole' ? faM(faAgeA(x) + ' = ' + fx(sv.A, 5)) + ' and ' + faM(faAgeD(x) + ' = ' + fx(sv.a, 4)) :
+        faM(faAgeA(x) + ' = ' + fx(sv.A, 5) + ',\\; ' + faAgeD(x) + ' = ' + fx(sv.a, 4) + ',\\; ' + faAgeA(x + n) + ' = ' + fx(sn.A, 5) + ',\\; ' + faAgeD(x + n) + ' = ' + fx(sn.a, 4) + ',\\; {}_{' + n + '}E_{' + x + '} = ' + fx(nE, 5));
       return num({
-        prompt: 'Meridian Casualty prices a ' + (type === 'whole' ? 'whole life insurance' : n + '-year term insurance') + ' for a life aged ' + x + ' with a benefit of ' + usd(F, 0) + ' paid at the end of the year of death. The level gross premium is payable annually in advance ' + (type === 'whole' ? 'for life' : 'for ' + n + ' years') + '. Expenses are: ' + pct(f1, 0) + ' of the first premium and ' + pct(c, 0) + ' of each later premium; ' + usd(e0, 0) +
+        prompt: 'Meridian Assurance prices a ' + (type === 'whole' ? 'whole life insurance' : n + '-year term insurance') + ' for a life aged ' + x + ' with a benefit of ' + usd(F, 0) + ' paid at the end of the year of death. The level gross premium is payable annually in advance ' + (type === 'whole' ? 'for life' : 'for ' + n + ' years') + '. Expenses are: ' + pct(f1, 0) + ' of the first premium and ' + pct(c, 0) + ' of each later premium; ' + usd(e0, 0) +
           ' when the policy is issued and ' + usd(e, 0) + ' at the start of each later policy year the premium is paid; and a settlement expense of ' + usd(s, 0) + ' paid with the death benefit. Mortality follows the Standard Ultimate Life Table at 5% interest, with ' + given + '. Find the gross premium by the equivalence principle, to the nearest cent.',
         answer: key, tol: faTolOf(key, [alt], 0.01), unit: 'dollars',
         hints: ['APV of gross premiums = APV of benefits + APV of expenses. Write each as a multiple of an annuity-due or of an insurance value.',
-          faM('G\\,\\ddot{a} = (F + s)A + e_0 + e(\\ddot{a} - 1) + G[f_1 + c(\\ddot{a} - 1)]') + ' with ' + (type === 'whole' ? faM('\\ddot{a} = \\ddot{a}_x,\\; A = A_x') : faM('\\ddot{a} = \\ddot{a}_{x:' + faAng('n') + '},\\; A = A^{\\;1}_{x:' + faAng('n') + '}')) + '.'],
+          'Let ' + faM('s') + ' be the settlement expense, ' + faM('e_0') + ' and ' + faM('e') + ' the per-policy expenses, and ' + faM('f_1') + ' and ' + faM('c') + ' the first-year and renewal percentages of premium: ' + faM('G\\,\\ddot{a} = (F + s)A + e_0 + e(\\ddot{a} - 1) + G[f_1 + c(\\ddot{a} - 1)]') + ' with ' + (type === 'whole' ? faM('\\ddot{a} = \\ddot{a}_x,\\; A = A_x') : faM('\\ddot{a} = \\ddot{a}_{x:' + faAng('n') + '},\\; A = A^{\\;1}_{x:' + faAng('n') + '}')) + '.'],
         why: (type === 'whole' ? '' : 'The temporary values are ' + faM('\\ddot{a}_{' + x + ':' + faAng(n) + '} = ' + fx(ad, 5) + ',\\; A^{\\;1}_{' + x + ':' + faAng(n) + '} = ' + fx(A, 6)) + '. ') + 'The equation is ' + faM('G(' + fx(ad, 5) + ') = (' + tnum(F + s, 0) + ')(' + fx(A, 6) + ') + ' + e0 + ' + ' + e + '(' + fx(ad - 1, 5) + ') + G[' + fx(f1, 2) + ' + ' + fx(c, 2) + '(' + fx(ad - 1, 5) + ')]') + ', so ' + faM('G = ' + fx((F + s) * A + e0 + e * (ad - 1), 2) + '/' + fx(ad - f1 - c * (ad - 1), 5)) + ' = ' + usd(key) + '.',
         meta: { kind: kind, type: type, x: x, n: n, F: F, f1: f1, c: c, e0: e0, e: e, s: s },
       });
@@ -615,8 +617,8 @@
       const P = Math.round(F * sv.A / sv.a / 10) * 10;
       const sd = (F + P / faD) * Math.sqrt(c2), key = r2(sd);
       return num({
-        prompt: 'Whole life insurance with a benefit of ' + usd(F, 0) + ', paid at the end of the year of death, is issued to a life aged ' + x + ', with a level annual premium of ' + usd(P, 0) + ' payable in advance for life. The loss at issue is ' + faM('L = F\\,v^{K+1} - P\\,\\ddot{a}_{' + faAng('K+1') + '}') + '. Mortality follows the Standard Ultimate Life Table at 5% interest, with ' +
-          faM(faAgeA(x) + ' = ' + fx(sv.A, 5)) + ' and ' + faM('{}^2A_{' + x + '} = ' + fx(sv.A2, 5)) + ' (at 10.25%). Find the standard deviation of the loss at issue, to the nearest cent.',
+        prompt: 'Whole life insurance with a benefit of ' + usd(F, 0) + ', paid at the end of the year of death, is issued to a life aged ' + x + ', with a level annual premium of ' + usd(P, 0) + ' payable in advance for life. The loss at issue is ' + faM('L = F\\,v^{K+1} - P\\,\\ddot{a}_{' + faAng('K+1') + '}') + ', where ' + faM('F') + ' is the benefit, ' + faM('P') + ' the annual premium and ' + faM('K') + ' the curtate future lifetime of the insured. Mortality follows the Standard Ultimate Life Table at 5% interest, with ' +
+          faM(faAgeA(x) + ' = ' + fx(sv.A, 5)) + ' and ' + faM('{}^2A_{' + x + '} = ' + fx(sv.A2, 5)) + ' (the second moment, calculated at 10.25% interest). Find the standard deviation of the loss at issue, to the nearest cent.',
         answer: key, tol: '0.01', unit: 'dollars',
         hints: ['Write ' + faM('\\ddot{a}_{' + faAng('K+1') + '} = (1 - v^{K+1})/d') + ' so that ' + faM('L = (F + P/d)\\,v^{K+1} - P/d') + ' is a linear function of ' + faM('v^{K+1}') + '.',
           faM('\\operatorname{Var}(L) = (F + P/d)^2\\,({}^2A_x - A_x^2)') + ' with ' + faM('d = 0.05/1.05') + '.'],
@@ -630,11 +632,11 @@
       faPos(den);
       const P = F * (sv.A + k) / den, key = r2(P);
       return num({
-        prompt: 'Lakeshore Mutual issues ' + fmtc(n, 0) + ' identical, independent whole life insurances to lives aged ' + x + ', each with a benefit of ' + usd(F, 0) + ' paid at the end of the year of death and a level annual premium P payable in advance for life. Mortality follows the Standard Ultimate Life Table at 5% interest, with ' +
-          faM(faAgeA(x) + ' = ' + fx(sv.A, 5) + ',\\; {}^2A_{' + x + '} = ' + fx(sv.A2, 5) + ',\\; \\ddot{a}_{' + x + '} = ' + fx(sv.a, 4)) + '. Use a normal approximation (with ' + faM('z = ' + fx(z, 3)) + ' for a probability of ' + fx(zp[0], 3) + ') to find the smallest premium P for which the probability that the total loss at issue is at most 0 is ' + fx(zp[0], 3) + '. Give P to the nearest cent.',
+        prompt: 'Lakeshore Mutual issues ' + fmtc(n, 0) + ' identical, independent whole life insurances to lives aged ' + x + ', each with a benefit of ' + usd(F, 0) + ' paid at the end of the year of death and a level annual premium ' + faM('P') + ' payable in advance for life. Mortality follows the Standard Ultimate Life Table at 5% interest, with ' +
+          faM(faAgeA(x) + ' = ' + fx(sv.A, 5) + ',\\; {}^2A_{' + x + '} = ' + fx(sv.A2, 5) + ',\\; \\ddot{a}_{' + x + '} = ' + fx(sv.a, 4)) + '. Use a normal approximation (with ' + faM('z = ' + fx(z, 3)) + ' for a probability of ' + fx(zp[0], 3) + ') to find the smallest premium ' + faM('P') + ' for which the probability that the total loss at issue is at most 0 is ' + fx(zp[0], 3) + '. Give ' + faM('P') + ' to the nearest cent.',
         answer: key, tol: '0.01', unit: 'dollars',
-        hints: ['The loss of one policy has ' + faM('E[L] = F A_x - P\\ddot{a}_x') + ' and ' + faM('\\operatorname{sd}(L) = (F + P/d)\\sqrt{{}^2A_x - A_x^2}') + '.',
-          'Total loss ≤ 0 with probability ' + fx(zp[0], 3) + ' means ' + faM('E[L] + z\\,\\operatorname{sd}(L)/\\sqrt{n} = 0') + '. This is linear in P.'],
+        hints: ['The loss of one policy has ' + faM('E[L] = F A_x - P\\ddot{a}_x') + ' and ' + faM('\\operatorname{sd}(L) = (F + P/d)\\sqrt{{}^2A_x - A_x^2}') + ', where ' + faM('d = 0.05/1.05') + '.',
+          'Total loss ≤ 0 with probability ' + fx(zp[0], 3) + ' means ' + faM('E[L] + z\\,\\operatorname{sd}(L)/\\sqrt{n} = 0') + '. This is linear in ' + faM('P') + '.'],
         why: 'Let ' + faM('k = z\\sqrt{{}^2A_x - A_x^2}/\\sqrt{n} = ' + fx(z, 3) + '(' + fx(Math.sqrt(c2), 6) + ')/' + fx(Math.sqrt(n), 4) + ' = ' + fx(k, 6)) + '. The condition ' + faM('F A_x - P\\ddot{a}_x + k(F + P/d) = 0') + ' gives ' + faM('P = F(A_x + k)/(\\ddot{a}_x - k/d) = ' + tnum(F, 0) + '(' + fx(sv.A + k, 6) + ')/(' + fx(den, 5) + ')') + ' = ' + usd(key) + '.',
         meta: { kind: kind, x: x, F: F, n: n, z: z, pz: zp[0] },
       });
@@ -680,7 +682,7 @@
       if (kind === 'pv-prosp') {
         const key = r2(F * st.A - P * st.a), alt = r2(F * st.A - r2(P) * st.a);
         return num({
-          prompt: who + ' bought a whole life insurance of ' + usd(F, 0) + ' at age ' + x + ' from Northgate Casualty, with a level net annual premium payable in advance for life and the benefit paid at the end of the year of death. Mortality follows the Standard Ultimate Life Table at 5% interest, with ' +
+          prompt: who + ' bought a whole life insurance of ' + usd(F, 0) + ' at age ' + x + ' from Northgate Assurance, with a level net annual premium payable in advance for life and the benefit paid at the end of the year of death. Mortality follows the Standard Ultimate Life Table at 5% interest, with ' +
             faM(faAgeA(x) + ' = ' + fx(s0.A, 5) + ',\\; ' + faAgeD(x) + ' = ' + fx(s0.a, 4) + ',\\; ' + faAgeA(x + t) + ' = ' + fx(st.A, 5) + ',\\; ' + faAgeD(x + t) + ' = ' + fx(st.a, 4)) + '. The policy has been in force ' + t + ' years and ' + who.split(' ')[0] + ' is still alive. Find the net premium policy value at time ' + t + ' (before the premium then due), to the nearest cent.',
           answer: key, tol: faTolOf(key, [alt], 0.01), unit: 'dollars',
           hints: ['First find the net premium by the equivalence principle: ' + faM('P = F A_x/\\ddot{a}_x') + '.',
@@ -699,7 +701,7 @@
         right: s[0], wrong: s.slice(1),
         hints: ['Prospective policy value: the APV of future benefits less the APV of future premiums, both at the current age ' + (x + t) + '.',
           faM('{}_tV = F A_{x+t} - P\\,\\ddot{a}_{x+t}') + '; the premium due at time ' + t + ' is the first payment of the annuity-due.'],
-        why: faM('{}_{' + t + '}V = ' + tnum(F, 0) + '(' + fx(st.A, 5) + ') - ' + fx(Pr, 2) + '(' + fx(st.a, 4) + ')') + ' = ' + s[0] + '. ' + s[1] + ' uses ' + faM('\\ddot{a}_{' + x + '}') + ' (the annuity at the issue age) for the premiums. ' + s[2] + ' uses ' + faM('A_{' + x + '}') + ' (the issue age) for the benefit. ' + s[3] + ' values the premiums as an annuity-immediate, one year late (' + faM('\\ddot{a}_{x+t} - 1') + '). ' + s[4] + ' ignores the future premiums.',
+        why: faM('{}_{' + t + '}V = ' + tnum(F, 0) + '(' + fx(st.A, 5) + ') - ' + fx(Pr, 2) + '(' + fx(st.a, 4) + ')') + ' = ' + s[0] + '. ' + s[1] + ' uses ' + faM('\\ddot{a}_{' + x + '}') + ' (the annuity at the issue age) for the premiums. ' + s[2] + ' uses ' + faM('A_{' + x + '}') + ' (the issue age) for the benefit. ' + s[3] + ' drops the premium due at time ' + t + ', valuing the premiums as ' + faM('\\ddot{a}_{x+t} - 1') + '. ' + s[4] + ' ignores the future premiums.',
         meta: { kind: kind, x: x, t: t, F: F, P: Pr },
       });
     }
@@ -709,7 +711,7 @@
       if (r.rand() < 0.5) {
         const key = r2(Vn);
         return num({
-          prompt: 'A life insurance of ' + usd(b, 0) + ' paid at the end of the year of death has a level net annual premium of ' + usd(P, 0) + ' payable in advance. The net premium policy value at the end of year ' + t + ' (before the premium then due) is ' + usd(Vt, 0) + ', the probability of death in policy year ' + (t + 1) + ' is ' + fx(q, 3) + ', and the interest rate is ' + pct(i, 0) + ' per year. Find the policy value at the end of year ' + (t + 1) + ' (again before the next premium), to the nearest cent.',
+          prompt: 'A life insurance of ' + usd(b, 0) + ' paid at the end of the year of death has a level net annual premium of ' + usd(P, 0) + ' payable in advance. The net premium policy value at the end of year ' + t + ' (before the premium then due) is ' + usd(Vt, 0) + ', the probability of death in policy year ' + (t + 1) + ' is ' + fx(q, 3) + ', and the annual effective interest rate is ' + pct(i, 0) + '. Find the policy value at the end of year ' + (t + 1) + ' (again before the next premium), to the nearest cent.',
           answer: key, tol: '0.01', unit: 'dollars',
           hints: ['Policy value recursion: ' + faM('({}_tV + P)(1 + i) = q_{x+t}\\,b + p_{x+t}\\,{}_{t+1}V') + '.',
             'Solve for ' + faM('{}_{t+1}V') + ': ' + faM('{}_{t+1}V = [({}_tV + P)(1+i) - q\\,b]/p') + '.'],
@@ -719,7 +721,7 @@
       }
       const Vn2 = Vn, key = faR5(q);
       return num({
-        prompt: 'A life insurance of ' + usd(b, 0) + ' paid at the end of the year of death has a level net annual premium of ' + usd(P, 0) + ' payable in advance. The net premium policy values at the end of years ' + t + ' and ' + (t + 1) + ' (before the premium then due) are ' + usd(Vt, 0) + ' and ' + usd(Vn2) + ', and the interest rate is ' + pct(i, 0) + ' per year. Find the probability of death in policy year ' + (t + 1) + ', to five decimal places.',
+        prompt: 'A life insurance of ' + usd(b, 0) + ' paid at the end of the year of death has a level net annual premium of ' + usd(P, 0) + ' payable in advance. The net premium policy values at the end of years ' + t + ' and ' + (t + 1) + ' (before the premium then due) are ' + usd(Vt, 0) + ' and ' + usd(Vn2) + ', and the annual effective interest rate is ' + pct(i, 0) + '. Find the probability of death in policy year ' + (t + 1) + ', to five decimal places.',
         answer: key, tol: '0.00001',
         hints: ['Policy value recursion: ' + faM('({}_tV + P)(1 + i) = q\\,b + (1 - q)\\,{}_{t+1}V') + '.',
           'Collect the terms in q: ' + faM('q\\,(b - {}_{t+1}V) = ({}_tV + P)(1+i) - {}_{t+1}V') + '.'],
@@ -740,10 +742,10 @@
     for (let k = 0; k <= 5; k++) rows.push([String(k), k < 5 ? fx(q[k], 3) : '-', k < 5 ? { v: V[k], tol: roundTo(Math.max(0.01, Math.abs(V[k] - Vu[k]) + 0.005), 4) } : fmtc(F, 2)]);
     for (let k = 0; k < 5; k++) if (!(V[k] > 1000)) again();
     return tb({
-      prompt: 'Cedar Ridge Assurance issues a 5-year endowment insurance to ' + who + ', aged ' + x + ': a benefit of ' + usd(F, 0) + ' is paid at the end of the year of death, or at the end of year 5 on survival. The annual premium of ' + usd(P, 0) + ' is paid in advance, and the interest rate is ' + pct(i, 0) + '. The probabilities of death in each policy year are in the table. Complete the table of policy values ' + faM('{}_tV') + ' (at time t, before the premium then due), working backward from ' + faM('{}_5V = ' + tnum(F, 0)) + ' with the recursion ' +
-        faM('({}_tV + P)(1 + i) = q_{x+t}\\,F + p_{x+t}\\,{}_{t+1}V') + '. Round each value to the nearest cent and use the rounded value in the next step.',
-      header: ['t', 'q_{x+t}', 'Policy value at t'], rows: rows,
-      hints: ['Start at t = 5, where the policy value is the maturity benefit, and solve the recursion for ' + faM('{}_tV') + ' in terms of ' + faM('{}_{t+1}V') + '.',
+      prompt: 'Cedar Ridge Assurance issues a 5-year endowment insurance to ' + who + ', aged ' + x + ': a benefit of ' + usd(F, 0) + ' is paid at the end of the year of death, or at the end of year 5 on survival. The annual premium of ' + usd(P, 0) + ' is paid in advance, and the annual effective interest rate is ' + pct(i, 0) + '. The probability of death ' + faM('q_{x+t}') + ' in policy year ' + faM('t+1') + ' is given for each year. Complete the table of net premium policy values ' + faM('{}_tV') + ' (at time ' + faM('t') + ', before the premium then due), working backward from ' + faM('{}_5V = ' + tnum(F, 0)) + ' with the recursion ' +
+        faM('({}_tV + P)(1 + i) = q_{x+t}\\,F + p_{x+t}\\,{}_{t+1}V') + ', where ' + faM('F') + ' is the benefit and ' + faM('p_{x+t} = 1 - q_{x+t}') + '. Round each value to the nearest cent and use the rounded value in the next step.',
+      header: ['$t$', '$q_{x+t}$', 'Policy value at $t$'], rows: rows,
+      hints: ['Start at ' + faM('t = 5') + ', where the policy value is the maturity benefit, and solve the recursion for ' + faM('{}_tV') + ' in terms of ' + faM('{}_{t+1}V') + '.',
         faM('{}_tV = [q_{x+t}F + p_{x+t}\\,{}_{t+1}V]/(1+i) - P') + '.'],
       why: 'Working backward: ' + [4, 3, 2, 1, 0].map(function (k) { return faM('{}_{' + k + '}V = [' + fx(q[k], 3) + '(' + tnum(F, 0) + ') + ' + fx(1 - q[k], 3) + '(' + tnum(V[k + 1], 2) + ')]/' + fx(1 + i, 2) + ' - ' + tnum(P, 0) + ' = ' + tnum(V[k], 2)); }).join('; ') + '.',
       meta: { kind: kind, F: F, P: P, i: i, q: q, x: x },
@@ -760,16 +762,16 @@
       const c = r.pick([0.04, 0.05, 0.06]), e = r.pick([20, 25, 30, 40]), s = r.pick([100, 150, 200, 250]);
       const G0 = r2(1.12 * F * s0.A / s0.a);
       const Vg = (F + s) * st.A + e * st.a - G0 * (1 - c) * st.a;
-      const given = faM(faAgeA(x + t) + ' = ' + fx(st.A, 5) + ' and ' + faAgeD(x + t) + ' = ' + fx(st.a, 4));
-      const setup = 'Harbor Point Credit Union\'s insurance subsidiary issued a whole life insurance of ' + usd(F, 0) + ' ' + t + ' years ago to ' + who + ', now aged ' + (x + t) + '. The benefit is paid at the end of the year of death. The gross annual premium is ' + usd(G0) + ', payable in advance for life. Renewal expenses are ' + pct(c, 0) + ' of each premium and ' + usd(e, 0) +
-        ' per policy at the start of each policy year (the premium and expense due now are still to be paid), and a settlement expense of ' + usd(s, 0) + ' is paid with the death benefit. Mortality follows the Standard Ultimate Life Table at 5% interest, with ' + given + '.';
+      const given = faM(faAgeA(x + t) + ' = ' + fx(st.A, 5)) + ' and ' + faM(faAgeD(x + t) + ' = ' + fx(st.a, 4));
+      const setup = 'Harbor Point Life issued a whole life insurance of ' + usd(F, 0) + ' ' + t + ' years ago to ' + who + ', now aged ' + (x + t) + '. The benefit is paid at the end of the year of death. The gross annual premium is ' + usd(G0) + ', payable in advance for life. Renewal expenses are ' + pct(c, 0) + ' of each premium and ' + usd(e, 0) +
+        ' per policy at the start of each policy year, and a settlement expense of ' + usd(s, 0) + ' is paid with the death benefit. Mortality follows the Standard Ultimate Life Table at 5% interest, with ' + given + '.';
       if (kind === 'gpv') {
         const key = r2(Vg);
         return num({
           prompt: setup + ' Find the gross premium policy value now (time ' + t + ', before the premium and expense due), to the nearest cent.',
           answer: key, tol: '0.01', unit: 'dollars',
           hints: ['Gross premium policy value = APV of future benefits and expenses less APV of future gross premiums.',
-            faM('{}_tV^g = (F + s)A_{x+t} + e\\,\\ddot{a}_{x+t} - G(1 - c)\\,\\ddot{a}_{x+t}') + '.'],
+            'Let ' + faM('s') + ' be the settlement expense, ' + faM('e') + ' the per-policy expense, ' + faM('c') + ' the percentage expense and ' + faM('G') + ' the gross premium: ' + faM('{}_tV^g = (F + s)A_{x+t} + e\\,\\ddot{a}_{x+t} - G(1 - c)\\,\\ddot{a}_{x+t}') + '.'],
           why: faM('{}_{' + t + '}V^g = (' + tnum(F + s, 0) + ')(' + fx(st.A, 5) + ') + ' + e + '(' + fx(st.a, 4) + ') - ' + fx(G0, 2) + '(' + fx(1 - c, 2) + ')(' + fx(st.a, 4) + ')') + ' = ' + usd(key) + '.',
           meta: { kind: kind, x: x, t: t, F: F, G: G0, c: c, e: e, s: s },
         });
@@ -782,7 +784,7 @@
         prompt: setup + ' What is the gross premium policy value now (time ' + t + ', before the premium and expense due)?',
         right: sx[0], wrong: sx.slice(1),
         hints: ['List the future cash flows with their loadings: benefit plus settlement expense, the annual expense, and the premium net of its percentage expense.',
-          faM('{}_tV^g = (F + s)A_{x+t} + (e - G(1-c))\\,\\ddot{a}_{x+t}') + '.'],
+          'Let ' + faM('s') + ' be the settlement expense, ' + faM('e') + ' the per-policy expense, ' + faM('c') + ' the percentage expense and ' + faM('G') + ' the gross premium: ' + faM('{}_tV^g = (F + s)A_{x+t} + (e - G(1-c))\\,\\ddot{a}_{x+t}') + '.'],
         why: faM('{}_{' + t + '}V^g = (' + tnum(F + s, 0) + ')(' + fx(st.A, 5) + ') + (' + e + ' - ' + fx(G0, 2) + '\\times ' + fx(1 - c, 2) + ')(' + fx(st.a, 4) + ')') + ' = ' + sx[0] + '. ' + sx[1] + ' forgets that the percentage expense reduces the premium income (it uses the full premium ' + faM('G') + ' instead of ' + faM('G(1-c)') + '). ' + sx[2] + ' leaves out the annual per-policy expense. ' + sx[3] + ' is the net premium policy value, with the net premium ' + usd(Pn) + ' and no expenses. ' + sx[4] + ' applies the expense loading to the net premium ' + usd(Pn) + ' instead of the gross premium that is actually collected.',
         meta: { kind: kind, x: x, t: t, F: F, G: G0, c: c, e: e, s: s },
       });
@@ -799,11 +801,11 @@
     return num({
       prompt: 'A whole life insurance of ' + usd(F, 0) + ' is issued to ' + who + ', aged ' + x + ', with a gross annual premium of ' + usd(G0) + ' payable in advance. The benefit is paid at the end of the year of death along with a settlement expense of ' + usd(s, 0) + '. ' +
         (first ? 'In the first policy year expenses are ' + pct(c1, 0) + ' of the premium plus ' + usd(e1, 0) + ' per policy at the start of the year.' : 'In every policy year after the first, expenses are ' + pct(c, 0) + ' of the premium plus ' + usd(e, 0) + ' per policy at the start of the year, and the gross premium policy value at the end of year ' + t + ' (before the premium and expenses then due) is ' + usd(Vt, 0) + '.') +
-        ' The probability of death in policy year ' + (t + 1) + ' is ' + faM('q_{' + (x + t) + '} = ' + fx(qx, 6)) + ' and the interest rate is 5%. Find the gross premium policy value at the end of year ' + (t + 1) + ' (before the next premium and expenses), to the nearest cent. Give a negative value with its minus sign.',
+        ' The probability of death in policy year ' + (t + 1) + ' is ' + faM('q_{' + (x + t) + '} = ' + fx(qx, 6)) + ' and the annual effective interest rate is 5%. Find the gross premium policy value at the end of year ' + (t + 1) + ' (before the next premium and expenses), to the nearest cent. If the value is negative, give it with its minus sign.',
       answer: key, tol: '0.01', unit: 'dollars',
-      hints: ['Recursion with expenses: ' + faM('({}_tV^g + G - c\\,G - e)(1 + i) = q\\,(F + s) + p\\,{}_{t+1}V^g') + '.',
+      hints: ['Recursion with expenses: ' + faM('({}_tV^g + G - c\\,G - e)(1 + i) = q\\,(F + s) + p\\,{}_{t+1}V^g') + ', where ' + faM('c') + ' is the percentage expense, ' + faM('e') + ' the per-policy expense, ' + faM('G') + ' the gross premium, ' + faM('s') + ' the settlement expense and ' + faM('p = 1 - q') + '.',
         'Solve for ' + faM('{}_{t+1}V^g') + (first ? '; at the start of the policy the policy value is 0.' : '.')],
-      why: faM('{}_{' + (t + 1) + '}V^g = [(' + tnum(Vt, 0) + ' + ' + fx(G0, 2) + '(' + fx(1 - cc, 2) + ') - ' + ee + ')(1.05) - ' + fx(qx, 6) + '(' + tnum(F + s, 0) + ')]/' + fx(1 - qx, 6)) + ' = ' + usd(key) + (first ? '. The value is negative if the first-year expenses exceed what the premium and its interest can pay for after the cost of insurance.' : '.'),
+      why: faM('{}_{' + (t + 1) + '}V^g = [(' + tnum(Vt, 0) + ' + ' + fx(G0, 2) + '(' + fx(1 - cc, 2) + ') - ' + ee + ')(1.05) - ' + fx(qx, 6) + '(' + tnum(F + s, 0) + ')]/' + fx(1 - qx, 6)) + ' = ' + usd(key) + (first ? (key < 0 ? '. The value is negative because the first-year expenses exceed what the premium, with interest, can pay for after the cost of insurance.' : '. The value is positive: the premium net of the first-year expenses, with interest, more than pays the expected cost of insurance for the year.') : '.'),
       meta: { kind: kind, first: first, x: x, t: t, F: F, G: G0, c1: c1, e1: e1, c: c, e: e, s: s, Vt: Vt },
     });
   };
@@ -853,11 +855,11 @@
       const key = r2(V);
       if (!(V < -1)) again();
       return num({
-        prompt: 'A 4-year decreasing term insurance pays ' + usd(b[0], 0) + ', ' + usd(b[1], 0) + ', ' + usd(b[2], 0) + ' and ' + usd(b[3], 0) + ' at the end of the year of death in years 1, 2, 3 and 4. The probabilities of death in the four years are ' + q.map(function (z) { return fx(z, 4); }).join(', ') + ', and the interest rate is ' + pct(i, 0) + '. A level net premium is paid at the start of each year while the insured lives, set by the equivalence principle. Find the net premium policy value at the end of year ' + t + ' (before the next premium), to the nearest cent. The value is negative: enter it with its minus sign.',
+        prompt: 'A 4-year decreasing term insurance pays ' + usd(b[0], 0) + ', ' + usd(b[1], 0) + ', ' + usd(b[2], 0) + ' and ' + usd(b[3], 0) + ' at the end of the year of death in years 1, 2, 3 and 4. The probabilities of death in the four years are ' + q.map(function (z) { return fx(z, 4); }).join(', ') + ' (each for a life alive at the start of that year), and the annual effective interest rate is ' + pct(i, 0) + '. A level net premium is paid at the start of each year while the insured lives, set by the equivalence principle. Find the net premium policy value at the end of year ' + t + ' (before the next premium), to the nearest cent. The value is negative: enter it with its minus sign.',
         answer: key, tol: faTolOf(key, [r2(Vr)], 0.01), unit: 'dollars',
-        hints: ['Find the net premium first: ' + faM('P = \\sum_k v^{k+1}\\,{}_kp\\,q_k\\,b_{k+1}\\Big/\\sum_k v^k\\,{}_kp') + ' over years k = 0, 1, 2, 3.',
-          'Then run the recursion forward from ' + faM('{}_0V = 0') + ': ' + faM('{}_{k+1}V = [({}_kV + P)(1+i) - q_k b_{k+1}]/p_k') + '.'],
-        why: 'The premium is ' + faM('P = ' + fx(num_, 4) + '/' + fx(den, 6) + ' = ' + fx(P, 4)) + '. Recursion: ' + (t === 1 ? faM('{}_1V = [(0 + ' + fx(P, 4) + ')(' + fx(1 + i, 2) + ') - ' + fx(q[0], 4) + '(' + tnum(b[0], 0) + ')]/' + fx(1 - q[0], 4) + ' = ' + tnum(V, 2)) : 'first ' + faM('{}_1V = ' + tnum(((P) * (1 + i) - q[0] * b[0]) / (1 - q[0]), 2)) + ', then ' + faM('{}_2V = [({}_1V + P)(' + fx(1 + i, 2) + ') - ' + fx(q[1], 4) + '(' + tnum(b[1], 0) + ')]/' + fx(1 - q[1], 4) + ' = ' + tnum(V, 2))) + '. The value is negative because the death cost in the early years, when the benefit is large, exceeds the level premium; ' + usd(key) + '.',
+        hints: ['Find the net premium first: ' + faM('P = \\sum_k v^{k+1}\\,{}_kp_x\\,q_k\\,b_{k+1}\\Big/\\sum_k v^k\\,{}_kp_x') + ' over ' + faM('k = 0, 1, 2, 3') + ', where ' + faM('q_k') + ' is the death probability in year ' + faM('k+1') + ' and ' + faM('b_{k+1}') + ' the benefit for that year.',
+          'Then run the recursion forward from ' + faM('{}_0V = 0') + ': ' + faM('{}_{k+1}V = [({}_kV + P)(1+i) - q_k b_{k+1}]/(1 - q_k)') + '.'],
+        why: 'The premium is ' + faM('P = ' + fx(num_, 4) + '/' + fx(den, 6) + ' = ' + fx(P, 4)) + '. Recursion: ' + (t === 1 ? faM('{}_1V = [(0 + ' + fx(P, 4) + ')(' + fx(1 + i, 2) + ') - ' + fx(q[0], 4) + '(' + tnum(b[0], 0) + ')]/' + fx(1 - q[0], 4) + ' = ' + tnum(V, 2)) : 'first ' + faM('{}_1V = ' + tnum(((P) * (1 + i) - q[0] * b[0]) / (1 - q[0]), 2)) + ', then ' + faM('{}_2V = [({}_1V + P)(' + fx(1 + i, 2) + ') - ' + fx(q[1], 4) + '(' + tnum(b[1], 0) + ')]/' + fx(1 - q[1], 4) + ' = ' + tnum(V, 2))) + '. The value is negative because the death cost in the early years, when the benefit is large, exceeds the level premium, so the policy value is ' + usd(key) + '.',
         meta: { kind: kind, F: F, i: i, q: q, b: b, t: t },
       });
     }
@@ -870,10 +872,10 @@
     for (let k = 0; k < 3; k++) { AS = ((AS + G0 * (1 - cs[k]) - es[k]) * (1 + i) - q[k] * F) / (1 - q[k]); ASr = roundTo(((ASr + G0 * (1 - cs[k]) - es[k]) * (1 + i) - q[k] * F) / (1 - q[k]), 2); }
     const key = r2(AS);
     return num({
-      prompt: 'Redwood Fidelity Life sells a 3-year-old block of policies, each with a death benefit of ' + usd(F, 0) + ' paid at the end of the year of death and a gross annual premium of ' + usd(G0) + ' payable in advance. In the first year expenses are ' + pct(c1, 0) + ' of the premium plus ' + usd(e1, 0) + ' per policy; in each later year they are ' + pct(c, 0) + ' of the premium plus ' + usd(e, 0) + ' per policy, all at the start of the year. Assume no withdrawals. Funds earn ' + pct(i, 0) + ' a year, and the mortality rates actually experienced in years 1, 2 and 3 are ' + q.map(function (z) { return fx(z, 4); }).join(', ') +
+      prompt: 'Redwood Fidelity Life sold a block of life insurance policies three years ago, each with a death benefit of ' + usd(F, 0) + ' paid at the end of the year of death and a gross annual premium of ' + usd(G0) + ' payable in advance. In the first year expenses are ' + pct(c1, 0) + ' of the premium plus ' + usd(e1, 0) + ' per policy; in each later year they are ' + pct(c, 0) + ' of the premium plus ' + usd(e, 0) + ' per policy, all at the start of the year. Assume no withdrawals. Funds earn interest at an annual effective rate of ' + pct(i, 0) + ', and the probabilities of death actually experienced in policy years 1, 2 and 3 are ' + q.map(function (z) { return fx(z, 4); }).join(', ') +
         '. Find the asset share per policy in force at the end of year 3 (the accumulated fund per surviving policy, the death benefits being paid from the fund), to the nearest cent.',
       answer: key, tol: faTolOf(key, [r2(ASr)], 0.01), unit: 'dollars',
-      hints: ['Year by year: ' + faM('AS_k = [(AS_{k-1} + G(1 - c_k) - e_k)(1 + i) - q_k F]/(1 - q_k)') + ' with ' + faM('AS_0 = 0') + '.',
+      hints: ['Year by year: ' + faM('AS_k = [(AS_{k-1} + G(1 - c_k) - e_k)(1 + i) - q_k F]/(1 - q_k)') + ', where ' + faM('G') + ' is the gross premium, ' + faM('c_k') + ' and ' + faM('e_k') + ' are the percentage and per-policy expenses in year ' + faM('k') + ', ' + faM('q_k') + ' is the probability of death and ' + faM('F') + ' the death benefit; ' + faM('AS_0 = 0') + '.',
         'The fund per policy in force is what remains after the death benefits are paid, shared among the survivors.'],
       why: (function () { const out = []; let a = 0; for (let k = 0; k < 3; k++) { const n2 = ((a + G0 * (1 - cs[k]) - es[k]) * (1 + i) - q[k] * F) / (1 - q[k]); out.push(faM('AS_' + (k + 1) + ' = [(' + fx(a, 2) + ' + ' + fx(G0 * (1 - cs[k]), 2) + ' - ' + es[k] + ')(' + fx(1 + i, 2) + ') - ' + fx(q[k], 4) + '(' + tnum(F, 0) + ')]/' + fx(1 - q[k], 4) + ' = ' + tnum(n2, 2))); a = n2; } return out.join('; '); })() + '. So the asset share is ' + usd(key) + '.',
       meta: { kind: kind, F: F, G: G0, i: i, c: cs, e: es, q: q },
@@ -889,7 +891,7 @@
   }
   function faSf(s, x) { return s.k === 'exp' ? Math.exp(-x / s.th) : Math.pow(s.th / (x + s.th), s.al); }
   function faMean(s) { return s.k === 'exp' ? s.th : s.th / (s.al - 1); }
-  function faSevText(s) { return s.k === 'exp' ? 'exponential with mean θ = ' + usd(s.th, 0) : 'Pareto with α = ' + s.al + ' and θ = ' + usd(s.th, 0); }
+  function faSevText(s) { return s.k === 'exp' ? 'an exponential distribution with mean ' + faM('\\theta = \\$' + tnum(s.th, 0)) : 'a Pareto distribution with ' + faM('\\alpha = ' + s.al) + ' and ' + faM('\\theta = \\$' + tnum(s.th, 0)) + ', so that ' + faM('S(x) = (\\theta/(x+\\theta))^{\\alpha}'); }
   function faSevTex(s) { return s.k === 'exp' ? 'Exponential}(\\theta = ' + tnum(s.th, 0) + ')' : 'Pareto}(\\alpha = ' + s.al + ',\\ \\theta = ' + tnum(s.th, 0) + ')'; }
   function faRandSev(r, kinds) {
     const k = r.pick(kinds || ['exp', 'par']);
@@ -907,7 +909,7 @@
   // ===================== A2-01 =====================
   G['A2-01'] = function (r) {
     const kind = r.pick(['quota-share', 'surplus-share', 'xol-stoploss', 'claims-made-mc']);
-    const co = faCo(r);
+    const co = faCoP(r);
     if (kind === 'quota-share') {
       const P = r.int(80, 200) * 100000, lr = r.int(55, 85) / 100, L = P * lr, e = r.pick([0.25, 0.28, 0.3, 0.32]), q = r.pick([0.3, 0.4, 0.5, 0.25]), c = r.pick([0.25, 0.3, 0.35]);
       const key = Math.round((1 - q) * (P - L) - e * P + c * q * P);
@@ -931,7 +933,7 @@
         prompt: co + ' has a surplus share treaty on its property risks with a retention of ' + usd(R, 0) + ' per risk and a capacity of ' + k + ' lines (so the reinsurer takes up to ' + usd(k * R, 0) + ' of the sum insured above the retention). Each loss is shared in the same proportion as the sum insured. Four risks suffer losses: sums insured ' + S.map(function (s) { return usd(s, 0); }).join(', ') + ' with losses ' + Ls.map(function (l) { return usd(l, 0); }).join(', ') +
           ' respectively. Find the total amount the reinsurer pays, to the nearest dollar.',
         answer: key, tol: faDollarTol, unit: 'dollars',
-        hints: ['For each risk the ceded fraction is min(max(S − retention, 0), capacity)/S, and the reinsurer pays that fraction of the loss.',
+        hints: ['For a risk with sum insured ' + faM('S') + ', the ceded fraction is ' + faM('\\min(\\max(S - R, 0),\\ kR)/S') + ', where ' + faM('R = \\$' + tnum(R, 0)) + ' is the retention and ' + faM('kR = \\$' + tnum(k * R, 0)) + ' is the capacity (' + faM('k = ' + k) + ' lines). The reinsurer pays that fraction of the loss.',
           'A risk below the retention cedes nothing; a risk above retention plus capacity cedes only the capacity.'],
         why: S.map(function (s, j) { return 'Risk ' + (j + 1) + ': ceded fraction ' + fx(frac[j], 4) + ', reinsurer pays ' + usd(frac[j] * Ls[j], 2); }).join('; ') + '. The total is ' + usd(rec, 2) + ', about ' + usd(key, 0) + '.',
         meta: { kind: kind, R: R, k: k, S: S, L: Ls },
@@ -945,7 +947,7 @@
         return num({
           prompt: co + ' has a per-occurrence excess of loss treaty covering ' + usd(Lim, 0) + ' in excess of ' + usd(R, 0) + ' for each occurrence (the reinsurer pays the part of each occurrence loss above ' + usd(R, 0) + ', up to ' + usd(Lim, 0) + '). Six occurrences produce losses of ' + ev.map(function (l) { return usd(l, 0); }).join(', ') + '. How much of the total loss does the insurer retain (including any amount above the top of the layer), to the nearest dollar?',
           answer: key, tol: faDollarTol, unit: 'dollars',
-          hints: ['For each occurrence the reinsurer pays min(max(loss − ' + fx(R, 0) + ', 0), ' + fx(Lim, 0) + ').',
+          hints: ['For each occurrence loss ' + faM('X') + ', the reinsurer pays ' + faM('\\min(\\max(X - ' + tnum(R, 0) + ', 0),\\ ' + tnum(Lim, 0) + ')') + ': the part above the retention, capped at the layer limit.',
             'The insurer keeps total losses minus total recoveries.'],
           why: 'Recoveries by occurrence: ' + ev.map(function (l) { return usd(Math.min(Math.max(l - R, 0), Lim), 0); }).join(', ') + ', total ' + usd(rec, 0) + '. Total losses are ' + usd(tot, 0) + ', so the insurer retains ' + usd(tot, 0) + ' − ' + usd(rec, 0) + ' = ' + usd(key, 0) + '.',
           meta: { kind: kind, variant: 'xol', R: R, Lim: Lim, ev: ev },
@@ -957,8 +959,8 @@
         prompt: co + ' buys an aggregate stop-loss treaty on its commercial auto book: the reinsurer pays aggregate losses above ' + pct(a, 0) + ' of the earned premium, up to a limit of ' + pct(b, 0) + ' of the earned premium. Earned premium is ' + usd(P, 0) + ' and aggregate losses are ' + usd(L, 0) + '. Find the insurer\'s net retained losses after the treaty, to the nearest dollar.',
         answer: key, tol: faDollarTol, unit: 'dollars',
         hints: ['The attachment point is ' + pct(a, 0) + ' of premium and the limit is ' + pct(b, 0) + ' of premium.',
-          'Recovery = min(max(losses − attachment, 0), limit); retained = losses − recovery.'],
-        why: 'The attachment point is ' + usd(a * P, 0) + ' and the limit is ' + usd(b * P, 0) + '. Recovery = min(max(' + usd(L, 0) + ' − ' + usd(a * P, 0) + ', 0), ' + usd(b * P, 0) + ') = ' + usd(rec, 0) + ', so the insurer retains ' + usd(L, 0) + ' − ' + usd(rec, 0) + ' = ' + usd(key, 0) + '.',
+          faM('\\text{Recovery} = \\min(\\max(L - \\text{attachment}, 0),\\ \\text{limit})') + ', where ' + faM('L') + ' is aggregate losses; retained = losses − recovery.'],
+        why: 'The attachment point is ' + usd(a * P, 0) + ' and the limit is ' + usd(b * P, 0) + '. The recovery is ' + faM('\\min(\\max(\\$' + tnum(L, 0) + ' - \\$' + tnum(a * P, 0) + ', 0),\\ \\$' + tnum(b * P, 0) + ')') + ' = ' + usd(rec, 0) + ', so the insurer retains ' + usd(L, 0) + ' − ' + usd(rec, 0) + ' = ' + usd(key, 0) + '.',
         meta: { kind: kind, variant: 'stop', P: P, a: a, b: b, L: L },
       });
     }
@@ -986,7 +988,7 @@
   // ===================== A2-02 =====================
   G['A2-02'] = function (r) {
     const kind = r.pick(['pay', 'ler', 'franchise-mc']);
-    const co = faCo(r);
+    const co = faCoP(r);
     if (kind === 'pay') {
       const s = faRandSev(r), d = r.int(2, 12) * 50 * (s.th >= 3000 ? 2 : 1), a = r.pick([1, 0.9, 0.8]), rr = r.pick([0, 0, 0.05, 0.08, 0.1]);
       const ud = Math.round((s.th * r.int(10, 40) / 10) / 500) * 500, u = d + Math.max(ud, 500);
@@ -995,7 +997,7 @@
       if (!(key > 1)) again();
       const y = a * (u - d);
       return num({
-        prompt: co + ' covers losses X with a ' + faSevText(s) + ' distribution. The policy has an ordinary deductible of ' + usd(d, 0) + (useLimit ? ' and a policy limit of ' + usd(y, 0) + ' (the most it pays on one loss, after coinsurance)' : ' and a maximum covered loss of ' + usd(u, 0)) + (a < 1 ? ', and the insurer pays ' + pct(a, 0) + ' of the covered loss above the deductible (coinsurance)' : '') +
+        prompt: co + ' covers losses ' + faM('X') + ' that follow ' + faSevText(s) + '. The policy has an ordinary deductible of ' + usd(d, 0) + (useLimit ? ' and a policy limit of ' + usd(y, 0) + ' (the most it pays on one loss, after coinsurance)' : ' and a maximum covered loss of ' + usd(u, 0)) + (a < 1 ? ', and the insurer pays ' + pct(a, 0) + ' of the covered loss above the deductible (coinsurance)' : '') +
           '. ' + (rr > 0 ? 'Losses will be ' + pct(rr, 0) + ' higher next year than the distribution above because of inflation, while the deductible and the limit stay the same. ' : '') + 'Find the expected payment per ' + per + ', to the nearest cent.',
         answer: key, tol: '0.01', unit: 'dollars',
         hints: ['Inflate the loss (multiply by ' + fx(1 + rr, 2) + ') and then apply the deductible and the limit. Equivalent: use the original distribution at ' + faM('d/' + fx(1 + rr, 2)) + ' and ' + faM('u/' + fx(1 + rr, 2)) + '.',
@@ -1009,7 +1011,7 @@
       const s = faRandSev(r), d = r.int(2, 14) * 100, rr = r.pick([0, 0, 0.05, 0.1, 0.15]);
       const key = r2(100 * faLev(s, d / (1 + rr)) / faMean(s));
       return num({
-        prompt: 'Losses on a ' + co + ' product follow a ' + faSevText(s) + ' distribution' + (rr > 0 ? ' today; next year every loss will be ' + pct(rr, 0) + ' larger' : '') + '. The insurer is considering an ordinary deductible of ' + usd(d, 0) + (rr > 0 ? ' (not indexed)' : '') + '. Find the loss elimination ratio ' + (rr > 0 ? 'next year' : '') + ', as a percent to two decimal places.',
+        prompt: 'Losses on a ' + co + ' product follow ' + faSevText(s) + (rr > 0 ? ' today; next year every loss will be ' + pct(rr, 0) + ' larger' : '') + '. The insurer is considering an ordinary deductible of ' + usd(d, 0) + (rr > 0 ? ' (not indexed)' : '') + '. Find the loss elimination ratio ' + (rr > 0 ? 'next year' : '') + ', as a percent to two decimal places.',
         answer: key, tol: '0.01', unit: '%',
         hints: ['The loss elimination ratio is the fraction of expected losses removed by the deductible: ' + faM('E[X\\wedge d]/E[X]') + '.',
           rr > 0 ? 'With inflation, losses are ' + faM('(1+r)X') + ', so the ratio is ' + faM('E[X\\wedge d/(1+r)]/E[X]') + ' (the ' + faM('1+r') + ' cancels).' : 'Use the limited expected value of the stated distribution at the deductible.'],
@@ -1037,14 +1039,14 @@
   // ===================== A2-03 =====================
   G['A2-03'] = function (r) {
     const kind = r.pick(['pareto-tvar', 'lognormal', 'pareto-moments', 'tail-mc']);
-    const co = faCo(r);
+    const co = faCoP(r);
     if (kind === 'pareto-tvar' || kind === 'tail-mc') {
       const al = r.pick([2, 2.5, 3, 4]), th = r.int(10, 80) * 100, p = r.pick([0.9, 0.95, 0.99]);
       const VaR = th * (Math.pow(1 - p, -1 / al) - 1), TVaR = VaR + (VaR + th) / (al - 1);
       if (kind === 'pareto-tvar') {
         const key = Math.round(TVaR);
         return num({
-          prompt: 'Claim sizes at ' + co + ' follow a Pareto distribution with α = ' + al + ' and θ = ' + usd(th, 0) + '. Find the tail value at risk ' + faM('\\text{TVaR}_{' + fx(p, 2) + '}') + ', the expected claim size given that it exceeds the ' + fx(100 * p, 0) + 'th percentile, to the nearest dollar.',
+          prompt: 'Claim sizes at ' + co + ' follow a Pareto distribution with ' + faM('\\alpha = ' + al) + ' and ' + faM('\\theta = \\$' + tnum(th, 0)) + ', so that ' + faM('S(x) = (\\theta/(x+\\theta))^{\\alpha}') + '. Find the tail value at risk ' + faM('\\text{TVaR}_{' + fx(p, 2) + '}') + ', the expected claim size given that it exceeds the ' + fx(100 * p, 0) + 'th percentile, to the nearest dollar.',
           answer: key, tol: faDollarTol, unit: 'dollars',
           hints: ['First find ' + faM('\\text{VaR}_p') + ' by solving ' + faM('1 - \\left(\\dfrac{\\theta}{x+\\theta}\\right)^{\\alpha} = p') + '.',
             faM('\\text{TVaR}_p = \\text{VaR}_p + e(\\text{VaR}_p)') + ' with the Pareto mean excess function ' + faM('e(d) = \\dfrac{d + \\theta}{\\alpha - 1}') + '.'],
@@ -1056,7 +1058,7 @@
       faMcVals(vals);
       const s = vals.map(function (v) { return usd(v, 0); });
       return mc(r, {
-        prompt: 'Claim sizes at ' + co + ' follow a Pareto distribution with α = ' + al + ' and θ = ' + usd(th, 0) + '. What is the tail value at risk ' + faM('\\text{TVaR}_{' + fx(p, 2) + '}') + '?',
+        prompt: 'Claim sizes at ' + co + ' follow a Pareto distribution with ' + faM('\\alpha = ' + al) + ' and ' + faM('\\theta = \\$' + tnum(th, 0)) + ', so that ' + faM('S(x) = (\\theta/(x+\\theta))^{\\alpha}') + '. What is the tail value at risk ' + faM('\\text{TVaR}_{' + fx(p, 2) + '}') + '?',
         right: s[0], wrong: s.slice(1),
         hints: ['TVaR is the expected claim size given that it exceeds the percentile ' + faM('\\text{VaR}_p') + ': it equals ' + faM('\\text{VaR}_p + e(\\text{VaR}_p)') + '.',
           'For a Pareto, ' + faM('e(d) = (d + \\theta)/(\\alpha - 1)') + ' and ' + faM('\\text{VaR}_p = \\theta[(1-p)^{-1/\\alpha} - 1]') + '.'],
@@ -1072,9 +1074,9 @@
         const key = r4(1 - phiTable(z)), alt = 1 - normCdf(z);
         const tbl = [zr - 0.01, zr, zr + 0.01];
         return num({
-          prompt: 'Loss sizes at ' + co + ' follow a lognormal distribution with ' + faM('\\mu = ' + fx(mu, 1) + ',\\ \\sigma = ' + fx(sg, 1)) + '. Use these normal table values: ' + tbl.map(function (v) { return faM('\\Phi(' + fx(v, 2) + ') = ' + fx(phiTable(v), 4)); }).join(', ') + '. Find the probability that a loss exceeds ' + usd(c, 0) + ', to four decimal places.',
+          prompt: 'Loss sizes at ' + co + ' follow a lognormal distribution (' + faM('\\ln X') + ' is normal with mean ' + faM('\\mu') + ' and standard deviation ' + faM('\\sigma') + ') with ' + faM('\\mu = ' + fx(mu, 1) + ',\\ \\sigma = ' + fx(sg, 1)) + '. Use these normal table values: ' + tbl.map(function (v) { return faM('\\Phi(' + fx(v, 2) + ') = ' + fx(phiTable(v), 4)); }).join(', ') + '. Find the probability that a loss exceeds ' + usd(c, 0) + ', to four decimal places.',
           answer: key, tol: faTolOf(key, [alt], 0.0001),
-          hints: ['Standardize: ' + faM('z = (\\ln c - \\mu)/\\sigma') + ', and round z to two decimals to read the table.',
+          hints: ['Standardize: ' + faM('z = (\\ln c - \\mu)/\\sigma') + ', where ' + faM('c') + ' is the amount, and round ' + faM('z') + ' to two decimals to read the table.',
             faM('\\Pr(X > c) = 1 - \\Phi(z)') + '.'],
           why: faM('z = (\\ln ' + tnum(c, 0) + ' - ' + fx(mu, 1) + ')/' + fx(sg, 1) + ' = (' + fx(Math.log(c), 4) + ' - ' + fx(mu, 1) + ')/' + fx(sg, 1) + ' = ' + fx(z, 4)) + ', which rounds to ' + fx(zr, 2) + '. So ' + faM('\\Pr(X > ' + tnum(c, 0) + ') = 1 - \\Phi(' + fx(zr, 2) + ') = 1 - ' + fx(phiTable(z), 4) + ' = ' + fx(key, 4)) + '.',
           meta: { kind: kind, variant: 'prob', mu: mu, sg: sg, c: c },
@@ -1082,7 +1084,7 @@
       }
       const key = Math.round(Math.sqrt(Math.exp(sg * sg) - 1) * Math.exp(mu + sg * sg / 2));
       return num({
-        prompt: 'Loss sizes at ' + co + ' follow a lognormal distribution with ' + faM('\\mu = ' + fx(mu, 1) + ',\\ \\sigma = ' + fx(sg, 1)) + '. Find the standard deviation of a loss, to the nearest dollar.',
+        prompt: 'Loss sizes at ' + co + ' follow a lognormal distribution (' + faM('\\ln X') + ' is normal with mean ' + faM('\\mu') + ' and standard deviation ' + faM('\\sigma') + ') with ' + faM('\\mu = ' + fx(mu, 1) + ',\\ \\sigma = ' + fx(sg, 1)) + '. Find the standard deviation of a loss, to the nearest dollar.',
         answer: key, tol: faDollarTol, unit: 'dollars',
         hints: ['Lognormal moments: ' + faM('E[X^k] = \\exp(k\\mu + k^2\\sigma^2/2)') + '.',
           faM('\\operatorname{Var}(X) = E[X^2] - E[X]^2 = (e^{\\sigma^2} - 1)\\,e^{2\\mu + \\sigma^2}') + '.'],
@@ -1096,7 +1098,7 @@
     const k = (sd * sd + m * m) / (m * m); if (!(k > 2.05)) again();
     const al2 = (2 * k - 2) / (k - 2), th2 = m * (al2 - 1), key = Math.round(th2);
     return num({
-      prompt: 'A claim severity at ' + co + ' is modeled by a Pareto distribution (two-parameter, ' + faM('S(x) = (\\theta/(x+\\theta))^{\\alpha}') + '). The mean claim is ' + usd(m) + ' and the standard deviation is ' + usd(sd) + '. Fit α and θ by matching the mean and the variance, and give θ to the nearest dollar.',
+      prompt: 'A claim severity at ' + co + ' is modeled by a Pareto distribution (two-parameter, ' + faM('S(x) = (\\theta/(x+\\theta))^{\\alpha}') + '). The mean claim is ' + usd(m) + ' and the standard deviation is ' + usd(sd) + '. Fit ' + faM('\\alpha') + ' and ' + faM('\\theta') + ' by matching the mean and the variance, and give ' + faM('\\theta') + ' to the nearest dollar.',
       answer: key, tol: faDollarTol, unit: 'dollars',
       hints: ['Pareto moments: ' + faM('E[X] = \\dfrac{\\theta}{\\alpha-1}') + ' and ' + faM('E[X^2] = \\dfrac{2\\theta^2}{(\\alpha-1)(\\alpha-2)}') + '.',
         'Divide: ' + faM('E[X^2]/E[X]^2 = \\dfrac{2(\\alpha-1)}{\\alpha-2} = k') + ', so ' + faM('\\alpha = \\dfrac{2k-2}{k-2}') + ', then ' + faM('\\theta = E[X](\\alpha-1)') + '.'],
@@ -1117,9 +1119,9 @@
     return p;
   }
   function faFreqText(f) {
-    if (f.k === 'poi') return 'Poisson with λ = ' + fx(f.lam, 2);
-    if (f.k === 'bin') return 'binomial with m = ' + f.m + ' and q = ' + fx(f.q, 2);
-    return 'negative binomial with r = ' + fx(f.r, 1) + ' and β = ' + fx(f.beta, 2);
+    if (f.k === 'poi') return 'Poisson with ' + faM('\\lambda = ' + fx(f.lam, 2));
+    if (f.k === 'bin') return 'binomial with ' + faM('m = ' + f.m) + ' trials and success probability ' + faM('q = ' + fx(f.q, 2));
+    return 'negative binomial with ' + faM('r = ' + fx(f.r, 1)) + ' and ' + faM('\\beta = ' + fx(f.beta, 2)) + ' (mean ' + faM('r\\beta') + ', variance ' + faM('r\\beta(1+\\beta)') + ')';
   }
   function faRandFreq(r) {
     const k = r.pick(['poi', 'bin', 'nb']);
@@ -1131,7 +1133,7 @@
   // ===================== A2-04 =====================
   G['A2-04'] = function (r) {
     const kind = r.pick(['ab0-id', 'deductible-freq', 'zm-table', 'zm-mc']);
-    const co = faCo(r);
+    const co = faCoP(r);
     if (kind === 'ab0-id') {
       const f = faRandFreq(r), p = faFreqPmf(f, 3), pr = p.slice(0, 3).map(function (v) { return roundTo(v, 6); });
       const b = 2 * (pr[1] / pr[0] - pr[2] / pr[1]), a = pr[1] / pr[0] - b, key = r4((a + b / 3) * pr[2]);
@@ -1139,8 +1141,8 @@
         prompt: 'The number of claims per policy at ' + co + ' follows a member of the (a,b,0) class, with ' + faM('p_0 = ' + fx(pr[0], 6) + ',\\; p_1 = ' + fx(pr[1], 6) + ',\\; p_2 = ' + fx(pr[2], 6)) + '. Find ' + faM('p_3') + ', to four decimal places.',
         answer: key, tol: faTolOf(key, [r4(p[3])], 0.0001),
         hints: ['The recursion is ' + faM('p_k = (a + b/k)\\,p_{k-1}') + ', so ' + faM('p_1/p_0 = a + b') + ' and ' + faM('p_2/p_1 = a + b/2') + '.',
-          'Solve for a and b (' + faM('b = 2(p_1/p_0 - p_2/p_1)') + '), then ' + faM('p_3 = (a + b/3)\\,p_2') + '.'],
-        why: faM('p_1/p_0 = ' + fx(pr[1] / pr[0], 5) + ',\\; p_2/p_1 = ' + fx(pr[2] / pr[1], 5)) + ', so ' + faM('b = 2(' + fx(pr[1] / pr[0], 5) + ' - ' + fx(pr[2] / pr[1], 5) + ') = ' + fx(b, 5) + ',\\; a = ' + fx(a, 5)) + '. Then ' + faM('p_3 = (' + fx(a, 5) + ' + ' + fx(b / 3, 5) + ')(' + fx(pr[2], 6) + ') = ' + fx(key, 4)) + '.' + (a < -1e-3 ? ' Since a is negative this is a binomial.' : Math.abs(a) < 1e-3 ? ' Since a = 0 this is a Poisson.' : ' Since a is positive this is a negative binomial.'),
+          'Solve for ' + faM('a') + ' and ' + faM('b') + ' (' + faM('b = 2(p_1/p_0 - p_2/p_1)') + '), then ' + faM('p_3 = (a + b/3)\\,p_2') + '.'],
+        why: faM('p_1/p_0 = ' + fx(pr[1] / pr[0], 5) + ',\\; p_2/p_1 = ' + fx(pr[2] / pr[1], 5)) + ', so ' + faM('b = 2(' + fx(pr[1] / pr[0], 5) + ' - ' + fx(pr[2] / pr[1], 5) + ') = ' + fx(b, 5) + ',\\; a = ' + fx(a, 5)) + '. ' + (a < -1e-3 ? 'Since ' + faM('a < 0') + ', the distribution is binomial. ' : Math.abs(a) < 1e-3 ? 'Since ' + faM('a \\approx 0') + ', the distribution is Poisson. ' : 'Since ' + faM('a > 0') + ', the distribution is negative binomial. ') + 'Then ' + faM('p_3 = (' + fx(a, 5) + ' + ' + fx(b / 3, 5) + ')(' + fx(pr[2], 6) + ') = ' + fx(key, 4)) + '.',
         meta: { kind: kind, p: pr },
       });
     }
@@ -1152,7 +1154,7 @@
       else { const be = f.beta * v, p0 = Math.pow(1 + be, -f.r), p1 = f.r * be / (1 + be) * p0; key = r4(1 - p0 - p1); }
       if (!(key > 0.02 && key < 0.98)) again();
       return num({
-        prompt: 'At ' + co + ', the number of losses in a year is ' + faFreqText(f) + ', and loss sizes are independent with a ' + faSevText(s) + ' distribution. A new ordinary deductible of ' + usd(d, 0) + ' means only losses above the deductible produce a payment. Find the probability that there are at least two payments in a year, to four decimal places.',
+        prompt: 'At ' + co + ', the number of losses in a year is ' + faFreqText(f) + ', and loss sizes are independent and follow ' + faSevText(s) + '. A new ordinary deductible of ' + usd(d, 0) + ' means only losses above the deductible produce a payment. Find the probability that there are at least two payments in a year, to four decimal places.',
         answer: key, tol: '0.0001',
         hints: ['The probability that a loss produces a payment is ' + faM('v = \\Pr(X > d)') + '. Thinning keeps the family: ' + (f.k === 'poi' ? 'Poisson ' + faM('\\lambda') + ' becomes ' + faM('v\\lambda') + '.' : 'negative binomial ' + faM('(r, \\beta)') + ' becomes ' + faM('(r, v\\beta)') + '.'),
           'Then ' + faM('\\Pr(N^P \\ge 2) = 1 - p_0 - p_1') + ' for the payment-count distribution.'],
@@ -1169,22 +1171,23 @@
         for (let k = 0; k <= 3; k++) rows.push([String(k), { v: roundTo(p[k], 5), tol: 0.00001 }, k === 0 ? fx(p0m, 5) : { v: roundTo(zm[k], 5), tol: 0.00001 }]);
         return tb({
           prompt: 'The number of claims on a policy at ' + co + ' has a base distribution that is ' + faFreqText(f) + '. The insurer uses the zero-modified version with ' + faM('p^M_0 = ' + fx(p0m, 2)) + ': ' + faM('p^M_k = \\dfrac{1 - p^M_0}{1 - p_0}\\,p_k') + ' for ' + faM('k \\ge 1') + '. Complete the table of the base probabilities ' + faM('p_k') + ' and the zero-modified probabilities ' + faM('p^M_k') + ', to five decimal places.',
-          header: ['k', 'Base p_k', 'Zero-modified p^M_k'], rows: rows,
-          hints: ['Compute the base probabilities with the recursion ' + faM('p_k = (a + b/k)p_{k-1}') + ' starting from ' + faM('p_0') + '.',
+          header: ['$k$', 'Base $p_k$', 'Zero-modified $p^M_k$'], rows: rows,
+          hints: ['Compute the base probabilities (the ' + faM('(a,b,0)') + ' class) with the recursion ' + faM('p_k = (a + b/k)p_{k-1}') + ' starting from ' + faM('p_0') + ', or directly from the base distribution\'s formula.',
             'Every base probability for ' + faM('k\\ge 1') + ' is scaled by the same factor ' + faM('(1 - p_0^M)/(1 - p_0)') + '.'],
-          why: 'Base probabilities: ' + p.slice(0, 4).map(function (v) { return fx(v, 5); }).join(', ') + '. The scaling factor is (1 − ' + fx(p0m, 2) + ')/(1 − ' + fx(p[0], 5) + ') = ' + fx((1 - p0m) / (1 - p[0]), 5) + ', which gives zero-modified probabilities ' + zm.slice(1).map(function (v) { return fx(v, 5); }).join(', ') + ' for k = 1, 2, 3.',
+          why: 'Base probabilities: ' + p.slice(0, 4).map(function (v) { return fx(v, 5); }).join(', ') + '. The scaling factor is ' + faM('(1 - ' + fx(p0m, 2) + ')/(1 - ' + fx(p[0], 5) + ') = ' + fx((1 - p0m) / (1 - p[0]), 5)) + ', which gives zero-modified probabilities ' + zm.slice(1).map(function (v) { return fx(v, 5); }).join(', ') + ' for ' + faM('k = 1, 2, 3') + '.',
           meta: { kind: kind, f: f, p0m: p0m },
         });
       }
-      const right = zm[2], vals = [right, p[2], (1 - p0m) * p[2], (faFreqAB(f).a + faFreqAB(f).b / 2) * (faFreqAB(f).a + faFreqAB(f).b) * p0m, p[2] / (1 - p[0])];
+      const right = zm[2], vals = [right, p[2], (1 - p0m) * p[2], p[2] * (1 - p[0]) / (1 - p0m), p[2] / (1 - p[0])];
+      if (vals.some(function (v) { return !(v > 0.001 && v < 1); })) again();
       faMcVals(vals);
       const s = vals.map(function (v) { return fx(v, 5); });
       return mc(r, {
-        prompt: 'The number of claims on a policy at ' + co + ' has a base distribution that is ' + faFreqText(f) + '. The insurer uses the zero-modified version with ' + faM('p^M_0 = ' + fx(p0m, 2)) + '. What is ' + faM('p^M_2') + '?',
+        prompt: 'The number of claims on a policy at ' + co + ' has a base distribution that is ' + faFreqText(f) + '. The insurer uses the zero-modified version with ' + faM('p^M_0 = ' + fx(p0m, 2)) + ' (the probability of zero claims is changed to this value and the probabilities of ' + faM('k \\ge 1') + ' are scaled by a common factor so that the total stays 1). What is ' + faM('p^M_2') + '?',
         right: s[0], wrong: s.slice(1),
         hints: ['A zero-modified distribution keeps the shape of the base distribution for ' + faM('k \\ge 1') + ' but rescales it so the total probability is 1.',
           faM('p^M_k = \\dfrac{1 - p^M_0}{1 - p_0}\\,p_k') + ' for ' + faM('k\\ge 1') + '.'],
-        why: 'The base probabilities are ' + faM('p_0 = ' + fx(p[0], 5) + ',\\; p_2 = ' + fx(p[2], 5)) + ', so ' + faM('p^M_2 = \\dfrac{1 - ' + fx(p0m, 2) + '}{1 - ' + fx(p[0], 5) + '}(' + fx(p[2], 5) + ') = ' + s[0]) + '. ' + s[1] + ' is the unmodified base probability. ' + s[2] + ' scales by ' + faM('1 - p^M_0') + ' without dividing by ' + faM('1 - p_0') + '. ' + s[3] + ' runs the (a,b,0) recursion from ' + faM('p^M_0') + ', but the recursion for the modified distribution starts at ' + faM('p^M_1') + ' (it holds only for ' + faM('k \\ge 2') + '). ' + s[4] + ' is the zero-truncated probability, which has ' + faM('p^T_0 = 0') + ' instead of ' + faM('p^M_0') + '.',
+        why: 'The base probabilities are ' + faM('p_0 = ' + fx(p[0], 5) + ',\\; p_2 = ' + fx(p[2], 5)) + ', so ' + faM('p^M_2 = \\dfrac{1 - ' + fx(p0m, 2) + '}{1 - ' + fx(p[0], 5) + '}(' + fx(p[2], 5) + ') = ' + s[0]) + '. ' + s[1] + ' is the unmodified base probability. ' + s[2] + ' scales by ' + faM('1 - p^M_0') + ' without dividing by ' + faM('1 - p_0') + '. ' + s[3] + ' inverts the scaling factor, multiplying by ' + faM('(1 - p_0)/(1 - p^M_0)') + ' instead of ' + faM('(1 - p^M_0)/(1 - p_0)') + '. ' + s[4] + ' is the zero-truncated probability, which has ' + faM('p^T_0 = 0') + ' instead of ' + faM('p^M_0') + '.',
         meta: { kind: kind, f: f, p0m: p0m },
       });
     }
@@ -1193,7 +1196,7 @@
   // ===================== A2-05 =====================
   G['A2-05'] = function (r) {
     const kind = r.pick(['cp-normal', 'nb-agg', 'ded-agg', 'agg-mc']);
-    const co = faCo(r);
+    const co = faCoP(r);
     if (kind === 'cp-normal') {
       const lam = r.int(8, 40) * 10, mu = r.int(8, 40) * 100, cv = r.pick([1, 1.5, 2]), sg = mu * cv, zp = r.pick([[0.95, 1.645], [0.99, 2.326], [0.9, 1.282]]);
       const ES = lam * mu, VS = lam * (sg * sg + mu * mu), key = Math.round(ES + zp[1] * Math.sqrt(VS));
@@ -1209,7 +1212,7 @@
     if (kind === 'nb-agg' || kind === 'agg-mc') {
       const rr = r.pick([2, 3, 4, 5, 6]), be = r.pick([0.5, 1, 1.5, 2]), mu = r.int(5, 30) * 100, sg = mu * r.pick([0.5, 1, 1.5]);
       const EN = rr * be, VN = rr * be * (1 + be), key = Math.sqrt(EN * sg * sg + VN * mu * mu);
-      const txt = co + ' models annual claim counts with a negative binomial distribution with r = ' + rr + ' and β = ' + fx(be, 1) + '. Claim sizes are independent of the number of claims, with mean ' + usd(mu, 0) + ' and standard deviation ' + usd(sg, 0) + '.';
+      const txt = co + ' models annual claim counts with a negative binomial distribution with ' + faM('r = ' + rr) + ' and ' + faM('\\beta = ' + fx(be, 1)) + ' (mean ' + faM('r\\beta') + ', variance ' + faM('r\\beta(1+\\beta)') + '). Claim sizes are independent of the number of claims, with mean ' + usd(mu, 0) + ' and standard deviation ' + usd(sg, 0) + '.';
       if (kind === 'nb-agg') {
         return num({
           prompt: txt + ' Find the standard deviation of total annual claims, to the nearest dollar.',
@@ -1235,7 +1238,7 @@
     if (kind === 'ded-agg') {
       const lam = r.int(20, 120), th = r.int(10, 50) * 100, d = r.int(2, 10) * 100, par = r.rand() < 0.5;
       let EY2, v, txt;
-      if (par) { v = Math.pow(th / (d + th), 3); EY2 = Math.pow(th + d, 2); txt = 'Pareto with α = 3 and θ = ' + usd(th, 0); }
+      if (par) { v = Math.pow(th / (d + th), 3); EY2 = Math.pow(th + d, 2); txt = 'a Pareto distribution with ' + faM('\\alpha = 3') + ' and ' + faM('\\theta = \\$' + tnum(th, 0)) + ', so that ' + faM('S(x) = (\\theta/(x+\\theta))^{3}'); }
       else { v = Math.exp(-d / th); EY2 = 2 * th * th; txt = 'exponential with mean ' + usd(th, 0); }
       const VS = lam * v * EY2, key = Math.round(Math.sqrt(VS));
       return num({
@@ -1257,17 +1260,17 @@
   }
   G['A2-06'] = function (r) {
     const kind = r.pick(['panjer-table', 'panjer-nb', 'convolution-sl', 'panjer-mc']);
-    const co = faCo(r);
+    const co = faCoP(r);
     const f3 = function () { const a = r.int(2, 6), b = r.int(1, 9 - a); return [a / 10, b / 10, roundTo(1 - a / 10 - b / 10, 1)]; };
     if (kind === 'panjer-table') {
       const lam = r.pick([0.6, 0.8, 1, 1.2, 1.5]), f = f3(), g = faPanjerPois(lam, f, 4);
       const rows = []; let c = 0;
       for (let s = 0; s <= 4; s++) { c += g[s]; rows.push([String(s), { v: roundTo(g[s], 4), tol: 0.0002 }, { v: roundTo(c, 4), tol: 0.0002 }]); }
       return tb({
-        prompt: 'Annual claims at ' + co + ' follow a compound Poisson model: the number of claims is Poisson with λ = ' + fx(lam, 1) + ', and each claim is ' + usd(1000, 0) + ', ' + usd(2000, 0) + ' or ' + usd(3000, 0) + ' with probabilities ' + f.map(function (v) { return fx(v, 1); }).join(', ') + ' respectively. Let S be total claims in thousands of dollars. Use Panjer\'s recursion to complete the table of ' + faM('g_s = \\Pr(S = s)') + ' and the cumulative probability ' + faM('\\Pr(S \\le s)') + ' to four decimal places.',
-        header: ['s (thousands)', 'Pr(S = s)', 'Pr(S ≤ s)'], rows: rows,
+        prompt: 'Annual claims at ' + co + ' follow a compound Poisson model: the number of claims is Poisson with ' + faM('\\lambda = ' + fx(lam, 1)) + ', and each claim is ' + usd(1000, 0) + ', ' + usd(2000, 0) + ' or ' + usd(3000, 0) + ' with probabilities ' + f.map(function (v) { return fx(v, 1); }).join(', ') + ' respectively. Let ' + faM('S') + ' be total claims in thousands of dollars. Use Panjer\'s recursion to complete the table of ' + faM('g_s = \\Pr(S = s)') + ' and the cumulative probability ' + faM('\\Pr(S \\le s)') + ' to four decimal places.',
+        header: ['$s$ (thousands)', '$\\Pr(S = s)$', '$\\Pr(S \\le s)$'], rows: rows,
         hints: ['Start with ' + faM('g_0 = e^{-\\lambda}') + ' (no claims, since claims are at least 1).',
-          'For a compound Poisson, ' + faM('g_k = \\dfrac{\\lambda}{k}\\sum_{j=1}^{\\min(k,3)} j\\,f_j\\,g_{k-j}') + '.'],
+          'For a compound Poisson, ' + faM('g_k = \\dfrac{\\lambda}{k}\\sum_{j=1}^{\\min(k,3)} j\\,f_j\\,g_{k-j}') + ', where ' + faM('f_j') + ' is the probability that a claim is ' + faM('j') + ' thousand.'],
         why: faM('g_0 = e^{-' + fx(lam, 1) + '} = ' + fx(g[0], 5)) + '. Then ' + [1, 2, 3, 4].map(function (k) { return faM('g_' + k + ' = ' + fx(g[k], 5)); }).join(', ') + ' from the recursion. Adding them up gives the cumulative probabilities ' + rows.map(function (rw) { return fx(rw[2].v, 4); }).join(', ') + '.',
         meta: { kind: kind, lam: lam, f: f },
       });
@@ -1278,7 +1281,7 @@
       for (let k = 1; k <= 3; k++) { let s = 0; for (let j = 1; j <= Math.min(k, 2); j++) s += (a + b * j / k) * f[j - 1] * g[k - j]; g.push(s); }
       const key = faR5(g[3]);
       return num({
-        prompt: 'Total claims at ' + co + ' follow a compound model with a negative binomial claim count (r = ' + fx(rr, 1) + ', β = ' + fx(be, 1) + ') and claim sizes of 1 or 2 (thousand dollars) with probabilities ' + fx(f[0], 1) + ' and ' + fx(f[1], 1) + '. Use Panjer\'s recursion to find the probability that total claims equal 3 (thousand), to five decimal places.',
+        prompt: 'Total claims at ' + co + ' follow a compound model with a negative binomial claim count (' + faM('r = ' + fx(rr, 1)) + ', ' + faM('\\beta = ' + fx(be, 1)) + '; mean ' + faM('r\\beta') + ', variance ' + faM('r\\beta(1+\\beta)') + ') and claim sizes of 1 or 2 (thousand dollars) with probabilities ' + fx(f[0], 1) + ' and ' + fx(f[1], 1) + '. Use Panjer\'s recursion to find the probability that total claims equal 3 (thousand), to five decimal places.',
         answer: key, tol: '0.00001',
         hints: ['Negative binomial: ' + faM('a = \\beta/(1+\\beta)') + ', ' + faM('b = (r-1)\\beta/(1+\\beta)') + ', and ' + faM('g_0 = (1+\\beta)^{-r}') + '.',
           faM('g_k = \\sum_{j=1}^{\\min(k,2)}\\left(a + \\dfrac{bj}{k}\\right)f_j\\,g_{k-j}') + '.'],
@@ -1298,9 +1301,9 @@
       return num({
         prompt: 'A small book at ' + co + ' has either 0, 1 or 2 claims in a year, with probabilities ' + fx(p0, 2) + ', ' + fx(p1, 2) + ' and ' + fx(p2, 2) + '. Each claim is independently 1, 2 or 3 (thousand dollars) with probabilities ' + f.map(function (v) { return fx(v, 1); }).join(', ') + '. A stop-loss cover pays the amount by which total claims exceed ' + d + ' (thousand). Find the expected payment, in thousands of dollars, to four decimal places.',
         answer: key, tol: '0.0001',
-        hints: ['Build the distribution of total claims S: 0 claims gives 0; one claim gives the severity itself; two claims give the sum of two severities (convolution).',
+        hints: ['Build the distribution of total claims ' + faM('S') + ': 0 claims gives 0; one claim gives the severity itself; two claims give the sum of two severities (convolution).',
           faM('E[(S - ' + d + ')_+] = \\sum_{s > ' + d + '}(s - ' + d + ')\\Pr(S = s)') + '.'],
-        why: 'The distribution of S is ' + Object.keys(dist).map(function (s) { return 'Pr(S = ' + s + ') = ' + fx(dist[s], 5); }).join(', ') + '. The stop-loss premium is ' + Object.keys(dist).filter(function (s) { return +s > d; }).map(function (s) { return '(' + s + ' − ' + d + ')(' + fx(dist[s], 5) + ')'; }).join(' + ') + ' = ' + fx(key, 4) + '.',
+        why: 'The distribution of total claims ' + faM('S') + ' is ' + faM(Object.keys(dist).map(function (s) { return '\\Pr(S = ' + s + ') = ' + fx(dist[s], 5); }).join(',\\; ')) + '. The stop-loss premium is ' + faM(Object.keys(dist).filter(function (s) { return +s > d; }).map(function (s) { return '(' + s + ' - ' + d + ')(' + fx(dist[s], 5) + ')'; }).join(' + ') + ' = ' + fx(key, 4)) + '.',
         meta: { kind: kind, p: [p0, p1, p2], f: f, d: d },
       });
     }
@@ -1311,10 +1314,10 @@
     faMcVals(vals);
     const s = vals.map(function (v) { return fx(v, 5); });
     return mc(r, {
-      prompt: 'Annual claims at ' + co + ' follow a compound Poisson model with λ = ' + fx(lam, 1) + ' and claim sizes of 1, 2 or 3 (thousand dollars) with probabilities ' + f.map(function (v) { return fx(v, 1); }).join(', ') + '. What is the probability that total claims equal exactly 2 (thousand)?',
+      prompt: 'Annual claims at ' + co + ' follow a compound Poisson model with ' + faM('\\lambda = ' + fx(lam, 1)) + ' and claim sizes of 1, 2 or 3 (thousand dollars) with probabilities ' + f.map(function (v) { return fx(v, 1); }).join(', ') + '. What is the probability that total claims equal exactly 2 (thousand)?',
       right: s[0], wrong: s.slice(1),
       hints: ['Total claims of 2 can come from one claim of 2 or two claims of 1.',
-        'Weight each by its Poisson probability: ' + faM('e^{-\\lambda}\\lambda\\,f_2') + ' and ' + faM('e^{-\\lambda}(\\lambda^2/2)\\,f_1^2') + '.'],
+        'Here ' + faM('f_j') + ' is the probability that a claim is ' + faM('j') + ' thousand. Weight each by its Poisson probability: ' + faM('e^{-\\lambda}\\lambda\\,f_2') + ' and ' + faM('e^{-\\lambda}(\\lambda^2/2)\\,f_1^2') + '.'],
       why: 'One claim of 2: ' + faM('e^{-\\lambda}\\lambda f_2 = ' + s[1]) + '. Two claims of 1 each: ' + faM('e^{-\\lambda}(\\lambda^2/2)f_1^2 = ' + s[2]) + '. The sum is ' + s[0] + '. ' + s[1] + ' alone leaves out the two-claim path. ' + s[2] + ' alone leaves out the one-claim path. ' + s[3] + ' forgets to square ' + faM('f_1') + ' in the two-claim term. ' + s[4] + ' is only ' + faM('\\Pr(N = 2)') + ', which ignores the claim sizes.',
       meta: { kind: kind, lam: lam, f: f },
     });
@@ -1323,14 +1326,14 @@
   // ===================== A2-07 =====================
   G['A2-07'] = function (r) {
     const kind = r.pick(['pareto-mle', 'lognormal-mle', 'grouped-exp', 'weibull-mc']);
-    const co = faCo(r);
+    const co = faCoP(r);
     if (kind === 'pareto-mle') {
       const n = r.int(6, 8), th = r.pick([500, 1000, 2000, 2500]), xs = []; for (let j = 0; j < n; j++) xs.push(r.int(2, 40) * 100 + r.int(0, 9) * 10);
       const ls = xs.map(function (x) { return Math.log((x + th) / th); }), S = sum(ls), key = r4(n / S), alt = r4(n / sum(ls.map(function (l) { return roundTo(l, 4); })));
       return num({
-        prompt: co + ' observes ' + n + ' claims: ' + xs.map(function (x) { return usd(x, 0); }).join(', ') + '. Claim sizes are modeled as Pareto with the two-parameter form ' + faM('S(x) = (\\theta/(x+\\theta))^{\\alpha}') + ' with ' + faM('\\theta = ' + tnum(th, 0)) + ' known. Find the maximum likelihood estimate of α, to four decimal places.',
+        prompt: co + ' observes ' + n + ' claims: ' + xs.map(function (x) { return usd(x, 0); }).join(', ') + '. Claim sizes are modeled as Pareto with the two-parameter form ' + faM('S(x) = (\\theta/(x+\\theta))^{\\alpha}') + ' with ' + faM('\\theta = ' + tnum(th, 0)) + ' known. Find the maximum likelihood estimate of ' + faM('\\alpha') + ', to four decimal places.',
         answer: key, tol: faTolOf(key, [alt], 0.0001),
-        hints: ['The log-likelihood is ' + faM('n\\ln\\alpha + n\\alpha\\ln\\theta - (\\alpha+1)\\sum\\ln(x_i+\\theta)') + '. Set its derivative in α to zero.',
+        hints: ['The log-likelihood is ' + faM('n\\ln\\alpha + n\\alpha\\ln\\theta - (\\alpha+1)\\sum\\ln(x_i+\\theta)') + '. Set its derivative in ' + faM('\\alpha') + ' to zero.',
           faM('\\hat\\alpha = n\\Big/\\sum_i \\ln\\dfrac{x_i + \\theta}{\\theta}') + '.'],
         why: faM('\\sum\\ln((x_i + ' + tnum(th, 0) + ')/' + tnum(th, 0) + ') = ' + fx(S, 5)) + ', so ' + faM('\\hat\\alpha = ' + n + '/' + fx(S, 5) + ' = ' + fx(key, 4)) + '.',
         meta: { kind: kind, th: th, x: xs },
@@ -1341,9 +1344,9 @@
       const ls = xs.map(Math.log), mu = mean(ls), s2 = sum(ls.map(function (l) { return (l - mu) * (l - mu); })) / n, key = Math.round(Math.exp(mu + s2 / 2));
       const lr = ls.map(function (l) { return roundTo(l, 4); }), mur = mean(lr), s2r = sum(lr.map(function (l) { return (l - mur) * (l - mur); })) / n, alt = Math.exp(mur + s2r / 2);
       return num({
-        prompt: co + ' observes ' + n + ' claims: ' + xs.map(function (x) { return usd(x, 0); }).join(', ') + '. Claim sizes are modeled as lognormal. Find the maximum likelihood estimate of the mean claim size ' + faM('E[X] = e^{\\mu + \\sigma^2/2}') + ', to the nearest dollar.',
+        prompt: co + ' observes ' + n + ' claims: ' + xs.map(function (x) { return usd(x, 0); }).join(', ') + '. Claim sizes are modeled as lognormal (' + faM('\\ln X') + ' is normal with mean ' + faM('\\mu') + ' and variance ' + faM('\\sigma^2') + '). Find the maximum likelihood estimate of the mean claim size ' + faM('E[X] = e^{\\mu + \\sigma^2/2}') + ', to the nearest dollar.',
         answer: key, tol: faTolOf(key, [alt], 0.5), unit: 'dollars',
-        hints: ['The maximum likelihood estimates are ' + faM('\\hat\\mu = \\tfrac1n\\sum\\ln x_i') + ' and ' + faM('\\hat\\sigma^2 = \\tfrac1n\\sum(\\ln x_i - \\hat\\mu)^2') + ' (divide by n, not n − 1).',
+        hints: ['The maximum likelihood estimates are ' + faM('\\hat\\mu = \\tfrac1n\\sum\\ln x_i') + ' and ' + faM('\\hat\\sigma^2 = \\tfrac1n\\sum(\\ln x_i - \\hat\\mu)^2') + ' (divide by ' + faM('n') + ', not ' + faM('n - 1') + ').',
           'By invariance the MLE of the mean is ' + faM('e^{\\hat\\mu + \\hat\\sigma^2/2}') + '.'],
         why: faM('\\hat\\mu = ' + fx(mu, 5) + ',\\; \\hat\\sigma^2 = ' + fx(s2, 5)) + ', so the estimated mean is ' + faM('e^{' + fx(mu, 5) + ' + ' + fx(s2 / 2, 5) + '}') + ' = ' + usd(key, 0) + '.',
         meta: { kind: kind, x: xs },
@@ -1353,25 +1356,25 @@
       const c = r.pick([500, 1000, 2000]), n1 = r.int(20, 50), n2 = r.int(10, 30), n3 = r.int(5, 20);
       const y = (n2 + 2 * n3) / (n1 + 2 * n2 + 2 * n3), key = Math.round(-c / Math.log(y)), alt = -c / Math.log(roundTo(y, 4));
       return num({
-        prompt: co + ' groups ' + (n1 + n2 + n3) + ' claims by size: ' + n1 + ' claims of at most ' + usd(c, 0) + ', ' + n2 + ' claims above ' + usd(c, 0) + ' and up to ' + usd(2 * c, 0) + ', and ' + n3 + ' claims above ' + usd(2 * c, 0) + '. Claim sizes are modeled as exponential with mean θ. Find the maximum likelihood estimate of θ from the grouped data, to the nearest dollar.',
+        prompt: co + ' groups ' + (n1 + n2 + n3) + ' claims by size: ' + n1 + ' claims of at most ' + usd(c, 0) + ', ' + n2 + ' claims above ' + usd(c, 0) + ' and up to ' + usd(2 * c, 0) + ', and ' + n3 + ' claims above ' + usd(2 * c, 0) + '. Claim sizes are modeled as exponential with mean ' + faM('\\theta') + '. Find the maximum likelihood estimate of ' + faM('\\theta') + ' from the grouped data, to the nearest dollar.',
         answer: key, tol: faTolOf(key, [alt], 0.5), unit: 'dollars',
         hints: ['Let ' + faM('y = e^{-' + tnum(c, 0) + '/\\theta}') + '. The three group probabilities are ' + faM('1 - y') + ', ' + faM('y(1 - y)') + ' and ' + faM('y^2') + '.',
-          'Maximize ' + faM('(n_1 + n_2)\\ln(1-y) + (n_2 + 2n_3)\\ln y') + ': ' + faM('\\hat y = \\dfrac{n_2 + 2n_3}{n_1 + 2n_2 + 2n_3}') + ', then ' + faM('\\hat\\theta = -' + tnum(c, 0) + '/\\ln\\hat y') + '.'],
+          'Let ' + faM('n_1, n_2, n_3') + ' be the three group counts. Maximize ' + faM('(n_1 + n_2)\\ln(1-y) + (n_2 + 2n_3)\\ln y') + ': ' + faM('\\hat y = \\dfrac{n_2 + 2n_3}{n_1 + 2n_2 + 2n_3}') + ', then ' + faM('\\hat\\theta = -' + tnum(c, 0) + '/\\ln\\hat y') + '.'],
         why: faM('\\hat y = (' + n2 + ' + ' + 2 * n3 + ')/(' + n1 + ' + ' + 2 * n2 + ' + ' + 2 * n3 + ') = ' + fx(y, 5)) + ', so ' + faM('\\hat\\theta = -' + tnum(c, 0) + '/\\ln(' + fx(y, 5) + ') = ' + tnum(-c / Math.log(y), 2)) + ', about ' + usd(key, 0) + '.',
         meta: { kind: kind, c: c, n: [n1, n2, n3] },
       });
     }
     const tau = r.pick([2, 3]), n = r.int(5, 8), xs = []; for (let j = 0; j < n; j++) xs.push(r.int(5, 40) * 100);
     const T = sum(xs.map(function (x) { return Math.pow(x, tau); })), right = Math.pow(T / n, 1 / tau);
-    const vals = [right, mean(xs), T / n, Math.pow(T / (n - 1), 1 / tau), Math.pow(T, 1 / tau) / n];
+    const gam = tau === 2 ? 0.886227 : 0.892980, vals = [right, mean(xs), right * gam, Math.pow(T / (n - 1), 1 / tau), Math.pow(T, 1 / tau) / n];
     faMcVals(vals);
     const s = vals.map(function (v) { return usd(v, 2); });
     return mc(r, {
-      prompt: co + ' observes ' + n + ' claims: ' + xs.map(function (x) { return usd(x, 0); }).join(', ') + '. Claim sizes are modeled as Weibull with known shape τ = ' + tau + ', ' + faM('S(x) = e^{-(x/\\theta)^{\\tau}}') + '. What is the maximum likelihood estimate of θ?',
+      prompt: co + ' observes ' + n + ' claims: ' + xs.map(function (x) { return usd(x, 0); }).join(', ') + '. Claim sizes are modeled as Weibull with known shape ' + faM('\\tau = ' + tau) + ' and survival function ' + faM('S(x) = e^{-(x/\\theta)^{\\tau}}') + '. What is the maximum likelihood estimate of ' + faM('\\theta') + '?',
       right: s[0], wrong: s.slice(1),
-      hints: ['The log-likelihood is ' + faM('\\sum[\\ln\\tau - \\tau\\ln\\theta + (\\tau - 1)\\ln x_i - (x_i/\\theta)^\\tau]') + '. Differentiate in θ.',
+      hints: ['The log-likelihood is ' + faM('\\sum[\\ln\\tau - \\tau\\ln\\theta + (\\tau - 1)\\ln x_i - (x_i/\\theta)^\\tau]') + '. Differentiate in ' + faM('\\theta') + '.',
         faM('\\hat\\theta^{\\tau} = \\tfrac1n\\sum x_i^{\\tau}') + ', so take the ' + faM('1/\\tau') + ' power.'],
-      why: faM('\\sum x_i^{' + tau + '} = ' + tnum(T, 0)) + ', so ' + faM('\\hat\\theta^{' + tau + '} = ' + tnum(T / n, 2)) + ' and ' + faM('\\hat\\theta = ' + fx(right, 2)) + ' = ' + s[0] + '. ' + s[1] + ' is the sample mean, which estimates the mean of the distribution, not θ. ' + s[2] + ' is ' + faM('\\hat\\theta^{\\tau}') + ' with the root not taken. ' + s[3] + ' divides by ' + faM('n - 1') + ' instead of ' + faM('n') + '. ' + s[4] + ' takes the root of the total and divides by n, instead of dividing the total by n first.',
+      why: faM('\\sum x_i^{' + tau + '} = ' + tnum(T, 0)) + ', so ' + faM('\\hat\\theta^{' + tau + '} = ' + tnum(T / n, 2)) + ' and ' + faM('\\hat\\theta = ' + fx(right, 2)) + ' = ' + s[0] + '. ' + s[1] + ' is the sample mean, which estimates the mean of the distribution, not ' + faM('\\theta') + '. ' + s[2] + ' is ' + faM('\\hat\\theta\\,\\Gamma(1 + 1/\\tau)') + ', the mean of the fitted Weibull, which is not the scale parameter ' + faM('\\theta') + '. ' + s[3] + ' divides by ' + faM('n - 1') + ' instead of ' + faM('n') + '. ' + s[4] + ' takes the root of the total and divides by ' + faM('n') + ', instead of dividing the total by ' + faM('n') + ' first.',
       meta: { kind: kind, tau: tau, x: xs },
     });
   };
@@ -1389,14 +1392,14 @@
   }
   G['A2-08'] = function (r) {
     const kind = r.pick(['pareto-trunc', 'loglik', 'exp-mle', 'exp-mc']);
-    const co = faCo(r), D = faCens(r), d = D.d, u = D.u, xs = D.xs, k = D.k, n = D.n;
+    const co = faCoP(r), D = faCens(r), d = D.d, u = D.u, xs = D.xs, k = D.k, n = D.n;
     const list = xs.map(function (x) { return usd(x, 0); }).join(', ');
     const setup = co + ' sells a policy with an ordinary deductible of ' + usd(d, 0) + ' and a maximum covered loss of ' + usd(u, 0) + '. Losses of at most ' + usd(d, 0) + ' are not reported to the insurer. For ' + n + ' reported losses, the ground-up loss amounts are ' + list + ' (an amount of ' + usd(u, 0) + ' means the loss was at least ' + usd(u, 0) + ': it is censored there).';
     const cm = Math.min;
     if (kind === 'pareto-trunc') {
       const th = r.pick([1000, 2000, 3000]), ls = xs.map(function (x) { return Math.log((cm(x, u) + th) / (d + th)); }), S = sum(ls), key = r4(k / S), alt = r4(k / sum(ls.map(function (l) { return roundTo(l, 4); })));
       return num({
-        prompt: setup + ' Ground-up losses follow a Pareto distribution with θ = ' + usd(th, 0) + ' known and unknown α. Find the maximum likelihood estimate of α, to four decimal places.',
+        prompt: setup + ' Ground-up losses follow a Pareto distribution with survival function ' + faM('S(x) = (\\theta/(x+\\theta))^{\\alpha}') + ', where ' + faM('\\theta = \\$' + tnum(th, 0)) + ' is known and ' + faM('\\alpha') + ' is unknown. Find the maximum likelihood estimate of ' + faM('\\alpha') + ', to four decimal places.',
         answer: key, tol: faTolOf(key, [alt], 0.0001),
         hints: ['Each uncensored loss contributes ' + faM('f(x)/S(d)') + ' to the likelihood and each censored loss contributes ' + faM('S(u)/S(d)') + '.',
           faM('\\hat\\alpha = k\\Big/\\sum_i \\ln\\dfrac{\\min(x_i,u)+\\theta}{d+\\theta}') + ', where k is the number of uncensored losses.'],
@@ -1411,7 +1414,7 @@
       let ll = 0; xs.forEach(function (x) { ll += (x < u ? lnf(x) : lnS(u)) - lnS(d); });
       const key = r2(ll);
       return num({
-        prompt: setup + ' Ground-up losses are modeled as ' + (par ? 'Pareto with α = ' + al + ' and θ = ' + usd(th, 0) : 'exponential with mean θ = ' + usd(th, 0)) + '. Find the value of the log-likelihood function of these ' + n + ' observations, to two decimal places. Give the negative value with its minus sign.',
+        prompt: setup + ' Ground-up losses are modeled as ' + (par ? 'Pareto with ' + faM('\\alpha = ' + al) + ' and ' + faM('\\theta = \\$' + tnum(th, 0)) + ' (survival function ' + faM('(\\theta/(x+\\theta))^{\\alpha}') + ')' : 'exponential with mean ' + faM('\\theta = \\$' + tnum(th, 0))) + '. Find the value of the log-likelihood function of these ' + n + ' observations, to two decimal places. If the value is negative, give it with its minus sign.',
         answer: key, tol: '0.01',
         hints: ['Contribution of an uncensored loss x: ' + faM('\\ln f(x) - \\ln S(d)') + ' (left truncation at d). Contribution of a censored loss: ' + faM('\\ln S(u) - \\ln S(d)') + '.',
           par ? faM('\\ln f(x) = \\ln\\alpha + \\alpha\\ln\\theta - (\\alpha+1)\\ln(x+\\theta)') + ' and ' + faM('\\ln S(x) = \\alpha\\ln\\theta - \\alpha\\ln(x+\\theta)') + '.' : faM('\\ln f(x) = -\\ln\\theta - x/\\theta') + ' and ' + faM('\\ln S(x) = -x/\\theta') + '.'],
@@ -1423,9 +1426,9 @@
     if (kind === 'exp-mle') {
       const ys = xs.map(function (x) { return cm(x, u) - d; }), key = Math.round(sumx / k);
       return num({
-        prompt: co + ' sells a policy with an ordinary deductible of ' + usd(d, 0) + ' and a policy limit that makes the maximum payment ' + usd(u - d, 0) + '. Only payments are recorded (losses below the deductible produce none). The ' + n + ' payments are ' + ys.map(function (y) { return usd(y, 0); }).join(', ') + '; a payment of ' + usd(u - d, 0) + ' means the loss was at or above the maximum covered loss (the amount is censored). Ground-up losses are exponential with mean θ. Find the maximum likelihood estimate of θ, to the nearest dollar.',
+        prompt: co + ' sells a policy with an ordinary deductible of ' + usd(d, 0) + ' and a policy limit that makes the maximum payment ' + usd(u - d, 0) + '. Only payments are recorded (losses below the deductible produce none). The ' + n + ' payments are ' + ys.map(function (y) { return usd(y, 0); }).join(', ') + '; a payment of ' + usd(u - d, 0) + ' means the loss was at or above the maximum covered loss (the amount is censored). Ground-up losses are exponential with mean ' + faM('\\theta') + '. Find the maximum likelihood estimate of ' + faM('\\theta') + ', to the nearest dollar.',
         answer: key, tol: faDollarTol, unit: 'dollars',
-        hints: ['By the memoryless property each payment, measured from the deductible, is exponential with mean θ; the censored ones only tell us the loss exceeded the limit.',
+        hints: ['By the memoryless property each payment, measured from the deductible, is exponential with mean ' + faM('\\theta') + '; the censored ones only tell us the loss exceeded the limit.',
           faM('\\hat\\theta = \\dfrac{\\text{total of all payments}}{\\text{number of uncensored payments}}') + '.'],
         why: 'The payments total ' + usd(sumx, 0) + ' and ' + k + ' of them are uncensored, so ' + faM('\\hat\\theta = ' + tnum(sumx, 0) + '/' + k + ' = ' + tnum(sumx / k, 2)) + ', about ' + usd(key, 0) + '.',
         meta: { kind: kind, d: d, u: u, y: ys },
@@ -1436,7 +1439,7 @@
     faMcVals(vals);
     const s = vals.map(function (v) { return usd(v, 2); });
     return mc(r, {
-      prompt: setup + ' Ground-up losses are exponential with mean θ. What is the maximum likelihood estimate of θ?',
+      prompt: setup + ' Ground-up losses are exponential with mean ' + faM('\\theta') + '. What is the maximum likelihood estimate of ' + faM('\\theta') + '?',
       right: s[0], wrong: s.slice(1),
       hints: ['Left truncation at d: measure each loss from the deductible, ' + faM('\\min(x,u) - d') + '. Censored losses add to the exposure but not to the count.',
         faM('\\hat\\theta = \\sum(\\min(x_i,u) - d)\\big/k') + ' with k the number of uncensored losses.'],
@@ -1450,7 +1453,7 @@
   const faZTexts = 'The relevant normal percentiles are ' + faM('z_{0.90} = 1.282,\\ z_{0.95} = 1.645,\\ z_{0.975} = 1.960,\\ z_{0.995} = 2.576') + '.';
   G['A2-09'] = function (r) {
     const kind = r.pick(['std-agg', 'std-exposure', 'partial', 'std-mc']);
-    const co = faCo(r), p = r.pick([0.9, 0.95, 0.99]), k = r.pick([0.05, 0.1, 0.025]), z = faZTab[p], zex = normInv((1 + p) / 2);
+    const co = faCoP(r), p = r.pick([0.9, 0.95, 0.99]), k = r.pick([0.05, 0.1, 0.025]), z = faZTab[p], zex = normInv((1 + p) / 2);
     const nF = (z / k) * (z / k), nFex = (zex / k) * (zex / k);
     const ztext = 'Use ' + faM('z = ' + fx(z, 3)) + ' (the normal percentile for probability ' + fx((1 + p) / 2, 3) + ').';
     if (kind === 'std-agg') {
@@ -1458,7 +1461,7 @@
       return num({
         prompt: co + ' wants total claims to be fully credible when the observed total is within ' + pct(k, 1) + ' of the expected total with probability ' + fx(p, 2) + '. The number of claims is Poisson and the coefficient of variation of a claim size is ' + fx(cv, 1) + '. ' + ztext + ' Find the full credibility standard, as an expected number of claims, to one decimal place.',
         answer: kk, tol: faTolOf(kk, [alt], 0.05),
-        hints: ['For the number of claims alone the standard is ' + faM('(z/k)^2') + '. Aggregate claims add the severity variation.',
+        hints: ['Here ' + faM('z') + ' is the standard normal percentile for the stated probability and ' + faM('k') + ' is the allowed relative error. For the number of claims alone the standard is ' + faM('(z/k)^2') + '. Aggregate claims add the severity variation.',
           faM('n_F = (z/k)^2\\,(1 + \\mathrm{CV}_X^2)') + ' for a Poisson number of claims.'],
         why: faM('(z/k)^2 = (' + fx(z, 3) + '/' + fx(k, 3) + ')^2 = ' + fx(nF, 4)) + ', and ' + faM('1 + \\mathrm{CV}^2 = 1 + ' + fx(cv * cv, 2) + ' = ' + fx(1 + cv * cv, 2)) + ', so ' + faM('n_F = ' + fx(kk, 1)) + ' claims.',
         meta: { kind: kind, p: p, k: k, z: z, cv: cv },
@@ -1506,7 +1509,7 @@
   const faMonths = ['February 1', 'March 1', 'April 1', 'May 1', 'June 1', 'July 1', 'August 1', 'September 1', 'October 1', 'November 1', 'December 1'];
   G['A2-10'] = function (r) {
     const kind = r.pick(['lr-method', 'pure-premium', 'olf', 'pricing-mc']);
-    const co = faCo(r);
+    const co = faCoP(r);
     if (kind === 'lr-method') {
       const tau = r.pick([0.03, 0.04, 0.05, 0.06]), V = r.pick([0.2, 0.22, 0.25]), Q = r.pick([0.03, 0.05, 0.06]);
       const yrs = [4, 3, 2], rows = [], alt = { num: 0, den: 0 };
@@ -1522,7 +1525,7 @@
           faTable(['Accident year', 'Earned premium', 'On-level factor', 'Reported losses', 'Development factor to ultimate', 'Trend years'], rows.map(function (rw, j) { return [String(2022 + j), fmtc(rw.ep, 0), fx(rw.olf, 3), fmtc(rw.rep, 0), fx(rw.ldf, 3), String(rw.t)]; })) +
           'The annual loss trend is ' + pct(tau, 0) + ' (compounded over the trend years). Variable expenses are ' + pct(V, 0) + ' of premium and the profit and contingency provision is ' + pct(Q, 0) + '. Use the loss ratio method to find the indicated rate change, as a percent to two decimal places. Give a decrease as a negative number.',
         answer: key, tol: faTolOf(key, [altk], 0.01), unit: '%',
-        hints: ['On-level premium = earned premium × on-level factor. Ultimate losses = reported × development factor; trended losses = ultimate × ' + faM('(1+\\tau)^{t}') + '. Premium is never trended.',
+        hints: ['On-level premium = earned premium × on-level factor. Ultimate losses = reported × development factor; trended losses = ultimate × ' + faM('(1+\\tau)^{t}') + ', where ' + faM('\\tau') + ' is the annual trend and ' + faM('t') + ' the number of trend years. Premium is never trended.',
           'Indicated change = ' + faM('\\dfrac{\\text{trended ultimate losses}/\\text{on-level premium}}{1 - V - Q} - 1') + '.'],
         why: 'Trended ultimate losses total ' + fx(nu, 2) + ' and on-level premium totals ' + fx(de, 2) + ' (thousands), a trended loss ratio of ' + fx(nu / de, 5) + '. The permissible loss ratio is 1 − ' + fx(V, 2) + ' − ' + fx(Q, 2) + ' = ' + fx(1 - V - Q, 2) + ', so the indicated change is ' + fx(nu / de, 5) + '/' + fx(1 - V - Q, 2) + ' − 1 = ' + fx(key, 2) + '%.',
         meta: { kind: kind, tau: tau, V: V, Q: Q, rows: rows },
@@ -1534,7 +1537,7 @@
       return num({
         prompt: 'For a personal umbrella product, ' + co + ' projects a trended pure premium of ' + usd(pp, 0) + ' per exposure, with fixed expenses of ' + usd(F, 0) + ' per exposure, variable expenses of ' + pct(V, 0) + ' of premium and a profit provision of ' + pct(Q, 0) + ' of premium. The current average premium is ' + usd(CP, 0) + ' per exposure. The indication has credibility ' + fx(Z, 2) + ' and the complement of credibility is a rate change of ' + pct(cmp, 0) + '. Find the credibility-weighted indicated rate change, as a percent to two decimal places.',
         answer: key, tol: faTolOf(key, [alt], 0.01), unit: '%',
-        hints: ['Pure premium method: indicated premium = ' + faM('(\\text{pure premium} + F)/(1 - V - Q)') + ' (fixed expenses in the numerator).',
+        hints: ['Pure premium method: indicated premium = ' + faM('(\\text{pure premium} + F)/(1 - V - Q)') + ', where ' + faM('F') + ' is the fixed expense per exposure, ' + faM('V') + ' the variable expense ratio and ' + faM('Q') + ' the profit provision (fixed expenses go in the numerator).',
           'Indicated change = indicated premium ÷ current premium − 1; then ' + faM('Z\\times\\text{indicated} + (1 - Z)\\times\\text{complement}') + '.'],
         why: 'The indicated premium is (' + usd(pp, 0) + ' + ' + usd(F, 0) + ')/' + fx(1 - V - Q, 2) + ' = ' + usd(P) + ', so the indicated change is ' + usd(P) + '/' + usd(CP, 0) + ' − 1 = ' + fx(100 * ind, 3) + '%. Weighted: ' + fx(Z, 2) + '(' + fx(100 * ind, 3) + '%) + ' + fx(1 - Z, 2) + '(' + pct(cmp, 0) + ') = ' + fx(key, 2) + '%.',
         meta: { kind: kind, pp: pp, F: F, V: V, Q: Q, CP: CP, Z: Z, cmp: cmp },
@@ -1546,8 +1549,8 @@
       return num({
         prompt: co + ' writes annual homeowners policies uniformly through the year. A rate increase of ' + pct(rc, 0) + ' takes effect on ' + faMonths[m] + ' of calendar year 2025 and applies to policies written on or after that date. Use the parallelogram method to find the on-level factor for calendar year 2025 earned premium (the factor that restates the premium at the rates now in effect), to four decimal places.',
         answer: key, tol: faTolOf(key, [alt], 0.0001),
-        hints: ['The fraction of calendar-year earned premium that comes from policies written after the change is ' + faM('(1 - f)^2/2') + ', where f is the fraction of the year elapsed when the change takes effect.',
-          'Average rate level = ' + faM('1 + (\\text{new share})\\times\\text{rate change}') + '; on-level factor = current level ÷ average level = ' + faM('(1 + c)/(1 + s\\,c)') + '.'],
+        hints: ['The fraction of calendar-year earned premium that comes from policies written after the change is ' + faM('(1 - f)^2/2') + ', where ' + faM('f') + ' is the fraction of the year elapsed when the change takes effect.',
+          'Average rate level = ' + faM('1 + (\\text{new share})\\times\\text{rate change}') + '; on-level factor = current level ÷ average level = ' + faM('(1 + c)/(1 + s\\,c)') + ', where ' + faM('c') + ' is the rate change and ' + faM('s') + ' the new-rate share.'],
         why: faM('f = ' + (m + 1) + '/12 = ' + fx(f, 4) + ',\\; s = (1 - f)^2/2 = ' + fx(s, 5)) + '. The average rate level in 2025 is ' + faM('1 + ' + fx(s, 5) + '(' + fx(rc, 2) + ') = ' + fx(1 + s * rc, 5)) + ', so the on-level factor is ' + fx(1 + rc, 2) + '/' + fx(1 + s * rc, 5) + ' = ' + fx(key, 4) + '.',
         meta: { kind: kind, m: m, rc: rc },
       });
@@ -1562,7 +1565,7 @@
       prompt: co + ' is reviewing a line of business. On-level earned premium for the experience period is ' + usd(P0, 0) + ' thousand, reported losses are ' + usd(rep, 0) + ' thousand, and the loss development factor to ultimate is ' + fx(ldf, 3) + '. Losses must be trended ' + t + ' years at ' + pct(tau, 0) + ' a year. Variable expenses are ' + pct(V, 0) + ' of premium and the profit provision is ' + pct(Q, 0) + '. What is the indicated rate change from the loss ratio method?',
       right: s[0], wrong: s.slice(1),
       hints: ['Expected loss ratio = reported × development × trend ÷ on-level premium. Premium is already on-level and is not trended.',
-        'Indicated change = (expected loss ratio) ÷ (permissible loss ratio) − 1, with permissible loss ratio ' + faM('1 - V - Q') + '.'],
+        'Indicated change = (expected loss ratio) ÷ (permissible loss ratio) − 1, with permissible loss ratio ' + faM('1 - V - Q') + ' (' + faM('V') + ' = variable expense ratio, ' + faM('Q') + ' = profit provision).'],
       why: 'Trended ultimate losses are ' + fx(rep * ldf * tr, 2) + ' thousand, a loss ratio of ' + fx(rep * ldf * tr / P0, 5) + '; the permissible loss ratio is ' + fx(plr, 2) + ', so the change is ' + s[0] + '. ' + s[1] + ' leaves out the loss development factor. ' + s[2] + ' uses ' + faM('1 - V') + ' as the permissible loss ratio, leaving out the profit provision. ' + s[3] + ' leaves out the trend. ' + s[4] + ' subtracts the permissible loss ratio from the loss ratio (a difference in points) instead of dividing and subtracting 1.',
       meta: { kind: kind, P0: P0, rep: rep, ldf: ldf, tau: tau, t: t, V: V, Q: Q },
     });
@@ -1588,7 +1591,7 @@
   }
   G['A2-11'] = function (r) {
     const kind = r.pick(['cl-factors', 'cl-reserve', 'bf-reserve', 'cl-mc']);
-    const co = faCo(r), tri = faTriangle(r), fs = faCL(tri), tail = r.pick([1, 1.02, 1.03, 1.05]);
+    const co = faCoP(r), tri = faTriangle(r), fs = faCL(tri), tail = r.pick([1, 1.02, 1.03, 1.05]);
     const cdf = [fs[0] * fs[1] * fs[2] * tail, fs[1] * fs[2] * tail, fs[2] * tail, tail];
     const fr = fs.map(function (v) { return roundTo(v, 4); });
     const cdfr = [fr[0] * fr[1] * fr[2] * tail, fr[1] * fr[2] * tail, fr[2] * tail, tail];
@@ -1650,7 +1653,7 @@
   // ===================== A2-12 =====================
   G['A2-12'] = function (r) {
     const kind = r.pick(['binom-1', 'binom-2', 'bs-parity', 'binom-mc']);
-    const co = faCo(r);
+    const co = faCoP(r);
     const S0 = r.pick([40, 50, 60, 80, 100]), u = r.pick([1.15, 1.2, 1.25, 1.3, 1.4]), dn = r.pick([0.7, 0.75, 0.8, 0.85, 0.9]), rf = r.pick([0.03, 0.04, 0.05, 0.06]), dv = r.pick([0, 0, 0.02]), h = r.pick([0.5, 1]);
     const K = Math.round(S0 * r.int(90, 112) / 100), call = r.rand() < 0.5;
     const pstar = (Math.exp((rf - dv) * h) - dn) / (u - dn);
@@ -1665,7 +1668,7 @@
       return num({
         prompt: setup + ' Use a one-period binomial tree to find the price of a European ' + word + ' option on the stock with strike ' + usd(K, 0) + ' that expires at the end of one period, to the nearest cent.',
         answer: key, tol: faTolOf(key, [alt], 0.01), unit: 'dollars',
-        hints: ['Risk-neutral probability of an up move: ' + faM('p^* = \\dfrac{e^{(r-\\delta)h} - d}{u - d}') + '.',
+        hints: ['Risk-neutral probability of an up move: ' + faM('p^* = \\dfrac{e^{(r-\\delta)h} - d}{u - d}') + ', where ' + faM('r') + ' is the risk-free rate, ' + faM('\\delta') + ' the dividend yield, ' + faM('h') + ' the period length in years, and ' + faM('u') + ' and ' + faM('d') + ' the up and down factors.',
           'Price = ' + faM('e^{-rh}[p^*\\,V_u + (1 - p^*)\\,V_d]') + ', with ' + faM('V_u, V_d') + ' the option payoffs at the two prices.'],
         why: faM('p^* = (e^{' + fx(rf - dv, 2) + '\\times ' + fx(h, 1) + '} - ' + fx(dn, 2) + ')/(' + fx(u, 2) + ' - ' + fx(dn, 2) + ') = ' + fx(pr, 5)) + '. The payoffs are ' + faM('V_u = ' + fx(Cu, 2) + '') + ' and ' + faM('V_d = ' + fx(Cd, 2)) + ', so the price is ' + faM('e^{-' + fx(rf * h, 3) + '}[' + fx(pr, 5) + '(' + fx(Cu, 2) + ') + ' + fx(1 - pr, 5) + '(' + fx(Cd, 2) + ')]') + ' = ' + usd(key) + '.',
         meta: { kind: kind, S0: S0, u: u, d: dn, r: rf, dv: dv, h: h, K: K, call: call },
@@ -1679,7 +1682,7 @@
       return num({
         prompt: setup + ' Use a two-period binomial tree (two successive periods with the same up and down factors) to find the price of a European ' + word + ' option with strike ' + usd(K, 0) + ' that expires at the end of the second period, to the nearest cent.',
         answer: key, tol: faTolOf(key, [alt], 0.01), unit: 'dollars',
-        hints: ['Find ' + faM('p^* = (e^{(r-\\delta)h} - d)/(u - d)') + ' for one period; it is the same at every node of a European option.',
+        hints: ['Find ' + faM('p^* = (e^{(r-\\delta)h} - d)/(u - d)') + ' for one period (' + faM('r') + ' risk-free rate, ' + faM('\\delta') + ' dividend yield, ' + faM('h') + ' period length in years, ' + faM('u, d') + ' up and down factors); it is the same at every node of a European option.',
           'The price is the discounted risk-neutral expectation of the payoffs at the three end nodes ' + faM('uu, ud, dd') + ', with probabilities ' + faM('p^{*2},\\ 2p^*(1-p^*),\\ (1-p^*)^2') + '.'],
         why: faM('p^* = ' + fx(pr, 5)) + '. The end prices are ' + fx(S0 * u * u, 2) + ', ' + fx(S0 * u * dn, 2) + ' and ' + fx(S0 * dn * dn, 2) + ' with ' + word + ' payoffs ' + fx(Cuu, 2) + ', ' + fx(Cud, 2) + ' and ' + fx(Cdd, 2) + '. The price is ' + faM('e^{-' + fx(2 * rf * h, 3) + '}[' + fx(pr * pr, 5) + '(' + fx(Cuu, 2) + ') + ' + fx(2 * pr * (1 - pr), 5) + '(' + fx(Cud, 2) + ') + ' + fx((1 - pr) * (1 - pr), 5) + '(' + fx(Cdd, 2) + ')]') + ' = ' + usd(key) + '.',
         meta: { kind: kind, S0: S0, u: u, d: dn, r: rf, dv: dv, h: h, K: K, call: call },
@@ -1693,9 +1696,9 @@
       const parity = r.rand() < 0.5, pf = function (c) { return c - S0 * Math.exp(-div * T) + K * Math.exp(-rf * T); };
       const key = r2(parity ? pf(C) : C), altk = r2(parity ? pf(Cx) : Cx);
       return num({
-        prompt: 'A stock sells for ' + usd(S0, 2) + (div > 0 ? ' and pays a continuous dividend yield of ' + pct(div, 0) : ' and pays no dividends') + '. A European call and a European put each have strike ' + usd(K, 0) + ' and expire in ' + fx(T, 1) + ' years. The continuously compounded risk-free rate is ' + pct(rf, 0) + ' and the volatility is ' + pct(sg, 0) + '. In the Black-Scholes formula, ' + faM('\\Phi(d_1) = ' + fx(N1, 4) + '\\text{ and }\\Phi(d_2) = ' + fx(N2, 4)) + '. ' + (parity ? 'Find the price of the put, using put-call parity, to the nearest cent.' : 'Find the price of the call, to the nearest cent.'),
+        prompt: 'A stock sells for ' + usd(S0, 2) + (div > 0 ? ' and pays a continuous dividend yield of ' + pct(div, 0) : ' and pays no dividends') + '. A European call and a European put each have strike ' + usd(K, 0) + ' and expire in ' + (T === 1 ? '1 year' : fx(T, 1) + ' years') + '. The continuously compounded risk-free rate is ' + pct(rf, 0) + ' and the volatility is ' + pct(sg, 0) + '. In the Black-Scholes formula, ' + faM('\\Phi(d_1) = ' + fx(N1, 4) + '\\text{ and }\\Phi(d_2) = ' + fx(N2, 4)) + '. ' + (parity ? 'Find the price of the put, using put-call parity, to the nearest cent.' : 'Find the price of the call, to the nearest cent.'),
         answer: key, tol: faTolOf(key, [altk], 0.01), unit: 'dollars',
-        hints: [faM('C = S_0e^{-\\delta T}\\Phi(d_1) - Ke^{-rT}\\Phi(d_2)') + '.', parity ? 'Put-call parity: ' + faM('C - P = S_0e^{-\\delta T} - Ke^{-rT}') + ', so ' + faM('P = C - S_0e^{-\\delta T} + Ke^{-rT}') + '.' : 'Compute the two discount factors ' + faM('e^{-\\delta T}') + ' and ' + faM('e^{-rT}') + '.'],
+        hints: [faM('C = S_0e^{-\\delta T}\\Phi(d_1) - Ke^{-rT}\\Phi(d_2)') + ', where ' + faM('S_0') + ' is the stock price, ' + faM('K') + ' the strike, ' + faM('T') + ' the time to expiry, ' + faM('\\delta') + ' the dividend yield and ' + faM('r') + ' the risk-free rate.', parity ? 'Put-call parity: ' + faM('C - P = S_0e^{-\\delta T} - Ke^{-rT}') + ', so ' + faM('P = C - S_0e^{-\\delta T} + Ke^{-rT}') + '.' : 'Compute the two discount factors ' + faM('e^{-\\delta T}') + ' and ' + faM('e^{-rT}') + '.'],
         why: faM('C = ' + fx(S0, 2) + '\\,e^{-' + fx(div * T, 3) + '}(' + fx(N1, 4) + ') - ' + fx(K, 0) + '\\,e^{-' + fx(rf * T, 3) + '}(' + fx(N2, 4) + ') = ' + fx(C, 4)) + (parity ? '. By put-call parity ' + faM('P = ' + fx(C, 4) + ' - ' + fx(S0 * Math.exp(-div * T), 4) + ' + ' + fx(K * Math.exp(-rf * T), 4) + ' = ' + fx(pf(C), 4)) + ', about ' + usd(key) + '.' : ', that is ' + usd(key) + '.'),
         meta: { kind: kind, S0: S0, K: K, T: T, r: rf, div: div, sg: sg, parity: parity },
       });
@@ -1710,8 +1713,8 @@
     return mc(r, {
       prompt: setup + ' Investors believe the stock has a probability of ' + fx(pReal, 2) + ' of rising in a period. What is the price of a one-period European put option on the stock with strike ' + usd(K, 0) + '?',
       right: s[0], wrong: s.slice(1),
-      hints: ['Price with the risk-neutral probability, not the real-world probability: ' + faM('p^* = (e^{(r-\\delta)h} - d)/(u - d)') + '.',
-        'A put pays ' + faM('\\max(K - S, 0)') + '; discount the expected payoff at the risk-free rate.'],
+      hints: ['Price with the risk-neutral probability, not the real-world probability: ' + faM('p^* = (e^{(r-\\delta)h} - d)/(u - d)') + ' (' + faM('r') + ' risk-free rate, ' + faM('\\delta') + ' dividend yield, ' + faM('h') + ' period length, ' + faM('u, d') + ' up and down factors).',
+        'A put with strike ' + faM('K') + ' pays ' + faM('\\max(K - S, 0)') + ' when the stock price is ' + faM('S') + '; discount the expected payoff at the risk-free rate.'],
       why: faM('p^* = ' + fx(pstar, 5)) + ' and the put payoffs are ' + fx(Pu, 2) + ' (up) and ' + fx(Pd, 2) + ' (down), so the price is ' + faM('e^{-' + fx(rf * h, 3) + '}[' + fx(pstar, 5) + '(' + fx(Pu, 2) + ') + ' + fx(1 - pstar, 5) + '(' + fx(Pd, 2) + ')]') + ' = ' + s[0] + '. ' + s[1] + ' is the price of a call, with the wrong payoff. ' + s[2] + ' swaps the probabilities of the up and down moves. ' + s[3] + ' is the expected payoff without discounting. ' + s[4] + ' uses the real-world probability ' + fx(pReal, 2) + ' instead of the risk-neutral probability.',
       meta: { kind: kind, S0: S0, u: u, d: dn, r: rf, dv: dv, h: h, K: K, pReal: pReal },
     });
