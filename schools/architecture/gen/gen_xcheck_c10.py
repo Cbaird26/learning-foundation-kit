@@ -459,6 +459,42 @@ def _(it):
     allowed = bld.ua_total([(m['mw'], m['Aw']), (m['mr'], m['Ar']), (m['mg'], m['Ag'])])
     return {'num': (allowed - bld.ua_total([(m['pw'], m['Aw']), (m['pr'], m['Ar'])])) / m['Ag']}
 
+# ---------- C10-12 ----------
+@h('C10-12', 'balance-point')
+def _(it):
+    m = it['meta']; return {'num': m['tset'] - (m['q1'] + m['q2']) / m['UA']}
+
+@h('C10-12', 'balance-mc')
+def _(it):
+    m = it['meta']; return {'mc': m['tset'] - (m['q1'] + m['q2']) / m['UA'], 'slack': 0.5}
+
+@h('C10-12', 'bin-table')
+def _(it):
+    m = it['meta']; tb = m['tset'] - m['Q'] / m['UA']
+    load = [m['UA'] * (tb - t) for t in m['bins']]; en = [round(l * h / 1000) for l, h in zip(load, m['hours'])]
+    out = []
+    for a, b in zip(load, en): out += [round(a), b]
+    return {'table': out + [sum(en)]}
+
+@h('C10-12', 'annual-compare')
+def _(it):
+    m = it['meta']
+    def E(UA):
+        tb = m['tset'] - m['Q'] / UA
+        return sum(UA * (tb - t) * h / 1000 for t, h in zip(m['bins'], m['hours']) if t < tb)
+    return {'num': E(m['UAa']) - E(m['UAb'])}
+
+@h('C10-12', 'step')
+def _(it):
+    m = it['meta']; T = m['T0']
+    for _i in range(2): T = T + (m['Q'] - m['UA'] * (T - m['Tout'])) * m['dt'] / m['C']
+    return {'num': T}
+
+@h('C10-12', 'sim-mc')
+def _(it):
+    key = ['calibrate', 'R-value', 'only the south glazing', 'hand estimate']
+    return {'mc': None, 'ok': key[it['meta']['scenario']].lower() in it['right'].lower()}
+
 # ---------- driver ----------
 def report(it, msg):
     bad.append((it['id'], it['seed'], (it.get('meta') or {}).get('kind'), msg))

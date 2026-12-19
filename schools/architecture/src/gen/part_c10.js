@@ -1469,3 +1469,92 @@
       meta: { kind: kind, A: b.A, kwh: b.kwh, th: b.th },
     });
   };
+
+  // ---------- C10-12 Simulation in outline ----------
+  const E10SIM = [
+    { sit: 'The invented office building {P} was modeled with an energy simulation, which predicted 40% less annual energy than the first year of utility bills showed. What is the best first step in finding the cause?', right: 'Calibrate the model: compare its weather file, occupancy schedules and plug loads with what actually happened in the building.', wrong: ['Accept the bills as wrong, because a simulation is more accurate than meters.', 'Change the wall R-values until the totals match, whatever the actual walls are.', 'Rerun the same model with a finer time step and report the new total.'], key: 'calibrate' },
+    { sit: 'A designer of {P}, an invented school, sets up an energy model. Which of the following is an input to the simulation rather than a result it produces?', right: 'The R-value of the roof assembly.', wrong: ['The annual energy use intensity.', 'The peak heating load.', 'The number of hours the rooms are predicted to be too warm.'], key: 'R-value' },
+    { sit: 'The team for {P}, an invented library, wants to know whether a larger south window area saves energy. They have one model of the current design. Which approach gives a result they can trust?', right: 'Change only the south glazing area, keep the weather file, schedules and every other input the same, and compare the two results.', wrong: ['Change the window area, the HVAC type and the schedules together, then compare.', 'Compare the new model with a different building\'s bills.', 'Use a different weather file for the second run to test robustness.'], key: 'only the south glazing' },
+    { sit: 'A simulation of {P}, an invented clinic, reports a peak heating load that is three times what the designer expected. Before trusting or changing the design, what should the designer do?', right: 'Check the result against a quick hand estimate of the envelope $UA$ and air leakage at the design temperature difference.', wrong: ['Trust the software, because its engine is validated.', 'Round the result down to the number expected and move on.', 'Delete the air leakage input, since it is the hardest to know.'], key: 'hand estimate' },
+  ];
+
+  G['C10-12'] = function (r) {
+    const kind = r.pick(['balance-point', 'bin-table', 'annual-compare', 'step', 'sim-mc', 'balance-mc']), proj = r.pick(E10PROJ);
+    if (kind === 'balance-point' || kind === 'balance-mc') {
+      const UA = r.step(300, 1200, 50), tset = r.pick([68, 70, 72]), q1 = r.step(4000, 14000, 500), q2 = r.step(0, 6000, 500);
+      const Q = q1 + q2, tb = tset - Q / UA;
+      if (tb < 20 || tb > 62) again();
+      const txt = 'The invented building ' + proj + ' has a heat loss coefficient of $UA = ' + fmtc(UA, 0) + '$ Btu/(h·°F) for envelope and air leakage together. The thermostat is set at ' + tset + '°F. In the hours considered, internal gains average ' + fmtc(q1, 0) + ' Btu/h' + (q2 ? ' and solar gains average ' + fmtc(q2, 0) + ' Btu/h' : ' and there is no useful solar gain') + '. ';
+      const meta = { kind: kind, UA: UA, tset: tset, q1: q1, q2: q2 };
+      if (kind === 'balance-point') {
+        return e10Num({
+          prompt: txt + 'Find the balance-point outdoor temperature, below which the building needs heating, to one decimal place.',
+          v: tb, d: 1, unit: '°F',
+          hints: ['At the balance point the heat lost, $UA(T_{set} - T_{bal})$, equals the free gains.', 'Solve for $T_{bal}$: set temperature minus gains divided by $UA$.'],
+          why: 'Total gains $' + tnum(Q, 0) + '$ Btu/h. $T_{bal} = T_{set} - Q/UA = ' + tset + ' - ' + tnum(Q, 0) + '/' + tnum(UA, 0) + ' = ' + fx(tb, 2) + '$°F, or ' + fx(tb, 1) + ' to one decimal place.',
+          meta: meta,
+        });
+      }
+      const vals = [tb, tset + Q / UA, Q / UA, tset - q1 / UA].map(function (x) { return Math.round(x); });
+      if (!q2 || !spread(vals, 0.04)) again();
+      const f = function (x) { return x + '°F'; };
+      return mc(r, {
+        prompt: txt + 'What is the balance-point outdoor temperature, to the nearest degree?',
+        right: f(vals[0]), wrong: [f(vals[1]), f(vals[2]), f(vals[3])],
+        hints: ['Heat lost to the outdoors at the balance point equals all the free heat gains, internal and solar together.', 'The gains lower the temperature at which heating is needed: subtract their effect from the set temperature.'],
+        why: '$T_{bal} = ' + tset + ' - ' + tnum(Q, 0) + '/' + tnum(UA, 0) + ' = ' + fx(tb, 2) + '$°F, about ' + vals[0] + '°F. ' + vals[1] + '°F adds the gains to the set temperature instead of subtracting; ' + vals[2] + '°F is only the temperature rise the gains cause, not an outdoor temperature; ' + vals[3] + '°F leaves out the solar gains.',
+        meta: meta,
+      });
+    }
+    if (kind === 'bin-table') {
+      const UA = r.step(300, 900, 50), tset = r.pick([68, 70, 72]), tbal = r.int(48, 58), Q = UA * (tset - tbal), n = r.int(3, 4);
+      const bins = [tbal - 8, tbal - 18, tbal - 28, tbal - 38].slice(0, n).map(function (t, i) { return Math.round(t / 5) * 5; });
+      const hrs = bins.map(function () { return r.step(100, 300, 20); });
+      const load = bins.map(function (t) { return UA * (tbal - t); }), en = bins.map(function (t, i) { return Math.round(load[i] * hrs[i] / 1000); });
+      if (bins.some(function (t) { return t >= tbal; }) || en.some(function (e, i) { return Math.abs(load[i] * hrs[i] / 1000 - e) > 1e-6; })) again();
+      const total = e10Sum(en);
+      const rows = bins.map(function (t, i) { return [e10S(t, 0) + '°F', fmtc(hrs[i], 0), e10B(load[i], 0), e10B(en[i], 0)]; });
+      rows.push(['Total', fmtc(e10Sum(hrs), 0), '—', e10B(total, 0)]);
+      return tb({
+        prompt: 'The invented building ' + proj + ' has $UA = ' + fmtc(UA, 0) + '$ Btu/(h·°F) and a thermostat set point of ' + tset + '°F. Its internal and solar gains average ' + fmtc(Q, 0) + ' Btu/h. In a bin analysis the year\'s hours are sorted into outdoor-temperature bins, listed below with the hours in each. Find the balance point, then for each bin the heating load while the bin lasts, $UA(T_{bal} - T_{bin})$, and the heating energy of the bin in kBtu, to the nearest whole number. Add the energies for the total.',
+        header: ['Bin temperature', 'Hours in bin', 'Heating load (Btu/h)', 'Heating energy (kBtu)'], rows: rows,
+        hints: ['The balance point is $T_{set} - Q_{gains}/UA$; every bin listed is colder than it.', 'Energy is load times hours, divided by 1,000 to give kBtu.'],
+        why: 'Balance point $' + tset + ' - ' + tnum(Q, 0) + '/' + tnum(UA, 0) + ' = ' + tbal + '$°F. ' + bins.map(function (t, i) { return 'At ' + e10S(t, 0) + '°F the load is $' + tnum(UA, 0) + ' \\times (' + tbal + ' - ' + e10P(t, 0) + ') = ' + tnum(load[i], 0) + '$ Btu/h, and $' + tnum(load[i], 0) + ' \\times ' + hrs[i] + ' / 1000 = ' + en[i] + '$ kBtu'; }).join('; ') + '. Total ' + total + ' kBtu.',
+        meta: { kind: kind, UA: UA, tset: tset, Q: Q, bins: bins, hours: hrs },
+      });
+    }
+    if (kind === 'annual-compare') {
+      const tset = r.pick([68, 70, 72]), Q = r.step(6000, 16000, 1000), UAa = r.step(500, 900, 50), UAb = UAa - r.step(100, 250, 50);
+      const bins = [55, 45, 35, 25, 15], hrs = bins.map(function () { return r.step(300, 900, 50); });
+      const E = function (UA) { const tb = tset - Q / UA; let s = 0; bins.forEach(function (t, i) { if (t < tb) s += UA * (tb - t) * hrs[i] / 1000; }); return s; };
+      const sv = E(UAa) - E(UAb), ea = E(UAa), eb = E(UAb);
+      if (UAb < 250 || sv < 400 || eb < 100 || Math.abs(sv / 10 - Math.floor(sv / 10) - 0.5) < 0.02) again();
+      return e10Num({
+        prompt: 'For ' + proj + ', an invented building, a designer compares two envelopes: option A has $UA = ' + fmtc(UAa, 0) + '$ Btu/(h·°F) and option B, with more insulation, has $UA = ' + fmtc(UAb, 0) + '$ Btu/(h·°F). The thermostat is set at ' + tset + '°F and gains average ' + fmtc(Q, 0) + ' Btu/h in both. The year\'s hours fall in these bins: ' +
+          bins.map(function (t, i) { return fmtc(hrs[i], 0) + ' h at ' + t + '°F'; }).join(', ') + '. Heating is needed only in bins colder than the balance point of each option, with load $UA(T_{bal} - T_{bin})$. How much heating energy does option B save in a year compared with option A, to the nearest 10 kBtu?',
+        v: sv, d: -1, unit: 'kBtu',
+        hints: ['Each option has its own balance point, $T_{set} - Q/UA$; a bin only counts if it is colder than that.', 'Add load times hours over the counted bins for each option, in kBtu, then subtract.'],
+        why: 'Option A: $T_{bal} = ' + fx(tset - Q / UAa, 1) + '$°F, heating energy $' + tnum(ea, 0) + '$ kBtu. Option B: $T_{bal} = ' + fx(tset - Q / UAb, 1) + '$°F, heating energy $' + tnum(eb, 0) + '$ kBtu. Saving $' + tnum(sv, 1) + '$ kBtu, or ' + fmtc(e10Round(sv, -1), 0) + ' kBtu to the nearest 10. Option B also lowers its own balance point, so some mild bins drop out of its count.',
+        meta: { kind: kind, tset: tset, Q: Q, UAa: UAa, UAb: UAb, bins: bins, hours: hrs },
+      });
+    }
+    if (kind === 'step') {
+      const UA = r.step(300, 900, 50), C = r.step(8000, 30000, 1000), Tout = r.step(10, 40, 5), T0 = r.int(58, 66), Q = r.step(6000, 20000, 1000), dt = r.pick([0.5, 1]);
+      const T1 = T0 + (Q - UA * (T0 - Tout)) * dt / C, T2 = T1 + (Q - UA * (T1 - Tout)) * dt / C;
+      if (Math.abs(T1 - T0) < 0.15 || Math.abs(T1 - T0) > 3) again();
+      return e10Num({
+        prompt: 'A simple time-step model treats the invented room ' + proj + ' as one lumped mass: $T_{k+1} = T_k + \\big(Q - UA\\,(T_k - T_{out})\\big)\\,\\Delta t / C$. Use $UA = ' + fmtc(UA, 0) + '$ Btu/(h·°F), heat capacity $C = ' + fmtc(C, 0) + '$ Btu/°F, free heat gain $Q = ' + fmtc(Q, 0) + '$ Btu/h, outdoor temperature ' + Tout + '°F and a time step $\\Delta t = ' + dt + '$ h. The room starts at ' + T0 + '°F. Carry full precision between steps. What is the room temperature after two time steps, to two decimal places?',
+        v: T2, d: 2, unit: '°F',
+        hints: ['Step 1: the net heat is $Q - UA(T_0 - T_{out})$; multiply by $\\Delta t$ and divide by $C$ to get the temperature change.', 'Use the new temperature as the starting point for the second step, with the same $Q$ and $T_{out}$.'],
+        why: 'Step 1: $T_1 = ' + T0 + ' + (' + tnum(Q, 0) + ' - ' + tnum(UA, 0) + '(' + T0 + ' - ' + Tout + '))(' + dt + ')/' + tnum(C, 0) + ' = ' + fx(T1, 3) + '$°F. Step 2: $T_2 = ' + fx(T1, 3) + ' + (' + tnum(Q, 0) + ' - ' + tnum(UA, 0) + '(' + fx(T1, 3) + ' - ' + Tout + '))(' + dt + ')/' + tnum(C, 0) + ' = ' + fx(T2, 3) + '$°F, or ' + fx(T2, 2) + ' to two decimal places. The room drifts toward the temperature where gains equal losses, $T_{out} + Q/UA$.',
+        meta: { kind: kind, UA: UA, C: C, Tout: Tout, T0: T0, Q: Q, dt: dt },
+      });
+    }
+    const si = r.int(0, E10SIM.length - 1), s = E10SIM[si];
+    return mc(r, {
+      prompt: s.sit.replace('{P}', proj), right: s.right, wrong: s.wrong,
+      hints: ['A simulation reports what its inputs imply; ask where the inputs come from and how the result can be checked.', 'Prefer the response that tests the model against evidence, not the one that changes numbers until a total looks right.'],
+      why: s.right + ' The other responses either trust the output without evidence or alter inputs without a reason, which hides errors instead of finding them.',
+      meta: { kind: kind, scenario: si },
+    });
+  };

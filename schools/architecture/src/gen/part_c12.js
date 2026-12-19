@@ -39,6 +39,8 @@ function m12An(w) { return /^[aeiou]/i.test(w) ? 'an' : 'a'; }
 // buildings that plausibly hold a mix of classrooms, offices, dining, a gym and meeting rooms; and ones with laboratories
 const m12Mixed = ['Northgate Community College', 'Meridian Civic Center', 'Lakeview Training Center'];
 const m12Labs = ['Pinecrest Research Laboratories', 'Northgate Community College', 'Lakeview Training Center'];
+// 'a, b and c'
+function m12Join(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
 const m12L = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 // a ceil that ignores 1e-9 noise
 function m12Ceil(x) { return Math.ceil(x - 1e-9); }
@@ -316,10 +318,10 @@ G['C12-03'] = function (r) {
     const cfm = c1 + c2 + c3, ach = cfm * 60 / (L * W * H);
     const diff = [c1, c2].concat(c3 ? [c3] : []);
     return m12Num({
-      prompt: 'A laboratory in the ' + bn + ' (an invented building) is ' + L + ' ft by ' + W + ' ft with a ' + H + ' ft ceiling. It has ' + diff.length + ' supply diffusers delivering ' + diff.join(' cfm, ').replace(/, (\d+)$/, ' cfm and $1').replace(/^(\d+)$/, '$1') + ' cfm in all. Find the air changes per hour, ' + m12Rnd(1) + '.',
+      prompt: 'A laboratory in the ' + bn + ' (an invented building) is ' + L + ' ft by ' + W + ' ft with a ' + H + ' ft ceiling. It has ' + diff.length + ' supply diffusers delivering ' + m12Join(diff.map(function (x) { return x + ' cfm'; })) + '. Find the air changes per hour, ' + m12Rnd(1) + '.',
       v: ach, d: 1,
       hints: ['Find the room volume in ft³ and the total supply airflow in cfm.', 'Air changes per hour = airflow in cfm times 60, divided by the volume.'],
-      why: 'The volume is $' + L + ' \\times ' + W + ' \\times ' + H + ' = ' + tnum(L * W * H, 0) + '$ ft³ and the supply is $' + diff.join(' + ') + ' = ' + cfm + '$ cfm. $\\text{ACH} = ' + cfm + ' \\times 60/' + tnum(L * W * H, 0) + ' = ' + fx(ach, 2) + '$, or ' + fx(ach, 1) + ' air changes per hour. Forgetting the 60 would give the changes per minute.',
+      why: 'The volume is $' + L + ' \\times ' + W + ' \\times ' + H + ' = ' + tnum(L * W * H, 0) + '$ ft³ and the supply is $' + diff.join(' + ') + ' = ' + tnum(cfm, 0) + '$ cfm. $\\text{ACH} = ' + tnum(cfm, 0) + ' \\times 60/' + tnum(L * W * H, 0) + ' = ' + fx(ach, 2) + '$, or ' + fx(ach, 1) + ' air changes per hour. Forgetting the 60 would give the changes per minute.',
       meta: { kind: kind, L: L, W: W, H: H, cfms: diff },
     });
   }
@@ -330,7 +332,7 @@ G['C12-03'] = function (r) {
   const f = sum / S;
   if (f > 0.4) again();
   return m12Num({
-    prompt: 'An air handler in the ' + bn + ' (an invented building) serves ' + nz + ' zones whose required outdoor airflows are ' + zs.join(', ') + ' cfm. For this problem the outdoor air intake must equal the sum of the zone values, and the supply fan delivers ' + tnum(S, 0) + ' cfm. What fraction of the supply air is outdoor air? Give the answer as a percent, ' + m12Rnd(1, '%') + '.',
+    prompt: 'An air handler in the ' + bn + ' (an invented building) serves ' + nz + ' zones whose required outdoor airflows are ' + m12Join(zs.map(function (x) { return x + ' cfm'; })) + '. For this problem the outdoor air intake must equal the sum of the zone values, and the supply fan delivers ' + tnum(S, 0) + ' cfm. What fraction of the supply air is outdoor air? Give the answer as a percent, ' + m12Rnd(1, '%') + '.',
     v: f * 100, d: 1, unit: '%',
     hints: ['Add the zone outdoor airflows to get the outdoor air the unit must take in.', 'Divide that by the supply airflow and multiply by 100.'],
     why: 'The intake is $' + zs.join(' + ') + ' = ' + tnum(sum, 0) + '$ cfm. The fraction is $' + tnum(sum, 0) + '/' + tnum(S, 0) + ' = ' + fx(f, 4) + '$, which is ' + fx(f * 100, 1) + '%.',
@@ -345,12 +347,12 @@ const m12Elec = [
     wrong: ['Raise the delivered water temperature to 180°F, because hotter water carries more heat for each unit of electricity',
       'Replace the heat pump with electric resistance strips, because resistance heating has the highest COP of any electric heating',
       'Put the outdoor unit in a shaded north court that stays colder than the open air, because colder air is denser and carries more heat'],
-    why: 'COP falls as the lift (the temperature difference between the source and the delivered heat) grows, so low-temperature delivery raises it. Water at 180°F doubles the lift and lowers the COP; resistance strips have a COP of exactly 1, the lowest of the three; a colder source, like the shaded court, raises the lift as well.' },
+    why: 'COP falls as the lift (the temperature difference between the source and the delivered heat) grows, so low-temperature delivery raises it. Water at 180°F widens the lift and lowers the COP; resistance strips have a COP of exactly 1, which is below what any working heat pump delivers; a colder source, like the shaded court, widens the lift as well and lowers the COP.' },
   { s: 'The Cedar Flats Housing (an invented 40-unit apartment building) will replace its gas boilers with air-source heat pumps. Which statement describes what the architect must plan for?',
     right: 'Room for added electrical service and panel capacity, outdoor units with clearances and a sound review, and a check of the coldest hours of the year, when the COP is lowest',
-    wrong: ['Size the new electrical service from the old boiler input in Btu/h converted to kilowatts, because the energy is the same',
-      'No outdoor space is needed, because heat pumps make no noise and need no airflow',
-      'The COP stays the same on the coldest day, so only the average winter day needs checking'],
+    wrong: ['Size the new electrical service by converting the old boiler input in Btu/h to kilowatts, because the energy delivered to the building is the same',
+      'No outdoor space or sound review is needed, because heat pumps are silent and move heat without moving air',
+      'The COP stays the same on the coldest day of the year, so only the average winter day needs to be checked'],
     why: 'Electrification moves the heating load onto the electrical system, so the service, panels, outdoor units and their sound all need space and review, and the design must be checked when the COP is lowest. The boiler input in Btu/h includes its combustion losses and is not the heat pump\'s electric input (output divided by COP); outdoor units move large volumes of air and do make noise; the COP falls as the outdoor air gets colder, so the coldest day governs.' },
 ];
 
@@ -373,7 +375,7 @@ G['C12-04'] = function (r) {
         meta: { kind: kind, To: To, Tr: Tr, eps: eps },
       });
     }
-    const e1 = eps * (Tr - To), e2 = Tr - eps * (Tr - To), e3 = (To + Tr) / 2;
+    const e1 = eps * Math.abs(Tr - To), e2 = Tr - eps * (Tr - To), e3 = (To + Tr) / 2;
     return m12Mc(r, {
       prompt: txt + ' What is the temperature of the air leaving the ERV on the outdoor-air side, to the nearest 0.1°F?',
       right: m12R(Ts, 1), wrong: [m12R(e1, 1), m12R(e2, 1), m12R(e3, 1)], fmt: function (v) { return fx(v, 1) + '°F'; },
@@ -437,7 +439,7 @@ G['C12-04'] = function (r) {
       header: ['System', 'Energy use', 'Unit', 'Annual cost (\\$)'],
       rows: [['Gas furnace', { v: therm, tol: 0.6 }, 'therms', { v: cg, tol: 1 }], ['Heat pump', { v: kwh, tol: Math.max(1, Math.round(0.002 * kwh)) }, 'kWh', { v: ce, tol: 1 }], ['Saving of the heat pump', '', '', { v: sv, tol: 1 }]],
       hints: ['Furnace fuel is the delivered heat divided by the efficiency; the heat pump electricity is the delivered heat divided by the COP, after converting Btu to kWh.', 'Multiply each rounded energy by its price, and subtract the heat pump cost from the furnace cost.'],
-      why: 'Furnace: $' + tnum(Q, 0) + '/(' + fx(eff, 2) + ' \\times 100{,}000) = ' + tnum(Q / (eff * 1e5), 1) + '$ therms, or ' + tnum(therm, 0) + ', costing ' + usd(cg, 0) + '. Heat pump: $' + tnum(Q, 0) + '/3412 = ' + tnum(Q / 3412, 0) + '$ kWh of heat, and dividing by the COP gives $' + tnum(Q / (3412 * cop), 0) + '$, or ' + tnum(kwh, 0) + ' kWh, costing ' + usd(ce, 0) + '. The saving is ' + usd(cg, 0) + ' minus ' + usd(ce, 0) + ', or ' + usd(sv, 0) + '.',
+      why: 'Furnace: $' + tnum(Q, 0) + '/(' + fx(eff, 2) + ' \\times 100{,}000) = ' + tnum(Q / (eff * 1e5), 1) + '$ therms, or ' + tnum(therm, 0) + ', costing ' + usd(cg, 0) + '. Heat pump: $' + tnum(Q, 0) + '/3{,}412 = ' + tnum(Q / 3412, 0) + '$ kWh of delivered heat, and dividing by the COP of ' + fx(cop, 1) + ' gives $' + tnum(Q / (3412 * cop), 0) + '$ kWh, so ' + tnum(kwh, 0) + ' kWh, costing ' + usd(ce, 0) + '. The saving is ' + usd(cg, 0) + ' minus ' + usd(ce, 0) + ', or ' + (sv < 0 ? 'a loss of ' + usd(-sv, 0) + ' (the heat pump costs more)' : usd(sv, 0)) + '.',
       meta: { kind: kind, Qm: Qm, eff: eff, pg: pg, cop: cop, pe: pe },
     });
   }
@@ -448,7 +450,7 @@ G['C12-04'] = function (r) {
       prompt: 'A heat pump with a seasonal COP of ' + fx(cop, 1) + ' delivers ' + Qm + ' million Btu of heat to the ' + bn + ' (an invented building) in a year. Electricity costs ' + usd(pe, 2) + ' per kWh and 1 kWh = 3,412 Btu. What is the annual electricity cost, to the nearest dollar?',
       right: m12R(right, 0), wrong: [m12R(e1, 0), m12R(e2, 0), m12R(e3, 0)], fmt: function (v) { return usd(v, 0); },
       hints: ['The electricity used is the delivered heat divided by the COP, converted from Btu to kWh.', 'A COP above 1 means each kWh of electricity delivers more than one kWh of heat.'],
-      why: 'Delivered heat is $' + tnum(Q, 0) + '/3412 = ' + tnum(Q / 3412, 0) + '$ kWh, and dividing by the COP gives $' + tnum(Q / (3412 * cop), 0) + '$ kWh, costing ' + usd(right, 0) + '. ' + usd(e1, 0) + ' leaves out the COP, as if the heat were made by resistance heating; ' + usd(e2, 0) + ' multiplies by the COP instead of dividing; ' + usd(e3, 0) + ' treats 1,000 Btu as a kWh and so mixes up the units.',
+      why: 'Delivered heat is $' + tnum(Q, 0) + '/3{,}412 = ' + tnum(Q / 3412, 0) + '$ kWh, and dividing by the COP gives $' + tnum(Q / (3412 * cop), 0) + '$ kWh, costing ' + usd(right, 0) + '. ' + usd(e1, 0) + ' leaves out the COP, as if the heat were made by resistance heating; ' + usd(e2, 0) + ' multiplies by the COP instead of dividing; ' + usd(e3, 0) + ' uses 1,000 Btu per kWh in place of 3,412 and so mixes up the units.',
       meta: { kind: kind, Qm: Qm, cop: cop, pe: pe },
     });
   }
