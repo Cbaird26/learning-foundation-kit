@@ -1362,3 +1362,207 @@
       meta: { kind: kind, w: w, L: L, E: E, I: I, n: n },
     });
   };
+
+  // =================== C7-10 Columns ===================
+  const S7ENDS = [['fixed', 'free', 2.0], ['fixed', 'pinned', 0.7], ['fixed', 'fixed', 0.5], ['pinned', 'pinned', 1.0], ['pinned', 'fixed', 0.7]];
+  const s7EndWords = function (c) {
+    const b = c[0] === 'fixed' ? 'fixed against rotation and movement at the base' : 'pinned at the base', t = c[1] === 'free' ? 'free at the top (free to sway)' : c[1] === 'pinned' ? 'pinned and held in position at the top' : 'fixed and held in position at the top';
+    return b + ' and ' + t;
+  };
+  // invented steel column section: A, Ix, Iy printed to 0.1, radii to 0.01 from the printed values
+  function s7ColSection(r) {
+    const A = r.step(9, 28, 0.5), ry = r.step(1.8, 3.6, 0.05), ratio = r.pick([2.4, 2.8, 3.2, 3.6, 4.2, 4.8, 5.4]);
+    const Iy = roundTo(A * ry * ry, 1), Ix = roundTo(Iy * ratio, 1);
+    return { A: A, Ix: Ix, Iy: Iy, rx: roundTo(Math.sqrt(Ix / A), 2), ry: roundTo(Math.sqrt(Iy / A), 2) };
+  }
+  const s7Pe = function (E, I, KL) { return Math.PI * Math.PI * E * I / (KL * KL); };
+  // columns drawn side by side. each {L, base, top, brace, lab, id}
+  function s7ColsFig(cols, title) {
+    const n = cols.length, cellW = 560 / n, ybase = 266, maxL = Math.max.apply(null, cols.map(function (c) { return c.L; })), sc = Math.min(9, 180 / maxL), d = dw(640, 340, title);
+    cols.forEach(function (c, i) {
+      const cx = s7r(40 + cellW * (i + 0.5)), h = c.L * sc, yt = s7r(ybase - h);
+      if (c.base === 'fixed') d.shapes.push(sRect(null, cx - 28, ybase, 56, 16, { fill: 'concrete', weight: 2 }));
+      else { d.shapes.push(sPoly(null, [[cx, ybase], [cx - 15, ybase + 24], [cx + 15, ybase + 24]], { weight: 2 }), sLine(cx - 24, ybase + 24, cx + 24, ybase + 24, { weight: 2 })); }
+      d.shapes.push(sLine(cx, ybase, cx, yt, { weight: 4 }));
+      let ytop = yt;
+      if (c.top === 'pinned') { d.shapes.push(sPoly(null, [[cx, yt], [cx - 13, yt - 20], [cx + 13, yt - 20]], { weight: 2 }), sLine(cx - 22, yt - 20, cx + 22, yt - 20, { weight: 2 })); ytop = yt - 20; }
+      if (c.top === 'fixed') { d.shapes.push(sRect(null, cx - 28, yt - 16, 56, 16, { fill: 'concrete', weight: 2 })); ytop = yt - 16; }
+      d.shapes.push(sArrow(cx, s7r(ytop - 40), cx, s7r(ytop - 3), { weight: 3 }), sText(cx + 8, s7r(ytop - 30), 'P', { size: 14 }));
+      if (c.brace) {
+        const ym = s7r(ybase - h / 2);
+        d.shapes.push(sRect(null, cx + 26, ym - 22, 12, 44, { fill: 'concrete', weight: 2 }), sLine(cx, ym, cx + 26, ym, { weight: 3 }), sText(cx + 42, ym + 4, 'brace', { size: 12 }));
+      }
+      d.shapes.push(sDim(cx - 36, ybase, cx - 36, yt, s7Ft(c.L), 0), sText(cx, ybase + 46, c.lab || '', { anchor: 'middle' }));
+      if (c.id) d.shapes.push(sRect(c.id, cx - 14, s7r(ytop - 40), 28, s7r(ybase - ytop + 40), { fill: 'none', weight: 1, dash: true }));
+    });
+    return d;
+  }
+  const s7Tpe = function (v) { return Math.max(0.1, Math.floor(4.9 * Math.abs(v)) / 1000); };
+
+  G['C7-10'] = function (r) {
+    const kind = r.pick(['euler', 'euler', 'slender', 'slender-table', 'hot-column', 'hot-column', 'mc-column', 'mc-column']);
+    const site = r.pick(s7Sites), E = 29000;
+    if (kind === 'hot-column') {
+      const types = r.shuffle([['fixed', 'free', 2.0, false], ['fixed', 'pinned', 0.7, false], ['fixed', 'fixed', 0.5, false], ['pinned', 'pinned', 1.0, false], ['pinned', 'pinned', 1.0, true]]).slice(0, 4);
+      const cols = types.map(function (t, i) { return { base: t[0], top: t[1], K: t[2], brace: t[3], L: r.step(10, 24, 2), lab: 'ABCD'[i], id: 'col-' + 'ABCD'[i] }; });
+      cols.forEach(function (c) { c.KL = c.K * (c.brace ? c.L / 2 : c.L); });
+      const srt = cols.slice().sort(function (a, b) { return b.KL - a.KL; });
+      if (srt[0].KL < 1.1 * srt[1].KL) again();
+      const d = s7ColsFig(cols, 'Four columns of the same section (not to scale)');
+      const words = cols.map(function (c) { return 'Column ' + c.lab + ': ' + c.L + ' ft high, ' + s7EndWords([c.base, c.top]) + (c.brace ? ', with a brace at mid-height that stops sideways movement at that point (so the unbraced length is half the height and $K = 1.0$)' : '') + ' ($K = ' + c.K + '$)'; }).join('; ');
+      const best = srt[0], Iy = r.pick([60, 90, 120, 180]);
+      return hot({
+        prompt: 'Four steel columns in the ' + site + ' have the same section ($I = ' + Iy + '$ in.⁴ about the axis they buckle about, $E = 29{,}000$ ksi) and carry axial loads. ' + words + '. Each column buckles about the same axis, and the effective length factors $K$ are given for the end conditions. Click the column with the smallest Euler buckling load.',
+        drawing: d, answer: [best.id],
+        hints: ['All four columns have the same $E$ and $I$, so the Euler load $\\pi^2 EI/(KL)^2$ depends only on the effective length $KL$.', 'The longest effective length gives the smallest load; a brace halves the unbraced length of a pinned column.'],
+        why: 'Effective lengths $KL$: ' + cols.map(function (c) { return c.lab + ' = ' + c.K + ' \\times ' + (c.brace ? c.L / 2 : c.L) + ' = ' + fx(c.KL, 1) + ' ft'; }).join('; ') + '. Since $P_e \\propto 1/(KL)^2$, column ' + best.lab + ' (largest $KL$, ' + fx(best.KL, 1) + ' ft) has the smallest Euler load: ' + fx(s7Pe(E, Iy, best.KL * 12), 0) + ' kips with $I = ' + Iy + '$ in.⁴.',
+        meta: { kind: kind, cols: cols.map(function (c) { return { K: c.K, L: c.L, brace: c.brace, KL: c.KL }; }), answer: best.id },
+      });
+    }
+    const sec = s7ColSection(r), L = r.step(12, 30, 2), et = r.pick(S7ENDS), K = et[2];
+    const pgSec = 'a steel column with area $A = ' + sec.A + '$ in.², $I_x = ' + sec.Ix + '$ in.⁴, $I_y = ' + sec.Iy + '$ in.⁴ (so $r_x = ' + sec.rx + '$ in. and $r_y = ' + sec.ry + '$ in.)';
+    if (kind === 'euler') {
+      const KL = K * L * 12, Pe = s7Pe(E, sec.Iy, KL);
+      if (Pe < 20 || Pe > 5000) again();
+      const d = s7ColsFig([{ L: L, base: et[0], top: et[1], brace: false, lab: '' }], 'Column and its end conditions (not to scale)');
+      return s7Num({
+        prompt: 'A ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. It is ' + s7EndWords(et) + ', for which $K = ' + K + '$, and it has no intermediate bracing about either axis.' + fig(d) + 'The figure shows the column with its end conditions and axial load. Find the Euler buckling load, in kips, ' + s7Say(1, 'kip') + '.',
+        v: Pe, d: 1, mult: 1, unit: 'kips',
+        hints: ['The column buckles about the axis with the smaller moment of inertia, because that axis has the smaller radius of gyration.', 'Use $P_e = \\pi^2 E I/(KL)^2$ with $KL$ in inches.'],
+        why: 'Weak axis: $I_y = ' + sec.Iy + '$ in.⁴ (smaller than $I_x$). $KL = ' + K + ' \\times ' + L + ' \\times 12 = ' + fx(KL, 1) + '$ in. $P_e = \\pi^2(29{,}000)(' + sec.Iy + ')/(' + fx(KL, 1) + ')^2 = ' + fx(Pe, 1) + '$ kips. (About the strong axis it would be ' + fx(s7Pe(E, sec.Ix, KL), 1) + ' kips, so that axis does not govern.)',
+        meta: { kind: kind, Iy: sec.Iy, Ix: sec.Ix, L: L, K: K, E: E },
+      });
+    }
+    const braced = r.rand() < 0.7, Kx = K, Ky = K, KLx = Kx * L * 12, KLy = Ky * (braced ? L / 2 : L) * 12;
+    const sx = KLx / sec.rx, sy = KLy / sec.ry, Px = s7Pe(E, sec.Ix, KLx), Py = s7Pe(E, sec.Iy, KLy), brTxt = braced ? 'A brace at mid-height prevents buckling about the weak (y) axis at that point, so the unbraced length about the weak axis is half the height; the strong (x) axis is unbraced over the full height.' : 'There is no intermediate bracing about either axis.';
+    const endTxt = 'The column is ' + s7EndWords(et) + ', so $K = ' + K + '$ for both axes (a brace is treated as a pinned point, with the same $K$ on each part).';
+    const d = s7ColsFig([{ L: L, base: et[0], top: et[1], brace: braced, lab: '' }], 'Column and its end conditions (not to scale)');
+    if (kind === 'slender') {
+      const gv = Math.max(sx, sy);
+      return s7Num({
+        prompt: 'A ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + '. ' + endTxt + ' ' + brTxt + fig(d) + 'The figure shows the column with its end conditions' + (braced ? ' and its brace' : '') + '. Find the governing slenderness ratio $KL/r$ (the larger of the two axes), ' + s7Say(1) + '.',
+        v: gv, d: 1, mult: 1,
+        hints: ['Compute $KL/r$ for each axis with that axis\u2019s own unbraced length and radius of gyration.', 'The larger slenderness ratio governs, because it gives the lower buckling stress.'],
+        why: 'Strong axis: $KL/r = ' + K + '(' + L * 12 + ')/' + sec.rx + ' = ' + fx(sx, 1) + '$. Weak axis: $KL/r = ' + K + '(' + fx(braced ? L * 6 : L * 12, 0) + ')/' + sec.ry + ' = ' + fx(sy, 1) + '$. The ' + (sx > sy ? 'strong' : 'weak') + ' axis governs: $KL/r = ' + fx(gv, 1) + '$.',
+        meta: { kind: kind, rx: sec.rx, ry: sec.ry, L: L, K: K, braced: braced },
+      });
+    }
+    if (kind === 'slender-table') {
+      const rows = [['Strong axis (x)', fx(L, 1), s7B(KLx, 1, 1), { v: roundTo(sx, 1), tol: Math.max(0.1, s7Tpe(sx)) }, { v: roundTo(Px, 1), tol: s7Tpe(Px) }],
+        ['Weak axis (y)', fx(braced ? L / 2 : L, 1), s7B(KLy, 1, 1), { v: roundTo(sy, 1), tol: Math.max(0.1, s7Tpe(sy)) }, { v: roundTo(Py, 1), tol: s7Tpe(Py) }],
+        ['Governing Euler load (kips)', '', '', '', { v: roundTo(Math.min(Px, Py), 1), tol: s7Tpe(Math.min(Px, Py)) }]];
+      return s7Tb({
+        prompt: 'A ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. ' + endTxt + ' ' + brTxt + fig(d) + 'The figure shows the column with its end conditions' + (braced ? ' and its brace' : '') + '. Fill in, for each axis, the effective length $KL$ in inches, the slenderness ratio $KL/r$ and the Euler buckling load $\\pi^2 EI/(KL)^2$ in kips, then the governing Euler load. Round each entry ' + s7Say(1) + '.',
+        header: ['Axis', 'Unbraced length (ft)', 'KL (in.)', 'KL/r', 'Euler load (kips)'], rows: rows,
+        hints: ['The effective length is $K$ times the unbraced length for that axis, converted to inches.', 'The axis with the larger $KL/r$ (or the smaller Euler load) governs; the two criteria agree only if $I = A r^2$ holds for both axes.'],
+        why: 'Strong axis: $KL = ' + fx(KLx, 1) + '$ in., $KL/r = ' + fx(sx, 1) + '$, $P_e = ' + fx(Px, 1) + '$ kips. Weak axis: $KL = ' + fx(KLy, 1) + '$ in., $KL/r = ' + fx(sy, 1) + '$, $P_e = ' + fx(Py, 1) + '$ kips. The smaller Euler load, ' + fx(Math.min(Px, Py), 1) + ' kips, governs (the ' + (Px < Py ? 'strong' : 'weak') + ' axis).',
+        meta: { kind: kind, A: sec.A, Ix: sec.Ix, Iy: sec.Iy, rx: sec.rx, ry: sec.ry, L: L, K: K, braced: braced, E: E },
+      });
+    }
+    // mc-column: the governing Euler load with a brace at mid-height about the weak axis
+    const Lw = L / 2, gov = Math.min(Px, Py), govI = Px < Py ? sec.Ix : sec.Iy, govKL = Px < Py ? KLx : KLy;
+    const bracedAll = true, KLy2 = K * Lw * 12, Py2 = s7Pe(E, sec.Iy, KLy2), gov2 = Math.min(Px, Py2), isX = Px < Py2;
+    const vals = [gov2, Math.max(Px, Py2), s7Pe(E, isX ? sec.Ix : sec.Iy, (isX ? L : Lw) * 12), s7Pe(E, sec.Iy, K * L * 12)];
+    if (K === 1) again();
+    const dd = s7ColsFig([{ L: L, base: et[0], top: et[1], brace: true, lab: '' }], 'Column with a brace at mid-height (not to scale)');
+    return s7Mc(r, {
+      prompt: 'A ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. It is ' + s7EndWords(et) + ' ($K = ' + K + '$ for both axes), and a brace at mid-height prevents buckling about the weak (y) axis at that point, so the unbraced length about the weak axis is ' + Lw + ' ft; about the strong axis it is ' + L + ' ft.' + fig(dd) +
+        'The figure shows the column, its end conditions and the brace. What is the Euler buckling load of the column?',
+      vals: vals, d: 1, fmt: function (v) { return fx(v, 1) + ' kips'; },
+      hints: ['Compute the Euler load about each axis with that axis\u2019s own moment of inertia and unbraced length; the smaller load governs.', 'Do not assume the weak axis governs: the brace may make it stronger than the strong axis.'],
+      why: 'Strong axis: $P_e = \\pi^2(29{,}000)(' + sec.Ix + ')/(' + K + ' \\times ' + L * 12 + ')^2 = ' + fx(Px, 1) + '$ kips. Weak axis, braced: $P_e = \\pi^2(29{,}000)(' + sec.Iy + ')/(' + K + ' \\times ' + Lw * 12 + ')^2 = ' + fx(Py2, 1) + '$ kips. The smaller, ' + fx(gov2, 1) + ' kips, governs (the ' + (isX ? 'strong' : 'weak') + ' axis). ' +
+        fx(vals[1], 1) + ' kips is the load of the axis that does not govern; ' + fx(vals[2], 1) + ' kips ignores $K$ on the governing axis (pinned-pinned assumed); ' + fx(vals[3], 1) + ' kips uses the weak axis over the full height and ignores the brace.',
+      meta: { kind: kind, Ix: sec.Ix, Iy: sec.Iy, L: L, K: K, E: E },
+    });
+  };
+
+  // =================== C7-11 Load combinations ===================
+  function s7Lrfd(D, L, S) {
+    return [1.4 * D, 1.2 * D + 1.6 * L + 0.5 * S, 1.2 * D + 1.6 * S + L];
+  }
+  function s7Asd(D, L, S) {
+    return [D + L, D + S, D + 0.75 * L + 0.75 * S];
+  }
+  const S7LRFD_TXT = 'Use these combinations: $1.4D$, $1.2D + 1.6L + 0.5S$ and $1.2D + 1.6S + L$.';
+  const S7ASD_TXT = 'Use these allowable stress design combinations: $D + L$, $D + S$ and $D + 0.75L + 0.75S$.';
+  function s7LoadsTxt(D, L, S) {
+    return 'dead load $D = ' + D + '$ kips, live load $L = ' + L + '$ kips and snow load $S = ' + S + '$ kips';
+  }
+  function s7Top2(a) { const s = a.slice().sort(function (x, y) { return y - x; }); return s[0] >= 1.03 * s[1]; }
+
+  G['C7-11'] = function (r) {
+    const kind = r.pick(['governing', 'governing', 'uplift', 'llr', 'llr', 'combo-table', 'asd', 'mc-combo', 'mc-combo']);
+    const site = r.pick(s7Sites);
+    const D = r.step(8, 40, 1), L = r.step(6, 50, 1), S = r.step(4, 36, 1);
+    if (kind === 'governing' || kind === 'combo-table' || kind === 'mc-combo') {
+      const c = s7Lrfd(D, L, S), gov = Math.max(c[0], c[1], c[2]), gi = c.indexOf(gov);
+      if (!s7Top2(c)) again();
+      const names = ['1.4D', '1.2D + 1.6L + 0.5S', '1.2D + 1.6S + L'];
+      const base = 'A column in the ' + site + ' carries ' + s7LoadsTxt(D, L, S) + '. ' + S7LRFD_TXT + ' ';
+      const why = 'Combination 1: $1.4(' + D + ') = ' + fx(c[0], 1) + '$. Combination 2: $1.2(' + D + ') + 1.6(' + L + ') + 0.5(' + S + ') = ' + fx(c[1], 1) + '$. Combination 3: $1.2(' + D + ') + 1.6(' + S + ') + ' + L + ' = ' + fx(c[2], 1) + '$. The largest is ' + fx(gov, 1) + ' kips, from $' + names[gi] + '$';
+      if (kind === 'governing') {
+        return s7Num({
+          prompt: base + 'Find the required strength (the largest factored load), ' + s7Say(1, 'kip') + '.',
+          v: gov, d: 1, mult: 1, unit: 'kips',
+          hints: ['Evaluate all three combinations with the same loads.', 'The required strength is the largest of the three.'],
+          why: why + '.', meta: { kind: kind, D: D, L: L, S: S },
+        });
+      }
+      if (kind === 'combo-table') {
+        const rows = [0, 1, 2].map(function (i) { return [names[i], s7B(c[i], 1, 1)]; });
+        rows.push(['Governing (largest)', s7B(gov, 1, 1)]);
+        return s7Tb({
+          prompt: base + 'Fill in each factored load, ' + s7Say(1, 'kip') + ', and the governing value.',
+          header: ['Combination', 'Factored load (kips)'], rows: rows,
+          hints: ['Multiply each load by its factor and add.', 'The governing value is the largest of the three.'],
+          why: why + '.', meta: { kind: kind, D: D, L: L, S: S },
+        });
+      }
+      const vals = [gov, D + L + S, 1.2 * D + 1.6 * L + 1.6 * S, c.slice().sort(function (x, y) { return y - x; })[1]];
+      return s7Mc(r, {
+        prompt: base + 'What is the required strength?',
+        vals: vals, d: 1, fmt: function (v) { return fx(v, 1) + ' kips'; },
+        hints: ['Compute all three combinations before choosing.', 'The factors apply to each load separately; the sum of the unfactored loads is not a combination.'],
+        why: why + '. ' + fx(vals[1], 1) + ' kips is the unfactored sum; ' + fx(vals[2], 1) + ' kips applies the factor 1.6 to both live and snow loads together, which no combination does; ' + fx(vals[3], 1) + ' kips is the second-largest combination, not the governing one.',
+        meta: { kind: kind, D: D, L: L, S: S },
+      });
+    }
+    if (kind === 'asd') {
+      const c = s7Asd(D, L, S), gov = Math.max(c[0], c[1], c[2]);
+      if (!s7Top2(c)) again();
+      const A = r.step(2, 6, 0.5), sig = gov / A;
+      const names = ['D + L', 'D + S', 'D + 0.75L + 0.75S'];
+      return s7Num({
+        prompt: 'A short column in the ' + site + ' carries service ' + s7LoadsTxt(D, L, S) + ' and has a cross-sectional area of ' + A + ' in.². ' + S7ASD_TXT + ' Find the stress in the column under the governing combination, in ksi, ' + s7Say(2, 'ksi').replace('whole number', 'whole number') + '.',
+        v: sig, d: 2, mult: 1, unit: 'ksi',
+        hints: ['Find the governing load first: evaluate all three combinations with the service loads.', 'Stress is the governing load divided by the area.'],
+        why: '$D + L = ' + fx(c[0], 2) + '$, $D + S = ' + fx(c[1], 2) + '$, $D + 0.75L + 0.75S = ' + fx(c[2], 2) + '$ kips. The largest is ' + fx(gov, 2) + ' kips ($' + names[c.indexOf(gov)] + '$), so $\\sigma = ' + fx(gov, 2) + '/' + A + ' = ' + fx(sig, 2) + '$ ksi.',
+        meta: { kind: kind, D: D, L: L, S: S, A: A },
+      });
+    }
+    if (kind === 'uplift') {
+      const Dr = r.step(6, 30, 1), W = r.step(Math.ceil(0.9 * Dr + 4), Math.ceil(0.9 * Dr + 30), 1);
+      const net = W - 0.9 * Dr;
+      return s7Num({
+        prompt: 'The roof of the ' + site + ' is held down at one column by a dead load of $D = ' + Dr + '$ kips, and wind suction pulls it up with $W = ' + W + '$ kips. For uplift, use the combination $0.9D + 1.0W$, with $W$ acting upward and $D$ downward. Find the net upward force the connection must resist, ' + s7Say(1, 'kip') + '.',
+        v: net, d: 1, mult: 1, unit: 'kips',
+        hints: ['The dead load helps here: reduce it by the factor 0.9.', 'Net uplift is the wind force minus the reduced dead load.'],
+        why: 'Reduced dead load $0.9(' + Dr + ') = ' + fx(0.9 * Dr, 2) + '$ kips downward. Net uplift $= ' + W + ' - ' + fx(0.9 * Dr, 2) + ' = ' + fx(net, 1) + '$ kips. (Using $1.2D$ would give ' + fx(W - 1.2 * Dr, 1) + ' kips and understate the uplift.)',
+        meta: { kind: kind, D: Dr, W: W },
+      });
+    }
+    // llr
+    const L0 = r.pick([40, 50, 60, 80, 100]), KLL = r.pick([1, 2, 4]), AT = r.step(150, 900, 50), fl = r.pick([1, 2, 3, 4]);
+    const lim = fl >= 2 ? 0.4 : 0.5, f = 0.25 + 15 / Math.sqrt(KLL * AT);
+    if (KLL * AT < 500 || f > 0.95) again();
+    const Lr = L0 * Math.max(f, lim);
+    if (f < lim) again();
+    const supp = fl === 1 ? 'the member supports one floor, so the reduced load may not be less than $0.5L_0$' : 'the member supports ' + fl + ' floors, so the reduced load may not be less than $0.4L_0$';
+    return s7Num({
+      prompt: 'A member in the ' + site + ' supports a tributary area of $A_T = ' + AT + '$ ft² with an unreduced live load $L_0 = ' + L0 + '$ psf. Use the reduction $L = L_0\\left(0.25 + \\dfrac{15}{\\sqrt{K_{LL} A_T}}\\right)$ with $K_{LL} = ' + KLL + '$ (values to use for the problem); ' + supp + '. Find the reduced live load, in psf, ' + s7Say(1, 'psf') + '.',
+      v: Lr, d: 1, mult: 1, unit: 'psf',
+      hints: ['Compute $K_{LL}A_T$, take its square root, and divide 15 by it.', 'Check the result against the lower limit on the reduced load.'],
+      why: '$K_{LL}A_T = ' + KLL * AT + '$, $\\sqrt{} = ' + fx(Math.sqrt(KLL * AT), 2) + '$, factor $= 0.25 + 15/' + fx(Math.sqrt(KLL * AT), 2) + ' = ' + fx(f, 3) + '$, which exceeds the limit ' + lim + '. $L = ' + L0 + ' \\times ' + fx(f, 3) + ' = ' + fx(Lr, 1) + '$ psf.',
+      meta: { kind: kind, L0: L0, KLL: KLL, AT: AT, fl: fl },
+    });
+  };

@@ -13,7 +13,7 @@
     return MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear();
   }
   // hours as text: 2 h, 1.5 h
-  const k14Hrs = function (h) { return (h % 1 ? fx(h, 1) : String(h)) + ' h'; };
+  const k14Hrs = function (h) { return String(h) + ' h'; };
   const k14Dist = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); };
   const k14Take = function (r, arr, n) { return r.shuffle(arr).slice(0, n); };
   // a multiple-choice item from the right text and three {t, why} wrong texts; the solution names each by its content
@@ -398,8 +398,8 @@
   // ===== C14-04: allowable height and area =====
   // a site plan: a building with an open-space strip on each side; sides = {north: {w: ft, label}, east: ..., south: ..., west: ...}; ids true makes the strips clickable
   function k14Front(sides, ids) {
-    const d = dw(700, 400, 'Site plan: open space around a building (not to scale)');
-    const bx = 260, by = 135, bw = 180, bh = 110;
+    const d = dw(700, 345, 'Site plan: open space around a building (not to scale)');
+    const bx = 260, by = 112, bw = 180, bh = 110;
     const th = function (w) { return Math.max(24, Math.min(84, w * 2.4)); };
     const tN = th(sides.north.w), tS = th(sides.south.w), tE = th(sides.east.w), tW = th(sides.west.w);
     d.shapes.push(sRect(ids ? 'north-side' : null, bx, by - tN, bw, tN, { fill: 'none', weight: 1 }));
@@ -743,7 +743,7 @@
   const k14GL = ['A', 'B', 'F', 'M', 'R', 'S'];
   const k14Sep = function (a, b, spr) { if (a === b) return 0; const v = k14SepT[[a, b].sort().join('')]; return spr ? Math.max(1, v - 1) : v; };
   const k14Door = function (wall, cat) { return wall >= 3 ? 3 : wall >= 2 ? 1.5 : wall >= 1 ? (cat === 'exit' ? 1 : 0.75) : 0; };
-  const k14SepMat = function () { return k14Md([''].concat(k14GL.map(function (g) { return 'Group ' + g; })), k14GL.map(function (a) { return ['Group ' + a].concat(k14GL.map(function (b) { return String(k14Sep(a, b, false)); })); })); };
+  const k14SepMat = function () { return '\n\n' + k14Md([''].concat(k14GL.map(function (g) { return 'Group ' + g; })), k14GL.map(function (a) { return ['Group ' + a].concat(k14GL.map(function (b) { return String(k14Sep(a, b, false)); })); })) + '\n'; };
   const k14DoorTab = k14Md(['Wall rating', 'Required door (fire-protection) rating'], [['3 h', '3 h'], ['2 h', '1.5 h'], ['1 h, exit or shaft enclosure', '1 h'], ['1 h, any other wall', '0.75 h']]);
   const k14SprRule = ' Where the building is sprinklered throughout, each required separation between occupancies is reduced by 1 h, but not below 1 h.';
 
@@ -1080,17 +1080,17 @@
     const as = { wc: 'centerline ' + val.wc + ' in. from the side wall', turn: 'circle ' + val.turn + ' in. in diameter', door: 'clear width ' + val.door + ' in.', disp: 'operable part ' + val.disp + ' in. above the floor', lav: val.lav[0] + ' in. by ' + val.lav[1] + ' in.' };
     const L = {}; els.forEach(function (e, k) { L[e] = k14LET[letters[k]]; });
     const x0 = 30, y0 = 40, S = 2.8, RW = 336, RH = 308, cxw = x0 + RW - val.wc * S, rt = val.turn / 2 * S;
-    const d = dw(560, 470, 'Single-user toilet room, 10\u2032-0\u2033 by 9\u2032-2\u2033 (not to scale)');
+    const d = dw(480, 470, 'Single-user toilet room, 10\u2032-0\u2033 by 9\u2032-2\u2033 (not to scale)');
     d.shapes.push(sRect(null, x0, y0, RW, RH, { weight: 4 }));
     d.shapes.push(sRect('wc', cxw - 21, y0, 42, 78, { fill: 'white', weight: 2, label: L.wc }));
     d.shapes.push(sRect('lav', x0 + 30, y0, 67, 56, { fill: 'white', weight: 2, label: L.lav }));
     d.shapes.push(sRect('disp', x0, y0 + 170, 24, 46, { fill: 'white', weight: 2, label: L.disp }));
     d.shapes.push(sCircle('turn', x0 + RW / 2 + 10, y0 + 197, rt, { weight: 1, dash: true, label: L.turn }));
     d.shapes.push(sDoor(148, y0 + RH, 101, 0));
-    d.shapes.push(sZone('door', 148, y0 + RH - 10, 101, 26, { label: L.door }));
+    d.shapes.push(sZone('door', 148, y0 + RH - 4, 101, 26, { label: L.door }));
     d.shapes.push(sDim(x0, y0, x0 + RW, y0, '10\u2032-0\u2033', 14));
     d.shapes.push(sDim(x0 + RW, y0, x0 + RW, y0 + RH, '9\u2032-2\u2033', 18));
-    d.shapes.push(sNorth(500, 70, 14));
+    d.shapes.push(sNorth(440, 70, 14));
     const ord = els.slice().sort(function (a, b) { return L[a] < L[b] ? -1 : 1; });
     return hot({
       prompt: 'The plan shows a single-user toilet room with five lettered elements. As built, they are:\n\n' + k14Md(['Letter', 'Element', 'As built'], ord.map(function (e) { return [L[e], nm[e], as[e]]; })) +
@@ -1176,7 +1176,7 @@
     if (W > 150 || D > 170) again();
     const sc = Math.min(300 / W, 340 / D), X0 = 40, Y0 = 30, px = function (x) { return X0 + x * sc; }, py = function (y) { return Y0 + (D - y) * sc; };
     const letters = r.shuffle([0, 1, 2, 3]), Lt = {}; parts.forEach(function (p, k) { Lt[p] = k14LET[letters[k]]; });
-    const d = dw(520, Math.round(Y0 + D * sc + 50), 'Site plan with a proposed building in four parts (not to scale)');
+    const d = dw(420, Math.round(Y0 + D * sc + 50), 'Site plan with a proposed building in four parts (not to scale)');
     d.shapes.push(sRect(null, X0, Y0, W * sc, D * sc, { weight: 2 }));
     d.shapes.push(sRect('part-' + Lt.main.toLowerCase(), px(dW), py(fm + md), mw * sc, md * sc, { weight: 3, label: Lt.main }));
     d.shapes.push(sRect('part-' + Lt.porch.toLowerCase(), px(dW + 4), py(fm), pw * sc, (fm - dp) * sc, { weight: 3, label: Lt.porch }));
@@ -1187,7 +1187,7 @@
     d.shapes.push(sDim(px(W - dE), py(fm + wd / 2), px(W), py(fm + wd / 2), dE + ' ft', 0));
     d.shapes.push(sDim(px(dW + 4 + aw / 2), py(D - dR), px(dW + 4 + aw / 2), py(D), dR + ' ft', 0));
     d.shapes.push(sText(X0 + W * sc / 2, Y0 + D * sc + 24, 'Street', { anchor: 'middle', size: 14 }));
-    d.shapes.push(sNorth(490, 50, 12));
+    d.shapes.push(sNorth(385, 50, 12));
     const nm = { porch: 'Entry porch (front)', main: 'Main block', wing: 'East wing', addition: 'Rear addition' };
     const order = parts.slice().sort(function (a, b) { return Lt[a] < Lt[b] ? -1 : 1; });
     const line = { porch: 'front lot line', main: 'west side lot line', wing: 'east side lot line', addition: 'rear lot line' };
@@ -1292,7 +1292,7 @@
     const xs = r.shuffle([0, 1, 2]).map(function (k) { return X0 + 70 + k * ((LM * sc - 140) / 2.4); }).sort(function (a, b) { return a - b; }), ups = r.shuffle([true, false, true]);
     const letters = r.shuffle([0, 1, 2, 3]), id = ['main', 'branch-1', 'branch-2', 'branch-3'], Lt = {};
     id.forEach(function (n, k) { Lt[n] = k14LET[letters[k]]; });
-    const d = dw(700, 420, 'Corridors of one floor (not to scale)');
+    const d = dw(700, 440, 'Corridors of one floor (not to scale)');
     d.shapes.push(sRect('main', X0, yM - cwid / 2, LM * sc, cwid, { weight: 2, fill: 'none', label: Lt.main }));
     const dd = [];
     xs.forEach(function (x, k) {
@@ -1301,7 +1301,7 @@
       d.shapes.push(sText(x + cwid / 2 + 8, y0 + len / 2, lens[k] + ' ft', { size: 14 }));
     });
     d.shapes.push(sText(X0 - 8, yM, 'Exit', { anchor: 'end', size: 14 })); d.shapes.push(sText(XM + 8, yM, 'Exit', { size: 14 }));
-    d.shapes.push(sDim(X0, 400, XM, 400, LM + ' ft', 0));
+    d.shapes.push(sDim(X0, 412, XM, 412, LM + ' ft', 0));
     d.shapes.push(sNorth(670, 50, 14));
     const win = 'branch-' + (lens.indexOf(over) + 1);
     const order = id.slice().sort(function (a, b) { return Lt[a] < Lt[b] ? -1 : 1; });

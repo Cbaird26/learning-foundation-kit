@@ -1230,3 +1230,136 @@
       why: fill(s.right) + ' The other choices fail for this climate: ' + s.wrong.map(function (w) { return '"' + fill(w).replace(/\.$/, '') + '" ignores what the climate provides'; }).join('; ') + '.',
       meta: { kind: kind, scenario: E10STRAT.indexOf(s) } });
   };
+
+  // ---------- C10-10 Daylighting ----------
+  // a plan of a side-lit room (window wall at the left, north arrow): depth Dr ft, width Wr ft, desks [{id, d (ft from the window wall to the center), y (ft from the top wall)}]
+  function e10DayPlan(Dr, Wr, desks, clickable) {
+    const sc = Math.min(440 / Dr, 320 / Wr), x0 = 90, y0 = 46, w = Dr * sc, hgt = Wr * sc, d = dw(640, Math.round(y0 + hgt + 74), 'Plan of a classroom (window wall at the left; desks lettered)');
+    d.shapes.push(sRect(null, x0, y0, w, hgt, { weight: 3 }));
+    d.shapes.push(sWindow(x0, y0 + hgt * 0.12, x0, y0 + hgt * 0.88));
+    (desks || []).forEach(function (k) { d.shapes.push(sRect(clickable === false ? null : k.id, x0 + k.d * sc - 20, y0 + k.y * sc - 13, 40, 26, { weight: 2, fill: 'white', label: k.id })); });
+    d.shapes.push(sDim(x0, y0 + hgt + 30, x0 + w, y0 + hgt + 30, ftin(Dr), 0));
+    d.shapes.push(sDim(x0 + w + 36, y0, x0 + w + 36, y0 + hgt, ftin(Wr), 0));
+    d.shapes.push(sNorth(x0 - 46, y0 + 20, 15));
+    return d;
+  }
+  // a classroom with glass area, surfaces and reflectances for the average daylight factor
+  function e10Dayroom(r) {
+    const L = r.step(24, 36, 2), W = r.step(18, 26, 2), H = r.pick([9, 10, 11]), n = r.int(3, 7), w = r.pick([3, 4, 5]), hh = r.pick([5, 6, 7]), Wg = n * w * hh;
+    const rf = r.pick([0.2, 0.25, 0.3, 0.35]), rc = r.pick([0.7, 0.75, 0.8]), rw = r.pick([0.5, 0.55, 0.6, 0.65, 0.7]), T = r.pick([0.65, 0.7, 0.75, 0.8]), th = r.pick([60, 70, 75, 80, 90]), M = r.pick([0.8, 0.85, 0.9, 0.95]);
+    const Af = L * W, Aw = 2 * (L + W) * H - Wg, A = 2 * Af + Aw + Wg, R = (rf * Af + rc * Af + rw * Aw + 0.1 * Wg) / A, DF = T * Wg * th * M / (A * (1 - R * R));
+    return { L: L, W: W, H: H, n: n, w: w, hh: hh, Wg: Wg, rf: rf, rc: rc, rw: rw, T: T, th: th, M: M, Af: Af, Aw: Aw, A: A, R: R, DF: DF };
+  }
+  function e10DayroomText(q, proj) {
+    return 'A classroom of ' + proj + ' is ' + q.L + ' ft by ' + q.W + ' ft with a ' + q.H + '-ft ceiling. Its window wall has ' + q.n + ' windows, each ' + q.w + ' ft wide by ' + q.hh + ' ft high (' + q.Wg + ' ft² of glass in all). The glass has a visible transmittance of ' + fx(q.T, 2) + ', the angle of visible sky seen from the middle of a window is ' + q.th + '°, and the maintenance factor is ' + fx(q.M, 2) +
+      '. Reflectances: floor ' + fx(q.rf, 2) + ', ceiling ' + fx(q.rc, 2) + ', walls ' + fx(q.rw, 2) + ' (the window wall area excludes the glass), and the glass counts as ' + fx(0.1, 2) + '. $A$ is the area of all interior surfaces, including the floor, ceiling, walls and glass, and $R$ is their area-weighted average reflectance. The average daylight factor is $\\text{DF} = T\\,W\\,\\theta\\,M/[A\\,(1 - R^2)]$ in percent, with $W$ the glass area and $\\theta$ in degrees. ';
+  }
+
+  G['C10-10'] = function (r) {
+    const kind = r.pick(['df', 'df-average', 'glass', 'depth-lumens', 'hot-beyond', 'hot-lowest', 'df-mc']), proj = r.pick(E10PROJ);
+    if (kind === 'df') {
+      const v = r.pick(['df', 'illum']);
+      if (v === 'df') {
+        const Eout = r.step(5000, 20000, 500), Ein = r.step(10, 60, 2) / 1, df = Ein * 10.764 / Eout * 100;
+        if (df < 0.5 || df > 8) again();
+        return e10Num({
+          prompt: 'On a heavily overcast day, a light meter at a desk in a classroom of ' + proj + ' reads ' + Ein + ' fc. At the same moment an unobstructed horizontal sensor outdoors reads ' + fmtc(Eout, 0) + ' lux. One footcandle is 10.764 lux. Find the daylight factor at the desk, in percent, to the nearest 0.1%.',
+          v: df, d: 1, unit: '%',
+          hints: ['Put both readings in the same unit first; the daylight factor is a ratio of illuminances.', '$\\text{DF} = E_{in}/E_{out} \\times 100\\%$, with $E_{in}$ converted from footcandles to lux.'],
+          why: '$E_{in} = ' + Ein + ' \\times 10.764 = ' + fx(Ein * 10.764, 1) + '$ lux. $\\text{DF} = ' + fx(Ein * 10.764, 1) + ' / ' + tnum(Eout, 0) + ' \\times 100 = ' + fx(df, 2) + '\\%$, or ' + fx(df, 1) + '% to the nearest 0.1. Dividing footcandles by lux directly would give a number 10.764 times too small.',
+          meta: { kind: kind, variant: v, Ein: Ein, Eout: Eout },
+        });
+      }
+      const DF = r.step(1.5, 6, 0.1), Eout = r.step(400, 1500, 50), Ein = DF / 100 * Eout;
+      return e10Num({
+        prompt: 'The classroom of ' + proj + ' has a daylight factor of ' + fx(DF, 1) + '% at a desk near the window wall. At a moment when an unobstructed horizontal sensor outdoors reads ' + fmtc(Eout, 0) + ' fc under a uniformly overcast sky, what is the illuminance at the desk, to the nearest 0.1 fc?',
+        v: Ein, d: 1, unit: 'fc',
+        hints: ['The daylight factor is the ratio of the indoor illuminance to the outdoor one, as a percentage.', 'Convert the percentage to a fraction and multiply by the outdoor illuminance; both are already in footcandles.'],
+        why: '$E_{in} = \\text{DF} \\times E_{out} = ' + fx(DF / 100, 3) + ' \\times ' + tnum(Eout, 0) + ' = ' + fx(Ein, 2) + '$ fc, or ' + fx(Ein, 1) + ' fc to the nearest 0.1.',
+        meta: { kind: kind, variant: v, DF: DF, Eout: Eout },
+      });
+    }
+    if (kind === 'df-average' || kind === 'df-mc' || kind === 'glass') {
+      const q = e10Dayroom(r), meta = { kind: kind, L: q.L, W: q.W, H: q.H, n: q.n, w: q.w, hh: q.hh, rf: q.rf, rc: q.rc, rw: q.rw, T: q.T, th: q.th, M: q.M };
+      const figs = fig(e10DayPlan(q.L, q.W, [])) + 'The plan shows the room\'s plan dimensions and its window wall at the left.';
+      if (kind === 'df-average') {
+        return e10Num({
+          prompt: e10DayroomText(q, proj) + 'Find the average daylight factor of the room, to the nearest 0.1%. Round only at the end.' + figs,
+          v: q.DF, d: 1, tol: '0.1', unit: '%',
+          hints: ['Find the surface areas first: floor, ceiling, walls net of the glass, and the glass; their sum is $A$.', 'Weight each reflectance by its area to get $R$, then evaluate $T W \\theta M / [A(1 - R^2)]$.'],
+          why: 'Floor and ceiling ' + q.Af + ' ft² each; walls $2(' + q.L + ' + ' + q.W + ')(' + q.H + ') - ' + q.Wg + ' = ' + q.Aw + '$ ft²; glass ' + q.Wg + ' ft². $A = ' + fmtc(q.A, 0) + '$ ft². $R = (' + fx(q.rf, 2) + ' \\times ' + q.Af + ' + ' + fx(q.rc, 2) + ' \\times ' + q.Af + ' + ' + fx(q.rw, 2) + ' \\times ' + q.Aw + ' + 0.1 \\times ' + q.Wg + ')/' + fmtc(q.A, 0) + ' = ' + fx(q.R, 3) + '$. $\\text{DF} = ' + fx(q.T, 2) + ' \\times ' + q.Wg + ' \\times ' + q.th + ' \\times ' + fx(q.M, 2) + '/[' + fmtc(q.A, 0) + ' \\times (1 - ' + fx(q.R * q.R, 3) + ')] = ' + fx(q.DF, 2) + '\\%$, or ' + fx(q.DF, 1) + '% to the nearest 0.1.',
+          meta: meta,
+        });
+      }
+      if (kind === 'glass') {
+        const tgt = r.pick([2, 2.5, 3, 4, 5]), Wn = tgt * q.A * (1 - q.R * q.R) / (q.T * q.th * q.M), Rr = roundTo(q.R, 3);
+        const Wk = tgt * q.A * (1 - Rr * Rr) / (q.T * q.th * q.M);
+        if (Wk < 20) again();
+        return e10Num({
+          prompt: 'A classroom of ' + proj + ' has interior surfaces of total area $A = ' + fmtc(q.A, 0) + '$ ft² with an area-weighted average reflectance $R = ' + fx(Rr, 3) + '$. Its glass has a visible transmittance of ' + fx(q.T, 2) + ', the angle of visible sky from the middle of a window is ' + q.th + '°, and the maintenance factor is ' + fx(q.M, 2) +
+            '. The average daylight factor is $\\text{DF} = T\\,W\\,\\theta\\,M/[A\\,(1 - R^2)]$ in percent, with $W$ the glass area and $\\theta$ in degrees. What glass area is needed for an average daylight factor of ' + fx(tgt, 1) + '%, to the nearest whole number of square feet?',
+          v: Wk, d: 0, unit: 'ft²',
+          hints: ['Solve the average daylight factor formula for the glass area $W$.', '$W = \\text{DF}\\,A\\,(1 - R^2)/(T\\,\\theta\\,M)$, with the daylight factor in percent as the formula uses it.'],
+          why: '$W = ' + fx(tgt, 1) + ' \\times ' + fmtc(q.A, 0).replace(',', '{,}') + ' \\times (1 - ' + fx(Rr * Rr, 4) + ')/(' + fx(q.T, 2) + ' \\times ' + q.th + ' \\times ' + fx(q.M, 2) + ') = ' + fx(Wk, 1) + '$ ft², or ' + fx(Wk, 0) + ' ft² to the nearest whole number.',
+          meta: { kind: kind, A: q.A, R: Rr, T: q.T, th: q.th, M: q.M, tgt: tgt },
+        });
+      }
+      // df-mc
+      const e1 = q.T * q.Wg * q.th * q.M / (q.A * (1 - q.R)), e2 = q.T * q.Wg * q.th * q.M / (q.Af * (1 - q.R * q.R)), e3 = q.T * q.Wg * q.th / (q.A * (1 - q.R * q.R));
+      const vals = [q.DF, e1, e2, e3].map(function (x) { return roundTo(x, 1); });
+      if (!spread(vals, 0.04)) again();
+      const f = function (x) { return fx(x, 1) + '%'; };
+      return mc(r, {
+        prompt: e10DayroomText(q, proj) + 'What is the average daylight factor of the room?' + figs,
+        right: f(vals[0]), wrong: [f(vals[1]), f(vals[2]), f(vals[3])],
+        hints: ['The area $A$ in the formula is the total area of all the room\'s interior surfaces, not just the floor.', 'The reflectance enters as $1 - R^2$, and the maintenance factor multiplies the glass term.'],
+        why: '$A = ' + fmtc(q.A, 0) + '$ ft², $R = ' + fx(q.R, 3) + '$, so $\\text{DF} = ' + fx(q.DF, 2) + '\\%$. ' + f(vals[1]) + ' uses $(1 - R)$ instead of $(1 - R^2)$; ' + f(vals[2]) + ' uses only the floor area for $A$; ' + f(vals[3]) + ' leaves out the maintenance factor.',
+        meta: meta,
+      });
+    }
+    if (kind === 'depth-lumens') {
+      const k = r.pick([1.5, 2, 2.5]), hd = r.pick([8, 9, 10]), Dr = r.step(26, 40, 2), Wr = r.step(18, 30, 2), Z = k * hd, E = r.pick([30, 40, 50]), lum = r.pick([3200, 4000, 5000, 6000]), cu = r.pick([0.5, 0.55, 0.6, 0.65]), llf = r.pick([0.7, 0.75, 0.8, 0.85]);
+      if (Dr - Z < 4) again();
+      const Ab = Wr * (Dr - Z), x = E * Ab / (lum * cu * llf);
+      if (Math.abs(x - Math.round(x)) < 0.06 || x < 1.5) again();
+      return e10Num({
+        prompt: 'A classroom of ' + proj + ' is ' + Dr + ' ft deep from its window wall and ' + Wr + ' ft wide. The window head is ' + hd + ' ft above the floor. As a rule of thumb for this problem, the daylit zone reaches ' + fx(k, 1) + ' times the head height from the window wall; the part of the room beyond it will be lit by electric light alone, to an average ' + E + ' fc. Each luminaire gives ' + fmtc(lum, 0) + ' lumens, with a coefficient of utilization of ' + fx(cu, 2) + ' and a light loss factor of ' + fx(llf, 2) +
+          '. Use $N = EA/(\\text{lumens} \\times \\text{CU} \\times \\text{LLF})$ with $A$ the floor area beyond the daylit zone, and round up to a whole number of luminaires. How many luminaires does that part of the room need?' + fig(e10DayPlan(Dr, Wr, [])) + 'The plan shows the room\'s depth and width with its window wall at the left.',
+        v: Math.ceil(x), d: 0, tol: '0', unit: 'luminaires',
+        hints: ['Find the depth of the daylit zone from the rule of thumb, and subtract it from the room depth to get the depth that needs electric light.', 'Multiply that depth by the room width for the area, then apply the lumen method and round up.'],
+        why: 'The daylit depth is $' + fx(k, 1) + ' \\times ' + hd + ' = ' + fx(Z, 1) + '$ ft, leaving $' + Dr + ' - ' + fx(Z, 1) + ' = ' + fx(Dr - Z, 1) + '$ ft, or $A = ' + fx(Dr - Z, 1) + ' \\times ' + Wr + ' = ' + fx(Ab, 1) + '$ ft². $N = ' + E + ' \\times ' + fx(Ab, 1) + '/(' + tnum(lum, 0) + ' \\times ' + fx(cu, 2) + ' \\times ' + fx(llf, 2) + ') = ' + fx(x, 2) + '$, which rounds up to ' + Math.ceil(x) + ' luminaires.',
+        meta: { kind: kind, k: k, hd: hd, Dr: Dr, Wr: Wr, E: E, lum: lum, cu: cu, llf: llf },
+      });
+    }
+    // hotspots on a classroom plan
+    const Dr = r.step(24, 36, 2), Wr = r.step(18, 26, 2), n = 6, ids = 'ABCDEF'.split(''), ys = r.shuffle([0, 1, 2, 3, 4, 5]).map(function (i) { return Wr * (0.1 + 0.8 * (i + 0.5) / 6); });
+    if (kind === 'hot-beyond') {
+      const k = r.pick([1.5, 2, 2.5]), hd = r.pick([8, 9, 10]), Z = k * hd;
+      if (Dr - Z < 6) again();
+      const ds = []; for (let i = 0; i < n - 1; i++) ds.push(roundTo(2 + r.rand() * (Z - 2 - 3.0), 1));
+      ds.push(roundTo(Z + 2.5 + r.rand() * (Dr - 2.5 - Z - 2.5 - 1.5 > 0 ? Dr - 2.5 - Z - 2.5 : 0.5), 1));
+      if (ds[n - 1] > Dr - 2.5) again();
+      const perm = r.shuffle([0, 1, 2, 3, 4, 5]), desks = perm.map(function (p, i) { return { id: ids[i], d: ds[p], y: ys[i] }; }), ans = ids[perm.indexOf(n - 1)];
+      return hot({
+        prompt: 'The plan shows a classroom of ' + proj + ' with its window wall at the left. The window head is ' + hd + ' ft above the floor, and for this problem the daylit zone reaches ' + fx(k, 1) + ' times the head height from the window wall. The distances from the window wall to the centers of the lettered desks are:\n\n| Desk | ' + desks.map(function (x) { return x.id; }).join(' | ') + ' |\n|---|' + desks.map(function () { return '---:'; }).join('|') + '|\n| Distance (ft) | ' + desks.map(function (x) { return fx(x.d, 1); }).join(' | ') + ' |\n\nClick the desk that lies beyond the daylit zone.',
+        drawing: e10DayPlan(Dr, Wr, desks), answer: [ans],
+        hints: ['First find how deep the daylit zone is: the rule of thumb times the window head height.', 'Compare each desk\'s distance from the window wall with that depth.'],
+        why: 'The daylit zone is $' + fx(k, 1) + ' \\times ' + hd + ' = ' + fx(Z, 1) + '$ ft deep. ' + desks.map(function (x) { return x.id + ' at ' + fx(x.d, 1) + ' ft is ' + (x.d > Z ? 'beyond' : 'inside'); }).join('; ') + ' the zone. Only desk ' + ans + ' needs electric light for daytime tasks.',
+        meta: { kind: kind, k: k, hd: hd, ids: ids, d: desks.map(function (x) { return x.d; }) },
+      });
+    }
+    // hot-lowest: the lowest daylight factor from a table of measured values
+    const df = [], base = r.step(2.5, 6, 0.1);
+    for (let i = 0; i < n; i++) df.push(roundTo(base * Math.exp(-r.rand() * 1.6) + r.rand() * 0.4, 1));
+    const sorted = df.slice().sort(function (a, b) { return a - b; });
+    if (sorted[1] - sorted[0] < 0.3 || sorted[0] < 0.3) again();
+    const ans = ids[df.indexOf(sorted[0])];
+    const desks = ids.map(function (id, i) { return { id: id, d: roundTo(3 + (Dr - 6) * (i + r.rand() * 0.6) / n, 1), y: ys[i] }; });
+    return hot({
+      prompt: 'The plan shows a classroom of ' + proj + ' with its window wall at the left. A daylight survey on an overcast day measured these daylight factors at the lettered desks:\n\n| Desk | ' + ids.join(' | ') + ' |\n|---|' + ids.map(function () { return '---:'; }).join('|') + '|\n| Daylight factor (%) | ' + df.map(function (x) { return fx(x, 1); }).join(' | ') + ' |\n\nClick the desk with the lowest daylight factor.',
+      drawing: e10DayPlan(Dr, Wr, desks), answer: [ans],
+      hints: ['Read the measured values from the table, not from the desk\'s position in the plan.', 'Find the smallest daylight factor in the table and the desk it belongs to.'],
+      why: 'The measured values are ' + ids.map(function (id, i) { return id + ' ' + fx(df[i], 1) + '%'; }).join(', ') + '. The lowest is ' + fx(sorted[0], 1) + '%, at desk ' + ans + '. (The values are measurements; a desk\'s distance from the window is only one of the things that sets its daylight factor.)',
+      meta: { kind: kind, ids: ids, df: df },
+    });
+  };

@@ -7,7 +7,7 @@ import building as bld
 items = json.load(open(sys.argv[1] if len(sys.argv) > 1 else '/home/claude/architecture/gen/tmp/c12/dump.json'))
 import subprocess, os   # the table keys are not in the dump: ask the generators for them (same seeds)
 _n = max(int(i['seed'] // 7919) for i in items)
-subprocess.run(['node', '/home/claude/architecture/gen/tmp/c12/tabkeys.js', str(_n), '/home/claude/architecture/gen/tmp/c12/tabkeys.json'], check=True)
+os.makedirs('/home/claude/architecture/gen/tmp/c12', exist_ok=True); subprocess.run(['node', '/home/claude/architecture/gen/c12_tabkeys.js', str(_n), '/home/claude/architecture/gen/tmp/c12/tabkeys.json'], check=True)
 TK = {(k['id'], k['seed']): k for k in json.load(open('/home/claude/architecture/gen/tmp/c12/tabkeys.json'))}
 S3 = math.sqrt(3)
 bad = 0; checked = 0; shown = 0
@@ -36,7 +36,7 @@ def num_expected(it):
     if i == 'C12-01':
         if k == 'air-cfm':
             q = m['n'] * 250 + (m['lpd'] + m['epd']) * m['A'] * 3.412 + m['env']
-            return bld.sensible_air(1, 1) and q / (1.08 * (m['tr'] - m['ts']))
+            return q / (1.08 * (m['tr'] - m['ts']))
         if k == 'water-gpm': return m['T'] * m['f'] * 12000 / (500 * (m['dT']))
         if k == 'ratio':
             cfm = m['q'] / (1.08 * m['dTa']); gpm = m['q'] / (500 * m['dTw']); return cfm / (gpm * 0.1337)

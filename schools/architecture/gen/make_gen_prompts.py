@@ -83,20 +83,24 @@ PYHINT = {
  'C12': 'bld.sensible_air, bld.latent_air, bld.ventilation_oa(people, area, rp, ra), bld.duct_area, bld.round_duct_diameter, bld.current(watts, volts, power_factor, phases), bld.voltage_drop, bld.pv_size_kw, bld.pv_annual_kwh, bld.lumen_fixtures, bld.lumen_illuminance, bld.point_illuminance, bld.room_cavity_ratio, bld.absorption, bld.sabine_rt, bld.db_add, bld.db_distance and bld.noise_reduction exist.',
  'C14': 'bld.occupant_load(area, area_per_occupant), bld.egress_width(occupants, inches_per_occupant), bld.ramp_runs(total_rise, max_rise, slope), bld.slope_percent, bld.far, bld.lot_coverage and bld.buildable_area exist; write the code-table logic (exits by occupant load, separation, ratings) in plain Python from the values each prompt gives.',
 }
-codes = sys.argv[1:] or ['C7', 'C10', 'C12', 'C14']
-tpl = open(os.path.join(HERE, 'gen_template.txt'), encoding='utf-8').read()
-os.makedirs(os.path.join(HERE, 'prompts'), exist_ok=True)
-for c in codes:
-    tag = c.lower()
-    weeks = '\n'.join(f"- {c}-{k:02d}: {w}" for k, w in enumerate(WEEKS[c], 1))
-    assert len(WEEKS[c]) == 12
-    out = (tpl.replace('@WEEKS@', weeks).replace('@ERRORS@', ERRORS[c]).replace('@ASSUMPTIONS@', ASSUMPTIONS[c]).replace('@PYHINT@', PYHINT[c])
-           .replace('@COURSE@', c).replace('@TITLE@', TITLES[c]).replace('@PREFIX@', PREFIX[c]).replace('@TAG@', tag)
-           .replace('@PART@', f'/home/claude/architecture/src/gen/part_{tag}.js').replace('@SP@', HERE))
-    assert '@' not in out.replace('@lesson', '').replace('@', '', 0) or True
-    left = [w for w in ('@WEEKS@', '@ERRORS@', '@ASSUMPTIONS@', '@PYHINT@', '@COURSE@', '@TITLE@', '@PREFIX@', '@TAG@', '@PART@', '@SP@') if w in out]
-    assert not left, left
-    os.makedirs(os.path.join(HERE, 'tmp', tag), exist_ok=True)
-    p = os.path.join(HERE, 'prompts', f'{c}.txt')
-    open(p, 'w', encoding='utf-8').write(out)
-    print(p, len(out))
+def main():
+  codes = sys.argv[1:] or ['C7', 'C10', 'C12', 'C14']
+  tpl = open(os.path.join(HERE, 'gen_template.txt'), encoding='utf-8').read()
+  os.makedirs(os.path.join(HERE, 'prompts'), exist_ok=True)
+  for c in codes:
+      tag = c.lower()
+      weeks = '\n'.join(f"- {c}-{k:02d}: {w}" for k, w in enumerate(WEEKS[c], 1))
+      assert len(WEEKS[c]) == 12
+      out = (tpl.replace('@WEEKS@', weeks).replace('@ERRORS@', ERRORS[c]).replace('@ASSUMPTIONS@', ASSUMPTIONS[c]).replace('@PYHINT@', PYHINT[c])
+             .replace('@COURSE@', c).replace('@TITLE@', TITLES[c]).replace('@PREFIX@', PREFIX[c]).replace('@TAG@', tag)
+             .replace('@PART@', f'/home/claude/architecture/src/gen/part_{tag}.js').replace('@SP@', HERE))
+      assert '@' not in out.replace('@lesson', '').replace('@', '', 0) or True
+      left = [w for w in ('@WEEKS@', '@ERRORS@', '@ASSUMPTIONS@', '@PYHINT@', '@COURSE@', '@TITLE@', '@PREFIX@', '@TAG@', '@PART@', '@SP@') if w in out]
+      assert not left, left
+      os.makedirs(os.path.join(HERE, 'tmp', tag), exist_ok=True)
+      p = os.path.join(HERE, 'prompts', f'{c}.txt')
+      open(p, 'w', encoding='utf-8').write(out)
+      print(p, len(out))
+
+if __name__ == "__main__":
+  main()

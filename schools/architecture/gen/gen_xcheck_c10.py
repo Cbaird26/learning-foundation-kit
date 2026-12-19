@@ -380,6 +380,43 @@ def _(it):
     key = ['night air', 'cross-ventilation', 'direct-gain', 'cross-ventilation', 'insulation and air tightness']
     return {'mc': None, 'ok': key[it['meta']['scenario']].lower() in it['right'].lower()}
 
+# ---------- C10-10 ----------
+@h('C10-10', 'df')
+def _(it):
+    m = it['meta']
+    if m['variant'] == 'df': return {'num': bld.daylight_factor(m['Ein'] * 10.764, m['Eout'])}
+    return {'num': m['DF'] / 100 * m['Eout']}
+
+def room10(m):
+    Af = m['L'] * m['W']; Wg = m['n'] * m['w'] * m['hh']; Aw = 2 * (m['L'] + m['W']) * m['H'] - Wg; A = 2 * Af + Aw + Wg
+    R = (m['rf'] * Af + m['rc'] * Af + m['rw'] * Aw + 0.1 * Wg) / A
+    return Wg, A, R
+
+@h('C10-10', 'df-average')
+def _(it):
+    m = it['meta']; Wg, A, R = room10(m); return {'num': bld.average_daylight_factor(Wg, A, m['T'], m['th'], R, m['M'])}
+
+@h('C10-10', 'df-mc')
+def _(it):
+    m = it['meta']; Wg, A, R = room10(m); return {'mc': bld.average_daylight_factor(Wg, A, m['T'], m['th'], R, m['M'])}
+
+@h('C10-10', 'glass')
+def _(it):
+    m = it['meta']; return {'num': m['tgt'] * m['A'] * (1 - m['R'] ** 2) / (m['T'] * m['th'] * m['M'])}
+
+@h('C10-10', 'depth-lumens')
+def _(it):
+    m = it['meta']; Z = m['k'] * m['hd']; A = m['Wr'] * (m['Dr'] - Z)
+    return {'num': math.ceil(bld.lumen_fixtures(m['E'], A, m['lum'], m['cu'], m['llf']) - 1e-9)}
+
+@h('C10-10', 'hot-beyond')
+def _(it):
+    m = it['meta']; Z = m['k'] * m['hd']; return {'hot': [i for i, d in zip(m['ids'], m['d']) if d > Z]}
+
+@h('C10-10', 'hot-lowest')
+def _(it):
+    m = it['meta']; return {'hot': [m['ids'][m['df'].index(min(m['df']))]]}
+
 # ---------- driver ----------
 def report(it, msg):
     bad.append((it['id'], it['seed'], (it.get('meta') or {}).get('kind'), msg))
