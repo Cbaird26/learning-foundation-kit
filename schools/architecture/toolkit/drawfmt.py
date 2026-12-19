@@ -445,6 +445,20 @@ def check(d, answer_ids=None):
         total += area(s)
     if total > 0.3 * W * H:
         probs.append(('warning', f'the answer regions cover {100 * total / (W * H):.0f}% of the drawing, so a guess is often right; make the answer a smaller part of the drawing'))
+    # a region drawn on top of an answer region and lying inside it turns part of the answer into a wrong place to click
+    order = {id(s): k for k, s in enumerate(d['shapes'])}
+    for a in answer_ids:
+        big = byid.get(a)
+        if not big or big['k'] not in CLICKABLE:
+            continue
+        for s in R:
+            if s['id'] in answer_ids or order[id(s)] < order[id(big)]:
+                continue
+            x0, y0, x1, y1 = bounds(s)
+            corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1), ((x0 + x1) / 2, (y0 + y1) / 2)]
+            if all(dist(big, x, y) == 0 for x, y in corners):
+                probs.append(('error', f'region {s["id"]!r} lies inside the answer region {a!r} and is drawn on top of it, so a click on it grades '
+                                       f'wrong; give a shape inside the answer no ID (decoration such as trees, furniture or labels), or draw it first'))
     others = [s for s in R if s['id'] not in answer_ids]
     if len(others) < 2:
         probs.append(('error', 'a hotspot drawing needs at least two regions with IDs that are not the answer (the plausible wrong places), '

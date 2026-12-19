@@ -1,4 +1,4 @@
-/* Actuarial Science Learning Foundation — core: utilities, storage, mastery, router and the reading views. */
+/* Architecture Learning Foundation — core: utilities, storage, mastery, router and the reading views. */
 (function () {
   'use strict';
   const CAT = window.TOE_CATALOG;
@@ -63,7 +63,7 @@
   Object.assign(App, { tex, md, mdi, mdx });
 
   // ---------- storage ----------
-  const LS_P = 'aslf-progress-v1', LS_E = 'aslf-errorlog-v1';
+  const LS_P = 'archlf-progress-v1', LS_E = 'archlf-errorlog-v1';
   const blank = () => ({ v: 1, updatedAt: 0, skills: {}, quizzes: {}, tests: {}, projects: {}, diagnostic: null, days: [], recent: null, explained: {} });
   const Store = (App.Store = {
     data: blank(), elog: { updatedAt: 0, entries: [] }, mode: 'local', db: null, uid: null,
@@ -316,9 +316,9 @@
     const started = CAT.courses.filter((c) => courseStarted(c.code));
     const yours = started.length ? '<section class="section"><h2>Your courses</h2><div class="grid">' + started.map(courseCard).join('') + '</div></section>' : '';
     App.mount(
-      '<div class="masthead"><div class="wrap"><span class="eyebrow">Actuarial Science Learning Foundation</span>' +
-      '<h1>From counting to the ASA exams, one mastered skill at a time.</h1>' +
-      '<p class="lede">Sixty-six courses that take you from counting and reading through a college degree in actuarial science to every exam of the Society of Actuaries\' ASA: probability, financial mathematics, life contingencies, loss models, statistics for risk modeling and predictive analytics. Every lesson has worked examples and practice that checks your answers, the interest and annuity tools and the life table and loss explorers show every formula with its numbers, probability, interest theory and actuarial mathematics come with fresh exam-style problems every time, Python runs in the page with an actuarial module, and your skills level up as you prove them.</p>' + ladder() + '</div></div>' +
+      '<div class="masthead"><div class="wrap"><span class="eyebrow">Architecture Learning Foundation</span>' +
+      '<h1>From drawing a room to the ARE, one mastered skill at a time.</h1>' +
+      '<p class="lede">Sixty-five courses that take you from counting, reading and drawing through a professional degree in architecture to all six divisions of NCARB\'s Architect Registration Examination: design studios, history and theory, structures, building science, codes and accessibility, documents and practice. Every lesson has worked examples and practice that checks your answers; lessons draw plans, sections and details, and hotspot questions ask you to click the right place on a drawing, as the ARE does; the structures and building science tools show every formula with its numbers; structures, environmental systems and codes come with fresh ARE-style problems every time; Python runs in the page with a building performance module; and your skills level up as you prove them.</p>' + ladder() + '</div></div>' +
       '<div class="wrap"><div class="home-top">' + start +
       '<div class="panel stack"><span class="eyebrow">Your record</span><div class="stats">' +
       '<div class="stat"><div class="n">' + totalPoints().toLocaleString() + '</div><div class="t">mastery points</div></div>' +
@@ -332,7 +332,7 @@
       '<div class="panel stack"><span class="eyebrow">2 · Practice</span><p>Work it out on paper, in writing or in the code editor, then check. Hints and the tutor help, but a question only counts if you get it right first time without them.</p></div>' +
       '<div class="panel stack"><span class="eyebrow">3 · Repair</span><p>Every miss goes into your error log. Retry a parallel problem 48 hours later until the gap is closed.</p></div>' +
       '<div class="panel stack"><span class="eyebrow">4 · Prove it</span><p>Quizzes, a midterm, a timed final and a second cumulative test, all without AI. Mastery means about 85% twice.</p></div>' +
-      '</div><p class="muted"><a href="#method">The full study method</a> · <a href="#path">How the stages lead to the ASA</a></p></section>' +
+      '</div><p class="muted"><a href="#method">The full study method</a> · <a href="#path">How the stages lead to licensure</a></p></section>' +
       '<section class="section"><h2>All stages</h2><div class="grid">' + CAT.groups.map((g) => {
         const cs = CAT.courses.filter((c) => c.group === g.key);
         return '<a class="ccard" href="#courses"><span class="eyebrow">' + cs.length + ' courses</span><span class="t">' + esc(g.name) + '</span><span class="w">' + esc(g.blurb) + '</span><span class="row" style="gap:4px">' + cs.map((c) => '<span class="code-tag">' + c.code + '</span>').join('') + '</span></a>';
@@ -357,8 +357,8 @@
 
   // ---------- views: courses ----------
   App.route(/^courses$/, () => {
-    App.mount('<div class="wrap"><div class="section"><span class="eyebrow">The curriculum</span><h1 style="font-size:var(--s-2xl);letter-spacing:-0.02em">' + CAT.courses.length + ' courses, six stages</h1>' +
-      '<p class="muted" style="max-width:70ch">Course codes are study labels: K elementary school, J middle school, H high school, C the actuarial science degree, A the ASA exams, P exam review. Follow the prerequisites on each course page; courses run side by side, so probability and interest theory, and later the two halves of Exam FAM, move forward together. The whole path is a many-year journey; take it one course at a time.</p>' + legend() + '</div>' +
+    App.mount('<div class="wrap"><div class="section"><span class="eyebrow">The curriculum</span><h1 style="font-size:var(--s-2xl);letter-spacing:-0.02em">' + CAT.courses.length + ' courses, five stages</h1>' +
+      '<p class="muted" style="max-width:70ch">Course codes are study labels: K elementary school, J middle school, H high school, C the architecture degree, P ARE review. Follow the prerequisites on each course page; courses run side by side, so a design studio, a history course and a technical course move forward together each term, as in a degree program. The whole path is a many-year journey; take it one course at a time.</p>' + legend() + '</div>' +
       CAT.groups.map((g) => '<section class="track"><div class="track-head"><h2>' + esc(g.name) + '</h2><p>' + esc(g.blurb) + '</p></div><div class="grid">' +
         CAT.courses.filter((c) => c.group === g.key).map(courseCard).join('') + '</div></section>').join('') + '</div>');
   }, 'courses');

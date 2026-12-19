@@ -1,4 +1,4 @@
-/* Actuarial Science Learning Foundation — exercises: practice, quizzes, tests, placement check, error log, tutor-made practice. */
+/* Architecture Learning Foundation — exercises: practice, quizzes, tests, placement check, error log, tutor-made practice. */
 (function () {
   'use strict';
   const App = window.ToEApp;
@@ -534,6 +534,13 @@
   function runRoute(key, build) {
     let s = App.sessions[key];
     if (!s) { s = build(); if (!s) return; App.sessions[key] = s; }
+    if (!s.qs || !s.qs.length) {
+      // a quiz or test whose lessons are not written yet: say so instead of opening an empty session
+      delete App.sessions[key];
+      App.mount('<div class="wrap"><div class="ex-wrap"><div class="ex-card"><span class="eyebrow">' + esc(s.code || '') + '</span><h1 style="font-size:var(--s-xl)">' + esc(s.title || 'Not ready yet') + '</h1>' +
+        '<p class="muted">This opens when the lessons it covers are ready.</p><div class="row"><a class="btn" href="' + esc(s.back || '#courses') + '">Back to the course</a></div></div></div></div>');
+      return;
+    }
     renderSession(s);
   }
   App.route(/^practice-([a-z0-9]+)-(\d\d)$/, (m) => {
@@ -556,7 +563,7 @@
       const title = { mid: 'Midterm', final: 'Cumulative final', challenge: 'Course challenge' }[kind];
       const desc = { mid: 'Weeks 1–6. Closed book, about ' + Math.round(c.finalMinutes / 2) + ' minutes. Unseen questions.', final: 'All twelve weeks plus cumulative problems. Closed book, ' + c.finalMinutes + ' minutes, as the syllabus requires.', challenge: 'One question from every week. Pass at 85% to show what you know; take it 1–2 weeks after the final as your second cumulative assessment.' }[kind];
       App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="#course-' + hashCode(code) + '">← ' + code + ' ' + esc(c.title) + '</a></div><div class="ex-card"><span class="eyebrow">' + code + ' · ' + title + '</span><h1 style="font-size:var(--s-xl)">' + esc(title) + '</h1><p class="muted">' + esc(desc) + '</p>' +
-        '<ul class="checklist"><li><span class="tick"></span><span>Scrap paper, a pencil' + (c.level === 'college' || c.level === 'advanced' || c.level === 'professional' ? ', a calculator for numerical questions (the SOA allows only certain models; see the course\'s first lesson)' : '') + ' and a quiet ' + (kind === 'challenge' ? 'half hour' : 'block of time') + '.</span></li><li><span class="tick"></span><span>No notes, answer key, documentation or AI. The tutor is switched off.</span></li><li><span class="tick"></span><span>Work every problem fully before you enter the answer. In Python questions you may run your code as often as you like before you submit it.</span></li></ul>' +
+        '<ul class="checklist"><li><span class="tick"></span><span>Scrap paper, a pencil' + (c.level === 'college' || c.level === 'advanced' || c.level === 'professional' ? ', a basic calculator for numerical questions (the ARE gives you an on-screen calculator)' : '') + ' and a quiet ' + (kind === 'challenge' ? 'half hour' : 'block of time') + '.</span></li><li><span class="tick"></span><span>No notes, answer key, documentation or AI. The tutor is switched off.</span></li><li><span class="tick"></span><span>Work every problem fully before you enter the answer. In Python questions you may run your code as often as you like before you submit it.</span></li></ul>' +
         '<div class="row"><button class="btn btn-primary" id="begin">Begin</button><a class="btn btn-quiet" href="#course-' + hashCode(code) + '">Not now</a></div></div></div></div>');
       $('#begin').addEventListener('click', () => runRoute(m[0], () => examSession(code, kind, content)));
     });
@@ -665,18 +672,16 @@
 
   // ---------- starting point: choose a stage, test out with course challenges ----------
   const STARTS = [
-    { key: 'K', who: 'Children starting school, ages about 5 to 11, with a grown-up.', begin: ['K1', 'K4', 'K7'], also: ['K9', 'K10'],
-      note: 'Start math, reading and science together, 15–30 minutes a day. Money math (K10) fits once your child adds and subtracts with confidence.' },
+    { key: 'K', who: 'Children starting school, ages about 5 to 11, with a grown-up.', begin: ['K1', 'K4', 'K7'], also: ['K9', 'K10', 'K12'],
+      note: 'Start math, reading and science together, 15–30 minutes a day. Drawing and building (K12) fits alongside once your child can count and name shapes: it needs paper, crayons, blocks and a grown-up.' },
     { key: 'J', who: 'Grades 6 to 8, or anyone who finished elementary math and reading.', begin: ['J1', 'J4', 'J5'], also: ['J6', 'J7', 'J8', 'J9', 'J10'],
-      note: 'Take one math, one English, one science and programming, history or financial literacy at a time.' },
-    { key: 'H', who: 'Grades 9 to 12, or adults rebuilding high-school foundations.', begin: ['H1', 'H10', 'H7'], also: ['H4', 'H5', 'H6', 'H14', 'H15', 'H16'],
-      note: 'Algebra, English and a science first; precalculus (H4), calculus (H5), statistics and probability (H6) and Python (H14) matter most for actuarial science, with personal finance (H15) and economics (H16) alongside.' },
-    { key: 'C', who: 'College students and career changers starting an actuarial science degree.', begin: ['C1', 'C2'], also: ['C3', 'C4', 'C5', 'C7', 'C8', 'C10', 'C15'],
-      note: 'Start with the introduction to actuarial science and calculus II together. Probability (C5) follows calculus and prepares Exam P; the theory of interest (C7) needs only calculus I and prepares Exam FM, so many students take them side by side. Mathematical statistics (C6), economics (C8, C9), accounting and corporate finance (C10, C11) cover the VEE subjects; investments, derivatives and risk management (C12–C14), data science (C15) and actuarial modeling in Python (C16) round out the degree.' },
-    { key: 'A', who: 'Candidates who have passed or are ready for Exams P and FM, working toward the ASA.', begin: ['A1', 'A2'], also: ['A3', 'A8'],
-      note: 'The two halves of Exam FAM come first: long-term (A1) and short-term (A2) actuarial mathematics. Statistics for risk modeling (A3) can run alongside, then predictive analytics (A4) and the ATPA rehearsal (A7). Take ALTAM (A5) or ASTAM (A6), whichever your exam choice is, after FAM; actuarial practice and professionalism (A8) fits any time after C1.' },
-    { key: 'P', who: 'Candidates preparing for a specific SOA exam.', begin: ['P1', 'P2'], also: ['P3', 'P4', 'P5', 'P6'],
-      note: 'Take the review for the exam you will sit next, after the course that teaches it: P1 for Exam P, P2 for FM, P3 for FAM, P4 for SRM, P5 for ALTAM or ASTAM, P6 for PA. Check the SOA\'s current syllabus and exam schedule before you register.' },
+      note: 'Take one math, one English, one science and one of history, programming or design and drawing (J10) at a time.' },
+    { key: 'H', who: 'Grades 9 to 12, or adults rebuilding high-school foundations.', begin: ['H1', 'H10', 'H9'], also: ['H2', 'H3', 'H4', 'H5', 'H14', 'H15', 'H16'],
+      note: 'Algebra, English and physics first; geometry (H2), trigonometry (H3), precalculus (H4) and calculus (H5) matter most for structures and building science. Architectural drawing and design (H15) and art and architecture through history (H16) are the core of a portfolio for an architecture school application.' },
+    { key: 'C', who: 'College students and career changers starting an architecture degree.', begin: ['C1', 'C3'], also: ['C4', 'C5', 'C2', 'C8'],
+      note: 'Start with the introduction to architecture and drawing and representation together, then the first design studio (C4) and the first history course (C5). Physics I (C2) leads to structures (C7, C11); materials and construction (C8) and environmental systems (C10, C12) build the technical core; codes (C14), construction documents (C16) and the studios through the comprehensive studio (C19) integrate them; professional practice (C20) and project management (C21) prepare the practice divisions of the ARE.' },
+    { key: 'P', who: 'Candidates preparing for a division of the ARE.', begin: ['P1', 'P3'], also: ['P2', 'P4', 'P5', 'P6'],
+      note: 'Take the review for the division you will sit next, after the courses that teach it: P1 Practice Management and P2 Project Management after C20 and C21; P3 Programming & Analysis after the site and code courses; P4 Project Planning & Design and P5 Project Development & Documentation after the comprehensive studio; P6 Construction & Evaluation after C21. Divisions may be taken in any order: check NCARB\'s current pages and your jurisdiction\'s rules before you schedule.' },
   ];
   App.route(/^start$/, () => {
     const chips = (arr) => arr.map((c) => App.codeTag(c) + ' <span class="faint">' + esc(COURSES.get(c).title) + '</span>').join('<br>');

@@ -170,6 +170,9 @@ ENV = {
     'dot': dot, 'cross': cross, 'norm': norm, 'lim': lim, 'liminf': liminf, 'nsum': nsum, 'series': series, 'ivp': ivp,
 }
 ENV['run'] = lambda src, stdin=None: run(src, stdin)
+# names the architecture brief promises in check expressions (degrees, the inverse trig names of Python's math, hypot)
+ENV.update({'radians': math.radians, 'degrees': math.degrees, 'asin': math.asin, 'acos': math.acos, 'atan': math.atan, 'atan2': math.atan2,
+            'hypot': math.hypot, 'statistics': __import__('statistics')})
 
 # ---------------- finance helpers for check expressions ----------------
 # Spreadsheet sign conventions: money paid out is negative, money received positive; when=0 payments at the end of
@@ -398,7 +401,7 @@ def parse_domain(spec):
     return out
 
 # ---------------- validation ----------------
-WORDS = lambda s: len(re.findall(r'\w+', re.sub(r'\$\$[\s\S]*?\$\$|\$[^$]*\$', ' m ', (s or '').replace('\\$', ' D '))))
+WORDS = lambda s: len(re.findall(r'\w+', re.sub(r'\$\$[\s\S]*?\$\$|\$[^$]*\$', ' m ', re.sub(r'```drawing(json)?\n[\s\S]*?\n```', ' fig ', s or '').replace('\\$', ' D '))))
 NGN = {'matrix', 'cloze', 'highlight', 'order', 'journal', 'table'}
 SIM = NGN                      # simulation formats: these, plus any item that joins a @case
 AUTO = {'num', 'expr', 'list', 'tuple', 'mc', 'ms', 'code', 'text', 'hotspot'} | NGN

@@ -1,15 +1,13 @@
 (function (root) {
   'use strict';
 
-  /* Actuarial Science Learning Foundation: fresh exam-style problems for Probability for risk and insurance (C5),
-     Theory of interest (C7), Long-term actuarial mathematics (A1) and Short-term actuarial mathematics (A2).
-     Every number is computed in code, and every person, company and policy is invented for practice.
-     ToEGen.make('C7-04', seed) returns an item in the shape graded by ToEChecker.grade (num, table or mc).
-     Conventions (the same as the courses' own items): rates are annual effective unless a prompt says otherwise; level
-     payments are at the end of each period unless a prompt says at the start; insurance benefits are paid at the end of
-     the year of death unless a prompt says otherwise; the Standard Ultimate Life Table (SULT) is Makeham's law with
-     A = 0.00022, B = 0.0000027, c = 1.124 and l_20 = 100,000 at 5% interest; fractional ages follow UDD unless a prompt
-     says otherwise; every table value, normal probability and critical value a hand computation needs is in the prompt.
+  /* Architecture Learning Foundation: fresh ARE-style problems for Structures I (C7), Environmental systems I (C10),
+     Environmental systems II (C12) and Codes, life safety and accessibility (C14). Every number is computed in code,
+     and every person, firm, project and site is invented for practice.
+     ToEGen.make('C7-05', seed) returns an item in the shape graded by ToEChecker.grade (num, table, mc or hotspot).
+     Conventions (the same as the courses' own items): U.S. customary units; loads act downward; sagging moments are
+     positive; truss tension is positive; R-values include the air films given in the prompt; the sun by solar time with
+     Cooper's declination; code values are given in the prompt as the values to use, never stated as facts.
      Money in text is written with an escaped dollar sign (\$) so that it is not read as math.
      This file is built by scripts/build_generators.py from src/gen/head.js, the part files and src/gen/tail.js.
      A generator attaches non-enumerable test metadata as `$m`; make() hides it as `item.meta`. */
@@ -38,6 +36,8 @@
         for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const t = o[i]; o[i] = o[j]; o[j] = t; }
         return o;
       },
+      // a value from lo to hi in steps of step (inclusive): r.step(8, 24, 2) is one of 8, 10, ..., 24
+      step: function (lo, hi, st) { const n = Math.round((hi - lo) / st); return Math.round((lo + st * Math.floor(rand() * (n + 1))) * 1e9) / 1e9; },
     };
   }
   function make(key, seed) {
@@ -58,126 +58,7 @@
     return item;
   }
 
-  // ---------- statistics ----------
-  const sum = function (xs) { return xs.reduce(function (a, b) { return a + b; }, 0); };
-  const mean = function (xs) { return sum(xs) / xs.length; };
-  function variance(xs) { const m = mean(xs); return sum(xs.map(function (x) { return (x - m) * (x - m); })) / (xs.length - 1); }
-  const sd = function (xs) { return Math.sqrt(variance(xs)); };
-  function median(xs) { const s = xs.slice().sort(function (a, b) { return a - b; }), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; }
-  function pearson(x, y) {
-    const mx = mean(x), my = mean(y);
-    let sxy = 0, sxx = 0, syy = 0;
-    for (let i = 0; i < x.length; i++) { sxy += (x[i] - mx) * (y[i] - my); sxx += (x[i] - mx) * (x[i] - mx); syy += (y[i] - my) * (y[i] - my); }
-    return { r: sxy / Math.sqrt(sxx * syy), sxy: sxy, sxx: sxx, syy: syy, mx: mx, my: my };
-  }
-  // log-gamma (Lanczos), regularized incomplete beta and gamma, as in the site's psystats module
-  function lgamma(x) {
-    const g = 7, c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059,
-      12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
-    if (x < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * x))) - lgamma(1 - x);
-    x -= 1;
-    let a = c[0];
-    const t = x + g + 0.5;
-    for (let i = 1; i < g + 2; i++) a += c[i] / (x + i);
-    return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
-  }
-  function betacf(a, b, x) {
-    const tiny = 1e-300, qab = a + b, qap = a + 1, qam = a - 1;
-    let c = 1, d = 1 - qab * x / qap;
-    if (Math.abs(d) < tiny) d = tiny;
-    d = 1 / d;
-    let h = d;
-    for (let m = 1; m < 400; m++) {
-      const m2 = 2 * m;
-      let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
-      d = 1 + aa * d; if (Math.abs(d) < tiny) d = tiny;
-      c = 1 + aa / c; if (Math.abs(c) < tiny) c = tiny;
-      d = 1 / d; h *= d * c;
-      aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
-      d = 1 + aa * d; if (Math.abs(d) < tiny) d = tiny;
-      c = 1 + aa / c; if (Math.abs(c) < tiny) c = tiny;
-      d = 1 / d;
-      const de = d * c;
-      h *= de;
-      if (Math.abs(de - 1) < 1e-15) break;
-    }
-    return h;
-  }
-  function betainc(a, b, x) {
-    if (x <= 0) return 0;
-    if (x >= 1) return 1;
-    const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
-    return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b;
-  }
-  function gammaincLower(a, x) {
-    if (x <= 0) return 0;
-    const gln = lgamma(a);
-    if (x < a + 1) {
-      let ap = a, tot = 1 / a, del = 1 / a;
-      for (let i = 0; i < 1000; i++) { ap += 1; del *= x / ap; tot += del; if (Math.abs(del) < Math.abs(tot) * 1e-16) break; }
-      return tot * Math.exp(-x + a * Math.log(x) - gln);
-    }
-    const tiny = 1e-300;
-    let b = x + 1 - a, c = 1 / tiny, d = 1 / b, h = d;
-    for (let i = 1; i < 1000; i++) {
-      const an = -i * (i - a);
-      b += 2;
-      d = an * d + b; if (Math.abs(d) < tiny) d = tiny;
-      c = b + an / c; if (Math.abs(c) < tiny) c = tiny;
-      d = 1 / d;
-      const de = d * c;
-      h *= de;
-      if (Math.abs(de - 1) < 1e-16) break;
-    }
-    return 1 - Math.exp(-x + a * Math.log(x) - gln) * h;
-  }
-  const normCdf = function (z) { const p = 0.5 * gammaincLower(0.5, z * z / 2); return z >= 0 ? 0.5 + p : 0.5 - p; };
-  function tCdf(t, df) { const tail = 0.5 * betainc(df / 2, 0.5, df / (df + t * t)); return t > 0 ? 1 - tail : tail; }
-  const chi2Cdf = function (x, df) { return x <= 0 ? 0 : gammaincLower(df / 2, x / 2); };
-  const fCdf = function (x, d1, d2) { return x <= 0 ? 0 : betainc(d1 / 2, d2 / 2, d1 * x / (d1 * x + d2)); };
-  function bisect(f, p, lo, hi) { for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; if (f(mid) < p) lo = mid; else hi = mid; } return (lo + hi) / 2; }
-  const tCrit = function (df, alpha) { return bisect(function (x) { return tCdf(x, df); }, 1 - (alpha || 0.05) / 2, 0, 1e4); };
-  const chi2Crit = function (df) { return bisect(function (x) { return chi2Cdf(x, df); }, 0.95, 0, 1e4); };
-  const fCrit = function (d1, d2) { return bisect(function (x) { return fCdf(x, d1, d2); }, 0.95, 0, 1e4); };
-
-  // ---------- formatting ----------
-  const r2 = function (x) { return Math.round((x + (x >= 0 ? 1e-9 : -1e-9)) * 100) / 100; };
-  const r3 = function (x) { return Math.round((x + (x >= 0 ? 1e-10 : -1e-10)) * 1000) / 1000; };
-  const r4 = function (x) { return Math.round((x + (x >= 0 ? 1e-11 : -1e-11)) * 10000) / 10000; };
-  const f2 = function (x) { return (x < 0 ? '-' : '') + Math.abs(r2(x)).toFixed(2); };
-  const f3 = function (x) { return Math.abs(r3(x)).toFixed(3); };
-  const prob = function (p) { return f4nz(p); };                    // .8413 (APA: no leading zero)
-  function f4nz(p) { const s = r4(p).toFixed(4); return s.replace(/^0\./, '.'); }
-  const list = function (xs) { return xs.join(', '); };
-  const tex = function (s) { return '$' + s + '$'; };
-  // the tolerance for an answer rounded to two decimals, wide enough for rounding of intermediate steps
-  const TOL2 = '0.011';
-  // a tolerance wide enough for a learner who rounds intermediate results to two decimals along the way
-  const pathTol = function (exact, alt, base) { return r3(Math.max(base, Math.abs(exact - alt) + 0.006)); };
-  function num(o) {
-    return { type: 'num', prompt: o.prompt, answer: String(o.answer), tol: o.tol || TOL2, unit: o.unit || '', hints: o.hints, solution: o.why, $m: o.meta };
-  }
-  // a worksheet. rows: arrays of cells, each a text or {v: number, tol} for a blank the learner fills in
-  function tb(o) {
-    const grid = [], answer = [], tols = [];
-    o.rows.forEach(function (row) {
-      grid.push(row.map(function (c) {
-        if (c !== null && typeof c === 'object') {
-          answer.push(c.v); tols.push(c.tol != null ? c.tol : 0.011);
-          return { k: answer.length - 1 };
-        }
-        return { t: String(c) };
-      }));
-    });
-    return { type: 'table', prompt: o.prompt, header: o.header, grid: grid, answer: answer, tols: tols, hints: o.hints, solution: o.why, $m: o.meta };
-  }
-  function mc(r, o) {
-    const choices = r.shuffle([o.right].concat(o.wrong));
-    return { type: 'mc', prompt: o.prompt, choices: choices, answer: choices.indexOf(o.right), hints: o.hints, solution: o.why, $m: o.meta };
-  }
-
-
-  // ---------- numbers and money in actuarial text ----------
+  // ---------- numbers and money in text ----------
   // round half away from zero to d decimals (with a nudge for binary representation)
   function roundTo(x, d) {
     const k = Math.pow(10, d), s = x < 0 ? -1 : 1;
@@ -185,9 +66,6 @@
   }
   // fixed decimals without thousands separators: fx(0.123456, 4) = '0.1235'
   function fx(x, d) { const y = roundTo(x, d); return (y === 0 ? 0 : y).toFixed(d); }
-  const f4 = function (x) { return fx(x, 4); };
-  const f5 = function (x) { return fx(x, 5); };
-  const f6 = function (x) { return fx(x, 6); };
   // thousands separators: fmtc(1234567.891) = '1,234,567.89'; fmtc(98576.43, 1) = '98,576.4'
   function fmtc(x, d) {
     d = d == null ? 2 : d;
@@ -196,89 +74,212 @@
     parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
     return (y < 0 ? '-' : '') + parts.join('.');
   }
-  // money in text: usd(1250) = '\\$1,250.00' in JS source, which the page shows as $1,250.00; usd(1250, 0) = '\\$1,250'
+  // money in text: usd(1250) is the characters \$1,250.00 (the page shows $1,250.00); usd(1250, 0) is \$1,250
   function usd(x, d) { return (roundTo(x, d == null ? 2 : d) < 0 ? '-' : '') + '\\$' + fmtc(Math.abs(x), d == null ? 2 : d); }
   // a number inside math, with TeX-safe thousands separators: tnum(1234.5, 2) = '1{,}234.50'
   function tnum(x, d) { return fmtc(x, d == null ? 2 : d).replace(/,/g, '{,}'); }
   // percents: pct(0.0525) = '5.25%' in text; tpct(0.0525) = '5.25\\%' inside math (a bare % starts a TeX comment)
   function pct(x, d) { return fx(100 * x, d == null ? 2 : d) + '%'; }
   function tpct(x, d) { return fx(100 * x, d == null ? 2 : d) + '\\%'; }
+  // a length in feet as feet and inches: ftin(12.5) = 12'-6" (to the nearest inch unless d16 is true: sixteenths)
+  function ftin(feet, d16) {
+    const den = d16 ? 16 : 1, tot = Math.round(Math.abs(feet) * 12 * den), ft = Math.floor(tot / (12 * den)), rem = tot - ft * 12 * den;
+    const inch = Math.floor(rem / den), fr = rem - inch * den;
+    let s = (feet < 0 ? '-' : '') + ft + "'-" + inch;
+    if (fr) { let a = fr, b = den; while (a % 2 === 0) { a /= 2; b /= 2; } s += ' ' + a + '/' + b; }
+    return s + '"';
+  }
+  const tex = function (s) { return '$' + s + '$'; };
 
   // true when every pair of values differs by at least rel (relative) and 1e-4 (absolute); check numeric mc choices
   // with it before building them, and call again() when it fails
   function spread(vals, rel) {
-    rel = rel == null ? 0.005 : rel;
+    rel = rel == null ? 0.02 : rel;
     for (let a = 0; a < vals.length; a++) for (let b = a + 1; b < vals.length; b++)
       if (!(Math.abs(vals[a] - vals[b]) >= Math.max(1e-4, rel * Math.max(Math.abs(vals[a]), Math.abs(vals[b]))))) return false;
     return true;
   }
 
-  // ---------- interest ----------
-  function aImm(n, i) { return i === 0 ? n : (1 - Math.pow(1 + i, -n)) / i; }          // a-angle-n at i
-  function aDue(n, i) { return i === 0 ? n : aImm(n, i) * (1 + i); }                   // a-double-dot-angle-n
-  function sImm(n, i) { return i === 0 ? n : (Math.pow(1 + i, n) - 1) / i; }
-  function sDue(n, i) { return i === 0 ? n : sImm(n, i) * (1 + i); }
-  function dOf(i) { return i / (1 + i); }
-  function deltaOf(i) { return Math.log(1 + i); }
-  function effFromNominal(im, m) { return Math.pow(1 + im / m, m) - 1; }               // i from i^(m)
-  function nominalFromEff(i, m) { return m * (Math.pow(1 + i, 1 / m) - 1); }          // i^(m) from i
-  function effFromNominalD(dm, m) { return Math.pow(1 - dm / m, -m) - 1; }             // i from d^(m)
-  function Ia(n, i) { return (aDue(n, i) - n * Math.pow(1 + i, -n)) / i; }             // (Ia)-angle-n: 1, 2, ..., n at the ends
-  function Da(n, i) { return (n - aImm(n, i)) / i; }                                    // (Da)-angle-n: n, n-1, ..., 1
-
-  // ---------- life tables ----------
-  // a life table from integer-age l values starting at age x0; l is 0 beyond the last age given
-  function lifeTable(x0, lx) {
-    const L = function (x) { const k = x - x0; return k < 0 ? NaN : k < lx.length ? lx[k] : 0; };
-    const top = function (x, n) { const t = x0 + lx.length - x; return n == null ? t : Math.min(n, t); };
-    const T = {
-      x0: x0, omega: x0 + lx.length, l: L,
-      p: function (x, t) { return L(x + (t == null ? 1 : t)) / L(x); },               // t p x
-      q: function (x, t) { return 1 - T.p(x, t == null ? 1 : t); },                    // t q x
-      d: function (x) { return L(x) - L(x + 1); },
-      e: function (x, n) { let s = 0; for (let k = 1; k <= top(x, n); k++) s += T.p(x, k); return s; },   // curtate e_x (or n-year temporary)
-      E: function (x, n, i) { return Math.pow(1 + i, -n) * T.p(x, n); },                // n E x
-      Aterm: function (x, n, i) {                                                       // A^1_{x:n} (whole life when n is null), end of year of death
-        let s = 0; const lx0 = L(x);
-        for (let k = 0; k < top(x, n); k++) s += Math.pow(1 + i, -(k + 1)) * (L(x + k) - L(x + k + 1)) / lx0;
-        return s;
-      },
-      A: function (x, i) { return T.Aterm(x, null, i); },
-      Aendow: function (x, n, i) { return T.Aterm(x, n, i) + T.E(x, n, i); },          // A_{x:n}
-      adue: function (x, i, n) {                                                        // a-double-dot_x (or the n-year temporary)
-        let s = 0;
-        for (let k = 0; k < top(x, n); k++) s += Math.pow(1 + i, -k) * T.p(x, k);
-        return s;
-      },
-    };
-    return T;
+  // ---------- item builders ----------
+  // a number. tol: '0.05' (absolute) or '0.5%' (relative); unit: plain text such as 'kip-ft' or '°F'
+  function num(o) {
+    return { type: 'num', prompt: o.prompt, answer: String(o.answer), tol: o.tol == null ? '0' : String(o.tol), unit: o.unit || '', hints: o.hints, solution: o.why, $m: o.meta };
   }
-  // the Standard Ultimate Life Table: integer ages 20 to 130 (l = 0 from 131), values as in the SOA's table at 5%
-  const SULT = (function () {
-    const A = 0.00022, B = 2.7e-6, c = 1.124, lnc = Math.log(c), lx = [];
-    for (let x = 20; x <= 130; x++) lx.push(100000 * Math.exp(-A * (x - 20) - B * Math.pow(c, 20) * (Math.pow(c, x - 20) - 1) / lnc));
-    return lifeTable(20, lx);
-  })();
+  // a worksheet. rows: arrays of cells, each a text or {v: number, tol} for a blank the learner fills in
+  function tb(o) {
+    const grid = [], answer = [], tols = [];
+    o.rows.forEach(function (row) {
+      grid.push(row.map(function (c) {
+        if (c !== null && typeof c === 'object') {
+          answer.push(c.v); tols.push(c.tol != null ? c.tol : 0.005);
+          return { k: answer.length - 1 };
+        }
+        return { t: String(c) };
+      }));
+    });
+    return { type: 'table', prompt: o.prompt, header: o.header, grid: grid, answer: answer, tols: tols, hints: o.hints, solution: o.why, $m: o.meta };
+  }
+  // multiple choice in the ARE's form: the right choice and exactly three wrong ones, shuffled
+  function mc(r, o) {
+    const choices = r.shuffle([o.right].concat(o.wrong));
+    return { type: 'mc', prompt: o.prompt, choices: choices, answer: choices.indexOf(o.right), hints: o.hints, solution: o.why, $m: o.meta };
+  }
+  // a hotspot: the learner clicks a region of the drawing; answer is the list of IDs that count as right
+  function hot(o) {
+    const kp = hotKeyPoint(o.drawing, o.answer);
+    if (!kp) again();
+    return { type: 'hotspot', prompt: o.prompt, drawing: o.drawing, answer: o.answer.slice(), kp: kp, hints: o.hints, solution: o.why, $m: o.meta };
+  }
 
-  // ---------- the normal distribution ----------
-  // the standard normal quantile (Acklam's rational approximation polished with two Newton steps)
-  function normInv(p) {
-    if (!(p > 0 && p < 1)) return p === 0 ? -Infinity : p === 1 ? Infinity : NaN;
-    const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.3577518672690, -30.66479806614716, 2.506628277459239];
-    const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
-    const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
-    const e = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
-    const tailQ = function (q) { return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((e[0] * q + e[1]) * q + e[2]) * q + e[3]) * q + 1); };
-    let x;
-    if (p < 0.02425) x = tailQ(Math.sqrt(-2 * Math.log(p)));
-    else if (p > 1 - 0.02425) x = -tailQ(Math.sqrt(-2 * Math.log(1 - p)));
-    else {
-      const q = p - 0.5, t = q * q;
-      x = (((((a[0] * t + a[1]) * t + a[2]) * t + a[3]) * t + a[4]) * t + a[5]) * q / (((((b[0] * t + b[1]) * t + b[2]) * t + b[3]) * t + b[4]) * t + 1);
+  // a figure inside a prompt, an example step or a solution: fig(d) is a ```drawingjson block that the page draws
+  function fig(d) { return '\n\n```drawingjson\n' + JSON.stringify(d) + '\n```\n\n'; }
+
+  // ---------- drawings (the JSON that toolkit/drawfmt.py makes from a ```drawing block; app_draw.js draws it) ----------
+  // dw(w, h, title, scale) starts a drawing; the s* helpers make shapes (o: options such as {fill: 'brick', weight: 3, label: 'A'})
+  function dw(w, h, title, scale) { const d = { w: w, h: h, shapes: [] }; if (title) d.title = title; if (scale) d.scale = scale; return d; }
+  const opt = function (s, o) { if (o) Object.keys(o).forEach(function (k) { if (o[k] != null) s[k] = o[k]; }); return s; };
+  const withId = function (k, id) { const s = { k: k }; if (id) s.id = id; return s; };
+  function sRect(id, x, y, w, h, o) { return opt(Object.assign(withId('rect', id), { x: x, y: y, w: w, h: h }), o); }
+  function sZone(id, x, y, w, h, o) { return opt({ k: 'zone', id: id, x: x, y: y, w: w, h: h }, o); }
+  function sPoly(id, pts, o) { return opt(Object.assign(withId('poly', id), { pts: pts }), o); }
+  function sPline(id, pts, o) { return opt(Object.assign(withId('pline', id), { pts: pts }), o); }
+  function sCircle(id, cx, cy, rr, o) { return opt(Object.assign(withId('circle', id), { cx: cx, cy: cy, r: rr }), o); }
+  function sLine(x1, y1, x2, y2, o) { return opt({ k: 'line', x1: x1, y1: y1, x2: x2, y2: y2 }, o); }
+  function sArrow(x1, y1, x2, y2, o) { return opt({ k: 'arrow', x1: x1, y1: y1, x2: x2, y2: y2 }, o); }
+  function sText(x, y, text, o) { return opt({ k: 'text', text: String(text), x: x, y: y }, o); }
+  function sDim(x1, y1, x2, y2, text, off) { return { k: 'dim', text: String(text), x1: x1, y1: y1, x2: x2, y2: y2, off: off || 0 }; }
+  function sDoor(x, y, w, rot, swing) { const s = { k: 'door', x: x, y: y, w: w, rot: rot }; if (swing) s.swing = swing; return s; }
+  function sWindow(x1, y1, x2, y2) { return { k: 'window', x1: x1, y1: y1, x2: x2, y2: y2 }; }
+  function sNorth(x, y, rr) { return { k: 'north', x: x, y: y, r: rr }; }
+
+  // the site's hit test (ToEChecker.hotHit): the topmost region with an ID containing the point, else the nearest within 1.5%
+  const HOTK = { rect: 1, poly: 1, circle: 1, zone: 1 };
+  function hotDist(sh, x, y) {
+    if (sh.k === 'rect' || sh.k === 'zone') return Math.hypot(Math.max(sh.x - x, 0, x - (sh.x + sh.w)), Math.max(sh.y - y, 0, y - (sh.y + sh.h)));
+    if (sh.k === 'circle') return Math.max(0, Math.hypot(x - sh.cx, y - sh.cy) - sh.r);
+    const P = sh.pts;
+    let inside = false;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+      const xi = P[i][0], yi = P[i][1], xj = P[j][0], yj = P[j][1];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
     }
-    for (let k = 0; k < 2; k++) x -= (normCdf(x) - p) * Math.sqrt(2 * Math.PI) * Math.exp(x * x / 2);
-    return x;
+    if (inside) return 0;
+    let best = Infinity;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+      const t = L2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2));
+      best = Math.min(best, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy));
+    }
+    return best;
   }
-  // what the exam's normal table shows: z rounded to two decimals, Phi(z) to four decimals
-  function phiTable(z) { return r4(normCdf(roundTo(z, 2))); }
+  function hotHit(d, x, y) {
+    const R = d.shapes.filter(function (s) { return s.id && HOTK[s.k]; });
+    for (let i = R.length - 1; i >= 0; i--) if (hotDist(R[i], x, y) === 0) return R[i].id;
+    const pad = 0.015 * Math.max(d.w, d.h);
+    let best = null, bd = Infinity;
+    R.forEach(function (s) { const dd = hotDist(s, x, y); if (dd <= pad && dd < bd) { bd = dd; best = s.id; } });
+    return best;
+  }
+  function shapeBounds(s) {
+    if (s.k === 'rect' || s.k === 'zone') return [s.x, s.y, s.x + s.w, s.y + s.h];
+    if (s.k === 'circle') return [s.cx - s.r, s.cy - s.r, s.cx + s.r, s.cy + s.r];
+    const xs = s.pts.map(function (p) { return p[0]; }), ys = s.pts.map(function (p) { return p[1]; });
+    return [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)];
+  }
+  // a point of an answer region that the hit test grades right, nearest the region's middle (null if none)
+  function hotKeyPoint(d, ids) {
+    for (let k = 0; k < ids.length; k++) {
+      const s = d.shapes.filter(function (q) { return q.id === ids[k] && HOTK[q.k]; })[0];
+      if (!s) continue;
+      const b = shapeBounds(s), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, n = 24;
+      let best = null, bd = Infinity;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const x = b[0] + (i + 0.5) * (b[2] - b[0]) / n, y = b[1] + (j + 0.5) * (b[3] - b[1]) / n;
+        if (hotDist(s, x, y) > 0 || ids.indexOf(hotHit(d, x, y)) < 0) continue;
+        const dd = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+        if (dd < bd) { bd = dd; best = [Math.round(x * 100) / 100, Math.round(y * 100) / 100]; }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
 
+  // ---------- structures (the same method as the building module's beam()) ----------
+  // loads: ['P', x, P], ['w', x1, x2, w], ['M', x, M] (downward and clockwise positive); supports: [a, b] or 'cantilever'
+  function beam(L, loads, supports) {
+    const F = loads.reduce(function (s, l) { return s + (l[0] === 'P' ? l[2] : l[0] === 'w' ? l[3] * (l[2] - l[1]) : 0); }, 0);
+    const M0 = loads.reduce(function (s, l) { return s + (l[0] === 'P' ? l[2] * l[1] : l[0] === 'w' ? l[3] * (l[2] - l[1]) * (l[1] + l[2]) / 2 : l[2]); }, 0);
+    let reactions, pts, fixed = 0;
+    if (supports === 'cantilever') { reactions = { R: F, M: M0 }; pts = [[0, F]]; fixed = M0; }
+    else { const a = supports[0], b = supports[1], RB = (M0 - F * a) / (b - a); reactions = { A: F - RB, B: RB }; pts = [[a, F - RB], [b, RB]]; }
+    const V = function (x, left) {
+      let v = 0;
+      pts.forEach(function (q) { if (left ? q[0] < x : q[0] <= x) v += q[1]; });
+      loads.forEach(function (l) {
+        if (l[0] === 'P' && (left ? l[1] < x : l[1] <= x)) v -= l[2];
+        else if (l[0] === 'w' && x > l[1]) v -= l[3] * (Math.min(x, l[2]) - l[1]);
+      });
+      return v;
+    };
+    const M = function (x, right) {
+      let m = 0;
+      pts.forEach(function (q) { if (q[0] < x) m += q[1] * (x - q[0]); });
+      loads.forEach(function (l) {
+        if (l[0] === 'P' && l[1] < x) m -= l[2] * (x - l[1]);
+        else if (l[0] === 'w' && x > l[1]) { const e = Math.min(x, l[2]); m -= l[3] * (e - l[1]) * (x - (l[1] + e) / 2); }
+        else if (l[0] === 'M' && (l[1] < x || (right && l[1] === x))) m += l[2];
+      });
+      if (supports === 'cantilever' && (x > 0 || right)) m -= fixed;
+      return m;
+    };
+    let xs = [0, L];
+    loads.forEach(function (l) { xs.push(l[1]); if (l[0] === 'w') xs.push(l[2]); });
+    pts.forEach(function (q) { xs.push(q[0]); });
+    xs = Array.from(new Set(xs)).sort(function (a, b) { return a - b; });
+    const crit = xs.slice();
+    for (let i = 0; i < xs.length - 1; i++) { const va = V(xs[i]), vb = V(xs[i + 1], true); if (va * vb < 0) crit.push(xs[i] + (xs[i + 1] - xs[i]) * va / (va - vb)); }
+    crit.sort(function (a, b) { return a - b; });
+    const maxM = Math.max.apply(null, crit.map(function (x) { return Math.max(M(x), M(x, true)); }));
+    const minM = Math.min.apply(null, crit.map(function (x) { return Math.min(M(x), M(x, true)); }));
+    const maxV = Math.max.apply(null, crit.map(function (x) { return Math.max(Math.abs(V(x)), Math.abs(V(x, true))); }));
+    const atMax = crit.filter(function (x) { return Math.abs(Math.max(M(x), M(x, true)) - maxM) < 1e-9 * Math.max(1, Math.abs(maxM)); })[0];
+    return { reactions: reactions, V: V, M: M, crit: crit, maxM: maxM, minM: minM, maxV: maxV, atMax: atMax, total: F };
+  }
+
+  // ---------- heat and moisture (the same formulas as the building module) ----------
+  const fToC = function (f) { return (f - 32) * 5 / 9; };
+  const cToF = function (c) { return c * 9 / 5 + 32; };
+  // saturation vapor pressure (Pa) at T in °F (Magnus, Alduchov and Eskridge), and the dew point (°F) of air at T and rh (%)
+  function satP(tF) { const c = fToC(tF); return 610.94 * Math.exp(17.625 * c / (c + 243.04)); }
+  function dewPoint(tF, rh) { const c = fToC(tF), g = Math.log(rh / 100) + 17.625 * c / (243.04 + c); return cToF(243.04 * g / (17.625 - g)); }
+  // temperatures at every face of layers in series (R-values, inside first): Rs.length + 1 values from t_in to t_out
+  function profileT(Rs, tin, tout) {
+    const tot = Rs.reduce(function (a, b) { return a + b; }, 0), out = [tin];
+    let t = tin;
+    Rs.forEach(function (R) { t -= (tin - tout) * R / tot; out.push(t); });
+    return out;
+  }
+
+  // ---------- the sun (textbook method: Cooper's declination and solar time; azimuth as a compass bearing) ----------
+  const RAD = Math.PI / 180;
+  const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function dayOfYear(m, d) { let n = d; for (let k = 0; k < m - 1; k++) n += DAYS[k]; return n; }
+  function declination(n) { return 23.45 * Math.sin(RAD * 360 * (284 + n) / 365); }
+  function solarAlt(lat, dec, hour) {
+    const s = Math.sin(lat * RAD) * Math.sin(dec * RAD) + Math.cos(lat * RAD) * Math.cos(dec * RAD) * Math.cos(15 * (hour - 12) * RAD);
+    return Math.asin(Math.max(-1, Math.min(1, s))) / RAD;
+  }
+  function solarAz(lat, dec, hour) {
+    const H = 15 * (hour - 12) * RAD, f = lat * RAD, d = dec * RAD;
+    const e = -Math.cos(d) * Math.sin(H), n = Math.cos(f) * Math.sin(d) - Math.sin(f) * Math.cos(d) * Math.cos(H);
+    return ((Math.atan2(e, n) / RAD) % 360 + 360) % 360;
+  }
+  function profileAng(alt, az, wall) { const g = (az - wall) * RAD; return Math.cos(g) <= 1e-12 ? null : Math.atan(Math.tan(alt * RAD) / Math.cos(g)) / RAD; }
+  function sunriseHour(lat, dec) { const c = -Math.tan(lat * RAD) * Math.tan(dec * RAD); return c <= -1 ? 0 : c >= 1 ? 12 : 12 - Math.acos(c) / RAD / 15; }
+
+  // ---------- invented people and firms ----------
+  const NAMES = ['Ana Ruiz', 'Daniel Okafor', 'Mei Lin', 'Priya Natarajan', 'Marcus Bell', 'Sofia Haddad', 'Tomás Ferreira', 'Grace Kim', 'Jamal Wright',
+    'Elena Petrova', 'Kwame Mensah', 'Hannah Cohen', 'Luis Ortega', 'Aisha Rahman', 'Owen Murphy', 'Yuki Tanaka', 'Fatima Diallo', 'Noah Castillo'];
+  const FIRMS = ['Halverson Rowe Architects', 'Cedar Line Studio', 'Northgate Design Group', 'Brightwater Architects', 'Stone Arch Partners',
+    'Meridian Building Design', 'Lakeshore Collaborative', 'Juniper & Vale Architects'];
