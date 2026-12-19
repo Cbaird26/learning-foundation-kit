@@ -1079,18 +1079,18 @@
     const nm = { wc: 'Water closet', turn: 'Turning space', door: 'Door', disp: 'Paper towel dispenser', lav: 'Lavatory clear floor space' };
     const as = { wc: 'centerline ' + val.wc + ' in. from the side wall', turn: 'circle ' + val.turn + ' in. in diameter', door: 'clear width ' + val.door + ' in.', disp: 'operable part ' + val.disp + ' in. above the floor', lav: val.lav[0] + ' in. by ' + val.lav[1] + ' in.' };
     const L = {}; els.forEach(function (e, k) { L[e] = k14LET[letters[k]]; });
-    const x0 = 30, y0 = 40, S = 3.2, RW = 384, RH = 352, cxw = x0 + RW - val.wc * S, rt = val.turn / 2 * S;
-    const d = dw(560, 420, 'Single-user toilet room, 10\u2032-0\u2033 by 9\u2032-2\u2033 (not to scale)');
+    const x0 = 30, y0 = 40, S = 2.8, RW = 336, RH = 308, cxw = x0 + RW - val.wc * S, rt = val.turn / 2 * S;
+    const d = dw(560, 470, 'Single-user toilet room, 10\u2032-0\u2033 by 9\u2032-2\u2033 (not to scale)');
     d.shapes.push(sRect(null, x0, y0, RW, RH, { weight: 4 }));
-    d.shapes.push(sRect('wc', cxw - 24, y0, 48, 90, { fill: 'white', weight: 2, label: L.wc }));
-    d.shapes.push(sRect('lav', x0 + 30, y0, 77, 64, { fill: 'white', weight: 2, label: L.lav }));
-    d.shapes.push(sRect('disp', x0, y0 + 200, 24, 46, { fill: 'white', weight: 2, label: L.disp }));
-    d.shapes.push(sCircle('turn', x0 + RW / 2 + 10, y0 + 215, rt, { weight: 1, dash: true, label: L.turn }));
-    d.shapes.push(sDoor(190, y0 + RH, 115, 0));
-    d.shapes.push(sZone('door', 190, y0 + RH - 10, 115, 26, { label: L.door }));
+    d.shapes.push(sRect('wc', cxw - 21, y0, 42, 78, { fill: 'white', weight: 2, label: L.wc }));
+    d.shapes.push(sRect('lav', x0 + 30, y0, 67, 56, { fill: 'white', weight: 2, label: L.lav }));
+    d.shapes.push(sRect('disp', x0, y0 + 170, 24, 46, { fill: 'white', weight: 2, label: L.disp }));
+    d.shapes.push(sCircle('turn', x0 + RW / 2 + 10, y0 + 197, rt, { weight: 1, dash: true, label: L.turn }));
+    d.shapes.push(sDoor(148, y0 + RH, 101, 0));
+    d.shapes.push(sZone('door', 148, y0 + RH - 10, 101, 26, { label: L.door }));
     d.shapes.push(sDim(x0, y0, x0 + RW, y0, '10\u2032-0\u2033', 14));
     d.shapes.push(sDim(x0 + RW, y0, x0 + RW, y0 + RH, '9\u2032-2\u2033', 18));
-    d.shapes.push(sNorth(520, 70, 14));
+    d.shapes.push(sNorth(500, 70, 14));
     const ord = els.slice().sort(function (a, b) { return L[a] < L[b] ? -1 : 1; });
     return hot({
       prompt: 'The plan shows a single-user toilet room with five lettered elements. As built, they are:\n\n' + k14Md(['Letter', 'Element', 'As built'], ord.map(function (e) { return [L[e], nm[e], as[e]]; })) +
@@ -1301,7 +1301,7 @@
       d.shapes.push(sText(x + cwid / 2 + 8, y0 + len / 2, lens[k] + ' ft', { size: 14 }));
     });
     d.shapes.push(sText(X0 - 8, yM, 'Exit', { anchor: 'end', size: 14 })); d.shapes.push(sText(XM + 8, yM, 'Exit', { size: 14 }));
-    d.shapes.push(sText(X0 + LM * sc / 2, yM + 32, LM + ' ft', { anchor: 'middle', size: 14 }));
+    d.shapes.push(sDim(X0, 400, XM, 400, LM + ' ft', 0));
     d.shapes.push(sNorth(670, 50, 14));
     const win = 'branch-' + (lens.indexOf(over) + 1);
     const order = id.slice().sort(function (a, b) { return Lt[a] < Lt[b] ? -1 : 1; });

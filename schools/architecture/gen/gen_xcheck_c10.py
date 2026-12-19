@@ -340,6 +340,46 @@ def _(it):
     key = ['continuous', 'Water control first', 'small holes', 'fluid-applied membrane']
     return {'mc': None, 'ok': key[it['meta']['scenario']].lower() in it['right'].lower()}
 
+# ---------- C10-09 ----------
+@h('C10-09', 'mass-Q')
+def _(it):
+    m = it['meta']; return {'num': m['rho'] * m['c'] * (m['A'] * m['t'] / 12) * m['dT']}
+
+@h('C10-09', 'solar-gain')
+def _(it):
+    m = it['meta']; return {'num': m['shgc'] * (m['n'] * m['w'] * m['h']) * m['H']}
+
+@h('C10-09', 'mass-swing')
+def _(it):
+    m = it['meta']; return {'num': m['shgc'] * (m['n'] * m['w'] * m['h']) * m['H'] / (m['rho'] * m['c'] * m['Vm'])}
+
+def stack09(m):
+    return 60 * 0.65 * m['A'] * math.sqrt(32.2 * m['H'] * (m['ti'] - m['to']) / (m['ti'] + 459.67))
+
+@h('C10-09', 'stack')
+def _(it):
+    return {'num': stack09(it['meta'])}
+
+@h('C10-09', 'stack-heat')
+def _(it):
+    m = it['meta']; return {'num': bld.sensible_air(stack09(m), m['ti'] - m['to'])}
+
+@h('C10-09', 'cross')
+def _(it):
+    m = it['meta']; A = m['n'] * m['w'] * m['h'] * m['op']; Q = m['E'] * A * m['mph'] * 88
+    return {'num': Q if m['variant'] == 'cfm' else Q * 60 / m['V']}
+
+@h('C10-09', 'mass-table')
+def _(it):
+    m = it['meta']; hc = [round(a * b + 1e-9, 1) for a, b in zip(m['rho'], m['c'])]
+    Q = [round(x * v * m['dT'] + 1e-9, 1) for x, v in zip(hc, m['V'])]
+    return {'table': [y for pair in zip(hc, Q) for y in pair] + [sum(Q)]}
+
+@h('C10-09', 'strategy-mc')
+def _(it):
+    key = ['night air', 'cross-ventilation', 'direct-gain', 'cross-ventilation', 'insulation and air tightness']
+    return {'mc': None, 'ok': key[it['meta']['scenario']].lower() in it['right'].lower()}
+
 # ---------- driver ----------
 def report(it, msg):
     bad.append((it['id'], it['seed'], (it.get('meta') or {}).get('kind'), msg))

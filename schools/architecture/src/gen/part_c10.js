@@ -1108,3 +1108,125 @@
       why: s.right + ' Each of the other choices has an error: ' + s.wrong.map(function (w) { return '"' + w.replace(/\.$/, '') + '" misstates what the control layer must do'; }).join('; ') + '.',
       meta: { kind: pk, scenario: E10CTL.indexOf(s) } });
   };
+
+  // ---------- C10-09 Passive heating and cooling ----------
+  // storage materials: name, density (lb/ft³), specific heat (Btu/(lb·°F)); every product is exact to one decimal
+  const E10STORE = [['concrete', 144, 0.2], ['brick', 120, 0.2], ['water', 62.4, 1.0], ['adobe', 105, 0.24], ['granite', 168, 0.2], ['sandstone', 140, 0.17], ['rammed earth', 110, 0.22]];
+  function e10StackFig(H) {
+    const d = dw(640, 330, 'Stack ventilation: low inlet, high outlet (not to scale)');
+    d.shapes.push(sRect(null, 140, 150, 220, 150, { weight: 3 }));
+    d.shapes.push(sRect(null, 400, 40, 60, 260, { weight: 3 }));
+    d.shapes.push(sRect(null, 360, 150, 40, 150, { weight: 0 }));
+    d.shapes.push(sArrow(70, 270, 138, 270, { weight: 3 })); d.shapes.push(sText(30, 295, 'Cool air in (low opening)', { size: 13 }));
+    d.shapes.push(sArrow(430, 100, 430, 20, { weight: 3 })); d.shapes.push(sText(480, 30, 'Warm air out (high opening)', { size: 13 }));
+    d.shapes.push(sDim(530, 56, 530, 270, H + ' ft', 0));
+    d.shapes.push(sText(200, 225, 'Room', { size: 14 }));
+    return d;
+  }
+  const E10STRAT = [
+    { sit: 'an invented desert town where summer days reach {h}°F and nights fall to {l}°F, with very dry air', right: 'Keep the building closed and shaded by day, and flush it with cool night air so that exposed thermal mass is cooled for the next day.',
+      wrong: ['Open every window during the day to cross-ventilate with the {h}°F outdoor air.', 'Add a large area of unshaded south glass as direct gain, because stored heat cools the building.', 'Build a light, well-insulated envelope with no exposed mass, because night air cannot cool a building with mass.'] },
+    { sit: 'an invented coastal town where summer days reach {h}°F and nights stay near {l}°F, with air that is humid day and night', right: 'Shade the glass and use cross-ventilation and air movement, because night air is too warm and damp for night flushing of mass to work.',
+      wrong: ['Night-flush a heavy exposed concrete floor, because night air always cools mass.', 'Close the building tightly all day and all night and rely on thermal mass alone.', 'Open the building only at night, when the outdoor air is at its driest.'] },
+    { sit: 'an invented mountain site with cold, clear winter days of {h}°F and nights near {l}°F, where the sun shines on most winter days', right: 'Use south-facing direct-gain glazing with thermal mass in the floor and walls, with an overhang to shade the glass in summer.',
+      wrong: ['Put the main glazing on the north wall so that mass inside is never heated by the sun.', 'Use a lightweight floor with carpet over it so that the room warms up quickly.', 'Rely on cross-ventilation in winter, which brings in the heat of the daytime air.'] },
+    { sit: 'an invented temperate town whose spring and fall days reach {h}°F and whose nights fall to {l}°F, with moderate humidity', right: 'Use operable windows placed for cross-ventilation, because outdoor air in the shoulder seasons is cooler than the indoor temperature that a lightly loaded building would reach.',
+      wrong: ['Seal the building and run mechanical cooling all day, since no passive strategy works below {h}°F.', 'Add south glass and mass to store solar heat in spring and fall.', 'Use large unshaded west glazing to warm the building in the evening.'] },
+    { sit: 'an invented cold, cloudy valley with winter days of {h}°F and nights near {l}°F, where the sun seldom shines in winter', right: 'Put the effort into insulation and air tightness first; direct solar gain adds little where the winter sun is rarely out.',
+      wrong: ['Use a large area of south glass as the main heat source, with thermal mass to store the sun\'s heat.', 'Rely on night flushing of exposed mass to heat the building.', 'Remove all insulation from the mass walls so that they can store more heat.'] },
+  ];
+
+  G['C10-09'] = function (r) {
+    const kind = r.pick(['mass-Q', 'mass-swing', 'solar-gain', 'stack', 'stack-heat', 'cross', 'mass-table', 'strategy-mc']), proj = r.pick(E10PROJ);
+    if (kind === 'mass-Q') {
+      const m = r.pick(E10STORE.filter(function (x) { return x[0] !== 'water'; })), A = r.step(300, 1500, 100), t = r.pick([3, 4, 5, 6]), dT = r.pick([6, 8, 10, 12, 15]), V = A * t / 12, Q = m[1] * m[2] * V * dT;
+      return e10Num({
+        prompt: 'The sunspace of ' + proj + ' has ' + fmtc(A, 0) + ' ft² of ' + m[0] + ' floor, ' + t + ' in. thick, in direct sun. The ' + m[0] + ' has a density of ' + m[1] + ' lb/ft³ and a specific heat of ' + fx(m[2], 2) + ' Btu/(lb·°F). On a sunny winter day the floor\'s temperature rises by ' + dT + '°F through its whole thickness. Use $Q = \\rho\\,c\\,V\\,\\Delta T$. How much heat does the floor store, to the nearest 100 Btu?',
+        v: Q, d: -2, unit: 'Btu',
+        hints: ['Find the volume in ft³ (the thickness must be in feet), then the heat capacity per ft³: density times specific heat.', 'Multiply the heat capacity of the whole volume by the temperature rise.'],
+        why: '$V = ' + fmtc(A, 0).replace(',', '{,}') + ' \\times ' + t + '/12 = ' + tnum(V, 1) + '$ ft³. The heat capacity per ft³ is $' + m[1] + ' \\times ' + fx(m[2], 2) + ' = ' + fx(m[1] * m[2], 1) + '$ Btu/(ft³·°F). $Q = ' + fx(m[1] * m[2], 1) + ' \\times ' + tnum(V, 1) + ' \\times ' + dT + ' = ' + tnum(Q, 0) + '$ Btu, or ' + fmtc(e10Round(Q, -2), 0) + ' Btu to the nearest 100.',
+        meta: { kind: kind, rho: m[1], c: m[2], A: A, t: t, dT: dT },
+      });
+    }
+    if (kind === 'mass-swing' || kind === 'solar-gain') {
+      const n = r.int(3, 8), w = r.pick([3, 4, 5, 6]), hh = r.pick([4, 5, 6]), A = n * w * hh, shgc = r.pick([0.35, 0.4, 0.45, 0.5, 0.6]), H = r.step(700, 1500, 50), Q = shgc * A * H;
+      if (kind === 'solar-gain') {
+        return e10Num({
+          prompt: 'The south wall of ' + proj + ' has ' + n + ' windows, each ' + w + ' ft wide by ' + hh + ' ft high, glazed with a solar heat gain coefficient of ' + fx(shgc, 2) + '. On a clear winter day the sun delivers ' + fmtc(H, 0) + ' Btu per ft² of south glass over the whole day. Use $Q_{day} = \\text{SHGC} \\times A \\times H$. Find the solar heat admitted in a day, to the nearest 1,000 Btu.',
+          v: Q, d: -3, unit: 'Btu',
+          hints: ['Find the total glass area first.', 'Multiply the area by the solar heat gain coefficient and by the day\'s radiation per ft².'],
+          why: '$A = ' + n + ' \\times ' + w + ' \\times ' + hh + ' = ' + A + '$ ft². $Q_{day} = ' + fx(shgc, 2) + ' \\times ' + A + ' \\times ' + tnum(H, 0) + ' = ' + tnum(Q, 0) + '$ Btu, or ' + fmtc(e10Round(Q, -3), 0) + ' Btu to the nearest 1,000.',
+          meta: { kind: kind, n: n, w: w, h: hh, shgc: shgc, H: H },
+        });
+      }
+      const m = r.pick(E10STORE), Vm = r.step(100, 600, 50), dT = Q / (m[1] * m[2] * Vm);
+      if (dT < 2 || dT > 30) again();
+      return e10Num({
+        prompt: 'A sunspace of ' + proj + ' admits sunlight through ' + n + ' south windows, each ' + w + ' ft by ' + hh + ' ft, with a solar heat gain coefficient of ' + fx(shgc, 2) + '. On a clear winter day the sun delivers ' + fmtc(H, 0) + ' Btu per ft² of south glass (so $Q_{day} = \\text{SHGC} \\times A \\times H$). All of that heat is stored in ' + fmtc(Vm, 0) + ' ft³ of ' + m[0] + ' ($\\rho = ' + m[1] + '$ lb/ft³ and $c = ' + fx(m[2], 2) + '$ Btu/(lb·°F)), whose temperature rises by $\\Delta T = Q/(\\rho c V)$. Find the temperature rise of the ' + m[0] + ', to the nearest 0.1°F.',
+        v: dT, d: 1, unit: '°F',
+        hints: ['Find the day\'s solar gain first: SHGC × glass area × radiation per ft².', 'Divide the stored heat by the heat capacity of the mass, density × specific heat × volume.'],
+        why: '$A = ' + A + '$ ft², so $Q_{day} = ' + fx(shgc, 2) + ' \\times ' + A + ' \\times ' + tnum(H, 0) + ' = ' + tnum(Q, 0) + '$ Btu. The heat capacity is $' + m[1] + ' \\times ' + fx(m[2], 2) + ' \\times ' + fmtc(Vm, 0).replace(',', '{,}') + ' = ' + tnum(m[1] * m[2] * Vm, 0) + '$ Btu/°F. $\\Delta T = ' + tnum(Q, 0) + '/' + tnum(m[1] * m[2] * Vm, 0) + ' = ' + fx(dT, 2) + '$°F, or ' + fx(dT, 1) + '°F to the nearest 0.1.',
+        meta: { kind: kind, n: n, w: w, h: hh, shgc: shgc, H: H, rho: m[1], c: m[2], Vm: Vm },
+      });
+    }
+    if (kind === 'stack' || kind === 'stack-heat') {
+      const A = r.pick([3, 4, 5, 6, 8, 10]), H = r.step(10, 32, 2), to = r.int(62, 74), ti = to + r.int(6, 14), Ti = ti + 459.67, Q = 60 * 0.65 * A * Math.sqrt(32.2 * H * (ti - to) / Ti);
+      const base = 'In ' + proj + ' stack ventilation is planned for a summer night: an inlet and an outlet, each with a free area of ' + A + ' ft², are ' + H + ' ft apart vertically (center to center). The indoor air is at ' + ti + '°F and the night air at ' + to + '°F. Use the simplified formula $Q = 60\\,C_d\\,A\\sqrt{g\\,H\\,(t_i - t_o)/T_i}$ with $C_d = 0.65$, $g = 32.2$ ft/s² and $T_i = t_i + 459.67$ in °R; it assumes equal free areas, a uniform indoor temperature and no wind. ';
+      if (kind === 'stack') {
+        return e10Num({
+          prompt: base + 'Find the airflow, to the nearest 10 cfm.' + fig(e10StackFig(H)) + 'The figure shows the low inlet, the high outlet and the vertical distance between them.',
+          v: Q, d: -1, unit: 'cfm',
+          hints: ['Convert the indoor temperature to an absolute temperature before dividing; the temperature difference in the numerator stays in °F.', 'Evaluate the square root in ft/s, then multiply by 60 to get ft³/min, the discharge coefficient and the free area.'],
+          why: '$T_i = ' + ti + ' + 459.67 = ' + fx(Ti, 2) + '$°R. $\\sqrt{32.2 \\times ' + H + ' \\times ' + (ti - to) + '/' + fx(Ti, 2) + '} = ' + fx(Math.sqrt(32.2 * H * (ti - to) / Ti), 3) + '$ ft/s. $Q = 60 \\times 0.65 \\times ' + A + ' \\times ' + fx(Math.sqrt(32.2 * H * (ti - to) / Ti), 3) + ' = ' + fx(Q, 1) + '$ cfm, or ' + fmtc(e10Round(Q, -1), 0) + ' cfm to the nearest 10.',
+          meta: { kind: kind, A: A, H: H, ti: ti, to: to },
+        });
+      }
+      const Qh = 1.08 * Q * (ti - to);
+      return e10Num({
+        prompt: base + 'The air that leaves is $\\Delta T = t_i - t_o$ warmer than the air that enters, and it removes heat at $1.08 \\times \\text{cfm} \\times \\Delta T$. Find the heat that the stack airflow removes from the room, to the nearest 100 Btu/h.' + fig(e10StackFig(H)) + 'The figure shows the low inlet, the high outlet and the vertical distance between them.',
+        v: Qh, d: -2, unit: 'Btu/h',
+        hints: ['Find the stack airflow in cfm first with the formula, using the absolute indoor temperature in the denominator.', 'Then the heat removed is $1.08 \\times \\text{cfm} \\times (t_i - t_o)$.'],
+        why: '$T_i = ' + fx(Ti, 2) + '$°R and the airflow is $60 \\times 0.65 \\times ' + A + ' \\times \\sqrt{32.2 \\times ' + H + ' \\times ' + (ti - to) + '/' + fx(Ti, 2) + '} = ' + fx(Q, 1) + '$ cfm. The heat removed is $1.08 \\times ' + fx(Q, 1) + ' \\times ' + (ti - to) + ' = ' + tnum(Qh, 0) + '$ Btu/h, or ' + fmtc(e10Round(Qh, -2), 0) + ' Btu/h to the nearest 100.',
+        meta: { kind: kind, A: A, H: H, ti: ti, to: to },
+      });
+    }
+    if (kind === 'cross') {
+      const n = r.int(2, 6), w = r.pick([2.5, 3, 4]), hh = r.pick([3, 4, 5]), op = r.pick([0.5, 0.6, 0.75]), mph = r.pick([4, 5, 6, 8, 10]), E = r.pick([0.5, 0.5, 0.25]), A = n * w * hh * op, Q = E * A * 88 * mph;
+      const V = r.step(8000, 40000, 2000), v = r.pick(['cfm', 'ach']), ach = Q * 60 / V;
+      const base = 'The windward wall of ' + proj + ' has ' + n + ' windows of ' + fx(w, 1) + ' ft by ' + hh + ' ft, each opening ' + pct(op, 0) + ' of its area, and the leeward wall has outlets at least as large. A ' + mph + '-mph wind blows straight at the windward wall (1 mph = 88 ft/min). Use $Q = E\\,A\\,V$, with the effectiveness $E = ' + fx(E, 2) + '$ (' + (E === 0.5 ? 'wind perpendicular to the opening' : 'wind at an angle to the opening') + '), the free inlet area $A$ and the wind speed $V$ in ft/min. ';
+      if (v === 'cfm' || ach < 0.2) {
+        return e10Num({
+          prompt: base + 'Find the airflow through the building, to the nearest 10 cfm.', v: Q, d: -1, unit: 'cfm',
+          hints: ['The free inlet area is the number of windows times their area times the open fraction.', 'Convert the wind speed to ft/min, then multiply $E \\times A \\times V$.'],
+          why: '$A = ' + n + ' \\times ' + fx(w, 1) + ' \\times ' + hh + ' \\times ' + fx(op, 2) + ' = ' + fx(A, 2) + '$ ft². $V = ' + mph + ' \\times 88 = ' + (mph * 88) + '$ ft/min. $Q = ' + fx(E, 2) + ' \\times ' + fx(A, 2) + ' \\times ' + (mph * 88) + ' = ' + tnum(Q, 0) + '$ cfm, or ' + fmtc(e10Round(Q, -1), 0) + ' cfm to the nearest 10.',
+          meta: { kind: kind, variant: 'cfm', n: n, w: w, h: hh, op: op, mph: mph, E: E },
+        });
+      }
+      return e10Num({
+        prompt: base + 'The building\'s volume is ' + fmtc(V, 0) + ' ft³. Find the air changes per hour that the wind produces, to the nearest 0.1 air change per hour.', v: ach, d: 1, unit: 'ACH',
+        hints: ['Find the airflow in cfm first: effectiveness × free area × wind speed in ft/min.', 'Air changes per hour are the airflow times 60 divided by the volume.'],
+        why: '$A = ' + fx(A, 2) + '$ ft² and $Q = ' + fx(E, 2) + ' \\times ' + fx(A, 2) + ' \\times ' + (mph * 88) + ' = ' + tnum(Q, 0) + '$ cfm. $\\text{ACH} = ' + tnum(Q, 0) + ' \\times 60 / ' + tnum(V, 0) + ' = ' + fx(ach, 2) + '$, or ' + fx(ach, 1) + ' to the nearest 0.1.',
+        meta: { kind: kind, variant: 'ach', n: n, w: w, h: hh, op: op, mph: mph, E: E, V: V },
+      });
+    }
+    if (kind === 'mass-table') {
+      const ms = r.shuffle(E10STORE).slice(0, r.int(3, 4)), dT = r.pick([6, 8, 10, 12]), Vs = ms.map(function () { return r.step(20, 200, 10); });
+      const hc = ms.map(function (m) { return roundTo(m[1] * m[2], 1); }), Qs = ms.map(function (m, i) { return roundTo(hc[i] * Vs[i] * dT, 1); }), tot = e10Sum(Qs);
+      const rows = ms.map(function (m, i) { return [e10Cap(m[0]), fx(m[1], m[1] % 1 ? 1 : 0), fx(m[2], 2), e10B(hc[i], 1), Vs[i], e10B(Qs[i], 1)]; });
+      rows.push(['Total', '—', '—', '—', e10Sum(Vs), e10B(tot, 1)]);
+      return tb({
+        prompt: 'A passive-solar room of ' + proj + ' will hold the thermal-mass volumes listed below, and each material\'s temperature will rise by ' + dT + '°F on a sunny day. Find the heat capacity per ft³ of each material ($\\rho c$, density times specific heat) and the heat each volume stores, $Q = \\rho\\,c\\,V\\,\\Delta T$, then the total. Give every entry to one decimal place.',
+        header: ['Material', 'Density (lb/ft³)', 'Specific heat (Btu/(lb·°F))', '$\\rho c$ (Btu/(ft³·°F))', 'Volume (ft³)', 'Heat stored (Btu)'], rows: rows,
+        hints: ['Multiply the density by the specific heat to get the heat capacity per cubic foot.', 'The heat stored by a volume is its heat capacity per ft³ times the volume times the temperature rise; add the rows for the total.'],
+        why: ms.map(function (m, i) { return m[0] + ': $\\rho c = ' + m[1] + ' \\times ' + fx(m[2], 2) + ' = ' + fx(hc[i], 1) + '$, $Q = ' + fx(hc[i], 1) + ' \\times ' + Vs[i] + ' \\times ' + dT + ' = ' + tnum(Qs[i], 1) + '$ Btu'; }).join('; ') + '. The total is ' + tnum(tot, 1) + ' Btu. Water stores more heat per cubic foot than any of the solids because of its high specific heat.',
+        meta: { kind: kind, rho: ms.map(function (m) { return m[1]; }), c: ms.map(function (m) { return m[2]; }), V: Vs, dT: dT },
+      });
+    }
+    const s = r.pick(E10STRAT), si = E10STRAT.indexOf(s), rg = [[88, 104, 62, 74], [88, 94, 76, 80], [30, 42, 8, 15], [68, 76, 44, 52], [24, 34, 10, 18]][si], hv = r.int(rg[0], rg[1]), lv = r.int(rg[2], rg[3]);
+    const fill = function (t) { return t.replace(/\{h\}/g, hv).replace(/\{l\}/g, lv); };
+    const sit = fill(s.sit);
+    return mc(r, { prompt: 'The design team is choosing a passive strategy for ' + proj + ' in ' + sit + ' (invented data). Which approach fits this climate?', right: fill(s.right), wrong: s.wrong.map(fill),
+      hints: ['A passive strategy works only if the climate supplies what it needs: sun, a cool night, or a breeze.', 'Compare the day and night temperatures and the humidity with what each strategy requires.'],
+      why: fill(s.right) + ' The other choices fail for this climate: ' + s.wrong.map(function (w) { return '"' + fill(w).replace(/\.$/, '') + '" ignores what the climate provides'; }).join('; ') + '.',
+      meta: { kind: kind, scenario: E10STRAT.indexOf(s) } });
+  };
