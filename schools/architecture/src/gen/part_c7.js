@@ -16,6 +16,8 @@
   const s7Sum = function (a) { return a.reduce(function (t, v) { return t + v; }, 0); };
   const s7Ceil = function (x) { return Math.ceil(x - 1e-9); };
   const s7Hints = function (h) { return h.map(s7Clean); };
+  // the indefinite article before a number read aloud (an 8-kip load, a 12-kip load, an 18 ft column)
+  const s7A = function (n, cap) { const t = String(n), a = /^(8(?!\d)|11(?!\d)|18(?!\d)|8\d(?!\d))/.test(t) ? 'an' : 'a'; return cap ? a.charAt(0).toUpperCase() + a.slice(1) : a; };
 
   // a num item: v is the exact value, d the decimals asked; the key is the value rounded as the prompt asks
   function s7Num(o) {
@@ -107,7 +109,7 @@
   }
 
   // =================== C7-01 Loads and load paths ===================
-  const s7Sites = ['Harbor Street Library', 'Maple Court Clinic', 'Cedar Flats Housing', 'Riverside Community Center', 'Linden Avenue School', 'Northgate Fire Station',
+  const s7Sites = ['Harbor Street Library', 'Maple Court Clinic', 'Cedar Flats Apartments', 'Riverside Community Center', 'Linden Avenue School', 'Northgate Fire Station',
     'Orchard Lane Market', 'Westbrook Arts Building', 'Juniper Park Pavilion', 'Lakeview Senior Center', 'Stonebridge Office Building', 'Granite Hill Gymnasium'];
 
   // floor or roof assembly layers, top to bottom: [name, unit weight pcf, thicknesses in.] and [name, psf options]
@@ -140,8 +142,8 @@
 
   // the framing plan of a strip of joists or beams (the tributary strip of the middle one dashed)
   function s7StripFig(sp, L, labelBeam) {
-    const X0 = 100, X1 = 540, k = Math.min(9, 120 / (2 * sp)), d = dw(640, 270, 'Floor framing plan: three beams between two girders (not to scale)');
-    const y0 = 80, h = sp * k, px = function (x) { return X0 + x * (X1 - X0) / L; };
+    const X0 = 100, X1 = 540, k = Math.min(9, 120 / (2 * sp)), d = dw(640, 290, 'Floor framing plan: three beams between two girders (not to scale)');
+    const y0 = 80, h = Math.max(sp * k, 56), px = function (x) { return X0 + x * (X1 - X0) / L; };
     d.shapes.push(sLine(X0, y0 - 26, X0, y0 + 2 * h + 26, { weight: 4 }), sLine(X1, y0 - 26, X1, y0 + 2 * h + 26, { weight: 4 }));
     for (let j = 0; j < 3; j++) d.shapes.push(sLine(X0, s7r(y0 + j * h), X1, s7r(y0 + j * h), { weight: j === 1 ? 3 : 2 }));
     d.shapes.push(sRect(null, X0 + 3, s7r(y0 + h / 2), X1 - X0 - 6, s7r(h), { weight: 1, dash: true }));
@@ -203,7 +205,7 @@
         v: P, d: 1, unit: 'kips',
         hints: ['A column collects half of each adjoining bay on every side that has a bay: a full bay for an interior column, half for an edge column, a quarter for a corner column.',
           'Add the area loads that reach the column through all the floors and the roof (dead and live, snow and dead), multiply by the tributary area, and convert pounds to kips.'],
-        why: 'Tributary area for ' + pos + ' column: ' + (pos === 'interior' ? '$a \\times b$' : pos === 'edge' ? '$a \\times b/2$' : '$(a/2)(b/2)$') + ' $= ' + tnum(AT, 1) + '$ ft². Load per square foot through the building: ' + nf + ' floors $\\times$ (' + Df + ' + ' + Lf + ') = ' +
+        why: 'Tributary area of the ' + pos + ' column (' + (pos === 'interior' ? 'a full bay in each direction' : pos === 'edge' ? 'a full bay along the outer line and half a bay across it, as the figure shows' : 'half a bay in each direction') + '): ' + (pos === 'interior' ? '$' + a + ' \\times ' + b + '$' : pos === 'edge' ? '$' + a + ' \\times ' + b + '/2$' : '$(' + a + '/2)(' + b + '/2)$') + ' $= ' + tnum(AT, 1) + '$ ft². Load per square foot through the building: ' + nf + ' floors $\\times$ (' + Df + ' + ' + Lf + ') = ' +
           nf * (Df + Lf) + ' psf, plus the roof ' + Dr + ' + ' + S + ' = ' + (Dr + S) + ' psf, a total of ' + per + ' psf. $P = ' + tnum(AT, 1) + ' \\times ' + per + ' = ' + tnum(AT * per, 0) + '$ lb $= ' + tnum(P, 1) + '$ kips.',
         meta: { kind: kind, a: a, b: b, pos: pos, nf: nf, Df: Df, Lf: Lf, Dr: Dr, S: S },
       });
@@ -225,11 +227,11 @@
       const pcfL = layers.filter(function (l) { return l.t != null; });
       return s7Tb({
         prompt: 'The ' + A.word + ' of the ' + site + ' is built up from the layers below, listed from the top surface down. A layer with a thickness and a unit weight weighs (thickness in inches $\\div$ 12) $\\times$ unit weight, in psf; the other layers are given in psf. ' +
-          'Fill in the weight of each layer and the total dead load, in psf, then the line load on one joist spaced ' + sp + ' in. on center, in plf (the total in psf times the joist spacing in feet). Round each entry ' + s7Say(1) + '.',
-        header: ['Layer', 'Thickness (in.)', 'Unit weight (pcf)', 'Weight'], rows: rows,
+          'Fill in the weight of each layer and the total dead load, in psf, then the line load on one joist spaced ' + sp + ' in. on center, in plf (the total in psf times the joist spacing in feet; use the exact fraction ' + sp + '/12 ft, not a rounded decimal). The last two rows are the total in psf and the line load in plf. Round each entry ' + s7Say(1) + '.',
+        header: ['Layer', 'Thickness (in.)', 'Unit weight (pcf)', 'Result'], rows: rows,
         hints: ['A layer 6 in. thick at 100 pcf weighs $100 \\times (6/12) = 50$ psf: thickness in feet times unit weight.', 'Add the layer weights for the total in psf; the joist\u2019s tributary width is its spacing, so multiply the total by the spacing in feet.'],
         why: pcfL.map(function (l) { return l.name + ': $(' + fx(l.t, 3).replace(/0+$/, '').replace(/\.$/, '') + '/12)(' + l.pcf + ') = ' + fx(l.w, 1) + '$ psf'; }).join('; ') + '. The given layers add ' + fx(s7Sum(layers.filter(function (l) { return l.t == null; }).map(function (l) { return l.w; })), 1) +
-          ' psf. Total dead load $= ' + fx(tot, 1) + '$ psf. The joist spacing is ' + sp + '/12 = ' + fx(sp / 12, 3) + ' ft, so the line load is $' + fx(tot, 1) + ' \\times ' + fx(sp / 12, 3) + ' = ' + fx(line, 1) + '$ plf.',
+          ' psf. Total dead load $= ' + fx(tot, 1) + '$ psf. The joist spacing is ' + sp + '/12 ft, so the line load is $' + fx(tot, 1) + ' \\times ' + sp + '/12 = ' + fx(line, 1) + '$ plf.',
         meta: { kind: kind, layers: layers.map(function (l) { return { t: l.t, pcf: l.pcf, w: l.w }; }), sp: sp },
       });
     }
@@ -264,7 +266,7 @@
           : ['A girder supports the beams that frame into it: it collects the floor halfway to the next girder line on each side, over its own length.', 'For each segment, multiply its length by its tributary width; the largest product carries the most load.'],
         why: kind === 'hot-column' ? 'Tributary area of a column is the half-bay width on each side times the half-bay depth above and below. ' + sorted.slice(0, 3).map(function (c) { return c.id.replace('col-', '') + ': ' + tnum(c.v * 1000 / (p * nf), 0) + ' ft²'; }).join(', ') +
           '. Column ' + best.id.replace('col-', '') + ' has the largest tributary area, ' + tnum(best.v * 1000 / (p * nf), 0) + ' ft², so it carries ' + fx(best.v, 1) + ' kips from ' + nf + (nf === 1 ? ' floor' : ' floors') + ' at ' + p + ' psf.' :
-          'Load on a girder segment = length $\\times$ tributary width $\\times$ ' + p + ' psf. ' + sorted.slice(0, 3).map(function (c) { return 'line ' + c.id[4] + ' from ' + c.id[5] + ' to ' + c.id[6] + ': ' + fx(c.v, 1) + ' kips'; }).join(', ') + ' (the largest three). ' +
+          'Load on a girder segment = length $\\times$ tributary width $\\times$ ' + p + ' psf. ' + 'The three largest segments are ' + sorted.slice(0, 3).map(function (c) { return 'line ' + c.id[4] + ' from ' + c.id[5] + ' to ' + c.id[6] + ' (' + fx(c.v, 1) + ' kips)'; }).join(', ') + '. ' +
           'The segment on line ' + best.id[4] + ' from ' + best.id[5] + ' to ' + best.id[6] + ' carries the most: ' + fx(best.v, 1) + ' kips.',
         meta: { kind: kind, xs: xs, ys: ys, p: p, nf: nf },
       });

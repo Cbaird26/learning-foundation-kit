@@ -1374,14 +1374,32 @@ function m12StackFig(items, title) {
   d.shapes.push(sText(60, 362, 'Heights in inches; layers not to scale', {}));
   return d;
 }
+// steel beam in elevation with a web opening and the duct through it, then clearance and luminaire (inches from the underside of the slab down)
+function m12WebFig(bm, dd, co, c, hl) {
+  const d = dw(560, 380, 'Steel beam with the duct through its web opening, from the underside of the slab down (not to scale)');
+  const k = 270 / (bm + c + hl), hb = bm * k, ho = (dd + 2 * co) * k, hd = dd * k, y0 = 20, yo = y0 + (hb - ho) / 2;
+  d.shapes.push(sRect(null, 60, y0, 190, hb, { weight: 2, fill: 'steel' }));
+  d.shapes.push(sRect(null, 110, yo, 90, ho, { weight: 2, fill: 'white' }));
+  d.shapes.push(sRect(null, 114, yo + (ho - hd) / 2, 82, hd, { weight: 2, fill: 'gypsum' }));
+  d.shapes.push(sText(268, y0 + 14, 'Steel beam ' + bm + '″', {}));
+  d.shapes.push(sText(268, yo + ho / 2 - 12, 'Web opening ' + (+(dd + 2 * co).toFixed(1)) + '″', {}));
+  d.shapes.push(sText(268, yo + ho / 2 + 12, 'Supply duct ' + dd + '″', {}));
+  const hc = Math.max(22, c * k), hh = Math.max(22, hl * k);
+  d.shapes.push(sRect(null, 60, y0 + hb, 190, hc, { weight: 2 }));
+  d.shapes.push(sText(268, y0 + hb + hc / 2, 'Clearance ' + c + '″', {}));
+  d.shapes.push(sRect(null, 60, y0 + hb + hc, 190, hh, { weight: 2 }));
+  d.shapes.push(sText(268, y0 + hb + hc + hh / 2, 'Recessed luminaire ' + hl + '″', {}));
+  d.shapes.push(sText(60, 362, 'Heights in inches; layers not to scale', {}));
+  return d;
+}
 function m12CorePlan(W, H, s, ox, oy, title) {
   const d = dw(640, 380, title);
   d.shapes.push(sRect(null, ox, oy, W * s, H * s, { weight: 3 }));
-  for (let x = 20; x < W; x += 20) d.shapes.push(sLine(ox + x * s, oy, ox + x * s, oy + H * s, { weight: 1, dash: true }));
-  for (let y = 20; y < H; y += 20) d.shapes.push(sLine(ox, oy + y * s, ox + W * s, oy + y * s, { weight: 1, dash: true }));
-  for (let x = 0; x <= W; x += 20) d.shapes.push(sText(ox + x * s, oy + H * s + 16, x + '′', { anchor: 'middle' }));
-  for (let y = 0; y <= H; y += 20) d.shapes.push(sText(ox - 8, oy + y * s, y + '′', { anchor: 'end' }));
-  d.shapes.push(sNorth(ox + W * s + 26, oy + 20, 14));
+  for (let x = 10; x < W; x += 10) d.shapes.push(sLine(ox + x * s, oy, ox + x * s, oy + H * s, { weight: 1, dash: true }));
+  for (let y = 10; y < H; y += 10) d.shapes.push(sLine(ox, oy + y * s, ox + W * s, oy + y * s, { weight: 1, dash: true }));
+  for (let x = 0; x <= W; x += 10) d.shapes.push(sText(ox + x * s, oy + H * s + 16, x + '′', { anchor: 'middle', size: 11 }));
+  for (let y = 0; y <= H; y += 10) d.shapes.push(sText(ox - 8, oy + y * s, y + '′', { anchor: 'end', size: 11 }));
+  d.shapes.push(sNorth(ox + W * s + 34, oy + 40, 14));
   return d;
 }
 
@@ -1441,18 +1459,18 @@ G['C12-12'] = function (r) {
     const bm = r.step(24, 40, 2);
     if (dd + 2 * co > bm / 2) again();
     const pl = bm + c + hl;
-    const items = [{ t: 'Beam (duct passes through the web)', h: bm, fill: 'concrete' }, { t: 'Clearance', h: c }, { t: 'Recessed luminaire', h: hl }];
+    const fig2 = m12WebFig(bm, dd, co, c, hl);
     return m12Num({
-      prompt: 'At one crossing in the ' + bn + ' (an invented building) the engineer lets a supply duct ' + dd + ' in. deep pass through an opening in the web of a beam that projects ' + bm + ' in. below the slab. For this problem an opening may be no deeper than half the beam depth and needs ' + fx(co, 1) + ' in. of clearance above and below the duct. Below the beam there is ' + c + ' in. of clearance to recessed luminaires ' + hl + ' in. deep, and the ceiling plane is at the bottom of the luminaires.' + fig(m12StackFig(items, 'Beam with the duct through its web, from the underside of the slab down (not to scale)')) +
-        'The opening fits the beam. Find the plenum depth needed, from the underside of the slab to the ceiling plane, in inches, ' + m12Rnd(0, 'in.') + '.',
+      prompt: 'At one crossing in the ' + bn + ' (an invented building) the engineer lets a supply duct ' + dd + ' in. deep pass through an opening in the web of a steel beam that projects ' + bm + ' in. below the slab. For this problem an opening may be no deeper than half the beam depth and needs ' + fx(co, 1) + ' in. of clearance above and below the duct. Below the beam there is ' + c + ' in. of clearance to recessed luminaires ' + hl + ' in. deep, and the ceiling plane is at the bottom of the luminaires.' + fig(fig2) +
+        'Find the plenum depth needed, from the underside of the slab to the ceiling plane, in inches, ' + m12Rnd(0, 'in.') + '.',
       v: pl, d: 0, unit: 'in.',
       hints: ['If the duct passes through the beam, it does not add to the depth under the beam.', 'The plenum is then the beam depth plus the clearance and the luminaires below it.'],
-      why: 'The opening is $' + dd + ' + 2 \\times ' + fx(co, 1) + ' = ' + fx(dd + 2 * co, 1) + '$ in., within half the beam depth ($' + bm + '/2 = ' + bm / 2 + '$ in.), so the duct sits inside the beam. The plenum is $' + bm + ' + ' + c + ' + ' + hl + ' = ' + pl + '$ in. Stacking the duct under the beam would add ' + (dd + c2) + ' in. that this crossing does not need.',
+      why: 'The opening is $' + dd + ' + 2 \\times ' + fx(co, 1) + ' = ' + fx(dd + 2 * co, 1) + '$ in., within half the beam depth ($' + bm + '/2 = ' + bm / 2 + '$ in.), so the duct sits inside the beam. The plenum is $' + bm + ' + ' + c + ' + ' + hl + ' = ' + pl + '$ in. Stacking the duct under the beam instead would add its ' + dd + ' in. depth and two more clearances that this crossing does not need.',
       meta: { kind: kind, mode: 'through', bm: bm, c: c, dd: dd, hl: hl, co: co },
     });
   }
   if (kind === 'shaft-hot') {
-    const W = 120, H = 60, s = 4.6, ox = 50, oy = 20;
+    const W = 120, H = 60, s = 4.6, ox = 46, oy = 20;
     const cfg = m12Try(300, function () {
       const zs = [], sh = [], lets = r.shuffle(['A', 'B', 'C', 'D', 'E']);
       for (let i = 0; i < 4; i++) {
@@ -1472,8 +1490,8 @@ G['C12-12'] = function (r) {
       return { zs: zs, sh: sh, srt: srt };
     });
     const zs = cfg.zs, sh = cfg.sh, srt = cfg.srt;
-    const d = m12CorePlan(W, H, s, ox, oy, 'Floor plan: candidate shaft locations and the zones served (not to scale; grid lines every 20 ft)');
-    zs.forEach(function (z) { d.shapes.push(sCircle(null, ox + z.x * s, oy + z.y * s, 5, { fill: 'solid', weight: 1 })); d.shapes.push(sText(ox + z.x * s + 9, oy + z.y * s - 9, 'Zone ' + z.id, {})); });
+    const d = m12CorePlan(W, H, s, ox, oy, 'Floor plan: candidate shaft locations and the zones served (grid lines every 10 ft)');
+    zs.forEach(function (z) { d.shapes.push(sCircle(null, ox + z.x * s, oy + z.y * s, 5, { fill: 'solid', weight: 1 })); d.shapes.push(sText(ox + z.x * s + (z.x > 80 ? -9 : 9), oy + z.y * s - 11, 'Zone ' + z.id, { anchor: z.x > 80 ? 'end' : 'start' })); });
     sh.forEach(function (q) { d.shapes.push(sRect('sh-' + q.id, ox + (q.x - 6) * s, oy + (q.y - 5) * s, 12 * s, 10 * s, { weight: 2, fill: 'white', label: q.id })); });
     const ord = sh.slice().sort(function (a, b) { return a.id < b.id ? -1 : 1; });
     return hot({
@@ -1530,7 +1548,7 @@ G['C12-12'] = function (r) {
   });
   d.shapes.push(sNorth(ox + Wb * s + 26, oy + 20, 14));
   const ans = okl[0];
-  const why = spaces.map(function (a) { return a.id + ': ' + a.area + ' ft²' + (a.area >= areq ? '' : ' (too small)') + (a.ext ? '' : ', no exterior wall') + (a.q ? ', itself quiet' : '') + (a.nq ? ', shares a wall with a quiet space' : ''); }).join('; ');
+  const why = spaces.map(function (a) { return a.id + ': ' + fmtc(a.area, 0) + ' ft²' + (a.area >= areq ? '' : ' (too small)') + (a.ext ? '' : ', no exterior wall') + (a.q ? ', itself quiet' : '') + (a.nq ? ', shares a wall with a quiet space' : ''); }).join('; ');
   return hot({
     prompt: 'The plan shows the spaces of a floor of the ' + bn + ' (an invented building), each with its dimensions; spaces marked "quiet" are sensitive to noise. The mechanical room needs at least ' + tnum(areq, 0) + ' ft², must have an exterior wall for the outdoor-air louver, must not itself be a quiet space and must not share a wall of 10 ft or more with a quiet space. Click the space that meets all four conditions.',
     drawing: d, answer: ['sp-' + ans.id],
@@ -1539,3 +1557,27 @@ G['C12-12'] = function (r) {
     meta: { kind: kind, areq: areq, W: Wb, spaces: spaces.map(function (a) { return { id: a.id, x0: a.x0, x1: a.x1, y0: a.y0, y1: a.y1, q: a.q }; }) },
   });
 };
+
+// ---------- safety net: TeX thousands separators belong inside math only; in plain text they become ordinary commas ----------
+function m12Plain(t) {
+  if (typeof t !== 'string' || t.indexOf('{,}') < 0) return t;
+  let out = '', math = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (ch === '\\' && t[i + 1] === '$') { out += '\\$'; i++; continue; }
+    if (ch === '$') { math = !math; out += ch; continue; }
+    if (!math && t.substr(i, 3) === '{,}') { out += ','; i += 2; continue; }
+    out += ch;
+  }
+  return out;
+}
+Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(function (k) {
+  const f = G[k];
+  G[k] = function (r) {
+    const it = f(r);
+    it.prompt = m12Plain(it.prompt); it.solution = m12Plain(it.solution);
+    if (it.hints) it.hints = it.hints.map(m12Plain);
+    if (it.choices) it.choices = it.choices.map(m12Plain);
+    return it;
+  };
+});

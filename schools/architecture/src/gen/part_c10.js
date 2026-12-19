@@ -738,6 +738,8 @@
   };
 
   // ---------- C10-06 Solar geometry ----------
+  // a trig function of an angle in degrees, as TeX: \sin 44^\circ, or \sin(-17.91^\circ) for a negative angle
+  function e10Trig(fn, x, d) { return x < 0 ? '\\' + fn + '(' + fx(x, d) + '^\\circ)' : '\\' + fn + ' ' + fx(x, d) + '^\\circ'; }
   const E10DATES = [[1, 20], [2, 15], [3, 21], [4, 15], [5, 20], [6, 21], [7, 25], [8, 21], [9, 21], [10, 15], [11, 10], [12, 21]];
   const E10CARD = { 180: 'south', 135: 'southeast', 150: 'south-southeast', 160: 'south-southeast', 200: 'south-southwest', 210: 'south-southwest', 225: 'southwest', 240: 'west-southwest', 90: 'east', 270: 'west' };
   function e10Sun(lat, m, d, hour) {
@@ -813,7 +815,7 @@
           prompt: e10SunFormulas() + 'At latitude ' + lat + '°N on ' + MONTHS[dt[0] - 1] + ' ' + dt[1] + ' (day number $n = ' + s.n + '$), find the sun\'s altitude at ' + e10When(dt[0], dt[1], hour).split(' at ')[1].replace(' solar time', '') + ' solar time, to the nearest 0.1°. Round only at the end.',
           v: s.alt, d: 1, tol: '0.1', unit: '°',
           hints: ['Find $\\delta$ for the day number and the hour angle $h = 15^\\circ \\times (\\text{hour} - 12)$; the hour angle is negative before noon.', 'Substitute into $\\sin\\alpha = \\sin\\phi\\,\\sin\\delta + \\cos\\phi\\,\\cos\\delta\\,\\cos h$ and take the inverse sine.'],
-          why: '$\\delta = ' + fx(s.dec, 2) + '^\\circ$ and $h = 15 \\times (' + hour + ' - 12) = ' + fx(15 * (hour - 12), 1) + '^\\circ$. $\\sin\\alpha = \\sin ' + lat + '^\\circ \\sin ' + e10P(s.dec, 2) + '^\\circ + \\cos ' + lat + '^\\circ \\cos ' + e10P(s.dec, 2) + '^\\circ \\cos ' + e10P(15 * (hour - 12), 1) + '^\\circ = ' + fx(Math.sin(s.alt * RAD), 4) + '$, so $\\alpha = ' + fx(s.alt, 2) + '^\\circ$, or ' + fx(s.alt, 1) + '° to the nearest 0.1.',
+          why: '$\\delta = ' + fx(s.dec, 2) + '^\\circ$ and $h = 15 \\times (' + hour + ' - 12) = ' + fx(15 * (hour - 12), 1) + '^\\circ$. $\\sin\\alpha = \\sin ' + lat + '^\\circ ' + e10Trig('sin', s.dec, 2) + ' + \\cos ' + lat + '^\\circ ' + e10Trig('cos', s.dec, 2) + ' ' + e10Trig('cos', 15 * (hour - 12), 1) + ' = ' + fx(Math.sin(s.alt * RAD), 4) + '$, so $\\alpha = ' + fx(s.alt, 2) + '^\\circ$, or ' + fx(s.alt, 1) + '° to the nearest 0.1.',
           meta: { kind: kind, lat: lat, m: dt[0], d: dt[1], hour: hour },
         });
       }
@@ -838,7 +840,7 @@
         prompt: 'On a clear day at an invented site, the sun\'s altitude is ' + alt + '° and its compass bearing is ' + fx(asDeg, 0) + '°. A window wall of ' + proj + ' faces ' + w + '. What is the profile angle $\\Omega$ of the sun on this wall, given by $\\tan\\Omega = \\tan\\alpha/\\cos\\gamma$ with $\\gamma$ the difference between the sun\'s bearing and the wall\'s bearing?',
         right: f(vals[0]), wrong: [f(vals[1]), f(vals[2]), f(vals[3])],
         hints: ['The angle $\\gamma$ is measured between the sun\'s bearing and the bearing of the wall\'s outward normal, not from due south unless the wall faces south.', 'Divide $\\tan\\alpha$ by $\\cos\\gamma$ (the profile angle is larger than the altitude when the sun is to one side).'],
-        why: '$\\gamma = ' + fx(asDeg, 0) + ' - ' + aw + ' = ' + fx(asDeg - aw, 0) + '^\\circ$, so $\\tan\\Omega = \\tan ' + alt + '^\\circ/\\cos ' + e10P(asDeg - aw, 0) + '^\\circ$ and $\\Omega = ' + fx(right, 2) + '^\\circ$. ' + f(vals[1]) + ' is the altitude itself, which is the profile angle only when the sun is directly in front of the wall; ' + f(vals[2]) + ' multiplies by $\\cos\\gamma$ instead of dividing; ' + f(vals[3]) + ' measures $\\gamma$ from due south although the wall does not face south.',
+        why: '$\\gamma = ' + fx(asDeg, 0) + ' - ' + aw + ' = ' + fx(asDeg - aw, 0) + '^\\circ$, so $\\tan\\Omega = \\tan ' + alt + '^\\circ/' + e10Trig('cos', asDeg - aw, 0) + '$ and $\\Omega = ' + fx(right, 2) + '^\\circ$. ' + f(vals[1]) + ' is the altitude itself, which is the profile angle only when the sun is directly in front of the wall; ' + f(vals[2]) + ' multiplies by $\\cos\\gamma$ instead of dividing; ' + f(vals[3]) + ' measures $\\gamma$ from due south although the wall does not face south.',
         meta: { kind: kind, alt: alt, as: asDeg, aw: aw },
       });
     }
@@ -849,7 +851,7 @@
       const D = (g + hw) / Math.tan(pa * RAD);
       if (D < 0.8 || D > 8) again();
       return e10Num({
-        prompt: e10SunFormulas() + E10AZTEXT + 'A window of ' + proj + ' on a wall facing ' + E10CARD[aw] + ' (bearing ' + aw + '°) at latitude ' + lat + '°N is ' + hw + ' ft tall, and the underside of the horizontal overhang above it is ' + g + ' ft above the window head. The window must be fully shaded down to the sill on ' + e10When(dt[0], dt[1], hour) + ' (day number $n = ' + s.n + '$). With $\\gamma = a_s - a_w$, the profile angle is $\\tan\\Omega = \\tan\\alpha/\\cos\\gamma$ and the projection needed is $D = H/\\tan\\Omega$, where $H$ is the vertical distance from the overhang\'s outer lower edge to the sill. Find the projection $D$, to the nearest 0.1 ft. Round only at the end.' + fig(e10OverhangFig(g, hw)) + 'The figure shows a section through the wall, the window and the overhang.',
+        prompt: e10SunFormulas() + E10AZTEXT + 'A window in a wall of ' + proj + ' that faces ' + E10CARD[aw] + ' (bearing ' + aw + '°) at latitude ' + lat + '°N is ' + hw + ' ft tall, and the underside of the horizontal overhang above it is ' + g + ' ft above the window head. The window must be fully shaded down to the sill on ' + e10When(dt[0], dt[1], hour) + ' (day number $n = ' + s.n + '$). With $\\gamma = a_s - a_w$, the profile angle is $\\tan\\Omega = \\tan\\alpha/\\cos\\gamma$ and the projection needed is $D = H/\\tan\\Omega$, where $H$ is the vertical distance from the overhang\'s outer lower edge to the sill. Find the projection $D$, to the nearest 0.1 ft. Round only at the end.' + fig(e10OverhangFig(g, hw)) + 'The figure shows a section through the wall, the window and the overhang.',
         v: D, d: 1, tol: '0.1', unit: 'ft',
         hints: ['Find the sun\'s altitude and bearing at that time, then the profile angle on the wall.', '$H$ is the window height plus the gap between the overhang and the window head; then $D = H/\\tan\\Omega$.'],
         why: '$\\delta = ' + fx(s.dec, 2) + '^\\circ$, $\\alpha = ' + fx(s.alt, 2) + '^\\circ$, $a_s = ' + fx(s.az, 1) + '^\\circ$, so $\\gamma = ' + fx(s.az - aw, 1) + '^\\circ$ and $\\tan\\Omega = \\tan\\alpha/\\cos\\gamma$ gives $\\Omega = ' + fx(pa, 2) + '^\\circ$. $H = ' + g + ' + ' + hw + ' = ' + (g + hw) + '$ ft, so $D = ' + (g + hw) + '/\\tan ' + fx(pa, 2) + '^\\circ = ' + fx(D, 2) + '$ ft, or ' + fx(D, 1) + ' ft to the nearest 0.1.',
@@ -858,7 +860,7 @@
     }
     if (kind === 'shadow') {
       const hour = r.pick([9, 9.5, 10, 14, 14.5, 15, 15.5]), s = e10Sun(lat, dt[0], dt[1], hour), Ho = r.step(30, 120, 10);
-      if (s.alt < 12 || s.alt > 55) again();
+      if (s.alt < 12 || s.alt > 55 || s.az < 100 || s.az > 260) again();
       const reach = Ho * Math.abs(Math.cos(s.az * RAD)) / Math.tan(s.alt * RAD);
       if (reach < 8) again();
       return e10Num({
@@ -923,6 +925,13 @@
     for (let j = 0; j < F.length - 1; j++) if (F[j + 1] < td) return j;
     return -1;
   }
+  // why each wrong approach of E10VAP fails, in the same order as its wrong array
+  const E10VAPWHY = [
+    ['Polyethylene on the cold face of the sheathing blocks drying outward and leaves the sheathing exposed to the indoor vapor, so moisture collects behind it.', 'Siding sheds rain but is not a vapor or air control; in a cold climate indoor vapor and air leakage reach the cold sheathing and condense.', 'A Class I layer on each face traps any moisture that enters through an air leak or at construction, and the wall cannot dry.'],
+    ['In a hot, humid climate the vapor drive is inward, so an interior polyethylene sheet stops the wall from drying to the inside and condenses moisture on its cool face.', 'Vinyl wallcovering is a very low-permeance layer on the cool, air-conditioned side, where inward-driven vapor condenses and cannot dry.', 'A Class I layer on both faces of the batts leaves no way for moisture that enters to dry out.'],
+    ['The exterior foam keeps the sheathing above the indoor dew point, so it does not stay wet, and polyethylene would also stop the wall from drying inward.', 'Foam on the inside leaves the sheathing outside the insulation, colder rather than warmer.', 'Air leakage moves far more moisture and heat than diffusion does, so the wall still needs a continuous air barrier (the foam, with sealed joints, can serve).'],
+    ['A Class I sheet blocks drying inward in summer, when solar-driven vapor is pushed inward, so the wall can dry in neither season.', 'Class I layers on both faces leave no drying path in either direction.', 'Air leakage carries much more moisture than diffusion, so the air barrier is the most important vapor-related layer.'],
+    ['Any moisture that enters by air leakage, a leak or construction is trapped between the two Class I layers and cannot dry.', 'A second impermeable layer makes the trapping worse, not better.', 'The foil-faced foam is a Class I layer; a vented gap outside it does not give the sheathing a path through the foam.']];
   const E10VAP = [
     { sit: 'a heated 2×6 wood-frame wall with R-21 mineral wool batts, OSB sheathing and siding, in a cold climate with {hdd} heating degree days and a January mean of {jan}°F', right: 'Put a Class I or Class II vapor retarder on the interior (warm-in-winter) side of the insulation and make the air barrier continuous.',
       wrong: ['Put the polyethylene sheet on the outside face of the sheathing so that the wall dries to the inside.', 'Install no vapor control and rely on the siding to keep the wall dry.', 'Put a Class I retarder on both faces of the insulation so that no vapor can enter from either side.'] },
@@ -933,7 +942,7 @@
     { sit: 'a wall in a mixed climate (about {hdd} heating degree days and {cdd} cooling degree days) that should be able to dry both inward and outward as the seasons change', right: 'Use a Class II or Class III interior retarder (for example a variable-permeance membrane) so that the wall can dry to the inside in summer.',
       wrong: ['Use a Class I polyethylene sheet on the inside, which blocks vapor in both seasons.', 'Use a Class I foil-faced foam on the outside and polyethylene on the inside so that nothing can get in.', 'Omit the air barrier, because diffusion rather than air leakage carries most of the moisture.'] },
     { sit: 'a cold-climate (a January mean of {jan}°F) wall that has polyethylene on the inside and also R-7.5 foil-faced foam, a Class I material, over the sheathing', right: 'The wall can dry in neither direction: remove the interior polyethylene (or use a more permeable foam) so that it can dry inward.',
-      wrong: ['The wall is ideal: two vapor retarders keep all moisture out for the life of the building.', 'Add a second polyethylene sheet inside the sheathing to double the protection.', 'Move the foil-faced foam to the inside of the studs so that the sheathing dries outward.'] },
+      wrong: ['The wall is ideal: two vapor retarders keep all moisture out for the life of the building.', 'Add a second polyethylene sheet inside the sheathing to double the protection.', 'Keep both layers and add a vented gap behind the siding so that the sheathing dries outward.'] },
   ];
   // a wall section for the hotspots: lettered layers (ids letters), inside at left
   function e10CondFig(layers, ids, roof) {
@@ -946,7 +955,7 @@
     const proj = r.pick(E10PROJ);
     if (kind === 'dewpoint') {
       const T = r.pick([68, 69, 70, 71, 72, 74, 75]), rh = r.step(30, 65, 5), td = dewPoint(T, rh);
-      const use = r.pick(['reading room', 'classroom', 'gallery', 'pool deck office']);
+      const use = r.pick(['reading room', 'classroom', 'gallery', 'administrative office']);
       return e10Num({
         prompt: 'The ' + use + ' of ' + proj + ' is kept at ' + T + '°F and ' + rh + '% relative humidity. ' + E10MAGNUS + 'Find the dew point of the indoor air, to the nearest 0.1°F.',
         v: td, d: 1, tol: '0.2', unit: '°F',
@@ -983,7 +992,7 @@
       const ids = r.shuffle('ABCDEFGH'.slice(0, a.length).split('')), legend = a.map(function (l, i) { return '| ' + ids[i] + ' | ' + e10Cap(l.name) + ' | ' + e10N(l.R, 2) + ' |'; }).sort().join('\n');
       return hot({
         prompt: 'The section below is a ' + (roof ? 'roof (the ceiling is at the left)' : 'wall') + ' of ' + proj + ', with the layers lettered; their R-values (h·ft²·°F/Btu) are in the table. The inside air film is R-0.68 and the outside film R-0.17. Inside air is at 70°F with a dew point of ' + fx(td, 1) + '°F; outside air is at ' + e10S(tout, 0) +
-          '°F.\n\n| Layer | Material | R-value |\n|---|---|---:|\n' + legend + '\n\nClick the layer in which the temperature first falls below the dew point of the indoor air, going from the inside outward (where condensation can first occur).',
+          '°F. From the inside to the outside the layers are ' + ids.join(', ') + '.\n\n| Layer | Material | R-value |\n|---|---|---:|\n' + legend + '\n\nClick the layer in which the temperature first falls below the dew point of the indoor air, going from the inside outward (where condensation can first occur).',
         drawing: e10CondFig(a, ids, roof), answer: [ids[k]],
         hints: ['Find the temperature at each face from the R-values, working outward from the inside air.', 'The layer you want has a face above the dew point on its warm side and a face below it on its cold side.'],
         why: 'Total R = ' + fx(0.85 + e10Sum(a.map(function (l) { return l.R; })), 2) + '. The face temperatures from the inside surface outward are ' + F.map(function (t) { return fx(t, 1); }).join(', ') + '°F. The dew point is ' + fx(td, 1) + '°F, so the temperature first falls below it in layer ' + ids[k] + ' (' + a[k].name + '), between ' + fx(F[k], 1) + '°F and ' + fx(F[k + 1], 1) + '°F.',
@@ -1007,10 +1016,10 @@
     const s = r.pick(E10VAP), fill = function (t) { return t.replace('{hdd}', fmtc(r.step(5000, 9000, 100), 0)).replace('{jan}', r.step(5, 25, 1)).replace('{cdd}', fmtc(r.step(2500, 4500, 100), 0)); };
     const idx = E10VAP.indexOf(s);
     return mc(r, {
-      prompt: 'A designer is choosing vapor control for ' + fill(s.sit) + ' (invented data). Which approach is correct?',
+      prompt: 'A designer is choosing vapor control for ' + fill(s.sit) + ' (the climate data are invented). Which approach is correct?',
       right: s.right, wrong: s.wrong,
       hints: ['Vapor drives from the warm, moist side toward the cold, dry side, and a retarder belongs on the side the moisture comes from.', 'Ask which way the assembly could dry if it gets wet: a wall with a vapor-impermeable layer on both faces cannot dry at all.'],
-      why: s.right + ' The other choices each make an error: ' + s.wrong.map(function (w) { return '"' + w.replace(/\.$/, '') + '" misplaces the vapor control for this climate or assembly'; }).join('; ') + '.',
+      why: s.right + ' The other choices fail for these reasons. ' + s.wrong.map(function (w, i) { return '"' + w.replace(/\.$/, '') + '": ' + E10VAPWHY[idx][i]; }).join(' '),
       meta: { kind: kind, scenario: idx },
     });
   };
@@ -1041,13 +1050,20 @@
   const E10CTL = [
     { q: 'A designer uses taped-joint sheathing as the air barrier of the walls and a sealed polyethylene sheet at the ceiling of an invented library. What must the details do where the wall meets the ceiling?', right: 'Join the two air barriers with a sealed, flexible transition (tape or membrane) so that the air-control layer is continuous across the junction.',
       wrong: ['Leave an open gap at the junction so that the framing can breathe, since each air barrier is complete on its own.', 'Rely on the batt insulation to stop air flow across the junction.', 'Seal only the vapor retarder across the junction; the air barrier need not be continuous there.'] },
-    { q: 'A designer asks in what order the control layers should be prioritized when an enclosure detail forces a compromise. Which order does the lesson give, from the layer whose failure does the most damage to the one that does the least?', right: 'Water control first, then air control, then vapor control, then thermal control.',
+    { q: 'An enclosure detail forces a compromise among the four control layers (water, air, vapor and thermal). Which ranking does building-science practice generally give, from the control whose failure does the most damage to the one whose failure does the least?', right: 'Water control first, then air control, then vapor control, then thermal control.',
       wrong: ['Thermal control first, because it saves the most energy, then vapor, then air, then water.', 'Vapor control first, because diffusion moves the most moisture, then water, then air, then thermal.', 'Air control first, then thermal, then water, then vapor, because air leaks are easiest to fix.'] },
-    { q: 'Why is the air barrier ranked ahead of the vapor retarder in an enclosure whose wall has small holes at electrical boxes and top plates?', right: 'Moisture carried by air leaking through small holes can far exceed the moisture diffusing through the whole field of the wall.',
+    { q: 'Why does building-science practice rank air control ahead of vapor control in a wall that has small holes at electrical boxes and top plates?', right: 'Moisture carried by air leaking through small holes can far exceed the moisture diffusing through the whole field of the wall.',
       wrong: ['A vapor retarder costs more than an air barrier, so the air barrier is installed first.', 'Diffusion carries most of a wall\'s moisture, so air barriers matter only for energy.', 'The air barrier is the layer that stops rain, and rain does more damage than vapor.'] },
     { q: 'A wall has continuous rigid foam outside the sheathing. Which layer can serve as both the air barrier and the water-resistive barrier, placed on the sheathing under the foam?', right: 'A fluid-applied membrane on the sheathing, with its joints and penetrations sealed.',
       wrong: ['Unsealed housewrap with open seams, because it sheds water.', 'The mineral wool batts in the cavity, because they fill the stud space.', 'The brick veneer, because it is the outermost layer.'] },
   ];
+
+  // why each wrong choice of E10CTL fails, in the same order as its wrong array
+  const E10CTLWHY = [
+    ['An open gap is an air leak; a continuous air barrier needs every joint, including the wall-to-ceiling junction, sealed.', 'Batts are air-permeable, so air moves through and around them; they are not an air barrier.', 'A vapor retarder and an air barrier are different layers; sealing one does not make the other continuous, and air leakage carries the most moisture.'],
+    ['Thermal control saves energy, but its failure damages the building less than rain or leaking humid air, so it ranks last, not first.', 'Diffusion moves much less moisture than rain or air leakage, so vapor control ranks behind both.', 'Rain penetration does more damage than air leakage, so water control comes first, and thermal control ranks last rather than second.'],
+    ['The ranking follows the damage each failure causes, not the cost of the layer.', 'Air leakage carries far more moisture than diffusion through the field of a wall, so air barriers matter for moisture as well as for energy.', 'Rain is controlled by the water-control layer, which is a different layer from the air barrier and not what the comparison is about.'],
+    ['Housewrap with open seams leaks air, so it is not an air barrier unless its seams are sealed.', 'Batts are air-permeable and vapor-open; they are neither an air barrier nor a water barrier.', 'Brick veneer is the cladding, outside the foam; it does not lie on the sheathing and does not seal air or serve as the water-resistive barrier.']];
 
   G['C10-08'] = function (r) {
     const pk = r.pick(['hot', 'hot', 'hot', 'ach50', 'excess', 'ext-R', 'ach-mc', 'control-mc']), proj = r.pick(E10PROJ);
@@ -1065,7 +1081,7 @@
         water: 'The layers marked "stops" are ' + L.map(function (l, i) { return l.stops ? ids[i] + ' (' + l.name + ')' : null; }).filter(Boolean).join(', ') + '. The outermost of them is layer ' + ids[k] + ', the ' + L[k].name + ', which is the water-control layer; any other layer that stops liquid water lies farther inside.',
       }[role];
       return hot({
-        prompt: 'The wall section below, inside at the left, is from an invented clinic. The layers are lettered; their properties are in the table: R-value (h·ft²·°F/Btu), air permeance (cfm/ft² at 75 Pa), vapor permeance (perms) and whether the layer stops liquid water.\n\n| Layer | Material | R | Air permeance | Vapor permeance | Liquid water |\n|---|---|---:|---:|---:|---|\n' + legend + '\n\nClick ' + E10RULE[role] + '.',
+        prompt: 'The wall section below, inside at the left, is from an invented clinic. The layers are lettered; their properties are in the table: R-value (h·ft²·°F/Btu), air permeance (cfm/ft² at 75 Pa), vapor permeance (perms) and whether the layer stops liquid water. From the inside to the outside the layers are ' + ids.join(', ') + '.\n\n| Layer | Material | R | Air permeance | Vapor permeance | Liquid water |\n|---|---|---:|---:|---:|---|\n' + legend + '\n\nClick ' + E10RULE[role] + '.',
         drawing: e10WallFig(lay, 'Wall section, inside at left (not to scale)'), answer: [ids[k]],
         hints: ['Each control layer is picked out by a different property in the table: air permeance, vapor permeance, R-value, or liquid-water behavior.', 'Compare the column that matches the rule in the question and find the extreme value; thin membranes are drawn thicker than to scale so that they can be clicked.'],
         why: why, meta: { kind: kind, role: role, ids: ids, R: L.map(function (l) { return l.R; }), air: L.map(function (l) { return l.air; }), perm: L.map(function (l) { return l.perm; }), stops: L.map(function (l) { return l.stops; }) },
@@ -1073,11 +1089,11 @@
     }
     const Lh = r.step(24, 44, 4), Wh = r.step(20, 32, 4), hag = r.pick([8, 9, 10]), st = r.pick([1, 2]), basement = r.rand() < 0.5, hb = 8;
     const Vag = Lh * Wh * hag * st, Vb = basement ? Lh * Wh * hb : 0, V = Vag + Vb, A = Lh * Wh * (st + (basement ? 1 : 0)), tgt = r.pick([2.5, 3, 3.5, 5]);
-    const cfm50 = r.step(400, 2400, 20), ach = 60 * cfm50 / V, bdesc = 'A ' + st + '-story house of ' + proj + ' has a ' + Lh + '-ft by ' + Wh + '-ft footprint and ' + hag + '-ft ceilings' + (basement ? ' above a conditioned basement with an 8-ft ceiling' : '') + '. A blower-door test at 50 pascals measures ' + fmtc(cfm50, 0) + ' cfm. The conditioned volume is ' + tnum(V, 0) + ' ft³. ';
+    const cfm50 = r.step(400, 2400, 20), ach = 60 * cfm50 / V, bdesc = 'An invented ' + st + '-story house has a ' + Lh + '-ft by ' + Wh + '-ft footprint and ' + hag + '-ft ceilings' + (basement ? ' above a conditioned basement with an 8-ft ceiling' : '') + '. A blower-door test at 50 pascals measures ' + fmtc(cfm50, 0) + ' cfm. The conditioned volume is ' + fmtc(V, 0) + ' ft³. ';
     if (pk === 'ach50') {
       if (ach < 0.8) again();
       return e10Num({
-        prompt: bdesc.replace('The conditioned volume is ' + tnum(V, 0) + ' ft³. ', '') + 'The conditioned volume is the footprint times the ceiling heights of all conditioned stories' + (basement ? ', basement included' : '') + '. Use $\\text{ACH}_{50} = 60\\,Q_{50}/V$. The target in the code in force, as taken for this problem, is ' + fx(tgt, 1) + ' ACH$_{50}$. Find the measured air leakage, to the nearest 0.1 ACH$_{50}$.',
+        prompt: bdesc.replace('The conditioned volume is ' + fmtc(V, 0) + ' ft³. ', '') + 'The conditioned volume is the footprint times the ceiling heights of all conditioned stories' + (basement ? ', basement included' : '') + '. Use $\\text{ACH}_{50} = 60\\,Q_{50}/V$. The target in the code in force, as taken for this problem, is ' + fx(tgt, 1) + ' ACH$_{50}$. Find the measured air leakage, to the nearest 0.1 ACH$_{50}$.',
         v: ach, d: 1, unit: 'ACH50',
         hints: ['Find the conditioned volume first: footprint times each story\'s ceiling height, and the basement if it is conditioned.', 'Multiply the fan flow in cfm by 60 to get cubic feet per hour, then divide by the volume.'],
         why: '$V = ' + Lh + ' \\times ' + Wh + ' \\times (' + hag * st + (basement ? ' + 8' : '') + ') = ' + tnum(V, 0) + '$ ft³. $\\text{ACH}_{50} = 60 \\times ' + tnum(cfm50, 0) + ' / ' + tnum(V, 0) + ' = ' + fx(ach, 2) + '$, or ' + fx(ach, 1) + ' to the nearest 0.1 — ' + (ach <= tgt ? 'within' : 'above') + ' the target of ' + fx(tgt, 1) + '.',
@@ -1113,17 +1129,17 @@
       if (!spread(vals, 0.04)) again();
       const f = function (x) { return fx(x, 1) + ' ACH50'; };
       return mc(r, {
-        prompt: bdesc.replace('The conditioned volume is ' + tnum(V, 0) + ' ft³. ', '') + 'The conditioned floor area is ' + fmtc(A, 0) + ' ft² and the above-grade volume is ' + tnum(Vag, 0) + ' ft³. What is the air leakage at 50 pascals, in ACH$_{50}$, of the whole conditioned house?',
+        prompt: bdesc.replace('The conditioned volume is ' + fmtc(V, 0) + ' ft³. ', '') + 'The conditioned floor area is ' + fmtc(A, 0) + ' ft² and the above-grade volume is ' + fmtc(Vag, 0) + ' ft³. What is the air leakage at 50 pascals, in ACH$_{50}$, of the whole conditioned house?',
         right: f(vals[0]), wrong: [f(vals[1]), f(vals[2]), f(vals[3])],
         hints: ['The whole conditioned volume includes the conditioned basement.', '$\\text{ACH}_{50}$ is cubic feet per hour of leakage divided by cubic feet of volume, so the 60 minutes per hour must be in the numerator.'],
-        why: '$V = ' + tnum(Vag, 0) + ' + ' + tnum(Vb, 0) + ' = ' + tnum(V, 0) + '$ ft³, so $\\text{ACH}_{50} = 60 \\times ' + tnum(cfm50, 0) + ' / ' + tnum(V, 0) + ' = ' + fx(ach, 2) + '$. ' + f(vals[1]) + ' forgets the factor of 60 (cfm per cubic foot is not a rate per hour); ' + f(vals[2]) + ' divides by floor area instead of volume; ' + f(vals[3]) + ' leaves the conditioned basement out of the volume.',
+        why: '$V = ' + tnum(Vag, 0) + ' + ' + tnum(Vb, 0) + ' = ' + tnum(V, 0) + '$ ft³, so $\\text{ACH}_{50} = 60 \\times ' + tnum(cfm50, 0) + ' / ' + tnum(V, 0) + ' = ' + fx(ach, 2) + '$. ' + f(vals[1]) + ' forgets the factor of 60 (the fan flow is in cubic feet per minute, but air changes are counted per hour); ' + f(vals[2]) + ' divides by floor area instead of volume; ' + f(vals[3]) + ' leaves the conditioned basement out of the volume.',
         meta: { kind: pk, V: V, cfm50: cfm50 },
       });
     }
     const s = r.pick(E10CTL);
     return mc(r, { prompt: s.q, right: s.right, wrong: s.wrong,
       hints: ['Think of the four control layers (water, air, vapor, thermal) and the job each one does.', 'Ask what would fail first, or where moisture would find a path, if the layer were interrupted or placed wrongly.'],
-      why: s.right + ' Each of the other choices has an error: ' + s.wrong.map(function (w) { return '"' + w.replace(/\.$/, '') + '" misstates what the control layer must do'; }).join('; ') + '.',
+      why: s.right + ' The other choices fail for these reasons. ' + s.wrong.map(function (w, i) { return '"' + w.replace(/\.$/, '') + '": ' + E10CTLWHY[E10CTL.indexOf(s)][i]; }).join(' '),
       meta: { kind: pk, scenario: E10CTL.indexOf(s) } });
   };
 

@@ -20,8 +20,10 @@
   function k14Mc(r, o) {
     const wr = o.wrong.map(function (w) { return w.t; });
     return mc(r, { prompt: o.prompt, right: o.right, wrong: wr, hints: o.hints, meta: o.meta,
-      why: o.why + ' ' + o.wrong.map(function (w) { return '\u201c' + w.t + '\u201d is wrong: ' + w.why; }).join(' ') });
+      why: o.why + ' ' + o.wrong.map(function (w) { return '\u201c' + w.t.replace(/[.]$/, '') + '\u201d is wrong: ' + w.why; }).join(' ') });
   }
+  // a list in words: 'a', 'a and b', 'a, b and c'
+  const k14And = function (a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
   const k14Proj = ['Harbor Street Library', 'Cedar Flats Housing', 'the Maple Street clinic', 'the Riverside fire station', 'Juniper Court Apartments', 'the Lakeview Community Center', 'the Stone Bridge Office Building'];
   // a tight bounding check for text of a plan: nothing
 
@@ -40,7 +42,7 @@
         { t: 'The AHJ is the design professional of record, who has authority over the design and the code analysis.', why: 'the design professional of record is responsible for the design, but does not enforce the code on the jurisdiction\u2019s behalf.' },
         { t: 'The AHJ is the organization that publishes the model code and rules on its meaning for every jurisdiction.', why: 'a model code\u2019s publisher has no enforcement authority; the jurisdiction that adopted the code does.' },
         { t: 'The AHJ is always the building official, because the building department enforces every code that applies to a building.', why: 'other officials, such as the fire marshal, the health department or the zoning administrator, are the AHJ for their own codes.' },
-        { t: 'The AHJ is the owner\u2019s insurance carrier, which approves the design before a permit is issued.', why: 'an insurer sets its own conditions but has no authority to enforce the adopted code.' }] },
+        { t: 'The AHJ is the project\u2019s general contractor, who decides which provisions of the code apply to the work.', why: 'the contractor must follow the code and does not enforce it or decide which provisions apply.' }] },
     { stem: 'Which statement correctly describes the design professional of record?',
       right: 'The licensed architect or engineer who prepares, or supervises the preparation of, the construction documents and is responsible for the design\u2019s compliance with the adopted codes.',
       wrong: [
@@ -55,7 +57,7 @@
         { t: 'The contractor, when the last item on the punch list is finished.', why: 'finishing the punch list is a contract matter and does not authorize occupancy.' },
         { t: 'The owner, after making the final payment.', why: 'payment does not make a building legal to occupy; the building official\u2019s certificate does.' }] },
     { stem: 'A plan reviewer\u2019s comment conflicts with the architect\u2019s reading of the code. What is the best first step?',
-      right: 'Ask the building official for the code section and intent behind the comment and, if the disagreement remains, request a written interpretation or use the jurisdiction\u2019s appeal process.',
+      right: 'Ask the plan reviewer for the code section and intent behind the comment and, if the disagreement remains, take it to the building official for a written interpretation or use the jurisdiction\u2019s appeal process.',
       wrong: [
         { t: 'Ignore the comment, because the architect\u2019s seal makes the architect\u2019s reading final.', why: 'a seal states the designer\u2019s responsibility; it does not override the official who enforces the code.' },
         { t: 'Build as drawn and settle the question at the final inspection.', why: 'a disagreement left to the end can force costly rework or delay the certificate of occupancy.' },
@@ -98,12 +100,12 @@
       const cands = [[regime(s), 'the code in force on the date of the first submission (' + k14Date(s) + '), but an incomplete application does not fix the code'],
         [regime(g), 'the code in force on the date the permit was issued (' + k14Date(g) + '), but the county\u2019s rule looks to the date the application was deemed complete'],
         [[ed2, 0], 'the newest model code edition without local amendments, but a published edition is not law until adopted, and the county\u2019s amendments apply with it'],
-        [[ed1, 1], 'the county\u2019s original adoption, which Ordinance B replaced before the application was complete or which Ordinance C replaced with a newer edition'],
+        [[ed1, 1], 'the county\u2019s original adoption (Ordinance A with Amendment Set 1), which a later ordinance had already replaced when the application was deemed complete'],
         [[ed2, 2], 'a mix of the newest edition with the old amendment set; each amendment set goes with the edition it amends'],
         [[ed1, 3], 'a mix of the older edition with the newer amendment set; each amendment set goes with the edition it amends']];
       const seen = {}; seen[lab(right)] = 1;
       const wr = [];
-      cands.forEach(function (q) { const t = lab(q[0]); if (!seen[t]) { seen[t] = 1; wr.push({ t: t, why: 'this is ' + q[1] + '.' }); } });
+      cands.forEach(function (q) { const t = lab(q[0]); if (!seen[t]) { seen[t] = 1; wr.push({ t: t, why: 'it is ' + q[1] + '.' }); } });
       if (wr.length < 3) again();
       const first = wr.slice(0, 2).filter(function (w, i) { return i < 2 && (w.why.indexOf('first submission') > 0 || w.why.indexOf('permit was issued') > 0); });
       const pick = first.concat(r.shuffle(wr.filter(function (w) { return first.indexOf(w) < 0; }))).slice(0, 3);
@@ -125,7 +127,7 @@
       const wk = C0 + R1 + (n - 1) * (A + R2) + I;
       const ans = cal ? roundTo(wk * 7 / 5, 0) : wk;
       return num({
-        prompt: 'The Eastbrook Building Department (an invented office) handles ' + proj + ' as follows. A completeness check takes ' + C0 + ' working days, and then the first plan review takes ' + R1 +
+        prompt: 'The Eastbrook Building Department (an invented office) reviews the permit application for ' + proj + ' as follows. A completeness check takes ' + C0 + ' working days, and then the first plan review takes ' + R1 +
           ' working days. If the plans are not approved, the department issues comments; the design team needs ' + A + ' working days to respond, and each re-review of a resubmittal takes ' + R2 +
           ' working days. This project is approved on review number ' + n + ' (so it is resubmitted ' + (n - 1) + (n === 2 ? ' time' : ' times') + '), and the permit is issued ' + I +
           ' working days after approval. All of these durations run one after another, and the design team\u2019s response time counts toward the total.\n\nFrom the day the application is received to the day the permit is issued, how many ' +
@@ -157,8 +159,8 @@
         proj.charAt(0).toUpperCase() + proj.slice(1) + ' has a construction valuation of ' + usd(V, 0) + ' and needs ' + n + ' review cycles. Find the total of the permit fee, the plan review fee and the extra review charges. Give your answer to the nearest dollar.',
       answer: roundTo(tot, 0), tol: '0.5', unit: 'dollars',
       hints: ['Split the valuation into the first ' + usd(500000, 0) + ', the part up to ' + usd(2000000, 0) + ' and any part above, and count each part in thousands, rounding a fraction of a thousand up.', 'Add the three tiers to get the permit fee, then take 60% of it for plan review and add ' + (n > 2 ? (n - 2) + ' extra review ' + (n - 2 === 1 ? 'cycle' : 'cycles') : 'no extra review charge') + '.'],
-      why: 'The part from ' + usd(500000, 0) + ' to ' + usd(Math.min(V, 2000000), 0) + ' is ' + u1 + ' thousands (rounded up), so it costs ' + u1 + ' \u00d7 ' + usd(r1) + ' = ' + usd(u1 * r1) + '.' +
-        (u2 ? ' The part above ' + usd(2000000, 0) + ' is ' + u2 + ' thousands, which cost ' + usd(u2 * r2) + '.' : ' Nothing is above ' + usd(2000000, 0) + '.') +
+      why: 'The part from ' + usd(500000, 0) + ' to ' + usd(Math.min(V, 2000000), 0) + ' is ' + fmtc(u1, 0) + ' thousands (rounded up), so it costs ' + fmtc(u1, 0) + ' \u00d7 ' + usd(r1) + ' = ' + usd(u1 * r1) + '.' +
+        (u2 ? ' The part above ' + usd(2000000, 0) + ' is ' + fmtc(u2, 0) + ' thousands, which cost ' + usd(u2 * r2) + '.' : ' Nothing is above ' + usd(2000000, 0) + '.') +
         ' The permit fee is ' + usd(F1, 0) + ' + ' + usd(u1 * r1) + (u2 ? ' + ' + usd(u2 * r2) : '') + ' = ' + usd(permit) + '. Plan review is 60% of that, ' + usd(review) + '. Extra cycles: ' + Math.max(0, n - 2) + ' \u00d7 ' + usd(fr, 0) + ' = ' + usd(extra, 0) +
         '. Total ' + usd(tot) + ', or ' + usd(roundTo(tot, 0), 0) + ' to the nearest dollar.',
       meta: { kind: kind, V: V, F1: F1, r1: r1, r2: r2, n: n, fr: fr } });
@@ -177,31 +179,32 @@
   function k14Use(r, fam) {
     if (fam === 'dining') {
       const N = r.pick([24, 32, 38, 44, 46, 54, 62, 78, 96, 120, 150]), big = N >= 50;
-      return { desc: 'a dining room that will hold ' + N + ' people at tables', right: big ? 'A' : 'B', m: { N: N },
+      return { desc: 'a dining room that will hold ' + N + ' people at tables', right: big ? 'A' : 'B', m: { N: N }, ok: big ? 'a dining space for ' + N + ' people, which is 50 or more, is assembly' : 'a dining space for ' + N + ' people, which is fewer than 50, is business',
         wrong: [[big ? 'B' : 'A', big ? 'read the threshold the wrong way: ' + N + ' people is 50 or more, so the space is assembly' : 'read the threshold the wrong way: ' + N + ' people is fewer than 50, so the space is business'], ['M', 'treated the sale of meals as the sale of goods to the public'], ['S', 'classified the space by the food stored in its kitchen']] };
     }
     if (fam === 'school') {
       const N = r.pick([3, 4, 5, 8, 10, 14, 18]), H = r.pick([4, 6, 9, 15, 20, 28]), isE = N >= 6 && H > 12;
       return { desc: 'a tutoring center that gives lessons in grades 3 to 8 to ' + N + ' students for ' + H + ' hours per week', right: isE ? 'E' : 'B', m: { N: N, H: H },
-        wrong: [[isE ? 'B' : 'E', isE ? 'applied the rule for fewer people or fewer hours, but ' + N + ' students for ' + H + ' hours meets both limits' : 'ignored that ' + (N < 6 ? 'only ' + N + ' students is fewer than 6' : H + ' hours per week is not more than 12')], ['A', 'treated a classroom as a place of assembly'], ['M', 'treated paid lessons as sales to the public']] };
+      ok: isE ? 'instruction of ' + N + ' students (6 or more) for ' + H + ' hours per week (more than 12) through grade 12 is educational' : (N < 6 ? 'instruction of only ' + N + ' students is fewer than the 6 that Group E needs, so it is business' : 'instruction for ' + H + ' hours per week is not more than 12, so it is business'),
+        wrong: [[isE ? 'B' : 'E', isE ? 'applied the exception for fewer people or fewer hours, but ' + N + ' students for ' + H + ' hours meets both thresholds' : 'chose Group E although ' + (N < 6 ? N + ' students is fewer than the 6 that the rule needs' : H + ' hours per week is not more than 12')], ['A', 'treated a classroom as a place of assembly'], ['M', 'treated paid lessons as sales to the public']] };
     }
     if (fam === 'lodging') {
       const U = r.pick([1, 2, 3, 6, 10, 24]), stay = r.pick(['2 nights', '1 week', '12 months', '6 months', '3 nights']), tr = stay === '2 nights' || stay === '1 week' || stay === '3 nights';
       const right = tr ? 'R-1' : U >= 3 ? 'R-2' : 'R-3';
       const pool = ['R-1', 'R-2', 'R-3', 'B'].filter(function (g) { return g !== right; });
-      const why = { 'R-1': 'used the transient group although the stays are ' + (tr ? '' : '30 days or longer'), 'R-2': 'counted the building as apartments although ' + (tr ? 'the stays are under 30 days' : 'it has fewer than three units'), 'R-3': 'used the one- or two-dwelling group although ' + (tr ? 'the stays are under 30 days' : 'there are three or more units'), B: 'classified it as offices and ignored that people sleep there' };
-      if (tr) why['R-1'] = 'used the right idea for the wrong reason';
-      return { desc: 'a building with ' + U + ' ' + (U === 1 ? 'unit' : 'units') + ' where people sleep, rented to guests for typical stays of ' + stay, right: right, m: { U: U, stay: stay },
+      const why = { 'R-1': 'used the transient group although the stays are 30 days or longer', 'R-2': 'counted the building as apartments although ' + (tr ? 'the stays are under 30 days' : 'it has fewer than three units'), 'R-3': 'used the one- or two-dwelling group although ' + (tr ? 'the stays are under 30 days' : 'there are three or more units'), B: 'classified it as offices and ignored that people sleep there' };
+      return { desc: 'a building with ' + U + ' ' + (U === 1 ? 'unit' : 'units') + ' where people sleep, rented for typical stays of ' + stay, right: right, m: { U: U, stay: stay },
+        ok: tr ? 'sleeping units rented for stays of ' + stay + ' (fewer than 30 days) are transient residential' : (U >= 3 ? U + ' dwelling units rented for stays of 30 days or longer are apartments' : 'one or two dwelling units rented for stays of 30 days or longer are a one- or two-dwelling building'),
         wrong: pool.map(function (g) { return [g, why[g]]; }) };
     }
     if (fam === 'store') {
       const pub = r.rand() < 0.5;
-      return { desc: pub ? 'a building-supply business with a showroom floor where the public picks out and buys tile and fixtures' : 'a building-supply business that stores tile and fixtures on racks and sells only to contractors who order by phone for delivery, with no sales floor',
-        right: pub ? 'M' : 'S', m: { pub: pub }, wrong: [[pub ? 'S' : 'M', pub ? 'looked only at the racks and ignored the public sales floor' : 'treated any sale of goods as mercantile although nothing is displayed or sold to the public'], ['F', 'confused handling products with making them'], ['B', 'classified it by its sales office']] };
+      return { desc: pub ? 'a building-supply business with a showroom floor where the public picks out and buys tile and fixtures' : 'a building-supply business that keeps tile and fixtures on racks and ships orders that customers place by phone, with no sales floor and no display',
+        right: pub ? 'M' : 'S', m: { pub: pub }, ok: pub ? 'goods displayed and sold to the public on a sales floor are mercantile' : 'goods kept on racks and shipped, with no display or sales floor, are storage', wrong: [[pub ? 'S' : 'M', pub ? 'looked only at the racks and ignored the public sales floor' : 'treated any sale of goods as mercantile although the goods are not displayed or sold on a sales floor'], ['F', 'confused handling products with making them'], ['B', 'classified it by its sales office']] };
     }
     const mk = r.rand() < 0.5;
-    return { desc: mk ? 'a shop where ' + r.pick([6, 9, 12]) + ' workers assemble and repair cabinets from purchased parts' : 'an office where ' + r.pick([6, 9, 12]) + ' designers draw cabinets on computers', right: mk ? 'F' : 'B', m: { mk: mk },
-      wrong: [[mk ? 'B' : 'F', mk ? 'classified by the staff count and ignored that products are assembled and repaired' : 'confused designing products with making them'], [mk ? 'S' : 'M', mk ? 'treated the parts on hand as the main use' : 'treated the cabinets that are designed as goods sold to the public'], ['A', 'treated the workers as a gathering of people']] };
+    return { desc: mk ? 'a shop where ' + r.pick([6, 9, 12]) + ' workers assemble and repair cabinets from purchased parts' : 'an office where ' + r.pick([6, 9, 12]) + ' designers draw cabinets on computers', right: mk ? 'F' : 'B', m: { mk: mk }, ok: mk ? 'assembling and repairing products is factory use' : 'drawing designs on computers is professional office work, which is business',
+      wrong: [[mk ? 'B' : 'F', mk ? 'treated the shop as an office although products are assembled and repaired there' : 'confused designing products with making them'], [mk ? 'S' : 'M', mk ? 'treated the parts on hand as the main use' : 'treated the cabinets that are designed as goods sold to the public'], ['A', 'treated the workers as a gathering of people']] };
   }
   const k14Pieces = [['A', 'banquet room for N people', function (r) { return r.pick([60, 80, 120, 180]); }], ['B', 'dental clinic where patients go home the same day', null], ['B', 'insurance office', null], ['B', 'meeting room for N people', function (r) { return r.pick([20, 30, 40]); }],
     ['E', 'classroom for 24 children in grades 1 to 6, used 25 hours per week', null], ['F', 'workshop where staff assemble and repair furniture', null], ['M', 'gift shop with a public sales floor', null], ['S', 'storage room for goods that are not sold to the public', null],
@@ -216,7 +219,7 @@
         prompt: 'Use only these simplified rules (adapted for this problem; the adopted code governs real projects) to classify the main use of the space described.\n\n' + k14Rules2 + '\nThe space is ' + u.desc + '. Which occupancy group applies?',
         right: k14GN[u.right], wrong: wr,
         hints: ['Find the rule that names the activity first, then test its threshold (the number of people, the hours or the length of stay).', 'Check the number in the description against the threshold in the rule, and note which side of it the space falls on.'],
-        why: 'The rules put this use in ' + k14GN[u.right] + '. The tempting alternatives each carry an error:',
+        why: 'The rules put this use in ' + k14GN[u.right] + ': ' + u.ok + '. The tempting alternatives each carry an error:',
         meta: { kind: kind, fam: fam, m: u.m, right: u.right } });
     }
     if (kind === 'accessory') {
@@ -250,7 +253,7 @@
       grid.push(['Total', '', { v: tot, tol: 0 }, '', '', { v: sumR, tol: 0.005 }]);
       grid.push(['Complies? (1 = yes, 0 = no)', '', '', '', '', { v: ok, tol: 0 }]);
       return tb({
-        prompt: 'A story of a building is divided into three separated occupancies. The actual area of each occupancy on the story and the allowable area per story for that group in the building\u2019s construction type (from the problem\u2019s tables) are listed below. Fill in each occupancy\u2019s share of the total story area, in percent, and its ratio of actual area to allowable area; then find the total actual area and the sum of the ratios. Round every share and ratio to two decimal places, and add the rounded ratios. The occupancies comply on this story when the sum of the ratios is no more than 1; enter 1 if they comply and 0 if they do not.',
+        prompt: 'A story of a building (invented) holds three occupancies that are separated from one another. The table lists the actual area of each occupancy on the story and the allowable area per story for its group in the building\u2019s construction type (invented values). Under the separated-occupancies method, the story complies when the sum of the ratios of actual area to allowable area is no more than 1. Fill in each occupancy\u2019s share of the total story area, in percent, and its ratio of actual area to allowable area; then find the total actual area and the sum of the ratios. Round every share and ratio to two decimal places, and add the rounded ratios. Enter 1 if the story complies and 0 if it does not.',
         header: ['Group', 'Use', 'Actual area (ft\u00b2)', 'Allowable area (ft\u00b2)', 'Share of story (%)', 'Ratio'], rows: grid,
         hints: ['The ratio for each group is its actual area divided by its own allowable area; the share is its actual area divided by the total of the three actual areas.', 'Add the three ratios (as rounded); the building complies only if the sum is 1 or less.'],
         why: 'Total actual area = ' + rows.map(function (q) { return fmtc(q.area, 0); }).join(' + ') + ' = ' + fmtc(tot, 0) + ' ft\u00b2. Ratios: ' + rows.map(function (q, k) { return fmtc(q.area, 0) + '/' + fmtc(q.al, 0) + ' = ' + fx(ra[k], 2); }).join('; ') +
@@ -321,6 +324,7 @@
     if (kind === 'rating' || kind === 'schedule') {
       const types = Object.keys(k14T3), tp = r.pick(types), row = k14T3[tp];
       const spr = r.rand() < 0.65, redF = r.pick([0.5, 1]), minF = r.pick([0.5, 1]), redR = r.pick([0.5, 1]);
+      if (spr && row[2] < minF) again(); // a table rating that is already below the minimum is not raised by the reduction rule
       const req = function (k) { if (!spr) return row[k]; return k === 2 ? Math.max(minF, row[k] - redF) : k === 3 ? Math.max(0, row[k] - redR) : row[k]; };
       const shown = k14Take(r, types.filter(function (t) { return t !== tp; }), 2).concat([tp]);
       const order = r.shuffle(shown);
@@ -367,8 +371,8 @@
       if (!shown.some(function (j) { return j < right; }) || !shown.some(function (j) { return j > right; })) again();
       const reason = function (j) {
         if (j > right) return 'it meets every limit but is more protected, and so more costly, than necessary.';
-        const f = []; if (val[0] > Hs[j]) f.push('the ' + val[0] + '-ft height exceeds its ' + Hs[j] + ' ft'); if (val[1] > Ss[j]) f.push(val[1] + ' stories exceeds its ' + Ss[j]); if (val[2] > As[j]) f.push('the ' + fmtc(val[2], 0) + ' ft\u00b2 story exceeds its ' + fmtc(As[j], 0) + ' ft\u00b2');
-        return 'it fails a limit: ' + f.join(' and ') + '.';
+        const f = []; if (val[0] > Hs[j]) f.push('the ' + val[0] + '-ft height exceeds its ' + Hs[j] + '-ft limit'); if (val[1] > Ss[j]) f.push('the ' + val[1] + ' stories exceed its ' + Ss[j] + '-story limit'); if (val[2] > As[j]) f.push('the ' + fmtc(val[2], 0) + ' ft\u00b2 story exceeds its ' + fmtc(As[j], 0) + ' ft\u00b2 limit');
+        return 'it fails a limit, because ' + k14And(f) + '.';
       };
       const tab = k14Md(['Type', 'Height (ft)', 'Stories', 'Area per story (ft\u00b2)'], idx.map(function (i, j) { return ['Type ' + k14Ty[i], String(Hs[j]), String(Ss[j]), fmtc(As[j], 0)]; }));
       return k14Mc(r, {
@@ -453,20 +457,22 @@
       if (!qual.length || F / P < 0.3) again();
       const Wavg = qual.reduce(function (t, n) { return t + sd[n].len * Math.min(sd[n].w, 30); }, 0) / F;
       const fp = roundTo(F / P, 3), Wr = roundTo(Wavg, 3), If = roundTo((fp - 0.25) * Wr / 30, 3);
-      const At = r.step(12000, 36000, 1000), Is = r.pick([0, 2]);
-      const Aa = roundTo(At * (1 + If + Is), 0), a = Math.round(Aa * r.step(0.7, 1.3, 0.05) / 10) * 10, mg = Aa - a;
+      const Is = r.pick([0, 2]), a = L * Wd; // the one story is the whole footprint, so the story area follows from the plan dimensions
+      const At = Math.round(a / ((1 + If + Is) * r.step(0.7, 1.3, 0.05)) / 500) * 500;
+      if (At < 3000 || At > 40000) again();
+      const Aa = roundTo(At * (1 + If + Is), 0), mg = Aa - a;
       const tl = Math.max(1, k14Up(At * 0.0012));
       if (Math.abs(mg) < Math.max(200, 4 * tl)) again();
       const rows = [['Perimeter $P$ (ft)', { v: P, tol: 0 }], ['Frontage length $F$ on sides at least 20 ft wide (ft)', { v: F, tol: 0 }], ['$F/P$', { v: fp, tol: 0.0005 }],
         ['Width $W$ (ft): the average width of the qualifying sides weighted by length, each side counted as no more than 30 ft', { v: Wr, tol: 0.0005 }], ['Frontage increase $I_f$', { v: If, tol: 0.001 }],
-        ['Allowable area per story $A_a$ (ft\u00b2)', { v: Aa, tol: tl }], ['Does the proposed story comply (area no more than $A_a$)? Enter 1 for yes, 0 for no', { v: mg >= 0 ? 1 : 0, tol: 0 }]];
+        ['Allowable area per story $A_a$ (ft\u00b2)', { v: Aa, tol: tl }], ['Does the story comply (its area is no more than $A_a$)? Enter 1 for yes, 0 for no', { v: mg >= 0 ? 1 : 0, tol: 0 }]];
       return tb({
         prompt: 'A one-story Group B building ' + L + ' ft by ' + Wd + ' ft has the open space and public ways below on its four sides (invented site).' + fig(k14Front(sd, false)) +
-          'Use $I_f = \\left(\\dfrac{F}{P} - 0.25\\right)\\dfrac{W}{30}$, where $F$ is the length of perimeter that faces a public way or open space at least 20 ft wide, $P$ is the perimeter and $W$ is the width of that open space, taken as no more than 30 ft. The tabular area is $A_t$ = ' + fmtc(At, 0) +
-          ' ft\u00b2, the sprinkler increase is $I_s$ = ' + (Is ? '2.0 (sprinklered throughout)' : '0 (not sprinklered)') + ', and $A_a = A_t(1 + I_f + I_s)$. The proposed story is ' + fmtc(a, 0) + ' ft\u00b2. Fill in each step. Round $F/P$, $W$ and $I_f$ to three decimal places and carry the rounded values forward; round the areas to the nearest whole ft\u00b2.',
+          'Use $I_f = \\left(\\dfrac{F}{P} - 0.25\\right)\\dfrac{W}{30}$, where $F$ is the length of perimeter that faces a public way or open space at least 20 ft wide, $P$ is the perimeter and $W$ is the average width of those open spaces, weighted by the length of each side and with each width taken as no more than 30 ft. The tabular area is $A_t$ = ' + fmtc(At, 0) +
+          ' ft\u00b2 (invented), the sprinkler increase is $I_s$ = ' + (Is ? '2.0 (sprinklered throughout)' : '0 (not sprinklered)') + ', and $A_a = A_t(1 + I_f + I_s)$. The building has one story, which fills the whole ' + L + ' ft by ' + Wd + ' ft plan, so the story is ' + fmtc(a, 0) + ' ft\u00b2. Fill in each step. Round $F/P$, $W$ and $I_f$ to three decimal places and carry the rounded values forward; round the areas to the nearest whole ft\u00b2.',
         header: ['Step', 'Value'], rows: rows,
         hints: ['The perimeter is twice the sum of the two dimensions; the frontage $F$ adds the lengths of the sides whose open space is at least 20 ft wide.', 'Weight each qualifying width (capped at 30 ft) by its side length to get $W$, then use the formula for $I_f$ and finish with $A_a$.'],
-        why: '$P = 2(' + L + ' + ' + Wd + ') = ' + P + '$ ft. The qualifying sides are ' + qual.join(', ') + ', so $F = ' + F + '$ ft and $F/P = ' + fx(fp, 3) + '$. $W$ = ' + fx(Wr, 3) + ' ft. $I_f = (' + fx(fp, 3) + ' - 0.25)(' + fx(Wr, 3) + '/30) = ' + fx(If, 3) + '$. $A_a = ' + fmtc(At, 0) + '(1 + ' + fx(If, 3) + ' + ' + Is + ') = ' + fmtc(Aa, 0) + '$ ft\u00b2. The proposed story is ' + fmtc(a, 0) + ' ft\u00b2, which is ' + fmtc(Math.abs(mg), 0) + ' ft\u00b2 ' + (mg >= 0 ? 'under' : 'over') + ' the allowable area, so it ' + (mg >= 0 ? 'complies' : 'does not comply') + '.',
+        why: '$P = 2(' + L + ' + ' + Wd + ') = ' + P + '$ ft. The qualifying sides are ' + qual.join(', ') + ', so $F = ' + F + '$ ft and $F/P = ' + fx(fp, 3) + '$. $W$ = ' + fx(Wr, 3) + ' ft. $I_f = (' + fx(fp, 3) + ' - 0.25)(' + fx(Wr, 3) + '/30) = ' + fx(If, 3) + '$. $A_a = ' + fmtc(At, 0) + '(1 + ' + fx(If, 3) + ' + ' + Is + ') = ' + fmtc(Aa, 0) + '$ ft\u00b2. The story is ' + fmtc(a, 0) + ' ft\u00b2, which is ' + fmtc(Math.abs(mg), 0) + ' ft\u00b2 ' + (mg >= 0 ? 'under' : 'over') + ' the allowable area, so it ' + (mg >= 0 ? 'complies' : 'does not comply') + '.',
         meta: { kind: kind, L: L, W: Wd, sides: sd, At: At, Is: Is, a: a } });
     }
     if (kind === 'stories') {
@@ -474,8 +480,8 @@
       const ls = S + 1, lh = H + 20, byH = 1 + k14Dn((lh - h1) / hf), ans = Math.min(ls, byH);
       if (byH === ls) again();
       return num({
-        prompt: 'A Group B building will be sprinklered throughout. The invented table gives, for its construction type, an allowable height of ' + H + ' ft and ' + S + ' stories above grade plane. Because the building is sprinklered throughout, the limits increase by 20 ft in height and 1 story. The first story is ' + fx(h1, 0) + ' ft high and every story above it is ' + hf +
-          ' ft high (floor to floor, measured from grade plane to the roof). The building must satisfy both the height limit and the story limit. What is the greatest whole number of stories the designer may build above grade?',
+        prompt: 'A Group B building will be sprinklered throughout. The invented limits for its construction type are an allowable height of ' + H + ' ft and ' + S + ' stories above grade plane. Because the building is sprinklered throughout, the limits increase by 20 ft in height and 1 story. The first story is ' + fx(h1, 0) + ' ft high and every story above it is ' + hf +
+          ' ft high (building height is measured from grade plane to the roof, so the first story adds ' + fx(h1, 0) + ' ft and each story above it adds ' + hf + ' ft). The building must satisfy both the height limit and the story limit. What is the greatest whole number of stories the designer may build above grade?',
         answer: ans, tol: '0', unit: 'stories',
         hints: ['Apply the sprinkler increase to both limits, then check each limit separately.', 'For the height limit, subtract the first story\u2019s height from the allowable height and divide by the typical story height, rounding down.'],
         why: 'With sprinklers the limits are ' + ls + ' stories and ' + lh + ' ft. Height allows 1 + \u230a(' + lh + ' \u2212 ' + h1 + ')/' + hf + '\u230b = 1 + ' + (byH - 1) + ' = ' + byH + ' stories. The story limit allows ' + ls + '. The smaller governs: ' + ans + ' stories.',
@@ -491,8 +497,8 @@
     if (right !== kk) again();
     const reason = function (j) {
       if (j > right) return 'it meets every limit but is more protected than necessary, so it is not the least restrictive.';
-      const f = []; if (val[0] > AH[j]) f.push('the ' + val[0] + '-ft height exceeds its ' + AH[j] + ' ft'); if (val[1] > AS[j]) f.push(val[1] + ' stories exceeds its ' + AS[j]); if (val[2] > AA[j]) f.push('the ' + fmtc(val[2], 0) + ' ft\u00b2 story exceeds its allowable ' + fmtc(AA[j], 0) + ' ft\u00b2');
-      return 'it fails: ' + f.join(' and ') + '.';
+      const f = []; if (val[0] > AH[j]) f.push('the ' + val[0] + '-ft height exceeds its ' + AH[j] + '-ft limit'); if (val[1] > AS[j]) f.push('the ' + val[1] + ' stories exceed its ' + AS[j] + '-story limit'); if (val[2] > AA[j]) f.push('the ' + fmtc(val[2], 0) + ' ft\u00b2 story exceeds its allowable ' + fmtc(AA[j], 0) + ' ft\u00b2');
+      return 'it fails, because ' + k14And(f) + '.';
     };
     const tab = k14Md(['Type', 'Height (ft)', 'Stories', 'Tabular area per story (ft\u00b2)'], idx.map(function (i, j) { return ['Type ' + k14Ty[i], String(Hs[j]), String(Ss[j]), fmtc(As[j], 0)]; }));
     return k14Mc(r, {
@@ -541,7 +547,7 @@
       return hot({
         prompt: 'The plan shows five rooms of a building, lettered A to E. Their uses, areas and invented occupant load factors are in the table. Deductions (closets and equipment spaces) are subtracted only where the factor is based on net area; where it is based on gross area, use the gross area. Each room\u2019s load is rounded up to a whole number.\n\n' + tab + '\nClick the room with the largest occupant load.',
         drawing: d, answer: ['room-' + k14LET[k].toLowerCase()],
-        hints: ['Find the area used in each room (gross or net as the basis says) and divide it by the room\u2019s factor.', 'The largest room is not necessarily the one with the largest load, because the factors differ.'],
+        hints: ['Find the area used in each room (gross or net as the basis says) and divide it by the room\u2019s factor.', 'The room with the largest area is not necessarily the one with the largest load, because the factors differ.'],
         why: 'The loads are ' + rooms.map(function (q, j) { return k14LET[j] + ' = ' + q.load; }).join(', ') + ' occupants (area used divided by the factor, rounded up). The largest is room ' + k14LET[k] + ', ' + mx + ' occupants.',
         meta: { kind: 'hot-largest', rooms: rooms.map(function (q, j) { return { id: 'room-' + k14LET[j].toLowerCase(), f: q.f, basis: q.basis, gross: q.gross, ded: q.ded }; }) } });
     }
@@ -590,7 +596,7 @@
     const right = k14Up(used / u[1]), w1 = k14Up(alt / u[1]), w2 = k14Dn(used / u[1]), w3 = k14Up(used / other[1]);
     if (!spread([right, w1, w2, w3], 0.02)) continue;
     return k14Mc(r, {
-      prompt: 'A space of ' + fmtc(gross, 0) + ' ft\u00b2 gross, with ' + ded + ' ft\u00b2 of closets and equipment space, is used as ' + u[0].toLowerCase() + '. The invented table of factors (ft\u00b2 per occupant) is:\n\n' + k14Md(['Use', 'Factor', 'Basis'], tabu.map(function (q) { return [q[0], String(q[1]), q[2]]; })) +
+      prompt: 'A space of ' + fmtc(gross, 0) + ' ft\u00b2 gross, with ' + ded + ' ft\u00b2 of closets and equipment space, has the use \u201c' + u[0].toLowerCase() + '\u201d in the invented table of factors (ft\u00b2 per occupant) below:\n\n' + k14Md(['Use', 'Factor', 'Basis'], tabu.map(function (q) { return [q[0], String(q[1]), q[2]]; })) +
         '\nWhat is the occupant load of the space, rounded up to a whole occupant?',
       right: right + ' occupants', wrong: [
         { t: w1 + ' occupants', why: 'it used the ' + (u[2] === 'net' ? 'gross' : 'net') + ' area, but the factor for ' + u[0].toLowerCase() + ' is based on the ' + u[2] + ' area.' },
@@ -605,7 +611,7 @@
 
   // ===== C14-06: means of egress =====
   const k14Exits = function (N) { return N <= 49 ? 1 : N <= 500 ? 2 : N <= 1000 ? 3 : 4; };
-  const k14ExT = 'Exits required by occupant load: 1 exit for a load up to 49, 2 exits for 50 to 500, 3 exits for 501 to 1,000, and 4 exits for more than 1,000.';
+  const k14ExT = 'Use these invented exit counts, which depend on the occupant load: 1 exit for a load up to 49, 2 exits for 50 to 500, 3 exits for 501 to 1,000, and 4 exits for more than 1,000.';
 
   G['C14-06'] = function (r) {
     const kind = r.pick(['exits', 'width', 'doors', 'sep', 'travel', 'widthmc', 'parts', 'hot']);
@@ -745,7 +751,7 @@
   const k14Door = function (wall, cat) { return wall >= 3 ? 3 : wall >= 2 ? 1.5 : wall >= 1 ? (cat === 'exit' ? 1 : 0.75) : 0; };
   const k14SepMat = function () { return '\n\n' + k14Md([''].concat(k14GL.map(function (g) { return 'Group ' + g; })), k14GL.map(function (a) { return ['Group ' + a].concat(k14GL.map(function (b) { return String(k14Sep(a, b, false)); })); })) + '\n'; };
   const k14DoorTab = k14Md(['Wall rating', 'Required door (fire-protection) rating'], [['3 h', '3 h'], ['2 h', '1.5 h'], ['1 h, exit or shaft enclosure', '1 h'], ['1 h, any other wall', '0.75 h']]);
-  const k14SprRule = ' Where the building is sprinklered throughout, each required separation between occupancies is reduced by 1 h, but not below 1 h.';
+  const k14SprRule = 'Where the building is sprinklered throughout, each required separation between occupancies is reduced by 1 h, but not below 1 h.';
 
   G['C14-07'] = function (r) {
     const kind = r.pick(['sep', 'openings', 'door', 'schedule', 'hot']);
@@ -779,7 +785,10 @@
         if (stair) { const n = r.int(2, 6); wall = n >= 4 ? 2 : 1; cat = 'exit'; desc = 'the enclosure of an exit stair that connects ' + n + ' stories'; ctx = 'In this problem an exit stair enclosure that connects 4 or more stories must be rated 2 h, and one that connects fewer than 4 stories must be rated 1 h.'; }
         else { const g = k14Take(r, k14GL, 2); wall = k14Sep(g[0], g[1], spr); cat = 'other'; desc = 'the wall that separates a Group ' + g[0] + ' occupancy from a Group ' + g[1] + ' occupancy in a building that is ' + (spr ? '' : 'not ') + 'sprinklered throughout'; ctx = 'The invented table gives the required rating of the separation between two occupancies, in hours.' + k14SepMat() + k14SprRule; }
         const right = k14Door(wall, cat), vals = [3, 1.5, 1, 0.75], labs = { 3: 'a 3 h wall', 1.5: 'a 2 h wall', 1: 'a 1 h exit or shaft enclosure', 0.75: 'any other 1 h wall' };
-        const wr = vals.filter(function (v) { return v !== right; }).map(function (v) { return { t: k14Hrs(v), why: 'it is the door rating for ' + labs[v] + ', the wrong row of the table' + (v === wall ? ' (a door is not simply given the wall\u2019s own rating)' : '') + '.' }; });
+        const wr = vals.filter(function (v) { return v !== right; }).map(function (v) {
+          return { t: k14Hrs(v), why: v === wall ? 'it gives the door the same 1 h rating as the wall, but a 1 h wall that is not an exit or shaft enclosure takes a 0.75 h door.' :
+            'it is the door rating for ' + labs[v] + ', not for this wall, which is rated ' + wall + ' h' + (wall === 1 ? (cat === 'exit' ? ' and is an exit or shaft enclosure' : ' and is not an exit or shaft enclosure') : '') + '.' };
+        });
         return k14Mc(r, {
           prompt: 'A door will be placed in ' + desc + '. ' + ctx + ' The invented table of door ratings by wall rating is:\n\n' + k14DoorTab + '\nWhat fire-protection rating must the door have?',
           right: k14Hrs(right), wrong: wr,
