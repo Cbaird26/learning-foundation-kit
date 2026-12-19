@@ -600,10 +600,10 @@ by pull request.
 | 0. Current ARE, AXP and licensure facts from primary sources | done (Dec 18): NCARB's ARE 5.0 Guidelines (June 2026) and ARE booklet (April 2026): six divisions (Practice Management 65 items, 2 h 40 min; Project Management, Programming & Analysis and Construction & Evaluation 75 items, 3 h each; Project Planning & Design and Project Development & Documentation 100 items, 4 h 5 min each; 19 h 50 min in all), section weights, case studies in every division, item types (multiple choice, check-all-that-apply, hotspot), on-screen calculator and reference formulas, pass/fail scoring, 60-day retakes and three attempts a year, the April 27, 2026 objective update; NCARB's Pathways to Practice (ARE 6.0 and AXP 2.0 late 2028 or early 2029 at the earliest; passed ARE 5.0 divisions stay valid); AXP (3,740 hours in six areas; settings A and O); licensure (55 jurisdictions; education, experience, examination); NAAB's 2020 Conditions (rev. 2024): degree types and the program and student criteria |
 | 1. Curriculum and course files | done (Dec 18): `work/curriculum.py`, 65 courses: K-12 and physics I from Electrical and computer engineering (35: the math, science, reading and writing, history and Python line, with ECE's physics I as C2); 30 new: K12 Drawing and building, J10 Design and drawing 6-8, H15 Architectural drawing and design, H16 Art and architecture through history, the degree C1 and C3-C21 (introduction to architecture, drawing and representation, three design studios and a comprehensive studio, two history and theory courses, two structures courses, materials and construction, two environmental systems courses, site and urban design, codes and accessibility, construction documents, digital design in Python, sustainable design, professional practice, project management) and P1-P6 (one review for each ARE division); all 35 reused courses revalidated with 0 errors (2,944 items); catalog built (65 course files) |
 | 2. Brief, review template, validated example lesson, rebranded app with structures and building science tools, drawing-based hotspot questions, fresh ARE-style problems and building Python | in progress (Dec 19): done: the drawing language (toolkit/drawfmt.py; ```drawing blocks become figures drawn by src/app_draw.js as SVG with architectural line weights and material hatches, in light and dark themes) and the hotspot item type (graded by the region a click falls in, the same hit test in checker.js and drawfmt.py; the validator checks that answers can be clicked, that wrong regions grade wrong and that no clickable shape sits inside an answer; a keyboard crosshair); the in-page `building` Python module (src/building.py), checked against closed forms, virtual work, hand-solved trusses and independent sun-vector math (0 failures) and identical in the browser (194 values); the writer brief, review template, writer prompts and a validated example lesson (C10 week 7); the app rebranded for architecture with six structures and building science tools (beam, column, wall assembly, heat loss, sun and shading, daylight and lighting), each matching its copied Python on 16 test cases; the framework for fresh ARE-style problems (src/gen/head.js: num, table, four-choice mc and hotspot builders, figures, drawing helpers, beam, dew point and sun ports) with its tools in `gen/` (gen_test.js checks 2,000 seeds of every generator: grading, tolerances, rounding, KaTeX, four-choice mc, hotspot rules; gen_dump.js, gen_drawcheck.py, figshot.py, a passing example generator and the writer spec gen_template.txt). the UI flow test passes (19 checks, including quizzes finished with hotspot misses that reach the error log by real clicks). In progress: the generators for C7, C10, C12 and C14 (one writer each); then a wording review. The publish README is written (publish/README.md) |
-| 3. Write the new courses (Claude writes all) | in progress (Dec 19): 19 of 30 courses written with 0 validator errors (K12, C1, C3-C17 except C2, which is reused); C18, C19, C20, C21, J10 and H15 writing; then H16 and P1-P6 |
-| 4. Independent review of each course | in progress (Dec 19): 13 courses reviewed by a second Claude agent, each followed by lead fact checks logged in work/review_notes.txt (K12 14 fixes, C7 30, C4 21, C1 20, C11 15, C16 31, C3 35, C5 10, C14 20, C6 21, C10 16, C12 19, C8 20); C9, C13, C15 and C17 under review. The validator warns when words in a drawing overlap, and reviewers render each week's drawings to look at them (gen/course_figs.py) |
+| 3. Write the new courses (Claude writes all) | in progress (Dec 19): 20 of 30 courses written with 0 validator errors (K12, C1, C3-C18; C2 is reused); C19, C20, C21, J10, H15, H16 and P1 writing; then P2-P6 |
+| 4. Independent review of each course | in progress (Dec 19): 15 courses reviewed by a second Claude agent, each followed by lead fact checks logged in work/review_notes.txt (K12 14 fixes, C7 30, C4 21, C1 20, C11 15, C16 31, C3 35, C5 10, C14 20, C6 21, C10 16, C12 19, C8 20, C15 38, C9 36); C13, C17 and C18 under review. A lead check corrected C9's door-swing rule to the 2010 ADA Standards (603.2.3: a door may swing into the turning space, not into a fixture's clear floor space), and the brief now lists it |
 | 5. Integrate and build | not started |
-| 6. Test the page | in progress (Dec 19): route test of the 14 finished new courses at desktop and phone width: 868 visits, 0 problems (tests/route_test.py); UI flow test passes (tests/ui_test.py); finals, midterms and challenges with the key running (tests/exam_test.py) |
+| 6. Test the page | in progress (Dec 19): route test of the 14 finished new courses at desktop and phone width: 868 visits, 0 problems (tests/route_test.py); UI flow test passes (tests/ui_test.py); the final, midterm and course challenge of 13 reviewed courses taken with the key in the browser: all 39 graded right (tests/exam_test.py) |
 | 7. Publish (owner's yes first) | not started |
 | 8. Add to the hub | prepared (Dec 19), not run: scripts/hub_add.py adds the school at `architecture/` (key archlf, colors #826496 light and #e6b4ff dark, chosen at least 10 OKLab units from every other school's color in both themes, a house glyph, the card after AI); checked on a copy of the hub at desktop, phone and dark widths. Runs only after the owner's yes |
 
@@ -611,9 +611,9 @@ by pull request.
 | Course | Title | Files | Validates | Reviewed |
 | --- | --- | --- | --- | --- |
 | K12 | Drawing and building: shapes, maps, models and the places we use | 13/13 | yes | yes |
-| J10 | Design and drawing 6–8: sketching, perspective, scale models and the built environment | 0/13 | no | no |
-| H15 | Architectural drawing and design: drafting, CAD concepts and a first studio | 0/13 | no | no |
-| H16 | Art and architecture through history: a visual survey | 0/13 | no | no |
+| J10 | Design and drawing 6–8: sketching, perspective, scale models and the built environment | 4/13 | no | no |
+| H15 | Architectural drawing and design: drafting, CAD concepts and a first studio | 3/13 | no | no |
+| H16 | Art and architecture through history: a visual survey | 2/13 | no | no |
 | C1 | Introduction to architecture: the profession, design thinking and the path to licensure | 13/13 | yes | yes |
 | C3 | Architectural drawing and representation: orthographic, axonometric, perspective and diagrams | 13/13 | yes | yes |
 | C4 | Design studio I: space, form and order | 13/13 | yes | yes |
@@ -621,7 +621,7 @@ by pull request.
 | C6 | History of architecture II: 1750 to the present, and architectural theory | 13/13 | yes | yes |
 | C7 | Structures I: statics and strength of materials | 13/13 | yes | yes |
 | C8 | Building materials and construction methods | 13/13 | yes | yes |
-| C9 | Design studio II: site, program and the small building | 13/13 | no | no |
+| C9 | Design studio II: site, program and the small building | 13/13 | no | yes |
 | C10 | Environmental systems I: climate, comfort and building science | 13/13 | yes | yes |
 | C11 | Structures II: wood, steel and concrete systems, lateral loads and foundations | 13/13 | yes | yes |
 | C12 | Environmental systems II: mechanical, plumbing, fire protection, electrical, lighting and acoustics | 13/13 | yes | yes |
@@ -630,10 +630,10 @@ by pull request.
 | C15 | Design studio III: housing and the urban block | 13/13 | yes | yes |
 | C16 | Construction documents, specifications and detailing | 13/13 | yes | yes |
 | C17 | Digital design and building performance in Python | 13/13 | no | no |
-| C18 | Sustainable design and climate action | 10/13 | no | no |
-| C19 | Comprehensive design studio: integrating structure, envelope, systems and code | 8/13 | no | no |
-| C20 | Professional practice: the firm, ethics, law and business | 5/13 | no | no |
-| C21 | Project management and delivery: contracts, schedules, budgets and construction administration | 2/13 | no | no |
+| C18 | Sustainable design and climate action | 13/13 | yes | no |
+| C19 | Comprehensive design studio: integrating structure, envelope, systems and code | 10/13 | no | no |
+| C20 | Professional practice: the firm, ethics, law and business | 8/13 | no | no |
+| C21 | Project management and delivery: contracts, schedules, budgets and construction administration | 5/13 | no | no |
 | P1 | ARE review: Practice Management | 0/13 | no | no |
 | P2 | ARE review: Project Management | 0/13 | no | no |
 | P3 | ARE review: Programming & Analysis | 0/13 | no | no |
@@ -860,3 +860,4 @@ by pull request.
 - 2026-12-19: Architecture: C10, C12 and C8 reviewed (13 courses reviewed in all) with lead fixes; generator writers running for C7, C10, C12 and C14; the publish README written; C21 writing.
 - 2026-12-19: Architecture: C9 and C15 written (17 of 30); the validator warns about overlapping words in drawings (two fixed in C12 and C16); reviewers now render and look at every week's drawings.
 - 2026-12-19: Architecture: C13 and C17 written (19 of 30); route test of 14 finished courses (868 visits, 0 problems); page tests moved into `tests/`; the hub entry script prepared and checked on a copy (not run; publishing waits for the owner's yes).
+- 2026-12-19: Architecture: C18 written (20 of 30); C9 and C15 reviewed (15 in all); a lead check corrected C9's door-swing rule to ADA 603.2.3; finals, midterms and challenges of 13 reviewed courses all graded right with the key; P1 (first ARE review) writing.
