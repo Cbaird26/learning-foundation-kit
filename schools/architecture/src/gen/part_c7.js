@@ -51,7 +51,7 @@
   // a beam with supports, loads and dimensions. o: L (ft), sup [{x, t: 'pin'|'roller'|'fixed-left'|'fixed-right', lab}],
   // loads [{t:'P', x, lab} | {t:'w', x1, x2, lab}], title, dims (true by default), y0 (vertical offset of the beam line)
   function s7BeamFig(o) {
-    const X0 = 70, X1 = 570, s = (X1 - X0) / o.L, y = o.y0 || 150, d = dw(640, o.h || 270, o.title || 'Beam (loads not to scale)');
+    const X0 = 70, X1 = 570, s = (X1 - X0) / o.L, y = o.y0 || 164, d = dw(640, o.h || 296, o.title || 'Beam (loads not to scale)');
     const px = function (x) { return s7r(X0 + x * s); };
     let lo = 0, hi = o.L;
     o.sup.forEach(function (sp) { lo = Math.min(lo, sp.x); hi = Math.max(hi, sp.x); });
@@ -69,7 +69,8 @@
         l.px = [a, b];
       } else { arrows.push(px(l.x)); }
     });
-    (o.loads || []).forEach(function (l) {
+    let prevX = -1e9, prevTier = 1;
+    (o.loads || []).slice().sort(function (a, b) { return (a.t === 'w' ? -1 : a.x) - (b.t === 'w' ? -1 : b.x); }).forEach(function (l) {
       if (l.t === 'w') {
         const n = l.lab.length, sz = 16, w = 0.62 * sz * n;
         // a place for the label that no point-load arrow crosses: left end, right end, then centered
@@ -81,9 +82,10 @@
         }
         d.shapes.push(sText(s7r(s7Clamp(x, n, sz, 8, 632)), y - 50, l.lab, { anchor: 'middle' }));
       } else {
-        const x = px(l.x);
-        d.shapes.push(sArrow(x, y - 108, x, y - 4, { weight: 3 }));
-        d.shapes.push(sText(s7r(s7Clamp(x, l.lab.length, 16, 8, 632)), y - 120, l.lab, { anchor: 'middle' }));
+        const x = px(l.x), wl = 0.62 * 16 * l.lab.length, tier = x - prevX < wl + 10 ? 1 - prevTier : 0;
+        prevX = x; prevTier = tier;
+        d.shapes.push(sArrow(x, y - 108 - 24 * tier, x, y - 4, { weight: 3 }));
+        d.shapes.push(sText(s7r(s7Clamp(x, l.lab.length, 16, 8, 632)), y - 120 - 24 * tier, l.lab, { anchor: 'middle' }));
       }
     });
     (o.sup || []).forEach(function (sp) {
@@ -97,9 +99,9 @@
       (o.loads || []).forEach(function (l) { st.push(l.t === 'w' ? l.x1 : l.x); if (l.t === 'w') st.push(l.x2); });
       st = Array.from(new Set(st.map(function (v) { return roundTo(v, 3); }))).sort(function (a, b) { return a - b; });
       if (st[0] < 0) st = st; // overhang to the left is drawn from the first station
-      const yy = y + 66;
+      const yy = y + 80;
       for (let k = 0; k < st.length - 1; k++) d.shapes.push(sDim(px(st[k]), yy, px(st[k + 1]), yy, s7Ft(st[k + 1] - st[k]), 0));
-      if (st.length > 2) d.shapes.push(sDim(px(st[0]), yy + 36, px(st[st.length - 1]), yy + 36, s7Ft(st[st.length - 1] - st[0]), 0));
+      if (st.length > 2) d.shapes.push(sDim(px(st[0]), yy + 34, px(st[st.length - 1]), yy + 34, s7Ft(st[st.length - 1] - st[0]), 0));
     }
     return d;
   }
@@ -316,14 +318,15 @@
 
   // a post with a force applied at P, (x, y) feet from the base O
   function s7MomentFig(x, y, F, a) {
-    const d = dw(640, 350, 'A force applied to a post (not to scale)'), s = Math.min(22, 170 / y, 250 / x), ox = 150, oy = 285;
+    const d = dw(640, 350, 'A force applied to a post (not to scale)'), s = Math.min(22, 170 / y, 250 / x), ox = 210, oy = 285;
     const px = ox + x * s, py = oy - y * s, c = Math.cos(a * S7D2R), sn = Math.sin(a * S7D2R);
     d.shapes.push(sLine(ox - 40, oy, ox + 40, oy, { weight: 2 }), sLine(ox, oy, ox, s7r(py - 20), { weight: 4 }));
     d.shapes.push(sLine(ox, s7r(py), s7r(px), s7r(py), { weight: 3 }));
     d.shapes.push(sCircle(null, ox, oy, 4, { fill: 'solid', weight: 1 }), sText(ox - 12, oy + 18, 'O', { anchor: 'end', size: 14 }));
-    d.shapes.push(sCircle(null, s7r(px), s7r(py), 4, { fill: 'solid', weight: 1 }), sText(s7r(px + (c >= 0 ? -14 : 14)), s7r(py + 16), 'P', { anchor: c >= 0 ? 'end' : 'start', size: 14 }));
+    d.shapes.push(sCircle(null, s7r(px), s7r(py), 4, { fill: 'solid', weight: 1 }), sText(s7r(px + (c >= 0 ? -14 : 12)), s7r(py + (c >= 0 ? 16 : 22)), 'P', { anchor: c >= 0 ? 'end' : 'start', size: 14 }));
     d.shapes.push(sArrow(s7r(px), s7r(py), s7r(px + 80 * c), s7r(py - 80 * sn), { weight: 3 }));
-    d.shapes.push(sText(s7r(Math.max(8, Math.min(632, px + 80 * c + (c >= 0 ? 8 : -8)))), s7r(py - 80 * sn + (sn >= 0 ? -8 : 14)), 'F = ' + F + ' kips', { anchor: c >= 0 ? 'start' : 'end', size: 14 }));
+    if (c >= 0) d.shapes.push(sText(s7r(Math.min(540, px + 80 * c + 8)), s7r(py - 80 * sn + (sn >= 0 ? -8 : 14)), 'F = ' + F + ' kips', { anchor: 'start', size: 14 }));
+    else d.shapes.push(sText(s7r(px + 12), s7r(py - 14), 'F = ' + F + ' kips', { anchor: 'start', size: 14 }));
     d.shapes.push(sDim(ox, oy + 44, s7r(px), oy + 44, s7Ft(x), 0));
     d.shapes.push(sDim(ox - 40, oy, ox - 40, s7r(py), s7Ft(y), 0));
     return d;
@@ -558,17 +561,17 @@
     bs.forEach(function (b, k) { regs.push({ id: 's' + (2 * k + 1), v: b.reactions.A, k: k, side: 'L' }); regs.push({ id: 's' + (2 * k + 2), v: b.reactions.B, k: k, side: 'R' }); });
     const srt = regs.slice().sort(function (p, q) { return q.v - p.v; });
     if (srt[0].v < 1.06 * srt[1].v) again();
-    const d = dw(640, 350, 'Three separate beams on their supports (loads not to scale)'), X0 = 110, sc = 480 / 30;
+    const d = dw(640, 372, 'Three separate beams on their supports (loads not to scale)'), X0 = 110, sc = 480 / 30;
     spans.forEach(function (sp, k) {
-      const y = 88 + 108 * k, x1 = X0 + sp.L * sc, xp = X0 + sp.a * sc;
+      const y = 90 + 112 * k, x1 = X0 + sp.L * sc, xp = X0 + sp.a * sc;
       d.shapes.push(sText(8, y + 4, 'Beam ' + (k + 1), { size: 14 }));
       const n = Math.max(3, Math.round((x1 - X0) / 36));
       for (let j = 0; j <= n; j++) { const x = s7r(X0 + j * (x1 - X0) / n); d.shapes.push(sArrow(x, y - 28, x, y - 3, { weight: 1 })); }
       d.shapes.push(sLine(X0, y - 28, s7r(x1), y - 28, { weight: 1 }), sLine(X0, y, s7r(x1), y, { weight: 4 }));
-      d.shapes.push(sArrow(s7r(xp), y - 66, s7r(xp), y - 4, { weight: 3 }), sText(s7r(xp > 440 ? xp - 8 : xp + 8), y - 58, 'P = ' + sp.P + ' kips', { size: 13, anchor: xp > 440 ? 'end' : 'start' }));
+      d.shapes.push(sArrow(s7r(xp), y - 50, s7r(xp), y - 4, { weight: 3 }), sText(s7r(xp > 440 ? xp - 8 : xp + 8), y - 46, 'P = ' + sp.P + ' kips', { size: 13, anchor: xp > 440 ? 'end' : 'start' }));
       d.shapes.push(xp < (X0 + x1) / 2 ? sText(s7r(x1), y - 38, 'w = ' + sp.w + ' kip/ft', { size: 13, anchor: 'end' }) : sText(X0, y - 38, 'w = ' + sp.w + ' kip/ft', { size: 13 }));
       d.shapes.push(sPoly('s' + (2 * k + 1), [[X0, y + 2], [X0 - 15, y + 26], [X0 + 15, y + 26]], { weight: 2 }), sCircle('s' + (2 * k + 2), s7r(x1), y + 14, 12, { weight: 2 }));
-      d.shapes.push(sDim(X0, y + 40, s7r(x1), y + 40, s7Ft(sp.L), 0));
+      d.shapes.push(sDim(X0, y + 38, s7r(x1), y + 38, s7Ft(sp.L), 0));
     });
     const best = srt[0];
     const lst = spans.map(function (sp, k) { return 'Beam ' + (k + 1) + ' spans ' + sp.L + ' ft and carries ' + sp.w + ' kip/ft over its whole span and a ' + sp.P + '-kip point load ' + sp.a + ' ft from its left support'; }).join('; ');
@@ -578,5 +581,474 @@
       hints: ['Each beam is its own free body: find both reactions of each beam by moments about one support and the total load.', 'The uniform load splits equally; the point load splits in proportion to its distance from the opposite support.'],
       why: spans.map(function (sp, k) { return 'Beam ' + (k + 1) + ': left ' + fx(bs[k].reactions.A, 1) + ' kips, right ' + fx(bs[k].reactions.B, 1) + ' kips'; }).join('; ') + '. The largest is ' + fx(best.v, 1) + ' kips at the ' + (best.side === 'L' ? 'left (pin)' : 'right (roller)') + ' support of Beam ' + (best.k + 1) + '. Each reaction is $wL/2$ plus the point load times its distance from the other support over $L$.',
       meta: { kind: kind, spans: spans, answer: best.id },
+    });
+  };
+
+  // =================== C7-04 Trusses ===================
+  const S7LET = 'ABCDEFGHIJKLMNOPQ';
+  // a parallel-chord truss: type 'pratt', 'howe' or 'warren', n panels of p ft, depth h ft; pin at joint 0, roller at joint n
+  function s7TrussBuild(type, n, p, h) {
+    const nodes = [], mem = [];
+    for (let i = 0; i <= n; i++) nodes.push({ x: i * p, y: 0, nm: S7LET[i] });
+    if (type === 'warren') for (let i = 0; i < n; i++) nodes.push({ x: (i + 0.5) * p, y: h, nm: S7LET[n + 1 + i] });
+    else for (let i = 0; i <= n; i++) nodes.push({ x: i * p, y: h, nm: S7LET[n + 1 + i] });
+    const T = function (i) { return n + 1 + i; };
+    const add = function (a, b, kind) { mem.push({ a: a, b: b, kind: kind, id: 'mem-' + [nodes[a].nm, nodes[b].nm].sort().join('') }); };
+    for (let i = 0; i < n; i++) add(i, i + 1, 'bot');
+    if (type === 'warren') {
+      for (let i = 0; i < n - 1; i++) add(T(i), T(i + 1), 'top');
+      for (let i = 0; i < n; i++) { add(i, T(i), 'diag'); add(T(i), i + 1, 'diag'); }
+    } else {
+      for (let i = 0; i < n; i++) add(T(i), T(i + 1), 'top');
+      for (let i = 0; i <= n; i++) add(i, T(i), 'vert');
+      for (let i = 0; i < n; i++) {
+        const left = i < n / 2;
+        if (type === 'pratt') { if (left) add(T(i), i + 1, 'diag'); else add(T(i + 1), i, 'diag'); }
+        else { if (left) add(i, T(i + 1), 'diag'); else add(i + 1, T(i), 'diag'); }
+      }
+    }
+    return { nodes: nodes, mem: mem, n: n, p: p, h: h, type: type, L: n * p };
+  }
+  // method of joints, all joints at once: loads is an array of downward point loads per node (kips); returns {F: [...] tension positive, RA, RB} or null
+  function s7TrussSolve(tr, loads) {
+    const nn = tr.nodes.length, m = tr.mem.length, N = m + 3;
+    if (2 * nn !== N) return null;
+    const A = [], b = [];
+    for (let k = 0; k < 2 * nn; k++) { A.push(new Array(N).fill(0)); b.push(0); }
+    tr.mem.forEach(function (e, j) {
+      const pa = tr.nodes[e.a], pb = tr.nodes[e.b], L = Math.hypot(pb.x - pa.x, pb.y - pa.y), cx = (pb.x - pa.x) / L, cy = (pb.y - pa.y) / L;
+      A[2 * e.a][j] += cx; A[2 * e.a + 1][j] += cy; A[2 * e.b][j] -= cx; A[2 * e.b + 1][j] -= cy;
+    });
+    A[0][m] = 1; A[1][m + 1] = 1; A[2 * tr.n + 1][m + 2] = 1;
+    loads.forEach(function (P, k) { b[2 * k + 1] = P || 0; });
+    for (let c = 0; c < N; c++) {
+      let q = c;
+      for (let i = c + 1; i < N; i++) if (Math.abs(A[i][c]) > Math.abs(A[q][c])) q = i;
+      if (Math.abs(A[q][c]) < 1e-10) return null;
+      const t = A[c]; A[c] = A[q]; A[q] = t; const tb2 = b[c]; b[c] = b[q]; b[q] = tb2;
+      for (let i = 0; i < N; i++) if (i !== c && A[i][c] !== 0) { const f = A[i][c] / A[c][c]; for (let k = c; k < N; k++) A[i][k] -= f * A[c][k]; b[i] -= f * b[c]; }
+    }
+    const x = b.map(function (v, i) { return v / A[i][i]; });
+    return { F: x.slice(0, m).map(function (v) { return Math.abs(v) < 1e-9 ? 0 : v; }), RA: x[m + 1], RB: x[m + 2] };
+  }
+  // members that carry no force by inspection of unloaded joints (two non-collinear members, or three with two collinear); supports are skipped
+  function s7ZeroInspect(tr, loads) {
+    const zero = new Set(), nn = tr.nodes.length;
+    let changed = true;
+    const dir = function (e, k) { const o = tr.nodes[e.a === k ? e.b : e.a], c = tr.nodes[k], L = Math.hypot(o.x - c.x, o.y - c.y); return [(o.x - c.x) / L, (o.y - c.y) / L]; };
+    while (changed) {
+      changed = false;
+      for (let k = 0; k < nn; k++) {
+        if (loads[k] || k === 0 || k === tr.n) continue;
+        const ms = [];
+        tr.mem.forEach(function (e, j) { if ((e.a === k || e.b === k) && !zero.has(j)) ms.push(j); });
+        if (ms.length === 2) {
+          const u = dir(tr.mem[ms[0]], k), v = dir(tr.mem[ms[1]], k);
+          if (Math.abs(u[0] * v[1] - u[1] * v[0]) > 1e-9) { zero.add(ms[0]); zero.add(ms[1]); changed = true; }
+        } else if (ms.length === 3) {
+          for (let a = 0; a < 3; a++) {
+            const o = ms.filter(function (_, i) { return i !== a; }), u = dir(tr.mem[o[0]], k), v = dir(tr.mem[o[1]], k);
+            if (Math.abs(u[0] * v[1] - u[1] * v[0]) < 1e-9 && u[0] * v[0] + u[1] * v[1] < 0) { zero.add(ms[a]); changed = true; }
+          }
+        }
+      }
+    }
+    return zero;
+  }
+  // the three members crossed by a vertical cut at x = xc (null if not three)
+  function s7TrussCut(tr, xc) {
+    const o = { top: null, bot: null, diag: null };
+    tr.mem.forEach(function (e, j) {
+      const a = tr.nodes[e.a], b = tr.nodes[e.b];
+      if (e.kind === 'vert') return;
+      if (Math.min(a.x, b.x) < xc && Math.max(a.x, b.x) > xc) o[e.kind] = j;
+    });
+    return o.top == null || o.bot == null || o.diag == null ? null : o;
+  }
+  function s7TrussWords(tr) {
+    const L = tr.nodes.slice(0, tr.n + 1).map(function (q) { return q.nm; });
+    const top = tr.nodes.slice(tr.n + 1).map(function (q) { return q.nm; });
+    const kindTxt = tr.type === 'pratt' ? 'a Pratt truss: a vertical at every joint, and diagonals that slope down toward midspan' : tr.type === 'howe' ? 'a Howe truss: a vertical at every joint, and diagonals that slope up toward midspan' : 'a Warren truss: no verticals, and diagonals that alternate in direction between the chords';
+    return 'The truss is ' + kindTxt + '. It has ' + tr.n + ' panels of ' + tr.p + ' ft and is ' + tr.h + ' ft deep. The bottom joints, left to right, are ' + L.join(', ') + ' and the top joints are ' + top.join(', ') + ' (also left to right). It is supported by a pin at A and a roller at ' + L[tr.n] + '.';
+  }
+  function s7LoadList(tr, loads) {
+    const parts = [];
+    loads.forEach(function (P, k) { if (P) parts.push(tr.nodes[k].nm + ' (' + P + ' kips)'); });
+    return parts.join(', ');
+  }
+  // the drawing; hot = members are clickable polygons with the ids of tr.mem
+  function s7TrussFig(tr, loads, hot) {
+    const s = Math.min(500 / tr.L, 190 / tr.h), X0 = 70, yt = 84, yb = yt + tr.h * s;
+    const px = function (k) { return s7r(X0 + tr.nodes[k].x * s); }, py = function (k) { return s7r(tr.nodes[k].y === 0 ? yb : yt); };
+    const d = dw(640, Math.round(yb + 134), (hot ? 'Truss: members are clickable bars' : 'Truss with joint loads') + ' (not to scale)');
+    const dirAt = function (e, k) { const o = e.a === k ? e.b : e.a, dx = px(o) - px(k), dy = py(o) - py(k), L = Math.hypot(dx, dy); return [dx / L, dy / L]; };
+    if (hot) tr.mem.forEach(function (e) { d.shapes.push(sLine(px(e.a), py(e.a), px(e.b), py(e.b), { weight: 3 })); });
+    tr.mem.forEach(function (e) {
+      if (!hot) { d.shapes.push(sLine(px(e.a), py(e.a), px(e.b), py(e.b), { weight: 3 })); return; }
+      const trimFor = function (k) {
+        const here = dirAt(e, k); let mn = Math.PI;
+        tr.mem.forEach(function (f) { if (f !== e && (f.a === k || f.b === k)) { const o = dirAt(f, k), c = Math.abs(here[0] * o[0] + here[1] * o[1]); mn = Math.min(mn, Math.acos(Math.min(1, c)) ); } });
+        const ang = Math.min(mn, Math.PI - mn);
+        return Math.max(13, 19 / Math.max(0.35, Math.sin(Math.max(ang, 0.35))));
+      };
+      const len = Math.hypot(px(e.b) - px(e.a), py(e.b) - py(e.a));
+      let t1 = trimFor(e.a), t2 = trimFor(e.b); const cap = 0.3 * len; t1 = Math.min(t1, cap); t2 = Math.min(t2, cap);
+      const ux = (px(e.b) - px(e.a)) / len, uy = (py(e.b) - py(e.a)) / len;
+      const ax = px(e.a) + ux * t1, ay = py(e.a) + uy * t1, bx = px(e.b) - ux * t2, by = py(e.b) - uy * t2;
+      d.shapes.push(s7Mem(e.id, ax, ay, bx, by, 17, 0, { weight: 1 }));
+    });
+    tr.nodes.forEach(function (q, k) {
+      d.shapes.push(sCircle(null, px(k), py(k), 4, { fill: 'white', weight: 2 }));
+      const top = q.y > 0;
+      if (k === 0) d.shapes.push(sText(px(k) - 20, py(k) + 22, q.nm, { anchor: 'end', size: 14 }));
+      else if (k === tr.n) d.shapes.push(sText(px(k) + 20, py(k) + 22, q.nm, { anchor: 'start', size: 14 }));
+      else d.shapes.push(sText(px(k) - 8, top ? py(k) - 12 : py(k) + 22, q.nm, { anchor: 'end', size: 14 }));
+    });
+    loads.forEach(function (P, k) {
+      if (!P) return;
+      const top = tr.nodes[k].y > 0, x = px(k);
+      if (top) d.shapes.push(sArrow(x, yt - 52, x, yt - 6, { weight: 3 }), sText(x, yt - 62, P + ' kips', { anchor: 'middle', size: 14 }));
+      else d.shapes.push(sArrow(x, yb + 6, x, yb + 52, { weight: 3 }), sText(x, yb + 66, P + ' kips', { anchor: 'middle', size: 14 }));
+    });
+    // downward loads on the bottom chord are drawn as arrows pointing down from the joint
+    s7Support(d, px(0), yb, 'pin', null); s7Support(d, px(tr.n), yb, 'roller', null);
+    d.shapes.push(sDim(px(0), yb + 108, px(tr.n), yb + 108, s7Ft(tr.L) + ' = ' + tr.n + ' panels of ' + s7Ft(tr.p), 0));
+    d.shapes.push(sDim(s7r(X0 + tr.L * s + 40), yt, s7r(X0 + tr.L * s + 40), yb, s7Ft(tr.h), 0));
+    return d;
+  }
+
+  G['C7-04'] = function (r) {
+    const kind = r.pick(['sec-member', 'sec-member', 'joint', 'truss-table', 'hot-zero', 'hot-zero', 'mc-chord', 'mc-chord']);
+    const site = r.pick(s7Sites);
+    const type = r.pick(kind === 'joint' ? ['warren'] : ['pratt', 'howe', 'warren']);
+    const n = type === 'warren' ? r.pick([4, 5, 6]) : r.pick([4, 6]), p = r.pick([8, 10, 12]), h = r.pick([8, 10, 12]);
+    const tr = s7TrussBuild(type, n, p, h), nn = tr.nodes.length;
+    const loads = new Array(nn).fill(0);
+    const topSide = r.rand() < 0.5;
+    const cand = [];
+    tr.nodes.forEach(function (q, k) { if (k === 0 || k === n) return; if (topSide ? q.y > 0 : q.y === 0) cand.push(k); });
+    if (type !== 'warren' && topSide) { /* interior top joints only */ const c2 = cand.filter(function (k) { return k !== n + 1 && k !== 2 * n + 1; }); cand.length = 0; c2.forEach(function (k) { cand.push(k); }); }
+    const symmetric = kind === 'mc-chord' || kind === 'truss-table';
+    if (kind === 'hot-zero') {
+      const take = r.shuffle(cand).slice(0, r.int(2, Math.max(2, cand.length - 1)));
+      take.forEach(function (k) { loads[k] = r.step(4, 16, 2); });
+    } else if (symmetric) { const P = r.step(4, 16, 2); cand.forEach(function (k) { loads[k] = P; }); }
+    else cand.forEach(function (k) { loads[k] = r.step(4, 16, 2); });
+    if (loads.filter(function (v) { return v; }).length < 2) again();
+    const sol = s7TrussSolve(tr, loads);
+    if (!sol) again();
+    const F = sol.F, mids = function (j) { return tr.mem[j]; };
+    const Pxs = []; loads.forEach(function (P, k) { if (P) Pxs.push([tr.nodes[k].x, P]); });
+    const Mx = function (x) { return sol.RA * x - s7Sum(Pxs.filter(function (q) { return q[0] < x; }).map(function (q) { return q[1] * (x - q[0]); })); };
+    const nm = function (j) { return tr.mem[j].id.replace('mem-', ''); };
+    const desc = 'A roof truss at the ' + site + ' carries downward joint loads of ' + s7LoadList(tr, loads) + '. ' + s7TrussWords(tr) + ' ';
+    const fg = s7TrussFig(tr, loads, false);
+    const lbl = { top: 'top chord', bot: 'bottom chord', diag: 'diagonal' };
+    if (kind === 'sec-member' || kind === 'mc-chord') {
+      const k = kind === 'mc-chord' ? r.int(1, n - 1) : r.int(1, n - 1);
+      const xc = type === 'warren' ? k * p + 0.25 * p : (k - 1 + 0.5) * p + (kind === 'mc-chord' ? 0 : 0);
+      const cut = s7TrussCut(tr, type === 'warren' ? xc : (k - 1 + 0.5) * p + 0);
+      if (!cut) again();
+      const which = kind === 'mc-chord' ? 'top' : r.pick(['top', 'bot', 'diag', 'diag']);
+      const j = cut[which], dj = tr.mem[cut.diag];
+      const da = tr.nodes[dj.a], db = tr.nodes[dj.b], lowJ = da.y === 0 ? da : db, hiJ = da.y === 0 ? db : da;
+      const xcut = type === 'warren' ? xc : (k - 1 + 0.5) * p;
+      const V = sol.RA - s7Sum(Pxs.filter(function (q) { return q[0] < xcut; }).map(function (q) { return q[1]; }));
+      const phi = Math.atan2(h, Math.abs(db.x - da.x)), left = da.x < db.x ? da : db, sgn = left.y === 0 ? 1 : -1;
+      const hand = which === 'top' ? -Mx(lowJ.x) / h : which === 'bot' ? Mx(hiJ.x) / h : -V / (sgn * Math.sin(phi));
+      if (Math.abs(hand - F[j]) > 1e-6) throw new Error('truss hand check ' + type + ' ' + which);
+      if (Math.abs(F[j]) < 0.5) again();
+      const cutTxt = 'Cut the truss with a vertical section through the panel that contains member ' + nm(j) + ', crossing the top chord ' + nm(cut.top) + ', the diagonal ' + nm(cut.diag) + ' and the bottom chord ' + nm(cut.bot) + '.';
+      const method = which === 'diag' ? 'Shear in the panel: $V = R_A - \\sum P = ' + fx(sol.RA, 2) + ' - ' + fx(sol.RA - V, 2) + ' = ' + fx(V, 2) + '$ kips. The diagonal makes an angle $\\phi$ with the horizontal, $\\tan\\phi = ' + h + '/' + fx(Math.abs(db.x - da.x), 1) + '$, so $\\sin\\phi = ' + fx(Math.sin(phi), 4) + '$; ' + (sgn > 0 ? 'its left end is at the bottom, so it rises to the right and $F\\sin\\phi$ acts upward on the left piece' : 'its left end is at the top, so it falls to the right and $F\\sin\\phi$ acts downward on the left piece') + '. $\\sum F_y = 0$ gives $F = ' + fx(-V / (sgn * Math.sin(phi)), 2) + '$ kips.'
+        : which === 'top' ? 'Take moments about joint ' + lowJ.nm + ', where the diagonal meets the bottom chord, so that only the top chord has a moment arm ($' + h + '$ ft): the bending moment of the loads at that joint is $M = R_A x - \\sum P d = ' + fx(Mx(lowJ.x), 2) + '$ kip-ft, so $F = -M/h = ' + fx(F[j], 2) + '$ kips.'
+        : 'Take moments about joint ' + hiJ.nm + ', where the diagonal meets the top chord, so that only the bottom chord has a moment arm ($' + h + '$ ft): the bending moment of the loads at that joint is $M = R_A x - \\sum P d = ' + fx(Mx(hiJ.x), 2) + '$ kip-ft, so $F = M/h = ' + fx(F[j], 2) + '$ kips.';
+      const ra = 'The reaction at A is $R_A = ' + fx(sol.RA, 2) + '$ kips (moments about the roller). ';
+      if (kind === 'sec-member') return s7Num({
+        prompt: desc + fig(fg) + 'The figure shows the truss with its joint loads. Using the method of sections, find the force in member ' + nm(j) + ' (the ' + lbl[which] + ' of one panel), in kips, ' + s7Say(1, 'kip') + ', with tension positive and compression negative.',
+        v: F[j], d: 1, mult: 1, unit: 'kips',
+        hints: ['Find the reactions first, then cut the truss through three members including the one you want, and keep the left piece.', which === 'diag' ? 'A vertical cut leaves one vertical force equation, $\\sum F_y = 0$, in which the two chords do not appear.' : 'Take moments about the joint where the other two cut members meet: only the member you want has a moment arm.'],
+        why: ra + cutTxt + ' ' + method + ' Check: tension is positive, ' + (F[j] < 0 ? 'so the negative sign means compression.' : 'so the positive sign means tension.'),
+        meta: { kind: kind, type: type, n: n, p: p, h: h, loads: loads, member: nm(j) },
+      });
+      // mc-chord: the top chord of the panel; errors
+      const Mj = Mx(lowJ.x), Mmid = Math.max.apply(null, tr.nodes.slice(0, n + 1).map(function (q) { return Mx(q.x); })), Ld = Math.hypot(Math.abs(db.x - da.x), h);
+      const vals = [-Mj / h, Mj / h, -Mmid / h, -Mj / Ld];
+      return s7Mc(r, {
+        prompt: desc + fig(fg) + 'The figure shows the truss with its joint loads. Using the method of sections, what is the force in top chord member ' + nm(cut.top) + '? Tension is positive and compression is negative.',
+        vals: vals, d: 1, fmt: function (v) { return fx(v, 1) + ' kips'; },
+        hints: ['Cut through the panel with this top chord and take moments about the bottom joint where the diagonal meets the bottom chord.', 'The moment arm of the top chord about that joint is the truss depth, and a top chord under downward loads is pushed.'],
+        why: ra + 'Cutting through members ' + nm(cut.top) + ', ' + nm(cut.diag) + ' and ' + nm(cut.bot) + ' and taking moments about joint ' + lowJ.nm + ': $M = ' + fx(Mj, 2) + '$ kip-ft there, so $F = -M/h = ' + fx(vals[0], 1) + '$ kips (compression). ' + fx(vals[1], 1) +
+          ' kips has the right size but the wrong sense (a top chord of a simply supported truss is in compression); ' + fx(vals[2], 1) + ' kips uses the largest moment in the truss (' + fx(Mmid, 1) + ' kip-ft) instead of the moment at joint ' + lowJ.nm + '; ' + fx(vals[3], 1) + ' kips divides by the diagonal\u2019s length instead of the depth of the truss.',
+        meta: { kind: kind, type: type, n: n, p: p, h: h, loads: loads, member: nm(cut.top) },
+      });
+    }
+    if (kind === 'joint') {
+      const askDiag = r.rand() < 0.5, j = tr.mem.findIndex(function (e) { return askDiag ? (e.a === 0 && e.kind === 'diag') : (e.a === 0 && e.kind === 'bot'); });
+      const th = Math.atan2(h, p / 2), hand = askDiag ? -sol.RA / Math.sin(th) : sol.RA / Math.tan(th);
+      if (Math.abs(hand - F[j]) > 1e-6) throw new Error('joint hand check');
+      return s7Num({
+        prompt: desc + fig(fg) + 'The figure shows the truss with its joint loads. Using the method of joints at the pin support A, find the force in member ' + nm(j) + ' (the ' + (askDiag ? 'end diagonal' : 'first bottom chord member') + '), in kips, ' + s7Say(1, 'kip') + ', with tension positive and compression negative.',
+        v: F[j], d: 1, mult: 1, unit: 'kips',
+        hints: ['Find the vertical reaction at A first, by taking moments about the roller.', 'At joint A the unknowns are the end diagonal and the first bottom chord member: the vertical reaction must be balanced by the vertical component of the diagonal, and the horizontal component of the diagonal by the chord.'],
+        why: 'Moments about the roller give $R_A = ' + fx(sol.RA, 2) + '$ kips. The end diagonal rises ' + h + ' ft in ' + fx(p / 2, 1) + ' ft, so $\\sin\\theta = ' + fx(Math.sin(th), 4) + '$ and $\\cos\\theta = ' + fx(Math.cos(th), 4) + '$. Joint A, $\\sum F_y = 0$: $R_A + F_{AH}\\sin\\theta = 0$, so $F_{AH} = ' + fx(-sol.RA / Math.sin(th), 2) + '$ kips (compression). $\\sum F_x = 0$: $F_{AB} + F_{AH}\\cos\\theta = 0$, so $F_{AB} = ' + fx(sol.RA / Math.tan(th), 2) + '$ kips (tension). Asked: ' + nm(j) + ' $= ' + fx(F[j], 2) + '$ kips.',
+        meta: { kind: kind, type: type, n: n, p: p, h: h, loads: loads, member: nm(j) },
+      });
+    }
+    if (kind === 'truss-table') {
+      const idx = r.shuffle(tr.mem.map(function (_, i) { return i; }).filter(function (i) { return Math.abs(F[i]) >= 0.5; })).slice(0, 5);
+      if (idx.length < 5) again();
+      idx.sort(function (a, b) { return a - b; });
+      const rows = idx.map(function (j) { return ['Member ' + nm(j) + ' (' + (tr.mem[j].kind === 'vert' ? 'vertical' : lbl[tr.mem[j].kind]) + ')', s7B(F[j], 1, 1)]; });
+      return s7Tb({
+        prompt: desc + fig(fg) + 'The figure shows the truss with its joint loads. Fill in the force in each member listed, in kips, with tension positive and compression negative. Round each entry ' + s7Say(1, 'kip') + '.',
+        header: ['Member', 'Force (kips)'], rows: rows,
+        hints: ['Start with the reactions, then work joint by joint from the support, or cut a section through the panel of the member you want.', 'Check the signs: the chords of a simply supported truss under downward loads are in compression on top and in tension at the bottom.'],
+        why: 'Reactions: $R_A = ' + fx(sol.RA, 2) + '$ and $R_B = ' + fx(sol.RB, 2) + '$ kips. Solving the joints (or sections) gives ' + idx.map(function (j) { return nm(j) + ' $= ' + fx(F[j], 1) + '$'; }).join(', ') + ' kips; a negative value is compression.',
+        meta: { kind: kind, type: type, n: n, p: p, h: h, loads: loads, members: idx.map(nm) },
+      });
+    }
+    // hot-zero
+    const zi = s7ZeroInspect(tr, loads), truth = [];
+    F.forEach(function (v, j) { if (v === 0) truth.push(j); });
+    if (!truth.length || truth.length !== zi.size || truth.some(function (j) { return !zi.has(j); })) again();
+    const dh = s7TrussFig(tr, loads, true);
+    return hot({
+      prompt: desc + 'The figure draws each member as a bar that you can click. Under these loads, click a member that carries no force (a zero-force member).',
+      drawing: dh, answer: truth.map(function (j) { return tr.mem[j].id; }),
+      hints: ['Look for an unloaded joint where only two members meet that are not in line, or where three meet and two of them are collinear.', 'The member that is not in line with the other two at such a joint carries nothing, because nothing else can balance it.'],
+      why: 'Joint-by-joint inspection: ' + truth.map(function (j) { const e = tr.mem[j], hs = [e.a, e.b].filter(function (k) { return !loads[k] && k !== 0 && k !== tr.n; }); return nm(j) + ' is zero-force (at unloaded joint ' + tr.nodes[hs[0]].nm + ')'; }).join('; ') + '. A zero-force member does not carry load now but still braces the truss under other loadings.',
+      meta: { kind: kind, type: type, n: n, p: p, h: h, loads: loads },
+    });
+  };
+
+  // =================== C7-05 Shear and moment diagrams ===================
+  const s7Dec = function (v, d) { return fx(v, d).replace(/\.0+$/, '').replace(/(\.\d*[1-9])0+$/, '$1'); };
+
+  G['C7-05'] = function (r) {
+    const kind = r.pick(['mmax', 'zero-shear', 'vm-table', 'hot-segment', 'hot-segment', 'mc-mmax', 'mc-mmax', 'neg-moment']);
+    const site = r.pick(s7Sites);
+    const L = r.step(16, 36, 2); let w = r.step(0.4, 1.6, 0.2);
+    const simple = function (a, P) { const loads = [['w', 0, L, w], ['P', a, P]]; return { loads: loads, b: beam(L, loads, [0, L]) }; };
+    const figOf = function (loads, sup, extra) {
+      return s7BeamFig({ L: L, sup: sup || [{ x: 0, t: 'pin', lab: 'A' }, { x: L, t: 'roller', lab: 'B' }], loads: s7LoadLabs(loads), title: 'Beam with its loads (loads not to scale)' });
+    };
+    if (kind === 'mmax' || kind === 'zero-shear' || kind === 'mc-mmax') {
+      let a = r.step(4, L - 4, 2), P = r.step(6, 24, 2);
+      if (kind === 'mc-mmax') {
+        for (let t = 0; t < 40; t++) {
+          const bb = simple(a, P).b;
+          if (Math.abs(a - L / 2) >= 4 && spread([bb.maxM, w * L * L / 8 + P * L / 4, bb.M(L / 2), bb.M(a)], 0.04)) break;
+          a = r.step(4, L - 4, 2); P = r.step(10, 28, 2); w = r.step(0.4, 1.0, 0.2);
+        }
+      }
+      if (Math.abs(a - L / 2) < 4) again();
+      const s = simple(a, P), b = s.b, RA = b.reactions.A, RB = b.reactions.B, Vl = RA - w * a, Vr = Vl - P;
+      const x0 = Vl < 0 ? RA / w : Vr > 0 ? a + Vr / w : a, Mx = b.maxM;
+      if (Math.abs(b.atMax - x0) > 1e-6) throw new Error('C7-05 zero shear check');
+      const desc = 'A steel floor beam in the ' + site + ' spans ' + L + ' ft between a pin at A and a roller at B. It carries a uniform load of ' + w + ' kip/ft over the whole span and a ' + P + '-kip point load ' + a + ' ft from A (the beam\u2019s weight is included).';
+      const steps = 'The reactions are $R_A = ' + fx(RA, 2) + '$ and $R_B = ' + fx(RB, 2) + '$ kips. Just left of the point load the shear is $R_A - w a = ' + fx(Vl, 2) + '$ kips and just right of it $' + fx(Vr, 2) + '$ kips. ' +
+        (Vl < 0 ? 'The shear is already negative at the load, so it crossed zero in the smooth stretch to its left, where $V = R_A - w x = 0$ gives $x = R_A/w = ' + fx(x0, 2) + '$ ft.' : Vr > 0 ? 'The shear is still positive after the load, so it crosses zero to its right: $x = a + V_{right}/w = ' + fx(x0, 2) + '$ ft.' : 'The shear changes sign at the point load itself, so the maximum moment is under the load, $x = ' + a + '$ ft.');
+      const mTxt = '$M_{max} = R_A x - w x^2/2' + (x0 > a ? ' - P(x - a)' : '') + ' = ' + fx(Mx, 1) + '$ kip-ft.';
+      if (kind === 'zero-shear') {
+        if (!(Vl < 0 || Vr > 0)) again();
+        return s7Num({
+          prompt: desc + fig(figOf(s.loads)) + 'The figure shows the beam with its loads. Find the distance from A to the point where the shear is zero, in feet, ' + s7Say(2, 'ft') + '.',
+          v: x0, d: 2, mult: 1, unit: 'ft',
+          hints: ['Find $R_A$ first, then follow the shear diagram from A: it starts at $R_A$, falls by $w$ per foot and drops by $P$ at the point load.', 'Decide whether the shear crosses zero before or after the point load, then solve $V = 0$ in that stretch.'],
+          why: steps, meta: { kind: kind, L: L, w: w, a: a, P: P },
+        });
+      }
+      if (kind === 'mmax') return s7Num({
+        prompt: desc + fig(figOf(s.loads)) + 'The figure shows the beam with its loads. Find the largest bending moment in the beam, in kip-ft, ' + s7Say(1, 'kip-ft') + '.',
+        v: Mx, d: 1, unit: 'kip-ft',
+        hints: ['The largest moment is where the shear changes sign; find the reactions, then follow the shear diagram from the left support.', 'Compute the moment at that point from the reaction and the loads to its left (the moment is the area under the shear diagram).'],
+        why: steps + ' ' + mTxt, meta: { kind: kind, L: L, w: w, a: a, P: P },
+      });
+      const e1 = w * L * L / 8 + P * L / 4, e2 = b.M(L / 2), e3 = b.M(a);
+      return s7Mc(r, {
+        prompt: desc + fig(figOf(s.loads)) + 'The figure shows the beam with its loads. What is the largest bending moment in the beam?',
+        vals: [Mx, e1, e2, e3], d: 1, fmt: function (v) { return fx(v, 1) + ' kip-ft'; },
+        hints: ['The largest moment is where the shear passes through zero, which is not necessarily at midspan or under the load.', 'Find the reactions, locate the zero of the shear diagram, and take the moment there.'],
+        why: steps + ' ' + mTxt + ' ' + fx(e1, 1) + ' kip-ft adds $wL^2/8$ and $PL/4$, but $PL/4$ holds only for a load at midspan and the two maxima do not occur at the same point; ' + fx(e2, 1) + ' kip-ft is the moment at midspan, which is not where the shear is zero; ' +
+          fx(e3, 1) + ' kip-ft is the moment under the point load, where the shear jumps but does not change sign.',
+        meta: { kind: kind, L: L, w: w, a: a, P: P },
+      });
+    }
+    if (kind === 'vm-table') {
+      const a = r.step(4, L - 4, 2), P = r.step(6, 24, 2), s = simple(a, P), b = s.b;
+      const xs = [];
+      [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34].forEach(function (x) { if (x < L && x !== a) xs.push(x); });
+      const pick = r.shuffle(xs).slice(0, 4).sort(function (p, q) { return p - q; });
+      if (pick.length < 4) again();
+      const rows = pick.map(function (x) { return [x + ' ft', s7B(b.V(x), 1, 1), s7B(b.M(x), 1, 1)]; });
+      return s7Tb({
+        prompt: 'A steel beam at the ' + site + ' spans ' + L + ' ft between a pin at A and a roller at B. It carries a uniform load of ' + w + ' kip/ft over the whole span and a ' + P + '-kip point load ' + a + ' ft from A (beam weight included).' + fig(figOf(s.loads)) +
+          'The figure shows the beam with its loads. Fill in the shear (upward force on the left piece positive) and the bending moment (sagging positive) at each section, measured from A. Round each entry ' + s7Say(1) + '.',
+        header: ['Section at', 'Shear V (kips)', 'Moment M (kip-ft)'], rows: rows,
+        hints: ['Find the reactions, then cut the beam at each section and keep the left piece.', 'The shear is $R_A$ minus the loads to the left of the cut; the moment is $R_A x$ minus the moment of those loads about the cut.'],
+        why: 'Reactions: $R_A = ' + fx(b.reactions.A, 2) + '$ and $R_B = ' + fx(b.reactions.B, 2) + '$ kips. ' + pick.map(function (x) { return 'At ' + x + ' ft: $V = ' + fx(b.reactions.A, 2) + ' - ' + w + '(' + x + ')' + (x > a ? ' - ' + P : '') + ' = ' + fx(b.V(x), 1) + '$ kips and $M = ' + fx(b.M(x), 1) + '$ kip-ft'; }).join('; ') + '.',
+        meta: { kind: kind, L: L, w: w, a: a, P: P, xs: pick },
+      });
+    }
+    if (kind === 'hot-segment') {
+      const m = r.pick([6, 8]), seg = L / m, loads = [], np = r.int(1, 2);
+      const partial = r.rand() < 0.5, xa = partial ? r.step(0, L / 2, 2) : 0, xb = partial ? r.step(xa + 6, L, 2) : L;
+      loads.push(['w', xa, xb, w]);
+      for (let k = 0; k < np; k++) { const a = r.step(2, L - 2, 2); if (loads.some(function (l) { return l[0] === 'P' && l[1] === a; })) again(); loads.push(['P', a, r.step(6, 24, 2)]); }
+      const b = beam(L, loads, [0, L]), x0 = b.atMax, idx = Math.floor(x0 / seg + 1e-9), fr = x0 / seg - idx;
+      if (b.reactions.A < 1 || b.reactions.B < 1 || fr < 0.18 || fr > 0.82) again();
+      const d = s7BeamFig({ L: L, sup: [{ x: 0, t: 'pin' }, { x: L, t: 'roller' }], loads: s7LoadLabs(loads), dims: false, title: 'Beam divided into ' + m + ' equal segments (loads not to scale)' });
+      const X0 = 70, sc = 500 / L, y = 164;
+      for (let i = 0; i < m; i++) {
+        d.shapes.push(sZone('seg-' + 'ABCDEFGH'[i], s7r(X0 + i * seg * sc), y - 24, s7r(seg * sc), 104, {}));
+        d.shapes.push(sText(s7r(X0 + (i + 0.5) * seg * sc), y + 68, 'ABCDEFGH'[i], { anchor: 'middle' }));
+        if (i > 0) d.shapes.push(sLine(s7r(X0 + i * seg * sc), y - 24, s7r(X0 + i * seg * sc), y + 80, { weight: 1, dash: true }));
+      }
+      d.shapes.push(sDim(X0, y + 108, X0 + 500, y + 108, s7Ft(L) + ' (' + m + ' segments of ' + s7Ft(seg) + ')', 0));
+      return hot({
+        prompt: 'A steel beam at the ' + site + ' spans ' + L + ' ft between a pin at the left end and a roller at the right end. It carries ' + s7LoadWords(loads) + ' (beam weight included). For the drawing, the beam is divided into ' + m + ' equal segments lettered from the left. Click the segment in which the largest bending moment occurs.',
+        drawing: d, answer: ['seg-' + 'ABCDEFGH'[idx]],
+        hints: ['The bending moment is largest where the shear changes sign.', 'Find the reactions, follow the shear from the left support to its zero crossing, and see which segment contains that point.'],
+        why: 'The reactions are $R_A = ' + fx(b.reactions.A, 2) + '$ and $R_B = ' + fx(b.reactions.B, 2) + '$ kips. The shear changes sign at ' + fx(x0, 2) + ' ft from the left end, where the moment is ' + fx(b.maxM, 1) + ' kip-ft. Each segment is ' + fx(seg, 2) + ' ft long, so that point lies in segment ' + 'ABCDEFGH'[idx] + ' (from ' + fx(idx * seg, 2) + ' ft to ' + fx((idx + 1) * seg, 2) + ' ft).',
+        meta: { kind: kind, L: L, loads: loads, m: m },
+      });
+    }
+    // neg-moment: an overhanging beam
+    const bsp = r.step(14, 26, 2), c = r.step(4, 10, 2), LL = bsp + c, P = r.step(4, 20, 2), loads = [['w', 0, LL, w], ['P', LL, P]];
+    const b = beam(LL, loads, [0, bsp]), askSup = r.rand() < 0.5, xq = askSup ? bsp : bsp / 2, Mv = b.M(xq);
+    if (Math.abs(Mv) < 3) again();
+    const d = s7BeamFig({ L: LL, sup: [{ x: 0, t: 'pin', lab: 'A' }, { x: bsp, t: 'roller', lab: 'B' }], loads: s7LoadLabs(loads), title: 'Beam with an overhang (loads not to scale)' });
+    return s7Num({
+      prompt: 'A steel beam at the ' + site + ' is supported by a pin at A and a roller at B, ' + bsp + ' ft from A, and overhangs B by ' + c + ' ft to carry a canopy. It carries a uniform load of ' + w + ' kip/ft over its whole ' + LL + ' ft length and a ' + P + '-kip point load at the free end (beam weight included).' + fig(d) +
+        'The figure shows the beam with its support and loads. Find the bending moment ' + (askSup ? 'at B' : 'at the midpoint of the span between A and B') + ', in kip-ft, ' + s7Say(1, 'kip-ft') + ', with sagging moment positive and hogging moment negative.',
+      v: Mv, d: 1, unit: 'kip-ft',
+      hints: askSup ? ['Cut the beam just left of B and keep the overhang, or cut just right of B: either piece gives the moment without the reactions if you take the free piece.', 'The overhang\u2019s loads push it down, so it bends the beam over B with the tension on the top: the moment is hogging, negative.']
+        : ['Find the reactions first, then cut the beam at the midpoint of span AB and keep the left piece.', 'The moment is $R_A x - w x^2/2$ with $x$ measured from A; the sign tells whether the span sags or hogs there.'],
+      why: askSup ? 'Take the free piece to the right of B: its loads are $w c = ' + fx(w * c, 2) + '$ kips acting ' + fx(c / 2, 1) + ' ft from B and the ' + P + '-kip load ' + c + ' ft from B. $M_B = -[' + w + '(' + c + ')(' + fx(c / 2, 1) + ') + ' + P + '(' + c + ')] = ' + fx(Mv, 1) + '$ kip-ft (hogging).'
+        : 'Moments about B for the reactions: $R_A = ' + fx(b.reactions.A, 2) + '$ kips. At $x = ' + fx(xq, 1) + '$ ft: $M = R_A x - w x^2/2 = ' + fx(b.reactions.A, 2) + '(' + fx(xq, 1) + ') - ' + w + '(' + fx(xq, 1) + ')^2/2 = ' + fx(Mv, 1) + '$ kip-ft (' + (Mv >= 0 ? 'sagging' : 'hogging') + ').',
+      meta: { kind: kind, bsp: bsp, c: c, w: w, P: P, ask: askSup ? 'B' : 'mid' },
+    });
+  };
+
+  // =================== C7-06 Section properties ===================
+  const s7T1 = function (v) { return Math.max(0.01, Math.floor(9.9 * Math.abs(v)) / 1000); };
+  const S7SECNAME = { T: 'T-shaped', L: 'L-shaped', C: 'channel (web at the bottom)', I: 'built-up I-shaped' };
+  // a shape made of rectangles {b, h, y0, x0} (inches); y0 is the height of the bottom edge above the base
+  function s7SecMake(r, type) {
+    let rects, p;
+    if (type === 'T') {
+      const bf = r.step(8, 16, 2), tf = r.pick([1.5, 2, 2.5, 3]), tw = r.pick([2, 3, 4]), D = r.step(8, 14, 1);
+      p = { bf: bf, tf: tf, tw: tw, D: D, W: bf };
+      rects = [{ b: tw, h: D - tf, y0: 0, x0: (bf - tw) / 2 }, { b: bf, h: tf, y0: D - tf, x0: 0 }];
+    } else if (type === 'L') {
+      const b = r.step(4, 8, 1), D = r.step(6, 10, 1), t = r.pick([0.5, 1, 1.5]);
+      p = { b: b, t: t, D: D, W: b };
+      rects = [{ b: t, h: D, y0: 0, x0: 0 }, { b: b - t, h: t, y0: 0, x0: t }];
+    } else if (type === 'C') {
+      const bw = r.step(8, 12, 2), tw = r.pick([1, 1.5, 2]), tf = r.pick([1.5, 2, 2.5]), D = r.step(8, 12, 1);
+      p = { bw: bw, tw: tw, tf: tf, D: D, W: bw };
+      rects = [{ b: bw, h: tw, y0: 0, x0: 0 }, { b: tf, h: D - tw, y0: tw, x0: 0 }, { b: tf, h: D - tw, y0: tw, x0: bw - tf }];
+    } else {
+      const b1 = r.pick([8, 10, 12]), t1 = r.pick([1, 1.5, 2]), tw = r.pick([1, 1.5, 2]), hw = r.step(8, 12, 1), b2 = r.pick([6, 8]), t2 = r.pick([1, 1.5]);
+      if (b2 >= b1) again();
+      p = { b1: b1, t1: t1, tw: tw, hw: hw, b2: b2, t2: t2, D: t1 + hw + t2, W: b1 };
+      rects = [{ b: b1, h: t1, y0: 0, x0: 0 }, { b: tw, h: hw, y0: t1, x0: (b1 - tw) / 2 }, { b: b2, h: t2, y0: t1 + hw, x0: (b1 - b2) / 2 }];
+    }
+    return { type: type, p: p, rects: rects };
+  }
+  function s7SecWords(sh) {
+    const p = sh.p, t = sh.type, n = function (x) { return fx(x, 3).replace(/\.?0+$/, ''); };
+    if (t === 'T') return 'a T-shaped section with a flange ' + n(p.bf) + ' in. wide and ' + n(p.tf) + ' in. thick on top of a stem ' + n(p.tw) + ' in. wide, ' + n(p.D) + ' in. overall depth';
+    if (t === 'L') return 'an L-shaped section (an angle) with a vertical leg ' + n(p.D) + ' in. tall and a horizontal leg ' + n(p.b) + ' in. long at the bottom, both legs ' + n(p.t) + ' in. thick';
+    if (t === 'C') return 'a channel lying with its web at the bottom: the web is ' + n(p.bw) + ' in. wide and ' + n(p.tw) + ' in. thick, and two upright flanges ' + n(p.tf) + ' in. thick rise from its ends to an overall depth of ' + n(p.D) + ' in.';
+    return 'a built-up I-shaped section: a bottom plate ' + n(p.b1) + ' in. wide and ' + n(p.t1) + ' in. thick, a web ' + n(p.tw) + ' in. thick and ' + n(p.hw) + ' in. high, and a top plate ' + n(p.b2) + ' in. wide and ' + n(p.t2) + ' in. thick, all centered on one vertical axis';
+  }
+  function s7SecProps(rects) {
+    const A = s7Sum(rects.map(function (q) { return q.b * q.h; })), yb = s7Sum(rects.map(function (q) { return q.b * q.h * (q.y0 + q.h / 2); })) / A;
+    const I = s7Sum(rects.map(function (q) { return q.b * Math.pow(q.h, 3) / 12 + q.b * q.h * Math.pow(q.y0 + q.h / 2 - yb, 2); }));
+    const D = Math.max.apply(null, rects.map(function (q) { return q.y0 + q.h; }));
+    return { A: A, yb: yb, I: I, D: D, St: I / (D - yb), Sb: I / yb };
+  }
+  function s7SecFig(sh, title) {
+    const p = sh.p, s = Math.min(210 / p.D, 340 / p.W), X = function (x) { return s7r(180 + x * s); }, Y = function (y) { return s7r(56 + (p.D - y) * s); };
+    const d = dw(640, Math.round(56 + p.D * s + 74), title || 'Cross section (not to scale)');
+    sh.rects.forEach(function (q) { d.shapes.push(sRect(null, X(q.x0), Y(q.y0 + q.h), s7r(q.b * s), s7r(q.h * s), { fill: 'steel', weight: 2 })); });
+    const hd = function (x1, x2, y, off, txt) { d.shapes.push(sDim(X(x1), off, X(x2), off, s7In(txt), 0)); };
+    const vd = function (y1, y2, x, txt) { d.shapes.push(sDim(x, Y(y1), x, Y(y2), s7In(txt), 0)); };
+    vd(0, p.D, X(0) - 44, p.D);
+    if (sh.type === 'T') { hd(0, p.bf, 0, Y(p.D) - 22, p.bf); vd(p.D - p.tf, p.D, X(p.W) + 36, p.tf); hd((p.bf - p.tw) / 2, (p.bf + p.tw) / 2, 0, Y(0) + 28, p.tw); }
+    else if (sh.type === 'L') { hd(0, p.b, 0, Y(0) + 28, p.b); hd(0, p.t, 0, Y(p.D) - 22, p.t); vd(0, p.t, X(p.W) + 36, p.t); }
+    else if (sh.type === 'C') { hd(0, p.bw, 0, Y(0) + 28, p.bw); hd(0, p.tf, 0, Y(p.D) - 22, p.tf); vd(0, p.tw, X(p.W) + 36, p.tw); }
+    else {
+      hd(0, p.b1, 0, Y(0) + 28, p.b1); hd((p.b1 - p.b2) / 2, (p.b1 + p.b2) / 2, 0, Y(p.D) - 22, p.b2);
+      vd(0, p.t1, X(p.W) + 36, p.t1); vd(p.t1, p.t1 + p.hw, X(p.W) + 36, p.hw); vd(p.t1 + p.hw, p.D, X(p.W) + 36, p.t2);
+      hd((p.b1 - p.tw) / 2, (p.b1 + p.tw) / 2, 0, Y(p.D) + (p.D - p.t1 - p.hw / 2) * s - 0, p.tw);
+    }
+    return d;
+  }
+
+  G['C7-06'] = function (r) {
+    const kind = r.pick(['centroid', 'centroid', 'inertia-table', 'inertia-table', 'S', 'S', 'mc-flat', 'mc-flat']);
+    const site = r.pick(s7Sites);
+    if (kind === 'mc-flat') {
+      const sz = r.pick([[1.5, 5.5], [1.5, 7.25], [1.5, 9.25], [1.5, 11.25], [3.5, 9.25], [3.5, 11.25], [2.5, 9.25]]), b = sz[0], h = sz[1], rt = h / b, askI = r.rand() < 0.5;
+      const mem = r.pick(['floor joist', 'rafter', 'header', 'floor beam']);
+      const d = dw(640, 240, 'Same member, on edge and laid flat (not to scale)'), s = Math.min(150 / h, 200 / b * 1.4, 14);
+      d.shapes.push(sRect(null, 120, 40, s7r(b * s), s7r(h * s), { fill: 'wood', weight: 2 }), sText(130 + b * s, 40 + h * s / 2, 'On edge', { size: 14 }));
+      d.shapes.push(sRect(null, 400, s7r(40 + h * s - b * s), s7r(h * s), s7r(b * s), { fill: 'wood', weight: 2 }), sText(400 + h * s / 2, s7r(40 + h * s + 20), 'Laid flat', { anchor: 'middle', size: 14 }));
+      d.shapes.push(sDim(120, s7r(40 + h * s + 24), s7r(120 + b * s), s7r(40 + h * s + 24), s7In(b), 0));
+      d.shapes.push(sDim(94, 40, 94, s7r(40 + h * s), s7In(h), 0));
+      const vals = askI ? [rt * rt, rt, rt * rt * rt, 1 / (rt * rt)] : [rt, rt * rt, 1 / rt, 1];
+      return s7Mc(r, {
+        prompt: 'A ' + mem + ' at the ' + site + ' is a rectangular wood member ' + b + ' in. wide and ' + h + ' in. deep (actual dimensions). It can be installed on edge, with the ' + h + ' in. dimension vertical, or laid flat, with the ' + b + ' in. dimension vertical.' + fig(d) +
+          'The figure shows the same member in both positions. How many times as large is the ' + (askI ? 'moment of inertia' : 'section modulus') + ' for bending on edge as for bending when laid flat?',
+        vals: vals, d: 3, fmt: function (v) { return (v >= 10 ? fx(v, 0) : v >= 1 ? fx(v, 2) : fx(v, 3)) + ' times'; },
+        hints: ['Write $I = bh^3/12$ and $S = bh^2/6$ for each position, where $h$ is the dimension measured in the direction of bending.', askI ? 'The ratio of the two moments of inertia is the ratio of the depths squared.' : 'The ratio of the two section moduli is the ratio of the depths.'],
+        why: 'On edge the depth is ' + h + ' in. and flat it is ' + b + ' in., a depth ratio of $' + h + '/' + b + ' = ' + fx(rt, 3) + '$. ' + (askI ? 'Since $I = bh^3/12$ and the same $b \\cdot h$ pair is used, $I_{edge}/I_{flat} = (h/b)^2 = ' + fx(rt * rt, 2) + '$. ' + fx(rt, 2) + ' is the ratio for the section modulus, not the moment of inertia; ' + fx(rt * rt * rt, 1) + ' cubes the depth ratio without noticing that the width also changes; ' + fx(1 / (rt * rt), 3) + ' has the ratio upside down.'
+          : 'Since $S = bh^2/6$, $S_{edge}/S_{flat} = h/b = ' + fx(rt, 2) + '$. ' + fx(rt * rt, 1) + ' is the ratio for the moment of inertia, not the section modulus; ' + fx(1 / rt, 3) + ' has the ratio upside down; 1 treats the two as equal because the area is the same.'),
+        meta: { kind: kind, b: b, h: h, ask: askI ? 'I' : 'S' },
+      });
+    }
+    const type = r.pick(kind === 'inertia-table' ? ['T', 'L', 'C', 'I'] : ['T', 'L', 'C', 'I']);
+    const sh = s7SecMake(r, type), pr = s7SecProps(sh.rects), fg = s7SecFig(sh);
+    const intro = 'A steel fabricator at the ' + site + ' builds ' + s7SecWords(sh) + '.' + fig(fg) + 'The figure shows the section with its dimensions. ';
+    const rectsMeta = sh.rects.map(function (q) { return [q.b, q.h, q.y0]; });
+    if (kind === 'centroid') return s7Num({
+      prompt: intro + 'Find the distance from the bottom of the section to its centroid, in inches, ' + s7Say(2, 'in.') + '.',
+      v: pr.yb, d: 2, unit: 'in.',
+      hints: ['Break the shape into rectangles and measure the centroid of each from the bottom edge.', 'Use $\\bar y = \\sum A_i y_i / \\sum A_i$ with $y_i$ the height of each rectangle\u2019s own center above the bottom.'],
+      why: sh.rects.map(function (q, k) { return 'Piece ' + (k + 1) + ': $A = ' + fx(q.b * q.h, 2) + '$ in.², $y = ' + fx(q.y0 + q.h / 2, 3).replace(/0+$/, '') + '$ in., $Ay = ' + fx(q.b * q.h * (q.y0 + q.h / 2), 2) + '$ in.³'; }).join('; ') + '. $\\bar y = ' + fx(pr.yb * pr.A, 2) + ' / ' + fx(pr.A, 2) + ' = ' + fx(pr.yb, 2) + '$ in. Check: it lies between the bottom (0) and the top (' + pr.D + ' in.).',
+      meta: { kind: kind, rects: rectsMeta },
+    });
+    if (kind === 'S') {
+      const top = r.rand() < 0.5, S = top ? pr.St : pr.Sb;
+      return s7Num({
+        prompt: intro + 'The section bends about its horizontal centroidal axis. Find the section modulus $S$ to the ' + (top ? 'top' : 'bottom') + ' fiber, in in.³, ' + s7Say(1, 'in.³') + '.',
+        v: S, d: 1, mult: 1, unit: 'in.³',
+        hints: ['Find the centroid, then the moment of inertia about it with the parallel-axis theorem: $I = \\sum (I_0 + A d^2)$.', 'The section modulus is $I/c$, where $c$ is the distance from the centroid to the fiber you want: the section is not symmetric, so top and bottom differ.'],
+        why: '$\\bar y = ' + fx(pr.yb, 3) + '$ in. from the bottom, so $c_{top} = ' + fx(pr.D - pr.yb, 3) + '$ in. and $c_{bot} = ' + fx(pr.yb, 3) + '$ in. $I = \\sum (b h^3/12 + A d^2) = ' + fx(pr.I, 2) + '$ in.⁴. $S_{' + (top ? 'top' : 'bottom') + '} = I/c = ' + fx(pr.I, 2) + '/' + fx(top ? pr.D - pr.yb : pr.yb, 3) + ' = ' + fx(S, 2) + '$ in.³',
+        meta: { kind: kind, rects: rectsMeta, side: top ? 'top' : 'bottom' },
+      });
+    }
+    // inertia-table: at most three rectangles
+    const yb2 = roundTo(pr.yb, 2), rows = [];
+    let sA = 0, sAy = 0, sAd = 0, sI0 = 0;
+    sh.rects.forEach(function (q, k) {
+      const A = q.b * q.h, yc = q.y0 + q.h / 2, I0 = q.b * Math.pow(q.h, 3) / 12, dd = yc - yb2, Ad = A * dd * dd;
+      sA += A; sAy += A * yc; sAd += Ad; sI0 += I0;
+      const tt = function (v) { return { v: roundTo(v, 2), tol: s7T1(v) }; };
+      rows.push(['Piece ' + (k + 1) + ' (' + fx(q.b, 3).replace(/\.?0+$/, '') + ' \u00d7 ' + fx(q.h, 3).replace(/\.?0+$/, '') + ')', fx(yc, 3).replace(/\.?0+$/, ''), { v: roundTo(A, 2), tol: 0.005 }, { v: roundTo(A * yc, 2), tol: 0.005 }, tt(I0), tt(Ad)]);
+    });
+    const tt2 = function (v) { return { v: roundTo(v, 2), tol: s7T1(v) }; };
+    rows.push(['Sum', '', { v: roundTo(sA, 2), tol: 0.005 }, { v: roundTo(sAy, 2), tol: 0.005 }, '', tt2(sAd)]);
+    rows.push(['I about the centroid = \u03a3I\u2080 + \u03a3Ad\u00b2 (in.\u2074)', '', '', '', '', tt2(sI0 + sAd)]);
+    return s7Tb({
+      prompt: intro + 'Treat the section as the rectangles listed below (width \u00d7 height, in inches); the table gives the height $y$ of each rectangle\u2019s own center above the bottom. The centroid of the whole section is at $\\bar y = ' + fx(yb2, 2) + '$ in. above the bottom; use that value for $d = y - \\bar y$. ' +
+        'Fill in the area $A$, the product $Ay$, the rectangle\u2019s own moment of inertia $I_0 = bh^3/12$ and the transferred term $Ad^2$ for each piece, then the sums and the moment of inertia of the whole section about its centroidal axis. Round each entry ' + s7Say(2) + '.',
+      header: ['Piece (b \u00d7 h, in.)', 'y (in.)', 'A (in.\u00b2)', 'Ay (in.\u00b3)', 'I\u2080 (in.\u2074)', 'Ad\u00b2 (in.\u2074)'], rows: rows,
+      hints: ['Each rectangle\u2019s area is $b \\times h$, its $Ay$ is the area times the given $y$, and its own moment of inertia is $bh^3/12$.', 'The parallel-axis term is the piece\u2019s area times the square of the distance between its center and the centroid of the whole section, $d = y - \\bar y$.'],
+      why: 'With $\\bar y = ' + fx(yb2, 2) + '$ in.: ' + sh.rects.map(function (q, k) { const yc = q.y0 + q.h / 2; return 'Piece ' + (k + 1) + ': $A = ' + fx(q.b * q.h, 2) + '$, $I_0 = ' + fx(q.b * Math.pow(q.h, 3) / 12, 2) + '$, $d = ' + fx(yc - yb2, 2) + '$ in., $Ad^2 = ' + fx(q.b * q.h * Math.pow(yc - yb2, 2), 2) + '$'; }).join('; ') +
+        '. Sums: $\\sum A = ' + fx(sA, 2) + '$, $\\sum Ay = ' + fx(sAy, 2) + '$ (check: $\\sum Ay / \\sum A = ' + fx(sAy / sA, 2) + '$), $\\sum Ad^2 = ' + fx(sAd, 2) + '$. $I = \\sum I_0 + \\sum Ad^2 = ' + fx(sI0, 2) + ' + ' + fx(sAd, 2) + ' = ' + fx(sI0 + sAd, 2) + '$ in.⁴',
+      meta: { kind: kind, rects: rectsMeta, yb: yb2 },
     });
   };

@@ -119,6 +119,156 @@ def _(it):
     ex = [max(0, z['tlo'] - t, t - z['thi']) + max(0, z['rlo'] - rh, rh - z['rhi']) / 2 for t, rh in pts]
     return {'hot': [ids[ex.index(max(ex))]]}
 
+# ---------- C10-03 ----------
+@h('C10-03', 'conduction')
+def _(it):
+    m = it['meta']; net = m['w'] * m['h'] - sum(a * b for a, b in m['openings'])
+    return {'num': m['k'] * net * (m['ti'] - m['to']) / m['L']}
+
+@h('C10-03', 'interface')
+def _(it):
+    m = it['meta']; R1, R2 = m['L1'] / m['k1'], m['L2'] / m['k2']
+    t = bld.temperature_profile([R1, R2], m['ti'], m['to'])
+    return {'num': t[1]}
+
+@h('C10-03', 'combined')
+def _(it):
+    m = it['meta']
+    return {'num': m['A'] * (m['hc'] * (m['ta'] - m['ts']) + m['hr'] * (m['tr'] - m['ts']))}
+
+@h('C10-03', 'layers-table')
+def _(it):
+    m = it['meta']; Rs = [round(t / k + 1e-9, 2) for t, k in zip(m['th'], m['k'])]; tot = sum(Rs) + sum(m['films'])
+    return {'table': Rs + [tot, (m['ti'] - m['to']) / round(tot + 1e-9, 2)]}
+
+@h('C10-03', 'mode-mc')
+def _(it):
+    kw = {'radiation': 'radiat|emissiv', 'conduction': 'conduct', 'convection': 'convect|air film|rises'}[it['meta']['mode']]
+    return {'mc': None, 'ok': re.search(kw, it['right'].lower()) is not None}
+
+@h('C10-03', 'share-mc')
+def _(it):
+    m = it['meta']; qc = m['hc'] * (m['ta'] - m['ts']); qr = m['hr'] * (m['tr'] - m['ts'])
+    return {'mc': 100 * qr / (qc + qr)}
+
+# ---------- C10-04 ----------
+@h('C10-04', 'wall-table')
+def _(it):
+    m = it['meta']; Rs = [0.68]; blanks = []
+    for l in m['layers']:
+        if 't' in l:
+            R = round(l['t'] * l['rin'] + 1e-9, 3); blanks.append(R); Rs.append(R)
+        else:
+            Rs.append(l['R'])
+    Rs.append(0.17); tot = round(sum(Rs) + 1e-9, 3)
+    return {'table': blanks + [tot, 1 / tot]}
+
+def reff04(d, Rn, f, Rc):
+    base = 0.68 + 0.45 + 0.62 + 0.14 + 0.17 + Rc
+    U = bld.parallel_path_u([(1 - f, [base, Rn]), (f, [base, 1.25 * d])])
+    return 1 / U
+
+@h('C10-04', 'parallel')
+def _(it):
+    m = it['meta']; return {'num': reff04(m['d'], m['Rn'], m['f'], m['Rc'])}
+
+@h('C10-04', 'percent-nominal')
+def _(it):
+    m = it['meta']; return {'num': 100 * reff04(m['d'], m['Rn'], m['f'], 0) / m['Rn']}
+
+@h('C10-04', 'cont-gain')
+def _(it):
+    m = it['meta']; return {'num': reff04(m['d'], m['Rn'], m['f'], m['Rc']) - reff04(m['d'], m['Rn'], m['f'], 0)}
+
+@h('C10-04', 'series-mc')
+def _(it):
+    m = it['meta']; return {'mc': bld.u_factor(m['R'] + m['films'])}
+
+@h('C10-04', 'hot-bridge')
+def _(it):
+    m = it['meta']; ids, ks = m['ids'], m['ks']
+    # the bridge is the lettered element that crosses the insulation: the one with the largest conductivity (the layers are in series)
+    return {'hot': [ids[ks.index(max(k for k in ks if k is not None))]]}
+
+@h('C10-04', 'hot-mostR')
+def _(it):
+    m = it['meta']; return {'hot': [m['ids'][m['R'].index(max(m['R']))]]}
+
+# ---------- C10-05 ----------
+def house05(m):
+    gross = 2 * (m['L'] + m['W']) * m['H']; Awin = m['nw'] * m['aw']; Adoor = m['nd'] * m['ad']; Anet = gross - Awin - Adoor
+    P = 2 * (m['L'] + m['W']); Af = m['L'] * m['W']; V = Af * m['H']; dT = m['ti'] - m['to']
+    comps = [(m['Uw'], Anet), (m['Ug'], Awin), (m['Ud'], Adoor), (m['Ur'], Af), (m['F'], P)]
+    return dict(gross=gross, Awin=Awin, Adoor=Adoor, Anet=Anet, P=P, Af=Af, V=V, dT=dT, comps=comps)
+
+@h('C10-05', 'env-table')
+def _(it):
+    m = it['meta']; x = house05(m)
+    uas = [round(u * a + 1e-9, 1) for u, a in x['comps']]; tot = round(sum(uas) + 1e-9, 1)
+    return {'table': [x['Anet'], uas[0], uas[1], uas[2], uas[3], uas[4], tot, tot * x['dT']]}
+
+@h('C10-05', 'infiltration')
+def _(it):
+    m = it['meta']; x = house05(m)
+    return {'num': bld.sensible_air(bld.infiltration_cfm(m['ach'], x['V']), x['dT'])}
+
+@h('C10-05', 'ventilation')
+def _(it):
+    m = it['meta']; cfm = m['Rp'] * m['occ'] + m['Ra'] * m['Af']
+    return {'num': bld.sensible_air(cfm, m['ti'] - m['to']) * (1 - m['eps'])}
+
+@h('C10-05', 'total-design')
+def _(it):
+    m = it['meta']; x = house05(m); cfmv = m['Rp'] * m['occ'] + m['Ra'] * m['AfV']
+    return {'num': (bld.ua_total(x['comps']) + bld.sensible_air(bld.infiltration_cfm(m['ach'], x['V']), 1)) * x['dT'] + bld.sensible_air(cfmv, x['dT']) * (1 - m['eps'])}
+
+@h('C10-05', 'total-mc')
+def _(it):
+    m = it['meta']; x = house05(m)
+    return {'mc': (bld.ua_total(x['comps']) + bld.sensible_air(bld.infiltration_cfm(m['ach'], x['V']), 1)) * x['dT'], 'slack': 50.1}
+
+# ---------- C10-06 ----------
+def sun06(m, hour):
+    dec = bld.declination(bld.day_of_year(m['m'], m['d']))
+    return dec, bld.solar_altitude(m['lat'], dec, hour), bld.solar_azimuth(m['lat'], dec, hour)
+
+@h('C10-06', 'noon-altitude')
+def _(it):
+    m = it['meta']; dec = bld.declination(bld.day_of_year(m['m'], m['d']))
+    return {'num': bld.noon_altitude(m['lat'], dec)}
+
+@h('C10-06', 'altitude')
+def _(it):
+    m = it['meta']; return {'num': sun06(m, m['hour'])[1]}
+
+@h('C10-06', 'azimuth')
+def _(it):
+    m = it['meta']; dec, alt, az = sun06(m, m['hour'])
+    # the prompt's own formula: A from the cosine, then the side of noon
+    f, d, a = map(math.radians, (m['lat'], dec, alt))
+    A = math.degrees(math.acos((math.sin(d) - math.sin(a) * math.sin(f)) / (math.cos(a) * math.cos(f))))
+    return {'num': A if m['hour'] < 12 else 360 - A}
+
+@h('C10-06', 'profile-mc')
+def _(it):
+    m = it['meta']; return {'mc': bld.profile_angle(m['alt'], m['as'], m['aw'])}
+
+@h('C10-06', 'overhang')
+def _(it):
+    m = it['meta']; dec, alt, az = sun06(m, m['hour'])
+    return {'num': bld.overhang_depth(m['g'] + m['hw'], bld.profile_angle(alt, az, m['aw']))}
+
+@h('C10-06', 'shadow')
+def _(it):
+    m = it['meta']; dec, alt, az = sun06(m, m['hour'])
+    return {'num': m['Ho'] / math.tan(math.radians(alt)) * abs(math.cos(math.radians(az)))}
+
+@h('C10-06', 'hot-facade')
+def _(it):
+    m = it['meta']; dec, alt, az = sun06(m, m['hour'])
+    diff = [abs((az - b + 540) % 360 - 180) for b in m['bears']]
+    return {'hot': [m['ids'][diff.index(min(diff))]]}
+
 # ---------- driver ----------
 def report(it, msg):
     bad.append((it['id'], it['seed'], (it.get('meta') or {}).get('kind'), msg))
@@ -157,7 +307,9 @@ for it in items:
             if not res.get('ok', False):
                 report(it, 'mc: the right choice is not the recomputed one: %r' % it['right'])
         else:
-            slack = 0.5 if res.get('exact') else max(0.006 * abs(want), 0.051)
+            mm = re.search(r'-?\d[\d,]*(\.(\d+))?', it['right'].replace('\u2212', '-'))
+            dec = len(mm.group(2)) if mm and mm.group(2) else 0
+            slack = res['slack'] if 'slack' in res else 0.5 * 10 ** -dec + 1e-6
             if got is None or abs(want - got) > slack:
                 report(it, 'mc: key %r, recomputed %.4f' % (it['right'], want))
     elif t == 'hotspot':
@@ -213,7 +365,9 @@ for it in items:
             if not res.get('ok', False):
                 report(it, 'mc: the right choice is not the recomputed one: %r' % it['right'])
         else:
-            slack = 0.5 if res.get('exact') else max(0.006 * abs(want), 0.051)
+            mm = re.search(r'-?\d[\d,]*(\.(\d+))?', it['right'].replace('\u2212', '-'))
+            dec = len(mm.group(2)) if mm and mm.group(2) else 0
+            slack = res['slack'] if 'slack' in res else 0.5 * 10 ** -dec + 1e-6
             if got is None or abs(want - got) > slack:
                 report(it, 'mc: key %r, recomputed %.4f' % (it['right'], want))
     elif t == 'hotspot':

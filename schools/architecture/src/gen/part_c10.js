@@ -34,16 +34,21 @@
     o = o || {};
     const d = dw(640, o.h || 290, title || 'Wall section, inside at left (not to scale)');
     const y0 = 50, y1 = (o.h || 290) - 60, X0 = 100, TOT = 440;
-    const raw = layers.map(function (l) { return Math.max(34, l.w); });
-    const sc = TOT / e10Sum(raw);
+    const raw = layers.map(function (l) { return 34 + 16 * l.w; });
+    const sc = Math.min(1, 460 / e10Sum(raw));
     let x = X0;
+    const pos = [];
     layers.forEach(function (l, k) {
-      const wpx = Math.max(30, raw[k] * sc);
+      const wpx = Math.max(28, raw[k] * sc);
       d.shapes.push(sRect(l.id || null, x, y0, wpx, y1 - y0, { fill: l.fill, weight: 2, label: l.label }));
+      pos.push([x, x + wpx]);
       x += wpx;
     });
-    d.shapes.push(sText(X0 - 8, (y0 + y1) / 2, 'Inside', { anchor: 'end' }));
-    d.shapes.push(sText(x + 8, (y0 + y1) / 2, 'Outside', {}));
+    d.shapes.push(sText(X0, 28, 'Inside', {}));
+    d.shapes.push(sText(x, 28, 'Outside', { anchor: 'end' }));
+    Object.defineProperty(d, 'pos', { value: pos, enumerable: false });
+    Object.defineProperty(d, 'y0', { value: y0, enumerable: false });
+    Object.defineProperty(d, 'y1', { value: y1, enumerable: false });
     return d;
   }
 
@@ -199,11 +204,10 @@
     d.shapes.push(sRect(null, x0, y0, w, h, { weight: 3 }));
     const gl = Math.min(0.8, rm.Aw / (rm.Hr * rm.Wr) * 1.2) * h;
     d.shapes.push(sWindow(x0, y0 + (h - gl) / 2, x0, y0 + (h + gl) / 2));
-    d.shapes.push(sText(x0 - 10, y0 + h + 22, 'Exterior wall (glass ' + rm.Aw + ' ft²)', { size: 12 }));
+    d.shapes.push(sText(x0, y0 - 16, 'Exterior wall at left (glass ' + rm.Aw + ' ft²)', { size: 13 }));
     d.shapes.push(sDim(x0, y0 + h + 40, x0 + w, y0 + h + 40, rm.Lr + '′-0″', 0));
     d.shapes.push(sDim(x0 + w + 40, y0, x0 + w + 40, y0 + h, rm.Wr + '′-0″', 0));
     d.shapes.push(sText(x0 + w / 2, y0 + h / 2, 'Office', { anchor: 'middle' }));
-    d.shapes.push(sText(x0 - 20, y0 - 18, 'Outdoors', { anchor: 'end' }));
     return d;
   }
 
@@ -342,5 +346,529 @@
       hints: ['For each condition, find how far its temperature is beyond the zone\'s temperature range and how far its humidity is beyond the humidity range.', 'Add the temperature excess to half the humidity excess, then compare the conditions.'],
       why: 'Excess = temperature excess + humidity excess/2. ' + pts.map(how).join('; ') + '. The largest is ' + ans + ' at ' + fx(sorted[0], 1) + '.',
       meta: { kind: kind, zone: z, pts: pts, ids: ids },
+    });
+  };
+
+  // ---------- C10-03 Heat transfer ----------
+  // conductive materials: name, k in Btu·in./(h·ft²·°F), drawing fill
+  const E10MAT = [['face brick', 5.0, 'brick'], ['dense concrete', 12, 'concrete'], ['concrete block', 6.5, 'cmu'], ['gypsum board', 1.1, 'gypsum'], ['plywood sheathing', 0.8, 'plywood'],
+    ['softwood framing', 0.9, 'wood'], ['mineral wool batt', 0.26, 'insulation'], ['rigid foam board', 0.2, 'rigid'], ['limestone', 9.0, 'stone']];
+  // an elevation of a wall with openings (not to scale): w by h ft, openings [[w, h]]
+  function e10ElevFig(w, h, ops, fill) {
+    const d = dw(640, 300, 'Wall elevation (not to scale)'), sc = Math.min(360 / w, 190 / h), x0 = 130, y0 = 40;
+    d.shapes.push(sRect(null, x0, y0, w * sc, h * sc, { weight: 3, fill: fill || 'cmu' }));
+    let x = x0 + 24;
+    ops.forEach(function (o) { d.shapes.push(sRect(null, x, y0 + (h - o[1]) * sc * 0.6, o[0] * sc, o[1] * sc, { weight: 2, fill: 'glass' })); x += o[0] * sc + 24; });
+    d.shapes.push(sDim(x0, y0 + h * sc + 34, x0 + w * sc, y0 + h * sc + 34, w + '′-0″', 0));
+    d.shapes.push(sDim(x0 + w * sc + 40, y0, x0 + w * sc + 40, y0 + h * sc, h + '′-0″', 0));
+    return d;
+  }
+  // a window with the two ways the room delivers heat to its inside surface
+  function e10GlassFig() {
+    const d = dw(640, 240, 'Heat delivered to the inside surface of a window (not to scale)');
+    d.shapes.push(sRect(null, 330, 40, 14, 160, { fill: 'glass', weight: 2 }));
+    d.shapes.push(sArrow(110, 80, 326, 80, { weight: 2 })); d.shapes.push(sText(110, 62, 'Convection from the room air', { size: 13 }));
+    d.shapes.push(sArrow(110, 150, 326, 150, { weight: 2 })); d.shapes.push(sText(110, 132, 'Radiation from room surfaces', { size: 13 }));
+    d.shapes.push(sText(360, 120, 'Inside surface of the glass', { size: 13 }));
+    d.shapes.push(sText(60, 215, 'Room', { size: 13 }));
+    return d;
+  }
+  const E10MODES = [
+    { sit: 'A tenant who sits beside a large single-glazed window in a lobby feels cold on a winter afternoon although the thermostat reads {ta}°F and the air is still.', mode: 'radiation',
+      right: 'The tenant\'s body loses heat by radiation to the cold glass, which is far colder than the air.', wrong: ['The tenant loses heat by conduction through the still air to the window glass, a layer of air being a good conductor.', 'Convection currents carry the warm air away from the tenant at the same rate as at an interior wall.', 'The cold glass conducts the outdoor cold directly into the tenant\'s skin.'] },
+    { sit: 'On a cold morning the facilities manager of an invented school finds frost on a classroom ceiling in a line along the outside wall, where a concrete floor slab runs through the insulated wall out to a balcony.', mode: 'conduction',
+      right: 'The concrete slab conducts heat through the insulation much faster than the insulation does, a thermal bridge.', wrong: ['Wind strips heat from the balcony surface by convection, so the ceiling frosts.', 'The slab radiates its heat to the sky, so the ceiling above it frosts.', 'Warm room air rises by convection through the slab and cools against the frame.'] },
+    { sit: 'During a storm the outdoor air temperature at an invented hospital stays at {ta}°F, yet the heat loss through its uninsulated wall rises sharply when a {ws}-mph wind begins.', mode: 'convection',
+      right: 'The wind thins the outside air film and raises the convective coefficient, so heat leaves the wall surface faster.', wrong: ['The wind raises the conductivity of the wall material.', 'The wind increases the radiation from the wall to the sky, which is the main loss.', 'The wind adds heat to the wall by compressing the air.'] },
+    { sit: 'A bright aluminum foil facing a closed attic air space cuts the heat flow across the space on a cold night, although the foil adds almost no thickness.', mode: 'radiation',
+      right: 'The foil has a low emissivity, so it cuts the radiation across the air space, which would otherwise carry much of the heat.', wrong: ['The foil adds conductive resistance because metal is a poor conductor.', 'The foil stops convection by sealing the air space, and radiation across it is unaffected.', 'The foil raises the air film coefficient on the warm side.'] },
+    { sit: 'A hot water pipe runs through an invented mechanical room, and the air near its ceiling is much warmer than the air at the floor.', mode: 'convection',
+      right: 'Air warmed at the pipe is lighter and rises, so convection carries the heat to the ceiling.', wrong: ['Conduction through the air carries the heat upward faster than convection.', 'The pipe\'s radiation heats only the ceiling.', 'The pipe conducts heat through the floor slab to the ceiling.'] },
+    { sit: 'With no wind and a still room, heat passes from the inside face of a {th}-in. masonry wall to its outside face, the two faces being at different temperatures.', mode: 'conduction',
+      right: 'Heat is conducted through the solid masonry from the warm face to the cool face.', wrong: ['Convection carries the heat through the voids in the brick faster than the solid conducts it.', 'Radiation across the solid masonry carries most of the heat.', 'The heat moves by evaporation of moisture in the wall.'] }];
+
+  G['C10-03'] = function (r) {
+    const kind = r.pick(['conduction', 'interface', 'combined', 'layers-table', 'mode-mc', 'share-mc']);
+    if (kind === 'conduction') {
+      const m = r.pick(E10MAT.filter(function (x) { return x[1] >= 1; })), L = r.pick([4, 6, 8, 10, 12]), w = r.step(20, 48, 4), hh = r.pick([9, 10, 12]);
+      const nop = r.int(1, 3), ops = [], oA = [];
+      for (let i = 0; i < nop; i++) { const ow = r.pick([3, 4, 5, 6]), oh = r.pick([4, 5]); ops.push([ow, oh]); oA.push(ow * oh); }
+      const gross = w * hh, net = gross - e10Sum(oA), ti = r.int(68, 72), to = r.step(-5, 35, 5), Q = m[1] * net * (ti - to) / L, proj = r.pick(E10PROJ);
+      if (net < 0.6 * gross || Q < 800) again();
+      return e10Num({
+        prompt: 'A ' + w + '-ft-long, ' + hh + '-ft-high wall of ' + proj + ' is ' + L + ' in. of ' + m[0] + ' with $k = ' + fx(m[1], m[1] < 1 ? 2 : 1) + '$ Btu·in./(h·ft²·°F). It has ' + nop + ' glazed opening' + (nop > 1 ? 's' : '') + ' of ' + ops.map(function (o) { return o[0] + ' ft by ' + o[1] + ' ft'; }).join(', ') +
+          ' (the openings are not part of the wall). The inside face of the wall is at ' + ti + '°F and the outside face at ' + e10S(to, 0) + '°F. Use $Q = kA\\,\\Delta T / L$ for the net wall area. Find the conductive heat flow through the wall, to the nearest 10 Btu/h.' + fig(e10ElevFig(w, hh, ops, m[2])) +
+          'The figure shows the wall in elevation with its openings (not to scale).',
+        v: Q, d: -1, unit: 'Btu/h',
+        hints: ['Subtract the area of the openings from the gross wall area; only the net area conducts through the ' + m[0] + '.', 'Apply $Q = kA\\Delta T/L$ with $L$ in inches (the same inches as in $k$) and $\\Delta T$ between the two faces.'],
+        why: 'Gross area $' + w + ' \\times ' + hh + ' = ' + gross + '$ ft²; openings $' + e10Sum(oA) + '$ ft²; net area $' + net + '$ ft². $\\Delta T = ' + ti + ' - ' + e10P(to, 0) + ' = ' + (ti - to) + '$°F. $Q = ' + fx(m[1], 2) + ' \\times ' + net + ' \\times ' + (ti - to) + ' / ' + L + ' = ' + tnum(Q, 0) + '$ Btu/h, which is ' + fmtc(e10Round(Q, -1), 0) + ' Btu/h to the nearest 10. Using the gross area would overstate the loss.',
+        meta: { kind: kind, k: m[1], L: L, w: w, h: hh, openings: ops, ti: ti, to: to },
+      });
+    }
+    if (kind === 'interface') {
+      const ms = r.shuffle(E10MAT.filter(function (x) { return x[2] !== 'insulation' && x[2] !== 'rigid'; })).slice(0, 1), ins = r.pick([E10MAT[6], E10MAT[7]]);
+      const m1 = ms[0], L1 = r.pick([3, 4, 6]), L2 = r.pick([2, 3, 3.5, 4]), ti = r.int(68, 72), to = r.step(-10, 30, 5), R1 = L1 / m1[1], R2 = L2 / ins[1], q = (ti - to) / (R1 + R2), Ti = ti - q * R1, proj = r.pick(E10PROJ);
+      const layers = [{ fill: m1[2], w: L1, label: 'A' }, { fill: ins[2], w: L2 + 1, label: 'B' }];
+      return e10Num({
+        prompt: 'A wall of ' + proj + ' has two layers in series, inside to outside: layer A, ' + L1 + ' in. of ' + m1[0] + ' ($k = ' + fx(m1[1], 1) + '$ Btu·in./(h·ft²·°F)), and layer B, ' + fx(L2, 1).replace('.0', '') + ' in. of ' + ins[0] + ' ($k = ' + fx(ins[1], 2) + '$). The inside face of layer A is at ' + ti + '°F and the outside face of layer B is at ' + e10S(to, 0) +
+          '°F. Heat flows steadily through both layers. Find the temperature at the joint between the layers, to the nearest 0.1°F.' + fig(e10WallFig(layers, 'Two-layer wall, inside at left (not to scale)', { h: 200 })),
+        v: Ti, d: 1, unit: '°F',
+        hints: ['Find the R-value of each layer, $R = L/k$, and the heat flux through the pair: $q = \\Delta T / (R_A + R_B)$.', 'The temperature drops across layer A by $q R_A$ from the inside face; subtract that from the inside temperature.'],
+        why: '$R_A = ' + L1 + '/' + fx(m1[1], 1) + ' = ' + fx(R1, 3) + '$ and $R_B = ' + fx(L2, 1) + '/' + fx(ins[1], 2) + ' = ' + fx(R2, 3) + '$ h·ft²·°F/Btu. The flux is $q = (' + ti + ' - ' + e10P(to, 0) + ')/(' + fx(R1 + R2, 3) + ') = ' + fx(q, 3) + '$ Btu/(h·ft²). The drop across A is $q R_A = ' + fx(q * R1, 2) + '$°F, so the joint is at $' + ti + ' - ' + fx(q * R1, 2) + ' = ' + fx(Ti, 2) + '$°F, or ' + fx(Ti, 1) + '°F. Almost the whole drop falls across the insulation, so the joint stays close to the inside temperature.',
+        meta: { kind: kind, k1: m1[1], L1: L1, k2: ins[1], L2: L2, ti: ti, to: to },
+      });
+    }
+    if (kind === 'combined') {
+      const A = r.step(20, 120, 10), ta = r.int(70, 74), ts = r.int(44, 58), tr = ta - r.int(1, 4), hc = r.pick([0.9, 1.1, 1.3, 1.5]), hr = r.pick([0.6, 0.7, 0.8, 0.9]), proj = r.pick(E10PROJ);
+      const Qc = hc * A * (ta - ts), Qr = hr * A * (tr - ts), Q = Qc + Qr;
+      return e10Num({
+        prompt: 'The inside surface of a ' + A + '-ft² window in ' + proj + ' is at ' + ts + '°F. The room air is at ' + ta + '°F, and the other room surfaces that the glass sees (their mean radiant temperature) are at ' + tr + '°F. The convective coefficient at the glass is $h_c = ' + fx(hc, 1) + '$ Btu/(h·ft²·°F), and the linearized radiative coefficient is $h_r = ' + fx(hr, 1) +
+          '$ Btu/(h·ft²·°F). Heat reaches the glass surface by convection from the air, $Q_c = h_c A (t_a - t_s)$, and by radiation from the room surfaces, $Q_r = h_r A (t_r - t_s)$.' + fig(e10GlassFig()) + 'Find the total heat delivered to the glass surface, to the nearest 10 Btu/h.',
+        v: Q, d: -1, unit: 'Btu/h',
+        hints: ['Compute the convective part and the radiative part separately: each uses its own temperature difference to the glass surface.', 'Add the two heat flows; the two modes work in parallel at the surface.'],
+        why: '$Q_c = ' + fx(hc, 1) + ' \\times ' + A + ' \\times (' + ta + ' - ' + ts + ') = ' + tnum(Qc, 0) + '$ Btu/h and $Q_r = ' + fx(hr, 1) + ' \\times ' + A + ' \\times (' + tr + ' - ' + ts + ') = ' + tnum(Qr, 0) + '$ Btu/h. Their sum is ' + tnum(Q, 0) + ' Btu/h, or ' + fmtc(e10Round(Q, -1), 0) + ' Btu/h to the nearest 10. Radiation supplies ' + fx(100 * Qr / Q, 0) + '% of it, which is why a cold window chills a person even when the air is warm.',
+        meta: { kind: kind, A: A, ta: ta, ts: ts, tr: tr, hc: hc, hr: hr },
+      });
+    }
+    if (kind === 'layers-table') {
+      const lay = r.shuffle([['face brick', 5.0], ['concrete block', 6.5], ['softwood framing', 0.9], ['mineral wool batt', 0.26], ['gypsum board', 1.1], ['plywood sheathing', 0.8], ['rigid foam board', 0.2]]).slice(0, 4);
+      const th = lay.map(function (l) { return l[1] < 1 && l[0] !== 'softwood framing' && l[0] !== 'plywood sheathing' ? r.pick([2, 3.5]) : r.pick([0.5, 3.5, 4]); });
+      if (lay.every(function (l) { return l[0] === 'softwood framing' || l[0] === 'plywood sheathing' || l[0] === 'face brick'; })) again();
+      const Rs = lay.map(function (l, i) { return roundTo(th[i] / l[1], 2); }), tot = e10Sum(Rs) + 0.68 + 0.17, ti = r.int(68, 72), to = r.step(-5, 30, 5), q = roundTo((ti - to) / roundTo(tot, 2), 2), proj = r.pick(E10PROJ);
+      const rows = lay.map(function (l, i) { return [l[0], fx(th[i], 1), fx(l[1], l[1] < 1 ? 2 : 1), e10B(Rs[i], 2)]; });
+      rows.push(['Total R with both air films (R-0.68 inside, R-0.17 outside)', '—', '—', e10B(tot, 2, 0.02)]);
+      rows.push(['Heat flux $q = \\Delta T / R_{total}$ (Btu/(h·ft²))', '—', '—', e10B(q, 2, 0.005)]);
+      return tb({
+        prompt: 'A wall in ' + proj + ' is built of the four layers below. Find the R-value of each layer from its thickness and conductivity, $R = L/k$, rounding each to two decimal places. Then add the rounded R-values and the two air films (R-0.68 inside and R-0.17 outside) to get the total, and find the steady heat flux $q$ when the inside air is at ' + ti + '°F and the outside air at ' + e10S(to, 0) +
+          '°F, using the rounded total. Give every entry to two decimal places.',
+        header: ['Layer', 'Thickness (in.)', 'k (Btu·in./(h·ft²·°F))', 'Entry'], rows: rows,
+        hints: ['Divide each thickness in inches by its conductivity to get the layer\'s R-value.', 'Add the four R-values and the two films (layers in series add), then divide the temperature difference by the total R to get the flux.'],
+        why: 'Each $R = L/k$: ' + lay.map(function (l, i) { return l[0] + ' ' + fx(th[i], 1) + '/' + fx(l[1], 2) + ' = ' + fx(Rs[i], 2); }).join('; ') + '. The total is ' + fx(e10Sum(Rs), 2) + ' + 0.68 + 0.17 = ' + fx(tot, 2) + '. The flux is $(' + ti + ' - ' + e10P(to, 0) + ')/' + fx(tot, 2) + ' = ' + fx(q, 2) + '$ Btu/(h·ft²).',
+        meta: { kind: kind, th: th, k: lay.map(function (l) { return l[1]; }), films: [0.68, 0.17], ti: ti, to: to },
+      });
+    }
+    if (kind === 'mode-mc') {
+      const s = r.pick(E10MODES), ta = r.int(70, 74), ws = r.pick([20, 25, 30, 35]), th = r.pick([8, 12]);
+      const fill = function (t) { return t.replace('{ta}', ta).replace('{ws}', ws).replace('{th}', th); };
+      return mc(r, {
+        prompt: fill(s.sit) + ' Which statement best explains it?',
+        right: s.right, wrong: s.wrong,
+        hints: ['Ask whether the heat moves through a solid, with a moving fluid, or across a gap by electromagnetic waves.', 'Look for the surface or element that differs from its surroundings in the situation described.'],
+        why: s.right + ' The other statements each name the wrong mode or misplace a cause: ' + s.wrong.map(function (w) { return '"' + w.replace(/\.$/, '') + '" does not fit the situation'; }).join('; ') + '.',
+        meta: { kind: kind, mode: s.mode, ta: ta },
+      });
+    }
+    // share-mc: the share of the heat reaching a cold surface that arrives by radiation
+    const ta = r.int(70, 74), tr = ta - r.int(1, 5), ts = r.int(45, 60), hc = r.pick([0.8, 1.0, 1.2, 1.5]), hr = r.pick([0.6, 0.8, 1.0, 1.2]), proj = r.pick(E10PROJ);
+    const Qc = hc * (ta - ts), Qr = hr * (tr - ts), right = 100 * Qr / (Qc + Qr), e1 = 100 * hr / (hc + hr), e2 = 100 * Qc / (Qc + Qr), e3 = 100 * Qr / Qc;
+    const vals = [right, e1, e2, e3].map(function (x) { return Math.round(x); });
+    if (!spread(vals, 0.04)) again();
+    return mc(r, {
+      prompt: 'A cold exterior wall surface in ' + proj + ' is at ' + ts + '°F. The room air is at ' + ta + '°F, and the other room surfaces (the mean radiant temperature) are at ' + tr + '°F. Heat reaches the cold surface by convection from the air, with $h_c = ' + fx(hc, 1) + '$ Btu/(h·ft²·°F), and by radiation from the room surfaces, with a linearized $h_r = ' + fx(hr, 1) +
+        '$ Btu/(h·ft²·°F). What percentage of the heat that reaches the surface arrives by radiation?',
+      right: vals[0] + '%', wrong: vals.slice(1).map(function (v) { return v + '%'; }),
+      hints: ['Each mode\'s heat flux per ft² is its coefficient times its own temperature difference to the surface.', 'The radiative share is the radiative flux divided by the sum of the two fluxes.'],
+      why: 'Convection: $' + fx(hc, 1) + ' \\times (' + ta + ' - ' + ts + ') = ' + fx(Qc, 2) + '$ Btu/(h·ft²); radiation: $' + fx(hr, 1) + ' \\times (' + tr + ' - ' + ts + ') = ' + fx(Qr, 2) + '$. The radiative share is $' + fx(Qr, 2) + '/(' + fx(Qc + Qr, 2) + ') = ' + vals[0] + '\\%$. ' + vals[1] + '% compares the coefficients only, as though both modes had the same temperature difference; ' + vals[2] +
+        '% is the convective share; ' + vals[3] + '% is the ratio of radiation to convection rather than a share of the total.',
+      meta: { kind: kind, ta: ta, tr: tr, ts: ts, hc: hc, hr: hr },
+    });
+  };
+
+  // ---------- C10-04 R-values and U-factors ----------
+  const E10L = {
+    gyp: { name: 'gypsum board', fill: 'gypsum', k: 1.1, t: 0.5, R: 0.45 },
+    batt: { name: 'mineral wool batt', fill: 'insulation', k: 0.26 },
+    foam: { name: 'rigid foam board', fill: 'rigid', k: 0.2 },
+    ply: { name: 'plywood sheathing', fill: 'plywood', k: 0.8, t: 0.5, R: 0.62 },
+    air: { name: 'ventilated air space', fill: 'none', k: null, t: 1, R: 1.0 },
+    brick: { name: 'face brick', fill: 'brick', k: 5.0, t: 3.625, R: 0.73 },
+    cmu: { name: 'concrete block', fill: 'cmu', k: 6.5, t: 7.625, R: 1.17 },
+    siding: { name: 'wood siding', fill: 'wood', k: 0.9, t: 0.75, R: 0.83 },
+  };
+  const E10TEMPL = [['gyp', 'batt', 'ply', 'siding'], ['gyp', 'batt', 'ply', 'foam', 'siding'], ['gyp', 'batt', 'ply', 'foam', 'air', 'brick'], ['gyp', 'foam', 'cmu', 'brick'], ['gyp', 'batt', 'ply', 'air', 'brick']];
+  // one assembly from a template: layers [{key, name, fill, k, t, R}] with the insulation's R drawn from its list
+  function e10Assy(r, tm) {
+    return tm.map(function (key) {
+      const b = E10L[key], o = { key: key, name: b.name, fill: b.fill, k: b.k, t: b.t, R: b.R };
+      if (key === 'batt') { o.t = r.pick([3.5, 5.5]); o.R = o.t === 3.5 ? r.pick([11, 13, 15]) : r.pick([19, 21, 23]); }
+      if (key === 'foam') { o.R = r.pick([5, 7.5, 10, 12.5, 15]); o.t = o.R / 5; }
+      return o;
+    });
+  }
+  // a plan section of a framed wall (not to scale): inside at the bottom; studs and cavities between gypsum board and sheathing
+  function e10FramedFig(depth, hasCont) {
+    const d = dw(640, 250, 'Plan section of a framed wall: inside at the bottom (not to scale)'), x0 = 200, x1 = 600;
+    const bands = [['Gypsum board', 'gypsum', 18], ['Studs and batts', null, 90], ['Plywood sheathing', 'plywood', 16]].concat(hasCont ? [['Continuous insulation', 'rigid', 30]] : []).concat([['Siding', 'wood', 14]]);
+    let y = 205;
+    bands.forEach(function (b) {
+      y -= b[2];
+      if (b[1]) d.shapes.push(sRect(null, x0, y, x1 - x0, b[2], { fill: b[1], weight: 2 }));
+      else {
+        d.shapes.push(sRect(null, x0, y, x1 - x0, b[2], { fill: 'insulation', weight: 2 }));
+        [0, 1, 2].forEach(function (k) { d.shapes.push(sRect(null, x0 + k * (x1 - x0 - 22) / 2, y, 22, b[2], { fill: 'wood', weight: 2 })); });
+      }
+      d.shapes.push(sText(x0 - 8, y + b[2] / 2, b[0], { anchor: 'end', size: 12 }));
+    });
+    d.shapes.push(sText(x0, 232, 'Inside', { size: 13 })); d.shapes.push(sText(x0, y - 14, 'Outside', { size: 13 }));
+    return d;
+  }
+  // the parallel-path effective R of a framed wall
+  function e10Framed(p) {
+    const base = 0.68 + 0.45 + 0.62 + 0.14 + 0.17 + (p.Rc || 0), Rcav = base + p.Rn, Rfr = base + 1.25 * p.d, U = (1 - p.f) / Rcav + p.f / Rfr;
+    return { Rcav: Rcav, Rfr: Rfr, U: U, Reff: 1 / U };
+  }
+  function e10FramedText(p, proj) {
+    return 'A wall of ' + proj + ' is framed with 2×' + (p.d === 3.5 ? '4' : '6') + ' studs (' + p.d + ' in. deep) with R-' + p.Rn + ' batts in the cavities. From inside to outside the layers are: the inside air film (R-0.68), gypsum board (R-0.45), the stud or batt, plywood sheathing (R-0.62), ' +
+      (p.Rc ? 'continuous rigid insulation (R-' + p.Rc + ') across the studs and cavities, ' : '') + 'wood siding (R-0.14) and the outside air film (R-0.17). The studs are R-1.25 per inch of depth, and the framing (studs, plates and headers) takes ' + pct(p.f, 0) + ' of the wall area. ';
+  }
+
+  G['C10-04'] = function (r) {
+    const kind = r.pick(['wall-table', 'parallel', 'cont-gain', 'percent-nominal', 'series-mc', 'hot-bridge', 'hot-mostR']);
+    if (kind === 'wall-table') {
+      const tm = r.pick([E10TEMPL[0], E10TEMPL[1], E10TEMPL[2], E10TEMPL[4]]), proj = r.pick(E10PROJ);
+      const rin = { gyp: 0.9, batt: r.pick([3.6, 3.7, 4.0]), ply: 1.25, foam: 5, brick: 0.2 };
+      const th = { gyp: 0.5, batt: r.pick([3.5, 5.5]), ply: 0.5, foam: r.pick([1, 1.5, 2, 2.5]), brick: 3.625 };
+      const rows = [['Inside air film', '—', '—', '0.680']], Rs = [0.68], blanks = [], desc = [];
+      tm.forEach(function (key) {
+        if (rin[key] !== undefined) {
+          const R = roundTo(th[key] * rin[key], 3); Rs.push(R); blanks.push(R);
+          rows.push([e10Cap(E10L[key].name), fx(th[key], th[key] === 3.625 ? 3 : 1), fx(rin[key], 2), e10B(R, 3)]);
+          desc.push(E10L[key].name + ' ' + fx(th[key], 1) + ' × ' + fx(rin[key], 2) + ' = ' + fx(R, 3));
+        } else {
+          const fixedR = key === 'air' ? 0.9 : 0.14; Rs.push(fixedR);
+          rows.push([key === 'air' ? 'Ventilated air space' : 'Wood siding', '—', '—', fx(fixedR, 3)]);
+        }
+      });
+      rows.push(['Outside air film', '—', '—', '0.170']); Rs.push(0.17);
+      const tot = roundTo(e10Sum(Rs), 3), U = roundTo(1 / tot, 3);
+      rows.push(['Total R of the wall', '—', '—', e10B(tot, 3, 0.002)]);
+      rows.push(['U-factor, $1/R_{total}$ (Btu/(h·ft²·°F))', '—', '—', e10B(U, 3, 0.0005)]);
+      return tb({
+        prompt: 'The wall of ' + proj + ' has the layers below, from inside to outside. For each layer with a thickness and an R-value per inch, find its R-value as thickness × R per inch; the other layers have their R-values given. Round each R-value to three decimal places and carry the rounded values. Then find the total R-value of the wall (air films included) and its U-factor, also to three decimal places.',
+        header: ['Layer', 'Thickness (in.)', 'R per inch', 'R (h·ft²·°F/Btu)'], rows: rows,
+        hints: ['A layer\'s R-value is its thickness times its R per inch; layers and air films in series add their R-values.', 'The U-factor is the reciprocal of the total R-value, which includes both air films.'],
+        why: 'Layer R-values: ' + desc.join('; ') + '. Adding every layer and both films (0.68 and 0.17): $R_{total} = ' + fx(tot, 3) + '$, so $U = 1/' + fx(tot, 3) + ' = ' + fx(U, 3) + '$ Btu/(h·ft²·°F). Resistances add in series; U-factors never do.',
+        meta: { kind: kind, layers: tm.map(function (key) { return rin[key] !== undefined ? { t: th[key], rin: rin[key] } : { R: key === 'air' ? 0.9 : 0.14 }; }), films: [0.68, 0.17] },
+      });
+    }
+    if (kind === 'parallel' || kind === 'cont-gain' || kind === 'percent-nominal') {
+      const d = r.pick([3.5, 5.5]), Rn = d === 3.5 ? r.pick([11, 13, 15]) : r.pick([19, 21, 23]), f = r.pick([0.15, 0.2, 0.22, 0.25]), proj = r.pick(E10PROJ);
+      const Rc = kind === 'cont-gain' ? r.pick([5, 7.5, 10]) : kind === 'parallel' ? r.pick([0, 0, 5, 7.5]) : 0;
+      const p = { d: d, Rn: Rn, f: f, Rc: Rc }, w = e10Framed(p), w0 = e10Framed({ d: d, Rn: Rn, f: f, Rc: 0 });
+      const meta = { kind: kind, d: d, Rn: Rn, f: f, Rc: Rc };
+      const txt = e10FramedText(p, proj) + 'Use the parallel-path method, $U_{avg} = f_{cav}/R_{cav} + f_{fr}/R_{fr}$ and $R_{eff} = 1/U_{avg}$, where each path\'s R-value includes every layer and both air films.' + fig(e10FramedFig(d, Rc > 0)) +
+        'The figure shows a plan section of the wall: the studs and the batts between them lie between the gypsum board and the sheathing.';
+      const steps = 'Cavity path: $R_{cav} = ' + fx(w.Rcav, 2) + '$; framing path: $R_{fr} = ' + fx(w.Rfr, 2) + '$ (the stud is $1.25 \\times ' + d + ' = ' + fx(1.25 * d, 3) + '$). $U_{avg} = ' + fx(1 - f, 2) + '/' + fx(w.Rcav, 2) + ' + ' + fx(f, 2) + '/' + fx(w.Rfr, 2) + ' = ' + fx(w.U, 4) + '$, so $R_{eff} = ' + fx(w.Reff, 2) + '$. ';
+      const hn = ['Build two R-values: one along the cavity (with the batt) and one along the framing (with the stud\'s R-value in place of the batt).', 'Weight the U-factors, not the R-values, by area: $U_{avg} = f_{cav}/R_{cav} + f_{fr}/R_{fr}$.'];
+      if (kind === 'parallel') return e10Num({ prompt: txt + 'Find the effective R-value of the wall, to the nearest 0.1.', v: w.Reff, d: 1, tol: '0.1', unit: 'h·ft²·°F/Btu', hints: hn, why: steps + 'To the nearest 0.1 that is ' + fx(w.Reff, 1) + '. The effective R is lower than the cavity path\'s ' + fx(w.Rcav, 2) + ' because the framing path is much weaker.', meta: meta });
+      if (kind === 'percent-nominal') {
+        return e10Num({ prompt: txt + 'Express the effective R-value of the wall as a percentage of the batts\' nominal R-' + Rn + ', to the nearest whole number.', v: 100 * w.Reff / Rn, d: 0, tol: '1', unit: '%',
+          hints: hn, why: steps + 'The effective R-value is $' + fx(w.Reff, 2) + '/' + Rn + ' = ' + fx(100 * w.Reff / Rn, 1) + '\\%$ of the nominal R-' + Rn + ', or ' + fx(100 * w.Reff / Rn, 0) + '% to the nearest whole number. The wall performs far below the number printed on the batts.', meta: meta });
+      }
+      const gain = w.Reff - w0.Reff;
+      return e10Num({ prompt: txt + 'Without the continuous insulation the same wall would have an effective R-value from the same method. By how much does the R-' + Rc + ' continuous insulation raise the effective R-value of the wall, to the nearest 0.1?', v: gain, d: 1, tol: '0.1', unit: 'h·ft²·°F/Btu',
+        hints: ['Find the effective R-value twice: once without the continuous insulation and once with it.', 'The insulation is in series with both paths, so add its R-value to $R_{cav}$ and to $R_{fr}$ before averaging the U-factors.'],
+        why: 'Without it: $R_{cav} = ' + fx(w0.Rcav, 2) + '$, $R_{fr} = ' + fx(w0.Rfr, 2) + '$, $R_{eff} = ' + fx(w0.Reff, 2) + '$. With it: $R_{cav} = ' + fx(w.Rcav, 2) + '$, $R_{fr} = ' + fx(w.Rfr, 2) + '$, $R_{eff} = ' + fx(w.Reff, 2) + '$. The gain is ' + fx(gain, 2) + ', or ' + fx(gain, 1) + ' to the nearest 0.1, which exceeds the ' + Rc + ' that was added because the foam also covers the studs, the weak path.', meta: meta });
+    }
+    if (kind === 'series-mc') {
+      const tm = r.pick([E10TEMPL[0], E10TEMPL[1], E10TEMPL[2], E10TEMPL[4]]), a = e10Assy(r, tm), proj = r.pick(E10PROJ);
+      const Rl = a.map(function (l) { return l.R; }), sum = e10Sum(Rl), tot = sum + 0.85, ins = a.filter(function (l) { return l.key === 'batt' || l.key === 'foam'; });
+      const right = 1 / tot, e1 = e10Sum(Rl.concat([0.68, 0.17]).map(function (R) { return 1 / R; })), e2 = 1 / sum, e3 = 1 / e10Sum(ins.map(function (l) { return l.R; }));
+      const vals = [right, e1, e2, e3].map(function (x) { return roundTo(x, 3); });
+      if (!spread(vals, 0.02)) again();
+      const L = 'ABCDEFG', f = function (x) { return 'U = ' + fx(x, 3); };
+      const layers = a.map(function (l, i) { return { fill: l.fill, w: l.t, label: L[i] }; });
+      return mc(r, {
+        prompt: 'The wall of ' + proj + ' has these layers from inside to outside: ' + a.map(function (l, i) { return L[i] + ' ' + l.name + ' (R-' + e10N(l.R, 2) + ')'; }).join(', ') + '. The inside air film is R-0.68 and the outside air film is R-0.17 (all in h·ft²·°F/Btu). The wall has no framing. What is its U-factor in Btu/(h·ft²·°F)?' + fig(e10WallFig(layers, 'Wall section, inside at left (not to scale)', { h: 230 })),
+        right: f(vals[0]), wrong: [f(vals[1]), f(vals[2]), f(vals[3])],
+        hints: ['Layers in series add their R-values, and the air films are layers too.', 'The U-factor is the reciprocal of the total R-value, never the sum of the layers\' U-factors.'],
+        why: 'The total is $' + a.map(function (l) { return e10N(l.R, 2); }).concat(['0.68', '0.17']).join(' + ') + ' = ' + fx(tot, 2) + '$, so $U = 1/' + fx(tot, 2) + ' = ' + fx(right, 3) + '$. ' + fx(e1, 3) + ' adds the U-factors of the layers and films; ' + fx(e2, 3) + ' leaves out both air films; ' + fx(e3, 3) + ' counts only the insulation\'s R-value and ignores every other layer.',
+        meta: { kind: kind, R: Rl, films: [0.68, 0.17] },
+      });
+    }
+    // hotspots on a wall section
+    const letters = 'ABCDEFGH';
+    if (kind === 'hot-bridge') {
+      const a = e10Assy(r, r.pick([E10TEMPL[0], E10TEMPL[1], E10TEMPL[3], E10TEMPL[2]])), insI = a.findIndex(function (l) { return l.key === 'batt' || l.key === 'foam'; });
+      const bt = r.pick([['dense concrete slab edge', 12, 'concrete', 44, 36], ['steel shelf angle', 310, 'steel', 30, 0], ['steel clip', 310, 'steel', 26, 0]]);
+      const ids = r.shuffle(letters.slice(0, a.length + 1).split('')), idL = ids.slice(0, a.length), idB = ids[a.length];
+      const layers = a.map(function (l, i) { return { id: idL[i], fill: l.fill, w: l.t, label: idL[i] }; });
+      const d = e10WallFig(layers, 'Wall section, inside at left (not to scale)');
+      const xb = d.pos[insI][0], xe = d.pos[a.length - 1][1] + bt[4], ym = d.y0 + 52;
+      d.shapes.push(sRect(idB, xb, ym - bt[3] / 2, xe - xb, bt[3], { fill: bt[2], weight: 2, label: idB }));
+      const legend = a.map(function (l, i) { return '| ' + idL[i] + ' | ' + e10Cap(l.name) + ' | ' + (l.k == null ? '—' : fx(l.k, l.k < 1 ? 2 : 1)) + ' |'; }).concat(['| ' + idB + ' | ' + e10Cap(bt[0]) + ' | ' + bt[1] + ' |']).sort().join('\n');
+      return hot({
+        prompt: 'The section below is a wall of an invented building, inside at the left, with the lettered elements listed in the table (conductivity $k$ in Btu·in./(h·ft²·°F)). One element passes through the insulated part of the wall.\n\n| Element | Material | $k$ |\n|---|---|---:|\n' + legend +
+          '\n\nClick the thermal bridge: the element that crosses the insulation and carries heat through it far faster than the insulation does.',
+        drawing: d, answer: [idB],
+        hints: ['A thermal bridge is a path of high conductivity that crosses the insulation, in parallel with it rather than in series.', 'Compare the conductivities in the table and look for the element that reaches across the insulation layer.'],
+        why: 'Element ' + idB + ', the ' + bt[0] + ' ($k = ' + bt[1] + '$), runs through the insulated layer, so heat flows through it in parallel with the insulation ($k = ' + fx(a[insI].k, 2) + '$), about ' + fx(bt[1] / a[insI].k, 0) + ' times as readily. The layers lie in series with the insulation and do not bypass it, so they are not bridges.',
+        meta: { kind: kind, ids: idL.concat([idB]), bridge: idB, ks: a.map(function (l) { return l.k; }).concat([bt[1]]), insulation: idL[insI] },
+      });
+    }
+    // hot-mostR: the layer that adds the most R
+    const a = e10Assy(r, r.pick(E10TEMPL)), ids = r.shuffle(letters.slice(0, a.length).split(''));
+    const Rs = a.map(function (l) { return l.R; }), sorted = Rs.slice().sort(function (x, y) { return y - x; });
+    if (sorted[0] - sorted[1] < 1) again();
+    const ans = ids[Rs.indexOf(sorted[0])];
+    const layers = a.map(function (l, i) { return { id: ids[i], fill: l.fill, w: l.t, label: ids[i] }; });
+    const legend = a.map(function (l, i) { return '| ' + ids[i] + ' | ' + e10Cap(l.name) + ' | ' + fx(l.t, l.t === 3.625 || l.t === 7.625 ? 3 : 1) + ' | ' + e10N(l.R, 2) + ' |'; }).sort().join('\n');
+    return hot({
+      prompt: 'The section below is a wall of an invented clinic, inside at the left. The layers are lettered; their thicknesses (in.) and R-values (h·ft²·°F/Btu) are in the table.\n\n| Layer | Material | Thickness (in.) | R-value |\n|---|---|---:|---:|\n' + legend + '\n\nClick the layer that adds the most R-value to the wall.',
+      drawing: e10WallFig(layers, 'Wall section, inside at left (not to scale)'), answer: [ans],
+      hints: ['In a series wall every layer adds its own R-value; the thickest layer on the drawing is not necessarily the one with the most R.', 'Compare the R-value column, not the drawn widths (the drawing is not to scale).'],
+      why: 'The R-values are ' + a.map(function (l, i) { return ids[i] + ' ' + e10N(l.R, 2); }).sort().join(', ') + '. Layer ' + ans + ' (' + a[Rs.indexOf(sorted[0])].name + ', R-' + e10N(sorted[0], 2) + ') adds the most; the next is R-' + e10N(sorted[1], 2) + '. The thin or heavy layers (gypsum, sheathing, brick, block) add little compared with the insulation.',
+      meta: { kind: kind, ids: ids, R: Rs },
+    });
+  };
+
+  // ---------- C10-05 Heat loss ----------
+  function e10House(r) {
+    const L = r.step(24, 48, 4), W = r.step(20, 32, 4), H = r.pick([8, 9, 10]), nw = r.int(4, 8), aw = r.pick([12, 15, 20]), nd = 2, ad = 20;
+    const o = { L: L, W: W, H: H, nw: nw, aw: aw, nd: nd, ad: ad, Uw: r.pick([0.045, 0.05, 0.06, 0.08]), Ug: r.pick([0.3, 0.35, 0.4, 0.5]), Ud: r.pick([0.2, 0.3, 0.4]), Ur: r.pick([0.025, 0.03, 0.035, 0.05]), F: r.pick([0.4, 0.5, 0.6]),
+      ach: r.pick([0.3, 0.4, 0.5, 0.6]), ti: 70, to: r.step(-10, 30, 5) };
+    o.dT = o.ti - o.to; o.gross = 2 * (L + W) * H; o.Awin = nw * aw; o.Adoor = nd * ad; o.Anet = o.gross - o.Awin - o.Adoor; o.P = 2 * (L + W); o.V = L * W * H; o.Af = L * W;
+    o.UAw = o.Uw * o.Anet; o.UAg = o.Ug * o.Awin; o.UAd = o.Ud * o.Adoor; o.UAr = o.Ur * o.Af; o.UAf = o.F * o.P; o.UAenv = o.UAw + o.UAg + o.UAd + o.UAr + o.UAf;
+    o.cfm = o.ach * o.V / 60; o.UAinf = 1.08 * o.cfm;
+    return o;
+  }
+  function e10HousePlan(h) {
+    const d = dw(640, 330, 'Plan of the building (not to scale)'), sc = Math.min(400 / h.L, 190 / h.W), x0 = 130, y0 = 60, w = h.L * sc, hh = h.W * sc;
+    d.shapes.push(sRect(null, x0, y0, w, hh, { weight: 3 }));
+    const sides = [[x0 + w * 0.2, y0, x0 + w * 0.34, y0], [x0 + w * 0.62, y0, x0 + w * 0.76, y0], [x0 + w * 0.2, y0 + hh, x0 + w * 0.34, y0 + hh], [x0 + w * 0.62, y0 + hh, x0 + w * 0.76, y0 + hh],
+      [x0, y0 + hh * 0.3, x0, y0 + hh * 0.5], [x0 + w, y0 + hh * 0.3, x0 + w, y0 + hh * 0.5], [x0, y0 + hh * 0.7, x0, y0 + hh * 0.85], [x0 + w, y0 + hh * 0.7, x0 + w, y0 + hh * 0.85]];
+    for (let i = 0; i < Math.min(h.nw, sides.length); i++) d.shapes.push(sWindow(sides[i][0], sides[i][1], sides[i][2], sides[i][3]));
+    d.shapes.push(sDoor(x0 + w * 0.46, y0 + hh, 24, 270, 'right'));
+    d.shapes.push(sDoor(x0 + w * 0.46, y0, 24, 90, 'left'));
+    d.shapes.push(sDim(x0, y0 + hh + 34, x0 + w, y0 + hh + 34, h.L + '′-0″', 0));
+    d.shapes.push(sDim(x0 + w + 40, y0, x0 + w + 40, y0 + hh, h.W + '′-0″', 0));
+    d.shapes.push(sNorth(x0 - 50, y0 + 20, 16));
+    return d;
+  }
+  function e10HouseIntro(h, proj) {
+    return 'The one-story building ' + proj + ' is ' + h.L + ' ft by ' + h.W + ' ft in plan with ' + h.H + '-ft walls, and has ' + h.nw + ' windows of ' + h.aw + ' ft² each and ' + h.nd + ' doors of ' + h.ad + ' ft² each. Its U-factors in Btu/(h·ft²·°F) are ' + e10N(h.Uw, 3) + ' for the walls, ' + e10N(h.Ug, 2) + ' for the windows, ' + e10N(h.Ud, 2) + ' for the doors and ' + e10N(h.Ur, 3) +
+      ' for the roof and ceiling; the slab edge loses heat at $F = ' + fx(h.F, 1) + '$ Btu/(h·ft·°F) of perimeter. ';
+  }
+
+  G['C10-05'] = function (r) {
+    const kind = r.pick(['env-table', 'infiltration', 'ventilation', 'total-design', 'total-mc']);
+    const h = e10House(r), proj = r.pick(E10PROJ);
+    const hm = { kind: kind, L: h.L, W: h.W, H: h.H, nw: h.nw, aw: h.aw, nd: h.nd, ad: h.ad, Uw: h.Uw, Ug: h.Ug, Ud: h.Ud, Ur: h.Ur, F: h.F, ach: h.ach, ti: h.ti, to: h.to };
+    if (kind === 'env-table') {
+      const A = h.Anet, uw = roundTo(h.Uw * A, 1), ug = roundTo(h.UAg, 1), ud = roundTo(h.UAd, 1), ur = roundTo(h.UAr, 1), uf = roundTo(h.UAf, 1), tot = roundTo(uw + ug + ud + ur + uf, 1), Q = roundTo(tot * h.dT, 1);
+      const tolQ = Math.round((0.25 * h.dT + 0.05) * 100) / 100;
+      const rows = [['Net wall (gross wall minus windows and doors)', e10B(A, 1), e10N(h.Uw, 3), e10B(uw, 1)], ['Windows', h.Awin, e10N(h.Ug, 2), e10B(ug, 1)], ['Doors', h.Adoor, e10N(h.Ud, 2), e10B(ud, 1)],
+        ['Roof and ceiling', h.Af, e10N(h.Ur, 3), e10B(ur, 1)], ['Slab edge (perimeter)', h.P, fx(h.F, 1), e10B(uf, 1)], ['Total UA', '—', '—', e10B(tot, 1, 0.3)], ['Design heat loss $Q$ (Btu/h) at $\\Delta T = ' + h.dT + '$°F', '—', '—', e10B(Q, 1, tolQ)]];
+      return tb({
+        prompt: e10HouseIntro(h, proj) + 'Indoor design temperature is ' + h.ti + '°F and the outdoor design temperature is ' + e10S(h.to, 0) + '°F. Find the net wall area (the gross wall area minus the windows and doors), the UA of each component ($U \\times A$, or $F \\times$ perimeter for the slab edge), the total UA and the design heat loss $Q = UA_{total}\\,\\Delta T$. Round every UA to one decimal place, carry the rounded values and give every entry to one decimal place.' + fig(e10HousePlan(h)) +
+          'The plan shows the walls with their windows and doors and the building\'s two dimensions (infiltration is not part of this table).',
+        header: ['Component', 'Area (ft²) or perimeter (ft)', '$U$ or $F$', 'UA (Btu/(h·°F))'], rows: rows,
+        hints: ['The gross wall area is the perimeter times the wall height; subtract every window and door so that no area is counted twice.', 'Multiply each area by its U-factor (the slab edge: perimeter times $F$), add them for the total UA, then multiply by the temperature difference.'],
+        why: 'Gross wall: $' + h.P + ' \\times ' + h.H + ' = ' + h.gross + '$ ft²; net wall: $' + h.gross + ' - ' + h.Awin + ' - ' + h.Adoor + ' = ' + A + '$ ft². UA: walls $' + e10N(h.Uw, 3) + ' \\times ' + A + ' = ' + fx(uw, 1) + '$; windows $' + e10N(h.Ug, 2) + ' \\times ' + h.Awin + ' = ' + fx(ug, 1) + '$; doors ' + fx(ud, 1) + '; roof $' + e10N(h.Ur, 3) + ' \\times ' + h.Af + ' = ' + fx(ur, 1) + '$; slab edge $' + fx(h.F, 1) + ' \\times ' + h.P + ' = ' + fx(uf, 1) + '$. Total $UA = ' + fx(tot, 1) + '$ Btu/(h·°F), and $Q = ' + fx(tot, 1) + ' \\times ' + h.dT + ' = ' + tnum(Q, 1) + '$ Btu/h.',
+        meta: hm,
+      });
+    }
+    if (kind === 'infiltration') {
+      const Q = 1.08 * h.cfm * h.dT;
+      return e10Num({
+        prompt: 'The building ' + proj + ' is ' + h.L + ' ft by ' + h.W + ' ft with ' + h.H + '-ft ceilings. A blower-door study shows that outdoor air leaks in at an average of ' + fx(h.ach, 1) + ' air changes per hour. The indoor design temperature is ' + h.ti + '°F and the outdoor design temperature is ' + e10S(h.to, 0) +
+          '°F. Use $\\text{cfm} = \\text{ACH} \\times V / 60$ and $Q = 1.08 \\times \\text{cfm} \\times \\Delta T$. Find the design heat loss caused by infiltration, to the nearest 10 Btu/h.' + fig(e10HousePlan(h)) + 'The plan shows the building\'s plan dimensions.',
+        v: Q, d: -1, unit: 'Btu/h',
+        hints: ['Find the volume of the building first, then the airflow in cfm; the 60 converts air changes per hour to cubic feet per minute.', 'Then the sensible heat needed to warm that air is $1.08 \\times \\text{cfm} \\times \\Delta T$.'],
+        why: '$V = ' + h.L + ' \\times ' + h.W + ' \\times ' + h.H + ' = ' + tnum(h.V, 0) + '$ ft³. $\\text{cfm} = ' + fx(h.ach, 1) + ' \\times ' + tnum(h.V, 0) + ' / 60 = ' + tnum(h.cfm, 1) + '$. $\\Delta T = ' + h.ti + ' - ' + e10P(h.to, 0) + ' = ' + h.dT + '$°F. $Q = 1.08 \\times ' + tnum(h.cfm, 1) + ' \\times ' + h.dT + ' = ' + tnum(Q, 0) + '$ Btu/h, or ' + fmtc(e10Round(Q, -1), 0) + ' Btu/h to the nearest 10.',
+        meta: hm,
+      });
+    }
+    const Rp = r.pick([5, 7.5, 10]), Ra = r.pick([0.06, 0.12, 0.18]), occ = r.step(10, 60, 5), Af = r.step(800, 3000, 100), eps = r.pick([0, 0.5, 0.6, 0.7, 0.75]);
+    const cfmv = Rp * occ + Ra * Af, Qv = 1.08 * cfmv * h.dT * (1 - eps);
+    if (kind === 'ventilation') {
+      return e10Num({
+        prompt: 'A meeting hall in ' + proj + ' has ' + occ + ' occupants and ' + fmtc(Af, 0) + ' ft² of floor. For this problem, the code in force is taken to require outdoor air of ' + fx(Rp, 1) + ' cfm per person plus ' + fx(Ra, 2) + ' cfm per ft² of floor (use these values, adapted for this problem). The outdoor air is heated from ' + e10S(h.to, 0) + '°F to ' + h.ti + '°F' +
+          (eps ? ', and a heat-recovery ventilator transfers ' + pct(eps, 0) + ' of the sensible heat from the exhaust air to the incoming air, so the load is $1.08 \\times \\text{cfm} \\times \\Delta T\\,(1 - \\varepsilon)$ with $\\varepsilon = ' + fx(eps, 2) + '$' : ' with no heat recovery, so the load is $1.08 \\times \\text{cfm} \\times \\Delta T$') + '. Find the ventilation heating load, to the nearest 10 Btu/h.',
+        v: Qv, d: -1, unit: 'Btu/h',
+        hints: ['First find the required outdoor airflow in cfm: the people term plus the floor-area term.', 'Apply $1.08 \\times \\text{cfm} \\times \\Delta T$ and, if there is heat recovery, multiply by $(1 - \\varepsilon)$.'],
+        why: 'Airflow: $' + fx(Rp, 1) + ' \\times ' + occ + ' + ' + fx(Ra, 2) + ' \\times ' + fmtc(Af, 0).replace(',', '{,}') + ' = ' + fx(cfmv, 1) + '$ cfm. $\\Delta T = ' + h.dT + '$°F. $Q = 1.08 \\times ' + fx(cfmv, 1) + ' \\times ' + h.dT + (eps ? ' \\times ' + fx(1 - eps, 2) : '') + ' = ' + tnum(Qv, 0) + '$ Btu/h, or ' + fmtc(e10Round(Qv, -1), 0) + ' Btu/h to the nearest 10.',
+        meta: { kind: kind, Rp: Rp, Ra: Ra, occ: occ, Af: Af, eps: eps, ti: h.ti, to: h.to },
+      });
+    }
+    if (kind === 'total-design') {
+      const Q = (h.UAenv + h.UAinf) * h.dT + Qv;
+      return e10Num({
+        prompt: 'A small community room, ' + proj + ', has the envelope below (U-factors in Btu/(h·ft²·°F); the net wall area already excludes the windows and doors).\n\n| Component | Area (ft²) | $U$ |\n|---|---:|---:|\n| Net wall | ' + h.Anet + ' | ' + e10N(h.Uw, 3) + ' |\n| Windows | ' + h.Awin + ' | ' + e10N(h.Ug, 2) + ' |\n| Doors | ' + h.Adoor + ' | ' + e10N(h.Ud, 2) + ' |\n| Roof and ceiling | ' + h.Af + ' | ' + e10N(h.Ur, 3) + ' |\n\n' +
+          'The slab edge adds $F P = ' + fx(h.UAf, 1) + '$ Btu/(h·°F). The building volume is ' + tnum(h.V, 0) + ' ft³ and infiltration is ' + fx(h.ach, 1) + ' air changes per hour. Mechanical ventilation brings in ' + fx(cfmv, 1) + ' cfm of outdoor air' + (eps ? ' through a heat-recovery ventilator with a sensible effectiveness of ' + fx(eps, 2) : ' with no heat recovery') + '. The design temperatures are ' + h.ti + '°F indoors and ' + e10S(h.to, 0) +
+          '°F outdoors. Use $\\text{cfm} = \\text{ACH} \\times V / 60$ for infiltration and $1.08 \\times \\text{cfm} \\times \\Delta T$ for both air loads (times $(1 - \\varepsilon)$ for the recovered ventilation air). Find the total design heat loss, to the nearest 100 Btu/h.',
+        v: Q, d: -2, unit: 'Btu/h',
+        hints: ['Add up the conduction UA of every component first, including the slab edge, then add the infiltration and ventilation loads.', 'Conduction is $UA\\,\\Delta T$; each air load is $1.08 \\times \\text{cfm} \\times \\Delta T$; the ventilation load is reduced by $(1 - \\varepsilon)$.'],
+        why: 'Envelope $UA = ' + fx(h.UAw, 1) + ' + ' + fx(h.UAg, 1) + ' + ' + fx(h.UAd, 1) + ' + ' + fx(h.UAr, 1) + ' + ' + fx(h.UAf, 1) + ' = ' + fx(h.UAenv, 1) + '$ Btu/(h·°F). Infiltration: $\\text{cfm} = ' + fx(h.cfm, 1) + '$, so $1.08 \\times ' + fx(h.cfm, 1) + ' = ' + fx(h.UAinf, 1) + '$ Btu/(h·°F). Conduction plus infiltration: $(' + fx(h.UAenv + h.UAinf, 1) + ')(' + h.dT + ') = ' + tnum((h.UAenv + h.UAinf) * h.dT, 0) + '$ Btu/h. Ventilation: $' + tnum(Qv, 0) + '$ Btu/h. Total ' + tnum(Q, 0) + ' Btu/h, or ' + fmtc(e10Round(Q, -2), 0) + ' Btu/h to the nearest 100.',
+        meta: Object.assign({}, hm, { Rp: Rp, Ra: Ra, occ: occ, AfV: Af, eps: eps, cfmv: cfmv }),
+      });
+    }
+    // total-mc: the design heat loss with infiltration only, and three real errors
+    const right = (h.UAenv + h.UAinf) * h.dT, e2 = (h.UAenv + 1.08 * h.ach * h.V) * h.dT, e3 = h.UAenv * h.dT;
+    // e1: the gross wall area used for the walls (windows and doors counted twice)
+    const e1v = (h.UAenv - h.UAw + h.Uw * h.gross + h.UAinf) * h.dT;
+    const vals = [right, e1v, e2, e3].map(function (x) { return e10Round(x, -2); });
+    if (!spread(vals, 0.03)) again();
+    const f = function (x) { return fmtc(x, 0) + ' Btu/h'; };
+    return mc(r, {
+      prompt: e10HouseIntro(h, proj) + 'Infiltration is ' + fx(h.ach, 1) + ' air changes per hour in a volume of ' + tnum(h.V, 0) + ' ft³. The design temperatures are ' + h.ti + '°F indoors and ' + e10S(h.to, 0) + '°F outdoors. Use $\\text{cfm} = \\text{ACH} \\times V / 60$ and $1.08 \\times \\text{cfm} \\times \\Delta T$ for the infiltration. What is the total design heat loss, conduction plus infiltration, to the nearest 100 Btu/h?' + fig(e10HousePlan(h)) + 'The plan shows the building\'s plan dimensions.',
+      right: f(vals[0]), wrong: [f(vals[1]), f(vals[2]), f(vals[3])],
+      hints: ['Use the net wall area for the walls and keep the infiltration in cfm, not in air changes per hour.', 'The infiltration load is $1.08 \\times \\text{cfm} \\times \\Delta T$ with $\\text{cfm} = \\text{ACH} \\times V / 60$.'],
+      why: 'Net wall area ' + h.Anet + ' ft²; envelope $UA = ' + fx(h.UAenv, 1) + '$; infiltration $' + fx(h.cfm, 1) + '$ cfm gives $' + fx(h.UAinf, 1) + '$ Btu/(h·°F); the total is $(' + fx(h.UAenv + h.UAinf, 1) + ')(' + h.dT + ') = ' + tnum(right, 0) + '$ Btu/h. ' + f(vals[1]) + ' applies the wall U-factor to the gross wall area, so the windows and doors are counted twice; ' + f(vals[2]) + ' takes cfm as ACH × V without dividing by 60; ' + f(vals[3]) + ' leaves out infiltration.',
+      meta: hm,
+    });
+  };
+
+  // ---------- C10-06 Solar geometry ----------
+  const E10DATES = [[1, 20], [2, 15], [3, 21], [4, 15], [5, 20], [6, 21], [7, 25], [8, 21], [9, 21], [10, 15], [11, 10], [12, 21]];
+  const E10CARD = { 180: 'south', 135: 'southeast', 150: 'south-southeast', 160: 'south-southeast', 200: 'south-southwest', 210: 'south-southwest', 225: 'southwest', 240: 'west-southwest', 90: 'east', 270: 'west' };
+  function e10Sun(lat, m, d, hour) {
+    const n = dayOfYear(m, d), dec = declination(n);
+    return { n: n, dec: dec, alt: solarAlt(lat, dec, hour), az: solarAz(lat, dec, hour) };
+  }
+  function e10When(m, d, hour) { const hh = Math.floor(hour), mm = Math.round((hour - hh) * 60); return MONTHS[m - 1] + ' ' + d + ' at ' + hh + ':' + (mm < 10 ? '0' : '') + mm + ' solar time'; }
+  function e10SunFormulas() {
+    return 'Use Cooper\'s declination $\\delta = 23.45^\\circ \\sin\\!\\big(360^\\circ (284 + n)/365\\big)$ and the hour angle $h = 15^\\circ \\times (\\text{hour} - 12)$ in solar time, with $\\sin\\alpha = \\sin\\phi\\,\\sin\\delta + \\cos\\phi\\,\\cos\\delta\\,\\cos h$. ';
+  }
+  const E10AZTEXT = 'For the compass bearing $a_s$ (degrees clockwise from north) find $A = \\cos^{-1}\\!\\big[(\\sin\\delta - \\sin\\alpha\\,\\sin\\phi)/(\\cos\\alpha\\,\\cos\\phi)\\big]$ between 0° and 180°; then $a_s = A$ before solar noon and $a_s = 360^\\circ - A$ after it. ';
+  // a section through a window and the overhang above it (not to scale)
+  function e10OverhangFig(g, hw) {
+    const d = dw(640, 300, 'Section through a window and its overhang (not to scale)'), s = 22, yh = 130, X = 380;
+    d.shapes.push(sRect(null, X, 30, 22, 250, { fill: 'concrete', weight: 2 }));
+    d.shapes.push(sRect(null, X, yh, 22, hw * s, { fill: 'glass', weight: 2 }));
+    d.shapes.push(sRect(null, 250, yh - g * s - 14, X - 250 + 22, 14, { fill: 'concrete', weight: 2 }));
+    d.shapes.push(sDim(X + 60, yh - g * s, X + 60, yh, g + ' ft', 0));
+    d.shapes.push(sDim(X + 60, yh, X + 60, yh + hw * s, hw + ' ft', 0));
+    d.shapes.push(sText(250, yh - g * s - 28, 'Overhang: projection D to find', { size: 13 }));
+    d.shapes.push(sText(60, 150, 'Outside', {})); d.shapes.push(sText(X + 120, 60, 'Inside', {}));
+    return d;
+  }
+  // an obstruction and its shadow on level ground (elevation, not to scale)
+  function e10ShadowFig(Ho) {
+    const d = dw(640, 260, 'Neighbor\'s building and its shadow (not to scale)');
+    d.shapes.push(sLine(40, 210, 600, 210, { weight: 3 }));
+    d.shapes.push(sRect(null, 400, 70, 60, 140, { fill: 'concrete', weight: 3 }));
+    d.shapes.push(sDim(480, 70, 480, 210, Ho + ' ft', 0));
+    d.shapes.push(sPoly(null, [[400, 210], [100, 210], [400, 70]], { weight: 1, dash: true }));
+    d.shapes.push(sArrow(250, 30, 330, 95, { weight: 2 })); d.shapes.push(sText(150, 30, 'Sun\'s rays', { size: 13 }));
+    d.shapes.push(sText(110, 190, 'Shadow', { size: 13 }));
+    return d;
+  }
+  // a rotated building on a site plan: facades A.. with outward bearings; returns the drawing
+  function e10SiteFig(theta, ids) {
+    const d = dw(640, 420, 'Site plan (not to scale)'), c = [330, 215], hu = 62, hv = 98;
+    const vec = function (b) { return [Math.sin(b * RAD), -Math.cos(b * RAD)]; };
+    const nU = vec(theta), nV = vec(theta + 90), P = function (u, v) { return [c[0] + nU[0] * u + nV[0] * v, c[1] + nU[1] * u + nV[1] * v]; };
+    d.shapes.push(sPoly(null, [P(hu, hv), P(hu, -hv), P(-hu, -hv), P(-hu, hv)], { weight: 3, fill: 'dark' }));
+    const sides = [[hu, hv, 0], [hv, hu, 1], [hu, hv, 2], [hv, hu, 3]];
+    sides.forEach(function (s, k) {
+      const bearing = theta + 90 * k, n = vec(bearing), t = vec(bearing + 90), hn = s[0], ht = s[1] === undefined ? 0 : s[1];
+      const hN = (k % 2 === 0) ? hu : hv, hT = (k % 2 === 0) ? hv : hu, sl = hT - 14, th = 26;
+      const Q = function (a, b) { return [c[0] + n[0] * a + t[0] * b, c[1] + n[1] * a + t[1] * b]; };
+      d.shapes.push(sPoly(ids[k], [Q(hN + 3, -sl), Q(hN + 3, sl), Q(hN + 3 + th, sl), Q(hN + 3 + th, -sl)], { weight: 2, fill: 'white' }));
+      const L = Q(hN + 3 + th + 22, 0);
+      d.shapes.push(sText(L[0], L[1], ids[k], { anchor: 'middle', size: 16 }));
+    });
+    d.shapes.push(sNorth(70, 70, 22));
+    return d;
+  }
+
+  G['C10-06'] = function (r) {
+    const kind = r.pick(['noon-altitude', 'altitude', 'azimuth', 'profile-mc', 'overhang', 'shadow', 'hot-facade']);
+    const lat = r.pick([32, 34, 36, 38, 40, 42, 44, 46, 48]), dt = r.pick(E10DATES), proj = r.pick(E10PROJ);
+    if (kind === 'noon-altitude') {
+      const s = e10Sun(lat, dt[0], dt[1], 12), v = 90 - Math.abs(lat - s.dec);
+      return e10Num({
+        prompt: e10SunFormulas() + 'An invented site is at latitude ' + lat + '°N. Find the sun\'s altitude at solar noon on ' + MONTHS[dt[0] - 1] + ' ' + dt[1] + ' (day number $n = ' + s.n + '$, with January 1 as day 1), to the nearest 0.1°. At solar noon the altitude reduces to $\\alpha = 90^\\circ - |\\phi - \\delta|$.',
+        v: v, d: 1, tol: '0.1', unit: '°',
+        hints: ['First find the declination for the day number with Cooper\'s formula.', 'At solar noon $\\alpha = 90^\\circ - |\\phi - \\delta|$, with the latitude $\\phi$ and the declination $\\delta$ in degrees.'],
+        why: '$\\delta = 23.45^\\circ \\sin(360^\\circ \\times ' + (284 + s.n) + '/365) = ' + fx(s.dec, 2) + '^\\circ$. Then $\\alpha = 90 - |' + lat + ' - ' + e10P(s.dec, 2) + '| = ' + fx(v, 2) + '^\\circ$, or ' + fx(v, 1) + '° to the nearest 0.1.',
+        meta: { kind: kind, lat: lat, m: dt[0], d: dt[1] },
+      });
+    }
+    if (kind === 'altitude' || kind === 'azimuth') {
+      const hour = r.pick([8, 8.5, 9, 9.5, 10, 10.5, 13.5, 14, 14.5, 15, 15.5, 16]), s = e10Sun(lat, dt[0], dt[1], hour);
+      if (s.alt < 8 || Math.abs(hour - 12) < 1.4) again();
+      const when = e10When(dt[0], dt[1], hour);
+      if (kind === 'altitude') {
+        return e10Num({
+          prompt: e10SunFormulas() + 'At latitude ' + lat + '°N on ' + MONTHS[dt[0] - 1] + ' ' + dt[1] + ' (day number $n = ' + s.n + '$), find the sun\'s altitude at ' + e10When(dt[0], dt[1], hour).split(' at ')[1].replace(' solar time', '') + ' solar time, to the nearest 0.1°. Round only at the end.',
+          v: s.alt, d: 1, tol: '0.1', unit: '°',
+          hints: ['Find $\\delta$ for the day number and the hour angle $h = 15^\\circ \\times (\\text{hour} - 12)$; the hour angle is negative before noon.', 'Substitute into $\\sin\\alpha = \\sin\\phi\\,\\sin\\delta + \\cos\\phi\\,\\cos\\delta\\,\\cos h$ and take the inverse sine.'],
+          why: '$\\delta = ' + fx(s.dec, 2) + '^\\circ$ and $h = 15 \\times (' + hour + ' - 12) = ' + fx(15 * (hour - 12), 1) + '^\\circ$. $\\sin\\alpha = \\sin ' + lat + '^\\circ \\sin ' + e10P(s.dec, 2) + '^\\circ + \\cos ' + lat + '^\\circ \\cos ' + e10P(s.dec, 2) + '^\\circ \\cos ' + e10P(15 * (hour - 12), 1) + '^\\circ = ' + fx(Math.sin(s.alt * RAD), 4) + '$, so $\\alpha = ' + fx(s.alt, 2) + '^\\circ$, or ' + fx(s.alt, 1) + '° to the nearest 0.1.',
+          meta: { kind: kind, lat: lat, m: dt[0], d: dt[1], hour: hour },
+        });
+      }
+      return e10Num({
+        prompt: e10SunFormulas() + E10AZTEXT + 'At latitude ' + lat + '°N on ' + MONTHS[dt[0] - 1] + ' ' + dt[1] + ' (day number $n = ' + s.n + '$), find the sun\'s compass bearing at ' + e10When(dt[0], dt[1], hour).split(' at ')[1].replace(' solar time', '') + ' solar time, to the nearest whole degree. Round only at the end.',
+        v: s.az, d: 0, tol: '1', unit: '°',
+        hints: ['Find the declination and the altitude first; the azimuth formula needs both.', 'Use $A = \\cos^{-1}[\\ldots]$ and then decide, from the time of day, whether the sun is east of south (bearing $A$) or west of south (bearing $360^\\circ - A$).'],
+        why: '$\\delta = ' + fx(s.dec, 2) + '^\\circ$ and $\\alpha = ' + fx(s.alt, 2) + '^\\circ$. $\\cos A = (\\sin\\delta - \\sin\\alpha\\sin\\phi)/(\\cos\\alpha\\cos\\phi)$ gives $A = ' + fx(hour < 12 ? s.az : 360 - s.az, 2) + '^\\circ$. The time is ' + (hour < 12 ? 'before' : 'after') + ' solar noon, so the bearing is ' + (hour < 12 ? '$A$' : '$360^\\circ - A$') + ' $= ' + fx(s.az, 1) + '^\\circ$, or ' + fx(s.az, 0) + '° to the nearest whole degree (' + (s.az < 180 ? 'east' : 'west') + ' of south).',
+        meta: { kind: kind, lat: lat, m: dt[0], d: dt[1], hour: hour },
+      });
+    }
+    if (kind === 'profile-mc') {
+      const alt = r.int(18, 62), aw = r.pick([135, 150, 210, 225, 240]), as = aw + r.pick([-1, 1]) * r.int(18, 55), g = (as - aw) * RAD;
+      const asDeg = ((as % 360) + 360) % 360;
+      if (Math.abs(asDeg - 180) < 8) again();
+      const right = profileAng(alt, asDeg, aw), e1 = alt, e2 = Math.atan(Math.tan(alt * RAD) * Math.cos(g)) / RAD, e3 = profileAng(alt, asDeg, 180);
+      const vals = [right, e1, e2, e3].map(function (x) { return roundTo(x, 1); });
+      if (!spread(vals, 0.03)) again();
+      const f = function (x) { return fx(x, 1) + '°'; };
+      const w = E10CARD[aw] + ' (bearing ' + aw + '°)';
+      return mc(r, {
+        prompt: 'On a clear day at an invented site, the sun\'s altitude is ' + alt + '° and its compass bearing is ' + fx(asDeg, 0) + '°. A window wall of ' + proj + ' faces ' + w + '. What is the profile angle $\\Omega$ of the sun on this wall, given by $\\tan\\Omega = \\tan\\alpha/\\cos\\gamma$ with $\\gamma$ the difference between the sun\'s bearing and the wall\'s bearing?',
+        right: f(vals[0]), wrong: [f(vals[1]), f(vals[2]), f(vals[3])],
+        hints: ['The angle $\\gamma$ is measured between the sun\'s bearing and the bearing of the wall\'s outward normal, not from due south unless the wall faces south.', 'Divide $\\tan\\alpha$ by $\\cos\\gamma$ (the profile angle is larger than the altitude when the sun is to one side).'],
+        why: '$\\gamma = ' + fx(asDeg, 0) + ' - ' + aw + ' = ' + fx(asDeg - aw, 0) + '^\\circ$, so $\\tan\\Omega = \\tan ' + alt + '^\\circ/\\cos ' + e10P(asDeg - aw, 0) + '^\\circ$ and $\\Omega = ' + fx(right, 2) + '^\\circ$. ' + f(vals[1]) + ' is the altitude itself, which is the profile angle only when the sun is directly in front of the wall; ' + f(vals[2]) + ' multiplies by $\\cos\\gamma$ instead of dividing; ' + f(vals[3]) + ' measures $\\gamma$ from due south although the wall does not face south.',
+        meta: { kind: kind, alt: alt, as: asDeg, aw: aw },
+      });
+    }
+    if (kind === 'overhang') {
+      const aw = r.pick([180, 180, 180, 160, 200, 135, 225]), hour = r.pick([10, 10.5, 11, 12, 12, 13, 13.5, 14, 15]), g = r.pick([0.5, 1, 1.5]), hw = r.pick([4, 5, 6]), s = e10Sun(lat, dt[0], dt[1], hour);
+      const pa = profileAng(s.alt, s.az, aw);
+      if (pa === null || s.alt < 15 || Math.cos((s.az - aw) * RAD) < 0.5) again();
+      const D = (g + hw) / Math.tan(pa * RAD);
+      if (D < 0.8 || D > 8) again();
+      return e10Num({
+        prompt: e10SunFormulas() + E10AZTEXT + 'A window of ' + proj + ' on a wall facing ' + E10CARD[aw] + ' (bearing ' + aw + '°) at latitude ' + lat + '°N is ' + hw + ' ft tall, and the underside of the horizontal overhang above it is ' + g + ' ft above the window head. The window must be fully shaded down to the sill on ' + e10When(dt[0], dt[1], hour) + ' (day number $n = ' + s.n + '$). With $\\gamma = a_s - a_w$, the profile angle is $\\tan\\Omega = \\tan\\alpha/\\cos\\gamma$ and the projection needed is $D = H/\\tan\\Omega$, where $H$ is the vertical distance from the overhang\'s outer lower edge to the sill. Find the projection $D$, to the nearest 0.1 ft. Round only at the end.' + fig(e10OverhangFig(g, hw)) + 'The figure shows a section through the wall, the window and the overhang.',
+        v: D, d: 1, tol: '0.1', unit: 'ft',
+        hints: ['Find the sun\'s altitude and bearing at that time, then the profile angle on the wall.', '$H$ is the window height plus the gap between the overhang and the window head; then $D = H/\\tan\\Omega$.'],
+        why: '$\\delta = ' + fx(s.dec, 2) + '^\\circ$, $\\alpha = ' + fx(s.alt, 2) + '^\\circ$, $a_s = ' + fx(s.az, 1) + '^\\circ$, so $\\gamma = ' + fx(s.az - aw, 1) + '^\\circ$ and $\\tan\\Omega = \\tan\\alpha/\\cos\\gamma$ gives $\\Omega = ' + fx(pa, 2) + '^\\circ$. $H = ' + g + ' + ' + hw + ' = ' + (g + hw) + '$ ft, so $D = ' + (g + hw) + '/\\tan ' + fx(pa, 2) + '^\\circ = ' + fx(D, 2) + '$ ft, or ' + fx(D, 1) + ' ft to the nearest 0.1.',
+        meta: { kind: kind, lat: lat, m: dt[0], d: dt[1], hour: hour, aw: aw, g: g, hw: hw },
+      });
+    }
+    if (kind === 'shadow') {
+      const hour = r.pick([9, 9.5, 10, 14, 14.5, 15, 15.5]), s = e10Sun(lat, dt[0], dt[1], hour), Ho = r.step(30, 120, 10);
+      if (s.alt < 12 || s.alt > 55) again();
+      const reach = Ho * Math.abs(Math.cos(s.az * RAD)) / Math.tan(s.alt * RAD);
+      if (reach < 8) again();
+      return e10Num({
+        prompt: e10SunFormulas() + E10AZTEXT + 'A neighbor\'s building at latitude ' + lat + '°N is ' + Ho + ' ft tall, and ' + proj + ' stands to its north on level ground. At ' + e10When(dt[0], dt[1], hour).split(' at ')[1].replace(' solar time', '') + ' solar time on ' + MONTHS[dt[0] - 1] + ' ' + dt[1] + ' (day number $n = ' + s.n + '$) the shadow of the neighbor\'s top edge falls on the ground in the direction opposite the sun\'s bearing, at a distance $H_o/\\tan\\alpha$ from the building. ' +
+          'How far north of the neighbor\'s wall does the tip of that shadow reach, measured along the north–south line, to the nearest foot? Use the north–south component of the shadow, $(H_o/\\tan\\alpha)\\,|\\cos a_s|$. Round only at the end.' + fig(e10ShadowFig(Ho)) + 'The figure shows the neighbor\'s building and the line of its shadow in elevation along the sun\'s direction.',
+        v: reach, d: 0, tol: '1', unit: 'ft',
+        hints: ['Find the sun\'s altitude and bearing at that time; the altitude sets the shadow\'s length and the bearing its direction.', 'The shadow length is $H_o/\\tan\\alpha$; its north–south part is that length times $|\\cos a_s|$.'],
+        why: '$\\delta = ' + fx(s.dec, 2) + '^\\circ$, $\\alpha = ' + fx(s.alt, 2) + '^\\circ$ and $a_s = ' + fx(s.az, 1) + '^\\circ$. Shadow length $= ' + Ho + '/\\tan ' + fx(s.alt, 2) + '^\\circ = ' + fx(Ho / Math.tan(s.alt * RAD), 1) + '$ ft. North–south component: $' + fx(Ho / Math.tan(s.alt * RAD), 1) + ' \\times |\\cos ' + fx(s.az, 1) + '^\\circ| = ' + fx(reach, 1) + '$ ft, or ' + fx(reach, 0) + ' ft to the nearest foot.',
+        meta: { kind: kind, lat: lat, m: dt[0], d: dt[1], hour: hour, Ho: Ho },
+      });
+    }
+    // hot-facade: the facade of a rotated building that the sun faces most nearly head-on
+    const theta = r.int(0, 89), hour = r.pick([9, 9.5, 10, 10.5, 11, 13, 13.5, 14, 15, 15.5, 16]), s = e10Sun(lat, dt[0], dt[1], hour);
+    if (s.alt < 8) again();
+    const ids = r.shuffle(['A', 'B', 'C', 'D']), bears = [0, 1, 2, 3].map(function (k) { return (theta + 90 * k) % 360; });
+    const diff = bears.map(function (b) { const x = Math.abs(((s.az - b + 540) % 360) - 180); return x; });
+    const sd = diff.slice().sort(function (a, b) { return a - b; });
+    if (sd[0] > 37 || sd[1] - sd[0] < 16) again();
+    const best = ids[diff.indexOf(sd[0])], give = r.rand() < 0.5;
+    const tableT = '| Facade | Faces compass bearing |\n|---|---:|\n' + ids.map(function (id, k) { return '| ' + id + ' | ' + bears[k] + '° |'; }).join('\n');
+    return hot({
+      prompt: 'The plan shows the building of ' + proj + ' on its site, turned so that its four facades face the bearings in the table (degrees clockwise from true north).\n\n' + tableT + '\n\n' +
+        (give ? 'At ' + e10When(dt[0], dt[1], hour).split(' at ')[1].replace(' solar time', '') + ' solar time on ' + MONTHS[dt[0] - 1] + ' ' + dt[1] + ' at latitude ' + lat + '°N, the sun\'s compass bearing is ' + fx(s.az, 0) + '° (and it is above the horizon). '
+          : e10SunFormulas() + E10AZTEXT + 'Find the sun\'s bearing at ' + e10When(dt[0], dt[1], hour).split(' at ')[1].replace(' solar time', '') + ' solar time on ' + MONTHS[dt[0] - 1] + ' ' + dt[1] + ' (day number $n = ' + s.n + '$) at latitude ' + lat + '°N. ') +
+        'Click the facade that receives the sun most nearly head-on, the one whose outward bearing is closest to the sun\'s bearing.',
+      drawing: e10SiteFig(theta, ids), answer: [best],
+      hints: ['Find the sun\'s compass bearing first, then compare it with the bearing each facade faces.', 'The facade that gets the sun head-on is the one for which the difference between its bearing and the sun\'s bearing is smallest.'],
+      why: 'The sun\'s bearing is ' + fx(s.az, 1) + '°. The differences from the facade bearings are ' + ids.map(function (id, k) { return id + ' (' + bears[k] + '°) ' + fx(diff[k], 0) + '°'; }).join(', ') + '. Facade ' + best + ' has the smallest difference, ' + fx(sd[0], 0) + '°, so the sun strikes it most nearly head-on.',
+      meta: { kind: kind, lat: lat, m: dt[0], d: dt[1], hour: hour, theta: theta, ids: ids, bears: bears, variant: give ? 'given' : 'compute' },
     });
   };

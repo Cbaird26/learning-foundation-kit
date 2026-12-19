@@ -394,3 +394,681 @@
       why: 'The ratings are ' + els.map(function (e) { return nm[e].toLowerCase() + ' ' + rt[e] + ' h'; }).join(', ') + '. The highest is ' + mx + ' h, for the ' + nm[top[0]].toLowerCase() + ', which is the element to click.',
       meta: { kind: 'hot-section', ratings: rt } });
   };
+
+  // ===== C14-04: allowable height and area =====
+  // a site plan: a building with an open-space strip on each side; sides = {north: {w: ft, label}, east: ..., south: ..., west: ...}; ids true makes the strips clickable
+  function k14Front(sides, ids) {
+    const d = dw(700, 400, 'Site plan: open space around a building (not to scale)');
+    const bx = 260, by = 135, bw = 180, bh = 110;
+    const th = function (w) { return Math.max(24, Math.min(84, w * 2.4)); };
+    const tN = th(sides.north.w), tS = th(sides.south.w), tE = th(sides.east.w), tW = th(sides.west.w);
+    d.shapes.push(sRect(ids ? 'north-side' : null, bx, by - tN, bw, tN, { fill: 'none', weight: 1 }));
+    d.shapes.push(sRect(ids ? 'south-side' : null, bx, by + bh, bw, tS, { fill: 'none', weight: 1 }));
+    d.shapes.push(sRect(ids ? 'east-side' : null, bx + bw, by, tE, bh, { fill: 'none', weight: 1 }));
+    d.shapes.push(sRect(ids ? 'west-side' : null, bx - tW, by, tW, bh, { fill: 'none', weight: 1 }));
+    d.shapes.push(sRect(null, bx, by, bw, bh, { fill: 'dark', weight: 3 }));
+    d.shapes.push(sText(bx + bw / 2, by + bh / 2, 'Building', { anchor: 'middle', size: 14 }));
+    d.shapes.push(sText(bx + bw / 2, by - tN - 12, sides.north.label + ', ' + sides.north.w + ' ft', { anchor: 'middle', size: 14 }));
+    d.shapes.push(sText(bx + bw / 2, by + bh + tS + 12, sides.south.label + ', ' + sides.south.w + ' ft', { anchor: 'middle', size: 14 }));
+    d.shapes.push(sText(bx + bw + tE + 8, by + bh / 2, sides.east.label + ',', { size: 14 }));
+    d.shapes.push(sText(bx + bw + tE + 8, by + bh / 2 + 18, sides.east.w + ' ft', { size: 14 }));
+    d.shapes.push(sText(bx - tW - 8, by + bh / 2, sides.west.label + ',', { anchor: 'end', size: 14 }));
+    d.shapes.push(sText(bx - tW - 8, by + bh / 2 + 18, sides.west.w + ' ft', { anchor: 'end', size: 14 }));
+    d.shapes.push(sNorth(660, 50, 14));
+    return d;
+  }
+  const k14Open = ['Public street', 'Public alley', 'Open yard'];
+  // a design that needs the type at index kk: AH, AS, AA are the allowable height, stories and area of each type (increasing); bind is the binding limit
+  function k14Design(r, AH, AS, AA, kk, bind) {
+    const lo = [AH[kk - 1], AS[kk - 1], AA[kk - 1]], hi = [AH[kk], AS[kk], AA[kk]], v = [0, 0, 0];
+    for (let c = 0; c < 3; c++) {
+      if (c === bind) {
+        if (hi[c] - lo[c] < (c === 2 ? 300 : 1)) again();
+        v[c] = c === 1 ? r.int(lo[c] + 1, hi[c]) : c === 0 ? Math.floor(lo[c] + 1 + r.rand() * (hi[c] - lo[c] - 1)) : Math.ceil((lo[c] + (hi[c] - lo[c]) * r.step(0.2, 0.9, 0.1)) / 100) * 100;
+      } else v[c] = c === 1 ? r.int(Math.max(1, lo[c] - 1), lo[c]) : c === 0 ? Math.round(lo[c] * r.step(0.6, 1, 0.05)) : Math.round(lo[c] * r.step(0.4, 1, 0.05) / 100) * 100;
+    }
+    return v;
+  }
+
+  G['C14-04'] = function (r) {
+    const kind = r.pick(['area', 'stories', 'type', 'hot']);
+    if (kind === 'area' || kind === 'hot') {
+      const L = r.step(120, 260, 10), Wd = r.step(70, 160, 10), P = 2 * (L + Wd);
+      const q = { north: [L], south: [L], east: [Wd], west: [Wd] };
+      const names = ['north', 'east', 'south', 'west'], sd = {};
+      if (kind === 'hot') {
+        const win = r.pick(names);
+        names.forEach(function (n) { sd[n] = { len: q[n][0], w: n === win ? r.int(20, 40) : r.int(4, 18), label: r.pick(k14Open) }; });
+        const nonq = names.filter(function (n) { return n !== win; });
+        return hot({
+          prompt: 'The site plan below shows a building with the open space or public way on each of its four sides; the width of each is written beside it. In this problem a side counts as open frontage when it faces a public way or open space that is at least 20 ft wide, measured at right angles to the side. Click the side of the building that qualifies as open frontage.',
+          drawing: k14Front(sd, true), answer: [win + '-side'],
+          hints: ['Compare the width written beside each side with the 20-ft minimum.', 'Only the side whose open space is at least 20 ft wide counts, whatever kind of space it is.'],
+          why: 'The widths are ' + names.map(function (n) { return n + ' ' + sd[n].w + ' ft'; }).join(', ') + '. Only the ' + win + ' side has a width of at least 20 ft (' + sd[win].w + ' ft), so it is the open frontage. The other sides are ' + nonq.map(function (n) { return sd[n].w; }).join(', ') + ' ft wide, under the 20-ft minimum.',
+          meta: { kind: 'hot-frontage', widths: { north: sd.north.w, east: sd.east.w, south: sd.south.w, west: sd.west.w } } });
+      }
+      names.forEach(function (n) { sd[n] = { len: q[n][0], w: r.pick([6, 10, 14, 22, 25, 30, 36, 45]), label: r.pick(k14Open) }; });
+      const qual = names.filter(function (n) { return sd[n].w >= 20; });
+      const F = qual.reduce(function (t, n) { return t + sd[n].len; }, 0);
+      if (!qual.length || F / P < 0.3) again();
+      const Wavg = qual.reduce(function (t, n) { return t + sd[n].len * Math.min(sd[n].w, 30); }, 0) / F;
+      const fp = roundTo(F / P, 3), Wr = roundTo(Wavg, 3), If = roundTo((fp - 0.25) * Wr / 30, 3);
+      const At = r.step(12000, 36000, 1000), Is = r.pick([0, 2]);
+      const Aa = roundTo(At * (1 + If + Is), 0), a = Math.round(Aa * r.step(0.7, 1.3, 0.05) / 10) * 10, mg = Aa - a;
+      const tl = Math.max(1, k14Up(At * 0.0012));
+      if (Math.abs(mg) < Math.max(200, 4 * tl)) again();
+      const rows = [['Perimeter $P$ (ft)', { v: P, tol: 0 }], ['Frontage length $F$ on sides at least 20 ft wide (ft)', { v: F, tol: 0 }], ['$F/P$', { v: fp, tol: 0.0005 }],
+        ['Width $W$ (ft): the average width of the qualifying sides weighted by length, each side counted as no more than 30 ft', { v: Wr, tol: 0.0005 }], ['Frontage increase $I_f$', { v: If, tol: 0.001 }],
+        ['Allowable area per story $A_a$ (ft\u00b2)', { v: Aa, tol: tl }], ['Does the proposed story comply (area no more than $A_a$)? Enter 1 for yes, 0 for no', { v: mg >= 0 ? 1 : 0, tol: 0 }]];
+      return tb({
+        prompt: 'A one-story Group B building ' + L + ' ft by ' + Wd + ' ft has the open space and public ways below on its four sides (invented site).' + fig(k14Front(sd, false)) +
+          'Use $I_f = \\left(\\dfrac{F}{P} - 0.25\\right)\\dfrac{W}{30}$, where $F$ is the length of perimeter that faces a public way or open space at least 20 ft wide, $P$ is the perimeter and $W$ is the width of that open space, taken as no more than 30 ft. The tabular area is $A_t$ = ' + fmtc(At, 0) +
+          ' ft\u00b2, the sprinkler increase is $I_s$ = ' + (Is ? '2.0 (sprinklered throughout)' : '0 (not sprinklered)') + ', and $A_a = A_t(1 + I_f + I_s)$. The proposed story is ' + fmtc(a, 0) + ' ft\u00b2. Fill in each step. Round $F/P$, $W$ and $I_f$ to three decimal places and carry the rounded values forward; round the areas to the nearest whole ft\u00b2.',
+        header: ['Step', 'Value'], rows: rows,
+        hints: ['The perimeter is twice the sum of the two dimensions; the frontage $F$ adds the lengths of the sides whose open space is at least 20 ft wide.', 'Weight each qualifying width (capped at 30 ft) by its side length to get $W$, then use the formula for $I_f$ and finish with $A_a$.'],
+        why: '$P = 2(' + L + ' + ' + Wd + ') = ' + P + '$ ft. The qualifying sides are ' + qual.join(', ') + ', so $F = ' + F + '$ ft and $F/P = ' + fx(fp, 3) + '$. $W$ = ' + fx(Wr, 3) + ' ft. $I_f = (' + fx(fp, 3) + ' - 0.25)(' + fx(Wr, 3) + '/30) = ' + fx(If, 3) + '$. $A_a = ' + fmtc(At, 0) + '(1 + ' + fx(If, 3) + ' + ' + Is + ') = ' + fmtc(Aa, 0) + '$ ft\u00b2. The proposed story is ' + fmtc(a, 0) + ' ft\u00b2, which is ' + fmtc(Math.abs(mg), 0) + ' ft\u00b2 ' + (mg >= 0 ? 'under' : 'over') + ' the allowable area, so it ' + (mg >= 0 ? 'complies' : 'does not comply') + '.',
+        meta: { kind: kind, L: L, W: Wd, sides: sd, At: At, Is: Is, a: a } });
+    }
+    if (kind === 'stories') {
+      const S = r.int(2, 6), H = r.pick([45, 50, 55, 65, 75, 85]), h1 = r.pick([14, 16, 18]), hf = r.pick([11, 12, 12.5, 13]);
+      const ls = S + 1, lh = H + 20, byH = 1 + k14Dn((lh - h1) / hf), ans = Math.min(ls, byH);
+      if (byH === ls) again();
+      return num({
+        prompt: 'A Group B building will be sprinklered throughout. The invented table gives, for its construction type, an allowable height of ' + H + ' ft and ' + S + ' stories above grade plane. Because the building is sprinklered throughout, the limits increase by 20 ft in height and 1 story. The first story is ' + fx(h1, 0) + ' ft high and every story above it is ' + hf +
+          ' ft high (floor to floor, measured from grade plane to the roof). The building must satisfy both the height limit and the story limit. What is the greatest whole number of stories the designer may build above grade?',
+        answer: ans, tol: '0', unit: 'stories',
+        hints: ['Apply the sprinkler increase to both limits, then check each limit separately.', 'For the height limit, subtract the first story\u2019s height from the allowable height and divide by the typical story height, rounding down.'],
+        why: 'With sprinklers the limits are ' + ls + ' stories and ' + lh + ' ft. Height allows 1 + \u230a(' + lh + ' \u2212 ' + h1 + ')/' + hf + '\u230b = 1 + ' + (byH - 1) + ' = ' + byH + ' stories. The story limit allows ' + ls + '. The smaller governs: ' + ans + ' stories.',
+        meta: { kind: kind, S: S, H: H, h1: h1, hf: hf } });
+    }
+    // type: the least restrictive type of four that permits a design, with the sprinkler and frontage increases
+    const st = r.int(0, 2), idx = [0, 1, 2, 3].map(function (i) { return i + st; }), spr = r.rand() < 0.6, If = r.step(0.1, 0.6, 0.05), Is = spr ? 2 : 0;
+    const Hs = idx.map(function (i) { return k14TyH[i]; }), Ss = idx.map(function (i) { return k14TyS[i]; }), As = idx.map(function (i) { return k14TyA[i]; });
+    const AH = Hs.map(function (x) { return x + (spr ? 20 : 0); }), AS = Ss.map(function (x) { return x + (spr ? 1 : 0); }), AA = As.map(function (x) { return x * (1 + If + Is); });
+    const kk = r.int(1, 3), bind = r.int(0, 2), val = k14Design(r, AH, AS, AA, kk, bind);
+    const pass = function (j) { return val[0] <= AH[j] && val[1] <= AS[j] && val[2] <= AA[j]; };
+    let right = -1; for (let j = 0; j < 4; j++) if (pass(j)) { right = j; break; }
+    if (right !== kk) again();
+    const reason = function (j) {
+      if (j > right) return 'it meets every limit but is more protected than necessary, so it is not the least restrictive.';
+      const f = []; if (val[0] > AH[j]) f.push('the ' + val[0] + '-ft height exceeds its ' + AH[j] + ' ft'); if (val[1] > AS[j]) f.push(val[1] + ' stories exceeds its ' + AS[j]); if (val[2] > AA[j]) f.push('the ' + fmtc(val[2], 0) + ' ft\u00b2 story exceeds its allowable ' + fmtc(AA[j], 0) + ' ft\u00b2');
+      return 'it fails: ' + f.join(' and ') + '.';
+    };
+    const tab = k14Md(['Type', 'Height (ft)', 'Stories', 'Tabular area per story (ft\u00b2)'], idx.map(function (i, j) { return ['Type ' + k14Ty[i], String(Hs[j]), String(Ss[j]), fmtc(As[j], 0)]; }));
+    return k14Mc(r, {
+      prompt: 'The invented table below gives the tabular limits for a Group B building. ' + (spr ? 'The building is sprinklered throughout, which adds 1 story and 20 ft to the height and adds $I_s = 2.0$ to the area factor.' : 'The building is not sprinklered, so no sprinkler increases apply.') +
+        ' The frontage increase is $I_f = ' + fx(If, 2) + '$, and the allowable area per story is $A_a = A_t(1 + I_f + I_s)$.\n\n' + tab + '\nThe design is ' + val[0] + ' ft high with ' + val[1] + ' stories and ' + fmtc(val[2], 0) + ' ft\u00b2 on each story. Which is the least restrictive of these types that permits the design?',
+      right: 'Type ' + k14Ty[idx[right]], wrong: [0, 1, 2, 3].filter(function (j) { return j !== right; }).map(function (j) { return { t: 'Type ' + k14Ty[idx[j]], why: reason(j) }; }),
+      hints: ['Apply the increases to each type\u2019s tabular limits first: height and stories get the sprinkler increase, and the area is multiplied by $(1 + I_f + I_s)$.', 'Test the types from the least protected up; the first one whose three adjusted limits all cover the design is the answer.'],
+      why: 'The adjusted limits are ' + idx.map(function (i, j) { return 'Type ' + k14Ty[i] + ': ' + AH[j] + ' ft, ' + AS[j] + ' stories, ' + fmtc(AA[j], 0) + ' ft\u00b2'; }).join('; ') + '. The first type that covers ' + val[0] + ' ft, ' + val[1] + ' stories and ' + fmtc(val[2], 0) + ' ft\u00b2 is Type ' + k14Ty[idx[right]] + '.',
+      meta: { kind: kind, types: idx.map(function (i) { return k14Ty[i]; }), H: Hs, S: Ss, A: As, spr: spr, If: If, design: val, right: 'Type ' + k14Ty[idx[right]] } });
+  };
+
+  // ===== C14-05: occupant load =====
+  // invented occupant load factors (ft2 per occupant) and their basis
+  const k14OL = [['Business offices', 150, 'gross'], ['Assembly with tables and chairs', 15, 'net'], ['Classrooms', 20, 'net'], ['Mercantile sales floor', 60, 'gross'], ['Commercial kitchen', 200, 'gross'],
+    ['Storage', 300, 'gross'], ['Exercise room', 50, 'gross'], ['Library reading room', 50, 'net']];
+  const k14OLoad = function (gross, ded, f, basis) { return k14Up((basis === 'net' ? gross - ded : gross) / f); };
+
+  G['C14-05'] = function (r) {
+    const kind = r.pick(['floor', 'net', 'twouse', 'seats', 'errors', 'hot']);
+    if (kind === 'floor' || kind === 'hot') {
+      const n = kind === 'floor' ? 4 : 5, rooms = k14Take(r, k14OL, n).map(function (u) {
+        const gross = r.step(400, 2400, 20), ded = u[2] === 'net' ? r.step(40, 160, 10) : r.step(0, 100, 10);
+        return { use: u[0], f: u[1], basis: u[2], gross: gross, ded: ded, used: u[2] === 'net' ? gross - ded : gross, load: k14OLoad(gross, ded, u[1], u[2]) };
+      });
+      if (kind === 'floor') {
+        const total = rooms.reduce(function (t, q) { return t + q.load; }, 0);
+        const rows = rooms.map(function (q, k) { return ['Room ' + (101 + k), q.use, fmtc(q.gross, 0), String(q.ded), String(q.f), q.basis, { v: q.used, tol: 0 }, { v: q.load, tol: 0 }]; });
+        rows.push(['Floor total', '', '', '', '', '', '', { v: total, tol: 0 }]);
+        return tb({
+          prompt: 'The first floor of the Lakeview Community Center (invented) has the rooms below. The occupant load factors (invented values, adapted for this problem) are in ft\u00b2 per occupant and each applies to the gross or the net area as shown. The deductions are closets, toilet rooms and equipment spaces that are subtracted only where the factor is based on net area; where the factor is based on gross area, use the gross area. For each room, find the area used and the occupant load, rounding each room\u2019s load up to a whole number of occupants, and then add the rounded loads for the floor.',
+          header: ['Room', 'Use', 'Gross area (ft\u00b2)', 'Deductions (ft\u00b2)', 'Factor', 'Basis', 'Area used (ft\u00b2)', 'Occupant load'], rows: rows,
+          hints: ['First decide, room by room, whether the area used is the gross area or the gross area less the deductions.', 'Divide the area used by the factor, round that room\u2019s load up, and only then add the rooms.'],
+          why: rooms.map(function (q, k) { return 'Room ' + (101 + k) + ': ' + (q.basis === 'net' ? fmtc(q.gross, 0) + ' \u2212 ' + q.ded + ' = ' + fmtc(q.used, 0) + ' ft\u00b2 net' : fmtc(q.gross, 0) + ' ft\u00b2 gross') + ', ' + fmtc(q.used, 0) + '/' + q.f + ' = ' + fx(q.used / q.f, 2) + ', rounded up to ' + q.load; }).join('. ') + '. The floor total is ' + rooms.map(function (q) { return q.load; }).join(' + ') + ' = ' + total + ' occupants.',
+          meta: { kind: kind, rooms: rooms.map(function (q) { return { f: q.f, basis: q.basis, gross: q.gross, ded: q.ded }; }) } });
+      }
+      const loads = rooms.map(function (q) { return q.load; }), mx = Math.max.apply(null, loads), srt = loads.slice().sort(function (a, b) { return b - a; });
+      if (srt[1] > 0.92 * srt[0]) again();
+      const k = loads.indexOf(mx);
+      const pos = [[20, 30, 210, 120], [240, 30, 210, 120], [460, 30, 210, 120], [20, 190, 320, 120], [350, 190, 320, 120]];
+      const d = dw(720, 330, 'Floor plan (not to scale; areas are in the table)');
+      rooms.forEach(function (q, j) { d.shapes.push(sRect('room-' + k14LET[j].toLowerCase(), pos[j][0], pos[j][1], pos[j][2], pos[j][3], { weight: 2, label: k14LET[j] })); });
+      d.shapes.push(sRect(null, 20, 150, 650, 40, { fill: 'none', weight: 1 }));
+      d.shapes.push(sText(345, 170, 'Corridor', { anchor: 'middle', size: 14 }));
+      d.shapes.push(sNorth(700, 40, 12));
+      const tab = k14Md(['Room', 'Use', 'Gross area (ft\u00b2)', 'Deductions (ft\u00b2)', 'Factor (ft\u00b2 per occupant)', 'Basis'], rooms.map(function (q, j) { return [k14LET[j], q.use, fmtc(q.gross, 0), String(q.ded), String(q.f), q.basis]; }));
+      return hot({
+        prompt: 'The plan shows five rooms of a building, lettered A to E. Their uses, areas and invented occupant load factors are in the table. Deductions (closets and equipment spaces) are subtracted only where the factor is based on net area; where it is based on gross area, use the gross area. Each room\u2019s load is rounded up to a whole number.\n\n' + tab + '\nClick the room with the largest occupant load.',
+        drawing: d, answer: ['room-' + k14LET[k].toLowerCase()],
+        hints: ['Find the area used in each room (gross or net as the basis says) and divide it by the room\u2019s factor.', 'The largest room is not necessarily the one with the largest load, because the factors differ.'],
+        why: 'The loads are ' + rooms.map(function (q, j) { return k14LET[j] + ' = ' + q.load; }).join(', ') + ' occupants (area used divided by the factor, rounded up). The largest is room ' + k14LET[k] + ', ' + mx + ' occupants.',
+        meta: { kind: 'hot-largest', rooms: rooms.map(function (q, j) { return { id: 'room-' + k14LET[j].toLowerCase(), f: q.f, basis: q.basis, gross: q.gross, ded: q.ded }; }) } });
+    }
+    if (kind === 'net') {
+      const a = r.step(40, 90, 2), b = r.step(30, 60, 2), sa = r.step(10, 20, 2), sb = r.step(10, 24, 2), cn = r.int(1, 3), ca = r.pick([6, 8]), cb = r.pick([6, 8]);
+      const f = r.pick([7, 15, 20]), gross = a * b, ded = sa * sb + cn * ca * cb, net = gross - ded;
+      const ans = k14Up(net / f);
+      return num({
+        prompt: 'A multipurpose room in a school (invented) measures ' + a + ' ft by ' + b + ' ft to the inside of its walls. It contains a raised stage ' + sa + ' ft by ' + sb + ' ft and ' + cn + (cn === 1 ? ' storage closet ' : ' storage closets ') + ca + ' ft by ' + cb +
+          ' ft each. The invented occupant load factor for the room\u2019s use is ' + f + ' ft\u00b2 per occupant, applied to the net floor area, which excludes the stage and the closets. Find the occupant load of the room, rounded up to a whole number of occupants.',
+        answer: ans, tol: '0', unit: 'occupants',
+        hints: ['The factor applies to the net area, so subtract the stage and the closets from the gross area of the room first.', 'Divide the net area by the factor and round up.'],
+        why: 'Gross area = ' + a + ' \u00d7 ' + b + ' = ' + fmtc(gross, 0) + ' ft\u00b2. Deductions = ' + sa + ' \u00d7 ' + sb + ' + ' + cn + ' \u00d7 ' + ca + ' \u00d7 ' + cb + ' = ' + fmtc(ded, 0) + ' ft\u00b2. Net area = ' + fmtc(net, 0) + ' ft\u00b2. Load = ' + fmtc(net, 0) + '/' + f + ' = ' + fx(net / f, 2) + ', rounded up to ' + ans + ' occupants.',
+        meta: { kind: kind, a: a, b: b, sa: sa, sb: sb, cn: cn, ca: ca, cb: cb, f: f } });
+    }
+    if (kind === 'twouse') {
+      const pairs = r.shuffle([['a gymnasium', 50, 'gross'], ['a banquet hall with tables and chairs', 15, 'net'], ['a reception with standing guests', 5, 'net'], ['a training room', 20, 'net']]).slice(0, 2);
+      const a = r.step(50, 100, 2), b = r.step(40, 70, 2), ded = r.step(100, 400, 20), gross = a * b;
+      const loads = pairs.map(function (p) { return k14Up((p[2] === 'net' ? gross - ded : gross) / p[1]); });
+      if (loads[0] === loads[1]) again();
+      const ans = Math.max(loads[0], loads[1]);
+      return num({
+        prompt: 'A multipurpose room measures ' + a + ' ft by ' + b + ' ft (' + fmtc(gross, 0) + ' ft\u00b2 gross), and ' + ded + ' ft\u00b2 of it is taken by a stage and storage that count as deductions where the factor is based on net area. The room may be used as ' + pairs[0][0] + ' (invented factor ' + pairs[0][1] + ' ft\u00b2 per occupant on the ' + pairs[0][2] +
+          ' area) or as ' + pairs[1][0] + ' (invented factor ' + pairs[1][1] + ' ft\u00b2 per occupant on the ' + pairs[1][2] + ' area). The room is never used for both at once. What occupant load must the room be designed for? Round each load up to a whole number of occupants.',
+        answer: ans, tol: '0', unit: 'occupants',
+        hints: ['Compute the occupant load under each use, using the right area (gross or net) for each factor.', 'A room used two different ways is designed for the larger of the two loads, not their sum.'],
+        why: 'As ' + pairs[0][0] + ': ' + fmtc(pairs[0][2] === 'net' ? gross - ded : gross, 0) + '/' + pairs[0][1] + ' = ' + fx((pairs[0][2] === 'net' ? gross - ded : gross) / pairs[0][1], 2) + ', which is ' + loads[0] + ' occupants. As ' + pairs[1][0] + ': ' + fmtc(pairs[1][2] === 'net' ? gross - ded : gross, 0) + '/' + pairs[1][1] + ' = ' + fx((pairs[1][2] === 'net' ? gross - ded : gross) / pairs[1][1], 2) + ', which is ' + loads[1] + ' occupants. The larger, ' + ans + ', governs.',
+        meta: { kind: kind, gross: gross, ded: ded, uses: pairs.map(function (p) { return { f: p[1], basis: p[2] }; }) } });
+    }
+    if (kind === 'seats') {
+      const N = r.step(80, 320, 4), w = r.int(2, 8), As = r.step(300, 900, 30), fs = r.pick([5, 7, 10]);
+      const stand = k14Up(As / fs), ans = N + w + stand;
+      return num({
+        prompt: 'A lecture hall (invented) has ' + N + ' fixed seats and ' + w + ' wheelchair spaces, and each wheelchair space counts as one occupant in addition to the seats. A standing area at the back of the hall measures ' + fmtc(As, 0) + ' ft\u00b2 net, and the invented occupant load factor for standing space is ' + fs +
+          ' ft\u00b2 per occupant. For fixed seating the load is the number of seats. What is the occupant load of the hall? Round the standing area\u2019s load up to a whole number of occupants.',
+        answer: ans, tol: '0', unit: 'occupants',
+        hints: ['Count the seats and the wheelchair spaces directly; use the factor only for the standing area.', 'Round the standing area\u2019s load up, then add the three parts.'],
+        why: 'Fixed seats ' + N + ' + wheelchair spaces ' + w + ' + standing area ' + fmtc(As, 0) + '/' + fs + ' = ' + fx(As / fs, 2) + ', rounded up to ' + stand + '. The total is ' + N + ' + ' + w + ' + ' + stand + ' = ' + ans + ' occupants.',
+        meta: { kind: kind, N: N, w: w, As: As, fs: fs } });
+    }
+    // errors: one space with a short table of factors; the wrong choices are real errors
+    for (let t = 0; t < 60; t++) {
+    const tabu = k14Take(r, k14OL, 3), u = tabu[0], other = tabu[1];
+    const gross = r.step(600, 3000, 20), ded = r.step(60, 240, 10);
+    const used = u[2] === 'net' ? gross - ded : gross, alt = u[2] === 'net' ? gross : gross - ded;
+    const right = k14Up(used / u[1]), w1 = k14Up(alt / u[1]), w2 = k14Dn(used / u[1]), w3 = k14Up(used / other[1]);
+    if (!spread([right, w1, w2, w3], 0.02)) continue;
+    return k14Mc(r, {
+      prompt: 'A space of ' + fmtc(gross, 0) + ' ft\u00b2 gross, with ' + ded + ' ft\u00b2 of closets and equipment space, is used as ' + u[0].toLowerCase() + '. The invented table of factors (ft\u00b2 per occupant) is:\n\n' + k14Md(['Use', 'Factor', 'Basis'], tabu.map(function (q) { return [q[0], String(q[1]), q[2]]; })) +
+        '\nWhat is the occupant load of the space, rounded up to a whole occupant?',
+      right: right + ' occupants', wrong: [
+        { t: w1 + ' occupants', why: 'it used the ' + (u[2] === 'net' ? 'gross' : 'net') + ' area, but the factor for ' + u[0].toLowerCase() + ' is based on the ' + u[2] + ' area.' },
+        { t: w2 + ' occupants', why: 'it rounded down; an occupant load always rounds up to a whole person.' },
+        { t: w3 + ' occupants', why: 'it used the factor of ' + other[0].toLowerCase() + ' (' + other[1] + ' ft\u00b2), the wrong row of the table.' }],
+      hints: ['Check whether the factor for this use is based on the net or the gross area before choosing the area.', 'Divide that area by the factor for this use only, and round up.'],
+      why: 'The factor for ' + u[0].toLowerCase() + ' is ' + u[1] + ' ft\u00b2 per occupant on the ' + u[2] + ' area. The area used is ' + fmtc(used, 0) + ' ft\u00b2' + (u[2] === 'net' ? ' (' + fmtc(gross, 0) + ' \u2212 ' + ded + ')' : '') + ', so the load is ' + fmtc(used, 0) + '/' + u[1] + ' = ' + fx(used / u[1], 2) + ', rounded up to ' + right + '.',
+      meta: { kind: kind, gross: gross, ded: ded, f: u[1], basis: u[2], fother: other[1], right: right + ' occupants' } });
+    }
+    again();
+  };
+
+  // ===== C14-06: means of egress =====
+  const k14Exits = function (N) { return N <= 49 ? 1 : N <= 500 ? 2 : N <= 1000 ? 3 : 4; };
+  const k14ExT = 'Exits required by occupant load: 1 exit for a load up to 49, 2 exits for 50 to 500, 3 exits for 501 to 1,000, and 4 exits for more than 1,000.';
+
+  G['C14-06'] = function (r) {
+    const kind = r.pick(['exits', 'width', 'doors', 'sep', 'travel', 'hot']);
+    if (kind === 'exits') {
+      const rooms = k14Take(r, k14OL, r.int(3, 4)).map(function (u) { const a = r.step(300, 14000, 100); return { use: u[0], f: u[1], basis: u[2], a: a, load: k14Up(a / u[1]) }; });
+      const N = rooms.reduce(function (t, q) { return t + q.load; }, 0);
+      [49, 50, 500, 501, 1000, 1001].forEach(function (b) { if (Math.abs(N - b) <= 0.04 * b) again(); });
+      if (N < 20 || N > 1800) again();
+      const ans = k14Exits(N);
+      return num({
+        prompt: 'One story of a building (invented) has the spaces below. Each area is the area the factor applies to, and the invented occupant load factors are in ft\u00b2 per occupant.\n\n' +
+          k14Md(['Space', 'Area (ft\u00b2)', 'Factor'], rooms.map(function (q) { return [q.use, fmtc(q.a, 0), String(q.f)]; })) + '\n' + k14ExT + ' Round each space\u2019s load up to a whole number of occupants, add the loads, and give the number of exits the story requires as a whole number.',
+        answer: ans, tol: '0', unit: 'exits',
+        hints: ['Find the load of each space by dividing its area by its factor and rounding up, then add the loads.', 'Compare the story\u2019s total with the thresholds that set the number of exits.'],
+        why: rooms.map(function (q) { return q.use + ': ' + fmtc(q.a, 0) + '/' + q.f + ' = ' + fx(q.a / q.f, 2) + ' \u2192 ' + q.load; }).join('; ') + '. The story\u2019s load is ' + rooms.map(function (q) { return q.load; }).join(' + ') + ' = ' + fmtc(N, 0) + ' occupants, so the story needs ' + ans + ' exits.',
+        meta: { kind: kind, rooms: rooms.map(function (q) { return { a: q.a, f: q.f }; }) } });
+    }
+    if (kind === 'width') {
+      const ns = r.pick([2, 3]), N = ns * r.int(60, 400), fct = 0.3, w = fct * N / ns, ans = Math.max(w, 44);
+      return num({
+        prompt: 'A story of an office building (invented) has an occupant load of ' + fmtc(N, 0) + ', and its occupants are shared equally among ' + ns + ' exit stairs. For stairs the invented egress width factor is 0.3 in. per occupant, and no stair may be narrower than 44 in. What is the least width, in inches, of each stair? Give your answer to the nearest 0.1 in.',
+        answer: fx(ans, 1), tol: '0.05', unit: 'in.',
+        hints: ['Each stair serves ' + 'the load divided by the number of stairs.', 'Multiply that load by the width factor, then compare the result with the 44-in. minimum and take the larger.'],
+        why: 'Each stair serves ' + fmtc(N, 0) + '/' + ns + ' = ' + fmtc(N / ns, 0) + ' occupants, so the width from the factor is 0.3 \u00d7 ' + fmtc(N / ns, 0) + ' = ' + fx(w, 1) + ' in. The minimum is 44 in., so each stair must be ' + fx(ans, 1) + ' in. wide' + (w < 44 ? ' (the minimum governs).' : '.'),
+        meta: { kind: kind, N: N, ns: ns } });
+    }
+    if (kind === 'doors') {
+      const N = r.step(60, 700, 10), cw = r.pick([32, 34, 36]), req = 0.2 * N, ans = Math.max(2, k14Up(req / cw));
+      return num({
+        prompt: 'An assembly room (invented) has an occupant load of ' + N + '. Its exit doors are ' + cw + ' in. clear width each. The invented egress width factor for doors is 0.2 in. per occupant, and a room with a load of 50 or more needs at least 2 exit doors. How many exit doors does the room need? Round up to a whole number of doors.',
+        answer: ans, tol: '0', unit: 'doors',
+        hints: ['Find the total clear width the factor requires, then see how many doors of the given clear width provide it.', 'Check the result against the minimum of 2 doors for a load of 50 or more.'],
+        why: 'Required width = 0.2 \u00d7 ' + N + ' = ' + fx(req, 1) + ' in. Each door gives ' + cw + ' in., so ' + fx(req, 1) + '/' + cw + ' = ' + fx(req / cw, 2) + ', rounded up to ' + k14Up(req / cw) + ' doors. The load is 50 or more, so at least 2 doors are needed; the room needs ' + ans + '.',
+        meta: { kind: kind, N: N, cw: cw } });
+    }
+    if (kind === 'sep') {
+      const L = r.step(90, 200, 10), W = r.step(50, 100, 10), spr = r.rand() < 0.5, fr = spr ? 3 : 2, D = Math.hypot(L, W), req = D / fr;
+      if (r.rand() < 0.5) {
+        return num({
+          prompt: 'A rectangular floor of a building (invented) measures ' + L + ' ft by ' + W + ' ft, and the building is ' + (spr ? '' : 'not ') + 'sprinklered throughout. Two exits are required. The invented rule says they must be separated by at least one-half of the overall diagonal of the area served, or one-third of the diagonal where the building is sprinklered throughout, measured in a straight line between the exits. What is the least separation, to the nearest foot?',
+          answer: roundTo(req, 0), tol: '0.5', unit: 'ft',
+          hints: ['The overall diagonal of a rectangle comes from the Pythagorean theorem.', 'Take the fraction that matches the sprinkler condition: ' + (spr ? 'one-third' : 'one-half') + '.'],
+          why: 'The diagonal is $D = \\sqrt{' + L + '^2 + ' + W + '^2} = ' + fx(D, 1) + '$ ft. The building is ' + (spr ? '' : 'not ') + 'sprinklered, so the separation is at least $D/' + fr + ' = ' + fx(req, 1) + '$ ft, or ' + roundTo(req, 0) + ' ft to the nearest foot.',
+          meta: { kind: kind, L: L, W: W, spr: spr, mode: 'min' } });
+      }
+      const y1 = r.step(10, W - 10, 5), x2 = r.step(10, L - 10, 5), act = Math.hypot(x2, W - y1), mg = roundTo(act - req, 0);
+      if (Math.abs(act - req) < 3 || Math.abs(Math.abs(act - req) % 1 - 0.5) < 0.05) again();
+      return num({
+        prompt: 'A rectangular floor measures ' + L + ' ft (east\u2013west) by ' + W + ' ft (north\u2013south), and the building is ' + (spr ? '' : 'not ') + 'sprinklered throughout. Exit 1 is on the west wall, ' + y1 + ' ft north of the southwest corner. Exit 2 is on the north wall, ' + x2 +
+          ' ft east of the northwest corner. The invented rule requires the exits to be at least one-half of the overall diagonal apart, or one-third where sprinklered throughout, measured in a straight line. Find the actual separation minus the required separation, to the nearest foot (a negative result means the exits are too close).',
+        answer: mg, tol: '0.5', unit: 'ft',
+        hints: ['The straight-line distance between the exits comes from the east\u2013west and north\u2013south differences in their positions.', 'Subtract the required separation (a fraction of the floor\u2019s diagonal) from the actual separation.'],
+        why: 'The two exits differ by ' + x2 + ' ft east\u2013west and ' + (W - y1) + ' ft north\u2013south, so the actual separation is $\\sqrt{' + x2 + '^2 + ' + (W - y1) + '^2} = ' + fx(act, 1) + '$ ft. The diagonal is $\\sqrt{' + L + '^2 + ' + W + '^2} = ' + fx(D, 1) + '$ ft, so the required separation is $D/' + fr + ' = ' + fx(req, 1) + '$ ft. The difference is ' + fx(act - req, 1) + ' ft, or ' + mg + ' ft to the nearest foot.',
+        meta: { kind: kind, L: L, W: W, spr: spr, y1: y1, x2: x2, mode: 'margin' } });
+    }
+    if (kind === 'travel') {
+      const spr = r.rand() < 0.5, lim = spr ? 300 : 200, ex = r.int(14, 40), ey = r.int(10, 30), c1 = r.int(30, 110), c2 = r.int(8, 30);
+      const diag = Math.hypot(ex, ey), tot = diag + c1 + c2, mg = lim - tot;
+      if (mg < 3 || Math.abs((mg % 1) - 0.5) < 0.06) again();
+      return num({
+        prompt: 'In a Group B building (invented), the most remote point of an open office is ' + ex + ' ft east and ' + ey + ' ft north of the office door, and a person walks straight to the door. From the door the path runs ' + c1 + ' ft along a corridor and then ' + c2 + ' ft to the exit door. The building is ' + (spr ? '' : 'not ') +
+          'sprinklered throughout, and the invented limit on travel distance is ' + lim + ' ft (' + (spr ? 'sprinklered' : 'unsprinklered') + '). How many more feet of travel could the path add and still meet the limit? Give your answer to the nearest foot.',
+        answer: roundTo(mg, 0), tol: '0.5', unit: 'ft',
+        hints: ['Travel distance is measured along the path a person walks, so the walk across the office is the hypotenuse of a right triangle.', 'Add the straight walk, the corridor and the last leg, then subtract the total from the limit.'],
+        why: 'The walk across the office is $\\sqrt{' + ex + '^2 + ' + ey + '^2} = ' + fx(diag, 1) + '$ ft. The total path is ' + fx(diag, 1) + ' + ' + c1 + ' + ' + c2 + ' = ' + fx(tot, 1) + ' ft. The limit is ' + lim + ' ft, so ' + fx(mg, 1) + ' ft remain, or ' + roundTo(mg, 0) + ' ft to the nearest foot.',
+        meta: { kind: kind, ex: ex, ey: ey, c1: c1, c2: c2, spr: spr } });
+    }
+    // hot: click the candidate location for the second exit that meets the separation rule
+    const L = r.step(100, 200, 10), W = r.step(60, 100, 10), spr = r.rand() < 0.5, fr = spr ? 3 : 2, D = Math.hypot(L, W), req = D / fr, y1 = r.step(15, W - 15, 5);
+    const sc = Math.min(560 / L, 270 / W), X0 = 70, Y0 = 50;
+    const px = function (p) { return [X0 + p[0] * sc, Y0 + (W - p[1]) * sc]; };
+    const perim = function () {
+      const e = r.int(0, 3);
+      if (e === 0) return [0, r.step(5, W - 5, 5)]; if (e === 1) return [r.step(5, L - 5, 5), W]; if (e === 2) return [L, r.step(5, W - 5, 5)]; return [r.step(5, L - 5, 5), 0];
+    };
+    let cand = null;
+    for (let t = 0; t < 800 && !cand; t++) {
+      const cs = [perim(), perim(), perim(), perim(), perim()], ds = cs.map(function (c) { return k14Dist(c, [0, y1]); });
+      const good = ds.filter(function (x) { return x >= 1.08 * req; }).length, bad = ds.filter(function (x) { return x <= 0.92 * req; }).length;
+      if (good !== 1 || bad !== 4) continue;
+      let okp = true;
+      const P = cs.map(px).concat([px([0, y1])]);
+      for (let i = 0; i < P.length && okp; i++) for (let j = i + 1; j < P.length; j++) if (k14Dist(P[i], P[j]) < 34) { okp = false; break; }
+      if (okp) cand = cs;
+    }
+    if (!cand) again();
+    const ds = cand.map(function (c) { return k14Dist(c, [0, y1]); }), win = ds.findIndex(function (x) { return x >= req; });
+    const d = dw(720, Math.round(Y0 + W * sc + 70), 'Floor plan with five candidate locations for the second exit (not to scale)');
+    d.shapes.push(sRect(null, X0, Y0, L * sc, W * sc, { weight: 3 }));
+    const e1 = px([0, y1]);
+    d.shapes.push(sRect(null, e1[0] - 5, e1[1] - 12, 10, 24, { fill: 'solid', weight: 2 }));
+    d.shapes.push(sText(e1[0] + 12, e1[1], 'Exit 1', { size: 14 }));
+    cand.forEach(function (c, j) { const p = px(c); d.shapes.push(sCircle('exit-' + k14LET[j].toLowerCase(), p[0], p[1], 13, { weight: 2, label: k14LET[j], fill: 'white' })); });
+    d.shapes.push(sNorth(680, 40, 12));
+    d.shapes.push(sDim(X0, Y0 + W * sc + 30, X0 + L * sc, Y0 + W * sc + 30, L + ' ft', 0));
+    return hot({
+      prompt: 'The rectangular floor below measures ' + L + ' ft by ' + W + ' ft and is ' + (spr ? '' : 'not ') + 'sprinklered throughout. Exit 1 is on the west wall, ' + y1 + ' ft north of the southwest corner. A second exit is required at one of five candidate locations on the walls, lettered A to E. The invented rule says the two exits must be at least one-half of the overall diagonal of the floor apart, or one-third where sprinklered throughout, measured in a straight line. The positions of the candidates, in feet east and north of the southwest corner, are:\n\n' +
+        k14Md(['Candidate', 'East (ft)', 'North (ft)'], cand.map(function (c, j) { return [k14LET[j], String(c[0]), String(c[1])]; })) + '\nClick the candidate location that meets the separation rule.',
+      drawing: d, answer: ['exit-' + k14LET[win].toLowerCase()],
+      hints: ['Find the required separation first: the overall diagonal of the floor times ' + (spr ? 'one-third' : 'one-half') + '.', 'Measure the straight-line distance from exit 1 to each candidate with the east and north differences.'],
+      why: 'The diagonal is $\\sqrt{' + L + '^2 + ' + W + '^2} = ' + fx(D, 1) + '$ ft, so the required separation is $D/' + fr + ' = ' + fx(req, 1) + '$ ft. The distances from exit 1 are ' + ds.map(function (x, j) { return k14LET[j] + ' ' + fx(x, 1) + ' ft'; }).join(', ') + '. Only ' + k14LET[win] + ' is at least ' + fx(req, 1) + ' ft away.',
+      meta: { kind: 'hot-separation', L: L, W: W, spr: spr, y1: y1, cands: cand } });
+  };
+
+  // ===== C14-07: fire separation =====
+  const k14SepT = { AB: 2, AF: 3, AM: 2, AR: 2, AS: 3, BF: 2, BM: 1, BR: 2, BS: 1, FM: 2, FR: 3, FS: 1, MR: 2, MS: 1, RS: 3 };
+  const k14GL = ['A', 'B', 'F', 'M', 'R', 'S'];
+  const k14Sep = function (a, b, spr) { if (a === b) return 0; const v = k14SepT[[a, b].sort().join('')]; return spr ? Math.max(1, v - 1) : v; };
+  const k14Door = function (wall, cat) { return wall >= 3 ? 3 : wall >= 2 ? 1.5 : wall >= 1 ? (cat === 'exit' ? 1 : 0.75) : 0; };
+  const k14SepMat = function () { return k14Md([''].concat(k14GL.map(function (g) { return 'Group ' + g; })), k14GL.map(function (a) { return ['Group ' + a].concat(k14GL.map(function (b) { return String(k14Sep(a, b, false)); })); })); };
+  const k14DoorTab = k14Md(['Wall rating', 'Required door (fire-protection) rating'], [['3 h', '3 h'], ['2 h', '1.5 h'], ['1 h, exit or shaft enclosure', '1 h'], ['1 h, any other wall', '0.75 h']]);
+  const k14SprRule = ' Where the building is sprinklered throughout, each required separation between occupancies is reduced by 1 h, but not below 1 h.';
+
+  G['C14-07'] = function (r) {
+    const kind = r.pick(['sep', 'openings', 'door', 'schedule', 'hot']);
+    if (kind === 'sep') {
+      const g = k14Take(r, k14GL, 2), spr = r.rand() < 0.5, tf = r.pick([1, 2]), sh = k14Sep(g[0], g[1], spr), ans = Math.max(sh, tf);
+      return num({
+        prompt: 'A building (invented) has a Group ' + g[0] + ' occupancy on the first story and a Group ' + g[1] + ' occupancy on the second story. The invented table below gives the required fire-resistance rating, in hours, of the separation between two occupancies.' + k14SepMat() + k14SprRule +
+          ' The building is ' + (spr ? '' : 'not ') + 'sprinklered throughout. The floor between the stories is also the floor construction of the building\u2019s type, which requires a rating of ' + tf + ' h, and the floor must satisfy both requirements. How many hours of fire resistance must the floor have?',
+        answer: ans, tol: '0', unit: 'hours',
+        hints: ['Find the separation between Group ' + g[0] + ' and Group ' + g[1] + ' in the table, and apply the sprinkler reduction if it applies.', 'The floor must meet the larger of the separation rating and the floor rating that the type of construction requires.'],
+        why: 'The table gives ' + k14Sep(g[0], g[1], false) + ' h between Group ' + g[0] + ' and Group ' + g[1] + '.' + (spr ? ' With sprinklers throughout it is reduced by 1 h but not below 1 h, which gives ' + sh + ' h.' : ' The building is not sprinklered, so ' + sh + ' h applies.') + ' The floor must also have ' + tf + ' h for the type of construction, and the larger governs: ' + ans + ' h.',
+        meta: { kind: kind, g: g, spr: spr, tf: tf } });
+    }
+    if (kind === 'openings') {
+      const L = r.step(40, 120, 5), H = r.pick([10, 12, 14]), nd = r.int(1, 4), nw = r.int(0, 4), wa = r.pick([[4, 5], [3, 4], [5, 6]]);
+      const lim = 0.25 * L * H, used = nd * 21 + nw * wa[0] * wa[1], left = lim - used, ans = k14Dn(left / 21);
+      if (ans < 1 || ans > 9 || Math.abs(left / 21 - Math.round(left / 21)) < 0.04 && left / 21 > 0) again();
+      return num({
+        prompt: 'A fire barrier in a building (invented) is ' + L + ' ft long and ' + H + ' ft high. In this problem the total area of openings in the wall may be no more than 25% of the wall\u2019s area. The wall already has ' + nd + (nd === 1 ? ' door' : ' doors') + ' of 3 ft by 7 ft' + (nw ? ' and ' + nw + (nw === 1 ? ' window' : ' windows') + ' of ' + wa[0] + ' ft by ' + wa[1] + ' ft' : '') +
+          '. How many more 3-ft by 7-ft doors can be added without exceeding the limit? Give the greatest whole number of doors.',
+        answer: ans, tol: '0', unit: 'doors',
+        hints: ['Find the largest total area of openings the wall may have, then subtract the area of the openings already in it.', 'Divide the remaining area by 21 ft\u00b2, the area of one door, and round down.'],
+        why: 'Wall area = ' + L + ' \u00d7 ' + H + ' = ' + fmtc(L * H, 0) + ' ft\u00b2, and 25% of it is ' + fx(lim, 1) + ' ft\u00b2. Existing openings: ' + nd + ' \u00d7 21' + (nw ? ' + ' + nw + ' \u00d7 ' + wa[0] * wa[1] : '') + ' = ' + used + ' ft\u00b2. The remaining area is ' + fx(left, 1) + ' ft\u00b2, which is ' + fx(left / 21, 2) + ' doors, so ' + ans + ' more doors fit.',
+        meta: { kind: kind, L: L, H: H, nd: nd, nw: nw, wa: wa } });
+    }
+    if (kind === 'door' || kind === 'schedule') {
+      const spr = r.rand() < 0.5;
+      if (kind === 'door') {
+        const stair = r.rand() < 0.5;
+        let wall, cat, desc, ctx;
+        if (stair) { const n = r.int(2, 6); wall = n >= 4 ? 2 : 1; cat = 'exit'; desc = 'the enclosure of an exit stair that connects ' + n + ' stories'; ctx = 'In this problem an exit stair enclosure that connects 4 or more stories must be rated 2 h, and one that connects fewer than 4 stories must be rated 1 h.'; }
+        else { const g = k14Take(r, k14GL, 2); wall = k14Sep(g[0], g[1], spr); cat = 'other'; desc = 'the wall that separates a Group ' + g[0] + ' occupancy from a Group ' + g[1] + ' occupancy in a building that is ' + (spr ? '' : 'not ') + 'sprinklered throughout'; ctx = 'The invented table gives the required rating of the separation between two occupancies, in hours.' + k14SepMat() + k14SprRule; }
+        const right = k14Door(wall, cat), vals = [3, 1.5, 1, 0.75], labs = { 3: 'a 3 h wall', 1.5: 'a 2 h wall', 1: 'a 1 h exit or shaft enclosure', 0.75: 'any other 1 h wall' };
+        const wr = vals.filter(function (v) { return v !== right; }).map(function (v) { return { t: k14Hrs(v), why: 'it is the door rating for ' + labs[v] + ', the wrong row of the table' + (v === wall ? ' (a door is not simply given the wall\u2019s own rating)' : '') + '.' }; });
+        return k14Mc(r, {
+          prompt: 'A door will be placed in ' + desc + '. ' + ctx + ' The invented table of door ratings by wall rating is:\n\n' + k14DoorTab + '\nWhat fire-protection rating must the door have?',
+          right: k14Hrs(right), wrong: wr,
+          hints: ['First find the wall\u2019s required rating, then use the door table.', 'For a 1 h wall, check whether the wall is an exit or shaft enclosure or any other wall.'],
+          why: 'The wall must be rated ' + wall + ' h' + (stair ? '' : ' (from the separation table' + (spr ? ' with the sprinkler reduction' : '') + ')') + ', and it is ' + (cat === 'exit' ? 'an exit or shaft enclosure' : 'not an exit or shaft enclosure') + '. The door table gives ' + k14Hrs(right) + '.',
+          meta: { kind: kind, stair: stair, wall: wall, cat: cat, right: k14Hrs(right) } });
+      }
+      const types = k14Take(r, ['stair', 'corr', 'occ', 'tenant', 'fire'], 4), g = k14Take(r, k14GL, 2), n = r.int(2, 6);
+      const name = { stair: 'Exit stair enclosure connecting ' + n + ' stories', corr: 'Corridor wall', occ: 'Wall between Group ' + g[0] + ' and Group ' + g[1], tenant: 'Tenant separation wall', fire: 'Fire wall' };
+      const wallOf = { stair: n >= 4 ? 2 : 1, corr: spr ? 0 : 1, occ: k14Sep(g[0], g[1], spr), tenant: 1, fire: 3 };
+      const catOf = { stair: 'exit', corr: 'other', occ: 'other', tenant: 'other', fire: 'other' };
+      const rows = types.map(function (t) { return [name[t], { v: wallOf[t], tol: 0 }, { v: k14Door(wallOf[t], catOf[t]), tol: 0 }]; });
+      const rules = '- An exit stair enclosure connecting 4 or more stories is rated 2 h; one connecting fewer than 4 stories is rated 1 h.\n- Corridor walls are rated 1 h in a building that is not sprinklered throughout, and no rating is required in a building that is sprinklered throughout.\n- Tenant separation walls are rated 1 h.\n- A fire wall is rated 3 h.\n- A wall between two occupancies is rated from the separation table below.\n';
+      return tb({
+        prompt: 'A building (invented) is ' + (spr ? '' : 'not ') + 'sprinklered throughout. Use these invented rules to fill in the rating of each wall, in hours, and the fire-protection rating of a door in it (enter 0 where nothing is required).\n\n' + rules + '\nSeparation between two occupancies, in hours:' + k14SepMat() + k14SprRule + '\nDoor ratings by wall rating:\n\n' + k14DoorTab,
+        header: ['Wall', 'Wall rating (h)', 'Door rating (h)'], rows: rows,
+        hints: ['Find each wall\u2019s rating from the rules (and the separation table for the wall between occupancies), then look up its door in the door table.', 'A 1 h wall has a 1 h door only if it is an exit or shaft enclosure; any other 1 h wall takes a 0.75 h door.'],
+        why: types.map(function (t) { return name[t] + ': ' + wallOf[t] + ' h wall, ' + k14Door(wallOf[t], catOf[t]) + ' h door'; }).join('; ') + '.',
+        meta: { kind: kind, spr: spr, rows: types.map(function (t) { return { t: t, n: n, g: g }; }) } });
+    }
+    // hot: click the wall that needs the greatest rating of separation between the uses shown
+    const spr = r.rand() < 0.5, cx = [30, 238, 446], cy = [30, 158], cw = 190, ch = 110, gp = 18;
+    let gr = null, walls = null, top = null, mx = 0;
+    for (let t = 0; t < 300 && !top; t++) {
+      const g6 = [0, 1, 2, 3, 4, 5].map(function () { return r.pick(k14GL); }), ws = [];
+      for (let row = 0; row < 2; row++) for (let c = 0; c < 2; c++) ws.push({ a: row * 3 + c, b: row * 3 + c + 1, x: cx[c] + cw, y: cy[row], w: gp, h: ch });
+      for (let c = 0; c < 3; c++) ws.push({ a: c, b: c + 3, x: cx[c], y: cy[0] + ch, w: cw, h: gp });
+      ws.forEach(function (q, k) { q.id = 'wall-' + (k + 1); q.h2 = k14Sep(g6[q.a], g6[q.b], spr); });
+      const m = Math.max.apply(null, ws.map(function (q) { return q.h2; })), tp = ws.filter(function (q) { return q.h2 === m; });
+      if (tp.length === 1 && m >= 1) { gr = g6; walls = ws; top = tp; mx = m; }
+    }
+    if (!top) again();
+    const d = dw(700, 300, 'Plan of a story with six spaces (not to scale)');
+    gr.forEach(function (g, k) { const c = k % 3, row = Math.floor(k / 3); d.shapes.push(sRect(null, cx[c], cy[row], cw, ch, { weight: 1 })); d.shapes.push(sText(cx[c] + cw / 2, cy[row] + ch / 2, 'Group ' + g, { anchor: 'middle', size: 16 })); });
+    [0, 1].forEach(function (c) { d.shapes.push(sRect(null, cx[c] + cw, cy[0] + ch, gp, gp, { fill: 'solid' })); });
+    walls.forEach(function (q) { d.shapes.push(sRect(q.id, q.x, q.y, q.w, q.h, { fill: 'solid', weight: 2 })); });
+    d.shapes.push(sNorth(672, 40, 12));
+    return hot({
+      prompt: 'The plan shows six spaces of one story, each labeled with its occupancy group, and seven walls between them. The invented table gives the required rating of the separation between two occupancies, in hours; two spaces of the same group need no separation.' + k14SepMat() + k14SprRule +
+        ' The building is ' + (spr ? '' : 'not ') + 'sprinklered throughout. Click the wall that must be a fire barrier with the greatest required rating.',
+      drawing: d, answer: [top[0].id],
+      hints: ['Read the groups on both sides of each wall and look up that pair in the table.', 'Apply the sprinkler reduction to every pair before comparing, and treat a wall between two spaces of the same group as needing none.'],
+      why: 'The required ratings are ' + walls.map(function (q) { return q.id.replace('wall-', 'wall ') + ' (Group ' + gr[q.a] + ' and Group ' + gr[q.b] + ') ' + q.h2 + ' h'; }).join('; ') + '. The greatest is ' + mx + ' h, for ' + top[0].id.replace('wall-', 'wall ') + '.',
+      meta: { kind: 'hot-wall', spr: spr, groups: gr, walls: walls.map(function (q) { return { id: q.id, a: q.a, b: q.b }; }) } });
+  };
+
+  // ===== C14-08: sprinklers and their effect on the code =====
+  const k14Spr = [
+    { stem: 'In this problem\u2019s rules, a Group B building that is sprinklered throughout gets a travel-distance limit of 300 ft instead of 200 ft and a minimum exit separation of one-third of the diagonal instead of one-half. Which statement about the effect of sprinklers is correct?',
+      right: 'Sprinklering throughout lengthens the allowed travel distance and shortens the required separation of two exits, but the building still needs the number of exits its occupant load requires.',
+      wrong: [{ t: 'Sprinklers replace a required second exit, so a building that is sprinklered throughout may have one exit at any occupant load.', why: 'sprinkler credits relax travel distance and separation; they do not remove the exits that the occupant load requires.' },
+        { t: 'Sprinklers lengthen the allowed travel distance but leave the required separation of the exits at one-half of the diagonal.', why: 'the problem\u2019s rules also reduce the separation to one-third of the diagonal where sprinklered throughout.' },
+        { t: 'Sprinklers increase the required separation of the exits to two-thirds of the diagonal, so the exits must be farther apart.', why: 'the rule goes the other way: a sprinklered building needs less separation, one-third of the diagonal.' }] },
+    { stem: 'Which statement about the limits of a sprinkler credit is correct?',
+      right: 'A credit that depends on sprinklers throughout is lost if the system is not designed, installed and kept in service; a closed shut-off valve removes every credit at once.',
+      wrong: [{ t: 'The credits apply in full where only the corridors are sprinklered.', why: 'the credits require sprinklers throughout the building.' },
+        { t: 'A sprinkler credit may be taken again for the same purpose by another provision, so the increases always add.', why: 'the adopted code lists exceptions in which an increase cannot be used twice for the same purpose.' },
+        { t: 'Once the building is approved, the credits remain even if the system is later shut off for years.', why: 'the code requires supervision and maintenance because the credits depend on the system working.' }] },
+    { stem: 'A large Group S building is divided into two fire areas by a rated fire barrier. In this problem automatic sprinklers are required when a fire area exceeds 12,000 ft\u00b2. Which statement is correct?',
+      right: 'Each fire area is compared with the 12,000 ft\u00b2 threshold separately, so the division can keep both below it, at the cost of the rated barrier and its openings.',
+      wrong: [{ t: 'The whole building\u2019s area is compared with the threshold, so dividing it changes nothing.', why: 'the threshold applies to the fire area, which is bounded by the rated construction.' },
+        { t: 'A fire barrier removes the need for any exits from the fire area it encloses.', why: 'a barrier divides fire areas; exits are still required by occupant load.' },
+        { t: 'Any partition divides the building into fire areas, whether or not it is rated.', why: 'a fire area is enclosed by exterior walls, fire walls, fire barriers and horizontal assemblies, not by ordinary partitions.' }] },
+    { stem: 'Which statement about sprinklers and fire alarm systems is correct?',
+      right: 'Water flowing in the sprinkler pipes operates the building\u2019s alarm, yet a manual fire alarm system may still be required by the occupant load or occupancy.',
+      wrong: [{ t: 'A sprinkler system makes any manual fire alarm system unnecessary.', why: 'alarm thresholds are separate provisions, set by occupancy and occupant load.' },
+        { t: 'A fire alarm system holds a fire small by discharging water from heads near the fire.', why: 'that describes sprinklers; an alarm warns occupants and calls for help.' },
+        { t: 'Alarms need only audible signals because occupants who cannot hear are not a code concern.', why: 'notification appliances must include visible signals so that people who cannot hear are alerted.' }] },
+    { stem: 'A story is larger than its allowable area per story. The owner asks whether adding sprinklers throughout can help. Which statement is correct?',
+      right: 'Yes: the allowable area per story is $A_t(1 + I_f + I_s)$, so a sprinkler increase $I_s$ enlarges it and may bring the story within the limit.',
+      wrong: [{ t: 'No: sprinklers increase only the allowable height and stories, never the area.', why: 'the problem\u2019s rules add $I_s$ to the area factor as well as adding a story and 20 ft of height.' },
+        { t: 'Yes, but only if the building gives up its frontage increase, because the two increases cannot be combined.', why: 'the formula adds $I_f$ and $I_s$ together.' },
+        { t: 'Yes, because the sprinkler increase replaces the tabular area with a fixed unlimited area for every group.', why: 'the increase multiplies the tabular area; it does not make the area unlimited.' }] }
+  ];
+
+  G['C14-08'] = function (r) {
+    const kind = r.pick(['margin', 'sepdiff', 'heads', 'compare', 'concept']);
+    if (kind === 'margin') {
+      const L = r.step(100, 240, 10), Wd = r.step(60, 140, 10), P = 2 * (L + Wd), F = r.step(Math.round(P * 0.35 / 10) * 10, Math.round(P * 0.85 / 10) * 10, 10), W = r.pick([20, 24, 26, 30]);
+      if (F / P <= 0.3) again();
+      const If = (F / P - 0.25) * W / 30, At = r.step(12000, 30000, 1000), A1 = At * (1 + If), A2 = At * (1 + If + 2);
+      const a = Math.round(A1 * r.step(1.05, 1.5, 0.05) / 10) * 10;
+      if (a >= A2 - 500) again();
+      const ans = roundTo(A2 - a, 0);
+      return num({
+        prompt: 'A Group B building ' + L + ' ft by ' + Wd + ' ft has ' + F + ' ft of its perimeter facing a public way or open space ' + W + ' ft wide. The tabular area is $A_t$ = ' + fmtc(At, 0) + ' ft\u00b2. Use $I_f = \\left(\\dfrac{F}{P} - 0.25\\right)\\dfrac{W}{30}$ (with $W$ no more than 30 ft), the sprinkler increase $I_s = 2.0$ for a building sprinklered throughout, and $A_a = A_t(1 + I_f + I_s)$. The story would be ' +
+          fmtc(a, 0) + ' ft\u00b2, which is more than the unsprinklered allowable area. How many ft\u00b2 below the sprinklered allowable area is the story? Round only at the end, to the nearest whole ft\u00b2.',
+        answer: ans, tol: '1', unit: 'ft\u00b2',
+        hints: ['Find the perimeter, then $F/P$ and the frontage increase $I_f$.', 'Compute the sprinklered allowable area $A_t(1 + I_f + I_s)$ and subtract the area of the story.'],
+        why: '$P = 2(' + L + ' + ' + Wd + ') = ' + P + '$ ft, so $F/P = ' + fx(F / P, 4) + '$ and $I_f = (' + fx(F / P, 4) + ' - 0.25)(' + W + '/30) = ' + fx(If, 4) + '$. Unsprinklered, $A_a = ' + fmtc(A1, 0) + '$ ft\u00b2, less than the story. Sprinklered, $A_a = ' + fmtc(At, 0) + '(1 + ' + fx(If, 4) + ' + 2) = ' + fmtc(A2, 0) + '$ ft\u00b2. The story is ' + fmtc(A2 - a, 0) + ' ft\u00b2 below it.',
+        meta: { kind: kind, L: L, W: Wd, F: F, Wq: W, At: At, a: a } });
+    }
+    if (kind === 'sepdiff') {
+      const L = r.step(90, 220, 10), W = r.step(50, 110, 10), D = Math.hypot(L, W), diff = D / 2 - D / 3;
+      if (Math.abs((D / 6) % 1 - 0.5) < 0.06) again();
+      return num({
+        prompt: 'A rectangular floor of a Group B building (invented) measures ' + L + ' ft by ' + W + ' ft. Two exits are required. The invented rule requires them to be at least one-half of the floor\u2019s overall diagonal apart, or one-third of the diagonal where the building is sprinklered throughout. By how many feet may the required separation be reduced if the designer sprinklers the building throughout? Give your answer to the nearest foot.',
+        answer: roundTo(diff, 0), tol: '0.5', unit: 'ft',
+        hints: ['Find the overall diagonal first.', 'Compute the required separation for each condition, one-half and one-third of the diagonal, and subtract.'],
+        why: '$D = \\sqrt{' + L + '^2 + ' + W + '^2} = ' + fx(D, 1) + '$ ft. Unsprinklered, the separation is $D/2 = ' + fx(D / 2, 1) + '$ ft; sprinklered, $D/3 = ' + fx(D / 3, 1) + '$ ft. The reduction is ' + fx(diff, 1) + ' ft, or ' + roundTo(diff, 0) + ' ft to the nearest foot.',
+        meta: { kind: kind, L: L, W: W } });
+    }
+    if (kind === 'heads') {
+      const S = r.pick([12, 15]), C = r.pick([100, 130, 168]), L = r.step(20, 90, 2), W = r.step(14, 50, 2);
+      let best = Infinity;
+      for (let nx = 1; nx <= 60; nx++) for (let ny = 1; ny <= 60; ny++) { if (L / nx <= S && W / ny <= S && (L / nx) * (W / ny) <= C && nx * ny < best) best = nx * ny; }
+      if (best < 4 || best > 70) again();
+      let nxb = 0, nyb = 0;
+      for (let nx = 1; nx <= 60; nx++) for (let ny = 1; ny <= 60; ny++) if (nx * ny === best && L / nx <= S && W / ny <= S && (L / nx) * (W / ny) <= C && !nxb) { nxb = nx; nyb = ny; }
+      return num({
+        prompt: 'A rectangular room of a storage building (invented) measures ' + L + ' ft by ' + W + ' ft. Sprinkler heads are laid out on a regular grid of equal rectangular cells, one head at the center of each cell. In this problem the spacing between heads may be at most ' + S + ' ft in each direction, and each head may cover at most ' + C +
+          ' ft\u00b2 (the area of its cell). What is the fewest number of heads that satisfies both limits? Give a whole number of heads.',
+        answer: best, tol: '0', unit: 'heads',
+        hints: ['Choose the number of columns and rows so that each cell is no more than ' + S + ' ft on a side.', 'Then check the area of a cell against ' + C + ' ft\u00b2, and add a row or column until it passes; try the options for the smallest product.'],
+        why: 'The grid needs at least ' + k14Up(L / S) + ' columns and ' + k14Up(W / S) + ' rows for spacing, but the cell area must also be at most ' + C + ' ft\u00b2. The fewest total is ' + nxb + ' columns by ' + nyb + ' rows = ' + best + ' heads: the cells are ' + fx(L / nxb, 2) + ' ft by ' + fx(W / nyb, 2) + ' ft, or ' + fx(L / nxb * W / nyb, 1) + ' ft\u00b2 each.',
+        meta: { kind: kind, S: S, C: C, L: L, W: W } });
+    }
+    if (kind === 'compare') {
+      const H = r.pick([40, 55, 75, 85]), S = r.int(2, 6), At = r.step(12000, 36000, 1000), If = r.step(0.1, 0.5, 0.05), L = r.step(90, 220, 10), W = r.step(50, 110, 10), D = Math.hypot(L, W), X = r.step(150, 330, 10);
+      const A1 = roundTo(At * (1 + If), 0), A2 = roundTo(At * (1 + If + 2), 0);
+      const t1 = roundTo(D / 2, 1), t2 = roundTo(D / 3, 1);
+      if (Math.abs((D / 2) * 10 % 1 - 0.5) < 0.06 || Math.abs((D / 3) * 10 % 1 - 0.5) < 0.06) again();
+      const rows = [['Allowable height (ft)', String(H), { v: H + 20, tol: 0 }], ['Allowable stories', String(S), { v: S + 1, tol: 0 }], ['Allowable area per story (ft\u00b2)', { v: A1, tol: 0 }, { v: A2, tol: 0 }],
+        ['Travel-distance limit (ft)', '200', '300'], ['Does a farthest travel distance of ' + X + ' ft comply? (1 = yes, 0 = no)', { v: X <= 200 ? 1 : 0, tol: 0 }, { v: X <= 300 ? 1 : 0, tol: 0 }],
+        ['Minimum separation of two exits (ft)', { v: t1, tol: 0.05 }, { v: t2, tol: 0.05 }]];
+      return tb({
+        prompt: 'A Group B building (invented) has a rectangular floor ' + L + ' ft by ' + W + ' ft. Its tabular limits are ' + H + ' ft in height, ' + S + ' stories and $A_t$ = ' + fmtc(At, 0) + ' ft\u00b2 per story, and its frontage increase is $I_f = ' + fx(If, 2) + '$. Complete the table of limits without and with sprinklers throughout. Sprinklers throughout add 20 ft and 1 story to the height limits and add $I_s = 2.0$ to the area factor, so $A_a = A_t(1 + I_f + I_s)$; the travel-distance limits are 200 ft and 300 ft; and the exit separation must be at least one-half of the floor\u2019s diagonal, or one-third where sprinklered. Round to the nearest 0.1 where a value is not a whole number.',
+        header: ['Provision', 'Unsprinklered', 'Sprinklered throughout'], rows: rows,
+        hints: ['Add the sprinkler increases to the height and the stories, and add $I_s$ inside the parentheses for the area.', 'The exit separation uses the diagonal of the floor: one-half unsprinklered, one-third sprinklered.'],
+        why: 'Sprinklered: height ' + H + ' + 20 = ' + (H + 20) + ' ft; stories ' + S + ' + 1 = ' + (S + 1) + '; area ' + fmtc(At, 0) + '(1 + ' + fx(If, 2) + ' + 2) = ' + fmtc(A2, 0) + ' ft\u00b2 (unsprinklered ' + fmtc(A1, 0) + ' ft\u00b2). A travel distance of ' + X + ' ft ' + (X <= 200 ? 'meets both limits' : X <= 300 ? 'fails the 200-ft limit but meets the 300-ft limit' : 'fails both limits') + '. The diagonal is ' + fx(D, 1) + ' ft, so the separation is ' + fx(t1, 1) + ' ft unsprinklered and ' + fx(t2, 1) + ' ft sprinklered.',
+        meta: { kind: kind, H: H, S: S, At: At, If: If, L: L, W: W, X: X } });
+    }
+    const q = r.pick(k14Spr), wr = k14Take(r, q.wrong, 3);
+    return k14Mc(r, { prompt: q.stem + ' (Choose the one best answer.)', right: q.right, wrong: wr,
+      hints: ['Check each statement against the problem\u2019s rules rather than against what sounds reasonable.', 'Eliminate any statement that says a sprinkler credit removes a requirement the rules still impose.'],
+      why: 'The correct statement is: ' + q.right, meta: { kind: kind, stem: q.stem } });
+  };
+
+  // ===== C14-09: accessibility, the 2010 ADA Standards =====
+  const k14Cls = function (s) { return s <= 1 / 20 + 1e-12 ? 'walk' : s <= 1 / 12 + 1e-12 ? 'ramp' : 'steep'; };
+  const k14ClsT = { walk: 'a walking surface with no ramp requirements', ramp: 'a ramp, which must meet the ramp provisions', steep: 'too steep: steeper than the 1:12 maximum for a ramp' };
+  const k14SlopeIn = function (r, cls) { return cls === 'walk' ? r.step(0.025, 0.045, 0.001) : cls === 'ramp' ? r.step(0.058, 0.076, 0.001) : r.step(0.092, 0.12, 0.001); };
+
+  G['C14-09'] = function (r) {
+    const kind = r.pick(['percent', 'ratio', 'classify', 'cross', 'door', 'hot']);
+    if (kind === 'percent' || kind === 'ratio' || kind === 'classify') {
+      const cls = r.pick(['walk', 'ramp', 'steep']), L = r.step(18, 70, 2), s0 = k14SlopeIn(r, cls), dl = roundTo(s0 * L, 2), e1 = r.step(98, 104, 0.01), up = r.rand() < 0.5, e2 = roundTo(up ? e1 + dl : e1 - dl, 2);
+      const s = dl / L, x = 1 / s;
+      if (dl < 0.25) again();
+      const desc = 'A segment of an outdoor route runs from point A, elevation ' + fx(e1, 2) + ' ft, to point B, elevation ' + fx(e2, 2) + ' ft, over a horizontal distance of ' + L + ' ft.';
+      if (kind === 'percent') {
+        return num({
+          prompt: desc + ' Find the running slope of the segment as a percent, to the nearest 0.1%.',
+          answer: fx(100 * s, 1), tol: '0.05', unit: '%',
+          hints: ['The running slope is the change in elevation divided by the horizontal distance, not the other way around.', 'Subtract the two elevations, divide by ' + L + ' ft, and multiply by 100.'],
+          why: 'The change in elevation is |' + fx(e2, 2) + ' \u2212 ' + fx(e1, 2) + '| = ' + fx(dl, 2) + ' ft. The slope is ' + fx(dl, 2) + '/' + L + ' = ' + fx(s, 4) + ', or ' + fx(100 * s, 1) + '%.',
+          meta: { kind: kind, e1: e1, e2: e2, L: L } });
+      }
+      if (kind === 'ratio') {
+        return num({
+          prompt: desc + ' Express the running slope as 1:x, where x is the horizontal run for each 1 unit of rise. Give x to the nearest 0.1.',
+          answer: fx(x, 1), tol: '0.1', unit: '',
+          hints: ['Slope as a ratio puts 1 unit of rise over x units of run, so x is the run divided by the rise.', 'Divide ' + L + ' ft by the change in elevation.'],
+          why: 'The rise is |' + fx(e2, 2) + ' \u2212 ' + fx(e1, 2) + '| = ' + fx(dl, 2) + ' ft over a run of ' + L + ' ft, so $x = ' + L + '/' + fx(dl, 2) + ' = ' + fx(x, 1) + '$ and the slope is 1:' + fx(x, 1) + '.',
+          meta: { kind: kind, e1: e1, e2: e2, L: L } });
+      }
+      const pct = 100 * s, mk = function (p, rt, c) { return fx(p, 1) + '% (1:' + fx(rt, 1) + '), ' + k14ClsT[c]; };
+      const right = mk(pct, x, cls), others = ['walk', 'ramp', 'steep'].filter(function (c) { return c !== cls; });
+      const sinv = x / 100, winv = mk(x, 100 / x, k14Cls(sinv));
+      const why = { 'ramp>walk': 'it called the segment a walking surface although it is steeper than 1:20', 'ramp>steep': 'it called the segment too steep although it is no steeper than 1:12', 'walk>ramp': 'it treated a slope no steeper than 1:20 as a ramp', 'walk>steep': 'it called a gentle slope too steep',
+        'steep>walk': 'it ignored that the slope is steeper than 1:12', 'steep>ramp': 'it allowed a ramp steeper than the 1:12 maximum' };
+      const wr = [{ t: winv, why: 'it inverted the slope, dividing run by rise (' + L + '/' + fx(dl, 2) + ') and reading the result as a percent.' }].concat(others.map(function (c) { return { t: mk(pct, x, c), why: why[cls + '>' + c] + '.' }; }));
+      if (new Set(wr.map(function (w) { return w.t; }).concat([right])).size < 4) again();
+      return k14Mc(r, {
+        prompt: desc + ' The 2010 ADA Standards limit the running slope of a ramp to 1:12 (405.2); in this problem a route with a running slope no steeper than 1:20 is a walking surface, and anything steeper than 1:20 is a ramp. Which statement describes the segment correctly?',
+        right: right, wrong: wr,
+        hints: ['Find the running slope as rise over run, then compare it with 1:20 (5%) and 1:12 (8.33%).', 'A slope of 1:x is steeper than 1:20 when x is less than 20, and steeper than 1:12 when x is less than 12.'],
+        why: 'The rise is ' + fx(dl, 2) + ' ft over ' + L + ' ft, so the slope is ' + fx(pct, 1) + '% (1:' + fx(x, 1) + '), which is ' + k14ClsT[cls] + '.',
+        meta: { kind: kind, e1: e1, e2: e2, L: L, right: right } });
+    }
+    if (kind === 'cross') {
+      const w = r.pick([4, 5, 6, 7]), allowed = w * 12 / 48, d = roundTo(allowed + r.step(0.2, 1.4, 0.05), 2), dft = d / 12, e1 = r.step(99, 103, 0.01);
+      const eL = e1, eR = roundTo(e1 + roundTo(dft, 4), 4);
+      return num({
+        prompt: 'A walk is ' + w + ' ft wide. Its cross slope may be no steeper than 1:48 (the limit given for this problem). A survey shows that the edge on the high side is ' + fx(d, 2) + ' in. higher than the edge on the low side, measured across the full width of the walk. By how many inches must the difference be reduced to just meet the limit? Give your answer to the nearest 0.01 in.',
+        answer: fx(d - allowed, 2), tol: '0.005', unit: 'in.',
+        hints: ['A cross slope of 1:48 means 1 in. of fall for every 48 in. of width.', 'Convert the width to inches, divide by 48 to find the greatest allowed fall, and subtract it from the measured difference.'],
+        why: 'The width is ' + w + ' \u00d7 12 = ' + (w * 12) + ' in., so the greatest allowed difference is ' + (w * 12) + '/48 = ' + fx(allowed, 2) + ' in. The measured difference is ' + fx(d, 2) + ' in., so it must be reduced by ' + fx(d, 2) + ' \u2212 ' + fx(allowed, 2) + ' = ' + fx(d - allowed, 2) + ' in.',
+        meta: { kind: kind, w: w, d: d } });
+    }
+    if (kind === 'door') {
+      const ds = [0, 1, 2].map(function () { return r.step(33.25, 36.5, 0.25); }), t = 1.75, mn = Math.min.apply(null, ds), ans = mn - t - 32;
+      return num({
+        prompt: 'An accessible route passes through three doors in series, with these widths between the stops: ' + ds.map(function (x) { return fx(x, 2) + ' in.'; }).join(', ') + '. Each door leaf is ' + fx(t, 2) + ' in. thick, and in this problem the clear width of a door equals the width between the stops minus the thickness of the leaf when it is open to 90\u00b0. The 2010 ADA Standards require at least 32 in. of clear width (404.2.3). The narrowest clear width on the route governs. What is that clear width minus 32 in., in inches? Give an exact answer; a negative result means the route does not comply.',
+        answer: ans, tol: '0', unit: 'in.',
+        hints: ['Find the clear width of each door by subtracting the leaf thickness from its width between the stops.', 'Only the narrowest door matters; subtract 32 in. from its clear width.'],
+        why: 'The clear widths are ' + ds.map(function (x) { return fx(x - t, 2); }).join(', ') + ' in. The narrowest is ' + fx(mn - t, 2) + ' in., so the result is ' + fx(mn - t, 2) + ' \u2212 32 = ' + fx(ans, 2) + ' in., which ' + (ans >= 0 ? 'meets' : 'does not meet') + ' the 32-in. minimum.',
+        meta: { kind: kind, ds: ds, t: t } });
+    }
+    // hot: click the segment of a site route that does not comply (steeper than 1:12), or that is a ramp
+    const ask = r.pick(['steep', 'ramp']);
+    const cats = r.shuffle(ask === 'steep' ? ['steep', 'ramp', 'ramp', 'walk', 'walk'] : ['ramp', 'steep', 'walk', 'walk', 'walk']);
+    const segs = [];
+    let e = r.step(98, 104, 0.01);
+    const nodes = [e];
+    for (let k = 0; k < 5; k++) {
+      const L = r.step(24, 60, 2), s0 = k14SlopeIn(r, cats[k]), dl = roundTo(s0 * L, 2), dir = r.rand() < 0.5 ? 1 : -1, e2 = roundTo(e + dir * dl, 2), s = dl / L;
+      if (k14Cls(s) !== cats[k] || dl < 0.2) again();
+      segs.push({ L: L, e1: e, e2: e2, s: s, cls: cats[k] }); e = e2; nodes.push(e);
+    }
+    const pos = [[60, 70], [260, 70], [260, 160], [460, 160], [460, 250], [640, 250]];
+    const d = dw(700, 330, 'Accessible route on a site (not to scale)');
+    const rects = [[71, 59, 178, 22], [249, 81, 22, 68], [271, 149, 178, 22], [449, 171, 22, 68], [471, 239, 158, 22]];
+    rects.forEach(function (q, k) { d.shapes.push(sRect('seg-' + (k + 1), q[0], q[1], q[2], q[3], { weight: 2, label: String(k + 1) })); });
+    pos.forEach(function (p) { d.shapes.push(sRect(null, p[0] - 11, p[1] - 11, 22, 22, { fill: 'solid' })); });
+    const lab = [[60, 40, 'middle'], [260, 40, 'middle'], [246, 160, 'end'], [486, 160, 'start'], [446, 250, 'end'], [640, 280, 'middle']];
+    nodes.forEach(function (v, k) { d.shapes.push(sText(lab[k][0], lab[k][1], 'P' + (k + 1) + '  EL ' + fx(v, 2), { anchor: lab[k][2], size: 14 })); });
+    const ll = [[160, 98, 'middle'], [283, 115, 'start'], [360, 190, 'middle'], [483, 205, 'start'], [550, 278, 'middle']];
+    segs.forEach(function (sg, k) { d.shapes.push(sText(ll[k][0], ll[k][1], sg.L + ' ft', { anchor: ll[k][2], size: 14 })); });
+    d.shapes.push(sNorth(670, 50, 14));
+    const win = [];
+    segs.forEach(function (sg, k) { if (sg.cls === ask) win.push('seg-' + (k + 1)); });
+    const tab = k14Md(['Segment', 'From', 'To', 'Elevation at start (ft)', 'Elevation at end (ft)', 'Horizontal length (ft)'], segs.map(function (sg, k) { return [String(k + 1), 'P' + (k + 1), 'P' + (k + 2), fx(sg.e1, 2), fx(sg.e2, 2), String(sg.L)]; }));
+    return hot({
+      prompt: 'The site plan shows an accessible route of five numbered segments between points P1 to P6; each point carries its spot elevation (EL, in feet) and each segment its horizontal length. The data are:\n\n' + tab +
+        '\nThe 2010 ADA Standards limit the running slope of a ramp to 1:12 (405.2). In this problem a route segment is a walking surface when its running slope is no steeper than 1:20, a ramp when it is steeper than 1:20 and no steeper than 1:12, and not compliant as a ramp when it is steeper than 1:12. ' +
+        (ask === 'steep' ? 'Click the segment whose running slope is steeper than 1:12.' : 'Click the segment that is a ramp under these rules.'),
+      drawing: d, answer: win,
+      hints: ['Find each segment\u2019s running slope as the change in elevation divided by its horizontal length.', 'Compare each slope with 1:20 (5%) and 1:12 (8.33%).'],
+      why: 'The running slopes are ' + segs.map(function (sg, k) { return 'segment ' + (k + 1) + ': ' + fx(Math.abs(sg.e2 - sg.e1), 2) + '/' + sg.L + ' = ' + fx(100 * sg.s, 1) + '%'; }).join('; ') + '. ' + (ask === 'steep' ? 'Only segment ' + win[0].replace('seg-', '') + ' is steeper than 8.33% (1:12).' : 'Only segment ' + win[0].replace('seg-', '') + ' is steeper than 5% (1:20) and no steeper than 8.33% (1:12).'),
+      meta: { kind: 'hot-segment', ask: ask, segs: segs.map(function (sg) { return { L: sg.L, e1: sg.e1, e2: sg.e2 }; }) } });
+  };
+
+  // ===== C14-10: toilet rooms, ramps and parking =====
+  const k14Park = function (N) { return N <= 25 ? 1 : N <= 50 ? 2 : N <= 75 ? 3 : N <= 100 ? 4 : N <= 150 ? 5 : N <= 200 ? 6 : N <= 300 ? 7 : N <= 400 ? 8 : N <= 500 ? 9 : 9 + k14Up((N - 500) / 100); };
+  const k14ParkT = k14Md(['Total spaces in the lot', 'Minimum accessible spaces'], [['1 to 25', '1'], ['26 to 50', '2'], ['51 to 75', '3'], ['76 to 100', '4'], ['101 to 150', '5'], ['151 to 200', '6'], ['201 to 300', '7'], ['301 to 400', '8'], ['401 to 500', '9'], ['More than 500', '9, plus 1 for each 100 spaces or fraction of 100 over 500']]);
+  const k14RampTxt = function (n, rise) { return n + ' runs, each rising ' + fx(rise, 1) + ' in. at a slope of 1:12 and ' + fx(rise, 1) + ' ft long, with ' + (n - 1) + (n === 2 ? ' landing' : ' landings') + ' between them'; };
+
+  G['C14-10'] = function (r) {
+    const kind = r.pick(['ramp', 'parking', 'stall', 'wc', 'layout', 'hot']);
+    if (kind === 'ramp') {
+      const H = r.step(14, 140, 2), runs = k14Up(H / 30), ends = r.rand() < 0.5, ans = H + 5 * (runs - 1) + (ends ? 10 : 0);
+      return num({
+        prompt: 'The floor of an entrance (invented) is ' + ftin(H / 12) + ' above the walk. A ramp will connect them under the 2010 ADA Standards: the running slope is no steeper than 1:12 (405.2), a run rises no more than 30 in. (405.6), and each landing is at least 60 in. long (405.7.3). Use the fewest runs, divide the rise equally among them, make each run exactly 1:12, and put a 60-in. landing between runs' +
+          (ends ? ' and at the top and the bottom of the ramp' : '') + '. What is the total length of the ramp, runs and landings together, in feet? Give your answer to the nearest 0.1 ft.',
+        answer: fx(ans, 1), tol: '0.05', unit: 'ft',
+        hints: ['Find the number of runs from the total rise and the 30-in. limit, and round up.', 'Each inch of rise needs 12 in. (1 ft) of run at 1:12; then add 5 ft for each 60-in. landing.'],
+        why: 'The rise is ' + H + ' in., so ' + H + '/30 = ' + fx(H / 30, 2) + ', rounded up to ' + runs + ' run' + (runs === 1 ? '' : 's') + ' of ' + fx(H / runs, 1) + ' in. Each run is 12 \u00d7 ' + fx(H / runs, 1) + ' = ' + fx(12 * H / runs, 1) + ' in. long, so the runs total ' + H + ' ft. Landings: ' + (runs - 1) + (ends ? ' between runs plus 2 at the ends = ' + (runs + 1) : ' between runs') + ' at 5 ft each = ' + (5 * (runs - 1 + (ends ? 2 : 0))) + ' ft. The total length is ' + fx(ans, 1) + ' ft.',
+        meta: { kind: kind, H: H, ends: ends } });
+    }
+    if (kind === 'parking') {
+      const N1 = r.int(30, 560), N2 = r.int(30, 560), k = r.pick([4, 6, 8]), a1 = k14Park(N1), a2 = k14Park(N2), v1 = k14Up(a1 / k), v2 = k14Up(a2 / k);
+      if (a1 < 2 || a2 < 2 || a1 === a2) again();
+      return num({
+        prompt: 'A campus (invented) has two parking lots, one with ' + N1 + ' spaces and one with ' + N2 + ' spaces. The invented scoping table for accessible spaces is:\n\n' + k14ParkT + '\nIn each lot, 1 of every ' + k + ' accessible spaces, or fraction thereof, must be van accessible. Each lot is counted separately. How many van-accessible spaces are required in the two lots together? Give a whole number of spaces.',
+        answer: v1 + v2, tol: '0', unit: 'spaces',
+        hints: ['Find the minimum number of accessible spaces for each lot from the table, one lot at a time.', 'Divide each lot\u2019s accessible spaces by ' + k + ', round up for that lot, and then add the two lots.'],
+        why: 'Lot 1: ' + N1 + ' spaces need ' + a1 + ' accessible spaces, so ' + a1 + '/' + k + ' = ' + fx(a1 / k, 2) + ', rounded up to ' + v1 + ' van spaces. Lot 2: ' + N2 + ' spaces need ' + a2 + ' accessible spaces, so ' + a2 + '/' + k + ' = ' + fx(a2 / k, 2) + ', rounded up to ' + v2 + '. Together ' + (v1 + v2) + ' van-accessible spaces.',
+        meta: { kind: kind, N1: N1, N2: N2, k: k } });
+    }
+    if (kind === 'stall') {
+      const n = r.int(3, 9), aisles = k14Up(n / 2), tot = (96 * n + 60 * aisles) / 12;
+      return num({
+        prompt: 'A row of ' + n + ' accessible car spaces (invented layout) is laid out side by side. Each space is 96 in. wide (502.2) and each access aisle is 60 in. wide (502.3.1). Two adjacent spaces may share one aisle, which sits between them; any space left over has its own aisle. Use the fewest aisles. What is the total width of the row, spaces and aisles together, in feet? Give your answer to the nearest 0.1 ft.',
+        answer: fx(tot, 1), tol: '0.05', unit: 'ft',
+        hints: ['Pair the spaces so that each pair shares one aisle; an odd space needs an aisle of its own.', 'Add the widths of all spaces and all aisles in inches, then divide by 12.'],
+        why: 'The ' + n + ' spaces take ' + n + ' \u00d7 96 = ' + (96 * n) + ' in. They need ' + aisles + ' aisles (' + n + '/2 rounded up), which take ' + aisles + ' \u00d7 60 = ' + (60 * aisles) + ' in. The total is ' + (96 * n + 60 * aisles) + ' in., or ' + fx(tot, 1) + ' ft.',
+        meta: { kind: kind, n: n } });
+    }
+    if (kind === 'wc') {
+      const B = r.pick([14, 15, 16]), c = r.pick([11.5, 12, 13, 14, 14.5, 15, 15.5, 18.5, 19, 20, 21, 22]), a = c - B / 2, mv = c < 16 ? 16 - c : c - 18;
+      return num({
+        prompt: 'In a single-user toilet room (invented), the near edge of a water closet is ' + fx(a, 1) + ' in. from the side wall, and the fixture is ' + B + ' in. wide. The 2010 ADA Standards place the centerline of the water closet 16 to 18 in. from the side wall (604.2). By how many inches must the fixture be moved to bring its centerline to the nearest limit of that range? Give your answer to the nearest 0.1 in.',
+        answer: fx(mv, 1), tol: '0.05', unit: 'in.',
+        hints: ['The centerline of a symmetrical fixture is half its width beyond its near edge.', 'Compare the centerline distance with 16 in. and 18 in. and find how far it is from the nearer limit.'],
+        why: 'The centerline is ' + fx(a, 1) + ' + ' + B + '/2 = ' + fx(c, 1) + ' in. from the wall, ' + (c < 16 ? 'which is under the 16-in. lower limit, so the fixture moves ' + fx(mv, 1) + ' in. away from the wall.' : 'which is over the 18-in. upper limit, so the fixture moves ' + fx(mv, 1) + ' in. toward the wall.'),
+        meta: { kind: kind, a: a, B: B } });
+    }
+    if (kind === 'layout') {
+      const H = r.step(34, 120, 2), n = k14Up(H / 30), rise = H / n;
+      if (n < 2) again();
+      const rm = H / (n - 1), rp = H / (n + 1);
+      const wr = [{ t: k14RampTxt(n - 1, rm), why: 'each run would rise ' + fx(rm, 1) + ' in., more than the 30-in. limit.' },
+        { t: n + ' runs, each rising ' + fx(rise, 1) + ' in. at a slope of 1:10 and ' + fx(rise * 10 / 12, 1) + ' ft long, with ' + (n - 1) + (n === 2 ? ' landing' : ' landings') + ' between them', why: 'a 1:10 slope is steeper than the 1:12 maximum.' },
+        { t: k14RampTxt(n + 1, rp), why: 'it complies but uses more runs and landings than necessary, and so is longer than the fewest-run layout.' }];
+      return k14Mc(r, {
+        prompt: 'An entrance (invented) is ' + H + ' in. above the walk. Under the 2010 ADA Standards a ramp has a running slope no steeper than 1:12 (405.2), a run rises no more than 30 in. (405.6), and landings are at least 60 in. long (405.7.3). Which layout complies with the fewest runs and, with that number of runs, the shortest total length?',
+        right: k14RampTxt(n, rise), wrong: wr,
+        hints: ['Find the fewest runs that keep each run\u2019s rise at 30 in. or less.', 'Split the rise equally, use exactly 1:12 for the shortest length, and count one landing between each pair of runs.'],
+        why: H + '/30 = ' + fx(H / 30, 2) + ', so the fewest runs is ' + n + ', each rising ' + fx(rise, 1) + ' in.; at 1:12 each run is ' + fx(rise, 1) + ' ft long, with ' + (n - 1) + ' landing' + (n === 2 ? '' : 's') + ' between them.',
+        meta: { kind: kind, H: H, right: k14RampTxt(n, rise) } });
+    }
+    // hot: a toilet room plan with five lettered elements; click the one that does not comply
+    const els = ['wc', 'turn', 'door', 'disp', 'lav'], bad = r.pick(els), letters = r.shuffle([0, 1, 2, 3, 4]);
+    const val = { wc: bad === 'wc' ? r.pick([14, 14.5, 19, 20]) : r.pick([16, 16.5, 17, 17.5, 18]), turn: bad === 'turn' ? r.pick([54, 56, 58]) : r.pick([60, 63, 66]), door: bad === 'door' ? r.pick([29.5, 30.5, 31]) : r.pick([32, 32.5, 34, 36]),
+      disp: bad === 'disp' ? r.pick([52, 54, 56]) : r.pick([40, 44, 46, 48]), lav: bad === 'lav' ? r.pick([[30, 42], [26, 48], [28, 44]]) : r.pick([[30, 48], [32, 50], [36, 48]]) };
+    const nm = { wc: 'Water closet', turn: 'Turning space', door: 'Door', disp: 'Paper towel dispenser', lav: 'Lavatory clear floor space' };
+    const as = { wc: 'centerline ' + val.wc + ' in. from the side wall', turn: 'circle ' + val.turn + ' in. in diameter', door: 'clear width ' + val.door + ' in.', disp: 'operable part ' + val.disp + ' in. above the floor', lav: val.lav[0] + ' in. by ' + val.lav[1] + ' in.' };
+    const L = {}; els.forEach(function (e, k) { L[e] = k14LET[letters[k]]; });
+    const x0 = 30, y0 = 40, S = 3.2, RW = 384, RH = 352, cxw = x0 + RW - val.wc * S, rt = val.turn / 2 * S;
+    const d = dw(560, 420, 'Single-user toilet room, 10\u2032-0\u2033 by 9\u2032-2\u2033 (not to scale)');
+    d.shapes.push(sRect(null, x0, y0, RW, RH, { weight: 4 }));
+    d.shapes.push(sRect('wc', cxw - 24, y0, 48, 90, { fill: 'white', weight: 2, label: L.wc }));
+    d.shapes.push(sRect('lav', x0 + 30, y0, 77, 64, { fill: 'white', weight: 2, label: L.lav }));
+    d.shapes.push(sRect('disp', x0, y0 + 200, 24, 46, { fill: 'white', weight: 2, label: L.disp }));
+    d.shapes.push(sCircle('turn', x0 + RW / 2 + 10, y0 + 215, rt, { weight: 1, dash: true, label: L.turn }));
+    d.shapes.push(sDoor(190, y0 + RH, 115, 0));
+    d.shapes.push(sZone('door', 190, y0 + RH - 10, 115, 26, { label: L.door }));
+    d.shapes.push(sDim(x0, y0, x0 + RW, y0, '10\u2032-0\u2033', 14));
+    d.shapes.push(sDim(x0 + RW, y0, x0 + RW, y0 + RH, '9\u2032-2\u2033', 18));
+    d.shapes.push(sNorth(520, 70, 14));
+    const ord = els.slice().sort(function (a, b) { return L[a] < L[b] ? -1 : 1; });
+    return hot({
+      prompt: 'The plan shows a single-user toilet room with five lettered elements. As built, they are:\n\n' + k14Md(['Letter', 'Element', 'As built'], ord.map(function (e) { return [L[e], nm[e], as[e]]; })) +
+        '\nUse these 2010 ADA Standards values: the centerline of a water closet is 16 to 18 in. from the side wall (604.2); a wheelchair turning space is a 60-in. circle (304.3); a door has at least 32 in. of clear width (404.2.3); a clear floor space is at least 30 in. by 48 in. (305.3); and an operable part is within an unobstructed forward reach of no higher than 48 in. and no lower than 15 in. (308.2.1). Click the element that does not comply.',
+      drawing: d, answer: [bad],
+      hints: ['Compare each element\u2019s as-built dimension with the value that applies to it.', 'Four of the five meet their limits; look for the dimension that falls outside its range or under its minimum.'],
+      why: ord.map(function (e) { return nm[e] + ' (' + L[e] + '): ' + as[e] + (e === bad ? ', which does not comply' : ', which complies'); }).join('; ') + '. The element to click is the ' + nm[bad].toLowerCase() + ', ' + L[bad] + '.',
+      meta: { kind: 'hot-toilet', bad: bad, val: val } });
+  };
