@@ -1363,3 +1363,109 @@
       meta: { kind: kind, ids: ids, df: df },
     });
   };
+
+  // ---------- C10-11 Energy codes and energy use intensity ----------
+  function e10Meter(r) {
+    const A = r.step(8000, 60000, 1000), kwh = Math.round(A * r.step(8, 18, 0.5) / 100) * 100, th = Math.round(A * r.step(0.2, 0.7, 0.05) / 10) * 10;
+    return { A: A, kwh: kwh, th: th, eui: (kwh * 3.412 + th * 100) / A };
+  }
+  const E10FUELS = [['Electricity', 'kWh', 3.412, 2.8], ['Natural gas', 'therms', 100, 1.05], ['Propane', 'gallons', 91.5, 1.01]];
+
+  G['C10-11'] = function (r) {
+    const kind = r.pick(['eui', 'savings', 'target-gas', 'source', 'fuel-table', 'tradeoff', 'eui-mc', 'savings-mc']), proj = r.pick(E10PROJ), b = e10Meter(r);
+    if (kind === 'eui') {
+      return e10Num({
+        prompt: 'In a year the meters of ' + proj + ', an invented office building of ' + fmtc(b.A, 0) + ' ft² of gross floor area, recorded ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. Find the site energy use intensity, in kBtu/(ft²·yr), to the nearest 0.1.',
+        v: b.eui, d: 1, unit: 'kBtu/(ft²·yr)',
+        hints: ['Convert each fuel to kBtu before adding: electricity and gas cannot be added in their own units.', 'Divide the total kBtu by the gross floor area.'],
+        why: 'Electricity: $' + tnum(b.kwh, 0) + ' \\times 3.412 = ' + tnum(b.kwh * 3.412, 0) + '$ kBtu. Gas: $' + tnum(b.th, 0) + ' \\times 100 = ' + tnum(b.th * 100, 0) + '$ kBtu. Total $' + tnum(b.kwh * 3.412 + b.th * 100, 0) + '$ kBtu. $\\text{EUI} = ' + tnum(b.kwh * 3.412 + b.th * 100, 0) + '/' + tnum(b.A, 0) + ' = ' + fx(b.eui, 2) + '$ kBtu/(ft²·yr), or ' + fx(b.eui, 1) + ' to the nearest 0.1.',
+        meta: { kind: kind, A: b.A, kwh: b.kwh, th: b.th },
+      });
+    }
+    if (kind === 'savings' || kind === 'savings-mc') {
+      const f1 = r.pick([0.7, 0.75, 0.8, 0.85]), f2 = r.pick([0.6, 0.7, 0.8, 0.9]), bk = Math.round(b.kwh / f1 / 100) * 100, bt = Math.round(b.th / f2 / 10) * 10, eb = (bk * 3.412 + bt * 100) / b.A, ep = b.eui;
+      const sv = 100 * (eb - ep) / eb;
+      const txt = 'The invented office building ' + proj + ' has ' + fmtc(b.A, 0) + ' ft² of gross floor area. A baseline building of the same size and use, meeting the reference code, would use ' + fmtc(bk, 0) + ' kWh of electricity and ' + fmtc(bt, 0) + ' therms of gas in a year. The proposed design is predicted to use ' + fmtc(b.kwh, 0) + ' kWh and ' + fmtc(b.th, 0) + ' therms. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. ';
+      const meta = { kind: kind, A: b.A, kwh: b.kwh, th: b.th, bkwh: bk, bth: bt };
+      if (kind === 'savings') {
+        return e10Num({
+          prompt: txt + 'Find the percent energy savings of the proposed design against the baseline, based on site energy, to the nearest 0.1%.',
+          v: sv, d: 1, tol: '0.1', unit: '%',
+          hints: ['Find the site EUI (or just the total kBtu) of the baseline and of the proposed design.', 'The percent savings is the reduction divided by the baseline, times 100.'],
+          why: 'Baseline: $' + tnum(bk * 3.412 + bt * 100, 0) + '$ kBtu, an EUI of ' + fx(eb, 2) + '. Proposed: $' + tnum(b.kwh * 3.412 + b.th * 100, 0) + '$ kBtu, an EUI of ' + fx(ep, 2) + '. Savings $= (' + fx(eb, 2) + ' - ' + fx(ep, 2) + ')/' + fx(eb, 2) + ' \\times 100 = ' + fx(sv, 2) + '\\%$, or ' + fx(sv, 1) + '% to the nearest 0.1.',
+          meta: meta,
+        });
+      }
+      const e1 = 100 * (eb - ep) / ep, e2 = 100 * ep / eb, e3 = 100 * (bk - b.kwh) / bk;
+      const vals = [sv, e1, e2, e3].map(function (x) { return Math.round(x); });
+      if (!spread(vals, 0.04) || sv < 4) again();
+      const f = function (x) { return x + '%'; };
+      return mc(r, {
+        prompt: txt + 'What are the percent energy savings of the proposed design against the baseline, based on site energy?',
+        right: f(vals[0]), wrong: [f(vals[1]), f(vals[2]), f(vals[3])],
+        hints: ['Convert both fuels to kBtu for each building, add them, and compare the two totals.', 'Savings are measured against the baseline: the reduction divided by the baseline, not by the proposed use.'],
+        why: 'Baseline EUI ' + fx(eb, 2) + ', proposed ' + fx(ep, 2) + ' kBtu/(ft²·yr); savings $= (' + fx(eb, 2) + ' - ' + fx(ep, 2) + ')/' + fx(eb, 2) + ' = ' + vals[0] + '\\%$. ' + vals[1] + '% divides the reduction by the proposed use instead of the baseline; ' + vals[2] + '% is the proposed use as a percentage of the baseline, not the saving; ' + vals[3] + '% counts only the electricity and ignores the gas.',
+        meta: meta,
+      });
+    }
+    if (kind === 'target-gas') {
+      const T = r.step(40, 90, 5), ok = b.kwh * 3.412, mx = (T * b.A - ok) / 100;
+      if (mx < 300) again();
+      return e10Num({
+        prompt: 'The invented office building ' + proj + ' has ' + fmtc(b.A, 0) + ' ft² of gross floor area and uses ' + fmtc(b.kwh, 0) + ' kWh of electricity a year. The owner wants a site energy use intensity of no more than ' + T + ' kBtu/(ft²·yr). Using 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu, what is the most natural gas the building may use in a year, to the nearest 10 therms?',
+        v: mx, d: -1, unit: 'therms',
+        hints: ['The target EUI times the floor area is the building\'s whole annual allowance in kBtu.', 'Subtract the electricity (in kBtu) from the allowance and convert what is left to therms.'],
+        why: 'Allowance: $' + T + ' \\times ' + tnum(b.A, 0) + ' = ' + tnum(T * b.A, 0) + '$ kBtu. Electricity uses $' + tnum(b.kwh, 0) + ' \\times 3.412 = ' + tnum(ok, 0) + '$ kBtu, leaving $' + tnum(T * b.A - ok, 0) + '$ kBtu, or $' + fx(mx, 1) + '$ therms. To the nearest 10 that is ' + fmtc(e10Round(mx, -1), 0) + ' therms.',
+        meta: { kind: kind, A: b.A, kwh: b.kwh, T: T },
+      });
+    }
+    if (kind === 'source') {
+      const fe = r.pick([2.4, 2.8, 3.0]), fg = r.pick([1.0, 1.05, 1.1]), se = (b.kwh * 3.412 * fe + b.th * 100 * fg) / b.A;
+      return e10Num({
+        prompt: 'The invented office building ' + proj + ' has ' + fmtc(b.A, 0) + ' ft² of gross floor area and uses ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas in a year. For this problem the source energy factors are ' + fx(fe, 2) + ' for electricity and ' + fx(fg, 2) + ' for natural gas (values given for this problem; they depend on the grid and the year). Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. Find the source energy use intensity, in kBtu/(ft²·yr), to the nearest 0.1.',
+        v: se, d: 1, unit: 'kBtu/(ft²·yr)',
+        hints: ['Convert each fuel to site kBtu first, then multiply each by its own source factor.', 'Add the source energies and divide by the gross floor area.'],
+        why: 'Electricity: $' + tnum(b.kwh * 3.412, 0) + ' \\times ' + fx(fe, 2) + ' = ' + tnum(b.kwh * 3.412 * fe, 0) + '$ kBtu of source energy. Gas: $' + tnum(b.th * 100, 0) + ' \\times ' + fx(fg, 2) + ' = ' + tnum(b.th * 100 * fg, 0) + '$ kBtu. Total $' + tnum(b.kwh * 3.412 * fe + b.th * 100 * fg, 0) + '$ kBtu, so source EUI $= ' + fx(se, 2) + '$ kBtu/(ft²·yr), or ' + fx(se, 1) + ' to the nearest 0.1.',
+        meta: { kind: kind, A: b.A, kwh: b.kwh, th: b.th, fe: fe, fg: fg },
+      });
+    }
+    if (kind === 'fuel-table') {
+      const nf = r.int(2, 3), fl = E10FUELS.slice(0, nf), use = [b.kwh, b.th, r.step(500, 3000, 100)].slice(0, nf), fs = fl.map(function () { return 0; });
+      const fac = fl.map(function (f, i) { return i === 0 ? r.pick([2.4, 2.8, 3.0]) : i === 1 ? r.pick([1.0, 1.05, 1.1]) : r.pick([1.0, 1.01, 1.1]); });
+      const site = fl.map(function (f, i) { return Math.round(use[i] * f[2]); }), src = fl.map(function (f, i) { return Math.round(site[i] * fac[i]); });
+      const st = e10Sum(site), ss = e10Sum(src);
+      const rows = fl.map(function (f, i) { return [f[0], fmtc(use[i], 0) + ' ' + f[1], fx(f[2], f[2] === 3.412 ? 3 : f[2] === 91.5 ? 1 : 0) + ' kBtu per ' + f[1].replace(/s$/, ''), e10B(site[i], 0), fx(fac[i], 2), e10B(src[i], 0, Math.round((0.5 + 0.5 * fac[i] + 0.1) * 10) / 10)]; });
+      rows.push(['Total', '—', '—', e10B(st, 0, 0.5 * nf + 0.5), '—', e10B(ss, 0, Math.round((0.5 + 0.5 * 3 * nf + 0.5 * nf + 0.5) * 10) / 10)]);
+      return tb({
+        prompt: 'The meters of ' + proj + ', an invented building, recorded the annual fuel use in the table. Convert each fuel to site energy in kBtu with the conversion given, then to source energy with the source factor given (factors for this problem), rounding each entry to the nearest whole number and carrying the rounded site energy into the source calculation. Then add the totals. Give every entry to the nearest whole number.',
+        header: ['Fuel', 'Annual use', 'Conversion', 'Site energy (kBtu)', 'Source factor', 'Source energy (kBtu)'], rows: rows,
+        hints: ['Site energy is the use times the conversion factor to kBtu; source energy is the site energy times the source factor.', 'Add each column of kBtu for the totals; never add kWh, therms and gallons directly.'],
+        why: fl.map(function (f, i) { return f[0] + ': $' + tnum(use[i], 0) + ' \\times ' + fx(f[2], f[2] === 3.412 ? 3 : 1) + ' = ' + tnum(site[i], 0) + '$ kBtu site, $\\times ' + fx(fac[i], 2) + ' = ' + tnum(src[i], 0) + '$ kBtu source'; }).join('; ') + '. Totals: ' + tnum(st, 0) + ' kBtu site and ' + tnum(ss, 0) + ' kBtu source.',
+        meta: { kind: kind, use: use, conv: fl.map(function (f) { return f[2]; }), fac: fac },
+      });
+    }
+    if (kind === 'tradeoff') {
+      const Aw = r.step(4000, 9000, 500), Ar = r.step(6000, 15000, 500), Ag = r.step(800, 2400, 100), mw = r.pick([0.064, 0.07, 0.08]), mr = r.pick([0.03, 0.032, 0.04]), mg = r.pick([0.32, 0.38, 0.4, 0.45]);
+      const pw = mw - r.pick([0.015, 0.02, 0.025]), pr = mr - r.pick([0.004, 0.006, 0.008]), allowed = mw * Aw + mr * Ar + mg * Ag, Ug = (allowed - pw * Aw - pr * Ar) / Ag;
+      if (Ug < 0.2 || Ug > 0.9) again();
+      return e10Num({
+        prompt: 'The code excerpt written for this problem (the code in force for the project) allows the total-UA trade-off: the building complies if the proposed $\\sum U A$ is no more than $\\sum U_{max} A$ for the same areas, with maximum U-factors (Btu/(h·ft²·°F)) of ' + fx(mw, 3) + ' for walls, ' + fx(mr, 3) + ' for roofs and ' + fx(mg, 2) + ' for glazing. The invented office building ' + proj + ' has ' + fmtc(Aw, 0) + ' ft² of net wall, ' + fmtc(Ar, 0) + ' ft² of roof and ' + fmtc(Ag, 0) + ' ft² of glazing. The design proposes $U = ' + fx(pw, 3) + '$ for the walls and $U = ' + fx(pr, 3) + '$ for the roof. What is the highest glazing U-factor that still complies, to two decimal places?',
+        v: Ug, d: 2, unit: 'Btu/(h·ft²·°F)',
+        hints: ['Find the allowed total UA by applying the maximum U-factors to all three areas.', 'Subtract the proposed wall and roof UA from it and divide what is left by the glazing area.'],
+        why: 'Allowed: $' + fx(mw, 3) + ' \\times ' + tnum(Aw, 0) + ' + ' + fx(mr, 3) + ' \\times ' + tnum(Ar, 0) + ' + ' + fx(mg, 2) + ' \\times ' + tnum(Ag, 0) + ' = ' + tnum(allowed, 1) + '$ Btu/(h·°F). The proposed walls and roof use $' + fx(pw, 3) + ' \\times ' + tnum(Aw, 0) + ' + ' + fx(pr, 3) + ' \\times ' + tnum(Ar, 0) + ' = ' + tnum(pw * Aw + pr * Ar, 1) + '$, leaving $' + tnum(allowed - pw * Aw - pr * Ar, 1) + '$ for the glass: $U_g = ' + fx(Ug, 3) + '$, or ' + fx(Ug, 2) + ' to two decimal places. The better walls and roof buy a poorer window.',
+        meta: { kind: kind, Aw: Aw, Ar: Ar, Ag: Ag, mw: mw, mr: mr, mg: mg, pw: pw, pr: pr },
+      });
+    }
+    // eui-mc
+    const net = Math.round(b.A * r.pick([0.8, 0.85, 0.88]) / 100) * 100, right = b.eui, e1 = (b.kwh + b.th * 100) / b.A, e2 = (b.kwh * 3.412 + b.th * 100) / net, e3 = (b.kwh * 3.412 + b.th * 10) / b.A;
+    const vals = [right, e1, e2, e3].map(function (x) { return roundTo(x, 1); });
+    if (!spread(vals, 0.04)) again();
+    const f = function (x) { return fx(x, 1) + ' kBtu/(ft²·yr)'; };
+    return mc(r, {
+      prompt: 'In a year the meters of ' + proj + ', an invented office building, recorded ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas. The building has ' + fmtc(b.A, 0) + ' ft² of gross floor area, of which ' + fmtc(net, 0) + ' ft² is net rentable. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu, and report the energy use intensity on the gross floor area. What is the site EUI?',
+      right: f(vals[0]), wrong: [f(vals[1]), f(vals[2]), f(vals[3])],
+      hints: ['Convert both fuels to kBtu, add them, and divide by the gross floor area.', 'One therm is 100 kBtu and one kWh is 3.412 kBtu.'],
+      why: 'Total site energy is $' + tnum(b.kwh * 3.412 + b.th * 100, 0) + '$ kBtu, so $\\text{EUI} = ' + tnum(b.kwh * 3.412 + b.th * 100, 0) + '/' + tnum(b.A, 0) + ' = ' + fx(right, 1) + '$. ' + f(vals[1]) + ' adds kWh to kBtu of gas without converting the electricity; ' + f(vals[2]) + ' divides by the net rentable area instead of the gross area; ' + f(vals[3]) + ' counts a therm as 10 kBtu.',
+      meta: { kind: kind, A: b.A, kwh: b.kwh, th: b.th },
+    });
+  };

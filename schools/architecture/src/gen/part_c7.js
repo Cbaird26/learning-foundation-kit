@@ -1562,7 +1562,103 @@
       prompt: 'A member in the ' + site + ' supports a tributary area of $A_T = ' + AT + '$ ft² with an unreduced live load $L_0 = ' + L0 + '$ psf. Use the reduction $L = L_0\\left(0.25 + \\dfrac{15}{\\sqrt{K_{LL} A_T}}\\right)$ with $K_{LL} = ' + KLL + '$ (values to use for the problem); ' + supp + '. Find the reduced live load, in psf, ' + s7Say(1, 'psf') + '.',
       v: Lr, d: 1, mult: 1, unit: 'psf',
       hints: ['Compute $K_{LL}A_T$, take its square root, and divide 15 by it.', 'Check the result against the lower limit on the reduced load.'],
-      why: '$K_{LL}A_T = ' + KLL * AT + '$, $\\sqrt{} = ' + fx(Math.sqrt(KLL * AT), 2) + '$, factor $= 0.25 + 15/' + fx(Math.sqrt(KLL * AT), 2) + ' = ' + fx(f, 3) + '$, which exceeds the limit ' + lim + '. $L = ' + L0 + ' \\times ' + fx(f, 3) + ' = ' + fx(Lr, 1) + '$ psf.',
+      why: '$K_{LL}A_T = ' + KLL * AT + '$, $\\sqrt{K_{LL}A_T} = ' + fx(Math.sqrt(KLL * AT), 2) + '$, factor $= 0.25 + 15/' + fx(Math.sqrt(KLL * AT), 2) + ' = ' + fx(f, 3) + '$, which exceeds the limit ' + lim + '. $L = ' + L0 + ' \\times ' + fx(f, 3) + ' = ' + fx(Lr, 1) + '$ psf.',
       meta: { kind: kind, L0: L0, KLL: KLL, AT: AT, fl: fl },
+    });
+  };
+
+  // =================== C7-12 Rules of thumb ===================
+  const S7SYS = [['Wood joists', 8, 16], ['One-way concrete slab', 17, 26], ['Steel beams', 27, 45], ['Steel trusses', 46, 120]];
+  const S7MEM = [['Steel beam', 20], ['Steel girder', 15], ['One-way slab', 28], ['Truss', 12]];
+
+  G['C7-12'] = function (r) {
+    const kind = r.pick(['clear-height', 'joists', 'column-area', 'depth-table', 'depth-table', 'span-mc', 'span-mc', 'hot-bay', 'hot-bay', 'beam-depth']);
+    const site = r.pick(s7Sites);
+    if (kind === 'beam-depth') {
+      const m = r.pick(S7MEM.slice(0, 3)), Ls = r.step(16, 44, 2), dep = Ls * 12 / m[1];
+      return s7Num({
+        prompt: 'For schematic design of the ' + site + ', use a span-to-depth ratio of $L/d = ' + m[1] + '$ (a value to use for the problem) for a ' + m[0].toLowerCase() + '. The member spans ' + Ls + ' ft. Find the estimated depth, in inches, ' + s7Say(1, 'in.') + '.',
+        v: dep, d: 1, mult: 1, unit: 'in.',
+        hints: ['Convert the span to inches before dividing.', 'Depth equals the span in inches divided by the ratio.'],
+        why: '$d = ' + Ls + ' \\times 12/' + m[1] + ' = ' + fx(dep, 2) + '$ in., so about ' + fx(dep, 1) + ' in.',
+        meta: { kind: kind, L: Ls, ratio: m[1] },
+      });
+    }
+    if (kind === 'clear-height') {
+      const H = r.pick([12, 13, 14, 15]), t = r.pick([4, 5, 6, 8]), Ls = r.step(24, 40, 2), ratio = r.pick([18, 20, 22, 24]), z = r.step(8, 18, 2);
+      const dep = Ls * 12 / ratio, clear = H * 12 - t - dep - z;
+      const d = dw(640, 300, 'Section through one floor (not to scale)');
+      d.shapes.push(sRect(null, 120, 60, 300, 22, { weight: 2 }), sRect(null, 120, 82, 300, 40, { weight: 2 }), sRect(null, 120, 122, 300, 26, { dash: true, weight: 1 }),
+        sDim(90, 60, 90, 230, s7Ft(H) + ' floor to floor', 0), sText(440, 74, 'slab ' + t + '\u2033', { size: 14 }), sText(440, 106, 'beam depth', { size: 14 }), sText(440, 140, 'ceiling and services ' + z + '\u2033', { size: 14 }),
+        sLine(120, 230, 420, 230, { weight: 3 }), sLine(120, 60, 420, 60, { weight: 3 }));
+      return s7Num({
+        prompt: 'A floor in the ' + site + ' is ' + H + ' ft from floor to floor. The floor structure is a ' + t + ' in. slab on beams that span ' + Ls + ' ft with a depth of $L/' + ratio + '$ (a value to use for the problem), and ' + z + ' in. below the beams holds the ceiling and services.' + fig(d) + 'The figure shows the layers within the floor-to-floor height. Find the clear height from the finished floor to the ceiling, in inches, ' + s7Say(1, 'in.') + '.',
+        v: clear, d: 1, mult: 1, unit: 'in.',
+        hints: ['The beam depth is its span in inches divided by the ratio.', 'Subtract the slab, the beam and the ceiling zone from the floor-to-floor height in inches.'],
+        why: 'Beam depth $= ' + Ls + ' \\times 12/' + ratio + ' = ' + fx(dep, 2) + '$ in. Floor to floor $= ' + H + ' \\times 12 = ' + H * 12 + '$ in. Clear $= ' + H * 12 + ' - ' + t + ' - ' + fx(dep, 2) + ' - ' + z + ' = ' + fx(clear, 1) + '$ in.',
+        meta: { kind: kind, H: H, t: t, L: Ls, ratio: ratio, z: z },
+      });
+    }
+    if (kind === 'joists') {
+      const W = r.step(12, 40, 2), s = r.pick([12, 16, 19.2, 24]), n = s7Ceil(W * 12 / s) + 1;
+      return s7Num({
+        prompt: 'Floor joists in the ' + site + ' are spaced ' + s + ' in. on center across a bay that is ' + W + ' ft wide. The first joist sits at one edge of the bay and the last at the other edge; the spacing may be reduced slightly so the last joist lands on the edge. How many joists does the bay need? Give a whole number.',
+        v: n, d: 0, tol: '0', unit: 'joists',
+        hints: ['Convert the bay width to inches and divide by the spacing.', 'Round the number of spaces up to a whole number, then add one for the joist at the start.'],
+        why: 'Spaces $= ' + W + ' \\times 12/' + s + ' = ' + fx(W * 12 / s, 2) + '$, rounded up to ' + (n - 1) + '. Joists $= ' + (n - 1) + ' + 1 = ' + n + '$.',
+        meta: { kind: kind, W: W, s: s },
+      });
+    }
+    if (kind === 'column-area') {
+      const w = r.pick([100, 120, 150, 180]), a = r.step(18, 32, 2), b = r.step(18, 32, 2), fl = r.int(2, 8), fa = r.pick([6, 8, 10, 12]);
+      const P = w * a * b * fl / 1000, A = P / fa;
+      return s7Num({
+        prompt: 'An interior column in the ' + site + ' supports a tributary area of ' + a + ' ft by ' + b + ' ft on each of ' + fl + ' floors, with a total load of ' + w + ' psf on every floor (roof included). For a preliminary size, use an average axial stress of ' + fa + ' ksi (a value to use for the problem). Find the required cross-sectional area, in square inches, ' + s7Say(1, 'in.²') + '.',
+        v: A, d: 1, mult: 1, unit: 'in.²',
+        hints: ['Column load = load per square foot × tributary area × number of floors, in kips.', 'Area equals the load divided by the stress.'],
+        why: '$P = ' + w + ' \\times ' + a + ' \\times ' + b + ' \\times ' + fl + '/1000 = ' + fx(P, 2) + '$ kips. $A = P/\\sigma = ' + fx(P, 2) + '/' + fa + ' = ' + fx(A, 2) + '$ in.²',
+        meta: { kind: kind, w: w, a: a, b: b, fl: fl, f: fa },
+      });
+    }
+    if (kind === 'depth-table') {
+      const ms = r.shuffle(S7MEM.slice()).slice(0, 4);
+      const rows = ms.map(function (m) { const Ls = r.step(10, 40, 2); return [m[0], String(Ls), String(m[1]), s7B(Ls * 12 / m[1], 1, 1)]; });
+      return s7Tb({
+        prompt: 'For schematic design of the ' + site + ', estimate each member\u2019s depth from its span and the span-to-depth ratio given (values to use for the problem). Fill in each depth, in inches, ' + s7Say(1, 'in.') + '.',
+        header: ['Member', 'Span (ft)', 'Ratio L/d', 'Depth (in.)'], rows: rows,
+        hints: ['Convert each span to inches.', 'Depth equals the span in inches divided by the ratio.'],
+        why: rows.map(function (q) { return q[0] + ': $' + q[1] + ' \\times 12/' + q[2] + ' = ' + fx(q[3].v, 1) + '$ in.'; }).join(' '),
+        meta: { kind: kind, rows: rows.map(function (q) { return { span: +q[1], ratio: +q[2] }; }) },
+      });
+    }
+    if (kind === 'span-mc') {
+      const i = r.int(0, 3), sp = r.int(S7SYS[i][1], S7SYS[i][2]);
+      const txt = S7SYS.map(function (q) { return q[0] + ' ' + q[1] + ' to ' + q[2] + ' ft'; }).join('; ');
+      return mc(r, {
+        prompt: 'For the ' + site + ', a structural engineer lists the spans each system suits (values to use for the problem): ' + txt + '. A bay must span ' + sp + ' ft. Which system suits it?',
+        right: S7SYS[i][0], wrong: S7SYS.filter(function (_, j) { return j !== i; }).map(function (q) { return q[0]; }),
+        hints: s7Hints(['Compare the span with each range in the list.', 'Only one range contains the span.']),
+        why: s7Clean('The span ' + sp + ' ft lies in the range ' + S7SYS[i][1] + ' to ' + S7SYS[i][2] + ' ft of ' + S7SYS[i][0].toLowerCase() + ', and in no other range.'),
+        meta: { kind: kind, span: sp, systems: S7SYS.map(function (q) { return { name: q[0], lo: q[1], hi: q[2] }; }), right: S7SYS[i][0] },
+      });
+    }
+    // hot-bay: six bays, each with a member type and span; click the one needing the deepest member
+    const bays = [];
+    for (let k = 0; k < 6; k++) { const m = r.pick(S7MEM.slice(0, 3)); bays.push({ type: m[0], ratio: m[1], span: r.step(10, 42, 2) }); }
+    bays.forEach(function (b) { b.dep = b.span * 12 / b.ratio; });
+    const srt = bays.slice().sort(function (a, b) { return b.dep - a.dep; });
+    if (srt[0].dep < 1.08 * srt[1].dep) again();
+    const bi = bays.indexOf(srt[0]), d = dw(640, 300, 'Framing plan: six bays (not to scale)');
+    bays.forEach(function (b, k) {
+      const col = k % 3, row = Math.floor(k / 3), x = 30 + col * 200, y = 40 + row * 120;
+      d.shapes.push(sRect(null, x, y, 190, 110, { weight: 2 }), sZone('bay-' + (k + 1), x + 4, y + 4, 182, 102, {}),
+        sText(x + 95, y + 50, 'Bay ' + (k + 1), { anchor: 'middle', size: 16 }), sText(x + 95, y + 78, b.type + ', ' + b.span + ' ft', { anchor: 'middle', size: 14 }));
+    });
+    return hot({
+      prompt: 'In the ' + site + ', each bay of the framing plan is framed with the member shown and spans the length given. Use these span-to-depth ratios (values to use for the problem): steel beam $L/20$, steel girder $L/15$, one-way slab $L/28$. Click the bay whose member needs the deepest section by this rule.',
+      drawing: d, answer: ['bay-' + (bi + 1)],
+      hints: ['Depth in inches equals the span in inches divided by the ratio for that member type.', 'A long span does not always need the deepest member: a girder\u2019s smaller ratio makes it deeper than a beam of the same span.'],
+      why: bays.map(function (b, k) { return 'Bay ' + (k + 1) + ': $' + b.span + ' \\times 12/' + b.ratio + ' = ' + fx(b.dep, 1) + '$ in.'; }).join(' ') + ' The deepest is bay ' + (bi + 1) + ', at ' + fx(srt[0].dep, 1) + ' in.',
+      meta: { kind: kind, bays: bays.map(function (b) { return { span: b.span, ratio: b.ratio }; }), answer: 'bay-' + (bi + 1) },
     });
   };

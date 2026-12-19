@@ -417,6 +417,48 @@ def _(it):
 def _(it):
     m = it['meta']; return {'hot': [m['ids'][m['df'].index(min(m['df']))]]}
 
+# ---------- C10-11 ----------
+def eui11(kwh, th, A): return bld.eui((kwh) * 3.412 + th * 100, A)
+
+@h('C10-11', 'eui')
+def _(it):
+    m = it['meta']; return {'num': eui11(m['kwh'], m['th'], m['A'])}
+
+@h('C10-11', 'eui-mc')
+def _(it):
+    m = it['meta']; return {'mc': eui11(m['kwh'], m['th'], m['A'])}
+
+@h('C10-11', 'savings')
+def _(it):
+    m = it['meta']; b = eui11(m['bkwh'], m['bth'], m['A']); p = eui11(m['kwh'], m['th'], m['A'])
+    return {'num': 100 * (b - p) / b}
+
+@h('C10-11', 'savings-mc')
+def _(it):
+    m = it['meta']; b = eui11(m['bkwh'], m['bth'], m['A']); p = eui11(m['kwh'], m['th'], m['A'])
+    return {'mc': 100 * (b - p) / b}
+
+@h('C10-11', 'target-gas')
+def _(it):
+    m = it['meta']; return {'num': (m['T'] * m['A'] - (m['kwh']) * 3.412) / 100}
+
+@h('C10-11', 'source')
+def _(it):
+    m = it['meta']; return {'num': bld.eui((m['kwh']) * 3.412 * m['fe'] + m['th'] * 100 * m['fg'], m['A'])}
+
+@h('C10-11', 'fuel-table')
+def _(it):
+    m = it['meta']; site = [round(u * c + 1e-9) for u, c in zip(m['use'], m['conv'])]; src = [round(s * f + 1e-9) for s, f in zip(site, m['fac'])]
+    out = []
+    for a, b in zip(site, src): out += [a, b]
+    return {'table': out + [sum(site), sum(src)]}
+
+@h('C10-11', 'tradeoff')
+def _(it):
+    m = it['meta']
+    allowed = bld.ua_total([(m['mw'], m['Aw']), (m['mr'], m['Ar']), (m['mg'], m['Ag'])])
+    return {'num': (allowed - bld.ua_total([(m['pw'], m['Aw']), (m['pr'], m['Ar'])])) / m['Ag']}
+
 # ---------- driver ----------
 def report(it, msg):
     bad.append((it['id'], it['seed'], (it.get('meta') or {}).get('kind'), msg))

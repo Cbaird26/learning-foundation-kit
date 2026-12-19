@@ -3,6 +3,8 @@
    firms and buildings are invented; code-like values are given in each prompt as the values to use. */
 
 // ---------- helpers (prefix m12) ----------
+const m12Off = ['Maple Court Offices', 'Redwood Plaza Offices', 'Summit Row Offices', 'Lakeview Training Center', 'Granite Point Medical Office'];
+const m12Hall = ['Meridian Civic Center', 'Northgate Community College', 'Brightwater Hotel', 'Lakeview Training Center', 'Willow Run Elementary School'];
 const m12Bld = ['Harbor Street Library', 'Maple Court Offices', 'Cedar Flats Housing', 'Juniper Street Clinic', 'Lakeview Training Center',
   'Northgate Community College', 'Willow Run Elementary School', 'Brightwater Hotel', 'Meridian Civic Center', 'Fernwood Public Library',
   'Alder Creek Middle School', 'Granite Point Medical Office'];
@@ -10,7 +12,7 @@ function m12R(v, d) { if (d >= 0) return roundTo(v, d); const k = Math.pow(10, -
 // a tolerance: 0.6 of one step of the rounding, or rel times the answer when that is larger
 function m12Tol(v, d, rel) { const st = Math.pow(10, -d); return String(+Math.max(0.6 * st, (rel || 0) * Math.abs(v)).toPrecision(3)); }
 function m12Rnd(d, unit) {
-  const u = unit ? ' ' + unit : '';
+  const u = unit ? (unit === '%' || unit.charAt(0) === '°' ? unit : ' ' + unit) : '';
   if (d === 1) return 'to the nearest 0.1' + u;
   if (d === 2) return 'to the nearest 0.01' + u;
   if (d === 3) return 'to the nearest 0.001' + u;
@@ -32,6 +34,11 @@ function m12Mc(r, o) {
   const f = o.fmt;
   return mc(r, { prompt: o.prompt, right: f(o.right), wrong: o.wrong.map(f), hints: o.hints, why: o.why, meta: o.meta });
 }
+// 'a' or 'an' before a word
+function m12An(w) { return /^[aeiou]/i.test(w) ? 'an' : 'a'; }
+// buildings that plausibly hold a mix of classrooms, offices, dining, a gym and meeting rooms; and ones with laboratories
+const m12Mixed = ['Northgate Community College', 'Meridian Civic Center', 'Lakeview Training Center'];
+const m12Labs = ['Pinecrest Research Laboratories', 'Northgate Community College', 'Lakeview Training Center'];
 const m12L = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 // a ceil that ignores 1e-9 noise
 function m12Ceil(x) { return Math.ceil(x - 1e-9); }
@@ -63,7 +70,7 @@ const m12Sys = [
       'A radiant floor on hot and chilled water, because radiant surfaces make no noise',
       'A baseboard hot water loop with operable windows, because it uses the least energy'],
     why: 'The load swings with the audience and most of it is people and ventilation air, so the system must carry a large and variable airflow: an all-air system with the fans outside the room and low-velocity ducts does this quietly. Fan-coil units in the seating add fan noise and cannot carry the ventilation; a radiant floor responds too slowly and supplies no air; baseboard heat does no cooling and no ventilation.' },
-  { s: 'The Fernwood Public Works garage (an invented building) is a heated vehicle repair bay with a very high ceiling, few people, no cooling requirement, and a concrete floor slab that is being poured new. Exhaust from the vehicles is removed by a separate system.',
+  { s: 'The Fernwood Public Works garage (an invented building) is a heated vehicle repair bay with a very high ceiling, few people, no cooling requirement, and a concrete floor slab that is being poured new. Exhaust from the vehicles, and the makeup air for it, are handled by a separate system.',
     right: 'A hydronic system with hot water tubing in the slab and hot water unit heaters, because only heat is needed',
     wrong: ['An all-air variable air volume system with cooling coils and reheat, because it is the most flexible',
       'A chilled beam system with a ventilation duct, because it is air-water',
@@ -81,11 +88,12 @@ G['C12-01'] = function (r) {
   const kind = m12Kind(r, ['air-cfm', 'water-gpm', 'ratio', 'coil-table', 'system-mc', 'system-mc']);
   const bn = r.pick(m12Bld);
   if (kind === 'air-cfm') {
+    const on = r.pick(m12Off);
     const A = r.step(2000, 6000, 500), per = r.pick([100, 125, 150]), n = Math.round(A / per);
     const lpd = r.step(0.8, 1.2, 0.1), epd = r.step(0.8, 1.6, 0.1), env = r.step(6000, 20000, 1000), tr = 75, ts = r.pick([53, 55, 57]);
     const qp = n * 250, ql = lpd * A * 3.412, qe = epd * A * 3.412, q = qp + ql + qe + env, dT = tr - ts, cfm = q / (1.08 * dT);
     return m12Num({
-      prompt: 'A tenant floor of the ' + bn + ' (an invented building) has ' + fmtc(A, 0) + ' ft² of open office with ' + n + ' people. At the peak hour each person gives off 250 Btu/h of sensible heat, the lighting uses ' + fx(lpd, 1) +
+      prompt: 'One floor of the ' + on + ' (an invented building) is ' + fmtc(A, 0) + ' ft² of open office with ' + n + ' people. At the peak hour each person gives off 250 Btu/h of sensible heat, the lighting uses ' + fx(lpd, 1) +
         ' W/ft² and the equipment ' + fx(epd, 1) + ' W/ft² (take 1 W as 3.412 Btu/h), and the envelope and sun add ' + fmtc(env, 0) + ' Btu/h. The room is held at ' + tr + '°F and the supply air is at ' + ts +
         '°F. Using $\\text{cfm} = Q/(1.08\\,\\Delta T)$, find the supply airflow the floor needs, in cfm, ' + m12Rnd(-1, 'cfm') + '.',
       v: cfm, d: -1, unit: 'cfm',
@@ -111,12 +119,12 @@ G['C12-01'] = function (r) {
     const q = r.step(60000, 300000, 20000), dTa = r.pick([18, 20, 22]), dTw = r.pick([10, 12, 14, 16]);
     const cfm = q / (1.08 * dTa), gpm = q / (500 * dTw), ratio = cfm / (gpm * 0.1337);
     return m12Num({
-      prompt: 'A zone group in the ' + bn + ' (an invented building) has a sensible load of ' + tnum(q, 0) + ' Btu/h. If the load were carried by air, the supply air would be ' + dTa + '°F cooler than the room; if it were carried by chilled water, the water would warm by ' + dTw +
+      prompt: 'A zone group in the ' + bn + ' (an invented building) has a sensible load of ' + fmtc(q, 0) + ' Btu/h. If the load were carried by air, the supply air would be ' + dTa + '°F cooler than the room; if it were carried by chilled water, the water would warm by ' + dTw +
         '°F. Use $Q = 1.08 \\times \\text{cfm} \\times \\Delta T$ for air and $Q = 500 \\times \\text{gpm} \\times \\Delta T$ for water, and 1 gallon = 0.1337 ft³. How many cubic feet of air must move per minute for each cubic foot of water per minute that carries the same load? Give the ratio ' + m12Rnd(0) + '.',
       v: ratio, d: 0, rel: 0.002, unit: '',
       hints: ['Find the airflow in cfm and the water flow in gpm for the same $Q$, then put both in cubic feet per minute.', 'Water in cubic feet per minute is gpm times 0.1337; divide the air volume flow by it.'],
-      why: 'Air: $\\text{cfm} = ' + tnum(q, 0) + '/(1.08 \\times ' + dTa + ') = ' + fx(cfm, 1) + '$. Water: $\\text{gpm} = ' + tnum(q, 0) + '/(500 \\times ' + dTw + ') = ' + fx(gpm, 2) + '$ gpm, which is $' + fx(gpm, 2) + ' \\times 0.1337 = ' + fx(gpm * 0.1337, 3) + '$ ft³/min. The ratio is $' + fx(cfm, 1) + '/' + fx(gpm * 0.1337, 3) + ' = ' + tnum(ratio, 0) +
-        '$: about two thousand times as much air volume as water volume, which is why water moves heat in small pipes and air needs large ducts.',
+      why: 'Air: $\\text{cfm} = ' + tnum(q, 0) + '/(1.08 \\times ' + dTa + ') = ' + tnum(cfm, 1) + '$. Water: $\\text{gpm} = ' + tnum(q, 0) + '/(500 \\times ' + dTw + ') = ' + fx(gpm, 2) + '$ gpm, which is $' + fx(gpm, 2) + ' \\times 0.1337 = ' + fx(gpm * 0.1337, 3) + '$ ft³/min. The ratio is $' + tnum(cfm, 1) + '/' + fx(gpm * 0.1337, 3) + ' = ' + tnum(ratio, 0) +
+        '$: thousands of times as much air volume as water volume, which is why water moves heat in small pipes and air needs large ducts.',
       meta: { kind: kind, q: q, dTa: dTa, dTw: dTw },
     });
   }
@@ -166,7 +174,7 @@ function m12DuctFig(d6, ids) {
   sq(J1 - 60, 84, d6[0], 54); sq(J1 + 60, 84, d6[1], 54);
   d.shapes.push(sLine(J2 - 60, 262, J2 + 60, 262, { weight: 2 }));
   sq(J2 - 60, 262, d6[2], 300); sq(J2 + 60, 262, d6[3], 300);
-  sq(XE + 14, Y, d6[4], 214);
+  sq(XE + 14, Y, d6[4], 142);
   d.shapes.push(sLine(520, 118, 520, Y - TH / 2, { weight: 2 }));
   sq(520, 106, d6[5], 76);
   return d;
@@ -180,7 +188,7 @@ G['C12-02'] = function (r) {
     const dT = 75 - ts, cfm = nz * q / (1.08 * dT), A = cfm / V, D = 24 * Math.sqrt(A / Math.PI);
     return m12Num({
       prompt: 'One air handler in the ' + bn + ' (an invented building) serves ' + nz + ' identical zones, each with a sensible cooling load of ' + tnum(q, 0) + ' Btu/h. The rooms are held at 75°F and the supply air is at ' + ts + '°F. The main supply duct is round and is sized for a velocity of ' + tnum(V, 0) +
-        ' fpm. Using $\\text{cfm} = Q/(1.08\\,\\Delta T)$ and $A = \\text{cfm}/V$, find the diameter of the main duct, in inches, ' + m12Rnd(1, 'in.') + '.',
+        ' fpm. Using $\\text{cfm} = Q/(1.08\\,\\Delta T)$ and $A = \\text{cfm}/V$, find the diameter of the main duct, in inches, ' + m12Rnd(1, 'inch') + '.',
       v: D, d: 1, rel: 0.002, unit: 'in.',
       hints: ['Find the total airflow first: the sum of the zone loads over $1.08\\,\\Delta T$.', 'Divide the airflow by the velocity to get the area in ft², then use $A = \\pi D^2/4$ and convert feet to inches.'],
       why: 'The total load is $' + nz + ' \\times ' + tnum(q, 0) + ' = ' + tnum(nz * q, 0) + '$ Btu/h and $\\Delta T = 75 - ' + ts + ' = ' + dT + '$°F, so $\\text{cfm} = ' + tnum(nz * q, 0) + '/(1.08 \\times ' + dT + ') = ' + tnum(cfm, 0) + '$. The area is $A = ' + tnum(cfm, 0) + '/' + tnum(V, 0) + ' = ' + fx(A, 2) +
@@ -189,6 +197,7 @@ G['C12-02'] = function (r) {
     });
   }
   if (kind === 'load-equip') {
+    const hn = r.pick(m12Hall);
     const sizes = [5, 7.5, 10, 12.5, 15, 20, 25, 30, 40, 50];
     const qs = r.step(36000, 420000, 6000), dg = r.pick([20, 25, 30, 35, 40]), dT = r.pick([18, 20, 22]);
     const cfm = qs / (1.08 * dT), ql = 0.68 * cfm * dg, tons = (qs + ql) / 12000;
@@ -197,13 +206,13 @@ G['C12-02'] = function (r) {
     if (size === null || tons < 3) again();
     for (let i = 0; i < sizes.length; i++) if (Math.abs(sizes[i] - tons) < 0.12) again();
     return num({
-      prompt: 'The cooling coil for the main hall of the ' + bn + ' (an invented building) must cool the supply air to ' + dT + '°F below the room temperature to remove a sensible load of ' + tnum(qs, 0) + ' Btu/h. The supply air is also drier than the room air by ' + dg +
-        ' grains of water per pound of dry air. Take the latent load as $Q_L = 0.68 \\times \\text{cfm} \\times \\Delta\\text{grains}$ and the sensible load as $Q_S = 1.08 \\times \\text{cfm} \\times \\Delta T$ (1 ton = 12,000 Btu/h). The manufacturer lists packaged units of ' + sizes.join(', ') +
-        ' tons. Find the size of the smallest listed unit whose capacity covers the total (sensible plus latent) load. Give the size, in tons, ' + m12Rnd(1, 'ton') + '.',
+      prompt: 'The assembly hall of the ' + hn + ' (an invented building) has a sensible cooling load of ' + fmtc(qs, 0) + ' Btu/h, which a single packaged cooling unit must remove by supplying air ' + dT + '°F cooler than the room. The supply air is also drier than the room air by ' + dg +
+        ' grains of water per pound of dry air, so the unit must remove a latent load too. Take the latent load as $Q_L = 0.68 \\times \\text{cfm} \\times \\Delta\\text{grains}$ and the sensible load as $Q_S = 1.08 \\times \\text{cfm} \\times \\Delta T$ (1 ton = 12,000 Btu/h). The manufacturer lists packaged units of ' + sizes.join(', ') +
+        ' tons. Find the size of the smallest listed unit whose capacity covers the total (sensible plus latent) load. Give the listed size exactly as listed, in tons.',
       answer: size, tol: '0', unit: 'tons',
       hints: ['Find the airflow from the sensible load first; the latent load needs that airflow.', 'Add the sensible and latent loads, convert to tons, then pick the next listed size at or above it.'],
       why: 'The airflow is $\\text{cfm} = ' + tnum(qs, 0) + '/(1.08 \\times ' + dT + ') = ' + tnum(cfm, 0) + '$. The latent load is $0.68 \\times ' + tnum(cfm, 0) + ' \\times ' + dg + ' = ' + tnum(ql, 0) + '$ Btu/h, so the total is $' + tnum(qs + ql, 0) + '$ Btu/h, or $' + fx(tons, 2) + '$ tons. The smallest listed unit at or above that is ' + size +
-        ' tons. A unit chosen from the sensible load alone ($' + fx(qs / 12000, 2) + '$ tons) would be too small to dehumidify.',
+        ' tons. A unit chosen from the sensible load alone ($' + fx(qs / 12000, 2) + '$ tons) would leave the latent load uncovered.',
       meta: { kind: kind, qs: qs, dg: dg, dT: dT, sizes: sizes },
     });
   }
@@ -223,13 +232,13 @@ G['C12-02'] = function (r) {
       const t = r.pick([2, 3, 4, 5]);
       ans = ids[t - 1];
       ptxt = 'Click the duct segment that carries ' + tnum(S[t], 0) + ' cfm.';
-      wtxt = 'Each segment carries the sum of the diffusers beyond it. The two upper diffusers give ' + S[4] + ' cfm, the two lower ones ' + S[5] + ' cfm and the two at the end ' + S[3] + ' cfm; the segment after the lower branch carries ' + S[3] + ' + ' + S[5] + ' = ' + S[2] + ' cfm, and the segment at the air handler carries all six, ' + S[1] + ' cfm. The segment that carries ' + S[t] + ' cfm is the one marked ' + ans.slice(-1) + '.';
+      wtxt = 'Each segment carries the sum of the diffusers beyond it. The two upper diffusers give ' + fmtc(S[4], 0) + ' cfm, the two lower ones ' + fmtc(S[5], 0) + ' cfm and the two at the end ' + fmtc(S[3], 0) + ' cfm; the segment after the lower branch carries ' + fmtc(S[3], 0) + ' + ' + fmtc(S[5], 0) + ' = ' + fmtc(S[2], 0) + ' cfm, and the segment at the air handler carries all six, ' + fmtc(S[1], 0) + ' cfm. The segment that carries ' + fmtc(S[t], 0) + ' cfm is the one marked ' + ans.slice(-1) + '.';
     } else {
       const c = [[3, S[3]], [4, S[4]], [5, S[5]]].sort(function (a, b) { return b[1] - a[1]; });
       if (c[0][1] - c[1][1] < 50) again();
       ans = ids[c[0][0] - 1];
       ptxt = 'Of the three segments that serve diffusers directly (the upper branch, the lower branch and the end section), click the one that carries the most air.';
-      wtxt = 'Add the diffusers each segment serves: the upper branch carries ' + S[4] + ' cfm, the lower branch ' + S[5] + ' cfm and the end section ' + S[3] + ' cfm. The largest is ' + c[0][1] + ' cfm, in the segment marked ' + ans.slice(-1) + '. The segments nearer the air handler carry more, but they do not serve diffusers directly.';
+      wtxt = 'Add the diffusers each segment serves: the upper branch carries ' + fmtc(S[4], 0) + ' cfm, the lower branch ' + fmtc(S[5], 0) + ' cfm and the end section ' + fmtc(S[3], 0) + ' cfm. The largest is ' + fmtc(c[0][1], 0) + ' cfm, in the segment marked ' + ans.slice(-1) + '. The segments nearer the air handler carry more, but they do not serve diffusers directly.';
     }
     return hot({
       prompt: 'The plan shows the supply duct system of the ' + bn + ' (an invented building): the air handler (AHU) feeds a main that branches upward and downward and ends at two diffusers. Each diffuser is labeled with its airflow in cfm, and each duct segment carries every diffuser beyond it. ' + ptxt,
@@ -241,12 +250,12 @@ G['C12-02'] = function (r) {
   }
   // airflow-mc
   const q = r.step(12000, 60000, 1500), ts = r.pick([53, 55, 57]), to = r.pick([92, 95, 98]);
-  const dT = 75 - ts, right = q / (1.08 * dT), e1 = q / (500 * dT), e2 = q / (1.08 * (to - ts)), e3 = q / (0.68 * dT);
+  const dT = 75 - ts, right = q / (1.08 * dT), e1 = q / dT, e2 = q / (1.08 * (to - ts)), e3 = q / (0.68 * dT);
   return m12Mc(r, {
-    prompt: 'A conference room has a sensible cooling load of ' + tnum(q, 0) + ' Btu/h. The room is held at 75°F, the supply air is at ' + ts + '°F and the outdoor air is at ' + to + '°F. What supply airflow does the room need, to the nearest 10 cfm?',
+    prompt: 'A conference room has a sensible cooling load of ' + tnum(q, 0) + ' Btu/h. The room is held at 75°F, the supply air is at ' + ts + '°F and the outdoor air is at ' + to + '°F. What supply airflow does the room need, to the nearest 10 cfm? Use the standard sensible-heat equation for air.',
     right: m12R(right, -1), wrong: [m12R(e1, -1), m12R(e2, -1), m12R(e3, -1)], fmt: function (v) { return fmtc(v, 0) + ' cfm'; },
-    hints: ['The airflow depends on the temperature difference between the room and the supply air.', 'Check which constant belongs to air and sensible heat: it is not the one for water or for latent heat.'],
-    why: 'For sensible heat in air, $\\text{cfm} = Q/(1.08\\,\\Delta T)$ with $\\Delta T = 75 - ' + ts + ' = ' + dT + '$°F, which gives ' + fmtc(m12R(right, -1), 0) + ' cfm. ' + fmtc(m12R(e1, -1), 0) + ' cfm uses 500, the constant for water; ' + fmtc(m12R(e2, -1), 0) + ' cfm uses the outdoor temperature in place of the room temperature; ' +
+    hints: ['The airflow depends on the temperature difference between the room and the supply air.', 'Check which constant belongs to air and sensible heat: it is not the one for latent heat, and the equation does not have a bare $\\Delta T$.'],
+    why: 'For sensible heat in air, $\\text{cfm} = Q/(1.08\\,\\Delta T)$ with $\\Delta T = 75 - ' + ts + ' = ' + dT + '$°F, which gives ' + fmtc(m12R(right, -1), 0) + ' cfm. ' + fmtc(m12R(e1, -1), 0) + ' cfm leaves the factor 1.08 out; ' + fmtc(m12R(e2, -1), 0) + ' cfm uses the outdoor temperature in place of the room temperature; ' +
       fmtc(m12R(e3, -1), 0) + ' cfm uses 0.68, the constant for latent heat.',
     meta: { kind: kind, q: q, ts: ts, to: to },
   });
@@ -261,26 +270,26 @@ const m12Vt = [
 
 G['C12-03'] = function (r) {
   const kind = m12Kind(r, ['voz', 'ach', 'oa-fraction', 'vbz-table', 'vent-mc']);
-  const bn = r.pick(m12Bld);
+  const bn = kind === 'ach' ? r.pick(m12Labs) : kind === 'oa-fraction' ? r.pick(m12Bld) : r.pick(m12Mixed);
   if (kind === 'voz' || kind === 'vent-mc') {
     const T = r.pick(m12Vt), A = r.step(600, 3000, 100), P = Math.max(4, Math.round(A / T.pp)), Ez = r.pick([0.8, 0.9, 1.0]);
     const vbz = T.rp * P + T.ra * A, voz = vbz / Ez;
-    const intro = 'A ' + T.n + ' in the ' + bn + ' (an invented building) has ' + fmtc(A, 0) + ' ft² of floor area and is designed for ' + P + ' people. For this problem use a people rate $R_p = ' + T.rp + '$ cfm per person, an area rate $R_a = ' + T.ra + '$ cfm per ft² and a zone air distribution effectiveness $E_z = ' + fx(Ez, 1) + '$, with $V_{bz} = R_p P_z + R_a A_z$ and $V_{oz} = V_{bz}/E_z$.';
+    const intro = m12An(T.n).replace(/^a/, 'A') + ' ' + T.n + ' in the ' + bn + ' (an invented building) has ' + fmtc(A, 0) + ' ft² of floor area and is designed for ' + P + ' people. For this problem use a people rate $R_p = ' + T.rp + '$ cfm per person, an area rate $R_a = ' + T.ra + '$ cfm per ft² and a zone air distribution effectiveness $E_z = ' + fx(Ez, 1) + '$, with $V_{bz} = R_p P_z + R_a A_z$ and $V_{oz} = V_{bz}/E_z$.';
     if (kind === 'voz') {
       return m12Num({
         prompt: intro + ' Find the outdoor airflow the zone needs, $V_{oz}$, in cfm, ' + m12Rnd(0) + '.',
         v: voz, d: 0, unit: 'cfm',
         hints: ['First find the breathing-zone airflow $V_{bz}$ from the people and the area.', 'Then divide by the zone air distribution effectiveness: a lower $E_z$ means more outdoor air is needed.'],
-        why: '$V_{bz} = ' + T.rp + ' \\times ' + P + ' + ' + T.ra + ' \\times ' + tnum(A, 0) + ' = ' + fx(T.rp * P, 1) + ' + ' + fx(T.ra * A, 1) + ' = ' + fx(vbz, 1) + '$ cfm. Then $V_{oz} = ' + fx(vbz, 1) + '/' + fx(Ez, 1) + ' = ' + fx(voz, 1) + '$ cfm, which is ' + fmtc(m12R(voz, 0), 0) + ' cfm.',
+        why: '$V_{bz} = ' + T.rp + ' \\times ' + P + ' + ' + T.ra + ' \\times ' + tnum(A, 0) + ' = ' + tnum(T.rp * P, 1) + ' + ' + tnum(T.ra * A, 1) + ' = ' + tnum(vbz, 1) + '$ cfm. Then $V_{oz} = ' + tnum(vbz, 1) + '/' + fx(Ez, 1) + ' = ' + tnum(voz, 1) + '$ cfm, which is ' + fmtc(m12R(voz, 0), 0) + ' cfm.',
         meta: { kind: kind, rp: T.rp, ra: T.ra, P: P, A: A, Ez: Ez },
       });
     }
-    const e1 = T.rp * P / Ez, e2 = (T.rp * P + T.ra * A * 0.0929) / Ez, e3 = vbz * Ez;
+    const e1 = T.rp * P / Ez, e2 = vbz, e3 = vbz * Ez;
     return m12Mc(r, {
       prompt: intro + ' How much outdoor air does the zone need, to the nearest whole cfm?',
       right: m12R(voz, 0), wrong: [m12R(e1, 0), m12R(e2, 0), m12R(e3, 0)], fmt: function (v) { return fmtc(v, 0) + ' cfm'; },
       hints: ['The zone needs air for its people and also for its floor area.', 'A distribution effectiveness below 1 raises the outdoor air required.'],
-      why: '$V_{bz} = ' + fx(vbz, 1) + '$ cfm and $V_{oz} = ' + fx(vbz, 1) + '/' + fx(Ez, 1) + ' = ' + fx(voz, 1) + '$ cfm, so ' + fmtc(m12R(voz, 0), 0) + ' cfm is right. ' + fmtc(m12R(e1, 0), 0) + ' cfm counts only the people rate; ' + fmtc(m12R(e2, 0), 0) + ' cfm puts the area in square meters into a rate written per ft²; ' +
+      why: '$V_{bz} = ' + tnum(vbz, 1) + '$ cfm and $V_{oz} = ' + tnum(vbz, 1) + '/' + fx(Ez, 1) + ' = ' + tnum(voz, 1) + '$ cfm, so ' + fmtc(m12R(voz, 0), 0) + ' cfm is right. ' + fmtc(m12R(e1, 0), 0) + ' cfm counts only the people rate; ' + fmtc(m12R(e2, 0), 0) + ' cfm stops at the breathing-zone airflow and never divides by $E_z$; ' +
         fmtc(m12R(e3, 0), 0) + ' cfm multiplies by $E_z$ instead of dividing, so it lowers the outdoor air when it should raise it.',
       meta: { kind: kind, rp: T.rp, ra: T.ra, P: P, A: A, Ez: Ez },
     });
@@ -298,7 +307,7 @@ G['C12-03'] = function (r) {
       prompt: 'A floor of the ' + bn + ' (an invented building) has the spaces below. For this problem use the people rate $R_p$ (cfm per person) and the area rate $R_a$ (cfm per ft²) in the table, with $V_{bz} = R_p P_z + R_a A_z$. Fill in the breathing-zone airflow of each space ' + m12Rnd(0) + ' (in cfm), then the total of the rounded values.',
       header: ['Space', 'People', 'Area (ft²)', 'Rp (cfm/person)', 'Ra (cfm/ft²)', 'Vbz (cfm)'], rows: rows,
       hints: ['For each row multiply the people by $R_p$ and the area by $R_a$, then add the two.', 'Add the rounded results for the total.'],
-      why: data.map(function (w) { return w.n + ': $' + w.rp + ' \\times ' + w.P + ' + ' + w.ra + ' \\times ' + tnum(w.A, 0) + ' = ' + fx(w.rp * w.P + w.ra * w.A, 1) + '$, so ' + w.v + ' cfm'; }).join('; ') + '. The total of the rounded values is ' + tot + ' cfm.',
+      why: data.map(function (w) { return w.n + ': $' + w.rp + ' \\times ' + w.P + ' + ' + w.ra + ' \\times ' + tnum(w.A, 0) + ' = ' + tnum(w.rp * w.P + w.ra * w.A, 1) + '$, so ' + fmtc(w.v, 0) + ' cfm'; }).join('; ') + '. The total of the rounded values is ' + fmtc(tot, 0) + ' cfm.',
       meta: { kind: kind, rows: data.map(function (w) { return { rp: w.rp, ra: w.ra, A: w.A, P: w.P }; }) },
     });
   }
@@ -307,7 +316,7 @@ G['C12-03'] = function (r) {
     const cfm = c1 + c2 + c3, ach = cfm * 60 / (L * W * H);
     const diff = [c1, c2].concat(c3 ? [c3] : []);
     return m12Num({
-      prompt: 'A laboratory in the ' + bn + ' (an invented building) is ' + L + ' ft by ' + W + ' ft with a ' + H + ' ft ceiling. It has ' + diff.length + ' supply diffusers delivering ' + diff.join(' cfm, ').replace(/, (\d+)$/, ' cfm and $1') + ' cfm. Find the air changes per hour, ' + m12Rnd(1) + '.',
+      prompt: 'A laboratory in the ' + bn + ' (an invented building) is ' + L + ' ft by ' + W + ' ft with a ' + H + ' ft ceiling. It has ' + diff.length + ' supply diffusers delivering ' + diff.join(' cfm, ').replace(/, (\d+)$/, ' cfm and $1').replace(/^(\d+)$/, '$1') + ' cfm in all. Find the air changes per hour, ' + m12Rnd(1) + '.',
       v: ach, d: 1,
       hints: ['Find the room volume in ft³ and the total supply airflow in cfm.', 'Air changes per hour = airflow in cfm times 60, divided by the volume.'],
       why: 'The volume is $' + L + ' \\times ' + W + ' \\times ' + H + ' = ' + tnum(L * W * H, 0) + '$ ft³ and the supply is $' + diff.join(' + ') + ' = ' + cfm + '$ cfm. $\\text{ACH} = ' + cfm + ' \\times 60/' + tnum(L * W * H, 0) + ' = ' + fx(ach, 2) + '$, or ' + fx(ach, 1) + ' air changes per hour. Forgetting the 60 would give the changes per minute.',

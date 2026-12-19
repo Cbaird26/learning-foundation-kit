@@ -973,7 +973,7 @@
     if (kind === 'door') {
       const ds = [0, 1, 2].map(function () { return r.step(33.25, 36.5, 0.25); }), t = 1.75, mn = Math.min.apply(null, ds), ans = mn - t - 32;
       return num({
-        prompt: 'An accessible route passes through three doors in series, with these widths between the stops: ' + ds.map(function (x) { return fx(x, 2) + ' in.'; }).join(', ') + '. Each door leaf is ' + fx(t, 2) + ' in. thick, and in this problem the clear width of a door equals the width between the stops minus the thickness of the leaf when it is open to 90\u00b0. The 2010 ADA Standards require at least 32 in. of clear width (404.2.3). The narrowest clear width on the route governs. What is that clear width minus 32 in., in inches? Give an exact answer; a negative result means the route does not comply.',
+        prompt: 'An accessible route passes through three doors in series, with these widths between the stops: ' + ds.map(function (x) { return fx(x, 2) + ' in.'; }).join(', ') + ' Each door leaf is ' + fx(t, 2) + ' in. thick, and in this problem the clear width of a door equals the width between the stops minus the thickness of the leaf when it is open to 90\u00b0. The 2010 ADA Standards require at least 32 in. of clear width (404.2.3). The narrowest clear width on the route governs. What is that clear width minus 32 in., in inches? Give an exact answer; a negative result means the route does not comply.',
         answer: ans, tol: '0', unit: 'in.',
         hints: ['Find the clear width of each door by subtracting the leaf thickness from its width between the stops.', 'Only the narrowest door matters; subtract 32 in. from its clear width.'],
         why: 'The clear widths are ' + ds.map(function (x) { return fx(x - t, 2); }).join(', ') + ' in. The narrowest is ' + fx(mn - t, 2) + ' in., so the result is ' + fx(mn - t, 2) + ' \u2212 32 = ' + fx(ans, 2) + ' in., which ' + (ans >= 0 ? 'meets' : 'does not meet') + ' the 32-in. minimum.',
@@ -1037,7 +1037,7 @@
         prompt: 'A campus (invented) has two parking lots, one with ' + N1 + ' spaces and one with ' + N2 + ' spaces. The invented scoping table for accessible spaces is:\n\n' + k14ParkT + '\nIn each lot, 1 of every ' + k + ' accessible spaces, or fraction thereof, must be van accessible. Each lot is counted separately. How many van-accessible spaces are required in the two lots together? Give a whole number of spaces.',
         answer: v1 + v2, tol: '0', unit: 'spaces',
         hints: ['Find the minimum number of accessible spaces for each lot from the table, one lot at a time.', 'Divide each lot\u2019s accessible spaces by ' + k + ', round up for that lot, and then add the two lots.'],
-        why: 'Lot 1: ' + N1 + ' spaces need ' + a1 + ' accessible spaces, so ' + a1 + '/' + k + ' = ' + fx(a1 / k, 2) + ', rounded up to ' + v1 + ' van spaces. Lot 2: ' + N2 + ' spaces need ' + a2 + ' accessible spaces, so ' + a2 + '/' + k + ' = ' + fx(a2 / k, 2) + ', rounded up to ' + v2 + '. Together ' + (v1 + v2) + ' van-accessible spaces.',
+        why: 'Lot 1: ' + N1 + ' spaces need ' + a1 + ' accessible spaces, so ' + a1 + '/' + k + ' = ' + fx(a1 / k, 2) + ', rounded up to ' + v1 + '. Lot 2: ' + N2 + ' spaces need ' + a2 + ' accessible spaces, so ' + a2 + '/' + k + ' = ' + fx(a2 / k, 2) + ', rounded up to ' + v2 + '. Together ' + (v1 + v2) + ' van-accessible spaces.',
         meta: { kind: kind, N1: N1, N2: N2, k: k } });
     }
     if (kind === 'stall') {
