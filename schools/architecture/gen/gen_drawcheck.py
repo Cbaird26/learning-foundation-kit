@@ -19,7 +19,7 @@ for it in items:
         n += 1
         for lvl, msg in drawfmt.check(d, ans):
             key = (it['id'], msg[:60])
-            if lvl == 'error' or (ans is not None and 'cover' in msg):
+            if lvl == 'error' or (ans is not None and 'cover' in msg) or 'overlap' in msg:
                 bad += 1
                 if key not in seen and len(seen) < 60:
                     seen.add(key)

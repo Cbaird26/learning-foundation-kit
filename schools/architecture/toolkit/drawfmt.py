@@ -382,6 +382,69 @@ def key_point(d, answer_ids):
     return None
 
 
+def text_boxes(d):
+    W, H = d['w'], d['h']
+    M = max(W, H)
+    t, fs = M / 64, M / 40
+    out = []
+    def add(words, cx, cy, wide, size, ang):
+        # a rotated rectangle's axis-aligned box (good enough for 0, 90 and small angles)
+        r = math.radians(ang or 0)
+        hw, hh = wide / 2, size * 0.42
+        ex = abs(hw * math.cos(r)) + abs(hh * math.sin(r))
+        ey = abs(hw * math.sin(r)) + abs(hh * math.cos(r))
+        out.append((words, cx - ex, cy - ey, cx + ex, cy + ey))
+    for s in d['shapes']:
+        k = s['k']
+        if k == 'text' and s.get('text'):
+            size = s.get('size') or fs
+            wide = text_width(s['text'], size)
+            a = s.get('anchor', 'start')
+            if s.get('rot'):
+                add(s['text'], s['x'], s['y'], wide, size, s['rot']) if a == 'middle' else None
+                continue
+            left = s['x'] - (wide if a == 'end' else wide / 2 if a == 'middle' else 0)
+            add(s['text'], left + wide / 2, s['y'], wide, size, 0)
+        elif k in ('rect', 'poly', 'circle', 'zone') and s.get('label'):
+            x0, y0, x1, y1 = bounds(s)
+            add(s['label'], (x0 + x1) / 2, (y0 + y1) / 2, text_width(s['label'], fs), fs, 0)
+        elif k == 'dim' and s.get('text'):
+            dx, dy = s['x2'] - s['x1'], s['y2'] - s['y1']
+            L = math.hypot(dx, dy) or 1
+            ux, uy = dx / L, dy / L
+            nx, ny = uy, -ux
+            off = s.get('off') or 0
+            q1 = (s['x1'] + nx * off, s['y1'] + ny * off)
+            q2 = (s['x2'] + nx * off, s['y2'] + ny * off)
+            ang = math.degrees(math.atan2(dy, dx))
+            while ang > 90: ang -= 180
+            while ang <= -90: ang += 180
+            if ang > 89.9: ang -= 180
+            r = math.radians(ang)
+            upx, upy, size = math.sin(r), -math.cos(r), 0.9 * fs
+            mx = (q1[0] + q2[0]) / 2 + upx * 0.62 * size
+            my = (q1[1] + q2[1]) / 2 + upy * 0.62 * size
+            add(s['text'], mx, my, text_width(s['text'], size), size, ang)
+    return out
+
+
+def text_collisions(d, share=0.25):
+    B = text_boxes(d)
+    res = []
+    for i in range(len(B)):
+        for j in range(i + 1, len(B)):
+            a, b = B[i], B[j]
+            ix = min(a[3], b[3]) - max(a[1], b[1])
+            iy = min(a[4], b[4]) - max(a[2], b[2])
+            if ix <= 0 or iy <= 0:
+                continue
+            small = min((a[3] - a[1]) * (a[4] - a[2]), (b[3] - b[1]) * (b[4] - b[2])) or 1
+            f = ix * iy / small
+            if f >= share:
+                res.append((a[0], b[0], f))
+    return res
+
+
 def check(d, answer_ids=None):
     """Problems with a parsed drawing (and, for a hotspot, its answer IDs) as (level, message) pairs, level 'error' or
     'warning'; an empty list means fine."""
@@ -416,6 +479,8 @@ def check(d, answer_ids=None):
         words = s.get('text') or s.get('label') or ''
         if re.search(r'\$[^$]+\$|\\[A-Za-z]+', words):
             probs.append(('error', f'drawing text {words[:40]!r} is plain text: write symbols without $...$ or TeX (use Unicode: ², °, ×, ½, ′ and ″)'))
+    for a, b, f in text_collisions(d):
+        probs.append(('warning', f'the words {a[:30]!r} and {b[:30]!r} overlap in the drawing; move one of them (or use a leader arrow) so both can be read'))
     if answer_ids is None:
         return probs
     R = regions(d)

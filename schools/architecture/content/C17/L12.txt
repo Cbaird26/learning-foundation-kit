@@ -1,0 +1,231 @@
+@lesson
+title: Communicating results: tables, charts and honest uncertainty
+summary: Report a computed result with sensible rounding, a range and stated assumptions, and print a table and a text chart a reader can check.
+objective: Round a result to a stated number of significant figures and explain why more digits than the inputs justify is false precision.
+objective: Estimate a range by running a model at low, base and high inputs, and by sampling inputs with a seeded random generator.
+objective: Build a plain-text table and bar chart from results, and list the assumptions that must accompany a performance summary.
+reading: Look up string formatting, formatted string literals and str methods such as ljust in The Python Tutorial.
+
+@article
+Lucía Ferreira's heating estimate for the small office came out of her program as 58,548.70588 kBtu per year. If she puts that number in the owner's report, she says something she does not know: that she knows the building's annual heating to the nearest thousandth of a kBtu. Her inputs (a U-factor, a degree-day total, an air change rate, a plant efficiency) are good to maybe 10 or 20 percent. The honest result is "about 59,000 kBtu per year, plausibly between 47,000 and 71,000". This lesson is about producing that sentence, and the table and chart that support it, from the same program.
+
+### Significant figures: do not report more than you know
+
+A result cannot be more precise than the least precise input that drives it. **Significant figures** count the digits from the first nonzero digit: 18,437 rounded to two significant figures is 18,000, and 0.004567 to two is 0.0046. In code, `round(x, digits)` rounds to a number of decimal places (negative digits round to tens, hundreds and thousands), and the digits for $n$ significant figures are $n - 1 - \lfloor \log_{10}|x| \rfloor$. Keep full precision in the calculation and round only in the report; a rounded intermediate result carries its error forward.
+
+### Ranges, not single numbers
+
+A **low–base–high** run evaluates the model three times, with every uncertain input at its low, base and high value. For the heating estimate, taking the UA and the degree days 10% below and 10% above the base values gives:
+
+| Case | UA (Btu/(h·°F)) | HDD | Annual heating (kBtu) |
+|---|---:|---:|---:|
+| Low | 311 | 5,400 | 47,400 |
+| Base | 346 | 6,000 | 58,500 |
+| High | 380 | 6,600 | 70,800 |
+
+The extremes are rare: it is unlikely that every input is at its low end at once. A **seeded Monte Carlo** run draws each input at random from its range many times (`rng.uniform(low, high)` with `random.Random(seed)`), runs the model for each draw, sorts the results and reports percentiles: the 10th, 50th and 90th percentiles say that 80% of the draws fall between the first and the third. The range of draws is narrower than the extremes, which is why it is more informative. Report the seed, the number of draws and the input ranges, and remember that the ranges themselves are judgments.
+
+### Tables and text charts
+
+A report's table has units in the column headings, the same number of decimals down a column and no more digits than the inputs justify. A chart can be a plain-text bar chart that anyone can paste into an email:
+
+```
+Option A | ########## 40
+B        | ##### 20
+Option C | ### 12
+```
+
+The longest bar gets the full width, the others are proportional, and each line ends with its value. Build such strings in code with `str.ljust` and string repetition (`'#' * n`) so that they update when the data change.
+
+### Assumptions travel with the result
+
+A performance summary lists what it assumed, in the same place as the number: the weather data and its base temperature, the U-factors and the air change rate, the plant efficiency, the daylight model, the unit costs and the date, the seed and the program version. A result that differs from a reader's expectation is usually explained by an assumption, and a result with no assumptions listed cannot be checked. Do not answer a contested question for the reader: if two options are within each other's ranges, say so and say what would settle it.
+
+**Check your answer** by asking whether the reader can reproduce your number from what you wrote, and by testing that your rounding function leaves zero alone and never changes the number's order of magnitude.
+
+@example
+title: Rounding a result for the report
+problem: The program computes an annual heating energy of 58,548.70588 kBtu from inputs known to about two significant figures. How should the result appear in the report?
+step: The inputs are good to about 10%, so more than two significant figures is false precision.
+step: Two significant figures: the exponent is $\lfloor \log_{10} 58548 \rfloor = 4$, so the digits to round to are $2 - 1 - 4 = -3$ (thousands): `round(58548.7, -3)` is 59,000.
+step: Say what the number is: "about 59,000 kBtu per year".
+step: Check: 59,000 is within 1% of the computed value, so rounding did not change the meaning.
+answer: Report "about 59,000 kBtu per year", not 58,548.71 kBtu.
+
+@example
+title: A range from low and high inputs
+problem: With the UA and the degree days each 10% below and above their base values, the annual heating is 47,400, 58,500 and 70,800 kBtu. Option B, with different insulation, gives 52,000, 55,000 and 67,000 kBtu under the same variations. Can the report say which option uses less energy?
+step: The base values are 58,500 for the first option and 55,000 for B, so B is lower by $3{,}500/58{,}500 = 6\%$.
+step: Compare the ranges: the first option spans 47,400 to 70,800 and B spans 52,000 to 67,000, so each range contains the other's base value.
+step: A 6% difference is smaller than the uncertainty of each result, which is about ±20%.
+step: The honest statement is that B is slightly lower on the base values but the difference is within the uncertainty, so energy alone does not settle the choice; cost, comfort and risk might.
+answer: No: the options are indistinguishable on energy within the stated uncertainty, and the report should say so.
+
+@mistakes
+- Reporting every digit the computer prints, which suggests a precision the inputs do not have.
+- Rounding an intermediate result and carrying the rounded value into the next step.
+- Showing a single number with no range or assumptions, so that a reader cannot tell a robust result from a fragile one.
+- Calling one option better when the difference between the options is smaller than the uncertainty in each.
+
+@practice num
+prompt: An annual heating estimate has a base value of 412 kBtu per year and a plausible range from 350 to 520 kBtu per year. What is the half-width of the range, (high − low)/2, as a percent of the base value, to the nearest 0.1%?
+answer: 20.6
+check: (520 - 350) / 2 / 412 * 100
+tol: 0.05
+unit: %
+hint: Find the full width of the range, halve it, and divide by the base value.
+solution: The range is $520 - 350 = 170$ wide and its half-width is 85. Then $85/412 = 0.206$, which is 20.6% of the base. A report might fairly say "about 410 kBtu per year, plus or minus 20%".
+
+@practice code
+prompt: Write `round_sig(x, n)` that rounds `x` to `n` significant figures and returns the number. Zero is returned as 0. Negative numbers keep their sign.
+starter:
+```python
+import math
+
+def round_sig(x, n):
+    pass
+```
+tests:
+```python
+assert abs(round_sig(18437, 2) - 18000) < 1e-9
+assert abs(round_sig(58548.7, 2) - 59000) < 1e-9
+assert abs(round_sig(0.004567, 2) - 0.0046) < 1e-12
+assert abs(round_sig(-1234.5, 3) - (-1230)) < 1e-9
+assert round_sig(0, 3) == 0
+assert abs(round_sig(9.96, 2) - 10.0) < 1e-9
+assert abs(round_sig(7.0, 3) - 7.0) < 1e-12
+```
+model:
+```python
+import math
+
+def round_sig(x, n):
+    """x rounded to n significant figures."""
+    if x == 0:
+        return 0
+    digits = n - 1 - math.floor(math.log10(abs(x)))
+    return round(x, digits)
+```
+hint: The position of the first significant digit comes from `math.floor(math.log10(abs(x)))`.
+hint: Pass the number of decimal places, which may be negative, to `round`.
+solution: The base-10 logarithm gives the order of magnitude, so $n - 1 - \lfloor\log_{10}|x|\rfloor$ is the number of decimals that leaves $n$ significant digits; for 58,548.7 that is $2 - 1 - 4 = -3$, rounding to thousands. Zero has no logarithm, so it is handled first. Using `round(x, n)` would round to $n$ decimal places and leave 58,548.7 as 58,548.7.
+
+@practice code
+prompt: Write `bar_chart(data, width)`. `data` is a list of `(label, value)` pairs with positive values and `width` is the number of `#` marks for the largest value. Return one string, with lines joined by newline characters and no trailing newline, where each line is the label left-justified to the length of the longest label, then ` | `, then the `#` marks (the value divided by the largest value, times `width`, rounded to a whole number), then a space and the value formatted with `f'{value:g}'`.
+starter:
+```python
+def bar_chart(data, width):
+    pass
+```
+tests:
+```python
+chart = bar_chart([('Option A', 40), ('B', 20), ('Option C', 12)], 10)
+assert chart == 'Option A | ########## 40\nB        | ##### 20\nOption C | ### 12'
+assert bar_chart([('x', 5)], 8) == 'x | ######## 5'
+assert bar_chart([('a', 2.5), ('bb', 5)], 4) == 'a  | ## 2.5\nbb | #### 5'
+assert bar_chart([], 10) == ''
+```
+model:
+```python
+def bar_chart(data, width):
+    """A plain-text bar chart: one line per (label, value)."""
+    if not data:
+        return ''
+    top = max(v for _, v in data)
+    pad = max(len(label) for label, _ in data)
+    lines = []
+    for label, v in data:
+        n = int(round(v / top * width))
+        lines.append(f'{label.ljust(pad)} | {"#" * n} {v:g}')
+    return '\n'.join(lines)
+```
+hint: Find the largest value and the longest label before building any line.
+hint: `str.ljust(k)` pads a string with spaces on the right to length `k`.
+solution: Scale each value by the largest, round to a whole number of marks and build the line from the padded label, the bar and the value. The empty list returns an empty string, because `max` of nothing raises an error. Padding to a fixed number (such as 8) instead of the longest label breaks the alignment when a label is longer.
+
+@practice table
+prompt: Three options each have a base annual heating energy. Fill in each option's low value (15% below the base) and high value (15% above), in kBtu per year.
+header: Option | Base (kBtu/yr) | Low (kBtu/yr) | High (kBtu/yr)
+cells: A | 40,000 | {{34000}} | {{46000}}
+cells: B | 36,000 | {{30600}} | {{41400}}
+cells: C | 52,000 | {{44200}} | {{59800}}
+tol: 0.5
+check: [0.85 * 40000, 1.15 * 40000, 0.85 * 36000, 1.15 * 36000, 0.85 * 52000, 1.15 * 52000]
+hint: A value 15% below the base is 0.85 times the base.
+solution: Low is $0.85 \times$ base and high is $1.15 \times$ base: 34,000 and 46,000 for A, 30,600 and 41,400 for B and 44,200 and 59,800 for C. Option B's range (30,600 to 41,400) overlaps A's (34,000 to 46,000), so B's lower base value does not by itself prove B is better.
+
+@practice mc
+prompt: A program computes an annual cooling energy of 12,847.3 kBtu from inputs known to about 15%. Which sentence in a report states the result most honestly?
+choice*: "Annual cooling is about 13,000 kBtu, plausibly between 11,000 and 15,000 kBtu, under the stated assumptions."
+choice: "Annual cooling is 12,847.3 kBtu."
+choice: "Annual cooling is exactly 12,847 kBtu, rounded to a whole number."
+choice: "Annual cooling is 13,000 kBtu, and the design will meet its target."
+hint: Which sentence matches the precision of the inputs and says what the number depends on?
+solution: The first sentence rounds to the precision the inputs support, gives a plausible range of about ±15% and ties the number to its assumptions. The second and third claim a precision no input has; the fourth rounds sensibly but adds a conclusion (the target is met) that the estimate cannot support without the target and the range.
+
+@practice ms
+prompt: A performance summary reports an annual heating estimate. Select every item that should accompany the number so that a reader can judge and reproduce it.
+choice*: The weather data used and the base temperature for degree days
+choice*: The U-factors, areas and air change rate behind the UA
+choice*: The plant efficiency and the date and version of the program
+choice: The name of the programmer's favorite text editor
+choice: A guarantee that the building will use exactly the estimated energy
+choice: The number of lines of code in the program
+hint: Ask whether a reader needs the item to reproduce the number or to judge how much to trust it.
+solution: The weather data and base, the envelope inputs and the plant efficiency, with the program's date and version, let a reader recompute and challenge the estimate. The editor and the line count tell nothing about the result, and an estimate cannot guarantee exact energy use, since occupant behavior and weather differ from the assumptions.
+
+@practice self
+prompt: Option 1 has an estimated annual heating energy of 52,000 kBtu with a plausible range of 44,000 to 61,000 kBtu. Option 2 has 49,000 kBtu with a range of 41,500 to 58,000 kBtu. Write the three or four sentences you would put in a summary for the owner, who asks which option is better.
+hint: Compare the difference between the base values with the width of the ranges.
+solution: Option 2 is lower on the base values (49,000 against 52,000 kBtu per year, about 6% less), but the ranges overlap almost completely (44,000 to 61,000 and 41,500 to 58,000 kBtu), so the difference is smaller than the uncertainty in either estimate. On energy alone the two options cannot be told apart with confidence. The choice should therefore rest on the other goals, such as first cost, daylight and comfort, or on a more careful estimate that reduces the uncertainty (measured air leakage, local weather data, a detailed simulation). All figures assume the stated degree days, U-factors, air change rate and plant efficiency.
+rubric: Gives both base values and the size of the difference.
+rubric: Says that the overlapping ranges mean the difference is within the uncertainty, and does not claim one option is better on energy.
+rubric: Names what would help decide (other goals or better data) and notes the assumptions.
+
+@quiz code
+prompt: Write `mc_range(model, rng, n, ranges)`. `model` takes a dictionary of inputs and returns a number; `rng` is a `random.Random`; `n` is the number of draws; `ranges` is a dictionary from input name to a `(low, high)` pair. Draw each input with `rng.uniform(low, high)` (visiting the inputs in sorted name order), run the model, sort the `n` results into a list `s` and return the tuple `(s[int(0.1 * (n - 1))], s[int(0.5 * (n - 1))], s[int(0.9 * (n - 1))])`.
+starter:
+```python
+def mc_range(model, rng, n, ranges):
+    pass
+```
+tests:
+```python
+import random
+def heating(d):
+    return d['ua'] * d['hdd'] * 24 / 0.85 / 1000
+ranges = {'ua': (311, 380), 'hdd': (5400, 6600)}
+lo = heating({'ua': 311, 'hdd': 5400})
+hi = heating({'ua': 380, 'hdd': 6600})
+p10, p50, p90 = mc_range(heating, random.Random(3), 200, ranges)
+assert lo <= p10 <= p50 <= p90 <= hi
+assert p90 - p10 < hi - lo
+assert mc_range(heating, random.Random(3), 200, ranges) == (p10, p50, p90)
+same = mc_range(lambda d: d['a'] * d['b'], random.Random(1), 5, {'a': (2, 2), 'b': (3, 3)})
+assert same == (6, 6, 6)
+assert mc_range(lambda d: d['a'], random.Random(1), 1, {'a': (4, 4)}) == (4, 4, 4)
+```
+model:
+```python
+def mc_range(model, rng, n, ranges):
+    """10th, 50th and 90th percentile of the model over n seeded random draws."""
+    names = sorted(ranges)
+    results = []
+    for _ in range(n):
+        inputs = {k: rng.uniform(*ranges[k]) for k in names}
+        results.append(model(inputs))
+    results.sort()
+    return (results[int(0.1 * (n - 1))], results[int(0.5 * (n - 1))],
+            results[int(0.9 * (n - 1))])
+```
+hint: Build the list of results first, then sort it once and pick the three positions.
+solution: Each draw samples every input from its own range, and the model turns the inputs into a result. After sorting, the 10th, 50th and 90th percentile are read by position. The tests check properties, not particular random numbers: the percentiles are ordered, lie between the all-low and all-high results, are narrower than those extremes, repeat for the same seed and collapse to one value when every range is a single value. Sorting the inputs' names makes the order of draws, and therefore the result for a seed, the same on every run.
+
+@quiz num
+prompt: One design's estimated heating energy is 41,000 kBtu per year and another's is 38,500 kBtu per year. By what percent is the second lower than the first, to the nearest 0.1%?
+answer: 6.1
+check: (41000 - 38500) / 41000 * 100
+tol: 0.05
+unit: %
+hint: Divide the difference by the first design's value.
+solution: The difference is 2,500 kBtu, and $2500/41000 = 0.061$, so the second is 6.1% lower. Dividing by the second design's value gives 6.5%, a different percentage; the base of a percent difference is the value you compare against.
