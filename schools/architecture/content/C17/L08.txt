@@ -1,0 +1,264 @@
+@lesson
+title: Reading weather files and climate data
+summary: Read a small weather file with the csv module, skip and count missing values, convert units and total heating degree days by month.
+objective: Read a comma-separated weather file with csv.DictReader and convert its text fields to numbers.
+objective: Handle missing values explicitly and report how many rows were skipped.
+objective: Compute daily mean temperatures, heating degree days by month and the annual total, and say why an annual mean temperature cannot replace them.
+reading: Look up reading and writing files, the csv module and the dict type in The Python Tutorial.
+
+@article
+The energy estimate of the last lesson needed one number, the annual heating degree days, and a designer who takes it from a table has to trust the table. A designer who can read the weather data can check it, can use a different base temperature and can see which months drive the total. Weather data usually arrives as a text file with one row per day or hour, and a few lines of Python turn it into the numbers a model needs. The data in this lesson are invented.
+
+### A weather file is a table of text
+
+A comma-separated values (CSV) file has a header row of column names and one row of values per line:
+
+```
+date,tmax,tmin
+2026-03-01,52,36
+2026-03-02,48,30
+2026-03-03,-999,28
+2026-03-04,60,46
+```
+
+Here `tmax` and `tmin` are the day's highest and lowest temperatures in °F, and `-999` marks a missing value (other files use an empty field, `NA` or `99999`; read the file's documentation for its code). Python's `csv.DictReader` turns each row into a dictionary keyed by the header, but **every value is still text**: `'52'` must be converted with `float()` before it can be used in arithmetic.
+
+```python
+import csv
+
+def read_rows(name):
+    """Rows of a CSV file as dictionaries of text."""
+    with open(name) as f:
+        return list(csv.DictReader(f))
+```
+
+In this course's exercises a file is created with `write_file(name, text)` and read with the ordinary `open(name)`. With real files you give the file's path. Keep the first step of every program separate from the later ones: read, then clean, then compute, so that each can be tested alone.
+
+### Missing values and units
+
+A missing value must never be turned into a number silently: `float('-999')` is a perfectly good float and would give a day with a mean of −500°F. Test for the code first, skip the row and **count the skipped rows**, so that the report can say "247 of 365 days used". The units matter too: a file in °C must be converted before it is compared with a 65°F base (`bld.c_to_f(c)`, or $F = 1.8\,C + 32$).
+
+### Mean temperature and degree days
+
+The day's **mean temperature** is estimated as $(T_{max} + T_{min})/2$. The day's heating degree days with a base $T_b$ are $\max(0,\ T_b - T_{mean})$, and a month's or year's total is the sum over its days. The month is the first seven characters of an ISO date: `'2026-03-04'[:7]` is `'2026-03'`, a useful key for a dictionary of monthly totals. The base is a parameter, since a building with large internal gains may have a balance point of 55°F, not 65°F, and then the same data give fewer degree days.
+
+### Why not use the annual mean?
+
+An annual mean temperature of 50°F suggests $365 \times (65 - 50) = 5{,}475$ degree days, but this is not the same as the true total. Degree days count only the days below the base; a hot day does not cancel a cold one. A place with cold winters and hot summers has a mean near the base and many winter degree days. The same applies to monthly means: the quick estimate $\text{days} \times (65 - \text{monthly mean})$ is close when the daily temperatures stay on one side of 65°F, and too low when they straddle it.
+
+**Check your answer** by adding up a few days by hand, and by confirming that the number of rows used plus the number skipped is the number of rows in the file.
+
+@example
+title: Heating degree days from four days of data
+problem: A file has these rows (°F): March 1: 52 and 36; March 2: 48 and 30; March 3: tmax missing, tmin 28; March 4: 60 and 46. Find the heating degree days (base 65°F) of the days that have complete data, and say how many days were skipped.
+step: March 1: mean $(52 + 36)/2 = 44$, so HDD $= 65 - 44 = 21$.
+step: March 2: mean $(48 + 30)/2 = 39$, so HDD $= 26$.
+step: March 3 has a missing tmax, so it is skipped and counted.
+step: March 4: mean $(60 + 46)/2 = 53$, so HDD $= 12$.
+step: Total: $21 + 26 + 12 = 59$ HDD from 3 days, with 1 day skipped. Filling the missing day with 0 degree days would understate the total.
+answer: 59 degree days from three usable days; one day was skipped and must be reported.
+
+@example
+title: Grouping by month in code
+problem: Write the core of a function that returns a dictionary of the heating degree days for each month from rows that have already been cleaned into `(date, mean)` pairs.
+step: Start with an empty dictionary: `totals = {}`.
+step: For each pair compute the month key and the day's degree days: `month = date[:7]` and `hdd = max(0.0, 65 - mean)`.
+step: Add to the month's total, starting from 0 if the month is new: `totals[month] = totals.get(month, 0.0) + hdd`.
+step: Return `totals`. A month with only warm days still appears, with a total of 0.0, because `max(0.0, ...)` is added every time.
+answer: `for date, mean in days: totals[date[:7]] = totals.get(date[:7], 0.0) + max(0.0, base - mean)` builds the monthly totals in one pass.
+
+@mistakes
+- Treating the file's missing-value code as a real temperature, or filling a missing day with zero degree days.
+- Doing arithmetic on the text values read by `csv` without converting them with `float()`.
+- Computing degree days from the annual or monthly mean temperature when daily data are available.
+- Forgetting to convert °C to °F before comparing with a 65°F base.
+
+@practice num
+prompt: Six days have mean temperatures of 40, 52, 66, 58, 70 and 30°F. How many heating degree days do they have in total with a base of 65°F? Give a whole number.
+answer: 80
+check: sum(max(0, 65 - t) for t in [40, 52, 66, 58, 70, 30])
+tol: 0.5
+unit: degree days
+hint: A day above the base contributes 0, not a negative number.
+solution: The days contribute $25 + 13 + 0 + 7 + 0 + 35 = 80$ degree days. The days at 66 and 70°F are above the base and count as 0; subtracting them as negative values would give $80 - 1 - 5 = 74$, a common slip.
+
+@practice code
+prompt: Write `read_daily_means(name)` for a CSV file with the columns `date`, `tmax` and `tmin` (°F). Return a list of `(date, mean)` tuples, in file order, where `mean` is $(T_{max} + T_{min})/2$ as a float. Skip any row in which `tmax` or `tmin` is empty or equal to `-999`.
+starter:
+```python
+import csv
+
+def read_daily_means(name):
+    pass
+```
+tests:
+```python
+text = ("date,tmax,tmin\n2026-01-01,38,22\n2026-01-02,34,18\n"
+        "2026-01-03,-999,20\n2026-01-04,45,31\n2026-02-01,50,40\n2026-02-02,,30\n")
+write_file('wx.csv', text)
+days = read_daily_means('wx.csv')
+assert days == [('2026-01-01', 30.0), ('2026-01-02', 26.0), ('2026-01-04', 38.0), ('2026-02-01', 45.0)]
+write_file('empty.csv', 'date,tmax,tmin\n')
+assert read_daily_means('empty.csv') == []
+write_file('neg.csv', 'date,tmax,tmin\n2026-12-20,10.5,-4.5\n')
+assert read_daily_means('neg.csv') == [('2026-12-20', 3.0)]
+```
+model:
+```python
+import csv
+
+def read_daily_means(name):
+    """(date, mean) for every row with complete data; missing is '' or -999."""
+    days = []
+    with open(name) as f:
+        for row in csv.DictReader(f):
+            if row['tmax'] in ('', '-999') or row['tmin'] in ('', '-999'):
+                continue
+            days.append((row['date'], (float(row['tmax']) + float(row['tmin'])) / 2))
+    return days
+```
+hint: Test the two text fields for a missing code before converting them to numbers.
+hint: Loop over `csv.DictReader(f)`; each `row` is a dictionary of strings.
+solution: The missing codes are compared as text, before `float()`, so a `-999` never becomes a temperature; the rows with an empty field or a `-999` are skipped. The result keeps the file order, and the negative test shows that a legitimate negative temperature (−4.5°F) is not mistaken for the missing code, which is exactly `-999`. Testing `float(x) < 0` as the missing check would drop real winter days.
+
+@practice code
+prompt: Write `monthly_hdd(name, base=65)` for the same kind of file (columns `date`, `tmax`, `tmin`; missing is empty or `-999`). Return a dictionary from each month `'YYYY-MM'` that has at least one complete day to its total heating degree days for the base. The starter supplies `read_daily_means`.
+starter:
+```python
+import csv
+
+def read_daily_means(name):
+    days = []
+    with open(name) as f:
+        for row in csv.DictReader(f):
+            if row['tmax'] in ('', '-999') or row['tmin'] in ('', '-999'):
+                continue
+            days.append((row['date'], (float(row['tmax']) + float(row['tmin'])) / 2))
+    return days
+
+def monthly_hdd(name, base=65):
+    pass
+```
+tests:
+```python
+text = ("date,tmax,tmin\n2026-01-01,38,22\n2026-01-02,34,18\n"
+        "2026-01-03,-999,20\n2026-01-04,45,31\n2026-02-01,50,40\n2026-02-02,,30\n")
+write_file('wx2.csv', text)
+m = monthly_hdd('wx2.csv')
+assert set(m) == {'2026-01', '2026-02'}
+assert abs(m['2026-01'] - 101) < 1e-9
+assert abs(m['2026-02'] - 20) < 1e-9
+m60 = monthly_hdd('wx2.csv', 60)
+assert abs(m60['2026-01'] - 86) < 1e-9 and abs(m60['2026-02'] - 15) < 1e-9
+write_file('warm.csv', 'date,tmax,tmin\n2026-07-01,90,70\n')
+assert monthly_hdd('warm.csv') == {'2026-07': 0}
+```
+model:
+```python
+import csv
+
+def read_daily_means(name):
+    days = []
+    with open(name) as f:
+        for row in csv.DictReader(f):
+            if row['tmax'] in ('', '-999') or row['tmin'] in ('', '-999'):
+                continue
+            days.append((row['date'], (float(row['tmax']) + float(row['tmin'])) / 2))
+    return days
+
+def monthly_hdd(name, base=65):
+    """Heating degree days by month 'YYYY-MM' for the given base temperature."""
+    totals = {}
+    for date, mean in read_daily_means(name):
+        month = date[:7]
+        totals[month] = totals.get(month, 0.0) + max(0.0, base - mean)
+    return totals
+```
+hint: The first seven characters of the date are the month key.
+hint: Use `totals.get(month, 0.0)` so a new month starts at zero.
+solution: Each usable day adds `max(0, base - mean)` to its month's total. A warm month appears with a total of zero, not as a missing key, because the `max(0.0, ...)` is added for every complete day. The base is a parameter, and the 60°F test shows that a lower base gives fewer degree days (86 against 101 for January).
+
+@practice table
+prompt: The quick estimate of a month's heating degree days is the number of days times $(65 - \text{monthly mean temperature})$. Fill in the estimate for each month, in degree days (round to the nearest whole number), and the four-month total.
+header: Month | Days | Mean temperature (°F) | Estimated HDD
+cells: January | 31 | 28 | {{1147}}
+cells: February | 28 | 31 | {{952}}
+cells: March | 31 | 41 | {{744}}
+cells: April | 30 | 52 | {{390}}
+cells: Total | | | {{3233}}
+tol: 0.5
+check: [31 * 37, 28 * 34, 31 * 24, 30 * 13, 31 * 37 + 28 * 34 + 31 * 24 + 30 * 13]
+hint: Subtract the monthly mean from 65 and multiply by the number of days.
+solution: January is $31 \times (65 - 28) = 1{,}147$, February $28 \times 34 = 952$, March $31 \times 24 = 744$ and April $30 \times 13 = 390$, which total 3,233. This shortcut works because every month's days are mostly below 65°F; for a month whose mean is near 65 it would underestimate, because the warm days are subtracted instead of counted as zero.
+
+@practice mc
+prompt: A weather file codes missing temperatures as −999. When computing a month's degree days, how should the rows with a missing tmax be handled?
+choice*: Skip them and report how many days were skipped.
+choice: Treat −999 as the temperature and let the total absorb it.
+choice: Replace the missing value with 0 and keep the row.
+choice: Delete the whole file and use a table value instead.
+hint: What would each choice do to the total, and would a reader of the report know?
+solution: Skipping the row keeps the sum honest, and the count of skipped days lets a reader judge how much of the month is missing. Using −999 as a temperature would add about 1,000 degree days to the day; replacing it with 0°F invents a very cold day; and discarding a file for a few missing rows throws away good data.
+
+@practice num
+prompt: A weather file is in °C. On one day tmax is 5°C and tmin is −3°C. What are that day's heating degree days with a base of 65°F, to the nearest 0.1 degree day?
+answer: 31.2
+check: 65 - bld.c_to_f((5 - 3) / 2)
+tol: 0.05
+unit: degree days
+hint: Convert the mean temperature to °F first, then subtract it from the base.
+solution: The mean is $(5 + (-3))/2 = 1$°C, which is $1.8 \times 1 + 32 = 33.8$°F. The day has $65 - 33.8 = 31.2$ degree days. Subtracting the mean in °C from 65 mixes the scales and gives 64.
+
+@practice self
+prompt: A colleague computes annual heating degree days for a city as 365 × (65 − 50), because the city's annual mean temperature is 50°F, and gets 5,475. Explain why this number is not a safe estimate and what data you would ask for instead.
+hint: Think about a city with cold winters and hot summers that has the same annual mean.
+solution: Degree days count only the days below the base temperature; each warm day contributes zero, not a negative number that cancels cold days. A city with a 50°F annual mean may have winters at 25°F and summers at 75°F: the cold months give far more degree days than the mean suggests, and the summer gives none. The shortcut treats every day as if it were at the annual mean, which is wrong whenever the daily temperatures straddle 65°F. I would ask for daily (or hourly) temperatures for a typical year, or for a published degree-day total from a weather service, and compute the sum day by day, noting the number of missing days and the base temperature used.
+rubric: States that a warm day contributes zero and cannot cancel a cold one.
+rubric: Gives the reason the annual mean hides the seasonal swing, such as cold winters and hot summers with the same mean.
+rubric: Asks for daily or hourly data (or a published total) and says to report the base and missing days.
+
+@quiz code
+prompt: Write `coldest_day(name)` for a CSV file with the columns `date`, `tmax` and `tmin` (°F; missing is empty or `-999`). Return `(date, mean)` for the complete day with the lowest mean temperature, with the mean computed as $(T_{max} + T_{min})/2$. If the file has no complete day, return `None`.
+starter:
+```python
+import csv
+
+def coldest_day(name):
+    pass
+```
+tests:
+```python
+write_file('c1.csv', 'date,tmax,tmin\n2026-01-01,30,10\n2026-01-02,-999,-20\n2026-01-03,20,8\n2026-01-04,25,15\n')
+assert coldest_day('c1.csv') == ('2026-01-03', 14.0)
+write_file('c2.csv', 'date,tmax,tmin\n2026-01-01,,10\n')
+assert coldest_day('c2.csv') is None
+write_file('c3.csv', 'date,tmax,tmin\n2026-03-01,5,-5\n2026-03-02,4,-3\n')
+assert coldest_day('c3.csv') == ('2026-03-01', 0.0)
+```
+model:
+```python
+import csv
+
+def coldest_day(name):
+    """(date, mean) of the complete day with the lowest mean, or None."""
+    best = None
+    with open(name) as f:
+        for row in csv.DictReader(f):
+            if row['tmax'] in ('', '-999') or row['tmin'] in ('', '-999'):
+                continue
+            mean = (float(row['tmax']) + float(row['tmin'])) / 2
+            if best is None or mean < best[1]:
+                best = (row['date'], mean)
+    return best
+```
+hint: Keep the best (date, mean) so far, starting from `None`.
+solution: The day with the missing tmax and a tmin of −20 is skipped, so the coldest complete day is January 3 with a mean of 14°F, not January 2. Starting the search from `None` instead of from 0 matters: a starting value of 0 would never be beaten by a file whose coldest day is above 0°F, and would also report a day that is not in the file.
+
+@quiz num
+prompt: Four days have mean temperatures of 48, 55, 62 and 41°F. How many heating degree days do they have with a base of 60°F, in whole degree days?
+answer: 36
+check: sum(max(0, 60 - t) for t in [48, 55, 62, 41])
+tol: 0.5
+unit: degree days
+hint: Only the days below 60°F count.
+solution: The days contribute $12 + 5 + 0 + 19 = 36$ degree days; the 62°F day is above the base. A base of 65°F would give 17 + 10 + 3 + 24 = 54, so the base matters.

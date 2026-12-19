@@ -1,0 +1,241 @@
+@lesson
+title: Structural checks in code: beams, columns and spans
+summary: Write functions that check a simply supported beam for bending stress and deflection and a column for Euler buckling, keep their units consistent, and compare them with the building module.
+objective: Compute the reactions, maximum shear and maximum moment of a simply supported beam under a uniform load and under a point load.
+objective: Convert units inside a function (kip-ft to kip-in., feet to inches) and write the bending stress, deflection and Euler load formulas without unit slips.
+objective: Write a pass-or-fail check against a stated stress and a deflection limit, and say what such a check does not cover.
+reading: Look up the math module's constants, the pi constant and the with statement in The Python Tutorial.
+
+@article
+A beam check is a short calculation that a program can repeat for fifty beams without a slip, as long as the units are handled once and handled right. This lesson writes the checks. Every section property, load and limit in it is invented for teaching: the code teaches how a check is organized, and it is no substitute for the structural engineer of record, who sizes real members by the adopted code (ASCE 7 for loads, AISC 360 for steel, the NDS for wood).
+
+### The simple beam
+
+A **simply supported beam** rests on a pin at one end and a roller at the other, both at the ends of the span $L$ (center to center of supports). Under a total uniform load $w$ (kip/ft, including the beam's own weight) it has equal reactions and
+
+$$R = \frac{wL}{2},\qquad V_{max} = \frac{wL}{2},\qquad M_{max} = \frac{wL^2}{8}\ \ (\text{at midspan}).$$
+
+Under a single point load $P$ at a distance $a$ from the left support, the left reaction is $R_A = P(L - a)/L$ and the maximum moment, $R_A\,a$, occurs under the load. The drawing shows the uniform case: a beam of 18 ft with a total load of 1.2 kip/ft and two reactions of 10.8 kips.
+
+```drawing
+size 440 220
+title Simply supported beam with a uniform load (not to scale)
+line top 40 50 400 50
+line beam 40 100 400 100 weight=4
+poly pin 40,100 28,124 52,124
+circle roller 400 112 10
+arrow 60 50 60 98
+arrow 100 50 100 98
+arrow 140 50 140 98
+arrow 180 50 180 98
+arrow 220 50 220 98
+arrow 260 50 260 98
+arrow 300 50 300 98
+arrow 340 50 340 98
+arrow 380 50 380 98
+text 220 32 "w = 1.2 kip/ft, self weight included" anchor=middle
+arrow 40 190 40 128
+text 52 184 "10.8 kips"
+arrow 400 190 400 124
+text 388 184 "10.8 kips" anchor=end
+dim 40 150 400 150 "18′-0″" off=-34
+```
+
+In words: a horizontal beam rests on a pin at its left end and a roller at its right end; a uniform load of 1.2 kip/ft presses down along the whole length and each support pushes up with 10.8 kips.
+
+### Stress and deflection, with the units
+
+The bending stress is $\sigma = M/S$, where $S$ is the section modulus in in³. If $M$ is in kip-ft, convert to kip-in. by multiplying by 12 so that $\sigma$ comes out in ksi:
+
+$$\sigma = \frac{12\,M_{kip\text{-}ft}}{S}.$$
+
+The midspan deflection of a uniformly loaded simple beam is $\Delta = 5\,w\,L^4/(384\,E\,I)$ in consistent units: with $w$ in kip/in. (the kip/ft value divided by 12), $L$ in inches (feet times 12), $E$ in ksi and $I$ in in⁴, $\Delta$ is in inches. A deflection limit is a fraction of the span, such as $L/360$, so $L/360$ for an 18 ft span is $216/360 = 0.6$ in. The module's `bld.beam(L, loads).max_deflection(E, I)` gives the same, in whatever consistent units you feed it (`bld.beam(216, [('w', 0, 216, 0.1)])` with kips and inches).
+
+A check **passes** when the stress does not exceed the allowable stress (given in the problem) and the deflection does not exceed the limit. Both must pass; a beam that is strong enough can still be too flexible.
+
+### Columns: Euler buckling
+
+A slender axially loaded column buckles at the **Euler load**
+
+$$P_{cr} = \frac{\pi^2 E I}{(K L)^2},$$
+
+with $K$ the effective length factor for its end conditions (1.0 for a column pinned at both ends, 0.7 for one end fixed and one pinned) and $KL$ in inches. It is the elastic limit for a slender column and not a design strength: real design also applies a resistance factor and the code's column curve. `bld.euler_load(E, I, L, K)` computes it.
+
+**Check your answer** with the extremes: doubling the span doubles the moment under a point load but quadruples it under a uniform load, and multiplies the deflection of a uniformly loaded beam by 16; and the two reactions must sum to the total load.
+
+@example
+title: Checking a simple beam
+problem: A simply supported beam spans 18 ft and carries a total uniform load of 1.2 kip/ft (self weight included). Its section has $I = 450$ in⁴ and $S = 50$ in³; $E = 29{,}000$ ksi. The allowable bending stress is 24 ksi and the deflection limit is $L/360$. Does it pass?
+step: Reactions and moment: $R = 1.2 \times 18/2 = 10.8$ kips and $M_{max} = 1.2 \times 18^2/8 = 48.6$ kip-ft.
+step: Stress: $\sigma = 12 \times 48.6/50 = 11.66$ ksi, which is below 24 ksi.
+step: Deflection: $\Delta = 5 \times (1.2/12) \times (216)^4/(384 \times 29000 \times 450) = 0.217$ in.
+step: Limit: $L/360 = 216/360 = 0.6$ in., and 0.217 in. is below it.
+step: Check: `bld.beam(216, [('w', 0, 216, 0.1)]).max_deflection(29000, 450)` also gives 0.217.
+answer: The beam passes both checks: stress 11.7 ksi of 24 ksi allowed, deflection 0.22 in. of 0.60 in. allowed.
+
+@example
+title: Euler load of a pinned column
+problem: A steel column is pinned at both ends ($K = 1$), 12 ft long, with $I = 30$ in⁴ and $E = 29{,}000$ ksi. What is its Euler buckling load?
+step: The length in inches is $12 \times 12 = 144$ in., so $KL = 144$ in.
+step: $P_{cr} = \pi^2 \times 29000 \times 30/144^2 = 8{,}587{,}000/20{,}736 = 414$ kips.
+step: Check: doubling the length would divide the load by 4 to about 104 kips, and `bld.euler_load(29000, 30, 144, 1.0)` returns 414.1.
+answer: About 414 kips (the elastic buckling load, not a design capacity).
+
+@mistakes
+- Mixing kip-ft and kip-in.: dividing a moment in kip-ft by S in in³ gives a stress that is 12 times too small.
+- Using the span in feet in the deflection formula, which makes the deflection absurdly small.
+- Checking only the stress and forgetting the deflection limit.
+- Using the Euler load as a safe column load; it is an elastic limit with no safety margin and no allowance for crookedness.
+
+@practice num
+prompt: A beam carries a maximum moment of 62 kip-ft and has a section modulus of 45 in³. What is the maximum bending stress, in ksi, to the nearest 0.01?
+answer: 16.53
+check: 62 * 12 / 45
+tol: 0.005
+unit: ksi
+hint: Convert the moment to kip-in. before dividing by the section modulus.
+solution: The moment is $62 \times 12 = 744$ kip-in., so $\sigma = 744/45 = 16.53$ ksi. Dividing 62 by 45 directly gives 1.38, which has the wrong unit and is off by a factor of 12.
+
+@practice code
+prompt: Write `simple_beam(L, w)` for a simply supported beam of span `L` (ft) under a total uniform load `w` (kip/ft). Return the tuple `(v_max, m_max)`: the maximum shear in kips and the maximum moment in kip-ft.
+starter:
+```python
+def simple_beam(L, w):
+    pass
+```
+tests:
+```python
+import building as bld
+v, m = simple_beam(20, 0.8)
+assert abs(v - 8.0) < 1e-9 and abs(m - 40.0) < 1e-9
+b = bld.beam(30, [('w', 0, 30, 1.5)])
+v, m = simple_beam(30, 1.5)
+assert abs(v - b.max_shear()) < 1e-9
+assert abs(m - b.max_moment()) < 1e-9
+assert simple_beam(10, 0) == (0, 0)
+assert abs(simple_beam(24, 1.0)[1] - 4 * simple_beam(12, 1.0)[1]) < 1e-9
+```
+model:
+```python
+def simple_beam(L, w):
+    """Maximum shear (kips) and moment (kip-ft), simple span, uniform load."""
+    return w * L / 2, w * L ** 2 / 8
+```
+hint: The shear is at its maximum at the supports, the moment at midspan.
+solution: The reaction and maximum shear are half of the total load $wL$, and the maximum moment is $wL^2/8$. The last test checks that doubling the span quadruples the moment, which is a quick way to catch an $L$ where an $L^2$ belongs.
+
+@practice code
+prompt: Write `deflection_in(w, L, E, I)` that returns the midspan deflection in inches of a simply supported beam under a uniform load. `w` is in kip/ft, `L` in ft, `E` in ksi and `I` in in⁴. Convert the units inside the function and use $\Delta = 5 w L^4/(384 E I)$ with $w$ in kip/in. and $L$ in inches.
+starter:
+```python
+def deflection_in(w, L, E, I):
+    pass
+```
+tests:
+```python
+import building as bld
+d = deflection_in(1.2, 18, 29000, 450)
+assert abs(d - 0.217191724) < 1e-6
+ref = bld.beam(192, [('w', 0, 192, 0.15)]).max_deflection(29000, 300)
+assert abs(deflection_in(1.8, 16, 29000, 300) - ref) < 1e-9
+assert abs(deflection_in(1.2, 36, 29000, 450) - 16 * d) < 1e-9
+assert deflection_in(0, 20, 29000, 100) == 0
+```
+model:
+```python
+def deflection_in(w, L, E, I):
+    """Midspan deflection (in.) of a simple beam: w kip/ft, L ft, E ksi, I in^4."""
+    w_in = w / 12
+    L_in = L * 12
+    return 5 * w_in * L_in ** 4 / (384 * E * I)
+```
+hint: Divide the load by 12 to get kip per inch and multiply the span by 12 to get inches.
+solution: With the load in kip/in. and the span in inches, every term is in kips and inches and the result is in inches. The test against the module uses a 16 ft beam with 1.8 kip/ft (0.15 kip/in. on 192 in.); the doubled-span test checks the factor of 16 that comes from $L^4$. Forgetting the conversion of the load, or of the span, gives a number that is off by a power of 12.
+
+@practice hotspot
+prompt: A 24-ft simply supported beam (pin at the left end, roller at the right end) carries a single 6-kip load 8 ft from the left support and no other load. Click the point on the beam where the bending moment is largest.
+drawing:
+```drawing
+size 440 220
+title 24-ft simple beam with one point load (not to scale)
+line beam 40 110 400 110 weight=4
+poly pin 40,110 28,134 52,134
+circle roller 400 122 10
+arrow 160 40 160 108
+text 172 52 "6 kips"
+zone near-left-support 28 70 44 70
+zone under-load 138 70 44 70
+zone midspan 198 70 44 70
+zone near-right-support 358 70 44 70
+dim 40 160 160 160 "8′-0″" off=-20
+dim 40 190 400 190 "24′-0″" off=-20
+```
+answer: under-load
+hint: Find the left reaction, then follow the shear diagram from the left support to the load.
+solution: The left reaction is $6 \times 16/24 = 4$ kips and the right reaction is 2 kips. The shear is +4 kips from the left support up to the load, so the moment grows steadily to $4 \times 8 = 32$ kip-ft under the load, and then falls to zero at the right support. Midspan (12 ft) has $4 \times 12 - 6 \times 4 = 24$ kip-ft, less than 32. The supports have no moment. The maximum moment is where the shear changes sign, which is at the load.
+
+@practice num
+prompt: A steel column has $E = 29{,}000$ ksi, $I = 84$ in⁴ and a length of 14 ft. One end is fixed and the other is pinned, so use $K = 0.7$. What is its Euler buckling load, in kips, to the nearest kip?
+answer: 1738
+check: math.pi ** 2 * 29000 * 84 / (0.7 * 14 * 12) ** 2
+tol: 0.5
+unit: kips
+hint: The effective length is $K L$ in inches.
+solution: $KL = 0.7 \times 168 = 117.6$ in., so $P_{cr} = \pi^2 \times 29000 \times 84/117.6^2 = 24{,}041{,}000/13{,}830 = 1{,}738$ kips. Using the length in feet, or the length without $K$, gives a number that is far off (the latter 852 kips).
+
+@practice table
+prompt: Three beams with different spans each carry 0.9 kip/ft in total and are simply supported. Fill in each beam's maximum moment in kip-ft and its $L/360$ deflection limit in inches, both to the nearest 0.01.
+header: Span (ft) | Max moment (kip-ft) | L/360 limit (in.)
+cells: 12 | {{16.20}} | {{0.40}}
+cells: 16 | {{28.80}} | {{0.53}}
+cells: 20 | {{45.00}} | {{0.67}}
+tol: 0.005
+check: [0.9 * 12 ** 2 / 8, 12 * 12 / 360, 0.9 * 16 ** 2 / 8, 16 * 12 / 360, 0.9 * 20 ** 2 / 8, 20 * 12 / 360]
+hint: The limit is the span in inches divided by 360.
+solution: The moments are $0.9 \times 144/8 = 16.20$, $0.9 \times 256/8 = 28.80$ and $0.9 \times 400/8 = 45.00$ kip-ft, so the moment grows with the square of the span. The limits are $144/360 = 0.40$, $192/360 = 0.53$ and $240/360 = 0.67$ in., growing with the span itself. Using the span in feet in the limit would give 0.033, 0.044 and 0.056 and be wrong by a factor of 12.
+
+@practice self
+prompt: Your program prints "PASS" for a beam. Write the sentences that should accompany that result in a report so that a reader knows what was and was not checked, and say why the program's PASS is not a substitute for the engineer of record.
+hint: List what the program was given: loads, supports, section, material, limits. Then list what it was not given.
+solution: The report should state the span and the support conditions (simply supported, pin and roller), the load and whether it includes the beam's own weight, the section properties and the material modulus, the allowable stress and the deflection limit, and the two results next to their limits (for example 11.7 ksi against 24 ksi, and 0.22 in. against 0.60 in.). It should say what the check does not cover: shear and bearing, lateral-torsional buckling, load combinations and factors, vibration, connections, other load patterns and the member's actual section tolerances. A PASS from a program with invented inputs is a teaching result; a real member is sized by the engineer of record who applies the adopted code, the actual loads and the load combinations, and who takes responsibility for the design.
+rubric: States the inputs and assumptions the check used, such as the span, supports, loads, section properties and limits.
+rubric: Reports the results beside their limits, not just PASS.
+rubric: Names at least two checks that were not made and says that the engineer of record, not the script, is responsible for a real design.
+
+@quiz code
+prompt: Write `beam_ok(L, w, S, I, E, fb, ratio=360)` for a simply supported beam of span `L` (ft) under a total uniform load `w` (kip/ft), with section modulus `S` (in³), moment of inertia `I` (in⁴), modulus `E` (ksi), allowable bending stress `fb` (ksi) and a deflection limit of span over `ratio`. Return `True` only if the bending stress is at most `fb` and the midspan deflection is at most $L/\text{ratio}$ (in inches).
+starter:
+```python
+def beam_ok(L, w, S, I, E, fb, ratio=360):
+    pass
+```
+tests:
+```python
+assert beam_ok(18, 1.2, 50, 450, 29000, 24) is True
+assert beam_ok(18, 3.0, 50, 450, 29000, 24) is False
+assert beam_ok(18, 1.2, 100, 100, 29000, 24) is False
+assert beam_ok(18, 1.2, 100, 100, 29000, 24, ratio=180) is True
+assert beam_ok(10, 0, 20, 100, 29000, 24) is True
+```
+model:
+```python
+def beam_ok(L, w, S, I, E, fb, ratio=360):
+    """True if a simple beam passes both the stress and the deflection check."""
+    moment_kip_in = w * L ** 2 / 8 * 12
+    stress = moment_kip_in / S
+    deflection = 5 * (w / 12) * (L * 12) ** 4 / (384 * E * I)
+    limit = L * 12 / ratio
+    return stress <= fb and deflection <= limit
+```
+hint: Compute the stress and the deflection separately, each in ksi and inches.
+hint: The limit is the span in inches over `ratio`.
+solution: The first case is the lesson's passing beam. The second fails in stress (29.2 ksi against 24 ksi). The third has plenty of section modulus but a small moment of inertia, so it deflects 0.98 in., more than the 0.6 in. limit at $L/360$; relaxing the limit to $L/180$ (1.2 in.) lets it pass. A function that only checked the stress would return `True` for the third case.
+
+@quiz num
+prompt: A beam must carry a maximum moment of 66.5 kip-ft with an allowable bending stress of 22 ksi. What is the minimum section modulus, in in³, to the nearest 0.1?
+answer: 36.3
+check: 66.5 * 12 / 22
+tol: 0.05
+unit: in³
+hint: Convert the moment to kip-in. and divide by the allowable stress.
+solution: $S_{req} = M/F_b = 66.5 \times 12/22 = 36.3$ in³. Leaving the moment in kip-ft gives 3.0 in³, which would select a section far too small.

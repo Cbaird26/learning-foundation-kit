@@ -131,6 +131,9 @@
     return { type: 'hotspot', prompt: o.prompt, drawing: o.drawing, answer: o.answer.slice(), kp: kp, hints: o.hints, solution: o.why, $m: o.meta };
   }
 
+  // a figure inside a prompt, an example step or a solution: fig(d) is a ```drawingjson block that the page draws
+  function fig(d) { return '\n\n```drawingjson\n' + JSON.stringify(d) + '\n```\n\n'; }
+
   // ---------- drawings (the JSON that toolkit/drawfmt.py makes from a ```drawing block; app_draw.js draws it) ----------
   // dw(w, h, title, scale) starts a drawing; the s* helpers make shapes (o: options such as {fill: 'brick', weight: 3, label: 'A'})
   function dw(w, h, title, scale) { const d = { w: w, h: h, shapes: [] }; if (title) d.title = title; if (scale) d.scale = scale; return d; }

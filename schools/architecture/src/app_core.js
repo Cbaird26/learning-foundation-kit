@@ -282,7 +282,7 @@
   App.unitOfWeek = unitOfWeek;
 
   // ---------- views: home ----------
-  const ladder = () => '<div class="ladder" aria-label="The seven stages">' + CAT.groups.map((g, i) =>
+  const ladder = () => '<div class="ladder" aria-label="The five stages">' + CAT.groups.map((g, i) =>
     (i ? '<span>→</span>' : '') + '<b>' + esc(g.name) + '</b>').join('') + '</div>';
 
   App.route(/^(home)?$/, () => {
