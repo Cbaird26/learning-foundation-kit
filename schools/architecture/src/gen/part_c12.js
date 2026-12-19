@@ -38,6 +38,7 @@ function m12Mc(r, o) {
 function m12An(w) { return /^[aeiou]/i.test(w) ? 'an' : 'a'; }
 // buildings that plausibly hold a mix of classrooms, offices, dining, a gym and meeting rooms; and ones with laboratories
 const m12Mixed = ['Northgate Community College', 'Meridian Civic Center', 'Lakeview Training Center'];
+const m12Sch = ['Willow Run Elementary School', 'Alder Creek Middle School', 'Northgate Community College', 'Lakeview Training Center'];
 const m12Labs = ['Pinecrest Research Laboratories', 'Northgate Community College', 'Lakeview Training Center'];
 // 'a, b and c'
 function m12Join(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
@@ -895,7 +896,7 @@ function m12SecFig(H, dp, wp) {
   d.shapes.push(sText(318, ly + 6, 'luminaire', {}));
   d.shapes.push(sDim(70, cy, 70, fy, ftin(H), 0));
   d.shapes.push(sDim(150, wy, 150, fy, ftin(wp), 0));
-  if (dp > 0) d.shapes.push(sDim(490, cy, 490, ly + 5, ftin(dp), 0));
+  if (dp > 0) d.shapes.push(sDim(222, cy, 222, ly, ftin(dp), 0));
   return d;
 }
 function m12Cu(tab, rcr) { return m12Interp(tab, rcr); }
@@ -953,7 +954,7 @@ G['C12-09'] = function (r) {
     }
     const e1 = m12Ceil(Et * A / (Phi * cu)), e2 = m12Ceil(Et * A / (Phi * llf)), e3 = Math.floor(Nx);
     return m12Mc(r, {
-      prompt: intro + ' How many luminaires does the lumen method call for?',
+      prompt: intro + ' How many luminaires does the lumen method call for? Round up to a whole number of luminaires.',
       right: N, wrong: [e1, e2, e3], fmt: function (v) { return v + ' luminaires'; },
       hints: ['Interpolate the CU from the room cavity ratio before using the formula.', 'Use every factor in the denominator, and round up.'],
       why: whyN + ' ' + e1 + ' luminaires leaves out the light loss factor; ' + e2 + ' leaves out the coefficient of utilization; ' + e3 + ' rounds down, which falls short of the target.',
@@ -981,7 +982,7 @@ G['C12-09'] = function (r) {
         prompt: 'A luminaire in the ' + bn + ' (an invented building) hangs ' + hh + ' ft above a work surface and gives ' + tnum(I, 0) + ' cd toward a point on the surface ' + x1 + ' ft to the side of the spot directly below it' + (two ? '. A second luminaire at the same height gives ' + tnum(I2, 0) + ' cd toward the same point and is ' + x2 + ' ft to the side of the spot below it' : '') + '. Using $E = I\\cos\\theta/d^2$ on a horizontal surface, with $\\theta$ the angle between the vertical and the ray to the point and $d$ the distance from the luminaire to the point, find the illuminance at the point' + (two ? ' from both luminaires' : '') + ', in fc, ' + m12Rnd(1, 'fc') + '.',
         v: E, d: 1, unit: 'fc',
         hints: ['Find the distance $d$ from the luminaire to the point, and the cosine of the angle from the vertical: height over distance.', 'Compute $I\\cos\\theta/d^2$ for each luminaire' + (two ? ' and add the two' : '') + '.'],
-        why: 'First luminaire: $d = \\sqrt{' + hh + '^2 + ' + x1 + '^2} = ' + fx(d1, 2) + '$ ft and $\\cos\\theta = ' + hh + '/' + fx(d1, 2) + ' = ' + fx(hh / d1, 3) + '$, so $E = ' + tnum(I, 0) + ' \\times ' + fx(hh / d1, 3) + '/' + fx(d1 * d1, 1) + ' = ' + fx(E1, 2) + '$ fc.' + (two ? ' Second luminaire: $d = ' + fx(Math.hypot(hh, x2), 2) + '$ ft and $E = ' + fx(E2, 2) + '$ fc; the two add to $' + fx(E, 2) + '$ fc.' : '') + ' The answer is ' + fx(E, 1) + ' fc.',
+        why: (two ? 'First luminaire: ' : '') + '$d = \\sqrt{' + hh + '^2 + ' + x1 + '^2} = ' + fx(d1, 2) + '$ ft and $\\cos\\theta = ' + hh + '/' + fx(d1, 2) + ' = ' + fx(hh / d1, 3) + '$, so $E = ' + tnum(I, 0) + ' \\times ' + fx(hh / d1, 3) + '/' + fx(d1 * d1, 1) + ' = ' + fx(E1, 2) + '$ fc.' + (two ? ' Second luminaire: $d = ' + fx(Math.hypot(hh, x2), 2) + '$ ft and $E = ' + fx(E2, 2) + '$ fc; the two add to $' + fx(E, 2) + '$ fc.' : '') + ' The answer is ' + fx(E, 1) + ' fc.',
         meta: { kind: kind, h: hh, I: I, x1: x1, two: two, I2: I2, x2: x2 },
       });
     }
@@ -1084,11 +1085,11 @@ function m12DayFig(side, along, depth, dists) {
 function m12SensFig(w, h, sens, R) {
   const mxo = R - w / 2 + 6.5, myo = R - h / 2 + 6.5;
   const s = Math.min(660 / (3 * w + 2 * mxo), 420 / (2 * h + 2 * myo)), ox = mxo * s + 8, oy = myo * s + 8;
-  const d = dw(680, 440, 'Open office plan with ceiling occupancy sensors (dashed circles show coverage; not to scale)');
+  const d = dw(680, 440, 'Open office plan with ceiling occupancy sensors (drawn to scale; dashed circles show each sensor\'s coverage)');
   for (let i = 0; i < 6; i++) {
     const cx = ox + (i % 3) * w * s, cy = oy + Math.floor(i / 3) * h * s;
     d.shapes.push(sRect('area-' + m12L[i], cx, cy, w * s, h * s, { weight: 2 }));
-    d.shapes.push(sText(cx + 6, cy + 14, m12L[i], {}));
+    d.shapes.push(sText(cx + 6, cy + 14, m12L[i] + ' (' + w + '′ × ' + h + '′)', {}));
   }
   sens.forEach(function (q) { d.shapes.push(sCircle(null, ox + q.x * s, oy + q.y * s, R * s, { dash: true, weight: 1 })); d.shapes.push(sCircle(null, ox + q.x * s, oy + q.y * s, 4, { fill: 'solid', weight: 1 })); });
   d.shapes.push(sNorth(640, 36, 14));
@@ -1097,12 +1098,12 @@ function m12SensFig(w, h, sens, R) {
 
 G['C12-10'] = function (r) {
   const kind = m12Kind(r, ['combined', 'combined', 'payback', 'zone-table', 'hot-daylight', 'hot-sensor', 'payback-mc', 'wire-mc']);
-  const bn = r.pick(m12Bld);
+  const bn = kind === 'hot-daylight' || kind === 'wire-mc' ? r.pick(m12Sch) : kind === 'hot-sensor' || kind === 'zone-table' ? r.pick(m12Off) : r.pick(m12Bld);
   if (kind === 'combined' || kind === 'payback' || kind === 'payback-mc') {
     const n = r.step(12, 60, 4), Wl = r.pick([28, 32, 36, 40, 46]), hrs = r.step(2400, 4000, 200), m = r.int(3, Math.max(3, Math.floor(n / 3))), sd = r.step(0.3, 0.6, 0.05), f = r.step(0.1, 0.3, 0.05);
     const E0 = n * Wl * hrs / 1000, E1 = E0 - m * Wl * hrs * sd / 1000, E2 = E1 * (1 - f), sv = E0 - E2;
     const base = 'The ' + bn + ' (an invented building) has ' + n + ' luminaires of ' + Wl + ' W that run ' + tnum(hrs, 0) + ' hours a year. The ' + m + ' luminaires in the window row will be dimmed by a daylight sensor that saves ' + pct(sd, 0) + ' of their energy, and occupancy sensors will then cut the energy of the whole room\'s remaining lighting by ' + pct(f, 0) + '.';
-    const whyS = 'Without controls: $' + n + ' \\times ' + Wl + ' \\times ' + tnum(hrs, 0) + '/1000 = ' + tnum(E0, 0) + '$ kWh. Daylight dimming saves $' + m + ' \\times ' + Wl + ' \\times ' + tnum(hrs, 0) + ' \\times ' + fx(sd, 2) + '/1000 = ' + tnum(m * Wl * hrs * sd / 1000, 0) + '$ kWh, leaving $' + tnum(E1, 0) + '$ kWh. Occupancy sensing leaves $' + tnum(E1, 0) + ' \\times ' + fx(1 - f, 2) + ' = ' + tnum(E2, 0) + '$ kWh, so the controls save $' + tnum(sv, 0) + '$ kWh a year.';
+    const whyS = 'Without controls: $' + n + ' \\times ' + Wl + ' \\times ' + tnum(hrs, 0) + '/1000 = ' + tnum(E0, 1) + '$ kWh. Daylight dimming saves $' + m + ' \\times ' + Wl + ' \\times ' + tnum(hrs, 0) + ' \\times ' + fx(sd, 2) + '/1000 = ' + tnum(m * Wl * hrs * sd / 1000, 1) + '$ kWh, leaving $' + tnum(E1, 1) + '$ kWh. Occupancy sensing leaves $' + tnum(E1, 1) + ' \\times ' + fx(1 - f, 2) + ' = ' + tnum(E2, 1) + '$ kWh, so the controls save $' + tnum(sv, 1) + '$ kWh a year.';
     if (kind === 'combined') {
       return m12Num({
         prompt: base + ' Find the annual lighting energy the two controls save together, in kWh, ' + m12Rnd(0, 'kWh') + '.',
@@ -1121,16 +1122,16 @@ G['C12-10'] = function (r) {
         prompt: base + costTxt + ' Find the simple payback of the controls, in years, ' + m12Rnd(1, 'years') + '.',
         v: pb, d: 1, rel: 0.003, unit: 'years',
         hints: ['Find the annual energy saved by both controls, then its value in dollars.', 'Simple payback is the first cost divided by the annual savings.'],
-        why: whyS + ' The savings are $' + tnum(sv, 0) + ' \\times ' + fx(pr, 2) + '$ = ' + usd(sv * pr, 0) + ' a year, and the first cost is $' + ns + ' \\times ' + tnum(cs, 0) + ' + ' + m + ' \\times ' + tnum(cd, 0) + ' + ' + tnum(cc, 0) + '$ = ' + usd(first, 0) + '. The payback is ' + usd(first, 0) + ' divided by ' + usd(sv * pr, 0) + ', or ' + fx(pb, 2) + ' years.',
+        why: whyS + ' The savings are ' + fmtc(sv, 1) + ' kWh at ' + usd(pr, 2) + ' per kWh, or ' + usd(sv * pr, 0) + ' a year, and the first cost is ' + ns + ' sensors at ' + usd(cs, 0) + ' plus ' + m + ' dimming kits at ' + usd(cd, 0) + ' plus ' + usd(cc, 0) + ' for commissioning, or ' + usd(first, 0) + '. The payback is ' + usd(first, 0) + ' divided by ' + usd(sv * pr, 0) + ', or ' + fx(pb, 2) + ' years.',
         meta: { kind: kind, n: n, W: Wl, hrs: hrs, m: m, sd: sd, f: f, ns: ns, cs: cs, cd: cd, cc: cc, pr: pr },
       });
     }
-    const e1 = first / (E0 * pr), e2 = sv * pr / first, e3 = first / sv;
+    const e1 = first / (E0 * pr), e2 = (first - cc) / (sv * pr), e3 = first / ((m * Wl * hrs * sd / 1000 + E0 * f) * pr);
     return m12Mc(r, {
-      prompt: base + costTxt + ' What is the simple payback, in years?',
+      prompt: base + costTxt + ' What is the simple payback, in years, to the nearest 0.1 year?',
       right: m12R(pb, 1), wrong: [m12R(e1, 1), m12R(e2, 1), m12R(e3, 1)], fmt: function (v) { return fx(v, 1) + ' years'; },
       hints: ['Payback compares the first cost with the dollars saved each year.', 'The savings are the energy saved by the controls times the price of energy.'],
-      why: whyS + ' The first cost is ' + usd(first, 0) + ' and the savings are ' + usd(sv * pr, 0) + ' a year, so the payback is ' + fx(pb, 1) + ' years. ' + fx(e1, 1) + ' years divides by the cost of all the lighting energy instead of the energy saved; ' + fx(e2, 1) + ' years turns the ratio upside down; ' + fx(e3, 1) + ' years divides the cost by kWh and leaves out the price of energy.',
+      why: whyS + ' The first cost is ' + usd(first, 0) + ' and the savings are ' + usd(sv * pr, 0) + ' a year, so the payback is ' + fx(pb, 1) + ' years. ' + fx(e1, 1) + ' years divides by the cost of all the lighting energy instead of the energy saved; ' + fx(e2, 1) + ' years leaves the commissioning cost out of the first cost; ' + fx(e3, 1) + ' years applies the occupancy saving to the original energy instead of the energy left after dimming, which overstates the savings.',
       meta: { kind: kind, n: n, W: Wl, hrs: hrs, m: m, sd: sd, f: f, ns: ns, cs: cs, cd: cd, cc: cc, pr: pr },
     });
   }
@@ -1141,10 +1142,10 @@ G['C12-10'] = function (r) {
     const rows = data.map(function (x) { return [x.z[0] + ' (' + x.z[1] + ')', String(x.n), String(x.W), tnum(x.hrs, 0).replace(/\{,\}/g, ','), pct(x.z[2], 0), { v: x.e, tol: 0.6 }, { v: x.sv, tol: 0.6 }]; });
     rows.push(['Total', '', '', '', '', { v: te, tol: 1 }, { v: ts, tol: 1 }]);
     return tb({
-      prompt: 'The ' + bn + ' (an invented building) has the lighting zones below. Fill in the annual energy of each zone without controls, $n \\times W \\times \\text{hours}/1000$, to the nearest whole kWh, and the energy the control saves, computed from the rounded energy times the saving share and rounded to the nearest whole kWh. Enter the totals as the sums of the rounded values.',
+      prompt: 'The ' + bn + ' (an invented building) has the lighting zones below. Fill in the annual energy of each zone without controls, $n \\times W \\times \\text{hours}/1000$, to the nearest whole kWh, and the energy the control saves, computed from the rounded energy times the saving share and rounded to the nearest whole kWh. Enter 0 where a zone has no control saving, and enter the totals as the sums of the rounded values.',
       header: ['Zone (control)', 'Luminaires', 'Watts each', 'Hours a year', 'Saving share', 'Energy without control (kWh)', 'Energy saved (kWh)'], rows: rows,
       hints: ['Multiply the luminaires, the watts and the hours, and divide by 1,000.', 'The saving is the rounded energy times the zone\'s saving share; the totals add the rounded entries.'],
-      why: data.map(function (x) { return x.z[0] + ': $' + x.n + ' \\times ' + x.W + ' \\times ' + tnum(x.hrs, 0) + '/1000 = ' + tnum(x.n * x.W * x.hrs / 1000, 1) + '$, so ' + tnum(x.e, 0) + ' kWh, and the saving is $' + tnum(x.e, 0) + ' \\times ' + fx(x.z[2], 2) + '$ = ' + tnum(x.sv, 0) + ' kWh'; }).join('; ') + '. The totals are ' + tnum(te, 0) + ' kWh and ' + tnum(ts, 0) + ' kWh saved.',
+      why: data.map(function (x) { return x.z[0] + ': $' + x.n + ' \\times ' + x.W + ' \\times ' + tnum(x.hrs, 0) + '/1000 = ' + tnum(x.n * x.W * x.hrs / 1000, 1) + '$, so ' + tnum(x.e, 0) + ' kWh, and the saving is $' + tnum(x.e, 0) + ' \\times ' + fx(x.z[2], 2) + ' = ' + tnum(x.e * x.z[2], 1) + '$, so ' + tnum(x.sv, 0) + ' kWh'; }).join('; ') + '. The totals are ' + tnum(te, 0) + ' kWh and ' + tnum(ts, 0) + ' kWh saved.',
       meta: { kind: kind, rows: data.map(function (x) { return { n: x.n, W: x.W, hrs: x.hrs, share: x.z[2] }; }) },
     });
   }
@@ -1194,19 +1195,23 @@ G['C12-10'] = function (r) {
   // wire-mc
   return mc(r, {
     prompt: 'A classroom in the ' + bn + ' (an invented building) has four rows of luminaires parallel to a window wall that faces a clear sky. The owner wants daylight-responsive dimming. Which wiring and control layout fits?',
-    right: 'The row nearest the window on its own circuit with a photosensor that dims it as daylight rises, and the farther rows on the general circuit',
+    right: 'Each row on its own circuit, with a photosensor that dims the rows nearest the window as daylight rises and the rows deep in the room left on the general circuit at full output',
     wrong: ['All four rows on one circuit with the photosensor over the back wall, because the back of the room is darkest',
-      'The row farthest from the window on its own dimming circuit, because it receives the most electric light',
+      'Only the row farthest from the window on a dimming circuit, because that row has the longest run of wire',
       'Every row dimmed together to the same level by one photosensor on the window wall, because the sensor sees the daylight there'],
     hints: ['Daylight falls off quickly with distance from the window.', 'Dim only the luminaires that receive enough daylight to be dimmed, and let the others stay at full output.'],
-    why: 'Daylight is strongest near the window and falls off quickly, so only the row in the primary zone can be dimmed without leaving the room too dark; it needs its own circuit and photosensor. One circuit with the sensor over the back wall would either leave the window side too bright or the back too dark; the farthest row receives almost no daylight, so dimming it saves little and darkens the back; dimming every row together to the window-side level would leave the rear of the room under-lit.',
+    why: 'Daylight is strongest near the window and falls off quickly with distance, so the rows near the window can be dimmed while the rows deep in the room cannot; for that each row (or zone of rows) must be on its own circuit, controlled by a photosensor that sees the daylight in its zone. One circuit with the sensor over the back wall would dim all the rows together, so the window side would stay too bright or the back too dark; the farthest row receives almost no daylight, so dimming it saves little and darkens the back of the room; dimming every row together to the level the window side needs would leave the rear of the room under-lit.',
     meta: { kind: kind },
   });
 };
 
 // ---------- C12-11 Acoustics ----------
-const m12Ab = [['acoustic ceiling tile', 0.70], ['carpet on pad', 0.30], ['painted gypsum board', 0.05], ['wood paneling', 0.10], ['heavy drapes', 0.55], ['fabric wall panels', 0.80],
-  ['wood floor', 0.08], ['plaster', 0.04], ['concrete', 0.02], ['glass', 0.12], ['slatted wood panels', 0.45]];
+// finishes by surface (invented absorption coefficients to use in the problem)
+const m12AbCeil = [['acoustic ceiling tile', 0.70], ['perforated metal pan ceiling', 0.60], ['slatted wood ceiling panels', 0.45]];
+const m12AbCeilAny = m12AbCeil.concat([['painted gypsum board', 0.05], ['plaster', 0.04]]);
+const m12AbFloor = [['carpet on pad', 0.30], ['wood floor', 0.08], ['concrete', 0.02], ['resilient tile', 0.03]];
+const m12AbWall = [['painted gypsum board', 0.05], ['plaster', 0.04], ['wood paneling', 0.10], ['concrete', 0.02]];
+const m12AbWallAny = m12AbWall.concat([['fabric wall panels', 0.80], ['heavy drapes', 0.55], ['slatted wood panels', 0.45]]);
 function m12Db(ls) { return 10 * Math.log10(ls.reduce(function (s, l) { return s + Math.pow(10, l / 10); }, 0)); }
 // the room drawn as a net: ceiling above the rear wall, the left and right walls beside it, the front wall at the far right, the floor below
 function m12NetFig(W, D, H, ids) {
@@ -1230,9 +1235,9 @@ G['C12-11'] = function (r) {
   const bn = r.pick(m12Bld);
   const room = function () { const L = r.step(24, 60, 2), W = r.step(18, 40, 2), H = r.pick([9, 10, 12, 14]); return { L: L, W: W, H: H, V: L * W * H }; };
   if (kind === 'absorb-table' || kind === 'rt' || kind === 'rt-mc' || kind === 'add-tile') {
-    const R0 = room(), fl = r.pick(m12Ab.filter(function (a) { return a[1] <= 0.3; })), ce = r.pick(m12Ab.filter(function (a) { return a[1] >= 0.45; })), wl = r.pick(m12Ab.filter(function (a) { return a[1] <= 0.1; }));
+    const R0 = room(), fl = r.pick(m12AbFloor), ce = r.pick(m12AbCeil), wl = r.pick(m12AbWall);
     const Af = R0.L * R0.W, Aw = 2 * (R0.L + R0.W) * R0.H, Awin = r.step(60, 200, 20);
-    const gl = m12Ab.filter(function (a) { return a[0] === 'glass'; })[0];
+    const gl = ['glass', 0.12];
     const surf = [['Ceiling, ' + ce[0], Af, ce[1]], ['Floor, ' + fl[0], Af, fl[1]], ['Walls, ' + wl[0] + ' (net of the windows)', Aw - Awin, wl[1]], ['Windows, ' + gl[0], Awin, gl[1]]];
     const intro = 'A room in the ' + bn + ' (an invented building) is ' + R0.L + ' ft by ' + R0.W + ' ft with a ' + R0.H + ' ft ceiling, so its volume is ' + tnum(R0.V, 0) + ' ft³. Its surfaces are: ' + surf.map(function (q) { return q[0] + ', ' + tnum(q[1], 0) + ' ft², $\\alpha = ' + fx(q[2], 2) + '$'; }).join('; ') + '.';
     const A = surf.reduce(function (s, q) { return s + q[1] * q[2]; }, 0), rt = 0.049 * R0.V / A;
@@ -1246,7 +1251,7 @@ G['C12-11'] = function (r) {
         prompt: intro.replace(/\$\\alpha = /g, 'α = ').replace(/\$/g, '') + ' Fill in the absorption of each surface (area times α) to the nearest 0.01 sabin, the total as the sum of the rounded values, and the reverberation time from Sabine\'s formula, $RT = 0.049\\,V/A$ with $V$ in ft³ and $A$ in sabins, to the nearest 0.01 s.',
         header: ['Surface', 'Area (ft²)', 'α', 'Absorption (sabins)'], rows: rows,
         hints: ['Each surface absorbs its area times its coefficient.', 'Add the absorptions, then divide 0.049 times the volume by the total.'],
-        why: surf.map(function (q, i) { return q[0].split(',')[0] + ': ' + tnum(q[1], 0) + ' × ' + fx(q[2], 2) + ' = ' + fx(ab[i], 2) + ' sabins'; }).join('; ') + '. The total is ' + fx(tot, 2) + ' sabins and $RT = 0.049 \\times ' + tnum(R0.V, 0) + '/' + fx(tot, 2) + ' = ' + fx(rtr, 2) + '$ s.',
+        why: surf.map(function (q, i) { return q[0].split(',')[0] + ': $' + tnum(q[1], 0) + ' \\times ' + fx(q[2], 2) + ' = ' + tnum(ab[i], 2) + '$ sabins'; }).join('; ') + '. The total is $' + tnum(tot, 2) + '$ sabins and $RT = 0.049 \\times ' + tnum(R0.V, 0) + '/' + tnum(tot, 2) + ' = ' + fx(rtr, 2) + '$ s.',
         meta: { kind: kind, room: mk },
       });
     }
@@ -1257,22 +1262,22 @@ G['C12-11'] = function (r) {
         prompt: intro + (extra ? ' The furniture and the people add ' + extra + ' sabins.' : '') + ' Using Sabine\'s formula $RT = 0.049\\,V/A$ with $V$ in ft³ and $A$ in sabins, find the reverberation time, in seconds, ' + m12Rnd(2, 's') + '.',
         v: rt2, d: 2, unit: 's',
         hints: ['Find each surface\'s absorption: its area times its coefficient.', 'Add them' + (extra ? ' and the sabins from furniture and people' : '') + ', then divide 0.049 times the volume by the total.'],
-        why: 'The absorption of the surfaces is $' + surf.map(function (q) { return tnum(q[1], 0) + ' \\times ' + fx(q[2], 2); }).join(' + ') + ' = ' + fx(A, 2) + '$ sabins' + (extra ? ', and with the furniture and people, $' + fx(A2, 2) : ', so $A = ' + fx(A, 2)) + '$ sabins. $RT = 0.049 \\times ' + tnum(R0.V, 0) + '/' + fx(A2, 2) + ' = ' + fx(rt2, 3) + '$ s, which is ' + fx(rt2, 2) + ' s.',
+        why: 'The absorption of the surfaces is $' + surf.map(function (q) { return tnum(q[1], 0) + ' \\times ' + fx(q[2], 2); }).join(' + ') + ' = ' + tnum(A, 2) + '$ sabins' + (extra ? ', and with the furniture and people, $' + tnum(A2, 2) : ', so $A = ' + tnum(A, 2)) + '$ sabins. $RT = 0.049 \\times ' + tnum(R0.V, 0) + '/' + tnum(A2, 2) + ' = ' + fx(rt2, 3) + '$ s, which is ' + fx(rt2, 2) + ' s.',
         meta: { kind: kind, room: mk, extra: extra },
       });
     }
     if (kind === 'rt-mc') {
-      const e1 = 0.049 * R0.V / surf.reduce(function (s, q) { return s + q[2]; }, 0), e2 = 0.049 * R0.V / surf.reduce(function (s, q) { return s + q[1]; }, 0), e3 = 0.161 * R0.V / A;
+      const e1 = 0.049 * R0.V / (A - surf[0][1] * surf[0][2]), e2 = 0.161 * R0.V / A, e3 = 0.049 * R0.V / (surf.reduce(function (s, q) { return s + q[2]; }, 0) / surf.length * surf.reduce(function (s, q) { return s + q[1]; }, 0));
       return m12Mc(r, {
         prompt: intro + ' What is the reverberation time by Sabine\'s formula $RT = 0.049\\,V/A$, in seconds, to the nearest 0.01 s?',
         right: m12R(rt, 2), wrong: [m12R(e1, 2), m12R(e2, 2), m12R(e3, 2)], fmt: function (v) { return fx(v, 2) + ' s'; },
         hints: ['The absorption $A$ is in sabins: area times coefficient, summed over the surfaces.', 'Check that the constant matches the units of the volume.'],
-        why: 'The surfaces absorb $' + fx(A, 2) + '$ sabins, so $RT = 0.049 \\times ' + tnum(R0.V, 0) + '/' + fx(A, 2) + ' = ' + fx(rt, 2) + '$ s. ' + fx(e1, 2) + ' s adds the coefficients without multiplying by the areas; ' + fx(e2, 2) + ' s uses the total surface area as if every surface absorbed everything; ' + fx(e3, 2) + ' s uses 0.161, the constant for meters, with a volume in cubic feet.',
+        why: 'The surfaces absorb $' + tnum(A, 2) + '$ sabins, so $RT = 0.049 \\times ' + tnum(R0.V, 0) + '/' + tnum(A, 2) + ' = ' + fx(rt, 2) + '$ s. ' + fx(e1, 2) + ' s leaves the ceiling out of the absorption; ' + fx(e2, 2) + ' s uses 0.161, the constant for meters, with a volume in cubic feet; ' + fx(e3, 2) + ' s averages the four coefficients without weighting them by area.',
         meta: { kind: kind, room: mk },
       });
     }
     // add-tile: target RT; tile replaces the painted walls
-    const tile = m12Ab.filter(function (a) { return a[0] === 'acoustic ceiling tile'; })[0], paint = wl[1];
+    const paint = wl[1];
     const target = r.pick([0.6, 0.7, 0.8, 1.0, 1.2]), need = 0.049 * R0.V / target - A;
     const tileA = need / (0.7 - paint);
     if (need < 20 || tileA > 0.8 * (Aw - Awin) || tileA < 30) again();
@@ -1280,7 +1285,7 @@ G['C12-11'] = function (r) {
       prompt: intro + ' The designer wants a reverberation time of ' + fx(target, 1) + ' s by Sabine\'s formula, $RT = 0.049\\,V/A$. Acoustic tile with $\\alpha = 0.70$ will replace part of the walls (' + wl[0] + ', $\\alpha = ' + fx(paint, 2) + '$). Find the area of wall to cover with tile, in ft², ' + m12Rnd(0, 'ft²') + '.',
       v: tileA, d: 0, rel: 0.005, unit: 'ft²',
       hints: ['Find the total absorption the target reverberation time requires, then the absorption that must be added.', 'Each square foot of tile in place of the wall adds $0.70 - \\alpha_{wall}$ sabins.'],
-      why: 'The room has $A = ' + fx(A, 2) + '$ sabins now. The target needs $A = 0.049 \\times ' + tnum(R0.V, 0) + '/' + fx(target, 1) + ' = ' + fx(0.049 * R0.V / target, 2) + '$ sabins, so $' + fx(need, 2) + '$ sabins must be added. Each square foot of tile in place of the wall gains $0.70 - ' + fx(paint, 2) + ' = ' + fx(0.7 - paint, 2) + '$ sabins, so the area is $' + fx(need, 2) + '/' + fx(0.7 - paint, 2) + ' = ' + fx(tileA, 1) + '$ ft². Using $0.70$ alone for the gain would cover too little wall.',
+      why: 'The room has $A = ' + tnum(A, 2) + '$ sabins now. The target needs $A = 0.049 \\times ' + tnum(R0.V, 0) + '/' + fx(target, 1) + ' = ' + tnum(0.049 * R0.V / target, 2) + '$ sabins, so $' + fx(need, 2) + '$ sabins must be added. Each square foot of tile in place of the wall gains $0.70 - ' + fx(paint, 2) + ' = ' + fx(0.7 - paint, 2) + '$ sabins, so the area is $' + fx(need, 2) + '/' + fx(0.7 - paint, 2) + ' = ' + fx(tileA, 1) + '$ ft². Using $0.70$ alone for the gain would cover too little wall.',
       meta: { kind: kind, room: mk, target: target, paint: paint },
     });
   }
@@ -1290,13 +1295,14 @@ G['C12-11'] = function (r) {
     if (same) { const L1 = r.step(55, 78, 1); ls = []; for (let i = 0; i < n; i++) ls.push(L1); }
     else { ls = []; const base = r.step(58, 78, 1); for (let i = 0; i < n; i++) ls.push(base - r.int(0, 8)); }
     const tot = m12Db(ls);
-    const desc = same ? n + ' identical machines run in a workroom of the ' + bn + ' (an invented building); each alone gives ' + ls[0] + ' dB at the listener\'s position.' : 'In the ' + bn + ' (an invented building) ' + n + ' sources are measured at a listener\'s position, each alone giving ' + ls.join(' dB, ').replace(/, (\d+)$/, ' dB and $1') + ' dB.';
+    const nw = n === 3 ? 'three' : 'four';
+    const desc = same ? nw.charAt(0).toUpperCase() + nw.slice(1) + ' identical machines run in a workroom of the ' + bn + ' (an invented building); each alone gives ' + ls[0] + ' dB at the listener\'s position.' : 'In the ' + bn + ' (an invented building) ' + nw + ' sources are measured at a listener\'s position, each alone giving ' + m12Join(ls.map(function (l) { return l + ' dB'; })) + '.';
     if (kind === 'db-add') {
       return m12Num({
         prompt: desc + ' Find the combined sound level when all run together, using $L = 10\\log_{10}\\sum 10^{L_i/10}$, in dB, ' + m12Rnd(1, 'dB') + '.',
         v: tot, d: 1, unit: 'dB',
         hints: ['Levels in decibels cannot be added directly: convert each to $10^{L/10}$ first.', 'Add the converted values and take $10\\log_{10}$ of the sum.'],
-        why: 'The terms $10^{L/10}$ are ' + ls.map(function (l) { return tnum(Math.pow(10, l / 10), 0); }).join(', ') + '. Their sum is $' + tnum(ls.reduce(function (s, l) { return s + Math.pow(10, l / 10); }, 0), 0) + '$ and $10\\log_{10}$ of it is ' + fx(tot, 2) + ' dB, or ' + fx(tot, 1) + ' dB. ' + (same ? 'For ' + n + ' identical sources the level rises by $10\\log_{10} ' + n + ' = ' + fx(10 * Math.log10(n), 1) + '$ dB.' : 'The result is only a few decibels above the loudest source.'),
+        why: 'The terms $10^{L/10}$ are ' + ls.map(function (l) { return tnum(Math.pow(10, l / 10), 0); }).join(', ') + '. Their sum is $' + tnum(ls.reduce(function (s, l) { return s + Math.pow(10, l / 10); }, 0), 0) + '$ and $10\\log_{10}$ of it is ' + fx(tot, 2) + ' dB, or ' + fx(tot, 1) + ' dB. ' + (same ? 'For ' + nw + ' identical sources the level rises by $10\\log_{10} ' + n + ' = ' + fx(10 * Math.log10(n), 1) + '$ dB.' : 'The result is only a few decibels above the loudest source.'),
         meta: { kind: kind, ls: ls },
       });
     }
@@ -1337,7 +1343,7 @@ G['C12-11'] = function (r) {
   const names = ['ceiling', 'floor', 'rear wall', 'left wall', 'right wall', 'front wall'], keys = ['ceiling', 'floor', 'rear', 'left', 'right', 'front'];
   const area = { ceiling: W * D, floor: W * D, rear: W * H, left: D * H, right: D * H, front: W * H };
   const lets = r.shuffle(['A', 'B', 'C', 'D', 'E', 'F']), ids = {}, mats = {};
-  keys.forEach(function (k, i) { ids[k] = lets[i]; mats[k] = r.pick(m12Ab); });
+  keys.forEach(function (k, i) { ids[k] = lets[i]; mats[k] = r.pick(k === 'ceiling' ? m12AbCeilAny : k === 'floor' ? m12AbFloor : m12AbWallAny); });
   const val = keys.map(function (k) { return { k: k, v: area[k] * mats[k][1] }; }).sort(function (a, b) { return b.v - a.v; });
   if (val[0].v < 1.12 * val[1].v) again();
   const ord = keys.slice().sort(function (a, b) { return ids[a] < ids[b] ? -1 : 1; });
@@ -1346,7 +1352,7 @@ G['C12-11'] = function (r) {
       ord.map(function (k) { return ids[k] + ', the ' + names[keys.indexOf(k)] + ', ' + mats[k][0] + ' ($\\alpha = ' + fx(mats[k][1], 2) + '$)'; }).join('; ') + '. Click the surface that adds the most absorption to the room.',
     drawing: m12NetFig(W, D, H, ids), answer: ['srf-' + ids[val[0].k]],
     hints: ['Find the area of each surface from the room dimensions: the floor and ceiling are width times depth, the walls are a length times the height.', 'Multiply each area by its coefficient and compare the six products.'],
-    why: ord.map(function (k) { return ids[k] + ' (' + names[keys.indexOf(k)] + '): ' + tnum(area[k], 0) + ' ft² × ' + fx(mats[k][1], 2) + ' = ' + fx(area[k] * mats[k][1], 1) + ' sabins'; }).join('; ') + '. The largest is ' + ids[val[0].k] + ' (' + fx(val[0].v, 1) + ' sabins). The largest surface is not necessarily the one that adds the most: the coefficient counts as much as the area.',
+    why: ord.map(function (k) { return ids[k] + ' (' + names[keys.indexOf(k)] + '): $' + tnum(area[k], 0) + ' \\times ' + fx(mats[k][1], 2) + ' = ' + tnum(area[k] * mats[k][1], 1) + '$ sabins'; }).join('; ') + '. The largest is ' + ids[val[0].k] + ' (' + tnum(val[0].v, 1) + ' sabins). The largest surface is not necessarily the one that adds the most: the coefficient counts as much as the area.',
     meta: { kind: kind, W: W, D: D, H: H, ids: ids, alpha: keys.reduce(function (o, k) { o[k] = mats[k][1]; return o; }, {}) },
   });
 };
