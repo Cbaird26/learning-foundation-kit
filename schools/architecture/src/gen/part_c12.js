@@ -459,7 +459,9 @@ G['C12-04'] = function (r) {
 };
 
 // ---------- C12-05 Plumbing ----------
-const m12Fx = [['lavatory', 1], ['water closet', 3], ['shower', 2], ['kitchen sink', 1.5], ['dishwasher', 1.5], ['clothes washer', 2], ['urinal', 3], ['service sink', 3]];
+// fixture, fixture units (invented values for the problem), and a plausible range of counts
+const m12Fx = [['lavatory', 1, 4, 16], ['water closet', 3, 4, 14], ['shower', 2, 2, 8], ['kitchen sink', 1.5, 1, 4], ['dishwasher', 1.5, 1, 3], ['clothes washer', 2, 2, 6], ['urinal', 3, 2, 8], ['service sink', 3, 1, 4]];
+const m12Plum = ['Northgate Community College', 'Meridian Civic Center', 'Lakeview Training Center', 'Brightwater Hotel'];
 const m12Dem = [[20, 15], [40, 24], [60, 31], [80, 37], [100, 42], [150, 54]];
 function m12Interp(tab, x) {
   for (let i = 0; i < tab.length - 1; i++) if (x >= tab[i][0] && x <= tab[i + 1][0]) return tab[i][1] + (x - tab[i][0]) / (tab[i + 1][0] - tab[i][0]) * (tab[i + 1][1] - tab[i][1]);
@@ -488,7 +490,7 @@ G['C12-05'] = function (r) {
   const kind = m12Kind(r, ['fu-table', 'pressure', 'drain-fall', 'heater', 'riser-hot', 'pressure-mc']);
   const bn = r.pick(m12Bld);
   if (kind === 'fu-table') {
-    const fxs = r.shuffle(m12Fx).slice(0, 5).map(function (f) { return { n: f[0], u: f[1], c: r.int(2, 12) }; });
+    const fxs = r.shuffle(m12Fx).slice(0, 5).map(function (f) { return { n: f[0], u: f[1], c: r.int(f[2], f[3]) }; });
     const tot = fxs.reduce(function (s, f) { return s + f.c * f.u; }, 0);
     if (tot < 25 || tot > 140) again();
     const gpm = m12Interp(m12Dem, tot), g1 = m12R(gpm, 1);
@@ -496,7 +498,7 @@ G['C12-05'] = function (r) {
     rows.push(['Total fixture units', '', '', { v: tot, tol: 0 }]);
     rows.push(['Design demand from the table (gpm)', '', '', { v: g1, tol: 0.06 }]);
     return tb({
-      prompt: 'The ' + bn + ' (an invented building) has the fixtures below. For this problem the fixture-unit values are in the table. The design demand is read from this table by straight-line interpolation between neighboring entries: ' +
+      prompt: 'The ' + r.pick(m12Plum) + ' (an invented building) has the fixtures below. For this problem use the fixture-unit values in the worksheet and the demand table below (invented values), reading the design demand by straight-line interpolation between neighboring entries: ' +
         m12Dem.map(function (p) { return p[0] + ' units: ' + p[1] + ' gpm'; }).join('; ') + '. Fill in the units of each fixture type (count times units each), the total, and the design demand, ' + m12Rnd(1, 'gpm') + '.',
       header: ['Fixture', 'Count', 'Units each', 'Units'], rows: rows,
       hints: ['Multiply the count by the fixture units for each row, then add the rows.', 'Find the two table entries on either side of the total and interpolate the flow between them.'],
@@ -530,20 +532,22 @@ G['C12-05'] = function (r) {
     });
   }
   if (kind === 'drain-fall') {
-    const s1 = r.pick([1 / 8, 1 / 4]), s2 = r.pick([1 / 8, 1 / 4]), L1 = r.step(20, 80, 5), L2 = r.step(20, 90, 5), e0 = r.step(98, 106, 0.25);
+    const s1 = r.pick([1 / 8, 1 / 4]), s2 = s1 === 0.25 ? 1 / 8 : 1 / 4, L1 = r.step(20, 80, 5), L2 = r.step(20, 90, 5), e0 = r.step(98, 106, 0.25);
     const fall = (L1 * s1 + L2 * s2), e1 = e0 - fall / 12;
     const sl = function (s) { return s === 0.25 ? '1/4' : '1/8'; };
     const d = dw(640, 220, 'Building drain, profile (vertical scale exaggerated, not to scale)');
-    d.shapes.push(sPline(null, [[60, 70], [300, 100], [580, 140]], { weight: 4 }));
-    d.shapes.push(sLine(60, 70, 60, 170, { weight: 1, dash: true })); d.shapes.push(sLine(300, 100, 300, 170, { weight: 1, dash: true })); d.shapes.push(sLine(580, 140, 580, 170, { weight: 1, dash: true }));
-    d.shapes.push(sDim(60, 190, 300, 190, L1 + ' ft at ' + sl(s1) + ' in. per ft', 0)); d.shapes.push(sDim(300, 190, 580, 190, L2 + ' ft at ' + sl(s2) + ' in. per ft', 0));
-    d.shapes.push(sText(60, 50, 'Invert ' + fx(e0, 2) + ' ft', {})); d.shapes.push(sText(580, 120, 'Invert ?', { anchor: 'end' }));
+    // the runs are drawn with horizontal lengths in proportion to L1 and L2 and drops in proportion to length times slope
+    const xm = Math.round(60 + 520 * L1 / (L1 + L2)), kd = 70 / fall, y1 = Math.round(70 + kd * L1 * s1), y2 = Math.round(70 + kd * fall);
+    d.shapes.push(sPline(null, [[60, 70], [xm, y1], [580, y2]], { weight: 4 }));
+    d.shapes.push(sLine(60, 70, 60, 170, { weight: 1, dash: true })); d.shapes.push(sLine(xm, y1, xm, 170, { weight: 1, dash: true })); d.shapes.push(sLine(580, y2, 580, 170, { weight: 1, dash: true }));
+    d.shapes.push(sDim(60, 190, xm, 190, L1 + ' ft at ' + sl(s1) + ' in. per ft', 0)); d.shapes.push(sDim(xm, 190, 580, 190, L2 + ' ft at ' + sl(s2) + ' in. per ft', 0));
+    d.shapes.push(sText(60, 48, 'Invert ' + fx(e0, 2) + ' ft', {})); d.shapes.push(sText(580, y2 - 22, 'Invert ?', { anchor: 'end' }));
     return m12Num({
       prompt: 'A building drain at the ' + bn + ' (an invented building) leaves the stack with its invert (the inside bottom of the pipe) at elevation ' + fx(e0, 2) + ' ft. It runs ' + L1 + ' ft at a slope of ' + sl(s1) + ' in. per foot, then ' + L2 + ' ft at ' + sl(s2) + ' in. per foot to the street sewer. The figure shows the two runs (the slopes are exaggerated).' + fig(d) +
         'Find the invert elevation where the drain meets the sewer, in feet, ' + m12Rnd(2, 'ft') + '.',
       v: e1, d: 2, unit: 'ft',
       hints: ['Find the fall of each run in inches: length times slope.', 'Add the falls, convert inches to feet, and subtract from the starting invert.'],
-      why: 'The first run falls $' + L1 + ' \\times ' + sl(s1) + ' = ' + fx(L1 * s1, 2) + '$ in. and the second $' + L2 + ' \\times ' + sl(s2) + ' = ' + fx(L2 * s2, 2) + '$ in., a total of $' + fx(fall, 2) + '$ in., or $' + fx(fall / 12, 3) + '$ ft. The downstream invert is $' + fx(e0, 2) + ' - ' + fx(fall / 12, 3) + ' = ' + fx(e1, 3) + '$ ft, which is ' + fx(e1, 2) + ' ft. Dividing by 12 only once for each run would give the same result; forgetting to convert inches to feet would drop the invert by dozens of feet.',
+      why: 'The first run falls $' + L1 + ' \\times ' + sl(s1) + ' = ' + fx(L1 * s1, 2) + '$ in. and the second $' + L2 + ' \\times ' + sl(s2) + ' = ' + fx(L2 * s2, 2) + '$ in., a total of $' + fx(fall, 2) + '$ in., or $' + fx(fall / 12, 3) + '$ ft. The downstream invert is $' + fx(e0, 2) + ' - ' + fx(fall / 12, 3) + ' = ' + fx(e1, 3) + '$ ft, which is ' + fx(e1, 2) + ' ft. Forgetting to convert inches to feet would drop the invert by dozens of feet.',
       meta: { kind: kind, L1: L1, s1: s1, L2: L2, s2: s2, e0: e0 },
     });
   }
@@ -586,7 +590,7 @@ G['C12-05'] = function (r) {
       ord.map(function (f) { return f.id + ' ' + f.loss + ' psi'; }).join(', ') + '. Click the fixture with the lowest available pressure.',
     drawing: m12RiserFig(hs, f6), answer: ['fx-' + sorted[0].id],
     hints: ['The available pressure at a fixture is the street pressure minus the height loss minus its own losses.', 'Read each fixture\'s level from the drawing, compute the height loss at 0.433 psi per foot, and compare all six.'],
-    why: 'Available pressure = ' + Ps + ' - 0.433 × height - loss. ' + ord.map(function (f) { return f.id + ': ' + Ps + ' - ' + fx(0.433 * hs[f.floor], 1) + ' - ' + f.loss + ' = ' + fx(f.avail, 1) + ' psi'; }).join('; ') + '. The lowest is fixture ' + sorted[0].id + ' at ' + fx(sorted[0].avail, 1) + ' psi: the highest fixture is not automatically the weakest, because a fixture on a lower level with a larger loss can have less pressure.',
+    why: 'Available pressure = street pressure $- 0.433 \\times \\text{height} - \\text{loss}$. ' + ord.map(function (f) { return f.id + ': $' + Ps + ' - ' + fx(0.433 * hs[f.floor], 1) + ' - ' + f.loss + ' = ' + fx(f.avail, 1) + '$ psi'; }).join('; ') + '. The lowest is fixture ' + sorted[0].id + ' at ' + fx(sorted[0].avail, 1) + ' psi: the highest fixture is not automatically the weakest, because a fixture on a lower level with a larger loss can have less pressure.',
     meta: { kind: kind, Ps: Ps, hs: hs, fixtures: f6.map(function (f) { return { id: f.id, floor: f.floor, loss: f.loss }; }) },
   });
 };
@@ -630,7 +634,7 @@ G['C12-06'] = function (r) {
     }
     if (!best) again();
     const sc = Math.min(380 / L, 200 / W), x0 = 50, y0 = 30;
-    const d = dw(520, 300, 'Room plan (not to scale)');
+    const d = dw(Math.round(x0 + L * sc + 110), Math.round(y0 + W * sc + 56), 'Room plan (not to scale)');
     d.shapes.push(sRect(null, x0, y0, L * sc, W * sc, { weight: 3 }));
     d.shapes.push(sDim(x0, y0 + W * sc + 30, x0 + L * sc, y0 + W * sc + 30, ftin(L), 0));
     d.shapes.push(sDim(x0 + L * sc + 34, y0, x0 + L * sc + 34, y0 + W * sc, ftin(W), 0));
@@ -647,7 +651,7 @@ G['C12-06'] = function (r) {
     const dens = r.pick([0.1, 0.15, 0.2, 0.25]), A = r.step(1000, 2000, 100), dry = r.rand() < 0.5, H = r.pick([100, 250, 500]);
     const area = dry ? A * 1.3 : A, Q = dens * area + H;
     return m12Num({
-      prompt: 'An invented ' + (dry ? 'dry-pipe' : 'wet-pipe') + ' sprinkler system for the ' + bn + ' is designed for a density of ' + fx(dens, 2) + ' gpm per ft² over a design area of ' + tnum(A, 0) + ' ft² for a wet system' + (dry ? ', and for this dry system the design area is increased by 30%' : '') + '. A hose stream allowance of ' + H + ' gpm is added to the sprinkler flow. Find the total water supply demand, in gpm, ' + m12Rnd(0) + '.',
+      prompt: 'A ' + (dry ? 'dry-pipe' : 'wet-pipe') + ' sprinkler system for the ' + bn + ' (an invented building) is designed for a density of ' + fx(dens, 2) + ' gpm per ft² over a design area of ' + tnum(A, 0) + ' ft²' + (dry ? ' as a wet-pipe system; because this system is dry, the design area is increased by 30%' : '') + '. A hose stream allowance of ' + H + ' gpm is added to the sprinkler flow. Find the total water supply demand, in gpm, ' + m12Rnd(0) + '.',
       v: Q, d: 0, unit: 'gpm',
       hints: ['Find the design area that applies to this type of system.', 'Sprinkler flow is density times design area; add the hose stream allowance.'],
       why: (dry ? 'The dry system design area is $1.3 \\times ' + tnum(A, 0) + ' = ' + tnum(area, 0) + '$ ft². ' : 'The design area is ' + tnum(A, 0) + ' ft². ') + 'The sprinklers flow $' + fx(dens, 2) + ' \\times ' + tnum(area, 0) + ' = ' + tnum(dens * area, 0) + '$ gpm. Adding the hose allowance, $' + tnum(dens * area, 0) + ' + ' + H + ' = ' + tnum(Q, 0) + '$ gpm.',
@@ -659,7 +663,7 @@ G['C12-06'] = function (r) {
     const qh = dens * cov, Ph = Math.pow(qh / K, 2), Pb = Ph + fr + 0.433 * h;
     if (Ph < 7) again();
     return m12Num({
-      prompt: 'The most remote sprinkler in the ' + bn + ' (an invented building) must deliver the design density of ' + fx(dens, 2) + ' gpm per ft² over its coverage of ' + cov + ' ft². The head has a K-factor of ' + fx(K, 1) + ' gpm/psi$^{1/2}$ so that $Q = K\\sqrt{P}$. Friction in the piping between the riser base and that head is ' + fr + ' psi, and the head is ' + h + ' ft above the base of the riser (0.433 psi per foot). Find the pressure needed at the base of the riser, in psi, ' + m12Rnd(1, 'psi') + '.',
+      prompt: 'The most remote sprinkler in the ' + bn + ' (an invented building) must deliver the design density of ' + fx(dens, 2) + ' gpm per ft² over its coverage of ' + cov + ' ft². The flow from a head follows $Q = K\\sqrt{P}$, with $Q$ in gpm, $P$ in psi and a K-factor of $K = ' + fx(K, 1) + '$. Friction in the piping between the riser base and that head is ' + fr + ' psi, and the head is ' + h + ' ft above the base of the riser (0.433 psi per foot). Find the pressure needed at the base of the riser, in psi, ' + m12Rnd(1, 'psi') + '.',
       v: Pb, d: 1, rel: 0.003, unit: 'psi',
       hints: ['First find the flow the remote head must give, then the pressure at the head from $Q = K\\sqrt{P}$.', 'Add friction and the height loss to the head pressure.'],
       why: 'The head flow is $' + fx(dens, 2) + ' \\times ' + cov + ' = ' + fx(qh, 1) + '$ gpm, so $P = (Q/K)^2 = (' + fx(qh, 1) + '/' + fx(K, 1) + ')^2 = ' + fx(Ph, 2) + '$ psi. At the riser base: $' + fx(Ph, 2) + ' + ' + fr + ' + 0.433 \\times ' + h + ' = ' + fx(Pb, 1) + '$ psi.',
@@ -682,7 +686,7 @@ G['C12-06'] = function (r) {
       const p = r.pick(opts);
       rooms.push({ w: w, h: h, nx: p[0], ny: p[1], id: m12L[i] });
     }
-    const d = dw(680, 440, 'Reflected ceiling plans of six rooms (each drawn to its own size, not to scale)');
+    const d = dw(680, 440, 'Reflected ceiling plans of six rooms (not to scale)');
     rooms.forEach(function (R, i) {
       const cx = 24 + (i % 3) * 220, cy = 24 + Math.floor(i / 3) * 214;
       d.shapes.push(sRect('room-' + R.id, cx, cy, R.w * 5, R.h * 5, { weight: 3 }));
@@ -737,7 +741,7 @@ G['C12-07'] = function (r) {
     const I = three ? P * 1000 / (S3 * V * pf) : P * 1000 / (V * pf), vd = (three ? S3 : 2) * I * R * L / 1000, p = vd / V * 100;
     if (p < 0.8 || p > 6) again();
     return m12Num({
-      prompt: 'A feeder in the ' + bn + ' (an invented building) serves a ' + fx(P, 1) + ' kW load at ' + V + ' V ' + (three ? 'three-phase' : 'single-phase') + ' and a power factor of ' + fx(pf, 2) + '. The conductors have a resistance of ' + fx(R, 2) + ' ohm per 1,000 ft and the feeder is ' + L + ' ft long one way. Use $I = P/(' + (three ? '\\sqrt{3}\\,V\\,pf' : 'V\\,pf') + ')$ and a voltage drop of $' + (three ? '\\sqrt{3}' : '2') + '\\,I R L/1000$. Find the voltage drop as a percent of ' + V + ' V, ' + m12Rnd(2, '%') + '.',
+      prompt: 'A feeder in the ' + bn + ' (an invented building) serves a load of ' + fx(P, 1) + ' kW at ' + V + ' V ' + (three ? 'three-phase' : 'single-phase') + ' and a power factor of ' + fx(pf, 2) + '. The conductors have a resistance of ' + fx(R, 2) + ' ohm per 1,000 ft and the feeder is ' + L + ' ft long one way. Use $I = P/(' + (three ? '\\sqrt{3}\\,V\\,pf' : 'V\\,pf') + ')$ and a voltage drop of $' + (three ? '\\sqrt{3}' : '2') + '\\,I R L/1000$. Find the voltage drop as a percent of ' + V + ' V, ' + m12Rnd(2, '%') + '.',
       v: p, d: 2, rel: 0.003, unit: '%',
       hints: ['Find the line current first, from the power, the voltage and the power factor.', 'Then the drop in volts is the factor ' + (three ? '$\\sqrt{3}$' : '2') + ' times $I R L/1000$; divide by the voltage and multiply by 100.'],
       why: '$I = ' + tnum(P * 1000, 0) + '/(' + (three ? '\\sqrt{3} \\times ' : '') + V + ' \\times ' + fx(pf, 2) + ') = ' + fx(I, 2) + '$ A. The drop is $' + (three ? '\\sqrt{3}' : '2') + ' \\times ' + fx(I, 2) + ' \\times ' + fx(R, 2) + ' \\times ' + L + '/1000 = ' + fx(vd, 2) + '$ V, which is $' + fx(vd, 2) + '/' + V + ' = ' + tpct(vd / V, 2) + '$ of the voltage.',
@@ -771,18 +775,18 @@ G['C12-07'] = function (r) {
       prompt: 'The ' + bn + ' (an invented building) has the connected loads below. For this problem the demand of each load is its connected load times the demand factor in the table. Fill in the demand of each load, the total, and the service current for a ' + V + ' V three-phase service using $I = \\text{kVA} \\times 1000/(\\sqrt{3}\\,V)$ from the rounded total. Round each demand to the nearest 0.1 kVA and the current to the nearest 0.1 A.',
       header: ['Load', 'Connected (kVA)', 'Demand factor', 'Demand (kVA)'], rows: rows,
       hints: ['Multiply each connected load by its demand factor.', 'Add the demands, then divide the total in volt-amperes by $\\sqrt{3}$ times the voltage.'],
-      why: data.map(function (w) { return w.n + ': ' + fx(w.c, 1) + ' × ' + fx(w.f, 2) + ' = ' + fx(w.d, 1) + ' kVA'; }).join('; ') + '. The total is ' + fx(tot, 1) + ' kVA, and $I = ' + tnum(tot * 1000, 0) + '/(\\sqrt{3} \\times ' + V + ') = ' + fx(I, 1) + '$ A. The connected total would be ' + fx(data.reduce(function (s, w) { return s + w.c; }, 0), 1) + ' kVA, which would oversize the service.',
+      why: data.map(function (w) { return w.n + ': $' + fx(w.c, 1) + ' \\times ' + fx(w.f, 2) + ' = ' + fx(w.d, 1) + '$ kVA'; }).join('; ') + '. The total is ' + fx(tot, 1) + ' kVA, and $I = ' + tnum(tot * 1000, 0) + '/(\\sqrt{3} \\times ' + V + ') = ' + fx(I, 1) + '$ A. The connected total would be ' + fx(data.reduce(function (s, w) { return s + w.c; }, 0), 1) + ' kVA, which would oversize the service.',
       meta: { kind: kind, V: V, rows: data.map(function (w) { return { c: w.c, f: w.f }; }) },
     });
   }
   // elec-mc
   const V = r.pick([208, 480]), P = r.step(24, 150, 6), pf = r.step(0.8, 0.95, 0.05);
-  const I = P * 1000 / (S3 * V * pf), e1 = P * 1000 / (V * pf), e2 = P * 1000 / (S3 * V), e3 = P / (S3 * V * pf);
+  const I = P * 1000 / (S3 * V * pf), e1 = P * 1000 / (V * pf), e2 = P * 1000 / (S3 * V), e3 = P * 1000 * pf / (S3 * V);
   return m12Mc(r, {
     prompt: 'A three-phase, ' + V + ' V (line to line) panel in the ' + bn + ' (an invented building) serves a load of ' + P + ' kW at a power factor of ' + fx(pf, 2) + '. What is the line current, to the nearest 0.1 A?',
     right: m12R(I, 1), wrong: [m12R(e1, 1), m12R(e2, 1), m12R(e3, 1)], fmt: function (v) { return fx(v, 1) + ' A'; },
     hints: ['Three-phase current involves $\\sqrt{3}$, the line voltage and the power factor.', 'Check that the power is in watts when the voltage is in volts.'],
-    why: '$I = ' + tnum(P * 1000, 0) + '/(\\sqrt{3} \\times ' + V + ' \\times ' + fx(pf, 2) + ') = ' + fx(I, 1) + '$ A. ' + fx(e1, 1) + ' A forgets $\\sqrt{3}$ and treats the load as single phase; ' + fx(e2, 1) + ' A leaves out the power factor; ' + fx(e3, 1) + ' A divides kilowatts by volts, mixing kilowatts with volts, so the answer is a thousand times too small.',
+    why: '$I = ' + tnum(P * 1000, 0) + '/(\\sqrt{3} \\times ' + V + ' \\times ' + fx(pf, 2) + ') = ' + fx(I, 1) + '$ A. ' + fx(e1, 1) + ' A forgets $\\sqrt{3}$ and treats the load as single phase; ' + fx(e2, 1) + ' A leaves out the power factor; ' + fx(e3, 1) + ' A multiplies by the power factor instead of dividing by it.',
     meta: { kind: kind, V: V, kw: P, pf: pf },
   });
 };
@@ -799,7 +803,7 @@ G['C12-08'] = function (r) {
       prompt: 'The ' + bn + ' (an invented building) uses ' + tnum(E, 0) + ' kWh of electricity a year, and the owner wants a rooftop photovoltaic array to supply all of it ' + site + '. Using $P_{DC} = E/(PSH \\times 365 \\times d)$, find the array size in kW (DC), ' + m12Rnd(1, 'kW') + '.',
       v: kw, d: 1, unit: 'kW',
       hints: ['Annual energy equals the array size times the peak sun hours, the days in a year and the derate.', 'Solve for the array size by dividing the energy by those three factors.'],
-      why: '$P_{DC} = ' + tnum(E, 0) + '/(' + fx(PSH, 1) + ' \\times 365 \\times ' + fx(der, 2) + ') = ' + tnum(E, 0) + '/' + fx(PSH * 365 * der, 1) + ' = ' + fx(kw, 2) + '$ kW. Leaving out the derate would give ' + fx(E / (PSH * 365), 1) + ' kW, an array about ' + Math.round((1 / der - 1) * 100) + '% too small.',
+      why: '$P_{DC} = ' + tnum(E, 0) + '/(' + fx(PSH, 1) + ' \\times 365 \\times ' + fx(der, 2) + ') = ' + tnum(E, 0) + '/' + tnum(PSH * 365 * der, 1) + ' = ' + fx(kw, 2) + '$ kW. Leaving out the derate would give ' + fx(E / (PSH * 365), 1) + ' kW, an array about ' + Math.round((1 - der) * 100) + '% too small.',
       meta: { kind: kind, E: E, PSH: PSH, d: der },
     });
   }
@@ -861,7 +865,7 @@ G['C12-08'] = function (r) {
       prompt: 'The ' + bn + ' (an invented building) uses ' + tnum(use, 0) + ' kWh a year and is studying two arrays. Fill in the annual energy of each, $E = P_{DC} \\times PSH \\times 365 \\times d$, rounded to the nearest whole kWh, and each share of the building\'s use, computed from the rounded energy and rounded to the nearest 0.1%. For the last row add the two rounded energies.',
       header: ['Array', 'DC size (kW)', 'Peak sun hours', 'Derate', 'Energy (kWh)', 'Share of use (%)'], rows: [row(A), row(B), ['Both arrays', '', '', '', { v: te, tol: 2 }, { v: ts, tol: 0.06 }]],
       hints: ['For each array multiply the size, the peak sun hours, 365 and the derate.', 'Divide each rounded energy by the building use and multiply by 100.'],
-      why: [A, B].map(function (a) { return a.n + ': $' + fx(a.kw, 0) + ' \\times ' + fx(a.psh, 1) + ' \\times 365 \\times ' + fx(a.d, 2) + ' = ' + tnum(a.kw * a.psh * 365 * a.d, 0) + '$ kWh, which is ' + tpct(a.e / use, 1) + ' of the use'; }).join('; ') + '. Together they give ' + tnum(te, 0) + ' kWh, or ' + tpct(te / use, 1) + '. The array with fewer sun hours needs a larger size to match the other.',
+      why: [A, B].map(function (a) { return a.n + ': $' + fx(a.kw, 0) + ' \\times ' + fx(a.psh, 1) + ' \\times 365 \\times ' + fx(a.d, 2) + ' = ' + tnum(a.kw * a.psh * 365 * a.d, 0) + '$ kWh, which is ' + pct(a.e / use, 1) + ' of the use'; }).join('; ') + '. Together they give ' + fmtc(te, 0) + ' kWh, or ' + pct(te / use, 1) + ' of the use, so the rest still comes from the grid.',
       meta: { kind: kind, use: use, arrays: [A, B].map(function (a) { return { kw: a.kw, psh: a.psh, d: a.d }; }) },
     });
   }

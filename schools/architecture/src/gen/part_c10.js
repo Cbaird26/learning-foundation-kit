@@ -737,9 +737,9 @@
     d.shapes.push(sRect(null, X, 30, 22, 250, { fill: 'concrete', weight: 2 }));
     d.shapes.push(sRect(null, X, yh, 22, hw * s, { fill: 'glass', weight: 2 }));
     d.shapes.push(sRect(null, 250, yh - g * s - 14, X - 250 + 22, 14, { fill: 'concrete', weight: 2 }));
-    d.shapes.push(sDim(X + 60, yh - g * s, X + 60, yh, g + ' ft', 0));
-    d.shapes.push(sDim(X + 60, yh, X + 60, yh + hw * s, hw + ' ft', 0));
-    d.shapes.push(sText(250, yh - g * s - 28, 'Overhang: projection D to find', { size: 13 }));
+    d.shapes.push(sDim(X + 60, yh - g * s, X + 60, yh, '', 0)); d.shapes.push(sText(X + 76, yh - g * s - 8, g + ' ft', { size: 12 }));
+    d.shapes.push(sDim(X + 60, yh, X + 60, yh + hw * s, '', 0)); d.shapes.push(sText(X + 76, yh + hw * s / 2, hw + ' ft', { size: 12 }));
+    d.shapes.push(sText(90, yh - g * s - 28, 'Overhang: projection D to find', { size: 13 }));
     d.shapes.push(sText(60, 150, 'Outside', {})); d.shapes.push(sText(X + 120, 60, 'Inside', {}));
     return d;
   }
@@ -1117,7 +1117,7 @@
     d.shapes.push(sRect(null, 140, 150, 220, 150, { weight: 3 }));
     d.shapes.push(sRect(null, 400, 40, 60, 260, { weight: 3 }));
     d.shapes.push(sRect(null, 360, 150, 40, 150, { weight: 0 }));
-    d.shapes.push(sArrow(70, 270, 138, 270, { weight: 3 })); d.shapes.push(sText(30, 295, 'Cool air in (low opening)', { size: 13 }));
+    d.shapes.push(sArrow(70, 270, 138, 270, { weight: 3 })); d.shapes.push(sText(30, 240, 'Cool air in', { size: 13 }));
     d.shapes.push(sArrow(430, 100, 430, 20, { weight: 3 })); d.shapes.push(sText(480, 30, 'Warm air out (high opening)', { size: 13 }));
     d.shapes.push(sDim(530, 56, 530, 270, H + ' ft', 0));
     d.shapes.push(sText(200, 225, 'Room', { size: 14 }));
