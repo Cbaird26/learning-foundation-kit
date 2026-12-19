@@ -1,0 +1,245 @@
+@lesson
+title: Optimization: trading area, cost, energy and daylight
+summary: Search a grid of design options, normalize and weight several goals into one score, find the non-dominated options and test how the winner changes with the weights.
+objective: Generate every combination of a few design choices with itertools.product and drop the options that break a hard constraint.
+objective: Normalize goals to a common 0-to-1 scale, combine them with stated weights, and write the option with the best score as a function.
+objective: Identify dominated options on a plot of two goals and report how sensitive the winner is to the weights.
+reading: Look up itertools, lambda functions and sorting with a key in The Python Tutorial's tour of the standard library.
+
+@article
+A design team for a school wing (an invented project) has narrowed the envelope to a few choices: three wall insulation levels, three window sizes and two shading options. Together that is $3 \times 3 \times 2 = 18$ combinations, each with a heating energy, a cost and a daylight factor. Nobody can compare eighteen options in their head, but a program can score all of them in a blink, and, more usefully, show which ones can be dropped without any argument and which depend on what the owner values. This lesson uses a **grid search**: try every combination.
+
+### Generating the grid
+
+`itertools.product` returns every combination of several lists. With the choices stored in a dictionary, `itertools.product(*choices.values())` gives tuples that you can pair with the keys:
+
+```python
+import itertools
+choices = {'wall_r': [13, 19, 25], 'wwr': [0.2, 0.3, 0.4], 'overhang': [0, 3]}
+grid = [dict(zip(choices, combo)) for combo in itertools.product(*choices.values())]
+```
+
+This list has 18 dictionaries. A grid search is only practical when the choices are few; five choices of ten values each would be 100,000 combinations, and then a smarter search (random sampling, or improving one choice at a time) is needed.
+
+### Constraints first
+
+A **hard constraint** is a requirement an option must meet to be considered at all (cost no more than the budget, daylight factor at least a stated minimum). Remove the options that break one before scoring, so that no weighting can make a failing option win: `[o for o in grid if o['cost'] <= 125_000]`.
+
+### Normalizing and weighting
+
+Goals have different units (kBtu, dollars, percent) so they cannot be added directly. **Min-max normalization** rescales each goal over the options to a number between 0 and 1: $n = (x - x_{min})/(x_{max} - x_{min})$, where 0 is the lowest value in the set and 1 the highest. For goals to be minimized (energy, cost) a low $n$ is good. For a goal to be maximized (daylight) use $1 - n$, so that low is good for every goal. The **weighted score** is
+
+$$S = \sum_k w_k\, n_k, \qquad \sum_k w_k = 1,$$
+
+and the best option has the lowest score. If a goal has the same value in every option, $x_{max} = x_{min}$, so define its $n$ as 0 for all (it does not separate the options). The weights are the owner's priorities, not facts: they must be stated, and the sensitivity of the result to them must be reported.
+
+### Non-dominated options and sensitivity
+
+An option is **dominated** if another is at least as good on every goal and better on one. Dominated options can never be best under any weights, so the first step in a trade-off is to remove them. Among the rest, the winner depends on the weights: trying a few sets of weights (a **sensitivity test**) shows whether the recommendation is robust (one option wins for most weights) or fragile (the winner changes when the weights shift a little). Report fragile results as such.
+
+**Check your answer** by scoring the winner by hand, by confirming that it is not dominated, and by checking that setting a goal's weight to 1 picks the option that is best on that goal alone.
+
+@example
+title: Scoring four options on three goals
+problem: Four options have these values. Heating (kBtu/yr): A 42,000, B 36,500, C 39,000, D 48,000. Cost (\$): A 118,000, B 131,000, C 124,000, D 112,000. Daylight factor (%, higher is better): A 1.8, B 2.4, C 2.9, D 3.4. Weights: heating 0.4, cost 0.3, daylight 0.3. Which option has the best score?
+step: Normalize heating over 36,500 to 48,000 (range 11,500): A 0.478, B 0, C 0.217, D 1.
+step: Normalize cost over 112,000 to 131,000 (range 19,000): A 0.316, B 1, C 0.632, D 0.
+step: Normalize daylight over 1.8 to 3.4 (range 1.6) and subtract from 1, because higher is better: A 1, B 0.625, C 0.313, D 0.
+step: Scores: A $0.4(0.478) + 0.3(0.316) + 0.3(1) = 0.586$; B $0 + 0.3 + 0.1875 = 0.488$; C $0.087 + 0.190 + 0.094 = 0.370$; D $0.4 + 0 + 0 = 0.400$.
+step: The lowest score is C. Check: D is the cheapest and brightest, but its heating is the worst of the four, which at a 0.4 weight outweighs its other advantages.
+answer: Option C wins with a score of 0.370.
+
+@example
+title: Does the winner change with the weights?
+problem: For the same four options, change the weights to heating 0.8, cost 0.1 and daylight 0.1. Which option wins now, and what does that say about the recommendation?
+step: Use the same normalized values. A: $0.8(0.478) + 0.1(0.316) + 0.1(1) = 0.514$.
+step: B: $0.8(0) + 0.1(1) + 0.1(0.625) = 0.1625$. C: $0.8(0.217) + 0.1(0.632) + 0.1(0.313) = 0.268$. D: $0.8(1) = 0.800$.
+step: Now B wins, with the lowest heating energy.
+step: The winner changed from C to B when the weight on heating rose from 0.4 to 0.8, so the recommendation depends on what the owner values.
+answer: B wins under the heating-heavy weights; the result is sensitive to the weights, so report both and ask the owner which priorities apply.
+
+@mistakes
+- Adding goals in their own units (kBtu plus dollars plus percent), so the biggest numbers decide the result.
+- Forgetting to flip a goal that is to be maximized, so the option with the least daylight is rewarded.
+- Dividing by zero when every option has the same value of a goal.
+- Presenting one set of weights as if it were a fact, with no test of how much the winner depends on it.
+
+@practice num
+prompt: An option has a heating energy of 40,000 kBtu/yr, where the options range from 36,000 to 46,000, and a daylight factor of 2.2%, where the options range from 1.8% to 3.4% (higher is better). Normalize each goal to 0 to 1 so that lower is better for both. With weights 0.6 for heating and 0.4 for daylight, what is the option's weighted score, to the nearest 0.01?
+answer: 0.54
+check: 0.6 * (40000 - 36000) / (46000 - 36000) + 0.4 * (1 - (2.2 - 1.8) / (3.4 - 1.8))
+tol: 0.005
+unit: score
+hint: The daylight goal must be flipped: use 1 minus its normalized value.
+solution: Heating: $(40000 - 36000)/10000 = 0.4$. Daylight: $(2.2 - 1.8)/1.6 = 0.25$, flipped to $0.75$. The score is $0.6 \times 0.4 + 0.4 \times 0.75 = 0.24 + 0.30 = 0.54$. Not flipping the daylight term would give 0.34, rewarding a dim room.
+
+@practice code
+prompt: Write `grid(choices)`. `choices` is a dictionary from a design variable's name to a list of its values. Return a list of dictionaries, one per combination of values, with the combinations in the order produced by `itertools.product` over the lists in the dictionary's order.
+starter:
+```python
+import itertools
+
+def grid(choices):
+    pass
+```
+tests:
+```python
+g = grid({'r': [13, 19, 25], 'wwr': [0.2, 0.4]})
+assert len(g) == 6
+assert g[0] == {'r': 13, 'wwr': 0.2}
+assert g[1] == {'r': 13, 'wwr': 0.4}
+assert g[-1] == {'r': 25, 'wwr': 0.4}
+assert len(grid({'a': [1, 2], 'b': [1, 2, 3], 'c': [0, 1]})) == 12
+assert grid({'x': [7]}) == [{'x': 7}]
+assert grid({}) == [{}]
+```
+model:
+```python
+import itertools
+
+def grid(choices):
+    """Every combination of the choices, as a list of dictionaries."""
+    names = list(choices)
+    return [dict(zip(names, combo)) for combo in itertools.product(*choices.values())]
+```
+hint: `itertools.product(*lists)` gives tuples; `zip(names, combo)` pairs them with the names.
+solution: `product` yields one tuple per combination with the last list varying fastest, and zipping each tuple with the names turns it into a dictionary. The empty dictionary produces a single empty combination, which is why `grid({})` is `[{}]` and not an empty list.
+
+@practice code
+prompt: Write `best_option(options, weights, maximize=())`. `options` is a list of dictionaries with a `'name'` and numeric goals; `weights` is a dictionary from goal name to weight (the goals to score are the keys of `weights`); `maximize` lists the goals where higher is better. For each goal, normalize over the options with $(x - x_{min})/(x_{max} - x_{min})$ (use 0 for every option when all values are equal) and use $1 - n$ for goals in `maximize`. Return the name of the option with the lowest weighted score, breaking ties by name.
+starter:
+```python
+def best_option(options, weights, maximize=()):
+    pass
+```
+tests:
+```python
+opts = [
+    {'name': 'P', 'heat': 40, 'cost': 100, 'df': 2.0},
+    {'name': 'Q', 'heat': 36, 'cost': 110, 'df': 2.5},
+    {'name': 'R', 'heat': 44, 'cost': 95, 'df': 3.0},
+]
+assert best_option(opts, {'heat': 0.5, 'cost': 0.3, 'df': 0.2}, ('df',)) == 'Q'
+assert best_option(opts, {'heat': 0.1, 'cost': 0.8, 'df': 0.1}, ('df',)) == 'R'
+assert best_option(opts, {'heat': 1.0}) == 'Q'
+assert best_option(opts, {'df': 1.0}, ('df',)) == 'R'
+same = [{'name': 'B', 'cost': 5, 'e': 2}, {'name': 'A', 'cost': 5, 'e': 2}]
+assert best_option(same, {'cost': 0.5, 'e': 0.5}) == 'A'
+```
+model:
+```python
+def best_option(options, weights, maximize=()):
+    """Name of the option with the lowest weighted min-max score."""
+    scores = {o['name']: 0.0 for o in options}
+    for goal, w in weights.items():
+        values = [o[goal] for o in options]
+        lo, hi = min(values), max(values)
+        for o in options:
+            n = 0.0 if hi == lo else (o[goal] - lo) / (hi - lo)
+            if goal in maximize:
+                n = 1 - n if hi != lo else 0.0
+            scores[o['name']] += w * n
+    return min(scores, key=lambda name: (scores[name], name))
+```
+hint: Normalize one goal at a time and add its weighted value to each option's running score.
+hint: Flip a maximized goal with $1 - n$, but leave a goal with no spread at 0.
+solution: Each goal is scaled to 0 to 1 over the options, flipped when higher is better, multiplied by its weight and added to the score. A goal where every option is equal adds nothing, because it cannot separate them. The last test has two identical options, so only the tie-break on the name decides.
+
+@practice hotspot
+prompt: Five options are scored on two goals, both to be minimized. The plot places each option by its cost (to the right is dearer) and its heating energy (higher on the page is more energy). The values are A (\$112,000; 48,000 kBtu), B (\$118,000; 42,000 kBtu), C (\$124,000; 39,000 kBtu), D (\$131,000; 36,500 kBtu) and E (\$127,000; 41,000 kBtu). Click the option that another option beats on both goals.
+drawing:
+```drawing
+size 420 270
+title Cost against heating energy, five options (not to scale)
+line 40 220 360 220
+line 40 20 40 220
+text 200 250 "Cost, thousands of dollars (112 to 131)" anchor=middle
+text 12 120 "Energy" rot=270 anchor=middle
+circle point-a 136 40 10 label="A"
+circle point-b 184 100 10 label="B"
+circle point-c 232 130 10 label="C"
+circle point-d 288 155 10 label="D"
+circle point-e 256 110 10 label="E"
+```
+answer: point-e
+hint: Look for an option that is cheaper and also uses less energy.
+solution: Option C costs \$124,000 and uses 39,000 kBtu: it is cheaper and uses less energy than E (\$127,000 and 41,000 kBtu), so E is dominated. No other option beats A, B, C or D on both goals: A is the cheapest, D uses the least energy, and B and C sit between them, each better than its neighbors on one goal. Option E is the one that no weighting of the two goals can make best.
+
+@practice table
+prompt: Three options are scored with weights 0.5 for energy and 0.5 for cost, both to be minimized. The normalized values use the range of the three options. Fill in each option's normalized energy, normalized cost and weighted score, each rounded to 0.01.
+header: Option | Energy (kBtu) | Cost (\$) | Energy n | Cost n | Score
+cells: X | 38,000 | 126,000 | {{0.00}} | {{1.00}} | {{0.50}}
+cells: Y | 42,000 | 114,000 | {{0.50}} | {{0.33}} | {{0.42}}
+cells: Z | 46,000 | 108,000 | {{1.00}} | {{0.00}} | {{0.50}}
+tol: 0.01
+check: [0, 1, 0.5, 0.5, 6000 / 18000, 0.5 * 0.5 + 0.5 * 6000 / 18000, 1, 0, 0.5]
+hint: The energy range is 38,000 to 46,000 and the cost range is 108,000 to 126,000.
+solution: Energy: X is the minimum (0), Y is halfway (0.50) and Z is the maximum (1.00). Cost: X is the maximum (1.00), Y is $(114 - 108)/18 = 0.33$ and Z is the minimum (0.00). The scores are 0.50 for X, $0.5 \times 0.50 + 0.5 \times 0.33 = 0.42$ for Y and 0.50 for Z. Y wins, because it is moderate on both goals, and X and Z tie as the extremes.
+
+@practice self
+prompt: An owner asks which of the options should be built, and your scores give option C with weights 0.4, 0.3 and 0.3 but option B when the weight on heating is raised to 0.8. Write what you would tell the owner and what you would ask.
+hint: Say what the result depends on, and what the owner can decide that the program cannot.
+solution: Tell the owner that option C is the best under the first set of priorities and option B under the heating-heavy set, so the recommendation depends on how much the owner values low heating energy against cost and daylight; the program cannot decide that. Show the non-dominated options with their actual values (heating in kBtu, cost in dollars, daylight factor) next to the scores, and show how the winner changes as the heating weight moves from low to high, so the owner sees where it switches. Ask which goal matters most, whether the cost is a hard limit, and what daylight level is needed for the classrooms, then apply any hard limits first and rescore. State the assumptions behind the numbers (the degree-day method, the daylight estimate, the first costs) so the scores are not read as precise.
+rubric: Says the winner depends on the weights and that the weights are the owner's priorities.
+rubric: Shows the actual values or the non-dominated options, not just a single score.
+rubric: Asks about priorities or hard limits and states the assumptions behind the numbers.
+
+@quiz code
+prompt: Write `winner_by_weight(options, energy_weights)`. `options` is a list of dictionaries with `'name'`, `'energy'` and `'cost'` (both to be minimized). For each `w` in `energy_weights`, score the options with weight `w` on energy and `1 - w` on cost (using the lesson's min-max normalization) and return the list of winners' names, one per `w`, breaking ties by name. The starter supplies `best_option`.
+starter:
+```python
+def best_option(options, weights, maximize=()):
+    scores = {o['name']: 0.0 for o in options}
+    for goal, w in weights.items():
+        values = [o[goal] for o in options]
+        lo, hi = min(values), max(values)
+        for o in options:
+            n = 0.0 if hi == lo else (o[goal] - lo) / (hi - lo)
+            if goal in maximize and hi != lo:
+                n = 1 - n
+            scores[o['name']] += w * n
+    return min(scores, key=lambda name: (scores[name], name))
+
+def winner_by_weight(options, energy_weights):
+    pass
+```
+tests:
+```python
+opts = [
+    {'name': 'A', 'energy': 10, 'cost': 5},
+    {'name': 'B', 'energy': 6, 'cost': 9},
+    {'name': 'C', 'energy': 8, 'cost': 7},
+]
+assert winner_by_weight(opts, [0.8, 0.3, 0.5]) == ['B', 'A', 'A']
+assert winner_by_weight(opts, []) == []
+assert winner_by_weight(opts, [1.0]) == ['B']
+assert winner_by_weight(opts, [0.0]) == ['A']
+```
+model:
+```python
+def best_option(options, weights, maximize=()):
+    scores = {o['name']: 0.0 for o in options}
+    for goal, w in weights.items():
+        values = [o[goal] for o in options]
+        lo, hi = min(values), max(values)
+        for o in options:
+            n = 0.0 if hi == lo else (o[goal] - lo) / (hi - lo)
+            if goal in maximize and hi != lo:
+                n = 1 - n
+            scores[o['name']] += w * n
+    return min(scores, key=lambda name: (scores[name], name))
+
+def winner_by_weight(options, energy_weights):
+    """Winner's name for each weight on energy (cost gets the rest)."""
+    return [best_option(options, {'energy': w, 'cost': 1 - w}) for w in energy_weights]
+```
+hint: Call `best_option` once per weight with a dictionary of two weights.
+solution: Each weight gives a new pair of weights, `w` on energy and `1 - w` on cost, and one winner. With a weight of 0.5 all three options score exactly 0.5, so the name tie-break picks A, which shows why a tie-break is needed in a sensitivity test. At weight 1.0 only energy counts (B), and at 0.0 only cost (A).
+
+@quiz num
+prompt: Six options have a cost (in thousands of dollars) and a daylight factor (%): (118, 2.4), (121, 2.8), (110, 1.9), (120, 2.0), (125, 3.1) and (99, 2.2). A hard constraint requires a cost of at most 120 and a daylight factor of at least 2.0. How many options remain?
+answer: 3
+check: sum(1 for c, d in [(118, 2.4), (121, 2.8), (110, 1.9), (120, 2.0), (125, 3.1), (99, 2.2)] if c <= 120 and d >= 2.0)
+unit: options
+hint: Test the two limits for each option separately; the limits include their endpoints.
+solution: (118, 2.4) passes; (121, 2.8) costs too much; (110, 1.9) is too dark; (120, 2.0) passes, because both limits are inclusive; (125, 3.1) costs too much; (99, 2.2) passes. Three options remain. Treating the endpoint as a failure would leave two.
