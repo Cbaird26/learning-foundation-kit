@@ -1052,3 +1052,313 @@
       meta: { kind: kind, rects: rectsMeta, yb: yb2 },
     });
   };
+
+  // =================== C7-07 Stress ===================
+  const S7LUMBER = [[3.5, 5.5, '4\u00d76'], [3.5, 7.25, '4\u00d78'], [3.5, 9.25, '4\u00d710'], [3.5, 11.25, '4\u00d712'], [5.5, 9.25, '6\u00d710'], [5.5, 11.25, '6\u00d712'], [1.5, 9.25, '2\u00d710'], [1.5, 11.25, '2\u00d712']];
+
+  G['C7-07'] = function (r) {
+    const kind = r.pick(['rod', 'rod', 'bend-wood', 'bend-y', 'shear', 'mc-bend', 'mc-bend', 'hot-fiber', 'hot-fiber']);
+    const site = r.pick(s7Sites);
+    if (kind === 'rod') {
+      const B = r.step(4, 8, 1), Lb = r.step(8, 16, 2), p = r.pick([60, 80, 100]), nr = r.pick([2, 4]), dia = r.pick([0.5, 0.625, 0.75, 0.875, 1, 1.25]);
+      const P = p * B * Lb / nr / 1000, A = Math.PI * dia * dia / 4, sg = P / A;
+      const d = dw(640, 250, 'Balcony hung from steel rods (not to scale)');
+      d.shapes.push(sRect(null, 80, 50, 14, 150, { fill: 'concrete', weight: 2 }), sRect(null, 94, 150, 360, 14, { fill: 'steel', weight: 2 }));
+      for (let k = 0; k < nr; k++) { const x = nr === 2 ? 150 + k * 280 : 150 + k * 93; d.shapes.push(sLine(x, 40, x, 150, { weight: 3 })); }
+      d.shapes.push(sLine(94, 40, 460, 40, { weight: 2 }), sText(460, 28, 'Roof structure above', { anchor: 'end', size: 14 }));
+      d.shapes.push(sText(280, 186, 'Balcony slab and framing', { anchor: 'middle', size: 14 }), sText(280, 120, nr + ' hanger rods (equal share of load)', { anchor: 'middle', size: 14 }));
+      return s7Num({
+        prompt: 'A balcony at the ' + site + ' is ' + B + ' ft deep and ' + Lb + ' ft long. It is hung from the roof structure by ' + nr + ' identical steel rods, which share the load equally. The balcony carries a total load (dead and live, framing included) of ' + p + ' psf over its whole area. Each rod is ' + dia + ' in. in diameter and has no threads or upsets that change its area.' + fig(d) +
+          'The figure shows the balcony and its rods. Find the axial tensile stress in one rod, in ksi, ' + s7Say(2, 'ksi') + '.',
+        v: sg, d: 2, mult: 1, unit: 'ksi',
+        hints: ['The load on one rod is the total load on the balcony divided by the number of rods; convert pounds to kips.', 'The rod\u2019s area is $\\pi d^2/4$, and the stress is $\\sigma = P/A$.'],
+        why: 'Total load $= ' + p + ' \\times ' + B + ' \\times ' + Lb + ' = ' + tnum(p * B * Lb, 0) + '$ lb; each rod carries $' + tnum(p * B * Lb / nr, 0) + '$ lb $= ' + fx(P, 3) + '$ kips. $A = \\pi (' + dia + ')^2/4 = ' + fx(A, 4) + '$ in.². $\\sigma = P/A = ' + fx(P, 3) + '/' + fx(A, 4) + ' = ' + fx(sg, 2) + '$ ksi (tension).',
+        meta: { kind: kind, B: B, Lb: Lb, p: p, nr: nr, dia: dia },
+      });
+    }
+    if (kind === 'bend-wood' || kind === 'shear') {
+      const sz = r.pick(S7LUMBER), b = sz[0], h = sz[1], L = r.step(8, 18, 2), w = r.step(100, 500, 50);
+      const bm = beam(L, [['w', 0, L, w / 1000]], [0, L]);
+      if (kind === 'bend-wood') {
+        const M = bm.maxM * 12 * 1000, S = b * h * h / 6, sg = M / S;
+        return s7Num({
+          prompt: 'A ' + sz[2] + ' wood joist (actual size ' + b + ' in. by ' + h + ' in., bending about the axis that makes the ' + h + ' in. side vertical) spans ' + L + ' ft, simply supported, in the ' + site + '. It carries a uniform load of ' + w + ' plf, the joist\u2019s own weight included. Find the maximum bending stress, in psi, ' + s7Say(0) + '.',
+          v: sg, d: 0, unit: 'psi',
+          hints: ['Find the maximum moment $wL^2/8$ and convert it to lb-in. by multiplying kip-ft or lb-ft by 12.', 'Use $S = bh^2/6$ for the rectangle, then $\\sigma = M/S$ with the moment in lb-in. and $S$ in in.³ so that the stress comes out in psi.'],
+          why: '$M_{max} = wL^2/8 = ' + w + '(' + L + ')^2/8 = ' + tnum(bm.maxM * 1000, 0) + '$ lb-ft $= ' + tnum(M, 0) + '$ lb-in. $S = bh^2/6 = ' + b + '(' + h + ')^2/6 = ' + fx(S, 2) + '$ in.³ $\\sigma = M/S = ' + tnum(M, 0) + '/' + fx(S, 2) + ' = ' + tnum(sg, 0) + '$ psi.',
+          meta: { kind: kind, b: b, h: h, L: L, w: w },
+        });
+      }
+      const P = r.step(500, 2500, 250), a = r.step(2, L - 2, 2), b2 = beam(L, [['w', 0, L, w / 1000], ['P', a, P / 1000]], [0, L]), V = b2.maxV * 1000, tau = 1.5 * V / (b * h);
+      return s7Num({
+        prompt: 'A ' + sz[2] + ' wood beam (actual size ' + b + ' in. by ' + h + ' in.) spans ' + L + ' ft between simple supports in the ' + site + '. It carries a uniform load of ' + w + ' plf (beam weight included) and a ' + tnum(P, 0) + '-lb point load ' + a + ' ft from the left support. Find the largest shear stress in the beam, in psi, ' + s7Say(1, 'psi') + ', using the formula for a rectangular section.',
+        v: tau, d: 1, unit: 'psi',
+        hints: ['The largest shear force in a simple beam is the larger reaction.', 'For a rectangle, the largest shear stress is at the neutral axis and equals $1.5\\,V/A$, 1.5 times the average.'],
+        why: 'Reactions: $R_A = ' + tnum(b2.reactions.A * 1000, 0) + '$ lb and $R_B = ' + tnum(b2.reactions.B * 1000, 0) + '$ lb, so $V_{max} = ' + tnum(V, 0) + '$ lb. $A = ' + b + ' \\times ' + h + ' = ' + fx(b * h, 2) + '$ in.². $\\tau_{max} = 1.5 V/A = 1.5(' + tnum(V, 0) + ')/' + fx(b * h, 2) + ' = ' + fx(tau, 1) + '$ psi.',
+        meta: { kind: kind, b: b, h: h, L: L, w: w, P: P, a: a },
+      });
+    }
+    if (kind === 'bend-y') {
+      const L = r.step(16, 32, 2), w = r.step(0.8, 2.4, 0.2), I = r.pick([300, 400, 500, 600, 800, 1000, 1200]), D = r.pick([12, 14, 16, 18, 20]), y = r.step(2, D / 2 - 1, 1);
+      const M = w * L * L / 8 * 12, sg = M * y / I;
+      return s7Num({
+        prompt: 'A steel beam at the ' + site + ' spans ' + L + ' ft, simply supported, and carries a uniform load of ' + w + ' kip/ft (its own weight included). The section is symmetric, ' + D + ' in. deep, with a moment of inertia $I = ' + I + '$ in.⁴ about its horizontal centroidal axis. ' +
+          'Find the bending stress, in ksi, ' + s7Say(2, 'ksi') + ', at a point ' + y + ' in. above the neutral axis at midspan (compression, positive in magnitude).',
+        v: sg, d: 2, mult: 1, unit: 'ksi',
+        hints: ['The stress at a distance $y$ from the neutral axis is $\\sigma = My/I$, so you need the midspan moment first, in kip-in.', 'Convert $M = wL^2/8$ from kip-ft to kip-in. by multiplying by 12.'],
+        why: '$M = wL^2/8 = ' + w + '(' + L + ')^2/8 = ' + fx(w * L * L / 8, 1) + '$ kip-ft $= ' + fx(M, 1) + '$ kip-in. $\\sigma = My/I = ' + fx(M, 1) + '(' + y + ')/' + I + ' = ' + fx(sg, 2) + '$ ksi, compressive because the point is above the neutral axis under a sagging moment. (The extreme fiber, ' + D / 2 + ' in. from the axis, would carry ' + fx(M * D / 2 / I, 2) + ' ksi.)',
+        meta: { kind: kind, L: L, w: w, I: I, y: y },
+      });
+    }
+    if (kind === 'mc-bend') {
+      const L = r.step(14, 30, 2), w = r.step(1.0, 3.0, 0.2), Sx = r.pick([54.6, 64.7, 78.0, 92.2, 108]), Sy = r.pick([8.2, 11.2, 14.4, 17.2]);
+      const M = w * L * L / 8, sg = M * 12 / Sx, e1 = M / Sx, e2 = M / (12 * Sx), e3 = M * 12 / Sy;
+      return s7Mc(r, {
+        prompt: 'A steel wide-flange beam at the ' + site + ' spans ' + L + ' ft, simply supported, carrying a uniform load of ' + w + ' kip/ft (beam weight included). The beam bends about its strong axis, for which the section modulus is $S_x = ' + Sx + '$ in.³; about the weak axis, $S_y = ' + Sy + '$ in.³ What is the maximum bending stress?',
+        vals: [sg, e1, e2, e3], d: 2, fmt: function (v) { return fx(v, 2) + ' ksi'; },
+        hints: ['The maximum moment is $wL^2/8$; make sure the units agree before dividing by $S$.', 'The beam bends about its strong axis: use the section modulus for that axis, and a moment in kip-in. if $S$ is in in.³ and the stress is to be in ksi.'],
+        why: '$M = wL^2/8 = ' + fx(M, 1) + '$ kip-ft $= ' + fx(M * 12, 1) + '$ kip-in., and $\\sigma = M/S_x = ' + fx(M * 12, 1) + '/' + Sx + ' = ' + fx(sg, 2) + '$ ksi. ' + fx(e1, 2) + ' ksi divides kip-ft by $S$ without converting to kip-in.; ' + fx(e2, 2) + ' ksi converts the wrong way, dividing by 12; ' + fx(e3, 2) + ' ksi uses the weak-axis section modulus although the beam bends about the strong axis.',
+        meta: { kind: kind, L: L, w: w, Sx: Sx, Sy: Sy },
+      });
+    }
+    // hot-fiber
+    const sh = s7SecMake(r, 'T'), flip = r.rand() < 0.5, p = sh.p, D = p.D;
+    const rects = sh.rects.map(function (q) { return { b: q.b, h: q.h, x0: q.x0, y0: flip ? D - q.y0 - q.h : q.y0 }; });
+    const pr = s7SecProps(rects), ct = D - pr.yb, cb = pr.yb;
+    const M = r.step(20, 120, 10) * (r.rand() < 0.5 ? 1 : -1), ask = r.pick(['tension', 'compression', 'magnitude']);
+    const s = Math.min(200 / D, 300 / p.W);
+    if (ct * s < 30 || cb * s < 30) again();
+    if (ask === 'magnitude' && Math.abs(ct - cb) < 0.12 * D) again();
+    const tens = M > 0 ? 'bottom' : 'top', comp = M > 0 ? 'top' : 'bottom', far = ct > cb ? 'top' : 'bottom';
+    const target = ask === 'tension' ? tens : ask === 'compression' ? comp : far;
+    const X = function (x) { return s7r(190 + x * s); }, Y = function (y) { return s7r(50 + (D - y) * s); };
+    const d = dw(640, Math.round(50 + D * s + 60), 'T-shaped beam cross section (not to scale)');
+    rects.forEach(function (q) { d.shapes.push(sRect(null, X(q.x0), Y(q.y0 + q.h), s7r(q.b * s), s7r(q.h * s), { fill: 'steel', weight: 2 })); });
+    const topR = rects.filter(function (q) { return Math.abs(q.y0 + q.h - D) < 1e-9; })[0], botR = rects.filter(function (q) { return q.y0 === 0; })[0];
+    d.shapes.push(sZone('fiber-top', X(topR.x0), Y(D), s7r(topR.b * s), 20, {}), sZone('fiber-bottom', X(botR.x0), s7r(Y(0) - 20), s7r(botR.b * s), 20, {}), sZone('neutral-axis', X(0), s7r(Y(pr.yb) - 10), s7r(p.W * s), 20, {}));
+    d.shapes.push(sLine(s7r(X(0) - 10), Y(pr.yb), s7r(X(p.W) + 10), Y(pr.yb), { weight: 1, center: true }));
+    d.shapes.push(sText(s7r(X(p.W) + 22), Y(D) + 10, 'Top edge', { size: 14 }), sText(s7r(X(p.W) + 22), s7r(Y(pr.yb) - 14), 'Neutral axis', { size: 14 }), sText(s7r(X(p.W) + 22), Y(0) - 10, 'Bottom edge', { size: 14 }));
+    d.shapes.push(sDim(X(0) - 40, Y(0), X(0) - 40, Y(D), s7In(D) + ' deep', 0));
+    const bwide = rects.filter(function (q) { return q.b === p.bf; })[0], stem = rects.filter(function (q) { return q.b === p.tw; })[0];
+    const ask2 = { tension: 'the largest tensile bending stress', compression: 'the largest compressive bending stress', magnitude: 'the largest bending stress, whether tension or compression' }[ask];
+    return hot({
+      prompt: 'A steel T-shaped beam at the ' + site + ' has a flange ' + p.bf + ' in. wide and ' + p.tf + ' in. thick and a stem ' + p.tw + ' in. wide; its overall depth is ' + D + ' in. It is installed with the ' + (flip ? 'stem pointing up and the flange at the bottom' : 'flange at the top and the stem pointing down') + '. At one section it carries a ' + (M > 0 ? 'sagging (positive)' : 'hogging (negative)') + ' bending moment of ' + Math.abs(M) + ' kip-ft. Click the place on the section where ' + ask2 + ' occurs.',
+      drawing: d, answer: ['fiber-' + target],
+      hints: ask === 'magnitude' ? ['Bending stress is proportional to the distance from the neutral axis, which passes through the centroid.', 'Find the centroid, then compare the distances from it to the top and the bottom edges: the farther edge is stressed more.']
+        : ['A sagging moment compresses the top of the beam and stretches the bottom; a hogging moment does the opposite.', 'The extreme fibers carry the largest stress on their side, because stress grows with distance from the neutral axis.'],
+      why: 'The centroid is ' + fx(pr.yb, 2) + ' in. above the bottom, so the top edge is ' + fx(ct, 2) + ' in. and the bottom edge ' + fx(cb, 2) + ' in. from the neutral axis; $I = ' + fx(pr.I, 1) + '$ in.⁴. A ' + (M > 0 ? 'sagging' : 'hogging') + ' moment puts the ' + comp + ' edge in compression and the ' + tens + ' edge in tension. The stresses are ' + fx(Math.abs(M) * 12 * ct / pr.I, 2) + ' ksi at the top and ' + fx(Math.abs(M) * 12 * cb / pr.I, 2) + ' ksi at the bottom, so ' +
+        (ask === 'magnitude' ? 'the largest is at the ' + far + ' edge, the one farther from the neutral axis.' : 'the largest ' + ask + ' is at the ' + target + ' edge.') + ' The stress is zero at the neutral axis.',
+      meta: { kind: kind, rects: rects.map(function (q) { return [q.b, q.h, q.y0]; }), M: M, ask: ask },
+    });
+  };
+
+  // =================== C7-08 Material behavior ===================
+  G['C7-08'] = function (r) {
+    const kind = r.pick(['elong', 'elong', 'strain', 'thermal-free', 'thermal-stress', 'fs-rod', 'fs-beam', 'test-table', 'mc-compare', 'mc-compare']);
+    const site = r.pick(s7Sites);
+    const mats = { steel: ['structural steel', 29000, 6.5], aluminum: ['aluminum alloy', 10000, 13], concrete: ['concrete', 3600, 5.5] };
+    if (kind === 'elong' || kind === 'strain') {
+      const mk = r.pick(['steel', 'steel', 'aluminum']), E = mats[mk][1];
+      if (kind === 'elong') {
+        const P = r.step(6, 40, 2), L = r.step(6, 30, 2), dia = r.pick([0.5, 0.625, 0.75, 0.875, 1, 1.25]), A = Math.PI * dia * dia / 4, dl = P * L * 12 / (A * E);
+        const d = dw(640, 260, 'A tie rod under load (not to scale)');
+        d.shapes.push(sRect(null, 120, 30, 200, 14, { fill: 'concrete', weight: 2 }), sLine(220, 44, 220, 190, { weight: 4 }), sRect(null, 190, 190, 60, 20, { fill: 'steel', weight: 2 }));
+        d.shapes.push(sArrow(220, 210, 220, 250, { weight: 3 }), sText(232, 238, 'P = ' + P + ' kips', { size: 14 }), sDim(262, 44, 262, 190, s7Ft(L), 0));
+        return s7Num({
+          prompt: 'A ' + dia + ' in. diameter ' + mats[mk][0] + ' tie rod, ' + L + ' ft long, hangs from the framing of the ' + site + ' and carries a steady tension of ' + P + ' kips at its lower end (the rod\u2019s weight and any threads are ignored). For this material, $E = ' + tnum(E, 0) + '$ ksi.' + fig(d) +
+            'The figure shows the rod hanging from the structure with the load at the bottom. Find the elongation of the rod, in inches, ' + s7Say(3, 'in.') + '.',
+          v: dl, d: 3, mult: 1, unit: 'in.',
+          hints: ['The elongation of a uniform bar is $\\delta = PL/AE$; keep every length in inches.', 'The area of a round rod is $\\pi d^2/4$, and the length of ' + L + ' ft must be converted to inches before you use the formula.'],
+          why: '$A = \\pi(' + dia + ')^2/4 = ' + fx(A, 4) + '$ in.². $L = ' + L + ' \\times 12 = ' + L * 12 + '$ in. $\\delta = PL/AE = (' + P + ')(' + L * 12 + ')/[(' + fx(A, 4) + ')(' + tnum(E, 0) + ')] = ' + fx(dl, 3) + '$ in. Check: the stress is ' + fx(P / A, 1) + ' ksi, below the yield stress of a typical ' + mats[mk][0] + ', so the elastic formula applies.',
+          meta: { kind: kind, P: P, L: L, dia: dia, E: E },
+        });
+      }
+      const P = r.step(10, 60, 2), b = r.pick([1, 1.5, 2]), t = r.pick([0.25, 0.375, 0.5]), A = b * t, eps = P / A / E * 1e6;
+      return s7Num({
+        prompt: 'A flat ' + mats[mk][0] + ' bar ' + b + ' in. wide and ' + t + ' in. thick is a tension member in a truss of the ' + site + '. It carries a tension of ' + P + ' kips, and $E = ' + tnum(E, 0) + '$ ksi. Find the axial strain in the bar, expressed in microstrain (millionths of an inch per inch, that is, strain $\\times 10^6$), ' + s7Say(0) + '. Round only at the end.',
+        v: eps, d: 0, unit: 'microstrain',
+        hints: ['First find the stress, $\\sigma = P/A$, in ksi.', 'Then Hooke\u2019s law gives $\\varepsilon = \\sigma/E$; multiply by 1,000,000 to express it in microstrain.'],
+        why: '$A = ' + b + ' \\times ' + t + ' = ' + fx(A, 3) + '$ in.². $\\sigma = ' + P + '/' + fx(A, 3) + ' = ' + fx(P / A, 2) + '$ ksi. $\\varepsilon = \\sigma/E = ' + fx(P / A, 2) + '/' + tnum(E, 0) + ' = ' + fx(P / A / E, 6) + '$, which is ' + tnum(eps, 0) + ' microstrain.',
+        meta: { kind: kind, P: P, b: b, t: t, E: E },
+      });
+    }
+    if (kind === 'thermal-free') {
+      const mk = r.pick(['steel', 'aluminum', 'concrete']), al = mats[mk][2], L = r.step(60, 240, 20), dT = r.step(50, 110, 10), sec = r.pick([1, 2]);
+      const dl = al * 1e-6 * L * 12 * dT * sec;
+      const d = dw(640, 200, 'Roof sections meeting at an expansion joint (not to scale)');
+      d.shapes.push(sRect(null, 60, 80, 220, 20, { fill: 'steel', weight: 2 }), sRect(null, 340, 80, 220, 20, { fill: 'steel', weight: 2 }));
+      d.shapes.push(sRect(null, 40, 60, 20, 60, { fill: 'concrete', weight: 2 }), sRect(null, 560, 60, 20, 60, { fill: 'concrete', weight: 2 }));
+      if (sec === 1) d.shapes.push(sText(300, 70, 'Joint', { anchor: 'middle', size: 14 }), sDim(60, 150, 280, 150, s7Ft(L), 0));
+      else d.shapes.push(sText(310, 70, 'Joint', { anchor: 'middle', size: 14 }), sDim(60, 150, 280, 150, s7Ft(L), 0), sDim(340, 150, 560, 150, s7Ft(L), 0));
+      const dsc = sec === 1 ? 'one ' + mats[mk][0] + ' roof section ' + L + ' ft long, fixed at its far end and free to move at the joint end' : 'two ' + mats[mk][0] + ' roof sections, each ' + L + ' ft long, fixed at their far ends and meeting at an expansion joint between them';
+      return s7Num({
+        prompt: 'At the ' + site + ', ' + dsc + '. The coefficient of thermal expansion is $\\alpha = ' + mats[mk][2] + ' \\times 10^{-6}$ per °F. The structure is erected at a temperature that later rises by ' + dT + '°F.' + fig(d) +
+          'The figure shows the sections, fixed at the far ends. Find the ' + (sec === 1 ? 'movement of the free end' : 'total closing of the joint between the two sections') + ' caused by the temperature rise, in inches, ' + s7Say(3, 'in.') + '. The sections are free to expand.',
+        v: dl, d: 3, unit: 'in.',
+        hints: ['A free member changes length by $\\Delta L = \\alpha L \\Delta T$; use the length in inches.', sec === 1 ? 'Convert the length to inches before multiplying.' : 'Each section grows toward the joint, so the joint closes by the sum of their two growths.'],
+        why: 'One section grows $\\alpha L\\,\\Delta T = (' + mats[mk][2] + ' \\times 10^{-6})(' + L * 12 + ')(' + dT + ') = ' + fx(dl / sec, 3) + '$ in.' + (sec === 2 ? ' Both sections grow toward the joint, so it closes by $2 \\times ' + fx(dl / 2, 3) + ' = ' + fx(dl, 3) + '$ in.' : ''),
+        meta: { kind: kind, alpha: al, L: L, dT: dT, sec: sec },
+      });
+    }
+    if (kind === 'thermal-stress') {
+      const mk = r.pick(['steel', 'aluminum', 'concrete']), E = mats[mk][1], al = mats[mk][2], dT = r.step(40, 100, 10), A = r.pick([2, 3, 4, 6, 8]), askF = r.rand() < 0.5;
+      const sg = E * al * 1e-6 * dT, Fv = sg * A;
+      return s7Num({
+        prompt: 'A ' + mats[mk][0] + ' member in the ' + site + ' is rigidly held at both ends so that it cannot change length, and its temperature rises by ' + dT + '°F. For this material $E = ' + tnum(E, 0) + '$ ksi and $\\alpha = ' + al + ' \\times 10^{-6}$ per °F. The cross-sectional area is ' + A + ' in.². Find the ' +
+          (askF ? 'axial compressive force that the restraints must resist, in kips, ' + s7Say(1, 'kip') : 'compressive stress that develops in the member, in ksi, ' + s7Say(2, 'ksi')) + '.',
+        v: askF ? Fv : sg, d: askF ? 1 : 2, unit: askF ? 'kips' : 'ksi',
+        hints: ['If the member were free it would grow by $\\alpha L\\Delta T$; the restraints push it back to its original length.', 'The restrained strain is $\\alpha\\Delta T$, so the stress is $E\\alpha\\Delta T$' + (askF ? ', and the force is that stress times the area.' : '.')],
+        why: '$\\sigma = E\\alpha\\Delta T = (' + tnum(E, 0) + ')(' + al + ' \\times 10^{-6})(' + dT + ') = ' + fx(sg, 2) + '$ ksi' + (askF ? '; $P = \\sigma A = ' + fx(sg, 2) + ' \\times ' + A + ' = ' + fx(Fv, 1) + '$ kips.' : '.') + ' The length drops out, and the member is in compression because it is prevented from expanding.',
+        meta: { kind: kind, E: E, alpha: al, dT: dT, A: A, ask: askF ? 'P' : 'sigma' },
+      });
+    }
+    if (kind === 'fs-rod') {
+      const Fy = r.pick([36, 50, 60]), FS = r.pick([1.5, 1.67, 2, 2.5]), dia = r.pick([0.75, 1, 1.25, 1.5]), A = Math.PI * dia * dia / 4, Fa = Fy / FS, P = Fa * A;
+      return s7Num({
+        prompt: 'A threaded steel hanger rod at the ' + site + ' is ' + dia + ' in. in diameter (use the full area; ignore the thread). The steel has a yield stress of ' + Fy + ' ksi, and the design uses a factor of safety of ' + FS + ' against yielding. Find the largest tensile load the rod may carry, in kips, ' + s7Say(1, 'kip') + '.',
+        v: P, d: 1, unit: 'kips',
+        hints: ['The allowable stress is the yield stress divided by the factor of safety.', 'The allowable load is the allowable stress times the rod\u2019s area.'],
+        why: '$F_{allow} = F_y/FS = ' + Fy + '/' + FS + ' = ' + fx(Fa, 2) + '$ ksi. $A = \\pi(' + dia + ')^2/4 = ' + fx(A, 4) + '$ in.². $P_{allow} = F_{allow} A = ' + fx(Fa, 2) + ' \\times ' + fx(A, 4) + ' = ' + fx(P, 1) + '$ kips.',
+        meta: { kind: kind, Fy: Fy, FS: FS, dia: dia },
+      });
+    }
+    if (kind === 'fs-beam') {
+      const Fy = r.pick([36, 50]), FS = r.pick([1.5, 1.67, 2]), S = r.pick([38.8, 54.6, 64.7, 78.0, 92.2, 108]), L = r.step(14, 30, 2), Fa = Fy / FS, M = Fa * S / 12, w = 8 * M / (L * L);
+      return s7Num({
+        prompt: 'A steel beam at the ' + site + ' spans ' + L + ' ft, simply supported, and bends about its strong axis, for which the section modulus is $S = ' + S + '$ in.³ The steel has a yield stress of ' + Fy + ' ksi and the design uses a factor of safety of ' + FS + '; the beam is checked for bending only, with the allowable stress equal to the yield stress divided by the factor of safety. ' +
+          'Find the largest uniform load, including the beam\u2019s own weight, that the beam may carry, in kip/ft, ' + s7Say(2, 'kip/ft') + '.',
+        v: w, d: 2, mult: 1, unit: 'kip/ft',
+        hints: ['The allowable moment is the allowable stress times the section modulus, with the units made consistent (kip-in. to kip-ft).', 'For a simple span under uniform load, $M = wL^2/8$, so $w = 8M/L^2$.'],
+        why: '$F_{allow} = ' + Fy + '/' + FS + ' = ' + fx(Fa, 2) + '$ ksi. $M_{allow} = F_{allow}S = ' + fx(Fa, 2) + ' \\times ' + S + ' = ' + fx(Fa * S, 1) + '$ kip-in. $= ' + fx(M, 1) + '$ kip-ft. $w = 8M/L^2 = 8(' + fx(M, 1) + ')/' + L + '^2 = ' + fx(w, 2) + '$ kip/ft.',
+        meta: { kind: kind, Fy: Fy, FS: FS, S: S, L: L },
+      });
+    }
+    if (kind === 'test-table') {
+      const mk = r.pick(['steel', 'aluminum']), E = mats[mk][1], A = r.pick([0.25, 0.5]), lv = mk === 'steel' ? [8, 14, 20, 26] : [4, 8, 12, 16];
+      const rows = [], sec = [];
+      lv.forEach(function (sg, k) {
+        const P = sg * A, eps = Math.round(sg / E * 1e6 * (1 + (r.rand() - 0.5) * 0.03)), Es = sg / eps * 1000;
+        sec.push(Es);
+        rows.push(['Reading ' + (k + 1), fx(P, 2), String(eps), s7B(sg, 2, 1), s7B(Es, 2, 1)]);
+      });
+      rows.push(['Average of the four secant moduli (\u00d710\u00b3 ksi)', '', '', '', s7B(s7Sum(sec) / 4, 2, 1)]);
+      return s7Tb({
+        prompt: 'A tension test on a ' + mats[mk][0] + ' coupon for the ' + site + ' laboratory has a cross-sectional area of ' + A + ' in.². The load and the strain read from a strain gage are listed below; all four readings are in the elastic range. Fill in the stress for each reading, in ksi, and the secant modulus $\\sigma/\\varepsilon$ in thousands of ksi (the strain is in microstrain, so divide stress by strain $\\times 10^{-6}$ and then by 1,000), then the average secant modulus. Round each entry ' + s7Say(2) + '.',
+        header: ['Reading', 'Load P (kips)', 'Strain \u03b5 (microstrain)', 'Stress \u03c3 (ksi)', 'Secant modulus (\u00d710\u00b3 ksi)'], rows: rows,
+        hints: ['Stress is the load divided by the area of the coupon, in ksi.', 'Strain in microstrain is a millionth: $\\varepsilon = \\text{reading} \\times 10^{-6}$; then $E = \\sigma/\\varepsilon$ in ksi.'],
+        why: 'The stress is $P/A$ for each load: ' + lv.map(function (sg) { return fx(sg, 2); }).join(', ') + ' ksi. Dividing each stress by its strain gives the secant modulus: ' + sec.map(function (v) { return fx(v, 2); }).join(', ') + ' (thousands of ksi), average ' + fx(s7Sum(sec) / 4, 2) + '. The values are close to each other and to the handbook value for ' + mats[mk][0] + ', $E \\approx ' + tnum(E, 0) + '$ ksi, which is what a straight, elastic stress-strain line means.',
+        meta: { kind: kind, A: A, loads: lv.map(function (sg) { return sg * A; }), eps: rows.slice(0, 4).map(function (rw) { return Number(rw[2]); }) },
+      });
+    }
+    // mc-compare: the strain ratio under equal stress
+    const wE = r.pick([1400, 1600, 1800]), wF = r.pick([1.0, 1.2, 1.5]), fc = r.pick([3, 4, 5]), cE = 57000 * Math.sqrt(fc * 1000) / 1000;
+    const M = { steel: { n: 'structural steel', E: 29000, F: 50 }, wood: { n: 'structural lumber', E: wE, F: wF }, concrete: { n: 'concrete', E: cE, F: fc } };
+    const pair = r.pick([['steel', 'wood'], ['steel', 'concrete'], ['concrete', 'wood']]), A = M[pair[0]], B = M[pair[1]];
+    const rat = A.E / B.E, vals = [rat, 1 / rat, A.F / B.F, rat * 1000];
+    return s7Mc(r, {
+      prompt: 'A designer at the ' + site + ' compares materials using these typical values for the problem. Structural steel: $E = 29{,}000$ ksi, yield stress 50 ksi. Structural lumber: $E = ' + tnum(wE, 0) + '$ ksi, compressive strength ' + wF + ' ksi. Concrete: compressive strength $f\'_c = ' + fc + '$ ksi and $E_c = 57{,}000\\sqrt{f\'_c}$ with $f\'_c$ in psi, giving $E_c$ in psi (about ' + tnum(cE * 1000, 0) + ' psi, or ' + fx(cE, 0) + ' ksi). ' +
+        'Under the same compressive stress, well within the elastic range, how many times as much strain does ' + B.n + ' have as ' + A.n + '?',
+      vals: vals, d: 3, fmt: function (v) { return (v >= 100 ? fx(v, 0) : v >= 1 ? fx(v, 1) : fx(v, 3)) + ' times'; },
+      hints: ['Strain under a given stress is $\\varepsilon = \\sigma/E$, so the ratio of strains is the inverse ratio of the moduli.', 'Strength (the stress a material can take) says nothing about how much it strains at a lower stress; use the moduli, in the same units.'],
+      why: 'For the same stress, $\\varepsilon_B/\\varepsilon_A = E_A/E_B = ' + tnum(A.E, 0) + '/' + tnum(B.E, 0) + ' = ' + fx(rat, 1) + '$. ' + fx(1 / rat, 3) + ' is the ratio upside down (the stiffer material strains less, not more); ' + fx(A.F / B.F, 1) + ' is the ratio of the strengths, which does not control strain at equal stress; ' + tnum(rat * 1000, 0) + ' mixes units, with one modulus in psi and the other in ksi.',
+      meta: { kind: kind, EA: A.E, EB: B.E, FA: A.F, FB: B.F },
+    });
+  };
+
+  // =================== C7-09 Deflection ===================
+  // midspan deflection of a simple span: uniform load w (kip/ft) and/or a central point load P (kips); L ft, E ksi, I in.^4
+  const s7DU = function (w, L, E, I) { return 5 * (w / 12) * Math.pow(L * 12, 4) / (384 * E * I); };
+  const s7DP = function (P, L, E, I) { return P * Math.pow(L * 12, 3) / (48 * E * I); };
+
+  G['C7-09'] = function (r) {
+    const kind = r.pick(['defl-uniform', 'defl-wood', 'defl-point', 'defl-cant', 'req-I', 'super-table', 'mc-limit', 'mc-limit']);
+    const site = r.pick(s7Sites);
+    const L = r.step(16, 32, 2), E = 29000, I = r.pick([300, 400, 500, 600, 800, 1000, 1200, 1500]);
+    const udlFig = function (L, w, extra) {
+      return s7BeamFig({ L: L, sup: [{ x: 0, t: 'pin', lab: 'A' }, { x: L, t: 'roller', lab: 'B' }], loads: [{ t: 'w', x1: 0, x2: L, lab: 'w = ' + w + ' kip/ft' }].concat(extra || []), title: 'Simply supported beam (loads not to scale)' });
+    };
+    if (kind === 'defl-uniform') {
+      const w = r.step(0.4, 2.0, 0.2), dl = s7DU(w, L, E, I);
+      if (dl < 0.15) again();
+      return s7Num({
+        prompt: 'A steel beam in the ' + site + ' spans ' + L + ' ft between simple supports and carries a uniform load of ' + w + ' kip/ft. Its moment of inertia is $I = ' + tnum(I, 0) + '$ in.⁴ and $E = 29{,}000$ ksi.' + fig(udlFig(L, w)) + 'The figure shows the beam and its load. Find the midspan deflection, in inches, ' + s7Say(2, 'in.') + '.',
+        v: dl, d: 2, mult: 1, unit: 'in.',
+        hints: ['Use $\\Delta = 5wL^4/(384EI)$ with $E$ in ksi and $I$ in in.⁴, so the load must be in kip/in. and the span in inches.', 'Divide $w$ by 12 to get kip/in. and multiply $L$ by 12 to get inches.'],
+        why: '$w = ' + w + '/12 = ' + fx(w / 12, 5) + '$ kip/in., $L = ' + L + ' \\times 12 = ' + L * 12 + '$ in. $\\Delta = 5wL^4/(384EI) = 5(' + fx(w / 12, 5) + ')(' + L * 12 + ')^4/[384(29{,}000)(' + tnum(I, 0) + ')] = ' + fx(dl, 2) + '$ in.',
+        meta: { kind: kind, w: w, L: L, E: E, I: I },
+      });
+    }
+    if (kind === 'defl-wood') {
+      const sz = r.pick(S7LUMBER), b = sz[0], h = sz[1], Lw = r.step(10, 18, 2), w = r.step(60, 240, 20), Ew = r.pick([1400, 1600, 1800]);
+      const Iw = b * h * h * h / 12, dl = s7DU(w / 1000, Lw, Ew, Iw);
+      if (dl < 0.1) again();
+      return s7Num({
+        prompt: 'A ' + sz[2] + ' wood joist (actual size ' + b + ' in. by ' + h + ' in., on edge) in the ' + site + ' spans ' + Lw + ' ft between simple supports and carries a uniform load of ' + w + ' plf. For this lumber $E = ' + tnum(Ew, 0) + '$ ksi. Find the midspan deflection, in inches, ' + s7Say(2, 'in.') + '.',
+        v: dl, d: 2, mult: 1, unit: 'in.',
+        hints: ['Find $I = bh^3/12$ for the rectangle first, in in.⁴.', 'Convert the load to kip/in. ($w$ in plf divided by 12,000) and the span to inches before using $5wL^4/384EI$.'],
+        why: '$I = bh^3/12 = ' + b + '(' + h + ')^3/12 = ' + fx(Iw, 1) + '$ in.⁴. $w = ' + w + '/12{,}000 = ' + fx(w / 12000, 6) + '$ kip/in., $L = ' + Lw * 12 + '$ in. $\\Delta = 5wL^4/(384EI) = ' + fx(dl, 2) + '$ in.',
+        meta: { kind: kind, w: w / 1000, L: Lw, E: Ew, I: Iw, b: b, h: h },
+      });
+    }
+    if (kind === 'defl-point') {
+      const P = r.step(8, 40, 2), dl = s7DP(P, L, E, I);
+      if (dl < 0.15) again();
+      const d = s7BeamFig({ L: L, sup: [{ x: 0, t: 'pin', lab: 'A' }, { x: L, t: 'roller', lab: 'B' }], loads: [{ t: 'P', x: L / 2, lab: 'P = ' + P + ' kips' }], title: 'Simply supported beam (loads not to scale)' });
+      return s7Num({
+        prompt: 'A steel transfer beam in the ' + site + ' spans ' + L + ' ft between simple supports and carries a single ' + P + '-kip column load at midspan (ignore the beam\u2019s own weight). $I = ' + tnum(I, 0) + '$ in.⁴ and $E = 29{,}000$ ksi.' + fig(d) + 'The figure shows the beam with its midspan load. Find the midspan deflection, in inches, ' + s7Say(2, 'in.') + '.',
+        v: dl, d: 2, mult: 1, unit: 'in.',
+        hints: ['For a central point load, $\\Delta = PL^3/(48EI)$.', 'Convert the span to inches before cubing it.'],
+        why: '$L = ' + L * 12 + '$ in. $\\Delta = PL^3/(48EI) = ' + P + '(' + L * 12 + ')^3/[48(29{,}000)(' + tnum(I, 0) + ')] = ' + fx(dl, 2) + '$ in.',
+        meta: { kind: kind, P: P, L: L, E: E, I: I },
+      });
+    }
+    if (kind === 'defl-cant') {
+      const Lc = r.step(6, 14, 2), uni = r.rand() < 0.5, w = r.step(0.4, 1.6, 0.2), P = r.step(2, 12, 1), Ic = r.pick([100, 150, 200, 300, 400]);
+      const dl = uni ? (w / 12) * Math.pow(Lc * 12, 4) / (8 * E * Ic) : P * Math.pow(Lc * 12, 3) / (3 * E * Ic);
+      if (dl < 0.1) again();
+      const d = s7BeamFig({ L: Lc, sup: [{ x: 0, t: 'fixed-left' }], loads: [uni ? { t: 'w', x1: 0, x2: Lc, lab: 'w = ' + w + ' kip/ft' } : { t: 'P', x: Lc, lab: 'P = ' + P + ' kips' }], title: 'Cantilever (loads not to scale)' });
+      return s7Num({
+        prompt: 'A steel canopy beam in the ' + site + ' is built into a wall and projects ' + Lc + ' ft. It carries ' + (uni ? 'a uniform load of ' + w + ' kip/ft over its whole length' : 'a ' + P + '-kip point load at its free end') + ' (ignore the beam\u2019s weight). $I = ' + Ic + '$ in.⁴ and $E = 29{,}000$ ksi.' + fig(d) + 'The figure shows the cantilever and its load. Find the deflection of the free end, in inches, ' + s7Say(2, 'in.') + '.',
+        v: dl, d: 2, mult: 1, unit: 'in.',
+        hints: [uni ? 'For a cantilever with a uniform load, the end deflection is $wL^4/(8EI)$.' : 'For a cantilever with an end load, the end deflection is $PL^3/(3EI)$.', 'Use kips and inches throughout: the load per inch (if uniform) is the load per foot divided by 12 and the length is in inches.'],
+        why: uni ? '$w = ' + fx(w / 12, 5) + '$ kip/in., $L = ' + Lc * 12 + '$ in. $\\Delta = wL^4/(8EI) = ' + fx(dl, 2) + '$ in.' : '$L = ' + Lc * 12 + '$ in. $\\Delta = PL^3/(3EI) = ' + P + '(' + Lc * 12 + ')^3/[3(29{,}000)(' + Ic + ')] = ' + fx(dl, 2) + '$ in.',
+        meta: { kind: kind, Lc: Lc, uni: uni, w: w, P: P, E: E, I: Ic },
+      });
+    }
+    if (kind === 'req-I') {
+      const w = r.step(0.4, 1.6, 0.2), n = r.pick([240, 360, 480]), da = L * 12 / n, Ir = 5 * (w / 12) * Math.pow(L * 12, 4) / (384 * E * da);
+      return s7Num({
+        prompt: 'A steel floor beam in the ' + site + ' spans ' + L + ' ft between simple supports. The live load of ' + w + ' kip/ft acts alone on the deflection check, and the deflection under it must not exceed $L/' + n + '$. $E = 29{,}000$ ksi.' + fig(udlFig(L, w)) +
+          'The figure shows the beam and its live load. Find the smallest moment of inertia that meets the limit, in in.⁴, ' + s7Say(1, 'in.\u2074') + '.',
+        v: Ir, d: 1, mult: 1, unit: 'in.\u2074',
+        hints: ['First find the allowable deflection: the span in inches divided by ' + n + '.', 'Set $5wL^4/(384EI)$ equal to that allowable deflection and solve for $I$.'],
+        why: '$\\Delta_{allow} = L/' + n + ' = ' + L * 12 + '/' + n + ' = ' + fx(da, 3) + '$ in. $I_{req} = 5wL^4/(384E\\Delta_{allow}) = 5(' + fx(w / 12, 5) + ')(' + L * 12 + ')^4/[384(29{,}000)(' + fx(da, 3) + ')] = ' + fx(Ir, 1) + '$ in.⁴',
+        meta: { kind: kind, w: w, L: L, n: n, E: E },
+      });
+    }
+    if (kind === 'super-table') {
+      const w = r.step(0.4, 1.6, 0.2), P = r.step(6, 24, 2), n = r.pick([240, 360]), du = s7DU(w, L, E, I), dp = s7DP(P, L, E, I), tot = du + dp, da = L * 12 / n;
+      const d = udlFig(L, w, [{ t: 'P', x: L / 2, lab: 'P = ' + P + ' kips' }]);
+      const f2 = function (v) { return s7B(v, 2, 1); };
+      return s7Tb({
+        prompt: 'A steel girder in the ' + site + ' spans ' + L + ' ft between simple supports. It carries a uniform load of ' + w + ' kip/ft and a central point load of ' + P + ' kips, both acting together (service loads; the beam\u2019s weight is included). $I = ' + tnum(I, 0) + '$ in.⁴, $E = 29{,}000$ ksi, and the deflection under the total load is limited to $L/' + n + '$.' + fig(d) +
+          'The figure shows the girder with both loads. Fill in the midspan deflection caused by each load alone, the total by superposition, the allowable deflection, and the margin (allowable minus total; a negative value means the limit is exceeded). Give every entry in inches, ' + s7Say(2, 'in.') + '.',
+        header: ['Item', 'Deflection (in.)'],
+        rows: [['Uniform load alone', f2(du)], ['Point load alone', f2(dp)], ['Total (superposition)', f2(tot)], ['Allowable, L/' + n, f2(da)], ['Margin (allowable minus total)', f2(da - tot)]],
+        hints: ['Use $5wL^4/384EI$ for the uniform load and $PL^3/48EI$ for the point load, each in kips and inches.', 'For an elastic beam the deflections of the two loads at the same point add; the allowable value is the span in inches divided by ' + n + '.'],
+        why: 'Uniform: $5wL^4/384EI = ' + fx(du, 2) + '$ in. Point: $PL^3/48EI = ' + fx(dp, 2) + '$ in. Total $= ' + fx(tot, 2) + '$ in. Allowable $= ' + L * 12 + '/' + n + ' = ' + fx(da, 2) + '$ in. Margin $= ' + fx(da, 2) + ' - ' + fx(tot, 2) + ' = ' + fx(da - tot, 2) + '$ in. (' + (da >= tot ? 'the girder passes' : 'the girder fails') + ').',
+        meta: { kind: kind, w: w, P: P, L: L, E: E, I: I, n: n },
+      });
+    }
+    // mc-limit
+    const w = r.step(0.6, 2.4, 0.2), n = r.pick([240, 360]), lim = L * 12 / n, dl = s7DU(w, L, E, I);
+    if (Math.abs(dl / lim - 1) < 0.15 || dl / lim > 2.5 || dl / lim < 0.3) again();
+    const vals = [dl, dl / 1728, dl * 1.6, dl * 12];
+    return s7Mc(r, {
+      prompt: 'A steel beam in the ' + site + ' spans ' + L + ' ft between simple supports and carries a uniform live load of ' + w + ' kip/ft. $I = ' + tnum(I, 0) + '$ in.⁴, $E = 29{,}000$ ksi, and the live-load deflection is limited to $L/' + n + '$.' + fig(udlFig(L, w)) + 'The figure shows the beam and its load. Which statement about the beam is correct?',
+      vals: vals, d: 4, fmt: function (v) { const ok = v <= lim; return (ok ? 'Passes: ' : 'Fails: ') + '\u0394 = ' + fx(v, v < 0.1 ? 4 : 2) + ' in. ' + (ok ? 'is within' : 'exceeds') + ' the limit of ' + fx(lim, 2) + ' in.'; },
+      hints: ['Compute the midspan deflection with $5wL^4/(384EI)$ in kips and inches, then compare it with $L/' + n + '$ in inches.', 'Check the units: if the span is left in feet or the load left in kip/ft, the answer is off by a power of 12.'],
+      why: '$w = ' + fx(w / 12, 5) + '$ kip/in., $L = ' + L * 12 + '$ in.: $\\Delta = 5wL^4/(384EI) = ' + fx(dl, 2) + '$ in. against $L/' + n + ' = ' + fx(lim, 2) + '$ in., so the beam ' + (dl <= lim ? 'passes' : 'fails') + '. ' + fx(dl / 1728, 4) + ' in. leaves the span in feet and the load in kip/ft (the result is 1,728 times too small); ' + fx(dl * 1.6, 2) + ' in. uses the point-load formula $PL^3/48EI$ with the total uniform load as if it were at midspan; ' + fx(dl * 12, 2) + ' in. leaves the load in kip/ft while converting the span to inches.',
+      meta: { kind: kind, w: w, L: L, E: E, I: I, n: n },
+    });
+  };

@@ -269,6 +269,77 @@ def _(it):
     diff = [abs((az - b + 540) % 360 - 180) for b in m['bears']]
     return {'hot': [m['ids'][diff.index(min(diff))]]}
 
+# ---------- C10-07 ----------
+@h('C10-07', 'dewpoint')
+def _(it):
+    m = it['meta']; return {'num': bld.dew_point(m['T'], m['rh'])}
+
+def faces07(m):
+    t = bld.temperature_profile([m['films'][0]] + m['R'] + [m['films'][1]], m['tin'], m['tout'])
+    return t[1:len(m['R']) + 2]
+
+@h('C10-07', 'face-table')
+def _(it):
+    m = it['meta']; F = faces07(m); td = bld.dew_point(m['tin'], m['rh'])
+    idx = 0
+    for i, t in enumerate(F):
+        if t < td:
+            idx = i + 1; break
+    return {'table': F + [td, idx]}
+
+def hot07(it):
+    m = it['meta']; F = faces07(m); td = bld.dew_point(m['tin'], m['rh'])
+    for j in range(len(F) - 1):
+        if F[j + 1] < td:
+            return {'hot': [m['ids'][j]]}
+
+H[('C10-07', 'hot-wall')] = hot07
+H[('C10-07', 'hot-roof')] = hot07
+
+@h('C10-07', 'surface-rh')
+def _(it):
+    m = it['meta']; ts = m['ta'] - m['U'] * (m['ta'] - m['tout']) * 0.68
+    return {'num': m['rha'] * bld.sat_pressure(m['ta']) / bld.sat_pressure(ts)}
+
+@h('C10-07', 'vapor-mc')
+def _(it):
+    key = ['interior (warm-in-winter) side', 'vapor-open', 'Class III interior retarder', 'Class II or Class III', 'remove the interior polyethylene']
+    return {'mc': None, 'ok': key[it['meta']['scenario']].lower() in it['right'].lower()}
+
+# ---------- C10-08 ----------
+def hot08(it):
+    m = it['meta']; role = m['role']; ids = m['ids']
+    if role == 'air': k = m['air'].index(min(m['air']))
+    elif role == 'vapor': k = m['perm'].index(min(m['perm']))
+    elif role == 'thermal': k = m['R'].index(max(m['R']))
+    else: k = max(i for i, s in enumerate(m['stops']) if s)
+    return {'hot': [ids[k]]}
+for _r in ('air', 'vapor', 'water', 'thermal'):
+    H[('C10-08', 'hot-' + _r)] = hot08
+
+@h('C10-08', 'ach50')
+def _(it):
+    m = it['meta']; V = m['L'] * m['W'] * (m['hag'] * m['st'] + (8 if m['basement'] else 0))
+    return {'num': 60 * m['cfm50'] / V}
+
+@h('C10-08', 'excess')
+def _(it):
+    m = it['meta']; return {'num': m['cfm50'] - m['tgt'] * m['V'] / 60}
+
+@h('C10-08', 'ext-R')
+def _(it):
+    m = it['meta']; Ro = bld.r_total([0.68, 0.45, m['battR'], 0.62, 0.83, 0.17])
+    return {'num': m['ratio'] * Ro / (1 - m['ratio'])}
+
+@h('C10-08', 'ach-mc')
+def _(it):
+    m = it['meta']; return {'mc': 60 * m['cfm50'] / m['V']}
+
+@h('C10-08', 'control-mc')
+def _(it):
+    key = ['continuous', 'Water control first', 'small holes', 'fluid-applied membrane']
+    return {'mc': None, 'ok': key[it['meta']['scenario']].lower() in it['right'].lower()}
+
 # ---------- driver ----------
 def report(it, msg):
     bad.append((it['id'], it['seed'], (it.get('meta') or {}).get('kind'), msg))

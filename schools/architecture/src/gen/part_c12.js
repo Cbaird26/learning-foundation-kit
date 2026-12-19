@@ -28,7 +28,7 @@ function m12Cnt(o) { return num({ prompt: o.prompt, answer: o.v, tol: '0', unit:
 // numeric mc: right value and three errors, labelled with a formatter; again() unless the four are well separated
 function m12Mc(r, o) {
   const vals = [o.right].concat(o.wrong);
-  if (!spread(vals, 0.03)) again();
+  if (!spread(vals, o.rel || 0.03)) again();
   const f = o.fmt;
   return mc(r, { prompt: o.prompt, right: f(o.right), wrong: o.wrong.map(f), hints: o.hints, why: o.why, meta: o.meta });
 }
@@ -38,6 +38,10 @@ function m12Ceil(x) { return Math.ceil(x - 1e-9); }
 // a negative number in parentheses inside a subtraction; a signed term for an addition ('+ 3.5' or '- 3.5')
 function m12P(x) { return x < 0 ? '(' + x + ')' : String(x); }
 function m12Sg(x, d) { return (x < 0 ? '- ' : '+ ') + fx(Math.abs(x), d); }
+// call fn up to n times (it returns an object, or null to try again); redraw the item when every try fails
+function m12Try(n, fn) { for (let i = 0; i < n; i++) { const v = fn(); if (v) return v; } again(); }
+// the kind of problem is drawn once per item (not on every redraw), so that rejected draws do not skew the mix
+function m12Kind(r, list, tag) { const k = 'k_' + (tag || ''); if (r[k] === undefined) r[k] = r.pick(list); return r[k]; }
 
 // ---------- C12-01 HVAC systems ----------
 const m12Sys = [
@@ -74,7 +78,7 @@ const m12Sys = [
 ];
 
 G['C12-01'] = function (r) {
-  const kind = r.pick(['air-cfm', 'water-gpm', 'ratio', 'coil-table', 'system-mc']);
+  const kind = m12Kind(r, ['air-cfm', 'water-gpm', 'ratio', 'coil-table', 'system-mc', 'system-mc']);
   const bn = r.pick(m12Bld);
   if (kind === 'air-cfm') {
     const A = r.step(2000, 6000, 500), per = r.pick([100, 125, 150]), n = Math.round(A / per);
@@ -169,7 +173,7 @@ function m12DuctFig(d6, ids) {
 }
 
 G['C12-02'] = function (r) {
-  const kind = r.pick(['duct-dia', 'load-equip', 'hot-duct', 'airflow-mc']);
+  const kind = m12Kind(r, ['duct-dia', 'load-equip', 'hot-duct', 'airflow-mc']);
   const bn = r.pick(m12Bld);
   if (kind === 'duct-dia') {
     const nz = r.int(2, 6), q = r.step(9000, 30000, 1500), ts = r.pick([53, 55, 57]), V = r.step(800, 1500, 100);
@@ -256,7 +260,7 @@ const m12Vt = [
   { n: 'gym', rp: 20, ra: 0.06, pp: 100 }];
 
 G['C12-03'] = function (r) {
-  const kind = r.pick(['voz', 'vbz-table', 'ach', 'oa-fraction', 'vent-mc']);
+  const kind = m12Kind(r, ['voz', 'ach', 'oa-fraction', 'vbz-table', 'vent-mc']);
   const bn = r.pick(m12Bld);
   if (kind === 'voz' || kind === 'vent-mc') {
     const T = r.pick(m12Vt), A = r.step(600, 3000, 100), P = Math.max(4, Math.round(A / T.pp)), Ez = r.pick([0.8, 0.9, 1.0]);
@@ -342,9 +346,9 @@ const m12Elec = [
 ];
 
 G['C12-04'] = function (r) {
-  const kind0 = r.pick(['erv-temp', 'erv-heat', 'erv-coil', 'hp-input', 'hp-input', 'cost-table', 'mc']);
+  const kind0 = m12Kind(r, ['erv-temp', 'erv-heat', 'erv-coil', 'hp-input', 'cost-table', 'mc', 'mc']);
   const bn = r.pick(m12Bld);
-  const kind = kind0 === 'mc' ? r.pick(['hp-mc', 'erv-mc', 'electrify-mc']) : kind0;
+  const kind = kind0 === 'mc' ? m12Kind(r, ['hp-mc', 'erv-mc', 'electrify-mc'], 'sub') : kind0;
   const winter = r.rand() < 0.65;
   const To = winter ? r.step(-5, 30, 5) : r.step(88, 98, 2), Tr = winter ? r.pick([70, 72]) : 75, eps = r.step(0.55, 0.8, 0.05);
   const Ts = To + eps * (Tr - To), cfm = r.step(1000, 6000, 250);
@@ -453,11 +457,11 @@ function m12Interp(tab, x) {
 // a riser diagram: floors at heights hs (ft above the main); fixtures [{id, floor, slot}]
 function m12RiserFig(hs, fx6) {
   const d = dw(680, 420, 'Cold water riser diagram (not to scale)');
-  const sc = 5.2, yb = 388, X0 = 150;
+  const sc = 300 / hs[hs.length - 1], yb = 380, X0 = 150;
   const yy = function (h) { return yb - h * sc; };
   d.shapes.push(sLine(X0, yb, X0, yy(hs[hs.length - 1]) - 14, { weight: 4 }));
   d.shapes.push(sLine(20, yb, X0, yb, { weight: 4 }));
-  d.shapes.push(sText(20, yb - 14, 'Street main (0′)', {}));
+  d.shapes.push(sText(20, yb + 18, 'Street main (0′)', {}));
   hs.forEach(function (h, k) {
     const y = yy(h);
     d.shapes.push(sLine(20, y, 660, y, { weight: 1, dash: true }));
@@ -470,7 +474,7 @@ function m12RiserFig(hs, fx6) {
 }
 
 G['C12-05'] = function (r) {
-  const kind = r.pick(['fu-table', 'pressure', 'drain-fall', 'heater', 'riser-hot', 'pressure-mc']);
+  const kind = m12Kind(r, ['fu-table', 'pressure', 'drain-fall', 'heater', 'riser-hot', 'pressure-mc']);
   const bn = r.pick(m12Bld);
   if (kind === 'fu-table') {
     const fxs = r.shuffle(m12Fx).slice(0, 5).map(function (f) { return { n: f[0], u: f[1], c: r.int(2, 12) }; });
@@ -605,7 +609,7 @@ const m12Fire = [
 ];
 
 G['C12-06'] = function (r) {
-  const kind = r.pick(['count', 'design-flow', 'riser-pressure', 'rcp-hot', 'rcp-hot', 'system-mc']);
+  const kind = m12Kind(r, ['count', 'design-flow', 'riser-pressure', 'rcp-hot', 'system-mc']);
   const bn = r.pick(m12Bld);
   if (kind === 'count') {
     const L = r.step(24, 60, 2), W = r.step(18, 40, 2), S = r.pick([12, 15]), C = r.pick([100, 130, 200]);
@@ -617,8 +621,8 @@ G['C12-06'] = function (r) {
     const sc = Math.min(380 / L, 200 / W), x0 = 50, y0 = 30;
     const d = dw(520, 300, 'Room plan (not to scale)');
     d.shapes.push(sRect(null, x0, y0, L * sc, W * sc, { weight: 3 }));
-    d.shapes.push(sDim(x0, y0 + W * sc + 12, x0 + L * sc, y0 + W * sc + 12, ftin(L), 0));
-    d.shapes.push(sDim(x0 + L * sc + 14, y0, x0 + L * sc + 14, y0 + W * sc, ftin(W), 0));
+    d.shapes.push(sDim(x0, y0 + W * sc + 30, x0 + L * sc, y0 + W * sc + 30, ftin(L), 0));
+    d.shapes.push(sDim(x0 + L * sc + 34, y0, x0 + L * sc + 34, y0 + W * sc, ftin(W), 0));
     return m12Cnt({
       prompt: 'The room below in the ' + bn + ' (an invented building) is ' + L + ' ft by ' + W + ' ft and will have a uniform rectangular grid of sprinklers. For this problem a head may be spaced no more than ' + S + ' ft from its neighbors in either direction, and may cover no more than ' + C + ' ft² of floor. The room plan shows the two dimensions.' + fig(d) +
         'Find the smallest number of heads in a uniform grid that satisfies both limits, as a whole number of heads.',
@@ -660,7 +664,7 @@ G['C12-06'] = function (r) {
       const w = r.step(20, 40, 2), h = r.step(16, 30, 2);
       const opts = [];
       for (let nx = 1; nx <= 6; nx++) for (let ny = 1; ny <= 6; ny++) {
-        if (nx * ny < 2 || nx * ny > 12 || !clear(w, h, nx, ny)) continue;
+        if (nx * ny < 2 || nx * ny > 12 || w / nx < 3.6 || h / ny < 3.6 || !clear(w, h, nx, ny)) continue;
         if ((i === bad) === !okf(w, h, nx, ny)) opts.push([nx, ny]);
       }
       if (!opts.length) again();
@@ -690,7 +694,7 @@ G['C12-06'] = function (r) {
 
 // ---------- C12-07 Electrical systems ----------
 G['C12-07'] = function (r) {
-  const kind = r.pick(['current', 'vdrop', 'circuits', 'demand-table', 'elec-mc']);
+  const kind = m12Kind(r, ['current', 'vdrop', 'circuits', 'demand-table', 'elec-mc', 'elec-mc']);
   const bn = r.pick(m12Bld);
   const S3 = Math.sqrt(3);
   if (kind === 'current') {
@@ -774,7 +778,7 @@ G['C12-07'] = function (r) {
 
 // ---------- C12-08 Renewable energy ----------
 G['C12-08'] = function (r) {
-  const kind = r.pick(['array-size', 'modules', 'roof', 'output', 'battery', 'compare-table', 'pv-mc']);
+  const kind = m12Kind(r, ['array-size', 'modules', 'roof', 'output', 'battery', 'compare-table', 'compare-table', 'pv-mc', 'pv-mc']);
   const bn = r.pick(m12Bld);
   const E = r.step(40000, 400000, 10000), PSH = r.step(3.8, 5.8, 0.1), der = r.step(0.74, 0.86, 0.01);
   const kw = E / (PSH * 365 * der);
@@ -897,7 +901,7 @@ function m12PointFig(W, D, lums, pts) {
 }
 
 G['C12-09'] = function (r) {
-  const kind = r.pick(['rcr', 'lumen-N', 'lumen-E', 'point-E', 'lpd', 'point-hot', 'lumen-mc', 'point-mc']);
+  const kind = m12Kind(r, ['rcr', 'lumen-N', 'lumen-E', 'point-E', 'lpd', 'point-hot', 'point-hot', 'lumen-mc', 'point-mc']);
   const bn = r.pick(m12Bld);
   if (kind === 'rcr') {
     const L = r.step(20, 60, 2), W = r.step(14, 36, 2), H = r.pick([9, 10, 12, 14]), dp = r.pick([0, 0, 1, 2]), wp = r.pick([2.5, 2.5, 3]);
@@ -1032,7 +1036,7 @@ G['C12-09'] = function (r) {
 // rows: distances (ft) from the window wall to the row centerline
 function m12DayFig(side, along, depth, dists) {
   const horiz = side === 'bottom' || side === 'top', RW = horiz ? along : depth, RH = horiz ? depth : along;
-  const s = Math.min(480 / RW, 300 / RH), ox = 40, oy = 44, w = RW * s, h = RH * s, th = 2.4 * s;
+  const s = Math.min(480 / RW, 300 / RH), ox = 40, oy = 44, w = RW * s, h = RH * s, th = Math.max(2.4 * s, 20);
   const d = dw(680, 420, 'Classroom plan: luminaire rows and their distance from the window wall (not to scale)');
   d.shapes.push(sRect(null, ox, oy, w, h, { weight: 3 }));
   const wins = [0.12, 0.42, 0.72].map(function (f) { return [f, f + 0.16]; });
@@ -1077,7 +1081,7 @@ function m12SensFig(w, h, sens, R) {
 }
 
 G['C12-10'] = function (r) {
-  const kind = r.pick(['combined', 'payback', 'zone-table', 'hot-daylight', 'hot-daylight', 'hot-sensor', 'payback-mc', 'wire-mc']);
+  const kind = m12Kind(r, ['combined', 'combined', 'payback', 'zone-table', 'hot-daylight', 'hot-sensor', 'payback-mc', 'wire-mc']);
   const bn = r.pick(m12Bld);
   if (kind === 'combined' || kind === 'payback' || kind === 'payback-mc') {
     const n = r.step(12, 60, 4), Wl = r.pick([28, 32, 36, 40, 46]), hrs = r.step(2400, 4000, 200), m = r.int(3, Math.max(3, Math.floor(n / 3))), sd = r.step(0.3, 0.6, 0.05), f = r.step(0.1, 0.3, 0.05);
@@ -1207,7 +1211,7 @@ function m12NetFig(W, D, H, ids) {
 }
 
 G['C12-11'] = function (r) {
-  const kind = r.pick(['absorb-table', 'rt', 'add-tile', 'db-add', 'db-dist', 'nr', 'surface-hot', 'db-mc', 'rt-mc']);
+  const kind = m12Kind(r, ['absorb-table', 'rt', 'add-tile', 'db-add', 'db-dist', 'nr', 'surface-hot', 'db-mc', 'rt-mc']);
   const bn = r.pick(m12Bld);
   const room = function () { const L = r.step(24, 60, 2), W = r.step(18, 40, 2), H = r.pick([9, 10, 12, 14]); return { L: L, W: W, H: H, V: L * W * H }; };
   if (kind === 'absorb-table' || kind === 'rt' || kind === 'rt-mc' || kind === 'add-tile') {
@@ -1291,9 +1295,9 @@ G['C12-11'] = function (r) {
     });
   }
   if (kind === 'db-dist') {
-    const L1 = r.step(70, 92, 1), d1 = r.pick([5, 10, 20]), d2 = d1 * r.pick([2, 3, 4, 5, 8]), B = r.step(38, 55, 1);
-    const L2 = L1 - 20 * Math.log10(d2 / d1), tot = m12Db([L2, B]);
-    if (Math.abs(L2 - B) > 12 || L2 < 40) again();
+    const L1 = r.step(70, 92, 1), d1 = r.pick([5, 10, 20]), d2 = d1 * r.pick([2, 3, 4, 5, 8]);
+    const L2 = L1 - 20 * Math.log10(d2 / d1), B = Math.round(L2) + r.int(-6, 6), tot = m12Db([L2, B]);
+    if (L2 < 40 || B < 30) again();
     return m12Num({
       prompt: 'A rooftop unit at the ' + bn + ' (an invented building) makes ' + L1 + ' dB at ' + d1 + ' ft and behaves as a point source in the open, so its level falls by $20\\log_{10}(d_2/d_1)$ with distance. The neighboring property line is ' + d2 + ' ft from the unit, where the background sound alone is ' + B + ' dB. Find the combined level at the property line with the unit running, in dB, ' + m12Rnd(1, 'dB') + '.',
       v: tot, d: 1, rel: 0.001, unit: 'dB',
@@ -1329,5 +1333,188 @@ G['C12-11'] = function (r) {
     hints: ['Find the area of each surface from the room dimensions: the floor and ceiling are width times depth, the walls are a length times the height.', 'Multiply each area by its coefficient and compare the six products.'],
     why: ord.map(function (k) { return ids[k] + ' (' + names[keys.indexOf(k)] + '): ' + tnum(area[k], 0) + ' ft² × ' + fx(mats[k][1], 2) + ' = ' + fx(area[k] * mats[k][1], 1) + ' sabins'; }).join('; ') + '. The largest is ' + ids[val[0].k] + ' (' + fx(val[0].v, 1) + ' sabins). The largest surface is not necessarily the one that adds the most: the coefficient counts as much as the area.',
     meta: { kind: kind, W: W, D: D, H: H, ids: ids, alpha: keys.reduce(function (o, k) { o[k] = mats[k][1]; return o; }, {}) },
+  });
+};
+
+// ---------- C12-12 Integrating systems ----------
+// a vertical stack of layers (top to bottom), each {t: label, h: inches}; drawn with a minimum height so that thin layers read
+function m12StackFig(items, title) {
+  const d = dw(560, 380, title);
+  const tot = items.reduce(function (s, x) { return s + x.h; }, 0);
+  let hs = items.map(function (x) { return Math.max(22, x.h / tot * 290); });
+  const sum = hs.reduce(function (s, x) { return s + x; }, 0);
+  if (sum > 310) hs = hs.map(function (x) { return x * 310 / sum; });
+  let y = 20;
+  items.forEach(function (x, i) {
+    d.shapes.push(sRect(null, 60, y, 190, hs[i], { weight: 2, fill: x.fill || 'none' }));
+    d.shapes.push(sText(268, y + hs[i] / 2, x.t + ' ' + x.h + '″', {}));
+    y += hs[i];
+  });
+  d.shapes.push(sText(60, 362, 'Heights in inches; layers not to scale', {}));
+  return d;
+}
+function m12CorePlan(W, H, s, ox, oy, title) {
+  const d = dw(640, 380, title);
+  d.shapes.push(sRect(null, ox, oy, W * s, H * s, { weight: 3 }));
+  for (let x = 20; x < W; x += 20) d.shapes.push(sLine(ox + x * s, oy, ox + x * s, oy + H * s, { weight: 1, dash: true }));
+  for (let y = 20; y < H; y += 20) d.shapes.push(sLine(ox, oy + y * s, ox + W * s, oy + y * s, { weight: 1, dash: true }));
+  for (let x = 0; x <= W; x += 20) d.shapes.push(sText(ox + x * s, oy + H * s + 16, x + '′', { anchor: 'middle' }));
+  for (let y = 0; y <= H; y += 20) d.shapes.push(sText(ox - 8, oy + y * s, y + '′', { anchor: 'end' }));
+  d.shapes.push(sNorth(ox + W * s + 26, oy + 20, 14));
+  return d;
+}
+
+G['C12-12'] = function (r) {
+  const kind = m12Kind(r, ['ff-table', 'shaft', 'shaft', 'plenum', 'plenum', 'shaft-hot', 'mech-hot', 'ff-mc']);
+  const bn = r.pick(m12Bld);
+  if (kind === 'ff-table' || kind === 'ff-mc') {
+    const hl = r.step(4, 8, 1), c1 = r.step(1, 3, 1), dd = r.step(12, 24, 2), c2 = r.step(1, 3, 1), sl = r.step(6, 10, 1), bm = r.step(16, 30, 2), hc = r.pick([108, 114, 120, 126]);
+    const cav = hl + c1 + dd + c2, str = sl + bm, ff = hc + cav + str;
+    const txt = 'In a typical bay of the ' + bn + ' (an invented building) the ceiling cavity holds recessed luminaires ' + hl + ' in. deep under a supply duct ' + dd + ' in. deep, with ' + c1 + ' in. of clearance between the luminaires and the duct and ' + c2 + ' in. between the duct and the structure. The structure is a slab ' + sl + ' in. thick on beams that project ' + bm + ' in. below the slab, and the clear ceiling height is ' + ftin(hc / 12) + ' (' + hc + ' in.). The duct crosses under the beams, with the luminaires below it.';
+    if (kind === 'ff-table') {
+      return tb({
+        prompt: txt + ' Complete the table: the ceiling cavity depth (luminaire, clearance, duct and clearance), the structure depth (slab plus beam), the floor-to-floor height in inches, and the floor-to-floor height in feet to the nearest 0.01 ft.',
+        header: ['Item', 'Depth (in.)'],
+        rows: [['Recessed luminaire', String(hl)], ['Clearance, luminaire to duct', String(c1)], ['Supply duct', String(dd)], ['Clearance, duct to structure', String(c2)], ['Ceiling cavity depth', { v: cav, tol: 0 }],
+          ['Slab', String(sl)], ['Beam below the slab', String(bm)], ['Structure depth', { v: str, tol: 0 }], ['Clear ceiling height', String(hc)], ['Floor-to-floor height (in.)', { v: ff, tol: 0 }], ['Floor-to-floor height (ft)', { v: m12R(ff / 12, 2), tol: 0.006 }]],
+        hints: ['Add the cavity items from the luminaires up to the structure, with both clearances.', 'Floor-to-floor is the clear height plus the cavity plus the structure; divide inches by 12 for feet.'],
+        why: 'Cavity: $' + hl + ' + ' + c1 + ' + ' + dd + ' + ' + c2 + ' = ' + cav + '$ in. Structure: $' + sl + ' + ' + bm + ' = ' + str + '$ in. Floor-to-floor: $' + hc + ' + ' + cav + ' + ' + str + ' = ' + ff + '$ in., which is $' + ff + '/12 = ' + fx(ff / 12, 3) + '$ ft, or ' + fx(ff / 12, 2) + ' ft (' + ftin(ff / 12) + ').',
+        meta: { kind: kind, hl: hl, c1: c1, dd: dd, c2: c2, sl: sl, bm: bm, hc: hc },
+      });
+    }
+    const e1 = hc + hl + dd + str, e2 = hc + cav + sl, e3 = hc + Math.max(hl, dd) + c1 + c2 + str;
+    return m12Mc(r, {
+      prompt: txt + ' What floor-to-floor height does this bay need, in inches?', rel: 0.012,
+      right: ff, wrong: [e1, e2, e3], fmt: function (v) { return v + ' in.'; },
+      hints: ['Stack everything from the finished floor up to the underside of the floor above: clear height, cavity, structure.', 'The luminaires and the duct are one above the other here, so both depths and both clearances count.'],
+      why: 'The cavity is $' + hl + ' + ' + c1 + ' + ' + dd + ' + ' + c2 + ' = ' + cav + '$ in. and the structure $' + sl + ' + ' + bm + ' = ' + str + '$ in., so $' + hc + ' + ' + cav + ' + ' + str + ' = ' + ff + '$ in. ' + e1 + ' in. leaves out the two clearances; ' + e2 + ' in. counts the slab but not the beams; ' + e3 + ' in. counts only the deeper of the luminaire and the duct, as if they were side by side, although the duct passes above the luminaires.',
+      meta: { kind: kind, hl: hl, c1: c1, dd: dd, c2: c2, sl: sl, bm: bm, hc: hc },
+    });
+  }
+  if (kind === 'shaft') {
+    const nd = r.int(2, 3), names = r.shuffle(['supply', 'return', 'toilet exhaust', 'kitchen exhaust']).slice(0, nd), ds = [];
+    for (let i = 0; i < nd; i++) ds.push({ n: names[i], q: r.step(2000, 14000, 500), v: r.pick([1200, 1500, 1800, 2000]) });
+    const fac = r.pick([1.5, 1.8, 2.0]), a = ds.reduce(function (s, x) { return s + x.q / x.v; }, 0), sa = fac * a;
+    return m12Num({
+      prompt: 'A vertical shaft in the core of the ' + bn + ' (an invented building) carries these ducts: ' + ds.map(function (x) { return x.n + ' ' + tnum(x.q, 0) + ' cfm at ' + tnum(x.v, 0) + ' fpm'; }).join('; ') + '. For this problem the shaft\'s area must be ' + fx(fac, 1) + ' times the sum of the duct areas, to allow for insulation, access and the shaft wall. Using $A = \\text{cfm}/V$, find the shaft area, in ft², ' + m12Rnd(1, 'ft²') + '.',
+      v: sa, d: 1, rel: 0.002, unit: 'ft²',
+      hints: ['Find each duct\'s area from its airflow and velocity.', 'Add the duct areas and multiply by the shaft allowance.'],
+      why: ds.map(function (x) { return x.n + ': $' + tnum(x.q, 0) + '/' + tnum(x.v, 0) + ' = ' + fx(x.q / x.v, 2) + '$ ft²'; }).join('; ') + '. The ducts total $' + fx(a, 2) + '$ ft², and the shaft is $' + fx(fac, 1) + ' \\times ' + fx(a, 2) + ' = ' + fx(sa, 2) + '$ ft², or ' + fx(sa, 1) + ' ft². Using the duct areas alone would leave no room for insulation or access.',
+      meta: { kind: kind, ducts: ds.map(function (x) { return { q: x.q, v: x.v }; }), fac: fac },
+    });
+  }
+  if (kind === 'plenum') {
+    const through = r.rand() < 0.4, hl = r.step(4, 8, 1), dd = r.step(12, 24, 2), c = r.step(1, 3, 1), c2 = r.step(1, 3, 1), co = r.pick([1.5, 2, 3]);
+    if (!through) {
+      const bm = r.step(16, 30, 2), pl = bm + c + dd + c2 + hl;
+      const items = [{ t: 'Beam below the slab', h: bm, fill: 'concrete' }, { t: 'Clearance', h: c }, { t: 'Supply duct', h: dd, fill: 'gypsum' }, { t: 'Clearance', h: c2 }, { t: 'Recessed luminaire', h: hl }];
+      return m12Num({
+        prompt: 'At one crossing in the ' + bn + ' (an invented building) a supply duct ' + dd + ' in. deep runs under a beam that projects ' + bm + ' in. below the slab. There is ' + c + ' in. of clearance between the beam and the duct and ' + c2 + ' in. between the duct and the recessed luminaires, which are ' + hl + ' in. deep. The ceiling plane is at the bottom of the luminaires. The figure stacks these from the underside of the slab down.' + fig(m12StackFig(items, 'Beam and duct crossing, from the underside of the slab down (not to scale)')) +
+          'Find the plenum depth needed, from the underside of the slab to the ceiling plane, in inches, ' + m12Rnd(0, 'in.') + '.',
+        v: pl, d: 0, unit: 'in.',
+        hints: ['List what is stacked between the underside of the slab and the ceiling plane at the crossing.', 'Add the beam, both clearances, the duct and the luminaires.'],
+        why: 'At the crossing the stack is the beam, a clearance, the duct, a clearance and the luminaires: $' + bm + ' + ' + c + ' + ' + dd + ' + ' + c2 + ' + ' + hl + ' = ' + pl + '$ in. Away from the beam the plenum could be shallower, but the crossing governs.',
+        meta: { kind: kind, mode: 'under', bm: bm, c: c, dd: dd, c2: c2, hl: hl },
+      });
+    }
+    const bm = r.step(24, 40, 2);
+    if (dd + 2 * co > bm / 2) again();
+    const pl = bm + c + hl;
+    const items = [{ t: 'Beam (duct passes through the web)', h: bm, fill: 'concrete' }, { t: 'Clearance', h: c }, { t: 'Recessed luminaire', h: hl }];
+    return m12Num({
+      prompt: 'At one crossing in the ' + bn + ' (an invented building) the engineer lets a supply duct ' + dd + ' in. deep pass through an opening in the web of a beam that projects ' + bm + ' in. below the slab. For this problem an opening may be no deeper than half the beam depth and needs ' + fx(co, 1) + ' in. of clearance above and below the duct. Below the beam there is ' + c + ' in. of clearance to recessed luminaires ' + hl + ' in. deep, and the ceiling plane is at the bottom of the luminaires.' + fig(m12StackFig(items, 'Beam with the duct through its web, from the underside of the slab down (not to scale)')) +
+        'The opening fits the beam. Find the plenum depth needed, from the underside of the slab to the ceiling plane, in inches, ' + m12Rnd(0, 'in.') + '.',
+      v: pl, d: 0, unit: 'in.',
+      hints: ['If the duct passes through the beam, it does not add to the depth under the beam.', 'The plenum is then the beam depth plus the clearance and the luminaires below it.'],
+      why: 'The opening is $' + dd + ' + 2 \\times ' + fx(co, 1) + ' = ' + fx(dd + 2 * co, 1) + '$ in., within half the beam depth ($' + bm + '/2 = ' + bm / 2 + '$ in.), so the duct sits inside the beam. The plenum is $' + bm + ' + ' + c + ' + ' + hl + ' = ' + pl + '$ in. Stacking the duct under the beam would add ' + (dd + c2) + ' in. that this crossing does not need.',
+      meta: { kind: kind, mode: 'through', bm: bm, c: c, dd: dd, hl: hl, co: co },
+    });
+  }
+  if (kind === 'shaft-hot') {
+    const W = 120, H = 60, s = 4.6, ox = 50, oy = 20;
+    const cfg = m12Try(300, function () {
+      const zs = [], sh = [], lets = r.shuffle(['A', 'B', 'C', 'D', 'E']);
+      for (let i = 0; i < 4; i++) {
+        const x = r.step(10, 110, 10), y = r.step(10, 50, 10);
+        if (zs.some(function (q) { return Math.abs(q.x - x) + Math.abs(q.y - y) < 40; })) return null;
+        zs.push({ x: x, y: y, id: i + 1 });
+      }
+      for (let i = 0; i < 5; i++) {
+        const x = r.step(10, 110, 10), y = r.step(10, 50, 10);
+        if (sh.some(function (q) { return Math.abs(q.x - x) < 20 && Math.abs(q.y - y) < 20; })) return null;
+        sh.push({ x: x, y: y, id: lets[i] });
+      }
+      if (sh.some(function (q) { return zs.some(function (z) { return q.x + 6 > z.x - 1 && q.x - 6 < z.x + 15 && q.y + 5 > z.y - 6 && q.y - 5 < z.y + 2; }); })) return null;
+      sh.forEach(function (q) { q.run = Math.max.apply(null, zs.map(function (z) { return Math.abs(z.x - q.x) + Math.abs(z.y - q.y); })); });
+      const srt = sh.slice().sort(function (a, b) { return a.run - b.run; });
+      if (srt[1].run - srt[0].run < 10) return null;
+      return { zs: zs, sh: sh, srt: srt };
+    });
+    const zs = cfg.zs, sh = cfg.sh, srt = cfg.srt;
+    const d = m12CorePlan(W, H, s, ox, oy, 'Floor plan: candidate shaft locations and the zones served (not to scale; grid lines every 20 ft)');
+    zs.forEach(function (z) { d.shapes.push(sCircle(null, ox + z.x * s, oy + z.y * s, 5, { fill: 'solid', weight: 1 })); d.shapes.push(sText(ox + z.x * s + 9, oy + z.y * s - 9, 'Zone ' + z.id, {})); });
+    sh.forEach(function (q) { d.shapes.push(sRect('sh-' + q.id, ox + (q.x - 6) * s, oy + (q.y - 5) * s, 12 * s, 10 * s, { weight: 2, fill: 'white', label: q.id })); });
+    const ord = sh.slice().sort(function (a, b) { return a.id < b.id ? -1 : 1; });
+    return hot({
+      prompt: 'The plan shows a floor of the ' + bn + ' (an invented building) that is 120 ft by 60 ft, four zones that the air handling system must serve (the dots, measured at the center of each zone) and five possible locations for the vertical duct shaft (the lettered boxes, measured at their centers). The main duct runs from the shaft to a zone along orthogonal lines, so its length is the horizontal distance plus the vertical distance. Click the shaft location that gives the shortest main duct run to the farthest zone.',
+      drawing: d, answer: ['sh-' + srt[0].id],
+      hints: ['For each shaft location, find the duct run to each of the four zones: the horizontal distance plus the vertical distance.', 'Keep the longest run for each location, and choose the location whose longest run is smallest.'],
+      why: 'The longest run from each location to a zone is ' + ord.map(function (q) { return q.id + ' ' + q.run + ' ft'; }).join(', ') + '. The smallest is ' + srt[0].run + ' ft at location ' + srt[0].id + '. The location nearest the middle of the floor is not always the best: what matters is the farthest zone from each location.',
+      meta: { kind: kind, zones: zs.map(function (z) { return { x: z.x, y: z.y }; }), shafts: sh.map(function (q) { return { id: q.id, x: q.x, y: q.y }; }) },
+    });
+  }
+  // mech-hot
+  const Wb = 120, s = 4.6, ox = 40, oy = 24, areq = r.step(600, 1200, 100);
+  const adj = function (a, b) {
+    const ox2 = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oy2 = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+    return (a.x1 === b.x0 || b.x1 === a.x0) && oy2 >= 10 || (a.y1 === b.y0 || b.y1 === a.y0) && ox2 >= 10;
+  };
+  const cfg = m12Try(400, function () {
+    const hrs = [r.pick([20, 24, 28]), r.pick([20, 24, 28]), r.pick([20, 24, 28])], spaces = [];
+    let y0 = 0, li = 0;
+    const lets = r.shuffle(m12L.concat(['I', 'J', 'K']));
+    for (let k = 0; k < 3; k++) {
+      const n = r.int(2, 4), widths = [];
+      let left = Wb / 10;
+      for (let i = 0; i < n; i++) {
+        const rem = n - i - 1;
+        if (i < n - 1 && left - 2 * rem < 2) return null;
+        const w = i === n - 1 ? left : r.int(2, left - 2 * rem);
+        widths.push(w * 10); left -= w;
+      }
+      if (widths.some(function (w) { return w < 20; })) return null;
+      let x = 0;
+      widths.forEach(function (w) { spaces.push({ x0: x, x1: x + w, y0: y0, y1: y0 + hrs[k], id: lets[li++], q: r.rand() < 0.3, row: k }); x += w; });
+      y0 += hrs[k];
+    }
+    const Hb = y0;
+    spaces.forEach(function (a) {
+      a.area = (a.x1 - a.x0) * (a.y1 - a.y0);
+      a.ext = a.x0 === 0 || a.x1 === Wb || a.y0 === 0 || a.y1 === Hb;
+      a.nq = spaces.some(function (b) { return b !== a && b.q && adj(a, b); });
+      a.ok = a.area >= areq && a.ext && !a.nq && !a.q;
+    });
+    const okl = spaces.filter(function (a) { return a.ok; });
+    if (okl.length !== 1 || spaces.length > 11) return null;
+    if (spaces.some(function (a) { return Math.abs(a.area - areq) < 60; })) return null;
+    return { spaces: spaces, okl: okl };
+  });
+  const spaces = cfg.spaces, okl = cfg.okl;
+  const d = dw(640, 420, 'Floor plan: candidate spaces for the mechanical room (not to scale)');
+  spaces.forEach(function (a) {
+    d.shapes.push(sRect('sp-' + a.id, ox + a.x0 * s, oy + a.y0 * s, (a.x1 - a.x0) * s, (a.y1 - a.y0) * s, { weight: 3 }));
+    d.shapes.push(sText(ox + a.x0 * s + 6, oy + a.y0 * s + 14, a.id, {}));
+    d.shapes.push(sText(ox + (a.x0 + a.x1) / 2 * s, oy + (a.y0 + a.y1) / 2 * s + 6, (a.x1 - a.x0) + '′ × ' + (a.y1 - a.y0) + '′', { anchor: 'middle', size: 13 }));
+    if (a.q) d.shapes.push(sText(ox + (a.x0 + a.x1) / 2 * s, oy + (a.y0 + a.y1) / 2 * s + 24, 'quiet', { anchor: 'middle', size: 13 }));
+  });
+  d.shapes.push(sNorth(ox + Wb * s + 26, oy + 20, 14));
+  const ans = okl[0];
+  const why = spaces.map(function (a) { return a.id + ': ' + a.area + ' ft²' + (a.area >= areq ? '' : ' (too small)') + (a.ext ? '' : ', no exterior wall') + (a.q ? ', itself quiet' : '') + (a.nq ? ', shares a wall with a quiet space' : ''); }).join('; ');
+  return hot({
+    prompt: 'The plan shows the spaces of a floor of the ' + bn + ' (an invented building), each with its dimensions; spaces marked "quiet" are sensitive to noise. The mechanical room needs at least ' + tnum(areq, 0) + ' ft², must have an exterior wall for the outdoor-air louver, must not itself be a quiet space and must not share a wall of 10 ft or more with a quiet space. Click the space that meets all four conditions.',
+    drawing: d, answer: ['sp-' + ans.id],
+    hints: ['Find the area of each space from its dimensions, and note which ones touch the outside of the building.', 'Then remove any space that is quiet or shares a wall of 10 ft or more with a quiet space.'],
+    why: 'Checking each space: ' + why + '. Only space ' + ans.id + ' meets the area, exterior wall and noise conditions.',
+    meta: { kind: kind, areq: areq, W: Wb, spaces: spaces.map(function (a) { return { id: a.id, x0: a.x0, x1: a.x1, y0: a.y0, y1: a.y1, q: a.q }; }) },
   });
 };

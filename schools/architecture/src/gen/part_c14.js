@@ -208,7 +208,7 @@
     ['R-1', 'guest rooms rented by the night', null], ['R-2', '12 apartments rented on 12-month leases', null]];
 
   G['C14-02'] = function (r) {
-    const kind = r.pick(['classify', 'accessory', 'mixed', 'hot']);
+    const kind = r.pick(['classify', 'classify', 'accessory', 'accessory', 'mixed', 'hot']);
     if (kind === 'classify') {
       const fam = r.pick(['dining', 'school', 'lodging', 'store', 'shop']), u = k14Use(r, fam);
       const wr = k14Take(r, u.wrong, 3).map(function (w) { return { t: k14GN[w[0]], why: 'it ' + w[1] + '.' }; });
@@ -317,7 +317,7 @@
   }
 
   G['C14-03'] = function (r) {
-    const kind = r.pick(['rating', 'schedule', 'least', 'hot']);
+    const kind = r.pick(['rating', 'rating', 'schedule', 'least', 'hot']);
     if (kind === 'rating' || kind === 'schedule') {
       const types = Object.keys(k14T3), tp = r.pick(types), row = k14T3[tp];
       const spr = r.rand() < 0.65, redF = r.pick([0.5, 1]), minF = r.pick([0.5, 1]), redR = r.pick([0.5, 1]);
@@ -431,7 +431,7 @@
   }
 
   G['C14-04'] = function (r) {
-    const kind = r.pick(['area', 'stories', 'type', 'hot']);
+    const kind = r.pick(['area', 'stories', 'stories', 'type', 'hot']);
     if (kind === 'area' || kind === 'hot') {
       const L = r.step(120, 260, 10), Wd = r.step(70, 160, 10), P = 2 * (L + Wd);
       const q = { north: [L], south: [L], east: [Wd], west: [Wd] };
@@ -608,7 +608,7 @@
   const k14ExT = 'Exits required by occupant load: 1 exit for a load up to 49, 2 exits for 50 to 500, 3 exits for 501 to 1,000, and 4 exits for more than 1,000.';
 
   G['C14-06'] = function (r) {
-    const kind = r.pick(['exits', 'width', 'doors', 'sep', 'travel', 'hot']);
+    const kind = r.pick(['exits', 'width', 'doors', 'sep', 'travel', 'widthmc', 'parts', 'hot']);
     if (kind === 'exits') {
       const rooms = k14Take(r, k14OL, r.int(3, 4)).map(function (u) { const a = r.step(300, 14000, 100); return { use: u[0], f: u[1], basis: u[2], a: a, load: k14Up(a / u[1]) }; });
       const N = rooms.reduce(function (t, q) { return t + q.load; }, 0);
@@ -672,6 +672,34 @@
         hints: ['Travel distance is measured along the path a person walks, so the walk across the office is the hypotenuse of a right triangle.', 'Add the straight walk, the corridor and the last leg, then subtract the total from the limit.'],
         why: 'The walk across the office is $\\sqrt{' + ex + '^2 + ' + ey + '^2} = ' + fx(diag, 1) + '$ ft. The total path is ' + fx(diag, 1) + ' + ' + c1 + ' + ' + c2 + ' = ' + fx(tot, 1) + ' ft. The limit is ' + lim + ' ft, so ' + fx(mg, 1) + ' ft remain, or ' + roundTo(mg, 0) + ' ft to the nearest foot.',
         meta: { kind: kind, ex: ex, ey: ey, c1: c1, c2: c2, spr: spr } });
+    }
+    if (kind === 'widthmc') {
+      for (let t = 0; t < 60; t++) {
+        const ns = r.pick([2, 3]), N = ns * r.int(60, 400), right = Math.max(0.3 * N / ns, 44), w1 = 0.2 * N / ns, w2 = 0.3 * N, w3 = 44;
+        if (!(0.3 * N / ns > 44) || !spread([right, w1, w2, w3], 0.03)) continue;
+        return k14Mc(r, {
+          prompt: 'A story of an office building (invented) has an occupant load of ' + fmtc(N, 0) + ', shared equally among ' + ns + ' exit stairs. The invented egress width factors are 0.3 in. per occupant for stairs and 0.2 in. per occupant for other components such as doors, and no stair may be narrower than 44 in. What is the least width of each stair?',
+          right: fx(right, 1) + ' in.', wrong: [
+            { t: fx(w1, 1) + ' in.', why: 'it used the 0.2 in. factor for doors and other components instead of the 0.3 in. factor for stairs.' },
+            { t: fx(w2, 1) + ' in.', why: 'it applied the factor to the whole load, but each stair serves only its share of the occupants.' },
+            { t: '44.0 in.', why: 'it used only the minimum width, but the calculated width is larger and governs.' }],
+          hints: ['Decide which factor applies to stairs, and which share of the load each stair serves.', 'Multiply the share by the stair factor and compare the result with the 44-in. minimum.'],
+          why: 'Each stair serves ' + fmtc(N, 0) + '/' + ns + ' = ' + fmtc(N / ns, 0) + ' occupants, and the stair factor is 0.3 in., so the width is ' + fx(right, 1) + ' in., which is more than the 44-in. minimum.',
+          meta: { kind: kind, N: N, ns: ns, right: fx(right, 1) + ' in.' } });
+      }
+      again();
+    }
+    if (kind === 'parts') {
+      const defs = { 'Exit access': 'the part that leads to an exit: rooms, aisles, corridors and the doors between them', 'Exit': 'the protected part that carries a person to the outside, such as an enclosed exit stair, an exit passageway or an exterior exit door at the level of discharge', 'Exit discharge': 'the part between the end of an exit and a public way', 'Public way': 'the street or similar open space that the discharge leads to' };
+      const els = [['an enclosed exit stair with rated walls', 'Exit'], ['a corridor that leads from a classroom door to an exit stair', 'Exit access'], ['the walk that leads from the building\u2019s exterior exit door to the public street', 'Exit discharge'],
+        ['an aisle between desks in an open office', 'Exit access'], ['an exterior exit door at the level of discharge', 'Exit'], ['a fenced yard that leads from an exit door to the street', 'Exit discharge'],
+        ['a rated exit passageway that leads from an exit stair to the building\u2019s exterior door', 'Exit'], ['the open floor and the room doors that lead occupants to a corridor', 'Exit access']];
+      const q = r.pick(els);
+      return k14Mc(r, {
+        prompt: 'A means of egress has an exit access, an exit and an exit discharge, and ends at a public way. In a building (invented), which part of the means of egress is ' + q[0] + '?',
+        right: q[1], wrong: Object.keys(defs).filter(function (k) { return k !== q[1]; }).map(function (k) { return { t: k, why: 'it is ' + defs[k] + ', which does not describe this element.' }; }),
+        hints: ['Recall what each part of a means of egress covers, from the occupant\u2019s room to the street.', 'The exit is the protected part; the exit access leads to it and the exit discharge leads away from it.'],
+        why: 'The ' + q[1].toLowerCase() + ' is ' + defs[q[1]] + ', which describes ' + q[0] + '.', meta: { kind: kind, element: q[0], right: q[1] } });
     }
     // hot: click the candidate location for the second exit that meets the separation rule
     const L = r.step(100, 200, 10), W = r.step(60, 100, 10), spr = r.rand() < 0.5, fr = spr ? 3 : 2, D = Math.hypot(L, W), req = D / fr, y1 = r.step(15, W - 15, 5);
@@ -1071,4 +1099,219 @@
       hints: ['Compare each element\u2019s as-built dimension with the value that applies to it.', 'Four of the five meet their limits; look for the dimension that falls outside its range or under its minimum.'],
       why: ord.map(function (e) { return nm[e] + ' (' + L[e] + '): ' + as[e] + (e === bad ? ', which does not comply' : ', which complies'); }).join('; ') + '. The element to click is the ' + nm[bad].toLowerCase() + ', ' + L[bad] + '.',
       meta: { kind: 'hot-toilet', bad: bad, val: val } });
+  };
+
+  // ===== C14-11: plumbing, energy and zoning codes =====
+  const k14Tier = function (p, F, r1, r2) { return p <= F ? k14Up(p / r1) : F / r1 + k14Up((p - F) / r2); };
+
+  G['C14-11'] = function (r) {
+    const kind = r.pick(['fixtures', 'far', 'cover', 'buildable', 'govern', 'hot']);
+    if (kind === 'fixtures') {
+      const N = r.step(110, 520, 10), p = k14Up(N / 2), wc = k14Tier(p, 50, 25, 50), lv = k14Tier(p, 80, 40, 80), df = k14Up(N / 100);
+      const rows = [['Persons of each sex', 'Half of the occupants, rounded up', { v: p, tol: 0 }, '\u2014'], ['Water closets', '1 per 25 persons for the first 50, then 1 per 50 for the rest', { v: wc, tol: 0 }, { v: 2 * wc, tol: 0 }],
+        ['Lavatories', '1 per 40 persons for the first 80, then 1 per 80 for the rest', { v: lv, tol: 0 }, { v: 2 * lv, tol: 0 }], ['Drinking fountains', '1 per 100 persons in the building', '\u2014', { v: df, tol: 0 }]];
+      return tb({
+        prompt: 'A business building (invented) has an occupant load of ' + N + '. The invented plumbing ratios below apply to each sex, and the occupants are half male and half female, with the number of persons of each sex rounded up. A fixture count for each sex is the first block of persons at the first ratio plus the rest at the second ratio, with each part rounded up to a whole fixture. Drinking fountains are counted for the whole building, rounded up. Complete the table.',
+        header: ['Fixture', 'Ratio (adapted for this problem)', 'For each sex', 'Both sexes'], rows: rows,
+        hints: ['Find the number of persons of each sex first.', 'For a fixture with two ratios, take the first block of persons at the first ratio and the remaining persons at the second, rounding each part up before adding.'],
+        why: 'Persons of each sex: ' + N + '/2 = ' + fx(N / 2, 1) + ', rounded up to ' + p + '. Water closets for each sex: ' + (p <= 50 ? p + '/25 rounded up = ' + wc : '2 for the first 50, plus ' + (p - 50) + '/50 rounded up = ' + k14Up((p - 50) / 50) + ', total ' + wc) + '; for both sexes ' + (2 * wc) + '. Lavatories for each sex: ' + (p <= 80 ? p + '/40 rounded up = ' + lv : '2 for the first 80, plus ' + (p - 80) + '/80 rounded up = ' + k14Up((p - 80) / 80) + ', total ' + lv) + '; for both sexes ' + (2 * lv) + '. Drinking fountains: ' + N + '/100 rounded up = ' + df + '.',
+        meta: { kind: kind, N: N } });
+    }
+    if (kind === 'far') {
+      const W = r.step(60, 140, 10), D = r.step(100, 200, 10), far = r.pick([1, 1.5, 2, 2.5, 3]), ex = r.step(1000, 9000, 500), A = W * D, ans = far * A - ex;
+      if (ans < 1000) again();
+      return num({
+        prompt: 'A lot (invented) is ' + W + ' ft wide and ' + D + ' ft deep. The zoning district allows a floor area ratio (FAR) of ' + far + ', which is the total gross floor area divided by the lot area. A building with ' + fmtc(ex, 0) + ' ft\u00b2 of gross floor area already stands on the lot. How many more ft\u00b2 of gross floor area may be added? Give your answer to the nearest whole ft\u00b2.',
+        answer: ans, tol: '0.5', unit: 'ft\u00b2',
+        hints: ['Find the lot area, then the total gross floor area that the FAR allows.', 'Subtract the floor area that already exists.'],
+        why: 'The lot is ' + W + ' \u00d7 ' + D + ' = ' + fmtc(A, 0) + ' ft\u00b2. At a FAR of ' + far + ' the allowed gross floor area is ' + far + ' \u00d7 ' + fmtc(A, 0) + ' = ' + fmtc(far * A, 0) + ' ft\u00b2. Subtracting the existing ' + fmtc(ex, 0) + ' ft\u00b2 leaves ' + fmtc(ans, 0) + ' ft\u00b2.',
+        meta: { kind: kind, W: W, D: D, far: far, ex: ex } });
+    }
+    if (kind === 'cover') {
+      const W = r.step(60, 140, 10), D = r.step(100, 200, 10), far = r.pick([1, 1.5, 2, 2.5, 3, 3.5]), cov = r.pick([0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]), q = far / cov;
+      if (Math.abs(q - Math.round(q)) < 0.06) again();
+      const A = W * D, fp = cov * A, gfa = far * A, st = k14Dn(gfa / fp);
+      return num({
+        prompt: 'A lot (invented) is ' + W + ' ft by ' + D + ' ft. The zoning district limits lot coverage (the footprint as a share of the lot area) to ' + pct(cov, 0) + ' and the floor area ratio (total gross floor area divided by lot area) to ' + far + '. A developer builds the largest footprint that the coverage limit allows, with every story the same size as the footprint. What is the greatest number of full stories the FAR allows? Give a whole number of stories.',
+        answer: st, tol: '0', unit: 'stories',
+        hints: ['Find the largest footprint from the coverage limit and the largest total floor area from the FAR.', 'Divide the total floor area by the footprint and round down to full stories.'],
+        why: 'The lot is ' + fmtc(A, 0) + ' ft\u00b2. The footprint is at most ' + fx(cov, 2) + ' \u00d7 ' + fmtc(A, 0) + ' = ' + fmtc(fp, 0) + ' ft\u00b2, and the gross floor area is at most ' + far + ' \u00d7 ' + fmtc(A, 0) + ' = ' + fmtc(gfa, 0) + ' ft\u00b2. That is ' + fx(gfa / fp, 2) + ' stories of the full footprint, so ' + st + ' full stories.',
+        meta: { kind: kind, W: W, D: D, far: far, cov: cov } });
+    }
+    if (kind === 'buildable' || kind === 'govern') {
+      const W = r.step(60, 130, 10), D = r.step(100, 190, 10), f = r.pick([20, 25, 30]), rr = r.pick([15, 20, 25]), s = r.pick([5, 8, 10]), cov = r.pick([0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]);
+      const A = W * D, B = (W - 2 * s) * (D - f - rr), C = cov * A;
+      if (W - 2 * s < 20) again();
+      if (kind === 'buildable') {
+        if (Math.abs(B - C) < 0.05 * Math.max(B, C)) again();
+        return num({
+          prompt: 'A lot (invented) is ' + W + ' ft wide and ' + D + ' ft deep. The setbacks are ' + f + ' ft at the front, ' + rr + ' ft at the rear and ' + s + ' ft at each side, and lot coverage may be no more than ' + pct(cov, 0) + ' of the lot area. What is the largest footprint, in ft\u00b2, that the lot allows? Give your answer to the nearest whole ft\u00b2.',
+          answer: roundTo(Math.min(B, C), 0), tol: '0.5', unit: 'ft\u00b2',
+          hints: ['Find the buildable area inside the setbacks and the footprint the coverage limit allows.', 'The footprint must satisfy both limits, so it is the smaller of the two.'],
+          why: 'The buildable area is (' + W + ' \u2212 2 \u00d7 ' + s + ') \u00d7 (' + D + ' \u2212 ' + f + ' \u2212 ' + rr + ') = ' + (W - 2 * s) + ' \u00d7 ' + (D - f - rr) + ' = ' + fmtc(B, 0) + ' ft\u00b2. The coverage limit is ' + fx(cov, 2) + ' \u00d7 ' + fmtc(A, 0) + ' = ' + fmtc(C, 0) + ' ft\u00b2. The smaller, ' + fmtc(Math.min(B, C), 0) + ' ft\u00b2, governs.',
+          meta: { kind: kind, W: W, D: D, f: f, r: rr, s: s, cov: cov } });
+      }
+      const far = r.pick([1, 1.5, 2, 2.5]), stor = r.int(2, 4), F3 = far * A / stor, bad = (W - s) * (D - f - rr);
+      const vals = [B, C, F3, bad], right = Math.min(B, C, F3);
+      if (!spread(vals, 0.03)) again();
+      const names = ['the buildable area inside the setbacks', 'the lot coverage limit', 'the floor area ratio spread over ' + stor + ' stories'];
+      const wr = [{ t: fmtc(bad, 0) + ' ft\u00b2', why: 'it used the side setback only once, as if the lot had a setback on one side.' }];
+      [B, C, F3].forEach(function (v, k) { if (v !== right) wr.push({ t: fmtc(v, 0) + ' ft\u00b2', why: 'it is ' + names[k] + ', which is not the smallest of the three limits.' }); });
+      return k14Mc(r, {
+        prompt: 'A lot (invented) is ' + W + ' ft by ' + D + ' ft, with setbacks of ' + f + ' ft at the front, ' + rr + ' ft at the rear and ' + s + ' ft at each side. Lot coverage may be no more than ' + pct(cov, 0) + ' and the floor area ratio is ' + far + '. A ' + stor + '-story building with equal stories is planned. What is the largest footprint that satisfies the setbacks, the coverage limit and the FAR?',
+        right: fmtc(right, 0) + ' ft\u00b2', wrong: wr,
+        hints: ['Each rule sets its own limit on the footprint: the buildable area, the coverage and the FAR divided by the number of stories.', 'The footprint must meet all three, so it is the smallest of them.'],
+        why: 'Buildable area: ' + (W - 2 * s) + ' \u00d7 ' + (D - f - rr) + ' = ' + fmtc(B, 0) + ' ft\u00b2. Coverage: ' + fx(cov, 2) + ' \u00d7 ' + fmtc(A, 0) + ' = ' + fmtc(C, 0) + ' ft\u00b2. FAR: ' + far + ' \u00d7 ' + fmtc(A, 0) + '/' + stor + ' = ' + fmtc(F3, 0) + ' ft\u00b2. The smallest, ' + fmtc(right, 0) + ' ft\u00b2, governs.',
+        meta: { kind: kind, W: W, D: D, f: f, r: rr, s: s, cov: cov, far: far, stor: stor, right: fmtc(right, 0) + ' ft\u00b2' } });
+    }
+    // hot: a site plan with four parts of a building; click the part that violates a setback
+    const sb = { front: r.pick([20, 25, 30]), rear: r.pick([15, 20, 25]), side: r.pick([5, 8, 10]) };
+    const parts = ['porch', 'main', 'wing', 'addition'], bad = r.pick(parts);
+    const need = { porch: sb.front, main: sb.side, wing: sb.side, addition: sb.rear };
+    const dist = {};
+    parts.forEach(function (p) { dist[p] = p === bad ? need[p] - (p === 'main' ? r.int(1, Math.min(need[p] - 1, 3)) : r.int(2, Math.min(need[p] - 1, 6))) : need[p] + r.int(2, 10); });
+    const dp = dist.porch, dW = dist.main, dE = dist.wing, dR = dist.addition;
+    const fm = dp + r.int(8, 14), mw = r.int(30, 44), md = r.step(40, 60, 2), ww = r.int(14, 22), ad = r.int(10, 20), pw = r.int(14, 20), aw = r.int(16, 26), wd = md - r.int(6, 12);
+    const W = dW + mw + ww + dE, D = fm + md + ad + dR;
+    if (W > 150 || D > 170) again();
+    const sc = Math.min(300 / W, 340 / D), X0 = 40, Y0 = 30, px = function (x) { return X0 + x * sc; }, py = function (y) { return Y0 + (D - y) * sc; };
+    const letters = r.shuffle([0, 1, 2, 3]), Lt = {}; parts.forEach(function (p, k) { Lt[p] = k14LET[letters[k]]; });
+    const d = dw(520, Math.round(Y0 + D * sc + 50), 'Site plan with a proposed building in four parts (not to scale)');
+    d.shapes.push(sRect(null, X0, Y0, W * sc, D * sc, { weight: 2 }));
+    d.shapes.push(sRect('part-' + Lt.main.toLowerCase(), px(dW), py(fm + md), mw * sc, md * sc, { weight: 3, label: Lt.main }));
+    d.shapes.push(sRect('part-' + Lt.porch.toLowerCase(), px(dW + 4), py(fm), pw * sc, (fm - dp) * sc, { weight: 3, label: Lt.porch }));
+    d.shapes.push(sRect('part-' + Lt.wing.toLowerCase(), px(dW + mw), py(fm + wd), ww * sc, wd * sc, { weight: 3, label: Lt.wing }));
+    d.shapes.push(sRect('part-' + Lt.addition.toLowerCase(), px(dW + 4), py(fm + md + ad), aw * sc, ad * sc, { weight: 3, label: Lt.addition }));
+    d.shapes.push(sDim(px(dW + 4 + pw / 2), py(0), px(dW + 4 + pw / 2), py(dp), dp + ' ft', 0));
+    d.shapes.push(sDim(px(0), py(fm + md / 2), px(dW), py(fm + md / 2), dW + ' ft', 0));
+    d.shapes.push(sDim(px(W - dE), py(fm + wd / 2), px(W), py(fm + wd / 2), dE + ' ft', 0));
+    d.shapes.push(sDim(px(dW + 4 + aw / 2), py(D - dR), px(dW + 4 + aw / 2), py(D), dR + ' ft', 0));
+    d.shapes.push(sText(X0 + W * sc / 2, Y0 + D * sc + 24, 'Street', { anchor: 'middle', size: 14 }));
+    d.shapes.push(sNorth(490, 50, 12));
+    const nm = { porch: 'Entry porch (front)', main: 'Main block', wing: 'East wing', addition: 'Rear addition' };
+    const order = parts.slice().sort(function (a, b) { return Lt[a] < Lt[b] ? -1 : 1; });
+    const line = { porch: 'front lot line', main: 'west side lot line', wing: 'east side lot line', addition: 'rear lot line' };
+    return hot({
+      prompt: 'The site plan shows a proposed building in four parts, lettered A to D, on a lot with the street at the bottom. The distance from each part to the nearest lot line is written on the plan. The invented zoning ordinance sets a front setback of ' + sb.front + ' ft, a rear setback of ' + sb.rear + ' ft and side setbacks of ' + sb.side + ' ft, and no part of the building (porches and additions included) may be closer to a lot line than its setback.\n\n' +
+        k14Md(['Letter', 'Part', 'Closest approach to a lot line'], order.map(function (p) { return [Lt[p], nm[p], dist[p] + ' ft to the ' + line[p]]; })) + '\nClick the part of the building that violates a setback.',
+      drawing: d, answer: ['part-' + Lt[bad].toLowerCase()],
+      hints: ['Match each part with the lot line it faces and the setback that applies to that line.', 'A part violates a setback when its distance to the lot line is less than the setback.'],
+      why: order.map(function (p) { return Lt[p] + ' (' + nm[p].toLowerCase() + '): ' + dist[p] + ' ft to the ' + line[p] + ', setback ' + need[p] + ' ft, ' + (dist[p] < need[p] ? 'violates' : 'complies'); }).join('; ') + '. The violating part is ' + Lt[bad] + '.',
+      meta: { kind: 'hot-setback', sb: sb, dist: dist, bad: bad, W: W, D: D, ids: { porch: 'part-' + Lt.porch.toLowerCase(), main: 'part-' + Lt.main.toLowerCase(), wing: 'part-' + Lt.wing.toLowerCase(), addition: 'part-' + Lt.addition.toLowerCase() },
+        geo: { porch: [dW + 4, dp, dW + 4 + pw, fm], main: [dW, fm, dW + mw, fm + md], wing: [dW + mw, fm, dW + mw + ww, fm + wd], addition: [dW + 4, fm + md, dW + 4 + aw, fm + md + ad] } } });
+  };
+
+  // ===== C14-12: code analysis as a design tool =====
+  // one draw of a floor for the code analysis; with wantFail, exactly one check fails and a single design change resolves it
+  function k14Draw12(r, wantFail) {
+    for (let tries = 0; tries < 400; tries++) {
+      const A = r.step(5000, 90000, 500), N = k14Up(A / 150), exReq = k14Exits(N), spr = r.rand() < 0.5, limT = spr ? 300 : 200;
+      if ([49, 50, 500, 501].some(function (b) { return Math.abs(N - b) <= 0.05 * b; })) continue;
+      const ep = Math.max(1, exReq + r.pick([-1, 0, 0, 1])), wreq = Math.max(0.3 * N / ep, 44), wp = r.step(36, 96, 2);
+      if (Math.abs(3 * N / ep - Math.round(3 * N / ep)) > 1e-9) continue;
+      const t = r.step(120, 330, 5), L = r.step(90, 220, 10), W = r.step(50, 110, 10), D = Math.hypot(L, W), sepReq = D / (spr ? 3 : 2), sp = r.step(30, 190, 5);
+      if (Math.abs(wp - wreq) < 2 || Math.abs(t - limT) < 5 || Math.abs(sp - sepReq) < 5 || Math.abs((sepReq * 10) % 1 - 0.5) < 0.06) continue;
+      const f1 = ep >= exReq ? 1 : 0, f2 = wp >= wreq ? 1 : 0, f3 = t <= limT ? 1 : 0, f4 = sp >= sepReq ? 1 : 0;
+      const o = { A: A, N: N, exReq: exReq, spr: spr, limT: limT, ep: ep, wreq: wreq, wp: wp, t: t, L: L, W: W, D: D, sepReq: sepReq, sp: sp, f1: f1, f2: f2, f3: f3, f4: f4 };
+      if (!wantFail) return o;
+      const fails = [];
+      if (!f1) fails.push('exits'); if (!f2) fails.push('width'); if (!f3 && !spr && t <= 300) fails.push('travel'); if (!f4 && !spr && sp >= D / 3 + 4) fails.push('sep');
+      const real = [f1, f2, f3, f4].filter(function (x) { return !x; }).length;
+      if (fails.length !== 1 || real !== 1 || (fails[0] === 'width' && !(wreq > 44))) continue;
+      if (fails[0] === 'width' && !spread([wreq, 0.2 * N / ep, 44], 0.03)) continue;
+      o.fail = fails[0];
+      return o;
+    }
+    return null;
+  }
+
+  G['C14-12'] = function (r) {
+    const kind = r.pick(['analysis', 'fix', 'deadend', 'hot']);
+    if (kind === 'analysis' || kind === 'fix') {
+      const p = k14Draw12(r, kind === 'fix');
+      if (!p) again();
+      const A = p.A, N = p.N, exReq = p.exReq, spr = p.spr, limT = p.limT, ep = p.ep, wreq = p.wreq, wp = p.wp, t = p.t, L = p.L, W = p.W, D = p.D, sepReq = p.sepReq, sp = p.sp, f1 = p.f1, f2 = p.f2, f3 = p.f3, f4 = p.f4;
+      const rules = 'Occupant load factor for the floor: 150 ft\u00b2 per occupant on the gross area. ' + k14ExT + ' Each exit is a stair that serves an equal share of the occupants; the invented stair width factor is 0.3 in. per occupant and no stair may be narrower than 44 in. The travel-distance limit is 200 ft unsprinklered and 300 ft sprinklered. The two exits farthest apart must be at least one-half of the floor\u2019s overall diagonal apart, or one-third where sprinklered throughout.';
+      const fl = 'The floor of the Stone Bridge Office Building (invented) is a Group B rectangle ' + L + ' ft by ' + W + ' ft with ' + fmtc(A, 0) + ' ft\u00b2 of gross area, ' + (spr ? '' : 'not ') + 'sprinklered throughout. The design provides ' + ep + (ep === 1 ? ' exit stair' : ' exit stairs') + ' of ' + wp + ' in. width each, a farthest travel distance of ' + t + ' ft, and ' + sp + ' ft between the two exits farthest apart. ';
+      if (kind === 'analysis') {
+        const rows = [['Occupant load (occupants)', '\u2014', { v: N, tol: 0 }, '\u2014'], ['Number of exits', { v: exReq, tol: 0 }, String(ep), { v: f1, tol: 0 }], ['Width of each exit stair (in.)', { v: roundTo(wreq, 1), tol: 0.05 }, String(wp), { v: f2, tol: 0 }],
+          ['Travel distance (ft)', String(limT) + ' (limit)', String(t), { v: f3, tol: 0 }], ['Separation of the two farthest exits (ft)', { v: roundTo(sepReq, 1), tol: 0.05 }, String(sp), { v: f4, tol: 0 }]];
+        return tb({
+          prompt: fl + 'Complete the code analysis table for the floor: the occupant load, the number of exits required, the width each stair needs, the exit separation required, and, for each check, enter 1 if the provided value meets the requirement and 0 if it does not. ' + rules + ' Round the occupant load up to a whole occupant and round widths and separations to the nearest 0.1.',
+          header: ['Item', 'Required', 'Provided', 'Complies? (1 = yes, 0 = no)'], rows: rows,
+          hints: ['Work down the table in the order of a code analysis: occupant load first, because the number of exits and the stair widths depend on it.', 'Each stair serves the load divided by the number of stairs provided; then compare each provided value with its requirement.'],
+          why: 'Occupant load: ' + fmtc(A, 0) + '/150 = ' + fx(A / 150, 2) + ', rounded up to ' + N + '. The thresholds require ' + exReq + ' exits; ' + ep + ' provided ' + (f1 ? 'complies' : 'does not comply') + '. Each of the ' + ep + ' stairs serves ' + fx(N / ep, 1) + ' occupants, so the width is max(0.3 \u00d7 ' + fx(N / ep, 1) + ', 44) = ' + fx(wreq, 1) + ' in.; ' + wp + ' in. ' + (f2 ? 'complies' : 'does not comply') + '. Travel distance ' + t + ' ft against ' + limT + ' ft ' + (f3 ? 'complies' : 'does not comply') +
+            '. The diagonal is ' + fx(D, 1) + ' ft, so the separation is at least ' + fx(sepReq, 1) + ' ft; ' + sp + ' ft ' + (f4 ? 'complies' : 'does not comply') + '.',
+          meta: { kind: kind, A: A, spr: spr, ep: ep, wp: wp, t: t, L: L, W: W, sp: sp } });
+      }
+      // fix: the design fails one check; which change resolves it?
+      const fl2 = p.fail;
+      let right, wrong, why, stem;
+      if (fl2 === 'exits') {
+        stem = 'The analysis finds that the floor has an occupant load of ' + N + ' and only ' + ep + ' exit.';
+        right = 'Add a second exit, so that the floor has ' + exReq + ' exits';
+        wrong = [{ t: 'Widen the existing stair to ' + fx(0.3 * N, 1) + ' in.', why: 'width does not change the number of exits the load requires.' }, { t: 'Sprinkler the floor throughout', why: 'sprinklers do not change the number of exits the occupant load requires.' }, { t: 'Move the existing exit so that the travel distance is shorter', why: 'travel distance is a separate check and does not change the number of exits.' }];
+        why = 'The load of ' + N + ' requires ' + exReq + ' exits and the design has ' + ep + ', so an exit must be added.';
+      } else if (fl2 === 'width') {
+        const w1 = 0.2 * N / ep;
+        stem = 'The analysis finds that each of the ' + ep + ' exit stairs is ' + wp + ' in. wide, but the occupant load of ' + N + ' is shared equally among them.';
+        right = 'Widen each stair to at least ' + fx(wreq, 1) + ' in.';
+        wrong = [{ t: 'Widen each stair to ' + fx(w1, 1) + ' in.', why: 'it used the 0.2 in. factor for doors and other components instead of the 0.3 in. factor for stairs.' }, { t: 'Widen each stair to the 44-in. minimum', why: 'the minimum width is a floor under the calculated width; the calculated width of ' + fx(wreq, 1) + ' in. is larger.' }, { t: 'Sprinkler the floor throughout', why: 'sprinklers do not change the width factor in this problem.' }];
+        why = 'Each stair serves ' + fx(N / ep, 1) + ' occupants at 0.3 in. each, which is ' + fx(wreq, 1) + ' in., more than the ' + wp + ' in. provided.';
+      } else if (fl2 === 'travel') {
+        stem = 'The analysis finds that the floor is not sprinklered and its farthest travel distance of ' + t + ' ft is over the 200-ft limit.';
+        right = 'Sprinkler the floor throughout, so that the 300-ft limit applies';
+        wrong = [{ t: 'Widen the corridors from 44 in. to 60 in.', why: 'corridor width does not shorten the path that a person walks.' }, { t: 'Reduce the occupant load of the floor', why: 'the travel-distance limit does not depend on the occupant load.' }, { t: 'Widen each exit stair', why: 'stair width has no effect on travel distance.' }];
+        why = 'The ' + t + '-ft path is over 200 ft but under 300 ft, so sprinklers throughout bring it within the sprinklered limit.';
+      } else {
+        stem = 'The analysis finds that the floor is not sprinklered, and the two exits farthest apart are ' + sp + ' ft apart, less than one-half of the ' + fx(D, 1) + '-ft diagonal.';
+        right = 'Sprinkler the floor throughout, so that one-third of the diagonal (' + fx(D / 3, 1) + ' ft) applies';
+        wrong = [{ t: 'Move one exit closer to the other', why: 'that reduces the separation, which is already too small.' }, { t: 'Widen each exit stair', why: 'stair width does not change the separation of the exits.' }, { t: 'Reduce the occupant load', why: 'the separation rule depends on the diagonal of the floor, not on the occupant load.' }];
+        why = 'The separation of ' + sp + ' ft is under ' + fx(D / 2, 1) + ' ft but over ' + fx(D / 3, 1) + ' ft, so sprinklers throughout make it comply.';
+      }
+      return k14Mc(r, {
+        prompt: fl + stem + ' ' + rules + ' Which design change resolves the failed check?', right: right, wrong: wrong,
+        hints: ['Identify which check failed and which quantity that check depends on.', 'Eliminate any change that does not affect the quantity the failed check uses.'],
+        why: why, meta: { kind: kind, fail: fl2, A: A, N: N, ep: ep, wp: wp, t: t, L: L, W: W, sp: sp, right: right } });
+    }
+    if (kind === 'deadend') {
+      const spr = r.rand() < 0.5, lim = spr ? 50 : 20, b = r.int(20, 60), a = r.int(b + lim + 3, b + lim + 40);
+      return num({
+        prompt: 'A corridor on a floor of a Group B building (invented) runs from an exit stair at its west end ' + a + ' ft to a closed end wall at the east. A second corridor branches off ' + b + ' ft from the stair and leads to another exit. A dead-end corridor is the part of a corridor that has only one way out; here that is the stretch beyond the branch. The building is ' +
+          (spr ? '' : 'not ') + 'sprinklered throughout, and the invented dead-end limit is ' + lim + ' ft. By how many feet does the dead end exceed the limit? Give your answer to the nearest foot.',
+        answer: a - b - lim, tol: '0.5', unit: 'ft',
+        hints: ['Only the part of the corridor beyond the branch is a dead end, because a person there has no second way out.', 'Subtract the distance to the branch from the corridor\u2019s length, then subtract the limit.'],
+        why: 'The dead end runs from the branch at ' + b + ' ft to the end wall at ' + a + ' ft: ' + a + ' \u2212 ' + b + ' = ' + (a - b) + ' ft. The limit is ' + lim + ' ft, so it exceeds the limit by ' + (a - b - lim) + ' ft.',
+        meta: { kind: kind, a: a, b: b, spr: spr } });
+    }
+    // hot: click the corridor that exceeds the dead-end limit
+    const spr = r.rand() < 0.5, lim = spr ? 50 : 20, LM = r.step(110, 180, 10), over = lim + r.int(6, 25), under = [0, 1].map(function () { return r.int(8, lim - 5); });
+    const lens = r.shuffle([over, under[0], under[1]]);
+    const sc = Math.min(560 / LM, 170 / Math.max.apply(null, lens));
+    const X0 = 70, XM = X0 + LM * sc, yM = 200, cwid = 22;
+    const xs = r.shuffle([0, 1, 2]).map(function (k) { return X0 + 70 + k * ((LM * sc - 140) / 2.4); }).sort(function (a, b) { return a - b; }), ups = r.shuffle([true, false, true]);
+    const letters = r.shuffle([0, 1, 2, 3]), id = ['main', 'branch-1', 'branch-2', 'branch-3'], Lt = {};
+    id.forEach(function (n, k) { Lt[n] = k14LET[letters[k]]; });
+    const d = dw(700, 420, 'Corridors of one floor (not to scale)');
+    d.shapes.push(sRect('main', X0, yM - cwid / 2, LM * sc, cwid, { weight: 2, fill: 'none', label: Lt.main }));
+    const dd = [];
+    xs.forEach(function (x, k) {
+      const len = lens[k] * sc, up = ups[k], y0 = up ? yM - cwid / 2 - len : yM + cwid / 2;
+      d.shapes.push(sRect('branch-' + (k + 1), x - cwid / 2, y0, cwid, len, { weight: 2, fill: 'none', label: Lt['branch-' + (k + 1)] }));
+      d.shapes.push(sText(x + cwid / 2 + 8, y0 + len / 2, lens[k] + ' ft', { size: 14 }));
+    });
+    d.shapes.push(sText(X0 - 8, yM, 'Exit', { anchor: 'end', size: 14 })); d.shapes.push(sText(XM + 8, yM, 'Exit', { size: 14 }));
+    d.shapes.push(sText(X0 + LM * sc / 2, yM + 32, LM + ' ft', { anchor: 'middle', size: 14 }));
+    d.shapes.push(sNorth(670, 50, 14));
+    const win = 'branch-' + (lens.indexOf(over) + 1);
+    const order = id.slice().sort(function (a, b) { return Lt[a] < Lt[b] ? -1 : 1; });
+    const lenOf = function (n) { return n === 'main' ? LM : lens[+n.slice(-1) - 1]; };
+    return hot({
+      prompt: 'The plan shows the corridors of one floor of a building (invented) that is ' + (spr ? '' : 'not ') + 'sprinklered throughout. The corridors are lettered A to D, and their lengths are written on the plan:\n\n' +
+        k14Md(['Letter', 'Corridor', 'Length (ft)'], order.map(function (n) { return [Lt[n], n === 'main' ? 'Corridor with an exit at each end' : 'Corridor that branches off the main corridor and ends at a wall', String(lenOf(n))]; })) +
+        '\nA dead-end corridor has only one way out. The invented limit on the length of a dead-end corridor is ' + lim + ' ft. Click the corridor that exceeds the dead-end limit.',
+      drawing: d, answer: [win],
+      hints: ['First decide which corridors are dead ends: those with only one way out.', 'Compare the length of each dead-end corridor with the limit; a long corridor with an exit at each end is not a dead end.'],
+      why: 'The corridor with an exit at each end (' + Lt.main + ', ' + LM + ' ft) is not a dead end, however long it is. The dead ends are ' + order.filter(function (n) { return n !== 'main'; }).map(function (n) { return Lt[n] + ' (' + lenOf(n) + ' ft)'; }).join(', ') + '. With a limit of ' + lim + ' ft, only ' + Lt[win] + ' (' + over + ' ft) exceeds it.',
+      meta: { kind: 'hot-deadend', spr: spr, lim: lim, LM: LM, lens: lens, win: win } });
   };
