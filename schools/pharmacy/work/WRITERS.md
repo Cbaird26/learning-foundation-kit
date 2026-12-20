@@ -1,21 +1,61 @@
-# Writer runs (Architecture Learning Foundation)
+# Writer and reviewer runs (Pharmacy Learning Foundation)
 
-Each new course has a prompt in work/prompts/<CODE>.txt, made by the lead's make_prompts script from a level note
-(school design, school history, degree design, degree history, degree technical, degree practice, programming, ARE
-review), a course note and the list of faults reviews find most often. A writer agent (Claude) is started with:
+Thirty-two of the eighty-two courses are new and are written here; the other fifty were written for Public health,
+Neuroscience, Medicine, Nursing or Architecture, and are reused unchanged apart from the prerequisites in their course
+JSON. All fifty revalidate in this school (4,306 items, 0 errors).
+
+## Writing a course
+
+Each new course has a prompt in `work/prompts/<CODE>.txt`, written by `work/make_prompts.py` from a per-profile level
+note, a per-course note, and the list of faults that reviews find most often. A writer agent (Claude) is started with:
 
     Read the file /home/claude/pharmacy/work/prompts/<CODE>.txt and carry out the task it describes, exactly as it describes it.
 
-Decisions that affect several courses:
-- C10 week 7 is the brief's example lesson (moisture in assemblies: vapor, dew point and condensation), also kept as
-  toolkit/example_architecture_lesson.txt. Lessons on wall moisture or wall sections in C8, C16, C18, C19, P4 and P5 use
-  new assemblies, climates, numbers and drawings.
-- Drawings use the drawing language (toolkit/drawfmt.py); hotspot items grade a click by region. New courses need
-  drawings and hotspots in most lessons (the validator counts them once all twelve lessons exist).
-- Code values are never stated as facts: prompts and exhibits give the values to use.
-- Fresh generated problems exist for every lesson of C7, C10, C12 and C14 (written separately by the lead).
-- The tools: #tools, #tools-beam, #tools-column, #tools-wall, #tools-heat, #tools-sun, #tools-light.
-- The building module (src/building.py, embedded in src/pyharness.py by scripts/embed_building.py) is `bld` in checks.
+A writer may create only the thirteen files of its own course, `content/<CODE>/L01.txt` to `L12.txt` and
+`project.txt`. The brief, the review guide, the validator, the site, the generators and the curriculum are the lead's.
 
-Waves: 1 (C7, C10, C11, C12, C14, C8, C16, C1, C3, C4, C5, K12); 2 (C6, C9, C13, C15, C17, C18, C19, C20, C21, J10,
-H15, H16); 3 (P1-P6).
+## Reviewing a course
+
+Every written course is then read by a different agent, which did not write it. Its prompt is in
+`work/review_prompts/<CODE>.txt`, written by `work/make_review_prompts.py` from the review guide plus the writer's own
+reported doubts, which the lead keeps in `work/review_notes.txt`. A reviewer agent is started with:
+
+    Read the file /home/claude/pharmacy/work/review_prompts/<CODE>.txt and carry out the review it describes, exactly as it describes it.
+
+A reviewer recomputes every number from the prompt as a learner reads it, checks that every item stands alone, checks
+every fact that could go out of date, fixes what is plainly wrong inside `content/<CODE>/`, and writes its findings to
+`work/reviews/<CODE>.md`. The owner's plan also has Codex and Grok giving second-opinion reviews by pull request, which
+is where a genuinely different model reads the work; a review inside this session is by a different agent, not a
+different model.
+
+## Decisions that affect several courses
+
+- **The example lesson** is D13 week 4, "Sampling and interpreting drug levels", also kept as
+  `toolkit/example_pharmacy_lesson.txt`. D13 keeps it: a writer for D13 writes the other eleven lessons around it. Any
+  other lesson that touches drug levels, AUC-guided dosing, or aminoglycoside and vancomycin monitoring (D10, T3, T7,
+  E2, P1, P2) uses entirely new patients, drugs, numbers and items.
+- **Patient cases** use `@case` with exhibit tabs and an optional `ppcp:` field (collect, assess, plan, implement,
+  follow up). The validator requires cases in 8 of the 12 lessons for a clinical pharmacotherapy (X) course, 8 for a
+  licensure review (R) course, and 4 for a professional practice (E) course.
+- **There are no hotspot items and no drawings in this school**: the validator refuses both. The generator framework
+  has no hotspot builder either.
+- **Nothing that changes is stated as a fact.** Guideline values, reference ranges, beyond-use limits, standards
+  tables, examination rules and vaccine schedules are given in the prompt or the case record as the value to use for
+  the problem, or attributed with a date and a line telling the learner to check the current source.
+- **Calculations** are typed in as numbers, the way the NAPLEX asks them. A `num` prompt always says how to round, and
+  every value the calculation needs is in that prompt.
+- **@exam takes 2 to 4 items.** They are the hardest, most cumulative items in the course; the site builds the final
+  examination from the lessons' quiz pools as well. (The brief briefly said 12 to 18, which cost two writers some
+  work; it was corrected on Dec 20.)
+- **The tools** a lesson may link to: `#tools-dose`, `#tools-conc`, `#tools-infuse`, `#tools-elec`, `#tools-kidney`,
+  `#tools-pk`, `#tools-stats`. An item never depends on reading a tool, because items appear alone in exams.
+- **The pharmacy module** (`src/pharmacy.py`, embedded in `src/pyharness.py` by `scripts/embed_pharmacy.py`) is `rx`
+  in `check:` expressions and in the browser.
+- **Fresh generated problems** exist for every lesson of D2, D10, D13 and P1, written by the lead: 48 generators and
+  144 item kinds, in `src/gen/part_d2.js`, `part_d10.js`, `part_d13.js` and `part_p1.js`.
+
+## Waves
+
+1. D1, D2, D3, D6, D7, D9, D11 (written), D8, D12, D14, T1 (in progress)
+2. D15, D16, T2-T12
+3. E1, E2, P1-P4

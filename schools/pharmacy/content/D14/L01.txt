@@ -1,0 +1,189 @@
+@lesson
+title: Python for pharmacy: calculations, functions and checks
+summary: Write small, tested Python functions for pharmacy arithmetic, and say what each one can and cannot decide.
+objective: Turn a pharmacy calculation (a dose by weight, a volume from a strength, a quantity) into a Python function with named inputs, a docstring and rounding only at the end.
+objective: Write assert tests that include a boundary case and a case a typical wrong solution gets wrong, and compare floating-point results with a tolerance.
+objective: Use the site's pharmacy module for a standard calculation and check your own function against it.
+objective: State what a calculation function cannot know: the indication, whether the weight is current, and whether the inputs are in the units the function expects.
+reading: Charles Severance, Python for Everybody (py4e.com, free online), the sections on variables and expressions, conditional execution, and functions.
+
+@article
+A pharmacist reviewing an order for an antibiotic suspension checks three things in a few seconds: the dose per kilogram, the weight, and the volume the nurse will draw up. The arithmetic is simple, and it is exactly the kind of arithmetic that goes wrong at the end of a long shift. A short Python function does the same arithmetic the same way every time, can be tested against cases whose answers you know, and can be read by a colleague. That is the whole case for programming in pharmacy: not cleverness, but repeatability you can inspect.
+
+### A calculation as a function
+
+A **function** takes inputs, called parameters, and returns a result. Name each parameter with its unit, because a number without a unit is how milligrams get read as micrograms:
+
+```python
+def weight_based_dose(per_kg, weight_kg, max_mg=None):
+    """Dose in mg: per_kg (mg/kg) times weight_kg, capped at max_mg if given."""
+    dose = per_kg * weight_kg
+    if max_mg is not None:
+        dose = min(dose, max_mg)
+    return dose
+```
+
+The docstring states the unit of every input and of the result. The cap uses `min`, not `max`: the cap is a ceiling. Confusing the two is one of the commonest bugs in dose code, and it is why a test must include a case where the cap applies.
+
+### Rounding, and what floats do
+
+Python stores most decimal numbers as binary floating-point approximations, so `0.1 + 0.2` is not exactly `0.3`. Two rules follow. First, **round only at the end**: round intermediate results and the error compounds, just as it does on a calculator. Second, **never compare two computed floats with `==`**. Compare them within a tolerance: `abs(result - expected) < 1e-9`, or, when the result has been rounded to a dispensable amount, a tolerance of half the last place.
+
+Some rounding is a rule of pharmacy, not of arithmetic. A days' supply is rounded **down** to whole days, because a part of a day is not covered; a number of whole tablets needed is rounded **up**. Python's `math.floor` and `math.ceil` say which you mean. Python's `round` sends exact halves to the nearest even number, so `round(2.5)` is 2, which is rarely what a pharmacy rule intends; do not let a test data point sit on an exact half.
+
+### Tests are the specification
+
+An `assert` statement stops with an error if its condition is false. A list of asserts is a specification you can run. Good tests for a dose function include the ordinary case, a case at the cap, a case just under it, a very small weight, and a case that a typical wrong version fails (one that uses `max` instead of `min` passes every test below the cap and fails the first test above it). Write the tests from known answers worked by hand, never by running your function and copying what it prints: that only proves the function agrees with itself.
+
+### The pharmacy module
+
+The site provides a `pharmacy` module: `import pharmacy as rx`. It includes `rx.dose_by_weight(per_kg, weight, max_dose=None)`, `rx.convert(value, frm, to)`, `rx.days_supply(quantity, per_day)` and many more. Use it for standard arithmetic and test your own functions against it; when your result and the module's disagree, find out why before trusting either. [Open the dose tool](#tools-dose) to see the same formula laid out with its numbers.
+
+### What the code cannot decide
+
+A dose function multiplies and compares. It does not know whether 15 mg/kg is a sensible dose for this indication, whether the cap belongs to this drug, whether the weight in the record is today's or last year's, or whether the weight was typed in pounds. A function that returns 276 for a bad input returns it just as confidently as for a good one. Code makes a calculation repeatable; a pharmacist still decides whether it is the right calculation. A real prescription needs a prescriber and a pharmacist who know the patient; every patient in this course is invented.
+
+### Writing doses
+
+Error-prevention standards ask for a leading zero before a decimal point (0.5 mg, with the zero written in) because a missed point turns a bare decimal into a whole number, and for no trailing zero after one (5 mg, never 5.0 mg) because 5.0 is misread as 50. Code that displays a dose should apply those rules in one place, in a function, not by hand in every report.
+
+@example
+title: A weight-based dose, a cap and a volume
+problem: An invented child weighs 18.4 kg. The protocol in use gives 15 mg/kg per dose with a maximum of 500 mg per dose. The suspension is 250 mg per 5 mL. Write the calculation as Python, and find the dose in mg and the volume in mL to the nearest 0.1 mL.
+step: Name the inputs with their units and write the dose first: `dose = weight_based_dose(15, 18.4, 500)`. The product is $15 \times 18.4 = 276$ mg, which is below the cap of 500 mg, so `min(276, 500)` returns 276.
+step: The strength is 250 mg per 5 mL, which is 50 mg/mL. The volume is the dose divided by the concentration: `volume = dose / (250 / 5)`, which is $276 / 50 = 5.52$ mL. Round only now, to the nearest 0.1 mL: 5.5 mL.
+step: Test the function before trusting it. `assert abs(weight_based_dose(15, 18.4, 500) - 276) < 1e-9` passes. Add a case where the cap applies, `assert abs(weight_based_dose(15, 50, 500) - 500) < 1e-9`, because $15 \times 50 = 750$ and the function must return the ceiling, 500.
+step: Check against the module: `rx.dose_by_weight(15, 18.4, 500)` also returns 276. The function agrees with the module, and both agree with the hand calculation. What none of them has checked is whether 15 mg/kg is the right dose for this child's infection; that is a clinical judgment the code cannot make.
+answer: 276 mg, which is 5.5 mL of the 250 mg per 5 mL suspension.
+
+@mistakes
+- Using `max` where a cap needs `min`. The function then returns the larger of the calculated dose and the ceiling, and passes every test that does not reach the cap. Always include a test above the cap.
+- Comparing two floats with `==`. A correct result can differ from the typed answer in the sixteenth digit; use a tolerance.
+- Rounding the dose before dividing by the concentration. Round at the end, once, to the amount that can actually be measured.
+- Treating a passing test as proof that the dose is right for a patient. The test shows that the function does what its author intended; it says nothing about the indication or the input.
+
+@practice num
+prompt: The protocol in use gives 8 mg/kg per dose with a maximum of 400 mg per dose. An invented patient weighs 61.5 kg. What dose in mg would a correct `weight_based_dose(8, 61.5, 400)` return?
+answer: 400
+unit: mg
+check: min(8 * 61.5, 400)
+hint: Compute the dose from the weight first, then compare it with the maximum.
+hint: The product is larger than the maximum, and the maximum is a ceiling.
+solution: $8 \times 61.5 = 492$ mg, which is above the 400 mg ceiling, so the function returns 400 mg. A version that used `max` instead of `min` would return 492 and exceed the protocol's limit.
+
+@practice code
+prompt: Write `dose_mg(per_kg, weight_kg, max_mg=None)` that returns the dose in mg: `per_kg` times `weight_kg`, capped at `max_mg` when a maximum is given. The cap is a ceiling. A dose of 5 mg/kg for 20 kg is 100 mg, or 80 mg if the maximum is 80.
+starter:
+```python
+def dose_mg(per_kg, weight_kg, max_mg=None):
+    pass
+```
+tests:
+```python
+assert abs(dose_mg(5, 20) - 100) < 1e-9
+assert abs(dose_mg(5, 20, 80) - 80) < 1e-9
+assert abs(dose_mg(5, 20, 150) - 100) < 1e-9
+assert abs(dose_mg(10, 7.5, 75) - 75) < 1e-9
+assert abs(dose_mg(0.15, 8.4) - 1.26) < 1e-9
+```
+model:
+```python
+def dose_mg(per_kg, weight_kg, max_mg=None):
+    """Dose in mg: per_kg (mg/kg) times weight_kg, capped at max_mg if given."""
+    dose = per_kg * weight_kg
+    if max_mg is not None:
+        dose = min(dose, max_mg)
+    return dose
+```
+hint: Multiply first. Then, only if a maximum was supplied, take the smaller of the dose and the maximum.
+hint: A default of `None` lets you tell "no maximum" apart from a maximum of zero.
+solution: Multiply to get the dose, and apply `min` against the maximum only when one was given. The third test (a maximum above the calculated dose) and the fourth (a dose exactly at the maximum) catch a version that returns the maximum whenever it is supplied, and the first two together catch one that uses `max`.
+
+@practice code
+prompt: Write `format_dose(mg)` that returns a dose as text for a label: the number, a space and `mg`, with a leading zero when the value is below 1, no trailing zero after a decimal point, and at most two decimal places. `format_dose(0.5)` is `"0.5 mg"`, `format_dose(5)` is `"5 mg"` and `format_dose(1.25)` is `"1.25 mg"`.
+starter:
+```python
+def format_dose(mg):
+    pass
+```
+tests:
+```python
+assert format_dose(5) == "5 mg"
+assert format_dose(5.0) == "5 mg"
+assert format_dose(0.5) == "0.5 mg"
+assert format_dose(1.25) == "1.25 mg"
+assert format_dose(250) == "250 mg"
+assert format_dose(0.1 + 0.2) == "0.3 mg"
+```
+model:
+```python
+def format_dose(mg):
+    """Text for a dose in mg: leading zero, no trailing zero, two decimals at most."""
+    text = f"{mg:.2f}".rstrip("0").rstrip(".")
+    return text + " mg"
+```
+hint: Format the number with two decimal places first, then remove trailing zeros and a trailing point.
+hint: `"250.00".rstrip("0")` gives `"250."`; a second `rstrip(".")` finishes the job without touching the 250.
+solution: Formatting with `.2f` always gives a leading zero and rounds floating-point noise (0.1 + 0.2 becomes 0.30). Stripping zeros and then the point leaves 5 for 5.00 and 0.5 for 0.50. Stripping zeros before the point is removed is safe because the stripping stops at the point, so 250 keeps its zero. A trailing zero after a decimal point is a hazard on a label because 5.0 can be misread as 50.
+
+@practice mc
+prompt: A test `assert dose_mg(0.15, 8.4) == 1.26` fails although the hand calculation is $0.15 \times 8.4 = 1.26$. What is the best repair?
+choice*: Compare within a tolerance: `assert abs(dose_mg(0.15, 8.4) - 1.26) < 1e-9`
+choice: Change the expected value to whatever digits the function printed, so the test passes
+choice: Round the weight to a whole number before multiplying
+choice: Delete the test, because floating-point arithmetic cannot be tested
+hint: Decide whether the function or the test is wrong, then ask what a test should compare.
+solution: The function is right; two floats that agree mathematically can differ in the last binary digit, so the test must compare within a tolerance. Copying the printed digits makes the test depend on the platform's arithmetic and only proves the function agrees with itself. Rounding the weight changes the dose, which is a real error. Floating-point results can be tested; they just need a tolerance.
+
+@practice table
+prompt: The protocol in use gives 6 mg/kg per dose with a maximum of 300 mg per dose, and the suspension is 50 mg/mL. Complete the worksheet a correct program would print for four invented patients. Give the dose in mg and the volume to the nearest 0.01 mL.
+header: Weight (kg) | Dose (mg) | Volume (mL)
+cells: 12.5 | {{75}} | {{1.5}}
+cells: 31 | {{186}} | {{3.72}}
+cells: 58 | {{300}} | {{6}}
+cells: 72 | {{300}} | {{6}}
+check: [x for w in (12.5, 31, 58, 72) for x in (min(6 * w, 300), min(6 * w, 300) / 50)]
+hint: Compute 6 mg/kg times the weight, then apply the 300 mg ceiling, then divide the capped dose by 50 mg/mL.
+hint: The two heaviest patients both reach the ceiling.
+solution: At 12.5 kg the dose is 75 mg (1.5 mL) and at 31 kg it is 186 mg (3.72 mL). At 58 kg the calculated dose is 348 mg and at 72 kg it is 432 mg; both are capped at 300 mg, which is 6 mL. The volume is computed from the capped dose, not the calculated one.
+
+@practice self
+prompt: A colleague writes a dose function, tests it with three weights below the cap, and says "it is validated". In four or five sentences, say what the tests do and do not show, and name two things the function cannot know about a real patient.
+rubric: Says that the tests show the function does what its author intended for those inputs, not that it is correct for every input.
+rubric: Names a missing test (a weight above the cap, the boundary, or an invalid input such as zero or a weight in pounds).
+rubric: Names two things code cannot know: the indication, whether the weight is current, whether the cap belongs to this drug or the units are right.
+hint: Ask what a test written only below the cap would still pass if the cap code were wrong.
+solution: A model answer: "Three tests below the cap show that the multiplication is right for those weights. They would all pass if the cap were missing or used the wrong function, so they do not test the part most likely to hurt a patient; I would add a weight above the cap, one exactly at it, and a weight of zero or a negative one. Even a full test list shows only that the function matches its specification. It cannot know whether this dose suits the patient's indication, whether the weight in the record is current or was typed in pounds, or whether the cap belongs to this drug. A pharmacist still has to check those." The point is that testing is evidence about the code, not about the order.
+
+@quiz code
+prompt: Write `volume_ml(dose_mg, strength_mg, per_ml)` for a liquid whose label gives `strength_mg` milligrams in every `per_ml` millilitres. Return the volume for `dose_mg`, rounded to the nearest 0.1 mL. For a 160 mg per 5 mL liquid, a 90 mg dose is 2.8 mL.
+starter:
+```python
+def volume_ml(dose_mg, strength_mg, per_ml):
+    pass
+```
+tests:
+```python
+assert abs(volume_ml(90, 160, 5) - 2.8) < 1e-9
+assert abs(volume_ml(320, 160, 5) - 10.0) < 1e-9
+assert abs(volume_ml(24, 120, 5) - 1.0) < 1e-9
+assert abs(volume_ml(75, 160, 5) - 2.3) < 1e-9
+assert abs(volume_ml(36, 100, 1) - 0.4) < 1e-9
+```
+model:
+```python
+def volume_ml(dose_mg, strength_mg, per_ml):
+    """Volume in mL for dose_mg of a liquid with strength_mg per per_ml mL, to 0.1 mL."""
+    return round(dose_mg / strength_mg * per_ml, 1)
+```
+hint: The concentration is `strength_mg / per_ml` in mg/mL; divide the dose by it.
+hint: Round once, at the end.
+solution: The dose divided by the strength gives the number of label volumes, and multiplying by the label volume gives mL: $90/160 \times 5 = 2.81$, which rounds to 2.8 mL. Dividing the strength by the dose (inverted) or forgetting the label volume gives values that fail the first test; rounding before the division fails the 75 mg case.
+
+@quiz num
+prompt: An invented patient reports a weight of 143 lb. The protocol in use gives 4 mg/kg per dose, and 1 kg = 2.2 lb for this calculation. A function receives the weight in pounds and forgets to convert. Find the correct dose in mg.
+answer: 260
+unit: mg
+check: 4 * (143 / 2.2)
+hint: Convert the weight to kilograms before multiplying.
+solution: $143/2.2 = 65$ kg, and $4 \times 65 = 260$ mg. The function that skipped the conversion would return $4 \times 143 = 572$ mg, more than double the intended dose: a unit slip that looks like a perfectly ordinary number.
