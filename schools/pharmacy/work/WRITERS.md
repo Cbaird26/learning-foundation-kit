@@ -54,6 +54,13 @@ different model.
 - **Fresh generated problems** exist for every lesson of D2, D10, D13 and P1, written by the lead: 48 generators and
   144 item kinds, in `src/gen/part_d2.js`, `part_d10.js`, `part_d13.js` and `part_p1.js`.
 
+## Keeping the kit current
+
+`python3 scripts/kit_sync.py` mirrors this workspace into `schools/pharmacy` of the handoff kit, skipping build
+output and caches and removing files the workspace no longer has. Run it after every step, then commit and push the
+kit, as the owner asked. `python3 scripts/status_row.py` reads and writes the rows of this school's table in the
+kit's STATUS.md.
+
 ## Waves
 
 1. D1, D2, D3, D6, D7, D9, D11 (written), D8, D12, D14, T1 (in progress)
