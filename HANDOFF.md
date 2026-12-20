@@ -154,7 +154,12 @@ Work one school at a time and commit to this kit after every step, updating STAT
    which is how a stale course was caught in architecture.
 6. **Test the page.** Open `site/<name>.html` in a browser: home, courses, a lesson with math, practice (right and
    wrong answers), a quiz, a final exam, the error log, the Python page if any, phone width and dark mode; the console
-   must show no errors.
+   must show no errors. The automated versions of this live in `tests/`: `ui_test.py` walks the flows, `route_test.py`
+   visits every route, and `exam_test.py` sits every final with its keys. When no browser can be reached from the
+   session, render the built file itself in the container's headless Chromium and look at the screenshots: it is the
+   same file that is served, so a home page, a lesson in dark mode and a page at 390 px answer the visual question,
+   and the run reports page errors and horizontal overflow at the same time. The one thing it cannot show is the
+   webfonts, which the container cannot fetch.
 7. **Publish (with the owner's yes).** Create the public repo `<subject>-learning-foundation`; commit the built page as
    `index.html` plus `publish/README.md` (live link, what the school covers, accuracy and fairness note, no-credit
    note), `publish/THIRD-PARTY-NOTICES.md` if needed, and `.nojekyll`; turn on Pages (main, root); open the live URL.
