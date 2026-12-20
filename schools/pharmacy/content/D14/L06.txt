@@ -1,0 +1,240 @@
+@lesson
+title: Alert fatigue and designing useful alerts
+summary: Measure how often alerts are overridden, suppress repeats and flag rules for review in code, and say what override rates can and cannot show.
+objective: Define alert fatigue and explain how too many low-value alerts can cause important ones to be overridden.
+objective: Compute alert counts, override rates and the share of alerts judged useful from a log, and interpret each with its limits.
+objective: Write code that summarizes an alert log by rule and suppresses repeated alerts within a window.
+objective: Describe design features that make an alert more useful (tiering, context, an action, a reason for override) and the review process that retires or revises a rule.
+reading: Charles Severance, Python for Everybody (py4e.com, free online), the sections on loops and on dictionaries.
+
+@article
+A pharmacist on a hospital's medication safety committee opens a report: in one month the electronic record showed clinicians 2,400 interaction alerts, and the clinicians overrode 2,040 of them. Is the system working? A high override rate could mean that clinicians are careless, that the alerts are almost always irrelevant, or that a few important alerts are buried among many trivial ones. The numbers alone cannot say. Learning to read them, and to design alerts that deserve attention, is the point of this lesson.
+
+### Alert fatigue
+
+**Alert fatigue** is the reduced response to alerts that comes from receiving too many, especially too many that turn out not to matter. Many published studies of drug alerts in electronic records report that clinicians override most interruptive alerts; the figures vary by setting and by how an alert is defined, so a hospital should measure its own. The danger is not that clinicians stop reading: it is that, after hundreds of alerts that were not useful, the one that mattered is dismissed the same way.
+
+### What to measure
+
+From a log in which each alert has a rule, a patient, a day and an action (accepted, which means the order was changed, or overridden), compute for each rule:
+
+- **Alert volume**: how many times it fired, and the rate per 100 orders.
+- **Override rate**: overridden alerts divided by all alerts.
+- **Usefulness**: the share of alerts that a reviewing pharmacist, reading a random sample of the cases, judges to have been clinically useful. This is the harder and more informative number, because it needs people to review a sample.
+
+An override rate is a measure of behavior, not of correctness. Some overrides are right (the clinician knew the patient is monitored), and some accepted alerts are unnecessary changes. A rule with a 96% override rate may be useless, or may be the rule that catches a rare serious event. Look at the reasons given and at a sample of cases before changing it.
+
+### Designing alerts that deserve attention
+
+- **Tier by severity and action.** Interrupt the prescriber only for events that are serious and that can be avoided by an action at order entry. Show other information passively (a message in the order screen) or log it without display.
+- **Give context and an action.** Show the dose, the relevant laboratory value and what to do (a different drug, a monitoring test), not only the pair's names.
+- **Suppress repeats sensibly.** An alert shown again and again for a combination a clinician has already reviewed for this patient is noise. Suppression within a time window reduces volume, but the window must restart or the alert must reappear when something changes (a new dose, a new laboratory result), which a simple rule cannot know.
+- **Ask for a reason.** A coded reason for overriding (for example "patient already monitored") produces data for the review.
+- **Review the rules on a schedule.** Retiring or downgrading a rule reduces noise and may remove a safeguard; keeping it protects against a rare event and adds to the burden. Reasonable safety committees weigh the two differently, which is why the decision is made by a committee with data, not by a threshold in code.
+
+### In code
+
+Counting by rule is a dictionary loop (Lesson 2). Suppression sorts the alerts by day and remembers the last day each (patient, rule) was shown:
+
+```python
+last_shown = {}
+for patient, rule, day in sorted(alerts, key=lambda a: a[2]):
+    key = (patient, rule)
+    if key not in last_shown or day - last_shown[key] >= window:
+        last_shown[key] = day
+        shown.append((patient, rule, day))
+```
+
+### What the code cannot decide
+
+A summary of override rates cannot tell you which alerts were right to override, because it does not see the patients. A suppression rule cannot know that this patient's laboratory results changed yesterday. A list of "rules to review" is a list of where to look, not a decision to retire anything. The statistics are about alerts, and the harm or benefit is about patients, whom the log does not contain.
+
+@example
+title: Reading a month of alerts
+problem: In an invented month a hospital's record shows 2,400 interaction alerts, of which 2,040 were overridden. A pharmacist reads a random sample of 100 of the alerts and judges 12 of them clinically useful. Find the override rate, the share judged useful, and an estimate of the number of useful alerts in the month, then say what the figures do not show.
+step: The override rate is $2040/2400 = 0.85$, or 85%. The acceptance rate is the other 15%.
+step: The share judged useful in the sample is $12/100 = 12\%$. Applied to the whole month: $2400 \times 0.12 = 288$ useful alerts, estimated from a sample of 100, so the estimate carries sampling uncertainty (a different sample of 100 would give a somewhat different figure).
+step: The two numbers do not mean the same thing. The override rate describes what clinicians did; the useful share describes what a reviewer thought of the alerts. If 85% were overridden and only 12% useful, most overrides were probably reasonable. If useful alerts are among the overridden ones, harm may be getting through, and only a review of the overridden alerts, looking for useful ones, can find that.
+step: What the figures do not show: which rules produce the noise (this needs the count by rule), whether any single override led to an event, and what the 88% not judged useful were: some may have been correct and minor, and others wrong. The next step is a count by rule and a review of the highest-volume rules.
+answer: 85% overridden; 12% of the sample judged useful, about 288 useful alerts in the month by estimate; the figures say where to look, not what to switch off.
+
+@mistakes
+- Treating the override rate as a measure of the alert's quality. It measures behavior; a rarely right alert and a very important rare alert can have the same rate.
+- Suppressing repeats forever. A window that never restarts hides the alert at the moment the patient's situation changes.
+- Turning off the highest-volume rule without looking at the cases. A noisy rule may also be the one that catches something serious.
+- Reporting a sample's proportion as if it were exact. A sample of 100 estimates the month's figure with some uncertainty.
+
+@practice num
+prompt: In an invented month a unit's record shows 3,150 interaction alerts, of which 2,583 were overridden. What is the override rate? Give it to the nearest 0.1 percentage point.
+answer: 82
+tol: 0.05
+unit: %
+check: 100 * 2583 / 3150
+hint: Divide the overridden alerts by all alerts and express the ratio as a percentage.
+solution: $2583/3150 = 0.82$, an override rate of 82%. The figure says that clinicians overrode four alerts in five; it does not say whether they were right to.
+
+@practice mc
+prompt: A safety committee finds one interaction rule fires 900 times a month and is overridden 97% of the time. A pharmacist's sample review finds almost none of the alerts useful. Which action is the best first step?
+choice*: Review the rule's logic and the coded override reasons, consider narrowing it (for example to the dose or laboratory value that makes the pair dangerous) or tiering it down, and monitor the effect
+choice: Delete the rule immediately, since clinicians already ignore it
+choice: Keep the rule unchanged, because any alert might save a patient
+choice: Require clinicians to type a free-text reason every time, so that they pay more attention
+hint: Ask how to keep the part of the rule that has value while removing most of the noise.
+solution: A noisy rule usually fires on a pair that is only dangerous in some circumstances, so narrowing it to those circumstances, or moving it to a passive display, keeps the safeguard and removes most of the burden. Deleting it outright may lose a safeguard on the rare dangerous case. Leaving it unchanged ignores the cost of the noise, and adding typing to every override adds burden to an alert that is already ignored. Any change should be followed by new measurements.
+
+@practice code
+prompt: Write `summarize_alerts(log)` for a list of dictionaries with `rule` and `action` (the text `"accepted"` or `"overridden"`). Return a dictionary mapping each rule to a pair `(alerts, override_rate)`, where `alerts` is the number of log entries for that rule and `override_rate` is the fraction of them with action `"overridden"`, between 0 and 1.
+starter:
+```python
+def summarize_alerts(log):
+    pass
+```
+tests:
+```python
+log = [
+    {"rule": "r1", "action": "overridden"},
+    {"rule": "r1", "action": "overridden"},
+    {"rule": "r1", "action": "accepted"},
+    {"rule": "r2", "action": "accepted"},
+    {"rule": "r1", "action": "overridden"},
+    {"rule": "r2", "action": "overridden"},
+    {"rule": "r3", "action": "accepted"},
+]
+s = summarize_alerts(log)
+assert set(s) == {"r1", "r2", "r3"}
+assert s["r1"][0] == 4 and abs(s["r1"][1] - 0.75) < 1e-9
+assert s["r2"][0] == 2 and abs(s["r2"][1] - 0.5) < 1e-9
+assert s["r3"][0] == 1 and abs(s["r3"][1]) < 1e-9
+assert summarize_alerts([]) == {}
+```
+model:
+```python
+def summarize_alerts(log):
+    """Map each rule to (alerts, override_rate) from a list of alert log entries."""
+    counts = {}
+    overridden = {}
+    for entry in log:
+        rule = entry["rule"]
+        counts[rule] = counts.get(rule, 0) + 1
+        if entry["action"] == "overridden":
+            overridden[rule] = overridden.get(rule, 0) + 1
+    return {rule: (n, overridden.get(rule, 0) / n) for rule, n in counts.items()}
+```
+hint: Count all alerts per rule and, separately, the overridden ones; the rate is their ratio.
+hint: A rule that was never overridden has no entry in the overridden counts, so read it with `get(rule, 0)`.
+solution: Two dictionaries do the counting: one for every alert and one for overridden alerts. Dividing `overridden.get(rule, 0)` by the rule's count keeps rules that were never overridden at a rate of 0 and never divides by zero, because a rule only appears in `counts` if it has at least one alert. The last test, an empty log, returns an empty dictionary. The result tells you how often each rule was overridden; it cannot tell you whether the overrides were right.
+
+@practice code
+prompt: Write `suppress_repeats(alerts, window)` for a list of `(patient, rule, day)` tuples. Process the alerts in order of day (alerts on the same day in the order given). Show an alert unless the same patient and rule were last shown fewer than `window` days earlier; a repeat exactly `window` days later is shown again. Return the list of shown alerts, in the order processed.
+starter:
+```python
+def suppress_repeats(alerts, window):
+    pass
+```
+tests:
+```python
+alerts = [("p1", "r1", 1), ("p1", "r1", 3), ("p1", "r1", 8), ("p1", "r2", 3), ("p2", "r1", 3)]
+expected = [("p1", "r1", 1), ("p1", "r2", 3), ("p2", "r1", 3), ("p1", "r1", 8)]
+assert suppress_repeats(alerts, 7) == expected
+assert suppress_repeats(alerts, 5) == expected
+assert suppress_repeats(alerts, 1) == [
+    ("p1", "r1", 1), ("p1", "r1", 3), ("p1", "r2", 3), ("p2", "r1", 3), ("p1", "r1", 8),
+]
+assert suppress_repeats([("p1", "r1", 9), ("p1", "r1", 2)], 10) == [("p1", "r1", 2)]
+assert suppress_repeats([], 7) == []
+```
+model:
+```python
+def suppress_repeats(alerts, window):
+    """Alerts to show; skip a repeat of (patient, rule) within window days of the last."""
+    last_shown = {}
+    shown = []
+    for patient, rule, day in sorted(alerts, key=lambda a: a[2]):
+        key = (patient, rule)
+        if key not in last_shown or day - last_shown[key] >= window:
+            last_shown[key] = day
+            shown.append((patient, rule, day))
+    return shown
+```
+hint: Remember the day each (patient, rule) was last shown, and show an alert only if it is new or the gap is at least the window.
+hint: Sort by day first; Python's `sorted` is stable, so alerts on the same day keep their given order.
+solution: A dictionary keyed by the (patient, rule) pair holds the last day shown, updated only when an alert is shown, so suppressed alerts do not extend the window. Sorting by day first makes the result independent of the order the log was exported in (the fourth test). The comparison `>= window` follows the prompt's boundary: the day-8 alert is exactly 7 days after day 1 and is shown. The code cannot know that the patient's dose changed on day 3 and the repeat is a new situation, which is why real systems reset the window on such events.
+
+@practice table
+prompt: An invented unit's alert log has three rules. Complete the table: the override rate of each rule to the nearest 0.1 percentage point, and the totals row.
+header: Rule | Alerts | Overridden | Override rate (%)
+cells: Rule A | 500 | 460 | {{92}}
+cells: Rule B | 120 | 54 | {{45}}
+cells: Rule C | 80 | 8 | {{10}}
+cells: All rules | {{700}} | {{522}} | {{74.6}}
+check: [100 * 460 / 500, 100 * 54 / 120, 100 * 8 / 80, 500 + 120 + 80, 460 + 54 + 8, round(100 * 522 / 700, 1)]
+hint: For the totals row, add the columns first, then divide; do not average the three rates.
+solution: The rates are 460/500 = 92%, 54/120 = 45% and 8/80 = 10%. The totals are 700 alerts and 522 overridden, so the overall rate is $522/700 = 74.6\%$. Averaging the three rates would give 49%, which weights a rule with 80 alerts the same as one with 500. Rule A produces most of the volume and most of the overrides, so it is the first to review, and Rule C, overridden least, is the one clinicians act on.
+
+@practice matrix
+prompt: A hospital's policy, written for this problem, says: an alert interrupts the prescriber only for an event that is serious and that an action at order entry can prevent; an event that is informative but needs no action at order entry is shown passively on the order screen; an event for which no action is possible is only logged. Classify each situation.
+column: Interrupt the prescriber
+column: Show passively
+column: Log only
+row: A combination of two drugs that can cause a serious reaction, and a safer drug is available to order now => Interrupt the prescriber
+row: A note that a drug is usually taken with food, shown for an order already written correctly => Show passively
+row: A pair that another reviewer judged to have a theoretical interaction with no recommended action at order entry => Log only
+row: A single dose three times a day above the table's single-dose maximum for a drug with a narrow margin of safety => Interrupt the prescriber
+row: A reminder that a laboratory test is due next month, for an order that does not depend on it => Show passively
+hint: Ask whether the event is serious and whether the prescriber can do something about it right now.
+solution: Serious and avoidable at order entry means interrupt: a dangerous pair with an available alternative, or a dose well above the maximum for a narrow-margin drug. Information that helps but needs no immediate action is shown passively. An event with no recommended action gives the clinician nothing to do, so it is logged for the rule review and not displayed. A different policy could draw the lines differently; the exercise is to apply a stated one.
+
+@practice self
+prompt: A committee member says: "Any alert that has ever prevented harm must stay on, so we should never retire a rule." Another says: "Any rule overridden over 95% of the time should go." In five or six sentences, set out the strongest case for each view and say what data you would ask for before the committee decides.
+rubric: States the strongest case for keeping rules (a rare serious event may be prevented by a rarely accepted alert) and for retiring them (noise causes fatigue that harms the effect of other alerts).
+rubric: Does not choose a single threshold as the answer; asks for data about each rule such as the sample review, the override reasons and any events.
+rubric: Proposes a way to reduce noise without losing the safeguard, such as narrowing the rule, tiering it, or monitoring the effect after a change.
+hint: Write one sentence for each side as its supporters would, then list the facts that would change their minds.
+solution: A model answer: "Keeping every rule protects against rare, serious events whose prevention is hard to see, since an alert accepted once in a thousand times may be the one that mattered. Retiring noisy rules protects the response to all the others, because clinicians who override reflexively override the important alert too. I would not decide on an override rate alone. I would ask for the count by rule, the coded override reasons, a pharmacist's review of a sample of both overridden and accepted alerts, and any event reports linked to the rule. Then I would consider narrowing the rule to the circumstances that make it dangerous, tiering it, and measuring again after the change." The point is that both concerns are real and the decision needs data and a plan to check the result.
+
+@quiz code
+prompt: Write `rules_to_review(stats, min_alerts, max_accept_rate)`. `stats` maps a rule name to a pair `(alerts, accepted)`. Return the names of the rules that fired at least `min_alerts` times and whose acceptance rate (`accepted / alerts`) is at most `max_accept_rate`, ordered by the number of alerts, largest first, and by name for ties.
+starter:
+```python
+def rules_to_review(stats, min_alerts, max_accept_rate):
+    pass
+```
+tests:
+```python
+stats = {"a": (500, 20), "b": (500, 100), "c": (60, 3), "d": (900, 45), "e": (900, 300)}
+assert rules_to_review(stats, 100, 0.10) == ["d", "a"]
+assert rules_to_review(stats, 50, 0.10) == ["d", "a", "c"]
+assert rules_to_review(stats, 100, 0.25) == ["d", "a", "b"]
+assert rules_to_review(stats, 100, 0.01) == []
+assert rules_to_review({}, 1, 1) == []
+```
+model:
+```python
+def rules_to_review(stats, min_alerts, max_accept_rate):
+    """Rules with enough alerts and a low acceptance rate, busiest first."""
+    chosen = [
+        (alerts, name)
+        for name, (alerts, accepted) in stats.items()
+        if alerts >= min_alerts and accepted / alerts <= max_accept_rate
+    ]
+    chosen.sort(key=lambda pair: (-pair[0], pair[1]))
+    return [name for alerts, name in chosen]
+```
+hint: Test both conditions, then sort by negative alert count so that larger counts come first, and by name second.
+solution: A rule needs enough alerts for its rate to mean something, and a low acceptance rate; sorting by `(-alerts, name)` puts the busiest first and breaks ties by name. The result is a list of where to look first, not a list of rules to delete: a rule with a low acceptance rate may still be the one that catches a rare serious event, and only a review of its cases can say. Rule b (a 20% acceptance rate) is excluded at the 10% limit and included at 25%, and the minimum count excludes rule c in the first test, whose rate comes from only 60 alerts.
+
+@quiz num
+prompt: A pharmacist reviews a random sample of 80 alerts from one rule and judges 14 clinically useful. The rule fired 2,000 times in the month. Estimate the number of useful alerts in the month, to the nearest whole alert.
+answer: 350
+check: 2000 * 14 / 80
+hint: Apply the sample's proportion to the month's total.
+solution: The sample proportion is $14/80 = 0.175$, and $2000 \times 0.175 = 350$ useful alerts. It is an estimate from a sample of 80, so the true figure is likely to differ somewhat; a larger sample narrows the uncertainty.
+
+@quiz mc
+prompt: A hospital proposes suppressing a repeated interaction alert for the same patient and rule for 30 days after a prescriber has reviewed it. Which safeguard matters most?
+choice*: The alert should appear again if the dose, the drug or a relevant laboratory value changes, because the situation the prescriber reviewed is no longer the same
+choice: The window should be extended to 90 days, since fewer alerts are always safer
+choice: The suppression should also apply to alerts for combinations that are contraindicated, to reduce volume further
+choice: The window should be hidden from pharmacists so they do not rely on it
+hint: Ask what the prescriber's earlier review was about, and what would make it out of date.
+solution: A review applies to the situation that was reviewed. When the dose, the drug or a relevant result changes, the earlier acknowledgment no longer covers the patient, so the alert must reappear. A longer window only extends the period during which a changed situation is hidden, and suppressing alerts for contraindicated combinations removes the alerts that are most worth seeing. Hiding the window from pharmacists makes the system harder to audit, not safer.

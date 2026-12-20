@@ -1,0 +1,269 @@
+@lesson
+title: Reading and cleaning prescription data
+summary: Read a comma-separated prescription file in Python, clean each row by stated rules, and keep a log of every row you reject and why.
+objective: Read a CSV file with the csv module and convert each field to the right type.
+objective: Write cleaning rules for names, units, numbers and missing values, and apply them in one function that either returns a clean row or refuses it with a reason.
+objective: Keep the counts reconciled: every input row ends up either clean or in a reject log with a reason.
+objective: Explain why a clean file is not a correct file, and why cleaning rules must be written down and tested.
+reading: Charles Severance, Python for Everybody (py4e.com, free online), the sections on files and on strings.
+
+@article
+A dispensing system exports fills as a text file of comma-separated values. The first rows look tidy; by row 200 the same drug is spelled three ways, a dose is blank, a unit is written in capitals, and one quantity is "30.5". Before any analysis (adherence, dose checks, counts), the file has to be turned into rows you can trust to mean what they say. Cleaning is not a chore before the real work; it is where most of the errors in the real work are made or prevented.
+
+### Reading the file
+
+A CSV file is lines of text; each line is a row and commas separate the fields. Python's `csv` module reads them correctly, including fields that contain commas inside quotes:
+
+```python
+import csv
+
+with open("fills.csv") as f:
+    for row in csv.DictReader(f):
+        print(row["drug"], row["dose"])
+```
+
+`DictReader` uses the first line as field names and gives each later line as a dictionary. Every value is **text**: `"10"` is not the number 10 until you convert it with `int` or `float`. In this course's exercises the file is created in memory with `write_file(name, text)` and opened in the usual way; real files open the same way.
+
+### Rules, written down
+
+Write each cleaning rule as a sentence before writing it as code, because someone will have to defend it:
+
+- **Whitespace and case.** Strip spaces from every field and lowercase drug names, so that `" Lisinopril "` and `"LISINOPRIL"` match.
+- **Numbers.** Convert doses and quantities with `float` and `int`. A blank or a word makes the conversion raise `ValueError`, which is useful: you catch it and record it.
+- **Units.** Convert every dose to one unit. A dose of 125 mcg becomes 0.125 mg by dividing by 1,000; a unit the code does not recognize is a reject, not a guess.
+- **Impossible values.** A dose of zero or less, a quantity of zero or less, or a fill day before the study began cannot be right.
+- **Duplicates.** The same patient, drug and date twice may be a double export of one fill; whether two fills on one day can be real is a rule you state.
+
+The aim is one function, `clean_row`, that takes a raw row and returns a clean one or raises `ValueError` with a reason. A function that does one thing can be tested with ten rows you made up.
+
+### Never lose a row silently
+
+An analyst who deletes rows that "look wrong" changes the answer in a way nobody can see. Keep two outputs: the clean rows and a **reject log** that holds the line number and the reason for each refusal. Then check that the books balance: the number of input rows equals the clean rows plus the rejects. If it does not, rows were lost somewhere. Report the reject count in the analysis, and look at the reasons: a hundred rows rejected for one reason usually mean a systematic problem upstream (a field renamed, a unit changed), which is more valuable to find than the rows themselves.
+
+Do not repair a value by guessing. If a dose is blank, you cannot supply the usual dose for the drug: the usual dose is not what the patient was dispensed, and a dose-range check that invents values has defeated its own purpose. Excluding the row with a logged reason is honest; imputing may be acceptable in some research settings, but then it is stated, not hidden.
+
+### Clean is not correct
+
+A cleaned row has the right shape. It may still be the wrong patient, a mistyped dose that happens to be plausible (50 for 5), or a fill that was never picked up. Cleaning removes noise it can detect; it cannot detect a mistake that looks like a valid value. For the same reason, the cleaning code needs tests, including rows that should be refused. Real prescription data are protected health information; the files in this course are small and invented.
+
+@example
+title: Cleaning one dirty row and tallying a file
+problem: An invented file has 10 data rows. One raw row reads ` p3 , LISINOPRIL ,10, MG ,30,12` (fields: patient, drug, dose, unit, quantity, fill day). Clean it, and then tally the file: 1 row has a blank dose, 2 rows are exact duplicates of earlier rows, and 1 row has a unit of "g". How many rows are clean, and what must the report say?
+step: Strip every field and lowercase the drug and the unit. The row becomes patient `p3`, drug `lisinopril`, dose `10`, unit `mg`, quantity `30`, fill day `12`.
+step: Convert types: dose to the float 10.0, quantity to the integer 30, fill day to the integer 12. The unit is `mg`, so the dose in milligrams is 10.0. (A dose written 125 in `mcg` would become $125/1000 = 0.125$ mg.)
+step: Tally the file. The blank dose is refused because `float("")` raises `ValueError`. The unit `g` is not in the list the rules recognize, so that row is refused with a reason rather than converted by guesswork. The two duplicates are removed by the duplicate rule. That is $1 + 1 + 2 = 4$ rows out, so $10 - 4 = 6$ rows are clean.
+step: The books balance: 10 rows in, 6 clean and 4 in the reject log with a reason each. The report states the four reasons and the 40% of the file affected, because a reader needs to know that the analysis rests on 6 of 10 rows. The cleaning says nothing about whether the lisinopril dose was the dose the prescriber meant.
+answer: The row cleans to p3, lisinopril, 10.0 mg, 30, day 12; 6 of the 10 rows are clean, and 4 are logged with reasons.
+
+@mistakes
+- Dropping rows that look wrong without logging them. The analysis changes and nobody can tell how; keep a reject log and reconcile the counts.
+- Filling a blank dose with the drug's usual dose. The result looks complete and is invented; exclude the row and say so.
+- Comparing text to numbers. `"10"` and `10` are not equal in Python; convert once, early, in one function.
+- Treating a clean row as a correct row. The data may still have the wrong patient, a plausible wrong dose, or a fill the patient never collected.
+
+@practice num
+prompt: An invented raw file has 260 data rows. The cleaning code rejects 18 of them, each with a logged reason. What percentage of the raw rows is usable? Round to the nearest 0.1 percentage point.
+answer: 93.1
+tol: 0.05
+unit: %
+check: 100 * (260 - 18) / 260
+hint: Subtract the rejected rows, then divide by the rows in the raw file.
+solution: $260 - 18 = 242$ usable rows, and $242/260 = 0.9308$, which is 93.1%. The rejected 6.9% belongs in the report: a reader needs to know how much of the file the result rests on, and whether the 18 rows have something in common.
+
+@practice mc
+prompt: In an invented file, the dose field is blank in 6 of 90 rows. The next step is a dose-range check on every row. What is the best way to handle the blank rows?
+choice*: Exclude them from the check, record each in the reject log with the reason "dose missing", and report the count
+choice: Fill each blank with the median dose of the same drug so that every row can be checked
+choice: Set each blank to 0 so the check runs and flags it
+choice: Drop the rows without recording them, since a blank row carries no information
+hint: Ask what a dose-range check on an invented dose would prove.
+solution: A dose-range check on a dose that was never dispensed proves nothing, so the rows are excluded and the exclusion is recorded and counted. Filling with a median makes every one of those rows look compliant with the range, which is the opposite of a check. A zero would be flagged, but as an out-of-range dose, confusing a missing value with a real one. Dropping silently hides that 6.7% of rows were never checked.
+
+@practice code
+prompt: Write `clean_row(row)` for a dictionary of text fields `patient`, `drug`, `dose`, `unit`, `qty` and `fill_day`. Return a dictionary with `patient` (stripped text), `drug` (stripped, lowercase), `dose_mg` (a float: the dose in mg, converting from `mcg` by dividing by 1,000), `qty` (an int) and `fill_day` (an int). The unit, after stripping and lowercasing, must be `mg` or `mcg`. Raise `ValueError` for any other unit, a dose of zero or less, a quantity of zero or less, or any field that cannot be converted.
+starter:
+```python
+def clean_row(row):
+    pass
+```
+tests:
+```python
+raw = {"patient": " p3 ", "drug": " LISINOPRIL ", "dose": "10", "unit": " MG ",
+       "qty": "30", "fill_day": "12"}
+r = clean_row(raw)
+assert r["patient"] == "p3" and r["drug"] == "lisinopril"
+assert abs(r["dose_mg"] - 10) < 1e-9 and r["qty"] == 30 and r["fill_day"] == 12
+mcg = {"patient": "p1", "drug": "x", "dose": "125", "unit": "mcg", "qty": "60", "fill_day": "4"}
+r = clean_row(mcg)
+assert abs(r["dose_mg"] - 0.125) < 1e-9
+good = {"patient": "p1", "drug": "x", "dose": "5", "unit": "mg", "qty": "10", "fill_day": "1"}
+assert raises(ValueError, clean_row, dict(good, dose=""))
+assert raises(ValueError, clean_row, dict(good, unit="g"))
+assert raises(ValueError, clean_row, dict(good, dose="-5"))
+assert raises(ValueError, clean_row, dict(good, qty="0"))
+assert raises(ValueError, clean_row, dict(good, qty="30.5"))
+```
+model:
+```python
+def clean_row(row):
+    """Clean one raw prescription row, or raise ValueError."""
+    unit = row["unit"].strip().lower()
+    if unit not in ("mg", "mcg"):
+        raise ValueError("unrecognized unit")
+    dose = float(row["dose"])
+    qty = int(row["qty"])
+    if dose <= 0 or qty <= 0:
+        raise ValueError("dose and quantity must be positive")
+    return {
+        "patient": row["patient"].strip(),
+        "drug": row["drug"].strip().lower(),
+        "dose_mg": dose / 1000 if unit == "mcg" else dose,
+        "qty": qty,
+        "fill_day": int(row["fill_day"]),
+    }
+```
+hint: `float("")` and `int("30.5")` already raise `ValueError`; let them, and add your own checks for the unit and the signs.
+hint: Convert micrograms to milligrams by dividing by 1,000, and only for the `mcg` unit.
+solution: Convert with `float` and `int` and let their errors stand: a blank dose or a quantity of "30.5" raises `ValueError` without extra code. Add explicit refusals for an unrecognized unit and for non-positive values. Divide by 1,000 only for micrograms; multiplying, or converting milligram rows too, are the unit slips the 125 mcg test catches. The function refuses rather than guesses, and the caller decides what to log.
+
+@practice code
+prompt: The function `clean_row(row)` is supplied in the starter. Write `load_clean(path)` that reads the CSV file at `path` with `csv.DictReader`, cleans each data row with `clean_row`, and returns a pair `(rows, rejects)`: the list of clean rows, and a list of `(line_number, reason)` for each refused row, where `line_number` counts the header as line 1 (so the first data row is line 2) and `reason` is the text of the `ValueError`.
+starter:
+```python
+import csv
+
+
+def clean_row(row):
+    unit = row["unit"].strip().lower()
+    if unit not in ("mg", "mcg"):
+        raise ValueError("unrecognized unit")
+    dose = float(row["dose"])
+    if dose <= 0:
+        raise ValueError("dose must be positive")
+    return {
+        "patient": row["patient"].strip(),
+        "drug": row["drug"].strip().lower(),
+        "dose_mg": dose / 1000 if unit == "mcg" else dose,
+    }
+
+
+def load_clean(path):
+    pass
+```
+tests:
+```python
+text = "patient,drug,dose,unit\n p1 ,Warfarin,5,MG\np2,warfarin,,mg\n"
+text += "p3,digoxin,125,mcg\np4,digoxin,0.25,g\n"
+write_file("fills.csv", text)
+rows, rejects = load_clean("fills.csv")
+assert [r["patient"] for r in rows] == ["p1", "p3"]
+assert abs(rows[1]["dose_mg"] - 0.125) < 1e-9
+assert [n for n, why in rejects] == [3, 5]
+assert rejects[1][1] == "unrecognized unit"
+assert len(rows) + len(rejects) == 4
+write_file("empty.csv", "patient,drug,dose,unit\n")
+assert load_clean("empty.csv") == ([], [])
+```
+model:
+```python
+import csv
+
+
+def clean_row(row):
+    unit = row["unit"].strip().lower()
+    if unit not in ("mg", "mcg"):
+        raise ValueError("unrecognized unit")
+    dose = float(row["dose"])
+    if dose <= 0:
+        raise ValueError("dose must be positive")
+    return {
+        "patient": row["patient"].strip(),
+        "drug": row["drug"].strip().lower(),
+        "dose_mg": dose / 1000 if unit == "mcg" else dose,
+    }
+
+
+def load_clean(path):
+    """Read a CSV file; return (clean rows, [(line number, reason), ...])."""
+    rows, rejects = [], []
+    with open(path) as f:
+        for number, raw in enumerate(csv.DictReader(f), start=2):
+            try:
+                rows.append(clean_row(raw))
+            except ValueError as error:
+                rejects.append((number, str(error)))
+    return rows, rejects
+```
+hint: `enumerate(reader, start=2)` numbers the data rows from 2, because the header is line 1.
+hint: Put the call to `clean_row` inside `try` and catch `ValueError`, saving the line number and `str(error)`.
+solution: Looping with `enumerate(..., start=2)` gives each row its line number in the file. The `try` and `except ValueError` keep one bad row from stopping the whole load, and the reject list keeps the reason: the books balance, as the last-but-one test checks (4 rows in, 2 clean, 2 refused). Note what the function does not do: it does not look for duplicates or for implausible but valid doses, and a dose of 0.25 that is wrongly labeled `mg` would pass as a perfectly clean row.
+
+@practice table
+prompt: An invented file starts with 40 data rows. The cleaning steps run in order. Step 1 rejects 3 rows with no fill day. Step 2 removes 4 duplicate rows. Step 3 rejects 1 row with a negative dose. Complete the table: the rows remaining after each step, and the percentage of the original 40 rows remaining, to the nearest 0.1 percentage point.
+header: After step | Rows remaining | Share of original (%)
+cells: 1: missing fill day | {{37}} | {{92.5}}
+cells: 2: duplicates | {{33}} | {{82.5}}
+cells: 3: negative dose | {{32}} | {{80}}
+check: [37, 100 * 37 / 40, 33, 100 * 33 / 40, 32, 100 * 32 / 40]
+hint: Subtract each step's rows from the rows left by the step before.
+solution: After step 1 there are $40 - 3 = 37$ rows (92.5%), after step 2 $37 - 4 = 33$ (82.5%) and after step 3 $33 - 1 = 32$ (80%). Each step's loss is recorded, and the report gives a fifth of the file as lost to cleaning.
+
+@practice highlight
+prompt: Below is an import summary written for this problem. Select every statement that a reviewer should challenge because it hides a loss of data or assumes something that was not checked.
+passage: The import read [[412 data lines from the dispensing file]]. [[7 lines had no fill day and were refused and written to the reject log]]. [[Drug names were lowercased and stripped of spaces]]. [[*23 lines with a dose of 0 were dropped and are not in the log]]. [[Doses given in mcg were converted to mg]]. [[*Patient identifiers in a second file were assumed to match this file's without a check]]. [[*Doses above the range limit were set to the limit so the checker would run]]. [[The remaining rows were totalled by patient]].
+hint: Look for steps that remove rows with no record, or that change a value, or that rely on something nobody tested.
+solution: Dropping 23 lines without logging them means the books do not balance and nobody can see what was lost. Assuming two files' identifiers match without a check can join the wrong patients. Setting high doses to the limit rewrites the data to make a check pass, which defeats the check. The refused-and-logged lines, the lowercasing and the unit conversion are documented rules that can be tested.
+
+@practice self
+prompt: A colleague says "I cleaned the data, so the dose analysis is reliable." In four or five sentences, say what cleaning has and has not shown, and what you would add to the report.
+rubric: Says that cleaning makes rows well formed and consistent, and does not show that the values are right (wrong patient, plausible mistyped dose, a fill never collected).
+rubric: Asks for the reject log, the rules, and the counts that reconcile, so the reader can see what was removed.
+rubric: Names at least one check that would find a plausible but wrong value, such as comparison with a second source, or review of a sample against source records.
+hint: Ask what errors would survive every rule you wrote.
+solution: A model answer: "Cleaning shows that each remaining row has the right fields, types and units, and that rows with missing or impossible values were refused and counted. It does not show that a plausible value is correct: a dose of 50 typed for 5, a fill for the wrong patient or a medicine that was never collected would pass every rule. I would add the rules, the reject log with reasons, and the reconciled counts to the report, and compare a random sample of cleaned rows with the source records to estimate how often a clean row is still wrong." The point is that cleaning reduces known problems and the report must say what is still unknown.
+
+@quiz code
+prompt: Write `remove_duplicates(rows)` for a list of dictionaries with `patient`, `drug` and `fill_day`. Two rows are duplicates when all three of those fields match. Return a new list that keeps the first of each group, in the original order. Do not change the input list.
+starter:
+```python
+def remove_duplicates(rows):
+    pass
+```
+tests:
+```python
+rows = [
+    {"patient": "a", "drug": "x", "fill_day": 3, "qty": 30},
+    {"patient": "a", "drug": "y", "fill_day": 3, "qty": 30},
+    {"patient": "a", "drug": "x", "fill_day": 3, "qty": 60},
+    {"patient": "b", "drug": "x", "fill_day": 3, "qty": 30},
+    {"patient": "a", "drug": "x", "fill_day": 33, "qty": 30},
+]
+out = remove_duplicates(rows)
+assert [r["qty"] for r in out] == [30, 30, 30, 30]
+keys = [(r["patient"], r["drug"], r["fill_day"]) for r in out]
+assert keys[2:] == [("b", "x", 3), ("a", "x", 33)]
+assert len(rows) == 5
+assert remove_duplicates([]) == []
+```
+model:
+```python
+def remove_duplicates(rows):
+    """Keep the first row for each (patient, drug, fill_day), in order."""
+    seen = set()
+    kept = []
+    for row in rows:
+        key = (row["patient"], row["drug"], row["fill_day"])
+        if key not in seen:
+            seen.add(key)
+            kept.append(row)
+    return kept
+```
+hint: A tuple of the three fields can go in a set, and a set answers "have I seen this?" in one step.
+solution: Build a key tuple for each row, keep the row only if its key is new, and add the key to the set. The third row has the same key as the first but a different quantity, so it is dropped: whether that is right depends on a rule (a double export, or two fills on one day), which is why the rule is stated and the dropped rows would be logged in real use. Using a set rather than a list of keys makes each check one step.
+
+@quiz num
+prompt: An invented file has 150 rows. The cleaning rules reject 9 rows for a missing dose and 6 rows for an unrecognized unit, and remove 12 duplicates. How many rows remain?
+answer: 123
+check: 150 - 9 - 6 - 12
+hint: Subtract every group that was refused or removed.
+solution: $150 - 9 - 6 - 12 = 123$ rows remain, and the 27 others are in the reject log or the duplicate list with reasons. Reconciling like this (123 + 27 = 150) is the check that no row has been lost without a record.

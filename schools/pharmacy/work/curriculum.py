@@ -169,7 +169,7 @@ OPENINTRO_BIO = ('OpenIntro: Introductory Statistics for the Life and Biomedical
 CPIC = ('Clinical Pharmacogenetics Implementation Consortium (CPIC): guidelines', 'https://cpicpgx.org/guidelines/')
 PY4E = ('Python for Everybody (free book)', 'https://www.py4e.com/book')
 OPENFDA = ('openFDA: public drug data and APIs', 'https://open.fda.gov/')
-DEA_MANUAL = ('DEA: Pharmacist\'s Manual (2022 edition)', 'https://www.deadiversion.usdoj.gov/GDP/(DEA-DC-046R1)(EO-DEA154R1)_Pharmacist\'s_Manual_DEA.pdf')
+DEA_MANUAL = ('DEA Diversion Control Division: Pharmacist\'s Manual', 'https://www.deadiversion.usdoj.gov/GDP/(DEA-DC-046R1)(EO-DEA154R1)_Pharmacist\'s_Manual_DEA.pdf')
 CDC_CEA = ('CDC POLARIS: Cost-Effectiveness Analysis', 'https://www.cdc.gov/polaris/php/economics/cost-effectiveness.html')
 AHRQ_PSNET = ('AHRQ Patient Safety Network (PSNet)', 'https://psnet.ahrq.gov/')
 CDC_STEWARD = ('CDC: Core Elements of Hospital Antibiotic Stewardship Programs', 'https://www.cdc.gov/antibiotic-use/hcp/core-elements/hospital.html')
@@ -356,7 +356,7 @@ C('D13', 'Clinical pharmacokinetics, therapeutic drug monitoring and pharmacogen
   'Individualizing doses: estimating kidney function (creatinine clearance, estimated GFR and the choice of body weight), dosing in kidney disease and dialysis, in liver disease, in obesity and in children and older adults, sampling and interpreting drug levels, aminoglycosides (extended-interval and conventional dosing, individualized from levels), vancomycin (AUC-guided dosing, Bayesian methods and toxicity), phenytoin and other antiseizure drugs (nonlinear kinetics and protein binding), digoxin, lithium and immunosuppressants, and pharmacogenomics (genotypes, phenotypes and CPIC guidelines; clopidogrel, codeine, warfarin, thiopurines and HLA tests).',
   'The same dose can be too much for one patient and too little for another. Clinical pharmacokinetics and pharmacogenomics are where pharmacists most directly individualize therapy, and hospitals rely on pharmacists to run these services.',
   'Estimates kidney function and adjusts doses for it, individualizes aminoglycoside and vancomycin regimens from levels and AUC targets, corrects and interprets phenytoin levels, manages digoxin, lithium and immunosuppressant levels, and turns a pharmacogenomic report into a dosing recommendation.',
-  CPIC,
+  BOURNE_PK,
   [('Estimating kidney function: creatinine clearance, eGFR and body weight', 'Dosing in kidney disease and dialysis', 'Adjust supplied regimens for kidney function.'),
    ('Dosing in liver disease, obesity, children and older adults', 'Sampling and interpreting drug levels', 'Interpret supplied drug levels.'),
    ('Aminoglycosides: extended-interval and conventional dosing', 'Aminoglycosides: individualizing from levels', 'Individualize a supplied aminoglycoside regimen.'),
@@ -364,7 +364,7 @@ C('D13', 'Clinical pharmacokinetics, therapeutic drug monitoring and pharmacogen
    ('Phenytoin and other antiseizure drugs: nonlinear kinetics and protein binding', 'Digoxin, lithium and immunosuppressants', 'Correct and interpret a supplied phenytoin level.'),
    ('Pharmacogenomics: genotypes, phenotypes and CPIC guidelines', 'Pharmacogenomics in practice: clopidogrel, codeine, warfarin, thiopurines and HLA tests', 'Interpret a supplied pharmacogenomic report.')],
   'Run a pharmacokinetics consult service for four supplied patients (an aminoglycoside, vancomycin to an AUC target, phenytoin with a low albumin, and a pharmacogenomic report): calculations shown and checked in Python, a dosing recommendation and monitoring plan for each, and a consult note a prescriber could act on.',
-  supplement=("David Bourne's free online pharmacokinetics course.", [list(BOURNE_PK)]))
+  supplement=("The Clinical Pharmacogenetics Implementation Consortium's guidelines, free, for weeks 11 and 12.", [list(CPIC)]))
 
 C('D14', 'Pharmacy informatics and data analysis in Python', 'P', ['H14', 'D12'], ['D10'],
   'Computing for pharmacists: Python for pharmacy calculations and dose checks, medication records as data, drug identifiers (NDC formats, RxNorm and drug databases), reading and cleaning prescription data, clinical decision support (interaction and dose-range checking) and alert fatigue, simulating pharmacokinetics, adherence measures (proportion of days covered), pharmacovigilance data and disproportionality analysis, statistics and visualization for pharmacy data, e-prescribing and health data standards in outline, and privacy, security, software validation and the responsible use of AI.',
@@ -677,6 +677,63 @@ assert len(codes) == len(set(codes)), codes
 for c in COURSES:
     for r in c['req'] + c['soft']:
         assert r in codes, (c['code'], r)
+# A reading that does not cover the whole syllabus says so here, under the link on the course page: a learner who
+# opens a source expecting the week's topic and does not find it loses trust in every other link on the site. Where no
+# free source covers a part of a course, the honest answer is that the lessons carry it, which they do.
+READING_NOTE = {
+    'D1': "A short document rather than a textbook, which the course returns to every week. The profession, the health "
+          "system and the path to licensure are taught in the lessons, each of which names a free source for its own "
+          "topic; NABP and a state board of pharmacy are where anything about licensure is looked up, because it "
+          "changes.",
+    'D2': "This covers the ground pharmacy shares with nursing: units and conversions, oral medications, and "
+          "intravenous flow and drip rates. It does not cover percent and ratio strength, dilution of a stock, "
+          "alligation, density and specific gravity, body surface area, milliequivalents and milliosmoles, "
+          "isotonicity, prescriptions and days' supply, or parenteral nutrition, and no free textbook of "
+          "pharmaceutical calculations covers them either, so they are taught in full in the lessons; each one names "
+          "the free chemistry chapter that carries the underlying idea where there is one.",
+    'D3': "This covers the physical chemistry of the first six weeks: colligative properties, dissolution, ionization, "
+          "buffers, partitioning, reaction order and the Arrhenius relationship. No free textbook covers the "
+          "formulation half, so surfactants, disperse systems, powders and tablets, modified release, semisolid and "
+          "transdermal products and the sterile and inhaled dosage forms are taught in full in the lessons, with the "
+          "FDA's own guidance pages for dissolution testing, the biopharmaceutics classification system and the "
+          "definitions of modified release.",
+    'D8': "Reading a label is the foundation this course is built on. The conditions, the triage decisions and the "
+          "recommendations are taught in the lessons, which name a free source for each week.",
+    'D9': "The Pink Book covers the immunization weeks. Assessment, communication and medication management are taught "
+          "in the lessons, with the Pharmacists' Patient Care Process as the frame the whole course uses. Vaccine "
+          "schedules change, so every schedule rule a problem needs is stated in the problem itself.",
+    'D11': "This is what sections 503A and 503B allow. The USP compounding chapters are the standards a pharmacy "
+           "actually works to and are not free to read, so every limit, beyond-use date and action level a problem "
+           "needs is stated in the problem itself as the value to use, and the course teaches the practice.",
+    'D13': "This course covers the clinical pharmacokinetics of weeks 1 to 10. The CPIC guidelines, which are "
+           "free, cover the pharmacogenomics of weeks 11 and 12; a CPIC guideline is a primary source and is read as "
+           "one, by finding the gene and drug pair the lesson names and reading what it recommends and how strong it "
+           "says the evidence is.",
+    'D15': "The manual is reissued from time to time, so check the edition on the page rather than relying on a saved "
+           "copy. State law is the half of pharmacy law that no federal source covers, and your own board of pharmacy "
+           "publishes it.",
+    'E1': "One short document, the frame every week of this course uses. The practice itself is taught in the lessons, "
+          "which name a free CDC, AHRQ or professional-body page week by week.",
+    'E2': "This covers the stewardship weeks. The rest of acute care practice is taught in the lessons, which name a "
+          "free source for each week.",
+    'P1': "An outline is a map of what is tested, not study material: the content is in the courses this review draws "
+          "on, and each week names them. Check nabp.pharmacy for the outline in force for the examination you are "
+          "sitting, because it changes.",
+    'P2': "An outline is a map of what is tested, not study material: the content is in the courses this review draws "
+          "on, and each week names them. Check nabp.pharmacy for the outline in force for the examination you are "
+          "sitting, because it changes.",
+    'P3': "The bulletin publishes the rules of the examination and nothing about its content: that is in the courses "
+          "this review draws on, and each week names them. Check nabp.pharmacy for the current bulletin, because it "
+          "changes.",
+    'P4': "An outline is a map and not study material, and state law is the half of this examination that no national "
+          "source covers. Every rule a problem turns on is stated in the problem itself as the value to use, and the "
+          "course says where to look the real one up: your own board of pharmacy.",
+}
+
+for c in COURSES:
+    if c['code'] in READING_NOTE:
+        c['readingNote'] = READING_NOTE[c['code']]
+
 json.dump(COURSES, open(f'{ROOT}/work/courses_raw.json', 'w'), indent=1, ensure_ascii=False)
 json.dump({'stages': [{'key': k, 'name': n, 'blurb': b} for k, n, b in STAGES], 'hours': HOURS, 'finalMin': FINAL_MIN},
           open(f'{ROOT}/work/meta.json', 'w'), indent=1, ensure_ascii=False)

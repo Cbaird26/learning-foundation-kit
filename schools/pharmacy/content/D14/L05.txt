@@ -1,0 +1,248 @@
+@lesson
+title: Clinical decision support: interaction and dose-range checking
+summary: Write dose-range and drug-interaction checks as small rule-driven functions, and state what each rule can and cannot decide.
+objective: Describe clinical decision support (CDS) and the two checks pharmacists meet most often, dose-range checking and drug-interaction checking.
+objective: Write a dose-range checker from a table of limits with inclusive boundaries, and a pair checker whose rules do not depend on the order in which two drugs are listed.
+objective: Adjust a limit by kidney function using an estimated creatinine clearance and a table of bands supplied by a protocol.
+objective: Explain why a silent checker is not a safe order, and name what each check does not know.
+reading: Charles Severance, Python for Everybody (py4e.com, free online), the sections on dictionaries and on loops.
+
+@article
+A prescriber orders a drug at a dose three times what the pharmacy's table allows, or adds a second drug that interacts with the first. The electronic system shows a box. That box is **clinical decision support (CDS)**: software that uses data about a patient and a body of knowledge to present information to a clinician at the moment of a decision. Dose-range and interaction checks are the oldest and commonest kinds, and writing a small one teaches what every one of them can and cannot do.
+
+Every limit and every rule in this course's code is **invented for practice**. They are not dosing recommendations, and a real system draws its knowledge from a maintained drug-information source and local policy.
+
+### A dose-range check
+
+A dose-range rule says that for a drug the single dose should fall between a minimum and a maximum, and the total in a day should not exceed a daily maximum. As a table:
+
+```python
+limits = {"drugx": {"min_single": 25, "max_single": 100, "max_daily": 200}}
+```
+
+The check compares the order with the limits and returns **flags**, not a verdict:
+
+```python
+def check_dose(drug, dose_mg, per_day, limits):
+    rule = limits.get(drug)
+    if rule is None:
+        return ["no_rule"]
+    ...
+```
+
+Decide the boundaries once and test them: a dose exactly equal to the maximum is normally allowed, so the comparison is `dose_mg > rule["max_single"]`, not `>=`. The daily total is `dose_mg * per_day`. A real table has more dimensions: limits that differ by route, by age or weight, by kidney or liver function, and by indication.
+
+### Adjusting for kidney function
+
+Where a protocol ties a limit to kidney function, the code first estimates it. This course uses the Cockcroft-Gault creatinine clearance, $\mathrm{CrCl} = (140 - \text{age}) \times \text{weight} / (72 \times \text{SCr})$, multiplied by 0.85 for a female patient, with the weight stated, and the module's `rx.crcl(age, weight, scr, female)` computes it. The protocol then gives bands, for example a limit for each range of clearance, and the code picks the first band the patient reaches. Institutions differ on which weight to use and on whether to use this estimate or another; the code takes whatever the protocol says and says so.
+
+### An interaction check
+
+An interaction rule is about a **pair**, and a pair has no order: warfarin with ibuprofen is the same pair as ibuprofen with warfarin. Store rules under keys that ignore order. A `frozenset` does that, and it can be a dictionary key:
+
+```python
+rules = {frozenset({"warfarin", "ibuprofen"}): "major"}
+```
+
+Then check every pair of distinct drugs on the list, using `itertools.combinations`, with names lowercased so that `Warfarin` and `warfarin` match. The output is the list of pairs found and their severities, sorted so that it is reproducible.
+
+### What a checker cannot decide
+
+A dose-range checker does not know the indication: a dose above the usual maximum may be correct for a patient under a specialist's protocol, and a dose within range may be wrong for the condition. It does not know the patient beyond the fields it was given, and it does not know whether the weight in the record is current. An interaction checker sees only drugs on the list: a medicine the patient takes but nobody recorded is invisible, a pair absent from the rule table is silent, and a pair in the table cannot say whether this patient's dose, timing and monitoring make the pair acceptable. The table also has a date: knowledge bases are updated, and two sources can disagree.
+
+A checker that raises no flag has told you that no rule it holds was triggered. That is not the same as saying the order is safe, and a pharmacist who treats silence as safety has stopped checking. A real prescription needs a prescriber and pharmacist who know the patient.
+
+@example
+title: One order, one dose check
+problem: Using the invented limits `{"sertraline": {"min_single": 25, "max_single": 200, "max_daily": 200}}`, check an invented order of sertraline 100 mg three times daily. Say what the checker finds and what it cannot say.
+step: The drug has a rule, so the checker continues. The single dose is 100 mg. It is not below the minimum of 25 mg (`100 < 25` is false) and not above the maximum single dose of 200 mg (`100 > 200` is false), so neither single-dose flag is raised.
+step: The daily total is $100 \times 3 = 300$ mg, which is above the invented daily maximum of 200 mg, so the flag `above_max_daily` is raised. The checker returns `["above_max_daily"]`.
+step: What the code cannot say is why the order reads this way. The prescriber may have meant 100 mg once daily and mistyped the frequency, may be titrating, or may intend a dose above the table's ceiling for this patient. The checker has no indication and no history. Its flag sends the order to a pharmacist, who contacts the prescriber.
+step: Had the order been written 100 mg once daily, the daily total of 100 mg is within every limit and the checker returns an empty list. An empty list means no rule was triggered, not that the order is right.
+answer: The checker returns ["above_max_daily"] for 300 mg a day against an invented limit of 200 mg; whether the order is wrong is for a pharmacist to find out.
+
+@mistakes
+- Using `>=` where the limit is inclusive. A dose exactly at the maximum is then flagged as above it and every boundary test fails.
+- Storing an interaction rule under an ordered pair. The rule fires for (warfarin, ibuprofen) and not for (ibuprofen, warfarin); use a `frozenset` or sort the pair.
+- Reading no flags as no problem. The table may not contain the drug, the pair or the patient's circumstance.
+- Matching names without normalizing case and spaces. `"Warfarin "` is not `"warfarin"` to Python.
+
+@practice num
+prompt: Using an invented daily maximum of 2000 mg for a drug, the order reads 750 mg three times daily. What percentage of the daily maximum does the daily total reach? Round to the nearest 0.1 percentage point.
+answer: 112.5
+tol: 0.05
+unit: %
+check: 100 * 750 * 3 / 2000
+hint: Find the daily total first, then divide by the daily maximum.
+solution: The daily total is $750 \times 3 = 2250$ mg, and $2250/2000 = 1.125$, which is 112.5% of the invented limit. Each single dose is far below the maximum a day allows, which is why a check on the single dose alone would not flag it.
+
+@practice mc
+prompt: A dose-range checker returns no flags for an order. Which statement is the most accurate?
+choice*: No rule in the table was triggered; the checker does not know the indication or whether the table covers this patient's circumstances
+choice: The order is safe, because the checker compared it with the limits
+choice: The order is correct for the indication, because dose-range checkers include the diagnosis
+choice: The drug has no interactions, because dose-range checkers also check pairs
+hint: Ask what information the checker was given and what it was not.
+solution: A checker can only report on the rules it holds and the fields it receives. It has no indication, no pairs and no knowledge of circumstances outside the table. Treating its silence as safety is how a missing rule becomes a missed error.
+
+@practice code
+prompt: Write `check_dose(drug, dose_mg, per_day, limits)` where `limits` maps a drug name to a dictionary with `min_single`, `max_single` and `max_daily` (all in mg). Return a sorted list of flags: `"below_min_single"` if the dose is below the minimum, `"above_max_single"` if it is above the maximum, and `"above_max_daily"` if `dose_mg * per_day` is above the daily maximum. A value exactly equal to a limit raises no flag. For a drug with no rule, return `["no_rule"]`.
+starter:
+```python
+def check_dose(drug, dose_mg, per_day, limits):
+    pass
+```
+tests:
+```python
+limits = {"alphamed": {"min_single": 50, "max_single": 400, "max_daily": 1200}}
+assert check_dose("alphamed", 300, 3, limits) == []
+assert check_dose("alphamed", 400, 3, limits) == []
+assert check_dose("alphamed", 400, 4, limits) == ["above_max_daily"]
+assert check_dose("alphamed", 500, 2, limits) == ["above_max_single"]
+assert check_dose("alphamed", 500, 3, limits) == ["above_max_daily", "above_max_single"]
+assert check_dose("alphamed", 25, 1, limits) == ["below_min_single"]
+assert check_dose("betamed", 10, 1, limits) == ["no_rule"]
+```
+model:
+```python
+def check_dose(drug, dose_mg, per_day, limits):
+    """Flags raised by an order against a table of limits (boundaries allowed)."""
+    rule = limits.get(drug)
+    if rule is None:
+        return ["no_rule"]
+    flags = []
+    if dose_mg < rule["min_single"]:
+        flags.append("below_min_single")
+    if dose_mg > rule["max_single"]:
+        flags.append("above_max_single")
+    if dose_mg * per_day > rule["max_daily"]:
+        flags.append("above_max_daily")
+    return sorted(flags)
+```
+hint: Use strict comparisons (`<` and `>`) so that a value equal to a limit is allowed.
+hint: A drug missing from the table is a different result from an order with no flags.
+solution: Look up the rule with `get` so an unknown drug returns `["no_rule"]` instead of raising an error; a checker must distinguish "nothing found" from "nothing to check against". Compare with strict inequalities, which keeps a dose equal to a limit unflagged (the second test). Computing the daily total from dose times frequency catches the order where each dose is in range and the day's total is not (the third test). Sorting the flags makes the output reproducible.
+
+@practice code
+prompt: Write `find_interactions(drugs, rules)`. `drugs` is a list of drug names (any capitalization, possibly with repeats). `rules` maps a `frozenset` of two lowercase drug names to a severity text. Return a sorted list of tuples `(first, second, severity)` for every pair of different drugs on the list that has a rule, with the two names lowercase and in alphabetical order inside each tuple.
+starter:
+```python
+from itertools import combinations
+
+
+def find_interactions(drugs, rules):
+    pass
+```
+tests:
+```python
+rules = {
+    frozenset({"warfarin", "ibuprofen"}): "major",
+    frozenset({"simvastatin", "clarithromycin"}): "major",
+    frozenset({"lisinopril", "potassium chloride"}): "moderate",
+}
+found = find_interactions(["Warfarin", "metoprolol", "IBUPROFEN"], rules)
+assert found == [("ibuprofen", "warfarin", "major")]
+meds = ["lisinopril", "Potassium Chloride", "simvastatin", "clarithromycin"]
+found = find_interactions(meds, rules)
+assert found == [
+    ("clarithromycin", "simvastatin", "major"),
+    ("lisinopril", "potassium chloride", "moderate"),
+]
+assert find_interactions(["warfarin", "warfarin"], rules) == []
+assert find_interactions(["warfarin"], rules) == []
+assert find_interactions([], rules) == []
+```
+model:
+```python
+from itertools import combinations
+
+
+def find_interactions(drugs, rules):
+    """Pairs on the drug list that have a rule: (first, second, severity), sorted."""
+    names = sorted({d.strip().lower() for d in drugs})
+    found = []
+    for first, second in combinations(names, 2):
+        severity = rules.get(frozenset({first, second}))
+        if severity is not None:
+            found.append((first, second, severity))
+    return sorted(found)
+```
+hint: Lowercase the names and put them in a set so that repeats vanish, then sort so each pair comes out in alphabetical order.
+hint: `combinations(names, 2)` gives every pair once; `frozenset({a, b})` is the key that ignores order.
+solution: Normalizing to a sorted set of lowercase names removes repeats and gives each pair a fixed internal order; `combinations` then visits every pair once. The `frozenset` key means the rule matches whichever way the pair is listed. The test with the same drug listed twice checks that a drug is not paired with itself. The checker finds only the pairs in its rules table: the drug `metoprolol` in the first test has no rule, so it is silent, not safe.
+
+@practice table
+prompt: Apply an invented daily maximum to three invented orders. For each, give the daily total in mg and the percentage of the maximum the total reaches, to the nearest 0.1 percentage point.
+header: Order | Daily maximum (mg) | Daily total (mg) | Percent of maximum
+cells: 400 mg three times daily | 1500 | {{1200}} | {{80}}
+cells: 75 mg twice daily | 150 | {{150}} | {{100}}
+cells: 600 mg four times daily | 2000 | {{2400}} | {{120}}
+check: [400 * 3, 100 * 400 * 3 / 1500, 75 * 2, 100 * 75 * 2 / 150, 600 * 4, 100 * 600 * 4 / 2000]
+hint: Multiply the dose by the number of doses a day, then divide by the maximum and multiply by 100.
+solution: The totals are $400 \times 3 = 1200$ mg (80% of 1500), $75 \times 2 = 150$ mg (exactly 100% of 150, which raises no flag because the limit is inclusive) and $600 \times 4 = 2400$ mg (120% of 2000, which does).
+
+@practice matrix
+prompt: For each statement, decide whether a rule-based checker can decide it from the data it is given, or whether it needs a clinician.
+column: The checker can decide this
+column: A clinician must decide this
+row: The daily total of an order is above the table's daily maximum => The checker can decide this
+row: A listed pair of drugs has a rule in the table => The checker can decide this
+row: The dose is appropriate for this patient's indication => A clinician must decide this
+row: The patient takes an over-the-counter product that is not on the list => A clinician must decide this
+row: A pair that is missing from the rule table is safe together => A clinician must decide this
+row: A single dose is below the table's minimum => The checker can decide this
+hint: Ask whether the answer is in the table and the record, or in something the record does not contain.
+solution: A comparison with a limit in the table, or a lookup of a listed pair, is exactly what code does. The indication, a product that was never recorded, and whether a pair that is not in the table is safe all depend on information or judgment outside the checker.
+
+@practice self
+prompt: A hospital's checker has never flagged a particular drug pair, and a colleague concludes that nobody has ever prescribed the pair together. In four or five sentences, give two other explanations and say what you would examine first.
+rubric: Gives at least two alternative explanations, such as the pair is missing from the rule table, the names are not matched (spelling, case or an identifier difference), or the rule has been turned off.
+rubric: Names a first thing to examine that can be tested, such as a test order for the pair, or a search of the rule table for it.
+rubric: States that silence from the checker is not evidence that the event did not happen.
+hint: List every reason the checker could be silent, then choose the quickest one to test.
+solution: A model answer: "The checker may be silent because the pair is not in the rule table, because the table spells the names differently from the orders, or because the rule was disabled or limited to one setting. I would first test it: enter a test order for the pair and see whether a flag appears, and search the table for each drug's identifier. Only if the rule works would I conclude that the pair was rarely ordered, and I would still check the records directly. A checker's silence says only that no rule it holds was triggered." The point is that an absent alert is a hypothesis to test, not a finding.
+
+@quiz code
+prompt: A protocol gives an invented daily maximum by creatinine clearance bands: a list of `(lower_bound, max_daily_mg)` pairs in descending order of `lower_bound`. The limit is that of the first band whose lower bound is at or below the patient's clearance. Write `renal_max_daily(age, weight_kg, scr, female, bands)` that estimates Cockcroft-Gault creatinine clearance with `rx.crcl(age, weight_kg, scr, female)` and returns the daily maximum from the bands.
+starter:
+```python
+import pharmacy as rx
+
+
+def renal_max_daily(age, weight_kg, scr, female, bands):
+    pass
+```
+tests:
+```python
+bands = [(60, 2000), (30, 1000), (0, 500)]
+assert renal_max_daily(68, 60, 1.0, False, bands) == 2000
+assert renal_max_daily(70, 60, 1.2, True, bands) == 1000
+assert renal_max_daily(80, 55, 2.4, True, bands) == 500
+assert renal_max_daily(30, 90, 0.9, False, bands) == 2000
+assert abs(rx.crcl(68, 60, 1.0, False) - 60) < 1e-9
+```
+model:
+```python
+import pharmacy as rx
+
+
+def renal_max_daily(age, weight_kg, scr, female, bands):
+    """Daily maximum (mg) from the first band whose lower bound the clearance reaches."""
+    clearance = rx.crcl(age, weight_kg, scr, female)
+    for lower_bound, max_daily in bands:
+        if clearance >= lower_bound:
+            return max_daily
+    return None
+```
+hint: Compute the clearance once, then walk down the bands and return at the first one the patient reaches.
+hint: A clearance exactly equal to a lower bound belongs to that band.
+solution: The first test is the boundary: a 68-year-old man weighing 60 kg with a serum creatinine of 1.0 mg/dL has a clearance of exactly 60 mL/min, which belongs to the 60 band, so `>=` is right. The second patient's estimate is about 41 mL/min and falls in the middle band; the third is about 16 and falls in the lowest. Which weight goes into the estimate, and whether this equation is the one the protocol means, are stated by the protocol and passed in, not decided by the code. The function returns `None` if no band is reached, so a gap in the table is visible.
+
+@quiz mc
+prompt: A rule is stored as `("warfarin", "ibuprofen"): "major"` in an ordered tuple. An order lists ibuprofen first and warfarin second, and the checker is silent. What is the best fix?
+choice*: Store the rule under a key that ignores order, such as a `frozenset` of the two names, and add a test that lists the pair both ways
+choice: Add a second rule with the pair reversed, and trust that nobody will ever add a pair with only one direction
+choice: Tell prescribers to list warfarin first
+choice: Lower the severity so that the checker fires less often
+hint: Ask whether an interaction has a direction in the order the drugs are listed.
+solution: An interaction between two drugs does not depend on which is written first, so the rule should not either. A `frozenset` key makes the lookup symmetric by construction, and the test with the pair listed both ways would have caught the fault. Duplicating every rule in both orders works only until someone adds one direction and forgets the other. Asking prescribers to change their habits does not fix the software, and changing the severity has nothing to do with the miss.
