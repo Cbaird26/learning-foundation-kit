@@ -21,20 +21,22 @@ LEVEL = {
        "care process in order; most lessons also have a matrix, highlight or cloze item beside their mc, ms and num items."),
  'E': ("Professional practice course (E profile): situations analyzed. Roles, law, regulation, documents, money and procedures described "
        "accurately in principle and without quotation, with federal law separated clearly from what varies by state. self items with model "
-       "answers and rubrics for analyses, notes and plans; mc, ms, matrix, order and highlight items on concepts, procedures and documents; num "
+       "answers and rubrics for analyzes, notes and plans; mc, ms, matrix, order and highlight items on concepts, procedures and documents; num "
        "and table items where the work is numerical (margins, turnover, break-even, reimbursement, cost-effectiveness, adherence). At least four "
        "lessons have a @case (a patient or a pharmacy)."),
  'P': ("Programming course (P profile): every lesson has at least two code items among its practice and quiz items, usually three, each teaching "
        "a real pharmacy computation with fair, complete tests that compare floats with a tolerance. Beside them, num, table and self items on "
        "interpretation and on the limits of what the code computes. The pharmacy module is used as the brief describes."),
  'R': ("Licensure review course (R profile): written as an experienced pharmacist coaching a candidate. The content of the domain, how to "
-       "recognize what an item is asking, the arithmetic to practise, the common traps, and how to reason through an unfamiliar item. Items are "
+       "recognize what an item is asking, the arithmetic to practice, the common traps, and how to reason through an unfamiliar item. Items are "
        "exam-style, original and realistic, with full rationales. At least eight lessons have a @case built as a patient profile, and at least "
        "six have a num or table item. Never reproduce or paraphrase NABP items, practice exam questions or commercial review questions; the exam "
        "facts are exactly the ones the brief lists."),
 }
 
-FAULTS = ("The faults reviews are expected to find most often (avoid them): practice or quiz items that reuse the numbers, patient or situation of "
+FAULTS = ("Two tests to apply to every practice and quiz item before you keep it, because reviews of the courses written so far have found "
+          "the same two faults in every one of them. FIRST: could a learner answer this by searching the article for a sentence that matches? If so it tests recognition, not the idea, and it is a defect however new its numbers are. An item has to apply the idea to facts the lesson does not contain: a new patient, a new product, a conclusion to judge, a decision to make. SECOND: can this item be answered with nothing but its own prompt in front of you? Items are shown one at a time in practice sessions and exams, with no article beside them, so every value, target, reference range, conversion factor, rule and threshold it needs must be in the prompt itself or in the record of the case it belongs to. \"The rule described in this lesson\" is not available to a learner sitting an exam. "
+          "The other faults reviews find most often (avoid them too): practice or quiz items that reuse the numbers, patient or situation of "
           "a worked example, the article or a common-mistakes bullet; quiz items whose answer a practice item already gives; reading lines that "
           "name chapters or sections that may not exist (name the topic when unsure); learner-facing text that mentions \"the brief\" (learners "
           "never see it: state the fact); a specific dose, target concentration, dosing interval, reference range or conversion factor that a "
@@ -154,7 +156,7 @@ NOTES = {
                "committees, medication errors and high-alert medications, safety systems (root cause analysis, failure mode and effects analysis, "
                "just culture), quality measures and value-based care, new services and business plans, then pharmacoeconomics "
                "(cost-minimization, cost-effectiveness, cost-utility, decision and sensitivity analysis, budget impact). num and table items on "
-               "the money and the measures; an error analysed in a case in several lessons; self items for a business case and for a root cause "
+               "the money and the measures; an error analyzed in a case in several lessons; self items for a business case and for a root cause "
                "analysis, with rubrics that reward honest systems thinking rather than blame."),
  # ---------------- the PharmD: pharmacotherapy ----------------
  'T1': ('X', "Course note: X profile; cardiovascular pharmacotherapy I in twelve weeks as the JSON lists them. Risk and the pathophysiology of "

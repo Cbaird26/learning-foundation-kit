@@ -23,7 +23,7 @@ PROFILE_LINE = {
          'records a learner completes.',
     'P': 'a programming course: the code has to run in the browser Python the site ships, with no packages beyond the '
          'standard library and the pharmacy module.',
-    'E': 'a professional practice course: situations analysed, with model answers and rubrics that a learner can mark '
+    'E': 'a professional practice course: situations analyzed, with model answers and rubrics that a learner can mark '
          'themselves against, and contested questions given their strongest case on each side.',
     'X': 'a clinical pharmacotherapy course: patient cases carry the teaching, every target and reference range is '
          'stated in the prompt, and no item turns on a guideline a learner would have to recall.',
@@ -82,7 +82,7 @@ Work through the twelve lessons and the project in order. For each one:
 
 Fix what is plainly wrong: arithmetic, units, rounding, an item that cannot stand alone, a fact stated as current that
 is not, an item that only restates the article. Keep the course's voice; do not rewrite what is already right. Where a
-fix is a judgement call rather than a correction, leave it and say so.
+fix is a judgment call rather than a correction, leave it and say so.
 
 When you have finished, run:
 

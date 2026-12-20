@@ -1,0 +1,298 @@
+@lesson
+title: E-prescribing and health data standards in outline
+summary: Describe how a prescription travels as a structured message, read a simplified structured medication order in code, and say what a standard guarantees and what it leaves to people.
+objective: Outline the path of an electronic prescription and the messages a pharmacy and a prescriber exchange.
+objective: Name the main health data standards (NCPDP SCRIPT, HL7 version 2 and FHIR, the X12 claims transactions) and the terminologies (RxNorm, LOINC, SNOMED CT) and say what each is for.
+objective: Parse a structured sig and a simplified JSON medication order in Python, refusing what it cannot interpret instead of guessing.
+objective: Explain what a standard does not guarantee: that the right drug was chosen, that the sig means what the prescriber meant, or that two systems use the same version.
+reading: Charles Severance, Python for Everybody (py4e.com, free online), the sections on regular expressions and on JSON; and the HL7 FHIR overview at hl7.org/fhir, which describes the resources used for medications in the standard's own words.
+
+@article
+A prescriber in a clinic selects a drug, a strength, a quantity and directions on a screen and presses send. A few seconds later the prescription is in the queue of a pharmacy across town, where a technician sees the patient's name, a drug and the instructions as fields, not as handwriting. Between those two screens a message crossed two systems that were written by different companies and have never met. That it works is the result of **standards**: agreed formats for the message, and agreed codes for the things in it.
+
+### The path of an electronic prescription
+
+In outline, the prescriber's system builds a new-prescription message and sends it, usually through a network operated by an intermediary, to the pharmacy's system, which acknowledges or reports an error. The same channel carries other messages: a pharmacy can send a **change request** (asking the prescriber to approve a different drug, strength or quantity), a **renewal request** (asking for authority to refill) and a prescriber can send a **cancellation**. These messages are defined by the National Council for Prescription Drug Programs (NCPDP) in its **SCRIPT** standard. Electronic prescribing of controlled substances adds federal DEA requirements for the software and for confirming the prescriber's identity, and states differ on when electronic prescriptions are required; check the current federal rules and the state board of pharmacy.
+
+### The standards you meet
+
+| Standard | What it is for |
+| --- | --- |
+| NCPDP SCRIPT | Prescription messages between prescribers and pharmacies |
+| HL7 version 2 | Pipe-delimited messages between hospital systems (orders, results, admissions) |
+| HL7 FHIR | Clinical data as small web resources (patient, medication request, medication dispense) exchanged over web interfaces, usually as JSON |
+| X12 837 and 835 | Claims and the payment and remittance advice that answers them |
+| RxNorm | Names and codes for drugs (Lesson 3) |
+| LOINC | Codes for laboratory tests and clinical observations |
+| SNOMED CT | Codes for clinical findings, conditions and procedures |
+
+A standard fixes the *shape* of the data and, with a terminology, the *codes*. Versions change, and two systems that use different versions or different optional fields may exchange less than their users expect, so real projects test each connection.
+
+### The sig as data
+
+Directions ("the signatura", or sig) are the hardest part of a prescription to structure. A free-text sig such as "1 tab po bid" is read at once by a pharmacist and ambiguously by software: "bid" may be misread, a tablet may mean one strength or another, "as directed" says nothing. Structured sig fields (a dose, a unit, a route, a frequency) can be computed with, which is what a days' supply calculation or a dose-range check (Lesson 5) needs. A program that reads free text should recognize a small set of patterns exactly and **refuse the rest**, handing it to a pharmacist, because a parser that guesses will sometimes be wrong in a way that looks right.
+
+### A simplified FHIR medication request
+
+A FHIR medication request is a JSON object. A simplified one, written for this lesson (a real resource has many more fields and the structure differs between FHIR releases), looks like this:
+
+```python
+{
+  "resourceType": "MedicationRequest",
+  "subject": {"reference": "Patient/p17"},
+  "medicationCodeableConcept": {"coding": [
+      {"system": "http://www.nlm.nih.gov/research/umls/rxnorm", "code": "900123"}]},
+  "dosageInstruction": [{"timing": {"repeat": {"frequency": 2, "period": 1, "periodUnit": "d"}}}]
+}
+```
+
+Python's `json.loads(text)` turns it into dictionaries and lists, and the work is then the dictionary reading of Lesson 2, with `.get` for fields that may be missing. Every identifier here is invented.
+
+### What a standard does not guarantee
+
+A valid message may still be wrong: the wrong drug picked from a list, a default quantity left in, a strength truncated, a sig that means something other than the prescriber intended. A standard does not decide clinical appropriateness, and a valid structured order is still checked by a pharmacist against the patient. Electronic prescribing removes illegible handwriting and many transcription errors and brings new kinds of error, mostly from choosing among similar options on a screen. Treat the message as data to be checked, not as proof. Every prescription here is invented; a real prescription needs a prescriber and pharmacist who know the patient.
+
+@example
+title: Reading a structured sig and a request
+problem: Interpret the sig `Take 2 tablets by mouth every 8 hours`, and then read the frequency from the simplified request above, where `frequency` is 2, `period` is 1 and `periodUnit` is `d`. Find the doses per day each gives and the tablets needed for a 10-day supply, assuming 2 tablets a dose in the sig.
+step: Recognize the pattern exactly: the words "take", a number, "tablet" or "tablets", "by mouth", then a frequency. The number is 2 and the unit is tablets. The frequency "every 8 hours" gives $24/8 = 3$ doses a day, which is a whole number, so the pattern is accepted.
+step: Tablets a day $= 2 \times 3 = 6$. For a 10-day supply the quantity is $6 \times 10 = 60$ tablets.
+step: The request says 2 doses every 1 day, which is 2 doses a day. In code, `frequency / period` is $2/1 = 2.0$ when the unit is `d`; if the unit were `h`, the number of doses a day would be $\text{frequency} \times 24/\text{period}$.
+step: What the code cannot decide: whether 2 tablets every 8 hours suits this patient, or whether the prescriber meant 2 tablets or a total of 2 tablets across the day. If the sig had said "every 5 hours" (24 is not divisible by 5) or "as needed", the parser would return nothing and send it to a pharmacist rather than guess.
+answer: The sig is 2 tablets, 3 times a day, 60 tablets for 10 days; the request gives 2 doses a day. Anything the parser does not recognize goes to a person.
+
+@mistakes
+- Letting a parser guess. A pattern that is "close enough" turns the sig "twice" into 2 a day and sometimes into the wrong thing; accept exact patterns and refuse the rest.
+- Assuming a valid message is a correct one. The format can be perfect while the drug, strength or quantity is wrong.
+- Reading a structure by position instead of by name. Fields move between versions; read with keys and `get`.
+- Treating "every N hours" as N times a day. Doses a day are $24/N$, and a value that is not a whole number (every 5 hours) needs a decision by a person.
+
+@practice num
+prompt: A program that reads free-text sigs recognizes 205 of 250 sigs in a batch and returns nothing for the rest. What percentage is recognized, to the nearest 0.1 percentage point?
+answer: 82
+tol: 0.05
+unit: %
+check: 100 * 205 / 250
+hint: Divide the recognized sigs by all sigs in the batch.
+solution: $205/250 = 0.82$, 82.0%. The other 45 sigs (18.0%) go to a pharmacist, which is the intended behavior for a sig the program cannot read exactly: a program that recognized 100% by guessing would be less safe than one that recognizes 82% exactly.
+
+@practice code
+prompt: Write `parse_sig(text)` that reads a sig of the exact form `take N tablet(s) or capsule(s) by mouth FREQUENCY`, ignoring capitals and extra spaces. `N` is a positive number (it may have a decimal point); the unit is `tablet`, `tablets`, `capsule` or `capsules`; `FREQUENCY` is `once daily`, `twice daily`, `three times daily` or `every H hours` where `H` is a whole number that divides 24. Return a dictionary `{"dose": N as a float, "unit": the unit in the singular, "per_day": doses a day}`. For anything else, return `None`.
+starter:
+```python
+import re
+
+
+def parse_sig(text):
+    pass
+```
+tests:
+```python
+r = parse_sig("Take 1 tablet by mouth twice daily")
+assert r["unit"] == "tablet" and abs(r["dose"] - 1) < 1e-9 and r["per_day"] == 2
+r = parse_sig("  TAKE 2 capsules by mouth every 8 hours ")
+assert r["unit"] == "capsule" and abs(r["dose"] - 2) < 1e-9 and r["per_day"] == 3
+r = parse_sig("take 0.5 tablet by mouth once daily")
+assert abs(r["dose"] - 0.5) < 1e-9 and r["per_day"] == 1
+assert parse_sig("take 1 tablet by mouth every 5 hours") is None
+assert parse_sig("take 1 tablet by mouth bid") is None
+assert parse_sig("take 1 tablet by mouth as needed") is None
+assert parse_sig("take 0 tablets by mouth daily") is None
+assert parse_sig("take 1 tablet by mouth every 0 hours") is None
+assert parse_sig("") is None
+```
+model:
+```python
+import re
+
+PATTERN = re.compile(
+    r"^take (\d+\.?\d*) (tablet|tablets|capsule|capsules) by mouth "
+    r"(once daily|twice daily|three times daily|every (\d+) hours)$"
+)
+FIXED = {"once daily": 1, "twice daily": 2, "three times daily": 3}
+
+
+def parse_sig(text):
+    """Structured fields from an exactly matching sig, or None."""
+    match = PATTERN.match(" ".join(text.lower().split()))
+    if match is None:
+        return None
+    dose = float(match.group(1))
+    if dose <= 0:
+        return None
+    frequency = match.group(3)
+    if frequency in FIXED:
+        per_day = FIXED[frequency]
+    else:
+        hours = int(match.group(4))
+        if hours <= 0 or 24 % hours != 0:
+            return None
+        per_day = 24 // hours
+    unit = match.group(2).rstrip("s")
+    return {"dose": dose, "unit": unit, "per_day": per_day}
+```
+hint: Normalize the text first (lowercase, single spaces), then match the whole text against one pattern.
+hint: Check the dose and the hours after matching: a pattern can match `0` or `5` and still be refused.
+solution: Lowercasing and `" ".join(text.split())` remove capitals and extra spaces, and the anchors `^` and `$` require the whole sig to fit the pattern, so extra words make it fail. A match is not enough: a dose of 0 and an interval that does not divide 24 are refused after the match, because they pass the pattern and fail sense. Returning `None` for `bid` and `as needed` is deliberate: those need a person, and a parser that guessed would turn the unrecognized into a wrong number that looks like a right one. The parser says what the text is; it cannot say whether the dose is right.
+
+@practice code
+prompt: Write `summarize_request(json_text)` that reads a simplified medication request (JSON text) and returns the tuple `(patient_id, rxcui, per_day)`. `patient_id` is the part of `subject.reference` after the `/`. `rxcui` is the `code` of the coding whose `system` is `"http://www.nlm.nih.gov/research/umls/rxnorm"`, or `None` if there is none. `per_day` is the number of doses a day from the first `dosageInstruction`: `frequency / period` if `periodUnit` is `"d"`, `frequency * 24 / period` if it is `"h"`, and `None` for any other unit or if the dosage instruction is missing.
+starter:
+```python
+import json
+
+
+def summarize_request(json_text):
+    pass
+```
+tests:
+```python
+RXNORM = "http://www.nlm.nih.gov/research/umls/rxnorm"
+base = {
+    "resourceType": "MedicationRequest",
+    "subject": {"reference": "Patient/p17"},
+    "medicationCodeableConcept": {"coding": [{"system": RXNORM, "code": "900123"}]},
+    "dosageInstruction": [
+        {"timing": {"repeat": {"frequency": 2, "period": 1, "periodUnit": "d"}}}
+    ],
+}
+pid, code, per_day = summarize_request(json.dumps(base))
+assert pid == "p17" and code == "900123" and abs(per_day - 2) < 1e-9
+def timing(frequency, period, unit):
+    repeat = {"frequency": frequency, "period": period, "periodUnit": unit}
+    return [{"timing": {"repeat": repeat}}]
+
+
+hourly = dict(base, dosageInstruction=timing(1, 8, "h"))
+assert abs(summarize_request(json.dumps(hourly))[2] - 3) < 1e-9
+weekly = dict(base, dosageInstruction=timing(1, 1, "wk"))
+assert summarize_request(json.dumps(weekly))[2] is None
+local = {"coding": [{"system": "http://example.org/local", "code": "L9"}]}
+other = dict(base, medicationCodeableConcept=local)
+assert summarize_request(json.dumps(other))[1] is None
+nodose = {k: v for k, v in base.items() if k != "dosageInstruction"}
+assert summarize_request(json.dumps(nodose))[2] is None
+```
+model:
+```python
+import json
+
+RXNORM = "http://www.nlm.nih.gov/research/umls/rxnorm"
+
+
+def summarize_request(json_text):
+    """(patient id, RxNorm code, doses a day) from a simplified medication request."""
+    request = json.loads(json_text)
+    patient_id = request["subject"]["reference"].split("/")[-1]
+    rxcui = None
+    for coding in request.get("medicationCodeableConcept", {}).get("coding", []):
+        if coding.get("system") == RXNORM:
+            rxcui = coding.get("code")
+            break
+    per_day = None
+    instructions = request.get("dosageInstruction", [])
+    if instructions:
+        repeat = instructions[0].get("timing", {}).get("repeat", {})
+        unit = repeat.get("periodUnit")
+        if unit == "d":
+            per_day = repeat["frequency"] / repeat["period"]
+        elif unit == "h":
+            per_day = repeat["frequency"] * 24 / repeat["period"]
+    return patient_id, rxcui, per_day
+```
+hint: Use `get` with an empty dictionary or list as the default for every field that may be missing.
+hint: Choose the coding by its `system`, not by its position in the list.
+solution: `json.loads` turns the text into nested dictionaries and lists, and every field that might be absent is read with `get` and a default. The code is chosen by matching `system`, because a request may carry several codings (a local code first, an RxNorm code second), and relying on position breaks when they are reordered. An unrecognized period unit returns `None` rather than a guess, as with the sig. The function does not check that the RxNorm code names the drug the prescriber meant, or that the frequency is right for the patient.
+
+@practice table
+prompt: Convert each exact sig into doses per day and the quantity for a 30-day supply. Each dose is given in tablets; give the quantity in tablets (a half tablet counts as 0.5).
+header: Sig | Doses per day | Tablets for 30 days
+cells: 1 tablet every 8 hours | {{3}} | {{90}}
+cells: 2 tablets twice daily | {{2}} | {{120}}
+cells: 0.5 tablet once daily | {{1}} | {{15}}
+check: [24 / 8, 1 * (24 / 8) * 30, 2, 2 * 2 * 30, 1, 0.5 * 1 * 30]
+hint: Doses per day first, then tablets per dose times doses per day times 30.
+solution: Every 8 hours is $24/8 = 3$ doses a day, so $1 \times 3 \times 30 = 90$ tablets. Twice daily with 2 tablets is $2 \times 2 \times 30 = 120$ tablets. One half tablet once daily is $0.5 \times 1 \times 30 = 15$ tablets. A whole-number quantity matters in dispensing; a half tablet needs a tablet that can be split, which the sig does not check.
+
+@practice matrix
+prompt: Match each standard or terminology to what it is mainly used for.
+column: Prescription messages between prescriber and pharmacy
+column: Clinical data exchanged as web resources
+column: Claims and payment
+column: Codes that name drugs or laboratory tests
+row: NCPDP SCRIPT => Prescription messages between prescriber and pharmacy
+row: HL7 FHIR => Clinical data exchanged as web resources
+row: X12 837 => Claims and payment
+row: RxNorm => Codes that name drugs or laboratory tests
+row: LOINC => Codes that name drugs or laboratory tests
+row: X12 835 => Claims and payment
+hint: Ask whether each is about the shape of a message or about naming the things in it.
+solution: SCRIPT defines the prescriber-pharmacy messages. FHIR defines resources such as medication requests that systems exchange over web interfaces. The X12 transactions carry claims (837) and the payment advice that answers them (835). RxNorm names drugs and LOINC names laboratory tests and observations; they are terminologies, the codes that go inside messages.
+
+@practice self
+prompt: A prescriber's system sends a prescription with the sig "1 tab daily" and a quantity of 90. In four or five sentences, say what a pharmacist or a program can check automatically, and what a person must still decide.
+rubric: Names a check a program can do (the quantity against the sig and the days' supply, the drug against the patient's allergies and other medicines, missing fields).
+rubric: Notes that the sig is incomplete in form ("tab" with no strength, no route) and that 90 tablets may be a 90-day supply, which a plan may or may not allow.
+rubric: Says that whether the drug, dose and duration suit the patient is for a pharmacist and prescriber, and that a valid message does not prove it.
+hint: List what the message tells you, what is missing, and what depends on the patient.
+solution: A model answer: "A program can compute that 1 tablet daily with a quantity of 90 gives a 90-day supply, compare it with the plan's limit, and check the drug against the allergies and medicines on file. It cannot tell me whether 'tab' means the strength the prescriber meant, whether the quantity was a default left in, or whether a 90-day supply suits this patient. I would confirm the strength and the intended duration with the prescriber if either is unclear, check the clinical appropriateness for the patient, and dispense once the question is settled." The point is that the message is complete in form and still has to be checked in meaning.
+
+@quiz code
+prompt: Write `rx_problems(order)` for a dictionary describing an electronic prescription. Return a sorted list of problem texts: for each field of `patient`, `drug`, `quantity`, `sig`, `prescriber` and `date` that is missing, `None` or empty text, the text `"missing <field>"`; and `"bad quantity"` if `quantity` is present but is not a number greater than zero (a number written as text is not accepted). A complete, valid order gives an empty list.
+starter:
+```python
+def rx_problems(order):
+    pass
+```
+tests:
+```python
+good = {"patient": "p1", "drug": "x", "quantity": 30, "sig": "take 1 tablet by mouth daily",
+        "prescriber": "d9", "date": "2026-03-01"}
+assert rx_problems(good) == []
+assert rx_problems(dict(good, quantity=0)) == ["bad quantity"]
+assert rx_problems(dict(good, quantity="30")) == ["bad quantity"]
+assert rx_problems(dict(good, sig="  ")) == ["missing sig"]
+assert rx_problems({k: v for k, v in good.items() if k != "date"}) == ["missing date"]
+blank = dict(good, quantity=None, prescriber="")
+assert rx_problems(blank) == ["missing prescriber", "missing quantity"]
+assert len(rx_problems({})) == 6
+```
+model:
+```python
+FIELDS = ("patient", "drug", "quantity", "sig", "prescriber", "date")
+
+
+def rx_problems(order):
+    """Sorted list of problems with an electronic prescription's required fields."""
+    problems = []
+    for field in FIELDS:
+        value = order.get(field)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            problems.append("missing " + field)
+    quantity = order.get("quantity")
+    if quantity is not None:
+        is_number = isinstance(quantity, (int, float)) and not isinstance(quantity, bool)
+        if not (is_number and quantity > 0):
+            problems.append("bad quantity")
+    return sorted(problems)
+```
+hint: A field is missing if it is absent, `None` or only spaces; check the quantity's type before comparing it with 0.
+solution: Reading each field with `get` treats an absent key and a `None` the same, and a text value of only spaces is also missing. A quantity is checked only if present, and only numbers above zero pass (booleans are excluded because `True` is an integer in Python). The result is sorted so it is reproducible. The check is of form: a complete order is not necessarily a correct one, and the function says nothing about whether the quantity or the drug is appropriate.
+
+@quiz num
+prompt: A program recognizes 340 of 400 sigs exactly. The sigs that are not recognized go to a pharmacist, who needs 2.5 minutes for each. How many hours of pharmacist time does a batch of 400 sigs need for those, to the nearest 0.1 hour?
+answer: 2.5
+tol: 0.05
+unit: hours
+check: (400 - 340) * 2.5 / 60
+hint: Find how many sigs are not recognized, then multiply by 2 minutes and convert to hours.
+solution: $400 - 340 = 60$ sigs, and $60 \times 2.5 = 150$ minutes, which is 2.5 hours. A program that guessed every sig would use no pharmacist time on this step and would be less safe; the cost of refusing is the time to read them.
+
+@quiz mc
+prompt: A pharmacy's system finds that a prescription's drug is on back order and needs the prescriber to approve a different strength. Which kind of electronic message fits?
+choice*: A request from the pharmacy to the prescriber to change the prescription, which the prescriber approves or denies
+choice: A new-prescription message from the prescriber, since a different strength is a new prescription
+choice: A cancellation from the prescriber, since the original drug is unavailable
+choice: A claim to the payer, since the plan decides the strength
+hint: Ask who starts the exchange and what answer is needed.
+solution: The pharmacy starts the exchange and needs the prescriber's decision about a change to what was prescribed, which is what a change request is for. A new prescription and a cancellation are messages the prescriber starts. A claim goes to the payer and asks about payment, not about what to dispense.
