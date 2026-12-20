@@ -19,6 +19,7 @@ readings), auto-graded practice, quizzes, a project, a cumulative exam, mastery 
 | Accounting | https://cbaird26.github.io/learning-foundation/accounting/ | `learning-foundation` (folder `accounting/`) | 66 | `acctlf` |
 | Actuarial science | https://cbaird26.github.io/learning-foundation/actuarial-science/ | `learning-foundation` (folder `actuarial-science/`) | 66 | `aslf` |
 | AI and machine learning | https://cbaird26.github.io/ai-learning-foundation/ | `ai-learning-foundation` | 66 | `alf` |
+| Architecture | https://cbaird26.github.io/learning-foundation/architecture/ | `learning-foundation` (folder `architecture/`) | 65 | `archlf` |
 | Coding | https://cbaird26.github.io/coding-learning-foundation/ | `coding-learning-foundation` | 63 | `clf` |
 | Economics | https://cbaird26.github.io/learning-foundation/economics/ | `learning-foundation` (folder `economics/`) | 66 | `econlf` |
 | Electrical and computer engineering | https://cbaird26.github.io/learning-foundation/electrical-and-computer-engineering/ | `learning-foundation` (folder `electrical-and-computer-engineering/`) | 73 | `ecelf` |

@@ -4,11 +4,12 @@ Last updated: 2026-12-20
 
 ## Live
 
-Sixteen schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
-The newest is the Actuarial Science Learning Foundation, live at https://cbaird26.github.io/learning-foundation/actuarial-science/
+Seventeen schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
+The newest is the Architecture Learning Foundation, live at https://cbaird26.github.io/learning-foundation/architecture/
 (a folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer
-engineering, Nursing, Accounting, Psychology and Public health) and listed on the hub. The hub's no-script intro and
-school list name all sixteen schools. In progress: Architecture (queue item 11): built and tested, waiting for the owner's yes to publish (see its section below).
+engineering, Nursing, Accounting, Psychology, Public health and Actuarial science) and listed on the hub. The hub's
+no-script intro and school list name all seventeen schools. Next: queue item 12 (pharmacy, physician assistant,
+dentistry or veterinary medicine; the owner picks which), not started.
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -583,7 +584,7 @@ pull request).
 | P6 | Exam PA review | 13/13 | yes | yes |
 <!-- /actuarial-course-table -->
 
-## In progress: Architecture Learning Foundation (`schools/architecture`)
+## Done: Architecture Learning Foundation (`schools/architecture`)
 
 A school of architecture from kindergarten through a professional degree of the kind the National Architectural
 Accrediting Board (NAAB) accredits (design studios, history and theory, structures, building systems and science,
@@ -604,8 +605,8 @@ by pull request.
 | 4. Independent review of each course | done (Dec 20): all 30 new courses reviewed by a second Claude agent, each followed by lead fact checks logged in work/review_notes.txt (K12 14 fixes, C7 30, C4 21, C1 20, C11 15, C16 31, C3 35, C5 10, C14 20, C6 21, C10 16, C12 19, C8 20, C15 38, C9 36, C17 38, C13 39, C18 51, C19 17, C20 21, J10 21, C21 21, H16 21, H15 24, P1 17, P2 16, P3 13, P4 22, P5 17, P6 17: 701 reviewer fixes). Lead checks corrected, among others, C9's door-swing rule to the 2010 ADA Standards (603.2.3; the brief now lists it), C21's order of precedence among contract documents, P3's order of programming steps, P4's turning circle drawn over a water closet, P5's invisible sealant hotspot and P6's initial decision maker. All 30 are listed in TEAM.md as ready for Codex and Grok second-opinion reviews |
 | 5. Integrate and build | done (Dec 20): all 65 courses revalidated together (0 errors, 0 warnings) and built into one self-contained page (site/architecture-learning-foundation.html, 18.1 MB: 65 courses, 780 lessons, the 48 generators, the drawing renderer, the in-page `building` Python module and the tools; 139 code blocks run in the page); every course in the page compared with its source after the build: all 65 match |
 | 6. Test the page | done (Dec 20): route test of all 65 courses at desktop and phone width: 3,984 visits, 1 problem (long inline code widening a phone page in C21 week 11; fixed for every page by letting inline code wrap), 0 after the fix; every new course's final, midterm and challenge taken with the key in the browser: all graded right (30 finals 15/15, 30 challenges 13/13, every midterm without a problem); the UI flow test passes 27 of 27 (branding, quizzes finished with hotspot misses that reach the error log, saved progress, the courses and path pages, every tool page, and generated problems in every lesson of C7, C10, C12 and C14 graded right with the key; no page errors); privacy scan of the built site: only third-party library authors' and invented example emails. A last comparison of the page with its sources found that C9's project review guide in the page predated a lead fix (the door-swing rule); the page was rebuilt, the only change in it is that sentence, all 65 courses now match their sources, and C9's route test passes again (88 visits, 0 problems) |
-| 7. Publish (owner's yes first) | ready (Dec 20): waiting for the owner's yes |
-| 8. Add to the hub | prepared (Dec 19), not run: scripts/hub_add.py adds the school at `architecture/` (key archlf, colors #826496 light and #e6b4ff dark, chosen at least 10 OKLab units from every other school's color in both themes, a house glyph, the card after AI); checked on a copy of the hub at desktop, phone and dark widths. Runs only after the owner's yes |
+| 7. Publish (owner's yes first) | done (Dec 20): with the owner's yes ("Yes, publish and add to hub"), committed to the hub repository `learning-foundation` as folder `architecture/` (index.html identical to the tested build, README.md, THIRD-PARTY-NOTICES.md; commit 04e4b88); the Pages deployment succeeded on that commit; live at https://cbaird26.github.io/learning-foundation/architecture/ (checked by fetching it: the page loads with its heading and no-script description; neither browser could be reached from this session, so a look at the live page in a browser, as for earlier schools, is still to do the next time one is available) |
+| 8. Add to the hub | done (Dec 20): listed on the hub after AI (color `--c-architecture` #826496, dark #e6b4ff; a house glyph named `house`; key `archlf`), with a README row and the no-script list; the hub now says "Seventeen self-study schools" (checked live by fetching the hub: the intro says seventeen and the no-script list names all seventeen schools, Architecture after AI) |
 
 <!-- architecture-course-table -->
 | Course | Title | Files | Validates | Reviewed |
@@ -654,7 +655,7 @@ by pull request.
 8. Psychology (to the EPPP, with research methods for a PhD) (done, live)
 9. Public health and epidemiology (to the MPH and the CPH exam, with epidemiology PhD prep) (done, live)
 10. Actuarial science (to the ASA exams: P, FM, FAM, SRM, ALTAM or ASTAM, PA and ATPA) (done, live)
-11. Architecture (to the ARE: all six ARE 5.0 divisions) (in progress)
+11. Architecture (to the ARE: all six ARE 5.0 divisions) (done, live)
 12. Pharmacy, physician assistant, dentistry or veterinary medicine (each reuses much of Medicine)
 13. Chemistry and biochemistry (to PhD prep)
 14. Earth and climate science (to graduate study)
@@ -878,3 +879,4 @@ by pull request.
 - 2026-12-20: Architecture: all 30 new courses written and reviewed (701 reviewer fixes plus lead fixes); P5 and P6 reviewed last; TEAM.md marks all 30 ready for second-opinion review; the site rebuilt (18.1 MB) and the final tests running.
 - 2026-12-20: Architecture: route test of all 65 courses passes (3,984 visits; one phone overflow fixed); all 30 new finals graded right with the key; privacy scan clean.
 - 2026-12-20: Architecture: every new course's midterm and challenge graded right with the key (30 challenges 13/13); UI flow test 27/27; the page rebuilt after a last check found one stale sentence in C9's project review guide, and all 65 courses in it now match their sources. Built, tested and ready to publish on the owner's yes.
+- 2026-12-20: Architecture published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/architecture/ (hub folder `architecture/`; the Pages deployment succeeded; both pages fetched live) and listed on the hub (seventeen schools). Its 30 new courses are ready for Codex and Grok second-opinion reviews (see TEAM.md). Next: queue item 12.
