@@ -47,8 +47,9 @@ Read these first, in this order:
 
 ## What you may change
 
-You may edit the files under /home/claude/pharmacy/content/{code}/ and nothing else. The brief, the review guide, the
-validator, the site, the generators and the curriculum belong to the lead: if one of them is wrong, say so in your
+You may edit the files under /home/claude/pharmacy/content/{code}/, and you may append one line to
+/home/claude/pharmacy/work/review_log.txt as the review guide asks. Nothing else: the brief, the review guide, the
+validator, the site, the generators and the curriculum belong to the lead, so if one of them is wrong, say so in your
 report and leave it alone. Do not edit another course. Do not run git.
 
 ## How to review
