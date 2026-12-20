@@ -15,7 +15,7 @@ project management and delivery); and six ARE reviews (Practice Management, Proj
 Analysis, Project Planning & Design, Project Development & Documentation, and Construction & Evaluation).
 
 Each course has 12 weekly lessons (an article, worked examples, common mistakes, and auto-graded practice and quiz
-questions), a week 13–14 project with a review guide, and a cumulative final exam. Skills move through mastery levels
+questions: more than 6,400 in all), a week 13–14 project with a review guide, and a cumulative final exam. Skills move through mastery levels
 with unit quizzes, a midterm and course challenges, and missed questions go into an error log that brings back a
 parallel problem 48 hours later. The ARE reviews use the exam's own question formats (multiple choice,
 check-all-that-apply, hotspots and case studies with code excerpts, contracts, drawings, budgets and schedules), with
@@ -23,8 +23,9 @@ complete worked solutions.
 
 ## Drawings you can click
 
-Plans, sections, elevations, wall sections, details, framing plans and site plans are drawn in the page with
-architectural line weights and material hatches, in light and dark themes. Hotspot questions ask you to click a place
+Plans, sections, elevations, wall sections, details, framing plans and site plans (more than 900 of them in the
+architecture courses) are drawn in the page with architectural line weights and material hatches, in light and dark
+themes. Hotspot questions ask you to click a place
 on a drawing (the layer where condensation can start, the column with the largest tributary area, the exit that meets
 the separation rule, the route segment that is too steep), as the ARE does. They work with a mouse, a touch screen or
 the keyboard (focus the drawing, press Enter to place a mark, and move it with the arrow keys).
@@ -32,7 +33,8 @@ the keyboard (focus the drawing, press Enter to place a mark, and move it with t
 ## Fresh ARE-style problems
 
 Structures I, Environmental systems I and II, and Codes, life safety and accessibility give a fresh, computer-generated
-problem in every practice session: loads and load paths, reactions, trusses, shear and moment, section properties,
+problem in every practice session (48 generators with nearly 300 kinds of problem, each checked on thousands of
+random draws and recomputed independently in Python): loads and load paths, reactions, trusses, shear and moment, section properties,
 stress, deflection and columns; heat flow, heat loss, sun angles and shading, dew point and condensation, daylight and
 energy use; airflow and ducts, ventilation, plumbing, sprinklers, electrical loads, photovoltaics, lighting and
 acoustics; occupancy, construction types, allowable area, occupant load, egress, fire separation and accessibility.
