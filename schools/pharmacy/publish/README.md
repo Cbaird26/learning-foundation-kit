@@ -1,66 +1,72 @@
-# Architecture Learning Foundation
+# Pharmacy Learning Foundation
 
-**Open the school:** https://cbaird26.github.io/learning-foundation/architecture/
+**Open the school:** https://cbaird26.github.io/learning-foundation/pharmacy/
 
-A Khan Academy-style self-study school: 65 courses in five stages, from kindergarten through a professional degree in
-architecture of the kind the National Architectural Accrediting Board (NAAB) accredits to all six divisions of NCARB's
-Architect Registration Examination (ARE 5.0). The stages are elementary, middle and high school (math through calculus
-and statistics, the sciences, reading and writing, history and programming in Python, with drawing and building,
-design and drawing, architectural drafting and design, and art and architecture through history); the architecture
-degree (introduction to architecture, physics, drawing and representation, three design studios and a comprehensive
-studio, two courses of history and theory, structures I and II, building materials and construction, environmental
-systems I and II, site planning and urban design, codes, life safety and accessibility, construction documents and
-specifications, digital design and building performance in Python, sustainable design, professional practice, and
-project management and delivery); and six ARE reviews (Practice Management, Project Management, Programming &
-Analysis, Project Planning & Design, Project Development & Documentation, and Construction & Evaluation).
+A Khan Academy-style self-study school: 82 courses in 8 stages, from kindergarten through a Doctor of
+Pharmacy (PharmD) degree of the kind the Accreditation Council for Pharmacy Education (ACPE) accredits, to review
+courses for the North American Pharmacist Licensure Examination (NAPLEX) and the pharmacy law examinations (the
+state-specific MPJE and the Uniform MPJE). The stages are elementary, middle and high school (counting and measuring
+through calculus and statistics, the sciences, reading and writing, history and government, and programming in
+Python); the pre-pharmacy sciences a PharmD program asks for (general and organic chemistry, biology, biochemistry,
+genetics, anatomy and physiology, microbiology, physics, statistics, and the psychology and sociology behind behavior
+and adherence); the PharmD itself (the profession and practice, pharmaceutical calculations, physical pharmacy and
+dosage forms, immunology, pathology, pharmacology, medicinal chemistry, self-care, the patient care process,
+biopharmaceutics and pharmacokinetics, compounding, drug information and biostatistics, clinical pharmacokinetics and
+pharmacogenomics, informatics in Python, law and ethics, and management, medication safety and pharmacoeconomics);
+pharmacotherapy by body system, twelve courses of it; two advanced practice courses modeled on the final year's
+practice experiences; and four licensure reviews.
 
 Each course has 12 weekly lessons (an article, worked examples, common mistakes, and auto-graded practice and quiz
-questions: more than 6,400 in all), a week 13–14 project with a review guide, and a cumulative final exam. Skills move through mastery levels
-with unit quizzes, a midterm and course challenges, and missed questions go into an error log that brings back a
-parallel problem 48 hours later. The ARE reviews use the exam's own question formats (multiple choice,
-check-all-that-apply, hotspots and case studies with code excerpts, contracts, drawings, budgets and schedules), with
-complete worked solutions.
+questions: 5,557 in all), a week 13-14 project with a review guide, and a cumulative final exam. Skills move
+through mastery levels with unit quizzes, a midterm and course challenges, and a missed question goes into an error
+log that brings back a parallel problem 48 hours later.
 
-## Drawings you can click
+## Patient cases
 
-Plans, sections, elevations, wall sections, details, framing plans and site plans (more than 900 of them in the
-architecture courses) are drawn in the page with architectural line weights and material hatches, in light and dark
-themes. Hotspot questions ask you to click a place
-on a drawing (the layer where condensation can start, the column with the largest tributary area, the exit that meets
-the separation rule, the route segment that is too steep), as the ARE does. They work with a mouse, a touch screen or
-the keyboard (focus the drawing, press Enter to place a mark, and move it with the arrow keys).
+Pharmacotherapy and practice lessons are built on patient records shown in tabs (history, vital signs, laboratory
+results, medications, the administration record, orders, progress notes), which unfold as a case goes on, the way the
+NAPLEX presents a patient profile. Items say which step of the Pharmacists' Patient Care Process they ask for -
+collect, assess, plan, implement, or follow up - and the record holds everything an item needs, along with findings
+that do not matter, because telling those apart is the skill. Every patient, prescriber, pharmacy and document is
+invented for the problem.
 
-## Fresh ARE-style problems
+## Fresh exam-style problems
 
-Structures I, Environmental systems I and II, and Codes, life safety and accessibility give a fresh, computer-generated
-problem in every practice session (48 generators with nearly 300 kinds of problem, each checked on thousands of
-random draws and recomputed independently in Python): loads and load paths, reactions, trusses, shear and moment, section properties,
-stress, deflection and columns; heat flow, heat loss, sun angles and shading, dew point and condensation, daylight and
-energy use; airflow and ducts, ventilation, plumbing, sprinklers, electrical loads, photovoltaics, lighting and
-acoustics; occupancy, construction types, allowable area, occupant load, egress, fire separation and accessibility.
-Every problem states its data and the values to use, and comes with hints and a worked solution; the multiple-choice
-problems take their wrong choices from the errors candidates really make, and many problems are drawings to click.
+Pharmaceutical calculations, biopharmaceutics and pharmacokinetics, clinical pharmacokinetics and therapeutic drug
+monitoring, and the first NAPLEX review give a fresh, computer-generated problem in every practice session:
+48 generators over 144 kinds of problem. Doses and days' supply, concentrations, dilution and
+alligation, milliequivalents and milliosmoles, isotonicity, infusion rates and parenteral nutrition; first-order
+elimination, volume of distribution, clearance, area under the curve, infusions and accumulation, absorption and
+bioavailability, bioequivalence, regimen design, saturable elimination, two compartments and the concentration-effect
+relationship; kidney function and dosing in kidney disease, dialysis, liver disease, obesity, children and older
+adults, aminoglycosides and vancomycin from levels and AUC targets, phenytoin with a low albumin, digoxin and lithium,
+and pharmacogenomic reports.
 
-## Structures and building science tools
+Every problem states its own data and the values to use for it, and comes with hints and a worked solution. Each
+generator is checked on thousands of random draws, every answer key is recomputed independently in Python from the
+problem's own data, and each problem is checked to be solvable from the numbers its prompt actually prints: a key that
+needs more precision than the prompt gives is a bug, and nine of them were found and fixed that way.
 
-Calculators that show their work, each with its formulas, a diagram, a table of results and Python you can copy to
-reproduce it: beams (simple spans, overhangs and cantilevers with point and uniform loads: reactions, shear and moment
-diagrams, maximum moment and shear, and deflection), columns (Euler buckling, slenderness and end conditions), wall and
-roof assemblies (U-factor, the temperature at every face, the dew point and where condensation can start, by the dew
-point and Glaser methods), heat loss (envelope, infiltration and ventilation, and annual heating energy by degree days),
-sun and shading (sun angles, the sun path, profile angles and overhangs) and daylight and lighting (the average
-daylight factor and the lumen method).
+## Calculation tools
 
-## Building performance in Python
+Seven calculators that show their work, each with its formulas, the numbers in them, a table of results and Python you
+can copy to reproduce it: doses (weight-based and by body surface area, with ideal, adjusted and dosing weights),
+concentrations (percentage and ratio strength, dilution, alligation, specific gravity and reconstitution), infusions
+(flow and drip rates, weight-based rates in both directions, and time to complete), electrolytes (milliequivalents,
+millimoles, milliosmoles, sodium chloride equivalents and isotonicity), kidney function (Cockcroft-Gault, the 2021
+CKD-EPI equation and the body weights that go with them), pharmacokinetics (one compartment, by bolus, infusion and
+mouth, at steady state, with parameters from measured levels) and trial statistics (risk, relative risk, the number
+needed to treat, odds ratios, sensitivity and specificity, predictive values and chi-square).
 
-The digital design course and many technical lessons run real Python in your browser with no installation. A built-in
-module, `building`, provides what the courses need: units and scales; geometry, areas, floor area ratio and site
-calculations; beams with exact deflections, trusses by the method of joints, section properties, stresses, column
-buckling and load combinations; R-values, U-factors, heat flow, infiltration and annual heating energy; dew point,
-temperature profiles and the Glaser method; sun position, profile angles and overhangs; daylight factors, the lumen
-method and point illuminance; absorption, reverberation time, sound levels and transmission class; ventilation, ducts,
-electrical loads and photovoltaics; occupant load, egress width, ramps and stairs; and cost, life-cycle cost, practice
-finances, earned value, payment applications and the critical path method.
+## Python in the page
+
+Python exercises run real Python in the browser with no installation and no network, through Brython. A built-in
+module, `pharmacy`, provides what the courses need in 131 functions and classes: units and conversions; body
+size, kidney function and maintenance fluid; doses, concentrations, dilution, alligation, specific gravity and
+reconstitution; milliequivalents, millimoles, milliosmoles, sodium chloride equivalents and isotonic volumes; infusion
+and drip rates; parenteral nutrition; one-compartment pharmacokinetics by every route, at steady state and from
+measured levels, with AUC, Michaelis-Menten kinetics and the Sawchuk-Zaske method; clinical formulas; trial statistics
+and diagnostic measures; pharmacoeconomics and adherence; and physical pharmacy.
 
 ## Using it
 
@@ -73,21 +79,32 @@ you can copy into a chat with Claude.
 
 ## Accuracy, honesty and safety
 
-Every course was written and then independently reviewed, with every computation, drawing and hotspot checked. Facts
-about licensure, the Architectural Experience Program (AXP) and the ARE are as NCARB and NAAB published them in 2026
-(the ARE 5.0 Guidelines of June 2026); requirements change, so check NCARB's and your licensing board's current pages
-before you plan your path. Code values in problems (load factors, occupant load factors, ratings, limits and ratios)
-are given for the problem and are not the requirements of any particular code edition or jurisdiction; the model codes
-are paraphrased, never quoted. The 2010 ADA Standards are quoted only briefly.
+Every new course was written and then independently reviewed by someone who did not write it, with every number
+recomputed from the prompt as a learner reads it.
 
-The ARE reviews are original study material. They are not affiliated with or endorsed by NCARB, NAAB, the American
-Institute of Architects, the International Code Council or any university, and they use no NCARB practice exam
-questions or commercial study materials. Self-study does not award credit, AXP hours or any license.
+Nothing that changes is stated as a current requirement. Guideline recommendations, reference ranges, beyond-use
+limits, standards tables, dosing thresholds, examination rules and vaccine schedules are given in the problem as the
+value to use for that problem, or are named with their source and date and a line telling you to check the current
+one. The facts about the NAPLEX, the MPJE and the UMPJE, ACPE accreditation and licensure are as NABP and ACPE
+published them in 2026; they change, so check nabp.pharmacy and your state board of pharmacy before you plan your
+path. Labels, guidelines, monographs and statutes are paraphrased, never quoted, and no examination item from any
+source is reproduced. Where a standard a pharmacy works to is not free to read, the course says so.
 
-This is education, not professional services: nothing here certifies that a real design is safe, sizes a member for
-construction or interprets a code for a real project. Real work needs the jurisdiction's permits and, where the law
-requires, a licensed architect or engineer. Every person, firm, project and site in the practice and the tools is
-invented for learning. On contested questions (housing, zoning, preservation, public space and climate policy), the
-lessons present the main views fairly and do not tell learners what to believe.
+The review courses are original study material. They are not affiliated with or endorsed by NABP, ACPE, the American
+Pharmacists Association or any school of pharmacy, and they use no NABP practice examination questions or commercial
+review material. Self-study does not award credit, practice hours or any license.
+
+This is education, not medical advice and not pharmacy practice: nothing here is a recommendation for a real patient,
+and no calculation here should be used to prepare or give a medicine. A real prescription needs a prescriber and a
+pharmacist. Every patient, prescriber, pharmacy, product and record in the lessons, the problems and the tools is
+invented for learning; where a real drug is named, any stability, beyond-use or dose figure attached to it in a
+problem is written for that problem and is labeled as such. On contested questions (access to contraception and
+pharmacist conscience, pharmacy benefit managers, supplement regulation, drug pricing, and the recent changes to
+federal vaccine recommendations), the lessons give the strongest case on each side and do not tell learners what to
+believe.
+
+If you are in the United States and someone may have taken too much of a medicine, call Poison Control at
+1-800-222-1222, or 911 if they are unresponsive or having trouble breathing. For thoughts of suicide or self-harm,
+call or text 988.
 
 Third-party software in the page: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
