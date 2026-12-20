@@ -329,11 +329,11 @@ def sql(setup, query):
 ENV['run_c'] = run_c
 ENV['sql'] = sql
 
-# ---------------- the building module for check expressions: bld.beam(20, [('w', 0, 20, 1.5)]).max_moment(), bld.u_factor([...]) ----------------
+# ---------------- the pharmacy module for check expressions: rx.crcl(68, 82, 1.3, True), rx.alligation(70, 5, 20) ----------------
 sys.path.insert(0, '/home/claude/pharmacy/src')
-import pyharness as _pyharness  # installs the building module (the same code the site runs)
-import building as _building
-ENV['bld'] = _building
+import pyharness as _pyharness  # installs the pharmacy module (the same code the site runs)
+import pharmacy as _pharmacy
+ENV['rx'] = _pharmacy
 
 HARNESS = '/home/claude/pharmacy/src/pyharness.py'
 
@@ -404,6 +404,8 @@ def parse_domain(spec):
 WORDS = lambda s: len(re.findall(r'\w+', re.sub(r'\$\$[\s\S]*?\$\$|\$[^$]*\$', ' m ', re.sub(r'```drawing(json)?\n[\s\S]*?\n```', ' fig ', s or '').replace('\\$', ' D '))))
 NGN = {'matrix', 'cloze', 'highlight', 'order', 'journal', 'table'}
 SIM = NGN                      # simulation formats: these, plus any item that joins a @case
+# the five steps of the Pharmacists' Patient Care Process, for case items (ppcp:)
+PPCP = {'collect', 'assess', 'plan', 'implement', 'follow up'}
 AUTO = {'num', 'expr', 'list', 'tuple', 'mc', 'ms', 'code', 'text', 'hotspot'} | NGN
 NEEDS_CHECK = {'num', 'expr', 'list', 'tuple'}
 MODEL_SECS = 2.0       # CPython time limit for a model solution with its tests
@@ -592,7 +594,13 @@ def check_hotspot(item, key, errs, warns, batch):
 
 def check_case(item, key, errs, batch):
     c = item.get('case')
-    if item.get('cjmm'): errs.append(f'{key}: cjmm: belongs to the nursing school; leave it out (simulations here have no clinical judgment steps)')
+    if item['type'] == 'hotspot':
+        errs.append(f'{key}: hotspot items belong to the architecture school; this school uses num, mc, ms, matrix, highlight, cloze, order, table, code and self items (see the brief, Item types)')
+    if item.get('cjmm'): errs.append(f"{key}: cjmm: belongs to the nursing school; this school uses ppcp (the Pharmacists' Patient Care Process step)")
+    if item.get('ppcp') and item['ppcp'] not in PPCP:
+        errs.append(f"{key}: ppcp: {item['ppcp']!r} is not a step of the Pharmacists' Patient Care Process; use one of {', '.join(sorted(PPCP))}")
+    if item.get('ppcp') and not item.get('case'):
+        errs.append(f'{key}: ppcp: only an item that joins a @case names a care-process step')
     if c:
         if not c.get('title'): errs.append(f'{key}: its @case needs a title')
         if not c.get('exhibits'): errs.append(f'{key}: its @case needs at least one exhibit: (first line the tab name, then the record)')
@@ -608,6 +616,38 @@ BIAS = [
     (r'(?i)\bthe obese\b', 'write "people with obesity" (the brief\'s non-stigmatizing language)'),
     (r'(?i)\b(?:a|the) (?:schizophrenic|psychotic|bipolar|anorexic)\b(?! (?:I\b|II\b|cells?\b|neurons?\b|type|disorder|episode|features|symptoms|spectrum|illness|depression|patient|client|person|mood))', 'do not use a diagnosis as a noun for a person (write "a person with schizophrenia")'),
 ]
+
+# Error-prone abbreviations and number forms that pharmacy safety standards tell pharmacies not to write. A lesson may
+# show them inside a quoted prescription or record, so these are checked only outside code spans, fences and exhibits.
+RX_SAFETY = [
+    # a dose in micrograms: "250 ug by mouth". A concentration such as ug/mL or a lab value is standard notation, so a
+    # following slash is allowed.
+    (r'(?i)(?<=\d)\s*(?:\u00b5g|ug)\b(?!\s*/)', 'write "mcg" or "micrograms" for a dose, never "\u00b5g" or "ug" (they are misread as mg)'),
+    # "10 IU of vitamin D" is a dose; "IgE 4,000 IU/mL" is a laboratory unit, so a following slash is allowed.
+    (r'(?<=\d)\s*IU\b(?!\s*/)', 'write "international units" for a dose, never "IU" (it is misread as IV or 10)'),
+    # "20 U of insulin" is a dose; "lipase 1,200 U/L" is a laboratory unit, so a following slash is allowed.
+    (r'(?<=\d)\s*U\b(?!\s*/)', 'write "units" in full after a number, never "U" (it is misread as a zero)'),
+    (r'(?i)\bq\.?\s?d\.?(?=[\s.,;:)]|$)', 'write "daily", never "QD" (it is misread as QID)'),
+    (r'(?i)\bq\.?\s?o\.?\s?d\.?(?=[\s.,;:)]|$)', 'write "every other day", never "QOD" (it is misread as QD or QID)'),
+    (r'(?i)(?<=\d)\s*cc\b', 'write "mL", never "cc" (it is misread as units)'),
+    # A bare leading decimal point is wrong in any scientific writing, and in a dose it is dangerous.
+    (r'(?<![\d.\w])\.\d+\s*(?:mg|mcg|g|kg|mL|L|units|mEq)\b', 'write a leading zero before a decimal point (write "0.5 mg", never ".5 mg": the point can be missed)'),
+]
+# A trailing zero ("5.0 mg") is dangerous on a prescription but correct as a significant figure in chemistry and in
+# laboratory values, which the pre-pharmacy courses are full of, so it is left to the reviewer rather than checked here.
+
+
+def mask_code(text):
+    """The text with fenced blocks, inline code and @case exhibits blanked out (offsets kept, so line numbers hold),
+    because a lesson may legitimately quote an error-prone abbreviation inside a prescription or a record."""
+    def blank(m):
+        return re.sub(r'[^\n]', ' ', m.group(0))
+    out = re.sub(r'```[\s\S]*?```', blank, text)
+    out = re.sub(r'`[^`\n]*`', blank, out)
+    # an exhibit field runs to the next field or section at the start of a line
+    out = re.sub(r'^exhibit:[\s\S]*?(?=^(?:@|[a-z_]+:)|\Z)', blank, out, flags=re.M)
+    out = re.sub(r'^update:[\s\S]*?(?=^(?:@|[a-z_]+:)|\Z)', blank, out, flags=re.M)
+    return out
 
 
 def check_item(item, where, errs, warns, batch):
@@ -722,6 +762,11 @@ def validate(code, only=None):
             for mm in re.finditer(rx, raw):
                 ln = raw[:mm.start()].count('\n') + 1
                 errs.append(f'{w}:{ln}: {msg}')
+        masked = mask_code(raw)
+        for rx, msg in RX_SAFETY:
+            for mm in re.finditer(rx, masked):
+                ln = masked[:mm.start()].count('\n') + 1
+                errs.append(f'{w}:{ln}: {msg}')
         if re.search(r'suicid|self-harm', raw, re.I) and '988' not in raw:
             errs.append(f'{w}: this lesson mentions suicide or self-harm: say once that people in the United States can call or text 988 (the Suicide & Crisis Lifeline) or go to emergency services, as the brief says')
         if not L.get('title'): errs.append(f'{w}: missing title')
@@ -760,18 +805,23 @@ def validate(code, only=None):
         for k, o in enumerate(L.get('objectives', [])): batch['tex'].append({'key': f'{w} objective {k+1}', 'text': o})
         for k, m in enumerate(L.get('mistakes', [])): batch['tex'].append({'key': f'{w} mistake {k+1}', 'text': m})
         lessons.append(L)
-    # drawings and hotspots: an architecture course is visual (new courses, once all twelve lessons parse)
+    # cases and calculations: a pharmacy course teaches on patients and on numbers (new courses, once all twelve lessons parse)
     if not only and not course.get('reusedFrom') and len(lessons) == 12:
         prof, lvl = course.get('profile'), course.get('level')
-        has_hot = lambda L: any(it['type'] == 'hotspot' for it in L['practice'] + L['quiz'])
-        has_draw = lambda L: has_hot(L) or '```drawingjson' in json.dumps(L, ensure_ascii=False)
-        n_hot, n_draw = sum(1 for L in lessons if has_hot(L)), sum(1 for L in lessons if has_draw(L))
-        school = lvl in ('elementary', 'middle', 'high')
-        need_draw = 9 if prof == 'D' else 6 if prof == 'H' else 9 if prof == 'T' else 0
-        need_hot = 4 if school else {'D': 6, 'T': 6, 'X': 6, 'H': 3, 'E': 2, 'P': 2}.get(prof, 0)
-        if school and prof == 'H': need_hot = 3
-        if n_draw < need_draw: errs.append(f'course: only {n_draw} of 12 lessons have a drawing (a ```drawing figure or a hotspot item); this course needs at least {need_draw} (see the brief, Drawings)')
-        if n_hot < need_hot: errs.append(f'course: only {n_hot} of 12 lessons have a hotspot item among practice and quiz; this course needs at least {need_hot} (see the brief, Content standards)')
+        has_case = lambda L: bool(L.get('_cases'))
+        has_num = lambda L: any(it['type'] in ('num', 'table') for it in L['practice'] + L['quiz'])
+        n_case = sum(1 for L in lessons if has_case(L))
+        n_num = sum(1 for L in lessons if has_num(L))
+        # X clinical pharmacotherapy and R exam review teach through patient cases; E professional practice uses them often
+        need_case = {'X': 8, 'R': 8, 'E': 4}.get(prof, 0)
+        # T technical courses and the calculation-heavy reviews need numerical work in most lessons
+        need_num = {'T': 8, 'R': 6, 'P': 6}.get(prof, 0)
+        if n_case < need_case:
+            errs.append(f'course: only {n_case} of 12 lessons have a @case (a patient record with items that use it); '
+                        f'this course needs at least {need_case} (see the brief, Case studies)')
+        if n_num < need_num:
+            errs.append(f'course: only {n_num} of 12 lessons have a num or table item; this course needs at least '
+                        f'{need_num} (see the brief, Items)')
     project = None
     ppath = os.path.join(d, 'project.txt')
     if not only or 'project' in only:
@@ -784,6 +834,10 @@ def validate(code, only=None):
                 for rx, msg in BIAS:
                     for mm in re.finditer(rx, praw):
                         errs.append(f'project.txt:{praw[:mm.start()].count(chr(10)) + 1}: {msg}')
+                pmask = mask_code(praw)
+                for rx, msg in RX_SAFETY:
+                    for mm in re.finditer(rx, pmask):
+                        errs.append(f'project.txt:{pmask[:mm.start()].count(chr(10)) + 1}: {msg}')
                 if re.search(r'suicid|self-harm', praw, re.I) and '988' not in praw:
                     errs.append('project: it mentions suicide or self-harm: say once that people in the United States can call or text 988 (the Suicide & Crisis Lifeline) or go to emergency services, as the brief says')
                 if not project.get('title'): errs.append('project: missing title')

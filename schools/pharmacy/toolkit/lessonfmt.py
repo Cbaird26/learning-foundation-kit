@@ -26,7 +26,7 @@ REPEATABLE = {'objective', 'step', 'hint', 'choice', 'choice*', 'rubric', 'goal'
 KNOWN = {'title', 'summary', 'objective', 'reading', 'problem', 'step', 'answer', 'check', 'nocheck', 'vars', 'domain',
          'tol', 'form', 'const', 'unit', 'lead', 'choice', 'choice*', 'hint', 'solution', 'rubric', 'overview', 'goal',
          'deliverable', 'safety', 'tutor', 'note', 'material', 'starter', 'tests', 'model', 'stdin', 'stdout', 'accept',
-         'column', 'row', 'multi', 'cloze', 'blank', 'condition', 'action', 'parameter', 'passage', 'entry', 'case', 'cjmm',
+         'column', 'row', 'multi', 'cloze', 'blank', 'condition', 'action', 'parameter', 'passage', 'entry', 'case', 'cjmm', 'ppcp',
          'exhibit', 'update', 'account', 'line', 'header', 'cells', 'drawing'}
 CODE_FIELDS = ('starter', 'tests', 'model', 'stdin', 'stdout')
 NGN_TYPES = {'matrix', 'cloze', 'bowtie', 'highlight', 'order', 'journal', 'table'}
@@ -130,6 +130,8 @@ def build_item(sec):
         item['_case'] = f['case'].strip()
     if 'cjmm' in f:
         item['cjmm'] = f['cjmm'].strip().lower()
+    if 'ppcp' in f:
+        item['ppcp'] = f['ppcp'].strip().lower()
     if 'update' in f:
         item['_updates'] = [split_exhibit(v, sec) for v in f['update']]
     if t in NGN_TYPES:

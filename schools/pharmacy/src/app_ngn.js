@@ -325,8 +325,10 @@
     const tabs = c.exhibits.map((e, k) => '<button type="button" role="tab" class="cr-tab' + (k === q.tab ? ' on' : '') + '" aria-selected="' + (k === q.tab) + '" data-tab="' + k + '">' +
       esc(e.tab) + (e.new ? ' <span class="cr-new">Updated</span>' : '') + '</button>').join('');
     const e = c.exhibits[q.tab] || c.exhibits[0];
-    return '<section class="cr" aria-label="Exhibits"><div class="cr-head"><span class="eyebrow">Simulation</span><b>' + mdi(c.title) + '</b></div>' +
-      '<div class="cr-tabs" role="tablist" aria-label="Exhibits">' + tabs + '</div><div class="cr-body" role="tabpanel">' + md(e.body) + '</div></section>';
+    const PPCP = {collect: 'Collect', assess: 'Assess', plan: 'Plan', implement: 'Implement', 'follow up': 'Follow up'};
+    const step = it.ppcp && PPCP[it.ppcp] ? '<span class="cr-step">' + esc(PPCP[it.ppcp]) + '</span>' : '';
+    return '<section class="cr" aria-label="Patient record"><div class="cr-head"><span class="eyebrow">Patient record</span><b>' + mdi(c.title) + '</b>' + step + '</div>' +
+      '<div class="cr-tabs" role="tablist" aria-label="Record tabs">' + tabs + '</div><div class="cr-body" role="tabpanel">' + md(e.body) + '</div></section>';
   }
   function wireExhibits(s, q) {
     $$('.cr-tab').forEach((b) => b.addEventListener('click', () => {
