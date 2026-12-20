@@ -1,4 +1,4 @@
-/* Architecture Learning Foundation — simulation items (matrix, drop-down cloze, highlight, ordered response,
+/* Pharmacy Learning Foundation — simulation items (matrix, drop-down cloze, highlight, ordered response,
    worksheet table and hotspot on a drawing) and the exhibits shown above every item that belongs to a simulation.
    Grading lives in checker.js (ToEChecker.grade); this module renders, wires and describes the items. */
 (function () {

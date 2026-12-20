@@ -1,13 +1,12 @@
-/* Architecture Learning Foundation — the structures and building science tools (#tools, #tools-beam, #tools-column,
-   #tools-wall, #tools-heat, #tools-sun, #tools-light). Every value is computed here with the formulas of the site's
-   Python module (building), and "Copy as Python" gives code that reproduces it. Only the learner's inputs are stored,
+/* Pharmacy Learning Foundation — the pharmacy calculation tools (#tools, #tools-dose, #tools-conc, #tools-infuse,
+   #tools-elec, #tools-kidney, #tools-pk, #tools-stats). Every value is computed here with the formulas of the site's
+   Python module (pharmacy), and "Copy as Python" gives code that reproduces it. Only the learner's inputs are stored,
    in this browser. */
 (function () {
   'use strict';
   const App = window.ToEApp;
   const { esc, $ } = App;
   const Vz = App.Viz;
-  const DR = window.ToEDraw;
 
   // ---------- formatting ----------
   const num = (v, d) => (isFinite(v) ? (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
@@ -21,7 +20,7 @@
   const round = (v, d) => Math.round(v * Math.pow(10, d)) / Math.pow(10, d);
 
   // ---------- stored inputs ----------
-  const KEY = 'archlf-tools-v1';
+  const KEY = 'rxlf-tools-v1';
   function loadAll() { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); return s && typeof s === 'object' ? s : {}; } catch (e) { return {}; } }
   function saveOne(name, p) { try { const all = loadAll(); all[name] = p; localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) { /* storage unavailable */ } }
 
@@ -35,7 +34,7 @@
   function page(o) {
     // o: { name, title, summary, form, help, defaults, fields: [ids], numeric: [ids], compute(p) -> { html, python, after } }
     let p = Object.assign({}, o.defaults, loadAll()[o.name] || {});
-    App.mount('<div class="wrap"><div class="section"><span class="eyebrow"><a href="#tools">Structures and building science tools</a></span><h1 class="lesson-title">' + esc(o.title) + '</h1>' +
+    App.mount('<div class="wrap"><div class="section"><span class="eyebrow"><a href="#tools">Pharmacy calculation tools</a></span><h1 class="lesson-title">' + esc(o.title) + '</h1>' +
       '<p class="lesson-summary">' + o.summary + '</p></div>' +
       '<div class="panel sim-panel"><form class="sim-form" id="t-form" autocomplete="off" onsubmit="return false">' + o.form + '</form></div>' +
       '<div class="sim-out" id="t-out"></div>' +
@@ -76,566 +75,824 @@
   const chart = (o) => Vz.lineChart(o);
 
   // =====================================================================================================================
-  // the same beam method as building.Beam: statics, then the exact piecewise double integration of M/EI
+  // 1. doses and quantities
   // =====================================================================================================================
-  function Beam(L, loads, supports) {
-    const F = loads.reduce((s, l) => s + (l[0] === 'P' ? l[2] : l[0] === 'w' ? l[3] * (l[2] - l[1]) : 0), 0);
-    const M0 = loads.reduce((s, l) => s + (l[0] === 'P' ? l[2] * l[1] : l[0] === 'w' ? l[3] * (l[2] - l[1]) * (l[1] + l[2]) / 2 : l[2]), 0);
-    let reactions, pts, fixed = 0;
-    if (supports === 'cantilever') { reactions = { R: F, M: M0 }; pts = [[0, F]]; fixed = M0; }
-    else if (supports === 'cantilever-right') { reactions = { R: F, M: F * L - M0 }; pts = [[L, F]]; }
-    else {
-      const a = supports[0], b = supports[1];
-      if (!(a >= 0 && a < b && b <= L)) throw new Error('The supports must lie on the beam, the first before the second.');
-      const RB = (M0 - F * a) / (b - a);
-      reactions = { A: F - RB, B: RB }; pts = [[a, F - RB], [b, RB]];
-    }
-    const V = (x, left) => {
-      const inc = left ? (q) => q < x : (q) => q <= x;
-      let v = 0;
-      pts.forEach((r) => { if (inc(r[0])) v += r[1]; });
-      loads.forEach((l) => {
-        if (l[0] === 'P' && inc(l[1])) v -= l[2];
-        else if (l[0] === 'w' && x > l[1]) v -= l[3] * (Math.min(x, l[2]) - l[1]);
-      });
-      return v;
-    };
-    const M = (x, right) => {
-      let m = 0;
-      pts.forEach((r) => { if (r[0] < x) m += r[1] * (x - r[0]); });
-      loads.forEach((l) => {
-        if (l[0] === 'P' && l[1] < x) m -= l[2] * (x - l[1]);
-        else if (l[0] === 'w' && x > l[1]) { const e = Math.min(x, l[2]); m -= l[3] * (e - l[1]) * (x - (l[1] + e) / 2); }
-        else if (l[0] === 'M' && (l[1] < x || (right && l[1] === x))) m += l[2];
-      });
-      if (supports === 'cantilever' && (x > 0 || right)) m -= fixed;
-      return m;
-    };
-    let crit = [0, L];
-    loads.forEach((l) => { crit.push(l[1]); if (l[0] === 'w') crit.push(l[2]); });
-    pts.forEach((r) => crit.push(r[0]));
-    crit = Array.from(new Set(crit.map(Number))).sort((a, b) => a - b);
-    const all = crit.slice();
-    for (let i = 0; i < crit.length - 1; i++) {
-      const a = crit[i], b = crit[i + 1], va = V(a), vb = V(b, true);
-      if (va * vb < 0) all.push(a + (b - a) * va / (va - vb));
-    }
-    all.sort((a, b) => a - b);
-    const maxM = Math.max(...all.map((x) => Math.max(M(x), M(x, true))));
-    const minM = Math.min(...all.map((x) => Math.min(M(x), M(x, true))));
-    const atM = all.reduce((best, x) => (Math.max(Math.abs(M(x)), Math.abs(M(x, true))) > Math.max(Math.abs(M(best)), Math.abs(M(best, true))) ? x : best), all[0]);
-    const maxV = Math.max(...all.map((x) => Math.max(Math.abs(V(x)), Math.abs(V(x, true)))));
-    let cache = null;
-    const step = (a, b, tha, ya, EI) => {
-      const h = b - a;
-      if (h <= 0) return [tha, ya];
-      const ma = M(a, true), mb = M(b);
-      const thb = tha + h / 6 * (ma + 4 * M(a + h / 2) + mb) / EI;
-      return [thb, ya + h / 2 * (tha + thb) + h * h / 12 * (ma - mb) / EI];
-    };
-    const setup = (EI) => {
-      if (cache && cache.EI === EI) return cache;
-      const th = [0], y = [0];
-      for (let i = 0; i < all.length - 1; i++) { const r = step(all[i], all[i + 1], th[i], y[i], EI); th.push(r[0]); y.push(r[1]); }
-      cache = { EI: EI, th: th, y: y };
-      const raw = (x) => { let i = 0; for (let k = 0; k < all.length; k++) if (all[k] <= x) i = k; return step(all[i], x, cache.th[i], cache.y[i], EI)[1]; };
-      let C1, C2;
-      if (supports === 'cantilever') { C1 = 0; C2 = 0; }
-      else if (supports === 'cantilever-right') { C1 = -th[th.length - 1]; C2 = -(y[y.length - 1] + C1 * L); }
-      else { const a = supports[0], b = supports[1], ya = raw(a), yb = raw(b); C1 = -(yb - ya) / (b - a); C2 = -ya - C1 * a; }
-      cache.raw = raw; cache.C1 = C1; cache.C2 = C2;
-      return cache;
-    };
-    const defl = (x, EI) => { const c = setup(EI); return -(c.raw(x) + c.C1 * x + c.C2); };
-    const maxDefl = (EI) => {
-      const f = (x) => defl(x, EI), n = 400;
-      const xs = []; for (let i = 0; i <= n; i++) xs.push(L * i / n);
-      all.forEach((x) => xs.push(x));
-      let best = xs[0]; xs.forEach((x) => { if (f(x) > f(best)) best = x; });
-      let a = Math.max(0, best - L / n), b = Math.min(L, best + L / n);
-      const g = (Math.sqrt(5) - 1) / 2;
-      for (let k = 0; k < 80; k++) { const c = b - g * (b - a), d = a + g * (b - a); if (f(c) > f(d)) b = d; else a = c; }
-      const mid = (a + b) / 2;
-      return f(mid) > f(best) ? { v: f(mid), x: mid } : { v: f(best), x: best };
-    };
-    return { L, loads, supports, reactions, V, M, crit: all, maxM, minM, atM, maxV, defl, maxDefl, total: F };
-  }
-
-  function parsePoints(s) {
-    const out = [];
-    String(s || '').split(/[;\n]+/).map((t) => t.trim()).filter(Boolean).forEach((t) => {
-      const m = /^(-?[\d.]+)\s*(?:@|at)\s*(-?[\d.]+)$/i.exec(t);
-      if (!m) throw new Error('Write point loads as P @ x (kips at feet from the left end), separated by semicolons: "6 @ 10; 4 @ 15". "' + t + '" is not in that form.');
-      out.push(['P', Number(m[2]), Number(m[1])]);
-    });
-    return out;
-  }
-  function parsePartials(s) {
-    const out = [];
-    String(s || '').split(/[;\n]+/).map((t) => t.trim()).filter(Boolean).forEach((t) => {
-      const m = /^(-?[\d.]+)\s*from\s*(-?[\d.]+)\s*to\s*(-?[\d.]+)$/i.exec(t);
-      if (!m) throw new Error('Write partial uniform loads as w from x1 to x2 (kips per foot, feet from the left end): "1.2 from 0 to 8". "' + t + '" is not in that form.');
-      out.push(['w', Number(m[2]), Number(m[3]), Number(m[1])]);
-    });
-    return out;
-  }
-
-  // ---------- 1. beams ----------
-  const BEAM = {
-    name: 'beam', title: 'Beams',
-    summary: 'A simple span, a beam with overhangs or a cantilever, with uniform and point loads: the reactions by statics, the shear and bending moment diagrams, the largest moment and shear, and the deflection from the modulus of elasticity and the moment of inertia.',
-    defaults: { kind: 'simple', L: 20, a: 0, b: 20, w: 1.5, pts: '6 @ 10', parts: '', E: 29000, I: 500, bw: '', dd: '', lim: 360 },
-    fields: ['kind', 'L', 'a', 'b', 'w', 'pts', 'parts', 'E', 'I', 'bw', 'dd', 'lim'],
-    numeric: ['L', 'a', 'b', 'w', 'E', 'I', 'bw', 'dd', 'lim'],
-    form: '<div class="sim-row">' + sel('kind', 'Supports', [['simple', 'simple span: pin and roller at the ends'], ['overhang', 'pin and roller anywhere (overhangs)'], ['cantilever', 'cantilever: fixed at the left end']]) +
-      nfld('L', 'Length L (ft)', 'step="any" min="0.1"') + nfld('a', 'Pin at (ft)', 'step="any" min="0"', 'overhangs only') + nfld('b', 'Roller at (ft)', 'step="any" min="0"', 'overhangs only') + '</div>' +
-      '<div class="sim-row">' + nfld('w', 'Uniform load w (kips/ft)', 'step="any"', 'over the whole length; 0 for none') +
-      tfld('pts', 'Point loads (kips @ ft)', '', 'for example 6 @ 10; 4 @ 15') + tfld('parts', 'Partial uniform loads', '', 'for example 1.2 from 0 to 8') + '</div>' +
-      '<div class="sim-row">' + nfld('E', 'E (ksi)', 'step="any" min="1"', 'steel 29,000') + nfld('I', 'I (in⁴)', 'step="any" min="0"', 'or give a rectangle') +
-      nfld('bw', 'Rectangle width b (in)', 'step="any" min="0"') + nfld('dd', 'Rectangle depth d (in)', 'step="any" min="0"') + nfld('lim', 'Deflection limit L/…', 'step="any" min="1"') + '</div>',
-    help: ['## How the tool works', '',
-      'Loads act downward and lengths are measured from the left end. The reactions come from statics: the sum of vertical forces and the sum of moments about a support are zero. The shear just right of a point is the reactions to its left minus the loads to its left, and the bending moment is the moment of the forces to its left; a moment that bends the beam into a smile (sagging) is positive. The largest moment occurs where the shear passes through zero or under a point load, or over a support of an overhang.', '',
-      'For a simple span with a uniform load $w$, the reactions are $wL/2$, the largest moment is $wL^2/8$ at midspan and the largest deflection is $\\Delta = 5wL^4/(384EI)$. The tool integrates $M/EI$ exactly between the points where the loading changes, so it handles any combination of loads; for deflection it works in kips and inches, so $w$ becomes $w/12$ kips per inch and $L$ becomes $12L$ inches. The bending stress is $f_b = M/S$ with $M$ in kip-inches.'].join('\n'),
-    after(p) { ['a', 'b'].forEach((k) => { const el = $('#t-' + k); if (el) el.disabled = p.kind !== 'overhang'; }); },
+  const DOSE = {
+    name: 'dose', title: 'Doses and quantities',
+    summary: 'A dose from a per-kilogram or per-square-metre order, the quantity to dispense and the days a supply lasts, with the body size the dose depends on.',
+    defaults: { basis: 'kg', per: 25, wt: 18.2, wtu: 'kg', ht: 108, cap: '', freq: 3, days: 10, strength: 250, form: 'per 5 mL' },
+    fields: ['basis', 'per', 'wt', 'wtu', 'ht', 'cap', 'freq', 'days', 'strength', 'form'],
+    numeric: ['per', 'wt', 'ht', 'cap', 'freq', 'days', 'strength'],
+    form: '<div class="sim-row">' + sel('basis', 'Dose ordered', [['kg', 'per kg of body weight'], ['m2', 'per m² of body surface area'], ['flat', 'a flat dose']]) +
+      nfld('per', 'Dose (mg/kg, mg/m² or mg)', 'step="any" min="0"') + nfld('cap', 'Maximum single dose (mg)', 'step="any" min="0"', 'optional') + '</div>' +
+      '<div class="sim-row">' + nfld('wt', 'Body weight', 'step="any" min="0.1"') + sel('wtu', 'Weight unit', [['kg', 'kilograms'], ['lb', 'pounds']]) +
+      nfld('ht', 'Height (cm)', 'step="any" min="10"', 'for body surface area') + '</div>' +
+      '<div class="sim-row">' + nfld('freq', 'Doses a day', 'step="any" min="0.1"') + nfld('days', 'Days of therapy', 'step="any" min="0.1"') +
+      nfld('strength', 'Product strength (mg)', 'step="any" min="0.0001"') + sel('form', 'Product', [['per 5 mL', 'liquid, per 5 mL'], ['per mL', 'liquid, per mL'], ['tablet', 'per tablet or capsule']]) + '</div>',
+    help: ['## Working a dose',
+      '',
+      'Set the dose up as a chain of units that cancel, so the answer can only come out in the unit you want:',
+      '',
+      '$$\\text{dose} = \\frac{\\text{mg}}{\\text{kg}} \\times \\text{kg}, \\qquad \\text{volume} = \\text{dose (mg)} \\times \\frac{\\text{mL}}{\\text{mg}}.$$',
+      '',
+      'Pounds become kilograms at 1 kg = 2.2 lb. Body surface area uses the Mosteller formula',
+      '',
+      '$$\\text{BSA (m}^2) = \\sqrt{\\frac{\\text{height (cm)} \\times \\text{weight (kg)}}{3600}}.$$',
+      '',
+      'Check the result against the product you have: a dose that needs 2.4 tablets or 0.3 mL of a liquid for an infant is a sign to re-read the order, pick another strength or ask the prescriber. A maximum dose caps the calculated dose, and a dose far above or below the usual range is a reason to stop and check, not to round.'].join('\n'),
+    after(p) {
+      const h = $('#t-ht'); if (h) h.disabled = p.basis !== 'm2';
+      const q = $('#t-per'); if (q) q.setAttribute('aria-label', p.basis === 'kg' ? 'Dose in mg per kg' : p.basis === 'm2' ? 'Dose in mg per square metre' : 'Dose in mg');
+    },
     compute(p, W) {
-      const L = need(p.L, 'the length', 0.1, 1e4);
-      let sup;
-      if (p.kind === 'cantilever') sup = 'cantilever';
-      else if (p.kind === 'overhang') sup = [need(p.a, 'the pin position', 0, L), need(p.b, 'the roller position', 0, L)];
-      else sup = [0, L];
-      const loads = [];
-      const w = opt(p.w, 0);
-      if (w) loads.push(['w', 0, L, w]);
-      parsePoints(p.pts).forEach((l) => { if (!(l[1] >= 0 && l[1] <= L)) throw new Error('A point load at ' + l[1] + ' ft is off the beam.'); loads.push(l); });
-      parsePartials(p.parts).forEach((l) => { if (!(l[1] >= 0 && l[1] < l[2] && l[2] <= L)) throw new Error('A partial load from ' + l[1] + ' to ' + l[2] + ' ft is off the beam or runs backward.'); loads.push(l); });
-      if (!loads.length) throw new Error('Add a load: a uniform load, a point load or a partial uniform load.');
-      const B = Beam(L, loads, sup);
-      // section
-      let I = opt(p.I, NaN), S = NaN;
-      const bw = opt(p.bw, NaN), dd = opt(p.dd, NaN);
-      if (bw > 0 && dd > 0) { I = bw * Math.pow(dd, 3) / 12; S = bw * dd * dd / 6; }
-      const E = opt(p.E, NaN), lim = opt(p.lim, 360);
-      const loadsIn = loads.map((l) => (l[0] === 'w' ? ['w', l[1] * 12, l[2] * 12, l[3] / 12] : ['P', l[1] * 12, l[2]]));
-      const supIn = sup === 'cantilever' ? 'cantilever' : [sup[0] * 12, sup[1] * 12];
-      let dmax = null;
-      if (E > 0 && I > 0) dmax = Beam(L * 12, loadsIn, supIn).maxDefl(E * I);
-      const R = B.reactions;
-      let tiles = (sup === 'cantilever' ? stat(num(R.R, 2) + ' k', 'reaction at the fixed end') + stat(num(R.M, 2) + ' k-ft', 'fixed-end moment') :
-        stat(num(R.A, 2) + ' k', 'reaction at the pin (' + num(sup[0], 2) + ' ft)') + stat(num(R.B, 2) + ' k', 'reaction at the roller (' + num(sup[1], 2) + ' ft)')) +
-        stat(num(B.maxM, 2) + ' k-ft', 'largest sagging moment') + stat(num(B.minM, 2) + ' k-ft', 'most negative (hogging) moment') + stat(num(B.maxV, 2) + ' k', 'largest shear');
-      if (dmax) tiles += stat(num(dmax.v, 3) + ' in', 'largest downward deflection, at ' + num(dmax.x / 12, 2) + ' ft') + stat('L/' + num(L * 12 / dmax.v, 0), 'span over deflection (limit L/' + num(lim, 0) + ': ' + (L * 12 / dmax.v >= lim ? 'meets it' : 'does not meet it') + ')');
-      const Mabs = Math.max(Math.abs(B.maxM), Math.abs(B.minM));
-      if (S > 0) tiles += stat(num(Mabs * 12 / S, 3) + ' ksi', 'bending stress M/S (S = ' + num(S, 1) + ' in³)');
-      // the beam drawn
-      const X = (x) => 40 + 520 * x / L, sh = [];
-      sh.push({ k: 'line', x1: X(0), y1: 100, x2: X(L), y2: 100, weight: 4 });
-      if (sup === 'cantilever') sh.push({ k: 'rect', x: 22, y: 70, w: 18, h: 60, fill: 'concrete' });
-      else {
-        sh.push({ k: 'poly', pts: [[X(sup[0]), 102], [X(sup[0]) - 11, 122], [X(sup[0]) + 11, 122]], fill: 'white' });
-        sh.push({ k: 'line', x1: X(sup[0]) - 16, y1: 122, x2: X(sup[0]) + 16, y2: 122, weight: 1 });
-        sh.push({ k: 'poly', pts: [[X(sup[1]), 102], [X(sup[1]) - 11, 118], [X(sup[1]) + 11, 118]], fill: 'white' });
-        sh.push({ k: 'circle', cx: X(sup[1]) - 6, cy: 122, r: 3.5, fill: 'white' }, { k: 'circle', cx: X(sup[1]) + 6, cy: 122, r: 3.5, fill: 'white' });
-        sh.push({ k: 'line', x1: X(sup[1]) - 16, y1: 127, x2: X(sup[1]) + 16, y2: 127, weight: 1 });
-        sh.push({ k: 'text', x: X(sup[0]), y: 140, text: 'A', anchor: 'middle' }, { k: 'text', x: X(sup[1]), y: 140, text: 'B', anchor: 'middle' });
-      }
-      loads.filter((l) => l[0] === 'w').forEach((l, i) => {
-        const y0 = 62 - 10 * (i % 3), n = Math.max(2, Math.round((X(l[2]) - X(l[1])) / 34));
-        sh.push({ k: 'line', x1: X(l[1]), y1: y0, x2: X(l[2]), y2: y0, weight: 1 });
-        for (let k = 0; k <= n; k++) { const x = X(l[1]) + (X(l[2]) - X(l[1])) * k / n; sh.push({ k: 'arrow', x1: x, y1: y0, x2: x, y2: 97 }); }
-        sh.push({ k: 'text', x: X(l[1]), y: y0 - 9, text: num(l[3], 2) + ' k/ft' });
-      });
-      loads.filter((l) => l[0] === 'P').forEach((l) => {
-        sh.push({ k: 'arrow', x1: X(l[1]), y1: 14, x2: X(l[1]), y2: 97, weight: 2 });
-        sh.push({ k: 'text', x: X(l[1]) + 5, y: 18, text: num(l[2], 2) + ' k' });
-      });
-      sh.push({ k: 'dim', x1: X(0), y1: 165, x2: X(L), y2: 165, text: num(L, 2) + ' ft', off: 0 });
-      const fig = DR.figure({ w: 600, h: 185, title: 'The beam and its loads (not to scale)', shapes: sh });
-      // shear and moment diagrams
-      const vp = [], mp = [], samples = [];
-      for (let i = 0; i <= 240; i++) samples.push(L * i / 240);
-      const xs = Array.from(new Set(samples.concat(B.crit))).sort((a, b) => a - b);
-      xs.forEach((x) => {
-        vp.push({ x: x, y: B.V(x, true) }); vp.push({ x: x, y: B.V(x) });
-        mp.push({ x: x, y: B.M(x) }); mp.push({ x: x, y: B.M(x, true) });
-      });
-      vp[0].y = 0; vp.push({ x: L, y: 0 });
-      const vlo = Math.min(0, ...vp.map((q) => q.y)), vhi = Math.max(0, ...vp.map((q) => q.y));
-      const mlo = Math.min(0, ...mp.map((q) => q.y)), mhi = Math.max(0, ...mp.map((q) => q.y));
-      const xt = ticksFor(0, L, W);
-      const vChart = chart({ W: W, label: 'Shear diagram', x: { min: 0, max: L, ticks: xt, title: 'Distance from the left end (ft)' }, y: { ticks: yTicks(vlo, vhi, W), fmt: (v) => num(v, 0), title: 'Shear V (kips)' },
-        series: [{ name: 'Shear', cls: 's1', pts: vp }], refs: [{ y: 0, label: '' }], hits: B.crit.map((x) => ({ x: x, tip: 'x = ' + num(x, 2) + ' ft: V = ' + num(B.V(x, true), 2) + ' to ' + num(B.V(x), 2) + ' kips' })) });
-      const mChart = chart({ W: W, label: 'Bending moment diagram', x: { min: 0, max: L, ticks: xt, title: 'Distance from the left end (ft)' }, y: { ticks: yTicks(mlo, mhi, W), fmt: (v) => num(v, 0), title: 'Moment M (kip-ft)' },
-        series: [{ name: 'Moment', cls: 's2', pts: mp }], refs: [{ y: 0, label: '' }], hits: B.crit.map((x) => ({ x: x, tip: 'x = ' + num(x, 2) + ' ft: M = ' + num(B.M(x), 2) + ' kip-ft' })) });
-      let dChart = '';
-      if (dmax) {
-        const BI = Beam(L * 12, loadsIn, supIn), dp = samples.map((x) => ({ x: x, y: -BI.defl(x * 12, E * I) }));
-        const dlo = Math.min(0, ...dp.map((q) => q.y)), dhi = Math.max(0, ...dp.map((q) => q.y));
-        dChart = chart({ W: W, label: 'Deflected shape', x: { min: 0, max: L, ticks: xt, title: 'Distance from the left end (ft)' }, y: { ticks: yTicks(dlo, dhi, W), fmt: (v) => num(v, 2), title: 'Deflection (in, up positive)' },
-          series: [{ name: 'Deflected shape', cls: 's3', pts: dp }], refs: [{ y: 0, label: '' }] });
-      }
-      const rows = B.crit.map((x) => [num(x, 3) + ' ft', num(B.V(x, true), 3) + ' / ' + num(B.V(x), 3), num(B.M(x), 3) + (Math.abs(B.M(x) - B.M(x, true)) > 1e-9 ? ' / ' + num(B.M(x, true), 3) : '')]);
-      const eq = sup !== 'cantilever' ? tex('R_B = \\frac{\\sum F_i x_i - F\\,a}{b - a} = ' + tnum(R.B, 3) + '\\text{ k}, \\quad R_A = F - R_B = ' + tnum(B.total, 3) + ' - ' + tnum(R.B, 3) + ' = ' + tnum(R.A, 3) + '\\text{ k}') :
-        tex('R = F = ' + tnum(R.R, 3) + '\\text{ k}, \\quad M_{fixed} = \\sum F_i x_i = ' + tnum(R.M, 3) + '\\text{ k-ft}');
-      const fmtL = (l) => (l[0] === 'w' ? "('w', " + pyf(l[1]) + ', ' + pyf(l[2]) + ', ' + pyf(l[3]) + ')' : "('P', " + pyf(l[1]) + ', ' + pyf(l[2]) + ')');
-      const supPy = sup === 'cantilever' ? "'cantilever'" : '(' + pyf(sup[0]) + ', ' + pyf(sup[1]) + ')';
-      const supInPy = sup === 'cantilever' ? "'cantilever'" : '(' + pyf(supIn[0]) + ', ' + pyf(supIn[1]) + ')';
-      const py = ['# Reproduce the beam tool (kips and feet; deflection in kips and inches)', 'import building as bld', '',
-        'L = ' + pyf(L) + '                                  # length (ft)', 'loads = [' + loads.map(fmtL).join(', ') + ']   # kips, kips/ft; x in ft',
-        'b = bld.beam(L, loads, ' + supPy + ')',
-        'print("reactions (kips):", {k: round(v, 3) for k, v in b.reactions.items()})',
-        'print("largest sagging moment (kip-ft):", round(b.max_moment(), 3))',
-        'print("most negative moment (kip-ft):", round(b.min_moment(), 3))',
-        'print("largest shear (kips):", round(b.max_shear(), 3))'];
-      if (dmax) py.push('', '# the same beam in kips and inches for the deflection', 'E, I = ' + pyf(E) + ', ' + pyf(I) + '                 # ksi, in^4',
-        'loads_in = [' + loadsIn.map(fmtL).join(', ') + ']', 'bi = bld.beam(L * 12, loads_in, ' + supInPy + ')',
-        'print("largest deflection (in):", round(bi.max_deflection(E, I), 4))');
-      if (S > 0) py.push('', 'S = bld.rect_section(' + pyf(bw) + ', ' + pyf(dd) + ')["Sx"]   # in^3', 'M = max(abs(b.max_moment()), abs(b.min_moment()))', 'print("bending stress (ksi):", round(bld.bending_stress(M * 12, S), 3))');
+      const wraw = need(p.wt, 'the body weight', 0.1, 1000);
+      const kg = p.wtu === 'lb' ? wraw / 2.2 : wraw;
+      const per = need(p.per, 'the dose', 0);
+      const freq = need(p.freq, 'the doses a day', 0.1, 48), days = need(p.days, 'the days of therapy', 0.1, 400);
+      const strength = need(p.strength, 'the product strength', 1e-6);
+      let raw, basisTxt, bsaV = null;
+      if (p.basis === 'kg') { raw = per * kg; basisTxt = num(per, 3) + ' mg/kg × ' + num(kg, 2) + ' kg'; }
+      else if (p.basis === 'm2') {
+        const ht = need(p.ht, 'the height', 10, 260);
+        bsaV = Math.sqrt(ht * kg / 3600);
+        raw = per * bsaV; basisTxt = num(per, 3) + ' mg/m² × ' + num(bsaV, 3) + ' m²';
+      } else { raw = per; basisTxt = 'a flat dose'; }
+      const cap = opt(p.cap, null);
+      const dose = cap != null && cap > 0 ? Math.min(raw, cap) : raw;
+      const capped = cap != null && cap > 0 && raw > cap;
+      const perMl = p.form === 'per 5 mL' ? strength / 5 : p.form === 'per mL' ? strength : null;
+      const each = perMl != null ? dose / perMl : dose / strength;
+      const unit = perMl != null ? 'mL' : (p.form === 'tablet' ? 'tablets' : 'units');
+      const perDay = dose * freq, total = each * freq * days;
+      const bmiV = p.basis === 'm2' || p.ht !== '' ? (isFinite(Number(p.ht)) && Number(p.ht) > 0 ? kg / Math.pow(Number(p.ht) / 100, 2) : null) : null;
+      let tiles = stat(num(dose, dose < 10 ? 3 : 2) + ' mg', 'dose' + (capped ? ' (capped)' : '')) +
+        stat(num(each, 2) + ' ' + unit, 'each dose as ' + (perMl != null ? 'volume' : 'units')) +
+        stat(num(perDay, 2) + ' mg', 'a day (' + num(freq, 0) + ' doses)') +
+        stat(num(total, 2) + ' ' + unit, 'to dispense for ' + num(days, 0) + ' days');
+      if (bsaV != null) tiles += stat(num(bsaV, 3) + ' m²', 'body surface area (Mosteller)');
+      tiles += stat(num(kg, 2) + ' kg', 'weight used' + (p.wtu === 'lb' ? ' (from ' + num(wraw, 1) + ' lb)' : ''));
+      if (bmiV) tiles += stat(num(bmiV, 1), 'body mass index');
+      const eq = tex('\\text{dose} = ' + (p.basis === 'kg' ? tnum(per, 3) + '\\,\\frac{\\text{mg}}{\\text{kg}} \\times ' + tnum(kg, 2) + '\\text{ kg}'
+        : p.basis === 'm2' ? tnum(per, 3) + '\\,\\frac{\\text{mg}}{\\text{m}^2} \\times ' + tnum(bsaV, 3) + '\\text{ m}^2'
+          : tnum(per, 3) + '\\text{ mg}') + ' = ' + tnum(raw, 3) + '\\text{ mg}');
+      const eq2 = tex('\\text{volume} = ' + tnum(dose, 3) + '\\text{ mg} \\times \\frac{' + (p.form === 'per 5 mL' ? '5\\text{ mL}}{' + tnum(strength, 2) + '\\text{ mg}' : p.form === 'per mL' ? '1\\text{ mL}}{' + tnum(strength, 2) + '\\text{ mg}' : '1\\text{ unit}}{' + tnum(strength, 2) + '\\text{ mg}') + '} = ' + tnum(each, 3) + '\\text{ ' + unit + '}');
+      const rows = [
+        ['Ordered', basisTxt],
+        ['Calculated dose', num(raw, 3) + ' mg' + (capped ? ' (above the maximum ' + num(cap, 2) + ' mg, so the maximum is given)' : '')],
+        ['Dose given', num(dose, 3) + ' mg'],
+        ['Each dose as product', num(each, 3) + ' ' + unit + ' of ' + num(strength, 2) + ' mg ' + (p.form === 'tablet' ? 'per unit' : p.form)],
+        ['Daily dose', num(perDay, 3) + ' mg in ' + num(freq, 0) + ' doses' + (p.basis === 'kg' ? ' (' + num(perDay / kg, 3) + ' mg/kg/day)' : '')],
+        ['Quantity for ' + num(days, 0) + ' days', num(total, 2) + ' ' + unit],
+      ];
+      const warn = [];
+      if (perMl != null && each < 0.2) warn.push('Each dose is under 0.2 mL. Measuring that accurately is hard: look for a more dilute product or check the order.');
+      if (p.form === 'tablet' && Math.abs(each - Math.round(each)) > 0.01 && Math.abs(each * 2 - Math.round(each * 2)) > 0.01) warn.push('This dose is not a whole or half unit. Check whether the product can be split, or choose another strength.');
+      if (capped) warn.push('The weight-based dose exceeds the maximum you entered, so the maximum is used.');
+      const python = ['import pharmacy as rx', '',
+        'weight = ' + pyf(kg) + '                 # kg' + (p.wtu === 'lb' ? '  (rx.lb_to_kg(' + pyf(wraw) + '))' : ''),
+        p.basis === 'm2' ? 'bsa = rx.bsa(height=' + pyf(Number(p.ht)) + ', weight=weight)' : null,
+        p.basis === 'kg' ? 'dose = rx.dose_by_weight(' + pyf(per) + ', weight' + (cap != null && cap > 0 ? ', max_dose=' + pyf(cap) : '') + ')'
+          : p.basis === 'm2' ? 'dose = rx.dose_by_bsa(' + pyf(per) + ', bsa' + (cap != null && cap > 0 ? ', max_dose=' + pyf(cap) : '') + ')'
+            : 'dose = ' + pyf(dose),
+        perMl != null ? 'volume = dose / ' + pyf(perMl) + '                 # mL, product ' + pyf(strength) + ' mg ' + p.form
+          : 'units = dose / ' + pyf(strength),
+        'total = rx.quantity_needed(' + (perMl != null ? 'volume' : 'units') + ', ' + pyf(freq) + ', ' + pyf(days) + ')',
+        'print(round(dose, 3), round(' + (perMl != null ? 'volume' : 'units') + ', 3), round(total, 2))'].filter(Boolean).join('\n');
       return {
-        html: '<div class="stats sim-stats">' + tiles + '</div><p class="sim-eq">' + eq + '</p>' + fig + vChart + mChart + dChart +
-          '<h2 class="sim-h">Shear and moment at the key points</h2>' + table(['x', 'Shear just left / right (kips)', 'Moment (kip-ft)'], rows),
-        python: py.join('\n') + '\n',
+        html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' + eq + eq2 + '</div>' +
+          table(['Step', 'Value'], rows) + warn.map((w) => '<p class="sim-note">' + esc(w) + '</p>').join(''),
+        python: python,
       };
     },
   };
 
-  // ---------- 2. columns ----------
-  const KS = [['1', 'pinned at both ends (K = 1.0)'], ['0.5', 'fixed at both ends (K = 0.5)'], ['0.7', 'fixed and pinned (K = 0.7)'], ['2', 'fixed and free, a flagpole (K = 2.0)'], ['c', 'another K']];
-  const COLUMN = {
-    name: 'column', title: 'Columns',
-    summary: 'Euler\'s buckling load for an axially loaded column: how the length, the end conditions, the stiffness of the material and the shape of the section decide when a slender column bows sideways.',
-    defaults: { L: 12, kk: '1', K: 1, E: 1600, shape: 'rect', b: 5.5, d: 5.5, D: 6, Do: 6.625, Di: 6.065, I: '', A: '', P: 20 },
-    fields: ['L', 'kk', 'K', 'E', 'shape', 'b', 'd', 'D', 'Do', 'Di', 'I', 'A', 'P'],
-    numeric: ['L', 'K', 'E', 'b', 'd', 'D', 'Do', 'Di', 'I', 'A', 'P'],
-    form: '<div class="sim-row">' + nfld('L', 'Unbraced length L (ft)', 'step="any" min="0.1"') + sel('kk', 'End conditions', KS) + nfld('K', 'K (another K)', 'step="any" min="0.1"') +
-      nfld('E', 'E (ksi)', 'step="any" min="1"', 'steel 29,000; give wood and concrete values') + nfld('P', 'Axial load P (kips)', 'step="any" min="0"', 'optional') + '</div>' +
-      '<div class="sim-row">' + sel('shape', 'Section', [['rect', 'solid rectangle'], ['round', 'solid round'], ['pipe', 'round tube (pipe)'], ['custom', 'I and A given']]) +
-      nfld('b', 'b (in)', 'step="any" min="0"') + nfld('d', 'd (in)', 'step="any" min="0"') + nfld('D', 'Diameter (in)', 'step="any" min="0"') + '</div>' +
-      '<div class="sim-row">' + nfld('Do', 'Tube outside diameter (in)', 'step="any" min="0"') + nfld('Di', 'Tube inside diameter (in)', 'step="any" min="0"') +
-      nfld('I', 'I (in⁴), least axis', 'step="any" min="0"') + nfld('A', 'A (in²)', 'step="any" min="0"') + '</div>',
-    help: ['## Euler buckling', '',
-      'A slender column fails by buckling: it bows sideways at the load', '',
-      '$$P_{cr} = \\frac{\\pi^2 E I}{(K L)^2},$$', '',
-      'where $I$ is the moment of inertia about the axis it bends around (the weak axis, the smaller $I$), $L$ the unbraced length and $K$ the effective length factor of its end conditions (theoretical values: 1.0 pinned at both ends, 0.5 fixed at both ends, 0.7 fixed and pinned, 2.0 fixed and free; design codes recommend somewhat larger values for real connections). The slenderness ratio $KL/r$, with $r = \\sqrt{I/A}$, decides whether a column buckles elastically; stocky columns crush or yield first, and design codes use curves that join the two behaviors, so Euler\'s formula alone overstates the strength of stocky columns.'].join('\n'),
-    after(p) { const k = $('#t-K'); if (k) k.disabled = p.kk !== 'c'; },
-    compute(p, W) {
-      const L = need(p.L, 'the length', 0.1, 1e4), K = p.kk === 'c' ? need(p.K, 'K', 0.1, 10) : Number(p.kk), E = need(p.E, 'the modulus E', 1);
-      let I, A, label;
-      if (p.shape === 'rect') { const b = need(p.b, 'the width b', 0.01), d = need(p.d, 'the depth d', 0.01); I = Math.min(b * d * d * d, d * b * b * b) / 12; A = b * d; label = num(b, 2) + ' × ' + num(d, 2) + ' in rectangle'; }
-      else if (p.shape === 'round') { const D = need(p.D, 'the diameter', 0.01); I = Math.PI * Math.pow(D, 4) / 64; A = Math.PI * D * D / 4; label = num(D, 2) + ' in round'; }
-      else if (p.shape === 'pipe') { const o = need(p.Do, 'the outside diameter', 0.01), i = need(p.Di, 'the inside diameter', 0); if (!(i < o)) throw new Error('The inside diameter must be smaller than the outside diameter.'); I = Math.PI * (Math.pow(o, 4) - Math.pow(i, 4)) / 64; A = Math.PI * (o * o - i * i) / 4; label = num(o, 3) + ' in tube'; }
-      else { I = need(p.I, 'I', 1e-6); A = need(p.A, 'A', 1e-6); label = 'given section'; }
-      const r = Math.sqrt(I / A), Pcr = Math.PI * Math.PI * E * I / Math.pow(K * L * 12, 2), KLr = K * L * 12 / r, P = opt(p.P, 0);
-      let tiles = stat(num(Pcr, 1) + ' k', 'Euler buckling load P<sub>cr</sub>') + stat(num(Pcr / A, 2) + ' ksi', 'buckling stress P<sub>cr</sub>/A') + stat(num(KLr, 1), 'slenderness KL/r') +
-        stat(num(I, 2) + ' in⁴', 'least moment of inertia') + stat(num(A, 2) + ' in²', 'area') + stat(num(r, 3) + ' in', 'radius of gyration r');
-      if (P > 0) tiles += stat(num(Pcr / P, 2), 'P<sub>cr</sub> / P (' + (Pcr > P ? 'above' : 'below') + ' the load)');
-      const eq = tex('P_{cr} = \\frac{\\pi^2 (' + tnum(E, 0) + ')(' + tnum(I, 3) + ')}{(' + tnum(K, 2) + ' \\times ' + tnum(L * 12, 1) + ')^2} = ' + tnum(Pcr, 2) + '\\text{ kips}');
-      // Pcr against length
-      const pts = [];
-      for (let i = 1; i <= 60; i++) { const Lx = L * 2 * i / 60; pts.push({ x: Lx, y: Math.PI * Math.PI * E * I / Math.pow(K * Lx * 12, 2) }); }
-      const top = Math.min(Pcr * 4, Math.max(...pts.map((q) => q.y)));
-      const c = chart({ W: W, label: 'Buckling load against length', x: { min: 0, max: 2 * L, ticks: ticksFor(0, 2 * L, W), title: 'Unbraced length (ft)' },
-        y: { ticks: yTicks(0, top, W), fmt: (v) => num(v, 0), title: 'Buckling load (kips)' },
-        series: [{ name: 'P cr', cls: 's1', pts: pts.filter((q) => q.y <= top * 1.05) }, { name: 'This column', cls: 's2', noLine: true, markers: true, pts: [{ x: L, y: Pcr, tip: 'L = ' + num(L, 1) + ' ft: ' + num(Pcr, 1) + ' kips' }] }],
-        refs: P > 0 ? [{ y: P, label: 'load P' }] : [] });
-      // the column drawn with its buckled shape
-      const sh = [{ k: 'line', x1: 100, y1: 20, x2: 100, y2: 240, weight: 1, dash: true }], bow = [];
-      const ends = { '1': ['pin', 'pin'], '0.5': ['fix', 'fix'], '0.7': ['pin', 'fix'], '2': ['free', 'fix'] }[p.kk] || ['pin', 'pin'];
-      for (let i = 0; i <= 40; i++) {
-        const t = i / 40, y = 20 + 220 * t;
-        let s;
-        if (ends[0] === 'fix' && ends[1] === 'fix') s = 0.5 * (1 - Math.cos(2 * Math.PI * t));
-        else if (ends[0] === 'free') s = 1 - Math.sin(Math.PI / 2 * t);
-        else if (ends[1] === 'fix') { const u = 1 - t, k = 4.4934; s = -Math.sin(k * u) / k + Math.cos(k * u) + u - 1; }
-        else s = Math.sin(Math.PI * t);
-        bow.push([100 + 30 * s, y]);
+  // =====================================================================================================================
+  // 2. concentration, dilution and alligation
+  // =====================================================================================================================
+  const CONC = {
+    name: 'conc', title: 'Concentration, dilution and alligation',
+    summary: 'A strength written every way pharmacy writes it, the volume of stock a dilution needs, and the parts of two preparations that make a third.',
+    defaults: { mode: 'convert', pct: 2, pctu: 'percent', ratio: 1000, mgml: 20, ppm: 500, c1: 70, v1: '', c2: 20, v2: 500, high: 70, low: 5, target: 20, total: 500 },
+    fields: ['mode', 'pct', 'pctu', 'ratio', 'mgml', 'ppm', 'c1', 'v1', 'c2', 'v2', 'high', 'low', 'target', 'total'],
+    numeric: ['pct', 'ratio', 'mgml', 'ppm', 'c1', 'v1', 'c2', 'v2', 'high', 'low', 'target', 'total'],
+    form: '<div class="sim-row">' + sel('mode', 'What to work out', [['convert', 'the same strength, written every way'], ['dilute', 'a dilution (C₁V₁ = C₂V₂)'], ['alligation', 'alligation: mixing two strengths']]) + '</div>' +
+      '<div class="sim-row" id="t-grp-convert">' + sel('pctu', 'Given as', [['percent', 'percent w/v'], ['ratio', 'ratio strength 1:x'], ['mgml', 'mg/mL'], ['ppm', 'parts per million']]) +
+      nfld('pct', 'Percent w/v (% g per 100 mL)', 'step="any" min="0"') + nfld('ratio', 'Ratio strength 1:x', 'step="any" min="1"') +
+      nfld('mgml', 'mg per mL', 'step="any" min="0"') + nfld('ppm', 'Parts per million', 'step="any" min="0"') + '</div>' +
+      '<div class="sim-row" id="t-grp-dilute">' + nfld('c1', 'C₁, stock strength (%)', 'step="any" min="0"') + nfld('v1', 'V₁, stock volume (mL)', 'step="any" min="0"', 'leave one box empty') +
+      nfld('c2', 'C₂, final strength (%)', 'step="any" min="0"') + nfld('v2', 'V₂, final volume (mL)', 'step="any" min="0"') + '</div>' +
+      '<div class="sim-row" id="t-grp-alligation">' + nfld('high', 'Stronger preparation (%)', 'step="any" min="0"') + nfld('low', 'Weaker preparation (%)', 'step="any" min="0"') +
+      nfld('target', 'Strength wanted (%)', 'step="any" min="0"') + nfld('total', 'Total to prepare (mL or g)', 'step="any" min="0"') + '</div>',
+    help: ['## The three jobs',
+      '',
+      '**One strength, written several ways.** Percent weight in volume means grams per 100 mL, so 1% w/v is 10 mg/mL. A ratio strength 1:x means 1 g in x mL, so',
+      '',
+      '$$\\text{percent} = \\frac{100}{x}, \\qquad \\text{mg/mL} = 10 \\times \\text{percent}, \\qquad \\text{ppm} = 10{,}000 \\times \\text{percent}.$$',
+      '',
+      '**Dilution.** The drug does not change when you add a vehicle, so',
+      '',
+      '$$C_1 V_1 = C_2 V_2.$$',
+      '',
+      'Leave one of the four boxes empty and it is solved for. The vehicle to add is $V_2 - V_1$.',
+      '',
+      '**Alligation.** To mix a stronger and a weaker preparation to a strength between them, take the differences across the diagonal:',
+      '',
+      '$$\\text{parts of the stronger} = \\text{target} - \\text{weaker}, \\qquad \\text{parts of the weaker} = \\text{stronger} - \\text{target}.$$',
+      '',
+      'The target must lie between the two strengths; water counts as 0%, and a pure solid as 100%. Always finish by checking that the amounts you calculated really do add up to the strength you wanted.'].join('\n'),
+    after(p) {
+      ['convert', 'dilute', 'alligation'].forEach((g) => { const el = $('#t-grp-' + g); if (el) el.hidden = p.mode !== g; });
+      if (p.mode === 'convert') {
+        [['pct', 'percent'], ['ratio', 'ratio'], ['mgml', 'mgml'], ['ppm', 'ppm']].forEach(([id, k]) => { const el = $('#t-' + id); if (el) el.disabled = p.pctu !== k; });
       }
-      const mx = Math.max(...bow.map((q) => Math.abs(q[0] - 100))) || 1;
-      sh.push({ k: 'pline', pts: bow.map((q) => [100 + (q[0] - 100) * 30 / mx, q[1]]), weight: 3 });
-      const endShape = (y, kind, top) => {
-        if (kind === 'fix') sh.push({ k: 'rect', x: 70, y: top ? y - 14 : y, w: 60, h: 14, fill: 'concrete' });
-        else if (kind === 'pin') sh.push({ k: 'circle', cx: 100, cy: y, r: 5, fill: 'white' });
+    },
+    compute(p, W) {
+      if (p.mode === 'convert') {
+        let pct;
+        if (p.pctu === 'percent') pct = need(p.pct, 'the percent strength', 0);
+        else if (p.pctu === 'ratio') pct = 100 / need(p.ratio, 'the ratio strength', 1e-9);
+        else if (p.pctu === 'mgml') pct = need(p.mgml, 'the mg/mL', 0) / 10;
+        else pct = need(p.ppm, 'the parts per million', 0) / 10000;
+        if (!(pct > 0)) throw new Error('Enter a strength above zero.');
+        const ratio = 100 / pct, mgml = pct * 10, ppm = pct * 10000;
+        const tiles = stat(num(pct, pct < 0.01 ? 5 : 3) + '%', 'percent w/v') + stat('1:' + num(ratio, ratio < 100 ? 1 : 0), 'ratio strength') +
+          stat(num(mgml, mgml < 1 ? 3 : 2) + ' mg/mL', 'mg per mL') + stat(num(ppm, 0), 'parts per million') +
+          stat(num(pct * 10, 2) + ' g/L', 'grams per litre') + stat(num(pct, 3) + ' g', 'in 100 mL');
+        const rows = [['In 1 mL', num(mgml, 4) + ' mg'], ['In 5 mL (a teaspoonful)', num(mgml * 5, 3) + ' mg'], ['In 100 mL', num(pct, 4) + ' g'],
+          ['In 500 mL', num(pct * 5, 3) + ' g'], ['In 1 L', num(pct * 10, 3) + ' g']];
+        return {
+          html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
+            tex('\\text{mg/mL} = 10 \\times ' + tnum(pct, 4) + ' = ' + tnum(mgml, 4)) + tex('1\\!:\\!x,\\quad x = \\frac{100}{' + tnum(pct, 4) + '} = ' + tnum(ratio, 1)) + '</div>' +
+            table(['Volume', 'Drug it contains'], rows),
+          python: ['import pharmacy as rx', '',
+            'percent = ' + pyf(pct),
+            'print(rx.mg_per_ml(percent), rx.percent_to_ratio(percent), rx.percent_to_ppm(percent))',
+            'print(rx.grams_from_percent(percent, 500), "g in 500 mL")'].join('\n'),
+        };
+      }
+      if (p.mode === 'dilute') {
+        const given = ['c1', 'v1', 'c2', 'v2'].map((k) => (p[k] === '' || !isFinite(p[k]) ? null : Number(p[k])));
+        const miss = given.map((v, i) => (v == null ? i : -1)).filter((i) => i >= 0);
+        if (miss.length !== 1) throw new Error('Fill in exactly three of C₁, V₁, C₂ and V₂, and leave the fourth empty.');
+        const [c1, v1, c2, v2] = given;
+        let out, name;
+        if (miss[0] === 0) { out = c2 * v2 / v1; name = 'C₁'; }
+        else if (miss[0] === 1) { out = c2 * v2 / c1; name = 'V₁'; }
+        else if (miss[0] === 2) { out = c1 * v1 / v2; name = 'C₂'; }
+        else { out = c1 * v1 / c2; name = 'V₂'; }
+        if (!isFinite(out) || out < 0) throw new Error('Those numbers do not give a sensible answer: check them.');
+        const C1 = miss[0] === 0 ? out : c1, V1 = miss[0] === 1 ? out : v1, C2 = miss[0] === 2 ? out : c2, V2 = miss[0] === 3 ? out : v2;
+        if (C2 > C1) throw new Error('A dilution cannot be stronger than its stock. Check C₁ and C₂ (to concentrate, swap them).');
+        const vehicle = V2 - V1, drug = C1 * V1 / 100;
+        const tiles = stat(num(out, 3) + (name.charAt(0) === 'C' ? '%' : ' mL'), name + ', the box you left empty') +
+          stat(num(V1, 2) + ' mL', 'stock to measure') + stat(num(vehicle, 2) + ' mL', 'vehicle to add') +
+          stat(num(V2, 2) + ' mL', 'final volume') + stat(num(drug, 4) + ' g', 'drug in it, before and after') +
+          stat(num(C1 / C2, 2) + '-fold', 'dilution');
+        const rows = [['Stock', num(C1, 4) + '% w/v, measure ' + num(V1, 3) + ' mL'],
+          ['Vehicle to add', num(vehicle, 3) + ' mL'],
+          ['Final preparation', num(V2, 3) + ' mL of ' + num(C2, 4) + '% w/v'],
+          ['Drug present (unchanged)', num(drug, 4) + ' g, that is ' + num(drug * 1000, 2) + ' mg'],
+          ['Check', num(C1, 4) + '% × ' + num(V1, 3) + ' mL = ' + num(C1 * V1, 2) + ' = ' + num(C2, 4) + '% × ' + num(V2, 3) + ' mL = ' + num(C2 * V2, 2)]];
+        return {
+          html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
+            tex('C_1 V_1 = C_2 V_2 \\;\\Rightarrow\\; ' + tnum(C1, 3) + ' \\times ' + tnum(V1, 2) + ' = ' + tnum(C2, 3) + ' \\times ' + tnum(V2, 2)) + '</div>' +
+            table(['Step', 'What to do'], rows) +
+            (vehicle < 0 ? '<p class="sim-note">The stock volume is larger than the final volume: this would concentrate, not dilute. Check the numbers.</p>' : ''),
+          python: ['import pharmacy as rx', '',
+            'v = rx.dilute(' + ['c1=' + pyf(C1), 'v1=' + pyf(V1), 'c2=' + pyf(C2), 'v2=' + pyf(V2)].filter((_, i) => i !== miss[0]).join(', ') + ')',
+            'print(round(v, 3), "' + (name.charAt(0) === 'C' ? '%' : 'mL') + '")',
+            'print("vehicle to add:", round(' + pyf(V2) + ' - ' + pyf(V1) + ', 3), "mL")'].join('\n'),
+        };
+      }
+      // alligation
+      const high = need(p.high, 'the stronger strength', 0), low = need(p.low, 'the weaker strength', 0), target = need(p.target, 'the strength wanted', 0);
+      if (!(low < target && target < high)) throw new Error('The strength you want must lie between the weaker and the stronger preparation (water is 0%, a pure solid 100%).');
+      const ph = target - low, pl = high - target, tot = ph + pl;
+      const total = opt(p.total, null);
+      const ah = total ? total * ph / tot : null, al = total ? total * pl / tot : null;
+      let tiles = stat(num(ph, 2) + ' : ' + num(pl, 2), 'parts, stronger : weaker') +
+        stat(num(100 * ph / tot, 1) + '%', 'of the mixture is the stronger') + stat(num(100 * pl / tot, 1) + '%', 'is the weaker');
+      if (total) tiles += stat(num(ah, 2), 'of the ' + num(high, 3) + '% to take') + stat(num(al, 2), 'of the ' + num(low, 3) + '% to take') +
+        stat(num(total, 2), 'total prepared');
+      const rows = [['Stronger preparation', num(high, 4) + '% — ' + num(ph, 3) + ' parts' + (total ? ', ' + num(ah, 3) : '')],
+        ['Weaker preparation', num(low, 4) + '% — ' + num(pl, 3) + ' parts' + (total ? ', ' + num(al, 3) : '')],
+        ['Mixture', num(tot, 3) + ' parts at ' + num(target, 4) + '%' + (total ? ', ' + num(total, 3) : '')],
+        ['Check', total ? '(' + num(high, 3) + '% × ' + num(ah, 3) + ' + ' + num(low, 3) + '% × ' + num(al, 3) + ') ÷ ' + num(total, 3) + ' = ' + num((high * ah + low * al) / total, 4) + '%'
+          : '(' + num(high, 3) + '% × ' + num(ph, 3) + ' + ' + num(low, 3) + '% × ' + num(pl, 3) + ') ÷ ' + num(tot, 3) + ' = ' + num((high * ph + low * pl) / tot, 4) + '%']];
+      return {
+        html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
+          tex('\\text{parts of } ' + tnum(high, 2) + '\\% = ' + tnum(target, 2) + ' - ' + tnum(low, 2) + ' = ' + tnum(ph, 2)) +
+          tex('\\text{parts of } ' + tnum(low, 2) + '\\% = ' + tnum(high, 2) + ' - ' + tnum(target, 2) + ' = ' + tnum(pl, 2)) + '</div>' +
+          table(['Component', 'Amount'], rows),
+        python: ['import pharmacy as rx', '',
+          'parts = rx.alligation(high=' + pyf(high) + ', low=' + pyf(low) + ', target=' + pyf(target) + ')',
+          'print("parts (stronger : weaker):", parts)',
+          total ? 'amounts = rx.alligation_amounts(' + pyf(high) + ', ' + pyf(low) + ', ' + pyf(target) + ', ' + pyf(total) + ')\nprint("amounts:", [round(a, 3) for a in amounts])' : null].filter(Boolean).join('\n'),
       };
-      endShape(20, ends[0], true); endShape(240, ends[1], false);
-      sh.push({ k: 'arrow', x1: 100, y1: 0, x2: 100, y2: ends[0] === 'fix' ? 5 : 14, weight: 2 });
-      sh.push({ k: 'text', x: 150, y: 130, text: 'K = ' + K + ', L = ' + num(L, 1) + ' ft' }, { k: 'text', x: 150, y: 150, text: label });
-      const fig = DR.figure({ w: 300, h: 260, title: 'The column and its buckled shape (not to scale)', shapes: sh });
-      const sec = p.shape === 'rect' ? 's = bld.rect_section(' + pyf(p.b) + ', ' + pyf(p.d) + ')\nI, A = min(s["Ix"], s["Iy"]), s["A"]' :
-        p.shape === 'round' ? 's = bld.circle_section(' + pyf(p.D) + ')\nI, A = s["I"], s["A"]' :
-          p.shape === 'pipe' ? 's = bld.pipe_section(' + pyf(p.Do) + ', ' + pyf(p.Di) + ')\nI, A = s["I"], s["A"]' : 'I, A = ' + pyf(I) + ', ' + pyf(A);
-      const py = ['# Reproduce the column tool (kips and inches)', 'import math', 'import building as bld', '',
-        'E, L, K = ' + pyf(E) + ', ' + pyf(L) + ' * 12, ' + pyf(K) + '   # ksi, inches, effective length factor', sec,
-        'Pcr = bld.euler_load(E, I, L, K)', 'r = math.sqrt(I / A)',
-        'print("Euler buckling load (kips):", round(Pcr, 2))', 'print("buckling stress (ksi):", round(Pcr / A, 3))', 'print("slenderness KL/r:", round(bld.slenderness(L, r, K), 2))'];
-      return { html: '<div class="stats sim-stats">' + tiles + '</div><p class="sim-eq">' + eq + '</p><div class="sim-two">' + fig + c + '</div>', python: py.join('\n') + '\n' };
     },
   };
 
   // =====================================================================================================================
-  // heat and moisture: the same formulas as building.py
+  // 3. infusion and intravenous rates
   // =====================================================================================================================
-  const fToC = (f) => (f - 32) * 5 / 9, cToF = (c) => c * 9 / 5 + 32;
-  const satP = (tF) => { const c = fToC(tF); return 610.94 * Math.exp(17.625 * c / (c + 243.04)); };
-  const dewPoint = (tF, rh) => { const c = fToC(tF), g = Math.log(rh / 100) + 17.625 * c / (243.04 + c); return cToF(243.04 * g / (17.625 - g)); };
-  function parseLayers(s, perms) {
-    const out = [];
-    String(s || '').split('\n').map((t) => t.trim()).filter(Boolean).forEach((t, k) => {
-      const parts = t.split(',').map((x) => x.trim());
-      if (parts.length < 2 || !isFinite(Number(parts[1])) || parts[1] === '') throw new Error('Line ' + (k + 1) + ': write each layer as name, R-value' + (perms ? ', perms' : '') + ' ("' + t + '").');
-      const R = Number(parts[1]);
-      if (!(R >= 0)) throw new Error('Line ' + (k + 1) + ': an R-value cannot be negative.');
-      let perm = 1e6;
-      if (perms && parts.length > 2 && parts[2] !== '') { perm = Number(parts[2]); if (!(perm > 0)) throw new Error('Line ' + (k + 1) + ': a permeance must be a positive number of perms (leave it out for an air film or an air space).'); }
-      out.push({ name: parts[0] || 'layer ' + (k + 1), R: R, perm: perm });
-    });
-    if (!out.length) throw new Error('List the layers, one per line, from inside to outside.');
-    if (!(out.reduce((s, l) => s + l.R, 0) > 0)) throw new Error('The layers need a total R-value above zero.');
-    return out;
-  }
-  function profile(layers, tin, tout) {
-    const tot = layers.reduce((s, l) => s + l.R, 0), out = [tin];
-    let t = tin;
-    layers.forEach((l) => { t -= (tin - tout) * l.R / tot; out.push(t); });
-    return out;
-  }
-
-  // ---------- 3. wall and roof assemblies ----------
-  const WALL = {
-    name: 'wall', title: 'Wall and roof assemblies',
-    summary: 'Layers in series: the total R-value and the U-factor, the temperature at every face from the room to the outdoors, the dew point of the indoor air, and where condensation can begin by the dew point method and the Glaser method.',
-    defaults: { layers: 'Inside air film, 0.68\nGypsum board 1/2 in., 0.45, 50\nBatts in 2x4 studs, 13, 100\nOSB sheathing 7/16 in., 0.62, 2\nOutside air film, 0.17', tin: 70, rhin: 35, tout: 10, rhout: 70 },
-    fields: ['layers', 'tin', 'rhin', 'tout', 'rhout'], numeric: ['tin', 'rhin', 'tout', 'rhout'],
-    form: '<div class="sim-row">' + area('layers', 'Layers from inside to outside: name, R-value, perms', 6, 'Include the air films. Leave out the perms of air films and air spaces (they are vapor-open).') + '</div>' +
-      '<div class="sim-row">' + nfld('tin', 'Indoor temperature (°F)', 'step="any"') + nfld('rhin', 'Indoor relative humidity (%)', 'step="any" min="1" max="100"') +
-      nfld('tout', 'Outdoor temperature (°F)', 'step="any"') + nfld('rhout', 'Outdoor relative humidity (%)', 'step="any" min="1" max="100"') + '</div>',
-    help: ['## How the tool works', '',
-      'Resistances in series add: $R_{total} = \\sum R$, and the U-factor is $U = 1/R_{total}$ in Btu/(h·ft²·°F). The same heat flows through every layer, so the temperature falls across each layer in proportion to its R-value: $\\Delta T = (T_i - T_o)\\,R/R_{total}$.', '',
-      '**Dew point method.** The dew point of the indoor air (from the Magnus formula) is compared with the temperature of each face, going outward; the first face colder than the dew point is where vapor moving outward can first condense.', '',
-      '**Glaser method.** The vapor pressure falls in a straight line through the vapor resistances ($1/\\text{perm}$ of each layer), from the indoor vapor pressure to the outdoor one. Wherever it exceeds the saturation pressure at that face\'s temperature, condensation is predicted. Both are steady-state screening methods: they leave out air leakage (often the larger moisture source), stored moisture, drying and solar heating.'].join('\n'),
-    compute(p, W) {
-      const L = parseLayers(p.layers, true), tin = need(p.tin, 'the indoor temperature', -60, 150), tout = need(p.tout, 'the outdoor temperature', -80, 150);
-      const rhin = need(p.rhin, 'the indoor relative humidity', 1, 100), rhout = need(p.rhout, 'the outdoor relative humidity', 1, 100);
-      const R = L.reduce((s, l) => s + l.R, 0), U = 1 / R, T = profile(L, tin, tout), dew = dewPoint(tin, rhin);
-      const pin = rhin / 100 * satP(tin), pout = rhout / 100 * satP(tout), res = L.map((l) => 1 / l.perm), rtot = res.reduce((s, v) => s + v, 0);
-      let acc = 0;
-      const faces = T.map((t, i) => { if (i > 0) acc += res[i - 1]; const pv = pin - (pin - pout) * acc / rtot, ps = satP(t); return { name: i === 0 ? 'inside air' : L[i - 1].name, T: t, ps: ps, p: pv, cond: pv > ps + 1e-9 }; });
-      const firstCold = T.findIndex((t, i) => i < L.length && t < dew);
-      const firstGlaser = faces.findIndex((f) => f.cond);
-      const tiles = stat(num(R, 2), 'total R-value (h·ft²·°F/Btu)') + stat(num(U, 4), 'U-factor, Btu/(h·ft²·°F)') + stat(num(U * 5.6783, 3), 'U-factor, W/(m²·K)') +
-        stat(num(dew, 1) + '°F', 'dew point of the indoor air') + stat(num(pin, 0) + ' Pa', 'indoor vapor pressure') + stat(num(pout, 0) + ' Pa', 'outdoor vapor pressure');
-      const finding = '<p class="sim-find">' + (firstCold >= 0 ? 'Dew point method: the first layer whose inside face is colder than the indoor dew point is <b>' + esc(L[firstCold].name) + '</b> (its inside face is at ' + num(T[firstCold], 1) + '°F).' :
-        'Dew point method: no face inside the assembly is colder than the indoor dew point.') + ' ' +
-        (firstGlaser >= 0 ? 'Glaser method: condensation is predicted first between <b>' + esc(L[firstGlaser - 1].name) + '</b> and <b>' + esc(firstGlaser < L.length ? L[firstGlaser].name : 'the outdoors') + '</b>, where the vapor pressure (' + num(faces[firstGlaser].p, 0) + ' Pa) exceeds the saturation pressure (' + num(faces[firstGlaser].ps, 0) + ' Pa).' :
-          'Glaser method: the vapor pressure stays below the saturation pressure at every face, so no condensation is predicted by diffusion.') + '</p>';
-      const eq = tex('U = \\frac{1}{' + L.map((l) => tnum(l.R, 2)).join(' + ') + '} = \\frac{1}{' + tnum(R, 2) + '} = ' + tnum(U, 4));
-      let x = 0;
-      const tp = T.map((t, i) => { const q = { x: x, y: t, tip: (i === 0 ? 'room air' : 'outside face of ' + L[i - 1].name) + ': ' + num(t, 1) + '°F' }; if (i < L.length) x += L[i].R; return q; });
-      const lo = Math.min(tout, dew, ...T), hi = Math.max(tin, ...T);
-      const c1 = chart({ W: W, label: 'Temperature through the assembly', x: { min: 0, max: R, ticks: ticksFor(0, R, W), title: 'Thermal resistance from the room (h·ft²·°F/Btu)' },
-        y: { ticks: yTicks(lo, hi, W), fmt: (v) => num(v, 0), title: 'Temperature (°F)' },
-        series: [{ name: 'Temperature', cls: 's1', markers: 'small', pts: tp }], refs: [{ y: dew, label: 'indoor dew point ' + num(dew, 1) + '°F' }] });
-      const gp = faces.map((f, i) => ({ x: i, y: f.p, tip: f.name + ': vapor pressure ' + num(f.p, 0) + ' Pa' })), sp = faces.map((f, i) => ({ x: i, y: f.ps, tip: f.name + ': saturation ' + num(f.ps, 0) + ' Pa' }));
-      const c2 = chart({ W: W, label: 'Vapor pressure and saturation pressure at each face', x: { min: 0, max: faces.length - 1, ticks: faces.map((f, i) => ({ v: i, label: String(i) })), title: 'Face number, from the room (0) to the outdoors' },
-        y: { ticks: yTicks(0, Math.max(...faces.map((f) => Math.max(f.p, f.ps))), W), fmt: (v) => num(v, 0), title: 'Pressure (Pa)' },
-        series: [{ name: 'Vapor pressure (Glaser)', cls: 's2', markers: 'small', pts: gp }, { name: 'Saturation pressure', cls: 's1', markers: 'small', pts: sp }] });
-      const rows = faces.map((f, i) => [String(i), i === 0 ? 'room air' : 'outside face of ' + esc(f.name), num(f.T, 2), num(f.ps, 0), num(f.p, 0), f.cond ? '<b>condensation</b>' : '']);
-      const lay = L.map((l) => '(' + pys(l.name) + ', ' + pyf(l.R) + ', ' + pyf(l.perm) + ')');
-      const py = ['# Reproduce the wall and roof assembly tool', 'import building as bld', '',
-        'layers = [  # (name, R-value, perms), inside to outside; 1e6 perms for air films', '    ' + lay.join(',\n    ') + ',', ']',
-        't_in, rh_in, t_out, rh_out = ' + [tin, rhin, tout, rhout].map(pyf).join(', '), '',
-        'print("total R:", round(bld.r_total([(n, r) for n, r, p in layers]), 3))', 'print("U-factor:", round(bld.u_factor([(n, r) for n, r, p in layers]), 5))',
-        'dew = bld.dew_point(t_in, rh_in)', 'print("indoor dew point (F):", round(dew, 2))',
-        'temps = bld.temperature_profile([(n, r) for n, r, p in layers], t_in, t_out)',
-        'for (name, r, perm), t in zip(layers, temps):', '    flag = "  <- below the dew point" if t < dew else ""', '    print(f"inside face of {name}: {t:.2f} F{flag}")',
-        'for face in bld.glaser(layers, t_in, rh_in, t_out, rh_out):', '    print(f"after {face[\'after\']}: T {face[\'T\']:.2f}, p {face[\'p\']:.0f} Pa, p_sat {face[\'p_sat\']:.0f} Pa, condensing {face[\'condensing\']}")'];
-      return { html: '<div class="stats sim-stats">' + tiles + '</div>' + finding + '<p class="sim-eq">' + eq + '</p>' + c1 + c2 + '<h2 class="sim-h">Every face</h2>' + table(['Face', 'Where', 'Temperature (°F)', 'Saturation pressure (Pa)', 'Vapor pressure (Pa)', 'Glaser'], rows), python: py.join('\n') + '\n' };
+  const INFUSE = {
+    name: 'infuse', title: 'Infusion and intravenous rates',
+    summary: 'Pump rates and drip rates, the dose a running rate delivers, and how long a bag lasts, for weight-based and flat infusions.',
+    defaults: { mode: 'rate', dose: 5, doseu: 'mcg/kg/min', wt: 76, amt: 400, vol: 250, rate: '', vtotal: 1000, hours: 8, dropf: 15, minutes: 480 },
+    fields: ['mode', 'dose', 'doseu', 'wt', 'amt', 'vol', 'rate', 'vtotal', 'hours', 'dropf', 'minutes'],
+    numeric: ['dose', 'wt', 'amt', 'vol', 'rate', 'vtotal', 'hours', 'dropf', 'minutes'],
+    form: '<div class="sim-row">' + sel('mode', 'What to work out', [['rate', 'the pump rate for a dose'], ['dose', 'the dose a rate delivers'], ['drip', 'a drip rate and how long a bag lasts']]) + '</div>' +
+      '<div class="sim-row" id="t-grp-rate">' + nfld('dose', 'Dose ordered', 'step="any" min="0"') +
+      sel('doseu', 'Dose unit', [['mcg/kg/min', 'mcg/kg/min'], ['mg/kg/h', 'mg/kg/h'], ['mcg/min', 'mcg/min'], ['mg/h', 'mg/h'], ['units/h', 'units/h']]) +
+      nfld('wt', 'Body weight (kg)', 'step="any" min="0.1"') + '</div>' +
+      '<div class="sim-row" id="t-grp-bag">' + nfld('amt', 'Drug in the bag (mg or units)', 'step="any" min="0"') + nfld('vol', 'Bag volume (mL)', 'step="any" min="1"') +
+      nfld('rate', 'Running rate (mL/h)', 'step="any" min="0"', 'for the dose a rate delivers') + '</div>' +
+      '<div class="sim-row" id="t-grp-drip">' + nfld('vtotal', 'Volume to infuse (mL)', 'step="any" min="1"') + nfld('hours', 'Over how many hours', 'step="any" min="0.01"') +
+      nfld('dropf', 'Drop factor (drops/mL)', 'step="any" min="1"', 'macrodrip 10, 15 or 20; microdrip 60') + '</div>',
+    help: ['## Rates',
+      '',
+      'A pump is set in millilitres an hour, so every dose must be turned into a volume an hour through the bag\'s concentration:',
+      '',
+      '$$\\text{mL/h} = \\frac{\\text{dose} \\times \\text{weight} \\times 60}{\\text{concentration (per mL)}}\\quad\\text{(for a dose per kg per minute)}.$$',
+      '',
+      'Keep the units in the working and they will tell you whether to multiply or divide by 60. A drip set counts drops instead:',
+      '',
+      '$$\\text{drops/min} = \\frac{\\text{volume (mL)} \\times \\text{drop factor (drops/mL)}}{\\text{time (min)}}.$$',
+      '',
+      'Drops are counted as whole drops, so round the drip rate to the nearest whole number. Check the result for sense: a rate of 300 mL/h for a vasopressor, or a drip you could not count, usually means a unit slipped somewhere.'].join('\n'),
+    after(p) {
+      const perKg = p.doseu.indexOf('/kg') >= 0;
+      const w = $('#t-wt'); if (w) w.disabled = p.mode !== 'rate' && p.mode !== 'dose' ? true : !perKg && p.mode === 'rate';
+      [['rate', p.mode === 'rate'], ['bag', p.mode === 'rate' || p.mode === 'dose'], ['drip', p.mode === 'drip']].forEach(([g, on]) => { const el = $('#t-grp-' + g); if (el) el.hidden = !on; });
     },
-  };
-
-  // ---------- 4. heat loss ----------
-  const HEAT = {
-    name: 'heat', title: 'Heat loss',
-    summary: 'The design heat loss of a building in winter: conduction through each part of the envelope (U × A × ΔT), air leakage and ventilation (1.08 × cfm × ΔT), and the annual heating energy by the degree-day method.',
-    defaults: { parts: 'Walls, 0.064, 2400\nRoof, 0.032, 1800\nWindows, 0.30, 360\nDoors, 0.35, 60', ach: 0.35, vol: 16200, vent: 150, tin: 70, tout: 5, hdd: 6500, eff: 0.92 },
-    fields: ['parts', 'ach', 'vol', 'vent', 'tin', 'tout', 'hdd', 'eff'], numeric: ['ach', 'vol', 'vent', 'tin', 'tout', 'hdd', 'eff'],
-    form: '<div class="sim-row">' + area('parts', 'Envelope: name, U-factor, area (ft²)', 5, 'One line for each assembly.') + '</div>' +
-      '<div class="sim-row">' + nfld('ach', 'Air leakage (air changes per hour)', 'step="any" min="0"') + nfld('vol', 'Heated volume (ft³)', 'step="any" min="0"') + nfld('vent', 'Ventilation air (cfm)', 'step="any" min="0"', 'outdoor air brought in by the system; 0 if none') + '</div>' +
-      '<div class="sim-row">' + nfld('tin', 'Indoor design temperature (°F)', 'step="any"') + nfld('tout', 'Outdoor design temperature (°F)', 'step="any"') + nfld('hdd', 'Heating degree days (base 65°F)', 'step="any" min="0"') + nfld('eff', 'Heating efficiency (0–1)', 'step="any" min="0.05" max="6"', 'AFUE as a fraction, or a COP') + '</div>',
-    help: ['## How the tool works', '',
-      'Conduction through each assembly is $Q = U A \\Delta T$; their sum is $UA \\times \\Delta T$. Air that leaks in or is brought in for ventilation must be heated from the outdoor temperature: $Q = 1.08 \\times \\text{cfm} \\times \\Delta T$, where 1.08 Btu/(h·cfm·°F) is the density of standard air times its specific heat times 60 minutes, and leakage in cfm is $\\text{ACH} \\times V / 60$.', '',
-      'The annual heating energy by the degree-day method is $(UA + 1.08 \\times \\text{cfm}) \\times 24 \\times \\text{HDD} / \\text{efficiency}$, in Btu. Degree days on a base of 65°F assume that internal and solar gains cover the load down to about 65°F outdoors; a well-insulated building with large gains balances at a lower temperature, so the method overstates its energy. Heat recovery on the ventilation air would cut that part of the load.'].join('\n'),
     compute(p, W) {
-      const parts = String(p.parts || '').split('\n').map((t) => t.trim()).filter(Boolean).map((t, k) => {
-        const a = t.split(',').map((x) => x.trim());
-        if (a.length < 3 || !isFinite(Number(a[1])) || !isFinite(Number(a[2])) || a[1] === '' || a[2] === '') throw new Error('Line ' + (k + 1) + ': write each assembly as name, U-factor, area ("' + t + '").');
-        return { name: a[0] || 'part ' + (k + 1), U: Number(a[1]), A: Number(a[2]) };
-      });
-      if (!parts.length) throw new Error('List the parts of the envelope.');
-      const tin = need(p.tin, 'the indoor temperature'), tout = need(p.tout, 'the outdoor temperature'), dT = tin - tout;
-      const ach = opt(p.ach, 0), vol = opt(p.vol, 0), vent = opt(p.vent, 0), hdd = opt(p.hdd, 0), eff = need(p.eff, 'the efficiency', 0.05, 6);
-      const UA = parts.reduce((s, q) => s + q.U * q.A, 0), cfmInf = ach * vol / 60;
-      const qCond = UA * dT, qInf = 1.08 * cfmInf * dT, qVent = 1.08 * vent * dT, total = qCond + qInf + qVent;
-      const annual = (UA + 1.08 * (cfmInf + vent)) * 24 * hdd / eff;
-      const tiles = stat(num(UA, 1), 'UA of the envelope, Btu/(h·°F)') + stat(num(qCond, 0), 'conduction, Btu/h') + stat(num(cfmInf, 1) + ' cfm', 'air leakage') +
-        stat(num(qInf + qVent, 0), 'air leakage and ventilation, Btu/h') + stat(num(total, 0), 'design heat loss, Btu/h') + stat(num(total / 3412.14, 2) + ' kW', 'the same in kilowatts') +
-        stat(num(annual / 1e6, 1) + ' MMBtu', 'annual heating energy (' + num(annual / 3412.14, 0) + ' kWh)');
-      const eq = tex('Q = (UA + 1.08\\,\\text{cfm})\\,\\Delta T = (' + tnum(UA, 1) + ' + 1.08 \\times ' + tnum(cfmInf + vent, 1) + ') \\times ' + tnum(dT, 1) + ' = ' + tnum(total, 0) + '\\text{ Btu/h}');
-      const bars = parts.map((q) => ({ name: q.name, v: q.U * q.A * dT, tip: q.name + ': ' + num(q.U * q.A * dT, 0) + ' Btu/h' })).concat([
-        { name: 'Air leakage', v: qInf, tip: 'Air leakage: ' + num(qInf, 0) + ' Btu/h', hl: true }, { name: 'Ventilation', v: qVent, tip: 'Ventilation: ' + num(qVent, 0) + ' Btu/h', hl: true }]);
-      const c = Vz.barChart({ W: W, label: 'Design heat loss by component', bars: bars, x: { title: 'Component', rotate: bars.length > 5 }, y: { ticks: yTicks(0, Math.max(...bars.map((b) => b.v)), W), fmt: (v) => num(v, 0), title: 'Heat loss (Btu/h)' } });
-      const rows = parts.map((q) => [esc(q.name), num(q.U, 3), num(q.A, 0), num(q.U * q.A, 2), num(q.U * q.A * dT, 0), num(100 * q.U * q.A * dT / total, 1) + '%'])
-        .concat([['Air leakage', '', '', num(1.08 * cfmInf, 2), num(qInf, 0), num(100 * qInf / total, 1) + '%'], ['Ventilation', '', '', num(1.08 * vent, 2), num(qVent, 0), num(100 * qVent / total, 1) + '%']]);
-      const py = ['# Reproduce the heat loss tool', 'import building as bld', '',
-        'parts = [' + parts.map((q) => '(' + pys(q.name) + ', ' + pyf(q.U) + ', ' + pyf(q.A) + ')').join(', ') + ']   # name, U, area (ft^2)',
-        't_in, t_out = ' + pyf(tin) + ', ' + pyf(tout), 'dT = t_in - t_out',
-        'UA = bld.ua_total([(u, a) for n, u, a in parts])', 'cfm_leak = bld.infiltration_cfm(' + pyf(ach) + ', ' + pyf(vol) + ')', 'cfm_vent = ' + pyf(vent), '',
-        'q_cond = UA * dT', 'q_air = bld.sensible_air(cfm_leak + cfm_vent, dT)',
-        'print("UA (Btu/h F):", round(UA, 2))', 'print("conduction (Btu/h):", round(q_cond))', 'print("air leakage and ventilation (Btu/h):", round(q_air))', 'print("design heat loss (Btu/h):", round(q_cond + q_air))',
-        'annual = bld.annual_heating_btu(UA + 1.08 * (cfm_leak + cfm_vent), ' + pyf(hdd) + ', ' + pyf(eff) + ')', 'print("annual heating energy (MMBtu):", round(annual / 1e6, 2))'];
-      return { html: '<div class="stats sim-stats">' + tiles + '</div><p class="sim-eq">' + eq + '</p>' + c + table(['Component', 'U', 'Area (ft²)', 'UA or 1.08 × cfm', 'Heat loss (Btu/h)', 'Share'], rows), python: py.join('\n') + '\n' };
-    },
-  };
-
-  // =====================================================================================================================
-  // the sun: the same textbook method as building.py (Cooper's declination, solar time)
-  // =====================================================================================================================
-  const RAD = Math.PI / 180, MD = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  const doy = (m, d) => MD.slice(0, m - 1).reduce((s, v) => s + v, 0) + d;
-  const decl = (n) => 23.45 * Math.sin(RAD * 360 * (284 + n) / 365);
-  const altitude = (lat, dc, h) => Math.asin(Math.max(-1, Math.min(1, Math.sin(lat * RAD) * Math.sin(dc * RAD) + Math.cos(lat * RAD) * Math.cos(dc * RAD) * Math.cos(15 * (h - 12) * RAD)))) / RAD;
-  const azimuth = (lat, dc, h) => { const H = 15 * (h - 12) * RAD, f = lat * RAD, d = dc * RAD; const e = -Math.cos(d) * Math.sin(H), nn = Math.cos(f) * Math.sin(d) - Math.sin(f) * Math.cos(d) * Math.cos(H); return ((Math.atan2(e, nn) / RAD) % 360 + 360) % 360; };
-  const sunrise = (lat, dc) => { const c = -Math.tan(lat * RAD) * Math.tan(dc * RAD); return c <= -1 ? 0 : c >= 1 ? 12 : 12 - Math.acos(c) / RAD / 15; };
-  const profileAngle = (alt, az, wall) => { const g = (az - wall) * RAD; return Math.cos(g) <= 1e-12 ? null : Math.atan(Math.tan(alt * RAD) / Math.cos(g)) / RAD; };
-  const hhmm = (h) => { const m = Math.round(h * 60); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
-
-  const SUN = {
-    name: 'sun', title: 'Sun and shading',
-    summary: 'The sun\'s altitude and azimuth through a day at a latitude and date, the sun path, the profile angle on a facade, and the overhang that shades a window.',
-    defaults: { lat: 40, month: 6, day: 21, wall: 180, hour: 12, win: 5, proj: 2 },
-    fields: ['lat', 'month', 'day', 'wall', 'hour', 'win', 'proj'], numeric: ['lat', 'month', 'day', 'wall', 'hour', 'win', 'proj'],
-    form: '<div class="sim-row">' + nfld('lat', 'Latitude (°, north positive)', 'step="any" min="-66" max="66"') + nfld('month', 'Month', 'step="1" min="1" max="12"') + nfld('day', 'Day', 'step="1" min="1" max="31"') +
-      nfld('hour', 'Solar time for the shading check (h)', 'step="any" min="0" max="24"', '12 is solar noon') + '</div>' +
-      '<div class="sim-row">' + nfld('wall', 'Facade faces (compass bearing, °)', 'step="any" min="0" max="360"', '180 south, 90 east, 270 west') +
-      nfld('win', 'Window height below the overhang (ft)', 'step="any" min="0"', 'from the overhang down to the sill') + nfld('proj', 'Overhang projection (ft)', 'step="any" min="0"') + '</div>',
-    help: ['## The method', '',
-      'This tool uses the textbook method of architectural courses: solar time (12:00 is solar noon), the declination $\\delta = 23.45^\\circ \\sin(360^\\circ (284 + n)/365)$ on day $n$, the hour angle $h = 15^\\circ \\times (\\text{hour} - 12)$, and', '',
-      '$$\\sin \\alpha = \\sin\\phi \\sin\\delta + \\cos\\phi \\cos\\delta \\cos h$$', '',
-      'for the altitude $\\alpha$ at latitude $\\phi$. The azimuth is a compass bearing (180° is due south). The **profile angle** on a facade is the sun\'s altitude seen in a section cut perpendicular to the facade: $\\tan\\Omega = \\tan\\alpha / \\cos\\gamma$, where $\\gamma$ is the difference between the sun\'s azimuth and the direction the facade faces. A horizontal overhang of projection $P$ shades the wall down to $P\\tan\\Omega$ below it, so shading a window whose sill is $H$ below the overhang needs $P = H/\\tan\\Omega$. To convert clock time to solar time, correct for the longitude within the time zone, the equation of time and daylight saving time.'].join('\n'),
-    compute(p, W) {
-      const lat = need(p.lat, 'the latitude', -66, 66), m = Math.round(need(p.month, 'the month', 1, 12)), d = Math.round(need(p.day, 'the day', 1, 31));
-      if (d > MD[m - 1]) throw new Error('That month has ' + MD[m - 1] + ' days.');
-      const n = doy(m, d), dc = decl(n), wall = need(p.wall, 'the facade bearing', 0, 360), hour = need(p.hour, 'the solar time', 0, 24);
-      const win = opt(p.win, 0), proj = opt(p.proj, 0);
-      const rise = sunrise(lat, dc), alt = altitude(lat, dc, hour), az = azimuth(lat, dc, hour), prof = alt > 0 ? profileAngle(alt, az, wall) : null;
-      const noon = 90 - Math.abs(lat - dc);
-      let tiles = stat(String(n), 'day of the year') + stat(num(dc, 2) + '°', 'declination') + stat(rise >= 12 ? 'no sunrise' : rise <= 0 ? 'no sunset' : hhmm(rise) + '–' + hhmm(24 - rise), 'sunrise to sunset (solar time)') +
-        stat(num(2 * (12 - rise), 2) + ' h', 'day length') + stat(num(noon, 2) + '°', 'noon altitude') + stat(num(alt, 2) + '° / ' + num(az, 1) + '°', 'altitude / azimuth at ' + hhmm(hour));
-      let shade = '';
-      if (prof != null && prof > 0) {
-        const depth = proj * Math.tan(prof * RAD), need2 = win / Math.tan(prof * RAD);
-        tiles += stat(num(prof, 2) + '°', 'profile angle on the facade') + stat(num(depth, 2) + ' ft', 'shadow depth below the overhang') + stat(num(need2, 2) + ' ft', 'projection that shades the whole window');
-        shade = Math.min(1, win > 0 ? depth / win : 1);
-        tiles += stat(num(100 * shade, 0) + '%', 'share of the window\'s height shaded');
-      } else tiles += stat('—', alt <= 0 ? 'the sun is below the horizon' : 'the sun is behind the facade');
-      // altitude through the day for this date and the solstices
-      const curve = (dd, cls, name, thin) => { const pts = []; for (let h = 0; h <= 24.0001; h += 0.25) { const a = altitude(lat, dd, h); if (a >= 0) pts.push({ x: h, y: a, tip: name + ' ' + hhmm(h) + ': altitude ' + num(a, 1) + '°, azimuth ' + num(azimuth(lat, dd, h), 0) + '°' }); } return { name: name, cls: cls, thin: thin, pts: pts }; };
-      const c = chart({ W: W, label: 'Sun altitude through the day', x: { min: 4, max: 20, ticks: [4, 6, 8, 10, 12, 14, 16, 18, 20].map((v) => ({ v: v, label: v + ':00' })), title: 'Solar time' },
-        y: { ticks: [0, 15, 30, 45, 60, 75, 90], fmt: (v) => v + '°', title: 'Altitude' },
-        series: [curve(dc, 's1', 'This date', false), Object.assign(curve(23.45, 's3', 'June solstice', false), { dash: true }), Object.assign(curve(-23.45, 's4', 'December solstice', false), { dash: true })] });
-      const rows = [];
-      for (let h = Math.ceil(rise); h <= Math.floor(24 - rise); h++) {
-        const a = altitude(lat, dc, h), z = azimuth(lat, dc, h), pa = a > 0 ? profileAngle(a, z, wall) : null;
-        if (a > 0) rows.push([hhmm(h), num(a, 2), num(z, 1), pa == null ? 'behind the facade' : num(pa, 2)]);
+      if (p.mode === 'drip') {
+        const v = need(p.vtotal, 'the volume', 0.1), h = need(p.hours, 'the hours', 0.001), df = need(p.dropf, 'the drop factor', 1);
+        const mlh = v / h, gtt = v * df / (h * 60);
+        const tiles = stat(num(mlh, 1) + ' mL/h', 'pump rate') + stat(num(Math.round(gtt), 0) + ' drops/min', 'drip rate, rounded') +
+          stat(num(gtt, 2), 'drops/min, exact') + stat(num(h, 2) + ' h', 'infusion time') + stat(num(60 / gtt, 1) + ' s', 'between drops') +
+          stat(num(v, 0) + ' mL', 'volume');
+        return {
+          html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
+            tex('\\frac{' + tnum(v, 0) + '\\text{ mL}}{' + tnum(h, 2) + '\\text{ h}} = ' + tnum(mlh, 2) + '\\text{ mL/h}') +
+            tex('\\frac{' + tnum(v, 0) + '\\text{ mL} \\times ' + tnum(df, 0) + '\\,\\frac{\\text{drops}}{\\text{mL}}}{' + tnum(h * 60, 0) + '\\text{ min}} = ' + tnum(gtt, 2) + '\\text{ drops/min}') + '</div>' +
+            table(['Step', 'Value'], [['Pump rate', num(mlh, 2) + ' mL/h'], ['Drip rate', num(gtt, 2) + ' drops/min, set ' + num(Math.round(gtt), 0)],
+              ['One drop every', num(60 / gtt, 2) + ' seconds'], ['Time for the bag', num(h, 3) + ' hours (' + num(h * 60, 0) + ' minutes)']]),
+          python: ['import pharmacy as rx', '',
+            'print(rx.flow_rate(' + pyf(v) + ', ' + pyf(h) + '), "mL/h")',
+            'print(rx.drip_rate(' + pyf(v) + ', ' + pyf(h * 60) + ', ' + pyf(df) + '), "drops/min")',
+            'print(rx.infusion_time(' + pyf(v) + ', ' + pyf(mlh) + '), "h")'].join('\n'),
+        };
       }
-      // the section drawn: wall, window, overhang and the sun's ray at the profile angle
-      let fig = '';
-      if (prof != null && prof > 0 && win > 0) {
-        const s = 200 / Math.max(win + 2, proj + 3), x0 = 240, y0 = 40, sh = [];
-        sh.push({ k: 'rect', x: x0, y: 20, w: 14, h: 230, fill: 'concrete' });
-        sh.push({ k: 'rect', x: x0 + 2, y: y0, w: 10, h: win * s, fill: 'glass' });
-        sh.push({ k: 'rect', x: x0 - proj * s, y: y0 - 8, w: proj * s, h: 8, fill: 'solid' });
-        // the ray through the overhang's edge, from the top or left edge of the drawing to the wall (or the drawing's foot)
-        const sx = x0 - proj * s, dx = Math.cos(prof * RAD), dy = Math.sin(prof * RAD);
-        const tb = Math.min(180, (y0 - 4) / dy, dx > 1e-9 ? (sx - 4) / dx : 1e9), tf = Math.min(dx > 1e-9 ? (x0 - sx) / dx : 1e9, (250 - y0) / dy);
-        sh.push({ k: 'arrow', x1: sx - tb * dx, y1: y0 - tb * dy, x2: sx + tf * dx, y2: y0 + tf * dy, weight: 1 });
-        sh.push({ k: 'line', x1: x0 - 70, y1: y0, x2: x0, y2: y0, weight: 1, dash: true });
-        sh.push({ k: 'text', x: 20, y: 270, text: 'Profile angle ' + num(prof, 1) + '°; shadow reaches ' + num(proj * Math.tan(prof * RAD), 2) + ' ft below the overhang' });
-        fig = DR.figure({ w: 420, h: 285, title: 'Section through the window at ' + hhmm(hour) + ' (outside on the left)', shapes: sh });
+      const amt = need(p.amt, 'the drug in the bag', 1e-9), vol = need(p.vol, 'the bag volume', 0.1);
+      const conc = amt / vol;                        // amount per mL (mg/mL or units/mL)
+      const perKg = p.doseu.indexOf('/kg') >= 0, perMin = p.doseu.indexOf('/min') >= 0;
+      const mcg = p.doseu.indexOf('mcg') === 0;
+      const wt = perKg ? need(p.wt, 'the body weight', 0.1, 1000) : 1;
+      if (p.mode === 'rate') {
+        const d = need(p.dose, 'the dose', 0);
+        const amountPerH = d * wt * (perMin ? 60 : 1) / (mcg ? 1000 : 1);    // in the bag's unit per hour
+        const mlh = amountPerH / conc;
+        const tiles = stat(num(mlh, 2) + ' mL/h', 'pump rate') + stat(num(conc, 3) + (mcg ? ' mg/mL' : ' per mL'), 'bag concentration') +
+          stat(num(amountPerH, 3) + (mcg ? ' mg/h' : '/h'), 'delivered an hour') + stat(num(vol / mlh, 2) + ' h', 'the bag lasts') +
+          stat(num(mlh / 60, 3) + ' mL/min', 'per minute') + (perKg ? stat(num(wt, 1) + ' kg', 'weight used') : stat(num(amt, 0) + (mcg ? ' mg' : ' units'), 'in the bag'));
+        const eq = tex('\\text{mL/h} = \\frac{' + tnum(d, 3) + (perKg ? ' \\times ' + tnum(wt, 1) : '') + (perMin ? ' \\times 60' : '') + (mcg ? ' \\div 1000' : '') + '}{' + tnum(conc, 4) + '} = ' + tnum(mlh, 3));
+        return {
+          html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' + eq + '</div>' +
+            table(['Step', 'Value'], [['Bag', num(amt, 2) + (mcg ? ' mg' : ' units') + ' in ' + num(vol, 0) + ' mL = ' + num(conc, 4) + (mcg ? ' mg/mL' : ' units/mL')],
+              ['Dose ordered', num(d, 3) + ' ' + p.doseu + (perKg ? ' for ' + num(wt, 1) + ' kg' : '')],
+              ['Amount an hour', num(amountPerH, 4) + (mcg ? ' mg/h' : ' units/h')],
+              ['Pump rate', num(mlh, 3) + ' mL/h'],
+              ['The bag lasts', num(vol / mlh, 2) + ' hours']]) +
+            (mlh > 500 ? '<p class="sim-note">Over 500 mL/h is a very fast infusion: check the concentration and the dose.</p>' : ''),
+          python: ['import pharmacy as rx', '',
+            'conc = ' + pyf(amt) + ' / ' + pyf(vol) + '            # ' + (mcg ? 'mg' : 'units') + ' per mL',
+            mcg ? 'dose = ' + pyf(d) + ' / 1000            # mcg to mg' : 'dose = ' + pyf(d),
+            'rate = rx.rate_for_dose(dose, conc' + (perKg ? ', weight=' + pyf(wt) : ', weight=None') + ", per='" + (perMin ? 'min' : 'h') + "')",
+            'print(round(rate, 3), "mL/h")'].join('\n'),
+        };
       }
-      const py = ['# Reproduce the sun and shading tool', 'import building as bld', '',
-        'lat, n = ' + pyf(lat) + ', bld.day_of_year(' + m + ', ' + d + ')', 'decl = bld.declination(n)',
-        'print("declination:", round(decl, 3))', 'print("sunrise (solar time):", round(bld.sunrise_hour(lat, decl), 3), "day length:", round(bld.day_length(lat, decl), 3))',
-        'print("noon altitude:", round(bld.noon_altitude(lat, decl), 3))',
-        'hour, wall = ' + pyf(hour) + ', ' + pyf(wall) + '   # solar time; the facade faces this compass bearing',
-        'alt, az = bld.sun_position(lat, n, hour)', 'print("altitude and azimuth:", round(alt, 3), round(az, 3))',
-        'prof = bld.profile_angle(alt, az, wall)', 'if alt > 0 and prof is not None and prof > 0:',
-        '    print("profile angle:", round(prof, 3))', '    print("shadow depth (ft):", round(bld.shadow_depth(' + pyf(proj) + ', prof), 3))',
-        '    print("projection to shade the window (ft):", round(bld.overhang_depth(' + pyf(win) + ', prof), 3))'];
-      return { html: '<div class="stats sim-stats">' + tiles + '</div>' + c + fig + '<h2 class="sim-h">Hour by hour</h2>' + table(['Solar time', 'Altitude (°)', 'Azimuth (°)', 'Profile angle on the facade (°)'], rows), python: py.join('\n') + '\n' };
+      // the dose a rate delivers
+      const r = need(p.rate, 'the running rate', 0);
+      const amountPerH2 = r * conc;
+      const dosePerMin = amountPerH2 / 60 / wt, dosePerH = amountPerH2 / wt;
+      const tiles = stat(num(dosePerMin * (mcg ? 1000 : 1), 3) + (mcg ? ' mcg' : '') + '/' + (perKg ? 'kg/' : '') + 'min', 'dose delivered a minute') +
+        stat(num(dosePerH * (mcg ? 1000 : 1), 3) + (mcg ? ' mcg' : '') + '/' + (perKg ? 'kg/' : '') + 'h', 'dose delivered an hour') +
+        stat(num(conc, 4) + (mcg ? ' mg/mL' : ' per mL'), 'bag concentration') + stat(num(r, 2) + ' mL/h', 'running rate') +
+        stat(num(amountPerH2, 3) + (mcg ? ' mg/h' : '/h'), 'amount an hour') + stat(num(vol / r, 2) + ' h', 'the bag lasts');
+      return {
+        html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
+          tex('\\text{dose} = \\frac{' + tnum(r, 2) + '\\text{ mL/h} \\times ' + tnum(conc, 4) + '}{' + (perKg ? tnum(wt, 1) + ' \\times ' : '') + '60} = ' + tnum(dosePerMin, 5)) + '</div>' +
+          table(['Step', 'Value'], [['Bag', num(amt, 2) + ' in ' + num(vol, 0) + ' mL = ' + num(conc, 4) + ' per mL'],
+            ['Running at', num(r, 3) + ' mL/h'], ['Amount an hour', num(amountPerH2, 4)],
+            ['Dose', num(dosePerMin * (mcg ? 1000 : 1), 4) + (mcg ? ' mcg' : '') + '/' + (perKg ? 'kg/' : '') + 'min'],
+            ['The bag lasts', num(vol / r, 2) + ' hours']]),
+        python: ['import pharmacy as rx', '',
+          'conc = ' + pyf(amt) + ' / ' + pyf(vol),
+          'dose = rx.dose_for_rate(' + pyf(r) + ', conc' + (perKg ? ', weight=' + pyf(wt) : ', weight=None') + ", per='min')",
+          'print(round(dose' + (mcg ? ' * 1000' : '') + ', 4), "' + (mcg ? 'mcg' : 'mg') + '/' + (perKg ? 'kg/' : '') + 'min")'].join('\n'),
+      };
     },
   };
 
-  // ---------- 6. daylight and lighting ----------
-  const LIGHT = {
-    name: 'light', title: 'Daylight and lighting',
-    summary: 'The average daylight factor of a side-lit room, and the lumen method: how many luminaires give a target illuminance, with a layout drawn in plan.',
-    defaults: { L: 30, Wd: 20, H: 10, glass: 60, tau: 0.6, theta: 70, refl: 0.5, maint: 0.9, E: 40, wp: 2.5, lum: 4000, cu: 0.65, llf: 0.8 },
-    fields: ['L', 'Wd', 'H', 'glass', 'tau', 'theta', 'refl', 'maint', 'E', 'wp', 'lum', 'cu', 'llf'],
-    numeric: ['L', 'Wd', 'H', 'glass', 'tau', 'theta', 'refl', 'maint', 'E', 'wp', 'lum', 'cu', 'llf'],
-    form: '<div class="sim-row">' + nfld('L', 'Room length (ft)', 'step="any" min="1"') + nfld('Wd', 'Room width (ft)', 'step="any" min="1"') + nfld('H', 'Ceiling height (ft)', 'step="any" min="1"') + '</div>' +
-      '<p class="sim-sub">Daylight</p><div class="sim-row">' + nfld('glass', 'Glass area (ft²)', 'step="any" min="0"') + nfld('tau', 'Glass transmittance (0–1)', 'step="any" min="0" max="1"') +
-      nfld('theta', 'Visible sky angle (°)', 'step="any" min="0" max="90"', 'seen from the middle of the window') + nfld('refl', 'Mean reflectance (0–1)', 'step="any" min="0" max="0.95"') + nfld('maint', 'Maintenance factor', 'step="any" min="0" max="1"') + '</div>' +
-      '<p class="sim-sub">Electric lighting</p><div class="sim-row">' + nfld('E', 'Target illuminance (fc)', 'step="any" min="1"') + nfld('wp', 'Work plane height (ft)', 'step="any" min="0"') +
-      nfld('lum', 'Lumens per luminaire', 'step="any" min="1"') + nfld('cu', 'Coefficient of utilization', 'step="any" min="0.01" max="1.5"') + nfld('llf', 'Light loss factor', 'step="any" min="0.01" max="1"') + '</div>',
-    help: ['## The formulas', '',
-      '**Average daylight factor** (BRE): $DF = \\dfrac{T\\,W\\,\\theta\\,M}{A\\,(1 - R^2)}$ percent, with $W$ the glass area, $A$ the total area of the room\'s surfaces (floor, ceiling and walls, windows included), $T$ the glass transmittance, $\\theta$ the angle of visible sky in degrees, $R$ the area-weighted mean reflectance and $M$ a maintenance factor. An average of about 2% looks daylit; about 5% looks well daylit; side lighting reaches roughly one and a half to two times the window head height into the room.', '',
-      '**Lumen method**: the room cavity ratio $RCR = 5h(L + W)/(LW)$, with $h$ the height from the work plane to the luminaires, selects the coefficient of utilization (CU) from a manufacturer\'s table; then $N = E A / (\\text{lumens} \\times CU \\times LLF)$ luminaires give an average maintained illuminance $E$. Round up and arrange them in a regular grid, no farther apart than the luminaire\'s spacing criterion allows.'].join('\n'),
+  // =====================================================================================================================
+  // 4. electrolytes, osmolarity and isotonicity
+  // =====================================================================================================================
+  const SALTS = [
+    ['nacl', 'sodium chloride, NaCl', 58.5, 1, 2],
+    ['kcl', 'potassium chloride, KCl', 74.5, 1, 2],
+    ['cacl2', 'calcium chloride, CaCl₂ (anhydrous)', 111, 2, 3],
+    ['mgso4', 'magnesium sulfate, MgSO₄ (anhydrous)', 120.4, 2, 2],
+    ['nahco3', 'sodium bicarbonate, NaHCO₃', 84, 1, 2],
+    ['kphos', 'potassium phosphate, monobasic KH₂PO₄', 136.1, 1, 2],
+    ['custom', 'another salt'],
+  ];
+  const ELEC = {
+    name: 'elec', title: 'Electrolytes, osmolarity and isotonicity',
+    summary: 'Milliequivalents, millimoles and milliosmoles from a weight of salt, and the sodium chloride an isotonic solution needs.',
+    defaults: { mode: 'meq', salt: 'nacl', mw: 58.5, val: 1, parts: 2, mg: 1000, meq: '', vol: 1000, iso: 30, drugg: 0.3, ev: 0.2 },
+    fields: ['mode', 'salt', 'mw', 'val', 'parts', 'mg', 'meq', 'vol', 'iso', 'drugg', 'ev'],
+    numeric: ['mw', 'val', 'parts', 'mg', 'meq', 'vol', 'iso', 'drugg', 'ev'],
+    form: '<div class="sim-row">' + sel('mode', 'What to work out', [['meq', 'milliequivalents, millimoles and milliosmoles'], ['iso', 'isotonicity: the sodium chloride to add']]) + '</div>' +
+      '<div class="sim-row" id="t-grp-meq">' + sel('salt', 'Salt', SALTS.map((s) => [s[0], s[1]])) +
+      nfld('mw', 'Molecular weight (g/mol)', 'step="any" min="1"') + nfld('val', 'Total valence', 'step="any" min="1"') +
+      nfld('parts', 'Particles in solution', 'step="any" min="1"', 'NaCl gives 2; dextrose 1') + '</div>' +
+      '<div class="sim-row" id="t-grp-amt">' + nfld('mg', 'Weight of salt (mg)', 'step="any" min="0"', 'leave empty to work back from mEq') +
+      nfld('meq', 'Milliequivalents', 'step="any" min="0"', 'leave empty to work out from the weight') + nfld('vol', 'In what volume (mL)', 'step="any" min="1"') + '</div>' +
+      '<div class="sim-row" id="t-grp-iso">' + nfld('iso', 'Volume to make isotonic (mL)', 'step="any" min="0.1"') +
+      nfld('drugg', 'Drug in it (g)', 'step="any" min="0"') + nfld('ev', 'Its sodium chloride equivalent E', 'step="any" min="0"') + '</div>',
+    help: ['## Equivalents, moles and osmoles',
+      '',
+      'A milliequivalent counts charge, a millimole counts molecules and a milliosmole counts particles:',
+      '',
+      '$$\\text{mEq} = \\frac{\\text{mg} \\times \\text{valence}}{\\text{molecular weight}}, \\qquad \\text{mmol} = \\frac{\\text{mg}}{\\text{molecular weight}}, \\qquad \\text{mOsm} = \\text{mmol} \\times \\text{particles}.$$',
+      '',
+      'Sodium chloride has a valence of 1 and splits into 2 particles, so 1 g gives about 17.1 mEq and about 34.2 mOsm; calcium chloride has a valence of 2 and gives 3 particles. A solution of about 290 mOsm/L is close to the body\'s own, and much above that irritates a vein.',
+      '',
+      '## Isotonicity',
+      '',
+      'The sodium chloride equivalent $E$ of a drug is the grams of sodium chloride that lower the freezing point as much as 1 g of the drug. An isotonic solution needs 0.9 g of sodium chloride (or its equivalent) per 100 mL, so',
+      '',
+      '$$\\text{NaCl to add (g)} = 0.009 \\times \\text{volume (mL)} - \\sum (\\text{grams} \\times E).$$',
+      '',
+      'A negative answer means the drug alone already makes the solution hypertonic, so no sodium chloride is added and the preparation is diluted instead, if the drug allows it.'].join('\n'),
+    after(p) {
+      ['meq', 'amt', 'iso'].forEach((g) => { const el = $('#t-grp-' + g); if (el) el.hidden = (g === 'iso') !== (p.mode === 'iso'); });
+      const known = SALTS.filter((s) => s[0] === p.salt && s.length > 2)[0];
+      [['mw', 2], ['val', 3], ['parts', 4]].forEach(([id, i]) => { const el = $('#t-' + id); if (el) { el.disabled = !!known; if (known) el.value = known[i]; } });
+    },
     compute(p, W) {
-      const L = need(p.L, 'the room length', 1), Wd = need(p.Wd, 'the room width', 1), H = need(p.H, 'the ceiling height', 1);
-      const A = 2 * (L * Wd + L * H + Wd * H), glass = opt(p.glass, 0), tau = need(p.tau, 'the transmittance', 0, 1), th = need(p.theta, 'the sky angle', 0, 90), R = need(p.refl, 'the mean reflectance', 0, 0.95), M = need(p.maint, 'the maintenance factor', 0, 1);
-      const adf = tau * glass * th * M / (A * (1 - R * R));
-      const E = need(p.E, 'the target illuminance', 1), wp = opt(p.wp, 2.5), lum = need(p.lum, 'the lumens per luminaire', 1), cu = need(p.cu, 'the coefficient of utilization', 0.01), llf = need(p.llf, 'the light loss factor', 0.01, 1);
-      if (!(wp < H)) throw new Error('The work plane must be below the ceiling.');
-      const hrc = H - wp, rcr = 5 * hrc * (L + Wd) / (L * Wd), Nraw = E * L * Wd / (lum * cu * llf), N = Math.ceil(Nraw - 1e-9);
-      // a grid of at least N luminaires shaped like the room
-      let best = null;
-      for (let nx = 1; nx <= N; nx++) { const ny = Math.ceil(N / nx), score = Math.abs(Math.log((L / nx) / (Wd / ny))) + 0.02 * (nx * ny - N); if (!best || score < best.s) best = { nx: nx, ny: ny, s: score }; }
-      const n = best.nx * best.ny, Eg = n * lum * cu * llf / (L * Wd);
-      const tiles = stat(num(A, 0) + ' ft²', 'total surface area of the room') + stat(num(adf, 2) + '%', 'average daylight factor') + stat(num(rcr, 2), 'room cavity ratio') +
-        stat(num(Nraw, 2), 'luminaires by the lumen method') + stat(best.nx + ' × ' + best.ny + ' = ' + n, 'grid used') + stat(num(Eg, 1) + ' fc', 'average maintained illuminance with the grid') +
-        stat(num(L / best.nx, 2) + ' × ' + num(Wd / best.ny, 2) + ' ft', 'luminaire spacing');
-      const eq = tex('DF = \\frac{' + tnum(tau, 2) + ' \\times ' + tnum(glass, 1) + ' \\times ' + tnum(th, 1) + ' \\times ' + tnum(M, 2) + '}{' + tnum(A, 1) + ' \\times (1 - ' + tnum(R, 2) + '^2)} = ' + tnum(adf, 2) + '\\%, \\quad N = \\frac{' + tnum(E, 1) + ' \\times ' + tnum(L * Wd, 1) + '}{' + tnum(lum, 0) + ' \\times ' + tnum(cu, 2) + ' \\times ' + tnum(llf, 2) + '} = ' + tnum(Nraw, 2));
-      const s = 500 / Math.max(L, Wd * 1.6), sh = [{ k: 'rect', x: 40, y: 30, w: L * s, h: Wd * s, weight: 3 }];
-      for (let i = 0; i < best.nx; i++) for (let j = 0; j < best.ny; j++) sh.push({ k: 'circle', cx: 40 + (i + 0.5) * L * s / best.nx, cy: 30 + (j + 0.5) * Wd * s / best.ny, r: 5, fill: 'white' });
-      sh.push({ k: 'dim', x1: 40, y1: 30 + Wd * s + 22, x2: 40 + L * s, y2: 30 + Wd * s + 22, text: num(L, 1) + ' ft', off: 0 });
-      sh.push({ k: 'dim', x1: 40 + L * s + 22, y1: 30, x2: 40 + L * s + 22, y2: 30 + Wd * s, text: num(Wd, 1) + ' ft', off: 0 });
-      const fig = DR.figure({ w: Math.max(240, 40 + L * s + 60), h: 30 + Wd * s + 50, title: 'Reflected ceiling plan: ' + n + ' luminaires (not to scale)', shapes: sh });
-      const py = ['# Reproduce the daylight and lighting tool', 'import math', 'import building as bld', '',
-        'L, W, H = ' + pyf(L) + ', ' + pyf(Wd) + ', ' + pyf(H) + '   # room (ft)', 'A = 2 * (L * W + L * H + W * H)   # all surfaces (ft^2)',
-        'print("average daylight factor (%):", round(bld.average_daylight_factor(' + pyf(glass) + ', A, ' + pyf(tau) + ', ' + pyf(th) + ', ' + pyf(R) + ', ' + pyf(M) + '), 3))',
-        'print("room cavity ratio:", round(bld.room_cavity_ratio(L, W, H - ' + pyf(wp) + '), 3))',
-        'n = bld.lumen_fixtures(' + pyf(E) + ', L * W, ' + pyf(lum) + ', ' + pyf(cu) + ', ' + pyf(llf) + ')', 'print("luminaires:", round(n, 3), "-> at least", math.ceil(n))',
-        'print("illuminance with ' + n + ' luminaires (fc):", round(bld.lumen_illuminance(' + n + ', ' + pyf(lum) + ', ' + pyf(cu) + ', ' + pyf(llf) + ', L * W), 2))'];
-      return { html: '<div class="stats sim-stats">' + tiles + '</div><p class="sim-eq">' + eq + '</p>' + fig, python: py.join('\n') + '\n' };
+      if (p.mode === 'iso') {
+        const v = need(p.iso, 'the volume', 0.1), g = need(p.drugg, 'the drug amount', 0), e = need(p.ev, 'the sodium chloride equivalent', 0);
+        const equiv = g * e, needed = 0.009 * v, add = needed - equiv;
+        const isoVol = e > 0 ? g * e / 0.009 : 0;
+        const tiles = stat(num(add, 4) + ' g', add >= 0 ? 'sodium chloride to add' : 'already hypertonic') +
+          stat(num(needed, 4) + ' g', 'NaCl an isotonic ' + num(v, 0) + ' mL needs') + stat(num(equiv, 4) + ' g', 'the drug is worth in NaCl') +
+          stat(num(isoVol, 1) + ' mL', 'isotonic volume the drug alone makes') + stat(num(100 * equiv / needed, 1) + '%', 'of the tonicity the drug supplies') +
+          stat(num(add * 1000, 1) + ' mg', 'NaCl to weigh');
+        return {
+          html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
+            tex('0.009 \\times ' + tnum(v, 0) + ' - (' + tnum(g, 3) + ' \\times ' + tnum(e, 3) + ') = ' + tnum(add, 4) + '\\text{ g}') + '</div>' +
+            table(['Step', 'Value'], [['Isotonic requirement', '0.009 g/mL × ' + num(v, 1) + ' mL = ' + num(needed, 4) + ' g'],
+              ['Drug contributes', num(g, 4) + ' g × E ' + num(e, 3) + ' = ' + num(equiv, 4) + ' g of NaCl equivalent'],
+              ['Sodium chloride to add', num(add, 4) + ' g (' + num(add * 1000, 2) + ' mg)'],
+              ['If made isotonic with water alone', num(isoVol, 2) + ' mL would be isotonic']]) +
+            (add < 0 ? '<p class="sim-note">The drug alone exceeds isotonicity in this volume, so no sodium chloride is added. A hypertonic preparation can still be correct, and some routes tolerate it; check the formula.</p>' : ''),
+          python: ['import pharmacy as rx', '',
+            'add = rx.nacl_to_add(' + pyf(v) + ', [(' + pyf(g) + ', ' + pyf(e) + ')])',
+            'print(round(add, 4), "g of sodium chloride")',
+            'print(round(rx.isotonic_volume(' + pyf(g) + ', ' + pyf(e) + '), 2), "mL isotonic from the drug alone")'].join('\n'),
+        };
+      }
+      const known = SALTS.filter((s) => s[0] === p.salt && s.length > 2)[0];
+      const mw = known ? known[2] : need(p.mw, 'the molecular weight', 1);
+      const val = known ? known[3] : need(p.val, 'the valence', 1);
+      const parts = known ? known[4] : need(p.parts, 'the particles', 1);
+      const vol = need(p.vol, 'the volume', 0.1);
+      const haveMg = !(p.mg === '' || !isFinite(p.mg)), haveMeq = !(p.meq === '' || !isFinite(p.meq));
+      if (!haveMg && !haveMeq) throw new Error('Enter either a weight of salt or a number of milliequivalents.');
+      const mg = haveMg ? Number(p.mg) : Number(p.meq) * mw / val;
+      const meqV = mg * val / mw, mmolV = mg / mw, mosmV = mmolV * parts;
+      const tiles = stat(num(meqV, 3) + ' mEq', 'milliequivalents') + stat(num(mmolV, 3) + ' mmol', 'millimoles') +
+        stat(num(mosmV, 3) + ' mOsm', 'milliosmoles (ideal)') + stat(num(mg, 2) + ' mg', haveMg ? 'weight entered' : 'weight that gives those mEq') +
+        stat(num(meqV / (vol / 1000), 2) + ' mEq/L', 'concentration') + stat(num(mosmV / (vol / 1000), 1) + ' mOsm/L', 'osmolarity');
+      const osml = mosmV / (vol / 1000);
+      const rows = [['Salt', (known ? known[1] : 'molecular weight ' + num(mw, 2) + ', valence ' + num(val, 0) + ', ' + num(parts, 0) + ' particles')],
+        ['Weight', num(mg, 3) + ' mg in ' + num(vol, 1) + ' mL'],
+        ['Milliequivalents', num(mg, 2) + ' × ' + num(val, 0) + ' ÷ ' + num(mw, 2) + ' = ' + num(meqV, 4) + ' mEq'],
+        ['Millimoles', num(mg, 2) + ' ÷ ' + num(mw, 2) + ' = ' + num(mmolV, 4) + ' mmol'],
+        ['Milliosmoles', num(mmolV, 4) + ' × ' + num(parts, 0) + ' = ' + num(mosmV, 4) + ' mOsm'],
+        ['Osmolarity', num(osml, 1) + ' mOsm/L' + (osml > 900 ? ' — well above what a peripheral vein tolerates' : osml > 600 ? ' — high for a peripheral vein' : '')]];
+      return {
+        html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
+          tex('\\text{mEq} = \\frac{' + tnum(mg, 2) + ' \\times ' + tnum(val, 0) + '}{' + tnum(mw, 2) + '} = ' + tnum(meqV, 3)) +
+          tex('\\text{mOsm} = \\frac{' + tnum(mg, 2) + '}{' + tnum(mw, 2) + '} \\times ' + tnum(parts, 0) + ' = ' + tnum(mosmV, 3)) + '</div>' +
+          table(['Step', 'Value'], rows),
+        python: ['import pharmacy as rx', '',
+          'mg, mw, valence, particles = ' + pyf(mg) + ', ' + pyf(mw) + ', ' + pyf(val) + ', ' + pyf(parts),
+          'print(rx.meq(mg, mw, valence), "mEq")',
+          'print(rx.mmol(mg, mw), "mmol")',
+          'print(rx.mosmol(mg, mw, particles), "mOsm")'].join('\n'),
+      };
     },
   };
 
-  const TOOLS = { beam: BEAM, column: COLUMN, wall: WALL, heat: HEAT, sun: SUN, light: LIGHT };
+  // =====================================================================================================================
+  // 5. kidney function and dose adjustment
+  // =====================================================================================================================
+  const KIDNEY = {
+    name: 'kidney', title: 'Kidney function and body size',
+    summary: 'Creatinine clearance and estimated GFR, with the body weights a dose may be based on, and what a dose reduction for kidney function comes to.',
+    defaults: { age: 68, sex: 'f', wt: 82, wtu: 'kg', ht: 163, scr: 1.3, basis: 'tbw', dose: 500, tau: 12, factor: '' },
+    fields: ['age', 'sex', 'wt', 'wtu', 'ht', 'scr', 'basis', 'dose', 'tau', 'factor'],
+    numeric: ['age', 'wt', 'ht', 'scr', 'dose', 'tau', 'factor'],
+    form: '<div class="sim-row">' + nfld('age', 'Age (years)', 'step="any" min="1" max="120"') + sel('sex', 'Sex at birth, as the equations use it', [['f', 'female'], ['m', 'male']]) +
+      nfld('scr', 'Serum creatinine (mg/dL)', 'step="any" min="0.1"') + '</div>' +
+      '<div class="sim-row">' + nfld('wt', 'Body weight', 'step="any" min="1"') + sel('wtu', 'Weight unit', [['kg', 'kilograms'], ['lb', 'pounds']]) +
+      nfld('ht', 'Height (cm)', 'step="any" min="100" max="230"') + sel('basis', 'Weight for Cockcroft-Gault', [['tbw', 'total body weight'], ['ibw', 'ideal body weight'], ['adj', 'adjusted body weight (0.4)']]) + '</div>' +
+      '<div class="sim-row">' + nfld('dose', 'A dose to adjust (mg)', 'step="any" min="0"', 'optional') + nfld('tau', 'Its interval (hours)', 'step="any" min="0.5"', 'optional') +
+      nfld('factor', 'Reduce the dose to this fraction', 'step="any" min="0.05" max="1"', 'optional, for example 0.5') + '</div>',
+    help: ['## Estimating kidney function',
+      '',
+      'Cockcroft-Gault estimates creatinine clearance, and most drug labels were written against it:',
+      '',
+      '$$\\mathrm{CrCl} = \\frac{(140 - \\text{age}) \\times \\text{weight (kg)}}{72 \\times \\mathrm{SCr}} \\times 0.85 \\text{ if female}.$$',
+      '',
+      'Which weight to use is a clinical choice: total body weight, ideal body weight (Devine: 50 kg for a male or 45.5 kg for a female, plus 2.3 kg an inch over 60 inches), or adjusted body weight (IBW + 0.4 × (TBW − IBW)) for a patient well above ideal weight. Institutions differ, and so do labels, so follow the protocol the dose came from and say which weight you used.',
+      '',
+      'The 2021 CKD-EPI creatinine equation estimates GFR for 1.73 m² of body surface, without a race term. It is the equation used to stage chronic kidney disease, while drug dosing usually follows the creatinine clearance a label was studied against. For a small or large patient, an eGFR in mL/min/1.73 m² can be de-indexed to the patient\'s own surface area before it is compared with a dosing threshold.',
+      '',
+      'A creatinine that is still rising or falling does not describe the kidney yet: in acute kidney injury these equations overestimate what the kidney is clearing.'].join('\n'),
+    compute(p, W) {
+      const age = need(p.age, 'the age', 1, 120), scr = need(p.scr, 'the serum creatinine', 0.1, 25);
+      const wraw = need(p.wt, 'the weight', 1), kg = p.wtu === 'lb' ? wraw / 2.2 : wraw;
+      const ht = need(p.ht, 'the height', 100, 230);
+      const female = p.sex === 'f';
+      const inches = ht / 2.54;
+      const ibwV = (female ? 45.5 : 50) + 2.3 * (inches - 60);
+      const adjV = ibwV + 0.4 * (kg - ibwV);
+      const useW = p.basis === 'ibw' ? ibwV : p.basis === 'adj' ? adjV : kg;
+      const crclV = (140 - age) * useW / (72 * scr) * (female ? 0.85 : 1);
+      const kappa = female ? 0.7 : 0.9, alpha = female ? -0.241 : -0.302, rr = scr / kappa;
+      const egfr = 142 * Math.pow(Math.min(rr, 1), alpha) * Math.pow(Math.max(rr, 1), -1.200) * Math.pow(0.9938, age) * (female ? 1.012 : 1);
+      const bsaV = Math.sqrt(ht * kg / 3600), bmiV = kg / Math.pow(ht / 100, 2);
+      const deind = egfr * bsaV / 1.73;
+      const stage = egfr >= 90 ? 'G1 (90 or above)' : egfr >= 60 ? 'G2 (60 to 89)' : egfr >= 45 ? 'G3a (45 to 59)' : egfr >= 30 ? 'G3b (30 to 44)' : egfr >= 15 ? 'G4 (15 to 29)' : 'G5 (under 15)';
+      let tiles = stat(num(crclV, 1) + ' mL/min', 'creatinine clearance (Cockcroft-Gault)') +
+        stat(num(egfr, 1), 'eGFR mL/min/1.73 m² (CKD-EPI 2021)') + stat(num(deind, 1) + ' mL/min', 'eGFR for this body size') +
+        stat(num(ibwV, 1) + ' kg', 'ideal body weight') + stat(num(adjV, 1) + ' kg', 'adjusted body weight') +
+        stat(num(bsaV, 2) + ' m²', 'body surface area');
+      tiles += stat(num(bmiV, 1), 'body mass index') + stat(esc(stage), 'GFR category');
+      const dose = opt(p.dose, null), tau = opt(p.tau, null), f = opt(p.factor, null);
+      let adjRows = [];
+      if (dose && tau) {
+        const daily = dose * 24 / tau;
+        adjRows.push(['Current regimen', num(dose, 1) + ' mg every ' + num(tau, 1) + ' h = ' + num(daily, 1) + ' mg a day']);
+        if (f && f > 0 && f <= 1) {
+          adjRows.push(['Dose cut to ' + num(100 * f, 0) + '%', num(dose * f, 1) + ' mg every ' + num(tau, 1) + ' h = ' + num(daily * f, 1) + ' mg a day']);
+          adjRows.push(['Or the interval stretched instead', num(dose, 1) + ' mg every ' + num(tau / f, 1) + ' h = ' + num(daily * f, 1) + ' mg a day']);
+        }
+      }
+      const eq = tex('\\mathrm{CrCl} = \\frac{(140 - ' + tnum(age, 0) + ') \\times ' + tnum(useW, 1) + '}{72 \\times ' + tnum(scr, 2) + '}' + (female ? ' \\times 0.85' : '') + ' = ' + tnum(crclV, 1) + '\\text{ mL/min}');
+      const rows = [['Weight used in Cockcroft-Gault', num(useW, 2) + ' kg (' + (p.basis === 'ibw' ? 'ideal' : p.basis === 'adj' ? 'adjusted' : 'total') + ' body weight)'],
+        ['Total body weight', num(kg, 2) + ' kg' + (p.wtu === 'lb' ? ' (from ' + num(wraw, 1) + ' lb)' : '')],
+        ['Ideal body weight (Devine)', num(ibwV, 2) + ' kg'],
+        ['Adjusted body weight', num(adjV, 2) + ' kg'],
+        ['Creatinine clearance', num(crclV, 2) + ' mL/min'],
+        ['eGFR (CKD-EPI 2021)', num(egfr, 2) + ' mL/min/1.73 m², category ' + stage],
+        ['eGFR for this body size', num(deind, 2) + ' mL/min (eGFR × BSA ÷ 1.73)']].concat(adjRows);
+      return {
+        html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' + eq + '</div>' + table(['Step', 'Value'], rows) +
+          '<p class="sim-note">Which estimate and which weight a dose should use is set by the product label or protocol, not by this page. Doses are not adjusted on these numbers alone.</p>',
+        python: ['import pharmacy as rx', '',
+          'kg, height, age, scr = ' + pyf(kg) + ', ' + pyf(ht) + ', ' + pyf(age) + ', ' + pyf(scr),
+          'ibw = rx.ibw(height, female=' + (female ? 'True' : 'False') + ')',
+          'adj = rx.adjbw(ibw, kg)',
+          'crcl = rx.crcl(age=age, weight=' + (p.basis === 'ibw' ? 'ibw' : p.basis === 'adj' ? 'adj' : 'kg') + ', scr=scr, female=' + (female ? 'True' : 'False') + ')',
+          'egfr = rx.egfr_ckd_epi_2021(scr, age, female=' + (female ? 'True' : 'False') + ')',
+          'print(round(crcl, 1), "mL/min;", round(egfr, 1), "mL/min/1.73 m2")',
+          'print("IBW", round(ibw, 1), "AdjBW", round(adj, 1), "BSA", round(rx.bsa(height, kg), 2))'].join('\n'),
+      };
+    },
+  };
+
+  // =====================================================================================================================
+  // 6. pharmacokinetics
+  // =====================================================================================================================
+  const PK = {
+    name: 'pk', title: 'Pharmacokinetics',
+    summary: 'A one-compartment drug through time: a bolus, an infusion or an oral dose, steady state on repeated doses, and the parameters two measured levels give.',
+    defaults: { mode: 'regimen', dose: 1000, vd: 45, khalf: 'half', k: 0.12, thalf: 5.8, tau: 12, tinf: 1, route: 'inf', ka: 1.2, f: 0.9, c1: 24.6, t1: 2, c2: 7.1, t2: 9 },
+    fields: ['mode', 'dose', 'vd', 'khalf', 'k', 'thalf', 'tau', 'tinf', 'route', 'ka', 'f', 'c1', 't1', 'c2', 't2'],
+    numeric: ['dose', 'vd', 'k', 'thalf', 'tau', 'tinf', 'ka', 'f', 'c1', 't1', 'c2', 't2'],
+    form: '<div class="sim-row">' + sel('mode', 'What to work out', [['regimen', 'concentrations from a regimen'], ['levels', 'parameters from two measured levels']]) + '</div>' +
+      '<div class="sim-row" id="t-grp-reg">' + sel('route', 'How it is given', [['bolus', 'intravenous bolus'], ['inf', 'intermittent infusion'], ['cont', 'continuous infusion'], ['oral', 'oral']]) +
+      nfld('dose', 'Dose (mg, or mg/h if continuous)', 'step="any" min="0"') + nfld('vd', 'Volume of distribution (L)', 'step="any" min="0.1"') + '</div>' +
+      '<div class="sim-row" id="t-grp-k">' + sel('khalf', 'Elimination given as', [['half', 'a half-life'], ['k', 'a rate constant k']]) +
+      nfld('thalf', 'Half-life (h)', 'step="any" min="0.01"') + nfld('k', 'k (1/h)', 'step="any" min="0.0001"') + '</div>' +
+      '<div class="sim-row" id="t-grp-tau">' + nfld('tau', 'Interval between doses (h)', 'step="any" min="0.1"') + nfld('tinf', 'Infusion time (h)', 'step="any" min="0.01"') +
+      nfld('ka', 'Absorption rate ka (1/h)', 'step="any" min="0.01"') + nfld('f', 'Bioavailability F', 'step="any" min="0.01" max="1"') + '</div>' +
+      '<div class="sim-row" id="t-grp-lv">' + nfld('c1', 'First level (mg/L)', 'step="any" min="0.0001"') + nfld('t1', 'Hours after the infusion started', 'step="any" min="0"') +
+      nfld('c2', 'Second level (mg/L)', 'step="any" min="0.0001"') + nfld('t2', 'Hours after the infusion started', 'step="any" min="0"') + '</div>',
+    help: ['## One compartment',
+      '',
+      'After an intravenous bolus the concentration falls exponentially:',
+      '',
+      '$$C(t) = \\frac{D}{V_d} e^{-kt}, \\qquad t_{1/2} = \\frac{\\ln 2}{k}, \\qquad \\mathrm{CL} = k V_d.$$',
+      '',
+      'During a constant infusion it climbs toward $R/\\mathrm{CL}$, reaching half of it in one half-life and about 94% in four. Repeated doses accumulate by the factor $1/(1 - e^{-k\\tau})$, and at steady state an intermittent infusion of dose $D$ over $t_{inf}$ every $\\tau$ hours has',
+      '',
+      '$$C_{max} = \\frac{D/t_{inf}}{k V_d}\\cdot\\frac{1 - e^{-k t_{inf}}}{1 - e^{-k\\tau}}, \\qquad C_{min} = C_{max}e^{-k(\\tau - t_{inf})}.$$',
+      '',
+      'An oral dose follows the Bateman equation, peaking at $t_{max} = \\ln(k_a/k)/(k_a - k)$.',
+      '',
+      '## From two levels',
+      '',
+      'With two levels on the elimination phase, $k = \\ln(C_1/C_2)/(t_2 - t_1)$, and the peak and trough extrapolate from there (the Sawchuk-Zaske method). The levels must both be drawn after the infusion has ended and distribution is over, or the parameters they give will be wrong: a vancomycin level drawn too early, for instance, reads the distribution phase, not elimination.'].join('\n'),
+    after(p) {
+      const reg = p.mode === 'regimen';
+      [['reg', reg], ['k', true], ['tau', reg], ['lv', !reg]].forEach(([g, on]) => { const el = $('#t-grp-' + g); if (el) el.hidden = !on; });
+      const dis = (id, off) => { const el = $('#t-' + id); if (el) el.disabled = off; };
+      dis('thalf', p.khalf !== 'half'); dis('k', p.khalf !== 'k');
+      dis('tau', reg && (p.route === 'cont'));
+      dis('tinf', !(reg && p.route === 'inf'));
+      dis('ka', !(reg && p.route === 'oral')); dis('f', !(reg && p.route === 'oral'));
+    },
+    compute(p, W) {
+      const kv = p.khalf === 'half' ? Math.LN2 / need(p.thalf, 'the half-life', 0.01, 1000) : need(p.k, 'k', 1e-5, 50);
+      const th = Math.LN2 / kv;
+      if (p.mode === 'levels') {
+        const c1 = need(p.c1, 'the first level', 1e-6), t1 = need(p.t1, 'the first time', 0);
+        const c2 = need(p.c2, 'the second level', 1e-6), t2 = need(p.t2, 'the second time', 0);
+        const dose = need(p.dose, 'the dose', 0.001), tinf = need(p.tinf, 'the infusion time', 0.01), tau = need(p.tau, 'the interval', 0.1);
+        if (!(t2 > t1)) throw new Error('The second level must be drawn later than the first.');
+        if (!(c1 > c2)) throw new Error('For two levels on the elimination phase the second must be lower than the first.');
+        if (t1 < tinf) throw new Error('Both levels must be drawn after the infusion has ended (at or after ' + num(tinf, 2) + ' h).');
+        if (!(tau > tinf)) throw new Error('The interval must be longer than the infusion time.');
+        const k = Math.log(c1 / c2) / (t2 - t1);
+        const cmax = c1 * Math.exp(k * (t1 - tinf)), cmin = cmax * Math.exp(-k * (tau - tinf));
+        const vd = (dose / tinf) * (1 - Math.exp(-k * tinf)) / (k * (cmax - cmin * Math.exp(-k * tinf)));
+        const cl = k * vd, auc24 = (tinf * (cmin + cmax) / 2 + (cmax - cmin) / k) * 24 / tau;
+        const tiles = stat(num(k, 4) + ' /h', 'elimination rate constant k') + stat(num(Math.LN2 / k, 2) + ' h', 'half-life') +
+          stat(num(cmax, 2) + ' mg/L', 'peak at the end of the infusion') + stat(num(cmin, 2) + ' mg/L', 'trough at the end of the interval') +
+          stat(num(vd, 2) + ' L', 'volume of distribution') + stat(num(cl, 3) + ' L/h', 'clearance') + stat(num(auc24, 1), 'AUC₂₄ (mg·h/L)');
+        // the curve through one interval
+        const pts = [];
+        for (let i = 0; i <= 120; i++) {
+          const t = tau * i / 120;
+          pts.push({ x: t, y: t <= tinf ? cmin + (cmax - cmin) * (1 - Math.exp(-k * t)) / (1 - Math.exp(-k * tinf)) : cmax * Math.exp(-k * (t - tinf)) });
+        }
+        const c = chart({ W: W, label: 'Concentration through one dosing interval', x: { min: 0, max: tau, ticks: ticksFor(0, tau, W), title: 'Hours after the infusion started' },
+          y: { ticks: yTicks(0, cmax * 1.1, W), fmt: (v) => num(v, 1), title: 'Concentration (mg/L)' },
+          series: [{ name: 'Concentration', cls: 's1', pts: pts },
+            { name: 'Measured levels', cls: 's2', noLine: true, markers: true, pts: [{ x: t1, y: c1, tip: 'level 1: ' + num(c1, 2) + ' mg/L at ' + num(t1, 2) + ' h' }, { x: t2, y: c2, tip: 'level 2: ' + num(c2, 2) + ' mg/L at ' + num(t2, 2) + ' h' }] }] });
+        return {
+          html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
+            tex('k = \\frac{\\ln(' + tnum(c1, 2) + '/' + tnum(c2, 2) + ')}{' + tnum(t2, 2) + ' - ' + tnum(t1, 2) + '} = ' + tnum(k, 4) + '\\text{ h}^{-1}') +
+            tex('C_{max} = ' + tnum(c1, 2) + 'e^{' + tnum(k, 4) + '(' + tnum(t1, 2) + ' - ' + tnum(tinf, 2) + ')} = ' + tnum(cmax, 2)) + '</div>' + c +
+            table(['Parameter', 'Value'], [['k', num(k, 5) + ' /h'], ['Half-life', num(Math.LN2 / k, 3) + ' h'],
+              ['Peak (end of infusion)', num(cmax, 3) + ' mg/L'], ['Trough (end of interval)', num(cmin, 3) + ' mg/L'],
+              ['Volume of distribution', num(vd, 3) + ' L'], ['Clearance', num(cl, 4) + ' L/h'],
+              ['AUC over 24 h (trapezoidal)', num(auc24, 2) + ' mg·h/L'],
+              ['AUC over 24 h (daily dose ÷ CL)', num(dose * 24 / tau / cl, 2) + ' mg·h/L']]),
+          python: ['import pharmacy as rx', '',
+            'p = rx.levels_to_parameters(c1=' + pyf(c1) + ', t1=' + pyf(t1) + ', c2=' + pyf(c2) + ', t2=' + pyf(t2) + ',',
+            '                            dose=' + pyf(dose) + ', tinf=' + pyf(tinf) + ', tau=' + pyf(tau) + ')',
+            'print({k: round(v, 4) for k, v in p.items()})',
+            "print('AUC24', round(rx.auc24_from_levels(p['cmax'], p['cmin'], p['k'], " + pyf(tinf) + ', ' + pyf(tau) + '), 1))'].join('\n'),
+        };
+      }
+      // a regimen
+      const vd = need(p.vd, 'the volume of distribution', 0.01);
+      const cl = kv * vd;
+      const dose = need(p.dose, 'the dose', 0);
+      let tiles = '', eqs = '', rows = [], pts = [], xmax, pyLines;
+      if (p.route === 'cont') {
+        const css = dose / cl;
+        xmax = Math.max(4 * th, 1);
+        for (let i = 0; i <= 160; i++) { const t = xmax * i / 160; pts.push({ x: t, y: css * (1 - Math.exp(-kv * t)) }); }
+        tiles = stat(num(css, 2) + ' mg/L', 'steady-state concentration') + stat(num(th, 2) + ' h', 'half-life') +
+          stat(num(cl, 3) + ' L/h', 'clearance') + stat(num(th * 4, 1) + ' h', 'to about 94% of steady state') +
+          stat(num(css * vd, 1) + ' mg', 'loading dose for that level') + stat(num(dose, 2) + ' mg/h', 'infusion rate');
+        eqs = tex('C_{ss} = \\frac{R}{\\mathrm{CL}} = \\frac{' + tnum(dose, 2) + '}{' + tnum(cl, 3) + '} = ' + tnum(css, 2) + '\\text{ mg/L}');
+        rows = [['Infusion rate', num(dose, 3) + ' mg/h'], ['Clearance', num(cl, 4) + ' L/h'], ['Steady state', num(css, 3) + ' mg/L'],
+          ['After one half-life', num(css * 0.5, 3) + ' mg/L (50%)'], ['After four half-lives', num(css * (1 - Math.pow(0.5, 4)), 3) + ' mg/L (94%)'],
+          ['Loading dose to reach it at once', num(css * vd, 2) + ' mg']];
+        pyLines = ['rate = ' + pyf(dose) + '          # mg/h', 'cl = ' + pyf(kv) + ' * ' + pyf(vd),
+          'print(rx.css_infusion(rate, cl), "mg/L at steady state")', 'print(rx.loading_dose(rx.css_infusion(rate, cl), ' + pyf(vd) + '), "mg loading dose")'];
+      } else if (p.route === 'bolus') {
+        const tau = need(p.tau, 'the interval', 0.1);
+        const c0 = dose / vd, acc = 1 / (1 - Math.exp(-kv * tau));
+        const cmax = c0 * acc, cmin = cmax * Math.exp(-kv * tau);
+        xmax = tau * 4;
+        for (let i = 0; i <= 240; i++) {
+          const t = xmax * i / 240, n = Math.floor(t / tau), rem = t - n * tau;
+          pts.push({ x: t, y: c0 * (1 - Math.exp(-kv * (n + 1) * tau)) / (1 - Math.exp(-kv * tau)) * Math.exp(-kv * rem) });
+        }
+        tiles = stat(num(cmax, 2) + ' mg/L', 'steady-state peak') + stat(num(cmin, 2) + ' mg/L', 'steady-state trough') +
+          stat(num(c0, 2) + ' mg/L', 'after the first dose') + stat(num(acc, 2) + '×', 'accumulation factor') +
+          stat(num(th, 2) + ' h', 'half-life') + stat(num(dose * 24 / tau / cl, 1), 'AUC₂₄ (mg·h/L)');
+        eqs = tex('C_{max,ss} = \\frac{D/V_d}{1 - e^{-k\\tau}} = \\frac{' + tnum(c0, 2) + '}{1 - e^{-' + tnum(kv, 4) + ' \\times ' + tnum(tau, 1) + '}} = ' + tnum(cmax, 2));
+        rows = [['First dose peak', num(c0, 3) + ' mg/L'], ['Accumulation factor', num(acc, 3)],
+          ['Steady-state peak', num(cmax, 3) + ' mg/L'], ['Steady-state trough', num(cmin, 3) + ' mg/L'],
+          ['Half-life', num(th, 3) + ' h'], ['Time to steady state (about 4 half-lives)', num(4 * th, 1) + ' h'],
+          ['Average steady state', num(dose / (cl * tau), 3) + ' mg/L']];
+        pyLines = ['peak, trough = rx.ss_bolus(dose=' + pyf(dose) + ', vd=' + pyf(vd) + ', k=' + pyf(kv) + ', tau=' + pyf(need(p.tau, 'tau', 0.1)) + ')',
+          'print(round(peak, 2), round(trough, 2), "mg/L")',
+          'print("accumulation", round(rx.accumulation(' + pyf(kv) + ', ' + pyf(need(p.tau, 'tau', 0.1)) + '), 2))'];
+      } else if (p.route === 'inf') {
+        const tau = need(p.tau, 'the interval', 0.1), tinf = need(p.tinf, 'the infusion time', 0.01);
+        if (!(tinf < tau)) throw new Error('The infusion time must be shorter than the interval.');
+        const r = dose / tinf;
+        const cmax = r / (kv * vd) * (1 - Math.exp(-kv * tinf)) / (1 - Math.exp(-kv * tau));
+        const cmin = cmax * Math.exp(-kv * (tau - tinf));
+        const auc24 = (tinf * (cmin + cmax) / 2 + (cmax - cmin) / kv) * 24 / tau;
+        xmax = tau * 3;
+        for (let i = 0; i <= 240; i++) {
+          const t = xmax * i / 240, n = Math.floor(t / tau), rem = t - n * tau;
+          const base = cmin + (cmax - cmin) * 0;            // steady-state shape, repeated
+          pts.push({ x: t, y: rem <= tinf ? cmin + (cmax - cmin) * (1 - Math.exp(-kv * rem)) / (1 - Math.exp(-kv * tinf)) : cmax * Math.exp(-kv * (rem - tinf)) });
+        }
+        tiles = stat(num(cmax, 2) + ' mg/L', 'steady-state peak') + stat(num(cmin, 2) + ' mg/L', 'steady-state trough') +
+          stat(num(auc24, 1), 'AUC₂₄ (mg·h/L)') + stat(num(th, 2) + ' h', 'half-life') +
+          stat(num(cl, 3) + ' L/h', 'clearance') + stat(num(dose * 24 / tau, 0) + ' mg', 'daily dose');
+        eqs = tex('C_{max,ss} = \\frac{' + tnum(r, 1) + '/(' + tnum(kv, 4) + ' \\times ' + tnum(vd, 1) + ')(1 - e^{-' + tnum(kv * tinf, 3) + '})}{1 - e^{-' + tnum(kv * tau, 3) + '}} = ' + tnum(cmax, 2));
+        rows = [['Dose', num(dose, 2) + ' mg over ' + num(tinf, 2) + ' h every ' + num(tau, 2) + ' h'],
+          ['Daily dose', num(dose * 24 / tau, 2) + ' mg'], ['Steady-state peak', num(cmax, 3) + ' mg/L'],
+          ['Steady-state trough', num(cmin, 3) + ' mg/L'], ['AUC over 24 h (trapezoidal)', num(auc24, 2) + ' mg·h/L'],
+          ['AUC over 24 h (daily dose ÷ CL)', num(dose * 24 / tau / cl, 2) + ' mg·h/L'],
+          ['Time to steady state', num(4 * th, 1) + ' h (about 4 half-lives)']];
+        pyLines = ['peak, trough = rx.ss_infusion(dose=' + pyf(dose) + ', vd=' + pyf(vd) + ', k=' + pyf(kv) + ', tau=' + pyf(tau) + ', tinf=' + pyf(tinf) + ')',
+          'print(round(peak, 2), round(trough, 2), "mg/L")',
+          'print("AUC24", round(rx.auc24_from_levels(peak, trough, ' + pyf(kv) + ', ' + pyf(tinf) + ', ' + pyf(tau) + '), 1))'];
+      } else {
+        const ka = need(p.ka, 'the absorption rate', 0.01), f = need(p.f, 'the bioavailability', 0.01, 1);
+        if (Math.abs(ka - kv) < 1e-9) throw new Error('The absorption rate and the elimination rate must differ.');
+        const tmax = Math.log(ka / kv) / (ka - kv);
+        const conc = (t) => f * dose * ka / (vd * (ka - kv)) * (Math.exp(-kv * t) - Math.exp(-ka * t));
+        const cmax = conc(tmax);
+        xmax = Math.max(tmax * 6, 4 * th);
+        for (let i = 0; i <= 200; i++) { const t = xmax * i / 200; pts.push({ x: t, y: conc(t) }); }
+        const auc = f * dose / cl;
+        tiles = stat(num(cmax, 2) + ' mg/L', 'peak concentration') + stat(num(tmax, 2) + ' h', 'time of the peak') +
+          stat(num(auc, 1), 'AUC (mg·h/L)') + stat(num(th, 2) + ' h', 'half-life') +
+          stat(num(ka, 2) + ' /h', 'absorption rate') + stat(num(f, 2), 'bioavailability');
+        eqs = tex('t_{max} = \\frac{\\ln(' + tnum(ka, 2) + '/' + tnum(kv, 4) + ')}{' + tnum(ka, 2) + ' - ' + tnum(kv, 4) + '} = ' + tnum(tmax, 2) + '\\text{ h}');
+        rows = [['Dose', num(dose, 2) + ' mg, F = ' + num(f, 3)], ['Peak', num(cmax, 3) + ' mg/L at ' + num(tmax, 3) + ' h'],
+          ['AUC to infinity', num(auc, 2) + ' mg·h/L'], ['Half-life', num(th, 3) + ' h'],
+          ['Absorption half-life', num(Math.LN2 / ka, 3) + ' h'], ['Clearance (apparent, CL/F)', num(cl / f, 3) + ' L/h']];
+        pyLines = ['tmax = rx.oral_tmax(ka=' + pyf(ka) + ', k=' + pyf(kv) + ')',
+          'cmax = rx.oral_cmax(dose=' + pyf(dose) + ', vd=' + pyf(vd) + ', ka=' + pyf(ka) + ', k=' + pyf(kv) + ', f=' + pyf(f) + ')',
+          'print(round(tmax, 2), "h;", round(cmax, 2), "mg/L")'];
+      }
+      const top = Math.max.apply(null, pts.map((q) => q.y));
+      const c = chart({ W: W, label: 'Concentration against time', x: { min: 0, max: xmax, ticks: ticksFor(0, xmax, W), title: 'Hours' },
+        y: { ticks: yTicks(0, top * 1.08, W), fmt: (v) => num(v, top < 10 ? 1 : 0), title: 'Concentration (mg/L)' },
+        series: [{ name: 'Concentration', cls: 's1', pts: pts }] });
+      return {
+        html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' + eqs + '</div>' + c + table(['Parameter', 'Value'], rows),
+        python: ['import pharmacy as rx', ''].concat(pyLines).join('\n'),
+      };
+    },
+  };
+
+  // =====================================================================================================================
+  // 7. trial and test statistics
+  // =====================================================================================================================
+  const STATS = {
+    name: 'stats', title: 'Trial and test statistics',
+    summary: 'What a two-by-two table says: relative and absolute risk, the number needed to treat, the odds ratio with confidence intervals, and a diagnostic test\'s operating characteristics.',
+    defaults: { mode: 'trial', a: 18, b: 94, c: 31, d: 79, prev: '' },
+    fields: ['mode', 'a', 'b', 'c', 'd', 'prev'],
+    numeric: ['a', 'b', 'c', 'd', 'prev'],
+    form: '<div class="sim-row">' + sel('mode', 'The table is', [['trial', 'a trial or cohort (events and non-events)'], ['test', 'a diagnostic test against a reference standard']]) + '</div>' +
+      '<div class="sim-row" id="t-grp-trial">' + nfld('a', 'Treated with the event', 'step="1" min="0"') + nfld('b', 'Treated without it', 'step="1" min="0"') +
+      nfld('c', 'Control with the event', 'step="1" min="0"') + nfld('d', 'Control without it', 'step="1" min="0"') + '</div>' +
+      '<div class="sim-row" id="t-grp-test">' + nfld('prev', 'Pre-test probability (%)', 'step="any" min="0" max="100"', 'optional: applies the likelihood ratios') + '</div>',
+    help: ['## From a two-by-two table',
+      '',
+      'With $a$ events among $a+b$ treated and $c$ among $c+d$ controls,',
+      '',
+      '$$\\mathrm{RR} = \\frac{a/(a+b)}{c/(c+d)}, \\qquad \\mathrm{ARR} = \\frac{c}{c+d} - \\frac{a}{a+b}, \\qquad \\mathrm{NNT} = \\frac{1}{|\\mathrm{ARR}|},$$',
+      '',
+      'and the odds ratio is $ad/bc$. The number needed to treat is rounded up to a whole patient and always quoted with the trial\'s length: 25 over three years is not 25 over three months. A relative risk reduction sounds larger than the same result stated absolutely, which is why both belong in any honest summary.',
+      '',
+      'Confidence intervals here use the log method with $z = 1.96$, so an interval that crosses 1 means the result is compatible with no effect at this sample size.',
+      '',
+      '## A diagnostic test',
+      '',
+      'Sensitivity and specificity belong to the test; predictive values depend on how common the disease is. Likelihood ratios let you move from a pre-test probability to a post-test one:',
+      '',
+      '$$\\text{post-test odds} = \\text{pre-test odds} \\times \\mathrm{LR}.$$',
+      '',
+      'A positive likelihood ratio above 10, or a negative one below 0.1, usually changes what you would do; one near 1 does not.'].join('\n'),
+    after(p) {
+      ['trial', 'test'].forEach((g) => { const el = $('#t-grp-' + g); if (el) el.hidden = (g === 'test') !== (p.mode === 'test'); });
+      const lab = p.mode === 'test' ? ['True positives', 'False positives', 'False negatives', 'True negatives'] : ['Treated with the event', 'Treated without it', 'Control with the event', 'Control without it'];
+      ['a', 'b', 'c', 'd'].forEach((id, i) => { const el = $('#t-' + id); if (el && el.parentNode) { const s = el.parentNode.querySelector('span'); if (s) s.textContent = lab[i]; } });
+    },
+    compute(p, W) {
+      const A = need(p.a, 'the first cell', 0), B = need(p.b, 'the second cell', 0), C = need(p.c, 'the third cell', 0), D = need(p.d, 'the fourth cell', 0);
+      if (p.mode === 'test') {
+        if (!(A + C > 0 && B + D > 0 && A + B > 0 && C + D > 0)) throw new Error('Every row and column of the table needs at least one patient.');
+        const sens = A / (A + C), spec = D / (D + B), ppv = A / (A + B), npv = D / (D + C);
+        const lrp = spec < 1 ? sens / (1 - spec) : Infinity, lrn = spec > 0 ? (1 - sens) / spec : Infinity;
+        const acc = (A + D) / (A + B + C + D), prevT = (A + C) / (A + B + C + D);
+        const pre = opt(p.prev, null);
+        let tiles = stat(num(100 * sens, 1) + '%', 'sensitivity') + stat(num(100 * spec, 1) + '%', 'specificity') +
+          stat(num(100 * ppv, 1) + '%', 'positive predictive value') + stat(num(100 * npv, 1) + '%', 'negative predictive value') +
+          stat(isFinite(lrp) ? num(lrp, 2) : '∞', 'likelihood ratio, positive') + stat(num(lrn, 3), 'likelihood ratio, negative') +
+          stat(num(100 * acc, 1) + '%', 'accuracy') + stat(num(100 * prevT, 1) + '%', 'prevalence in this sample');
+        const rows = [['Sensitivity', num(A, 0) + ' / ' + num(A + C, 0) + ' = ' + num(100 * sens, 2) + '%'],
+          ['Specificity', num(D, 0) + ' / ' + num(D + B, 0) + ' = ' + num(100 * spec, 2) + '%'],
+          ['Positive predictive value', num(A, 0) + ' / ' + num(A + B, 0) + ' = ' + num(100 * ppv, 2) + '%'],
+          ['Negative predictive value', num(D, 0) + ' / ' + num(D + C, 0) + ' = ' + num(100 * npv, 2) + '%'],
+          ['Likelihood ratios', (isFinite(lrp) ? num(lrp, 3) : 'infinite') + ' positive, ' + num(lrn, 4) + ' negative']];
+        if (pre != null && pre > 0 && pre < 100) {
+          const o = pre / (100 - pre);
+          const post1 = o * lrp / (1 + o * lrp), post0 = o * lrn / (1 + o * lrn);
+          rows.push(['From a ' + num(pre, 1) + '% pre-test probability', 'a positive result gives ' + num(100 * post1, 1) + '%, a negative result ' + num(100 * post0, 1) + '%']);
+        }
+        return {
+          html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
+            tex('\\text{sensitivity} = \\frac{' + tnum(A, 0) + '}{' + tnum(A + C, 0) + '} = ' + tnum(100 * sens, 1) + '\\%') +
+            tex('\\mathrm{LR}^{+} = \\frac{' + tnum(sens, 3) + '}{1 - ' + tnum(spec, 3) + '} = ' + (isFinite(lrp) ? tnum(lrp, 2) : '\\infty')) + '</div>' +
+            table(['Measure', 'Value'], rows),
+          python: ['import pharmacy as rx', '',
+            'd = rx.Diagnostic(tp=' + pyf(A) + ', fp=' + pyf(B) + ', fn=' + pyf(C) + ', tn=' + pyf(D) + ')',
+            'print(round(d.sensitivity, 4), round(d.specificity, 4), round(d.ppv, 4), round(d.npv, 4))',
+            'print("LR+", round(d.lr_pos, 3), "LR-", round(d.lr_neg, 3))'].join('\n'),
+        };
+      }
+      if (!(A > 0 && B > 0 && C > 0 && D > 0)) throw new Error('Every cell needs at least one patient for the confidence intervals; enter all four.');
+      const rt = A / (A + B), rc = C / (C + D);
+      const rr = rt / rc, arr = rc - rt, rrr = arr / rc, or = (A * D) / (B * C);
+      const nntV = arr !== 0 ? 1 / Math.abs(arr) : Infinity;
+      const seRR = Math.sqrt(1 / A - 1 / (A + B) + 1 / C - 1 / (C + D));
+      const seOR = Math.sqrt(1 / A + 1 / B + 1 / C + 1 / D);
+      const rrLo = rr * Math.exp(-1.96 * seRR), rrHi = rr * Math.exp(1.96 * seRR);
+      const orLo = or * Math.exp(-1.96 * seOR), orHi = or * Math.exp(1.96 * seOR);
+      const n = A + B + C + D;
+      const chi2 = n * Math.pow(A * D - B * C, 2) / ((A + B) * (C + D) * (A + C) * (B + D));
+      const pv = erfc(Math.sqrt(chi2 / 2));
+      const benefit = arr > 0;
+      const tiles = stat(num(100 * rt, 1) + '%', 'risk with treatment') + stat(num(100 * rc, 1) + '%', 'risk in the control group') +
+        stat(num(rr, 3), 'relative risk') + stat(num(100 * Math.abs(arr), 2) + '%', 'absolute risk ' + (benefit ? 'reduction' : 'increase')) +
+        stat(isFinite(nntV) ? num(Math.ceil(nntV - 1e-9), 0) : '∞', benefit ? 'number needed to treat' : 'number needed to harm') +
+        stat(num(or, 3), 'odds ratio') + stat(num(100 * Math.abs(rrr), 1) + '%', 'relative risk ' + (benefit ? 'reduction' : 'increase')) +
+        stat(pv < 0.001 ? '<0.001' : num(pv, 3), 'p (chi-square, 1 df)');
+      const rows = [['Risk with treatment', num(A, 0) + ' / ' + num(A + B, 0) + ' = ' + num(100 * rt, 2) + '%'],
+        ['Risk in the control group', num(C, 0) + ' / ' + num(C + D, 0) + ' = ' + num(100 * rc, 2) + '%'],
+        ['Relative risk', num(rr, 4) + ' (95% CI ' + num(rrLo, 3) + ' to ' + num(rrHi, 3) + ')'],
+        ['Absolute risk difference', num(100 * Math.abs(arr), 3) + '% ' + (benefit ? 'lower' : 'higher') + ' with treatment'],
+        ['Relative risk ' + (benefit ? 'reduction' : 'increase'), num(100 * Math.abs(rrr), 2) + '%'],
+        ['Number needed to ' + (benefit ? 'treat' : 'harm'), isFinite(nntV) ? num(nntV, 2) + ', rounded up to ' + num(Math.ceil(nntV - 1e-9), 0) : 'no difference'],
+        ['Odds ratio', num(or, 4) + ' (95% CI ' + num(orLo, 3) + ' to ' + num(orHi, 3) + ')'],
+        ['Chi-square (1 df)', num(chi2, 3) + ', p = ' + (pv < 0.0001 ? '<0.0001' : num(pv, 4))]];
+      const bars = Vz.barChart({ W: W, label: 'Risk in each group', x: { title: '', rotate: false },
+        y: { ticks: yTicks(0, Math.max(rt, rc) * 118, W), fmt: (v) => num(v, 0) + '%', title: 'Risk (%)' },
+        bars: [{ name: 'Treated', v: 100 * rt, tip: num(100 * rt, 2) + '%' }, { name: 'Control', v: 100 * rc, tip: num(100 * rc, 2) + '%', hl: true }] });
+      return {
+        html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
+          tex('\\mathrm{RR} = \\frac{' + tnum(A, 0) + '/' + tnum(A + B, 0) + '}{' + tnum(C, 0) + '/' + tnum(C + D, 0) + '} = ' + tnum(rr, 3)) +
+          tex('\\mathrm{NNT} = \\frac{1}{|' + tnum(rc, 4) + ' - ' + tnum(rt, 4) + '|} = ' + (isFinite(nntV) ? tnum(nntV, 1) : '\\infty')) + '</div>' + bars +
+          table(['Measure', 'Value'], rows) +
+          '<p class="sim-note">A number needed to treat means nothing without the length of the trial and the outcome it counted: always quote both.</p>',
+        python: ['import pharmacy as rx', '',
+          't = rx.TwoByTwo(a=' + pyf(A) + ', b=' + pyf(B) + ', c=' + pyf(C) + ', d=' + pyf(D) + ')',
+          'print("RR", round(t.rr, 4), t.rr_ci())',
+          'print("ARR", round(t.arr, 4), "NNT", rx.nnt(t.arr))',
+          'print("OR", round(t.odds_ratio, 4), t.or_ci())'].join('\n'),
+      };
+    },
+  };
+
+  // the complementary error function, for the chi-square p value (Abramowitz and Stegun 7.1.26 form used by Python's math.erfc)
+  function erfc(x) {
+    const z = Math.abs(x), t = 1 / (1 + z / 2);
+    const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 +
+      t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+    return x >= 0 ? r : 2 - r;
+  }
+
+  const TOOLS = { dose: DOSE, conc: CONC, infuse: INFUSE, elec: ELEC, kidney: KIDNEY, pk: PK, stats: STATS };
   const CARDS = [
-    ['#tools-beam', 'Beams', 'Reactions, shear and moment diagrams and deflection for simple spans, overhangs and cantilevers.', 'Kips and feet'],
-    ['#tools-column', 'Columns', 'Euler buckling, slenderness and the effect of the end conditions.', 'Rectangles, rounds, tubes'],
-    ['#tools-wall', 'Wall and roof assemblies', 'U-factors, the temperature at every face, the dew point and where condensation can begin.', 'Dew point and Glaser methods'],
-    ['#tools-heat', 'Heat loss', 'Conduction, air leakage and ventilation at design conditions, and the annual heating energy.', 'Degree-day method'],
-    ['#tools-sun', 'Sun and shading', 'Sun angles through the day, the profile angle on a facade and the overhang that shades a window.', 'Solar time'],
-    ['#tools-light', 'Daylight and lighting', 'The average daylight factor and the lumen method, with a luminaire layout.', 'Footcandles'],
+    ['#tools-dose', 'Doses and quantities', 'A dose by weight or body surface area, the volume or units it comes to, and the quantity to dispense.', 'mg, mL and days'],
+    ['#tools-conc', 'Concentration, dilution and alligation', 'One strength written every way, dilutions by C₁V₁ = C₂V₂, and mixing two strengths to a third.', 'Percent, ratio, mg/mL'],
+    ['#tools-infuse', 'Infusion and intravenous rates', 'Pump rates for weight-based doses, the dose a rate delivers, drip rates and how long a bag lasts.', 'mL/h and drops/min'],
+    ['#tools-elec', 'Electrolytes and isotonicity', 'Milliequivalents, millimoles and milliosmoles, and the sodium chloride an isotonic preparation needs.', 'mEq, mOsm, E values'],
+    ['#tools-kidney', 'Kidney function and body size', 'Creatinine clearance and eGFR, with ideal and adjusted body weight, body surface area and dose adjustment.', 'Cockcroft-Gault, CKD-EPI'],
+    ['#tools-pk', 'Pharmacokinetics', 'Bolus, infusion and oral concentrations, steady state and accumulation, and the parameters two levels give.', 'One compartment'],
+    ['#tools-stats', 'Trial and test statistics', 'Relative and absolute risk, the number needed to treat, odds ratios, and a diagnostic test\'s operating characteristics.', 'NNT, LR, 95% CI'],
   ];
   App.route(/^tools(?:-([a-z]+))?$/, (m) => {
     const t = m && m[1] ? TOOLS[m[1]] : null;
     if (t) { page(t); return; }
-    App.mount('<div class="wrap"><div class="section"><span class="eyebrow">Structures and building science tools</span><h1 class="lesson-title">Structures and building science tools</h1>' +
-      '<p class="lesson-summary">Calculators that show their work: every result comes with its formula and numbers, a diagram or chart and a table, and Python code that reproduces it with the site\'s building module. Use them to check your own work and to build intuition, not in place of it: on the ARE you work with the on-screen calculator and the reference formulas, and real buildings are designed by licensed professionals under the code in force.</p></div>' +
+    App.mount('<div class="wrap"><div class="section"><span class="eyebrow">Pharmacy calculation tools</span><h1 class="lesson-title">Pharmacy calculation tools</h1>' +
+      '<p class="lesson-summary">Calculators that show their work: every result comes with its formula and numbers, a table and, where it helps, a chart, and Python code that reproduces it with the site\'s pharmacy module. Use them to check your own work and to build intuition, not in place of it: on the NAPLEX you work with the on-screen calculator and type the answer yourself, and a real dose is set by a prescriber and checked by a pharmacist against the product and the patient in front of them.</p></div>' +
       '<div class="lab-grid">' + CARDS.map((c) => '<a class="lab-card" href="' + c[0] + '"><span class="lab-card-t">' + esc(c[1]) + '</span><span class="lab-card-d">' + esc(c[2]) + '</span><span class="lab-card-m">' + esc(c[3]) + '</span></a>').join('') + '</div>' +
       '<p class="sim-note">The tools run in your browser and remember your last inputs on this device only.</p></div>');
   }, 'tools');
 
-  App.Tools = { Beam, satP, dewPoint, profile, decl, altitude, azimuth, sunrise, profileAngle, doy, TOOLS };
+  App.Tools = { TOOLS, erfc };
 })();

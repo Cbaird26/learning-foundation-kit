@@ -1,4 +1,4 @@
-/* Architecture Learning Foundation — drawings. The validator turns each ```drawing block of a lesson (and the drawing
+/* Pharmacy Learning Foundation — drawings. The validator turns each ```drawing block of a lesson (and the drawing
    of each hotspot item) into JSON; this module draws that JSON as inline SVG: plans, sections, elevations and
    diagrams with architectural line weights, dimensions, doors, windows, stairs and material hatches that follow the
    light and dark themes. Hotspot items use it to show the learner's mark and, after checking, the correct region;

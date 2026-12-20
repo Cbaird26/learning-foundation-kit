@@ -1,4 +1,4 @@
-/* Architecture Learning Foundation — core: utilities, storage, mastery, router and the reading views. */
+/* Pharmacy Learning Foundation — core: utilities, storage, mastery, router and the reading views. */
 (function () {
   'use strict';
   const CAT = window.TOE_CATALOG;
@@ -63,7 +63,7 @@
   Object.assign(App, { tex, md, mdi, mdx });
 
   // ---------- storage ----------
-  const LS_P = 'archlf-progress-v1', LS_E = 'archlf-errorlog-v1';
+  const LS_P = 'rxlf-progress-v1', LS_E = 'rxlf-errorlog-v1';
   const blank = () => ({ v: 1, updatedAt: 0, skills: {}, quizzes: {}, tests: {}, projects: {}, diagnostic: null, days: [], recent: null, explained: {} });
   const Store = (App.Store = {
     data: blank(), elog: { updatedAt: 0, entries: [] }, mode: 'local', db: null, uid: null,
@@ -316,9 +316,9 @@
     const started = CAT.courses.filter((c) => courseStarted(c.code));
     const yours = started.length ? '<section class="section"><h2>Your courses</h2><div class="grid">' + started.map(courseCard).join('') + '</div></section>' : '';
     App.mount(
-      '<div class="masthead"><div class="wrap"><span class="eyebrow">Architecture Learning Foundation</span>' +
-      '<h1>From drawing a room to the ARE, one mastered skill at a time.</h1>' +
-      '<p class="lede">Sixty-five courses that take you from counting, reading and drawing through a professional degree in architecture to all six divisions of NCARB\'s Architect Registration Examination: design studios, history and theory, structures, building science, codes and accessibility, documents and practice. Every lesson has worked examples and practice that checks your answers; lessons draw plans, sections and details, and hotspot questions ask you to click the right place on a drawing, as the ARE does; the structures and building science tools show every formula with its numbers; structures, environmental systems and codes come with fresh ARE-style problems every time; Python runs in the page with a building performance module; and your skills level up as you prove them.</p>' + ladder() + '</div></div>' +
+      '<div class="masthead"><div class="wrap"><span class="eyebrow">Pharmacy Learning Foundation</span>' +
+      '<h1>From counting pills to the NAPLEX, one mastered skill at a time.</h1>' +
+      '<p class="lede">Eighty-two courses that take you from counting and reading through the sciences and a Doctor of Pharmacy to the NAPLEX and the pharmacy law exams: calculations, pharmacology and medicinal chemistry, pharmacokinetics, compounding, pharmacotherapy by body system, law, ethics and practice management. Every lesson has worked examples and practice that checks your answers; patient cases unfold the way they do in practice, with records to read before you decide; the calculation tools show every formula with its numbers; calculations, pharmacokinetics, dosing and laboratory interpretation come with fresh exam-style problems every time; Python runs in the page with a pharmacy module; and your skills level up as you prove them.</p>' + ladder() + '</div></div>' +
       '<div class="wrap"><div class="home-top">' + start +
       '<div class="panel stack"><span class="eyebrow">Your record</span><div class="stats">' +
       '<div class="stat"><div class="n">' + totalPoints().toLocaleString() + '</div><div class="t">mastery points</div></div>' +
@@ -358,7 +358,7 @@
   // ---------- views: courses ----------
   App.route(/^courses$/, () => {
     App.mount('<div class="wrap"><div class="section"><span class="eyebrow">The curriculum</span><h1 style="font-size:var(--s-2xl);letter-spacing:-0.02em">' + CAT.courses.length + ' courses, five stages</h1>' +
-      '<p class="muted" style="max-width:70ch">Course codes are study labels: K elementary school, J middle school, H high school, C the architecture degree, P ARE review. Follow the prerequisites on each course page; courses run side by side, so a design studio, a history course and a technical course move forward together each term, as in a degree program. The whole path is a many-year journey; take it one course at a time.</p>' + legend() + '</div>' +
+      '<p class="muted" style="max-width:70ch">Course codes are study labels: K elementary school, J middle school, H high school, C pre-pharmacy, D and T the PharmD, E advanced practice, P licensure review. Follow the prerequisites on each course page; courses run side by side, so a science course, a pharmacotherapy course and a practice course move forward together each term, as in a PharmD program. The whole path is a many-year journey; take it one course at a time.</p>' + legend() + '</div>' +
       CAT.groups.map((g) => '<section class="track"><div class="track-head"><h2>' + esc(g.name) + '</h2><p>' + esc(g.blurb) + '</p></div><div class="grid">' +
         CAT.courses.filter((c) => c.group === g.key).map(courseCard).join('') + '</div></section>').join('') + '</div>');
   }, 'courses');

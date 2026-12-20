@@ -1,4 +1,4 @@
-/* Architecture Learning Foundation — chart helpers shared by the structures and building science tools.
+/* Pharmacy Learning Foundation — chart helpers shared by the structures and building science tools.
    (App.Viz): inline SVG line and bar charts with hover tips, tables, copy-to-clipboard and number formats. */
 (function () {
   'use strict';

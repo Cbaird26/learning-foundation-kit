@@ -1,6 +1,6 @@
 """Assemble the offline site: one self-contained HTML file with the app, KaTeX, the catalog, the practice
 generators, every finished course and the in-page Python runner embedded.
-Output: /home/claude/pharmacy/site/architecture-learning-foundation.html (opens by double-click, no server or network needed)."""
+Output: /home/claude/pharmacy/site/pharmacy-learning-foundation.html (opens by double-click, no server or network needed)."""
 import base64, json, os, re, glob, hashlib, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
@@ -8,7 +8,7 @@ ROOT = '/home/claude/pharmacy'
 SRC = f'{ROOT}/src'
 SITE = f'{ROOT}/site'
 KATEX = '/opt/npm-tools/node_modules/katex/dist'
-OUT = f'{SITE}/architecture-learning-foundation.html'
+OUT = f"{SITE}/pharmacy-learning-foundation.html"
 HARNESS = f'{SRC}/pyharness.py'
 RUNCACHE = f'{ROOT}/build/runnable-cache-v2.json'  # a block gets "Try it" only if it runs the same in CPython and in the browser
 

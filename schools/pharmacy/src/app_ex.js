@@ -1,4 +1,4 @@
-/* Architecture Learning Foundation — exercises: practice, quizzes, tests, placement check, error log, tutor-made practice. */
+/* Pharmacy Learning Foundation — exercises: practice, quizzes, tests, placement check, error log, tutor-made practice. */
 (function () {
   'use strict';
   const App = window.ToEApp;
@@ -563,7 +563,7 @@
       const title = { mid: 'Midterm', final: 'Cumulative final', challenge: 'Course challenge' }[kind];
       const desc = { mid: 'Weeks 1–6. Closed book, about ' + Math.round(c.finalMinutes / 2) + ' minutes. Unseen questions.', final: 'All twelve weeks plus cumulative problems. Closed book, ' + c.finalMinutes + ' minutes, as the syllabus requires.', challenge: 'One question from every week. Pass at 85% to show what you know; take it 1–2 weeks after the final as your second cumulative assessment.' }[kind];
       App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="#course-' + hashCode(code) + '">← ' + code + ' ' + esc(c.title) + '</a></div><div class="ex-card"><span class="eyebrow">' + code + ' · ' + title + '</span><h1 style="font-size:var(--s-xl)">' + esc(title) + '</h1><p class="muted">' + esc(desc) + '</p>' +
-        '<ul class="checklist"><li><span class="tick"></span><span>Scrap paper, a pencil' + (c.level === 'college' || c.level === 'advanced' || c.level === 'professional' ? ', a basic calculator for numerical questions (the ARE gives you an on-screen calculator)' : '') + ' and a quiet ' + (kind === 'challenge' ? 'half hour' : 'block of time') + '.</span></li><li><span class="tick"></span><span>No notes, answer key, documentation or AI. The tutor is switched off.</span></li><li><span class="tick"></span><span>Work every problem fully before you enter the answer. In Python questions you may run your code as often as you like before you submit it.</span></li></ul>' +
+        '<ul class="checklist"><li><span class="tick"></span><span>Scrap paper, a pencil' + (c.level === 'college' || c.level === 'graduate' || c.level === 'advanced' || c.level === 'professional' ? ', a basic calculator for numerical questions (the NAPLEX gives you an on-screen calculator)' : '') + ' and a quiet ' + (kind === 'challenge' ? 'half hour' : 'block of time') + '.</span></li><li><span class="tick"></span><span>No notes, answer key, documentation or AI. The tutor is switched off.</span></li><li><span class="tick"></span><span>Work every problem fully before you enter the answer. In Python questions you may run your code as often as you like before you submit it.</span></li></ul>' +
         '<div class="row"><button class="btn btn-primary" id="begin">Begin</button><a class="btn btn-quiet" href="#course-' + hashCode(code) + '">Not now</a></div></div></div></div>');
       $('#begin').addEventListener('click', () => runRoute(m[0], () => examSession(code, kind, content)));
     });
@@ -672,16 +672,22 @@
 
   // ---------- starting point: choose a stage, test out with course challenges ----------
   const STARTS = [
-    { key: 'K', who: 'Children starting school, ages about 5 to 11, with a grown-up.', begin: ['K1', 'K4', 'K7'], also: ['K9', 'K10', 'K12'],
-      note: 'Start math, reading and science together, 15–30 minutes a day. Drawing and building (K12) fits alongside once your child can count and name shapes: it needs paper, crayons, blocks and a grown-up.' },
-    { key: 'J', who: 'Grades 6 to 8, or anyone who finished elementary math and reading.', begin: ['J1', 'J4', 'J5'], also: ['J6', 'J7', 'J8', 'J9', 'J10'],
-      note: 'Take one math, one English, one science and one of history, programming or design and drawing (J10) at a time.' },
-    { key: 'H', who: 'Grades 9 to 12, or adults rebuilding high-school foundations.', begin: ['H1', 'H10', 'H9'], also: ['H2', 'H3', 'H4', 'H5', 'H14', 'H15', 'H16'],
-      note: 'Algebra, English and physics first; geometry (H2), trigonometry (H3), precalculus (H4) and calculus (H5) matter most for structures and building science. Architectural drawing and design (H15) and art and architecture through history (H16) are the core of a portfolio for an architecture school application.' },
-    { key: 'C', who: 'College students and career changers starting an architecture degree.', begin: ['C1', 'C3'], also: ['C4', 'C5', 'C2', 'C8'],
-      note: 'Start with the introduction to architecture and drawing and representation together, then the first design studio (C4) and the first history course (C5). Physics I (C2) leads to structures (C7, C11); materials and construction (C8) and environmental systems (C10, C12) build the technical core; codes (C14), construction documents (C16) and the studios through the comprehensive studio (C19) integrate them; professional practice (C20) and project management (C21) prepare the practice divisions of the ARE.' },
-    { key: 'P', who: 'Candidates preparing for a division of the ARE.', begin: ['P1', 'P3'], also: ['P2', 'P4', 'P5', 'P6'],
-      note: 'Take the review for the division you will sit next, after the courses that teach it: P1 Practice Management and P2 Project Management after C20 and C21; P3 Programming & Analysis after the site and code courses; P4 Project Planning & Design and P5 Project Development & Documentation after the comprehensive studio; P6 Construction & Evaluation after C21. Divisions may be taken in any order: check NCARB\'s current pages and your jurisdiction\'s rules before you schedule.' },
+    { key: 'K', who: 'Children starting school, ages about 5 to 11, with a grown-up.', begin: ['K1', 'K4', 'K7'], also: ['K2', 'K3', 'K5', 'K6', 'K8', 'K9', 'K10', 'K11'],
+      note: 'Start math, reading and science together, 15–30 minutes a day. Measuring and counting carefully is the habit everything later rests on: a kitchen scale, measuring cups and a ruler are all you need, and never real medicines.' },
+    { key: 'J', who: 'Grades 6 to 8, or anyone who finished elementary math and reading.', begin: ['J1', 'J4', 'J5'], also: ['J2', 'J3', 'J6', 'J7', 'J8', 'J9'],
+      note: 'Take one math, one English, one science and one of history or programming at a time. Ratios and proportions (J1, J2) are the arithmetic of every dose and concentration later.' },
+    { key: 'H', who: 'Grades 9 to 12, or adults rebuilding high-school foundations.', begin: ['H1', 'H8', 'H10'], also: ['H2', 'H3', 'H4', 'H5', 'H6', 'H7', 'H9', 'H14'],
+      note: 'Algebra (H1), chemistry (H8) and English first; biology (H7), statistics (H6), precalculus (H4) and calculus (H5) matter most for the pre-pharmacy sciences and pharmacokinetics. Python (H14) prepares the informatics course.' },
+    { key: 'C', who: 'College students and career changers working through the pre-pharmacy sciences.', begin: ['C1', 'C3'], also: ['C2', 'C4', 'C10', 'C13', 'C14'],
+      note: 'Start general biology (C1) and general chemistry (C3) together, then their second courses and anatomy and physiology (C10, C11). Organic chemistry (C5, C6) leads to biochemistry (C8) and medicinal chemistry; microbiology (C12) leads to the infectious disease courses; statistics (C13) leads to drug information. Programs set their own prerequisites, so check the ones you plan to apply to.' },
+    { key: 'D', who: 'Pharmacy students, or anyone with the sciences behind them starting the PharmD material.', begin: ['D1', 'D2'], also: ['D3', 'D6', 'D9', 'D10', 'D15'],
+      note: 'Start the introduction to pharmacy (D1) and pharmaceutical calculations (D2) together: calculations run through everything else, so practice them daily. Then pharmacology (D6) and the patient care process (D9), which the pharmacotherapy courses (T1–T12) assume; pharmacokinetics (D10) leads to clinical pharmacokinetics (D13); law (D15) leads to the law review.' },
+    { key: 'T', who: 'Students ready for pharmacotherapy by body system, after pharmacology and the patient care process.', begin: ['T1', 'T7'], also: ['T2', 'T3', 'T4', 'T5', 'T6', 'T9', 'T10'],
+      note: 'Cardiovascular (T1, T2) and infectious disease (T7, T8) carry the most exam weight; take them early and keep them warm. Each course runs on patient cases: read the record, decide, then compare with the plan and the guideline it came from.' },
+    { key: 'E', who: 'Students in or approaching the final practice year.', begin: ['E1'], also: ['E2'],
+      note: 'These two courses rehearse the advanced practice experiences on paper: a simulated week in a community pharmacy and ambulatory clinic (E1), and inpatients followed through rounds, consults and discharge (E2). Take them after the pharmacotherapy courses they draw on.' },
+    { key: 'P', who: 'Graduates and final-year students preparing for the NAPLEX or a law exam.', begin: ['P1', 'P4'], also: ['P2', 'P3'],
+      note: 'P1 covers the NAPLEX\'s foundational science and medication-use domains, P2 its largest domain of patient-profile treatment planning, and P3 the last two domains plus full-length practice exams; P4 is the law review for the MPJE and the Uniform MPJE. Work P2 alongside the therapeutic areas you are weakest in, and check NABP\'s current pages and your board\'s rules before you schedule.' },
   ];
   App.route(/^start$/, () => {
     const chips = (arr) => arr.map((c) => App.codeTag(c) + ' <span class="faint">' + esc(COURSES.get(c).title) + '</span>').join('<br>');
