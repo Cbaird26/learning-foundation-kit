@@ -843,9 +843,9 @@
         { t: 'Sprinklers lengthen the allowed travel distance but leave the required separation of the exits at one-half of the diagonal.', why: 'the problem\u2019s rules also reduce the separation to one-third of the diagonal where sprinklered throughout.' },
         { t: 'Sprinklers increase the required separation of the exits to two-thirds of the diagonal, so the exits must be farther apart.', why: 'the rule goes the other way: a sprinklered building needs less separation, one-third of the diagonal.' }] },
     { stem: 'Which statement about the limits of a sprinkler credit is correct?',
-      right: 'A credit that depends on sprinklers throughout is lost if the system is not designed, installed and kept in service; a closed shut-off valve removes every credit at once.',
+      right: 'A credit that depends on sprinklers throughout assumes a system that is designed and installed to the standard and kept in service, so the credit is only as reliable as the system\u2019s maintenance and supervision.',
       wrong: [{ t: 'The credits apply in full where only the corridors are sprinklered.', why: 'the credits require sprinklers throughout the building.' },
-        { t: 'A sprinkler credit may be taken again for the same purpose by another provision, so the increases always add.', why: 'the adopted code lists exceptions in which an increase cannot be used twice for the same purpose.' },
+        { t: 'Sprinkler credits can always be combined, so one system may be used to take every increase and every reduction that the code offers.', why: 'the adopted code names provisions in which the same system may not be credited twice for the same purpose.' },
         { t: 'Once the building is approved, the credits remain even if the system is later shut off for years.', why: 'the code requires supervision and maintenance because the credits depend on the system working.' }] },
     { stem: 'A large Group S building is divided into two fire areas by a rated fire barrier. In this problem automatic sprinklers are required when a fire area exceeds 12,000 ft\u00b2. Which statement is correct?',
       right: 'Each fire area is compared with the 12,000 ft\u00b2 threshold separately, so the division can keep both below it, at the cost of the rated barrier and its openings.',
@@ -861,7 +861,7 @@
       right: 'Yes: the allowable area per story is $A_t(1 + I_f + I_s)$, so a sprinkler increase $I_s$ enlarges it and may bring the story within the limit.',
       wrong: [{ t: 'No: sprinklers increase only the allowable height and stories, never the area.', why: 'the problem\u2019s rules add $I_s$ to the area factor as well as adding a story and 20 ft of height.' },
         { t: 'Yes, but only if the building gives up its frontage increase, because the two increases cannot be combined.', why: 'the formula adds $I_f$ and $I_s$ together.' },
-        { t: 'Yes, because the sprinkler increase replaces the tabular area with a fixed unlimited area for every group.', why: 'the increase multiplies the tabular area; it does not make the area unlimited.' }] }
+        { t: 'Yes, because the sprinkler increase replaces the tabular area with one fixed area that is the same for every group.', why: 'in this problem the increase is added to the factor that multiplies each group\u2019s own tabular area; it does not replace it.' }] }
   ];
 
   G['C14-08'] = function (r) {
@@ -869,12 +869,14 @@
     if (kind === 'margin') {
       const L = r.step(100, 240, 10), Wd = r.step(60, 140, 10), P = 2 * (L + Wd), F = r.step(Math.round(P * 0.35 / 10) * 10, Math.round(P * 0.85 / 10) * 10, 10), W = r.pick([20, 24, 26, 30]);
       if (F / P <= 0.3) again();
-      const If = (F / P - 0.25) * W / 30, At = r.step(12000, 30000, 1000), A1 = At * (1 + If), A2 = At * (1 + If + 2);
-      const a = Math.round(A1 * r.step(1.05, 1.5, 0.05) / 10) * 10;
+      const If = (F / P - 0.25) * W / 30, a = L * Wd; // the story fills the whole plan, so its area follows from the dimensions
+      const atLo = Math.ceil(Math.max(3000, (a + 500) / (3 + If) + 1) / 500) * 500, atHi = Math.floor(a / ((1 + If) * 1.05) / 500) * 500;
+      if (atHi < atLo) again();
+      const At = r.step(atLo, atHi, 500), A1 = At * (1 + If), A2 = At * (1 + If + 2);
       if (a >= A2 - 500) again();
       const ans = roundTo(A2 - a, 0);
       return num({
-        prompt: 'A Group B building ' + L + ' ft by ' + Wd + ' ft has ' + F + ' ft of its perimeter facing a public way or open space ' + W + ' ft wide. The tabular area is $A_t$ = ' + fmtc(At, 0) + ' ft\u00b2. Use $I_f = \\left(\\dfrac{F}{P} - 0.25\\right)\\dfrac{W}{30}$ (with $W$ no more than 30 ft), the sprinkler increase $I_s = 2.0$ for a building sprinklered throughout, and $A_a = A_t(1 + I_f + I_s)$. The story would be ' +
+        prompt: 'A one-story Group B building ' + L + ' ft by ' + Wd + ' ft has ' + F + ' ft of its perimeter facing a public way or open space ' + W + ' ft wide. The tabular area is $A_t$ = ' + fmtc(At, 0) + ' ft\u00b2 (invented). Use $I_f = \\left(\\dfrac{F}{P} - 0.25\\right)\\dfrac{W}{30}$ (with $W$ no more than 30 ft), the sprinkler increase $I_s = 2.0$ for a building sprinklered throughout, and $A_a = A_t(1 + I_f + I_s)$. The single story fills the whole plan, so it is ' +
           fmtc(a, 0) + ' ft\u00b2, which is more than the unsprinklered allowable area. How many ft\u00b2 below the sprinklered allowable area is the story? Round only at the end, to the nearest whole ft\u00b2.',
         answer: ans, tol: '1', unit: 'ft\u00b2',
         hints: ['Find the perimeter, then $F/P$ and the frontage increase $I_f$.', 'Compute the sprinklered allowable area $A_t(1 + I_f + I_s)$ and subtract the area of the story.'],
@@ -923,7 +925,7 @@
     }
     const q = r.pick(k14Spr), wr = k14Take(r, q.wrong, 3);
     return k14Mc(r, { prompt: q.stem + ' (Choose the one best answer.)', right: q.right, wrong: wr,
-      hints: ['Check each statement against the problem\u2019s rules rather than against what sounds reasonable.', 'Eliminate any statement that says a sprinkler credit removes a requirement the rules still impose.'],
+      hints: ['Check each statement against the rules given in the question rather than against what sounds reasonable.', 'Eliminate any statement that claims more than sprinklers, fire barriers or alarms actually do.'],
       why: 'The correct statement is: ' + q.right, meta: { kind: kind, stem: q.stem } });
   };
 
@@ -1086,24 +1088,30 @@
     const val = { wc: bad === 'wc' ? r.pick([14, 14.5, 19, 20]) : r.pick([16, 16.5, 17, 17.5, 18]), turn: bad === 'turn' ? r.pick([54, 56, 58]) : r.pick([60, 63, 66]), door: bad === 'door' ? r.pick([29.5, 30.5, 31]) : r.pick([32, 32.5, 34, 36]),
       disp: bad === 'disp' ? r.pick([52, 54, 56]) : r.pick([40, 44, 46, 48]), lav: bad === 'lav' ? r.pick([[30, 42], [26, 48], [28, 44]]) : r.pick([[30, 48], [32, 50], [36, 48]]) };
     const nm = { wc: 'Water closet', turn: 'Turning space', door: 'Door', disp: 'Paper towel dispenser', lav: 'Lavatory clear floor space' };
-    const as = { wc: 'centerline ' + val.wc + ' in. from the side wall', turn: 'circle ' + val.turn + ' in. in diameter', door: 'clear width ' + val.door + ' in.', disp: 'operable part ' + val.disp + ' in. above the floor', lav: val.lav[0] + ' in. by ' + val.lav[1] + ' in.' };
+    const as = { wc: 'centerline ' + val.wc + ' in. from the side wall', turn: 'circle ' + val.turn + ' in. in diameter', door: 'clear width ' + val.door + ' in.', disp: 'operable part ' + val.disp + ' in. above the floor', lav: val.lav[0] + ' in. wide along the wall by ' + val.lav[1] + ' in. out from the wall (forward approach)' };
     const L = {}; els.forEach(function (e, k) { L[e] = k14LET[letters[k]]; });
     const x0 = 30, y0 = 40, S = 2.8, RW = 336, RH = 308, cxw = x0 + RW - val.wc * S, rt = val.turn / 2 * S;
+    // plan scale: 2.8 drawing units per inch, so the room is 120 in. by 110 in.
     const d = dw(480, 470, 'Single-user toilet room, 10\u2032-0\u2033 by 9\u2032-2\u2033 (not to scale)');
     d.shapes.push(sRect(null, x0, y0, RW, RH, { weight: 4 }));
-    d.shapes.push(sRect('wc', cxw - 21, y0, 42, 78, { fill: 'white', weight: 2, label: L.wc }));
-    d.shapes.push(sRect('lav', x0 + 30, y0, 67, 56, { fill: 'white', weight: 2, label: L.lav }));
-    d.shapes.push(sRect('disp', x0, y0 + 170, 24, 46, { fill: 'white', weight: 2, label: L.disp }));
-    d.shapes.push(sCircle('turn', x0 + RW / 2 + 10, y0 + 197, rt, { weight: 1, dash: true, label: L.turn }));
-    d.shapes.push(sDoor(148, y0 + RH, 101, 0));
-    d.shapes.push(sZone('door', 148, y0 + RH - 4, 101, 26, { label: L.door }));
+    // water closet on the east side wall: 15 in. wide by 28 in. deep, centered on its centerline
+    d.shapes.push(sRect('wc', cxw - 7.5 * S, y0, 15 * S, 28 * S, { fill: 'white', weight: 2, label: L.wc }));
+    // lavatory clear floor space (forward approach): width along the wall, depth out from the wall, with the lavatory on the wall at its center
+    const lx = x0 + 30, lw = val.lav[0] * S, ld = val.lav[1] * S;
+    d.shapes.push(sRect('lav', lx, y0, lw, ld, { fill: 'none', weight: 1, dash: true, label: L.lav }));
+    d.shapes.push(sRect(null, lx + lw / 2 - 11 * S, y0, 22 * S, 18 * S, { fill: 'white', weight: 2 }));
+    d.shapes.push(sRect('disp', x0, y0 + 170, 8 * S, 16 * S, { fill: 'white', weight: 2, label: L.disp }));
+    d.shapes.push(sCircle('turn', x0 + RW / 2 + 37, y0 + 200, rt, { weight: 1, dash: true, label: L.turn }));
+    const dl = val.door * S, dx = 148;
+    d.shapes.push(sDoor(dx, y0 + RH, dl, 0));
+    d.shapes.push(sZone('door', dx, y0 + RH - 4, dl, 26, { label: L.door }));
     d.shapes.push(sDim(x0, y0, x0 + RW, y0, '10\u2032-0\u2033', 14));
     d.shapes.push(sDim(x0 + RW, y0, x0 + RW, y0 + RH, '9\u2032-2\u2033', 18));
     d.shapes.push(sNorth(440, 70, 14));
     const ord = els.slice().sort(function (a, b) { return L[a] < L[b] ? -1 : 1; });
     return hot({
       prompt: 'The plan shows a single-user toilet room with five lettered elements. As built, they are:\n\n' + k14Md(['Letter', 'Element', 'As built'], ord.map(function (e) { return [L[e], nm[e], as[e]]; })) +
-        '\nUse these 2010 ADA Standards values: the centerline of a water closet is 16 to 18 in. from the side wall (604.2); a wheelchair turning space is a 60-in. circle (304.3); a door has at least 32 in. of clear width (404.2.3); a clear floor space is at least 30 in. by 48 in. (305.3); and an operable part is within an unobstructed forward reach of no higher than 48 in. and no lower than 15 in. (308.2.1). Click the element that does not comply.',
+        '\nUse these 2010 ADA Standards values: the centerline of a water closet is 16 to 18 in. from the side wall (604.2); a wheelchair turning space is a 60-in. circle (304.3); a door has at least 32 in. of clear width (404.2.3); a clear floor space is at least 30 in. by 48 in. (305.3); and an operable part is within an unobstructed forward reach of no higher than 48 in. and no lower than 15 in. (308.2.1). The door swings out of the room. Click the element that does not comply.',
       drawing: d, answer: [bad],
       hints: ['Compare each element\u2019s as-built dimension with the value that applies to it.', 'Four of the five meet their limits; look for the dimension that falls outside its range or under its minimum.'],
       why: ord.map(function (e) { return nm[e] + ' (' + L[e] + '): ' + as[e] + (e === bad ? ', which does not comply' : ', which complies'); }).join('; ') + '. The element to click is the ' + nm[bad].toLowerCase() + ', ' + L[bad] + '.',
@@ -1191,10 +1199,13 @@
     d.shapes.push(sRect('part-' + Lt.porch.toLowerCase(), px(dW + 4), py(fm), pw * sc, (fm - dp) * sc, { weight: 3, label: Lt.porch }));
     d.shapes.push(sRect('part-' + Lt.wing.toLowerCase(), px(dW + mw), py(fm + wd), ww * sc, wd * sc, { weight: 3, label: Lt.wing }));
     d.shapes.push(sRect('part-' + Lt.addition.toLowerCase(), px(dW + 4), py(fm + md + ad), aw * sc, ad * sc, { weight: 3, label: Lt.addition }));
-    d.shapes.push(sDim(px(dW + 4 + pw / 2), py(0), px(dW + 4 + pw / 2), py(dp), dp + ' ft', 0));
-    d.shapes.push(sDim(px(0), py(fm + md / 2), px(dW), py(fm + md / 2), dW + ' ft', 0));
-    d.shapes.push(sDim(px(W - dE), py(fm + wd / 2), px(W), py(fm + wd / 2), dE + ' ft', 0));
-    d.shapes.push(sDim(px(dW + 4 + aw / 2), py(D - dR), px(dW + 4 + aw / 2), py(D), dR + ' ft', 0));
+    // a short dimension keeps its words beside the line, outside the lot or clear of the building, so they never cross a wall
+    const dimv = function (x, ya, yb, t) { const long = Math.abs(ya - yb) >= 46; d.shapes.push(sDim(x, ya, x, yb, long ? t : '', 0)); if (!long) d.shapes.push(sText(x + 6, (ya + yb) / 2, t, { size: 14 })); };
+    const dimh = function (y, xa, xb, t, left) { const long = Math.abs(xa - xb) >= 46; d.shapes.push(sDim(xa, y, xb, y, long ? t : '', 0)); if (!long) d.shapes.push(left ? sText(Math.min(xa, xb) - 6, y, t, { anchor: 'end', size: 14 }) : sText(Math.max(xa, xb) + 6, y, t, { size: 14 })); };
+    dimv(px(dW + 4 + pw / 2), py(0), py(dp), dp + ' ft');
+    dimh(py(fm + md / 2), px(0), px(dW), dW + ' ft', true);
+    dimh(py(fm + wd / 2), px(W - dE), px(W), dE + ' ft', false);
+    dimv(px(dW + 4 + aw / 2), py(D - dR), py(D), dR + ' ft');
     d.shapes.push(sText(X0 + W * sc / 2, Y0 + D * sc + 24, 'Street', { anchor: 'middle', size: 14 }));
     d.shapes.push(sNorth(385, 50, 12));
     const nm = { porch: 'Entry porch (front)', main: 'Main block', wing: 'East wing', addition: 'Rear addition' };
@@ -1213,12 +1224,15 @@
   // ===== C14-12: code analysis as a design tool =====
   // one draw of a floor for the code analysis; with wantFail, exactly one check fails and a single design change resolves it
   function k14Draw12(r, wantFail) {
-    for (let tries = 0; tries < 400; tries++) {
-      const A = r.step(5000, 90000, 500), N = k14Up(A / 150), exReq = k14Exits(N), spr = r.rand() < 0.5, limT = spr ? 300 : 200;
+    const target = wantFail ? r.pick(['exits', 'width', 'travel', 'sep']) : null;
+    for (let tries = 0; tries < 600; tries++) {
+      // the floor is a rectangle, so its gross area is its length times its width; the exits case needs a very large floor plate
+      const big = target === 'exits', L = big ? r.step(270, 300, 10) : r.step(90, 300, 10), W = big ? r.step(270, 300, 10) : r.step(50, 300, 10), A = L * W;
+      const N = k14Up(A / 150), exReq = k14Exits(N), spr = r.rand() < 0.5, limT = spr ? 300 : 200;
       if ([49, 50, 500, 501].some(function (b) { return Math.abs(N - b) <= 0.05 * b; })) continue;
-      const ep = Math.max(1, exReq + r.pick([-1, 0, 0, 1])), wreq = Math.max(0.3 * N / ep, 44), wp = r.step(36, 96, 2);
-      if (Math.abs(3 * N / ep - Math.round(3 * N / ep)) > 1e-9) continue;
-      const t = r.step(120, 330, 5), L = r.step(90, 220, 10), W = r.step(50, 110, 10), D = Math.hypot(L, W), sepReq = D / (spr ? 3 : 2), sp = r.step(30, 190, 5);
+      const ep = Math.max(1, exReq + r.pick(big ? [-1] : [-1, 0, 0, 1])), wreq = Math.max(0.3 * N / ep, 44), wp = r.step(36, 96, 2);
+      if (ep < 2 || Math.abs(3 * N / ep - Math.round(3 * N / ep)) > 1e-9) continue; // a separation of two exits needs at least two exits
+      const t = r.step(120, 330, 5), D = Math.hypot(L, W), sepReq = D / (spr ? 3 : 2), sp = r.step(30, 330, 5);
       if (Math.abs(wp - wreq) < 2 || Math.abs(t - limT) < 5 || Math.abs(sp - sepReq) < 5 || Math.abs((sepReq * 10) % 1 - 0.5) < 0.06) continue;
       const f1 = ep >= exReq ? 1 : 0, f2 = wp >= wreq ? 1 : 0, f3 = t <= limT ? 1 : 0, f4 = sp >= sepReq ? 1 : 0;
       const o = { A: A, N: N, exReq: exReq, spr: spr, limT: limT, ep: ep, wreq: wreq, wp: wp, t: t, L: L, W: W, D: D, sepReq: sepReq, sp: sp, f1: f1, f2: f2, f3: f3, f4: f4 };
@@ -1228,6 +1242,7 @@
       const real = [f1, f2, f3, f4].filter(function (x) { return !x; }).length;
       if (fails.length !== 1 || real !== 1 || (fails[0] === 'width' && !(wreq > 44))) continue;
       if (fails[0] === 'width' && !spread([wreq, 0.2 * N / ep, 44], 0.03)) continue;
+      if (fails[0] !== target) continue;
       o.fail = fails[0];
       return o;
     }
@@ -1240,7 +1255,7 @@
       const p = k14Draw12(r, kind === 'fix');
       if (!p) again();
       const A = p.A, N = p.N, exReq = p.exReq, spr = p.spr, limT = p.limT, ep = p.ep, wreq = p.wreq, wp = p.wp, t = p.t, L = p.L, W = p.W, D = p.D, sepReq = p.sepReq, sp = p.sp, f1 = p.f1, f2 = p.f2, f3 = p.f3, f4 = p.f4;
-      const rules = 'Occupant load factor for the floor: 150 ft\u00b2 per occupant on the gross area. ' + k14ExT + ' Each exit is a stair that serves an equal share of the occupants; the invented stair width factor is 0.3 in. per occupant and no stair may be narrower than 44 in. The travel-distance limit is 200 ft unsprinklered and 300 ft sprinklered. The two exits farthest apart must be at least one-half of the floor\u2019s overall diagonal apart, or one-third where sprinklered throughout.';
+      const rules = 'The invented occupant load factor for the floor is 150 ft\u00b2 per occupant on the gross area. ' + k14ExT + ' Each exit is a stair that serves an equal share of the occupants; the invented stair width factor is 0.3 in. per occupant and no stair may be narrower than 44 in. The travel-distance limit is 200 ft unsprinklered and 300 ft sprinklered. The two exits farthest apart must be at least one-half of the floor\u2019s overall diagonal apart, or one-third where sprinklered throughout.';
       const fl = 'The floor of the Stone Bridge Office Building (invented) is a Group B rectangle ' + L + ' ft by ' + W + ' ft with ' + fmtc(A, 0) + ' ft\u00b2 of gross area, ' + (spr ? '' : 'not ') + 'sprinklered throughout. The design provides ' + ep + (ep === 1 ? ' exit stair' : ' exit stairs') + ' of ' + wp + ' in. width each, a farthest travel distance of ' + t + ' ft, and ' + sp + ' ft between the two exits farthest apart. ';
       if (kind === 'analysis') {
         const rows = [['Occupant load (occupants)', '\u2014', { v: N, tol: 0 }, '\u2014'], ['Number of exits', { v: exReq, tol: 0 }, String(ep), { v: f1, tol: 0 }], ['Width of each exit stair (in.)', { v: roundTo(wreq, 1), tol: 0.05 }, String(wp), { v: f2, tol: 0 }],
@@ -1257,13 +1272,13 @@
       const fl2 = p.fail;
       let right, wrong, why, stem;
       if (fl2 === 'exits') {
-        stem = 'The analysis finds that the floor has an occupant load of ' + N + ' and only ' + ep + ' exit.';
-        right = 'Add a second exit, so that the floor has ' + exReq + ' exits';
-        wrong = [{ t: 'Widen the existing stair to ' + fx(0.3 * N, 1) + ' in.', why: 'width does not change the number of exits the load requires.' }, { t: 'Sprinkler the floor throughout', why: 'sprinklers do not change the number of exits the occupant load requires.' }, { t: 'Move the existing exit so that the travel distance is shorter', why: 'travel distance is a separate check and does not change the number of exits.' }];
+        stem = 'The analysis finds that the floor has an occupant load of ' + N + ' and only ' + ep + ' exits.';
+        right = 'Add ' + (exReq - ep === 1 ? 'one more exit' : (exReq - ep) + ' more exits') + ', so that the floor has ' + exReq + ' exits';
+        wrong = [{ t: 'Widen the existing stairs', why: 'width does not change the number of exits the load requires.' }, { t: 'Sprinkler the floor throughout', why: 'sprinklers do not change the number of exits the occupant load requires.' }, { t: 'Move the existing exit so that the travel distance is shorter', why: 'travel distance is a separate check and does not change the number of exits.' }];
         why = 'The load of ' + N + ' requires ' + exReq + ' exits and the design has ' + ep + ', so an exit must be added.';
       } else if (fl2 === 'width') {
         const w1 = 0.2 * N / ep;
-        stem = 'The analysis finds that each of the ' + ep + ' exit stairs is ' + wp + ' in. wide, but the occupant load of ' + N + ' is shared equally among them.';
+        stem = 'The analysis finds that each of the ' + ep + ' exit stairs is ' + wp + ' in. wide, which is less than the width that the occupant load of ' + N + ', shared equally among the stairs, requires.';
         right = 'Widen each stair to at least ' + fx(wreq, 1) + ' in.';
         wrong = [{ t: 'Widen each stair to ' + fx(w1, 1) + ' in.', why: 'it used the 0.2 in. factor for doors and other components instead of the 0.3 in. factor for stairs.' }, { t: 'Widen each stair to the 44-in. minimum', why: 'the minimum width is a floor under the calculated width; the calculated width of ' + fx(wreq, 1) + ' in. is larger.' }, { t: 'Sprinkler the floor throughout', why: 'sprinklers do not change the width factor in this problem.' }];
         why = 'Each stair serves ' + fx(N / ep, 1) + ' occupants at 0.3 in. each, which is ' + fx(wreq, 1) + ' in., more than the ' + wp + ' in. provided.';

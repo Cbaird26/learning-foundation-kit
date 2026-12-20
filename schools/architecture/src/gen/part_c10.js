@@ -272,7 +272,7 @@
           '\n\nTake the mean radiant temperature $t_r$ as the area-weighted mean of the four surface temperatures and the operative temperature as $t_o = (t_a + t_r)/2$. The owner wants an operative temperature of ' + to + '°F in the seating area. What air temperature must the thermostat hold, to the nearest 0.1°F?',
         v: ta, d: 1, unit: '°F',
         hints: ['Weight each surface temperature by its area and divide by the total area to get $t_r$.', 'Solve $t_o = (t_a + t_r)/2$ for the air temperature: $t_a = 2 t_o - t_r$.'],
-        why: 'The total area is ' + fmtc(A, 0) + ' ft², and $t_r = (' + S.map(function (s) { return s[1] + '\\times' + s[2]; }).join(' + ') + ')/' + fmtc(A, 0) + ' = ' + fx(mrt, 2) + '$°F. From $t_o = (t_a + t_r)/2$, $t_a = 2(' + to + ') - ' + fx(mrt, 2) + ' = ' + fx(ta, 2) + '$°F, or ' + fx(ta, 1) + '°F. The cold glass pulls the radiant temperature down, so the air must be warmer than ' + to + '°F.',
+        why: 'The total area is ' + fmtc(A, 0) + ' ft², and $t_r = (' + S.map(function (s) { return s[1] + '\\times' + s[2]; }).join(' + ') + ')/' + tnum(A, 0) + ' = ' + fx(mrt, 2) + '$°F. From $t_o = (t_a + t_r)/2$, $t_a = 2(' + to + ') - ' + fx(mrt, 2) + ' = ' + fx(ta, 2) + '$°F, or ' + fx(ta, 1) + '°F. The cold glass pulls the radiant temperature down, so the air must be warmer than ' + to + '°F.',
         meta: { kind: kind, areas: S.map(function (s) { return s[1]; }), temps: S.map(function (s) { return s[2]; }), to: to },
       });
     }
@@ -1157,6 +1157,13 @@
     d.shapes.push(sText(200, 225, 'Room', { size: 14 }));
     return d;
   }
+  // why each wrong approach of E10STRAT fails, in the same order as its wrong array
+  const E10STRATWHY = [
+    ['Daytime air at the peak temperature is hotter than a comfortable room, so ventilating by day brings heat in.', 'Direct gain adds heat in a hot season; stored heat does not cool the building.', 'A large day-night swing with dry air is where exposed mass works best, because the night can cool it; without mass the building heats quickly by day.'],
+    ['The nights here stay warm and humid, so night air cannot cool the mass enough, and night flushing does not always work.', 'With no cool night to discharge it, the mass warms through the day and stays warm, so it holds heat instead of cooling.', 'In a humid climate the night air is humid, not at its driest, and it is barely cooler than the day, so opening only at night does little.'],
+    ['North glass admits little winter sun, so it cannot charge the mass.', 'Carpet over a lightweight floor stores little heat and shades it from the sun, so the room overheats in the sun and cools quickly when it sets.', 'Daytime air at that temperature is far colder than the room, so ventilating takes heat out instead of bringing it in.'],
+    ['The outdoor air is cooler than an overheating interior, so ventilation can carry the excess heat out and mechanical cooling is not needed.', 'The building needs no heating in these seasons, so stored solar heat only adds to the overheating.', 'Unshaded west glass admits the low afternoon sun, which makes an overheating building hotter.'],
+    ['Where the winter sun rarely shines, a large area of glass admits little heat and loses heat on every dull day.', 'Night flushing removes heat by passing cool air over mass; it cools, it cannot heat a building.', 'Stripping the insulation lets heat escape quickly, and mass with no sun to charge it only adds to the loss.']];
   const E10STRAT = [
     { sit: 'an invented desert town where summer days reach {h}°F and nights fall to {l}°F, with very dry air', right: 'Keep the building closed and shaded by day, and flush it with cool night air so that exposed thermal mass is cooled for the next day.',
       wrong: ['Open every window during the day to cross-ventilate with the {h}°F outdoor air.', 'Add a large area of unshaded south glass as direct gain, because stored heat cools the building.', 'Build a light, well-insulated envelope with no exposed mass, because night air cannot cool a building with mass.'] },
@@ -1164,8 +1171,8 @@
       wrong: ['Night-flush a heavy exposed concrete floor, because night air always cools mass.', 'Close the building tightly all day and all night and rely on thermal mass alone.', 'Open the building only at night, when the outdoor air is at its driest.'] },
     { sit: 'an invented mountain site with cold, clear winter days of {h}°F and nights near {l}°F, where the sun shines on most winter days', right: 'Use south-facing direct-gain glazing with thermal mass in the floor and walls, with an overhang to shade the glass in summer.',
       wrong: ['Put the main glazing on the north wall so that mass inside is never heated by the sun.', 'Use a lightweight floor with carpet over it so that the room warms up quickly.', 'Rely on cross-ventilation in winter, which brings in the heat of the daytime air.'] },
-    { sit: 'an invented temperate town whose spring and fall days reach {h}°F and whose nights fall to {l}°F, with moderate humidity', right: 'Use operable windows placed for cross-ventilation, because outdoor air in the shoulder seasons is cooler than the indoor temperature that a lightly loaded building would reach.',
-      wrong: ['Seal the building and run mechanical cooling all day, since no passive strategy works below {h}°F.', 'Add south glass and mass to store solar heat in spring and fall.', 'Use large unshaded west glazing to warm the building in the evening.'] },
+    { sit: 'an invented temperate town whose spring and fall days reach {h}°F and whose nights fall to {l}°F, with moderate humidity, in a building that needs no heating in those seasons but would overheat in the afternoon from sun and occupants', right: 'Use operable windows placed for cross-ventilation, because the outdoor air is cooler than the indoor temperature the building would otherwise reach.',
+      wrong: ['Seal the building and run mechanical cooling all day, since natural ventilation cannot work when the outdoor air is as warm as {h}°F.', 'Add south glass and mass to store solar heat in spring and fall.', 'Use large unshaded west glazing so that the afternoon sun warms the building.'] },
     { sit: 'an invented cold, cloudy valley with winter days of {h}°F and nights near {l}°F, where the sun seldom shines in winter', right: 'Put the effort into insulation and air tightness first; direct solar gain adds little where the winter sun is rarely out.',
       wrong: ['Use a large area of south glass as the main heat source, with thermal mass to store the sun\'s heat.', 'Rely on night flushing of exposed mass to heat the building.', 'Remove all insulation from the mass walls so that they can store more heat.'] },
   ];
@@ -1205,7 +1212,7 @@
     }
     if (kind === 'stack' || kind === 'stack-heat') {
       const A = r.pick([3, 4, 5, 6, 8, 10]), H = r.step(10, 32, 2), to = r.int(62, 74), ti = to + r.int(6, 14), Ti = ti + 459.67, Q = 60 * 0.65 * A * Math.sqrt(32.2 * H * (ti - to) / Ti);
-      const base = 'In ' + proj + ' stack ventilation is planned for a summer night: an inlet and an outlet, each with a free area of ' + A + ' ft², are ' + H + ' ft apart vertically (center to center). The indoor air is at ' + ti + '°F and the night air at ' + to + '°F. Use the simplified formula $Q = 60\\,C_d\\,A\\sqrt{g\\,H\\,(t_i - t_o)/T_i}$ with $C_d = 0.65$, $g = 32.2$ ft/s² and $T_i = t_i + 459.67$ in °R; it assumes equal free areas, a uniform indoor temperature and no wind. ';
+      const base = 'Stack ventilation is planned for a summer night in ' + proj + ': an inlet and an outlet, each with a free area of ' + A + ' ft², are ' + H + ' ft apart vertically (center to center). The indoor air is at ' + ti + '°F and the night air at ' + to + '°F. Use the simplified formula $Q = 60\\,C_d\\,A\\sqrt{g\\,H\\,(t_i - t_o)/T_i}$ with $C_d = 0.65$, $g = 32.2$ ft/s² and $T_i = t_i + 459.67$ in °R; it assumes equal free areas, a uniform indoor temperature and no wind. ';
       if (kind === 'stack') {
         return e10Num({
           prompt: base + 'Find the airflow, to the nearest 10 cfm.' + fig(e10StackFig(H)) + 'The figure shows the low inlet, the high outlet and the vertical distance between them.',
@@ -1252,16 +1259,16 @@
         prompt: 'A passive-solar room of ' + proj + ' will hold the thermal-mass volumes listed below, and each material\'s temperature will rise by ' + dT + '°F on a sunny day. Find the heat capacity per ft³ of each material ($\\rho c$, density times specific heat) and the heat each volume stores, $Q = \\rho\\,c\\,V\\,\\Delta T$, then the total. Give every entry to one decimal place.',
         header: ['Material', 'Density (lb/ft³)', 'Specific heat (Btu/(lb·°F))', '$\\rho c$ (Btu/(ft³·°F))', 'Volume (ft³)', 'Heat stored (Btu)'], rows: rows,
         hints: ['Multiply the density by the specific heat to get the heat capacity per cubic foot.', 'The heat stored by a volume is its heat capacity per ft³ times the volume times the temperature rise; add the rows for the total.'],
-        why: ms.map(function (m, i) { return m[0] + ': $\\rho c = ' + m[1] + ' \\times ' + fx(m[2], 2) + ' = ' + fx(hc[i], 1) + '$, $Q = ' + fx(hc[i], 1) + ' \\times ' + Vs[i] + ' \\times ' + dT + ' = ' + tnum(Qs[i], 1) + '$ Btu'; }).join('; ') + '. The total is ' + tnum(tot, 1) + ' Btu. Water stores more heat per cubic foot than any of the solids because of its high specific heat.',
+        why: ms.map(function (m, i) { return m[0] + ': $\\rho c = ' + m[1] + ' \\times ' + fx(m[2], 2) + ' = ' + fx(hc[i], 1) + '$, $Q = ' + fx(hc[i], 1) + ' \\times ' + Vs[i] + ' \\times ' + dT + ' = ' + tnum(Qs[i], 1) + '$ Btu'; }).join('; ') + '. The total is ' + fmtc(tot, 1) + ' Btu.' + (ms.some(function (m) { return m[0] === 'water'; }) ? ' Water stores more heat per cubic foot than any of the solids because of its high specific heat.' : ''),
         meta: { kind: kind, rho: ms.map(function (m) { return m[1]; }), c: ms.map(function (m) { return m[2]; }), V: Vs, dT: dT },
       });
     }
     const s = r.pick(E10STRAT), si = E10STRAT.indexOf(s), rg = [[88, 104, 62, 74], [88, 94, 76, 80], [30, 42, 8, 15], [68, 76, 44, 52], [24, 34, 10, 18]][si], hv = r.int(rg[0], rg[1]), lv = r.int(rg[2], rg[3]);
     const fill = function (t) { return t.replace(/\{h\}/g, hv).replace(/\{l\}/g, lv); };
     const sit = fill(s.sit);
-    return mc(r, { prompt: 'The design team is choosing a passive strategy for ' + proj + ' in ' + sit + ' (invented data). Which approach fits this climate?', right: fill(s.right), wrong: s.wrong.map(fill),
+    return mc(r, { prompt: 'The design team is choosing a passive strategy for ' + proj + ' in ' + sit + '. Which approach fits this climate?', right: fill(s.right), wrong: s.wrong.map(fill),
       hints: ['A passive strategy works only if the climate supplies what it needs: sun, a cool night, or a breeze.', 'Compare the day and night temperatures and the humidity with what each strategy requires.'],
-      why: fill(s.right) + ' The other choices fail for this climate: ' + s.wrong.map(function (w) { return '"' + fill(w).replace(/\.$/, '') + '" ignores what the climate provides'; }).join('; ') + '.',
+      why: fill(s.right) + ' The other choices fail for these reasons. ' + s.wrong.map(function (w, i) { return '"' + fill(w).replace(/\.$/, '') + '": ' + E10STRATWHY[si][i]; }).join(' '),
       meta: { kind: kind, scenario: E10STRAT.indexOf(s) } });
   };
 
@@ -1285,7 +1292,7 @@
     return { L: L, W: W, H: H, n: n, w: w, hh: hh, Wg: Wg, rf: rf, rc: rc, rw: rw, T: T, th: th, M: M, Af: Af, Aw: Aw, A: A, R: R, DF: DF };
   }
   function e10DayroomText(q, proj) {
-    return 'A classroom of ' + proj + ' is ' + q.L + ' ft by ' + q.W + ' ft with a ' + q.H + '-ft ceiling. Its window wall has ' + q.n + ' windows, each ' + q.w + ' ft wide by ' + q.hh + ' ft high (' + q.Wg + ' ft² of glass in all). The glass has a visible transmittance of ' + fx(q.T, 2) + ', the angle of visible sky seen from the middle of a window is ' + q.th + '°, and the maintenance factor is ' + fx(q.M, 2) +
+    return 'A classroom of ' + proj + ' is ' + q.L + ' ft by ' + q.W + ' ft with ' + (q.H === 11 ? 'an ' : 'a ') + q.H + '-ft ceiling. Its window wall has ' + q.n + ' windows, each ' + q.w + ' ft wide by ' + q.hh + ' ft high (' + q.Wg + ' ft² of glass in all). The glass has a visible transmittance of ' + fx(q.T, 2) + ', the angle of visible sky seen from the middle of a window is ' + q.th + '°, and the maintenance factor is ' + fx(q.M, 2) +
       '. Reflectances: floor ' + fx(q.rf, 2) + ', ceiling ' + fx(q.rc, 2) + ', walls ' + fx(q.rw, 2) + ' (the window wall area excludes the glass), and the glass counts as ' + fx(0.1, 2) + '. $A$ is the area of all interior surfaces, including the floor, ceiling, walls and glass, and $R$ is their area-weighted average reflectance. The average daylight factor is $\\text{DF} = T\\,W\\,\\theta\\,M/[A\\,(1 - R^2)]$ in percent, with $W$ the glass area and $\\theta$ in degrees. ';
   }
 
@@ -1321,7 +1328,7 @@
           prompt: e10DayroomText(q, proj) + 'Find the average daylight factor of the room, to the nearest 0.1%. Round only at the end.' + figs,
           v: q.DF, d: 1, tol: '0.1', unit: '%',
           hints: ['Find the surface areas first: floor, ceiling, walls net of the glass, and the glass; their sum is $A$.', 'Weight each reflectance by its area to get $R$, then evaluate $T W \\theta M / [A(1 - R^2)]$.'],
-          why: 'Floor and ceiling ' + q.Af + ' ft² each; walls $2(' + q.L + ' + ' + q.W + ')(' + q.H + ') - ' + q.Wg + ' = ' + q.Aw + '$ ft²; glass ' + q.Wg + ' ft². $A = ' + fmtc(q.A, 0) + '$ ft². $R = (' + fx(q.rf, 2) + ' \\times ' + q.Af + ' + ' + fx(q.rc, 2) + ' \\times ' + q.Af + ' + ' + fx(q.rw, 2) + ' \\times ' + q.Aw + ' + 0.1 \\times ' + q.Wg + ')/' + fmtc(q.A, 0) + ' = ' + fx(q.R, 3) + '$. $\\text{DF} = ' + fx(q.T, 2) + ' \\times ' + q.Wg + ' \\times ' + q.th + ' \\times ' + fx(q.M, 2) + '/[' + fmtc(q.A, 0) + ' \\times (1 - ' + fx(q.R * q.R, 3) + ')] = ' + fx(q.DF, 2) + '\\%$, or ' + fx(q.DF, 1) + '% to the nearest 0.1.',
+          why: 'Floor and ceiling ' + q.Af + ' ft² each; walls $2(' + q.L + ' + ' + q.W + ')(' + q.H + ') - ' + q.Wg + ' = ' + q.Aw + '$ ft²; glass ' + q.Wg + ' ft². $A = ' + tnum(q.A, 0) + '$ ft². $R = (' + fx(q.rf, 2) + ' \\times ' + q.Af + ' + ' + fx(q.rc, 2) + ' \\times ' + q.Af + ' + ' + fx(q.rw, 2) + ' \\times ' + q.Aw + ' + 0.1 \\times ' + q.Wg + ')/' + tnum(q.A, 0) + ' = ' + fx(q.R, 3) + '$. $\\text{DF} = ' + fx(q.T, 2) + ' \\times ' + q.Wg + ' \\times ' + q.th + ' \\times ' + fx(q.M, 2) + '/[' + tnum(q.A, 0) + ' \\times (1 - ' + fx(q.R * q.R, 3) + ')] = ' + fx(q.DF, 2) + '\\%$, or ' + fx(q.DF, 1) + '% to the nearest 0.1.',
           meta: meta,
         });
       }
@@ -1330,7 +1337,7 @@
         const Wk = tgt * q.A * (1 - Rr * Rr) / (q.T * q.th * q.M);
         if (Wk < 20) again();
         return e10Num({
-          prompt: 'A classroom of ' + proj + ' has interior surfaces of total area $A = ' + fmtc(q.A, 0) + '$ ft² with an area-weighted average reflectance $R = ' + fx(Rr, 3) + '$. Its glass has a visible transmittance of ' + fx(q.T, 2) + ', the angle of visible sky from the middle of a window is ' + q.th + '°, and the maintenance factor is ' + fx(q.M, 2) +
+          prompt: 'A classroom of ' + proj + ' has interior surfaces of total area $A = ' + tnum(q.A, 0) + '$ ft² with an area-weighted average reflectance $R = ' + fx(Rr, 3) + '$. Its glass has a visible transmittance of ' + fx(q.T, 2) + ', the angle of visible sky from the middle of a window is ' + q.th + '°, and the maintenance factor is ' + fx(q.M, 2) +
             '. The average daylight factor is $\\text{DF} = T\\,W\\,\\theta\\,M/[A\\,(1 - R^2)]$ in percent, with $W$ the glass area and $\\theta$ in degrees. What glass area is needed for an average daylight factor of ' + fx(tgt, 1) + '%, to the nearest whole number of square feet?',
           v: Wk, d: 0, unit: 'ft²',
           hints: ['Solve the average daylight factor formula for the glass area $W$.', '$W = \\text{DF}\\,A\\,(1 - R^2)/(T\\,\\theta\\,M)$, with the daylight factor in percent as the formula uses it.'],
@@ -1347,7 +1354,7 @@
         prompt: e10DayroomText(q, proj) + 'What is the average daylight factor of the room?' + figs,
         right: f(vals[0]), wrong: [f(vals[1]), f(vals[2]), f(vals[3])],
         hints: ['The area $A$ in the formula is the total area of all the room\'s interior surfaces, not just the floor.', 'The reflectance enters as $1 - R^2$, and the maintenance factor multiplies the glass term.'],
-        why: '$A = ' + fmtc(q.A, 0) + '$ ft², $R = ' + fx(q.R, 3) + '$, so $\\text{DF} = ' + fx(q.DF, 2) + '\\%$. ' + f(vals[1]) + ' uses $(1 - R)$ instead of $(1 - R^2)$; ' + f(vals[2]) + ' uses only the floor area for $A$; ' + f(vals[3]) + ' leaves out the maintenance factor.',
+        why: '$A = ' + tnum(q.A, 0) + '$ ft², $R = ' + fx(q.R, 3) + '$, so $\\text{DF} = ' + fx(q.DF, 2) + '\\%$. ' + f(vals[1]) + ' uses $(1 - R)$ instead of $(1 - R^2)$; ' + f(vals[2]) + ' uses only the floor area for $A$; ' + f(vals[3]) + ' leaves out the maintenance factor.',
         meta: meta,
       });
     }
@@ -1409,7 +1416,7 @@
     const kind = r.pick(['eui', 'savings', 'target-gas', 'source', 'fuel-table', 'tradeoff', 'eui-mc', 'savings-mc']), proj = r.pick(E10PROJ), b = e10Meter(r);
     if (kind === 'eui') {
       return e10Num({
-        prompt: 'In a year the meters of ' + proj + ', an invented office building of ' + fmtc(b.A, 0) + ' ft² of gross floor area, recorded ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. Find the site energy use intensity, in kBtu/(ft²·yr), to the nearest 0.1.',
+        prompt: 'In a year the meters of ' + proj + ', an invented building of ' + fmtc(b.A, 0) + ' ft² of gross floor area, recorded ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. Find the site energy use intensity, in kBtu/(ft²·yr), to the nearest 0.1.',
         v: b.eui, d: 1, unit: 'kBtu/(ft²·yr)',
         hints: ['Convert each fuel to kBtu before adding: electricity and gas cannot be added in their own units.', 'Divide the total kBtu by the gross floor area.'],
         why: 'Electricity: $' + tnum(b.kwh, 0) + ' \\times 3.412 = ' + tnum(b.kwh * 3.412, 0) + '$ kBtu. Gas: $' + tnum(b.th, 0) + ' \\times 100 = ' + tnum(b.th * 100, 0) + '$ kBtu. Total $' + tnum(b.kwh * 3.412 + b.th * 100, 0) + '$ kBtu. $\\text{EUI} = ' + tnum(b.kwh * 3.412 + b.th * 100, 0) + '/' + tnum(b.A, 0) + ' = ' + fx(b.eui, 2) + '$ kBtu/(ft²·yr), or ' + fx(b.eui, 1) + ' to the nearest 0.1.',
@@ -1419,7 +1426,7 @@
     if (kind === 'savings' || kind === 'savings-mc') {
       const f1 = r.pick([0.7, 0.75, 0.8, 0.85]), f2 = r.pick([0.6, 0.7, 0.8, 0.9]), bk = Math.round(b.kwh / f1 / 100) * 100, bt = Math.round(b.th / f2 / 10) * 10, eb = (bk * 3.412 + bt * 100) / b.A, ep = b.eui;
       const sv = 100 * (eb - ep) / eb;
-      const txt = 'The invented office building ' + proj + ' has ' + fmtc(b.A, 0) + ' ft² of gross floor area. A baseline building of the same size and use, meeting the reference code, would use ' + fmtc(bk, 0) + ' kWh of electricity and ' + fmtc(bt, 0) + ' therms of gas in a year. The proposed design is predicted to use ' + fmtc(b.kwh, 0) + ' kWh and ' + fmtc(b.th, 0) + ' therms. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. ';
+      const txt = e10Cap(proj) + ', an invented building, has ' + fmtc(b.A, 0) + ' ft² of gross floor area. A baseline building of the same size and use, meeting the reference code, would use ' + fmtc(bk, 0) + ' kWh of electricity and ' + fmtc(bt, 0) + ' therms of gas in a year. The proposed design is predicted to use ' + fmtc(b.kwh, 0) + ' kWh and ' + fmtc(b.th, 0) + ' therms. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. ';
       const meta = { kind: kind, A: b.A, kwh: b.kwh, th: b.th, bkwh: bk, bth: bt };
       if (kind === 'savings') {
         return e10Num({
@@ -1446,7 +1453,7 @@
       const T = r.step(40, 90, 5), ok = b.kwh * 3.412, mx = (T * b.A - ok) / 100;
       if (mx < 300) again();
       return e10Num({
-        prompt: 'The invented office building ' + proj + ' has ' + fmtc(b.A, 0) + ' ft² of gross floor area and uses ' + fmtc(b.kwh, 0) + ' kWh of electricity a year. The owner wants a site energy use intensity of no more than ' + T + ' kBtu/(ft²·yr). Using 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu, what is the most natural gas the building may use in a year, to the nearest 10 therms?',
+        prompt: e10Cap(proj) + ', an invented building, has ' + fmtc(b.A, 0) + ' ft² of gross floor area and uses ' + fmtc(b.kwh, 0) + ' kWh of electricity a year. The owner wants a site energy use intensity of no more than ' + T + ' kBtu/(ft²·yr). Using 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu, what is the most natural gas the building may use in a year, to the nearest 10 therms?',
         v: mx, d: -1, unit: 'therms',
         hints: ['The target EUI times the floor area is the building\'s whole annual allowance in kBtu.', 'Subtract the electricity (in kBtu) from the allowance and convert what is left to therms.'],
         why: 'Allowance: $' + T + ' \\times ' + tnum(b.A, 0) + ' = ' + tnum(T * b.A, 0) + '$ kBtu. Electricity uses $' + tnum(b.kwh, 0) + ' \\times 3.412 = ' + tnum(ok, 0) + '$ kBtu, leaving $' + tnum(T * b.A - ok, 0) + '$ kBtu, or $' + fx(mx, 1) + '$ therms. To the nearest 10 that is ' + fmtc(e10Round(mx, -1), 0) + ' therms.',
@@ -1456,7 +1463,7 @@
     if (kind === 'source') {
       const fe = r.pick([2.4, 2.8, 3.0]), fg = r.pick([1.0, 1.05, 1.1]), se = (b.kwh * 3.412 * fe + b.th * 100 * fg) / b.A;
       return e10Num({
-        prompt: 'The invented office building ' + proj + ' has ' + fmtc(b.A, 0) + ' ft² of gross floor area and uses ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas in a year. For this problem the source energy factors are ' + fx(fe, 2) + ' for electricity and ' + fx(fg, 2) + ' for natural gas (values given for this problem; they depend on the grid and the year). Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. Find the source energy use intensity, in kBtu/(ft²·yr), to the nearest 0.1.',
+        prompt: e10Cap(proj) + ', an invented building, has ' + fmtc(b.A, 0) + ' ft² of gross floor area and uses ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas in a year. For this problem the source energy factors are ' + fx(fe, 2) + ' for electricity and ' + fx(fg, 2) + ' for natural gas (values given for this problem; they depend on the grid and the year). Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. Find the source energy use intensity, in kBtu/(ft²·yr), to the nearest 0.1.',
         v: se, d: 1, unit: 'kBtu/(ft²·yr)',
         hints: ['Convert each fuel to site kBtu first, then multiply each by its own source factor.', 'Add the source energies and divide by the gross floor area.'],
         why: 'Electricity: $' + tnum(b.kwh * 3.412, 0) + ' \\times ' + fx(fe, 2) + ' = ' + tnum(b.kwh * 3.412 * fe, 0) + '$ kBtu of source energy. Gas: $' + tnum(b.th * 100, 0) + ' \\times ' + fx(fg, 2) + ' = ' + tnum(b.th * 100 * fg, 0) + '$ kBtu. Total $' + tnum(b.kwh * 3.412 * fe + b.th * 100 * fg, 0) + '$ kBtu, so source EUI $= ' + fx(se, 2) + '$ kBtu/(ft²·yr), or ' + fx(se, 1) + ' to the nearest 0.1.',
@@ -1474,7 +1481,7 @@
         prompt: 'The meters of ' + proj + ', an invented building, recorded the annual fuel use in the table. Convert each fuel to site energy in kBtu with the conversion given, then to source energy with the source factor given (factors for this problem), rounding each entry to the nearest whole number and carrying the rounded site energy into the source calculation. Then add the totals. Give every entry to the nearest whole number.',
         header: ['Fuel', 'Annual use', 'Conversion', 'Site energy (kBtu)', 'Source factor', 'Source energy (kBtu)'], rows: rows,
         hints: ['Site energy is the use times the conversion factor to kBtu; source energy is the site energy times the source factor.', 'Add each column of kBtu for the totals; never add kWh, therms and gallons directly.'],
-        why: fl.map(function (f, i) { return f[0] + ': $' + tnum(use[i], 0) + ' \\times ' + fx(f[2], f[2] === 3.412 ? 3 : 1) + ' = ' + tnum(site[i], 0) + '$ kBtu site, $\\times ' + fx(fac[i], 2) + ' = ' + tnum(src[i], 0) + '$ kBtu source'; }).join('; ') + '. Totals: ' + tnum(st, 0) + ' kBtu site and ' + tnum(ss, 0) + ' kBtu source.',
+        why: fl.map(function (f, i) { return f[0] + ': $' + tnum(use[i], 0) + ' \\times ' + (f[2] === 3.412 ? '3.412' : e10N(f[2], 1)) + ' = ' + tnum(site[i], 0) + '$ kBtu site, $\\times ' + fx(fac[i], 2) + ' = ' + tnum(src[i], 0) + '$ kBtu source'; }).join('; ') + '. Totals: ' + fmtc(st, 0) + ' kBtu site and ' + fmtc(ss, 0) + ' kBtu source.',
         meta: { kind: kind, use: use, conv: fl.map(function (f) { return f[2]; }), fac: fac },
       });
     }
@@ -1483,7 +1490,7 @@
       const pw = mw - r.pick([0.015, 0.02, 0.025]), pr = mr - r.pick([0.004, 0.006, 0.008]), allowed = mw * Aw + mr * Ar + mg * Ag, Ug = (allowed - pw * Aw - pr * Ar) / Ag;
       if (Ug < 0.2 || Ug > 0.9) again();
       return e10Num({
-        prompt: 'The code excerpt written for this problem (the code in force for the project) allows the total-UA trade-off: the building complies if the proposed $\\sum U A$ is no more than $\\sum U_{max} A$ for the same areas, with maximum U-factors (Btu/(h·ft²·°F)) of ' + fx(mw, 3) + ' for walls, ' + fx(mr, 3) + ' for roofs and ' + fx(mg, 2) + ' for glazing. The invented office building ' + proj + ' has ' + fmtc(Aw, 0) + ' ft² of net wall, ' + fmtc(Ar, 0) + ' ft² of roof and ' + fmtc(Ag, 0) + ' ft² of glazing. The design proposes $U = ' + fx(pw, 3) + '$ for the walls and $U = ' + fx(pr, 3) + '$ for the roof. What is the highest glazing U-factor that still complies, to two decimal places?',
+        prompt: 'The code excerpt written for this problem (the code in force for the project) allows the total-UA trade-off: the building complies if the proposed $\\sum U A$ is no more than $\\sum U_{max} A$ for the same areas, with maximum U-factors (Btu/(h·ft²·°F)) of ' + fx(mw, 3) + ' for walls, ' + fx(mr, 3) + ' for roofs and ' + fx(mg, 2) + ' for glazing. ' + e10Cap(proj) + ', an invented building, has ' + fmtc(Aw, 0) + ' ft² of net wall, ' + fmtc(Ar, 0) + ' ft² of roof and ' + fmtc(Ag, 0) + ' ft² of glazing. The design proposes $U = ' + fx(pw, 3) + '$ for the walls and $U = ' + fx(pr, 3) + '$ for the roof. What is the highest glazing U-factor that still complies, to two decimal places?',
         v: Ug, d: 2, unit: 'Btu/(h·ft²·°F)',
         hints: ['Find the allowed total UA by applying the maximum U-factors to all three areas.', 'Subtract the proposed wall and roof UA from it and divide what is left by the glazing area.'],
         why: 'Allowed: $' + fx(mw, 3) + ' \\times ' + tnum(Aw, 0) + ' + ' + fx(mr, 3) + ' \\times ' + tnum(Ar, 0) + ' + ' + fx(mg, 2) + ' \\times ' + tnum(Ag, 0) + ' = ' + tnum(allowed, 1) + '$ Btu/(h·°F). The proposed walls and roof use $' + fx(pw, 3) + ' \\times ' + tnum(Aw, 0) + ' + ' + fx(pr, 3) + ' \\times ' + tnum(Ar, 0) + ' = ' + tnum(pw * Aw + pr * Ar, 1) + '$, leaving $' + tnum(allowed - pw * Aw - pr * Ar, 1) + '$ for the glass: $U_g = ' + fx(Ug, 3) + '$, or ' + fx(Ug, 2) + ' to two decimal places. The better walls and roof buy a poorer window.',
@@ -1496,7 +1503,7 @@
     if (!spread(vals, 0.04)) again();
     const f = function (x) { return fx(x, 1) + ' kBtu/(ft²·yr)'; };
     return mc(r, {
-      prompt: 'In a year the meters of ' + proj + ', an invented office building, recorded ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas. The building has ' + fmtc(b.A, 0) + ' ft² of gross floor area, of which ' + fmtc(net, 0) + ' ft² is net rentable. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu, and report the energy use intensity on the gross floor area. What is the site EUI?',
+      prompt: 'In a year the meters of ' + proj + ', an invented building, recorded ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas. The building has ' + fmtc(b.A, 0) + ' ft² of gross floor area, of which ' + fmtc(net, 0) + ' ft² is net rentable. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu, and report the energy use intensity on the gross floor area. What is the site EUI?',
       right: f(vals[0]), wrong: [f(vals[1]), f(vals[2]), f(vals[3])],
       hints: ['Convert both fuels to kBtu, add them, and divide by the gross floor area.', 'One therm is 100 kBtu and one kWh is 3.412 kBtu.'],
       why: 'Total site energy is $' + tnum(b.kwh * 3.412 + b.th * 100, 0) + '$ kBtu, so $\\text{EUI} = ' + tnum(b.kwh * 3.412 + b.th * 100, 0) + '/' + tnum(b.A, 0) + ' = ' + fx(right, 1) + '$. ' + f(vals[1]) + ' adds kWh to kBtu of gas without converting the electricity; ' + f(vals[2]) + ' divides by the net rentable area instead of the gross area; ' + f(vals[3]) + ' counts a therm as 10 kBtu.',
@@ -1505,11 +1512,22 @@
   };
 
   // ---------- C10-12 Simulation in outline ----------
+  // why each wrong choice of E10SIM fails (same order as its wrong array), and a pair of hints for each scenario
+  const E10SIMWHY = [
+    ['Meters record what the building actually used; a 40% gap points to inputs such as weather, schedules or plug loads that need checking, so the bills are not simply wrong.', 'Tuning an input to a value that is not true makes the totals match for the wrong reason and hides the real cause.', 'A finer time step changes numerical detail, not wrong inputs such as schedules or plug loads, so the gap would remain.'],
+    ['The annual energy use intensity is a result the program calculates from its inputs.', 'The peak heating load is a result calculated from the envelope, the schedules and the weather.', 'The hours that rooms are too warm are a result of the run, not something the designer enters.'],
+    ['Changing several inputs at once cannot show which one caused the difference.', 'Another building has a different design, use and weather, so its bills do not test this change.', 'A different weather file changes the result for reasons other than the glazing, so the comparison is no longer fair.'],
+    ['An engine can be validated and still give a wrong answer from a wrong input; a result three times too large is a signal to look for an input error.', 'Adjusting the answer to match an expectation hides a possible error instead of finding it.', 'Deleting an input that is hard to know removes a real heat loss and hides the discrepancy.']];
+  const E10SIMHINT = [
+    ['Ask which inputs of a simulation come from the real building: weather, schedules, equipment and occupancy.', 'Look for the response that checks the model against evidence from the building.'],
+    ['Ask which numbers a designer types in and which numbers the program works out.', 'An input describes the building or its use; a result is what the run reports back.'],
+    ['To see what one change does, only that change should differ between the two runs.', 'Everything else, including the weather and the schedules, should stay the same.'],
+    ['A simulation gives a wrong answer when an input is wrong, however good the engine is.', 'A rough check by hand shows whether the result is the right size.']];
   const E10SIM = [
-    { sit: 'The invented office building {P} was modeled with an energy simulation, which predicted 40% less annual energy than the first year of utility bills showed. What is the best first step in finding the cause?', right: 'Calibrate the model: compare its weather file, occupancy schedules and plug loads with what actually happened in the building.', wrong: ['Accept the bills as wrong, because a simulation is more accurate than meters.', 'Change the wall R-values until the totals match, whatever the actual walls are.', 'Rerun the same model with a finer time step and report the new total.'], key: 'calibrate' },
-    { sit: 'A designer of {P}, an invented school, sets up an energy model. Which of the following is an input to the simulation rather than a result it produces?', right: 'The R-value of the roof assembly.', wrong: ['The annual energy use intensity.', 'The peak heating load.', 'The number of hours the rooms are predicted to be too warm.'], key: 'R-value' },
-    { sit: 'The team for {P}, an invented library, wants to know whether a larger south window area saves energy. They have one model of the current design. Which approach gives a result they can trust?', right: 'Change only the south glazing area, keep the weather file, schedules and every other input the same, and compare the two results.', wrong: ['Change the window area, the HVAC type and the schedules together, then compare.', 'Compare the new model with a different building\'s bills.', 'Use a different weather file for the second run to test robustness.'], key: 'only the south glazing' },
-    { sit: 'A simulation of {P}, an invented clinic, reports a peak heating load that is three times what the designer expected. Before trusting or changing the design, what should the designer do?', right: 'Check the result against a quick hand estimate of the envelope $UA$ and air leakage at the design temperature difference.', wrong: ['Trust the software, because its engine is validated.', 'Round the result down to the number expected and move on.', 'Delete the air leakage input, since it is the hardest to know.'], key: 'hand estimate' },
+    { sit: 'An energy simulation of {P}, an invented project, predicted 40% less annual energy than the first year of utility bills showed. What is the best first step in finding the cause?', right: 'Calibrate the model: compare its weather file, occupancy schedules and plug loads with what actually happened in the building.', wrong: ['Accept the bills as wrong, because a simulation is more accurate than meters.', 'Change the wall R-values until the totals match, whatever the actual walls are.', 'Rerun the same model with a finer time step and report the new total.'], key: 'calibrate' },
+    { sit: 'A designer sets up an energy model of {P}, an invented project. Which of the following is an input to the simulation rather than a result it produces?', right: 'The R-value of the roof assembly.', wrong: ['The annual energy use intensity.', 'The peak heating load.', 'The number of hours the rooms are predicted to be too warm.'], key: 'R-value' },
+    { sit: 'The team for {P}, an invented project, wants to know whether a larger south window area saves energy. They have one model of the current design. Which approach gives a result they can trust?', right: 'Change only the south glazing area, keep the weather file, schedules and every other input the same, and compare the two results.', wrong: ['Change the window area, the HVAC type and the schedules together, then compare.', 'Compare the new model with a different building\'s bills.', 'Use a different weather file for the second run to test robustness.'], key: 'only the south glazing' },
+    { sit: 'A simulation of {P}, an invented project, reports a peak heating load that is three times what the designer expected. Before trusting or changing the design, what should the designer do?', right: 'Check the result against a quick hand estimate of the envelope $UA$ and air leakage at the design temperature difference.', wrong: ['Trust the software, because its engine is validated.', 'Round the result down to the number expected and move on.', 'Delete the air leakage input, since it is the hardest to know.'], key: 'hand estimate' },
   ];
 
   G['C10-12'] = function (r) {
@@ -1518,7 +1536,7 @@
       const UA = r.step(300, 1200, 50), tset = r.pick([68, 70, 72]), q1 = r.step(4000, 14000, 500), q2 = r.step(0, 6000, 500);
       const Q = q1 + q2, tb = tset - Q / UA;
       if (tb < 20 || tb > 62) again();
-      const txt = 'The invented building ' + proj + ' has a heat loss coefficient of $UA = ' + fmtc(UA, 0) + '$ Btu/(h·°F) for envelope and air leakage together. The thermostat is set at ' + tset + '°F. In the hours considered, internal gains average ' + fmtc(q1, 0) + ' Btu/h' + (q2 ? ' and solar gains average ' + fmtc(q2, 0) + ' Btu/h' : ' and there is no useful solar gain') + '. ';
+      const txt = e10Cap(proj) + ', an invented building, has a heat loss coefficient of $UA = ' + tnum(UA, 0) + '$ Btu/(h·°F) for envelope and air leakage together. The thermostat is set at ' + tset + '°F. In the hours considered, internal gains average ' + fmtc(q1, 0) + ' Btu/h' + (q2 ? ' and solar gains average ' + fmtc(q2, 0) + ' Btu/h' : ' and there is no useful solar gain') + '. ';
       const meta = { kind: kind, UA: UA, tset: tset, q1: q1, q2: q2 };
       if (kind === 'balance-point') {
         return e10Num({
@@ -1550,10 +1568,10 @@
       const rows = bins.map(function (t, i) { return [e10S(t, 0) + '°F', fmtc(hrs[i], 0), e10B(load[i], 0), e10B(en[i], 0)]; });
       rows.push(['Total', fmtc(e10Sum(hrs), 0), '—', e10B(total, 0)]);
       return tb({
-        prompt: 'The invented building ' + proj + ' has $UA = ' + fmtc(UA, 0) + '$ Btu/(h·°F) and a thermostat set point of ' + tset + '°F. Its internal and solar gains average ' + fmtc(Q, 0) + ' Btu/h. In a bin analysis the year\'s hours are sorted into outdoor-temperature bins, listed below with the hours in each. Find the balance point, then for each bin the heating load while the bin lasts, $UA(T_{bal} - T_{bin})$, and the heating energy of the bin in kBtu, to the nearest whole number. Add the energies for the total.',
+        prompt: e10Cap(proj) + ', an invented building, has $UA = ' + tnum(UA, 0) + '$ Btu/(h·°F) and a thermostat set point of ' + tset + '°F. Its internal and solar gains average ' + fmtc(Q, 0) + ' Btu/h. In a bin analysis the year\'s hours are sorted into outdoor-temperature bins, listed below with the hours in each. Find the balance point, then for each bin the heating load while the bin lasts, $UA(T_{bal} - T_{bin})$, and the heating energy of the bin in kBtu, to the nearest whole number. Add the energies for the total.',
         header: ['Bin temperature', 'Hours in bin', 'Heating load (Btu/h)', 'Heating energy (kBtu)'], rows: rows,
         hints: ['The balance point is $T_{set} - Q_{gains}/UA$; every bin listed is colder than it.', 'Energy is load times hours, divided by 1,000 to give kBtu.'],
-        why: 'Balance point $' + tset + ' - ' + tnum(Q, 0) + '/' + tnum(UA, 0) + ' = ' + tbal + '$°F. ' + bins.map(function (t, i) { return 'At ' + e10S(t, 0) + '°F the load is $' + tnum(UA, 0) + ' \\times (' + tbal + ' - ' + e10P(t, 0) + ') = ' + tnum(load[i], 0) + '$ Btu/h, and $' + tnum(load[i], 0) + ' \\times ' + hrs[i] + ' / 1000 = ' + en[i] + '$ kBtu'; }).join('; ') + '. Total ' + total + ' kBtu.',
+        why: 'Balance point $' + tset + ' - ' + tnum(Q, 0) + '/' + tnum(UA, 0) + ' = ' + tbal + '$°F. ' + bins.map(function (t, i) { return (i ? 'at ' : 'At ') + e10S(t, 0) + '°F the load is $' + tnum(UA, 0) + ' \\times (' + tbal + ' - ' + e10P(t, 0) + ') = ' + tnum(load[i], 0) + '$ Btu/h, and $' + tnum(load[i], 0) + ' \\times ' + hrs[i] + ' / 1000 = ' + tnum(en[i], 0) + '$ kBtu'; }).join('; ') + '. Total ' + fmtc(total, 0) + ' kBtu.',
         meta: { kind: kind, UA: UA, tset: tset, Q: Q, bins: bins, hours: hrs },
       });
     }
@@ -1577,7 +1595,7 @@
       const T1 = T0 + (Q - UA * (T0 - Tout)) * dt / C, T2 = T1 + (Q - UA * (T1 - Tout)) * dt / C;
       if (Math.abs(T1 - T0) < 0.15 || Math.abs(T1 - T0) > 3) again();
       return e10Num({
-        prompt: 'A simple time-step model treats the invented room ' + proj + ' as one lumped mass: $T_{k+1} = T_k + \\big(Q - UA\\,(T_k - T_{out})\\big)\\,\\Delta t / C$. Use $UA = ' + fmtc(UA, 0) + '$ Btu/(h·°F), heat capacity $C = ' + fmtc(C, 0) + '$ Btu/°F, free heat gain $Q = ' + fmtc(Q, 0) + '$ Btu/h, outdoor temperature ' + Tout + '°F and a time step $\\Delta t = ' + dt + '$ h. The room starts at ' + T0 + '°F. Carry full precision between steps. What is the room temperature after two time steps, to two decimal places?',
+        prompt: 'A simple time-step model treats a room of ' + proj + ', an invented building, as one lumped mass: $T_{k+1} = T_k + \\big(Q - UA\\,(T_k - T_{out})\\big)\\,\\Delta t / C$. Use $UA = ' + tnum(UA, 0) + '$ Btu/(h·°F), heat capacity $C = ' + tnum(C, 0) + '$ Btu/°F, free heat gain $Q = ' + tnum(Q, 0) + '$ Btu/h, outdoor temperature ' + Tout + '°F and a time step $\\Delta t = ' + dt + '$ h. The room starts at ' + T0 + '°F. Carry full precision between steps. What is the room temperature after two time steps, to two decimal places?',
         v: T2, d: 2, unit: '°F',
         hints: ['Step 1: the net heat is $Q - UA(T_0 - T_{out})$; multiply by $\\Delta t$ and divide by $C$ to get the temperature change.', 'Use the new temperature as the starting point for the second step, with the same $Q$ and $T_{out}$.'],
         why: 'Step 1: $T_1 = ' + T0 + ' + (' + tnum(Q, 0) + ' - ' + tnum(UA, 0) + '(' + T0 + ' - ' + Tout + '))(' + dt + ')/' + tnum(C, 0) + ' = ' + fx(T1, 3) + '$°F. Step 2: $T_2 = ' + fx(T1, 3) + ' + (' + tnum(Q, 0) + ' - ' + tnum(UA, 0) + '(' + fx(T1, 3) + ' - ' + Tout + '))(' + dt + ')/' + tnum(C, 0) + ' = ' + fx(T2, 3) + '$°F, or ' + fx(T2, 2) + ' to two decimal places. The room drifts toward the temperature where gains equal losses, $T_{out} + Q/UA$.',
@@ -1587,8 +1605,8 @@
     const si = r.int(0, E10SIM.length - 1), s = E10SIM[si];
     return mc(r, {
       prompt: s.sit.replace('{P}', proj), right: s.right, wrong: s.wrong,
-      hints: ['A simulation reports what its inputs imply; ask where the inputs come from and how the result can be checked.', 'Prefer the response that tests the model against evidence, not the one that changes numbers until a total looks right.'],
-      why: s.right + ' The other responses either trust the output without evidence or alter inputs without a reason, which hides errors instead of finding them.',
+      hints: E10SIMHINT[si],
+      why: s.right + ' The other choices fail for these reasons. ' + s.wrong.map(function (w, i) { return '"' + w.replace(/\.$/, '') + '": ' + E10SIMWHY[si][i]; }).join(' '),
       meta: { kind: kind, scenario: si },
     });
   };

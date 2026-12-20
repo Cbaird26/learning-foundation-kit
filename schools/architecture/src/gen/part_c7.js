@@ -312,9 +312,19 @@
       d.shapes.push(sText(s7r(Math.max(8, Math.min(632, tx))), s7r(ty), lab, { anchor: right ? 'start' : 'end', size: 14 }));
       const ref = c >= 0 ? 0 : 180, ang = [f.a, 180 - f.a, f.a - 180, 360 - f.a][f.a < 90 ? 0 : f.a < 180 ? 1 : f.a < 270 ? 2 : 3];
       const midA = (ref + (f.a > 180 && c >= 0 ? f.a - 360 : f.a)) / 2, rr = 54;
-      d.shapes.push(sText(s7r(ox + rr * Math.cos(midA * S7D2R) + (c >= 0 ? 4 : -4)), s7r(oy - rr * Math.sin(midA * S7D2R)), ang + '\u00b0', { anchor: c >= 0 ? 'start' : 'end', size: 13 }));
+      if (ang < 30) {
+        // a narrow wedge: put the angle beside the force, on the side away from the dashed line
+        d.shapes.push(sText(s7r(ox + 52 * c), s7r(oy - 52 * s + (s >= 0 ? -12 : 12)), ang + '\u00b0', { anchor: 'middle', size: 13 }));
+      } else {
+        d.shapes.push(sText(s7r(ox + rr * Math.cos(midA * S7D2R) + (c >= 0 ? 4 : -4)), s7r(oy - rr * Math.sin(midA * S7D2R)), ang + '\u00b0', { anchor: c >= 0 ? 'start' : 'end', size: 13 }));
+      }
     });
-    d.shapes.push(sCircle(null, ox, oy, 4, { fill: 'solid', weight: 1 }), sText(ox - 10, oy + 24, 'O', { anchor: 'end', size: 14 }));
+    // the letter O goes in the widest gap between the forces
+    const angs = fs.map(function (f) { return f.a; }).sort(function (p, q) { return p - q; });
+    let gap = -1, gmid = 0;
+    angs.forEach(function (a, i) { const nx = i + 1 < angs.length ? angs[i + 1] : angs[0] + 360, g = nx - a; if (g > gap) { gap = g; gmid = a + g / 2; } });
+    const og = s7r(ox + 22 * Math.cos(gmid * S7D2R)), oq = s7r(oy - 22 * Math.sin(gmid * S7D2R) + (Math.abs(Math.sin(gmid * S7D2R)) < 0.3 ? -10 : 0));
+    d.shapes.push(sCircle(null, ox, oy, 4, { fill: 'solid', weight: 1 }), sText(og, oq, 'O', { anchor: 'middle', size: 14 }));
     return d;
   }
 
@@ -425,13 +435,14 @@
       const ax = cx - Lc * Math.cos(al * S7D2R), ay = cy - Lc * Math.sin(al * S7D2R), bx = cx + Lc * Math.cos(be * S7D2R), by = cy - Lc * Math.sin(be * S7D2R);
       d.shapes.push(sLine(s7r(ax), s7r(ay), cx, cy, { weight: 3 }), sLine(cx, cy, s7r(bx), s7r(by), { weight: 3 }));
       d.shapes.push(sCircle(null, s7r(ax), s7r(ay), 6, { fill: 'white', weight: 2 }), sCircle(null, s7r(bx), s7r(by), 6, { fill: 'white', weight: 2 }));
-      d.shapes.push(sText(s7r(ax - 12), s7r(ay + 4), 'A', { anchor: 'end' }), sText(s7r(bx + 12), s7r(by + 4), 'B', { anchor: 'start' }), sText(cx + 10, cy - 12, 'C', {}));
+      d.shapes.push(sText(s7r(ax - 12), s7r(ay + 4), 'A', { anchor: 'end' }), sText(s7r(bx + 12), s7r(by + 4), 'B', { anchor: 'start' }), sText(cx + 12, cy + 16, 'C', {}));
       d.shapes.push(sArrow(cx, cy, cx, cy + 70, { weight: 3 }), sText(cx + 10, cy + 60, 'W = ' + W + ' kips', {}));
-      d.shapes.push(sLine(cx - 120, cy, cx - 40, cy, { weight: 1, dash: true }), sLine(cx + 40, cy, cx + 120, cy, { weight: 1, dash: true }));
-      d.shapes.push(sText(cx - 50, cy + 16, al + '\u00b0', { anchor: 'end', size: 14 }), sText(cx + 50, cy + 16, be + '\u00b0', { anchor: 'start', size: 14 }));
+      d.shapes.push(sLine(cx - 150, cy, cx - 6, cy, { weight: 1, dash: true }), sLine(cx + 6, cy, cx + 150, cy, { weight: 1, dash: true }));
+      const dxa = Math.min(130, Math.max(54, 20 / Math.tan(al * S7D2R) + 24)), dxb = Math.min(130, Math.max(54, 20 / Math.tan(be * S7D2R) + 24));
+      d.shapes.push(sText(s7r(cx - dxa), cy - 9, al + '\u00b0', { anchor: 'middle', size: 14 }), sText(s7r(cx + dxb), cy - 9, be + '\u00b0', { anchor: 'middle', size: 14 }));
       const T = askA ? TA : TB;
       return s7Num({
-        prompt: 'A ' + W + '-kip lighting truss for the ' + site + ' lobby hangs from point C, where two cables meet. Cable AC runs up and to the left to a ceiling anchor at A, ' + al + '\u00b0 above the horizontal, and cable BC runs up and to the right to an anchor at B, ' + be + '\u00b0 above the horizontal. Ignore the weight of the cables.' + fig(d) +
+        prompt: s7A(W, true) + ' ' + W + '-kip lighting truss for the ' + site + ' lobby hangs from point C, where two cables meet. Cable AC runs up and to the left to a ceiling anchor at A, ' + al + '\u00b0 above the horizontal, and cable BC runs up and to the right to an anchor at B, ' + be + '\u00b0 above the horizontal. Ignore the weight of the cables.' + fig(d) +
           'The figure shows the two cables meeting at C with the weight hanging from C. Find the tension in cable ' + (askA ? 'AC' : 'BC') + ', in kips, ' + s7Say(2, 'kip') + '.',
         v: T, d: 2, mult: 1, unit: 'kips',
         hints: ['Point C is in equilibrium: the horizontal components of the two tensions must balance each other, and the vertical components must balance the weight.', 'Write $T_{AC}\\cos\\alpha = T_{BC}\\cos\\beta$ and $T_{AC}\\sin\\alpha + T_{BC}\\sin\\beta = W$, then solve the two equations for the two tensions.'],
@@ -452,7 +463,7 @@
     d.shapes.push(sText(s7r(tx - 56), ty - 12, th + '\u00b0', { anchor: 'end', size: 14 }));
     const ask = askCable ? T : -Cs;
     return s7Num({
-      prompt: 'A canopy over the entrance of the ' + site + ' is held out from a wall by a horizontal steel strut, ' + Lb + ' ft long, pinned to the wall at one end. A cable runs from the free end of the strut up to the wall, making an angle of ' + th + '\u00b0 with the horizontal strut. A ' + W +
+      prompt: 'A canopy over the entrance of the ' + site + ' is held out from a wall by a horizontal steel strut, ' + Lb + ' ft long, pinned to the wall at one end. A cable runs from the free end of the strut up to the wall, making an angle of ' + th + '\u00b0 with the horizontal strut. ' + s7A(W, true) + ' ' + W +
         '-kip load hangs from the free end. Ignore the weights of the strut and the cable.' + fig(d) + 'The figure shows the strut, the cable and the load at the free end. Find the ' + (askCable ? 'tension in the cable, in kips, ' + s7Say(2, 'kip') + '.' : 'force in the strut, in kips, ' + s7Say(2, 'kip') + ', with tension positive and compression negative.'),
       v: ask, d: 2, mult: 1, unit: 'kips',
       hints: ['The free end is a point in equilibrium under three forces: the load, the cable pull and the strut force.', 'The vertical component of the cable must carry the load: $T\\sin\\theta = W$. The horizontal component of the cable pulls the end toward the wall, so the strut must push back: $C = T\\cos\\theta$.'],
@@ -465,10 +476,12 @@
   const s7Kips = function (v, d) { return fx(v, d == null ? 1 : d) + ' kips'; };
 
   // text describing loads for a prompt, and the matching drawing labels
-  function s7LoadWords(loads) {
-    return loads.map(function (l) {
-      return l[0] === 'w' ? 'a uniform load of ' + l[3] + ' kip/ft from ' + l[1] + ' ft to ' + l[2] + ' ft from the left end' : 'a ' + l[2] + '-kip point load at ' + l[1] + ' ft from the left end';
-    }).join(', ');
+  function s7LoadWords(loads, L) {
+    const parts = loads.slice().sort(function (p, q) { return (p[0] === 'w' ? -1 : p[1]) - (q[0] === 'w' ? -1 : q[1]); }).map(function (l) {
+      if (l[0] === 'w') return 'a uniform load of ' + l[3] + ' kip/ft ' + (L != null && l[1] === 0 && l[2] === L ? 'over the whole span' : 'from ' + l[1] + ' ft to ' + l[2] + ' ft from the left end');
+      return s7A(l[2]) + ' ' + l[2] + '-kip point load at ' + l[1] + ' ft from the left end';
+    });
+    return parts.length < 2 ? parts.join('') : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
   }
   function s7LoadLabs(loads) {
     return loads.map(function (l) { return l[0] === 'w' ? { t: 'w', x1: l[1], x2: l[2], lab: 'w = ' + l[3] + ' kip/ft' } : { t: 'P', x: l[1], lab: 'P = ' + l[2] + ' kips' }; });
@@ -496,7 +509,7 @@
       const b = beam(L, loads, [0, L]), RA = b.reactions.A, RB = b.reactions.B;
       if (RA < 1 || RB < 1) again();
       const fg = s7BeamFig({ L: L, sup: [{ x: 0, t: 'pin', lab: 'A' }, { x: L, t: 'roller', lab: 'B' }], loads: s7LoadLabs(loads) });
-      const desc = 'A steel beam over the lobby of the ' + site + ' spans ' + L + ' ft between a pin support at A (left end) and a roller support at B (right end). It carries ' + s7LoadWords(loads) + '. The beam\u2019s own weight is included in the loads.';
+      const desc = 'A steel beam over the lobby of the ' + site + ' spans ' + L + ' ft between a pin support at A (left end) and a roller support at B (right end). It carries ' + s7LoadWords(loads, L) + '. The beam\u2019s own weight is included in the loads.';
       const tot = b.total;
       if (kind === 'simple-pt') {
         const askB = r.rand() < 0.5, x0 = askB ? 0 : L, R = askB ? RB : RA, other = askB ? RA : RB;
@@ -531,7 +544,7 @@
       const mom = w + ' (' + L + ')(' + fx(L / 2, 1).replace(/\.0$/, '') + ') + ' + P + '(' + L + ')' + (two ? ' + ' + P2 + '(' + x2 + ')' : '');
       return s7Num({
         prompt: 'A steel beam at the ' + site + ' carries a balcony slab on an overhang. It is supported by a pin at A (left end) and a roller at B, ' + bsp + ' ft from A, and extends ' + c + ' ft beyond B, so its total length is ' + L + ' ft. It carries a uniform load of ' + w + ' kip/ft over its whole length' +
-          (two ? ', a ' + P2 + '-kip point load ' + x2 + ' ft from A' : '') + ' and a ' + P + '-kip point load at the free end (the beam\u2019s weight is included).' + fig(fg) +
+          (two ? ', ' + s7A(P2) + ' ' + P2 + '-kip point load ' + x2 + ' ft from A' : '') + ' and ' + s7A(P) + ' ' + P + '-kip point load at the free end (the beam\u2019s weight is included).' + fig(fg) +
           'The figure shows the beam with its support and loads. Find the vertical reaction at ' + (askB ? 'B' : 'A') + ', in kips, ' + s7Say(1, 'kip') + ', taking upward as positive. A negative answer means the support pushes down on the beam.',
         v: R, d: 1, unit: 'kips',
         hints: ['Take moments about A to find $R_B$; the overhang load has a large arm and can make the reaction at A negative.', 'Add the vertical forces for the other reaction: $R_A + R_B$ equals the total load.'],
@@ -544,7 +557,7 @@
       const b = beam(L, loads, 'cantilever'), Rv = b.reactions.R, Mf = Math.abs(b.reactions.M), x0 = L - 4, Ms = Math.abs(b.M(x0));
       const fg = s7BeamFig({ L: L, sup: [{ x: 0, t: 'fixed-left' }], loads: s7LoadLabs(loads), title: 'Cantilever beam fixed at the left (loads not to scale)' });
       return s7Tb({
-        prompt: 'A cantilevered steel canopy beam at the ' + site + ' is built into a concrete wall at its left end and is free at the right end, ' + L + ' ft away. It carries a uniform load of ' + w + ' kip/ft over its full length and a ' + P + '-kip point load ' + xp + ' ft from the wall (beam weight included).' + fig(fg) +
+        prompt: 'A cantilevered steel canopy beam at the ' + site + ' is built into a concrete wall at its left end and is free at the right end, ' + L + ' ft away. It carries a uniform load of ' + w + ' kip/ft over its full length and ' + s7A(P) + ' ' + P + '-kip point load ' + xp + ' ft from the wall (beam weight included).' + fig(fg) +
           'The figure shows the beam fixed at the left. Fill in the vertical reaction at the fixed end, the moment the wall must resist at the fixed end, and the bending moment in the beam 4 ft from the free end. Give the two moments as positive magnitudes. Round each entry ' + s7Say(1) + '.',
         header: ['Quantity', 'Value'],
         rows: [['Vertical reaction at the fixed end (kips)', s7B(Rv, 1)], ['Moment at the fixed end, magnitude (kip-ft)', s7B(Mf, 1)], ['Bending moment 4 ft from the free end, magnitude (kip-ft)', s7B(Ms, 1)]],
@@ -576,7 +589,7 @@
       d.shapes.push(sDim(X0, y + 38, s7r(x1), y + 38, s7Ft(sp.L), 0));
     });
     const best = srt[0];
-    const lst = spans.map(function (sp, k) { return 'Beam ' + (k + 1) + ' spans ' + sp.L + ' ft and carries ' + sp.w + ' kip/ft over its whole span and a ' + sp.P + '-kip point load ' + sp.a + ' ft from its left support'; }).join('; ');
+    const lst = spans.map(function (sp, k) { return 'Beam ' + (k + 1) + ' spans ' + sp.L + ' ft and carries ' + sp.w + ' kip/ft over its whole span and ' + s7A(sp.P) + ' ' + sp.P + '-kip point load ' + sp.a + ' ft from its left support'; }).join('; ');
     return hot({
       prompt: 'Three separate simple beams in the ' + site + ' are each carried by a pin at the left end and a roller at the right end. ' + lst + '. Beam weights are included. Click the support that has the largest vertical reaction of the six.',
       drawing: d, answer: [best.id],
@@ -636,6 +649,7 @@
   // members that carry no force by inspection of unloaded joints (two non-collinear members, or three with two collinear); supports are skipped
   function s7ZeroInspect(tr, loads) {
     const zero = new Set(), nn = tr.nodes.length;
+    zero.at = {};
     let changed = true;
     const dir = function (e, k) { const o = tr.nodes[e.a === k ? e.b : e.a], c = tr.nodes[k], L = Math.hypot(o.x - c.x, o.y - c.y); return [(o.x - c.x) / L, (o.y - c.y) / L]; };
     while (changed) {
@@ -646,11 +660,11 @@
         tr.mem.forEach(function (e, j) { if ((e.a === k || e.b === k) && !zero.has(j)) ms.push(j); });
         if (ms.length === 2) {
           const u = dir(tr.mem[ms[0]], k), v = dir(tr.mem[ms[1]], k);
-          if (Math.abs(u[0] * v[1] - u[1] * v[0]) > 1e-9) { zero.add(ms[0]); zero.add(ms[1]); changed = true; }
+          if (Math.abs(u[0] * v[1] - u[1] * v[0]) > 1e-9) { zero.add(ms[0]); zero.add(ms[1]); zero.at[ms[0]] = [k, 2]; zero.at[ms[1]] = [k, 2]; changed = true; }
         } else if (ms.length === 3) {
           for (let a = 0; a < 3; a++) {
             const o = ms.filter(function (_, i) { return i !== a; }), u = dir(tr.mem[o[0]], k), v = dir(tr.mem[o[1]], k);
-            if (Math.abs(u[0] * v[1] - u[1] * v[0]) < 1e-9 && u[0] * v[0] + u[1] * v[1] < 0) { zero.add(ms[a]); changed = true; }
+            if (Math.abs(u[0] * v[1] - u[1] * v[0]) < 1e-9 && u[0] * v[0] + u[1] * v[1] < 0) { zero.add(ms[a]); zero.at[ms[a]] = [k, 3]; changed = true; }
           }
         }
       }
@@ -786,13 +800,14 @@
     }
     if (kind === 'joint') {
       const askDiag = r.rand() < 0.5, j = tr.mem.findIndex(function (e) { return askDiag ? (e.a === 0 && e.kind === 'diag') : (e.a === 0 && e.kind === 'bot'); });
+      const jd = tr.mem.findIndex(function (e) { return e.a === 0 && e.kind === 'diag'; }), jb = tr.mem.findIndex(function (e) { return e.a === 0 && e.kind === 'bot'; });
       const th = Math.atan2(h, p / 2), hand = askDiag ? -sol.RA / Math.sin(th) : sol.RA / Math.tan(th);
       if (Math.abs(hand - F[j]) > 1e-6) throw new Error('joint hand check');
       return s7Num({
         prompt: desc + fig(fg) + 'The figure shows the truss with its joint loads. Using the method of joints at the pin support A, find the force in member ' + nm(j) + ' (the ' + (askDiag ? 'end diagonal' : 'first bottom chord member') + '), in kips, ' + s7Say(1, 'kip') + ', with tension positive and compression negative.',
         v: F[j], d: 1, mult: 1, unit: 'kips',
         hints: ['Find the vertical reaction at A first, by taking moments about the roller.', 'At joint A the unknowns are the end diagonal and the first bottom chord member: the vertical reaction must be balanced by the vertical component of the diagonal, and the horizontal component of the diagonal by the chord.'],
-        why: 'Moments about the roller give $R_A = ' + fx(sol.RA, 2) + '$ kips. The end diagonal rises ' + h + ' ft in ' + fx(p / 2, 1) + ' ft, so $\\sin\\theta = ' + fx(Math.sin(th), 4) + '$ and $\\cos\\theta = ' + fx(Math.cos(th), 4) + '$. Joint A, $\\sum F_y = 0$: $R_A + F_{AH}\\sin\\theta = 0$, so $F_{AH} = ' + fx(-sol.RA / Math.sin(th), 2) + '$ kips (compression). $\\sum F_x = 0$: $F_{AB} + F_{AH}\\cos\\theta = 0$, so $F_{AB} = ' + fx(sol.RA / Math.tan(th), 2) + '$ kips (tension). Asked: ' + nm(j) + ' $= ' + fx(F[j], 2) + '$ kips.',
+        why: 'Moments about the roller give $R_A = ' + fx(sol.RA, 2) + '$ kips. The end diagonal rises ' + h + ' ft in ' + fx(p / 2, 1) + ' ft, so $\\sin\\theta = ' + fx(Math.sin(th), 4) + '$ and $\\cos\\theta = ' + fx(Math.cos(th), 4) + '$. Joint A, $\\sum F_y = 0$: $R_A + F_{' + nm(jd) + '}\\sin\\theta = 0$, so $F_{' + nm(jd) + '} = ' + fx(-sol.RA / Math.sin(th), 2) + '$ kips (compression). $\\sum F_x = 0$: $F_{' + nm(jb) + '} + F_{' + nm(jd) + '}\\cos\\theta = 0$, so $F_{' + nm(jb) + '} = ' + fx(sol.RA / Math.tan(th), 2) + '$ kips (tension). Asked: ' + nm(j) + ' $= ' + fx(F[j], 2) + '$ kips.',
         meta: { kind: kind, type: type, n: n, p: p, h: h, loads: loads, member: nm(j) },
       });
     }
@@ -805,7 +820,7 @@
         prompt: desc + fig(fg) + 'The figure shows the truss with its joint loads. Fill in the force in each member listed, in kips, with tension positive and compression negative. Round each entry ' + s7Say(1, 'kip') + '.',
         header: ['Member', 'Force (kips)'], rows: rows,
         hints: ['Start with the reactions, then work joint by joint from the support, or cut a section through the panel of the member you want.', 'Check the signs: the chords of a simply supported truss under downward loads are in compression on top and in tension at the bottom.'],
-        why: 'Reactions: $R_A = ' + fx(sol.RA, 2) + '$ and $R_B = ' + fx(sol.RB, 2) + '$ kips. Solving the joints (or sections) gives ' + idx.map(function (j) { return nm(j) + ' $= ' + fx(F[j], 1) + '$'; }).join(', ') + ' kips; a negative value is compression.',
+        why: 'Reactions: $R_A = ' + fx(sol.RA, 2) + '$ and $R_B = ' + fx(sol.RB, 2) + '$ kips. Working joint by joint from the pin (each joint needs $\\sum F_x = 0$ and $\\sum F_y = 0$), or cutting sections, gives ' + idx.map(function (j) { return nm(j) + ' $= ' + fx(F[j], 1) + '$'; }).join(', ') + ' kips; a negative value is compression.',
         meta: { kind: kind, type: type, n: n, p: p, h: h, loads: loads, members: idx.map(nm) },
       });
     }
@@ -818,7 +833,7 @@
       prompt: desc + 'The figure draws each member as a bar that you can click. Under these loads, click a member that carries no force (a zero-force member).',
       drawing: dh, answer: truth.map(function (j) { return tr.mem[j].id; }),
       hints: ['Look for an unloaded joint where only two members meet that are not in line, or where three meet and two of them are collinear.', 'The member that is not in line with the other two at such a joint carries nothing, because nothing else can balance it.'],
-      why: 'Joint-by-joint inspection: ' + truth.map(function (j) { const e = tr.mem[j], hs = [e.a, e.b].filter(function (k) { return !loads[k] && k !== 0 && k !== tr.n; }); return nm(j) + ' is zero-force (at unloaded joint ' + tr.nodes[hs[0]].nm + ')'; }).join('; ') + '. A zero-force member does not carry load now but still braces the truss under other loadings.',
+      why: 'Joint-by-joint inspection: ' + truth.map(function (j) { const at = zi.at[j] || [0, 2], k = at[0]; return nm(j) + ' is zero-force: joint ' + tr.nodes[k].nm + ' is unloaded and ' + (at[1] === 2 ? 'only two members that are not in line meet there, so neither can balance the other' : 'three members meet there, two of them in line, so the third cannot be balanced by anything') + ''; }).join('; ') + '. (At a joint, members already shown to carry nothing are left out when counting.) A zero-force member carries nothing under these loads but still braces the truss under other loadings.',
       meta: { kind: kind, type: type, n: n, p: p, h: h, loads: loads },
     });
   };
@@ -847,7 +862,7 @@
       const s = simple(a, P), b = s.b, RA = b.reactions.A, RB = b.reactions.B, Vl = RA - w * a, Vr = Vl - P;
       const x0 = Vl < 0 ? RA / w : Vr > 0 ? a + Vr / w : a, Mx = b.maxM;
       if (Math.abs(b.atMax - x0) > 1e-6) throw new Error('C7-05 zero shear check');
-      const desc = 'A steel floor beam in the ' + site + ' spans ' + L + ' ft between a pin at A and a roller at B. It carries a uniform load of ' + w + ' kip/ft over the whole span and a ' + P + '-kip point load ' + a + ' ft from A (the beam\u2019s weight is included).';
+      const desc = 'A steel floor beam in the ' + site + ' spans ' + L + ' ft between a pin at A and a roller at B. It carries a uniform load of ' + w + ' kip/ft over the whole span and ' + s7A(P) + ' ' + P + '-kip point load ' + a + ' ft from A (the beam\u2019s weight is included).';
       const steps = 'The reactions are $R_A = ' + fx(RA, 2) + '$ and $R_B = ' + fx(RB, 2) + '$ kips. Just left of the point load the shear is $R_A - w a = ' + fx(Vl, 2) + '$ kips and just right of it $' + fx(Vr, 2) + '$ kips. ' +
         (Vl < 0 ? 'The shear is already negative at the load, so it crossed zero in the smooth stretch to its left, where $V = R_A - w x = 0$ gives $x = R_A/w = ' + fx(x0, 2) + '$ ft.' : Vr > 0 ? 'The shear is still positive after the load, so it crosses zero to its right: $x = a + V_{right}/w = ' + fx(x0, 2) + '$ ft.' : 'The shear changes sign at the point load itself, so the maximum moment is under the load, $x = ' + a + '$ ft.');
       const mTxt = '$M_{max} = R_A x - w x^2/2' + (x0 > a ? ' - P(x - a)' : '') + ' = ' + fx(Mx, 1) + '$ kip-ft.';
@@ -884,11 +899,11 @@
       if (pick.length < 4) again();
       const rows = pick.map(function (x) { return [x + ' ft', s7B(b.V(x), 1, 1), s7B(b.M(x), 1, 1)]; });
       return s7Tb({
-        prompt: 'A steel beam at the ' + site + ' spans ' + L + ' ft between a pin at A and a roller at B. It carries a uniform load of ' + w + ' kip/ft over the whole span and a ' + P + '-kip point load ' + a + ' ft from A (beam weight included).' + fig(figOf(s.loads)) +
+        prompt: 'A steel beam at the ' + site + ' spans ' + L + ' ft between a pin at A and a roller at B. It carries a uniform load of ' + w + ' kip/ft over the whole span and ' + s7A(P) + ' ' + P + '-kip point load ' + a + ' ft from A (beam weight included).' + fig(figOf(s.loads)) +
           'The figure shows the beam with its loads. Fill in the shear (upward force on the left piece positive) and the bending moment (sagging positive) at each section, measured from A. Round each entry ' + s7Say(1) + '.',
         header: ['Section at', 'Shear V (kips)', 'Moment M (kip-ft)'], rows: rows,
         hints: ['Find the reactions, then cut the beam at each section and keep the left piece.', 'The shear is $R_A$ minus the loads to the left of the cut; the moment is $R_A x$ minus the moment of those loads about the cut.'],
-        why: 'Reactions: $R_A = ' + fx(b.reactions.A, 2) + '$ and $R_B = ' + fx(b.reactions.B, 2) + '$ kips. ' + pick.map(function (x) { return 'At ' + x + ' ft: $V = ' + fx(b.reactions.A, 2) + ' - ' + w + '(' + x + ')' + (x > a ? ' - ' + P : '') + ' = ' + fx(b.V(x), 1) + '$ kips and $M = ' + fx(b.M(x), 1) + '$ kip-ft'; }).join('; ') + '.',
+        why: 'Reactions: $R_A = ' + fx(b.reactions.A, 2) + '$ and $R_B = ' + fx(b.reactions.B, 2) + '$ kips. ' + pick.map(function (x) { return (x === pick[0] ? 'At ' : 'at ') + x + ' ft: $V = ' + fx(b.reactions.A, 2) + ' - ' + w + '(' + x + ')' + (x > a ? ' - ' + P : '') + ' = ' + fx(b.V(x), 1) + '$ kips and $M = ' + fx(b.reactions.A, 2) + '(' + x + ') - ' + w + '(' + x + ')^2/2' + (x > a ? ' - ' + P + '(' + (x - a) + ')' : '') + ' = ' + fx(b.M(x), 1) + '$ kip-ft'; }).join('; ') + '.',
         meta: { kind: kind, L: L, w: w, a: a, P: P, xs: pick },
       });
     }
@@ -908,7 +923,7 @@
       }
       d.shapes.push(sDim(X0, y + 108, X0 + 500, y + 108, s7Ft(L) + ' (' + m + ' segments of ' + s7Ft(seg) + ')', 0));
       return hot({
-        prompt: 'A steel beam at the ' + site + ' spans ' + L + ' ft between a pin at the left end and a roller at the right end. It carries ' + s7LoadWords(loads) + ' (beam weight included). For the drawing, the beam is divided into ' + m + ' equal segments lettered from the left. Click the segment in which the largest bending moment occurs.',
+        prompt: 'A steel beam at the ' + site + ' spans ' + L + ' ft between a pin at the left end and a roller at the right end. It carries ' + s7LoadWords(loads, L) + ' (beam weight included). For the drawing, the beam is divided into ' + m + ' equal segments lettered from the left. Click the segment in which the largest bending moment occurs.',
         drawing: d, answer: ['seg-' + 'ABCDEFGH'[idx]],
         hints: ['The bending moment is largest where the shear changes sign.', 'Find the reactions, follow the shear from the left support to its zero crossing, and see which segment contains that point.'],
         why: 'The reactions are $R_A = ' + fx(b.reactions.A, 2) + '$ and $R_B = ' + fx(b.reactions.B, 2) + '$ kips. The shear changes sign at ' + fx(x0, 2) + ' ft from the left end, where the moment is ' + fx(b.maxM, 1) + ' kip-ft. Each segment is ' + fx(seg, 2) + ' ft long, so that point lies in segment ' + 'ABCDEFGH'[idx] + ' (from ' + fx(idx * seg, 2) + ' ft to ' + fx((idx + 1) * seg, 2) + ' ft).',
@@ -921,10 +936,10 @@
     if (Math.abs(Mv) < 3) again();
     const d = s7BeamFig({ L: LL, sup: [{ x: 0, t: 'pin', lab: 'A' }, { x: bsp, t: 'roller', lab: 'B' }], loads: s7LoadLabs(loads), title: 'Beam with an overhang (loads not to scale)' });
     return s7Num({
-      prompt: 'A steel beam at the ' + site + ' is supported by a pin at A and a roller at B, ' + bsp + ' ft from A, and overhangs B by ' + c + ' ft to carry a canopy. It carries a uniform load of ' + w + ' kip/ft over its whole ' + LL + ' ft length and a ' + P + '-kip point load at the free end (beam weight included).' + fig(d) +
+      prompt: 'A steel beam at the ' + site + ' is supported by a pin at A and a roller at B, ' + bsp + ' ft from A, and overhangs B by ' + c + ' ft to carry a canopy. It carries a uniform load of ' + w + ' kip/ft over its whole ' + LL + ' ft length and ' + s7A(P) + ' ' + P + '-kip point load at the free end (beam weight included).' + fig(d) +
         'The figure shows the beam with its support and loads. Find the bending moment ' + (askSup ? 'at B' : 'at the midpoint of the span between A and B') + ', in kip-ft, ' + s7Say(1, 'kip-ft') + ', with sagging moment positive and hogging moment negative.',
       v: Mv, d: 1, unit: 'kip-ft',
-      hints: askSup ? ['Cut the beam just left of B and keep the overhang, or cut just right of B: either piece gives the moment without the reactions if you take the free piece.', 'The overhang\u2019s loads push it down, so it bends the beam over B with the tension on the top: the moment is hogging, negative.']
+      hints: askSup ? ['Cut the beam just right of B and keep the overhang: that free piece carries only its own loads, so you do not need any reaction.', 'The overhang\u2019s loads push it down, so it bends the beam over B with the tension on the top: the moment is hogging, negative.']
         : ['Find the reactions first, then cut the beam at the midpoint of span AB and keep the left piece.', 'The moment is $R_A x - w x^2/2$ with $x$ measured from A; the sign tells whether the span sags or hogs there.'],
       why: askSup ? 'Take the free piece to the right of B: its loads are $w c = ' + fx(w * c, 2) + '$ kips acting ' + fx(c / 2, 1) + ' ft from B and the ' + P + '-kip load ' + c + ' ft from B. $M_B = -[' + w + '(' + c + ')(' + fx(c / 2, 1) + ') + ' + P + '(' + c + ')] = ' + fx(Mv, 1) + '$ kip-ft (hogging).'
         : 'Moments about B for the reactions: $R_A = ' + fx(b.reactions.A, 2) + '$ kips. At $x = ' + fx(xq, 1) + '$ ft: $M = R_A x - w x^2/2 = ' + fx(b.reactions.A, 2) + '(' + fx(xq, 1) + ') - ' + w + '(' + fx(xq, 1) + ')^2/2 = ' + fx(Mv, 1) + '$ kip-ft (' + (Mv >= 0 ? 'sagging' : 'hogging') + ').',
@@ -984,7 +999,7 @@
     else {
       hd(0, p.b1, 0, Y(0) + 28, p.b1); hd((p.b1 - p.b2) / 2, (p.b1 + p.b2) / 2, 0, Y(p.D) - 22, p.b2);
       vd(0, p.t1, X(p.W) + 36, p.t1); vd(p.t1, p.t1 + p.hw, X(p.W) + 36, p.hw); vd(p.t1 + p.hw, p.D, X(p.W) + 36, p.t2);
-      hd((p.b1 - p.tw) / 2, (p.b1 + p.tw) / 2, 0, Y(p.D) + (p.D - p.t1 - p.hw / 2) * s - 0, p.tw);
+      d.shapes.push(sText(s7r(X((p.b1 - p.tw) / 2) - 8), Y(p.t1 + p.hw / 2), 'web ' + s7In(p.tw), { anchor: 'end', size: 13 }));
     }
     return d;
   }
@@ -1068,7 +1083,7 @@
       d.shapes.push(sRect(null, 80, 50, 14, 150, { fill: 'concrete', weight: 2 }), sRect(null, 94, 150, 360, 14, { fill: 'steel', weight: 2 }));
       for (let k = 0; k < nr; k++) { const x = nr === 2 ? 150 + k * 280 : 150 + k * 93; d.shapes.push(sLine(x, 40, x, 150, { weight: 3 })); }
       d.shapes.push(sLine(94, 40, 460, 40, { weight: 2 }), sText(460, 28, 'Roof structure above', { anchor: 'end', size: 14 }));
-      d.shapes.push(sText(280, 186, 'Balcony slab and framing', { anchor: 'middle', size: 14 }), sText(280, 120, nr + ' hanger rods (equal share of load)', { anchor: 'middle', size: 14 }));
+      d.shapes.push(sText(280, 186, 'Balcony slab and framing', { anchor: 'middle', size: 14 }), sText(280, 212, nr + ' hanger rods (equal share of load)', { anchor: 'middle', size: 14 }));
       return s7Num({
         prompt: 'A balcony at the ' + site + ' is ' + B + ' ft deep and ' + Lb + ' ft long. It is hung from the roof structure by ' + nr + ' identical steel rods, which share the load equally. The balcony carries a total load (dead and live, framing included) of ' + p + ' psf over its whole area. Each rod is ' + dia + ' in. in diameter and has no threads or upsets that change its area.' + fig(d) +
           'The figure shows the balcony and its rods. Find the axial tensile stress in one rod, in ksi, ' + s7Say(2, 'ksi') + '.',
@@ -1105,7 +1120,7 @@
       const M = w * L * L / 8 * 12, sg = M * y / I;
       return s7Num({
         prompt: 'A steel beam at the ' + site + ' spans ' + L + ' ft, simply supported, and carries a uniform load of ' + w + ' kip/ft (its own weight included). The section is symmetric, ' + D + ' in. deep, with a moment of inertia $I = ' + I + '$ in.⁴ about its horizontal centroidal axis. ' +
-          'Find the bending stress, in ksi, ' + s7Say(2, 'ksi') + ', at a point ' + y + ' in. above the neutral axis at midspan (compression, positive in magnitude).',
+          'Find the bending stress, in ksi, ' + s7Say(2, 'ksi') + ', at a point ' + y + ' in. above the neutral axis at midspan (give the magnitude; the stress there is compressive).',
         v: sg, d: 2, mult: 1, unit: 'ksi',
         hints: ['The stress at a distance $y$ from the neutral axis is $\\sigma = My/I$, so you need the midspan moment first, in kip-in.', 'Convert $M = wL^2/8$ from kip-ft to kip-in. by multiplying by 12.'],
         why: '$M = wL^2/8 = ' + w + '(' + L + ')^2/8 = ' + fx(w * L * L / 8, 1) + '$ kip-ft $= ' + fx(M, 1) + '$ kip-in. $\\sigma = My/I = ' + fx(M, 1) + '(' + y + ')/' + I + ' = ' + fx(sg, 2) + '$ ksi, compressive because the point is above the neutral axis under a sagging moment. (The extreme fiber, ' + D / 2 + ' in. from the axis, would carry ' + fx(M * D / 2 / I, 2) + ' ksi.)',
@@ -1116,7 +1131,7 @@
       const L = r.step(14, 30, 2), w = r.step(1.0, 3.0, 0.2), Sx = r.pick([54.6, 64.7, 78.0, 92.2, 108]), Sy = r.pick([8.2, 11.2, 14.4, 17.2]);
       const M = w * L * L / 8, sg = M * 12 / Sx, e1 = M / Sx, e2 = M / (12 * Sx), e3 = M * 12 / Sy;
       return s7Mc(r, {
-        prompt: 'A steel wide-flange beam at the ' + site + ' spans ' + L + ' ft, simply supported, carrying a uniform load of ' + w + ' kip/ft (beam weight included). The beam bends about its strong axis, for which the section modulus is $S_x = ' + Sx + '$ in.³; about the weak axis, $S_y = ' + Sy + '$ in.³ What is the maximum bending stress?',
+        prompt: 'A steel wide-flange beam at the ' + site + ' spans ' + L + ' ft, simply supported, carrying a uniform load of ' + w + ' kip/ft (beam weight included). The beam bends about its strong axis. Its section modulus is $S_x = ' + Sx + '$ in.³ about the strong axis and $S_y = ' + Sy + '$ in.³ about the weak axis. What is the maximum bending stress?',
         vals: [sg, e1, e2, e3], d: 2, fmt: function (v) { return fx(v, 2) + ' ksi'; },
         hints: ['The maximum moment is $wL^2/8$; make sure the units agree before dividing by $S$.', 'The beam bends about its strong axis: use the section modulus for that axis, and a moment in kip-in. if $S$ is in in.³ and the stress is to be in ksi.'],
         why: '$M = wL^2/8 = ' + fx(M, 1) + '$ kip-ft $= ' + fx(M * 12, 1) + '$ kip-in., and $\\sigma = M/S_x = ' + fx(M * 12, 1) + '/' + Sx + ' = ' + fx(sg, 2) + '$ ksi. ' + fx(e1, 2) + ' ksi divides kip-ft by $S$ without converting to kip-in.; ' + fx(e2, 2) + ' ksi converts the wrong way, dividing by 12; ' + fx(e3, 2) + ' ksi uses the weak-axis section modulus although the beam bends about the strong axis.',
@@ -1163,6 +1178,7 @@
       const mk = r.pick(['steel', 'steel', 'aluminum']), E = mats[mk][1];
       if (kind === 'elong') {
         const P = r.step(6, 40, 2), L = r.step(6, 30, 2), dia = r.pick([0.5, 0.625, 0.75, 0.875, 1, 1.25]), A = Math.PI * dia * dia / 4, dl = P * L * 12 / (A * E);
+        if (P / A > (mk === 'steel' ? 30 : 20)) again();
         const d = dw(640, 260, 'A tie rod under load (not to scale)');
         d.shapes.push(sRect(null, 120, 30, 200, 14, { fill: 'concrete', weight: 2 }), sLine(220, 44, 220, 190, { weight: 4 }), sRect(null, 190, 190, 60, 20, { fill: 'steel', weight: 2 }));
         d.shapes.push(sArrow(220, 210, 220, 250, { weight: 3 }), sText(232, 238, 'P = ' + P + ' kips', { size: 14 }), sDim(262, 44, 262, 190, s7Ft(L), 0));
@@ -1176,6 +1192,7 @@
         });
       }
       const P = r.step(10, 60, 2), b = r.pick([1, 1.5, 2]), t = r.pick([0.25, 0.375, 0.5]), A = b * t, eps = P / A / E * 1e6;
+      if (P / A > (mk === 'steel' ? 30 : 20)) again();
       return s7Num({
         prompt: 'A flat ' + mats[mk][0] + ' bar ' + b + ' in. wide and ' + t + ' in. thick is a tension member in a truss of the ' + site + '. It carries a tension of ' + P + ' kips, and $E = ' + tnum(E, 0) + '$ ksi. Find the axial strain in the bar, expressed in microstrain (millionths of an inch per inch, that is, strain $\\times 10^6$), ' + s7Say(0) + '. Round only at the end.',
         v: eps, d: 0, unit: 'microstrain',
@@ -1188,14 +1205,14 @@
       const mk = r.pick(['steel', 'aluminum', 'concrete']), al = mats[mk][2], L = r.step(60, 240, 20), dT = r.step(50, 110, 10), sec = r.pick([1, 2]);
       const dl = al * 1e-6 * L * 12 * dT * sec;
       const d = dw(640, 200, 'Roof sections meeting at an expansion joint (not to scale)');
-      d.shapes.push(sRect(null, 60, 80, 220, 20, { fill: 'steel', weight: 2 }), sRect(null, 340, 80, 220, 20, { fill: 'steel', weight: 2 }));
-      d.shapes.push(sRect(null, 40, 60, 20, 60, { fill: 'concrete', weight: 2 }), sRect(null, 560, 60, 20, 60, { fill: 'concrete', weight: 2 }));
-      if (sec === 1) d.shapes.push(sText(300, 70, 'Joint', { anchor: 'middle', size: 14 }), sDim(60, 150, 280, 150, s7Ft(L), 0));
+      d.shapes.push(sRect(null, 60, 80, 220, 20, { fill: 'steel', weight: 2 }), sRect(null, 40, 60, 20, 60, { fill: 'concrete', weight: 2 }));
+      if (sec === 2) d.shapes.push(sRect(null, 340, 80, 220, 20, { fill: 'steel', weight: 2 }), sRect(null, 560, 60, 20, 60, { fill: 'concrete', weight: 2 }));
+      if (sec === 1) d.shapes.push(sText(290, 70, 'Free end', { anchor: 'middle', size: 14 }), sDim(60, 150, 280, 150, s7Ft(L), 0));
       else d.shapes.push(sText(310, 70, 'Joint', { anchor: 'middle', size: 14 }), sDim(60, 150, 280, 150, s7Ft(L), 0), sDim(340, 150, 560, 150, s7Ft(L), 0));
       const dsc = sec === 1 ? 'one ' + mats[mk][0] + ' roof section ' + L + ' ft long, fixed at its far end and free to move at the joint end' : 'two ' + mats[mk][0] + ' roof sections, each ' + L + ' ft long, fixed at their far ends and meeting at an expansion joint between them';
       return s7Num({
         prompt: 'At the ' + site + ', ' + dsc + '. The coefficient of thermal expansion is $\\alpha = ' + mats[mk][2] + ' \\times 10^{-6}$ per °F. The structure is erected at a temperature that later rises by ' + dT + '°F.' + fig(d) +
-          'The figure shows the sections, fixed at the far ends. Find the ' + (sec === 1 ? 'movement of the free end' : 'total closing of the joint between the two sections') + ' caused by the temperature rise, in inches, ' + s7Say(3, 'in.') + '. The sections are free to expand.',
+          'The figure shows ' + (sec === 1 ? 'the section, fixed at the far end' : 'the sections, fixed at the far ends') + '. Find the ' + (sec === 1 ? 'movement of the free end' : 'total closing of the joint between the two sections') + ' caused by the temperature rise, in inches, ' + s7Say(3, 'in.') + '. The sections are free to expand.',
         v: dl, d: 3, unit: 'in.',
         hints: ['A free member changes length by $\\Delta L = \\alpha L \\Delta T$; use the length in inches.', sec === 1 ? 'Convert the length to inches before multiplying.' : 'Each section grows toward the joint, so the joint closes by the sum of their two growths.'],
         why: 'One section grows $\\alpha L\\,\\Delta T = (' + mats[mk][2] + ' \\times 10^{-6})(' + L * 12 + ')(' + dT + ') = ' + fx(dl / sec, 3) + '$ in.' + (sec === 2 ? ' Both sections grow toward the joint, so it closes by $2 \\times ' + fx(dl / 2, 3) + ' = ' + fx(dl, 3) + '$ in.' : ''),
@@ -1206,7 +1223,7 @@
       const mk = r.pick(['steel', 'aluminum', 'concrete']), E = mats[mk][1], al = mats[mk][2], dT = r.step(40, 100, 10), A = r.pick([2, 3, 4, 6, 8]), askF = r.rand() < 0.5;
       const sg = E * al * 1e-6 * dT, Fv = sg * A;
       return s7Num({
-        prompt: 'A ' + mats[mk][0] + ' member in the ' + site + ' is rigidly held at both ends so that it cannot change length, and its temperature rises by ' + dT + '°F. For this material $E = ' + tnum(E, 0) + '$ ksi and $\\alpha = ' + al + ' \\times 10^{-6}$ per °F. The cross-sectional area is ' + A + ' in.². Find the ' +
+        prompt: (mk === 'aluminum' ? 'An ' : 'A ') + mats[mk][0] + ' member in the ' + site + ' is rigidly held at both ends so that it cannot change length, and its temperature rises by ' + dT + '°F. For this material $E = ' + tnum(E, 0) + '$ ksi and $\\alpha = ' + al + ' \\times 10^{-6}$ per °F. The cross-sectional area is ' + A + ' in.². Find the ' +
           (askF ? 'axial compressive force that the restraints must resist, in kips, ' + s7Say(1, 'kip') : 'compressive stress that develops in the member, in ksi, ' + s7Say(2, 'ksi')) + '.',
         v: askF ? Fv : sg, d: askF ? 1 : 2, unit: askF ? 'kips' : 'ksi',
         hints: ['If the member were free it would grow by $\\alpha L\\Delta T$; the restraints push it back to its original length.', 'The restrained strain is $\\alpha\\Delta T$, so the stress is $E\\alpha\\Delta T$' + (askF ? ', and the force is that stress times the area.' : '.')],
@@ -1245,7 +1262,7 @@
       });
       rows.push(['Average of the four secant moduli (\u00d710\u00b3 ksi)', '', '', '', s7B(s7Sum(sec) / 4, 2, 1)]);
       return s7Tb({
-        prompt: 'A tension test on a ' + mats[mk][0] + ' coupon for the ' + site + ' laboratory has a cross-sectional area of ' + A + ' in.². The load and the strain read from a strain gage are listed below; all four readings are in the elastic range. Fill in the stress for each reading, in ksi, and the secant modulus $\\sigma/\\varepsilon$ in thousands of ksi (the strain is in microstrain, so divide stress by strain $\\times 10^{-6}$ and then by 1,000), then the average secant modulus. Round each entry ' + s7Say(2) + '.',
+        prompt: 'A tension test on ' + (mk === 'aluminum' ? 'an ' : 'a ') + mats[mk][0] + ' coupon for the ' + site + ' laboratory has a cross-sectional area of ' + A + ' in.². The load and the strain read from a strain gage are listed below; all four readings are in the elastic range. Fill in the stress for each reading, in ksi, and the secant modulus $\\sigma/\\varepsilon$ in thousands of ksi (the strain is in microstrain, so divide stress by strain $\\times 10^{-6}$ and then by 1,000), then the average secant modulus. Round each entry ' + s7Say(2) + '.',
         header: ['Reading', 'Load P (kips)', 'Strain \u03b5 (microstrain)', 'Stress \u03c3 (ksi)', 'Secant modulus (\u00d710\u00b3 ksi)'], rows: rows,
         hints: ['Stress is the load divided by the area of the coupon, in ksi.', 'Strain in microstrain is a millionth: $\\varepsilon = \\text{reading} \\times 10^{-6}$; then $E = \\sigma/\\varepsilon$ in ksi.'],
         why: 'The stress is $P/A$ for each load: ' + lv.map(function (sg) { return fx(sg, 2); }).join(', ') + ' ksi. Dividing each stress by its strain gives the secant modulus: ' + sec.map(function (v) { return fx(v, 2); }).join(', ') + ' (thousands of ksi), average ' + fx(s7Sum(sec) / 4, 2) + '. The values are close to each other and to the handbook value for ' + mats[mk][0] + ', $E \\approx ' + tnum(E, 0) + '$ ksi, which is what a straight, elastic stress-strain line means.',
@@ -1281,7 +1298,7 @@
     };
     if (kind === 'defl-uniform') {
       const w = r.step(0.4, 2.0, 0.2), dl = s7DU(w, L, E, I);
-      if (dl < 0.15) again();
+      if (dl < 0.15 || dl > L * 12 / 120) again();
       return s7Num({
         prompt: 'A steel beam in the ' + site + ' spans ' + L + ' ft between simple supports and carries a uniform load of ' + w + ' kip/ft. Its moment of inertia is $I = ' + tnum(I, 0) + '$ in.⁴ and $E = 29{,}000$ ksi.' + fig(udlFig(L, w)) + 'The figure shows the beam and its load. Find the midspan deflection, in inches, ' + s7Say(2, 'in.') + '.',
         v: dl, d: 2, mult: 1, unit: 'in.',
@@ -1293,7 +1310,7 @@
     if (kind === 'defl-wood') {
       const sz = r.pick(S7LUMBER), b = sz[0], h = sz[1], Lw = r.step(10, 18, 2), w = r.step(60, 240, 20), Ew = r.pick([1400, 1600, 1800]);
       const Iw = b * h * h * h / 12, dl = s7DU(w / 1000, Lw, Ew, Iw);
-      if (dl < 0.1) again();
+      if (dl < 0.1 || dl > Lw * 12 / 120) again();
       return s7Num({
         prompt: 'A ' + sz[2] + ' wood joist (actual size ' + b + ' in. by ' + h + ' in., on edge) in the ' + site + ' spans ' + Lw + ' ft between simple supports and carries a uniform load of ' + w + ' plf. For this lumber $E = ' + tnum(Ew, 0) + '$ ksi. Find the midspan deflection, in inches, ' + s7Say(2, 'in.') + '.',
         v: dl, d: 2, mult: 1, unit: 'in.',
@@ -1304,7 +1321,7 @@
     }
     if (kind === 'defl-point') {
       const P = r.step(8, 40, 2), dl = s7DP(P, L, E, I);
-      if (dl < 0.15) again();
+      if (dl < 0.15 || dl > L * 12 / 120) again();
       const d = s7BeamFig({ L: L, sup: [{ x: 0, t: 'pin', lab: 'A' }, { x: L, t: 'roller', lab: 'B' }], loads: [{ t: 'P', x: L / 2, lab: 'P = ' + P + ' kips' }], title: 'Simply supported beam (loads not to scale)' });
       return s7Num({
         prompt: 'A steel transfer beam in the ' + site + ' spans ' + L + ' ft between simple supports and carries a single ' + P + '-kip column load at midspan (ignore the beam\u2019s own weight). $I = ' + tnum(I, 0) + '$ in.⁴ and $E = 29{,}000$ ksi.' + fig(d) + 'The figure shows the beam with its midspan load. Find the midspan deflection, in inches, ' + s7Say(2, 'in.') + '.',
@@ -1317,10 +1334,10 @@
     if (kind === 'defl-cant') {
       const Lc = r.step(6, 14, 2), uni = r.rand() < 0.5, w = r.step(0.4, 1.6, 0.2), P = r.step(2, 12, 1), Ic = r.pick([100, 150, 200, 300, 400]);
       const dl = uni ? (w / 12) * Math.pow(Lc * 12, 4) / (8 * E * Ic) : P * Math.pow(Lc * 12, 3) / (3 * E * Ic);
-      if (dl < 0.1) again();
+      if (dl < 0.1 || dl > Lc * 12 / 60) again();
       const d = s7BeamFig({ L: Lc, sup: [{ x: 0, t: 'fixed-left' }], loads: [uni ? { t: 'w', x1: 0, x2: Lc, lab: 'w = ' + w + ' kip/ft' } : { t: 'P', x: Lc, lab: 'P = ' + P + ' kips' }], title: 'Cantilever (loads not to scale)' });
       return s7Num({
-        prompt: 'A steel canopy beam in the ' + site + ' is built into a wall and projects ' + Lc + ' ft. It carries ' + (uni ? 'a uniform load of ' + w + ' kip/ft over its whole length' : 'a ' + P + '-kip point load at its free end') + ' (ignore the beam\u2019s weight). $I = ' + Ic + '$ in.⁴ and $E = 29{,}000$ ksi.' + fig(d) + 'The figure shows the cantilever and its load. Find the deflection of the free end, in inches, ' + s7Say(2, 'in.') + '.',
+        prompt: 'A steel canopy beam in the ' + site + ' is built into a wall and projects ' + Lc + ' ft. It carries ' + (uni ? 'a uniform load of ' + w + ' kip/ft over its whole length' : '' + s7A(P) + ' ' + P + '-kip point load at its free end') + ' (ignore the beam\u2019s weight). $I = ' + Ic + '$ in.⁴ and $E = 29{,}000$ ksi.' + fig(d) + 'The figure shows the cantilever and its load. Find the deflection of the free end, in inches, ' + s7Say(2, 'in.') + '.',
         v: dl, d: 2, mult: 1, unit: 'in.',
         hints: [uni ? 'For a cantilever with a uniform load, the end deflection is $wL^4/(8EI)$.' : 'For a cantilever with an end load, the end deflection is $PL^3/(3EI)$.', 'Use kips and inches throughout: the load per inch (if uniform) is the load per foot divided by 12 and the length is in inches.'],
         why: uni ? '$w = ' + fx(w / 12, 5) + '$ kip/in., $L = ' + Lc * 12 + '$ in. $\\Delta = wL^4/(8EI) = ' + fx(dl, 2) + '$ in.' : '$L = ' + Lc * 12 + '$ in. $\\Delta = PL^3/(3EI) = ' + P + '(' + Lc * 12 + ')^3/[3(29{,}000)(' + Ic + ')] = ' + fx(dl, 2) + '$ in.',
@@ -1411,7 +1428,7 @@
       const srt = cols.slice().sort(function (a, b) { return b.KL - a.KL; });
       if (srt[0].KL < 1.1 * srt[1].KL) again();
       const d = s7ColsFig(cols, 'Four columns of the same section (not to scale)');
-      const words = cols.map(function (c) { return 'Column ' + c.lab + ': ' + c.L + ' ft high, ' + s7EndWords([c.base, c.top]) + (c.brace ? ', with a brace at mid-height that stops sideways movement at that point (so the unbraced length is half the height and $K = 1.0$)' : '') + ' ($K = ' + c.K + '$)'; }).join('; ');
+      const words = cols.map(function (c) { return 'Column ' + c.lab + ': ' + c.L + ' ft high, ' + s7EndWords([c.base, c.top]) + (c.brace ? ', with a brace at mid-height that stops sideways movement at that point (so the unbraced length is half the height)' : '') + ' ($K = ' + c.K + '$)'; }).join('; ');
       const best = srt[0], Iy = r.pick([60, 90, 120, 180]);
       return hot({
         prompt: 'Four steel columns in the ' + site + ' have the same section ($I = ' + Iy + '$ in.⁴ about the axis they buckle about, $E = 29{,}000$ ksi) and carry axial loads. ' + words + '. Each column buckles about the same axis, and the effective length factors $K$ are given for the end conditions. Click the column with the smallest Euler buckling load.',
@@ -1425,10 +1442,10 @@
     const pgSec = 'a steel column with area $A = ' + sec.A + '$ in.², $I_x = ' + sec.Ix + '$ in.⁴, $I_y = ' + sec.Iy + '$ in.⁴ (so $r_x = ' + sec.rx + '$ in. and $r_y = ' + sec.ry + '$ in.)';
     if (kind === 'euler') {
       const KL = K * L * 12, Pe = s7Pe(E, sec.Iy, KL);
-      if (Pe < 20 || Pe > 5000) again();
+      if (Pe < 20 || Pe > 5000 || KL / sec.ry < 100) again();
       const d = s7ColsFig([{ L: L, base: et[0], top: et[1], brace: false, lab: '' }], 'Column and its end conditions (not to scale)');
       return s7Num({
-        prompt: 'A ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. It is ' + s7EndWords(et) + ', for which $K = ' + K + '$, and it has no intermediate bracing about either axis.' + fig(d) + 'The figure shows the column with its end conditions and axial load. Find the Euler buckling load, in kips, ' + s7Say(1, 'kip') + '.',
+        prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. It is ' + s7EndWords(et) + ', for which $K = ' + K + '$, and it has no intermediate bracing about either axis. It is slender enough to buckle elastically.' + fig(d) + 'The figure shows the column with its end conditions and axial load. Find the Euler buckling load, in kips, ' + s7Say(1, 'kip') + '.',
         v: Pe, d: 1, mult: 1, unit: 'kips',
         hints: ['The column buckles about the axis with the smaller moment of inertia, because that axis has the smaller radius of gyration.', 'Use $P_e = \\pi^2 E I/(KL)^2$ with $KL$ in inches.'],
         why: 'Weak axis: $I_y = ' + sec.Iy + '$ in.⁴ (smaller than $I_x$). $KL = ' + K + ' \\times ' + L + ' \\times 12 = ' + fx(KL, 1) + '$ in. $P_e = \\pi^2(29{,}000)(' + sec.Iy + ')/(' + fx(KL, 1) + ')^2 = ' + fx(Pe, 1) + '$ kips. (About the strong axis it would be ' + fx(s7Pe(E, sec.Ix, KL), 1) + ' kips, so that axis does not govern.)',
@@ -1442,7 +1459,7 @@
     if (kind === 'slender') {
       const gv = Math.max(sx, sy);
       return s7Num({
-        prompt: 'A ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + '. ' + endTxt + ' ' + brTxt + fig(d) + 'The figure shows the column with its end conditions' + (braced ? ' and its brace' : '') + '. Find the governing slenderness ratio $KL/r$ (the larger of the two axes), ' + s7Say(1) + '.',
+        prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + '. ' + endTxt + ' ' + brTxt + fig(d) + 'The figure shows the column with its end conditions' + (braced ? ' and its brace' : '') + '. Find the governing slenderness ratio $KL/r$ (the larger of the two axes), ' + s7Say(1) + '.',
         v: gv, d: 1, mult: 1,
         hints: ['Compute $KL/r$ for each axis with that axis\u2019s own unbraced length and radius of gyration.', 'The larger slenderness ratio governs, because it gives the lower buckling stress.'],
         why: 'Strong axis: $KL/r = ' + K + '(' + L * 12 + ')/' + sec.rx + ' = ' + fx(sx, 1) + '$. Weak axis: $KL/r = ' + K + '(' + fx(braced ? L * 6 : L * 12, 0) + ')/' + sec.ry + ' = ' + fx(sy, 1) + '$. The ' + (sx > sy ? 'strong' : 'weak') + ' axis governs: $KL/r = ' + fx(gv, 1) + '$.',
@@ -1450,11 +1467,12 @@
       });
     }
     if (kind === 'slender-table') {
+      if (Math.min(KLx / sec.rx, KLy / sec.ry) < 100) again();
       const rows = [['Strong axis (x)', fx(L, 1), s7B(KLx, 1, 1), { v: roundTo(sx, 1), tol: Math.max(0.1, s7Tpe(sx)) }, { v: roundTo(Px, 1), tol: s7Tpe(Px) }],
         ['Weak axis (y)', fx(braced ? L / 2 : L, 1), s7B(KLy, 1, 1), { v: roundTo(sy, 1), tol: Math.max(0.1, s7Tpe(sy)) }, { v: roundTo(Py, 1), tol: s7Tpe(Py) }],
         ['Governing Euler load (kips)', '', '', '', { v: roundTo(Math.min(Px, Py), 1), tol: s7Tpe(Math.min(Px, Py)) }]];
       return s7Tb({
-        prompt: 'A ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. ' + endTxt + ' ' + brTxt + fig(d) + 'The figure shows the column with its end conditions' + (braced ? ' and its brace' : '') + '. Fill in, for each axis, the effective length $KL$ in inches, the slenderness ratio $KL/r$ and the Euler buckling load $\\pi^2 EI/(KL)^2$ in kips, then the governing Euler load. Round each entry ' + s7Say(1) + '.',
+        prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. ' + endTxt + ' ' + brTxt + ' The column is slender enough to buckle elastically.' + fig(d) + 'The figure shows the column with its end conditions' + (braced ? ' and its brace' : '') + '. Fill in, for each axis, the effective length $KL$ in inches, the slenderness ratio $KL/r$ and the Euler buckling load $\\pi^2 EI/(KL)^2$ in kips, then the governing Euler load. Round each entry ' + s7Say(1) + '.',
         header: ['Axis', 'Unbraced length (ft)', 'KL (in.)', 'KL/r', 'Euler load (kips)'], rows: rows,
         hints: ['The effective length is $K$ times the unbraced length for that axis, converted to inches.', 'The axis with the larger $KL/r$ (or the smaller Euler load) governs; the two criteria agree only if $I = A r^2$ holds for both axes.'],
         why: 'Strong axis: $KL = ' + fx(KLx, 1) + '$ in., $KL/r = ' + fx(sx, 1) + '$, $P_e = ' + fx(Px, 1) + '$ kips. Weak axis: $KL = ' + fx(KLy, 1) + '$ in., $KL/r = ' + fx(sy, 1) + '$, $P_e = ' + fx(Py, 1) + '$ kips. The smaller Euler load, ' + fx(Math.min(Px, Py), 1) + ' kips, governs (the ' + (Px < Py ? 'strong' : 'weak') + ' axis).',
@@ -1465,10 +1483,10 @@
     const Lw = L / 2, gov = Math.min(Px, Py), govI = Px < Py ? sec.Ix : sec.Iy, govKL = Px < Py ? KLx : KLy;
     const bracedAll = true, KLy2 = K * Lw * 12, Py2 = s7Pe(E, sec.Iy, KLy2), gov2 = Math.min(Px, Py2), isX = Px < Py2;
     const vals = [gov2, Math.max(Px, Py2), s7Pe(E, isX ? sec.Ix : sec.Iy, (isX ? L : Lw) * 12), s7Pe(E, sec.Iy, K * L * 12)];
-    if (K === 1) again();
+    if (K === 1 || Math.min(K * L * 12 / sec.rx, KLy2 / sec.ry) < 100) again();
     const dd = s7ColsFig([{ L: L, base: et[0], top: et[1], brace: true, lab: '' }], 'Column with a brace at mid-height (not to scale)');
     return s7Mc(r, {
-      prompt: 'A ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. It is ' + s7EndWords(et) + ' ($K = ' + K + '$ for both axes), and a brace at mid-height prevents buckling about the weak (y) axis at that point, so the unbraced length about the weak axis is ' + Lw + ' ft; about the strong axis it is ' + L + ' ft.' + fig(dd) +
+      prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. It is ' + s7EndWords(et) + ' ($K = ' + K + '$ for both axes), and a brace at mid-height prevents buckling about the weak (y) axis at that point, so the unbraced length about the weak axis is ' + Lw + ' ft; about the strong axis it is ' + L + ' ft. The column is slender enough to buckle elastically.' + fig(dd) +
         'The figure shows the column, its end conditions and the brace. What is the Euler buckling load of the column?',
       vals: vals, d: 1, fmt: function (v) { return fx(v, 1) + ' kips'; },
       hints: ['Compute the Euler load about each axis with that axis\u2019s own moment of inertia and unbraced length; the smaller load governs.', 'Do not assume the weak axis governs: the brace may make it stronger than the strong axis.'],
@@ -1535,7 +1553,7 @@
       const A = r.step(2, 6, 0.5), sig = gov / A;
       const names = ['D + L', 'D + S', 'D + 0.75L + 0.75S'];
       return s7Num({
-        prompt: 'A short column in the ' + site + ' carries service ' + s7LoadsTxt(D, L, S) + ' and has a cross-sectional area of ' + A + ' in.². ' + S7ASD_TXT + ' Find the stress in the column under the governing combination, in ksi, ' + s7Say(2, 'ksi').replace('whole number', 'whole number') + '.',
+        prompt: 'A short column in the ' + site + ' carries service ' + s7LoadsTxt(D, L, S) + ' and has a cross-sectional area of ' + A + ' in.². ' + S7ASD_TXT + ' Find the stress in the column under the governing combination, in ksi, ' + s7Say(2, 'ksi') + '.',
         v: sig, d: 2, mult: 1, unit: 'ksi',
         hints: ['Find the governing load first: evaluate all three combinations with the service loads.', 'Stress is the governing load divided by the area.'],
         why: '$D + L = ' + fx(c[0], 2) + '$, $D + S = ' + fx(c[1], 2) + '$, $D + 0.75L + 0.75S = ' + fx(c[2], 2) + '$ kips. The largest is ' + fx(gov, 2) + ' kips ($' + names[c.indexOf(gov)] + '$), so $\\sigma = ' + fx(gov, 2) + '/' + A + ' = ' + fx(sig, 2) + '$ ksi.',
@@ -1561,7 +1579,7 @@
     if (f < lim) again();
     const supp = fl === 1 ? 'the member supports one floor, so the reduced load may not be less than $0.5L_0$' : 'the member supports ' + fl + ' floors, so the reduced load may not be less than $0.4L_0$';
     return s7Num({
-      prompt: 'A member in the ' + site + ' supports a tributary area of $A_T = ' + AT + '$ ft² with an unreduced live load $L_0 = ' + L0 + '$ psf. Use the reduction $L = L_0\\left(0.25 + \\dfrac{15}{\\sqrt{K_{LL} A_T}}\\right)$ with $K_{LL} = ' + KLL + '$ (values to use for the problem); ' + supp + '. Find the reduced live load, in psf, ' + s7Say(1, 'psf') + '.',
+      prompt: 'A member in the ' + site + ' supports a tributary area of $A_T = ' + AT + '$ ft² with an unreduced live load $L_0 = ' + L0 + '$ psf. Use the reduction $L = L_0\\left(0.25 + \\dfrac{15}{\\sqrt{K_{LL} A_T}}\\right)$ with $K_{LL} = ' + KLL + '$ (use these values for the problem); ' + supp + '. Find the reduced live load, in psf, ' + s7Say(1, 'psf') + '.',
       v: Lr, d: 1, mult: 1, unit: 'psf',
       hints: ['Compute $K_{LL}A_T$, take its square root, and divide 15 by it.', 'Check the result against the lower limit on the reduced load.'],
       why: '$K_{LL}A_T = ' + KLL * AT + '$, $\\sqrt{K_{LL}A_T} = ' + fx(Math.sqrt(KLL * AT), 2) + '$, factor $= 0.25 + 15/' + fx(Math.sqrt(KLL * AT), 2) + ' = ' + fx(f, 3) + '$, which exceeds the limit ' + lim + '. $L = ' + L0 + ' \\times ' + fx(f, 3) + ' = ' + fx(Lr, 1) + '$ psf.',
@@ -1571,13 +1589,13 @@
 
   // =================== C7-12 Rules of thumb ===================
   const S7SYS = [['Wood joists', 8, 16], ['One-way concrete slab', 17, 26], ['Steel beams', 27, 45], ['Steel trusses', 46, 120]];
-  const S7MEM = [['Steel beam', 20], ['Steel girder', 15], ['One-way slab', 28], ['Truss', 12]];
+  const S7MEM = [['Steel beam', 20, 16, 40], ['Steel girder', 15, 24, 44], ['One-way slab', 28, 10, 24], ['Truss', 12, 40, 100]];
 
   G['C7-12'] = function (r) {
     const kind = r.pick(['clear-height', 'joists', 'column-area', 'depth-table', 'depth-table', 'span-mc', 'span-mc', 'hot-bay', 'hot-bay', 'beam-depth']);
     const site = r.pick(s7Sites);
     if (kind === 'beam-depth') {
-      const m = r.pick(S7MEM.slice(0, 3)), Ls = r.step(16, 44, 2), dep = Ls * 12 / m[1];
+      const m = r.pick(S7MEM.slice(0, 3)), Ls = r.step(m[2], m[3], 2), dep = Ls * 12 / m[1];
       return s7Num({
         prompt: 'For schematic design of the ' + site + ', use a span-to-depth ratio of $L/d = ' + m[1] + '$ (a value to use for the problem) for a ' + m[0].toLowerCase() + '. The member spans ' + Ls + ' ft. Find the estimated depth, in inches, ' + s7Say(1, 'in.') + '.',
         v: dep, d: 1, mult: 1, unit: 'in.',
@@ -1594,7 +1612,7 @@
         sDim(90, 60, 90, 230, s7Ft(H) + ' floor to floor', 0), sText(440, 74, 'slab ' + t + '\u2033', { size: 14 }), sText(440, 106, 'beam depth', { size: 14 }), sText(440, 140, 'ceiling and services ' + z + '\u2033', { size: 14 }),
         sLine(120, 230, 420, 230, { weight: 3 }), sLine(120, 60, 420, 60, { weight: 3 }));
       return s7Num({
-        prompt: 'A floor in the ' + site + ' is ' + H + ' ft from floor to floor. The floor structure is a ' + t + ' in. slab on beams that span ' + Ls + ' ft with a depth of $L/' + ratio + '$ (a value to use for the problem), and ' + z + ' in. below the beams holds the ceiling and services.' + fig(d) + 'The figure shows the layers within the floor-to-floor height. Find the clear height from the finished floor to the ceiling, in inches, ' + s7Say(1, 'in.') + '.',
+        prompt: 'A floor in the ' + site + ' is ' + H + ' ft from floor to floor. The floor structure is ' + s7A(t) + ' ' + t + ' in. slab on beams that span ' + Ls + ' ft with a depth of $L/' + ratio + '$ (a value to use for the problem), and ' + z + ' in. below the beams holds the ceiling and services.' + fig(d) + 'The figure shows the layers within the floor-to-floor height. Find the clear height from the finished floor to the ceiling, in inches, ' + s7Say(1, 'in.') + '.',
         v: clear, d: 1, mult: 1, unit: 'in.',
         hints: ['The beam depth is its span in inches divided by the ratio.', 'Subtract the slab, the beam and the ceiling zone from the floor-to-floor height in inches.'],
         why: 'Beam depth $= ' + Ls + ' \\times 12/' + ratio + ' = ' + fx(dep, 2) + '$ in. Floor to floor $= ' + H + ' \\times 12 = ' + H * 12 + '$ in. Clear $= ' + H * 12 + ' - ' + t + ' - ' + fx(dep, 2) + ' - ' + z + ' = ' + fx(clear, 1) + '$ in.',
@@ -1624,7 +1642,7 @@
     }
     if (kind === 'depth-table') {
       const ms = r.shuffle(S7MEM.slice()).slice(0, 4);
-      const rows = ms.map(function (m) { const Ls = r.step(10, 40, 2); return [m[0], String(Ls), String(m[1]), s7B(Ls * 12 / m[1], 1, 1)]; });
+      const rows = ms.map(function (m) { const Ls = r.step(m[2], m[3], 2); return [m[0], String(Ls), String(m[1]), s7B(Ls * 12 / m[1], 1, 1)]; });
       return s7Tb({
         prompt: 'For schematic design of the ' + site + ', estimate each member\u2019s depth from its span and the span-to-depth ratio given (values to use for the problem). Fill in each depth, in inches, ' + s7Say(1, 'in.') + '.',
         header: ['Member', 'Span (ft)', 'Ratio L/d', 'Depth (in.)'], rows: rows,
@@ -1640,13 +1658,13 @@
         prompt: 'For the ' + site + ', a structural engineer lists the spans each system suits (values to use for the problem): ' + txt + '. A bay must span ' + sp + ' ft. Which system suits it?',
         right: S7SYS[i][0], wrong: S7SYS.filter(function (_, j) { return j !== i; }).map(function (q) { return q[0]; }),
         hints: s7Hints(['Compare the span with each range in the list.', 'Only one range contains the span.']),
-        why: s7Clean('The span ' + sp + ' ft lies in the range ' + S7SYS[i][1] + ' to ' + S7SYS[i][2] + ' ft of ' + S7SYS[i][0].toLowerCase() + ', and in no other range.'),
+        why: s7Clean('The span ' + sp + ' ft lies in the range ' + S7SYS[i][1] + ' to ' + S7SYS[i][2] + ' ft of ' + S7SYS[i][0].toLowerCase() + '. ' + S7SYS.filter(function (_, j) { return j !== i; }).map(function (q) { return q[0] + ' (' + q[1] + ' to ' + q[2] + ' ft) ' + (sp > q[2] ? 'is too short a system for a span this long' : 'is meant for longer spans than this'); }).join('; ') + '.'),
         meta: { kind: kind, span: sp, systems: S7SYS.map(function (q) { return { name: q[0], lo: q[1], hi: q[2] }; }), right: S7SYS[i][0] },
       });
     }
     // hot-bay: six bays, each with a member type and span; click the one needing the deepest member
     const bays = [];
-    for (let k = 0; k < 6; k++) { const m = r.pick(S7MEM.slice(0, 3)); bays.push({ type: m[0], ratio: m[1], span: r.step(10, 42, 2) }); }
+    for (let k = 0; k < 6; k++) { const m = r.pick(S7MEM.slice(0, 3)); bays.push({ type: m[0], ratio: m[1], span: r.step(m[2], m[3], 2) }); }
     bays.forEach(function (b) { b.dep = b.span * 12 / b.ratio; });
     const srt = bays.slice().sort(function (a, b) { return b.dep - a.dep; });
     if (srt[0].dep < 1.08 * srt[1].dep) again();

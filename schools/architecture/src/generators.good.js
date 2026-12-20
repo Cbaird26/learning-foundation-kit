@@ -558,7 +558,7 @@
           '\n\nTake the mean radiant temperature $t_r$ as the area-weighted mean of the four surface temperatures and the operative temperature as $t_o = (t_a + t_r)/2$. The owner wants an operative temperature of ' + to + '°F in the seating area. What air temperature must the thermostat hold, to the nearest 0.1°F?',
         v: ta, d: 1, unit: '°F',
         hints: ['Weight each surface temperature by its area and divide by the total area to get $t_r$.', 'Solve $t_o = (t_a + t_r)/2$ for the air temperature: $t_a = 2 t_o - t_r$.'],
-        why: 'The total area is ' + fmtc(A, 0) + ' ft², and $t_r = (' + S.map(function (s) { return s[1] + '\\times' + s[2]; }).join(' + ') + ')/' + fmtc(A, 0) + ' = ' + fx(mrt, 2) + '$°F. From $t_o = (t_a + t_r)/2$, $t_a = 2(' + to + ') - ' + fx(mrt, 2) + ' = ' + fx(ta, 2) + '$°F, or ' + fx(ta, 1) + '°F. The cold glass pulls the radiant temperature down, so the air must be warmer than ' + to + '°F.',
+        why: 'The total area is ' + fmtc(A, 0) + ' ft², and $t_r = (' + S.map(function (s) { return s[1] + '\\times' + s[2]; }).join(' + ') + ')/' + tnum(A, 0) + ' = ' + fx(mrt, 2) + '$°F. From $t_o = (t_a + t_r)/2$, $t_a = 2(' + to + ') - ' + fx(mrt, 2) + ' = ' + fx(ta, 2) + '$°F, or ' + fx(ta, 1) + '°F. The cold glass pulls the radiant temperature down, so the air must be warmer than ' + to + '°F.',
         meta: { kind: kind, areas: S.map(function (s) { return s[1]; }), temps: S.map(function (s) { return s[2]; }), to: to },
       });
     }
@@ -1443,6 +1443,13 @@
     d.shapes.push(sText(200, 225, 'Room', { size: 14 }));
     return d;
   }
+  // why each wrong approach of E10STRAT fails, in the same order as its wrong array
+  const E10STRATWHY = [
+    ['Daytime air at the peak temperature is hotter than a comfortable room, so ventilating by day brings heat in.', 'Direct gain adds heat in a hot season; stored heat does not cool the building.', 'A large day-night swing with dry air is where exposed mass works best, because the night can cool it; without mass the building heats quickly by day.'],
+    ['The nights here stay warm and humid, so night air cannot cool the mass enough, and night flushing does not always work.', 'With no cool night to discharge it, the mass warms through the day and stays warm, so it holds heat instead of cooling.', 'In a humid climate the night air is humid, not at its driest, and it is barely cooler than the day, so opening only at night does little.'],
+    ['North glass admits little winter sun, so it cannot charge the mass.', 'Carpet over a lightweight floor stores little heat and shades it from the sun, so the room overheats in the sun and cools quickly when it sets.', 'Daytime air at that temperature is far colder than the room, so ventilating takes heat out instead of bringing it in.'],
+    ['The outdoor air is cooler than an overheating interior, so ventilation can carry the excess heat out and mechanical cooling is not needed.', 'The building needs no heating in these seasons, so stored solar heat only adds to the overheating.', 'Unshaded west glass admits the low afternoon sun, which makes an overheating building hotter.'],
+    ['Where the winter sun rarely shines, a large area of glass admits little heat and loses heat on every dull day.', 'Night flushing removes heat by passing cool air over mass; it cools, it cannot heat a building.', 'Stripping the insulation lets heat escape quickly, and mass with no sun to charge it only adds to the loss.']];
   const E10STRAT = [
     { sit: 'an invented desert town where summer days reach {h}°F and nights fall to {l}°F, with very dry air', right: 'Keep the building closed and shaded by day, and flush it with cool night air so that exposed thermal mass is cooled for the next day.',
       wrong: ['Open every window during the day to cross-ventilate with the {h}°F outdoor air.', 'Add a large area of unshaded south glass as direct gain, because stored heat cools the building.', 'Build a light, well-insulated envelope with no exposed mass, because night air cannot cool a building with mass.'] },
@@ -1450,8 +1457,8 @@
       wrong: ['Night-flush a heavy exposed concrete floor, because night air always cools mass.', 'Close the building tightly all day and all night and rely on thermal mass alone.', 'Open the building only at night, when the outdoor air is at its driest.'] },
     { sit: 'an invented mountain site with cold, clear winter days of {h}°F and nights near {l}°F, where the sun shines on most winter days', right: 'Use south-facing direct-gain glazing with thermal mass in the floor and walls, with an overhang to shade the glass in summer.',
       wrong: ['Put the main glazing on the north wall so that mass inside is never heated by the sun.', 'Use a lightweight floor with carpet over it so that the room warms up quickly.', 'Rely on cross-ventilation in winter, which brings in the heat of the daytime air.'] },
-    { sit: 'an invented temperate town whose spring and fall days reach {h}°F and whose nights fall to {l}°F, with moderate humidity', right: 'Use operable windows placed for cross-ventilation, because outdoor air in the shoulder seasons is cooler than the indoor temperature that a lightly loaded building would reach.',
-      wrong: ['Seal the building and run mechanical cooling all day, since no passive strategy works below {h}°F.', 'Add south glass and mass to store solar heat in spring and fall.', 'Use large unshaded west glazing to warm the building in the evening.'] },
+    { sit: 'an invented temperate town whose spring and fall days reach {h}°F and whose nights fall to {l}°F, with moderate humidity, in a building that needs no heating in those seasons but would overheat in the afternoon from sun and occupants', right: 'Use operable windows placed for cross-ventilation, because the outdoor air is cooler than the indoor temperature the building would otherwise reach.',
+      wrong: ['Seal the building and run mechanical cooling all day, since natural ventilation cannot work when the outdoor air is as warm as {h}°F.', 'Add south glass and mass to store solar heat in spring and fall.', 'Use large unshaded west glazing so that the afternoon sun warms the building.'] },
     { sit: 'an invented cold, cloudy valley with winter days of {h}°F and nights near {l}°F, where the sun seldom shines in winter', right: 'Put the effort into insulation and air tightness first; direct solar gain adds little where the winter sun is rarely out.',
       wrong: ['Use a large area of south glass as the main heat source, with thermal mass to store the sun\'s heat.', 'Rely on night flushing of exposed mass to heat the building.', 'Remove all insulation from the mass walls so that they can store more heat.'] },
   ];
@@ -1491,7 +1498,7 @@
     }
     if (kind === 'stack' || kind === 'stack-heat') {
       const A = r.pick([3, 4, 5, 6, 8, 10]), H = r.step(10, 32, 2), to = r.int(62, 74), ti = to + r.int(6, 14), Ti = ti + 459.67, Q = 60 * 0.65 * A * Math.sqrt(32.2 * H * (ti - to) / Ti);
-      const base = 'In ' + proj + ' stack ventilation is planned for a summer night: an inlet and an outlet, each with a free area of ' + A + ' ft², are ' + H + ' ft apart vertically (center to center). The indoor air is at ' + ti + '°F and the night air at ' + to + '°F. Use the simplified formula $Q = 60\\,C_d\\,A\\sqrt{g\\,H\\,(t_i - t_o)/T_i}$ with $C_d = 0.65$, $g = 32.2$ ft/s² and $T_i = t_i + 459.67$ in °R; it assumes equal free areas, a uniform indoor temperature and no wind. ';
+      const base = 'Stack ventilation is planned for a summer night in ' + proj + ': an inlet and an outlet, each with a free area of ' + A + ' ft², are ' + H + ' ft apart vertically (center to center). The indoor air is at ' + ti + '°F and the night air at ' + to + '°F. Use the simplified formula $Q = 60\\,C_d\\,A\\sqrt{g\\,H\\,(t_i - t_o)/T_i}$ with $C_d = 0.65$, $g = 32.2$ ft/s² and $T_i = t_i + 459.67$ in °R; it assumes equal free areas, a uniform indoor temperature and no wind. ';
       if (kind === 'stack') {
         return e10Num({
           prompt: base + 'Find the airflow, to the nearest 10 cfm.' + fig(e10StackFig(H)) + 'The figure shows the low inlet, the high outlet and the vertical distance between them.',
@@ -1538,16 +1545,16 @@
         prompt: 'A passive-solar room of ' + proj + ' will hold the thermal-mass volumes listed below, and each material\'s temperature will rise by ' + dT + '°F on a sunny day. Find the heat capacity per ft³ of each material ($\\rho c$, density times specific heat) and the heat each volume stores, $Q = \\rho\\,c\\,V\\,\\Delta T$, then the total. Give every entry to one decimal place.',
         header: ['Material', 'Density (lb/ft³)', 'Specific heat (Btu/(lb·°F))', '$\\rho c$ (Btu/(ft³·°F))', 'Volume (ft³)', 'Heat stored (Btu)'], rows: rows,
         hints: ['Multiply the density by the specific heat to get the heat capacity per cubic foot.', 'The heat stored by a volume is its heat capacity per ft³ times the volume times the temperature rise; add the rows for the total.'],
-        why: ms.map(function (m, i) { return m[0] + ': $\\rho c = ' + m[1] + ' \\times ' + fx(m[2], 2) + ' = ' + fx(hc[i], 1) + '$, $Q = ' + fx(hc[i], 1) + ' \\times ' + Vs[i] + ' \\times ' + dT + ' = ' + tnum(Qs[i], 1) + '$ Btu'; }).join('; ') + '. The total is ' + tnum(tot, 1) + ' Btu. Water stores more heat per cubic foot than any of the solids because of its high specific heat.',
+        why: ms.map(function (m, i) { return m[0] + ': $\\rho c = ' + m[1] + ' \\times ' + fx(m[2], 2) + ' = ' + fx(hc[i], 1) + '$, $Q = ' + fx(hc[i], 1) + ' \\times ' + Vs[i] + ' \\times ' + dT + ' = ' + tnum(Qs[i], 1) + '$ Btu'; }).join('; ') + '. The total is ' + fmtc(tot, 1) + ' Btu.' + (ms.some(function (m) { return m[0] === 'water'; }) ? ' Water stores more heat per cubic foot than any of the solids because of its high specific heat.' : ''),
         meta: { kind: kind, rho: ms.map(function (m) { return m[1]; }), c: ms.map(function (m) { return m[2]; }), V: Vs, dT: dT },
       });
     }
     const s = r.pick(E10STRAT), si = E10STRAT.indexOf(s), rg = [[88, 104, 62, 74], [88, 94, 76, 80], [30, 42, 8, 15], [68, 76, 44, 52], [24, 34, 10, 18]][si], hv = r.int(rg[0], rg[1]), lv = r.int(rg[2], rg[3]);
     const fill = function (t) { return t.replace(/\{h\}/g, hv).replace(/\{l\}/g, lv); };
     const sit = fill(s.sit);
-    return mc(r, { prompt: 'The design team is choosing a passive strategy for ' + proj + ' in ' + sit + ' (invented data). Which approach fits this climate?', right: fill(s.right), wrong: s.wrong.map(fill),
+    return mc(r, { prompt: 'The design team is choosing a passive strategy for ' + proj + ' in ' + sit + '. Which approach fits this climate?', right: fill(s.right), wrong: s.wrong.map(fill),
       hints: ['A passive strategy works only if the climate supplies what it needs: sun, a cool night, or a breeze.', 'Compare the day and night temperatures and the humidity with what each strategy requires.'],
-      why: fill(s.right) + ' The other choices fail for this climate: ' + s.wrong.map(function (w) { return '"' + fill(w).replace(/\.$/, '') + '" ignores what the climate provides'; }).join('; ') + '.',
+      why: fill(s.right) + ' The other choices fail for these reasons. ' + s.wrong.map(function (w, i) { return '"' + fill(w).replace(/\.$/, '') + '": ' + E10STRATWHY[si][i]; }).join(' '),
       meta: { kind: kind, scenario: E10STRAT.indexOf(s) } });
   };
 
@@ -1571,7 +1578,7 @@
     return { L: L, W: W, H: H, n: n, w: w, hh: hh, Wg: Wg, rf: rf, rc: rc, rw: rw, T: T, th: th, M: M, Af: Af, Aw: Aw, A: A, R: R, DF: DF };
   }
   function e10DayroomText(q, proj) {
-    return 'A classroom of ' + proj + ' is ' + q.L + ' ft by ' + q.W + ' ft with a ' + q.H + '-ft ceiling. Its window wall has ' + q.n + ' windows, each ' + q.w + ' ft wide by ' + q.hh + ' ft high (' + q.Wg + ' ft² of glass in all). The glass has a visible transmittance of ' + fx(q.T, 2) + ', the angle of visible sky seen from the middle of a window is ' + q.th + '°, and the maintenance factor is ' + fx(q.M, 2) +
+    return 'A classroom of ' + proj + ' is ' + q.L + ' ft by ' + q.W + ' ft with ' + (q.H === 11 ? 'an ' : 'a ') + q.H + '-ft ceiling. Its window wall has ' + q.n + ' windows, each ' + q.w + ' ft wide by ' + q.hh + ' ft high (' + q.Wg + ' ft² of glass in all). The glass has a visible transmittance of ' + fx(q.T, 2) + ', the angle of visible sky seen from the middle of a window is ' + q.th + '°, and the maintenance factor is ' + fx(q.M, 2) +
       '. Reflectances: floor ' + fx(q.rf, 2) + ', ceiling ' + fx(q.rc, 2) + ', walls ' + fx(q.rw, 2) + ' (the window wall area excludes the glass), and the glass counts as ' + fx(0.1, 2) + '. $A$ is the area of all interior surfaces, including the floor, ceiling, walls and glass, and $R$ is their area-weighted average reflectance. The average daylight factor is $\\text{DF} = T\\,W\\,\\theta\\,M/[A\\,(1 - R^2)]$ in percent, with $W$ the glass area and $\\theta$ in degrees. ';
   }
 
@@ -1607,7 +1614,7 @@
           prompt: e10DayroomText(q, proj) + 'Find the average daylight factor of the room, to the nearest 0.1%. Round only at the end.' + figs,
           v: q.DF, d: 1, tol: '0.1', unit: '%',
           hints: ['Find the surface areas first: floor, ceiling, walls net of the glass, and the glass; their sum is $A$.', 'Weight each reflectance by its area to get $R$, then evaluate $T W \\theta M / [A(1 - R^2)]$.'],
-          why: 'Floor and ceiling ' + q.Af + ' ft² each; walls $2(' + q.L + ' + ' + q.W + ')(' + q.H + ') - ' + q.Wg + ' = ' + q.Aw + '$ ft²; glass ' + q.Wg + ' ft². $A = ' + fmtc(q.A, 0) + '$ ft². $R = (' + fx(q.rf, 2) + ' \\times ' + q.Af + ' + ' + fx(q.rc, 2) + ' \\times ' + q.Af + ' + ' + fx(q.rw, 2) + ' \\times ' + q.Aw + ' + 0.1 \\times ' + q.Wg + ')/' + fmtc(q.A, 0) + ' = ' + fx(q.R, 3) + '$. $\\text{DF} = ' + fx(q.T, 2) + ' \\times ' + q.Wg + ' \\times ' + q.th + ' \\times ' + fx(q.M, 2) + '/[' + fmtc(q.A, 0) + ' \\times (1 - ' + fx(q.R * q.R, 3) + ')] = ' + fx(q.DF, 2) + '\\%$, or ' + fx(q.DF, 1) + '% to the nearest 0.1.',
+          why: 'Floor and ceiling ' + q.Af + ' ft² each; walls $2(' + q.L + ' + ' + q.W + ')(' + q.H + ') - ' + q.Wg + ' = ' + q.Aw + '$ ft²; glass ' + q.Wg + ' ft². $A = ' + tnum(q.A, 0) + '$ ft². $R = (' + fx(q.rf, 2) + ' \\times ' + q.Af + ' + ' + fx(q.rc, 2) + ' \\times ' + q.Af + ' + ' + fx(q.rw, 2) + ' \\times ' + q.Aw + ' + 0.1 \\times ' + q.Wg + ')/' + tnum(q.A, 0) + ' = ' + fx(q.R, 3) + '$. $\\text{DF} = ' + fx(q.T, 2) + ' \\times ' + q.Wg + ' \\times ' + q.th + ' \\times ' + fx(q.M, 2) + '/[' + tnum(q.A, 0) + ' \\times (1 - ' + fx(q.R * q.R, 3) + ')] = ' + fx(q.DF, 2) + '\\%$, or ' + fx(q.DF, 1) + '% to the nearest 0.1.',
           meta: meta,
         });
       }
@@ -1616,7 +1623,7 @@
         const Wk = tgt * q.A * (1 - Rr * Rr) / (q.T * q.th * q.M);
         if (Wk < 20) again();
         return e10Num({
-          prompt: 'A classroom of ' + proj + ' has interior surfaces of total area $A = ' + fmtc(q.A, 0) + '$ ft² with an area-weighted average reflectance $R = ' + fx(Rr, 3) + '$. Its glass has a visible transmittance of ' + fx(q.T, 2) + ', the angle of visible sky from the middle of a window is ' + q.th + '°, and the maintenance factor is ' + fx(q.M, 2) +
+          prompt: 'A classroom of ' + proj + ' has interior surfaces of total area $A = ' + tnum(q.A, 0) + '$ ft² with an area-weighted average reflectance $R = ' + fx(Rr, 3) + '$. Its glass has a visible transmittance of ' + fx(q.T, 2) + ', the angle of visible sky from the middle of a window is ' + q.th + '°, and the maintenance factor is ' + fx(q.M, 2) +
             '. The average daylight factor is $\\text{DF} = T\\,W\\,\\theta\\,M/[A\\,(1 - R^2)]$ in percent, with $W$ the glass area and $\\theta$ in degrees. What glass area is needed for an average daylight factor of ' + fx(tgt, 1) + '%, to the nearest whole number of square feet?',
           v: Wk, d: 0, unit: 'ft²',
           hints: ['Solve the average daylight factor formula for the glass area $W$.', '$W = \\text{DF}\\,A\\,(1 - R^2)/(T\\,\\theta\\,M)$, with the daylight factor in percent as the formula uses it.'],
@@ -1633,7 +1640,7 @@
         prompt: e10DayroomText(q, proj) + 'What is the average daylight factor of the room?' + figs,
         right: f(vals[0]), wrong: [f(vals[1]), f(vals[2]), f(vals[3])],
         hints: ['The area $A$ in the formula is the total area of all the room\'s interior surfaces, not just the floor.', 'The reflectance enters as $1 - R^2$, and the maintenance factor multiplies the glass term.'],
-        why: '$A = ' + fmtc(q.A, 0) + '$ ft², $R = ' + fx(q.R, 3) + '$, so $\\text{DF} = ' + fx(q.DF, 2) + '\\%$. ' + f(vals[1]) + ' uses $(1 - R)$ instead of $(1 - R^2)$; ' + f(vals[2]) + ' uses only the floor area for $A$; ' + f(vals[3]) + ' leaves out the maintenance factor.',
+        why: '$A = ' + tnum(q.A, 0) + '$ ft², $R = ' + fx(q.R, 3) + '$, so $\\text{DF} = ' + fx(q.DF, 2) + '\\%$. ' + f(vals[1]) + ' uses $(1 - R)$ instead of $(1 - R^2)$; ' + f(vals[2]) + ' uses only the floor area for $A$; ' + f(vals[3]) + ' leaves out the maintenance factor.',
         meta: meta,
       });
     }
@@ -1695,7 +1702,7 @@
     const kind = r.pick(['eui', 'savings', 'target-gas', 'source', 'fuel-table', 'tradeoff', 'eui-mc', 'savings-mc']), proj = r.pick(E10PROJ), b = e10Meter(r);
     if (kind === 'eui') {
       return e10Num({
-        prompt: 'In a year the meters of ' + proj + ', an invented office building of ' + fmtc(b.A, 0) + ' ft² of gross floor area, recorded ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. Find the site energy use intensity, in kBtu/(ft²·yr), to the nearest 0.1.',
+        prompt: 'In a year the meters of ' + proj + ', an invented building of ' + fmtc(b.A, 0) + ' ft² of gross floor area, recorded ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. Find the site energy use intensity, in kBtu/(ft²·yr), to the nearest 0.1.',
         v: b.eui, d: 1, unit: 'kBtu/(ft²·yr)',
         hints: ['Convert each fuel to kBtu before adding: electricity and gas cannot be added in their own units.', 'Divide the total kBtu by the gross floor area.'],
         why: 'Electricity: $' + tnum(b.kwh, 0) + ' \\times 3.412 = ' + tnum(b.kwh * 3.412, 0) + '$ kBtu. Gas: $' + tnum(b.th, 0) + ' \\times 100 = ' + tnum(b.th * 100, 0) + '$ kBtu. Total $' + tnum(b.kwh * 3.412 + b.th * 100, 0) + '$ kBtu. $\\text{EUI} = ' + tnum(b.kwh * 3.412 + b.th * 100, 0) + '/' + tnum(b.A, 0) + ' = ' + fx(b.eui, 2) + '$ kBtu/(ft²·yr), or ' + fx(b.eui, 1) + ' to the nearest 0.1.',
@@ -1705,7 +1712,7 @@
     if (kind === 'savings' || kind === 'savings-mc') {
       const f1 = r.pick([0.7, 0.75, 0.8, 0.85]), f2 = r.pick([0.6, 0.7, 0.8, 0.9]), bk = Math.round(b.kwh / f1 / 100) * 100, bt = Math.round(b.th / f2 / 10) * 10, eb = (bk * 3.412 + bt * 100) / b.A, ep = b.eui;
       const sv = 100 * (eb - ep) / eb;
-      const txt = 'The invented office building ' + proj + ' has ' + fmtc(b.A, 0) + ' ft² of gross floor area. A baseline building of the same size and use, meeting the reference code, would use ' + fmtc(bk, 0) + ' kWh of electricity and ' + fmtc(bt, 0) + ' therms of gas in a year. The proposed design is predicted to use ' + fmtc(b.kwh, 0) + ' kWh and ' + fmtc(b.th, 0) + ' therms. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. ';
+      const txt = e10Cap(proj) + ', an invented building, has ' + fmtc(b.A, 0) + ' ft² of gross floor area. A baseline building of the same size and use, meeting the reference code, would use ' + fmtc(bk, 0) + ' kWh of electricity and ' + fmtc(bt, 0) + ' therms of gas in a year. The proposed design is predicted to use ' + fmtc(b.kwh, 0) + ' kWh and ' + fmtc(b.th, 0) + ' therms. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. ';
       const meta = { kind: kind, A: b.A, kwh: b.kwh, th: b.th, bkwh: bk, bth: bt };
       if (kind === 'savings') {
         return e10Num({
@@ -1732,7 +1739,7 @@
       const T = r.step(40, 90, 5), ok = b.kwh * 3.412, mx = (T * b.A - ok) / 100;
       if (mx < 300) again();
       return e10Num({
-        prompt: 'The invented office building ' + proj + ' has ' + fmtc(b.A, 0) + ' ft² of gross floor area and uses ' + fmtc(b.kwh, 0) + ' kWh of electricity a year. The owner wants a site energy use intensity of no more than ' + T + ' kBtu/(ft²·yr). Using 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu, what is the most natural gas the building may use in a year, to the nearest 10 therms?',
+        prompt: e10Cap(proj) + ', an invented building, has ' + fmtc(b.A, 0) + ' ft² of gross floor area and uses ' + fmtc(b.kwh, 0) + ' kWh of electricity a year. The owner wants a site energy use intensity of no more than ' + T + ' kBtu/(ft²·yr). Using 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu, what is the most natural gas the building may use in a year, to the nearest 10 therms?',
         v: mx, d: -1, unit: 'therms',
         hints: ['The target EUI times the floor area is the building\'s whole annual allowance in kBtu.', 'Subtract the electricity (in kBtu) from the allowance and convert what is left to therms.'],
         why: 'Allowance: $' + T + ' \\times ' + tnum(b.A, 0) + ' = ' + tnum(T * b.A, 0) + '$ kBtu. Electricity uses $' + tnum(b.kwh, 0) + ' \\times 3.412 = ' + tnum(ok, 0) + '$ kBtu, leaving $' + tnum(T * b.A - ok, 0) + '$ kBtu, or $' + fx(mx, 1) + '$ therms. To the nearest 10 that is ' + fmtc(e10Round(mx, -1), 0) + ' therms.',
@@ -1742,7 +1749,7 @@
     if (kind === 'source') {
       const fe = r.pick([2.4, 2.8, 3.0]), fg = r.pick([1.0, 1.05, 1.1]), se = (b.kwh * 3.412 * fe + b.th * 100 * fg) / b.A;
       return e10Num({
-        prompt: 'The invented office building ' + proj + ' has ' + fmtc(b.A, 0) + ' ft² of gross floor area and uses ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas in a year. For this problem the source energy factors are ' + fx(fe, 2) + ' for electricity and ' + fx(fg, 2) + ' for natural gas (values given for this problem; they depend on the grid and the year). Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. Find the source energy use intensity, in kBtu/(ft²·yr), to the nearest 0.1.',
+        prompt: e10Cap(proj) + ', an invented building, has ' + fmtc(b.A, 0) + ' ft² of gross floor area and uses ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas in a year. For this problem the source energy factors are ' + fx(fe, 2) + ' for electricity and ' + fx(fg, 2) + ' for natural gas (values given for this problem; they depend on the grid and the year). Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu. Find the source energy use intensity, in kBtu/(ft²·yr), to the nearest 0.1.',
         v: se, d: 1, unit: 'kBtu/(ft²·yr)',
         hints: ['Convert each fuel to site kBtu first, then multiply each by its own source factor.', 'Add the source energies and divide by the gross floor area.'],
         why: 'Electricity: $' + tnum(b.kwh * 3.412, 0) + ' \\times ' + fx(fe, 2) + ' = ' + tnum(b.kwh * 3.412 * fe, 0) + '$ kBtu of source energy. Gas: $' + tnum(b.th * 100, 0) + ' \\times ' + fx(fg, 2) + ' = ' + tnum(b.th * 100 * fg, 0) + '$ kBtu. Total $' + tnum(b.kwh * 3.412 * fe + b.th * 100 * fg, 0) + '$ kBtu, so source EUI $= ' + fx(se, 2) + '$ kBtu/(ft²·yr), or ' + fx(se, 1) + ' to the nearest 0.1.',
@@ -1760,7 +1767,7 @@
         prompt: 'The meters of ' + proj + ', an invented building, recorded the annual fuel use in the table. Convert each fuel to site energy in kBtu with the conversion given, then to source energy with the source factor given (factors for this problem), rounding each entry to the nearest whole number and carrying the rounded site energy into the source calculation. Then add the totals. Give every entry to the nearest whole number.',
         header: ['Fuel', 'Annual use', 'Conversion', 'Site energy (kBtu)', 'Source factor', 'Source energy (kBtu)'], rows: rows,
         hints: ['Site energy is the use times the conversion factor to kBtu; source energy is the site energy times the source factor.', 'Add each column of kBtu for the totals; never add kWh, therms and gallons directly.'],
-        why: fl.map(function (f, i) { return f[0] + ': $' + tnum(use[i], 0) + ' \\times ' + fx(f[2], f[2] === 3.412 ? 3 : 1) + ' = ' + tnum(site[i], 0) + '$ kBtu site, $\\times ' + fx(fac[i], 2) + ' = ' + tnum(src[i], 0) + '$ kBtu source'; }).join('; ') + '. Totals: ' + tnum(st, 0) + ' kBtu site and ' + tnum(ss, 0) + ' kBtu source.',
+        why: fl.map(function (f, i) { return f[0] + ': $' + tnum(use[i], 0) + ' \\times ' + (f[2] === 3.412 ? '3.412' : e10N(f[2], 1)) + ' = ' + tnum(site[i], 0) + '$ kBtu site, $\\times ' + fx(fac[i], 2) + ' = ' + tnum(src[i], 0) + '$ kBtu source'; }).join('; ') + '. Totals: ' + fmtc(st, 0) + ' kBtu site and ' + fmtc(ss, 0) + ' kBtu source.',
         meta: { kind: kind, use: use, conv: fl.map(function (f) { return f[2]; }), fac: fac },
       });
     }
@@ -1769,7 +1776,7 @@
       const pw = mw - r.pick([0.015, 0.02, 0.025]), pr = mr - r.pick([0.004, 0.006, 0.008]), allowed = mw * Aw + mr * Ar + mg * Ag, Ug = (allowed - pw * Aw - pr * Ar) / Ag;
       if (Ug < 0.2 || Ug > 0.9) again();
       return e10Num({
-        prompt: 'The code excerpt written for this problem (the code in force for the project) allows the total-UA trade-off: the building complies if the proposed $\\sum U A$ is no more than $\\sum U_{max} A$ for the same areas, with maximum U-factors (Btu/(h·ft²·°F)) of ' + fx(mw, 3) + ' for walls, ' + fx(mr, 3) + ' for roofs and ' + fx(mg, 2) + ' for glazing. The invented office building ' + proj + ' has ' + fmtc(Aw, 0) + ' ft² of net wall, ' + fmtc(Ar, 0) + ' ft² of roof and ' + fmtc(Ag, 0) + ' ft² of glazing. The design proposes $U = ' + fx(pw, 3) + '$ for the walls and $U = ' + fx(pr, 3) + '$ for the roof. What is the highest glazing U-factor that still complies, to two decimal places?',
+        prompt: 'The code excerpt written for this problem (the code in force for the project) allows the total-UA trade-off: the building complies if the proposed $\\sum U A$ is no more than $\\sum U_{max} A$ for the same areas, with maximum U-factors (Btu/(h·ft²·°F)) of ' + fx(mw, 3) + ' for walls, ' + fx(mr, 3) + ' for roofs and ' + fx(mg, 2) + ' for glazing. ' + e10Cap(proj) + ', an invented building, has ' + fmtc(Aw, 0) + ' ft² of net wall, ' + fmtc(Ar, 0) + ' ft² of roof and ' + fmtc(Ag, 0) + ' ft² of glazing. The design proposes $U = ' + fx(pw, 3) + '$ for the walls and $U = ' + fx(pr, 3) + '$ for the roof. What is the highest glazing U-factor that still complies, to two decimal places?',
         v: Ug, d: 2, unit: 'Btu/(h·ft²·°F)',
         hints: ['Find the allowed total UA by applying the maximum U-factors to all three areas.', 'Subtract the proposed wall and roof UA from it and divide what is left by the glazing area.'],
         why: 'Allowed: $' + fx(mw, 3) + ' \\times ' + tnum(Aw, 0) + ' + ' + fx(mr, 3) + ' \\times ' + tnum(Ar, 0) + ' + ' + fx(mg, 2) + ' \\times ' + tnum(Ag, 0) + ' = ' + tnum(allowed, 1) + '$ Btu/(h·°F). The proposed walls and roof use $' + fx(pw, 3) + ' \\times ' + tnum(Aw, 0) + ' + ' + fx(pr, 3) + ' \\times ' + tnum(Ar, 0) + ' = ' + tnum(pw * Aw + pr * Ar, 1) + '$, leaving $' + tnum(allowed - pw * Aw - pr * Ar, 1) + '$ for the glass: $U_g = ' + fx(Ug, 3) + '$, or ' + fx(Ug, 2) + ' to two decimal places. The better walls and roof buy a poorer window.',
@@ -1782,7 +1789,7 @@
     if (!spread(vals, 0.04)) again();
     const f = function (x) { return fx(x, 1) + ' kBtu/(ft²·yr)'; };
     return mc(r, {
-      prompt: 'In a year the meters of ' + proj + ', an invented office building, recorded ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas. The building has ' + fmtc(b.A, 0) + ' ft² of gross floor area, of which ' + fmtc(net, 0) + ' ft² is net rentable. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu, and report the energy use intensity on the gross floor area. What is the site EUI?',
+      prompt: 'In a year the meters of ' + proj + ', an invented building, recorded ' + fmtc(b.kwh, 0) + ' kWh of electricity and ' + fmtc(b.th, 0) + ' therms of natural gas. The building has ' + fmtc(b.A, 0) + ' ft² of gross floor area, of which ' + fmtc(net, 0) + ' ft² is net rentable. Use 1 kWh = 3.412 kBtu and 1 therm = 100 kBtu, and report the energy use intensity on the gross floor area. What is the site EUI?',
       right: f(vals[0]), wrong: [f(vals[1]), f(vals[2]), f(vals[3])],
       hints: ['Convert both fuels to kBtu, add them, and divide by the gross floor area.', 'One therm is 100 kBtu and one kWh is 3.412 kBtu.'],
       why: 'Total site energy is $' + tnum(b.kwh * 3.412 + b.th * 100, 0) + '$ kBtu, so $\\text{EUI} = ' + tnum(b.kwh * 3.412 + b.th * 100, 0) + '/' + tnum(b.A, 0) + ' = ' + fx(right, 1) + '$. ' + f(vals[1]) + ' adds kWh to kBtu of gas without converting the electricity; ' + f(vals[2]) + ' divides by the net rentable area instead of the gross area; ' + f(vals[3]) + ' counts a therm as 10 kBtu.',
@@ -1791,11 +1798,22 @@
   };
 
   // ---------- C10-12 Simulation in outline ----------
+  // why each wrong choice of E10SIM fails (same order as its wrong array), and a pair of hints for each scenario
+  const E10SIMWHY = [
+    ['Meters record what the building actually used; a 40% gap points to inputs such as weather, schedules or plug loads that need checking, so the bills are not simply wrong.', 'Tuning an input to a value that is not true makes the totals match for the wrong reason and hides the real cause.', 'A finer time step changes numerical detail, not wrong inputs such as schedules or plug loads, so the gap would remain.'],
+    ['The annual energy use intensity is a result the program calculates from its inputs.', 'The peak heating load is a result calculated from the envelope, the schedules and the weather.', 'The hours that rooms are too warm are a result of the run, not something the designer enters.'],
+    ['Changing several inputs at once cannot show which one caused the difference.', 'Another building has a different design, use and weather, so its bills do not test this change.', 'A different weather file changes the result for reasons other than the glazing, so the comparison is no longer fair.'],
+    ['An engine can be validated and still give a wrong answer from a wrong input; a result three times too large is a signal to look for an input error.', 'Adjusting the answer to match an expectation hides a possible error instead of finding it.', 'Deleting an input that is hard to know removes a real heat loss and hides the discrepancy.']];
+  const E10SIMHINT = [
+    ['Ask which inputs of a simulation come from the real building: weather, schedules, equipment and occupancy.', 'Look for the response that checks the model against evidence from the building.'],
+    ['Ask which numbers a designer types in and which numbers the program works out.', 'An input describes the building or its use; a result is what the run reports back.'],
+    ['To see what one change does, only that change should differ between the two runs.', 'Everything else, including the weather and the schedules, should stay the same.'],
+    ['A simulation gives a wrong answer when an input is wrong, however good the engine is.', 'A rough check by hand shows whether the result is the right size.']];
   const E10SIM = [
-    { sit: 'The invented office building {P} was modeled with an energy simulation, which predicted 40% less annual energy than the first year of utility bills showed. What is the best first step in finding the cause?', right: 'Calibrate the model: compare its weather file, occupancy schedules and plug loads with what actually happened in the building.', wrong: ['Accept the bills as wrong, because a simulation is more accurate than meters.', 'Change the wall R-values until the totals match, whatever the actual walls are.', 'Rerun the same model with a finer time step and report the new total.'], key: 'calibrate' },
-    { sit: 'A designer of {P}, an invented school, sets up an energy model. Which of the following is an input to the simulation rather than a result it produces?', right: 'The R-value of the roof assembly.', wrong: ['The annual energy use intensity.', 'The peak heating load.', 'The number of hours the rooms are predicted to be too warm.'], key: 'R-value' },
-    { sit: 'The team for {P}, an invented library, wants to know whether a larger south window area saves energy. They have one model of the current design. Which approach gives a result they can trust?', right: 'Change only the south glazing area, keep the weather file, schedules and every other input the same, and compare the two results.', wrong: ['Change the window area, the HVAC type and the schedules together, then compare.', 'Compare the new model with a different building\'s bills.', 'Use a different weather file for the second run to test robustness.'], key: 'only the south glazing' },
-    { sit: 'A simulation of {P}, an invented clinic, reports a peak heating load that is three times what the designer expected. Before trusting or changing the design, what should the designer do?', right: 'Check the result against a quick hand estimate of the envelope $UA$ and air leakage at the design temperature difference.', wrong: ['Trust the software, because its engine is validated.', 'Round the result down to the number expected and move on.', 'Delete the air leakage input, since it is the hardest to know.'], key: 'hand estimate' },
+    { sit: 'An energy simulation of {P}, an invented project, predicted 40% less annual energy than the first year of utility bills showed. What is the best first step in finding the cause?', right: 'Calibrate the model: compare its weather file, occupancy schedules and plug loads with what actually happened in the building.', wrong: ['Accept the bills as wrong, because a simulation is more accurate than meters.', 'Change the wall R-values until the totals match, whatever the actual walls are.', 'Rerun the same model with a finer time step and report the new total.'], key: 'calibrate' },
+    { sit: 'A designer sets up an energy model of {P}, an invented project. Which of the following is an input to the simulation rather than a result it produces?', right: 'The R-value of the roof assembly.', wrong: ['The annual energy use intensity.', 'The peak heating load.', 'The number of hours the rooms are predicted to be too warm.'], key: 'R-value' },
+    { sit: 'The team for {P}, an invented project, wants to know whether a larger south window area saves energy. They have one model of the current design. Which approach gives a result they can trust?', right: 'Change only the south glazing area, keep the weather file, schedules and every other input the same, and compare the two results.', wrong: ['Change the window area, the HVAC type and the schedules together, then compare.', 'Compare the new model with a different building\'s bills.', 'Use a different weather file for the second run to test robustness.'], key: 'only the south glazing' },
+    { sit: 'A simulation of {P}, an invented project, reports a peak heating load that is three times what the designer expected. Before trusting or changing the design, what should the designer do?', right: 'Check the result against a quick hand estimate of the envelope $UA$ and air leakage at the design temperature difference.', wrong: ['Trust the software, because its engine is validated.', 'Round the result down to the number expected and move on.', 'Delete the air leakage input, since it is the hardest to know.'], key: 'hand estimate' },
   ];
 
   G['C10-12'] = function (r) {
@@ -1804,7 +1822,7 @@
       const UA = r.step(300, 1200, 50), tset = r.pick([68, 70, 72]), q1 = r.step(4000, 14000, 500), q2 = r.step(0, 6000, 500);
       const Q = q1 + q2, tb = tset - Q / UA;
       if (tb < 20 || tb > 62) again();
-      const txt = 'The invented building ' + proj + ' has a heat loss coefficient of $UA = ' + fmtc(UA, 0) + '$ Btu/(h·°F) for envelope and air leakage together. The thermostat is set at ' + tset + '°F. In the hours considered, internal gains average ' + fmtc(q1, 0) + ' Btu/h' + (q2 ? ' and solar gains average ' + fmtc(q2, 0) + ' Btu/h' : ' and there is no useful solar gain') + '. ';
+      const txt = e10Cap(proj) + ', an invented building, has a heat loss coefficient of $UA = ' + tnum(UA, 0) + '$ Btu/(h·°F) for envelope and air leakage together. The thermostat is set at ' + tset + '°F. In the hours considered, internal gains average ' + fmtc(q1, 0) + ' Btu/h' + (q2 ? ' and solar gains average ' + fmtc(q2, 0) + ' Btu/h' : ' and there is no useful solar gain') + '. ';
       const meta = { kind: kind, UA: UA, tset: tset, q1: q1, q2: q2 };
       if (kind === 'balance-point') {
         return e10Num({
@@ -1836,10 +1854,10 @@
       const rows = bins.map(function (t, i) { return [e10S(t, 0) + '°F', fmtc(hrs[i], 0), e10B(load[i], 0), e10B(en[i], 0)]; });
       rows.push(['Total', fmtc(e10Sum(hrs), 0), '—', e10B(total, 0)]);
       return tb({
-        prompt: 'The invented building ' + proj + ' has $UA = ' + fmtc(UA, 0) + '$ Btu/(h·°F) and a thermostat set point of ' + tset + '°F. Its internal and solar gains average ' + fmtc(Q, 0) + ' Btu/h. In a bin analysis the year\'s hours are sorted into outdoor-temperature bins, listed below with the hours in each. Find the balance point, then for each bin the heating load while the bin lasts, $UA(T_{bal} - T_{bin})$, and the heating energy of the bin in kBtu, to the nearest whole number. Add the energies for the total.',
+        prompt: e10Cap(proj) + ', an invented building, has $UA = ' + tnum(UA, 0) + '$ Btu/(h·°F) and a thermostat set point of ' + tset + '°F. Its internal and solar gains average ' + fmtc(Q, 0) + ' Btu/h. In a bin analysis the year\'s hours are sorted into outdoor-temperature bins, listed below with the hours in each. Find the balance point, then for each bin the heating load while the bin lasts, $UA(T_{bal} - T_{bin})$, and the heating energy of the bin in kBtu, to the nearest whole number. Add the energies for the total.',
         header: ['Bin temperature', 'Hours in bin', 'Heating load (Btu/h)', 'Heating energy (kBtu)'], rows: rows,
         hints: ['The balance point is $T_{set} - Q_{gains}/UA$; every bin listed is colder than it.', 'Energy is load times hours, divided by 1,000 to give kBtu.'],
-        why: 'Balance point $' + tset + ' - ' + tnum(Q, 0) + '/' + tnum(UA, 0) + ' = ' + tbal + '$°F. ' + bins.map(function (t, i) { return 'At ' + e10S(t, 0) + '°F the load is $' + tnum(UA, 0) + ' \\times (' + tbal + ' - ' + e10P(t, 0) + ') = ' + tnum(load[i], 0) + '$ Btu/h, and $' + tnum(load[i], 0) + ' \\times ' + hrs[i] + ' / 1000 = ' + en[i] + '$ kBtu'; }).join('; ') + '. Total ' + total + ' kBtu.',
+        why: 'Balance point $' + tset + ' - ' + tnum(Q, 0) + '/' + tnum(UA, 0) + ' = ' + tbal + '$°F. ' + bins.map(function (t, i) { return (i ? 'at ' : 'At ') + e10S(t, 0) + '°F the load is $' + tnum(UA, 0) + ' \\times (' + tbal + ' - ' + e10P(t, 0) + ') = ' + tnum(load[i], 0) + '$ Btu/h, and $' + tnum(load[i], 0) + ' \\times ' + hrs[i] + ' / 1000 = ' + tnum(en[i], 0) + '$ kBtu'; }).join('; ') + '. Total ' + fmtc(total, 0) + ' kBtu.',
         meta: { kind: kind, UA: UA, tset: tset, Q: Q, bins: bins, hours: hrs },
       });
     }
@@ -1863,7 +1881,7 @@
       const T1 = T0 + (Q - UA * (T0 - Tout)) * dt / C, T2 = T1 + (Q - UA * (T1 - Tout)) * dt / C;
       if (Math.abs(T1 - T0) < 0.15 || Math.abs(T1 - T0) > 3) again();
       return e10Num({
-        prompt: 'A simple time-step model treats the invented room ' + proj + ' as one lumped mass: $T_{k+1} = T_k + \\big(Q - UA\\,(T_k - T_{out})\\big)\\,\\Delta t / C$. Use $UA = ' + fmtc(UA, 0) + '$ Btu/(h·°F), heat capacity $C = ' + fmtc(C, 0) + '$ Btu/°F, free heat gain $Q = ' + fmtc(Q, 0) + '$ Btu/h, outdoor temperature ' + Tout + '°F and a time step $\\Delta t = ' + dt + '$ h. The room starts at ' + T0 + '°F. Carry full precision between steps. What is the room temperature after two time steps, to two decimal places?',
+        prompt: 'A simple time-step model treats a room of ' + proj + ', an invented building, as one lumped mass: $T_{k+1} = T_k + \\big(Q - UA\\,(T_k - T_{out})\\big)\\,\\Delta t / C$. Use $UA = ' + tnum(UA, 0) + '$ Btu/(h·°F), heat capacity $C = ' + tnum(C, 0) + '$ Btu/°F, free heat gain $Q = ' + tnum(Q, 0) + '$ Btu/h, outdoor temperature ' + Tout + '°F and a time step $\\Delta t = ' + dt + '$ h. The room starts at ' + T0 + '°F. Carry full precision between steps. What is the room temperature after two time steps, to two decimal places?',
         v: T2, d: 2, unit: '°F',
         hints: ['Step 1: the net heat is $Q - UA(T_0 - T_{out})$; multiply by $\\Delta t$ and divide by $C$ to get the temperature change.', 'Use the new temperature as the starting point for the second step, with the same $Q$ and $T_{out}$.'],
         why: 'Step 1: $T_1 = ' + T0 + ' + (' + tnum(Q, 0) + ' - ' + tnum(UA, 0) + '(' + T0 + ' - ' + Tout + '))(' + dt + ')/' + tnum(C, 0) + ' = ' + fx(T1, 3) + '$°F. Step 2: $T_2 = ' + fx(T1, 3) + ' + (' + tnum(Q, 0) + ' - ' + tnum(UA, 0) + '(' + fx(T1, 3) + ' - ' + Tout + '))(' + dt + ')/' + tnum(C, 0) + ' = ' + fx(T2, 3) + '$°F, or ' + fx(T2, 2) + ' to two decimal places. The room drifts toward the temperature where gains equal losses, $T_{out} + Q/UA$.',
@@ -1873,8 +1891,8 @@
     const si = r.int(0, E10SIM.length - 1), s = E10SIM[si];
     return mc(r, {
       prompt: s.sit.replace('{P}', proj), right: s.right, wrong: s.wrong,
-      hints: ['A simulation reports what its inputs imply; ask where the inputs come from and how the result can be checked.', 'Prefer the response that tests the model against evidence, not the one that changes numbers until a total looks right.'],
-      why: s.right + ' The other responses either trust the output without evidence or alter inputs without a reason, which hides errors instead of finding them.',
+      hints: E10SIMHINT[si],
+      why: s.right + ' The other choices fail for these reasons. ' + s.wrong.map(function (w, i) { return '"' + w.replace(/\.$/, '') + '": ' + E10SIMWHY[si][i]; }).join(' '),
       meta: { kind: kind, scenario: si },
     });
   };
@@ -3930,14 +3948,14 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       if (Math.abs(mg) < Math.max(200, 4 * tl)) again();
       const rows = [['Perimeter $P$ (ft)', { v: P, tol: 0 }], ['Frontage length $F$ on sides at least 20 ft wide (ft)', { v: F, tol: 0 }], ['$F/P$', { v: fp, tol: 0.0005 }],
         ['Width $W$ (ft): the average width of the qualifying sides weighted by length, each side counted as no more than 30 ft', { v: Wr, tol: 0.0005 }], ['Frontage increase $I_f$', { v: If, tol: 0.001 }],
-        ['Allowable area per story $A_a$ (ft\u00b2)', { v: Aa, tol: tl }], ['Does the proposed story comply (area no more than $A_a$)? Enter 1 for yes, 0 for no', { v: mg >= 0 ? 1 : 0, tol: 0 }]];
+        ['Allowable area per story $A_a$ (ft\u00b2)', { v: Aa, tol: tl }], ['Does the story comply (its area is no more than $A_a$)? Enter 1 for yes, 0 for no', { v: mg >= 0 ? 1 : 0, tol: 0 }]];
       return tb({
         prompt: 'A one-story Group B building ' + L + ' ft by ' + Wd + ' ft has the open space and public ways below on its four sides (invented site).' + fig(k14Front(sd, false)) +
           'Use $I_f = \\left(\\dfrac{F}{P} - 0.25\\right)\\dfrac{W}{30}$, where $F$ is the length of perimeter that faces a public way or open space at least 20 ft wide, $P$ is the perimeter and $W$ is the average width of those open spaces, weighted by the length of each side and with each width taken as no more than 30 ft. The tabular area is $A_t$ = ' + fmtc(At, 0) +
           ' ft\u00b2 (invented), the sprinkler increase is $I_s$ = ' + (Is ? '2.0 (sprinklered throughout)' : '0 (not sprinklered)') + ', and $A_a = A_t(1 + I_f + I_s)$. The building has one story, which fills the whole ' + L + ' ft by ' + Wd + ' ft plan, so the story is ' + fmtc(a, 0) + ' ft\u00b2. Fill in each step. Round $F/P$, $W$ and $I_f$ to three decimal places and carry the rounded values forward; round the areas to the nearest whole ft\u00b2.',
         header: ['Step', 'Value'], rows: rows,
         hints: ['The perimeter is twice the sum of the two dimensions; the frontage $F$ adds the lengths of the sides whose open space is at least 20 ft wide.', 'Weight each qualifying width (capped at 30 ft) by its side length to get $W$, then use the formula for $I_f$ and finish with $A_a$.'],
-        why: '$P = 2(' + L + ' + ' + Wd + ') = ' + P + '$ ft. The qualifying sides are ' + qual.join(', ') + ', so $F = ' + F + '$ ft and $F/P = ' + fx(fp, 3) + '$. $W$ = ' + fx(Wr, 3) + ' ft. $I_f = (' + fx(fp, 3) + ' - 0.25)(' + fx(Wr, 3) + '/30) = ' + fx(If, 3) + '$. $A_a = ' + fmtc(At, 0) + '(1 + ' + fx(If, 3) + ' + ' + Is + ') = ' + fmtc(Aa, 0) + '$ ft\u00b2. The proposed story is ' + fmtc(a, 0) + ' ft\u00b2, which is ' + fmtc(Math.abs(mg), 0) + ' ft\u00b2 ' + (mg >= 0 ? 'under' : 'over') + ' the allowable area, so it ' + (mg >= 0 ? 'complies' : 'does not comply') + '.',
+        why: '$P = 2(' + L + ' + ' + Wd + ') = ' + P + '$ ft. The qualifying sides are ' + qual.join(', ') + ', so $F = ' + F + '$ ft and $F/P = ' + fx(fp, 3) + '$. $W$ = ' + fx(Wr, 3) + ' ft. $I_f = (' + fx(fp, 3) + ' - 0.25)(' + fx(Wr, 3) + '/30) = ' + fx(If, 3) + '$. $A_a = ' + fmtc(At, 0) + '(1 + ' + fx(If, 3) + ' + ' + Is + ') = ' + fmtc(Aa, 0) + '$ ft\u00b2. The story is ' + fmtc(a, 0) + ' ft\u00b2, which is ' + fmtc(Math.abs(mg), 0) + ' ft\u00b2 ' + (mg >= 0 ? 'under' : 'over') + ' the allowable area, so it ' + (mg >= 0 ? 'complies' : 'does not comply') + '.',
         meta: { kind: kind, L: L, W: Wd, sides: sd, At: At, Is: Is, a: a } });
     }
     if (kind === 'stories') {
@@ -4012,7 +4030,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       return hot({
         prompt: 'The plan shows five rooms of a building, lettered A to E. Their uses, areas and invented occupant load factors are in the table. Deductions (closets and equipment spaces) are subtracted only where the factor is based on net area; where it is based on gross area, use the gross area. Each room\u2019s load is rounded up to a whole number.\n\n' + tab + '\nClick the room with the largest occupant load.',
         drawing: d, answer: ['room-' + k14LET[k].toLowerCase()],
-        hints: ['Find the area used in each room (gross or net as the basis says) and divide it by the room\u2019s factor.', 'The largest room is not necessarily the one with the largest load, because the factors differ.'],
+        hints: ['Find the area used in each room (gross or net as the basis says) and divide it by the room\u2019s factor.', 'The room with the largest area is not necessarily the one with the largest load, because the factors differ.'],
         why: 'The loads are ' + rooms.map(function (q, j) { return k14LET[j] + ' = ' + q.load; }).join(', ') + ' occupants (area used divided by the factor, rounded up). The largest is room ' + k14LET[k] + ', ' + mx + ' occupants.',
         meta: { kind: 'hot-largest', rooms: rooms.map(function (q, j) { return { id: 'room-' + k14LET[j].toLowerCase(), f: q.f, basis: q.basis, gross: q.gross, ded: q.ded }; }) } });
     }
@@ -4061,7 +4079,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     const right = k14Up(used / u[1]), w1 = k14Up(alt / u[1]), w2 = k14Dn(used / u[1]), w3 = k14Up(used / other[1]);
     if (!spread([right, w1, w2, w3], 0.02)) continue;
     return k14Mc(r, {
-      prompt: 'A space of ' + fmtc(gross, 0) + ' ft\u00b2 gross, with ' + ded + ' ft\u00b2 of closets and equipment space, is used as ' + u[0].toLowerCase() + '. The invented table of factors (ft\u00b2 per occupant) is:\n\n' + k14Md(['Use', 'Factor', 'Basis'], tabu.map(function (q) { return [q[0], String(q[1]), q[2]]; })) +
+      prompt: 'A space of ' + fmtc(gross, 0) + ' ft\u00b2 gross, with ' + ded + ' ft\u00b2 of closets and equipment space, has the use \u201c' + u[0].toLowerCase() + '\u201d in the invented table of factors (ft\u00b2 per occupant) below:\n\n' + k14Md(['Use', 'Factor', 'Basis'], tabu.map(function (q) { return [q[0], String(q[1]), q[2]]; })) +
         '\nWhat is the occupant load of the space, rounded up to a whole occupant?',
       right: right + ' occupants', wrong: [
         { t: w1 + ' occupants', why: 'it used the ' + (u[2] === 'net' ? 'gross' : 'net') + ' area, but the factor for ' + u[0].toLowerCase() + ' is based on the ' + u[2] + ' area.' },
@@ -4076,7 +4094,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
 
   // ===== C14-06: means of egress =====
   const k14Exits = function (N) { return N <= 49 ? 1 : N <= 500 ? 2 : N <= 1000 ? 3 : 4; };
-  const k14ExT = 'Exits required by occupant load: 1 exit for a load up to 49, 2 exits for 50 to 500, 3 exits for 501 to 1,000, and 4 exits for more than 1,000.';
+  const k14ExT = 'Use these invented exit counts, which depend on the occupant load: 1 exit for a load up to 49, 2 exits for 50 to 500, 3 exits for 501 to 1,000, and 4 exits for more than 1,000.';
 
   G['C14-06'] = function (r) {
     const kind = r.pick(['exits', 'width', 'doors', 'sep', 'travel', 'widthmc', 'parts', 'hot']);
@@ -4216,7 +4234,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
   const k14Door = function (wall, cat) { return wall >= 3 ? 3 : wall >= 2 ? 1.5 : wall >= 1 ? (cat === 'exit' ? 1 : 0.75) : 0; };
   const k14SepMat = function () { return '\n\n' + k14Md([''].concat(k14GL.map(function (g) { return 'Group ' + g; })), k14GL.map(function (a) { return ['Group ' + a].concat(k14GL.map(function (b) { return String(k14Sep(a, b, false)); })); })) + '\n'; };
   const k14DoorTab = k14Md(['Wall rating', 'Required door (fire-protection) rating'], [['3 h', '3 h'], ['2 h', '1.5 h'], ['1 h, exit or shaft enclosure', '1 h'], ['1 h, any other wall', '0.75 h']]);
-  const k14SprRule = ' Where the building is sprinklered throughout, each required separation between occupancies is reduced by 1 h, but not below 1 h.';
+  const k14SprRule = 'Where the building is sprinklered throughout, each required separation between occupancies is reduced by 1 h, but not below 1 h.';
 
   G['C14-07'] = function (r) {
     const kind = r.pick(['sep', 'openings', 'door', 'schedule', 'hot']);
@@ -4250,7 +4268,10 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
         if (stair) { const n = r.int(2, 6); wall = n >= 4 ? 2 : 1; cat = 'exit'; desc = 'the enclosure of an exit stair that connects ' + n + ' stories'; ctx = 'In this problem an exit stair enclosure that connects 4 or more stories must be rated 2 h, and one that connects fewer than 4 stories must be rated 1 h.'; }
         else { const g = k14Take(r, k14GL, 2); wall = k14Sep(g[0], g[1], spr); cat = 'other'; desc = 'the wall that separates a Group ' + g[0] + ' occupancy from a Group ' + g[1] + ' occupancy in a building that is ' + (spr ? '' : 'not ') + 'sprinklered throughout'; ctx = 'The invented table gives the required rating of the separation between two occupancies, in hours.' + k14SepMat() + k14SprRule; }
         const right = k14Door(wall, cat), vals = [3, 1.5, 1, 0.75], labs = { 3: 'a 3 h wall', 1.5: 'a 2 h wall', 1: 'a 1 h exit or shaft enclosure', 0.75: 'any other 1 h wall' };
-        const wr = vals.filter(function (v) { return v !== right; }).map(function (v) { return { t: k14Hrs(v), why: 'it is the door rating for ' + labs[v] + ', the wrong row of the table' + (v === wall ? ' (a door is not simply given the wall\u2019s own rating)' : '') + '.' }; });
+        const wr = vals.filter(function (v) { return v !== right; }).map(function (v) {
+          return { t: k14Hrs(v), why: v === wall ? 'it gives the door the same 1 h rating as the wall, but a 1 h wall that is not an exit or shaft enclosure takes a 0.75 h door.' :
+            'it is the door rating for ' + labs[v] + ', not for this wall, which is rated ' + wall + ' h' + (wall === 1 ? (cat === 'exit' ? ' and is an exit or shaft enclosure' : ' and is not an exit or shaft enclosure') : '') + '.' };
+        });
         return k14Mc(r, {
           prompt: 'A door will be placed in ' + desc + '. ' + ctx + ' The invented table of door ratings by wall rating is:\n\n' + k14DoorTab + '\nWhat fire-protection rating must the door have?',
           right: k14Hrs(right), wrong: wr,
@@ -4305,9 +4326,9 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
         { t: 'Sprinklers lengthen the allowed travel distance but leave the required separation of the exits at one-half of the diagonal.', why: 'the problem\u2019s rules also reduce the separation to one-third of the diagonal where sprinklered throughout.' },
         { t: 'Sprinklers increase the required separation of the exits to two-thirds of the diagonal, so the exits must be farther apart.', why: 'the rule goes the other way: a sprinklered building needs less separation, one-third of the diagonal.' }] },
     { stem: 'Which statement about the limits of a sprinkler credit is correct?',
-      right: 'A credit that depends on sprinklers throughout is lost if the system is not designed, installed and kept in service; a closed shut-off valve removes every credit at once.',
+      right: 'A credit that depends on sprinklers throughout assumes a system that is designed and installed to the standard and kept in service, so the credit is only as reliable as the system\u2019s maintenance and supervision.',
       wrong: [{ t: 'The credits apply in full where only the corridors are sprinklered.', why: 'the credits require sprinklers throughout the building.' },
-        { t: 'A sprinkler credit may be taken again for the same purpose by another provision, so the increases always add.', why: 'the adopted code lists exceptions in which an increase cannot be used twice for the same purpose.' },
+        { t: 'Sprinkler credits can always be combined, so one system may be used to take every increase and every reduction that the code offers.', why: 'the adopted code names provisions in which the same system may not be credited twice for the same purpose.' },
         { t: 'Once the building is approved, the credits remain even if the system is later shut off for years.', why: 'the code requires supervision and maintenance because the credits depend on the system working.' }] },
     { stem: 'A large Group S building is divided into two fire areas by a rated fire barrier. In this problem automatic sprinklers are required when a fire area exceeds 12,000 ft\u00b2. Which statement is correct?',
       right: 'Each fire area is compared with the 12,000 ft\u00b2 threshold separately, so the division can keep both below it, at the cost of the rated barrier and its openings.',
@@ -4323,7 +4344,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       right: 'Yes: the allowable area per story is $A_t(1 + I_f + I_s)$, so a sprinkler increase $I_s$ enlarges it and may bring the story within the limit.',
       wrong: [{ t: 'No: sprinklers increase only the allowable height and stories, never the area.', why: 'the problem\u2019s rules add $I_s$ to the area factor as well as adding a story and 20 ft of height.' },
         { t: 'Yes, but only if the building gives up its frontage increase, because the two increases cannot be combined.', why: 'the formula adds $I_f$ and $I_s$ together.' },
-        { t: 'Yes, because the sprinkler increase replaces the tabular area with a fixed unlimited area for every group.', why: 'the increase multiplies the tabular area; it does not make the area unlimited.' }] }
+        { t: 'Yes, because the sprinkler increase replaces the tabular area with one fixed area that is the same for every group.', why: 'in this problem the increase is added to the factor that multiplies each group\u2019s own tabular area; it does not replace it.' }] }
   ];
 
   G['C14-08'] = function (r) {
@@ -4331,12 +4352,14 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     if (kind === 'margin') {
       const L = r.step(100, 240, 10), Wd = r.step(60, 140, 10), P = 2 * (L + Wd), F = r.step(Math.round(P * 0.35 / 10) * 10, Math.round(P * 0.85 / 10) * 10, 10), W = r.pick([20, 24, 26, 30]);
       if (F / P <= 0.3) again();
-      const If = (F / P - 0.25) * W / 30, At = r.step(12000, 30000, 1000), A1 = At * (1 + If), A2 = At * (1 + If + 2);
-      const a = Math.round(A1 * r.step(1.05, 1.5, 0.05) / 10) * 10;
+      const If = (F / P - 0.25) * W / 30, a = L * Wd; // the story fills the whole plan, so its area follows from the dimensions
+      const atLo = Math.ceil(Math.max(3000, (a + 500) / (3 + If) + 1) / 500) * 500, atHi = Math.floor(a / ((1 + If) * 1.05) / 500) * 500;
+      if (atHi < atLo) again();
+      const At = r.step(atLo, atHi, 500), A1 = At * (1 + If), A2 = At * (1 + If + 2);
       if (a >= A2 - 500) again();
       const ans = roundTo(A2 - a, 0);
       return num({
-        prompt: 'A Group B building ' + L + ' ft by ' + Wd + ' ft has ' + F + ' ft of its perimeter facing a public way or open space ' + W + ' ft wide. The tabular area is $A_t$ = ' + fmtc(At, 0) + ' ft\u00b2. Use $I_f = \\left(\\dfrac{F}{P} - 0.25\\right)\\dfrac{W}{30}$ (with $W$ no more than 30 ft), the sprinkler increase $I_s = 2.0$ for a building sprinklered throughout, and $A_a = A_t(1 + I_f + I_s)$. The story would be ' +
+        prompt: 'A one-story Group B building ' + L + ' ft by ' + Wd + ' ft has ' + F + ' ft of its perimeter facing a public way or open space ' + W + ' ft wide. The tabular area is $A_t$ = ' + fmtc(At, 0) + ' ft\u00b2 (invented). Use $I_f = \\left(\\dfrac{F}{P} - 0.25\\right)\\dfrac{W}{30}$ (with $W$ no more than 30 ft), the sprinkler increase $I_s = 2.0$ for a building sprinklered throughout, and $A_a = A_t(1 + I_f + I_s)$. The single story fills the whole plan, so it is ' +
           fmtc(a, 0) + ' ft\u00b2, which is more than the unsprinklered allowable area. How many ft\u00b2 below the sprinklered allowable area is the story? Round only at the end, to the nearest whole ft\u00b2.',
         answer: ans, tol: '1', unit: 'ft\u00b2',
         hints: ['Find the perimeter, then $F/P$ and the frontage increase $I_f$.', 'Compute the sprinklered allowable area $A_t(1 + I_f + I_s)$ and subtract the area of the story.'],
@@ -4385,7 +4408,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     }
     const q = r.pick(k14Spr), wr = k14Take(r, q.wrong, 3);
     return k14Mc(r, { prompt: q.stem + ' (Choose the one best answer.)', right: q.right, wrong: wr,
-      hints: ['Check each statement against the problem\u2019s rules rather than against what sounds reasonable.', 'Eliminate any statement that says a sprinkler credit removes a requirement the rules still impose.'],
+      hints: ['Check each statement against the rules given in the question rather than against what sounds reasonable.', 'Eliminate any statement that claims more than sprinklers, fire barriers or alarms actually do.'],
       why: 'The correct statement is: ' + q.right, meta: { kind: kind, stem: q.stem } });
   };
 
@@ -4548,24 +4571,30 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     const val = { wc: bad === 'wc' ? r.pick([14, 14.5, 19, 20]) : r.pick([16, 16.5, 17, 17.5, 18]), turn: bad === 'turn' ? r.pick([54, 56, 58]) : r.pick([60, 63, 66]), door: bad === 'door' ? r.pick([29.5, 30.5, 31]) : r.pick([32, 32.5, 34, 36]),
       disp: bad === 'disp' ? r.pick([52, 54, 56]) : r.pick([40, 44, 46, 48]), lav: bad === 'lav' ? r.pick([[30, 42], [26, 48], [28, 44]]) : r.pick([[30, 48], [32, 50], [36, 48]]) };
     const nm = { wc: 'Water closet', turn: 'Turning space', door: 'Door', disp: 'Paper towel dispenser', lav: 'Lavatory clear floor space' };
-    const as = { wc: 'centerline ' + val.wc + ' in. from the side wall', turn: 'circle ' + val.turn + ' in. in diameter', door: 'clear width ' + val.door + ' in.', disp: 'operable part ' + val.disp + ' in. above the floor', lav: val.lav[0] + ' in. by ' + val.lav[1] + ' in.' };
+    const as = { wc: 'centerline ' + val.wc + ' in. from the side wall', turn: 'circle ' + val.turn + ' in. in diameter', door: 'clear width ' + val.door + ' in.', disp: 'operable part ' + val.disp + ' in. above the floor', lav: val.lav[0] + ' in. wide along the wall by ' + val.lav[1] + ' in. out from the wall (forward approach)' };
     const L = {}; els.forEach(function (e, k) { L[e] = k14LET[letters[k]]; });
     const x0 = 30, y0 = 40, S = 2.8, RW = 336, RH = 308, cxw = x0 + RW - val.wc * S, rt = val.turn / 2 * S;
+    // plan scale: 2.8 drawing units per inch, so the room is 120 in. by 110 in.
     const d = dw(480, 470, 'Single-user toilet room, 10\u2032-0\u2033 by 9\u2032-2\u2033 (not to scale)');
     d.shapes.push(sRect(null, x0, y0, RW, RH, { weight: 4 }));
-    d.shapes.push(sRect('wc', cxw - 21, y0, 42, 78, { fill: 'white', weight: 2, label: L.wc }));
-    d.shapes.push(sRect('lav', x0 + 30, y0, 67, 56, { fill: 'white', weight: 2, label: L.lav }));
-    d.shapes.push(sRect('disp', x0, y0 + 170, 24, 46, { fill: 'white', weight: 2, label: L.disp }));
-    d.shapes.push(sCircle('turn', x0 + RW / 2 + 10, y0 + 197, rt, { weight: 1, dash: true, label: L.turn }));
-    d.shapes.push(sDoor(148, y0 + RH, 101, 0));
-    d.shapes.push(sZone('door', 148, y0 + RH - 4, 101, 26, { label: L.door }));
+    // water closet on the east side wall: 15 in. wide by 28 in. deep, centered on its centerline
+    d.shapes.push(sRect('wc', cxw - 7.5 * S, y0, 15 * S, 28 * S, { fill: 'white', weight: 2, label: L.wc }));
+    // lavatory clear floor space (forward approach): width along the wall, depth out from the wall, with the lavatory on the wall at its center
+    const lx = x0 + 30, lw = val.lav[0] * S, ld = val.lav[1] * S;
+    d.shapes.push(sRect('lav', lx, y0, lw, ld, { fill: 'none', weight: 1, dash: true, label: L.lav }));
+    d.shapes.push(sRect(null, lx + lw / 2 - 11 * S, y0, 22 * S, 18 * S, { fill: 'white', weight: 2 }));
+    d.shapes.push(sRect('disp', x0, y0 + 170, 8 * S, 16 * S, { fill: 'white', weight: 2, label: L.disp }));
+    d.shapes.push(sCircle('turn', x0 + RW / 2 + 37, y0 + 200, rt, { weight: 1, dash: true, label: L.turn }));
+    const dl = val.door * S, dx = 148;
+    d.shapes.push(sDoor(dx, y0 + RH, dl, 0));
+    d.shapes.push(sZone('door', dx, y0 + RH - 4, dl, 26, { label: L.door }));
     d.shapes.push(sDim(x0, y0, x0 + RW, y0, '10\u2032-0\u2033', 14));
     d.shapes.push(sDim(x0 + RW, y0, x0 + RW, y0 + RH, '9\u2032-2\u2033', 18));
     d.shapes.push(sNorth(440, 70, 14));
     const ord = els.slice().sort(function (a, b) { return L[a] < L[b] ? -1 : 1; });
     return hot({
       prompt: 'The plan shows a single-user toilet room with five lettered elements. As built, they are:\n\n' + k14Md(['Letter', 'Element', 'As built'], ord.map(function (e) { return [L[e], nm[e], as[e]]; })) +
-        '\nUse these 2010 ADA Standards values: the centerline of a water closet is 16 to 18 in. from the side wall (604.2); a wheelchair turning space is a 60-in. circle (304.3); a door has at least 32 in. of clear width (404.2.3); a clear floor space is at least 30 in. by 48 in. (305.3); and an operable part is within an unobstructed forward reach of no higher than 48 in. and no lower than 15 in. (308.2.1). Click the element that does not comply.',
+        '\nUse these 2010 ADA Standards values: the centerline of a water closet is 16 to 18 in. from the side wall (604.2); a wheelchair turning space is a 60-in. circle (304.3); a door has at least 32 in. of clear width (404.2.3); a clear floor space is at least 30 in. by 48 in. (305.3); and an operable part is within an unobstructed forward reach of no higher than 48 in. and no lower than 15 in. (308.2.1). The door swings out of the room. Click the element that does not comply.',
       drawing: d, answer: [bad],
       hints: ['Compare each element\u2019s as-built dimension with the value that applies to it.', 'Four of the five meet their limits; look for the dimension that falls outside its range or under its minimum.'],
       why: ord.map(function (e) { return nm[e] + ' (' + L[e] + '): ' + as[e] + (e === bad ? ', which does not comply' : ', which complies'); }).join('; ') + '. The element to click is the ' + nm[bad].toLowerCase() + ', ' + L[bad] + '.',
@@ -4653,10 +4682,13 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     d.shapes.push(sRect('part-' + Lt.porch.toLowerCase(), px(dW + 4), py(fm), pw * sc, (fm - dp) * sc, { weight: 3, label: Lt.porch }));
     d.shapes.push(sRect('part-' + Lt.wing.toLowerCase(), px(dW + mw), py(fm + wd), ww * sc, wd * sc, { weight: 3, label: Lt.wing }));
     d.shapes.push(sRect('part-' + Lt.addition.toLowerCase(), px(dW + 4), py(fm + md + ad), aw * sc, ad * sc, { weight: 3, label: Lt.addition }));
-    d.shapes.push(sDim(px(dW + 4 + pw / 2), py(0), px(dW + 4 + pw / 2), py(dp), dp + ' ft', 0));
-    d.shapes.push(sDim(px(0), py(fm + md / 2), px(dW), py(fm + md / 2), dW + ' ft', 0));
-    d.shapes.push(sDim(px(W - dE), py(fm + wd / 2), px(W), py(fm + wd / 2), dE + ' ft', 0));
-    d.shapes.push(sDim(px(dW + 4 + aw / 2), py(D - dR), px(dW + 4 + aw / 2), py(D), dR + ' ft', 0));
+    // a short dimension keeps its words beside the line, outside the lot or clear of the building, so they never cross a wall
+    const dimv = function (x, ya, yb, t) { const long = Math.abs(ya - yb) >= 46; d.shapes.push(sDim(x, ya, x, yb, long ? t : '', 0)); if (!long) d.shapes.push(sText(x + 6, (ya + yb) / 2, t, { size: 14 })); };
+    const dimh = function (y, xa, xb, t, left) { const long = Math.abs(xa - xb) >= 46; d.shapes.push(sDim(xa, y, xb, y, long ? t : '', 0)); if (!long) d.shapes.push(left ? sText(Math.min(xa, xb) - 6, y, t, { anchor: 'end', size: 14 }) : sText(Math.max(xa, xb) + 6, y, t, { size: 14 })); };
+    dimv(px(dW + 4 + pw / 2), py(0), py(dp), dp + ' ft');
+    dimh(py(fm + md / 2), px(0), px(dW), dW + ' ft', true);
+    dimh(py(fm + wd / 2), px(W - dE), px(W), dE + ' ft', false);
+    dimv(px(dW + 4 + aw / 2), py(D - dR), py(D), dR + ' ft');
     d.shapes.push(sText(X0 + W * sc / 2, Y0 + D * sc + 24, 'Street', { anchor: 'middle', size: 14 }));
     d.shapes.push(sNorth(385, 50, 12));
     const nm = { porch: 'Entry porch (front)', main: 'Main block', wing: 'East wing', addition: 'Rear addition' };
@@ -4675,12 +4707,15 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
   // ===== C14-12: code analysis as a design tool =====
   // one draw of a floor for the code analysis; with wantFail, exactly one check fails and a single design change resolves it
   function k14Draw12(r, wantFail) {
-    for (let tries = 0; tries < 400; tries++) {
-      const A = r.step(5000, 90000, 500), N = k14Up(A / 150), exReq = k14Exits(N), spr = r.rand() < 0.5, limT = spr ? 300 : 200;
+    const target = wantFail ? r.pick(['exits', 'width', 'travel', 'sep']) : null;
+    for (let tries = 0; tries < 600; tries++) {
+      // the floor is a rectangle, so its gross area is its length times its width; the exits case needs a very large floor plate
+      const big = target === 'exits', L = big ? r.step(270, 300, 10) : r.step(90, 300, 10), W = big ? r.step(270, 300, 10) : r.step(50, 300, 10), A = L * W;
+      const N = k14Up(A / 150), exReq = k14Exits(N), spr = r.rand() < 0.5, limT = spr ? 300 : 200;
       if ([49, 50, 500, 501].some(function (b) { return Math.abs(N - b) <= 0.05 * b; })) continue;
-      const ep = Math.max(1, exReq + r.pick([-1, 0, 0, 1])), wreq = Math.max(0.3 * N / ep, 44), wp = r.step(36, 96, 2);
-      if (Math.abs(3 * N / ep - Math.round(3 * N / ep)) > 1e-9) continue;
-      const t = r.step(120, 330, 5), L = r.step(90, 220, 10), W = r.step(50, 110, 10), D = Math.hypot(L, W), sepReq = D / (spr ? 3 : 2), sp = r.step(30, 190, 5);
+      const ep = Math.max(1, exReq + r.pick(big ? [-1] : [-1, 0, 0, 1])), wreq = Math.max(0.3 * N / ep, 44), wp = r.step(36, 96, 2);
+      if (ep < 2 || Math.abs(3 * N / ep - Math.round(3 * N / ep)) > 1e-9) continue; // a separation of two exits needs at least two exits
+      const t = r.step(120, 330, 5), D = Math.hypot(L, W), sepReq = D / (spr ? 3 : 2), sp = r.step(30, 330, 5);
       if (Math.abs(wp - wreq) < 2 || Math.abs(t - limT) < 5 || Math.abs(sp - sepReq) < 5 || Math.abs((sepReq * 10) % 1 - 0.5) < 0.06) continue;
       const f1 = ep >= exReq ? 1 : 0, f2 = wp >= wreq ? 1 : 0, f3 = t <= limT ? 1 : 0, f4 = sp >= sepReq ? 1 : 0;
       const o = { A: A, N: N, exReq: exReq, spr: spr, limT: limT, ep: ep, wreq: wreq, wp: wp, t: t, L: L, W: W, D: D, sepReq: sepReq, sp: sp, f1: f1, f2: f2, f3: f3, f4: f4 };
@@ -4690,6 +4725,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const real = [f1, f2, f3, f4].filter(function (x) { return !x; }).length;
       if (fails.length !== 1 || real !== 1 || (fails[0] === 'width' && !(wreq > 44))) continue;
       if (fails[0] === 'width' && !spread([wreq, 0.2 * N / ep, 44], 0.03)) continue;
+      if (fails[0] !== target) continue;
       o.fail = fails[0];
       return o;
     }
@@ -4702,7 +4738,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const p = k14Draw12(r, kind === 'fix');
       if (!p) again();
       const A = p.A, N = p.N, exReq = p.exReq, spr = p.spr, limT = p.limT, ep = p.ep, wreq = p.wreq, wp = p.wp, t = p.t, L = p.L, W = p.W, D = p.D, sepReq = p.sepReq, sp = p.sp, f1 = p.f1, f2 = p.f2, f3 = p.f3, f4 = p.f4;
-      const rules = 'Occupant load factor for the floor: 150 ft\u00b2 per occupant on the gross area. ' + k14ExT + ' Each exit is a stair that serves an equal share of the occupants; the invented stair width factor is 0.3 in. per occupant and no stair may be narrower than 44 in. The travel-distance limit is 200 ft unsprinklered and 300 ft sprinklered. The two exits farthest apart must be at least one-half of the floor\u2019s overall diagonal apart, or one-third where sprinklered throughout.';
+      const rules = 'The invented occupant load factor for the floor is 150 ft\u00b2 per occupant on the gross area. ' + k14ExT + ' Each exit is a stair that serves an equal share of the occupants; the invented stair width factor is 0.3 in. per occupant and no stair may be narrower than 44 in. The travel-distance limit is 200 ft unsprinklered and 300 ft sprinklered. The two exits farthest apart must be at least one-half of the floor\u2019s overall diagonal apart, or one-third where sprinklered throughout.';
       const fl = 'The floor of the Stone Bridge Office Building (invented) is a Group B rectangle ' + L + ' ft by ' + W + ' ft with ' + fmtc(A, 0) + ' ft\u00b2 of gross area, ' + (spr ? '' : 'not ') + 'sprinklered throughout. The design provides ' + ep + (ep === 1 ? ' exit stair' : ' exit stairs') + ' of ' + wp + ' in. width each, a farthest travel distance of ' + t + ' ft, and ' + sp + ' ft between the two exits farthest apart. ';
       if (kind === 'analysis') {
         const rows = [['Occupant load (occupants)', '\u2014', { v: N, tol: 0 }, '\u2014'], ['Number of exits', { v: exReq, tol: 0 }, String(ep), { v: f1, tol: 0 }], ['Width of each exit stair (in.)', { v: roundTo(wreq, 1), tol: 0.05 }, String(wp), { v: f2, tol: 0 }],
@@ -4719,13 +4755,13 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const fl2 = p.fail;
       let right, wrong, why, stem;
       if (fl2 === 'exits') {
-        stem = 'The analysis finds that the floor has an occupant load of ' + N + ' and only ' + ep + ' exit.';
-        right = 'Add a second exit, so that the floor has ' + exReq + ' exits';
-        wrong = [{ t: 'Widen the existing stair to ' + fx(0.3 * N, 1) + ' in.', why: 'width does not change the number of exits the load requires.' }, { t: 'Sprinkler the floor throughout', why: 'sprinklers do not change the number of exits the occupant load requires.' }, { t: 'Move the existing exit so that the travel distance is shorter', why: 'travel distance is a separate check and does not change the number of exits.' }];
+        stem = 'The analysis finds that the floor has an occupant load of ' + N + ' and only ' + ep + ' exits.';
+        right = 'Add ' + (exReq - ep === 1 ? 'one more exit' : (exReq - ep) + ' more exits') + ', so that the floor has ' + exReq + ' exits';
+        wrong = [{ t: 'Widen the existing stairs', why: 'width does not change the number of exits the load requires.' }, { t: 'Sprinkler the floor throughout', why: 'sprinklers do not change the number of exits the occupant load requires.' }, { t: 'Move the existing exit so that the travel distance is shorter', why: 'travel distance is a separate check and does not change the number of exits.' }];
         why = 'The load of ' + N + ' requires ' + exReq + ' exits and the design has ' + ep + ', so an exit must be added.';
       } else if (fl2 === 'width') {
         const w1 = 0.2 * N / ep;
-        stem = 'The analysis finds that each of the ' + ep + ' exit stairs is ' + wp + ' in. wide, but the occupant load of ' + N + ' is shared equally among them.';
+        stem = 'The analysis finds that each of the ' + ep + ' exit stairs is ' + wp + ' in. wide, which is less than the width that the occupant load of ' + N + ', shared equally among the stairs, requires.';
         right = 'Widen each stair to at least ' + fx(wreq, 1) + ' in.';
         wrong = [{ t: 'Widen each stair to ' + fx(w1, 1) + ' in.', why: 'it used the 0.2 in. factor for doors and other components instead of the 0.3 in. factor for stairs.' }, { t: 'Widen each stair to the 44-in. minimum', why: 'the minimum width is a floor under the calculated width; the calculated width of ' + fx(wreq, 1) + ' in. is larger.' }, { t: 'Sprinkler the floor throughout', why: 'sprinklers do not change the width factor in this problem.' }];
         why = 'Each stair serves ' + fx(N / ep, 1) + ' occupants at 0.3 in. each, which is ' + fx(wreq, 1) + ' in., more than the ' + wp + ' in. provided.';
@@ -4994,7 +5030,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
         v: P, d: 1, unit: 'kips',
         hints: ['A column collects half of each adjoining bay on every side that has a bay: a full bay for an interior column, half for an edge column, a quarter for a corner column.',
           'Add the area loads that reach the column through all the floors and the roof (dead and live, snow and dead), multiply by the tributary area, and convert pounds to kips.'],
-        why: 'Tributary area for ' + pos + ' column: ' + (pos === 'interior' ? '$a \\times b$' : pos === 'edge' ? '$a \\times b/2$' : '$(a/2)(b/2)$') + ' $= ' + tnum(AT, 1) + '$ ft². Load per square foot through the building: ' + nf + ' floors $\\times$ (' + Df + ' + ' + Lf + ') = ' +
+        why: 'Tributary area of the ' + pos + ' column (' + (pos === 'interior' ? 'a full bay in each direction' : pos === 'edge' ? 'a full bay along the outer line and half a bay across it, as the figure shows' : 'half a bay in each direction') + '): ' + (pos === 'interior' ? '$' + a + ' \\times ' + b + '$' : pos === 'edge' ? '$' + a + ' \\times ' + b + '/2$' : '$(' + a + '/2)(' + b + '/2)$') + ' $= ' + tnum(AT, 1) + '$ ft². Load per square foot through the building: ' + nf + ' floors $\\times$ (' + Df + ' + ' + Lf + ') = ' +
           nf * (Df + Lf) + ' psf, plus the roof ' + Dr + ' + ' + S + ' = ' + (Dr + S) + ' psf, a total of ' + per + ' psf. $P = ' + tnum(AT, 1) + ' \\times ' + per + ' = ' + tnum(AT * per, 0) + '$ lb $= ' + tnum(P, 1) + '$ kips.',
         meta: { kind: kind, a: a, b: b, pos: pos, nf: nf, Df: Df, Lf: Lf, Dr: Dr, S: S },
       });
@@ -5016,11 +5052,11 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const pcfL = layers.filter(function (l) { return l.t != null; });
       return s7Tb({
         prompt: 'The ' + A.word + ' of the ' + site + ' is built up from the layers below, listed from the top surface down. A layer with a thickness and a unit weight weighs (thickness in inches $\\div$ 12) $\\times$ unit weight, in psf; the other layers are given in psf. ' +
-          'Fill in the weight of each layer and the total dead load, in psf, then the line load on one joist spaced ' + sp + ' in. on center, in plf (the total in psf times the joist spacing in feet). Round each entry ' + s7Say(1) + '.',
-        header: ['Layer', 'Thickness (in.)', 'Unit weight (pcf)', 'Weight'], rows: rows,
+          'Fill in the weight of each layer and the total dead load, in psf, then the line load on one joist spaced ' + sp + ' in. on center, in plf (the total in psf times the joist spacing in feet; use the exact fraction ' + sp + '/12 ft, not a rounded decimal). The last two rows are the total in psf and the line load in plf. Round each entry ' + s7Say(1) + '.',
+        header: ['Layer', 'Thickness (in.)', 'Unit weight (pcf)', 'Result'], rows: rows,
         hints: ['A layer 6 in. thick at 100 pcf weighs $100 \\times (6/12) = 50$ psf: thickness in feet times unit weight.', 'Add the layer weights for the total in psf; the joist\u2019s tributary width is its spacing, so multiply the total by the spacing in feet.'],
         why: pcfL.map(function (l) { return l.name + ': $(' + fx(l.t, 3).replace(/0+$/, '').replace(/\.$/, '') + '/12)(' + l.pcf + ') = ' + fx(l.w, 1) + '$ psf'; }).join('; ') + '. The given layers add ' + fx(s7Sum(layers.filter(function (l) { return l.t == null; }).map(function (l) { return l.w; })), 1) +
-          ' psf. Total dead load $= ' + fx(tot, 1) + '$ psf. The joist spacing is ' + sp + '/12 = ' + fx(sp / 12, 3) + ' ft, so the line load is $' + fx(tot, 1) + ' \\times ' + fx(sp / 12, 3) + ' = ' + fx(line, 1) + '$ plf.',
+          ' psf. Total dead load $= ' + fx(tot, 1) + '$ psf. The joist spacing is ' + sp + '/12 ft, so the line load is $' + fx(tot, 1) + ' \\times ' + sp + '/12 = ' + fx(line, 1) + '$ plf.',
         meta: { kind: kind, layers: layers.map(function (l) { return { t: l.t, pcf: l.pcf, w: l.w }; }), sp: sp },
       });
     }
@@ -5055,7 +5091,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
           : ['A girder supports the beams that frame into it: it collects the floor halfway to the next girder line on each side, over its own length.', 'For each segment, multiply its length by its tributary width; the largest product carries the most load.'],
         why: kind === 'hot-column' ? 'Tributary area of a column is the half-bay width on each side times the half-bay depth above and below. ' + sorted.slice(0, 3).map(function (c) { return c.id.replace('col-', '') + ': ' + tnum(c.v * 1000 / (p * nf), 0) + ' ft²'; }).join(', ') +
           '. Column ' + best.id.replace('col-', '') + ' has the largest tributary area, ' + tnum(best.v * 1000 / (p * nf), 0) + ' ft², so it carries ' + fx(best.v, 1) + ' kips from ' + nf + (nf === 1 ? ' floor' : ' floors') + ' at ' + p + ' psf.' :
-          'Load on a girder segment = length $\\times$ tributary width $\\times$ ' + p + ' psf. ' + sorted.slice(0, 3).map(function (c) { return 'line ' + c.id[4] + ' from ' + c.id[5] + ' to ' + c.id[6] + ': ' + fx(c.v, 1) + ' kips'; }).join(', ') + ' (the largest three). ' +
+          'Load on a girder segment = length $\\times$ tributary width $\\times$ ' + p + ' psf. ' + 'The three largest segments are ' + sorted.slice(0, 3).map(function (c) { return 'line ' + c.id[4] + ' from ' + c.id[5] + ' to ' + c.id[6] + ' (' + fx(c.v, 1) + ' kips)'; }).join(', ') + '. ' +
           'The segment on line ' + best.id[4] + ' from ' + best.id[5] + ' to ' + best.id[6] + ' carries the most: ' + fx(best.v, 1) + ' kips.',
         meta: { kind: kind, xs: xs, ys: ys, p: p, nf: nf },
       });
@@ -5101,9 +5137,19 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       d.shapes.push(sText(s7r(Math.max(8, Math.min(632, tx))), s7r(ty), lab, { anchor: right ? 'start' : 'end', size: 14 }));
       const ref = c >= 0 ? 0 : 180, ang = [f.a, 180 - f.a, f.a - 180, 360 - f.a][f.a < 90 ? 0 : f.a < 180 ? 1 : f.a < 270 ? 2 : 3];
       const midA = (ref + (f.a > 180 && c >= 0 ? f.a - 360 : f.a)) / 2, rr = 54;
-      d.shapes.push(sText(s7r(ox + rr * Math.cos(midA * S7D2R) + (c >= 0 ? 4 : -4)), s7r(oy - rr * Math.sin(midA * S7D2R)), ang + '\u00b0', { anchor: c >= 0 ? 'start' : 'end', size: 13 }));
+      if (ang < 30) {
+        // a narrow wedge: put the angle beside the force, on the side away from the dashed line
+        d.shapes.push(sText(s7r(ox + 52 * c), s7r(oy - 52 * s + (s >= 0 ? -12 : 12)), ang + '\u00b0', { anchor: 'middle', size: 13 }));
+      } else {
+        d.shapes.push(sText(s7r(ox + rr * Math.cos(midA * S7D2R) + (c >= 0 ? 4 : -4)), s7r(oy - rr * Math.sin(midA * S7D2R)), ang + '\u00b0', { anchor: c >= 0 ? 'start' : 'end', size: 13 }));
+      }
     });
-    d.shapes.push(sCircle(null, ox, oy, 4, { fill: 'solid', weight: 1 }), sText(ox - 10, oy + 24, 'O', { anchor: 'end', size: 14 }));
+    // the letter O goes in the widest gap between the forces
+    const angs = fs.map(function (f) { return f.a; }).sort(function (p, q) { return p - q; });
+    let gap = -1, gmid = 0;
+    angs.forEach(function (a, i) { const nx = i + 1 < angs.length ? angs[i + 1] : angs[0] + 360, g = nx - a; if (g > gap) { gap = g; gmid = a + g / 2; } });
+    const og = s7r(ox + 22 * Math.cos(gmid * S7D2R)), oq = s7r(oy - 22 * Math.sin(gmid * S7D2R) + (Math.abs(Math.sin(gmid * S7D2R)) < 0.3 ? -10 : 0));
+    d.shapes.push(sCircle(null, ox, oy, 4, { fill: 'solid', weight: 1 }), sText(og, oq, 'O', { anchor: 'middle', size: 14 }));
     return d;
   }
 
@@ -5214,13 +5260,14 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const ax = cx - Lc * Math.cos(al * S7D2R), ay = cy - Lc * Math.sin(al * S7D2R), bx = cx + Lc * Math.cos(be * S7D2R), by = cy - Lc * Math.sin(be * S7D2R);
       d.shapes.push(sLine(s7r(ax), s7r(ay), cx, cy, { weight: 3 }), sLine(cx, cy, s7r(bx), s7r(by), { weight: 3 }));
       d.shapes.push(sCircle(null, s7r(ax), s7r(ay), 6, { fill: 'white', weight: 2 }), sCircle(null, s7r(bx), s7r(by), 6, { fill: 'white', weight: 2 }));
-      d.shapes.push(sText(s7r(ax - 12), s7r(ay + 4), 'A', { anchor: 'end' }), sText(s7r(bx + 12), s7r(by + 4), 'B', { anchor: 'start' }), sText(cx + 10, cy - 12, 'C', {}));
+      d.shapes.push(sText(s7r(ax - 12), s7r(ay + 4), 'A', { anchor: 'end' }), sText(s7r(bx + 12), s7r(by + 4), 'B', { anchor: 'start' }), sText(cx + 12, cy + 16, 'C', {}));
       d.shapes.push(sArrow(cx, cy, cx, cy + 70, { weight: 3 }), sText(cx + 10, cy + 60, 'W = ' + W + ' kips', {}));
-      d.shapes.push(sLine(cx - 120, cy, cx - 40, cy, { weight: 1, dash: true }), sLine(cx + 40, cy, cx + 120, cy, { weight: 1, dash: true }));
-      d.shapes.push(sText(cx - 50, cy + 16, al + '\u00b0', { anchor: 'end', size: 14 }), sText(cx + 50, cy + 16, be + '\u00b0', { anchor: 'start', size: 14 }));
+      d.shapes.push(sLine(cx - 150, cy, cx - 6, cy, { weight: 1, dash: true }), sLine(cx + 6, cy, cx + 150, cy, { weight: 1, dash: true }));
+      const dxa = Math.min(130, Math.max(54, 20 / Math.tan(al * S7D2R) + 24)), dxb = Math.min(130, Math.max(54, 20 / Math.tan(be * S7D2R) + 24));
+      d.shapes.push(sText(s7r(cx - dxa), cy - 9, al + '\u00b0', { anchor: 'middle', size: 14 }), sText(s7r(cx + dxb), cy - 9, be + '\u00b0', { anchor: 'middle', size: 14 }));
       const T = askA ? TA : TB;
       return s7Num({
-        prompt: 'A ' + W + '-kip lighting truss for the ' + site + ' lobby hangs from point C, where two cables meet. Cable AC runs up and to the left to a ceiling anchor at A, ' + al + '\u00b0 above the horizontal, and cable BC runs up and to the right to an anchor at B, ' + be + '\u00b0 above the horizontal. Ignore the weight of the cables.' + fig(d) +
+        prompt: s7A(W, true) + ' ' + W + '-kip lighting truss for the ' + site + ' lobby hangs from point C, where two cables meet. Cable AC runs up and to the left to a ceiling anchor at A, ' + al + '\u00b0 above the horizontal, and cable BC runs up and to the right to an anchor at B, ' + be + '\u00b0 above the horizontal. Ignore the weight of the cables.' + fig(d) +
           'The figure shows the two cables meeting at C with the weight hanging from C. Find the tension in cable ' + (askA ? 'AC' : 'BC') + ', in kips, ' + s7Say(2, 'kip') + '.',
         v: T, d: 2, mult: 1, unit: 'kips',
         hints: ['Point C is in equilibrium: the horizontal components of the two tensions must balance each other, and the vertical components must balance the weight.', 'Write $T_{AC}\\cos\\alpha = T_{BC}\\cos\\beta$ and $T_{AC}\\sin\\alpha + T_{BC}\\sin\\beta = W$, then solve the two equations for the two tensions.'],
@@ -5241,7 +5288,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     d.shapes.push(sText(s7r(tx - 56), ty - 12, th + '\u00b0', { anchor: 'end', size: 14 }));
     const ask = askCable ? T : -Cs;
     return s7Num({
-      prompt: 'A canopy over the entrance of the ' + site + ' is held out from a wall by a horizontal steel strut, ' + Lb + ' ft long, pinned to the wall at one end. A cable runs from the free end of the strut up to the wall, making an angle of ' + th + '\u00b0 with the horizontal strut. A ' + W +
+      prompt: 'A canopy over the entrance of the ' + site + ' is held out from a wall by a horizontal steel strut, ' + Lb + ' ft long, pinned to the wall at one end. A cable runs from the free end of the strut up to the wall, making an angle of ' + th + '\u00b0 with the horizontal strut. ' + s7A(W, true) + ' ' + W +
         '-kip load hangs from the free end. Ignore the weights of the strut and the cable.' + fig(d) + 'The figure shows the strut, the cable and the load at the free end. Find the ' + (askCable ? 'tension in the cable, in kips, ' + s7Say(2, 'kip') + '.' : 'force in the strut, in kips, ' + s7Say(2, 'kip') + ', with tension positive and compression negative.'),
       v: ask, d: 2, mult: 1, unit: 'kips',
       hints: ['The free end is a point in equilibrium under three forces: the load, the cable pull and the strut force.', 'The vertical component of the cable must carry the load: $T\\sin\\theta = W$. The horizontal component of the cable pulls the end toward the wall, so the strut must push back: $C = T\\cos\\theta$.'],
@@ -5254,10 +5301,12 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
   const s7Kips = function (v, d) { return fx(v, d == null ? 1 : d) + ' kips'; };
 
   // text describing loads for a prompt, and the matching drawing labels
-  function s7LoadWords(loads) {
-    return loads.map(function (l) {
-      return l[0] === 'w' ? 'a uniform load of ' + l[3] + ' kip/ft from ' + l[1] + ' ft to ' + l[2] + ' ft from the left end' : 'a ' + l[2] + '-kip point load at ' + l[1] + ' ft from the left end';
-    }).join(', ');
+  function s7LoadWords(loads, L) {
+    const parts = loads.slice().sort(function (p, q) { return (p[0] === 'w' ? -1 : p[1]) - (q[0] === 'w' ? -1 : q[1]); }).map(function (l) {
+      if (l[0] === 'w') return 'a uniform load of ' + l[3] + ' kip/ft ' + (L != null && l[1] === 0 && l[2] === L ? 'over the whole span' : 'from ' + l[1] + ' ft to ' + l[2] + ' ft from the left end');
+      return s7A(l[2]) + ' ' + l[2] + '-kip point load at ' + l[1] + ' ft from the left end';
+    });
+    return parts.length < 2 ? parts.join('') : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
   }
   function s7LoadLabs(loads) {
     return loads.map(function (l) { return l[0] === 'w' ? { t: 'w', x1: l[1], x2: l[2], lab: 'w = ' + l[3] + ' kip/ft' } : { t: 'P', x: l[1], lab: 'P = ' + l[2] + ' kips' }; });
@@ -5285,7 +5334,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const b = beam(L, loads, [0, L]), RA = b.reactions.A, RB = b.reactions.B;
       if (RA < 1 || RB < 1) again();
       const fg = s7BeamFig({ L: L, sup: [{ x: 0, t: 'pin', lab: 'A' }, { x: L, t: 'roller', lab: 'B' }], loads: s7LoadLabs(loads) });
-      const desc = 'A steel beam over the lobby of the ' + site + ' spans ' + L + ' ft between a pin support at A (left end) and a roller support at B (right end). It carries ' + s7LoadWords(loads) + '. The beam\u2019s own weight is included in the loads.';
+      const desc = 'A steel beam over the lobby of the ' + site + ' spans ' + L + ' ft between a pin support at A (left end) and a roller support at B (right end). It carries ' + s7LoadWords(loads, L) + '. The beam\u2019s own weight is included in the loads.';
       const tot = b.total;
       if (kind === 'simple-pt') {
         const askB = r.rand() < 0.5, x0 = askB ? 0 : L, R = askB ? RB : RA, other = askB ? RA : RB;
@@ -5320,7 +5369,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const mom = w + ' (' + L + ')(' + fx(L / 2, 1).replace(/\.0$/, '') + ') + ' + P + '(' + L + ')' + (two ? ' + ' + P2 + '(' + x2 + ')' : '');
       return s7Num({
         prompt: 'A steel beam at the ' + site + ' carries a balcony slab on an overhang. It is supported by a pin at A (left end) and a roller at B, ' + bsp + ' ft from A, and extends ' + c + ' ft beyond B, so its total length is ' + L + ' ft. It carries a uniform load of ' + w + ' kip/ft over its whole length' +
-          (two ? ', a ' + P2 + '-kip point load ' + x2 + ' ft from A' : '') + ' and a ' + P + '-kip point load at the free end (the beam\u2019s weight is included).' + fig(fg) +
+          (two ? ', ' + s7A(P2) + ' ' + P2 + '-kip point load ' + x2 + ' ft from A' : '') + ' and ' + s7A(P) + ' ' + P + '-kip point load at the free end (the beam\u2019s weight is included).' + fig(fg) +
           'The figure shows the beam with its support and loads. Find the vertical reaction at ' + (askB ? 'B' : 'A') + ', in kips, ' + s7Say(1, 'kip') + ', taking upward as positive. A negative answer means the support pushes down on the beam.',
         v: R, d: 1, unit: 'kips',
         hints: ['Take moments about A to find $R_B$; the overhang load has a large arm and can make the reaction at A negative.', 'Add the vertical forces for the other reaction: $R_A + R_B$ equals the total load.'],
@@ -5333,7 +5382,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const b = beam(L, loads, 'cantilever'), Rv = b.reactions.R, Mf = Math.abs(b.reactions.M), x0 = L - 4, Ms = Math.abs(b.M(x0));
       const fg = s7BeamFig({ L: L, sup: [{ x: 0, t: 'fixed-left' }], loads: s7LoadLabs(loads), title: 'Cantilever beam fixed at the left (loads not to scale)' });
       return s7Tb({
-        prompt: 'A cantilevered steel canopy beam at the ' + site + ' is built into a concrete wall at its left end and is free at the right end, ' + L + ' ft away. It carries a uniform load of ' + w + ' kip/ft over its full length and a ' + P + '-kip point load ' + xp + ' ft from the wall (beam weight included).' + fig(fg) +
+        prompt: 'A cantilevered steel canopy beam at the ' + site + ' is built into a concrete wall at its left end and is free at the right end, ' + L + ' ft away. It carries a uniform load of ' + w + ' kip/ft over its full length and ' + s7A(P) + ' ' + P + '-kip point load ' + xp + ' ft from the wall (beam weight included).' + fig(fg) +
           'The figure shows the beam fixed at the left. Fill in the vertical reaction at the fixed end, the moment the wall must resist at the fixed end, and the bending moment in the beam 4 ft from the free end. Give the two moments as positive magnitudes. Round each entry ' + s7Say(1) + '.',
         header: ['Quantity', 'Value'],
         rows: [['Vertical reaction at the fixed end (kips)', s7B(Rv, 1)], ['Moment at the fixed end, magnitude (kip-ft)', s7B(Mf, 1)], ['Bending moment 4 ft from the free end, magnitude (kip-ft)', s7B(Ms, 1)]],
@@ -5365,7 +5414,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       d.shapes.push(sDim(X0, y + 38, s7r(x1), y + 38, s7Ft(sp.L), 0));
     });
     const best = srt[0];
-    const lst = spans.map(function (sp, k) { return 'Beam ' + (k + 1) + ' spans ' + sp.L + ' ft and carries ' + sp.w + ' kip/ft over its whole span and a ' + sp.P + '-kip point load ' + sp.a + ' ft from its left support'; }).join('; ');
+    const lst = spans.map(function (sp, k) { return 'Beam ' + (k + 1) + ' spans ' + sp.L + ' ft and carries ' + sp.w + ' kip/ft over its whole span and ' + s7A(sp.P) + ' ' + sp.P + '-kip point load ' + sp.a + ' ft from its left support'; }).join('; ');
     return hot({
       prompt: 'Three separate simple beams in the ' + site + ' are each carried by a pin at the left end and a roller at the right end. ' + lst + '. Beam weights are included. Click the support that has the largest vertical reaction of the six.',
       drawing: d, answer: [best.id],
@@ -5425,6 +5474,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
   // members that carry no force by inspection of unloaded joints (two non-collinear members, or three with two collinear); supports are skipped
   function s7ZeroInspect(tr, loads) {
     const zero = new Set(), nn = tr.nodes.length;
+    zero.at = {};
     let changed = true;
     const dir = function (e, k) { const o = tr.nodes[e.a === k ? e.b : e.a], c = tr.nodes[k], L = Math.hypot(o.x - c.x, o.y - c.y); return [(o.x - c.x) / L, (o.y - c.y) / L]; };
     while (changed) {
@@ -5435,11 +5485,11 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
         tr.mem.forEach(function (e, j) { if ((e.a === k || e.b === k) && !zero.has(j)) ms.push(j); });
         if (ms.length === 2) {
           const u = dir(tr.mem[ms[0]], k), v = dir(tr.mem[ms[1]], k);
-          if (Math.abs(u[0] * v[1] - u[1] * v[0]) > 1e-9) { zero.add(ms[0]); zero.add(ms[1]); changed = true; }
+          if (Math.abs(u[0] * v[1] - u[1] * v[0]) > 1e-9) { zero.add(ms[0]); zero.add(ms[1]); zero.at[ms[0]] = [k, 2]; zero.at[ms[1]] = [k, 2]; changed = true; }
         } else if (ms.length === 3) {
           for (let a = 0; a < 3; a++) {
             const o = ms.filter(function (_, i) { return i !== a; }), u = dir(tr.mem[o[0]], k), v = dir(tr.mem[o[1]], k);
-            if (Math.abs(u[0] * v[1] - u[1] * v[0]) < 1e-9 && u[0] * v[0] + u[1] * v[1] < 0) { zero.add(ms[a]); changed = true; }
+            if (Math.abs(u[0] * v[1] - u[1] * v[0]) < 1e-9 && u[0] * v[0] + u[1] * v[1] < 0) { zero.add(ms[a]); zero.at[ms[a]] = [k, 3]; changed = true; }
           }
         }
       }
@@ -5575,13 +5625,14 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     }
     if (kind === 'joint') {
       const askDiag = r.rand() < 0.5, j = tr.mem.findIndex(function (e) { return askDiag ? (e.a === 0 && e.kind === 'diag') : (e.a === 0 && e.kind === 'bot'); });
+      const jd = tr.mem.findIndex(function (e) { return e.a === 0 && e.kind === 'diag'; }), jb = tr.mem.findIndex(function (e) { return e.a === 0 && e.kind === 'bot'; });
       const th = Math.atan2(h, p / 2), hand = askDiag ? -sol.RA / Math.sin(th) : sol.RA / Math.tan(th);
       if (Math.abs(hand - F[j]) > 1e-6) throw new Error('joint hand check');
       return s7Num({
         prompt: desc + fig(fg) + 'The figure shows the truss with its joint loads. Using the method of joints at the pin support A, find the force in member ' + nm(j) + ' (the ' + (askDiag ? 'end diagonal' : 'first bottom chord member') + '), in kips, ' + s7Say(1, 'kip') + ', with tension positive and compression negative.',
         v: F[j], d: 1, mult: 1, unit: 'kips',
         hints: ['Find the vertical reaction at A first, by taking moments about the roller.', 'At joint A the unknowns are the end diagonal and the first bottom chord member: the vertical reaction must be balanced by the vertical component of the diagonal, and the horizontal component of the diagonal by the chord.'],
-        why: 'Moments about the roller give $R_A = ' + fx(sol.RA, 2) + '$ kips. The end diagonal rises ' + h + ' ft in ' + fx(p / 2, 1) + ' ft, so $\\sin\\theta = ' + fx(Math.sin(th), 4) + '$ and $\\cos\\theta = ' + fx(Math.cos(th), 4) + '$. Joint A, $\\sum F_y = 0$: $R_A + F_{AH}\\sin\\theta = 0$, so $F_{AH} = ' + fx(-sol.RA / Math.sin(th), 2) + '$ kips (compression). $\\sum F_x = 0$: $F_{AB} + F_{AH}\\cos\\theta = 0$, so $F_{AB} = ' + fx(sol.RA / Math.tan(th), 2) + '$ kips (tension). Asked: ' + nm(j) + ' $= ' + fx(F[j], 2) + '$ kips.',
+        why: 'Moments about the roller give $R_A = ' + fx(sol.RA, 2) + '$ kips. The end diagonal rises ' + h + ' ft in ' + fx(p / 2, 1) + ' ft, so $\\sin\\theta = ' + fx(Math.sin(th), 4) + '$ and $\\cos\\theta = ' + fx(Math.cos(th), 4) + '$. Joint A, $\\sum F_y = 0$: $R_A + F_{' + nm(jd) + '}\\sin\\theta = 0$, so $F_{' + nm(jd) + '} = ' + fx(-sol.RA / Math.sin(th), 2) + '$ kips (compression). $\\sum F_x = 0$: $F_{' + nm(jb) + '} + F_{' + nm(jd) + '}\\cos\\theta = 0$, so $F_{' + nm(jb) + '} = ' + fx(sol.RA / Math.tan(th), 2) + '$ kips (tension). Asked: ' + nm(j) + ' $= ' + fx(F[j], 2) + '$ kips.',
         meta: { kind: kind, type: type, n: n, p: p, h: h, loads: loads, member: nm(j) },
       });
     }
@@ -5594,7 +5645,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
         prompt: desc + fig(fg) + 'The figure shows the truss with its joint loads. Fill in the force in each member listed, in kips, with tension positive and compression negative. Round each entry ' + s7Say(1, 'kip') + '.',
         header: ['Member', 'Force (kips)'], rows: rows,
         hints: ['Start with the reactions, then work joint by joint from the support, or cut a section through the panel of the member you want.', 'Check the signs: the chords of a simply supported truss under downward loads are in compression on top and in tension at the bottom.'],
-        why: 'Reactions: $R_A = ' + fx(sol.RA, 2) + '$ and $R_B = ' + fx(sol.RB, 2) + '$ kips. Solving the joints (or sections) gives ' + idx.map(function (j) { return nm(j) + ' $= ' + fx(F[j], 1) + '$'; }).join(', ') + ' kips; a negative value is compression.',
+        why: 'Reactions: $R_A = ' + fx(sol.RA, 2) + '$ and $R_B = ' + fx(sol.RB, 2) + '$ kips. Working joint by joint from the pin (each joint needs $\\sum F_x = 0$ and $\\sum F_y = 0$), or cutting sections, gives ' + idx.map(function (j) { return nm(j) + ' $= ' + fx(F[j], 1) + '$'; }).join(', ') + ' kips; a negative value is compression.',
         meta: { kind: kind, type: type, n: n, p: p, h: h, loads: loads, members: idx.map(nm) },
       });
     }
@@ -5607,7 +5658,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       prompt: desc + 'The figure draws each member as a bar that you can click. Under these loads, click a member that carries no force (a zero-force member).',
       drawing: dh, answer: truth.map(function (j) { return tr.mem[j].id; }),
       hints: ['Look for an unloaded joint where only two members meet that are not in line, or where three meet and two of them are collinear.', 'The member that is not in line with the other two at such a joint carries nothing, because nothing else can balance it.'],
-      why: 'Joint-by-joint inspection: ' + truth.map(function (j) { const e = tr.mem[j], hs = [e.a, e.b].filter(function (k) { return !loads[k] && k !== 0 && k !== tr.n; }); return nm(j) + ' is zero-force (at unloaded joint ' + tr.nodes[hs[0]].nm + ')'; }).join('; ') + '. A zero-force member does not carry load now but still braces the truss under other loadings.',
+      why: 'Joint-by-joint inspection: ' + truth.map(function (j) { const at = zi.at[j] || [0, 2], k = at[0]; return nm(j) + ' is zero-force: joint ' + tr.nodes[k].nm + ' is unloaded and ' + (at[1] === 2 ? 'only two members that are not in line meet there, so neither can balance the other' : 'three members meet there, two of them in line, so the third cannot be balanced by anything') + ''; }).join('; ') + '. (At a joint, members already shown to carry nothing are left out when counting.) A zero-force member carries nothing under these loads but still braces the truss under other loadings.',
       meta: { kind: kind, type: type, n: n, p: p, h: h, loads: loads },
     });
   };
@@ -5636,7 +5687,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const s = simple(a, P), b = s.b, RA = b.reactions.A, RB = b.reactions.B, Vl = RA - w * a, Vr = Vl - P;
       const x0 = Vl < 0 ? RA / w : Vr > 0 ? a + Vr / w : a, Mx = b.maxM;
       if (Math.abs(b.atMax - x0) > 1e-6) throw new Error('C7-05 zero shear check');
-      const desc = 'A steel floor beam in the ' + site + ' spans ' + L + ' ft between a pin at A and a roller at B. It carries a uniform load of ' + w + ' kip/ft over the whole span and a ' + P + '-kip point load ' + a + ' ft from A (the beam\u2019s weight is included).';
+      const desc = 'A steel floor beam in the ' + site + ' spans ' + L + ' ft between a pin at A and a roller at B. It carries a uniform load of ' + w + ' kip/ft over the whole span and ' + s7A(P) + ' ' + P + '-kip point load ' + a + ' ft from A (the beam\u2019s weight is included).';
       const steps = 'The reactions are $R_A = ' + fx(RA, 2) + '$ and $R_B = ' + fx(RB, 2) + '$ kips. Just left of the point load the shear is $R_A - w a = ' + fx(Vl, 2) + '$ kips and just right of it $' + fx(Vr, 2) + '$ kips. ' +
         (Vl < 0 ? 'The shear is already negative at the load, so it crossed zero in the smooth stretch to its left, where $V = R_A - w x = 0$ gives $x = R_A/w = ' + fx(x0, 2) + '$ ft.' : Vr > 0 ? 'The shear is still positive after the load, so it crosses zero to its right: $x = a + V_{right}/w = ' + fx(x0, 2) + '$ ft.' : 'The shear changes sign at the point load itself, so the maximum moment is under the load, $x = ' + a + '$ ft.');
       const mTxt = '$M_{max} = R_A x - w x^2/2' + (x0 > a ? ' - P(x - a)' : '') + ' = ' + fx(Mx, 1) + '$ kip-ft.';
@@ -5673,11 +5724,11 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       if (pick.length < 4) again();
       const rows = pick.map(function (x) { return [x + ' ft', s7B(b.V(x), 1, 1), s7B(b.M(x), 1, 1)]; });
       return s7Tb({
-        prompt: 'A steel beam at the ' + site + ' spans ' + L + ' ft between a pin at A and a roller at B. It carries a uniform load of ' + w + ' kip/ft over the whole span and a ' + P + '-kip point load ' + a + ' ft from A (beam weight included).' + fig(figOf(s.loads)) +
+        prompt: 'A steel beam at the ' + site + ' spans ' + L + ' ft between a pin at A and a roller at B. It carries a uniform load of ' + w + ' kip/ft over the whole span and ' + s7A(P) + ' ' + P + '-kip point load ' + a + ' ft from A (beam weight included).' + fig(figOf(s.loads)) +
           'The figure shows the beam with its loads. Fill in the shear (upward force on the left piece positive) and the bending moment (sagging positive) at each section, measured from A. Round each entry ' + s7Say(1) + '.',
         header: ['Section at', 'Shear V (kips)', 'Moment M (kip-ft)'], rows: rows,
         hints: ['Find the reactions, then cut the beam at each section and keep the left piece.', 'The shear is $R_A$ minus the loads to the left of the cut; the moment is $R_A x$ minus the moment of those loads about the cut.'],
-        why: 'Reactions: $R_A = ' + fx(b.reactions.A, 2) + '$ and $R_B = ' + fx(b.reactions.B, 2) + '$ kips. ' + pick.map(function (x) { return 'At ' + x + ' ft: $V = ' + fx(b.reactions.A, 2) + ' - ' + w + '(' + x + ')' + (x > a ? ' - ' + P : '') + ' = ' + fx(b.V(x), 1) + '$ kips and $M = ' + fx(b.M(x), 1) + '$ kip-ft'; }).join('; ') + '.',
+        why: 'Reactions: $R_A = ' + fx(b.reactions.A, 2) + '$ and $R_B = ' + fx(b.reactions.B, 2) + '$ kips. ' + pick.map(function (x) { return (x === pick[0] ? 'At ' : 'at ') + x + ' ft: $V = ' + fx(b.reactions.A, 2) + ' - ' + w + '(' + x + ')' + (x > a ? ' - ' + P : '') + ' = ' + fx(b.V(x), 1) + '$ kips and $M = ' + fx(b.reactions.A, 2) + '(' + x + ') - ' + w + '(' + x + ')^2/2' + (x > a ? ' - ' + P + '(' + (x - a) + ')' : '') + ' = ' + fx(b.M(x), 1) + '$ kip-ft'; }).join('; ') + '.',
         meta: { kind: kind, L: L, w: w, a: a, P: P, xs: pick },
       });
     }
@@ -5697,7 +5748,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       }
       d.shapes.push(sDim(X0, y + 108, X0 + 500, y + 108, s7Ft(L) + ' (' + m + ' segments of ' + s7Ft(seg) + ')', 0));
       return hot({
-        prompt: 'A steel beam at the ' + site + ' spans ' + L + ' ft between a pin at the left end and a roller at the right end. It carries ' + s7LoadWords(loads) + ' (beam weight included). For the drawing, the beam is divided into ' + m + ' equal segments lettered from the left. Click the segment in which the largest bending moment occurs.',
+        prompt: 'A steel beam at the ' + site + ' spans ' + L + ' ft between a pin at the left end and a roller at the right end. It carries ' + s7LoadWords(loads, L) + ' (beam weight included). For the drawing, the beam is divided into ' + m + ' equal segments lettered from the left. Click the segment in which the largest bending moment occurs.',
         drawing: d, answer: ['seg-' + 'ABCDEFGH'[idx]],
         hints: ['The bending moment is largest where the shear changes sign.', 'Find the reactions, follow the shear from the left support to its zero crossing, and see which segment contains that point.'],
         why: 'The reactions are $R_A = ' + fx(b.reactions.A, 2) + '$ and $R_B = ' + fx(b.reactions.B, 2) + '$ kips. The shear changes sign at ' + fx(x0, 2) + ' ft from the left end, where the moment is ' + fx(b.maxM, 1) + ' kip-ft. Each segment is ' + fx(seg, 2) + ' ft long, so that point lies in segment ' + 'ABCDEFGH'[idx] + ' (from ' + fx(idx * seg, 2) + ' ft to ' + fx((idx + 1) * seg, 2) + ' ft).',
@@ -5710,10 +5761,10 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     if (Math.abs(Mv) < 3) again();
     const d = s7BeamFig({ L: LL, sup: [{ x: 0, t: 'pin', lab: 'A' }, { x: bsp, t: 'roller', lab: 'B' }], loads: s7LoadLabs(loads), title: 'Beam with an overhang (loads not to scale)' });
     return s7Num({
-      prompt: 'A steel beam at the ' + site + ' is supported by a pin at A and a roller at B, ' + bsp + ' ft from A, and overhangs B by ' + c + ' ft to carry a canopy. It carries a uniform load of ' + w + ' kip/ft over its whole ' + LL + ' ft length and a ' + P + '-kip point load at the free end (beam weight included).' + fig(d) +
+      prompt: 'A steel beam at the ' + site + ' is supported by a pin at A and a roller at B, ' + bsp + ' ft from A, and overhangs B by ' + c + ' ft to carry a canopy. It carries a uniform load of ' + w + ' kip/ft over its whole ' + LL + ' ft length and ' + s7A(P) + ' ' + P + '-kip point load at the free end (beam weight included).' + fig(d) +
         'The figure shows the beam with its support and loads. Find the bending moment ' + (askSup ? 'at B' : 'at the midpoint of the span between A and B') + ', in kip-ft, ' + s7Say(1, 'kip-ft') + ', with sagging moment positive and hogging moment negative.',
       v: Mv, d: 1, unit: 'kip-ft',
-      hints: askSup ? ['Cut the beam just left of B and keep the overhang, or cut just right of B: either piece gives the moment without the reactions if you take the free piece.', 'The overhang\u2019s loads push it down, so it bends the beam over B with the tension on the top: the moment is hogging, negative.']
+      hints: askSup ? ['Cut the beam just right of B and keep the overhang: that free piece carries only its own loads, so you do not need any reaction.', 'The overhang\u2019s loads push it down, so it bends the beam over B with the tension on the top: the moment is hogging, negative.']
         : ['Find the reactions first, then cut the beam at the midpoint of span AB and keep the left piece.', 'The moment is $R_A x - w x^2/2$ with $x$ measured from A; the sign tells whether the span sags or hogs there.'],
       why: askSup ? 'Take the free piece to the right of B: its loads are $w c = ' + fx(w * c, 2) + '$ kips acting ' + fx(c / 2, 1) + ' ft from B and the ' + P + '-kip load ' + c + ' ft from B. $M_B = -[' + w + '(' + c + ')(' + fx(c / 2, 1) + ') + ' + P + '(' + c + ')] = ' + fx(Mv, 1) + '$ kip-ft (hogging).'
         : 'Moments about B for the reactions: $R_A = ' + fx(b.reactions.A, 2) + '$ kips. At $x = ' + fx(xq, 1) + '$ ft: $M = R_A x - w x^2/2 = ' + fx(b.reactions.A, 2) + '(' + fx(xq, 1) + ') - ' + w + '(' + fx(xq, 1) + ')^2/2 = ' + fx(Mv, 1) + '$ kip-ft (' + (Mv >= 0 ? 'sagging' : 'hogging') + ').',
@@ -5773,7 +5824,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     else {
       hd(0, p.b1, 0, Y(0) + 28, p.b1); hd((p.b1 - p.b2) / 2, (p.b1 + p.b2) / 2, 0, Y(p.D) - 22, p.b2);
       vd(0, p.t1, X(p.W) + 36, p.t1); vd(p.t1, p.t1 + p.hw, X(p.W) + 36, p.hw); vd(p.t1 + p.hw, p.D, X(p.W) + 36, p.t2);
-      hd((p.b1 - p.tw) / 2, (p.b1 + p.tw) / 2, 0, Y(p.D) + (p.D - p.t1 - p.hw / 2) * s - 0, p.tw);
+      d.shapes.push(sText(s7r(X((p.b1 - p.tw) / 2) - 8), Y(p.t1 + p.hw / 2), 'web ' + s7In(p.tw), { anchor: 'end', size: 13 }));
     }
     return d;
   }
@@ -5857,7 +5908,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       d.shapes.push(sRect(null, 80, 50, 14, 150, { fill: 'concrete', weight: 2 }), sRect(null, 94, 150, 360, 14, { fill: 'steel', weight: 2 }));
       for (let k = 0; k < nr; k++) { const x = nr === 2 ? 150 + k * 280 : 150 + k * 93; d.shapes.push(sLine(x, 40, x, 150, { weight: 3 })); }
       d.shapes.push(sLine(94, 40, 460, 40, { weight: 2 }), sText(460, 28, 'Roof structure above', { anchor: 'end', size: 14 }));
-      d.shapes.push(sText(280, 186, 'Balcony slab and framing', { anchor: 'middle', size: 14 }), sText(280, 120, nr + ' hanger rods (equal share of load)', { anchor: 'middle', size: 14 }));
+      d.shapes.push(sText(280, 186, 'Balcony slab and framing', { anchor: 'middle', size: 14 }), sText(280, 212, nr + ' hanger rods (equal share of load)', { anchor: 'middle', size: 14 }));
       return s7Num({
         prompt: 'A balcony at the ' + site + ' is ' + B + ' ft deep and ' + Lb + ' ft long. It is hung from the roof structure by ' + nr + ' identical steel rods, which share the load equally. The balcony carries a total load (dead and live, framing included) of ' + p + ' psf over its whole area. Each rod is ' + dia + ' in. in diameter and has no threads or upsets that change its area.' + fig(d) +
           'The figure shows the balcony and its rods. Find the axial tensile stress in one rod, in ksi, ' + s7Say(2, 'ksi') + '.',
@@ -5894,7 +5945,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const M = w * L * L / 8 * 12, sg = M * y / I;
       return s7Num({
         prompt: 'A steel beam at the ' + site + ' spans ' + L + ' ft, simply supported, and carries a uniform load of ' + w + ' kip/ft (its own weight included). The section is symmetric, ' + D + ' in. deep, with a moment of inertia $I = ' + I + '$ in.⁴ about its horizontal centroidal axis. ' +
-          'Find the bending stress, in ksi, ' + s7Say(2, 'ksi') + ', at a point ' + y + ' in. above the neutral axis at midspan (compression, positive in magnitude).',
+          'Find the bending stress, in ksi, ' + s7Say(2, 'ksi') + ', at a point ' + y + ' in. above the neutral axis at midspan (give the magnitude; the stress there is compressive).',
         v: sg, d: 2, mult: 1, unit: 'ksi',
         hints: ['The stress at a distance $y$ from the neutral axis is $\\sigma = My/I$, so you need the midspan moment first, in kip-in.', 'Convert $M = wL^2/8$ from kip-ft to kip-in. by multiplying by 12.'],
         why: '$M = wL^2/8 = ' + w + '(' + L + ')^2/8 = ' + fx(w * L * L / 8, 1) + '$ kip-ft $= ' + fx(M, 1) + '$ kip-in. $\\sigma = My/I = ' + fx(M, 1) + '(' + y + ')/' + I + ' = ' + fx(sg, 2) + '$ ksi, compressive because the point is above the neutral axis under a sagging moment. (The extreme fiber, ' + D / 2 + ' in. from the axis, would carry ' + fx(M * D / 2 / I, 2) + ' ksi.)',
@@ -5905,7 +5956,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const L = r.step(14, 30, 2), w = r.step(1.0, 3.0, 0.2), Sx = r.pick([54.6, 64.7, 78.0, 92.2, 108]), Sy = r.pick([8.2, 11.2, 14.4, 17.2]);
       const M = w * L * L / 8, sg = M * 12 / Sx, e1 = M / Sx, e2 = M / (12 * Sx), e3 = M * 12 / Sy;
       return s7Mc(r, {
-        prompt: 'A steel wide-flange beam at the ' + site + ' spans ' + L + ' ft, simply supported, carrying a uniform load of ' + w + ' kip/ft (beam weight included). The beam bends about its strong axis, for which the section modulus is $S_x = ' + Sx + '$ in.³; about the weak axis, $S_y = ' + Sy + '$ in.³ What is the maximum bending stress?',
+        prompt: 'A steel wide-flange beam at the ' + site + ' spans ' + L + ' ft, simply supported, carrying a uniform load of ' + w + ' kip/ft (beam weight included). The beam bends about its strong axis. Its section modulus is $S_x = ' + Sx + '$ in.³ about the strong axis and $S_y = ' + Sy + '$ in.³ about the weak axis. What is the maximum bending stress?',
         vals: [sg, e1, e2, e3], d: 2, fmt: function (v) { return fx(v, 2) + ' ksi'; },
         hints: ['The maximum moment is $wL^2/8$; make sure the units agree before dividing by $S$.', 'The beam bends about its strong axis: use the section modulus for that axis, and a moment in kip-in. if $S$ is in in.³ and the stress is to be in ksi.'],
         why: '$M = wL^2/8 = ' + fx(M, 1) + '$ kip-ft $= ' + fx(M * 12, 1) + '$ kip-in., and $\\sigma = M/S_x = ' + fx(M * 12, 1) + '/' + Sx + ' = ' + fx(sg, 2) + '$ ksi. ' + fx(e1, 2) + ' ksi divides kip-ft by $S$ without converting to kip-in.; ' + fx(e2, 2) + ' ksi converts the wrong way, dividing by 12; ' + fx(e3, 2) + ' ksi uses the weak-axis section modulus although the beam bends about the strong axis.',
@@ -5952,6 +6003,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const mk = r.pick(['steel', 'steel', 'aluminum']), E = mats[mk][1];
       if (kind === 'elong') {
         const P = r.step(6, 40, 2), L = r.step(6, 30, 2), dia = r.pick([0.5, 0.625, 0.75, 0.875, 1, 1.25]), A = Math.PI * dia * dia / 4, dl = P * L * 12 / (A * E);
+        if (P / A > (mk === 'steel' ? 30 : 20)) again();
         const d = dw(640, 260, 'A tie rod under load (not to scale)');
         d.shapes.push(sRect(null, 120, 30, 200, 14, { fill: 'concrete', weight: 2 }), sLine(220, 44, 220, 190, { weight: 4 }), sRect(null, 190, 190, 60, 20, { fill: 'steel', weight: 2 }));
         d.shapes.push(sArrow(220, 210, 220, 250, { weight: 3 }), sText(232, 238, 'P = ' + P + ' kips', { size: 14 }), sDim(262, 44, 262, 190, s7Ft(L), 0));
@@ -5965,6 +6017,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
         });
       }
       const P = r.step(10, 60, 2), b = r.pick([1, 1.5, 2]), t = r.pick([0.25, 0.375, 0.5]), A = b * t, eps = P / A / E * 1e6;
+      if (P / A > (mk === 'steel' ? 30 : 20)) again();
       return s7Num({
         prompt: 'A flat ' + mats[mk][0] + ' bar ' + b + ' in. wide and ' + t + ' in. thick is a tension member in a truss of the ' + site + '. It carries a tension of ' + P + ' kips, and $E = ' + tnum(E, 0) + '$ ksi. Find the axial strain in the bar, expressed in microstrain (millionths of an inch per inch, that is, strain $\\times 10^6$), ' + s7Say(0) + '. Round only at the end.',
         v: eps, d: 0, unit: 'microstrain',
@@ -5977,14 +6030,14 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const mk = r.pick(['steel', 'aluminum', 'concrete']), al = mats[mk][2], L = r.step(60, 240, 20), dT = r.step(50, 110, 10), sec = r.pick([1, 2]);
       const dl = al * 1e-6 * L * 12 * dT * sec;
       const d = dw(640, 200, 'Roof sections meeting at an expansion joint (not to scale)');
-      d.shapes.push(sRect(null, 60, 80, 220, 20, { fill: 'steel', weight: 2 }), sRect(null, 340, 80, 220, 20, { fill: 'steel', weight: 2 }));
-      d.shapes.push(sRect(null, 40, 60, 20, 60, { fill: 'concrete', weight: 2 }), sRect(null, 560, 60, 20, 60, { fill: 'concrete', weight: 2 }));
-      if (sec === 1) d.shapes.push(sText(300, 70, 'Joint', { anchor: 'middle', size: 14 }), sDim(60, 150, 280, 150, s7Ft(L), 0));
+      d.shapes.push(sRect(null, 60, 80, 220, 20, { fill: 'steel', weight: 2 }), sRect(null, 40, 60, 20, 60, { fill: 'concrete', weight: 2 }));
+      if (sec === 2) d.shapes.push(sRect(null, 340, 80, 220, 20, { fill: 'steel', weight: 2 }), sRect(null, 560, 60, 20, 60, { fill: 'concrete', weight: 2 }));
+      if (sec === 1) d.shapes.push(sText(290, 70, 'Free end', { anchor: 'middle', size: 14 }), sDim(60, 150, 280, 150, s7Ft(L), 0));
       else d.shapes.push(sText(310, 70, 'Joint', { anchor: 'middle', size: 14 }), sDim(60, 150, 280, 150, s7Ft(L), 0), sDim(340, 150, 560, 150, s7Ft(L), 0));
       const dsc = sec === 1 ? 'one ' + mats[mk][0] + ' roof section ' + L + ' ft long, fixed at its far end and free to move at the joint end' : 'two ' + mats[mk][0] + ' roof sections, each ' + L + ' ft long, fixed at their far ends and meeting at an expansion joint between them';
       return s7Num({
         prompt: 'At the ' + site + ', ' + dsc + '. The coefficient of thermal expansion is $\\alpha = ' + mats[mk][2] + ' \\times 10^{-6}$ per °F. The structure is erected at a temperature that later rises by ' + dT + '°F.' + fig(d) +
-          'The figure shows the sections, fixed at the far ends. Find the ' + (sec === 1 ? 'movement of the free end' : 'total closing of the joint between the two sections') + ' caused by the temperature rise, in inches, ' + s7Say(3, 'in.') + '. The sections are free to expand.',
+          'The figure shows ' + (sec === 1 ? 'the section, fixed at the far end' : 'the sections, fixed at the far ends') + '. Find the ' + (sec === 1 ? 'movement of the free end' : 'total closing of the joint between the two sections') + ' caused by the temperature rise, in inches, ' + s7Say(3, 'in.') + '. The sections are free to expand.',
         v: dl, d: 3, unit: 'in.',
         hints: ['A free member changes length by $\\Delta L = \\alpha L \\Delta T$; use the length in inches.', sec === 1 ? 'Convert the length to inches before multiplying.' : 'Each section grows toward the joint, so the joint closes by the sum of their two growths.'],
         why: 'One section grows $\\alpha L\\,\\Delta T = (' + mats[mk][2] + ' \\times 10^{-6})(' + L * 12 + ')(' + dT + ') = ' + fx(dl / sec, 3) + '$ in.' + (sec === 2 ? ' Both sections grow toward the joint, so it closes by $2 \\times ' + fx(dl / 2, 3) + ' = ' + fx(dl, 3) + '$ in.' : ''),
@@ -5995,7 +6048,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const mk = r.pick(['steel', 'aluminum', 'concrete']), E = mats[mk][1], al = mats[mk][2], dT = r.step(40, 100, 10), A = r.pick([2, 3, 4, 6, 8]), askF = r.rand() < 0.5;
       const sg = E * al * 1e-6 * dT, Fv = sg * A;
       return s7Num({
-        prompt: 'A ' + mats[mk][0] + ' member in the ' + site + ' is rigidly held at both ends so that it cannot change length, and its temperature rises by ' + dT + '°F. For this material $E = ' + tnum(E, 0) + '$ ksi and $\\alpha = ' + al + ' \\times 10^{-6}$ per °F. The cross-sectional area is ' + A + ' in.². Find the ' +
+        prompt: (mk === 'aluminum' ? 'An ' : 'A ') + mats[mk][0] + ' member in the ' + site + ' is rigidly held at both ends so that it cannot change length, and its temperature rises by ' + dT + '°F. For this material $E = ' + tnum(E, 0) + '$ ksi and $\\alpha = ' + al + ' \\times 10^{-6}$ per °F. The cross-sectional area is ' + A + ' in.². Find the ' +
           (askF ? 'axial compressive force that the restraints must resist, in kips, ' + s7Say(1, 'kip') : 'compressive stress that develops in the member, in ksi, ' + s7Say(2, 'ksi')) + '.',
         v: askF ? Fv : sg, d: askF ? 1 : 2, unit: askF ? 'kips' : 'ksi',
         hints: ['If the member were free it would grow by $\\alpha L\\Delta T$; the restraints push it back to its original length.', 'The restrained strain is $\\alpha\\Delta T$, so the stress is $E\\alpha\\Delta T$' + (askF ? ', and the force is that stress times the area.' : '.')],
@@ -6034,7 +6087,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       });
       rows.push(['Average of the four secant moduli (\u00d710\u00b3 ksi)', '', '', '', s7B(s7Sum(sec) / 4, 2, 1)]);
       return s7Tb({
-        prompt: 'A tension test on a ' + mats[mk][0] + ' coupon for the ' + site + ' laboratory has a cross-sectional area of ' + A + ' in.². The load and the strain read from a strain gage are listed below; all four readings are in the elastic range. Fill in the stress for each reading, in ksi, and the secant modulus $\\sigma/\\varepsilon$ in thousands of ksi (the strain is in microstrain, so divide stress by strain $\\times 10^{-6}$ and then by 1,000), then the average secant modulus. Round each entry ' + s7Say(2) + '.',
+        prompt: 'A tension test on ' + (mk === 'aluminum' ? 'an ' : 'a ') + mats[mk][0] + ' coupon for the ' + site + ' laboratory has a cross-sectional area of ' + A + ' in.². The load and the strain read from a strain gage are listed below; all four readings are in the elastic range. Fill in the stress for each reading, in ksi, and the secant modulus $\\sigma/\\varepsilon$ in thousands of ksi (the strain is in microstrain, so divide stress by strain $\\times 10^{-6}$ and then by 1,000), then the average secant modulus. Round each entry ' + s7Say(2) + '.',
         header: ['Reading', 'Load P (kips)', 'Strain \u03b5 (microstrain)', 'Stress \u03c3 (ksi)', 'Secant modulus (\u00d710\u00b3 ksi)'], rows: rows,
         hints: ['Stress is the load divided by the area of the coupon, in ksi.', 'Strain in microstrain is a millionth: $\\varepsilon = \\text{reading} \\times 10^{-6}$; then $E = \\sigma/\\varepsilon$ in ksi.'],
         why: 'The stress is $P/A$ for each load: ' + lv.map(function (sg) { return fx(sg, 2); }).join(', ') + ' ksi. Dividing each stress by its strain gives the secant modulus: ' + sec.map(function (v) { return fx(v, 2); }).join(', ') + ' (thousands of ksi), average ' + fx(s7Sum(sec) / 4, 2) + '. The values are close to each other and to the handbook value for ' + mats[mk][0] + ', $E \\approx ' + tnum(E, 0) + '$ ksi, which is what a straight, elastic stress-strain line means.',
@@ -6070,7 +6123,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     };
     if (kind === 'defl-uniform') {
       const w = r.step(0.4, 2.0, 0.2), dl = s7DU(w, L, E, I);
-      if (dl < 0.15) again();
+      if (dl < 0.15 || dl > L * 12 / 120) again();
       return s7Num({
         prompt: 'A steel beam in the ' + site + ' spans ' + L + ' ft between simple supports and carries a uniform load of ' + w + ' kip/ft. Its moment of inertia is $I = ' + tnum(I, 0) + '$ in.⁴ and $E = 29{,}000$ ksi.' + fig(udlFig(L, w)) + 'The figure shows the beam and its load. Find the midspan deflection, in inches, ' + s7Say(2, 'in.') + '.',
         v: dl, d: 2, mult: 1, unit: 'in.',
@@ -6082,7 +6135,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     if (kind === 'defl-wood') {
       const sz = r.pick(S7LUMBER), b = sz[0], h = sz[1], Lw = r.step(10, 18, 2), w = r.step(60, 240, 20), Ew = r.pick([1400, 1600, 1800]);
       const Iw = b * h * h * h / 12, dl = s7DU(w / 1000, Lw, Ew, Iw);
-      if (dl < 0.1) again();
+      if (dl < 0.1 || dl > Lw * 12 / 120) again();
       return s7Num({
         prompt: 'A ' + sz[2] + ' wood joist (actual size ' + b + ' in. by ' + h + ' in., on edge) in the ' + site + ' spans ' + Lw + ' ft between simple supports and carries a uniform load of ' + w + ' plf. For this lumber $E = ' + tnum(Ew, 0) + '$ ksi. Find the midspan deflection, in inches, ' + s7Say(2, 'in.') + '.',
         v: dl, d: 2, mult: 1, unit: 'in.',
@@ -6093,7 +6146,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     }
     if (kind === 'defl-point') {
       const P = r.step(8, 40, 2), dl = s7DP(P, L, E, I);
-      if (dl < 0.15) again();
+      if (dl < 0.15 || dl > L * 12 / 120) again();
       const d = s7BeamFig({ L: L, sup: [{ x: 0, t: 'pin', lab: 'A' }, { x: L, t: 'roller', lab: 'B' }], loads: [{ t: 'P', x: L / 2, lab: 'P = ' + P + ' kips' }], title: 'Simply supported beam (loads not to scale)' });
       return s7Num({
         prompt: 'A steel transfer beam in the ' + site + ' spans ' + L + ' ft between simple supports and carries a single ' + P + '-kip column load at midspan (ignore the beam\u2019s own weight). $I = ' + tnum(I, 0) + '$ in.⁴ and $E = 29{,}000$ ksi.' + fig(d) + 'The figure shows the beam with its midspan load. Find the midspan deflection, in inches, ' + s7Say(2, 'in.') + '.',
@@ -6106,10 +6159,10 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     if (kind === 'defl-cant') {
       const Lc = r.step(6, 14, 2), uni = r.rand() < 0.5, w = r.step(0.4, 1.6, 0.2), P = r.step(2, 12, 1), Ic = r.pick([100, 150, 200, 300, 400]);
       const dl = uni ? (w / 12) * Math.pow(Lc * 12, 4) / (8 * E * Ic) : P * Math.pow(Lc * 12, 3) / (3 * E * Ic);
-      if (dl < 0.1) again();
+      if (dl < 0.1 || dl > Lc * 12 / 60) again();
       const d = s7BeamFig({ L: Lc, sup: [{ x: 0, t: 'fixed-left' }], loads: [uni ? { t: 'w', x1: 0, x2: Lc, lab: 'w = ' + w + ' kip/ft' } : { t: 'P', x: Lc, lab: 'P = ' + P + ' kips' }], title: 'Cantilever (loads not to scale)' });
       return s7Num({
-        prompt: 'A steel canopy beam in the ' + site + ' is built into a wall and projects ' + Lc + ' ft. It carries ' + (uni ? 'a uniform load of ' + w + ' kip/ft over its whole length' : 'a ' + P + '-kip point load at its free end') + ' (ignore the beam\u2019s weight). $I = ' + Ic + '$ in.⁴ and $E = 29{,}000$ ksi.' + fig(d) + 'The figure shows the cantilever and its load. Find the deflection of the free end, in inches, ' + s7Say(2, 'in.') + '.',
+        prompt: 'A steel canopy beam in the ' + site + ' is built into a wall and projects ' + Lc + ' ft. It carries ' + (uni ? 'a uniform load of ' + w + ' kip/ft over its whole length' : '' + s7A(P) + ' ' + P + '-kip point load at its free end') + ' (ignore the beam\u2019s weight). $I = ' + Ic + '$ in.⁴ and $E = 29{,}000$ ksi.' + fig(d) + 'The figure shows the cantilever and its load. Find the deflection of the free end, in inches, ' + s7Say(2, 'in.') + '.',
         v: dl, d: 2, mult: 1, unit: 'in.',
         hints: [uni ? 'For a cantilever with a uniform load, the end deflection is $wL^4/(8EI)$.' : 'For a cantilever with an end load, the end deflection is $PL^3/(3EI)$.', 'Use kips and inches throughout: the load per inch (if uniform) is the load per foot divided by 12 and the length is in inches.'],
         why: uni ? '$w = ' + fx(w / 12, 5) + '$ kip/in., $L = ' + Lc * 12 + '$ in. $\\Delta = wL^4/(8EI) = ' + fx(dl, 2) + '$ in.' : '$L = ' + Lc * 12 + '$ in. $\\Delta = PL^3/(3EI) = ' + P + '(' + Lc * 12 + ')^3/[3(29{,}000)(' + Ic + ')] = ' + fx(dl, 2) + '$ in.',
@@ -6200,7 +6253,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const srt = cols.slice().sort(function (a, b) { return b.KL - a.KL; });
       if (srt[0].KL < 1.1 * srt[1].KL) again();
       const d = s7ColsFig(cols, 'Four columns of the same section (not to scale)');
-      const words = cols.map(function (c) { return 'Column ' + c.lab + ': ' + c.L + ' ft high, ' + s7EndWords([c.base, c.top]) + (c.brace ? ', with a brace at mid-height that stops sideways movement at that point (so the unbraced length is half the height and $K = 1.0$)' : '') + ' ($K = ' + c.K + '$)'; }).join('; ');
+      const words = cols.map(function (c) { return 'Column ' + c.lab + ': ' + c.L + ' ft high, ' + s7EndWords([c.base, c.top]) + (c.brace ? ', with a brace at mid-height that stops sideways movement at that point (so the unbraced length is half the height)' : '') + ' ($K = ' + c.K + '$)'; }).join('; ');
       const best = srt[0], Iy = r.pick([60, 90, 120, 180]);
       return hot({
         prompt: 'Four steel columns in the ' + site + ' have the same section ($I = ' + Iy + '$ in.⁴ about the axis they buckle about, $E = 29{,}000$ ksi) and carry axial loads. ' + words + '. Each column buckles about the same axis, and the effective length factors $K$ are given for the end conditions. Click the column with the smallest Euler buckling load.',
@@ -6214,10 +6267,10 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     const pgSec = 'a steel column with area $A = ' + sec.A + '$ in.², $I_x = ' + sec.Ix + '$ in.⁴, $I_y = ' + sec.Iy + '$ in.⁴ (so $r_x = ' + sec.rx + '$ in. and $r_y = ' + sec.ry + '$ in.)';
     if (kind === 'euler') {
       const KL = K * L * 12, Pe = s7Pe(E, sec.Iy, KL);
-      if (Pe < 20 || Pe > 5000) again();
+      if (Pe < 20 || Pe > 5000 || KL / sec.ry < 100) again();
       const d = s7ColsFig([{ L: L, base: et[0], top: et[1], brace: false, lab: '' }], 'Column and its end conditions (not to scale)');
       return s7Num({
-        prompt: 'A ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. It is ' + s7EndWords(et) + ', for which $K = ' + K + '$, and it has no intermediate bracing about either axis.' + fig(d) + 'The figure shows the column with its end conditions and axial load. Find the Euler buckling load, in kips, ' + s7Say(1, 'kip') + '.',
+        prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. It is ' + s7EndWords(et) + ', for which $K = ' + K + '$, and it has no intermediate bracing about either axis. It is slender enough to buckle elastically.' + fig(d) + 'The figure shows the column with its end conditions and axial load. Find the Euler buckling load, in kips, ' + s7Say(1, 'kip') + '.',
         v: Pe, d: 1, mult: 1, unit: 'kips',
         hints: ['The column buckles about the axis with the smaller moment of inertia, because that axis has the smaller radius of gyration.', 'Use $P_e = \\pi^2 E I/(KL)^2$ with $KL$ in inches.'],
         why: 'Weak axis: $I_y = ' + sec.Iy + '$ in.⁴ (smaller than $I_x$). $KL = ' + K + ' \\times ' + L + ' \\times 12 = ' + fx(KL, 1) + '$ in. $P_e = \\pi^2(29{,}000)(' + sec.Iy + ')/(' + fx(KL, 1) + ')^2 = ' + fx(Pe, 1) + '$ kips. (About the strong axis it would be ' + fx(s7Pe(E, sec.Ix, KL), 1) + ' kips, so that axis does not govern.)',
@@ -6231,7 +6284,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     if (kind === 'slender') {
       const gv = Math.max(sx, sy);
       return s7Num({
-        prompt: 'A ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + '. ' + endTxt + ' ' + brTxt + fig(d) + 'The figure shows the column with its end conditions' + (braced ? ' and its brace' : '') + '. Find the governing slenderness ratio $KL/r$ (the larger of the two axes), ' + s7Say(1) + '.',
+        prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + '. ' + endTxt + ' ' + brTxt + fig(d) + 'The figure shows the column with its end conditions' + (braced ? ' and its brace' : '') + '. Find the governing slenderness ratio $KL/r$ (the larger of the two axes), ' + s7Say(1) + '.',
         v: gv, d: 1, mult: 1,
         hints: ['Compute $KL/r$ for each axis with that axis\u2019s own unbraced length and radius of gyration.', 'The larger slenderness ratio governs, because it gives the lower buckling stress.'],
         why: 'Strong axis: $KL/r = ' + K + '(' + L * 12 + ')/' + sec.rx + ' = ' + fx(sx, 1) + '$. Weak axis: $KL/r = ' + K + '(' + fx(braced ? L * 6 : L * 12, 0) + ')/' + sec.ry + ' = ' + fx(sy, 1) + '$. The ' + (sx > sy ? 'strong' : 'weak') + ' axis governs: $KL/r = ' + fx(gv, 1) + '$.',
@@ -6239,11 +6292,12 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       });
     }
     if (kind === 'slender-table') {
+      if (Math.min(KLx / sec.rx, KLy / sec.ry) < 100) again();
       const rows = [['Strong axis (x)', fx(L, 1), s7B(KLx, 1, 1), { v: roundTo(sx, 1), tol: Math.max(0.1, s7Tpe(sx)) }, { v: roundTo(Px, 1), tol: s7Tpe(Px) }],
         ['Weak axis (y)', fx(braced ? L / 2 : L, 1), s7B(KLy, 1, 1), { v: roundTo(sy, 1), tol: Math.max(0.1, s7Tpe(sy)) }, { v: roundTo(Py, 1), tol: s7Tpe(Py) }],
         ['Governing Euler load (kips)', '', '', '', { v: roundTo(Math.min(Px, Py), 1), tol: s7Tpe(Math.min(Px, Py)) }]];
       return s7Tb({
-        prompt: 'A ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. ' + endTxt + ' ' + brTxt + fig(d) + 'The figure shows the column with its end conditions' + (braced ? ' and its brace' : '') + '. Fill in, for each axis, the effective length $KL$ in inches, the slenderness ratio $KL/r$ and the Euler buckling load $\\pi^2 EI/(KL)^2$ in kips, then the governing Euler load. Round each entry ' + s7Say(1) + '.',
+        prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. ' + endTxt + ' ' + brTxt + ' The column is slender enough to buckle elastically.' + fig(d) + 'The figure shows the column with its end conditions' + (braced ? ' and its brace' : '') + '. Fill in, for each axis, the effective length $KL$ in inches, the slenderness ratio $KL/r$ and the Euler buckling load $\\pi^2 EI/(KL)^2$ in kips, then the governing Euler load. Round each entry ' + s7Say(1) + '.',
         header: ['Axis', 'Unbraced length (ft)', 'KL (in.)', 'KL/r', 'Euler load (kips)'], rows: rows,
         hints: ['The effective length is $K$ times the unbraced length for that axis, converted to inches.', 'The axis with the larger $KL/r$ (or the smaller Euler load) governs; the two criteria agree only if $I = A r^2$ holds for both axes.'],
         why: 'Strong axis: $KL = ' + fx(KLx, 1) + '$ in., $KL/r = ' + fx(sx, 1) + '$, $P_e = ' + fx(Px, 1) + '$ kips. Weak axis: $KL = ' + fx(KLy, 1) + '$ in., $KL/r = ' + fx(sy, 1) + '$, $P_e = ' + fx(Py, 1) + '$ kips. The smaller Euler load, ' + fx(Math.min(Px, Py), 1) + ' kips, governs (the ' + (Px < Py ? 'strong' : 'weak') + ' axis).',
@@ -6254,10 +6308,10 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     const Lw = L / 2, gov = Math.min(Px, Py), govI = Px < Py ? sec.Ix : sec.Iy, govKL = Px < Py ? KLx : KLy;
     const bracedAll = true, KLy2 = K * Lw * 12, Py2 = s7Pe(E, sec.Iy, KLy2), gov2 = Math.min(Px, Py2), isX = Px < Py2;
     const vals = [gov2, Math.max(Px, Py2), s7Pe(E, isX ? sec.Ix : sec.Iy, (isX ? L : Lw) * 12), s7Pe(E, sec.Iy, K * L * 12)];
-    if (K === 1) again();
+    if (K === 1 || Math.min(K * L * 12 / sec.rx, KLy2 / sec.ry) < 100) again();
     const dd = s7ColsFig([{ L: L, base: et[0], top: et[1], brace: true, lab: '' }], 'Column with a brace at mid-height (not to scale)');
     return s7Mc(r, {
-      prompt: 'A ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. It is ' + s7EndWords(et) + ' ($K = ' + K + '$ for both axes), and a brace at mid-height prevents buckling about the weak (y) axis at that point, so the unbraced length about the weak axis is ' + Lw + ' ft; about the strong axis it is ' + L + ' ft.' + fig(dd) +
+      prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. It is ' + s7EndWords(et) + ' ($K = ' + K + '$ for both axes), and a brace at mid-height prevents buckling about the weak (y) axis at that point, so the unbraced length about the weak axis is ' + Lw + ' ft; about the strong axis it is ' + L + ' ft. The column is slender enough to buckle elastically.' + fig(dd) +
         'The figure shows the column, its end conditions and the brace. What is the Euler buckling load of the column?',
       vals: vals, d: 1, fmt: function (v) { return fx(v, 1) + ' kips'; },
       hints: ['Compute the Euler load about each axis with that axis\u2019s own moment of inertia and unbraced length; the smaller load governs.', 'Do not assume the weak axis governs: the brace may make it stronger than the strong axis.'],
@@ -6324,7 +6378,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
       const A = r.step(2, 6, 0.5), sig = gov / A;
       const names = ['D + L', 'D + S', 'D + 0.75L + 0.75S'];
       return s7Num({
-        prompt: 'A short column in the ' + site + ' carries service ' + s7LoadsTxt(D, L, S) + ' and has a cross-sectional area of ' + A + ' in.². ' + S7ASD_TXT + ' Find the stress in the column under the governing combination, in ksi, ' + s7Say(2, 'ksi').replace('whole number', 'whole number') + '.',
+        prompt: 'A short column in the ' + site + ' carries service ' + s7LoadsTxt(D, L, S) + ' and has a cross-sectional area of ' + A + ' in.². ' + S7ASD_TXT + ' Find the stress in the column under the governing combination, in ksi, ' + s7Say(2, 'ksi') + '.',
         v: sig, d: 2, mult: 1, unit: 'ksi',
         hints: ['Find the governing load first: evaluate all three combinations with the service loads.', 'Stress is the governing load divided by the area.'],
         why: '$D + L = ' + fx(c[0], 2) + '$, $D + S = ' + fx(c[1], 2) + '$, $D + 0.75L + 0.75S = ' + fx(c[2], 2) + '$ kips. The largest is ' + fx(gov, 2) + ' kips ($' + names[c.indexOf(gov)] + '$), so $\\sigma = ' + fx(gov, 2) + '/' + A + ' = ' + fx(sig, 2) + '$ ksi.',
@@ -6350,7 +6404,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     if (f < lim) again();
     const supp = fl === 1 ? 'the member supports one floor, so the reduced load may not be less than $0.5L_0$' : 'the member supports ' + fl + ' floors, so the reduced load may not be less than $0.4L_0$';
     return s7Num({
-      prompt: 'A member in the ' + site + ' supports a tributary area of $A_T = ' + AT + '$ ft² with an unreduced live load $L_0 = ' + L0 + '$ psf. Use the reduction $L = L_0\\left(0.25 + \\dfrac{15}{\\sqrt{K_{LL} A_T}}\\right)$ with $K_{LL} = ' + KLL + '$ (values to use for the problem); ' + supp + '. Find the reduced live load, in psf, ' + s7Say(1, 'psf') + '.',
+      prompt: 'A member in the ' + site + ' supports a tributary area of $A_T = ' + AT + '$ ft² with an unreduced live load $L_0 = ' + L0 + '$ psf. Use the reduction $L = L_0\\left(0.25 + \\dfrac{15}{\\sqrt{K_{LL} A_T}}\\right)$ with $K_{LL} = ' + KLL + '$ (use these values for the problem); ' + supp + '. Find the reduced live load, in psf, ' + s7Say(1, 'psf') + '.',
       v: Lr, d: 1, mult: 1, unit: 'psf',
       hints: ['Compute $K_{LL}A_T$, take its square root, and divide 15 by it.', 'Check the result against the lower limit on the reduced load.'],
       why: '$K_{LL}A_T = ' + KLL * AT + '$, $\\sqrt{K_{LL}A_T} = ' + fx(Math.sqrt(KLL * AT), 2) + '$, factor $= 0.25 + 15/' + fx(Math.sqrt(KLL * AT), 2) + ' = ' + fx(f, 3) + '$, which exceeds the limit ' + lim + '. $L = ' + L0 + ' \\times ' + fx(f, 3) + ' = ' + fx(Lr, 1) + '$ psf.',
@@ -6360,13 +6414,13 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
 
   // =================== C7-12 Rules of thumb ===================
   const S7SYS = [['Wood joists', 8, 16], ['One-way concrete slab', 17, 26], ['Steel beams', 27, 45], ['Steel trusses', 46, 120]];
-  const S7MEM = [['Steel beam', 20], ['Steel girder', 15], ['One-way slab', 28], ['Truss', 12]];
+  const S7MEM = [['Steel beam', 20, 16, 40], ['Steel girder', 15, 24, 44], ['One-way slab', 28, 10, 24], ['Truss', 12, 40, 100]];
 
   G['C7-12'] = function (r) {
     const kind = r.pick(['clear-height', 'joists', 'column-area', 'depth-table', 'depth-table', 'span-mc', 'span-mc', 'hot-bay', 'hot-bay', 'beam-depth']);
     const site = r.pick(s7Sites);
     if (kind === 'beam-depth') {
-      const m = r.pick(S7MEM.slice(0, 3)), Ls = r.step(16, 44, 2), dep = Ls * 12 / m[1];
+      const m = r.pick(S7MEM.slice(0, 3)), Ls = r.step(m[2], m[3], 2), dep = Ls * 12 / m[1];
       return s7Num({
         prompt: 'For schematic design of the ' + site + ', use a span-to-depth ratio of $L/d = ' + m[1] + '$ (a value to use for the problem) for a ' + m[0].toLowerCase() + '. The member spans ' + Ls + ' ft. Find the estimated depth, in inches, ' + s7Say(1, 'in.') + '.',
         v: dep, d: 1, mult: 1, unit: 'in.',
@@ -6383,7 +6437,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
         sDim(90, 60, 90, 230, s7Ft(H) + ' floor to floor', 0), sText(440, 74, 'slab ' + t + '\u2033', { size: 14 }), sText(440, 106, 'beam depth', { size: 14 }), sText(440, 140, 'ceiling and services ' + z + '\u2033', { size: 14 }),
         sLine(120, 230, 420, 230, { weight: 3 }), sLine(120, 60, 420, 60, { weight: 3 }));
       return s7Num({
-        prompt: 'A floor in the ' + site + ' is ' + H + ' ft from floor to floor. The floor structure is a ' + t + ' in. slab on beams that span ' + Ls + ' ft with a depth of $L/' + ratio + '$ (a value to use for the problem), and ' + z + ' in. below the beams holds the ceiling and services.' + fig(d) + 'The figure shows the layers within the floor-to-floor height. Find the clear height from the finished floor to the ceiling, in inches, ' + s7Say(1, 'in.') + '.',
+        prompt: 'A floor in the ' + site + ' is ' + H + ' ft from floor to floor. The floor structure is ' + s7A(t) + ' ' + t + ' in. slab on beams that span ' + Ls + ' ft with a depth of $L/' + ratio + '$ (a value to use for the problem), and ' + z + ' in. below the beams holds the ceiling and services.' + fig(d) + 'The figure shows the layers within the floor-to-floor height. Find the clear height from the finished floor to the ceiling, in inches, ' + s7Say(1, 'in.') + '.',
         v: clear, d: 1, mult: 1, unit: 'in.',
         hints: ['The beam depth is its span in inches divided by the ratio.', 'Subtract the slab, the beam and the ceiling zone from the floor-to-floor height in inches.'],
         why: 'Beam depth $= ' + Ls + ' \\times 12/' + ratio + ' = ' + fx(dep, 2) + '$ in. Floor to floor $= ' + H + ' \\times 12 = ' + H * 12 + '$ in. Clear $= ' + H * 12 + ' - ' + t + ' - ' + fx(dep, 2) + ' - ' + z + ' = ' + fx(clear, 1) + '$ in.',
@@ -6413,7 +6467,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     }
     if (kind === 'depth-table') {
       const ms = r.shuffle(S7MEM.slice()).slice(0, 4);
-      const rows = ms.map(function (m) { const Ls = r.step(10, 40, 2); return [m[0], String(Ls), String(m[1]), s7B(Ls * 12 / m[1], 1, 1)]; });
+      const rows = ms.map(function (m) { const Ls = r.step(m[2], m[3], 2); return [m[0], String(Ls), String(m[1]), s7B(Ls * 12 / m[1], 1, 1)]; });
       return s7Tb({
         prompt: 'For schematic design of the ' + site + ', estimate each member\u2019s depth from its span and the span-to-depth ratio given (values to use for the problem). Fill in each depth, in inches, ' + s7Say(1, 'in.') + '.',
         header: ['Member', 'Span (ft)', 'Ratio L/d', 'Depth (in.)'], rows: rows,
@@ -6429,13 +6483,13 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
         prompt: 'For the ' + site + ', a structural engineer lists the spans each system suits (values to use for the problem): ' + txt + '. A bay must span ' + sp + ' ft. Which system suits it?',
         right: S7SYS[i][0], wrong: S7SYS.filter(function (_, j) { return j !== i; }).map(function (q) { return q[0]; }),
         hints: s7Hints(['Compare the span with each range in the list.', 'Only one range contains the span.']),
-        why: s7Clean('The span ' + sp + ' ft lies in the range ' + S7SYS[i][1] + ' to ' + S7SYS[i][2] + ' ft of ' + S7SYS[i][0].toLowerCase() + ', and in no other range.'),
+        why: s7Clean('The span ' + sp + ' ft lies in the range ' + S7SYS[i][1] + ' to ' + S7SYS[i][2] + ' ft of ' + S7SYS[i][0].toLowerCase() + '. ' + S7SYS.filter(function (_, j) { return j !== i; }).map(function (q) { return q[0] + ' (' + q[1] + ' to ' + q[2] + ' ft) ' + (sp > q[2] ? 'is too short a system for a span this long' : 'is meant for longer spans than this'); }).join('; ') + '.'),
         meta: { kind: kind, span: sp, systems: S7SYS.map(function (q) { return { name: q[0], lo: q[1], hi: q[2] }; }), right: S7SYS[i][0] },
       });
     }
     // hot-bay: six bays, each with a member type and span; click the one needing the deepest member
     const bays = [];
-    for (let k = 0; k < 6; k++) { const m = r.pick(S7MEM.slice(0, 3)); bays.push({ type: m[0], ratio: m[1], span: r.step(10, 42, 2) }); }
+    for (let k = 0; k < 6; k++) { const m = r.pick(S7MEM.slice(0, 3)); bays.push({ type: m[0], ratio: m[1], span: r.step(m[2], m[3], 2) }); }
     bays.forEach(function (b) { b.dep = b.span * 12 / b.ratio; });
     const srt = bays.slice().sort(function (a, b) { return b.dep - a.dep; });
     if (srt[0].dep < 1.08 * srt[1].dep) again();
