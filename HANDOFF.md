@@ -186,6 +186,27 @@ solution: …
 
 Each lesson needs at least three auto-graded items. `project.txt` holds `@project`, `@review` and `@exam` items.
 
+## Known defects in the published schools
+
+These were found while building a later school and affect schools already live. None breaks a page; each marks some
+wrong answers right, which is worse than being strict. Fixing them means editing the school in question, so the owner's
+yes is needed for each, as for any change to a live school.
+
+- **Tolerances wider than the rounding a prompt asks for.** `schools/pharmacy/tests/tolerance_audit.py` reads every
+  built course and reports any graded answer whose tolerance is wider than the largest of 0.0015, one percent of the
+  answer, and one step of the rounding the prompt asks for (a relative tolerance is held to one percent). Run it in any
+  school: it needs only that school's `build/*.json`. In the pharmacy workspace, which holds fifty courses reused from
+  Public health, Neuroscience, Medicine, Nursing and Architecture, it found 70 such answers, 11 of them at least three
+  times the cap. The worst accept an answer a learner can see is wrong: a value of 0.6 with a tolerance of 0.05, a
+  value asked to a whole number with a five percent relative tolerance. The generated problems have been held to this
+  rule from the start by `gen/gen_test.js`; the hand-written items never were.
+- **Prompts that do not say how to round.** Several of the findings above are items whose prompt states no rounding at
+  all, so no tolerance can be judged against it. The brief has always required it of a `num` prompt; the validator does
+  not enforce it, and a table prompt was never required to say it.
+
+The cheapest fix for both is to make `toolkit/validate.py` check them, course by course, in each school, rather than to
+hunt them by hand.
+
 ## Keeping this handoff current
 
 - After each step, update **STATUS.md** (what is done, what is next, any decisions) and commit with a short message.
