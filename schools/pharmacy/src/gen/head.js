@@ -1,13 +1,15 @@
 (function (root) {
   'use strict';
 
-  /* Architecture Learning Foundation: fresh ARE-style problems for Structures I (C7), Environmental systems I (C10),
-     Environmental systems II (C12) and Codes, life safety and accessibility (C14). Every number is computed in code,
-     and every person, firm, project and site is invented for practice.
-     ToEGen.make('C7-05', seed) returns an item in the shape graded by ToEChecker.grade (num, table, mc or hotspot).
-     Conventions (the same as the courses' own items): U.S. customary units; loads act downward; sagging moments are
-     positive; truss tension is positive; R-values include the air films given in the prompt; the sun by solar time with
-     Cooper's declination; code values are given in the prompt as the values to use, never stated as facts.
+  /* Pharmacy Learning Foundation: fresh exam-style problems for Pharmaceutical calculations (D2), Biopharmaceutics
+     and pharmacokinetics (D10), Clinical pharmacokinetics and therapeutic drug monitoring (D13) and NAPLEX review I
+     (P1). Every number is computed in code, and every patient, prescriber, pharmacy and prescription is invented for
+     practice.
+     ToEGen.make('D2-05', seed) returns an item in the shape graded by ToEChecker.grade (num, table or mc).
+     Conventions (the same as the courses' own items): mg, mcg, mL, mEq, mmol, mOsm, mg/L, mg/dL, kg, cm; units
+     written in full; a leading zero and no trailing zero in a dose; percent strength is weight in volume; first-order
+     elimination unless stated; every protocol value, target and reference range is given in the prompt as the value to
+     use for the problem, never stated as a current clinical requirement.
      Money in text is written with an escaped dollar sign (\$) so that it is not read as math.
      This file is built by scripts/build_generators.py from src/gen/head.js, the part files and src/gen/tail.js.
      A generator attaches non-enumerable test metadata as `$m`; make() hides it as `item.meta`. */
@@ -36,7 +38,7 @@
         for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); const t = o[i]; o[i] = o[j]; o[j] = t; }
         return o;
       },
-      // a value from lo to hi in steps of step (inclusive): r.step(8, 24, 2) is one of 8, 10, ..., 24
+      // a value from lo to hi in steps of step (inclusive): r.step(0.5, 2.5, 0.25) is one of 0.5, 0.75, ..., 2.5
       step: function (lo, hi, st) { const n = Math.round((hi - lo) / st); return Math.round((lo + st * Math.floor(rand() * (n + 1))) * 1e9) / 1e9; },
     };
   }
@@ -81,13 +83,10 @@
   // percents: pct(0.0525) = '5.25%' in text; tpct(0.0525) = '5.25\\%' inside math (a bare % starts a TeX comment)
   function pct(x, d) { return fx(100 * x, d == null ? 2 : d) + '%'; }
   function tpct(x, d) { return fx(100 * x, d == null ? 2 : d) + '\\%'; }
-  // a length in feet as feet and inches: ftin(12.5) = 12'-6" (to the nearest inch unless d16 is true: sixteenths)
-  function ftin(feet, d16) {
-    const den = d16 ? 16 : 1, tot = Math.round(Math.abs(feet) * 12 * den), ft = Math.floor(tot / (12 * den)), rem = tot - ft * 12 * den;
-    const inch = Math.floor(rem / den), fr = rem - inch * den;
-    let s = (feet < 0 ? '-' : '') + ft + "'-" + inch;
-    if (fr) { let a = fr, b = den; while (a % 2 === 0) { a /= 2; b /= 2; } s += ' ' + a + '/' + b; }
-    return s + '"';
+  // a dose written the way a pharmacy writes it: a leading zero, no trailing zero (dose(0.5) = '0.5', dose(5) = '5')
+  function dose(x, d) {
+    const s = fx(x, d == null ? 2 : d);
+    return s.indexOf('.') < 0 ? s : s.replace(/0+$/, '').replace(/\.$/, '');
   }
   const tex = function (s) { return '$' + s + '$'; };
 
@@ -101,7 +100,7 @@
   }
 
   // ---------- item builders ----------
-  // a number. tol: '0.05' (absolute) or '0.5%' (relative); unit: plain text such as 'kip-ft' or '°F'
+  // a number. tol: '0.05' (absolute) or '0.5%' (relative); unit: plain text such as 'mL' or 'mg/L'
   function num(o) {
     return { type: 'num', prompt: o.prompt, answer: String(o.answer), tol: o.tol == null ? '0' : String(o.tol), unit: o.unit || '', hints: o.hints, solution: o.why, $m: o.meta };
   }
@@ -119,167 +118,175 @@
     });
     return { type: 'table', prompt: o.prompt, header: o.header, grid: grid, answer: answer, tols: tols, hints: o.hints, solution: o.why, $m: o.meta };
   }
-  // multiple choice in the ARE's form: the right choice and exactly three wrong ones, shuffled
+  // multiple choice: the right choice and exactly three wrong ones, shuffled
   function mc(r, o) {
     const choices = r.shuffle([o.right].concat(o.wrong));
     return { type: 'mc', prompt: o.prompt, choices: choices, answer: choices.indexOf(o.right), hints: o.hints, solution: o.why, $m: o.meta };
   }
-  // a hotspot: the learner clicks a region of the drawing; answer is the list of IDs that count as right
-  function hot(o) {
-    const kp = hotKeyPoint(o.drawing, o.answer);
-    if (!kp) again();
-    return { type: 'hotspot', prompt: o.prompt, drawing: o.drawing, answer: o.answer.slice(), kp: kp, hints: o.hints, solution: o.why, $m: o.meta };
+
+  // ---------- body size and kidney function (the same formulas as the pharmacy module) ----------
+  const LB_PER_KG = 2.2;
+  const lbToKg = function (lb) { return lb / LB_PER_KG; };
+  const kgToLb = function (kg) { return kg * LB_PER_KG; };
+  function bsaMosteller(heightCm, weightKg) { return Math.sqrt(heightCm * weightKg / 3600); }
+  function bmi(weightKg, heightCm) { return weightKg / Math.pow(heightCm / 100, 2); }
+  // Devine ideal body weight (kg) from height in cm
+  function ibw(heightCm, female) { return (female ? 45.5 : 50) + 2.3 * (heightCm / 2.54 - 60); }
+  function adjbw(ibwKg, weightKg, factor) { return ibwKg + (factor == null ? 0.4 : factor) * (weightKg - ibwKg); }
+  // Cockcroft-Gault creatinine clearance (mL/min)
+  function crcl(age, weightKg, scr, female) {
+    const v = (140 - age) * weightKg / (72 * scr);
+    return female ? v * 0.85 : v;
+  }
+  // the 2021 CKD-EPI creatinine equation (mL/min/1.73 m2), without a race term
+  function egfr(scr, age, female) {
+    const kappa = female ? 0.7 : 0.9, alpha = female ? -0.241 : -0.302, rr = scr / kappa;
+    const v = 142 * Math.pow(Math.min(rr, 1), alpha) * Math.pow(Math.max(rr, 1), -1.2) * Math.pow(0.9938, age);
+    return female ? v * 1.012 : v;
+  }
+  // Holliday-Segar maintenance fluid (mL/h with per 'hour', mL/day with per 'day')
+  function maintenanceFluid(kg, per) {
+    const a = per === 'day' ? 100 : 4, b = per === 'day' ? 50 : 2, c = per === 'day' ? 20 : 1;
+    return a * Math.min(kg, 10) + b * Math.max(0, Math.min(kg, 20) - 10) + c * Math.max(0, kg - 20);
   }
 
-  // a figure inside a prompt, an example step or a solution: fig(d) is a ```drawingjson block that the page draws
-  function fig(d) { return '\n\n```drawingjson\n' + JSON.stringify(d) + '\n```\n\n'; }
+  // ---------- concentration, dilution and alligation ----------
+  const mgPerMl = function (percent) { return percent * 10; };
+  const percentFromMgMl = function (mgml) { return mgml / 10; };
+  const ratioToPercent = function (x) { return 100 / x; };
+  const percentToRatio = function (p) { return 100 / p; };
+  const gramsFromPercent = function (percent, ml) { return percent * ml / 100; };
+  const percentWv = function (grams, ml) { return grams / ml * 100; };
+  // alligation alternate: [parts of the stronger, parts of the weaker]
+  function alligation(high, low, target) {
+    if (!(Math.min(high, low) < target && target < Math.max(high, low))) again();
+    return [target - low, high - target];
+  }
+  function alligationAmounts(high, low, target, total) {
+    const p = alligation(high, low, target), s = p[0] + p[1];
+    return [total * p[0] / s, total * p[1] / s];
+  }
+  const reconstituted = function (amount, diluentMl, powderMl) { return amount / (diluentMl + (powderMl || 0)); };
 
-  // ---------- drawings (the JSON that toolkit/drawfmt.py makes from a ```drawing block; app_draw.js draws it) ----------
-  // dw(w, h, title, scale) starts a drawing; the s* helpers make shapes (o: options such as {fill: 'brick', weight: 3, label: 'A'})
-  function dw(w, h, title, scale) { const d = { w: w, h: h, shapes: [] }; if (title) d.title = title; if (scale) d.scale = scale; return d; }
-  const opt = function (s, o) { if (o) Object.keys(o).forEach(function (k) { if (o[k] != null) s[k] = o[k]; }); return s; };
-  const withId = function (k, id) { const s = { k: k }; if (id) s.id = id; return s; };
-  function sRect(id, x, y, w, h, o) { return opt(Object.assign(withId('rect', id), { x: x, y: y, w: w, h: h }), o); }
-  function sZone(id, x, y, w, h, o) { return opt({ k: 'zone', id: id, x: x, y: y, w: w, h: h }, o); }
-  function sPoly(id, pts, o) { return opt(Object.assign(withId('poly', id), { pts: pts }), o); }
-  function sPline(id, pts, o) { return opt(Object.assign(withId('pline', id), { pts: pts }), o); }
-  function sCircle(id, cx, cy, rr, o) { return opt(Object.assign(withId('circle', id), { cx: cx, cy: cy, r: rr }), o); }
-  function sLine(x1, y1, x2, y2, o) { return opt({ k: 'line', x1: x1, y1: y1, x2: x2, y2: y2 }, o); }
-  function sArrow(x1, y1, x2, y2, o) { return opt({ k: 'arrow', x1: x1, y1: y1, x2: x2, y2: y2 }, o); }
-  function sText(x, y, text, o) { return opt({ k: 'text', text: String(text), x: x, y: y }, o); }
-  function sDim(x1, y1, x2, y2, text, off) { return { k: 'dim', text: String(text), x1: x1, y1: y1, x2: x2, y2: y2, off: off || 0 }; }
-  function sDoor(x, y, w, rot, swing) { const s = { k: 'door', x: x, y: y, w: w, rot: rot }; if (swing) s.swing = swing; return s; }
-  function sWindow(x1, y1, x2, y2) { return { k: 'window', x1: x1, y1: y1, x2: x2, y2: y2 }; }
-  function sNorth(x, y, rr) { return { k: 'north', x: x, y: y, r: rr }; }
+  // ---------- electrolytes and tonicity ----------
+  const meq = function (mg, mw, valence) { return mg * valence / mw; };
+  const mgFromMeq = function (meqAmount, mw, valence) { return meqAmount * mw / valence; };
+  const mmol = function (mg, mw) { return mg / mw; };
+  const mosmol = function (mg, mw, particles) { return mg / mw * particles; };
+  const eValue = function (mw, i) { return 58.5 * i / (1.8 * mw); };
+  function naclToAdd(volumeMl, ingredients) {
+    let s = 0;
+    ingredients.forEach(function (g) { s += g[0] * g[1]; });
+    return 0.009 * volumeMl - s;
+  }
+  const isotonicVolume = function (grams, e) { return grams * e / 0.009; };
 
-  // the site's hit test (ToEChecker.hotHit): the topmost region with an ID containing the point, else the nearest within 1.5%
-  const HOTK = { rect: 1, poly: 1, circle: 1, zone: 1 };
-  function hotDist(sh, x, y) {
-    if (sh.k === 'rect' || sh.k === 'zone') return Math.hypot(Math.max(sh.x - x, 0, x - (sh.x + sh.w)), Math.max(sh.y - y, 0, y - (sh.y + sh.h)));
-    if (sh.k === 'circle') return Math.max(0, Math.hypot(x - sh.cx, y - sh.cy) - sh.r);
-    const P = sh.pts;
-    let inside = false;
-    for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
-      const xi = P[i][0], yi = P[i][1], xj = P[j][0], yj = P[j][1];
-      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  // ---------- infusions ----------
+  const flowRate = function (volumeMl, hours) { return volumeMl / hours; };
+  const dripRate = function (volumeMl, minutes, dropFactor) { return volumeMl * dropFactor / minutes; };
+  // a pump rate (mL/h) for a dose in the bag's own amount unit per kg (or flat) per minute or per hour
+  function rateForDose(d, conc, weightKg, per) {
+    const perH = d * (weightKg == null ? 1 : weightKg) * (per === 'min' ? 60 : 1);
+    return perH / conc;
+  }
+  function doseForRate(rateMlH, conc, weightKg, per) {
+    const perH = rateMlH * conc;
+    return perH / (weightKg == null ? 1 : weightKg) / (per === 'min' ? 60 : 1);
+  }
+
+  // ---------- pharmacokinetics (one compartment, first-order elimination) ----------
+  const LN2 = Math.LN2;
+  const kFromLevels = function (c1, t1, c2, t2) { return Math.log(c1 / c2) / (t2 - t1); };
+  const halfLife = function (k) { return LN2 / k; };
+  const kFromHalfLife = function (t) { return LN2 / t; };
+  const clearance = function (k, vd) { return k * vd; };
+  const bolusConc = function (d, vd, k, t) { return d / vd * Math.exp(-k * t); };
+  const infusionConc = function (rate, vd, k, t) { return rate / (k * vd) * (1 - Math.exp(-k * t)); };
+  const cssInfusion = function (rate, cl) { return rate / cl; };
+  const loadingDose = function (target, vd, s, f) { return target * vd / ((s == null ? 1 : s) * (f == null ? 1 : f)); };
+  const maintenanceDose = function (cssAvg, cl, tau, s, f) { return cssAvg * cl * tau / ((s == null ? 1 : s) * (f == null ? 1 : f)); };
+  const cssAvg = function (d, cl, tau, s, f) { return (s == null ? 1 : s) * (f == null ? 1 : f) * d / (cl * tau); };
+  const accumulation = function (k, tau) { return 1 / (1 - Math.exp(-k * tau)); };
+  // steady-state peak and trough for an intravenous bolus every tau hours
+  function ssBolus(d, vd, k, tau) {
+    const cmax = d / vd / (1 - Math.exp(-k * tau));
+    return [cmax, cmax * Math.exp(-k * tau)];
+  }
+  // steady-state peak (end of the infusion) and trough (end of the interval) for an intermittent infusion
+  function ssInfusion(d, vd, k, tau, tinf) {
+    const cmax = (d / tinf) / (k * vd) * (1 - Math.exp(-k * tinf)) / (1 - Math.exp(-k * tau));
+    return [cmax, cmax * Math.exp(-k * (tau - tinf))];
+  }
+  // one oral dose (the Bateman equation), its peak time and its peak
+  function oralConc(d, vd, ka, k, t, f) { return (f == null ? 1 : f) * d * ka / (vd * (ka - k)) * (Math.exp(-k * t) - Math.exp(-ka * t)); }
+  const oralTmax = function (ka, k) { return Math.log(ka / k) / (ka - k); };
+  function oralCmax(d, vd, ka, k, f) { return oralConc(d, vd, ka, k, oralTmax(ka, k), f); }
+  function aucTrapezoid(times, concs) {
+    let s = 0;
+    for (let i = 0; i < times.length - 1; i++) s += (times[i + 1] - times[i]) * (concs[i] + concs[i + 1]) / 2;
+    return s;
+  }
+  function aucLogTrapezoid(times, concs) {
+    let s = 0;
+    for (let i = 0; i < times.length - 1; i++) {
+      const dt = times[i + 1] - times[i], a = concs[i], b = concs[i + 1];
+      s += (b < a && b > 0) ? dt * (a - b) / Math.log(a / b) : dt * (a + b) / 2;
     }
-    if (inside) return 0;
-    let best = Infinity;
-    for (let i = 0; i < P.length; i++) {
-      const a = P[i], b = P[(i + 1) % P.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
-      const t = L2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2));
-      best = Math.min(best, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy));
-    }
-    return best;
+    return s;
   }
-  function hotHit(d, x, y) {
-    const R = d.shapes.filter(function (s) { return s.id && HOTK[s.k]; });
-    for (let i = R.length - 1; i >= 0; i--) if (hotDist(R[i], x, y) === 0) return R[i].id;
-    const pad = 0.015 * Math.max(d.w, d.h);
-    let best = null, bd = Infinity;
-    R.forEach(function (s) { const dd = hotDist(s, x, y); if (dd <= pad && dd < bd) { bd = dd; best = s.id; } });
-    return best;
+  const auc24FromDose = function (dailyDose, cl) { return dailyDose / cl; };
+  const auc24FromLevels = function (cmax, cmin, k, tinf, tau) { return (tinf * (cmin + cmax) / 2 + (cmax - cmin) / k) * 24 / tau; };
+  // Michaelis-Menten steady state
+  function mmCss(rate, vmax, km) { if (!(rate < vmax)) again(); return km * rate / (vmax - rate); }
+  const mmRate = function (css, vmax, km) { return vmax * css / (km + css); };
+  // Sheiner-Tozer: a total concentration adjusted for a low albumin
+  const albuminCorrected = function (cObs, albumin, factor, add) { return cObs / ((factor == null ? 0.2 : factor) * albumin + (add == null ? 0.1 : add)); };
+  // Sawchuk-Zaske: the patient's own parameters from two levels drawn after the infusion ended
+  function levelsToParameters(c1, t1, c2, t2, d, tinf, tau) {
+    const k = Math.log(c1 / c2) / (t2 - t1);
+    const cmax = c1 * Math.exp(k * (t1 - tinf));
+    const cmin = cmax * Math.exp(-k * (tau - tinf));
+    const vd = (d / tinf) * (1 - Math.exp(-k * tinf)) / (k * (cmax - cmin * Math.exp(-k * tinf)));
+    return { k: k, tHalf: LN2 / k, cmax: cmax, cmin: cmin, vd: vd, cl: k * vd };
   }
-  function shapeBounds(s) {
-    if (s.k === 'rect' || s.k === 'zone') return [s.x, s.y, s.x + s.w, s.y + s.h];
-    if (s.k === 'circle') return [s.cx - s.r, s.cy - s.r, s.cx + s.r, s.cy + s.r];
-    const xs = s.pts.map(function (p) { return p[0]; }), ys = s.pts.map(function (p) { return p[1]; });
-    return [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)];
-  }
-  // a point of an answer region that the hit test grades right, nearest the region's middle (null if none)
-  function hotKeyPoint(d, ids) {
-    for (let k = 0; k < ids.length; k++) {
-      const s = d.shapes.filter(function (q) { return q.id === ids[k] && HOTK[q.k]; })[0];
-      if (!s) continue;
-      const b = shapeBounds(s), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, n = 24;
-      let best = null, bd = Infinity;
-      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-        const x = b[0] + (i + 0.5) * (b[2] - b[0]) / n, y = b[1] + (j + 0.5) * (b[3] - b[1]) / n;
-        if (hotDist(s, x, y) > 0 || ids.indexOf(hotHit(d, x, y)) < 0) continue;
-        const dd = (x - cx) * (x - cx) + (y - cy) * (y - cy);
-        if (dd < bd) { bd = dd; best = [Math.round(x * 100) / 100, Math.round(y * 100) / 100]; }
-      }
-      if (best) return best;
-    }
-    return null;
-  }
+  const intervalForTargets = function (k, cmaxT, cminT, tinf) { return Math.log(cmaxT / cminT) / k + tinf; };
+  const doseForPeak = function (cmaxT, k, vd, tinf, tau) { return cmaxT * k * vd * tinf * (1 - Math.exp(-k * tau)) / (1 - Math.exp(-k * tinf)); };
 
-  // ---------- structures (the same method as the building module's beam()) ----------
-  // loads: ['P', x, P], ['w', x1, x2, w], ['M', x, M] (downward and clockwise positive); supports: [a, b] or 'cantilever'
-  function beam(L, loads, supports) {
-    const F = loads.reduce(function (s, l) { return s + (l[0] === 'P' ? l[2] : l[0] === 'w' ? l[3] * (l[2] - l[1]) : 0); }, 0);
-    const M0 = loads.reduce(function (s, l) { return s + (l[0] === 'P' ? l[2] * l[1] : l[0] === 'w' ? l[3] * (l[2] - l[1]) * (l[1] + l[2]) / 2 : l[2]); }, 0);
-    let reactions, pts, fixed = 0;
-    if (supports === 'cantilever') { reactions = { R: F, M: M0 }; pts = [[0, F]]; fixed = M0; }
-    else { const a = supports[0], b = supports[1], RB = (M0 - F * a) / (b - a); reactions = { A: F - RB, B: RB }; pts = [[a, F - RB], [b, RB]]; }
-    const V = function (x, left) {
-      let v = 0;
-      pts.forEach(function (q) { if (left ? q[0] < x : q[0] <= x) v += q[1]; });
-      loads.forEach(function (l) {
-        if (l[0] === 'P' && (left ? l[1] < x : l[1] <= x)) v -= l[2];
-        else if (l[0] === 'w' && x > l[1]) v -= l[3] * (Math.min(x, l[2]) - l[1]);
-      });
-      return v;
-    };
-    const M = function (x, right) {
-      let m = 0;
-      pts.forEach(function (q) { if (q[0] < x) m += q[1] * (x - q[0]); });
-      loads.forEach(function (l) {
-        if (l[0] === 'P' && l[1] < x) m -= l[2] * (x - l[1]);
-        else if (l[0] === 'w' && x > l[1]) { const e = Math.min(x, l[2]); m -= l[3] * (e - l[1]) * (x - (l[1] + e) / 2); }
-        else if (l[0] === 'M' && (l[1] < x || (right && l[1] === x))) m += l[2];
-      });
-      if (supports === 'cantilever' && (x > 0 || right)) m -= fixed;
-      return m;
-    };
-    let xs = [0, L];
-    loads.forEach(function (l) { xs.push(l[1]); if (l[0] === 'w') xs.push(l[2]); });
-    pts.forEach(function (q) { xs.push(q[0]); });
-    xs = Array.from(new Set(xs)).sort(function (a, b) { return a - b; });
-    const crit = xs.slice();
-    for (let i = 0; i < xs.length - 1; i++) { const va = V(xs[i]), vb = V(xs[i + 1], true); if (va * vb < 0) crit.push(xs[i] + (xs[i + 1] - xs[i]) * va / (va - vb)); }
-    crit.sort(function (a, b) { return a - b; });
-    const maxM = Math.max.apply(null, crit.map(function (x) { return Math.max(M(x), M(x, true)); }));
-    const minM = Math.min.apply(null, crit.map(function (x) { return Math.min(M(x), M(x, true)); }));
-    const maxV = Math.max.apply(null, crit.map(function (x) { return Math.max(Math.abs(V(x)), Math.abs(V(x, true))); }));
-    const atMax = crit.filter(function (x) { return Math.abs(Math.max(M(x), M(x, true)) - maxM) < 1e-9 * Math.max(1, Math.abs(maxM)); })[0];
-    return { reactions: reactions, V: V, M: M, crit: crit, maxM: maxM, minM: minM, maxV: maxV, atMax: atMax, total: F };
-  }
+  // ---------- physical pharmacy ----------
+  const fractionIonized = function (pka, ph, acid) { return 1 / (1 + Math.pow(10, acid === false ? (ph - pka) : (pka - ph))); };
+  const hendersonHasselbalch = function (pka, base, acid) { return pka + Math.log10(base / acid); };
+  const firstOrderRemaining = function (c0, k, t) { return c0 * Math.exp(-k * t); };
+  const zeroOrderRemaining = function (c0, k, t) { return Math.max(0, c0 - k * t); };
+  const t90FirstOrder = function (k) { return Math.log(10 / 9) / k; };
+  const q10ShelfLife = function (shelf, t1, t2, q10) { return shelf / Math.pow(q10 == null ? 2 : q10, (t2 - t1) / 10); };
+  const minWeighable = function (sensitivityMg, maxError) { return sensitivityMg / (maxError == null ? 0.05 : maxError); };
+  const hlbBlend = function (pairs) { let s = 0; pairs.forEach(function (p) { s += p[0] * p[1]; }); return s; };
+  const hlbSplit = function (required, a, b) { return (required - b) / (a - b); };
 
-  // ---------- heat and moisture (the same formulas as the building module) ----------
-  const fToC = function (f) { return (f - 32) * 5 / 9; };
-  const cToF = function (c) { return c * 9 / 5 + 32; };
-  // saturation vapor pressure (Pa) at T in °F (Magnus, Alduchov and Eskridge), and the dew point (°F) of air at T and rh (%)
-  function satP(tF) { const c = fToC(tF); return 610.94 * Math.exp(17.625 * c / (c + 243.04)); }
-  function dewPoint(tF, rh) { const c = fToC(tF), g = Math.log(rh / 100) + 17.625 * c / (243.04 + c); return cToF(243.04 * g / (17.625 - g)); }
-  // temperatures at every face of layers in series (R-values, inside first): Rs.length + 1 values from t_in to t_out
-  function profileT(Rs, tin, tout) {
-    const tot = Rs.reduce(function (a, b) { return a + b; }, 0), out = [tin];
-    let t = tin;
-    Rs.forEach(function (R) { t -= (tin - tout) * R / tot; out.push(t); });
-    return out;
+  // ---------- trial statistics ----------
+  function twoByTwo(a, b, c, d) {
+    const rt = a / (a + b), rc = c / (c + d);
+    return { riskTreated: rt, riskControl: rc, rr: rt / rc, arr: rc - rt, rrr: (rc - rt) / rc,
+      nnt: rc - rt === 0 ? Infinity : 1 / Math.abs(rc - rt), or: (a * d) / (b * c) };
   }
+  function diagnostic(tp, fp, fn, tn) {
+    const sens = tp / (tp + fn), spec = tn / (tn + fp);
+    return { sensitivity: sens, specificity: spec, ppv: tp / (tp + fp), npv: tn / (tn + fn),
+      lrPos: spec < 1 ? sens / (1 - spec) : Infinity, lrNeg: spec > 0 ? (1 - sens) / spec : Infinity,
+      accuracy: (tp + tn) / (tp + fp + fn + tn), prevalence: (tp + fn) / (tp + fp + fn + tn) };
+  }
+  const postTest = function (pre, lr) { const o = pre / (1 - pre) * lr; return o / (1 + o); };
 
-  // ---------- the sun (textbook method: Cooper's declination and solar time; azimuth as a compass bearing) ----------
-  const RAD = Math.PI / 180;
-  const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  function dayOfYear(m, d) { let n = d; for (let k = 0; k < m - 1; k++) n += DAYS[k]; return n; }
-  function declination(n) { return 23.45 * Math.sin(RAD * 360 * (284 + n) / 365); }
-  function solarAlt(lat, dec, hour) {
-    const s = Math.sin(lat * RAD) * Math.sin(dec * RAD) + Math.cos(lat * RAD) * Math.cos(dec * RAD) * Math.cos(15 * (hour - 12) * RAD);
-    return Math.asin(Math.max(-1, Math.min(1, s))) / RAD;
-  }
-  function solarAz(lat, dec, hour) {
-    const H = 15 * (hour - 12) * RAD, f = lat * RAD, d = dec * RAD;
-    const e = -Math.cos(d) * Math.sin(H), n = Math.cos(f) * Math.sin(d) - Math.sin(f) * Math.cos(d) * Math.cos(H);
-    return ((Math.atan2(e, n) / RAD) % 360 + 360) % 360;
-  }
-  function profileAng(alt, az, wall) { const g = (az - wall) * RAD; return Math.cos(g) <= 1e-12 ? null : Math.atan(Math.tan(alt * RAD) / Math.cos(g)) / RAD; }
-  function sunriseHour(lat, dec) { const c = -Math.tan(lat * RAD) * Math.tan(dec * RAD); return c <= -1 ? 0 : c >= 1 ? 12 : 12 - Math.acos(c) / RAD / 15; }
+  // ---------- the pharmacy as a business ----------
+  const pdcSimple = function (coveredDays, periodDays) { return coveredDays / periodDays; };
+  const grossMargin = function (revenue, cogs) { return (revenue - cogs) / revenue; };
+  const inventoryTurnover = function (cogs, avgInventory) { return cogs / avgInventory; };
+  const reimbursement = function (benchmark, discount, fee) { return benchmark * (1 - discount) + fee; };
 
-  // ---------- invented people and firms ----------
+  // ---------- invented people, pharmacies and prescribers ----------
   const NAMES = ['Ana Ruiz', 'Daniel Okafor', 'Mei Lin', 'Priya Natarajan', 'Marcus Bell', 'Sofia Haddad', 'Tomás Ferreira', 'Grace Kim', 'Jamal Wright',
     'Elena Petrova', 'Kwame Mensah', 'Hannah Cohen', 'Luis Ortega', 'Aisha Rahman', 'Owen Murphy', 'Yuki Tanaka', 'Fatima Diallo', 'Noah Castillo'];
-  const FIRMS = ['Halverson Rowe Architects', 'Cedar Line Studio', 'Northgate Design Group', 'Brightwater Architects', 'Stone Arch Partners',
-    'Meridian Building Design', 'Lakeshore Collaborative', 'Juniper & Vale Architects'];
+  const PHARMACIES = ['Maple Street Pharmacy', 'Cedar Valley Pharmacy', 'Riverbend Community Pharmacy', 'Northgate Apothecary',
+    'Lakeshore Health Pharmacy', 'Juniper Road Pharmacy', 'Stonebridge Pharmacy', 'Harbor Street Pharmacy'];
+  const HOSPITALS = ['Cedar Valley Medical Center', 'Northgate General Hospital', 'Lakeshore Regional Hospital', 'Riverbend Children\'s Hospital',
+    'Stonebridge Community Hospital', 'Harborview General Hospital'];

@@ -1,8 +1,7 @@
-// Exercise the Architecture ARE-style generators. Usage: node gen_test.js [N=2000] [part files...] (default: every part).
+// Exercise the Pharmacy exam-style generators. Usage: node gen_test.js [N=2000] [part files...] (default: every part).
 // Every item must be well formed and graded correct with its own key (also when rounded as the prompt asks), graded
 // wrong for near misses, carry a sensible tolerance, balanced math with money written \$, TeX that KaTeX can render,
-// exactly four distinct and well-separated mc choices, metadata with a kind, at least three kinds per generator, and
-// (hotspots) a drawing whose answer region can be clicked and whose other regions grade wrong.
+// exactly four distinct and well-separated mc choices, and metadata with a kind, at least three kinds per generator.
 const L = require('./gen_lib.js');
 const K = require('/home/claude/pharmacy/src/checker.js');
 const TX = require('/home/claude/pharmacy/src/mathtext.js');
@@ -13,14 +12,37 @@ const GEN = L.load(L.parts(args));
 let bad = 0;
 const fail = (id, seed, msg, it) => { if (bad++ < 40) console.log('FAIL', id, seed, msg, it ? JSON.stringify(it).slice(0, 700) : ''); };
 const near = (a, b, t, what) => { if (!(Math.abs(a - b) <= t)) { bad++; console.log('FAIL helper', what, a, b); } };
-// shared helpers against closed forms and the building module's values
-const B = GEN._bld;
-{ const b = B.beam(20, [['w', 0, 20, 1.5], ['P', 10, 6]], [0, 20]); near(b.reactions.A, 18, 1e-9, 'beam RA'); near(b.maxM, 105, 1e-9, 'beam Mmax'); near(b.maxV, 18, 1e-9, 'beam Vmax'); }
-{ const b = B.beam(25, [['w', 0, 25, 1.2], ['P', 23, 5]], [0, 20]); near(b.reactions.B, 24.5, 1e-9, 'overhang RB'); near(b.minM, -30, 1e-9, 'overhang Mmin'); near(b.maxM, 45.9375, 1e-9, 'overhang Mmax'); }
-{ const b = B.beam(10, [['w', 0, 10, 0.5], ['P', 10, 3]], 'cantilever'); near(b.minM, -55, 1e-9, 'cantilever M'); }
-near(B.dewPoint(70, 35), 41.0903155, 1e-6, 'dew point 70/35'); near(B.satP(68), 2333.44, 0.05, 'psat 68F');
-near(B.solarAlt(40, 23.45, 12), 73.45, 1e-9, 'noon altitude'); near(B.solarAz(42.36, B.declination(355), 10.5), 157.912, 0.005, 'azimuth');
-near(B.declination(172), 23.45, 0.01, 'declination June 21'); near(B.profileT([0.68, 0.45, 13, 0.62, 0.17], 70, 10)[3], 13.18, 0.005, 'profile');
+// the shared helpers against values worked out independently (the same cases the Python module is checked on)
+const B = GEN._rx;
+near(B.crcl(60, 70, 1.0, false), 5600 / 72, 1e-9, 'crcl male');
+near(B.crcl(60, 70, 1.0, true), 5600 / 72 * 0.85, 1e-9, 'crcl female');
+near(B.egfr(1.0, 60, true), 142 * Math.pow(1 / 0.7, -1.2) * Math.pow(0.9938, 60) * 1.012, 1e-9, 'egfr');
+near(B.bsaMosteller(170, 70), Math.sqrt(170 * 70 / 3600), 1e-12, 'bsa');
+near(B.ibw(177.8, false), 73, 1e-9, 'ibw');
+near(B.maintenanceFluid(25), 65, 1e-12, 'maintenance fluid');
+near(B.alligation(20, 5, 10)[0], 5, 1e-12, 'alligation high parts');
+near(B.alligation(20, 5, 10)[1], 10, 1e-12, 'alligation low parts');
+near(B.meq(1000, 58.5, 1), 1000 / 58.5, 1e-12, 'meq');
+near(B.mosmol(585, 58.5, 2), 20, 1e-12, 'mosmol');
+near(B.naclToAdd(30, [[0.3, 0.2]]), 0.21, 1e-12, 'nacl to add');
+near(B.dripRate(1000, 480, 15), 1000 * 15 / 480, 1e-12, 'drip rate');
+near(B.rateForDose(5 / 1000, 3200 / 1000, 80, 'min'), 7.5, 1e-9, 'rate for dose');
+near(B.halfLife(Math.LN2 / 8), 8, 1e-12, 'half-life');
+near(B.ssBolus(500, 36, Math.LN2 / 6, 6)[0], 2 * 500 / 36, 1e-9, 'ss bolus peak');
+near(B.accumulation(Math.LN2 / 6, 6), 2, 1e-12, 'accumulation');
+near(B.auc24FromDose(2000, 5.684), 2000 / 5.684, 1e-12, 'auc from dose');
+{ const p = B.levelsToParameters(22.8, 2, 11.4, 8, 1000, 1, 12);
+  near(p.k, Math.LN2 / 6, 1e-9, 'sz k'); near(p.tHalf, 6, 1e-9, 'sz half-life');
+  near(p.cmax, 22.8 * Math.exp(p.k), 1e-9, 'sz peak');
+  near(B.clearance(p.k, p.vd), p.cl, 1e-12, 'sz clearance'); }
+near(B.oralTmax(1.2, 0.15), Math.log(1.2 / 0.15) / (1.2 - 0.15), 1e-12, 'oral tmax');
+near(B.fractionIonized(4.5, 4.5), 0.5, 1e-12, 'fraction ionized at pKa');
+near(B.t90FirstOrder(0.01), Math.log(10 / 9) / 0.01, 1e-12, 't90');
+near(B.q10ShelfLife(24, 25, 35), 12, 1e-12, 'q10 shelf life');
+near(B.minWeighable(6), 120, 1e-12, 'minimum weighable quantity');
+{ const t = B.twoByTwo(15, 85, 25, 75); near(t.rr, 0.6, 1e-12, 'rr'); near(t.arr, 0.1, 1e-12, 'arr'); near(t.nnt, 10, 1e-9, 'nnt'); }
+{ const d = B.diagnostic(90, 20, 10, 180); near(d.sensitivity, 0.9, 1e-12, 'sensitivity'); near(d.lrPos, 9, 1e-9, 'lr+');
+  near(B.postTest(d.prevalence, d.lrPos), d.ppv, 1e-12, 'post-test probability'); }
 const RND = [[/nearest cent/i, 2], [/nearest dollar/i, 0], [/nearest (0\.001|thousandth)/i, 3], [/nearest (0\.01|hundredth)/i, 2], [/nearest (0\.1|tenth)\b/i, 1],
   [/nearest (10|ten)\b/i, -1], [/nearest (100|hundred)\b/i, -2], [/nearest (1,000|1000|thousand)\b/i, -3],
   [/four decimal places/i, 4], [/three decimal places/i, 3], [/two decimal places/i, 2], [/one decimal place/i, 1], [/nearest (whole|[a-z]+)\b/i, 0]];
@@ -41,7 +63,7 @@ function texts(it) {
   return xs.map(String);
 }
 function checkText(id, s, it, deep) {
-  const xs = texts(it).map((x) => x.replace(/```drawingjson\n[\s\S]*?\n```/g, ' '));
+  const xs = texts(it);
   const all = xs.join('\n');
   if (/undefined|NaN|Infinity|\[object|\+ -|- -/.test(all)) fail(id, s, 'bad text', it);
   for (const x of xs) {
@@ -50,8 +72,6 @@ function checkText(id, s, it, deep) {
     if (/\$\$/.test(plain)) { fail(id, s, 'display math or empty math: ' + x.slice(0, 120), null); break; }
     if (/(^|[^\\])\$\d{1,3}(,\d{3})+/.test(x)) { fail(id, s, 'money without its backslash: ' + x.slice(0, 120), null); break; }
   }
-  // figures in the text must be valid drawing JSON
-  for (const x of texts(it)) for (const m of x.matchAll(/```drawingjson\n([\s\S]*?)\n```/g)) { try { const d = JSON.parse(m[1]); if (!(d.w > 0 && d.h > 0 && Array.isArray(d.shapes))) throw 0; } catch (e) { fail(id, s, 'a figure is not valid drawing JSON', null); } }
   if (!deep) return;
   for (const x of xs) {
     const p = TX.protect(x);
@@ -64,47 +84,9 @@ function checkText(id, s, it, deep) {
     }
   }
 }
-const numOf = (c) => { const t = String(c).replace(/\\\$|\$|,|\s|%|\{,\}|°F|°|ft²|ft|in\.|in|kips|kip-ft|psf|plf|Btu\/h|fc|cfm|dB|lb/g, ''); return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null; };
-function hotCheck(id, s, it) {
-  const d = it.drawing;
-  if (!d || !(d.w > 0 && d.h > 0) || !Array.isArray(d.shapes)) { fail(id, s, 'hotspot without a drawing', it); return; }
-  const regs = d.shapes.filter((q) => q.id && /^(rect|poly|circle|zone)$/.test(q.k));
-  const ans = it.answer || [];
-  if (!ans.length || ans.some((a) => !regs.some((q) => q.id === a))) { fail(id, s, 'answer ids are not regions of the drawing: ' + JSON.stringify(ans), it); return; }
-  const others = regs.filter((q) => ans.indexOf(q.id) < 0);
-  if (others.length < 2) fail(id, s, 'fewer than two wrong regions', it);
-  const M = Math.max(d.w, d.h);
-  for (const q of d.shapes) {
-    const b = /^(rect|zone|poly|circle)$/.test(q.k) ? B.shapeBounds(q) : null;
-    if (b && (b[0] < -0.02 * d.w || b[1] < -0.02 * d.h || b[2] > 1.02 * d.w || b[3] > 1.02 * d.h)) { fail(id, s, 'shape outside the drawing: ' + (q.id || q.k), null); break; }
-    if ((q.text || q.label || '').match(/\$[^$]+\$|\\[A-Za-z]+/)) { fail(id, s, 'math in drawing text: ' + (q.text || q.label), null); break; }
-  }
-  const area = (q) => (q.k === 'rect' || q.k === 'zone' ? q.w * q.h : q.k === 'circle' ? Math.PI * q.r * q.r : Math.abs(q.pts.reduce((t, p, i) => { const n = q.pts[(i + 1) % q.pts.length]; return t + p[0] * n[1] - n[0] * p[1]; }, 0)) / 2);
-  let tot = 0;
-  for (const a of ans) {
-    const q = regs.find((x) => x.id === a), b = B.shapeBounds(q);
-    if (Math.min(b[2] - b[0], b[3] - b[1]) < 0.025 * M - 1e-9) fail(id, s, 'answer region ' + a + ' is smaller than 2.5% of the drawing across', null);
-    tot += area(q);
-    // the share of the answer region that grades right
-    let ins = 0, ok = 0;
-    for (let i = 0; i < 30; i++) for (let j = 0; j < 30; j++) {
-      const x = b[0] + (i + 0.5) * (b[2] - b[0]) / 30, y = b[1] + (j + 0.5) * (b[3] - b[1]) / 30;
-      if (B.hotHit({ w: d.w, h: d.h, shapes: [q] }, x, y) !== a) continue;
-      ins++; if (ans.indexOf(B.hotHit(d, x, y)) >= 0) ok++;
-    }
-    if (ins && ok < 0.95 * ins) fail(id, s, 'answer region ' + a + ' is partly covered by other regions (' + Math.round(100 * ok / ins) + '% of it grades right)', null);
-  }
-  if (tot > 0.30 * d.w * d.h) fail(id, s, 'the answer covers ' + Math.round(100 * tot / (d.w * d.h)) + '% of the drawing', null);
-  const kp = B.hotKeyPoint(d, ans);
-  if (!kp || !K.grade(it, { x: kp[0], y: kp[1] }).correct) fail(id, s, 'the key point does not grade right', it);
-  for (const q of others) {
-    const p = B.hotKeyPoint(d, [q.id]);
-    if (p && K.grade(it, { x: p[0], y: p[1] }).correct) { fail(id, s, 'a click in the wrong region ' + q.id + ' grades right', null); break; }
-  }
-  if (!/\b(click|mark|select|tap)\b/i.test(it.prompt)) fail(id, s, 'a hotspot prompt should say what to click', null);
-}
+const numOf = (c) => { const t = String(c).replace(/\\\$|\$|,|\s|%|\{,\}|mg\/kg|mg\/L|mg\/dL|mg\/mL|mcg\/kg|mL\/h|mL\/min|mEq\/L|mOsm\/L|L\/h|mg|mcg|mL|kg|mEq|mmol|mOsm|units|tablets|days|hours|h\b|drops\/min|g\b/g, ''); return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null; };
 const ids = Object.keys(GEN.generators).sort();
-const totals = { num: 0, table: 0, mc: 0, hotspot: 0 };
+const totals = { num: 0, table: 0, mc: 0 };
 for (const id of ids) {
   const kinds = {}, types = {};
   const t0 = Date.now();
@@ -156,8 +138,6 @@ for (const id of ids) {
       }
       const prose = (it.solution + ' ' + (it.hints || []).join(' ')).split('\n').map((x) => TX.protect(x).text).join(' ');
       if (/\b(first|second|third|fourth|last) (choice|option)\b|\b(choice|option) [A-D]\b|\([A-D]\)/.test(prose)) fail(id, s, 'position reference to a choice', it);
-    } else if (it.type === 'hotspot') {
-      hotCheck(id, s, it);
     } else fail(id, s, 'unexpected type ' + it.type, it);
   }
   const ms = (Date.now() - t0) / N;
