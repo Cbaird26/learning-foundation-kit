@@ -304,6 +304,7 @@
   function s7ForceFig(fs) {
     const d = dw(640, 310, 'Forces acting on a connection (not to scale)'), ox = 320, oy = 155, mx = Math.max.apply(null, fs.map(function (f) { return f.F; }));
     d.shapes.push(sLine(ox - 190, oy, ox + 190, oy, { weight: 1, dash: true }));
+    const placed = [], small = [], big = [];
     fs.forEach(function (f, k) {
       const len = 70 + 60 * f.F / mx, c = Math.cos(f.a * S7D2R), s = Math.sin(f.a * S7D2R), hx = ox + len * c, hy = oy - len * s;
       d.shapes.push(sArrow(ox, oy, s7r(hx), s7r(hy), { weight: 3 }));
@@ -312,12 +313,37 @@
       d.shapes.push(sText(s7r(Math.max(8, Math.min(632, tx))), s7r(ty), lab, { anchor: right ? 'start' : 'end', size: 14 }));
       const ref = c >= 0 ? 0 : 180, ang = [f.a, 180 - f.a, f.a - 180, 360 - f.a][f.a < 90 ? 0 : f.a < 180 ? 1 : f.a < 270 ? 2 : 3];
       const midA = (ref + (f.a > 180 && c >= 0 ? f.a - 360 : f.a)) / 2, rr = 54;
-      if (ang < 30) {
-        // a narrow wedge: put the angle beside the force, on the side away from the dashed line
-        d.shapes.push(sText(s7r(ox + 52 * c), s7r(oy - 52 * s + (s >= 0 ? -12 : 12)), ang + '\u00b0', { anchor: 'middle', size: 13 }));
-      } else {
-        d.shapes.push(sText(s7r(ox + rr * Math.cos(midA * S7D2R) + (c >= 0 ? 4 : -4)), s7r(oy - rr * Math.sin(midA * S7D2R)), ang + '\u00b0', { anchor: c >= 0 ? 'start' : 'end', size: 13 }));
-      }
+      if (ang < 30) small.push({ f: f, c: c, s: s, ang: ang });
+      else big.push({ f: f, c: c, s: s, ang: ang, midA: midA, rr: rr });
+    });
+    const rays = fs.map(function (g) { return [Math.cos(g.a * S7D2R), -Math.sin(g.a * S7D2R)]; });
+    const clear = function (x, y) {
+      const hitL = placed.some(function (p) { return Math.abs(p[0] - x) < 36 && Math.abs(p[1] - y) < 16; });
+      const hitR = rays.some(function (u) { const t = (x - ox) * u[0] + (y - oy) * u[1]; if (t < 0) return false; return Math.abs((x - ox) * u[1] - (y - oy) * u[0]) < 14; });
+      return !hitL && !hitR && Math.abs(y - oy) >= 9;
+    };
+    big.forEach(function (q) {
+      let best = null;
+      [54, 76, 98].forEach(function (rr) {
+        if (best) return;
+        const x = ox + rr * Math.cos(q.midA * S7D2R), y = oy - rr * Math.sin(q.midA * S7D2R);
+        if (clear(x, y)) best = [x, y];
+      });
+      if (!best) best = [ox + q.rr * Math.cos(q.midA * S7D2R), oy - q.rr * Math.sin(q.midA * S7D2R)];
+      placed.push(best);
+      d.shapes.push(sText(s7r(best[0]), s7r(best[1]), q.ang + '\u00b0', { anchor: 'middle', size: 13 }));
+    });
+    // narrow wedges: put the angle beside the force at the first spot that touches no other label or force
+    small.forEach(function (q) {
+      let best = null;
+      [[52, 1], [52, -1], [80, 1], [80, -1], [104, 1], [104, -1]].forEach(function (cand) {
+        if (best) return;
+        const x = ox + cand[0] * q.c, y = oy - cand[0] * q.s + cand[1] * 13 * (q.s >= 0 ? -1 : 1);
+        if (clear(x, y)) best = [x, y];
+      });
+      if (!best) best = [ox + 52 * q.c, oy - 52 * q.s + (q.s >= 0 ? -13 : 13)];
+      placed.push(best);
+      d.shapes.push(sText(s7r(best[0]), s7r(best[1]), q.ang + '\u00b0', { anchor: 'middle', size: 13 }));
     });
     // the letter O goes in the widest gap between the forces
     const angs = fs.map(function (f) { return f.a; }).sort(function (p, q) { return p - q; });
