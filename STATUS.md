@@ -8,8 +8,8 @@ Seventeen schools and the hub are live (see the table in HANDOFF.md). Their sour
 The newest is the Architecture Learning Foundation, live at https://cbaird26.github.io/learning-foundation/architecture/
 (a folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer
 engineering, Nursing, Accounting, Psychology, Public health and Actuarial science) and listed on the hub. The hub's
-no-script intro and school list name all seventeen schools. Next: queue item 12 (pharmacy, physician assistant,
-dentistry or veterinary medicine; the owner picks which), not started.
+no-script intro and school list name all seventeen schools. In progress: Pharmacy (queue item 12; see its
+section below).
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -643,6 +643,27 @@ by pull request.
 | P6 | ARE review: Construction & Evaluation | 13/13 | yes | yes |
 <!-- /architecture-course-table -->
 
+## In progress: Pharmacy Learning Foundation (`schools/pharmacy`)
+
+A school of pharmacy from kindergarten through a Doctor of Pharmacy (PharmD) degree of the kind the Accreditation
+Council for Pharmacy Education (ACPE) accredits, to review courses for the North American Pharmacist Licensure
+Examination (NAPLEX) and the Multistate Pharmacy Jurisprudence Examination (MPJE). Owner's choices, Dec 20: "Pharmacy"
+(from pharmacy, physician assistant, dentistry and veterinary medicine); features "Fresh exam-style problems",
+"Calculation tools", "Case studies" and "Python in the page"; "Claude writes all", with Codex and Grok giving
+second-opinion reviews by pull request.
+
+| Step | State |
+| --- | --- |
+| 0. Current NAPLEX, MPJE, licensure and PharmD accreditation facts from primary sources | in progress (Dec 20) |
+| 1. Curriculum and course files | not started |
+| 2. Brief, review template, validated example lesson, rebranded app with calculation tools, case studies, fresh exam-style problems and pharmacy Python | not started |
+| 3. Write the new courses (Claude writes all) | not started |
+| 4. Independent review of each course | not started |
+| 5. Integrate and build | not started |
+| 6. Test the page | not started |
+| 7. Publish (owner's yes first) | not started |
+| 8. Add to the hub | not started |
+
 ## Queue of future schools (one at a time, in this order)
 
 1. AI and machine learning (done, live)
@@ -656,7 +677,7 @@ by pull request.
 9. Public health and epidemiology (to the MPH and the CPH exam, with epidemiology PhD prep) (done, live)
 10. Actuarial science (to the ASA exams: P, FM, FAM, SRM, ALTAM or ASTAM, PA and ATPA) (done, live)
 11. Architecture (to the ARE: all six ARE 5.0 divisions) (done, live)
-12. Pharmacy, physician assistant, dentistry or veterinary medicine (each reuses much of Medicine)
+12. Pharmacy, physician assistant, dentistry or veterinary medicine (each reuses much of Medicine): the owner chose Pharmacy (to the NAPLEX and MPJE) on Dec 20 (in progress)
 13. Chemistry and biochemistry (to PhD prep)
 14. Earth and climate science (to graduate study)
 15. History (to PhD prep)
@@ -880,3 +901,4 @@ by pull request.
 - 2026-12-20: Architecture: route test of all 65 courses passes (3,984 visits; one phone overflow fixed); all 30 new finals graded right with the key; privacy scan clean.
 - 2026-12-20: Architecture: every new course's midterm and challenge graded right with the key (30 challenges 13/13); UI flow test 27/27; the page rebuilt after a last check found one stale sentence in C9's project review guide, and all 65 courses in it now match their sources. Built, tested and ready to publish on the owner's yes.
 - 2026-12-20: Architecture published with the owner's yes ("Yes, publish and add to hub"): live at https://cbaird26.github.io/learning-foundation/architecture/ (hub folder `architecture/`; the Pages deployment succeeded; both pages fetched live) and listed on the hub (seventeen schools). Its 30 new courses are ready for Codex and Grok second-opinion reviews (see TEAM.md). Next: queue item 12.
+- 2026-12-20: Pharmacy chosen as the next school (queue item 12), with the owner's choices: features "Fresh exam-style problems", "Calculation tools", "Case studies" and "Python in the page"; "Claude writes all", with Codex and Grok second-opinion reviews. Step 0 (current exam, licensure and accreditation facts) started.
