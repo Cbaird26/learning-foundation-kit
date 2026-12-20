@@ -14,6 +14,11 @@ Every finding is reported with how many times wider than the cap the tolerance i
 the 1%-of-the-answer cap is tight for small answers - so the default only reports a tolerance at least twice the cap,
 which is where an answer a learner can see is wrong gets marked right. Pass --all for every finding.
 
+A table whose prompt asks a different rounding of different columns is listed but not judged: one cap cannot fit
+every cell, and in a hand-written table that is legitimate, because each blank carries its own tolerance. (It is not
+legitimate in a generator, where the tester applies the prompt's first rounding phrase to every cell, so a generator's
+table prompt must ask for exactly one rounding.)
+
 usage: python3 tests/tolerance_audit.py [--all] [--min N] [CODE ...]     (no codes: every built course)
 """
 import glob
@@ -37,14 +42,25 @@ ROUNDING = [
 ]
 
 
-def rounding_asked(text):
-    """The number of decimal places the prompt asks for, or None when it does not say."""
+def roundings_asked(text):
+    """Every distinct rounding the prompt asks for, in the order it asks for them."""
     t = (text or '').lower()
+    found = []
     for rx, dp in ROUNDING:
-        m = re.search(rx, t)
-        if m:
-            return dp if dp is not None else int(m.group(1))
-    return None
+        for m in re.finditer(rx, t):
+            v = dp if dp is not None else int(m.group(1))
+            found.append((m.start(), v))
+    out = []
+    for _, v in sorted(found):
+        if v not in out:
+            out.append(v)
+    return out
+
+
+def rounding_asked(text):
+    """The one rounding the prompt asks for, or None when it states none or more than one."""
+    r = roundings_asked(text)
+    return r[0] if len(r) == 1 else None
 
 
 def limit(answer, dp):
@@ -85,9 +101,9 @@ def items_of(course):
 def check(code):
     path = os.path.join(ROOT, 'build', code + '.json')
     if not os.path.exists(path):
-        return []
+        return [], []
     course = json.load(open(path))
-    out = []
+    out, many = [], []
     for where, it in items_of(course):
         kind = it.get('type')
         prompt = it.get('prompt', '')
@@ -109,6 +125,12 @@ def check(code):
                 out.append((at / cap, where, 'tolerance %g against the %g this answer and rounding allow'
                             % (at, cap), it.get('tol'), answer, dp))
         elif kind == 'table':
+            if len(roundings_asked(prompt)) > 1:
+                # the prompt asks a different rounding of different columns, so no single cap fits every cell;
+                # the item is reported for a human to read rather than judged here
+                many.append((where, 'the prompt states %d different roundings, so this check cannot judge its cells'
+                             % len(roundings_asked(prompt))))
+                continue
             answers = it.get('answer') or []
             tols = it.get('tols') or []
             for i, a in enumerate(answers):
@@ -122,7 +144,7 @@ def check(code):
                     out.append((at / cap, where + ' cell %d' % (i + 1),
                                 'tolerance %g against the %g this value and rounding allow' % (at, cap),
                                 at, a, dp))
-    return out
+    return out, many
 
 
 def main():
@@ -137,9 +159,11 @@ def main():
         del args[i:i + 2]
     codes = args or sorted(os.path.basename(p)[:-5]
                            for p in glob.glob(os.path.join(ROOT, 'build', '*.json')))
-    rows, seen = [], 0
+    rows, seen, unjudged = [], 0, []
     for code in codes:
-        for r in check(code):
+        found, many = check(code)
+        unjudged += [(code,) + m for m in many]
+        for r in found:
             seen += 1
             if r[0] >= floor:
                 rows.append((code,) + r)
@@ -147,8 +171,10 @@ def main():
     for code, ratio, where, why, tol, answer, dp in rows:
         print('%5.1fx  %-5s %-22s %s  (answer %g, rounding %s)'
               % (ratio, code, where, why, answer, 'none stated' if dp is None else '%d dp' % dp))
-    print('%d courses scanned; %d tolerances above their cap, %d of them at least %gx it'
-          % (len(codes), seen, len(rows), floor))
+    for code, where, why in unjudged:
+        print('   ---  %-5s %-22s %s' % (code, where, why))
+    print('%d courses scanned; %d tolerances above their cap, %d of them at least %gx it; %d tables not judged'
+          % (len(codes), seen, len(rows), floor, len(unjudged)))
     return 1 if rows else 0
 
 
