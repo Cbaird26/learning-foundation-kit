@@ -130,10 +130,28 @@ Work one school at a time and commit to this kit after every step, updating STAT
    `app_static.js`; tutor context in `app_tutor.js`. In `scripts/build_site.py`, the output file name.
 3. **Write.** For each new course write `content/<CODE>/L01.txt … L12.txt` and `project.txt` exactly as
    `toolkit/BRIEF.md` specifies. After every few lessons run `python3 toolkit/validate.py <CODE>` and fix every error.
-4. **Review.** Each course gets an independent review using `toolkit/REVIEW.md` (a different agent or a fresh session
-   from the writer): it checks facts, attributions, answer keys, solutions, level and fairness, fixes what it is sure
-   of, re-validates, and appends a line to `work/review_log.txt`.
+   Give each writer a prompt generated from the brief plus a per-course note and the list of faults reviews find most
+   often (see `schools/pharmacy/work/make_prompts.py`), so the standard is in front of the writer rather than only in
+   the review. Two faults turned up in every pharmacy course reviewed, so put both tests in the prompt: **could a
+   learner answer this item by searching the article for a matching sentence?** (then it tests recognition, not the
+   idea, however new its numbers are) and **can it be answered with nothing but its own prompt in front of them?**
+   (items are shown alone in practice sessions and exams, so every value, threshold and rule must be in the prompt or
+   in the case record; "the rule described in this lesson" is not available to a learner sitting an exam).
+4. **Review.** Each course gets an independent review using `toolkit/REVIEW.md`, by a different agent from the writer:
+   it recomputes every number from the prompt as a learner reads it (never from the solution or the `check:`), checks
+   that every item stands alone, checks every fact that could go out of date against a source, fixes what is plainly
+   wrong inside that course's files only, re-validates to 0 errors, and writes a report. Generate the review prompts
+   too (`schools/pharmacy/work/make_review_prompts.py`), and put the writer's own reported doubts into them: a writer
+   usually knows which three things it was least sure of, and that is where a review should start. Ask each report to
+   separate what it fixed, what it found and left, what it verified and against which source, and what it could not
+   check — the last list is what the lead follows up.
 5. **Integrate and build.** `python3 scripts/integrate.py` (all courses ok), then `python3 scripts/build_site.py`.
+   Before building, run `python3 tests/tolerance_audit.py` (in `schools/pharmacy/tests/`, and it works in any school):
+   it reports any graded answer whose tolerance is wider than the rounding its prompt asks for, which marks visibly
+   wrong answers right. For generated problems, also check each one is solvable from the numbers its own prompt
+   prints: a key that needs more precision than the prompt gives is a bug, and nine were found that way in pharmacy.
+   After building, `python3 tests/site_vs_build.py` compares every course embedded in the page with its build JSON,
+   which is how a stale course was caught in architecture.
 6. **Test the page.** Open `site/<name>.html` in a browser: home, courses, a lesson with math, practice (right and
    wrong answers), a quiz, a final exam, the error log, the Python page if any, phone width and dark mode; the console
    must show no errors.
