@@ -5144,7 +5144,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     const rays = fs.map(function (g) { return [Math.cos(g.a * S7D2R), -Math.sin(g.a * S7D2R)]; });
     const clear = function (x, y) {
       const hitL = placed.some(function (p) { return Math.abs(p[0] - x) < 36 && Math.abs(p[1] - y) < 16; });
-      const hitR = rays.some(function (u) { const t = (x - ox) * u[0] + (y - oy) * u[1]; if (t < 0) return false; return Math.abs((x - ox) * u[1] - (y - oy) * u[0]) < 14; });
+      const hitR = rays.some(function (u) { const t = (x - ox) * u[0] + (y - oy) * u[1]; if (t < 0) return false; return Math.abs((x - ox) * u[1] - (y - oy) * u[0]) < 13; });
       return !hitL && !hitR && Math.abs(y - oy) >= 9;
     };
     big.forEach(function (q) {
@@ -5161,9 +5161,9 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     // narrow wedges: put the angle beside the force at the first spot that touches no other label or force
     small.forEach(function (q) {
       let best = null;
-      [[52, 1], [52, -1], [80, 1], [80, -1], [104, 1], [104, -1]].forEach(function (cand) {
+      [[52, 1], [52, -1], [80, 1], [80, -1], [104, 1], [104, -1], [130, 1], [130, -1]].forEach(function (cand) {
         if (best) return;
-        const x = ox + cand[0] * q.c, y = oy - cand[0] * q.s + cand[1] * 13 * (q.s >= 0 ? -1 : 1);
+        const x = ox + cand[0] * q.c, y = oy - cand[0] * q.s + cand[1] * 17 * (q.s >= 0 ? -1 : 1);
         if (clear(x, y)) best = [x, y];
       });
       if (!best) best = [ox + 52 * q.c, oy - 52 * q.s + (q.s >= 0 ? -13 : 13)];
@@ -6055,7 +6055,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
     if (kind === 'thermal-free') {
       const mk = r.pick(['steel', 'aluminum', 'concrete']), al = mats[mk][2], L = r.step(60, 240, 20), dT = r.step(50, 110, 10), sec = r.pick([1, 2]);
       const dl = al * 1e-6 * L * 12 * dT * sec;
-      const d = dw(640, 200, 'Roof sections meeting at an expansion joint (not to scale)');
+      const d = dw(640, 200, (sec === 1 ? 'A roof section, fixed at one end' : 'Roof sections meeting at an expansion joint') + ' (not to scale)');
       d.shapes.push(sRect(null, 60, 80, 220, 20, { fill: 'steel', weight: 2 }), sRect(null, 40, 60, 20, 60, { fill: 'concrete', weight: 2 }));
       if (sec === 2) d.shapes.push(sRect(null, 340, 80, 220, 20, { fill: 'steel', weight: 2 }), sRect(null, 560, 60, 20, 60, { fill: 'concrete', weight: 2 }));
       if (sec === 1) d.shapes.push(sText(290, 70, 'Free end', { anchor: 'middle', size: 14 }), sDim(60, 150, 280, 150, s7Ft(L), 0));
@@ -6289,62 +6289,67 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
         meta: { kind: kind, cols: cols.map(function (c) { return { K: c.K, L: c.L, brace: c.brace, KL: c.KL }; }), answer: best.id },
       });
     }
-    const sec = s7ColSection(r), L = r.step(12, 30, 2), et = r.pick(S7ENDS), K = et[2];
-    const pgSec = 'a steel column with area $A = ' + sec.A + '$ in.², $I_x = ' + sec.Ix + '$ in.⁴, $I_y = ' + sec.Iy + '$ in.⁴ (so $r_x = ' + sec.rx + '$ in. and $r_y = ' + sec.ry + '$ in.)';
-    if (kind === 'euler') {
-      const KL = K * L * 12, Pe = s7Pe(E, sec.Iy, KL);
-      if (Pe < 20 || Pe > 5000 || KL / sec.ry < 100) again();
-      const d = s7ColsFig([{ L: L, base: et[0], top: et[1], brace: false, lab: '' }], 'Column and its end conditions (not to scale)');
-      return s7Num({
-        prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. It is ' + s7EndWords(et) + ', for which $K = ' + K + '$, and it has no intermediate bracing about either axis. It is slender enough to buckle elastically.' + fig(d) + 'The figure shows the column with its end conditions and axial load. Find the Euler buckling load, in kips, ' + s7Say(1, 'kip') + '.',
-        v: Pe, d: 1, mult: 1, unit: 'kips',
-        hints: ['The column buckles about the axis with the smaller moment of inertia, because that axis has the smaller radius of gyration.', 'Use $P_e = \\pi^2 E I/(KL)^2$ with $KL$ in inches.'],
-        why: 'Weak axis: $I_y = ' + sec.Iy + '$ in.⁴ (smaller than $I_x$). $KL = ' + K + ' \\times ' + L + ' \\times 12 = ' + fx(KL, 1) + '$ in. $P_e = \\pi^2(29{,}000)(' + sec.Iy + ')/(' + fx(KL, 1) + ')^2 = ' + fx(Pe, 1) + '$ kips. (About the strong axis it would be ' + fx(s7Pe(E, sec.Ix, KL), 1) + ' kips, so that axis does not govern.)',
-        meta: { kind: kind, Iy: sec.Iy, Ix: sec.Ix, L: L, K: K, E: E },
+    // the non-hotspot kinds redraw their own data until it suits the kind, so every kind keeps its share of items
+    const s7c10body = function () {
+      const sec = s7ColSection(r), L = r.step(12, 30, 2), et = r.pick(S7ENDS), K = et[2];
+      const pgSec = 'a steel column with area $A = ' + sec.A + '$ in.², $I_x = ' + sec.Ix + '$ in.⁴, $I_y = ' + sec.Iy + '$ in.⁴ (so $r_x = ' + sec.rx + '$ in. and $r_y = ' + sec.ry + '$ in.)';
+      if (kind === 'euler') {
+        const KL = K * L * 12, Pe = s7Pe(E, sec.Iy, KL);
+        if (Pe < 20 || Pe > 5000 || KL / sec.ry < 100) again();
+        const d = s7ColsFig([{ L: L, base: et[0], top: et[1], brace: false, lab: '' }], 'Column and its end conditions (not to scale)');
+        return s7Num({
+          prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. It is ' + s7EndWords(et) + ', for which $K = ' + K + '$, and it has no intermediate bracing about either axis. Use Euler\u2019s formula for its elastic buckling load (whether a design standard\u2019s inelastic curve would govern depends on the steel\u2019s yield stress, which this problem does not ask about).' + fig(d) + 'The figure shows the column with its end conditions and axial load. Find the Euler buckling load, in kips, ' + s7Say(1, 'kip') + '.',
+          v: Pe, d: 1, mult: 1, unit: 'kips',
+          hints: ['The column buckles about the axis with the smaller moment of inertia, because that axis has the smaller radius of gyration.', 'Use $P_e = \\pi^2 E I/(KL)^2$ with $KL$ in inches.'],
+          why: 'Weak axis: $I_y = ' + sec.Iy + '$ in.⁴ (smaller than $I_x$). $KL = ' + K + ' \\times ' + L + ' \\times 12 = ' + fx(KL, 1) + '$ in. $P_e = \\pi^2(29{,}000)(' + sec.Iy + ')/(' + fx(KL, 1) + ')^2 = ' + fx(Pe, 1) + '$ kips. (About the strong axis it would be ' + fx(s7Pe(E, sec.Ix, KL), 1) + ' kips, so that axis does not govern.)',
+          meta: { kind: kind, Iy: sec.Iy, Ix: sec.Ix, L: L, K: K, E: E },
+        });
+      }
+      const braced = r.rand() < 0.7, Kx = K, Ky = K, KLx = Kx * L * 12, KLy = Ky * (braced ? L / 2 : L) * 12;
+      const sx = KLx / sec.rx, sy = KLy / sec.ry, Px = s7Pe(E, sec.Ix, KLx), Py = s7Pe(E, sec.Iy, KLy), brTxt = braced ? 'A brace at mid-height prevents buckling about the weak (y) axis at that point, so the unbraced length about the weak axis is half the height; the strong (x) axis is unbraced over the full height.' : 'There is no intermediate bracing about either axis.';
+      const endTxt = 'The column is ' + s7EndWords(et) + ', so $K = ' + K + '$ for both axes (a brace is treated as a pinned point, with the same $K$ on each part).';
+      const d = s7ColsFig([{ L: L, base: et[0], top: et[1], brace: braced, lab: '' }], 'Column and its end conditions (not to scale)');
+      if (kind === 'slender') {
+        const gv = Math.max(sx, sy);
+        return s7Num({
+          prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + '. ' + endTxt + ' ' + brTxt + fig(d) + 'The figure shows the column with its end conditions' + (braced ? ' and its brace' : '') + '. Find the governing slenderness ratio $KL/r$ (the larger of the two axes), ' + s7Say(1) + '.',
+          v: gv, d: 1, mult: 1,
+          hints: ['Compute $KL/r$ for each axis with that axis\u2019s own unbraced length and radius of gyration.', 'The larger slenderness ratio governs, because it gives the lower buckling stress.'],
+          why: 'Strong axis: $KL/r = ' + K + '(' + L * 12 + ')/' + sec.rx + ' = ' + fx(sx, 1) + '$. Weak axis: $KL/r = ' + K + '(' + fx(braced ? L * 6 : L * 12, 0) + ')/' + sec.ry + ' = ' + fx(sy, 1) + '$. The ' + (sx > sy ? 'strong' : 'weak') + ' axis governs: $KL/r = ' + fx(gv, 1) + '$.',
+          meta: { kind: kind, rx: sec.rx, ry: sec.ry, L: L, K: K, braced: braced },
+        });
+      }
+      if (kind === 'slender-table') {
+        if (Math.min(KLx / sec.rx, KLy / sec.ry) < 100) again();
+        const rows = [['Strong axis (x)', fx(L, 1), s7B(KLx, 1, 1), { v: roundTo(sx, 1), tol: Math.max(0.1, s7Tpe(sx)) }, { v: roundTo(Px, 1), tol: s7Tpe(Px) }],
+          ['Weak axis (y)', fx(braced ? L / 2 : L, 1), s7B(KLy, 1, 1), { v: roundTo(sy, 1), tol: Math.max(0.1, s7Tpe(sy)) }, { v: roundTo(Py, 1), tol: s7Tpe(Py) }],
+          ['Governing Euler load (kips)', '', '', '', { v: roundTo(Math.min(Px, Py), 1), tol: s7Tpe(Math.min(Px, Py)) }]];
+        return s7Tb({
+          prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. ' + endTxt + ' ' + brTxt + ' Use Euler\u2019s formula for its elastic buckling loads (whether a design standard\u2019s inelastic curve would govern depends on the steel\u2019s yield stress, which this problem does not ask about).' + fig(d) + 'The figure shows the column with its end conditions' + (braced ? ' and its brace' : '') + '. Fill in, for each axis, the effective length $KL$ in inches, the slenderness ratio $KL/r$ and the Euler buckling load $\\pi^2 EI/(KL)^2$ in kips, then the governing Euler load. Round each entry ' + s7Say(1) + '.',
+          header: ['Axis', 'Unbraced length (ft)', 'KL (in.)', 'KL/r', 'Euler load (kips)'], rows: rows,
+          hints: ['The effective length is $K$ times the unbraced length for that axis, converted to inches.', 'The axis with the larger $KL/r$ (or the smaller Euler load) governs; the two criteria agree only if $I = A r^2$ holds for both axes.'],
+          why: 'Strong axis: $KL = ' + fx(KLx, 1) + '$ in., $KL/r = ' + fx(sx, 1) + '$, $P_e = ' + fx(Px, 1) + '$ kips. Weak axis: $KL = ' + fx(KLy, 1) + '$ in., $KL/r = ' + fx(sy, 1) + '$, $P_e = ' + fx(Py, 1) + '$ kips. The smaller Euler load, ' + fx(Math.min(Px, Py), 1) + ' kips, governs (the ' + (Px < Py ? 'strong' : 'weak') + ' axis).',
+          meta: { kind: kind, A: sec.A, Ix: sec.Ix, Iy: sec.Iy, rx: sec.rx, ry: sec.ry, L: L, K: K, braced: braced, E: E },
+        });
+      }
+      // mc-column: the governing Euler load with a brace at mid-height about the weak axis
+      const Lw = L / 2, gov = Math.min(Px, Py), govI = Px < Py ? sec.Ix : sec.Iy, govKL = Px < Py ? KLx : KLy;
+      const bracedAll = true, KLy2 = K * Lw * 12, Py2 = s7Pe(E, sec.Iy, KLy2), gov2 = Math.min(Px, Py2), isX = Px < Py2;
+      const vals = [gov2, Math.max(Px, Py2), s7Pe(E, isX ? sec.Ix : sec.Iy, (isX ? L : Lw) * 12), s7Pe(E, sec.Iy, K * L * 12)];
+      if (K === 1 || Math.min(K * L * 12 / sec.rx, KLy2 / sec.ry) < 100) again();
+      const dd = s7ColsFig([{ L: L, base: et[0], top: et[1], brace: true, lab: '' }], 'Column with a brace at mid-height (not to scale)');
+      return s7Mc(r, {
+        prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. It is ' + s7EndWords(et) + ' ($K = ' + K + '$ for both axes), and a brace at mid-height prevents buckling about the weak (y) axis at that point, so the unbraced length about the weak axis is ' + Lw + ' ft; about the strong axis it is ' + L + ' ft. Use Euler\u2019s formula for its elastic buckling loads (whether a design standard\u2019s inelastic curve would govern depends on the steel\u2019s yield stress, which this problem does not ask about).' + fig(dd) +
+          'The figure shows the column, its end conditions and the brace. What is the Euler buckling load of the column?',
+        vals: vals, d: 1, fmt: function (v) { return fx(v, 1) + ' kips'; },
+        hints: ['Compute the Euler load about each axis with that axis\u2019s own moment of inertia and unbraced length; the smaller load governs.', 'Do not assume the weak axis governs: the brace may make it stronger than the strong axis.'],
+        why: 'Strong axis: $P_e = \\pi^2(29{,}000)(' + sec.Ix + ')/(' + K + ' \\times ' + L * 12 + ')^2 = ' + fx(Px, 1) + '$ kips. Weak axis, braced: $P_e = \\pi^2(29{,}000)(' + sec.Iy + ')/(' + K + ' \\times ' + Lw * 12 + ')^2 = ' + fx(Py2, 1) + '$ kips. The smaller, ' + fx(gov2, 1) + ' kips, governs (the ' + (isX ? 'strong' : 'weak') + ' axis). ' +
+          fx(vals[1], 1) + ' kips is the load of the axis that does not govern; ' + fx(vals[2], 1) + ' kips ignores $K$ on the governing axis (pinned-pinned assumed); ' + fx(vals[3], 1) + ' kips uses the weak axis over the full height and ignores the brace.',
+        meta: { kind: kind, Ix: sec.Ix, Iy: sec.Iy, L: L, K: K, E: E },
       });
-    }
-    const braced = r.rand() < 0.7, Kx = K, Ky = K, KLx = Kx * L * 12, KLy = Ky * (braced ? L / 2 : L) * 12;
-    const sx = KLx / sec.rx, sy = KLy / sec.ry, Px = s7Pe(E, sec.Ix, KLx), Py = s7Pe(E, sec.Iy, KLy), brTxt = braced ? 'A brace at mid-height prevents buckling about the weak (y) axis at that point, so the unbraced length about the weak axis is half the height; the strong (x) axis is unbraced over the full height.' : 'There is no intermediate bracing about either axis.';
-    const endTxt = 'The column is ' + s7EndWords(et) + ', so $K = ' + K + '$ for both axes (a brace is treated as a pinned point, with the same $K$ on each part).';
-    const d = s7ColsFig([{ L: L, base: et[0], top: et[1], brace: braced, lab: '' }], 'Column and its end conditions (not to scale)');
-    if (kind === 'slender') {
-      const gv = Math.max(sx, sy);
-      return s7Num({
-        prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + '. ' + endTxt + ' ' + brTxt + fig(d) + 'The figure shows the column with its end conditions' + (braced ? ' and its brace' : '') + '. Find the governing slenderness ratio $KL/r$ (the larger of the two axes), ' + s7Say(1) + '.',
-        v: gv, d: 1, mult: 1,
-        hints: ['Compute $KL/r$ for each axis with that axis\u2019s own unbraced length and radius of gyration.', 'The larger slenderness ratio governs, because it gives the lower buckling stress.'],
-        why: 'Strong axis: $KL/r = ' + K + '(' + L * 12 + ')/' + sec.rx + ' = ' + fx(sx, 1) + '$. Weak axis: $KL/r = ' + K + '(' + fx(braced ? L * 6 : L * 12, 0) + ')/' + sec.ry + ' = ' + fx(sy, 1) + '$. The ' + (sx > sy ? 'strong' : 'weak') + ' axis governs: $KL/r = ' + fx(gv, 1) + '$.',
-        meta: { kind: kind, rx: sec.rx, ry: sec.ry, L: L, K: K, braced: braced },
-      });
-    }
-    if (kind === 'slender-table') {
-      if (Math.min(KLx / sec.rx, KLy / sec.ry) < 100) again();
-      const rows = [['Strong axis (x)', fx(L, 1), s7B(KLx, 1, 1), { v: roundTo(sx, 1), tol: Math.max(0.1, s7Tpe(sx)) }, { v: roundTo(Px, 1), tol: s7Tpe(Px) }],
-        ['Weak axis (y)', fx(braced ? L / 2 : L, 1), s7B(KLy, 1, 1), { v: roundTo(sy, 1), tol: Math.max(0.1, s7Tpe(sy)) }, { v: roundTo(Py, 1), tol: s7Tpe(Py) }],
-        ['Governing Euler load (kips)', '', '', '', { v: roundTo(Math.min(Px, Py), 1), tol: s7Tpe(Math.min(Px, Py)) }]];
-      return s7Tb({
-        prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. ' + endTxt + ' ' + brTxt + ' The column is slender enough to buckle elastically.' + fig(d) + 'The figure shows the column with its end conditions' + (braced ? ' and its brace' : '') + '. Fill in, for each axis, the effective length $KL$ in inches, the slenderness ratio $KL/r$ and the Euler buckling load $\\pi^2 EI/(KL)^2$ in kips, then the governing Euler load. Round each entry ' + s7Say(1) + '.',
-        header: ['Axis', 'Unbraced length (ft)', 'KL (in.)', 'KL/r', 'Euler load (kips)'], rows: rows,
-        hints: ['The effective length is $K$ times the unbraced length for that axis, converted to inches.', 'The axis with the larger $KL/r$ (or the smaller Euler load) governs; the two criteria agree only if $I = A r^2$ holds for both axes.'],
-        why: 'Strong axis: $KL = ' + fx(KLx, 1) + '$ in., $KL/r = ' + fx(sx, 1) + '$, $P_e = ' + fx(Px, 1) + '$ kips. Weak axis: $KL = ' + fx(KLy, 1) + '$ in., $KL/r = ' + fx(sy, 1) + '$, $P_e = ' + fx(Py, 1) + '$ kips. The smaller Euler load, ' + fx(Math.min(Px, Py), 1) + ' kips, governs (the ' + (Px < Py ? 'strong' : 'weak') + ' axis).',
-        meta: { kind: kind, A: sec.A, Ix: sec.Ix, Iy: sec.Iy, rx: sec.rx, ry: sec.ry, L: L, K: K, braced: braced, E: E },
-      });
-    }
-    // mc-column: the governing Euler load with a brace at mid-height about the weak axis
-    const Lw = L / 2, gov = Math.min(Px, Py), govI = Px < Py ? sec.Ix : sec.Iy, govKL = Px < Py ? KLx : KLy;
-    const bracedAll = true, KLy2 = K * Lw * 12, Py2 = s7Pe(E, sec.Iy, KLy2), gov2 = Math.min(Px, Py2), isX = Px < Py2;
-    const vals = [gov2, Math.max(Px, Py2), s7Pe(E, isX ? sec.Ix : sec.Iy, (isX ? L : Lw) * 12), s7Pe(E, sec.Iy, K * L * 12)];
-    if (K === 1 || Math.min(K * L * 12 / sec.rx, KLy2 / sec.ry) < 100) again();
-    const dd = s7ColsFig([{ L: L, base: et[0], top: et[1], brace: true, lab: '' }], 'Column with a brace at mid-height (not to scale)');
-    return s7Mc(r, {
-      prompt: s7A(L, true) + ' ' + L + ' ft tall column in the ' + site + ' is ' + pgSec + ', with $E = 29{,}000$ ksi. It is ' + s7EndWords(et) + ' ($K = ' + K + '$ for both axes), and a brace at mid-height prevents buckling about the weak (y) axis at that point, so the unbraced length about the weak axis is ' + Lw + ' ft; about the strong axis it is ' + L + ' ft. The column is slender enough to buckle elastically.' + fig(dd) +
-        'The figure shows the column, its end conditions and the brace. What is the Euler buckling load of the column?',
-      vals: vals, d: 1, fmt: function (v) { return fx(v, 1) + ' kips'; },
-      hints: ['Compute the Euler load about each axis with that axis\u2019s own moment of inertia and unbraced length; the smaller load governs.', 'Do not assume the weak axis governs: the brace may make it stronger than the strong axis.'],
-      why: 'Strong axis: $P_e = \\pi^2(29{,}000)(' + sec.Ix + ')/(' + K + ' \\times ' + L * 12 + ')^2 = ' + fx(Px, 1) + '$ kips. Weak axis, braced: $P_e = \\pi^2(29{,}000)(' + sec.Iy + ')/(' + K + ' \\times ' + Lw * 12 + ')^2 = ' + fx(Py2, 1) + '$ kips. The smaller, ' + fx(gov2, 1) + ' kips, governs (the ' + (isX ? 'strong' : 'weak') + ' axis). ' +
-        fx(vals[1], 1) + ' kips is the load of the axis that does not govern; ' + fx(vals[2], 1) + ' kips ignores $K$ on the governing axis (pinned-pinned assumed); ' + fx(vals[3], 1) + ' kips uses the weak axis over the full height and ignores the brace.',
-      meta: { kind: kind, Ix: sec.Ix, Iy: sec.Iy, L: L, K: K, E: E },
-    });
+    };
+    for (let t = 0; t < 120; t++) { try { return s7c10body(); } catch (e) { if (e !== RETRY) throw e; } }
+    again();
   };
 
   // =================== C7-11 Load combinations ===================
@@ -6509,7 +6514,7 @@ Object.keys(G).filter(function (k) { return k.indexOf('C12-') === 0; }).forEach(
         prompt: 'For the ' + site + ', a structural engineer lists the spans each system suits (values to use for the problem): ' + txt + '. A bay must span ' + sp + ' ft. Which system suits it?',
         right: S7SYS[i][0], wrong: S7SYS.filter(function (_, j) { return j !== i; }).map(function (q) { return q[0]; }),
         hints: s7Hints(['Compare the span with each range in the list.', 'Only one range contains the span.']),
-        why: s7Clean('The span ' + sp + ' ft lies in the range ' + S7SYS[i][1] + ' to ' + S7SYS[i][2] + ' ft of ' + S7SYS[i][0].toLowerCase() + '. ' + S7SYS.filter(function (_, j) { return j !== i; }).map(function (q) { return q[0] + ' (' + q[1] + ' to ' + q[2] + ' ft) ' + (sp > q[2] ? 'is too short a system for a span this long' : 'is meant for longer spans than this'); }).join('; ') + '.'),
+        why: s7Clean('The span ' + sp + ' ft lies in the range ' + S7SYS[i][1] + ' to ' + S7SYS[i][2] + ' ft of ' + S7SYS[i][0].toLowerCase() + '. ' + S7SYS.filter(function (_, j) { return j !== i; }).map(function (q) { return q[0] + ' (' + q[1] + ' to ' + q[2] + ' ft): ' + (sp > q[2] ? 'too short a range for a span this long' : 'meant for longer spans than this'); }).join('; ') + '.'),
         meta: { kind: kind, span: sp, systems: S7SYS.map(function (q) { return { name: q[0], lo: q[1], hi: q[2] }; }), right: S7SYS[i][0] },
       });
     }
