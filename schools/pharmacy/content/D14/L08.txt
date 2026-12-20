@@ -1,0 +1,250 @@
+@lesson
+title: Adherence measures: proportion of days covered
+summary: Compute the proportion of days covered from a fill history with the shifting rule, compare it with the medication possession ratio, and say what a fill-based measure cannot show.
+objective: Define the proportion of days covered (PDC) and the medication possession ratio (MPR), and say how they differ.
+objective: Apply the shifting rule for early refills by hand and in code, truncating supply at the end of the period.
+objective: Aggregate PDC across patients and apply a threshold, stating the threshold as a convention.
+objective: Explain what a fill-based measure does not know: whether the patient took the medicine, why a gap occurred, and what the prescriber intended.
+reading: Charles Severance, Python for Everybody (py4e.com, free online), the sections on loops, sets and functions; for the measure's definition, read the current specification of the Pharmacy Quality Alliance (pqaalliance.org) rather than a summary of it.
+
+@article
+A health plan reports that 78% of its members with hypertension have a proportion of days covered of at least 0.8 for their blood pressure medicine, and a pharmacist is asked to find the members below it. The measure is built from one thing only: the dates and days' supply on pharmacy claims. It is the most widely used adherence measure in quality programs because claims exist for nearly everyone, and it is easy to misuse for the same reason.
+
+### Two measures from the same fills
+
+For a patient with a list of fills, each with a fill day and a days' supply, over a period from a start day to an end day (both counted):
+
+- The **medication possession ratio (MPR)** is the total days' supply dispensed divided by the days in the period. It can exceed 1, because early refills add supply that overlaps, and it ignores whether supply was available on a given day.
+- The **proportion of days covered (PDC)** is the number of days in the period on which the patient had supply on hand, divided by the days in the period. It cannot exceed 1, because a day is either covered or it is not.
+
+The **shifting rule** decides what an early refill means. If a patient fills a 30-day supply on day 1 and another on day 25, the second fill's supply is assumed to be started when the first ends, on day 31. Supply is carried forward (shifted), not lost and not counted twice. Supply that would run beyond the end of the period is cut off at the end. In pseudo-code:
+
+```python
+covered = set()
+next_free = start
+for day, supply in sorted(fills):
+    first = max(day, next_free)
+    for d in range(first, first + supply):
+        if start <= d <= end:
+            covered.add(d)
+    next_free = first + supply
+return len(covered) / (end - start + 1)
+```
+
+The module's `rx.pdc(fills, start, end)` does the same, and `rx.mpr(fills, period_days)` gives the possession ratio. Sets are the right tool because a day can be added twice and counts once.
+
+### A convention, not a fact
+
+Many quality programs treat a PDC of at least 0.8 (80%) as adherent for a class of chronic medicines, and measure specifications add details: how the period starts (often the first fill in the year), a minimum number of fills, exclusions for patients in hospice or with certain conditions, and whether supply from two drugs in a class counts together. The threshold of 0.8 is a convention that was chosen because patients above it tend to have better outcomes in many studies, not a line that separates people who benefit from people who do not. Read the current specification for any program you work with: the details change.
+
+### What a fill shows
+
+A fill shows that a pharmacy dispensed a supply and a payer was billed. It does not show that the patient took the medicine, took it as directed, or took it at all. A patient may have stored supply from earlier fills, received samples, paid cash at another pharmacy, been in hospital for 20 days (when the hospital supplied the drug), or been told by the prescriber to stop. A gap in coverage may be an unaffordable copayment, a side effect, a transport problem, a change to another drug in the class, or a decision the patient and prescriber made together. A PDC of 0.95 does not show the patient took 95% of doses, and a PDC of 0.5 does not show that they did not. The measure identifies who to ask; it does not answer the question. When you do ask, ask without blame: "a person who did not take the medicine as prescribed" has reasons, and the reasons are the useful finding.
+
+### Using it well
+
+Compute at the class level when a patient switches within a class; state the period; keep the days' supply as dispensed (a wrong days' supply on the claim is a wrong PDC); and look at patterns, not only a threshold: a patient who is late for every refill by a week and one who stopped in month four are different problems with the same PDC. A real patient's adherence needs a conversation with someone who knows them; every patient here is invented.
+
+@example
+title: Shifting an early refill
+problem: An invented patient's fills for one medicine are (fill day, days' supply): (1, 30), (25, 30), (70, 30), (100, 30). The measurement period is days 1 to 120, both counted. Find the PDC with the shifting rule, the PDC if early refills were simply merged without shifting, and the MPR.
+step: The first fill covers days 1 to 30. The second fill is on day 25, five days early. Shifting starts it when the first ends, on day 31, so it covers days 31 to 60. The third fill on day 70 is later than day 61, so it starts on day 70 and covers days 70 to 99. The fourth fill on day 100 covers days 100 to 129, but the period ends on day 120, so only days 100 to 120 count, 21 days.
+step: Covered days: $30 + 30 + 30 + 21 = 111$. The period has $120 - 1 + 1 = 120$ days, so $\mathrm{PDC} = 111/120 = 0.925$.
+step: Without shifting, the second fill covers days 25 to 54, which overlaps days 25 to 30 of the first. The union of days is 1 to 54, 70 to 99 and 100 to 120: $54 + 30 + 21 = 105$ days, and $105/120 = 0.875$. The early refill's six overlapping days were wasted instead of carried forward, which understates coverage.
+step: The MPR counts all dispensed supply: $(30 + 30 + 30 + 30)/120 = 1.0$. It looks perfect even though days 61 to 69 had no supply, because the supply that overlaps is counted as if it filled the gap. The PDC is below 1 for the right reason: nine uncovered days. Neither number says whether the patient took the tablets on the covered days.
+answer: PDC with shifting 0.925; 0.875 without shifting; MPR 1.0. The gap on days 61 to 69 is visible only in the PDC.
+
+@mistakes
+- Counting early-refill overlap twice, or throwing it away. The shifting rule carries the extra supply forward.
+- Counting supply past the end of the period. Days after the end are cut off.
+- Treating a PDC as a measure of what the patient took. It measures the supply on hand, as recorded.
+- Treating 0.8 as a clinical truth. It is a convention in measure specifications.
+
+@practice num
+prompt: An invented patient's fills are (fill day, days' supply): (1, 30), (40, 30), (80, 30). The period is days 1 to 90, both counted. Using the shifting rule, calculate the PDC as a percentage to the nearest 0.1 percentage point.
+answer: 78.9
+tol: 0.05
+unit: %
+check: 100 * rx.pdc([(1, 30), (40, 30), (80, 30)], 1, 90)
+hint: Find the days each fill covers; the last fill is cut off at day 90.
+solution: The fills cover days 1 to 30, 40 to 69 and 80 to 109, of which only days 80 to 90 count (11 days). Covered days are $30 + 30 + 11 = 71$ of 90, so the PDC is $71/90 = 78.9\%$. It sits just under the conventional 80%, which shows why a threshold is a convention: one more day of coverage would put the patient on the other side of it, and nothing about the patient would have changed.
+
+@practice mc
+prompt: A patient has fills of 30, 30, 30 and 30 days' supply over a 120-day period, but the second and third fills were collected 10 days early. How do the PDC and the MPR differ?
+choice*: The PDC is at most 1 and counts each day once with early supply shifted forward; the MPR sums all supply and so can reach 1 while some days remain uncovered
+choice: They are always equal, since both use the same fills
+choice: The MPR is always lower, because it excludes early refills
+choice: The PDC can exceed 1 when a patient stockpiles, and the MPR cannot
+hint: Ask what each measure does with supply that overlaps and with days that have none.
+solution: PDC is a count of days with supply, so it is bounded by 1 and uses the shifting rule for early refills. The MPR divides total dispensed days by the period and so counts overlapping supply as if it covered other days, which can hide gaps and push the ratio above 1. They are not equal when refills are early; the MPR is not lower; and it is the MPR, not the PDC, that can exceed 1.
+
+@practice code
+prompt: Write `pdc(fills, start, end)` for a list of `(fill_day, days_supply)` pairs (all with `fill_day >= start`, in any order) and a period from day `start` to day `end`, both counted. Apply the shifting rule: a fill's supply begins on its fill day or on the first day after the previous supply has run out, whichever is later. Count only days from `start` to `end`. Return the fraction of days covered, between 0 and 1. Do not use the `pharmacy` module.
+starter:
+```python
+def pdc(fills, start, end):
+    pass
+```
+tests:
+```python
+assert abs(pdc([(1, 30), (40, 30), (80, 30)], 1, 90) - 71 / 90) < 1e-9
+assert abs(pdc([(1, 30), (25, 30), (70, 30), (100, 30)], 1, 120) - 111 / 120) < 1e-9
+assert abs(pdc([(1, 30), (10, 30)], 1, 60) - 1.0) < 1e-9
+assert abs(pdc([(10, 30), (1, 30)], 1, 60) - 1.0) < 1e-9
+assert abs(pdc([(1, 30)], 1, 90) - 30 / 90) < 1e-9
+assert pdc([], 1, 90) == 0
+assert abs(pdc([(1, 90), (2, 90)], 1, 90) - 1.0) < 1e-9
+```
+model:
+```python
+def pdc(fills, start, end):
+    """Proportion of days covered from start to end (inclusive), shifting early refills."""
+    covered = set()
+    next_free = start
+    for fill_day, supply in sorted(fills):
+        first = max(fill_day, next_free)
+        for day in range(first, first + supply):
+            if start <= day <= end:
+                covered.add(day)
+        next_free = first + supply
+    return len(covered) / (end - start + 1)
+```
+hint: Keep a set of covered days and a variable for the first day on which new supply could begin.
+hint: Process the fills in order of fill day, and start each at `max(fill_day, next_free)`.
+solution: Sorting the fills makes the result independent of the order they were listed (the fourth test). Each fill starts at the later of its fill day and the end of the previous supply, which is the shifting rule; the covered days go into a set, which counts each day once. Days outside the period are not added, which cuts off the last fill (the first test). The last test fills 90 days twice: the second is shifted entirely past the end of the period and adds nothing. This measure says nothing about whether the supply was used.
+
+@practice code
+prompt: The function `pdc(fills, start, end)` is supplied. Write `adherent_patients(history, start, end, threshold)` where `history` maps a patient's identifier to that patient's list of `(fill_day, days_supply)` pairs. Return the sorted list of identifiers whose PDC is at least `threshold`. A patient with no fills has a PDC of 0 and is included only if the threshold is 0.
+starter:
+```python
+def pdc(fills, start, end):
+    covered = set()
+    next_free = start
+    for fill_day, supply in sorted(fills):
+        first = max(fill_day, next_free)
+        for day in range(first, first + supply):
+            if start <= day <= end:
+                covered.add(day)
+        next_free = first + supply
+    return len(covered) / (end - start + 1)
+
+
+def adherent_patients(history, start, end, threshold):
+    pass
+```
+tests:
+```python
+history = {
+    "p3": [(1, 30), (31, 30), (61, 30)],
+    "p1": [(1, 30), (20, 30), (95, 30)],
+    "p2": [(1, 90)],
+    "p4": [],
+    "p5": [(1, 30), (31, 30), (61, 20)],
+}
+assert adherent_patients(history, 1, 100, 0.8) == ["p2", "p3", "p5"]
+assert adherent_patients(history, 1, 100, 0.8999) == ["p2", "p3"]
+assert adherent_patients(history, 1, 100, 0.9) == ["p2", "p3"]
+assert adherent_patients(history, 1, 100, 0.6) == ["p1", "p2", "p3", "p5"]
+assert adherent_patients({}, 1, 100, 0.8) == []
+```
+model:
+```python
+def pdc(fills, start, end):
+    covered = set()
+    next_free = start
+    for fill_day, supply in sorted(fills):
+        first = max(fill_day, next_free)
+        for day in range(first, first + supply):
+            if start <= day <= end:
+                covered.add(day)
+        next_free = first + supply
+    return len(covered) / (end - start + 1)
+
+
+def adherent_patients(history, start, end, threshold):
+    """Sorted identifiers of patients whose PDC is at least the threshold."""
+    return sorted(p for p, fills in history.items() if pdc(fills, start, end) >= threshold)
+```
+hint: Compute each patient's PDC with the supplied function and keep those at or above the threshold.
+solution: A generator over the dictionary's items, filtering on `pdc(...) >= threshold` and sorted at the end, gives the list; a patient with no fills gets a PDC of 0 from the supplied function and falls below any positive threshold. The `>=` makes patient p3 (exactly 0.9) adherent at a threshold of 0.9 (the third test). Patient p5 has $30 + 30 + 20 = 80$ days of supply over 100 days, exactly 0.8, which reaches the 0.8 threshold in the first test; with `>` instead of `>=` the patient would be missed. The function cannot say why any patient is below the line.
+
+@practice table
+prompt: Using the shifting rule, find the days covered and the PDC for three invented patients over days 1 to 100, both counted. Give the PDC as a percentage to the nearest 0.1 percentage point.
+header: Patient | Fills (day, days' supply) | Days covered | PDC (%)
+cells: A | (1, 30), (31, 30), (61, 30) | {{90}} | {{90}}
+cells: B | (1, 30), (20, 30), (95, 30) | {{66}} | {{66}}
+cells: C | (10, 30), (50, 30) | {{60}} | {{60}}
+check: [round(100 * rx.pdc([(1, 30), (31, 30), (61, 30)], 1, 100)), 100 * rx.pdc([(1, 30), (31, 30), (61, 30)], 1, 100), round(100 * rx.pdc([(1, 30), (20, 30), (95, 30)], 1, 100)), 100 * rx.pdc([(1, 30), (20, 30), (95, 30)], 1, 100), round(100 * rx.pdc([(10, 30), (50, 30)], 1, 100)), 100 * rx.pdc([(10, 30), (50, 30)], 1, 100)]
+hint: For patient B, shift the second fill to the day after the first supply ends, and count only the days of the last fill that fall on or before day 100.
+solution: Patient A's fills cover days 1 to 90, so 90 days and 90%. Patient B's first fill covers days 1 to 30, the second (on day 20) is shifted to days 31 to 60, and the third covers days 95 to 124, of which days 95 to 100 count: $30 + 30 + 6 = 66$ days, 66%. Patient C covers days 10 to 39 and 50 to 79: 60 days, 60%, with the first nine days of the period before the first fill not counted as covered. Patient C's 60% might be the first nine days of a late start or a real gap; the number cannot say.
+
+@practice highlight
+prompt: Below is an adherence report written for this problem. Select every statement that means the PDC may not describe the patient's actual use of the medicine over the period.
+passage: The patient's PDC for the year was [[0.62 by the shifting rule]]. [[The largest gaps in coverage were in the first quarter]]. [[*She was in hospital for 20 days, when the hospital supplied her medicines]]. [[*Two fills were paid in cash at another pharmacy and do not appear in the claims]]. [[The measure used the days' supply as dispensed]]. [[*Her prescriber stopped the medicine on day 300 and the period was not shortened]]. [[Fills were counted from the first fill of the year]].
+hint: Look for facts that mean supply was available without a claim, or that a gap was not a lapse.
+solution: A hospital stay supplies medicine without a claim, so the days look uncovered when they were not. Fills paid for elsewhere are missing from the claims, so coverage is understated. A prescriber's decision to stop makes the later days look like a gap in a medicine that the patient was told not to take. The other statements describe how the measure was built, which is what a reader needs to know but does not by itself undermine it.
+
+@practice self
+prompt: A patient's PDC for a blood pressure medicine is 0.55. In five or six sentences, write what you would say to the care team about this number and what you would do before talking to the patient.
+rubric: Says that the PDC shows supply available on 55% of days in the claims, not whether the patient took the medicine, and that gaps have many possible reasons.
+rubric: Proposes steps to check the data before approaching the patient (the fills, other pharmacies, hospital stays, a stop order, a switch within the class).
+rubric: Describes a conversation that asks about reasons without blame, using person-first language, and treats cost, side effects and understanding as possible causes.
+hint: List what else could produce a low number, then what the patient could tell you that the claims cannot.
+solution: A model answer: "The 0.55 means that, on the claims we hold, the patient had supply on about half the days of the period. It does not show how many doses were taken, and it cannot say why there are gaps. Before talking to the patient I would check for a switch to another drug in the class, a stop order, a hospital stay, a fill at another pharmacy or paid in cash, and a wrong days' supply on the claim. Then I would ask the patient, without judgment, how they take the medicine, what gets in the way (cost, side effects, remembering, getting to the pharmacy) and what they understand it is for, and share what I learn with the prescriber." The point is that the measure identifies a conversation to have, not a conclusion to draw.
+
+@quiz code
+prompt: Write `longest_gap(fills, start, end)` for a list of `(fill_day, days_supply)` pairs (all with `fill_day >= start`) over days `start` to `end`, both counted. Apply the shifting rule for early refills and return the length of the longest run of consecutive days with no supply. For a period with no fills the gap is the whole period; with full coverage it is 0.
+starter:
+```python
+def longest_gap(fills, start, end):
+    pass
+```
+tests:
+```python
+assert longest_gap([], 1, 60) == 60
+assert longest_gap([(1, 60)], 1, 60) == 0
+assert longest_gap([(1, 30), (50, 30)], 1, 90) == 19
+assert longest_gap([(5, 20)], 1, 60) == 36
+assert longest_gap([(1, 20), (15, 20)], 1, 60) == 20
+assert longest_gap([(1, 30), (40, 10), (60, 30)], 1, 100) == 11
+```
+model:
+```python
+def longest_gap(fills, start, end):
+    """Longest run of days from start to end with no supply (early refills shifted)."""
+    covered = set()
+    next_free = start
+    for fill_day, supply in sorted(fills):
+        first = max(fill_day, next_free)
+        for day in range(first, first + supply):
+            covered.add(day)
+        next_free = first + supply
+    longest = run = 0
+    for day in range(start, end + 1):
+        if day in covered:
+            run = 0
+        else:
+            run += 1
+            longest = max(longest, run)
+    return longest
+```
+hint: Build the set of covered days as before, then walk through the period keeping the length of the current run of uncovered days.
+solution: The covered set is built with the shifting rule. Walking through days `start` to `end`, a covered day resets the current run to 0, and an uncovered day extends it and may set a new longest. The third test has a first supply through day 30 and a second fill on day 50, so days 31 to 49, 19 days, are uncovered. A patient with a long gap and a patient with many short ones can have the same PDC; the gap length separates them.
+
+@quiz num
+prompt: An invented patient has fills (1, 20) and (15, 20) for the same medicine over days 1 to 60, both counted. Using the shifting rule, what is the PDC as a percentage, to the nearest 0.1 percentage point?
+answer: 66.7
+tol: 0.05
+unit: %
+check: 100 * rx.pdc([(1, 20), (15, 20)], 1, 60)
+hint: Shift the second fill to begin when the first supply ends.
+solution: The first fill covers days 1 to 20. The second, filled on day 15, begins on day 21 and covers days 21 to 40. That is 40 covered days of 60, so the PDC is $40/60 = 66.7\%$. Without shifting, the union of days would be only 1 to 34, 34 days, or 56.7%, which understates coverage by the five early days.
+
+@quiz mc
+prompt: A patient switches from one statin to another statin on day 50 of a 100-day period. The PDC computed on the first statin alone is 0.45. What is the best way to handle the measure?
+choice*: Compute the PDC at the class level, counting a day as covered when supply of either statin is on hand, in line with the measure's specification
+choice: Report 0.45 as the patient's PDC, because the patient stopped the first statin
+choice: Average the PDCs of the two statins, because each is a separate drug
+choice: Exclude the patient, since a switch means the data are unusable
+hint: Ask what the measure is meant to describe: use of a specific product, or use of a class of therapy.
+solution: Class-level measures count any supply of a drug in the class, so a planned switch does not look like a lapse. Reporting 0.45 treats a switch as non-adherence; averaging the two PDCs has no meaning for days covered; and excluding the patient discards a case the measure is designed to handle. The measure's current specification decides the details.

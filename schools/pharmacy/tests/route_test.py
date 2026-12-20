@@ -1,4 +1,4 @@
-"""Visit every route of the built Architecture site and report page errors, KaTeX errors, view errors and phone overflow.
+"""Visit every route of the built Pharmacy site and report page errors, KaTeX errors, view errors and phone overflow.
 usage: python3 route_test.py SITE_HTML [CODES,...]"""
 import sys, os, json, threading, http.server, functools, socketserver, tempfile, shutil
 from playwright.sync_api import sync_playwright

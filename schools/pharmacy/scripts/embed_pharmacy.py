@@ -18,12 +18,8 @@ block = ("# ---------- pharmacy: calculations, pharmacokinetics, clinical formul
          "    sys.modules['pharmacy'] = m\n\n\n"
          "_install_pharmacy()\n"
          "# ---------- end pharmacy ----------\n")
-if '# ---------- end pharmacy ----------' in h:
-    h2 = re.sub(r'# ---------- pharmacy: .*?# ---------- end pharmacy ----------\n', lambda m: block, h, count=1, flags=re.S)
-else:
-    h2 = re.sub(r'# ---------- building: .*?# ---------- end building ----------\n', lambda m: block, h, count=1, flags=re.S)
-    assert h2 != h, 'no module block found to replace'
-h2 = h2.replace("""\"\"\"Architecture Learning Foundation: runs a learner's Python code and checks it against tests (with the building helper module).""",
-                """\"\"\"Pharmacy Learning Foundation: runs a learner's Python code and checks it against tests (with the pharmacy helper module).""")
+h2, n = re.subn(r'# ---------- pharmacy: .*?# ---------- end pharmacy ----------\n', lambda m: block, h, count=1,
+                flags=re.S)
+assert n == 1, 'no pharmacy block in the harness to replace'       # re-embedding unchanged source leaves h2 == h
 open(f'{ROOT}/src/pyharness.py', 'w', encoding='utf-8').write(h2)
 print('embedded pharmacy.py:', len(src), 'characters; harness now', len(h2), 'characters')

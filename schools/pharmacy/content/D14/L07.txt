@@ -1,0 +1,234 @@
+@lesson
+title: Simulating pharmacokinetics in Python
+summary: Simulate drug concentrations over time with loops and the one-compartment model, check the simulation against closed formulas, and say what the model assumes.
+objective: Write the one-compartment intravenous bolus model as a function and add repeated doses by superposition.
+objective: Simulate elimination in small time steps (Euler's method), compare it with the exact exponential, and explain how the step size controls the error.
+objective: Compute the area under the concentration-time curve from sampled points by the trapezoid rule, with and without extrapolation to infinity.
+objective: Check simulated steady-state values against the accumulation factor, and name what the model leaves out.
+reading: Charles Severance, Python for Everybody (py4e.com, free online), the sections on loops and iteration; and David Bourne's Pharmacokinetics and Biopharmaceutics (boomer.org/c/p4), the pages on the one-compartment intravenous bolus and on multiple dosing.
+
+@article
+A pharmacist is asked what a patient's level will look like if a 12-hourly regimen is changed to 8-hourly, or what happens to the trough if two doses are missed. The algebra answers each question for one case. A simulation answers all of them: you write the model once and ask it as many questions as you like, and you can see the whole curve. The price is that you must be clear about what the model assumes, because it will answer confidently whether or not the assumptions hold.
+
+### The one-compartment bolus
+
+Treat the body as one well-mixed volume $V_d$ (litres) from which the drug is eliminated at a rate proportional to the amount present, with elimination rate constant $k$ (per hour). An intravenous bolus of dose $D$ (mg) gives an initial concentration $C_0 = D/V_d$ (mg/L) and thereafter
+
+$$C(t) = \frac{D}{V_d} e^{-kt}, \qquad t_{1/2} = \frac{\ln 2}{k}, \qquad \mathrm{CL} = k V_d.$$
+
+In Python: `c = dose / vd * math.exp(-k * t)`. The same arithmetic is in the module as `rx.bolus_conc(dose, vd, k, t)`, and the model as `rx.OneCompartment(dose, vd, k)`. A learner who writes the formula once and checks it against the module has done the most valuable step: finding that two independent calculations agree.
+
+### Repeated doses by superposition
+
+If elimination is first order, the effect of each dose is independent of the others, so the concentration after several doses is the **sum** of each dose's curve, each started at its own time:
+
+```python
+def conc(t):
+    return sum(dose / vd * math.exp(-k * (t - t0)) for t0 in dose_times if t0 <= t)
+```
+
+Doses given every $\tau$ hours accumulate. At steady state, the peak just after a dose is $C_{max} = \dfrac{D/V_d}{1 - e^{-k\tau}}$ and the trough just before the next is $C_{max} e^{-k\tau}$. The factor $1/(1 - e^{-k\tau})$ is the **accumulation factor**: for a drug with a long half-life compared with the interval it is large. A simulation that adds one dose at a time approaches those values and, after four to five half-lives, reaches them.
+
+### Stepping through time
+
+A second way is to move forward in small steps $\Delta t$ and subtract what is eliminated in each:
+
+$$C_{n+1} = C_n - k\,C_n\,\Delta t.$$
+
+This is **Euler's method**. It is how simulations of more complicated models (two compartments, saturable elimination, a changing kidney function) are written when no formula exists. Its error depends on the step: with $k = 0.15$ per hour and $\Delta t = 2$ hours, each step multiplies the concentration by $1 - 0.3 = 0.7$ instead of $e^{-0.3} = 0.74$, which is a visible error; with $\Delta t = 0.01$ hours the error is a fraction of one percent. If the step is large enough that $k\Delta t > 1$, the concentration goes negative, which is the model telling you the step is wrong. Always test a simulation against a case with an exact answer.
+
+### The area under the curve
+
+The area under the concentration-time curve, AUC (mg·h/L), measures exposure. From samples at times $t_i$ with concentrations $C_i$ the **trapezoid rule** gives
+
+$$\mathrm{AUC}_{0\to t_n} = \sum_i \frac{(t_{i+1} - t_i)(C_i + C_{i+1})}{2}.$$
+
+Because concentrations fall exponentially (a curve that bends upward), the straight tops of the trapezoids lie above the curve, so the trapezoid rule overestimates the area when samples are sparse. The area beyond the last sample is estimated as $C_{last}/k$. For an intravenous bolus the exact total is $D/\mathrm{CL}$, which is a check: the module gives the trapezoid sum as `rx.auc_trapezoid(times, concs)`.
+
+### What the model leaves out
+
+It assumes the drug distributes instantly (a bolus is not a one-compartment drug in the first minutes), that $k$ and $V_d$ are constant (a falling kidney function changes $k$ from day to day), that elimination is first order (it is not for a drug whose elimination saturates) and that every dose is given as ordered at the time recorded. A simulated curve for an invented patient is a hypothesis with known, assumed parameters; it becomes evidence about a real patient only when measured levels, with the time each was drawn, support it. A real prescription needs a prescriber and pharmacist who know the patient. [Open the pharmacokinetics tool](#tools-pk) to compare its curves with your own.
+
+@example
+title: Three doses by superposition, and the steady-state limit
+problem: An invented patient is given 500 mg intravenously as a bolus every 8 hours. The invented parameters are a volume of distribution of 40 L and an elimination rate constant of 0.2 per hour. Find the peak after the third dose (at time 16 hours, just after it), the concentration at 20 hours, and the steady-state peak, and say how close the third peak is to steady state.
+step: The concentration from one dose just after it is $D/V_d = 500/40 = 12.5$ mg/L. One dose's curve is $12.5\,e^{-0.2\,t}$ after that dose. The doses go in at times 0, 8 and 16 hours.
+step: Just after the third dose at 16 hours, the three curves have aged 16, 8 and 0 hours, so the peak is $12.5\,(e^{-3.2} + e^{-1.6} + 1) = 12.5\,(0.0408 + 0.2019 + 1) = 15.53$ mg/L.
+step: At 20 hours, 4 hours after the third dose, the curves have aged 20, 12 and 4 hours: $12.5\,(e^{-4} + e^{-2.4} + e^{-0.8}) = 12.5 \times 0.5584 = 6.98$ mg/L.
+step: The steady-state peak is $12.5/(1 - e^{-0.2 \times 8}) = 12.5/(1 - 0.2019) = 15.66$ mg/L, and the steady-state trough is $15.66 \times 0.2019 = 3.16$ mg/L. The third peak (15.53) is within 1% of steady state, which fits the half-life of $\ln 2/0.2 = 3.5$ hours: 16 hours is four and a half half-lives. The model assumes the parameters are known; for a real patient they would be estimated from timed levels.
+answer: Third peak 15.53 mg/L, concentration at 20 hours 6.98 mg/L, steady-state peak 15.66 mg/L and trough 3.16 mg/L.
+
+@mistakes
+- Using an Euler step that is large compared with the half-life. The curve goes wrong, or negative, and the error looks like a pharmacology result; test against an exact case and shrink the step.
+- Starting every dose's curve at time zero. Each dose's curve starts at its own dose time; use $t - t_0$.
+- Mixing mass units. A dose in mg over a volume in L gives mg/L, which equals mcg/mL; a dose accidentally entered in mcg is a factor of 1,000 out.
+- Treating a simulated level as a measured one. A simulation says what the assumed model predicts, not what the patient's level is.
+
+@practice num
+prompt: A drug has a half-life of 8 hours and is given as an intravenous bolus every 12 hours. Calculate the accumulation factor $1/(1 - e^{-k\tau})$. Round to three decimal places.
+answer: 1.547
+tol: 0.0005
+check: 1 / (1 - math.exp(-math.log(2) / 8 * 12))
+hint: Find $k$ from the half-life first: $k = \ln 2 / t_{1/2}$.
+solution: $k = 0.6931/8 = 0.08664$ per hour, so $k\tau = 0.08664 \times 12 = 1.0397$ and $e^{-1.0397} = 0.3536$. The accumulation factor is $1/(1 - 0.3536) = 1.547$: the steady-state peak is about 1.55 times the concentration after a single dose.
+
+@practice mc
+prompt: An invented simulation of a drug with a half-life of 1 hour uses Euler steps of $\Delta t = 3$ hours with $k = 0.69$ per hour, and reports a negative concentration after the first step. What is the cause and the best repair?
+choice*: The step is too large for the half-life, since each step eliminates more than the whole amount present; use a much smaller step or the exact exponential
+choice: The drug has been eliminated completely, so a negative value is a correct result
+choice: The dose was too large, so reduce the dose in the model
+choice: Negative values mean the volume of distribution is wrong, so increase it
+hint: Work out the factor $1 - k\Delta t$ that multiplies the concentration each step.
+solution: Each step multiplies the concentration by $1 - k\Delta t = 1 - 0.69 \times 3 = -1.07$, which is negative: the step removes more than all the drug. The cause is the step size, and a smaller step (or the exact formula $e^{-k\Delta t}$) fixes it. A real concentration cannot be negative, so the value is not a result, and changing the dose or the volume would not change the factor.
+
+@practice code
+prompt: Write `conc_after_doses(dose, vd, k, tau, n_doses, t)` that returns the concentration in mg/L at time `t` hours after the first of `n_doses` intravenous bolus doses given every `tau` hours (at times 0, `tau`, 2 `tau`, and so on), by adding the contribution of every dose already given. A dose given at exactly time `t` counts. Use `dose` in mg, `vd` in L and `k` in 1/h. Doses after the last (the `n_doses`th) are not given.
+starter:
+```python
+import math
+
+
+def conc_after_doses(dose, vd, k, tau, n_doses, t):
+    pass
+```
+tests:
+```python
+import math
+c0 = 500 / 40
+assert abs(conc_after_doses(500, 40, 0.2, 8, 1, 3) - c0 * math.exp(-0.6)) < 1e-9
+assert abs(conc_after_doses(500, 40, 0.2, 8, 3, 16) - 15.533234) < 1e-5
+assert abs(conc_after_doses(500, 40, 0.2, 8, 3, 20) - 6.979532) < 1e-5
+c20 = conc_after_doses(500, 40, 0.2, 8, 3, 20)
+assert abs(conc_after_doses(500, 40, 0.2, 8, 3, 40) - c20 * math.exp(-0.2 * 20)) < 1e-9
+assert abs(conc_after_doses(500, 40, 0.2, 8, 60, 472) - 12.5 / (1 - math.exp(-1.6))) < 1e-6
+assert conc_after_doses(500, 40, 0.2, 8, 3, -1) == 0
+```
+model:
+```python
+import math
+
+
+def conc_after_doses(dose, vd, k, tau, n_doses, t):
+    """Concentration (mg/L) at time t after n_doses IV boluses every tau hours."""
+    total = 0.0
+    for i in range(n_doses):
+        dose_time = i * tau
+        if dose_time <= t:
+            total += dose / vd * math.exp(-k * (t - dose_time))
+    return total
+```
+hint: Loop over the dose number, work out its time, and add its curve only if that time is not after `t`.
+hint: The age of a dose at time `t` is `t - dose_time`.
+solution: Each dose is a separate exponential that starts at its own time, so loop over the doses given (`range(n_doses)`) and add `dose / vd * exp(-k * (t - dose_time))` for those already in. The test at 16 and 20 hours reproduces the worked example's third peak and later level; the test at 40 hours shows that after the last dose the curve is a single exponential; and the test with 60 doses, at the time of the last one, reaches the steady-state peak formula, because by then the accumulated sum has converged. A time before the first dose gives zero, not a negative number.
+
+@practice code
+prompt: Write `euler_decay(dose, vd, k, dt, hours)` that returns a list of concentrations in mg/L at times 0, `dt`, 2 `dt`, and so on up to `hours` (inclusive), using Euler's method: start at `dose / vd` and compute each next value as `c - k * c * dt`. The number of steps is `round(hours / dt)`.
+starter:
+```python
+def euler_decay(dose, vd, k, dt, hours):
+    pass
+```
+tests:
+```python
+import math
+out = euler_decay(600, 40, 0.15, 2, 4)
+assert len(out) == 3
+assert abs(out[0] - 15) < 1e-9 and abs(out[1] - 10.5) < 1e-9 and abs(out[2] - 7.35) < 1e-9
+fine = euler_decay(600, 40, 0.15, 0.01, 10)
+assert len(fine) == 1001
+exact = 15 * math.exp(-0.15 * 10)
+assert abs(fine[-1] - exact) / exact < 0.01
+assert all(fine[i] > fine[i + 1] for i in range(len(fine) - 1))
+assert euler_decay(100, 20, 0.1, 1, 0) == [5.0]
+```
+model:
+```python
+def euler_decay(dose, vd, k, dt, hours):
+    """Concentrations (mg/L) from t = 0 to hours in steps of dt, by Euler's method."""
+    c = dose / vd
+    values = [c]
+    for _ in range(round(hours / dt)):
+        c = c - k * c * dt
+        values.append(c)
+    return values
+```
+hint: Begin with the list holding the starting concentration, then add one value per step.
+hint: Each new value is the old one minus the amount eliminated in the step, `k * c * dt`.
+solution: Starting the list with `dose / vd` and then looping `round(hours / dt)` times gives one value per step plus the starting value, so the 10-hour run with a step of 0.01 hours has 1,001 values. Comparing the last value with the exact exponential, as the test does, is the standard check on a simulation: the error is about 0.1% here, and with a step of 2 hours (first test) each value is visibly lower than the exact curve. The decay test checks that the curve is falling at every step.
+
+@practice table
+prompt: An invented dose of 600 mg is given as an intravenous bolus to a patient with a volume of distribution of 40 L and $k = 0.15$ per hour. Complete the table: the exact concentration $C_0 e^{-kt}$ and the Euler concentration with a step of 2 hours, both to the nearest 0.01 mg/L.
+header: Time (h) | Exact (mg/L) | Euler, 2-hour steps (mg/L)
+cells: 2 | {{11.11}} | {{10.5}}
+cells: 4 | {{8.23}} | {{7.35}}
+cells: 8 | {{4.52}} | {{3.6}}
+check: [round(15 * math.exp(-0.15 * 2), 2), round(15 * (1 - 0.15 * 2), 2), round(15 * math.exp(-0.15 * 4), 2), round(15 * (1 - 0.15 * 2) ** 2, 2), round(15 * math.exp(-0.15 * 8), 2), round(15 * (1 - 0.15 * 2) ** 4, 2)]
+hint: The starting concentration is 600/40. Euler multiplies by $1 - k\Delta t$ for each 2-hour step.
+solution: The starting concentration is $600/40 = 15$ mg/L. The exact values are $15 e^{-0.15t}$: 11.11, 8.23 and 4.52. Euler multiplies by $1 - 0.15 \times 2 = 0.7$ per step: 10.50, 7.35 and 3.60 after one, two and four steps. The Euler curve falls too fast, and the error grows with time; a step of 0.01 hours would bring the two columns together.
+
+@practice matrix
+prompt: For each statement about a one-compartment simulation, decide whether it is an assumption the model makes or something it does not capture.
+column: Assumed by the model
+column: Not captured by the model
+row: Elimination is first order, with a constant rate constant for the whole simulation => Assumed by the model
+row: A patient's kidney function falls over three days, so the rate constant changes => Not captured by the model
+row: The drug mixes instantly through one volume => Assumed by the model
+row: The drug's elimination saturates at higher concentrations => Not captured by the model
+row: Every dose is given at exactly the time ordered => Assumed by the model
+row: A dose is given late or skipped => Not captured by the model
+hint: Ask whether the model's equations contain the feature, or would have to be changed to include it.
+solution: The basic model holds the rate constant, the single volume and the dose times fixed. Changing kidney function, saturable elimination and late or missed doses are real events outside those equations. A simulation can be extended to include them (a changing $k$, a Michaelis-Menten term, a list of the doses actually taken), but then it is a different model with its own assumptions.
+
+@practice self
+prompt: A student simulates an invented patient's levels and finds the measured level 6 hours after a dose (4.0 mg/L) is much lower than the simulation predicted. The student writes: "The patient is not taking the medicine." In four or five sentences, say what else could explain the difference and what you would do first.
+rubric: Names several other explanations, such as wrong parameters (clearance higher or volume larger than assumed), a mistimed or contaminated sample, a missed or late dose, or a change in kidney function.
+rubric: Does not conclude non-adherence from one level and a model; says the model's parameters are assumptions.
+rubric: Proposes a next step that obtains the missing information (confirm the dose and draw times, repeat the level, ask the patient and caregiver, review recent kidney function) without blaming the patient.
+hint: List everything that went into the prediction, and ask which of those the student has verified.
+solution: A model answer: "A lower-than-predicted level fits many causes: the patient's clearance may be higher than the parameters assumed, the volume may be larger, the sample may have been drawn at a different time from the one recorded, a dose may have been late or missed for reasons that are not the patient's choice, or kidney function may have changed. The simulation's parameters are population values or guesses, not this patient's. I would confirm the dose and sample times, review recent laboratory results and ask the patient and caregiver how and when the doses were given, and then repeat the level or fit the patient's own parameters from two timed levels before drawing any conclusion." The point is that a model says what would happen if its assumptions held, and a mismatch is a reason to question the assumptions.
+
+@quiz code
+prompt: Write `auc_inf(times, concs, k)` that returns the area under the curve from time 0 to infinity (mg·h/L): the trapezoid rule across the sampled points (`times[0]` is 0) plus the extrapolated area beyond the last sample, `concs[-1] / k`. Do not use the `pharmacy` module.
+starter:
+```python
+def auc_inf(times, concs, k):
+    pass
+```
+tests:
+```python
+times = [0, 1, 2, 4, 8]
+concs = [10.0, 9.05, 8.19, 6.70, 4.49]
+assert abs(auc_inf(times, concs, 0.1) - (55.415 + 44.9)) < 1e-9
+assert abs(auc_inf([0, 2], [10.0, 10.0], 0.5) - (20 + 20)) < 1e-9
+assert abs(auc_inf([0], [8.0], 0.25) - 32.0) < 1e-9
+assert abs(auc_inf(times, concs, 0.2) - (55.415 + 22.45)) < 1e-9
+```
+model:
+```python
+def auc_inf(times, concs, k):
+    """AUC from 0 to infinity: trapezoid sum plus the last concentration divided by k."""
+    area = 0.0
+    for i in range(len(times) - 1):
+        area += (times[i + 1] - times[i]) * (concs[i] + concs[i + 1]) / 2
+    return area + concs[-1] / k
+```
+hint: Add one trapezoid for each pair of neighboring samples, then add the tail.
+solution: Each trapezoid has width `times[i+1] - times[i]` and average height `(concs[i] + concs[i+1]) / 2`. The tail beyond the last sample is $C_{last}/k$ because the area under a decaying exponential from its current value to infinity is the current value over the rate constant. The test with a single sample shows the function reduces to the tail alone. The tail is a model-based estimate: if the true elimination is not first order, or the last sample is within the distribution phase, the tail is wrong, and so is the total.
+
+@quiz num
+prompt: An invented patient receives 300 mg as an intravenous bolus every 12 hours. The volume of distribution is 30 L and $k = 0.1$ per hour. At steady state, what is the trough (just before a dose)? Give the answer to the nearest 0.01 mg/L.
+answer: 4.31
+tol: 0.005
+unit: mg/L
+check: 300 / 30 / (1 - math.exp(-0.1 * 12)) * math.exp(-0.1 * 12)
+hint: First find the steady-state peak with the accumulation factor, then let it fall for the whole interval.
+solution: The concentration after one dose is $300/30 = 10$ mg/L and the accumulation factor is $1/(1 - e^{-1.2}) = 1.431$, so the steady-state peak is 14.31 mg/L. Over the 12-hour interval it falls by $e^{-1.2} = 0.3012$ to a trough of 4.31 mg/L. This is the value just before the next dose; one dose's curve alone would give 3.01 mg/L, which ignores what is left from earlier doses.
+
+@quiz mc
+prompt: Concentrations are measured at times 0, 1, 2, 4 and 8 hours after an intravenous bolus, and the area under the curve is computed with the linear trapezoid rule across them. How does that area compare with the true area under the exponentially declining curve over the same period?
+choice*: It is somewhat larger, because the straight tops of the trapezoids lie above a curve that bends toward the axis
+choice: It is somewhat smaller, because the trapezoids cut off the peak
+choice: It is exactly equal, because the trapezoid rule is exact for any smooth curve
+choice: It cannot be compared, because the true area is unknown for a real patient
+hint: Picture a straight line joining two points on a curve that bends upward from below.
+solution: A concentration curve falling exponentially is convex, so the chord joining two sampled points lies above the curve, and every trapezoid slightly overestimates the area. The effect is larger when samples are far apart. The rule is exact only for a straight line. The true area of a model curve can be computed and compared, as here, and for a real patient the comparison is with a model fitted to the data.

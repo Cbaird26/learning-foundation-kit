@@ -1,6 +1,7 @@
-"""Take each course's cumulative final in the built Architecture site, answering every question with its key (self items
-marked as matching, journal entries, worksheets and simulation items through their controls, code with the model
-solution), and check that the site grades everything right.
+"""Take each course's cumulative final in the built Pharmacy site, answering every question with its key (self items
+marked as matching, worksheet tables, matrices, cloze blanks, highlights and orderings through their controls, code
+with the model solution, and patient-case items with the record beside them), and check that the site grades everything
+right.
 usage: python3 exam_test.py SITE_HTML CODE[,CODE...] [final|midterm|challenge]"""
 import sys, os, json, threading, http.server, functools, socketserver, tempfile, shutil
 from playwright.sync_api import sync_playwright

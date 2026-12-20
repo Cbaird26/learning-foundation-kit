@@ -1,12 +1,12 @@
-"""UI flow test for the Architecture site: branding; a quiz finished with every hotspot answered wrong by a real mouse click
-(and everything else answered with its key), so that the hotspot misses reach the error log; progress persisting across
-reloads; the course and path pages; the tools pages; and, for courses with generators (C7, C10, C12, C14), the generated
-ARE-style problems in practice sessions graded right when answered with their key (hotspots clicked at their key point).
-usage: python3 ui_test.py SITE.html [quiz course codes, default k12,c7]"""
+"""UI flow test for the Pharmacy site: branding; a quiz finished with one item answered deliberately wrong and the rest
+with their keys, so that the miss reaches the error log; progress and the error log persisting across reloads; the
+course and path pages; the seven calculation tools; and, for the courses with generators (D2, D10, D13, P1), the fresh
+exam-style problems in practice sessions graded right when answered with their key.
+usage: python3 ui_test.py SITE.html [quiz course codes, default k1,d2]"""
 import sys, os, threading, http.server, functools, socketserver, tempfile, shutil, json
 from playwright.sync_api import sync_playwright
 html = sys.argv[1]
-qcodes = (sys.argv[2] if len(sys.argv) > 2 else 'k12,c7').split(',')
+qcodes = (sys.argv[2] if len(sys.argv) > 2 else 'k1,d2').split(',')
 d = tempfile.mkdtemp(dir=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tmp'))
 raw = open(html, encoding='utf-8').read()
 SK = '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"></head><body>'
@@ -20,22 +20,37 @@ def check(name, cond, info=''):
     (ok if cond else bad).append(name + ('' if cond else f' ({info})'))
 STATE = """(key) => { const s = window.ToEApp.sessions[key]; if (!s) return null; if (s.finished) return {finished: true};
   const q = s.qs[s.i], it = q.item; return {finished: false, i: s.i, n: s.qs.length, type: it.type, answer: it.answer, model: it.model || null,
-  kp: it.kp || null, drawing: it.type === 'hotspot' ? it.drawing : null, given: q.given === undefined ? null : q.given, generated: !!q.generated, done: !!q.done}; }"""
-HIT = """([d, x, y]) => window.ToEChecker.hotHit(d, x, y)"""
-def click_drawing(pg, x, y):
-    box = pg.evaluate("""() => { const el = document.querySelector('svg.dw-hot'); el.scrollIntoView({block: 'center'}); const r = el.getBoundingClientRect(), vb = el.viewBox.baseVal;
-      return {l: r.left, t: r.top, w: r.width, h: r.height, vx: vb.x, vy: vb.y, vw: vb.width, vh: vb.height}; }""")
-    pg.mouse.click(box['l'] + (x - box['vx']) / box['vw'] * box['w'], box['t'] + (y - box['vy']) / box['vh'] * box['h'])
-    pg.wait_for_timeout(120)
-def wrong_point(pg, st):
-    """a point of the drawing inside a region that is not an answer (a real wrong click), found by the site's own hit test"""
-    dr, ans = st['drawing'], st['answer']
-    for i in range(1, 30):
-        for j in range(1, 30):
-            x, y = dr['w'] * i / 30, dr['h'] * j / 30
-            hid = pg.evaluate(HIT, [dr, x, y])
-            if hid and hid not in ans: return x, y
-    return None
+  kp: it.kp || null, given: q.given === undefined ? null : q.given, generated: !!q.generated, done: !!q.done}; }"""
+
+def answer_wrongly(pg, st):
+    """Answer this item with something the grader must mark wrong, so that the miss reaches the error log.
+    Returns True when it managed to; a self item grades itself and cannot be missed."""
+    t, a = st['type'], st['answer']
+    if t == 'num':
+        try:
+            pg.fill('#ans', '%g' % (float(a) + max(1000.0, abs(float(a)) * 10 + 7)))
+            return True
+        except (TypeError, ValueError):
+            return False
+    if t == 'mc':
+        n = pg.locator('input[name="ch"]').count()
+        for v in range(n):
+            if v != a:
+                pg.check(f'input[name="ch"][value="{v}"]')
+                return True
+    if t == 'ms':
+        n = pg.locator('input[name="ch"]').count()
+        right = set(a if isinstance(a, list) else [a])
+        picked = [v for v in range(n) if v not in right]
+        if picked:
+            for v in picked:
+                pg.check(f'input[name="ch"][value="{v}"]')
+            return True
+    if t == 'table':
+        for k, v in enumerate(a):
+            pg.fill(f'input.tb-in[data-k="{k}"]', '%g' % (float(v) + max(1000.0, abs(float(v)) * 10 + 7)))
+        return True
+    return False
 def answer(pg, st, key):
     t, a = st['type'], st['answer']
     if t in ('mc', 'ms'):
@@ -58,16 +73,15 @@ def answer(pg, st, key):
             pos = next((k for k in range(len(g) - 1) if g[k] > g[k + 1]), None)
             if pos is None: break
             pg.click(f'[data-down="{pos}"]')
-    elif t == 'hotspot':
-        click_drawing(pg, st['kp'][0], st['kp'][1])
     else:
         if isinstance(a, list): a = ', '.join(str(x) for x in a)
         pg.fill('#ans', str(a))
 def press_check(pg):
     btn = pg.query_selector('#submit') or pg.query_selector('#check')
     if btn: btn.click()
-def run_session(pg, key, wrong_hot=True):
-    """answer every item (hotspots wrong when wrong_hot), self items 'yes'; return (finished, hotspots answered wrong)"""
+def run_session(pg, key, miss_one=True):
+    """Answer every item with its key, self items 'yes', but the first item that can be missed deliberately wrong when
+    miss_one. Returns (finished, number answered wrong)."""
     if pg.query_selector('#begin'): pg.click('#begin'); pg.wait_for_timeout(400)
     nwrong = 0
     for step in range(60):
@@ -76,10 +90,8 @@ def run_session(pg, key, wrong_hot=True):
         if st['type'] == 'self':
             pg.click('#reveal'); pg.wait_for_timeout(200); pg.click('[data-self="yes"]'); pg.wait_for_timeout(300)
         else:
-            if st['type'] == 'hotspot' and wrong_hot:
-                p = wrong_point(pg, st)
-                if p: click_drawing(pg, *p); nwrong += 1
-                else: answer(pg, st, key)
+            if miss_one and nwrong == 0 and answer_wrongly(pg, st):
+                nwrong += 1
             else:
                 answer(pg, st, key)
             press_check(pg)
@@ -98,8 +110,8 @@ with sync_playwright() as p:
     errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     base = f'http://127.0.0.1:{port}/index.html'
     pg.goto(base + '#home'); pg.wait_for_timeout(900)
-    check('home title', 'Architecture Learning Foundation' in pg.title(), pg.title())
-    check('home heading', 'From drawing a room to the ARE' in pg.inner_text('main'))
+    check('home title', 'Pharmacy Learning Foundation' in pg.title(), pg.title())
+    check('home heading', 'From counting pills to the NAPLEX' in pg.inner_text('main'))
     total_wrong = 0
     for qc in qcodes:
         for u in range(1, 7):
@@ -109,26 +121,29 @@ with sync_playwright() as p:
             check(f'{key} finished', fin)
             total_wrong += nw
             if nw: break
-    check('a hotspot was answered wrong by a click', total_wrong > 0, total_wrong)
+    check('an item was answered wrong on purpose', total_wrong > 0, total_wrong)
     pg.goto(base + '#errors'); pg.wait_for_timeout(800)
     elog = pg.inner_text('main')
-    check('error log has the hotspot misses', 'a mark in the region' in elog, elog[:300].replace('\n', ' '))
-    entries = pg.evaluate("() => (JSON.parse(localStorage.getItem('archlf-errorlog-v1') || '{}').entries || []).map(e => e.type)")
-    check('error log entries are hotspots', entries and all(t == 'hotspot' for t in entries), entries)
+    entries = pg.evaluate("() => (JSON.parse(localStorage.getItem('rxlf-errorlog-v1') || '{}').entries || []).map(e => e.type)")
+    check('the error log recorded the miss', len(entries) == total_wrong, f'{len(entries)} entries for {total_wrong} misses')
+    check('the error log page shows it', len(elog) > 200 and 'nothing' not in elog[:200].lower(),
+          elog[:200].replace('\n', ' '))
     keys = pg.evaluate("() => Object.keys(localStorage)")
-    check('storage keys', 'archlf-progress-v1' in keys and 'archlf-errorlog-v1' in keys, str(keys))
+    check('storage keys', 'rxlf-progress-v1' in keys and 'rxlf-errorlog-v1' in keys, str(keys))
     pg.goto(base + '#home'); pg.wait_for_timeout(500); pg.reload(); pg.wait_for_timeout(1200)
     pg.evaluate("location.hash = 'errors'"); pg.wait_for_timeout(1000)
-    check('error log persists', 'a mark in the region' in pg.inner_text('main'))
+    after = pg.evaluate("() => (JSON.parse(localStorage.getItem('rxlf-errorlog-v1') || '{}').entries || []).length")
+    check('error log persists across a reload', after == len(entries), f'{after} after, {len(entries)} before')
     pg.goto(base + '#courses'); pg.wait_for_timeout(500)
-    check('courses page', '65 courses, five stages' in pg.inner_text('main'), pg.inner_text('main')[:120])
+    check('courses page', '82 courses, 8 stages' in pg.inner_text('main'), pg.inner_text('main')[:120])
     pg.goto(base + '#path'); pg.wait_for_timeout(500)
     check('path page', 'The path to licensure' in pg.inner_text('main'))
-    for t in ('tools', 'tools-beam', 'tools-column', 'tools-wall', 'tools-heat', 'tools-sun', 'tools-light'):
+    for t in ('tools', 'tools-dose', 'tools-conc', 'tools-infuse', 'tools-elec', 'tools-kidney', 'tools-pk',
+              'tools-stats'):
         pg.goto(base + '#' + t); pg.wait_for_timeout(600)
         check(f'{t} page renders', len(pg.inner_text('main')) > 200)
     gens = pg.evaluate("() => Object.keys((window.ToEGen && window.ToEGen.generators) || {})")
-    for gc in ('c7', 'c10', 'c12', 'c14'):
+    for gc in ('d2', 'd10', 'd13', 'p1'):
         if not any(g.lower().startswith(gc + '-') for g in gens): continue
         gen_seen = gen_right = 0; gen_types = {}
         for w in range(1, 13):

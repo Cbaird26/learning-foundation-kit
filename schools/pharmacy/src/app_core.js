@@ -282,7 +282,7 @@
   App.unitOfWeek = unitOfWeek;
 
   // ---------- views: home ----------
-  const ladder = () => '<div class="ladder" aria-label="The five stages">' + CAT.groups.map((g, i) =>
+  const ladder = () => '<div class="ladder" aria-label="The stages of the curriculum">' + CAT.groups.map((g, i) =>
     (i ? '<span>→</span>' : '') + '<b>' + esc(g.name) + '</b>').join('') + '</div>';
 
   App.route(/^(home)?$/, () => {
@@ -357,7 +357,7 @@
 
   // ---------- views: courses ----------
   App.route(/^courses$/, () => {
-    App.mount('<div class="wrap"><div class="section"><span class="eyebrow">The curriculum</span><h1 style="font-size:var(--s-2xl);letter-spacing:-0.02em">' + CAT.courses.length + ' courses, five stages</h1>' +
+    App.mount('<div class="wrap"><div class="section"><span class="eyebrow">The curriculum</span><h1 style="font-size:var(--s-2xl);letter-spacing:-0.02em">' + CAT.courses.length + ' courses, ' + CAT.groups.length + ' stages</h1>' +
       '<p class="muted" style="max-width:70ch">Course codes are study labels: K elementary school, J middle school, H high school, C pre-pharmacy, D and T the PharmD, E advanced practice, P licensure review. Follow the prerequisites on each course page; courses run side by side, so a science course, a pharmacotherapy course and a practice course move forward together each term, as in a PharmD program. The whole path is a many-year journey; take it one course at a time.</p>' + legend() + '</div>' +
       CAT.groups.map((g) => '<section class="track"><div class="track-head"><h2>' + esc(g.name) + '</h2><p>' + esc(g.blurb) + '</p></div><div class="grid">' +
         CAT.courses.filter((c) => c.group === g.key).map(courseCard).join('') + '</div></section>').join('') + '</div>');
