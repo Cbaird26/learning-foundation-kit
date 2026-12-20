@@ -1,0 +1,202 @@
+@lesson
+title: Drug identifiers: NDC formats, RxNorm and drug databases
+summary: Normalize National Drug Codes in code, map them to RxNorm-style identifiers, and say what an identifier can and cannot tell you.
+objective: Describe the three segments of a National Drug Code (NDC), the three 10-digit layouts and the 11-digit form used in billing and databases, and convert between them in Python.
+objective: Explain why an NDC identifies a product and package while an RxNorm concept identifies a drug, and why mapping from one to the other matters for analysis.
+objective: Write code that looks up an ingredient name from an NDC through small dictionaries and handles an unknown code without failing.
+objective: Name the ways an identifier lookup can mislead: a missing or retired code, a repackager's code, a lost leading zero, a 10-digit code with no hyphens.
+reading: Charles Severance, Python for Everybody (py4e.com, free online), the sections on strings and dictionaries; and the National Library of Medicine's overview of RxNorm (nlm.nih.gov/research/umls/rxnorm).
+
+@article
+A pharmacy's dispensing file says that on day 12 a patient received NDC `5023-4816-20`, and a quality analyst wants to know how many patients received a statin. The file does not say "statin" anywhere; it says a number. Turning that number into the drug it stands for is the work of identifiers, and most mistakes in medication data analysis begin with an identifier that was misread, truncated or never mapped.
+
+### The National Drug Code
+
+The **National Drug Code (NDC)** is the identifier the U.S. system assigns to a drug product as it is packaged. It has three segments: the **labeler** (the firm that makes or distributes the product, assigned by the FDA), the **product** (the drug, strength and dose form as that labeler makes it) and the **package** (the package size and type). Written with hyphens it has 10 digits in one of three layouts: 4-4-2, 5-3-2 or 5-4-1, where the numbers are the digits in the labeler, product and package segments. Billing systems and many databases want a fixed **11-digit** form, 5-4-2, made by adding one leading zero to whichever segment is short: a 4-4-2 code gets a zero at the front of the labeler, a 5-3-2 code at the front of the product, a 5-4-1 code at the front of the package. The zero is padding; it carries no meaning, but dropping it from a stored number changes the code.
+
+Every NDC in this course is invented for practice, and a labeler code here is not claimed to belong to any real firm.
+
+### Two traps with leading zeros
+
+A spreadsheet or a numeric column treats `05023481620` as the number 5023481620 and silently drops the zero, so the 11-digit code becomes 10 digits and no longer matches anything. Read identifiers as **text**, never as numbers. The second trap is the reverse: a 10-digit code written *without* hyphens cannot be converted with certainty, because 4-4-2, 5-3-2 and 5-4-1 all give 10 digits, and each pads a different place. With the hyphens, the layout is known; without them you need a reference list to say which layout the code belongs to.
+
+### One drug, many NDCs
+
+An NDC names a product and a package. The same drug at the same strength in the same dose form appears under many NDCs: each labeler has its own, and each package size has its own. A repackager or a pharmacy that relabels a product may assign another. So counting NDCs counts packages, not drugs, and an analysis of "patients on a statin" cannot be written with a hand-typed list of NDCs without missing products.
+
+### RxNorm
+
+**RxNorm**, maintained by the National Library of Medicine, gives each drug concept a stable identifier, the **RxCUI**, and links the names used by different drug databases. It has concepts at several levels: an **ingredient** (term type IN), a **clinical drug** (an ingredient with a strength and a dose form, term type SCD) and a **branded drug** (term type SBD), among others. It also links NDCs to the RxCUI of the drug they package, so a program can go from a dispensed NDC to an ingredient and then group patients by ingredient or, with a classification, by class. The National Library of Medicine offers RxNorm and a browser for it free of charge. RxNorm is updated regularly: new products appear and old ones retire, so a mapping table has a date, and an analysis should say which version it used.
+
+### Drug databases
+
+A drug database (a compendium used by a dispensing system, or a public one such as the FDA's NDC Directory) adds fields to an identifier: name, strength, dose form, route, labeler, marketing category, and sometimes interaction, dose-range and class data. Its usefulness depends on how current it is and what it covers; no database lists every product ever dispensed.
+
+### In code
+
+The core of every identifier task is a small dictionary lookup that does not fail on an unknown key:
+
+```python
+name = ndc_to_name.get(ndc11, "unmapped")
+```
+
+An analysis that silently drops unmapped codes understates every count. Count them, report them, and look at them: an unmapped code is often a new product, a repackager's code or a typing error, and each needs a different response.
+
+### What the code cannot decide
+
+A mapping can say which RxCUI a code belongs to; it cannot say whether the product dispensed was the one prescribed, whether the patient took it, or whether the database is current today. Mapping an NDC to an ingredient does not say what the ingredient was for. Pharmacists use the same caution when they scan a product at the shelf: the barcode confirms the product's identity, not the correctness of the order.
+
+@example
+title: Converting three invented NDCs to the 11-digit form
+problem: Three invented codes arrive with hyphens: `5023-4816-20`, `81920-302-15` and `47310-5521-3`. Convert each to the 11-digit form with no hyphens, and say what the code would do with `5023481620`.
+step: Count the digits in each segment to find the layout. `5023-4816-20` is 4-4-2, `81920-302-15` is 5-3-2 and `47310-5521-3` is 5-4-1.
+step: Pad the short segment with one leading zero. `5023-4816-20` becomes `05023-4816-20`; `81920-302-15` becomes `81920-0302-15`; `47310-5521-3` becomes `47310-5521-03`.
+step: Remove the hyphens and join. The three results are `05023481620`, `81920030215` and `47310552103`. In Python: `labeler, product, package = ndc.split("-")` then `labeler.zfill(5) + product.zfill(4) + package.zfill(2)`.
+step: For `5023481620` with no hyphens, the code cannot tell which layout it is. It could be 4-4-2 (giving `05023481620`), 5-3-2 (giving `50234081620`) or 5-4-1 (giving `50234816020`). A careful program refuses to guess and reports the code for a reference lookup.
+answer: 05023481620, 81920030215 and 47310552103; the unhyphenated 10-digit code is ambiguous and must not be converted by guesswork.
+
+@mistakes
+- Reading NDCs into a number column. The leading zero vanishes and the code stops matching. Keep identifiers as text.
+- Removing hyphens first and padding afterward. Once the hyphens are gone, the segment lengths are lost.
+- Counting NDCs as if they were drugs. Many packages and labelers share one drug, and a hand-typed list of NDCs misses products.
+- Dropping unmapped codes from a count. They are real dispensings, and the count is lower than the truth by exactly their number.
+
+@practice num
+prompt: An invented formulary file has 4,820 NDCs that map to 610 distinct clinical drugs (RxNorm concepts for an ingredient, strength and dose form). On average, how many NDCs does one clinical drug have? Round to the nearest 0.1.
+answer: 7.9
+tol: 0.05
+unit: NDCs
+check: 4820 / 610
+hint: Divide the number of NDCs by the number of clinical drugs.
+solution: $4820 / 610 = 7.90$, about 7.9 NDCs per clinical drug. The point is that a drug is not an NDC: an analysis that lists a drug by one or two NDCs will miss most of the products that carry it.
+
+@practice mc
+prompt: An analyst wants the number of patients who received any statin during a year, from a file of dispensed NDCs. Which first step is best?
+choice*: Map each NDC to its ingredient through RxNorm or a drug database, then count patients with an ingredient in the statin class
+choice: Type a list of the NDCs she knows for statins and count patients whose NDC is in the list
+choice: Count the distinct NDCs in the file, because each NDC is one drug
+choice: Group by the labeler segment of the NDC, because labelers make one class of drug
+hint: Decide which level of identifier the question is about: a package, a drug or a class.
+solution: The question is about a class of drugs, so the NDCs must be mapped upward to ingredients and then to a class. A hand-typed NDC list misses every product she did not think of; an NDC is a package, not a drug; and a labeler can make many unrelated drugs.
+
+@practice code
+prompt: Write `ndc_to_11(ndc)` that converts a hyphenated 10-digit NDC string to the 11-digit form without hyphens. The three segments must be 4-4-2, 5-3-2 or 5-4-1 digits; pad the short segment with one leading zero. For any other layout, or any non-digit character, raise `ValueError`. For example `"1234-5678-90"` becomes `"01234567890"`.
+starter:
+```python
+def ndc_to_11(ndc):
+    pass
+```
+tests:
+```python
+assert ndc_to_11("1234-5678-90") == "01234567890"
+assert ndc_to_11("12345-678-90") == "12345067890"
+assert ndc_to_11("12345-6789-0") == "12345678900"
+assert ndc_to_11("00123-4567-89") == "00123456789"
+assert raises(ValueError, ndc_to_11, "12345-6789-01")
+assert raises(ValueError, ndc_to_11, "1234567890")
+assert raises(ValueError, ndc_to_11, "12a4-5678-90")
+```
+model:
+```python
+def ndc_to_11(ndc):
+    """Convert a hyphenated 10-digit NDC (4-4-2, 5-3-2 or 5-4-1) to 11 digits."""
+    parts = ndc.split("-")
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
+        raise ValueError("NDC must be three hyphenated digit groups")
+    layout = tuple(len(p) for p in parts)
+    if layout not in ((4, 4, 2), (5, 3, 2), (5, 4, 1)):
+        raise ValueError("unrecognized NDC layout")
+    labeler, product, package = parts
+    return labeler.zfill(5) + product.zfill(4) + package.zfill(2)
+```
+hint: Split on the hyphens, check the lengths of the three parts, and pad each part to 5, 4 and 2 digits.
+hint: `"123".zfill(4)` gives `"0123"`. Check the layout before padding so that bad input is refused.
+solution: Splitting on hyphens keeps the segment boundaries, which is what makes the conversion unambiguous. Checking the layout against the three permitted tuples refuses a 5-4-2 code that is already 11 digits, a code with no hyphens and a code with letters. `zfill` pads each segment to its 11-digit width. The fourth test has a labeler that starts with zeros: it must keep them, which is why the identifier is text.
+
+@practice code
+prompt: Write `ingredient_for(ndc11, ndc_to_rxcui, rxcui_to_ingredient)` that returns the ingredient name for an 11-digit NDC by looking it up in the first dictionary (NDC to RxCUI), then the second (RxCUI to name). If the NDC is missing from the first dictionary, or its RxCUI is missing from the second, return `"unmapped"`.
+starter:
+```python
+def ingredient_for(ndc11, ndc_to_rxcui, rxcui_to_ingredient):
+    pass
+```
+tests:
+```python
+ndc_map = {"11111222233": "900001", "11111222244": "900001", "22222333355": "900002", "33333444466": "900099"}
+names = {"900001": "simvastatin", "900002": "losartan"}
+assert ingredient_for("11111222233", ndc_map, names) == "simvastatin"
+assert ingredient_for("11111222244", ndc_map, names) == "simvastatin"
+assert ingredient_for("22222333355", ndc_map, names) == "losartan"
+assert ingredient_for("33333444466", ndc_map, names) == "unmapped"
+assert ingredient_for("99999999999", ndc_map, names) == "unmapped"
+assert ingredient_for("11111222233", {}, names) == "unmapped"
+```
+model:
+```python
+def ingredient_for(ndc11, ndc_to_rxcui, rxcui_to_ingredient):
+    """Ingredient name for an 11-digit NDC, or 'unmapped' if either lookup fails."""
+    rxcui = ndc_to_rxcui.get(ndc11)
+    if rxcui is None:
+        return "unmapped"
+    return rxcui_to_ingredient.get(rxcui, "unmapped")
+```
+hint: Use `get` for both lookups so that a missing key never raises an error.
+hint: The two failure cases are different: the NDC may be unknown, or its concept may be unknown.
+solution: Two `get` calls turn each missing key into a value the program can count. The second case, an NDC that maps to a concept the name table lacks, is as real as the first: mapping files and name tables come from different updates. Every identifier in these tests is invented. Reporting "unmapped" instead of failing lets the analysis count what it could not classify.
+
+@practice table
+prompt: An invented dispensing file has 20 lines. After mapping, 7 map to atorvastatin, 5 to lisinopril, 6 to metformin and 2 could not be mapped. Complete the report of lines per group and the share of all lines, to the nearest 0.1 percentage point.
+header: Group | Lines | Share of lines (%)
+cells: atorvastatin | 7 | {{35}}
+cells: lisinopril | 5 | {{25}}
+cells: metformin | 6 | {{30}}
+cells: unmapped | 2 | {{10}}
+cells: total | {{20}} | {{100}}
+check: [100 * 7 / 20, 100 * 5 / 20, 100 * 6 / 20, 100 * 2 / 20, 7 + 5 + 6 + 2, 100.0]
+hint: Divide each group's lines by the total number of lines, then multiply by 100.
+solution: Shares are 7/20 = 35%, 5/20 = 25%, 6/20 = 30% and 2/20 = 10%, and the lines total 20. The unmapped group is a tenth of the file: if the analyst had dropped it, every other share would have been computed on 18 lines, and each would be overstated by about a ninth. A report must show the unmapped line, because it measures how much of the file the mapping did not cover.
+
+@practice self
+prompt: A report counts patients "on metformin" by checking whether a dispensed NDC is in a list of eight NDCs that a colleague typed from an old formulary. In four or five sentences, describe two ways the count could be wrong and what you would do to improve it.
+rubric: Names that the list can miss products (other labelers, other package sizes, repackaged or newer NDCs) and may include retired codes.
+rubric: Proposes mapping NDCs to an ingredient through RxNorm or a current drug database and reporting the version and the unmapped count.
+rubric: Says what the data still cannot show, such as whether the patient took the product or what it was prescribed for.
+hint: Ask how many packages of one drug exist, then ask what the list cannot know about next year's products.
+solution: A model answer: "A hand-typed list of eight NDCs misses any other labeler's product, any other package size and any NDC created after the formulary was printed, so the count is too low; it may also include retired codes that no longer matter. I would map each dispensed NDC to its ingredient through RxNorm or a current drug database, state the version used, and report how many lines were unmapped and why. Even then the count is of dispensings, not of people who took the medicine, and it does not say whether metformin was used for diabetes or something else." The point is to count at the level the question asks about, and to show what the mapping missed.
+
+@quiz code
+prompt: Write `candidates_11(ndc10)` for a 10-digit NDC written without hyphens (a string of digits). Return the list of the three 11-digit codes it could stand for, in this order: as 4-4-2 (zero at the front), as 5-3-2 (zero inserted after the fifth digit) and as 5-4-1 (zero inserted before the last digit). For `"1234567890"` they are `"01234567890"`, `"12345067890"` and `"12345678900"`. Raise `ValueError` if the text is not exactly 10 digits.
+starter:
+```python
+def candidates_11(ndc10):
+    pass
+```
+tests:
+```python
+assert candidates_11("1234567890") == ["01234567890", "12345067890", "12345678900"]
+assert candidates_11("9876543210") == ["09876543210", "98765043210", "98765432100"]
+assert len(set(candidates_11("5555555555"))) == 3
+assert raises(ValueError, candidates_11, "123456789")
+assert raises(ValueError, candidates_11, "12345678901")
+assert raises(ValueError, candidates_11, "12345-678-90")
+```
+model:
+```python
+def candidates_11(ndc10):
+    """The three 11-digit codes a hyphenless 10-digit NDC could stand for."""
+    if len(ndc10) != 10 or not ndc10.isdigit():
+        raise ValueError("expected exactly 10 digits")
+    return ["0" + ndc10, ndc10[:5] + "0" + ndc10[5:], ndc10[:9] + "0" + ndc10[9:]]
+```
+hint: Each layout pads a different segment: the front of the whole code, the front of the product segment, the front of the package segment.
+hint: Use slicing: the labeler of a 5-3-2 code is `ndc10[:5]`, and the package of a 5-4-1 code is the last digit.
+solution: The three layouts put the missing zero in three places, so the same ten digits give three different 11-digit codes. That is why a code without hyphens must be resolved against a reference list rather than guessed: a program that chose one would be right only some of the time and would not know which. The test with five repeated digits checks that the three results really differ.
+
+@quiz num
+prompt: In an invented mapping file of 1,287 NDCs, 1,214 map to an RxNorm concept. What percentage of the NDCs is unmapped? Round to the nearest 0.1 percentage point.
+answer: 5.7
+tol: 0.05
+unit: %
+check: 100 * (1287 - 1214) / 1287
+hint: Subtract to find the unmapped NDCs, then divide by the total.
+solution: $1287 - 1214 = 73$ unmapped NDCs, and $73/1287 = 0.0567$, which is 5.7%. A report that gives only the mapped counts hides this 5.7% from the reader; the unmapped share is the first number to show.
