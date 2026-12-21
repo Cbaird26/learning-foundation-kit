@@ -150,8 +150,12 @@ Work one school at a time and commit to this kit after every step, updating STAT
    it reports any graded answer whose tolerance is wider than the rounding its prompt asks for, which marks visibly
    wrong answers right. For generated problems, also check each one is solvable from the numbers its own prompt
    prints: a key that needs more precision than the prompt gives is a bug, and nine were found that way in pharmacy.
-   After building, `python3 tests/site_vs_build.py` compares every course embedded in the page with its build JSON,
-   which is how a stale course was caught in architecture.
+   `python3 tests/case_reuse_audit.py` finds lessons whose article opens by restating their own case patient, which
+   hands the learner the record's facts in prose before they reach the record; a pharmacy review found that in ten of
+   one course's twelve lessons, and the validator cannot see it because both halves are valid alone. A course that
+   runs one case through several lessons on purpose will show up there too, so read the hits rather than acting on
+   the count. After building, `python3 tests/site_vs_build.py` compares every course embedded in the page with its
+   build JSON, which is how a stale course was caught in architecture.
 6. **Test the page.** Open `site/<name>.html` in a browser: home, courses, a lesson with math, practice (right and
    wrong answers), a quiz, a final exam, the error log, the Python page if any, phone width and dark mode; the console
    must show no errors. The automated versions of this live in `tests/`: `ui_test.py` walks the flows, `route_test.py`
