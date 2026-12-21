@@ -26,7 +26,7 @@ PROFILE_LINE = {
     'E': 'a professional practice course: situations analyzed, with model answers and rubrics that a learner can mark '
          'themselves against, and contested questions given their strongest case on each side.',
     'X': 'a clinical pharmacotherapy course: patient cases carry the teaching, every target and reference range is '
-         'stated in the prompt, and no item turns on a guideline a learner would have to recall.',
+         'stated in the prompt. An item may turn on a professional judgment the lesson teaches, including what a named guideline directs for a patient, even though its answer is not printed in its own prompt: that judgment is what a pharmacist carries, and the brief\'s "supply the data, test the judgment" paragraph governs. What must be printed is every value, threshold, dose band, reference range and score the judgment is applied to. Trivia is never the answer: not an edition year, a journal name, a guideline\'s internal numbering, or which of two guidelines says a thing.',
     'R': 'a licensure review course: items in the examination\'s own style, original, with full rationales, and no '
          'claim about the examination beyond what the brief supports.',
 }
