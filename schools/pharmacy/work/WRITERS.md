@@ -66,3 +66,11 @@ kit's STATUS.md.
 1. D1, D2, D3, D6, D7, D9, D11 (written), D8, D12, D14, T1 (in progress)
 2. D15, D16, T2-T12
 3. E1, E2, P1-P4
+
+## Settled: src/app_draw.js stays in the build
+The 19.7 KB drawing engine came from Architecture, where hotspot items used it. The pharmacy validator refuses
+hotspots and ```drawing blocks, so no pharmacy lesson can contain a figure it would render, and the engine is dead
+code on every page load. It stays anyway, and the reason is worth recording so nobody re-opens the question: the
+saving is a fraction of a per cent of the built page, while removing it means editing `scripts/build_site.py`, which
+every school shares, in the middle of a project that is still writing courses. A shared build script is not the
+place to take a trivial win. A school that wants drawings back only has to stop refusing them in its validator.
