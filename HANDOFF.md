@@ -145,6 +145,23 @@ Work one school at a time and commit to this kit after every step, updating STAT
    usually knows which three things it was least sure of, and that is where a review should start. Ask each report to
    separate what it fixed, what it found and left, what it verified and against which source, and what it could not
    check — the last list is what the lead follows up.
+
+   Two rules learned the hard way, both worth putting in the brief of any school that teaches from guidelines:
+
+   - **Print the rule, name the edition.** Every item derived from a guideline should state the rule it applies and
+     say which edition it comes from. Pharmacy proved why: GOLD released its 2027 COPD report five weeks before the
+     respiratory course was reviewed, so the course was teaching a superseded edition — and not one item needed
+     re-keying, because each printed its rule and named it as the 2026 report's. The items went dated, not wrong. An
+     item that silently assumes "the current guideline" breaks the day the guideline changes, and nothing in the
+     validator can catch it. Expect at least one cited guideline per school to turn over mid-project, and check the
+     release month of every guideline a course leans on before calling the course done.
+   - **Supply the data, test the judgment.** The rule that a learner cannot be expected to recall a value is about
+     numbers only: values, thresholds, dose bands, reference ranges and the point values of any score must be printed
+     in the item. Professional judgment is the thing being tested, so an item may turn on what a guideline directs for
+     a patient even though its answer is not in its own prompt. Write this distinction into the writer prompts, or
+     reviewers will keep flagging sound knowledge items as defects and writers will keep rewriting items to print
+     their own answers. Trivia is never the answer: not an edition year, a journal name, a guideline's internal
+     numbering, or which of two guidelines says a thing.
 5. **Integrate and build.** `python3 scripts/integrate.py` (all courses ok), then `python3 scripts/build_site.py`.
    Before building, run `python3 tests/tolerance_audit.py` (in `schools/pharmacy/tests/`, and it works in any school):
    it reports any graded answer whose tolerance is wider than the rounding its prompt asks for, which marks visibly
