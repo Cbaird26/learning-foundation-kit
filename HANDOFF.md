@@ -162,6 +162,13 @@ Work one school at a time and commit to this kit after every step, updating STAT
      reviewers will keep flagging sound knowledge items as defects and writers will keep rewriting items to print
      their own answers. Trivia is never the answer: not an edition year, a journal name, a guideline's internal
      numbering, or which of two guidelines says a thing.
+   - **An audit that reads build output must refuse a stale or missing build.** `tests/tolerance_audit.py` reads
+     `build/<CODE>.json`, not the content files, and it used to return nothing when that file was absent — so a
+     course with no build at all reported as having no wide tolerances, and a course audited before its build was
+     refreshed reported on the version before the last edit. Both now raise instead. The working order is always
+     `validate.py <CODE>` (which rewrites the build every run) and then the audits. Check any audit you add for the
+     same hazard: a check that cannot run must say so, never pass quietly, because a quiet pass is reported to the
+     owner as a clean result.
 5. **Integrate and build.** `python3 scripts/integrate.py` (all courses ok), then `python3 scripts/build_site.py`.
    Before building, run `python3 tests/tolerance_audit.py` (in `schools/pharmacy/tests/`, and it works in any school):
    it reports any graded answer whose tolerance is wider than the rounding its prompt asks for, which marks visibly

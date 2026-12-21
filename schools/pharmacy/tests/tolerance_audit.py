@@ -23,6 +23,7 @@ usage: python3 tests/tolerance_audit.py [--all] [--min N] [CODE ...]     (no cod
 """
 import glob
 import json
+import math
 import os
 import re
 import sys
@@ -39,6 +40,9 @@ ROUNDING = [
     (r'\bto four decimal places\b', 4), (r'\bto three decimal places\b', 3),
     (r'\bto two decimal places\b', 2), (r'\bto one decimal place\b', 1),
     (r'\bto (?:the nearest )?(\d+) decimal places?\b', None),     # the number is in the match
+    # "to the nearest 10 mg", "to the nearest 25 mg": the step is the number itself, so the equivalent
+    # number of decimal places is -log10(step) and `limit` recovers the step as 10 ** -dp.
+    (r'\bto the nearest (\d+(?:\.\d+)?)\s*(?:dollars?|cents?|percent|%|mg|mcg|g|kg|mL|L|units?|minutes?|hours?|days?|drops?|tablets?|capsules?)\b', 'STEP'),
 ]
 
 
@@ -48,7 +52,15 @@ def roundings_asked(text):
     found = []
     for rx, dp in ROUNDING:
         for m in re.finditer(rx, t):
-            v = dp if dp is not None else int(m.group(1))
+            if dp == 'STEP':
+                step = float(m.group(1))
+                if step <= 0:
+                    continue
+                v = -math.log10(step)
+                if abs(v - round(v)) < 1e-9:
+                    v = float(round(v))
+            else:
+                v = dp if dp is not None else int(m.group(1))
             found.append((m.start(), v))
     out = []
     for _, v in sorted(found):
@@ -101,7 +113,18 @@ def items_of(course):
 def check(code):
     path = os.path.join(ROOT, 'build', code + '.json')
     if not os.path.exists(path):
-        return [], []
+        # A missing build must never read as a clean course. validate.py writes build/CODE.json
+        # every run, so the fix is to validate the course first; silence here would report a
+        # course with no build at all as having no wide tolerances.
+        raise SystemExit('%s: no build/%s.json. Run `python3 toolkit/validate.py %s` first; '
+                         'this audit reads the built course, not the content files.' % (code, code, code))
+    newest = max((os.path.getmtime(os.path.join(ROOT, 'content', code, f))
+                  for f in os.listdir(os.path.join(ROOT, 'content', code))
+                  if f.endswith('.txt')), default=0) if os.path.isdir(os.path.join(ROOT, 'content', code)) else 0
+    if newest > os.path.getmtime(path) + 1:
+        raise SystemExit('%s: build/%s.json is older than its content files, so this audit would read '
+                         'the course as it was before the last edit. Run `python3 toolkit/validate.py %s` '
+                         'first.' % (code, code, code))
     course = json.load(open(path))
     out, many = [], []
     for where, it in items_of(course):
