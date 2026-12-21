@@ -625,8 +625,9 @@ RX_SAFETY = [
     (r'(?i)(?<=\d)\s*(?:\u00b5g|ug)\b(?!\s*/)', 'write "mcg" or "micrograms" for a dose, never "\u00b5g" or "ug" (they are misread as mg)'),
     # "10 IU of vitamin D" is a dose; "IgE 4,000 IU/mL" is a laboratory unit, so a following slash is allowed.
     (r'(?<=\d)\s*IU\b(?!\s*/)', 'write "international units" for a dose, never "IU" (it is misread as IV or 10)'),
-    # "20 U of insulin" is a dose; "lipase 1,200 U/L" is a laboratory unit, so a following slash is allowed.
-    (r'(?<=\d)\s*U\b(?!\s*/)', 'write "units" in full after a number, never "U" (it is misread as a zero)'),
+    # "20 U of insulin" is a dose; "lipase 1,200 U/L" is a laboratory unit, so a following slash is allowed, and
+    # "the 2013 U.S. panel" is a country, so a following full stop is allowed too.
+    (r'(?<=\d)\s*U\b(?![\s]*[/.])', 'write "units" in full after a number, never "U" (it is misread as a zero)'),
     (r'(?i)\bq\.?\s?d\.?(?=[\s.,;:)]|$)', 'write "daily", never "QD" (it is misread as QID)'),
     (r'(?i)\bq\.?\s?o\.?\s?d\.?(?=[\s.,;:)]|$)', 'write "every other day", never "QOD" (it is misread as QD or QID)'),
     (r'(?i)(?<=\d)\s*cc\b', 'write "mL", never "cc" (it is misread as units)'),
