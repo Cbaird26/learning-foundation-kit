@@ -169,6 +169,14 @@ Work one school at a time and commit to this kit after every step, updating STAT
      `validate.py <CODE>` (which rewrites the build every run) and then the audits. Check any audit you add for the
      same hazard: a check that cannot run must say so, never pass quietly, because a quiet pass is reported to the
      owner as a clean result.
+   - **One tolerance over a table whose cells differ in precision is always wrong, and the example lesson is where
+     it spreads from.** A single `tol:` applies to every blank, so it is set by the loosest cell and then accepts
+     plainly wrong answers in the tightest: in pharmacy, a table asking doses to one decimal place and a glucose
+     infusion rate to two, under one `tol: 0.06`, let a rate keyed at 1.06 accept anything from 1.00 to 1.12. Each
+     blank's own written precision is already the right tolerance, so leave `tol:` out. Six courses written by six
+     different agents carried this defect, and the reason they all did is that the school's example lesson carried
+     it too. **Audit the example lesson as hard as a real one before the first writer reads it**: every defect in
+     the model propagates, and it propagates silently, because each writer is copying something that validates.
 5. **Integrate and build.** `python3 scripts/integrate.py` (all courses ok), then `python3 scripts/build_site.py`.
    Before building, run `python3 tests/tolerance_audit.py` (in `schools/pharmacy/tests/`, and it works in any school):
    it reports any graded answer whose tolerance is wider than the rounding its prompt asks for, which marks visibly

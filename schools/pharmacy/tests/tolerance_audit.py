@@ -75,6 +75,48 @@ def rounding_asked(text):
     return r[0] if len(r) == 1 else None
 
 
+def source_precisions(code):
+    """Map a table's answer list to the decimal places each blank is written to in the content files.
+
+    The build keeps only each blank's float, so a key written `{{0.200}}` to match a prompt asking for
+    three decimal places arrives as 0.2 and reads as one place. The source is the only place the written
+    precision survives, so read it: blocks of `cells:` lines are grouped as they appear, and a block is
+    matched to an item by its whole list of values, which is unambiguous.
+    """
+    out = {}
+    d = os.path.join(ROOT, 'content', code)
+    if not os.path.isdir(d):
+        return out
+    for f in sorted(os.listdir(d)):
+        if not f.endswith('.txt'):
+            continue
+        block = []
+        for line in open(os.path.join(d, f), encoding='utf-8').read().split('\n') + ['']:
+            if line.startswith('cells:'):
+                block += re.findall(r'\{\{\s*(-?[\d.]+)\s*\}\}', line)
+            elif block:
+                vals, dps = [], []
+                for t in block:
+                    try:
+                        vals.append(float(t))
+                    except ValueError:
+                        vals.append(None)
+                    dps.append(len(t.split('.')[1]) if '.' in t else 0)
+                out[tuple(vals)] = dps
+                block = []
+    return out
+
+
+def written_dp(value):
+    """The decimal places a cell's key is written to, from its shortest exact decimal form.
+    A whole number reads as 0 places; `limit` then applies its own floor of half a unit."""
+    t = repr(float(value))
+    if 'e' in t or 'E' in t:
+        return None
+    frac = t.split('.')[1] if '.' in t else ''
+    return 0 if frac == '0' else len(frac)
+
+
 def limit(answer, dp):
     """The widest tolerance this answer and rounding allow."""
     cap = max(0.0015, 0.01 * abs(answer))
@@ -126,6 +168,7 @@ def check(code):
                          'the course as it was before the last edit. Run `python3 toolkit/validate.py %s` '
                          'first.' % (code, code, code))
     course = json.load(open(path))
+    srcdp = source_precisions(code)
     out, many = [], []
     for where, it in items_of(course):
         kind = it.get('type')
@@ -148,12 +191,14 @@ def check(code):
                 out.append((at / cap, where, 'tolerance %g against the %g this answer and rounding allow'
                             % (at, cap), it.get('tol'), answer, dp))
         elif kind == 'table':
-            if len(roundings_asked(prompt)) > 1:
-                # the prompt asks a different rounding of different columns, so no single cap fits every cell;
-                # the item is reported for a human to read rather than judged here
-                many.append((where, 'the prompt states %d different roundings, so this check cannot judge its cells'
-                             % len(roundings_asked(prompt))))
-                continue
+            per_cell = len(roundings_asked(prompt)) > 1
+            if per_cell:
+                # The prompt asks a different rounding of different columns, so no single cap fits every cell.
+                # Each cell's own key states the precision that cell wants, so judge against that instead of
+                # giving up: skipping here hid a glucose infusion rate keyed to two decimals under a tolerance
+                # twelve times too wide, in a table whose other cells the same tolerance suited.
+                many.append((where, 'the prompt states %d different roundings, so each cell is judged against the '
+                                    'precision its own key is written to' % len(roundings_asked(prompt))))
             answers = it.get('answer') or []
             tols = it.get('tols') or []
             for i, a in enumerate(answers):
@@ -162,7 +207,12 @@ def check(code):
                 except (TypeError, ValueError):
                     continue
                 at = float(tols[i]) if i < len(tols) and tols[i] is not None else 0.005
-                cap = limit(a, dp)
+                # A cell's own key states the precision that cell wants, so it is evidence whatever the
+                # prompt says: take whichever of the two allows more, since a prompt that states one
+                # rounding may still hold cells written to another.
+                written = (srcdp.get(tuple(float(x) if x is not None else None for x in answers)) or [None] * len(answers))
+                wdp = written[i] if i < len(written) and written[i] is not None else written_dp(a)
+                cap = max(limit(a, dp), limit(a, wdp))
                 if at > cap + 1e-12:
                     out.append((at / cap, where + ' cell %d' % (i + 1),
                                 'tolerance %g against the %g this value and rounding allow' % (at, cap),
@@ -182,9 +232,19 @@ def main():
         del args[i:i + 2]
     codes = args or sorted(os.path.basename(p)[:-5]
                            for p in glob.glob(os.path.join(ROOT, 'build', '*.json')))
-    rows, seen, unjudged = [], 0, []
+    rows, seen, unjudged, skipped = [], 0, [], []
+    named = bool(args)
     for code in codes:
-        found, many = check(code)
+        try:
+            found, many = check(code)
+        except SystemExit as e:
+            # Auditing one named course, a build that cannot be trusted is the answer: stop and say so.
+            # Sweeping the workspace, it is usually a course being written right now, so record it and
+            # carry on rather than letting one in-progress course hide every other course's results.
+            if named:
+                raise
+            skipped.append((code, str(e)))
+            continue
         unjudged += [(code,) + m for m in many]
         for r in found:
             seen += 1
@@ -196,8 +256,11 @@ def main():
               % (ratio, code, where, why, answer, 'none stated' if dp is None else '%d dp' % dp))
     for code, where, why in unjudged:
         print('   ---  %-5s %-22s %s' % (code, where, why))
-    print('%d courses scanned; %d tolerances above their cap, %d of them at least %gx it; %d tables not judged'
-          % (len(codes), seen, len(rows), floor, len(unjudged)))
+    for code, why in skipped:
+        print('  SKIP  %-5s %s' % (code, why.split('. ')[0]))
+    print('%d courses scanned; %d tolerances above their cap, %d of them at least %gx it; %d tables not judged%s'
+          % (len(codes) - len(skipped), seen, len(rows), floor, len(unjudged),
+             '; %d skipped for a stale or missing build' % len(skipped) if skipped else ''))
     return 1 if rows else 0
 
 
