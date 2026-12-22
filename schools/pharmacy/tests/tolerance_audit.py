@@ -152,6 +152,50 @@ def items_of(course):
         yield 'project exam %d' % k, it
 
 
+def source_num_precisions(code):
+    """(lesson number or 'project', part, k) -> the decimal places a num item's key is written to in the source.
+
+    The build keeps only the float, so a key written 0.20 arrives as 0.2. Sections of one kind appear in the build
+    in the order they appear in the file, so the k-th @practice section of L09.txt is practice item k of lesson 9.
+    """
+    out = {}
+    d = os.path.join(ROOT, 'content', code)
+    if not os.path.isdir(d):
+        return out
+    for f in sorted(os.listdir(d)):
+        if not f.endswith('.txt'):
+            continue
+        stem = f[:-4]
+        if re.fullmatch(r'L\d+', stem):
+            n = int(stem[1:])
+        elif stem == 'project':
+            n = 'project'
+        else:
+            continue
+        counts = {}
+        src = open(os.path.join(d, f), encoding='utf-8').read()
+        for block in re.split(r'\n(?=@[a-z])', '\n' + src):
+            block = block.strip('\n')
+            m = re.match(r'@(practice|quiz|exam)\b[ \t]*(\w*)', block)
+            if not m:
+                continue
+            part = m.group(1)
+            counts[part] = counts.get(part, 0) + 1
+            if m.group(2) != 'num':
+                continue
+            a = re.search(r'^answer:[ \t]*(-?\d+(?:\.\d+)?)[ \t]*$', block, re.M)
+            if a:
+                t = a.group(1)
+                out[(n, part, counts[part])] = len(t.split('.')[1]) if '.' in t else 0
+    return out
+
+
+def where_key(where):
+    """'L09 practice 5' -> (9, 'practice', 5); 'project exam 2' -> ('project', 'exam', 2)."""
+    a, part, k = where.split()
+    return ((int(a[1:]) if a != 'project' else 'project'), part, int(k))
+
+
 def check(code):
     path = os.path.join(ROOT, 'build', code + '.json')
     if not os.path.exists(path):
@@ -169,6 +213,7 @@ def check(code):
                          'first.' % (code, code, code))
     course = json.load(open(path))
     srcdp = source_precisions(code)
+    numdp = source_num_precisions(code)
     out, many = [], []
     for where, it in items_of(course):
         kind = it.get('type')
@@ -184,10 +229,17 @@ def check(code):
                 continue
             at, rel = got
             cap = limit(answer, dp)
-            if rel is not None and rel > 1.0:
-                out.append((rel / 1.0, where, 'relative tolerance %g%% against the 1%% cap' % rel,
-                            it.get('tol'), answer, dp))
-            elif at > cap + 1e-12:
+            if dp is None:
+                # The prompt states no rounding, so the key's own written precision is the only statement of
+                # what the item wants: a key written 0.6 with a tolerance of 0.05 accepts exactly the values
+                # that round to 0.6, which is not a loose tolerance.
+                cap = max(cap, limit(answer, numdp.get(where_key(where))))
+            if rel is not None and at > cap + 1e-12:
+                # A percentage is judged by what it comes to: 5% of an answer of 10 is half a unit, which a
+                # whole-number answer is allowed anyway; 5% of 993 is fifty.
+                out.append((at / cap, where, 'relative tolerance %g%% (%g) against the %g this answer and rounding allow'
+                            % (rel, at, cap), it.get('tol'), answer, dp))
+            elif rel is None and at > cap + 1e-12:
                 out.append((at / cap, where, 'tolerance %g against the %g this answer and rounding allow'
                             % (at, cap), it.get('tol'), answer, dp))
         elif kind == 'table':

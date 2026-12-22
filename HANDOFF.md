@@ -264,12 +264,24 @@ yes is needed for each, as for any change to a live school.
 
 - **Tolerances wider than the rounding a prompt asks for.** `schools/pharmacy/tests/tolerance_audit.py` reads every
   built course and reports any graded answer whose tolerance is wider than the largest of 0.0015, one percent of the
-  answer, and one step of the rounding the prompt asks for (a relative tolerance is held to one percent). Run it in any
-  school: it needs only that school's `build/*.json`. In the pharmacy workspace, which holds fifty courses reused from
-  Public health, Neuroscience, Medicine, Nursing and Architecture, it found 70 such answers, 11 of them at least three
-  times the cap. The worst accept an answer a learner can see is wrong: a value of 0.6 with a tolerance of 0.05, a
-  value asked to a whole number with a five percent relative tolerance. The generated problems have been held to this
-  rule from the start by `gen/gen_test.js`; the hand-written items never were.
+  answer, and one step of the rounding the prompt asks for. Run it in any school: it needs that school's
+  `build/*.json` and its `content/` files. In the pharmacy workspace, which holds fifty courses reused from Public
+  health, Neuroscience, Medicine, Nursing and Architecture, it finds **26 such answers in the reused courses, 3 of
+  them at least three times the cap**. The worst accept an answer a learner can see is wrong: a five percent
+  tolerance on answers of 993 and 3,200, which passes anything within 50 and 160 of the key, and three percent on a
+  value near 3.56 × 10¹⁵. Most of the rest are between one and two times the cap, typically a two percent tolerance
+  where one percent would do. The generated problems have been held to this rule from the start by
+  `gen/gen_test.js`; the hand-written items never were.
+
+  *A correction to this entry.* It first said 70 answers, 11 of them at three times the cap, and gave as its worst
+  cases a value of 0.6 with a tolerance of 0.05 and a whole-number answer with a five percent tolerance. Both of
+  those examples were wrong, and so was the count. A key written 0.6 with a tolerance of 0.05 accepts exactly the
+  values that round to 0.6, and five percent of an answer of 10 is the half unit a whole-number answer is allowed
+  anyway. The audit at that time judged a tolerance only against the prompt's wording, so where a prompt stated no
+  rounding it ignored the precision the key itself was written to, and it held every percentage to one percent
+  whatever the percentage came to. It now reads each key's written precision from the content files and judges a
+  percentage by its size in the answer's own units. An audit's first count deserves the same suspicion as a
+  writer's first draft: read the worst cases it reports before repeating its total to anyone.
 - **Prompts that do not say how to round.** Several of the findings above are items whose prompt states no rounding at
   all, so no tolerance can be judged against it. The brief has always required it of a `num` prompt; the validator does
   not enforce it, and a table prompt was never required to say it.
