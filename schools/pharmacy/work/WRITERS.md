@@ -74,3 +74,29 @@ code on every page load. It stays anyway, and the reason is worth recording so n
 saving is a fraction of a per cent of the built page, while removing it means editing `scripts/build_site.py`, which
 every school shares, in the middle of a project that is still writing courses. A shared build script is not the
 place to take a trivial win. A school that wants drawings back only has to stop refusing them in its validator.
+
+## Practice exams (added Dec 21)
+The syllabi of P1, P2 and P3 promise timed sets and full-length practice exams, and until Dec 21 the page could not
+supply one: a lesson holds at most ten questions, and a course's final holds sixteen. A writer and a reviewer each
+said so on their own. The page now has a **Practice exams** page (`#practice-exams`, linked from the home page and
+from the licensure-review card on the Start page), built in `src/app_ex.js` under "practice exams":
+
+- **NAPLEX-style practice exam**: 225 questions in 360 minutes (or 100 in 160, or 50 in 80), drawn in the proportions
+  of the content outline in the brief. The areas and the lessons that feed them are the `MOCKS.naplex.domains` table:
+  foundational knowledge 25% (D2, D3, D6, D7, D10, D12, D13 and P1 weeks 2, 3, 4, 6, 9), the medication use process
+  25% (D9, D11, E1, E2 and P1 weeks 5, 7, 8, 10), assessment and treatment planning 40% (T1 to T12, D8 and P2 weeks
+  1 to 11), professional practice 5% (D1 weeks 1 and 5 to 10, D15 week 12, P3 week 1) and management and leadership
+  5% (D16 and P3 week 2). Lessons about test-taking itself are left out on purpose.
+- **Pharmacy law practice exam**: 120 questions in 150 minutes (or 60, or 30) from D15 weeks 1 to 11 and P4 weeks 2
+  to 11, in three reporting areas drawn in proportion to the questions each holds. It has no weights because the
+  law exams' weights were never verified for this project.
+
+Rules the builder follows, each checked by `tests/practice_exam_test.py`: only `mc`, `ms` and `num` questions, the
+exam's own formats; no question twice; all the questions on one patient stay together and in their order, because a
+later question's record would give an earlier one away; lessons with a generator add fresh problems; the full
+NAPLEX-style sitting has two breaks that stop the clock for up to ten minutes and put the question away. A sitting
+moves no lesson's mastery level, records its score by area under `tests['mock-<id>']`, and sends every miss to the
+error log under the course the question came from.
+
+If a course's lessons are renumbered or a course is added, update the `MOCKS` table: nothing checks that a week
+listed there still holds exam content rather than study advice.

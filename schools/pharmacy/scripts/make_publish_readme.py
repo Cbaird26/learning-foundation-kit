@@ -20,7 +20,9 @@ def counts():
     c['stages'] = len(cat['groups'])
 
     items = cases = exhibits = 0
-    built = sorted(glob.glob(f'{ROOT}/build/*.json'))
+    # only the built courses: build/ also holds the cache of runnable code blocks, which is not a course
+    codes = {x['code'] for x in cat['courses']}
+    built = sorted(f for f in glob.glob(f'{ROOT}/build/*.json') if os.path.basename(f)[:-5] in codes)
     for f in built:
         d = json.load(open(f))
         for lesson in d.get('lessons') or []:
@@ -99,6 +101,19 @@ Every problem states its own data and the values to use for it, and comes with h
 generator is checked on thousands of random draws, every answer key is recomputed independently in Python from the
 problem's own data, and each problem is checked to be solvable from the numbers its prompt actually prints: a key that
 needs more precision than the prompt gives is a bug, and nine of them were found and fixed that way.
+
+## Practice exams
+
+A long sitting, mixed and timed. The NAPLEX-style practice exam draws 225 questions (or 100, or 50) from across the
+pharmacy courses in the proportions of the NAPLEX content outline: 25% foundational knowledge, 25% the medication use
+process, 40% assessment and treatment planning, and 5% each for professional practice and for management and
+leadership. Questions are multiple choice, multiple response and typed numbers, each patient's questions stay
+together, and the calculation lessons contribute problems with fresh numbers. The full sitting runs a six-hour clock
+with the exam's two optional 10-minute breaks, takes answers only in order, marks nothing until the end, and then
+gives the score by domain and files every miss in the error log under the course it came from. The pharmacy law
+practice exam does the same for federal law and the principles that are uniform across states: 120 questions in two
+and a half hours, drawn from the law course and the law review. Every sitting is drawn afresh. Neither is an official
+practice exam: the questions are the school's own, so a score is a planning signal and not a prediction.
 
 ## Calculation tools
 

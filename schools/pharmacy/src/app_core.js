@@ -332,7 +332,7 @@
       '<div class="panel stack"><span class="eyebrow">2 · Practice</span><p>Work it out on paper, in writing or in the code editor, then check. Hints and the tutor help, but a question only counts if you get it right first time without them.</p></div>' +
       '<div class="panel stack"><span class="eyebrow">3 · Repair</span><p>Every miss goes into your error log. Retry a parallel problem 48 hours later until the gap is closed.</p></div>' +
       '<div class="panel stack"><span class="eyebrow">4 · Prove it</span><p>Quizzes, a midterm, a timed final and a second cumulative test, all without AI. Mastery means about 85% twice.</p></div>' +
-      '</div><p class="muted"><a href="#method">The full study method</a> · <a href="#path">How the stages lead to licensure</a></p></section>' +
+      '</div><p class="muted"><a href="#method">The full study method</a> · <a href="#path">How the stages lead to licensure</a> · <a href="#practice-exams">Timed practice exams for the NAPLEX and the law exams</a></p></section>' +
       '<section class="section"><h2>All stages</h2><div class="grid">' + CAT.groups.map((g) => {
         const cs = CAT.courses.filter((c) => c.group === g.key);
         return '<a class="ccard" href="#courses"><span class="eyebrow">' + cs.length + ' courses</span><span class="t">' + esc(g.name) + '</span><span class="w">' + esc(g.blurb) + '</span><span class="row" style="gap:4px">' + cs.map((c) => '<span class="code-tag">' + c.code + '</span>').join('') + '</span></a>';

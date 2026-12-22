@@ -188,6 +188,17 @@ Work one school at a time and commit to this kit after every step, updating STAT
      course full of edits nobody can account for, so the review prompt now requires the report file to be started
      before the first edit and added to after every lesson. Give every long-running agent a way to leave its progress
      on disk, and write the replacement's prompt from the disk, not from what you believe the first agent did.
+   - **Check every promise in a syllabus against what the page can do.** Pharmacy's three NAPLEX review courses
+     promised timed sets and two full-length practice exams of 225 questions. The page could show ten questions in
+     a lesson and sixteen in a final. The writers did what they could, telling the learner to assemble a sitting by
+     hand, and a writer and a reviewer each reported the gap. The lead built the feature the syllabus had promised
+     (`schools/pharmacy/src/app_ex.js`, "practice exams", tested by `tests/practice_exam_test.py`): a long, timed,
+     mixed sitting drawn across courses by a blueprint of areas and weights. Any school with a licensing exam at the
+     end can reuse it by rewriting the `MOCKS` table. Read your own syllabus for verbs the page has to perform
+     ("take", "sit", "complete a supplied set") before the writers start, not after.
+   - **A test suite copied from the last school still tests the last school.** Pharmacy's route test had been
+     visiting six of Architecture's tool pages, which do not exist in pharmacy, and passing. Open each copied test
+     and read its list of routes, codes and names against this school before trusting a green run.
 5. **Integrate and build.** `python3 scripts/integrate.py` (all courses ok), then `python3 scripts/build_site.py`.
    Before building, run `python3 tests/tolerance_audit.py` (in `schools/pharmacy/tests/`, and it works in any school):
    it reports any graded answer whose tolerance is wider than the rounding its prompt asks for, which marks visibly

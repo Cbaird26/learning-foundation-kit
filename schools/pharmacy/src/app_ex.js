@@ -62,7 +62,7 @@
   }
   function newQ(x, n) {
     const q = { item: x.item, key: x.key, lessonId: x.lessonId, generated: !!x.generated, ai: !!x.ai, n: n, attempts: 0, first: null,
-      correct: false, done: false, hintsShown: 0, solShown: false, given: x.item.type === 'ms' ? [] : x.item.type === 'code' ? (x.item.starter || '') : '', self: null };
+      dom: x.dom == null ? null : x.dom, correct: false, done: false, hintsShown: 0, solShown: false, given: x.item.type === 'ms' ? [] : x.item.type === 'code' ? (x.item.starter || '') : '', self: null };
     // shuffle choices, except where a hint or the solution refers to them by position
     if (q.item.type === 'mc' || q.item.type === 'ms') {
       const ids = q.item.choices.map((_, i) => i);
@@ -71,6 +71,9 @@
     if (App.NGN && App.NGN.has(q.item.type)) App.NGN.init(q);
     return q;
   }
+
+  // A session normally belongs to one course. A practice exam draws on many, so there the course is the question's own.
+  const codeOfQ = (s, q) => s.code || String(q.lessonId).replace(/-[^-]*$/, '');
 
   // ---------- session builders ----------
   function makeSession(o) {
@@ -134,6 +137,7 @@
     if (s.mode === 'practice') return 'Hints, worked solutions and the tutor are available. A question counts toward mastery when you get it right first time without a hint.';
     if (s.mode === 'quiz') return 'No hints or tutor. You will see whether each answer is right before moving on.';
     if (s.kind === 'diagnostic') return 'Work on paper without hints, notes or AI. You will see your results at the end.';
+    if (s.kind === 'mock') return 'Closed book: no hints, tutor, notes or AI. Questions come in order and you cannot go back, as on the exam; answers are reviewed at the end. Time allowed: ' + s.minutes + ' minutes, and the clock shows when you have gone over.';
     return 'Closed book: no hints, tutor, notes or AI. Unseen questions; answers are reviewed at the end.' + (s.minutes ? ' Suggested time: ' + s.minutes + ' minutes.' : '');
   }
   function dotsHtml(s) {
@@ -154,7 +158,7 @@
     const el = () => $('#timer');
     const upd = () => {
       const e = el(); if (!e) { clearInterval(App._timer); return; }
-      const sec = Math.floor((Date.now() - s.startedAt) / 1000);
+      const sec = Math.floor((Date.now() - s.startedAt - (s.paused || 0)) / 1000);
       if (s.minutes) {
         const left = s.minutes * 60 - sec;
         e.textContent = (left < 0 ? '+' : '') + Math.floor(Math.abs(left) / 60) + ':' + pad2(Math.abs(left) % 60) + (left < 0 ? ' over' : ' left');
@@ -164,14 +168,41 @@
     upd(); App._timer = setInterval(upd, 1000);
   }
 
+  // A break in a practice exam: the clock stops for up to ten minutes, as the exam's optional breaks do, and the
+  // question is put away so that the break cannot be spent reading it. A longer absence runs on the exam's clock.
+  const BREAK_MS = 10 * 60000;
+  function renderBreak(s) {
+    clearInterval(App._timer);
+    App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="' + s.back + '">← Practice exams</a></div>' +
+      '<div class="ex-card"><span class="eyebrow">Break</span><h1 style="font-size:var(--s-xl)">The clock is stopped</h1>' +
+      '<p class="muted">A break lasts up to 10 minutes, as on the exam. After that the clock starts again whether or not you are back. Question ' + (s.i + 1) + ' of ' + s.qs.length + ' is waiting, and you have ' +
+      (s.breaks ? s.breaks + ' more break' + (s.breaks > 1 ? 's' : '') : 'no more breaks') + ' after this one.</p>' +
+      '<p class="tnum" id="brk-left" style="font-size:var(--s-xl);font-weight:700"></p>' +
+      '<div class="row"><button class="btn btn-primary" id="brk-end">Back to the exam</button></div></div></div></div>');
+    const upd = () => {
+      const el = $('#brk-left'); if (!el) { clearInterval(App._timer); return; }
+      const left = BREAK_MS - (Date.now() - s.onBreak);
+      el.textContent = left <= 0 ? 'The break is over and the clock is running.' : Math.floor(left / 60000) + ':' + pad2(Math.floor(left / 1000) % 60) + ' of the break left';
+    };
+    upd(); App._timer = setInterval(upd, 1000);
+    $('#brk-end').addEventListener('click', () => {
+      clearInterval(App._timer);
+      s.paused = (s.paused || 0) + Math.min(Date.now() - s.onBreak, BREAK_MS);
+      s.onBreak = null;
+      renderSession(s);
+    });
+  }
+
   function renderSession(s) {
     if (s.finished) return renderResults(s);
+    if (s.onBreak) return renderBreak(s);
     const q = s.qs[s.i], it = q.item;
-    const c = COURSES.get(s.code);
-    const L = App.content[s.code] && App.content[s.code].lessons.find((x) => x.id === q.lessonId);
+    const code = codeOfQ(s, q);
+    const c = COURSES.get(code);
+    const L = App.content[code] && App.content[code].lessons.find((x) => x.id === q.lessonId);
     const support = s.mode === 'practice';
     const meta = '<div class="ex-meta"><span class="tnum">Question ' + (s.i + 1) + ' of ' + s.qs.length + '</span>' +
-      (L ? '<span class="chip">Week ' + L.week + ': ' + esc(L.title.replace(/\$[^$]*\$/g, '…')) + '</span>' : (q.lessonId.endsWith('-P') ? '<span class="chip">Cumulative</span>' : '')) +
+      (s.kind === 'mock' ? '' : L ? '<span class="chip">Week ' + L.week + ': ' + esc(L.title.replace(/\$[^$]*\$/g, '…')) + '</span>' : (q.lessonId.endsWith('-P') ? '<span class="chip">Cumulative</span>' : '')) +
       (q.generated ? '<span class="chip">Fresh problem</span>' : '') + (q.ai ? '<span class="chip ai-flag">Tutor-made, not verified</span>' : '') + '</div>';
     let area = '';
     if (it.type === 'mc' || it.type === 'ms') {
@@ -245,21 +276,23 @@
         acts.push('<span class="spacer"></span><button class="btn btn-primary" id="next">' + (last ? 'See results' : 'Next question') + '</button>');
       }
     } else {
-      acts.push('<button class="btn btn-quiet" id="skip">Skip</button><span class="spacer"></span>');
+      acts.push('<button class="btn btn-quiet" id="skip">Skip</button>' + (s.kind === 'mock' && s.breaks > 0 ? '<button class="btn btn-quiet" id="brk">Take a break (' + s.breaks + ' left)</button>' : '') + '<span class="spacer"></span>');
       if (it.type === 'self' && !q.solShown) acts.push('<button class="btn btn-primary" id="reveal">I have written my answer</button>');
       else if (it.type !== 'self') acts.push('<button class="btn btn-primary" id="submit"' + (q.checking ? ' disabled' : '') + '>' + (q.checking ? 'Checking…' : last ? 'Submit and finish' : 'Submit answer') + '</button>');
     }
-    App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="' + s.back + '">← ' + esc(s.kind === 'diagnostic' ? 'Home' : s.kind === 'retry' ? 'Error log' : s.code + ' ' + c.title) + '</a></div>' +
+    App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="' + s.back + '">← ' + esc(s.kind === 'diagnostic' ? 'Home' : s.kind === 'retry' ? 'Error log' : s.kind === 'mock' ? 'Practice exams' : s.code + ' ' + c.title) + '</a></div>' +
       '<div class="ex-head"><h1>' + mdi(s.title) + '</h1><span class="spacer"></span>' + timerHtml(s) + '</div><p class="ex-rules">' + esc(rulesText(s)) + (s.notice ? ' ' + esc(s.notice) : '') + '</p>' + dotsHtml(s) +
       '<div class="ex-card">' + meta + (App.NGN ? App.NGN.exhibitsHtml(s, q) : '') + '<div class="ex-prompt">' + md(it.prompt) + '</div>' + area + '<div aria-live="polite">' + fb + '</div>' + (hints ? '<div class="hints">' + hints + '</div>' : '') + sol +
       '<div class="ex-actions">' + acts.join('') + '</div></div></div></div>');
     if (s.mode === 'exam' && s.kind !== 'diagnostic') tickTimer(s);
     wire(s, q);
+    const bk = $('#brk');
+    if (bk) bk.addEventListener('click', () => { s.breaks--; s.onBreak = Date.now(); renderSession(s); });
     const inp = $('#ans');
     if (inp && !q.done && inp.tagName === 'INPUT') { inp.focus({ preventScroll: true }); if (it.type !== 'text') updatePreview(inp, it); }
     if (it.type === 'code') wireCode(s, q);
     else if (s.qs.some((x) => x.item.type === 'code')) App.Code.warm();
-    if (App.Tutor) App.Tutor.setContext(s.mode === 'practice' ? { kind: 'question', code: s.code, lesson: L, q: q } : { kind: 'locked', code: s.code });
+    if (App.Tutor) App.Tutor.setContext(s.mode === 'practice' ? { kind: 'question', code: code, lesson: L, q: q } : { kind: 'locked', code: code });
   }
 
   function keypadHtml(it) {
@@ -417,7 +450,7 @@
     const it = q.item;
     const given = App.NGN && App.NGN.has(it.type) ? App.NGN.givenText(it, q.given) : it.type === 'mc' ? (q.given === '' || q.given == null ? '' : it.choices[q.given]) : it.type === 'ms' ? (q.given || []).map((i) => it.choices[i]).join('; ') : it.type === 'self' ? (q.self || '') : (q.given || '');
     const entry = existing || { id: 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), first: '', prereq: '', status: 'open' };
-    Object.assign(entry, { ts: Date.now(), code: s.code, lessonId: q.lessonId, key: q.key, kind: s.kind, type: it.type, given: String(given).slice(0, it.type === 'code' ? 4000 : 300), retryAfter: Date.now() + 48 * 3600000 });
+    Object.assign(entry, { ts: Date.now(), code: codeOfQ(s, q), lessonId: q.lessonId, key: q.key, kind: s.kind, type: it.type, given: String(given).slice(0, it.type === 'code' ? 4000 : 300), retryAfter: Date.now() + 48 * 3600000 });
     if (!existing) E.unshift(entry);
     while (E.length > 300) {
       let idx = -1;
@@ -471,6 +504,15 @@
         (Store.data.tests[k] = Store.data.tests[k] || []).push({ score: Math.round(score * 1000) / 1000, ts: Date.now(), n });
         if (Store.data.tests[k].length > 20) Store.data.tests[k].shift();
       }
+    } else if (s.kind === 'mock') {
+      // a practice exam is a measurement, not practice: it moves no lesson's level, and keeps its score by area
+      const by = s.domains.map(() => [0, 0]);
+      s.qs.forEach((q) => { if (q.dom != null && by[q.dom]) { by[q.dom][1]++; if (q.first) by[q.dom][0]++; } });
+      s.by = by;
+      s.used = Math.max(1, Math.round((Date.now() - s.startedAt - (s.paused || 0)) / 60000));
+      const k = 'mock-' + s.mockId;
+      (Store.data.tests[k] = Store.data.tests[k] || []).push({ score: Math.round(score * 1000) / 1000, ts: Date.now(), n, min: s.used, by });
+      if (Store.data.tests[k].length > 20) Store.data.tests[k].shift();
     }
     let logged = 0;
     if (s.kind !== 'diagnostic' && s.kind !== 'ai' && s.kind !== 'retry') s.qs.forEach((q) => { if (!q.first) { logError(s, q); logged++; } });
@@ -495,8 +537,12 @@
     const pct = Math.round(r.score * 100);
     const headline = s.kind === 'practice' ? (pct === 100 ? 'Every question right first time.' : pct >= 70 ? 'Solid. A few to tighten up.' : 'Worth another round after reviewing the lesson.')
       : s.kind === 'retry' ? (r.right ? 'Repaired. That error is closed.' : 'Not yet. Try a parallel problem again in two days.')
+      : s.kind === 'mock' ? (pct >= 85 ? 'At the 85% mark on a mixed, timed sitting.' : 'Below the 85% mark. The table shows where the marks went.')
       : (pct >= 85 ? 'At the 85% mastery mark.' : 'Below the 85% mark. Repair the misses, then retake.');
     const changes = r.changes.length ? '<div class="levelup">' + r.changes.map((ch) => '<span class="row" style="gap:6px">' + App.sq(ch.after) + '<b>Week ' + (+ch.id.split('-')[1]) + '</b> ' + App.LEVELS[ch.before] + ' → ' + App.LEVELS[ch.after] + '</span>').join('') + '</div>' : '';
+    const byArea = s.kind === 'mock' && s.by ? '<div class="table-wrap"><table class="plain"><thead><tr><th>Area</th><th>Right</th><th>Questions</th><th>Percent</th></tr></thead><tbody>' +
+      s.domains.map((name, i) => s.by[i][1] ? '<tr><td>' + esc(name) + '</td><td class="tnum">' + s.by[i][0] + '</td><td class="tnum">' + s.by[i][1] + '</td><td class="tnum">' + Math.round(100 * s.by[i][0] / s.by[i][1]) + '%</td></tr>' : '').join('') +
+      '</tbody></table></div><p class="faint" style="font-size:var(--s-xs)">Time used: ' + s.used + ' of ' + s.minutes + ' minutes. These are this school\'s own questions, so read the score as a planning signal and not as a prediction of an exam result. Each question below is marked with the course and week it came from.</p>' : '';
     let again = '';
     if (s.kind === 'practice') {
       const w = +s.lessonIds[0].split('-')[1];
@@ -505,16 +551,17 @@
     const review = s.qs.map((q, k) => {
       const mk = q.item.type === 'self' ? (q.self === 'yes' ? 'ok' : q.self ? 'bad' : 'self') : (q.first ? 'ok' : 'bad');
       return '<details class="review-item"' + (!q.first && s.mode === 'exam' ? ' open' : '') + '><summary><span class="mark ' + mk + '">' + (mk === 'ok' ? '✓' : mk === 'bad' ? '✗' : '–') + '</span><span class="tnum">Question ' + (k + 1) + '</span>' +
+        (s.kind === 'mock' ? '<span class="chip">' + esc(codeOfQ(s, q)) + (/-\d+$/.test(q.lessonId) ? ' week ' + (+q.lessonId.split('-').pop()) : '') + '</span>' : '') +
         (q.first ? '' : q.skipped ? '<span class="chip">Skipped</span>' : (q.hintsShown || q.solShown) && s.mode === 'practice' ? '<span class="chip">Used help</span>' : '') + '</summary><div class="rb">' +
         '<div>' + md(q.item.prompt) + '</div><div class="faint" style="font-family:var(--f-ui);font-size:var(--s-xs)">Your answer: ' + givenHtml(q) + '</div>' +
         '<div class="faint" style="font-family:var(--f-ui);font-size:var(--s-xs)">Correct answer: ' + correctHtml(q.item) + '</div>' +
         '<div class="solution"><span class="lab">' + (q.item.type === 'self' ? 'Model answer' : 'Solution') + '</span><div>' + md(q.item.solution) + '</div></div></div></details>';
     }).join('');
-    App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="' + s.back + '">← ' + esc(s.code ? s.code + ' ' + c.title : 'Back') + '</a></div>' +
+    App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="' + s.back + '">← ' + esc(s.kind === 'mock' ? 'Practice exams' : s.code ? s.code + ' ' + c.title : 'Back') + '</a></div>' +
       '<div class="ex-card results"><span class="eyebrow">' + esc(s.title.replace(/\$[^$]*\$/g, '…')) + '</span><div class="row" style="align-items:flex-end;gap:16px"><span class="score-big">' + pct + '%</span><span class="muted tnum">' + r.right + ' of ' + r.n + ' right first time</span></div>' +
-      '<p style="font-size:var(--s-md);font-weight:700">' + esc(headline) + '</p>' + changes +
+      '<p style="font-size:var(--s-md);font-weight:700">' + esc(headline) + '</p>' + byArea + changes +
       (r.logged ? '<p class="muted">' + r.logged + ' question' + (r.logged > 1 ? 's went' : ' went') + ' into your <a href="#errors">error log</a>. Fill in the first incorrect step and retry a parallel problem in 48 hours.</p>' : '') +
-      (s.mode === 'exam' && s.kind !== 'diagnostic' ? '<p class="faint" style="font-size:var(--s-xs)">The study method asks for about 85% on two different cumulative assessments, with sound reasoning, before you treat a course as mastered.</p>' : '') +
+      (s.mode === 'exam' && s.kind !== 'diagnostic' && s.kind !== 'mock' ? '<p class="faint" style="font-size:var(--s-xs)">The study method asks for about 85% on two different cumulative assessments, with sound reasoning, before you treat a course as mastered.</p>' : '') +
       '<div class="row">' + again + '<a class="btn btn-quiet" href="' + s.back + '">Done</a></div></div>' +
       '<h2 style="font-size:var(--s-lg);margin-top:8px">Review</h2><div class="stack">' + review + '</div></div></div>');
     const ag = $('#again');
@@ -568,6 +615,125 @@
       $('#begin').addEventListener('click', () => runRoute(m[0], () => examSession(code, kind, content)));
     });
   }, 'courses');
+
+  // ---------- practice exams: one long, timed, mixed sitting drawn from across the courses ----------
+  // A practice exam is a blueprint: areas, each with a weight and the lessons that feed it. Questions keep to the
+  // formats of the licensure exams (one best answer, select all that apply, a typed number). A patient's questions
+  // stay together and in order, as a profile's do on the exam, and a lesson with a generator adds fresh problems.
+  const ALLW = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  const whole = (codes) => codes.map((c) => [c, ALLW]);
+  const MOCK_TYPES = { mc: 1, ms: 1, num: 1 };
+  const MOCKS = {
+    naplex: {
+      eyebrow: 'For the NAPLEX', title: 'NAPLEX-style practice exam', perQ: 1.6, sizes: [225, 100, 50], breaks: 2,
+      lede: 'Questions from the pharmacy courses in the proportions of the NAPLEX content outline: 25% foundational knowledge, 25% the medication use process, 40% assessment and treatment planning, and 5% each for professional practice and for management and leadership. The full sitting is 225 questions in six hours, 1.6 minutes a question.',
+      rules: ['The real exam is 225 questions, 200 of them scored, in six hours, with two optional 10-minute breaks that do not count against the time. The 225-question sitting here gives you the same two, and stops its clock for up to 10 minutes each; the shorter sittings have none.',
+        'Most questions sit on a patient record. Read the last sentence of the question first, then the record.'],
+      domains: [
+        { name: 'Foundational knowledge for pharmacy practice', w: 25, from: whole(['D2', 'D3', 'D6', 'D7', 'D10', 'D12', 'D13']).concat([['P1', [2, 3, 4, 6, 9]]]) },
+        { name: 'Medication use process', w: 25, from: whole(['D9', 'D11', 'E1', 'E2']).concat([['P1', [5, 7, 8, 10]]]) },
+        { name: 'Person-centered assessment and treatment planning', w: 40, from: whole(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12', 'D8']).concat([['P2', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]]]) },
+        { name: 'Professional practice', w: 5, from: [['D1', [1, 5, 6, 7, 8, 9, 10]], ['D15', [12]], ['P3', [1]]] },
+        { name: 'Pharmacy management and leadership', w: 5, from: whole(['D16']).concat([['P3', [2]]]) },
+      ],
+    },
+    law: {
+      eyebrow: 'For the MPJE and the Uniform MPJE', title: 'Pharmacy law practice exam', perQ: 1.25, sizes: [120, 60, 30],
+      lede: 'Questions from the law course and the law review on federal law and the principles that are uniform across states. The full sitting is 120 questions in two and a half hours, the length of the law exams. It cannot test the law of your own state: that comes from your board\'s statutes and rules.',
+      rules: ['The real law exams are adaptive and this one is not: every question here counts the same.',
+        'Where a question turns on a state rule, the rule is stated in the question. Never answer from the rule of the state you know.'],
+      // no weights: each area is drawn in proportion to the questions it holds
+      domains: [
+        { name: 'Drug law: approval, labeling, adulteration, compounding, privacy and the supply chain', from: [['D15', [1, 2, 3, 4, 10]], ['P4', [3, 4, 9]]] },
+        { name: 'Controlled substances', from: [['D15', [5, 6, 7, 8]], ['P4', [5, 10]]] },
+        { name: 'Practice, dispensing and operations', from: [['D15', [9, 11]], ['P4', [2, 6, 7, 8, 11]]] },
+      ],
+    },
+  };
+  App.MOCKS = MOCKS;
+  const mockCodes = (id) => Array.from(new Set([].concat.apply([], MOCKS[id].domains.map((d) => d.from.map((f) => f[0])))));
+  const fmtMin = (m) => (m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min');
+  // the units one area can supply: a question on its own, or all the questions on one patient, in their order
+  function mockUnits(dom, di, contents) {
+    const units = [];
+    dom.from.forEach((f) => {
+      const code = f[0], weeks = f[1], content = contents[code];
+      if (!content) return;
+      const groups = new Map();
+      const add = (x, gkey) => {
+        if (!MOCK_TYPES[x.item.type]) return;
+        x.dom = di;
+        if (!gkey) { units.push({ items: [x] }); return; }
+        if (!groups.has(gkey)) { const u = { items: [] }; groups.set(gkey, u); units.push(u); }
+        groups.get(gkey).items.push(x);
+      };
+      weeks.forEach((w) => {
+        const L = App.lessonAt(content, w);
+        if (!L) return;
+        itemsFrom(L, 'practice').concat(itemsFrom(L, 'quiz')).forEach((x) => add(x, x.item.case ? L.id + '#' + x.item.case.n : null));
+        if (GEN.has(L.id)) for (let k = 0; k < 2; k++) { const g = genItem(L.id); if (g) add(g, null); }
+      });
+      if (weeks.length === 12 && content.project) (content.project.exam || []).forEach((it, i) => add({ item: it, key: code + '-P:e' + i, lessonId: code + '-P' }, it.case ? code + '-P#' + it.case.n : null));
+    });
+    return units;
+  }
+  // how many questions each area gets: its weight's share of n, the odd questions going to the largest remainders
+  function mockQuotas(weights, n) {
+    const tot = weights.reduce((a, b) => a + b, 0) || 1;
+    const raw = weights.map((w) => w * n / tot), q = raw.map(Math.floor);
+    let left = n - q.reduce((a, b) => a + b, 0);
+    raw.map((r, i) => [r - q[i], i]).sort((a, b) => b[0] - a[0]).forEach((x) => { if (left > 0) { q[x[1]]++; left--; } });
+    return q;
+  }
+  function mockSession(id, n, contents) {
+    const M = MOCKS[id];
+    const pools = M.domains.map((d, di) => shuffle(mockUnits(d, di, contents)));
+    const have = pools.map((units) => units.reduce((a, u) => a + u.items.length, 0));
+    const want = mockQuotas(M.domains.map((d, i) => d.w || have[i]), n);
+    const chosen = [];
+    pools.forEach((units, di) => {
+      let need = Math.min(want[di], have[di]);
+      for (let k = 0; k < units.length && need > 0; k++) { const take = units[k].items.slice(0, need); chosen.push(take); need -= take.length; }
+    });
+    const items = [].concat.apply([], shuffle(chosen));
+    return makeSession({ kind: 'mock', mode: 'exam', mockId: id, lessonIds: [], breaks: n === M.sizes[0] ? (M.breaks || 0) : 0, paused: 0, onBreak: null, title: M.title + ': ' + items.length + ' questions', minutes: Math.round(items.length * M.perQ),
+      back: '#practice-exams', domains: M.domains.map((d) => d.name), items });
+  }
+  App.mockSession = mockSession;
+  App.route(/^practice-exams$/, () => {
+    const card = (id) => {
+      const M = MOCKS[id], past = (Store.data.tests['mock-' + id] || []).slice(-3).reverse();
+      return '<div class="panel stack" style="gap:10px"><span class="eyebrow">' + esc(M.eyebrow) + '</span><h3>' + esc(M.title) + '</h3><p>' + esc(M.lede) + '</p>' +
+        '<div class="row">' + M.sizes.map((n, k) => '<a class="btn btn-sm' + (k ? '' : ' btn-primary') + '" href="#practice-exam-' + id + '-' + n + '">' + n + ' questions · ' + fmtMin(Math.round(n * M.perQ)) + '</a>').join('') + '</div>' +
+        (past.length ? '<p class="faint" style="font-size:var(--s-xs)">Your last sittings: ' + past.map((t) => Math.round(t.score * 100) + '% of ' + t.n + ' on ' + App.fmtDate(t.ts)).join('; ') + '.</p>' : '') + '</div>';
+    };
+    App.mount('<div class="wrap"><div class="section"><span class="eyebrow">Practice exams</span><h1 class="lesson-title">A long sitting, mixed and timed</h1>' +
+      '<p class="lesson-summary">A practice exam draws questions from across the pharmacy courses, mixes the subjects the way an exam does, and keeps a clock. Each sitting is drawn afresh, and the calculation questions come with new numbers. You answer in order and cannot go back, nothing is marked until the end, and the results show your score by area and send every miss to your error log.</p></div>' +
+      '<div class="grid" style="margin-top:12px">' + Object.keys(MOCKS).map(card).join('') + '</div>' +
+      '<p class="muted" style="margin-top:18px;max-width:70ch">These are this school\'s own questions and not an official practice exam, so some you will have met in the lessons, and a score here is a planning signal and not a prediction. Check nabp.pharmacy for the current exam rules and for any official practice assessment.</p></div>');
+  }, 'courses');
+  App.route(/^practice-exam-([a-z]+)-(\d+)$/, (m) => {
+    const id = m[1], n = +m[2], M = MOCKS[id];
+    if (!M || M.sizes.indexOf(n) < 0) return App.go('practice-exams');
+    if (App.sessions[m[0]]) return renderSession(App.sessions[m[0]]);
+    const minutes = Math.round(n * M.perQ);
+    App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="#practice-exams">← Practice exams</a></div><div class="ex-card"><span class="eyebrow">' + esc(M.eyebrow) + '</span>' +
+      '<h1 style="font-size:var(--s-xl)">' + esc(M.title) + '</h1><p class="muted">' + n + ' questions in ' + fmtMin(minutes) + ', closed book. Questions come in order and you cannot go back; answers are reviewed at the end.</p>' +
+      '<ul class="checklist">' + ['Scrap paper, a pencil, a basic calculator and a quiet ' + fmtMin(minutes) + '. The page does not save a sitting in progress, so keep this tab open until you finish.'].concat(M.rules).map((t) => '<li><span class="tick"></span><span>' + esc(t) + '</span></li>').join('') + '</ul>' +
+      '<div class="row"><button class="btn btn-primary" id="begin">Begin</button><a class="btn btn-quiet" href="#practice-exams">Not now</a></div></div></div></div>');
+    $('#begin').addEventListener('click', async () => {
+      App.mount('<div class="wrap"><div class="loading">Drawing your questions…</div></div>');
+      const contents = {};
+      await Promise.all(mockCodes(id).map((c) => App.loadCourse(c).then((d) => { contents[c] = d; }).catch(() => null)));
+      if (location.hash.slice(1) !== m[0]) return;
+      runRoute(m[0], () => mockSession(id, n, contents));
+    });
+  }, 'courses');
+  // a practice exam in progress lives only in this tab: ask before the tab is closed or reloaded
+  window.addEventListener('beforeunload', (e) => {
+    const s = App.sessions[location.hash.slice(1)];
+    if (s && s.kind === 'mock' && !s.finished && s.i > 0) { e.preventDefault(); e.returnValue = ''; }
+  });
 
   // tutor-made practice
   App.startAiPractice = function (code, w, items) {
@@ -637,7 +803,7 @@
       solution = md(it.solution);
     } else problem = '<em>This problem is no longer available.</em>';
     return '<div class="eitem' + (due ? ' due' : '') + '"><div class="row"><a class="code-tag" href="#course-' + hashCode(e.code) + '">' + e.code + '</a>' +
-      (w ? '<a href="#lesson-' + hashCode(e.code) + '-' + pad2(w) + '" style="font-size:var(--s-xs)">Week ' + w + '</a>' : '') + '<span class="faint" style="font-size:var(--s-xs)">' + App.fmtDate(e.ts) + ' · ' + esc({ practice: 'practice', quiz: 'quiz', midterm: 'midterm', final: 'final', challenge: 'course challenge', retry: 'retry', manual: 'your own work' }[e.kind] || e.kind) + '</span><span class="spacer"></span>' +
+      (w ? '<a href="#lesson-' + hashCode(e.code) + '-' + pad2(w) + '" style="font-size:var(--s-xs)">Week ' + w + '</a>' : '') + '<span class="faint" style="font-size:var(--s-xs)">' + App.fmtDate(e.ts) + ' · ' + esc({ practice: 'practice', quiz: 'quiz', midterm: 'midterm', final: 'final', challenge: 'course challenge', mock: 'practice exam', retry: 'retry', manual: 'your own work' }[e.kind] || e.kind) + '</span><span class="spacer"></span>' +
       (e.status === 'repaired' ? '<span class="chip" style="background:var(--ok-soft);color:var(--ok)">Repaired ' + App.fmtDate(e.repairedAt || e.ts) + '</span>' : due ? '<span class="chip" style="background:var(--warm-soft);color:var(--warm)">Ready to retry</span>' : '<span class="chip">Retry ' + App.fmtWhen(e.retryAfter) + '</span>') + '</div>' +
       '<div class="eprob">' + problem + '</div>' + answerLine +
       '<div class="efields"><label for="f1-' + e.id + '">First incorrect step<input id="f1-' + e.id + '" data-efield="first" data-id="' + e.id + '" value="' + esc(e.first || '') + '" placeholder="Where did the work first go wrong?"></label>' +
@@ -700,7 +866,7 @@
           '<div class="stack" style="gap:4px"><b>Begin with</b><div style="font-size:var(--s-sm)">' + chips(st.begin) + '</div></div>' +
           (st.also.length ? '<div class="stack" style="gap:4px"><b>Then, or alongside</b><div style="font-size:var(--s-sm)">' + chips(st.also) + '</div></div>' : '') +
           '<p class="faint" style="font-size:var(--s-xs)">' + esc(st.note) + '</p>' +
-          '<div class="row"><a class="btn btn-primary btn-sm" href="#course-' + hashCode(st.begin[0]) + '">Open ' + st.begin[0] + '</a>' + challenge(st.begin.slice(0, 2)) + '</div></div>';
+          '<div class="row"><a class="btn btn-primary btn-sm" href="#course-' + hashCode(st.begin[0]) + '">Open ' + st.begin[0] + '</a>' + challenge(st.begin.slice(0, 2)) + (st.key === 'P' ? '<a class="btn btn-sm" href="#practice-exams">Practice exams</a>' : '') + '</div></div>';
       }).join('') + '</div>' +
       '<p class="muted" style="margin-top:18px;max-width:70ch">Not sure? Start one stage lower than you think and test out quickly. Gaps in early math and reading are the most common reason later courses feel hard.</p></div>');
   }, 'start');
