@@ -2,7 +2,7 @@
 
 0. The pages: the list, its links and sizes, a size that does not exist, and the entry points.
 1. Composition, checked on sittings built in the page without clicking through them: every size of the NAPLEX-style
-   exam and of the law exam has the stated number of questions and minutes, the areas in the stated proportions,
+   exam, the Foundations exam and the law exam has the stated number of questions and minutes, the areas in the stated proportions,
    only one-best-answer, select-all and typed-number questions, no question twice, and each patient's questions
    together and in their order.
 2. A 50-question sitting taken through the page with the answer key: every answer accepted, a score of 100%, a
@@ -11,6 +11,11 @@
    and gives it back.
 3. A 30-question law sitting with its first five questions skipped: five entries in the error log, each filed under
    the course its question came from, and the error log page still opens.
+4. Pools and breaks: no area of any exam is asked for more questions than it holds, and only the longest sitting of
+   an exam has breaks. The pool of each exam is reported, because what the page may say about meeting the same
+   questions again depends on it.
+5. One-area drills: 25 questions from a single area of each exam, composed for all fourteen areas, and one taken
+   through the page with the key, recorded apart from the full sittings.
 
 usage: python3 tests/practice_exam_test.py SITE_HTML [deep]      (deep also sits whole exams with the answer key)
 """
@@ -49,6 +54,17 @@ COMPOSE = """async ([id, n]) => {
     cased: s.qs.filter((q) => q.item.case).length,
     groups: s.qs.map((q) => q.item.case ? q.lessonId + '#' + q.item.case.n : null),
     ranks: s.qs.map((q) => rank(q.key)), courses: Array.from(new Set(s.qs.map((q) => q.lessonId.replace(/-[^-]*$/, '')))).sort() };
+}"""
+# Build a one-area drill in the page and describe it.
+DRILL = """async ([id, area]) => {
+  const App = window.ToEApp, M = App.MOCKS[id];
+  const codes = Array.from(new Set(M.domains[area].from.map((f) => f[0])));
+  const contents = {};
+  for (const c of codes) contents[c] = await App.loadCourse(c);
+  const s = App.mockSession(id, 25, contents, area);
+  return { n: s.qs.length, minutes: s.minutes, perQ: M.perQ, area: s.area, pool: s.pool, breaks: s.breaks, title: s.title,
+    doms: Array.from(new Set(s.qs.map((q) => q.dom))), types: Array.from(new Set(s.qs.map((q) => q.item.type))).sort(),
+    keys: s.qs.map((q) => q.key), groups: s.qs.map((q) => q.item.case ? q.lessonId + '#' + q.item.case.n : null) };
 }"""
 STATE = """(key) => { const s = window.ToEApp.sessions[key]; if (!s) return null;
   if (s.finished) return {finished: true, score: s.results && s.results.score, right: s.results && s.results.right, n: s.results && s.results.n, by: s.by, used: s.used};
@@ -96,12 +112,17 @@ with sync_playwright() as p:
     page.evaluate("location.hash = 'practice-exams'"); page.wait_for_timeout(500)
     cards = page.locator('.panel h3').all_inner_texts()
     expect(cards == ['NAPLEX-style practice exam', 'Foundations practice exam', 'Pharmacy law practice exam'], f'practice exam cards: {cards}')
-    links = page.eval_on_selector_all('.panel a.btn', 'els => els.map(e => e.getAttribute("href"))')
+    links = page.eval_on_selector_all('.panel a.btn[href^="#practice-exam-"]', 'els => els.map(e => e.getAttribute("href"))')
     expect(links == ['#practice-exam-naplex-225', '#practice-exam-naplex-100', '#practice-exam-naplex-50',
                      '#practice-exam-foundations-100', '#practice-exam-foundations-50',
                      '#practice-exam-law-120', '#practice-exam-law-60', '#practice-exam-law-30'], f'size links: {links}')
-    labels = page.eval_on_selector_all('.panel a.btn', 'els => els.map(e => e.textContent)')
+    labels = page.eval_on_selector_all('.panel a.btn[href^="#practice-exam-"]', 'els => els.map(e => e.textContent)')
     expect(labels[0] == '225 questions · 6 h' and labels[3] == '100 questions · 2 h 40 min' and labels[5] == '120 questions · 2 h 30 min', f'size labels: {labels}')
+    drills = page.eval_on_selector_all('.panel a.btn[href^="#practice-drill-"]', 'els => els.map(e => e.getAttribute("href"))')
+    expect(drills == [f'#practice-drill-naplex-{i}' for i in range(1, 6)] + [f'#practice-drill-foundations-{i}' for i in range(1, 7)] +
+           [f'#practice-drill-law-{i}' for i in range(1, 4)], f'drill links: {drills}')
+    page.evaluate("location.hash = 'practice-drill-law-9'"); page.wait_for_timeout(400)
+    expect(page.evaluate('location.hash') == '#practice-exams', 'a drill of an area that does not exist did not go back to the list')
     page.evaluate("location.hash = 'practice-exam-naplex-77'"); page.wait_for_timeout(400)
     expect(page.evaluate('location.hash') == '#practice-exams', 'a size that does not exist did not go back to the list')
     page.evaluate("location.hash = 'start'"); page.wait_for_timeout(400)
@@ -152,6 +173,26 @@ with sync_playwright() as p:
         expect(not short, f"{mid} {n}: areas {short} are asked for more questions than they hold ({c['byArea']} of {c['pool']})")
         if n in (225, 120) or (mid, n) == ('foundations', 100):
             report.append(f"{mid} {n}: takes {c['byArea']} from pools of {c['pool']} ({sum(c['pool'])} questions in all)")
+
+    # ---- a drill is one area only ----
+    for mid, areas in (('naplex', 5), ('foundations', 6), ('law', 3)):
+        for a in range(areas):
+            c = page.evaluate(DRILL, [mid, a])
+            tag = f'drill {mid} area {a + 1}'
+            expect(c['n'] == min(25, c['pool']) and c['n'] >= 20, f"{tag}: {c['n']} questions from a pool of {c['pool']}")
+            expect(c['doms'] == [a] and c['area'] == a, f"{tag}: questions from areas {c['doms']}")
+            expect(c['minutes'] == round(c['n'] * c['perQ']), f"{tag}: {c['minutes']} minutes for {c['n']} questions")
+            expect(c['breaks'] == 0, f"{tag}: offers a break")
+            expect(set(c['types']) <= {'mc', 'ms', 'num'}, f"{tag}: question types {c['types']}")
+            expect(len(set(c['keys'])) == len(c['keys']), f'{tag}: a question appears twice')
+            seen, prev = set(), None
+            for g in c['groups']:
+                if g is not None and g in seen and prev != g:
+                    problems.append(f'{tag}: the questions on one patient are split up ({g})'); break
+                if g is not None: seen.add(g)
+                prev = g
+            if a == 0 or c['pool'] < 75:
+                report.append(f"{tag}: {c['n']} questions in {c['minutes']} min from a pool of {c['pool']}")
 
     # ---- the full sitting has the exam's two breaks, and they stop the clock ----
     key = 'practice-exam-naplex-225'
@@ -217,6 +258,7 @@ with sync_playwright() as p:
             expect(page.inner_text('.score-big') == '100%', 'the results do not show 100%')
             expect(page.locator('.results table.plain tbody tr').count() == 5, 'the results have no table by area with five rows')
             expect('Practice exams' in page.inner_text('.crumbs'), 'the results do not lead back to the practice exams')
+            expect(page.locator('.results a[href^="#practice-drill-naplex-"]').count() == 5, 'the results of a full sitting do not offer a drill of each area')
             expect(page.locator('.review-item .chip').count() >= 50, 'the review does not mark each question with its course')
             rec = page.evaluate("window.ToEApp.Store.data.tests['mock-naplex']")
             expect(isinstance(rec, list) and len(rec) == 1 and rec[0]['n'] == 50 and sum(x[1] for x in rec[0]['by']) == 50, f'the sitting was not recorded: {rec}')
@@ -252,6 +294,37 @@ with sync_playwright() as p:
         expect(sorted(log) == sorted(skipped), f'error log courses {sorted(log)}, expected {sorted(skipped)}')
         page.evaluate("location.hash = 'errors'"); page.wait_for_timeout(900)
         expect('practice exam' in page.inner_text('body'), 'the error log does not name the practice exam as the source')
+    # ---- a drill through the page with the key: its own record, its one area, and the way back from a full sitting ----
+    key = 'practice-drill-foundations-2'
+    full_before = page.evaluate("JSON.stringify(window.ToEApp.Store.data.tests['mock-foundations'] || [])")
+    page.evaluate(f"location.hash = '{key}'"); page.wait_for_timeout(500)
+    card = page.inner_text('.ex-card')
+    expect('Calculations' in card and '25 questions in 40 min' in card, f'the drill card does not name its area and length: {card[:120]!r}')
+    page.click('#begin')
+    for _ in range(100):
+        page.wait_for_timeout(100)
+        if page.evaluate(STATE, key): break
+    for step in range(40):
+        st = page.evaluate(STATE, key)
+        if st is None or st['finished']: break
+        try:
+            answer(page, st)
+        except Exception as e:
+            problems.append(f"drill question {st['i'] + 1} ({st['type']}, {st['lessonId']}) could not be answered: {str(e)[:140]}"); break
+        if not advance(page, key, st, '#submit'):
+            problems.append(f"drill question {st['i'] + 1} did not advance"); break
+    st = page.evaluate(STATE, key)
+    if not st or not st.get('finished'):
+        problems.append('the drill did not finish')
+    else:
+        report.append(f"sat a calculations drill with the key: {st['right']}/{st['n']}, by area {st['by']}")
+        expect(st['right'] == 25 and st['n'] == 25, f"the drill scored {st['right']} of {st['n']} with the key")
+        expect([x[1] for x in st['by']] == [0, 25, 0, 0, 0, 0], f"the drill's questions by area: {st['by']}")
+        expect(page.locator('.results table.plain tbody tr').count() == 1, 'the drill results do not show exactly its one area')
+        expect('of the' in page.inner_text('.results') and 'questions this area holds' in page.inner_text('.results'), 'the drill results do not say how many questions the area holds')
+        rec = page.evaluate("window.ToEApp.Store.data.tests['mock-foundations-a1']")
+        expect(isinstance(rec, list) and len(rec) == 1 and rec[0]['n'] == 25, f'the drill was not recorded on its own: {rec}')
+        expect(page.evaluate("JSON.stringify(window.ToEApp.Store.data.tests['mock-foundations'] || [])") == full_before, 'a drill was recorded as a full sitting')
     # ---- deep: whole sittings through the page with the key, to put several hundred questions through this path ----
     if len(sys.argv) > 2 and sys.argv[2] == 'deep':
         for key, n in (('practice-exam-naplex-225', 225), ('practice-exam-law-120', 120), ('practice-exam-foundations-100', 100)):

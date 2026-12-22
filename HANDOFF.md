@@ -200,7 +200,9 @@ Work one school at a time and commit to this kit after every step, updating STAT
      120 from 130: the lead wrote "a second sitting draws a different set" into the law review before counting, and
      for the law exam that is false. The test now prints each exam's pool and fails if any area is asked for more
      questions than it holds; the page and the course say that a full law sitting is nearly every such question the
-     two law courses contain, and that its score is an upper bound.
+     two law courses contain, and that its score is an upper bound. The same page has a 25-question drill for each
+     single area of each exam, because two review projects told the learner to re-test a repaired area and the page
+     had nothing shorter than a mixed sitting to offer.
    - **A test suite copied from the last school still tests the last school.** Pharmacy's route test had been
      visiting six of Architecture's tool pages, which do not exist in pharmacy, and passing. Open each copied test
      and read its list of routes, codes and names against this school before trusting a green run.

@@ -61,8 +61,9 @@ of the first review course: calculations, pharmaceutical science, compounding, e
 and orders, and immunization and medication handling. The pharmacy law practice exam does the same for federal law
 and the principles that are uniform across states: 120 questions in two and a half hours (or 60, or 30), drawn from
 the law course and the law review and scored by the areas of the Uniform MPJE content outline, with its last two
-together. Each sitting is drawn afresh, though the law sitting at full length uses nearly every question of these
-kinds that the two law courses hold. None of the three is an official practice exam: the questions are the school's
+together. Each exam also has 25-question drills of a single area, for re-testing an area after working on it. Each
+sitting is drawn afresh, though the law sitting at full length uses nearly every question of these kinds that the
+two law courses hold. None of the three is an official practice exam: the questions are the school's
 own and the lessons use them too, so a score is a planning signal and not a prediction.
 
 ## Calculation tools

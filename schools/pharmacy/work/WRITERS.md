@@ -102,6 +102,14 @@ from the licensure-review card on the Start page), built in `src/app_ex.js` unde
   areas carry no weights and are drawn in proportion to what they hold, because the two courses cannot supply the
   outline's shares at full length: operations is half of one lesson.
 
+- **One-area drills** (added last, when P1's reviewer pointed out that the project's recheck still had the learner
+  gather a set by hand): 25 questions from a single area of any of the three exams, on the same clock and rules
+  (`#practice-drill-<exam>-<area number>`, areas numbered from 1; `mockSession(id, n, contents, only)`). Fourteen in
+  all, listed under the exams and offered again from the results of a full sitting. A drill is recorded apart from the
+  full sittings (`tests['mock-<id>-a<index>']`), moves no lesson's level, and its results say how many questions the
+  area holds, because five of the fourteen areas hold fewer than 60. P1's project and P3's project send the learner
+  to them for the re-test after a repair.
+
 **Count the pool before promising a fresh set.** The three exams draw from very different depths, and
 `tests/practice_exam_test.py` now prints them: the NAPLEX-style exam takes 225 of about 2,690 questions, the
 Foundations exam 100 of about 790, and the law exam 120 of 130. A second NAPLEX-style sitting really is a different

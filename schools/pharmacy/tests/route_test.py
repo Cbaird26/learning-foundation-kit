@@ -19,7 +19,8 @@ threading.Thread(target=httpd.serve_forever, daemon=True).start()
 routes = ['home', 'courses', 'start', 'errors', 'method', 'path', 'python', 'tools', 'tools-dose', 'tools-conc', 'tools-infuse', 'tools-elec',
           'tools-kidney', 'tools-pk', 'tools-stats', 'practice-exams', 'practice-exam-naplex-225', 'practice-exam-naplex-100',
           'practice-exam-naplex-50', 'practice-exam-foundations-100', 'practice-exam-foundations-50', 'practice-exam-law-120',
-          'practice-exam-law-60', 'practice-exam-law-30']
+          'practice-exam-law-60', 'practice-exam-law-30'] + [f'practice-drill-naplex-{i}' for i in range(1, 6)] + \
+         [f'practice-drill-foundations-{i}' for i in range(1, 7)] + [f'practice-drill-law-{i}' for i in range(1, 4)]
 phone = list(routes)
 for c in codes:
     lc = c.lower()

@@ -510,7 +510,7 @@
       s.qs.forEach((q) => { if (q.dom != null && by[q.dom]) { by[q.dom][1]++; if (q.first) by[q.dom][0]++; } });
       s.by = by;
       s.used = Math.max(1, Math.round((Date.now() - s.startedAt - (s.paused || 0)) / 60000));
-      const k = 'mock-' + s.mockId;
+      const k = 'mock-' + s.mockId + (s.area != null ? '-a' + s.area : '');
       (Store.data.tests[k] = Store.data.tests[k] || []).push({ score: Math.round(score * 1000) / 1000, ts: Date.now(), n, min: s.used, by });
       if (Store.data.tests[k].length > 20) Store.data.tests[k].shift();
     }
@@ -537,12 +537,16 @@
     const pct = Math.round(r.score * 100);
     const headline = s.kind === 'practice' ? (pct === 100 ? 'Every question right first time.' : pct >= 70 ? 'Solid. A few to tighten up.' : 'Worth another round after reviewing the lesson.')
       : s.kind === 'retry' ? (r.right ? 'Repaired. That error is closed.' : 'Not yet. Try a parallel problem again in two days.')
+      : s.kind === 'mock' && s.area != null ? (pct >= 85 ? 'At the 85% mark on a timed drill of this area.' : 'Below the 85% mark on this area. Repair the misses before the next drill.')
       : s.kind === 'mock' ? (pct >= 85 ? 'At the 85% mark on a mixed, timed sitting.' : 'Below the 85% mark. The table shows where the marks went.')
       : (pct >= 85 ? 'At the 85% mastery mark.' : 'Below the 85% mark. Repair the misses, then retake.');
     const changes = r.changes.length ? '<div class="levelup">' + r.changes.map((ch) => '<span class="row" style="gap:6px">' + App.sq(ch.after) + '<b>Week ' + (+ch.id.split('-')[1]) + '</b> ' + App.LEVELS[ch.before] + ' → ' + App.LEVELS[ch.after] + '</span>').join('') + '</div>' : '';
     const byArea = s.kind === 'mock' && s.by ? '<div class="table-wrap"><table class="plain"><thead><tr><th>Area</th><th>Right</th><th>Questions</th><th>Percent</th></tr></thead><tbody>' +
       s.domains.map((name, i) => s.by[i][1] ? '<tr><td>' + esc(name) + '</td><td class="tnum">' + s.by[i][0] + '</td><td class="tnum">' + s.by[i][1] + '</td><td class="tnum">' + Math.round(100 * s.by[i][0] / s.by[i][1]) + '%</td></tr>' : '').join('') +
-      '</tbody></table></div><p class="faint" style="font-size:var(--s-xs)">Time used: ' + s.used + ' of ' + s.minutes + ' minutes. These are this school\'s own questions, so read the score as a planning signal and not as a prediction of an exam result. Each question below is marked with the course and week it came from.</p>' : '';
+      '</tbody></table></div><p class="faint" style="font-size:var(--s-xs)">Time used: ' + s.used + ' of ' + s.minutes + ' minutes. These are this school\'s own questions, so read the score as a planning signal and not as a prediction of an exam result. Each question below is marked with the course and week it came from.</p>' +
+      (s.area != null
+        ? '<p class="faint" style="font-size:var(--s-xs)">This drill drew ' + r.n + ' of the ' + s.pool + ' questions this area holds' + (s.pool < 3 * r.n ? ', so another drill of it will repeat many of them' : '') + '.</p>'
+        : '<p class="muted" style="font-size:var(--s-sm)">Re-test one area with a ' + DRILL_N + '-question drill: ' + s.domains.map((name, i) => (s.by[i][1] ? '<a href="#practice-drill-' + s.mockId + '-' + (i + 1) + '">' + esc(MOCKS[s.mockId].domains[i].short) + '</a>' : '')).filter(Boolean).join(' · ') + '.</p>') : '';
     let again = '';
     if (s.kind === 'practice') {
       const w = +s.lessonIds[0].split('-')[1];
@@ -623,6 +627,7 @@
   const ALLW = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
   const whole = (codes) => codes.map((c) => [c, ALLW]);
   const MOCK_TYPES = { mc: 1, ms: 1, num: 1 };
+  const DRILL_N = 25;   // questions in a one-area drill
   const MOCKS = {
     naplex: {
       eyebrow: 'For the NAPLEX', title: 'NAPLEX-style practice exam', perQ: 1.6, sizes: [225, 100, 50], breaks: 2,
@@ -630,11 +635,11 @@
       rules: ['The real exam is 225 questions, 200 of them scored, in six hours, with two optional 10-minute breaks that do not count against the time. The 225-question sitting here gives you the same two, and stops its clock for up to 10 minutes each; the shorter sittings have none.',
         'Most questions sit on a patient record. Read the last sentence of the question first, then the record.'],
       domains: [
-        { name: 'Foundational knowledge for pharmacy practice', w: 25, from: whole(['D2', 'D3', 'D6', 'D7', 'D10', 'D12', 'D13']).concat([['P1', [2, 3, 4, 6, 9]]]) },
-        { name: 'Medication use process', w: 25, from: whole(['D9', 'D11', 'E1', 'E2']).concat([['P1', [5, 7, 8, 10]]]) },
-        { name: 'Person-centered assessment and treatment planning', w: 40, from: whole(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12', 'D8']).concat([['P2', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]]]) },
-        { name: 'Professional practice', w: 5, from: [['D1', [1, 5, 6, 7, 8, 9, 10]], ['D15', [12]], ['P3', [1]]] },
-        { name: 'Pharmacy management and leadership', w: 5, from: whole(['D16']).concat([['P3', [2]]]) },
+        { name: 'Foundational knowledge for pharmacy practice', short: 'Foundational knowledge', w: 25, from: whole(['D2', 'D3', 'D6', 'D7', 'D10', 'D12', 'D13']).concat([['P1', [2, 3, 4, 6, 9]]]) },
+        { name: 'Medication use process', short: 'Medication use process', w: 25, from: whole(['D9', 'D11', 'E1', 'E2']).concat([['P1', [5, 7, 8, 10]]]) },
+        { name: 'Person-centered assessment and treatment planning', short: 'Assessment and treatment planning', w: 40, from: whole(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12', 'D8']).concat([['P2', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]]]) },
+        { name: 'Professional practice', short: 'Professional practice', w: 5, from: [['D1', [1, 5, 6, 7, 8, 9, 10]], ['D15', [12]], ['P3', [1]]] },
+        { name: 'Pharmacy management and leadership', short: 'Management and leadership', w: 5, from: whole(['D16']).concat([['P3', [2]]]) },
       ],
     },
     foundations: {
@@ -643,12 +648,12 @@
       rules: ['The blueprint is this school\'s own, written for planning; it is not the exam\'s. The 100-question sitting has one break that stops its clock for up to 10 minutes.',
         'Type a calculated answer as a number, in the unit and to the rounding the question asks for.'],
       domains: [
-        { name: 'Pharmaceutical science: pharmacology, pharmacokinetics and pharmaceutics', w: 18, from: whole(['D3', 'D6', 'D7', 'D10']).concat([['P1', [2]]]) },
-        { name: 'Calculations', w: 26, from: whole(['D2']).concat([['P1', [3, 4]]]) },
-        { name: 'Compounding', w: 10, from: whole(['D11']).concat([['P1', [5]]]) },
-        { name: 'Drug development, evidence and statistics', w: 14, from: whole(['D12']).concat([['D1', [4]], ['P1', [6]]]) },
-        { name: 'Prescriptions, orders and substitution', w: 18, from: [['P1', [7]], ['D1', [5]], ['E1', [1, 2]], ['E2', [1, 2]]] },
-        { name: 'Immunization and medication handling', w: 14, from: [['P1', [8]], ['D9', [9, 10]], ['E1', [3]]] },
+        { name: 'Pharmaceutical science: pharmacology, pharmacokinetics and pharmaceutics', short: 'Pharmaceutical science', w: 18, from: whole(['D3', 'D6', 'D7', 'D10']).concat([['P1', [2]]]) },
+        { name: 'Calculations', short: 'Calculations', w: 26, from: whole(['D2']).concat([['P1', [3, 4]]]) },
+        { name: 'Compounding', short: 'Compounding', w: 10, from: whole(['D11']).concat([['P1', [5]]]) },
+        { name: 'Drug development, evidence and statistics', short: 'Evidence and statistics', w: 14, from: whole(['D12']).concat([['D1', [4]], ['P1', [6]]]) },
+        { name: 'Prescriptions, orders and substitution', short: 'Prescriptions and orders', w: 18, from: [['P1', [7]], ['D1', [5]], ['E1', [1, 2]], ['E2', [1, 2]]] },
+        { name: 'Immunization and medication handling', short: 'Immunization and handling', w: 14, from: [['P1', [8]], ['D9', [9, 10]], ['E1', [3]]] },
       ],
     },
     law: {
@@ -660,9 +665,9 @@
       // no weights: each area is drawn in proportion to the questions it holds, because the two courses cannot
       // supply the outline's shares at full length (its fourth area, operations, is half of one lesson here)
       domains: [
-        { name: 'Pharmacy and pharmacist practice', from: [['D15', [2, 3, 10]], ['P4', [2, 3, 4]]] },
-        { name: 'Medication use process', from: [['D15', [4, 6, 8, 9]], ['P4', [5, 6, 7, 8]]] },
-        { name: 'Regulatory authority and legal obligations, with pharmacy operations', from: [['D15', [1, 5, 7, 11]], ['P4', [9, 10, 11]]] },
+        { name: 'Pharmacy and pharmacist practice', short: 'Pharmacy and pharmacist practice', from: [['D15', [2, 3, 10]], ['P4', [2, 3, 4]]] },
+        { name: 'Medication use process', short: 'Medication use process', from: [['D15', [4, 6, 8, 9]], ['P4', [5, 6, 7, 8]]] },
+        { name: 'Regulatory authority and legal obligations, with pharmacy operations', short: 'Regulation and operations', from: [['D15', [1, 5, 7, 11]], ['P4', [9, 10, 11]]] },
       ],
     },
   };
@@ -701,18 +706,21 @@
     raw.map((r, i) => [r - q[i], i]).sort((a, b) => b[0] - a[0]).forEach((x) => { if (left > 0) { q[x[1]]++; left--; } });
     return q;
   }
-  function mockSession(id, n, contents) {
-    const M = MOCKS[id];
-    const pools = M.domains.map((d, di) => shuffle(mockUnits(d, di, contents)));
+  // `only` confines the sitting to one area: a drill, the re-test after a weak area has been repaired
+  function mockSession(id, n, contents, only) {
+    const M = MOCKS[id], one = only != null;
+    const pools = M.domains.map((d, di) => (!one || di === only ? shuffle(mockUnits(d, di, contents)) : []));
     const have = pools.map((units) => units.reduce((a, u) => a + u.items.length, 0));
-    const want = mockQuotas(M.domains.map((d, i) => d.w || have[i]), n);
+    const want = one ? M.domains.map((d, i) => (i === only ? n : 0)) : mockQuotas(M.domains.map((d, i) => d.w || have[i]), n);
     const chosen = [];
     pools.forEach((units, di) => {
       let need = Math.min(want[di], have[di]);
       for (let k = 0; k < units.length && need > 0; k++) { const take = units[k].items.slice(0, need); chosen.push(take); need -= take.length; }
     });
     const items = [].concat.apply([], shuffle(chosen));
-    return makeSession({ kind: 'mock', mode: 'exam', mockId: id, lessonIds: [], breaks: n === M.sizes[0] ? (M.breaks || 0) : 0, paused: 0, onBreak: null, title: M.title + ': ' + items.length + ' questions', minutes: Math.round(items.length * M.perQ),
+    return makeSession({ kind: 'mock', mode: 'exam', mockId: id, area: one ? only : null, pool: one ? have[only] : null, lessonIds: [],
+      breaks: !one && n === M.sizes[0] ? (M.breaks || 0) : 0, paused: 0, onBreak: null,
+      title: (one ? M.title + ', one area (' + M.domains[only].short + ')' : M.title) + ': ' + items.length + ' questions', minutes: Math.round(items.length * M.perQ),
       back: '#practice-exams', domains: M.domains.map((d) => d.name), items });
   }
   App.mockSession = mockSession;
@@ -728,6 +736,11 @@
     App.mount('<div class="wrap"><div class="section"><span class="eyebrow">Practice exams</span><h1 class="lesson-title">A long sitting, mixed and timed</h1>' +
       '<p class="lesson-summary">A practice exam draws questions from across the pharmacy courses, mixes the subjects the way an exam does, and keeps a clock. Each sitting is drawn afresh, and the calculation lessons add problems with new numbers. You answer in order and cannot go back, nothing is marked until the end, and the results show your score by area and send every miss to your error log.</p></div>' +
       '<div class="grid" style="margin-top:12px">' + Object.keys(MOCKS).map(card).join('') + '</div>' +
+      '<h2 style="font-size:var(--s-lg);margin-top:26px">One area at a time</h2>' +
+      '<p class="muted" style="max-width:70ch">A drill is ' + DRILL_N + ' questions from a single area, on the same clock and under the same rules. It is the re-test for an area you have worked on since a full sitting. An area that holds few questions will show you many of them again, and the results say how many it holds.</p>' +
+      '<div class="grid" style="margin-top:12px">' + Object.keys(MOCKS).map((id) => { const M = MOCKS[id];
+        return '<div class="panel stack" style="gap:10px"><span class="eyebrow">' + esc(M.title) + '</span><p class="faint" style="font-size:var(--s-xs)">' + DRILL_N + ' questions · ' + fmtMin(Math.round(DRILL_N * M.perQ)) + ' each</p>' +
+          '<div class="row">' + M.domains.map((d, i) => '<a class="btn btn-sm" href="#practice-drill-' + id + '-' + (i + 1) + '">' + esc(d.short) + '</a>').join('') + '</div></div>'; }).join('') + '</div>' +
       '<p class="muted" style="margin-top:18px;max-width:70ch">These are this school\'s own questions and not an official practice exam, so some you will have met in the lessons, and a score here is a planning signal and not a prediction. Check nabp.pharmacy for the current exam rules and for any official practice assessment.</p></div>');
   }, 'courses');
   App.route(/^practice-exam-([a-z]+)-(\d+)$/, (m) => {
@@ -745,6 +758,25 @@
       await Promise.all(mockCodes(id).map((c) => App.loadCourse(c).then((d) => { contents[c] = d; }).catch(() => null)));
       if (location.hash.slice(1) !== m[0]) return;
       runRoute(m[0], () => mockSession(id, n, contents));
+    });
+  }, 'courses');
+  App.route(/^practice-drill-([a-z]+)-(\d+)$/, (m) => {
+    const id = m[1], a = +m[2] - 1, M = MOCKS[id];
+    if (!M || !M.domains[a]) return App.go('practice-exams');
+    if (App.sessions[m[0]]) return renderSession(App.sessions[m[0]]);
+    const D = M.domains[a], minutes = Math.round(DRILL_N * M.perQ);
+    App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="#practice-exams">← Practice exams</a></div><div class="ex-card"><span class="eyebrow">' + esc(M.title) + ', one area</span>' +
+      '<h1 style="font-size:var(--s-xl)">' + esc(D.name) + '</h1><p class="muted">' + DRILL_N + ' questions in ' + fmtMin(minutes) + ', closed book. Questions come in order and you cannot go back; answers are reviewed at the end.</p>' +
+      '<ul class="checklist">' + ['Scrap paper, a pencil, a basic calculator and a quiet ' + fmtMin(minutes) + '. The page does not save a sitting in progress, so keep this tab open until you finish.',
+        'Every question comes from this one area, drawn afresh from the lessons that feed it. If the area holds fewer than ' + DRILL_N + ' questions, the drill is all of them.',
+        'Use it after you have worked on the area, not instead of that work, and read a change of a few questions on a set this size as possibly chance.'].map((t) => '<li><span class="tick"></span><span>' + esc(t) + '</span></li>').join('') + '</ul>' +
+      '<div class="row"><button class="btn btn-primary" id="begin">Begin</button><a class="btn btn-quiet" href="#practice-exams">Not now</a></div></div></div></div>');
+    $('#begin').addEventListener('click', async () => {
+      App.mount('<div class="wrap"><div class="loading">Drawing your questions…</div></div>');
+      const contents = {};
+      await Promise.all(Array.from(new Set(D.from.map((f) => f[0]))).map((c) => App.loadCourse(c).then((d) => { contents[c] = d; }).catch(() => null)));
+      if (location.hash.slice(1) !== m[0]) return;
+      runRoute(m[0], () => mockSession(id, DRILL_N, contents, a));
     });
   }, 'courses');
   // a practice exam in progress lives only in this tab: ask before the tab is closed or reloaded
