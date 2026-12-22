@@ -247,7 +247,7 @@ Work one school at a time and commit to this kit after every step, updating STAT
    and the run reports page errors and horizontal overflow at the same time. The one thing it cannot show is the
    webfonts, which the container cannot fetch. Look at every tool's output too, at both widths: a test that compares
    numbers cannot see layout, and pharmacy's tools passed 226 value checks while two equations on one line ran
-   together in five of the seven.
+   together in six of the seven.
 7. **Publish (with the owner's yes).** Create the public repo `<subject>-learning-foundation`; commit the built page as
    `index.html` plus `publish/README.md` (live link, what the school covers, accuracy and fairness note, no-credit
    note), `publish/THIRD-PARTY-NOTICES.md` if needed, and `.nojekyll`; turn on Pages (main, root); open the live URL.
