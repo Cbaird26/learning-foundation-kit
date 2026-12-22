@@ -177,6 +177,17 @@ Work one school at a time and commit to this kit after every step, updating STAT
      different agents carried this defect, and the reason they all did is that the school's example lesson carried
      it too. **Audit the example lesson as hard as a real one before the first writer reads it**: every defect in
      the model propagates, and it propagates silently, because each writer is copying something that validates.
+   - **A rule you settle goes into the brief the same hour, not only into the reviewers' notes.** In pharmacy the rule
+     that a lesson's opening never uses its own case patient was decided after one review and written where
+     reviewers read it. Writers read the brief. Six more courses were written without the rule, all six arrived with
+     the fault, and each reviewer spent part of the review rewriting openings that need never have been written that
+     way. When a review settles something, ask who has to act on it first, and put it there.
+   - **Agents are cut off without warning, and their state may not come back.** A usage limit stopped six agents at
+     once and none could be resumed afterwards; each had to be replaced by a new agent working from what was on
+     disk. Writers lose nothing, because each lesson is a file. A reviewer who has not yet written a report leaves a
+     course full of edits nobody can account for, so the review prompt now requires the report file to be started
+     before the first edit and added to after every lesson. Give every long-running agent a way to leave its progress
+     on disk, and write the replacement's prompt from the disk, not from what you believe the first agent did.
 5. **Integrate and build.** `python3 scripts/integrate.py` (all courses ok), then `python3 scripts/build_site.py`.
    Before building, run `python3 tests/tolerance_audit.py` (in `schools/pharmacy/tests/`, and it works in any school):
    it reports any graded answer whose tolerance is wider than the rounding its prompt asks for, which marks visibly
