@@ -42,7 +42,7 @@ COMPOSE = """async ([id, n]) => {
   for (const c of codes) contents[c] = await App.loadCourse(c);
   const s = App.mockSession(id, n, contents);
   const rank = (k) => { const m = /:([pqeg])(\\d+)$/.exec(k); return m ? 'pqeg'.indexOf(m[1]) * 1e12 + (+m[2]) : -1; };
-  return { n: s.qs.length, minutes: s.minutes, kind: s.kind, mode: s.mode, areas: s.domains.length,
+  return { n: s.qs.length, minutes: s.minutes, kind: s.kind, mode: s.mode, areas: s.domains.length, breaks: s.breaks, pool: App.mockPool(id, contents),
     byArea: s.domains.map((_, i) => s.qs.filter((q) => q.dom === i).length),
     types: Array.from(new Set(s.qs.map((q) => q.item.type))).sort(),
     keys: s.qs.map((q) => q.key), fresh: s.qs.filter((q) => q.generated).length,
@@ -95,12 +95,13 @@ with sync_playwright() as p:
     expect(page.locator('a[href="#practice-exams"]').count() >= 1, 'the home page has no link to the practice exams')
     page.evaluate("location.hash = 'practice-exams'"); page.wait_for_timeout(500)
     cards = page.locator('.panel h3').all_inner_texts()
-    expect(cards == ['NAPLEX-style practice exam', 'Pharmacy law practice exam'], f'practice exam cards: {cards}')
+    expect(cards == ['NAPLEX-style practice exam', 'Foundations practice exam', 'Pharmacy law practice exam'], f'practice exam cards: {cards}')
     links = page.eval_on_selector_all('.panel a.btn', 'els => els.map(e => e.getAttribute("href"))')
     expect(links == ['#practice-exam-naplex-225', '#practice-exam-naplex-100', '#practice-exam-naplex-50',
+                     '#practice-exam-foundations-100', '#practice-exam-foundations-50',
                      '#practice-exam-law-120', '#practice-exam-law-60', '#practice-exam-law-30'], f'size links: {links}')
     labels = page.eval_on_selector_all('.panel a.btn', 'els => els.map(e => e.textContent)')
-    expect(labels[0] == '225 questions · 6 h' and labels[3] == '120 questions · 2 h 30 min', f'size labels: {labels}')
+    expect(labels[0] == '225 questions · 6 h' and labels[3] == '100 questions · 2 h 40 min' and labels[5] == '120 questions · 2 h 30 min', f'size labels: {labels}')
     page.evaluate("location.hash = 'practice-exam-naplex-77'"); page.wait_for_timeout(400)
     expect(page.evaluate('location.hash') == '#practice-exams', 'a size that does not exist did not go back to the list')
     page.evaluate("location.hash = 'start'"); page.wait_for_timeout(400)
@@ -108,7 +109,8 @@ with sync_playwright() as p:
 
     # ---- composition ----
     want = {("naplex", 225): (360, [57, 56, 90, 11, 11]), ('naplex', 100): (160, [25, 25, 40, 5, 5]),
-            ('naplex', 50): (80, [13, 13, 20, 2, 2]), ('law', 120): (150, None), ('law', 60): (75, None), ('law', 30): (38, None)}
+            ('naplex', 50): (80, [13, 13, 20, 2, 2]), ('foundations', 100): (160, [18, 26, 10, 14, 18, 14]),
+            ('foundations', 50): (80, [9, 13, 5, 7, 9, 7]), ('law', 120): (150, None), ('law', 60): (75, None), ('law', 30): (38, None)}
     for (mid, n), (minutes, areas) in want.items():
         for rep in range(3 if n >= 100 else 2):
             c = page.evaluate(COMPOSE, [mid, n])
@@ -138,6 +140,18 @@ with sync_playwright() as p:
                               f"{c['fresh']} fresh, from {len(c['courses'])} courses")
     two = [page.evaluate(COMPOSE, ['naplex', 100])['keys'] for _ in range(2)]
     expect(two[0] != two[1], 'two sittings drew the same questions in the same order')
+
+    # ---- every area can supply its share of the longest sitting, and only the longest sitting has breaks ----
+    # A sitting that asks an area for more questions than it holds comes up short without saying so. The pool is
+    # reported as well, because what the page tells a learner about meeting the same questions again depends on it.
+    for mid, n, breaks in (('naplex', 225, 2), ('naplex', 100, 0), ('foundations', 100, 1), ('foundations', 50, 0),
+                           ('law', 120, 0), ('law', 30, 0)):
+        c = page.evaluate(COMPOSE, [mid, n])
+        expect(c['breaks'] == breaks, f"{mid} {n}: {c['breaks']} breaks, expected {breaks}")
+        short = [i for i, (got, have) in enumerate(zip(c['byArea'], c['pool'])) if got > have]
+        expect(not short, f"{mid} {n}: areas {short} are asked for more questions than they hold ({c['byArea']} of {c['pool']})")
+        if n in (225, 120) or (mid, n) == ('foundations', 100):
+            report.append(f"{mid} {n}: takes {c['byArea']} from pools of {c['pool']} ({sum(c['pool'])} questions in all)")
 
     # ---- the full sitting has the exam's two breaks, and they stop the clock ----
     key = 'practice-exam-naplex-225'
@@ -240,7 +254,7 @@ with sync_playwright() as p:
         expect('practice exam' in page.inner_text('body'), 'the error log does not name the practice exam as the source')
     # ---- deep: whole sittings through the page with the key, to put several hundred questions through this path ----
     if len(sys.argv) > 2 and sys.argv[2] == 'deep':
-        for key, n in (('practice-exam-naplex-225', 225), ('practice-exam-law-120', 120), ('practice-exam-naplex-100', 100)):
+        for key, n in (('practice-exam-naplex-225', 225), ('practice-exam-law-120', 120), ('practice-exam-foundations-100', 100)):
             page.evaluate(f"delete window.ToEApp.sessions['{key}']")
             page.evaluate("location.hash = 'practice-exams'"); page.wait_for_timeout(300)
             page.evaluate(f"location.hash = '{key}'"); page.wait_for_timeout(500)

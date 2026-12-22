@@ -14,10 +14,14 @@ Every finding is reported with how many times wider than the cap the tolerance i
 the 1%-of-the-answer cap is tight for small answers - so the default only reports a tolerance at least twice the cap,
 which is where an answer a learner can see is wrong gets marked right. Pass --all for every finding.
 
-A table whose prompt asks a different rounding of different columns is listed but not judged: one cap cannot fit
-every cell, and in a hand-written table that is legitimate, because each blank carries its own tolerance. (It is not
-legitimate in a generator, where the tester applies the prompt's first rounding phrase to every cell, so a generator's
-table prompt must ask for exactly one rounding.)
+A table whose prompt asks a different rounding of different columns is listed, because one cap cannot fit every
+cell, and each of its cells is then judged against the precision its own key is written to in the content source
+({{12.50}} wants two decimals). In a hand-written table that is legitimate, because each blank carries its own
+tolerance. (It is not legitimate in a generator, where the tester applies the prompt's first rounding phrase to every
+cell, so a generator's table prompt must ask for exactly one rounding.)
+
+The audit reads the build, so run the validator on a course first; a missing or stale build of a named course stops
+the audit, and a sweep of every course skips it by name.
 
 usage: python3 tests/tolerance_audit.py [--all] [--min N] [CODE ...]     (no codes: every built course)
 """
@@ -282,8 +286,9 @@ def main():
         i = args.index('--min')
         floor = float(args[i + 1])
         del args[i:i + 2]
-    codes = args or sorted(os.path.basename(p)[:-5]
-                           for p in glob.glob(os.path.join(ROOT, 'build', '*.json')))
+    # every built course; a build file with no content folder beside it is a cache, not a course
+    codes = args or sorted(c for c in (os.path.basename(p)[:-5] for p in glob.glob(os.path.join(ROOT, 'build', '*.json')))
+                           if os.path.isdir(os.path.join(ROOT, 'content', c)))
     rows, seen, unjudged, skipped = [], 0, [], []
     named = bool(args)
     for code in codes:
@@ -310,7 +315,7 @@ def main():
         print('   ---  %-5s %-22s %s' % (code, where, why))
     for code, why in skipped:
         print('  SKIP  %-5s %s' % (code, why.split('. ')[0]))
-    print('%d courses scanned; %d tolerances above their cap, %d of them at least %gx it; %d tables not judged%s'
+    print('%d courses scanned; %d tolerances above their cap, %d of them at least %gx it; %d tables judged cell by cell%s'
           % (len(codes) - len(skipped), seen, len(rows), floor, len(unjudged),
              '; %d skipped for a stale or missing build' % len(skipped) if skipped else ''))
     return 1 if rows else 0

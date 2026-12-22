@@ -110,10 +110,15 @@ process, 40% assessment and treatment planning, and 5% each for professional pra
 leadership. Questions are multiple choice, multiple response and typed numbers, each patient's questions stay
 together, and the calculation lessons contribute problems with fresh numbers. The full sitting runs a six-hour clock
 with the exam's two optional 10-minute breaks, takes answers only in order, marks nothing until the end, and then
-gives the score by domain and files every miss in the error log under the course it came from. The pharmacy law
-practice exam does the same for federal law and the principles that are uniform across states: 120 questions in two
-and a half hours, drawn from the law course and the law review. Every sitting is drawn afresh. Neither is an official
-practice exam: the questions are the school's own, so a score is a planning signal and not a prediction.
+gives the score by domain and files every miss in the error log under the course it came from. The Foundations
+practice exam covers the first two of those domains in 100 questions and 2 hours 40 minutes (or 50), to the blueprint
+of the first review course: calculations, pharmaceutical science, compounding, evidence and statistics, prescriptions
+and orders, and immunization and medication handling. The pharmacy law practice exam does the same for federal law
+and the principles that are uniform across states: 120 questions in two and a half hours (or 60, or 30), drawn from
+the law course and the law review and scored by the areas of the Uniform MPJE content outline, with its last two
+together. Each sitting is drawn afresh, though the law sitting at full length uses nearly every question of these
+kinds that the two law courses hold. None of the three is an official practice exam: the questions are the school's
+own and the lessons use them too, so a score is a planning signal and not a prediction.
 
 ## Calculation tools
 

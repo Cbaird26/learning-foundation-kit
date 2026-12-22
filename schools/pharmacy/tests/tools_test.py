@@ -1,12 +1,13 @@
 """Check every pharmacy tool in the built page against the site's Python module: drive each tool's form in a real
 browser, read the numbers it shows, and compare them with the same calculation done in CPython with src/pharmacy.py.
 usage: python3 tests/tools_test.py [SITE_HTML]"""
+import os
 import sys, json, math, re, asyncio
 sys.path.insert(0, '/home/claude/pharmacy/src')
 import pharmacy as rx
 from playwright.async_api import async_playwright
 
-SITE = sys.argv[1] if len(sys.argv) > 1 else '/home/claude/pharmacy/site/pharmacy-learning-foundation.html'
+SITE = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else '/home/claude/pharmacy/site/pharmacy-learning-foundation.html')   # it is opened as a file:// address
 
 # Each case: (tool, inputs, a function of the page's stat tiles -> list of (name, got, want)).
 # The tiles are read as {label: numeric value}; `want` comes from the Python module, computed here.

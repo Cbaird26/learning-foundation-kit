@@ -697,7 +697,8 @@ class Diagnostic:
 
 def nnt(arr, round_up=True):
     """Number needed to treat (or harm) from an absolute risk difference given as a fraction: 1 / |arr|, rounded up
-    to a whole patient unless round_up is False."""
+    to a whole patient unless round_up is False. References differ on rounding a number needed to harm: for the more
+    cautious convention, which rounds a harm down, take math.floor of the unrounded value."""
     v = 1 / abs(arr)
     return math.ceil(v - 1e-9) if round_up else v
 

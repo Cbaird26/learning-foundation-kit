@@ -87,14 +87,35 @@ from the licensure-review card on the Start page), built in `src/app_ex.js` unde
   25% (D9, D11, E1, E2 and P1 weeks 5, 7, 8, 10), assessment and treatment planning 40% (T1 to T12, D8 and P2 weeks
   1 to 11), professional practice 5% (D1 weeks 1 and 5 to 10, D15 week 12, P3 week 1) and management and leadership
   5% (D16 and P3 week 2). Lessons about test-taking itself are left out on purpose.
+- **Foundations practice exam** (added the same evening, when P1's project turned out to ask for exactly this
+  sitting): 100 questions in 160 minutes (or 50 in 80) on the first two domains, to the blueprint P1's project
+  prints: pharmaceutical science 18% (D3, D6, D7, D10 and P1 week 2), calculations 26% (D2 and P1 weeks 3 and 4),
+  compounding 10% (D11 and P1 week 5), evidence and statistics 14% (D12, D1 week 4 and P1 week 6), prescriptions and
+  orders 18% (P1 week 7, D1 week 5, E1 weeks 1 and 2, E2 weeks 1 and 2) and immunization and handling 14% (P1 week
+  8, D9 weeks 9 and 10, E1 week 3). The 100-question sitting has one clock-stopping break. The blueprint is the
+  school's own and the page says so.
 - **Pharmacy law practice exam**: 120 questions in 150 minutes (or 60, or 30) from D15 weeks 1 to 11 and P4 weeks 2
-  to 11, in three reporting areas drawn in proportion to the questions each holds. It has no weights because the
-  law exams' weights were never verified for this project.
+  to 11, reported in the areas of the Uniform MPJE content outline with its last two together: pharmacy and
+  pharmacist practice (D15 weeks 2, 3, 10; P4 weeks 2 to 4), the medication use process (D15 weeks 4, 6, 8, 9; P4
+  weeks 5 to 8), and regulatory authority and legal obligations with pharmacy operations (D15 weeks 1, 5, 7, 11; P4
+  weeks 9 to 11). P4 is organized by that outline, so its project and the results now speak the same language. The
+  areas carry no weights and are drawn in proportion to what they hold, because the two courses cannot supply the
+  outline's shares at full length: operations is half of one lesson.
+
+**Count the pool before promising a fresh set.** The three exams draw from very different depths, and
+`tests/practice_exam_test.py` now prints them: the NAPLEX-style exam takes 225 of about 2,690 questions, the
+Foundations exam 100 of about 790, and the law exam 120 of 130. A second NAPLEX-style sitting really is a different
+set; a second 120-question law sitting is the same questions in a new order. The lead wrote "a second sitting draws
+a different set" into P4 before counting, and had to take it back. The law card, P4 L12 and P4's project now say
+what is true: after the two law courses a learner has met most of the sitting, its score is an upper bound, and the
+check on unseen material is the few new questions in the course final plus changing one fact in a missed question.
+The test also fails if any area is asked for more questions than it holds, which would otherwise make a sitting
+come up short without a word.
 
 Rules the builder follows, each checked by `tests/practice_exam_test.py`: only `mc`, `ms` and `num` questions, the
 exam's own formats; no question twice; all the questions on one patient stay together and in their order, because a
 later question's record would give an earlier one away; lessons with a generator add fresh problems; the full
-NAPLEX-style sitting has two breaks that stop the clock for up to ten minutes and put the question away. A sitting
+NAPLEX-style sitting has two breaks that stop the clock for up to ten minutes and put the question away, the full Foundations sitting has one, and no shorter sitting has any. A sitting
 moves no lesson's mastery level, records its score by area under `tests['mock-<id>']`, and sends every miss to the
 error log under the course the question came from.
 

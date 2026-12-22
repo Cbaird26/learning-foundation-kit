@@ -637,16 +637,32 @@
         { name: 'Pharmacy management and leadership', w: 5, from: whole(['D16']).concat([['P3', [2]]]) },
       ],
     },
+    foundations: {
+      eyebrow: 'For the NAPLEX, its first two domains', title: 'Foundations practice exam', perQ: 1.6, sizes: [100, 50], breaks: 1,
+      lede: 'The two domains that make up half of the NAPLEX, foundational knowledge and the medication use process, to the blueprint of the first review course: 26% calculations, 18% pharmaceutical science, 18% prescriptions and orders, 14% evidence and statistics, 14% immunization and medication handling, and 10% compounding. The full sitting is 100 questions in 2 hours 40 minutes.',
+      rules: ['The blueprint is this school\'s own, written for planning; it is not the exam\'s. The 100-question sitting has one break that stops its clock for up to 10 minutes.',
+        'Type a calculated answer as a number, in the unit and to the rounding the question asks for.'],
+      domains: [
+        { name: 'Pharmaceutical science: pharmacology, pharmacokinetics and pharmaceutics', w: 18, from: whole(['D3', 'D6', 'D7', 'D10']).concat([['P1', [2]]]) },
+        { name: 'Calculations', w: 26, from: whole(['D2']).concat([['P1', [3, 4]]]) },
+        { name: 'Compounding', w: 10, from: whole(['D11']).concat([['P1', [5]]]) },
+        { name: 'Drug development, evidence and statistics', w: 14, from: whole(['D12']).concat([['D1', [4]], ['P1', [6]]]) },
+        { name: 'Prescriptions, orders and substitution', w: 18, from: [['P1', [7]], ['D1', [5]], ['E1', [1, 2]], ['E2', [1, 2]]] },
+        { name: 'Immunization and medication handling', w: 14, from: [['P1', [8]], ['D9', [9, 10]], ['E1', [3]]] },
+      ],
+    },
     law: {
       eyebrow: 'For the MPJE and the Uniform MPJE', title: 'Pharmacy law practice exam', perQ: 1.25, sizes: [120, 60, 30],
-      lede: 'Questions from the law course and the law review on federal law and the principles that are uniform across states. The full sitting is 120 questions in two and a half hours, the length of the law exams. It cannot test the law of your own state: that comes from your board\'s statutes and rules.',
-      rules: ['The real law exams are adaptive and this one is not: every question here counts the same.',
+      lede: 'Questions from the law course and the law review on federal law and the principles that are uniform across states, scored by the areas of the Uniform MPJE content outline, with its last two together. The full sitting is 120 questions in two and a half hours, the length of the law exams. It cannot test the law of your own state: that comes from your board\'s statutes and rules.',
+      rules: ['The real law exams are adaptive and this one is not: every question here counts the same. Each area is drawn in proportion to the questions the two law courses hold in it, not to the weights of an exam\'s outline.',
+        'The 120-question sitting uses nearly every question of these kinds in the two law courses, so after those courses you will have met most of them, and a second sitting is largely the same questions in a new order. Sit it for pace and stamina, and read its score as an upper bound.',
         'Where a question turns on a state rule, the rule is stated in the question. Never answer from the rule of the state you know.'],
-      // no weights: each area is drawn in proportion to the questions it holds
+      // no weights: each area is drawn in proportion to the questions it holds, because the two courses cannot
+      // supply the outline's shares at full length (its fourth area, operations, is half of one lesson here)
       domains: [
-        { name: 'Drug law: approval, labeling, adulteration, compounding, privacy and the supply chain', from: [['D15', [1, 2, 3, 4, 10]], ['P4', [3, 4, 9]]] },
-        { name: 'Controlled substances', from: [['D15', [5, 6, 7, 8]], ['P4', [5, 10]]] },
-        { name: 'Practice, dispensing and operations', from: [['D15', [9, 11]], ['P4', [2, 6, 7, 8, 11]]] },
+        { name: 'Pharmacy and pharmacist practice', from: [['D15', [2, 3, 10]], ['P4', [2, 3, 4]]] },
+        { name: 'Medication use process', from: [['D15', [4, 6, 8, 9]], ['P4', [5, 6, 7, 8]]] },
+        { name: 'Regulatory authority and legal obligations, with pharmacy operations', from: [['D15', [1, 5, 7, 11]], ['P4', [9, 10, 11]]] },
       ],
     },
   };
@@ -700,6 +716,8 @@
       back: '#practice-exams', domains: M.domains.map((d) => d.name), items });
   }
   App.mockSession = mockSession;
+  // how many questions each area of an exam can supply (the tests hold this against the largest sitting)
+  App.mockPool = (id, contents) => MOCKS[id].domains.map((d, di) => mockUnits(d, di, contents).reduce((a, u) => a + u.items.length, 0));
   App.route(/^practice-exams$/, () => {
     const card = (id) => {
       const M = MOCKS[id], past = (Store.data.tests['mock-' + id] || []).slice(-3).reverse();
@@ -708,7 +726,7 @@
         (past.length ? '<p class="faint" style="font-size:var(--s-xs)">Your last sittings: ' + past.map((t) => Math.round(t.score * 100) + '% of ' + t.n + ' on ' + App.fmtDate(t.ts)).join('; ') + '.</p>' : '') + '</div>';
     };
     App.mount('<div class="wrap"><div class="section"><span class="eyebrow">Practice exams</span><h1 class="lesson-title">A long sitting, mixed and timed</h1>' +
-      '<p class="lesson-summary">A practice exam draws questions from across the pharmacy courses, mixes the subjects the way an exam does, and keeps a clock. Each sitting is drawn afresh, and the calculation questions come with new numbers. You answer in order and cannot go back, nothing is marked until the end, and the results show your score by area and send every miss to your error log.</p></div>' +
+      '<p class="lesson-summary">A practice exam draws questions from across the pharmacy courses, mixes the subjects the way an exam does, and keeps a clock. Each sitting is drawn afresh, and the calculation lessons add problems with new numbers. You answer in order and cannot go back, nothing is marked until the end, and the results show your score by area and send every miss to your error log.</p></div>' +
       '<div class="grid" style="margin-top:12px">' + Object.keys(MOCKS).map(card).join('') + '</div>' +
       '<p class="muted" style="margin-top:18px;max-width:70ch">These are this school\'s own questions and not an official practice exam, so some you will have met in the lessons, and a score here is a planning signal and not a prediction. Check nabp.pharmacy for the current exam rules and for any official practice assessment.</p></div>');
   }, 'courses');

@@ -195,10 +195,36 @@ Work one school at a time and commit to this kit after every step, updating STAT
      (`schools/pharmacy/src/app_ex.js`, "practice exams", tested by `tests/practice_exam_test.py`): a long, timed,
      mixed sitting drawn across courses by a blueprint of areas and weights. Any school with a licensing exam at the
      end can reuse it by rewriting the `MOCKS` table. Read your own syllabus for verbs the page has to perform
-     ("take", "sit", "complete a supplied set") before the writers start, not after.
+     ("take", "sit", "complete a supplied set") before the writers start, not after. **And count the pool before
+     you describe the feature.** Pharmacy's three exams draw 225 questions from about 2,690, 100 from about 790, and
+     120 from 130: the lead wrote "a second sitting draws a different set" into the law review before counting, and
+     for the law exam that is false. The test now prints each exam's pool and fails if any area is asked for more
+     questions than it holds; the page and the course say that a full law sitting is nearly every such question the
+     two law courses contain, and that its score is an upper bound.
    - **A test suite copied from the last school still tests the last school.** Pharmacy's route test had been
      visiting six of Architecture's tool pages, which do not exist in pharmacy, and passing. Open each copied test
      and read its list of routes, codes and names against this school before trusting a green run.
+   - **An agent waiting on a permission nobody can give is stopped, not waited for.** Two pharmacy reviewers asked to
+     fetch a web page, the fetch tool asked the owner for permission, the owner was away, and each agent sat for forty
+     minutes with nothing done. A message from the lead does not answer that prompt. Tell every agent at launch which
+     tools it may use, and for checking facts give it search only. The price is real and has to be stated: a
+     search-only agent may see titles and links without page text, so its "checked" means a headline agreed. The lead
+     then reads every change the agent made and takes its "could not check" list to its own sources. It is still worth
+     doing: from headlines alone, pharmacy's last reviewer found a federal rule nobody on the project knew about.
+   - **In a course about law, expect a final rule to land during the project.** Three did in pharmacy's last months:
+     FDA extended an exemption in August, HHS amended the HIPAA Privacy Rule on 19 November (the time to act on a
+     request for access falls from 30 days to 15 on 19 July 2027) and the DEA published its telemedicine rule on 2
+     December. Before calling a law course done, search each agency it leans on for final rules in the last ninety
+     days, and write a changing rule as both things: the rule in force on a stated date, and the change with its date.
+   - **Where references disagree on a convention, say so and state the one each problem uses.** A reviewer noticed an
+     item rounding a number needed to harm up. Some references round it up like a number needed to treat; the more
+     cautious convention rounds a harm down. The course had taught one of them as "the convention" and the page's
+     statistics tool had applied it without saying so. Neither key was wrong, because each item printed its rounding,
+     but the teaching was. Fix the sentence that claims a single convention, not the key.
+   - **The lesson format is not YAML.** One writer wrapped every title that contained a colon in quote marks, the
+     validator accepted it, the reviewer did not notice, and the page printed the marks around six lesson titles. The
+     validator now warns about a title wrapped in quotes. When a writer's habit from another format gets through,
+     add the check rather than only fixing the files.
 5. **Integrate and build.** `python3 scripts/integrate.py` (all courses ok), then `python3 scripts/build_site.py`.
    Before building, run `python3 tests/tolerance_audit.py` (in `schools/pharmacy/tests/`, and it works in any school):
    it reports any graded answer whose tolerance is wider than the rounding its prompt asks for, which marks visibly

@@ -402,6 +402,7 @@ def parse_domain(spec):
 
 # ---------------- validation ----------------
 WORDS = lambda s: len(re.findall(r'\w+', re.sub(r'\$\$[\s\S]*?\$\$|\$[^$]*\$', ' m ', re.sub(r'```drawing(json)?\n[\s\S]*?\n```', ' fig ', s or '').replace('\\$', ' D '))))
+QUOTED = lambda t: len(t) > 2 and t.strip()[0] in '"\u201c' and t.strip()[-1] in '"\u201d'
 NGN = {'matrix', 'cloze', 'highlight', 'order', 'journal', 'table'}
 SIM = NGN                      # simulation formats: these, plus any item that joins a @case
 # the five steps of the Pharmacists' Patient Care Process, for case items (ppcp:)
@@ -771,6 +772,7 @@ def validate(code, only=None):
         if re.search(r'suicid|self-harm', raw, re.I) and '988' not in raw:
             errs.append(f'{w}: this lesson mentions suicide or self-harm: say once that people in the United States can call or text 988 (the Suicide & Crisis Lifeline) or go to emergency services, as the brief says')
         if not L.get('title'): errs.append(f'{w}: missing title')
+        elif QUOTED(L['title']): warns.append(f'{w}: the title is wrapped in quote marks, and the page will show them: this format is not YAML, so write a title bare, colons and all, unless the title really is a quotation')
         if not L.get('summary'): errs.append(f'{w}: missing summary')
         if len(L.get('objectives', [])) < 2: errs.append(f'{w}: needs 2-4 objectives')
         nw = WORDS(L.get('article', ''))
@@ -842,6 +844,7 @@ def validate(code, only=None):
                 if re.search(r'suicid|self-harm', praw, re.I) and '988' not in praw:
                     errs.append('project: it mentions suicide or self-harm: say once that people in the United States can call or text 988 (the Suicide & Crisis Lifeline) or go to emergency services, as the brief says')
                 if not project.get('title'): errs.append('project: missing title')
+                elif QUOTED(project['title']): warns.append('project: the title is wrapped in quote marks, and the page will show them: this format is not YAML, so write a title bare, colons and all, unless the title really is a quotation')
                 if len(project.get('steps', [])) < 3: errs.append('project: needs at least 3 steps')
                 if len(project.get('deliverables', [])) < 2: errs.append('project: needs at least 2 deliverables')
                 if len(project.get('rubric', [])) < 3: errs.append('project: needs at least 3 rubric lines')

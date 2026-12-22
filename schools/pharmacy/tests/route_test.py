@@ -18,7 +18,8 @@ port = httpd.server_address[1]
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 routes = ['home', 'courses', 'start', 'errors', 'method', 'path', 'python', 'tools', 'tools-dose', 'tools-conc', 'tools-infuse', 'tools-elec',
           'tools-kidney', 'tools-pk', 'tools-stats', 'practice-exams', 'practice-exam-naplex-225', 'practice-exam-naplex-100',
-          'practice-exam-naplex-50', 'practice-exam-law-120', 'practice-exam-law-60', 'practice-exam-law-30']
+          'practice-exam-naplex-50', 'practice-exam-foundations-100', 'practice-exam-foundations-50', 'practice-exam-law-120',
+          'practice-exam-law-60', 'practice-exam-law-30']
 phone = list(routes)
 for c in codes:
     lc = c.lower()

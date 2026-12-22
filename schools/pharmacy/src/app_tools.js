@@ -846,7 +846,8 @@
         ['Relative risk', num(rr, 4) + ' (95% CI ' + num(rrLo, 3) + ' to ' + num(rrHi, 3) + ')'],
         ['Absolute risk difference', num(100 * Math.abs(arr), 3) + '% ' + (benefit ? 'lower' : 'higher') + ' with treatment'],
         ['Relative risk ' + (benefit ? 'reduction' : 'increase'), num(100 * Math.abs(rrr), 2) + '%'],
-        ['Number needed to ' + (benefit ? 'treat' : 'harm'), isFinite(nntV) ? num(nntV, 2) + ', rounded up to ' + num(Math.ceil(nntV - 1e-9), 0) : 'no difference'],
+        ['Number needed to ' + (benefit ? 'treat' : 'harm'), !isFinite(nntV) ? 'no difference' : num(nntV, 2) + ', rounded up to ' + num(Math.ceil(nntV - 1e-9), 0) +
+          (!benefit && Math.floor(nntV + 1e-9) !== Math.ceil(nntV - 1e-9) ? ' (or down to ' + num(Math.floor(nntV + 1e-9), 0) + ' by the more cautious convention for a harm)' : '')],
         ['Odds ratio', num(or, 4) + ' (95% CI ' + num(orLo, 3) + ' to ' + num(orHi, 3) + ')'],
         ['Chi-square (1 df)', num(chi2, 3) + ', p = ' + (pv < 0.0001 ? '<0.0001' : num(pv, 4))]];
       const bars = Vz.barChart({ W: W, label: 'Risk in each group', x: { title: '', rotate: false },
@@ -857,7 +858,7 @@
           tex('\\mathrm{RR} = \\frac{' + tnum(A, 0) + '/' + tnum(A + B, 0) + '}{' + tnum(C, 0) + '/' + tnum(C + D, 0) + '} = ' + tnum(rr, 3)) +
           tex('\\mathrm{NNT} = \\frac{1}{|' + tnum(rc, 4) + ' - ' + tnum(rt, 4) + '|} = ' + (isFinite(nntV) ? tnum(nntV, 1) : '\\infty')) + '</div>' + bars +
           table(['Measure', 'Value'], rows) +
-          '<p class="sim-note">A number needed to treat means nothing without the length of the trial and the outcome it counted: always quote both.</p>',
+          '<p class="sim-note">A number needed to treat means nothing without the length of the trial and the outcome it counted: always quote both. A number needed to treat is rounded up. References differ on a number needed to harm: this page rounds it up as well, and the more cautious convention rounds it down so that the harm is not understated.</p>',
         python: ['import pharmacy as rx', '',
           't = rx.TwoByTwo(a=' + pyf(A) + ', b=' + pyf(B) + ', c=' + pyf(C) + ', d=' + pyf(D) + ')',
           'print("RR", round(t.rr, 4), t.rr_ci())',
