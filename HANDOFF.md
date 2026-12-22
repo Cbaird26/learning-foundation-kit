@@ -245,7 +245,9 @@ Work one school at a time and commit to this kit after every step, updating STAT
    session, render the built file itself in the container's headless Chromium and look at the screenshots: it is the
    same file that is served, so a home page, a lesson in dark mode and a page at 390 px answer the visual question,
    and the run reports page errors and horizontal overflow at the same time. The one thing it cannot show is the
-   webfonts, which the container cannot fetch.
+   webfonts, which the container cannot fetch. Look at every tool's output too, at both widths: a test that compares
+   numbers cannot see layout, and pharmacy's tools passed 226 value checks while two equations on one line ran
+   together in five of the seven.
 7. **Publish (with the owner's yes).** Create the public repo `<subject>-learning-foundation`; commit the built page as
    `index.html` plus `publish/README.md` (live link, what the school covers, accuracy and fairness note, no-credit
    note), `publish/THIRD-PARTY-NOTICES.md` if needed, and `.nojekyll`; turn on Pages (main, root); open the live URL.
@@ -327,6 +329,16 @@ yes is needed for each, as for any change to a live school.
 
 The cheapest fix for both is to make `toolkit/validate.py` check them, course by course, in each school, rather than to
 hunt them by hand.
+
+- **A long word in a title can widen a phone page.** Pharmacy's route test found one lesson whose page scrolled
+  sideways at a 390px viewport: "Pharmacoepidemiology" in a 34px title is 381px wide in a 342px column. Pharmacy's
+  stylesheet now scales the two largest headings down below about 450px of viewport and lets any heading break a word
+  as a last resort (`schools/pharmacy/src/app.css`: the rules for `h1, h2, h3, h4`, `.lesson-title` and
+  `.course-head h1`). The other schools still have the old rules. Each passed its own route test at 390px, so none
+  overflows at that width, but no school has been tested at 360px or 320px, where a seventeen-letter word in a title
+  would do the same thing. The three rules can be copied as they are. When you find what makes a page overflow, walk
+  down from the root into whichever child is still too wide: the first search here blamed two formulas, which were
+  KaTeX's hidden accessibility copies and were never visible, and the real cause was the heading above them.
 
 ## Keeping this handoff current
 

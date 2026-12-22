@@ -856,7 +856,7 @@
       return {
         html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
           tex('\\mathrm{RR} = \\frac{' + tnum(A, 0) + '/' + tnum(A + B, 0) + '}{' + tnum(C, 0) + '/' + tnum(C + D, 0) + '} = ' + tnum(rr, 3)) +
-          tex('\\mathrm{NNT} = \\frac{1}{|' + tnum(rc, 4) + ' - ' + tnum(rt, 4) + '|} = ' + (isFinite(nntV) ? tnum(nntV, 1) : '\\infty')) + '</div>' + bars +
+          tex('\\mathrm{' + (benefit ? 'NNT' : 'NNH') + '} = \\frac{1}{|' + tnum(rc, 4) + ' - ' + tnum(rt, 4) + '|} = ' + (isFinite(nntV) ? tnum(nntV, 1) : '\\infty')) + '</div>' + bars +
           table(['Measure', 'Value'], rows) +
           '<p class="sim-note">A number needed to treat means nothing without the length of the trial and the outcome it counted: always quote both. A number needed to treat is rounded up. References differ on a number needed to harm: this page rounds it up as well, and the more cautious convention rounds it down so that the harm is not understated.</p>',
         python: ['import pharmacy as rx', '',

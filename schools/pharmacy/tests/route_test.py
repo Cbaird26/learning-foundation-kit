@@ -1,10 +1,11 @@
 """Visit every route of the built Pharmacy site and report page errors, KaTeX errors, view errors and phone overflow.
-usage: python3 route_test.py SITE_HTML [CODES,...]"""
+usage: python3 route_test.py SITE_HTML [CODES,...|all] [desk|phone]      (the last argument runs one width only)"""
 import sys, os, json, threading, http.server, functools, socketserver, tempfile, shutil
 from playwright.sync_api import sync_playwright
 html = sys.argv[1]
 cat = json.load(open('/home/claude/pharmacy/work/courses_raw.json'))
-codes = sys.argv[2].split(',') if len(sys.argv) > 2 else [c['code'] for c in cat]
+codes = sys.argv[2].split(',') if len(sys.argv) > 2 and sys.argv[2] != 'all' else [c['code'] for c in cat]
+ONLY = sys.argv[3] if len(sys.argv) > 3 else None
 ready = {f[:-5] for f in os.listdir('/home/claude/pharmacy/build') if f.endswith('.json')}
 d = tempfile.mkdtemp(dir=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tmp'))
 SK = ('<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">'
@@ -36,6 +37,8 @@ problems, n = [], 0
 with sync_playwright() as p:
     b = p.chromium.launch()
     for width, tag, rs in ((1280, 'desk', routes), (390, 'phone', phone)):
+        if ONLY and tag != ONLY:
+            continue
         ctx = b.new_context(viewport={'width': width, 'height': 900})
         page = ctx.new_page()
         page.route('**/fonts.googleapis.com/**', lambda r: r.abort())
