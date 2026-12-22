@@ -37,7 +37,7 @@ rec = '''  {
     "id": "pharmacy", "key": "rxlf", "title": "Pharmacy", "field": "pharmacy", "school": "Pharmacy Learning Foundation",
     "url": "https://cbaird26.github.io/learning-foundation/pharmacy/", "color": "pharmacy", "glyph": "mortar",
     "from": "Kindergarten", "to": "the NAPLEX", "courses": %d, "extra": "Patient cases",
-    "blurb": "From counting and measuring through the pre-pharmacy sciences and a Doctor of Pharmacy to the NAPLEX and the pharmacy law exams, with patient cases that unfold as you decide, fresh exam-style calculations, seven calculation tools, and Python in the page.",
+    "blurb": "From counting and measuring through the pre-pharmacy sciences and a Doctor of Pharmacy to the NAPLEX and the pharmacy law exams, with patient cases that unfold as you decide, fresh exam-style calculations, timed practice exams, seven calculation tools, and Python in the page.",
     "stages": ["K\\u20135", "6\\u20138", "9\\u201312", "Pre-pharmacy", "PharmD", "Pharmacotherapy", "Advanced practice", "Licensure review"]
   },
 ''' % COURSES
