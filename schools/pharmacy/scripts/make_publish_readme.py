@@ -153,8 +153,8 @@ you can copy into a chat with Claude.
 
 ## Accuracy, honesty and safety
 
-Every new course was written and then independently reviewed by someone who did not write it, with every number
-recomputed from the prompt as a learner reads it.
+Every new course was written and then reviewed independently of its writer, with every number recomputed from the
+prompt as a learner reads it.
 
 Nothing that changes is stated as a current requirement. Guideline recommendations, reference ranges, beyond-use
 limits, standards tables, dosing thresholds, examination rules and vaccine schedules are given in the problem as the
