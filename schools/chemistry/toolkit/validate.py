@@ -20,6 +20,11 @@ import drawfmt
 CONTENT = '/home/claude/chemistry/content'
 BUILD = '/home/claude/chemistry/build'
 CATALOG = json.load(open(os.environ.get('TOE_CATALOG', '/home/claude/chemistry/work/courses_raw.json')))
+# courses taken unchanged from other schools: the rules for what a new course must contain do not apply to them
+try:
+    REUSED = {c['code'] for c in json.load(open('/home/claude/chemistry/work/courses_raw.json', encoding='utf-8')) if c.get('reusedFrom')}
+except Exception:
+    REUSED = set()
 warnings.filterwarnings('ignore')
 
 # ---------------- check-expression environment ----------------
@@ -401,13 +406,13 @@ def parse_domain(spec):
     return out
 
 # ---------------- validation ----------------
-WORDS = lambda s: len(re.findall(r'\w+', re.sub(r'\$\$[\s\S]*?\$\$|\$[^$]*\$', ' m ', re.sub(r'```drawing(json)?\n[\s\S]*?\n```', ' fig ', s or '').replace('\\$', ' D '))))
+WORDS = lambda s: len(re.findall(r'\w+', re.sub(r'\$\$[\s\S]*?\$\$|\$[^$]*\$', ' m ', re.sub(r'\{\{mol\s[^}]*\}\}', ' fig ', re.sub(r'```drawing(json)?\n[\s\S]*?\n```', ' fig ', s or '')).replace('\\$', ' D '))))
 QUOTED = lambda t: len(t) > 2 and t.strip()[0] in '"\u201c' and t.strip()[-1] in '"\u201d'
 NGN = {'matrix', 'cloze', 'highlight', 'order', 'journal', 'table'}
 SIM = NGN                      # simulation formats: these, plus any item that joins a @case
 # the five steps of the Pharmacists' Patient Care Process, for case items (ppcp:)
 PPCP = {'collect', 'assess', 'plan', 'implement', 'follow up'}
-AUTO = {'num', 'expr', 'list', 'tuple', 'mc', 'ms', 'code', 'text', 'hotspot'} | NGN
+AUTO = {'num', 'expr', 'list', 'tuple', 'mc', 'ms', 'code', 'text', 'hotspot', 'mol'} | NGN
 NEEDS_CHECK = {'num', 'expr', 'list', 'tuple'}
 MODEL_SECS = 2.0       # CPython time limit for a model solution with its tests
 BROWSER_MS = 4000      # browser (Brython) time limit for the same; the site allows 8 s
@@ -593,15 +598,30 @@ def check_hotspot(item, key, errs, warns, batch):
         warns.append(f'{key}: say in the prompt what to mark (for example "Click the layer that ...")')
 
 
+def check_mol(item, key, errs, warns, batch):
+    """A structure the learner clicks. The structure engine (src/mol.js, run by verify.js) reads the SMILES, checks the
+    formula, finds the answer's labelled atoms and, where check: names something it can work out, compares."""
+    if not item.get('smiles'): errs.append(f'{key}: a mol item needs smiles: (the molecule, with each answer atom labelled as in [CH2:1])'); return
+    if not item.get('answer'): errs.append(f'{key}: a mol item needs answer: (the label numbers written in the SMILES; for bonds, pairs such as 1-2)'); return
+    pick = item.get('pick', 'atom')
+    if pick not in ('atom', 'bond', 'group'): errs.append(f"{key}: pick: is atom, bond or group (found {pick!r})"); return
+    sel = item.get('select', '')
+    if sel and sel not in ('one', 'all'): errs.append(f"{key}: select: is one (any one of the answers is right) or all (every answer must be clicked); found {sel!r}"); return
+    if item.get('show') and item['show'] not in ('carbons',): errs.append(f"{key}: show: can only be carbons (label every carbon atom); found {item['show']!r}"); return
+    if not item.get('formula'): errs.append(f'{key}: a mol item needs formula: (the molecular formula you intend, such as C9H8O4), so that a slip in the SMILES is caught')
+    if not item.get('name'): errs.append(f'{key}: a mol item needs name: (what the structure is, for readers who cannot see it; it is read aloud, so do not put the answer in it)')
+    if not re.search(r'\b(click|select|tap|pick|mark|choose)\b', item.get('prompt', ''), re.I):
+        warns.append(f'{key}: say in the prompt what to click (for example "Click every stereocenter.")')
+    batch['items'].append({'key': key, 'type': 'mol', 'smiles': item['smiles'], 'pick': pick, 'select': sel, 'answer': item['answer'], 'formula': item.get('formula', ''),
+                           'molcheck': item.get('check', ''), 'show': item.get('show', '')})
+
+
 def check_case(item, key, errs, batch):
     c = item.get('case')
     if item['type'] == 'hotspot':
-        errs.append(f'{key}: hotspot items belong to the architecture school; this school uses num, mc, ms, matrix, highlight, cloze, order, table, code and self items (see the brief, Item types)')
-    if item.get('cjmm'): errs.append(f"{key}: cjmm: belongs to the nursing school; this school uses ppcp (the Pharmacists' Patient Care Process step)")
-    if item.get('ppcp') and item['ppcp'] not in PPCP:
-        errs.append(f"{key}: ppcp: {item['ppcp']!r} is not a step of the Pharmacists' Patient Care Process; use one of {', '.join(sorted(PPCP))}")
-    if item.get('ppcp') and not item.get('case'):
-        errs.append(f'{key}: ppcp: only an item that joins a @case names a care-process step')
+        errs.append(f'{key}: hotspot items belong to the architecture school; to ask the learner to click part of a structure, use a mol item (see the brief, Structures)')
+    if item.get('cjmm'): errs.append(f"{key}: cjmm: belongs to the nursing school; leave it out")
+    if item.get('ppcp'): errs.append(f"{key}: ppcp: belongs to the pharmacy school; leave it out")
     if c:
         if not c.get('title'): errs.append(f'{key}: its @case needs a title')
         if not c.get('exhibits'): errs.append(f'{key}: its @case needs at least one exhibit: (first line the tab name, then the record)')
@@ -621,22 +641,10 @@ BIAS = [
 # Error-prone abbreviations and number forms that pharmacy safety standards tell pharmacies not to write. A lesson may
 # show them inside a quoted prescription or record, so these are checked only outside code spans, fences and exhibits.
 RX_SAFETY = [
-    # a dose in micrograms: "250 ug by mouth". A concentration such as ug/mL or a lab value is standard notation, so a
-    # following slash is allowed.
-    (r'(?i)(?<=\d)\s*(?:\u00b5g|ug)\b(?!\s*/)', 'write "mcg" or "micrograms" for a dose, never "\u00b5g" or "ug" (they are misread as mg)'),
-    # "10 IU of vitamin D" is a dose; "IgE 4,000 IU/mL" is a laboratory unit, so a following slash is allowed.
-    (r'(?<=\d)\s*IU\b(?!\s*/)', 'write "international units" for a dose, never "IU" (it is misread as IV or 10)'),
-    # "20 U of insulin" is a dose; "lipase 1,200 U/L" is a laboratory unit, so a following slash is allowed, and
-    # "the 2013 U.S. panel" is a country, so a following full stop is allowed too.
-    (r'(?<=\d)\s*U\b(?![\s]*[/.])', 'write "units" in full after a number, never "U" (it is misread as a zero)'),
-    (r'(?i)\bq\.?\s?d\.?(?=[\s.,;:)]|$)', 'write "daily", never "QD" (it is misread as QID)'),
-    (r'(?i)\bq\.?\s?o\.?\s?d\.?(?=[\s.,;:)]|$)', 'write "every other day", never "QOD" (it is misread as QD or QID)'),
-    (r'(?i)(?<=\d)\s*cc\b', 'write "mL", never "cc" (it is misread as units)'),
-    # A bare leading decimal point is wrong in any scientific writing, and in a dose it is dangerous.
-    (r'(?<![\d.\w])\.\d+\s*(?:mg|mcg|g|kg|mL|L|units|mEq)\b', 'write a leading zero before a decimal point (write "0.5 mg", never ".5 mg": the point can be missed)'),
+    # A bare leading decimal point is wrong in any scientific writing.
+    (r'(?<![\d.\w])\.\d+\s*(?:mg|mcg|g|kg|mL|L|mol|mmol|M|K|kJ|J|nm|cm|ppm)\b', 'write a leading zero before a decimal point (write "0.5 g", never ".5 g": the point can be missed)'),
 ]
-# A trailing zero ("5.0 mg") is dangerous on a prescription but correct as a significant figure in chemistry and in
-# laboratory values, which the pre-pharmacy courses are full of, so it is left to the reviewer rather than checked here.
+# A trailing zero ("5.0 g") is a significant figure in chemistry, so it is never flagged here.
 
 
 def mask_code(text):
@@ -677,6 +685,7 @@ def check_item(item, where, errs, warns, batch):
     if t == 'bowtie': errs.append(f'{key}: this school has no bowtie items (they belong to the nursing school): use matrix, cloze, highlight, order or table'); return
     if t in NGN: check_ngn(item, key, errs, warns, batch)
     if t == 'hotspot': check_hotspot(item, key, errs, warns, batch)
+    if t == 'mol': check_mol(item, key, errs, warns, batch)
     check_case(item, key, errs, batch)
     if t == 'self' and len(item.get('rubric', [])) < 2: errs.append(f'{key}: self item needs at least 2 rubric lines')
     if t == 'num':
@@ -808,23 +817,27 @@ def validate(code, only=None):
         for k, o in enumerate(L.get('objectives', [])): batch['tex'].append({'key': f'{w} objective {k+1}', 'text': o})
         for k, m in enumerate(L.get('mistakes', [])): batch['tex'].append({'key': f'{w} mistake {k+1}', 'text': m})
         lessons.append(L)
-    # cases and calculations: a pharmacy course teaches on patients and on numbers (new courses, once all twelve lessons parse)
-    if not only and not course.get('reusedFrom') and len(lessons) == 12:
-        prof, lvl = course.get('profile'), course.get('level')
-        has_case = lambda L: bool(L.get('_cases'))
-        has_num = lambda L: any(it['type'] in ('num', 'table') for it in L['practice'] + L['quiz'])
-        n_case = sum(1 for L in lessons if has_case(L))
-        n_num = sum(1 for L in lessons if has_num(L))
-        # X clinical pharmacotherapy and R exam review teach through patient cases; E professional practice uses them often
-        need_case = {'X': 8, 'R': 8, 'E': 4}.get(prof, 0)
-        # T technical courses and the calculation-heavy reviews need numerical work in most lessons
-        need_num = {'T': 8, 'R': 6, 'P': 6}.get(prof, 0)
+    # what each kind of new course must contain, once all twelve lessons parse
+    if not only and code not in REUSED and len(lessons) == 12:
+        prof = course.get('profile')
+        items_of = lambda L: L['practice'] + L['quiz']
+        n_case = sum(1 for L in lessons if L.get('_cases'))
+        n_num = sum(1 for L in lessons if any(it['type'] in ('num', 'table') for it in items_of(L)))
+        n_mol = sum(1 for L in lessons if any(it['type'] == 'mol' for it in items_of(L)))
+        # L laboratory courses teach on records of supplied data; T, P, L and R courses need numbers in most lessons;
+        # M structure-and-mechanism courses need structures to click in most lessons, and numbers in some
+        need_case = {'L': 8}.get(prof, 0)
+        need_num = {'T': 8, 'L': 8, 'P': 6, 'R': 6, 'M': 4}.get(prof, 0)
+        need_mol = {'M': 8}.get(prof, 0)
         if n_case < need_case:
-            errs.append(f'course: only {n_case} of 12 lessons have a @case (a patient record with items that use it); '
-                        f'this course needs at least {need_case} (see the brief, Case studies)')
+            errs.append(f'course: only {n_case} of 12 lessons have a @case (a record of supplied data with items that use it); '
+                        f'this course needs at least {need_case} (see the brief, Records of data)')
         if n_num < need_num:
             errs.append(f'course: only {n_num} of 12 lessons have a num or table item; this course needs at least '
                         f'{need_num} (see the brief, Items)')
+        if n_mol < need_mol:
+            errs.append(f'course: only {n_mol} of 12 lessons have a mol item (a structure to click); this course needs at least '
+                        f'{need_mol} (see the brief, Structures)')
     project = None
     ppath = os.path.join(d, 'project.txt')
     if not only or 'project' in only:
@@ -883,14 +896,26 @@ def validate(code, only=None):
     if res.returncode != 0:
         errs.append('internal: verify.js failed: ' + res.stderr[-400:])
     else:
+        notes = []
         for e in json.loads(res.stdout or '[]'):
-            (warns if e.get('warn') else errs).append(f"{e['key']}: {e['msg']}")
+            if e.get('info'):
+                notes.append(f"{e['key']}\n{e['msg']}\n")
+                # how the structure engine read the item: the writer confirms that the answer is the part intended
+                print(f"structure: {e['key']}: {e['msg'].splitlines()[0]}")
+            else: (warns if e.get('warn') else errs).append(f"{e['key']}: {e['msg']}")
+        # what the structure engine made of every structure item: read by the reviewer, never shipped
+        npath = os.path.join(BUILD, code + '.structures.txt')
+        if notes and not only:
+            os.makedirs(BUILD, exist_ok=True)
+            open(npath, 'w', encoding='utf-8').write('\n'.join(notes))
+        elif not only and os.path.exists(npath):
+            os.remove(npath)
     # write build output: only files with no errors are published
     bad = set()
     for e in errs:
         m = re.match(r'^(L\d\d|project)', e)
         bad.add(m.group(1) if m else '*')
-    if not only and '*' not in bad:
+    if (not only or os.environ.get('TOE_WRITE_PARTIAL') == '1') and '*' not in bad:
         os.makedirs(BUILD, exist_ok=True)
         def clean(it):
             out = {k: v for k, v in it.items() if k not in ('line', 'lines', '_ncorrect', 'check', 'nocheck')}

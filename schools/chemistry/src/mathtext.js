@@ -6,6 +6,10 @@
   const PH = (i) => '\u0001' + i + '\u0002';
   // renderers for special fenced blocks (```drawingjson figures, registered by app_draw.js)
   const blockRenderers = {};
+  // {{mol SMILES | name}} in any text is a drawn structure (the renderer is registered by app_mol.js; without it the SMILES shows as code)
+  const inlineRenderers = {};
+  const MOL_RE = /\{\{mol\s+([^\s|}]+)\s*(?:\|\s*([^}]*?)\s*)?\}\}/g;
+  const span = (c) => (c.mol ? (inlineRenderers.mol ? inlineRenderers.mol(c.body, c.cap) : '<code>' + esc(c.body) + '</code>' + (c.cap ? ' (' + esc(c.cap) + ')' : '')) : '<code>' + esc(c.body) + '</code>');
   const codeBlock = (c) => (blockRenderers[c.lang] ? blockRenderers[c.lang](c.body) : '<pre class="code"><code' + (c.lang ? ' data-lang="' + esc(c.lang) + '"' : '') + '>' + highlight(c.lang, c.body) + '</code></pre>');
 
   function protect(src) {
@@ -17,6 +21,7 @@
       codes.push({ block: true, lang: lang, body: body.replace(/\n$/, '') });
       return '\u0003' + (codes.length - 1) + '\u0004';
     });
+    s = s.replace(MOL_RE, (m, smi, cap) => { codes.push({ block: false, mol: true, body: smi, cap: cap || '' }); return '\u0003' + (codes.length - 1) + '\u0004'; });
     s = s.replace(/`([^`\n]+)`/g, (m, body) => { codes.push({ block: false, body: body }); return '\u0003' + (codes.length - 1) + '\u0004'; });
     let out = '';
     let i = 0;
@@ -149,7 +154,7 @@
     out = out.replace(/\u0003(\d+)\u0004/g, (m, k) => {
       const c = p.codes[+k];
       if (c.block) return codeBlock(c);
-      return '<code>' + esc(c.body) + '</code>';
+      return span(c);
     });
     return placeMath(out, p, renderMath);
   }
@@ -168,12 +173,12 @@
     let out = p.text.split(/\n{2,}/).map((para) => inline(para).replace(/\n/g, '<br>')).join('<br><br>');
     out = out.replace(/\u0003(\d+)\u0004/g, (m, k) => {
       const c = p.codes[+k];
-      return c.block ? codeBlock(c) : '<code>' + esc(c.body) + '</code>';
+      return c.block ? codeBlock(c) : span(c);
     });
     return placeMath(out, p, renderMath);
   }
 
-  const api = { protect: protect, renderMarkdown: renderMarkdown, renderInline: renderInline, esc: esc, highlight: highlight, blockRenderers: blockRenderers };
+  const api = { protect: protect, renderMarkdown: renderMarkdown, renderInline: renderInline, esc: esc, highlight: highlight, blockRenderers: blockRenderers, inlineRenderers: inlineRenderers };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ToEText = api;
 })(typeof window !== 'undefined' ? window : this);

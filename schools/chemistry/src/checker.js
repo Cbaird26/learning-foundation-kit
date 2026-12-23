@@ -521,9 +521,31 @@
     return best;
   }
 
+  // ---------- mol items: the parts of a drawn structure the learner clicked ----------
+  // The key is written as labels in the SMILES ([CH2:1]); the structure engine turns it into the ids of the clickable
+  // parts (a3 = atom 4, b0 = the first bond, g1 = the second group). Worked out once per item.
+  const molKeys = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  function molKey(item) {
+    if (molKeys && molKeys.has(item)) return molKeys.get(item);
+    const E = root.ToEMol || (typeof require !== 'undefined' ? require('./mol.js') : null);
+    const key = E ? E.resolve(E.parse(item.smiles), item.pick || 'atom', item.answer).ids : [];
+    if (molKeys) molKeys.set(item, key);
+    return key;
+  }
+  const molSelect = (item) => (item.select === 'all' ? 'all' : 'one');
+
   function grade(item, input) {
     const type = item.type;
     try {
+      if (type === 'mol') {
+        const key = molKey(item), got = Array.from(new Set(input || []));
+        if (!got.length) return { correct: false, empty: true, invalid: true, message: 'Click the structure to make your choice first.' };
+        if (molSelect(item) === 'one') return { correct: got.length === 1 && key.indexOf(got[0]) >= 0 };
+        let hits = 0;
+        got.forEach((id) => { if (key.indexOf(id) >= 0) hits++; });
+        if (hits === key.length && got.length === key.length) return { correct: true };
+        return { correct: false, message: hits + ' of your ' + got.length + (got.length === 1 ? ' choice is' : ' choices are') + ' right' + (hits < key.length ? ', and at least one part that belongs is not chosen.' : '.') };
+      }
       if (type === 'hotspot') {
         if (!input || !isFinite(input.x) || !isFinite(input.y)) return { correct: false, empty: true, invalid: true, message: 'Click the drawing to place your mark first.' };
         const id = hotHit(item.drawing, Number(input.x), Number(input.y));
@@ -689,7 +711,7 @@
   }
 
   const api = { normText: normText, money: money, parse: parse, evaluate: evaluate, grade: grade, preview: preview, toTex: toTex, freeVars: freeVars,
-    splitList: splitList, stripBrackets: stripBrackets, samplePoints: samplePoints, parseDomain: parseDomain, C: C, hotHit: hotHit };
+    splitList: splitList, stripBrackets: stripBrackets, samplePoints: samplePoints, parseDomain: parseDomain, C: C, hotHit: hotHit, molKey: molKey, molSelect: molSelect };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ToEChecker = api;
 })(typeof window !== 'undefined' ? window : this);

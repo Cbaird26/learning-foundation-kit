@@ -27,10 +27,11 @@ KNOWN = {'title', 'summary', 'objective', 'reading', 'problem', 'step', 'answer'
          'tol', 'form', 'const', 'unit', 'lead', 'choice', 'choice*', 'hint', 'solution', 'rubric', 'overview', 'goal',
          'deliverable', 'safety', 'tutor', 'note', 'material', 'starter', 'tests', 'model', 'stdin', 'stdout', 'accept',
          'column', 'row', 'multi', 'cloze', 'blank', 'condition', 'action', 'parameter', 'passage', 'entry', 'case', 'cjmm', 'ppcp',
-         'exhibit', 'update', 'account', 'line', 'header', 'cells', 'drawing'}
+         'exhibit', 'update', 'account', 'line', 'header', 'cells', 'drawing', 'smiles', 'name', 'formula', 'pick', 'select', 'show'}
 CODE_FIELDS = ('starter', 'tests', 'model', 'stdin', 'stdout')
 NGN_TYPES = {'matrix', 'cloze', 'bowtie', 'highlight', 'order', 'journal', 'table'}
-ITEM_TYPES = {'num', 'expr', 'list', 'tuple', 'mc', 'ms', 'self', 'code', 'text', 'hotspot'} | NGN_TYPES
+ITEM_TYPES = {'num', 'expr', 'list', 'tuple', 'mc', 'ms', 'self', 'code', 'text', 'hotspot', 'mol'} | NGN_TYPES
+MOL_FIELDS = ('smiles', 'name', 'formula', 'pick', 'select', 'show')
 CJMM_STEPS = ('recognize cues', 'analyze cues', 'prioritize hypotheses', 'generate solutions', 'take action', 'evaluate outcomes')
 HL_RE = re.compile(r'\[\[(\*?)(.+?)\]\]')
 BLANK_RE = re.compile(r'\{(\d+)\}')
@@ -186,6 +187,14 @@ def build_item(sec):
         item['answer'] = [a for a in re.split(r'[,\s]+', f.get('answer', '').strip()) if a]
     elif 'drawing' in f:
         raise FormatError(f"line {sec['line']}: drawing: belongs only in a hotspot item; to show a figure, put a ```drawing block in the prompt or the text")
+    if t == 'mol':
+        # a structure to click: the molecule as SMILES, with the answer atoms labelled in it as [CH2:1]
+        for k in MOL_FIELDS:
+            if k in f:
+                item[k] = f[k].strip()
+        item['answer'] = f.get('answer', '').strip()
+    elif any(k in f for k in MOL_FIELDS):
+        raise FormatError(f"line {sec['line']}: fields {', '.join(k for k in MOL_FIELDS if k in f)} belong only in a mol item; to show a structure in any text, write {{{{mol SMILES | name}}}}")
     if t == 'text':
         try:
             item['answer'] = unfence(f.get('answer', '')).rstrip('\n') if f.get('answer', '').lstrip().startswith('```') else f.get('answer', '')

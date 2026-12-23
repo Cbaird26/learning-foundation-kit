@@ -1,14 +1,15 @@
-/* Pharmacy Learning Foundation — simulation items (matrix, drop-down cloze, highlight, ordered response,
-   worksheet table and hotspot on a drawing) and the exhibits shown above every item that belongs to a simulation.
+/* Chemistry and Biochemistry Learning Foundation — items beyond a typed answer or a list of choices (matrix,
+   drop-down cloze, highlight, ordered response, worksheet table, a structure to click) and the record of data shown
+   above every item that belongs to a @case.
    Grading lives in checker.js (ToEChecker.grade); this module renders, wires and describes the items. */
 (function () {
   'use strict';
   const App = window.ToEApp;
   const { esc, mdi, md, shuffle, $, $$ } = App;
-  const TYPES = { matrix: 1, cloze: 1, highlight: 1, order: 1, journal: 1, table: 1, hotspot: 1 };
+  const TYPES = { matrix: 1, cloze: 1, highlight: 1, order: 1, journal: 1, table: 1, hotspot: 1, mol: 1 };
   const has = (t) => !!TYPES[t];
   const idx = (a) => a.map((_, i) => i);
-  const plain = (s) => String(s == null ? '' : s).replace(/[$*`_]/g, '').replace(/\s+/g, ' ').trim();
+  const plain = (s) => window.ToEMolUI.plain(s).replace(/[$*`_]/g, '').replace(/\s+/g, ' ').trim();
   const dis = (q) => (q.done ? ' disabled' : '');
   const reveal = (s, q) => q.done && s.mode !== 'exam';
   const mark = (R, on, ok) => (R ? (on && ok ? ' right' : on ? ' wrong' : ok ? ' missed' : '') : (on ? ' sel' : ''));
@@ -53,6 +54,7 @@
       q.order = idx(it.accounts).sort((x, y) => it.accounts[x].localeCompare(it.accounts[y]));
     } else if (it.type === 'table') q.given = it.answer.map(() => '');
     else if (it.type === 'hotspot') q.given = null;
+    else if (it.type === 'mol') q.given = [];
   }
   const value = (q) => JSON.parse(JSON.stringify(q.given));
   function incomplete(q) {
@@ -66,6 +68,7 @@
     if (it.type === 'journal') return g.some((r) => filled(r.a) && (filled(r.d) || filled(r.c))) ? '' : 'Enter at least one line: choose an account and type its amount.';
     if (it.type === 'table') return g.some((v) => !filled(v)) ? 'Fill in every blank cell.' : '';
     if (it.type === 'hotspot') return q.given ? '' : 'Click the drawing to place your mark.';
+    if (it.type === 'mol') return g.length ? '' : 'Click the structure to make your choice.';
     return '';
   }
 
@@ -85,9 +88,51 @@
     return g ? 'Your mark is ' + Math.round(100 * g.x / d.w) + '% of the way across and ' + Math.round(100 * g.y / d.h) + '% of the way down.' : 'No mark yet.';
   }
 
+  // ---------- a structure to click (atoms, bonds or groups) ----------
+  const MOLW = 9;                                  // bond lengths across that fit a phone column
+  const molOf = (it) => window.ToEMolUI.get(it.smiles, MOLW);
+  const molKey = (it) => window.ToEChecker.molKey(it);
+  const molOne = (it) => window.ToEChecker.molSelect(it) === 'one';
+  const molPick = (it) => it.pick || 'atom';
+  // what each clicked or keyed part looks like: chosen; or, once the answer shows, right, wrong or missed
+  function molState(it, g, R) {
+    const st = {}, key = molKey(it), given = g || [];
+    given.forEach((id) => { st[id] = R ? (key.indexOf(id) >= 0 ? 'right' : 'wrong') : 'sel'; });
+    const gotOne = molOne(it) && given.some((id) => key.indexOf(id) >= 0);
+    if (R && !gotOne) key.forEach((id) => { if (!st[id]) st[id] = 'missed'; });
+    return st;
+  }
+  function molSvg(it, g, opts) {
+    const one = molOne(it), what = molPick(it);
+    return window.ToEMol.svg(molOf(it), { hot: !!opts.hot, pick: what, select: one ? 'one' : 'all', state: molState(it, g, !!opts.reveal), carbons: it.show === 'carbons' ? 'all' : undefined,
+      label: 'Structure of ' + window.ToEMolUI.plainName(it.name || 'a molecule') + (opts.hot ? '. Choose ' + (one ? 'one ' + what : 'every ' + what + ' that answers the question') + ': move with the arrow keys and press Space.' : '') });
+  }
+  const molWords = (it, ids) => { const T = window.ToEMol.targets(molOf(it), molPick(it)); return (ids || []).map((id) => { const t = T.filter((x) => x.id === id)[0]; return t ? t.words : id; }); };
+  // what is chosen, in words, without naming a group's kind before the answer shows
+  function molSaid(it, g) {
+    if (!g || !g.length) return 'Nothing chosen yet.';
+    if (molPick(it) === 'group') { const T = window.ToEMol.targets(molOf(it), 'group'); return 'Chosen: ' + g.map((id) => 'group ' + (T.findIndex((t) => t.id === id) + 1)).join(', ') + '.'; }
+    return 'Chosen: ' + molWords(it, g).join('; ') + '.';
+  }
+
   // ---------- rendering ----------
   function render(s, q) {
     const it = q.item, R = reveal(s, q);
+    if (it.type === 'mol') {
+      const one = molOne(it), what = molPick(it);
+      const help = (one ? 'Click or tap one ' + what + ' of the structure.' : 'Click or tap every ' + what + ' that answers the question; click one again to clear it.') +
+        ' Every ' + (what === 'atom' ? 'atom, drawn or at a corner,' : what) + ' can be chosen. With the keyboard, move with the arrow keys and press Space.';
+      // a line of legend, only for the marks that appear
+      let key = '';
+      if (R) {
+        const st = molState(it, q.given, true), has = (v) => Object.keys(st).some((k) => st[k] === v), parts = [];
+        if (has('wrong')) parts.push('red with a cross: ' + (one ? 'your choice, which is not the answer' : 'a choice that does not belong'));
+        if (has('missed')) parts.push('dashed green: ' + (one ? 'the answer' : 'an answer you did not choose'));
+        if (parts.length) key = '<p class="faint mol-key">' + (has('right') ? 'Green: a right choice; ' : '') + parts.join('; ') + '.</p>';
+      }
+      return '<p class="faint ngn-help">' + help + '</p><div class="mol-item"><div class="mol-scroll">' + molSvg(it, q.given, { hot: !q.done, reveal: R }) + '</div></div>' +
+        '<p class="sr-only" aria-live="polite" id="mol-live">' + esc(molSaid(it, q.given)) + '</p>' + key;
+    }
     if (it.type === 'hotspot') {
       const ok = R && q.given ? window.ToEChecker.grade(it, q.given).correct : false;
       return '<p class="faint ngn-help">Click or tap the drawing to place your mark; click again to move it. With the keyboard, focus the drawing and use the arrow keys (hold Shift to move farther).</p>' +
@@ -209,6 +254,43 @@
       $$('input.je-d,input.je-c').forEach((inp) => inp.addEventListener('input', () => { q.given[+inp.dataset.r][inp.classList.contains('je-d') ? 'd' : 'c'] = inp.value; tot(); }));
     } else if (it.type === 'table') {
       $$('input.tb-in').forEach((inp) => inp.addEventListener('input', () => { q.given[+inp.dataset.k] = inp.value; }));
+    } else if (it.type === 'mol') {
+      const one = molOne(it);
+      const hook = (focusId) => {
+        const svg = $('.mol-scroll svg.mol-hot');
+        if (!svg) return;
+        const hits = Array.prototype.slice.call(svg.querySelectorAll('.mol-hit'));
+        // one stop for the Tab key; the arrow keys move among the parts
+        hits.forEach((h, k) => h.setAttribute('tabindex', (focusId ? h.dataset.t === focusId : k === 0) ? '0' : '-1'));
+        const toggle = (id) => {
+          const k = q.given.indexOf(id);
+          if (one) q.given = k >= 0 ? [] : [id];
+          else if (k >= 0) q.given.splice(k, 1);
+          else q.given.push(id);
+          const wrap = $('.mol-scroll'), left = wrap.scrollLeft;
+          wrap.innerHTML = molSvg(it, q.given, { hot: true, reveal: false });
+          wrap.scrollLeft = left;
+          hook(id);
+          const nel = wrap.querySelector('.mol-hit[data-t="' + id + '"]');
+          if (nel) nel.focus({ preventScroll: true });
+          const live = $('#mol-live');
+          if (live) live.textContent = molSaid(it, q.given);
+        };
+        hits.forEach((h, k) => {
+          h.addEventListener('click', () => toggle(h.dataset.t));
+          h.addEventListener('keydown', (e) => {
+            const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+            if (step) {
+              e.preventDefault();
+              const n = hits[(k + step + hits.length) % hits.length];
+              hits.forEach((x) => x.setAttribute('tabindex', x === n ? '0' : '-1'));
+              n.focus();
+            } else if (e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); toggle(h.dataset.t); }
+            else if (e.key === 'Enter') { e.preventDefault(); if (q.given.indexOf(h.dataset.t) < 0) toggle(h.dataset.t); else { const b = $('#check') || $('#submit'); if (b) b.click(); } }
+          });
+        });
+      };
+      hook(null);
     } else if (it.type === 'hotspot') {
       const d = it.drawing, t = Math.max(d.w, d.h) / 64;
       const clamp = (v, hi) => Math.max(0, Math.min(hi, v));
@@ -245,7 +327,7 @@
   }
 
   // ---------- answers as text and HTML (error log, results, tutor) ----------
-  function answerOf(it) { return it.answer; }
+  function answerOf(it) { return it.type === 'mol' ? molKey(it) : it.answer; }
   function textOf(it, g) {
     if (g == null) return '';
     if (it.type === 'matrix') return it.rows.map((r, i) => plain(r.text) + ': ' + ((g[i] || []).map((c) => plain(it.columns[c])).join(', ') || '(none)')).join('; ');
@@ -254,6 +336,11 @@
     if (it.type === 'order') return (g || []).map((i) => plain(it.entries[i])).join(' → ');
     if (it.type === 'journal') return jeLines(it, g).map((l) => (l.side === 'D' ? 'Dr ' : 'Cr ') + l.name + ' ' + l.amt).join('; ') || '(no lines)';
     if (it.type === 'table') return tbCells(it, g).map((c) => c.label + ': ' + c.v).join('; ');
+    if (it.type === 'mol') {
+      const isKey = g === molKey(it), w = molWords(it, g), unit = molPick(it) === 'group' ? ' group' : '';
+      if (!w.length) return '(nothing chosen)';
+      return (isKey && molOne(it) && w.length > 1 ? 'any one of: ' : '') + w.map((x) => x + unit).join('; ');
+    }
     if (it.type === 'hotspot') {
       if (g === it.answer) return 'the region marked ' + it.answer.map(regionName).join(' or ');
       const id = hotRegion(it, g);
@@ -289,6 +376,7 @@
     if (it.type === 'table') return li(tbCells(it, g).map((c) => esc(c.label) + ': <b>' + esc(c.v) + '</b>'));
     if (it.type === 'highlight') return (g || []).length ? li(g.map((i) => mdi(it.spans[i]))) : '<em>Nothing highlighted</em>';
     if (it.type === 'order') return li(g.map((i) => mdi(it.entries[i])), 'ol');
+    if (it.type === 'mol') return '<div class="mol-mini">' + molSvg(it, g, { reveal: true }) + '</div>';
     if (it.type === 'hotspot') return '<div class="dw-mini">' + hotSvg(it, g === it.answer ? null : g, { reveal: true }) + '</div>';
     return '';
   }
@@ -303,6 +391,11 @@
     if (it.type === 'table') return 'Worksheet table. Columns: ' + it.header.map(plain).join(' | ') + '. Rows: ' + it.grid.map((row) => row.map((c) => (c.k != null ? '[blank ' + (c.k + 1) + ']' : plain(c.t))).join(' | ')).join(' / ');
     if (it.type === 'highlight') return 'Highlight item. Selectable parts: ' + it.spans.map(plain).join(' | ');
     if (it.type === 'order') return 'Ordered-response item. Entries (shuffled for the learner): ' + it.entries.map(plain).join(' | ');
+    if (it.type === 'mol') {
+      const what = molPick(it);
+      return 'Structure item: the learner sees the drawn structure of ' + plain(it.name || 'a molecule') + ' (SMILES ' + String(it.smiles).replace(/:\d+(?=\])/g, '') + ') and clicks ' +
+        (molOne(it) ? 'one ' + what : 'every ' + what + ' that answers the question') + '.';
+    }
     if (it.type === 'hotspot') {
       const d = it.drawing, words = d.shapes.filter((x) => x.text || x.label).map((x) => plain(x.text || x.label));
       const regs = d.shapes.filter((x) => x.id && /^(rect|poly|circle|zone)$/.test(x.k)).map((x) => regionName(x.id) + (x.label ? ' (labeled ' + plain(x.label) + ')' : ''));

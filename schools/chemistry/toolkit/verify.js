@@ -4,11 +4,35 @@ const fs = require('fs');
 const K = require('/home/claude/chemistry/src/checker.js');
 const T = require('/home/claude/chemistry/src/mathtext.js');
 const katex = require('/opt/npm-tools/node_modules/katex');
+const MOL = require('/home/claude/chemistry/src/mol.js');
+
+// a molecular formula as counts, so that C2H6O and OC2H6 compare equal; null when it is not a plain formula
+function formulaCounts(f) {
+  const t = String(f || '').replace(/\s+/g, '').replace(/[+\u2212-]\d*$|\d*[+\u2212-]$/, '');
+  if (!/^([A-Z][a-z]?\d*)+$/.test(t)) return null;
+  const c = {};
+  t.replace(/([A-Z][a-z]?)(\d*)/g, (m, el, n) => { c[el] = (c[el] || 0) + (n ? +n : 1); return ''; });
+  return Object.keys(c).sort().map((k) => k + c[k]).join(' ');
+}
+// read and lay out a structure; report what is wrong with it. Returns the molecule, or null
+function structure(key, smiles, what, opts) {
+  const m = MOL.parse(smiles);
+  if (m.errors.length) { err(key, what + ' ' + smiles + ': ' + m.errors.join('; ')); return null; }
+  m.warnings.forEach((w) => warn(key, what + ' ' + smiles + ': ' + w));
+  MOL.layout(m, opts || {});
+  if (m.clash > 0) { err(key, what + ' ' + smiles + ': the page cannot draw this structure cleanly (atoms or bonds would overlap). Choose a less crowded molecule, or one without a bridged or cage ring system, or describe it in words'); return null; }
+  m.atoms.forEach((a) => { if (a.chir && !a.stereo && !a.para && a.el !== 'S') err(key, what + ' ' + smiles + ': atom ' + (a.i + 1) + ' (' + a.el + ') is marked ' + a.chir + ' but two of its groups are the same, so it is not a stereocenter. Remove the mark, or correct the structure'); });
+  m.atoms.forEach((a) => { if (a.chir && a.el === 'S') warn(key, what + ' ' + smiles + ': the page does not draw a wedge at sulfur; say the configuration in words'); });
+  const d = MOL.descriptors(m);
+  Object.keys(d.atoms).forEach((i) => { if (d.atoms[i] === '?') warn(key, what + ' ' + smiles + ': the engine cannot rank the groups on atom ' + (+i + 1) + ' by the first sequence rule, so check its R or S by hand'); });
+  return m;
+}
 
 const batch = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const errors = [];
 const err = (key, msg) => errors.push({ key, msg });
 const warn = (key, msg) => errors.push({ key, msg, warn: true });
+const info = (key, msg) => errors.push({ key, msg, info: true });
 const tol = (item) => {
   const t = item.tol != null ? String(item.tol).trim() : '';
   if (!t) return { rel: 1e-6, abs: 1e-9 };
@@ -33,6 +57,53 @@ function numValue(s, item) {
 for (const it of batch.items) {
   const key = it.key;
   try {
+    if (it.type === 'mol') {
+      const m = structure(key, it.smiles, 'smiles:', { maxW: 9 });
+      if (!m) continue;
+      const f = MOL.formula(m), want = formulaCounts(it.formula), got = formulaCounts(f);
+      if (it.formula && want === null) err(key, `formula: write a plain molecular formula such as C9H8O4 (found "${it.formula}")`);
+      else if (it.formula && want !== got) err(key, `formula: you wrote ${it.formula}, but the SMILES is ${f}. One of them is wrong`);
+      const sz = MOL.size(m, { hot: true, pick: it.pick, carbons: it.show === 'carbons' ? 'all' : undefined });
+      if (sz.w > 720) err(key, `the structure would be ${sz.w} px wide, too wide to click on a phone; use a smaller molecule`);
+      else if (sz.w > 350) warn(key, `the structure is ${sz.w} px wide and will scroll sideways on a phone; a smaller molecule is better for a question to click`);
+      const T = MOL.targets(m, it.pick), r = MOL.resolve(m, it.pick, it.answer);
+      r.errors.forEach((e) => err(key, 'answer: ' + e));
+      if (r.errors.length) continue;
+      const words = (ids) => ids.map((id) => { const t = T.filter((x) => x.id === id)[0]; return t ? t.words : id; }).join(' | ');
+      const select = it.select || 'one';
+      if (!it.select && r.ids.length > 1) err(key, `the answer names ${r.ids.length} parts of the structure: add select: all (every one must be clicked) or select: one (any one of them is right)`);
+      if (T.length < 3) err(key, `the structure offers only ${T.length} thing${T.length === 1 ? '' : 's'} to click; a question needs at least three`);
+      else if (r.ids.length >= T.length) err(key, 'every clickable part is an answer, so there is nothing to choose');
+      // a part that is the same by symmetry as an answer must be an answer too, or a learner who clicks it is marked wrong
+      const C = MOL.classes(m, it.pick), R = new Set(r.ids), keyClasses = new Set(r.ids.map((id) => C[id]));
+      const twins = T.filter((t) => !R.has(t.id) && keyClasses.has(C[t.id])).map((t) => t.id);
+      if (twins.length) err(key, `answer: by symmetry these parts are the same as parts of the answer, so they must be answers too (give them the same label): ${words(twins)}`);
+      let checked = ' [not machine-checked: the reviewer must confirm it]';
+      if (it.molcheck) {
+        const d = MOL.derive(m, it.molcheck);
+        if (d === null) err(key, `check: "${it.molcheck}" is not something the structure engine can work out. It knows: ${MOL.DERIVABLE.join(', ')}`);
+        else if (d.unsure) err(key, `check: the engine cannot settle ${it.molcheck} for this molecule (${d.unsure}). Remove the check: line and make sure of the answer by hand, or choose another molecule`);
+        else {
+          const kind = /^group:/.test(it.molcheck) ? 'group' : /bonds$/.test(it.molcheck) ? 'bond' : 'atom';
+          if (kind !== it.pick) err(key, `check: ${it.molcheck} is about ${kind}s, so this item needs pick: ${kind}`);
+          else {
+            const D = new Set(d), missing = d.filter((x) => !R.has(x)), extra = r.ids.filter((x) => !D.has(x));
+            if (select === 'all' ? (missing.length || extra.length) : extra.length)
+              err(key, `check: the answer and the structure engine disagree about ${it.molcheck}. ` + (extra.length ? `The answer names what the engine does not find: ${words(extra)}. ` : '') +
+                (missing.length && select === 'all' ? `The engine also finds: ${words(missing)}. ` : '') + 'Look at the structure again; if you are sure the engine is wrong, remove the check and say so in your report');
+            else checked = ' [checked by the engine: ' + it.molcheck + ']';
+          }
+        }
+      }
+      // the site's grader must accept the key and refuse a wrong choice
+      const item = { type: 'mol', smiles: it.smiles, pick: it.pick, select: it.select, answer: it.answer };
+      const g = K.grade(item, select === 'one' ? [r.ids[0]] : r.ids);
+      if (!g.correct) err(key, "the site's grader rejects the answer key");
+      const wrongId = T.filter((t) => !R.has(t.id)).map((t) => t.id)[0];
+      if (wrongId && K.grade(item, [wrongId]).correct) err(key, "the site's grader accepts a part that is not in the answer");
+      info(key, 'click ' + it.pick + (select === 'all' ? 's (all of them)' : ' (one)') + '; answer: ' + words(r.ids) + checked + '\n' + MOL.describe(m));
+      continue;
+    }
     if (it.type === 'hotspot') {
       const g = K.grade(it, { x: it.kp[0], y: it.kp[1] });
       if (!g.correct) err(key, `the grader does not accept a mark at (${it.kp}) inside the answer region`);
@@ -110,6 +181,8 @@ for (const it of batch.items) {
 
 for (const t of batch.tex) {
   const p = T.protect(t.text);
+  for (const c of p.codes) if (c.mol) structure(t.key, c.body, 'structure');
+  if (/\{\{\s*mol\b/.test(p.text)) err(t.key, 'a {{mol ...}} structure is not written correctly: it is {{mol SMILES}} or {{mol SMILES | name}}, with no spaces inside the SMILES');
   for (const m of p.maths) {
     if (m.unclosed) { err(t.key, `unclosed $ math near: ${m.tex.slice(0, 50)}`); continue; }
     if (!m.tex.trim()) { err(t.key, 'empty $$ pair (use \\$ for a literal dollar sign)'); continue; }
