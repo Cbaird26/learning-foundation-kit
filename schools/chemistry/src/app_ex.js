@@ -1,4 +1,4 @@
-/* Pharmacy Learning Foundation — exercises: practice, quizzes, tests, placement check, error log, tutor-made practice. */
+/* Chemistry and Biochemistry Learning Foundation — exercises: practice, quizzes, tests, placement check, error log, tutor-made practice. */
 (function () {
   'use strict';
   const App = window.ToEApp;
@@ -137,7 +137,7 @@
     if (s.mode === 'practice') return 'Hints, worked solutions and the tutor are available. A question counts toward mastery when you get it right first time without a hint.';
     if (s.mode === 'quiz') return 'No hints or tutor. You will see whether each answer is right before moving on.';
     if (s.kind === 'diagnostic') return 'Work on paper without hints, notes or AI. You will see your results at the end.';
-    if (s.kind === 'mock') return 'Closed book: no hints, tutor, notes or AI. Questions come in order and you cannot go back, as on the exam; answers are reviewed at the end. Time allowed: ' + s.minutes + ' minutes, and the clock shows when you have gone over.';
+    if (s.kind === 'mock') return 'Closed book: no hints, tutor, notes or AI. Questions come in order and you cannot go back; answers are reviewed at the end. Time allowed: ' + s.minutes + ' minutes, and the clock shows when you have gone over.';
     return 'Closed book: no hints, tutor, notes or AI. Unseen questions; answers are reviewed at the end.' + (s.minutes ? ' Suggested time: ' + s.minutes + ' minutes.' : '');
   }
   function dotsHtml(s) {
@@ -614,7 +614,7 @@
       const title = { mid: 'Midterm', final: 'Cumulative final', challenge: 'Course challenge' }[kind];
       const desc = { mid: 'Weeks 1–6. Closed book, about ' + Math.round(c.finalMinutes / 2) + ' minutes. Unseen questions.', final: 'All twelve weeks plus cumulative problems. Closed book, ' + c.finalMinutes + ' minutes, as the syllabus requires.', challenge: 'One question from every week. Pass at 85% to show what you know; take it 1–2 weeks after the final as your second cumulative assessment.' }[kind];
       App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="#course-' + hashCode(code) + '">← ' + code + ' ' + esc(c.title) + '</a></div><div class="ex-card"><span class="eyebrow">' + code + ' · ' + title + '</span><h1 style="font-size:var(--s-xl)">' + esc(title) + '</h1><p class="muted">' + esc(desc) + '</p>' +
-        '<ul class="checklist"><li><span class="tick"></span><span>Scrap paper, a pencil' + (c.level === 'college' || c.level === 'graduate' || c.level === 'advanced' || c.level === 'professional' ? ', a basic calculator for numerical questions (the NAPLEX gives you an on-screen calculator)' : '') + ' and a quiet ' + (kind === 'challenge' ? 'half hour' : 'block of time') + '.</span></li><li><span class="tick"></span><span>No notes, answer key, documentation or AI. The tutor is switched off.</span></li><li><span class="tick"></span><span>Work every problem fully before you enter the answer. In Python questions you may run your code as often as you like before you submit it.</span></li></ul>' +
+        '<ul class="checklist"><li><span class="tick"></span><span>Scrap paper, a pencil' + (c.level === 'college' || c.level === 'graduate' || c.level === 'advanced' || c.level === 'professional' ? ', a calculator and a periodic table' : '') + ' and a quiet ' + (kind === 'challenge' ? 'half hour' : 'block of time') + '.</span></li><li><span class="tick"></span><span>No notes, answer key, documentation or AI. The tutor is switched off.</span></li><li><span class="tick"></span><span>Work every problem fully before you enter the answer. In Python questions you may run your code as often as you like before you submit it.</span></li></ul>' +
         '<div class="row"><button class="btn btn-primary" id="begin">Begin</button><a class="btn btn-quiet" href="#course-' + hashCode(code) + '">Not now</a></div></div></div></div>');
       $('#begin').addEventListener('click', () => runRoute(m[0], () => examSession(code, kind, content)));
     });
@@ -622,67 +622,99 @@
 
   // ---------- practice exams: one long, timed, mixed sitting drawn from across the courses ----------
   // A practice exam is a blueprint: areas, each with a weight and the lessons that feed it. Questions keep to the
-  // formats of the licensure exams (one best answer, select all that apply, a typed number). A patient's questions
+  // formats of placement exams (one best answer, select all that apply, a typed number, a structure to click). The questions on one record of data
   // stay together and in order, as a profile's do on the exam, and a lesson with a generator adds fresh problems.
   const ALLW = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
   const whole = (codes) => codes.map((c) => [c, ALLW]);
-  const MOCK_TYPES = { mc: 1, ms: 1, num: 1 };
+  const MOCK_TYPES = { mc: 1, ms: 1, num: 1, mol: 1 };
   const DRILL_N = 25;   // questions in a one-area drill
+  const R = (a, b) => { const out = []; for (let w = a; w <= b; w++) out.push(w); return out; };
+  // The five multiple-choice sittings have the length and time of the American Chemical Society exam most often used
+  // for graduate placement in that area (read from the ACS Exams Institute's list in December 2026). The areas inside
+  // each sitting, and their weights, are this school's own: the ACS exams are secure and publish no blueprint.
   const MOCKS = {
-    naplex: {
-      eyebrow: 'For the NAPLEX', title: 'NAPLEX-style practice exam', perQ: 1.6, sizes: [225, 100, 50], breaks: 2,
-      lede: 'Questions from the pharmacy courses in the proportions of the NAPLEX content outline: 25% foundational knowledge, 25% the medication use process, 40% assessment and treatment planning, and 5% each for professional practice and for management and leadership. The full sitting is 225 questions in six hours, 1.6 minutes a question.',
-      rules: ['The real exam is 225 questions, 200 of them scored, in six hours, with two optional 10-minute breaks that do not count against the time. The 225-question sitting here gives you the same two, and stops its clock for up to 10 minutes each; the shorter sittings have none.',
-        'Most questions sit on a patient record. Read the last sentence of the question first, then the record.'],
+    organic: {
+      eyebrow: 'Graduate placement: organic chemistry', title: 'Organic chemistry practice exam', perQ: 110 / 70, sizes: [70, 35],
+      lede: 'Seventy questions in 110 minutes, the length of the full-year organic chemistry exam of the American Chemical Society that many graduate programs use for placement. Questions come from both organic chemistry courses, structure determination, advanced organic chemistry and the organic lessons of the review course.',
+      rules: ['Many questions show a structure. Some ask you to choose among structures, and some ask you to click an atom, a bond or a group on one.',
+        'Have scrap paper and a pencil: nearly every mechanism and synthesis question is faster drawn than held in your head.'],
       domains: [
-        { name: 'Foundational knowledge for pharmacy practice', short: 'Foundational knowledge', w: 25, from: whole(['D2', 'D3', 'D6', 'D7', 'D10', 'D12', 'D13']).concat([['P1', [2, 3, 4, 6, 9]]]) },
-        { name: 'Medication use process', short: 'Medication use process', w: 25, from: whole(['D9', 'D11', 'E1', 'E2']).concat([['P1', [5, 7, 8, 10]]]) },
-        { name: 'Person-centered assessment and treatment planning', short: 'Assessment and treatment planning', w: 40, from: whole(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12', 'D8']).concat([['P2', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]]]) },
-        { name: 'Professional practice', short: 'Professional practice', w: 5, from: [['D1', [1, 5, 6, 7, 8, 9, 10]], ['D15', [12]], ['P3', [1]]] },
-        { name: 'Pharmacy management and leadership', short: 'Management and leadership', w: 5, from: whole(['D16']).concat([['P3', [2]]]) },
+        { name: 'Structure, bonding, stereochemistry and acidity', short: 'Structure and stereochemistry', w: 20, from: [['C14', R(1, 5)], ['U8', R(1, 4)], ['R1', [1, 2]]] },
+        { name: 'Substitution, elimination and addition', short: 'Substitution, elimination, addition', w: 20, from: [['C14', R(6, 11)], ['U8', R(5, 8)], ['R1', [3, 4]]] },
+        { name: 'Carbonyl, aromatic and amine chemistry, and biomolecules', short: 'Carbonyl and aromatic chemistry', w: 25, from: [['C15', R(2, 12)], ['U8', [9, 10]], ['R1', [5, 6]]] },
+        { name: 'Spectroscopy and structure determination', short: 'Spectroscopy', w: 20, from: [['C14', [12]], ['C15', [1]], ['U7', R(1, 12)], ['R1', [7]]] },
+        { name: 'Synthesis, pericyclic and radical reactions', short: 'Synthesis and pericyclic reactions', w: 15, from: [['U8', [11, 12]], ['R1', [8]]] },
       ],
     },
-    foundations: {
-      eyebrow: 'For the NAPLEX, its first two domains', title: 'Foundations practice exam', perQ: 1.6, sizes: [100, 50], breaks: 1,
-      lede: 'The two domains that make up half of the NAPLEX, foundational knowledge and the medication use process, to the blueprint of the first review course: 26% calculations, 18% pharmaceutical science, 18% prescriptions and orders, 14% evidence and statistics, 14% immunization and medication handling, and 10% compounding. The full sitting is 100 questions in 2 hours 40 minutes.',
-      rules: ['The blueprint is this school\'s own, written for planning; it is not the exam\'s. The 100-question sitting has one break that stops its clock for up to 10 minutes.',
+    inorganic: {
+      eyebrow: 'Graduate placement: inorganic chemistry', title: 'Inorganic chemistry practice exam', perQ: 110 / 60, sizes: [60, 30],
+      lede: 'Sixty questions in 110 minutes, the length of the American Chemical Society inorganic chemistry exam. Questions come from the two inorganic chemistry courses and the inorganic lessons of the review course.',
+      rules: ['Keep a periodic table beside you; the exam gives you one. A character table needed for a symmetry question is printed in the question.'],
+      domains: [
+        { name: 'Atomic structure, bonding, symmetry and molecular orbitals', short: 'Bonding and symmetry', w: 30, from: [['U2', R(1, 5)], ['U9', R(1, 4)], ['R1', [9]]] },
+        { name: 'Solids, acids and bases, redox and the main group', short: 'Solids, acids, redox, main group', w: 25, from: [['U2', R(6, 10)], ['U9', [12]], ['R1', [10]]] },
+        { name: 'Coordination chemistry: structure, bonding, spectra and mechanisms', short: 'Coordination chemistry', w: 30, from: [['U2', [11, 12]], ['U9', R(5, 8)], ['R1', [11]]] },
+        { name: 'Organometallic and bioinorganic chemistry', short: 'Organometallic and bioinorganic', w: 15, from: [['U9', [9, 10, 11]], ['R1', [12]]] },
+      ],
+    },
+    physical: {
+      eyebrow: 'Graduate placement: physical chemistry', title: 'Physical chemistry practice exam', perQ: 2, sizes: [55, 28],
+      lede: 'Fifty-five questions in 110 minutes, the length of the American Chemical Society comprehensive physical chemistry exam. Questions come from the three physical chemistry courses and the physical lessons of the review course.',
+      rules: ['Have a calculator. Constants a question needs are given in it; the gas constant and the Planck, Boltzmann, Avogadro and Faraday constants you should know by sight in the units you use.',
         'Type a calculated answer as a number, in the unit and to the rounding the question asks for.'],
       domains: [
-        { name: 'Pharmaceutical science: pharmacology, pharmacokinetics and pharmaceutics', short: 'Pharmaceutical science', w: 18, from: whole(['D3', 'D6', 'D7', 'D10']).concat([['P1', [2]]]) },
-        { name: 'Calculations', short: 'Calculations', w: 26, from: whole(['D2']).concat([['P1', [3, 4]]]) },
-        { name: 'Compounding', short: 'Compounding', w: 10, from: whole(['D11']).concat([['P1', [5]]]) },
-        { name: 'Drug development, evidence and statistics', short: 'Evidence and statistics', w: 14, from: whole(['D12']).concat([['D1', [4]], ['P1', [6]]]) },
-        { name: 'Prescriptions, orders and substitution', short: 'Prescriptions and orders', w: 18, from: [['P1', [7]], ['D1', [5]], ['E1', [1, 2]], ['E2', [1, 2]]] },
-        { name: 'Immunization and medication handling', short: 'Immunization and handling', w: 14, from: [['P1', [8]], ['D9', [9, 10]], ['E1', [3]]] },
+        { name: 'Thermodynamics, phase and chemical equilibrium, and electrochemistry', short: 'Thermodynamics', w: 35, from: [['U3', R(1, 12)], ['R2', R(1, 4)]] },
+        { name: 'Quantum chemistry and spectroscopy', short: 'Quantum chemistry and spectroscopy', w: 35, from: [['U4', R(1, 12)], ['R2', [5, 6, 7]]] },
+        { name: 'Statistical thermodynamics, kinetics and dynamics', short: 'Statistical thermodynamics and kinetics', w: 30, from: [['U5', R(1, 12)], ['R2', [8]]] },
       ],
     },
-    law: {
-      eyebrow: 'For the MPJE and the Uniform MPJE', title: 'Pharmacy law practice exam', perQ: 1.25, sizes: [120, 60, 30],
-      lede: 'Questions from the law course and the law review on federal law and the principles that are uniform across states, scored by the areas of the Uniform MPJE content outline, with its last two together. The full sitting is 120 questions in two and a half hours, the length of the law exams. It cannot test the law of your own state: that comes from your board\'s statutes and rules.',
-      rules: ['The real law exams are adaptive and this one is not: every question here counts the same. Each area is drawn in proportion to the questions the two law courses hold in it, not to the weights of an exam\'s outline.',
-        'The 120-question sitting uses nearly every question of these kinds in the two law courses, so after those courses you will have met most of them, and a second sitting is largely the same questions in a new order. Sit it for pace and stamina, and read its score as an upper bound.',
-        'Where a question turns on a state rule, the rule is stated in the question. Never answer from the rule of the state you know.'],
-      // no weights: each area is drawn in proportion to the questions it holds, because the two courses cannot
-      // supply the outline's shares at full length (its fourth area, operations, is half of one lesson here)
+    analytical: {
+      eyebrow: 'Graduate placement: analytical chemistry', title: 'Analytical chemistry practice exam', perQ: 2.2, sizes: [50, 25],
+      lede: 'Fifty questions in 110 minutes, the length of the American Chemical Society analytical chemistry exam. Questions come from quantitative analysis, instrumental analysis and the analytical lessons of the review course.',
+      rules: ['Have a calculator. Critical values of t, F and Q that a question needs are given in it.',
+        'Type a calculated answer as a number, in the unit and to the rounding the question asks for.'],
       domains: [
-        { name: 'Pharmacy and pharmacist practice', short: 'Pharmacy and pharmacist practice', from: [['D15', [2, 3, 10]], ['P4', [2, 3, 4]]] },
-        { name: 'Medication use process', short: 'Medication use process', from: [['D15', [4, 6, 8, 9]], ['P4', [5, 6, 7, 8]]] },
-        { name: 'Regulatory authority and legal obligations, with pharmacy operations', short: 'Regulation and operations', from: [['D15', [1, 5, 7, 11]], ['P4', [9, 10, 11]]] },
+        { name: 'Statistics, calibration and sampling', short: 'Statistics and calibration', w: 20, from: [['U1', R(1, 5)], ['U6', [1]], ['R2', [9]]] },
+        { name: 'Equilibria and titrations', short: 'Equilibria and titrations', w: 30, from: [['U1', R(6, 11)], ['R2', [10]]] },
+        { name: 'Electroanalytical methods and spectroscopy', short: 'Electrochemistry and spectroscopy', w: 30, from: [['U1', [12]], ['U6', [2, 3, 4, 5, 6, 11]], ['R2', [11]]] },
+        { name: 'Separations and mass spectrometry', short: 'Separations and mass spectrometry', w: 20, from: [['U6', [7, 8, 9, 10, 12]], ['R2', [12]]] },
+      ],
+    },
+    biochem: {
+      eyebrow: 'Graduate placement: biochemistry', title: 'Biochemistry practice exam', perQ: 2, sizes: [60, 30],
+      lede: 'Sixty questions in 120 minutes, the length of the American Chemical Society biochemistry exam. Questions come from the biochemistry course, the three courses on proteins, metabolism and nucleic acids, and the biochemistry review course.',
+      rules: ['Pathway questions give the names you need. Structures of the twenty amino acids, the bases and the common sugars you are expected to know.'],
+      domains: [
+        { name: 'Proteins and enzymes', short: 'Proteins and enzymes', w: 30, from: [['C16', R(1, 4)], ['B1', R(1, 12)], ['R3', R(1, 4)]] },
+        { name: 'Metabolism and bioenergetics', short: 'Metabolism', w: 40, from: [['C16', R(5, 12)], ['B2', R(1, 12)], ['R3', R(5, 8)]] },
+        { name: 'Nucleic acids and gene expression', short: 'Nucleic acids and gene expression', w: 30, from: [['B3', R(1, 12)], ['R3', [9, 10, 11]]] },
+      ],
+    },
+    written: {
+      eyebrow: 'Biochemistry and molecular biology, in your own words', title: 'Biochemistry free-response set', perQ: 5, sizes: [12], types: { self: 1 }, noDrill: true,
+      lede: 'Twelve questions to answer in writing in one hour, three on each of the four core concepts that the American Society for Biochemistry and Molecular Biology builds its degree programs and its certification exam around. You write on paper, then compare your answer with a model answer and its marking points and mark it yourself.',
+      rules: ['Write each answer in full before you ask for the model answer, and mark yourself against its points strictly: a point you would have made, but did not write, is not on the page.',
+        'This set cannot be marked by the page. Its score is your own judgment, so use it to find what to study, not to rank yourself.'],
+      domains: [
+        { name: 'Energy is required by and transformed in biological systems', short: 'Energy', w: 25, from: [['C16', R(5, 12)], ['B2', R(1, 12)], ['R3', R(5, 8)]] },
+        { name: 'Macromolecular structure determines function and regulation', short: 'Structure and function', w: 25, from: [['C16', R(1, 4)], ['B1', R(1, 12)], ['R3', R(1, 4)]] },
+        { name: 'Information storage and flow are dynamic and interactive', short: 'Information', w: 25, from: [['B3', R(1, 12)], ['R3', [9, 10, 11]]] },
+        { name: 'Discovery requires objective measurement, quantitative analysis and clear communication', short: 'Discovery', w: 25, from: [['B6', R(1, 12)], ['R3', [12]]] },
       ],
     },
   };
   App.MOCKS = MOCKS;
   const mockCodes = (id) => Array.from(new Set([].concat.apply([], MOCKS[id].domains.map((d) => d.from.map((f) => f[0])))));
   const fmtMin = (m) => (m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min');
-  // the units one area can supply: a question on its own, or all the questions on one patient, in their order
-  function mockUnits(dom, di, contents) {
-    const units = [];
+  // the units one area can supply: a question on its own, or all the questions on one record of data, in their order
+  function mockUnits(dom, di, contents, types) {
+    const units = [], TYPES = types || MOCK_TYPES;
     dom.from.forEach((f) => {
       const code = f[0], weeks = f[1], content = contents[code];
       if (!content) return;
       const groups = new Map();
       const add = (x, gkey) => {
-        if (!MOCK_TYPES[x.item.type]) return;
+        if (!TYPES[x.item.type]) return;
         x.dom = di;
         if (!gkey) { units.push({ items: [x] }); return; }
         if (!groups.has(gkey)) { const u = { items: [] }; groups.set(gkey, u); units.push(u); }
@@ -692,7 +724,7 @@
         const L = App.lessonAt(content, w);
         if (!L) return;
         itemsFrom(L, 'practice').concat(itemsFrom(L, 'quiz')).forEach((x) => add(x, x.item.case ? L.id + '#' + x.item.case.n : null));
-        if (GEN.has(L.id)) for (let k = 0; k < 2; k++) { const g = genItem(L.id); if (g) add(g, null); }
+        if (GEN.has(L.id) && !types) for (let k = 0; k < 2; k++) { const g = genItem(L.id); if (g) add(g, null); }
       });
       if (weeks.length === 12 && content.project) (content.project.exam || []).forEach((it, i) => add({ item: it, key: code + '-P:e' + i, lessonId: code + '-P' }, it.case ? code + '-P#' + it.case.n : null));
     });
@@ -709,7 +741,7 @@
   // `only` confines the sitting to one area: a drill, the re-test after a weak area has been repaired
   function mockSession(id, n, contents, only) {
     const M = MOCKS[id], one = only != null;
-    const pools = M.domains.map((d, di) => (!one || di === only ? shuffle(mockUnits(d, di, contents)) : []));
+    const pools = M.domains.map((d, di) => (!one || di === only ? shuffle(mockUnits(d, di, contents, M.types)) : []));
     const have = pools.map((units) => units.reduce((a, u) => a + u.items.length, 0));
     const want = one ? M.domains.map((d, i) => (i === only ? n : 0)) : mockQuotas(M.domains.map((d, i) => d.w || have[i]), n);
     const chosen = [];
@@ -725,7 +757,7 @@
   }
   App.mockSession = mockSession;
   // how many questions each area of an exam can supply (the tests hold this against the largest sitting)
-  App.mockPool = (id, contents) => MOCKS[id].domains.map((d, di) => mockUnits(d, di, contents).reduce((a, u) => a + u.items.length, 0));
+  App.mockPool = (id, contents) => MOCKS[id].domains.map((d, di) => mockUnits(d, di, contents, MOCKS[id].types).reduce((a, u) => a + u.items.length, 0));
   App.route(/^practice-exams$/, () => {
     const card = (id) => {
       const M = MOCKS[id], past = (Store.data.tests['mock-' + id] || []).slice(-3).reverse();
@@ -733,15 +765,16 @@
         '<div class="row">' + M.sizes.map((n, k) => '<a class="btn btn-sm' + (k ? '' : ' btn-primary') + '" href="#practice-exam-' + id + '-' + n + '">' + n + ' questions · ' + fmtMin(Math.round(n * M.perQ)) + '</a>').join('') + '</div>' +
         (past.length ? '<p class="faint" style="font-size:var(--s-xs)">Your last sittings: ' + past.map((t) => Math.round(t.score * 100) + '% of ' + t.n + ' on ' + App.fmtDate(t.ts)).join('; ') + '.</p>' : '') + '</div>';
     };
+    const drills = Object.keys(MOCKS).filter((id) => !MOCKS[id].noDrill);
     App.mount('<div class="wrap"><div class="section"><span class="eyebrow">Practice exams</span><h1 class="lesson-title">A long sitting, mixed and timed</h1>' +
-      '<p class="lesson-summary">A practice exam draws questions from across the pharmacy courses, mixes the subjects the way an exam does, and keeps a clock. Each sitting is drawn afresh, and the calculation lessons add problems with new numbers. You answer in order and cannot go back, nothing is marked until the end, and the results show your score by area and send every miss to your error log.</p></div>' +
+      '<p class="lesson-summary">Graduate programs in chemistry test new students in organic, inorganic, physical and analytical chemistry, and often biochemistry, to decide which courses they still need. Each practice exam here has the length and the clock of the exam most often used for that purpose, draws its questions afresh from the courses that teach the area, and marks nothing until the end. The results show your score by topic and send every miss to your error log.</p></div>' +
       '<div class="grid" style="margin-top:12px">' + Object.keys(MOCKS).map(card).join('') + '</div>' +
       '<h2 style="font-size:var(--s-lg);margin-top:26px">One area at a time</h2>' +
       '<p class="muted" style="max-width:70ch">A drill is ' + DRILL_N + ' questions from a single area, on the same clock and under the same rules. It is the re-test for an area you have worked on since a full sitting. An area that holds few questions will show you many of them again, and the results say how many it holds.</p>' +
-      '<div class="grid" style="margin-top:12px">' + Object.keys(MOCKS).map((id) => { const M = MOCKS[id];
+      '<div class="grid" style="margin-top:12px">' + drills.map((id) => { const M = MOCKS[id];
         return '<div class="panel stack" style="gap:10px"><span class="eyebrow">' + esc(M.title) + '</span><p class="faint" style="font-size:var(--s-xs)">' + DRILL_N + ' questions · ' + fmtMin(Math.round(DRILL_N * M.perQ)) + ' each</p>' +
           '<div class="row">' + M.domains.map((d, i) => '<a class="btn btn-sm" href="#practice-drill-' + id + '-' + (i + 1) + '">' + esc(d.short) + '</a>').join('') + '</div></div>'; }).join('') + '</div>' +
-      '<p class="muted" style="margin-top:18px;max-width:70ch">These are this school\'s own questions and not an official practice exam, so some you will have met in the lessons, and a score here is a planning signal and not a prediction. Check nabp.pharmacy for the current exam rules and for any official practice assessment.</p></div>');
+      '<p class="muted" style="margin-top:18px;max-width:70ch">These are this school\'s own questions and not exams of the American Chemical Society, whose exams are secure and are sold only to instructors. Some questions you will have met in the lessons, the topics inside each sitting and their weights are this school\'s choice, and a score here is a planning signal and not a prediction. Every department sets its own placement exams and rules: ask the one you are joining what it uses, and when.</p></div>');
   }, 'courses');
   App.route(/^practice-exam-([a-z]+)-(\d+)$/, (m) => {
     const id = m[1], n = +m[2], M = MOCKS[id];
@@ -750,7 +783,7 @@
     const minutes = Math.round(n * M.perQ);
     App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="#practice-exams">← Practice exams</a></div><div class="ex-card"><span class="eyebrow">' + esc(M.eyebrow) + '</span>' +
       '<h1 style="font-size:var(--s-xl)">' + esc(M.title) + '</h1><p class="muted">' + n + ' questions in ' + fmtMin(minutes) + ', closed book. Questions come in order and you cannot go back; answers are reviewed at the end.</p>' +
-      '<ul class="checklist">' + ['Scrap paper, a pencil, a basic calculator and a quiet ' + fmtMin(minutes) + '. The page does not save a sitting in progress, so keep this tab open until you finish.'].concat(M.rules).map((t) => '<li><span class="tick"></span><span>' + esc(t) + '</span></li>').join('') + '</ul>' +
+      '<ul class="checklist">' + ['Scrap paper, a pencil, a calculator, a periodic table and a quiet ' + fmtMin(minutes) + '. The page does not save a sitting in progress, so keep this tab open until you finish.'].concat(M.rules).map((t) => '<li><span class="tick"></span><span>' + esc(t) + '</span></li>').join('') + '</ul>' +
       '<div class="row"><button class="btn btn-primary" id="begin">Begin</button><a class="btn btn-quiet" href="#practice-exams">Not now</a></div></div></div></div>');
     $('#begin').addEventListener('click', async () => {
       App.mount('<div class="wrap"><div class="loading">Drawing your questions…</div></div>');
@@ -762,12 +795,12 @@
   }, 'courses');
   App.route(/^practice-drill-([a-z]+)-(\d+)$/, (m) => {
     const id = m[1], a = +m[2] - 1, M = MOCKS[id];
-    if (!M || !M.domains[a]) return App.go('practice-exams');
+    if (!M || M.noDrill || !M.domains[a]) return App.go('practice-exams');
     if (App.sessions[m[0]]) return renderSession(App.sessions[m[0]]);
     const D = M.domains[a], minutes = Math.round(DRILL_N * M.perQ);
     App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="#practice-exams">← Practice exams</a></div><div class="ex-card"><span class="eyebrow">' + esc(M.title) + ', one area</span>' +
       '<h1 style="font-size:var(--s-xl)">' + esc(D.name) + '</h1><p class="muted">' + DRILL_N + ' questions in ' + fmtMin(minutes) + ', closed book. Questions come in order and you cannot go back; answers are reviewed at the end.</p>' +
-      '<ul class="checklist">' + ['Scrap paper, a pencil, a basic calculator and a quiet ' + fmtMin(minutes) + '. The page does not save a sitting in progress, so keep this tab open until you finish.',
+      '<ul class="checklist">' + ['Scrap paper, a pencil, a calculator, a periodic table and a quiet ' + fmtMin(minutes) + '. The page does not save a sitting in progress, so keep this tab open until you finish.',
         'Every question comes from this one area, drawn afresh from the lessons that feed it. If the area holds fewer than ' + DRILL_N + ' questions, the drill is all of them.',
         'Use it after you have worked on the area, not instead of that work, and read a change of a few questions on a set this size as possibly chance.'].map((t) => '<li><span class="tick"></span><span>' + esc(t) + '</span></li>').join('') + '</ul>' +
       '<div class="row"><button class="btn btn-primary" id="begin">Begin</button><a class="btn btn-quiet" href="#practice-exams">Not now</a></div></div></div></div>');
@@ -889,21 +922,23 @@
   // ---------- starting point: choose a stage, test out with course challenges ----------
   const STARTS = [
     { key: 'K', who: 'Children starting school, ages about 5 to 11, with a grown-up.', begin: ['K1', 'K4', 'K7'], also: ['K2', 'K3', 'K5', 'K6', 'K8', 'K9', 'K10', 'K11'],
-      note: 'Start math, reading and science together, 15–30 minutes a day. Measuring and counting carefully is the habit everything later rests on: a kitchen scale, measuring cups and a ruler are all you need, and never real medicines.' },
-    { key: 'J', who: 'Grades 6 to 8, or anyone who finished elementary math and reading.', begin: ['J1', 'J4', 'J5'], also: ['J2', 'J3', 'J6', 'J7', 'J8', 'J9'],
-      note: 'Take one math, one English, one science and one of history or programming at a time. Ratios and proportions (J1, J2) are the arithmetic of every dose and concentration later.' },
+      note: 'Start math, reading and science together, 15–30 minutes a day. Measuring and counting carefully is the habit everything later rests on: a kitchen scale, measuring cups and a ruler are all you need.' },
+    { key: 'J', who: 'Grades 6 to 8, or anyone who finished elementary math and reading.', begin: ['J1', 'J4', 'J6'], also: ['J2', 'J3', 'J5', 'J7', 'J8', 'J9'],
+      note: 'Take one math, one English, one science and one of history or programming at a time. Ratios and proportions (J1, J2) are the arithmetic of every mole calculation later, and physical science (J6) is the first look at atoms and energy.' },
     { key: 'H', who: 'Grades 9 to 12, or adults rebuilding high-school foundations.', begin: ['H1', 'H8', 'H10'], also: ['H2', 'H3', 'H4', 'H5', 'H6', 'H7', 'H9', 'H14'],
-      note: 'Algebra (H1), chemistry (H8) and English first; biology (H7), statistics (H6), precalculus (H4) and calculus (H5) matter most for the pre-pharmacy sciences and pharmacokinetics. Python (H14) prepares the informatics course.' },
-    { key: 'C', who: 'College students and career changers working through the pre-pharmacy sciences.', begin: ['C1', 'C3'], also: ['C2', 'C4', 'C10', 'C13', 'C14'],
-      note: 'Start general biology (C1) and general chemistry (C3) together, then their second courses and anatomy and physiology (C10, C11). Organic chemistry (C5, C6) leads to biochemistry (C8) and medicinal chemistry; microbiology (C12) leads to the infectious disease courses; statistics (C13) leads to drug information. Programs set their own prerequisites, so check the ones you plan to apply to.' },
-    { key: 'D', who: 'Pharmacy students, or anyone with the sciences behind them starting the PharmD material.', begin: ['D1', 'D2'], also: ['D3', 'D6', 'D9', 'D10', 'D15'],
-      note: 'Start the introduction to pharmacy (D1) and pharmaceutical calculations (D2) together: calculations run through everything else, so practice them daily. Then pharmacology (D6) and the patient care process (D9), which the pharmacotherapy courses (T1–T12) assume; pharmacokinetics (D10) leads to clinical pharmacokinetics (D13); law (D15) leads to the law review.' },
-    { key: 'T', who: 'Students ready for pharmacotherapy by body system, after pharmacology and the patient care process.', begin: ['T1', 'T7'], also: ['T2', 'T3', 'T4', 'T5', 'T6', 'T9', 'T10'],
-      note: 'Cardiovascular (T1, T2) and infectious disease (T7, T8) carry the most exam weight; take them early and keep them warm. Each course runs on patient cases: read the record, decide, then compare with the plan and the guideline it came from.' },
-    { key: 'E', who: 'Students in or approaching the final practice year.', begin: ['E1'], also: ['E2'],
-      note: 'These two courses rehearse the advanced practice experiences on paper: a simulated week in a community pharmacy and ambulatory clinic (E1), and inpatients followed through rounds, consults and discharge (E2). Take them after the pharmacotherapy courses they draw on.' },
-    { key: 'P', who: 'Graduates and final-year students preparing for the NAPLEX or a law exam.', begin: ['P1', 'P4'], also: ['P2', 'P3'],
-      note: 'P1 covers the NAPLEX\'s foundational science and medication-use domains, P2 its largest domain of patient-profile treatment planning, and P3 the last two domains plus full-length practice exams; P4 is the law review for the MPJE and the Uniform MPJE. Work P2 alongside the therapeutic areas you are weakest in, and check NABP\'s current pages and your board\'s rules before you schedule.' },
+      note: 'Algebra (H1), chemistry (H8) and English first. Precalculus (H4) and calculus (H5) open general chemistry and physics; physics (H9) and biology (H7) open the college sciences; Python (H14) prepares scientific computing.' },
+    { key: 'C', who: 'College students and career changers starting the college sciences.', begin: ['C1', 'C4'], also: ['C2', 'C3', 'C9', 'C12', 'C14'],
+      note: 'Start general chemistry (C1) and calculus II (C4) together, then general chemistry II (C2) with laboratory safety (C3) and physics (C9). Organic chemistry (C14, C15) follows general chemistry; multivariable calculus (C5), linear algebra (C6) and physics II (C10) are what physical chemistry needs; biology (C12) leads to biochemistry (C16).' },
+    { key: 'U', who: 'Students with general and organic chemistry, calculus and physics behind them.', begin: ['U1', 'U2'], also: ['U3', 'U4', 'U7', 'U8', 'U14'],
+      note: 'Analytical (U1) and inorganic chemistry (U2) need only general chemistry, so they come first. Physical chemistry runs thermodynamics (U3), then quantum chemistry (U4), then statistical thermodynamics and kinetics (U5). Structure determination (U7) and advanced organic chemistry (U8) follow organic chemistry II. Take chemical information and communication (U14) early: every later course uses it.' },
+    { key: 'B', who: 'Students with a first course in biochemistry who want the biochemistry and molecular biology of a degree in the field.', begin: ['B1', 'B2'], also: ['B3', 'B4', 'B5', 'B6'],
+      note: 'Proteins and enzymes (B1) and metabolism (B2) can run side by side; nucleic acids (B3) also needs genetics (C17). Biophysical chemistry (B5) needs thermodynamics (U3). Biochemical methods (B6) is taught on supplied data: it shows how experiments are designed and read, and it cannot replace the bench.' },
+    { key: 'E', who: 'Students who want more mathematics for physical and computational chemistry.', begin: ['E1'], also: ['E2'],
+      note: 'Fourier methods and partial differential equations (E1) stand behind spectroscopy, diffraction and quantum mechanics; numerical analysis (E2) stands behind every simulation. Neither is required.' },
+    { key: 'R', who: 'Graduates, and final-year students, about to sit a department\'s placement exams.', begin: ['R1', 'R2'], also: ['R3'],
+      note: 'R1 reviews organic and inorganic chemistry, R2 physical and analytical chemistry, and R3 biochemistry. Each ends in a timed practice exam of the length departments commonly use. Ask your department which areas it tests and what counts as a pass, and review your weakest area first.' },
+    { key: 'G', who: 'First-year graduate students, and anyone who wants the first-year graduate courses.', begin: ['G9'], also: ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8'],
+      note: 'Take the courses of your own subfield and one or two outside it, as departments ask for breadth: organic (G1, G2), inorganic (G3), physical (G4, G5), analytical (G6) or biochemistry (G7, G8). The research apprenticeship (G9) runs alongside all of them: reading the literature, cumulative exams and the research proposal.' },
   ];
   App.route(/^start$/, () => {
     const chips = (arr) => arr.map((c) => App.codeTag(c) + ' <span class="faint">' + esc(COURSES.get(c).title) + '</span>').join('<br>');
@@ -916,7 +951,7 @@
           '<div class="stack" style="gap:4px"><b>Begin with</b><div style="font-size:var(--s-sm)">' + chips(st.begin) + '</div></div>' +
           (st.also.length ? '<div class="stack" style="gap:4px"><b>Then, or alongside</b><div style="font-size:var(--s-sm)">' + chips(st.also) + '</div></div>' : '') +
           '<p class="faint" style="font-size:var(--s-xs)">' + esc(st.note) + '</p>' +
-          '<div class="row"><a class="btn btn-primary btn-sm" href="#course-' + hashCode(st.begin[0]) + '">Open ' + st.begin[0] + '</a>' + challenge(st.begin.slice(0, 2)) + (st.key === 'P' ? '<a class="btn btn-sm" href="#practice-exams">Practice exams</a>' : '') + '</div></div>';
+          '<div class="row"><a class="btn btn-primary btn-sm" href="#course-' + hashCode(st.begin[0]) + '">Open ' + st.begin[0] + '</a>' + challenge(st.begin.slice(0, 2)) + (st.key === 'R' ? '<a class="btn btn-sm" href="#practice-exams">Practice exams</a>' : '') + '</div></div>';
       }).join('') + '</div>' +
       '<p class="muted" style="margin-top:18px;max-width:70ch">Not sure? Start one stage lower than you think and test out quickly. Gaps in early math and reading are the most common reason later courses feel hard.</p></div>');
   }, 'start');

@@ -407,7 +407,7 @@
   function caseText(it) {
     const c = it.case;
     if (!c) return '';
-    return 'Simulation "' + plain(c.title) + '". Exhibits:\n' + c.exhibits.map((e) => '[' + e.tab + ']\n' + e.body).join('\n');
+    return 'Record of data "' + plain(c.title) + '". Tabs:\n' + c.exhibits.map((e) => '[' + e.tab + ']\n' + e.body).join('\n');
   }
 
   // ---------- the exhibits of a task-based simulation ----------
@@ -418,9 +418,8 @@
     const tabs = c.exhibits.map((e, k) => '<button type="button" role="tab" class="cr-tab' + (k === q.tab ? ' on' : '') + '" aria-selected="' + (k === q.tab) + '" data-tab="' + k + '">' +
       esc(e.tab) + (e.new ? ' <span class="cr-new">Updated</span>' : '') + '</button>').join('');
     const e = c.exhibits[q.tab] || c.exhibits[0];
-    const PPCP = {collect: 'Collect', assess: 'Assess', plan: 'Plan', implement: 'Implement', 'follow up': 'Follow up'};
-    const step = it.ppcp && PPCP[it.ppcp] ? '<span class="cr-step">' + esc(PPCP[it.ppcp]) + '</span>' : '';
-    return '<section class="cr" aria-label="Patient record"><div class="cr-head"><span class="eyebrow">Patient record</span><b>' + mdi(c.title) + '</b>' + step + '</div>' +
+    const step = '';
+    return '<section class="cr" aria-label="Record of data"><div class="cr-head"><span class="eyebrow">Record</span><b>' + mdi(c.title) + '</b>' + step + '</div>' +
       '<div class="cr-tabs" role="tablist" aria-label="Record tabs">' + tabs + '</div><div class="cr-body" role="tabpanel">' + md(e.body) + '</div></section>';
   }
   function wireExhibits(s, q) {

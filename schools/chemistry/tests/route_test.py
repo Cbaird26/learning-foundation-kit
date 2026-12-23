@@ -1,4 +1,4 @@
-"""Visit every route of the built Pharmacy site and report page errors, KaTeX errors, view errors and phone overflow.
+"""Visit every route of the built Chemistry site (every tool, practice exam and drill included) and report page errors, KaTeX errors, view errors and phone overflow.
 usage: python3 route_test.py SITE_HTML [CODES,...|all] [desk|phone]      (the last argument runs one width only)"""
 import sys, os, json, threading, http.server, functools, socketserver, tempfile, shutil
 from playwright.sync_api import sync_playwright
@@ -17,11 +17,8 @@ class Q(http.server.SimpleHTTPRequestHandler):
 httpd = socketserver.TCPServer(('127.0.0.1', 0), functools.partial(Q, directory=d))
 port = httpd.server_address[1]
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
-routes = ['home', 'courses', 'start', 'errors', 'method', 'path', 'python', 'tools', 'tools-dose', 'tools-conc', 'tools-infuse', 'tools-elec',
-          'tools-kidney', 'tools-pk', 'tools-stats', 'practice-exams', 'practice-exam-naplex-225', 'practice-exam-naplex-100',
-          'practice-exam-naplex-50', 'practice-exam-foundations-100', 'practice-exam-foundations-50', 'practice-exam-law-120',
-          'practice-exam-law-60', 'practice-exam-law-30'] + [f'practice-drill-naplex-{i}' for i in range(1, 6)] + \
-         [f'practice-drill-foundations-{i}' for i in range(1, 7)] + [f'practice-drill-law-{i}' for i in range(1, 4)]
+BASE = ['home', 'courses', 'start', 'errors', 'method', 'path', 'python', 'tools', 'practice-exams']
+routes = list(BASE)   # the tools and the practice exams are read from the page itself, below, so this list cannot go stale
 phone = list(routes)
 for c in codes:
     lc = c.lower()
@@ -48,6 +45,18 @@ with sync_playwright() as p:
         page.on('pageerror', lambda e: problems.append(f"[{tag}] #{cur['h']}: pageerror: {e}"))
         page.goto(f'http://127.0.0.1:{port}/index.html#home')
         page.wait_for_timeout(800)
+        extra = page.evaluate("""() => {
+            const A = window.ToEApp, out = [];
+            const T = A.Tools.TOOLS;
+            (Array.isArray(T) ? T.map((t) => t.id || t.key || t.name) : Object.keys(T)).forEach((k) => out.push('tools-' + k));
+            Object.keys(A.MOCKS).forEach((id) => {
+                const m = A.MOCKS[id];
+                m.sizes.forEach((n) => out.push('practice-exam-' + id + '-' + n));
+                if (!m.noDrill) m.domains.forEach((_, i) => out.push('practice-drill-' + id + '-' + (i + 1)));
+            });
+            return out; }""")
+        assert len([r for r in extra if r.startswith('tools-')]) >= 17 and len([r for r in extra if r.startswith('practice-exam-')]) >= 11, extra
+        rs = BASE + extra + [r for r in rs if r not in BASE]
         for h in rs:
             cur['h'] = h
             page.evaluate(f"location.hash = '{h}'")
