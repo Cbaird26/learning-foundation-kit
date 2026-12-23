@@ -334,11 +334,11 @@ def sql(setup, query):
 ENV['run_c'] = run_c
 ENV['sql'] = sql
 
-# ---------------- the pharmacy module for check expressions: rx.crcl(68, 82, 1.3, True), rx.alligation(70, 5, 20) ----------------
+# ---------------- the chem module for check expressions: chem.molar_mass('C6H12O6'), chem.pH_weak_acid(0.10, 4.76) ----------------
 sys.path.insert(0, '/home/claude/chemistry/src')
-import pyharness as _pyharness  # installs the pharmacy module (the same code the site runs)
-import pharmacy as _pharmacy
-ENV['rx'] = _pharmacy
+import pyharness as _pyharness  # installs the chem module (the same code the site runs)
+import chem as _chem
+ENV['chem'] = _chem
 
 HARNESS = '/home/claude/chemistry/src/pyharness.py'
 
@@ -647,6 +647,21 @@ RX_SAFETY = [
 # A trailing zero ("5.0 g") is a significant figure in chemistry, so it is never flagged here.
 
 
+# The page's Python (Brython) prints very small and very large numbers wrongly through the % operator with an e or g
+# conversion ('%.3g' % 1.2e-7 gives 0e+00); f-strings and format() are right. Chemistry is full of such numbers.
+PCT_FMT = re.compile(r"""(['"])(?:(?!\1).)*%[-+ #0]*\d*(?:\.\d+)?[eEgG](?:(?!\1).)*\1\s*%""")
+
+
+def pct_format_errors(raw, where):
+    out = []
+    for mm in re.finditer(r'```[a-z-]*\n([\s\S]*?)```', raw):
+        first = raw[:mm.start(1)].count('\n') + 1
+        for k, ln in enumerate(mm.group(1).split('\n')):
+            if PCT_FMT.search(ln):
+                out.append(f"{where}:{first + k}: format numbers with an f-string or format(), as in f'{{x:.3g}}': in the page's Python the % operator prints very small and very large numbers wrongly ('%.3g' % 1.2e-7 gives 0e+00)")
+    return out
+
+
 def mask_code(text):
     """The text with fenced blocks, inline code and @case exhibits blanked out (offsets kept, so line numbers hold),
     because a lesson may legitimately quote an error-prone abbreviation inside a prescription or a record."""
@@ -778,6 +793,7 @@ def validate(code, only=None):
             for mm in re.finditer(rx, masked):
                 ln = masked[:mm.start()].count('\n') + 1
                 errs.append(f'{w}:{ln}: {msg}')
+        errs.extend(pct_format_errors(raw, w))
         if re.search(r'suicid|self-harm', raw, re.I) and '988' not in raw:
             errs.append(f'{w}: this lesson mentions suicide or self-harm: say once that people in the United States can call or text 988 (the Suicide & Crisis Lifeline) or go to emergency services, as the brief says')
         if not L.get('title'): errs.append(f'{w}: missing title')
@@ -850,6 +866,7 @@ def validate(code, only=None):
                 for rx, msg in BIAS:
                     for mm in re.finditer(rx, praw):
                         errs.append(f'project.txt:{praw[:mm.start()].count(chr(10)) + 1}: {msg}')
+                errs.extend(pct_format_errors(praw, 'project.txt'))
                 pmask = mask_code(praw)
                 for rx, msg in RX_SAFETY:
                     for mm in re.finditer(rx, pmask):
