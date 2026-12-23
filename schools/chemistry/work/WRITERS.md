@@ -161,6 +161,9 @@ kit's STATUS.md.
 
 ## Waves
 
+`python3 scripts/progress.py` prints where every new course stands (drafted, validated, reviewed), read from the files;
+with `--status` it also writes rows 3 and 4 of this school's table in the kit's STATUS.md.
+
 Run a few writers at a time. A course that others build on goes before them, so that later writers can be told what
 exists.
 
