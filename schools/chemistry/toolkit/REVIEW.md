@@ -30,7 +30,12 @@ system could not have produced.
    values it states, before reading the solution. Use `python3 toolkit/calc.py "<code>"` for the arithmetic, but decide
    yourself what to compute: a `check:` expression is the writer's own setup and proves only that the answer agrees
    with it. Check the units, the sign, the significant figures, the rounding asked for and the tolerance
-   (`python3 tests/tolerance_audit.py --all CODE`). Work each worksheet twice, rounding at every step and rounding only
+   (`python3 tests/tolerance_audit.py --all CODE`). The audit also prints an `EDGE` line for every answer asked to
+   decimal places with a half-unit tolerance whose unrounded value lies near a rounding boundary: a learner who rounds
+   along the way lands on the neighboring value and is marked wrong for sound work. Clear every one (set `tol:` to one
+   unit of the last place asked for, and write `answer:` to one more place than asked), and for the other number items
+   rework the answer once with every intermediate rounded as the solution shows it: if the site's grader would reject
+   that result, widen `tol:` to one unit too. Work each worksheet twice, rounding at every step and rounding only
    at the end, and see that both land inside every cell.
 4. **Every item stands alone.** Items appear one at a time in practice sessions and exams with no article beside
    them. Every constant, atomic mass, equilibrium constant, potential, shift range, critical value and conversion an

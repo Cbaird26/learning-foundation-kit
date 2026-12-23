@@ -20,9 +20,10 @@ the two signals often fall on one line (the isobutyl CH3 groups of ibuprofen), s
 agree, or where the lesson has taught the difference and the prompt says which count is meant.
 
 Where the count depends on something the SMILES does not say (a configuration left open, a carbamate or urea C-N bond, an amide with two
-different groups on nitrogen), the signal counts (different_carbons, different_hydrogens, c_signals to ch3_signals, hydrogen_sets,
+different groups on nitrogen, a charge that can be drawn on more than one atom), the signal counts (different_carbons, different_hydrogens, c_signals to ch3_signals, hydrogen_sets,
 carbon_sets) raise ValueError with the reason, and struct(s).shape_unsure holds it; everything else still works. The engine does not tell
-apart the two hydrogens of a CH2 beside a chirality center. A structure the engine cannot read raises ValueError.
+apart the two hydrogens of a CH2 beside a chirality center, and it reads the one structure written: tautomers that exchange fast (the two
+ring CH of imidazole) are not averaged. A structure the engine cannot read raises ValueError.
 """
 import json
 import os

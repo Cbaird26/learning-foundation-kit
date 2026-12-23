@@ -250,6 +250,15 @@ ok(!/\u2022/.test(M.svg(mol('C[C+](C)C'))), 'a carbocation is drawn without a do
     const got = S.unsure ? null : new Set(m.atoms.filter((a) => a.el === 'C').map((a) => S.cls[a.i])).size;
     ok(got === want, `carbon-13 signals of ${name} (${smi}): the engine says ${got === null ? 'not settled' : got}, expected ${want === null ? 'not settled' : want}`);
   });
+  // ions and radicals: a count is given when the written structure is the whole story, and refused when the charge can sit on several atoms
+  [['acetate', 'CC(=O)[O-]', 2], ['glycine zwitterion', '[NH3+]CC(=O)[O-]', 2], ['tetramethylammonium', 'C[N+](C)(C)C', 1], ['tert-butyl cation', 'C[C+](C)C', 2], ['benzyl cation', '[CH2+]c1ccccc1', 5],
+    ['phenoxide', '[O-]c1ccccc1', 4], ['nitromethane', 'C[N+](=O)[O-]', 1], ['1-butyl-3-methylimidazolium', 'CCCCn1cc[n+](C)c1', 8], ['hydrogen succinate', 'OC(=O)CCC(=O)[O-]', 4],
+    ['cyclopentadienide', '[cH-]1cccc1', null], ['1,3-dimethylimidazolium', 'Cn1cc[n+](C)c1', null], ['the enolate of pentane-2,4-dione', 'CC(=O)C=C(C)[O-]', null], ['allyl cation', 'C=C[CH2+]', null],
+    ['allyl radical', 'C=C[CH2]', null], ['guanidinium (its hydrogens would be miscounted)', 'NC(N)=[NH2+]', null]].forEach(([name, smi, want]) => {
+    const m = mol(smi), S = M.shape(m);
+    const got = S.unsure ? null : new Set(m.atoms.filter((a) => a.el === 'C').map((a) => S.cls[a.i])).size;
+    ok(got === want, `carbon-13 signals of ${name} (${smi}): the engine says ${got === null ? 'not settled' : got}, expected ${want === null ? 'not settled' : want}`);
+  });
   // the same analysis decides which parts of a structure are "the same by symmetry" when a learner clicks
   const twins = (smi, i, j) => { const c = M.classes(mol(smi), 'atom'); return c['a' + i] === c['a' + j]; };
   ok(twins('CC(C)O', 0, 2), 'the two CH3 of propan-2-ol are the same thing to click');

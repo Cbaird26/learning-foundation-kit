@@ -27,6 +27,12 @@ cell, and each of its cells is then judged against the precision its own key is 
 tolerance. (It is not legitimate in a generator, where the tester applies the prompt's first rounding phrase to every
 cell, so a generator's table prompt must ask for exactly one rounding.)
 
+It also lists, for the courses written for this school, every number answer that sits on a rounding edge: asked to
+decimal places with a tolerance of half a unit, while the unrounded answer (what the item's check: computes; the
+validator writes these to build/CODE.exact.json) lies within 0.15 of a unit of a rounding boundary. A learner who rounds
+along the way then gets the neighboring value and is marked wrong for sound work. The cure is one unit of tolerance
+(two decimal places: tol 0.01), which accepts both neighbors and nothing else, or other data.
+
 The audit reads the build, so run the validator on a course first; a missing or stale build of a named course stops
 the audit, and a sweep of every course skips it by name.
 
@@ -59,10 +65,19 @@ WORDS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven'
 
 
 def sigfigs_asked(text):
-    """The number of significant figures the prompt asks for, or None when it asks for none or for more than one."""
-    found = {WORDS.get(m.group(1), None) or int(m.group(1))
-             for m in re.finditer(r'\b(one|two|three|four|five|six|seven|eight|\d)\s+significant\s+(?:figures?|digits?)', (text or '').lower())}
-    return found.pop() if len(found) == 1 else None
+    """The number of significant figures the prompt asks for, or None when it asks for none or for more than one.
+
+    A prompt may name two counts, one describing the data and one asking for the answer ("the data have four significant
+    figures; give K to three significant figures"). The count that follows "to" is the one asked for, so it decides when
+    there is exactly one such; otherwise a prompt that names two different counts is taken as asking for neither."""
+    t = (text or '').lower()
+    rx = r'(one|two|three|four|five|six|seven|eight|\d)\s+significant\s+(?:figures?|digits?)'
+    num = lambda m: WORDS.get(m.group(1), None) or int(m.group(1))
+    found = {num(m) for m in re.finditer(r'\b' + rx, t)}
+    if len(found) == 1:
+        return found.pop()
+    asked = {num(m) for m in re.finditer(r'\bto\s+' + rx, t)}
+    return asked.pop() if len(asked) == 1 else None
 
 
 SF_REL = {1: 0.10, 2: 0.05, 3: 0.01, 4: 0.001, 5: 0.0001, 6: 0.00001, 7: 0.000001, 8: 0.0000001}
@@ -77,6 +92,11 @@ def reused_codes():
 
 
 REUSED = reused_codes()
+
+# how close to a rounding boundary, in units of the last place asked for, an unrounded answer may lie before a half-unit
+# tolerance is reported as fragile; and what check() finds, by course
+EDGE = 0.15
+EDGES = {}
 
 
 def roundings_asked(text):
@@ -267,6 +287,15 @@ def check(code):
     numdp = source_num_precisions(code)
     out, many = [], []
     strict = code not in REUSED
+    # what each number item's check: computes, unrounded (the validator writes it beside the build)
+    exact = {}
+    xp = os.path.join(ROOT, 'build', code + '.exact.json')
+    if strict and os.path.exists(xp) and os.path.getmtime(xp) + 1 >= os.path.getmtime(path):
+        try:
+            exact = json.load(open(xp))
+        except ValueError:
+            exact = {}
+    EDGES[code] = []
     for where, it in items_of(course):
         kind = it.get('type')
         prompt = it.get('prompt', '')
@@ -291,6 +320,17 @@ def check(code):
                     # what the item wants: a key written 0.6 with a tolerance of 0.05 accepts exactly the values
                     # that round to 0.6, which is not a loose tolerance.
                     cap = max(cap, limit(answer, wr if not isinstance(wr, tuple) else None))
+            # An answer on a rounding edge. Asked "to two decimal places" with tol 0.005, only the correctly rounded value is
+            # accepted. When the unrounded answer lies close to a rounding boundary (8.2957, which is 8.30 and almost 8.29),
+            # a learner who rounds along the way, or uses a four-figure logarithm, lands on the neighbor and is marked wrong
+            # for sound work. One unit of the last place (tol 0.01) accepts both neighbors and nothing else.
+            x = exact.get(where)
+            if isinstance(x, (int, float)) and dp is not None and rel is None and dp == int(dp):
+                unit = 10.0 ** -dp
+                d = abs((x / unit) % 1.0 - 0.5)
+                if at < 0.75 * unit and d < EDGE:
+                    lo = math.floor(x / unit) * unit
+                    EDGES[code].append((where, x, at, int(dp), d, lo, lo + unit))
             if rel is not None and at > cap + 1e-12:
                 # A percentage is judged by what it comes to: 5% of an answer of 10 is half a unit, which a
                 # whole-number answer is allowed anyway; 5% of 993 is fifty.
@@ -372,12 +412,19 @@ def main():
               % (ratio, code, where, why, answer, 'none stated' if dp is None else '%g dp' % dp))
     for code, where, why in unjudged:
         print('   ---  %-5s %-22s %s' % (code, where, why))
+    edges = [(code,) + e for code in codes for e in EDGES.get(code, [])]
+    for code, where, x, at, dp, d, lo, hi in edges:
+        f = '%%.%df' % max(dp, 0)
+        print('  EDGE  %-5s %-22s the unrounded answer %.*g lies %.2f of a unit from a rounding boundary and tol %g accepts only one of %s and %s: '
+              'a learner who rounds along the way gets the other. Set tol to one unit of the last place (%g), or change the data.'
+              % (code, where, max(dp, 0) + 6, x, d, at, f % lo, f % hi, 10.0 ** -dp))
     for code, why in skipped:
         print('  SKIP  %-5s %s' % (code, why.split('. ')[0]))
-    print('%d courses scanned; %d tolerances above their cap, %d of them at least %gx it; %d tables judged cell by cell%s'
-          % (len(codes) - len(skipped), seen, len(rows), floor, len(unjudged),
+    print('%d courses scanned; %d tolerances above their cap, %d of them at least %gx it; %d tables judged cell by cell; '
+          '%d answers on a rounding edge%s'
+          % (len(codes) - len(skipped), seen, len(rows), floor, len(unjudged), len(edges),
              '; %d skipped for a stale or missing build' % len(skipped) if skipped else ''))
-    return 1 if rows else 0
+    return 1 if rows or edges else 0
 
 
 if __name__ == '__main__':

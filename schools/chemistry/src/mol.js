@@ -1200,6 +1200,26 @@
       }
     });
     if (units.some((u) => u.rot)) return done(flat, 'an amide with two different groups on its nitrogen is a mixture of two forms, which can each give their own signals');
+    // A charge or an unpaired electron that can be drawn on more than one atom (cyclopentadienide, an enolate of a 1,3-diketone, a
+    // 1,3-dialkylimidazolium ion, an allyl cation) makes atoms the same that the one written structure shows as different. The engine reads
+    // one structure, so it gives no count when carbons or hydrogen-bearing atoms that differ as written are alike once charges and bond
+    // orders are left out.
+    if (A.some((a) => a.charge !== 0 || a.rad)) {
+      const squeeze = (keys) => { const u = Array.from(new Set(keys)).sort(), m = {}; u.forEach((k, i) => { m[k] = i; }); return keys.map((k) => m[k]); };
+      let cur = squeeze(A.map((a) => [EL[a.el] ? EL[a.el].z : 0, a.nbrs.length, a.h, a.iso, a.ring ? 1 : 0].join('.'))), count = new Set(cur).size;
+      for (let it = 0; it < n + 2; it++) {
+        const next = squeeze(A.map((a) => cur[a.i] + '|' + a.nbrs.map((j) => cur[j]).sort().join(','))), c2 = new Set(next).size;
+        cur = next;
+        if (c2 === count) break;
+        count = c2;
+      }
+      const seen = {};
+      for (let i = 0; i < n; i++) {
+        if (!(A[i].el === 'C' || A[i].h > 0)) continue;
+        if (seen[cur[i]] === undefined) seen[cur[i]] = flat[i];
+        else if (seen[cur[i]] !== flat[i]) return done(flat, 'the charge or the unpaired electron of this structure can be drawn on more than one atom, which makes atoms the same that the one written structure shows as different');
+      }
+    }
     const au = automorphisms(mol, 20000);
     if (!au.full) return done(flat, 'the molecule has more equal parts than the engine sorts out');
     const autos = au.list;

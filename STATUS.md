@@ -671,9 +671,8 @@ Society (ACS) approves, with the biochemistry and molecular biology that the Ame
 Molecular Biology (ASBMB) looks for, to the first year of a PhD: review for the placement exams, the first-year
 courses, and the cumulative exams and research proposal that lead to candidacy. Owner's choices, Dec 22: "Chemistry and
 biochemistry"; all four extras offered ("Fresh problems, new numbers", "Chemistry tools", "Click-the-structure
-questions", "Python in the page"). The owner was not asked about writers this time; the lead assumes what the owner
-chose for the last several schools, "Claude writes all", with Codex and Grok giving second-opinion reviews by pull
-request, and will change that if the owner says otherwise.
+questions", "Python in the page"). On Dec 23 the owner chose the writers: "Claude with helper agents (Recommended)" (a few writer agents at a
+time, then a separate reviewer agent for each course).
 
 | Step | State |
 | --- | --- |
@@ -686,6 +685,20 @@ request, and will change that if the owner says otherwise.
 | 6. Test the page | not started |
 | 7. Publish (owner's yes first) | not started |
 | 8. Add to the hub | not started |
+
+### Faults found while building this school that the live schools share (each fix there needs the owner's yes)
+
+They are fixed in `schools/chemistry` and are to be put to the owner when Chemistry is ready to publish.
+
+1. **The grader and very small answers** (`src/checker.js`, `closeTo`). A key smaller than 1e-12 accepted zero, the wrong
+   sign and anything up to 1e-12. Three reused questions are affected (two in high-school physics, H9-11 and H9-12, and
+   one in general biology, C12-06); three more with keys near 1e-11 are graded a few percent looser than stated.
+2. **Subscripted symbols typed side by side** (`src/checker.js`, the tokenizer; found by U3's reviewer on Dec 23). A
+   learner who types `T_1T_2`, `P_1V_1/T_1` or `T_{1}` in a formula answer is told "Cannot read properties of null
+   (reading '0')" and has to type the multiplication signs to be graded. No answer is graded wrongly; the message is
+   baffling. Every school with formula answers that use subscripted symbols has it.
+3. Table headings forced into capitals; some loose tolerances in reused courses; the page title on a phone; worksheet
+   number pads without a minus key. (Cosmetic or minor; listed in the step 2 row above.)
 
 ## Queue of future schools (one at a time, in this order)
 
@@ -937,3 +950,4 @@ request, and will change that if the owner says otherwise.
 - 2026-12-22: Chemistry and biochemistry, step 2, first part: the structure engine (`src/mol.js`) and click-the-structure questions are in (lesson format, validator checks, page, tests: 508 checks, with the drawn wedges of 136 stereocenters read back from the picture). The rest of step 2 is listed in its row, in order: the `chem` Python module, the tools, the practice sittings, the rebrand, the brief and writers' pack, the generators, the page tests.
 - 2026-12-22: Chemistry and biochemistry, step 2 done: the `chem` Python module and seventeen tools, six practice exams, the school's own pages and colors, the writers' brief with a validated example lesson, the review guide and 34 writer prompts, generators of fresh problems for 31 lessons (173 kinds, checked against the Python module), and the page tests. Four faults found and fixed on the way are in the step's row; one of them, a grader that marked any answer right for a key smaller than 1e-12 (three reused questions, two in high-school physics and one in general biology, have such keys), is also in the live schools that share those lessons and waits for the owner's yes. Next: the owner chooses who writes the 34 new courses.
 - 2026-12-23: Chemistry and biochemistry, step 3 under way with helper agents (the owner's choice). U3, U1, U7 and U8 are drafted and validate (120 questions each, 0 errors, 0 warnings, both audits clean) and are with their reviewers; C3, C11 and B1 are being written. **A fault found through U7's writer and fixed in the structure engine** (`src/mol.js`, `shape()`): the count of different carbons went by bonds alone plus R/S labels, so it gave 4 carbon-13 signals for 2-methylbut-2-ene (it shows 5: the two CH3 on C2 differ, one being cis to the third), 2 for N,N-dimethylformamide (3), 9 for menthol (10), and 3 for meso-butane-2,3-diol (2: its R and S centers are mirror images). The engine now lists every renumbering of the atoms that keeps the bonds and keeps those that are a turn or a mirror image of the whole molecule (every four-bonded atom kept the same way round, or every one reversed; cis partners kept cis across double bonds and amide bonds); atoms that such a renumbering exchanges are the same. Where the count depends on something the SMILES leaves open, it says so and gives no number. Checked against 127 compounds with known counts (`tests/mol_test.js`, 687 checks, 0 failed). What it touched: two generators (the carbon-signal counts of C15-01 and U7-08) could draw four library compounds with a wrong key (2-methylbut-2-ene, 4-methylpent-3-en-2-one, a methylhexadiene, geraniol); they now use only compounds whose count is the same by either rule. No lesson key changed: all 51 reused courses and the four drafts validate against the corrected engine, and the reviewers of U7 and U8 have been told to compare every spectrum's signal count with the corrected tool. Nothing of this school is live yet. `toolkit/BRIEF.md` (Symmetry) and `toolkit/structinfo.py` describe the rule; `struct(s).carbons_by_constitution` gives the count by bonds alone.
+- 2026-12-23: Chemistry and biochemistry: U3 reviewed (27 fixes, no key changed; report in `work/reviews/U3.md`). Three things its reviewer raised for the lead are done: the checker now reads subscripted symbols typed side by side (`T_1T_2`, `P_1V_1/T_1`, `T_{1}`; before, a learner saw "Cannot read properties of null"); the tolerance audit reads a prompt that names two counts of significant figures; and the audit now lists answers on a rounding edge (asked to decimal places with a half-unit tolerance while the unrounded answer lies within 0.15 of a unit of a rounding boundary, so that a learner who rounds along the way is marked wrong). The brief and the review guide now make one unit of the last place the tolerance for any answer that takes more than one step. The structure engine also declines to count signals for an ion whose charge can be drawn on more than one atom (cyclopentadienide, a 1,3-dialkylimidazolium ion).

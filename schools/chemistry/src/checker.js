@@ -113,6 +113,7 @@
   // ---------- tokenizer ----------
   function normalize(s) {
     s = String(s == null ? '' : s);
+    s = s.replace(/_\{([A-Za-z0-9]+)\}/g, '_$1');      // a subscript typed the TeX way, T_{1}, is T_1
     s = s.replace(/\$/g, '').replace(/\\left|\\right/g, '').replace(/\\cdot|\\times/g, '*').replace(/\\pi/g, 'pi')
       .replace(/\\sqrt/g, 'sqrt').replace(/\\(sin|cos|tan|ln|log|exp|arcsin|arccos|arctan|sinh|cosh|tanh|sec|csc|cot)/g, '$1')
       .replace(/\\(alpha|beta|gamma|delta|epsilon|theta|lambda|mu|nu|rho|sigma|tau|phi|omega|psi|chi|xi|eta|zeta|kappa)/g, '$1')
@@ -140,7 +141,10 @@
         i += m[0].length; continue;
       }
       if (/[A-Za-z_]/.test(c)) {
-        const m = /^[A-Za-z]+(_\{?[A-Za-z0-9]+\}?)?[A-Za-z]*/.exec(s.slice(i));
+        // a run of letters with any number of subscripts, so that symbols typed side by side stay in one run for splitIdent to cut
+        // at the names it knows: T_1T_2 is T_1 times T_2, P_1V_1 is P_1 times V_1, k_BT is k_B times T
+        const m = /^[A-Za-z]+(?:_\{?[A-Za-z0-9]+\}?[A-Za-z]*)*/.exec(s.slice(i));
+        if (!m) throw new Error('Unexpected "_": a subscript follows a letter, as in T_1');
         let run = m[0];
         i += run.length;
         if (run === 'log') { // log2(8), log10(x): digits right after log name the base
@@ -170,8 +174,10 @@
       let best = '';
       for (const n of names) if (n.length > best.length && rest.startsWith(n)) best = n;
       if (!best) {
-        // variable with subscript like v_0 not in names → keep whole
-        const sm = /^([A-Za-z])_([A-Za-z0-9]+)/.exec(rest);
+        // a subscripted symbol that is not a known name: its subscript is a number or a word, not both, so that the next symbol is not
+        // swallowed (T_1T_2 with neither known is still T_1 then T_2)
+        const sm = /^([A-Za-z])_(\d+|[A-Za-z]+)/.exec(rest);
+        if (!sm && rest[0] === '_') throw new Error('Unexpected "_": a subscript follows a letter, as in T_1');
         best = sm ? sm[0] : rest[0];
       }
       rest = rest.slice(best.length);

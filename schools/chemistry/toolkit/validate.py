@@ -683,6 +683,11 @@ def mask_code(text):
     return out
 
 
+# what the check: of each number item computes, unrounded, keyed by where the item is ('L03 quiz 2'); written beside the build so
+# that the tolerance audit can see how close an answer sits to a rounding boundary
+EXACT = {}
+
+
 def check_item(item, where, errs, warns, batch):
     t = item['type']
     key = f"{where} (line {item.get('line')})"
@@ -744,6 +749,7 @@ def check_item(item, where, errs, warns, batch):
                         if len(fl) != 1: raise ValueError(f'num check must give one value, got {len(fl)}')
                         bi['expected'] = to_json_num(fl[0])
                         if bi['expected'] is None: raise ValueError('check gave a non-finite value')
+                        EXACT[where] = bi['expected']
                 elif t in ('list', 'tuple'):
                     fl = flatten_vals(val)
                     bi['expected'] = [to_json_num(x) for x in fl]
@@ -777,6 +783,7 @@ NEW_COURSE = [False]   # whether the course being validated was written for this
 
 
 def validate(code, only=None):
+    EXACT.clear()
     NEW_COURSE[0] = code not in REUSED
     course = next((c for c in CATALOG if c['code'] == code), None)
     if not course:
@@ -976,6 +983,8 @@ def validate(code, only=None):
         out = os.path.join(BUILD, code + '.json')
         if ready or proj:
             json.dump({'code': code, 'lessons': ready, 'project': proj, 'ready': [L['week'] for L in ready]}, open(out, 'w'), ensure_ascii=False)
+            if not only:
+                json.dump(EXACT, open(os.path.join(BUILD, code + '.exact.json'), 'w'), ensure_ascii=False, indent=0)
         elif os.path.exists(out):
             os.remove(out)
     for w in warns: print('warning:', w)
