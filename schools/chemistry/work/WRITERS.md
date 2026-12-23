@@ -13,9 +13,9 @@ note, a per-course note, and the list of faults that reviews find most often. A 
 
 A writer may create only the thirteen files of its own course, `content/<CODE>/L01.txt` to `L12.txt` and
 `project.txt`. The brief, the review guide, the validator, the structure engine, the site, the generators and the
-curriculum are the lead's. The owner's choice of writers was not asked for this school; the lead assumes the same as
-for the last two schools (Claude writes every course; Codex and Grok give second-opinion reviews through the kit's
-TEAM.md).
+curriculum are the lead's. The owner chose the writers on Dec 23, when step 2 was done: "Claude with helper agents",
+as for the last schools (a few writer agents at a time, then a separate reviewer for each course). Codex and Grok can
+still give second-opinion reviews through the kit's TEAM.md.
 
 ## Reviewing a course
 
