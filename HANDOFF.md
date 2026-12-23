@@ -30,6 +30,7 @@ readings), auto-graded practice, quizzes, a project, a cumulative exam, mastery 
 | Metaphysics | https://cbaird26.github.io/metaphysics-learning-foundation/ | `metaphysics-learning-foundation` | 63 | `mlf` |
 | Neuroscience and cognitive science | https://cbaird26.github.io/neuroscience-learning-foundation/ | `neuroscience-learning-foundation` | 70 | `nlf` |
 | Nursing | https://cbaird26.github.io/learning-foundation/nursing/ | `learning-foundation` (folder `nursing/`) | 60 | `nurslf` |
+| Pharmacy | https://cbaird26.github.io/learning-foundation/pharmacy/ | `learning-foundation` (folder `pharmacy/`) | 82 | `rxlf` |
 | Psychology | https://cbaird26.github.io/learning-foundation/psychology/ | `learning-foundation` (folder `psychology/`) | 70 | `psychlf` |
 | Public health | https://cbaird26.github.io/learning-foundation/public-health/ | `learning-foundation` (folder `public-health/`) | 77 | `phlf` |
 | Theoretical physics | https://cbaird26.github.io/toe-learning-foundation/ | `toe-learning-foundation` | 39 | `toe` |
