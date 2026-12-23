@@ -15,6 +15,17 @@
   const mark = (R, on, ok) => (R ? (on && ok ? ' right' : on ? ' wrong' : ok ? ' missed' : '') : (on ? ' sel' : ''));
   const money = (s) => window.ToEChecker.money(s);
   const fmt = (v) => (v < 0 ? '(' + Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 4 }) + ')' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 4 }));
+  // a worksheet cell's key as text: a minus sign for a negative number, and a power of ten where the key is written with one
+  const RAISED = { '-': '\u207b', '0': '\u2070', '1': '\u00b9', '2': '\u00b2', '3': '\u00b3', '4': '\u2074', '5': '\u2075', '6': '\u2076', '7': '\u2077', '8': '\u2078', '9': '\u2079' };
+  function cellFmt(v, tol, sci) {
+    v = Number(v);
+    if (sci && v !== 0 && isFinite(v)) {
+      const e = Math.floor(Math.log10(Math.abs(v)) + 1e-12);
+      const dec = Math.max(0, Math.min(8, Math.round(e - Math.log10(2 * (tol || Math.abs(v) / 200)))));
+      return (v < 0 ? '\u2212' : '') + (Math.abs(v) / Math.pow(10, e)).toFixed(dec) + ' \u00d7 10' + String(e).split('').map((c) => RAISED[c] || c).join('');
+    }
+    return (v < 0 ? '\u2212' : '') + Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 6 });
+  }
   const jeRows = (it) => Math.max(5, (it.answer || []).length + 2);
   const filled = (x) => x != null && String(x).trim() !== '';
   // the learner's journal lines that match the key, one key line each (for marking rows after the item is done)
@@ -206,11 +217,13 @@
           if (c.k == null) return ci === 0 ? '<th scope="row">' + mdi(c.t) + '</th>' : '<td>' + mdi(c.t) + '</td>';
           const g = q.given[c.k], ok = R ? money(g) !== null && Math.abs(money(g) - it.answer[c.k]) <= ((it.tols || [])[c.k] != null ? it.tols[c.k] : 0.005) + 1e-9 : false;
           return '<td class="tb-c' + (R ? (ok ? ' right' : ' wrong') : '') + '"><input class="tb-in je-num" data-k="' + c.k + '" inputmode="decimal" autocomplete="off" aria-label="' + esc(plain(label) + (label ? ', ' : '') + plain(it.header[ci] || 'value')) + '" value="' + esc(g) + '"' + dis(q) + '>' +
-            (R && !ok ? '<span class="tb-fix">' + esc(fmt(it.answer[c.k])) + '</span>' : '') + '</td>';
+            (R && !ok ? '<span class="tb-fix">' + esc(cellFmt(it.answer[c.k], (it.tols || [])[c.k], c.e)) + '</span>' : '') + '</td>';
         }).join('') + '</tr>';
       }).join('');
-      return '<p class="faint ngn-help">Fill in each blank cell with a number. Commas are fine; write a negative number as -300 or (300).</p>' +
-        '<div class="tb-wrap"><table class="tb"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+      return '<p class="faint ngn-help">Fill in each blank cell with a number. Write a negative number with a minus sign, and a very small or very large one as 1.8e-5, which means 1.8 × 10⁻⁵.</p>' +
+        '<div class="tb-wrap"><table class="tb"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
+        (q.done ? '' : '<div class="tb-keys" role="group" aria-label="Keys for the cell you are typing in"><button type="button" class="btn btn-sm" data-tbk="-" aria-label="Type a minus sign">\u2212</button>' +
+          '<button type="button" class="btn btn-sm" data-tbk="e" aria-label="Type e, for times ten to a power">×10ⁿ</button><span class="faint">for the cell you are typing in</span></div>');
     }
     return '';
   }
@@ -253,7 +266,23 @@
       $$('select.je-a').forEach((sel) => sel.addEventListener('change', () => { q.given[+sel.dataset.r].a = sel.value === '' ? '' : +sel.value; }));
       $$('input.je-d,input.je-c').forEach((inp) => inp.addEventListener('input', () => { q.given[+inp.dataset.r][inp.classList.contains('je-d') ? 'd' : 'c'] = inp.value; tot(); }));
     } else if (it.type === 'table') {
-      $$('input.tb-in').forEach((inp) => inp.addEventListener('input', () => { q.given[+inp.dataset.k] = inp.value; }));
+      let last = null;
+      $$('input.tb-in').forEach((inp) => {
+        inp.addEventListener('input', () => { q.given[+inp.dataset.k] = inp.value; });
+        inp.addEventListener('focus', () => { last = inp; });
+      });
+      $$('.tb-keys button').forEach((b) => {
+        b.addEventListener('pointerdown', (ev) => ev.preventDefault());   // the caret stays in the cell
+        b.addEventListener('click', () => {
+          const inp = last || $('input.tb-in');
+          if (!inp || inp.disabled) return;
+          const a = inp.selectionStart == null ? inp.value.length : inp.selectionStart, z = inp.selectionEnd == null ? a : inp.selectionEnd;
+          inp.value = inp.value.slice(0, a) + b.dataset.tbk + inp.value.slice(z);
+          q.given[+inp.dataset.k] = inp.value;
+          inp.focus();
+          try { inp.setSelectionRange(a + 1, a + 1); } catch (e) { /* not every input type has a caret */ }
+        });
+      });
     } else if (it.type === 'mol') {
       const one = molOne(it);
       const hook = (focusId) => {
@@ -358,7 +387,7 @@
     const out = [];
     it.grid.forEach((row) => {
       const label = plain((row.find((c) => c.t != null && String(c.t).trim()) || {}).t || '');
-      row.forEach((c, ci) => { if (c.k != null) out.push({ label: (label ? label + ', ' : '') + plain(it.header[ci] || ''), v: g === it.answer ? fmt(g[c.k]) : String(g && filled(g[c.k]) ? g[c.k] : '(blank)') }); });
+      row.forEach((c, ci) => { if (c.k != null) out.push({ label: (label ? label + ', ' : '') + plain(it.header[ci] || ''), v: g === it.answer ? cellFmt(g[c.k], (it.tols || [])[c.k], c.e) : String(g && filled(g[c.k]) ? g[c.k] : '(blank)') }); });
     });
     return out;
   }

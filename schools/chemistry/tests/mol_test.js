@@ -165,5 +165,36 @@ RS.map((r) => r[0]).concat(EXTRA).forEach((smi) => {
   ok(new Set(Object.values(cb)).size === 1 && new Set(Object.values(M.classes(bz, 'atom'))).size === 1, 'benzene written with alternating bonds: all six atoms and all six bonds are the same');
 }
 
+// ---------- unpaired electrons: an atom in brackets has only the hydrogens written ----------
+[
+  ['[CH3]', [1], 'methyl radical'], ['C[C](C)C', [0, 1, 0, 0], 'tert-butyl radical'], ['[CH2]', [2], 'carbene'], ['Cl[C]Cl', [0, 2, 0], 'dichlorocarbene'],
+  ['[Cl]', [1], 'chlorine atom'], ['[OH]', [1], 'hydroxyl radical'], ['[N]=O', [1, 0], 'nitric oxide'], ['O=[N+][O-]', [0, 1, 0], 'nitrogen dioxide'],
+  ['CC(=[O+])C', [0, 0, 1, 0], 'acetone radical cation'], ['c1ccccc1[N]', [0, 0, 0, 0, 0, 0, 2], 'phenylnitrene'], ['[O-][O]', [0, 1], 'superoxide'],
+  // closed shells that must NOT be read as radicals
+  ['C[C+](C)C', [0, 0, 0, 0], 'tert-butyl cation'], ['[CH3-]', [0], 'methyl anion'], ['[C-]#[O+]', [0, 0], 'carbon monoxide'], ['N#[C-]', [0, 0], 'cyanide'],
+  ['[NH4+]', [0], 'ammonium'], ['C[N+](=O)[O-]', [0, 0, 0, 0], 'nitromethane'], ['[OH-]', [0], 'hydroxide'], ['[OH3+]', [0], 'hydronium'], ['C[NH+](C)C', [0, 0, 0, 0], 'trimethylammonium'],
+  ['C=[N+]=[N-]', [0, 0, 0], 'diazomethane'], ['C[S+](C)[O-]', [0, 0, 0, 0], 'dimethyl sulfoxide'], ['C[S+](C)C', [0, 0, 0, 0], 'trimethylsulfonium'], ['[Na+].[Cl-]', [0, 0], 'sodium chloride'],
+  ['c1cc[nH]c1', [0, 0, 0, 0, 0], 'pyrrole'], ['[13CH4]', [0], 'labelled methane'], ['C[13C](=O)O', [0, 0, 0, 0], 'labelled acetic acid'], ['F[B-](F)(F)F', [0, 0, 0, 0, 0], 'tetrafluoroborate'],
+  ['[CH3:1]C', [0, 0], 'a labelled carbon with its hydrogens'], ['C[Mg]Br', [0, 0, 0], 'a Grignard reagent'], ['[2H]C([2H])([2H])Cl', [0, 0, 0, 0, 0], 'a deuterated compound'],
+].forEach(([smi, want, name]) => {
+  const m = mol(smi), got = m.atoms.map((a) => a.rad || 0);
+  ok(JSON.stringify(got) === JSON.stringify(want), `${name} ${smi}: unpaired electrons ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
+});
+// ---------- more things the engine works out for itself ----------
+{
+  const n = (smi, what) => M.derive(mol(smi), what).map((id) => +id.slice(1) + 1).sort((a, b) => a - b).join(',');
+  ok(n('CC(C)C(C)=O', 'methyl-carbons') === '1,3,5' && n('CC(C)C(C)=O', 'methine-carbons') === '2' && n('CC(C)C(C)=O', 'carbons-without-hydrogens') === '4', '3-methylbutan-2-one: CH3, CH and C carbons');
+  ok(n('CCC(=O)CC', 'methylene-carbons') === '2,5' && n('CCC(=O)CC', 'alpha-carbons') === '2,5', 'pentan-3-one: CH2 carbons are the alpha carbons');
+  ok(n('CC(=O)OCC', 'alpha-carbons') === '1', 'ethyl acetate: only the acyl methyl is an alpha carbon (the O-CH2 is not)');
+  ok(n('C=CCC', 'allylic-carbons') === '3' && n('Cc1ccccc1', 'benzylic-carbons') === '1' && n('Cc1ccccc1', 'allylic-carbons') === '', 'allylic and benzylic carbons');
+  ok(n('OC[C@H]1O[C@@H](O)[C@H](O)[C@@H](O)[C@@H]1O', 'anomeric-carbons') === '5', 'glucopyranose: the anomeric carbon is C1 (atom 5 of this SMILES)');
+  ok(n('COC1CCCCO1', 'anomeric-carbons') === '3' && n('C1CCOC1', 'anomeric-carbons') === '', 'a cyclic acetal has an anomeric carbon; a plain cyclic ether has none');
+  const bonds = (smi, what) => M.derive(mol(smi), what).length;
+  ok(bonds('C[C@H](N)C(=O)N[C@@H](CO)C(=O)O', 'amide-bonds') === 1 && bonds('NCC(=O)NCC(=O)NCC(=O)O', 'amide-bonds') === 2, 'peptide bonds of a dipeptide and a tripeptide');
+  ok(bonds('CSSC', 'disulfide-bonds') === 1 && bonds('CSC', 'disulfide-bonds') === 0, 'disulfide bonds');
+}
+ok(/\u2022/.test(M.svg(mol('[CH3]'))), 'the methyl radical is drawn with a dot');
+ok(!/\u2022/.test(M.svg(mol('C[C+](C)C'))), 'a carbocation is drawn without a dot');
+
 console.log(`${checks} checks, ${fails} failed; ${centers} marked centers, ${drawn} read back from the drawing`);
 process.exit(fails ? 1 : 0);

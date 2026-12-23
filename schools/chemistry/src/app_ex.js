@@ -298,6 +298,7 @@
   function keypadHtml(it) {
     const keys = [['x²', '^2'], ['xⁿ', '^'], ['√', 'sqrt('], ['π', 'pi'], ['(', '('], [')', ')'], ['÷', '/'], ['×', '*'], ['e', 'e'], ['ln', 'ln('], ['sin', 'sin('], ['cos', 'cos('], ['tan', 'tan('], ['|x|', 'abs('], [',', ', ']];
     (it.vars || []).forEach((v) => { if (v.length > 1 || !/[a-z]/i.test(v)) keys.push([v, v]); else keys.unshift([v, v]); });
+    if (it.type === 'num') keys.unshift(['×10ⁿ', '*10^']);
     return keys.map((k) => '<button type="button" data-ins="' + esc(k[1]) + '" aria-label="Insert ' + esc(k[1]) + '">' + esc(k[0]) + '</button>').join('');
   }
   function updatePreview(inp, it) {

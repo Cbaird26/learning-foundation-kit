@@ -10,6 +10,13 @@ and one step of the rounding the prompt asks for ("to two decimal places" is 0.0
 0.5 when the answer is a whole number. A relative tolerance of 1% is accepted here: the generator tester caps it at 0.5%, but that is for exam-style problems,
 and the K-12 science courses use 1% deliberately on arithmetic a learner does by hand.
 
+In this school the courses written for it are held to a stricter rule than the reused ones, because chemistry answers
+run from 1e-34 to 1e23 and a fixed floor of 0.0015 is meaningless at either end. For a new course: when the prompt asks
+for significant figures, the tolerance may be at most 5% of the answer for two figures, 1% for three, 0.1% for four and
+so on; when it asks for decimal places or a nearest step, at most one step of that rounding (0.5 for a whole number);
+when it asks for nothing, at most one step of the precision the key is written to, or 1% of the answer. Reused courses
+keep the rule above, under which they were reviewed.
+
 Every finding is reported with how many times wider than the cap the tolerance is. A ratio just above 1 is harmless -
 the 1%-of-the-answer cap is tight for small answers - so the default only reports a tolerance at least twice the cap,
 which is where an answer a learner can see is wrong gets marked right. Pass --all for every finding.
@@ -36,18 +43,40 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # the rounding a prompt asks for, as a number of decimal places
 ROUNDING = [
-    (r'\bto the nearest (?:whole )?(?:dollar|cent|percent|mg|mcg|g|kg|mL|L|unit|minute|hour|day|drop|tablet|capsule)\b', 0),
-    (r'\bto the nearest whole number\b', 0),
-    (r'\bto the nearest 0\.0001\b', 4), (r'\bto the nearest 0\.001\b', 3),
-    (r'\bto the nearest 0\.01\b', 2), (r'\bto the nearest 0\.1\b', 1),
+    (r'\bto the nearest (?:whole )?(?:number|integer)\b', 0),
+    (r'\bto the nearest tenth\b', 1), (r'\bto the nearest hundredth\b', 2), (r'\bto the nearest thousandth\b', 3),
     (r'\bto six decimal places\b', 6), (r'\bto five decimal places\b', 5),
     (r'\bto four decimal places\b', 4), (r'\bto three decimal places\b', 3),
     (r'\bto two decimal places\b', 2), (r'\bto one decimal place\b', 1),
     (r'\bto (?:the nearest )?(\d+) decimal places?\b', None),     # the number is in the match
-    # "to the nearest 10 mg", "to the nearest 25 mg": the step is the number itself, so the equivalent
-    # number of decimal places is -log10(step) and `limit` recovers the step as 10 ** -dp.
-    (r'\bto the nearest (\d+(?:\.\d+)?)\s*(?:dollars?|cents?|percent|%|mg|mcg|g|kg|mL|L|units?|minutes?|hours?|days?|drops?|tablets?|capsules?)\b', 'STEP'),
+    # "to the nearest 0.01 g", "to the nearest 10 mg", "to the nearest 0.1": the step is the number itself, so the
+    # equivalent number of decimal places is -log10(step) and `limit` recovers the step as 10 ** -dp.
+    (r'\bto the nearest (\d+(?:\.\d+)?)(?![\d.])', 'STEP'),
+    # "to the nearest kJ/mol", "to the nearest whole kelvin", "to the nearest percent": one unit of whatever is named
+    (r'\bto the nearest (?:whole )?(?!tenth|hundredth|thousandth|whole|number|integer)[a-z°µμ%][\w/·°%⁻¹²³-]*', 0),
 ]
+WORDS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8}
+
+
+def sigfigs_asked(text):
+    """The number of significant figures the prompt asks for, or None when it asks for none or for more than one."""
+    found = {WORDS.get(m.group(1), None) or int(m.group(1))
+             for m in re.finditer(r'\b(one|two|three|four|five|six|seven|eight|\d)\s+significant\s+(?:figures?|digits?)', (text or '').lower())}
+    return found.pop() if len(found) == 1 else None
+
+
+SF_REL = {1: 0.10, 2: 0.05, 3: 0.01, 4: 0.001, 5: 0.0001, 6: 0.00001, 7: 0.000001, 8: 0.0000001}
+
+
+def reused_codes():
+    """The courses reused from other schools, which keep the rule they were reviewed under."""
+    try:
+        return {c['code'] for c in json.load(open(os.path.join(ROOT, 'work', 'courses_raw.json'))) if c.get('reusedFrom')}
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
+
+
+REUSED = reused_codes()
 
 
 def roundings_asked(text):
@@ -121,11 +150,26 @@ def written_dp(value):
     return 0 if frac == '0' else len(frac)
 
 
-def limit(answer, dp):
-    """The widest tolerance this answer and rounding allow."""
-    cap = max(0.0015, 0.01 * abs(answer))
+def limit(answer, dp, sf=None, strict=False, written=None):
+    """The widest tolerance this answer and rounding allow. `strict` is the rule for the courses written for this
+    school; `written` is the decimal places the key itself is written to (or ('sf', n) for a key in scientific
+    notation), used only when the prompt states no rounding."""
+    if not strict:
+        cap = max(0.0015, 0.01 * abs(answer))
+        if dp is not None:
+            cap = max(cap, 10.0 ** -dp + 1e-12)
+        if float(answer).is_integer():
+            cap = max(cap, 0.5)
+        return cap
+    if sf is not None:
+        return SF_REL.get(sf, 0.01) * abs(answer) * (1 + 1e-9)
     if dp is not None:
-        cap = max(cap, 10.0 ** -dp + 1e-12)
+        return max(10.0 ** -dp + 1e-12, 0.5 if dp <= 0 and float(answer).is_integer() else 0)
+    cap = 0.01 * abs(answer)
+    if isinstance(written, tuple):
+        cap = max(cap, SF_REL.get(written[1], 0.01) * abs(answer))
+    elif written is not None:
+        cap = max(cap, 10.0 ** -written + 1e-12)
     if float(answer).is_integer():
         cap = max(cap, 0.5)
     return cap
@@ -191,6 +235,9 @@ def source_num_precisions(code):
             if a:
                 t = a.group(1)
                 out[(n, part, counts[part])] = len(t.split('.')[1]) if '.' in t else 0
+            a = re.search(r'^answer:[ \t]*-?(\d+(?:\.\d+)?)[eE][-+]?\d+[ \t]*$', block, re.M)
+            if a:
+                out[(n, part, counts[part])] = ('sf', len(a.group(1).replace('.', '').lstrip('0')) or 1)
     return out
 
 
@@ -219,10 +266,12 @@ def check(code):
     srcdp = source_precisions(code)
     numdp = source_num_precisions(code)
     out, many = [], []
+    strict = code not in REUSED
     for where, it in items_of(course):
         kind = it.get('type')
         prompt = it.get('prompt', '')
         dp = rounding_asked(prompt)
+        sf = sigfigs_asked(prompt) if strict else None
         if kind == 'num':
             try:
                 answer = float(it.get('answer'))
@@ -232,12 +281,16 @@ def check(code):
             if got is None:
                 continue
             at, rel = got
-            cap = limit(answer, dp)
-            if dp is None:
-                # The prompt states no rounding, so the key's own written precision is the only statement of
-                # what the item wants: a key written 0.6 with a tolerance of 0.05 accepts exactly the values
-                # that round to 0.6, which is not a loose tolerance.
-                cap = max(cap, limit(answer, numdp.get(where_key(where))))
+            wr = numdp.get(where_key(where))
+            if strict:
+                cap = limit(answer, dp, sf, True, wr)
+            else:
+                cap = limit(answer, dp)
+                if dp is None:
+                    # The prompt states no rounding, so the key's own written precision is the only statement of
+                    # what the item wants: a key written 0.6 with a tolerance of 0.05 accepts exactly the values
+                    # that round to 0.6, which is not a loose tolerance.
+                    cap = max(cap, limit(answer, wr if not isinstance(wr, tuple) else None))
             if rel is not None and at > cap + 1e-12:
                 # A percentage is judged by what it comes to: 5% of an answer of 10 is half a unit, which a
                 # whole-number answer is allowed anyway; 5% of 993 is fifty.
@@ -268,7 +321,13 @@ def check(code):
                 # rounding may still hold cells written to another.
                 written = (srcdp.get(tuple(float(x) if x is not None else None for x in answers)) or [None] * len(answers))
                 wdp = written[i] if i < len(written) and written[i] is not None else written_dp(a)
-                cap = max(limit(a, dp), limit(a, wdp))
+                if strict:
+                    # a cell is graded to the precision it is written to unless the table sets one tol: for all, and
+                    # then that one tolerance has to suit this cell: one step of its own written precision, or of the
+                    # rounding the prompt asks for, whichever allows more
+                    cap = max(limit(a, wdp, None, True), limit(a, dp, None, True) if dp is not None else 0)
+                else:
+                    cap = max(limit(a, dp), limit(a, wdp))
                 if at > cap + 1e-12:
                     out.append((at / cap, where + ' cell %d' % (i + 1),
                                 'tolerance %g against the %g this value and rounding allow' % (at, cap),
@@ -310,7 +369,7 @@ def main():
     rows.sort(key=lambda r: -r[1])
     for code, ratio, where, why, tol, answer, dp in rows:
         print('%5.1fx  %-5s %-22s %s  (answer %g, rounding %s)'
-              % (ratio, code, where, why, answer, 'none stated' if dp is None else '%d dp' % dp))
+              % (ratio, code, where, why, answer, 'none stated' if dp is None else '%g dp' % dp))
     for code, where, why in unjudged:
         print('   ---  %-5s %-22s %s' % (code, where, why))
     for code, why in skipped:

@@ -319,9 +319,17 @@ def build_ngn(item, t, f, sec):
             for c in [x.strip() for x in row.split('|')]:
                 m = re.fullmatch(r'\{\{\s*(.+?)\s*\}\}', c)
                 if m:
+                    sm = re.fullmatch(r'(-?\d+(?:\.(\d+))?)[eE]([-+]?\d+)', m.group(1))
+                    if sm:
+                        # scientific notation: the tolerance is half a unit of the last digit of the mantissa as written
+                        v = float(m.group(1))
+                        if v == 0:
+                            raise FormatError(f"{where}: table answer {m.group(1)!r}: write zero as 0")
+                        cells.append({'k': len(ans), 'e': 1}); ans.append(v); tols.append(0.5 * 10 ** (int(sm.group(3)) - len(sm.group(2) or '')))
+                        continue
                     v = parse_amount(m.group(1))
                     if v is None:
-                        raise FormatError(f"{where}: table answer {m.group(1)!r} must be a number such as 1250, 1,250.50 or -300")
+                        raise FormatError(f"{where}: table answer {m.group(1)!r} must be a number such as 1250, 1,250.50, -300 or 1.8e-5")
                     dm = re.search(r'\.(\d+)', m.group(1))
                     dec = len(dm.group(1)) if dm else 0
                     cells.append({'k': len(ans)}); ans.append(v); tols.append(0.5 * 10 ** -dec)
@@ -331,6 +339,9 @@ def build_ngn(item, t, f, sec):
         item['grid'] = grid
         item['answer'] = ans
         if 'tol' in f:
+            if any(c.get('e') for row in grid for c in row):
+                raise FormatError(f"{where}: a table with a blank in scientific notation takes no tol:, because one tolerance cannot fit "
+                                  f"cells of different sizes; each blank is graded to the precision it is written to")
             try:
                 tv = float(f['tol'])
             except ValueError:

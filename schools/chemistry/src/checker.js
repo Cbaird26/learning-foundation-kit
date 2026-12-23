@@ -370,8 +370,14 @@
   }
   // finance-friendly number input: thousands separators (1,234,567.89) are dropped, and a trailing % means
   // hundredths unless the item's unit is % (then the % is just the unit and is removed by stripLead)
+  // scientific notation the way people type it: 1.8x10^-5 and 1.8 X 10^-5 (a letter for the times sign), 1.8×10⁻⁵ (raised digits)
+  const SUP = { '\u2070': '0', '\u00b9': '1', '\u00b2': '2', '\u00b3': '3', '\u2074': '4', '\u2075': '5', '\u2076': '6', '\u2077': '7', '\u2078': '8', '\u2079': '9', '\u207a': '+', '\u207b': '-' };
+  function sciNorm(s) {
+    return String(s).replace(/(\d)\s+[eE](?=[-+\u2212]\d)/g, '$1e').replace(/(\d|\.)\s*[xX]\s*(?=10\s*(\^|[\u2070\u00b9\u00b2\u00b3\u2074-\u2079\u207a\u207b]))/g, '$1*')
+      .replace(/[\u2070\u00b9\u00b2\u00b3\u2074-\u2079\u207a\u207b]+/g, (m) => '^(' + m.split('').map((c) => SUP[c]).join('') + ')');
+  }
   function cleanNum(s, item) {
-    s = String(s == null ? '' : s).trim().replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
+    s = sciNorm(stripLead(String(s == null ? '' : s).trim(), item)).replace(/(\d),(?=\d{3}(?!\d))/g, '$1');   // the unit comes off first: cm² is a unit, not a power
     if (!(item && String(item.unit || '').trim() === '%') && /%\s*$/.test(s)) s = '(' + s.replace(/%\s*$/, '') + ')/100';
     return s;
   }
@@ -479,7 +485,10 @@
     let neg = false;
     if (/^\(.*\)$/.test(t)) { neg = true; t = t.slice(1, -1); }
     if (t[0] === '-') { neg = !neg; t = t.slice(1); }
-    if (!/^((\d{1,3}(,\d{3})+|\d+)(\.\d+)?|\.\d+)$/.test(t)) return NaN;
+    // scientific notation: 1.3e-5, 1.3E-5, 1.3x10^-5, 1.3×10^-5, 1.3*10^(-5), 1.3×10⁻⁵
+    t = t.replace(/[\u2070\u00b9\u00b2\u00b3\u2074-\u2079\u207a\u207b]+/g, (m) => '^' + m.split('').map((c) => SUP[c]).join(''))
+      .replace(/[xX\u00d7*\u00b7]10\^\(?([-+]?\d+)\)?$/, 'e$1');
+    if (!/^((\d{1,3}(,\d{3})+|\d+)(\.\d+)?|\.\d+)([eE][-+]?\d+)?$/.test(t)) return NaN;
     const v = parseFloat(t.replace(/,/g, ''));
     return neg ? -v : v;
   }
@@ -618,7 +627,7 @@
           const t = String(g[k] == null ? '' : g[k]).trim();
           if (!t) return { correct: false, empty: true, invalid: true, message: 'Fill in every blank cell.' };
           const v = money(t);
-          if (!isFinite(v)) return { correct: false, invalid: true, message: '"' + t + '" is not a number. Type numbers like 12.5, -0.83, .42 or 1,250.' };
+          if (!isFinite(v)) return { correct: false, invalid: true, message: '"' + t + '" is not a number. Type numbers like 12.5, -0.83, .42, 1,250 or 1.8e-5.' };
           if (Math.abs(v - want[k]) <= (tols[k] != null ? tols[k] : 0.005) + 1e-9) right++;
         }
         return right === want.length ? { correct: true } : { correct: false, message: right + ' of ' + want.length + ' cells are right.' };

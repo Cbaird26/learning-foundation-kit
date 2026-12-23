@@ -83,14 +83,14 @@
         if (sym !== '*' && !EL[sym]) { err('[' + body + '] names no element'); i = j + 1; continue; }
         let charge = 0;
         if (m[5]) { const c = m[5]; charge = c === '+' ? 1 : c === '-' ? -1 : c === '++' ? 2 : c === '--' ? -2 : parseInt(c, 10); }
-        addAtom({ el: sym, arom: arom, bracket: true, iso: m[1] ? +m[1] : 0, chir: m[3] || null, hx: m[4] === undefined ? 0 : (m[4] === '' ? 1 : +m[4]), charge: charge, cls: m[6] ? +m[6] : 0 });
+        addAtom({ el: sym, arom: arom, bracket: true, iso: m[1] ? +m[1] : 0, chir: m[3] || null, hx: m[4] === undefined ? 0 : (m[4] === '' ? 1 : +m[4]), charge: charge, cls: m[6] ? +m[6] : 0, at: [i, j + 1] });
         i = j + 1; continue;
       }
       const two = s.slice(i, i + 2);
-      if (two === 'Cl' || two === 'Br') { addAtom({ el: two, arom: false, bracket: false, iso: 0, chir: null, hx: 0, charge: 0, cls: 0 }); i += 2; continue; }
-      if ('BCNOPSFI'.indexOf(ch) >= 0) { addAtom({ el: ch, arom: false, bracket: false, iso: 0, chir: null, hx: 0, charge: 0, cls: 0 }); i++; continue; }
-      if ('bcnops'.indexOf(ch) >= 0) { addAtom({ el: AROM_OK[ch], arom: true, bracket: false, iso: 0, chir: null, hx: 0, charge: 0, cls: 0 }); i++; continue; }
-      if (ch === '*') { addAtom({ el: '*', arom: false, bracket: false, iso: 0, chir: null, hx: 0, charge: 0, cls: 0 }); i++; continue; }
+      if (two === 'Cl' || two === 'Br') { addAtom({ el: two, arom: false, bracket: false, iso: 0, chir: null, hx: 0, charge: 0, cls: 0, at: [i, i + 2] }); i += 2; continue; }
+      if ('BCNOPSFI'.indexOf(ch) >= 0) { addAtom({ el: ch, arom: false, bracket: false, iso: 0, chir: null, hx: 0, charge: 0, cls: 0, at: [i, i + 1] }); i++; continue; }
+      if ('bcnops'.indexOf(ch) >= 0) { addAtom({ el: AROM_OK[ch], arom: true, bracket: false, iso: 0, chir: null, hx: 0, charge: 0, cls: 0, at: [i, i + 1] }); i++; continue; }
+      if (ch === '*') { addAtom({ el: '*', arom: false, bracket: false, iso: 0, chir: null, hx: 0, charge: 0, cls: 0, at: [i, i + 1] }); i++; continue; }
       err('cannot read "' + ch + '" (an element outside B, C, N, O, P, S, F, Cl, Br and I goes in square brackets)'); i++;
     }
     if (stack.length) err('a parenthesis is not closed');
@@ -247,6 +247,17 @@
         else if (a.el === 'B') max = 3 - a.charge;
         else if (a.el === 'H') max = 1;
         if (max != null && tot > max) err(name + ' with charge ' + a.charge + ' cannot have ' + tot + ' bonds (atom ' + (a.i + 1) + ')');
+        // an atom in brackets has exactly the hydrogens written, so one that is a bond short of its usual valence carries an
+        // unpaired electron (a radical), and a carbon or nitrogen two bonds short is a carbene or a nitrene
+        let norm = null;
+        if (a.arom) norm = null;
+        else if (a.el === 'C') norm = 4 - Math.abs(a.charge);
+        else if (a.el === 'N') norm = tot > 3 + a.charge ? null : 3 + a.charge;
+        else if (a.el === 'O') norm = 2 + a.charge;
+        else if (a.el === 'S' || a.el === 'Se') norm = tot <= 2 + a.charge ? 2 + a.charge : null;
+        else if ((HALO[a.el] || a.el === 'H') && a.charge === 0) norm = 1;
+        const short = norm == null ? 0 : norm - tot;
+        a.rad = short === 1 ? 1 : (short === 2 && (a.el === 'C' || a.el === 'N') ? 2 : 0);
       } else if (a.el === '*') a.h = 0;
       else {
         const vals = ORGANIC[a.el];
@@ -267,7 +278,7 @@
       const tri = a.bonds.some((bi) => B[bi].order === 3), dbl = a.bonds.filter((bi) => B[bi].order === 2).length;
       a.hyb = (tri || dbl >= 2) ? 'sp' : (dbl === 1 || a.aro) ? 'sp2' : 'sp3';
       if (a.el === 'H' || HALO[a.el] && a.bonds.length <= 1) a.hyb = a.el === 'H' ? 's' : 'sp3';
-      if (a.el === 'C' && a.charge === 1 && a.bo + a.h === 3) a.hyb = dbl ? 'sp' : 'sp2';
+      if (a.el === 'C' && (a.charge === 1 || a.rad === 1) && a.bo + a.h === 3) a.hyb = dbl ? 'sp' : 'sp2';
       if (a.el === 'B' && a.bo + a.h === 3) a.hyb = 'sp2';
     });
     // a lone pair next to a pi bond is delocalized (amide nitrogen, enol or ester oxygen, aniline nitrogen)
@@ -1191,7 +1202,7 @@
     const parts = a.nbrs.map((j) => nm(A[j]) + (BOND_WORD[bondBetween(mol, i, j).order] || ''));
     const list = parts.length ? 'bonded to ' + (parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0]) : 'not bonded to another atom';
     const h = a.h ? (a.h === 1 ? 'one hydrogen' : a.h + ' hydrogens') : 'no hydrogens';
-    const q = a.charge ? ', charge ' + (a.charge > 0 ? '+' : '−') + Math.abs(a.charge) : '';
+    const q = (a.charge ? ', charge ' + (a.charge > 0 ? '+' : '−') + Math.abs(a.charge) : '') + (a.rad === 1 ? ', one unpaired electron' : a.rad === 2 ? ', two non-bonding electrons' : '');
     return nm(a) + (a.aro ? ' in an aromatic ring' : a.ring ? ' in a ring' : '') + ', ' + list + '; ' + h + q;
   }
   function describe(mol) {
@@ -1267,6 +1278,20 @@
     if (m) { const k = { primary: 1, secondary: 2, tertiary: 3, quaternary: 4 }[m[1]]; return atoms((a) => a.el === 'C' && a.hyb === 'sp3' && heavyC(a) === k); }
     m = /^(r|s)-centers$/.exec(w);
     if (m) { const d = descriptors(mol).atoms; const out = unsure(atoms((a) => d[a.i] === m[1].toUpperCase())); if (A.some((a) => d[a.i] === '?')) out.unsure = 'the first sequence rule does not rank the groups on one center'; return out; }
+    // carbons by the hydrogens they carry (what a DEPT experiment sorts), and by where they sit
+    m = /^(methyl|methylene|methine)-carbons$/.exec(w);
+    if (m) { const k = { methyl: 3, methylene: 2, methine: 1 }[m[1]]; return atoms((a) => a.el === 'C' && a.h === k); }
+    if (w === 'carbons-without-hydrogens') return atoms((a) => a.el === 'C' && a.h === 0);
+    const isCarbonyl = (a) => a.el === 'C' && a.nbrs.some((j) => A[j].el === 'O' && bondBetween(mol, a.i, j).order === 2);
+    if (w === 'alpha-carbons') return atoms((a) => a.el === 'C' && a.hyb === 'sp3' && a.nbrs.some((j) => isCarbonyl(A[j])));
+    const alkeneC = (a) => a.el === 'C' && !a.aro && a.nbrs.some((j) => A[j].el === 'C' && !A[j].aro && bondBetween(mol, a.i, j).order === 2);
+    if (w === 'allylic-carbons') return atoms((a) => a.el === 'C' && a.hyb === 'sp3' && a.nbrs.some((j) => alkeneC(A[j])));
+    if (w === 'benzylic-carbons') return atoms((a) => a.el === 'C' && a.hyb === 'sp3' && a.nbrs.some((j) => A[j].el === 'C' && A[j].aro));
+    // the carbon of a cyclic hemiacetal or acetal: an sp3 ring carbon bonded to the ring oxygen and to one more oxygen
+    if (w === 'anomeric-carbons') return atoms((a) => a.el === 'C' && a.hyb === 'sp3' && a.ring && a.nbrs.filter((j) => A[j].el === 'O' && bondBetween(mol, a.i, j).order === 1).length === 2 &&
+      a.nbrs.some((j) => A[j].el === 'O' && A[j].ring && bondBetween(mol, a.i, j).ring));
+    if (w === 'amide-bonds') return mol.bonds.filter((b) => b.order === 1 && ((isCarbonyl(A[b.a]) && A[b.b].el === 'N') || (isCarbonyl(A[b.b]) && A[b.a].el === 'N'))).map((b) => 'b' + b.i);
+    if (w === 'disulfide-bonds') return mol.bonds.filter((b) => b.order === 1 && A[b.a].el === 'S' && A[b.b].el === 'S').map((b) => 'b' + b.i);
     if (w === 'rotatable-bonds') return mol.bonds.filter((b) => b.order === 1 && !b.ring && A[b.a].bonds.length > 1 && A[b.b].bonds.length > 1 && A[b.a].hyb !== 'sp' && A[b.b].hyb !== 'sp').map((b) => 'b' + b.i);
     if (w === 'double-bonds') return mol.bonds.filter((b) => b.order === 2).map((b) => 'b' + b.i);
     if (w === 'ez-bonds') return mol.bonds.filter((b) => b.ez).map((b) => 'b' + b.i);
@@ -1275,7 +1300,8 @@
     return null;
   }
   const DERIVABLE = ['chirality-centers', 'sp3-carbons', 'sp2-carbons', 'sp-carbons', 'aromatic-atoms', 'heteroatoms', 'carbonyl-carbons', 'hbond-donors', 'hbond-acceptors', 'charged-atoms',
-    'primary-carbons', 'secondary-carbons', 'tertiary-carbons', 'quaternary-carbons', 'r-centers', 's-centers', 'rotatable-bonds', 'double-bonds', 'ez-bonds', 'group:<type>'];
+    'primary-carbons', 'secondary-carbons', 'tertiary-carbons', 'quaternary-carbons', 'methyl-carbons', 'methylene-carbons', 'methine-carbons', 'carbons-without-hydrogens',
+    'alpha-carbons', 'allylic-carbons', 'benzylic-carbons', 'anomeric-carbons', 'r-centers', 's-centers', 'rotatable-bonds', 'double-bonds', 'ez-bonds', 'amide-bonds', 'disulfide-bonds', 'group:<type>'];
 
   // ---------- drawing a laid-out molecule as SVG ----------
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1287,7 +1313,7 @@
     const A = mol.atoms, B = mol.bonds, pos = mol.pos;
     const S = opts.scale || 32, F = opts.font || 14, hot = !!opts.hot, pick = opts.pick || 'atom', state = opts.state || {};
     const HIT = 13, PAD = hot ? 6 : (Object.keys(state).length || opts.numbers ? 18 : 8);
-    const shown = (a) => a.el !== 'C' || a.charge !== 0 || a.iso > 0 || a.nbrs.length === 0 || opts.carbons === 'all' || A.length <= 2;
+    const shown = (a) => a.el !== 'C' || a.charge !== 0 || a.rad || a.iso > 0 || a.nbrs.length === 0 || opts.carbons === 'all' || A.length <= 2;
     let x0 = Infinity, y1 = -Infinity;
     pos.forEach((p) => { if (p[0] < x0) x0 = p[0]; if (p[1] > y1) y1 = p[1]; });
     (mol.drawnH || []).forEach((h) => { if (h.x < x0) x0 = h.x; if (h.y > y1) y1 = h.y; });
@@ -1314,7 +1340,7 @@
       }
       const wMain = main.length === 1 ? F * 0.74 : F * 1.26;
       const hW = nH > 0 ? F * 0.74 + (nH > 1 ? F * 0.42 : 0) : 0;
-      const q = a.charge ? (Math.abs(a.charge) > 1 ? Math.abs(a.charge) : '') + (a.charge > 0 ? '+' : '\u2212') : '';
+      const q = (a.rad === 1 ? '\u2022' : a.rad === 2 ? ':' : '') + (a.charge ? (Math.abs(a.charge) > 1 ? Math.abs(a.charge) : '') + (a.charge > 0 ? '+' : '\u2212') : '');
       const iso = a.iso && !(a.el === 'H' && a.iso === 2) ? String(a.iso) : '';
       return { main: main, side: side, wMain: wMain, hW: hW, nH: nH, q: q, qW: q ? F * 0.46 * q.length + 1.5 : 0, iso: iso, isoW: iso ? iso.length * F * 0.44 : 0 };
     });

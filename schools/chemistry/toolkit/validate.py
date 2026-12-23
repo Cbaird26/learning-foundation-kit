@@ -25,6 +25,10 @@ try:
     REUSED = {c['code'] for c in json.load(open('/home/claude/chemistry/work/courses_raw.json', encoding='utf-8')) if c.get('reusedFrom')}
 except Exception:
     REUSED = set()
+# courses whose lessons feed the placement practice exams and the written biochemistry set (keep in step with MOCKS in src/app_ex.js;
+# tests/practice_exam_test.py compares the two)
+EXAM_FEED = {'U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7', 'U8', 'U9', 'B1', 'B2', 'B3', 'R1', 'R2', 'R3'}
+WRITTEN_FEED = {'B1', 'B2', 'B3', 'B6', 'R3'}
 warnings.filterwarnings('ignore')
 
 # ---------------- check-expression environment ----------------
@@ -339,6 +343,10 @@ sys.path.insert(0, '/home/claude/chemistry/src')
 import pyharness as _pyharness  # installs the chem module (the same code the site runs)
 import chem as _chem
 ENV['chem'] = _chem
+# what the structure engine makes of a SMILES, so that counts read off a structure are checked by machine:
+# struct('CC(C)C(C)=O').different_carbons, struct(s).count('chirality-centers')
+from structinfo import struct as _struct
+ENV['struct'] = _struct
 
 HARNESS = '/home/claude/chemistry/src/pyharness.py'
 
@@ -560,7 +568,7 @@ def check_ngn(item, key, errs, warns, batch):
                 if len(val) != len(ans): errs.append(f'{key}: the check gives {len(val)} values but the table has {len(ans)} answer cells')
                 else:
                     bad = [k + 1 for k, (v, a) in enumerate(zip(val, ans)) if abs(v - a) > (tols[k] if k < len(tols) else 0.005) + 1e-9]
-                    if bad: errs.append(f'{key}: answer cells {bad} do not match the check, which gives {[round(v, 4) for v in val]}')
+                    if bad: errs.append(f'{key}: answer cells {bad} do not match the check, which gives {[float(f"{v:.6g}") for v in val]}')
             except Exception as e:
                 errs.append(f'{key}: check failed to run (a table check gives the answer cells in reading order, row by row): {type(e).__name__}: {str(e)[:160]}')
         elif 'nocheck' not in item:
@@ -613,7 +621,7 @@ def check_mol(item, key, errs, warns, batch):
     if not re.search(r'\b(click|select|tap|pick|mark|choose)\b', item.get('prompt', ''), re.I):
         warns.append(f'{key}: say in the prompt what to click (for example "Click every stereocenter.")')
     batch['items'].append({'key': key, 'type': 'mol', 'smiles': item['smiles'], 'pick': pick, 'select': sel, 'answer': item['answer'], 'formula': item.get('formula', ''),
-                           'molcheck': item.get('check', ''), 'show': item.get('show', '')})
+                           'molcheck': item.get('check', ''), 'show': item.get('show', ''), 'name': item.get('name', '')})
 
 
 def check_case(item, key, errs, batch):
@@ -682,6 +690,7 @@ def check_item(item, where, errs, warns, batch):
     if not item.get('solution', '').strip(): errs.append(f'{key}: missing solution')
     if not item.get('hints'): errs.append(f'{key}: needs at least one hint')
     if t == 'journal': errs.append(f'{key}: journal items are not used in this school (use a table, matrix or num item)')
+    if t in ('list', 'tuple') and NEW_COURSE[0]: errs.append(f'{key}: {t} items are not used in the courses written for this school (use a table for several numbers, or separate num items)')
     if len(item.get('hints', [])) > 4: warns.append(f'{key}: more than 4 hints')
     if t in ('mc', 'ms'):
         ch = item.get('choices', [])
@@ -691,6 +700,8 @@ def check_item(item, where, errs, warns, batch):
         if t == 'ms' and not item.get('_ncorrect'): errs.append(f'{key}: ms needs at least one choice*')
         for c in ch:
             if re.search(r'\b(all|none) of the above\b', c, re.I): errs.append(f'{key}: avoid "all/none of the above" (choices are shuffled)')
+            if re.search(r'\{\{mol\s[^|}]*\|\s*(compound|structure|molecule|isomer|option|choice)\s+[A-Fa-f1-6]\s*\}\}', c):
+                errs.append(f'{key}: a structure offered as a choice is captioned with a letter or number ("compound A"), but the site puts its own letters on the choices and shuffles them: caption it with its name, or leave the caption out')
         # the site shuffles the choices, so hints and solutions must name a choice by its content
         posre = re.compile(r'\b(first|second|third|fourth|fifth|sixth|last|final|top|bottom)\s+(two\s+|three\s+)?(choice|choices|option|options)\b'
                            r'|\b(choice|option)\s+\(?[A-F1-6]\)?(?=[\s.,;:)]|$)|\b(choices|options)\s+[A-F1-6]\s+(and|or)\s+[A-F1-6]\b', re.I)
@@ -762,7 +773,11 @@ def check_item(item, where, errs, warns, batch):
     for k, r in enumerate(item.get('rubric', [])): batch['tex'].append({'key': f'{key} rubric {k+1}', 'text': r})
 
 
+NEW_COURSE = [False]   # whether the course being validated was written for this school (set by validate())
+
+
 def validate(code, only=None):
+    NEW_COURSE[0] = code not in REUSED
     course = next((c for c in CATALOG if c['code'] == code), None)
     if not course:
         print(f'unknown course code {code}'); return 2
@@ -794,6 +809,8 @@ def validate(code, only=None):
                 ln = masked[:mm.start()].count('\n') + 1
                 errs.append(f'{w}:{ln}: {msg}')
         errs.extend(pct_format_errors(raw, w))
+        if code not in REUSED and re.search(r'^[ \t]*```drawing', raw, re.M):
+            errs.append(f'{w}: this school has no ```drawing blocks: the only pictures are structures drawn from SMILES ({{{{mol ...}}}}); describe anything else in words or give it as a table')
         if re.search(r'suicid|self-harm', raw, re.I) and '988' not in raw:
             errs.append(f'{w}: this lesson mentions suicide or self-harm: say once that people in the United States can call or text 988 (the Suicide & Crisis Lifeline) or go to emergency services, as the brief says')
         if not L.get('title'): errs.append(f'{w}: missing title')
@@ -815,6 +832,15 @@ def validate(code, only=None):
         if auto < 3: errs.append(f'{w}: at least 3 practice/quiz items must be auto-graded (num, expr, list, tuple, mc, ms, text, code, or a simulation type)')
         ncode = sum(1 for it in L['practice'] + L['quiz'] if it['type'] == 'code')
         if course.get('profile') == 'P' and ncode < 2: errs.append(f'{w}: a programming (P) course needs at least 2 code items per lesson among practice and quiz (has {ncode})')
+        # the practice exams (MOCKS in src/app_ex.js) draw multiple-choice, select-all, number and structure items from
+        # these courses, and the written biochemistry set draws self-marked answers: a lesson has to hold enough of each
+        if code in EXAM_FEED and (code, wk) != ('R3', 12):
+            nexam = sum(1 for it in L['practice'] + L['quiz'] if it['type'] in ('mc', 'ms', 'num', 'mol'))
+            if nexam < 4: errs.append(f'{w}: this course feeds a placement practice exam, which draws mc, ms, num and mol items: a lesson needs at least 4 of them among practice and quiz (has {nexam})')
+        if code in WRITTEN_FEED:
+            nself = sum(1 for it in L['practice'] + L['quiz'] if it['type'] == 'self')
+            want = 3 if (code, wk) == ('R3', 12) else 1
+            if nself < want: errs.append(f'{w}: this course feeds the written biochemistry practice set, which draws self items: this lesson needs at least {want} (has {nself})')
         nsim = sum(1 for it in L['practice'] + L['quiz'] if it['type'] in SIM or it.get('case'))
         if course.get('profile') == 'S' and nsim < 2: errs.append(f'{w}: a simulations (S) course needs at least 2 simulation-format items per lesson among practice and quiz (journal, table, matrix, cloze, highlight, order, or any item in a @case simulation); has {nsim}')
         for cs in L.get('_cases', []):

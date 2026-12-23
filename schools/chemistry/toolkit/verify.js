@@ -15,9 +15,18 @@ function formulaCounts(f) {
   return Object.keys(c).sort().map((k) => k + c[k]).join(' ');
 }
 // read and lay out a structure; report what is wrong with it. Returns the molecule, or null
-function structure(key, smiles, what, opts) {
+function structure(key, smiles, what, opts, name) {
   const m = MOL.parse(smiles);
   if (m.errors.length) { err(key, what + ' ' + smiles + ': ' + m.errors.join('; ')); return null; }
+  // An atom in brackets gets only the hydrogens written, so a forgotten H turns [N+] or [C:1] into a radical or a carbene.
+  // A structure that really is one says so in its name; any other is a mistake in the SMILES.
+  const open = m.atoms.filter((a) => a.rad);
+  if (open.length && !/radical|carbene|nitrene|\batom\b/i.test(name || '')) {
+    err(key, what + ' ' + smiles + ': atom ' + open.map((a) => (a.i + 1) + ' (' + a.el + ')').join(', ') + ' is ' + (open[0].rad === 2 ? 'two bonds' : 'a bond') +
+      ' short of its usual valence, so the page draws it as ' + (open[0].rad === 2 ? 'a carbene or nitrene' : 'a radical') + '. An atom in square brackets has only the hydrogens you write: ' +
+      'if a hydrogen is missing, write it ([NH+], [CH2:1]); if you mean a radical, carbene, nitrene or a free atom, say so in the name (the word radical, carbene, nitrene or atom)');
+    return null;
+  }
   m.warnings.forEach((w) => warn(key, what + ' ' + smiles + ': ' + w));
   MOL.layout(m, opts || {});
   if (m.clash > 0) { err(key, what + ' ' + smiles + ': the page cannot draw this structure cleanly (atoms or bonds would overlap). Choose a less crowded molecule, or one without a bridged or cage ring system, or describe it in words'); return null; }
@@ -58,7 +67,7 @@ for (const it of batch.items) {
   const key = it.key;
   try {
     if (it.type === 'mol') {
-      const m = structure(key, it.smiles, 'smiles:', { maxW: 9 });
+      const m = structure(key, it.smiles, 'smiles:', { maxW: 9 }, it.name);
       if (!m) continue;
       const f = MOL.formula(m), want = formulaCounts(it.formula), got = formulaCounts(f);
       if (it.formula && want === null) err(key, `formula: write a plain molecular formula such as C9H8O4 (found "${it.formula}")`);
@@ -181,7 +190,7 @@ for (const it of batch.items) {
 
 for (const t of batch.tex) {
   const p = T.protect(t.text);
-  for (const c of p.codes) if (c.mol) structure(t.key, c.body, 'structure');
+  for (const c of p.codes) if (c.mol) structure(t.key, c.body, 'structure', null, c.cap);
   if (/\{\{\s*mol\b/.test(p.text)) err(t.key, 'a {{mol ...}} structure is not written correctly: it is {{mol SMILES}} or {{mol SMILES | name}}, with no spaces inside the SMILES');
   for (const m of p.maths) {
     if (m.unclosed) { err(t.key, `unclosed $ math near: ${m.tex.slice(0, 50)}`); continue; }
