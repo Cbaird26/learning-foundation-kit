@@ -126,6 +126,9 @@ Work one school at a time and commit to this kit after every step, updating STAT
    weekly topics (12 teaching weeks; weeks 13–14 are project, review and final), project and free readings. Run it,
    then `scripts/build_catalog.py`. Update `toolkit/BRIEF.md` (the field's content standards, notation, current facts
    with sources), `toolkit/REVIEW.md` (level sentences, field-specific checks) and add an example lesson for the field.
+   Before reusing a college or professional course from another school, search its lessons for what only that
+   school's page has: in-page links (`](#`), `@case` records, and calls to that school's Python module. A reused
+   course must not depend on a feature of the school it came from (Chemistry dropped two Pharmacy courses for this).
 2. **Rebrand the app.** In `src/`: page title, description and nav in `index.template.html`; the storage prefix
    (`LS_P`, `LS_E`, `PAD_KEY`), masthead and lede in `app_core.js` / `app_code.js`; method, path and start pages in
    `app_static.js`; tutor context in `app_tutor.js`. In `scripts/build_site.py`, the output file name.
