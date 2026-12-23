@@ -7,8 +7,22 @@
     struct(s).chirality_centers, .rs (['R', 'S']), .ez (['E']), .ez_bonds, .groups (['ester', 'arene'])
     struct(s).count('sp2-carbons')               -> how many atoms, bonds or groups a check: name gives ('group:ester' too)
 
-The numbers are the engine's, by constitution and R/S, E/Z: it does not tell apart the two hydrogens of a CH2 beside a
-chirality center. A structure the engine cannot read raises ValueError.
+Which atoms are "different". Two atoms count as the same only when a symmetry of the molecule's shape (a turn or a mirror image) carries
+one onto the other; rotation about single bonds, ring flips and inversion at nitrogen are taken as fast, double bonds and amide C-N bonds
+as fixed. So:
+    struct('CC(C)=CC').different_carbons            -> 5   2-methylbut-2-ene: the two CH3 on C2 differ (one is cis to the third CH3)
+    struct('CN(C)C=O').different_carbons            -> 3   N,N-dimethylformamide: one N-methyl is on the oxygen's side
+    struct('C[C@H](O)[C@@H](C)O').different_carbons -> 2   meso-butane-2,3-diol: its R and S centers are mirror images of each other
+    struct('CC(C)C(C)O').different_carbons          -> 5   3-methylbutan-2-ol: the two CH3 of the isopropyl group sit beside a chirality center
+    struct('CC(C)C(C)O').carbons_by_constitution    -> 4   the count by bonds alone, for comparison
+The last kind (groups that differ only because of a chirality center) is different in principle; when the center is several bonds away
+the two signals often fall on one line (the isobutyl CH3 groups of ibuprofen), so ask a learner for a count only where the two numbers
+agree, or where the lesson has taught the difference and the prompt says which count is meant.
+
+Where the count depends on something the SMILES does not say (a configuration left open, a carbamate or urea C-N bond, an amide with two
+different groups on nitrogen), the signal counts (different_carbons, different_hydrogens, c_signals to ch3_signals, hydrogen_sets,
+carbon_sets) raise ValueError with the reason, and struct(s).shape_unsure holds it; everything else still works. The engine does not tell
+apart the two hydrogens of a CH2 beside a chirality center. A structure the engine cannot read raises ValueError.
 """
 import json
 import os
@@ -18,9 +32,20 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _CACHE = {}
 
 
+_SHAPE = ('different_carbons', 'different_hydrogens', 'c_signals', 'ch_signals', 'ch2_signals', 'ch3_signals', 'hydrogen_sets', 'carbon_sets')
+
+
 class Struct:
+    shape_unsure = None
+
     def __init__(self, d):
         self.__dict__.update(d)
+
+    def __getattr__(self, name):      # reached only for a name that is not there
+        if name in _SHAPE and self.__dict__.get('shape_unsure'):
+            raise ValueError('struct(%r).%s: the engine gives no count of signals for this structure: %s. Give the count yourself, say in the '
+                             'prompt what is assumed, and have the reviewer confirm it' % (self.__dict__.get('smiles'), name, self.shape_unsure))
+        raise AttributeError(name)
 
     def count(self, name):
         name = str(name).strip().lower()
@@ -31,7 +56,7 @@ class Struct:
     def __repr__(self):
         keep = ('formula', 'mass', 'mono', 'unsaturation', 'carbons', 'hydrogens', 'different_carbons', 'different_hydrogens', 'hydrogen_sets',
                 'chirality_centers', 'rs', 'ez', 'groups')
-        return 'struct(%r): ' % self.smiles + ', '.join('%s=%r' % (k, getattr(self, k)) for k in keep)
+        return 'struct(%r): ' % self.smiles + ', '.join('%s=%r' % (k, self.__dict__.get(k, 'not settled')) for k in keep)
 
 
 def struct(smiles):

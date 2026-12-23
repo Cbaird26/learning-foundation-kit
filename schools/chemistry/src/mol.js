@@ -1065,6 +1065,258 @@
     return out;
   }
 
+  // ---------- which atoms sit in the same surroundings in space: what a spectrum can and cannot tell apart ----------
+  // Two atoms with the same constitution are the same to a spectrometer only when a symmetry of the molecule's shape carries one onto the
+  // other: a turn (the two CH3 of propane) or a mirror image (the two CH3 of propan-2-ol). The two CH3 on C2 of 2-methylbut-2-ene have
+  // the same constitution and are different (one is cis to the third CH3); so are the two CH3 of the isopropyl group of menthol (the
+  // ring's chirality centers stay the same way round whichever of the two is looked at). A meso compound is the opposite case: its R
+  // center and its S center are mirror images of each other and give one signal.
+  // Method. List every way of renumbering the atoms that keeps the bonds. Keep a renumbering when it leaves every atom that has four
+  // places around it the same way round (a turn of the whole molecule), or turns every one of them the other way round (a mirror image),
+  // and in both cases keeps cis partners cis across every double bond and amide bond. Atoms that a kept renumbering exchanges are the same.
+  // Taken as free: rotation about single bonds, ring flips, inversion at nitrogen. Taken as fixed: double bonds outside small rings and
+  // the C–N bond of an amide. Where the SMILES leaves a configuration open and the answer depends on it, the result is marked unsure.
+  const TETRA = { B: 1, C: 1, N: 1, Al: 1, Si: 1, P: 1, S: 1, Cl: 1, Ge: 1, As: 1, Se: 1, Br: 1, Sn: 1, I: 1 };
+  function automorphisms(mol, limit) {
+    const A = mol.atoms, n = A.length, out = [];
+    const kind = (b) => (b.aro ? 'a' : b.order);
+    const order = [], seen = new Array(n).fill(false), via = new Array(n).fill(-1);
+    for (let s = 0; s < n; s++) {
+      if (seen[s]) continue;
+      seen[s] = true; const q = [s];
+      while (q.length) { const x = q.shift(); order.push(x); A[x].nbrs.forEach((y) => { if (!seen[y]) { seen[y] = true; via[y] = x; q.push(y); } }); }
+    }
+    const map = new Array(n).fill(-1), used = new Array(n).fill(false), bySym = {};
+    A.forEach((a) => { (bySym[a.sym] = bySym[a.sym] || []).push(a.i); });
+    const fits = (x, y) => {
+      if (used[y] || A[x].sym !== A[y].sym) return false;
+      const ax = A[x];
+      for (let k = 0; k < ax.bonds.length; k++) {
+        const b = mol.bonds[ax.bonds[k]], m = map[other(b, x)];
+        if (m < 0) continue;
+        const b2 = bondBetween(mol, y, m);
+        if (!b2 || kind(b2) !== kind(b)) return false;
+      }
+      return true;
+    };
+    let full = true;
+    (function rec(k) {
+      if (out.length >= limit) { full = false; return; }
+      if (k === n) { out.push(map.slice()); return; }
+      const x = order[k], cands = via[x] >= 0 ? A[map[via[x]]].nbrs : bySym[A[x].sym];
+      for (let c = 0; c < cands.length; c++) {
+        const y = cands[c];
+        if (!fits(x, y)) continue;
+        map[x] = y; used[y] = true;
+        rec(k + 1);
+        map[x] = -1; used[y] = false;
+        if (!full) return;
+      }
+    })(0);
+    return { list: out, full: full };
+  }
+  function shape(mol) {
+    if (mol.shape) return mol.shape;
+    const A = mol.atoms, B = mol.bonds, n = A.length;
+    const flat = A.map((a) => a.sym), own = A.map((a) => a.i);
+    // cls: a number for every atom, the same number for atoms in the same surroundings. unsure: why the count cannot be given. loose:
+    // the count is sure, but which atom pairs with which is not (the SMILES does not say which of two equal groups lies on which side)
+    const done = (cls, why, loose) => (mol.shape = { cls: cls, flat: flat, unsure: why || null, loose: !!loose });
+    // atoms with four places around them (a lone pair on sulfur or phosphorus is a place; nitrogen inverts, so it is not held)
+    const centers = [], cIndex = new Array(n).fill(-1);
+    let odd = null;
+    A.forEach((a) => {
+      const c = a.nbrs.length + a.h, dbl = a.bonds.filter((bi) => B[bi].order === 2).length;
+      if (c >= 5 || (c === 4 && !TETRA[a.el])) { odd = odd || a.el; return; }
+      let L = null;
+      if (c === 4 && a.h <= 1) L = a.nbrs.concat(a.h ? ['H'] : []);
+      else if (c === 3 && a.h <= 1 && (((a.el === 'S' || a.el === 'Se') && ((a.charge === 1 && dbl === 0) || (a.charge === 0 && dbl === 1))) || ((a.el === 'P' || a.el === 'As') && a.charge === 0 && dbl === 0)))
+        L = a.nbrs.concat(a.h ? ['H'] : [], ['lp']);
+      if (!L) return;
+      let hand = null;
+      if (a.chir) {
+        const wr = a.slots.map((s) => (s === 'H' ? 'H' : (typeof s === 'number' ? s : null)));
+        if (wr.length === 4 && wr.indexOf(null) < 0 && L.every((x) => wr.indexOf(x) >= 0)) { L = wr; hand = a.chir === '@' ? 1 : -1; }
+      }
+      cIndex[a.i] = centers.length;
+      centers.push({ i: a.i, L: L, hand: hand });
+    });
+    if (odd) return done(flat, 'the engine does not work out the shape around an atom of ' + ((EL[odd] && EL[odd].name) || odd) + ' with that many bonds');
+    // bonds that hold their two ends in one plane: double bonds, and amide C–N bonds
+    const units = [], unitOf = {};
+    const ligs = (x, y) => { const a = A[x], g = a.nbrs.filter((j) => j !== y); for (let k = 0; k < a.h; k++) g.push('H'); return g; };
+    const written = {};
+    wantedSides(mol).forEach((w) => { written[w.bond.i] = w; });
+    B.forEach((b) => {
+      if (b.order === 2 && !b.aro) {
+        const side = (x, y) => {
+          const a = A[x];
+          if (!(a.el === 'C' || a.el === 'N') || a.bonds.some((bi) => bi !== b.i && B[bi].order > 1)) return null;
+          const g = ligs(x, y);
+          if (a.el === 'N' && g.length === 1) g.push('lp');
+          return g.length === 2 && !(g[0] === 'H' && g[1] === 'H') ? g : null;
+        };
+        const Lu = side(b.a, b.b), Lw = side(b.b, b.a);
+        if (!Lu || !Lw) return;
+        let cis = null;
+        const w = written[b.i];
+        if (w) { const i = Lu.indexOf(w.n1), j = Lw.indexOf(w.n2); if (i >= 0 && j >= 0) cis = (w.cis === (i === j)); }
+        if (cis == null) {
+          // in a ring of fewer than twelve atoms a double bond is cis unless the SMILES says otherwise: the two ring neighbors lie on one side
+          const ring = (mol.rings || []).filter((r) => r.indexOf(b.a) >= 0 && r.indexOf(b.b) >= 0).sort((p, q) => p.length - q.length)[0];
+          if (ring && ring.length < 12) {
+            const i = Lu.findIndex((x) => typeof x === 'number' && ring.indexOf(x) >= 0), j = Lw.findIndex((x) => typeof x === 'number' && ring.indexOf(x) >= 0);
+            if (i >= 0 && j >= 0) cis = (i === j);
+          }
+        }
+        unitOf[b.i] = units.length;
+        units.push({ b: b.i, u: b.a, w: b.b, Lu: Lu, Lw: Lw, cis: cis, doubt: false, rot: false });
+      } else if (b.order === 1 && !b.ring) {
+        [[b.a, b.b], [b.b, b.a]].forEach((pr) => {
+          const ni = pr[0], ci = pr[1], N = A[ni], C = A[ci];
+          if (unitOf[b.i] !== undefined) return;
+          if (N.el !== 'N' || N.aro || N.charge !== 0 || N.nbrs.length + N.h !== 3 || N.bonds.some((bi) => B[bi].order > 1)) return;
+          let Lc = null, doubt = false;
+          if (C.el === 'C' && !C.aro) {
+            const dbl = C.nbrs.filter((j) => (A[j].el === 'O' || A[j].el === 'S') && bondBetween(mol, ci, j).order === 2);
+            if (dbl.length !== 1 || C.nbrs.length + C.h !== 3) return;
+            const rest = ligs(ci, ni).filter((x) => x !== dbl[0])[0];
+            doubt = typeof rest === 'number' && (A[rest].el === 'N' || A[rest].el === 'O' || A[rest].el === 'S');
+            Lc = [dbl[0], rest];
+          } else if (C.el === 'N' && !C.aro && C.charge === 0) {      // an N-nitroso group holds its nitrogen the way an amide does
+            const dbl = C.nbrs.filter((j) => A[j].el === 'O' && bondBetween(mol, ci, j).order === 2);
+            if (dbl.length !== 1 || C.nbrs.length !== 2 || C.h !== 0) return;
+            Lc = [dbl[0], 'lp'];
+          } else return;
+          let Ln = ligs(ni, ci);
+          if (Ln.length !== 2 || (Ln[0] === 'H' && Ln[1] === 'H')) return;
+          const heavy = Ln.filter((x) => typeof x === 'number');
+          let cis = null, rot = false;
+          if (heavy.length === 1) { Ln = [heavy[0], 'H']; cis = true; }     // the usual form of a secondary amide: the group on nitrogen lies on the oxygen's side
+          else if (flat[heavy[0]] !== flat[heavy[1]]) rot = true;          // two different groups on nitrogen: two forms, each with its own signals
+          unitOf[b.i] = units.length;
+          units.push({ b: b.i, u: ci, w: ni, Lu: Lc, Lw: Ln, cis: cis, doubt: doubt, rot: rot });
+        });
+      }
+    });
+    if (units.some((u) => u.rot)) return done(flat, 'an amide with two different groups on its nitrogen is a mixture of two forms, which can each give their own signals');
+    const au = automorphisms(mol, 20000);
+    if (!au.full) return done(flat, 'the molecule has more equal parts than the engine sorts out');
+    const autos = au.list;
+    if (autos.length <= 1) return done(own, null);
+    // how each renumbering carries each center and each planar bond
+    const im = (s, l) => (typeof l === 'number' ? s[l] : l);
+    const terms = autos.map((s) => {
+      const ct = [], ut = [];
+      for (let ci = 0; ci < centers.length; ci++) {
+        const c = centers[ci], cj = cIndex[s[c.i]];
+        if (cj < 0) return null;
+        const img = c.L.map((l) => im(s, l)), to = centers[cj].L;
+        if (img.some((x) => to.indexOf(x) < 0)) return null;
+        ct.push([ci, cj, parity(img, to) ? -1 : 1]);
+      }
+      for (let ui = 0; ui < units.length; ui++) {
+        const u = units[ui], b2 = bondBetween(mol, s[u.u], s[u.w]), uj = b2 ? unitOf[b2.i] : undefined;
+        if (uj === undefined) return null;
+        const t = units[uj], same = t.u === s[u.u];
+        const ix = (same ? t.Lu : t.Lw).indexOf(im(s, u.Lu[0])), jy = (same ? t.Lw : t.Lu).indexOf(im(s, u.Lw[0]));
+        if (ix < 0 || jy < 0) return null;
+        ut.push([ui, uj, ix === jy ? 1 : -1]);
+      }
+      return { c: ct, u: ut };
+    });
+    const hand = centers.map((c) => (c.hand == null ? 1 : c.hand)), side = units.map((u) => (u.cis === false ? -1 : 1));
+    function partition(useDoubt) {
+      const par = own.slice();
+      const find = (x) => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+      autos.forEach((s, k) => {
+        const t = terms[k];
+        if (!t) return;
+        for (let q = 0; q < t.u.length; q++) { const e = t.u[q]; if (!useDoubt && units[e[0]].doubt) continue; if (side[e[0]] * side[e[1]] * e[2] !== 1) return; }
+        let pos = 0, neg = 0;
+        for (let q = 0; q < t.c.length; q++) { const e = t.c[q]; if (hand[e[0]] * hand[e[1]] * e[2] === 1) pos++; else neg++; if (pos && neg) return; }
+        for (let i = 0; i < n; i++) if (s[i] !== i) { const a = find(i), b = find(s[i]); if (a !== b) par[Math.max(a, b)] = Math.min(a, b); }
+      });
+      return own.map(find);
+    }
+    // what a partition looks like from outside: how many atoms of each constitution share each set of surroundings
+    const outline = (p) => { const size = {}; p.forEach((r) => { size[r] = (size[r] || 0) + 1; }); return Object.keys(size).map((r) => flat[r] + ':' + size[r]).sort().join(','); };
+    // The two bridgeheads of a small bridged ring system cannot be chosen independently: both of their outside bonds point away from the
+    // rings (norbornane, bicyclo[2.2.2]octane, adamantane, cubane). For two ring atoms that are not bonded to each other and are joined by
+    // three separate bridges of one to three atoms (seven at most together), the bridges run clockwise at one end when they run
+    // counterclockwise at the other, each seen from outside.
+    const ringNb = (i) => A[i].nbrs.filter((j) => bondBetween(mol, i, j).ring);
+    const heads = centers.map((c, k) => ({ k: k, i: c.i, rn: ringNb(c.i) })).filter((h) => h.rn.length === 3 && centers[h.k].L.length === 4);
+    const rel = [];
+    for (let x = 0; x < heads.length; x++) for (let y = x + 1; y < heads.length; y++) {
+      const U = heads[x], W = heads[y];
+      if (A[U.i].nbrs.indexOf(W.i) >= 0) continue;
+      const paths = (start, blocked) => {     // every way from one neighbor of U to the first neighbor of W it reaches, three atoms at most
+        const out = [];
+        (function go(path) {
+          const last = path[path.length - 1];
+          if (W.rn.indexOf(last) >= 0) { out.push(path.slice()); return; }
+          if (path.length === 3) return;
+          ringNb(last).forEach((z) => { if (z === U.i || z === W.i || blocked[z] || path.indexOf(z) >= 0) return; path.push(z); go(path); path.pop(); });
+        })([start]);
+        return out;
+      };
+      const found = {};
+      if (W.rn.indexOf(U.rn[0]) < 0 || true) {
+        paths(U.rn[0], {}).forEach((p1) => {
+          const b1 = {}; p1.forEach((z) => { b1[z] = 1; });
+          if (b1[U.rn[1]] || b1[U.rn[2]]) return;
+          paths(U.rn[1], b1).forEach((p2) => {
+            const b2 = Object.assign({}, b1); p2.forEach((z) => { b2[z] = 1; });
+            if (b2[U.rn[2]]) return;
+            paths(U.rn[2], b2).forEach((p3) => {
+              if (p1.length + p2.length + p3.length > 7) return;
+              const ends = [p1[p1.length - 1], p2[p2.length - 1], p3[p3.length - 1]];
+              if (new Set(ends).size !== 3) return;
+              const exo = (h) => centers[h.k].L.filter((l) => h.rn.indexOf(l) < 0)[0];
+              const su = parity([U.rn[0], U.rn[1], U.rn[2], exo(U)], centers[U.k].L) ? -1 : 1, sw = parity([ends[0], ends[1], ends[2], exo(W)], centers[W.k].L) ? -1 : 1;
+              found[-su * sw] = 1;
+            });
+          });
+        });
+      }
+      const rs = Object.keys(found);
+      if (rs.length === 1) rel.push([U.k, W.k, +rs[0]]);
+    }
+    let link = centers.map((_, k) => k), turn = centers.map(() => 1);     // hand[k] = hand[link[k]] * turn[k], followed up to the root
+    const rootOf = (k) => { let f = 1; while (link[k] !== k) { f *= turn[k]; k = link[k]; } return [k, f]; };
+    let clash = false;
+    rel.forEach((r) => { const a = rootOf(r[0]), b = rootOf(r[1]); if (a[0] === b[0]) { if (a[1] * b[1] !== r[2]) clash = true; } else { link[a[0]] = b[0]; turn[a[0]] = a[1] * b[1] * r[2]; } });
+    if (clash) { link = centers.map((_, k) => k); turn = centers.map(() => 1); }
+    // configurations the SMILES leaves open matter only where a renumbering moves the center or the bond onto another one
+    const movedAtom = new Array(n).fill(false);
+    autos.forEach((s) => { for (let i = 0; i < n; i++) if (s[i] !== i) movedAtom[i] = true; });
+    const groupsOf = {};
+    centers.forEach((c, k) => { const r = rootOf(k); (groupsOf[r[0]] = groupsOf[r[0]] || []).push([k, r[1]]); });
+    const vars = [];
+    Object.keys(groupsOf).forEach((r) => {
+      const g = groupsOf[r], known = g.filter((e) => centers[e[0]].hand != null)[0];
+      if (known) { const base = centers[known[0]].hand * known[1]; g.forEach((e) => { if (centers[e[0]].hand == null) hand[e[0]] = base * e[1]; }); }
+      else if (g.some((e) => movedAtom[centers[e[0]].i])) vars.push(['c', g]);
+      else g.forEach((e) => { hand[e[0]] = e[1]; });
+    });
+    units.forEach((u, ui) => { if (u.cis == null && autos.some((s) => { const b2 = bondBetween(mol, s[u.u], s[u.w]); return !b2 || b2.i !== u.b; })) vars.push(['u', ui]); });
+    if (vars.length > 12 || Math.pow(2, vars.length) * autos.length > 400000) return done(flat, 'the SMILES leaves too many configurations open for the engine to try them all');
+    const hasDoubt = units.some((u) => u.doubt);
+    let first = null, firstKey = null, firstOutline = null, open = false, loose = false, doubtful = false;
+    for (let mask = 0; mask < (1 << vars.length); mask++) {
+      vars.forEach((v, k) => { const val = (mask >> k) & 1 ? -1 : 1; if (v[0] === 'c') v[1].forEach((e) => { hand[e[0]] = val * e[1]; }); else side[v[1]] = val; });
+      const p = partition(true), key = p.join(','), ol = outline(p);
+      if (first == null) { first = p; firstKey = key; firstOutline = ol; }
+      else if (ol !== firstOutline) open = true;
+      else if (key !== firstKey) loose = true;
+      if (hasDoubt && outline(partition(false)) !== ol) doubtful = true;
+    }
+    if (open) return done(flat, 'which atoms are the same depends on a configuration the SMILES does not give (write @ or @@ on the centers, / and \\ on the double bonds)');
+    if (doubtful) return done(flat, 'the C–N bond of a carbamate or a urea turns neither fast nor slowly at room temperature, so how many signals its groups give depends on the conditions');
+    return done(first, null, loose);
+  }
+
   // ---------- functional groups (each atom belongs to at most one) ----------
   function findGroups(mol) {
     const A = mol.atoms, B = mol.bonds, taken = {}, out = [];
@@ -1249,10 +1501,12 @@
     });
     return { ids: Array.from(new Set(ids)), errors: errs };
   }
-  // a key for every target: two targets with the same key are the same by symmetry (same constitution, same R/S or E/Z)
+  // a key for every target: two targets with the same key are the same by symmetry (the same surroundings in space, see shape(), and the
+  // same R or S, so the R center and the S center of a meso compound stay two different things to click)
   function classes(mol, pick) {
-    const A = mol.atoms, d = descriptors(mol), out = {};
-    const ak = (i) => A[i].sym + (d.atoms[i] ? d.atoms[i] : '') + (A[i].para ? 'p' : '');
+    const A = mol.atoms, d = descriptors(mol), out = {}, S = shape(mol);
+    // where the shape cannot be settled, fall back on constitution alone: more atoms then count as the same, never fewer
+    const ak = (i) => (S.unsure || S.loose ? 's' + A[i].sym : 'o' + S.cls[i]) + (d.atoms[i] ? d.atoms[i] : '') + (A[i].para ? 'p' : '');
     targets(mol, pick).forEach((t) => {
       if (t.id[0] === 'b') { const b = mol.bonds[+t.id.slice(1)]; out[t.id] = [ak(b.a), ak(b.b)].sort().join('~') + '/' + (b.aro ? 'a' : b.order) + (d.bonds[b.i] || ''); }
       else if (t.id[0] === 'g') out[t.id] = t.type + '/' + t.atoms.map(ak).sort().join('~');
@@ -1481,7 +1735,7 @@
   }
 
   const api = { parse: parse, layout: layout, svg: svg, size: size, formula: formula, mass: mass, monoMass: monoMass, unsaturation: unsaturation, counts: counts, hill: hill,
-    describe: describe, atomWords: atomWords, targets: targets, resolve: resolve, classes: classes, derive: derive, DERIVABLE: DERIVABLE, groups: findGroups, descriptors: descriptors,
+    describe: describe, atomWords: atomWords, targets: targets, resolve: resolve, classes: classes, shape: shape, derive: derive, DERIVABLE: DERIVABLE, groups: findGroups, descriptors: descriptors,
     components: components, rank: cipOrder, EL: EL, MONO: MONO };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ToEMol = api;

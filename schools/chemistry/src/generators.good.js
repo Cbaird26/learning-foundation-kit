@@ -200,8 +200,10 @@
     const E = MOL(), m = E.parse(smiles);
     if (m.errors.length) throw new Error('generator structure ' + smiles + ': ' + m.errors.join('; '));
     E.layout(m, {});
-    const cls = E.classes(m, 'atom'), hOf = {};
-    m.atoms.forEach(function (a) { if (a.el === 'C') hOf[cls['a' + a.i]] = a.h; });
+    // carbons in the same surroundings in space give one signal (the engine's shape analysis). plain: every carbon of the same constitution is
+    // also in the same surroundings, so the count is the one any textbook gives; a generator that asks for a count of signals uses only these
+    const S = E.shape(m), hOf = {}, flatC = {};
+    m.atoms.forEach(function (a) { if (a.el === 'C') { hOf[S.cls[a.i]] = a.h; flatC[a.sym] = 1; } });
     const sig = [0, 0, 0, 0];
     Object.keys(hOf).forEach(function (k) { sig[Math.min(3, hOf[k])]++; });
     const count = {};
@@ -210,7 +212,8 @@
       return count[what];
     };
     return (FACTS[smiles] = { formula: E.formula(m), carbons: m.atoms.filter(function (a) { return a.el === 'C'; }).length, differentCarbons: Object.keys(hOf).length,
-      c: sig[0], ch: sig[1], ch2: sig[2], ch3: sig[3], unsure: m.atoms.some(function (a) { return a.para; }), unsaturation: E.unsaturation(m), drawable: !(m.clash > 0),
+      c: sig[0], ch: sig[1], ch2: sig[2], ch3: sig[3], unsure: m.atoms.some(function (a) { return a.para; }) || !!S.unsure,
+      plain: !S.unsure && Object.keys(hOf).length === Object.keys(flatC).length, unsaturation: E.unsaturation(m), drawable: !(m.clash > 0),
       groups: E.groups(m).map(function (g) { return g.type; }), n: n });
   }
   // the answer atoms of a structure question in words, for a solution: ['the carbon bonded to carbon and oxygen (double bond), with one hydrogen (2 of these)', ...]
@@ -1731,7 +1734,9 @@
     if (kind === 'unsaturation') return gDoU(r, kind, false);
     if (kind === 'carbon signals') {
       const mol = r.pick(gMols), F = facts(mol[1]);
-      if (F.unsure || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || F.carbons < 3 || F.carbons > 10) again();
+      // only compounds whose count is the same by any textbook's rule: no two carbons of the same constitution in different surroundings
+      // (the two CH3 on C2 of 2-methylbut-2-ene), which the reused lesson does not teach
+      if (F.unsure || !F.plain || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || F.carbons < 3 || F.carbons > 10) again();
       return num({ prompt: 'How many signals does the carbon-13 NMR spectrum of ' + mol[0] + ' show? ' + draw(mol[1], mol[0]),
         answer: F.differentCarbons, hints: ['Each different kind of carbon gives one signal.', 'Carbons that a symmetry operation of the molecule swaps are the same kind and share a signal.'],
         why: gCap(mol[0]) + ' has ' + F.carbons + ' carbons in ' + F.differentCarbons + ' different environments' + (F.differentCarbons < F.carbons ? ', because symmetry makes some of them equivalent' : ', with no two equivalent') + ': ' + gSignals(F) + '.',
@@ -1872,7 +1877,7 @@
   G['U7-08'] = function (r) {
     const kind = r.pick(['signals', 'signals', 'DEPT click', 'DEPT click', 'DEPT-135 negative', 'DEPT-90']);
     const mol = r.pick(gMols), F = facts(mol[1]);
-    if (F.unsure || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || gUsedU708.indexOf(mol[0]) >= 0 || F.carbons < 4) again();
+    if (F.unsure || !F.plain || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || gUsedU708.indexOf(mol[0]) >= 0 || F.carbons < 4) again();
     if (kind === 'signals') {
       return num({ prompt: 'How many signals does the proton-decoupled carbon-13 NMR spectrum of ' + mol[0] + ' show? ' + draw(mol[1], mol[0]),
         answer: F.differentCarbons, hints: ['Each different kind of carbon gives one signal, whatever the number of hydrogens on it.', 'Look for a mirror plane or an axis: carbons that it swaps share a signal.'],

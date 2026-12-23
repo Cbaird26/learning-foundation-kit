@@ -289,7 +289,9 @@
     if (kind === 'unsaturation') return gDoU(r, kind, false);
     if (kind === 'carbon signals') {
       const mol = r.pick(gMols), F = facts(mol[1]);
-      if (F.unsure || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || F.carbons < 3 || F.carbons > 10) again();
+      // only compounds whose count is the same by any textbook's rule: no two carbons of the same constitution in different surroundings
+      // (the two CH3 on C2 of 2-methylbut-2-ene), which the reused lesson does not teach
+      if (F.unsure || !F.plain || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || F.carbons < 3 || F.carbons > 10) again();
       return num({ prompt: 'How many signals does the carbon-13 NMR spectrum of ' + mol[0] + ' show? ' + draw(mol[1], mol[0]),
         answer: F.differentCarbons, hints: ['Each different kind of carbon gives one signal.', 'Carbons that a symmetry operation of the molecule swaps are the same kind and share a signal.'],
         why: gCap(mol[0]) + ' has ' + F.carbons + ' carbons in ' + F.differentCarbons + ' different environments' + (F.differentCarbons < F.carbons ? ', because symmetry makes some of them equivalent' : ', with no two equivalent') + ': ' + gSignals(F) + '.',
@@ -430,7 +432,7 @@
   G['U7-08'] = function (r) {
     const kind = r.pick(['signals', 'signals', 'DEPT click', 'DEPT click', 'DEPT-135 negative', 'DEPT-90']);
     const mol = r.pick(gMols), F = facts(mol[1]);
-    if (F.unsure || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || gUsedU708.indexOf(mol[0]) >= 0 || F.carbons < 4) again();
+    if (F.unsure || !F.plain || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || gUsedU708.indexOf(mol[0]) >= 0 || F.carbons < 4) again();
     if (kind === 'signals') {
       return num({ prompt: 'How many signals does the proton-decoupled carbon-13 NMR spectrum of ' + mol[0] + ' show? ' + draw(mol[1], mol[0]),
         answer: F.differentCarbons, hints: ['Each different kind of carbon gives one signal, whatever the number of hydrogens on it.', 'Look for a mirror plane or an axis: carbons that it swaps share a signal.'],

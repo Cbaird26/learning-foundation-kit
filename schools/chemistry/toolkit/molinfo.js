@@ -4,7 +4,8 @@
    node toolkit/molinfo.js 'SMILES' ['SMILES' ...]
        formula, masses, whether the structure can be drawn and how wide it is, every atom with its number, chirality
        centers with R or S, double bonds with E or Z, functional groups, and how many different carbons and hydrogens
-       there are (for NMR).
+       there are (for NMR): atoms count as the same only when a symmetry of the molecule's shape carries one onto the
+       other, so the two CH3 on C2 of 2-methylbut-2-ene are two kinds of carbon.
 
    node toolkit/molinfo.js --label WHAT 'SMILES'
        the same SMILES with label 1 written on the atoms that answer WHAT, ready to paste into the smiles: field of a
@@ -45,10 +46,12 @@ function facts(sm) {
   const m = M.parse(sm);
   if (m.errors.length) return { error: m.errors.join('; ') };
   M.layout(m, {});
-  const desc = M.descriptors(m), cls = M.classes(m, 'atom'), envC = {}, envH = {}, hOf = {};
+  // atoms in the same surroundings in space give one signal (M.shape): the two CH3 on C2 of 2-methylbut-2-ene are two kinds of carbon,
+  // the R and the S center of a meso compound are one kind
+  const desc = M.descriptors(m), S = M.shape(m), envC = {}, envH = {}, hOf = {}, flatC = {};
   m.atoms.forEach((a) => {
-    const k = cls['a' + a.i];
-    if (a.el === 'C') { envC[k] = (envC[k] || 0) + 1; hOf[k] = a.h; }
+    const k = S.cls[a.i];
+    if (a.el === 'C') { envC[k] = (envC[k] || 0) + 1; hOf[k] = a.h; flatC[a.sym] = 1; }
     if (a.h > 0) envH[a.el + '|' + k] = (envH[a.el + '|' + k] || 0) + a.h;
   });
   const sig = [0, 0, 0, 0];   // different carbons carrying 0, 1, 2 and 3 hydrogens: what DEPT sorts
@@ -57,10 +60,11 @@ function facts(sm) {
   M.DERIVABLE.filter((d) => d.indexOf('<') < 0).forEach((d) => { const r = M.derive(m, d); counts[d] = r ? r.length : 0; });
   const groups = M.groups(m).map((g) => g.type);
   groups.forEach((t) => { counts['group:' + t] = (counts['group:' + t] || 0) + 1; });
-  return {
+  const out = {
     smiles: sm, formula: M.formula(m), mass: M.mass(m), mono: M.monoMass(m), unsaturation: M.unsaturation(m), drawable: !(m.clash > 0),
     atoms: m.atoms.length, carbons: m.atoms.filter((a) => a.el === 'C').length, hydrogens: m.atoms.reduce((t, a) => t + a.h, 0) + m.atoms.filter((a) => a.el === 'H').length,
     charge: m.atoms.reduce((t, a) => t + a.charge, 0), rings: (m.rings || []).length,
+    carbons_by_constitution: Object.keys(flatC).length,
     different_carbons: Object.keys(envC).length, different_hydrogens: Object.keys(envH).length,
     c_signals: sig[0], ch_signals: sig[1], ch2_signals: sig[2], ch3_signals: sig[3],
     hydrogen_sets: Object.values(envH).sort((x, y) => y - x), carbon_sets: Object.values(envC).sort((x, y) => y - x),
@@ -69,7 +73,11 @@ function facts(sm) {
     unsure: m.atoms.some((a) => a.para) || Object.values(desc.atoms).indexOf('?') >= 0, radicals: m.atoms.filter((a) => a.rad).length,
     groups: groups, counts: counts,
   };
+  // where the engine cannot settle which atoms share their surroundings, it gives no count of signals at all, and says why
+  if (S.unsure) { out.shape_unsure = S.unsure; SHAPE_FIELDS.forEach((k) => { delete out[k]; }); }
+  return out;
 }
+const SHAPE_FIELDS = ['different_carbons', 'different_hydrogens', 'c_signals', 'ch_signals', 'ch2_signals', 'ch3_signals', 'hydrogen_sets', 'carbon_sets'];
 if (args[0] === '--json') { console.log(JSON.stringify(args.slice(1).map(facts))); process.exit(0); }
 
 const labels = [];   // [class number, WHAT]
@@ -159,23 +167,38 @@ smiles.forEach((sm, n) => {
   console.log('double bonds that can be E or Z: ' + (ez.length ? ez.map((b) => 'atoms ' + (b.a + 1) + '=' + (b.b + 1) + (desc.bonds[b.i] ? ' (' + desc.bonds[b.i] + ')' : ' (not stated in the SMILES: write / and \\ if the lesson means one of them)')).join(', ') : 'none'));
   const groups = M.groups(m);
   console.log('groups: ' + (groups.length ? groups.map((g) => g.type + ' (atoms ' + runs(g.atoms.map((k) => k + 1)) + ')').join('; ') : 'none found'));
-  // environments: atoms the engine holds to be the same by symmetry (constitution and R/S, E/Z)
-  const cls = M.classes(m, 'atom');
-  const envC = {}, envH = {};
-  m.atoms.forEach((a) => {
-    const k = cls['a' + a.i];
-    if (a.el === 'C') (envC[k] = envC[k] || []).push(a.i + 1);
-    if (a.h > 0) { const key = a.el + '|' + k; (envH[key] = envH[key] || { el: a.el, n: 0, atoms: [] }); envH[key].n += a.h; envH[key].atoms.push(a.i + 1); }
-  });
+  // environments: atoms in the same surroundings in space (M.shape), which is what a spectrum counts
+  const S = M.shape(m);
   const nC = m.atoms.filter((a) => a.el === 'C').length;
-  console.log('different carbons: ' + Object.keys(envC).length + ' of ' + nC + (Object.keys(envC).length < nC ? '   (same by symmetry: ' + Object.values(envC).filter((v) => v.length > 1).map((v) => 'atoms ' + runs(v)).join('; ') + ')' : ''));
-  const byH = [0, 0, 0, 0];
-  Object.values(envC).forEach((v) => { byH[Math.min(3, m.atoms[v[0] - 1].h)]++; });
-  console.log('         of those signals: ' + byH[3] + ' CH3, ' + byH[2] + ' CH2, ' + byH[1] + ' CH, ' + byH[0] + ' with no hydrogen   (DEPT-90 shows the CH; DEPT-135 shows CH3 and CH up, CH2 down)');
-  const hs = Object.values(envH);
-  console.log('different hydrogens: ' + hs.length + ' sets: ' + hs.map((h) => h.n + ' H on ' + h.el + ' ' + runs(h.atoms)).join('; '));
-  console.log('         (sets are by the atom the hydrogens sit on: the two hydrogens of a CH2 next to a chirality center, or on a ring face, can differ,');
-  console.log('          and the engine does not split them; OH and NH hydrogens are listed like the others)');
+  if (S.unsure) {
+    const flatN = new Set(m.atoms.filter((a) => a.el === 'C').map((a) => a.sym)).size;
+    console.log('different carbons: NOT SETTLED: ' + S.unsure + '.');
+    console.log('         By constitution alone there are ' + flatN + ' kinds of carbon among ' + nC + '. struct(...).different_carbons and the other signal counts raise an error for this');
+    console.log('         structure: give the count yourself, say in the prompt what is assumed, and have the reviewer confirm it.');
+  } else {
+    const envC = {}, envH = {}, flatSets = {};
+    m.atoms.forEach((a) => {
+      const k = S.cls[a.i];
+      if (a.el === 'C') { (envC[k] = envC[k] || []).push(a.i + 1); (flatSets[a.sym] = flatSets[a.sym] || {})[k] = 1; }
+      if (a.h > 0) { const key = a.el + '|' + k; (envH[key] = envH[key] || { el: a.el, n: 0, atoms: [] }); envH[key].n += a.h; envH[key].atoms.push(a.i + 1); }
+    });
+    console.log('different carbons: ' + Object.keys(envC).length + ' of ' + nC + (Object.keys(envC).length < nC ? '   (same by symmetry: ' + Object.values(envC).filter((v) => v.length > 1).map((v) => 'atoms ' + runs(v)).join('; ') + ')' : ''));
+    const split = Object.values(flatSets).filter((o) => Object.keys(o).length > 1).map((o) => Object.keys(o).map((k) => runs(envC[k])).join(' / '));
+    if (split.length) {
+      console.log('         NOTE: by constitution alone there would be ' + Object.keys(flatSets).length + '. These carbons have the same bonds but not the same surroundings in space, and are counted');
+      console.log('         separately: atoms ' + split.join('; atoms ') + '. Groups that differ by being cis or trans to something across a double bond or an amide');
+      console.log('         bond always give separate signals. Groups that differ only because of a chirality center are different in principle, but when the');
+      console.log('         center is several bonds away they often fall on one line. Ask a learner to count the signals of such a compound only where the');
+      console.log('         lesson has taught this and the prompt says which count is meant; struct(...).carbons_by_constitution gives the other number.');
+    }
+    const byH = [0, 0, 0, 0];
+    Object.values(envC).forEach((v) => { byH[Math.min(3, m.atoms[v[0] - 1].h)]++; });
+    console.log('         of those signals: ' + byH[3] + ' CH3, ' + byH[2] + ' CH2, ' + byH[1] + ' CH, ' + byH[0] + ' with no hydrogen   (DEPT-90 shows the CH; DEPT-135 shows CH3 and CH up, CH2 down)');
+    const hs = Object.values(envH);
+    console.log('different hydrogens: ' + hs.length + ' sets: ' + hs.map((h) => h.n + ' H on ' + h.el + ' ' + runs(h.atoms)).join('; '));
+    console.log('         (sets are by the atom the hydrogens sit on: the two hydrogens of a CH2 next to a chirality center, or on a ring face, can differ,');
+    console.log('          and the engine does not split them; OH and NH hydrogens are listed like the others)');
+  }
   console.log('atoms:');
   m.atoms.forEach((a) => console.log(atomLine(m, a, desc)));
   if (labels.length) {

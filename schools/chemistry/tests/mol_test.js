@@ -206,5 +206,60 @@ ok(!/\u2022/.test(M.svg(mol('C[C+](C)C'))), 'a carbocation is drawn without a do
   ok(polys(hitLayer('CC(=O)OCC', 'group')) === 0 && polys(hitLayer('C1CCCCC1', 'atom')) === 0 && polys(hitLayer('C1CCCCC1', 'bond')) === 0, 'no other shape gets a filled inside');
 }
 
+// ---------- which carbons a spectrum tells apart (M.shape): the number of carbon-13 signals of known compounds ----------
+// The expected numbers are the textbook and measured ones, written down by hand: two carbons give one signal only when a turn or a mirror
+// image of the molecule carries one onto the other. null: the count depends on something the SMILES leaves open, and the engine must say so.
+{
+  const table = [
+  ['propane', 'CCC', 2], ['propan-2-ol', 'CC(C)O', 2], ['2-methylbut-2-ene', 'CC(C)=CC', 5], ['isobutene', 'CC(C)=C', 3], ['2,3-dimethylbut-2-ene', 'CC(C)=C(C)C', 2],
+  ['prenyl acetate', 'CC(C)=CCOC(C)=O', 7], ['3-methylbutan-2-ol', 'CC(C)C(C)O', 5], ['L-valine', 'CC(C)[C@@H](N)C(O)=O', 5], ['valine, no marks', 'CC(C)C(N)C(O)=O', 5],
+  ['L-leucine', 'CC(C)C[C@@H](N)C(O)=O', 6], ['menthol', 'CC(C)[C@@H]1CC[C@@H](C)C[C@H]1O', 10], ['menthol, no marks', 'CC(C)C1CCC(C)CC1O', 10],
+  ['DMF', 'CN(C)C=O', 3], ['N,N-dimethylacetamide', 'CC(=O)N(C)C', 4], ['N-methylacetamide', 'CNC(C)=O', 3], ['acetamide', 'CC(N)=O', 2],
+  ['meso-butane-2,3-diol', 'C[C@H](O)[C@@H](C)O', 2], ['(R,R)-butane-2,3-diol', 'C[C@@H](O)[C@@H](C)O', 2], ['butane-2,3-diol, no marks', 'CC(O)C(C)O', 2],
+  ['meso-tartaric acid', 'O[C@@H]([C@H](O)C(=O)O)C(=O)O', 2], ['isobutane', 'CC(C)C', 2], ['2-methylbutane', 'CCC(C)C', 4], ['2,4-dimethylpentane', 'CC(C)CC(C)C', 3],
+  ['camphor', 'CC1(C)[C@@H]2CC[C@@]1(C)C(=O)C2', 10], ['limonene', 'CC1=CC[C@@H](CC1)C(C)=C', 10], ['ethylidenecyclohexane', 'CC=C1CCCCC1', 8], ['acetone oxime', 'CC(C)=NO', 3],
+  ['cis-1,2-dimethylcyclohexane', 'C[C@H]1CCCC[C@H]1C', 4], ['trans-1,2-dimethylcyclohexane', 'C[C@H]1CCCC[C@@H]1C', 4], ['1,2-dimethylcyclohexane, no marks', 'CC1CCCCC1C', 4],
+  ['cis-1,4-dimethylcyclohexane', 'C[C@H]1CC[C@@H](C)CC1', 3], ['trans-1,4-dimethylcyclohexane', 'C[C@H]1CC[C@H](C)CC1', 3], ['1,4-dimethylcyclohexane, no marks', 'CC1CCC(C)CC1', 3],
+  ['1,1-dimethylcyclohexane', 'CC1(C)CCCCC1', 5], ['1,1,3-trimethylcyclohexane', 'CC1CCCC(C)(C)C1', 9], ['isopropylcyclohexane', 'CC(C)C1CCCCC1', 6], ['1-isopropyl-4-methylcyclohexane', 'CC(C)C1CCC(C)CC1', 7],
+  ['glycerol', 'OCC(O)CO', 2], ['citric acid', 'OC(=O)CC(O)(CC(O)=O)C(O)=O', 4], ['ibuprofen', 'CC(C)Cc1ccc(cc1)C(C)C(O)=O', 11], ['cumene', 'CC(C)c1ccccc1', 6],
+  ['1-cyclohexylethanol', 'CC(O)C1CCCCC1', 8], ['cyclohexanol', 'OC1CCCCC1', 4], ['tert-butylbenzene', 'CC(C)(C)c1ccccc1', 6], ['neopentane', 'CC(C)(C)C', 2],
+  ['(2E,4E)-hexa-2,4-diene', 'C/C=C/C=C/C', 3], ['(2E,4Z)-hexa-2,4-diene', 'C/C=C/C=C\\C', 6], ['hexa-2,4-diene, no marks', 'CC=CC=CC', null],
+  ['1,3,5-trimethylcyclohexane, no marks', 'CC1CC(C)CC(C)C1', null], ['all-cis-1,3,5-trimethylcyclohexane', 'C[C@H]1C[C@@H](C)C[C@@H](C)C1', 3],
+  ['myo-inositol', 'O[C@H]1[C@H](O)[C@@H](O)[C@H](O)[C@H](O)[C@@H]1O', 4], ['inositol, no marks', 'OC1C(O)C(O)C(O)C(O)C1O', null], ['D-glucose (open)', 'OC[C@@H](O)[C@@H](O)[C@H](O)[C@@H](O)C=O', 6],
+  ['toluene', 'Cc1ccccc1', 5], ['p-xylene', 'Cc1ccc(C)cc1', 3], ['o-xylene', 'Cc1ccccc1C', 4], ['m-xylene', 'Cc1cccc(C)c1', 5], ['mesitylene', 'Cc1cc(C)cc(C)c1', 3],
+  ['benzene', 'c1ccccc1', 1], ['naphthalene', 'c1ccc2ccccc2c1', 3], ['anthracene', 'c1ccc2cc3ccccc3cc2c1', 4], ['cyclohexane', 'C1CCCCC1', 1], ['adamantane', 'C1C2CC3CC1CC(C2)C3', 2],
+  ['cis-decalin', '[H][C@]12CCCC[C@@]1([H])CCCC2', 3], ['trans-decalin', '[H][C@]12CCCC[C@]1([H])CCCC2', 3], ['decalin, no marks', 'C1CCC2CCCCC2C1', 3],
+  ['diethyl ether', 'CCOCC', 2], ['ethyl acetate', 'CCOC(C)=O', 4], ['acetone', 'CC(C)=O', 2], ['butan-2-one', 'CCC(C)=O', 4], ['pentan-3-one', 'CCC(=O)CC', 3],
+  ['N,N-diethyl-3-methylbenzamide', 'CCN(CC)C(=O)c1cccc(C)c1', 12], ['N-nitrosodimethylamine', 'CN(C)N=O', 2], ['tetramethylurea', 'CN(C)C(=O)N(C)C', null], ['dimethyl sulfoxide', 'CS(C)=O', 1],
+  ['methyl isopropyl sulfoxide', 'CC(C)S(C)=O', 4], ['2,2,4-trimethylpentane', 'CC(C)CC(C)(C)C', 5], ['3-methylpentane', 'CCC(C)CC', 4], ['2,3-dimethylbutane', 'CC(C)C(C)C', 2],
+  ['(2R,4S)-pentane-2,3,4-triol, C3 open', 'C[C@@H](O)C(O)[C@H](C)O', 3], ['(2R,4R)-pentane-2,3,4-triol', 'C[C@@H](O)C(O)[C@@H](C)O', 5], ['meso-pentane-2,3,4-triol', 'C[C@@H](O)[C@@H](O)[C@H](C)O', 3], ['lactic acid', 'C[C@H](O)C(O)=O', 3],
+  ['N-acetylpyrrolidine', 'CC(=O)N1CCCC1', 6], ['N-methyl-N-ethylacetamide', 'CCN(C)C(C)=O', null], ['methyl N,N-dimethylcarbamate', 'COC(=O)N(C)C', null], ['methyl N-methylcarbamate', 'CNC(=O)OC', 3],
+  ['styrene', 'C=Cc1ccccc1', 6], ['4-methylpent-3-en-2-one (mesityl oxide)', 'CC(C)=CC(C)=O', 6], ['isoprene', 'CC(=C)C=C', 5], ['geraniol', 'CC(C)=CCC/C(C)=C/CO', 10],
+  ['2-methylpropan-1-ol', 'CC(C)CO', 3], ['3-methylbutan-1-ol', 'CC(C)CCO', 4], ['4-methylpentan-2-ol', 'CC(C)CC(C)O', 6], ['2-bromo-2-methylbutane', 'CCC(C)(C)Br', 4],
+  ['diisopropyl ether', 'CC(C)OC(C)C', 2], ['triethylamine', 'CCN(CC)CC', 2], ['tetramethylsilane', 'C[Si](C)(C)C', 1], ['cyclooctatetraene', 'C1=CC=CC=CC=C1', 1],
+  ['cholesterol', 'C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C', 27], ['alanine', 'C[C@H](N)C(O)=O', 3], ['isoleucine', 'CC[C@H](C)[C@H](N)C(O)=O', 6],
+  ['bicyclo[2.2.2]octane', 'C1CC2CCC1CC2', 2], ['cubane', 'C12C3C4C1C5C2C3C45', 1], ['norbornene', 'C1CC2CC1C=C2', 4], ['twistane', 'C1CC2CC3CCC2CC13', 3], ['bicyclo[1.1.1]pentane', 'C1C2CC1C2', 2],
+  ['bicyclo[3.3.1]nonane', 'C1CC2CCCC(C1)C2', 4], ['prismane', 'C12C3C1C4C2C34', 1], ['1,3-dimethyladamantane', 'CC12CC3CC(C1)CC(C)(C3)C2', 6], ['adamantan-2-one', 'O=C1C2CC3CC1CC(C2)C3', 5],
+  ['trans-cyclooctene', 'C1CCC/C=C/CC1', 4], ['cyclooctene', 'C1CCCC=CCC1', 4], ['cyclohexene', 'C1CCC=CC1', 3], ['1-methylcyclohexene', 'CC1=CCCCC1', 7], ['tetramethylsuccinamide', 'CN(C)C(=O)CCC(=O)N(C)C', 4],
+  ['hexamethylbenzene', 'Cc1c(C)c(C)c(C)c(C)c1C', 2], ['1,3,5-tri-tert-butylbenzene', 'CC(C)(C)c1cc(cc(c1)C(C)(C)C)C(C)(C)C', 4], ['2,6-dimethylheptane', 'CC(C)CCCC(C)C', 4],
+  ['2-methylbut-1-ene', 'CCC(C)=C', 5], ['2-methylpent-2-ene', 'CCC=C(C)C', 6], ['3-methylbut-2-enal', 'CC(C)=CC=O', 5], ['cis-but-2-ene', 'C/C=C\\C', 2], ['but-2-ene, no marks', 'CC=CC', 2],
+  ['1,1-dichloro-2,2-dimethylcyclopropane', 'CC1(C)CC1(Cl)Cl', 4], ['norbornane', 'C1CC2CCC1C2', 3], ['alpha-pinene', 'CC1=CC[C@@H]2C[C@H]1C2(C)C', 10],
+  ];
+  table.forEach(([name, smi, want]) => {
+    const m = mol(smi), S = M.shape(m);
+    const got = S.unsure ? null : new Set(m.atoms.filter((a) => a.el === 'C').map((a) => S.cls[a.i])).size;
+    ok(got === want, `carbon-13 signals of ${name} (${smi}): the engine says ${got === null ? 'not settled' : got}, expected ${want === null ? 'not settled' : want}`);
+  });
+  // the same analysis decides which parts of a structure are "the same by symmetry" when a learner clicks
+  const twins = (smi, i, j) => { const c = M.classes(mol(smi), 'atom'); return c['a' + i] === c['a' + j]; };
+  ok(twins('CC(C)O', 0, 2), 'the two CH3 of propan-2-ol are the same thing to click');
+  ok(!twins('CC(C)=CC', 0, 2), 'the two CH3 on C2 of 2-methylbut-2-ene are not the same thing to click');
+  ok(!twins('CC(C)[C@@H]1CC[C@@H](C)C[C@H]1O', 0, 2), 'the two CH3 of the isopropyl group of menthol are not the same thing to click');
+  ok(!twins('C[C@H](O)[C@@H](C)O', 1, 3) && twins('C[C@H](O)[C@@H](C)O', 0, 4), 'meso-butane-2,3-diol: the R and the S center stay two things to click, the two CH3 are one');
+  ok(twins('CN(C)C(=O)N(C)C', 0, 2) && twins('CN(C)C(=O)N(C)C', 0, 6), 'where the shape is not settled (tetramethylurea), parts of the same constitution count as the same, never fewer');
+  ok(twins('CC(C)(C)c1ccccc1', 0, 2) && twins('CC(C)(C)c1ccccc1', 0, 3), 'the three CH3 of a tert-butyl group are the same');
+  ok(M.shape(mol('CCN(C)C(C)=O')).unsure && M.shape(mol('COC(=O)N(C)C')).unsure && !M.shape(mol('CNC(C)=O')).unsure, 'amides: two different groups on nitrogen, and carbamates, are not settled; a secondary amide is');
+}
+
 console.log(`${checks} checks, ${fails} failed; ${centers} marked centers, ${drawn} read back from the drawing`);
 process.exit(fails ? 1 : 0);

@@ -200,8 +200,10 @@
     const E = MOL(), m = E.parse(smiles);
     if (m.errors.length) throw new Error('generator structure ' + smiles + ': ' + m.errors.join('; '));
     E.layout(m, {});
-    const cls = E.classes(m, 'atom'), hOf = {};
-    m.atoms.forEach(function (a) { if (a.el === 'C') hOf[cls['a' + a.i]] = a.h; });
+    // carbons in the same surroundings in space give one signal (the engine's shape analysis). plain: every carbon of the same constitution is
+    // also in the same surroundings, so the count is the one any textbook gives; a generator that asks for a count of signals uses only these
+    const S = E.shape(m), hOf = {}, flatC = {};
+    m.atoms.forEach(function (a) { if (a.el === 'C') { hOf[S.cls[a.i]] = a.h; flatC[a.sym] = 1; } });
     const sig = [0, 0, 0, 0];
     Object.keys(hOf).forEach(function (k) { sig[Math.min(3, hOf[k])]++; });
     const count = {};
@@ -210,7 +212,8 @@
       return count[what];
     };
     return (FACTS[smiles] = { formula: E.formula(m), carbons: m.atoms.filter(function (a) { return a.el === 'C'; }).length, differentCarbons: Object.keys(hOf).length,
-      c: sig[0], ch: sig[1], ch2: sig[2], ch3: sig[3], unsure: m.atoms.some(function (a) { return a.para; }), unsaturation: E.unsaturation(m), drawable: !(m.clash > 0),
+      c: sig[0], ch: sig[1], ch2: sig[2], ch3: sig[3], unsure: m.atoms.some(function (a) { return a.para; }) || !!S.unsure,
+      plain: !S.unsure && Object.keys(hOf).length === Object.keys(flatC).length, unsaturation: E.unsaturation(m), drawable: !(m.clash > 0),
       groups: E.groups(m).map(function (g) { return g.type; }), n: n });
   }
   // the answer atoms of a structure question in words, for a solution: ['the carbon bonded to carbon and oxygen (double bond), with one hydrogen (2 of these)', ...]
