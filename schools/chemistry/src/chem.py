@@ -604,7 +604,9 @@ def _bisect(f, lo, hi, tol=1e-13, steps=200):
     for _ in range(steps):
         mid = 0.5 * (lo + hi)
         fm = f(mid)
-        if fm == 0 or hi - lo <= tol * max(1.0, abs(mid)):
+        # stop at a root, at the tolerance (relative to the root: a solubility of 1e-12 needs its own scale), or when
+        # the two limits have become neighboring floating-point numbers
+        if fm == 0 or hi - lo <= tol * abs(mid) or mid == lo or mid == hi:
             return mid
         if (fm > 0) == (flo > 0):
             lo, flo = mid, fm
@@ -641,14 +643,15 @@ def ksp_solubility(Ksp, m=1, n=1, common_cation=0.0, common_anion=0.0):
     """Molar solubility s of a salt M_m X_n from its solubility product, with an optional common ion already in
     solution: (m s + common_cation)^m (n s + common_anion)^n = Ksp. ksp_solubility(1.8e-10) is 1.3e-5 for AgCl.
     Ideal behavior; no other equilibria."""
-    def f(s):
+    def f(u):                                    # u = ln s: solubilities run over many powers of ten
+        s = math.exp(u)
         return m * math.log(m * s + common_cation) + n * math.log(n * s + common_anion) - math.log(Ksp)
-    hi = 1.0
+    hi = 0.0
     while f(hi) < 0:
-        hi *= 10
-        if hi > 1e6:
+        hi += math.log(10)
+        if hi > math.log(1e6) + 1e-9:
             raise ValueError('the salt is too soluble for a solubility product to describe it')
-    return _bisect(f, 1e-300, hi)
+    return math.exp(_bisect(f, math.log(1e-300), hi, tol=1e-15))
 
 
 # ---------------- acids and bases ----------------

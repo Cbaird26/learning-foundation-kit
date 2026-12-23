@@ -1,62 +1,43 @@
-// Exercise the Pharmacy exam-style generators. Usage: node gen_test.js [N=2000] [part files...] (default: every part).
+// Exercise the Chemistry fresh-problem generators. Usage: node gen/gen_test.js [N=1500] [part files...] (default: every part).
 // Every item must be well formed and graded correct with its own key (also when rounded as the prompt asks), graded
-// wrong for near misses, carry a sensible tolerance, balanced math with money written \$, TeX that KaTeX can render,
-// exactly four distinct and well-separated mc choices, and metadata with a kind, at least three kinds per generator.
+// wrong for near misses, carry a tolerance that fits the rounding asked for, balanced math that KaTeX can render,
+// exactly four distinct and well-separated mc choices, a structure key that agrees with the structure engine and
+// includes every symmetry twin, and metadata with a kind (at least two kinds per generator) and, for numbers and
+// worksheets, a Python expression for the cross-check (gen/gen_xcheck.py).
 const L = require('./gen_lib.js');
-const K = require('/home/claude/chemistry/src/checker.js');
-const TX = require('/home/claude/chemistry/src/mathtext.js');
+const path = require('path');
+const K = require(path.join(L.ROOT, 'src', 'checker.js'));
+const TX = require(path.join(L.ROOT, 'src', 'mathtext.js'));
+const MOL = require(path.join(L.ROOT, 'src', 'mol.js'));
+const CH = require(path.join(L.ROOT, 'src', 'chemlib.js'));
 const katex = require('/opt/npm-tools/node_modules/katex');
 const args = process.argv.slice(2);
-const N = +(args.find((a) => /^\d+$/.test(a)) || 2000);
+const N = +(args.find((a) => /^\d+$/.test(a)) || 1500);
 const GEN = L.load(L.parts(args));
 let bad = 0;
 const fail = (id, seed, msg, it) => { if (bad++ < 40) console.log('FAIL', id, seed, msg, it ? JSON.stringify(it).slice(0, 700) : ''); };
-const near = (a, b, t, what) => { if (!(Math.abs(a - b) <= t)) { bad++; console.log('FAIL helper', what, a, b); } };
-// the shared helpers against values worked out independently (the same cases the Python module is checked on)
-const B = GEN._rx;
-near(B.crcl(60, 70, 1.0, false), 5600 / 72, 1e-9, 'crcl male');
-near(B.crcl(60, 70, 1.0, true), 5600 / 72 * 0.85, 1e-9, 'crcl female');
-near(B.egfr(1.0, 60, true), 142 * Math.pow(1 / 0.7, -1.2) * Math.pow(0.9938, 60) * 1.012, 1e-9, 'egfr');
-near(B.bsaMosteller(170, 70), Math.sqrt(170 * 70 / 3600), 1e-12, 'bsa');
-near(B.ibw(177.8, false), 73, 1e-9, 'ibw');
-near(B.maintenanceFluid(25), 65, 1e-12, 'maintenance fluid');
-near(B.alligation(20, 5, 10)[0], 5, 1e-12, 'alligation high parts');
-near(B.alligation(20, 5, 10)[1], 10, 1e-12, 'alligation low parts');
-near(B.meq(1000, 58.5, 1), 1000 / 58.5, 1e-12, 'meq');
-near(B.mosmol(585, 58.5, 2), 20, 1e-12, 'mosmol');
-near(B.naclToAdd(30, [[0.3, 0.2]]), 0.21, 1e-12, 'nacl to add');
-near(B.dripRate(1000, 480, 15), 1000 * 15 / 480, 1e-12, 'drip rate');
-near(B.rateForDose(5 / 1000, 3200 / 1000, 80, 'min'), 7.5, 1e-9, 'rate for dose');
-near(B.halfLife(Math.LN2 / 8), 8, 1e-12, 'half-life');
-near(B.ssBolus(500, 36, Math.LN2 / 6, 6)[0], 2 * 500 / 36, 1e-9, 'ss bolus peak');
-near(B.accumulation(Math.LN2 / 6, 6), 2, 1e-12, 'accumulation');
-near(B.auc24FromDose(2000, 5.684), 2000 / 5.684, 1e-12, 'auc from dose');
-{ const p = B.levelsToParameters(22.8, 2, 11.4, 8, 1000, 1, 12);
-  near(p.k, Math.LN2 / 6, 1e-9, 'sz k'); near(p.tHalf, 6, 1e-9, 'sz half-life');
-  near(p.cmax, 22.8 * Math.exp(p.k), 1e-9, 'sz peak');
-  near(B.clearance(p.k, p.vd), p.cl, 1e-12, 'sz clearance'); }
-near(B.oralTmax(1.2, 0.15), Math.log(1.2 / 0.15) / (1.2 - 0.15), 1e-12, 'oral tmax');
-near(B.fractionIonized(4.5, 4.5), 0.5, 1e-12, 'fraction ionized at pKa');
-near(B.t90FirstOrder(0.01), Math.log(10 / 9) / 0.01, 1e-12, 't90');
-near(B.q10ShelfLife(24, 25, 35), 12, 1e-12, 'q10 shelf life');
-near(B.minWeighable(6), 120, 1e-12, 'minimum weighable quantity');
-{ const t = B.twoByTwo(15, 85, 25, 75); near(t.rr, 0.6, 1e-12, 'rr'); near(t.arr, 0.1, 1e-12, 'arr'); near(t.nnt, 10, 1e-9, 'nnt'); }
-{ const d = B.diagnostic(90, 20, 10, 180); near(d.sensitivity, 0.9, 1e-12, 'sensitivity'); near(d.lrPos, 9, 1e-9, 'lr+');
-  near(B.postTest(d.prevalence, d.lrPos), d.ppv, 1e-12, 'post-test probability'); }
-const RND = [[/nearest cent/i, 2], [/nearest dollar/i, 0], [/nearest (0\.001|thousandth)/i, 3], [/nearest (0\.01|hundredth)/i, 2], [/nearest (0\.1|tenth)\b/i, 1],
-  [/nearest (10|ten)\b/i, -1], [/nearest (100|hundred)\b/i, -2], [/nearest (1,000|1000|thousand)\b/i, -3],
-  [/four decimal places/i, 4], [/three decimal places/i, 3], [/two decimal places/i, 2], [/one decimal place/i, 1], [/nearest (whole|[a-z]+)\b/i, 0]];
-const roundingAsked = (p) => { for (const [re, d] of RND) if (re.test(p)) return d; return null; };
-const fx = (v, d) => (d >= 0 ? B.fx(v, d) : String(B.roundTo(v, d)));
+const H = GEN._h;
+// the formatting helpers, on values worked out by hand
+const eq = (a, b, what) => { if (a !== b) { bad++; console.log('FAIL helper', what, JSON.stringify(a), 'expected', JSON.stringify(b)); } };
+eq(H.fx(0.123456, 4), '0.1235', 'fx'); eq(H.fx(-0.0004, 2), '0.00', 'fx never prints -0.00'); eq(H.fx(2.675, 2), '2.68', 'fx rounds half up');
+eq(H.sg(0.000018234, 3), '1.82e-5', 'sg small'); eq(H.sg(273.15, 3), '273', 'sg whole'); eq(H.sg(0.08206, 3), '0.0821', 'sg decimal'); eq(H.sg(96485, 3), '9.65e4', 'sg large');
+eq(H.sg(9.996, 3), '10.0', 'sg carries'); eq(H.sg(0.0009996, 3), '0.00100', 'sg carries below one'); eq(H.sg(6.022e23, 4), '6.022e23', 'sg very large');
+eq(H.tsg(0.000018234, 3), '1.82\\times10^{-5}', 'tsg'); eq(H.tsg(12.345, 3), '12.3', 'tsg plain');
+eq(H.tf('Ca(OH)2'), '\\text{Ca(OH)}_2', 'tf parentheses'); eq(H.tf('SO4^2-'), '\\text{SO}_4^{2-}', 'tf charge'); eq(H.tf('C12H22O11'), '\\text{C}_{12}\\text{H}_{22}\\text{O}_{11}', 'tf long subscripts');
+eq(H.tf('CuSO4.5H2O'), '\\text{CuSO}_4\\cdot 5\\text{H}_2\\text{O}', 'tf hydrate');
+
+const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+const RND = [[/(\d|one|two|three|four|five|six) decimal places?/i, (m) => WORDS[m[1].toLowerCase()] || +m[1]], [/nearest (0\.001|thousandth)/i, () => 3], [/nearest (0\.01|hundredth)/i, () => 2],
+  [/nearest (0\.1|tenth)\b/i, () => 1], [/nearest (whole|kJ|K\b|mL|g\b|kelvin)/i, () => 0]];
+const roundingAsked = (p) => { for (const [re, f] of RND) { const m = re.exec(p); if (m) return f(m); } return null; };
+const sigfigsAsked = (p) => { const m = /(one|two|three|four|five|six|\d) significant figures?/i.exec(p); return m ? (WORDS[m[1].toLowerCase()] || +m[1]) : null; };
+const SF_REL = { 2: 0.05, 3: 0.01, 4: 0.001, 5: 0.0001 };
 function absTolOf(it) {
   const t = String(it.tol == null ? '' : it.tol).trim();
   if (!t) return 0;
   if (t.endsWith('%')) return parseFloat(t) / 100 * Math.abs(Number(it.answer));
   return parseFloat(t);
 }
-// an absolute tolerance at most the largest of 0.0015, 1% of the answer and one step of the rounding the prompt asks for
-// (0.1 for "to the nearest 0.1"), or 0.5 for a whole-number answer
-const tolOk = (v, at, d) => at >= 0 && (at <= Math.max(0.0015, 0.01 * Math.abs(v), d == null ? 0 : Math.pow(10, -d) + 1e-12) || (Number.isInteger(v) && at <= 0.5));
 function texts(it) {
   const xs = [it.prompt, it.solution].concat(it.hints || [], it.choices || [], it.header || []);
   if (it.grid) for (const row of it.grid) for (const c of row) if (c.t != null) xs.push(c.t);
@@ -65,30 +46,35 @@ function texts(it) {
 function checkText(id, s, it, deep) {
   const xs = texts(it);
   const all = xs.join('\n');
-  if (/undefined|NaN|Infinity|\[object|\+ -|- -/.test(all)) fail(id, s, 'bad text', it);
+  if (/undefined|NaN|Infinity|\[object|\+ -|- -|--|\+\+/.test(all.replace(/\{\{mol [^}]*\}\}/g, ''))) fail(id, s, 'bad text', it);
+  if (/\\ce\{/.test(all)) fail(id, s, '\\ce is not available', null);
   for (const x of xs) {
     const plain = x.replace(/\\\$/g, '');
-    if ((plain.match(/\$/g) || []).length % 2) { fail(id, s, 'odd number of $ (after removing \\$): ' + x.slice(0, 120), null); break; }
+    if ((plain.match(/\$/g) || []).length % 2) { fail(id, s, 'odd number of $: ' + x.slice(0, 120), null); break; }
     if (/\$\$/.test(plain)) { fail(id, s, 'display math or empty math: ' + x.slice(0, 120), null); break; }
-    if (/(^|[^\\])\$\d{1,3}(,\d{3})+/.test(x)) { fail(id, s, 'money without its backslash: ' + x.slice(0, 120), null); break; }
   }
   if (!deep) return;
   for (const x of xs) {
     const p = TX.protect(x);
+    for (const c of p.codes) if (c.mol) { const m = MOL.parse(c.body); if (m.errors.length) { fail(id, s, 'structure in text does not parse: ' + c.body, null); return; } MOL.layout(m, {}); if (m.clash > 0) { fail(id, s, 'structure in text cannot be drawn: ' + c.body, null); return; } }
     for (const m of p.maths) {
       if (m.unclosed) { fail(id, s, 'unclosed math: ' + x.slice(0, 120), null); return; }
       try { katex.renderToString(m.tex, { throwOnError: true, strict: 'ignore', displayMode: m.display }); }
       catch (e) { fail(id, s, 'KaTeX: ' + e.message.slice(0, 120) + ' in $' + m.tex.slice(0, 100) + '$', null); return; }
-      const bare = m.tex.replace(/\\(text|mathrm|textrm|operatorname|textit|textbf)\{[^}]*\}/g, ' ').replace(/\\[a-zA-Z]+/g, ' ');
-      if (/[a-zA-Z]{3,}\s+[a-zA-Z]{3,}/.test(bare)) { fail(id, s, 'math reads like text (a money dollar sign without its backslash?): $' + m.tex.slice(0, 100) + '$', null); return; }
     }
   }
 }
-const numOf = (c) => { const t = String(c).replace(/\\\$|\$|,|\s|%|\{,\}|mg\/kg|mg\/L|mg\/dL|mg\/mL|mcg\/kg|mL\/h|mL\/min|mEq\/L|mOsm\/L|L\/h|mg|mcg|mL|kg|mEq|mmol|mOsm|units|tablets|days|hours|h\b|drops\/min|g\b/g, ''); return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null; };
+// a choice read as a number when it is one (plain, or a\times10^{b}, with an optional unit in \text{})
+const numOf = (c) => {
+  let t = String(c).replace(/\$/g, '').replace(/\\(?:text|mathrm)\{[^}]*\}/g, '').replace(/\\[ ,;]/g, '').replace(/\s+/g, '').replace(/[A-Za-z%°·\/()]+$/g, '');
+  const m = /^(-?\d+(?:\.\d+)?)\\times10\^\{(-?\d+)\}$/.exec(t);
+  if (m) return Number(m[1]) * Math.pow(10, +m[2]);
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+};
 const ids = Object.keys(GEN.generators).sort();
-const totals = { num: 0, table: 0, mc: 0 };
+const totals = { num: 0, table: 0, mc: 0, mol: 0 };
 for (const id of ids) {
-  const kinds = {}, types = {};
+  const kinds = {}, types = {}, seenAns = new Set();
   const t0 = Date.now();
   for (let s = 1; s <= N; s++) {
     let it;
@@ -96,56 +82,93 @@ for (const id of ids) {
     if (!it.prompt || !it.solution || !(it.hints || []).length) fail(id, s, 'missing prompt, solution or hints', it);
     const m = it.meta;
     if (!m || m.kind == null) fail(id, s, 'no meta.kind', it);
-    const kk = JSON.stringify(m && m.kind != null ? m.kind : 0); kinds[kk] = (kinds[kk] || 0) + 1; types[it.type] = (types[it.type] || 0) + 1; totals[it.type] = (totals[it.type] || 0) + 1;
-    checkText(id, s, it, s <= 150);
-    const want = roundingAsked(it.prompt);
+    const kk = String(m && m.kind != null ? m.kind : 0); kinds[kk] = (kinds[kk] || 0) + 1; types[it.type] = (types[it.type] || 0) + 1; totals[it.type] = (totals[it.type] || 0) + 1;
+    seenAns.add(kk + '|' + it.prompt + '|' + (it.type === 'mc' ? it.choices[it.answer] : String(it.answer)) + '|' + (it.smiles || ''));
+    checkText(id, s, it, s <= 120);
+    const want = roundingAsked(it.prompt), sf = sigfigsAsked(it.prompt);
     if (it.type === 'num') {
       const v = Number(it.answer);
       if (!isFinite(v)) { fail(id, s, 'answer not a number', it); continue; }
+      if (!m || !m.py) fail(id, s, 'no meta.py for the cross-check', null);
       if (!K.grade(it, it.answer).correct) fail(id, s, 'key not graded correct', it);
-      const at = absTolOf(it);
-      const t = String(it.tol || '');
-      if (t.endsWith('%') && parseFloat(t) > 0.5) fail(id, s, 'relative tolerance above 0.5%: ' + t, it);
-      if (!tolOk(v, at, want)) fail(id, s, 'tolerance too wide or invalid: ' + it.tol + ' for ' + it.answer, it);
-      if (want != null && !K.grade(it, fx(v, want)).correct) fail(id, s, 'the key rounded as the prompt asks (' + fx(v, want) + ') is graded wrong', it);
-      if (want == null && !/exact|whole|count|how many|number of/i.test(it.prompt)) fail(id, s, 'the prompt does not say how to round', null);
-      const delta = at > 0 ? 3 * at : (Number.isInteger(v) ? 1 : 1e-6 * Math.max(1, Math.abs(v)));
+      const at = absTolOf(it), t = String(it.tol || '');
+      if (sf != null && want != null) fail(id, s, 'the prompt asks for both decimal places and significant figures', null);
+      if (sf != null) {
+        if (!(at <= SF_REL[sf] * Math.abs(v) * (1 + 1e-9))) fail(id, s, 'tolerance ' + it.tol + ' is wider than ' + sf + ' significant figures allow', it);
+        if (!K.grade(it, H.sg(v, sf)).correct) fail(id, s, 'the key rounded to ' + sf + ' significant figures (' + H.sg(v, sf) + ') is graded wrong', it);
+        if (v === 0) fail(id, s, 'a significant-figure answer of zero', it);
+      } else if (want != null) {
+        if (!(at <= Math.pow(10, -want) + 1e-12)) fail(id, s, 'tolerance ' + it.tol + ' is wider than one step of the rounding asked for', it);
+        if (!K.grade(it, H.fx(v, want)).correct) fail(id, s, 'the key rounded as the prompt asks (' + H.fx(v, want) + ') is graded wrong', it);
+      } else {
+        if (!Number.isInteger(v) || at !== 0) fail(id, s, 'the prompt does not say how to report the answer, and the answer is not an exact count', it);
+        if (!/how many|number of|count|what is the order|order with respect|degrees of unsaturation|coefficient/i.test(it.prompt)) fail(id, s, 'a count whose prompt does not ask for a count', null);
+      }
+      const delta = at > 0 ? 3 * at : (Number.isInteger(v) ? 1 : 1e-6 * Math.max(1e-30, Math.abs(v)));
       const off = v + delta * (s % 2 ? 1 : -1);
       if (K.grade(it, String(+off.toPrecision(12))).correct) fail(id, s, 'near miss graded correct', it);
       if (v !== 0 && K.grade(it, String(-v)).correct) fail(id, s, 'sign flip graded correct', it);
+      if (t.endsWith('%') && sf == null) fail(id, s, 'a relative tolerance without significant figures asked for', it);
     } else if (it.type === 'table') {
+      if (!m || !m.py) fail(id, s, 'no meta.py for the cross-check', null);
       if (it.answer.length < 2 || it.answer.length > 16) fail(id, s, 'blank cells: ' + it.answer.length, it);
       if (it.grid.some((row) => row.length !== it.header.length)) fail(id, s, 'row width differs from the header', it);
       if (!K.grade(it, it.answer.map(String)).correct) fail(id, s, 'key not graded correct', it);
-      it.answer.forEach((v, k) => { if (!tolOk(v, it.tols[k], want)) fail(id, s, 'cell ' + k + ' tolerance ' + it.tols[k] + ' for ' + v, null); });
-      if (want != null && !K.grade(it, it.answer.map((v) => fx(v, want))).correct) fail(id, s, 'the keys rounded as the prompt asks are graded wrong', it);
+      it.answer.forEach((v, k) => { if (!(it.tols[k] > 0 && it.tols[k] <= Math.max(0.5, 0.01 * Math.abs(v)))) fail(id, s, 'cell ' + k + ' tolerance ' + it.tols[k] + ' for ' + v, null); });
       for (let k = 0; k < it.answer.length; k++) {
         const v = it.answer[k], tk = it.tols[k];
-        const delta = tk > 0 ? 3 * tk : (Number.isInteger(v) ? 1 : 1e-6 * Math.max(1, Math.abs(v)));
-        const off = it.answer.map((w, j) => String(j === k ? +(w + delta).toPrecision(12) : w));
+        const off = it.answer.map((w, j) => String(j === k ? +(w + 3 * tk).toPrecision(12) : w));
         if (K.grade(it, off).correct) { fail(id, s, 'near miss in cell ' + k + ' graded correct', it); break; }
       }
     } else if (it.type === 'mc') {
-      if (it.choices.length !== 4) fail(id, s, 'mc needs exactly 4 choices (the ARE form), has ' + it.choices.length, it);
+      if (it.choices.length !== 4) fail(id, s, 'mc needs exactly 4 choices, has ' + it.choices.length, it);
       if (new Set(it.choices.map((c) => String(c).trim())).size !== it.choices.length) fail(id, s, 'duplicate choices', it);
       if (!(it.answer >= 0 && it.answer < it.choices.length)) fail(id, s, 'answer index', it);
       if (!K.grade(it, it.answer).correct) fail(id, s, 'key not graded correct', it);
       const nums = it.choices.map(numOf);
       if (nums.every((x) => x !== null)) {
         for (let a = 0; a < nums.length; a++) for (let b = a + 1; b < nums.length; b++) {
-          if (Math.abs(nums[a] - nums[b]) < Math.max(1e-4, 0.01 * Math.max(Math.abs(nums[a]), Math.abs(nums[b])))) { fail(id, s, 'numeric choices too close: ' + it.choices[a] + ' and ' + it.choices[b], null); a = nums.length; break; }
+          if (Math.abs(nums[a] - nums[b]) < 0.02 * Math.max(Math.abs(nums[a]), Math.abs(nums[b]))) { fail(id, s, 'numeric choices too close: ' + it.choices[a] + ' and ' + it.choices[b], null); a = nums.length; break; }
         }
       }
       const prose = (it.solution + ' ' + (it.hints || []).join(' ')).split('\n').map((x) => TX.protect(x).text).join(' ');
       if (/\b(first|second|third|fourth|last) (choice|option)\b|\b(choice|option) [A-D]\b|\([A-D]\)/.test(prose)) fail(id, s, 'position reference to a choice', it);
+      if (it.choices.some((c) => /\{\{mol\s[^|}]*\|\s*(compound|structure|molecule|isomer|option|choice)\s+[A-Fa-f1-6]\s*\}\}/.test(c))) fail(id, s, 'a structure choice captioned with a letter', it);
+    } else if (it.type === 'mol') {
+      const mm = MOL.parse(it.smiles);
+      if (mm.errors.length) { fail(id, s, 'smiles does not parse: ' + mm.errors.join('; '), it); continue; }
+      MOL.layout(mm, { maxW: 9 });
+      if (mm.clash > 0) fail(id, s, 'the structure cannot be drawn', it);
+      if (MOL.formula(mm) !== it.formula) fail(id, s, 'formula ' + it.formula + ' is not the formula of the SMILES', it);
+      if (mm.atoms.some((a) => a.rad) && !/radical|carbene|nitrene|\batom\b/i.test(it.name || '')) fail(id, s, 'a radical whose name does not say so', it);
+      if (!it.name) fail(id, s, 'no name', it);
+      const sz = MOL.size(mm, { hot: true, pick: it.pick });
+      if (sz.w > 350) fail(id, s, 'the structure is ' + sz.w + ' px wide: too wide for a phone', null);
+      const T = MOL.targets(mm, it.pick), r = MOL.resolve(mm, it.pick, it.answer);
+      if (r.errors.length) { fail(id, s, 'answer: ' + r.errors.join('; '), it); continue; }
+      const C = MOL.classes(mm, it.pick), R = new Set(r.ids), keyClasses = new Set(r.ids.map((x) => C[x]));
+      if (T.some((t) => !R.has(t.id) && keyClasses.has(C[t.id]))) fail(id, s, 'a symmetry twin of an answer is not an answer', it);
+      const d = MOL.derive(mm, m.what);
+      if (!d || d.unsure) fail(id, s, 'the engine cannot settle ' + m.what, it);
+      else if (d.length !== r.ids.length || d.some((x) => !R.has(x))) fail(id, s, 'the key is not what the engine finds for ' + m.what, it);
+      if (T.length < 3 || r.ids.length >= T.length) fail(id, s, 'not a fair question: ' + r.ids.length + ' answers of ' + T.length + ' parts', it);
+      if (r.ids.length > 1 && it.select !== 'all') fail(id, s, 'several answers need select: all', it);
+      const item = { type: 'mol', smiles: it.smiles, pick: it.pick, select: it.select, answer: it.answer };
+      if (!K.grade(item, it.select === 'all' ? r.ids : [r.ids[0]]).correct) fail(id, s, 'key not graded correct', it);
+      const wrong = T.filter((t) => !R.has(t.id)).map((t) => t.id)[0];
+      if (wrong && K.grade(item, [wrong]).correct) fail(id, s, 'a wrong part graded correct', it);
+      if (!/\b(click|select|tap)\b/i.test(it.prompt)) fail(id, s, 'the prompt does not say what to click', null);
+      if (new RegExp('\\b' + String(it.name).replace(/[^\w\s-]/g, '.') + '\\b', 'i').test('') ) { /* names are free text */ }
     } else fail(id, s, 'unexpected type ' + it.type, it);
   }
   const ms = (Date.now() - t0) / N;
-  if (ms > 10) { bad++; console.log('FAIL', id, 'slow:', ms.toFixed(2), 'ms per item'); }
-  if (Object.keys(kinds).length < 3) { bad++; console.log('FAIL', id, 'fewer than three kinds'); }
-  console.log(id, 'ok; kinds', JSON.stringify(kinds), 'types', JSON.stringify(types), ms.toFixed(2) + ' ms');
+  if (ms > 12) { bad++; console.log('FAIL', id, 'slow:', ms.toFixed(2), 'ms per item'); }
+  if (Object.keys(kinds).length < 2) { bad++; console.log('FAIL', id, 'fewer than two kinds'); }
+  if (seenAns.size < Math.min(25, N / 4)) { bad++; console.log('FAIL', id, 'only', seenAns.size, 'different problems in', N, 'draws'); }
+  console.log(id, 'ok; kinds', JSON.stringify(kinds), 'types', JSON.stringify(types), 'different problems', seenAns.size, ms.toFixed(2) + ' ms');
 }
 if (!ids.length) { bad++; console.log('FAIL no generators found'); }
+// the reactions the stoichiometry generators use are balanced (the chemistry library balances each one itself)
 console.log('generators:', ids.length, 'items by type:', JSON.stringify(totals));
 console.log(bad ? bad + ' failures' : 'all generators pass');
 process.exit(bad ? 1 : 0);

@@ -383,15 +383,22 @@
   }
   function tolOf(item) {
     const t = item && item.tol != null ? String(item.tol).trim() : '';
-    if (!t) return { rel: 1e-6, abs: 1e-9 };
+    if (!t) return { rel: 1e-6, abs: 1e-9, dflt: true };
     if (t.endsWith('%')) return { rel: parseFloat(t) / 100, abs: 0 };
     return { rel: 0, abs: parseFloat(t) };
   }
+  // closeTo(got, key, tol). Chemistry keys run from 1e-34 to 1e23, so the small fixed allowances that suit ordinary
+  // numbers (1e-12 for rounding in the arithmetic, 1e-9 where an item states no tolerance) must shrink with a tiny key:
+  // left fixed, they would mark any answer right when the key is 2.4e-13, zero and the wrong sign included. A key of
+  // exactly zero keeps them, so that sin(pi) still counts as 0.
   function closeTo(a, b, tol) {
     if (!isFinite(a.re) || !isFinite(b.re)) return a.re === b.re && isReal(a) && isReal(b);
     const d = Math.hypot(a.re - b.re, a.im - b.im);
-    const scale = Math.max(cabs(a), cabs(b));
-    return d <= Math.max(tol.abs, tol.rel * scale, 1e-12);
+    const ks = cabs(b), scale = Math.max(cabs(a), ks);
+    const abs = tol.dflt && ks > 0 ? Math.min(tol.abs, 1e-3 * ks) : tol.abs;
+    const floor = ks > 0 ? Math.min(1e-12, 1e-6 * ks) : 1e-12;
+    // the last term is room for the binary arithmetic alone: a key of 23.505 graded to 0.005 must accept 23.51 and 23.50
+    return d <= Math.max(abs, tol.rel * scale, floor) + 1e-12 * scale;
   }
   function valueOf(str, item) {
     const tree = parse(stripLead(str, item), { vars: [] });

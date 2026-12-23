@@ -1,13 +1,14 @@
-"""Take each course's cumulative final in the built Pharmacy site, answering every question with its key (self items
-marked as matching, worksheet tables, matrices, cloze blanks, highlights and orderings through their controls, code
-with the model solution, and patient-case items with the record beside them), and check that the site grades everything
-right.
+"""Take each course's cumulative final in the built Chemistry and Biochemistry site, answering every question with its
+key (self items marked as matching, worksheets, matrices, cloze blanks, highlights and orderings through their controls,
+structures by clicking the parts that are the key, code with the model solution, and items on a record of data with the
+record beside them), and check that the site grades everything right.
 usage: python3 exam_test.py SITE_HTML CODE[,CODE...] [final|midterm|challenge]"""
 import sys, os, json, threading, http.server, functools, socketserver, tempfile, shutil
 from playwright.sync_api import sync_playwright
 html, codes = sys.argv[1], sys.argv[2].split(',')
 kind = sys.argv[3] if len(sys.argv) > 3 else 'final'
-d = tempfile.mkdtemp(dir=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tmp'))
+tmp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tmp'); os.makedirs(tmp, exist_ok=True)
+d = tempfile.mkdtemp(dir=tmp)
 SK = ('<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1">'
       '<style>[hidden]{display:none!important}</style></head><body>')
 raw = open(html, encoding='utf-8').read()
@@ -20,7 +21,14 @@ threading.Thread(target=httpd.serve_forever, daemon=True).start()
 STATE = """(key) => { const s = window.ToEApp.sessions[key]; if (!s) return null;
   if (s.finished) return {finished: true, score: s.results && s.results.score, right: s.results && s.results.right, n: s.results && s.results.n};
   const q = s.qs[s.i], it = q.item;
-  return {finished: false, i: s.i, n: s.qs.length, type: it.type, answer: it.answer, model: it.model || null, kp: it.kp || null, given: q.given === undefined ? null : q.given, done: !!q.done}; }"""
+  const o = {finished: false, i: s.i, n: s.qs.length, type: it.type, answer: it.answer, model: it.model || null, given: q.given === undefined ? null : q.given, done: !!q.done, select: it.select || 'one'};
+  if (it.type === 'mol') { const E = window.ToEMol, m = E.parse(it.smiles); E.layout(m, {maxW: 9}); o.ids = E.resolve(m, it.pick || 'atom', it.answer).ids; }
+  return o; }"""
+def cell(v):
+    """A worksheet value as a learner could type it: plain, or with a power of ten when it is very small or very large."""
+    if v != 0 and (abs(v) < 1e-4 or abs(v) >= 1e9):
+        return ('%.9e' % v).replace('e-0', 'e-').replace('e+0', 'e').replace('e+', 'e')
+    return ('%.10f' % v).rstrip('0').rstrip('.') if isinstance(v, float) else str(v)
 def answer(pg, st, key):
     t, a = st['type'], st['answer']
     if t in ('mc', 'ms'):
@@ -30,23 +38,13 @@ def answer(pg, st, key):
             for ci in cols: pg.click(f'.mx input[data-r="{ri}"][data-c="{ci}"]')
     elif t == 'cloze':
         for bi, x in enumerate(a): pg.select_option(f'select.cz[data-b="{bi}"]', value=str(x))
-    elif t == 'journal':
-        for r, l in enumerate(a):
-            pg.select_option(f'select.je-a[data-r="{r}"]', str(l['a']))
-            amt = l['amt']; txt = f'{amt:,.2f}' if amt % 1 else f'{int(amt):,}'
-            pg.fill(f'input.je-{"d" if l["side"] == "D" else "c"}[data-r="{r}"]', txt)
     elif t == 'table':
         for k, v in enumerate(a):
-            txt = (f'{abs(v):,.10f}'.rstrip('0').rstrip('.'))
-            pg.fill(f'input.tb-in[data-k="{k}"]', ('(' + txt + ')') if v < 0 else txt)
+            pg.fill(f'input.tb-in[data-k="{k}"]', cell(v))
     elif t == 'code':
         pg.fill('textarea.code-ed', st['model'])
-    elif t == 'hotspot':
-        box = pg.evaluate("""() => { const el = document.querySelector('svg.dw-hot'); el.scrollIntoView({block: 'center'}); const r = el.getBoundingClientRect(), vb = el.viewBox.baseVal;
-            return {l: r.left, t: r.top, w: r.width, h: r.height, vx: vb.x, vy: vb.y, vw: vb.width, vh: vb.height}; }""")
-        x = box['l'] + (st['kp'][0] - box['vx']) / box['vw'] * box['w']
-        y = box['t'] + (st['kp'][1] - box['vy']) / box['vh'] * box['h']
-        pg.mouse.click(x, y)
+    elif t == 'mol':
+        for tid in (st['ids'] if st['select'] == 'all' else st['ids'][:1]): pg.click(f'svg.mol-hot .mol-hit[data-t="{tid}"]', force=True)
     elif t == 'highlight':
         for i in a: pg.click(f'button.hl[data-h="{i}"]')
     elif t == 'order':
@@ -105,3 +103,4 @@ with sync_playwright() as p:
 httpd.shutdown()
 shutil.rmtree(d, ignore_errors=True)
 print('\n'.join(report)); print('PROBLEMS:' if problems else 'no problems'); print('\n'.join(problems))
+sys.exit(1 if problems else 0)

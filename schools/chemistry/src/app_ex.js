@@ -675,10 +675,10 @@
       rules: ['Have a calculator. Critical values of t, F and Q that a question needs are given in it.',
         'Type a calculated answer as a number, in the unit and to the rounding the question asks for.'],
       domains: [
-        { name: 'Statistics, calibration and sampling', short: 'Statistics and calibration', w: 20, from: [['U1', R(1, 5)], ['U6', [1]], ['R2', [9]]] },
+        { name: 'Statistics, calibration and sampling', short: 'Statistics and calibration', w: 20, from: [['U1', R(1, 5)], ['U6', [1, 12]], ['R2', [9]]] },
         { name: 'Equilibria and titrations', short: 'Equilibria and titrations', w: 30, from: [['U1', R(6, 11)], ['R2', [10]]] },
         { name: 'Electroanalytical methods and spectroscopy', short: 'Electrochemistry and spectroscopy', w: 30, from: [['U1', [12]], ['U6', [2, 3, 4, 5, 6, 11]], ['R2', [11]]] },
-        { name: 'Separations and mass spectrometry', short: 'Separations and mass spectrometry', w: 20, from: [['U6', [7, 8, 9, 10, 12]], ['R2', [12]]] },
+        { name: 'Separations and mass spectrometry', short: 'Separations and mass spectrometry', w: 20, from: [['U6', [7, 8, 9, 10]], ['R2', [12]]] },
       ],
     },
     biochem: {

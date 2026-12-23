@@ -1,21 +1,23 @@
 (function (root) {
   'use strict';
 
-  /* Pharmacy Learning Foundation: fresh exam-style problems for Pharmaceutical calculations (D2), Biopharmaceutics
-     and pharmacokinetics (D10), Clinical pharmacokinetics and therapeutic drug monitoring (D13) and NAPLEX review I
-     (P1). Every number is computed in code, and every patient, prescriber, pharmacy and prescription is invented for
-     practice.
-     ToEGen.make('D2-05', seed) returns an item in the shape graded by ToEChecker.grade (num, table or mc).
-     Conventions (the same as the courses' own items): mg, mcg, mL, mEq, mmol, mOsm, mg/L, mg/dL, kg, cm; units
-     written in full; a leading zero and no trailing zero in a dose; percent strength is weight in volume; first-order
-     elimination unless stated; every protocol value, target and reference range is given in the prompt as the value to
-     use for the problem, never stated as a current clinical requirement.
-     Money in text is written with an escaped dollar sign (\$) so that it is not read as math.
+  /* Chemistry and Biochemistry Learning Foundation: fresh problems with new numbers, and fresh structures to click.
+     Every number is computed in code with the site's chemistry library (src/chemlib.js, the JavaScript twin of the
+     Python chem module), and every structure question is keyed by the structure engine (src/mol.js) itself.
+     ToEGen.make('C2-05', seed) returns an item in the shape graded by ToEChecker.grade (num, table, mc or mol).
+     Conventions (the same as the courses' own items): every constant, atomic mass and tabulated value a problem
+     needs is printed in its prompt; the prompt says how to report the answer; an answer asked to three significant
+     figures is graded within 1%, one asked to decimal places within half a unit of the last place.
      This file is built by scripts/build_generators.py from src/gen/head.js, the part files and src/gen/tail.js.
-     A generator attaches non-enumerable test metadata as `$m`; make() hides it as `item.meta`. */
+     A generator attaches non-enumerable test metadata as `$m` (a kind, and `py`, a Python expression that computes
+     the same answer with the chem module, for the cross-check); make() hides it as `item.meta`. */
   const G = {};                                   // lesson id -> generator(r) -> item
   const RETRY = { retry: true };
   function again() { throw RETRY; }               // reject this draw; make() redraws
+  const ENV = typeof globalThis !== 'undefined' ? globalThis : root;
+  // the chemistry library and the structure engine load after this file in the page, so they are looked up when used
+  const CH = function () { return root.ToEChem || ENV.ToEChem; };
+  const MOL = function () { return root.ToEMol || ENV.ToEMol; };
 
   // ---------- seeded random numbers ----------
   function mulberry32(a) {
@@ -60,57 +62,91 @@
     return item;
   }
 
-  // ---------- numbers and money in text ----------
+  // ---------- numbers in text ----------
   // round half away from zero to d decimals (with a nudge for binary representation)
   function roundTo(x, d) {
     const k = Math.pow(10, d), s = x < 0 ? -1 : 1;
-    return s * Math.round((Math.abs(x) + 1e-9) * k) / k;
+    return s * Math.round((Math.abs(x) + 1e-9 * Math.pow(10, -d)) * k) / k;
   }
-  // fixed decimals without thousands separators: fx(0.123456, 4) = '0.1235'
+  // fixed decimals: fx(0.123456, 4) = '0.1235'
   function fx(x, d) { const y = roundTo(x, d); return (y === 0 ? 0 : y).toFixed(d); }
-  // thousands separators: fmtc(1234567.891) = '1,234,567.89'; fmtc(98576.43, 1) = '98,576.4'
-  function fmtc(x, d) {
-    d = d == null ? 2 : d;
-    const y = roundTo(x, d);
-    const parts = Math.abs(y).toFixed(d).split('.');
-    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    return (y < 0 ? '-' : '') + parts.join('.');
+  // n significant figures as mantissa and exponent: parts(0.000018234, 3) = ['1.82', -5]
+  function parts(x, n) {
+    if (x === 0) return [(0).toFixed(n - 1), 0];
+    let e = Math.floor(Math.log10(Math.abs(x)));
+    let m = roundTo(x / Math.pow(10, e), n - 1);
+    if (Math.abs(m) >= 10) { m /= 10; e += 1; }
+    return [m.toFixed(n - 1), e];
   }
-  // money in text: usd(1250) is the characters \$1,250.00 (the page shows $1,250.00); usd(1250, 0) is \$1,250
-  function usd(x, d) { return (roundTo(x, d == null ? 2 : d) < 0 ? '-' : '') + '\\$' + fmtc(Math.abs(x), d == null ? 2 : d); }
-  // a number inside math, with TeX-safe thousands separators: tnum(1234.5, 2) = '1{,}234.50'
-  function tnum(x, d) { return fmtc(x, d == null ? 2 : d).replace(/,/g, '{,}'); }
-  // percents: pct(0.0525) = '5.25%' in text; tpct(0.0525) = '5.25\\%' inside math (a bare % starts a TeX comment)
-  function pct(x, d) { return fx(100 * x, d == null ? 2 : d) + '%'; }
-  function tpct(x, d) { return fx(100 * x, d == null ? 2 : d) + '\\%'; }
-  // a dose written the way a pharmacy writes it: a leading zero, no trailing zero (dose(0.5) = '0.5', dose(5) = '5')
-  function dose(x, d) {
-    const s = fx(x, d == null ? 2 : d);
-    return s.indexOf('.') < 0 ? s : s.replace(/0+$/, '').replace(/\.$/, '');
+  // n significant figures as plain text a learner could type: sg(0.000018234, 3) = '1.82e-5', sg(273.15, 3) = '273', sg(0.08206, 3) = '0.0821'
+  function sg(x, n) {
+    const p = parts(x, n), e = p[1];
+    if (e >= -3 && e <= n - 1) return fx(x, n - 1 - e);
+    return p[0] + 'e' + e;
   }
+  // the same inside math: tsg(0.000018234, 3) = '1.82\\times10^{-5}'
+  function tsg(x, n) {
+    const p = parts(x, n), e = p[1];
+    if (e >= -3 && e <= n - 1) return fx(x, n - 1 - e);
+    return p[0] + '\\times10^{' + e + '}';
+  }
+  // the key of an answer asked to n significant figures, kept two figures longer than asked
+  function key(x, n) { return String(Number(x.toPrecision(n + 2))); }
   const tex = function (s) { return '$' + s + '$'; };
+  // a chemical formula as math in the style of the general chemistry courses: tf('Ca(OH)2') = '\\text{Ca(OH)}_2', tf('SO4^2-') = '\\text{SO}_4^{2-}'
+  function tf(f) {
+    const m = /^(.*?)(?:\^(\d*[+-]))?$/.exec(f), body = m[1], q = m[2];
+    let out = '', run = '';
+    const flush = function () { if (run) { out += '\\text{' + run + '}'; run = ''; } };
+    for (let i = 0; i < body.length; i++) {
+      const c = body[i];
+      if (c >= '0' && c <= '9') {
+        let j = i; while (j < body.length && body[j] >= '0' && body[j] <= '9') j++;
+        const d = body.slice(i, j);
+        // a number that starts the formula or follows a hydrate dot is a coefficient, not a subscript
+        if (i === 0 || body[i - 1] === '.') { flush(); out += d; } else { flush(); out += '_' + (d.length > 1 ? '{' + d + '}' : d); }
+        i = j - 1;
+      } else if (c === '.') { flush(); out += '\\cdot '; }
+      else run += c;
+    }
+    flush();
+    if (q) out += '^{' + q + '}';
+    return out;
+  }
+  const M = function (f) { return CH().molarMass(f); };
+  // a molar mass as the prompt prints it and as the problem uses it: three decimals, the way the courses give them
+  const mm = function (f) { return roundTo(M(f), 3); };
 
-  // true when every pair of values differs by at least rel (relative) and 1e-4 (absolute); check numeric mc choices
+  // true when every pair of values differs by at least rel (relative) and 1e-12 (absolute); check numeric mc choices
   // with it before building them, and call again() when it fails
   function spread(vals, rel) {
     rel = rel == null ? 0.02 : rel;
     for (let a = 0; a < vals.length; a++) for (let b = a + 1; b < vals.length; b++)
-      if (!(Math.abs(vals[a] - vals[b]) >= Math.max(1e-4, rel * Math.max(Math.abs(vals[a]), Math.abs(vals[b]))))) return false;
+      if (!(Math.abs(vals[a] - vals[b]) >= Math.max(1e-300, rel * Math.max(Math.abs(vals[a]), Math.abs(vals[b]))))) return false;
     return true;
   }
 
   // ---------- item builders ----------
-  // a number. tol: '0.05' (absolute) or '0.5%' (relative); unit: plain text such as 'mL' or 'mg/L'
+  // a number. Give `sf` (significant figures asked for: graded within 1% for three, 5% for two, 0.1% for four) or
+  // `dp` (decimal places asked for: graded within half a unit of the last place, or `tol` when given); a count has neither.
+  // Half a unit is taken as 0.51 of one: a key such as 23.505 sits on the boundary between 23.50 and 23.51, and the
+  // answer rounded as asked must not miss by the last binary digit.
+  const SF_TOL = { 2: '5%', 3: '1%', 4: '0.1%', 5: '0.01%' };
+  const half = function (dp) { return Number((0.51 * Math.pow(10, -dp)).toPrecision(3)); };
   function num(o) {
-    return { type: 'num', prompt: o.prompt, answer: String(o.answer), tol: o.tol == null ? '0' : String(o.tol), unit: o.unit || '', hints: o.hints, solution: o.why, $m: o.meta };
+    let answer, tol;
+    if (o.sf) { answer = key(o.answer, o.sf); tol = SF_TOL[o.sf]; }
+    else if (o.dp != null) { answer = String(roundTo(o.answer, o.dp + 2)); tol = String(o.tol != null ? o.tol : half(o.dp)); }
+    else { answer = String(o.answer); tol = '0'; }
+    return { type: 'num', prompt: o.prompt, answer: answer, tol: tol, unit: o.unit || '', hints: o.hints, solution: o.why, $m: o.meta };
   }
-  // a worksheet. rows: arrays of cells, each a text or {v: number, tol} for a blank the learner fills in
+  // a worksheet. rows: arrays of cells, each a text or {v: number, dp} for a blank graded to dp decimal places
   function tb(o) {
     const grid = [], answer = [], tols = [];
     o.rows.forEach(function (row) {
       grid.push(row.map(function (c) {
         if (c !== null && typeof c === 'object') {
-          answer.push(c.v); tols.push(c.tol != null ? c.tol : 0.005);
+          answer.push(roundTo(c.v, c.dp == null ? 2 : c.dp)); tols.push(c.tol != null ? c.tol : half(c.dp == null ? 2 : c.dp));
           return { k: answer.length - 1 };
         }
         return { t: String(c) };
@@ -123,3922 +159,1924 @@
     const choices = r.shuffle([o.right].concat(o.wrong));
     return { type: 'mc', prompt: o.prompt, choices: choices, answer: choices.indexOf(o.right), hints: o.hints, solution: o.why, $m: o.meta };
   }
-
-  // ---------- body size and kidney function (the same formulas as the pharmacy module) ----------
-  const LB_PER_KG = 2.2;
-  const lbToKg = function (lb) { return lb / LB_PER_KG; };
-  const kgToLb = function (kg) { return kg * LB_PER_KG; };
-  function bsaMosteller(heightCm, weightKg) { return Math.sqrt(heightCm * weightKg / 3600); }
-  function bmi(weightKg, heightCm) { return weightKg / Math.pow(heightCm / 100, 2); }
-  // Devine ideal body weight (kg) from height in cm
-  function ibw(heightCm, female) { return (female ? 45.5 : 50) + 2.3 * (heightCm / 2.54 - 60); }
-  function adjbw(ibwKg, weightKg, factor) { return ibwKg + (factor == null ? 0.4 : factor) * (weightKg - ibwKg); }
-  // Cockcroft-Gault creatinine clearance (mL/min)
-  function crcl(age, weightKg, scr, female) {
-    const v = (140 - age) * weightKg / (72 * scr);
-    return female ? v * 0.85 : v;
+  // a structure to click, keyed by the structure engine: `what` is a name the engine can work out (chirality-centers,
+  // methylene-carbons, group:ester ...). The answer labels are written into the SMILES here, hydrogens included.
+  function molq(o) {
+    const E = MOL(), m = E.parse(o.smiles);
+    if (m.errors.length) throw new Error('generator structure ' + o.smiles + ': ' + m.errors.join('; '));
+    E.layout(m, { maxW: 9 });
+    if (m.clash > 0) throw new Error('generator structure ' + o.smiles + ' cannot be drawn');
+    const ids = E.derive(m, o.what);
+    if (!ids || ids.unsure) again();
+    const pick = /^group:/.test(o.what) ? 'group' : /bonds$/.test(o.what) ? 'bond' : 'atom';
+    const targets = E.targets(m, pick);
+    if (!ids.length || targets.length < 3 || ids.length >= targets.length) again();
+    if (o.min && ids.length < o.min) again();
+    if (o.max && ids.length > o.max) again();
+    if (o.most && ids.length > o.most * targets.length) again();      // a question whose answer is nearly every part is not worth asking
+    const cls = new Map(), answers = [];
+    const put = function (k, c) { if (cls.has(k) && cls.get(k) !== c) again(); cls.set(k, c); };
+    if (pick === 'atom') { ids.forEach(function (id) { put(+id.slice(1), 1); }); answers.push('1'); }
+    else if (pick === 'bond') ids.forEach(function (id, n) { const b = m.bonds[+id.slice(1)]; put(b.a, 2 * n + 1); put(b.b, 2 * n + 2); answers.push((2 * n + 1) + '-' + (2 * n + 2)); });
+    else ids.forEach(function (id, n) { const g = E.groups(m)[+id.slice(1)]; put(g.atoms[0], n + 1); answers.push(String(n + 1)); });
+    let s = m.smiles;
+    Array.from(cls.keys()).sort(function (x, y) { return m.atoms[y].at[0] - m.atoms[x].at[0]; }).forEach(function (k) {
+      const a = m.atoms[k], src = s.slice(a.at[0], a.at[1]);
+      const rep = a.bracket ? src.replace(/(:\d+)?\]$/, ':' + cls.get(k) + ']') : '[' + src + (a.h === 0 ? '' : a.h === 1 ? 'H' : 'H' + a.h) + ':' + cls.get(k) + ']';
+      s = s.slice(0, a.at[0]) + rep + s.slice(a.at[1]);
+    });
+    const m2 = E.parse(s);
+    if (m2.errors.length || E.formula(m2) !== E.formula(m)) throw new Error('generator labels changed the molecule: ' + o.smiles + ' -> ' + s);
+    const item = { type: 'mol', prompt: o.prompt, smiles: s, name: o.name, formula: E.formula(m), pick: pick, answer: answers.join(', '), hints: o.hints, solution: o.why,
+      $m: Object.assign({ what: o.what, plain: o.smiles, n: ids.length }, o.meta || {}) };
+    if (ids.length > 1 || o.all) item.select = 'all';
+    return item;
   }
-  // the 2021 CKD-EPI creatinine equation (mL/min/1.73 m2), without a race term
-  function egfr(scr, age, female) {
-    const kappa = female ? 0.7 : 0.9, alpha = female ? -0.241 : -0.302, rr = scr / kappa;
-    const v = 142 * Math.pow(Math.min(rr, 1), alpha) * Math.pow(Math.max(rr, 1), -1.2) * Math.pow(0.9938, age);
-    return female ? v * 1.012 : v;
+  // what the engine makes of a structure, worked out once for each: formula, the different carbons and how many of
+  // them carry 3, 2, 1 and 0 hydrogens, the functional groups, and n(what) for anything the engine can count
+  const FACTS = {};
+  function facts(smiles) {
+    if (FACTS[smiles]) return FACTS[smiles];
+    const E = MOL(), m = E.parse(smiles);
+    if (m.errors.length) throw new Error('generator structure ' + smiles + ': ' + m.errors.join('; '));
+    E.layout(m, {});
+    const cls = E.classes(m, 'atom'), hOf = {};
+    m.atoms.forEach(function (a) { if (a.el === 'C') hOf[cls['a' + a.i]] = a.h; });
+    const sig = [0, 0, 0, 0];
+    Object.keys(hOf).forEach(function (k) { sig[Math.min(3, hOf[k])]++; });
+    const count = {};
+    const n = function (what) {
+      if (count[what] === undefined) { const d = E.derive(m, what); count[what] = !d || d.unsure ? null : d.length; }
+      return count[what];
+    };
+    return (FACTS[smiles] = { formula: E.formula(m), carbons: m.atoms.filter(function (a) { return a.el === 'C'; }).length, differentCarbons: Object.keys(hOf).length,
+      c: sig[0], ch: sig[1], ch2: sig[2], ch3: sig[3], unsure: m.atoms.some(function (a) { return a.para; }), unsaturation: E.unsaturation(m), drawable: !(m.clash > 0),
+      groups: E.groups(m).map(function (g) { return g.type; }), n: n });
   }
-  // Holliday-Segar maintenance fluid (mL/h with per 'hour', mL/day with per 'day')
-  function maintenanceFluid(kg, per) {
-    const a = per === 'day' ? 100 : 4, b = per === 'day' ? 50 : 2, c = per === 'day' ? 20 : 1;
-    return a * Math.min(kg, 10) + b * Math.max(0, Math.min(kg, 20) - 10) + c * Math.max(0, kg - 20);
+  // the answer atoms of a structure question in words, for a solution: ['the carbon bonded to carbon and oxygen (double bond), with one hydrogen (2 of these)', ...]
+  function atomList(smiles, what) {
+    const E = MOL(), m = E.parse(smiles);
+    E.layout(m, {});
+    const ids = E.derive(m, what) || [], seen = {}, order = [];
+    ids.forEach(function (id) {
+      const w = E.atomWords(m, +id.slice(1)).replace(/^(\w+), bonded to/, '$1 bonded to').replace(/; /g, ', with ');
+      if (!seen[w]) { seen[w] = 0; order.push(w); }
+      seen[w]++;
+    });
+    return order.map(function (w) { return 'the ' + w + (seen[w] > 1 ? ' (' + seen[w] + ' of these)' : ''); });
   }
+  // a drawn structure in text
+  const draw = function (smiles, name) { return '{{mol ' + smiles + (name ? ' | ' + name : '') + '}}'; };
 
-  // ---------- concentration, dilution and alligation ----------
-  const mgPerMl = function (percent) { return percent * 10; };
-  const percentFromMgMl = function (mgml) { return mgml / 10; };
-  const ratioToPercent = function (x) { return 100 / x; };
-  const percentToRatio = function (p) { return 100 / p; };
-  const gramsFromPercent = function (percent, ml) { return percent * ml / 100; };
-  const percentWv = function (grams, ml) { return grams / ml * 100; };
-  // alligation alternate: [parts of the stronger, parts of the weaker]
-  function alligation(high, low, target) {
-    if (!(Math.min(high, low) < target && target < Math.max(high, low))) again();
-    return [target - low, high - target];
-  }
-  function alligationAmounts(high, low, target, total) {
-    const p = alligation(high, low, target), s = p[0] + p[1];
-    return [total * p[0] / s, total * p[1] / s];
-  }
-  const reconstituted = function (amount, diluentMl, powderMl) { return amount / (diluentMl + (powderMl || 0)); };
+  // ---------- constants as the prompts print them ----------
+  const R_J = 8.314, R_LATM = 0.08206, FARADAY = 96485, N_AVO = 6.022e23;
 
-  // ---------- electrolytes and tonicity ----------
-  const meq = function (mg, mw, valence) { return mg * valence / mw; };
-  const mgFromMeq = function (meqAmount, mw, valence) { return meqAmount * mw / valence; };
-  const mmol = function (mg, mw) { return mg / mw; };
-  const mosmol = function (mg, mw, particles) { return mg / mw * particles; };
-  const eValue = function (mw, i) { return 58.5 * i / (1.8 * mw); };
-  function naclToAdd(volumeMl, ingredients) {
-    let s = 0;
-    ingredients.forEach(function (g) { s += g[0] * g[1]; });
-    return 0.009 * volumeMl - s;
-  }
-  const isotonicVolume = function (grams, e) { return grams * e / 0.009; };
-
-  // ---------- infusions ----------
-  const flowRate = function (volumeMl, hours) { return volumeMl / hours; };
-  const dripRate = function (volumeMl, minutes, dropFactor) { return volumeMl * dropFactor / minutes; };
-  // a pump rate (mL/h) for a dose in the bag's own amount unit per kg (or flat) per minute or per hour
-  function rateForDose(d, conc, weightKg, per) {
-    const perH = d * (weightKg == null ? 1 : weightKg) * (per === 'min' ? 60 : 1);
-    return perH / conc;
-  }
-  function doseForRate(rateMlH, conc, weightKg, per) {
-    const perH = rateMlH * conc;
-    return perH / (weightKg == null ? 1 : weightKg) / (per === 'min' ? 60 : 1);
-  }
-
-  // ---------- pharmacokinetics (one compartment, first-order elimination) ----------
-  const LN2 = Math.LN2;
-  const kFromLevels = function (c1, t1, c2, t2) { return Math.log(c1 / c2) / (t2 - t1); };
-  const halfLife = function (k) { return LN2 / k; };
-  const kFromHalfLife = function (t) { return LN2 / t; };
-  const clearance = function (k, vd) { return k * vd; };
-  const bolusConc = function (d, vd, k, t) { return d / vd * Math.exp(-k * t); };
-  const infusionConc = function (rate, vd, k, t) { return rate / (k * vd) * (1 - Math.exp(-k * t)); };
-  const cssInfusion = function (rate, cl) { return rate / cl; };
-  const loadingDose = function (target, vd, s, f) { return target * vd / ((s == null ? 1 : s) * (f == null ? 1 : f)); };
-  const maintenanceDose = function (cssAvg, cl, tau, s, f) { return cssAvg * cl * tau / ((s == null ? 1 : s) * (f == null ? 1 : f)); };
-  const cssAvg = function (d, cl, tau, s, f) { return (s == null ? 1 : s) * (f == null ? 1 : f) * d / (cl * tau); };
-  const accumulation = function (k, tau) { return 1 / (1 - Math.exp(-k * tau)); };
-  // steady-state peak and trough for an intravenous bolus every tau hours
-  function ssBolus(d, vd, k, tau) {
-    const cmax = d / vd / (1 - Math.exp(-k * tau));
-    return [cmax, cmax * Math.exp(-k * tau)];
-  }
-  // steady-state peak (end of the infusion) and trough (end of the interval) for an intermittent infusion
-  function ssInfusion(d, vd, k, tau, tinf) {
-    const cmax = (d / tinf) / (k * vd) * (1 - Math.exp(-k * tinf)) / (1 - Math.exp(-k * tau));
-    return [cmax, cmax * Math.exp(-k * (tau - tinf))];
-  }
-  // one oral dose (the Bateman equation), its peak time and its peak
-  function oralConc(d, vd, ka, k, t, f) { return (f == null ? 1 : f) * d * ka / (vd * (ka - k)) * (Math.exp(-k * t) - Math.exp(-ka * t)); }
-  const oralTmax = function (ka, k) { return Math.log(ka / k) / (ka - k); };
-  function oralCmax(d, vd, ka, k, f) { return oralConc(d, vd, ka, k, oralTmax(ka, k), f); }
-  function aucTrapezoid(times, concs) {
-    let s = 0;
-    for (let i = 0; i < times.length - 1; i++) s += (times[i + 1] - times[i]) * (concs[i] + concs[i + 1]) / 2;
-    return s;
-  }
-  function aucLogTrapezoid(times, concs) {
-    let s = 0;
-    for (let i = 0; i < times.length - 1; i++) {
-      const dt = times[i + 1] - times[i], a = concs[i], b = concs[i + 1];
-      s += (b < a && b > 0) ? dt * (a - b) / Math.log(a / b) : dt * (a + b) / 2;
-    }
-    return s;
-  }
-  const auc24FromDose = function (dailyDose, cl) { return dailyDose / cl; };
-  const auc24FromLevels = function (cmax, cmin, k, tinf, tau) { return (tinf * (cmin + cmax) / 2 + (cmax - cmin) / k) * 24 / tau; };
-  // Michaelis-Menten steady state
-  function mmCss(rate, vmax, km) { if (!(rate < vmax)) again(); return km * rate / (vmax - rate); }
-  const mmRate = function (css, vmax, km) { return vmax * css / (km + css); };
-  // Sheiner-Tozer: a total concentration adjusted for a low albumin
-  const albuminCorrected = function (cObs, albumin, factor, add) { return cObs / ((factor == null ? 0.2 : factor) * albumin + (add == null ? 0.1 : add)); };
-  // Sawchuk-Zaske: the patient's own parameters from two levels drawn after the infusion ended
-  function levelsToParameters(c1, t1, c2, t2, d, tinf, tau) {
-    const k = Math.log(c1 / c2) / (t2 - t1);
-    const cmax = c1 * Math.exp(k * (t1 - tinf));
-    const cmin = cmax * Math.exp(-k * (tau - tinf));
-    const vd = (d / tinf) * (1 - Math.exp(-k * tinf)) / (k * (cmax - cmin * Math.exp(-k * tinf)));
-    return { k: k, tHalf: LN2 / k, cmax: cmax, cmin: cmin, vd: vd, cl: k * vd };
-  }
-  const intervalForTargets = function (k, cmaxT, cminT, tinf) { return Math.log(cmaxT / cminT) / k + tinf; };
-  const doseForPeak = function (cmaxT, k, vd, tinf, tau) { return cmaxT * k * vd * tinf * (1 - Math.exp(-k * tau)) / (1 - Math.exp(-k * tinf)); };
-
-  // ---------- physical pharmacy ----------
-  const fractionIonized = function (pka, ph, acid) { return 1 / (1 + Math.pow(10, acid === false ? (ph - pka) : (pka - ph))); };
-  const hendersonHasselbalch = function (pka, base, acid) { return pka + Math.log10(base / acid); };
-  const firstOrderRemaining = function (c0, k, t) { return c0 * Math.exp(-k * t); };
-  const zeroOrderRemaining = function (c0, k, t) { return Math.max(0, c0 - k * t); };
-  const t90FirstOrder = function (k) { return Math.log(10 / 9) / k; };
-  const q10ShelfLife = function (shelf, t1, t2, q10) { return shelf / Math.pow(q10 == null ? 2 : q10, (t2 - t1) / 10); };
-  const minWeighable = function (sensitivityMg, maxError) { return sensitivityMg / (maxError == null ? 0.05 : maxError); };
-  const hlbBlend = function (pairs) { let s = 0; pairs.forEach(function (p) { s += p[0] * p[1]; }); return s; };
-  const hlbSplit = function (required, a, b) { return (required - b) / (a - b); };
-
-  // ---------- trial statistics ----------
-  function twoByTwo(a, b, c, d) {
-    const rt = a / (a + b), rc = c / (c + d);
-    return { riskTreated: rt, riskControl: rc, rr: rt / rc, arr: rc - rt, rrr: (rc - rt) / rc,
-      nnt: rc - rt === 0 ? Infinity : 1 / Math.abs(rc - rt), or: (a * d) / (b * c) };
-  }
-  function diagnostic(tp, fp, fn, tn) {
-    const sens = tp / (tp + fn), spec = tn / (tn + fp);
-    return { sensitivity: sens, specificity: spec, ppv: tp / (tp + fp), npv: tn / (tn + fn),
-      lrPos: spec < 1 ? sens / (1 - spec) : Infinity, lrNeg: spec > 0 ? (1 - sens) / spec : Infinity,
-      accuracy: (tp + tn) / (tp + fp + fn + tn), prevalence: (tp + fn) / (tp + fp + fn + tn) };
-  }
-  const postTest = function (pre, lr) { const o = pre / (1 - pre) * lr; return o / (1 + o); };
-
-  // ---------- the pharmacy as a business ----------
-  const pdcSimple = function (coveredDays, periodDays) { return coveredDays / periodDays; };
-  const grossMargin = function (revenue, cogs) { return (revenue - cogs) / revenue; };
-  const inventoryTurnover = function (cogs, avgInventory) { return cogs / avgInventory; };
-  const reimbursement = function (benchmark, discount, fee) { return benchmark * (1 - discount) + fee; };
-
-  // ---------- invented people, pharmacies and prescribers ----------
-  const NAMES = ['Ana Ruiz', 'Daniel Okafor', 'Mei Lin', 'Priya Natarajan', 'Marcus Bell', 'Sofia Haddad', 'Tomás Ferreira', 'Grace Kim', 'Jamal Wright',
-    'Elena Petrova', 'Kwame Mensah', 'Hannah Cohen', 'Luis Ortega', 'Aisha Rahman', 'Owen Murphy', 'Yuki Tanaka', 'Fatima Diallo', 'Noah Castillo'];
-  const PHARMACIES = ['Maple Street Pharmacy', 'Cedar Valley Pharmacy', 'Riverbend Community Pharmacy', 'Northgate Apothecary',
-    'Lakeshore Health Pharmacy', 'Juniper Road Pharmacy', 'Stonebridge Pharmacy', 'Harbor Street Pharmacy'];
-  const HOSPITALS = ['Cedar Valley Medical Center', 'Northgate General Hospital', 'Lakeshore Regional Hospital', 'Riverbend Children\'s Hospital',
-    'Stonebridge Community Hospital', 'Harborview General Hospital'];
-
-  // ===================================================================================================================
-  // D10 Biopharmaceutics and pharmacokinetics: a fresh problem for each of the twelve weekly lessons.
-  // Every patient and every product is invented; every target concentration and protocol value is stated in the prompt
-  // as the value to use for the problem. First-order elimination unless a problem says otherwise.
-  // ===================================================================================================================
-
-  const d10Name = function (r) { return r.pick(NAMES); };
-  // an invented study drug, so that no real product's parameters are implied
-  const D10_DRUGS = ['a study drug coded PX-114', 'a study drug coded RM-208', 'a study drug coded ZF-317',
-    'a study drug coded AL-436', 'a study drug coded KT-529', 'a study drug coded NV-640'];
-  const d10Drug = function (r) { return r.pick(D10_DRUGS); };
-  // a patient whose weight matters
-  function d10Patient(r) {
-    const yrs = r.int(22, 84), kg = r.step(50, 108, 0.5);
-    return { who: 'a ' + yrs + '-year-old patient', age: yrs, kg: kg };
-  }
-
-  // ---------- week 1: ADME as rates ----------
-  G['D10-01'] = function (r) {
-    const kind = r.pick(['fraction', 'firstorder', 'rate']);
-    const t12 = r.step(1.5, 14, 0.5);
-    const k = kFromHalfLife(t12);
-    if (kind === 'fraction') {
-      const n = r.int(1, 6);
-      const left = 100 * Math.pow(0.5, n);
-      return num({
-        prompt: 'A drug is eliminated by a first-order process with a half-life of ' + dose(t12, 1) + ' hours. What ' +
-          'percentage of an intravenous dose remains in the body ' + fx(n * t12, 1) + ' hours after it is given? Give ' +
-          'your answer to three decimal places.',
-        answer: fx(left, 3), tol: '0.0005', unit: '%',
-        hints: ['Count how many half-lives the elapsed time is.',
-          fx(n * t12, 1) + ' hours is ' + n + ' half-' + (n === 1 ? 'life' : 'lives') + ', and each one halves what is left.'],
-        why: fx(n * t12, 1) + ' h ÷ ' + dose(t12, 1) + ' h = ' + n + ' half-' + (n === 1 ? 'life' : 'lives') + ', so the ' +
-          'fraction remaining is 0.5' + (n > 1 ? ' raised to the power ' + n : '') + ' = ' + fx(left / 100, 5) + ', that is ' +
-          fx(left, 3) + '%. First-order elimination removes a constant fraction in each interval, not a constant amount: ' +
-          'after four half-lives about 6% is left, which is why steady state is treated as reached by then.',
-        meta: { kind: 'fraction', t12: t12, n: n, left: left },
-      });
-    }
-    if (kind === 'firstorder') {
-      // the rate constant is drawn at the precision the prompt prints it, so the student's k is the key's k
-      const kGiven = r.step(0.03, 0.35, 0.0005);
-      const c0 = r.step(8, 60, 0.5);
-      const t = r.step(1, 24, 0.5);
-      const ct = c0 * Math.exp(-kGiven * t);
-      const t12Given = Math.LN2 / kGiven;            // the half-life behind that rate constant
-      if (ct < 0.2) again();
-      return num({
-        prompt: 'The plasma concentration of ' + d10Drug(r) + ' falls from ' + dose(c0, 1) + ' mg/L by a first-order ' +
-          'process with a rate constant of ' + fx(kGiven, 4) + ' h⁻¹. What is the concentration ' + dose(t, 1) +
-          ' hours later? Give your answer to two decimal places.',
-        answer: fx(ct, 2), tol: '0.005', unit: 'mg/L',
-        hints: ['A first-order fall is exponential: C = C₀e^(−kt).',
-          dose(c0, 1) + ' × e^(−' + fx(kGiven, 4) + ' × ' + dose(t, 1) + ').'],
-        why: 'C = C₀e^(−kt) = ' + dose(c0, 1) + ' × e^(−' + fx(kGiven, 4) + ' × ' + dose(t, 1) + ') = ' + dose(c0, 1) +
-          ' × ' + fx(Math.exp(-kGiven * t), 4) + ' = ' + fx(ct, 2) + ' mg/L. The half-life behind that rate constant is ' +
-          'ln 2 / ' + fx(kGiven, 4) + ' = ' + fx(t12Given, 2) + ' h. Subtracting a fixed amount an hour instead of a fixed ' +
-          'fraction is the error that makes a concentration go negative.',
-        meta: { kind: 'firstorder', c0: c0, k: kGiven, t: t, ct: ct, t12: t12Given },
-      });
-    }
-    const c1 = r.step(10, 50, 0.5);
-    const hours = r.step(2, 12, 0.5);
-    // the second level is rounded to the two decimals the prompt prints, then the key is worked out from that value
-    const c2 = roundTo(c1 * Math.exp(-k * hours), 2);
-    if (c2 < 0.5) again();
-    const kk = kFromLevels(c1, 0, c2, hours);
-    const wrong = [(c1 - c2) / hours, Math.log(c2 / c1) / hours * -1 * 2, (c1 - c2) / c1 / hours]
-      .map(function (v) { return roundTo(Math.abs(v), 4); });
-    const vals = [roundTo(kk, 4)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'Two plasma concentrations of ' + d10Drug(r) + ' are measured on the elimination phase: ' + dose(c1, 1) +
-        ' mg/L, and ' + fx(c2, 2) + ' mg/L exactly ' + dose(hours, 1) + ' hours later. What is the elimination rate ' +
-        'constant, to four decimal places?',
-      right: fx(kk, 4) + ' /h',
-      wrong: [fx(wrong[0], 4) + ' /h', fx(wrong[1], 4) + ' /h', fx(wrong[2], 4) + ' /h'],
-      hints: ['A first-order rate constant comes from the logarithm of the ratio, not from the difference.',
-        'k = ln(C₁/C₂) ÷ (t₂ − t₁).'],
-      why: 'k = ln(' + dose(c1, 1) + '/' + fx(c2, 2) + ') / ' + dose(hours, 1) + ' = ' + fx(Math.log(c1 / c2), 4) +
-        ' / ' + dose(hours, 1) + ' = ' + fx(kk, 4) + ' h⁻¹, a half-life of ' + fx(Math.LN2 / kk, 2) +
-        ' h. Dividing the fall in concentration by the time gives ' + fx(wrong[0], 4) +
-        ', which has the units of a zero-order rate (mg/L an hour) and is not a rate constant at all.',
-      meta: { kind: 'rate', c1: c1, c2: c2, hours: hours, k: kk },
-    });
-  };
-
-  // ---------- week 2: the one-compartment bolus ----------
-  G['D10-02'] = function (r) {
-    const kind = r.pick(['vd', 'profile', 'c0']);
-    const d = r.pick([100, 200, 250, 400, 500, 600, 750, 1000]);
-    const vd = r.step(12, 95, 0.5);
-    const t12 = r.step(2, 16, 0.5);
-    const k = kFromHalfLife(t12);
-    if (kind === 'vd') {
-      const c0 = d / vd;
-      // the prompt prints C₀ to two decimals, so only keep draws where working back from that value lands on the key
-      if (Math.abs(d / roundTo(c0, 2) - vd) > 0.03) again();
-      return num({
-        prompt: 'An intravenous bolus of ' + d + ' mg of ' + d10Drug(r) + ' is given to ' + d10Patient(r).who +
-          '. The concentration extrapolated back to the moment of the dose is ' + fx(c0, 2) +
-          ' mg/L. What is the volume of distribution, to the nearest 0.1 L?',
-        answer: fx(vd, 1), tol: '0.05', unit: 'L',
-        hints: ['The volume of distribution relates the dose in the body to the concentration measured in plasma.',
-          'Vd = dose ÷ C₀.'],
-        why: 'Vd = dose / C₀ = ' + d + ' mg / ' + fx(c0, 2) + ' mg/L = ' + fx(vd, 1) + ' L. It is an apparent volume: ' +
-          'it is the volume the dose would have to occupy to give the concentration measured, not a real body space, ' +
-          'which is why a drug that concentrates in tissue can have a volume larger than the body.',
-        meta: { kind: 'vd', d: d, c0: c0, vd: vd },
-      });
-    }
-    if (kind === 'profile') {
-      const times = [0, r.int(1, 3), r.int(4, 7), r.int(8, 14)];
-      const rows = times.map(function (t) { return ['At ' + t + ' h', { v: roundTo(bolusConc(d, vd, k, t), 2), tol: 0.005 }]; });
-      return tb({
-        prompt: 'An intravenous bolus of ' + d + ' mg of ' + d10Drug(r) + ' is given to a patient with a volume of ' +
-          'distribution of ' + fx(vd, 1) + ' L and a half-life of ' + dose(t12, 1) +
-          ' hours. Complete the concentration-time profile; give every value to two decimal places.',
-        header: ['Time after the dose', 'Concentration (mg/L)'],
-        rows: rows,
-        hints: ['Start from C₀ = dose ÷ Vd, then let it fall exponentially.',
-          'k = ln 2 / ' + dose(t12, 1) + ' = ' + fx(k, 4) + ' h⁻¹, and C = C₀e^(−kt).'],
-        why: 'C₀ = ' + d + ' / ' + fx(vd, 1) + ' = ' + fx(d / vd, 2) + ' mg/L, and k = ln 2 / ' + dose(t12, 1) + ' = ' +
-          fx(k, 4) + ' h⁻¹. Each later value is C₀e^(−kt): at ' + times[1] + ' h, ' + fx(bolusConc(d, vd, k, times[1]), 2) +
-          ' mg/L; at ' + times[2] + ' h, ' + fx(bolusConc(d, vd, k, times[2]), 2) + ' mg/L; at ' + times[3] + ' h, ' +
-          fx(bolusConc(d, vd, k, times[3]), 2) + ' mg/L. Plotted on a logarithmic concentration axis these points fall ' +
-          'on a straight line, which is what identifies the process as first order.',
-        meta: { kind: 'profile', d: d, vd: vd, t12: t12, k: k, times: times },
-      });
-    }
-    const target = r.step(4, 40, 0.5);
-    const ld = loadingDose(target, vd);
-    const wrong = [target * vd / 1000, target / vd, ld * 2].map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(ld, 1)].concat(wrong);
-    if (!spread(vals, 0.05) || ld > 4000) again();
-    return mc(r, {
-      prompt: 'A protocol for this problem sets a target concentration of ' + dose(target, 1) + ' mg/L immediately ' +
-        'after an intravenous loading dose of ' + d10Drug(r) + '. The patient\'s volume of distribution is ' + fx(vd, 1) +
-        ' L, and the drug is given intravenously, so no correction for bioavailability is needed. What loading dose ' +
-        'reaches the target, to the nearest 0.1 mg?',
-      right: fmtc(ld, 1) + ' mg',
-      wrong: [fmtc(wrong[0], 1) + ' mg', fmtc(wrong[1], 1) + ' mg', fmtc(wrong[2], 1) + ' mg'],
-      hints: ['A loading dose fills the volume of distribution to the target concentration.',
-        'Loading dose = target concentration × Vd.'],
-      why: 'Loading dose = target × Vd = ' + dose(target, 1) + ' mg/L × ' + fx(vd, 1) + ' L = ' + fmtc(ld, 1) +
-        ' mg. The half-life does not enter: a loading dose depends on the volume to be filled, while the maintenance ' +
-        'dose depends on the clearance that empties it. Dividing by the volume instead gives ' + fmtc(wrong[1], 1) +
-        ' mg, far too little to reach the target.',
-      meta: { kind: 'c0', target: target, vd: vd, ld: ld },
-    });
-  };
-
-  // ---------- week 3: clearance ----------
-  G['D10-03'] = function (r) {
-    const kind = r.pick(['cl', 'extraction', 'unbound']);
-    if (kind === 'cl') {
-      const vd = r.step(15, 90, 0.5), t12 = r.step(2, 18, 0.5);
-      const k = kFromHalfLife(t12), cl = clearance(k, vd);
-      return num({
-        prompt: d10Drug(r) + ' has a volume of distribution of ' + fx(vd, 1) + ' L and a half-life of ' + dose(t12, 1) +
-          ' hours in this patient. What is its clearance, to two decimal places?',
-        answer: fx(cl, 2), tol: '0.005', unit: 'L/h',
-        hints: ['Clearance links the rate constant to the volume it empties.',
-          'CL = k × Vd, with k = ln 2 / half-life.'],
-        why: 'k = ln 2 / ' + dose(t12, 1) + ' = ' + fx(k, 4) + ' h⁻¹, so CL = k × Vd = ' + fx(k, 4) + ' × ' + fx(vd, 1) +
-          ' = ' + fx(cl, 2) + ' L/h. Clearance and volume are the independent quantities and the half-life follows from ' +
-          'them: a drug can have a long half-life because its clearance is low or because its volume is large, and the ' +
-          'two have different consequences for dosing.',
-        meta: { kind: 'cl', vd: vd, t12: t12, k: k, cl: cl },
-      });
-    }
-    if (kind === 'extraction') {
-      const flow = r.pick([1.5, 1.35, 1.2, 0.9]);
-      const er = r.step(0.05, 0.9, 0.05);
-      const cl = flow * er * 60;                    // L/h, and exact at two decimals for every draw above
-      // the volume is drawn, not derived, so each cell comes straight from the three stated values
-      const vdKnown = r.step(15, 200, 0.5);
-      const kHere = cl / vdKnown;
-      if (kHere < 0.05 || kHere > 0.5) again();
-      return tb({
-        prompt: 'For this problem, take hepatic blood flow as ' + dose(flow, 2) + ' L/min and ' + d10Drug(r) +
-          '\'s hepatic extraction ratio as ' + fx(er, 2) + ', with hepatic metabolism its only route of elimination. ' +
-          'The drug\'s volume of distribution in this patient is ' + fx(vdKnown, 1) +
-          ' L. Complete the table; give every value to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Hepatic clearance (L/h)', { v: roundTo(cl, 2), tol: 0.005 }],
-          ['Elimination rate constant (1/h)', { v: roundTo(kHere, 2), tol: 0.005 }],
-          ['Fraction escaping the liver on first pass', { v: roundTo(1 - er, 2), tol: 0.005 }]],
-        hints: ['Hepatic clearance is the blood the liver clears completely: flow × extraction ratio.',
-          'Then CL = k Vd gives the rate constant, and what the liver does not extract is what reaches the circulation.'],
-        why: 'Hepatic clearance = flow × extraction ratio = ' + dose(flow, 2) + ' L/min × ' + fx(er, 2) + ' = ' +
-          fx(flow * er, 3) + ' L/min, which is ' + fx(cl, 2) + ' L/h. Rearranging CL = k Vd gives k = ' + fx(cl, 2) +
-          ' / ' + fx(vdKnown, 1) + ' = ' + fx(kHere, 4) + ' h⁻¹, a half-life of ' + fx(Math.LN2 / kHere, 1) +
-          ' h. The fraction escaping the liver on first pass is 1 − ' + fx(er, 2) + ' = ' + fx(1 - er, 2) +
-          ', the most an oral dose of this drug could deliver. An extraction ratio of ' + fx(er, 2) +
-          ' makes this a ' + (er >= 0.7 ? 'high-extraction drug, whose clearance tracks liver blood flow and which shows a large first-pass effect by mouth'
-            : er <= 0.3 ? 'low-extraction drug, whose clearance depends on enzyme activity and protein binding rather than on blood flow'
-              : 'drug of intermediate extraction, sensitive to both blood flow and enzyme activity') + '.',
-        meta: { kind: 'extraction', flow: flow, er: er, cl: cl, vd: vdKnown, k: kHere },
-      });
-    }
-    const fuA = r.step(0.02, 0.3, 0.01);
-    const fuB = roundTo(fuA * r.pick([1.5, 2, 2.5, 3]), 4);
-    if (fuB > 0.9) again();
-    // both unbound fractions are printed to two decimals, so neither may carry a third
-    if (roundTo(fuB, 2) !== fuB) again();
-    const clTotal = r.step(1, 20, 0.5);
-    const clNew = clTotal * fuB / fuA;              // the answer: total clearance rises with the unbound fraction
-    const wrong = [clTotal * fuA / fuB, clTotal * fuA, clTotal].map(function (v) { return roundTo(v, 2); });
-    const vals = [roundTo(clNew, 2)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'For this problem, ' + d10Drug(r) + ' is a low-extraction drug cleared by the liver, so its clearance is ' +
-        'proportional to the unbound fraction. In a patient with normal albumin its unbound fraction is ' + fx(fuA, 2) +
-        ' and its clearance is ' + dose(clTotal, 1) + ' L/h. In a patient with a low albumin the unbound fraction is ' +
-        fx(fuB, 2) + '. For the second patient, what is the clearance of total (bound plus unbound) drug, to two decimal places?',
-      right: fx(clNew, 2) + ' L/h',
-      wrong: [fx(wrong[0], 2) + ' L/h', fx(wrong[1], 2) + ' L/h', fx(wrong[2], 2) + ' L/h'],
-      hints: ['For a low-extraction drug, only the unbound drug is available to the enzymes, so clearance rises with the unbound fraction.',
-        'The unbound fraction rises from ' + fx(fuA, 2) + ' to ' + fx(fuB, 2) + ': scale the clearance by that ratio.'],
-      why: 'Total clearance scales with the unbound fraction for a low-extraction drug, so it becomes ' + dose(clTotal, 1) +
-        ' × ' + fx(fuB, 2) + ' / ' + fx(fuA, 2) + ' = ' + fx(clTotal * fuB / fuA, 2) +
-        ' L/h. The important consequence is that the total concentration falls while the unbound concentration, which ' +
-        'is what acts, stays about the same: this is exactly why a total phenytoin level in a patient with a low albumin ' +
-        'is corrected before it is interpreted.',
-      meta: { kind: 'unbound', fuA: fuA, fuB: fuB, clTotal: clTotal, clNew: clTotal * fuB / fuA },
-    });
-  };
-
-  // ---------- week 4: area under the curve ----------
-  G['D10-04'] = function (r) {
-    const kind = r.pick(['trapezoid', 'aucdose', 'extrapolate']);
-    if (kind === 'trapezoid') {
-      const c0 = r.step(10, 40, 0.5), t12 = r.step(3, 10, 0.5);
-      const k = kFromHalfLife(t12);
-      const times = [0, 2, 4, 8];
-      const concs = times.map(function (t) { return roundTo(c0 * Math.exp(-k * t), 1); });
-      const auc = aucTrapezoid(times, concs);
-      return num({
-        prompt: 'Plasma concentrations of ' + d10Drug(r) + ' after an intravenous bolus are ' + fx(concs[0], 1) +
-          ', ' + fx(concs[1], 1) + ', ' + fx(concs[2], 1) + ' and ' + fx(concs[3], 1) + ' mg/L at 0, 2, 4 and 8 hours. ' +
-          'Using the linear trapezoidal rule, what is the area under the curve from 0 to 8 hours, to two decimal places?',
-        answer: fx(auc, 2), tol: '0.005', unit: 'mg·h/L',
-        hints: ['Each trapezoid is the average of its two concentrations times the time between them.',
-          'Add the three trapezoids: 0 to 2 h, 2 to 4 h and 4 to 8 h. The last one is twice as wide.'],
-        why: 'The trapezoids are 2 × (' + fx(concs[0], 1) + ' + ' + fx(concs[1], 1) + ')/2 = ' +
-          fx(2 * (concs[0] + concs[1]) / 2, 2) + ', 2 × (' + fx(concs[1], 1) + ' + ' + fx(concs[2], 1) + ')/2 = ' +
-          fx(2 * (concs[1] + concs[2]) / 2, 2) + ' and 4 × (' + fx(concs[2], 1) + ' + ' + fx(concs[3], 1) + ')/2 = ' +
-          fx(4 * (concs[2] + concs[3]) / 2, 2) + ', which add to ' + fx(auc, 2) + ' mg·h/L. Forgetting that the last ' +
-          'interval is four hours wide rather than two is the usual slip. The linear rule slightly overestimates a ' +
-          'falling exponential, which is why the log-trapezoidal rule is preferred on the elimination phase.',
-        meta: { kind: 'trapezoid', times: times, concs: concs, auc: auc },
-      });
-    }
-    if (kind === 'aucdose') {
-      const d = r.pick([200, 250, 400, 500, 750, 1000]);
-      const cl = r.step(1.5, 20, 0.5);
-      const auc = d / cl;
-      return num({
-        prompt: 'An intravenous dose of ' + d + ' mg of ' + d10Drug(r) + ' is given to a patient whose clearance of it ' +
-          'is ' + dose(cl, 1) + ' L/h. What is the area under the concentration-time curve from zero to infinity, to ' +
-          'two decimal places?',
-        answer: fx(auc, 2), tol: '0.005', unit: 'mg·h/L',
-        hints: ['Total exposure after an intravenous dose depends only on the dose and the clearance.',
-          'AUC = dose ÷ CL.'],
-        why: 'AUC = dose / CL = ' + d + ' mg / ' + dose(cl, 1) + ' L/h = ' + fx(auc, 2) +
-          ' mg·h/L. Neither the volume of distribution nor the half-life appears: they decide the shape of the curve, ' +
-          'but the area under it is fixed by how much drug was given and how fast the body clears it. That is why ' +
-          'exposure targets are met by changing the daily dose rather than the interval.',
-        meta: { kind: 'aucdose', d: d, cl: cl, auc: auc },
-      });
-    }
-    const cLast = r.step(0.5, 8, 0.1);
-    const t12 = r.step(2, 12, 0.5);
-    const k = kFromHalfLife(t12);
-    const tail = cLast / k;
-    const measured = r.step(20, 120, 1);
-    const total = measured + tail;
-    const wrong = [measured + cLast * t12, measured + cLast / t12, tail].map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(total, 1)].concat(wrong);
-    if (!spread(vals, 0.04)) again();
-    return mc(r, {
-      prompt: 'The area under the concentration-time curve of ' + d10Drug(r) + ' measured up to the last sample is ' +
-        fx(measured, 1) + ' mg·h/L. The last measured concentration is ' + fx(cLast, 1) + ' mg/L and the terminal ' +
-        'half-life is ' + dose(t12, 1) + ' hours. What is the area under the curve extrapolated to infinity, to the ' +
-        'nearest 0.1 mg·h/L?',
-      right: fmtc(total, 1) + ' mg·h/L',
-      wrong: [fmtc(wrong[0], 1) + ' mg·h/L', fmtc(wrong[1], 1) + ' mg·h/L', fmtc(wrong[2], 1) + ' mg·h/L'],
-      hints: ['The tail beyond the last sample is the area of an exponential that decays with the terminal rate constant.',
-        'The tail is C_last ÷ k, with k = ln 2 / half-life; add it to the measured area.'],
-      why: 'k = ln 2 / ' + dose(t12, 1) + ' = ' + fx(k, 4) + ' h⁻¹, so the extrapolated tail is C_last / k = ' +
-        fx(cLast, 1) + ' / ' + fx(k, 4) + ' = ' + fx(tail, 1) + ' mg·h/L, and the total is ' + fx(measured, 1) + ' + ' +
-        fx(tail, 1) + ' = ' + fmtc(total, 1) + ' mg·h/L. Multiplying the last concentration by the half-life instead ' +
-        'gives ' + fmtc(wrong[0], 1) + ': the tail is C/k, and k is ln 2 divided by the half-life, not the half-life ' +
-        'itself. A tail that is a large share of the total means the sampling stopped too early for the estimate to be ' +
-        'reliable.',
-      meta: { kind: 'extrapolate', cLast: cLast, t12: t12, k: k, measured: measured, tail: tail, total: total },
-    });
-  };
-
-  // ---------- week 5: continuous infusion ----------
-  G['D10-05'] = function (r) {
-    const kind = r.pick(['css', 'rate', 'approach']);
-    const cl = r.step(1.5, 18, 0.5);
-    const t12 = r.step(2, 14, 0.5);
-    const k = kFromHalfLife(t12);
-    const vd = cl / k;
-    if (kind === 'css') {
-      const rate = r.step(5, 120, 2.5);
-      const css = cssInfusion(rate, cl);
-      return num({
-        prompt: d10Drug(r) + ' is infused intravenously at a constant ' + dose(rate, 1) +
-          ' mg/h into a patient whose clearance of it is ' + dose(cl, 1) +
-          ' L/h. What is the steady-state concentration, to two decimal places?',
-        answer: fx(css, 2), tol: '0.005', unit: 'mg/L',
-        hints: ['At steady state the rate in equals the rate out, and the rate out is clearance times concentration.',
-          'Css = infusion rate ÷ CL.'],
-        why: 'At steady state, rate in = rate out, so ' + dose(rate, 1) + ' mg/h = CL × Css and Css = ' + dose(rate, 1) +
-          ' / ' + dose(cl, 1) + ' = ' + fx(css, 2) + ' mg/L. Only the rate and the clearance matter: the volume of ' +
-          'distribution decides how long steady state takes to arrive, not the level it arrives at.',
-        meta: { kind: 'css', rate: rate, cl: cl, css: css },
-      });
-    }
-    if (kind === 'rate') {
-      const target = r.step(2, 30, 0.5);
-      const rate = target * cl;
-      const ld = loadingDose(target, vd);
-      return tb({
-        prompt: 'A protocol for this problem sets a target steady-state concentration of ' + dose(target, 1) +
-          ' mg/L for ' + d10Drug(r) + '. The patient\'s clearance is ' + dose(cl, 1) + ' L/h and the half-life is ' +
-          dose(t12, 1) + ' hours; the drug is given intravenously. Complete the table; give every value to the nearest 0.1.',
-        header: ['Quantity', 'Value'],
-        rows: [['Volume of distribution (L)', { v: roundTo(vd, 1), tol: 0.05 }],
-          ['Infusion rate for the target (mg/h)', { v: roundTo(rate, 1), tol: 0.05 }],
-          // a student who carries the volume rounded to 0.1 L into the loading dose is still within this tolerance
-          ['Loading dose for the target (mg)', { v: roundTo(ld, 1), tol: Math.max(0.05, ld * 0.002) }],
-          ['Hours to reach 94% of steady state (four half-lives)', { v: roundTo(4 * t12, 1), tol: 0.05 }]],
-        hints: ['Get the volume from the clearance and the half-life first.',
-          'The infusion rate comes from the clearance, the loading dose from the volume.'],
-        why: 'k = ln 2 / ' + dose(t12, 1) + ' = ' + fx(k, 4) + ' h⁻¹, so Vd = CL / k = ' + dose(cl, 1) + ' / ' +
-          fx(k, 4) + ' = ' + fx(vd, 1) + ' L. The infusion rate is target × CL = ' + dose(target, 1) + ' × ' +
-          dose(cl, 1) + ' = ' + fx(rate, 1) + ' mg/h, and the loading dose is target × Vd = ' + fx(ld, 1) +
-          ' mg. Without the loading dose the concentration would take four half-lives, ' + fx(4 * t12, 1) +
-          ' hours, to come within about 6% of the target; with it, the target is reached at once and then held.',
-        meta: { kind: 'rate', target: target, cl: cl, t12: t12, vd: vd, rate: rate, ld: ld },
-      });
-    }
-    const rate = r.step(10, 100, 5);
-    const css = cssInfusion(rate, cl);
-    const hours = r.step(t12 * 0.5, t12 * 3, t12 * 0.5);
-    // the elapsed time is printed to one decimal, so a quarter-hour draw would not be the time the student works with
-    if (roundTo(hours, 1) !== hours) again();
-    const c = infusionConc(rate, vd, k, hours);
-    const pctOf = 100 * c / css;
-    return num({
-      prompt: d10Drug(r) + ' is infused at ' + dose(rate, 1) + ' mg/h, with no loading dose, into a patient whose ' +
-        'clearance is ' + dose(cl, 1) + ' L/h and whose half-life for the drug is ' + dose(t12, 1) +
-        ' hours. What percentage of the eventual steady-state concentration is reached after ' + dose(hours, 1) +
-        ' hours? Give your answer to one decimal place.',
-      answer: fx(pctOf, 1), tol: '0.05', unit: '%',
-      hints: ['The approach to steady state depends only on how many half-lives have passed, not on the rate.',
-        'The fraction of steady state reached is 1 − e^(−kt), with k = ln 2 / half-life.'],
-      why: 'k = ln 2 / ' + dose(t12, 1) + ' = ' + fx(k, 4) + ' h⁻¹, and the fraction of steady state reached in ' +
-        dose(hours, 1) + ' h is 1 − e^(−' + fx(k, 4) + ' × ' + dose(hours, 1) + ') = ' + fx(1 - Math.exp(-k * hours), 4) +
-        ', that is ' + fx(pctOf, 1) + '%. In half-lives that is ' + fx(hours / t12, 2) +
-        ', and the familiar landmarks follow: 50% after one half-life, 75% after two, 87.5% after three and about 94% ' +
-        'after four, whatever the drug and whatever the rate.',
-      meta: { kind: 'approach', rate: rate, cl: cl, t12: t12, hours: hours, css: css, c: c, pct: pctOf },
-    });
-  };
-
-  // ---------- week 6: intermittent infusions and accumulation ----------
-  G['D10-06'] = function (r) {
-    const kind = r.pick(['accum', 'sspeak', 'first']);
-    const t12 = r.step(3, 15, 0.5);
-    const k = kFromHalfLife(t12);
-    const tau = r.pick([6, 8, 12, 24]);
-    if (kind === 'accum') {
-      const af = accumulation(k, tau);
-      return num({
-        prompt: d10Drug(r) + ' has a half-life of ' + dose(t12, 1) + ' hours and is given every ' + tau +
-          ' hours. By what factor does the concentration accumulate at steady state, compared with what one dose alone ' +
-          'would give? Give your answer to three decimal places.',
-        answer: fx(af, 3), tol: '0.0005', unit: '',
-        hints: ['Accumulation depends on how much is left when the next dose arrives.',
-          'The accumulation factor is 1 ÷ (1 − e^(−kτ)).'],
-        why: 'k = ln 2 / ' + dose(t12, 1) + ' = ' + fx(k, 4) + ' h⁻¹, so e^(−kτ) = e^(−' + fx(k, 4) + ' × ' + tau +
-          ') = ' + fx(Math.exp(-k * tau), 4) + ' and the accumulation factor is 1 / (1 − ' + fx(Math.exp(-k * tau), 4) +
-          ') = ' + fx(af, 3) + '. A drug dosed once every half-life accumulates exactly twofold; dosed at long ' +
-          'intervals relative to its half-life it barely accumulates at all.',
-        meta: { kind: 'accum', t12: t12, tau: tau, k: k, af: af },
-      });
-    }
-    if (kind === 'sspeak') {
-      const d = r.pick([250, 500, 750, 1000, 1500]);
-      const vd = r.step(20, 80, 1);
-      const tinf = r.pick([0.5, 1, 1.5, 2]);
-      if (tinf >= tau) again();
-      const ss = ssInfusion(d, vd, k, tau, tinf);
-      return tb({
-        prompt: d10Drug(r) + ' is given as ' + d + ' mg infused over ' + dose(tinf, 1) + ' hour' +
-          (tinf === 1 ? '' : 's') + ' every ' + tau + ' hours to a patient with a volume of distribution of ' + fx(vd, 0) +
-          ' L and a half-life of ' + dose(t12, 1) + ' hours. Complete the table for steady state; give every value to ' +
-          'two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Peak at the end of the infusion (mg/L)', { v: roundTo(ss[0], 2), tol: 0.005 }],
-          ['Trough at the end of the interval (mg/L)', { v: roundTo(ss[1], 2), tol: 0.005 }],
-          ['Average steady-state concentration (mg/L)', { v: roundTo(cssAvg(d, k * vd, tau), 2), tol: 0.005 }]],
-        hints: ['Build the steady-state peak from the infusion rate, then carry it down to the end of the interval.',
-          'The average concentration is the daily dose over the clearance, spread across the interval: Css,avg = dose ÷ (CL × τ).'],
-        why: 'k = ' + fx(k, 4) + ' h⁻¹ and CL = k Vd = ' + fx(k * vd, 2) + ' L/h. The steady-state peak at the end of ' +
-          'the infusion is (' + d + '/' + dose(tinf, 1) + ') / (' + fx(k, 4) + ' × ' + fx(vd, 0) + ') × (1 − e^(−k t_inf)) / (1 − e^(−kτ)) = ' +
-          fx(ss[0], 2) + ' mg/L, and the trough ' + fx(tau - tinf, 1) + ' hours later is ' + fx(ss[0], 2) + ' × e^(−' +
-          fx(k, 4) + ' × ' + fx(tau - tinf, 1) + ') = ' + fx(ss[1], 2) + ' mg/L. The average, ' +
-          fx(cssAvg(d, k * vd, tau), 2) + ' mg/L, lies between them and is what the exposure target depends on.',
-        meta: { kind: 'sspeak', d: d, vd: vd, t12: t12, tau: tau, tinf: tinf, k: k, cmax: ss[0], cmin: ss[1] },
-      });
-    }
-    const d = r.pick([200, 400, 500, 800, 1000]);
-    const vd = r.step(20, 70, 1);
-    const firstPeak = d / vd;
-    const ssPeak = firstPeak * accumulation(k, tau);
-    const wrong = [firstPeak, ssPeak * 2, firstPeak * tau / t12].map(function (v) { return roundTo(v, 2); });
-    const vals = [roundTo(ssPeak, 2)].concat(wrong);
-    if (!spread(vals, 0.04)) again();
-    return mc(r, {
-      prompt: d10Drug(r) + ' is given as a ' + d + ' mg intravenous bolus every ' + tau +
-        ' hours to a patient with a volume of distribution of ' + fx(vd, 0) + ' L and a half-life of ' + dose(t12, 1) +
-        ' hours. What is the peak concentration at steady state, to two decimal places?',
-      right: fx(ssPeak, 2) + ' mg/L',
-      wrong: [fx(wrong[0], 2) + ' mg/L', fx(wrong[1], 2) + ' mg/L', fx(wrong[2], 2) + ' mg/L'],
-      hints: ['Start with the peak one dose alone would give, then allow for what has accumulated from earlier doses.',
-        'Steady-state peak = (dose ÷ Vd) ÷ (1 − e^(−kτ)).'],
-      why: 'One dose alone gives ' + d + '/' + fx(vd, 0) + ' = ' + fx(firstPeak, 2) +
-        ' mg/L. At steady state the accumulation factor 1/(1 − e^(−kτ)) = ' + fx(accumulation(k, tau), 3) +
-        ' applies, so the peak is ' + fx(ssPeak, 2) + ' mg/L. Answering ' + fx(firstPeak, 2) +
-        ' mg/L reports the first dose rather than steady state, which is the distinction a trough drawn too early also ' +
-        'misses.',
-      meta: { kind: 'first', d: d, vd: vd, t12: t12, tau: tau, firstPeak: firstPeak, ssPeak: ssPeak },
-    });
-  };
-
-  // ---------- week 7: oral absorption and bioavailability ----------
-  G['D10-07'] = function (r) {
-    const kind = r.pick(['tmax', 'f', 'cmax']);
-    const ka = r.step(0.4, 2.4, 0.1);
-    const t12 = r.step(3, 14, 0.5);
-    const k = kFromHalfLife(t12);
-    if (ka <= k * 1.5) again();
-    if (kind === 'tmax') {
-      const tm = oralTmax(ka, k);
-      return num({
-        prompt: 'An oral dose of ' + d10Drug(r) + ' is absorbed with a first-order rate constant of ' + dose(ka, 1) +
-          ' h⁻¹ and eliminated with a half-life of ' + dose(t12, 1) +
-          ' hours. When does the concentration peak, to two decimal places?',
-        answer: fx(tm, 2), tol: '0.005', unit: 'h',
-        hints: ['The peak is where absorption and elimination balance, so the slope is zero.',
-          't_max = ln(k_a / k) ÷ (k_a − k), with k = ln 2 / half-life.'],
-        why: 'k = ln 2 / ' + dose(t12, 1) + ' = ' + fx(k, 4) + ' h⁻¹, so t_max = ln(' + dose(ka, 1) + '/' + fx(k, 4) +
-          ') / (' + dose(ka, 1) + ' − ' + fx(k, 4) + ') = ' + fx(Math.log(ka / k), 4) + ' / ' + fx(ka - k, 4) + ' = ' +
-          fx(tm, 2) + ' h. The time of the peak depends only on the two rate constants, never on the dose or the ' +
-          'bioavailability: a larger dose raises the peak without moving it.',
-        meta: { kind: 'tmax', ka: ka, t12: t12, k: k, tmax: tm },
-      });
-    }
-    if (kind === 'f') {
-      const dOral = r.pick([100, 200, 250, 500]);
-      const dIv = r.pick([50, 100, 200]);
-      const aucIv = r.step(10, 60, 0.5);
-      const f = r.step(0.2, 0.95, 0.05);
-      const aucOral = f * aucIv * dOral / dIv;
-      // the oral area is printed to two decimals; keep only draws where working F back from that value lands on the key
-      if (Math.abs((roundTo(aucOral, 2) / dOral) / (aucIv / dIv) - f) > 0.0003) again();
-      return num({
-        prompt: 'In a crossover study of ' + d10Drug(r) + ', an intravenous dose of ' + dIv + ' mg gave an area under ' +
-          'the curve of ' + dose(aucIv, 1) + ' mg·h/L, and an oral dose of ' + dOral + ' mg gave ' + fx(aucOral, 2) +
-          ' mg·h/L. What is the absolute bioavailability of the oral dose, to three decimal places?',
-        answer: fx(f, 3), tol: '0.0005', unit: '',
-        hints: ['Compare the exposure per milligram by each route.',
-          'F = (AUC_oral / dose_oral) ÷ (AUC_iv / dose_iv).'],
-        why: 'F = (' + fx(aucOral, 2) + '/' + dOral + ') / (' + dose(aucIv, 1) + '/' + dIv + ') = ' +
-          fx(aucOral / dOral, 5) + ' / ' + fx(aucIv / dIv, 5) + ' = ' + fx(f, 3) + ', that is ' + fx(100 * f, 1) +
-          '% of the dose reaching the circulation. Comparing the areas without dividing by the doses is the usual ' +
-          'error and would give ' + fx(aucOral / aucIv, 3) + ' here, which is not a bioavailability at all when the ' +
-          'two doses differ.',
-        meta: { kind: 'f', dOral: dOral, dIv: dIv, aucIv: aucIv, aucOral: aucOral, f: f },
-      });
-    }
-    const d = r.pick([100, 200, 250, 400, 500]);
-    const vd = r.step(20, 90, 1);
-    const f = r.step(0.3, 0.95, 0.05);
-    const cm = oralCmax(d, vd, ka, k, f);
-    const wrong = [oralCmax(d, vd, ka, k, 1), d / vd, cm / f / 2].map(function (v) { return roundTo(v, 2); });
-    const vals = [roundTo(cm, 2)].concat(wrong);
-    if (!spread(vals, 0.04)) again();
-    return mc(r, {
-      prompt: 'An oral dose of ' + d + ' mg of ' + d10Drug(r) + ' has a bioavailability of ' + fx(f, 2) +
-        '. The patient\'s volume of distribution is ' + fx(vd, 0) + ' L, the absorption rate constant is ' + dose(ka, 1) +
-        ' h⁻¹ and the elimination half-life is ' + dose(t12, 1) +
-        ' hours. What is the peak concentration after a single dose, to two decimal places?',
-      right: fx(cm, 2) + ' mg/L',
-      wrong: [fx(wrong[0], 2) + ' mg/L', fx(wrong[1], 2) + ' mg/L', fx(wrong[2], 2) + ' mg/L'],
-      hints: ['Find when the peak occurs first, then put that time into the concentration equation.',
-        'C(t) = F·D·k_a / (V_d(k_a − k)) × (e^(−kt) − e^(−k_a t)), evaluated at t_max.'],
-      why: 't_max = ln(' + dose(ka, 1) + '/' + fx(k, 4) + ')/(' + dose(ka, 1) + ' − ' + fx(k, 4) + ') = ' +
-        fx(oralTmax(ka, k), 2) + ' h, and putting that into the Bateman equation with F = ' + fx(f, 2) + ' gives ' +
-        fx(cm, 2) + ' mg/L. Leaving the bioavailability out gives ' + fx(wrong[0], 2) +
-        ' mg/L, and treating the oral dose as though it all appeared at once (dose ÷ Vd) gives ' + fx(wrong[1], 2) +
-        ' mg/L: both ignore that only part of an oral dose reaches the circulation, and that it arrives gradually while ' +
-        'elimination is already under way.',
-      meta: { kind: 'cmax', d: d, vd: vd, ka: ka, t12: t12, k: k, f: f, cmax: cm },
-    });
-  };
-
-  // ---------- week 8: bioequivalence and the Biopharmaceutics Classification System ----------
-  G['D10-08'] = function (r) {
-    const kind = r.pick(['ratio', 'ci', 'bcs']);
-    if (kind === 'ratio') {
-      const testAuc = r.step(60, 140, 0.5);
-      const refAuc = r.step(60, 140, 0.5);
-      const ratio = 100 * testAuc / refAuc;
-      if (ratio < 70 || ratio > 140) again();
-      return num({
-        prompt: 'In a bioequivalence study of a generic ' + d10Drug(r) + ', the test product gave a geometric mean area ' +
-          'under the curve of ' + dose(testAuc, 1) + ' mg·h/L and the reference product ' + dose(refAuc, 1) +
-          ' mg·h/L. What is the test-to-reference ratio, as a percentage, to one decimal place?',
-        answer: fx(ratio, 1), tol: '0.05', unit: '%',
-        hints: ['The ratio compares the test with the reference, in that order.',
-          '100 × test ÷ reference.'],
-        why: '100 × ' + dose(testAuc, 1) + ' / ' + dose(refAuc, 1) + ' = ' + fx(ratio, 1) +
-          '%. Bioequivalence is judged not on the point estimate but on the 90% confidence interval of this ratio, ' +
-          'which must lie wholly within 80% to 125% for both AUC and peak concentration; a point estimate inside the ' +
-          'range with a wide interval does not pass.',
-        meta: { kind: 'ratio', testAuc: testAuc, refAuc: refAuc, ratio: ratio },
-      });
-    }
-    if (kind === 'ci') {
-      const point = r.step(84, 118, 1);
-      const halfWidth = r.step(4, 22, 1);
-      const lo = point - halfWidth, hi = point + halfWidth;
-      const pass = lo >= 80 && hi <= 125;
-      const right = pass ? 'Bioequivalent: the whole interval lies within 80% to 125%'
-        : 'Not bioequivalent: part of the interval lies outside 80% to 125%';
-      const other = pass ? 'Not bioequivalent: part of the interval lies outside 80% to 125%'
-        : 'Bioequivalent: the whole interval lies within 80% to 125%';
-      return mc(r, {
-        prompt: 'A bioequivalence study of a generic ' + d10Drug(r) + ' gives a test-to-reference ratio for the area ' +
-          'under the curve of ' + fx(point, 0) + '%, with a 90% confidence interval of ' + fx(lo, 0) + '% to ' + fx(hi, 0) +
-          '%. For this problem, apply the usual acceptance range of 80% to 125% for the confidence interval. What does ' +
-          'this result show?',
-        right: right,
-        wrong: [other,
-          'Bioequivalent, because the point estimate is within 80% to 125%',
-          'Not bioequivalent, because the point estimate is not exactly 100%'],
-        hints: ['The decision rests on the confidence interval, not on the point estimate.',
-          'Check whether both ends of the interval, ' + fx(lo, 0) + '% and ' + fx(hi, 0) + '%, lie inside 80% to 125%.'],
-        why: 'The interval runs from ' + fx(lo, 0) + '% to ' + fx(hi, 0) + '%, which ' +
-          (pass ? 'lies wholly inside the 80% to 125% range, so the products are bioequivalent on this measure.'
-            : 'extends outside the 80% to 125% range, so bioequivalence is not shown, even though the point estimate of ' +
-            fx(point, 0) + '% is itself inside the range.') +
-          ' Judging by the point estimate alone ignores the precision of the study, and requiring the ratio to be 100% ' +
-          'would fail every real study: no two batches are ever identical.',
-        meta: { kind: 'ci', point: point, lo: lo, hi: hi, pass: pass },
-      });
-    }
-    const classes = [
-      ['high solubility and high permeability', 'I', 'dissolution is rarely the limit, so a rapidly dissolving product usually behaves like a solution'],
-      ['low solubility and high permeability', 'II', 'dissolution limits absorption, so the formulation and particle size matter a great deal'],
-      ['high solubility and low permeability', 'III', 'permeability limits absorption, so the membrane rather than the formulation sets the pace'],
-      ['low solubility and low permeability', 'IV', 'both steps limit absorption, and oral delivery is difficult'],
-    ];
-    const pick = r.pick(classes);
-    const wrongs = classes.filter(function (c) { return c[1] !== pick[1]; }).map(function (c) { return 'Class ' + c[1]; });
-    return mc(r, {
-      prompt: 'Under the Biopharmaceutics Classification System, ' + d10Drug(r) + ' shows ' + pick[0] +
-        '. Which class does it fall into?',
-      right: 'Class ' + pick[1],
-      wrong: wrongs,
-      hints: ['The system classifies a drug on two axes: how well it dissolves and how well it crosses the gut wall.',
-        'Class I is high on both; class IV is low on both; classes II and III are high on one each.'],
-      why: 'A drug with ' + pick[0] + ' is class ' + pick[1] + ': ' + pick[2] +
-        '. The classification matters because it predicts when dissolution testing can stand in for a study in people: ' +
-        'for a rapidly dissolving class I product a biowaiver may be possible, while a class II product\'s absorption ' +
-        'depends on the formulation and usually cannot be waived.',
-      meta: { kind: 'bcs', cls: pick[1], description: pick[0] },
-    });
-  };
-
-  // ---------- week 9: dosage regimen design ----------
-  G['D10-09'] = function (r) {
-    const kind = r.pick(['dose', 'interval', 'both']);
-    const cl = r.step(2, 16, 0.5);
-    const t12 = r.step(3, 14, 0.5);
-    const k = kFromHalfLife(t12);
-    const vd = cl / k;
-    if (kind === 'dose') {
-      const target = r.step(3, 25, 0.5);
-      const tau = r.pick([8, 12, 24]);
-      const f = r.pick([1, 0.8, 0.9, 0.75]);
-      const d = maintenanceDose(target, cl, tau, 1, f);
-      return num({
-        prompt: 'A protocol for this problem sets an average steady-state concentration of ' + dose(target, 1) +
-          ' mg/L for ' + d10Drug(r) + ', given every ' + tau + ' hours by mouth with a bioavailability of ' + dose(f, 2) +
-          '. The patient\'s clearance is ' + dose(cl, 1) + ' L/h. What maintenance dose reaches the target, to the ' +
-          'nearest 0.1 mg?',
-        answer: fx(d, 1), tol: '0.05', unit: 'mg',
-        hints: ['Over one interval, the drug that must be absorbed equals the drug the body clears.',
-          'Dose = Css,avg × CL × τ ÷ F.'],
-        why: 'Dose = Css,avg × CL × τ / F = ' + dose(target, 1) + ' × ' + dose(cl, 1) + ' × ' + tau + ' / ' + dose(f, 2) +
-          ' = ' + fx(d, 1) + ' mg every ' + tau + ' hours. Leaving the bioavailability out would under-dose by a factor ' +
-          'of ' + dose(f, 2) + '; dividing by the interval instead of multiplying would give a dose far too small to ' +
-          'cover it.',
-        meta: { kind: 'dose', target: target, tau: tau, f: f, cl: cl, d: d },
-      });
-    }
-    if (kind === 'interval') {
-      const cmax = r.step(10, 40, 1);
-      const cmin = r.step(1, cmax * 0.5, 0.5);
-      if (!(cmin > 0 && cmin < cmax * 0.6)) again();
-      const tinf = r.pick([0.5, 1]);
-      const tau = intervalForTargets(k, cmax, cmin, tinf);
-      if (tau < 4 || tau > 48) again();
-      return num({
-        prompt: 'A protocol for this problem sets a peak of ' + fx(cmax, 0) + ' mg/L at the end of a ' + dose(tinf, 1) +
-          '-hour infusion of ' + d10Drug(r) + ' and a trough of ' + dose(cmin, 1) +
-          ' mg/L at the end of the interval. The patient\'s half-life is ' + dose(t12, 1) +
-          ' hours. What dosing interval does that imply, to two decimal places?',
-        answer: fx(tau, 2), tol: '0.005', unit: 'h',
-        hints: ['Work out how long the concentration takes to fall from the peak to the trough, then add the infusion time.',
-          'τ = ln(C_max/C_min) ÷ k + t_inf.'],
-        why: 'k = ln 2 / ' + dose(t12, 1) + ' = ' + fx(k, 4) + ' h⁻¹. Falling from ' + fx(cmax, 0) + ' to ' +
-          dose(cmin, 1) + ' mg/L takes ln(' + fx(cmax, 0) + '/' + dose(cmin, 1) + ')/k = ' + fx(Math.log(cmax / cmin) / k, 2) +
-          ' h, and the infusion itself takes ' + dose(tinf, 1) + ' h, so the interval is ' + fx(tau, 2) +
-          ' h. In practice this is then rounded to a workable schedule and the dose adjusted to match, because a ward ' +
-          'cannot give a drug every ' + fx(tau, 2) + ' hours.',
-        meta: { kind: 'interval', cmax: cmax, cmin: cmin, tinf: tinf, t12: t12, k: k, tau: tau },
-      });
-    }
-    const target = r.step(5, 20, 0.5);
-    const tau = r.pick([8, 12, 24]);
-    const d = maintenanceDose(target, cl, tau);
-    const wrong = [d / tau, d * tau, target * vd].map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(d, 1)].concat(wrong);
-    if (!spread(vals, 0.04)) again();
-    return mc(r, {
-      prompt: 'A protocol for this problem sets an average steady-state concentration of ' + dose(target, 1) +
-        ' mg/L for ' + d10Drug(r) + ', given intravenously every ' + tau + ' hours. The patient\'s clearance is ' +
-        dose(cl, 1) + ' L/h and the volume of distribution is ' + fx(vd, 1) +
-        ' L. What maintenance dose should be given each time, to the nearest 0.1 mg?',
-      right: fmtc(d, 1) + ' mg',
-      wrong: [fmtc(wrong[0], 1) + ' mg', fmtc(wrong[1], 1) + ' mg', fmtc(wrong[2], 1) + ' mg'],
-      hints: ['A maintenance dose replaces what the body clears over one interval.',
-        'Dose = Css,avg × CL × τ.'],
-      why: 'Dose = ' + dose(target, 1) + ' mg/L × ' + dose(cl, 1) + ' L/h × ' + tau + ' h = ' + fmtc(d, 1) +
-        ' mg. The volume of distribution is a distractor here: it sets the loading dose (' + fmtc(target * vd, 1) +
-        ' mg), not the maintenance dose. Clearance empties the body, so clearance decides what must be replaced.',
-      meta: { kind: 'both', target: target, tau: tau, cl: cl, vd: vd, d: d },
-    });
-  };
-
-  // ---------- week 10: Michaelis-Menten elimination ----------
-  G['D10-10'] = function (r) {
-    const kind = r.pick(['css', 'rate', 'params']);
-    const vmax = r.step(300, 900, 20);
-    const km = r.step(2, 12, 0.5);
-    if (kind === 'css') {
-      const rate = r.step(vmax * 0.3, vmax * 0.85, vmax * 0.05);
-      const css = mmCss(rate, vmax, km);
-      return num({
-        prompt: 'For this problem, ' + d10Drug(r) + ' is eliminated by a saturable process with V_max = ' + fx(vmax, 0) +
-          ' mg/day and K_m = ' + dose(km, 1) + ' mg/L in this patient. At a maintenance dose of ' + fx(rate, 0) +
-          ' mg/day, what is the steady-state concentration, to two decimal places?',
-        answer: fx(css, 2), tol: '0.005', unit: 'mg/L',
-        hints: ['At steady state the dosing rate equals the elimination rate, which follows Michaelis-Menten kinetics.',
-          'Css = K_m × rate ÷ (V_max − rate).'],
-        why: 'Css = K_m R / (V_max − R) = ' + dose(km, 1) + ' × ' + fx(rate, 0) + ' / (' + fx(vmax, 0) + ' − ' +
-          fx(rate, 0) + ') = ' + fx(km * rate, 0) + ' / ' + fx(vmax - rate, 0) + ' = ' + fx(css, 2) +
-          ' mg/L. The dangerous feature of saturable elimination is in that denominator: as the dose approaches V_max ' +
-          'the concentration rises steeply, so a small dose increase can produce a very large rise.',
-        meta: { kind: 'css', vmax: vmax, km: km, rate: rate, css: css },
-      });
-    }
-    if (kind === 'rate') {
-      const css = r.step(5, 25, 0.5);
-      const rate = mmRate(css, vmax, km);
-      return tb({
-        prompt: 'For this problem, ' + d10Drug(r) + ' is eliminated by a saturable process with V_max = ' + fx(vmax, 0) +
-          ' mg/day and K_m = ' + dose(km, 1) + ' mg/L in this patient. Complete the table; give every value to the ' +
-          'nearest 0.1.',
-        header: ['Quantity', 'Value'],
-        rows: [['Dose that gives a steady state of ' + dose(css, 1) + ' mg/L (mg/day)', { v: roundTo(rate, 1), tol: 0.05 }],
-          ['Dose that gives twice that concentration (mg/day)', { v: roundTo(mmRate(2 * css, vmax, km), 1), tol: 0.05 }],
-          ['Ratio of the second dose to the first', { v: roundTo(mmRate(2 * css, vmax, km) / rate, 1), tol: 0.05 }]],
-        hints: ['Turn the steady-state relationship around: R = V_max × Css ÷ (K_m + Css).',
-          'Work out both doses, then compare them: with saturable elimination the ratio is not 2.'],
-        why: 'R = V_max Css / (K_m + Css), so the first dose is ' + fx(vmax, 0) + ' × ' + dose(css, 1) + ' / (' +
-          dose(km, 1) + ' + ' + dose(css, 1) + ') = ' + fx(rate, 1) + ' mg/day, and doubling the concentration needs ' +
-          fx(mmRate(2 * css, vmax, km), 1) + ' mg/day, only ' + fx(mmRate(2 * css, vmax, km) / rate, 2) +
-          ' times as much. The relationship runs the other way too, and that is the clinical point: a dose increase of ' +
-          'a few tens of percent can more than double the concentration, which is why phenytoin doses are changed in ' +
-          'small steps with a level after each.',
-        meta: { kind: 'rate', vmax: vmax, km: km, css: css, rate: rate },
-      });
-    }
-    const r1v = r.step(200, 500, 20);
-    const c1 = mmCss(r1v, vmax, km);
-    const r2v = r.step(r1v + 40, Math.min(vmax * 0.9, r1v + 240), 20);
-    if (!(r2v > r1v)) again();
-    const c2 = mmCss(r2v, vmax, km);
-    if (c2 <= c1 || c2 > 60) again();
-    const wrong = [vmax * 1.5, (r1v + r2v) / 2, vmax / 2].map(function (v) { return roundTo(v, 0); });
-    const vals = [roundTo(vmax, 0)].concat(wrong);
-    if (!spread(vals, 0.04)) again();
-    return mc(r, {
-      prompt: 'A patient taking ' + d10Drug(r) + ', which is eliminated by a saturable process, reaches a steady-state ' +
-        'concentration of ' + fx(c1, 2) + ' mg/L on ' + fx(r1v, 0) + ' mg/day and ' + fx(c2, 2) + ' mg/L on ' +
-        fx(r2v, 0) + ' mg/day. What is V_max, to the nearest whole mg/day?',
-      right: fmtc(vmax, 0) + ' mg/day',
-      wrong: [fmtc(wrong[0], 0) + ' mg/day', fmtc(wrong[1], 0) + ' mg/day', fmtc(wrong[2], 0) + ' mg/day'],
-      hints: ['Two steady states give two equations in V_max and K_m.',
-        'Write R = V_max − K_m(R/Css) for each regimen and solve the pair.'],
-      why: 'Writing R = V_max − K_m (R/Css) for both regimens and subtracting gives K_m = (R₂ − R₁)/((R₁/Css₁) − (R₂/Css₂)) = ' +
-        dose(km, 1) + ' mg/L, and substituting back gives V_max = ' + fmtc(vmax, 0) +
-        ' mg/day. Averaging the two doses, which gives ' + fmtc(wrong[1], 0) +
-        ' mg/day, treats the relationship as straight-line; the whole point of saturable elimination is that it is not.',
-      meta: { kind: 'params', vmax: vmax, km: km, r1: r1v, c1: c1, r2: r2v, c2: c2 },
-    });
-  };
-
-  // ---------- week 11: two-compartment distribution ----------
-  G['D10-11'] = function (r) {
-    const kind = r.pick(['phase', 'sampling', 'vol']);
-    if (kind === 'phase') {
-      const alphaT12 = r.step(0.3, 1.5, 0.1);
-      const betaT12 = r.step(4, 30, 0.5);
-      if (betaT12 < alphaT12 * 5) again();
-      const alpha = kFromHalfLife(alphaT12), beta = kFromHalfLife(betaT12);
-      return tb({
-        prompt: 'After an intravenous bolus, the plasma concentration of ' + d10Drug(r) +
-          ' falls in two phases: a rapid distribution phase with a half-life of ' + dose(alphaT12, 1) +
-          ' hours and a slower terminal phase with a half-life of ' + dose(betaT12, 1) +
-          ' hours. Complete the table; give every value to four decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Distribution rate constant α (1/h)', { v: roundTo(alpha, 4), tol: 0.00005 }],
-          ['Terminal rate constant β (1/h)', { v: roundTo(beta, 4), tol: 0.00005 }],
-          ['Hours until the distribution phase is essentially over (four α half-lives)', { v: roundTo(4 * alphaT12, 4), tol: 0.00005 }]],
-        hints: ['Each phase has its own rate constant, each from its own half-life.',
-          'A rate constant is ln 2 divided by that phase\'s half-life.'],
-        why: 'α = ln 2 / ' + dose(alphaT12, 1) + ' = ' + fx(alpha, 4) + ' h⁻¹ and β = ln 2 / ' + dose(betaT12, 1) +
-          ' = ' + fx(beta, 4) + ' h⁻¹. Distribution is essentially complete after about four of its half-lives, that is ' +
-          fx(4 * alphaT12, 1) + ' hours, and only after that does the terminal slope describe elimination. A level drawn ' +
-          'inside the distribution phase reads the fall from redistribution, not from clearance, which is exactly why a ' +
-          'peak is drawn after distribution rather than at the end of an infusion.',
-        meta: { kind: 'phase', alphaT12: alphaT12, betaT12: betaT12, alpha: alpha, beta: beta },
-      });
-    }
-    if (kind === 'sampling') {
-      const alphaT12 = r.step(0.3, 1.2, 0.1);
-      const wait = roundTo(4 * alphaT12, 1);
-      const tinf = r.pick([0.5, 1]);
-      const earliest = roundTo(tinf + wait, 1);
-      return num({
-        prompt: d10Drug(r) + ' is infused over ' + dose(tinf, 1) + ' hour' + (tinf === 1 ? '' : 's') +
-          ' and distributes with a half-life of ' + dose(alphaT12, 1) + ' hours. Taking distribution as complete after ' +
-          'four distribution half-lives, how many hours after the start of the infusion is the earliest a level can be ' +
-          'drawn that reflects elimination rather than distribution? Give your answer to one decimal place.',
-        answer: fx(earliest, 1), tol: '0.05', unit: 'h',
-        hints: ['Distribution begins when the drug enters the circulation and takes about four of its own half-lives.',
-          'Add the infusion time to four distribution half-lives.'],
-        why: 'Four distribution half-lives is 4 × ' + dose(alphaT12, 1) + ' = ' + fx(wait, 1) +
-          ' hours after the infusion ends, and the infusion itself lasts ' + dose(tinf, 1) + ' hour' +
-          (tinf === 1 ? '' : 's') + ', so the earliest useful time is ' + fx(earliest, 1) +
-          ' hours after it started. Drawing earlier reads the distribution phase and overestimates both the peak and ' +
-          'the elimination rate; this is the reason protocols specify when a level is drawn, and why a level without a ' +
-          'recorded time cannot be used.',
-        meta: { kind: 'sampling', alphaT12: alphaT12, tinf: tinf, earliest: earliest },
-      });
-    }
-    const d = r.pick([250, 500, 750, 1000]);
-    const cExtrap = r.step(15, 60, 0.5);
-    const vc = d / cExtrap;
-    const vss = vc * r.pick([1.5, 2, 2.5, 3]);
-    const wrong = [vss, d / (cExtrap / 2), vc / 2].map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(vc, 1)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'An intravenous bolus of ' + d + ' mg of ' + d10Drug(r) + ' gives a concentration of ' + dose(cExtrap, 1) +
-        ' mg/L when the first phase of the curve is extrapolated back to time zero. For this problem the volume of ' +
-        'distribution at steady state is ' + fx(vss, 1) +
-        ' L. What is the volume of the central compartment, to the nearest 0.1 L?',
-      right: fx(vc, 1) + ' L',
-      wrong: [fx(wrong[0], 1) + ' L', fx(wrong[1], 1) + ' L', fx(wrong[2], 1) + ' L'],
-      hints: ['At the instant of a bolus the drug has not yet left the compartment it was injected into.',
-        'The central volume is the dose divided by the concentration extrapolated back to time zero.'],
-      why: 'The central volume is dose / C(0) = ' + d + ' / ' + dose(cExtrap, 1) + ' = ' + fx(vc, 1) +
-        ' L, the space the drug appears to occupy before it distributes. The steady-state volume, ' + fx(vss, 1) +
-        ' L, is larger because it includes the peripheral tissue the drug reaches later. The central volume is what a ' +
-        'loading dose fills quickly, so it is the one that decides how high an injection given too fast will drive the ' +
-        'concentration.',
-      meta: { kind: 'vol', d: d, cExtrap: cExtrap, vc: vc, vss: vss },
-    });
-  };
-
-  // ---------- week 12: pharmacodynamics ----------
-  G['D10-12'] = function (r) {
-    const kind = r.pick(['emax', 'ec50', 'linked']);
-    const emax = r.step(40, 100, 5);
-    const ec50 = r.step(1, 20, 0.5);
-    if (kind === 'emax') {
-      const c = r.step(0.5, 60, 0.5);
-      const e = emax * c / (ec50 + c);
-      return num({
-        prompt: 'For this problem, the effect of ' + d10Drug(r) + ' follows an E_max model with E_max = ' + fx(emax, 0) +
-          ' units and EC₅₀ = ' + dose(ec50, 1) + ' mg/L. What effect does a concentration of ' + dose(c, 1) +
-          ' mg/L produce, to two decimal places?',
-        answer: fx(e, 2), tol: '0.005', unit: 'units',
-        hints: ['The E_max model is a saturating curve, not a straight line.',
-          'E = E_max × C ÷ (EC₅₀ + C).'],
-        why: 'E = E_max C / (EC₅₀ + C) = ' + fx(emax, 0) + ' × ' + dose(c, 1) + ' / (' + dose(ec50, 1) + ' + ' +
-          dose(c, 1) + ') = ' + fx(e, 2) + ' units, which is ' + fx(100 * e / emax, 1) +
-          '% of the maximum. The shape matters clinically: below the EC₅₀ a dose increase buys a lot of effect, and ' +
-          'well above it the curve flattens, so further increases add adverse effects without adding benefit.',
-        meta: { kind: 'emax', emax: emax, ec50: ec50, c: c, e: e },
-      });
-    }
-    if (kind === 'ec50') {
-      const c = r.step(2, 40, 0.5);
-      const frac = r.step(0.2, 0.85, 0.05);
-      const e = emax * frac;
-      const ec = c * (emax - e) / e;
-      if (ec < 0.2 || ec > 100) again();
-      return num({
-        prompt: 'For this problem, the effect of ' + d10Drug(r) + ' follows an E_max model with E_max = ' + fx(emax, 0) +
-          ' units. A concentration of ' + dose(c, 1) + ' mg/L produces an effect of ' + fx(e, 2) +
-          ' units. What is the EC₅₀, to two decimal places?',
-        answer: fx(ec, 2), tol: '0.005', unit: 'mg/L',
-        hints: ['Rearrange the E_max equation to make EC₅₀ the subject.',
-          'EC₅₀ = C(E_max − E) ÷ E.'],
-        why: 'From E = E_max C/(EC₅₀ + C), EC₅₀ = C(E_max − E)/E = ' + dose(c, 1) + ' × (' + fx(emax, 0) + ' − ' +
-          fx(e, 2) + ') / ' + fx(e, 2) + ' = ' + fx(ec, 2) + ' mg/L. The effect here is ' + fx(100 * frac, 0) +
-          '% of maximum, so the concentration must be ' + (frac > 0.5 ? 'above' : 'below') +
-          ' the EC₅₀, which it is: that sign check catches most algebra slips in this rearrangement.',
-        meta: { kind: 'ec50', emax: emax, c: c, e: e, ec50: ec },
-      });
-    }
-    const t12 = r.step(3, 12, 0.5);
-    const k = kFromHalfLife(t12);
-    const c0 = r.step(20, 80, 1);
-    const hours = r.step(2, 20, 1);
-    const ct = c0 * Math.exp(-k * hours);
-    const e0 = emax * c0 / (ec50 + c0);
-    const et = emax * ct / (ec50 + ct);
-    const dropC = 100 * (1 - ct / c0), dropE = 100 * (1 - et / e0);
-    if (ct < ec50 * 0.2) again();
-    const wrong = [dropC, dropE * 2, dropE / 2].map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(dropE, 1)].concat(wrong);
-    if (!spread(vals, 0.05) || wrong.some(function (v) { return v <= 0 || v >= 100; })) again();
-    return mc(r, {
-      prompt: 'For this problem, the effect of ' + d10Drug(r) + ' follows an E_max model with E_max = ' + fx(emax, 0) +
-        ' units and EC₅₀ = ' + dose(ec50, 1) + ' mg/L, and the drug has a half-life of ' + dose(t12, 1) +
-        ' hours. The concentration falls from ' + fx(c0, 0) + ' mg/L over ' + fx(hours, 0) +
-        ' hours. By what percentage does the effect fall over that time, to one decimal place?',
-      right: fx(dropE, 1) + '%',
-      wrong: [fx(wrong[0], 1) + '%', fx(wrong[1], 1) + '%', fx(wrong[2], 1) + '%'],
-      hints: ['Find the concentration at the later time first, then the effect at each concentration.',
-        'The effect is not proportional to the concentration, so the two percentages differ.'],
-      why: 'After ' + fx(hours, 0) + ' h the concentration is ' + fx(c0, 0) + 'e^(−' + fx(k, 4) + ' × ' + fx(hours, 0) +
-        ') = ' + fx(ct, 2) + ' mg/L, a fall of ' + fx(dropC, 1) + '%. The effects are ' + fx(e0, 2) + ' and ' +
-        fx(et, 2) + ' units, a fall of only ' + fx(dropE, 1) +
-        '%. The effect falls more slowly than the concentration because the curve saturates: at concentrations above ' +
-        'the EC₅₀ much of the receptor occupancy is maintained even as drug is cleared, which is why some drugs act ' +
-        'longer than their half-life alone would suggest.',
-      meta: { kind: 'linked', emax: emax, ec50: ec50, t12: t12, c0: c0, hours: hours, ct: ct, dropC: dropC, dropE: dropE },
-    });
-  };
-
-  // ===================================================================================================================
-  // D13 Clinical pharmacokinetics, therapeutic drug monitoring and pharmacogenomics: a fresh problem for each of the
-  // twelve weekly lessons. Every patient is invented. Every target concentration, reference range, equation constant
-  // and protocol value is stated in the prompt as the value to use for the problem, never as a current clinical
-  // requirement: the learner is told to check the current guideline and the institution's protocol in the lessons.
-  // ===================================================================================================================
-
-    // reject a draw whose value sits exactly on a half at the place it is rounded to: JavaScript rounds such a value up
-  // and Python rounds it to even, so the two would disagree about the key
-  function halfSafe(x, d) {
-    const y = Math.abs(x) * Math.pow(10, d);
-    if (Math.abs(y - Math.floor(y) - 0.5) < 1e-6) again();
-    return x;
-  }
-
-  // a patient whose size and kidney function matter
-  function d13Patient(r) {
-    const female = r.pick([true, false]);
-    return { female: female, sex: female ? 'woman' : 'man', her: female ? 'her' : 'his',
-      age: r.int(25, 92), cm: r.int(150, 193), kg: r.step(48, 140, 0.5) };
-  }
-
-  // ---------- week 1: estimating kidney function ----------
-  G['D13-01'] = function (r) {
-    const kind = r.pick(['cg', 'egfr', 'weight']);
-    const p = d13Patient(r);
-    const scr = r.step(0.6, 3.2, 0.05);              // mg/dL, exact at the two decimals the prompt prints
-    const ibwKg = ibw(p.cm, p.female);
-    if (ibwKg < 40) again();
-    if (kind === 'cg') {
-      // the rule the prompt states: use ideal body weight, or the actual weight when it is lower
-      const useKg = Math.min(ibwKg, p.kg);
-      const cc = crcl(p.age, useKg, scr, p.female);
-      if (cc < 8 || cc > 160) again();
-      halfSafe(cc, 1);
-      return num({
-        prompt: 'A ' + p.age + '-year-old ' + p.sex + ' is ' + p.cm + ' cm tall, weighs ' + fx(p.kg, 1) +
-          ' kg, and has a serum creatinine of ' + fx(scr, 2) + ' mg/dL. For this problem, estimate creatinine ' +
-          'clearance with the Cockcroft-Gault equation, using ideal body weight from the Devine equation (' +
-          (p.female ? '45.5' : '50') + ' kg plus 2.3 kg for every inch over 5 feet, with 1 inch = 2.54 cm) unless the ' +
-          'actual weight is lower, in which case use the actual weight. What is the estimated creatinine clearance, ' +
-          'to one decimal place?',
-        answer: fx(cc, 1), tol: '0.05', unit: 'mL/min',
-        hints: ['Work out ideal body weight first, then decide which weight the rule sends you to.',
-          'CrCl = (140 − age) × weight ÷ (72 × SCr), multiplied by 0.85 for a woman.'],
-        why: 'Height ' + p.cm + ' cm is ' + fx(p.cm / 2.54, 1) + ' inches, so ideal body weight is ' +
-          (p.female ? '45.5' : '50') + ' + 2.3 × ' + fx(p.cm / 2.54 - 60, 1) + ' = ' + fx(ibwKg, 1) + ' kg. The actual ' +
-          'weight is ' + fx(p.kg, 1) + ' kg, so the rule sends you to ' + fx(useKg, 1) + ' kg. CrCl = (140 − ' + p.age +
-          ') × ' + fx(useKg, 1) + ' / (72 × ' + fx(scr, 2) + ')' + (p.female ? ' × 0.85' : '') + ' = ' + fx(cc, 1) +
-          ' mL/min. Cockcroft-Gault gives a clearance in mL/min for one person, which is what weight-based drug dosing ' +
-          'needs; it is not the same quantity as an eGFR normalized to 1.73 m² of body surface area.',
-        meta: { kind: 'cg', age: p.age, cm: p.cm, kg: p.kg, scr: scr, female: p.female, useKg: useKg, crcl: cc },
-      });
-    }
-    if (kind === 'egfr') {
-      const e = egfr(scr, p.age, p.female);
-      if (e < 10 || e > 130) again();
-      halfSafe(e, 1);
-      // each wrong choice is one recognisable slip, not a random number
-      const kappaOther = p.female ? 0.9 : 0.7, alphaOther = p.female ? -0.302 : -0.241;
-      const rrOther = scr / kappaOther;
-      const swapped = 142 * Math.pow(Math.min(rrOther, 1), alphaOther) * Math.pow(Math.max(rrOther, 1), -1.2) *
-        Math.pow(0.9938, p.age) * (p.female ? 1.012 : 1);
-      const wrong = [e * 1.159, swapped, e / (p.female ? 1.012 : 0.9)].map(function (v) { return roundTo(v, 1); });
-      const vals = [roundTo(e, 1)].concat(wrong);
-      if (!spread(vals, 0.04)) again();
-      return mc(r, {
-        prompt: 'A ' + p.age + '-year-old ' + p.sex + ' has a serum creatinine of ' + fx(scr, 2) + ' mg/dL. Using the ' +
-          '2021 CKD-EPI creatinine equation, eGFR = 142 × min(SCr/κ, 1)^α × max(SCr/κ, 1)^−1.200 × 0.9938^age × 1.012 ' +
-          'if female, where κ is ' + (p.female ? '0.7 and α is −0.241 for a woman' : '0.9 and α is −0.302 for a man') +
-          ', what is the estimated glomerular filtration rate, to one decimal place?',
-        right: fx(e, 1) + ' mL/min/1.73 m²',
-        wrong: [fx(wrong[0], 1) + ' mL/min/1.73 m²', fx(wrong[1], 1) + ' mL/min/1.73 m²', fx(wrong[2], 1) + ' mL/min/1.73 m²'],
-        hints: ['Work out SCr/κ first, then decide which of the two power terms is doing the work.',
-          'When SCr/κ is above 1 the min term is 1, and when it is below 1 the max term is 1.'],
-        why: 'SCr/κ = ' + fx(scr, 2) + ' / ' + (p.female ? '0.7' : '0.9') + ' = ' + fx(scr / (p.female ? 0.7 : 0.9), 3) +
-          ', so eGFR = 142 × ' + fx(Math.pow(Math.min(scr / (p.female ? 0.7 : 0.9), 1), p.female ? -0.241 : -0.302), 4) +
-          ' × ' + fx(Math.pow(Math.max(scr / (p.female ? 0.7 : 0.9), 1), -1.2), 4) + ' × ' + fx(Math.pow(0.9938, p.age), 4) +
-          (p.female ? ' × 1.012' : '') + ' = ' + fx(e, 1) + ' mL/min/1.73 m². ' + fx(wrong[0], 1) +
-          ' is what the older equation gave with its race coefficient, which the 2021 equation removed. An eGFR is ' +
-          'normalized to body surface area, so it is the number for staging kidney disease, while drug dosing that was ' +
-          'studied against Cockcroft-Gault needs a clearance in mL/min for this person.',
-        meta: { kind: 'egfr', age: p.age, scr: scr, female: p.female, egfr: e },
-      });
-    }
-    // which weight to use: the three body sizes a dosing decision rests on
-    if (!(p.kg > ibwKg * 1.25)) again();
-    const adj = adjbw(ibwKg, p.kg, 0.4);
-    const b = bmi(p.kg, p.cm);
-    halfSafe(ibwKg, 1); halfSafe(adj, 1); halfSafe(b, 1);
-    return tb({
-      prompt: 'A ' + p.age + '-year-old ' + p.sex + ' is ' + p.cm + ' cm tall and weighs ' + fx(p.kg, 1) +
-        ' kg. For this problem use the Devine equation for ideal body weight (' + (p.female ? '45.5' : '50') +
-        ' kg plus 2.3 kg for every inch over 5 feet, with 1 inch = 2.54 cm) and an adjustment factor of 0.4 for ' +
-        'adjusted body weight. Complete the table; give every value to one decimal place.',
-      header: ['Quantity', 'Value'],
-      rows: [['Ideal body weight (kg)', { v: roundTo(ibwKg, 1), tol: 0.05 }],
-        ['Adjusted body weight (kg)', { v: roundTo(adj, 1), tol: 0.05 }],
-        ['Body mass index (kg/m²)', { v: roundTo(b, 1), tol: 0.05 }]],
-      hints: ['Convert the height to inches before the ideal weight, and to metres before the index.',
-        'Adjusted body weight = ideal + 0.4 × (actual − ideal).'],
-      why: 'Height ' + p.cm + ' cm is ' + fx(p.cm / 2.54, 1) + ' inches, ' + fx(p.cm / 2.54 - 60, 1) +
-        ' over 5 feet, so ideal body weight is ' + fx(ibwKg, 1) + ' kg. Adjusted body weight is ' + fx(ibwKg, 1) +
-        ' + 0.4 × (' + fx(p.kg, 1) + ' − ' + fx(ibwKg, 1) + ') = ' + fx(adj, 1) + ' kg, and the body mass index is ' +
-        fx(p.kg, 1) + ' / ' + fx(p.cm / 100, 2) + '² = ' + fx(b, 1) + ' kg/m². Each weight answers a different ' +
-        'question: a drug that stays in lean tissue is dosed on the ideal weight, one that distributes partly into fat ' +
-        'on the adjusted weight, and the index describes the body rather than dosing it.',
-      meta: { kind: 'weight', cm: p.cm, kg: p.kg, female: p.female, ibw: ibwKg, adj: adj, bmi: b },
-    });
-  };
-
-  // ---------- week 2: dosing in kidney disease and dialysis ----------
-  G['D13-02'] = function (r) {
-    const kind = r.pick(['adjust', 'interval', 'supplement']);
-    const fe = r.step(0.5, 0.95, 0.05);              // fraction of the dose excreted unchanged, exact at two decimals
-    const crclNorm = r.pick([100, 120]);
-    const crclNow = r.step(10, 70, 1);
-    const kf = 1 - fe * (1 - crclNow / crclNorm);    // the dose fraction for this clearance
-    if (kf < 0.15 || kf > 0.9) again();
-    if (kind === 'adjust') {
-      const pctOf = 100 * kf;
-      halfSafe(pctOf, 1);
-      return num({
-        prompt: 'For this problem, ' + fx(100 * fe, 0) + '% of a dose of an antimicrobial is excreted unchanged by the ' +
-          'kidney, and its dose is adjusted by the fraction method with a normal creatinine clearance of ' + crclNorm +
-          ' mL/min. A patient\u2019s creatinine clearance is ' + crclNow + ' mL/min. What percentage of the normal dose ' +
-          'should the patient receive? Give your answer to one decimal place.',
-        answer: fx(pctOf, 1), tol: '0.05', unit: '%',
-        hints: ['Only the part of the dose cleared by the kidney is affected; the rest is unchanged.',
-          'The dose fraction is 1 − fe × (1 − CrCl/normal CrCl).'],
-        why: 'The kidney handles ' + fx(fe, 2) + ' of the dose, and this patient has ' + fx(crclNow / crclNorm, 3) +
-          ' of normal clearance, so the dose fraction is 1 − ' + fx(fe, 2) + ' × (1 − ' + fx(crclNow / crclNorm, 3) +
-          ') = ' + fx(kf, 3) + ', that is ' + fx(pctOf, 1) + '% of the normal dose. Notice what happens as fe falls: a ' +
-          'drug cleared mostly by the liver needs little adjustment however poor the kidney function is, which is why ' +
-          'the first question about a renally dosed drug is how much of it leaves unchanged in the urine.',
-        meta: { kind: 'adjust', fe: fe, crclNorm: crclNorm, crclNow: crclNow, kf: kf, pct: pctOf },
-      });
-    }
-    if (kind === 'interval') {
-      const tauNorm = r.pick([6, 8, 12, 24]);
-      const tauNew = tauNorm / kf;
-      if (tauNew > 96) again();
-      halfSafe(tauNew, 1);
-      return num({
-        prompt: 'For this problem, ' + fx(100 * fe, 0) + '% of a dose of an antimicrobial is excreted unchanged by the ' +
-          'kidney, its usual interval is every ' + tauNorm + ' hours, and its dose is adjusted by the fraction method ' +
-          'with a normal creatinine clearance of ' + crclNorm + ' mL/min. A patient\u2019s creatinine clearance is ' +
-          crclNow + ' mL/min. Keeping the usual dose and lengthening the interval instead, what interval does the ' +
-          'fraction method give? Give your answer in hours, to one decimal place.',
-        answer: fx(tauNew, 1), tol: '0.05', unit: 'hours',
-        hints: ['Work out the dose fraction first.',
-          'Keeping the amount per dose and dividing the interval by that fraction holds the same average concentration.'],
-        why: 'The dose fraction is 1 − ' + fx(fe, 2) + ' × (1 − ' + crclNow + '/' + crclNorm + ') = ' + fx(kf, 3) +
-          '. Lengthening the interval instead of cutting the dose gives ' + tauNorm + ' / ' + fx(kf, 3) + ' = ' +
-          fx(tauNew, 1) + ' hours, which in practice is rounded to a workable interval such as ' +
-          [12, 24, 36, 48, 72].reduce(function (best, v) {
-            return Math.abs(v - tauNew) < Math.abs(best - tauNew) ? v : best; }, 12) +
-          ' hours. The two routes are not interchangeable: a longer interval at the full dose keeps the peak and ' +
-          'deepens the trough, which suits a concentration-dependent antimicrobial, while a smaller dose at the usual ' +
-          'interval keeps the trough up, which suits a drug that must stay above a concentration.',
-        meta: { kind: 'interval', fe: fe, crclNorm: crclNorm, crclNow: crclNow, kf: kf, tauNorm: tauNorm, tauNew: tauNew },
-      });
-    }
-    // a supplemental dose after haemodialysis
-    const kgD = r.step(55, 95, 0.5);
-    const vdPerKg = r.pick([0.2, 0.25, 0.3, 0.7]);
-    const vd = vdPerKg * kgD;
-    const pre = r.step(12, 30, 0.5);
-    const removed = r.step(0.25, 0.6, 0.05);
-    const post = pre * (1 - removed);
-    const target = r.step(Math.min(pre, 20), 30, 0.5);
-    if (!(target > post + 2)) again();
-    const supp = vd * (target - post);
-    halfSafe(supp, 1);
-    const wrong = [vd * target, vd * (pre - post), supp / (1 - removed)].map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(supp, 1)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'A patient weighing ' + fx(kgD, 1) + ' kg is on haemodialysis. For this problem take the volume of ' +
-        'distribution of the drug as ' + fx(vdPerKg, 2) + ' L/kg and the target concentration after the session as ' +
-        fx(target, 1) + ' mg/L. The concentration before the session was ' + fx(pre, 1) + ' mg/L, and the session ' +
-        'removes ' + fx(100 * removed, 0) + '% of the drug in the body. What supplemental dose should be given after ' +
-        'the session, to the nearest 0.1 mg?',
-      right: fmtc(supp, 1) + ' mg',
-      wrong: [fmtc(wrong[0], 1) + ' mg', fmtc(wrong[1], 1) + ' mg', fmtc(wrong[2], 1) + ' mg'],
-      hints: ['Work out the concentration the session leaves behind before you work out what has to be replaced.',
-        'A supplemental dose is Vd × (target − measured).'],
-      why: 'The volume of distribution is ' + fx(vdPerKg, 2) + ' × ' + fx(kgD, 1) + ' = ' + fx(vd, 1) +
-        ' L. The session leaves ' + fx(pre, 1) + ' × (1 − ' + fx(removed, 2) + ') = ' + fx(post, 2) +
-        ' mg/L, so the gap to the target is ' + fx(target, 1) + ' − ' + fx(post, 2) + ' = ' + fx(target - post, 2) +
-        ' mg/L, and the supplemental dose is ' + fx(vd, 1) + ' × ' + fx(target - post, 2) + ' = ' + fmtc(supp, 1) +
-        ' mg. ' + fmtc(wrong[0], 1) + ' is the full loading dose, which would be given to a patient starting from ' +
-        'nothing, not to one who still has drug on board. Timing matters as much as the arithmetic: a dose given ' +
-        'before the session is partly dialysed away.',
-      meta: { kind: 'supplement', kg: kgD, vdPerKg: vdPerKg, vd: vd, pre: pre, removed: removed, post: post,
-        target: target, supp: supp },
-    });
-  };
-
-  // ---------- week 3: liver disease, obesity, children and older adults ----------
-  G['D13-03'] = function (r) {
-    const kind = r.pick(['adjbw', 'child', 'hepatic']);
-    if (kind === 'adjbw') {
-      const female = r.pick([true, false]);
-      const cm = r.int(152, 190);
-      const ibwKg = ibw(cm, female);
-      if (ibwKg < 42) again();
-      const kg = r.step(Math.ceil(ibwKg * 1.4 * 2) / 2, Math.ceil(ibwKg * 2.2 * 2) / 2, 0.5);
-      const mgPerKg = r.pick([4, 4.5, 5, 5.5, 6, 7]);
-      const adj = adjbw(ibwKg, kg, 0.4);
-      const d = mgPerKg * adj;
-      halfSafe(d, 1);
-      return num({
-        prompt: 'A ' + (female ? 'woman' : 'man') + ' who is ' + cm + ' cm tall weighs ' + fx(kg, 1) + ' kg. For this ' +
-          'problem the drug is dosed at ' + fx(mgPerKg, 1) + ' mg/kg of adjusted body weight, with ideal body weight ' +
-          'from the Devine equation (' + (female ? '45.5' : '50') + ' kg plus 2.3 kg for every inch over 5 feet, with ' +
-          '1 inch = 2.54 cm) and an adjustment factor of 0.4. What dose should be given, to the nearest 0.1 mg?',
-        answer: fx(d, 1), tol: '0.05', unit: 'mg',
-        hints: ['Ideal body weight first, then adjusted body weight, then the dose.',
-          'Adjusted body weight = ideal + 0.4 × (actual − ideal).'],
-        why: 'Ideal body weight is ' + (female ? '45.5' : '50') + ' + 2.3 × ' + fx(cm / 2.54 - 60, 1) + ' = ' +
-          fx(ibwKg, 1) + ' kg, so adjusted body weight is ' + fx(ibwKg, 1) + ' + 0.4 × (' + fx(kg, 1) + ' − ' +
-          fx(ibwKg, 1) + ') = ' + fx(adj, 1) + ' kg and the dose is ' + fx(mgPerKg, 1) + ' × ' + fx(adj, 1) + ' = ' +
-          fx(d, 1) + ' mg. Dosing on the full weight would have given ' + fx(mgPerKg * kg, 1) +
-          ' mg. The factor 0.4 is a statement about the drug, not about the patient: it says how much of the extra ' +
-          'tissue the drug distributes into, so a drug that stays in water takes a lower factor and a lipophilic one ' +
-          'takes a higher one.',
-        meta: { kind: 'adjbw', cm: cm, kg: kg, female: female, ibw: ibwKg, adj: adj, mgPerKg: mgPerKg, d: d },
-      });
-    }
-    if (kind === 'child') {
-      const kg = r.step(6, 38, 0.5);
-      const perKgDay = r.pick([20, 25, 30, 40, 45, 50]);
-      const times = r.pick([2, 3, 4]);
-      const conc = r.pick([25, 40, 50, 100, 125, 250]);   // mg per 5 mL, as a suspension is labelled
-      const perDay = perKgDay * kg;
-      const each = perDay / times;
-      const ml = each / (conc / 5);
-      halfSafe(perDay, 1); halfSafe(each, 1); halfSafe(ml, 1);
-      if (ml < 1 || ml > 30) again();
-      return tb({
-        prompt: 'A child weighing ' + fx(kg, 1) + ' kg is prescribed an oral antibiotic at ' + perKgDay +
-          ' mg/kg/day, divided into ' + times + ' doses a day. The suspension on the shelf is labelled ' + conc +
-          ' mg per 5 mL. Complete the table; give every value to one decimal place.',
-        header: ['Quantity', 'Value'],
-        rows: [['Total dose each day (mg)', { v: roundTo(perDay, 1), tol: 0.05 }],
-          ['Amount in each dose (mg)', { v: roundTo(each, 1), tol: 0.05 }],
-          ['Volume of suspension in each dose (mL)', { v: roundTo(ml, 1), tol: 0.05 }]],
-        hints: ['A mg/kg/day order is for the whole day: work out the day first, then divide it.',
-          'Turn the label into mg per mL before the volume.'],
-        why: 'The day\u2019s dose is ' + perKgDay + ' × ' + fx(kg, 1) + ' = ' + fx(perDay, 1) + ' mg, so each of the ' +
-          times + ' doses is ' + fx(perDay, 1) + ' / ' + times + ' = ' + fx(each, 1) + ' mg. The suspension holds ' +
-          conc + ' / 5 = ' + fx(conc / 5, 1) + ' mg/mL, so each dose is ' + fx(each, 1) + ' / ' + fx(conc / 5, 1) +
-          ' = ' + fx(ml, 1) + ' mL. Giving the whole day\u2019s amount at each administration is the error this layout ' +
-          'is designed to prevent, and it is one of the commonest in paediatric dispensing. A volume this size is also ' +
-          'worth a sanity check against the child\u2019s age and the oral syringes the pharmacy stocks.',
-        meta: { kind: 'child', kg: kg, perKgDay: perKgDay, times: times, conc: conc, perDay: perDay, each: each, ml: ml },
-      });
-    }
-    // Child-Pugh points to a stated dose reduction
-    const rows = [['bilirubin', r.int(1, 3)], ['albumin', r.int(1, 3)], ['prothrombin time', r.int(1, 3)],
-      ['ascites', r.int(1, 3)], ['encephalopathy', r.int(1, 3)]];
-    let points = 0;
-    rows.forEach(function (x) { points += x[1]; });
-    const cls = points <= 6 ? 'A' : points <= 9 ? 'B' : 'C';
-    const cut = { A: 0, B: 0.5, C: 0.75 }[cls];
-    const normal = r.pick([100, 150, 200, 250, 300, 400, 500]);
-    const newDose = normal * (1 - cut);
-    const wrong = [normal * (cls === 'A' ? 0.5 : cls === 'B' ? 0.75 : 0.5), normal * cut, normal * (1 - cut / 2)]
-      .map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(newDose, 1)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'For this problem, score liver disease with five items, each worth 1, 2 or 3 points, and read the class ' +
-        'from the total: 5 to 6 points is class A, 7 to 9 is class B, and 10 to 15 is class C. The protocol for the ' +
-        'drug says: no change in class A, half the usual dose in class B, and a quarter of the usual dose in class C. ' +
-        'A patient scores ' + rows.map(function (x) { return x[1] + ' for ' + x[0]; }).join(', ') +
-        '. The usual dose is ' + normal + ' mg. What dose does the protocol give, to the nearest 0.1 mg?',
-      right: fmtc(newDose, 1) + ' mg',
-      wrong: [fmtc(wrong[0], 1) + ' mg', fmtc(wrong[1], 1) + ' mg', fmtc(wrong[2], 1) + ' mg'],
-      hints: ['Add the five scores before you look at the class.',
-        'Then read the protocol: it states what fraction of the usual dose each class receives.'],
-      why: 'The five items add to ' + points + ' points, which is class ' + cls + ', so the protocol gives ' +
-        (cls === 'A' ? 'the usual dose' : cls === 'B' ? 'half the usual dose' : 'a quarter of the usual dose') + ': ' +
-        fmtc(newDose, 1) + ' mg. A score like this is a blunt instrument: it says nothing about which enzyme is ' +
-        'impaired, and a drug cleared by one pathway may be affected far more or far less than the score suggests. ' +
-        'The product\u2019s own labelling and a monitoring plan carry more weight than the arithmetic.',
-      meta: { kind: 'hepatic', rows: rows, points: points, cls: cls, cut: cut, normal: normal, newDose: newDose },
-    });
-  };
-
-  // ---------- week 4: sampling and interpreting drug levels ----------
-  G['D13-04'] = function (r) {
-    const kind = r.pick(['steady', 'early', 'predict']);
-    const t12 = r.step(2, 14, 0.5);
-    const k = kFromHalfLife(t12);
-    const tau = r.pick([6, 8, 12, 24]);
-    if (kind === 'steady') {
-      const first = r.step(1, 8, 0.1);              // the trough after the first dose, printed to one decimal
-      const af = accumulation(k, tau);
-      const css = first * af;
-      if (css > 60) again();
-      halfSafe(css, 2);
-      return num({
-        prompt: 'A drug with a half-life of ' + fx(t12, 1) + ' hours is given every ' + tau +
-          ' hours. The concentration measured just before the second dose is ' + fx(first, 1) +
-          ' mg/L. Assuming first-order elimination and no change in dose, what trough does this predict at steady ' +
-          'state? Give your answer to two decimal places.',
-        answer: fx(css, 2), tol: '0.005', unit: 'mg/L',
-        hints: ['A trough before the second dose is the trough after one dose, with nothing accumulated yet.',
-          'Multiply it by the accumulation factor 1 ÷ (1 − e^(−kτ)).'],
-        why: 'k = ln 2 / ' + fx(t12, 1) + ' = ' + fx(k, 4) + ' h⁻¹, so the accumulation factor is 1 / (1 − e^(−' +
-          fx(k, 4) + ' × ' + tau + ')) = ' + fx(af, 3) + ' and the steady-state trough is ' + fx(first, 1) + ' × ' +
-          fx(af, 3) + ' = ' + fx(css, 2) + ' mg/L. This is why a level drawn on the first day can be reassuring and ' +
-          'still be followed by an unsafe one: the first trough is the accumulation factor smaller than the trough the ' +
-          'patient is heading for.',
-        meta: { kind: 'steady', t12: t12, tau: tau, k: k, first: first, af: af, css: css },
-      });
-    }
-    if (kind === 'early') {
-      const measured = r.step(1, 20, 0.1);
-      const early = r.pick([0.25, 0.5, 0.75, 1, 1.5, 2]);  // hours before the dose was due
-      const trueTrough = measured * Math.exp(-k * early);
-      halfSafe(trueTrough, 2);
-      return num({
-        prompt: 'A trough was ordered for immediately before a dose of a drug whose half-life is ' + fx(t12, 1) +
-          ' hours, but the sample was drawn ' + fx(early, 2) + ' hours early. The result is ' + fx(measured, 1) +
-          ' mg/L. Assuming first-order elimination over that gap, what would the trough have been at the scheduled ' +
-          'time? Give your answer to two decimal places.',
-        answer: fx(trueTrough, 2), tol: '0.005', unit: 'mg/L',
-        hints: ['A sample drawn early is drawn while the concentration is still falling, so it is higher than the trough.',
-          'Carry it forward over the gap: C = C_measured × e^(−k × gap).'],
-        why: 'k = ln 2 / ' + fx(t12, 1) + ' = ' + fx(k, 4) + ' h⁻¹, so over ' + dose(early, 2) +
-          ' hours the concentration falls by a factor of e^(−' + fx(k, 4) + ' × ' + dose(early, 2) + ') = ' +
-          fx(Math.exp(-k * early), 4) + ', giving ' + fx(measured, 1) + ' × ' + fx(Math.exp(-k * early), 4) + ' = ' +
-          fx(trueTrough, 2) + ' mg/L. Correcting a mistimed level is better than reporting it as drawn, but it rests ' +
-          'on knowing the real draw time: the first thing to establish about any level that does not fit the patient ' +
-          'is when the blood was actually taken and when the last dose actually went in.',
-        meta: { kind: 'early', t12: t12, k: k, measured: measured, early: early, trough: trueTrough },
-      });
-    }
-    // predicting the trough at the end of the interval from a measured peak
-    const tinf = r.pick([0.5, 1]);
-    const peak = r.step(4, 40, 0.5);
-    const trough = peak * Math.exp(-k * (tau - tinf));
-    if (trough < 0.3) again();
-    halfSafe(trough, 2);
-    const wrong = [peak * Math.exp(-k * tau), peak * Math.exp(-k * (tau + tinf)), peak / 2]
-      .map(function (v) { return roundTo(v, 2); });
-    const vals = [roundTo(trough, 2)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'A drug with a half-life of ' + fx(t12, 1) + ' hours is given as a ' + fx(tinf, 1) +
-        '-hour infusion every ' + tau + ' hours. A level drawn at the end of an infusion at steady state is ' +
-        fx(peak, 1) + ' mg/L. What trough does this predict just before the next dose, to two decimal places?',
-      right: fx(trough, 2) + ' mg/L',
-      wrong: [fx(wrong[0], 2) + ' mg/L', fx(wrong[1], 2) + ' mg/L', fx(wrong[2], 2) + ' mg/L'],
-      hints: ['Count the hours the concentration actually falls for: the interval less the infusion time.',
-        'C_trough = C_peak × e^(−k × (τ − t_inf)).'],
-      why: 'k = ln 2 / ' + fx(t12, 1) + ' = ' + fx(k, 4) + ' h⁻¹, and the fall runs for ' + tau + ' − ' + fx(tinf, 1) +
-        ' = ' + fx(tau - tinf, 1) + ' hours, so the trough is ' + fx(peak, 1) + ' × e^(−' + fx(k, 4) + ' × ' +
-        fx(tau - tinf, 1) + ') = ' + fx(trough, 2) + ' mg/L. ' + fx(wrong[0], 2) +
-        ' comes from letting it fall for the whole interval, which forgets that the peak is measured at the end of the ' +
-        'infusion and not at the moment the dose started.',
-      meta: { kind: 'predict', t12: t12, k: k, tau: tau, tinf: tinf, peak: peak, trough: trough },
-    });
-  };
-
-  // ---------- week 5: aminoglycosides, extended-interval and conventional dosing ----------
-  G['D13-05'] = function (r) {
-    const kind = r.pick(['dosewt', 'predict', 'convert']);
-    const female = r.pick([true, false]);
-    const cm = r.int(152, 190);
-    const ibwKg = ibw(cm, female);
-    if (ibwKg < 42) again();
-    if (kind === 'dosewt') {
-      const heavy = r.pick([true, false]);
-      const kg = heavy ? r.step(Math.ceil(ibwKg * 1.4 * 2) / 2, Math.ceil(ibwKg * 2 * 2) / 2, 0.5)
-        : r.step(Math.ceil(ibwKg * 0.85 * 2) / 2, Math.floor(ibwKg * 1.2 * 2) / 2, 0.5);
-      const useKg = kg > ibwKg * 1.25 ? adjbw(ibwKg, kg, 0.4) : Math.min(kg, ibwKg);
-      const mgPerKg = r.pick([5, 5.5, 6, 6.5, 7]);
-      const d = mgPerKg * useKg;
-      halfSafe(d, 1);
-      return num({
-        prompt: 'A ' + (female ? 'woman' : 'man') + ' who is ' + cm + ' cm tall weighs ' + fx(kg, 1) +
-          ' kg and is to start extended-interval gentamicin at ' + fx(mgPerKg, 1) + ' mg/kg. For this problem the ' +
-          'protocol says to dose on ideal body weight from the Devine equation (' + (female ? '45.5' : '50') +
-          ' kg plus 2.3 kg for every inch over 5 feet, with 1 inch = 2.54 cm), or on the actual weight when it is ' +
-          'lower, except that when the actual weight is more than 1.25 times the ideal weight the dosing weight is ' +
-          'ideal + 0.4 × (actual − ideal). What dose should be given, to the nearest 0.1 mg?',
-        answer: fx(d, 1), tol: '0.05', unit: 'mg',
-        hints: ['Work out the ideal weight, then compare the actual weight with 1.25 times it.',
-          'Only then choose the weight the protocol sends you to, and multiply.'],
-        why: 'Ideal body weight is ' + (female ? '45.5' : '50') + ' + 2.3 × ' + fx(cm / 2.54 - 60, 1) + ' = ' +
-          fx(ibwKg, 1) + ' kg, and 1.25 times that is ' + fx(ibwKg * 1.25, 1) + ' kg. The actual weight of ' +
-          fx(kg, 1) + ' kg is ' + (kg > ibwKg * 1.25 ? 'above' : 'not above') + ' that, so the dosing weight is ' +
-          (kg > ibwKg * 1.25 ? fx(ibwKg, 1) + ' + 0.4 × (' + fx(kg, 1) + ' − ' + fx(ibwKg, 1) + ') = ' + fx(useKg, 1)
-            : fx(useKg, 1)) + ' kg and the dose is ' + fx(mgPerKg, 1) + ' × ' + fx(useKg, 1) + ' = ' + fx(d, 1) +
-          ' mg. Aminoglycosides distribute into body water rather than fat, which is why the full weight overdoses a ' +
-          'heavier patient; the practical dose is then rounded to a convenient amount and confirmed with a level.',
-        meta: { kind: 'dosewt', cm: cm, kg: kg, female: female, ibw: ibwKg, useKg: useKg, mgPerKg: mgPerKg, d: d },
-      });
-    }
-    if (kind === 'predict') {
-      const kg = r.step(52, 96, 0.5);
-      const vdPerKg = r.pick([0.25, 0.3]);
-      const vd = vdPerKg * kg;
-      const t12 = r.step(2, 8, 0.5);
-      const k = kFromHalfLife(t12);
-      const tau = r.pick([8, 12, 24, 36]);
-      const tinf = r.pick([0.5, 1]);
-      const d = r.pick([80, 100, 120, 160, 200, 240, 320, 400, 480]);
-      const ss = ssInfusion(d, vd, k, tau, tinf);
-      if (ss[0] > 40 || ss[1] < 0.05 || ss[1] > 12) again();
-      const auc = auc24FromLevels(ss[0], ss[1], k, tinf, tau);
-      halfSafe(ss[0], 2); halfSafe(ss[1], 2); halfSafe(auc, 2);
-      return tb({
-        prompt: 'A patient weighing ' + fx(kg, 1) + ' kg is given ' + d + ' mg of gentamicin as a ' + fx(tinf, 1) +
-          '-hour infusion every ' + tau + ' hours. For this problem take the volume of distribution as ' +
-          fx(vdPerKg, 2) + ' L/kg and the half-life as ' + fx(t12, 1) +
-          ' hours. Complete the table for steady state; give every value to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Peak at the end of the infusion (mg/L)', { v: roundTo(ss[0], 2), tol: 0.005 }],
-          ['Trough at the end of the interval (mg/L)', { v: roundTo(ss[1], 2), tol: 0.005 }],
-          ['Area under the curve over 24 hours (mg·h/L)', { v: roundTo(auc, 2), tol: Math.max(0.005, auc * 0.002) }]],
-        hints: ['Build the peak from the infusion rate, the volume and the two exponential terms, then carry it down.',
-          'The area over one interval is the infusion trapezoid plus (peak − trough)/k; scale it to 24 hours.'],
-        why: 'The volume of distribution is ' + fx(vdPerKg, 2) + ' × ' + fx(kg, 1) + ' = ' + fx(vd, 1) +
-          ' L and k = ln 2 / ' + fx(t12, 1) + ' = ' + fx(k, 4) + ' h⁻¹. The steady-state peak is (' + d + '/' +
-          fx(tinf, 1) + ') / (' + fx(k, 4) + ' × ' + fx(vd, 1) + ') × (1 − e^(−k t_inf)) / (1 − e^(−kτ)) = ' +
-          fx(ss[0], 2) + ' mg/L, and it falls over ' + fx(tau - tinf, 1) + ' hours to ' + fx(ss[1], 2) +
-          ' mg/L. The area over one interval is ' + fx(tinf * (ss[0] + ss[1]) / 2, 2) + ' + (' + fx(ss[0], 2) + ' − ' +
-          fx(ss[1], 2) + ')/' + fx(k, 4) + ' = ' + fx(tinf * (ss[1] + ss[0]) / 2 + (ss[0] - ss[1]) / k, 2) +
-          ' mg·h/L, which over 24 hours is ' + fx(auc, 2) + ' mg·h/L. Extended-interval dosing aims at a high peak and ' +
-          'a trough low enough to let the kidney and the inner ear recover, so a predicted trough is as much a safety ' +
-          'check as the peak is an efficacy one.',
-        meta: { kind: 'predict', kg: kg, vdPerKg: vdPerKg, vd: vd, t12: t12, k: k, tau: tau, tinf: tinf, d: d,
-          cmax: ss[0], cmin: ss[1], auc: auc },
-      });
-    }
-    // conventional three-times-daily dosing from a daily amount
-    const kg = r.step(52, 96, 0.5);
-    const perKgDay = r.pick([4.5, 5, 5.5, 6, 7]);
-    const perDay = perKgDay * kg;
-    const times = 3;
-    const each = perDay / times;
-    // the volume is printed to one decimal, so it is rounded there before the peak is worked out from it
-    const vd = roundTo(r.pick([0.25, 0.3]) * kg, 1);
-    const peak = each / vd;
-    halfSafe(each, 1); halfSafe(peak, 2);
-    // each wrong choice is one recognisable slip; none may repeat another, or every draw would be rejected
-    const wrong = [perDay / vd, each / kg, each / (vd * times)].map(function (v) { return roundTo(v, 2); });
-    const vals = [roundTo(peak, 2)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'A patient weighing ' + fx(kg, 1) + ' kg is prescribed gentamicin ' + fx(perKgDay, 1) +
-        ' mg/kg/day in three equal doses. For this problem take the volume of distribution as ' + fx(vd, 1) +
-        ' L and ignore the drug remaining from earlier doses. What peak concentration does one dose give immediately ' +
-        'after it is in, to two decimal places?',
-      right: fx(peak, 2) + ' mg/L',
-      wrong: [fx(wrong[0], 2) + ' mg/L', fx(wrong[1], 2) + ' mg/L', fx(wrong[2], 2) + ' mg/L'],
-      hints: ['A mg/kg/day order is for the whole day: find the amount in one dose first.',
-        'Then C = dose ÷ Vd.'],
-      why: 'The day\u2019s dose is ' + fx(perKgDay, 1) + ' × ' + fx(kg, 1) + ' = ' + fx(perDay, 1) +
-        ' mg, so each of the three doses is ' + fx(each, 1) + ' mg and the peak it gives is ' + fx(each, 1) + ' / ' +
-        fx(vd, 1) + ' = ' + fx(peak, 2) + ' mg/L. ' + fx(wrong[0], 2) +
-        ' is what the whole day\u2019s dose would give at once, which is the arithmetic behind extended-interval ' +
-        'dosing: the same daily amount in one dose gives a peak about three times as high and a trough far lower, ' +
-        'which is the trade the two schedules make.',
-      meta: { kind: 'convert', kg: kg, perKgDay: perKgDay, perDay: perDay, each: each, vd: vd, peak: peak },
-    });
-  };
-
-  // ---------- week 6: individualizing aminoglycosides from levels ----------
-  G['D13-06'] = function (r) {
-    const kind = r.pick(['sz', 'newdose', 'newtau']);
-    const tinf = r.pick([0.5, 1]);
-    const tau = r.pick([8, 12, 24]);
-    // the two kinds that are given the parameters draw them at the precision their prompts print, so that the
-    // learner's k and Vd are the key's k and Vd; only the Sawchuk-Zaske kind works them out from levels
-    const pk = kind === 'sz' ? null
-      : { k: roundTo(r.step(0.03, 0.35, 0.0005), 4), vd: roundTo(r.step(10, 60, 0.25), 2) };
-    if (kind === 'sz') {
-      // two levels around a dose, both drawn at the precision the prompt prints them
-      const d = r.pick([80, 100, 120, 140, 160, 180, 200]);
-      const t1 = tinf + r.pick([0.5, 1]);
-      const t2 = r.pick([tau - 1, tau - 0.5]);
-      const c1 = r.step(3, 12, 0.1);
-      const c2 = r.step(0.4, 2.5, 0.1);
-      if (!(c2 < c1 * 0.6) || !(t2 > t1 + 2)) again();
-      const sz = levelsToParameters(c1, t1, c2, t2, d, tinf, tau);
-      if (sz.tHalf < 1 || sz.tHalf > 14 || sz.vd < 8 || sz.vd > 60) again();
-      const pk = sz;
-      halfSafe(pk.tHalf, 2); halfSafe(pk.vd, 2); halfSafe(pk.cl, 2);
-      return tb({
-        prompt: 'A patient on gentamicin ' + d + ' mg as a ' + fx(tinf, 1) + '-hour infusion every ' + tau +
-          ' hours has two levels drawn at steady state: ' + fx(c1, 1) + ' mg/L at ' + fx(t1, 1) + ' hours and ' +
-          fx(c2, 1) + ' mg/L at ' + fx(t2, 1) + ' hours, both measured from the start of the infusion. Complete the ' +
-          'table; give every value to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Half-life (hours)', { v: roundTo(pk.tHalf, 2), tol: 0.005 }],
-          ['Volume of distribution (L)', { v: roundTo(pk.vd, 2), tol: Math.max(0.005, pk.vd * 0.002) }],
-          ['Clearance (L/h)', { v: roundTo(pk.cl, 2), tol: Math.max(0.005, pk.cl * 0.002) }]],
-        hints: ['The two levels give the rate constant first: k = ln(C₁/C₂) ÷ (t₂ − t₁).',
-          'Extrapolate back to the end of the infusion for the peak, forward for the trough, then use the infusion ' +
-            'equation to get the volume.'],
-        why: 'k = ln(' + fx(c1, 1) + '/' + fx(c2, 1) + ') / (' + fx(t2, 1) + ' − ' + fx(t1, 1) + ') = ' +
-          fx(pk.k, 4) + ' h⁻¹, a half-life of ' + fx(pk.tHalf, 2) + ' hours. Extrapolating back to the end of the ' +
-          'infusion gives a peak of ' + fx(pk.cmax, 2) + ' mg/L and forward to the end of the interval a trough of ' +
-          fx(pk.cmin, 2) + ' mg/L. Putting those into the steady-state infusion equation gives Vd = ' + fx(pk.vd, 2) +
-          ' L, and clearance is k Vd = ' + fx(pk.k, 4) + ' × ' + fx(pk.vd, 2) + ' = ' + fx(pk.cl, 2) +
-          ' L/h. These are this patient\u2019s own parameters rather than the population\u2019s, which is the whole ' +
-          'point of drawing two levels: the next dose can be built from them.',
-        meta: { kind: 'sz', d: d, tinf: tinf, tau: tau, t1: t1, t2: t2, c1: c1, c2: c2,
-          k: pk.k, tHalf: pk.tHalf, vd: pk.vd, cl: pk.cl, cmax: pk.cmax, cmin: pk.cmin },
-      });
-    }
-    if (kind === 'newdose') {
-      const targetPeak = r.step(6, 20, 0.5);
-      const newTau = r.pick([8, 12, 24, 36]);
-      const nd = doseForPeak(targetPeak, pk.k, pk.vd, tinf, newTau);
-      if (nd > 900) again();
-      halfSafe(nd, 1);
-      return num({
-        prompt: 'From two levels, a patient on gentamicin has an elimination rate constant of ' + fx(pk.k, 4) +
-          ' h⁻¹ and a volume of distribution of ' + fx(pk.vd, 2) + ' L. The team wants a steady-state peak of ' +
-          fx(targetPeak, 1) + ' mg/L at the end of a ' + fx(tinf, 1) + '-hour infusion given every ' + newTau +
-          ' hours. What dose does that need? Give your answer to the nearest 0.1 mg.',
-        answer: fx(nd, 1), tol: '0.05', unit: 'mg',
-        hints: ['Rearrange the steady-state infusion equation for the dose.',
-          'Dose = C_peak × k × Vd × t_inf × (1 − e^(−kτ)) ÷ (1 − e^(−k t_inf)).'],
-        why: 'Dose = ' + fx(targetPeak, 1) + ' × ' + fx(pk.k, 4) + ' × ' + fx(pk.vd, 2) + ' × ' + fx(tinf, 1) +
-          ' × (1 − e^(−' + fx(pk.k, 4) + ' × ' + newTau + ')) / (1 − e^(−' + fx(pk.k, 4) + ' × ' + fx(tinf, 1) +
-          ')) = ' + fx(nd, 1) + ' mg, which would be rounded to a convenient amount and then confirmed with a level. ' +
-          'Because the dose is built from this patient\u2019s own k and Vd, it carries their kidney function and body ' +
-          'water with it, which a weight-based dose does only on average.',
-        meta: { kind: 'newdose', k: pk.k, vd: pk.vd, tinf: tinf, tau: newTau, target: targetPeak, d: nd },
-      });
-    }
-    // the interval that lets the concentration fall from one target to another
-    const cmaxT = r.step(8, 24, 0.5);
-    const cminT = r.step(0.5, 2.5, 0.1);
-    if (!(cminT < cmaxT * 0.3)) again();
-    const newTau = intervalForTargets(pk.k, cmaxT, cminT, tinf);
-    if (newTau > 72) again();
-    halfSafe(newTau, 2);
-    const wrong = [Math.log(cmaxT / cminT) / pk.k, newTau - 2 * tinf, Math.log(cmaxT / cminT) / pk.k + 2 * tinf]
-      .map(function (v) { return roundTo(v, 2); });
-    const vals = [roundTo(newTau, 2)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'A patient on gentamicin has an elimination rate constant of ' + fx(pk.k, 4) +
-        ' h⁻¹ from two measured levels. The team wants a peak of ' + fx(cmaxT, 1) +
-        ' mg/L at the end of a ' + fx(tinf, 1) + '-hour infusion and a trough of ' + fx(cminT, 1) +
-        ' mg/L just before the next dose. What dosing interval does that need, to two decimal places?',
-      right: fx(newTau, 2) + ' hours',
-      wrong: [fx(wrong[0], 2) + ' hours', fx(wrong[1], 2) + ' hours', fx(wrong[2], 2) + ' hours'],
-      hints: ['Work out how long the fall from the peak to the trough takes.',
-        'Then remember the infusion itself is part of the interval: τ = ln(C_peak/C_trough)/k + t_inf.'],
-      why: 'The fall from ' + fx(cmaxT, 1) + ' to ' + fx(cminT, 1) + ' mg/L takes ln(' + fx(cmaxT, 1) + '/' +
-        fx(cminT, 1) + ') / ' + fx(pk.k, 4) + ' = ' + fx(Math.log(cmaxT / cminT) / pk.k, 2) +
-        ' hours, and the infusion adds ' + fx(tinf, 1) + ' hours, giving ' + fx(newTau, 2) +
-        ' hours, which in practice becomes the nearest workable interval. ' + fx(wrong[0], 2) +
-        ' leaves the infusion time out, which shortens every interval it is used on and lifts the trough.',
-      meta: { kind: 'newtau', k: pk.k, tinf: tinf, cmaxT: cmaxT, cminT: cminT, tau: newTau },
-    });
-  };
-
-  // ---------- week 7: vancomycin, AUC-guided dosing ----------
-  G['D13-07'] = function (r) {
-    const kind = r.pick(['cl', 'auc', 'dose']);
-    const crclNow = r.step(30, 140, 1);
-    const factor = r.pick([0.65, 0.7, 0.75, 0.8]);
-    // mL/min to L/h, rounded to the two decimals every prompt below prints, so the stated clearance is the one used
-    const clLh = roundTo(factor * crclNow * 60 / 1000, 2);
-    if (kind === 'cl') {
-      halfSafe(clLh, 2);
-      return num({
-        prompt: 'For this problem, estimate vancomycin clearance as ' + fx(factor, 2) +
-          ' times creatinine clearance. A patient\u2019s creatinine clearance is ' + crclNow +
-          ' mL/min. What is the estimated vancomycin clearance in litres per hour, to two decimal places?',
-        answer: fx(clLh, 2), tol: '0.005', unit: 'L/h',
-        hints: ['Scale the creatinine clearance by the stated factor first, and keep the units in mL/min.',
-          'Then convert: 1 mL/min is 60 mL/h, which is 0.06 L/h.'],
-        why: 'Vancomycin clearance is ' + fx(factor, 2) + ' × ' + crclNow + ' = ' + fx(factor * crclNow, 2) +
-          ' mL/min, and × 60 / 1000 gives ' + fx(clLh, 2) + ' L/h. Nearly all of a vancomycin dose leaves unchanged in ' +
-          'the urine, which is why its clearance tracks the kidney so closely and why a changing creatinine matters more ' +
-          'for this drug than for one the liver clears.',
-        meta: { kind: 'cl', crcl: crclNow, factor: factor, cl: clLh },
-      });
-    }
-    if (kind === 'auc') {
-      const perDose = r.pick([500, 750, 1000, 1250, 1500, 1750, 2000]);
-      const tau = r.pick([8, 12, 24]);
-      const daily = perDose * 24 / tau;
-      const auc = daily / clLh;
-      if (auc < 150 || auc > 1200) again();
-      halfSafe(auc, 1);
-      return num({
-        prompt: 'A patient whose vancomycin clearance is estimated as ' + fx(clLh, 2) + ' L/h is given ' + perDose +
-          ' mg every ' + tau + ' hours. What area under the curve over 24 hours does that predict at steady state? ' +
-          'Give your answer to one decimal place.',
-        answer: fx(auc, 1), tol: '0.05', unit: 'mg·h/L',
-        hints: ['Find the amount given in 24 hours first.',
-          'At steady state the 24-hour area is the daily dose divided by clearance.'],
-        why: 'The daily dose is ' + perDose + ' × 24/' + tau + ' = ' + fmtc(daily, 0) + ' mg, so the 24-hour area is ' +
-          fmtc(daily, 0) + ' / ' + fx(clLh, 2) + ' = ' + fx(auc, 1) + ' mg·h/L. The area depends on the total given in ' +
-          'a day and on clearance, and not on how the day is divided: ' + perDose + ' mg every ' + tau +
-          ' hours and ' + fmtc(daily / 2, 0) + ' mg every 12 hours give the same area, with different peaks and troughs.',
-        meta: { kind: 'auc', cl: clLh, perDose: perDose, tau: tau, daily: daily, auc: auc },
-      });
-    }
-    // the dose for a target area
-    const targetAuc = r.step(400, 600, 25);
-    const tau = r.pick([8, 12, 24]);
-    const daily = targetAuc * clLh;
-    const perDose = daily * tau / 24;
-    if (perDose < 250 || perDose > 2500) again();
-    halfSafe(perDose, 1);
-    const wrong = [targetAuc * clLh, perDose * 24 / tau / 2, targetAuc * clLh * tau / 12]
-      .map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(perDose, 1)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'A patient whose vancomycin clearance is estimated as ' + fx(clLh, 2) +
-        ' L/h is to be dosed to a 24-hour area under the curve of ' + targetAuc + ' mg·h/L, given every ' + tau +
-        ' hours. What amount in each dose does that need, to the nearest 0.1 mg?',
-      right: fmtc(perDose, 1) + ' mg',
-      wrong: [fmtc(wrong[0], 1) + ' mg', fmtc(wrong[1], 1) + ' mg', fmtc(wrong[2], 1) + ' mg'],
-      hints: ['The target area and the clearance give the amount for a whole day.',
-        'Then divide the day among its doses: each dose is the daily amount × τ ÷ 24.'],
-      why: 'The daily dose is ' + targetAuc + ' × ' + fx(clLh, 2) + ' = ' + fmtc(daily, 1) + ' mg, so each dose ' +
-        'given every ' + tau + ' hours is ' + fmtc(daily, 1) + ' × ' + tau + '/24 = ' + fmtc(perDose, 1) +
-        ' mg, which would be rounded to a practical amount such as ' +
-        [250, 500, 750, 1000, 1250, 1500, 1750, 2000].reduce(function (best, v) {
-          return Math.abs(v - perDose) < Math.abs(best - perDose) ? v : best; }, 1000) + ' mg. ' +
-        fmtc(wrong[0], 1) + ' is the amount for the whole day, which given every ' + tau + ' hours would deliver ' +
-        fx(24 / tau, 1) + ' times the intended area.',
-      meta: { kind: 'dose', cl: clLh, targetAuc: targetAuc, tau: tau, daily: daily, perDose: perDose },
-    });
-  };
-
-  // ---------- week 8: vancomycin levels, Bayesian methods and toxicity ----------
-  G['D13-08'] = function (r) {
-    const kind = r.pick(['area', 'newtrough', 'ratio']);
-    const tinf = r.pick([1, 1.5, 2]);
-    const tau = r.pick([8, 12, 24]);
-    const peak = r.step(18, 40, 0.5);
-    const trough = r.step(5, 18, 0.5);
-    if (!(trough < peak * 0.75)) again();
-    const k = Math.log(peak / trough) / (tau - tinf);
-    if (k < 0.02 || k > 0.3) again();
-    if (kind === 'area') {
-      const during = tinf * (peak + trough) / 2;
-      const after = (peak - trough) / k;
-      const auc24 = (during + after) * 24 / tau;
-      if (auc24 < 200 || auc24 > 1000) again();
-      halfSafe(during, 2); halfSafe(after, 2); halfSafe(auc24, 2);
-      return tb({
-        prompt: 'A patient on vancomycin, given as a ' + fx(tinf, 1) + '-hour infusion every ' + tau +
-          ' hours, has a steady-state peak of ' + fx(peak, 1) + ' mg/L at the end of an infusion and a trough of ' +
-          fx(trough, 1) + ' mg/L just before the next dose. Taking the rise during the infusion as a straight line, ' +
-          'complete the table; give every value to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Area during the infusion (mg·h/L)', { v: roundTo(during, 2), tol: 0.005 }],
-          ['Area from the end of the infusion to the trough (mg·h/L)', { v: roundTo(after, 2), tol: Math.max(0.005, after * 0.002) }],
-          ['Area over 24 hours (mg·h/L)', { v: roundTo(auc24, 2), tol: Math.max(0.005, auc24 * 0.002) }]],
-        hints: ['The infusion part is a trapezoid: the average of the two concentrations times the infusion time.',
-          'The falling part is (peak − trough) ÷ k, with k from the two levels; then scale one interval to 24 hours.'],
-        why: 'k = ln(' + fx(peak, 1) + '/' + fx(trough, 1) + ') / (' + tau + ' − ' + fx(tinf, 1) + ') = ' + fx(k, 4) +
-          ' h⁻¹. The infusion trapezoid is ' + fx(tinf, 1) + ' × (' + fx(peak, 1) + ' + ' + fx(trough, 1) + ')/2 = ' +
-          fx(during, 2) + ' mg·h/L, and the falling part is (' + fx(peak, 1) + ' − ' + fx(trough, 1) + ')/' + fx(k, 4) +
-          ' = ' + fx(after, 2) + ' mg·h/L. One interval therefore holds ' + fx(during + after, 2) +
-          ' mg·h/L, and 24 hours holds ' + fx(during + after, 2) + ' × 24/' + tau + ' = ' + fx(auc24, 2) +
-          ' mg·h/L. Two levels give the area directly; a Bayesian program does the same job from one level by bringing ' +
-          'the population\u2019s parameters to bear, which is why it needs fewer samples and why it must be told the ' +
-          'real dose and sample times.',
-        meta: { kind: 'area', tinf: tinf, tau: tau, peak: peak, trough: trough, k: k,
-          during: during, after: after, auc24: auc24 },
-      });
-    }
-    if (kind === 'newtrough') {
-      const oldDose = r.pick([750, 1000, 1250, 1500]);
-      const newDose = r.pick([500, 750, 1000, 1250, 1500, 1750]);
-      if (newDose === oldDose) again();
-      const nt = trough * newDose / oldDose;
-      halfSafe(nt, 2);
-      return num({
-        prompt: 'A patient on vancomycin ' + oldDose + ' mg every ' + tau + ' hours has a steady-state trough of ' +
-          fx(trough, 1) + ' mg/L. The dose is changed to ' + newDose + ' mg every ' + tau +
-          ' hours, with no change in clearance or in the interval. What trough does that predict at the new steady ' +
-          'state? Give your answer to two decimal places.',
-        answer: fx(nt, 2), tol: '0.005', unit: 'mg/L',
-        hints: ['Nothing about the patient has changed, so the kinetics are still first order and linear.',
-          'Concentrations then scale with the dose: multiply by the ratio of the new dose to the old.'],
-        why: 'The dose ratio is ' + newDose + '/' + oldDose + ' = ' + fx(newDose / oldDose, 3) + ', so the trough ' +
-          'becomes ' + fx(trough, 1) + ' × ' + fx(newDose / oldDose, 3) + ' = ' + fx(nt, 2) +
-          ' mg/L. This proportionality holds only while elimination stays first order and the interval is unchanged: ' +
-          'change the interval as well and the peak and trough move differently, because the interval decides how far ' +
-          'the concentration falls between doses while the dose decides how high it starts.',
-        meta: { kind: 'newtrough', tau: tau, trough: trough, oldDose: oldDose, newDose: newDose, newTrough: nt },
-      });
-    }
-    // the area to MIC ratio
-    const auc24 = r.step(300, 700, 10);
-    const mic = r.pick([0.5, 1, 2]);
-    const ratio = auc24 / mic;
-    halfSafe(ratio, 1);
-    const wrong = [auc24 * mic, ratio / 24, auc24 / (mic * 2)].map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(ratio, 1)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'A patient on vancomycin has an area under the curve over 24 hours of ' + fx(auc24, 0) +
-        ' mg·h/L, and the organism\u2019s minimum inhibitory concentration is reported as ' + fx(mic, 1) +
-        ' mg/L. What is the ratio of the area to the minimum inhibitory concentration, to one decimal place?',
-      right: fmtc(ratio, 1),
-      wrong: [fmtc(wrong[0], 1), fmtc(wrong[1], 1), fmtc(wrong[2], 1)],
-      hints: ['The ratio is the area divided by the concentration that stops the organism growing.',
-        'The units cancel, so the answer has none.'],
-      why: fx(auc24, 0) + ' / ' + fx(mic, 1) + ' = ' + fmtc(ratio, 1) +
-        '. The ratio matters because the same area is adequate against a susceptible organism and inadequate against a ' +
-        'less susceptible one: doubling the reported minimum inhibitory concentration halves the ratio without the ' +
-        'patient or the dose changing at all. A reported value also carries method-to-method variation, which is one ' +
-        'reason protocols are written around an area rather than around a ratio alone.',
-      meta: { kind: 'ratio', auc24: auc24, mic: mic, ratio: ratio },
-    });
-  };
-
-  // ---------- week 9: phenytoin and other antiseizure drugs ----------
-  G['D13-09'] = function (r) {
-    const kind = r.pick(['albumin', 'mmdose', 'uremic']);
-    if (kind === 'albumin') {
-      const measured = r.step(4, 18, 0.1);
-      const alb = r.step(1.8, 3.4, 0.1);
-      const corrected = measured / (0.2 * alb + 0.1);
-      halfSafe(corrected, 2);
-      return num({
-        prompt: 'A patient taking phenytoin has a total concentration of ' + fx(measured, 1) +
-          ' mg/L and a serum albumin of ' + fx(alb, 1) + ' g/dL, with normal kidney function. For this problem ' +
-          'correct the concentration with C_corrected = C_measured ÷ (0.2 × albumin + 0.1). What is the corrected ' +
-          'concentration? Give your answer to two decimal places.',
-        answer: fx(corrected, 2), tol: '0.005', unit: 'mg/L',
-        hints: ['Work out the bracket first: 0.2 × albumin + 0.1.',
-          'Then divide the measured concentration by it.'],
-        why: '0.2 × ' + fx(alb, 1) + ' + 0.1 = ' + fx(0.2 * alb + 0.1, 3) + ', so the corrected concentration is ' +
-          fx(measured, 1) + ' / ' + fx(0.2 * alb + 0.1, 3) + ' = ' + fx(corrected, 2) +
-          ' mg/L. A low albumin leaves less protein to bind phenytoin, so a larger share of the total is free and ' +
-          'active: the measured total understates what the patient is exposed to. The correction is an estimate, and ' +
-          'where the decision is close a free phenytoin concentration answers the question directly.',
-        meta: { kind: 'albumin', measured: measured, alb: alb, corrected: corrected },
-      });
-    }
-    if (kind === 'mmdose') {
-      const vmax = r.step(400, 900, 20);
-      const km = r.step(2, 12, 0.5);
-      const target = r.step(8, 20, 0.5);
-      const rate = mmRate(target, vmax, km);
-      if (rate > vmax * 0.95) again();
-      halfSafe(rate, 1);
-      return num({
-        prompt: 'For this problem, a patient\u2019s phenytoin kinetics are described by V_max = ' + fx(vmax, 0) +
-          ' mg/day and K_m = ' + fx(km, 1) + ' mg/L. What daily dose gives a steady-state total concentration of ' +
-          fx(target, 1) + ' mg/L? Give your answer to the nearest 0.1 mg/day.',
-        answer: fx(rate, 1), tol: '0.05', unit: 'mg/day',
-        hints: ['At steady state what goes in equals what is metabolised.',
-          'Rate = V_max × Css ÷ (K_m + Css).'],
-        why: 'Rate = ' + fx(vmax, 0) + ' × ' + fx(target, 1) + ' / (' + fx(km, 1) + ' + ' + fx(target, 1) + ') = ' +
-          fmtc(rate, 1) + ' mg/day, which would be given as a practical daily amount from the capsule strengths ' +
-          'available. The relationship is not a straight line: raising the target from ' + fx(target, 1) + ' to ' +
-          fx(target + 5, 1) + ' mg/L needs ' + fmtc(mmRate(target + 5, vmax, km) - rate, 1) +
-          ' mg/day more, and because the dose is near V_max a further small increase can lift the concentration a long ' +
-          'way. This is why phenytoin is changed in small steps with a level after each.',
-        meta: { kind: 'mmdose', vmax: vmax, km: km, target: target, rate: rate },
-      });
-    }
-    // the correction when kidney function is poor
-    const measured = r.step(4, 18, 0.1);
-    const alb = r.step(1.8, 3.4, 0.1);
-    const uremic = measured / (0.1 * alb + 0.1);
-    const normalCorr = measured / (0.2 * alb + 0.1);
-    halfSafe(uremic, 2);
-    const wrong = [normalCorr, measured / (0.1 * alb), measured * (0.1 * alb + 0.1)]
-      .map(function (v) { return roundTo(v, 2); });
-    const vals = [roundTo(uremic, 2)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'A patient taking phenytoin has a total concentration of ' + fx(measured, 1) +
-        ' mg/L, a serum albumin of ' + fx(alb, 1) + ' g/dL and a creatinine clearance below 10 mL/min. For this ' +
-        'problem use C_corrected = C_measured ÷ (0.1 × albumin + 0.1) when creatinine clearance is below 10 mL/min, ' +
-        'and ÷ (0.2 × albumin + 0.1) otherwise. What is the corrected concentration, to two decimal places?',
-      right: fx(uremic, 2) + ' mg/L',
-      wrong: [fx(wrong[0], 2) + ' mg/L', fx(wrong[1], 2) + ' mg/L', fx(wrong[2], 2) + ' mg/L'],
-      hints: ['Read the condition before you choose the coefficient.',
-        'Poor kidney function changes the binding further, so the coefficient is halved.'],
-      why: 'This patient\u2019s clearance is below 10 mL/min, so the coefficient is 0.1: 0.1 × ' + fx(alb, 1) +
-        ' + 0.1 = ' + fx(0.1 * alb + 0.1, 3) + ' and the corrected concentration is ' + fx(measured, 1) + ' / ' +
-        fx(0.1 * alb + 0.1, 3) + ' = ' + fx(uremic, 2) + ' mg/L. Using the ordinary coefficient would have given ' +
-        fx(normalCorr, 2) + ' mg/L, an underestimate: in kidney failure, retained substances displace phenytoin from ' +
-        'albumin as well, so the same total concentration carries still more free drug.',
-      meta: { kind: 'uremic', measured: measured, alb: alb, uremic: uremic, normal: normalCorr },
-    });
-  };
-
-  // ---------- week 10: digoxin, lithium and the immunosuppressants ----------
-  G['D13-10'] = function (r) {
-    const kind = r.pick(['digvd', 'digdose', 'lithium']);
-    if (kind === 'digvd') {
-      const kg = r.step(45, 110, 0.5);
-      const cc = r.step(15, 110, 1);
-      const vd = 3.8 * kg + 3.1 * cc;
-      halfSafe(vd, 1);
-      return num({
-        prompt: 'For this problem, estimate the volume of distribution of digoxin as Vd = 3.8 × weight in kg + 3.1 × ' +
-          'creatinine clearance in mL/min, in litres. A patient weighs ' + fx(kg, 1) +
-          ' kg and has a creatinine clearance of ' + cc + ' mL/min. What is the estimated volume of distribution, ' +
-          'to one decimal place?',
-        answer: fx(vd, 1), tol: '0.05', unit: 'L',
-        hints: ['Put the weight through the first term and the clearance through the second, then add them.',
-          'Both terms are in litres, so no conversion is needed.'],
-        why: '3.8 × ' + fx(kg, 1) + ' = ' + fx(3.8 * kg, 1) + ' L and 3.1 × ' + cc + ' = ' + fx(3.1 * cc, 1) +
-          ' L, which add to ' + fx(vd, 1) + ' L. A volume of several hundred litres is far larger than the body, and ' +
-          'that is the point: digoxin sits in cardiac and skeletal muscle rather than in plasma, so a level drawn ' +
-          'before distribution is complete reads high and says nothing useful. The clearance term is in the equation ' +
-          'because poor kidney function reduces tissue binding as well as elimination.',
-        meta: { kind: 'digvd', kg: kg, crcl: cc, vd: vd },
-      });
-    }
-    if (kind === 'digdose') {
-      const vd = r.step(200, 640, 5);
-      const target = r.step(0.6, 1.2, 0.1);          // mcg/L, printed to one decimal
-      const f = r.pick([1, 0.7, 0.8]);
-      const ld = target * vd / f;
-      halfSafe(ld, 1);
-      const wrong = [target * vd, target * vd * f, ld / 1000].map(function (v) { return roundTo(v, 1); });
-      const vals = [roundTo(ld, 1)].concat(wrong);
-      if (!spread(vals, 0.05)) again();
-      return mc(r, {
-        prompt: 'A patient has an estimated digoxin volume of distribution of ' + fx(vd, 0) +
-          ' L. For this problem the target concentration is ' + fx(target, 1) +
-          ' mcg/L and the bioavailability of the formulation being used is ' + fx(f, 2) +
-          '. What total loading dose does that need, to the nearest 0.1 microgram?',
-        right: fmtc(ld, 1) + ' micrograms',
-        wrong: [fmtc(wrong[0], 1) + ' micrograms', fmtc(wrong[1], 1) + ' micrograms', fmtc(wrong[2], 1) + ' micrograms'],
-        hints: ['A loading dose fills the volume of distribution to the target concentration.',
-          'Then divide by bioavailability, because only that fraction of what is given arrives.'],
-        why: 'Target × Vd = ' + fx(target, 1) + ' × ' + fx(vd, 0) + ' = ' + fmtc(target * vd, 1) +
-          ' micrograms must reach the circulation, and since only ' + fx(f, 2) + ' of what is given arrives, the dose ' +
-          'is ' + fmtc(target * vd, 1) + ' / ' + fx(f, 2) + ' = ' + fmtc(ld, 1) +
-          ' micrograms. Dividing by bioavailability makes the dose larger, and multiplying by it, which gives ' +
-          fmtc(wrong[1], 1) + ' micrograms, is the slip to watch for. In practice a load like this is given in ' +
-          'divided doses hours apart, with the patient reassessed between them.',
-        meta: { kind: 'digdose', vd: vd, target: target, f: f, ld: ld },
-      });
-    }
-    // lithium at steady state
-    const cl = r.step(0.8, 2.4, 0.05);               // L/h, printed to two decimals
-    const perDose = r.pick([300, 600, 900, 1200]);
-    const tau = r.pick([12, 24]);
-    const mw = 36.9;                                  // lithium carbonate: mmol of lithium per 36.9 mg
-    const mmolPerDose = perDose / mw;
-    const css = mmolPerDose * 24 / tau / (cl * 24);
-    if (css < 0.3 || css > 1.6) again();
-    halfSafe(css, 2);
-    return num({
-      prompt: 'For this problem, take ' + fx(mw, 1) + ' mg of lithium carbonate as supplying 1 mmol of lithium, and a ' +
-        'patient\u2019s lithium clearance as ' + fx(cl, 2) + ' L/h. The patient takes ' + perDose +
-        ' mg of lithium carbonate every ' + tau + ' hours. What average steady-state concentration does that predict? ' +
-        'Give your answer in mmol/L, to two decimal places.',
-      answer: fx(css, 2), tol: '0.005', unit: 'mmol/L',
-      hints: ['Turn the dose into millimoles of lithium first, then into millimoles a day.',
-        'The average concentration is the amount given per hour divided by clearance.'],
-      why: 'Each dose supplies ' + perDose + ' / ' + fx(mw, 1) + ' = ' + fx(mmolPerDose, 2) +
-        ' mmol of lithium, so the day supplies ' + fx(mmolPerDose * 24 / tau, 2) + ' mmol. Dividing by the clearance ' +
-        'over a day, ' + fx(cl, 2) + ' × 24 = ' + fx(cl * 24, 1) + ' L, gives ' + fx(css, 2) +
-        ' mmol/L. Lithium is reported in millimoles per litre, cleared almost entirely by the kidney, and handled like ' +
-        'sodium, so dehydration, a low-salt diet, a thiazide or a non-steroidal anti-inflammatory can raise the ' +
-        'concentration without the dose changing at all.',
-      meta: { kind: 'lithium', cl: cl, perDose: perDose, tau: tau, mmolPerDose: mmolPerDose, css: css },
-    });
-  };
-
-  // ---------- week 11: pharmacogenomics, genotypes and phenotypes ----------
-  G['D13-11'] = function (r) {
-    const kind = r.pick(['score', 'hardy', 'carriers']);
-    const ALLELES = [['*1', 1], ['*2', 1], ['*9', 0.5], ['*10', 0.25], ['*17', 1.5], ['*41', 0.5],
-      ['*3', 0], ['*4', 0], ['*5', 0], ['*6', 0]];
-    if (kind === 'score') {
-      const a = r.pick(ALLELES), b = r.pick(ALLELES);
-      const score = a[1] + b[1];
-      const phen = score === 0 ? 'poor metaboliser' : score <= 1 ? 'intermediate metaboliser'
-        : score <= 2.25 ? 'normal metaboliser' : 'ultrarapid metaboliser';
-      const wrongScores = [score + 0.5, score === 0 ? 1 : Math.max(0, score - 0.5), a[1] * b[1] === 0 ? score + 1 : score * 2]
-        .map(function (v) { return roundTo(v, 2); });
-      const vals = [roundTo(score, 2)].concat(wrongScores);
-      if (!spread(vals, 0.05)) again();
-      const label = function (s) {
-        const p = s === 0 ? 'poor metaboliser' : s <= 1 ? 'intermediate metaboliser'
-          : s <= 2.25 ? 'normal metaboliser' : 'ultrarapid metaboliser';
-        return 'activity score ' + fx(s, 2) + ', ' + p;
-      };
-      return mc(r, {
-        prompt: 'For this problem, score each copy of a gene by its allele: ' +
-          ALLELES.map(function (x) { return x[0] + ' = ' + fx(x[1], 2); }).join(', ') +
-          '. Add the two copies to get the activity score, and read the phenotype from it: 0 is a poor metaboliser, ' +
-          'more than 0 up to 1.00 is an intermediate metaboliser, more than 1.00 up to 2.25 is a normal metaboliser, ' +
-          'and above 2.25 is an ultrarapid metaboliser. A patient carries ' + a[0] + '/' + b[0] +
-          '. What is the activity score and the phenotype it gives?',
-        right: label(score),
-        wrong: [label(wrongScores[0]), label(wrongScores[1]), label(wrongScores[2])],
-        hints: ['Look up each allele separately; the two copies are scored independently.',
-          'Add the two values, then read the band the total falls in.'],
-        why: a[0] + ' scores ' + fx(a[1], 2) + ' and ' + b[0] + ' scores ' + fx(b[1], 2) + ', so the activity score is ' +
-          fx(score, 2) + ', a ' + phen + '. An activity score is a translation, not a measurement: it turns a genotype ' +
-          'into a predicted phenotype so that a dosing recommendation can be written for it, and it says nothing about ' +
-          'the interacting drugs, the organ function or the adherence that also decide what the patient is exposed to. ' +
-          'A strong inhibitor can make a normal metaboliser behave like a poor one.',
-        meta: { kind: 'score', a: a[0], b: b[0], score: score, phenotype: phen },
-      });
-    }
-    if (kind === 'hardy') {
-      const q = r.step(0.05, 0.45, 0.01);            // the variant allele frequency, exact at two decimals
-      const p = 1 - q;
-      const hom = p * p, het = 2 * p * q, varHom = q * q;
-      halfSafe(hom, 4); halfSafe(het, 4); halfSafe(varHom, 4);
-      return tb({
-        prompt: 'In a population the variant allele of a gene has a frequency of ' + fx(q, 2) +
-          '. Assuming Hardy-Weinberg equilibrium, complete the table of expected genotype frequencies; give every ' +
-          'value to four decimal places.',
-        header: ['Genotype', 'Expected frequency'],
-        rows: [['Two reference alleles', { v: roundTo(hom, 4), tol: 0.00005 }],
-          ['One of each', { v: roundTo(het, 4), tol: 0.00005 }],
-          ['Two variant alleles', { v: roundTo(varHom, 4), tol: 0.00005 }]],
-        hints: ['The reference allele frequency is 1 minus the variant frequency.',
-          'The three genotype frequencies are p², 2pq and q², and they add to 1.'],
-        why: 'p = 1 − ' + fx(q, 2) + ' = ' + fx(p, 2) + ', so p² = ' + fx(hom, 4) + ', 2pq = ' + fx(het, 4) +
-          ' and q² = ' + fx(varHom, 4) + '; they add to ' + fx(hom + het + varHom, 4) +
-          '. Notice how much of the variant sits in heterozygotes: at this frequency, ' + fx(100 * het, 1) +
-          '% of people carry one copy and only ' + fx(100 * varHom, 1) +
-          '% carry two. That is why testing for the homozygous genotype alone misses most carriers, and why allele ' +
-          'frequencies differ enough between ancestral populations that a panel designed for one may perform poorly ' +
-          'in another.',
-        meta: { kind: 'hardy', q: q, p: p, hom: hom, het: het, varHom: varHom },
-      });
-    }
-    // how many people in a clinic carry a genotype
-    const freq = r.step(0.01, 0.2, 0.01);
-    const n = r.pick([250, 400, 500, 750, 1000, 1200, 1500, 2000]);
-    const expect = freq * n;
-    halfSafe(expect, 1);
-    return num({
-      prompt: 'A clinic has ' + fmtc(n, 0) + ' patients on a drug whose dosing depends on a genotype. For this ' +
-        'problem the genotype that calls for a changed dose has a frequency of ' + fx(freq, 2) +
-        ' in this population. How many of the clinic\u2019s patients would be expected to carry it? Give your answer ' +
-        'to one decimal place.',
-      answer: fx(expect, 1), tol: '0.05', unit: 'patients',
-      hints: ['An expected count is the frequency times the number of people.',
-        'Keep it as a decimal: the question asks for the expectation, not a whole number of people.'],
-      why: fx(freq, 2) + ' × ' + fmtc(n, 0) + ' = ' + fmtc(expect, 1) +
-        ' patients. An expectation is an average over many clinics like this one, so the actual number varies: with ' +
-        'this many patients the count would commonly fall a few either side. The figure is still what a service plans ' +
-        'around, because it says how often the result will change a prescription and therefore whether pre-emptive ' +
-        'testing is worth building a workflow for.',
-      meta: { kind: 'carriers', freq: freq, n: n, expect: expect },
-    });
-  };
-
-  // ---------- week 12: pharmacogenomics in practice ----------
-  G['D13-12'] = function (r) {
-    const kind = r.pick(['nnt', 'test', 'dosepheno']);
-    if (kind === 'nnt') {
-      const riskGenotyped = r.step(0.02, 0.09, 0.005);
-      const riskUsual = r.step(riskGenotyped + 0.02, riskGenotyped + 0.12, 0.005);
-      const arr = riskUsual - riskGenotyped;
-      const nnt = 1 / arr;
-      if (nnt > 400) again();
-      halfSafe(nnt, 1);
-      return num({
-        prompt: 'In a trial of genotype-guided dosing, ' + fx(100 * riskUsual, 1) +
-          '% of patients dosed in the usual way had the event and ' + fx(100 * riskGenotyped, 1) +
-          '% of those dosed by genotype did. How many patients would have to be dosed by genotype to prevent one ' +
-          'event? Give your answer to one decimal place.',
-        answer: fx(nnt, 1), tol: '0.05', unit: 'patients',
-        hints: ['Find the difference in risk between the two groups first.',
-          'The number needed to treat is 1 divided by that difference.'],
-        why: 'The absolute risk reduction is ' + fx(100 * riskUsual, 1) + '% − ' + fx(100 * riskGenotyped, 1) +
-          '% = ' + fx(100 * arr, 1) + ' percentage points, that is ' + fx(arr, 4) + ', so the number needed to treat ' +
-          'is 1 / ' + fx(arr, 4) + ' = ' + fx(nnt, 1) +
-          ' patients. Whether that is worth doing depends on what the event costs the patient, what the test costs, ' +
-          'how long the result takes and whether the dose can wait for it. A number needed to treat is the honest way ' +
-          'to compare those, and the relative risk reduction, which here sounds like a ' +
-          fx(100 * arr / riskUsual, 0) + '% improvement, is not.',
-        meta: { kind: 'nnt', riskUsual: riskUsual, riskGenotyped: riskGenotyped, arr: arr, nnt: nnt },
-      });
-    }
-    if (kind === 'test') {
-      const tp = r.int(30, 180), fp = r.int(5, 60), fn = r.int(2, 30), tn = r.int(200, 900);
-      const dg = diagnostic(tp, fp, fn, tn);
-      halfSafe(dg.sensitivity, 3); halfSafe(dg.specificity, 3); halfSafe(dg.ppv, 3); halfSafe(dg.npv, 3);
-      return tb({
-        prompt: 'A genotype test for an allele that predicts a severe reaction was compared with sequencing in ' +
-          fmtc(tp + fp + fn + tn, 0) + ' people. It called ' + tp + ' of the carriers correctly and missed ' + fn +
-          ', and it called ' + tn + ' of the non-carriers correctly and wrongly flagged ' + fp +
-          '. Complete the table; give every value to three decimal places.',
-        header: ['Measure', 'Value'],
-        rows: [['Sensitivity', { v: roundTo(dg.sensitivity, 3), tol: 0.0005 }],
-          ['Specificity', { v: roundTo(dg.specificity, 3), tol: 0.0005 }],
-          ['Positive predictive value', { v: roundTo(dg.ppv, 3), tol: 0.0005 }],
-          ['Negative predictive value', { v: roundTo(dg.npv, 3), tol: 0.0005 }]],
-        hints: ['Sensitivity and specificity look along the true state: the carriers, then the non-carriers.',
-          'The predictive values look along the test result instead: everyone the test called positive, then negative.'],
-        why: 'Sensitivity is ' + tp + '/(' + tp + ' + ' + fn + ') = ' + fx(dg.sensitivity, 3) + ' and specificity is ' +
-          tn + '/(' + tn + ' + ' + fp + ') = ' + fx(dg.specificity, 3) + '. Turning to the results instead, the ' +
-          'positive predictive value is ' + tp + '/(' + tp + ' + ' + fp + ') = ' + fx(dg.ppv, 3) +
-          ' and the negative predictive value is ' + tn + '/(' + tn + ' + ' + fn + ') = ' + fx(dg.npv, 3) +
-          '. The first pair belongs to the test and the second to this population: carriers were ' +
-          fx(100 * dg.prevalence, 1) + '% of the people studied, and in a population where they are rarer the same ' +
-          'test would have a lower positive predictive value with sensitivity and specificity unchanged. That is why a ' +
-          'positive result on a screening panel is confirmed before a drug is withheld on the strength of it.',
-        meta: { kind: 'test', tp: tp, fp: fp, fn: fn, tn: tn, sensitivity: dg.sensitivity,
-          specificity: dg.specificity, ppv: dg.ppv, npv: dg.npv },
-      });
-    }
-    // a dose set by phenotype
-    const usual = r.pick([5, 7.5, 10, 15, 20, 25, 30, 40, 50]);
-    const cut = r.pick([0.25, 0.3, 0.35, 0.4, 0.5, 0.6]);
-    const newDose = usual * (1 - cut);
-    halfSafe(newDose, 2);
-    const wrong = [usual * cut, usual * (1 + cut), newDose / (1 - cut)].map(function (v) { return roundTo(v, 2); });
-    const vals = [roundTo(newDose, 2)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'For this problem, a guideline says to reduce the starting dose of a drug by ' + fx(100 * cut, 0) +
-        '% in patients with a particular metaboliser phenotype. A patient with that phenotype would usually be started ' +
-        'on ' + fx(usual, 1) + ' mg a day. What starting dose does the guideline give, to two decimal places?',
-      right: fx(newDose, 2) + ' mg a day',
-      wrong: [fx(wrong[0], 2) + ' mg a day', fx(wrong[1], 2) + ' mg a day', fx(wrong[2], 2) + ' mg a day'],
-      hints: ['A reduction of a percentage leaves the rest of the dose, not that percentage of it.',
-        'Multiply by 1 minus the reduction.'],
-      why: 'Reducing by ' + fx(100 * cut, 0) + '% leaves ' + fx(100 * (1 - cut), 0) + '%: ' + fx(usual, 1) + ' × ' +
-        fx(1 - cut, 2) + ' = ' + fx(newDose, 2) + ' mg a day. Giving ' + fx(100 * cut, 0) + '% of the dose, which is ' +
-        fx(wrong[0], 2) + ' mg, is the commonest reading error in a recommendation worded this way, and the next step ' +
-        'in practice is to find a strength and a schedule that deliver the reduced dose, since a tablet may not divide ' +
-        'to it. A genotype sets the starting dose; the response and any monitoring then guide it from there.',
-      meta: { kind: 'dosepheno', usual: usual, cut: cut, newDose: newDose },
-    });
-  };
-
-  // ===================================================================================================================
-  // D2 Pharmaceutical calculations: a fresh problem for each of the twelve weekly lessons.
-  // Every patient, prescriber and pharmacy is invented; every product strength and protocol value is stated in the
-  // prompt as the value to use for the problem.
-  // ===================================================================================================================
-
-  const d2Name = function (r) { return r.pick(NAMES); };
-  const d2Pharmacy = function (r) { return r.pick(PHARMACIES); };
-  // a patient: age in years, weight in kg (and the pounds a chart might show), height in cm
-  function d2Patient(r, kind) {
-    if (kind === 'child') {
-      const yrs = r.int(2, 11), kg = r.step(12, 38, 0.1);
-      return { who: 'a ' + yrs + '-year-old child', age: yrs, kg: kg, lb: kg * LB_PER_KG, cm: r.int(88, 148), child: true };
-    }
-    const yrs = r.int(24, 86), kg = r.step(48, 112, 0.5);
-    return { who: 'a ' + yrs + '-year-old patient', age: yrs, kg: kg, lb: kg * LB_PER_KG, cm: r.int(152, 188), child: false };
-  }
-  // "2 teaspoonfuls" and the like, with the mL the conversion gives
-  const D2_HOUSEHOLD = [['teaspoonful', 5], ['tablespoonful', 15], ['fluid ounce', 29.57]];
-  const d2Plural = function (word, n) { return n === 1 ? word : (word === 'fluid ounce' ? 'fluid ounces' : word + 's'); };
-
-  // ---------- week 1: units and measurement ----------
-  G['D2-01'] = function (r) {
-    const kind = r.pick(['household', 'mass', 'weight']);
-    if (kind === 'household') {
-      const h = r.pick(D2_HOUSEHOLD), n = r.int(1, 3), days = r.int(5, 14), perDay = r.int(2, 4);
-      const mlPerDose = n * h[1], total = mlPerDose * perDay * days;
-      const bottle = r.pick([60, 100, 120, 150, 200, 240, 300, 473]);
-      const bottles = Math.ceil(total / bottle);
-      if (total > 6 * bottle) again();
-      return num({
-        prompt: 'A prescription for ' + d2Name(r) + ' reads: take ' + n + ' ' + d2Plural(h[0], n) + ' by mouth ' + perDay +
-          ' times a day for ' + days + ' days. Use 1 teaspoonful = 5 mL, 1 tablespoonful = 15 mL and 1 fluid ounce = 29.57 mL. ' +
-          'How many millilitres of the liquid are needed for the full course? Give your answer to the nearest 0.1 mL.',
-        answer: fx(total, 1), tol: '0.05', unit: 'mL',
-        hints: ['Turn one dose into millilitres first, then multiply by the doses a day and the days.',
-          'One dose is ' + n + ' × ' + h[1] + ' mL = ' + fx(mlPerDose, 2) + ' mL.'],
-        why: 'One dose is ' + n + ' × ' + h[1] + ' mL = ' + fx(mlPerDose, 2) + ' mL. At ' + perDay + ' doses a day for ' + days +
-          ' days that is ' + fx(mlPerDose, 2) + ' × ' + perDay + ' × ' + days + ' = ' + fx(total, 1) + ' mL. (A ' + bottle +
-          ' mL bottle would mean dispensing ' + bottles + ' of them, which is how the quantity is actually supplied.)',
-        meta: { kind: 'household', n: n, per: h[1], perDay: perDay, days: days, total: total },
-      });
-    }
-    if (kind === 'mass') {
-      const mg = r.step(0.1, 2.5, 0.05), tabs = r.int(30, 90);
-      const g = mg * tabs / 1000, mcg = mg * 1000;
-      return tb({
-        prompt: 'A pharmacy dispenses ' + tabs + ' tablets of ' + dose(mg, 2) + ' mg each for ' + d2Name(r) +
-          '. Complete the table. Use 1 g = 1,000 mg and 1 mg = 1,000 micrograms. Give every value to three decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Strength of one tablet in micrograms', { v: roundTo(mcg, 3), tol: 0.0005 }],
-          ['Total milligrams in the bottle', { v: roundTo(mg * tabs, 3), tol: 0.0005 }],
-          ['Total grams in the bottle', { v: roundTo(g, 3), tol: 0.0005 }]],
-        hints: ['Multiply by 1,000 to go from milligrams to micrograms; divide by 1,000 to go from milligrams to grams.',
-          'The bottle holds ' + tabs + ' × ' + dose(mg, 2) + ' mg.'],
-        why: 'One tablet is ' + dose(mg, 2) + ' mg = ' + fx(mcg, 3) + ' micrograms. The bottle holds ' + tabs + ' × ' +
-          dose(mg, 2) + ' = ' + fx(mg * tabs, 3) + ' mg, which is ' + fx(g, 3) + ' g. Writing micrograms as "mcg" rather ' +
-          'than with a Greek letter, and keeping the decimal point clear, is what stops a thousand-fold error here.',
-        meta: { kind: 'mass', mg: mg, tabs: tabs, mcg: mcg, g: g },
-      });
-    }
-    const lb = r.step(8, 260, 0.5), kg = lbToKg(lb);
-    const wrong1 = lb * 2.2, wrong2 = lb / 2.54, wrong3 = kg * 2.2;
-    const vals = [kg, wrong1, wrong2, wrong3].map(function (v) { return roundTo(v, 1); });
-    if (!spread(vals, 0.03)) again();
-    return mc(r, {
-      prompt: 'A chart records a weight of ' + fx(lb, 1) + ' lb for ' + d2Patient(r).who +
-        '. Using 1 kg = 2.2 lb, what is the weight in kilograms, to the nearest 0.1 kg?',
-      right: fx(kg, 1) + ' kg',
-      wrong: [fx(wrong1, 1) + ' kg', fx(wrong2, 1) + ' kg', fx(wrong3, 1) + ' kg'],
-      hints: ['Pounds are the larger number of the two, so the kilograms must come out smaller.',
-        'Divide the pounds by 2.2.'],
-      why: fx(lb, 1) + ' lb ÷ 2.2 = ' + fx(kg, 1) + ' kg. Multiplying by 2.2 instead gives ' + fx(wrong1, 1) +
-        ' kg, which is heavier than the patient and is the commonest slip; dividing by 2.54 (the inches-to-centimetres ' +
-        'factor) gives ' + fx(wrong2, 1) + ' kg; and converting back to pounds again gives ' + fx(wrong3, 1) + ' kg.',
-      meta: { kind: 'weight', lb: lb, kg: kg },
-    });
-  };
-
-  // ---------- week 2: ratio, proportion and dimensional analysis ----------
-  G['D2-02'] = function (r) {
-    const kind = r.pick(['proportion', 'volume', 'strength']);
-    if (kind === 'proportion') {
-      const perTab = r.pick([2.5, 5, 10, 12.5, 25, 50, 100]);
-      const want = perTab * r.pick([0.5, 1.5, 2, 2.5, 3]);
-      const tabs = want / perTab;
-      if (Math.abs(tabs - Math.round(tabs)) > 0.001 && Math.abs(tabs * 2 - Math.round(tabs * 2)) > 0.001) again();
-      return num({
-        prompt: 'The pharmacy stocks ' + dose(perTab, 2) + ' mg tablets. A prescriber orders ' + dose(want, 2) +
-          ' mg for one dose. How many tablets is one dose? Give your answer to one decimal place.',
-        answer: fx(tabs, 1), tol: '0.05', unit: 'tablets',
-        hints: ['Set it up so that the milligrams cancel and tablets are left.',
-          'One tablet is ' + dose(perTab, 2) + ' mg, so divide the ordered dose by the strength of a tablet.'],
-        why: dose(want, 2) + ' mg × (1 tablet / ' + dose(perTab, 2) + ' mg) = ' + fx(tabs, 1) + ' tablets. Writing the ' +
-          'conversion as a fraction with milligrams on the bottom is what guarantees the answer comes out in tablets: ' +
-          'multiplying instead of dividing gives ' + fx(want * perTab, 1) + ', which is not a number of tablets at all.',
-        meta: { kind: 'proportion', perTab: perTab, want: want, tabs: tabs },
-      });
-    }
-    if (kind === 'volume') {
-      const perMl = r.pick([2, 5, 10, 20, 25, 40, 50, 100]);
-      const want = r.step(perMl * 0.4, perMl * 6, perMl * 0.2);
-      const ml = want / perMl;
-      if (ml < 0.2 || ml > 30) again();
-      return num({
-        prompt: 'An injection is labelled ' + dose(perMl, 2) + ' mg/mL. An order calls for ' + dose(want, 2) +
-          ' mg. What volume is one dose, to the nearest 0.01 mL?',
-        answer: fx(ml, 2), tol: '0.005', unit: 'mL',
-        hints: ['The label is milligrams per millilitre, so dividing the dose by it leaves millilitres.',
-          dose(want, 2) + ' mg ÷ ' + dose(perMl, 2) + ' mg/mL.'],
-        why: dose(want, 2) + ' mg × (1 mL / ' + dose(perMl, 2) + ' mg) = ' + fx(ml, 2) + ' mL. A volume this size is ' +
-          (ml < 1 ? 'measured in a 1 mL syringe, and a dose under 0.2 mL would be a reason to look for a more dilute product.'
-            : 'drawn up in a syringe of a size that reads the volume clearly.'),
-        meta: { kind: 'volume', perMl: perMl, want: want, ml: ml },
-      });
-    }
-    const mgA = r.pick([125, 200, 250, 400, 500]);
-    const mlA = r.pick([5, 10]);
-    const wantMg = mgA * r.pick([1.5, 2, 2.5, 3, 4]);
-    const ml = wantMg / (mgA / mlA);
-    const wrong1 = wantMg / mgA, wrong2 = wantMg * mlA / 10, wrong3 = ml * 2;
-    const vals = [ml, wrong1, wrong2, wrong3].map(function (v) { return roundTo(v, 1); });
-    if (!spread(vals, 0.04) || ml > 120) again();
-    return mc(r, {
-      prompt: 'A suspension is labelled ' + mgA + ' mg per ' + mlA + ' mL. A dose of ' + dose(wantMg, 0) +
-        ' mg is ordered for ' + d2Patient(r, 'child').who + '. What volume should be given, to the nearest 0.1 mL?',
-      right: fx(ml, 1) + ' mL',
-      wrong: [fx(wrong1, 1) + ' mL', fx(wrong2, 1) + ' mL', fx(wrong3, 1) + ' mL'],
-      hints: ['First work out how many milligrams are in 1 mL.',
-        'The suspension holds ' + fx(mgA / mlA, 1) + ' mg in every millilitre.'],
-      why: 'The suspension is ' + mgA + ' mg / ' + mlA + ' mL = ' + fx(mgA / mlA, 1) + ' mg/mL, so ' + dose(wantMg, 0) +
-        ' mg needs ' + dose(wantMg, 0) + ' ÷ ' + fx(mgA / mlA, 1) + ' = ' + fx(ml, 1) + ' mL. Dividing by the milligrams ' +
-        'alone and forgetting the ' + mlA + ' mL gives ' + fx(wrong1, 1) + ' mL; assuming the product is per 10 mL gives ' +
-        fx(wrong2, 1) + ' mL; and doubling the correct volume gives ' + fx(wrong3, 1) + ' mL.',
-      meta: { kind: 'strength', mgA: mgA, mlA: mlA, wantMg: wantMg, ml: ml },
-    });
-  };
-
-  // ---------- week 3: interpreting prescriptions and days' supply ----------
-  G['D2-03'] = function (r) {
-    const kind = r.pick(['days', 'quantity', 'insulin']);
-    if (kind === 'days') {
-      const qty = r.pick([30, 60, 90, 100, 120, 180]);
-      const perDose = r.pick([1, 1, 2, 3]);
-      const perDay = r.pick([1, 2, 3, 4]);
-      const days = Math.floor(qty / (perDose * perDay));
-      if (days < 5 || days > 120) again();
-      return num({
-        prompt: 'A prescription reads: take ' + perDose + ' tablet' + (perDose > 1 ? 's' : '') + ' by mouth ' +
-          (perDay === 1 ? 'daily' : perDay + ' times a day') + ', quantity ' + qty +
-          '. How many whole days will the quantity dispensed last? A part of a day does not count.',
-        answer: String(days), tol: '0', unit: 'days',
-        hints: ['Work out how many tablets the patient takes in one day.',
-          'The patient takes ' + (perDose * perDay) + ' tablets a day; divide the quantity by that and round down.'],
-        why: 'The daily use is ' + perDose + ' × ' + perDay + ' = ' + (perDose * perDay) + ' tablets a day, so ' + qty +
-          ' tablets last ' + qty + ' ÷ ' + (perDose * perDay) + ' = ' + fx(qty / (perDose * perDay), 2) + ' days, which is ' +
-          days + ' whole days. The days of supply are always rounded down: a part of a day is not a day the patient can cover, ' +
-          'and that is the number a payer uses for the next refill.',
-        meta: { kind: 'days', qty: qty, perDose: perDose, perDay: perDay, days: days },
-      });
-    }
-    if (kind === 'quantity') {
-      const mlDose = r.step(2.5, 15, 2.5), perDay = r.int(2, 4), days = r.pick([7, 10, 14, 21, 30]);
-      const total = mlDose * perDay * days;
-      const sizes = [60, 100, 120, 150, 200, 240, 300, 473];
-      const size = sizes.filter(function (v) { return v >= Math.min(total, 473) / 4; })[0] || 473;
-      const bottles = Math.ceil(total / size);
-      if (bottles > 5) again();
-      return tb({
-        prompt: 'A prescription for ' + d2Name(r) + ' reads: ' + dose(mlDose, 1) + ' mL by mouth ' + perDay +
-          ' times a day for ' + days + ' days. The product comes in ' + size + ' mL bottles. Complete the table; give the ' +
-          'millilitres to the nearest 0.1 mL and round the number of bottles up to a whole bottle.',
-        header: ['Quantity', 'Value'],
-        rows: [['Millilitres a day', { v: roundTo(mlDose * perDay, 1), tol: 0.05 }],
-          ['Millilitres for the course', { v: roundTo(total, 1), tol: 0.05 }],
-          ['Bottles to dispense', { v: bottles, tol: 0 }]],
-        hints: ['Daily volume first, then the course, then how many bottles cover it.',
-          'A part of a bottle cannot be dispensed, so round the bottles up.'],
-        why: 'Each day takes ' + dose(mlDose, 1) + ' × ' + perDay + ' = ' + fx(mlDose * perDay, 1) + ' mL, so ' + days +
-          ' days take ' + fx(total, 1) + ' mL. At ' + size + ' mL a bottle that is ' + fx(total / size, 2) + ' bottles, ' +
-          'so ' + bottles + ' bottle' + (bottles > 1 ? 's' : '') + ' are dispensed. Quantities go up to a whole package ' +
-          'and the days of supply go down to a whole day: they round in opposite directions, for the same reason.',
-        meta: { kind: 'quantity', mlDose: mlDose, perDay: perDay, days: days, total: total, size: size, bottles: bottles },
-      });
-    }
-    const unitsPerDay = r.int(18, 70), mlPen = 3, unitsPerMl = 100;
-    const pens = r.int(2, 5);
-    const totalUnits = pens * mlPen * unitsPerMl;
-    const days = Math.floor(totalUnits / unitsPerDay);
-    return num({
-      prompt: 'An insulin pen holds ' + mlPen + ' mL at ' + unitsPerMl + ' units/mL. ' + d2Name(r) + ' uses ' + unitsPerDay +
-        ' units a day in total, and ' + pens + ' pens are dispensed. How many whole days will they last? A part of a day ' +
-        'does not count.',
-      answer: String(days), tol: '0', unit: 'days',
-      hints: ['Work out the total units dispensed first.',
-        'One pen holds ' + mlPen + ' × ' + unitsPerMl + ' = ' + (mlPen * unitsPerMl) + ' units.'],
-      why: 'Each pen holds ' + mlPen + ' mL × ' + unitsPerMl + ' units/mL = ' + (mlPen * unitsPerMl) + ' units, so ' + pens +
-        ' pens hold ' + totalUnits + ' units. At ' + unitsPerDay + ' units a day that is ' + fx(totalUnits / unitsPerDay, 2) +
-        ' days, which is ' + days + ' whole days. Note that the units are written out in full: "U" after a number is read ' +
-        'as a zero often enough that pharmacy safety standards forbid it.',
-      meta: { kind: 'insulin', unitsPerDay: unitsPerDay, pens: pens, totalUnits: totalUnits, days: days },
-    });
-  };
-
-  // ---------- week 4: doses by weight and body surface area ----------
-  G['D2-04'] = function (r) {
-    const kind = r.pick(['perkg', 'bsa', 'maxdose']);
-    if (kind === 'perkg') {
-      const p = d2Patient(r, r.pick(['child', 'adult']));
-      const perKgDay = r.step(10, 90, 5), divided = r.pick([2, 3, 4]);
-      const mgPerDose = perKgDay * p.kg / divided;
-      const perMl = r.pick([25, 40, 50, 80, 100]);
-      const ml = mgPerDose / perMl;
-      if (ml < 0.4 || ml > 25) again();
-      return tb({
-        prompt: 'A protocol for this problem gives ' + dose(perKgDay, 0) + ' mg/kg/day divided into ' + divided +
-          ' equal doses. ' + d2Name(r) + ' is ' + p.who + ' weighing ' + fx(p.kg, 1) + ' kg. The product on hand is ' +
-          perMl + ' mg/mL. Complete the table; give the milligrams to the nearest 0.1 mg and the volume to the nearest 0.01 mL.',
-        header: ['Quantity', 'Value'],
-        rows: [['Total daily dose (mg)', { v: roundTo(perKgDay * p.kg, 1), tol: 0.05 }],
-          ['Dose each time (mg)', { v: roundTo(mgPerDose, 1), tol: 0.05 }],
-          ['Volume each time (mL)', { v: roundTo(ml, 2), tol: 0.005 }]],
-        hints: ['Find the whole day first, then divide it into the number of doses.',
-          'The daily dose is ' + dose(perKgDay, 0) + ' mg/kg × ' + fx(p.kg, 1) + ' kg.'],
-        why: 'The daily dose is ' + dose(perKgDay, 0) + ' × ' + fx(p.kg, 1) + ' = ' + fx(perKgDay * p.kg, 1) +
-          ' mg, which divided into ' + divided + ' doses is ' + fx(mgPerDose, 1) + ' mg each. At ' + perMl + ' mg/mL that ' +
-          'is ' + fx(ml, 2) + ' mL a dose. Giving the whole daily dose each time, a common and dangerous slip, would be ' +
-          divided + ' times the intended amount.',
-        meta: { kind: 'perkg', kg: p.kg, perKgDay: perKgDay, divided: divided, mgPerDose: mgPerDose, perMl: perMl, ml: ml },
-      });
-    }
-    if (kind === 'bsa') {
-      const p = d2Patient(r, 'adult');
-      const bsa = bsaMosteller(p.cm, p.kg);
-      const perM2 = r.pick([50, 75, 100, 135, 175, 200, 260, 375]);
-      const d = perM2 * bsa;
-      return num({
-        prompt: 'A protocol for this problem gives ' + perM2 + ' mg/m² for one dose. ' + d2Name(r) + ' is ' + p.who +
-          ' who is ' + p.cm + ' cm tall and weighs ' + fx(p.kg, 1) + ' kg. Using the Mosteller formula, ' +
-          'body surface area in m² is the square root of (height in cm × weight in kg ÷ 3600). What is the dose, to the ' +
-          'nearest 0.1 mg?',
-        answer: fx(d, 1), tol: '0.05', unit: 'mg',
-        hints: ['Work out the body surface area first, and keep its digits for the multiplication.',
-          'BSA = √(' + p.cm + ' × ' + fx(p.kg, 1) + ' ÷ 3600) = ' + fx(bsa, 3) + ' m².'],
-        why: 'BSA = √(' + p.cm + ' × ' + fx(p.kg, 1) + ' / 3600) = √' + fx(p.cm * p.kg / 3600, 4) + ' = ' + fx(bsa, 3) +
-          ' m². The dose is ' + perM2 + ' mg/m² × ' + fx(bsa, 3) + ' m² = ' + fx(d, 1) + ' mg. Round the body surface ' +
-          'area only at the end: rounding it to two decimals first can move the dose by a milligram or more.',
-        meta: { kind: 'bsa', cm: p.cm, kg: p.kg, bsa: bsa, perM2: perM2, d: d },
-      });
-    }
-    const p = d2Patient(r, 'child');
-    const perKg = r.step(5, 20, 1), cap = r.pick([250, 500, 750, 1000]);
-    const raw = perKg * p.kg;
-    const given = Math.min(raw, cap);
-    const capped = raw > cap;
-    if (Math.abs(raw - cap) < 0.08 * cap) again();
-    const wrong = [raw, cap * 2, raw / 2].map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(given, 1)].concat(wrong);
-    if (!spread(vals, 0.04)) again();
-    return mc(r, {
-      prompt: 'A protocol for this problem gives ' + dose(perKg, 0) + ' mg/kg a dose, to a maximum of ' + cap +
-        ' mg a dose. ' + d2Name(r) + ' is ' + p.who + ' weighing ' + fx(p.kg, 1) + ' kg. What single dose should be ' +
-        'dispensed, to the nearest 0.1 mg?',
-      right: fx(given, 1) + ' mg',
-      wrong: [fx(wrong[0], 1) + ' mg', fx(wrong[1], 1) + ' mg', fx(wrong[2], 1) + ' mg'],
-      hints: ['Work out the weight-based dose, then compare it with the maximum.',
-        dose(perKg, 0) + ' mg/kg × ' + fx(p.kg, 1) + ' kg = ' + fx(raw, 1) + ' mg.'],
-      why: 'The weight-based dose is ' + dose(perKg, 0) + ' × ' + fx(p.kg, 1) + ' = ' + fx(raw, 1) + ' mg, and the ' +
-        'protocol caps a dose at ' + cap + ' mg, so the dose to dispense is ' + fx(given, 1) + ' mg' +
-        (capped ? ': the calculated dose is above the ceiling, so the ceiling is given. Dispensing the uncapped ' +
-          fx(raw, 1) + ' mg is the error the maximum exists to prevent.'
-          : ': the calculated dose is below the ceiling, so the ceiling does not bind, and dispensing ' + cap +
-          ' mg because it is "the maximum" would overdose this child.'),
-      meta: { kind: 'maxdose', kg: p.kg, perKg: perKg, cap: cap, raw: raw, given: given, capped: capped },
-    });
-  };
-
-  // ---------- week 5: percentage strength, ratio strength, ppm and mg/mL ----------
-  G['D2-05'] = function (r) {
-    const kind = r.pick(['percent', 'ratio', 'grams']);
-    if (kind === 'percent') {
-      const pctV = r.pick([0.45, 0.9, 1, 2, 2.5, 3, 5, 7.5, 10, 20, 23.4, 50, 70]);
-      return tb({
-        prompt: 'A solution is labelled ' + dose(pctV, 2) + '% w/v. Percent weight in volume means grams of solute in ' +
-          '100 mL. Complete the table; give every value to three decimal places (the ratio strength denominator is a ' +
-          'whole number).',
-        header: ['Quantity', 'Value'],
-        rows: [['Milligrams in 1 mL', { v: roundTo(mgPerMl(pctV), 3), tol: 0.0005 }],
-          ['Grams in 100 mL', { v: roundTo(pctV, 3), tol: 0.0005 }],
-          ['Ratio strength written 1 in x: the value of x', { v: Math.round(percentToRatio(pctV)), tol: 0.5 }]],
-        hints: ['1% w/v is 1 g in 100 mL, which is 10 mg/mL.',
-          'For the ratio strength, ask how many millilitres hold 1 g.'],
-        why: dose(pctV, 2) + '% w/v is ' + dose(pctV, 2) + ' g in 100 mL. That is ' + fx(mgPerMl(pctV), 3) +
-          ' mg in every millilitre (multiply the percent by 10), and 1 g sits in 100 ÷ ' + dose(pctV, 2) + ' = ' +
-          fmtc(percentToRatio(pctV), 0) + ' mL, so the ratio strength is 1 in ' + fmtc(percentToRatio(pctV), 0) + '.',
-        meta: { kind: 'percent', pct: pctV, mgml: mgPerMl(pctV), ratio: percentToRatio(pctV) },
-      });
-    }
-    if (kind === 'ratio') {
-      const x = r.pick([100, 200, 400, 500, 1000, 2000, 5000, 10000]);
-      const pctV = ratioToPercent(x), mgml = mgPerMl(pctV);
-      const ml = r.pick([1, 2, 5, 10, 20, 30]);
-      const mg = mgml * ml;
-      return num({
-        prompt: 'An injection is labelled as a 1 in ' + fmtc(x, 0) + ' solution, which means 1 g of drug in ' +
-          fmtc(x, 0) + ' mL. How many milligrams of drug are in ' + ml + ' mL? Give your answer to the nearest 0.01 mg.',
-        answer: fx(mg, 2), tol: '0.005', unit: 'mg',
-        hints: ['Work out how many milligrams are in 1 mL first.',
-          '1 g in ' + fmtc(x, 0) + ' mL is 1,000 mg in ' + fmtc(x, 0) + ' mL.'],
-        why: '1 g in ' + fmtc(x, 0) + ' mL is 1,000 ÷ ' + fmtc(x, 0) + ' = ' + fx(mgml, 3) + ' mg/mL, which is the same ' +
-          'as ' + dose(pctV, 3) + '% w/v. In ' + ml + ' mL there are ' + fx(mgml, 3) + ' × ' + ml + ' = ' + fx(mg, 2) +
-          ' mg. Reading the ratio upside down, as though the 1 were the millilitres, is the usual error and gives a ' +
-          'wildly concentrated answer.',
-        meta: { kind: 'ratio', x: x, pct: pctV, mgml: mgml, ml: ml, mg: mg },
-      });
-    }
-    const pctV = r.pick([0.9, 2, 5, 10, 25, 50, 70]);
-    const ml = r.pick([50, 100, 250, 500, 1000]);
-    const g = gramsFromPercent(pctV, ml);
-    const wrong = [pctV * ml, g / 10, g * 10].map(function (v) { return roundTo(v, 2); });
-    const vals = [roundTo(g, 2)].concat(wrong);
-    if (!spread(vals, 0.04)) again();
-    return mc(r, {
-      prompt: 'How many grams of solute are in ' + ml + ' mL of a ' + dose(pctV, 2) + '% w/v solution? Give your answer ' +
-        'to the nearest 0.01 g.',
-      right: fx(g, 2) + ' g',
-      wrong: [fx(wrong[0], 2) + ' g', fx(wrong[1], 2) + ' g', fx(wrong[2], 2) + ' g'],
-      hints: ['Percent w/v is grams per 100 mL, so scale from 100 mL to the volume you have.',
-        dose(pctV, 2) + ' g is in 100 mL; how many hundreds of millilitres is ' + ml + ' mL?'],
-      why: dose(pctV, 2) + '% w/v is ' + dose(pctV, 2) + ' g per 100 mL, so ' + ml + ' mL holds ' + dose(pctV, 2) +
-        ' × ' + ml + '/100 = ' + fx(g, 2) + ' g. Forgetting to divide by 100 gives ' + fx(wrong[0], 2) +
-        ' g, a hundred-fold error; the other two answers are off by a further factor of ten in each direction.',
-      meta: { kind: 'grams', pct: pctV, ml: ml, g: g },
-    });
-  };
-
-  // ---------- week 6: density and specific gravity ----------
-  G['D2-06'] = function (r) {
-    const kind = r.pick(['mass', 'volume', 'sg']);
-    const sg = r.step(0.78, 1.45, 0.01);
-    if (kind === 'mass') {
-      const ml = r.pick([30, 50, 60, 100, 120, 240, 500]);
-      const g = ml * sg;
-      return num({
-        prompt: 'A liquid has a specific gravity of ' + fx(sg, 2) + '. What is the weight, in grams, of ' + ml +
-          ' mL of it? Give your answer to the nearest 0.1 g.',
-        answer: fx(g, 1), tol: '0.05', unit: 'g',
-        hints: ['Specific gravity compares the liquid with water, which weighs 1 g per mL.',
-          'Multiply the volume in millilitres by the specific gravity.'],
-        why: 'A specific gravity of ' + fx(sg, 2) + ' means each millilitre weighs ' + fx(sg, 2) + ' g, so ' + ml +
-          ' mL weigh ' + ml + ' × ' + fx(sg, 2) + ' = ' + fx(g, 1) + ' g. ' +
-          (sg > 1 ? 'The liquid is denser than water, so the grams exceed the millilitres.'
-            : 'The liquid is lighter than water, so the grams are fewer than the millilitres.'),
-        meta: { kind: 'mass', sg: sg, ml: ml, g: g },
-      });
-    }
-    if (kind === 'volume') {
-      const g = r.pick([25, 40, 60, 75, 100, 150, 250]);
-      const ml = g / sg;
-      return num({
-        prompt: 'A formula calls for ' + g + ' g of a liquid whose specific gravity is ' + fx(sg, 2) +
-          '. What volume should be measured, to the nearest 0.1 mL?',
-        answer: fx(ml, 1), tol: '0.05', unit: 'mL',
-        hints: ['Grams and millilitres are the same number only for water.',
-          'Divide the grams by the specific gravity to get millilitres.'],
-        why: g + ' g ÷ ' + fx(sg, 2) + ' g/mL = ' + fx(ml, 1) + ' mL. Measuring ' + g + ' mL instead, as though the ' +
-          'liquid were water, would ' + (sg > 1 ? 'weigh out more than the formula calls for' : 'weigh out less than the formula calls for') +
-          ' by a factor of ' + fx(sg, 2) + '. Weighing a liquid on a balance avoids the conversion altogether and is ' +
-          'often the better choice when the formula is written by weight.',
-        meta: { kind: 'volume', sg: sg, g: g, ml: ml },
-      });
-    }
-    const ml = r.pick([25, 50, 100]);
-    const g = ml * sg;
-    const wrong = [ml / g, g * ml / 100, g - ml].map(function (v) { return roundTo(v, 3); });
-    const vals = [roundTo(sg, 3)].concat(wrong);
-    if (!spread(vals, 0.05) || wrong.some(function (v) { return v <= 0; })) again();
-    return mc(r, {
-      prompt: 'A pharmacist weighs ' + ml + ' mL of a liquid and finds it to be ' + fx(g, 1) +
-        ' g. What is its specific gravity, to three decimal places?',
-      right: fx(sg, 3),
-      wrong: [fx(wrong[0], 3), fx(wrong[1], 3), fx(wrong[2], 3)],
-      hints: ['Specific gravity is the weight of the liquid compared with the weight of the same volume of water.',
-        ml + ' mL of water weighs ' + ml + ' g.'],
-      why: 'Specific gravity is the grams per millilitre of the liquid divided by that of water, which is 1, so it is ' +
-        fx(g, 1) + ' g ÷ ' + ml + ' mL = ' + fx(sg, 3) + '. Inverting the division gives ' + fx(wrong[0], 3) +
-        ', and subtracting rather than dividing gives ' + fx(wrong[2], 3) + '; specific gravity is a ratio, so it has ' +
-        'no units.',
-      meta: { kind: 'sg', sg: sg, ml: ml, g: g },
-    });
-  };
-
-  // ---------- week 7: dilution, concentration and stock solutions ----------
-  G['D2-07'] = function (r) {
-    const kind = r.pick(['stockvol', 'finalstrength', 'vehicle']);
-    const c1 = r.pick([10, 20, 23.4, 25, 50, 70, 85, 95]);
-    if (kind === 'stockvol') {
-      const c2 = r.step(c1 * 0.05, c1 * 0.6, c1 * 0.05);
-      const v2 = r.pick([100, 120, 240, 250, 480, 500, 1000]);
-      const v1 = c2 * v2 / c1;
-      if (v1 < 2 || v1 > v2 * 0.8) again();
-      return num({
-        prompt: 'A pharmacist must prepare ' + v2 + ' mL of a ' + dose(c2, 3) + '% w/v solution from a ' + dose(c1, 2) +
-          '% w/v stock. What volume of the stock is needed, to the nearest 0.1 mL?',
-        answer: fx(v1, 1), tol: '0.05', unit: 'mL',
-        hints: ['The drug does not change when vehicle is added, so C₁V₁ = C₂V₂.',
-          'Solve ' + dose(c1, 2) + ' × V₁ = ' + dose(c2, 3) + ' × ' + v2 + ' for V₁.'],
-        why: 'C₁V₁ = C₂V₂ gives V₁ = (' + dose(c2, 3) + ' × ' + v2 + ') / ' + dose(c1, 2) + ' = ' + fx(v1, 1) +
-          ' mL of stock, made up to ' + v2 + ' mL with vehicle, which means adding ' + fx(v2 - v1, 1) +
-          ' mL. Check it: ' + dose(c1, 2) + '% of ' + fx(v1, 1) + ' mL and ' + dose(c2, 3) + '% of ' + v2 +
-          ' mL both contain ' + fx(c1 * v1 / 100, 3) + ' g of drug.',
-        meta: { kind: 'stockvol', c1: c1, c2: c2, v2: v2, v1: v1 },
-      });
-    }
-    if (kind === 'finalstrength') {
-      const v1 = r.pick([5, 10, 15, 20, 25, 30, 50]);
-      const v2 = r.pick([100, 120, 240, 250, 500, 1000]);
-      if (v1 >= v2) again();
-      const c2 = c1 * v1 / v2;
-      return num({
-        prompt: fx(v1, 0) + ' mL of a ' + dose(c1, 2) + '% w/v solution is diluted with vehicle to a final volume of ' +
-          v2 + ' mL. What is the final strength, as a percent w/v, to three decimal places?',
-        answer: fx(c2, 3), tol: '0.0005', unit: '%',
-        hints: ['The amount of drug is unchanged; only the volume grows.',
-          'C₂ = C₁V₁ / V₂.'],
-        why: 'C₂ = (' + dose(c1, 2) + ' × ' + v1 + ') / ' + v2 + ' = ' + fx(c2, 3) + '% w/v. The dilution is ' + v2 +
-          '/' + v1 + ' = ' + fx(v2 / v1, 2) + '-fold, and the strength falls by that same factor. Both solutions ' +
-          'contain ' + fx(c1 * v1 / 100, 4) + ' g of drug.',
-        meta: { kind: 'finalstrength', c1: c1, v1: v1, v2: v2, c2: c2 },
-      });
-    }
-    const c2 = r.step(c1 * 0.1, c1 * 0.5, c1 * 0.05);
-    const v1 = r.pick([10, 15, 20, 25, 30, 40, 50]);
-    const v2 = c1 * v1 / c2;
-    const vehicle = v2 - v1;
-    if (vehicle < 5 || v2 > 2000) again();
-    const wrong = [v2, vehicle / 2, v1 * c1 / c2 / 2].map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(vehicle, 1)].concat(wrong);
-    if (!spread(vals, 0.04)) again();
-    return mc(r, {
-      prompt: 'A pharmacist dilutes ' + v1 + ' mL of a ' + dose(c1, 2) + '% w/v solution to make a ' + dose(c2, 3) +
-        '% w/v solution. How much vehicle should be added, to the nearest 0.1 mL?',
-      right: fx(vehicle, 1) + ' mL',
-      wrong: [fx(wrong[0], 1) + ' mL', fx(wrong[1], 1) + ' mL', fx(wrong[2], 1) + ' mL'],
-      hints: ['Find the final volume first, then ask how much of it is vehicle.',
-        'The vehicle added is the final volume minus the stock volume.'],
-      why: 'C₁V₁ = C₂V₂ gives a final volume of (' + dose(c1, 2) + ' × ' + v1 + ') / ' + dose(c2, 3) + ' = ' +
-        fx(v2, 1) + ' mL. The stock already supplies ' + v1 + ' mL of that, so the vehicle to add is ' + fx(v2, 1) +
-        ' − ' + v1 + ' = ' + fx(vehicle, 1) + ' mL. Answering ' + fx(v2, 1) + ' mL gives the final volume rather than ' +
-        'the vehicle, which is the distinction the question turns on.',
-      meta: { kind: 'vehicle', c1: c1, c2: c2, v1: v1, v2: v2, vehicle: vehicle },
-    });
-  };
-
-  // ---------- week 8: alligation ----------
-  G['D2-08'] = function (r) {
-    const kind = r.pick(['parts', 'amounts', 'water']);
-    const high = r.pick([10, 20, 25, 50, 70, 85, 95, 100]);
-    const low = r.pick([0, 2.5, 5, 10, 20]);
-    if (low >= high) again();
-    const target = r.step(low + (high - low) * 0.15, high - (high - low) * 0.15, (high - low) * 0.05);
-    if (!(target > low && target < high)) again();
-    const parts = alligation(high, low, target);
-    if (kind === 'parts') {
-      return tb({
-        prompt: 'A pharmacist mixes a ' + dose(high, 2) + '% w/v preparation with a ' + dose(low, 2) +
-          '% w/v preparation to make a ' + dose(target, 3) + '% w/v preparation. Complete the alligation; give every ' +
-          'value to the nearest 0.1 (the parts in the units the percentages are written in).',
-        header: ['Quantity', 'Value'],
-        rows: [['Parts of the ' + dose(high, 2) + '% preparation', { v: roundTo(parts[0], 1), tol: 0.05 }],
-          ['Parts of the ' + dose(low, 2) + '% preparation', { v: roundTo(parts[1], 1), tol: 0.05 }],
-          ['Percentage of the mixture that is the ' + dose(high, 2) + '% preparation', { v: roundTo(100 * parts[0] / (parts[0] + parts[1]), 1), tol: 0.05 }]],
-        hints: ['Take the differences across the diagonal: each preparation gets the difference between the other one and the target.',
-          'Parts of the stronger = target − weaker; parts of the weaker = stronger − target.'],
-        why: 'Parts of the ' + dose(high, 2) + '% preparation = ' + dose(target, 3) + ' − ' + dose(low, 2) + ' = ' +
-          fx(parts[0], 1) + '; parts of the ' + dose(low, 2) + '% preparation = ' + dose(high, 2) + ' − ' +
-          dose(target, 3) + ' = ' + fx(parts[1], 1) + '. The stronger preparation is ' + fx(parts[0], 1) + ' of ' +
-          fx(parts[0] + parts[1], 1) + ' total parts, that is ' + fx(100 * parts[0] / (parts[0] + parts[1]), 1) +
-          '%. Check: (' + dose(high, 2) + ' × ' + fx(parts[0], 3) + ' + ' + dose(low, 2) + ' × ' + fx(parts[1], 3) +
-          ') ÷ ' + fx(parts[0] + parts[1], 3) + ' = ' + fx(target, 3) + '%.',
-        meta: { kind: 'parts', high: high, low: low, target: target, parts: parts },
-      });
-    }
-    if (kind === 'amounts') {
-      const total = r.pick([60, 100, 120, 240, 454, 480, 500]);
-      const amt = alligationAmounts(high, low, target, total);
-      return tb({
-        prompt: 'A pharmacist must prepare ' + total + ' g of a ' + dose(target, 3) + '% w/w ointment from a ' +
-          dose(high, 2) + '% w/w ointment and a ' + dose(low, 2) + '% w/w ointment. Complete the table; give each ' +
-          'amount to the nearest 0.1 g.',
-        header: ['Component', 'Grams'],
-        rows: [['The ' + dose(high, 2) + '% ointment', { v: roundTo(amt[0], 1), tol: 0.05 }],
-          ['The ' + dose(low, 2) + '% ointment', { v: roundTo(amt[1], 1), tol: 0.05 }]],
-        hints: ['Work out the parts by alligation first, then share the total between them.',
-          'The parts are ' + fx(parts[0], 2) + ' and ' + fx(parts[1], 2) + ', so there are ' + fx(parts[0] + parts[1], 2) + ' parts in all.'],
-        why: 'Alligation gives ' + fx(parts[0], 2) + ' parts of the ' + dose(high, 2) + '% and ' + fx(parts[1], 2) +
-          ' parts of the ' + dose(low, 2) + '%, that is ' + fx(parts[0] + parts[1], 2) + ' parts in all. Each part is ' +
-          total + ' ÷ ' + fx(parts[0] + parts[1], 2) + ' = ' + fx(total / (parts[0] + parts[1]), 2) + ' g, so the ' +
-          'amounts are ' + fx(amt[0], 1) + ' g and ' + fx(amt[1], 1) + ' g, which add to ' + total + ' g as they must.',
-        meta: { kind: 'amounts', high: high, low: low, target: target, total: total, amt: amt },
-      });
-    }
-    // diluting with water or a base, which counts as 0%
-    const total = r.pick([100, 120, 240, 480, 500]);
-    const amtW = alligationAmounts(high, 0, target, total);
-    const wrong = [amtW[1], total - amtW[1] * 2, amtW[0] / 2].map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(amtW[0], 1)].concat(wrong);
-    if (!spread(vals, 0.04) || wrong.some(function (v) { return v <= 0 || v > total; })) again();
-    return mc(r, {
-      prompt: 'How many millilitres of a ' + dose(high, 2) + '% w/v solution are needed to prepare ' + total +
-        ' mL of a ' + dose(target, 3) + '% w/v solution, the rest being purified water? Give your answer to the ' +
-        'nearest 0.1 mL.',
-      right: fx(amtW[0], 1) + ' mL',
-      wrong: [fx(wrong[0], 1) + ' mL', fx(wrong[1], 1) + ' mL', fx(wrong[2], 1) + ' mL'],
-      hints: ['Purified water contains no drug, so treat it as 0%.',
-        'Either use C₁V₁ = C₂V₂, or alligate against 0%: both give the same answer.'],
-      why: 'Water is 0% w/v, so C₁V₁ = C₂V₂ gives V₁ = (' + dose(target, 3) + ' × ' + total + ') / ' + dose(high, 2) +
-        ' = ' + fx(amtW[0], 1) + ' mL of the ' + dose(high, 2) + '% solution, with ' + fx(amtW[1], 1) +
-        ' mL of water to make ' + total + ' mL. Alligation gives the same split; answering ' + fx(wrong[0], 1) +
-        ' mL gives the water rather than the stock.',
-      meta: { kind: 'water', high: high, target: target, total: total, stock: amtW[0], water: amtW[1] },
-    });
-  };
-
-  // ---------- week 9: reconstitution, flow rates and drip rates ----------
-  G['D2-09'] = function (r) {
-    const kind = r.pick(['reconstitute', 'flow', 'drip']);
-    if (kind === 'reconstitute') {
-      const amount = r.pick([500, 1000, 1500, 2000]);
-      const diluent = r.step(3, 19, 0.2);
-      const powder = r.step(0.2, 1.4, 0.1);
-      const conc = reconstituted(amount, diluent, powder);
-      const want = r.step(amount * 0.2, amount * 0.9, amount * 0.1);
-      const ml = want / conc;
-      if (ml < 0.3 || ml > diluent + powder) again();
-      return tb({
-        prompt: 'A vial holds ' + amount + ' mg of a drug as a dry powder. The label says to add ' + fx(diluent, 1) +
-          ' mL of diluent, and that the powder itself occupies ' + fx(powder, 1) + ' mL. A dose of ' + dose(want, 0) +
-          ' mg is ordered. Complete the table; give every value to the nearest 0.1.',
-        header: ['Quantity', 'Value'],
-        rows: [['Final volume in the vial (mL)', { v: roundTo(diluent + powder, 1), tol: 0.05 }],
-          ['Concentration after reconstitution (mg/mL)', { v: roundTo(conc, 1), tol: 0.05 }],
-          ['Volume to withdraw for the dose (mL)', { v: roundTo(ml, 1), tol: 0.05 }]],
-        hints: ['The powder takes up room too, so the final volume is more than the diluent added.',
-          'Concentration = ' + amount + ' mg ÷ (' + fx(diluent, 1) + ' + ' + fx(powder, 1) + ') mL.'],
-        why: 'The final volume is ' + fx(diluent, 1) + ' + ' + fx(powder, 1) + ' = ' + fx(diluent + powder, 1) +
-          ' mL, so the concentration is ' + amount + ' ÷ ' + fx(diluent + powder, 1) + ' = ' + fx(conc, 1) +
-          ' mg/mL, and the dose needs ' + dose(want, 0) + ' ÷ ' + fx(conc, 1) + ' = ' + fx(ml, 1) +
-          ' mL. Ignoring the powder volume would give ' + fx(amount / diluent, 1) + ' mg/mL and a dose volume ' +
-          'smaller than the patient should receive.',
-        meta: { kind: 'reconstitute', amount: amount, diluent: diluent, powder: powder, conc: conc, want: want, ml: ml },
-      });
-    }
-    if (kind === 'flow') {
-      const vol = r.pick([50, 100, 250, 500, 1000]);
-      const mins = r.pick([20, 30, 45, 60, 90, 120, 240, 480, 720]);
-      const mlh = vol / (mins / 60);
-      return num({
-        prompt: 'An infusion of ' + vol + ' mL is to run over ' + mins + ' minutes. At what rate should the pump be ' +
-          'set, in millilitres an hour, to the nearest 0.1 mL/h?',
-        answer: fx(mlh, 1), tol: '0.05', unit: 'mL/h',
-        hints: ['A pump is set per hour, so turn the minutes into hours first.',
-          mins + ' minutes is ' + fx(mins / 60, 3) + ' hours.'],
-        why: mins + ' minutes is ' + fx(mins / 60, 3) + ' h, so the rate is ' + vol + ' mL ÷ ' + fx(mins / 60, 3) +
-          ' h = ' + fx(mlh, 1) + ' mL/h. Equivalently, ' + vol + ' mL × 60 min/h ÷ ' + mins + ' min = ' + fx(mlh, 1) +
-          ' mL/h. Setting the pump to the volume in millilitres a minute instead would run the bag in ' + fx(mins / 60, 2) +
-          ' of the time intended.',
-        meta: { kind: 'flow', vol: vol, mins: mins, mlh: mlh },
-      });
-    }
-    const vol = r.pick([100, 250, 500, 1000]);
-    const hours = r.pick([1, 2, 4, 6, 8, 10, 12]);
-    const df = r.pick([10, 15, 20, 60]);
-    const gtt = dripRate(vol, hours * 60, df);
-    // a rate that lands exactly on a half has no single conventional rounding, so do not ask for one
-    if (gtt < 5 || gtt > 200 || Math.abs(gtt * 2 - Math.round(gtt * 2)) < 1e-9 && Math.abs(gtt - Math.round(gtt)) > 1e-9) again();
-    const wrong = [vol * df / hours, vol / hours, vol / (df * hours)].map(function (v) { return roundTo(v, 0); });
-    const vals = [Math.round(gtt)].concat(wrong);
-    if (!spread(vals, 0.05) || wrong.some(function (v) { return v <= 0; })) again();
-    return mc(r, {
-      prompt: 'An infusion of ' + vol + ' mL is to run over ' + hours + ' hour' + (hours > 1 ? 's' : '') +
-        ' through a set that delivers ' + df + ' drops/mL. What drip rate should be counted, to the nearest whole ' +
-        'drop a minute?',
-      right: fx(Math.round(gtt), 0) + ' drops/min',
-      wrong: [fx(wrong[0], 0) + ' drops/min', fx(wrong[1], 0) + ' drops/min', fx(wrong[2], 0) + ' drops/min'],
-      hints: ['Drops a minute needs the volume, the drop factor and the time in minutes.',
-        'Drops/min = volume (mL) × drop factor (drops/mL) ÷ time (min).'],
-      why: 'The time is ' + hours + ' × 60 = ' + (hours * 60) + ' minutes, so the drip rate is ' + vol + ' × ' + df +
-        ' ÷ ' + (hours * 60) + ' = ' + fx(gtt, 2) + ', which is counted as ' + Math.round(gtt) +
-        ' drops a minute. Leaving the time in hours gives ' + fx(wrong[0], 0) +
-        ' drops/min, sixty times too fast; quoting the pump rate in millilitres an hour as though it were drops gives ' +
-        fx(wrong[1], 0) + '; and dividing by the drop factor instead of multiplying gives ' + fx(wrong[2], 0) + '.',
-      meta: { kind: 'drip', vol: vol, hours: hours, df: df, gtt: gtt },
-    });
-  };
-
-  // ---------- week 10: milliequivalents, millimoles and milliosmoles ----------
-  const D2_SALTS = [
-    ['sodium chloride (NaCl)', 58.5, 1, 2],
-    ['potassium chloride (KCl)', 74.5, 1, 2],
-    ['sodium bicarbonate (NaHCO₃)', 84, 1, 2],
-    ['calcium chloride (CaCl₂)', 111, 2, 3],
-    ['magnesium sulfate (MgSO₄)', 120.4, 2, 2],
-    ['potassium phosphate, monobasic (KH₂PO₄)', 136.1, 1, 2],
+  // ---------- shared data: compounds, reactions and constants (every value a prompt uses is printed in the prompt) ----------
+  // [formula, name]
+  const gCompounds = [['H2O', 'water'], ['CO2', 'carbon dioxide'], ['NaCl', 'sodium chloride'], ['C6H12O6', 'glucose'], ['CaCO3', 'calcium carbonate'],
+    ['NH3', 'ammonia'], ['CH4', 'methane'], ['C2H6O', 'ethanol'], ['H2SO4', 'sulfuric acid'], ['NaOH', 'sodium hydroxide'], ['MgO', 'magnesium oxide'],
+    ['Fe2O3', 'iron(III) oxide'], ['KNO3', 'potassium nitrate'], ['Al2O3', 'aluminum oxide'], ['C12H22O11', 'sucrose'], ['CuSO4', 'copper(II) sulfate'],
+    ['CaCl2', 'calcium chloride'], ['NaHCO3', 'sodium hydrogen carbonate'], ['C2H4O2', 'acetic acid'], ['CH4N2O', 'urea'], ['KCl', 'potassium chloride'],
+    ['MgSO4', 'magnesium sulfate'], ['C3H8', 'propane'], ['SO2', 'sulfur dioxide'], ['Ca(OH)2', 'calcium hydroxide'], ['Na2CO3', 'sodium carbonate'],
+    ['AgNO3', 'silver nitrate'], ['K2SO4', 'potassium sulfate'], ['H3PO4', 'phosphoric acid'], ['NH4NO3', 'ammonium nitrate']];
+  // solutes that dissolve in water without reacting, for molarity problems
+  const gSolutes = [['NaCl', 'sodium chloride'], ['C6H12O6', 'glucose'], ['KNO3', 'potassium nitrate'], ['C12H22O11', 'sucrose'], ['CaCl2', 'calcium chloride'],
+    ['NaOH', 'sodium hydroxide'], ['KCl', 'potassium chloride'], ['MgSO4', 'magnesium sulfate'], ['Na2CO3', 'sodium carbonate'], ['CuSO4', 'copper(II) sulfate'],
+    ['K2SO4', 'potassium sulfate'], ['AgNO3', 'silver nitrate']];
+  // balanced reactions: [[coefficient, formula, name] ...] for reactants and products
+  const gReactions = [
+    { r: [[1, 'CH4', 'methane'], [2, 'O2', 'oxygen']], p: [[1, 'CO2', 'carbon dioxide'], [2, 'H2O', 'water']] },
+    { r: [[1, 'C3H8', 'propane'], [5, 'O2', 'oxygen']], p: [[3, 'CO2', 'carbon dioxide'], [4, 'H2O', 'water']] },
+    { r: [[2, 'C2H6', 'ethane'], [7, 'O2', 'oxygen']], p: [[4, 'CO2', 'carbon dioxide'], [6, 'H2O', 'water']] },
+    { r: [[1, 'C2H6O', 'ethanol'], [3, 'O2', 'oxygen']], p: [[2, 'CO2', 'carbon dioxide'], [3, 'H2O', 'water']] },
+    { r: [[1, 'N2', 'nitrogen'], [3, 'H2', 'hydrogen']], p: [[2, 'NH3', 'ammonia']] },
+    { r: [[2, 'H2', 'hydrogen'], [1, 'O2', 'oxygen']], p: [[2, 'H2O', 'water']] },
+    { r: [[2, 'Al', 'aluminum'], [3, 'Cl2', 'chlorine']], p: [[2, 'AlCl3', 'aluminum chloride']] },
+    { r: [[1, 'Fe2O3', 'iron(III) oxide'], [3, 'CO', 'carbon monoxide']], p: [[2, 'Fe', 'iron'], [3, 'CO2', 'carbon dioxide']] },
+    { r: [[2, 'Mg', 'magnesium'], [1, 'O2', 'oxygen']], p: [[2, 'MgO', 'magnesium oxide']] },
+    { r: [[4, 'Fe', 'iron'], [3, 'O2', 'oxygen']], p: [[2, 'Fe2O3', 'iron(III) oxide']] },
+    { r: [[1, 'Zn', 'zinc'], [2, 'HCl', 'hydrogen chloride']], p: [[1, 'ZnCl2', 'zinc chloride'], [1, 'H2', 'hydrogen']] },
+    { r: [[2, 'Na', 'sodium'], [1, 'Cl2', 'chlorine']], p: [[2, 'NaCl', 'sodium chloride']] },
+    { r: [[1, 'C6H12O6', 'glucose'], [6, 'O2', 'oxygen']], p: [[6, 'CO2', 'carbon dioxide'], [6, 'H2O', 'water']] },
+    { r: [[2, 'SO2', 'sulfur dioxide'], [1, 'O2', 'oxygen']], p: [[2, 'SO3', 'sulfur trioxide']] },
+    { r: [[4, 'NH3', 'ammonia'], [5, 'O2', 'oxygen']], p: [[4, 'NO', 'nitrogen monoxide'], [6, 'H2O', 'water']] },
+    { r: [[1, 'P4', 'white phosphorus'], [5, 'O2', 'oxygen']], p: [[1, 'P4O10', 'tetraphosphorus decoxide']] },
+    { r: [[1, 'TiCl4', 'titanium(IV) chloride'], [2, 'Mg', 'magnesium']], p: [[1, 'Ti', 'titanium'], [2, 'MgCl2', 'magnesium chloride']] },
+    { r: [[1, 'SiO2', 'silicon dioxide'], [2, 'C', 'carbon']], p: [[1, 'Si', 'silicon'], [2, 'CO', 'carbon monoxide']] },
   ];
-  G['D2-10'] = function (r) {
-    const kind = r.pick(['meq', 'mg', 'mosmol']);
-    const salt = r.pick(D2_SALTS);
-    const name = salt[0], mw = salt[1], val = salt[2], parts = salt[3];
-    if (kind === 'meq') {
-      const mg = r.pick([250, 500, 750, 1000, 1500, 2000]);
-      const v = meq(mg, mw, val);
-      return num({
-        prompt: 'How many milliequivalents are in ' + fmtc(mg, 0) + ' mg of ' + name + '? Use a molecular weight of ' +
-          fx(mw, 1) + ' g/mol and a total valence of ' + val + '. Give your answer to the nearest 0.01 mEq.',
-        answer: fx(v, 2), tol: '0.005', unit: 'mEq',
-        hints: ['A milliequivalent counts charge: milligrams × valence ÷ molecular weight.',
-          fmtc(mg, 0) + ' × ' + val + ' ÷ ' + fx(mw, 1) + '.'],
-        why: 'mEq = mg × valence / molecular weight = ' + fmtc(mg, 0) + ' × ' + val + ' / ' + fx(mw, 1) + ' = ' +
-          fx(v, 2) + ' mEq. Leaving the valence out gives ' + fx(mmol(mg, mw), 2) +
-          ', which is the millimoles, not the milliequivalents; for a salt of valence ' + val +
-          ' the two differ by exactly that factor.',
-        meta: { kind: 'meq', name: name, mg: mg, mw: mw, val: val, v: v },
-      });
+  // one-reactant decompositions, for problems that start from a single mass
+  const gDecomp = [
+    { r: [[1, 'CaCO3', 'calcium carbonate']], p: [[1, 'CaO', 'calcium oxide'], [1, 'CO2', 'carbon dioxide']] },
+    { r: [[2, 'KClO3', 'potassium chlorate']], p: [[2, 'KCl', 'potassium chloride'], [3, 'O2', 'oxygen']] },
+    { r: [[2, 'NaHCO3', 'sodium hydrogen carbonate']], p: [[1, 'Na2CO3', 'sodium carbonate'], [1, 'H2O', 'water'], [1, 'CO2', 'carbon dioxide']] },
+    { r: [[2, 'H2O2', 'hydrogen peroxide']], p: [[2, 'H2O', 'water'], [1, 'O2', 'oxygen']] },
+  ];
+  const gSide = function (xs) { return xs.map(function (x) { return (x[0] > 1 ? x[0] + '\\,' : '') + tf(x[1]); }).join(' + '); };
+  const gEq = function (rx) { return tex(gSide(rx.r) + ' \\to ' + gSide(rx.p)); };
+  // the same equation as the chem module's balance() reads it, for the cross-check
+  const gEqPlain = function (rx) { const s = function (xs) { return xs.map(function (x) { return x[1]; }).join(' + '); }; return s(rx.r) + ' -> ' + s(rx.p); };
+  // "M(glucose) = 180.156 and M(CO2) = 44.009 g/mol"
+  const gMasses = function (list) {
+    const seen = [];
+    list.forEach(function (x) { if (seen.indexOf(x[1]) < 0) seen.push(x[1]); });
+    return seen.map(function (f) { return tex('M(' + tf(f) + ') = ' + fx(mm(f), 3)); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' g/mol';
+  };
+  // weak acids with the Ka the prompt prints (values as general chemistry tables give them)
+  const gAcids = [['acetic acid', 1.8e-5], ['formic acid', 1.8e-4], ['benzoic acid', 6.3e-5], ['hypochlorous acid', 3.5e-8], ['hydrofluoric acid', 6.8e-4],
+    ['propanoic acid', 1.3e-5], ['lactic acid', 1.4e-4], ['hydrocyanic acid', 6.2e-10], ['chloroacetic acid', 1.4e-3], ['nitrous acid', 4.5e-4]];
+  const gBases = [['ammonia', 1.8e-5], ['methylamine', 4.4e-4], ['pyridine', 1.7e-9], ['aniline', 4.3e-10], ['trimethylamine', 6.4e-5]];
+  // standard reduction potentials (V) as general chemistry tables give them: [oxidized form, reduced form, electrons, E°, metal name]
+  const gCouples = [['Ag^+', 'Ag', 1, 0.80, 'silver'], ['Cu^2+', 'Cu', 2, 0.34, 'copper'], ['Pb^2+', 'Pb', 2, -0.13, 'lead'], ['Sn^2+', 'Sn', 2, -0.14, 'tin'],
+    ['Ni^2+', 'Ni', 2, -0.25, 'nickel'], ['Cd^2+', 'Cd', 2, -0.40, 'cadmium'], ['Fe^2+', 'Fe', 2, -0.44, 'iron'], ['Zn^2+', 'Zn', 2, -0.76, 'zinc'],
+    ['Al^3+', 'Al', 3, -1.66, 'aluminum'], ['Mg^2+', 'Mg', 2, -2.37, 'magnesium']];
+  // standard enthalpies of formation (kJ/mol) as general chemistry tables give them
+  const gHf = { 'CO2(g)': -393.5, 'H2O(l)': -285.8, 'H2O(g)': -241.8, 'CH4(g)': -74.8, 'C2H6(g)': -84.7, 'C3H8(g)': -103.8, 'C2H5OH(l)': -277.7, 'NH3(g)': -46.1,
+    'NO(g)': 90.3, 'NO2(g)': 33.2, 'SO2(g)': -296.8, 'SO3(g)': -395.7, 'CO(g)': -110.5, 'C2H4(g)': 52.3, 'C2H2(g)': 226.7, 'CaCO3(s)': -1206.9, 'CaO(s)': -635.1,
+    'O2(g)': 0, 'N2(g)': 0, 'H2(g)': 0 };
+  // reactions for enthalpy problems: [[coefficient, species] ...]
+  const gThermo = [
+    { r: [[1, 'CH4(g)'], [2, 'O2(g)']], p: [[1, 'CO2(g)'], [2, 'H2O(l)']], what: 'the combustion of methane' },
+    { r: [[1, 'C3H8(g)'], [5, 'O2(g)']], p: [[3, 'CO2(g)'], [4, 'H2O(l)']], what: 'the combustion of propane' },
+    { r: [[2, 'C2H6(g)'], [7, 'O2(g)']], p: [[4, 'CO2(g)'], [6, 'H2O(l)']], what: 'the combustion of ethane' },
+    { r: [[1, 'C2H5OH(l)'], [3, 'O2(g)']], p: [[2, 'CO2(g)'], [3, 'H2O(l)']], what: 'the combustion of ethanol' },
+    { r: [[2, 'C2H2(g)'], [5, 'O2(g)']], p: [[4, 'CO2(g)'], [2, 'H2O(l)']], what: 'the combustion of ethyne' },
+    { r: [[1, 'C2H4(g)'], [3, 'O2(g)']], p: [[2, 'CO2(g)'], [2, 'H2O(l)']], what: 'the combustion of ethene' },
+    { r: [[2, 'SO2(g)'], [1, 'O2(g)']], p: [[2, 'SO3(g)']], what: 'the oxidation of sulfur dioxide' },
+    { r: [[2, 'NO(g)'], [1, 'O2(g)']], p: [[2, 'NO2(g)']], what: 'the oxidation of nitrogen monoxide' },
+    { r: [[1, 'CaCO3(s)']], p: [[1, 'CaO(s)'], [1, 'CO2(g)']], what: 'the decomposition of calcium carbonate' },
+    { r: [[2, 'CO(g)'], [1, 'O2(g)']], p: [[2, 'CO2(g)']], what: 'the oxidation of carbon monoxide' },
+    { r: [[4, 'NH3(g)'], [5, 'O2(g)']], p: [[4, 'NO(g)'], [6, 'H2O(g)']], what: 'the oxidation of ammonia' },
+  ];
+  // a species with its state as math: gSp('H2O(l)') = '\\text{H}_2\\text{O}(l)'
+  const gSp = function (s) { const m = /^(.*)\((\w+)\)$/.exec(s); return tf(m[1]) + '(' + m[2] + ')'; };
+  const gThermoEq = function (rx) { const s = function (xs) { return xs.map(function (x) { return (x[0] > 1 ? x[0] + '\\,' : '') + gSp(x[1]); }).join(' + '); }; return tex(s(rx.r) + ' \\to ' + s(rx.p)); };
+  const gSigned = function (v, d) { return (v > 0 ? '+' : v < 0 ? '-' : '') + fx(Math.abs(v), d); };
+
+  // ---------- high-school chemistry (H8) and general chemistry I (C1): the calculation lessons ----------
+  // atomic masses as the prompts print them
+  const gAW = { H: '1.008', C: '12.011', N: '14.007', O: '15.999', Na: '22.990', Mg: '24.305', Al: '26.982', Si: '28.085', P: '30.974', S: '32.06', Cl: '35.45',
+    K: '39.098', Ca: '40.078', Ti: '47.867', Fe: '55.845', Cu: '63.546', Zn: '65.38', Ag: '107.87' };
+  const gMolecular = ['H2O', 'CO2', 'C6H12O6', 'NH3', 'CH4', 'C2H6O', 'C12H22O11', 'SO2', 'C3H8', 'CH4N2O', 'C2H4O2'];
+  const gQ = function (v, d, unit) { return tex(fx(v, d) + '\\ \\text{' + unit + '}'); };
+  // a three-figure quantity: gThree(r, 1) is 1.00 to 9.99, gThree(r, 2) is 10.0 to 99.9; returns [value, decimals]
+  const gThree = function (r, mag) { const k = r.int(100, 999); return [roundTo(k * Math.pow(10, mag - 3), 3 - mag), Math.max(0, 3 - mag)]; };
+  const gSF3 = ' Give your answer to three significant figures.';
+  const gName = function (c) { return c[1] + ' (' + tex(tf(c[0])) + ')'; };
+
+  // H8-06 the mole
+  G['H8-06'] = function (r) {
+    const kind = r.pick(['g->mol', 'mol->g', 'particles', 'molar mass']);
+    if (kind === 'molar mass') {
+      const c = r.pick(gCompounds.filter(function (x) { return Object.keys(CH().parseFormula(x[0])).every(function (e) { return gAW[e]; }); }));
+      const cnt = CH().parseFormula(c[0]), els = Object.keys(cnt);
+      const total = els.reduce(function (t, e) { return t + cnt[e] * Number(gAW[e]); }, 0);
+      return num({ prompt: 'Calculate the molar mass of ' + gName(c) + ', in g/mol, using ' + els.map(function (e) { return tex('\\text{' + e + '} = ' + gAW[e]); }).join(', ') + '. Give your answer to two decimal places.',
+        answer: total, dp: 2, tol: 0.01, unit: 'g/mol',
+        hints: ['Count the atoms of each element in one formula unit.', 'Multiply each atomic mass by the number of its atoms, then add.'],
+        why: tex(els.map(function (e) { return (cnt[e] > 1 ? cnt[e] + '(' + gAW[e] + ')' : gAW[e]); }).join(' + ') + ' = ' + fx(total, 2)) + ' g/mol.',
+        meta: { kind: kind, py: els.map(function (e) { return cnt[e] + '*' + gAW[e]; }).join(' + ') } });
     }
-    if (kind === 'mg') {
-      const want = r.pick([10, 20, 30, 40, 50, 60, 80]);
-      const mg = mgFromMeq(want, mw, val);
-      return num({
-        prompt: 'An order calls for ' + want + ' mEq of ' + name + '. Using a molecular weight of ' + fx(mw, 1) +
-          ' g/mol and a total valence of ' + val + ', how many milligrams of the salt is that? Give your answer to the ' +
-          'nearest 0.1 mg.',
-        answer: fx(mg, 1), tol: '0.05', unit: 'mg',
-        hints: ['Turn the milliequivalent formula around: mg = mEq × molecular weight ÷ valence.',
-          want + ' × ' + fx(mw, 1) + ' ÷ ' + val + '.'],
-        why: 'mg = mEq × molecular weight / valence = ' + want + ' × ' + fx(mw, 1) + ' / ' + val + ' = ' + fx(mg, 1) +
-          ' mg, which is ' + fx(mg / 1000, 3) + ' g of the salt. Multiplying by the valence instead of dividing would ' +
-          (val > 1 ? 'give ' + fx(want * mw * val, 1) + ' mg, four times too much for a divalent salt.'
-            : 'make no difference for this monovalent salt, which is why practising with a divalent salt matters.'),
-        meta: { kind: 'mg', name: name, want: want, mw: mw, val: val, mg: mg },
-      });
+    const c = r.pick(kind === 'particles' ? gCompounds.filter(function (x) { return gMolecular.indexOf(x[0]) >= 0; }) : gCompounds), Mm = mm(c[0]);
+    if (kind === 'g->mol') {
+      const q = gThree(r, r.pick([1, 2, 3])), n = q[0] / Mm;
+      return num({ prompt: 'How many moles are in ' + gQ(q[0], q[1], 'g') + ' of ' + gName(c) + '? Use ' + tex('M = ' + fx(Mm, 3) + '\\ \\text{g/mol}') + '.' + gSF3,
+        answer: n, sf: 3, unit: 'mol', hints: ['Moles are grams divided by the molar mass.'],
+        why: tex('n = \\dfrac{' + fx(q[0], q[1]) + '\\ \\text{g}}{' + fx(Mm, 3) + '\\ \\text{g/mol}} = ' + tsg(n, 3)) + ' mol.',
+        meta: { kind: kind, py: q[0] + ' / ' + Mm } });
     }
-    const mg = r.pick([500, 1000, 1500, 2000, 2500]);
-    const volMl = r.pick([100, 250, 500, 1000]);
-    const mos = mosmol(mg, mw, parts);
-    const osml = mos / (volMl / 1000);
-    return tb({
-      prompt: fmtc(mg, 0) + ' mg of ' + name + ' is dissolved in water to make ' + volMl +
-        ' mL. Use a molecular weight of ' + fx(mw, 1) + ' g/mol, a total valence of ' + val + ', and ' + parts +
-        ' particles in solution per unit. Complete the table; give the millimoles and milliequivalents to the nearest ' +
-        '0.01, the milliosmoles to the nearest 0.1 and the osmolarity to the nearest 0.1 mOsm/L.',
-      header: ['Quantity', 'Value'],
-      rows: [['Millimoles', { v: roundTo(mmol(mg, mw), 2), tol: 0.005 }],
-        ['Milliequivalents', { v: roundTo(meq(mg, mw, val), 2), tol: 0.005 }],
-        ['Milliosmoles (ideal)', { v: roundTo(mos, 1), tol: 0.05 }],
-        ['Osmolarity (mOsm/L)', { v: roundTo(osml, 1), tol: 0.05 }]],
-      hints: ['Millimoles count molecules, milliequivalents count charge, milliosmoles count particles.',
-        'Milliosmoles = millimoles × the particles each unit forms; osmolarity scales that to a litre.'],
-      why: 'Millimoles = ' + fmtc(mg, 0) + ' / ' + fx(mw, 1) + ' = ' + fx(mmol(mg, mw), 2) +
-        '. Milliequivalents multiply that by the valence ' + val + ', giving ' + fx(meq(mg, mw, val), 2) +
-        '. Milliosmoles multiply the millimoles by the ' + parts + ' particles, giving ' + fx(mos, 1) +
-        '. In ' + volMl + ' mL the osmolarity is ' + fx(mos, 1) + ' ÷ ' + fx(volMl / 1000, 3) + ' L = ' + fx(osml, 1) +
-        ' mOsm/L' + (osml > 600 ? ', high enough that a peripheral vein would not tolerate it.' : '.'),
-      meta: { kind: 'mosmol', name: name, mg: mg, mw: mw, val: val, parts: parts, volMl: volMl, mos: mos, osml: osml },
-    });
+    if (kind === 'mol->g') {
+      const q = gThree(r, r.pick([0, 1])), g = q[0] * Mm;
+      return num({ prompt: 'What is the mass of ' + gQ(q[0], q[1], 'mol') + ' of ' + gName(c) + '? Use ' + tex('M = ' + fx(Mm, 3) + '\\ \\text{g/mol}') + '.' + gSF3,
+        answer: g, sf: 3, unit: 'g', hints: ['Grams are moles times the molar mass.'],
+        why: tex('m = ' + fx(q[0], q[1]) + '\\ \\text{mol} \\times ' + fx(Mm, 3) + '\\ \\text{g/mol} = ' + tsg(g, 3)) + ' g.',
+        meta: { kind: kind, py: q[0] + ' * ' + Mm } });
+    }
+    const q = gThree(r, r.pick([1, 2])), N = q[0] / Mm * N_AVO;
+    return num({ prompt: 'How many molecules are in ' + gQ(q[0], q[1], 'g') + ' of ' + gName(c) + '? Use ' + tex('M = ' + fx(Mm, 3) + '\\ \\text{g/mol}') + ' and ' +
+        tex('N_A = 6.022\\times10^{23}\\ \\text{mol}^{-1}') + '.' + gSF3 + ' Type a power of ten as, for example, 1.25e23.',
+      answer: N, sf: 3, unit: 'molecules', hints: ['First find the moles: grams divided by the molar mass.', 'Then multiply the moles by the Avogadro constant.'],
+      why: tex('n = ' + fx(q[0], q[1]) + ' / ' + fx(Mm, 3) + ' = ' + tsg(q[0] / Mm, 4) + '\\ \\text{mol}') + ', and ' + tex(tsg(q[0] / Mm, 4) + ' \\times 6.022\\times10^{23} = ' + tsg(N, 3)) + ' molecules.',
+      meta: { kind: kind, py: q[0] + ' / ' + Mm + ' * 6.022e23' } });
   };
 
-  // ---------- week 11: isotonicity and sodium chloride equivalents ----------
-  G['D2-11'] = function (r) {
-    const kind = r.pick(['nacl', 'evalue', 'isovol']);
-    const e = r.step(0.1, 0.45, 0.01);
-    if (kind === 'nacl') {
-      const vol = r.pick([15, 30, 60, 100]);
-      const pctDrug = r.pick([0.5, 1, 1.5, 2, 2.5, 3]);
-      const g = gramsFromPercent(pctDrug, vol);
-      const add = naclToAdd(vol, [[g, e]]);
-      if (add <= 0.004) again();
-      return num({
-        prompt: 'A pharmacist is preparing ' + vol + ' mL of a ' + dose(pctDrug, 2) +
-          '% w/v solution of a drug whose sodium chloride equivalent E is ' + fx(e, 2) +
-          '. An isotonic solution needs the equivalent of 0.9% w/v sodium chloride. How many grams of sodium chloride ' +
-          'should be added to make the preparation isotonic? Give your answer to three decimal places.',
-        answer: fx(add, 3), tol: '0.0005', unit: 'g',
-        hints: ['Work out how much sodium chloride an isotonic solution of this volume would need, then subtract what the drug already supplies.',
-          'The drug weighs ' + fx(g, 3) + ' g, and each gram behaves like ' + fx(e, 2) + ' g of sodium chloride.'],
-        why: 'An isotonic ' + vol + ' mL needs 0.009 × ' + vol + ' = ' + fx(0.009 * vol, 3) +
-          ' g of sodium chloride. The drug weighs ' + dose(pctDrug, 2) + '% × ' + vol + ' mL = ' + fx(g, 3) +
-          ' g, and with E = ' + fx(e, 2) + ' it behaves like ' + fx(g * e, 4) + ' g of sodium chloride. So the ' +
-          'sodium chloride to add is ' + fx(0.009 * vol, 3) + ' − ' + fx(g * e, 4) + ' = ' + fx(add, 3) + ' g.',
-        meta: { kind: 'nacl', vol: vol, pctDrug: pctDrug, e: e, g: g, add: add },
-      });
-    }
-    if (kind === 'evalue') {
-      const mw = r.pick([180.2, 194.2, 234.3, 259.3, 300.5, 318.1, 337.3, 376.4]);
-      const i = r.pick([1, 1.5, 1.8, 2, 2.6]);
-      const ev = eValue(mw, i);
-      return num({
-        prompt: 'A drug has a molecular weight of ' + fx(mw, 1) + ' g/mol and a dissociation factor i of ' + fx(i, 1) +
-          '. Its sodium chloride equivalent is E = 58.5 i / (1.8 × molecular weight), where 58.5 is the molecular ' +
-          'weight of sodium chloride and 1.8 its dissociation factor. What is E, to three decimal places?',
-        answer: fx(ev, 3), tol: '0.0005', unit: '',
-        hints: ['Put the numbers straight into the formula.',
-          'E = 58.5 × ' + fx(i, 1) + ' ÷ (1.8 × ' + fx(mw, 1) + ').'],
-        why: 'E = 58.5 × ' + fx(i, 1) + ' / (1.8 × ' + fx(mw, 1) + ') = ' + fx(58.5 * i, 2) + ' / ' + fx(1.8 * mw, 1) +
-          ' = ' + fx(ev, 3) + '. So 1 g of this drug lowers the freezing point as much as ' + fx(ev, 3) +
-          ' g of sodium chloride does: a heavier molecule that splits into fewer particles has a smaller E, and ' +
-          'contributes less to tonicity for the same weight.',
-        meta: { kind: 'evalue', mw: mw, i: i, ev: ev },
-      });
-    }
-    const g = r.step(0.1, 0.8, 0.05);
-    const vol = isotonicVolume(g, e);
-    const wrong = [g * e, vol / 10, g / e].map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(vol, 1)].concat(wrong);
-    if (!spread(vals, 0.05) || vol > 300) again();
-    return mc(r, {
-      prompt: fx(g, 2) + ' g of a drug has a sodium chloride equivalent E of ' + fx(e, 2) +
-        '. What volume of isotonic solution can be prepared from it with purified water alone, to the nearest 0.1 mL? ' +
-        '(An isotonic solution is equivalent to 0.9% w/v sodium chloride.)',
-      right: fx(vol, 1) + ' mL',
-      wrong: [fx(wrong[0], 1) + ' mL', fx(wrong[1], 1) + ' mL', fx(wrong[2], 1) + ' mL'],
-      hints: ['First find the weight of sodium chloride the drug is equivalent to.',
-        'Then ask what volume 0.009 g/mL of sodium chloride would make up.'],
-      why: 'The drug is equivalent to ' + fx(g, 2) + ' × ' + fx(e, 2) + ' = ' + fx(g * e, 4) +
-        ' g of sodium chloride. An isotonic solution holds 0.9 g per 100 mL, that is 0.009 g/mL, so that weight makes ' +
-        fx(g * e, 4) + ' ÷ 0.009 = ' + fx(vol, 1) + ' mL of isotonic solution. Stopping at ' + fx(g * e, 4) +
-        ' g answers a different question: that is the sodium chloride equivalent, not a volume.',
-      meta: { kind: 'isovol', g: g, e: e, vol: vol },
-    });
+  // one species of a reaction as text, and the mole ratio between two of them
+  const gPickPair = function (r, rx) {
+    const a = r.pick(rx.r), others = rx.r.concat(rx.p).filter(function (x) { return x !== a; });
+    return [a, r.pick(others)];
   };
 
-  // ---------- week 12: compounding and parenteral nutrition ----------
-  G['D2-12'] = function (r) {
-    const kind = r.pick(['pn', 'mwq', 'kcal']);
-    if (kind === 'pn') {
-      const dexPct = r.pick([50, 70]);
-      const aaPct = r.pick([8.5, 10, 15]);
-      const dexMl = r.step(200, 700, 50);
-      const aaMl = r.step(300, 900, 50);
-      const dexG = gramsFromPercent(dexPct, dexMl), aaG = gramsFromPercent(aaPct, aaMl);
-      const kcalDex = dexG * 3.4, kcalAa = aaG * 4;
-      return tb({
-        prompt: 'A parenteral nutrition bag for ' + d2Patient(r, 'adult').who + ' is compounded from ' + dexMl +
-          ' mL of ' + dose(dexPct, 0) + '% dextrose and ' + aaMl + ' mL of ' + dose(aaPct, 1) +
-          ' % amino acids. For this problem use 3.4 kcal/g for intravenous dextrose and 4 kcal/g for amino acids. ' +
-          'Complete the table; give the grams to the nearest 0.1 g and the kilocalories to the nearest whole kcal.',
-        header: ['Quantity', 'Value'],
-        rows: [['Grams of dextrose', { v: roundTo(dexG, 1), tol: 0.05 }],
-          ['Grams of amino acids', { v: roundTo(aaG, 1), tol: 0.05 }],
-          ['Kilocalories from dextrose', { v: Math.round(kcalDex), tol: 0.5 }],
-          ['Kilocalories from amino acids', { v: Math.round(kcalAa), tol: 0.5 }]],
-        hints: ['Percent w/v is grams per 100 mL, so each volume gives its grams first.',
-          'Then multiply the grams by the kilocalories a gram that the problem gives.'],
-        why: 'The dextrose supplies ' + dose(dexPct, 0) + ' g/100 mL × ' + dexMl + ' mL = ' + fx(dexG, 1) +
-          ' g, and the amino acids ' + dose(aaPct, 1) + ' g/100 mL × ' + aaMl + ' mL = ' + fx(aaG, 1) +
-          ' g. At 3.4 kcal/g that is ' + fmtc(kcalDex, 0) + ' kcal from dextrose, and at 4 kcal/g, ' + fmtc(kcalAa, 0) +
-          ' kcal from amino acids, so ' + fmtc(kcalDex + kcalAa, 0) + ' kcal in all before any lipid. Using 4 kcal/g ' +
-          'for dextrose, as for oral carbohydrate, overstates the calories here.',
-        meta: { kind: 'pn', dexPct: dexPct, aaPct: aaPct, dexMl: dexMl, aaMl: aaMl, dexG: dexG, aaG: aaG, kcalDex: kcalDex, kcalAa: kcalAa },
-      });
+  // H8-08 stoichiometry (one reactant given, the others in excess)
+  G['H8-08'] = function (r) {
+    const kind = r.pick(['mol-mol', 'mass-mass', 'mass needed']);
+    const rx = r.pick(gReactions.concat(gDecomp));
+    if (kind === 'mol-mol') {
+      const pr = gPickPair(r, rx), a = pr[0], b = pr[1], q = gThree(r, r.pick([0, 1])), n = q[0] * b[0] / a[0];
+      const isProduct = rx.p.indexOf(b) >= 0;
+      return num({ prompt: 'For the reaction ' + gEq(rx) + ', how many moles of ' + b[2] + ' ' + (isProduct ? 'form when' : 'react with') + ' ' + gQ(q[0], q[1], 'mol') + ' of ' + a[2] +
+          (isProduct ? ' reacts completely?' : '?') + gSF3,
+        answer: n, sf: 3, unit: 'mol', hints: ['Read the mole ratio from the coefficients of the balanced equation.', 'The ratio of ' + b[2] + ' to ' + a[2] + ' is ' + b[0] + ' to ' + a[0] + '.'],
+        why: tex(fx(q[0], q[1]) + '\\ \\text{mol} \\times \\dfrac{' + b[0] + '}{' + a[0] + '} = ' + tsg(n, 3)) + ' mol of ' + b[2] + '.',
+        meta: { kind: kind, py: q[0] + ' * ' + b[0] + ' / ' + a[0] } });
     }
-    if (kind === 'mwq') {
-      const sens = r.pick([0.5, 1, 2, 3, 5, 6, 10]);
-      const err = r.pick([0.01, 0.02, 0.05]);
-      const mwq = minWeighable(sens, err);
-      const want = r.step(mwq * 0.08, mwq * 0.7, mwq * 0.02);
-      const aliquotTotal = r.pick([100, 200, 500]);
-      if (want <= 0) again();
-      return num({
-        prompt: 'A balance has a sensitivity requirement of ' + dose(sens, 1) + ' mg, and the pharmacy accepts an ' +
-          'error of no more than ' + pct(err, 0) + ' when weighing. What is the smallest quantity that may be weighed ' +
-          'on it, to the nearest 0.1 mg?',
-        answer: fx(mwq, 1), tol: '0.05', unit: 'mg',
-        hints: ['The acceptable error sets how small a weighing can be: the sensitivity requirement must be no more than that share of it.',
-          'Minimum weighable quantity = sensitivity requirement ÷ acceptable error.'],
-        why: 'The minimum weighable quantity is ' + dose(sens, 1) + ' mg ÷ ' + fx(err, 2) + ' = ' + fx(mwq, 1) +
-          ' mg. A prescription needing ' + fx(want, 1) + ' mg, less than that, cannot be weighed directly: the ' +
-          'pharmacist weighs the minimum quantity or more, dissolves or triturates it to a known total (say ' +
-          aliquotTotal + ' mg of mixture), and takes an aliquot containing the dose.',
-        meta: { kind: 'mwq', sens: sens, err: err, mwq: mwq, want: want },
-      });
+    const a = r.pick(rx.r), b = r.pick(rx.p), Ma = mm(a[1]), Mb = mm(b[1]);
+    const q = gThree(r, r.pick([1, 2]));
+    if (kind === 'mass-mass') {
+      const g = q[0] / Ma * b[0] / a[0] * Mb;
+      return num({ prompt: 'For the reaction ' + gEq(rx) + ', what mass of ' + b[2] + ' forms from ' + gQ(q[0], q[1], 'g') + ' of ' + a[2] +
+          (rx.r.length > 1 ? ', with the other reactant in excess' : '') + '? Use ' + gMasses([a, b]) + '.' + gSF3,
+        answer: g, sf: 3, unit: 'g', hints: ['Grams of ' + a[2] + ' to moles, then the mole ratio, then moles of ' + b[2] + ' to grams.', 'The mole ratio of ' + b[2] + ' to ' + a[2] + ' is ' + b[0] + ' to ' + a[0] + '.'],
+        why: tex('\\dfrac{' + fx(q[0], q[1]) + '}{' + fx(Ma, 3) + '} \\times \\dfrac{' + b[0] + '}{' + a[0] + '} \\times ' + fx(Mb, 3) + ' = ' + tsg(g, 3)) + ' g of ' + b[2] + '.',
+        meta: { kind: kind, py: q[0] + ' / ' + Ma + ' * ' + b[0] + ' / ' + a[0] + ' * ' + Mb } });
     }
-    const lipidPct = r.pick([20, 30]);
-    const lipidMl = r.step(100, 500, 50);
-    const kcalPerMl = lipidPct === 20 ? 2 : 3;
-    const kcal = lipidMl * kcalPerMl;
-    const wrong = [lipidMl * lipidPct / 100 * 9, lipidMl * 1.1, kcal / 2].map(function (v) { return roundTo(v, 0); });
-    const vals = [Math.round(kcal)].concat(wrong);
-    if (!spread(vals, 0.04)) again();
-    return mc(r, {
-      prompt: 'A parenteral nutrition order includes ' + lipidMl + ' mL of a ' + lipidPct +
-        '% lipid emulsion. For this problem the label states ' + kcalPerMl +
-        ' kcal/mL. How many kilocalories does the lipid supply, to the nearest whole kcal?',
-      right: fmtc(kcal, 0) + ' kcal',
-      wrong: [fmtc(wrong[0], 0) + ' kcal', fmtc(wrong[1], 0) + ' kcal', fmtc(wrong[2], 0) + ' kcal'],
-      hints: ['The label already gives the kilocalories a millilitre, so no conversion from grams is needed.',
-        'Multiply the volume by the kilocalories a millilitre.'],
-      why: fmtc(kcal, 0) + ' kcal: ' + lipidMl + ' mL × ' + kcalPerMl + ' kcal/mL. Working from the grams of fat ' +
-        'and 9 kcal/g gives ' + fmtc(wrong[0], 0) + ' kcal, which is wrong for an emulsion because the glycerol and ' +
-        'phospholipid in it carry calories too; that is exactly why the label states kcal/mL and the order uses it.',
-      meta: { kind: 'kcal', lipidPct: lipidPct, lipidMl: lipidMl, kcalPerMl: kcalPerMl, kcal: kcal },
-    });
+    const g = q[0] / Mb * a[0] / b[0] * Ma;
+    return num({ prompt: 'For the reaction ' + gEq(rx) + ', what mass of ' + a[2] + ' is needed to make ' + gQ(q[0], q[1], 'g') + ' of ' + b[2] + '? Use ' + gMasses([a, b]) + '.' + gSF3,
+      answer: g, sf: 3, unit: 'g', hints: ['Work backward: grams of ' + b[2] + ' to moles, the mole ratio, then moles of ' + a[2] + ' to grams.', 'The mole ratio of ' + a[2] + ' to ' + b[2] + ' is ' + a[0] + ' to ' + b[0] + '.'],
+      why: tex('\\dfrac{' + fx(q[0], q[1]) + '}{' + fx(Mb, 3) + '} \\times \\dfrac{' + a[0] + '}{' + b[0] + '} \\times ' + fx(Ma, 3) + ' = ' + tsg(g, 3)) + ' g of ' + a[2] + '.',
+      meta: { kind: kind, py: q[0] + ' / ' + Mb + ' * ' + a[0] + ' / ' + b[0] + ' * ' + Ma } });
   };
 
-  // ===================================================================================================================
-  // P1 NAPLEX review I: a fresh exam-style problem for each of the twelve weekly lessons, across the first two domains
-  // of the content outline (foundational knowledge, and the medication-use process). Every patient, prescription and
-  // product is invented. Every conversion factor, caloric value, reference range, beyond-use rule and examination fact
-  // a problem needs is stated in the prompt as the value to use for the problem, never as a current requirement: the
-  // lessons send candidates to NABP and their board of pharmacy for the rules that change.
-  // Items here are written for this course; none is taken from or modelled on a released or commercial item.
-  // ===================================================================================================================
+  const gKelvin = ' Convert with ' + tex('T(\\text{K}) = t(^\\circ\\text{C}) + 273.15') + '.';
+  const gGases = [['CO2', 'carbon dioxide'], ['N2', 'nitrogen'], ['O2', 'oxygen'], ['CH4', 'methane'], ['Ar', 'argon'], ['He', 'helium'], ['Ne', 'neon'], ['NH3', 'ammonia']];
 
-  const P1_DRUGS = ['a study drug coded BN-205', 'a study drug coded CD-411', 'a study drug coded GX-118',
-    'a study drug coded HM-733', 'a study drug coded SR-602', 'a study drug coded TQ-349'];
-  const p1Drug = function (r) { return r.pick(P1_DRUGS); };
-
-  // reject a draw that sits exactly on a half at the place it is rounded to, where JavaScript and Python disagree
-  function p1Half(x, d) {
-    const y = Math.abs(x) * Math.pow(10, d);
-    if (Math.abs(y - Math.floor(y) - 0.5) < 1e-6) again();
-    return x;
-  }
-
-  // ---------- week 1: how the examination works, and a study plan ----------
-  G['P1-01'] = function (r) {
-    const kind = r.pick(['pace', 'scored', 'plan']);
-    if (kind === 'pace') {
-      const questions = r.pick([120, 150, 180, 200, 225]);
-      const minutes = r.pick([120, 150, 180, 240, 300, 360]);
-      const per = minutes / questions;
-      if (per < 0.6 || per > 2.6) again();
-      p1Half(per, 2);
-      return num({
-        prompt: 'A practice paper sets ' + questions + ' questions to be answered in ' + minutes +
-          ' minutes. On average, how long does that allow for each question? Give your answer in minutes, to two ' +
-          'decimal places.',
-        answer: fx(per, 2), tol: '0.005', unit: 'minutes',
-        hints: ['Divide the time by the number of questions, not the other way round.',
-          'Check the units of the answer: minutes per question.'],
-        why: minutes + ' / ' + questions + ' = ' + fx(per, 2) + ' minutes a question, that is about ' +
-          fx(per * 60, 0) + ' seconds. The average is a pacing check rather than a target for every item: a short ' +
-          'recall question takes a fraction of it and a patient profile with a calculation takes several times it, so ' +
-          'the useful habit is to notice at a quarter and a half of the paper whether you are ahead of the average or ' +
-          'behind it.',
-        meta: { kind: 'pace', questions: questions, minutes: minutes, per: per },
-      });
+  // H8-09 gases
+  G['H8-09'] = function (r) {
+    const kind = r.pick(['boyle', 'charles', 'ideal', 'combined']);
+    if (kind === 'boyle') {
+      const P1 = r.step(0.50, 3.00, 0.05), V1 = r.step(1.00, 9.50, 0.25), P2 = r.step(0.40, 4.00, 0.05);
+      if (Math.abs(P1 - P2) < 0.2) again();
+      const V2 = P1 * V1 / P2;
+      return num({ prompt: 'A gas occupies ' + gQ(V1, 2, 'L') + ' at ' + gQ(P1, 2, 'atm') + '. The temperature stays constant while the pressure changes to ' + gQ(P2, 2, 'atm') + '. What is the new volume?' + gSF3,
+        answer: V2, sf: 3, unit: 'L', hints: ['At constant temperature, pressure times volume stays the same.'],
+        why: tex('V_2 = \\dfrac{P_1V_1}{P_2} = \\dfrac{' + fx(P1, 2) + ' \\times ' + fx(V1, 2) + '}{' + fx(P2, 2) + '} = ' + tsg(V2, 3)) + ' L.',
+        meta: { kind: kind, py: P1 + ' * ' + V1 + ' / ' + P2 } });
     }
-    if (kind === 'scored') {
-      const total = 225, scored = 200;
-      const share = r.pick([0.25, 0.4, 0.05]);
-      const n = scored * share;
-      p1Half(n, 1);
-      const wrong = [total * share, scored * share * 2, (total - scored) * share]
-        .map(function (v) { return roundTo(v, 1); });
-      const vals = [roundTo(n, 1)].concat(wrong);
-      if (!spread(vals, 0.05)) again();
-      return mc(r, {
-        prompt: 'For this problem, take the examination as ' + total + ' questions of which ' + scored +
-          ' are scored, the other ' + (total - scored) + ' being pretest questions that do not count, and take one ' +
-          'domain as ' + fx(100 * share, 0) + '% of the scored questions. About how many scored questions come from ' +
-          'that domain, to the nearest 0.1?',
-        right: fmtc(n, 1) + ' questions',
-        wrong: [fmtc(wrong[0], 1) + ' questions', fmtc(wrong[1], 1) + ' questions', fmtc(wrong[2], 1) + ' questions'],
-        hints: ['The percentages in a content outline are shares of the scored questions.',
-          'So multiply the scored count, not the total count, by the share.'],
-        why: fx(100 * share, 0) + '% of ' + scored + ' is ' + fmtc(n, 1) + ' questions. Applying the share to all ' +
-          total + ', which gives ' + fmtc(wrong[0], 1) +
-          ', counts the pretest questions as though they were scored. The practical use of the figure is to decide how ' +
-          'much study a domain is worth: a domain of this size rewards a day of revision far more than one worth a ' +
-          'twentieth of the paper does.',
-        meta: { kind: 'scored', total: total, scored: scored, share: share, n: n },
-      });
+    if (kind === 'charles') {
+      const V1 = r.step(1.00, 9.50, 0.25), t1 = r.int(5, 40), t2 = r.int(60, 250), V2 = V1 * (t2 + 273.15) / (t1 + 273.15);
+      return num({ prompt: 'A gas occupies ' + gQ(V1, 2, 'L') + ' at ' + tex(t1 + '.0\\ ^\\circ\\text{C}') + '. It is heated at constant pressure to ' + tex(t2 + '.0\\ ^\\circ\\text{C}') + '. What is its new volume?' + gKelvin + gSF3,
+        answer: V2, sf: 3, unit: 'L', hints: ['At constant pressure, volume is proportional to the temperature in kelvin, not in degrees Celsius.', 'Convert both temperatures to kelvin first.'],
+        why: tex('V_2 = V_1\\dfrac{T_2}{T_1} = ' + fx(V1, 2) + ' \\times \\dfrac{' + fx(t2 + 273.15, 2) + '}{' + fx(t1 + 273.15, 2) + '} = ' + tsg(V2, 3)) + ' L.',
+        meta: { kind: kind, py: V1 + ' * (' + t2 + ' + 273.15) / (' + t1 + ' + 273.15)' } });
     }
-    // how many items a day to finish a question bank before the examination
-    const bank = r.pick([600, 800, 900, 1000, 1200, 1500, 1800, 2000]);
-    const doneFrac = r.step(0.1, 0.6, 0.05);
-    const days = r.pick([14, 21, 28, 30, 35, 42, 45, 56, 60]);
-    const left = bank * (1 - doneFrac);
-    const perDay = left / days;
-    p1Half(perDay, 1);
-    return num({
-      prompt: 'A candidate has worked through ' + fx(100 * doneFrac, 0) + '% of a bank of ' + fmtc(bank, 0) +
-        ' practice questions and has ' + days + ' days left before the examination. How many questions a day would ' +
-        'finish the bank in that time? Give your answer to one decimal place.',
-      answer: fx(perDay, 1), tol: '0.05', unit: 'questions a day',
-      hints: ['Work out how many questions are still left before you divide by anything.',
-        'Then divide what is left by the days available.'],
-      why: fx(100 * doneFrac, 0) + '% done leaves ' + fx(100 * (1 - doneFrac), 0) + '%, that is ' + fmtc(left, 0) +
-        ' questions, and ' + fmtc(left, 0) + ' / ' + days + ' = ' + fmtc(perDay, 1) +
-        ' a day. A plan built this way is worth checking against the time each question really takes with its ' +
-        'explanation read: at a few minutes apiece, ' + fmtc(perDay, 0) +
-        ' questions is a substantial part of a day, and a plan that cannot be kept is worse than a smaller one that can.',
-      meta: { kind: 'plan', bank: bank, doneFrac: doneFrac, days: days, left: left, perDay: perDay },
-    });
+    if (kind === 'ideal') {
+      const P = r.step(0.80, 2.50, 0.05), V = r.step(1.00, 25.0, 0.5), t = r.int(0, 80), n = P * V / (R_LATM * (t + 273.15));
+      return num({ prompt: 'How many moles of gas are in ' + gQ(V, 1, 'L') + ' at ' + gQ(P, 2, 'atm') + ' and ' + tex(t + '.0\\ ^\\circ\\text{C}') + '? Use ' + tex('R = 0.08206\\ \\text{L·atm/(mol·K)}') + '.' + gKelvin + gSF3,
+        answer: n, sf: 3, unit: 'mol', hints: ['Use the ideal gas law, solved for the amount: $n = PV/(RT)$.', 'The temperature must be in kelvin.'],
+        why: tex('n = \\dfrac{PV}{RT} = \\dfrac{' + fx(P, 2) + ' \\times ' + fx(V, 1) + '}{0.08206 \\times ' + fx(t + 273.15, 2) + '} = ' + tsg(n, 3)) + ' mol.',
+        meta: { kind: kind, py: 'chem.ideal_gas(P=' + P + ', V=' + V + ', T=' + t + ' + 273.15, R=0.08206)' } });
+    }
+    const P1 = r.step(0.80, 2.00, 0.05), V1 = r.step(1.00, 9.00, 0.25), t1 = r.int(10, 35), V2 = r.step(1.00, 12.0, 0.25), t2 = r.int(50, 200);
+    if (Math.abs(V1 - V2) < 0.5) again();
+    const P2 = P1 * V1 * (t2 + 273.15) / ((t1 + 273.15) * V2);
+    return num({ prompt: 'A gas occupies ' + gQ(V1, 2, 'L') + ' at ' + gQ(P1, 2, 'atm') + ' and ' + tex(t1 + '.0\\ ^\\circ\\text{C}') + '. What is its pressure after it is brought to ' + gQ(V2, 2, 'L') + ' and ' +
+        tex(t2 + '.0\\ ^\\circ\\text{C}') + '?' + gKelvin + gSF3,
+      answer: P2, sf: 3, unit: 'atm', hints: ['For a fixed amount of gas, $PV/T$ stays the same.', 'Use kelvin for both temperatures.'],
+      why: tex('P_2 = P_1\\dfrac{V_1}{V_2}\\dfrac{T_2}{T_1} = ' + fx(P1, 2) + ' \\times \\dfrac{' + fx(V1, 2) + '}{' + fx(V2, 2) + '} \\times \\dfrac{' + fx(t2 + 273.15, 2) + '}{' + fx(t1 + 273.15, 2) + '} = ' + tsg(P2, 3)) + ' atm.',
+      meta: { kind: kind, py: P1 + ' * ' + V1 + ' / ' + V2 + ' * (' + t2 + ' + 273.15) / (' + t1 + ' + 273.15)' } });
   };
 
-  // ---------- week 2: pharmaceutical science ----------
-  G['P1-02'] = function (r) {
-    const kind = r.pick(['halflife', 'clear', 'occupancy']);
-    if (kind === 'halflife') {
-      const t12 = r.step(1.5, 20, 0.5);
-      const target = r.pick([0.9, 0.75, 0.5, 0.25, 0.1, 0.05]);
-      const t = Math.log(1 / target) / kFromHalfLife(t12);
-      p1Half(t, 2);
-      return num({
-        prompt: 'A drug is eliminated by a first-order process with a half-life of ' + dose(t12, 1) +
-          ' hours. How long does it take for the amount in the body to fall to ' + fx(100 * target, 0) +
-          '% of the dose given? Give your answer in hours, to two decimal places.',
-        answer: fx(t, 2), tol: '0.005', unit: 'hours',
-        hints: ['Turn the half-life into a rate constant: k = ln 2 ÷ half-life.',
-          'Then t = ln(1 ÷ fraction remaining) ÷ k.'],
-        why: 'k = ln 2 / ' + dose(t12, 1) + ' = ' + fx(kFromHalfLife(t12), 4) + ' h⁻¹, so t = ln(1/' + fx(target, 2) +
-          ') / ' + fx(kFromHalfLife(t12), 4) + ' = ' + fx(t, 2) + ' hours, which is ' + fx(t / t12, 2) +
-          ' half-lives. Reading the answer in half-lives is the quicker route in an examination: half of the dose is ' +
-          'gone in one, three quarters in two, and about 94% in four, so a fraction that is a power of a half can be ' +
-          'counted off without a calculator.',
-        meta: { kind: 'halflife', t12: t12, target: target, t: t },
-      });
+  // H8-10 solutions and concentration
+  G['H8-10'] = function (r) {
+    const kind = r.pick(['molarity', 'dilution', 'stock volume', 'mass']);
+    if (kind === 'dilution' || kind === 'stock volume') {
+      const c1 = r.pick([1.00, 2.00, 3.00, 6.00, 12.0, 0.500]), V2 = r.pick([100.0, 250.0, 500.0, 1000.0]);
+      if (kind === 'dilution') {
+        const V1 = r.step(5.0, 50.0, 2.5), c2 = c1 * V1 / V2;
+        return num({ prompt: gQ(V1, 1, 'mL') + ' of a ' + gQ(c1, 2, 'M') + ' solution is diluted with water to a total volume of ' + gQ(V2, 1, 'mL') + '. What is the new concentration, in mol/L?' + gSF3,
+          answer: c2, sf: 3, unit: 'M', hints: ['Dilution does not change the moles of solute: $M_1V_1 = M_2V_2$.'],
+          why: tex('M_2 = \\dfrac{M_1V_1}{V_2} = \\dfrac{' + fx(c1, 2) + ' \\times ' + fx(V1, 1) + '}{' + fx(V2, 1) + '} = ' + tsg(c2, 3)) + ' M.',
+          meta: { kind: kind, py: 'chem.dilute(c1=' + c1 + ', v1=' + V1 + ', v2=' + V2 + ')' } });
+      }
+      const c2 = r.pick([0.100, 0.250, 0.0500, 0.150, 0.200]);
+      if (c2 >= c1) again();
+      const V1 = c2 * V2 / c1;
+      return num({ prompt: 'What volume of a ' + gQ(c1, 2, 'M') + ' stock solution is needed to prepare ' + gQ(V2, 1, 'mL') + ' of a ' + gQ(c2, 3, 'M') + ' solution?' + gSF3,
+        answer: V1, sf: 3, unit: 'mL', hints: ['The moles of solute in the stock you take equal the moles in the final solution: $M_1V_1 = M_2V_2$.'],
+        why: tex('V_1 = \\dfrac{M_2V_2}{M_1} = \\dfrac{' + fx(c2, 3) + ' \\times ' + fx(V2, 1) + '}{' + fx(c1, 2) + '} = ' + tsg(V1, 3)) + ' mL.',
+        meta: { kind: kind, py: 'chem.dilute(c1=' + c1 + ', c2=' + c2 + ', v2=' + V2 + ')' } });
     }
-    if (kind === 'clear') {
-      const d = r.pick([100, 200, 250, 400, 500, 750, 1000]);
-      const c0 = r.step(2, 40, 0.5);
-      const t12 = r.step(2, 18, 0.5);
-      const vd = d / c0;
-      const cl = kFromHalfLife(t12) * vd;
-      p1Half(vd, 1); p1Half(cl, 2);
-      return tb({
-        prompt: 'An intravenous bolus of ' + d + ' mg of ' + p1Drug(r) + ' gives a concentration of ' + dose(c0, 1) +
-          ' mg/L extrapolated back to the moment of the dose, and the drug has a half-life of ' + dose(t12, 1) +
-          ' hours. Complete the table; give every value to four decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Volume of distribution (L)', { v: roundTo(vd, 4), tol: 0.00005 }],
-          ['Elimination rate constant (1/h)', { v: roundTo(kFromHalfLife(t12), 4), tol: 0.00005 }],
-          ['Clearance (L/h)', { v: roundTo(cl, 4), tol: 0.00005 }]],
-        hints: ['The volume comes from the dose and the concentration at time zero.',
-          'The rate constant comes from the half-life, and clearance is the two of them multiplied: CL = k Vd.'],
-        why: 'Vd = ' + d + ' / ' + dose(c0, 1) + ' = ' + fx(vd, 4) + ' L, k = ln 2 / ' + dose(t12, 1) + ' = ' +
-          fx(kFromHalfLife(t12), 4) + ' h⁻¹, and CL = ' + fx(kFromHalfLife(t12), 4) + ' × ' + fx(vd, 4) + ' = ' +
-          fx(cl, 4) + ' L/h. The three are not independent: any two of them fix the third, which is why an examination ' +
-          'item can give a half-life and a volume and ask for a clearance, or a clearance and a volume and ask for a ' +
-          'half-life, and all of them are the same relationship read in different directions.',
-        meta: { kind: 'clear', d: d, c0: c0, t12: t12, vd: vd, k: kFromHalfLife(t12), cl: cl },
-      });
+    const c = r.pick(gSolutes), Mm = mm(c[0]), V = r.pick([100.0, 250.0, 500.0, 750.0, 1000.0]);
+    if (kind === 'molarity') {
+      const q = gThree(r, r.pick([1, 2])), M1 = q[0] / Mm / (V / 1000);
+      return num({ prompt: gQ(q[0], q[1], 'g') + ' of ' + gName(c) + ' is dissolved in water to make ' + gQ(V, 1, 'mL') + ' of solution. What is its concentration in mol/L? Use ' + tex('M = ' + fx(Mm, 3) + '\\ \\text{g/mol}') + '.' + gSF3,
+        answer: M1, sf: 3, unit: 'M', hints: ['Molarity is moles of solute per liter of solution.', 'Convert grams to moles and milliliters to liters.'],
+        why: tex('\\dfrac{' + fx(q[0], q[1]) + ' / ' + fx(Mm, 3) + '}{' + fx(V / 1000, 4) + '\\ \\text{L}} = ' + tsg(M1, 3)) + ' M.',
+        meta: { kind: kind, py: q[0] + ' / ' + Mm + ' / (' + V + ' / 1000)' } });
     }
-    // receptor occupancy from a stated dissociation constant
-    const kd = r.step(1, 40, 0.5);
-    const conc = r.step(1, 120, 0.5);
-    const occ = 100 * conc / (kd + conc);
-    p1Half(occ, 1);
-    // each wrong choice is a recognisable slip and, like the answer, a percentage below 100
-    const wrong = [100 * kd / (kd + conc),                      // the receptors left free
-      100 * conc / (2 * kd + conc),                             // the dissociation constant read as twice its value
-      100 * Math.pow(conc / (kd + conc), 2)]                    // occupancy of two sites rather than one
-      .map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(occ, 1)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'For this problem, the binding of ' + p1Drug(r) + ' to its receptor follows occupancy = C ÷ (K_D + C), ' +
-        'with a dissociation constant K_D of ' + dose(kd, 1) + ' nanomolar. At a concentration of ' + dose(conc, 1) +
-        ' nanomolar, what percentage of the receptors are occupied, to one decimal place?',
-      right: fx(occ, 1) + '%',
-      wrong: [fx(wrong[0], 1) + '%', fx(wrong[1], 1) + '%', fx(wrong[2], 1) + '%'],
-      hints: ['Put the concentration over the sum of the concentration and the dissociation constant.',
-        'At a concentration equal to K_D the answer must come out at 50%: use that to check your arrangement.'],
-      why: fx(conc, 1) + ' / (' + dose(kd, 1) + ' + ' + fx(conc, 1) + ') = ' + fx(occ / 100, 4) + ', that is ' +
-        fx(occ, 1) + '%. Putting the dissociation constant on top instead gives ' +
-        fx(100 * kd / (kd + conc), 1) + '%, which is the share of receptors left free. The shape of this relationship is the same as the one behind E_max and behind ' +
-        'Michaelis-Menten kinetics, and it is worth recognising: occupancy climbs steeply at low concentrations and ' +
-        'then flattens, so doubling the concentration well above K_D buys very little extra occupancy and may buy a ' +
-        'good deal of off-target effect.',
-      meta: { kind: 'occupancy', kd: kd, conc: conc, occupancy: occ },
-    });
+    const conc = r.pick([0.100, 0.250, 0.500, 0.150, 0.0500, 1.00]), g = conc * V / 1000 * Mm;
+    return num({ prompt: 'What mass of ' + gName(c) + ' is needed to make ' + gQ(V, 1, 'mL') + ' of a ' + gQ(conc, 3, 'M') + ' solution? Use ' + tex('M = ' + fx(Mm, 3) + '\\ \\text{g/mol}') + '.' + gSF3,
+      answer: g, sf: 3, unit: 'g', hints: ['Moles needed are the molarity times the volume in liters.', 'Then convert moles to grams with the molar mass.'],
+      why: tex(fx(conc, 3) + ' \\times ' + fx(V / 1000, 4) + ' \\times ' + fx(Mm, 3) + ' = ' + tsg(g, 3)) + ' g.',
+      meta: { kind: kind, py: conc + ' * ' + V + ' / 1000 * ' + Mm } });
   };
 
-  // ---------- week 3: pharmaceutical calculations I ----------
-  G['P1-03'] = function (r) {
-    const kind = r.pick(['percent', 'dilute', 'alligate']);
-    if (kind === 'percent') {
-      const grams = r.step(0.5, 30, 0.5);
-      const ml = r.pick([30, 60, 90, 120, 240, 480, 500, 1000]);
-      const p = percentWv(grams, ml);
-      if (p < 0.05 || p > 25) again();
-      p1Half(p, 3);
-      return num({
-        prompt: 'A preparation contains ' + dose(grams, 1) + ' g of ' + p1Drug(r) + ' in ' + ml +
-          ' mL of solution. What is its percentage strength, weight in volume? Give your answer to three decimal places.',
-        answer: fx(p, 3), tol: '0.0005', unit: '%',
-        hints: ['Percentage strength weight in volume is grams in 100 mL.',
-          'Set up the proportion: grams ÷ mL = x ÷ 100.'],
-        why: dose(grams, 1) + ' g / ' + ml + ' mL × 100 = ' + fx(p, 3) +
-          '% w/v, which is also ' + fx(p * 10, 3) + ' mg/mL. Keeping the definition in mind rather than a formula is ' +
-          'what makes these quick: w/v is always grams in 100 mL, w/w grams in 100 g and v/v millilitres in 100 mL, so ' +
-          'an answer in mg/mL is ten times the percentage and needs no second calculation.',
-        meta: { kind: 'percent', grams: grams, ml: ml, percent: p },
-      });
+  const gPow = [[1.0, 1], [2.5, 1], [5.0, 1], [1.0, 2], [2.0, 2], [3.2, 2], [4.0, 2], [6.3, 2], [7.5, 2], [1.0, 3], [1.6, 3], [2.5, 3], [5.0, 3], [8.0, 3], [1.0, 4], [3.0, 4], [4.5, 4]];
+  const gConc = function (p) { return tex(fx(p[0], 1) + '\\times10^{-' + p[1] + '}\\ \\text{M}'); };
+
+  // H8-11 acids and bases: strong acids and strong bases
+  G['H8-11'] = function (r) {
+    const kind = r.pick(['pH strong acid', 'pH strong base', 'H from pH', 'OH from pH']);
+    if (kind === 'pH strong acid') {
+      const p = r.pick(gPow), acid = r.pick([['HCl', 'hydrochloric acid'], ['HNO3', 'nitric acid'], ['HBr', 'hydrobromic acid']]), c = p[0] * Math.pow(10, -p[1]), pH = -Math.log10(c);
+      return num({ prompt: 'Find the pH of ' + gConc(p) + ' ' + acid[1] + ' (' + tex(tf(acid[0])) + '), a strong acid. Give your answer to two decimal places.',
+        answer: pH, dp: 2, hints: ['A strong acid ionizes completely, so the hydronium ion concentration equals the acid concentration.', '$\\text{pH} = -\\log[\\text{H}_3\\text{O}^+]$.'],
+        why: tex('\\text{pH} = -\\log(' + fx(p[0], 1) + '\\times10^{-' + p[1] + '}) = ' + fx(pH, 2)) + '.',
+        meta: { kind: kind, py: 'chem.pH_strong(c_acid=' + c + ')' } });
     }
-    if (kind === 'dilute') {
-      const c1 = r.pick([5, 10, 20, 23.4, 25, 50, 70]);
-      const c2 = r.step(0.5, Math.max(1, c1 * 0.6), 0.5);
-      if (!(c2 < c1)) again();
-      const v2 = r.pick([30, 60, 100, 120, 250, 500, 1000]);
-      const v1 = c2 * v2 / c1;
-      if (v1 < 1 || v1 > v2) again();
-      p1Half(v1, 2); p1Half(v2 - v1, 2);
-      return tb({
-        prompt: 'A pharmacy stocks ' + p1Drug(r) + ' as a ' + dose(c1, 1) + '% w/v concentrate and needs ' + v2 +
-          ' mL of a ' + dose(c2, 1) + '% w/v solution. Complete the table; give every value to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Volume of concentrate (mL)', { v: roundTo(v1, 2), tol: 0.005 }],
-          ['Volume of diluent to add (mL)', { v: roundTo(v2 - v1, 2), tol: 0.005 }],
-          ['Grams of drug in the finished solution (g)', { v: roundTo(gramsFromPercent(c2, v2), 2), tol: 0.005 }]],
-        hints: ['C₁V₁ = C₂V₂ gives the concentrate; the diluent is whatever is left of the final volume.',
-          'The drug in the finished solution can be checked from either end: it is the same amount before and after.'],
-        why: 'V₁ = C₂V₂/C₁ = ' + dose(c2, 1) + ' × ' + v2 + ' / ' + dose(c1, 1) + ' = ' + fx(v1, 2) +
-          ' mL of concentrate, so ' + v2 + ' − ' + fx(v1, 2) + ' = ' + fx(v2 - v1, 2) +
-          ' mL of diluent brings it to volume. The finished solution holds ' + dose(c2, 1) + ' × ' + v2 + '/100 = ' +
-          fx(gramsFromPercent(c2, v2), 2) + ' g, and the concentrate held ' + dose(c1, 1) + ' × ' + fx(v1, 2) +
-          '/100 = ' + fx(gramsFromPercent(c1, v1), 2) +
-          ' g: the same amount, which is the check worth making. Dilution changes the volume and the concentration and ' +
-          'never the amount of drug.',
-        meta: { kind: 'dilute', c1: c1, c2: c2, v1: v1, v2: v2, grams: gramsFromPercent(c2, v2) },
-      });
+    if (kind === 'pH strong base') {
+      const p = r.pick(gPow), base = r.pick([['NaOH', 'sodium hydroxide'], ['KOH', 'potassium hydroxide']]), c = p[0] * Math.pow(10, -p[1]), pH = 14 + Math.log10(c);
+      return num({ prompt: 'Find the pH of ' + gConc(p) + ' ' + base[1] + ' (' + tex(tf(base[0])) + '), a strong base, at ' + tex('25\\ ^\\circ\\text{C}') + ', where ' + tex('\\text{pH} + \\text{pOH} = 14.00') + '. Give your answer to two decimal places.',
+        answer: pH, dp: 2, hints: ['A strong base ionizes completely, so the hydroxide ion concentration equals the base concentration.', 'Find the pOH first, then subtract it from 14.00.'],
+        why: tex('\\text{pOH} = -\\log(' + fx(p[0], 1) + '\\times10^{-' + p[1] + '}) = ' + fx(-Math.log10(c), 2)) + ', so ' + tex('\\text{pH} = 14.00 - ' + fx(-Math.log10(c), 2) + ' = ' + fx(pH, 2)) + '.',
+        meta: { kind: kind, py: 'chem.pH_strong(c_base=' + c + ')' } });
     }
-    // alligation between two strengths on the shelf
-    const high = r.pick([10, 20, 25, 50, 70, 95]);
-    const low = r.pick([0, 1, 2, 2.5, 5]);
-    const target = r.step(low + 0.5, high - 0.5, 0.5);
-    if (!(target > low && target < high)) again();
-    const total = r.pick([60, 100, 120, 240, 454, 500]);
-    const parts = alligationAmounts(high, low, target, total);
-    p1Half(parts[0], 2);
-    const wrong = [total - parts[0], total * target / high, parts[0] / 2].map(function (v) { return roundTo(v, 2); });
-    const vals = [roundTo(parts[0], 2)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'A pharmacy has ' + p1Drug(r) + ' as a ' + dose(high, 1) + '% ointment and a ' + dose(low, 1) +
-        '% ointment, and needs ' + total + ' g of a ' + dose(target, 1) +
-        '% ointment. How much of the stronger ointment does that take, to two decimal places?',
-      right: fmtc(parts[0], 2) + ' g',
-      wrong: [fmtc(wrong[0], 2) + ' g', fmtc(wrong[1], 2) + ' g', fmtc(wrong[2], 2) + ' g'],
-      hints: ['Alligation compares each strength with the target: the parts are the differences, crossed over.',
-        'The stronger product takes the parts from (target − weaker), and the two part counts add to the whole.'],
-      why: 'The stronger product takes ' + fx(target - low, 1) + ' parts and the weaker ' + fx(high - target, 1) +
-        ' parts, ' + fx(high - low, 1) + ' parts in all, so the stronger contributes ' + total + ' × ' +
-        fx(target - low, 1) + '/' + fx(high - low, 1) + ' = ' + fmtc(parts[0], 2) + ' g and the weaker ' +
-        fmtc(parts[1], 2) + ' g. The check is the drug itself: ' + fmtc(parts[0], 2) + ' g at ' + dose(high, 1) +
-        '% plus ' + fmtc(parts[1], 2) + ' g at ' + dose(low, 1) + '% gives ' +
-        fx(gramsFromPercent(high, parts[0]) + gramsFromPercent(low, parts[1]), 3) + ' g of drug, and ' + total +
-        ' g at ' + dose(target, 1) + '% needs ' + fx(gramsFromPercent(target, total), 3) + ' g. Crossing the ' +
-        'differences the wrong way is the usual slip, and this check catches it every time.',
-      meta: { kind: 'alligate', high: high, low: low, target: target, total: total,
-        strong: parts[0], weak: parts[1] },
-    });
+    const pH = r.int(120, 1280) / 100;
+    if (kind === 'H from pH') {
+      const h = Math.pow(10, -pH);
+      return num({ prompt: 'A solution has pH ' + fx(pH, 2) + '. Find its hydronium ion concentration in mol/L, to two significant figures. Type a power of ten as, for example, 3.2e-5.',
+        answer: h, sf: 2, unit: 'M', hints: ['Undo the logarithm: $[\\text{H}_3\\text{O}^+] = 10^{-\\text{pH}}$.'],
+        why: tex('[\\text{H}_3\\text{O}^+] = 10^{-' + fx(pH, 2) + '} = ' + tsg(h, 2)) + ' M. Two decimal places in a pH give two significant figures in the concentration.',
+        meta: { kind: kind, py: '10 ** -' + pH } });
+    }
+    const oh = Math.pow(10, pH - 14);
+    return num({ prompt: 'A solution has pH ' + fx(pH, 2) + ' at ' + tex('25\\ ^\\circ\\text{C}') + ', where ' + tex('\\text{pH} + \\text{pOH} = 14.00') + '. Find its hydroxide ion concentration in mol/L, to two significant figures. Type a power of ten as, for example, 3.2e-5.',
+      answer: oh, sf: 2, unit: 'M', hints: ['Find the pOH first: $\\text{pOH} = 14.00 - \\text{pH}$.', 'Then $[\\text{OH}^-] = 10^{-\\text{pOH}}$.'],
+      why: tex('\\text{pOH} = 14.00 - ' + fx(pH, 2) + ' = ' + fx(14 - pH, 2)) + ', so ' + tex('[\\text{OH}^-] = 10^{-' + fx(14 - pH, 2) + '} = ' + tsg(oh, 2)) + ' M.',
+      meta: { kind: kind, py: '10 ** (' + pH + ' - 14)' } });
   };
 
-  // ---------- week 4: pharmaceutical calculations II ----------
-  G['P1-04'] = function (r) {
-    const kind = r.pick(['drip', 'electrolyte', 'nutrition']);
-    if (kind === 'drip') {
-      const volume = r.pick([50, 100, 250, 500, 1000]);
-      const hours = r.step(0.5, 12, 0.5);
-      const df = r.pick([10, 15, 20, 60]);
-      const mlh = flowRate(volume, hours);
-      const gtt = dripRate(volume, hours * 60, df);
-      if (mlh > 999 || gtt > 200) again();
-      p1Half(mlh, 2); p1Half(gtt, 2);
-      return tb({
-        prompt: 'An order is for ' + volume + ' mL of an intravenous solution over ' + dose(hours, 1) +
-          ' hours, and the administration set delivers ' + df +
-          ' drops per mL. Complete the table; give every value to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Rate in millilitres an hour (mL/h)', { v: roundTo(mlh, 2), tol: 0.005 }],
-          ['Rate in drops a minute (drops/min)', { v: roundTo(gtt, 2), tol: 0.005 }],
-          ['Millilitres given in the first 30 minutes (mL)', { v: roundTo(mlh / 2, 2), tol: 0.005 }]],
-        hints: ['The rate in mL/h is the volume over the hours; keep it before you convert.',
-          'Drops a minute is mL/min × the drop factor, so divide the hourly rate by 60 first.'],
-        why: volume + ' mL / ' + dose(hours, 1) + ' h = ' + fx(mlh, 2) + ' mL/h, which is ' + fx(mlh / 60, 3) +
-          ' mL/min, and × ' + df + ' drops/mL gives ' + fx(gtt, 2) + ' drops a minute. Half an hour at that rate is ' +
-          fx(mlh / 2, 2) + ' mL. Drop counts are rounded to whole drops at the bedside, since half a drop cannot be ' +
-          'given, and a pump is set in mL/h: which of the two an item wants is decided by the equipment it describes, ' +
-          'so read that line before calculating.',
-        meta: { kind: 'drip', volume: volume, hours: hours, df: df, mlh: mlh, gtt: gtt },
-      });
+  const gIsoEls = [['Li', 'lithium'], ['B', 'boron'], ['Mg', 'magnesium'], ['Si', 'silicon'], ['Cl', 'chlorine'], ['Cu', 'copper'], ['Br', 'bromine']];
+  const gMetals = [['Cu', 'copper'], ['Fe', 'iron'], ['Al', 'aluminum'], ['Ag', 'silver'], ['Zn', 'zinc'], ['Mg', 'magnesium'], ['Ti', 'titanium']];
+
+  // C1-01 atoms, isotopes and the mole
+  G['C1-01'] = function (r) {
+    const kind = r.pick(['average real', 'average invented', 'atoms', 'element moles', 'mass percent']);
+    if (kind === 'average real' || kind === 'average invented') {
+      let iso, what;
+      if (kind === 'average real') {
+        const el = r.pick(gIsoEls);
+        iso = CH().isotopes(el[0]).filter(function (x) { return x[2] > 0.0005; }).map(function (x) { return [x[0], roundTo(x[1], 4), roundTo(100 * x[2], 2)]; });
+        what = 'Natural ' + el[1] + ' has ' + (iso.length === 2 ? 'two' : 'three') + ' stable isotopes';
+      } else {
+        const A = r.int(60, 190), a1 = r.int(20, 80) + r.int(0, 99) / 100, d = r.pick([2, 2, 3]);
+        iso = [[A, roundTo(A - r.int(40, 90) / 1000, 4), a1], [A + d, roundTo(A + d - r.int(40, 90) / 1000, 4), roundTo(100 - a1, 2)]];
+        what = 'A hypothetical element has two isotopes';
+      }
+      if (Math.abs(iso.reduce(function (t, x) { return t + x[2]; }, 0) - 100) > 0.005) again();
+      const avg = iso.reduce(function (t, x) { return t + x[1] * x[2] / 100; }, 0);
+      return num({ prompt: what + ': ' + iso.map(function (x) { return 'mass ' + fx(x[1], 4) + ' u, abundance ' + fx(x[2], 2) + '%'; }).join('; ') + '. Find the average atomic mass in u, to two decimal places.',
+        answer: avg, dp: 2, tol: 0.006, unit: 'u', hints: ['The average is weighted: each isotope counts in proportion to its abundance.', 'Multiply each mass by its abundance as a fraction, then add.'],
+        why: tex(iso.map(function (x) { return '(' + fx(x[1], 4) + ')(' + fx(x[2] / 100, 4) + ')'; }).join(' + ') + ' = ' + fx(avg, 2)) + ' u.',
+        meta: { kind: kind, py: iso.map(function (x) { return x[1] + ' * ' + x[2] + ' / 100'; }).join(' + ') } });
     }
-    if (kind === 'electrolyte') {
-      const salts = [['potassium chloride', 74.5, 1], ['sodium chloride', 58.5, 1],
-        ['sodium bicarbonate', 84, 1], ['calcium chloride', 111, 2], ['magnesium sulfate', 120.4, 2]];
-      const salt = r.pick(salts);
-      const mg = r.pick([250, 500, 750, 1000, 1500, 2000, 3000]);
-      const mEq = meq(mg, salt[1], salt[2]);
-      p1Half(mEq, 2);
-      return num({
-        prompt: 'For this problem, take the molecular weight of ' + salt[0] + ' as ' + dose(salt[1], 1) +
-          ' and the total valence of the salt as ' + salt[2] + '. How many milliequivalents are in ' + fmtc(mg, 0) +
-          ' mg of it? Give your answer to two decimal places.',
-        answer: fx(mEq, 2), tol: '0.005', unit: 'mEq',
-        hints: ['One milliequivalent is one millimole divided by the valence, so start from the millimoles.',
-          'mEq = mg × valence ÷ molecular weight.'],
-        why: fmtc(mg, 0) + ' mg / ' + dose(salt[1], 1) + ' = ' + fx(mg / salt[1], 3) +
-          ' mmol, and each millimole supplies ' + salt[2] + ' mEq, giving ' + fx(mEq, 2) +
-          ' mEq. The valence is where these go wrong: a divalent salt supplies twice the milliequivalents its ' +
-          'millimoles suggest, so the figure has to be read off the salt in the order and not off the element.',
-        meta: { kind: 'electrolyte', salt: salt[0], mw: salt[1], valence: salt[2], mg: mg, meq: mEq },
-      });
+    if (kind === 'atoms') {
+      const el = r.pick(gMetals), q = gThree(r, r.pick([0, 1, 2])), N = q[0] / Number(gAW[el[0]]) * N_AVO;
+      return num({ prompt: 'How many atoms are in ' + gQ(q[0], q[1], 'g') + ' of ' + el[1] + '? Use an atomic mass of ' + gAW[el[0]] + ' g/mol and ' + tex('N_A = 6.022\\times10^{23}\\ \\text{mol}^{-1}') + '.' + gSF3 + ' Type a power of ten as, for example, 1.25e23.',
+        answer: N, sf: 3, unit: 'atoms', hints: ['Grams to moles with the atomic mass, then moles to atoms with the Avogadro constant.'],
+        why: tex('\\dfrac{' + fx(q[0], q[1]) + '}{' + gAW[el[0]] + '} \\times 6.022\\times10^{23} = ' + tsg(N, 3)) + ' atoms.',
+        meta: { kind: kind, py: q[0] + ' / ' + gAW[el[0]] + ' * 6.022e23' } });
     }
-    // calories in a parenteral nutrition formula
-    const volume = r.pick([1000, 1500, 2000, 2400]);
-    const dexPct = r.step(10, 25, 2.5);
-    const aaPct = r.step(2, 6, 0.5);
-    const lipidPct = r.pick([20, 30]);
-    const lipidMl = r.pick([100, 200, 250, 500]);
-    const dexG = gramsFromPercent(dexPct, volume);
-    const aaG = gramsFromPercent(aaPct, volume);
-    const lipidG = gramsFromPercent(lipidPct, lipidMl);
-    const kcal = dexG * 3.4 + aaG * 4 + lipidG * 9;
-    p1Half(kcal, 1);
-    const wrong = [dexG * 4 + aaG * 4 + lipidG * 9, dexG * 3.4 + lipidG * 9, dexG * 3.4 + aaG * 4 + lipidMl * 2]
-      .map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(kcal, 1)].concat(wrong);
-    if (!spread(vals, 0.04)) again();
-    return mc(r, {
-      prompt: 'A parenteral nutrition order is for ' + volume + ' mL containing ' + dose(dexPct, 1) +
-        '% dextrose and ' + dose(aaPct, 1) + '% amino acids, with ' + lipidMl + ' mL of a ' + lipidPct +
-        '% lipid emulsion given alongside it. For this problem take dextrose monohydrate as 3.4 kcal/g, amino acids ' +
-        'as 4 kcal/g and lipid as 9 kcal/g. How many kilocalories does the day supply, to one decimal place?',
-      right: fmtc(kcal, 1) + ' kcal',
-      wrong: [fmtc(wrong[0], 1) + ' kcal', fmtc(wrong[1], 1) + ' kcal', fmtc(wrong[2], 1) + ' kcal'],
-      hints: ['Turn each percentage into grams first: grams = percent × volume ÷ 100.',
-        'Then apply each caloric value, remembering that dextrose monohydrate is not 4 kcal/g.'],
-      why: 'Dextrose: ' + dose(dexPct, 1) + '% of ' + volume + ' mL is ' + fx(dexG, 1) + ' g, at 3.4 kcal/g = ' +
-        fmtc(dexG * 3.4, 1) + ' kcal. Amino acids: ' + fx(aaG, 1) + ' g at 4 kcal/g = ' + fmtc(aaG * 4, 1) +
-        ' kcal. Lipid: ' + lipidPct + '% of ' + lipidMl + ' mL is ' + fx(lipidG, 1) + ' g at 9 kcal/g = ' +
-        fmtc(lipidG * 9, 1) + ' kcal. The total is ' + fmtc(kcal, 1) + ' kcal. Using 4 kcal/g for dextrose gives ' +
-        fmtc(wrong[0], 1) + ' kcal: the monohydrate in a parenteral solution carries water with it, which is why its ' +
-        'caloric value is lower than the dietary figure, and protein calories are sometimes left out of the total ' +
-        'altogether when non-protein calories are what is wanted.',
-      meta: { kind: 'nutrition', volume: volume, dexPct: dexPct, aaPct: aaPct, lipidPct: lipidPct, lipidMl: lipidMl,
-        dexG: dexG, aaG: aaG, lipidG: lipidG, kcal: kcal },
-    });
+    const c = r.pick(gCompounds.filter(function (x) { return Object.keys(CH().parseFormula(x[0])).every(function (e) { return gAW[e]; }) && Object.keys(CH().parseFormula(x[0])).length > 1; }));
+    const cnt = CH().parseFormula(c[0]), el = r.pick(Object.keys(cnt)), Mm = mm(c[0]);
+    const elName = { H: 'hydrogen', C: 'carbon', N: 'nitrogen', O: 'oxygen', Na: 'sodium', Mg: 'magnesium', Al: 'aluminum', Si: 'silicon', P: 'phosphorus', S: 'sulfur', Cl: 'chlorine', K: 'potassium', Ca: 'calcium', Fe: 'iron', Cu: 'copper', Ag: 'silver' }[el];
+    if (kind === 'element moles') {
+      const q = gThree(r, r.pick([1, 2])), n = q[0] / Mm * cnt[el];
+      return num({ prompt: 'How many moles of ' + elName + ' atoms are in ' + gQ(q[0], q[1], 'g') + ' of ' + gName(c) + '? Use ' + tex('M = ' + fx(Mm, 3) + '\\ \\text{g/mol}') + '.' + gSF3,
+        answer: n, sf: 3, unit: 'mol', hints: ['Find the moles of the compound first.', 'Each formula unit holds ' + cnt[el] + ' ' + elName + ' atom' + (cnt[el] > 1 ? 's' : '') + '.'],
+        why: tex('\\dfrac{' + fx(q[0], q[1]) + '}{' + fx(Mm, 3) + '} \\times ' + cnt[el] + ' = ' + tsg(n, 3)) + ' mol of ' + elName + ' atoms.',
+        meta: { kind: kind, py: q[0] + ' / ' + Mm + ' * ' + cnt[el] } });
+    }
+    const pctv = 100 * cnt[el] * Number(gAW[el]) / Mm;
+    return num({ prompt: 'Find the percent by mass of ' + elName + ' in ' + gName(c) + '. Use an atomic mass of ' + gAW[el] + ' g/mol for ' + elName + ' and ' + tex('M = ' + fx(Mm, 3) + '\\ \\text{g/mol}') + ' for the compound.' + gSF3,
+      answer: pctv, sf: 3, unit: '%', hints: ['Mass percent is the mass of the element in one mole of the compound, divided by the molar mass, times 100.', 'One formula unit holds ' + cnt[el] + ' ' + elName + ' atom' + (cnt[el] > 1 ? 's' : '') + '.'],
+      why: tex('\\dfrac{' + cnt[el] + ' \\times ' + gAW[el] + '}{' + fx(Mm, 3) + '} \\times 100 = ' + tsg(pctv, 3) + '\\%') + '.',
+      meta: { kind: kind, py: '100 * ' + cnt[el] + ' * ' + gAW[el] + ' / ' + Mm } });
   };
 
-  // ---------- week 5: compounding ----------
-  G['P1-05'] = function (r) {
-    const kind = r.pick(['weighable', 'aliquot', 'stability']);
-    if (kind === 'weighable') {
-      const sens = r.pick([6, 6.5, 10, 15, 20]);
-      const err = r.pick([0.02, 0.05, 0.1]);
-      const mwq = minWeighable(sens, err);
-      p1Half(mwq, 1);
-      return num({
-        prompt: 'A balance has a sensitivity requirement of ' + dose(sens, 1) +
-          ' mg, and the pharmacy will accept an error of no more than ' + fx(100 * err, 0) +
-          '% on a weighing. What is the smallest quantity that may be weighed on it? Give your answer to one decimal ' +
-          'place.',
-        answer: fx(mwq, 1), tol: '0.05', unit: 'mg',
-        hints: ['The sensitivity requirement is the error the balance itself can introduce.',
-          'The smallest acceptable quantity makes that error equal to the acceptable percentage.'],
-        why: 'The minimum weighable quantity is the sensitivity requirement divided by the acceptable error: ' +
-          dose(sens, 1) + ' / ' + fx(err, 2) + ' = ' + fx(mwq, 1) +
-          ' mg. Below that quantity the balance\u2019s own error is a larger share of the weight than the pharmacy ' +
-          'will accept, and the answer is an aliquot rather than a more careful weighing: dilute a weighable amount ' +
-          'and take a measured part of it.',
-        meta: { kind: 'weighable', sens: sens, err: err, mwq: mwq },
-      });
+  // C1-02 stoichiometry and limiting reagents
+  G['C1-02'] = function (r) {
+    const kind = r.pick(['limiting', 'percent yield', 'excess left']);
+    if (kind === 'percent yield') {
+      const rx = r.pick(gReactions.concat(gDecomp)), a = r.pick(rx.r), b = r.pick(rx.p), Ma = mm(a[1]), Mb = mm(b[1]);
+      const q = gThree(r, r.pick([1, 2])), theo = q[0] / Ma * b[0] / a[0] * Mb, actual = Number(sg(theo * r.int(55, 95) / 100, 3)), y = 100 * actual / theo;
+      return num({ prompt: 'In the reaction ' + gEq(rx) + ', ' + gQ(q[0], q[1], 'g') + ' of ' + a[2] + (rx.r.length > 1 ? ' reacts with the other reactant in excess' : ' reacts') + ' and ' + tex(sg(actual, 3) + '\\ \\text{g}') +
+          ' of ' + b[2] + ' is collected. Find the percent yield. Use ' + gMasses([a, b]) + '.' + gSF3,
+        answer: y, sf: 3, unit: '%', hints: ['Find the theoretical yield of ' + b[2] + ' from the mass of ' + a[2] + '.', 'Percent yield is the actual yield divided by the theoretical yield, times 100.'],
+        why: 'Theoretical yield: ' + tex('\\dfrac{' + fx(q[0], q[1]) + '}{' + fx(Ma, 3) + '} \\times \\dfrac{' + b[0] + '}{' + a[0] + '} \\times ' + fx(Mb, 3) + ' = ' + tsg(theo, 4) + '\\ \\text{g}') + '. Percent yield: ' +
+          tex('\\dfrac{' + sg(actual, 3) + '}{' + tsg(theo, 4) + '} \\times 100 = ' + tsg(y, 3) + '\\%') + '.',
+        meta: { kind: kind, py: '100 * ' + actual + ' / (' + q[0] + ' / ' + Ma + ' * ' + b[0] + ' / ' + a[0] + ' * ' + Mb + ')' } });
     }
-    if (kind === 'aliquot') {
-      const want = r.step(1, 20, 0.5);               // mg of drug wanted
-      const weigh = r.pick([100, 120, 150, 200, 250, 300]);
-      const dilTotal = r.pick([1000, 1200, 1500, 2000, 2500, 3000]);
-      const aliquot = want * dilTotal / weigh;
-      if (aliquot < 10 || aliquot > dilTotal) again();
-      p1Half(aliquot, 2);
-      return num({
-        prompt: 'A prescription needs ' + dose(want, 1) + ' mg of ' + p1Drug(r) +
-          ', which is below the smallest quantity the balance may weigh. The pharmacist weighs ' + weigh +
-          ' mg of the drug, mixes it uniformly with lactose to a total of ' + fmtc(dilTotal, 0) +
-          ' mg, and will weigh out part of that mixture. What weight of the mixture holds the quantity needed? Give ' +
-          'your answer to two decimal places.',
-        answer: fx(aliquot, 2), tol: '0.005', unit: 'mg',
-        hints: ['Work out what share of the mixture is drug.',
-          'Then set a proportion: drug wanted ÷ drug in the mixture = aliquot ÷ total mixture.'],
-        why: 'The mixture holds ' + weigh + ' mg of drug in ' + fmtc(dilTotal, 0) + ' mg, that is ' +
-          fx(weigh / dilTotal, 4) + ' of its weight, so ' + dose(want, 1) + ' mg of drug sits in ' + dose(want, 1) +
-          ' × ' + fmtc(dilTotal, 0) + ' / ' + weigh + ' = ' + fx(aliquot, 2) +
-          ' mg of the mixture. Two things make an aliquot valid rather than merely arithmetical: the mixture must be ' +
-          'uniform, which is a geometric-dilution and mixing question, and both the weighing of the drug and the ' +
-          'weighing of the aliquot must themselves be above the minimum weighable quantity.',
-        meta: { kind: 'aliquot', want: want, weigh: weigh, dilTotal: dilTotal, aliquot: aliquot },
-      });
+    const rx = r.pick(gReactions), a = rx.r[0], b = rx.r[1], p = r.pick(rx.p), Ma = mm(a[1]), Mb = mm(b[1]), Mp = mm(p[1]);
+    const qa = gThree(r, r.pick([1, 2])), xa = qa[0] / Ma / a[0];
+    // the second reactant between 0.45 and 2.2 times the stoichiometric amount, and never within 8% of it
+    const f = r.pick([0.45, 0.6, 0.75, 0.88, 1.15, 1.3, 1.6, 2.2]), mb = Number(sg(xa * f * b[0] * Mb, 3)), xb = mb / Mb / b[0];
+    if (Math.abs(xa / xb - 1) < 0.06) again();
+    const lim = xa < xb ? a : b, ex = xa < xb ? b : a, x = Math.min(xa, xb);
+    const given = gQ(qa[0], qa[1], 'g') + ' of ' + a[2] + ' and ' + tex(sg(mb, 3) + '\\ \\text{g}') + ' of ' + b[2];
+    if (kind === 'limiting') {
+      const g = x * p[0] * Mp;
+      return num({ prompt: 'For the reaction ' + gEq(rx) + ', ' + given + ' are mixed and react until one runs out. What mass of ' + p[2] + ' can form? Use ' + gMasses([a, b, p]) + '.' + gSF3,
+        answer: g, sf: 3, unit: 'g', hints: ['Convert each reactant to moles and divide by its coefficient: the smaller result marks the limiting reactant.', 'Use the limiting reactant alone to find the mass of ' + p[2] + '.'],
+        why: 'Moles divided by coefficient: ' + a[2] + ' ' + tex(tsg(xa, 4)) + ', ' + b[2] + ' ' + tex(tsg(xb, 4)) + ', so ' + lim[2] + ' is limiting. Then ' + tex(tsg(x, 4) + ' \\times ' + p[0] + ' \\times ' + fx(Mp, 3) + ' = ' + tsg(g, 3)) + ' g of ' + p[2] + '.',
+        meta: { kind: kind, py: 'min(' + qa[0] + ' / ' + Ma + ' / ' + a[0] + ', ' + mb + ' / ' + Mb + ' / ' + b[0] + ') * ' + p[0] + ' * ' + Mp } });
     }
-    // the Q10 estimate of shelf life at another temperature
-    const shelf = r.pick([30, 60, 90, 180, 365, 730]);
-    const t1 = r.pick([5, 25]);
-    const t2 = r.pick([25, 30, 40, 50]);
-    if (t2 <= t1) again();
-    const q10 = r.pick([2, 3]);
-    const newShelf = q10ShelfLife(shelf, t1, t2, q10);
-    if (newShelf < 0.5) again();
-    p1Half(newShelf, 2);
-    const wrong = [shelf * Math.pow(q10, (t2 - t1) / 10), shelf / (q10 * (t2 - t1) / 10), shelf / q10]
-      .map(function (v) { return roundTo(v, 2); });
-    const vals = [roundTo(newShelf, 2)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'A preparation of ' + p1Drug(r) + ' has a shelf life of ' + shelf + ' days at ' + t1 +
-        ' °C. For this problem estimate the effect of temperature with a Q₁₀ of ' + q10 +
-        ', meaning the rate of degradation changes by that factor for every 10 °C. What shelf life does that predict ' +
-        'at ' + t2 + ' °C, to two decimal places?',
-      right: fmtc(newShelf, 2) + ' days',
-      wrong: [fmtc(wrong[0], 2) + ' days', fmtc(wrong[1], 2) + ' days', fmtc(wrong[2], 2) + ' days'],
-      hints: ['Count how many 10 °C steps separate the two temperatures; it need not be a whole number.',
-        'A higher temperature degrades faster, so the shelf life is divided by Q₁₀ raised to that number of steps.'],
-      why: 'The gap is ' + (t2 - t1) + ' °C, that is ' + fx((t2 - t1) / 10, 1) + ' steps of 10 °C, so the shelf life ' +
-        'becomes ' + shelf + ' / ' + q10 + '^' + fx((t2 - t1) / 10, 1) + ' = ' + fmtc(newShelf, 2) +
-        ' days. Multiplying instead of dividing, which gives ' + fmtc(wrong[0], 2) +
-        ' days, has the preparation lasting longer in the warm, and a moment\u2019s thought about what heat does to a ' +
-        'suspension catches it. The estimate is a rule of thumb for a single degradation pathway and is no substitute ' +
-        'for the beyond-use date the compounding standards give, or for stability data on the actual preparation.',
-      meta: { kind: 'stability', shelf: shelf, t1: t1, t2: t2, q10: q10, newShelf: newShelf },
-    });
+    const start = ex === a ? qa[0] : mb, Mex = ex === a ? Ma : Mb, left = start - x * ex[0] * Mex;
+    if (left < 0.15 * start) again();
+    return num({ prompt: 'For the reaction ' + gEq(rx) + ', ' + given + ' are mixed and react until one runs out. What mass of the reactant in excess is left over? Use ' + gMasses([a, b]) + '.' + gSF3,
+      answer: left, sf: 3, unit: 'g', hints: ['Find the limiting reactant first: moles divided by coefficient, the smaller one.', 'Work out how much of the other reactant the limiting one uses up, and subtract that from what you started with.'],
+      why: 'Moles divided by coefficient: ' + a[2] + ' ' + tex(tsg(xa, 4)) + ', ' + b[2] + ' ' + tex(tsg(xb, 4)) + ', so ' + lim[2] + ' is limiting and ' + ex[2] + ' is in excess. It uses ' +
+        tex(tsg(x, 4) + ' \\times ' + ex[0] + ' \\times ' + fx(Mex, 3) + ' = ' + tsg(x * ex[0] * Mex, 4) + '\\ \\text{g}') + ' of ' + ex[2] + ', leaving ' + tex(sg(start, 3) + ' - ' + tsg(x * ex[0] * Mex, 4) + ' = ' + tsg(left, 3)) + ' g.',
+      meta: { kind: kind, py: '(lambda xa, xb: ' + (ex === a ? qa[0] + ' - min(xa, xb) * ' + a[0] + ' * ' + Ma : mb + ' - min(xa, xb) * ' + b[0] + ' * ' + Mb) + ')(' + qa[0] + ' / ' + Ma + ' / ' + a[0] + ', ' + mb + ' / ' + Mb + ' / ' + b[0] + ')' } });
   };
 
-  // ---------- week 6: drug development, research design and biostatistics ----------
-  G['P1-06'] = function (r) {
-    const kind = r.pick(['nnt', 'chi', 'predictive']);
-    if (kind === 'nnt') {
-      const nT = r.pick([200, 250, 400, 500, 800, 1000]);
-      const nC = r.pick([200, 250, 400, 500, 800, 1000]);
-      const a = r.int(10, Math.floor(nT * 0.25));
-      const c = r.int(a + 5, Math.min(nC - 1, Math.floor(nC * 0.4)));
-      const tt = twoByTwo(a, nT - a, c, nC - c);
-      if (!(tt.arr > 0.01)) again();
-      p1Half(tt.nnt, 1); p1Half(100 * tt.arr, 2); p1Half(100 * tt.rrr, 1);
-      return tb({
-        prompt: 'In a trial of ' + p1Drug(r) + ', ' + a + ' of ' + nT + ' patients on the drug had the event and ' +
-          c + ' of ' + nC + ' on placebo did. Complete the table; give every value to two decimal places.',
-        header: ['Measure', 'Value'],
-        rows: [['Event rate on the drug (%)', { v: roundTo(100 * tt.riskTreated, 2), tol: 0.005 }],
-          ['Event rate on placebo (%)', { v: roundTo(100 * tt.riskControl, 2), tol: 0.005 }],
-          ['Absolute risk reduction (percentage points)', { v: roundTo(100 * tt.arr, 2), tol: 0.005 }],
-          ['Number needed to treat (patients)', { v: roundTo(tt.nnt, 2), tol: Math.max(0.005, tt.nnt * 0.002) }]],
-        hints: ['Each event rate is that group\u2019s events over that group\u2019s patients.',
-          'The absolute risk reduction is the difference between them, and the number needed to treat is 1 divided by ' +
-            'that difference as a proportion.'],
-        why: 'The drug group\u2019s rate is ' + a + '/' + nT + ' = ' + fx(100 * tt.riskTreated, 2) +
-          '% and the placebo group\u2019s is ' + c + '/' + nC + ' = ' + fx(100 * tt.riskControl, 2) +
-          '%, a difference of ' + fx(100 * tt.arr, 2) + ' percentage points, so the number needed to treat is 1 / ' +
-          fx(tt.arr, 4) + ' = ' + fx(tt.nnt, 2) + ' patients. The same difference can be reported as a relative risk ' +
-          'reduction of ' + fx(100 * tt.rrr, 1) +
-          '%, which sounds larger and says nothing about how common the event was: the absolute figures are what tell ' +
-          'a patient what the drug is likely to do for them.',
-        meta: { kind: 'nnt', a: a, nT: nT, c: c, nC: nC, riskTreated: tt.riskTreated, riskControl: tt.riskControl,
-          arr: tt.arr, rrr: tt.rrr, nnt: tt.nnt },
-      });
+  const gAcidBase = [['HCl', 'hydrochloric acid', 1], ['HNO3', 'nitric acid', 1], ['H2SO4', 'sulfuric acid', 2]];
+  // precipitations: [limiting solute, its name, moles of precipitate per mole of it, precipitate, its name, the other solution]
+  const gPrecip = [['AgNO3', 'silver nitrate', 1, 'AgCl', 'silver chloride', 'sodium chloride'], ['BaCl2', 'barium chloride', 1, 'BaSO4', 'barium sulfate', 'sodium sulfate'],
+    ['Pb(NO3)2', 'lead(II) nitrate', 1, 'PbI2', 'lead(II) iodide', 'potassium iodide'], ['CaCl2', 'calcium chloride', 1, 'CaCO3', 'calcium carbonate', 'sodium carbonate'],
+    ['AgNO3', 'silver nitrate', 0.5, 'Ag2CrO4', 'silver chromate', 'potassium chromate']];
+  // salts and the ion a problem asks about: [formula, name, ion, ions per formula unit]
+  const gIons = [['CaCl2', 'calcium chloride', 'Cl^-', 2], ['Na2SO4', 'sodium sulfate', 'Na^+', 2], ['K3PO4', 'potassium phosphate', 'K^+', 3], ['Al(NO3)3', 'aluminum nitrate', 'NO3^-', 3],
+    ['MgCl2', 'magnesium chloride', 'Cl^-', 2], ['Na2CO3', 'sodium carbonate', 'Na^+', 2], ['Fe2(SO4)3', 'iron(III) sulfate', 'SO4^2-', 3]];
+
+  // C1-03 reactions in aqueous solution
+  G['C1-03'] = function (r) {
+    const kind = r.pick(['titration volume', 'precipitate', 'ion concentration', 'water to add']);
+    if (kind === 'titration volume') {
+      const ac = r.pick(gAcidBase), base = r.pick([['NaOH', 'sodium hydroxide'], ['KOH', 'potassium hydroxide']]);
+      const ca = r.pick([0.100, 0.125, 0.150, 0.200, 0.250, 0.0500]), Va = r.pick([10.00, 20.00, 25.00, 50.00]), cb = r.pick([0.100, 0.125, 0.150, 0.200, 0.250]);
+      const Vb = ac[2] * ca * Va / cb;
+      return num({ prompt: 'What volume of ' + gQ(cb, 3, 'M') + ' ' + base[1] + ' (' + tex(tf(base[0])) + ') neutralizes ' + gQ(Va, 2, 'mL') + ' of ' + gQ(ca, 3, 'M') + ' ' + ac[1] + ' (' + tex(tf(ac[0])) + ') completely?' + gSF3,
+        answer: Vb, sf: 3, unit: 'mL', hints: ['Find the moles of acid, then the moles of hydroxide needed.', 'One mole of ' + ac[1] + ' needs ' + ac[2] + ' mole' + (ac[2] > 1 ? 's' : '') + ' of hydroxide.'],
+        why: tex('V = \\dfrac{' + ac[2] + ' \\times ' + fx(ca, 3) + ' \\times ' + fx(Va, 2) + '}{' + fx(cb, 3) + '} = ' + tsg(Vb, 3)) + ' mL.',
+        meta: { kind: kind, py: 'chem.equivalence_volume(' + ca + ', ' + Va + ', ' + cb + ', protons=' + ac[2] + ')' } });
     }
-    if (kind === 'chi') {
-      const a = r.int(20, 120), b = r.int(20, 160), c = r.int(20, 120), d = r.int(20, 160);
-      const n = a + b + c + d;
-      const chi = n * Math.pow(a * d - b * c, 2) / ((a + b) * (c + d) * (a + c) * (b + d));
-      if (chi < 0.2 || chi > 40) again();
-      p1Half(chi, 3);
-      return num({
-        prompt: 'A study reports these counts: ' + a + ' patients on the drug reached the endpoint and ' + b +
-          ' did not; ' + c + ' on placebo reached it and ' + d +
-          ' did not. For this problem, compute the chi-square statistic from the shortcut for a two-by-two table, ' +
-          'χ² = N(ad − bc)² ÷ [(a+b)(c+d)(a+c)(b+d)], with no continuity correction. What is it, to three decimal ' +
-          'places?',
-        answer: fx(chi, 3), tol: '0.0005', unit: '',
-        hints: ['N is every patient in the table, here ' + fmtc(n, 0) + '.',
-          'Work out ad − bc first, square it, and keep the four row and column totals for the denominator.'],
-        why: 'ad − bc = ' + a + '×' + d + ' − ' + b + '×' + c + ' = ' + fmtc(a * d - b * c, 0) +
-          ', and the row and column totals are ' + (a + b) + ', ' + (c + d) + ', ' + (a + c) + ' and ' + (b + d) +
-          '. So χ² = ' + fmtc(n, 0) + ' × ' + fmtc(Math.pow(a * d - b * c, 2), 0) + ' / ' +
-          fmtc((a + b) * (c + d) * (a + c) * (b + d), 0) + ' = ' + fx(chi, 3) +
-          '. With one degree of freedom a value above about 3.84 corresponds to p below 0.05, so this result is ' +
-          (chi > 3.84 ? 'inside' : 'outside') + ' that conventional threshold. A statistic is not a clinical ' +
-          'conclusion: it says how surprising the counts would be if the drug did nothing, and nothing about how large ' +
-          'or how useful the difference is.',
-        meta: { kind: 'chi', a: a, b: b, c: c, d: d, n: n, chi: chi },
-      });
+    if (kind === 'precipitate') {
+      const pp = r.pick(gPrecip), c = r.pick([0.100, 0.150, 0.200, 0.250, 0.500]), V = r.pick([20.0, 25.0, 40.0, 50.0, 75.0, 100.0]), Mp = mm(pp[3]), g = c * V / 1000 * pp[2] * Mp;
+      return num({ prompt: gQ(V, 1, 'mL') + ' of ' + gQ(c, 3, 'M') + ' ' + pp[1] + ' (' + tex(tf(pp[0])) + ') is mixed with an excess of ' + pp[5] + ' solution. What mass of ' + pp[4] + ' (' + tex(tf(pp[3])) +
+          ') precipitates? Use ' + tex('M(' + tf(pp[3]) + ') = ' + fx(Mp, 3) + '\\ \\text{g/mol}') + '.' + gSF3,
+        answer: g, sf: 3, unit: 'g', hints: ['Moles of ' + pp[1] + ' are its molarity times its volume in liters.', (pp[2] === 1 ? 'Each mole of ' + pp[1] + ' gives one mole of ' + pp[4] + '.' : 'Two moles of ' + pp[1] + ' give one mole of ' + pp[4] + '.')],
+        why: tex(fx(c, 3) + ' \\times ' + fx(V / 1000, 4) + (pp[2] === 1 ? '' : ' \\times \\tfrac{1}{2}') + ' \\times ' + fx(Mp, 3) + ' = ' + tsg(g, 3)) + ' g of ' + pp[4] + '.',
+        meta: { kind: kind, py: c + ' * ' + V + ' / 1000 * ' + pp[2] + ' * ' + Mp } });
     }
-    // predictive values from a screening test
-    const tp = r.int(40, 200), fp = r.int(10, 150), fn = r.int(5, 50), tn = r.int(150, 900);
-    const dg = diagnostic(tp, fp, fn, tn);
-    p1Half(100 * dg.ppv, 1);
-    const wrong = [100 * dg.sensitivity, 100 * dg.npv, 100 * dg.specificity]
-      .map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(100 * dg.ppv, 1)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'A screening test was compared with a reference standard in ' + fmtc(tp + fp + fn + tn, 0) +
-        ' people. It was positive in ' + tp + ' who had the condition and in ' + fp +
-        ' who did not, and negative in ' + tn + ' who did not have it and in ' + fn +
-        ' who did. Of the people the test called positive, what percentage have the condition? Give your answer to ' +
-        'one decimal place.',
-      right: fx(100 * dg.ppv, 1) + '%',
-      wrong: [fx(wrong[0], 1) + '%', fx(wrong[1], 1) + '%', fx(wrong[2], 1) + '%'],
-      hints: ['The question looks along the test result, not along the true condition.',
-        'So the denominator is everyone the test called positive.'],
-      why: 'The test called ' + (tp + fp) + ' people positive, and ' + tp + ' of them have the condition: ' + tp +
-        '/' + (tp + fp) + ' = ' + fx(100 * dg.ppv, 1) + '%. That is the positive predictive value. Sensitivity, ' +
-        fx(wrong[0], 1) + '%, answers the other question, how many of those with the condition the test finds, and the ' +
-        'two are easy to swap because the same four numbers make both. The predictive value also depends on how common ' +
-        'the condition is: here ' + fx(100 * dg.prevalence, 1) +
-        '% of those tested had it, and in a population where it is rarer the same test would be positive far more often ' +
-        'in people who do not have it.',
-      meta: { kind: 'predictive', tp: tp, fp: fp, fn: fn, tn: tn, ppv: dg.ppv, npv: dg.npv,
-        sensitivity: dg.sensitivity, specificity: dg.specificity },
-    });
+    if (kind === 'ion concentration') {
+      const s = r.pick(gIons), Mm = mm(s[0]), q = gThree(r, r.pick([0, 1])), V = r.pick([100.0, 250.0, 500.0]), conc = q[0] / Mm * s[3] / (V / 1000);
+      return num({ prompt: gQ(q[0], q[1], 'g') + ' of ' + s[1] + ' (' + tex(tf(s[0])) + ') is dissolved in water to make ' + gQ(V, 1, 'mL') + ' of solution. Find the concentration of ' + tex(tf(s[2])) + ' ions in mol/L. Use ' +
+          tex('M = ' + fx(Mm, 3) + '\\ \\text{g/mol}') + ' and assume the salt dissociates completely.' + gSF3,
+        answer: conc, sf: 3, unit: 'M', hints: ['Find the molarity of the salt first.', 'Each formula unit releases ' + s[3] + ' of these ions.'],
+        why: tex('\\dfrac{' + fx(q[0], q[1]) + ' / ' + fx(Mm, 3) + '}{' + fx(V / 1000, 4) + '} \\times ' + s[3] + ' = ' + tsg(conc, 3)) + ' M.',
+        meta: { kind: kind, py: q[0] + ' / ' + Mm + ' * ' + s[3] + ' / (' + V + ' / 1000)' } });
+    }
+    const c1 = r.pick([1.00, 2.00, 0.500, 0.250, 6.00]), V1 = r.pick([10.0, 20.0, 25.0, 50.0]), c2 = r.pick([0.100, 0.0500, 0.0250, 0.200, 0.125]);
+    if (c2 >= c1 * 0.8) again();
+    const w = c1 * V1 / c2 - V1;
+    return num({ prompt: 'How much water must be added to ' + gQ(V1, 1, 'mL') + ' of a ' + gQ(c1, 3, 'M') + ' solution to bring its concentration down to ' + gQ(c2, 4, 'M') + '? Assume the volumes add.' + gSF3,
+      answer: w, sf: 3, unit: 'mL', hints: ['Find the final volume from $M_1V_1 = M_2V_2$.', 'The water to add is the final volume minus the volume you started with.'],
+      why: tex('V_2 = \\dfrac{' + fx(c1, 3) + ' \\times ' + fx(V1, 1) + '}{' + fx(c2, 4) + '} = ' + tsg(c1 * V1 / c2, 4) + '\\ \\text{mL}') + ', so the water added is ' + tex(tsg(c1 * V1 / c2, 4) + ' - ' + fx(V1, 1) + ' = ' + tsg(w, 3)) + ' mL.',
+      meta: { kind: kind, py: 'chem.dilute(c1=' + c1 + ', v1=' + V1 + ', c2=' + c2 + ') - ' + V1 } });
   };
 
-  // ---------- week 7: prescriptions and orders ----------
-  G['P1-07'] = function (r) {
-    const kind = r.pick(['days', 'quantity', 'equivalent']);
-    const perDose = r.pick([0.5, 1, 1.5, 2, 3]);
-    const times = r.pick([1, 2, 3, 4]);
-    if (kind === 'days') {
-      const dispensed = r.pick([20, 30, 60, 90, 100, 120, 180]);
-      const perDay = perDose * times;
-      const days = dispensed / perDay;
-      if (days < 3 || days > 200) again();
-      p1Half(days, 1);
-      return num({
-        prompt: 'A prescription reads: take ' + dose(perDose, 1) + ' tablet' + (perDose === 1 ? '' : 's') + ' by ' +
-          'mouth ' + (times === 1 ? 'once' : times === 2 ? 'twice' : times + ' times') + ' a day. ' + dispensed +
-          ' tablets are dispensed. How many days will they last? Give your answer to one decimal place.',
-        answer: fx(days, 1), tol: '0.05', unit: 'days',
-        hints: ['Work out the tablets a day first.',
-          'Then divide the quantity dispensed by that.'],
-        why: dose(perDose, 1) + ' × ' + times + ' = ' + dose(perDose * times, 1) + ' tablets a day, so ' + dispensed +
-          ' / ' + dose(perDay, 1) + ' = ' + fx(days, 1) + ' days. A days\u2019 supply decides when a refill is due and ' +
-          'whether an insurer will pay for it, so it is reported as a whole number of days in practice, rounded down ' +
-          'to ' + Math.floor(days) + ' here: the patient cannot take a fraction of a day\u2019s worth, and a supply ' +
-          'that looks a day longer than it is brings the patient back to an empty bottle.',
-        meta: { kind: 'days', perDose: perDose, times: times, dispensed: dispensed, perDay: perDay, days: days },
-      });
+  // gases that a decomposition gives off: [reaction, the gas, moles of gas per mole of reactant]
+  const gGasFrom = [[gDecomp[0], 'CO2', 'carbon dioxide', 1], [gDecomp[1], 'O2', 'oxygen', 1.5], [gDecomp[2], 'CO2', 'carbon dioxide', 0.5]];
+
+  // C1-04 gases
+  G['C1-04'] = function (r) {
+    const kind = r.pick(['pressure', 'molar mass from density', 'partial pressure', 'gas from a solid', 'mass of gas']);
+    const t = r.int(5, 95), T = t + 273.15, tT = tex(t + '.0\\ ^\\circ\\text{C}'), useR = ' Use ' + tex('R = 0.08206\\ \\text{L·atm/(mol·K)}') + ' and ' + tex('T(\\text{K}) = t(^\\circ\\text{C}) + 273.15') + '.';
+    if (kind === 'pressure') {
+      const n = gThree(r, r.pick([0, 1])), V = r.step(2.0, 30.0, 0.5), P = n[0] * R_LATM * T / V;
+      return num({ prompt: 'Find the pressure, in atm, of ' + gQ(n[0], n[1], 'mol') + ' of an ideal gas in a ' + gQ(V, 1, 'L') + ' container at ' + tT + '.' + useR + gSF3,
+        answer: P, sf: 3, unit: 'atm', hints: ['Solve the ideal gas law for pressure: $P = nRT/V$.'],
+        why: tex('P = \\dfrac{' + fx(n[0], n[1]) + ' \\times 0.08206 \\times ' + fx(T, 2) + '}{' + fx(V, 1) + '} = ' + tsg(P, 3)) + ' atm.',
+        meta: { kind: kind, py: 'chem.ideal_gas(n=' + n[0] + ', V=' + V + ', T=' + t + ' + 273.15, R=0.08206)' } });
     }
-    if (kind === 'quantity') {
-      const days = r.pick([5, 7, 10, 14, 21, 28, 30, 90]);
-      const mlPerDose = r.step(2.5, 15, 2.5);
-      const total = mlPerDose * times * days;
-      if (total > 1200) again();
-      p1Half(total, 1);
-      const bottles = [60, 100, 118, 120, 150, 200, 237, 300, 473];
-      const fits = bottles.filter(function (b) { return b >= total; });
-      if (!fits.length) again();
-      return tb({
-        prompt: 'A prescription reads: give ' + dose(mlPerDose, 1) + ' mL by mouth ' +
-          (times === 1 ? 'once' : times === 2 ? 'twice' : times + ' times') + ' a day for ' + days +
-          ' days. Complete the table; give every value to one decimal place.',
-        header: ['Quantity', 'Value'],
-        rows: [['Millilitres a day (mL)', { v: roundTo(mlPerDose * times, 1), tol: 0.05 }],
-          ['Total millilitres for the course (mL)', { v: roundTo(total, 1), tol: 0.05 }],
-          ['Millilitres left over from a ' + fits[0] + ' mL bottle (mL)', { v: roundTo(fits[0] - total, 1), tol: 0.05 }]],
-        hints: ['A day first, then the course.',
-          'The leftover is the stock bottle less the course: it is what the patient is left holding.'],
-        why: dose(mlPerDose, 1) + ' × ' + times + ' = ' + fx(mlPerDose * times, 1) + ' mL a day, and over ' + days +
-          ' days that is ' + fmtc(total, 1) + ' mL. Dispensing the ' + fits[0] + ' mL bottle leaves ' +
-          fx(fits[0] - total, 1) + ' mL over. The leftover matters for an antibiotic or a controlled substance: a ' +
-          'course dispensed whole leaves medicine in the house after it is finished, which is the argument for ' +
-          'dispensing closer to the course and for telling the patient how to dispose of the rest.',
-        meta: { kind: 'quantity', mlPerDose: mlPerDose, times: times, days: days, total: total, bottle: fits[0] },
-      });
+    if (kind === 'molar mass from density') {
+      const d = r.step(0.60, 4.50, 0.01), P = r.step(0.80, 1.50, 0.01), Mg = d * R_LATM * T / P;
+      return num({ prompt: 'An unknown gas has a density of ' + gQ(d, 2, 'g/L') + ' at ' + tT + ' and ' + gQ(P, 2, 'atm') + '. Find its molar mass in g/mol.' + useR + gSF3,
+        answer: Mg, sf: 3, unit: 'g/mol', hints: ['Write the moles in the ideal gas law as mass over molar mass.', '$M = dRT/P$, with the density $d$ in g/L.'],
+        why: tex('M = \\dfrac{dRT}{P} = \\dfrac{' + fx(d, 2) + ' \\times 0.08206 \\times ' + fx(T, 2) + '}{' + fx(P, 2) + '} = ' + tsg(Mg, 3)) + ' g/mol.',
+        meta: { kind: kind, py: d + ' * 0.08206 * (' + t + ' + 273.15) / ' + P } });
     }
-    // a dose equivalence from a stated conversion table
-    const table = [['A', 1], ['B', r.pick([2, 4, 5, 10])], ['C', r.pick([0.25, 0.5, 0.75])]];
-    const fromDrug = r.pick([table[1], table[2]]);
-    const mgFrom = r.pick([5, 10, 20, 25, 40, 50, 100]);
-    const mgTo = mgFrom / fromDrug[1];
-    p1Half(mgTo, 2);
-    const wrong = [mgFrom * fromDrug[1], mgTo / 2, mgFrom].map(function (v) { return roundTo(v, 2); });
-    const vals = [roundTo(mgTo, 2)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'For this problem, a formulary states that ' + dose(fromDrug[1], 2) + ' mg of drug ' + fromDrug[0] +
-        ' is equivalent to 1 mg of drug A. A patient takes ' + mgFrom + ' mg of drug ' + fromDrug[0] +
-        ' a day. What daily dose of drug A does the table make equivalent, to two decimal places?',
-      right: fmtc(mgTo, 2) + ' mg',
-      wrong: [fmtc(wrong[0], 2) + ' mg', fmtc(wrong[1], 2) + ' mg', fmtc(wrong[2], 2) + ' mg'],
-      hints: ['Write the table as a ratio with its units, then cancel: mg of A per mg of ' + fromDrug[0] + '.',
-        'Check the direction against the table before you divide or multiply.'],
-      why: 'The table gives 1 mg of A per ' + dose(fromDrug[1], 2) + ' mg of ' + fromDrug[0] + ', so ' + mgFrom +
-        ' mg × (1 mg A / ' + dose(fromDrug[1], 2) + ' mg ' + fromDrug[0] + ') = ' + fmtc(mgTo, 2) +
-        ' mg of A. Running the ratio the other way gives ' + fmtc(wrong[0], 2) +
-        ' mg, and writing the units out is what catches it. An equivalence table is a starting point and not a rule: ' +
-        'published tables disagree with one another, they are usually derived at one dose range, and a switch is ' +
-        'normally made with a margin and then followed up rather than at the full calculated dose.',
-      meta: { kind: 'equivalent', fromDrug: fromDrug[0], ratio: fromDrug[1], mgFrom: mgFrom, mgTo: mgTo },
-    });
+    if (kind === 'partial pressure') {
+      const gs = r.shuffle(gGases).slice(0, 3), ns = gs.map(function () { return r.int(10, 95) / 100; }), Pt = r.step(0.90, 5.00, 0.05), k = r.int(0, 2), tot = ns[0] + ns[1] + ns[2], Pp = ns[k] / tot * Pt;
+      return num({ prompt: 'A mixture of ' + gs.map(function (g, i) { return gQ(ns[i], 2, 'mol') + ' of ' + g[1]; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' has a total pressure of ' + gQ(Pt, 2, 'atm') +
+          '. Find the partial pressure of the ' + gs[k][1] + ', in atm.' + gSF3,
+        answer: Pp, sf: 3, unit: 'atm', hints: ['Each gas contributes pressure in proportion to its mole fraction.', 'Partial pressure is the mole fraction times the total pressure.'],
+        why: tex('P = \\dfrac{' + fx(ns[k], 2) + '}{' + fx(tot, 2) + '} \\times ' + fx(Pt, 2) + ' = ' + tsg(Pp, 3)) + ' atm.',
+        meta: { kind: kind, py: ns[k] + ' / (' + ns.join(' + ') + ') * ' + Pt } });
+    }
+    if (kind === 'gas from a solid') {
+      const gf = r.pick(gGasFrom), rx = gf[0], a = rx.r[0], Ma = mm(a[1]), q = gThree(r, r.pick([0, 1])), P = r.step(0.90, 1.20, 0.01), V = q[0] / Ma * gf[3] * R_LATM * T / P;
+      return num({ prompt: 'When heated, ' + a[2] + ' decomposes: ' + gEq(rx) + '. What volume of ' + gf[2] + ', measured at ' + tT + ' and ' + gQ(P, 2, 'atm') + ', forms from ' + gQ(q[0], q[1], 'g') + ' of ' + a[2] + '? Use ' +
+          tex('M(' + tf(a[1]) + ') = ' + fx(Ma, 3) + '\\ \\text{g/mol}') + ', ' + useR.replace(/^ Use /, '') + gSF3,
+        answer: V, sf: 3, unit: 'L', hints: ['Find the moles of ' + a[2] + ', then the moles of ' + gf[2] + ' from the equation.', 'Then use $V = nRT/P$.'],
+        why: tex('n = \\dfrac{' + fx(q[0], q[1]) + '}{' + fx(Ma, 3) + '} \\times ' + (gf[3] === 1 ? '1' : gf[3] === 1.5 ? '\\tfrac{3}{2}' : '\\tfrac{1}{2}') + ' = ' + tsg(q[0] / Ma * gf[3], 4) + '\\ \\text{mol}') + ', and ' +
+          tex('V = \\dfrac{' + tsg(q[0] / Ma * gf[3], 4) + ' \\times 0.08206 \\times ' + fx(T, 2) + '}{' + fx(P, 2) + '} = ' + tsg(V, 3)) + ' L.',
+        meta: { kind: kind, py: 'chem.ideal_gas(n=' + q[0] + ' / ' + Ma + ' * ' + gf[3] + ', P=' + P + ', T=' + t + ' + 273.15, R=0.08206)' } });
+    }
+    const g = r.pick(gGases), Mg = mm(g[0]), V = r.step(1.0, 40.0, 0.5), P = r.step(0.80, 3.00, 0.05), mass = P * V / (R_LATM * T) * Mg;
+    return num({ prompt: 'What mass of ' + g[1] + ' (' + tex(tf(g[0])) + ') fills a ' + gQ(V, 1, 'L') + ' container at ' + tT + ' and ' + gQ(P, 2, 'atm') + '? Use ' + tex('M = ' + fx(Mg, 3) + '\\ \\text{g/mol}') + ', ' + useR.replace(/^ Use /, '') + gSF3,
+      answer: mass, sf: 3, unit: 'g', hints: ['Find the moles from $n = PV/(RT)$.', 'Then multiply by the molar mass.'],
+      why: tex('m = \\dfrac{' + fx(P, 2) + ' \\times ' + fx(V, 1) + '}{0.08206 \\times ' + fx(T, 2) + '} \\times ' + fx(Mg, 3) + ' = ' + tsg(mass, 3)) + ' g.',
+      meta: { kind: kind, py: 'chem.ideal_gas(P=' + P + ', V=' + V + ', T=' + t + ' + 273.15, R=0.08206) * ' + Mg } });
   };
 
-  // ---------- week 8: immunization services, storage, stability and disposal ----------
-  G['P1-08'] = function (r) {
-    const kind = r.pick(['doses', 'temperature', 'beyonduse']);
-    if (kind === 'doses') {
-      const vialMl = r.pick([5, 10]);
-      const perDoseMl = r.pick([0.25, 0.5]);
-      const overfill = r.pick([0, 0, 0.3, 0.5]);
-      const doses = Math.floor((vialMl + overfill) / perDoseMl);
-      const clinic = r.pick([40, 60, 75, 100, 120, 150, 200, 250]);
-      const vials = clinic / doses;
-      p1Half(vials, 2);
-      return tb({
-        prompt: 'A multi-dose vial holds ' + dose(vialMl, 1) + ' mL of labelled volume' +
-          (overfill ? ' plus ' + dose(overfill, 1) + ' mL of overfill' : '') + ', and each dose is ' +
-          dose(perDoseMl, 2) + ' mL. A clinic expects ' + clinic +
-          ' patients. Complete the table; give every value to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Whole doses a vial yields', { v: doses, tol: 0.005 }],
-          ['Vials needed, as a calculated value', { v: roundTo(vials, 2), tol: 0.005 }],
-          ['Millilitres of vaccine the clinic uses (mL)', { v: roundTo(clinic * perDoseMl, 2), tol: 0.005 }]],
-        hints: ['Only whole doses can be drawn from a vial: a part dose is not given.',
-          'Then divide the patients by the whole doses a vial gives.'],
-        why: 'The vial holds ' + dose(vialMl + overfill, 1) + ' mL, which at ' + dose(perDoseMl, 2) +
-          ' mL a dose is ' + fx((vialMl + overfill) / perDoseMl, 2) + ' doses, so ' + doses +
-          ' whole doses may be drawn. For ' + clinic + ' patients that is ' + clinic + ' / ' + doses + ' = ' +
-          fx(vials, 2) + ' vials, which the clinic orders as ' + Math.ceil(vials) +
-          ': a fraction of a vial cannot be ordered, and a clinic that rounds down turns patients away. Doses are not ' +
-          'pooled between vials, and once a multi-dose vial is entered its own beyond-use time starts running.',
-        meta: { kind: 'doses', vialMl: vialMl, perDoseMl: perDoseMl, overfill: overfill, doses: doses,
-          clinic: clinic, vials: vials },
-      });
+  // fuels: [name, formula, molar mass printed, enthalpy of combustion in kJ/mol as tables give it]
+  const gFuels = [['methane', 'CH4', -890.3], ['propane', 'C3H8', -2220], ['ethanol', 'C2H6O', -1367], ['octane', 'C8H18', -5471], ['hydrogen', 'H2', -285.8], ['butane', 'C4H10', -2877]];
+
+  // C1-05 thermochemistry
+  G['C1-05'] = function (r) {
+    const kind = r.pick(['heat', 'specific heat', 'formation', 'fuel']);
+    if (kind === 'heat') {
+      const m = r.int(25, 500), t1 = r.int(15, 30) + r.int(0, 9) / 10, t2 = t1 + r.int(8, 65) + r.int(0, 9) / 10, q = m * 4.184 * (t2 - t1) / 1000;
+      return num({ prompt: 'How much heat, in kJ, does ' + tex(m + '.0\\ \\text{g}') + ' of water absorb when it warms from ' + tex(fx(t1, 1) + '\\ ^\\circ\\text{C}') + ' to ' + tex(fx(t2, 1) + '\\ ^\\circ\\text{C}') +
+          '? Use a specific heat of ' + tex('4.184\\ \\text{J/(g·}^\\circ\\text{C)}') + '.' + gSF3,
+        answer: q, sf: 3, unit: 'kJ', hints: ['$q = mc\\,\\Delta T$.', 'The result comes out in joules: divide by 1000 for kilojoules.'],
+        why: tex('q = ' + m + '.0 \\times 4.184 \\times (' + fx(t2, 1) + ' - ' + fx(t1, 1) + ') = ' + tsg(q * 1000, 4) + '\\ \\text{J} = ' + tsg(q, 3)) + ' kJ.',
+        meta: { kind: kind, py: 'chem.heat(' + m + ', 4.184, ' + fx(t2, 1) + ' - ' + fx(t1, 1) + ') / 1000' } });
     }
-    if (kind === 'temperature') {
-      const cLow = r.pick([2, 2.2, 2.5]);
-      const cHigh = r.pick([8, 8.5]);
-      const reading = r.step(-2, 14, 0.1);
-      const f = reading * 9 / 5 + 32;
-      p1Half(f, 2);
-      return num({
-        prompt: 'A refrigerator log is kept in degrees Fahrenheit, but the thermometer reads ' + dose(reading, 1) +
-          ' °C. For this problem the acceptable range is ' + dose(cLow, 1) + ' °C to ' + dose(cHigh, 1) +
-          ' °C. What is the reading in degrees Fahrenheit? Give your answer to two decimal places.',
-        answer: fx(f, 2), tol: '0.005', unit: '°F',
-        hints: ['°F = °C × 9/5 + 32: the multiplication comes before the addition.',
-          'A check: 0 °C is 32 °F and 10 °C is 50 °F, so the answer should sit sensibly between or outside those.'],
-        why: dose(reading, 1) + ' × 9/5 = ' + fx(reading * 9 / 5, 2) + ', and + 32 gives ' + fx(f, 2) + ' °F. That is ' +
-          (reading < cLow ? 'below' : reading > cHigh ? 'above' : 'inside') + ' the acceptable range of ' +
-          dose(cLow, 1) + ' °C to ' + dose(cHigh, 1) + ' °C (' + fx(cLow * 9 / 5 + 32, 1) + ' °F to ' +
-          fx(cHigh * 9 / 5 + 32, 1) + ' °F)' +
-          (reading < cLow || reading > cHigh ? ', so the stock is quarantined and the manufacturer or the immunization '
-            + 'program is asked about each product before any of it is given' : '') +
-          '. Adding 32 before multiplying is the usual slip, and it moves the answer far enough to turn an acceptable ' +
-          'reading into an excursion or hide one.',
-        meta: { kind: 'temperature', reading: reading, cLow: cLow, cHigh: cHigh, f: f },
-      });
+    if (kind === 'specific heat') {
+      const cm = r.pick([0.129, 0.235, 0.385, 0.449, 0.897, 0.523, 0.140]), m = r.int(40, 150), mw = r.pick([100, 125, 150, 200]), th = r.int(85, 100), tc = r.int(18, 25);
+      const tf0 = (m * cm * th + mw * 4.184 * tc) / (m * cm + mw * 4.184), tfin = roundTo(tf0, 2);
+      if (tfin - tc < 1.2) again();
+      const c = mw * 4.184 * (tfin - tc) / (m * (th - tfin));
+      return num({ prompt: 'A ' + tex(m + '.0\\ \\text{g}') + ' piece of metal at ' + tex(th + '.0\\ ^\\circ\\text{C}') + ' is dropped into ' + tex(mw + '.0\\ \\text{g}') + ' of water at ' + tex(tc + '.00\\ ^\\circ\\text{C}') +
+          ' in an insulated cup. The final temperature is ' + tex(fx(tfin, 2) + '\\ ^\\circ\\text{C}') + '. Find the specific heat of the metal in J/(g·°C). Use ' + tex('4.184\\ \\text{J/(g·}^\\circ\\text{C)}') + ' for water and assume no heat is lost.' + gSF3,
+        answer: c, sf: 3, unit: 'J/(g·°C)', hints: ['The heat the metal loses equals the heat the water gains.', 'Set $m_\\text{metal}c_\\text{metal}(T_\\text{hot} - T_f) = m_\\text{water}(4.184)(T_f - T_\\text{cold})$ and solve for the specific heat of the metal.'],
+        why: 'Heat gained by the water: ' + tex(mw + '.0 \\times 4.184 \\times (' + fx(tfin, 2) + ' - ' + tc + '.00) = ' + tsg(mw * 4.184 * (tfin - tc), 4) + '\\ \\text{J}') + '. The metal lost the same, so ' +
+          tex('c = \\dfrac{' + tsg(mw * 4.184 * (tfin - tc), 4) + '}{' + m + '.0 \\times (' + th + '.0 - ' + fx(tfin, 2) + ')} = ' + tsg(c, 3)) + ' J/(g·°C).',
+        meta: { kind: kind, py: mw + ' * 4.184 * (' + fx(tfin, 2) + ' - ' + tc + ') / (' + m + ' * (' + th + ' - ' + fx(tfin, 2) + '))' } });
     }
-    // how long an opened or reconstituted product has left
-    const hours = r.pick([4, 6, 12, 24, 28, 48, 72, 96]);
-    const used = r.step(0.5, Math.max(1, hours - 1), 0.5);
-    if (!(used < hours)) again();
-    const left = hours - used;
-    p1Half(left, 1);
-    const wrong = [hours + used, used, left / 2].map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(left, 1)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'For this problem, a reconstituted product\u2019s beyond-use time is ' + hours +
-        ' hours from the moment it is mixed, kept refrigerated. A vial was mixed ' + dose(used, 1) +
-        ' hours ago. How long is left before it must be discarded, to one decimal place?',
-      right: fmtc(left, 1) + ' hours',
-      wrong: [fmtc(wrong[0], 1) + ' hours', fmtc(wrong[1], 1) + ' hours', fmtc(wrong[2], 1) + ' hours'],
-      hints: ['The beyond-use time runs from mixing, not from the next dose.',
-        'Subtract the time already elapsed from the whole beyond-use time.'],
-      why: hours + ' − ' + dose(used, 1) + ' = ' + fmtc(left, 1) +
-        ' hours left. The arithmetic is trivial and the practice is not: the time runs from the moment of mixing, so ' +
-        'the vial has to be labelled then with the date and time it expires, in a form the next person to pick it up ' +
-        'can read without having to work anything out. A beyond-use time is also not a potency guarantee: it is the ' +
-        'period the product has been shown to stay within specification under the stated storage, and warming it ' +
-        'shortens it.',
-      meta: { kind: 'beyonduse', hours: hours, used: used, left: left },
-    });
+    if (kind === 'formation') {
+      const rx = r.pick(gThermo), sp = rx.r.concat(rx.p).filter(function (x) { return gHf[x[1]] !== 0; });
+      const sum = function (xs) { return xs.reduce(function (t, x) { return t + x[0] * gHf[x[1]]; }, 0); }, dH = sum(rx.p) - sum(rx.r);
+      const term = function (xs) { return xs.filter(function (x) { return gHf[x[1]] !== 0; }).map(function (x) { return (x[0] > 1 ? x[0] : '') + '(' + gSigned(gHf[x[1]], 1) + ')'; }).join(' + ') || '0'; };
+      return num({ prompt: 'Find the standard enthalpy change, in kJ, of ' + rx.what + ' as written: ' + gThermoEq(rx) + '. Use these standard enthalpies of formation in kJ/mol: ' +
+          sp.map(function (x) { return tex(gSp(x[1]) + '\\ ' + gSigned(gHf[x[1]], 1)); }).join('; ') + '. Elements in their standard states are zero. Give your answer to one decimal place.',
+        answer: dH, dp: 1, unit: 'kJ', hints: ['Add the enthalpies of formation of the products, each times its coefficient, and subtract the same sum for the reactants.', 'An element in its standard state contributes zero.'],
+        why: tex('\\Delta H^\\circ = [' + term(rx.p) + '] - [' + term(rx.r) + '] = ' + gSigned(dH, 1)) + ' kJ.',
+        meta: { kind: kind, py: '(' + rx.p.map(function (x) { return x[0] + ' * ' + gHf[x[1]]; }).join(' + ') + ') - (' + rx.r.map(function (x) { return x[0] + ' * ' + gHf[x[1]]; }).join(' + ') + ')' } });
+    }
+    const fuel = r.pick(gFuels), Mf = mm(fuel[1]), q = gThree(r, r.pick([0, 1, 2])), heatOut = q[0] / Mf * Math.abs(fuel[2]);
+    return num({ prompt: 'Burning ' + fuel[0] + ' (' + tex(tf(fuel[1])) + ') releases ' + tex(fmtInt(Math.abs(fuel[2])) + '\\ \\text{kJ}') + ' per mole. How much heat, in kJ, is released when ' + gQ(q[0], q[1], 'g') + ' of ' + fuel[0] +
+        ' burns? Use ' + tex('M = ' + fx(Mf, 3) + '\\ \\text{g/mol}') + '.' + gSF3,
+      answer: heatOut, sf: 3, unit: 'kJ', hints: ['Convert the mass of fuel to moles.', 'Multiply the moles by the heat released per mole.'],
+      why: tex('\\dfrac{' + fx(q[0], q[1]) + '}{' + fx(Mf, 3) + '} \\times ' + fmtInt(Math.abs(fuel[2])) + ' = ' + tsg(heatOut, 3)) + ' kJ released.',
+      meta: { kind: kind, py: q[0] + ' / ' + Mf + ' * ' + Math.abs(fuel[2]) } });
+  };
+  // a value as tables print it: 890.3 stays 890.3, 2220 stays 2220
+  function fmtInt(v) { return String(v); }
+
+  // ---------- general chemistry II (C2): colligative properties, kinetics, equilibrium ----------
+  const gSF2 = ' Give your answer to two significant figures.';
+  const gDP2 = ' Give your answer to two decimal places.';
+  // "Type a power of ten as ..." when the answer needs one
+  const gSci = function (v, n) {
+    if (!/e/.test(sg(v, n))) return '';
+    return Math.abs(v) >= 1 ? ' Type a large number in full or with a power of ten, for example 5.2e4.' : ' Type a power of ten as, for example, 4.2e-3.';
+  };
+  const gCap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+  // a value with as few figures as show it exactly, two or three: 0.45, 0.0384, 1.8\times10^{-2}
+  const gMin = function (x) { return Number(x.toPrecision(2)) === Number(x.toPrecision(3)) ? tsg(x, 2) : tsg(x, 3); };
+  // a number read from a mantissa and a power of ten, without floating-point crumbs: gE(462, -5) is 0.00462
+  const gE = function (k, e) { return Number(k + 'e' + e); };
+  // Where a shortcut and the exact route give slightly different numbers, a draw is kept only when both, rounded as
+  // the prompt asks, are graded right against the key.
+  const gBothDp = function (keyValue, other, dp, tol) { return Math.abs(Number(fx(other, dp)) - roundTo(keyValue, dp + 2)) <= 0.95 * tol; };
+  const gBothSf = function (keyValue, other, n, rel) { const k = Number(key(keyValue, n)); return Math.abs(Number(sg(other, n)) - k) <= 0.95 * rel * Math.abs(k); };
+
+  // solutes for colligative problems: [formula, name, i] with i = 1 for molecules that stay whole and the number of ions for salts taken as fully dissociated
+  const gColl = [['C6H12O6', 'glucose', 1], ['C12H22O11', 'sucrose', 1], ['CH4N2O', 'urea', 1], ['C2H6O2', 'ethylene glycol', 1], ['C3H8O3', 'glycerol', 1],
+    ['NaCl', 'sodium chloride', 2], ['KCl', 'potassium chloride', 2], ['CaCl2', 'calcium chloride', 3], ['MgCl2', 'magnesium chloride', 3], ['K2SO4', 'potassium sulfate', 3]];
+  // solvents with the freezing-point constants general chemistry tables give, in °C/m
+  const gSolvents = [['water', 1.86], ['benzene', 5.12], ['chloroform', 4.68], ['nitrobenzene', 7.00]];
+  const gDeg = function (s) { return tex(s + '\\ ^\\circ\\text{C}'); };
+
+  // C2-01 colligative properties
+  G['C2-01'] = function (r) {
+    const kind = r.pick(['freezing depression', 'boiling point', 'molar mass from freezing', 'osmotic pressure', 'molar mass from osmotic pressure', 'vapor pressure']);
+    if (kind === 'freezing depression' || kind === 'boiling point') {
+      const c = r.pick(gColl), Mm = mm(c[0]), q = gThree(r, r.pick([1, 2])), w = r.pick([100.0, 150.0, 200.0, 250.0, 500.0, 750.0, 1000.0]);
+      const molal = q[0] / Mm / (w / 1000);
+      const ions = c[2] > 1 ? ' Assume the salt dissociates completely.' : ' ' + gCap(c[1]) + ' does not dissociate in water.';
+      const iHint = c[2] > 1 ? 'One formula unit of ' + c[1] + ' gives ' + ['', '', 'two', 'three'][c[2]] + ' ions, so $i = ' + c[2] + '$.' : 'A molecule that stays whole in solution has $i = 1$.';
+      const mLine = tex('m = \\dfrac{' + fx(q[0], q[1]) + ' / ' + fx(Mm, 3) + '}{' + fx(w / 1000, 4) + '\\ \\text{kg}} = ' + tsg(molal, 4) + '\\ m');
+      const given = gQ(q[0], q[1], 'g') + ' of ' + gName(c) + ' is dissolved in ' + gQ(w, 1, 'g') + ' of water.';
+      if (kind === 'freezing depression') {
+        const dT = c[2] * 1.86 * molal;
+        if (dT < 0.3 || dT > 12) again();
+        return num({ prompt: given + ' Find the freezing-point depression ' + tex('\\Delta T_f') + ', a positive number in °C. Use ' + tex('K_f = 1.86\\ ^\\circ\\text{C}/m') + ' and ' + tex('M = ' + fx(Mm, 3) + '\\ \\text{g/mol}') + '.' + ions + gSF3,
+          answer: dT, sf: 3, unit: '°C', hints: ['Molality is moles of solute per kilogram of solvent.', iHint, '$\\Delta T_f = i K_f m$.'],
+          why: mLine + ', and ' + tex('\\Delta T_f = ' + c[2] + ' \\times 1.86 \\times ' + tsg(molal, 4) + ' = ' + tsg(dT, 3)) + ' °C.',
+          meta: { kind: kind, py: 'chem.freezing_point_depression(1.86, ' + q[0] + ' / ' + Mm + ' / (' + w + ' / 1000), i=' + c[2] + ')' } });
+      }
+      const dTb = c[2] * 0.512 * molal;
+      if (dTb < 0.10 || dTb > 5) again();
+      return num({ prompt: given + ' Find the boiling point of the solution at 1 atm, in °C. Pure water boils at ' + gDeg('100.00') + '. Use ' + tex('K_b = 0.512\\ ^\\circ\\text{C}/m') + ' and ' + tex('M = ' + fx(Mm, 3) + '\\ \\text{g/mol}') + '.' + ions + gDP2,
+        answer: 100 + dTb, dp: 2, unit: '°C', hints: ['Molality is moles of solute per kilogram of solvent.', iHint, '$\\Delta T_b = i K_b m$, and the boiling point rises by that much.'],
+        why: mLine + ', and ' + tex('\\Delta T_b = ' + c[2] + ' \\times 0.512 \\times ' + tsg(molal, 4) + ' = ' + tsg(dTb, 3)) + ' °C, so the solution boils at ' + tex('100.00 + ' + fx(dTb, 2) + ' = ' + fx(100 + dTb, 2)) + ' °C.',
+        meta: { kind: kind, py: '100 + chem.boiling_point_elevation(0.512, ' + q[0] + ' / ' + Mm + ' / (' + w + ' / 1000), i=' + c[2] + ')' } });
+    }
+    if (kind === 'molar mass from freezing') {
+      const sv = r.pick(gSolvents), Mt = r.int(60, 350), q = gThree(r, 1), ws = r.pick([50.0, 75.0, 100.0, 125.0, 150.0, 200.0]);
+      const dT = roundTo(sv[1] * (q[0] / Mt) / (ws / 1000), 2);
+      if (dT < 1 || dT > 15) again();
+      const molal = dT / sv[1], Mfound = q[0] / (molal * ws / 1000);
+      return num({ prompt: gQ(q[0], q[1], 'g') + ' of an unknown compound that does not dissociate is dissolved in ' + gQ(ws, 1, 'g') + ' of ' + sv[0] + '. The solution freezes ' + gDeg(fx(dT, 2)) + ' below pure ' + sv[0] +
+          '. Find the molar mass of the compound in g/mol. Use ' + tex('K_f = ' + fx(sv[1], 2) + '\\ ^\\circ\\text{C}/m') + ' for ' + sv[0] + '.' + gSF3,
+        answer: Mfound, sf: 3, unit: 'g/mol', hints: ['Find the molality from $\\Delta T_f = K_f m$.', 'Molality times kilograms of solvent gives moles of solute.', 'Molar mass is grams divided by moles.'],
+        why: tex('m = \\dfrac{' + fx(dT, 2) + '}{' + fx(sv[1], 2) + '} = ' + tsg(molal, 4) + '\\ m') + ', so the moles of solute are ' + tex(tsg(molal, 4) + ' \\times ' + fx(ws / 1000, 4) + ' = ' + tsg(molal * ws / 1000, 4)) + ' and ' +
+          tex('M = \\dfrac{' + fx(q[0], q[1]) + '}{' + tsg(molal * ws / 1000, 4) + '} = ' + tsg(Mfound, 3)) + ' g/mol.',
+        meta: { kind: kind, py: sv[1] + ' * ' + q[0] + ' / (' + dT + ' * ' + ws + ' / 1000)' } });
+    }
+    const andRT = tex('R = 0.08206\\ \\text{L·atm/(mol·K)}') + ' and ' + tex('T(\\text{K}) = t(^\\circ\\text{C}) + 273.15') + '.';
+    if (kind === 'osmotic pressure') {
+      const c = r.pick(gColl.filter(function (x) { return x[2] === 1; })), Mm = mm(c[0]), q = gThree(r, r.pick([0, 1])), V = r.pick([100.0, 250.0, 500.0]), t = r.int(15, 40);
+      const conc = q[0] / Mm / (V / 1000), P = conc * R_LATM * (t + 273.15);
+      if (P < 0.05 || P > 30) again();
+      return num({ prompt: gQ(q[0], q[1], 'g') + ' of ' + gName(c) + ' is dissolved in water to make ' + gQ(V, 1, 'mL') + ' of solution. Find its osmotic pressure in atm at ' + gDeg(t + '.0') + '. ' + gCap(c[1]) +
+          ' does not dissociate. Use ' + tex('M = ' + fx(Mm, 3) + '\\ \\text{g/mol}') + ', ' + andRT + gSF3,
+        answer: P, sf: 3, unit: 'atm', hints: ['Find the molarity of the solution first.', '$\\Pi = iMRT$ with $i = 1$ and the temperature in kelvin.'],
+        why: tex('M = \\dfrac{' + fx(q[0], q[1]) + ' / ' + fx(Mm, 3) + '}{' + fx(V / 1000, 4) + '} = ' + tsg(conc, 4) + '\\ \\text{M}') + ', and ' + tex('\\Pi = ' + tsg(conc, 4) + ' \\times 0.08206 \\times ' + fx(t + 273.15, 2) + ' = ' + tsg(P, 3)) + ' atm.',
+        meta: { kind: kind, py: 'chem.osmotic_pressure(' + q[0] + ' / ' + Mm + ' / (' + V + ' / 1000), T=' + t + ' + 273.15)' } });
+    }
+    if (kind === 'molar mass from osmotic pressure') {
+      const Mt = r.int(50, 900) * 100, q = gThree(r, 0), V = r.pick([25.0, 50.0, 100.0]), t = r.pick([20, 25, 37]);
+      const P = Number(sg(q[0] / Mt / (V / 1000) * R_LATM * (t + 273.15), 3));
+      if (P < 0.001 || P > 2) again();
+      const n = P * (V / 1000) / (R_LATM * (t + 273.15)), Mfound = q[0] / n;
+      return num({ prompt: gQ(q[0], q[1], 'g') + ' of a protein is dissolved in water to make ' + gQ(V, 1, 'mL') + ' of solution. Its osmotic pressure at ' + gDeg(t + '.0') + ' is ' + tex(tsg(P, 3) + '\\ \\text{atm}') +
+          '. Find the molar mass of the protein in g/mol, taking ' + tex('i = 1') + '. Use ' + andRT + gSF3 + gSci(Mfound, 3),
+        answer: Mfound, sf: 3, unit: 'g/mol', hints: ['Solve $\\Pi = MRT$ for the molarity, then multiply by the volume in liters to get moles.', 'Molar mass is grams divided by moles.'],
+        why: tex('n = \\dfrac{\\Pi V}{RT} = \\dfrac{' + tsg(P, 3) + ' \\times ' + fx(V / 1000, 4) + '}{0.08206 \\times ' + fx(t + 273.15, 2) + '} = ' + tsg(n, 4) + '\\ \\text{mol}') + ', so ' +
+          tex('M = \\dfrac{' + fx(q[0], q[1]) + '}{' + tsg(n, 4) + '} = ' + tsg(Mfound, 3)) + ' g/mol.',
+        meta: { kind: kind, py: q[0] + ' * 0.08206 * (' + t + ' + 273.15) / (' + P + ' * ' + V + ' / 1000)' } });
+    }
+    const c = r.pick(gColl.filter(function (x) { return x[2] === 1; })), Mm = mm(c[0]), q = gThree(r, 2), w = r.pick([100.0, 150.0, 200.0, 250.0]);
+    const ns = q[0] / Mm, nw = w / 18.015, X = nw / (nw + ns), P = 23.76 * X;
+    if (23.76 - P < 0.10) again();
+    return num({ prompt: gQ(q[0], q[1], 'g') + ' of ' + gName(c) + ' is dissolved in ' + gQ(w, 1, 'g') + ' of water at ' + gDeg('25') + '. Find the vapor pressure of water above the solution, in torr. Pure water has a vapor pressure of ' +
+        tex('23.76\\ \\text{torr}') + ' at this temperature, and ' + c[1] + ' is nonvolatile and does not dissociate. Use ' + tex('M = ' + fx(Mm, 3) + '\\ \\text{g/mol}') + ' for ' + c[1] + ' and ' + tex('18.015\\ \\text{g/mol}') + ' for water.' + gDP2,
+      answer: P, dp: 2, unit: 'torr', hints: ['Find the moles of water and the moles of solute.', 'The mole fraction of water is its moles over the total moles.', 'Raoult\'s law: $P = X_\\text{water}P^\\circ$.'],
+      why: 'Moles of water: ' + tex(fx(w, 1) + ' / 18.015 = ' + tsg(nw, 4)) + '. Moles of ' + c[1] + ': ' + tex(fx(q[0], q[1]) + ' / ' + fx(Mm, 3) + ' = ' + tsg(ns, 4)) + '. ' +
+        tex('X_\\text{water} = \\dfrac{' + tsg(nw, 4) + '}{' + tsg(nw, 4) + ' + ' + tsg(ns, 4) + '} = ' + fx(X, 4)) + ', so ' + tex('P = ' + fx(X, 4) + ' \\times 23.76 = ' + fx(P, 2)) + ' torr.',
+      meta: { kind: kind, py: '23.76 * (' + w + ' / 18.015) / (' + w + ' / 18.015 + ' + q[0] + ' / ' + Mm + ')' } });
   };
 
-  // ---------- week 9: timed practice, foundational knowledge ----------
-  G['P1-09'] = function (r) {
-    const kind = r.pick(['auc', 'bioavailability', 'ionized']);
-    if (kind === 'auc') {
-      const d = r.pick([100, 200, 250, 400, 500, 600, 750, 1000]);
-      const cl = r.step(1, 30, 0.5);
-      const auc = d / cl;
-      p1Half(auc, 2);
-      return num({
-        prompt: 'A single intravenous dose of ' + d + ' mg of ' + p1Drug(r) +
-          ' is given to a patient whose clearance of the drug is ' + dose(cl, 1) +
-          ' L/h. What is the area under the concentration-time curve from the dose to infinity? Give your answer to ' +
-          'two decimal places.',
-        answer: fx(auc, 2), tol: '0.005', unit: 'mg·h/L',
-        hints: ['The area depends on the dose that reaches the circulation and on clearance, and on nothing else.',
-          'AUC = dose ÷ clearance for an intravenous dose.'],
-        why: 'AUC = ' + d + ' / ' + dose(cl, 1) + ' = ' + fx(auc, 2) +
-          ' mg·h/L. Notice what is not in the equation: the volume of distribution and the half-life change the shape ' +
-          'of the curve but not the area under it, so two patients with the same clearance and different volumes have ' +
-          'the same exposure from the same dose, reached by different routes.',
-        meta: { kind: 'auc', d: d, cl: cl, auc: auc },
-      });
+  // C2-02 chemical kinetics
+  G['C2-02'] = function (r) {
+    const kind = r.pick(['half-life', 'first-order amount', 'rate constant', 'order', 'activation energy', 'second-order amount']);
+    const unit = r.pick(['s', 'min']), per = '\\ \\text{' + unit + '}^{-1}', unitWord = unit === 's' ? 'seconds' : 'minutes';
+    if (kind === 'half-life') {
+      const p = r.pick([4, 5]), k = gE(r.int(100, 999), -p), th = Math.LN2 / k;
+      return num({ prompt: 'A first-order reaction has ' + tex('k = ' + fx(k, p) + per) + '. Find its half-life in ' + unitWord + '.' + gSF3,
+        answer: th, sf: 3, unit: unit, hints: ['For a first-order reaction the half-life does not depend on the concentration.', '$t_{1/2} = \\ln 2 / k = 0.693/k$.'],
+        why: tex('t_{1/2} = \\dfrac{0.693}{' + fx(k, p) + '} = ' + tsg(th, 3)) + ' ' + unit + '.',
+        meta: { kind: kind, py: 'chem.half_life(1, ' + k + ')' } });
     }
-    if (kind === 'bioavailability') {
-      const dIv = r.pick([50, 100, 200]);
-      const dOral = r.pick([100, 200, 250, 500]);
-      const aucIv = r.step(10, 60, 0.5);
-      const f = r.step(0.2, 0.95, 0.05);
-      const aucOral = f * aucIv * dOral / dIv;
-      // the oral area is printed to two decimals, so only keep draws where F read back from it lands on the key
-      if (Math.abs((roundTo(aucOral, 2) / dOral) / (aucIv / dIv) - f) > 0.0003) again();
-      p1Half(100 * f, 1);
-      // the raw-area comparison is only a plausible wrong choice while it stays below 100%
-      if (!(dOral >= dIv) || !(f * dOral / dIv < 0.98)) again();
-      const wrong = [100 * aucOral / aucIv,                     // the two areas compared without correcting for dose
-        100 * f * dIv / dOral,                                  // the dose correction applied upside down
-        100 * (1 - f)]                                          // the share that never reached the circulation
-        .map(function (v) { return roundTo(v, 1); });
-      const vals = [roundTo(100 * f, 1)].concat(wrong);
-      if (!spread(vals, 0.05)) again();
-      return mc(r, {
-        prompt: 'In a crossover study of ' + p1Drug(r) + ', an intravenous dose of ' + dIv +
-          ' mg gave an area under the curve of ' + dose(aucIv, 1) + ' mg·h/L and an oral dose of ' + dOral +
-          ' mg gave ' + fx(aucOral, 2) + ' mg·h/L. What is the absolute bioavailability of the oral dose, as a ' +
-          'percentage to one decimal place?',
-        right: fx(100 * f, 1) + '%',
-        wrong: [fx(wrong[0], 1) + '%', fx(wrong[1], 1) + '%', fx(wrong[2], 1) + '%'],
-        hints: ['The two doses differ, so the areas cannot be compared until each is put on a per-milligram footing.',
-          'F = (AUC_oral ÷ dose_oral) ÷ (AUC_iv ÷ dose_iv).'],
-        why: 'Per milligram, the oral dose gave ' + fx(aucOral / dOral, 4) + ' and the intravenous dose ' +
-          fx(aucIv / dIv, 4) + ' mg·h/L per mg, so F = ' + fx(f, 3) + ', that is ' + fx(100 * f, 1) +
-          '%. Comparing the raw areas gives ' + fx(wrong[0], 1) +
-          '% and is the commonest error here. What the figure does not say is why: a bioavailability of ' +
-          fx(100 * f, 0) + '% may come from incomplete absorption, from first-pass metabolism in the gut wall or the ' +
-          'liver, or from both, and the three have different consequences for an interaction.',
-        meta: { kind: 'bioavailability', dIv: dIv, dOral: dOral, aucIv: aucIv, aucOral: aucOral, f: f },
-      });
+    if (kind === 'first-order amount') {
+      const p = r.pick([4, 5]), k = gE(r.int(100, 999), -p), c0 = r.step(0.200, 1.50, 0.05), t = Number(sg(r.int(30, 250) / 100 / k, 2)), c = c0 * Math.exp(-k * t);
+      return num({ prompt: 'A first-order reaction has ' + tex('k = ' + fx(k, p) + per) + ' and starts at ' + tex('[\\text{A}]_0 = ' + fx(c0, 3) + '\\ \\text{M}') + '. Find ' + tex('[\\text{A}]') + ' after ' + tex(t + '\\ \\text{' + unit + '}') + '.' + gSF3,
+        answer: c, sf: 3, unit: 'M', hints: ['The integrated first-order law is $[\\text{A}] = [\\text{A}]_0 e^{-kt}$.', 'Work out the exponent $kt$ first.'],
+        why: tex('kt = ' + fx(k, p) + ' \\times ' + t + ' = ' + tsg(k * t, 4)) + ', so ' + tex('[\\text{A}] = ' + fx(c0, 3) + '\\,e^{-' + tsg(k * t, 4) + '} = ' + tsg(c, 3)) + ' M.',
+        meta: { kind: kind, py: 'chem.first_order(' + c0 + ', ' + k + ', ' + t + ')' } });
     }
-    // the fraction ionized from the Henderson-Hasselbalch equation
-    const acid = r.pick([true, false]);
-    const pka = r.step(3, 10, 0.1);
-    const ph = r.pick([1.2, 2.0, 5.0, 6.0, 7.4, 8.0]);
-    const ion = fractionIonized(pka, ph, acid);
-    if (ion < 0.001 || ion > 0.999) again();
-    p1Half(100 * ion, 2);
-    return num({
-      prompt: 'A weak ' + (acid ? 'acid' : 'base') + ' has a pK_a of ' + dose(pka, 1) +
-        '. What percentage of it is ionized at pH ' + dose(ph, 1) + '? Give your answer to two decimal places.',
-      answer: fx(100 * ion, 2), tol: '0.005', unit: '%',
-      hints: ['Write the Henderson-Hasselbalch equation for ' + (acid ? 'an acid' : 'a base') +
-          ': the ratio of ionized to un-ionized is 10^(' + (acid ? 'pH − pK_a' : 'pK_a − pH') + ').',
-        'Then turn the ratio into a fraction of the whole: ratio ÷ (1 + ratio).'],
-      why: 'For a weak ' + (acid ? 'acid' : 'base') + ', the ionized-to-un-ionized ratio is 10^(' +
-        (acid ? dose(ph, 1) + ' − ' + dose(pka, 1) : dose(pka, 1) + ' − ' + dose(ph, 1)) + ') = ' +
-        fx(Math.pow(10, acid ? ph - pka : pka - ph), 4) + ', and as a share of the whole that is ' +
-        fx(100 * ion, 2) + '%. The rule behind it is worth carrying into the examination without the arithmetic: a ' +
-        'weak acid is ionized above its pK_a and a weak base below it, and the un-ionized form is the one that crosses ' +
-        'membranes, which is why pH changes alter absorption and renal reabsorption in opposite directions for the two.',
-      meta: { kind: 'ionized', acid: acid, pka: pka, ph: ph, ionized: ion },
-    });
+    if (kind === 'rate constant') {
+      const c0 = r.step(0.400, 1.20, 0.05), ct = Number(sg(c0 * r.int(12, 80) / 100, 3)), t = r.pick([30.0, 45.0, 60.0, 90.0, 120.0, 150.0, 300.0]), k = Math.log(c0 / ct) / t;
+      return num({ prompt: 'In a first-order reaction the concentration falls from ' + tex(fx(c0, 3) + '\\ \\text{M}') + ' to ' + tex(tsg(ct, 3) + '\\ \\text{M}') + ' in ' + tex(fx(t, 1) + '\\ \\text{' + unit + '}') + '. Find the rate constant in ' +
+          tex('\\text{' + unit + '}^{-1}') + '.' + gSF3 + gSci(k, 3),
+        answer: k, sf: 3, unit: unit + '^-1', hints: ['Use $\\ln([\\text{A}]_0/[\\text{A}]) = kt$.', 'Divide the logarithm by the time.'],
+        why: tex('k = \\dfrac{\\ln(' + fx(c0, 3) + ' / ' + tsg(ct, 3) + ')}{' + fx(t, 1) + '} = \\dfrac{' + tsg(Math.log(c0 / ct), 4) + '}{' + fx(t, 1) + '} = ' + tsg(k, 3)) + ' ' + unit + '$^{-1}$.',
+        meta: { kind: kind, py: 'math.log(' + c0 + ' / ' + ct + ') / ' + t } });
+    }
+    if (kind === 'order') {
+      const n = r.pick([0, 1, 2]), f = r.pick([2, 3, 4]), c1 = r.pick([0.10, 0.15, 0.20, 0.25, 0.050]), e = r.int(2, 5);
+      const rate1 = gE(r.pick([12, 15, 20, 24, 25, 30, 36, 40, 45, 50, 60, 75, 80]), -e - 1), rate2 = rate1 * Math.pow(f, n);
+      const rates = n === 0 ? 'the initial rate stays at ' + tex(gMin(rate1) + '\\ \\text{M/s}') : 'the initial rate rises from ' + tex(gMin(rate1)) + ' to ' + tex(gMin(rate2) + '\\ \\text{M/s}');
+      return num({ prompt: 'When ' + tex('[\\text{A}]') + ' is raised from ' + tex(gMin(c1) + '\\ \\text{M}') + ' to ' + tex(gMin(c1 * f) + '\\ \\text{M}') + ' with everything else held constant, ' + rates + '. What is the order of the reaction with respect to A?',
+        answer: n, hints: ['Compare the factor by which the concentration changes with the factor by which the rate changes.', 'If the concentration rises by a factor $f$ and the rate by $f^n$, the order is $n$.'],
+        why: 'The concentration rises by a factor of ' + f + (n === 0 ? ' and the rate does not change: the rate does not depend on ' + tex('[\\text{A}]') + ', so the order is 0.'
+          : ' and the rate by a factor of ' + Math.pow(f, n) + ', which is ' + tex(f + '^{' + n + '}') + ', so the order is ' + n + '.'),
+        meta: { kind: kind, py: 'round(math.log(' + rate2 + ' / ' + rate1 + ') / math.log(' + f + '))' } });
+    }
+    if (kind === 'activation energy') {
+      const EaT = r.int(40, 120), T1 = r.pick([290, 298, 300, 310, 320]), T2 = T1 + r.pick([10, 15, 20, 25, 30, 40]), k1 = gE(r.int(100, 999), -r.int(4, 7));
+      const k2 = Number(sg(k1 * Math.exp(-EaT * 1000 / R_J * (1 / T2 - 1 / T1)), 3)), Ea = R_J * Math.log(k2 / k1) / (1 / T1 - 1 / T2) / 1000;
+      return num({ prompt: 'A rate constant is ' + tex(tsg(k1, 3) + '\\ \\text{s}^{-1}') + ' at ' + tex(T1 + '\\ \\text{K}') + ' and ' + tex(tsg(k2, 3) + '\\ \\text{s}^{-1}') + ' at ' + tex(T2 + '\\ \\text{K}') + '. Find the activation energy in kJ/mol. Use ' +
+          tex('\\ln\\dfrac{k_2}{k_1} = \\dfrac{E_a}{R}\\left(\\dfrac{1}{T_1} - \\dfrac{1}{T_2}\\right)') + ' with ' + tex('R = 8.314\\ \\text{J/(mol·K)}') + '.' + gSF3,
+        answer: Ea, sf: 3, unit: 'kJ/mol', hints: ['Work out $\\ln(k_2/k_1)$ and $1/T_1 - 1/T_2$ separately.', 'Solve for $E_a$ in J/mol, then divide by 1000.'],
+        why: tex('\\ln\\dfrac{k_2}{k_1} = ' + tsg(Math.log(k2 / k1), 4)) + ' and ' + tex('\\dfrac{1}{' + T1 + '} - \\dfrac{1}{' + T2 + '} = ' + tsg(1 / T1 - 1 / T2, 4) + '\\ \\text{K}^{-1}') + ', so ' +
+          tex('E_a = \\dfrac{8.314 \\times ' + tsg(Math.log(k2 / k1), 4) + '}{' + tsg(1 / T1 - 1 / T2, 4) + '} = ' + tsg(Ea * 1000, 3) + '\\ \\text{J/mol} = ' + tsg(Ea, 3)) + ' kJ/mol.',
+        meta: { kind: kind, py: 'chem.activation_energy(' + k1 + ', ' + T1 + ', ' + k2 + ', ' + T2 + ')' } });
+    }
+    const k = r.step(0.010, 0.500, 0.005), c0 = r.step(0.100, 1.00, 0.05), t = r.pick([10.0, 20.0, 30.0, 60.0, 120.0]);
+    if (k * t * c0 < 0.2 || k * t * c0 > 5) again();
+    const c = 1 / (1 / c0 + k * t);
+    return num({ prompt: 'A reaction that is second order in A has ' + tex('k = ' + fx(k, 3) + '\\ \\text{M}^{-1}\\text{s}^{-1}') + ' and ' + tex('[\\text{A}]_0 = ' + fx(c0, 3) + '\\ \\text{M}') + '. Find ' + tex('[\\text{A}]') + ' after ' + tex(fx(t, 1) + '\\ \\text{s}') + '.' + gSF3,
+      answer: c, sf: 3, unit: 'M', hints: ['The integrated second-order law is $1/[\\text{A}] = 1/[\\text{A}]_0 + kt$.', 'Find $1/[\\text{A}]$ first, then take the reciprocal.'],
+      why: tex('\\dfrac{1}{[\\text{A}]} = \\dfrac{1}{' + fx(c0, 3) + '} + ' + fx(k, 3) + ' \\times ' + fx(t, 1) + ' = ' + tsg(1 / c0 + k * t, 4) + '\\ \\text{M}^{-1}') + ', so ' + tex('[\\text{A}] = ' + tsg(c, 3)) + ' M.',
+      meta: { kind: kind, py: 'chem.second_order(' + c0 + ', ' + k + ', ' + t + ')' } });
   };
 
-  // ---------- week 10: timed practice, the medication-use process ----------
-  G['P1-10'] = function (r) {
-    const kind = r.pick(['weightrate', 'pumprate', 'renal']);
-    const kg = r.step(45, 130, 0.5);
-    if (kind === 'weightrate') {
-      const mcgKgMin = r.step(0.5, 20, 0.5);
-      const concMgMl = r.pick([1, 2, 4, 8, 16]);
-      const mlh = mcgKgMin * kg * 60 / 1000 / concMgMl;
-      if (mlh < 0.5 || mlh > 300) again();
-      p1Half(mlh, 2);
-      return num({
-        prompt: 'A patient weighing ' + fx(kg, 1) + ' kg is to receive ' + dose(mcgKgMin, 1) +
-          ' micrograms per kilogram per minute of ' + p1Drug(r) + ', and the bag is ' + concMgMl +
-          ' mg/mL. What pump rate does that need? Give your answer in millilitres an hour, to two decimal places.',
-        answer: fx(mlh, 2), tol: '0.005', unit: 'mL/h',
-        hints: ['Build the chain one unit at a time: micrograms a minute, then an hour, then milligrams, then millilitres.',
-          'Write each factor as a fraction and cancel the units; the answer must come out in mL/h.'],
-        why: dose(mcgKgMin, 1) + ' mcg/kg/min × ' + fx(kg, 1) + ' kg = ' + fx(mcgKgMin * kg, 1) +
-          ' mcg/min, × 60 = ' + fmtc(mcgKgMin * kg * 60, 1) + ' mcg/h, ÷ 1,000 = ' +
-          fx(mcgKgMin * kg * 60 / 1000, 3) + ' mg/h, ÷ ' + concMgMl + ' mg/mL = ' + fx(mlh, 2) +
-          ' mL/h. Setting the chain out and cancelling the units is slower to write and faster to get right than a ' +
-          'remembered formula, and it is the method that survives an unfamiliar unit on the examination.',
-        meta: { kind: 'weightrate', kg: kg, mcgKgMin: mcgKgMin, concMgMl: concMgMl, mlh: mlh },
-      });
+  // gas-phase equilibria: [[coefficient, formula] ...]
+  const gEquil = [
+    { r: [[1, 'N2O4']], p: [[2, 'NO2']] },
+    { r: [[1, 'H2'], [1, 'I2']], p: [[2, 'HI']] },
+    { r: [[1, 'PCl5']], p: [[1, 'PCl3'], [1, 'Cl2']] },
+    { r: [[2, 'SO2'], [1, 'O2']], p: [[2, 'SO3']] },
+    { r: [[1, 'N2'], [3, 'H2']], p: [[2, 'NH3']] },
+    { r: [[1, 'CO'], [1, 'H2O']], p: [[1, 'CO2'], [1, 'H2']] },
+    { r: [[2, 'NO'], [1, 'O2']], p: [[2, 'NO2']] },
+    { r: [[1, 'CO'], [2, 'H2']], p: [[1, 'CH3OH']] },
+  ];
+  const gEqSide = function (xs) { return xs.map(function (x) { return (x[0] > 1 ? x[0] + '\\,' : '') + tf(x[1]) + '(g)'; }).join(' + '); };
+  const gEqm = function (rx) { return tex(gEqSide(rx.r) + ' \\rightleftharpoons ' + gEqSide(rx.p)); };
+  const gBr = function (f) { return '[' + tf(f) + ']'; };
+  // the mass-action expression in symbols and with numbers put in
+  const gKexpr = function (rx, conc, d) {
+    const sym = function (xs) { return xs.map(function (x) { return gBr(x[1]) + (x[0] > 1 ? '^' + x[0] : ''); }).join(''); };
+    const val = function (xs) { return xs.map(function (x) { return '(' + fx(conc[x[1]], d) + ')' + (x[0] > 1 ? '^' + x[0] : ''); }).join(''); };
+    return ['\\dfrac{' + sym(rx.p) + '}{' + sym(rx.r) + '}', '\\dfrac{' + val(rx.p) + '}{' + val(rx.r) + '}'];
+  };
+  const gKval = function (rx, conc) {
+    let K = 1;
+    rx.p.forEach(function (x) { K *= Math.pow(conc[x[1]], x[0]); });
+    rx.r.forEach(function (x) { K /= Math.pow(conc[x[1]], x[0]); });
+    return K;
+  };
+  const gKpy = function (rx, conc) {
+    const s = function (xs) { return xs.map(function (x) { return conc[x[1]] + ' ** ' + x[0]; }).join(' * '); };
+    return '(' + s(rx.p) + ') / (' + s(rx.r) + ')';
+  };
+  const gList = function (xs) { return xs.join(', ').replace(/, ([^,]*)$/, ' and $1'); };
+
+  // C2-04 chemical equilibrium
+  G['C2-04'] = function (r) {
+    const kind = r.pick(['Kc', 'Q and direction', 'equilibrium concentration', 'equilibrium concentration', 'Kp']);
+    if (kind === 'Kc' || kind === 'Q and direction') {
+      const rx = r.pick(gEquil), sp = rx.r.concat(rx.p), conc = {}, d = kind === 'Kc' ? 3 : 2;
+      sp.forEach(function (x) { conc[x[1]] = kind === 'Kc' ? r.int(10, 950) / 1000 : r.int(10, 95) / 100; });
+      const K = gKval(rx, conc), ex = gKexpr(rx, conc, d);
+      const list = gList(sp.map(function (x) { return tex(gBr(x[1]) + ' = ' + fx(conc[x[1]], d) + '\\ \\text{M}'); }));
+      if (kind === 'Kc') {
+        return num({ prompt: 'For ' + gEqm(rx) + ', the equilibrium concentrations are ' + list + '. Find ' + tex('K_c') + '.' + gSF3 + gSci(K, 3),
+          answer: K, sf: 3, hints: ['Products go on top and reactants on the bottom.', 'Raise each concentration to the power of its coefficient in the balanced equation.'],
+          why: tex('K_c = ' + ex[0] + ' = ' + ex[1] + ' = ' + tsg(K, 3)) + '.',
+          meta: { kind: kind, py: gKpy(rx, conc) } });
+      }
+      const Kc = Number(sg(K * r.pick([0.02, 0.1, 0.25, 4, 10, 50]), 2));
+      if (Math.abs(Math.log10(K / Kc)) < 0.3) again();
+      const less = K < Kc;
+      const opts = ['$Q < K_c$, so the reaction runs toward the products.', '$Q > K_c$, so the reaction runs toward the reactants.', '$Q < K_c$, so the reaction runs toward the reactants.', '$Q > K_c$, so the reaction runs toward the products.'];
+      const right = less ? opts[0] : opts[1];
+      return mc(r, { prompt: 'For ' + gEqm(rx) + ', ' + tex('K_c = ' + tsg(Kc, 2)) + ' at a certain temperature. A mixture holds ' + list + '. Which statement is correct?',
+        right: right, wrong: opts.filter(function (o) { return o !== right; }),
+        hints: ['Work out the reaction quotient $Q$ with the same expression as $K_c$, using the concentrations given.', 'If $Q$ is smaller than $K_c$ there are too few products, so the reaction makes more of them; if $Q$ is larger, it runs back.'],
+        why: tex('Q = ' + ex[0] + ' = ' + ex[1] + ' = ' + tsg(K, 3)) + ', which is ' + (less ? 'less' : 'greater') + ' than ' + tex('K_c = ' + tsg(Kc, 2)) + '. The reaction runs toward the ' + (less ? 'products' : 'reactants') + ' until $Q$ equals $K_c$.',
+        meta: { kind: kind, q: K, k: Kc } });
     }
-    if (kind === 'pumprate') {
-      const mlh = r.step(2, 60, 0.5);
-      const concMgMl = r.pick([1, 2, 4, 8, 16]);
-      const mcgKgMin = mlh * concMgMl * 1000 / 60 / kg;
-      if (mcgKgMin < 0.2 || mcgKgMin > 60) again();
-      p1Half(mcgKgMin, 3);
-      return num({
-        prompt: 'A pump is running at ' + dose(mlh, 1) + ' mL/h with a bag of ' + p1Drug(r) + ' at ' + concMgMl +
-          ' mg/mL, in a patient weighing ' + fx(kg, 1) +
-          ' kg. What dose is that in micrograms per kilogram per minute? Give your answer to three decimal places.',
-        answer: fx(mcgKgMin, 3), tol: '0.0005', unit: 'mcg/kg/min',
-        hints: ['This is the previous calculation run backwards: start from the millilitres an hour.',
-          'mL/h × mg/mL gives mg/h; then to micrograms, then per minute, then per kilogram.'],
-        why: dose(mlh, 1) + ' mL/h × ' + concMgMl + ' mg/mL = ' + fx(mlh * concMgMl, 2) + ' mg/h, × 1,000 = ' +
-          fmtc(mlh * concMgMl * 1000, 0) + ' mcg/h, ÷ 60 = ' + fx(mlh * concMgMl * 1000 / 60, 2) + ' mcg/min, ÷ ' +
-          fx(kg, 1) + ' kg = ' + fx(mcgKgMin, 3) +
-          ' mcg/kg/min. Checking a running infusion in this direction is a real task, not an exercise: it is how a ' +
-          'pharmacist confirms that what the pump is doing matches what the order says, and a tenfold error in a bag ' +
-          'concentration shows up here immediately.',
-        meta: { kind: 'pumprate', kg: kg, mlh: mlh, concMgMl: concMgMl, mcgKgMin: mcgKgMin },
-      });
+    if (kind === 'equilibrium concentration') {
+      const type = r.pick(['A=B+C', 'A+B=2C', 'A=2B', 'A+B=C+D']), c0 = r.step(0.20, 2.00, 0.05);
+      let rx, K, x, setup, start, ask;
+      if (type === 'A=B+C') {
+        rx = gEquil[2]; K = gE(r.int(10, 99), r.pick([-3, -2])); x = (-K + Math.sqrt(K * K + 4 * K * c0)) / 2;
+        setup = tex('\\dfrac{x^2}{' + fx(c0, 2) + ' - x} = ' + tsg(K, 2)) + ', which rearranges to ' + tex('x^2 + ' + tsg(K, 2) + 'x - ' + tsg(K * c0, 3) + ' = 0') + '. The positive root is ' + tex('x = ' + tsg(x, 4)) + '.';
+        start = tex(fx(c0, 2) + '\\ \\text{M}') + ' ' + tex(tf('PCl5')) + ' and no products';
+        ask = r.pick([['Cl2', x, 'x'], ['PCl3', x, 'x'], ['PCl5', c0 - x, fx(c0, 2) + ' - x']]);
+      } else if (type === 'A+B=2C') {
+        rx = gEquil[1]; K = r.int(20, 80); x = c0 * Math.sqrt(K) / (2 + Math.sqrt(K));
+        setup = tex('\\dfrac{(2x)^2}{(' + fx(c0, 2) + ' - x)^2} = ' + K) + '. Take the square root of both sides: ' + tex('\\dfrac{2x}{' + fx(c0, 2) + ' - x} = ' + tsg(Math.sqrt(K), 4)) + ', so ' + tex('x = ' + tsg(x, 4)) + '.';
+        start = tex(fx(c0, 2) + '\\ \\text{M}') + ' each of ' + tex(tf('H2')) + ' and ' + tex(tf('I2')) + ' and no ' + tex(tf('HI'));
+        ask = r.pick([['HI', 2 * x, '2x'], ['H2', c0 - x, fx(c0, 2) + ' - x'], ['I2', c0 - x, fx(c0, 2) + ' - x']]);
+      } else if (type === 'A=2B') {
+        rx = gEquil[0]; K = gE(r.int(10, 99), r.pick([-4, -3, -2])); x = (-K + Math.sqrt(K * K + 16 * K * c0)) / 8;
+        setup = tex('\\dfrac{(2x)^2}{' + fx(c0, 2) + ' - x} = ' + tsg(K, 2)) + ', which rearranges to ' + tex('4x^2 + ' + tsg(K, 2) + 'x - ' + tsg(K * c0, 3) + ' = 0') + '. The positive root is ' + tex('x = ' + tsg(x, 4)) + '.';
+        start = tex(fx(c0, 2) + '\\ \\text{M}') + ' ' + tex(tf('N2O4')) + ' and no ' + tex(tf('NO2'));
+        ask = r.pick([['NO2', 2 * x, '2x'], ['N2O4', c0 - x, fx(c0, 2) + ' - x']]);
+      } else {
+        rx = gEquil[5]; K = gE(r.int(5, 99), -1); x = c0 * Math.sqrt(K) / (1 + Math.sqrt(K));
+        setup = tex('\\dfrac{x^2}{(' + fx(c0, 2) + ' - x)^2} = ' + tsg(K, 2)) + '. Take the square root of both sides: ' + tex('\\dfrac{x}{' + fx(c0, 2) + ' - x} = ' + tsg(Math.sqrt(K), 4)) + ', so ' + tex('x = ' + tsg(x, 4)) + '.';
+        start = tex(fx(c0, 2) + '\\ \\text{M}') + ' each of ' + tex(tf('CO')) + ' and ' + tex(tf('H2O')) + ' and no products';
+        ask = r.pick([['CO2', x, 'x'], ['H2', x, 'x'], ['CO', c0 - x, fx(c0, 2) + ' - x']]);
+      }
+      const st = {}, nu = {};
+      rx.r.forEach(function (s) { st[s[1]] = c0; nu[s[1]] = -s[0]; });
+      rx.p.forEach(function (s) { st[s[1]] = 0; nu[s[1]] = s[0]; });
+      const eqm = CH().equilibrium(K, st, nu), v = eqm[ask[0]];
+      if (Math.abs(v - ask[1]) > 1e-6 * Math.abs(v) || v < 0.01 * c0) again();     // the two routes agree, and nothing is nearly used up
+      const pyD = function (o) { return '{' + Object.keys(o).map(function (k2) { return "'" + k2 + "': " + o[k2]; }).join(', ') + '}'; };
+      return num({ prompt: 'For ' + gEqm(rx) + ', ' + tex('K_c = ' + tsg(K, 2)) + ' at a certain temperature. A flask starts with ' + start + '. Find the equilibrium concentration of ' + tex(tf(ask[0])) + ' in mol/L. Solve exactly: do not neglect $x$.' + gSF3,
+        answer: v, sf: 3, unit: 'M', hints: ['Set up an ICE table with $x$ as the amount of the first reactant that reacts.', 'Write $K_c$ in terms of $x$ and solve for $x$.', 'The concentration asked for is ' + tex(ask[2]) + '.'],
+        why: 'With $x$ the concentration of ' + tex(tf(rx.r[0][1])) + ' that reacts, ' + setup + ' The concentration of ' + tex(tf(ask[0])) + ' is ' + tex(ask[2] + ' = ' + tsg(v, 3)) + ' M.',
+        meta: { kind: kind + ' ' + type, py: 'chem.equilibrium(' + K + ', ' + pyD(st) + ', ' + pyD(nu) + ")['" + ask[0] + "']" } });
     }
-    // a renally adjusted dose from a stated table
-    const age = r.int(30, 92);
-    const scr = r.step(0.8, 3.5, 0.05);
-    const female = r.pick([true, false]);
-    const cc = crcl(age, kg, scr, female);
-    if (cc < 10 || cc > 120) again();
-    const normal = r.pick([250, 400, 500, 750, 1000]);
-    const band = cc >= 50 ? 1 : cc >= 30 ? 0.5 : 0.25;
-    const newDose = normal * band;
-    p1Half(newDose, 1);
-    const wrong = [normal * (cc >= 50 ? 0.5 : cc >= 30 ? 0.25 : 1), normal * (band === 1 ? 0.25 : band * 2), normal - newDose]
-      .map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(newDose, 1)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'A ' + age + '-year-old ' + (female ? 'woman' : 'man') + ' weighing ' + fx(kg, 1) +
-        ' kg has a serum creatinine of ' + fx(scr, 2) + ' mg/dL. For this problem, estimate creatinine clearance ' +
-        'with Cockcroft-Gault on the actual body weight, and use this table: at 50 mL/min or above give the usual ' +
-        'dose of ' + normal + ' mg, from 30 to 49 mL/min give half of it, and below 30 mL/min give a quarter. What ' +
-        'dose does the table give, to the nearest 0.1 mg?',
-      right: fmtc(newDose, 1) + ' mg',
-      wrong: [fmtc(wrong[0], 1) + ' mg', fmtc(wrong[1], 1) + ' mg', fmtc(wrong[2], 1) + ' mg'],
-      hints: ['Estimate the clearance first; the table cannot be read until you have it.',
-        'CrCl = (140 − age) × weight ÷ (72 × SCr), × 0.85 for a woman.'],
-      why: 'CrCl = (140 − ' + age + ') × ' + fx(kg, 1) + ' / (72 × ' + fx(scr, 2) + ')' +
-        (female ? ' × 0.85' : '') + ' = ' + fx(cc, 1) + ' mL/min, which falls in the ' +
-        (cc >= 50 ? '50 mL/min or above' : cc >= 30 ? '30 to 49 mL/min' : 'below 30 mL/min') + ' band, so the dose is ' +
-        fmtc(newDose, 1) + ' mg. Two things decide the answer and both are worth checking twice: which weight the ' +
-        'estimate uses, and which side of a band boundary the result falls on, since a clearance of ' + fx(cc, 1) +
-        ' mL/min is close enough to a boundary in many patients that a small change in creatinine moves the dose.',
-      meta: { kind: 'renal', age: age, kg: kg, scr: scr, female: female, crcl: cc, normal: normal,
-        band: band, newDose: newDose },
-    });
+    const rx = r.pick(gEquil.filter(function (q) { return q.p.reduce(function (t, s) { return t + s[0]; }, 0) !== q.r.reduce(function (t, s) { return t + s[0]; }, 0); }));
+    const dn = rx.p.reduce(function (t, s) { return t + s[0]; }, 0) - rx.r.reduce(function (t, s) { return t + s[0]; }, 0);
+    const Kc = gE(r.int(100, 999), r.int(-6, 0)), T = r.step(300, 900, 25), Kp = Kc * Math.pow(R_LATM * T, dn);
+    return num({ prompt: 'For ' + gEqm(rx) + ', ' + tex('K_c = ' + tsg(Kc, 3)) + ' at ' + tex(T + '\\ \\text{K}') + '. Find ' + tex('K_p') + '. Use ' + tex('K_p = K_c(RT)^{\\Delta n}') + ' with ' + tex('R = 0.08206\\ \\text{L·atm/(mol·K)}') + '.' + gSF3 + gSci(Kp, 3),
+      answer: Kp, sf: 3, hints: ['$\\Delta n$ is the moles of gas on the product side minus the moles of gas on the reactant side.', 'Here $\\Delta n = ' + dn + '$.'],
+      why: tex('\\Delta n = ' + dn) + ' and ' + tex('RT = 0.08206 \\times ' + T + ' = ' + tsg(R_LATM * T, 4)) + ', so ' + tex('K_p = ' + tsg(Kc, 3) + ' \\times (' + tsg(R_LATM * T, 4) + ')^{' + dn + '} = ' + tsg(Kp, 3)) + '.',
+      meta: { kind: kind, py: Kc + ' * (0.08206 * ' + T + ') ** ' + dn } });
   };
 
-  // ---------- week 11: practice examination on the first two domains ----------
-  G['P1-11'] = function (r) {
-    const kind = r.pick(['profile', 'strength', 'exposure']);
-    if (kind === 'profile') {
-      const kg = r.step(8, 40, 0.5);
-      const mgKgDose = r.step(5, 25, 0.5);
-      const times = r.pick([2, 3, 4]);
-      const conc = r.pick([125, 200, 250, 400]);     // mg per 5 mL
-      const each = mgKgDose * kg;
-      const ml = each / (conc / 5);
-      if (ml < 1 || ml > 30) again();
-      p1Half(each, 1); p1Half(ml, 2); p1Half(each * times, 1);
-      return tb({
-        prompt: 'A child weighing ' + fx(kg, 1) + ' kg is prescribed ' + dose(mgKgDose, 1) + ' mg/kg a dose, ' +
-          (times === 2 ? 'twice' : times + ' times') + ' a day, of a suspension labelled ' + conc +
-          ' mg per 5 mL. Complete the table; give every value to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Milligrams in each dose (mg)', { v: roundTo(each, 2), tol: 0.005 }],
-          ['Millilitres in each dose (mL)', { v: roundTo(ml, 2), tol: 0.005 }],
-          ['Milligrams the child receives each day (mg)', { v: roundTo(each * times, 2), tol: 0.005 }]],
-        hints: ['This order is mg/kg a dose, not mg/kg a day: read that line before anything else.',
-          'Turn the label into mg/mL, then convert the dose.'],
-        why: 'Each dose is ' + dose(mgKgDose, 1) + ' × ' + fx(kg, 1) + ' = ' + fx(each, 2) +
-          ' mg. The suspension is ' + conc + '/5 = ' + fx(conc / 5, 1) + ' mg/mL, so each dose is ' + fx(each, 2) +
-          ' / ' + fx(conc / 5, 1) + ' = ' + fx(ml, 2) + ' mL, and the day comes to ' + fx(each, 2) + ' × ' + times +
-          ' = ' + fx(each * times, 2) + ' mg, which is ' + fx(mgKgDose * times, 1) +
-          ' mg/kg/day. Reading "a dose" as "a day" or the reverse is among the most frequent paediatric errors, and ' +
-          'the habit that prevents it is to restate the order in both forms, as this table does, before dispensing.',
-        meta: { kind: 'profile', kg: kg, mgKgDose: mgKgDose, times: times, conc: conc, each: each, ml: ml },
-      });
+  // ---------- general chemistry II (C2): acids and bases, buffers, titrations, solubility ----------
+  const gKa = function (v) { return tex('K_a = ' + tsg(v, 2)); };
+  const gM = function (c, n) { return tex(tsg(c, n == null ? 2 : n) + '\\ \\text{M}'); };
+  const gWeakC = [0.050, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50, 0.75, 1.0];
+
+  // C2-05 acids and bases
+  G['C2-05'] = function (r) {
+    const kind = r.pick(['weak acid pH', 'weak acid pH', 'Ka from pH', 'percent ionization', 'weak base pH', 'conjugate constant', 'two hydroxides']);
+    if (kind === 'weak acid pH') {
+      const a = r.pick(gAcids), C = r.pick(gWeakC), Ka = a[1];
+      const x = (-Ka + Math.sqrt(Ka * Ka + 4 * Ka * C)) / 2, xa = Math.sqrt(Ka * C), pH = -Math.log10(x), pHa = -Math.log10(xa);
+      if (!gBothDp(pH, pHa, 2, 0.01)) again();
+      const same = fx(pH, 2) === fx(pHa, 2);
+      return num({ prompt: 'Find the pH of ' + gM(C) + ' ' + a[0] + ' (' + gKa(Ka) + ').' + gDP2,
+        answer: pH, dp: 2, tol: 0.01, hints: ['A weak acid ionizes only slightly. With $x = [\\text{H}_3\\text{O}^+]$, $K_a = x^2/(C - x)$.', 'When $x$ is small next to $C$, $x \\approx \\sqrt{K_aC}$.', '$\\text{pH} = -\\log x$.'],
+        why: tex('x \\approx \\sqrt{K_aC} = \\sqrt{(' + tsg(Ka, 2) + ')(' + tsg(C, 2) + ')} = ' + tsg(xa, 3) + '\\ \\text{M}') + ', so ' + tex('\\text{pH} = ' + fx(pHa, 2)) + '. Solving ' + tex('x^2 + K_ax - K_aC = 0') + ' without the shortcut gives ' +
+          (same ? 'the same pH to two decimal places.' : tex('\\text{pH} = ' + fx(pH, 2)) + '; either answer is accepted.'),
+        meta: { kind: kind, py: 'chem.pH_weak_acid(' + C + ', -math.log10(' + Ka + '))' } });
     }
-    if (kind === 'strength') {
-      const ratio = r.pick([1000, 2000, 5000, 10000, 50000]);
-      const mlWanted = r.step(0.1, 10, 0.1);
-      const mgIn = mlWanted * (1000 / ratio);
-      p1Half(mgIn, 3);
-      return num({
-        prompt: 'A solution of ' + p1Drug(r) + ' is labelled 1:' + fmtc(ratio, 0) +
-          ' w/v. How many milligrams of the drug are in ' + dose(mlWanted, 1) +
-          ' mL? Give your answer to three decimal places.',
-        answer: fx(mgIn, 3), tol: '0.0005', unit: 'mg',
-        hints: ['A ratio strength w/v means 1 g in that many millilitres.',
-          'Convert the gram to milligrams before the proportion, or convert at the end: either works if you do it once.'],
-        why: '1:' + fmtc(ratio, 0) + ' w/v is 1 g in ' + fmtc(ratio, 0) + ' mL, that is ' + fmtc(1000, 0) +
-          ' mg in ' + fmtc(ratio, 0) + ' mL, so ' + dose(mlWanted, 1) + ' mL holds ' + dose(mlWanted, 1) + ' × ' +
-          fmtc(1000, 0) + ' / ' + fmtc(ratio, 0) + ' = ' + fx(mgIn, 3) + ' mg. That is also ' +
-          fx(100 / ratio, 4) + '% w/v or ' + fx(1000 / ratio, 3) +
-          ' mg/mL. Ratio strengths are a trap worth rehearsing because the larger number is the weaker product, which ' +
-          'is the opposite of a percentage, and because epinephrine and similar products have appeared on labels in ' +
-          'both forms.',
-        meta: { kind: 'strength', ratio: ratio, mlWanted: mlWanted, mg: mgIn },
-      });
+    if (kind === 'Ka from pH') {
+      const KaT = gE(r.int(10, 99), -r.int(5, 8)), C = r.pick([0.050, 0.10, 0.15, 0.20, 0.25, 0.50]);
+      const pH = roundTo(-Math.log10((-KaT + Math.sqrt(KaT * KaT + 4 * KaT * C)) / 2), 2), x = Math.pow(10, -pH), Ka = x * x / (C - x);
+      if (!gBothSf(Ka, x * x / C, 2, 0.05)) again();
+      return num({ prompt: 'A ' + gM(C) + ' solution of a weak monoprotic acid has pH ' + fx(pH, 2) + '. Find ' + tex('K_a') + ' of the acid.' + gSF2 + ' Type a power of ten as, for example, 1.8e-5.',
+        answer: Ka, sf: 2, hints: ['The pH gives the hydronium ion concentration: $x = 10^{-\\text{pH}}$.', 'At equilibrium $[\\text{H}_3\\text{O}^+] = [\\text{A}^-] = x$ and $[\\text{HA}] = C - x$.', '$K_a = x^2/(C - x)$.'],
+        why: tex('x = 10^{-' + fx(pH, 2) + '} = ' + tsg(x, 3) + '\\ \\text{M}') + ', so ' + tex('K_a = \\dfrac{x^2}{C - x} = \\dfrac{(' + tsg(x, 3) + ')^2}{' + tsg(C, 2) + ' - ' + tsg(x, 3) + '} = ' + tsg(Ka, 2)) + '.',
+        meta: { kind: kind, py: '(10 ** -' + pH + ') ** 2 / (' + C + ' - 10 ** -' + pH + ')' } });
     }
-    // comparing exposure between two regimens of the same drug
-    const cl = r.step(2, 20, 0.5);
-    const d1 = r.pick([250, 500, 750, 1000]);
-    const tau1 = r.pick([6, 8, 12, 24]);
-    const d2 = r.pick([250, 500, 750, 1000, 1500]);
-    const tau2 = r.pick([6, 8, 12, 24]);
-    const auc1 = d1 * 24 / tau1 / cl, auc2 = d2 * 24 / tau2 / cl;
-    if (Math.abs(auc1 - auc2) < Math.max(auc1, auc2) * 0.1) again();
-    const change = 100 * (auc2 - auc1) / auc1;
-    p1Half(Math.abs(change), 1);
-    const wrong = [100 * (d2 - d1) / d1, 100 * (auc1 - auc2) / auc2, change / 2]
-      .map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(change, 1)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'A patient on ' + p1Drug(r) + ' is changed from ' + d1 + ' mg every ' + tau1 + ' hours to ' + d2 +
-        ' mg every ' + tau2 + ' hours, with no change in clearance, which is ' + dose(cl, 1) +
-        ' L/h. By what percentage does the area under the curve over 24 hours change? Give your answer to one decimal ' +
-        'place, with a minus sign for a fall.',
-      right: fx(change, 1) + '%',
-      wrong: [fx(wrong[0], 1) + '%', fx(wrong[1], 1) + '%', fx(wrong[2], 1) + '%'],
-      hints: ['The 24-hour area depends on the amount given in 24 hours and on clearance.',
-        'Work out each regimen\u2019s daily dose first; the clearance then cancels out of the comparison.'],
-      why: 'The first regimen gives ' + fmtc(d1 * 24 / tau1, 0) + ' mg a day and the second ' +
-        fmtc(d2 * 24 / tau2, 0) + ' mg a day, so the areas are ' + fx(auc1, 1) + ' and ' + fx(auc2, 1) +
-        ' mg·h/L, a change of ' + fx(change, 1) + '%. Because clearance is unchanged it cancels, so the comparison is ' +
-        'really between the two daily amounts: comparing the dose sizes alone, which gives ' + fx(wrong[0], 1) +
-        '%, ignores the change of interval and is wrong whenever the interval moves. The peak and trough do change, ' +
-        'and for a drug whose effect follows the peak or the time above a concentration that matters as much as the ' +
-        'area does.',
-      meta: { kind: 'exposure', cl: cl, d1: d1, tau1: tau1, d2: d2, tau2: tau2, auc1: auc1, auc2: auc2, change: change },
-    });
+    if (kind === 'percent ionization') {
+      const a = r.pick(gAcids), C = r.pick(gWeakC), Ka = a[1];
+      const x = (-Ka + Math.sqrt(Ka * Ka + 4 * Ka * C)) / 2, pc = 100 * x / C, pa = 100 * Math.sqrt(Ka / C);
+      if (pc > 12 || !gBothSf(pc, pa, 2, 0.05)) again();
+      return num({ prompt: 'Find the percent ionization of ' + gM(C) + ' ' + a[0] + ' (' + gKa(Ka) + ').' + gSF2,
+        answer: pc, sf: 2, unit: '%', hints: ['Find $x = [\\text{H}_3\\text{O}^+]$ from $K_a = x^2/(C - x)$, or from the shortcut $x \\approx \\sqrt{K_aC}$.', 'Percent ionization is $100x/C$.'],
+        why: tex('x \\approx \\sqrt{(' + tsg(Ka, 2) + ')(' + tsg(C, 2) + ')} = ' + tsg(Math.sqrt(Ka * C), 3) + '\\ \\text{M}') + ', so the percent ionization is ' + tex('\\dfrac{' + tsg(Math.sqrt(Ka * C), 3) + '}{' + tsg(C, 2) + '} \\times 100 = ' + tsg(pa, 2) + '\\%') +
+          '. Solving the quadratic without the shortcut gives ' + tex(tsg(pc, 2) + '\\%') + '.',
+        meta: { kind: kind, py: '100 * 10 ** -chem.pH_weak_acid(' + C + ', -math.log10(' + Ka + ')) / ' + C } });
+    }
+    if (kind === 'weak base pH') {
+      const b = r.pick(gBases), C = r.pick(gWeakC), Kb = b[1];
+      const x = (-Kb + Math.sqrt(Kb * Kb + 4 * Kb * C)) / 2, xa = Math.sqrt(Kb * C), pH = 14 + Math.log10(x), pHa = 14 + Math.log10(xa);
+      if (!gBothDp(pH, pHa, 2, 0.01)) again();
+      const same = fx(pH, 2) === fx(pHa, 2);
+      return num({ prompt: 'Find the pH of ' + gM(C) + ' ' + b[0] + ' (' + tex('K_b = ' + tsg(Kb, 2)) + ') at ' + gDeg('25') + ', where ' + tex('\\text{pH} + \\text{pOH} = 14.00') + '.' + gDP2,
+        answer: pH, dp: 2, tol: 0.01, hints: ['A weak base makes hydroxide ions: with $x = [\\text{OH}^-]$, $K_b = x^2/(C - x)$.', 'When $x$ is small next to $C$, $x \\approx \\sqrt{K_bC}$.', 'Find the pOH from $x$, then subtract it from 14.00.'],
+        why: tex('x \\approx \\sqrt{(' + tsg(Kb, 2) + ')(' + tsg(C, 2) + ')} = ' + tsg(xa, 3) + '\\ \\text{M}') + ', so ' + tex('\\text{pOH} = ' + fx(-Math.log10(xa), 2)) + ' and ' + tex('\\text{pH} = 14.00 - ' + fx(-Math.log10(xa), 2) + ' = ' + fx(pHa, 2)) +
+          '. Solving the quadratic without the shortcut gives ' + (same ? 'the same pH to two decimal places.' : tex('\\text{pH} = ' + fx(pH, 2)) + '; either answer is accepted.'),
+        meta: { kind: kind, py: 'chem.pH_weak_base(' + C + ', -math.log10(' + Kb + '))' } });
+    }
+    if (kind === 'conjugate constant') {
+      const acid = r.int(0, 1) === 1, s = acid ? r.pick(gAcids) : r.pick(gBases), K = 1.0e-14 / s[1];
+      return num({ prompt: gCap(s[0]) + ' has ' + tex((acid ? 'K_a' : 'K_b') + ' = ' + tsg(s[1], 2)) + '. Find ' + tex(acid ? 'K_b' : 'K_a') + ' of its conjugate ' + (acid ? 'base' : 'acid') + ' at ' + gDeg('25') + ', where ' + tex('K_w = 1.0\\times10^{-14}') + '.' + gSF2 +
+          ' Type a power of ten as, for example, 5.6e-10.',
+        answer: K, sf: 2, hints: ['For a conjugate acid-base pair, $K_a \\times K_b = K_w$.'],
+        why: tex((acid ? 'K_b' : 'K_a') + ' = \\dfrac{K_w}{' + (acid ? 'K_a' : 'K_b') + '} = \\dfrac{1.0\\times10^{-14}}{' + tsg(s[1], 2) + '} = ' + tsg(K, 2)) + '.',
+        meta: { kind: kind, py: '1.0e-14 / ' + s[1] } });
+    }
+    const base = r.pick([['Ba(OH)2', 'barium hydroxide', [0.0010, 0.0020, 0.0025, 0.0050, 0.010, 0.020, 0.025, 0.050]], ['Ca(OH)2', 'calcium hydroxide', [0.0010, 0.0020, 0.0025, 0.0040, 0.0050, 0.010]],
+      ['Sr(OH)2', 'strontium hydroxide', [0.0010, 0.0020, 0.0025, 0.0050, 0.010, 0.020]]]);
+    const c = r.pick(base[2]), pOH = -Math.log10(2 * c), pH = 14 - pOH;
+    return num({ prompt: 'Find the pH of ' + gM(c) + ' ' + base[1] + ', ' + tex(tf(base[0])) + ', at ' + gDeg('25') + ', where ' + tex('\\text{pH} + \\text{pOH} = 14.00') + '. Assume it dissociates completely.' + gDP2,
+      answer: pH, dp: 2, hints: ['Each formula unit releases two hydroxide ions.', 'Find the pOH from $[\\text{OH}^-]$, then subtract it from 14.00.'],
+      why: tex('[\\text{OH}^-] = 2 \\times ' + tsg(c, 2) + ' = ' + tsg(2 * c, 2) + '\\ \\text{M}') + ', so ' + tex('\\text{pOH} = ' + fx(pOH, 2)) + ' and ' + tex('\\text{pH} = 14.00 - ' + fx(pOH, 2) + ' = ' + fx(pH, 2)) + '.',
+      meta: { kind: kind, py: 'chem.pH_strong(c_base=2 * ' + c + ')' } });
   };
 
-  // ---------- week 12: error analysis and targeted review ----------
-  G['P1-12'] = function (r) {
-    const kind = r.pick(['score', 'weighted', 'gap']);
-    if (kind === 'score') {
-      const total = r.pick([40, 50, 60, 75, 80, 100, 120]);
-      const right = r.int(Math.floor(total * 0.4), total - 1);
-      const pct = 100 * right / total;
-      p1Half(pct, 2);
-      return tb({
-        prompt: 'On a practice set of ' + total + ' questions a candidate answered ' + right +
-          ' correctly. Complete the table; give every value to two decimal places.',
-        header: ['Quantity', 'Value'],
-        rows: [['Percentage correct (%)', { v: roundTo(pct, 2), tol: 0.005 }],
-          ['Percentage incorrect (%)', { v: roundTo(100 - pct, 2), tol: 0.005 }],
-          ['Questions missed', { v: total - right, tol: 0.005 }]],
-        hints: ['A percentage correct is the correct answers over the questions asked.',
-          'The two percentages must add to 100, which is the quickest check on both.'],
-        why: right + '/' + total + ' = ' + fx(pct, 2) + '% correct, so ' + fx(100 - pct, 2) + '% wrong, that is ' +
-          (total - right) + ' questions. A single percentage is a weak diagnosis: ' + (total - right) +
-          ' missed questions spread evenly across the content mean something quite different from the same number ' +
-          'clustered in one domain, and the useful next step is to sort the missed items by domain and by cause, ' +
-          'separating what was not known from what was known and misread.',
-        meta: { kind: 'score', total: total, right: right, pct: pct },
-      });
+  // conjugate pairs for buffers: [acid, base, pKa, acid name, base name]
+  const gPairs = [['CH3COOH', 'CH3COO^-', 4.76, 'acetic acid', 'acetate'], ['HCOOH', 'HCOO^-', 3.75, 'formic acid', 'formate'], ['NH4^+', 'NH3', 9.25, 'ammonium', 'ammonia'],
+    ['H2PO4^-', 'HPO4^2-', 7.21, 'dihydrogen phosphate', 'hydrogen phosphate'], ['HCO3^-', 'CO3^2-', 10.33, 'hydrogen carbonate', 'carbonate'], ['C6H5COOH', 'C6H5COO^-', 4.20, 'benzoic acid', 'benzoate'],
+    ['HOCl', 'OCl^-', 7.46, 'hypochlorous acid', 'hypochlorite']];
+  // weak acids and their sodium salts: [acid, pKa, salt, formula of the salt]
+  const gSalts = [['acetic acid', 4.76, 'sodium acetate', 'C2H3NaO2'], ['formic acid', 3.75, 'sodium formate', 'CHNaO2'], ['lactic acid', 3.86, 'sodium lactate', 'C3H5NaO3'],
+    ['benzoic acid', 4.20, 'sodium benzoate', 'C7H5NaO2'], ['propanoic acid', 4.87, 'sodium propanoate', 'C3H5NaO2']];
+  const gPk = function (v) { return tex('\\text{p}K_a = ' + fx(v, 2)); };
+
+  // C2-06 buffers and the Henderson-Hasselbalch equation
+  G['C2-06'] = function (r) {
+    const kind = r.pick(['buffer pH', 'ratio', 'after adding', 'after adding', 'mass of salt']);
+    if (kind === 'buffer pH') {
+      const p = r.pick(gPairs), a = r.int(5, 50) / 100, b = r.int(5, 50) / 100;
+      if (a === b) again();
+      const pH = p[2] + Math.log10(b / a);
+      return num({ prompt: 'A buffer contains ' + tex(fx(a, 2) + '\\ \\text{M}\\ ' + tf(p[0])) + ' and ' + tex(fx(b, 2) + '\\ \\text{M}\\ ' + tf(p[1])) + '. The ' + tex('\\text{p}K_a') + ' of ' + tex(tf(p[0])) + ' is ' + fx(p[2], 2) + '. Find the pH.' + gDP2,
+        answer: pH, dp: 2, hints: ['Use the Henderson-Hasselbalch equation: $\\text{pH} = \\text{p}K_a + \\log([\\text{base}]/[\\text{acid}])$.', 'The base is ' + tex(tf(p[1])) + ' and the acid is ' + tex(tf(p[0])) + '.'],
+        why: tex('\\text{pH} = ' + fx(p[2], 2) + ' + \\log\\dfrac{' + fx(b, 2) + '}{' + fx(a, 2) + '} = ' + fx(p[2], 2) + ' ' + (b > a ? '+' : '-') + ' ' + fx(Math.abs(Math.log10(b / a)), 2) + ' = ' + fx(pH, 2)) + '.',
+        meta: { kind: kind, py: 'chem.henderson_hasselbalch(' + p[2] + ', ' + b + ', ' + a + ')' } });
     }
-    if (kind === 'weighted') {
-      const w = [0.25, 0.25, 0.4, 0.05, 0.05];
-      const scores = w.map(function () { return r.step(0.4, 0.95, 0.01); });
-      let overall = 0;
-      for (let i = 0; i < w.length; i++) overall += w[i] * scores[i];
-      p1Half(100 * overall, 2);
-      return num({
-        prompt: 'For this problem, take the five domains of the content outline as weighing ' +
-          w.map(function (x) { return fx(100 * x, 0) + '%'; }).join(', ') +
-          ' of the scored questions. A candidate scores ' +
-          scores.map(function (x) { return fx(100 * x, 0) + '%'; }).join(', ') +
-          ' on them in that order. What is the weighted overall percentage? Give your answer to two decimal places.',
-        answer: fx(100 * overall, 2), tol: '0.005', unit: '%',
-        hints: ['A weighted average multiplies each score by its share, not by 1/5.',
-          'The weights add to 1, so the weighted scores add straight to the answer.'],
-        why: w.map(function (x, i) { return fx(100 * x, 0) + '% × ' + fx(100 * scores[i], 0) + '%'; }).join(' + ') +
-          ' = ' + fx(100 * overall, 2) + '%. The plain average of the five scores is ' +
-          fx(100 * scores.reduce(function (s, x) { return s + x; }, 0) / 5, 2) +
-          '%, which weights a domain worth a twentieth of the paper as heavily as one worth two fifths of it. That is ' +
-          'the practical lesson for revision: an hour spent on the heaviest domain moves the overall figure several ' +
-          'times as far as an hour spent on the lightest.',
-        meta: { kind: 'weighted', weights: w, scores: scores, overall: overall },
-      });
+    if (kind === 'ratio') {
+      const p = r.pick(gPairs), d = r.int(-90, 90) / 100;
+      if (Math.abs(d) < 0.05) again();
+      const pH = roundTo(p[2] + d, 2), ratio = Math.pow(10, pH - p[2]);
+      return num({ prompt: 'A buffer made from ' + tex(tf(p[0])) + ' and ' + tex(tf(p[1])) + ' (' + gPk(p[2]) + ') is to have pH ' + fx(pH, 2) + '. What must the ratio ' + tex('[' + tf(p[1]) + ']/[' + tf(p[0]) + ']') + ' be?' + gSF3,
+        answer: ratio, sf: 3, hints: ['Rearrange the Henderson-Hasselbalch equation: $[\\text{base}]/[\\text{acid}] = 10^{\\text{pH} - \\text{p}K_a}$.'],
+        why: tex('\\dfrac{[' + tf(p[1]) + ']}{[' + tf(p[0]) + ']} = 10^{' + fx(pH, 2) + ' - ' + fx(p[2], 2) + '} = 10^{' + fx(pH - p[2], 2) + '} = ' + tsg(ratio, 3)) + '.',
+        meta: { kind: kind, py: '10 ** (' + pH + ' - ' + p[2] + ')' } });
     }
-    // how many of the remaining questions must be right to reach a target
-    const total = r.pick([100, 120, 150, 180, 200, 225]);
-    const done = r.pick([30, 40, 50, 60, 80, 100]);
-    if (done >= total) again();
-    const rightSoFar = r.int(Math.floor(done * 0.3), done - 1);
-    const target = r.step(0.6, 0.9, 0.05);
-    const need = target * total - rightSoFar;
-    const remaining = total - done;
-    if (need <= 0 || need > remaining) again();
-    p1Half(need, 1);
-    const wrong = [target * remaining, target * total, remaining - need]
-      .map(function (v) { return roundTo(v, 1); });
-    const vals = [roundTo(need, 1)].concat(wrong);
-    if (!spread(vals, 0.05)) again();
-    return mc(r, {
-      prompt: 'A candidate is ' + done + ' questions into a ' + total + '-question practice examination and has ' +
-        rightSoFar + ' of them right. To finish with ' + fx(100 * target, 0) +
-        '% of the whole paper correct, how many of the remaining ' + (total - done) +
-        ' questions must be right? Give your answer to one decimal place.',
-      right: fmtc(need, 1) + ' questions',
-      wrong: [fmtc(wrong[0], 1) + ' questions', fmtc(wrong[1], 1) + ' questions', fmtc(wrong[2], 1) + ' questions'],
-      hints: ['Work out how many correct answers the whole paper needs for that percentage.',
-        'Then take off the ones already banked.'],
-      why: fx(100 * target, 0) + '% of ' + total + ' is ' + fx(target * total, 1) + ' questions, and ' + rightSoFar +
-        ' are already right, so ' + fx(target * total, 1) + ' − ' + rightSoFar + ' = ' + fmtc(need, 1) +
-        ' of the remaining ' + (total - done) + ' must be right, a rate of ' +
-        fx(100 * need / (total - done), 1) + '% from here. Applying the target to the remaining questions instead, ' +
-        'which gives ' + fmtc(wrong[0], 1) + ', ignores how the first ' + done +
-        ' went. The arithmetic is also a fair picture of the real examination, where questions are answered in order ' +
-        'with no going back, so each answer is final when it is given.',
-      meta: { kind: 'gap', total: total, done: done, rightSoFar: rightSoFar, target: target, need: need,
-        remaining: remaining },
+    if (kind === 'after adding') {
+      const p = r.pick(gPairs), nHA = r.int(10, 50) / 100, nA = r.int(10, 50) / 100, acid = r.int(0, 1) === 1, n = r.int(1, 12) / 100;
+      if (n > 0.5 * Math.min(nHA, nA)) again();
+      const a2 = acid ? nHA + n : nHA - n, b2 = acid ? nA - n : nA + n, pH = p[2] + Math.log10(b2 / a2);
+      return num({ prompt: '$1.00\\ \\text{L}$ of a buffer contains ' + tex(fx(nHA, 2) + '\\ \\text{mol}') + ' of ' + tex(tf(p[0])) + ' and ' + tex(fx(nA, 2) + '\\ \\text{mol}') + ' of ' + tex(tf(p[1])) + ' (' + gPk(p[2]) + '). Find the pH after ' +
+          tex(fx(n, 2) + '\\ \\text{mol}') + ' of ' + (acid ? 'HCl' : 'NaOH') + ' is added. Assume the volume does not change.' + gDP2,
+        answer: pH, dp: 2, hints: [acid ? 'The added strong acid converts that many moles of the base form into the acid form.' : 'The added strong base converts that many moles of the acid form into the base form.',
+          'Work out the new moles of each form, then use $\\text{pH} = \\text{p}K_a + \\log(\\text{base}/\\text{acid})$.'],
+        why: 'The ' + (acid ? 'HCl' : 'NaOH') + ' turns ' + tex(fx(n, 2) + '\\ \\text{mol}') + ' of ' + tex(tf(acid ? p[1] : p[0])) + ' into ' + tex(tf(acid ? p[0] : p[1])) + ', leaving ' + tex(fx(a2, 2) + '\\ \\text{mol}') + ' of ' + tex(tf(p[0])) + ' and ' +
+          tex(fx(b2, 2) + '\\ \\text{mol}') + ' of ' + tex(tf(p[1])) + '. ' + tex('\\text{pH} = ' + fx(p[2], 2) + ' + \\log\\dfrac{' + fx(b2, 2) + '}{' + fx(a2, 2) + '} = ' + fx(pH, 2)) + '.',
+        meta: { kind: kind, py: 'chem.henderson_hasselbalch(' + p[2] + ', ' + b2 + ', ' + a2 + ')' } });
+    }
+    const s = r.pick(gSalts), Ms = mm(s[3]), V = r.pick([250.0, 500.0, 1000.0]), cHA = r.pick([0.100, 0.150, 0.200, 0.250, 0.500]), d = r.int(-60, 60) / 100;
+    if (Math.abs(d) < 0.05) again();
+    const pH = roundTo(s[1] + d, 2), nHA = cHA * V / 1000, nA = nHA * Math.pow(10, pH - s[1]), g = nA * Ms;
+    return num({ prompt: 'What mass of ' + s[2] + ' (' + tex('M = ' + fx(Ms, 3) + '\\ \\text{g/mol}') + ') must be dissolved in ' + gQ(V, 1, 'mL') + ' of ' + gM(cHA, 3) + ' ' + s[0] + ' (' + gPk(s[1]) + ') to make a buffer of pH ' + fx(pH, 2) +
+        '? Assume the volume does not change.' + gSF3,
+      answer: g, sf: 3, unit: 'g', hints: ['Find the ratio of base to acid the pH calls for: $10^{\\text{pH} - \\text{p}K_a}$.', 'Moles of acid are its molarity times the volume in liters; multiply by the ratio for the moles of salt.', 'Convert the moles of salt to grams.'],
+      why: 'The ratio of base to acid must be ' + tex('10^{' + fx(pH, 2) + ' - ' + fx(s[1], 2) + '} = ' + tsg(Math.pow(10, pH - s[1]), 4)) + '. The acid is ' + tex(fx(cHA, 3) + ' \\times ' + fx(V / 1000, 4) + ' = ' + tsg(nHA, 4) + '\\ \\text{mol}') +
+        ', so the salt is ' + tex(tsg(nHA, 4) + ' \\times ' + tsg(Math.pow(10, pH - s[1]), 4) + ' = ' + tsg(nA, 4) + '\\ \\text{mol}') + ', which is ' + tex(tsg(nA, 4) + ' \\times ' + fx(Ms, 3) + ' = ' + tsg(g, 3)) + ' g.',
+      meta: { kind: kind, py: cHA + ' * ' + V + ' / 1000 * 10 ** (' + pH + ' - ' + s[1] + ') * ' + Ms } });
+  };
+
+  // C2-07 titrations
+  G['C2-07'] = function (r) {
+    const kind = r.pick(['analyte concentration', 'strong before', 'strong after', 'buffer region', 'half-equivalence', 'equivalence point']);
+    if (kind === 'analyte concentration') {
+      const ac = r.pick(gAcidBase), Va = r.pick([10.00, 20.00, 25.00]), cb = r.pick([0.1000, 0.1250, 0.2000, 0.0500]), Vb = roundTo(ac[2] * (r.int(40, 250) / 1000) * Va / cb, 2);
+      if (Vb < 10 || Vb > 50) again();
+      const ca = cb * Vb / (ac[2] * Va);
+      return num({ prompt: 'A ' + gQ(Va, 2, 'mL') + ' sample of ' + ac[1] + ', ' + tex(tf(ac[0])) + ', needs ' + gQ(Vb, 2, 'mL') + ' of ' + tex(fx(cb, 4) + '\\ \\text{M}') + ' NaOH to neutralize it completely. Find the concentration of the acid in mol/L.' + gSF3,
+        answer: ca, sf: 3, unit: 'M', hints: ['Moles of NaOH are its molarity times its volume in liters.', 'One mole of ' + ac[1] + ' reacts with ' + ac[2] + ' mole' + (ac[2] > 1 ? 's' : '') + ' of NaOH.', 'Divide the moles of acid by the volume of the sample in liters.'],
+        why: tex('c = \\dfrac{' + fx(cb, 4) + ' \\times ' + fx(Vb, 2) + '}{' + (ac[2] > 1 ? ac[2] + ' \\times ' : '') + fx(Va, 2) + '} = ' + tsg(ca, 3)) + ' M.',
+        meta: { kind: kind, py: cb + ' * ' + Vb + ' / (' + ac[2] + ' * ' + Va + ')' } });
+    }
+    const ca = r.pick([0.100, 0.150, 0.200]), Va = r.pick([20.0, 25.0, 50.0]), cb = r.pick([0.100, 0.150, 0.200]), Veq = ca * Va / cb;
+    if (kind === 'strong before' || kind === 'strong after') {
+      const before = kind === 'strong before', Vb = roundTo(Veq * (before ? r.int(20, 90) : r.int(110, 180)) / 100, 1);
+      if (Math.abs(Vb - Veq) < 1) again();
+      const ex = Math.abs(ca * Va - cb * Vb) / (Va + Vb), pH = before ? -Math.log10(ex) : 14 + Math.log10(ex);
+      return num({ prompt: gQ(Va, 1, 'mL') + ' of ' + gM(ca, 3) + ' HCl is titrated with ' + gM(cb, 3) + ' NaOH. Find the pH after ' + gQ(Vb, 1, 'mL') + ' of NaOH has been added' + (before ? '.' : ', at ' + gDeg('25') + ' where ' + tex('\\text{pH} + \\text{pOH} = 14.00') + '.') + gDP2,
+        answer: pH, dp: 2, hints: ['Find the millimoles of acid at the start and of base added, and subtract to see which is left over.', 'Divide the leftover millimoles by the total volume in mL to get its concentration.',
+          before ? 'Acid is left over, so $\\text{pH} = -\\log[\\text{H}_3\\text{O}^+]$.' : 'Base is left over, so find the pOH and subtract it from 14.00.'],
+        why: 'Acid: ' + tex(fx(ca, 3) + ' \\times ' + fx(Va, 1) + ' = ' + fx(ca * Va, 2) + '\\ \\text{mmol}') + '. Base: ' + tex(fx(cb, 3) + ' \\times ' + fx(Vb, 1) + ' = ' + fx(cb * Vb, 2) + '\\ \\text{mmol}') + '. The ' + (before ? 'acid' : 'base') + ' left over is ' +
+          tex(fx(Math.abs(ca * Va - cb * Vb), 2) + '\\ \\text{mmol}') + ' in ' + tex(fx(Va + Vb, 1) + '\\ \\text{mL}') + ', which is ' + tex(tsg(ex, 3) + '\\ \\text{M}') + ', so ' +
+          (before ? tex('\\text{pH} = ' + fx(pH, 2)) : tex('\\text{pOH} = ' + fx(-Math.log10(ex), 2)) + ' and ' + tex('\\text{pH} = ' + fx(pH, 2))) + '.',
+        meta: { kind: kind, py: 'chem.titration_pH(' + ca + ', ' + Va + ', ' + cb + ', ' + Vb + ')' } });
+    }
+    if (kind === 'half-equivalence') {
+      const Ka = gE(r.int(10, 99), -r.int(4, 10)), pH = -Math.log10(Ka);
+      return num({ prompt: 'A weak monoprotic acid with ' + gKa(Ka) + ' is titrated with a strong base. Find the pH at the half-equivalence point.' + gDP2,
+        answer: pH, dp: 2, hints: ['At the half-equivalence point half of the acid has been turned into its conjugate base, so their concentrations are equal.', 'When $[\\text{A}^-] = [\\text{HA}]$, $\\text{pH} = \\text{p}K_a$.'],
+        why: 'At the half-equivalence point ' + tex('[\\text{A}^-] = [\\text{HA}]') + ', so ' + tex('\\text{pH} = \\text{p}K_a = -\\log(' + tsg(Ka, 2) + ') = ' + fx(pH, 2)) + '.',
+        meta: { kind: kind, py: '-math.log10(' + Ka + ')' } });
+    }
+    const a = r.pick(gAcids), Ka = a[1], pKa = -Math.log10(Ka);
+    if (kind === 'buffer region') {
+      const Vb = roundTo(Veq * r.int(20, 80) / 100, 1), nb = cb * Vb, na = ca * Va, pH = pKa + Math.log10(nb / (na - nb));
+      if (Math.abs(CH().titrationPH(ca, Va, cb, Vb, [pKa]) - pH) > 0.004) again();      // the Henderson-Hasselbalch value must agree with the exact one
+      return num({ prompt: gQ(Va, 1, 'mL') + ' of ' + gM(ca, 3) + ' ' + a[0] + ' (' + gKa(Ka) + ') is titrated with ' + gM(cb, 3) + ' NaOH. Find the pH after ' + gQ(Vb, 1, 'mL') + ' of NaOH has been added.' + gDP2,
+        answer: pH, dp: 2, tol: 0.01, hints: ['The NaOH turns an equal amount of the acid into its conjugate base, so before the equivalence point the flask holds a buffer.', 'Find the millimoles of conjugate base made and of acid left.',
+          '$\\text{pH} = \\text{p}K_a + \\log(\\text{base}/\\text{acid})$, with $\\text{p}K_a = -\\log K_a$.'],
+        why: 'Acid at the start: ' + tex(fx(ca, 3) + ' \\times ' + fx(Va, 1) + ' = ' + fx(na, 2) + '\\ \\text{mmol}') + '. Base added: ' + tex(fx(cb, 3) + ' \\times ' + fx(Vb, 1) + ' = ' + fx(nb, 2) + '\\ \\text{mmol}') + ', which makes that much conjugate base and leaves ' +
+          tex(fx(na - nb, 2) + '\\ \\text{mmol}') + ' of acid. ' + tex('\\text{pH} = ' + fx(pKa, 2) + ' + \\log\\dfrac{' + fx(nb, 2) + '}{' + fx(na - nb, 2) + '} = ' + fx(pH, 2)) + '.',
+        meta: { kind: kind, py: 'chem.henderson_hasselbalch(-math.log10(' + Ka + '), ' + cb + ' * ' + Vb + ', ' + ca + ' * ' + Va + ' - ' + cb + ' * ' + Vb + ')' } });
+    }
+    const cA = ca * Va / (Va + Veq), Kb = 1.0e-14 / Ka, x = (-Kb + Math.sqrt(Kb * Kb + 4 * Kb * cA)) / 2, xa = Math.sqrt(Kb * cA), pH = 14 + Math.log10(x), pHa = 14 + Math.log10(xa);
+    if (Math.abs(Veq - roundTo(Veq, 1)) > 1e-9 || !gBothDp(pH, pHa, 2, 0.01)) again();
+    // an acid strong enough to leave a very weak conjugate base makes so little hydroxide that water's own share shows: leave those out
+    if (Math.abs(CH().titrationPH(ca, Va, cb, Veq, [pKa]) - pH) > 0.002) again();
+    return num({ prompt: gQ(Va, 1, 'mL') + ' of ' + gM(ca, 3) + ' ' + a[0] + ' (' + gKa(Ka) + ') is titrated with ' + gM(cb, 3) + ' NaOH. Find the pH at the equivalence point, at ' + gDeg('25') + ' where ' + tex('K_w = 1.0\\times10^{-14}') + '.' + gDP2,
+      answer: pH, dp: 2, tol: 0.01, hints: ['At the equivalence point all of the acid has become its conjugate base, in the combined volume of the two solutions.', 'The conjugate base is a weak base with $K_b = K_w/K_a$.',
+        'Find $[\\text{OH}^-] \\approx \\sqrt{K_bC}$, then the pOH, then the pH.'],
+      why: 'The equivalence point comes at ' + tex(fx(Veq, 1) + '\\ \\text{mL}') + ' of NaOH, so the conjugate base has concentration ' + tex('\\dfrac{' + fx(ca, 3) + ' \\times ' + fx(Va, 1) + '}{' + fx(Va, 1) + ' + ' + fx(Veq, 1) + '} = ' + tsg(cA, 3) + '\\ \\text{M}') + '. ' +
+        tex('K_b = \\dfrac{1.0\\times10^{-14}}{' + tsg(Ka, 2) + '} = ' + tsg(Kb, 2)) + ', so ' + tex('[\\text{OH}^-] \\approx \\sqrt{(' + tsg(Kb, 2) + ')(' + tsg(cA, 3) + ')} = ' + tsg(xa, 3) + '\\ \\text{M}') + ', ' + tex('\\text{pOH} = ' + fx(-Math.log10(xa), 2)) + ' and ' +
+        tex('\\text{pH} = ' + fx(pHa, 2)) + '.',
+      meta: { kind: kind, py: 'chem.titration_pH(' + ca + ', ' + Va + ', ' + cb + ', ' + ca + ' * ' + Va + ' / ' + cb + ', pKas=[-math.log10(' + Ka + ')])' } });
+  };
+
+  // sparingly soluble salts with the Ksp values tables give at 25 °C:
+  // [formula, name, Ksp, cations per formula unit, anions per formula unit, cation, anion, a soluble salt of the anion, a soluble salt of the cation]
+  const gKsp = [
+    ['AgCl', 'silver chloride', 1.8e-10, 1, 1, 'Ag^+', 'Cl^-', 'NaCl', 'AgNO3'],
+    ['AgBr', 'silver bromide', 5.4e-13, 1, 1, 'Ag^+', 'Br^-', 'NaBr', 'AgNO3'],
+    ['BaSO4', 'barium sulfate', 1.1e-10, 1, 1, 'Ba^2+', 'SO4^2-', 'Na2SO4', 'BaCl2'],
+    ['CaCO3', 'calcium carbonate', 3.4e-9, 1, 1, 'Ca^2+', 'CO3^2-', 'Na2CO3', 'CaCl2'],
+    ['PbSO4', 'lead(II) sulfate', 2.5e-8, 1, 1, 'Pb^2+', 'SO4^2-', 'Na2SO4', 'Pb(NO3)2'],
+    ['CaF2', 'calcium fluoride', 3.5e-11, 1, 2, 'Ca^2+', 'F^-', 'NaF', 'CaCl2'],
+    ['PbI2', 'lead(II) iodide', 9.8e-9, 1, 2, 'Pb^2+', 'I^-', 'KI', 'Pb(NO3)2'],
+    ['PbCl2', 'lead(II) chloride', 1.7e-5, 1, 2, 'Pb^2+', 'Cl^-', 'NaCl', 'Pb(NO3)2'],
+    ['Mg(OH)2', 'magnesium hydroxide', 5.6e-12, 1, 2, 'Mg^2+', 'OH^-', 'NaOH', 'MgCl2'],
+    ['Ag2CrO4', 'silver chromate', 1.1e-12, 2, 1, 'Ag^+', 'CrO4^2-', 'K2CrO4', 'AgNO3'],
+    ['Ag2SO4', 'silver sulfate', 1.2e-5, 2, 1, 'Ag^+', 'SO4^2-', 'Na2SO4', 'AgNO3'],
+  ];
+  const gKspT = function (s) { return tex('K_{sp} = ' + tsg(s[2], 2)); };
+  const gPw = function (base, n) { return n > 1 ? base + '^' + n : base; };
+  // Ksp in symbols, and in terms of the molar solubility s
+  const gKspSym = function (s) { return gPw('[' + tf(s[5]) + ']', s[3]) + gPw('[' + tf(s[6]) + ']', s[4]); };
+  const gKspS = function (s) { return gPw('(' + (s[3] > 1 ? s[3] : '') + 's)', s[3]) + gPw('(' + (s[4] > 1 ? s[4] : '') + 's)', s[4]); };
+  const gSolub = function (K, m, n) { return Math.pow(K / (Math.pow(m, m) * Math.pow(n, n)), 1 / (m + n)); };
+
+  // C2-08 solubility equilibria
+  G['C2-08'] = function (r) {
+    const kind = r.pick(['Ksp from solubility', 'solubility', 'solubility of a pattern', 'common ion', 'precipitate or not', 'ion to start precipitation']);
+    const two = ' Give your answer to two significant figures. Type a power of ten as, for example, 3.7e-11.';
+    if (kind === 'Ksp from solubility') {
+      const s = r.pick(gKsp), sol = Number(sg(gSolub(s[2], s[3], s[4]) * r.int(60, 160) / 100, 2)), K = Math.pow(s[3] * sol, s[3]) * Math.pow(s[4] * sol, s[4]);
+      return num({ prompt: 'At a certain temperature the molar solubility of ' + s[1] + ', ' + tex(tf(s[0])) + ', in water is ' + gM(sol) + '. Calculate ' + tex('K_{sp}') + ' at that temperature.' + two,
+        answer: K, sf: 2, hints: ['Write the dissolving equation and count the ions each formula unit gives.', 'With $s$ the molar solubility, ' + tex('[' + tf(s[5]) + '] = ' + (s[3] > 1 ? s[3] : '') + 's') + ' and ' + tex('[' + tf(s[6]) + '] = ' + (s[4] > 1 ? s[4] : '') + 's') + '.',
+          tex('K_{sp} = ' + gKspSym(s)) + '.'],
+        why: tex('K_{sp} = ' + gKspSym(s) + ' = ' + gKspS(s).replace(/s/g, '\\,' + tsg(sol, 2)).replace(/\((\d?)\\,/g, function (m0, d) { return '(' + (d ? d + ' \\times ' : ''); }) + ' = ' + tsg(K, 2)) + '.',
+        meta: { kind: kind, py: '(' + s[3] + ' * ' + sol + ') ** ' + s[3] + ' * (' + s[4] + ' * ' + sol + ') ** ' + s[4] } });
+    }
+    if (kind === 'solubility' || kind === 'solubility of a pattern') {
+      let m, n, K, what, cat, an;
+      if (kind === 'solubility') { const s = r.pick(gKsp); m = s[3]; n = s[4]; K = s[2]; what = s[1] + ', ' + tex(tf(s[0])) + ' (' + gKspT(s) + '),'; cat = tf(s[5]); an = tf(s[6]); }
+      else {
+        const pt = r.pick([[1, 1, 'MX', 'M^+', 'X^-'], [1, 2, 'MX2', 'M^2+', 'X^-'], [2, 1, 'M2X', 'M^+', 'X^2-'], [1, 3, 'MX3', 'M^3+', 'X^-']]);
+        m = pt[0]; n = pt[1]; K = gE(r.int(10, 99), -r.int(9, 20)); cat = tf(pt[3]); an = tf(pt[4]);
+        what = 'a salt of formula ' + tex(tf(pt[2])) + ', which dissolves as ' + tex((m > 1 ? m + '\\,' : '') + cat) + ' and ' + tex((n > 1 ? n + '\\,' : '') + an) + ' and has ' + tex('K_{sp} = ' + tsg(K, 2)) + ',';
+      }
+      const sol = gSolub(K, m, n), coef = Math.pow(m, m) * Math.pow(n, n), pw = m + n;
+      return num({ prompt: 'Find the molar solubility of ' + what + ' in pure water, in mol/L.' + two,
+        answer: sol, sf: 2, unit: 'M', hints: ['With $s$ the molar solubility, ' + tex('[' + cat + '] = ' + (m > 1 ? m : '') + 's') + ' and ' + tex('[' + an + '] = ' + (n > 1 ? n : '') + 's') + '.',
+          'Put those into the $K_{sp}$ expression: ' + tex('K_{sp} = ' + (coef > 1 ? coef : '') + 's^' + pw) + '.', 'Solve for $s$ with a ' + ['', '', 'square', 'cube', 'fourth'][pw] + ' root.'],
+        why: tex('K_{sp} = ' + gPw('(' + (m > 1 ? m : '') + 's)', m) + gPw('(' + (n > 1 ? n : '') + 's)', n) + ' = ' + (coef > 1 ? coef : '') + 's^' + pw) + ', so ' +
+          tex('s = ' + (pw === 2 ? '\\sqrt{' : '\\sqrt[' + pw + ']{') + (coef > 1 ? '\\dfrac{' + tsg(K, 2) + '}{' + coef + '}' : tsg(K, 2)) + '} = ' + tsg(sol, 2)) + ' M.',
+        meta: { kind: kind, py: 'chem.ksp_solubility(' + K + ', ' + m + ', ' + n + ')' } });
+    }
+    if (kind === 'common ion') {
+      const s = r.pick(gKsp), m = s[3], n = s[4], c = r.pick([0.010, 0.020, 0.050, 0.10, 0.20, 0.50]);
+      // the anion is already there at concentration c; what dissolves adds a negligible amount to it
+      const sol = m === 1 ? s[2] / Math.pow(c, n) : Math.sqrt(s[2] / (4 * c));
+      if (sol > 0.002 * c) again();
+      const expr = m === 1 ? (n === 1 ? '\\dfrac{' + tsg(s[2], 2) + '}{' + tsg(c, 2) + '}' : '\\dfrac{' + tsg(s[2], 2) + '}{(' + tsg(c, 2) + ')^2}') : '\\sqrt{\\dfrac{' + tsg(s[2], 2) + '}{4(' + tsg(c, 2) + ')}}';
+      const balance = m === 1 ? tex('(s)(' + tsg(c, 2) + ')' + (n > 1 ? '^2' : '') + ' = ' + tsg(s[2], 2)) : tex('(2s)^2(' + tsg(c, 2) + ') = ' + tsg(s[2], 2));
+      return num({ prompt: 'Find the molar solubility of ' + s[1] + ', ' + tex(tf(s[0])) + ' (' + gKspT(s) + '), in ' + gM(c) + ' ' + tex(tf(s[7])) + '.' + two,
+        answer: sol, sf: 2, unit: 'M', hints: ['The solution already holds ' + tex(tf(s[6])) + ' at ' + gM(c) + ', far more than the salt adds, so take ' + tex('[' + tf(s[6]) + '] = ' + tsg(c, 2)) + '.',
+          'With $s$ the molar solubility, ' + tex('[' + tf(s[5]) + '] = ' + (m > 1 ? m : '') + 's') + '. Put both into ' + tex('K_{sp} = ' + gKspSym(s)) + ' and solve for $s$.'],
+        why: balance + ', so ' + tex('s = ' + expr + ' = ' + tsg(sol, 2)) + ' M. The common ion makes the salt far less soluble than in pure water, where ' + tex('s = ' + tsg(gSolub(s[2], m, n), 2)) + ' M.',
+        meta: { kind: kind, py: 'chem.ksp_solubility(' + s[2] + ', ' + m + ', ' + n + ', common_anion=' + c + ')' } });
+    }
+    if (kind === 'precipitate or not') {
+      const s = r.pick(gKsp), m = s[3], n = s[4], sT = gSolub(s[2], m, n), V1 = r.pick([25.0, 50.0, 100.0]), V2 = r.pick([25.0, 50.0, 100.0]);
+      const c1 = Number(sg(sT * m * r.pick([0.2, 0.5, 2, 5, 20, 100]), 2)), c2 = Number(sg(sT * n * r.pick([0.2, 0.5, 2, 5, 20, 100]), 2));
+      if (c1 > 0.5 || c2 > 0.5) again();
+      const cat = c1 * V1 / (V1 + V2), an = c2 * V2 / (V1 + V2), Q = Math.pow(cat, m) * Math.pow(an, n);
+      if (Math.abs(Math.log10(Q / s[2])) < 0.4) again();
+      const forms = Q > s[2];
+      const opts = ['$Q > K_{sp}$, so a precipitate forms.', '$Q < K_{sp}$, so no precipitate forms.', '$Q > K_{sp}$, so no precipitate forms.', '$Q < K_{sp}$, so a precipitate forms.'];
+      const right = forms ? opts[0] : opts[1];
+      return mc(r, { prompt: gQ(V1, 1, 'mL') + ' of ' + gM(c1) + ' ' + tex(tf(s[8])) + ' is mixed with ' + gQ(V2, 1, 'mL') + ' of ' + gM(c2) + ' ' + tex(tf(s[7])) + '. For ' + s[1] + ', ' + tex(tf(s[0])) + ', ' + gKspT(s) + '. What happens?',
+        right: right, wrong: opts.filter(function (o) { return o !== right; }),
+        hints: ['Mixing dilutes both solutions: find each ion concentration in the combined volume first.', 'Work out ' + tex('Q = ' + gKspSym(s)) + ' with those concentrations and compare it with $K_{sp}$.'],
+        why: 'After mixing, ' + tex('[' + tf(s[5]) + '] = \\dfrac{' + tsg(c1, 2) + ' \\times ' + fx(V1, 1) + '}{' + fx(V1 + V2, 1) + '} = ' + tsg(cat, 2) + '\\ \\text{M}') + ' and ' +
+          tex('[' + tf(s[6]) + '] = \\dfrac{' + tsg(c2, 2) + ' \\times ' + fx(V2, 1) + '}{' + fx(V1 + V2, 1) + '} = ' + tsg(an, 2) + '\\ \\text{M}') + '. ' + tex('Q = ' + gKspSym(s) + ' = ' + tsg(Q, 2)) + ', which is ' + (forms ? 'greater' : 'less') + ' than ' + gKspT(s) +
+          ', so ' + (forms ? 'the solution holds more ions than it can keep and ' + s[1] + ' precipitates.' : 'the solution is not saturated and nothing precipitates.'),
+        meta: { kind: kind, q: Q, k: s[2] } });
+    }
+    const s = r.pick(gKsp), m = s[3], n = s[4], c = gE(r.int(10, 99), -r.int(3, 5));
+    // one ion is given; find the concentration of the other that just reaches Ksp
+    const givenCat = m === 1, need = givenCat ? Math.pow(s[2] / c, 1 / n) : Math.sqrt(s[2] / c);
+    if (need > 0.5 || need < 1e-12) again();
+    const gv = givenCat ? s[5] : s[6], fd = givenCat ? s[6] : s[5], pw = givenCat ? n : m;
+    return num({ prompt: 'A solution has ' + tex('[' + tf(gv) + '] = ' + tsg(c, 2) + '\\ \\text{M}') + '. What concentration of ' + tex(tf(fd)) + ', in mol/L, is just enough to start the precipitation of ' + s[1] + ', ' + tex(tf(s[0])) + ' (' + gKspT(s) + ')?' + two,
+      answer: need, sf: 2, unit: 'M', hints: ['Precipitation starts when the ion product just reaches $K_{sp}$.', 'Set ' + tex(gKspSym(s) + ' = K_{sp}') + ' and solve for ' + tex('[' + tf(fd) + ']') + '.'],
+      why: tex(gPw('[' + tf(fd) + ']', pw) + ' = \\dfrac{' + tsg(s[2], 2) + '}{' + tsg(c, 2) + '} = ' + tsg(s[2] / c, 3)) + (pw > 1 ? ', so ' + tex('[' + tf(fd) + '] = \\sqrt{' + tsg(s[2] / c, 3) + '} = ' + tsg(need, 2)) + ' M.' : ', so ' + tex('[' + tf(fd) + '] = ' + tsg(need, 2)) + ' M.'),
+      meta: { kind: kind, py: '(' + s[2] + ' / ' + c + ') ** (1 / ' + pw + ')' } });
+  };
+
+  // ---------- general chemistry II (C2): free energy, electrochemistry, nuclear chemistry ----------
+  // standard molar entropies in J/(mol·K), as general chemistry tables give them
+  const gS0 = { 'N2(g)': 191.6, 'H2(g)': 130.7, 'NH3(g)': 192.8, 'O2(g)': 205.2, 'SO2(g)': 248.2, 'SO3(g)': 256.8, 'CO(g)': 197.7, 'CO2(g)': 213.8, 'H2O(g)': 188.8, 'H2O(l)': 70.0,
+    'CH4(g)': 186.3, 'NO(g)': 210.8, 'NO2(g)': 240.1, 'C2H4(g)': 219.3, 'C2H6(g)': 229.2, 'C2H2(g)': 200.9, 'C3H8(g)': 270.3, 'C2H5OH(l)': 160.7 };
+  const gEntropyRx = gThermo.filter(function (rx) { return rx.r.concat(rx.p).every(function (x) { return gS0[x[1]] != null; }); }).concat([
+    { r: [[1, 'N2(g)'], [3, 'H2(g)']], p: [[2, 'NH3(g)']], what: 'the synthesis of ammonia' },
+    { r: [[1, 'C2H4(g)'], [1, 'H2(g)']], p: [[1, 'C2H6(g)']], what: 'the hydrogenation of ethene' },
+    { r: [[2, 'H2(g)'], [1, 'O2(g)']], p: [[2, 'H2O(l)']], what: 'the formation of liquid water' },
+    { r: [[2, 'H2(g)'], [1, 'O2(g)']], p: [[2, 'H2O(g)']], what: 'the formation of water vapor' },
+  ]);
+  const gRJ = tex('R = 8.314\\ \\text{J/(mol·K)}');
+  const gKJ = function (v, d) { return tex(gSigned(v, d) + '\\ \\text{kJ}'); };
+
+  // C2-09 entropy and free energy
+  G['C2-09'] = function (r) {
+    const kind = r.pick(['free energy', 'crossover temperature', 'free energy from K', 'K from free energy', 'free energy at Q', 'entropy change']);
+    if (kind === 'free energy' || kind === 'crossover temperature') {
+      const sH = r.pick([1, -1]), sS = kind === 'crossover temperature' ? sH : r.pick([1, -1]), dH = sH * r.int(100, 2500) / 10, dS = sS * r.int(30, 300);
+      if (kind === 'free energy') {
+        const T = r.pick([273, 298, 310, 350, 400, 500, 600]), dG = dH - T * dS / 1000;
+        if (Math.abs(dG) < 1) again();
+        return num({ prompt: 'A process has ' + tex('\\Delta H = ' + gSigned(dH, 1) + '\\ \\text{kJ}') + ' and ' + tex('\\Delta S = ' + gSigned(dS, 0) + '\\ \\text{J/K}') + '. Find ' + tex('\\Delta G') + ' at ' + tex(T + '\\ \\text{K}') + ', in kJ. Give your answer to one decimal place.',
+          answer: dG, dp: 1, unit: 'kJ', hints: ['$\\Delta G = \\Delta H - T\\Delta S$.', 'Convert $\\Delta S$ from J/K to kJ/K before you combine it with $\\Delta H$.'],
+          why: tex('\\Delta G = ' + gSigned(dH, 1) + ' - (' + T + ')(' + gSigned(dS / 1000, 3) + ') = ' + gSigned(dG, 1)) + ' kJ. The process is ' + (dG < 0 ? 'spontaneous' : 'not spontaneous') + ' at this temperature.',
+          meta: { kind: kind, py: 'chem.gibbs(' + dH + ', ' + dS + ', ' + T + ')' } });
+      }
+      const Tc = 1000 * dH / dS;
+      if (Tc < 150 || Tc > 2000) again();
+      return num({ prompt: 'A process has ' + tex('\\Delta H = ' + gSigned(dH, 1) + '\\ \\text{kJ}') + ' and ' + tex('\\Delta S = ' + gSigned(dS, 0) + '\\ \\text{J/K}') + '. At what temperature, in K, is ' + tex('\\Delta G = 0') +
+          ', so that the process changes between spontaneous and nonspontaneous? Take ' + tex('\\Delta H') + ' and ' + tex('\\Delta S') + ' as constant.' + gSF3,
+        answer: Tc, sf: 3, unit: 'K', hints: ['Set $\\Delta G = \\Delta H - T\\Delta S = 0$ and solve for $T$.', 'Put $\\Delta H$ and $\\Delta S$ in the same energy unit first.'],
+        why: tex('T = \\dfrac{\\Delta H}{\\Delta S} = \\dfrac{' + fmtInt(Math.abs(dH) * 1000) + '\\ \\text{J}}{' + Math.abs(dS) + '\\ \\text{J/K}} = ' + tsg(Tc, 3)) + ' K. The process is spontaneous ' + (sH > 0 ? 'above' : 'below') + ' this temperature.',
+        meta: { kind: kind, py: '1000 * ' + dH + ' / ' + dS } });
+    }
+    const T = r.pick([298, 310, 350, 400, 500]);
+    if (kind === 'free energy from K') {
+      const K = gE(r.int(10, 99), r.int(-13, 11)), dG = -R_J * T * Math.log(K) / 1000;
+      if (Math.abs(dG) < 1) again();
+      return num({ prompt: 'A reaction has ' + tex('K = ' + tsg(K, 2)) + ' at ' + tex(T + '\\ \\text{K}') + '. Find ' + tex('\\Delta G^\\circ') + ' in kJ/mol. Use ' + tex('\\Delta G^\\circ = -RT\\ln K') + ' with ' + gRJ + '.' + gSF3,
+        answer: dG, sf: 3, unit: 'kJ/mol', hints: ['Find $\\ln K$ first.', 'The result of $-RT\\ln K$ is in J/mol: divide by 1000.', 'When $K$ is less than 1, $\\Delta G^\\circ$ is positive.'],
+        why: tex('\\ln K = ' + tsg(Math.log(K), 4)) + ', so ' + tex('\\Delta G^\\circ = -(8.314)(' + T + ')(' + tsg(Math.log(K), 4) + ') = ' + tsg(dG * 1000, 3) + '\\ \\text{J/mol} = ' + tsg(dG, 3)) + ' kJ/mol.',
+        meta: { kind: kind, py: 'chem.dG_from_K(' + K + ', ' + T + ')' } });
+    }
+    if (kind === 'K from free energy') {
+      const dG = r.pick([1, -1]) * r.int(10, 400) / 10, K = Math.exp(-dG * 1000 / (R_J * T));
+      return num({ prompt: 'A reaction has ' + tex('\\Delta G^\\circ = ' + gSigned(dG, 1) + '\\ \\text{kJ/mol}') + ' at ' + tex(T + '\\ \\text{K}') + '. Find ' + tex('K') + '. Use ' + tex('K = e^{-\\Delta G^\\circ/RT}') + ' with ' + gRJ + '.' + gSF2 + gSci(K, 2),
+        answer: K, sf: 2, hints: ['Convert $\\Delta G^\\circ$ to J/mol so that it matches $R$.', 'Work out the exponent $-\\Delta G^\\circ/(RT)$ first, then raise $e$ to it.'],
+        why: tex('-\\dfrac{\\Delta G^\\circ}{RT} = -\\dfrac{' + fmtInt(roundTo(dG * 1000, 0)) + '}{(8.314)(' + T + ')} = ' + tsg(-dG * 1000 / (R_J * T), 4)) + ', so ' + tex('K = e^{' + tsg(-dG * 1000 / (R_J * T), 4) + '} = ' + tsg(K, 2)) + '.',
+        meta: { kind: kind, py: 'chem.K_from_dG(' + dG + ', ' + T + ')' } });
+    }
+    if (kind === 'free energy at Q') {
+      const dG0 = r.pick([1, -1]) * r.int(50, 400) / 10, Q = gE(r.int(10, 99), r.int(-7, 2)), dG = dG0 + R_J * T * Math.log(Q) / 1000;
+      if (Math.abs(dG) < 1) again();
+      return num({ prompt: 'A reaction has ' + tex('\\Delta G^\\circ = ' + gSigned(dG0, 1) + '\\ \\text{kJ/mol}') + '. Find ' + tex('\\Delta G') + ' in kJ/mol at ' + tex(T + '\\ \\text{K}') + ' when the reaction quotient is ' + tex('Q = ' + tsg(Q, 2)) + '. Use ' +
+          tex('\\Delta G = \\Delta G^\\circ + RT\\ln Q') + ' with ' + gRJ + '. Give your answer to one decimal place.',
+        answer: dG, dp: 1, unit: 'kJ/mol', hints: ['Work out $RT\\ln Q$ in J/mol, then divide by 1000 to get kJ/mol.', 'Add it to $\\Delta G^\\circ$, keeping the signs.'],
+        why: tex('RT\\ln Q = (8.314)(' + T + ')(' + tsg(Math.log(Q), 4) + ') = ' + tsg(R_J * T * Math.log(Q), 4) + '\\ \\text{J/mol} = ' + gSigned(R_J * T * Math.log(Q) / 1000, 1) + '\\ \\text{kJ/mol}') + ', so ' +
+          tex('\\Delta G = ' + gSigned(dG0, 1) + ' + (' + gSigned(R_J * T * Math.log(Q) / 1000, 1) + ') = ' + gSigned(dG, 1)) + ' kJ/mol.',
+        meta: { kind: kind, py: 'chem.dG_nonstandard(' + dG0 + ', ' + Q + ', ' + T + ')' } });
+    }
+    const rx = r.pick(gEntropyRx), sp = [];
+    rx.r.concat(rx.p).forEach(function (x) { if (sp.indexOf(x[1]) < 0) sp.push(x[1]); });
+    const sum = function (xs) { return xs.reduce(function (t, x) { return t + x[0] * gS0[x[1]]; }, 0); }, dS = sum(rx.p) - sum(rx.r);
+    const term = function (xs) { return xs.map(function (x) { return (x[0] > 1 ? x[0] : '') + '(' + fx(gS0[x[1]], 1) + ')'; }).join(' + '); };
+    const gas = function (xs) { return xs.reduce(function (t, x) { return t + (/\(g\)$/.test(x[1]) ? x[0] : 0); }, 0); }, dGas = gas(rx.p) - gas(rx.r);
+    return num({ prompt: 'Find ' + tex('\\Delta S^\\circ') + ', in J/K, for ' + rx.what + ' as written: ' + gThermoEq(rx) + '. Use these standard molar entropies in J/(mol·K): ' +
+        sp.map(function (x) { return tex(gSp(x) + '\\ ' + fx(gS0[x], 1)); }).join('; ') + '. Give your answer to one decimal place.',
+      answer: dS, dp: 1, unit: 'J/K', hints: ['Add the entropies of the products, each times its coefficient, and subtract the same sum for the reactants.', 'Elements do not have zero entropy: include every species.'],
+      why: tex('\\Delta S^\\circ = [' + term(rx.p) + '] - [' + term(rx.r) + '] = ' + gSigned(dS, 1)) + ' J/K.' + (dGas * dS > 0 ? (dS < 0 ? ' The entropy falls because the reaction makes fewer moles of gas than it uses.'
+        : ' The entropy rises because the reaction makes more moles of gas than it uses.') : ''),
+      meta: { kind: kind, py: '(' + rx.p.map(function (x) { return x[0] + ' * ' + gS0[x[1]]; }).join(' + ') + ') - (' + rx.r.map(function (x) { return x[0] + ' * ' + gS0[x[1]]; }).join(' + ') + ')' } });
+  };
+
+  const gGcd = function (a, b) { return b ? gGcd(b, a % b) : a; };
+  const gHalf = function (c) { return tex(tf(c[0]) + '/' + tf(c[1])); };
+  const gE0 = function (v) { return tex('E^\\circ = ' + gSigned(v, 2) + '\\ \\text{V}'); };
+  // a cell from two couples: the higher reduction potential is the cathode
+  const gCell = function (r) {
+    const two = r.shuffle(gCouples).slice(0, 2), cat = two[0][3] > two[1][3] ? two[0] : two[1], an = cat === two[0] ? two[1] : two[0];
+    const n = cat[2] * an[2] / gGcd(cat[2], an[2]), kc = n / cat[2], ka = n / an[2], E = cat[3] - an[3];
+    const co = function (k) { return k > 1 ? k + '\\,' : ''; };
+    return { first: two[0], second: two[1], cat: cat, an: an, n: n, kc: kc, ka: ka, E: E,
+      eq: tex(co(kc) + tf(cat[0]) + ' + ' + co(ka) + tf(an[1]) + ' \\to ' + co(kc) + tf(cat[1]) + ' + ' + co(ka) + tf(an[0])) };
+  };
+  const gFar = tex('F = 96\\,485\\ \\text{C/mol}');
+  // metals plated from solution: [ion, metal, electrons, symbol]
+  const gPlate = [['Cu^2+', 'copper', 2, 'Cu'], ['Ag^+', 'silver', 1, 'Ag'], ['Ni^2+', 'nickel', 2, 'Ni'], ['Zn^2+', 'zinc', 2, 'Zn'], ['Al^3+', 'aluminum', 3, 'Al'], ['Cr^3+', 'chromium', 3, 'Cr'], ['Au^3+', 'gold', 3, 'Au']];
+
+  // C2-10 electrochemistry
+  G['C2-10'] = function (r) {
+    const kind = r.pick(['cell potential', 'free energy', 'Nernst', 'Nernst', 'electrolysis', 'log K']);
+    if (kind === 'electrolysis') {
+      const mt = r.pick(gPlate), Mm = mm(mt[3]), I = r.step(0.50, 10.0, 0.25), tm = r.pick([10.0, 15.0, 20.0, 30.0, 45.0, 60.0, 90.0, 120.0]), g = I * tm * 60 / (mt[2] * FARADAY) * Mm;
+      return num({ prompt: 'A current of ' + tex(fx(I, 2) + '\\ \\text{A}') + ' passes through a solution of ' + tex(tf(mt[0])) + ' for ' + tex(fx(tm, 1) + '\\ \\text{min}') + '. What mass of ' + mt[1] + ' is deposited? Use ' +
+          tex('M(\\text{' + mt[3] + '}) = ' + fx(Mm, 3) + '\\ \\text{g/mol}') + ' and ' + gFar + '.' + gSF3,
+        answer: g, sf: 3, unit: 'g', hints: ['Charge is current times time in seconds.', 'Divide the charge by $F$ to get moles of electrons.', 'Each ' + tex(tf(mt[0])) + ' ion needs ' + mt[2] + ' electron' + (mt[2] > 1 ? 's' : '') + '.'],
+        why: 'Charge: ' + tex(fx(I, 2) + ' \\times ' + fx(tm * 60, 0) + '\\ \\text{s} = ' + tsg(I * tm * 60, 4) + '\\ \\text{C}') + '. Moles of electrons: ' + tex(tsg(I * tm * 60, 4) + ' / 96\\,485 = ' + tsg(I * tm * 60 / FARADAY, 4)) + '. Moles of ' + mt[1] + ': ' +
+          tex(tsg(I * tm * 60 / FARADAY, 4) + ' / ' + mt[2] + ' = ' + tsg(I * tm * 60 / FARADAY / mt[2], 4)) + ', which is ' + tex(tsg(I * tm * 60 / FARADAY / mt[2], 4) + ' \\times ' + fx(Mm, 3) + ' = ' + tsg(g, 3)) + ' g.',
+        meta: { kind: kind, py: 'chem.electrolysis_mass(' + I + ', ' + tm + ' * 60, ' + Mm + ', ' + mt[2] + ')' } });
+    }
+    const c = gCell(r);
+    if (c.E < 0.05) again();
+    if (kind === 'cell potential') {
+      return num({ prompt: 'A galvanic cell joins a ' + gHalf(c.first) + ' half-cell (' + gE0(c.first[3]) + ') to a ' + gHalf(c.second) + ' half-cell (' + gE0(c.second[3]) + '). Find ' + tex('E^\\circ_\\text{cell}') + ' in volts.' + gDP2,
+        answer: c.E, dp: 2, unit: 'V', hints: ['The half-cell with the higher reduction potential is the cathode.', '$E^\\circ_\\text{cell} = E^\\circ_\\text{cathode} - E^\\circ_\\text{anode}$. Do not multiply a potential by a coefficient.'],
+        why: 'The ' + gHalf(c.cat) + ' couple has the higher reduction potential, so it is the cathode and ' + c.an[4] + ' is oxidized at the anode. ' + tex('E^\\circ_\\text{cell} = ' + gSigned(c.cat[3], 2) + ' - (' + gSigned(c.an[3], 2) + ') = ' + fx(c.E, 2)) + ' V.',
+        meta: { kind: kind, py: c.cat[3] + ' - (' + c.an[3] + ')' } });
+    }
+    if (kind === 'free energy') {
+      const dG = -c.n * FARADAY * c.E / 1000;
+      return num({ prompt: 'The cell reaction ' + c.eq + ' has ' + tex('E^\\circ_\\text{cell} = ' + fx(c.E, 2) + '\\ \\text{V}') + '. Find ' + tex('\\Delta G^\\circ') + ' in kJ for the reaction as written. Use ' + tex('\\Delta G^\\circ = -nFE^\\circ') + ' with ' + gFar + '.' + gSF3,
+        answer: dG, sf: 3, unit: 'kJ', hints: ['Count the electrons transferred in the balanced equation: each ' + tex(tf(c.cat[0])) + ' ion gains ' + c.cat[2] + '.', 'Here $n = ' + c.n + '$.', 'A volt times a coulomb is a joule: divide by 1000 for kJ.'],
+        why: 'The equation moves ' + c.n + ' electron' + (c.n > 1 ? 's' : '') + ', so ' + tex('\\Delta G^\\circ = -(' + c.n + ')(96\\,485)(' + fx(c.E, 2) + ') = ' + tsg(dG * 1000, 3) + '\\ \\text{J} = ' + tsg(dG, 3)) + ' kJ.',
+        meta: { kind: kind, py: 'chem.dG_from_E(' + c.n + ', ' + roundTo(c.E, 2) + ')' } });
+    }
+    if (kind === 'log K') {
+      const lk = c.n * c.E / 0.0592;
+      if (lk > 40) again();
+      return num({ prompt: 'The cell reaction ' + c.eq + ' has ' + tex('E^\\circ_\\text{cell} = ' + fx(c.E, 2) + '\\ \\text{V}') + '. Find ' + tex('\\log K') + ' for the reaction at ' + gDeg('25') + '. Use ' + tex('\\log K = \\dfrac{nE^\\circ}{0.0592}') + '. Give your answer to one decimal place.',
+        answer: lk, dp: 1, tol: 0.1, hints: ['Count the electrons transferred in the balanced equation.', 'Here $n = ' + c.n + '$.'],
+        why: tex('\\log K = \\dfrac{(' + c.n + ')(' + fx(c.E, 2) + ')}{0.0592} = ' + fx(lk, 1)) + ', so $K$ is about ' + tex('10^{' + fx(lk, 0) + '}') + ': the reaction goes essentially to completion.',
+        meta: { kind: kind, py: c.n + ' * ' + roundTo(c.E, 2) + ' / 0.0592' } });
+    }
+    const cc = r.pick([1.0, 0.50, 0.10, 0.050, 0.010, 0.0010]), ca = r.pick([1.0, 0.50, 0.10, 0.050, 0.010, 0.0010]);
+    const Q = Math.pow(ca, c.ka) / Math.pow(cc, c.kc), E = c.E - 0.0592 / c.n * Math.log10(Q);
+    if (Math.abs(E - c.E) < 0.01) again();
+    const qs = '\\dfrac{[' + tf(c.an[0]) + ']' + (c.ka > 1 ? '^' + c.ka : '') + '}{[' + tf(c.cat[0]) + ']' + (c.kc > 1 ? '^' + c.kc : '') + '}';
+    const qv = '\\dfrac{(' + tsg(ca, 2) + ')' + (c.ka > 1 ? '^' + c.ka : '') + '}{(' + tsg(cc, 2) + ')' + (c.kc > 1 ? '^' + c.kc : '') + '}';
+    return num({ prompt: 'The cell reaction ' + c.eq + ' has ' + tex('E^\\circ_\\text{cell} = ' + fx(c.E, 2) + '\\ \\text{V}') + '. Find the cell potential at ' + gDeg('25') + ' when ' + tex('[' + tf(c.an[0]) + '] = ' + tsg(ca, 2) + '\\ \\text{M}') + ' and ' +
+        tex('[' + tf(c.cat[0]) + '] = ' + tsg(cc, 2) + '\\ \\text{M}') + '. Use ' + tex('E = E^\\circ - \\dfrac{0.0592}{n}\\log Q') + '.' + gDP2,
+      answer: E, dp: 2, unit: 'V', hints: ['Pure metals do not appear in $Q$: only the ions do, products over reactants, each raised to its coefficient.', 'Here ' + tex('Q = ' + qs) + ' and $n = ' + c.n + '$.',
+        'When $Q$ is less than 1 the potential is higher than $E^\\circ$; when $Q$ is greater than 1 it is lower.'],
+      why: tex('Q = ' + qs + ' = ' + qv + ' = ' + tsg(Q, 3)) + ' and $n = ' + c.n + '$, so ' + tex('E = ' + fx(c.E, 2) + ' - \\dfrac{0.0592}{' + c.n + '}\\log(' + tsg(Q, 3) + ') = ' + fx(E, 2)) + ' V.',
+      meta: { kind: kind, py: 'chem.nernst(' + roundTo(c.E, 2) + ', ' + c.n + ', ' + ca + ' ** ' + c.ka + ' / ' + cc + ' ** ' + c.kc + ')' } });
+  };
+
+  // nuclides with the half-lives tables give: [name, half-life, unit]
+  const gNuclides = [['iodine-131', 8.02, 'd'], ['fluorine-18', 110, 'min'], ['cobalt-60', 5.27, 'y'], ['technetium-99m', 6.01, 'h'], ['cesium-137', 30.1, 'y'], ['strontium-90', 28.8, 'y'],
+    ['phosphorus-32', 14.3, 'd'], ['iodine-123', 13.2, 'h'], ['hydrogen-3 (tritium)', 12.3, 'y'], ['radon-222', 3.82, 'd'], ['sodium-24', 15.0, 'h']];
+  // decays: [nuclide, Z, A, kind]
+  const gDecays = [['uranium-238', 92, 238, 'alpha'], ['radium-226', 88, 226, 'alpha'], ['polonium-210', 84, 210, 'alpha'], ['radon-222', 86, 222, 'alpha'], ['americium-241', 95, 241, 'alpha'], ['thorium-232', 90, 232, 'alpha'],
+    ['iodine-131', 53, 131, 'beta'], ['carbon-14', 6, 14, 'beta'], ['strontium-90', 38, 90, 'beta'], ['cobalt-60', 27, 60, 'beta'], ['phosphorus-32', 15, 32, 'beta'], ['cesium-137', 55, 137, 'beta'], ['hydrogen-3 (tritium)', 1, 3, 'beta'],
+    ['fluorine-18', 9, 18, 'positron'], ['carbon-11', 6, 11, 'positron'], ['nitrogen-13', 7, 13, 'positron'], ['oxygen-15', 8, 15, 'positron'], ['sodium-22', 11, 22, 'positron']];
+  const gDecayWord = { alpha: 'alpha emission', beta: 'beta-minus emission', positron: 'positron emission' };
+  const gHL = function (nu) { return tex('t_{1/2} = ' + nu[1] + '\\ \\text{' + nu[2] + '}'); };
+  const gTimeWord = { d: 'days', h: 'hours', min: 'minutes', y: 'years' };
+
+  // C2-11 nuclear chemistry
+  G['C2-11'] = function (r) {
+    const kind = r.pick(['percent remaining', 'activity', 'decay constant', 'time to fall', 'carbon dating', 'daughter']);
+    if (kind === 'daughter') {
+      const d = r.pick(gDecays), askZ = r.int(0, 1) === 1, dZ = d[3] === 'alpha' ? -2 : d[3] === 'beta' ? 1 : -1, dA = d[3] === 'alpha' ? -4 : 0;
+      const rule = d[3] === 'alpha' ? 'An alpha particle carries away 2 protons and 2 neutrons, so the atomic number falls by 2 and the mass number by 4.'
+        : d[3] === 'beta' ? 'In beta-minus decay a neutron becomes a proton, so the atomic number rises by 1 and the mass number stays the same.'
+          : 'In positron emission a proton becomes a neutron, so the atomic number falls by 1 and the mass number stays the same.';
+      return num({ prompt: gCap(d[0]) + ' (' + tex('Z = ' + d[1]) + ') decays by ' + gDecayWord[d[3]] + '. What is the ' + (askZ ? 'atomic' : 'mass') + ' number of the daughter nuclide?',
+        answer: askZ ? d[1] + dZ : d[2] + dA, hints: ['Mass number and charge are both conserved in a nuclear equation.', d[3] === 'alpha' ? 'An alpha particle is a helium-4 nucleus.' : d[3] === 'beta' ? 'A beta-minus particle is an electron, with charge $-1$ and mass number 0.' : 'A positron has charge $+1$ and mass number 0.'],
+        why: rule + ' The daughter has ' + tex('Z = ' + (d[1] + dZ)) + ' and ' + tex('A = ' + (d[2] + dA)) + '.',
+        meta: { kind: kind + ' ' + d[3], py: askZ ? d[1] + ' + ' + dZ : d[2] + ' + ' + dA } });
+    }
+    if (kind === 'carbon dating') {
+      const p = r.int(50, 950) / 10, age = 5730 * Math.log(100 / p) / Math.LN2;
+      return num({ prompt: 'A piece of wood has ' + fx(p, 1) + '% of the carbon-14 activity of living wood. Find its age in years. Carbon-14 has ' + tex('t_{1/2} = 5730\\ \\text{y}') + '.' + gSF3 + gSci(age, 3),
+        answer: age, sf: 3, unit: 'y', hints: ['The fraction remaining is $(1/2)^{t/t_{1/2}}$.', 'Take logarithms: $t = t_{1/2}\\,\\dfrac{\\ln(N_0/N)}{\\ln 2}$.'],
+        why: tex('t = 5730 \\times \\dfrac{\\ln(100/' + fx(p, 1) + ')}{\\ln 2} = 5730 \\times ' + tsg(Math.log(100 / p) / Math.LN2, 4) + ' = ' + tsg(age, 3)) + ' y.',
+        meta: { kind: kind, py: '5730 * math.log(100 / ' + p + ') / math.log(2)' } });
+    }
+    const nu = r.pick(gNuclides), th = nu[1], u = nu[2];
+    if (kind === 'decay constant') {
+      const lam = Math.LN2 / th;
+      return num({ prompt: gCap(nu[0]) + ' has ' + gHL(nu) + '. Find its decay constant in ' + tex('\\text{' + u + '}^{-1}') + '.' + gSF3 + gSci(lam, 3),
+        answer: lam, sf: 3, unit: u + '^-1', hints: ['$\\lambda = \\ln 2 / t_{1/2} = 0.693/t_{1/2}$.'],
+        why: tex('\\lambda = \\dfrac{0.693}{' + th + '} = ' + tsg(lam, 3)) + ' ' + u + '$^{-1}$.',
+        meta: { kind: kind, py: 'math.log(2) / ' + th } });
+    }
+    if (kind === 'time to fall') {
+      const p = r.int(2, 90), t = th * Math.log(100 / p) / Math.LN2;
+      return num({ prompt: gCap(nu[0]) + ' has ' + gHL(nu) + '. How long, in ' + gTimeWord[u] + ', does it take for the activity of a sample to fall to ' + p + '% of its starting value?' + gSF3,
+        answer: t, sf: 3, unit: u, hints: ['The fraction remaining is $(1/2)^{t/t_{1/2}}$.', 'Take logarithms: $t = t_{1/2}\\,\\dfrac{\\ln(A_0/A)}{\\ln 2}$.'],
+        why: tex('t = ' + th + ' \\times \\dfrac{\\ln(100/' + p + ')}{\\ln 2} = ' + th + ' \\times ' + tsg(Math.log(100 / p) / Math.LN2, 4) + ' = ' + tsg(t, 3)) + ' ' + u + '.',
+        meta: { kind: kind, py: th + ' * math.log(100 / ' + p + ') / math.log(2)' } });
+    }
+    const t = Number(sg(th * r.int(20, 400) / 100, 3)), frac = Math.pow(0.5, t / th);
+    if (frac < 0.01) again();
+    if (kind === 'percent remaining') {
+      return num({ prompt: gCap(nu[0]) + ' has ' + gHL(nu) + '. What percent of a sample remains after ' + tex(t + '\\ \\text{' + u + '}') + '?' + gSF3,
+        answer: 100 * frac, sf: 3, unit: '%', hints: ['Find how many half-lives have passed: $t/t_{1/2}$. It need not be a whole number.', 'The fraction remaining is $(1/2)^{t/t_{1/2}}$.'],
+        why: tex('\\dfrac{t}{t_{1/2}} = \\dfrac{' + t + '}{' + th + '} = ' + tsg(t / th, 4)) + ' half-lives, so the fraction remaining is ' + tex('(1/2)^{' + tsg(t / th, 4) + '} = ' + tsg(frac, 3)) + ', or ' + tex(tsg(100 * frac, 3) + '\\%') + '.',
+        meta: { kind: kind, py: '100 * 0.5 ** (' + t + ' / ' + th + ')' } });
+    }
+    const A0 = r.int(50, 900), A = A0 * frac;
+    return num({ prompt: 'A sample of ' + nu[0] + ' (' + gHL(nu) + ') has an activity of ' + tex(A0 + '\\ \\text{MBq}') + '. What is its activity after ' + tex(t + '\\ \\text{' + u + '}') + '?' + gSF3,
+      answer: A, sf: 3, unit: 'MBq', hints: ['Activity falls in the same way as the number of nuclei: by half in each half-life.', '$A = A_0(1/2)^{t/t_{1/2}}$.'],
+      why: tex('\\dfrac{t}{t_{1/2}} = \\dfrac{' + t + '}{' + th + '} = ' + tsg(t / th, 4)) + ', so ' + tex('A = ' + A0 + ' \\times (1/2)^{' + tsg(t / th, 4) + '} = ' + tsg(A, 3)) + ' MBq.',
+      meta: { kind: kind, py: 'chem.first_order(' + A0 + ', math.log(2) / ' + th + ', ' + t + ')' } });
+  };
+
+  // ---------- structures to click and to count: the structure engine works out every key ----------
+  // Compounds drawn without stereochemistry: [name, SMILES]. Names are current IUPAC names (butan-2-ol), with the
+  // everyday name where that is the one a learner meets.
+  const gMols = [
+    ['2-methylbutane', 'CCC(C)C'], ['2,2-dimethylbutane', 'CCC(C)(C)C'], ['2,3-dimethylbutane', 'CC(C)C(C)C'], ['2-methylpentane', 'CCCC(C)C'], ['2,4-dimethylpentane', 'CC(C)CC(C)C'],
+    ['methylcyclohexane', 'CC1CCCCC1'], ['1,1-dimethylcyclohexane', 'CC1(C)CCCCC1'], ['2-methylpropene', 'CC(C)=C'], ['2-methylbut-2-ene', 'CC=C(C)C'], ['hex-1-ene', 'C=CCCCC'], ['cyclohexene', 'C1=CCCCC1'],
+    ['cyclohexa-1,4-diene', 'C1C=CCC=C1'], ['hex-1-yne', 'C#CCCCC'], ['pent-2-yne', 'CC#CCC'], ['propene', 'CC=C'], ['propyne', 'CC#C'], ['3-methylbut-1-yne', 'CC(C)C#C'], ['penta-1,2-diene', 'C=C=CCC'],
+    ['pent-1-en-4-yne', 'C=CCC#C'], ['hex-1-en-5-yne', 'C=CCCC#C'],
+    ['propan-2-ol', 'CC(C)O'], ['butan-1-ol', 'CCCCO'], ['2-methylpropan-2-ol', 'CC(C)(C)O'], ['pentan-3-ol', 'CCC(O)CC'], ['cyclopentanol', 'OC1CCCC1'], ['butane-1,4-diol', 'OCCCCO'],
+    ['diethyl ether', 'CCOCC'], ['oxolane (tetrahydrofuran)', 'C1CCOC1'], ['2-methoxy-2-methylpropane', 'COC(C)(C)C'], ['1,2-dimethoxyethane', 'COCCOC'],
+    ['phenylmethanol', 'OCc1ccccc1'], ['2-phenylpropan-2-ol', 'CC(C)(O)c1ccccc1'], ['phenol', 'Oc1ccccc1'], ['4-methylphenol', 'Cc1ccc(O)cc1'], ['methoxybenzene', 'COc1ccccc1'], ['1-methoxy-4-methylbenzene', 'COc1ccc(C)cc1'],
+    ['propanal', 'CCC=O'], ['butanal', 'CCCC=O'], ['3-methylbutanal', 'CC(C)CC=O'], ['acetone', 'CC(C)=O'], ['butan-2-one', 'CCC(C)=O'], ['hexan-2-one', 'CCCCC(C)=O'], ['heptan-4-one', 'CCCC(=O)CCC'],
+    ['3,3-dimethylbutan-2-one', 'CC(=O)C(C)(C)C'], ['pentane-2,4-dione', 'CC(=O)CC(C)=O'], ['4-methylpent-3-en-2-one', 'CC(=O)C=C(C)C'], ['but-3-en-2-one', 'CC(=O)C=C'], ['but-3-yn-2-one', 'CC(=O)C#C'],
+    ['cyclopentanone', 'O=C1CCCC1'], ['1-phenylethanone', 'CC(=O)c1ccccc1'], ['benzaldehyde', 'O=Cc1ccccc1'],
+    ['acetic acid', 'CC(=O)O'], ['propanoic acid', 'CCC(=O)O'], ['2-methylpropanoic acid', 'CC(C)C(=O)O'], ['hexanedioic acid', 'OC(=O)CCCCC(O)=O'], ['benzoic acid', 'OC(=O)c1ccccc1'], ['4-methylbenzoic acid', 'Cc1ccc(cc1)C(O)=O'],
+    ['methyl acetate', 'COC(C)=O'], ['ethyl acetate', 'CCOC(C)=O'], ['propyl acetate', 'CCCOC(C)=O'], ['propan-2-yl acetate', 'CC(C)OC(C)=O'], ['2-methylpropyl acetate', 'CC(C)COC(C)=O'], ['3-methylbutyl acetate', 'CC(C)CCOC(C)=O'],
+    ['benzyl acetate', 'CC(=O)OCc1ccccc1'], ['methyl benzoate', 'COC(=O)c1ccccc1'], ['ethyl benzoate', 'CCOC(=O)c1ccccc1'], ['methyl 4-methylbenzoate', 'COC(=O)c1ccc(C)cc1'], ['diethyl propanedioate', 'CCOC(=O)CC(=O)OCC'],
+    ['N-methylacetamide', 'CNC(C)=O'], ['N,N-dimethylformamide', 'CN(C)C=O'], ['propanamide', 'CCC(N)=O'], ['N-phenylacetamide', 'CC(=O)Nc1ccccc1'], ['acetic anhydride', 'CC(=O)OC(C)=O'], ['propanoyl chloride', 'CCC(=O)Cl'],
+    ['propan-1-amine', 'CCCN'], ['N-ethylethanamine', 'CCNCC'], ['N,N-diethylethanamine', 'CCN(CC)CC'], ['aniline', 'Nc1ccccc1'], ['acetonitrile', 'CC#N'], ['propanenitrile', 'CCC#N'], ['prop-2-enenitrile', 'C=CC#N'], ['benzonitrile', 'N#Cc1ccccc1'],
+    ['bromoethane', 'CCBr'], ['1-bromobutane', 'CCCCBr'], ['2-chloropropane', 'CC(C)Cl'], ['2-bromo-2-methylpropane', 'CC(C)(C)Br'], ['2-chloro-2-methylbutane', 'CCC(C)(C)Cl'], ['1,3-dichloropropane', 'ClCCCCl'],
+    ['1-bromo-3-chloropropane', 'ClCCCBr'], ['1,2-dibromoethane', 'BrCCBr'], ['chlorobenzene', 'Clc1ccccc1'], ['1,2-dichlorobenzene', 'Clc1ccccc1Cl'], ['1,3-dichlorobenzene', 'Clc1cccc(Cl)c1'], ['1,4-dichlorobenzene', 'Clc1ccc(Cl)cc1'],
+    ['1-chloro-4-methylbenzene', 'Cc1ccc(Cl)cc1'], ['nitrobenzene', '[O-][N+](=O)c1ccccc1'],
+    ['methylbenzene', 'Cc1ccccc1'], ['ethylbenzene', 'CCc1ccccc1'], ['1,2-dimethylbenzene', 'Cc1ccccc1C'], ['1,3-dimethylbenzene', 'Cc1cccc(C)c1'], ['1,3,5-trimethylbenzene', 'Cc1cc(C)cc(C)c1'], ['1-ethyl-4-methylbenzene', 'CCc1ccc(C)cc1'],
+    ['propan-2-ylbenzene', 'CC(C)c1ccccc1'], ['tert-butylbenzene', 'CC(C)(C)c1ccccc1'], ['ethenylbenzene', 'C=Cc1ccccc1'], ['ethynylbenzene', 'C#Cc1ccccc1'], ['naphthalene', 'c1ccc2ccccc2c1'], ['biphenyl', 'c1ccc(cc1)c1ccccc1'],
+    ['diphenylmethane', 'C(c1ccccc1)c1ccccc1'],
+    ['4-methoxybenzaldehyde', 'COc1ccc(C=O)cc1'], ['4-hydroxybenzaldehyde', 'O=Cc1ccc(O)cc1'], ['1-(4-methoxyphenyl)ethanone', 'COc1ccc(cc1)C(C)=O'], ['4-aminobenzoic acid', 'Nc1ccc(cc1)C(O)=O'], ['4-nitrophenol', '[O-][N+](=O)c1ccc(O)cc1'],
+    ['4-aminophenol', 'Nc1ccc(O)cc1'], ['2-hydroxybenzoic acid (salicylic acid)', 'OC(=O)c1ccccc1O'], ['methyl 2-hydroxybenzoate', 'COC(=O)c1ccccc1O'], ['ethyl 4-aminobenzoate (benzocaine)', 'CCOC(=O)c1ccc(N)cc1'],
+    ['ethyl 4-nitrobenzoate', 'CCOC(=O)c1ccc(cc1)[N+]([O-])=O'], ['vanillin', 'COc1cc(C=O)ccc1O'], ['eugenol', 'COc1cc(CC=C)ccc1O'], ['paracetamol', 'CC(=O)Nc1ccc(O)cc1'], ['aspirin', 'CC(=O)Oc1ccccc1C(=O)O'],
+    ['lidocaine', 'CCN(CC)CC(=O)Nc1c(C)cccc1C'], ['dopamine', 'NCCc1ccc(O)c(O)c1'], ['citric acid', 'OC(=O)CC(O)(CC(=O)O)C(=O)O'],
+  ];
+  // Compounds drawn without stereochemistry that have chirality centers (for finding and counting the centers)
+  const gFlatChiral = [['butan-2-ol', 'CCC(C)O'], ['2-chlorobutane', 'CCC(C)Cl'], ['3-methylhexane', 'CCC(C)CCC'], ['2-methylbutan-1-ol', 'CCC(C)CO'], ['pentan-2-ol', 'CCCC(C)O'], ['1-phenylethanol', 'CC(O)c1ccccc1'],
+    ['alanine', 'NC(C)C(=O)O'], ['lactic acid', 'CC(O)C(=O)O'], ['serine', 'NC(CO)C(=O)O'], ['cysteine', 'NC(CS)C(=O)O'], ['phenylalanine', 'NC(Cc1ccccc1)C(=O)O'], ['tyrosine', 'NC(Cc1ccc(O)cc1)C(=O)O'],
+    ['threonine', 'CC(O)C(N)C(=O)O'], ['isoleucine', 'CCC(C)C(N)C(=O)O'], ['malic acid', 'OC(CC(=O)O)C(=O)O'], ['tartaric acid', 'OC(C(O)C(=O)O)C(=O)O'], ['2,3-dibromobutane', 'CC(Br)C(Br)C'], ['2-bromo-3-chlorobutane', 'CC(Br)C(C)Cl'],
+    ['ibuprofen', 'CC(C)Cc1ccc(cc1)C(C)C(=O)O'], ['adrenaline', 'CNCC(O)c1ccc(O)c(O)c1'], ['carvone', 'CC1=CCC(CC1=O)C(C)=C'], ['limonene', 'CC1=CCC(CC1)C(C)=C'], ['menthol', 'CC1CCC(C(C1)O)C(C)C'], ['3-methylcyclohexanone', 'CC1CCCC(=O)C1'],
+    ['2-methylcyclohexanol', 'CC1CCCCC1O'], ['1,2-dimethylcyclohexane', 'CC1CCCCC1C'], ['glucose (the ring form)', 'OCC1OC(O)C(O)C(O)C1O'], ['ribose (the ring form)', 'OCC1OC(O)C(O)C1O'], ['nicotine', 'CN1CCCC1c1cccnc1'], ['proline', 'OC(=O)C1CCCN1'],
+    ['glyceraldehyde', 'OCC(O)C=O'], ['erythrose', 'OCC(O)C(O)C=O'], ['citronellal', 'CC(CCC=C(C)C)CC=O'], ['linalool', 'CC(C)=CCCC(C)(O)C=C'], ['2-phenylpropanoic acid', 'CC(C(=O)O)c1ccccc1'], ['naproxen', 'COc1ccc2cc(ccc2c1)C(C)C(O)=O'],
+    ['propranolol', 'CC(C)NCC(O)COc1cccc2ccccc12'], ['chloramphenicol', 'O=C(NC(CO)C(O)c1ccc(cc1)[N+]([O-])=O)C(Cl)Cl'], ['aspartame', 'COC(=O)C(Cc1ccccc1)NC(=O)C(N)CC(=O)O'], ['ephedrine', 'CC(NC)C(O)c1ccccc1']];
+  // One stereoisomer of each, drawn with wedges (for assigning R and S): [name, SMILES]
+  const gStereo = [['butan-2-ol', 'C[C@H](O)CC'], ['butan-2-ol', 'C[C@@H](O)CC'], ['2-chlorobutane', 'C[C@H](Cl)CC'], ['2-bromobutane', 'C[C@@H](Br)CC'], ['alanine', 'N[C@@H](C)C(=O)O'], ['alanine', 'N[C@H](C)C(=O)O'],
+    ['lactic acid', 'C[C@H](O)C(=O)O'], ['lactic acid', 'C[C@@H](O)C(=O)O'], ['2-methylbutan-1-ol', 'CC[C@H](C)CO'], ['1-phenylethanol', 'C[C@H](O)c1ccccc1'], ['1-phenylethanamine', 'C[C@@H](N)c1ccccc1'],
+    ['2-chloropropanoic acid', 'C[C@H](Cl)C(=O)O'], ['3-methylhexane', 'CC[C@H](C)CCC'], ['glyceraldehyde', 'OC[C@@H](O)C=O'], ['glyceraldehyde', 'OC[C@H](O)C=O'], ['butan-2-amine', 'C[C@H](N)CC'],
+    ['ibuprofen', 'CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O'], ['carvone', 'CC1=CC[C@@H](CC1=O)C(C)=C'], ['limonene', 'CC1=CC[C@@H](CC1)C(C)=C'], ['serine', 'N[C@@H](CO)C(=O)O'], ['cysteine', 'N[C@@H](CS)C(=O)O'],
+    ['phenylalanine', 'N[C@@H](Cc1ccccc1)C(=O)O'], ['3-methylcyclohexanone', 'C[C@H]1CCCC(=O)C1'], ['naproxen', 'COc1ccc2cc(ccc2c1)[C@H](C)C(O)=O'], ['adrenaline', 'CNC[C@H](O)c1ccc(O)c(O)c1'], ['pentan-2-ol', 'CCC[C@H](C)O'],
+    ['hexan-3-ol', 'CC[C@H](O)CCC'], ['proline', 'OC(=O)[C@@H]1CCCN1'], ['nicotine', 'CN1CCC[C@H]1c1cccnc1'], ['citronellal', 'C[C@@H](CCC=C(C)C)CC=O'], ['methyl lactate', 'C[C@H](O)C(=O)OC'], ['3-hydroxybutanoic acid', 'C[C@@H](O)CC(=O)O'],
+    ['2-phenylpropanoic acid', 'C[C@@H](C(=O)O)c1ccccc1'], ['propranolol', 'CC(C)NC[C@H](O)COc1cccc2ccccc12'], ['linalool', 'CC(C)=CCC[C@@](C)(O)C=C'],
+    ['threonine', 'C[C@@H](O)[C@H](N)C(=O)O'], ['isoleucine', 'CC[C@H](C)[C@H](N)C(=O)O'], ['tartaric acid', 'O[C@H]([C@@H](O)C(=O)O)C(=O)O'], ['tartaric acid', 'O[C@@H]([C@@H](O)C(=O)O)C(=O)O'], ['2,3-dibromobutane', 'C[C@H](Br)[C@H](Br)C'],
+    ['2,3-dibromobutane', 'C[C@H](Br)[C@@H](Br)C'], ['menthol', 'C[C@@H]1CC[C@H]([C@@H](C1)O)C(C)C'], ['ephedrine', 'C[C@H](NC)[C@H](O)c1ccccc1'], ['glucose (the ring form)', 'OC[C@H]1O[C@@H](O)[C@H](O)[C@@H](O)[C@@H]1O'],
+    ['ribose (the ring form)', 'OC[C@H]1O[C@@H](O)[C@H](O)[C@@H]1O'], ['1,2-dimethylcyclohexane', 'C[C@H]1CCCC[C@H]1C'], ['1,2-dimethylcyclohexane', 'C[C@H]1CCCC[C@@H]1C'], ['2-methylcyclohexanol', 'C[C@H]1CCCC[C@@H]1O'],
+    ['2-chloro-3-methylpentane', 'CC[C@H](C)[C@H](C)Cl'], ['4-hydroxyproline', 'O[C@H]1CN[C@@H](C1)C(=O)O'], ['chloramphenicol', 'O=C(N[C@H](CO)[C@H](O)c1ccc(cc1)[N+]([O-])=O)C(Cl)Cl'],
+    ['1,3-dimethylcyclopentane', 'C[C@H]1CC[C@@H](C)C1'], ['2-bromo-3-chlorobutane', 'C[C@H](Br)[C@@H](C)Cl'], ['erythrose', 'OC[C@@H](O)[C@@H](O)C=O'], ['aspartame', 'COC(=O)[C@H](Cc1ccccc1)NC(=O)[C@@H](N)CC(=O)O'],
+    ['ascorbic acid (vitamin C)', 'OC[C@H](O)[C@H]1OC(=O)C(O)=C1O'], ['penicillin G', 'CC1(C)S[C@@H]2[C@H](NC(=O)Cc3ccccc3)C(=O)N2[C@H]1C(=O)O']];
+  // Alkenes, some of which can exist as E and Z isomers: [name, SMILES]
+  const gAlkenes = [['but-2-ene', 'C/C=C/C'], ['pent-2-ene', 'CC/C=C/C'], ['hex-3-ene', 'CC/C=C/CC'], ['hexa-2,4-diene', 'C/C=C/C=C/C'], ['penta-1,3-diene', 'C=C/C=C/C'], ['4-methylpent-2-ene', 'C/C=C/C(C)C'],
+    ['3-methylpent-2-ene', 'CC/C(C)=C/C'], ['1-chloroprop-1-ene', 'C/C=C/Cl'], ['1,2-dichloroethene', 'Cl/C=C/Cl'], ['but-2-enoic acid', 'C/C=C/C(=O)O'], ['3-phenylprop-2-enal (cinnamaldehyde)', 'O=C/C=C/c1ccccc1'],
+    ['1,2-diphenylethene', 'c1ccccc1/C=C/c1ccccc1'], ['octa-1,5-diene', 'C=CCC/C=C/CC'], ['2-methylhexa-2,4-diene', 'CC(C)=C/C=C/C'], ['geraniol', 'CC(C)=CCC/C(C)=C/CO'], ['hept-2-ene', 'CCCC/C=C/C'],
+    ['hexa-1,4-diene', 'C=CC/C=C/C'], ['pent-3-en-2-one', 'C/C=C/C(C)=O']];
+  // Compounds with three or more functional groups, for picking one group out
+  const gGroupMols = ['aspirin', 'paracetamol', 'vanillin', 'eugenol', '2-hydroxybenzoic acid (salicylic acid)', 'methyl 2-hydroxybenzoate', 'ethyl 4-aminobenzoate (benzocaine)', '4-aminobenzoic acid', 'lidocaine', 'dopamine',
+    'citric acid', '4-hydroxybenzaldehyde', '1-(4-methoxyphenyl)ethanone', '4-methoxybenzaldehyde', '4-nitrophenol', '4-aminophenol', 'ethyl 4-nitrobenzoate'];
+  const gGroupMore = [['serine', 'NC(CO)C(=O)O'], ['cysteine', 'NC(CS)C(=O)O'], ['adrenaline', 'CNCC(O)c1ccc(O)c(O)c1'], ['phenylalanine', 'NC(Cc1ccccc1)C(=O)O'], ['threonine', 'CC(O)C(N)C(=O)O'], ['tyrosine', 'NC(Cc1ccc(O)cc1)C(=O)O'],
+    ['malic acid', 'OC(CC(=O)O)C(=O)O'], ['3-phenylprop-2-enal (cinnamaldehyde)', 'O=C/C=C/c1ccccc1'], ['glyceraldehyde', 'OCC(O)C=O']];
+  // how a group is asked for and what defines it: [one, several, name as a choice, definition]
+  const gGroupText = {
+    ester: ['the ester group', 'every ester group', 'ester', 'An ester is a carbonyl carbon bonded to an oxygen that carries a carbon group: $\\text{C(=O)–O–C}$.'],
+    amide: ['the amide group', 'every amide group', 'amide', 'An amide is a carbonyl carbon bonded directly to nitrogen: $\\text{C(=O)–N}$.'],
+    'carboxylic acid': ['the carboxylic acid group', 'every carboxylic acid group', 'carboxylic acid', 'A carboxylic acid is a carbonyl carbon bonded to an OH group: $\\text{C(=O)–OH}$.'],
+    amine: ['the amine group', 'every amine group', 'amine', 'An amine is a nitrogen bonded to carbon and hydrogen only, with no carbonyl group on the carbon next to it.'],
+    alcohol: ['the alcohol OH group', 'every alcohol OH group', 'alcohol', 'An alcohol is an OH group on an $sp^3$ carbon.'],
+    phenol: ['the phenol OH group', 'every phenol OH group', 'phenol', 'A phenol is an OH group bonded directly to an aromatic ring.'],
+    ketone: ['the ketone group', 'every ketone group', 'ketone', 'A ketone is a carbonyl group with carbon on both sides: $\\text{C–C(=O)–C}$.'],
+    aldehyde: ['the aldehyde group', 'every aldehyde group', 'aldehyde', 'An aldehyde is a carbonyl group whose carbon carries a hydrogen: $\\text{C(=O)H}$.'],
+    ether: ['the ether oxygen', 'every ether oxygen', 'ether', 'An ether is an oxygen between two carbons, neither of them a carbonyl carbon: $\\text{C–O–C}$.'],
+    alkene: ['the carbon-carbon double bond', 'every carbon-carbon double bond that is not part of an aromatic ring', 'alkene', 'An alkene is a carbon-carbon double bond that is not part of an aromatic ring.'],
+    alkyne: ['the carbon-carbon triple bond', 'every carbon-carbon triple bond', 'alkyne', 'An alkyne is a carbon-carbon triple bond.'],
+    nitro: ['the nitro group', 'every nitro group', 'nitro group', 'A nitro group is a nitrogen bonded to two oxygens and to carbon: $\\text{–NO}_2$.'],
+    nitrile: ['the nitrile group', 'every nitrile group', 'nitrile', 'A nitrile is a carbon-nitrogen triple bond: $\\text{C≡N}$.'],
+    thiol: ['the thiol group', 'every thiol group', 'thiol', 'A thiol is an SH group on carbon.'],
+    arene: ['the aromatic ring', 'every aromatic ring', 'arene (aromatic ring)', 'An arene is a benzene-type ring.'],
+    'alkyl halide': ['the halogen of the alkyl halide', 'every halogen atom', 'alkyl halide', 'An alkyl halide is a halogen on an $sp^3$ carbon.'],
+    anhydride: ['the anhydride group', 'every anhydride group', 'acid anhydride', 'An anhydride is two carbonyl carbons joined through one oxygen: $\\text{C(=O)–O–C(=O)}$.'],
+    'acyl halide': ['the acyl halide group', 'every acyl halide group', 'acyl halide', 'An acyl halide is a carbonyl carbon bonded to a halogen: $\\text{C(=O)–Cl}$.'],
+  };
+  const gHyb = { sp3: '$sp^3$-hybridized', sp2: '$sp^2$-hybridized', sp: '$sp$-hybridized' };
+  const gHybRule = 'A carbon with four single bonds is $sp^3$; a carbon with one double bond is $sp^2$; a carbon with a triple bond, or with two double bonds, is $sp$.';
+  const gFind = function (name) { const x = gMols.filter(function (q) { return q[0] === name; })[0]; if (!x) throw new Error('no compound ' + name); return x; };
+  const gCount = function (n, one, many) { return n === 1 ? 'is one ' + one : 'are ' + n + ' ' + many; };
+  const gJoin = function (xs) { return xs.join('; '); };
+  // "There are 3 such carbons: ..." with the atoms named in words when that is short enough to help
+  const gThere = function (n, one, many, list) { return 'There ' + gCount(n, one, many) + (list.length && list.length <= 3 ? ': ' + gJoin(list) + '.' : '.'); };
+  // the functional groups of a compound as a list: "two carboxylic acid groups, alcohol"
+  const gGroupList = function (F) {
+    const seen = [];
+    F.groups.forEach(function (g) { if (seen.indexOf(g) < 0) seen.push(g); });
+    return gList(seen.map(function (g) { const k = F.groups.filter(function (x) { return x === g; }).length; return (gGroupText[g] ? gGroupText[g][2] : g) + (k > 1 ? ' (' + k + ')' : ''); }));
+  };
+
+  // a molecular formula in Hill order from element counts
+  const gHill = function (cnt) {
+    let s = 'C' + (cnt.C > 1 ? cnt.C : '') + (cnt.H ? 'H' + (cnt.H > 1 ? cnt.H : '') : '');
+    ['Br', 'Cl', 'F', 'N', 'O', 'S'].forEach(function (e) { if (cnt[e]) s += e + (cnt[e] > 1 ? cnt[e] : ''); });
+    return s;
+  };
+  // degrees of unsaturation from a molecular formula
+  const gDoU = function (r, kind, hard) {
+    const c = r.int(3, hard ? 14 : 9), o = r.int(0, hard ? 4 : 2), n = r.pick(hard ? [0, 0, 1, 2, 3] : [0, 0, 0, 1]), x = r.pick(hard ? [0, 0, 1, 2] : [0, 0, 0, 1]), hal = r.pick(['Cl', 'Br', 'F']);
+    const d = r.int(0, hard ? 8 : 5), h = 2 * c + 2 + n - x - 2 * d;
+    if (h < Math.max(2, Math.ceil(c / 2))) again();
+    const cnt = { C: c, H: h, N: n, O: o };
+    cnt[hal] = x;
+    const f = gHill(cnt);
+    return num({ prompt: 'How many degrees of unsaturation (rings plus pi bonds) does a compound of formula ' + tex(tf(f)) + ' have?',
+      answer: d, hints: ['For ' + tex('\\text{C}_c\\text{H}_h\\text{N}_n\\text{O}_o\\text{X}_x') + ', the count is ' + tex('(2c + 2 + n - h - x)/2') + ', where X is a halogen.',
+        'Oxygen does not change the count. A halogen counts like a hydrogen. Each nitrogen raises by one the number of hydrogens a saturated compound would have.'],
+      why: tex('\\dfrac{2(' + c + ') + 2 + ' + n + ' - ' + h + ' - ' + x + '}{2} = \\dfrac{' + (2 * c + 2 + n - h - x) + '}{2} = ' + d) + '.' + (o ? ' The oxygen atoms do not enter the count.' : '') +
+        (d === 0 ? ' The compound is saturated and has no rings.' : d >= 4 ? ' A count of four or more often means a benzene ring, which takes four by itself.' : ''),
+      meta: { kind: kind, py: "chem.unsaturation('" + f + "')" } });
+  };
+
+  // C14-01 structure, bonding and hybridization
+  G['C14-01'] = function (r) {
+    const kind = r.pick(['sp2 carbons', 'sp2 carbons', 'sp3 carbons', 'sp3 carbons', 'sp carbons', 'sp carbons', 'sp carbons', 'count', 'count', 'unsaturation']);
+    if (kind === 'unsaturation') return gDoU(r, kind, false);
+    const mol = r.pick(gMols), F = facts(mol[1]), hy = kind === 'count' ? r.pick(['sp3', 'sp2', 'sp']) : kind.split(' ')[0], n = F.n(hy + '-carbons');
+    // a compound worth asking about has carbons of more than one kind, and is small
+    if (n === null || F.carbons > 9 || [F.n('sp3-carbons'), F.n('sp2-carbons'), F.n('sp-carbons')].filter(function (v) { return v > 0; }).length < 2) again();
+    const list = atomList(mol[1], hy + '-carbons');
+    if (kind === 'count') {
+      if (n === 0 && r.int(0, 2) > 0) again();
+      return num({ prompt: 'How many ' + gHyb[hy] + ' carbon atoms does ' + mol[0] + ' have? ' + draw(mol[1], mol[0]),
+        answer: n, hints: ['Look at the bonds on each carbon in turn.', gHybRule],
+        why: (n === 0 ? 'None of its carbons is ' + gHyb[hy] + '. ' : gThere(n, 'such carbon', 'such carbons', list) + ' ') + gHybRule,
+        meta: { kind: kind + ' ' + hy, py: "struct('" + mol[1] + "').count('" + hy + "-carbons')" } });
+    }
+    return molq({ smiles: mol[1], name: mol[0], what: hy + '-carbons', most: 0.6, prompt: 'Click every ' + gHyb[hy] + ' carbon atom in ' + mol[0] + '.',
+      hints: ['Look at the bonds on each carbon in turn.', gHybRule], why: gThere(n, 'such carbon', 'such carbons', list) + ' ' + gHybRule, meta: { kind: kind } });
+  };
+
+  // C14-02 functional groups and nomenclature
+  G['C14-02'] = function (r) {
+    const kind = r.pick(['click a group', 'click a group', 'name the group']);
+    if (kind === 'click a group') {
+      const mol = r.int(0, 2) > 0 ? gFind(r.pick(gGroupMols)) : r.pick(gGroupMore), F = facts(mol[1]);
+      const types = F.groups.filter(function (t, i) { return gGroupText[t] && F.groups.indexOf(t) === i; });
+      if (!types.length) again();
+      const t = r.pick(types), k = F.groups.filter(function (g) { return g === t; }).length, G0 = gGroupText[t];
+      return molq({ smiles: mol[1], name: mol[0], what: 'group:' + t, prompt: 'Click ' + (k > 1 ? G0[1] : G0[0]) + ' in ' + mol[0] + '.',
+        hints: ['Find every atom that is not carbon or hydrogen, and every multiple bond: each functional group is built around one of them.', G0[3]],
+        why: G0[3] + ' ' + gCap(mol[0]) + ' has ' + (k > 1 ? k + ' of them' : 'one') + '. Its functional groups are: ' + gGroupList(F) + '.',
+        meta: { kind: kind + ': ' + t } });
+    }
+    const mol = r.pick(gMols), F = facts(mol[1]), own = F.groups.filter(function (t, i) { return gGroupText[t] && F.groups.indexOf(t) === i; });
+    if (!own.length || own.length > 2 || F.groups.some(function (t) { return !gGroupText[t]; })) again();
+    const t = r.pick(own), clash = { alcohol: 'phenol', phenol: 'alcohol' };
+    const others = Object.keys(gGroupText).filter(function (g) { return F.groups.indexOf(g) < 0 && g !== clash[t] && g !== 'arene' && g !== 'anhydride' && g !== 'acyl halide'; });
+    const wrong = r.shuffle(others).slice(0, 3);
+    return mc(r, { prompt: 'Which functional group does this compound contain? ' + draw(mol[1], 'a compound to classify'),
+      right: gCap(gGroupText[t][2]), wrong: wrong.map(function (g) { return gCap(gGroupText[g][2]); }),
+      hints: ['Find every atom that is not carbon or hydrogen, and every multiple bond.', 'Check what each of those atoms is bonded to: the neighbors decide the name of the group.'],
+      why: gGroupText[t][3] + ' The compound is ' + mol[0] + '.' + (own.length > 1 ? ' It also contains ' + gGroupText[own.filter(function (g) { return g !== t; })[0]][0].replace(/^the /, 'an ').replace(/^an ([^aeio])/, 'a $1') + '.' : ''),
+      meta: { kind: kind } });
+  };
+
+  const gWords = function (E, m, i) { return 'the ' + E.atomWords(m, i).replace(/^(\w+), bonded to/, '$1 bonded to').replace(/; /g, ', with '); };
+  // the chirality centers of a drawn stereoisomer: [{ desc: 'R' or 'S', ranked: [the four groups in words, highest priority first] }]
+  const gCenters = function (smiles) {
+    const E = MOL(), m = E.parse(smiles);
+    E.layout(m, {});
+    const ds = E.descriptors(m).atoms, out = [];
+    Object.keys(ds).forEach(function (i) {
+      const a = m.atoms[+i], pr = E.rank(m, +i, a.slots.map(function (s) { return s === 'H' ? 'H' : s; }));
+      if (!pr || (ds[i] !== 'R' && ds[i] !== 'S')) return;
+      out.push({ desc: ds[i], at: gWords(E, m, +i), ranked: pr.map(function (j) { return j === 'H' ? 'the hydrogen' : gWords(E, m, j); }) });
     });
+    return out;
+  };
+  const gCipHints = ['Rank the four groups on the center by atomic number at the first point of difference along each branch.',
+    'Look from the side opposite the lowest-priority group and trace priorities 1 to 2 to 3: clockwise is R, counterclockwise is S.', 'A wedge comes toward you and a hashed bond goes away from you.'];
+  const gCenterRule = 'A chirality center is a carbon with four different groups on it. A carbon with two identical groups, or one in a double bond, cannot be one.';
+  const gStereoName = function (mol, n) { return mol[0] + (n > 1 ? ' (one stereoisomer)' : ' (one enantiomer)'); };
+
+  // C14-05 stereochemistry
+  G['C14-05'] = function (r) {
+    const kind = r.pick(['chirality centers', 'count centers', 'R or S', 'R or S', 'most stereoisomers', 'enantiomeric excess', 'specific rotation']);
+    if (kind === 'chirality centers' || kind === 'count centers') {
+      const zero = kind === 'count centers' && r.int(0, 3) === 0, mol = zero ? r.pick(gMols) : r.pick(gFlatChiral), F = facts(mol[1]), n = F.n('chirality-centers');
+      if (n === null || F.carbons > 11 || n > 3 || (zero ? n !== 0 || F.carbons < 4 : n < 1)) again();
+      const list = atomList(mol[1], 'chirality-centers');
+      if (kind === 'count centers') {
+        return num({ prompt: 'How many chirality centers does ' + mol[0] + ' have? ' + draw(mol[1], mol[0]),
+          answer: n, hints: ['Check each $sp^3$ carbon: does it carry four different groups?', 'Two branches are different if they differ anywhere along their length, not only at the first atom.'],
+          why: (n === 0 ? gCap(mol[0]) + ' has none: every $sp^3$ carbon in it carries at least two identical groups. ' : gThere(n, 'chirality center', 'chirality centers', list) + ' ') + gCenterRule,
+          meta: { kind: kind, py: "struct('" + mol[1] + "').count('chirality-centers')" } });
+      }
+      return molq({ smiles: mol[1], name: mol[0], what: 'chirality-centers', prompt: 'Click ' + (n > 1 ? 'every chirality center' : 'the chirality center') + ' in ' + mol[0] + '.',
+        hints: ['Check each $sp^3$ carbon: does it carry four different groups?', 'Two branches are different if they differ anywhere along their length, not only at the first atom.'],
+        why: gThere(n, 'chirality center', 'chirality centers', list) + ' ' + gCenterRule, meta: { kind: kind } });
+    }
+    if (kind === 'R or S') {
+      const mol = r.pick(gStereo), cs = gCenters(mol[1]);
+      if (cs.length !== 1 || facts(mol[1]).carbons > 13) again();
+      const c = cs[0];
+      return mc(r, { prompt: 'What is the configuration of the chirality center in this molecule? ' + draw(mol[1], gStereoName(mol, 1)),
+        right: c.desc, wrong: ['R', 'S', 'E', 'Z'].filter(function (x) { return x !== c.desc; }), hints: gCipHints,
+        why: 'From highest to lowest priority, the groups on the center are: ' + gJoin(c.ranked) + '. With the lowest-priority group pointing away, the other three run ' + (c.desc === 'R' ? 'clockwise' : 'counterclockwise') + ', so the center is ' + c.desc +
+          '. E and Z describe double bonds, not chirality centers.',
+        meta: { kind: kind, desc: c.desc } });
+    }
+    if (kind === 'most stereoisomers') {
+      const n = r.int(1, 7);
+      return num({ prompt: 'A compound has ' + n + ' chirality center' + (n > 1 ? 's' : '') + ' and no symmetry that would make any of its stereoisomers identical. What is the maximum number of stereoisomers?',
+        answer: Math.pow(2, n), hints: ['Each chirality center can be R or S, independently of the others.', 'With $n$ centers the maximum is $2^n$.'],
+        why: 'Each center can be R or S, so the maximum is ' + tex('2^{' + n + '} = ' + Math.pow(2, n)) + '. A compound with a meso form has fewer.',
+        meta: { kind: kind, py: '2 ** ' + n } });
+    }
+    if (kind === 'enantiomeric excess') {
+      const pure = r.pick([1, -1]) * r.int(10, 150), ee = r.int(5, 95), obs = roundTo(pure * ee / 100, 1), ans = 100 * obs / pure;
+      return num({ prompt: 'A sample of a chiral compound has a specific rotation of ' + tex(gSigned(obs, 1) + '^\\circ') + '. The pure enantiomer of the same sign has ' + tex('[\\alpha] = ' + gSigned(pure, 0) + '^\\circ') +
+          '. Find the enantiomeric excess, in percent. Give your answer to one decimal place.',
+        answer: ans, dp: 1, unit: '%', hints: ['Enantiomeric excess is the observed specific rotation divided by that of the pure enantiomer, times 100.'],
+        why: tex('\\text{ee} = \\dfrac{' + fx(Math.abs(obs), 1) + '}{' + Math.abs(pure) + '} \\times 100 = ' + fx(ans, 1) + '\\%') + '. The sample holds ' + fx(50 + ans / 2, 1) + '% of the major enantiomer and ' + fx(50 - ans / 2, 1) + '% of the minor one.',
+        meta: { kind: kind, py: '100 * ' + obs + ' / ' + pure } });
+    }
+    const conc = r.pick([0.050, 0.10, 0.20, 0.25, 0.50]), len = r.pick([0.50, 1.0, 2.0]), a = r.pick([1, -1]) * r.int(5, 250) / 10, sr = a / (len * conc);
+    return num({ prompt: 'A solution of a chiral compound at ' + tex(tsg(conc, 2) + '\\ \\text{g/mL}') + ' in a ' + tex(tsg(len, 2) + '\\ \\text{dm}') + ' tube rotates plane-polarized light by ' + tex(gSigned(a, 1) + '^\\circ') +
+        '. Find the specific rotation ' + tex('[\\alpha]') + ' in degrees, with its sign.' + gSF3,
+      answer: sr, sf: 3, hints: ['$[\\alpha] = \\dfrac{\\alpha}{l \\times c}$, with the path length $l$ in dm and the concentration $c$ in g/mL.', 'The specific rotation has the same sign as the observed rotation.'],
+      why: tex('[\\alpha] = \\dfrac{' + gSigned(a, 1) + '}{' + tsg(len, 2) + ' \\times ' + tsg(conc, 2) + '} = ' + (sr < 0 ? '-' : '+') + tsg(Math.abs(sr), 3) + '^\\circ') + '.',
+      meta: { kind: kind, py: a + ' / (' + len + ' * ' + conc + ')' } });
+  };
+
+  // U8-03 stereochemistry: chirality, topicity, prochirality and descriptors
+  G['U8-03'] = function (r) {
+    const kind = r.pick(['chirality centers', 'chirality centers', 'chirality centers', 'R centers', 'R centers', 'R centers', 'S centers', 'S centers', 'S centers', 'E/Z bonds', 'count centers', 'count centers']);
+    if (kind === 'E/Z bonds') {
+      const mol = r.pick(gAlkenes), plain = mol[1].replace(/[\/\\]/g, ''), n = facts(plain).n('ez-bonds');
+      if (!n) again();
+      return molq({ smiles: plain, name: mol[0], what: 'ez-bonds', prompt: 'Click every double bond in ' + mol[0] + ' that can exist as separate E and Z isomers.',
+        hints: ['A double bond gives E and Z isomers only when each of its two carbons carries two different groups.', 'A carbon with two hydrogens, or two identical groups, rules the bond out.'],
+        why: 'A double bond gives E and Z isomers only when each of its two carbons carries two different groups. Here ' + (n === 1 ? 'one double bond passes' : n + ' double bonds pass') + ' that test.', meta: { kind: kind } });
+    }
+    if (kind === 'chirality centers' || kind === 'count centers') {
+      const mol = r.pick(gFlatChiral), F = facts(mol[1]), n = F.n('chirality-centers');
+      if (!n || n < 2) again();
+      const list = atomList(mol[1], 'chirality-centers');
+      if (kind === 'count centers') {
+        return num({ prompt: 'How many chirality centers does ' + mol[0] + ' have? ' + draw(mol[1], mol[0]),
+          answer: n, hints: ['Check each $sp^3$ atom: does it carry four different groups?', 'In a ring, compare the two paths around the ring from the atom: if they differ, they count as different groups.'],
+          why: gThere(n, 'chirality center', 'chirality centers', list) + ' ' + gCenterRule + ' With ' + n + ' centers there can be at most ' + tex('2^{' + n + '} = ' + Math.pow(2, n)) + ' stereoisomers.',
+          meta: { kind: kind, py: "struct('" + mol[1] + "').count('chirality-centers')" } });
+      }
+      return molq({ smiles: mol[1], name: mol[0], what: 'chirality-centers', prompt: 'Click every chirality center in ' + mol[0] + '.',
+        hints: ['Check each $sp^3$ atom: does it carry four different groups?', 'In a ring, compare the two paths around the ring from the atom: if they differ, they count as different groups.'],
+        why: gThere(n, 'chirality center', 'chirality centers', list) + ' ' + gCenterRule, meta: { kind: kind } });
+    }
+    const want = kind === 'R centers' ? 'R' : 'S', mol = r.pick(gStereo), cs = gCenters(mol[1]), hit = cs.filter(function (c) { return c.desc === want; });
+    if (cs.length < 2 || !hit.length || cs.length !== facts(mol[1]).n('chirality-centers')) again();
+    return molq({ smiles: mol[1], name: gStereoName(mol, cs.length), what: want.toLowerCase() + '-centers', all: true,
+      prompt: 'This stereoisomer of ' + mol[0] + ' has ' + cs.length + ' chirality centers. Click every one that has the ' + want + ' configuration.', hints: gCipHints,
+      why: 'Of the ' + cs.length + ' centers, ' + hit.length + (hit.length === 1 ? ' is ' : ' are ') + want + ' and ' + (cs.length - hit.length) + (cs.length - hit.length === 1 ? ' is ' : ' are ') + (want === 'R' ? 'S' : 'R') +
+        '. At each center, rank the four groups by atomic number at the first point of difference, look with the lowest-priority group pointing away from you, and read priorities 1 to 2 to 3: clockwise is R and counterclockwise is S.' +
+        (cs.length === 2 && cs[0].at !== cs[1].at ? ' ' + cs.map(function (c) { return gCap(c.at) + ' is ' + c.desc + '.'; }).join(' ') : ''),
+      meta: { kind: kind } });
+  };
+
+  // proton splitting patterns: [the protons, their neighbors, the number of lines]
+  const gSplit = [['the $\\text{CH}_3$ protons of an ethyl group, $\\text{CH}_3\\text{CH}_2\\text{–O–}$', 'two equivalent protons on the next carbon', 3], ['the $\\text{CH}_2$ protons of an ethyl group, $\\text{CH}_3\\text{CH}_2\\text{–O–}$', 'three equivalent protons on the next carbon', 4],
+    ['the CH proton of an isopropyl group, $(\\text{CH}_3)_2\\text{CH–O–}$', 'six equivalent protons on the two neighboring carbons', 7], ['the $\\text{CH}_3$ protons of an isopropyl group, $(\\text{CH}_3)_2\\text{CH–O–}$', 'one proton on the next carbon', 2],
+    ['the $\\text{CH}_3$ protons of a methyl ketone, $\\text{CH}_3\\text{C(=O)–}$', 'no protons on the next carbon', 1], ['the nine protons of a tert-butyl group, $(\\text{CH}_3)_3\\text{C–}$', 'no protons on the next carbon', 1],
+    ['the $\\text{OCH}_3$ protons of a methyl ester, $\\text{–C(=O)OCH}_3$', 'no protons on the next atom', 1], ['the CH proton of $\\text{CH}_3\\text{CHCl}_2$', 'three equivalent protons on the next carbon', 4],
+    ['the $\\text{CH}_3$ protons of $\\text{CH}_3\\text{CHCl}_2$', 'one proton on the next carbon', 2], ['the $\\text{CH}_2$ protons of $\\text{ClCH}_2\\text{CHCl}_2$', 'one proton on the next carbon', 2],
+    ['the CH proton of $\\text{ClCH}_2\\text{CHCl}_2$', 'two equivalent protons on the next carbon', 3], ['the CH proton of 2-bromopropane, $\\text{CH}_3\\text{CHBrCH}_3$', 'six equivalent protons on the two neighboring carbons', 7],
+    ['the central $\\text{CH}_2$ protons of 1,3-dichloropropane, $\\text{ClCH}_2\\text{CH}_2\\text{CH}_2\\text{Cl}$', 'four equivalent protons on the two neighboring carbons', 5], ['the $\\text{CH}_3$ protons of methylbenzene, $\\text{C}_6\\text{H}_5\\text{CH}_3$', 'no protons on the next carbon', 1]];
+  const gNoCarbonNMR = ['N,N-dimethylformamide'];      // slow rotation about the amide bond makes its two methyl groups different
+
+  // the carbon-13 signals of a compound in words, for a solution
+  const gSignals = function (F) {
+    const p = [];
+    if (F.ch3) p.push(F.ch3 + ' from $\\text{CH}_3$ carbons');
+    if (F.ch2) p.push(F.ch2 + ' from $\\text{CH}_2$ carbons');
+    if (F.ch) p.push(F.ch + ' from CH carbons');
+    if (F.c) p.push(F.c + ' from carbons with no hydrogens');
+    return gList(p);
+  };
+
+  // C15-01 NMR spectroscopy
+  G['C15-01'] = function (r) {
+    const kind = r.pick(['carbon signals', 'carbon signals', 'chemical shift', 'frequency', 'lines', 'unsaturation']);
+    if (kind === 'unsaturation') return gDoU(r, kind, false);
+    if (kind === 'carbon signals') {
+      const mol = r.pick(gMols), F = facts(mol[1]);
+      if (F.unsure || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || F.carbons < 3 || F.carbons > 10) again();
+      return num({ prompt: 'How many signals does the carbon-13 NMR spectrum of ' + mol[0] + ' show? ' + draw(mol[1], mol[0]),
+        answer: F.differentCarbons, hints: ['Each different kind of carbon gives one signal.', 'Carbons that a symmetry operation of the molecule swaps are the same kind and share a signal.'],
+        why: gCap(mol[0]) + ' has ' + F.carbons + ' carbons in ' + F.differentCarbons + ' different environments' + (F.differentCarbons < F.carbons ? ', because symmetry makes some of them equivalent' : ', with no two equivalent') + ': ' + gSignals(F) + '.',
+        meta: { kind: kind, py: "struct('" + mol[1] + "').different_carbons" } });
+    }
+    if (kind === 'chemical shift' || kind === 'frequency') {
+      const mhz = r.pick([60, 90, 200, 300, 400, 500, 600]), hz = Math.round(r.int(50, 1000) / 100 * mhz), ppm = hz / mhz;
+      if (kind === 'chemical shift') {
+        return num({ prompt: 'On a ' + mhz + ' MHz spectrometer a proton resonates ' + hz + ' Hz downfield from TMS. What is its chemical shift in ppm?' + gDP2,
+          answer: ppm, dp: 2, unit: 'ppm', hints: ['Chemical shift in ppm is the shift in Hz divided by the spectrometer frequency in MHz.'],
+          why: tex('\\delta = \\dfrac{' + hz + '\\ \\text{Hz}}{' + mhz + '\\ \\text{MHz}} = ' + fx(ppm, 2)) + ' ppm.',
+          meta: { kind: kind, py: 'chem.nmr_ppm(' + hz + ', ' + mhz + ')' } });
+      }
+      const d = roundTo(ppm, 2), mhz2 = r.pick([60, 90, 200, 300, 400, 500, 600].filter(function (x) { return x !== mhz; }));
+      return num({ prompt: 'A proton has a chemical shift of ' + tex('\\delta\\ ' + fx(d, 2)) + '. How far from TMS, in Hz, does it resonate on a ' + mhz2 + ' MHz spectrometer?' + gSF3,
+        answer: d * mhz2, sf: 3, unit: 'Hz', hints: ['The shift in Hz is the chemical shift in ppm times the spectrometer frequency in MHz.', 'The chemical shift in ppm does not depend on the spectrometer; the shift in Hz does.'],
+        why: tex(fx(d, 2) + '\\ \\text{ppm} \\times ' + mhz2 + '\\ \\text{MHz} = ' + tsg(d * mhz2, 3)) + ' Hz.',
+        meta: { kind: kind, py: 'chem.nmr_hz(' + d + ', ' + mhz2 + ')' } });
+    }
+    const sp = r.pick(gSplit);
+    return num({ prompt: 'In a proton NMR spectrum, how many lines does the signal of ' + sp[0] + ' show? Take neighboring protons three bonds away as the only ones that split it.',
+      answer: sp[2], hints: ['Count the equivalent protons on the neighboring carbons.', 'With $n$ equivalent neighbors the signal has $n + 1$ lines.'],
+      why: 'These protons have ' + sp[1] + ', so the signal has ' + tex((sp[2] - 1) + ' + 1 = ' + sp[2]) + ' line' + (sp[2] > 1 ? 's' : '') + (sp[2] === 1 ? ': a singlet.' : '.'),
+      meta: { kind: kind, py: (sp[2] - 1) + ' + 1' } });
+  };
+
+  // descriptions that add up to a number of degrees of unsaturation: [text, count, elements it needs, carbons it needs]
+  const gDoUParts = [['no rings and no multiple bonds', 0, '', 1], ['one ring and no multiple bonds', 1, '', 3], ['one C=C double bond and no rings', 1, '', 2], ['one C=O double bond and no rings', 1, 'O', 1],
+    ['one ring and one C=O double bond', 2, 'O', 4], ['one C≡C triple bond and no rings', 2, '', 2], ['two C=O double bonds and no rings', 2, 'OO', 2], ['one C≡N triple bond and no rings', 2, 'N', 2],
+    ['two rings and one C=C double bond', 3, '', 5], ['one C≡N triple bond and one ring', 3, 'N', 4], ['three rings and no multiple bonds', 3, '', 6], ['a benzene ring and nothing else unsaturated', 4, '', 6],
+    ['a benzene ring and one C=O double bond', 5, 'O', 7], ['a benzene ring and one other ring', 5, '', 9], ['a benzene ring and one C≡N triple bond', 6, 'N', 7], ['a benzene ring and two C=O double bonds', 6, 'OO', 8],
+    ['a naphthalene ring system (two fused benzene rings)', 7, '', 10]];
+  const gCompoundsU7 = function () { return gMols.filter(function (x) { const F = facts(x[1]); return F.carbons >= 3 && F.carbons <= 12; }); };
+
+  // U7-01 the strategy of structure determination: formulas, hydrogen deficiency and the nitrogen rule
+  G['U7-01'] = function (r) {
+    const kind = r.pick(['from a formula', 'from a formula', 'from a structure', 'what it could be', 'nitrogen rule']);
+    if (kind === 'from a formula') return gDoU(r, kind, true);
+    if (kind === 'from a structure') {
+      const mol = r.pick(gCompoundsU7()), F = facts(mol[1]);
+      return num({ prompt: 'How many degrees of unsaturation does ' + mol[0] + ' have? Count them from the structure. ' + draw(mol[1], mol[0]),
+        answer: F.unsaturation, hints: ['Each ring counts one. Each double bond counts one, and each triple bond two.', 'A benzene ring counts four: one ring and three double bonds.'],
+        why: 'Counting rings and pi bonds in the structure gives ' + F.unsaturation + '. The formula, ' + tex(tf(F.formula)) + ', gives the same number.',
+        meta: { kind: kind, py: "chem.unsaturation('" + F.formula + "')" } });
+    }
+    if (kind === 'what it could be') {
+      const right = r.pick(gDoUParts), d = right[1], c = right[3] + r.int(0, 4), o = (right[2].match(/O/g) || []).length + r.int(0, 1), n = (right[2].match(/N/g) || []).length, h = 2 * c + 2 + n - 2 * d;
+      if (h < 2) again();
+      const wrong = r.shuffle(gDoUParts.filter(function (p) { return p[1] !== d; })).slice(0, 3);
+      const f = gHill({ C: c, H: h, N: n, O: o });
+      return mc(r, { prompt: 'A compound has the formula ' + tex(tf(f)) + '. Which description is consistent with its number of degrees of unsaturation?',
+        right: gCap(right[0]), wrong: wrong.map(function (p) { return gCap(p[0]); }),
+        hints: ['Work out the degrees of unsaturation from the formula: ' + tex('(2c + 2 + n - h - x)/2') + '.', 'A ring or a double bond counts one, a triple bond two, and a benzene ring four.'],
+        why: 'The formula gives ' + tex('\\dfrac{2(' + c + ') + 2 + ' + n + ' - ' + h + '}{2} = ' + d) + ' degree' + (d === 1 ? '' : 's') + ' of unsaturation. Only "' + right[0] + '" adds up to ' + d + ': the others give ' +
+          gList(wrong.map(function (p) { return String(p[1]); })) + '.',
+        meta: { kind: kind } });
+    }
+    const c = r.int(3, 12), o = r.int(0, 3), n = r.int(0, 3), d = r.int(0, 5), h = 2 * c + 2 + n - 2 * d;
+    if (h < Math.max(2, Math.ceil(c / 2))) again();
+    const mass = 12 * c + h + 14 * n + 16 * o, odd = mass % 2 === 1;
+    const opts = ['An odd number of nitrogen atoms', 'An even number of nitrogen atoms, which may be zero', 'Exactly two nitrogen atoms', 'Nothing: the nitrogen rule needs the formula first'];
+    return mc(r, { prompt: 'A compound that contains only C, H, N and O gives a molecular ion at ' + tex('m/z\\ ' + mass) + '. What does the nitrogen rule say about it?',
+      right: odd ? opts[0] : opts[1], wrong: opts.filter(function (x, i) { return i !== (odd ? 0 : 1); }),
+      hints: ['Carbon and oxygen have even masses and even valences; hydrogen has an odd mass and an odd valence.', 'Nitrogen is the odd one out: an even mass with an odd valence.', 'An odd molecular mass means an odd number of nitrogens.'],
+      why: 'The molecular ion has an ' + (odd ? 'odd' : 'even') + ' mass, so the compound has an ' + (odd ? 'odd' : 'even') + ' number of nitrogen atoms' + (odd ? '.' : ', which includes none at all.') + ' One formula that fits is ' + tex(tf(gHill({ C: c, H: h, N: n, O: o }))) + '.',
+      meta: { kind: kind } });
+  };
+
+  // masses of the lightest isotopes in u, as the prompts print them
+  const gIso = { C: ['^{12}\\text{C}', 12.000000], H: ['^{1}\\text{H}', 1.007825], N: ['^{14}\\text{N}', 14.003074], O: ['^{16}\\text{O}', 15.994915], S: ['^{32}\\text{S}', 31.972071], Cl: ['^{35}\\text{Cl}', 34.968853], Br: ['^{79}\\text{Br}', 78.918338] };
+  const gIsoText = function (els) { return gList(els.map(function (e) { return tex(gIso[e][0] + ' = ' + gIso[e][1].toFixed(6)); })) + ' u'; };
+  const gExact = function (f) { const cnt = CH().parseFormula(f); return Object.keys(cnt).reduce(function (t, e) { if (!gIso[e]) again(); return t + cnt[e] * gIso[e][1]; }, 0); };
+  // formulas that share a nominal mass
+  const gIsobars = [['C3H6O', 'C2H2O2', 'C4H10', 'C2H6N2'], ['C4H8O', 'C3H4O2', 'C5H12', 'C3H8N2'], ['C5H10O', 'C4H6O2', 'C6H14', 'C4H10N2'], ['C6H12O', 'C5H8O2', 'C7H16', 'C5H12N2', 'C4H4O3'],
+    ['C7H8O', 'C6H4O2', 'C8H12', 'C6H8N2'], ['C8H10O', 'C7H6O2', 'C7H10N2', 'C9H14', 'C4H10O4'], ['C8H8O2', 'C9H12O', 'C10H16', 'C7H8N2O', 'C5H12O4'], ['C9H10O2', 'C10H14O', 'C8H6O3', 'C11H18', 'C9H14N2'],
+    ['C10H12O', 'C9H8O2', 'C11H16', 'C9H12N2']];
+
+  // U7-02 mass spectrometry: the molecular ion, isotope patterns and accurate masses
+  G['U7-02'] = function (r) {
+    const kind = r.pick(['monoisotopic mass', 'M+2 height', 'M+1 height', 'carbons from M+1', 'formula from mass']);
+    if (kind === 'monoisotopic mass') {
+      const mol = r.pick(gCompoundsU7()), f = facts(mol[1]).formula, cnt = CH().parseFormula(f), els = ['C', 'H', 'N', 'O', 'S', 'Cl', 'Br'].filter(function (e) { return cnt[e]; }), mass = gExact(f);
+      if (Math.abs(mass - CH().monoisotopicMass(f)) > 2e-5) throw new Error('monoisotopic mass of ' + f);
+      return num({ prompt: 'Calculate the monoisotopic mass of ' + mol[0] + ', ' + tex(tf(f)) + ': the mass of a molecule built from the lightest isotope of each element. Use ' + gIsoText(els) + '. Give your answer to four decimal places.',
+        answer: mass, dp: 4, unit: 'u', hints: ['Multiply the mass of each isotope by the number of atoms of that element, then add.', 'Keep all the decimal places until the end: accurate masses are compared in the fourth decimal place.'],
+        why: tex(els.map(function (e) { return cnt[e] + '(' + gIso[e][1].toFixed(6) + ')'; }).join(' + ') + ' = ' + fx(mass, 4)) + ' u. The average molar mass, ' + fx(mm(f), 2) + ' g/mol, is larger because it includes the heavier isotopes.',
+        meta: { kind: kind, py: "chem.monoisotopic_mass('" + f + "')" } });
+    }
+    if (kind === 'M+2 height') {
+      const nCl = r.int(0, 3), nBr = r.int(0, 2);
+      if (nCl + nBr === 0 || nCl + nBr > 3) again();
+      const ratio = 100 * (nCl * 24.2 / 75.8 + nBr * 49.3 / 50.7);
+      const has = gList([nCl ? (nCl === 1 ? 'one chlorine atom' : ['', '', 'two', 'three'][nCl] + ' chlorine atoms') : '', nBr ? (nBr === 1 ? 'one bromine atom' : 'two bromine atoms') : ''].filter(function (x) { return x; }));
+      const ab = gList([nCl ? 'chlorine is 75.8% $^{35}\\text{Cl}$ and 24.2% $^{37}\\text{Cl}$' : '', nBr ? 'bromine is 50.7% $^{79}\\text{Br}$ and 49.3% $^{81}\\text{Br}$' : ''].filter(function (x) { return x; }));
+      const terms = [nCl ? nCl + ' \\times \\dfrac{24.2}{75.8}' : '', nBr ? nBr + ' \\times \\dfrac{49.3}{50.7}' : ''].filter(function (x) { return x; }).join(' + ');
+      return num({ prompt: 'A molecule contains ' + has + ' and no other element with an abundant heavy isotope. Taking the M peak as 100, find the height of the M+2 peak. In nature, ' + ab + '.' + gSF3,
+        answer: ratio, sf: 3, hints: ['The M peak comes from molecules in which every halogen atom is the light isotope.', 'The M+2 peak comes from molecules with exactly one heavy halogen atom, which can sit at any of the halogen positions.',
+          'For each halogen atom, add the ratio of heavy to light abundance.'],
+        why: 'Each halogen atom adds the ratio of its heavy to its light isotope: ' + tex('100 \\times \\left(' + terms + '\\right) = ' + tsg(ratio, 3)) + '.' +
+          (nCl === 1 && !nBr ? ' One chlorine gives the familiar 3 to 1 pair of peaks.' : nBr === 1 && !nCl ? ' One bromine gives the familiar pair of nearly equal peaks.' : ''),
+        meta: { kind: kind, py: '100 * (' + nCl + ' * 24.2 / 75.8 + ' + nBr + ' * 49.3 / 50.7)' } });
+    }
+    if (kind === 'M+1 height') {
+      const n = r.int(3, 30);
+      return num({ prompt: 'Estimate the height of the M+1 peak, taking the M peak as 100, for a compound with ' + n + ' carbon atoms. Count only carbon-13, which is 1.1% of natural carbon. Give your answer to one decimal place.',
+        answer: 1.1 * n, dp: 1, hints: ['Each carbon atom has a 1.1% chance of being carbon-13.', 'The M+1 peak is about 1.1% of M for every carbon in the molecule.'],
+        why: tex(n + ' \\times 1.1 = ' + fx(1.1 * n, 1)) + '. Hydrogen, nitrogen and oxygen add only a little more.',
+        meta: { kind: kind, py: '1.1 * ' + n } });
+    }
+    if (kind === 'carbons from M+1') {
+      const n = r.int(4, 24), m1 = roundTo(1.1 * n + r.int(-2, 2) / 10, 1);
+      if (Math.abs(m1 / 1.1 - n) > 0.3) again();
+      return num({ prompt: 'In a mass spectrum the M peak has height 100 and the M+1 peak has height ' + fx(m1, 1) + '. Taking 1.1 per carbon atom and ignoring other elements, how many carbon atoms does the molecule contain?',
+        answer: n, hints: ['The M+1 peak is about 1.1% of M for every carbon in the molecule.', 'Divide the M+1 height by 1.1 and round to a whole number.'],
+        why: tex(fx(m1, 1) + ' / 1.1 = ' + fx(m1 / 1.1, 1)) + ', so the molecule has ' + n + ' carbon atoms.',
+        meta: { kind: kind, py: 'round(' + m1 + ' / 1.1)' } });
+    }
+    const set = r.pick(gIsobars), right = r.pick(set), others = r.shuffle(set.filter(function (f) { return f !== right; })).slice(0, 3), all = [right].concat(others);
+    const masses = all.map(gExact), nominal = Math.round(masses[0]);
+    if (masses.some(function (m) { return Math.round(m) !== nominal; }) || !spread(masses, 5e-5)) throw new Error('isobar set ' + set.join(' '));
+    const els = ['C', 'H', 'N', 'O'].filter(function (e) { return all.some(function (f) { return CH().parseFormula(f)[e]; }); });
+    return mc(r, { prompt: 'An accurate mass measurement gives a molecular ion at ' + tex('m/z\\ ' + fx(masses[0], 4)) + '. Which formula fits? Use ' + gIsoText(els) + '.',
+      right: tex(tf(right)), wrong: others.map(function (f) { return tex(tf(f)); }),
+      hints: ['All four formulas have the same whole-number mass, ' + nominal + '. They differ in the decimal places.', 'Work out the monoisotopic mass of each formula to four decimal places and compare.',
+        'Hydrogen lies a little above a whole number and oxygen a little below, so a formula rich in hydrogen has the larger mass.'],
+      why: 'The monoisotopic masses are ' + gList(all.map(function (f, i) { return tex(tf(f) + '\\ ' + fx(masses[i], 4)); })) + '. Only ' + tex(tf(right)) + ' matches ' + fx(masses[0], 4) + '.',
+      meta: { kind: kind } });
+  };
+
+  // compounds the carbon-13 lesson already uses in its own examples, records and questions
+  const gUsedU708 = ['ethyl acetate'];
+  const gDept = { 'methyl-carbons': ['every $\\text{CH}_3$ carbon', 'A $\\text{CH}_3$ carbon gives a positive peak in DEPT-135 and no peak in DEPT-90.', 'CH3'],
+    'methylene-carbons': ['every carbon that gives a negative peak in a DEPT-135 spectrum', 'Only $\\text{CH}_2$ carbons point down in DEPT-135.', 'CH2'],
+    'methine-carbons': ['every carbon that gives a peak in a DEPT-90 spectrum', 'Only CH carbons appear in DEPT-90. Aromatic CH carbons count.', 'CH'],
+    'carbons-without-hydrogens': ['every carbon that is missing from all the DEPT spectra', 'A carbon with no hydrogens on it gives a signal in the ordinary carbon-13 spectrum and none in any DEPT spectrum.', 'C'] };
+
+  // U7-08 carbon-13 NMR and DEPT
+  G['U7-08'] = function (r) {
+    const kind = r.pick(['signals', 'signals', 'DEPT click', 'DEPT click', 'DEPT-135 negative', 'DEPT-90']);
+    const mol = r.pick(gMols), F = facts(mol[1]);
+    if (F.unsure || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || gUsedU708.indexOf(mol[0]) >= 0 || F.carbons < 4) again();
+    if (kind === 'signals') {
+      return num({ prompt: 'How many signals does the proton-decoupled carbon-13 NMR spectrum of ' + mol[0] + ' show? ' + draw(mol[1], mol[0]),
+        answer: F.differentCarbons, hints: ['Each different kind of carbon gives one signal, whatever the number of hydrogens on it.', 'Look for a mirror plane or an axis: carbons that it swaps share a signal.'],
+        why: gCap(mol[0]) + ' has ' + F.carbons + ' carbons in ' + F.differentCarbons + ' different environments' + (F.differentCarbons < F.carbons ? ', because symmetry makes some of them equivalent' : ', with no two equivalent') + ': ' + gSignals(F) + '.',
+        meta: { kind: kind, py: "struct('" + mol[1] + "').different_carbons" } });
+    }
+    if (kind === 'DEPT click') {
+      const what = r.pick(Object.keys(gDept)), n = F.n(what);
+      if (!n) again();
+      return molq({ smiles: mol[1], name: mol[0], what: what, most: 0.7, all: true, prompt: 'In the structure of ' + mol[0] + ', click ' + gDept[what][0] + '.',
+        hints: ['Count the hydrogens on each carbon: a skeletal drawing leaves them out, so work them out from the bonds.', gDept[what][1]],
+        why: gDept[what][1] + ' ' + gThere(n, 'such carbon', 'such carbons', atomList(mol[1], what)), meta: { kind: kind + ': ' + gDept[what][2] } });
+    }
+    const neg = kind === 'DEPT-135 negative', n = neg ? F.ch2 : F.ch;
+    if (n === 0 && r.int(0, 2) > 0) again();
+    return num({ prompt: (neg ? 'How many signals point down (negative peaks) in the DEPT-135 spectrum of ' : 'How many signals appear in the DEPT-90 spectrum of ') + mol[0] + '? ' + draw(mol[1], mol[0]),
+      answer: n, hints: [neg ? 'Only $\\text{CH}_2$ carbons give negative peaks in DEPT-135.' : 'Only CH carbons appear in DEPT-90. Aromatic CH carbons count.', 'Equivalent carbons share one signal: count different environments, not atoms.'],
+      why: gCap(mol[0]) + ' has ' + F.differentCarbons + ' carbon signals: ' + gSignals(F) + '. ' + (neg ? 'The $\\text{CH}_2$ signals are the ones that point down in DEPT-135' : 'The CH signals are the ones that appear in DEPT-90') + ', so the answer is ' + n + '.',
+      meta: { kind: kind, py: "struct('" + mol[1] + "')." + (neg ? 'ch2_signals' : 'ch_signals') } });
+  };
+
+  // ---------- biochemistry (C16): amino acids, enzyme kinetics and inhibition ----------
+  // amino acids with the pKa values biochemistry tables give: [name, alpha-carboxyl, alpha-amino, side chain, 'acid' or 'base' for the side chain]
+  const gAA = [['glycine', 2.34, 9.60], ['alanine', 2.34, 9.69], ['valine', 2.32, 9.62], ['leucine', 2.36, 9.60], ['isoleucine', 2.36, 9.68], ['serine', 2.21, 9.15], ['threonine', 2.11, 9.62], ['phenylalanine', 1.83, 9.13],
+    ['methionine', 2.28, 9.21], ['proline', 1.99, 10.96], ['asparagine', 2.02, 8.80], ['glutamine', 2.17, 9.13], ['tryptophan', 2.38, 9.39],
+    ['aspartic acid', 1.88, 9.60, 3.65, 'acid'], ['glutamic acid', 2.19, 9.67, 4.25, 'acid'], ['histidine', 1.82, 9.17, 6.00, 'base'], ['lysine', 2.18, 8.95, 10.53, 'base'], ['arginine', 2.17, 9.04, 12.48, 'base']];
+  // ionizable side chains: [group, amino acid, pKa, charge of the protonated form]
+  const gSideChains = [['imidazole side chain', 'histidine', 6.00, 1], ['thiol side chain', 'cysteine', 8.18, 0], ['amino side chain', 'lysine', 10.53, 1], ['phenol side chain', 'tyrosine', 10.07, 0],
+    ['carboxyl side chain', 'glutamic acid', 4.25, 0], ['carboxyl side chain', 'aspartic acid', 3.65, 0]];
+  const gPKs = function (a) { return fx(a[1], 2) + ' (alpha-carboxyl)' + (a[3] != null ? ', ' : ' and ') + fx(a[2], 2) + ' (alpha-amino)' + (a[3] != null ? ' and ' + fx(a[3], 2) + ' (side chain)' : ''); };
+  const gChargeTex = function (z) { return z === 0 ? '$0$' : '$' + (z > 0 ? '+' : '-') + Math.abs(z) + '$'; };
+
+  // C16-01 amino acids and protein structure
+  G['C16-01'] = function (r) {
+    const kind = r.pick(['isoelectric point', 'isoelectric point', 'net charge', 'ratio of forms', 'fraction protonated']);
+    if (kind === 'isoelectric point') {
+      const a = r.pick(gAA), lo = a[4] === 'base' ? a[2] : a[1], hi = a[4] === 'acid' ? a[3] : a[4] === 'base' ? a[3] : a[2], pI = (lo + hi) / 2;
+      const why = a[4] === 'acid' ? 'The form with no net charge has one carboxyl group ionized. It lies between the two carboxyl pKa values, so' : a[4] === 'base' ? 'The form with no net charge has lost the proton of its alpha-carboxyl group and one more. It lies between the two highest pKa values, so'
+        : 'With no ionizable side chain, the form with no net charge (the zwitterion) lies between the two pKa values, so';
+      return num({ prompt: gCap(a[0]) + ' has pKa values of ' + gPKs(a) + '. What is its isoelectric point?' + gDP2,
+        answer: pI, dp: 2, hints: ['The isoelectric point is the average of the two pKa values on either side of the form with no net charge.',
+          a[4] === 'acid' ? 'An acidic amino acid has no net charge when just one of its two carboxyl groups is ionized.' : a[4] === 'base' ? 'A basic amino acid has no net charge only after its alpha-carboxyl group and one of its two positive groups have lost a proton.'
+            : 'With no ionizable side chain, average the alpha-carboxyl and alpha-amino pKa values.'],
+        why: why + ' ' + tex('\\text{pI} = \\dfrac{' + fx(lo, 2) + ' + ' + fx(hi, 2) + '}{2} = ' + fx(pI, 2)) + '.',
+        meta: { kind: kind + (a[4] ? ' ' + a[4] : ''), py: 'chem.isoelectric_point([(' + a[1] + ', 0), (' + a[2] + ', 1)' + (a[3] != null ? ', (' + a[3] + ', ' + (a[4] === 'base' ? 1 : 0) + ')' : '') + '])' } });
+    }
+    if (kind === 'net charge') {
+      const a = r.pick(gAA), pH = r.pick([1.0, 3.0, 5.0, 7.0, 8.0, 11.0, 13.0]), pks = [a[1], a[2]].concat(a[3] != null ? [a[3]] : []);
+      if (pks.some(function (p) { return Math.abs(p - pH) < 1.2; })) again();
+      const z = (pH > a[1] ? -1 : 0) + (pH < a[2] ? 1 : 0) + (a[4] === 'acid' ? (pH > a[3] ? -1 : 0) : a[4] === 'base' ? (pH < a[3] ? 1 : 0) : 0);
+      const others = r.shuffle([-2, -1, 0, 1, 2].filter(function (v) { return v !== z; })).slice(0, 3);
+      const parts = ['the alpha-carboxyl group is ' + (pH > a[1] ? 'ionized ($-1$)' : 'protonated ($0$)'), 'the alpha-amino group is ' + (pH < a[2] ? 'protonated ($+1$)' : 'neutral ($0$)')];
+      if (a[4] === 'acid') parts.push('the side-chain carboxyl group is ' + (pH > a[3] ? 'ionized ($-1$)' : 'protonated ($0$)'));
+      if (a[4] === 'base') parts.push('the side chain is ' + (pH < a[3] ? 'protonated ($+1$)' : 'neutral ($0$)'));
+      return mc(r, { prompt: gCap(a[0]) + ' has pKa values of ' + gPKs(a) + '. What is the net charge of its main form at pH ' + fx(pH, 1) + '?',
+        right: gChargeTex(z), wrong: others.map(gChargeTex),
+        hints: ['Take each ionizable group in turn: below its pKa it holds its proton, above its pKa it has lost it.', 'A carboxyl group is 0 with its proton and $-1$ without. An amino group is $+1$ with its proton and 0 without.'],
+        why: 'At pH ' + fx(pH, 1) + ' ' + gList(parts) + '. The net charge is ' + gChargeTex(z) + '.',
+        meta: { kind: kind } });
+    }
+    if (kind === 'ratio of forms') {
+      const a = r.pick(gAA), carboxyl = r.int(0, 1) === 1, pK = carboxyl ? a[1] : a[2], d = r.int(-150, 150) / 100;
+      if (Math.abs(d) < 0.1) again();
+      const pH = roundTo(pK + d, 2), ratio = Math.pow(10, pH - pK);
+      const top = carboxyl ? '[\\text{COO}^-]' : '[\\text{NH}_2]', bot = carboxyl ? '[\\text{COOH}]' : '[\\text{NH}_3^+]';
+      return num({ prompt: 'The alpha-' + (carboxyl ? 'carboxyl' : 'amino') + ' group of ' + a[0] + ' has a pKa of ' + fx(pK, 2) + '. At pH ' + fx(pH, 2) + ', what is the ratio ' + tex(top + '/' + bot) + '?' + gSF3 + gSci(ratio, 3),
+        answer: ratio, sf: 3, hints: ['Use the Henderson-Hasselbalch equation: $\\text{pH} = \\text{p}K_a + \\log([\\text{base}]/[\\text{acid}])$.', 'The ratio is $10^{\\text{pH} - \\text{p}K_a}$.'],
+        why: tex('\\dfrac{' + top + '}{' + bot + '} = 10^{' + fx(pH, 2) + ' - ' + fx(pK, 2) + '} = 10^{' + fx(pH - pK, 2) + '} = ' + tsg(ratio, 3)) + '.',
+        meta: { kind: kind, py: '10 ** (' + pH + ' - ' + pK + ')' } });
+    }
+    const s = r.pick(gSideChains), d = r.int(-150, 150) / 100, pH = roundTo(s[2] + d, 1);
+    if (Math.abs(pH - s[2]) < 0.05) again();
+    const f = 1 / (1 + Math.pow(10, pH - s[2]));
+    return num({ prompt: 'The ' + s[0] + ' of ' + s[1] + ' has a pKa of about ' + fx(s[2], 2) + '. What fraction of these side chains is protonated at pH ' + fx(pH, 1) + '? Give your answer as a decimal to three decimal places.',
+      answer: f, dp: 3, hints: ['The ratio of deprotonated to protonated forms is $10^{\\text{pH} - \\text{p}K_a}$.', 'The fraction protonated is $\\dfrac{1}{1 + 10^{\\text{pH} - \\text{p}K_a}}$.'],
+      why: tex('10^{' + fx(pH, 1) + ' - ' + fx(s[2], 2) + '} = ' + tsg(Math.pow(10, pH - s[2]), 3)) + ', so the fraction protonated is ' + tex('\\dfrac{1}{1 + ' + tsg(Math.pow(10, pH - s[2]), 3) + '} = ' + fx(f, 3)) + '. ' +
+        (pH < s[2] ? 'Below the pKa more than half is protonated.' : 'Above the pKa less than half is protonated.'),
+      meta: { kind: kind, py: '1 / (1 + 10 ** (' + pH + ' - ' + s[2] + '))' } });
+  };
+
+  const gUmol = '\\ \\mu\\text{mol/min}', gmM = '\\ \\text{mM}';
+
+  // C16-03 enzyme kinetics
+  G['C16-03'] = function (r) {
+    const kind = r.pick(['velocity', 'substrate for a fraction', 'turnover number', 'maximum velocity', 'catalytic efficiency']);
+    const Km = r.pick([0.20, 0.50, 1.0, 1.5, 2.0, 2.5, 4.0, 5.0, 8.0, 10, 12, 20]), Vmax = r.int(4, 100) * 5;
+    if (kind === 'velocity' || kind === 'maximum velocity') {
+      const S = roundTo(Km * r.pick([0.2, 0.25, 0.5, 1.5, 2, 3, 4, 5, 9]), 2), v = Vmax * S / (Km + S);
+      if (kind === 'velocity') {
+        return num({ prompt: 'An enzyme has ' + tex('V_\\text{max} = ' + Vmax + gUmol) + ' and ' + tex('K_m = ' + tsg(Km, 2) + gmM) + '. Find the velocity at ' + tex('[S] = ' + tsg(S, 2) + gmM) + ', in μmol/min.' + gSF3,
+          answer: v, sf: 3, unit: 'μmol/min', hints: ['Use the Michaelis-Menten equation: $v = \\dfrac{V_\\text{max}[S]}{K_m + [S]}$.', 'Keep $K_m$ and $[S]$ in the same unit.'],
+          why: tex('v = \\dfrac{' + Vmax + ' \\times ' + tsg(S, 2) + '}{' + tsg(Km, 2) + ' + ' + tsg(S, 2) + '} = ' + tsg(v, 3)) + ' μmol/min, which is ' + fx(100 * v / Vmax, 0) + '% of $V_\\text{max}$.',
+          meta: { kind: kind, py: 'chem.michaelis_menten(' + S + ', ' + Vmax + ', ' + Km + ')' } });
+      }
+      const vp = Number(sg(v, 3)), Vm = vp * (Km + S) / S;
+      return num({ prompt: 'An enzyme with ' + tex('K_m = ' + tsg(Km, 2) + gmM) + ' has a velocity of ' + tex(tsg(vp, 3) + gUmol) + ' at ' + tex('[S] = ' + tsg(S, 2) + gmM) + '. Find ' + tex('V_\\text{max}') + ' in μmol/min.' + gSF3,
+        answer: Vm, sf: 3, unit: 'μmol/min', hints: ['Rearrange the Michaelis-Menten equation for $V_\\text{max}$.', '$V_\\text{max} = v\\,\\dfrac{K_m + [S]}{[S]}$.'],
+        why: tex('V_\\text{max} = ' + tsg(vp, 3) + ' \\times \\dfrac{' + tsg(Km, 2) + ' + ' + tsg(S, 2) + '}{' + tsg(S, 2) + '} = ' + tsg(Vm, 3)) + ' μmol/min.',
+        meta: { kind: kind, py: vp + ' * (' + Km + ' + ' + S + ') / ' + S } });
+    }
+    if (kind === 'substrate for a fraction') {
+      const pct = r.pick([10, 20, 25, 40, 60, 75, 80, 90, 95]), f = pct / 100, S = f * Km / (1 - f);
+      return num({ prompt: 'An enzyme has ' + tex('K_m = ' + tsg(Km, 2) + gmM) + '. What substrate concentration, in mM, gives ' + pct + '% of ' + tex('V_\\text{max}') + '?' + gSF3,
+        answer: S, sf: 3, unit: 'mM', hints: ['Set $v/V_\\text{max} = \\dfrac{[S]}{K_m + [S]}$ equal to the fraction wanted.', 'Solving for $[S]$ gives $[S] = \\dfrac{f}{1 - f}K_m$.'],
+        why: tex('[S] = \\dfrac{' + fx(f, 2) + '}{1 - ' + fx(f, 2) + '} \\times ' + tsg(Km, 2) + ' = ' + tsg(S, 3)) + ' mM. At $[S] = K_m$ the velocity is exactly half of $V_\\text{max}$.',
+        meta: { kind: kind, py: pct + ' / 100 / (1 - ' + pct + ' / 100) * ' + Km } });
+    }
+    if (kind === 'turnover number') {
+      const Vm = r.int(2, 180) * 5, Et = r.pick([0.010, 0.020, 0.050, 0.10, 0.25, 0.40, 0.50, 1.0, 2.0]), kcat = Vm / Et;
+      return num({ prompt: 'At saturating substrate a reaction runs at ' + tex('V_\\text{max} = ' + Vm + '\\ \\mu\\text{M/s}') + ' with a total enzyme concentration of ' + tex(tsg(Et, 2) + '\\ \\mu\\text{M}') + '. Find ' + tex('k_\\text{cat}') + ' in ' + tex('\\text{s}^{-1}') + '.' + gSF3 + gSci(kcat, 3),
+        answer: kcat, sf: 3, unit: 's^-1', hints: ['At saturation every enzyme molecule is working, so $V_\\text{max} = k_\\text{cat}[E]_t$.', 'Divide $V_\\text{max}$ by the total enzyme concentration, in the same concentration unit.'],
+        why: tex('k_\\text{cat} = \\dfrac{V_\\text{max}}{[E]_t} = \\dfrac{' + Vm + '}{' + tsg(Et, 2) + '} = ' + tsg(kcat, 3) + '\\ \\text{s}^{-1}') + ': each enzyme molecule turns over that many substrate molecules every second.',
+        meta: { kind: kind, py: Vm + ' / ' + Et } });
+    }
+    const kcat = r.pick([1.5, 12, 40, 150, 400, 1000, 2500, 14000]), KmU = r.pick([2.0, 5.0, 12, 25, 40, 95, 150, 400, 2500]), eff = kcat / (KmU * 1e-6);
+    return num({ prompt: 'An enzyme has ' + tex('k_\\text{cat} = ' + kcat + '\\ \\text{s}^{-1}') + ' and ' + tex('K_m = ' + tsg(KmU, 2) + '\\ \\mu\\text{M}') + '. Find its catalytic efficiency, ' + tex('k_\\text{cat}/K_m') + ', in ' + tex('\\text{M}^{-1}\\text{s}^{-1}') +
+        '.' + gSF2 + ' Type a power of ten as, for example, 1.6e7.',
+      answer: eff, sf: 2, unit: 'M^-1 s^-1', hints: ['Convert $K_m$ from μM to M first: $1\\ \\mu\\text{M} = 10^{-6}\\ \\text{M}$.', 'Then divide $k_\\text{cat}$ by $K_m$.'],
+      why: tex('\\dfrac{k_\\text{cat}}{K_m} = \\dfrac{' + kcat + '}{' + tsg(KmU * 1e-6, 2) + '} = ' + tsg(eff, 2) + '\\ \\text{M}^{-1}\\text{s}^{-1}') + '. Values near ' + tex('10^8') + ' to ' + tex('10^9') + ' mean the enzyme is limited only by how fast substrate can diffuse to it.',
+      meta: { kind: kind, py: kcat + ' / (' + KmU + ' * 1e-6)' } });
+  };
+
+  const gLBx = '\\ \\text{mM}^{-1}', gLBy = '\\ \\text{min}/\\mu\\text{mol}';
+  // how a Lineweaver-Burk line changes, and what that means
+  const gInhib = [['Competitive inhibitor', 'has the same y-intercept as the control but a steeper slope', 'The y-intercept, $1/V_\\text{max}$, is unchanged, so $V_\\text{max}$ is unchanged; the steeper slope means a higher apparent $K_m$. More substrate can outcompete the inhibitor.'],
+    ['Competitive inhibitor', 'crosses the y-axis at the same point as the control, and crosses the x-axis closer to the origin', 'The same y-intercept means the same $V_\\text{max}$. An x-intercept, $-1/K_m$, closer to zero means a higher apparent $K_m$.'],
+    ['Uncompetitive inhibitor', 'is parallel to the control line and lies above it', 'A parallel line has the same slope, $K_m/V_\\text{max}$, with a higher y-intercept: $V_\\text{max}$ and the apparent $K_m$ fall by the same factor. The inhibitor binds only the enzyme-substrate complex.'],
+    ['Uncompetitive inhibitor', 'has the same slope as the control but a higher y-intercept and an x-intercept farther from the origin', 'The same slope with a higher y-intercept means $V_\\text{max}$ and the apparent $K_m$ both fall by the same factor.'],
+    ['Pure noncompetitive inhibitor', 'crosses the x-axis at the same point as the control but has a higher y-intercept', 'The same x-intercept, $-1/K_m$, means $K_m$ is unchanged; the higher y-intercept means a lower $V_\\text{max}$. More substrate cannot restore the velocity.'],
+    ['Pure noncompetitive inhibitor', 'has a steeper slope and a higher y-intercept than the control, and the two lines meet on the x-axis', 'Lines that meet on the x-axis share $-1/K_m$, so $K_m$ is unchanged, while the higher y-intercept means a lower $V_\\text{max}$.'],
+    ['Not an inhibitor: the velocity has gone up', 'crosses the x-axis at the same point as the control but has a lower y-intercept', 'A lower y-intercept, $1/V_\\text{max}$, means a higher $V_\\text{max}$: the compound speeds the enzyme up, so it is an activator and not an inhibitor.']];
+
+  // C16-04 enzyme regulation and inhibition
+  G['C16-04'] = function (r) {
+    const kind = r.pick(['Vmax from the intercept', 'Km from the intercept', 'Km from two points', 'apparent Km', 'apparent Vmax', 'kind of inhibitor']);
+    if (kind === 'kind of inhibitor') {
+      const s = r.pick(gInhib), names = ['Competitive inhibitor', 'Uncompetitive inhibitor', 'Pure noncompetitive inhibitor', 'Not an inhibitor: the velocity has gone up'];
+      return mc(r, { prompt: 'A compound is added to an enzyme assay. On a Lineweaver-Burk plot, the new line ' + s[1] + '. What is the compound?',
+        right: s[0], wrong: names.filter(function (n) { return n !== s[0]; }),
+        hints: ['The y-intercept is $1/V_\\text{max}$ and the x-intercept is $-1/K_m$.', 'Decide what has happened to $V_\\text{max}$ and to the apparent $K_m$, then match the pattern.'],
+        why: s[2], meta: { kind: kind + ': ' + s[0] } });
+    }
+    if (kind === 'Vmax from the intercept') {
+      const Vm = r.pick([20, 25, 40, 50, 80, 100, 125, 200, 250, 400, 500]), b = 1 / Vm;
+      return num({ prompt: 'A Lineweaver-Burk plot crosses the y-axis at ' + tex(gMin(b) + gLBy) + '. Find ' + tex('V_\\text{max}') + ' in μmol/min.' + gSF3,
+        answer: Vm, sf: 3, unit: 'μmol/min', hints: ['The y-intercept of a Lineweaver-Burk plot is $1/V_\\text{max}$.'],
+        why: tex('V_\\text{max} = \\dfrac{1}{' + gMin(b) + '} = ' + tsg(Vm, 3)) + ' μmol/min.',
+        meta: { kind: kind, py: '1 / ' + b } });
+    }
+    if (kind === 'Km from the intercept') {
+      const Km = r.pick([0.20, 0.25, 0.40, 0.50, 0.80, 1.0, 1.25, 2.0, 2.5, 4.0, 5.0, 8.0, 10]), x = -1 / Km;
+      return num({ prompt: 'A Lineweaver-Burk line crosses the x-axis at ' + tex('-' + gMin(1 / Km) + gLBx) + '. Find ' + tex('K_m') + ' in mM.' + gSF3,
+        answer: Km, sf: 3, unit: 'mM', hints: ['The x-intercept of a Lineweaver-Burk plot is $-1/K_m$.'],
+        why: tex('K_m = \\dfrac{-1}{-' + gMin(1 / Km) + '} = ' + tsg(Km, 3)) + ' mM.',
+        meta: { kind: kind, py: '-1 / ' + x } });
+    }
+    if (kind === 'Km from two points') {
+      const Vm = r.pick([20, 25, 40, 50, 100, 200]), Km = r.pick([0.50, 1.0, 2.0, 2.5, 4.0, 5.0, 10]), xs = r.shuffle([0.10, 0.20, 0.25, 0.40, 0.50, 0.80, 1.0]).slice(0, 2).sort(function (p, q) { return p - q; });
+      const ys = xs.map(function (x) { return Number(((Km * x + 1) / Vm).toPrecision(8)); });
+      if (ys.some(function (y) { return String(y).length > 7; })) again();
+      const slope = (ys[1] - ys[0]) / (xs[1] - xs[0]), icpt = ys[0] - slope * xs[0], found = slope / icpt;
+      return num({ prompt: 'A Lineweaver-Burk line passes through ' + tex('(1/[S],\\ 1/v) = (' + xs[0] + ',\\ ' + ys[0] + ')') + ' and ' + tex('(' + xs[1] + ',\\ ' + ys[1] + ')') + ', with ' + tex('[S]') + ' in mM and ' + tex('v') + ' in μmol/min. Find ' + tex('K_m') + ' in mM.' + gSF3,
+        answer: found, sf: 3, unit: 'mM', hints: ['Find the slope of the line from the two points.', 'Find the y-intercept from the slope and one point: it equals $1/V_\\text{max}$.', 'The slope is $K_m/V_\\text{max}$, so $K_m$ is the slope divided by the y-intercept.'],
+        why: 'Slope: ' + tex('\\dfrac{' + ys[1] + ' - ' + ys[0] + '}{' + xs[1] + ' - ' + xs[0] + '} = ' + tsg(slope, 3)) + '. Intercept: ' + tex(ys[0] + ' - ' + tsg(slope, 3) + ' \\times ' + xs[0] + ' = ' + tsg(icpt, 3)) + '. ' +
+          tex('K_m = \\dfrac{' + tsg(slope, 3) + '}{' + tsg(icpt, 3) + '} = ' + tsg(found, 3)) + ' mM, and ' + tex('V_\\text{max} = 1/' + tsg(icpt, 3) + ' = ' + tsg(1 / icpt, 3)) + ' μmol/min.',
+        meta: { kind: kind, py: '(lambda s: s / (' + ys[0] + ' - s * ' + xs[0] + '))((' + ys[1] + ' - ' + ys[0] + ') / (' + xs[1] + ' - ' + xs[0] + '))' } });
+    }
+    const I = r.pick([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10, 15, 20]), Ki = r.pick([0.50, 1.0, 2.0, 2.5, 4.0, 5.0, 10]), factor = 1 + I / Ki;
+    if (kind === 'apparent Km') {
+      const Km = r.pick([0.20, 0.50, 1.0, 1.5, 2.0, 2.5, 4.0, 5.0, 8.0]), app = Km * factor;
+      return num({ prompt: 'An enzyme has ' + tex('K_m = ' + tsg(Km, 2) + gmM) + '. A competitive inhibitor is present at ' + tex(tsg(I, 2) + '\\ \\mu\\text{M}') + ' and has ' + tex('K_i = ' + tsg(Ki, 2) + '\\ \\mu\\text{M}') + '. Find the apparent ' + tex('K_m') + ' in mM.' + gSF3,
+        answer: app, sf: 3, unit: 'mM', hints: ['A competitive inhibitor raises the apparent $K_m$ and leaves $V_\\text{max}$ alone.', 'Apparent $K_m = K_m\\left(1 + \\dfrac{[I]}{K_i}\\right)$.'],
+        why: tex('K_m^\\text{app} = ' + tsg(Km, 2) + ' \\times \\left(1 + \\dfrac{' + tsg(I, 2) + '}{' + tsg(Ki, 2) + '}\\right) = ' + tsg(Km, 2) + ' \\times ' + tsg(factor, 3) + ' = ' + tsg(app, 3)) + ' mM.',
+        meta: { kind: kind, py: Km + ' * (1 + ' + I + ' / ' + Ki + ')' } });
+    }
+    const Vm = r.int(4, 100) * 5, app = Vm / factor;
+    return num({ prompt: 'An enzyme has ' + tex('V_\\text{max} = ' + Vm + gUmol) + '. A pure noncompetitive inhibitor is present at ' + tex(tsg(I, 2) + '\\ \\mu\\text{M}') + ' and has ' + tex('K_i = ' + tsg(Ki, 2) + '\\ \\mu\\text{M}') + '. Find the apparent ' + tex('V_\\text{max}') + ' in μmol/min.' + gSF3,
+      answer: app, sf: 3, unit: 'μmol/min', hints: ['A pure noncompetitive inhibitor lowers $V_\\text{max}$ and leaves $K_m$ alone.', 'Apparent $V_\\text{max} = \\dfrac{V_\\text{max}}{1 + [I]/K_i}$.'],
+      why: tex('V_\\text{max}^\\text{app} = \\dfrac{' + Vm + '}{1 + ' + tsg(I, 2) + '/' + tsg(Ki, 2) + '} = \\dfrac{' + Vm + '}{' + tsg(factor, 3) + '} = ' + tsg(app, 3)) + ' μmol/min.',
+      meta: { kind: kind, py: Vm + ' / (1 + ' + I + ' / ' + Ki + ')' } });
   };
 
   const api = { generators: G, has: function (k) { return !!G[k]; }, make: make,
-    _rx: { bsaMosteller: bsaMosteller, bmi: bmi, ibw: ibw, adjbw: adjbw, crcl: crcl, egfr: egfr, maintenanceFluid: maintenanceFluid,
-      alligation: alligation, alligationAmounts: alligationAmounts, reconstituted: reconstituted, mgPerMl: mgPerMl,
-      meq: meq, mmol: mmol, mosmol: mosmol, eValue: eValue, naclToAdd: naclToAdd, isotonicVolume: isotonicVolume,
-      flowRate: flowRate, dripRate: dripRate, rateForDose: rateForDose, doseForRate: doseForRate,
-      kFromLevels: kFromLevels, halfLife: halfLife, kFromHalfLife: kFromHalfLife, clearance: clearance,
-      bolusConc: bolusConc, infusionConc: infusionConc, cssInfusion: cssInfusion, loadingDose: loadingDose,
-      maintenanceDose: maintenanceDose, cssAvg: cssAvg, accumulation: accumulation, ssBolus: ssBolus, ssInfusion: ssInfusion,
-      oralConc: oralConc, oralTmax: oralTmax, oralCmax: oralCmax, aucTrapezoid: aucTrapezoid, aucLogTrapezoid: aucLogTrapezoid,
-      auc24FromDose: auc24FromDose, auc24FromLevels: auc24FromLevels, mmCss: mmCss, mmRate: mmRate,
-      albuminCorrected: albuminCorrected, levelsToParameters: levelsToParameters, intervalForTargets: intervalForTargets,
-      doseForPeak: doseForPeak, fractionIonized: fractionIonized, hendersonHasselbalch: hendersonHasselbalch,
-      firstOrderRemaining: firstOrderRemaining, zeroOrderRemaining: zeroOrderRemaining, t90FirstOrder: t90FirstOrder,
-      q10ShelfLife: q10ShelfLife, minWeighable: minWeighable, hlbBlend: hlbBlend, hlbSplit: hlbSplit,
-      twoByTwo: twoByTwo, diagnostic: diagnostic, postTest: postTest,
-      fx: fx, roundTo: roundTo, spread: spread, dose: dose, lbToKg: lbToKg } };
+    _h: { roundTo: roundTo, fx: fx, parts: parts, sg: sg, tsg: tsg, key: key, tf: tf, spread: spread, facts: facts, atomList: atomList } };
+  // the data behind the problems, for the cross-check (gen/gen_xcheck.py): absent when a part is left out of a test build
+  api._data = function () {
+    const d = {};
+    if (typeof gReactions !== 'undefined') d.reactions = gReactions.concat(gDecomp).map(function (rx) { return { eq: gEqPlain(rx), r: rx.r.map(function (x) { return x[0]; }), p: rx.p.map(function (x) { return x[0]; }) }; });
+    if (typeof gThermo !== 'undefined') d.thermo = gThermo.map(function (rx) { const s = function (xs) { return xs.map(function (x) { return x[1].replace(/\(\w+\)$/, '').replace('C2H5OH', 'C2H6O'); }).join(' + '); };
+      return { eq: s(rx.r) + ' -> ' + s(rx.p), r: rx.r.map(function (x) { return x[0]; }), p: rx.p.map(function (x) { return x[0]; }) }; });
+    if (typeof gEquil !== 'undefined') d.equil = gEquil.map(function (rx) { const s = function (xs) { return xs.map(function (x) { return x[1]; }).join(' + '); }; return { eq: s(rx.r) + ' -> ' + s(rx.p), r: rx.r.map(function (x) { return x[0]; }), p: rx.p.map(function (x) { return x[0]; }) }; });
+    if (typeof gEntropyRx !== 'undefined') d.entropy = gEntropyRx.map(function (rx) { const s = function (xs) { return xs.map(function (x) { return x[1].replace(/\(\w+\)$/, '').replace('C2H5OH', 'C2H6O'); }).join(' + '); };
+      return { eq: s(rx.r) + ' -> ' + s(rx.p), r: rx.r.map(function (x) { return x[0]; }), p: rx.p.map(function (x) { return x[0]; }) }; });
+    if (typeof gKsp !== 'undefined') d.ksp = gKsp;
+    if (typeof gCouples !== 'undefined') d.couples = gCouples;
+    if (typeof gPlate !== 'undefined') d.plate = gPlate;
+    if (typeof gIons !== 'undefined') d.ions = gIons;
+    if (typeof gPrecip !== 'undefined') d.precip = gPrecip;
+    if (typeof gAcidBase !== 'undefined') d.acids = gAcidBase;
+    if (typeof gColl !== 'undefined') d.coll = gColl;
+    if (typeof gIsobars !== 'undefined') d.isobars = gIsobars;
+    if (typeof gMols !== 'undefined') d.mols = gMols.concat(gFlatChiral, gStereo, gAlkenes, gGroupMore);
+    if (typeof gDecays !== 'undefined') d.decays = gDecays;
+    return d;
+  };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ToEGen = api;
 })(typeof window !== 'undefined' ? window : this);

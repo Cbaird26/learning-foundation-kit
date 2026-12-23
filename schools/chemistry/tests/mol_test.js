@@ -196,5 +196,15 @@ RS.map((r) => r[0]).concat(EXTRA).forEach((smi) => {
 ok(/\u2022/.test(M.svg(mol('[CH3]'))), 'the methyl radical is drawn with a dot');
 ok(!/\u2022/.test(M.svg(mol('C[C+](C)C'))), 'a carbocation is drawn without a dot');
 
+// a group that is a ring can be chosen by clicking the middle of the ring: its shape has the ring's inside, and only then
+{
+  const hitLayer = (smi, pick, state) => { const m = mol(smi); return M.svg(m, { hot: true, pick: pick, select: 'one', state: state || {} }); };
+  const polys = (s) => (s.match(/<polygon/g) || []).length;
+  ok(polys(hitLayer('NC(Cc1ccccc1)C(=O)O', 'group')) === 1, 'the aromatic ring of phenylalanine can be clicked in its middle');
+  ok(polys(hitLayer('c1ccc2ccccc2c1', 'group')) === 2, 'both rings of naphthalene are inside its one aromatic group');
+  ok(polys(hitLayer('NC(Cc1ccccc1)C(=O)O', 'group', { g2: 'right' })) >= 1, 'a chosen ring is filled when it is highlighted');
+  ok(polys(hitLayer('CC(=O)OCC', 'group')) === 0 && polys(hitLayer('C1CCCCC1', 'atom')) === 0 && polys(hitLayer('C1CCCCC1', 'bond')) === 0, 'no other shape gets a filled inside');
+}
+
 console.log(`${checks} checks, ${fails} failed; ${centers} marked centers, ${drawn} read back from the drawing`);
 process.exit(fails ? 1 : 0);

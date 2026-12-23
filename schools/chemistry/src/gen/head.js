@@ -1,21 +1,23 @@
 (function (root) {
   'use strict';
 
-  /* Pharmacy Learning Foundation: fresh exam-style problems for Pharmaceutical calculations (D2), Biopharmaceutics
-     and pharmacokinetics (D10), Clinical pharmacokinetics and therapeutic drug monitoring (D13) and NAPLEX review I
-     (P1). Every number is computed in code, and every patient, prescriber, pharmacy and prescription is invented for
-     practice.
-     ToEGen.make('D2-05', seed) returns an item in the shape graded by ToEChecker.grade (num, table or mc).
-     Conventions (the same as the courses' own items): mg, mcg, mL, mEq, mmol, mOsm, mg/L, mg/dL, kg, cm; units
-     written in full; a leading zero and no trailing zero in a dose; percent strength is weight in volume; first-order
-     elimination unless stated; every protocol value, target and reference range is given in the prompt as the value to
-     use for the problem, never stated as a current clinical requirement.
-     Money in text is written with an escaped dollar sign (\$) so that it is not read as math.
+  /* Chemistry and Biochemistry Learning Foundation: fresh problems with new numbers, and fresh structures to click.
+     Every number is computed in code with the site's chemistry library (src/chemlib.js, the JavaScript twin of the
+     Python chem module), and every structure question is keyed by the structure engine (src/mol.js) itself.
+     ToEGen.make('C2-05', seed) returns an item in the shape graded by ToEChecker.grade (num, table, mc or mol).
+     Conventions (the same as the courses' own items): every constant, atomic mass and tabulated value a problem
+     needs is printed in its prompt; the prompt says how to report the answer; an answer asked to three significant
+     figures is graded within 1%, one asked to decimal places within half a unit of the last place.
      This file is built by scripts/build_generators.py from src/gen/head.js, the part files and src/gen/tail.js.
-     A generator attaches non-enumerable test metadata as `$m`; make() hides it as `item.meta`. */
+     A generator attaches non-enumerable test metadata as `$m` (a kind, and `py`, a Python expression that computes
+     the same answer with the chem module, for the cross-check); make() hides it as `item.meta`. */
   const G = {};                                   // lesson id -> generator(r) -> item
   const RETRY = { retry: true };
   function again() { throw RETRY; }               // reject this draw; make() redraws
+  const ENV = typeof globalThis !== 'undefined' ? globalThis : root;
+  // the chemistry library and the structure engine load after this file in the page, so they are looked up when used
+  const CH = function () { return root.ToEChem || ENV.ToEChem; };
+  const MOL = function () { return root.ToEMol || ENV.ToEMol; };
 
   // ---------- seeded random numbers ----------
   function mulberry32(a) {
@@ -60,57 +62,91 @@
     return item;
   }
 
-  // ---------- numbers and money in text ----------
+  // ---------- numbers in text ----------
   // round half away from zero to d decimals (with a nudge for binary representation)
   function roundTo(x, d) {
     const k = Math.pow(10, d), s = x < 0 ? -1 : 1;
-    return s * Math.round((Math.abs(x) + 1e-9) * k) / k;
+    return s * Math.round((Math.abs(x) + 1e-9 * Math.pow(10, -d)) * k) / k;
   }
-  // fixed decimals without thousands separators: fx(0.123456, 4) = '0.1235'
+  // fixed decimals: fx(0.123456, 4) = '0.1235'
   function fx(x, d) { const y = roundTo(x, d); return (y === 0 ? 0 : y).toFixed(d); }
-  // thousands separators: fmtc(1234567.891) = '1,234,567.89'; fmtc(98576.43, 1) = '98,576.4'
-  function fmtc(x, d) {
-    d = d == null ? 2 : d;
-    const y = roundTo(x, d);
-    const parts = Math.abs(y).toFixed(d).split('.');
-    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    return (y < 0 ? '-' : '') + parts.join('.');
+  // n significant figures as mantissa and exponent: parts(0.000018234, 3) = ['1.82', -5]
+  function parts(x, n) {
+    if (x === 0) return [(0).toFixed(n - 1), 0];
+    let e = Math.floor(Math.log10(Math.abs(x)));
+    let m = roundTo(x / Math.pow(10, e), n - 1);
+    if (Math.abs(m) >= 10) { m /= 10; e += 1; }
+    return [m.toFixed(n - 1), e];
   }
-  // money in text: usd(1250) is the characters \$1,250.00 (the page shows $1,250.00); usd(1250, 0) is \$1,250
-  function usd(x, d) { return (roundTo(x, d == null ? 2 : d) < 0 ? '-' : '') + '\\$' + fmtc(Math.abs(x), d == null ? 2 : d); }
-  // a number inside math, with TeX-safe thousands separators: tnum(1234.5, 2) = '1{,}234.50'
-  function tnum(x, d) { return fmtc(x, d == null ? 2 : d).replace(/,/g, '{,}'); }
-  // percents: pct(0.0525) = '5.25%' in text; tpct(0.0525) = '5.25\\%' inside math (a bare % starts a TeX comment)
-  function pct(x, d) { return fx(100 * x, d == null ? 2 : d) + '%'; }
-  function tpct(x, d) { return fx(100 * x, d == null ? 2 : d) + '\\%'; }
-  // a dose written the way a pharmacy writes it: a leading zero, no trailing zero (dose(0.5) = '0.5', dose(5) = '5')
-  function dose(x, d) {
-    const s = fx(x, d == null ? 2 : d);
-    return s.indexOf('.') < 0 ? s : s.replace(/0+$/, '').replace(/\.$/, '');
+  // n significant figures as plain text a learner could type: sg(0.000018234, 3) = '1.82e-5', sg(273.15, 3) = '273', sg(0.08206, 3) = '0.0821'
+  function sg(x, n) {
+    const p = parts(x, n), e = p[1];
+    if (e >= -3 && e <= n - 1) return fx(x, n - 1 - e);
+    return p[0] + 'e' + e;
   }
+  // the same inside math: tsg(0.000018234, 3) = '1.82\\times10^{-5}'
+  function tsg(x, n) {
+    const p = parts(x, n), e = p[1];
+    if (e >= -3 && e <= n - 1) return fx(x, n - 1 - e);
+    return p[0] + '\\times10^{' + e + '}';
+  }
+  // the key of an answer asked to n significant figures, kept two figures longer than asked
+  function key(x, n) { return String(Number(x.toPrecision(n + 2))); }
   const tex = function (s) { return '$' + s + '$'; };
+  // a chemical formula as math in the style of the general chemistry courses: tf('Ca(OH)2') = '\\text{Ca(OH)}_2', tf('SO4^2-') = '\\text{SO}_4^{2-}'
+  function tf(f) {
+    const m = /^(.*?)(?:\^(\d*[+-]))?$/.exec(f), body = m[1], q = m[2];
+    let out = '', run = '';
+    const flush = function () { if (run) { out += '\\text{' + run + '}'; run = ''; } };
+    for (let i = 0; i < body.length; i++) {
+      const c = body[i];
+      if (c >= '0' && c <= '9') {
+        let j = i; while (j < body.length && body[j] >= '0' && body[j] <= '9') j++;
+        const d = body.slice(i, j);
+        // a number that starts the formula or follows a hydrate dot is a coefficient, not a subscript
+        if (i === 0 || body[i - 1] === '.') { flush(); out += d; } else { flush(); out += '_' + (d.length > 1 ? '{' + d + '}' : d); }
+        i = j - 1;
+      } else if (c === '.') { flush(); out += '\\cdot '; }
+      else run += c;
+    }
+    flush();
+    if (q) out += '^{' + q + '}';
+    return out;
+  }
+  const M = function (f) { return CH().molarMass(f); };
+  // a molar mass as the prompt prints it and as the problem uses it: three decimals, the way the courses give them
+  const mm = function (f) { return roundTo(M(f), 3); };
 
-  // true when every pair of values differs by at least rel (relative) and 1e-4 (absolute); check numeric mc choices
+  // true when every pair of values differs by at least rel (relative) and 1e-12 (absolute); check numeric mc choices
   // with it before building them, and call again() when it fails
   function spread(vals, rel) {
     rel = rel == null ? 0.02 : rel;
     for (let a = 0; a < vals.length; a++) for (let b = a + 1; b < vals.length; b++)
-      if (!(Math.abs(vals[a] - vals[b]) >= Math.max(1e-4, rel * Math.max(Math.abs(vals[a]), Math.abs(vals[b]))))) return false;
+      if (!(Math.abs(vals[a] - vals[b]) >= Math.max(1e-300, rel * Math.max(Math.abs(vals[a]), Math.abs(vals[b]))))) return false;
     return true;
   }
 
   // ---------- item builders ----------
-  // a number. tol: '0.05' (absolute) or '0.5%' (relative); unit: plain text such as 'mL' or 'mg/L'
+  // a number. Give `sf` (significant figures asked for: graded within 1% for three, 5% for two, 0.1% for four) or
+  // `dp` (decimal places asked for: graded within half a unit of the last place, or `tol` when given); a count has neither.
+  // Half a unit is taken as 0.51 of one: a key such as 23.505 sits on the boundary between 23.50 and 23.51, and the
+  // answer rounded as asked must not miss by the last binary digit.
+  const SF_TOL = { 2: '5%', 3: '1%', 4: '0.1%', 5: '0.01%' };
+  const half = function (dp) { return Number((0.51 * Math.pow(10, -dp)).toPrecision(3)); };
   function num(o) {
-    return { type: 'num', prompt: o.prompt, answer: String(o.answer), tol: o.tol == null ? '0' : String(o.tol), unit: o.unit || '', hints: o.hints, solution: o.why, $m: o.meta };
+    let answer, tol;
+    if (o.sf) { answer = key(o.answer, o.sf); tol = SF_TOL[o.sf]; }
+    else if (o.dp != null) { answer = String(roundTo(o.answer, o.dp + 2)); tol = String(o.tol != null ? o.tol : half(o.dp)); }
+    else { answer = String(o.answer); tol = '0'; }
+    return { type: 'num', prompt: o.prompt, answer: answer, tol: tol, unit: o.unit || '', hints: o.hints, solution: o.why, $m: o.meta };
   }
-  // a worksheet. rows: arrays of cells, each a text or {v: number, tol} for a blank the learner fills in
+  // a worksheet. rows: arrays of cells, each a text or {v: number, dp} for a blank graded to dp decimal places
   function tb(o) {
     const grid = [], answer = [], tols = [];
     o.rows.forEach(function (row) {
       grid.push(row.map(function (c) {
         if (c !== null && typeof c === 'object') {
-          answer.push(c.v); tols.push(c.tol != null ? c.tol : 0.005);
+          answer.push(roundTo(c.v, c.dp == null ? 2 : c.dp)); tols.push(c.tol != null ? c.tol : half(c.dp == null ? 2 : c.dp));
           return { k: answer.length - 1 };
         }
         return { t: String(c) };
@@ -123,170 +159,74 @@
     const choices = r.shuffle([o.right].concat(o.wrong));
     return { type: 'mc', prompt: o.prompt, choices: choices, answer: choices.indexOf(o.right), hints: o.hints, solution: o.why, $m: o.meta };
   }
+  // a structure to click, keyed by the structure engine: `what` is a name the engine can work out (chirality-centers,
+  // methylene-carbons, group:ester ...). The answer labels are written into the SMILES here, hydrogens included.
+  function molq(o) {
+    const E = MOL(), m = E.parse(o.smiles);
+    if (m.errors.length) throw new Error('generator structure ' + o.smiles + ': ' + m.errors.join('; '));
+    E.layout(m, { maxW: 9 });
+    if (m.clash > 0) throw new Error('generator structure ' + o.smiles + ' cannot be drawn');
+    const ids = E.derive(m, o.what);
+    if (!ids || ids.unsure) again();
+    const pick = /^group:/.test(o.what) ? 'group' : /bonds$/.test(o.what) ? 'bond' : 'atom';
+    const targets = E.targets(m, pick);
+    if (!ids.length || targets.length < 3 || ids.length >= targets.length) again();
+    if (o.min && ids.length < o.min) again();
+    if (o.max && ids.length > o.max) again();
+    if (o.most && ids.length > o.most * targets.length) again();      // a question whose answer is nearly every part is not worth asking
+    const cls = new Map(), answers = [];
+    const put = function (k, c) { if (cls.has(k) && cls.get(k) !== c) again(); cls.set(k, c); };
+    if (pick === 'atom') { ids.forEach(function (id) { put(+id.slice(1), 1); }); answers.push('1'); }
+    else if (pick === 'bond') ids.forEach(function (id, n) { const b = m.bonds[+id.slice(1)]; put(b.a, 2 * n + 1); put(b.b, 2 * n + 2); answers.push((2 * n + 1) + '-' + (2 * n + 2)); });
+    else ids.forEach(function (id, n) { const g = E.groups(m)[+id.slice(1)]; put(g.atoms[0], n + 1); answers.push(String(n + 1)); });
+    let s = m.smiles;
+    Array.from(cls.keys()).sort(function (x, y) { return m.atoms[y].at[0] - m.atoms[x].at[0]; }).forEach(function (k) {
+      const a = m.atoms[k], src = s.slice(a.at[0], a.at[1]);
+      const rep = a.bracket ? src.replace(/(:\d+)?\]$/, ':' + cls.get(k) + ']') : '[' + src + (a.h === 0 ? '' : a.h === 1 ? 'H' : 'H' + a.h) + ':' + cls.get(k) + ']';
+      s = s.slice(0, a.at[0]) + rep + s.slice(a.at[1]);
+    });
+    const m2 = E.parse(s);
+    if (m2.errors.length || E.formula(m2) !== E.formula(m)) throw new Error('generator labels changed the molecule: ' + o.smiles + ' -> ' + s);
+    const item = { type: 'mol', prompt: o.prompt, smiles: s, name: o.name, formula: E.formula(m), pick: pick, answer: answers.join(', '), hints: o.hints, solution: o.why,
+      $m: Object.assign({ what: o.what, plain: o.smiles, n: ids.length }, o.meta || {}) };
+    if (ids.length > 1 || o.all) item.select = 'all';
+    return item;
+  }
+  // what the engine makes of a structure, worked out once for each: formula, the different carbons and how many of
+  // them carry 3, 2, 1 and 0 hydrogens, the functional groups, and n(what) for anything the engine can count
+  const FACTS = {};
+  function facts(smiles) {
+    if (FACTS[smiles]) return FACTS[smiles];
+    const E = MOL(), m = E.parse(smiles);
+    if (m.errors.length) throw new Error('generator structure ' + smiles + ': ' + m.errors.join('; '));
+    E.layout(m, {});
+    const cls = E.classes(m, 'atom'), hOf = {};
+    m.atoms.forEach(function (a) { if (a.el === 'C') hOf[cls['a' + a.i]] = a.h; });
+    const sig = [0, 0, 0, 0];
+    Object.keys(hOf).forEach(function (k) { sig[Math.min(3, hOf[k])]++; });
+    const count = {};
+    const n = function (what) {
+      if (count[what] === undefined) { const d = E.derive(m, what); count[what] = !d || d.unsure ? null : d.length; }
+      return count[what];
+    };
+    return (FACTS[smiles] = { formula: E.formula(m), carbons: m.atoms.filter(function (a) { return a.el === 'C'; }).length, differentCarbons: Object.keys(hOf).length,
+      c: sig[0], ch: sig[1], ch2: sig[2], ch3: sig[3], unsure: m.atoms.some(function (a) { return a.para; }), unsaturation: E.unsaturation(m), drawable: !(m.clash > 0),
+      groups: E.groups(m).map(function (g) { return g.type; }), n: n });
+  }
+  // the answer atoms of a structure question in words, for a solution: ['the carbon bonded to carbon and oxygen (double bond), with one hydrogen (2 of these)', ...]
+  function atomList(smiles, what) {
+    const E = MOL(), m = E.parse(smiles);
+    E.layout(m, {});
+    const ids = E.derive(m, what) || [], seen = {}, order = [];
+    ids.forEach(function (id) {
+      const w = E.atomWords(m, +id.slice(1)).replace(/^(\w+), bonded to/, '$1 bonded to').replace(/; /g, ', with ');
+      if (!seen[w]) { seen[w] = 0; order.push(w); }
+      seen[w]++;
+    });
+    return order.map(function (w) { return 'the ' + w + (seen[w] > 1 ? ' (' + seen[w] + ' of these)' : ''); });
+  }
+  // a drawn structure in text
+  const draw = function (smiles, name) { return '{{mol ' + smiles + (name ? ' | ' + name : '') + '}}'; };
 
-  // ---------- body size and kidney function (the same formulas as the pharmacy module) ----------
-  const LB_PER_KG = 2.2;
-  const lbToKg = function (lb) { return lb / LB_PER_KG; };
-  const kgToLb = function (kg) { return kg * LB_PER_KG; };
-  function bsaMosteller(heightCm, weightKg) { return Math.sqrt(heightCm * weightKg / 3600); }
-  function bmi(weightKg, heightCm) { return weightKg / Math.pow(heightCm / 100, 2); }
-  // Devine ideal body weight (kg) from height in cm
-  function ibw(heightCm, female) { return (female ? 45.5 : 50) + 2.3 * (heightCm / 2.54 - 60); }
-  function adjbw(ibwKg, weightKg, factor) { return ibwKg + (factor == null ? 0.4 : factor) * (weightKg - ibwKg); }
-  // Cockcroft-Gault creatinine clearance (mL/min)
-  function crcl(age, weightKg, scr, female) {
-    const v = (140 - age) * weightKg / (72 * scr);
-    return female ? v * 0.85 : v;
-  }
-  // the 2021 CKD-EPI creatinine equation (mL/min/1.73 m2), without a race term
-  function egfr(scr, age, female) {
-    const kappa = female ? 0.7 : 0.9, alpha = female ? -0.241 : -0.302, rr = scr / kappa;
-    const v = 142 * Math.pow(Math.min(rr, 1), alpha) * Math.pow(Math.max(rr, 1), -1.2) * Math.pow(0.9938, age);
-    return female ? v * 1.012 : v;
-  }
-  // Holliday-Segar maintenance fluid (mL/h with per 'hour', mL/day with per 'day')
-  function maintenanceFluid(kg, per) {
-    const a = per === 'day' ? 100 : 4, b = per === 'day' ? 50 : 2, c = per === 'day' ? 20 : 1;
-    return a * Math.min(kg, 10) + b * Math.max(0, Math.min(kg, 20) - 10) + c * Math.max(0, kg - 20);
-  }
-
-  // ---------- concentration, dilution and alligation ----------
-  const mgPerMl = function (percent) { return percent * 10; };
-  const percentFromMgMl = function (mgml) { return mgml / 10; };
-  const ratioToPercent = function (x) { return 100 / x; };
-  const percentToRatio = function (p) { return 100 / p; };
-  const gramsFromPercent = function (percent, ml) { return percent * ml / 100; };
-  const percentWv = function (grams, ml) { return grams / ml * 100; };
-  // alligation alternate: [parts of the stronger, parts of the weaker]
-  function alligation(high, low, target) {
-    if (!(Math.min(high, low) < target && target < Math.max(high, low))) again();
-    return [target - low, high - target];
-  }
-  function alligationAmounts(high, low, target, total) {
-    const p = alligation(high, low, target), s = p[0] + p[1];
-    return [total * p[0] / s, total * p[1] / s];
-  }
-  const reconstituted = function (amount, diluentMl, powderMl) { return amount / (diluentMl + (powderMl || 0)); };
-
-  // ---------- electrolytes and tonicity ----------
-  const meq = function (mg, mw, valence) { return mg * valence / mw; };
-  const mgFromMeq = function (meqAmount, mw, valence) { return meqAmount * mw / valence; };
-  const mmol = function (mg, mw) { return mg / mw; };
-  const mosmol = function (mg, mw, particles) { return mg / mw * particles; };
-  const eValue = function (mw, i) { return 58.5 * i / (1.8 * mw); };
-  function naclToAdd(volumeMl, ingredients) {
-    let s = 0;
-    ingredients.forEach(function (g) { s += g[0] * g[1]; });
-    return 0.009 * volumeMl - s;
-  }
-  const isotonicVolume = function (grams, e) { return grams * e / 0.009; };
-
-  // ---------- infusions ----------
-  const flowRate = function (volumeMl, hours) { return volumeMl / hours; };
-  const dripRate = function (volumeMl, minutes, dropFactor) { return volumeMl * dropFactor / minutes; };
-  // a pump rate (mL/h) for a dose in the bag's own amount unit per kg (or flat) per minute or per hour
-  function rateForDose(d, conc, weightKg, per) {
-    const perH = d * (weightKg == null ? 1 : weightKg) * (per === 'min' ? 60 : 1);
-    return perH / conc;
-  }
-  function doseForRate(rateMlH, conc, weightKg, per) {
-    const perH = rateMlH * conc;
-    return perH / (weightKg == null ? 1 : weightKg) / (per === 'min' ? 60 : 1);
-  }
-
-  // ---------- pharmacokinetics (one compartment, first-order elimination) ----------
-  const LN2 = Math.LN2;
-  const kFromLevels = function (c1, t1, c2, t2) { return Math.log(c1 / c2) / (t2 - t1); };
-  const halfLife = function (k) { return LN2 / k; };
-  const kFromHalfLife = function (t) { return LN2 / t; };
-  const clearance = function (k, vd) { return k * vd; };
-  const bolusConc = function (d, vd, k, t) { return d / vd * Math.exp(-k * t); };
-  const infusionConc = function (rate, vd, k, t) { return rate / (k * vd) * (1 - Math.exp(-k * t)); };
-  const cssInfusion = function (rate, cl) { return rate / cl; };
-  const loadingDose = function (target, vd, s, f) { return target * vd / ((s == null ? 1 : s) * (f == null ? 1 : f)); };
-  const maintenanceDose = function (cssAvg, cl, tau, s, f) { return cssAvg * cl * tau / ((s == null ? 1 : s) * (f == null ? 1 : f)); };
-  const cssAvg = function (d, cl, tau, s, f) { return (s == null ? 1 : s) * (f == null ? 1 : f) * d / (cl * tau); };
-  const accumulation = function (k, tau) { return 1 / (1 - Math.exp(-k * tau)); };
-  // steady-state peak and trough for an intravenous bolus every tau hours
-  function ssBolus(d, vd, k, tau) {
-    const cmax = d / vd / (1 - Math.exp(-k * tau));
-    return [cmax, cmax * Math.exp(-k * tau)];
-  }
-  // steady-state peak (end of the infusion) and trough (end of the interval) for an intermittent infusion
-  function ssInfusion(d, vd, k, tau, tinf) {
-    const cmax = (d / tinf) / (k * vd) * (1 - Math.exp(-k * tinf)) / (1 - Math.exp(-k * tau));
-    return [cmax, cmax * Math.exp(-k * (tau - tinf))];
-  }
-  // one oral dose (the Bateman equation), its peak time and its peak
-  function oralConc(d, vd, ka, k, t, f) { return (f == null ? 1 : f) * d * ka / (vd * (ka - k)) * (Math.exp(-k * t) - Math.exp(-ka * t)); }
-  const oralTmax = function (ka, k) { return Math.log(ka / k) / (ka - k); };
-  function oralCmax(d, vd, ka, k, f) { return oralConc(d, vd, ka, k, oralTmax(ka, k), f); }
-  function aucTrapezoid(times, concs) {
-    let s = 0;
-    for (let i = 0; i < times.length - 1; i++) s += (times[i + 1] - times[i]) * (concs[i] + concs[i + 1]) / 2;
-    return s;
-  }
-  function aucLogTrapezoid(times, concs) {
-    let s = 0;
-    for (let i = 0; i < times.length - 1; i++) {
-      const dt = times[i + 1] - times[i], a = concs[i], b = concs[i + 1];
-      s += (b < a && b > 0) ? dt * (a - b) / Math.log(a / b) : dt * (a + b) / 2;
-    }
-    return s;
-  }
-  const auc24FromDose = function (dailyDose, cl) { return dailyDose / cl; };
-  const auc24FromLevels = function (cmax, cmin, k, tinf, tau) { return (tinf * (cmin + cmax) / 2 + (cmax - cmin) / k) * 24 / tau; };
-  // Michaelis-Menten steady state
-  function mmCss(rate, vmax, km) { if (!(rate < vmax)) again(); return km * rate / (vmax - rate); }
-  const mmRate = function (css, vmax, km) { return vmax * css / (km + css); };
-  // Sheiner-Tozer: a total concentration adjusted for a low albumin
-  const albuminCorrected = function (cObs, albumin, factor, add) { return cObs / ((factor == null ? 0.2 : factor) * albumin + (add == null ? 0.1 : add)); };
-  // Sawchuk-Zaske: the patient's own parameters from two levels drawn after the infusion ended
-  function levelsToParameters(c1, t1, c2, t2, d, tinf, tau) {
-    const k = Math.log(c1 / c2) / (t2 - t1);
-    const cmax = c1 * Math.exp(k * (t1 - tinf));
-    const cmin = cmax * Math.exp(-k * (tau - tinf));
-    const vd = (d / tinf) * (1 - Math.exp(-k * tinf)) / (k * (cmax - cmin * Math.exp(-k * tinf)));
-    return { k: k, tHalf: LN2 / k, cmax: cmax, cmin: cmin, vd: vd, cl: k * vd };
-  }
-  const intervalForTargets = function (k, cmaxT, cminT, tinf) { return Math.log(cmaxT / cminT) / k + tinf; };
-  const doseForPeak = function (cmaxT, k, vd, tinf, tau) { return cmaxT * k * vd * tinf * (1 - Math.exp(-k * tau)) / (1 - Math.exp(-k * tinf)); };
-
-  // ---------- physical pharmacy ----------
-  const fractionIonized = function (pka, ph, acid) { return 1 / (1 + Math.pow(10, acid === false ? (ph - pka) : (pka - ph))); };
-  const hendersonHasselbalch = function (pka, base, acid) { return pka + Math.log10(base / acid); };
-  const firstOrderRemaining = function (c0, k, t) { return c0 * Math.exp(-k * t); };
-  const zeroOrderRemaining = function (c0, k, t) { return Math.max(0, c0 - k * t); };
-  const t90FirstOrder = function (k) { return Math.log(10 / 9) / k; };
-  const q10ShelfLife = function (shelf, t1, t2, q10) { return shelf / Math.pow(q10 == null ? 2 : q10, (t2 - t1) / 10); };
-  const minWeighable = function (sensitivityMg, maxError) { return sensitivityMg / (maxError == null ? 0.05 : maxError); };
-  const hlbBlend = function (pairs) { let s = 0; pairs.forEach(function (p) { s += p[0] * p[1]; }); return s; };
-  const hlbSplit = function (required, a, b) { return (required - b) / (a - b); };
-
-  // ---------- trial statistics ----------
-  function twoByTwo(a, b, c, d) {
-    const rt = a / (a + b), rc = c / (c + d);
-    return { riskTreated: rt, riskControl: rc, rr: rt / rc, arr: rc - rt, rrr: (rc - rt) / rc,
-      nnt: rc - rt === 0 ? Infinity : 1 / Math.abs(rc - rt), or: (a * d) / (b * c) };
-  }
-  function diagnostic(tp, fp, fn, tn) {
-    const sens = tp / (tp + fn), spec = tn / (tn + fp);
-    return { sensitivity: sens, specificity: spec, ppv: tp / (tp + fp), npv: tn / (tn + fn),
-      lrPos: spec < 1 ? sens / (1 - spec) : Infinity, lrNeg: spec > 0 ? (1 - sens) / spec : Infinity,
-      accuracy: (tp + tn) / (tp + fp + fn + tn), prevalence: (tp + fn) / (tp + fp + fn + tn) };
-  }
-  const postTest = function (pre, lr) { const o = pre / (1 - pre) * lr; return o / (1 + o); };
-
-  // ---------- the pharmacy as a business ----------
-  const pdcSimple = function (coveredDays, periodDays) { return coveredDays / periodDays; };
-  const grossMargin = function (revenue, cogs) { return (revenue - cogs) / revenue; };
-  const inventoryTurnover = function (cogs, avgInventory) { return cogs / avgInventory; };
-  const reimbursement = function (benchmark, discount, fee) { return benchmark * (1 - discount) + fee; };
-
-  // ---------- invented people, pharmacies and prescribers ----------
-  const NAMES = ['Ana Ruiz', 'Daniel Okafor', 'Mei Lin', 'Priya Natarajan', 'Marcus Bell', 'Sofia Haddad', 'Tomás Ferreira', 'Grace Kim', 'Jamal Wright',
-    'Elena Petrova', 'Kwame Mensah', 'Hannah Cohen', 'Luis Ortega', 'Aisha Rahman', 'Owen Murphy', 'Yuki Tanaka', 'Fatima Diallo', 'Noah Castillo'];
-  const PHARMACIES = ['Maple Street Pharmacy', 'Cedar Valley Pharmacy', 'Riverbend Community Pharmacy', 'Northgate Apothecary',
-    'Lakeshore Health Pharmacy', 'Juniper Road Pharmacy', 'Stonebridge Pharmacy', 'Harbor Street Pharmacy'];
-  const HOSPITALS = ['Cedar Valley Medical Center', 'Northgate General Hospital', 'Lakeshore Regional Hospital', 'Riverbend Children\'s Hospital',
-    'Stonebridge Community Hospital', 'Harborview General Hospital'];
+  // ---------- constants as the prompts print them ----------
+  const R_J = 8.314, R_LATM = 0.08206, FARADAY = 96485, N_AVO = 6.022e23;

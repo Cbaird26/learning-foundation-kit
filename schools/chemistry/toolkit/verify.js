@@ -44,15 +44,19 @@ const warn = (key, msg) => errors.push({ key, msg, warn: true });
 const info = (key, msg) => errors.push({ key, msg, info: true });
 const tol = (item) => {
   const t = item.tol != null ? String(item.tol).trim() : '';
-  if (!t) return { rel: 1e-6, abs: 1e-9 };
+  if (!t) return { rel: 1e-6, abs: 1e-9, dflt: true };
   if (t.endsWith('%')) return { rel: parseFloat(t) / 100, abs: 0 };
   return { rel: 0, abs: parseFloat(t) };
 };
 const toC = (v) => (Array.isArray(v) ? { re: v[0], im: v[1] } : { re: v, im: 0 });
+// close(answer, check, tol): the same rule as the site's grader (src/checker.js closeTo), with the written answer as
+// the key: the small fixed allowances shrink with a tiny key, because a key can be 2.4e-13, and stay for a key of zero
 const close = (a, b, t) => {
   if (!isFinite(a.re) || !isFinite(b.re)) return a.re === b.re;
-  const d = Math.hypot(a.re - b.re, a.im - b.im);
-  return d <= Math.max(t.abs, t.rel * Math.max(Math.hypot(a.re, a.im), Math.hypot(b.re, b.im)), 1e-11);
+  const d = Math.hypot(a.re - b.re, a.im - b.im), ks = Math.hypot(a.re, a.im), scale = Math.max(ks, Math.hypot(b.re, b.im));
+  const abs = t.dflt && ks > 0 ? Math.min(t.abs, 1e-3 * ks) : t.abs;
+  const floor = ks > 0 ? Math.min(1e-11, 1e-6 * ks) : 1e-11;
+  return d <= Math.max(abs, t.rel * scale, floor) + 1e-12 * scale;     // room for the binary arithmetic alone
 };
 const fmt = (c) => (Math.abs(c.im) > 1e-12 ? `${c.re}${c.im >= 0 ? '+' : ''}${c.im}i` : `${c.re}`);
 function numValue(s, item) {

@@ -1446,6 +1446,8 @@
       }
       if (t.atoms.length === 1) return '<circle cx="' + r2(Q[t.atoms[0]][0]) + '" cy="' + r2(Q[t.atoms[0]][1]) + '" r="' + (HIT - 1) + '" class="' + cls + '"' + extra + '/>';
       s += '<g class="' + cls + '"' + extra + '>';
+      // the inside of a ring belongs to a group that is a ring: asked for "the aromatic ring", a learner clicks its middle
+      (mol.rings || []).forEach((ring) => { if (ring.every((x) => inT[x])) s += '<polygon points="' + ring.map((x) => r2(Q[x][0]) + ',' + r2(Q[x][1])).join(' ') + '"/>'; });
       B.forEach((b) => { if (inT[b.a] && inT[b.b]) s += '<line x1="' + r2(Q[b.a][0]) + '" y1="' + r2(Q[b.a][1]) + '" x2="' + r2(Q[b.b][0]) + '" y2="' + r2(Q[b.b][1]) + '"/>'; });
       t.atoms.forEach((x) => { s += '<circle cx="' + r2(Q[x][0]) + '" cy="' + r2(Q[x][1]) + '" r="' + (HIT - 1) + '"/>'; });
       return s + '</g>';

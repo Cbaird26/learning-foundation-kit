@@ -1,25 +1,120 @@
-# Pharmacy Learning Foundation: reviewer prompt
+# Reviewing one course of the Chemistry and Biochemistry Learning Foundation
 
-A course is reviewed when it appears in /home/claude/chemistry/work/review_log.txt. Run reviewers in the background, at most a few at a time while writers are still running.
+A review is done by an agent that did not write the course. Its prompt (in `work/review_prompts/<CODE>.txt`, made by
+`work/make_review_prompts.py`) names the course and what the writer was least sure of. This guide says what every
+review checks and the standard for each kind of course. The brief (`toolkit/BRIEF.md`) is the standard the course was
+written to; where a course departs from it, the course is wrong.
 
-Prompt template (replace CODE, TITLE and LEVEL_SENTENCE):
+## What a review is for
 
-You are an independent reviewer for course CODE (TITLE) of the Pharmacy Learning Foundation, a self-study pathway from kindergarten through the pre-pharmacy sciences and a Doctor of Pharmacy to the NAPLEX and the pharmacy law exams (the MPJE and the Uniform MPJE). Your job is to find and fix errors in /home/claude/chemistry/content/CODE/L01.txt to L12.txt and project.txt. Do not open other files, except /home/claude/chemistry/toolkit/BRIEF.md (the format and content rules, including the units and conventions of the school, drug-name style, person-first language, the rule that specific doses, targets and reference ranges are given in prompts rather than demanded from memory, the rules for patients and data, the safety rules, the facts about the NAPLEX, the MPJE and the UMPJE, ACPE and licensure that lessons may state, the tools, and the pharmacy module) and /home/claude/chemistry/toolkit/courses/CODE.json (the syllabus and audience). Work in your own new folder inside <your scratch folder>/ and run Python with -I. To compute with the site's own module, run python3 /home/claude/chemistry/toolkit/rx.py '<code>' (it starts with import math and from pharmacy import *).
+To find what is wrong and fix it. A review that reports nothing has failed: every course written so far, in every
+school, has had wrong numbers, items that could not be answered from what they state, and facts that had gone out of
+date. Chemistry adds three kinds of error of its own: a structure that is not the compound the text names, a
+stereodescriptor that is wrong, and invented data (a spectrum, a titration, a rate table) that the stated compound or
+system could not have produced.
 
-Format: sections start with @lesson, @article, @example, @mistakes, @case, @practice <type> and @quiz <type> (and @project, @review and @exam in project.txt). Items have prompt, answer, check, hint and solution fields; num items may have tol and unit. In mc and ms items the options marked `choice*:` are correct. A table item has a `header:` and `cells:` rows whose `{{number}}` cells are the blanks. A matrix item has column: lines and row: lines written `row: <statement> => <column>` (several columns separated by `;` when it says `multi: yes`). A cloze item has a cloze: sentence with {1}, {2}, … and one blank: line per list, options separated by ` | ` with the correct one starting with `*`. A highlight item has a passage: with [[selectable parts]] and [[*correct parts]]. An order item lists its entry: lines in the correct order. A code item has starter, tests and model fenced blocks. A @case section holds a patient's record (title: and exhibit: fields, each exhibit's first line the tab name); items join it with `case: <n>` and may name the care-process step with `ppcp:` (collect, assess, plan, implement or follow up), and an item's `update: <tab>` lines add to the record for that item and every later item of the case. This school uses no hotspot items and no drawings. The site shuffles choices and drop-down options, so a hint or solution must name an option by its content, never by its position; rewrite any position reference you find. The validator already guarantees that each `check:` agrees with its answer, that item types are well formed, and that the error-prone abbreviations are absent from the teaching text; but a check can share an item's mistake, so confirm independently that the prompt, the record, the answer and the solution agree.
+## The checks, in order of how much damage a miss does
 
-Work file by file. Read each file once, then check: every definition, mechanism, indication, contraindication, adverse effect, interaction, monitoring parameter and counseling point in the article against current, authoritative sources (the product's label on DailyMed or the FDA, the current guideline of the body that writes it, a standard pharmacotherapy or pharmaceutics reference, CPIC for pharmacogenomics, CDC for vaccines and infection, USP for compounding standards, the DEA for controlled substances, state law only in general terms); every computation, recomputed with Python at the stated rounding (doses by weight and body surface area, days' supply and quantities, percent, ratio and ppm strengths, dilutions and alligation, reconstitution, specific gravity, milliequivalents, millimoles, milliosmoles and isotonicity, infusion and drip rates, parenteral nutrition, kidney function and adjusted doses, half-life, volume, clearance, steady state, peaks and troughs, AUC, Michaelis-Menten steady states, ionization and buffers, stability and shelf life, trial statistics, number needed to treat, diagnostic test statistics, pharmacoeconomic ratios, pharmacy margins and adherence); units and notation throughout (mg, mcg written as mcg, mL, mEq, mmol, mOsm, mg/L, mg/dL, kg, cm, units written in full, leading zeros present and trailing zeros absent in doses); every case (does the record contain everything its items need, does every item agree with it and with its updates, and do the medications, laboratory values, dates, ages and weights agree across exhibits and with the item's arithmetic?); every table item (each blank has one defensible value at the precision asked, and the tolerance covers reasonable rounding, including values carried from row to row); every matrix row, drop-down list, highlight set and order (exactly one defensible key, and no grammar that gives a drop-down answer away); every hint and solution step; the choices marked correct and the others marked wrong (each mc item must have exactly one best answer); tolerances, units and rounding instructions (a rounded answer needs `tol:` of half a unit in the last place asked for, widened when intermediate rounding can move it, and a quantity a pharmacy must round to a dispensable amount is a whole number with the direction stated); and the rubric lines.
+1. **Every structure is the compound it is said to be.** Run `node toolkit/molinfo.js 'SMILES'` on every structure in
+   the course (the validator prints the `mol` items; `grep -o '{{mol [^|}]*' content/CODE/*.txt` lists the rest).
+   Check the formula against the name. Check every stated (*R*), (*S*), (*E*), (*Z*), *cis*, *trans*, D or L against
+   what the tool reports. Check that a structure offered as a reactant, intermediate or product is what the reaction
+   gives. Where the engine says it cannot rank two groups, work the descriptor out by hand and record that you did.
+2. **Every key of a structure to click is right.** The validator checks a key only where the item has a `check:`
+   line. For every item it marks `[not machine-checked: the reviewer must confirm it]`, read the engine's description
+   of the answer atoms in the validator's output (or in `build/CODE.structures.txt`) and decide for yourself: is that
+   the atom the nucleophile attacks, the most acidic position, the carbon behind that signal? Is there a second part
+   of the structure that a competent chemist could equally click? If so the item is wrong or needs `select: one` with
+   both labelled.
+3. **Every number, recomputed.** Take the prompt as a learner reads it and work the answer out yourself from the
+   values it states, before reading the solution. Use `python3 toolkit/calc.py "<code>"` for the arithmetic, but decide
+   yourself what to compute: a `check:` expression is the writer's own setup and proves only that the answer agrees
+   with it. Check the units, the sign, the significant figures, the rounding asked for and the tolerance
+   (`python3 tests/tolerance_audit.py --all CODE`). Work each worksheet twice, rounding at every step and rounding only
+   at the end, and see that both land inside every cell.
+4. **Every item stands alone.** Items appear one at a time in practice sessions and exams with no article beside
+   them. Every constant, atomic mass, equilibrium constant, potential, shift range, critical value and conversion an
+   item needs must be in its prompt or in the record it belongs to. An item that needs a value "from the table above"
+   or from memory is a defect.
+5. **Invented data are possible.** A spectrum's integrations add up to the formula's hydrogens; multiplicities follow
+   from the neighbors; the number of carbon signals equals the number of different carbons `molinfo.js` reports; shifts
+   and wavenumbers lie in the usual ranges for their environments; an isotope pattern is the one
+   `chem.isotope_pattern` gives; an exact mass is `chem.monoisotopic_mass`; a titration's volumes agree with its
+   concentrations; kinetic data follow the order the solution claims; replicate data give the mean and standard
+   deviation the solution states. Data that could not have come from the stated system are wrong even when the
+   arithmetic on them is right.
+6. **Every fact that could be wrong or out of date.** Constants and atomic masses (against the brief), named
+   reactions and who is credited, dates, mechanisms stated as settled, regulations, degree and exam facts (only those
+   the brief lists), anything called recent or current, every `reading:` line (does that chapter or section exist?).
+   Check by search. A fact you cannot confirm is corrected, made general, or listed under "Could not check".
+7. **The teaching.** Does the article explain or only assert? Does it derive what a physical chemistry course should
+   derive? Does the worked example show reasoning? Do the practice items apply the idea to something new, or could a
+   learner answer by finding the matching sentence in the article? Do quiz items differ from practice items? Does the
+   record stay out of the article and the examples (`python3 tests/record_reuse_audit.py CODE`, and then read for
+   yourself: the audit sees shared structures, labels and numbers, not a shared line of reasoning)?
+8. **Safety and honesty.** No step-by-step procedure with quantities for a learner to carry out. Nothing that helps
+   make or obtain an explosive, a chemical weapon, a toxin or an illegal drug: no route, conditions or quantities,
+   whatever the framing. Hazards stated accurately. No invented exposure limits or toxicity figures. The Poison
+   Control line where an exposure is discussed and the 988 line where suicide or self-harm is mentioned, once each. No
+   real private person; no claim about a real scientist beyond the documented record; contested questions with their
+   main views. No quotation from a text published in 1929 or later; no copied spectrum, data set, safety data sheet
+   or examination question.
+9. **The format's traps.** A line of text that begins with a field name and a colon (`formula:`, `name:`, `note:`,
+   `step:`) and was swallowed as a field; `\ce{}`; a structure captioned "compound A" among shuffled choices; a hint
+   or solution that names a choice by its position; "all of the above"; a drop-down whose grammar gives the answer;
+   a dollar sign without its backslash; British spellings; text that mentions "the brief" to the learner.
 
-Also fix: any specific dose, target concentration, dosing interval, reference range, equianalgesic ratio or conversion factor that a learner is expected to recall rather than being given in the prompt or the record — give it in the prompt as the protocol's or label's value; any claim about a drug, interaction, guideline recommendation or legal rule that you cannot confirm against a current source — correct it, make it general, or attribute it to the stated protocol; any guideline recommendation stated without its source and year where the recommendation could have changed; any quotation of a label, a guideline, a monograph, a statute or a standard beyond a short defined term — paraphrase it; any statement about the NAPLEX, the MPJE, the UMPJE, ACPE or licensure beyond the facts the brief lists — remove it or make it general with a pointer to NABP's current pages and the state board; any brand name used alone or where the generic name belongs, and any implied recommendation of a manufacturer or product; any look-alike or sound-alike pair presented without the distinction the lesson needs; any real statistic, study, citation or figure you cannot confirm — make it general or qualitative, or label invented data as invented; any real private person or real institution used as a patient, prescriber or pharmacy in a problem — replace it with an invented one; any NABP practice item, sample question or commercial review question reproduced or closely paraphrased — replace it with an original one; any sentence that reads as advice for a real patient (what to take, what dose, whether to start or stop a medicine) — make it clearly about the invented patient and the reasoning, and say once where it matters that a real prescription needs a prescriber and pharmacist who know the patient; any content that would help someone obtain a controlled substance outside a lawful prescription, forge or alter a prescription, divert medicines, defeat a pharmacy's checks or misuse a medicine — rewrite it from the pharmacist's side as the red flags to watch for and what to do; any description of a method, a lethal amount or how to obtain one in a lesson that touches overdose, suicide or self-harm — remove it, and make sure the lesson says once that in the United States a person can call or text 988 and, for a poisoning, Poison Control at 1-800-222-1222; stigmatizing or non-person-first language about weight, substance use, mental illness, disability, adherence or any group; any passage that takes sides on a contested question (drug pricing, pharmacy benefit managers, scope of practice, controlled-substance policy, conscience clauses, vaccine mandates, access to contraception) instead of presenting the main views fairly, and any partisan statement; any unescaped dollar sign used for money in text (it must be `\$`); any item that needs data from another item or from the article without joining a case; any practice or quiz item that reuses a worked example's, the article's or a common-mistakes bullet's numbers, patient or situation — change the data; any quiz item whose answer is given by a practice item's solution — change it; any auto-graded item whose answer depends on the learner's own use of a tool — restate the data in the item or make it a self item; any prompt that is ambiguous in a way that would mark a correct alternative answer wrong — state what is wanted (which weight, which estimate of kidney function, which units, the rounding); any code item whose tests compare floats with `==` or print the exact result of `sum` over floats; British spellings — make them American; and any statement unsuitable for the course's audience. LEVEL_SENTENCE
+## The standard for each profile
 
-Fix each error you are confident about directly, with a minimal Edit that keeps the format. Do not rewrite for style or change wording that is merely different from what you would write. If you change an answer, update its solution and check; if you change a record, keep every item that uses it consistent. If something seems wrong but you are not sure, do not edit it; list it as unsure.
+- **T, technical and theory.** Check as a careful professor of the subject would: every derivation sound and every
+  approximation named; every value recomputed; units consistent; signs and conventions stated where textbooks differ
+  (work, standard pressure, reduction potentials); constants given in prompts; conceptual items with one defensible
+  answer; written answers whose model and rubric reward the method and the explanation.
+- **M, structure and mechanism.** Check as an organic chemist who draws every structure would: each structure, each
+  descriptor, each product and its stereochemistry and regiochemistry under the stated conditions; each mechanism's
+  steps in a defensible order with the electrons accounted for; each structure to click with its key confirmed;
+  each spectrum consistent with its structure; reagents doing what they are said to do, with selectivity claims that
+  hold. Named reactions spelled and credited correctly.
+- **L, laboratory.** Check as an experienced laboratory instructor would: the records internally consistent (masses,
+  volumes, concentrations, yields that agree across tabs); calculations recomputed, with uncertainty handled as the
+  lesson teaches; hazard statements accurate and never invented; controls and precautions matched to the hazard;
+  nothing that reads as instructions to carry out; conclusions no stronger than the data support.
+- **P, programming.** Check that every code item teaches a real chemistry computation; that its tests are fair and
+  complete and compare floats with a tolerance; that the model runs in the browser's Python (the validator checks) and
+  prints with f-strings; that the `chem` module is used as the brief describes; and that the numerical method is
+  right for the problem and its limits are stated.
+- **R, placement review.** Check every item as an exam writer would: original, realistic, self-contained, one best
+  answer, workable in about two minutes, with distractors that are real errors and a complete rationale. Nothing
+  reproduced or paraphrased from an ACS exam, a study guide or a commercial review. Exam facts only as the brief
+  lists them.
+- **W, writing and analysis.** Check that the prose teaches by example; that passages written for the problem are
+  plausible documents; that items reward close reading and sound judgment, with model answers and rubrics a learner
+  can mark against; that database and software descriptions are general enough to stay true; that integrity cases
+  are invented or limited to official findings.
+- **E, research apprenticeship.** Check as a graduate advisor would: the advice sound, honest about what varies
+  between departments and fields, free of any one department's rules presented as general; written tasks with model
+  answers and rubrics that reward clear aims, real alternatives and honest limits.
 
-When all 13 files are done, run python3 /home/claude/chemistry/toolkit/validate.py CODE and fix anything until it reports 0 errors. Then append one line to /home/claude/chemistry/work/review_log.txt, using exactly: echo "CODE reviewed: N fixes" >> /home/claude/chemistry/work/review_log.txt (append only; never rewrite or edit that file). Finish with at most 25 lines: each fix as file:line, what was wrong and what it says now, then any unsure points.
+## Fixing, logging and reporting
 
-Level sentences:
-- technical and theory (T): Check every concept, method and computation as a careful pharmaceutical sciences professor and practicing pharmacist would: units consistent and stated, every value recomputed, the method named where more than one exists (which weight, which kidney-function estimate, which AUC method), specific doses and targets given in prompts rather than demanded from memory, mechanisms stated accurately and at the right depth, and written answers with model answers and rubrics that reward the method and the explanation.
-- laboratory and skills (L): Check the procedures as a compounding pharmacist would: the steps in the right order, the calculations recomputed, the equipment and its limits correct (minimum weighable quantity, the right engineering control for the preparation), beyond-use dates and quality checks consistent with the standards the brief names, hazardous-drug handling correct, and every record a learner completes internally consistent. Do not state a USP chapter's table as a fact; give the values the problem uses.
-- clinical pharmacotherapy and patient care (X): Check every case and recommendation as an experienced clinical pharmacist would: the record internally consistent and clinically plausible (ages, weights, laboratory values, medications, doses and timings that fit together); the assessment and plan defensible from the record and the guideline named, with its year; monitoring parameters and counseling points correct and complete; interactions and contraindications right; doses adjusted for kidney and liver function where they must be; the care-process step each item claims matching what it asks; and every judgment that reasonable pharmacists could differ on moved into a self item or pinned down by the prompt.
-- professional practice (E): Check the practice content as an experienced pharmacist and manager would: roles, law, regulation, documents, reimbursement and procedures described accurately in principle and without quotation, federal law separated clearly from what varies by state, computations (margins, turnover, break-even, reimbursement, cost-effectiveness, adherence) recomputed, safety methods (root cause analysis, failure mode and effects analysis, just culture) described as they are really used, contested questions presented fairly, and situations with model answers and rubrics that reward sound, honest professional judgment.
-- programming and modeling (P): Check that every code item teaches a real pharmacy computation, that its tests are fair and complete, that floats are compared with a tolerance, that the pharmacy module is used as the brief describes, that the limits of a clinical decision-support rule or an adherence measure are stated, and that every result is computed and interpreted correctly.
-- licensure exam review (R): Check every item as an exam item writer would: original, realistic, aligned with the domain and content area it claims, multiple choice with exactly one best answer, check-all-that-apply with more than one correct and no "all of the above", calculations answerable from the data given and to the rounding stated, patient-profile cases whose record contains what the items need, a complete worked solution for each, the exam facts exactly as the brief allows, law items naming the statute or rule in the solution and separating federal law from state law, and no reproduced NABP or commercial review material.
+Fix what is plainly wrong inside `content/<CODE>/` with the smallest edit that keeps the format. If you change an
+answer, change its solution, its check and any hint that depended on it; if you change a record, keep every item
+that uses it consistent. Do not rewrite for style. Where a fix is a judgment call, leave it and say so.
+
+Keep your report on disk as you go, in `work/reviews/<CODE>.md`: start it before your first edit and add to it after
+every lesson, so that an interrupted review can be picked up where it stopped.
+
+When all thirteen files are done, run, in this order:
+
+    cd /home/claude/chemistry && python3 toolkit/validate.py CODE
+    python3 tests/record_reuse_audit.py CODE
+    python3 tests/tolerance_audit.py --all CODE
+
+The validator must report 0 errors and 0 warnings and the two audits nothing. Then append one line to
+`work/review_log.txt`, exactly: `echo "CODE reviewed: N fixes" >> /home/claude/chemistry/work/review_log.txt` (append
+only; never rewrite that file).
+
+The report has: what the validator and the audits say now; every fix as file and line, what was wrong and what it
+says now; every structure item you confirmed by hand; what you checked and against which source; a list headed
+**Could not check** with the exact claim and where it is; and anything in the brief, the validator or the site that
+you think is wrong, which you report and leave alone.

@@ -238,7 +238,8 @@
     if ((flo > 0) === (fhi > 0)) fail('No root between the limits.');
     for (let k = 0; k < steps; k++) {
       const mid = 0.5 * (lo + hi), fm = f(mid);
-      if (fm === 0 || hi - lo <= tol * Math.max(1, Math.abs(mid))) return mid;
+      // stop at a root, at the tolerance (relative to the root), or when the limits are neighboring floating-point numbers
+      if (fm === 0 || hi - lo <= tol * Math.abs(mid) || mid === lo || mid === hi) return mid;
       if ((fm > 0) === (flo > 0)) { lo = mid; flo = fm; } else hi = mid;
     }
     return 0.5 * (lo + hi);

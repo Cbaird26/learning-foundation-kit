@@ -14,6 +14,15 @@ t(num('inf'), '∞', true); t(num('dne'), 'DNE', true); t(num('e^2'), 'exp(2)', 
 t(num('3'), 'log_2(8)', true); t(num('3'), 'log2(8)', true); t(num('2'), 'log(100)', true);
 t(num('6', { unit: 'm/s' }), '6 m/s', true);
 t(num('1.5e3'), '1500', true); t(num('1500'), '1.5*10^3', true); t(num('1500'), '1.5×10^3', true);
+// a tiny key: the grader's small fixed allowances must shrink with it, or zero and the wrong sign would count
+t(num('2.455e-13', { tol: '5%' }), '2.5e-13', true); t(num('2.455e-13', { tol: '5%' }), '0', false); t(num('2.455e-13', { tol: '5%' }), '-2.455e-13', false);
+t(num('2.455e-13', { tol: '5%' }), '3.5e-13', false); t(num('6.626e-34'), '6.626e-34', true); t(num('6.626e-34'), '0', false); t(num('6.626e-34'), '6.7e-34', false);
+t(num('1.8e-5', { tol: '5%' }), '1.8x10^-5', true); t(num('1.8e-5', { tol: '5%' }), '1.8e-6', false); t(num('6.022e23', { tol: '1%' }), '6.02e23', true); t(num('6.022e23', { tol: '1%' }), '6.02e22', false);
+// a key on a rounding boundary accepts both neighbors: half a unit means half a unit, whatever the binary arithmetic makes of it
+t(num('23.505', { tol: '0.005' }), '23.51', true); t(num('23.505', { tol: '0.005' }), '23.50', true); t(num('23.505', { tol: '0.005' }), '23.52', false); t(num('23.505', { tol: '0.005' }), '23.49', false);
+t(num('0.125', { tol: '0.005' }), '0.13', true); t(num('0.125', { tol: '0.005' }), '0.12', true); t(num('0.125', { tol: '0.005' }), '0.14', false); t(num('2.455e-13', { tol: '5%' }), '2.60e-13', false);
+// a key of exactly zero keeps them, so floating-point noise still counts as zero
+t(num('0'), 'sin(pi)', true); t(num('0'), 'cos(pi/2)', true); t(num('0', { tol: '1%' }), 'sin(pi)', true); t(num('0'), '0.001', false);
 const ex = (a, vars, extra) => Object.assign({ type: 'expr', answer: a, vars: vars }, extra || {});
 t(ex('x + 8', ['x']), '8+x', true); t(ex('x + 8', ['x']), 'x+9', false);
 t(ex('3x^2 sin(x) + x^3 cos(x)', ['x']), 'x^3cos x + 3x^2 sin x', true);
@@ -28,6 +37,7 @@ t(ex('x', ['x']), 'y', false); t(ex('abs(x-1)', ['x']), '|x-1|', true); t(ex('si
 const li = (a, extra) => Object.assign({ type: 'list', answer: a }, extra || {});
 t(li('2, 3'), '3, 2', true); t(li('2, 3'), 'x = 3 or x = 2', true); t(li('2, 3'), '2', false); t(li('2, 3'), '{2, 3}', true);
 t(li('none'), 'no solution', true); t(li('-sqrt(2), sqrt(2)'), '±? '.replace('±? ', '-1.41421356237, 1.41421356237'), true);
+t(li('0, 2'), '2, sin(pi)', true); t(li('1e-13, 2e-13'), '2e-13, 1e-13', true); t(li('1e-13, 2e-13'), '0, 0', false);
 const tu = (a, extra) => Object.assign({ type: 'tuple', answer: a }, extra || {});
 t(tu('(2, -1)'), '(2,-1)', true); t(tu('(2, -1)'), '(-1, 2)', false); t(tu('(2, -1)'), 'x=2, y=-1', true); t(tu('(3, 4, 0)'), '<3,4,0>', true);
 t({ type: 'mc', answer: 2 }, 2, true); t({ type: 'ms', answer: [0, 2] }, [2, 0], true);

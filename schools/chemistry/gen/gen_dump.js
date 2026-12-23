@@ -1,4 +1,4 @@
-// Dump generated items as JSON for a cross-check. Usage: node gen_dump.js N OUT.json [part files...]
+// Dump generated items, and the data behind them, as JSON for the cross-check. Usage: node gen_dump.js N OUT.json [part files...]
 const fs = require('fs');
 const L = require('./gen_lib.js');
 const args = process.argv.slice(2);
@@ -12,9 +12,9 @@ for (const id of Object.keys(GEN.generators).sort()) {
       hints: it.hints, solution: it.solution, meta: it.meta };
     if (it.type === 'mc') o.right = it.choices[it.answer];
     if (it.type === 'table') o.grid = it.grid.map((row) => row.map((c) => (c.t != null ? c.t : { blank: c.k })));
-    if (it.type === 'hotspot') { o.drawing = it.drawing; o.kp = it.kp; }
+    if (it.type === 'mol') { o.smiles = it.smiles; o.name = it.name; o.formula = it.formula; o.pick = it.pick; o.select = it.select; }
     out.push(o);
   }
 }
-fs.writeFileSync(OUT, JSON.stringify(out));
+fs.writeFileSync(OUT, JSON.stringify({ items: out, data: GEN._data() }));
 console.log('dumped', out.length, 'items to', OUT);

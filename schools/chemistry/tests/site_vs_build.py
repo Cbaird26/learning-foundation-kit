@@ -1,7 +1,7 @@
 """Compare each course embedded in the built site with build/<CODE>.json (ignoring the Try-it fence marking)."""
 import json, re, html, glob, os
-ROOT = '/home/claude/chemistry'
-page = open(f'{ROOT}/site/pharmacy-learning-foundation.html', encoding='utf-8').read()
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+page = open(f'{ROOT}/site/chemistry-learning-foundation.html', encoding='utf-8').read()
 blocks = dict(re.findall(r'<script type="application/json" id="course-([A-Z0-9]+)">(.*?)</script>', page, re.S))
 def unsafe(s):
     # build_site.safe_json escapes '<' as \u003c etc. json.loads undoes that.
@@ -24,3 +24,4 @@ print('courses in site:', len(blocks), 'compared:', n)
 for x in bad:
     print('DIFF', x[0]); [print('  site :', x[1]), print('  build:', x[2])] if len(x) == 3 else print('  ', x[1])
 print('all match' if not bad else f'{len(bad)} differ')
+raise SystemExit(1 if bad else 0)
