@@ -1,43 +1,71 @@
-/* Pharmacy Learning Foundation — the pharmacy calculation tools (#tools, #tools-dose, #tools-conc, #tools-infuse,
-   #tools-elec, #tools-kidney, #tools-pk, #tools-stats). Every value is computed here with the formulas of the site's
-   Python module (pharmacy), and "Copy as Python" gives code that reproduces it. Only the learner's inputs are stored,
-   in this browser. */
+/* Chemistry and Biochemistry Learning Foundation — the chemistry tools (#tools and #tools-NAME): calculators and
+   explorers that show their work. Every value is computed here with the same formulas as the site's Python module
+   (chem), through chemlib.js and the structure engine, and "Copy as Python" gives code that reproduces it. Only the
+   learner's inputs are stored, in this browser. */
 (function () {
   'use strict';
   const App = window.ToEApp;
   const { esc, $ } = App;
-  const Vz = App.Viz;
+  const Vz = App.Viz, C = window.ToEChem, M = window.ToEMol;
 
   // ---------- formatting ----------
-  const num = (v, d) => (isFinite(v) ? (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
-  const tnum = (v, d) => { if (!isFinite(v)) return '?'; const t = Math.abs(v).toFixed(d).split('.'); return (v < 0 ? '-' : '') + t[0].replace(/\B(?=(\d{3})+(?!\d))/g, '{,}') + (t[1] ? '.' + t[1] : ''); };
-  const pyf = (v) => { if (!isFinite(v)) return 'None'; return String(Math.round(v * 1e10) / 1e10); };
+  const MINUS = '\u2212';
+  const num = (v, d) => (isFinite(v) ? (v < 0 ? MINUS : '') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–');
+  // a number to n significant figures, in scientific notation when it is very small or very large
+  function sig(v, n) {
+    if (!isFinite(v)) return '–';
+    if (v === 0) return '0';
+    n = n || 4;
+    const a = Math.abs(v), ex = Math.floor(Math.log10(a));
+    if (ex < -3 || ex >= 6) {
+      let m = a / Math.pow(10, ex), e10 = ex;
+      if (Number(m.toFixed(n - 1)) >= 10) { m /= 10; e10 += 1; }
+      return (v < 0 ? MINUS : '') + m.toFixed(n - 1) + ' × 10<sup>' + (e10 < 0 ? MINUS : '') + Math.abs(e10) + '</sup>';
+    }
+    return (v < 0 ? MINUS : '') + a.toLocaleString('en-US', { minimumFractionDigits: Math.max(0, n - 1 - ex), maximumFractionDigits: Math.max(0, n - 1 - ex) });
+  }
+  const sigText = (v, n) => sig(v, n).replace(/<sup>/g, '^').replace(/<\/sup>/g, '');
+  const pyf = (v) => { if (!isFinite(v)) return 'None'; const a = Math.abs(v); return a !== 0 && (a < 1e-4 || a >= 1e7) ? v.toExponential(6).replace(/\.?0+e/, 'e') : String(Math.round(v * 1e10) / 1e10); };
   const pys = (s) => JSON.stringify(String(s));
+  const pyl = (xs) => '[' + xs.map(pyf).join(', ') + ']';
   const stat = (n, t) => '<div class="stat"><div class="n">' + n + '</div><div class="t">' + t + '</div></div>';
+  const stats = (tiles) => '<div class="stats sim-stats n' + Math.min(8, tiles.length) + '">' + tiles.join('') + '</div>';
   const tex = (s) => App.mdi('$' + s + '$');
-  const ticksFor = (lo, hi, W, k) => Vz.niceTicks(lo, hi, W < 600 ? 4 : (k || 6)).filter((v) => v >= lo - 1e-9 && v <= hi + 1e-9).map((v) => ({ v: v, label: String(v) }));
+  const note = (s) => '<p class="sim-note">' + s + '</p>';
+  const tf = (v) => String(+Number(v).toPrecision(10));          // a tick label without the noise of binary fractions (0.15000000000000002)
+  const ticksFor = (lo, hi, W, k) => Vz.niceTicks(lo, hi, W < 600 ? 4 : (k || 6)).filter((v) => v >= lo - 1e-9 && v <= hi + 1e-9).map((v) => ({ v: v, label: tf(v) }));
   const yTicks = (lo, hi, W) => { if (!(hi > lo)) { hi = lo + 1; lo -= 1; } return Vz.niceTicks(lo, hi, W < 600 ? 4 : 5); };
-  const round = (v, d) => Math.round(v * Math.pow(10, d)) / Math.pow(10, d);
+  // a chemical formula with its subscripts and charge set as they are written by hand
+  function fhtml(f) {
+    let body = String(f), q = 0;
+    try { const r = C.splitCharge(f); body = r[0]; q = r[1]; } catch (e) { /* show it as typed */ }
+    body = esc(body).replace(/([A-Za-z)\]}])(\d+)/g, '$1<sub>$2</sub>').replace(/\./g, '·');
+    return body + (q ? '<sup>' + (Math.abs(q) > 1 ? Math.abs(q) : '') + (q > 0 ? '+' : MINUS) + '</sup>' : '');
+  }
 
   // ---------- stored inputs ----------
-  const KEY = 'rxlf-tools-v1';
+  const KEY = 'chemlf-tools-v1';
   function loadAll() { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); return s && typeof s === 'object' ? s : {}; } catch (e) { return {}; } }
   function saveOne(name, p) { try { const all = loadAll(); all[name] = p; localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) { /* storage unavailable */ } }
 
   // ---------- the generic page ----------
   const fld = (id, label, attrs, help) => '<label class="sim-f"><span>' + label + '</span><input id="t-' + id + '" ' + attrs + '>' + (help ? '<small>' + help + '</small>' : '') + '</label>';
-  const nfld = (id, label, attrs, help) => fld(id, label, 'type="number" inputmode="decimal" ' + attrs, help);
-  const tfld = (id, label, attrs, help) => fld(id, label, 'type="text" autocomplete="off" spellcheck="false" ' + attrs, help);
-  const area = (id, label, rows, help) => '<label class="sim-f sim-wide"><span>' + label + '</span><textarea id="t-' + id + '" rows="' + rows + '" spellcheck="false" autocomplete="off"></textarea>' + (help ? '<small>' + help + '</small>' : '') + '</label>';
-  const sel = (id, label, opts, help) => '<label class="sim-f"><span>' + label + '</span><select id="t-' + id + '">' + opts.map((o) => '<option value="' + o[0] + '">' + esc(o[1]) + '</option>').join('') + '</select>' + (help ? '<small>' + help + '</small>' : '') + '</label>';
+  const nfld = (id, label, attrs, help) => fld(id, label, 'type="number" inputmode="decimal" step="any" ' + (attrs || ''), help);
+  const tfld = (id, label, attrs, help) => fld(id, label, 'type="text" autocomplete="off" autocapitalize="off" spellcheck="false" ' + (attrs || ''), help);
+  const wide = (html) => html.replace('class="sim-f"', 'class="sim-f sim-wide"');
+  const area = (id, label, rows, help) => '<label class="sim-f sim-wide"><span>' + label + '</span><textarea id="t-' + id + '" rows="' + rows + '" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>' + (help ? '<small>' + help + '</small>' : '') + '</label>';
+  const sel = (id, label, opts, help) => '<label class="sim-f"><span>' + label + '</span><select id="t-' + id + '">' + opts.map((o) => '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>').join('') + '</select>' + (help ? '<small>' + help + '</small>' : '') + '</label>';
+  const row = (...parts) => '<div class="sim-row">' + parts.join('') + '</div>';
 
+  let live = 0;          // which tool page is on screen: a timer or resize handler left over from an earlier page must not draw into this one
   function page(o) {
-    // o: { name, title, summary, form, help, defaults, fields: [ids], numeric: [ids], compute(p) -> { html, python, after } }
+    // o: { name, title, summary, form, help, defaults, fields: [ids], numeric: [ids], compute(p, W) -> { html, python }, after(p) }
+    const me = ++live;
     let p = Object.assign({}, o.defaults, loadAll()[o.name] || {});
-    App.mount('<div class="wrap"><div class="section"><span class="eyebrow"><a href="#tools">Pharmacy calculation tools</a></span><h1 class="lesson-title">' + esc(o.title) + '</h1>' +
+    App.mount('<div class="wrap"><div class="section"><span class="eyebrow"><a href="#tools">Chemistry tools</a></span><h1 class="lesson-title">' + esc(o.title) + '</h1>' +
       '<p class="lesson-summary">' + o.summary + '</p></div>' +
       '<div class="panel sim-panel"><form class="sim-form" id="t-form" autocomplete="off" onsubmit="return false">' + o.form + '</form></div>' +
-      '<div class="sim-out" id="t-out"></div>' +
+      '<div class="sim-out" id="t-out" aria-live="polite"></div>' +
       '<div class="prose sim-help">' + App.md(o.help) + '</div></div>');
     o.fields.forEach((k) => { const el = $('#t-' + k); if (el) el.value = p[k] == null ? '' : p[k]; });
     let timer = null;
@@ -47,853 +75,1149 @@
       return q;
     };
     const render = () => {
+      if (me !== live || !$('#t-out')) return;
       p = read(); saveOne(o.name, p);
       let r;
-      try { r = o.compute(p, Vz.chartWidth($('#t-out'))); } catch (e) { r = { html: '<p class="sim-note">' + esc(e.message || String(e)) + '</p>', python: null }; }
+      try { r = o.compute(p, Vz.chartWidth($('#t-out'))); } catch (e) { r = { html: '<p class="sim-note sim-err">' + esc(e.message || String(e)) + '</p>', python: null }; }
       $('#t-out').innerHTML = r.html + (r.python ? '<div class="row sim-tools"><span class="spacer"></span><button type="button" class="btn btn-sm" id="t-copy">Copy as Python</button><button type="button" class="btn btn-sm" id="t-pad">Open in Python</button></div>' : '');
       Vz.wireTips($('#t-out'));
       const on = (id, f) => { const el = $(id); if (el) el.addEventListener('click', f); };
       on('#t-copy', (e) => Vz.copyText(r.python, e.currentTarget));
       on('#t-pad', () => App.openInPad(r.python));
-      if (o.after) o.after(p);
+      if (o.after) o.after(p, render);
     };
-    $('#t-form').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(render, 250); });
+    $('#t-form').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(render, 300); });
     $('#t-form').addEventListener('change', () => { clearTimeout(timer); render(); });
     let lastW = Vz.chartWidth($('#t-out'));
-    const onResize = () => { if (!document.body.contains($('#t-out'))) { window.removeEventListener('resize', onResize); return; } const w = Vz.chartWidth($('#t-out')); if (w !== lastW) { lastW = w; clearTimeout(timer); timer = setTimeout(render, 200); } };
+    const onResize = () => { if (me !== live || !document.body.contains($('#t-out'))) { window.removeEventListener('resize', onResize); return; } const w = Vz.chartWidth($('#t-out')); if (w !== lastW) { lastW = w; clearTimeout(timer); timer = setTimeout(render, 150); } };
     window.addEventListener('resize', onResize);
     render();
   }
   const need = (v, what, lo, hi) => {
-    if (v === '' || !isFinite(v)) throw new Error('Enter ' + what + '.');
+    if (v === '' || v == null || !isFinite(v)) throw new Error('Enter ' + what + '.');
     if (lo != null && !(v >= lo)) throw new Error(what.charAt(0).toUpperCase() + what.slice(1) + ' must be at least ' + lo + '.');
     if (hi != null && !(v <= hi)) throw new Error(what.charAt(0).toUpperCase() + what.slice(1) + ' must be at most ' + hi + '.');
     return Number(v);
   };
-  const opt = (v, d) => (v === '' || !isFinite(v) ? d : Number(v));
+  const pos = (v, what) => { const x = need(v, what); if (!(x > 0)) throw new Error(what.charAt(0).toUpperCase() + what.slice(1) + ' must be greater than zero.'); return x; };
+  const opt = (v, d) => (v === '' || v == null || !isFinite(v) ? d : Number(v));
   const table = (head, rows) => Vz.table(head, rows);
-  const chart = (o) => Vz.lineChart(o);
-
-  // =====================================================================================================================
-  // 1. doses and quantities
-  // =====================================================================================================================
-  const DOSE = {
-    name: 'dose', title: 'Doses and quantities',
-    summary: 'A dose from a per-kilogram or per-square-metre order, the quantity to dispense and the days a supply lasts, with the body size the dose depends on.',
-    defaults: { basis: 'kg', per: 25, wt: 18.2, wtu: 'kg', ht: 108, cap: '', freq: 3, days: 10, strength: 250, form: 'per 5 mL' },
-    fields: ['basis', 'per', 'wt', 'wtu', 'ht', 'cap', 'freq', 'days', 'strength', 'form'],
-    numeric: ['per', 'wt', 'ht', 'cap', 'freq', 'days', 'strength'],
-    form: '<div class="sim-row">' + sel('basis', 'Dose ordered', [['kg', 'per kg of body weight'], ['m2', 'per m² of body surface area'], ['flat', 'a flat dose']]) +
-      nfld('per', 'Dose (mg/kg, mg/m² or mg)', 'step="any" min="0"') + nfld('cap', 'Maximum single dose (mg)', 'step="any" min="0"', 'optional') + '</div>' +
-      '<div class="sim-row">' + nfld('wt', 'Body weight', 'step="any" min="0.1"') + sel('wtu', 'Weight unit', [['kg', 'kilograms'], ['lb', 'pounds']]) +
-      nfld('ht', 'Height (cm)', 'step="any" min="10"', 'for body surface area') + '</div>' +
-      '<div class="sim-row">' + nfld('freq', 'Doses a day', 'step="any" min="0.1"') + nfld('days', 'Days of therapy', 'step="any" min="0.1"') +
-      nfld('strength', 'Product strength (mg)', 'step="any" min="0.0001"') + sel('form', 'Product', [['per 5 mL', 'liquid, per 5 mL'], ['per mL', 'liquid, per mL'], ['tablet', 'per tablet or capsule']]) + '</div>',
-    help: ['## Working a dose',
-      '',
-      'Set the dose up as a chain of units that cancel, so the answer can only come out in the unit you want:',
-      '',
-      '$$\\text{dose} = \\frac{\\text{mg}}{\\text{kg}} \\times \\text{kg}, \\qquad \\text{volume} = \\text{dose (mg)} \\times \\frac{\\text{mL}}{\\text{mg}}.$$',
-      '',
-      'Pounds become kilograms at 1 kg = 2.2 lb. Body surface area uses the Mosteller formula',
-      '',
-      '$$\\text{BSA (m}^2) = \\sqrt{\\frac{\\text{height (cm)} \\times \\text{weight (kg)}}{3600}}.$$',
-      '',
-      'Check the result against the product you have: a dose that needs 2.4 tablets or 0.3 mL of a liquid for an infant is a sign to re-read the order, pick another strength or ask the prescriber. A maximum dose caps the calculated dose, and a dose far above or below the usual range is a reason to stop and check, not to round.'].join('\n'),
-    after(p) {
-      const h = $('#t-ht'); if (h) h.disabled = p.basis !== 'm2';
-      const q = $('#t-per'); if (q) q.setAttribute('aria-label', p.basis === 'kg' ? 'Dose in mg per kg' : p.basis === 'm2' ? 'Dose in mg per square metre' : 'Dose in mg');
-    },
-    compute(p, W) {
-      const wraw = need(p.wt, 'the body weight', 0.1, 1000);
-      const kg = p.wtu === 'lb' ? wraw / 2.2 : wraw;
-      const per = need(p.per, 'the dose', 0);
-      const freq = need(p.freq, 'the doses a day', 0.1, 48), days = need(p.days, 'the days of therapy', 0.1, 400);
-      const strength = need(p.strength, 'the product strength', 1e-6);
-      let raw, basisTxt, bsaV = null;
-      if (p.basis === 'kg') { raw = per * kg; basisTxt = num(per, 3) + ' mg/kg × ' + num(kg, 2) + ' kg'; }
-      else if (p.basis === 'm2') {
-        const ht = need(p.ht, 'the height', 10, 260);
-        bsaV = Math.sqrt(ht * kg / 3600);
-        raw = per * bsaV; basisTxt = num(per, 3) + ' mg/m² × ' + num(bsaV, 3) + ' m²';
-      } else { raw = per; basisTxt = 'a flat dose'; }
-      const cap = opt(p.cap, null);
-      const dose = cap != null && cap > 0 ? Math.min(raw, cap) : raw;
-      const capped = cap != null && cap > 0 && raw > cap;
-      const perMl = p.form === 'per 5 mL' ? strength / 5 : p.form === 'per mL' ? strength : null;
-      const each = perMl != null ? dose / perMl : dose / strength;
-      const unit = perMl != null ? 'mL' : (p.form === 'tablet' ? 'tablets' : 'units');
-      const perDay = dose * freq, total = each * freq * days;
-      const bmiV = p.basis === 'm2' || p.ht !== '' ? (isFinite(Number(p.ht)) && Number(p.ht) > 0 ? kg / Math.pow(Number(p.ht) / 100, 2) : null) : null;
-      let tiles = stat(num(dose, dose < 10 ? 3 : 2) + ' mg', 'dose' + (capped ? ' (capped)' : '')) +
-        stat(num(each, 2) + ' ' + unit, 'each dose as ' + (perMl != null ? 'volume' : 'units')) +
-        stat(num(perDay, 2) + ' mg', 'a day (' + num(freq, 0) + ' doses)') +
-        stat(num(total, 2) + ' ' + unit, 'to dispense for ' + num(days, 0) + ' days');
-      if (bsaV != null) tiles += stat(num(bsaV, 3) + ' m²', 'body surface area (Mosteller)');
-      tiles += stat(num(kg, 2) + ' kg', 'weight used' + (p.wtu === 'lb' ? ' (from ' + num(wraw, 1) + ' lb)' : ''));
-      if (bmiV) tiles += stat(num(bmiV, 1), 'body mass index');
-      const eq = tex('\\text{dose} = ' + (p.basis === 'kg' ? tnum(per, 3) + '\\,\\frac{\\text{mg}}{\\text{kg}} \\times ' + tnum(kg, 2) + '\\text{ kg}'
-        : p.basis === 'm2' ? tnum(per, 3) + '\\,\\frac{\\text{mg}}{\\text{m}^2} \\times ' + tnum(bsaV, 3) + '\\text{ m}^2'
-          : tnum(per, 3) + '\\text{ mg}') + ' = ' + tnum(raw, 3) + '\\text{ mg}');
-      const eq2 = tex('\\text{volume} = ' + tnum(dose, 3) + '\\text{ mg} \\times \\frac{' + (p.form === 'per 5 mL' ? '5\\text{ mL}}{' + tnum(strength, 2) + '\\text{ mg}' : p.form === 'per mL' ? '1\\text{ mL}}{' + tnum(strength, 2) + '\\text{ mg}' : '1\\text{ unit}}{' + tnum(strength, 2) + '\\text{ mg}') + '} = ' + tnum(each, 3) + '\\text{ ' + unit + '}');
-      const rows = [
-        ['Ordered', basisTxt],
-        ['Calculated dose', num(raw, 3) + ' mg' + (capped ? ' (above the maximum ' + num(cap, 2) + ' mg, so the maximum is given)' : '')],
-        ['Dose given', num(dose, 3) + ' mg'],
-        ['Each dose as product', num(each, 3) + ' ' + unit + ' of ' + num(strength, 2) + ' mg ' + (p.form === 'tablet' ? 'per unit' : p.form)],
-        ['Daily dose', num(perDay, 3) + ' mg in ' + num(freq, 0) + ' doses' + (p.basis === 'kg' ? ' (' + num(perDay / kg, 3) + ' mg/kg/day)' : '')],
-        ['Quantity for ' + num(days, 0) + ' days', num(total, 2) + ' ' + unit],
-      ];
-      const warn = [];
-      if (perMl != null && each < 0.2) warn.push('Each dose is under 0.2 mL. Measuring that accurately is hard: look for a more dilute product or check the order.');
-      if (p.form === 'tablet' && Math.abs(each - Math.round(each)) > 0.01 && Math.abs(each * 2 - Math.round(each * 2)) > 0.01) warn.push('This dose is not a whole or half unit. Check whether the product can be split, or choose another strength.');
-      if (capped) warn.push('The weight-based dose exceeds the maximum you entered, so the maximum is used.');
-      const python = ['import pharmacy as rx', '',
-        'weight = ' + pyf(kg) + '                 # kg' + (p.wtu === 'lb' ? '  (rx.lb_to_kg(' + pyf(wraw) + '))' : ''),
-        p.basis === 'm2' ? 'bsa = rx.bsa(height=' + pyf(Number(p.ht)) + ', weight=weight)' : null,
-        p.basis === 'kg' ? 'dose = rx.dose_by_weight(' + pyf(per) + ', weight' + (cap != null && cap > 0 ? ', max_dose=' + pyf(cap) : '') + ')'
-          : p.basis === 'm2' ? 'dose = rx.dose_by_bsa(' + pyf(per) + ', bsa' + (cap != null && cap > 0 ? ', max_dose=' + pyf(cap) : '') + ')'
-            : 'dose = ' + pyf(dose),
-        perMl != null ? 'volume = dose / ' + pyf(perMl) + '                 # mL, product ' + pyf(strength) + ' mg ' + p.form
-          : 'units = dose / ' + pyf(strength),
-        'total = rx.quantity_needed(' + (perMl != null ? 'volume' : 'units') + ', ' + pyf(freq) + ', ' + pyf(days) + ')',
-        'print(round(dose, 3), round(' + (perMl != null ? 'volume' : 'units') + ', 3), round(total, 2))'].filter(Boolean).join('\n');
-      return {
-        html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' + eq + eq2 + '</div>' +
-          table(['Step', 'Value'], rows) + warn.map((w) => '<p class="sim-note">' + esc(w) + '</p>').join(''),
-        python: python,
-      };
-    },
-  };
-
-  // =====================================================================================================================
-  // 2. concentration, dilution and alligation
-  // =====================================================================================================================
-  const CONC = {
-    name: 'conc', title: 'Concentration, dilution and alligation',
-    summary: 'A strength written every way pharmacy writes it, the volume of stock a dilution needs, and the parts of two preparations that make a third.',
-    defaults: { mode: 'convert', pct: 2, pctu: 'percent', ratio: 1000, mgml: 20, ppm: 500, c1: 70, v1: '', c2: 20, v2: 500, high: 70, low: 5, target: 20, total: 500 },
-    fields: ['mode', 'pct', 'pctu', 'ratio', 'mgml', 'ppm', 'c1', 'v1', 'c2', 'v2', 'high', 'low', 'target', 'total'],
-    numeric: ['pct', 'ratio', 'mgml', 'ppm', 'c1', 'v1', 'c2', 'v2', 'high', 'low', 'target', 'total'],
-    form: '<div class="sim-row">' + sel('mode', 'What to work out', [['convert', 'the same strength, written every way'], ['dilute', 'a dilution (C₁V₁ = C₂V₂)'], ['alligation', 'alligation: mixing two strengths']]) + '</div>' +
-      '<div class="sim-row" id="t-grp-convert">' + sel('pctu', 'Given as', [['percent', 'percent w/v'], ['ratio', 'ratio strength 1:x'], ['mgml', 'mg/mL'], ['ppm', 'parts per million']]) +
-      nfld('pct', 'Percent w/v (% g per 100 mL)', 'step="any" min="0"') + nfld('ratio', 'Ratio strength 1:x', 'step="any" min="1"') +
-      nfld('mgml', 'mg per mL', 'step="any" min="0"') + nfld('ppm', 'Parts per million', 'step="any" min="0"') + '</div>' +
-      '<div class="sim-row" id="t-grp-dilute">' + nfld('c1', 'C₁, stock strength (%)', 'step="any" min="0"') + nfld('v1', 'V₁, stock volume (mL)', 'step="any" min="0"', 'leave one box empty') +
-      nfld('c2', 'C₂, final strength (%)', 'step="any" min="0"') + nfld('v2', 'V₂, final volume (mL)', 'step="any" min="0"') + '</div>' +
-      '<div class="sim-row" id="t-grp-alligation">' + nfld('high', 'Stronger preparation (%)', 'step="any" min="0"') + nfld('low', 'Weaker preparation (%)', 'step="any" min="0"') +
-      nfld('target', 'Strength wanted (%)', 'step="any" min="0"') + nfld('total', 'Total to prepare (mL or g)', 'step="any" min="0"') + '</div>',
-    help: ['## The three jobs',
-      '',
-      '**One strength, written several ways.** Percent weight in volume means grams per 100 mL, so 1% w/v is 10 mg/mL. A ratio strength 1:x means 1 g in x mL, so',
-      '',
-      '$$\\text{percent} = \\frac{100}{x}, \\qquad \\text{mg/mL} = 10 \\times \\text{percent}, \\qquad \\text{ppm} = 10{,}000 \\times \\text{percent}.$$',
-      '',
-      '**Dilution.** The drug does not change when you add a vehicle, so',
-      '',
-      '$$C_1 V_1 = C_2 V_2.$$',
-      '',
-      'Leave one of the four boxes empty and it is solved for. The vehicle to add is $V_2 - V_1$.',
-      '',
-      '**Alligation.** To mix a stronger and a weaker preparation to a strength between them, take the differences across the diagonal:',
-      '',
-      '$$\\text{parts of the stronger} = \\text{target} - \\text{weaker}, \\qquad \\text{parts of the weaker} = \\text{stronger} - \\text{target}.$$',
-      '',
-      'The target must lie between the two strengths; water counts as 0%, and a pure solid as 100%. Always finish by checking that the amounts you calculated really do add up to the strength you wanted.'].join('\n'),
-    after(p) {
-      ['convert', 'dilute', 'alligation'].forEach((g) => { const el = $('#t-grp-' + g); if (el) el.hidden = p.mode !== g; });
-      if (p.mode === 'convert') {
-        [['pct', 'percent'], ['ratio', 'ratio'], ['mgml', 'mgml'], ['ppm', 'ppm']].forEach(([id, k]) => { const el = $('#t-' + id); if (el) el.disabled = p.pctu !== k; });
-      }
-    },
-    compute(p, W) {
-      if (p.mode === 'convert') {
-        let pct;
-        if (p.pctu === 'percent') pct = need(p.pct, 'the percent strength', 0);
-        else if (p.pctu === 'ratio') pct = 100 / need(p.ratio, 'the ratio strength', 1e-9);
-        else if (p.pctu === 'mgml') pct = need(p.mgml, 'the mg/mL', 0) / 10;
-        else pct = need(p.ppm, 'the parts per million', 0) / 10000;
-        if (!(pct > 0)) throw new Error('Enter a strength above zero.');
-        const ratio = 100 / pct, mgml = pct * 10, ppm = pct * 10000;
-        const tiles = stat(num(pct, pct < 0.01 ? 5 : 3) + '%', 'percent w/v') + stat('1:' + num(ratio, ratio < 100 ? 1 : 0), 'ratio strength') +
-          stat(num(mgml, mgml < 1 ? 3 : 2) + ' mg/mL', 'mg per mL') + stat(num(ppm, 0), 'parts per million') +
-          stat(num(pct * 10, 2) + ' g/L', 'grams per litre') + stat(num(pct, 3) + ' g', 'in 100 mL');
-        const rows = [['In 1 mL', num(mgml, 4) + ' mg'], ['In 5 mL (a teaspoonful)', num(mgml * 5, 3) + ' mg'], ['In 100 mL', num(pct, 4) + ' g'],
-          ['In 500 mL', num(pct * 5, 3) + ' g'], ['In 1 L', num(pct * 10, 3) + ' g']];
-        return {
-          html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
-            tex('\\text{mg/mL} = 10 \\times ' + tnum(pct, 4) + ' = ' + tnum(mgml, 4)) + tex('1\\!:\\!x,\\quad x = \\frac{100}{' + tnum(pct, 4) + '} = ' + tnum(ratio, 1)) + '</div>' +
-            table(['Volume', 'Drug it contains'], rows),
-          python: ['import pharmacy as rx', '',
-            'percent = ' + pyf(pct),
-            'print(rx.mg_per_ml(percent), rx.percent_to_ratio(percent), rx.percent_to_ppm(percent))',
-            'print(rx.grams_from_percent(percent, 500), "g in 500 mL")'].join('\n'),
-        };
-      }
-      if (p.mode === 'dilute') {
-        const given = ['c1', 'v1', 'c2', 'v2'].map((k) => (p[k] === '' || !isFinite(p[k]) ? null : Number(p[k])));
-        const miss = given.map((v, i) => (v == null ? i : -1)).filter((i) => i >= 0);
-        if (miss.length !== 1) throw new Error('Fill in exactly three of C₁, V₁, C₂ and V₂, and leave the fourth empty.');
-        const [c1, v1, c2, v2] = given;
-        let out, name;
-        if (miss[0] === 0) { out = c2 * v2 / v1; name = 'C₁'; }
-        else if (miss[0] === 1) { out = c2 * v2 / c1; name = 'V₁'; }
-        else if (miss[0] === 2) { out = c1 * v1 / v2; name = 'C₂'; }
-        else { out = c1 * v1 / c2; name = 'V₂'; }
-        if (!isFinite(out) || out < 0) throw new Error('Those numbers do not give a sensible answer: check them.');
-        const C1 = miss[0] === 0 ? out : c1, V1 = miss[0] === 1 ? out : v1, C2 = miss[0] === 2 ? out : c2, V2 = miss[0] === 3 ? out : v2;
-        if (C2 > C1) throw new Error('A dilution cannot be stronger than its stock. Check C₁ and C₂ (to concentrate, swap them).');
-        const vehicle = V2 - V1, drug = C1 * V1 / 100;
-        const tiles = stat(num(out, 3) + (name.charAt(0) === 'C' ? '%' : ' mL'), name + ', the box you left empty') +
-          stat(num(V1, 2) + ' mL', 'stock to measure') + stat(num(vehicle, 2) + ' mL', 'vehicle to add') +
-          stat(num(V2, 2) + ' mL', 'final volume') + stat(num(drug, 4) + ' g', 'drug in it, before and after') +
-          stat(num(C1 / C2, 2) + '-fold', 'dilution');
-        const rows = [['Stock', num(C1, 4) + '% w/v, measure ' + num(V1, 3) + ' mL'],
-          ['Vehicle to add', num(vehicle, 3) + ' mL'],
-          ['Final preparation', num(V2, 3) + ' mL of ' + num(C2, 4) + '% w/v'],
-          ['Drug present (unchanged)', num(drug, 4) + ' g, that is ' + num(drug * 1000, 2) + ' mg'],
-          ['Check', num(C1, 4) + '% × ' + num(V1, 3) + ' mL = ' + num(C1 * V1, 2) + ' = ' + num(C2, 4) + '% × ' + num(V2, 3) + ' mL = ' + num(C2 * V2, 2)]];
-        return {
-          html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
-            tex('C_1 V_1 = C_2 V_2 \\;\\Rightarrow\\; ' + tnum(C1, 3) + ' \\times ' + tnum(V1, 2) + ' = ' + tnum(C2, 3) + ' \\times ' + tnum(V2, 2)) + '</div>' +
-            table(['Step', 'What to do'], rows) +
-            (vehicle < 0 ? '<p class="sim-note">The stock volume is larger than the final volume: this would concentrate, not dilute. Check the numbers.</p>' : ''),
-          python: ['import pharmacy as rx', '',
-            'v = rx.dilute(' + ['c1=' + pyf(C1), 'v1=' + pyf(V1), 'c2=' + pyf(C2), 'v2=' + pyf(V2)].filter((_, i) => i !== miss[0]).join(', ') + ')',
-            'print(round(v, 3), "' + (name.charAt(0) === 'C' ? '%' : 'mL') + '")',
-            'print("vehicle to add:", round(' + pyf(V2) + ' - ' + pyf(V1) + ', 3), "mL")'].join('\n'),
-        };
-      }
-      // alligation
-      const high = need(p.high, 'the stronger strength', 0), low = need(p.low, 'the weaker strength', 0), target = need(p.target, 'the strength wanted', 0);
-      if (!(low < target && target < high)) throw new Error('The strength you want must lie between the weaker and the stronger preparation (water is 0%, a pure solid 100%).');
-      const ph = target - low, pl = high - target, tot = ph + pl;
-      const total = opt(p.total, null);
-      const ah = total ? total * ph / tot : null, al = total ? total * pl / tot : null;
-      let tiles = stat(num(ph, 2) + ' : ' + num(pl, 2), 'parts, stronger : weaker') +
-        stat(num(100 * ph / tot, 1) + '%', 'of the mixture is the stronger') + stat(num(100 * pl / tot, 1) + '%', 'is the weaker');
-      if (total) tiles += stat(num(ah, 2), 'of the ' + num(high, 3) + '% to take') + stat(num(al, 2), 'of the ' + num(low, 3) + '% to take') +
-        stat(num(total, 2), 'total prepared');
-      const rows = [['Stronger preparation', num(high, 4) + '% — ' + num(ph, 3) + ' parts' + (total ? ', ' + num(ah, 3) : '')],
-        ['Weaker preparation', num(low, 4) + '% — ' + num(pl, 3) + ' parts' + (total ? ', ' + num(al, 3) : '')],
-        ['Mixture', num(tot, 3) + ' parts at ' + num(target, 4) + '%' + (total ? ', ' + num(total, 3) : '')],
-        ['Check', total ? '(' + num(high, 3) + '% × ' + num(ah, 3) + ' + ' + num(low, 3) + '% × ' + num(al, 3) + ') ÷ ' + num(total, 3) + ' = ' + num((high * ah + low * al) / total, 4) + '%'
-          : '(' + num(high, 3) + '% × ' + num(ph, 3) + ' + ' + num(low, 3) + '% × ' + num(pl, 3) + ') ÷ ' + num(tot, 3) + ' = ' + num((high * ph + low * pl) / tot, 4) + '%']];
-      return {
-        html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
-          tex('\\text{parts of } ' + tnum(high, 2) + '\\% = ' + tnum(target, 2) + ' - ' + tnum(low, 2) + ' = ' + tnum(ph, 2)) +
-          tex('\\text{parts of } ' + tnum(low, 2) + '\\% = ' + tnum(high, 2) + ' - ' + tnum(target, 2) + ' = ' + tnum(pl, 2)) + '</div>' +
-          table(['Component', 'Amount'], rows),
-        python: ['import pharmacy as rx', '',
-          'parts = rx.alligation(high=' + pyf(high) + ', low=' + pyf(low) + ', target=' + pyf(target) + ')',
-          'print("parts (stronger : weaker):", parts)',
-          total ? 'amounts = rx.alligation_amounts(' + pyf(high) + ', ' + pyf(low) + ', ' + pyf(target) + ', ' + pyf(total) + ')\nprint("amounts:", [round(a, 3) for a in amounts])' : null].filter(Boolean).join('\n'),
-      };
-    },
-  };
-
-  // =====================================================================================================================
-  // 3. infusion and intravenous rates
-  // =====================================================================================================================
-  const INFUSE = {
-    name: 'infuse', title: 'Infusion and intravenous rates',
-    summary: 'Pump rates and drip rates, the dose a running rate delivers, and how long a bag lasts, for weight-based and flat infusions.',
-    defaults: { mode: 'rate', dose: 5, doseu: 'mcg/kg/min', wt: 76, amt: 400, vol: 250, rate: '', vtotal: 1000, hours: 8, dropf: 15, minutes: 480 },
-    fields: ['mode', 'dose', 'doseu', 'wt', 'amt', 'vol', 'rate', 'vtotal', 'hours', 'dropf', 'minutes'],
-    numeric: ['dose', 'wt', 'amt', 'vol', 'rate', 'vtotal', 'hours', 'dropf', 'minutes'],
-    form: '<div class="sim-row">' + sel('mode', 'What to work out', [['rate', 'the pump rate for a dose'], ['dose', 'the dose a rate delivers'], ['drip', 'a drip rate and how long a bag lasts']]) + '</div>' +
-      '<div class="sim-row" id="t-grp-rate">' + nfld('dose', 'Dose ordered', 'step="any" min="0"') +
-      sel('doseu', 'Dose unit', [['mcg/kg/min', 'mcg/kg/min'], ['mg/kg/h', 'mg/kg/h'], ['mcg/min', 'mcg/min'], ['mg/h', 'mg/h'], ['units/h', 'units/h']]) +
-      nfld('wt', 'Body weight (kg)', 'step="any" min="0.1"') + '</div>' +
-      '<div class="sim-row" id="t-grp-bag">' + nfld('amt', 'Drug in the bag (mg or units)', 'step="any" min="0"') + nfld('vol', 'Bag volume (mL)', 'step="any" min="1"') +
-      nfld('rate', 'Running rate (mL/h)', 'step="any" min="0"', 'for the dose a rate delivers') + '</div>' +
-      '<div class="sim-row" id="t-grp-drip">' + nfld('vtotal', 'Volume to infuse (mL)', 'step="any" min="1"') + nfld('hours', 'Over how many hours', 'step="any" min="0.01"') +
-      nfld('dropf', 'Drop factor (drops/mL)', 'step="any" min="1"', 'macrodrip 10, 15 or 20; microdrip 60') + '</div>',
-    help: ['## Rates',
-      '',
-      'A pump is set in millilitres an hour, so every dose must be turned into a volume an hour through the bag\'s concentration:',
-      '',
-      '$$\\text{mL/h} = \\frac{\\text{dose} \\times \\text{weight} \\times 60}{\\text{concentration (per mL)}}\\quad\\text{(for a dose per kg per minute)}.$$',
-      '',
-      'Keep the units in the working and they will tell you whether to multiply or divide by 60. A drip set counts drops instead:',
-      '',
-      '$$\\text{drops/min} = \\frac{\\text{volume (mL)} \\times \\text{drop factor (drops/mL)}}{\\text{time (min)}}.$$',
-      '',
-      'Drops are counted as whole drops, so round the drip rate to the nearest whole number. Check the result for sense: a rate of 300 mL/h for a vasopressor, or a drip you could not count, usually means a unit slipped somewhere.'].join('\n'),
-    after(p) {
-      const perKg = p.doseu.indexOf('/kg') >= 0;
-      const w = $('#t-wt'); if (w) w.disabled = p.mode !== 'rate' && p.mode !== 'dose' ? true : !perKg && p.mode === 'rate';
-      [['rate', p.mode === 'rate'], ['bag', p.mode === 'rate' || p.mode === 'dose'], ['drip', p.mode === 'drip']].forEach(([g, on]) => { const el = $('#t-grp-' + g); if (el) el.hidden = !on; });
-    },
-    compute(p, W) {
-      if (p.mode === 'drip') {
-        const v = need(p.vtotal, 'the volume', 0.1), h = need(p.hours, 'the hours', 0.001), df = need(p.dropf, 'the drop factor', 1);
-        const mlh = v / h, gtt = v * df / (h * 60);
-        const tiles = stat(num(mlh, 1) + ' mL/h', 'pump rate') + stat(num(Math.round(gtt), 0) + ' drops/min', 'drip rate, rounded') +
-          stat(num(gtt, 2), 'drops/min, exact') + stat(num(h, 2) + ' h', 'infusion time') + stat(num(60 / gtt, 1) + ' s', 'between drops') +
-          stat(num(v, 0) + ' mL', 'volume');
-        return {
-          html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
-            tex('\\frac{' + tnum(v, 0) + '\\text{ mL}}{' + tnum(h, 2) + '\\text{ h}} = ' + tnum(mlh, 2) + '\\text{ mL/h}') +
-            tex('\\frac{' + tnum(v, 0) + '\\text{ mL} \\times ' + tnum(df, 0) + '\\,\\frac{\\text{drops}}{\\text{mL}}}{' + tnum(h * 60, 0) + '\\text{ min}} = ' + tnum(gtt, 2) + '\\text{ drops/min}') + '</div>' +
-            table(['Step', 'Value'], [['Pump rate', num(mlh, 2) + ' mL/h'], ['Drip rate', num(gtt, 2) + ' drops/min, set ' + num(Math.round(gtt), 0)],
-              ['One drop every', num(60 / gtt, 2) + ' seconds'], ['Time for the bag', num(h, 3) + ' hours (' + num(h * 60, 0) + ' minutes)']]),
-          python: ['import pharmacy as rx', '',
-            'print(rx.flow_rate(' + pyf(v) + ', ' + pyf(h) + '), "mL/h")',
-            'print(rx.drip_rate(' + pyf(v) + ', ' + pyf(h * 60) + ', ' + pyf(df) + '), "drops/min")',
-            'print(rx.infusion_time(' + pyf(v) + ', ' + pyf(mlh) + '), "h")'].join('\n'),
-        };
-      }
-      const amt = need(p.amt, 'the drug in the bag', 1e-9), vol = need(p.vol, 'the bag volume', 0.1);
-      const conc = amt / vol;                        // amount per mL (mg/mL or units/mL)
-      const perKg = p.doseu.indexOf('/kg') >= 0, perMin = p.doseu.indexOf('/min') >= 0;
-      const mcg = p.doseu.indexOf('mcg') === 0;
-      const wt = perKg ? need(p.wt, 'the body weight', 0.1, 1000) : 1;
-      if (p.mode === 'rate') {
-        const d = need(p.dose, 'the dose', 0);
-        const amountPerH = d * wt * (perMin ? 60 : 1) / (mcg ? 1000 : 1);    // in the bag's unit per hour
-        const mlh = amountPerH / conc;
-        const tiles = stat(num(mlh, 2) + ' mL/h', 'pump rate') + stat(num(conc, 3) + (mcg ? ' mg/mL' : ' per mL'), 'bag concentration') +
-          stat(num(amountPerH, 3) + (mcg ? ' mg/h' : '/h'), 'delivered an hour') + stat(num(vol / mlh, 2) + ' h', 'the bag lasts') +
-          stat(num(mlh / 60, 3) + ' mL/min', 'per minute') + (perKg ? stat(num(wt, 1) + ' kg', 'weight used') : stat(num(amt, 0) + (mcg ? ' mg' : ' units'), 'in the bag'));
-        const eq = tex('\\text{mL/h} = \\frac{' + tnum(d, 3) + (perKg ? ' \\times ' + tnum(wt, 1) : '') + (perMin ? ' \\times 60' : '') + (mcg ? ' \\div 1000' : '') + '}{' + tnum(conc, 4) + '} = ' + tnum(mlh, 3));
-        return {
-          html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' + eq + '</div>' +
-            table(['Step', 'Value'], [['Bag', num(amt, 2) + (mcg ? ' mg' : ' units') + ' in ' + num(vol, 0) + ' mL = ' + num(conc, 4) + (mcg ? ' mg/mL' : ' units/mL')],
-              ['Dose ordered', num(d, 3) + ' ' + p.doseu + (perKg ? ' for ' + num(wt, 1) + ' kg' : '')],
-              ['Amount an hour', num(amountPerH, 4) + (mcg ? ' mg/h' : ' units/h')],
-              ['Pump rate', num(mlh, 3) + ' mL/h'],
-              ['The bag lasts', num(vol / mlh, 2) + ' hours']]) +
-            (mlh > 500 ? '<p class="sim-note">Over 500 mL/h is a very fast infusion: check the concentration and the dose.</p>' : ''),
-          python: ['import pharmacy as rx', '',
-            'conc = ' + pyf(amt) + ' / ' + pyf(vol) + '            # ' + (mcg ? 'mg' : 'units') + ' per mL',
-            mcg ? 'dose = ' + pyf(d) + ' / 1000            # mcg to mg' : 'dose = ' + pyf(d),
-            'rate = rx.rate_for_dose(dose, conc' + (perKg ? ', weight=' + pyf(wt) : ', weight=None') + ", per='" + (perMin ? 'min' : 'h') + "')",
-            'print(round(rate, 3), "mL/h")'].join('\n'),
-        };
-      }
-      // the dose a rate delivers
-      const r = need(p.rate, 'the running rate', 0);
-      const amountPerH2 = r * conc;
-      const dosePerMin = amountPerH2 / 60 / wt, dosePerH = amountPerH2 / wt;
-      const tiles = stat(num(dosePerMin * (mcg ? 1000 : 1), 3) + (mcg ? ' mcg' : '') + '/' + (perKg ? 'kg/' : '') + 'min', 'dose delivered a minute') +
-        stat(num(dosePerH * (mcg ? 1000 : 1), 3) + (mcg ? ' mcg' : '') + '/' + (perKg ? 'kg/' : '') + 'h', 'dose delivered an hour') +
-        stat(num(conc, 4) + (mcg ? ' mg/mL' : ' per mL'), 'bag concentration') + stat(num(r, 2) + ' mL/h', 'running rate') +
-        stat(num(amountPerH2, 3) + (mcg ? ' mg/h' : '/h'), 'amount an hour') + stat(num(vol / r, 2) + ' h', 'the bag lasts');
-      return {
-        html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
-          tex('\\text{dose} = \\frac{' + tnum(r, 2) + '\\text{ mL/h} \\times ' + tnum(conc, 4) + '}{' + (perKg ? tnum(wt, 1) + ' \\times ' : '') + '60} = ' + tnum(dosePerMin, 5)) + '</div>' +
-          table(['Step', 'Value'], [['Bag', num(amt, 2) + ' in ' + num(vol, 0) + ' mL = ' + num(conc, 4) + ' per mL'],
-            ['Running at', num(r, 3) + ' mL/h'], ['Amount an hour', num(amountPerH2, 4)],
-            ['Dose', num(dosePerMin * (mcg ? 1000 : 1), 4) + (mcg ? ' mcg' : '') + '/' + (perKg ? 'kg/' : '') + 'min'],
-            ['The bag lasts', num(vol / r, 2) + ' hours']]),
-        python: ['import pharmacy as rx', '',
-          'conc = ' + pyf(amt) + ' / ' + pyf(vol),
-          'dose = rx.dose_for_rate(' + pyf(r) + ', conc' + (perKg ? ', weight=' + pyf(wt) : ', weight=None') + ", per='min')",
-          'print(round(dose' + (mcg ? ' * 1000' : '') + ', 4), "' + (mcg ? 'mcg' : 'mg') + '/' + (perKg ? 'kg/' : '') + 'min")'].join('\n'),
-      };
-    },
-  };
-
-  // =====================================================================================================================
-  // 4. electrolytes, osmolarity and isotonicity
-  // =====================================================================================================================
-  const SALTS = [
-    ['nacl', 'sodium chloride, NaCl', 58.5, 1, 2],
-    ['kcl', 'potassium chloride, KCl', 74.5, 1, 2],
-    ['cacl2', 'calcium chloride, CaCl₂ (anhydrous)', 111, 2, 3],
-    ['mgso4', 'magnesium sulfate, MgSO₄ (anhydrous)', 120.4, 2, 2],
-    ['nahco3', 'sodium bicarbonate, NaHCO₃', 84, 1, 2],
-    ['kphos', 'potassium phosphate, monobasic KH₂PO₄', 136.1, 1, 2],
-    ['custom', 'another salt'],
-  ];
-  const ELEC = {
-    name: 'elec', title: 'Electrolytes, osmolarity and isotonicity',
-    summary: 'Milliequivalents, millimoles and milliosmoles from a weight of salt, and the sodium chloride an isotonic solution needs.',
-    defaults: { mode: 'meq', salt: 'nacl', mw: 58.5, val: 1, parts: 2, mg: 1000, meq: '', vol: 1000, iso: 30, drugg: 0.3, ev: 0.2 },
-    fields: ['mode', 'salt', 'mw', 'val', 'parts', 'mg', 'meq', 'vol', 'iso', 'drugg', 'ev'],
-    numeric: ['mw', 'val', 'parts', 'mg', 'meq', 'vol', 'iso', 'drugg', 'ev'],
-    form: '<div class="sim-row">' + sel('mode', 'What to work out', [['meq', 'milliequivalents, millimoles and milliosmoles'], ['iso', 'isotonicity: the sodium chloride to add']]) + '</div>' +
-      '<div class="sim-row" id="t-grp-meq">' + sel('salt', 'Salt', SALTS.map((s) => [s[0], s[1]])) +
-      nfld('mw', 'Molecular weight (g/mol)', 'step="any" min="1"') + nfld('val', 'Total valence', 'step="any" min="1"') +
-      nfld('parts', 'Particles in solution', 'step="any" min="1"', 'NaCl gives 2; dextrose 1') + '</div>' +
-      '<div class="sim-row" id="t-grp-amt">' + nfld('mg', 'Weight of salt (mg)', 'step="any" min="0"', 'leave empty to work back from mEq') +
-      nfld('meq', 'Milliequivalents', 'step="any" min="0"', 'leave empty to work out from the weight') + nfld('vol', 'In what volume (mL)', 'step="any" min="1"') + '</div>' +
-      '<div class="sim-row" id="t-grp-iso">' + nfld('iso', 'Volume to make isotonic (mL)', 'step="any" min="0.1"') +
-      nfld('drugg', 'Drug in it (g)', 'step="any" min="0"') + nfld('ev', 'Its sodium chloride equivalent E', 'step="any" min="0"') + '</div>',
-    help: ['## Equivalents, moles and osmoles',
-      '',
-      'A milliequivalent counts charge, a millimole counts molecules and a milliosmole counts particles:',
-      '',
-      '$$\\text{mEq} = \\frac{\\text{mg} \\times \\text{valence}}{\\text{molecular weight}}, \\qquad \\text{mmol} = \\frac{\\text{mg}}{\\text{molecular weight}}, \\qquad \\text{mOsm} = \\text{mmol} \\times \\text{particles}.$$',
-      '',
-      'Sodium chloride has a valence of 1 and splits into 2 particles, so 1 g gives about 17.1 mEq and about 34.2 mOsm; calcium chloride has a valence of 2 and gives 3 particles. A solution of about 290 mOsm/L is close to the body\'s own, and much above that irritates a vein.',
-      '',
-      '## Isotonicity',
-      '',
-      'The sodium chloride equivalent $E$ of a drug is the grams of sodium chloride that lower the freezing point as much as 1 g of the drug. An isotonic solution needs 0.9 g of sodium chloride (or its equivalent) per 100 mL, so',
-      '',
-      '$$\\text{NaCl to add (g)} = 0.009 \\times \\text{volume (mL)} - \\sum (\\text{grams} \\times E).$$',
-      '',
-      'A negative answer means the drug alone already makes the solution hypertonic, so no sodium chloride is added and the preparation is diluted instead, if the drug allows it.'].join('\n'),
-    after(p) {
-      ['meq', 'amt', 'iso'].forEach((g) => { const el = $('#t-grp-' + g); if (el) el.hidden = (g === 'iso') !== (p.mode === 'iso'); });
-      const known = SALTS.filter((s) => s[0] === p.salt && s.length > 2)[0];
-      [['mw', 2], ['val', 3], ['parts', 4]].forEach(([id, i]) => { const el = $('#t-' + id); if (el) { el.disabled = !!known; if (known) el.value = known[i]; } });
-    },
-    compute(p, W) {
-      if (p.mode === 'iso') {
-        const v = need(p.iso, 'the volume', 0.1), g = need(p.drugg, 'the drug amount', 0), e = need(p.ev, 'the sodium chloride equivalent', 0);
-        const equiv = g * e, needed = 0.009 * v, add = needed - equiv;
-        const isoVol = e > 0 ? g * e / 0.009 : 0;
-        const tiles = stat(num(add, 4) + ' g', add >= 0 ? 'sodium chloride to add' : 'already hypertonic') +
-          stat(num(needed, 4) + ' g', 'NaCl an isotonic ' + num(v, 0) + ' mL needs') + stat(num(equiv, 4) + ' g', 'the drug is worth in NaCl') +
-          stat(num(isoVol, 1) + ' mL', 'isotonic volume the drug alone makes') + stat(num(100 * equiv / needed, 1) + '%', 'of the tonicity the drug supplies') +
-          stat(num(add * 1000, 1) + ' mg', 'NaCl to weigh');
-        return {
-          html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
-            tex('0.009 \\times ' + tnum(v, 0) + ' - (' + tnum(g, 3) + ' \\times ' + tnum(e, 3) + ') = ' + tnum(add, 4) + '\\text{ g}') + '</div>' +
-            table(['Step', 'Value'], [['Isotonic requirement', '0.009 g/mL × ' + num(v, 1) + ' mL = ' + num(needed, 4) + ' g'],
-              ['Drug contributes', num(g, 4) + ' g × E ' + num(e, 3) + ' = ' + num(equiv, 4) + ' g of NaCl equivalent'],
-              ['Sodium chloride to add', num(add, 4) + ' g (' + num(add * 1000, 2) + ' mg)'],
-              ['If made isotonic with water alone', num(isoVol, 2) + ' mL would be isotonic']]) +
-            (add < 0 ? '<p class="sim-note">The drug alone exceeds isotonicity in this volume, so no sodium chloride is added. A hypertonic preparation can still be correct, and some routes tolerate it; check the formula.</p>' : ''),
-          python: ['import pharmacy as rx', '',
-            'add = rx.nacl_to_add(' + pyf(v) + ', [(' + pyf(g) + ', ' + pyf(e) + ')])',
-            'print(round(add, 4), "g of sodium chloride")',
-            'print(round(rx.isotonic_volume(' + pyf(g) + ', ' + pyf(e) + '), 2), "mL isotonic from the drug alone")'].join('\n'),
-        };
-      }
-      const known = SALTS.filter((s) => s[0] === p.salt && s.length > 2)[0];
-      const mw = known ? known[2] : need(p.mw, 'the molecular weight', 1);
-      const val = known ? known[3] : need(p.val, 'the valence', 1);
-      const parts = known ? known[4] : need(p.parts, 'the particles', 1);
-      const vol = need(p.vol, 'the volume', 0.1);
-      const haveMg = !(p.mg === '' || !isFinite(p.mg)), haveMeq = !(p.meq === '' || !isFinite(p.meq));
-      if (!haveMg && !haveMeq) throw new Error('Enter either a weight of salt or a number of milliequivalents.');
-      const mg = haveMg ? Number(p.mg) : Number(p.meq) * mw / val;
-      const meqV = mg * val / mw, mmolV = mg / mw, mosmV = mmolV * parts;
-      const tiles = stat(num(meqV, 3) + ' mEq', 'milliequivalents') + stat(num(mmolV, 3) + ' mmol', 'millimoles') +
-        stat(num(mosmV, 3) + ' mOsm', 'milliosmoles (ideal)') + stat(num(mg, 2) + ' mg', haveMg ? 'weight entered' : 'weight that gives those mEq') +
-        stat(num(meqV / (vol / 1000), 2) + ' mEq/L', 'concentration') + stat(num(mosmV / (vol / 1000), 1) + ' mOsm/L', 'osmolarity');
-      const osml = mosmV / (vol / 1000);
-      const rows = [['Salt', (known ? known[1] : 'molecular weight ' + num(mw, 2) + ', valence ' + num(val, 0) + ', ' + num(parts, 0) + ' particles')],
-        ['Weight', num(mg, 3) + ' mg in ' + num(vol, 1) + ' mL'],
-        ['Milliequivalents', num(mg, 2) + ' × ' + num(val, 0) + ' ÷ ' + num(mw, 2) + ' = ' + num(meqV, 4) + ' mEq'],
-        ['Millimoles', num(mg, 2) + ' ÷ ' + num(mw, 2) + ' = ' + num(mmolV, 4) + ' mmol'],
-        ['Milliosmoles', num(mmolV, 4) + ' × ' + num(parts, 0) + ' = ' + num(mosmV, 4) + ' mOsm'],
-        ['Osmolarity', num(osml, 1) + ' mOsm/L' + (osml > 900 ? ' — well above what a peripheral vein tolerates' : osml > 600 ? ' — high for a peripheral vein' : '')]];
-      return {
-        html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
-          tex('\\text{mEq} = \\frac{' + tnum(mg, 2) + ' \\times ' + tnum(val, 0) + '}{' + tnum(mw, 2) + '} = ' + tnum(meqV, 3)) +
-          tex('\\text{mOsm} = \\frac{' + tnum(mg, 2) + '}{' + tnum(mw, 2) + '} \\times ' + tnum(parts, 0) + ' = ' + tnum(mosmV, 3)) + '</div>' +
-          table(['Step', 'Value'], rows),
-        python: ['import pharmacy as rx', '',
-          'mg, mw, valence, particles = ' + pyf(mg) + ', ' + pyf(mw) + ', ' + pyf(val) + ', ' + pyf(parts),
-          'print(rx.meq(mg, mw, valence), "mEq")',
-          'print(rx.mmol(mg, mw), "mmol")',
-          'print(rx.mosmol(mg, mw, particles), "mOsm")'].join('\n'),
-      };
-    },
-  };
-
-  // =====================================================================================================================
-  // 5. kidney function and dose adjustment
-  // =====================================================================================================================
-  const KIDNEY = {
-    name: 'kidney', title: 'Kidney function and body size',
-    summary: 'Creatinine clearance and estimated GFR, with the body weights a dose may be based on, and what a dose reduction for kidney function comes to.',
-    defaults: { age: 68, sex: 'f', wt: 82, wtu: 'kg', ht: 163, scr: 1.3, basis: 'tbw', dose: 500, tau: 12, factor: '' },
-    fields: ['age', 'sex', 'wt', 'wtu', 'ht', 'scr', 'basis', 'dose', 'tau', 'factor'],
-    numeric: ['age', 'wt', 'ht', 'scr', 'dose', 'tau', 'factor'],
-    form: '<div class="sim-row">' + nfld('age', 'Age (years)', 'step="any" min="1" max="120"') + sel('sex', 'Sex at birth, as the equations use it', [['f', 'female'], ['m', 'male']]) +
-      nfld('scr', 'Serum creatinine (mg/dL)', 'step="any" min="0.1"') + '</div>' +
-      '<div class="sim-row">' + nfld('wt', 'Body weight', 'step="any" min="1"') + sel('wtu', 'Weight unit', [['kg', 'kilograms'], ['lb', 'pounds']]) +
-      nfld('ht', 'Height (cm)', 'step="any" min="100" max="230"') + sel('basis', 'Weight for Cockcroft-Gault', [['tbw', 'total body weight'], ['ibw', 'ideal body weight'], ['adj', 'adjusted body weight (0.4)']]) + '</div>' +
-      '<div class="sim-row">' + nfld('dose', 'A dose to adjust (mg)', 'step="any" min="0"', 'optional') + nfld('tau', 'Its interval (hours)', 'step="any" min="0.5"', 'optional') +
-      nfld('factor', 'Reduce the dose to this fraction', 'step="any" min="0.05" max="1"', 'optional, for example 0.5') + '</div>',
-    help: ['## Estimating kidney function',
-      '',
-      'Cockcroft-Gault estimates creatinine clearance, and most drug labels were written against it:',
-      '',
-      '$$\\mathrm{CrCl} = \\frac{(140 - \\text{age}) \\times \\text{weight (kg)}}{72 \\times \\mathrm{SCr}} \\times 0.85 \\text{ if female}.$$',
-      '',
-      'Which weight to use is a clinical choice: total body weight, ideal body weight (Devine: 50 kg for a male or 45.5 kg for a female, plus 2.3 kg an inch over 60 inches), or adjusted body weight (IBW + 0.4 × (TBW − IBW)) for a patient well above ideal weight. Institutions differ, and so do labels, so follow the protocol the dose came from and say which weight you used.',
-      '',
-      'The 2021 CKD-EPI creatinine equation estimates GFR for 1.73 m² of body surface, without a race term. It is the equation used to stage chronic kidney disease, while drug dosing usually follows the creatinine clearance a label was studied against. For a small or large patient, an eGFR in mL/min/1.73 m² can be de-indexed to the patient\'s own surface area before it is compared with a dosing threshold.',
-      '',
-      'A creatinine that is still rising or falling does not describe the kidney yet: in acute kidney injury these equations overestimate what the kidney is clearing.'].join('\n'),
-    compute(p, W) {
-      const age = need(p.age, 'the age', 1, 120), scr = need(p.scr, 'the serum creatinine', 0.1, 25);
-      const wraw = need(p.wt, 'the weight', 1), kg = p.wtu === 'lb' ? wraw / 2.2 : wraw;
-      const ht = need(p.ht, 'the height', 100, 230);
-      const female = p.sex === 'f';
-      const inches = ht / 2.54;
-      const ibwV = (female ? 45.5 : 50) + 2.3 * (inches - 60);
-      const adjV = ibwV + 0.4 * (kg - ibwV);
-      const useW = p.basis === 'ibw' ? ibwV : p.basis === 'adj' ? adjV : kg;
-      const crclV = (140 - age) * useW / (72 * scr) * (female ? 0.85 : 1);
-      const kappa = female ? 0.7 : 0.9, alpha = female ? -0.241 : -0.302, rr = scr / kappa;
-      const egfr = 142 * Math.pow(Math.min(rr, 1), alpha) * Math.pow(Math.max(rr, 1), -1.200) * Math.pow(0.9938, age) * (female ? 1.012 : 1);
-      const bsaV = Math.sqrt(ht * kg / 3600), bmiV = kg / Math.pow(ht / 100, 2);
-      const deind = egfr * bsaV / 1.73;
-      const stage = egfr >= 90 ? 'G1 (90 or above)' : egfr >= 60 ? 'G2 (60 to 89)' : egfr >= 45 ? 'G3a (45 to 59)' : egfr >= 30 ? 'G3b (30 to 44)' : egfr >= 15 ? 'G4 (15 to 29)' : 'G5 (under 15)';
-      let tiles = stat(num(crclV, 1) + ' mL/min', 'creatinine clearance (Cockcroft-Gault)') +
-        stat(num(egfr, 1), 'eGFR mL/min/1.73 m² (CKD-EPI 2021)') + stat(num(deind, 1) + ' mL/min', 'eGFR for this body size') +
-        stat(num(ibwV, 1) + ' kg', 'ideal body weight') + stat(num(adjV, 1) + ' kg', 'adjusted body weight') +
-        stat(num(bsaV, 2) + ' m²', 'body surface area');
-      tiles += stat(num(bmiV, 1), 'body mass index') + stat(esc(stage), 'GFR category');
-      const dose = opt(p.dose, null), tau = opt(p.tau, null), f = opt(p.factor, null);
-      let adjRows = [];
-      if (dose && tau) {
-        const daily = dose * 24 / tau;
-        adjRows.push(['Current regimen', num(dose, 1) + ' mg every ' + num(tau, 1) + ' h = ' + num(daily, 1) + ' mg a day']);
-        if (f && f > 0 && f <= 1) {
-          adjRows.push(['Dose cut to ' + num(100 * f, 0) + '%', num(dose * f, 1) + ' mg every ' + num(tau, 1) + ' h = ' + num(daily * f, 1) + ' mg a day']);
-          adjRows.push(['Or the interval stretched instead', num(dose, 1) + ' mg every ' + num(tau / f, 1) + ' h = ' + num(daily * f, 1) + ' mg a day']);
-        }
-      }
-      const eq = tex('\\mathrm{CrCl} = \\frac{(140 - ' + tnum(age, 0) + ') \\times ' + tnum(useW, 1) + '}{72 \\times ' + tnum(scr, 2) + '}' + (female ? ' \\times 0.85' : '') + ' = ' + tnum(crclV, 1) + '\\text{ mL/min}');
-      const rows = [['Weight used in Cockcroft-Gault', num(useW, 2) + ' kg (' + (p.basis === 'ibw' ? 'ideal' : p.basis === 'adj' ? 'adjusted' : 'total') + ' body weight)'],
-        ['Total body weight', num(kg, 2) + ' kg' + (p.wtu === 'lb' ? ' (from ' + num(wraw, 1) + ' lb)' : '')],
-        ['Ideal body weight (Devine)', num(ibwV, 2) + ' kg'],
-        ['Adjusted body weight', num(adjV, 2) + ' kg'],
-        ['Creatinine clearance', num(crclV, 2) + ' mL/min'],
-        ['eGFR (CKD-EPI 2021)', num(egfr, 2) + ' mL/min/1.73 m², category ' + stage],
-        ['eGFR for this body size', num(deind, 2) + ' mL/min (eGFR × BSA ÷ 1.73)']].concat(adjRows);
-      return {
-        html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' + eq + '</div>' + table(['Step', 'Value'], rows) +
-          '<p class="sim-note">Which estimate and which weight a dose should use is set by the product label or protocol, not by this page. Doses are not adjusted on these numbers alone.</p>',
-        python: ['import pharmacy as rx', '',
-          'kg, height, age, scr = ' + pyf(kg) + ', ' + pyf(ht) + ', ' + pyf(age) + ', ' + pyf(scr),
-          'ibw = rx.ibw(height, female=' + (female ? 'True' : 'False') + ')',
-          'adj = rx.adjbw(ibw, kg)',
-          'crcl = rx.crcl(age=age, weight=' + (p.basis === 'ibw' ? 'ibw' : p.basis === 'adj' ? 'adj' : 'kg') + ', scr=scr, female=' + (female ? 'True' : 'False') + ')',
-          'egfr = rx.egfr_ckd_epi_2021(scr, age, female=' + (female ? 'True' : 'False') + ')',
-          'print(round(crcl, 1), "mL/min;", round(egfr, 1), "mL/min/1.73 m2")',
-          'print("IBW", round(ibw, 1), "AdjBW", round(adj, 1), "BSA", round(rx.bsa(height, kg), 2))'].join('\n'),
-      };
-    },
-  };
-
-  // =====================================================================================================================
-  // 6. pharmacokinetics
-  // =====================================================================================================================
-  const PK = {
-    name: 'pk', title: 'Pharmacokinetics',
-    summary: 'A one-compartment drug through time: a bolus, an infusion or an oral dose, steady state on repeated doses, and the parameters two measured levels give.',
-    defaults: { mode: 'regimen', dose: 1000, vd: 45, khalf: 'half', k: 0.12, thalf: 5.8, tau: 12, tinf: 1, route: 'inf', ka: 1.2, f: 0.9, c1: 24.6, t1: 2, c2: 7.1, t2: 9 },
-    fields: ['mode', 'dose', 'vd', 'khalf', 'k', 'thalf', 'tau', 'tinf', 'route', 'ka', 'f', 'c1', 't1', 'c2', 't2'],
-    numeric: ['dose', 'vd', 'k', 'thalf', 'tau', 'tinf', 'ka', 'f', 'c1', 't1', 'c2', 't2'],
-    form: '<div class="sim-row">' + sel('mode', 'What to work out', [['regimen', 'concentrations from a regimen'], ['levels', 'parameters from two measured levels']]) + '</div>' +
-      '<div class="sim-row" id="t-grp-reg">' + sel('route', 'How it is given', [['bolus', 'intravenous bolus'], ['inf', 'intermittent infusion'], ['cont', 'continuous infusion'], ['oral', 'oral']]) +
-      nfld('dose', 'Dose (mg, or mg/h if continuous)', 'step="any" min="0"') + nfld('vd', 'Volume of distribution (L)', 'step="any" min="0.1"') + '</div>' +
-      '<div class="sim-row" id="t-grp-k">' + sel('khalf', 'Elimination given as', [['half', 'a half-life'], ['k', 'a rate constant k']]) +
-      nfld('thalf', 'Half-life (h)', 'step="any" min="0.01"') + nfld('k', 'k (1/h)', 'step="any" min="0.0001"') + '</div>' +
-      '<div class="sim-row" id="t-grp-tau">' + nfld('tau', 'Interval between doses (h)', 'step="any" min="0.1"') + nfld('tinf', 'Infusion time (h)', 'step="any" min="0.01"') +
-      nfld('ka', 'Absorption rate ka (1/h)', 'step="any" min="0.01"') + nfld('f', 'Bioavailability F', 'step="any" min="0.01" max="1"') + '</div>' +
-      '<div class="sim-row" id="t-grp-lv">' + nfld('c1', 'First level (mg/L)', 'step="any" min="0.0001"') + nfld('t1', 'Hours after the infusion started', 'step="any" min="0"') +
-      nfld('c2', 'Second level (mg/L)', 'step="any" min="0.0001"') + nfld('t2', 'Hours after the infusion started', 'step="any" min="0"') + '</div>',
-    help: ['## One compartment',
-      '',
-      'After an intravenous bolus the concentration falls exponentially:',
-      '',
-      '$$C(t) = \\frac{D}{V_d} e^{-kt}, \\qquad t_{1/2} = \\frac{\\ln 2}{k}, \\qquad \\mathrm{CL} = k V_d.$$',
-      '',
-      'During a constant infusion it climbs toward $R/\\mathrm{CL}$, reaching half of it in one half-life and about 94% in four. Repeated doses accumulate by the factor $1/(1 - e^{-k\\tau})$, and at steady state an intermittent infusion of dose $D$ over $t_{inf}$ every $\\tau$ hours has',
-      '',
-      '$$C_{max} = \\frac{D/t_{inf}}{k V_d}\\cdot\\frac{1 - e^{-k t_{inf}}}{1 - e^{-k\\tau}}, \\qquad C_{min} = C_{max}e^{-k(\\tau - t_{inf})}.$$',
-      '',
-      'An oral dose follows the Bateman equation, peaking at $t_{max} = \\ln(k_a/k)/(k_a - k)$.',
-      '',
-      '## From two levels',
-      '',
-      'With two levels on the elimination phase, $k = \\ln(C_1/C_2)/(t_2 - t_1)$, and the peak and trough extrapolate from there (the Sawchuk-Zaske method). The levels must both be drawn after the infusion has ended and distribution is over, or the parameters they give will be wrong: a vancomycin level drawn too early, for instance, reads the distribution phase, not elimination.'].join('\n'),
-    after(p) {
-      const reg = p.mode === 'regimen';
-      [['reg', reg], ['k', true], ['tau', reg], ['lv', !reg]].forEach(([g, on]) => { const el = $('#t-grp-' + g); if (el) el.hidden = !on; });
-      const dis = (id, off) => { const el = $('#t-' + id); if (el) el.disabled = off; };
-      dis('thalf', p.khalf !== 'half'); dis('k', p.khalf !== 'k');
-      dis('tau', reg && (p.route === 'cont'));
-      dis('tinf', !(reg && p.route === 'inf'));
-      dis('ka', !(reg && p.route === 'oral')); dis('f', !(reg && p.route === 'oral'));
-    },
-    compute(p, W) {
-      const kv = p.khalf === 'half' ? Math.LN2 / need(p.thalf, 'the half-life', 0.01, 1000) : need(p.k, 'k', 1e-5, 50);
-      const th = Math.LN2 / kv;
-      if (p.mode === 'levels') {
-        const c1 = need(p.c1, 'the first level', 1e-6), t1 = need(p.t1, 'the first time', 0);
-        const c2 = need(p.c2, 'the second level', 1e-6), t2 = need(p.t2, 'the second time', 0);
-        const dose = need(p.dose, 'the dose', 0.001), tinf = need(p.tinf, 'the infusion time', 0.01), tau = need(p.tau, 'the interval', 0.1);
-        if (!(t2 > t1)) throw new Error('The second level must be drawn later than the first.');
-        if (!(c1 > c2)) throw new Error('For two levels on the elimination phase the second must be lower than the first.');
-        if (t1 < tinf) throw new Error('Both levels must be drawn after the infusion has ended (at or after ' + num(tinf, 2) + ' h).');
-        if (!(tau > tinf)) throw new Error('The interval must be longer than the infusion time.');
-        const k = Math.log(c1 / c2) / (t2 - t1);
-        const cmax = c1 * Math.exp(k * (t1 - tinf)), cmin = cmax * Math.exp(-k * (tau - tinf));
-        const vd = (dose / tinf) * (1 - Math.exp(-k * tinf)) / (k * (cmax - cmin * Math.exp(-k * tinf)));
-        const cl = k * vd, auc24 = (tinf * (cmin + cmax) / 2 + (cmax - cmin) / k) * 24 / tau;
-        const tiles = stat(num(k, 4) + ' /h', 'elimination rate constant k') + stat(num(Math.LN2 / k, 2) + ' h', 'half-life') +
-          stat(num(cmax, 2) + ' mg/L', 'peak at the end of the infusion') + stat(num(cmin, 2) + ' mg/L', 'trough at the end of the interval') +
-          stat(num(vd, 2) + ' L', 'volume of distribution') + stat(num(cl, 3) + ' L/h', 'clearance') + stat(num(auc24, 1), 'AUC₂₄ (mg·h/L)');
-        // the curve through one interval
-        const pts = [];
-        for (let i = 0; i <= 120; i++) {
-          const t = tau * i / 120;
-          pts.push({ x: t, y: t <= tinf ? cmin + (cmax - cmin) * (1 - Math.exp(-k * t)) / (1 - Math.exp(-k * tinf)) : cmax * Math.exp(-k * (t - tinf)) });
-        }
-        const c = chart({ W: W, label: 'Concentration through one dosing interval', x: { min: 0, max: tau, ticks: ticksFor(0, tau, W), title: 'Hours after the infusion started' },
-          y: { ticks: yTicks(0, cmax * 1.1, W), fmt: (v) => num(v, 1), title: 'Concentration (mg/L)' },
-          series: [{ name: 'Concentration', cls: 's1', pts: pts },
-            { name: 'Measured levels', cls: 's2', noLine: true, markers: true, pts: [{ x: t1, y: c1, tip: 'level 1: ' + num(c1, 2) + ' mg/L at ' + num(t1, 2) + ' h' }, { x: t2, y: c2, tip: 'level 2: ' + num(c2, 2) + ' mg/L at ' + num(t2, 2) + ' h' }] }] });
-        return {
-          html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
-            tex('k = \\frac{\\ln(' + tnum(c1, 2) + '/' + tnum(c2, 2) + ')}{' + tnum(t2, 2) + ' - ' + tnum(t1, 2) + '} = ' + tnum(k, 4) + '\\text{ h}^{-1}') +
-            tex('C_{max} = ' + tnum(c1, 2) + 'e^{' + tnum(k, 4) + '(' + tnum(t1, 2) + ' - ' + tnum(tinf, 2) + ')} = ' + tnum(cmax, 2)) + '</div>' + c +
-            table(['Parameter', 'Value'], [['k', num(k, 5) + ' /h'], ['Half-life', num(Math.LN2 / k, 3) + ' h'],
-              ['Peak (end of infusion)', num(cmax, 3) + ' mg/L'], ['Trough (end of interval)', num(cmin, 3) + ' mg/L'],
-              ['Volume of distribution', num(vd, 3) + ' L'], ['Clearance', num(cl, 4) + ' L/h'],
-              ['AUC over 24 h (trapezoidal)', num(auc24, 2) + ' mg·h/L'],
-              ['AUC over 24 h (daily dose ÷ CL)', num(dose * 24 / tau / cl, 2) + ' mg·h/L']]),
-          python: ['import pharmacy as rx', '',
-            'p = rx.levels_to_parameters(c1=' + pyf(c1) + ', t1=' + pyf(t1) + ', c2=' + pyf(c2) + ', t2=' + pyf(t2) + ',',
-            '                            dose=' + pyf(dose) + ', tinf=' + pyf(tinf) + ', tau=' + pyf(tau) + ')',
-            'print({k: round(v, 4) for k, v in p.items()})',
-            "print('AUC24', round(rx.auc24_from_levels(p['cmax'], p['cmin'], p['k'], " + pyf(tinf) + ', ' + pyf(tau) + '), 1))'].join('\n'),
-        };
-      }
-      // a regimen
-      const vd = need(p.vd, 'the volume of distribution', 0.01);
-      const cl = kv * vd;
-      const dose = need(p.dose, 'the dose', 0);
-      let tiles = '', eqs = '', rows = [], pts = [], xmax, pyLines;
-      if (p.route === 'cont') {
-        const css = dose / cl;
-        xmax = Math.max(4 * th, 1);
-        for (let i = 0; i <= 160; i++) { const t = xmax * i / 160; pts.push({ x: t, y: css * (1 - Math.exp(-kv * t)) }); }
-        tiles = stat(num(css, 2) + ' mg/L', 'steady-state concentration') + stat(num(th, 2) + ' h', 'half-life') +
-          stat(num(cl, 3) + ' L/h', 'clearance') + stat(num(th * 4, 1) + ' h', 'to about 94% of steady state') +
-          stat(num(css * vd, 1) + ' mg', 'loading dose for that level') + stat(num(dose, 2) + ' mg/h', 'infusion rate');
-        eqs = tex('C_{ss} = \\frac{R}{\\mathrm{CL}} = \\frac{' + tnum(dose, 2) + '}{' + tnum(cl, 3) + '} = ' + tnum(css, 2) + '\\text{ mg/L}');
-        rows = [['Infusion rate', num(dose, 3) + ' mg/h'], ['Clearance', num(cl, 4) + ' L/h'], ['Steady state', num(css, 3) + ' mg/L'],
-          ['After one half-life', num(css * 0.5, 3) + ' mg/L (50%)'], ['After four half-lives', num(css * (1 - Math.pow(0.5, 4)), 3) + ' mg/L (94%)'],
-          ['Loading dose to reach it at once', num(css * vd, 2) + ' mg']];
-        pyLines = ['rate = ' + pyf(dose) + '          # mg/h', 'cl = ' + pyf(kv) + ' * ' + pyf(vd),
-          'print(rx.css_infusion(rate, cl), "mg/L at steady state")', 'print(rx.loading_dose(rx.css_infusion(rate, cl), ' + pyf(vd) + '), "mg loading dose")'];
-      } else if (p.route === 'bolus') {
-        const tau = need(p.tau, 'the interval', 0.1);
-        const c0 = dose / vd, acc = 1 / (1 - Math.exp(-kv * tau));
-        const cmax = c0 * acc, cmin = cmax * Math.exp(-kv * tau);
-        xmax = tau * 4;
-        for (let i = 0; i <= 240; i++) {
-          const t = xmax * i / 240, n = Math.floor(t / tau), rem = t - n * tau;
-          pts.push({ x: t, y: c0 * (1 - Math.exp(-kv * (n + 1) * tau)) / (1 - Math.exp(-kv * tau)) * Math.exp(-kv * rem) });
-        }
-        tiles = stat(num(cmax, 2) + ' mg/L', 'steady-state peak') + stat(num(cmin, 2) + ' mg/L', 'steady-state trough') +
-          stat(num(c0, 2) + ' mg/L', 'after the first dose') + stat(num(acc, 2) + '×', 'accumulation factor') +
-          stat(num(th, 2) + ' h', 'half-life') + stat(num(dose * 24 / tau / cl, 1), 'AUC₂₄ (mg·h/L)');
-        eqs = tex('C_{max,ss} = \\frac{D/V_d}{1 - e^{-k\\tau}} = \\frac{' + tnum(c0, 2) + '}{1 - e^{-' + tnum(kv, 4) + ' \\times ' + tnum(tau, 1) + '}} = ' + tnum(cmax, 2));
-        rows = [['First dose peak', num(c0, 3) + ' mg/L'], ['Accumulation factor', num(acc, 3)],
-          ['Steady-state peak', num(cmax, 3) + ' mg/L'], ['Steady-state trough', num(cmin, 3) + ' mg/L'],
-          ['Half-life', num(th, 3) + ' h'], ['Time to steady state (about 4 half-lives)', num(4 * th, 1) + ' h'],
-          ['Average steady state', num(dose / (cl * tau), 3) + ' mg/L']];
-        pyLines = ['peak, trough = rx.ss_bolus(dose=' + pyf(dose) + ', vd=' + pyf(vd) + ', k=' + pyf(kv) + ', tau=' + pyf(need(p.tau, 'tau', 0.1)) + ')',
-          'print(round(peak, 2), round(trough, 2), "mg/L")',
-          'print("accumulation", round(rx.accumulation(' + pyf(kv) + ', ' + pyf(need(p.tau, 'tau', 0.1)) + '), 2))'];
-      } else if (p.route === 'inf') {
-        const tau = need(p.tau, 'the interval', 0.1), tinf = need(p.tinf, 'the infusion time', 0.01);
-        if (!(tinf < tau)) throw new Error('The infusion time must be shorter than the interval.');
-        const r = dose / tinf;
-        const cmax = r / (kv * vd) * (1 - Math.exp(-kv * tinf)) / (1 - Math.exp(-kv * tau));
-        const cmin = cmax * Math.exp(-kv * (tau - tinf));
-        const auc24 = (tinf * (cmin + cmax) / 2 + (cmax - cmin) / kv) * 24 / tau;
-        xmax = tau * 3;
-        for (let i = 0; i <= 240; i++) {
-          const t = xmax * i / 240, n = Math.floor(t / tau), rem = t - n * tau;
-          const base = cmin + (cmax - cmin) * 0;            // steady-state shape, repeated
-          pts.push({ x: t, y: rem <= tinf ? cmin + (cmax - cmin) * (1 - Math.exp(-kv * rem)) / (1 - Math.exp(-kv * tinf)) : cmax * Math.exp(-kv * (rem - tinf)) });
-        }
-        tiles = stat(num(cmax, 2) + ' mg/L', 'steady-state peak') + stat(num(cmin, 2) + ' mg/L', 'steady-state trough') +
-          stat(num(auc24, 1), 'AUC₂₄ (mg·h/L)') + stat(num(th, 2) + ' h', 'half-life') +
-          stat(num(cl, 3) + ' L/h', 'clearance') + stat(num(dose * 24 / tau, 0) + ' mg', 'daily dose');
-        eqs = tex('C_{max,ss} = \\frac{' + tnum(r, 1) + '/(' + tnum(kv, 4) + ' \\times ' + tnum(vd, 1) + ')(1 - e^{-' + tnum(kv * tinf, 3) + '})}{1 - e^{-' + tnum(kv * tau, 3) + '}} = ' + tnum(cmax, 2));
-        rows = [['Dose', num(dose, 2) + ' mg over ' + num(tinf, 2) + ' h every ' + num(tau, 2) + ' h'],
-          ['Daily dose', num(dose * 24 / tau, 2) + ' mg'], ['Steady-state peak', num(cmax, 3) + ' mg/L'],
-          ['Steady-state trough', num(cmin, 3) + ' mg/L'], ['AUC over 24 h (trapezoidal)', num(auc24, 2) + ' mg·h/L'],
-          ['AUC over 24 h (daily dose ÷ CL)', num(dose * 24 / tau / cl, 2) + ' mg·h/L'],
-          ['Time to steady state', num(4 * th, 1) + ' h (about 4 half-lives)']];
-        pyLines = ['peak, trough = rx.ss_infusion(dose=' + pyf(dose) + ', vd=' + pyf(vd) + ', k=' + pyf(kv) + ', tau=' + pyf(tau) + ', tinf=' + pyf(tinf) + ')',
-          'print(round(peak, 2), round(trough, 2), "mg/L")',
-          'print("AUC24", round(rx.auc24_from_levels(peak, trough, ' + pyf(kv) + ', ' + pyf(tinf) + ', ' + pyf(tau) + '), 1))'];
-      } else {
-        const ka = need(p.ka, 'the absorption rate', 0.01), f = need(p.f, 'the bioavailability', 0.01, 1);
-        if (Math.abs(ka - kv) < 1e-9) throw new Error('The absorption rate and the elimination rate must differ.');
-        const tmax = Math.log(ka / kv) / (ka - kv);
-        const conc = (t) => f * dose * ka / (vd * (ka - kv)) * (Math.exp(-kv * t) - Math.exp(-ka * t));
-        const cmax = conc(tmax);
-        xmax = Math.max(tmax * 6, 4 * th);
-        for (let i = 0; i <= 200; i++) { const t = xmax * i / 200; pts.push({ x: t, y: conc(t) }); }
-        const auc = f * dose / cl;
-        tiles = stat(num(cmax, 2) + ' mg/L', 'peak concentration') + stat(num(tmax, 2) + ' h', 'time of the peak') +
-          stat(num(auc, 1), 'AUC (mg·h/L)') + stat(num(th, 2) + ' h', 'half-life') +
-          stat(num(ka, 2) + ' /h', 'absorption rate') + stat(num(f, 2), 'bioavailability');
-        eqs = tex('t_{max} = \\frac{\\ln(' + tnum(ka, 2) + '/' + tnum(kv, 4) + ')}{' + tnum(ka, 2) + ' - ' + tnum(kv, 4) + '} = ' + tnum(tmax, 2) + '\\text{ h}');
-        rows = [['Dose', num(dose, 2) + ' mg, F = ' + num(f, 3)], ['Peak', num(cmax, 3) + ' mg/L at ' + num(tmax, 3) + ' h'],
-          ['AUC to infinity', num(auc, 2) + ' mg·h/L'], ['Half-life', num(th, 3) + ' h'],
-          ['Absorption half-life', num(Math.LN2 / ka, 3) + ' h'], ['Clearance (apparent, CL/F)', num(cl / f, 3) + ' L/h']];
-        pyLines = ['tmax = rx.oral_tmax(ka=' + pyf(ka) + ', k=' + pyf(kv) + ')',
-          'cmax = rx.oral_cmax(dose=' + pyf(dose) + ', vd=' + pyf(vd) + ', ka=' + pyf(ka) + ', k=' + pyf(kv) + ', f=' + pyf(f) + ')',
-          'print(round(tmax, 2), "h;", round(cmax, 2), "mg/L")'];
-      }
-      const top = Math.max.apply(null, pts.map((q) => q.y));
-      const c = chart({ W: W, label: 'Concentration against time', x: { min: 0, max: xmax, ticks: ticksFor(0, xmax, W), title: 'Hours' },
-        y: { ticks: yTicks(0, top * 1.08, W), fmt: (v) => num(v, top < 10 ? 1 : 0), title: 'Concentration (mg/L)' },
-        series: [{ name: 'Concentration', cls: 's1', pts: pts }] });
-      return {
-        html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' + eqs + '</div>' + c + table(['Parameter', 'Value'], rows),
-        python: ['import pharmacy as rx', ''].concat(pyLines).join('\n'),
-      };
-    },
-  };
-
-  // =====================================================================================================================
-  // 7. trial and test statistics
-  // =====================================================================================================================
-  const STATS = {
-    name: 'stats', title: 'Trial and test statistics',
-    summary: 'What a two-by-two table says: relative and absolute risk, the number needed to treat, the odds ratio with confidence intervals, and a diagnostic test\'s operating characteristics.',
-    defaults: { mode: 'trial', a: 18, b: 94, c: 31, d: 79, prev: '' },
-    fields: ['mode', 'a', 'b', 'c', 'd', 'prev'],
-    numeric: ['a', 'b', 'c', 'd', 'prev'],
-    form: '<div class="sim-row">' + sel('mode', 'The table is', [['trial', 'a trial or cohort (events and non-events)'], ['test', 'a diagnostic test against a reference standard']]) + '</div>' +
-      '<div class="sim-row" id="t-grp-trial">' + nfld('a', 'Treated with the event', 'step="1" min="0"') + nfld('b', 'Treated without it', 'step="1" min="0"') +
-      nfld('c', 'Control with the event', 'step="1" min="0"') + nfld('d', 'Control without it', 'step="1" min="0"') + '</div>' +
-      '<div class="sim-row" id="t-grp-test">' + nfld('prev', 'Pre-test probability (%)', 'step="any" min="0" max="100"', 'optional: applies the likelihood ratios') + '</div>',
-    help: ['## From a two-by-two table',
-      '',
-      'With $a$ events among $a+b$ treated and $c$ among $c+d$ controls,',
-      '',
-      '$$\\mathrm{RR} = \\frac{a/(a+b)}{c/(c+d)}, \\qquad \\mathrm{ARR} = \\frac{c}{c+d} - \\frac{a}{a+b}, \\qquad \\mathrm{NNT} = \\frac{1}{|\\mathrm{ARR}|},$$',
-      '',
-      'and the odds ratio is $ad/bc$. The number needed to treat is rounded up to a whole patient and always quoted with the trial\'s length: 25 over three years is not 25 over three months. A relative risk reduction sounds larger than the same result stated absolutely, which is why both belong in any honest summary.',
-      '',
-      'Confidence intervals here use the log method with $z = 1.96$, so an interval that crosses 1 means the result is compatible with no effect at this sample size.',
-      '',
-      '## A diagnostic test',
-      '',
-      'Sensitivity and specificity belong to the test; predictive values depend on how common the disease is. Likelihood ratios let you move from a pre-test probability to a post-test one:',
-      '',
-      '$$\\text{post-test odds} = \\text{pre-test odds} \\times \\mathrm{LR}.$$',
-      '',
-      'A positive likelihood ratio above 10, or a negative one below 0.1, usually changes what you would do; one near 1 does not.'].join('\n'),
-    after(p) {
-      ['trial', 'test'].forEach((g) => { const el = $('#t-grp-' + g); if (el) el.hidden = (g === 'test') !== (p.mode === 'test'); });
-      const lab = p.mode === 'test' ? ['True positives', 'False positives', 'False negatives', 'True negatives'] : ['Treated with the event', 'Treated without it', 'Control with the event', 'Control without it'];
-      ['a', 'b', 'c', 'd'].forEach((id, i) => { const el = $('#t-' + id); if (el && el.parentNode) { const s = el.parentNode.querySelector('span'); if (s) s.textContent = lab[i]; } });
-    },
-    compute(p, W) {
-      const A = need(p.a, 'the first cell', 0), B = need(p.b, 'the second cell', 0), C = need(p.c, 'the third cell', 0), D = need(p.d, 'the fourth cell', 0);
-      if (p.mode === 'test') {
-        if (!(A + C > 0 && B + D > 0 && A + B > 0 && C + D > 0)) throw new Error('Every row and column of the table needs at least one patient.');
-        const sens = A / (A + C), spec = D / (D + B), ppv = A / (A + B), npv = D / (D + C);
-        const lrp = spec < 1 ? sens / (1 - spec) : Infinity, lrn = spec > 0 ? (1 - sens) / spec : Infinity;
-        const acc = (A + D) / (A + B + C + D), prevT = (A + C) / (A + B + C + D);
-        const pre = opt(p.prev, null);
-        let tiles = stat(num(100 * sens, 1) + '%', 'sensitivity') + stat(num(100 * spec, 1) + '%', 'specificity') +
-          stat(num(100 * ppv, 1) + '%', 'positive predictive value') + stat(num(100 * npv, 1) + '%', 'negative predictive value') +
-          stat(isFinite(lrp) ? num(lrp, 2) : '∞', 'likelihood ratio, positive') + stat(num(lrn, 3), 'likelihood ratio, negative') +
-          stat(num(100 * acc, 1) + '%', 'accuracy') + stat(num(100 * prevT, 1) + '%', 'prevalence in this sample');
-        const rows = [['Sensitivity', num(A, 0) + ' / ' + num(A + C, 0) + ' = ' + num(100 * sens, 2) + '%'],
-          ['Specificity', num(D, 0) + ' / ' + num(D + B, 0) + ' = ' + num(100 * spec, 2) + '%'],
-          ['Positive predictive value', num(A, 0) + ' / ' + num(A + B, 0) + ' = ' + num(100 * ppv, 2) + '%'],
-          ['Negative predictive value', num(D, 0) + ' / ' + num(D + C, 0) + ' = ' + num(100 * npv, 2) + '%'],
-          ['Likelihood ratios', (isFinite(lrp) ? num(lrp, 3) : 'infinite') + ' positive, ' + num(lrn, 4) + ' negative']];
-        if (pre != null && pre > 0 && pre < 100) {
-          const o = pre / (100 - pre);
-          const post1 = o * lrp / (1 + o * lrp), post0 = o * lrn / (1 + o * lrn);
-          rows.push(['From a ' + num(pre, 1) + '% pre-test probability', 'a positive result gives ' + num(100 * post1, 1) + '%, a negative result ' + num(100 * post0, 1) + '%']);
-        }
-        return {
-          html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
-            tex('\\text{sensitivity} = \\frac{' + tnum(A, 0) + '}{' + tnum(A + C, 0) + '} = ' + tnum(100 * sens, 1) + '\\%') +
-            tex('\\mathrm{LR}^{+} = \\frac{' + tnum(sens, 3) + '}{1 - ' + tnum(spec, 3) + '} = ' + (isFinite(lrp) ? tnum(lrp, 2) : '\\infty')) + '</div>' +
-            table(['Measure', 'Value'], rows),
-          python: ['import pharmacy as rx', '',
-            'd = rx.Diagnostic(tp=' + pyf(A) + ', fp=' + pyf(B) + ', fn=' + pyf(C) + ', tn=' + pyf(D) + ')',
-            'print(round(d.sensitivity, 4), round(d.specificity, 4), round(d.ppv, 4), round(d.npv, 4))',
-            'print("LR+", round(d.lr_pos, 3), "LR-", round(d.lr_neg, 3))'].join('\n'),
-        };
-      }
-      if (!(A > 0 && B > 0 && C > 0 && D > 0)) throw new Error('Every cell needs at least one patient for the confidence intervals; enter all four.');
-      const rt = A / (A + B), rc = C / (C + D);
-      const rr = rt / rc, arr = rc - rt, rrr = arr / rc, or = (A * D) / (B * C);
-      const nntV = arr !== 0 ? 1 / Math.abs(arr) : Infinity;
-      const seRR = Math.sqrt(1 / A - 1 / (A + B) + 1 / C - 1 / (C + D));
-      const seOR = Math.sqrt(1 / A + 1 / B + 1 / C + 1 / D);
-      const rrLo = rr * Math.exp(-1.96 * seRR), rrHi = rr * Math.exp(1.96 * seRR);
-      const orLo = or * Math.exp(-1.96 * seOR), orHi = or * Math.exp(1.96 * seOR);
-      const n = A + B + C + D;
-      const chi2 = n * Math.pow(A * D - B * C, 2) / ((A + B) * (C + D) * (A + C) * (B + D));
-      const pv = erfc(Math.sqrt(chi2 / 2));
-      const benefit = arr > 0;
-      const tiles = stat(num(100 * rt, 1) + '%', 'risk with treatment') + stat(num(100 * rc, 1) + '%', 'risk in the control group') +
-        stat(num(rr, 3), 'relative risk') + stat(num(100 * Math.abs(arr), 2) + '%', 'absolute risk ' + (benefit ? 'reduction' : 'increase')) +
-        stat(isFinite(nntV) ? num(Math.ceil(nntV - 1e-9), 0) : '∞', benefit ? 'number needed to treat' : 'number needed to harm') +
-        stat(num(or, 3), 'odds ratio') + stat(num(100 * Math.abs(rrr), 1) + '%', 'relative risk ' + (benefit ? 'reduction' : 'increase')) +
-        stat(pv < 0.001 ? '<0.001' : num(pv, 3), 'p (chi-square, 1 df)');
-      const rows = [['Risk with treatment', num(A, 0) + ' / ' + num(A + B, 0) + ' = ' + num(100 * rt, 2) + '%'],
-        ['Risk in the control group', num(C, 0) + ' / ' + num(C + D, 0) + ' = ' + num(100 * rc, 2) + '%'],
-        ['Relative risk', num(rr, 4) + ' (95% CI ' + num(rrLo, 3) + ' to ' + num(rrHi, 3) + ')'],
-        ['Absolute risk difference', num(100 * Math.abs(arr), 3) + '% ' + (benefit ? 'lower' : 'higher') + ' with treatment'],
-        ['Relative risk ' + (benefit ? 'reduction' : 'increase'), num(100 * Math.abs(rrr), 2) + '%'],
-        ['Number needed to ' + (benefit ? 'treat' : 'harm'), !isFinite(nntV) ? 'no difference' : num(nntV, 2) + ', rounded up to ' + num(Math.ceil(nntV - 1e-9), 0) +
-          (!benefit && Math.floor(nntV + 1e-9) !== Math.ceil(nntV - 1e-9) ? ' (or down to ' + num(Math.floor(nntV + 1e-9), 0) + ' by the more cautious convention for a harm)' : '')],
-        ['Odds ratio', num(or, 4) + ' (95% CI ' + num(orLo, 3) + ' to ' + num(orHi, 3) + ')'],
-        ['Chi-square (1 df)', num(chi2, 3) + ', p = ' + (pv < 0.0001 ? '<0.0001' : num(pv, 4))]];
-      const bars = Vz.barChart({ W: W, label: 'Risk in each group', x: { title: '', rotate: false },
-        y: { ticks: yTicks(0, Math.max(rt, rc) * 118, W), fmt: (v) => num(v, 0) + '%', title: 'Risk (%)' },
-        bars: [{ name: 'Treated', v: 100 * rt, tip: num(100 * rt, 2) + '%' }, { name: 'Control', v: 100 * rc, tip: num(100 * rc, 2) + '%', hl: true }] });
-      return {
-        html: '<div class="stats">' + tiles + '</div><div class="sim-eq">' +
-          tex('\\mathrm{RR} = \\frac{' + tnum(A, 0) + '/' + tnum(A + B, 0) + '}{' + tnum(C, 0) + '/' + tnum(C + D, 0) + '} = ' + tnum(rr, 3)) +
-          tex('\\mathrm{' + (benefit ? 'NNT' : 'NNH') + '} = \\frac{1}{|' + tnum(rc, 4) + ' - ' + tnum(rt, 4) + '|} = ' + (isFinite(nntV) ? tnum(nntV, 1) : '\\infty')) + '</div>' + bars +
-          table(['Measure', 'Value'], rows) +
-          '<p class="sim-note">A number needed to treat means nothing without the length of the trial and the outcome it counted: always quote both. A number needed to treat is rounded up. References differ on a number needed to harm: this page rounds it up as well, and the more cautious convention rounds it down so that the harm is not understated.</p>',
-        python: ['import pharmacy as rx', '',
-          't = rx.TwoByTwo(a=' + pyf(A) + ', b=' + pyf(B) + ', c=' + pyf(C) + ', d=' + pyf(D) + ')',
-          'print("RR", round(t.rr, 4), t.rr_ci())',
-          'print("ARR", round(t.arr, 4), "NNT", rx.nnt(t.arr))',
-          'print("OR", round(t.odds_ratio, 4), t.or_ci())'].join('\n'),
-      };
-    },
-  };
-
-  // the complementary error function, for the chi-square p value (Abramowitz and Stegun 7.1.26 form used by Python's math.erfc)
-  function erfc(x) {
-    const z = Math.abs(x), t = 1 / (1 + z / 2);
-    const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 +
-      t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
-    return x >= 0 ? r : 2 - r;
+  // numbers typed with commas, spaces or new lines between them
+  function numbers(text, what, min) {
+    const parts = String(text || '').split(/[\s,;]+/).filter(Boolean), out = parts.map(Number);
+    if (out.some((v) => !isFinite(v))) throw new Error('In ' + what + ', "' + parts[out.findIndex((v) => !isFinite(v))] + '" is not a number.');
+    if (out.length < (min || 1)) throw new Error('Enter at least ' + (min || 1) + ' value' + ((min || 1) > 1 ? 's' : '') + ' for ' + what + '.');
+    return out;
+  }
+  // lines of "x, y" pairs
+  function pairs(text, what, min) {
+    const out = [];
+    String(text || '').split('\n').forEach((line) => {
+      const t = line.trim();
+      if (!t) return;
+      const p2 = t.split(/[\s,;]+/).filter(Boolean).map(Number);
+      if (p2.length !== 2 || p2.some((v) => !isFinite(v))) throw new Error('In ' + what + ', write two numbers on each line (found "' + t + '").');
+      out.push(p2);
+    });
+    if (out.length < (min || 2)) throw new Error('Enter at least ' + (min || 2) + ' lines for ' + what + '.');
+    return out;
+  }
+  // lines of "name = value"
+  function assigns(text, what) {
+    const out = {};
+    String(text || '').split('\n').forEach((line) => {
+      const t = line.trim();
+      if (!t) return;
+      const m = /^(.+?)\s*[=:]\s*([-+0-9.eE]+)\s*$/.exec(t);
+      if (!m || !isFinite(Number(m[2]))) throw new Error('In ' + what + ', write each line as a species, an equals sign and a number (found "' + t + '").');
+      out[m[1].trim()] = Number(m[2]);
+    });
+    return out;
   }
 
-  const TOOLS = { dose: DOSE, conc: CONC, infuse: INFUSE, elec: ELEC, kidney: KIDNEY, pk: PK, stats: STATS };
+  // ---------- small drawings: vertical sticks on a number line, and energy levels ----------
+  // o: { W, label, xtitle, ytitle, reverse, lines: [{ x, h, tip }], xmin, xmax, xfmt }
+  function sticks(o) {
+    const W = o.W || 600, H = W < 600 ? 230 : 250, m = { l: 46, r: 16, t: 14, b: 48 };
+    const hi = Math.max.apply(null, o.lines.map((l) => l.h)) || 1;
+    const X = (v) => { const f = (v - o.xmin) / (o.xmax - o.xmin || 1); return m.l + (o.reverse ? 1 - f : f) * (W - m.l - m.r); };
+    const Y = (v) => H - m.b - v / hi * (H - m.t - m.b);
+    let g = '<line class="ref" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + (H - m.b) + '" y2="' + (H - m.b) + '"/>';
+    Vz.niceTicks(o.xmin, o.xmax, W < 600 ? 4 : 7).filter((v) => v >= o.xmin - 1e-9 && v <= o.xmax + 1e-9).forEach((v) => {
+      g += '<line class="grid" x1="' + X(v).toFixed(1) + '" x2="' + X(v).toFixed(1) + '" y1="' + (H - m.b) + '" y2="' + (H - m.b + 5) + '"/>' +
+        '<text class="tick" x="' + X(v).toFixed(1) + '" y="' + (H - m.b + 19) + '" text-anchor="middle">' + esc(o.xfmt ? o.xfmt(v) : String(v)) + '</text>';
+    });
+    o.lines.forEach((l) => {
+      const x = X(l.x).toFixed(1);
+      g += '<line class="ln s1 stick" x1="' + x + '" x2="' + x + '" y1="' + (H - m.b) + '" y2="' + Y(l.h).toFixed(1) + '"/>' +
+        '<rect class="hit" x="' + (X(l.x) - 7).toFixed(1) + '" y="' + m.t + '" width="14" height="' + (H - m.t - m.b) + '" data-tip="' + esc(l.tip) + '"/>';
+    });
+    g += '<text class="axis-t" x="' + ((m.l + W - m.r) / 2).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(o.xtitle) + '</text>' +
+      '<text class="axis-t" transform="translate(14 ' + ((m.t + H - m.b) / 2).toFixed(1) + ') rotate(-90)" text-anchor="middle">' + esc(o.ytitle || 'Relative height') + '</text>';
+    return '<figure class="lab-chart"><div class="lab-plot"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.label) + '">' + g + '</svg><div class="lab-tip" hidden></div></div>' +
+      (o.caption ? '<figcaption>' + o.caption + '</figcaption>' : '') + '</figure>';
+  }
+  // o: { W, label, ytitle, levels: [{ e, name, occ }] } : levels within 1e-6 of each other are drawn side by side
+  function levels(o) {
+    const W = Math.min(o.W || 600, 560), n = o.levels.length, H = Math.max(220, Math.min(420, 60 + 34 * n)), m = { l: 96, r: 20, t: 16, b: 16 };
+    const es = o.levels.map((l) => l.e), lo = Math.min.apply(null, es), hi = Math.max.apply(null, es);
+    const Y = (v) => (hi > lo ? H - m.b - 8 - (v - lo) / (hi - lo) * (H - m.t - m.b - 16) : H / 2);
+    const groups = [];
+    o.levels.slice().sort((a, b) => a.e - b.e).forEach((l) => { const g0 = groups[groups.length - 1]; if (g0 && Math.abs(g0[0].e - l.e) < 1e-6 * Math.max(1, Math.abs(l.e))) g0.push(l); else groups.push([l]); });
+    let g = '', lastY = Infinity;
+    groups.forEach((grp) => {
+      const y = Y(grp[0].e), k = grp.length, slot = Math.min(110, (W - m.l - m.r) / k), x0 = m.l + ((W - m.l - m.r) - slot * k) / 2;
+      grp.forEach((l, i) => {
+        const a = x0 + slot * i + slot * 0.18, b = x0 + slot * (i + 1) - slot * 0.18, cx = (a + b) / 2;
+        g += '<line class="lvl" x1="' + a.toFixed(1) + '" x2="' + b.toFixed(1) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>';
+        for (let s = 0; s < (l.occ || 0); s++) {
+          const ex = cx + (l.occ === 2 ? (s ? 6 : -6) : 0), up = s === 0;
+          g += '<path class="spin" d="M' + ex.toFixed(1) + ' ' + (y + 9).toFixed(1) + 'V' + (y - 9).toFixed(1) + (up ? 'm-3.5 4.5l3.5 -4.5l3.5 4.5' : 'm0 18m-3.5 -4.5l3.5 4.5l3.5 -4.5') + '"/>';
+        }
+      });
+      if (lastY - y >= 13) { g += '<text class="tick" x="' + (m.l - 10) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end">' + esc(grp[0].name) + '</text>'; lastY = y; }
+    });
+    g += '<text class="axis-t" transform="translate(14 ' + (H / 2).toFixed(1) + ') rotate(-90)" text-anchor="middle">' + esc(o.ytitle || 'Energy') + '</text>';
+    return '<figure class="lab-chart lab-levels"><div class="lab-plot"><svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" role="img" aria-label="' + esc(o.label) + '">' + g + '</svg></div>' +
+      (o.caption ? '<figcaption>' + o.caption + '</figcaption>' : '') + '</figure>';
+  }
+
+  // =====================================================================================================================
+  // 1. formulas, moles and composition
+  // =====================================================================================================================
+  const FORMULA = {
+    name: 'formula', title: 'Formulas, moles and composition',
+    summary: 'The molar mass of any formula, the mass of each element in it, and an amount converted among grams, moles and particles.',
+    defaults: { f: 'Ca3(PO4)2', amt: 25, unit: 'g' },
+    fields: ['f', 'amt', 'unit'], numeric: ['amt'],
+    form: row(tfld('f', 'Formula', '', 'Brackets, hydrates (CuSO4.5H2O) and charges (SO4^2-) are read'), nfld('amt', 'Amount', 'min="0"'),
+      sel('unit', 'Unit of the amount', [['g', 'grams'], ['mg', 'milligrams'], ['kg', 'kilograms'], ['mol', 'moles'], ['mmol', 'millimoles'], ['n', 'molecules or formula units']])),
+    help: ['## Reading a formula',
+      '',
+      'A subscript counts the atoms of the element before it, and a subscript after a bracket multiplies everything inside. The molar mass is the sum of the atomic weights, each times its count:',
+      '',
+      '$$M = \\sum_i n_i A_i, \\qquad n = \\frac{m}{M}, \\qquad N = n N_\\mathrm{A}.$$',
+      '',
+      'The atomic weights are the standard values of the IUPAC commission, abridged to five significant figures, so a molar mass is good to about four or five figures. The mass percent of an element is the mass it brings to one mole, divided by the molar mass. A measured composition worked backward gives only the simplest whole-number ratio, the empirical formula.',
+      '',
+      'The monoisotopic mass is the mass of the molecule built from the most abundant isotope of each element. A mass spectrometer measures that, not the molar mass, which averages over all isotopes.'].join('\n'),
+    compute(p, W) {
+      const f = String(p.f || '').trim();
+      if (!f) throw new Error('Enter a formula.');
+      const cnt = C.parseFormula(f), Mm = C.molarMass(f), q = C.formulaCharge(f);
+      const amt = need(p.amt, 'the amount', 0);
+      const mol = p.unit === 'g' ? amt / Mm : p.unit === 'mg' ? amt / 1000 / Mm : p.unit === 'kg' ? amt * 1000 / Mm : p.unit === 'mol' ? amt : p.unit === 'mmol' ? amt / 1000 : amt / C.N_A;
+      const pc = C.percentComposition(f), els = Object.keys(cnt).sort((a, b) => pc[b] - pc[a]);
+      const rows = els.map((s) => [esc(s === 'D' ? 'D (deuterium)' : s), num(cnt[s], 0), num(C.atomicWeight(s), s === 'D' ? 4 : 3), num(C.atomicWeight(s) * cnt[s], 3), num(pc[s], 2) + '%', sig(mol * cnt[s], 4)]);
+      let extra = '';
+      try { extra += '<li>Monoisotopic mass: <b>' + num(C.monoisotopicMass(f), 4) + ' u</b>' + (q ? ' for the ion' : '') + '.</li>'; } catch (e) { /* no isotope data for an element */ }
+      try { if (!q && cnt.C) extra += '<li>Degrees of unsaturation (rings plus π bonds): <b>' + num(C.unsaturation(f), 1).replace('.0', '') + '</b>.</li>'; } catch (e) { /* not defined for these elements */ }
+      const bars = Vz.barChart({ W: W, label: 'Mass percent of each element in ' + f, x: { title: 'Element' }, y: { ticks: yTicks(0, Math.max.apply(null, els.map((s) => pc[s])), W), fmt: (v) => v + '%', title: 'Mass percent' },
+        bars: els.map((s) => ({ name: s, v: pc[s], tip: s + ': ' + num(pc[s], 2) + '%' })) });
+      return {
+        html: stats([stat(num(Mm, Mm < 100 ? 3 : 2), 'g/mol, molar mass of ' + fhtml(f)), stat(sig(mol, 4), 'mol'), stat(sig(mol * Mm, 4), 'g'), stat(sig(mol * C.N_A, 4), 'molecules or formula units')]) +
+          '<div class="sim-eq">' + tex('M = ' + els.map((s) => (cnt[s] !== 1 ? cnt[s] + '(' : '') + C.atomicWeight(s) + (cnt[s] !== 1 ? ')' : '')).join(' + ') + ' = ' + Mm.toFixed(3) + '\\ \\text{g/mol}') + '</div>' +
+          (els.length > 1 ? bars : '') + table(['Element', 'Atoms', 'Atomic weight', 'Grams in one mole', 'Mass percent', 'Moles in the amount'], rows) +
+          (extra ? '<ul class="sim-list">' + extra + '</ul>' : '') + (q ? note('The charge of ' + (q > 0 ? '+' : MINUS) + Math.abs(q) + ' is read but does not change the molar mass at this precision: an electron has a mass of 0.00055 u.') : ''),
+        python: ['import chem', '', 'f = ' + pys(f), 'M = chem.molar_mass(f)', 'print(round(M, 3), "g/mol")', 'print(chem.percent_composition(f))',
+          'n = ' + (p.unit === 'g' ? pyf(amt) + ' / M' : p.unit === 'mg' ? pyf(amt) + ' / 1000 / M' : p.unit === 'kg' ? pyf(amt) + ' * 1000 / M' : p.unit === 'mol' ? pyf(amt) : p.unit === 'mmol' ? pyf(amt) + ' / 1000' : pyf(amt) + ' / chem.AVOGADRO'),
+          'print(n, "mol;", n * M, "g;", n * chem.AVOGADRO, "particles")'].join('\n'),
+      };
+    },
+  };
+
+  // =====================================================================================================================
+  // 2. balancing equations and yields
+  // =====================================================================================================================
+  const BALANCE = {
+    name: 'balance', title: 'Balancing equations and yields',
+    summary: 'Balance an equation, ions and charges included, then find the limiting reactant, the theoretical yield and what is left over.',
+    defaults: { eq: 'Fe2O3 + CO -> Fe + CO2', masses: 'Fe2O3 = 150\nCO = 100', actual: '' },
+    fields: ['eq', 'masses', 'actual'], numeric: ['actual'],
+    form: row(wide(tfld('eq', 'Equation, unbalanced', '', 'Put a space on each side of every plus sign, so that a charge is not mistaken for one: MnO4^- + Fe^2+ + H+ -> Mn^2+ + Fe^3+ + H2O'))) +
+      row(area('masses', 'Grams of reactants you start with (optional)', 3, 'One on each line, as Fe2O3 = 150. A reactant you leave out is taken to be in excess.'),
+        nfld('actual', 'Actual yield of the first product (g)', 'min="0"', 'optional, for a percent yield')),
+    help: ['## Balancing, then counting in moles',
+      '',
+      'A balanced equation has the same number of atoms of each element, and the same total charge, on both sides. This page finds the smallest whole-number coefficients by solving those conditions as a set of linear equations. If it reports more than one independent way to balance, the equation mixes two reactions that can run in any proportion, and it has no single answer.',
+      '',
+      'With starting masses, each reactant is converted to moles and divided by its coefficient:',
+      '',
+      '$$\\text{extent} = \\frac{m/M}{\\text{coefficient}}.$$',
+      '',
+      'The reactant with the smallest extent runs out first: it is the limiting reactant, and it sets the theoretical yield of every product. A percent yield compares what was isolated with that limit.'].join('\n'),
+    compute(p) {
+      const eq = String(p.eq || '').trim();
+      if (!eq) throw new Error('Enter an equation.');
+      const sides = C.splitEquation(eq), ab = C.balanceCoefficients(eq), left = sides[0], right = sides[1];
+      const fmt = (k, s) => (k !== 1 ? k + ' ' : '') + fhtml(s);
+      const shown = left.map((s, i) => fmt(ab[0][i], s)).join(' + ') + ' → ' + right.map((s, i) => fmt(ab[1][i], s)).join(' + ');
+      const els = {};
+      left.concat(right).forEach((s) => Object.keys(C.parseFormula(s)).forEach((e1) => { els[e1] = 1; }));
+      const tally = (names, coefs, e1) => names.reduce((t, s, i) => t + coefs[i] * (C.parseFormula(s)[e1] || 0), 0);
+      const rows = Object.keys(els).sort().map((e1) => [esc(e1), num(tally(left, ab[0], e1), 0), num(tally(right, ab[1], e1), 0)]);
+      const qL = left.reduce((t, s, i) => t + ab[0][i] * C.formulaCharge(s), 0), qR = right.reduce((t, s, i) => t + ab[1][i] * C.formulaCharge(s), 0);
+      if (qL || qR) rows.push(['Charge', (qL > 0 ? '+' : qL < 0 ? MINUS : '') + Math.abs(qL), (qR > 0 ? '+' : qR < 0 ? MINUS : '') + Math.abs(qR)]);
+      let html = '<p class="sim-big">' + shown + '</p>' + table(['Count', 'Left side', 'Right side'], rows);
+      let py = ['import chem', '', 'eq = ' + pys(eq), 'print(chem.balance(eq))'];
+      const masses = assigns(p.masses, 'the starting masses');
+      const given = Object.keys(masses);
+      if (given.length) {
+        given.forEach((s) => { if (left.indexOf(s) < 0) throw new Error(s + ' is not a reactant of the equation as you typed it. Reactants: ' + left.join(', ') + '.'); if (!(masses[s] > 0)) throw new Error('The mass of ' + s + ' must be greater than zero.'); });
+        const ext = {};
+        given.forEach((s) => { ext[s] = masses[s] / C.molarMass(s) / ab[0][left.indexOf(s)]; });
+        const lim = given.reduce((a, b) => (ext[b] < ext[a] ? b : a)), xi = ext[lim];
+        html += '<h3 class="sim-h">Starting from the masses given</h3>' +
+          table(['Reactant', 'Grams', 'Molar mass', 'Moles', 'Moles ÷ coefficient', 'Left over (g)'], given.map((s) => [fhtml(s) + (s === lim ? ' <b>(limiting)</b>' : ''), sig(masses[s], 4), num(C.molarMass(s), 2), sig(masses[s] / C.molarMass(s), 4), sig(ext[s], 4),
+            sig(Math.max(0, masses[s] - xi * ab[0][left.indexOf(s)] * C.molarMass(s)), 4)])) +
+          table(['Product', 'Moles', 'Theoretical yield (g)'], right.map((s, i) => [fhtml(s), sig(xi * ab[1][i], 4), sig(xi * ab[1][i] * C.molarMass(s), 4)]));
+        const ty = xi * ab[1][0] * C.molarMass(right[0]);
+        if (p.actual !== '' && isFinite(p.actual)) html += '<p>Percent yield of ' + fhtml(right[0]) + ': ' + sig(p.actual, 4) + ' g ÷ ' + sig(ty, 4) + ' g = <b>' + num(100 * p.actual / ty, 1) + '%</b>' + (p.actual > ty * 1.0005 ? ' (more than the theoretical yield: the product is impure or wet, or a number is wrong)' : '') + '.</p>';
+        py = py.concat(['masses = {' + given.map((s) => pys(s) + ': ' + pyf(masses[s])).join(', ') + '}', 'grams, limiting = chem.theoretical_yield(eq, masses, ' + pys(right[0]) + ')', 'print(round(grams, 3), "g of ' + right[0] + '; limiting reactant:", limiting)']);
+        if (p.actual !== '' && isFinite(p.actual)) py.push('print(round(chem.percent_yield(' + pyf(p.actual) + ', grams), 1), "percent yield")');
+      }
+      return { html: html, python: py.join('\n') };
+    },
+  };
+
+  // =====================================================================================================================
+  // 3. equilibrium
+  // =====================================================================================================================
+  // "N2(g) + 3 H2(g) = 2 NH3(g)" -> [{ name, nu, out }] ; a species marked (s) or (l) is left out of the quotient
+  function parseReaction(text) {
+    const t = String(text || '');
+    const arrow = ['<=>', '<->', '->', '\u2192', '\u21cc', '\u2194', '='].find((a) => t.indexOf(a) >= 0);
+    if (!arrow) throw new Error('Write the reaction with an arrow or an equals sign between reactants and products.');
+    const k = t.indexOf(arrow), out = [];
+    [[t.slice(0, k), -1], [t.slice(k + arrow.length), 1]].forEach((side) => {
+      const terms = (side[0].indexOf(' + ') >= 0 ? side[0].split(' + ') : [side[0]]).map((s) => s.trim()).filter(Boolean);
+      if (!terms.length) throw new Error('One side of the reaction is empty.');
+      terms.forEach((term) => {
+        const m = /^(\d+(?:\.\d+)?)?\s*(.+?)\s*(\((s|l|g|aq)\))?$/.exec(term);
+        const name = m[2].trim(), coef = m[1] ? Number(m[1]) : 1;
+        if (!name || !(coef > 0)) throw new Error('Cannot read the term "' + term + '".');
+        if (out.some((x) => x.name === name)) throw new Error(name + ' appears twice; write each species once.');
+        out.push({ name: name, nu: side[1] * coef, phase: m[4] || '', out: m[4] === 's' || m[4] === 'l' });
+      });
+    });
+    return out;
+  }
+  const EQUIL = {
+    name: 'equil', title: 'Equilibrium',
+    summary: 'Where a reaction comes to rest: the reaction quotient against K, the direction of change, and the equilibrium amounts in a start, change, equilibrium table.',
+    defaults: { rx: 'N2(g) + 3 H2(g) = 2 NH3(g)', K: 0.5, start: 'N2 = 1.0\nH2 = 3.0\nNH3 = 0' },
+    fields: ['rx', 'K', 'start'], numeric: ['K'],
+    form: row(wide(tfld('rx', 'Balanced reaction', '', 'Write the coefficients. Mark a pure solid (s) or liquid (l) to leave it out of the quotient: CaCO3(s) = CaO(s) + CO2(g)'))) +
+      row(nfld('K', 'Equilibrium constant K', 'min="0"', 'for concentrations in mol/L or pressures in bar, as your table gives it'),
+        area('start', 'Starting concentrations or pressures', 4, 'One species on each line, as N2 = 1.0. A species you leave out starts at zero.')),
+    help: ['## Start, change, equilibrium',
+      '',
+      'For a reaction $a\\mathrm{A} + b\\mathrm{B} \\rightleftharpoons c\\mathrm{C} + d\\mathrm{D}$ the reaction quotient has the same form as the equilibrium constant, with the amounts of the moment in place of the equilibrium amounts:',
+      '',
+      '$$Q = \\frac{[\\mathrm{C}]^c[\\mathrm{D}]^d}{[\\mathrm{A}]^a[\\mathrm{B}]^b}.$$',
+      '',
+      'If $Q < K$ the reaction runs forward; if $Q > K$ it runs in reverse. Every amount changes by its coefficient times one unknown, the extent $x$, and the equilibrium condition $Q(x) = K$ fixes $x$. By hand that is a quadratic for the simplest cases and worse for the rest; this page solves it numerically, with no small-$x$ approximation, and checks the answer by putting it back into $Q$.',
+      '',
+      'Pure solids and liquids do not appear in $Q$: their activity is 1 while any is present. Amounts are treated as ideal, so in concentrated or ionic solutions the real answer differs.'].join('\n'),
+    compute(p, W) {
+      const sp = parseReaction(p.rx), K = pos(p.K, 'the equilibrium constant');
+      const start = assigns(p.start, 'the starting amounts');
+      Object.keys(start).forEach((s) => { if (!sp.some((x) => x.name === s)) throw new Error(s + ' is not in the reaction as you typed it. Species: ' + sp.map((x) => x.name).join(', ') + '.'); if (start[s] < 0) throw new Error('A starting amount cannot be negative.'); });
+      const inQ = sp.filter((x) => !x.out);
+      if (!inQ.some((x) => x.nu < 0) && !inQ.some((x) => x.nu > 0)) throw new Error('Every species is a pure solid or liquid, so there is no quotient to solve.');
+      const nu = {}, c0 = {};
+      inQ.forEach((x) => { nu[x.name] = x.nu; c0[x.name] = start[x.name] || 0; });
+      const zeroP = inQ.some((x) => x.nu > 0 && c0[x.name] === 0), zeroR = inQ.some((x) => x.nu < 0 && c0[x.name] === 0);
+      const Q0 = zeroP && zeroR ? NaN : zeroP ? 0 : zeroR ? Infinity : C.quotient(c0, nu);
+      let eqm;
+      if (!inQ.some((x) => x.nu < 0) || !inQ.some((x) => x.nu > 0)) {
+        // only one side appears in Q (a solid decomposing to a gas, say): the amounts are fixed by K alone
+        const one = inQ.length === 1 ? inQ[0] : null;
+        if (!one) throw new Error('With solids or liquids on one whole side, this page solves the case of a single species in the quotient.');
+        eqm = {}; eqm[one.name] = Math.pow(K, 1 / one.nu);
+      } else eqm = C.equilibrium(K, c0, nu);
+      const first = inQ[0], xi = (eqm[first.name] - c0[first.name]) / first.nu;
+      const dir = Math.abs(xi) < 1e-12 * Math.max(1, Math.abs(c0[first.name])) ? 'already at equilibrium' : xi > 0 ? 'forward, toward products' : 'in reverse, toward reactants';
+      const rows = sp.map((x) => (x.out ? [fhtml(x.name) + ' (' + x.phase + ')', num(Math.abs(x.nu), 0), '–', (x.nu * xi > 0 ? '+' : MINUS) + sig(Math.abs(x.nu * xi), 4), 'pure ' + (x.phase === 's' ? 'solid' : 'liquid') + ', not in Q']
+        : [fhtml(x.name), String(Math.abs(x.nu)), sig(c0[x.name], 4), (eqm[x.name] - c0[x.name] >= 0 ? '+' : MINUS) + sig(Math.abs(eqm[x.name] - c0[x.name]), 4), '<b>' + sig(eqm[x.name], 4) + '</b>']));
+      const Qe = C.quotient(eqm, nu);
+      const bars = Vz.barChart({ W: W, label: 'Equilibrium amounts', x: { title: 'Species' }, y: { ticks: yTicks(0, Math.max.apply(null, inQ.map((x) => Math.max(c0[x.name], eqm[x.name]))), W), fmt: tf, title: 'Amount at equilibrium' },
+        bars: inQ.map((x) => ({ name: x.name, v: eqm[x.name], tip: x.name + ': ' + sigText(c0[x.name], 4) + ' at the start, ' + sigText(eqm[x.name], 4) + ' at equilibrium', hl: x.nu > 0 })) });
+      const qexpr = (side) => inQ.filter((x) => x.nu * side > 0).map((x) => '[\\mathrm{' + x.name.replace(/(\d+)/g, '_{$1}').replace(/\^/g, '') + '}]' + (Math.abs(x.nu) !== 1 ? '^{' + Math.abs(x.nu) + '}' : '')).join('') || '1';
+      return {
+        html: stats([stat(isNaN(Q0) ? 'undefined' : Q0 === Infinity ? '∞' : sig(Q0, 3), 'Q at the start'), stat(sig(K, 3), 'K'), stat(sig(Math.abs(xi), 4), 'extent of change x'), stat(sig(Qe, 3), 'Q at the answer (should equal K)')]) +
+          '<p>The reaction runs <b>' + dir + '</b>.</p><div class="sim-eq">' + tex('Q = \\frac{' + qexpr(1) + '}{' + qexpr(-1) + '}') + '</div>' +
+          table(['Species', 'Coefficient', 'Start', 'Change', 'Equilibrium'], rows) + bars +
+          note('Blue bars are reactants and orange bars are products. Amounts are in the units you entered; K must be in the matching form (Kc for mol/L, Kp for pressures).'),
+        python: ['import chem', '', 'K = ' + pyf(K), 'start = {' + inQ.map((x) => pys(x.name) + ': ' + pyf(c0[x.name])).join(', ') + '}', 'nu = {' + inQ.map((x) => pys(x.name) + ': ' + pyf(x.nu)).join(', ') + '}   # negative for reactants',
+          inQ.some((x) => x.nu < 0) && inQ.some((x) => x.nu > 0) ? 'print(chem.equilibrium(K, start, nu))' : 'print(K ** (1 / ' + pyf(inQ[0].nu) + '))'].join('\n'),
+      };
+    },
+  };
+
+  // =====================================================================================================================
+  // 4. acids, bases and buffers
+  // =====================================================================================================================
+  const pkList = (text) => { const v = numbers(text, 'the pKa values', 1); if (v.length > 3) throw new Error('Enter at most three pKa values.'); for (let i = 1; i < v.length; i++) if (v[i] <= v[i - 1]) throw new Error('Write the pKa values in rising order.'); return v; };
+  // the names of the species of an acid system, from the fully protonated form down
+  function speciesNames(n, z0) {
+    const out = [];
+    for (let j = 0; j <= n; j++) {
+      const hs = n - j, q = z0 - j;
+      out.push((hs ? 'H' + (hs > 1 ? '<sub>' + hs + '</sub>' : '') : '') + (z0 > 0 ? 'B' : 'A') + (q ? '<sup>' + (Math.abs(q) > 1 ? Math.abs(q) : '') + (q > 0 ? '+' : MINUS) + '</sup>' : ''));
+    }
+    return out;
+  }
+  // the same names in plain text, for a chart legend: H₂A, HA⁻, A²⁻
+  const SUBS = '₀₁₂₃₄₅₆₇₈₉', SUPS = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', '+': '⁺', '\u2212': '⁻' };
+  const plainName = (s) => s.replace(/<sub>(\d+)<\/sub>/g, (m, d) => d.split('').map((c0) => SUBS[+c0]).join('')).replace(/<sup>([^<]*)<\/sup>/g, (m, t) => t.split('').map((c0) => SUPS[c0] || c0).join(''));
+  const ACID = {
+    name: 'acid', title: 'Acids, bases and buffers',
+    summary: 'The pH of an acid, a base, a salt or a buffer from the charge balance, with no approximations, and the share of each species across the pH scale.',
+    defaults: { kind: 'ha', pk: '4.76', c1: 0.10, c2: 0.10 },
+    fields: ['kind', 'pk', 'c1', 'c2'], numeric: ['c1', 'c2'],
+    form: row(sel('kind', 'Solution', [['ha', 'weak acid'], ['b', 'weak base'], ['naa', 'salt of a weak acid (sodium salt)'], ['bhcl', 'salt of a weak base (chloride)'], ['buf', 'buffer: weak acid and its sodium salt'],
+      ['bbuf', 'buffer: weak base and its chloride'], ['amph', 'amphiprotic salt (NaHA of a diprotic acid)'], ['sa', 'strong acid'], ['sb', 'strong base']]),
+      tfld('pk', 'pKa value or values', '', 'One to three, rising, with commas. For a base, the pKa of its conjugate acid'),
+      nfld('c1', 'Concentration (mol/L)', 'min="0"'), nfld('c2', 'Concentration of the salt (mol/L)', 'min="0"', 'buffers only')),
+    help: ['## One method for every case',
+      '',
+      'Each solution here is solved the same way. Every acid system is split among its protonation states by the fractions $\\alpha_j$, which depend only on the pH and the pKa values, and the pH is the one value at which the solution is electrically neutral:',
+      '',
+      '$$[\\mathrm{H^+}] + \\sum(\\text{positive ions}) = [\\mathrm{OH^-}] + \\sum(\\text{negative ions}).$$',
+      '',
+      'Textbook formulas are approximations to that balance. For a weak acid, $[\\mathrm{H^+}] \\approx \\sqrt{K_\\mathrm{a} C}$ ignores the acid that ionizes and the water; for a buffer, the Henderson-Hasselbalch equation $\\mathrm{pH} = \\mathrm{p}K_\\mathrm{a} + \\log([\\mathrm{A^-}]/[\\mathrm{HA}])$ takes the amounts mixed as the amounts present. The page prints the approximation beside the exact value, so you can see when it is safe: usually when the acid is neither very dilute nor fairly strong.',
+      '',
+      'For a base, give the pKa of the conjugate acid: at 25 °C, $\\mathrm{p}K_\\mathrm{a} = 14.00 - \\mathrm{p}K_\\mathrm{b}$. Activities are taken as concentrations and $K_\\mathrm{w} = 1.0 \\times 10^{-14}$.'].join('\n'),
+    after(p) { const c2 = $('#t-c2'), pk = $('#t-pk'); if (c2) c2.disabled = !(p.kind === 'buf' || p.kind === 'bbuf'); if (pk) pk.disabled = p.kind === 'sa' || p.kind === 'sb'; },
+    compute(p, W) {
+      const kind = p.kind, c1 = pos(p.c1, 'the concentration');
+      if (kind === 'sa' || kind === 'sb') {
+        const pH = kind === 'sa' ? C.pHStrong(c1, 0) : C.pHStrong(0, c1);
+        return { html: stats([stat(num(pH, 2), 'pH'), stat(sig(Math.pow(10, -pH), 3), '[H<sup>+</sup>], mol/L'), stat(sig(C.KW / Math.pow(10, -pH), 3), '[OH<sup>' + MINUS + '</sup>], mol/L')]) +
+          note('A strong ' + (kind === 'sa' ? 'acid' : 'base') + ' is taken as fully ionized. The ionization of water is included, which matters only below about 10<sup>' + MINUS + '6</sup> mol/L.'),
+          python: ['import chem', '', 'print(round(chem.pH_strong(' + (kind === 'sa' ? 'c_acid=' : 'c_base=') + pyf(c1) + '), 2))'].join('\n') };
+      }
+      const pk = pkList(p.pk), n = pk.length;
+      if (kind === 'amph' && n < 2) throw new Error('An amphiprotic salt needs the two pKa values of its diprotic acid.');
+      const base = kind === 'b' || kind === 'bhcl' || kind === 'bbuf', z0 = base ? n : 0;
+      const c2 = kind === 'buf' || kind === 'bbuf' ? pos(p.c2, 'the concentration of the salt') : 0;
+      let Ct = c1, strong = 0, what = '';
+      if (kind === 'ha') what = 'the acid, added fully protonated';
+      else if (kind === 'b') what = 'the base, added with no extra protons';
+      else if (kind === 'naa') { strong = n * c1; what = 'the fully deprotonated salt, with ' + (n > 1 ? n + ' sodium ions' : 'one sodium ion') + ' each'; }
+      else if (kind === 'bhcl') { strong = -n * c1; what = 'the fully protonated base, with ' + (n > 1 ? n + ' chloride ions' : 'one chloride ion') + ' each'; }
+      else if (kind === 'buf') { Ct = c1 + c2; strong = c2; what = 'the acid and its singly deprotonated sodium salt'; }
+      else if (kind === 'bbuf') { Ct = c1 + c2; strong = -c2; what = 'the base and its singly protonated chloride'; }
+      else if (kind === 'amph') { strong = c1; what = 'the salt NaHA'; }
+      const pH = C.pHSolution([[Ct, pk, z0]], strong), al = C.alpha(pH, pk), names = speciesNames(n, z0);
+      const tiles = [stat(num(pH, 2), 'pH'), stat(sig(Math.pow(10, -pH), 3), '[H<sup>+</sup>], mol/L')];
+      let approx = '';
+      if (kind === 'ha') { const a = -Math.log10(Math.sqrt(Math.pow(10, -pk[0]) * c1)); approx = 'The shortcut √(K<sub>a</sub>C) gives pH ' + num(a, 2) + '; the exact value is ' + num(pH, 2) + '.'; tiles.push(stat(num(100 * (1 - al[0]), 2) + '%', 'of the acid ionized')); }
+      else if (kind === 'b') { const a = 14 + Math.log10(Math.sqrt(C.KW / Math.pow(10, -pk[n - 1]) * c1)); approx = 'The shortcut √(K<sub>b</sub>C) gives pH ' + num(a, 2) + '; the exact value is ' + num(pH, 2) + '.'; tiles.push(stat(num(100 * (1 - al[n]), 2) + '%', 'of the base protonated')); }
+      else if (kind === 'buf') { const a = pk[0] + Math.log10(c2 / c1); approx = 'The Henderson-Hasselbalch equation gives pH ' + num(a, 2) + '; the exact value is ' + num(pH, 2) + '.'; tiles.push(stat(sig(C.bufferCapacity(pH, Ct, pk[0]), 3), 'buffer capacity, mol/L per pH unit')); }
+      else if (kind === 'bbuf') { const a = pk[n - 1] + Math.log10(c1 / c2); approx = 'The Henderson-Hasselbalch equation gives pH ' + num(a, 2) + '; the exact value is ' + num(pH, 2) + '.'; tiles.push(stat(sig(C.bufferCapacity(pH, Ct, pk[n - 1]), 3), 'buffer capacity, mol/L per pH unit')); }
+      else if (kind === 'amph') approx = 'The shortcut ½(pK<sub>a1</sub> + pK<sub>a2</sub>) gives pH ' + num((pk[0] + pk[1]) / 2, 2) + '; the exact value is ' + num(pH, 2) + '.';
+      const cls = ['s1', 's2', 's3', 's4'], series = names.map((nm, j) => ({ name: plainName(nm), cls: cls[j], pts: [] }));
+      for (let x = 0; x <= 14.0001; x += 0.1) { const a = C.alpha(x, pk); a.forEach((f, j) => series[j].pts.push({ x: x, y: f })); }
+      const chart = Vz.lineChart({ W: W, label: 'Fraction of each species against pH', x: { min: 0, max: 14, ticks: ticksFor(0, 14, W, 7), title: 'pH' }, y: { ticks: [0, 0.25, 0.5, 0.75, 1], fmt: tf, title: 'Fraction of the total' },
+        series: series, vrefs: [{ x: pH, label: 'this solution' }], caption: 'Each curve is one protonation state. Two neighbors cross at a pKa, where they are present in equal amounts.' });
+      return {
+        html: stats(tiles) + '<p>Entered as ' + what + ', ' + sig(Ct, 3) + ' mol/L in all. ' + approx + '</p>' + chart +
+          table(['Species', 'Fraction', 'Concentration (mol/L)'], names.map((nm, j) => [nm, sig(al[j], 3), sig(al[j] * Ct, 3)])),
+        python: ['import chem', '', '# (total concentration, pKa values, charge of the fully protonated form); strong = net charge of the ions that do not react',
+          'pH = chem.pH_solution([(' + pyf(Ct) + ', ' + pyl(pk) + ', ' + z0 + ')], strong=' + pyf(strong) + ')', 'print(round(pH, 2))', 'print(chem.alpha(pH, ' + pyl(pk) + '))'].join('\n'),
+      };
+    },
+  };
+
+  // =====================================================================================================================
+  // 5. titration curves
+  // =====================================================================================================================
+  const TITR = {
+    name: 'titration', title: 'Titration curves',
+    summary: 'The whole curve of an acid-base titration, point by point from the charge balance: equivalence points, buffer regions, and whether an indicator would change color in the right place.',
+    defaults: { kind: 'wa', pk: '4.76', ca: 0.100, va: 25.0, ct: 0.100, at: 12.5, lo: 8.3, hi: 10.0 },
+    fields: ['kind', 'pk', 'ca', 'va', 'ct', 'at', 'lo', 'hi'], numeric: ['ca', 'va', 'ct', 'at', 'lo', 'hi'],
+    form: row(sel('kind', 'Titration', [['sa', 'strong acid with strong base'], ['wa', 'weak acid with strong base'], ['sb', 'strong base with strong acid'], ['wb', 'weak base with strong acid']]),
+      tfld('pk', 'pKa value or values', '', 'weak analytes: one to three, rising. For a base, of its conjugate acid'),
+      nfld('ca', 'Analyte concentration (mol/L)', 'min="0"'), nfld('va', 'Analyte volume (mL)', 'min="0"')) +
+      row(nfld('ct', 'Titrant concentration (mol/L)', 'min="0"'), nfld('at', 'Read the pH at this volume (mL)', 'min="0"', 'optional'),
+        nfld('lo', 'Indicator range: from pH', '', 'optional, from your table'), nfld('hi', 'to pH', '')),
+    help: ['## Four regions of a curve',
+      '',
+      'Take a weak acid titrated with sodium hydroxide. **Before any base** the flask holds the weak acid alone. **Up to the equivalence point** it is a buffer of the acid and its conjugate base; halfway there the two are equal and $\\mathrm{pH} = \\mathrm{p}K_\\mathrm{a}$. **At the equivalence point** the acid is used up and the flask holds its salt, whose anion is a weak base, so the pH is above 7. **Beyond it** the excess hydroxide sets the pH.',
+      '',
+      '$$V_\\mathrm{eq} = \\frac{n\\,C_\\mathrm{analyte}V_\\mathrm{analyte}}{C_\\mathrm{titrant}}$$',
+      '',
+      'for the $n$th proton. This page does not switch formulas from region to region: it solves the charge balance at every volume, which is why the curve is smooth through the points where the regional formulas break down.',
+      '',
+      'An indicator suits a titration when its color-change range falls on the steep part of the curve. Enter the range from your table: the page reports the volumes at which the curve enters and leaves it, and how far those are from the equivalence point.'].join('\n'),
+    after(p) { const pk = $('#t-pk'); if (pk) pk.disabled = p.kind === 'sa' || p.kind === 'sb'; },
+    compute(p, W) {
+      const kind = p.kind, weak = kind === 'wa' || kind === 'wb', titrant = kind === 'sa' || kind === 'wa' ? 'base' : 'acid';
+      const ca = pos(p.ca, 'the analyte concentration'), va = pos(p.va, 'the analyte volume'), ct = pos(p.ct, 'the titrant concentration');
+      const pk = weak ? pkList(p.pk) : [], n = Math.max(1, pk.length);
+      const pHat = (v) => C.titrationPH(ca, va, ct, v, pk, titrant);
+      const veq = []; for (let k = 1; k <= n; k++) veq.push(k * ca * va / ct);
+      const vmax = Math.max(veq[n - 1] * 1.6, veq[n - 1] + 5 * veq[0] / 10), pts = [];
+      const N = 400;
+      for (let i = 0; i <= N; i++) { const v = vmax * i / N; pts.push({ x: v, y: pHat(v) }); }
+      veq.forEach((v) => { for (let d = -0.02; d <= 0.0201; d += 0.002) { const x = v * (1 + d); if (x >= 0 && x <= vmax) pts.push({ x: x, y: pHat(x) }); } });
+      pts.sort((a, b) => a.x - b.x);
+      const tiles = veq.map((v, k) => stat(num(v, 2) + ' mL', (n > 1 ? ['first', 'second', 'third'][k] + ' ' : '') + 'equivalence point, pH ' + num(pHat(v), 2)));
+      const rows = [['Start', '0', num(pHat(0), 2)]];
+      veq.forEach((v, k) => {
+        const half = (k ? veq[k - 1] : 0) + (v - (k ? veq[k - 1] : 0)) / 2;
+        rows.push([(n > 1 ? ['First', 'Second', 'Third'][k] + ' h' : 'H') + 'alf-equivalence point', num(half, 2), num(pHat(half), 2) + (weak ? ' (pK<sub>a</sub> ' + num(titrant === 'base' ? pk[k] : pk[n - 1 - k], 2) + ')' : '')]);
+        rows.push([(n > 1 ? ['First', 'Second', 'Third'][k] + ' e' : 'E') + 'quivalence point', num(v, 2), '<b>' + num(pHat(v), 2) + '</b>']);
+      });
+      rows.push(['Well past the end', num(vmax, 2), num(pHat(vmax), 2)]);
+      if (p.at !== '' && isFinite(p.at) && p.at >= 0) { tiles.push(stat(num(pHat(p.at), 2), 'pH at ' + num(p.at, 2) + ' mL')); rows.push(['Your volume', num(p.at, 2), num(pHat(p.at), 2)]); }
+      let ind = '';
+      const refs = [];
+      if (p.lo !== '' && p.hi !== '' && isFinite(p.lo) && isFinite(p.hi)) {
+        const lo = Math.min(p.lo, p.hi), hi = Math.max(p.lo, p.hi);
+        refs.push({ y: lo, label: 'indicator from ' + lo }, { y: hi, label: 'to ' + hi });
+        // the volume at which the (monotonic) curve reaches a pH
+        const cross = (target) => { const f = (v) => pHat(v) - target, a = f(0), b = f(vmax); return (a > 0) === (b > 0) ? null : C.bisect(f, 0, vmax, 1e-10); };
+        const v1 = cross(titrant === 'base' ? lo : hi), v2 = cross(titrant === 'base' ? hi : lo), last = veq[n - 1];
+        const near = veq.reduce((a, b) => (Math.abs(b - (v1 == null ? last : v1)) < Math.abs(a - (v1 == null ? last : v1)) ? b : a));
+        if (v1 == null || v2 == null) ind = 'The curve does not pass through the whole indicator range, so this indicator would not show a complete color change.';
+        else ind = 'The indicator starts to change at ' + num(v1, 2) + ' mL and finishes at ' + num(v2, 2) + ' mL. Against the equivalence point at ' + num(near, 2) + ' mL that is ' + num(100 * (v1 - near) / near, 2) + '% to ' + num(100 * (v2 - near) / near, 2) + '%' +
+          (Math.max(Math.abs(v1 - near), Math.abs(v2 - near)) / near <= 0.002 ? ': within 0.2%, a sharp end point.' : Math.max(Math.abs(v1 - near), Math.abs(v2 - near)) / near <= 0.01 ? ': within 1%.' : ': the color change is spread out or misplaced, so this indicator is a poor choice here.');
+      }
+      const chart = Vz.lineChart({ W: W, label: 'Titration curve: pH against volume of titrant', x: { min: 0, max: vmax, ticks: ticksFor(0, vmax, W), title: 'Volume of titrant added (mL)' },
+        y: { ticks: [0, 2, 4, 6, 8, 10, 12, 14], fmt: tf, title: 'pH' }, series: [{ name: 'pH', cls: 's1', pts: pts }], refs: refs, vrefs: veq.map((v) => ({ x: v, label: 'eq.' })),
+        hits: Array.from({ length: 41 }, (_, i) => ({ x: vmax * i / 40, tip: num(vmax * i / 40, 2) + ' mL: pH ' + num(pHat(vmax * i / 40), 2) })) });
+      return {
+        html: stats(tiles) + chart + (ind ? '<p>' + ind + '</p>' : '') + table(['Point', 'Volume (mL)', 'pH'], rows),
+        python: ['import chem', '', 'for v in [' + [0].concat(veq.map((v) => v / 2), veq, [vmax]).map((v) => pyf(Math.round(v * 1000) / 1000)).join(', ') + ']:',
+          '    pH = chem.titration_pH(' + pyf(ca) + ', ' + pyf(va) + ', ' + pyf(ct) + ', v, pKas=' + pyl(pk) + ", titrant='" + titrant + "')", '    print(v, "mL:", round(pH, 2))'].join('\n'),
+      };
+    },
+  };
+
+  // =====================================================================================================================
+  // 6. reaction kinetics
+  // =====================================================================================================================
+  const KIN = {
+    name: 'kinetics', title: 'Reaction kinetics',
+    summary: 'Find the order of a reaction and its rate constant from concentrations measured over time, or an activation energy from rate constants at several temperatures.',
+    defaults: { mode: 'order', data: '0, 0.500\n10, 0.389\n20, 0.303\n30, 0.236\n40, 0.184\n60, 0.112', unit: 's', arr: '283, 3.52e-7\n293, 1.76e-6\n303, 8.04e-6\n313, 3.37e-5', tq: 298.15 },
+    fields: ['mode', 'data', 'unit', 'arr', 'tq'], numeric: ['tq'],
+    form: row(sel('mode', 'Work out', [['order', 'the order and rate constant'], ['arr', 'the activation energy']]), tfld('unit', 'Unit of time', '', 'for the labels')) +
+      row(area('data', 'Time, concentration (mol/L)', 6, 'One measurement on each line'), area('arr', 'Temperature (K), rate constant', 6, 'One pair on each line, for the activation energy'), nfld('tq', 'Predict k at this temperature (K)', 'min="1"', 'optional')),
+    help: ['## Three straight lines',
+      '',
+      'Each simple rate law, once integrated, turns one function of the concentration into a straight line against time:',
+      '',
+      '| Order | Rate law | Straight line | Slope | Half-life |',
+      '| --- | --- | --- | --- | --- |',
+      '| 0 | $-\\mathrm{d}[\\mathrm{A}]/\\mathrm{d}t = k$ | $[\\mathrm{A}]$ against $t$ | $-k$ | $[\\mathrm{A}]_0/2k$ |',
+      '| 1 | $-\\mathrm{d}[\\mathrm{A}]/\\mathrm{d}t = k[\\mathrm{A}]$ | $\\ln[\\mathrm{A}]$ against $t$ | $-k$ | $\\ln 2/k$ |',
+      '| 2 | $-\\mathrm{d}[\\mathrm{A}]/\\mathrm{d}t = k[\\mathrm{A}]^2$ | $1/[\\mathrm{A}]$ against $t$ | $+k$ | $1/k[\\mathrm{A}]_0$ |',
+      '',
+      'The page fits all three and reports how straight each one is. Follow the reaction for at least two half-lives before trusting the choice: over a short stretch all three plots look straight. A larger $r^2$ points to the order; it does not prove a mechanism.',
+      '',
+      'For the temperature dependence, the Arrhenius equation $k = A\\,\\mathrm{e}^{-E_\\mathrm{a}/RT}$ becomes a straight line of $\\ln k$ against $1/T$ with slope $-E_\\mathrm{a}/R$.'].join('\n'),
+    after(p) { const d = $('#t-data'), a = $('#t-arr'), q = $('#t-tq'); if (d) d.disabled = p.mode !== 'order'; if (a) a.disabled = p.mode !== 'arr'; if (q) q.disabled = p.mode !== 'arr'; },
+    compute(p, W) {
+      const tu = esc(String(p.unit || 's').trim() || 's');
+      if (p.mode === 'arr') {
+        const d = pairs(p.arr, 'the rate constants', 2);
+        if (d.some((r) => !(r[0] > 0 && r[1] > 0))) throw new Error('Temperatures and rate constants must be greater than zero.');
+        const xs = d.map((r) => 1 / r[0]), ys = d.map((r) => Math.log(r[1])), fit = C.linearFit(xs, ys);
+        const Ea = -fit.slope * C.R / 1000, A = Math.exp(fit.intercept);
+        const tiles = [stat(num(Ea, 1) + ' kJ/mol', 'activation energy' + (d.length > 2 ? ' ± ' + num(fit.s_slope * C.R / 1000, 1) : '')), stat(sig(A, 3), 'pre-exponential factor A (units of k)')];
+        if (d.length > 2) tiles.push(stat(num(fit.r2, 4), 'r² of ln k against 1/T'));
+        if (p.tq !== '' && isFinite(p.tq) && p.tq > 0) tiles.push(stat(sig(A * Math.exp(-Ea * 1000 / (C.R * p.tq)), 3), 'k predicted at ' + num(p.tq, 2) + ' K'));
+        const x1 = Math.min.apply(null, xs) * 1000, x2 = Math.max.apply(null, xs) * 1000, pad = (x2 - x1) * 0.08 || 0.01;
+        const line = [x1 - pad, x2 + pad].map((x) => ({ x: x, y: fit.slope * x / 1000 + fit.intercept }));
+        const chart = Vz.lineChart({ W: W, label: 'Arrhenius plot: ln k against 1000/T', x: { min: x1 - pad, max: x2 + pad, ticks: ticksFor(x1 - pad, x2 + pad, W, 5), title: '1000 / T (1/K)' },
+          y: { ticks: yTicks(Math.min.apply(null, ys.concat(line.map((q) => q.y))), Math.max.apply(null, ys.concat(line.map((q) => q.y))), W), fmt: tf, title: 'ln k' },
+          series: [{ name: 'fitted line', cls: 'fit', pts: line }, { name: 'measured', cls: 's1', noLine: true, markers: true, pts: d.map((r, i) => ({ x: 1000 * xs[i], y: ys[i], tip: r[0] + ' K: k = ' + sigText(r[1], 3) })) }] });
+        return { html: stats(tiles) + '<div class="sim-eq">' + tex('\\ln k = \\ln A - \\frac{E_\\mathrm{a}}{R}\\cdot\\frac{1}{T}, \\qquad E_\\mathrm{a} = -R \\times \\text{slope} = ' + Ea.toFixed(1) + '\\ \\text{kJ/mol}') + '</div>' + chart +
+            table(['T (K)', 'k', '1000/T', 'ln k'], d.map((r, i) => [num(r[0], 2), sig(r[1], 3), num(1000 * xs[i], 4), num(ys[i], 3)])),
+          python: ['import chem, math', '', 'T = ' + pyl(d.map((r) => r[0])), 'k = ' + pyl(d.map((r) => r[1])), 'fit = chem.linear_fit([1 / t for t in T], [math.log(v) for v in k])',
+            'Ea = -fit["slope"] * chem.GAS_CONSTANT / 1000', 'print(round(Ea, 1), "kJ/mol; A =", math.exp(fit["intercept"]))'].join('\n') };
+      }
+      const d = pairs(p.data, 'the measurements', 3);
+      if (d.some((r) => !(r[1] > 0))) throw new Error('Every concentration must be greater than zero.');
+      const t = d.map((r) => r[0]), c0 = d.map((r) => r[1]);
+      const forms = [{ o: 0, name: 'zero', y: c0, lab: '[A]' }, { o: 1, name: 'first', y: c0.map(Math.log), lab: 'ln [A]' }, { o: 2, name: 'second', y: c0.map((v) => 1 / v), lab: '1/[A]' }];
+      forms.forEach((f) => { f.fit = C.linearFit(t, f.y); f.k = f.o === 2 ? f.fit.slope : -f.fit.slope; });
+      const best = forms.reduce((a, b) => (b.fit.r2 > a.fit.r2 ? b : a));
+      const cStart = best.o === 0 ? best.fit.intercept : best.o === 1 ? Math.exp(best.fit.intercept) : 1 / best.fit.intercept;
+      const half = best.o === 0 ? cStart / (2 * best.k) : best.o === 1 ? Math.LN2 / best.k : 1 / (best.k * cStart);
+      const kunit = best.o === 0 ? 'mol/(L·' + tu + ')' : best.o === 1 ? '1/' + tu : 'L/(mol·' + tu + ')';
+      const model = (x) => (best.o === 0 ? Math.max(0, cStart - best.k * x) : best.o === 1 ? cStart * Math.exp(-best.k * x) : 1 / (1 / cStart + best.k * x));
+      const tmax = Math.max.apply(null, t), tmin = Math.min.apply(null, t), curve = [];
+      for (let i = 0; i <= 80; i++) { const x = tmin + (tmax - tmin) * i / 80; curve.push({ x: x, y: model(x) }); }
+      const chart1 = Vz.lineChart({ W: W, label: 'Concentration against time with the fitted ' + best.name + '-order curve', x: { min: tmin, max: tmax, ticks: ticksFor(tmin, tmax, W), title: 'Time (' + tu + ')' },
+        y: { ticks: yTicks(0, Math.max.apply(null, c0), W), fmt: tf, title: '[A] (mol/L)' },
+        series: [{ name: best.name + '-order fit', cls: 'fit', pts: curve }, { name: 'measured', cls: 's1', noLine: true, markers: true, pts: d.map((r) => ({ x: r[0], y: r[1], tip: 't = ' + r[0] + ': ' + r[1] + ' mol/L' })) }] });
+      const ly = best.y, lline = [tmin, tmax].map((x) => ({ x: x, y: best.fit.slope * x + best.fit.intercept }));
+      const chart2 = Vz.lineChart({ W: W, label: 'The straight-line plot for ' + best.name + ' order: ' + best.lab + ' against time', x: { min: tmin, max: tmax, ticks: ticksFor(tmin, tmax, W), title: 'Time (' + tu + ')' },
+        y: { ticks: yTicks(Math.min.apply(null, ly), Math.max.apply(null, ly), W), fmt: tf, title: best.lab },
+        series: [{ name: 'fitted line', cls: 'fit', pts: lline }, { name: best.lab, cls: 's2', noLine: true, markers: true, pts: t.map((x, i) => ({ x: x, y: ly[i], tip: 't = ' + x + ': ' + sigText(ly[i], 4) })) }] });
+      const span = Math.max.apply(null, c0) / Math.min.apply(null, c0);
+      return {
+        html: stats([stat(best.name + ' order', 'straightest of the three plots'), stat(sig(best.k, 3), 'k, ' + kunit), stat(sig(half, 3) + ' ' + tu, (best.o === 1 ? '' : 'first ') + 'half-life'), stat(num(best.fit.r2, 5), 'r² of ' + best.lab + ' against t')]) +
+          chart1 + chart2 + table(['Plot', 'Order it tests', 'Slope', 'Intercept', 'r²'], forms.map((f) => [f.lab + ' against t', String(f.o), sig(f.fit.slope, 4), sig(f.fit.intercept, 4), (f === best ? '<b>' : '') + num(f.fit.r2, 5) + (f === best ? '</b>' : '')])) +
+          (span < 4 ? note('The concentration falls by a factor of only ' + num(span, 1) + ' in these data, under two half-lives. All three plots can look straight over so short a stretch, so treat the order as tentative.') : ''),
+        python: ['import chem, math', '', 't = ' + pyl(t), 'c = ' + pyl(c0), 'for name, y in [("zero", c), ("first", [math.log(v) for v in c]), ("second", [1 / v for v in c])]:',
+          '    fit = chem.linear_fit(t, y)', '    print(name, "order: slope", fit["slope"], "r2", round(fit["r2"], 5))'].join('\n'),
+      };
+    },
+  };
+
+  // =====================================================================================================================
+  // 7. enzyme kinetics
+  // =====================================================================================================================
+  const ENZ = {
+    name: 'enzyme', title: 'Enzyme kinetics',
+    summary: 'Fit the Michaelis-Menten equation to initial rates, compare it with the double-reciprocal plot, and read the kind of inhibition from a second set of rates.',
+    defaults: { d1: '0.5, 14.7\n1, 25.2\n2, 39.6\n4, 55.1\n8, 68.9\n16, 78.4', d2: '0.5, 8.1\n1, 14.8\n2, 25.4\n4, 39.3\n8, 54.8\n16, 68.2', I: 2.0, Et: '', su: 'mM', vu: 'µM/min' },
+    fields: ['d1', 'd2', 'I', 'Et', 'su', 'vu'], numeric: ['I', 'Et'],
+    form: row(area('d1', 'Substrate concentration, initial rate', 6, 'One pair on each line'), area('d2', 'The same with inhibitor present (optional)', 6, 'Leave empty for one data set'),
+      nfld('I', 'Inhibitor concentration', 'min="0"', 'in the units of your Ki'), nfld('Et', 'Total enzyme concentration (optional)', 'min="0"', 'in the concentration unit of the rate, for kcat')) +
+      row(tfld('su', 'Unit of substrate concentration', ''), tfld('vu', 'Unit of rate', '')),
+    help: ['## From rates to constants',
+      '',
+      '$$v_0 = \\frac{V_\\mathrm{max}[\\mathrm{S}]}{K_\\mathrm{m} + [\\mathrm{S}]}, \\qquad \\frac{1}{v_0} = \\frac{K_\\mathrm{m}}{V_\\mathrm{max}}\\cdot\\frac{1}{[\\mathrm{S}]} + \\frac{1}{V_\\mathrm{max}}.$$',
+      '',
+      '$K_\\mathrm{m}$ is the substrate concentration at half of $V_\\mathrm{max}$. The double-reciprocal (Lineweaver-Burk) plot makes the curve a straight line, which is how the constants were found before computers, but taking reciprocals stretches the errors of the slowest, least certain rates. This page fits the curve itself by least squares and shows the double-reciprocal values beside it for comparison.',
+      '',
+      'A reversible inhibitor changes the apparent constants in a pattern:',
+      '',
+      '| Inhibition | Apparent $V_\\mathrm{max}$ | Apparent $K_\\mathrm{m}$ | Double-reciprocal lines |',
+      '| --- | --- | --- | --- |',
+      '| Competitive | unchanged | raised by $1 + [\\mathrm{I}]/K_\\mathrm{i}$ | cross on the vertical axis |',
+      '| Uncompetitive | lowered by $1 + [\\mathrm{I}]/K_\\mathrm{i}\'$ | lowered by the same factor | parallel |',
+      '| Mixed | lowered | raised or lowered | cross to the left of the axis |',
+      '',
+      'Pure noncompetitive inhibition is the mixed case with $K_\\mathrm{i} = K_\\mathrm{i}\'$: $V_\\mathrm{max}$ falls and $K_\\mathrm{m}$ stays put. Real data carry error, so the page reports the two factors and leaves the judgment to you.'].join('\n'),
+    compute(p, W) {
+      const su = esc(String(p.su || '').trim()), vu = esc(String(p.vu || '').trim());
+      const d1 = pairs(p.d1, 'the rates', 3);
+      if (d1.some((r) => !(r[0] > 0 && r[1] > 0))) throw new Error('Concentrations and rates must be greater than zero.');
+      const S1 = d1.map((r) => r[0]), v1 = d1.map((r) => r[1]), f1 = C.mmFit(S1, v1), lb1 = C.lineweaverBurk(S1, v1);
+      const has2 = String(p.d2 || '').trim() !== '';
+      let d2 = null, f2 = null, lb2 = null;
+      if (has2) { d2 = pairs(p.d2, 'the rates with inhibitor', 3); if (d2.some((r) => !(r[0] > 0 && r[1] > 0))) throw new Error('Concentrations and rates must be greater than zero.'); f2 = C.mmFit(d2.map((r) => r[0]), d2.map((r) => r[1])); lb2 = C.lineweaverBurk(d2.map((r) => r[0]), d2.map((r) => r[1])); }
+      const smax = Math.max.apply(null, S1.concat(has2 ? d2.map((r) => r[0]) : [])), curve = (f) => { const out = []; for (let i = 0; i <= 100; i++) { const s = smax * 1.05 * i / 100; out.push({ x: s, y: f[0] * s / (f[1] + s) }); } return out; };
+      const series = [{ name: has2 ? 'no inhibitor' : 'fitted curve', cls: 's1', pts: curve(f1) }, { cls: 's1', noLine: true, markers: true, pts: d1.map((r) => ({ x: r[0], y: r[1], tip: '[S] = ' + r[0] + ': v = ' + r[1] })) }];
+      if (has2) series.push({ name: 'with inhibitor', cls: 's2', pts: curve(f2) }, { cls: 's2', noLine: true, markers: true, pts: d2.map((r) => ({ x: r[0], y: r[1], tip: '[S] = ' + r[0] + ': v = ' + r[1] })) });
+      const vtop = Math.max(f1[0], Math.max.apply(null, v1));
+      const chart = Vz.lineChart({ W: W, label: 'Initial rate against substrate concentration with the fitted curves', x: { min: 0, max: smax * 1.05, ticks: ticksFor(0, smax * 1.05, W), title: '[S]' + (su ? ' (' + su + ')' : '') },
+        y: { ticks: yTicks(0, vtop, W), fmt: tf, title: 'Initial rate' + (vu ? ' (' + vu + ')' : '') }, series: series, refs: [{ y: f1[0], label: 'Vmax' }] });
+      const xr = 1 / Math.min.apply(null, S1.concat(has2 ? d2.map((r) => r[0]) : [])), xl = has2 ? -Math.max(1 / lb1[1], 1 / Math.max(lb2[1], 1e-9)) * 1.1 : -1.1 / lb1[1];
+      const lline = (lb) => [xl, xr * 1.05].map((x) => ({ x: x, y: lb[1] / lb[0] * x + 1 / lb[0] }));
+      const lser = [{ name: 'no inhibitor', cls: 's1', pts: lline(lb1) }, { cls: 's1', noLine: true, markers: 'small', pts: d1.map((r) => ({ x: 1 / r[0], y: 1 / r[1] })) }];
+      if (has2) lser.push({ name: 'with inhibitor', cls: 's2', pts: lline(lb2) }, { cls: 's2', noLine: true, markers: 'small', pts: d2.map((r) => ({ x: 1 / r[0], y: 1 / r[1] })) });
+      const ytop = Math.max.apply(null, lser.map((s) => Math.max.apply(null, s.pts.map((q) => q.y))));
+      const lchart = Vz.lineChart({ W: W, label: 'Double-reciprocal plot: 1/v against 1/[S]', x: { min: xl, max: xr * 1.05, ticks: ticksFor(xl, xr * 1.05, W, 5), title: '1 / [S]' }, y: { ticks: yTicks(0, ytop, W), fmt: tf, title: '1 / v' }, series: lser,
+        vrefs: [{ x: 0, label: '' }], caption: 'Each line meets the vertical axis at 1/Vmax and the horizontal axis at −1/Km.' });
+      const tiles = [stat(sig(f1[0], 3), 'Vmax' + (vu ? ', ' + vu : '')), stat(sig(f1[1], 3), 'Km' + (su ? ', ' + su : ''))];
+      if (p.Et !== '' && isFinite(p.Et) && p.Et > 0) tiles.push(stat(sig(f1[0] / p.Et, 3), 'kcat = Vmax / [E], per unit of time'), stat(sig(f1[0] / p.Et / f1[1], 3), 'kcat / Km'));
+      const rows = [['No inhibitor, curve fit', sig(f1[0], 4), sig(f1[1], 4)], ['No inhibitor, double-reciprocal line', sig(lb1[0], 4), sig(lb1[1], 4)]];
+      let inh = '';
+      if (has2) {
+        rows.push(['With inhibitor, curve fit', sig(f2[0], 4), sig(f2[1], 4)], ['With inhibitor, double-reciprocal line', sig(lb2[0], 4), sig(lb2[1], 4)]);
+        const fv = f1[0] / f2[0], fs = (f2[1] / f2[0]) / (f1[1] / f1[0]);       // alpha' from Vmax; alpha from the slope Km/Vmax
+        const I = opt(p.I, null);
+        inh = '<p>With the inhibitor, V<sub>max</sub> is lowered by a factor of <b>' + num(fv, 2) + '</b> (this is α′) and the slope K<sub>m</sub>/V<sub>max</sub> is raised by a factor of <b>' + num(fs, 2) + '</b> (this is α). ' +
+          (Math.abs(fv - 1) < 0.1 && fs > 1.15 ? 'V<sub>max</sub> is essentially unchanged while the slope rises: the pattern of <b>competitive</b> inhibition.'
+            : Math.abs(fs - 1) < 0.1 && fv > 1.15 ? 'The slope is essentially unchanged while V<sub>max</sub> falls: parallel double-reciprocal lines, the pattern of <b>uncompetitive</b> inhibition.'
+              : fv > 1.15 && fs > 1.15 ? (Math.abs(fv - fs) / Math.max(fv, fs) < 0.12 ? 'Both change by about the same factor, so K<sub>m</sub> is nearly unchanged: <b>noncompetitive</b> inhibition, the mixed case with equal constants.' : 'Both change, by different factors: <b>mixed</b> inhibition.')
+                : 'Neither changes by more than about 10%, so these data do not show clear inhibition.') + '</p>' +
+          (I != null && I > 0 ? '<p>With [I] = ' + sig(I, 3) + ': ' + (fs > 1.02 ? 'K<sub>i</sub> = [I]/(α − 1) = <b>' + sig(I / (fs - 1), 3) + '</b>' : 'α is too close to 1 to give K<sub>i</sub>') + '; ' +
+            (fv > 1.02 ? 'K<sub>i</sub>′ = [I]/(α′ − 1) = <b>' + sig(I / (fv - 1), 3) + '</b>' : 'α′ is too close to 1 to give K<sub>i</sub>′') + ', in the units of [I].</p>' : '');
+      }
+      return {
+        html: stats(tiles) + chart + lchart + table(['Data and method', 'Vmax', 'Km'], rows) + inh,
+        python: ['import chem', '', 'S = ' + pyl(S1), 'v = ' + pyl(v1), 'print("curve fit (Vmax, Km):", chem.mm_fit(S, v))', 'print("double-reciprocal line:", chem.lineweaver_burk(S, v))']
+          .concat(has2 ? ['S2 = ' + pyl(d2.map((r) => r[0])), 'v2 = ' + pyl(d2.map((r) => r[1])), 'print("with inhibitor:", chem.mm_fit(S2, v2))'] : []).join('\n'),
+      };
+    },
+  };
+
+  // =====================================================================================================================
+  // 8. Gibbs energy and equilibrium constants
+  // =====================================================================================================================
+  const GIBBS = {
+    name: 'gibbs', title: 'Gibbs energy and temperature',
+    summary: 'Whether a reaction is favored, and how far, from its enthalpy and entropy changes: ΔG and K at any temperature, and the temperature at which the balance tips.',
+    defaults: { dH: -92.2, dS: -198.7, T: 298.15, T2: 500 },
+    fields: ['dH', 'dS', 'T', 'T2'], numeric: ['dH', 'dS', 'T', 'T2'],
+    form: row(nfld('dH', 'ΔH° (kJ/mol)', ''), nfld('dS', 'ΔS° (J/(mol·K))', ''), nfld('T', 'Temperature (K)', 'min="1"'), nfld('T2', 'Second temperature (K)', 'min="1"', 'optional, for K at another temperature')),
+    help: ['## Two terms that can pull opposite ways',
+      '',
+      '$$\\Delta G^\\circ = \\Delta H^\\circ - T\\Delta S^\\circ, \\qquad K = \\mathrm{e}^{-\\Delta G^\\circ/RT}.$$',
+      '',
+      'A negative $\\Delta G^\\circ$ means $K > 1$: products are favored when everything is in its standard state. When $\\Delta H^\\circ$ and $\\Delta S^\\circ$ have the same sign, the two terms oppose each other and the reaction changes sides at',
+      '',
+      '$$T = \\frac{\\Delta H^\\circ}{\\Delta S^\\circ}.$$',
+      '',
+      'Both terms are treated here as constant with temperature, which is a fair approximation over a modest range and the assumption behind the van \'t Hoff equation. The standard-state $\\Delta G^\\circ$ says where equilibrium lies, not how fast it is reached, and not what happens at other concentrations: for that, $\\Delta G = \\Delta G^\\circ + RT\\ln Q$.',
+      '',
+      'The default numbers are close to textbook values for making ammonia from its elements, $\\mathrm{N_2 + 3\\,H_2 \\rightarrow 2\\,NH_3}$.'].join('\n'),
+    compute(p, W) {
+      const dH = need(p.dH, 'ΔH°'), dS = need(p.dS, 'ΔS°'), T = pos(p.T, 'the temperature');
+      const dG = (t) => dH - t * dS / 1000, lnK = (t) => -dG(t) * 1000 / (C.R * t);
+      const Kstr = (t) => { const l = lnK(t); return Math.abs(l) < 690 ? sig(Math.exp(l), 3) : '10<sup>' + (l < 0 ? MINUS : '') + Math.abs(l / Math.LN10).toFixed(0) + '</sup>'; };
+      const tiles = [stat(num(dG(T), 1) + ' kJ/mol', 'ΔG° at ' + num(T, 2) + ' K'), stat(Kstr(T), 'K at ' + num(T, 2) + ' K')];
+      const same = dH * dS > 0, Tx = same ? dH * 1000 / dS : null;
+      if (same) tiles.push(stat(num(Tx, 0) + ' K', 'ΔG° = 0: favored ' + (dH < 0 ? 'below' : 'above') + ' this temperature'));
+      const T2 = opt(p.T2, null);
+      if (T2 != null && T2 > 0) tiles.push(stat(Kstr(T2), 'K at ' + num(T2, 2) + ' K'));
+      const tlo = Math.max(50, Math.min(T, T2 || T, Tx && Tx > 0 ? Tx : T) * 0.5), thi = Math.max(T, T2 || T, Tx && Tx > 0 && Tx < 5000 ? Tx : T) * 1.4;
+      const pts = []; for (let i = 0; i <= 60; i++) { const t = tlo + (thi - tlo) * i / 60; pts.push({ x: t, y: dG(t) }); }
+      const ys = pts.map((q) => q.y);
+      const chart = Vz.lineChart({ W: W, label: 'Standard Gibbs energy change against temperature', x: { min: tlo, max: thi, ticks: ticksFor(tlo, thi, W), title: 'Temperature (K)' },
+        y: { ticks: yTicks(Math.min.apply(null, ys.concat([0])), Math.max.apply(null, ys.concat([0])), W), fmt: tf, title: 'ΔG° (kJ/mol)' },
+        series: [{ name: 'ΔG°', cls: 's1', pts: pts }], refs: [{ y: 0, label: 'ΔG° = 0, K = 1' }], vrefs: [{ x: T, label: num(T, 0) + ' K' }],
+        hits: Array.from({ length: 31 }, (_, i) => { const t = tlo + (thi - tlo) * i / 30; return { x: t, tip: num(t, 0) + ' K: ΔG° = ' + num(dG(t), 1) + ' kJ/mol' }; }) });
+      const verdict = !same ? (dH < 0 ? 'ΔH° is negative and ΔS° is positive: both terms favor products, at every temperature.' : dH > 0 ? 'ΔH° is positive and ΔS° is negative: both terms favor reactants, at every temperature.' : 'With ΔH° or ΔS° at zero, one term alone decides.')
+        : dH < 0 ? 'The reaction gives off heat but loses entropy: products are favored at low temperature, and the entropy term wins above ' + num(Tx, 0) + ' K.'
+          : 'The reaction takes in heat but gains entropy: products are favored only above ' + num(Tx, 0) + ' K, where the entropy term wins.';
+      return {
+        html: stats(tiles) + '<div class="sim-eq">' + tex('\\Delta G^\\circ = ' + dH + ' - (' + T + ')(' + dS + ')/1000 = ' + dG(T).toFixed(1) + '\\ \\text{kJ/mol}') + '</div><p>' + verdict + '</p>' + chart,
+        python: ['import chem', '', 'dG = chem.gibbs(' + pyf(dH) + ', ' + pyf(dS) + ', ' + pyf(T) + ')', 'print(round(dG, 1), "kJ/mol; K =", chem.K_from_dG(dG, ' + pyf(T) + '))']
+          .concat(T2 != null && T2 > 0 ? ['print("K at ' + pyf(T2) + ' K:", chem.K_from_dG(chem.gibbs(' + pyf(dH) + ', ' + pyf(dS) + ', ' + pyf(T2) + '), ' + pyf(T2) + '))'] : []).join('\n'),
+      };
+    },
+  };
+
+  // =====================================================================================================================
+  // 9. cell potentials
+  // =====================================================================================================================
+  const CELL = {
+    name: 'cell', title: 'Cell potentials',
+    summary: 'The potential of a cell away from standard conditions by the Nernst equation, with the Gibbs energy change and equilibrium constant that the standard potential implies.',
+    defaults: { E0: 1.10, n: 2, Q: 0.010, T: 298.15 },
+    fields: ['E0', 'n', 'Q', 'T'], numeric: ['E0', 'n', 'Q', 'T'],
+    form: row(nfld('E0', 'Standard cell potential E° (V)', '', 'cathode minus anode, from your table'), nfld('n', 'Electrons transferred, n', 'min="1" step="1"'), nfld('Q', 'Reaction quotient Q', 'min="0"'), nfld('T', 'Temperature (K)', 'min="1"')),
+    help: ['## From a table of potentials to a working cell',
+      '',
+      'The standard cell potential is the standard reduction potential of the half-reaction at the cathode minus that at the anode. Away from standard conditions,',
+      '',
+      '$$E = E^\\circ - \\frac{RT}{nF}\\ln Q, \\qquad \\Delta G^\\circ = -nFE^\\circ, \\qquad K = \\mathrm{e}^{nFE^\\circ/RT}.$$',
+      '',
+      'At 25 °C the factor $RT\\ln 10/F$ is 0.05916 V, so each tenfold change in $Q$ moves the potential by $0.05916/n$ volts. A cell runs down as $Q$ climbs toward $K$; at equilibrium $E = 0$.',
+      '',
+      'The default is the Daniell cell, $\\mathrm{Zn + Cu^{2+} \\rightarrow Zn^{2+} + Cu}$, with $Q = [\\mathrm{Zn^{2+}}]/[\\mathrm{Cu^{2+}}]$.'].join('\n'),
+    compute(p, W) {
+      const E0 = need(p.E0, 'the standard potential'), n = pos(p.n, 'the number of electrons'), Q = pos(p.Q, 'the reaction quotient'), T = pos(p.T, 'the temperature');
+      const E = E0 - C.R * T / (n * C.F) * Math.log(Q), dG0 = -n * C.F * E0 / 1000, lnK = n * C.F * E0 / (C.R * T);
+      const Kstr = Math.abs(lnK) < 690 ? sig(Math.exp(lnK), 3) : '10<sup>' + (lnK < 0 ? MINUS : '') + Math.abs(lnK / Math.LN10).toFixed(1) + '</sup>';
+      const pts = []; for (let i = 0; i <= 60; i++) { const lq = -6 + 12 * i / 60; pts.push({ x: lq, y: E0 - C.R * T / (n * C.F) * lq * Math.LN10 }); }
+      const ys = pts.map((q) => q.y);
+      const chart = Vz.lineChart({ W: W, label: 'Cell potential against the logarithm of the reaction quotient', x: { min: -6, max: 6, ticks: ticksFor(-6, 6, W, 6), title: 'log₁₀ Q' },
+        y: { ticks: yTicks(Math.min.apply(null, ys), Math.max.apply(null, ys), W), fmt: tf, title: 'E (V)' }, series: [{ name: 'E', cls: 's1', pts: pts }],
+        refs: [{ y: E0, label: 'E°' }], vrefs: Math.abs(Math.log10(Q)) <= 6 ? [{ x: Math.log10(Q), label: 'this Q' }] : [] });
+      return {
+        html: stats([stat(num(E, 4) + ' V', 'cell potential E'), stat(num(dG0, 1) + ' kJ/mol', 'ΔG°'), stat(Kstr, 'equilibrium constant K'), stat(num(1000 * C.R * T * Math.LN10 / (n * C.F), 2) + ' mV', 'change in E for each tenfold change in Q')]) +
+          '<div class="sim-eq">' + tex('E = ' + E0 + ' - \\frac{(8.314)(' + T + ')}{(' + n + ')(96485)}\\ln(' + Q + ') = ' + E.toFixed(4) + '\\ \\text{V}') + '</div>' +
+          '<p>' + (E > 0 ? 'E is positive: the reaction as written runs forward, and the cell can do work.' : E < 0 ? 'E is negative: the reaction as written runs in reverse.' : 'E is zero: the cell is at equilibrium.') + '</p>' + chart,
+        python: ['import chem', '', 'E = chem.nernst(' + pyf(E0) + ', ' + pyf(n) + ', ' + pyf(Q) + ', ' + pyf(T) + ')', 'print(round(E, 4), "V")', 'print(round(chem.dG_from_E(' + pyf(n) + ', ' + pyf(E0) + '), 1), "kJ/mol; K =", chem.K_from_E0(' + pyf(n) + ', ' + pyf(E0) + ', ' + pyf(T) + '))'].join('\n'),
+      };
+    },
+  };
+
+  // =====================================================================================================================
+  // 10. light and energy
+  // =====================================================================================================================
+  // Approximate boundaries, in meters of wavelength; sources draw them in slightly different places.
+  const REGIONS = [[1e-11, 'gamma rays', 'changes inside the nucleus'], [1e-8, 'X-rays', 'inner electrons of atoms'], [4e-7, 'ultraviolet', 'outer electrons: bonds and conjugated systems'],
+    [7.5e-7, 'visible light', 'outer electrons of colored compounds'], [1e-3, 'infrared', 'vibrations of bonds'], [1, 'microwaves', 'rotations of molecules; electron spins in a magnet'], [Infinity, 'radio waves', 'nuclear spins in a magnet (NMR)']];
+  const COLORS = [[450, 'violet'], [495, 'blue'], [570, 'green'], [590, 'yellow'], [620, 'orange'], [750, 'red']];
+  const LIGHT = {
+    name: 'light', title: 'Light and energy',
+    summary: 'One photon described every way a chemist needs it: wavelength, wavenumber, frequency and energy per photon and per mole, with the part of the spectrum it belongs to.',
+    defaults: { v: 1715, unit: 'cm' },
+    fields: ['v', 'unit'], numeric: ['v'],
+    form: row(nfld('v', 'Value', 'min="0"'), sel('unit', 'In', [['nm', 'nm (wavelength)'], ['um', 'µm (wavelength)'], ['cm', 'cm⁻¹ (wavenumber)'], ['hz', 'Hz (frequency)'], ['mhz', 'MHz (frequency)'], ['j', 'J per photon'], ['ev', 'eV per photon'], ['kj', 'kJ/mol']])),
+    help: ['## One relation, many units',
+      '',
+      '$$E = h\\nu = \\frac{hc}{\\lambda} = hc\\tilde{\\nu}.$$',
+      '',
+      'Energy rises with frequency and wavenumber and falls with wavelength. Spectroscopists use the unit that keeps the numbers handy: nanometers for ultraviolet and visible light, wavenumbers (the number of waves in one centimeter) for the infrared, megahertz for NMR. Multiplying the energy of one photon by the Avogadro constant gives the energy of a mole of photons, the number to set beside bond energies.',
+      '',
+      'The borders between regions are conventions, drawn in slightly different places by different books. What matters is the kind of change each region can cause in a molecule, because that is what each kind of spectroscopy measures.'].join('\n'),
+    compute(p) {
+      const v = pos(p.v, 'a value'), hc = C.h * C.c;
+      const lam = p.unit === 'nm' ? v * 1e-9 : p.unit === 'um' ? v * 1e-6 : p.unit === 'cm' ? 0.01 / v : p.unit === 'hz' ? C.c / v : p.unit === 'mhz' ? C.c / (v * 1e6) : p.unit === 'j' ? hc / v : p.unit === 'ev' ? hc / (v * C.e) : hc * C.N_A / (v * 1000);
+      const E = hc / lam, reg = REGIONS.find((r) => lam < r[0]), nm = lam * 1e9;
+      const color = nm >= 400 && nm <= 750 ? (COLORS.find((c0) => nm < c0[0]) || COLORS[COLORS.length - 1])[1] : null;
+      return {
+        html: stats([stat(sig(nm, 4) + ' nm', 'wavelength'), stat(sig(0.01 / lam, 4) + ' cm<sup>' + MINUS + '1</sup>', 'wavenumber'), stat(sig(C.c / lam, 4) + ' Hz', 'frequency'), stat(sig(E * C.N_A / 1000, 4) + ' kJ/mol', 'energy of a mole of photons'),
+          stat(sig(E, 4) + ' J', 'energy of one photon'), stat(sig(E / C.e, 4) + ' eV', 'energy of one photon')]) +
+          '<p>This is in the region of <b>' + reg[1] + '</b>' + (color ? ' (' + color + ' light)' : '') + ', which acts on ' + reg[2] + '.</p>' +
+          table(['Region', 'Wavelengths (about)', 'What it changes in matter'], REGIONS.map((r, i) => [(r === reg ? '<b>' : '') + r[1] + (r === reg ? '</b>' : ''), (i ? sigText(REGIONS[i - 1][0], 2).replace(' × 10^', 'e') + ' m' : 'below') + (r[0] === Infinity ? ' and longer' : ' to ' + sigText(r[0], 2).replace(' × 10^', 'e') + ' m'), r[2]])),
+        python: ['import chem', '', 'wavelength_nm = ' + pyf(nm), 'print(chem.wavenumber(wavelength_nm), "1/cm")', 'print(chem.frequency(wavelength_nm), "Hz")', 'print(chem.photon_energy(wavelength_nm), "J per photon")', 'print(chem.photon_kj_per_mol(wavelength_nm), "kJ/mol")'].join('\n'),
+      };
+    },
+  };
+
+  // =====================================================================================================================
+  // 11. calibration lines
+  // =====================================================================================================================
+  const CALIB = {
+    name: 'calib', title: 'Calibration and Beer\'s law',
+    summary: 'A least-squares line through standards, the concentration of an unknown read from it, and the uncertainty that the scatter of the standards puts on that answer.',
+    defaults: { std: '0.000, 0.00\n0.100, 12.36\n0.200, 24.83\n0.300, 35.91\n0.400, 48.79\n0.500, 60.42', unk: '29.32, 29.16, 29.51', conf: '0.95', sb: '', xu: 'mol/L' },
+    fields: ['std', 'unk', 'conf', 'sb', 'xu'], numeric: ['sb'],
+    form: row(area('std', 'Standards: concentration, signal', 7, 'One standard on each line; include the blank as 0'), tfld('unk', 'Signals of the unknown', '', 'one or more replicates, with commas'),
+      sel('conf', 'Confidence level', [['0.90', '90%'], ['0.95', '95%'], ['0.99', '99%']]), nfld('sb', 'Standard deviation of the blank signal', 'min="0"', 'optional, for a detection limit')) + row(tfld('xu', 'Unit of concentration', '')),
+    help: ['## A line, and how far to trust it',
+      '',
+      'For an absorbance that follows Beer\'s law, $A = \\varepsilon b C$, signal is proportional to concentration, and a line through standards turns a signal into a concentration. Least squares chooses the slope $b_1$ and intercept $b_0$ that make the sum of squared vertical distances as small as possible, on the assumption that the error is in the signals and is about the same size for every standard.',
+      '',
+      'The scatter of the standards about the line, $s_r$, carries through to the unknown:',
+      '',
+      '$$C = \\frac{\\bar{S} - b_0}{b_1}, \\qquad s_C = \\frac{s_r}{b_1}\\sqrt{\\frac{1}{m} + \\frac{1}{n} + \\frac{(\\bar{S} - \\bar{S}_\\mathrm{std})^2}{b_1^2\\sum(C_i - \\bar{C})^2}},$$',
+      '',
+      'with $m$ replicate signals of the unknown and $n$ standards, and the confidence interval is $C \\pm t\\,s_C$ with $n - 2$ degrees of freedom. The interval is narrowest for an unknown near the middle of the standards, and it says nothing about an unknown outside them: never extrapolate a calibration.',
+      '',
+      'The default numbers are the worked calibration example in David Harvey\'s *Analytical Chemistry 2.1* (chapter 5), so you can check the page against the book.'].join('\n'),
+    compute(p, W) {
+      const d = pairs(p.std, 'the standards', 3), xs = d.map((r) => r[0]), ys = d.map((r) => r[1]), fit = C.linearFit(xs, ys), xu = esc(String(p.xu || '').trim());
+      const conf = Number(p.conf) || 0.95, t = C.tCritical(fit.n - 2, conf);
+      const tiles = [stat(sig(fit.slope, 5), 'slope ± ' + sig(fit.s_slope, 2)), stat(sig(fit.intercept, 3), 'intercept ± ' + sig(fit.s_intercept, 2)), stat(num(fit.r2, 5), 'r²'), stat(sig(fit.s_y, 3), 'scatter about the line, s<sub>r</sub>')];
+      let unkHtml = '', py = ['import chem', '', 'conc = ' + pyl(xs), 'signal = ' + pyl(ys), 'fit = chem.linear_fit(conc, signal)', 'print(fit["slope"], fit["intercept"], fit["r2"])'];
+      const vrefs = [], refs = [];
+      if (String(p.unk || '').trim()) {
+        const sig0 = numbers(p.unk, 'the signals of the unknown', 1), r = C.calibrationUnknown(fit, sig0), x = r[0], sx = r[1];
+        tiles.push(stat(sig(x, 4) + (xu ? ' ' + xu : ''), 'unknown, ± ' + sig(t * sx, 2) + ' at ' + (conf * 100).toFixed(0) + '% confidence'));
+        const lo = Math.min.apply(null, xs), hi = Math.max.apply(null, xs);
+        unkHtml = '<p>Mean signal ' + sig(C.mean(sig0), 4) + ' from ' + sig0.length + ' reading' + (sig0.length > 1 ? 's' : '') + ' gives <b>' + sig(x, 4) + ' ± ' + sig(t * sx, 2) + (xu ? ' ' + xu : '') + '</b> (s = ' + sig(sx, 2) + ', t = ' + num(t, 3) + ' for ' + (fit.n - 2) + ' degrees of freedom).' +
+          (x < lo || x > hi ? ' <b>The unknown lies outside the standards</b>: the line has not been tested there, so dilute the sample or make new standards.' : '') + '</p>';
+        vrefs.push({ x: x, label: 'unknown' }); refs.push({ y: C.mean(sig0), label: 'its signal' });
+        py.push('x, s_x = chem.calibration_unknown(fit, ' + pyl(sig0) + ')', 't = chem.t_critical(fit["n"] - 2, ' + conf + ')', 'print(x, "+/-", t * s_x)');
+      }
+      if (p.sb !== '' && isFinite(p.sb) && p.sb > 0) { tiles.push(stat(sig(3 * p.sb / Math.abs(fit.slope), 2) + (xu ? ' ' + xu : ''), 'detection limit, 3s of the blank ÷ slope')); py.push('print("detection limit:", chem.detection_limit(' + pyf(p.sb) + ', fit["slope"]))'); }
+      const x0 = Math.min.apply(null, xs.concat(vrefs.map((q) => q.x))), x1 = Math.max.apply(null, xs.concat(vrefs.map((q) => q.x))), pad = (x1 - x0) * 0.05;
+      const line = [x0 - pad, x1 + pad].map((x) => ({ x: x, y: fit.slope * x + fit.intercept }));
+      const chart = Vz.lineChart({ W: W, label: 'Calibration line through the standards', x: { min: x0 - pad, max: x1 + pad, ticks: ticksFor(x0 - pad, x1 + pad, W), title: 'Concentration' + (xu ? ' (' + xu + ')' : '') },
+        y: { ticks: yTicks(Math.min.apply(null, ys.concat(line.map((q) => q.y))), Math.max.apply(null, ys.concat(line.map((q) => q.y))), W), fmt: tf, title: 'Signal' },
+        series: [{ name: 'fitted line', cls: 'fit', pts: line }, { name: 'standards', cls: 's1', noLine: true, markers: true, pts: d.map((r) => ({ x: r[0], y: r[1], tip: r[0] + ': ' + r[1] })) }], refs: refs, vrefs: vrefs });
+      return { html: stats(tiles) + unkHtml + chart + table(['Standard', 'Signal', 'Line', 'Residual'], d.map((r) => [sig(r[0], 4), sig(r[1], 4), sig(fit.slope * r[0] + fit.intercept, 4), (r[1] - fit.slope * r[0] - fit.intercept >= 0 ? '+' : MINUS) + sig(Math.abs(r[1] - fit.slope * r[0] - fit.intercept), 2)])) +
+          note('Look at the residuals as well as r²: a curve hides easily behind an r² of 0.999, but it shows as residuals that run positive, negative, positive along the line.'), python: py.join('\n') };
+    },
+  };
+
+  // =====================================================================================================================
+  // 12. replicate measurements
+  // =====================================================================================================================
+  const STATS = {
+    name: 'stats', title: 'Replicate measurements',
+    summary: 'What a set of repeated measurements can and cannot tell you: mean and spread, a confidence interval, a test for an outlier, and comparisons with an accepted value or a second set.',
+    defaults: { a: '3.080, 3.094, 3.107, 3.056, 3.112, 3.174, 3.198', mu: '', b: '', conf: '0.95' },
+    fields: ['a', 'mu', 'b', 'conf'], numeric: ['mu'],
+    form: row(wide(tfld('a', 'Measurements', '', 'with commas or spaces')), nfld('mu', 'Accepted or expected value', '', 'optional'), sel('conf', 'Confidence level', [['0.90', '90%'], ['0.95', '95%'], ['0.99', '99%']])) +
+      row(wide(tfld('b', 'A second set, to compare with the first', '', 'optional'))),
+    help: ['## Saying how sure you are',
+      '',
+      'Replicates scatter. The mean $\\bar{x}$ estimates the true value and the standard deviation $s$ measures the scatter of single results; the uncertainty of the mean itself is smaller, $s/\\sqrt{n}$. With few measurements the confidence interval uses Student\'s $t$ in place of the 1.96 of the normal curve:',
+      '',
+      '$$\\mu = \\bar{x} \\pm \\frac{t\\,s}{\\sqrt{n}}.$$',
+      '',
+      'A significance test asks whether a difference is larger than chance scatter would give. Comparing a mean with an accepted value uses $t = |\\bar{x} - \\mu|\\sqrt{n}/s$; comparing two sets first compares their variances with $F$ and then their means with $t$. If the calculated statistic is larger than the critical one, the difference is significant at the level you chose. That means it is unlikely to be chance; it does not mean it is large or that it matters.',
+      '',
+      'Dixon\'s $Q$ and Grubbs\' $G$ test whether the most extreme value is an outlier. Use them once, on one suspect value, and prefer finding a cause in the notebook to any test: a value removed for a known blunder needs no statistics, and a value removed only by statistics should be reported.',
+      '',
+      'The default data are the masses, in grams, of seven United States pennies from David Harvey\'s *Analytical Chemistry 2.1* (chapter 4).'].join('\n'),
+    compute(p, W) {
+      const a = numbers(p.a, 'the measurements', 2), n = a.length, m = C.mean(a), s = C.stdev(a), conf = Number(p.conf) || 0.95, t = C.tCritical(n - 1, conf), hw = t * s / Math.sqrt(n);
+      const dec = Math.max(0, Math.min(8, 2 - Math.floor(Math.log10(s || 1))));
+      const tiles = [stat(num(m, dec), 'mean of ' + n), stat(sig(s, 3), 'standard deviation'), stat(num(100 * s / Math.abs(m), 2) + '%', 'relative standard deviation'), stat('± ' + sig(hw, 2), (conf * 100).toFixed(0) + '% confidence interval of the mean')];
+      let html = '', py = ['import chem', '', 'x = ' + pyl(a), 'print(chem.mean(x), chem.stdev(x))', 'print(chem.confidence_interval(x, ' + conf + '))'];
+      if (n >= 3) {
+        const g = C.grubbs(a), gc = C.grubbsCritical(n, 1 - conf);
+        let line = 'Most extreme value: <b>' + g[1] + '</b>. Grubbs\' G = ' + num(g[0], 3) + ' against a critical value of ' + num(gc, 3) + ': ' + (g[0] > gc ? '<b>an outlier</b> at this level.' : 'not an outlier at this level.');
+        if (n <= 10) { const q = C.qTest(a), qc = C.qCritical(n, conf); line += ' Dixon\'s Q for ' + q[1] + ' is ' + num(q[0], 3) + ' against ' + num(qc, 3) + ': ' + (q[0] > qc ? '<b>an outlier</b>.' : 'retained.'); py.push('print(chem.q_test(x), chem.q_critical(' + n + ', ' + conf + '))'); }
+        html += '<p>' + line + '</p>';
+        py.push('print(chem.grubbs(x), chem.grubbs_critical(' + n + ', ' + (1 - conf).toFixed(2) + '))');
+      }
+      if (p.mu !== '' && isFinite(p.mu)) {
+        const te = Math.abs(m - p.mu) * Math.sqrt(n) / s;
+        html += '<p>Against the accepted value ' + p.mu + ': t = ' + num(te, 3) + ', critical t = ' + num(t, 3) + ' (' + (n - 1) + ' degrees of freedom). ' + (te > t ? 'The difference <b>is significant</b>: the results point to a systematic error, or the accepted value does not apply.' : 'The difference <b>is not significant</b>: scatter alone could explain it.') + '</p>';
+        py.push('print(chem.t_test_mean(x, ' + pyf(Number(p.mu)) + '), chem.t_critical(' + (n - 1) + ', ' + conf + '))');
+      }
+      const series = [{ name: 'first set', cls: 's1', noLine: true, markers: true, pts: a.map((v) => ({ x: v, y: 1, tip: String(v) })) }];
+      let all = a.slice();
+      if (String(p.b || '').trim()) {
+        const b = numbers(p.b, 'the second set', 2), n2 = b.length, m2 = C.mean(b), s2 = C.stdev(b);
+        const big = Math.max(s * s, s2 * s2), small = Math.min(s * s, s2 * s2), dn = s >= s2 ? n - 1 : n2 - 1, dd = s >= s2 ? n2 - 1 : n - 1;
+        const Fe = small > 0 ? big / small : Infinity, Fc = C.fCritical(dn, dd, 1 - conf), pooled = Fe <= Fc;
+        let te, df;
+        if (pooled) { const sp = Math.sqrt(((n - 1) * s * s + (n2 - 1) * s2 * s2) / (n + n2 - 2)); te = Math.abs(m - m2) / (sp * Math.sqrt(1 / n + 1 / n2)); df = n + n2 - 2; }
+        else { const v1 = s * s / n, v2 = s2 * s2 / n2; te = Math.abs(m - m2) / Math.sqrt(v1 + v2); df = Math.pow(v1 + v2, 2) / (v1 * v1 / (n - 1) + v2 * v2 / (n2 - 1)); }
+        const tc = C.tCritical(df, conf);
+        html += '<p>Second set: mean ' + num(m2, dec) + ', s = ' + sig(s2, 3) + ' (n = ' + n2 + '). Variances: F = ' + num(Fe, 2) + ' against ' + num(Fc, 2) + ', so the spreads ' + (pooled ? 'do not differ significantly and are pooled' : 'differ significantly and are not pooled') +
+          '. Means: t = ' + num(te, 3) + ' against ' + num(tc, 3) + ' (' + num(df, pooled ? 0 : 1) + ' degrees of freedom): the two means ' + (te > tc ? '<b>differ significantly</b>.' : '<b>do not differ significantly</b>.') + '</p>';
+        series.push({ name: 'second set', cls: 's2', noLine: true, markers: true, pts: b.map((v) => ({ x: v, y: 2, tip: String(v) })) });
+        all = all.concat(b);
+        py.push('y = ' + pyl(b), 'print(chem.t_test_two(x, y, pooled=' + (pooled ? 'True' : 'False') + '))');
+      }
+      const lo = Math.min.apply(null, all), hi = Math.max.apply(null, all), pad = (hi - lo) * 0.08 || 1;
+      const chart = Vz.lineChart({ W: W, H: 170, label: 'The measurements on a number line', x: { min: lo - pad, max: hi + pad, ticks: ticksFor(lo - pad, hi + pad, W), title: 'Measured value' }, y: { ticks: [0, 1, 2, 3], fmt: (v) => (v === 1 ? 'first' : v === 2 && series.length > 1 ? 'second' : ''), title: '' },
+        series: series, vrefs: [{ x: m, label: 'mean' }] });
+      return { html: stats(tiles) + '<div class="sim-eq">' + tex('\\mu = ' + m.toFixed(dec) + ' \\pm \\frac{(' + t.toFixed(3) + ')(' + s.toPrecision(3) + ')}{\\sqrt{' + n + '}} = ' + m.toFixed(dec) + ' \\pm ' + hw.toPrecision(2)) + '</div>' + chart + html, python: py.join('\n') };
+    },
+  };
+
+  // =====================================================================================================================
+  // 13. mass spectra: exact mass and isotope patterns
+  // =====================================================================================================================
+  const ADDUCTS = { m: ['M (neutral)', {}, 0], h: ['[M+H]⁺', { H: 1 }, 1], na: ['[M+Na]⁺', { Na: 1 }, 1], k: ['[M+K]⁺', { K: 1 }, 1], nh4: ['[M+NH₄]⁺', { N: 1, H: 4 }, 1], mh: ['[M−H]⁻', { H: -1 }, -1], cl: ['[M+Cl]⁻', { Cl: 1 }, -1], rad: ['M⁺• (electron ionization)', {}, 1] };
+  const MS = {
+    name: 'ms', title: 'Exact mass and isotope patterns',
+    summary: 'What a mass spectrometer shows for a molecular formula: the mass of the lightest molecule to four decimal places, and the cluster of isotope peaks above it.',
+    defaults: { f: 'C6H4BrCl', ion: 'rad' },
+    fields: ['f', 'ion'], numeric: [],
+    form: row(tfld('f', 'Molecular formula', '', 'of the neutral molecule'), sel('ion', 'Ion observed', Object.keys(ADDUCTS).map((k) => [k, ADDUCTS[k][0]]))),
+    help: ['## Why one compound gives a cluster of peaks',
+      '',
+      'A mass spectrometer weighs single ions, so it sees each combination of isotopes separately. The **monoisotopic peak** is the ion made only of the most abundant isotope of every element; its exact mass, to a few parts per million, can pin down a molecular formula. The molar mass on a reagent bottle is an average over all the isotopes and matches no single peak.',
+      '',
+      'The peaks above it come from the heavier isotopes. Carbon-13 is 1.07% of carbon, so the peak one unit up is about 1.1% of the monoisotopic peak for each carbon. Chlorine (³⁵Cl and ³⁷Cl, about 3 to 1) and bromine (⁷⁹Br and ⁸¹Br, nearly 1 to 1) are unmistakable two units up, and sulfur adds 4.5% there for each atom.',
+      '',
+      'The pattern is worked out by combining the isotope abundances of every atom in the formula (values from the NIST table of isotopic compositions). The **nitrogen rule**: a molecule of C, H, N, O, S and halogens with an odd nominal mass has an odd number of nitrogen atoms.'].join('\n'),
+    compute(p, W) {
+      const f = String(p.f || '').trim();
+      if (!f) throw new Error('Enter a molecular formula.');
+      if (C.formulaCharge(f)) throw new Error('Enter the formula of the neutral molecule, and choose the ion from the list.');
+      const ad = ADDUCTS[p.ion] || ADDUCTS.m, cnt = C.parseFormula(f), ion = Object.assign({}, cnt);
+      Object.keys(ad[1]).forEach((s) => { ion[s] = (ion[s] || 0) + ad[1][s]; if (ion[s] < 0) throw new Error('The molecule has no ' + s + ' to lose.'); if (ion[s] === 0) delete ion[s]; });
+      const z = ad[2], me = C.m_e / C.u, mono = C.monoisotopicMass(ion) - z * me, pat = C.isotopePattern(ion, 0.05).map((r) => [r[0], r[1] - z * me, r[2]]);
+      const base = pat.reduce((a, b) => (b[2] > a[2] ? b : a));
+      const nominal = Object.keys(cnt).reduce((t, s) => t + cnt[s] * (s === 'D' ? 2 : C.isotopes(s).reduce((a, b) => (b[2] > a[2] ? b : a))[0]), 0);
+      const chart = sticks({ W: W, label: 'Isotope pattern of ' + f, xtitle: z ? 'm/z' : 'Mass (u)', ytitle: 'Relative height (%)', xmin: pat[0][0] - 1.5, xmax: pat[pat.length - 1][0] + 1.5, xfmt: (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : ''),
+        lines: pat.map((r) => ({ x: r[0], h: r[2], tip: (z ? 'm/z ' : '') + r[1].toFixed(4) + ': ' + r[2].toFixed(1) + '%' })) });
+      const hints = [];
+      if (cnt.Cl || cnt.Br) hints.push((cnt.Cl ? cnt.Cl + ' chlorine' + (cnt.Cl > 1 ? 's' : '') : '') + (cnt.Cl && cnt.Br ? ' and ' : '') + (cnt.Br ? cnt.Br + ' bromine' + (cnt.Br > 1 ? 's' : '') : '') + ' spread the cluster over peaks two units apart.');
+      if (cnt.C) hints.push('With ' + cnt.C + ' carbon' + (cnt.C > 1 ? 's' : '') + ', carbon-13 alone puts about ' + num(1.0816 * cnt.C, 1) + '% of the lightest peak one unit above it.');
+      let dbe = '';
+      try { dbe = 'Degrees of unsaturation: <b>' + num(C.unsaturation(cnt), 1).replace('.0', '') + '</b>. '; } catch (e) { /* not defined for these elements */ }
+      const nN = cnt.N || 0;
+      return {
+        html: stats([stat(mono.toFixed(4), (z ? 'm/z of the monoisotopic ' + esc(ad[0]) : 'monoisotopic mass, u')), stat(num(C.molarMass(cnt), 2), 'g/mol, average molar mass'), stat(String(base[0]), 'nominal mass of the tallest peak'), stat(String(pat.length), 'peaks above 0.05%')]) +
+          chart + '<p>' + dbe + 'Nominal mass ' + nominal + ' is ' + (nominal % 2 ? 'odd' : 'even') + ' with ' + (nN ? nN : 'no') + ' nitrogen atom' + (nN === 1 ? '' : 's') + '. ' + hints.join(' ') + '</p>' +
+          table([z ? 'Nominal m/z' : 'Nominal mass', z ? 'Exact m/z' : 'Exact mass (u)', 'Relative height'], pat.map((r) => [String(r[0]), r[1].toFixed(4), num(r[2], 1) + '%'])) +
+          note('Heights are relative to the tallest peak. The ion carries one charge, so m/z equals the mass of the ion; the mass of the electron lost or gained (0.00055 u) is included.'),
+        python: ['import chem', '', 'ion = ' + pys(C.hill(ion)), 'print(round(chem.monoisotopic_mass(ion) - (' + z + ') * chem.ELECTRON_MASS / chem.ATOMIC_MASS_UNIT, 4))', 'for nominal, exact, height in chem.isotope_pattern(ion):', '    print(nominal, round(exact, 4), round(height, 1))'].join('\n'),
+      };
+    },
+  };
+
+  // =====================================================================================================================
+  // 14. NMR multiplets
+  // =====================================================================================================================
+  const NMR = {
+    name: 'nmr', title: 'NMR multiplets',
+    summary: 'The first-order splitting pattern of a proton signal: how many lines, how tall, and where they fall in hertz and in ppm on a spectrometer of your choice.',
+    defaults: { d: 2.50, mhz: 400, n1: 3, j1: 7.0, n2: 1, j2: 2.0, n3: 0, j3: 0 },
+    fields: ['d', 'mhz', 'n1', 'j1', 'n2', 'j2', 'n3', 'j3'], numeric: ['d', 'mhz', 'n1', 'j1', 'n2', 'j2', 'n3', 'j3'],
+    form: row(nfld('d', 'Chemical shift (ppm)', ''), nfld('mhz', 'Spectrometer frequency (MHz)', 'min="1"')) +
+      row(nfld('n1', 'Neighbors in the first group', 'min="0" max="9" step="1"'), nfld('j1', 'Coupling constant J (Hz)', 'min="0"'), nfld('n2', 'Neighbors in a second group', 'min="0" max="9" step="1"'), nfld('j2', 'Its J (Hz)', 'min="0"')) +
+      row(nfld('n3', 'Neighbors in a third group', 'min="0" max="9" step="1"'), nfld('j3', 'Its J (Hz)', 'min="0"')),
+    help: ['## Splitting, one group of neighbors at a time',
+      '',
+      'A proton with $n$ equivalent neighboring protons appears as $n + 1$ lines, spaced by the coupling constant $J$, with heights given by a row of Pascal\'s triangle: 1:1, 1:2:1, 1:3:3:1 and so on. Neighbors of a second kind, with a different $J$, split every one of those lines again. The page builds the pattern exactly that way, as a splitting tree.',
+      '',
+      'Coupling constants are fixed in hertz, while chemical shifts are fixed in ppm. On a stronger magnet the same $J$ covers fewer ppm, so multiplets look narrower and overlap less:',
+      '',
+      '$$\\Delta\\nu\\,(\\text{Hz}) = \\Delta\\delta\\,(\\text{ppm}) \\times \\nu_0\\,(\\text{MHz}).$$',
+      '',
+      'The $n + 1$ rule is a first-order result. It holds when the coupled protons differ in shift by much more than $J$, roughly $\\Delta\\nu/J > 10$. When they are closer, the inner lines grow at the expense of the outer ones (the pattern "leans" toward its partner) and, closer still, the simple pattern breaks down. Exchangeable OH and NH protons often show no splitting at all.'].join('\n'),
+    compute(p, W) {
+      const d = need(p.d, 'the chemical shift'), mhz = pos(p.mhz, 'the spectrometer frequency');
+      const groups = [[p.n1, p.j1], [p.n2, p.j2], [p.n3, p.j3]].map((g) => [Math.round(opt(g[0], 0)), opt(g[1], 0)]).filter((g) => g[0] > 0 && g[1] > 0);
+      groups.forEach((g) => { if (g[0] > 9) throw new Error('This page handles up to nine neighbors in a group.'); });
+      groups.sort((a, b) => b[1] - a[1]);
+      const pascal = (n) => { let r = [1]; for (let i = 0; i < n; i++) r = [1].concat(r.slice(1).map((v, k) => v + r[k]), [1]); return r; };
+      let lines = [[0, 1]];
+      groups.forEach((g) => { const row0 = pascal(g[0]), nxt = []; lines.forEach((l) => row0.forEach((h, k) => nxt.push([l[0] + (k - g[0] / 2) * g[1], l[1] * h]))); lines = nxt; });
+      // lines that fall at the same place add up
+      lines.sort((a, b) => a[0] - b[0]);
+      const merged = [];
+      lines.forEach((l) => { const last = merged[merged.length - 1]; if (last && Math.abs(last[0] - l[0]) < 1e-6) last[1] += l[1]; else merged.push(l.slice()); });
+      const NAMES = ['singlet', 'doublet', 'triplet', 'quartet', 'quintet', 'sextet', 'septet', 'octet', 'nonet', 'decet'];
+      const pretty = groups.length ? groups.map((g, i) => NAMES[g[0]] + (i ? 's' : '')).join(' of ') : 'singlet';
+      const width = merged[merged.length - 1][0] - merged[0][0], tot = merged.reduce((s, l) => s + l[1], 0), span = Math.max(width * 1.5, 12) / mhz;
+      const chart = sticks({ W: W, label: 'Stick spectrum of the multiplet', xtitle: 'Chemical shift (ppm)', ytitle: 'Relative height', reverse: true, xmin: d - span / 2, xmax: d + span / 2, xfmt: (v) => v.toFixed(span < 0.1 ? 3 : 2),
+        lines: merged.map((l) => ({ x: d + l[0] / mhz, h: l[1], tip: (d + l[0] / mhz).toFixed(4) + ' ppm (' + (l[0] >= 0 ? '+' : MINUS) + Math.abs(l[0]).toFixed(2) + ' Hz): height ' + l[1] })), caption: 'The ppm axis runs from high values on the left to low on the right, as NMR spectra are drawn.' });
+      return {
+        html: stats([stat(pretty, 'first-order pattern'), stat(String(merged.length), 'lines'), stat(num(width, 2) + ' Hz', 'from the first line to the last'), stat(num(width / mhz, 4) + ' ppm', 'the same width at ' + num(mhz, 0) + ' MHz')]) + chart +
+          table(['Line', 'Offset (Hz)', 'Position (ppm)', 'Relative height', 'Share of the signal'], merged.map((l, i) => [String(i + 1), (l[0] >= 0 ? '+' : MINUS) + Math.abs(l[0]).toFixed(2), (d + l[0] / mhz).toFixed(4), String(l[1]), num(100 * l[1] / tot, 1) + '%'])) +
+          (groups.length > 1 && merged.length < groups.reduce((t, g) => t * (g[0] + 1), 1) ? note('Some lines of the splitting tree fall on top of one another and add, so fewer lines show than the ' + groups.reduce((t, g) => t * (g[0] + 1), 1) + ' the tree has.') : ''),
+        python: ['import chem', '', 'lines = [(0.0, 1)]'].concat(groups.map((g) => 'lines = [(x + (k - ' + g[0] + ' / 2) * ' + pyf(g[1]) + ', h * w) for x, h in lines for k, w in enumerate(chem.pascal_row(' + g[0] + '))]'),
+          ['for hz, height in sorted(lines):', '    print(round(' + pyf(d) + ' + chem.nmr_ppm(hz, ' + pyf(mhz) + '), 4), "ppm", height)']).join('\n'),
+      };
+    },
+  };
+
+  // =====================================================================================================================
+  // 15. quantum models
+  // =====================================================================================================================
+  const SERIES = ['', 'Lyman (ultraviolet)', 'Balmer (visible and near ultraviolet)', 'Paschen (infrared)', 'Brackett (infrared)', 'Pfund (infrared)'];
+  const QM = {
+    name: 'quantum', title: 'Quantum models',
+    summary: 'Four models that can be solved exactly, with their energy levels and the light they absorb or emit: the particle in a box, the one-electron atom, the harmonic oscillator and the rigid rotor.',
+    defaults: { model: 'box', L: 0.73, ne: 6, Z: 1, n1: 2, n2: 3, m1: 1.00783, m2: 34.96885, k: 516, r: 127.5, T: 298.15 },
+    fields: ['model', 'L', 'ne', 'Z', 'n1', 'n2', 'm1', 'm2', 'k', 'r', 'T'], numeric: ['L', 'ne', 'Z', 'n1', 'n2', 'm1', 'm2', 'k', 'r', 'T'],
+    form: row(sel('model', 'Model', [['box', 'particle in a box (π electrons of a chain)'], ['atom', 'one-electron atom or ion'], ['osc', 'harmonic oscillator (a vibrating bond)'], ['rot', 'rigid rotor (a rotating molecule)']]),
+      nfld('L', 'Box length (nm)', 'min="0"', 'box'), nfld('ne', 'Electrons in the box', 'min="1" step="1"', 'box: two per level'), nfld('T', 'Temperature (K)', 'min="1"', 'oscillator and rotor: populations')) +
+      row(nfld('Z', 'Nuclear charge Z', 'min="1" step="1"', 'atom'), nfld('n1', 'Lower level n', 'min="1" step="1"', 'atom'), nfld('n2', 'Upper level n', 'min="2" step="1"', 'atom')) +
+      row(nfld('m1', 'Mass of atom 1 (u)', 'min="0"', 'oscillator and rotor'), nfld('m2', 'Mass of atom 2 (u)', 'min="0"'), nfld('k', 'Force constant (N/m)', 'min="0"', 'oscillator'), nfld('r', 'Bond length (pm)', 'min="0"', 'rotor')),
+    help: ['## Four exact answers',
+      '',
+      '| Model | Energy levels | What it describes |',
+      '| --- | --- | --- |',
+      '| Particle in a box | $E_n = \\dfrac{n^2h^2}{8mL^2}$, $n = 1, 2, \\ldots$ | π electrons free to move along a conjugated chain |',
+      '| One-electron atom | $E_n = -\\dfrac{Z^2 hcR_\\infty}{n^2}$ | H, He⁺, Li²⁺ and their line spectra |',
+      '| Harmonic oscillator | $E_v = (v + \\tfrac12)h\\nu$, $\\tilde{\\nu} = \\dfrac{1}{2\\pi c}\\sqrt{\\dfrac{k}{\\mu}}$ | the stretching of a bond, seen in the infrared |',
+      '| Rigid rotor | $E_J = hcBJ(J+1)$, $B = \\dfrac{h}{8\\pi^2 c\\,\\mu r^2}$ | the rotation of a diatomic molecule, seen in the microwave |',
+      '',
+      'Here $\\mu = m_1m_2/(m_1 + m_2)$ is the reduced mass. Each model is an idealization: real bonds are anharmonic and stretch as they spin, and real π electrons repel one another. The models still give the right size of the numbers and the right trends, which is why they come first.',
+      '',
+      'The defaults are a six-electron chain about the length of hexatriene, the red Balmer line of hydrogen, and ¹H³⁵Cl with a force constant of 516 N/m and a bond length of 127.5 pm.'].join('\n'),
+    after(p) {
+      const on = { box: ['L', 'ne'], atom: ['Z', 'n1', 'n2'], osc: ['m1', 'm2', 'k', 'T'], rot: ['m1', 'm2', 'r', 'T'] }[p.model] || [];
+      ['L', 'ne', 'Z', 'n1', 'n2', 'm1', 'm2', 'k', 'r', 'T'].forEach((id) => { const el = $('#t-' + id); if (el) el.disabled = on.indexOf(id) < 0; });
+    },
+    compute(p, W) {
+      const hc = C.h * C.c, eV = (E) => sig(E / C.e, 4) + ' eV';
+      if (p.model === 'box') {
+        const L = pos(p.L, 'the box length') * 1e-9, ne = Math.round(pos(p.ne, 'the number of electrons')), E1 = C.h * C.h / (8 * C.m_e * L * L);
+        const homo = Math.ceil(ne / 2), lumo = homo + (ne % 2 === 0 ? 1 : 0), top = Math.max(lumo + 1, 4);
+        const lv = []; for (let n = 1; n <= top; n++) lv.push({ e: n * n, name: 'n = ' + n, occ: Math.max(0, Math.min(2, ne - 2 * (n - 1))) });
+        const dE = (lumo * lumo - homo * homo) * E1, tiles = [stat(sig(E1, 3) + ' J', 'E₁, the lowest level (' + eV(E1) + ')')];
+        if (lumo > homo) tiles.push(stat(sig(hc / dE * 1e9, 4) + ' nm', 'absorbed going from n = ' + homo + ' to n = ' + lumo), stat(sig(dE * C.N_A / 1000, 4) + ' kJ/mol', 'energy of that step'));
+        return { html: stats(tiles) + levels({ W: W, label: 'Energy levels of the particle in a box with their electrons', levels: lv, ytitle: 'Energy (levels rise as n²)' }) +
+            table(['Level n', 'Energy (J)', 'Energy (eV)', 'Electrons'], lv.map((l, i) => [String(i + 1), sig((i + 1) * (i + 1) * E1, 3), sig((i + 1) * (i + 1) * E1 / C.e, 3), String(l.occ)])) +
+            note('Electrons fill the levels from the bottom, two to a level with opposite spins. The longest-wavelength absorption lifts one electron from the highest filled level to the lowest empty one. Doubling the box length cuts every energy to a quarter: longer conjugated chains absorb at longer wavelengths.'),
+          python: ['import chem', '', 'L = ' + pyf(L), 'gap = chem.particle_in_box(' + lumo + ', L) - chem.particle_in_box(' + homo + ', L)', 'print(chem.wavelength_from_energy(gap), "nm")'].join('\n') };
+      }
+      if (p.model === 'atom') {
+        const Z = Math.round(pos(p.Z, 'the nuclear charge')), n1 = Math.round(pos(p.n1, 'the lower level')), n2 = Math.round(pos(p.n2, 'the upper level'));
+        if (n2 <= n1) throw new Error('The upper level must be above the lower level.');
+        const En = (n) => -Z * Z * hc * C.RYDBERG / (n * n), dE = En(n2) - En(n1), lam = hc / dE * 1e9;
+        const lv = []; for (let n = 1; n <= Math.max(6, n2); n++) lv.push({ e: En(n) / C.e, name: 'n = ' + n, occ: 0 });
+        return { html: stats([stat(sig(lam, 5) + ' nm', 'wavelength of the n = ' + n2 + ' → ' + n1 + ' line (vacuum)'), stat(sig(dE / C.e, 4) + ' eV', 'photon energy'), stat(sig(-En(n1) / C.e, 4) + ' eV', 'energy to ionize from n = ' + n1),
+            stat(Z === 1 && SERIES[n1] ? SERIES[n1].split(' ')[0] : 'n = ' + n1, Z === 1 && SERIES[n1] ? 'series of hydrogen ' + SERIES[n1].replace(/^\S+ /, '') : 'lower level')]) +
+            levels({ W: W, label: 'Energy levels of the one-electron atom', levels: lv, ytitle: 'Energy (eV); levels crowd toward zero' }) +
+            table(['Level n', 'Energy (eV)', 'Energy (J)'], lv.map((l, i) => [String(i + 1), sig(l.e, 5), sig(l.e * C.e, 4)])) +
+            note('The Rydberg constant used is the one for a nucleus of infinite mass. The measured lines of hydrogen lie about 0.05% to longer wavelength because the proton is not infinitely heavy (the red Balmer line is at 656.3 nm in air against 656.1 nm here).'),
+          python: ['import chem', '', 'print(chem.rydberg_wavelength(' + n1 + ', ' + n2 + ', Z=' + Z + '), "nm")', 'print((chem.hydrogen_energy(' + n2 + ', ' + Z + ') - chem.hydrogen_energy(' + n1 + ', ' + Z + ')) / chem.EV, "eV")'].join('\n') };
+      }
+      const m1 = pos(p.m1, 'the mass of atom 1'), m2 = pos(p.m2, 'the mass of atom 2'), mu = m1 * m2 / (m1 + m2) * C.u, T = pos(p.T, 'the temperature');
+      if (p.model === 'osc') {
+        const k = pos(p.k, 'the force constant'), wn = Math.sqrt(k / mu) / (2 * Math.PI * C.c * 100), E = hc * wn * 100, ratio = Math.exp(-E / (C.k_B * T));
+        const lv = []; for (let v = 0; v <= 4; v++) lv.push({ e: v + 0.5, name: 'v = ' + v, occ: 0 });
+        return { html: stats([stat(num(wn, 1) + ' cm<sup>' + MINUS + '1</sup>', 'fundamental wavenumber'), stat(num(1e4 / wn, 3) + ' µm', 'wavelength absorbed'), stat(num(E * C.N_A / 2000, 2) + ' kJ/mol', 'zero-point energy, ½hν'), stat(sig(ratio, 3), 'molecules in v = 1 for each in v = 0 at ' + num(T, 0) + ' K')]) +
+            '<div class="sim-eq">' + tex('\\mu = \\frac{(' + m1 + ')(' + m2 + ')}{' + m1 + ' + ' + m2 + '} = ' + (mu / C.u).toFixed(4) + '\\ \\text{u}, \\qquad \\tilde{\\nu} = \\frac{1}{2\\pi c}\\sqrt{\\frac{k}{\\mu}} = ' + wn.toFixed(1) + '\\ \\text{cm}^{-1}') + '</div>' +
+            levels({ W: W, label: 'Evenly spaced energy levels of the harmonic oscillator', levels: lv, ytitle: 'Energy in units of hν' }) +
+            note('The levels are evenly spaced, so the model predicts one absorption, v = 0 → 1. A heavier isotope lowers the wavenumber by the square root of the ratio of reduced masses; a stiffer bond raises it. Real bonds are anharmonic: the levels close up and weak overtones appear.'),
+          python: ['import chem', '', 'print(chem.harmonic_wavenumber(' + pyf(k) + ', ' + pyf(m1) + ', ' + pyf(m2) + '), "1/cm")'].join('\n') };
+      }
+      const r = pos(p.r, 'the bond length') * 1e-12, I = mu * r * r, B = C.h / (8 * Math.PI * Math.PI * C.c * 100 * I), kT = C.k_B * T / (hc * 100);
+      const lv = []; let jmax = 0, best = 0;
+      for (let J = 0; J <= 6; J++) lv.push({ e: J * (J + 1), name: 'J = ' + J, occ: 0 });
+      for (let J = 0; J < 200; J++) { const pop = (2 * J + 1) * Math.exp(-B * J * (J + 1) / kT); if (pop > best) { best = pop; jmax = J; } }
+      return { html: stats([stat(num(B, 3) + ' cm<sup>' + MINUS + '1</sup>', 'rotational constant B'), stat(num(2 * B, 3) + ' cm<sup>' + MINUS + '1</sup>', 'spacing of the lines, 2B'), stat(sig(I, 4) + ' kg·m²', 'moment of inertia'), stat('J = ' + jmax, 'most populated level at ' + num(T, 0) + ' K')]) +
+          '<div class="sim-eq">' + tex('I = \\mu r^2 = ' + (mu / C.u).toFixed(4) + '\\ \\text{u} \\times (' + p.r + '\\ \\text{pm})^2, \\qquad B = \\frac{h}{8\\pi^2 c I} = ' + B.toFixed(3) + '\\ \\text{cm}^{-1}') + '</div>' +
+          levels({ W: W, label: 'Energy levels of the rigid rotor, which spread apart as J rises', levels: lv, ytitle: 'Energy in units of hcB' }) +
+          table(['Transition', 'Wavenumber (cm⁻¹)', 'Frequency (GHz)'], [0, 1, 2, 3].map((J) => ['J = ' + J + ' → ' + (J + 1), num(2 * B * (J + 1), 3), num(2 * B * (J + 1) * 100 * C.c / 1e9, 2)])) +
+          note('A pure rotational spectrum needs a permanent dipole moment, and its lines are evenly spaced by 2B. Each level J holds 2J + 1 states, which is why the most populated level is not the lowest.'),
+        python: ['import chem', '', 'print(chem.rotational_constant(' + pyf(p.r) + ', ' + pyf(m1) + ', ' + pyf(m2) + '), "1/cm")'].join('\n') };
+    },
+  };
+
+  // =====================================================================================================================
+  // 16. Hueckel orbitals of a conjugated hydrocarbon
+  // =====================================================================================================================
+  const HUCKEL_EX = [['C=C', 'ethene'], ['C=CC=C', 'buta-1,3-diene'], ['C=CC=CC=C', 'hexa-1,3,5-triene'], ['c1ccccc1', 'benzene'], ['c1ccc2ccccc2c1', 'naphthalene'], ['C=C[CH2+]', 'allyl cation'], ['C=C[CH2-]', 'allyl anion'],
+    ['[cH-]1cccc1', 'cyclopentadienyl anion'], ['C1=CC=C1', 'cyclobutadiene'], ['c1ccc2cccc2cc1', 'azulene'], ['C=Cc1ccccc1', 'styrene'], ['C=C1C=CC=C1', 'fulvene']];
+  // the carbon atoms that carry a p orbital, the bonds between them, and the electrons each brings
+  function piSystem(mol) {
+    const A = mol.atoms, isPi = {};
+    A.forEach((a) => { if (a.el === 'C' && (a.hyb === 'sp2' || a.aro)) isPi[a.i] = 1; });
+    A.forEach((a) => { if (a.el === 'C' && a.charge === -1 && !isPi[a.i] && a.nbrs.some((j) => isPi[j])) isPi[a.i] = 2; });     // a carbanion next to the system joins it
+    if (A.some((a) => a.el === 'C' && a.hyb === 'sp')) throw new Error('A triple bond or two double bonds on one carbon make two π systems at right angles. This page handles one planar π system: leave those out.');
+    const hetero = A.filter((a) => a.el !== 'C' && a.el !== 'H' && a.nbrs.some((j) => isPi[j]));
+    if (hetero.length) throw new Error('This page handles conjugated hydrocarbons. An atom of ' + EL_NAME(hetero[0].el) + ' on the π system needs its own parameters: use chem.huckel in Python with values from your table.');
+    const atoms = A.filter((a) => isPi[a.i]).map((a) => a.i);
+    if (atoms.length < 2) throw new Error('The structure has no π system: draw at least one carbon-carbon double bond.');
+    if (atoms.length > 24) throw new Error('This page handles π systems of up to 24 carbon atoms.');
+    const idx = {}; atoms.forEach((x, k) => { idx[x] = k; });
+    const bonds = mol.bonds.filter((b) => isPi[b.a] && isPi[b.b]).map((b) => [idx[b.a], idx[b.b]]);
+    const el = atoms.map((x) => (A[x].charge === 1 ? 0 : A[x].charge === -1 ? 2 : 1));
+    return { atoms: atoms, bonds: bonds, electrons: el.reduce((s, v) => s + v, 0), doubles: mol.bonds.filter((b) => isPi[b.a] && isPi[b.b] && b.order === 2).length };
+  }
+  const EL_NAME = (s) => (M.EL[s] && M.EL[s].name) || s;
+  const HUCKEL = {
+    name: 'huckel', title: 'Hückel orbitals',
+    summary: 'The π molecular orbitals of a conjugated hydrocarbon from its structure: energy levels and how they fill, the π-bond order of every bond, and what delocalization is worth.',
+    defaults: { smi: 'C=CC=C' },
+    fields: ['smi'], numeric: [],
+    form: row(wide(tfld('smi', 'Structure, as SMILES', '', 'Carbon and hydrogen only. A charged carbon is written in brackets: C=C[CH2+]'))) +
+      '<div class="sim-examples"><span>Examples:</span>' + HUCKEL_EX.map((e) => '<button type="button" class="btn btn-sm" data-smi="' + esc(e[0]) + '">' + esc(e[1]) + '</button>').join('') + '</div>',
+    help: ['## The simplest molecular orbital theory',
+      '',
+      'Hückel theory treats only the π electrons of a planar conjugated molecule. Each carbon contributes one p orbital; every carbon has the same energy $\\alpha$, every pair of bonded neighbors interacts with the same energy $\\beta$ (a negative number), and nothing else is counted. The orbital energies are then',
+      '',
+      '$$E = \\alpha + x\\beta,$$',
+      '',
+      'where the values of $x$ are the eigenvalues of the molecule\'s connection table, the matrix with a 1 for every bonded pair. Positive $x$ means lower in energy than an isolated p orbital (bonding); negative $x$, higher (antibonding).',
+      '',
+      'An isolated double bond holds its two electrons at $\\alpha + \\beta$ each, $2\\beta$ of bonding in all. The **delocalization energy** is how much more bonding the real molecule has than that many separate double bonds. A ring with $4n + 2$ π electrons fills its bonding levels exactly and gains much (benzene: $2\\beta$); a ring with $4n$ gains nothing and has two half-filled levels at the same energy.',
+      '',
+      'The π-bond order between two neighbors, summed over the filled orbitals, runs from 1 in ethene to $\\tfrac23$ in benzene: a single number for how much double-bond character a bond has. The theory ignores electron repulsion and bond-length changes, so its numbers are for comparing molecules, not for predicting spectra.'].join('\n'),
+    after(p, render) { App.$$('.sim-examples [data-smi]').forEach((b) => b.addEventListener('click', () => { $('#t-smi').value = b.dataset.smi; render(); })); },
+    compute(p, W) {
+      const smi = String(p.smi || '').trim();
+      if (!smi) throw new Error('Enter a structure as SMILES, or choose an example.');
+      const mol = M.parse(smi);
+      if (mol.errors.length) throw new Error('This SMILES cannot be read: ' + mol.errors.join('; ') + '.');
+      const pi = piSystem(mol), n = pi.atoms.length, res = C.huckel(n, pi.bonds), x = res.x, vec = res.vectors;
+      // fill from the most bonding level up, two per level; a level shared by several orbitals shares its electrons
+      const occ = new Array(n).fill(0);
+      let left = pi.electrons, k = 0;
+      while (k < n && left > 0) {
+        let j = k; while (j + 1 < n && Math.abs(x[j + 1] - x[k]) < 1e-7) j++;
+        const deg = j - k + 1, take = Math.min(left, 2 * deg);
+        for (let t = k; t <= j; t++) occ[t] = take / deg;
+        left -= take; k = j + 1;
+      }
+      const Epi = occ.reduce((s, o, i) => s + o * x[i], 0), loc = 2 * pi.doubles, homo = occ.reduce((a, o, i) => (o > 0 ? i : a), 0), lumo = occ.findIndex((o) => o < 2);
+      const open = occ.some((o) => o > 0 && o < 2);
+      const num2 = {}; pi.atoms.forEach((a, i) => { num2[a] = String(i + 1); });
+      M.layout(mol, {});
+      const drawing = mol.clash > 0 ? '' : '<div class="mol-scroll mol-big">' + M.svg(mol, { numbers: num2, label: 'Structure with its π carbons numbered' }) + '</div>';
+      const q = pi.atoms.map((a, i) => (mol.atoms[a].charge === 1 ? 0 : mol.atoms[a].charge === -1 ? 2 : 1) - occ.reduce((s, o, kk) => s + o * vec[kk][i] * vec[kk][i], 0));
+      const bo = pi.bonds.map((b) => occ.reduce((s, o, kk) => s + o * vec[kk][b[0]] * vec[kk][b[1]], 0));
+      // beta is negative, so the largest x is the lowest energy: draw the levels by -x, bonding at the bottom
+      const lv = x.map((v, i) => ({ e: -v, name: (v >= 0 ? 'α + ' : 'α ' + MINUS + ' ') + Math.abs(v).toFixed(3) + 'β', occ: Math.round(occ[i]) }));
+      const tiles = [stat(String(pi.electrons), 'π electrons on ' + n + ' carbons'), stat(num(Epi, 3) + 'β', 'total π energy, beyond ' + pi.electrons + 'α'), stat(num(Epi - loc, 3) + 'β', 'delocalization energy, against ' + pi.doubles + ' separate double bond' + (pi.doubles === 1 ? '' : 's'))];
+      if (lumo >= 0 && lumo > homo) tiles.push(stat(num(x[homo] - x[lumo], 3) + '|β|', 'gap between the highest filled and lowest empty orbital'));
+      return {
+        html: stats(tiles) + drawing + levels({ W: W, label: 'Hückel energy levels with their electrons', levels: lv, ytitle: 'Energy (bonding at the bottom)' }) +
+          (open ? note('Two or more orbitals share the highest occupied energy and are not full. By Hund\'s rule the electrons go one to each with parallel spins, so the simple theory predicts an open-shell molecule: a sign of instability, as in rings with 4n π electrons.') : '') +
+          table(['Orbital', 'x', 'Energy', 'Electrons'].concat(n <= 10 ? pi.atoms.map((_, i) => 'c' + (i + 1)) : []), x.map((v, i) => [String(i + 1), v.toFixed(4), lv[i].name, String(+occ[i].toFixed(2))].concat(n <= 10 ? vec[i].map((c0) => (Math.abs(c0) < 5e-5 ? '0' : c0.toFixed(3))) : []))) +
+          table(['Bond', 'Pi bond order'], pi.bonds.map((b, i) => ['C' + (b[0] + 1) + '–C' + (b[1] + 1), bo[i].toFixed(3)])) +
+          table(['Carbon', 'Pi charge'], pi.atoms.map((_, i) => ['C' + (i + 1), (Math.abs(q[i]) < 5e-4 ? '0.000' : (q[i] > 0 ? '+' : MINUS) + Math.abs(q[i]).toFixed(3))])) +
+          note('Coefficients c1, c2, … give each carbon\'s share of an orbital; the sign of an orbital as a whole is arbitrary. Orbitals of equal energy can be mixed with one another, so their separate coefficients are not unique, but bond orders and charges are.'),
+        python: ['import chem', '', 'bonds = [' + pi.bonds.map((b) => '(' + b[0] + ', ' + b[1] + ')').join(', ') + ']   # carbons numbered from 0', 'levels = chem.huckel(' + n + ', bonds)', 'print(levels)', 'print(chem.huckel_pi_energy(levels, ' + pi.electrons + '), "beta")'].join('\n'),
+      };
+    },
+  };
+
+  // =====================================================================================================================
+  // 17. structure explorer
+  // =====================================================================================================================
+  const STRUCT_EX = [['CC(=O)Oc1ccccc1C(=O)O', 'aspirin'], ['Cn1cnc2c1c(=O)n(C)c(=O)n2C', 'caffeine'], ['N[C@@H](Cc1ccccc1)C(=O)O', 'L-phenylalanine'], ['OC[C@H]1O[C@@H](O)[C@H](O)[C@@H](O)[C@@H]1O', 'β-D-glucose'],
+    ['CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O', '(S)-ibuprofen'], ['C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C', 'cholesterol'], ['CCCCCCCC/C=C\\CCCCCCCC(=O)O', 'oleic acid'],
+    ['Nc1ncnc2c1ncn2[C@@H]1O[C@H](COP(=O)(O)OP(=O)(O)OP(=O)(O)O)[C@@H](O)[C@H]1O', 'ATP'], ['C[C@@H]1CC[C@H]([C@@H](C1)O)C(C)C', '(−)-menthol'], ['CC(=O)NCCC1=CNc2c1cc(OC)cc2', 'melatonin']];
+  const SHOW = [['', 'nothing'], ['groups', 'functional groups'], ['chirality-centers', 'chirality centers'], ['sp3-carbons', 'sp³ carbons'], ['sp2-carbons', 'sp² carbons'], ['aromatic-atoms', 'aromatic atoms'], ['hbond-donors', 'hydrogen-bond donors'],
+    ['hbond-acceptors', 'hydrogen-bond acceptors (N and O)'], ['rotatable-bonds', 'rotatable single bonds'], ['ez-bonds', 'double bonds that can be E or Z']];
+  const STRUCT = {
+    name: 'structure', title: 'Structure explorer',
+    summary: 'Type a structure as SMILES and see it drawn, with its formula and masses, its functional groups, its chirality centers with R and S, and the parts a question might ask you to find.',
+    defaults: { smi: 'CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O', show: 'groups' },
+    fields: ['smi', 'show'], numeric: [],
+    form: row(wide(tfld('smi', 'Structure, as SMILES', '')), sel('show', 'Mark on the drawing', SHOW)) +
+      '<div class="sim-examples"><span>Examples:</span>' + STRUCT_EX.map((e) => '<button type="button" class="btn btn-sm" data-smi="' + esc(e[0]) + '">' + esc(e[1]) + '</button>').join('') + '</div>',
+    help: ['## Writing a structure on one line',
+      '',
+      'SMILES is a way to type a structure. The drawings in this school\'s lessons are all made from it, by the same program that draws them here.',
+      '',
+      '- **Atoms** are their symbols; hydrogens on C, N, O, S, P and the halogens are filled in for you. `CCO` is ethanol.',
+      '- **Bonds**: single bonds are understood, `=` is double and `#` is triple. `C=O` is formaldehyde, `CC#N` is acetonitrile.',
+      '- **Branches** go in parentheses: `CC(C)O` is propan-2-ol, `CC(=O)O` is acetic acid.',
+      '- **Rings** are closed by a matching digit on the two atoms that join: `C1CCCCC1` is cyclohexane.',
+      '- **Aromatic rings** may be written in lower case: `c1ccccc1` is benzene, `c1ccncc1` is pyridine. A ring nitrogen that carries a hydrogen is `[nH]`.',
+      '- **Charges and unusual atoms** go in square brackets with their hydrogens: `[NH4+]`, `[O-]`, `[Na+]`.',
+      '- **Double-bond geometry** uses slashes: `C/C=C/C` is (*E*)-but-2-ene and `C/C=C\\C` is (*Z*).',
+      '- **Chirality centers** are marked `@` or `@@`: looking from the first neighbor written, the others run counterclockwise for `@` and clockwise for `@@`. `N[C@@H](C)C(=O)O` is L-alanine.',
+      '',
+      'R and S are assigned here by the first sequence rule (atomic number, explored outward sphere by sphere), which settles nearly every case in a first course. Where two groups differ only in their own configuration or isotopes, the page says it cannot decide. Cage and many bridged ring systems cannot be drawn flat without overlaps; the page still reports their formula and counts.'].join('\n'),
+    after(p, render) { App.$$('.sim-examples [data-smi]').forEach((b) => b.addEventListener('click', () => { $('#t-smi').value = b.dataset.smi; render(); })); },
+    compute(p) {
+      const smi = String(p.smi || '').trim();
+      if (!smi) throw new Error('Enter a structure as SMILES, or choose an example.');
+      const mol = M.parse(smi);
+      if (mol.errors.length) throw new Error('This SMILES cannot be read: ' + mol.errors.join('; ') + '.');
+      M.layout(mol, {});
+      const f = M.formula(mol), d = M.descriptors(mol), groups = M.groups(mol), cnt = M.counts(mol);
+      const state = {}, nums = {};
+      let pick = 'atom', marked = '';
+      if (p.show === 'groups') { pick = 'group'; groups.forEach((g, k) => { state['g' + k] = 'sel'; }); marked = groups.length + ' functional group' + (groups.length === 1 ? '' : 's') + ' marked.'; }
+      else if (p.show) {
+        const ids = M.derive(mol, p.show) || [];
+        if (ids.length && ids[0][0] === 'b') pick = 'bond';
+        ids.forEach((id) => { state[id] = 'sel'; });
+        marked = ids.length + ' marked.' + (ids.unsure ? ' One atom has two groups of the same constitution that differ only in configuration; it gets a wedge but is not counted here.' : '');
+      }
+      mol.atoms.forEach((a) => { if (a.stereo || a.para) nums[a.i] = String(a.i + 1); });
+      const drawing = mol.clash > 0 ? note('This ring system cannot be drawn flat without atoms or bonds overlapping (most cages and many bridged rings cannot), so no drawing is shown. The numbers below still hold.')
+        : '<div class="mol-scroll mol-big">' + M.svg(mol, { state: state, pick: pick, numbers: nums, label: 'Structure, formula ' + f }) + '</div>' + (marked ? note(marked) : '');
+      let mono = null; try { mono = C.monoisotopicMass(f); } catch (e) { /* no isotope data */ }
+      const tiles = [stat(fhtml(f), 'molecular formula'), stat(num(M.mass(mol), 2), 'g/mol, molar mass')];
+      if (mono != null) tiles.push(stat(mono.toFixed(4), 'monoisotopic mass, u'));
+      tiles.push(stat(String(M.unsaturation(mol)), 'degrees of unsaturation'));
+      const byName = {}; groups.forEach((g) => { byName[g.name] = (byName[g.name] || 0) + 1; });
+      const centers = mol.atoms.filter((a) => a.stereo || a.para);
+      const nC = (h) => mol.atoms.filter((a) => a.el === 'C' && a.hyb === h).length, don = M.derive(mol, 'hbond-donors').length, acc = M.derive(mol, 'hbond-acceptors').length;
+      const ez = mol.bonds.filter((b) => b.ez);
+      return {
+        html: stats(tiles) + drawing +
+          (Object.keys(byName).length ? table(['Functional group', 'Count'], Object.keys(byName).map((k) => [esc(k), String(byName[k])])) : note('No functional group from this page\'s list: a hydrocarbon skeleton only, or an inorganic species.')) +
+          (centers.length ? table(['Atom (numbered in the drawing)', 'What it is', 'Configuration'], centers.map((a) => [String(a.i + 1), esc(M.atomWords(mol, a.i)), a.para ? 'fixes cis or trans; no R or S by the first rule' : d.atoms[a.i] === '?' ? 'the first sequence rule cannot decide' : d.atoms[a.i] ? '<b>' + d.atoms[a.i] + '</b>' : 'a chirality center, not specified in this SMILES'])) : '') +
+          (ez.length ? table(['Double bond', 'Geometry'], ez.map((b) => ['between atoms ' + (b.a + 1) + ' and ' + (b.b + 1), d.bonds[b.i] ? '<b>' + d.bonds[b.i] + '</b>' : 'can be E or Z; not specified in this SMILES'])) : '') +
+          table(['Count', 'Value'], [['Atoms other than hydrogen', String(mol.atoms.filter((a) => a.el !== 'H').length)], ['Hydrogens', String(cnt.H || 0)], ['Rings', String((mol.rings || []).length)], ['sp³, sp², sp carbons', nC('sp3') + ', ' + nC('sp2') + ', ' + nC('sp')],
+            ['Hydrogen-bond donors (N–H and O–H)', String(don)], ['Hydrogen-bond acceptors (N and O)', String(acc)], ['Rotatable single bonds', String(M.derive(mol, 'rotatable-bonds').length)], ['Net charge', String(mol.atoms.reduce((s, a) => s + a.charge, 0))]]),
+        python: ['import chem', '', 'f = ' + pys(f.replace(/[+\u2212-]\d*$|\d*[+\u2212-]$/, '')), 'print(chem.molar_mass(f), "g/mol")', 'print(chem.percent_composition(f))', 'print(chem.unsaturation(f), "degrees of unsaturation")'].join('\n'),
+      };
+    },
+  };
+
+  const TOOLS = { formula: FORMULA, balance: BALANCE, equil: EQUIL, acid: ACID, titration: TITR, kinetics: KIN, enzyme: ENZ, gibbs: GIBBS, cell: CELL, light: LIGHT, calib: CALIB, stats: STATS, ms: MS, nmr: NMR, quantum: QM, huckel: HUCKEL, structure: STRUCT };
   const CARDS = [
-    ['#tools-dose', 'Doses and quantities', 'A dose by weight or body surface area, the volume or units it comes to, and the quantity to dispense.', 'mg, mL and days'],
-    ['#tools-conc', 'Concentration, dilution and alligation', 'One strength written every way, dilutions by C₁V₁ = C₂V₂, and mixing two strengths to a third.', 'Percent, ratio, mg/mL'],
-    ['#tools-infuse', 'Infusion and intravenous rates', 'Pump rates for weight-based doses, the dose a rate delivers, drip rates and how long a bag lasts.', 'mL/h and drops/min'],
-    ['#tools-elec', 'Electrolytes and isotonicity', 'Milliequivalents, millimoles and milliosmoles, and the sodium chloride an isotonic preparation needs.', 'mEq, mOsm, E values'],
-    ['#tools-kidney', 'Kidney function and body size', 'Creatinine clearance and eGFR, with ideal and adjusted body weight, body surface area and dose adjustment.', 'Cockcroft-Gault, CKD-EPI'],
-    ['#tools-pk', 'Pharmacokinetics', 'Bolus, infusion and oral concentrations, steady state and accumulation, and the parameters two levels give.', 'One compartment'],
-    ['#tools-stats', 'Trial and test statistics', 'Relative and absolute risk, the number needed to treat, odds ratios, and a diagnostic test\'s operating characteristics.', 'NNT, LR, 95% CI'],
+    ['Amounts and reactions', [
+      ['#tools-formula', 'Formulas, moles and composition', 'Molar mass, mass percent of each element, and grams, moles and particles.', 'M, n, N'],
+      ['#tools-balance', 'Balancing equations and yields', 'Balanced equations with charges, the limiting reactant, and theoretical and percent yield.', 'Stoichiometry'],
+      ['#tools-structure', 'Structure explorer', 'A structure drawn from SMILES, with its functional groups, chirality centers and formula.', 'Organic structures']]],
+    ['Equilibrium', [
+      ['#tools-equil', 'Equilibrium', 'Q against K, the direction of change, and a start, change, equilibrium table solved exactly.', 'K and Q'],
+      ['#tools-acid', 'Acids, bases and buffers', 'Exact pH of acids, bases, salts and buffers, with the share of each species across the pH scale.', 'pH and pKa'],
+      ['#tools-titration', 'Titration curves', 'The whole curve, its equivalence points and buffer regions, and a check of an indicator.', 'Acid-base titrations'],
+      ['#tools-gibbs', 'Gibbs energy and temperature', 'ΔG and K from ΔH and ΔS at any temperature, and where the balance tips.', 'Thermodynamics'],
+      ['#tools-cell', 'Cell potentials', 'The Nernst equation, with ΔG and K from a standard potential.', 'Electrochemistry']]],
+    ['Rates', [
+      ['#tools-kinetics', 'Reaction kinetics', 'Order and rate constant from concentration against time, and activation energy from an Arrhenius plot.', 'Rate laws'],
+      ['#tools-enzyme', 'Enzyme kinetics', 'Vmax and Km by curve fit and by double-reciprocal plot, and the pattern of an inhibitor.', 'Michaelis-Menten']]],
+    ['Spectra and quantum models', [
+      ['#tools-light', 'Light and energy', 'Wavelength, wavenumber, frequency and energy of a photon, and its region of the spectrum.', 'E = hν'],
+      ['#tools-ms', 'Exact mass and isotope patterns', 'Monoisotopic mass of a formula or ion and the cluster of isotope peaks.', 'Mass spectrometry'],
+      ['#tools-nmr', 'NMR multiplets', 'First-order splitting patterns as stick spectra, in hertz and ppm.', 'The n + 1 rule'],
+      ['#tools-quantum', 'Quantum models', 'Particle in a box, one-electron atom, harmonic oscillator and rigid rotor, with level diagrams.', 'Exact models'],
+      ['#tools-huckel', 'Hückel orbitals', 'π orbital energies, bond orders and delocalization energy of a conjugated hydrocarbon.', 'Molecular orbitals']]],
+    ['Measurements', [
+      ['#tools-stats', 'Replicate measurements', 'Mean, standard deviation and confidence interval, outlier tests, and t and F tests.', 'Statistics'],
+      ['#tools-calib', 'Calibration and Beer\'s law', 'A least-squares line through standards and an unknown with its confidence interval.', 'Calibration']]],
   ];
   App.route(/^tools(?:-([a-z]+))?$/, (m) => {
     const t = m && m[1] ? TOOLS[m[1]] : null;
     if (t) { page(t); return; }
-    App.mount('<div class="wrap"><div class="section"><span class="eyebrow">Pharmacy calculation tools</span><h1 class="lesson-title">Pharmacy calculation tools</h1>' +
-      '<p class="lesson-summary">Calculators that show their work: every result comes with its formula and numbers, a table and, where it helps, a chart, and Python code that reproduces it with the site\'s pharmacy module. Use them to check your own work and to build intuition, not in place of it: on the NAPLEX you work with the on-screen calculator and type the answer yourself, and a real dose is set by a prescriber and checked by a pharmacist against the product and the patient in front of them.</p></div>' +
-      '<div class="lab-grid">' + CARDS.map((c) => '<a class="lab-card" href="' + c[0] + '"><span class="lab-card-t">' + esc(c[1]) + '</span><span class="lab-card-d">' + esc(c[2]) + '</span><span class="lab-card-m">' + esc(c[3]) + '</span></a>').join('') + '</div>' +
+    App.mount('<div class="wrap"><div class="section"><span class="eyebrow">Chemistry tools</span><h1 class="lesson-title">Chemistry tools</h1>' +
+      '<p class="lesson-summary">Calculators and explorers that show their work: every result comes with its formula and numbers, a table and, where it helps, a chart, and Python code that reproduces it with the site\'s chem module. Use them to check your own work and to see how an answer moves when one number changes. Measured constants (pKa values, standard potentials, enthalpies) are yours to supply from a table: the tools hold none.</p></div>' +
+      CARDS.map((sec) => '<h2 class="lab-h">' + esc(sec[0]) + '</h2><div class="lab-grid">' + sec[1].map((c0) => '<a class="lab-card" href="' + c0[0] + '"><span class="lab-card-t">' + esc(c0[1]) + '</span><span class="lab-card-d">' + esc(c0[2]) + '</span><span class="lab-card-m">' + esc(c0[3]) + '</span></a>').join('') + '</div>').join('') +
       '<p class="sim-note">The tools run in your browser and remember your last inputs on this device only.</p></div>');
   }, 'tools');
 
-  App.Tools = { TOOLS, erfc };
+  App.Tools = { TOOLS, parseReaction, piSystem };
 })();

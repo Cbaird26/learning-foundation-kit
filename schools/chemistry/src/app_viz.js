@@ -1,4 +1,4 @@
-/* Pharmacy Learning Foundation — chart helpers shared by the structures and building science tools.
+/* Chemistry and Biochemistry Learning Foundation — chart helpers shared by the chemistry tools.
    (App.Viz): inline SVG line and bar charts with hover tips, tables, copy-to-clipboard and number formats. */
 (function () {
   'use strict';
@@ -44,6 +44,12 @@
       if (!(r.y >= y0 && r.y <= y1)) return;
       g += '<line class="ref" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + Y(r.y).toFixed(1) + '" y2="' + Y(r.y).toFixed(1) + '"/>' +
         '<text class="ref-t" x="' + (W - m.r - 4) + '" y="' + (Y(r.y) - 6).toFixed(1) + '" text-anchor="end">' + esc(r.label) + '</text>';
+    });
+    (o.vrefs || []).forEach((r) => {
+      if (!(r.x >= x0 && r.x <= x1)) return;
+      const x = X(r.x), right = x > (m.l + W - m.r) / 2;
+      g += '<line class="ref vref" x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + m.t + '" y2="' + (H - m.b) + '"/>' +
+        (r.label ? '<text class="ref-t" x="' + (x + (right ? -5 : 5)).toFixed(1) + '" y="' + (m.t + 11) + '" text-anchor="' + (right ? 'end' : 'start') + '">' + esc(r.label) + '</text>' : '');
     });
     const ends = [];
     o.series.forEach((s) => {
