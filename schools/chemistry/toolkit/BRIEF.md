@@ -229,7 +229,7 @@ solution: The percent yield is the actual yield as a percentage of the theoretic
 - **Keep the work small.** The model plus the tests must finish in well under a second in the browser, which runs Python about 20–50 times slower than CPython. No timing-based tests.
 - `solution:` explains the approach in words. **The site shows your `model:` code right after the solution**, so do not paste the whole model again.
 - Good code: idiomatic, readable, PEP 8, docstrings for public functions, small helper functions where they clarify.
-- **What the browser's Python can run.** It is Brython, implementing Python 3.14, and the model also has to pass under CPython 3.13, so use features common to both: the whole core language and most of the standard library (`math`, `random`, `statistics`, `itertools`, `functools`, `collections`, `fractions`, `string`, `re`, `json`, `csv`, `copy`, `operator`, `dataclasses`). **Not available in the browser**: NumPy, SciPy, pandas, matplotlib, RDKit and every other third-party package, `sqlite3`, threads, networking. A `for` loop over a list does not see items appended during the loop in the browser: use a `while` loop over an index or `collections.deque` for worklists.
+- **What the browser's Python can run.** It is Brython, implementing Python 3.14, and the model also has to pass under CPython 3.13, so use features common to both: the whole core language and most of the standard library (`math`, `random`, `statistics`, `itertools`, `functools`, `collections`, `fractions`, `string`, `re`, `json`, `csv`, `copy`, `operator`, `dataclasses`). **Not available in the browser**: `math.lcm` (use `a * b // math.gcd(a, b)`), NumPy, SciPy, pandas, matplotlib, RDKit and every other third-party package, `sqlite3`, threads, networking. A `for` loop over a list does not see items appended during the loop in the browser: use a `while` loop over an index or `collections.deque` for worklists.
 - **How many.** In the programming courses (C11 and U12, profile P), every lesson has at least two `code` items among its practice and quiz items, usually three, plus `num`, `table` and `self` items on interpretation. In technical (T) courses, use a `code` item where a short computation illuminates the idea (a titration curve, a Boltzmann distribution, a fit), at most one per lesson; the other courses rarely need one.
 
 ## The chemistry tools
@@ -249,7 +249,7 @@ The site's tools compute in the browser, show each formula with its numbers, a t
 | `#tools-cell` | Cell potentials | The Nernst equation: a cell potential away from standard conditions, with $\Delta G$ and $K$ |
 | `#tools-kinetics` | Reaction rates | The order and rate constant from concentration–time data, half-lives, an Arrhenius plot |
 | `#tools-enzyme` | Enzyme kinetics | A Michaelis–Menten fit, the Lineweaver–Burk plot, and the pattern of an inhibitor |
-| `#tools-light` | Light and energy | Wavelength, frequency, wavenumber and energy per photon and per mole; Beer–Lambert |
+| `#tools-light` | Light and energy | Wavelength, frequency, wavenumber and energy per photon and per mole, and the region of the spectrum (Beer's law is under `#tools-calib`) |
 | `#tools-ms` | Masses and isotope patterns | The exact mass of a formula and its isotope pattern as a stick spectrum |
 | `#tools-nmr` | NMR multiplets | First-order multiplets from the neighbors and coupling constants, as a stick spectrum in ppm and Hz |
 | `#tools-quantum` | Quantum models | Energy levels of the particle in a box, the one-electron atom, the harmonic oscillator and the rigid rotor |

@@ -1,0 +1,337 @@
+@lesson
+title: Molecules as data: line notation, graphs, rings and unsaturation; tests and reproducible work
+summary: Store a molecule as lists of atoms and bonds, compute its hydrogens, rings and formula from them, and finish a program with tests and with a record that lets others repeat the work.
+objective: Read a line notation (SMILES) in outline, and turn a structure into a list of atoms and a list of bonds.
+objective: Build an adjacency list, search it, and count rings as bonds minus atoms plus pieces.
+objective: Fill in hydrogens from valences, and use the degrees of unsaturation as a check that does not depend on the graph.
+objective: Choose tests that would catch a wrong program, and list what another person needs to reproduce a calculation.
+reading: Charles J. Weiss, Scientific Computing for Chemists with Python (free online book), chapter 15 (Cheminformatics with RDKit), sections 15.1 and 15.6, to see how a professional library handles atoms and bonds.
+
+@article
+You look at this drawing and see a ring, a double bond and a ketone:
+
+{{mol CC1=CC(=O)CCC1 | 3-methylcyclohex-2-en-1-one}}
+
+A program sees nothing until the molecule is data. What does it need? Not the drawing: the angles and the paper do not matter. It needs to know which atoms there are and which are bonded to which. In mathematics such an object is a **graph**: atoms are its nodes and bonds are its edges.
+
+### A molecule on one line
+
+Databases pass molecules around as text. In the most common notation, SMILES, this compound is `CC1=CC(=O)CCC1`. In outline:
+
+- each element symbol is an atom, and hydrogens are left out;
+- atoms written side by side are bonded, `=` is a double bond and `#` a triple one;
+- parentheses hold a branch: `C(=O)C` is a carbon with an oxygen on the side;
+- a digit marks two atoms that close a ring: here `C1` near the start is bonded to `C1` at the end;
+- a dot separates pieces that are not bonded, such as the ions of a salt.
+
+A full reader needs more rules and a parser like the one of week 2; the [structure explorer](#tools-structure) contains one. This week starts from what a reader produces: a list of atoms, numbered from 0 as Python does, and a list of bonds with their orders.
+
+```python
+atoms = ['C', 'C', 'C', 'C', 'O', 'C', 'C', 'C']
+bonds = [(0, 1, 1), (1, 2, 2), (2, 3, 1), (3, 4, 2),
+         (3, 5, 1), (5, 6, 1), (6, 7, 1), (7, 1, 1)]          # (atom, atom, order)
+
+def neighbor_table(n_atoms, bonds):
+    """Adjacency list: entry i holds the atoms bonded to atom i."""
+    table = [[] for _ in range(n_atoms)]
+    for i, j, order in bonds:
+        table[i].append(j)
+        table[j].append(i)
+    return table
+
+print(neighbor_table(len(atoms), bonds))
+
+VALENCE = {'C': 4, 'N': 3, 'O': 2}
+free = [VALENCE[a] for a in atoms]
+for i, j, order in bonds:
+    free[i] -= order
+    free[j] -= order
+print(free, 'hydrogens in all:', sum(free))
+```
+
+The hydrogens come out of the valences: 3, 0, 1, 0, 0, 2, 2, 2, ten in all, so the formula is $\mathrm{C_7H_{10}O}$.
+
+### Walking through a graph, and counting rings
+
+The **adjacency list** says where you can go from each atom. To find everything joined to an atom, keep a list of places still to visit:
+
+```python
+def reachable(table, start):
+    """All the atoms that can be reached from start along bonds, start included."""
+    seen, to_visit = {start}, [start]
+    while to_visit:
+        for j in table[to_visit.pop()]:
+            if j not in seen:
+                seen.add(j)
+                to_visit.append(j)
+    return seen
+
+print(reachable([[1], [0, 2], [1], [4], [3]], 0))            # atoms 3 and 4 are another piece
+```
+
+It takes $n-1$ bonds to join $n$ atoms into one piece with no ring, and every bond beyond that closes one. If the graph has several pieces, each piece beyond the first saves a bond. So
+
+$$\text{rings} = \text{bonds} - \text{atoms} + \text{pieces}.$$
+
+For the ketone that is $8 - 8 + 1 = 1$. No picture is needed, and the count is just as easy for a steroid.
+
+### Two roads to one number
+
+The degrees of unsaturation can be found from the graph, as rings plus π bonds: here $1 + 2 = 3$. They can also be found from the formula alone, as $(2c + 2 + n - h - x)/2$ with $c$ carbons, $n$ nitrogens, $h$ hydrogens and $x$ halogens: $(14 + 2 - 10)/2 = 3$. (The module's `chem.unsaturation('C7H10O')` does this.) The two calculations share almost no code. When they disagree, one of them has a fault, or the data have. A check of this kind is worth more than reading the program again.
+
+### Finished means tested
+
+A function is finished when you can show that it is right. Good tests come in four kinds: a case with a known answer; the edges (a single atom, an empty list, two pieces); a relation that must always hold, like the one above; and bad input that must be refused. Choose cases that a plausible mistake would fail, because a test that every wrong version passes tells you nothing.
+
+### Work that someone can repeat
+
+A number in a report should be one that a stranger can obtain again from what you supply: the raw data, unchanged; the program that does *every* step from the data to the number, with nothing done by hand in between; the units and sources of its constants; the seed of any random numbers; and the versions of Python and of the libraries. Most often the stranger is you, a year later.
+
+@example
+title: From a line of text to a graph
+problem: Write the atoms and bonds of 1-acetylpyrrolidine, `CC(=O)N1CCCC1`, and count its rings, hydrogens and degrees of unsaturation.
+step: Number the atoms as they are written: 0 C, 1 C, 2 O, 3 N, 4 C, 5 C, 6 C, 7 C.
+step: Follow the text for the bonds. 0–1 single; the branch gives 1=2 double; back on atom 1, 1–3; then 3–4, 4–5, 5–6, 6–7; and the digit 1 closes the ring, 7–3. That is 8 bonds.
+step: Rings: $8 - 8 + 1 = 1$.
+step: Hydrogens, from the valences C 4, N 3 and O 2: atom 0 has 3, atom 1 has $4 - 1 - 2 - 1 = 0$, the oxygen 0, the nitrogen $3 - 3 = 0$, and each of the four ring carbons 2. The total is 11, so the formula is $\mathrm{C_6H_{11}NO}$.
+step: Unsaturation from the graph: one ring and one π bond, 2. From the formula: $(12 + 2 + 1 - 11)/2 = 2$. The two agree.
+answer: 8 atoms, 8 bonds, 1 ring, 11 hydrogens and 2 degrees of unsaturation: {{mol CC(=O)N1CCCC1 | 1-acetylpyrrolidine}}
+
+@example
+title: A test that earns its place
+problem: This function counts the degrees of unsaturation. Which of the four tests finds its fault?
+step: Run the tests in a loop and print every result, not only the failures:
+
+```python
+def unsaturation(counts):
+    """Rings plus pi bonds from a dictionary of atom counts."""
+    c, h, n = counts.get('C', 0), counts.get('H', 0), counts.get('N', 0)
+    return (2 * c + 2 + n - h) / 2
+
+cases = [({'C': 6, 'H': 6}, 4),              # benzene
+         ({'C': 2, 'H': 6, 'O': 1}, 0),      # ethanol
+         ({'C': 5, 'H': 5, 'N': 1}, 4),      # pyridine
+         ({'C': 1, 'H': 1, 'Cl': 3}, 0)]     # chloroform
+for counts, expected in cases:
+    got = unsaturation(counts)
+    print('ok  ' if got == expected else 'FAIL', counts, got)
+```
+step: Benzene, ethanol and pyridine pass. Chloroform gives 1.5, and half a ring is impossible: the function forgot that a halogen takes the place of a hydrogen.
+step: Look at what each case is for. Benzene tests the carbons and hydrogens, ethanol that oxygen changes nothing, pyridine the nitrogen, chloroform the halogens. Ten more hydrocarbons would have added nothing. (Here `==` is safe, because halves and whole numbers are exact in binary.)
+answer: The test with chloroform. The cure is to subtract the halogens as well: `(2 * c + 2 + n - h - x) / 2`.
+
+@mistakes
+- Forgetting that Python counts atoms from 0 when a drawing or a file counts from 1.
+- Entering a bond in the list of one of its atoms and not in that of the other. A search then depends on where it starts.
+- Marking an atom as seen only when it is visited, not when it is put on the list. In a ring it is then listed more than once.
+- Testing a function only on the example it was written for.
+
+@practice mol
+prompt: In a molecular graph the hydrogens are left out. Click every atom of this alcohol that has exactly three neighbors in its graph.
+smiles: C[CH:1](C)C[CH:1](C)O
+name: a six-carbon alcohol with a branched chain
+formula: C6H14O
+select: all
+check: methine-carbons
+answer: 1
+hint: Count the bonds drawn at each atom. An atom at the end of a chain has one neighbor.
+hint: Look for the points where the chain branches. The oxygen counts as a neighbor.
+solution: Two atoms have three neighbors: the carbon that carries two methyl groups (its neighbors are the two CH₃ and the CH₂) and the carbon that carries the hydroxyl group (its neighbors are the CH₂, a CH₃ and the oxygen). The CH₂ has two neighbors, and the three methyl carbons and the oxygen have one each. In an adjacency list these are the two entries of length three.
+
+@practice table
+prompt: For each molecule give the number of atoms in its graph (hydrogens left out), the number of bonds (a double or triple bond counts once), the number of rings and the number of π bonds. Count the aromatic compound with alternating single and double bonds. The molecules are {{mol C#CCO | prop-2-yn-1-ol}}, {{mol O=C1CCCCC1 | cyclohexanone}} and {{mol c1ccc2[nH]ccc2c1 | indole}}.
+header: Molecule | Atoms | Bonds | Rings | π bonds
+cells: Prop-2-yn-1-ol | {{4}} | {{3}} | {{0}} | {{2}}
+cells: Cyclohexanone | {{7}} | {{7}} | {{1}} | {{1}}
+cells: Indole | {{9}} | {{10}} | {{2}} | {{4}}
+check: [v for s in ('C#CCO', 'O=C1CCCCC1', 'c1ccc2[nH]ccc2c1') for d in [struct(s)] for v in (d.atoms, d.rings + d.atoms - 1, d.rings, d.unsaturation - d.rings)]
+hint: Each molecule is one piece, so rings = bonds − atoms + 1. Use this to check your counts.
+hint: A double bond holds one π bond and a triple bond two. The two rings of indole share one bond.
+solution: Prop-2-yn-1-ol: 3 C and 1 O are 4 atoms, joined by 3 bonds; no ring, and the triple bond has 2 π bonds. Cyclohexanone: 7 atoms and 7 bonds, so 1 ring, and 1 π bond in C=O. Indole: 8 C and 1 N are 9 atoms; there are 10 bonds, so $10 - 9 + 1 = 2$ rings, and with alternating bonds 4 π bonds. Rings plus π bonds give 2, 2 and 6, which is what the formulas $\mathrm{C_3H_4O}$, $\mathrm{C_6H_{10}O}$ and $\mathrm{C_8H_7N}$ give too.
+
+@practice code
+prompt: Write `ring_count(n_atoms, bonds)` for a graph whose atoms are numbered from 0 to `n_atoms - 1` and whose bonds are pairs `(i, j)`. Return bonds minus atoms plus pieces. Count the pieces by searching the graph: an atom with no bonds is a piece by itself, and the ions of a salt are separate pieces.
+starter:
+```python
+def ring_count(n_atoms, bonds):
+    pass
+```
+tests:
+```python
+decalin = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0),
+           (5, 6), (6, 7), (7, 8), (8, 9), (9, 4)]
+assert ring_count(10, decalin) == 2
+assert ring_count(4, [(0, 1), (1, 2), (2, 3)]) == 0
+two_pieces = [(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 6), (6, 3)]
+assert ring_count(7, two_pieces) == 2
+assert ring_count(5, [(4, 2), (2, 3), (3, 4)]) == 1
+assert ring_count(1, []) == 0
+```
+model:
+```python
+def ring_count(n_atoms, bonds):
+    """Number of rings of a molecular graph: bonds - atoms + pieces."""
+    table = [[] for _ in range(n_atoms)]
+    for i, j in bonds:
+        table[i].append(j)
+        table[j].append(i)
+
+    pieces, seen = 0, set()
+    for start in range(n_atoms):
+        if start in seen:
+            continue
+        pieces += 1
+        seen.add(start)
+        to_visit = [start]
+        while to_visit:
+            for j in table[to_visit.pop()]:
+                if j not in seen:
+                    seen.add(j)
+                    to_visit.append(j)
+    return len(bonds) - n_atoms + pieces
+```
+hint: Build the adjacency list first, with each bond entered for both of its atoms.
+hint: Go through all the atoms. Each time you meet one that no search has reached yet, a new piece begins: count it, and search everything joined to it.
+solution: The outer loop starts a search at every atom that has not been seen, so the number of searches is the number of pieces. The fourth test has two atoms with no bonds and lists its bonds in an awkward order; it catches a program that looks only at atoms 0 and up along the chain.
+
+@practice code
+prompt: Write `formula_counts(atoms, bonds)` that returns the atom counts of a molecule, hydrogens included, as a dictionary. `atoms` is a list of element symbols, and `bonds` is a list of tuples `(i, j, order)` with atoms numbered from 0. Every atom carries as many hydrogens as it needs to reach the valence in `VALENCE`. If the bonds of an atom add up to more than its valence, raise `ValueError`. Leave `'H'` out of the dictionary when there are no hydrogens.
+starter:
+```python
+VALENCE = {'C': 4, 'N': 3, 'O': 2, 'S': 2, 'F': 1, 'Cl': 1, 'Br': 1, 'I': 1}
+
+def formula_counts(atoms, bonds):
+    pass
+```
+tests:
+```python
+assert formula_counts(['C', 'C', 'O'], [(0, 1, 1), (1, 2, 1)]) == {'C': 2, 'O': 1, 'H': 6}
+ring = [(0, 1, 2), (1, 2, 1), (2, 3, 2), (3, 4, 1), (4, 5, 2), (5, 0, 1)]
+nitrile = formula_counts(['C'] * 7 + ['N'], ring + [(0, 6, 1), (6, 7, 3)])
+assert nitrile == {'C': 7, 'N': 1, 'H': 5}
+assert formula_counts(['O', 'C', 'O'], [(0, 1, 2), (1, 2, 2)]) == {'O': 2, 'C': 1}
+assert formula_counts(['O'], []) == {'O': 1, 'H': 2}
+assert raises(ValueError, formula_counts, ['O', 'C', 'C'], [(0, 1, 2), (0, 2, 1)])
+```
+model:
+```python
+VALENCE = {'C': 4, 'N': 3, 'O': 2, 'S': 2, 'F': 1, 'Cl': 1, 'Br': 1, 'I': 1}
+
+def formula_counts(atoms, bonds):
+    """Atom counts of a neutral molecule, with the hydrogens filled in from the valences."""
+    free = [VALENCE[a] for a in atoms]
+    for i, j, order in bonds:
+        free[i] -= order
+        free[j] -= order
+    if min(free) < 0:
+        raise ValueError('an atom has more bonds than its valence allows')
+    counts = {}
+    for a in atoms:
+        counts[a] = counts.get(a, 0) + 1
+    if sum(free) > 0:
+        counts['H'] = sum(free)
+    return counts
+```
+hint: Start every atom with its full valence, and subtract the order of each bond from both of its atoms. What is left is filled with hydrogen.
+hint: Test for a negative number before you add up the hydrogens; otherwise one atom's error can hide behind another's hydrogens.
+solution: What remains of each valence after the bonds are subtracted is that atom's number of hydrogens. The check for a negative remainder is what makes the function safe: an oxygen with three bonds would otherwise count as minus one hydrogen and quietly change the formula. Fixed valences also set the limits of the function. A charged atom such as the nitrogen of an ammonium ion, or the sulfur of a sulfone, needs more rules than these.
+
+@practice highlight
+prompt: A report describes how a set of rate constants was computed. Select every statement that leaves out, or leaves undocumented, something that a reader would need to obtain the same numbers.
+passage: How the calculations were done. [[The raw readings are supplied in the file readings.csv, exactly as the instrument wrote them.]] [[*Obvious outliers were removed by eye before the fit.]] [[Times are in seconds and concentrations in mmol/L throughout.]] [[The rate constants were fitted by the supplied program fit.py, run under Python 3.13.]] [[*Uncertainties were found by adding random errors to the data and fitting again.]] [[*For the last two runs one constant in the program was changed.]] [[Running report.py on readings.csv writes every number in Table 2.]] [[*The densities of the solvents were taken from the internet.]]
+hint: For each statement ask: could I do exactly this, with nothing but the report and its files?
+hint: Random errors of what size, how many, and from which seed? Which constant, and changed to what?
+solution: Four statements stop a reader. Outliers removed by eye cannot be removed again in the same way without a rule or a list. The simulated uncertainties lack the size of the random errors, the number of trials and the seed. A constant changed for some of the runs must be named, with both values and the reason. A source given as "the internet" cannot be looked up. The other statements give what is needed: unchanged raw data, units, the program with its version, and one command that recreates the table.
+
+@practice self
+prompt: A colleague hands you this function together with its test, and says that it is finished because the test passes:
+
+```python
+def equivalence_volume(c_acid, v_acid, c_base, protons=1):
+    """Volume of base (mL) that neutralizes v_acid mL of an acid with this many protons."""
+    return c_base * v_acid * protons / c_acid
+
+assert equivalence_volume(0.1000, 25.00, 0.1000) == 25.00
+```
+
+Is the function right? Explain why the test could not have told you. Then correct the function and write four tests that together would catch exchanged concentrations, a forgotten number of protons, and input that makes no sense.
+solution: The function is wrong: the two concentrations are exchanged. The moles of base needed are $c_\text{acid}\,v_\text{acid} \times \text{protons}$, so the volume is that divided by $c_\text{base}$.
+
+The test uses the same concentration for acid and base. Exchanging them then changes nothing, and with one proton the last factor is 1 and is not tested either. The test would pass for several wrong functions, even for one that simply returns `v_acid`.
+
+Corrected, the last line of the function is `return c_acid * v_acid * protons / c_base`, with a check before it: `if c_base <= 0 or c_acid < 0 or v_acid < 0: raise ValueError(...)`.
+
+Four better tests:
+
+- `assert abs(equivalence_volume(0.2000, 25.00, 0.1000) - 50.00) < 1e-9`: different concentrations. The faulty version gives 12.50.
+- `assert abs(equivalence_volume(0.0500, 20.00, 0.1000, protons=2) - 20.00) < 1e-9`: a diprotic acid.
+- `assert abs(equivalence_volume(0.1000, 0.0, 0.1000)) < 1e-12`: an edge, no acid at all.
+- `assert raises(ValueError, equivalence_volume, 0.1000, 25.00, 0.0)`: a base of zero concentration is refused.
+
+Computed floats are compared with a tolerance and not with `==`.
+hint: What does the function return when the two concentrations are equal, and what would it return if they were exchanged?
+hint: Give every argument a different value in your tests, and work the expected results out by hand.
+rubric: Finds the fault (the concentrations are exchanged) and corrects it.
+rubric: Explains that equal concentrations and a single proton make the test blind to these faults.
+rubric: Gives tests with unequal concentrations and with more than one proton, and expected values that are right.
+rubric: Includes an edge case or bad input, and compares floats with a tolerance.
+
+@quiz code
+prompt: The distance between two atoms of a molecular graph is the smallest number of bonds that connects them. (Two hydrogens usually split each other's proton NMR signals only when few bonds lie between them, so programs need this number.) Write `bonds_between(n_atoms, bonds, start, end)` for atoms numbered from 0 and bonds given as pairs `(i, j)`. Return 0 if `start` and `end` are the same atom, and `None` if no path connects them.
+starter:
+```python
+def bonds_between(n_atoms, bonds, start, end):
+    pass
+```
+tests:
+```python
+toluene = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0), (0, 6)]
+assert bonds_between(7, toluene, 6, 3) == 4
+assert bonds_between(7, toluene, 1, 5) == 2
+assert bonds_between(7, toluene, 5, 6) == 2
+assert bonds_between(7, toluene, 2, 2) == 0
+assert bonds_between(4, [(0, 1), (2, 3)], 0, 3) is None
+```
+model:
+```python
+def bonds_between(n_atoms, bonds, start, end):
+    """Smallest number of bonds between two atoms, or None if they are not connected."""
+    table = [[] for _ in range(n_atoms)]
+    for i, j in bonds:
+        table[i].append(j)
+        table[j].append(i)
+
+    distance, shell, seen = 0, [start], {start}
+    while shell:
+        if end in shell:
+            return distance
+        following = []
+        for i in shell:
+            for j in table[i]:
+                if j not in seen:
+                    seen.add(j)
+                    following.append(j)
+        shell, distance = following, distance + 1
+    return None
+```
+hint: Work outward from the start in shells: first the start itself, then all its neighbors, then their new neighbors.
+hint: The number of the shell in which the end atom first appears is the answer. If a shell comes out empty, there is nowhere left to go.
+solution: A search in shells meets every atom by a shortest route, because it finishes everything at distance 1 before it looks at distance 2. In a ring there are two ways round, and the shorter one arrives first: atoms 1 and 5 of toluene are 2 bonds apart, not 4. A search that follows one path to its end before trying the next would also find the atom, but not always by the shortest way.
+
+@quiz num
+prompt: A structure file for a compound $\mathrm{C_{16}H_{14}N_2O_2}$ lists its 20 atoms other than hydrogen and 22 bonds (a double or triple bond counts once), all in one piece. How many π bonds does the molecule have? The degrees of unsaturation, $(2c + 2 + n - h)/2$, count rings plus π bonds.
+answer: 8
+check: chem.unsaturation('C16H14N2O2') - (22 - 20 + 1)
+hint: Find the number of rings from the graph.
+hint: Find the degrees of unsaturation from the formula, and subtract the rings.
+solution: Rings: $22 - 20 + 1 = 3$. Degrees of unsaturation: $(32 + 2 + 2 - 14)/2 = 11$. So there are $11 - 3 = 8$ π bonds, enough for two benzene rings and two C=O groups, for example. Neither the formula nor the list of connections gives this number alone; together they do, without a drawing.
+
+@quiz mc
+prompt: A colleague's function finds the hydrogens of an atom as its valence (C 4, N 3, O 2) minus the number of its neighbors in the adjacency list. Which test would show that the function is wrong?
+choice*: {{mol CC#N | acetonitrile}} has 3 hydrogens
+choice: {{mol C1CCC1 | cyclobutane}} has 8 hydrogens
+choice: {{mol CCO | ethanol}} has 6 hydrogens
+choice: {{mol CNC | dimethylamine}} has 7 hydrogens
+hint: Work out what the function returns for each atom of each molecule.
+hint: What does an adjacency list leave out of a list of bonds?
+solution: The function ignores bond orders. In acetonitrile the CH₃ carbon has one neighbor and gets 3 hydrogens, which is right, but the nitrile carbon has two neighbors and gets $4 - 2 = 2$, and the nitrogen has one and gets $3 - 1 = 2$: 7 hydrogens in place of 3. Cyclobutane, ethanol and dimethylamine have only single bonds, for which the number of neighbors and the sum of the bond orders are the same. All three tests would pass, and a thousand more alkanes would pass too.
