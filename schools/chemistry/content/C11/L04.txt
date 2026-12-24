@@ -1,0 +1,382 @@
+@lesson
+title: Reading, cleaning and summarizing a supplied data set
+summary: Read a text file of measurements line by line, keep what can be used, report what cannot and why, and summarize the result without altering the original data.
+objective: Read a comma-separated file and turn its cells into numbers, with a decision for every line that does not fit.
+objective: Tell unreadable, impossible and merely surprising values apart, and treat each kind differently.
+objective: Keep a record of every rejected line, and check that no line has vanished.
+objective: Summarize clean data by group, and say what a mean and a median do when a slip gets through.
+reading: Charles J. Weiss, Scientific Computing for Chemists with Python (free online book), chapter 1 (Basic Python), the part on file input and output; then, as a look ahead, chapter 5 (Pandas), the library most chemists use for tables.
+
+@article
+A survey of a lake sends you this file:
+
+```
+# pH log, lake survey
+site,pH
+North,7.42
+North,7.39
+South,6.88
+South,6,91
+North,
+South,68.9
+Outlet,7.10
+```
+
+Three of its seven readings cannot be used as they stand. A decimal comma has split 6.91 into two cells. One value is missing. And no lake has a pH of 68.9. Real data arrive like this. Most of the work of analyzing them is deciding what to do with such lines, and doing it so that someone else can see what you decided.
+
+### Give every line a decision
+
+The function below reads the text and returns two lists: the good records, and the rejected lines, each with its line number and a reason.
+
+```python
+raw = """# pH log, lake survey
+site,pH
+North,7.42
+North,7.39
+South,6.88
+South,6,91
+North,
+South,68.9
+Outlet,7.10
+"""
+
+def load(text):
+    """Good (site, pH) records, and (line number, line, reason) for each rejected line."""
+    good, bad = [], []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip() or line.startswith('#') or line == 'site,pH':
+            continue
+        cells = line.split(',')
+        if len(cells) != 2:
+            bad.append((number, line, 'not two cells'))
+            continue
+        try:
+            value = float(cells[1])
+        except ValueError:
+            bad.append((number, line, 'no readable number'))
+            continue
+        if not 0 <= value <= 14:
+            bad.append((number, line, 'impossible for a lake'))
+            continue
+        good.append((cells[0], value))
+    return good, bad
+
+good, bad = load(raw)
+print(len(good), 'kept,', len(bad), 'rejected')
+for item in bad:
+    print(item)
+```
+
+It keeps 4 readings and lists 3 rejected ones. The order of the tests matters: there is no use asking whether a value is possible before you know that it is a number.
+
+### Three kinds of trouble
+
+- **Unreadable**: missing, garbled, or in the wrong number of cells. The program can detect these without knowing any chemistry.
+- **Impossible**: a number that the quantity cannot have, such as a negative mass or a final buret reading below the initial one. Detecting these takes a rule from you.
+- **Surprising**: a possible value that disagrees with its neighbors. This is not an error until something shows that it is. Keep it, mark it, and look into it. Next week gives you a test for it, and even a test does not explain it.
+
+### Rules that keep the result honest
+
+1. **The raw file is never edited.** The program reads it and writes something new.
+2. **Nothing is dropped in silence.** Lines kept plus lines rejected must equal lines of data. A program can check this with one `assert`.
+3. **The rule comes before the result.** Decide what counts as impossible from the instrument and the chemistry, before you see which values it removes, and apply it to every line alike.
+4. **No repair by guessing.** The 68.9 may have been 6.89. The program cannot know, and neither can you. The notebook, or the person who wrote it, may.
+
+### When commas belong to the data
+
+Names of organic compounds contain commas, so a file puts such a name in quotation marks, and `split(',')` cuts it in two. The standard library's `csv` module knows the rule:
+
+```python
+import csv
+lines = ['name,molar_mass', '"2,2-dimethylbutane",86.18', 'cyclohexane,84.16']
+print(lines[1].split(','))
+for row in csv.DictReader(lines):
+    print(row['name'], float(row['molar_mass']))
+```
+
+`csv.DictReader` takes the first line as column names and gives one dictionary per row, so it leads straight to last week's records. It accepts a list of lines or an open file. All the cells are still strings: turning them into numbers, and deciding what to do when that fails, remains your job.
+
+### Summaries, and what they hide
+
+A summary replaces many numbers by a few, so report enough to show the shape: how many values, the mean, and the smallest and largest. The largest and smallest are where a slip shows up first. The **median**, the middle value of the sorted list, is a second opinion on the mean. One wild value drags the mean toward itself and hardly moves the median, so when the two disagree badly, look at the data before you look for chemistry.
+
+@example
+title: Units in the cells
+problem: A balance log mixes units: `1.2043 g`, `985.2 mg`, `0.0011 kg`, `1.31 oz`. Write a function that turns each cell into grams and refuses a unit it does not know.
+step: Split the cell into a number and a unit. `cell.split()` cuts at spaces and must give exactly two parts.
+step: Look the unit up in a dictionary of factors. A unit that is not in the dictionary is an error with a message, not a factor of 1:
+
+```python
+GRAMS = {'g': 1.0, 'mg': 1.0e-3, 'kg': 1.0e3}
+
+def to_grams(cell):
+    """Mass in grams from text such as '985.2 mg'."""
+    number, unit = cell.split()
+    if unit not in GRAMS:
+        raise ValueError(f"unknown unit {unit!r} in {cell!r}")
+    return float(number) * GRAMS[unit]
+
+for cell in ['1.2043 g', '985.2 mg', '0.0011 kg', '1.31 oz']:
+    try:
+        print(f"{to_grams(cell):.4f} g")
+    except ValueError as error:
+        print('rejected:', error)
+```
+step: Notice who decides. The function raises an error; the loop that calls it chooses to report the line and go on. Another program might prefer to stop.
+answer: `1.2043 g`, `0.9852 g`, `1.1000 g`, and a line that says the ounce is unknown. (The kilogram reading has only two significant figures, which four decimal places do not show.)
+
+@example
+title: A summary by group
+problem: Sulfate results in mg/L are stored as records from two wells: (A, 41.2), (B, 18.9), (A, 40.6), (A, 41.5), (B, 19.5). Report the number of results, the mean and the range for each well.
+step: Group first, with a dictionary of lists, and summarize afterward:
+
+```python
+records = [('A', 41.2), ('B', 18.9), ('A', 40.6), ('A', 41.5), ('B', 19.5)]
+wells = {}
+for well, value in records:
+    wells.setdefault(well, []).append(value)
+for well, values in sorted(wells.items()):
+    mean = sum(values) / len(values)
+    print(f"{well}: n = {len(values)}, mean {mean:.1f}, from {min(values)} to {max(values)}")
+```
+step: Check that nothing was lost: the counts are 3 and 2, which add up to the five records.
+answer: Well A: 3 results, mean 41.1, from 40.6 to 41.5. Well B: 2 results, mean 19.2, from 18.9 to 19.5.
+
+@mistakes
+- Wrapping the whole loop in one `try`, so that the first bad line ends the reading and every later line is lost.
+- Writing `except: pass`. The error is gone, and so is the only sign that a line was skipped.
+- Correcting the original file by hand. Once it is changed, nobody can tell what was measured from what was guessed.
+- Setting the limits after seeing which values they remove. A rule chosen to improve the result is not a rule.
+
+@practice code
+prompt: Write `to_number(cell)` that turns one typed cell into a float. Spaces around the number do not matter, and a decimal comma is allowed, so `'0,412'` means 0.412. For anything that is not a number (an empty cell, `'n/a'`, a letter typed for a digit) return `None`. Return `None` for `'nan'` and `'inf'` in any mixture of capitals too: some instruments write them for "no reading", and `float` accepts them without an error. (`math.isfinite(x)` is false for both.)
+starter:
+```python
+import math
+
+def to_number(cell):
+    pass
+```
+tests:
+```python
+assert abs(to_number(' 0.412 ') - 0.412) < 1e-12
+assert abs(to_number('0,412') - 0.412) < 1e-12
+assert abs(to_number('-1.2e-3') + 0.0012) < 1e-12
+assert to_number('') is None and to_number('n/a') is None
+assert to_number('0.4l2') is None
+assert to_number('NaN') is None and to_number('inf') is None
+```
+model:
+```python
+import math
+
+def to_number(cell):
+    """The number in a typed cell, or None when there is no finite number in it."""
+    try:
+        value = float(cell.replace(',', '.'))
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+```
+hint: `float` already ignores spaces around a number. Replace the comma before you convert.
+hint: Put only the conversion inside `try`, return `None` in `except ValueError`, and test the converted value with `math.isfinite` afterward.
+solution: The replacement handles the decimal comma, `except ValueError` catches everything `float` cannot read, and `math.isfinite` catches the two words that `float` reads as special values. A `nan` that slipped through would be worse than an error: any sum or mean that includes it becomes `nan`, and every comparison with it is false.
+
+@practice highlight
+prompt: A report describes how a set of nitrate results was handled. Select every step that changes or removes a result without evidence that the result was wrong.
+passage: Treatment of the nitrate data. [[The instrument's file was copied, and all the work was done on the copy.]] [[Lines without a result were skipped by the script, which printed their line numbers.]] [[*Two results that made the standard deviation look large were deleted.]] [[All concentrations were converted from mg/L to mmol/L by one function.]] [[*A result of 41.0 was changed to 4.10, since that is surely what the analyst meant.]] [[Results from 3 May, when the lamp failed, were left out under a rule written in the plan before the work began.]] [[*Blanks that read slightly below zero were set to zero.]] [[The script and the original file are stored together.]]
+hint: For each step ask two questions. Did a result change or disappear? If so, what showed that it was wrong?
+hint: A failed lamp is evidence about the measurement. An inconvenient value, or a guess about what someone meant, is not.
+solution: Three steps alter the data without evidence. Deleting two results because they spread the data makes the precision look better than it was. Changing 41.0 to 4.10 rests on a guess; only the analyst or the notebook can confirm it. Setting negative blanks to zero looks harmless, but a blank scatters on both sides of zero, and removing one side raises the average blank and so lowers every corrected result. The other steps are sound: working on a copy, listing skipped lines, converting units in one place, applying a rule made beforehand for a known fault, and keeping script and data together.
+
+@case
+title: Titration of an acid solution, with a log to be cleaned
+exhibit: Plan
+Written before the work began. Each trial titrates 25.00 mL of the acid solution (a monoprotic acid) with 0.1024 mol/L sodium hydroxide.
+
+- The first trial is a rough run to find the end point. It is not averaged.
+- Of the other trials, average every one whose log line has both buret readings, each written to 0.01 mL, with the final reading larger than the initial one.
+- Leave out any other line, and report it with the reason. No line is corrected without a note made at the bench.
+
+All data in this record were written for this problem.
+exhibit: Buret log
+```
+trial,initial_mL,final_mL,remark
+1,0.12,24.66,rough
+2,0.35,24.47,
+3,1.02,25.16,
+4,0.50,,
+5,24.61,0.48,
+6,0.08,24.21,
+7,0.15,2.429,
+```
+exhibit: Notebook
+Trial 4: the tap was left open and the end point was missed. Flask discarded.
+
+Trial 6: buret refilled before the run.
+
+@practice matrix
+case: 1
+prompt: Apply the plan to the buret log. What happens to each trial?
+column: Average it
+column: Leave it out: rough run
+column: Leave it out: a reading is missing
+column: Leave it out: a reading breaks the rules
+row: Trial 1 => Leave it out: rough run
+row: Trial 2 => Average it
+row: Trial 3 => Average it
+row: Trial 4 => Leave it out: a reading is missing
+row: Trial 5 => Leave it out: a reading breaks the rules
+row: Trial 6 => Average it
+row: Trial 7 => Leave it out: a reading breaks the rules
+hint: Work out final minus initial for each line that has both readings, and look at how each reading is written.
+hint: A buret reading is written to 0.01 mL, and the final reading must be larger than the initial one.
+solution: Trial 1 is the rough run named in the plan. Trials 2, 3 and 6 have two proper readings and give 24.12, 24.14 and 24.13 mL. Trial 4 has no final reading. In trial 5 the final reading is smaller than the initial one, and in trial 7 the final reading has three decimal places, which nobody reads from a buret. Both lines break a rule of the plan, whatever we may suspect about how they came to be written.
+
+@practice num
+case: 1
+prompt: Apply the plan to the buret log and compute the concentration of the acid in mol/L, to four significant figures.
+answer: 0.09884
+unit: mol/L
+tol: 0.1%
+check: ((24.47 - 0.35) + (25.16 - 1.02) + (24.21 - 0.08)) / 3 * 0.1024 / 25.00
+hint: Average the volumes of only those trials that the plan allows.
+hint: The acid is monoprotic, so at the end point the moles of acid equal the moles of hydroxide.
+solution: Trials 2, 3 and 6 give 24.12, 24.14 and 24.13 mL, with a mean of 24.13 mL. The concentration is $24.13 \times 0.1024/25.00 = 0.09884$ mol/L. Averaging in the rough run as well would give 0.09926 mol/L, an error of 0.4%, much larger than the scatter of the good trials.
+
+@practice self
+case: 1
+prompt: A supervisor reads the log and says: "Trial 5 is obviously reversed, and trial 7 obviously has a misplaced decimal point. Correct both and report the mean of five trials. Five look better than three." Write a short reply. Say what speaks for each correction, why neither can be made yet, what you would do next, and whether the two corrections would change the result.
+solution: Both suspicions are reasonable. Exchanging the readings of trial 5 gives 24.61 − 0.48 = 24.13 mL, and reading 24.29 for 2.429 in trial 7 gives 24.29 − 0.15 = 24.14 mL; both agree with the good trials. But that agreement is the very reason the corrections look right. A value that has been corrected until it agrees is not independent evidence that the result is right. Counting it would make the scatter look better tested than it was. The plan also says that no line is corrected without a note made at the bench, and there is none for either trial.
+
+Next I would ask the analyst and look for a bench note on each trial. If there is one, the corrected value can be used and the note cited. If there is none, the two titrations should be repeated, if any solution is left.
+
+The corrections would not change the result: the mean of five would be 24.13 mL and the concentration 0.09884 mol/L, as before. All they would add is an appearance of more evidence. The report should give the mean of three trials and list trials 1, 4, 5 and 7 with the reason each was left out.
+hint: Work out what each corrected line would give, and compare it with trials 2, 3 and 6.
+hint: What does the plan demand before a line may be corrected?
+rubric: Works out the corrected volumes (24.13 and 24.14 mL) and says why they look convincing.
+rubric: Explains that agreement with the other trials cannot justify the correction, and that the plan requires a bench note.
+rubric: Names a sound next step: ask the analyst, look for a note, or repeat the trials.
+rubric: States that the mean and the concentration would not change, and that every left-out line should be reported.
+
+@practice mc
+case: 1
+update: Notebook
+Trial 5, note found later on the bench sheet, initialed and dated the same day: "Wrote the readings in the wrong columns. Initial 0.48, final 24.61."
+prompt: The bench note for trial 5 has now been found. How should trial 5 be handled?
+choice*: Use 24.13 mL in the cleaned table, cite the note there, and leave the log as it is
+choice: Exchange the two readings in the buret log itself, so that the file and the result agree
+choice: Keep trial 5 out for good, because a line that was once rejected cannot be brought back
+choice: Use 24.13 mL for trial 5, and by the same reasoning use 24.14 mL for trial 7 as well
+hint: What did the plan require before a line could be corrected, and for which trials has that been met?
+hint: Ask which file should still show what was first written down.
+solution: The plan allows a correction backed by a note made at the bench, and trial 5 now has one, so its 24.13 mL may join the average. The correction belongs in the cleaned table, with the note as its source. The raw log keeps what was first written, so that anyone can follow the change. Trial 7 still has no note, and a good explanation for one line is no evidence about another.
+
+@practice code
+prompt: Write `read_buret_log(filename)` that opens a text file whose first line is a header and whose other lines look like `trial,initial,final`, with readings in mL. Return a tuple `(volumes, rejected)`: `volumes` is a dictionary from trial name to delivered volume (final minus initial) for every usable line, and `rejected` is a list of the trial names of all other lines, in the order of the file. A line is usable when it has exactly three cells, both readings can be read by `float`, and the final reading is larger than the initial one. Ignore blank lines.
+starter:
+```python
+def read_buret_log(filename):
+    pass
+```
+tests:
+```python
+write_file('log.csv', 'trial,initial,final\nA,0.10,18.35\nB,1.00,\nC,0.25,18.47\n\n'
+                      'D,18.60,0.35\nE,0.4O,18.62\nF,0.10\n')
+volumes, rejected = read_buret_log('log.csv')
+assert set(volumes) == {'A', 'C'}
+assert abs(volumes['A'] - 18.25) < 1e-9 and abs(volumes['C'] - 18.22) < 1e-9
+assert rejected == ['B', 'D', 'E', 'F']
+write_file('empty.csv', 'trial,initial,final\n')
+assert read_buret_log('empty.csv') == ({}, [])
+write_file('last.csv', 'trial,initial,final\nX,24.02,2.41\nY,0.05,24.10')
+volumes, rejected = read_buret_log('last.csv')
+assert list(volumes) == ['Y'] and rejected == ['X']
+```
+model:
+```python
+def delivered(cells):
+    """Volume delivered from [trial, initial, final], or None when the line is not usable."""
+    if len(cells) != 3:
+        return None
+    try:
+        initial, final = float(cells[1]), float(cells[2])
+    except ValueError:
+        return None
+    return final - initial if final > initial else None
+
+
+def read_buret_log(filename):
+    """Delivered volumes by trial, and the names of the trials that had to be left out."""
+    with open(filename) as f:
+        lines = f.read().splitlines()
+    volumes, rejected = {}, []
+    for line in lines[1:]:
+        if not line.strip():
+            continue
+        cells = line.split(',')
+        volume = delivered(cells)
+        if volume is None:
+            rejected.append(cells[0])
+        else:
+            volumes[cells[0]] = volume
+    return volumes, rejected
+```
+hint: Read the whole file in a `with` block, split it into lines, and skip the first one with `lines[1:]`.
+hint: Let a small helper return the volume for one line, or `None` when the line breaks a rule. The main loop then has a single decision to make.
+hint: The `try` belongs around the two conversions of one line, not around the loop.
+solution: The helper holds all the rules for a line in one place, in an order that never tests a value before it is known to exist: the number of cells, then the conversion, then the comparison. The loop sends each line to one of the two results, so every line of data is accounted for. In the first test, `0.4O` ends in the letter O, `float` refuses it, and trial E is reported and not guessed at.
+
+@quiz code
+prompt: Write `mean_boiling_points(text)` for a comma-separated text with the header line `name,bp_C`. Names that contain a comma are in quotation marks, as in `"1,4-dioxane",101.1`. A compound may appear on several lines, and on some lines the temperature is empty; skip those. Return a dictionary from name to the mean of its boiling points in °C. A compound with no readings at all does not appear. Use the `csv` module: `csv.DictReader(text.splitlines())` gives one dictionary per line.
+starter:
+```python
+import csv
+
+def mean_boiling_points(text):
+    pass
+```
+tests:
+```python
+log = ('name,bp_C\n"1,4-dioxane",101.1\ntoluene,110.6\n"1,4-dioxane",101.5\n'
+       '"1,2-dimethoxyethane",\ntoluene,\n"1,1,2-trichloroethane",113.8\n')
+m = mean_boiling_points(log)
+assert set(m) == {'1,4-dioxane', 'toluene', '1,1,2-trichloroethane'}
+assert abs(m['1,4-dioxane'] - 101.3) < 1e-9
+assert abs(m['toluene'] - 110.6) < 1e-9
+assert mean_boiling_points('name,bp_C\n') == {}
+```
+model:
+```python
+import csv
+
+def mean_boiling_points(text):
+    """Mean boiling point of each compound in a name,bp_C table."""
+    readings = {}
+    for row in csv.DictReader(text.splitlines()):
+        if row['bp_C'].strip():
+            readings.setdefault(row['name'], []).append(float(row['bp_C']))
+    return {name: sum(values) / len(values) for name, values in readings.items()}
+```
+hint: Each row is a dictionary with the keys `'name'` and `'bp_C'`, and both values are strings.
+hint: Collect the readings in a dictionary of lists, skipping rows whose temperature is empty, and take the means at the end.
+solution: `csv` removes the quotation marks and keeps `1,1,2-trichloroethane` in one piece, where `split(',')` would give four. Because an empty reading is skipped before anything is stored, a compound without data never gets an entry, and no mean has to divide by zero.
+
+@quiz mc
+prompt: A log has 48 lines of data. A program that averages it prints `mean of 45 readings` and nothing else. What is the best next step?
+choice*: Have the program list the three lines it skipped, with the reason for each, and read them
+choice: Report the mean and state that it rests on 45 readings, since that is nearly all of the data
+choice: Widen the program's limits until all 48 lines pass, so that no measurement is thrown away
+choice: Fill the three gaps with the mean of the others, so that the number of readings is 48 again
+hint: What would you need to know before you could say whether losing three lines matters?
+solution: The count shows that three lines were dropped, and nothing shows why. They might be blank lines, or they might be the three highest readings, recorded in a form the program could not parse, in which case the mean is biased. Reading them settles it. Reporting 45 readings without knowing what the others were hides the question. Widening the limits lets impossible values in, and filling gaps with the mean invents data and shrinks the scatter.
+
+@quiz table
+prompt: Five replicate masses, in grams, were typed as 2.0147, 2.0151, 2.0149, 2.0154 and 20.148. The notebook shows that the last one should have been 2.0148. Find the mean and the median of the five values as typed, and after the correction, each to four decimal places.
+header: Data set | Mean (g) | Median (g)
+cells: As typed | {{5.6416}} | {{2.0151}}
+cells: Corrected | {{2.0150}} | {{2.0149}}
+check: [f(xs) for xs in ([2.0147, 2.0151, 2.0149, 2.0154, 20.148], [2.0147, 2.0151, 2.0149, 2.0154, 2.0148]) for f in (statistics.mean, statistics.median)]
+hint: Sort each set before you look for its median, the third of five values.
+hint: The typed set adds up to 28.2081 g and the corrected one to 10.0749 g.
+solution: As typed, the mean is $28.2081/5 = 5.6416$ g, a value close to none of the measurements, while the median is 2.0151 g. After the correction the mean is $10.0749/5 = 2.0150$ g and the median 2.0149 g. The slip moved the mean by 3.6 g and the median by 0.0002 g. A large gap between the two is a warning to look at the data.

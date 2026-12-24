@@ -1,0 +1,309 @@
+@lesson
+title: Numbers, units, significant figures and rounding in code
+summary: Write chemical calculations in Python that keep their units straight, carry full precision, and report each result with the figures the data support.
+objective: Explain what a float stores, and compare computed numbers with a tolerance instead of `==`.
+objective: Convert units where numbers enter and leave a program, and use names and size checks that expose a unit slip.
+objective: Round a result once, at the end, to a stated number of significant figures or decimal places, and print it so that trailing zeros survive.
+reading: Charles J. Weiss, Scientific Computing for Chemists with Python (free online book), chapter 1 (Basic Python), the parts on numbers and on string formatting; then The Python Tutorial at docs.python.org, the part on floating-point arithmetic and its limitations.
+
+@article
+A student weighs 0.4137 g of sodium carbonate, dissolves it and makes the solution up to 250.0 mL. A short program gives the concentration:
+
+```python
+mass_g = 0.4137
+molar_mass = 105.988                               # Na2CO3, g/mol
+volume_mL = 250.0
+conc = mass_g / molar_mass / (volume_mL / 1000)    # mol/L
+print(conc)
+```
+
+It prints `0.015613088274144243`: seventeen figures from a mass known to four. The arithmetic is right and the report is wrong. This week is about three things Python leaves to you: how far to trust the digits, what unit the number is in, and how many figures to show.
+
+### What a float holds
+
+A Python `float` is a binary fraction with 53 significant bits, which is about 16 decimal digits. Its range runs from about $10^{-308}$ to $10^{308}$, so `6.022e23` and `6.626e-34` are no trouble. (Write powers of ten with `e`. For other powers use `**`; in Python `^` means something else.) What a float usually cannot do is hold a decimal fraction exactly, just as $1/3$ has no exact decimal form:
+
+```python
+import math
+total = 0.1 + 0.2
+print(total, total == 0.3)
+print(math.isclose(total, 0.3))
+```
+
+The first line of output is `0.30000000000000004 False`. An error in the seventeenth digit is nothing beside that of any balance or buret, but it ruins a test for equality. So compare computed numbers with a tolerance: `abs(a - b) < tol`, or `math.isclose(a, b, rel_tol=1e-9)`, whose tolerance is a fraction of the larger number. When `b` is zero there is nothing to take a fraction of, so give `abs_tol` as well.
+
+### Units: convert at the door
+
+A float does not know whether it is in milliliters or liters, and Python adds the two without complaint. Three habits prevent most unit errors.
+
+1. **Put the unit in the name**: `volume_mL`, `P_atm`, `T_K`.
+2. **Convert at the door**: turn every input into one consistent set of units as it comes in, compute, and convert once on the way out.
+3. **Match the constant to the units**: $R = 8.314\ \mathrm{J\,mol^{-1}\,K^{-1}}$ goes with pascals and cubic meters, because $1\ \mathrm{J} = 1\ \mathrm{Pa\,m^3}$; $R = 0.08206\ \mathrm{L\,atm\,mol^{-1}\,K^{-1}}$ goes with atmospheres and liters. The temperature is in kelvin with either.
+
+Then ask whether the size of the answer is sensible. A unit slip is usually a factor of 1000 or 760, large enough to notice if you look.
+
+### Rounding: a number or a text
+
+`round(x, 4)` gives back another float. An f-string gives back text, and only text can keep trailing zeros. Take `x = 0.0250`, known to three figures:
+
+| You write | You see | What it does |
+|---|---|---|
+| `round(x, 4)` | `0.025` | returns a float, which has no trailing zeros |
+| `f"{x:.4f}"` | `0.0250` | shows four decimal places |
+| `f"{x:.2e}"` | `2.50e-02` | shows two decimals after the leading digit: three figures |
+| `f"{x:.3g}"` | `0.025` | shows at most three figures and drops trailing zeros |
+
+The `e` format is the safe one for significant figures, because it always shows as many as you ask for. Python has no built-in function that rounds a number to significant figures, but one is easy to build. The power of ten of $x$ is $p = \lfloor \log_{10}|x| \rfloor$, and $n$ figures means $n - 1 - p$ decimal places:
+
+```python
+import math
+import chem
+
+def round_sig(x, figures):
+    """Round x to a number of significant figures."""
+    if x == 0:
+        return 0.0
+    power = math.floor(math.log10(abs(x)))
+    return round(x, figures - 1 - power)
+
+print(round_sig(0.015613088274144243, 4))
+print(chem.round_sig(0.015613088274144243, 4))
+```
+
+Both lines print `0.01561`: the site's `chem` module has the same function. The student should report 0.01561 mol/L.
+
+One surprise: Python rounds an exact half to the even neighbor, so `round(2.5)` is 2 and `round(3.5)` is 4. Most decimal fractions are not exact halves once stored in binary: `round(2.675, 2)` gives `2.67`, because the stored number lies just below 2.675.
+
+### Round once, at the end
+
+A figure thrown away in the middle of a calculation cannot be put back. Keep the full float in every variable and round only where the result is printed. Two rules say how. A product or a quotient keeps as many significant figures as its least certain factor. A logarithm keeps as many *decimal places* as its argument has significant figures, so $[\mathrm{H^+}] = 1.8\times10^{-5}$ mol/L gives pH 4.74. These rules are a rough guide; from week 5 on you will compute the uncertainty itself.
+
+@example
+title: From an instrument's units to an amount of gas
+problem: A 248.6 mL bulb holds neon at 742.3 Torr and 21.8 °C. Write a program that gives the amount of gas in millimoles, to four significant figures. Use $R = 0.08206\ \mathrm{L\,atm\,mol^{-1}\,K^{-1}}$ and $1\ \mathrm{atm} = 760\ \mathrm{Torr}$.
+step: Look at the constant first. This $R$ wants atmospheres, liters and kelvin, and none of the three measurements comes in those units, so all three are converted as they come in.
+step: Write the program with the unit in every name, and keep every digit until the last line:
+
+```python
+P_torr, V_mL, t_C = 742.3, 248.6, 21.8     # as measured
+R = 0.08206                                # L atm/(mol K)
+
+P_atm = P_torr / 760
+V_L = V_mL / 1000
+T_K = t_C + 273.15
+
+n_mol = P_atm * V_L / (R * T_K)
+print(f"{n_mol * 1000:.2f} mmol")
+```
+step: Check the size before believing it. Near room temperature and 1 atm a mole of gas fills about 24 L, so a quarter of a liter should hold about one hundredth of a mole: 10 mmol.
+step: Choose the format. The result is a little over 10, so four significant figures means two decimal places, `.2f`. The format `.4g` would work here too, but it would drop a final zero.
+answer: The program prints `10.03 mmol`.
+
+@example
+title: How round_sig finds the place to round
+problem: Follow `round_sig` by hand for 0.00307814 to three significant figures and for 47 812 to two.
+step: For 0.00307814, $\log_{10} x = -2.51$. The floor is the next whole number *down*, $-3$, which is the power of ten in $3.07814\times10^{-3}$. (`int(-2.51)` would cut to $-2$ and point at the wrong digit.)
+step: Three figures need $3 - 1 - (-3) = 5$ decimal places, and `round(0.00307814, 5)` is `0.00308`.
+step: For 47 812, $\log_{10} x = 4.68$, so the power is 4, and two figures need $2 - 1 - 4 = -3$ decimal places. A negative number of places rounds to the left of the decimal point: `round(47812, -3)` is `48000`.
+step: Print the second one as `f"{47812:.1e}"`, which shows `4.8e+04`. Written as 48000 it does not say how many of its zeros were measured.
+answer: 0.00308 and 48000, best written $4.8\times10^{4}$.
+
+@mistakes
+- Writing $10^{-14}$ as `10e-14`, which is $10\times10^{-14}$, ten times too large. It is `1e-14`.
+- Testing computed floats with `==`. Use `math.isclose` or a tolerance that suits the quantity.
+- Rounding intermediate values because they look untidy. The untidy digits do no harm; the missing ones do.
+- Expecting `round` to show significant figures: `round(0.1200, 4)` prints `0.12`. Trailing zeros exist only in text, so format the number when you print it.
+
+@practice text
+prompt: What does this program print? Type the output exactly, one line per `print`.
+
+```python
+rate = 0.000250
+hardness = 12.0
+print(f"{rate:.1e}")
+print(f"{rate:.3f}")
+print(f"{hardness:.3g}")
+print(round(hardness, 2))
+```
+answer:
+```
+2.5e-04
+0.000
+12
+12.0
+```
+check: run("rate = 0.000250\nhardness = 12.0\nprint(f'{rate:.1e}')\nprint(f'{rate:.3f}')\nprint(f'{hardness:." "3g}')\nprint(round(hardness, 2))\n")
+hint: The digit after the point in a format counts decimals for `e` and `f`, and significant figures for `g`.
+hint: `.3f` keeps three decimal places whatever the size of the number; `.3g` drops trailing zeros; `round` returns a float, and Python always prints a float with a decimal point.
+solution: `.1e` shows one decimal after the leading digit, `2.5e-04`. `.3f` keeps three decimal places, and 0.00025 has nothing in them, so a rate constant disappears into `0.000`. `.3g` drops trailing zeros and prints `12`. `round(12.0, 2)` is still the float 12.0, printed as `12.0`.
+
+@practice matrix
+prompt: A program computes the amount of a gas as `n = P * V / (R * T)`, with `T` in kelvin. For each choice of units, compare the number it prints with the true amount in moles. Use 1 J = 1 Pa·m³, 1 m³ = 1000 L, 1 atm = 760 Torr, and 1 MPa = 1000 kPa = 10⁶ Pa.
+column: Right as it stands
+column: 1000 times too large
+column: 1000 times too small
+column: 760 times too large
+row: `P` in kPa, `V` in L, `R = 8.314` (J/(mol·K)) => Right as it stands
+row: `P` in Torr, `V` in L, `R = 0.08206` (L·atm/(mol·K)) => 760 times too large
+row: `P` in Pa, `V` in L, `R = 8.314` (J/(mol·K)) => 1000 times too large
+row: `P` in kPa, `V` in m³, `R = 8.314` (J/(mol·K)) => 1000 times too small
+row: `P` in atm, `V` in mL, `R = 0.08206` (L·atm/(mol·K)) => 1000 times too large
+row: `P` in MPa, `V` in mL, `R = 8.314` (J/(mol·K)) => Right as it stands
+hint: Write the units of $PV$ as a power of ten times the unit inside $R$. If the power is $10^0$, the program is right.
+hint: 1 kPa·L is $10^{3}\ \mathrm{Pa}\times10^{-3}\ \mathrm{m^3}$, which is 1 J. Do the same for the others.
+solution: 1 kPa·L = 10³ Pa × 10⁻³ m³ = 1 J, and 1 MPa·mL = 10⁶ Pa × 10⁻⁶ m³ = 1 J, so both of those pairs fit $R = 8.314$ without any conversion. A volume in liters is a number 1000 times larger than the same volume in cubic meters, so with pascals the amount comes out 1000 times too large. A pressure in kilopascals with cubic meters is a number 1000 times too small. With $R = 0.08206$, torr in place of atmospheres gives a number 760 times too large, and milliliters in place of liters 1000 times too large.
+
+@practice num
+prompt: A titration program finds the amount of titrant from 0.0926 mol/L and 14.82 mL. Its author stores the amount rounded to four decimal places, in moles, "to keep it tidy", and uses the stored value from then on. By how many percent is every later result too high? Give the answer to one decimal place.
+answer: 2.0
+unit: %
+tol: 0.05
+check: 100 * (round(0.0926 * 0.01482, 4) / (0.0926 * 0.01482) - 1)
+hint: Work out the amount in moles, then see what is left of it after rounding to four decimal places.
+hint: The error in percent is 100 times the difference between the rounded and the true amount, divided by the true amount.
+solution: The amount is $0.0926 \times 0.01482 = 1.3723\times10^{-3}$ mol, and four decimal places leave 0.0014 mol, only two figures. The error is $(1.4000 - 1.3723)/1.3723 = 0.0202$, or 2.0%. That is many times the error of a careful buret reading, and no later step can remove it.
+
+@practice code
+prompt: Concentrated acids are sold by mass percent and density. Write `stock_molarity(density_g_mL, mass_percent, molar_mass)` that returns the concentration in mol/L of a solution whose density is in g/mL, whose solute makes up `mass_percent` percent of its mass, and whose solute has the given molar mass in g/mol. Raise `ValueError` unless the mass percent is greater than 0 and at most 100. Do not round the result: the caller decides how to report it.
+starter:
+```python
+def stock_molarity(density_g_mL, mass_percent, molar_mass):
+    pass
+```
+tests:
+```python
+assert abs(stock_molarity(1.42, 70.0, 63.012) - 15.7748) < 0.001      # nitric acid
+assert abs(stock_molarity(1.84, 96.0, 98.07) - 18.0116) < 0.001       # sulfuric acid
+assert abs(stock_molarity(0.99705, 100.0, 18.015) - 55.3455) < 0.001  # pure water at 25 °C
+assert raises(ValueError, stock_molarity, 1.18, 0, 36.458)
+assert raises(ValueError, stock_molarity, 1.18, 130, 36.458)
+```
+model:
+```python
+def stock_molarity(density_g_mL, mass_percent, molar_mass):
+    """Concentration in mol/L from density (g/mL), mass percent and molar mass (g/mol)."""
+    if not 0 < mass_percent <= 100:
+        raise ValueError('the mass percent must be above 0 and at most 100')
+    solution_g_per_L = density_g_mL * 1000
+    solute_g_per_L = solution_g_per_L * mass_percent / 100
+    return solute_g_per_L / molar_mass
+```
+hint: Think of one liter of the solution. What does it weigh in grams?
+hint: Take the solute's share of that mass, then divide by the molar mass. Check the percent before you compute anything.
+solution: One liter weighs 1000 times the density in g/mL. The mass percent gives the grams of solute in it, and the molar mass turns grams into moles. The function names the unit of each intermediate value, which is where a missing factor of 1000 or 100 would show.
+
+@practice code
+prompt: Papers write $4.56\times10^{-4}$, not `4.56e-04`. Write `sci(x, figures)` that returns `x`, rounded to `figures` significant figures, as text of the form `4.56 x 10^-4`: one digit before the decimal point, a space on each side of the letter x, and an exponent with no plus sign and no leading zeros. The number `x` is never zero.
+starter:
+```python
+def sci(x, figures):
+    pass
+```
+tests:
+```python
+assert sci(0.00045600, 3) == '4.56 x 10^-4'
+assert sci(96485.33, 5) == '9.6485 x 10^4'
+assert sci(9.996, 3) == '1.00 x 10^1'
+assert sci(-0.0731, 2) == '-7.3 x 10^-2'
+assert sci(3.2, 2) == '3.2 x 10^0'
+```
+model:
+```python
+def sci(x, figures):
+    """x as text in the form 4.56 x 10^-4, with the stated number of significant figures."""
+    mantissa, exponent = f"{x:.{figures - 1}e}".split("e")
+    return f"{mantissa} x 10^{int(exponent)}"
+```
+hint: One of Python's formats already gives one digit before the point and any number of decimals after it. How many decimals make `figures` significant figures? A format may itself contain a variable: `f"{x:.{d}e}"`.
+hint: Split the formatted text at the letter `e`. `int("-04")` is -4 and `int("+01")` is 1.
+solution: The `e` format with `figures - 1` decimals does the rounding, including the case that catches hand-made versions: 9.996 to three figures is 10.0, and the format moves the power of ten along, giving `1.00e+01`. Splitting at `e` separates the two parts, and `int` strips the plus sign and the leading zero from the exponent.
+
+@practice self
+prompt: A classmate wants the rate constant at 25 °C of a reaction with $A = 1.3\times10^{12}\ \mathrm{s^{-1}}$ and $E_\mathrm{a} = 78\ \mathrm{kJ/mol}$, from $k = A\,e^{-E_\mathrm{a}/(RT)}$ with $R = 8.314\ \mathrm{J\,mol^{-1}\,K^{-1}}$. The program prints `8932342956324.31`:
+
+```python
+import math
+A = 1.3 * 10e12
+T = 25
+k = A * math.exp(-78 / (8.314 * T))
+print(round(k, 2))
+```
+
+Find every fault. Say what the printed number alone could have told your classmate, and what it could not. Then write the corrected program and the line it prints.
+solution: There are four faults.
+
+1. `10e12` is $10\times10^{12} = 10^{13}$, so `A` is ten times too large. The number is `1.3e12`.
+2. `T` is in degrees Celsius. It must be $25 + 273.15 = 298.15$ K.
+3. The activation energy is in kJ/mol and $R$ is in J/(mol·K). Use `78e3`, or $R$ in kJ.
+4. `round(k, 2)` fixes the number of decimal places whatever the size of `k`. For the right answer it would print `0.03`. The data have two figures, so print with `.1e`.
+
+The printed number is almost as large as $A$, which would mean that the exponential factor is close to 1 and the barrier hardly matters. But $RT$ is only about 2.5 kJ/mol at room temperature, so for a barrier of 78 kJ/mol the factor has to be about $e^{-31}$. That exposes the unit errors in the exponent. It says nothing about the factor of ten in $A$: a rate constant ten times too large looks as plausible as the right one, and only rereading the line, or working one case by hand, finds it.
+
+Corrected, `k = 1.3e12 * math.exp(-78e3 / (8.314 * 298.15))` and `print(f"{k:.1e} per second")` give `2.8e-02 per second`. Even that flatters the data: a change of 1 kJ/mol in $E_\mathrm{a}$ changes $k$ by a factor of about 1.5.
+hint: Compare the unit of each number in the exponent with the unit of the number it meets.
+hint: What value would the exponential factor need for `k` to be nearly equal to `A`? Is that possible when the barrier is about thirty times $RT$?
+rubric: Finds all four faults: `10e12`, the temperature in °C, kJ against J, and rounding to a fixed number of decimal places.
+rubric: Uses the size of the printed number (nearly equal to $A$) to argue that the exponent is wrong.
+rubric: Says that a factor of ten in $A$ cannot be seen from the size of the result and has to be checked another way.
+rubric: Gives a corrected program that prints about 0.028 per second with two significant figures.
+
+@quiz code
+prompt: Write `convert_pressure(value, old, new)` that converts a pressure from the unit named `old` to the unit named `new`, using the dictionary `PASCALS`, which holds the size of each unit in pascals. If either unit is not in the dictionary, raise `ValueError`.
+starter:
+```python
+PASCALS = {"Pa": 1.0, "kPa": 1000.0, "bar": 1.0e5, "atm": 101325.0, "Torr": 101325.0 / 760}
+
+def convert_pressure(value, old, new):
+    pass
+```
+tests:
+```python
+assert abs(convert_pressure(1.000, "atm", "Torr") - 760.0) < 1e-6
+assert abs(convert_pressure(98.6, "kPa", "bar") - 0.986) < 1e-9
+assert abs(convert_pressure(0.250, "Torr", "Pa") - 33.3306) < 1e-3
+assert abs(convert_pressure(5.0, "bar", "bar") - 5.0) < 1e-12
+assert raises(ValueError, convert_pressure, 1.0, "psi", "bar")
+assert raises(ValueError, convert_pressure, 1.0, "bar", "mmHg")
+```
+model:
+```python
+PASCALS = {"Pa": 1.0, "kPa": 1000.0, "bar": 1.0e5, "atm": 101325.0, "Torr": 101325.0 / 760}
+
+def convert_pressure(value, old, new):
+    """Convert a pressure from the unit old to the unit new, by way of pascals."""
+    for unit in (old, new):
+        if unit not in PASCALS:
+            raise ValueError(f"unknown pressure unit {unit!r}")
+    return value * PASCALS[old] / PASCALS[new]
+```
+hint: Go by way of pascals: first find the pressure in pascals, then ask how many of the new unit that is.
+hint: Test `unit not in PASCALS` for both names before you look anything up; a missing key would otherwise raise `KeyError`.
+solution: Multiplying by the size of the old unit gives pascals, and dividing by the size of the new unit gives the answer. One common unit in the middle means five entries cover all twenty-five conversions. Refusing an unknown unit with a clear message is better than guessing what it meant.
+
+@quiz mc
+prompt: A simulated titration adds 0.1 mL of titrant at a time and should stop at 1.0 mL:
+
+```python
+v = 0.0
+while v != 1.0:
+    v = v + 0.1
+```
+
+It never stops. Which change makes the loop take exactly ten steps?
+choice*: Loop `for k in range(10)` and set `v = 0.1 * (k + 1)`
+choice: Keep the loop as it is and change its test to `while v < 1.0`
+choice: Keep the loop as it is and change its test to `while round(v) != 1`
+choice: Write the start as `v = 0.00` and the step as `0.10`, with two decimals
+hint: After ten additions `v` is `0.9999999999999999`. Follow each version through the ninth, tenth and eleventh steps.
+hint: `round(v)` with no second argument gives the nearest whole number. When does it first become 1?
+solution: Count with integers and compute the volume from the count: ten passes, and the small errors do not build up. With `v < 1.0` the value after ten steps, 0.9999999999999999, is still below 1.0, so an eleventh step takes the volume to 1.1 mL. With `round(v) != 1` the loop stops after six steps, because 0.6 already rounds to 1. Writing `0.10` for `0.1` changes nothing: both are the same float.
+
+@quiz num
+prompt: A program computes the energy of a photon as `E = h * c / wavelength` with `h = 6.626e-34` (J·s), `c = 2.998e8` (m/s) and `wavelength = 589` for the yellow light of a sodium lamp, and prints `3.37e-28`. The wavelength was meant in nanometers. What is the correct energy of one mole of these photons, in kJ/mol? Use $N_\mathrm{A} = 6.022\times10^{23}\ \mathrm{mol^{-1}}$ and give three significant figures.
+answer: 203.1
+unit: kJ/mol
+tol: 1%
+check: 6.626e-34 * 2.998e8 / 589e-9 * 6.022e23 / 1000
+hint: With `h` in J·s and `c` in m/s, the wavelength has to be in meters. By what factor is the printed number wrong?
+hint: Correct the energy of one photon, multiply by the Avogadro constant, and convert joules to kilojoules.
+solution: The program took 589 nm for 589 m, so its answer is too small by $10^{9}$: one photon carries $3.373\times10^{-19}$ J. A mole of them carries $3.373\times10^{-19} \times 6.022\times10^{23} = 2.031\times10^{5}$ J, or 203 kJ. That is the size of a weak chemical bond, as it should be for visible light; the uncorrected value, 0.0000002 kJ/mol, should have looked wrong at once.

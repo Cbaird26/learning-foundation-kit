@@ -1,0 +1,288 @@
+@lesson
+title: Statistics of measurements: mean, standard deviation, confidence intervals and outliers
+summary: Compute the mean, the standard deviation and a confidence interval for replicate measurements, find out by simulation what the interval promises, and test a suspected outlier without deceiving yourself.
+objective: Write functions for the mean, the sample standard deviation and the confidence interval of a mean, and compare them with the `chem` module.
+objective: Explain what 95% confidence means, and why a few replicates need Student's t.
+objective: Compare a mean with an accepted value, and tell random scatter from bias.
+objective: Apply Dixon's Q test to a suspected outlier, and report what was done with the value.
+reading: LibreTexts, Analytical Chemistry 2.1 (David Harvey), chapter 4 (Evaluating Analytical Data), section 4.6 (Statistical Methods for Normal Distributions), for confidence intervals, comparisons and outliers.
+
+@article
+Four determinations of calcium in a bottled water give 78.4, 77.9, 78.8 and 78.1 mg/L. The label says 80. Is the label wrong for this bottle, or is a difference of 1.7 mg/L no more than the scatter of the method? A mean cannot answer that. A mean with an honest uncertainty can.
+
+### Three numbers from a list
+
+The **mean** $\bar x$ estimates the value the method is measuring. The **sample standard deviation** describes how far single results scatter around it:
+
+$$s = \sqrt{\frac{\sum_i (x_i - \bar x)^2}{n-1}}$$
+
+The divisor is $n-1$ and not $n$, because the deviations are taken from the mean of the same data. That mean lies closer to the data than the true value does, and dividing by $n-1$ makes up for it.
+
+The mean of $n$ results scatters less than a single result does, by a factor of $\sqrt n$. A **confidence interval** puts a range on it:
+
+$$\bar x \pm \frac{t\,s}{\sqrt n}$$
+
+The multiplier $t$ comes from Student's distribution with $n-1$ degrees of freedom. If $s$ were known exactly, 1.96 would do for 95% confidence. But $s$ has been estimated from the same few results and may be far too small by luck, so the multiplier has to be larger: 12.71 for 2 results, 4.30 for 3, 3.18 for 4, 2.78 for 5 and 2.26 for 10.
+
+```python
+import math
+import chem
+
+def mean(xs):
+    return math.fsum(xs) / len(xs)
+
+def stdev(xs):
+    """Sample standard deviation, with n - 1 in the denominator."""
+    m = mean(xs)
+    return math.sqrt(math.fsum((x - m) ** 2 for x in xs) / (len(xs) - 1))
+
+calcium = [78.4, 77.9, 78.8, 78.1]                       # mg/L
+n = len(calcium)
+t = chem.t_critical(n - 1, 0.95)
+half = t * stdev(calcium) / math.sqrt(n)
+print(f"mean {mean(calcium):.2f}, s = {stdev(calcium):.3f}, t = {t:.3f}, half-width {half:.3f}")
+
+m, h = chem.confidence_interval(calcium, 0.95)
+print(f"module: {m:.2f} +/- {h:.3f}")
+```
+
+The interval is 78.3 ± 0.6 mg/L, from 77.7 to 78.9. The label's 80 lies well outside it, so scatter does not explain the difference. (The standard library has `statistics.stdev`, which also divides by $n-1$; `statistics.pstdev` divides by $n$ and is not for samples.)
+
+### What does 95% promise?
+
+Ask a computer to make the same kind of measurement two thousand times, from a population whose true value we have chosen, and count how often the interval contains it:
+
+```python
+import random
+import chem
+
+rng = random.Random(5)
+t = chem.t_critical(3, 0.95)
+hits = 0
+for _ in range(2000):
+    xs = [rng.gauss(50.0, 0.8) for _ in range(4)]
+    half = t * chem.stdev(xs) / 2                        # the square root of 4 is 2
+    hits += abs(chem.mean(xs) - 50.0) <= half
+print(hits / 2000)
+```
+
+The fraction comes out near 0.95. That is the promise: it is about the *procedure*, which catches the true value in about 95 of 100 uses. Put 1.96 in place of $t$ and the fraction falls to about 0.86, so an analyst who uses 1.96 with four results is wrong almost three times as often as claimed.
+
+The simulation also shows what is not promised. Its population was centered on the true value. A real method may be biased, by an impure standard or a miscalibrated pipet, and then the interval closes in on the wrong number. More replicates make it narrower, not truer. Only a comparison with something known, such as a certified reference material, can show a bias.
+
+### A value that does not fit
+
+**Dixon's Q test** compares the gap between a suspect and its nearest neighbor with the range of all the data:
+
+$$Q = \frac{\text{gap}}{\text{range}}$$
+
+If $Q$ exceeds the critical value for $n$ results (0.829 for 4, 0.710 for 5 and 0.625 for 6, at 95% confidence), a gap that large would be rare in normal data. The test takes the largest or the smallest value as the suspect and is meant to be used once. It assumes a normal distribution, and with three or four results it has little power. Most of all, it cannot say *why* a value is odd. If you find the cause, the cause is the reason to leave the value out. If you find none, report the result with the value and without it.
+
+### Reporting
+
+Give the half-width one or two significant figures, and round the mean to the same decimal place. State the confidence level and $n$: "78.3 ± 0.6 mg/L (95% confidence, $n = 4$)". Without those two, the number after ± could mean anything. The [replicate statistics tool](#tools-stats) does these calculations and tests in the page.
+
+@example
+title: A mean and its interval by hand
+problem: Five determinations of manganese in a steel give 1.36, 1.34, 1.39, 1.35 and 1.36% by mass. Find the 95% confidence interval. Use $t = 2.776$ for 4 degrees of freedom.
+step: The mean is $6.80/5 = 1.360\%$.
+step: The deviations are 0.00, −0.02, +0.03, −0.01 and 0.00. Their squares add up to $0.0004 + 0.0009 + 0.0001 = 0.0014$.
+step: $s = \sqrt{0.0014/4} = 0.0187\%$, the scatter of single results.
+step: The half-width is $2.776 \times 0.0187/\sqrt5 = 0.0232\%$, which is rounded to 0.02%.
+answer: 1.36 ± 0.02% manganese (95% confidence, $n = 5$).
+
+@example
+title: A suspect among six
+problem: Six titrations of a hydrochloric acid solution give 0.1012, 0.1009, 0.1014, 0.1011, 0.1010 and 0.1026 mol/L. Is the last one an outlier at 95% confidence, where the critical value of $Q$ for six results is 0.625?
+step: Sort: 0.1009, 0.1010, 0.1011, 0.1012, 0.1014, 0.1026. The suspect is the largest value; its nearest neighbor is 0.1014.
+step: The gap is 0.0012 and the range is 0.0017, so $Q = 0.0012/0.0017 = 0.71$.
+step: 0.71 is larger than 0.625, so a gap like this would seldom appear in six results from one normal distribution. The test marks the value. It does not explain it.
+step: See what is at stake. With the value the mean is 0.1014 mol/L; without it, 0.1011. The analyst looks at the notebook for that run. If it records an overshot end point, the value goes, for that reason. If it records nothing, both means are reported.
+answer: Yes, the test marks 0.1026 mol/L as an outlier ($Q = 0.71 > 0.625$). Whether to leave it out depends on finding a cause.
+
+@mistakes
+- Dividing by $n$ in the standard deviation of a sample, which makes a small set look more precise than it is.
+- Reporting $s$ as the uncertainty of the mean. $s$ describes single results; the mean is better by a factor of $\sqrt n$.
+- Using 1.96, or 2, as the multiplier for three or four results.
+- Running an outlier test again and again on what remains, until the data look tidy.
+
+@practice table
+prompt: Four determinations of dissolved oxygen in a stream give 8.42, 8.36, 8.51 and 8.39 mg/L. Complete the worksheet. Use $t = 3.182$ for 3 degrees of freedom at 95% confidence. Round each entry as its row asks, but carry the unrounded values forward.
+header: Quantity | Value (mg/L)
+cells: Mean (two decimal places) | {{8.42}}
+cells: Sample standard deviation (four decimal places) | {{0.0648}}
+cells: Standard deviation of the mean, $s/\sqrt n$ (four decimal places) | {{0.0324}}
+cells: Half-width of the 95% interval (two decimal places) | {{0.10}}
+check: (lambda xs: [chem.mean(xs), chem.stdev(xs), chem.stdev(xs) / 2, 3.182 * chem.stdev(xs) / 2])([8.42, 8.36, 8.51, 8.39])
+hint: The deviations from the mean are 0.00, −0.06, +0.09 and −0.03.
+hint: The squares of the deviations add up to 0.0126. Divide by $n - 1$ and take the square root.
+solution: The mean is $33.68/4 = 8.42$. The squared deviations add up to $0.0036 + 0.0081 + 0.0009 = 0.0126$, so $s = \sqrt{0.0126/3} = 0.0648$. The mean is better than a single result by $\sqrt4 = 2$, which gives 0.0324, and the half-width is $3.182 \times 0.0324 = 0.10$. The report is 8.42 ± 0.10 mg/L (95% confidence, $n = 4$).
+
+@practice num
+prompt: Five replicates of a nitrate determination give a certain half-width for the 95% confidence interval. The analyst plans to make twenty replicates next time and expects the same standard deviation. By what factor will the half-width shrink (old half-width divided by new)? Use $t = 2.776$ for 4 degrees of freedom and 2.093 for 19. Give two decimal places.
+answer: 2.653
+tol: 0.01
+check: (2.776 / math.sqrt(5)) / (2.093 / math.sqrt(20))
+hint: Write the half-width for each case as $t s/\sqrt n$ and divide one by the other. The standard deviation cancels.
+hint: Two things change: the square root of $n$ and the value of $t$.
+solution: The factor is $\dfrac{2.776/\sqrt5}{2.093/\sqrt{20}} = \dfrac{2.776}{2.093}\sqrt4 = 1.326 \times 2 = 2.65$. Four times the work gives twice the precision through $\sqrt n$, and a further 33% because $s$ is better known. From 20 to 80 replicates $t$ hardly changes, and only the factor of 2 is left.
+
+@practice code
+prompt: A laboratory measures many samples two or three times each. One pair says little about the scatter of the method, but all of them together say a lot. Write `pooled_stdev(groups)` for a list of lists of replicate results:
+
+$$s_\mathrm{pooled} = \sqrt{\frac{\sum_\text{groups} \sum_i (x_i - \bar x_\text{group})^2}{N - k}}$$
+
+where $N$ is the total number of results and $k$ the number of groups. Each deviation is taken from the mean of *its own* group. A group with a single result is allowed: it adds nothing to the sum but is counted in $N$ and $k$. If no group has two or more results, raise `ValueError`. Write it yourself, without `chem.pooled_stdev`.
+starter:
+```python
+import math
+
+def pooled_stdev(groups):
+    pass
+```
+tests:
+```python
+assert abs(pooled_stdev([[10.1, 10.3], [20.4, 20.0, 20.2]]) - 0.182574) < 1e-5
+assert abs(pooled_stdev([[78.4, 77.9, 78.8, 78.1]]) - 0.391578) < 1e-5
+assert abs(pooled_stdev([[5.0], [1.0, 1.2]]) - 0.141421) < 1e-5
+assert abs(pooled_stdev([[3.0, 3.0], [9.0, 9.0]])) < 1e-9
+assert raises(ValueError, pooled_stdev, [[1.0], [2.0]])
+```
+model:
+```python
+import math
+
+def pooled_stdev(groups):
+    """Standard deviation of a method, pooled over groups of replicate results."""
+    squares, results = 0.0, 0
+    for group in groups:
+        m = sum(group) / len(group)
+        squares += sum((x - m) ** 2 for x in group)
+        results += len(group)
+    freedom = results - len(groups)
+    if freedom == 0:
+        raise ValueError('no group has two or more results')
+    return math.sqrt(squares / freedom)
+```
+hint: Go through the groups one at a time. For each, find its mean, add its squared deviations to a running sum, and count its results.
+hint: The divisor is the number of results minus the number of groups. When is it zero?
+solution: Every group spends one degree of freedom on its own mean, so the divisor is $N - k$. Averaging the standard deviations of the groups instead gives 0.171 in the first test, because it lets a pair count as much as a set of three. Putting all the results into one list gives a much larger number, which measures the difference between the samples and not the scatter of the method.
+
+@practice code
+prompt: Write `q_test(values, q_critical)` for a list of at least three results in any order. The suspect is the smallest or the largest value, whichever lies farther from its nearest neighbor, and $Q$ is that gap divided by the range (largest minus smallest). Return the tuple `(suspect, q, reject)`, where `reject` is `True` when $Q$ is larger than `q_critical`. If all the values are equal, return `(value, 0.0, False)`. Do not change the list you are given, and do not use `chem.q_test`.
+starter:
+```python
+def q_test(values, q_critical):
+    pass
+```
+tests:
+```python
+suspect, q, reject = q_test([0.318, 0.322, 0.319, 0.341, 0.320], 0.710)
+assert suspect == 0.341 and abs(q - 0.826087) < 1e-5 and reject is True
+suspect, q, reject = q_test([7.91, 7.88, 7.52, 7.90], 0.829)
+assert suspect == 7.52 and abs(q - 0.923077) < 1e-5 and reject is True
+suspect, q, reject = q_test([12.1, 12.4, 12.2, 12.9], 0.829)
+assert suspect == 12.9 and abs(q - 0.625) < 1e-9 and reject is False
+assert q_test([5.0, 5.0, 5.0], 0.970) == (5.0, 0.0, False)
+data = [3.0, 1.0, 2.0]
+q_test(data, 0.970)
+assert data == [3.0, 1.0, 2.0]
+```
+model:
+```python
+def q_test(values, q_critical):
+    """Dixon's Q test: the suspect value, its Q, and whether Q exceeds the critical value."""
+    xs = sorted(values)
+    spread = xs[-1] - xs[0]
+    if spread == 0:
+        return xs[0], 0.0, False
+    low_gap, high_gap = xs[1] - xs[0], xs[-1] - xs[-2]
+    if high_gap >= low_gap:
+        suspect, gap = xs[-1], high_gap
+    else:
+        suspect, gap = xs[0], low_gap
+    q = gap / spread
+    return suspect, q, q > q_critical
+```
+hint: Work on `sorted(values)`, which is a new list. The two gaps to compare are at its two ends.
+hint: Test for a range of zero before you divide.
+solution: Sorting puts the two candidates at the ends, and the larger of the two end gaps names the suspect. The low suspect in the second test catches a program that looks only at the largest value. Using `sorted` and not `values.sort()` leaves the caller's data in the order in which they were measured, which may carry information of its own, such as a drift.
+
+@practice num
+prompt: A certified reference material contains 35.2 µg/g of copper. A new method gives 33.9, 34.6, 34.1, 34.8, 33.7 and 34.3 µg/g. Compute $t_\mathrm{exp} = |\bar x - \mu|\sqrt n/s$, where $\mu$ is the certified value and $s$ has $n-1$ in its denominator. Give two decimal places. (The critical value of $t$ for 5 degrees of freedom at 95% confidence is 2.571.)
+answer: 5.666
+tol: 0.01
+check: chem.t_test_mean([33.9, 34.6, 34.1, 34.8, 33.7, 34.3], 35.2)
+hint: Find the mean and the sample standard deviation first, and keep at least four figures.
+hint: The mean is 34.233 and the squared deviations add up to 0.8733.
+solution: $\bar x = 205.4/6 = 34.233$ and $s = \sqrt{0.8733/5} = 0.4179$, so $t_\mathrm{exp} = |34.233 - 35.2| \times \sqrt6/0.4179 = 0.967 \times 2.449/0.4179 = 5.67$. That is far above 2.571, so scatter does not explain the difference: the method reads low by about 1.0 µg/g, or 3%. More replicates of the same method would not remove it. The analyst should look for lost copper, a wrong standard or an interference.
+
+@practice self
+prompt: Two laboratories analyze the same reference material, certified to contain 2.40% nickel. Laboratory A reports 2.314 ± 0.007% and laboratory B 2.41 ± 0.06%; both are 95% confidence intervals from five replicates. A manager wants to give all future work to laboratory A, "because its results are nearly ten times more precise". Advise the manager. Say what each interval shows, what each laboratory should do next, and which result you would rather have today.
+solution: Laboratory A is precise and biased. Its interval runs from 2.307 to 2.321% and does not come near the certified 2.40%. Its replicates agree with one another, but on a value that is 0.086 too low, twelve times the half-width of its interval. The interval covers random scatter only, so the ± 0.007 is no protection against a systematic error.
+
+Laboratory B is less precise, but its interval, 2.35 to 2.47%, contains the certified value. There is no evidence of bias, although a bias smaller than about 0.06 could hide in the scatter.
+
+A should look for the cause of its bias, such as an incomplete dissolution, a wrong standard or a dilution error, correct it, and show with the reference material that it is gone. Its good repeatability will make that easy to see. B should look for the source of its scatter, or run more replicates: four times as many would halve the interval or better.
+
+Today I would rather have B's result, because it is right within its stated uncertainty. In the longer run A's method may be the better one, since a bias with a known cause can be removed, and a tight method then gives tight and correct results.
+hint: Compare each interval with the certified value, not with the other laboratory.
+hint: Which kind of error does a confidence interval describe, and which kind does it leave out?
+rubric: States that A's interval excludes the certified value (a bias of about −0.09%) and that B's includes it.
+rubric: Explains that a confidence interval covers random scatter only, so high precision does not show freedom from bias.
+rubric: Gives each laboratory a sensible next step: find the systematic error; reduce the scatter or add replicates.
+rubric: Chooses a result for today with a reason, and allows that A's method could become the better one.
+
+@quiz code
+prompt: How many replicates does a plan need? Write `replicates_needed(s, target, confidence=0.95)` that returns the smallest number $n \ge 2$ for which $t\,s/\sqrt n$ is no larger than `target`, where `s` is the expected standard deviation and $t$ is the critical value for $n-1$ degrees of freedom. `chem.t_critical(df, confidence)` gives $t$.
+starter:
+```python
+import math
+import chem
+
+def replicates_needed(s, target, confidence=0.95):
+    pass
+```
+tests:
+```python
+assert replicates_needed(0.30, 0.25) == 9
+assert replicates_needed(2.0, 1.0) == 18
+assert replicates_needed(1.0, 1.0) == 7
+assert replicates_needed(1.0, 1.0, 0.99) == 11
+assert replicates_needed(0.05, 10.0) == 2
+```
+model:
+```python
+import math
+import chem
+
+def replicates_needed(s, target, confidence=0.95):
+    """Smallest number of replicates whose confidence interval is no wider than target."""
+    n = 2
+    while chem.t_critical(n - 1, confidence) * s / math.sqrt(n) > target:
+        n += 1
+    return n
+```
+hint: The unknown $n$ appears twice, in $\sqrt n$ and in the degrees of freedom of $t$, so no formula gives it directly. Try values one after another.
+hint: Start at $n = 2$ and go up while the half-width is still larger than the target.
+solution: The half-width falls steadily as $n$ grows, so the first value that meets the target is the smallest. Solving $n = (1.96\,s/\text{target})^2$ instead, as if $s$ were known exactly, gives 6 in place of 9 in the first test: a plan that would fall short. The answer is only as good as the guess for $s$, which usually comes from earlier work with the method.
+
+@quiz num
+prompt: An analyst has time for only two determinations and gets 10.12 and 10.26 mg/L. What is the half-width of the 95% confidence interval of the mean, in mg/L? Use $t = 12.706$ for 1 degree of freedom, and give two decimal places.
+answer: 0.89
+unit: mg/L
+tol: 0.005
+check: 12.706 * chem.stdev([10.12, 10.26]) / math.sqrt(2)
+hint: For two results, each deviation from the mean is half the difference between them.
+hint: Find $s$ with $n - 1 = 1$ in the denominator, then multiply by $t/\sqrt2$.
+solution: The mean is 10.19 and the deviations are ±0.07, so $s = \sqrt{2(0.07)^2/1} = 0.0990$ mg/L. The half-width is $12.706 \times 0.0990/\sqrt2 = 0.89$ mg/L. The two results differ by only 0.14, yet the interval is more than twelve times that difference in full width, because one degree of freedom says almost nothing about the scatter. A third determination would bring $t$ down from 12.7 to 4.3.
+
+@quiz mc
+prompt: Six determinations of an ester's hydrolysis constant give 4.21, 4.18, 4.25, 4.22, 4.19 and 4.41 (in units of $10^{-3}\ \mathrm{s^{-1}}$). For the last value $Q = 0.16/0.23 = 0.70$, above the critical value of 0.625 for six results. The notebook records nothing unusual about that run. What is the most defensible way to report the result?
+choice*: Give the mean with and without 4.41, and say that a Q test marks it and no cause was found
+choice: Leave 4.41 out without comment, because a value that fails the Q test is known to be wrong
+choice: Leave 4.41 out, then test the other five in the same way, and go on until no value is rejected
+choice: Keep 4.41 and do not mention the test, because a measured value must never be questioned
+hint: What does a Q test tell you about a value, and what does it leave open?
+hint: Which report would let a reader who disagrees with you work out the other answer?
+solution: The test says that such a gap is rare in normal data; it does not say that the run went wrong. With no cause on record, the open course is to give both means (4.24 with the value and 4.21 without) and the reason for the doubt. Leaving the value out in silence hides a decision from the reader. Repeating the test on what remains trims good data and makes the scatter look too small. Keeping the value without a word hides the doubt just as surely.

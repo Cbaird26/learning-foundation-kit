@@ -1,0 +1,367 @@
+@lesson
+title: Strings and parsing: chemical formulas, molar mass and percent composition
+summary: Write a program that reads a chemical formula letter by letter, brackets included, and turn the atom counts it finds into a molar mass and a percent composition.
+objective: State the grammar of a chemical formula and turn it into a loop that reads one piece at a time.
+objective: Handle brackets with a stack, and refuse a formula that breaks the rules.
+objective: Compute a molar mass and percent composition from atom counts, and compare them with the `chem` module.
+objective: Say which typing errors a parser can catch and which it cannot.
+reading: Charles J. Weiss, Scientific Computing for Chemists with Python (free online book), chapter 1 (Basic Python), the part on strings; then, as a look ahead, appendix 4 (Regular Expressions), another way to find patterns in text.
+
+@article
+Type `Co` and a chemist reads cobalt, 58.93 g/mol. Type `CO` and the same chemist reads carbon monoxide, 28.01 g/mol. One capital letter carries the difference. A program that is to compute a molar mass from typed text has to read the text by the rules a chemist uses without thinking about them. This week you write those rules down as code.
+
+### A formula is a string with a grammar
+
+- An element symbol is one capital letter, or a capital followed by one lowercase letter.
+- A whole number after a symbol says how many atoms. No number means one.
+- A number after a closing bracket multiplies everything inside the brackets.
+- A dot starts a separate part, such as the water of a hydrate, and a number at the start of a part multiplies all of it.
+
+Python's strings have the tests you need: `s[i]` is one character, `s[i:j]` a slice, and `s.isupper()`, `s.islower()` and `s.isdigit()` say what kind of character it is.
+
+### Read one piece at a time
+
+Start without brackets. The position `i` marks how far the reading has got; `j` runs ahead to find where a piece ends; then `i` catches up.
+
+```python
+def read_simple(formula):
+    """Atom counts for a formula without brackets, such as 'CH3CH2OH'."""
+    counts = {}
+    i = 0
+    while i < len(formula):
+        if not formula[i].isupper():
+            raise ValueError(f"expected an element symbol at {formula[i:]!r}")
+        j = i + 1
+        while j < len(formula) and formula[j].islower():
+            j += 1
+        symbol = formula[i:j]
+        i = j
+        while j < len(formula) and formula[j].isdigit():
+            j += 1
+        number = int(formula[i:j]) if j > i else 1
+        counts[symbol] = counts.get(symbol, 0) + number
+        i = j
+    return counts
+
+print(read_simple('CH3CH2OH'))
+```
+
+It prints `{'C': 2, 'H': 6, 'O': 1}`. Three details carry the chemistry. The inner loops collect *all* the digits, so 12 is not read as 1. An empty run of digits means one atom. And `counts.get(symbol, 0) + number` adds to what is already there, because a symbol may appear more than once. A position that only moves forward, and a decision made from the next character, is how most parsers work, whatever they read.
+
+### Brackets need a memory
+
+At an opening bracket the parser must put aside what it has counted and start afresh. At the closing bracket it multiplies the inner counts and adds them to what it put aside. The memory is a **stack**: a list whose last item is the group being read. `append` opens a new group, and `pop` takes the finished one off. For `Al2(SO4)3`:
+
+| Piece read | The stack after it |
+|---|---|
+| `Al2` | `[{Al: 2}]` |
+| `(` | `[{Al: 2}, {}]` |
+| `S`, then `O4` | `[{Al: 2}, {S: 1, O: 4}]` |
+| `)3` | `[{Al: 2, S: 3, O: 12}]` |
+
+The stack also finds mistakes. A closing bracket when only one group is on the stack was never opened; more than one group left at the end means a bracket was never closed. You will write this version yourself.
+
+### From counts to masses
+
+With $n_i$ atoms of an element of atomic weight $A_i$, the molar mass and the mass percent are
+
+$$M = \sum_i n_i A_i, \qquad w_i = 100\,\frac{n_i A_i}{M}.$$
+
+The site's `chem` module holds the IUPAC abridged atomic weights and has a parser of its own, which also reads square brackets, hydrates and charges:
+
+```python
+import chem
+counts = chem.parse_formula('Al2(SO4)3')
+M = sum(n * chem.atomic_weight(symbol) for symbol, n in counts.items())
+print(counts)
+print(f"by hand {M:.2f} g/mol, module {chem.molar_mass('Al2(SO4)3'):.2f} g/mol")
+for symbol, n in counts.items():
+    print(f"{symbol:2s} {100 * n * chem.atomic_weight(symbol) / M:6.2f} %")
+```
+
+Both routes give 342.13 g/mol, with 15.77% aluminum, 28.11% sulfur and 56.12% oxygen. The percentages add up to 100, which is a check worth writing into any program that computes a composition. The [formula tool](#tools-formula) does the same work with a table.
+
+### What a parser cannot know
+
+A parser refuses `h2o`, `Ca(OH2` and `Xy3`: each breaks a rule or names no element. It accepts `NaCl2`, which follows every rule and is the formula of no salt. A program that runs without an error has checked the grammar, not the chemistry. So test it first on compounds whose molar mass you know, and let it print what it understood (the counts, not only the final number) so that a person can catch what it cannot.
+
+@example
+title: Reading nested brackets by hand
+problem: Trace the stack for potassium ferrocyanide, `K4[Fe(CN)6]`, and find its molar mass. Use K 39.098, Fe 55.845, C 12.011, N 14.007.
+step: `K4` goes into the group at the bottom of the stack: `[{K: 4}]`.
+step: `[` opens a group and `Fe` goes into it: `[{K: 4}, {Fe: 1}]`. Then `(` opens a third group for `C` and `N`: `[{K: 4}, {Fe: 1}, {C: 1, N: 1}]`.
+step: `)6` closes the innermost group. Its counts are multiplied by 6 and added to the group *below it*, which belongs to the square bracket and not to potassium: `[{K: 4}, {Fe: 1, C: 6, N: 6}]`.
+step: `]` has no number after it, so its group is multiplied by 1 and joins the bottom one: `[{K: 4, Fe: 1, C: 6, N: 6}]`. One group is left, so every bracket was matched.
+step: $M = 4(39.098) + 55.845 + 6(12.011) + 6(14.007) = 156.392 + 55.845 + 72.066 + 84.042 = 368.345$ g/mol.
+answer: 4 K, 1 Fe, 6 C and 6 N; 368.345 g/mol.
+
+@example
+title: From percent composition to the purity of an ore
+problem: Malachite is $\mathrm{Cu_2CO_3(OH)_2}$. A crushed ore contains 48.3% copper by mass. If all of its copper is in malachite, what percent of the ore is malachite?
+step: Let the program find the mass percent of copper in the pure mineral, and divide:
+
+```python
+import chem
+copper_in_mineral = chem.percent_composition('Cu2CO3(OH)2')['Cu']
+print(f"{copper_in_mineral:.2f} % Cu in malachite")
+print(f"{100 * 48.3 / copper_in_mineral:.1f} % malachite in the ore")
+```
+step: The mineral is 57.48% copper, so the ore is $48.3/57.48 = 0.840$ malachite by mass.
+step: Check the assumption as well as the number. An ore above 57.48% copper would come out as more than 100% malachite. That would tell you that some of its copper is in another mineral, or that the analysis is wrong; the arithmetic alone would not object.
+answer: 84.0% malachite, if no other copper mineral is present.
+
+@mistakes
+- Treating a missing number as zero. In a formula, no number means one.
+- Reading a single digit after a symbol, so that a count of 12 or 22 is cut short. Loop until the digits end.
+- Multiplying only the last symbol before a closing bracket. The number after `)` belongs to everything inside.
+- Taking a formula the program accepts for the formula of a real compound. Grammar is all it checked.
+
+@practice table
+prompt: Fill in what a correct parser returns for each formula: the number of H atoms, the number of O atoms, and the total number of atoms of all elements. (A dot starts a separate part, and a number at the start of a part multiplies all of it.)
+header: Formula | H atoms | O atoms | All atoms
+cells: `(NH4)2HPO4` | {{9}} | {{4}} | {{16}}
+cells: `Fe(C2H3O2)3` | {{9}} | {{6}} | {{22}}
+cells: `MgSO4.7H2O` | {{14}} | {{11}} | {{27}}
+cells: `Al2(OH)4Si2O5` | {{4}} | {{9}} | {{17}}
+check: [v for f in ('(NH4)2HPO4', 'Fe(C2H3O2)3', 'MgSO4.7H2O', 'Al2(OH)4Si2O5') for c in [chem.parse_formula(f)] for v in (c['H'], c['O'], sum(c.values()))]
+hint: Multiply every symbol inside a bracket by the number after it, then add up symbols that occur in more than one place.
+hint: In `MgSO4.7H2O` the 7 multiplies both the hydrogen and the oxygen of the water, and the sulfate brings four more oxygens.
+solution: `(NH4)2HPO4` has 2 N, 8 + 1 = 9 H, 1 P and 4 O: 16 atoms. `Fe(C2H3O2)3` has 1 Fe, 6 C, 9 H and 6 O: 22. `MgSO4.7H2O` has 1 Mg, 1 S, 4 + 7 = 11 O and 14 H: 27. `Al2(OH)4Si2O5` has 2 Al, 4 H, 2 Si and 4 + 5 = 9 O: 17.
+
+@practice num
+prompt: Calcium iodate monohydrate, $\mathrm{Ca(IO_3)_2\cdot H_2O}$, is used to add iodine to animal feed. What percent of its mass is iodine? Use H 1.008, O 15.999, Ca 40.078 and I 126.90, and give the answer to two decimal places.
+answer: 62.223
+unit: %
+tol: 0.01
+check: 100 * 2 * 126.90 / (40.078 + 2 * 126.90 + 7 * 15.999 + 2 * 1.008)
+hint: Count the atoms of the whole formula first, the water included.
+hint: The formula holds 1 Ca, 2 I, 7 O and 2 H.
+solution: $M = 40.078 + 2(126.90) + 7(15.999) + 2(1.008) = 407.887$ g/mol, of which iodine is 253.80 g/mol. The mass percent is $100 \times 253.80/407.887 = 62.22\%$. Leaving out the water would give 65.1%, which would overstate the iodine in every bag weighed out.
+
+@practice text
+prompt: This reader of one-letter symbols has a fault. What does it print for 2-aminoethanol? Type the output exactly, one line per `print`.
+
+```python
+formula = 'HOCH2CH2NH2'
+counts = {}
+i = 0
+while i < len(formula):
+    symbol = formula[i]
+    i = i + 1
+    number = 1
+    if i < len(formula) and formula[i].isdigit():
+        number = int(formula[i])
+        i = i + 1
+    counts[symbol] = number
+print(counts)
+print(sum(counts.values()))
+```
+answer:
+```
+{'H': 2, 'O': 1, 'C': 1, 'N': 1}
+5
+```
+check: run("formula = 'HOCH2CH2NH2'\ncounts = {}\ni = 0\nwhile i < len(formula):\n    symbol = formula[i]\n    i = i + 1\n    number = 1\n    if i < len(formula) and formula[i].isdigit():\n        number = int(formula[i])\n        i = i + 1\n    counts[symbol] = number\nprint(counts)\nprint(sum(counts.values()))\n")
+hint: What happens to the count of hydrogen that is already in the dictionary when the program meets hydrogen again?
+hint: A dictionary prints its keys in the order in which they were first added: here H, O, C, N.
+solution: The line `counts[symbol] = number` replaces the old count instead of adding to it, so each element keeps only its last count: hydrogen ends with the 2 of the final `H2`, and carbon with 1. The program reports 5 atoms where the molecule has 11, and raises no error. The cure is `counts[symbol] = counts.get(symbol, 0) + number`.
+
+@practice code
+prompt: Write `count_atoms(formula)` that returns a dictionary of atom counts for a formula with round brackets, which may be nested. It reads grammar only: any capital letter, together with the lowercase letters right after it, counts as a symbol, so `Qq2(Xz3)2` gives `{'Qq': 2, 'Xz': 6}`. A number, if there is one, follows a symbol or a closing bracket. Raise `ValueError` for a character that cannot start a piece (such as a lowercase letter or a digit), for a closing bracket that was never opened, and for an opening bracket that is never closed. Dots, charges and square brackets do not occur.
+starter:
+```python
+def read_number(text, i):
+    """The whole number at position i (1 if there is none), and the position after it."""
+    j = i
+    while j < len(text) and text[j].isdigit():
+        j += 1
+    return (int(text[i:j]) if j > i else 1), j
+
+
+def count_atoms(formula):
+    pass
+```
+tests:
+```python
+assert count_atoms('C12H22O11') == {'C': 12, 'H': 22, 'O': 11}
+assert count_atoms('Co2(CO)8') == {'Co': 2, 'C': 8, 'O': 8}
+assert count_atoms('Cr(OC(NH2)2)6') == {'Cr': 1, 'O': 6, 'C': 6, 'N': 12, 'H': 24}
+assert count_atoms('Qq2(Xz3)2') == {'Qq': 2, 'Xz': 6}
+assert raises(ValueError, count_atoms, 'Mg(OH2')
+assert raises(ValueError, count_atoms, 'Mg(OH)2)')
+assert raises(ValueError, count_atoms, 'mgO')
+```
+model:
+```python
+def read_number(text, i):
+    """The whole number at position i (1 if there is none), and the position after it."""
+    j = i
+    while j < len(text) and text[j].isdigit():
+        j += 1
+    return (int(text[i:j]) if j > i else 1), j
+
+
+def count_atoms(formula):
+    """Atom counts for a formula whose round brackets may be nested."""
+    stack = [{}]
+    i = 0
+    while i < len(formula):
+        ch = formula[i]
+        if ch == '(':
+            stack.append({})
+            i += 1
+        elif ch == ')':
+            if len(stack) == 1:
+                raise ValueError(f"a bracket closes that was never opened in {formula!r}")
+            group = stack.pop()
+            times, i = read_number(formula, i + 1)
+            for symbol, n in group.items():
+                stack[-1][symbol] = stack[-1].get(symbol, 0) + n * times
+        elif ch.isupper():
+            j = i + 1
+            while j < len(formula) and formula[j].islower():
+                j += 1
+            symbol = formula[i:j]
+            n, i = read_number(formula, j)
+            stack[-1][symbol] = stack[-1].get(symbol, 0) + n
+        else:
+            raise ValueError(f"cannot read {ch!r} in {formula!r}")
+    if len(stack) != 1:
+        raise ValueError(f"a bracket is not closed in {formula!r}")
+    return stack[0]
+```
+hint: Keep a list of dictionaries, `stack = [{}]`. Every symbol you read is added to `stack[-1]`, the group being read.
+hint: On `(`, append an empty dictionary. On `)`, pop the last one, read the number after the bracket, multiply each count by it, and add the results to the new `stack[-1]`.
+hint: A closing bracket when the stack has one entry, or a stack with more than one entry at the end, means that the brackets do not match.
+solution: Three kinds of character can start a piece: `(`, `)` and a capital letter; anything else is refused. The stack does the bookkeeping. When a bracket closes, its counts go to the group just below it, so nesting to any depth needs no extra code. The two bracket tests cost one line each, and they turn a silent wrong answer into a message that names the formula.
+
+@practice code
+prompt: A crystalline hydrate is written with a dot, as in `CuSO4.5H2O`, and everything after the dot is water. Write `water_percent(formula)` that returns the mass percent of water in the hydrate: the loss of mass to expect when the solid is heated until it is dry. A formula with no dot has no water of crystallization, so return `0.0`. Use `chem.molar_mass`, which reads both `CuSO4.5H2O` and `CuSO4`.
+starter:
+```python
+import chem
+
+def water_percent(formula):
+    pass
+```
+tests:
+```python
+assert abs(water_percent('CuSO4.5H2O') - 36.077) < 0.001
+assert abs(water_percent('CoCl2.6H2O') - 45.431) < 0.001
+assert abs(water_percent('Na2CO3.H2O') - 14.528) < 0.001
+assert water_percent('KNO3') == 0.0
+```
+model:
+```python
+import chem
+
+def water_percent(formula):
+    """Mass percent of water of crystallization in a hydrate such as 'CuSO4.5H2O'."""
+    if '.' not in formula:
+        return 0.0
+    dry_salt = formula.split('.')[0]
+    whole = chem.molar_mass(formula)
+    return 100 * (whole - chem.molar_mass(dry_salt)) / whole
+```
+hint: The mass of the water is the molar mass of the hydrate minus that of the dry salt. No number of waters has to be read.
+hint: `'CuSO4.5H2O'.split('.')` gives `['CuSO4', '5H2O']`.
+solution: Splitting at the dot gives the dry salt, and the difference between the two molar masses is the water, however many molecules there are and even when no number is written. Dividing by the molar mass of the *hydrate* gives the fraction of the weighed solid that is lost. Dividing by that of the dry salt is the usual slip: it answers a different question.
+
+@practice self
+prompt: A stockroom program reads typed formulas with a parser that follows this week's rules and also looks every symbol up in the table of the elements. It prints a molar mass or an error. Four formulas were mistyped:
+
+| Intended | Typed |
+|---|---|
+| `NaHCO3` | `NaHC03` (a zero in place of the letter O) |
+| `Co(NO3)2` | `CO(NO3)2` |
+| `KMnO4` | `KMNO4` |
+| `Ba(OH)2` | `BaOH2` |
+
+For each one, say what the parser reads and whether it raises an error (no element has the symbol M). Then propose two checks that would catch the errors that slip through, and say what each check costs.
+solution: `NaHC03` is read as one Na, one H and three C (the digits `03` make the number 3): no error, and 60.03 g/mol in place of 84.01. `CO(NO3)2` is read as one C, seven O and two N: no error, and 152.02 g/mol in place of 182.94. `KMNO4` stops at M, which is not a symbol: an error, the only one of the four that is caught. `BaOH2` is read as one Ba, one O and two H: no error, and 155.35 g/mol in place of 171.34.
+
+Checks that would help. First, compare the result with the molar mass on the bottle or in a stockroom list, and refuse the entry when they differ by more than about 0.1 g/mol. This catches all three, but somebody has to supply the reference value for every compound. Second, print what was understood, such as "1 Na, 1 H, 3 C", and ask the user to confirm it. This costs a moment each time and depends on the user reading it. Third, refuse a number that begins with zero, since no subscript does. This is free and catches the zero typed for the letter O, but only that slip. A test for charge balance would catch more, but it needs a table of ions and their charges, and it could still pass a wrong compound that happens to balance.
+
+No check on the text alone is enough, because each accepted formula is grammatically correct.
+hint: Read each typed formula exactly as the rules say: a capital, a possible lowercase letter, then all the digits that follow.
+hint: What independent piece of information about a compound does a bottle in the stockroom carry?
+rubric: States correctly what the parser reads for each of the four typed formulas.
+rubric: Says that only `KMNO4` raises an error, and that the other three return a wrong molar mass silently.
+rubric: Proposes two workable checks, with what each catches and what it costs or misses.
+
+@quiz code
+prompt: Databases sort compounds by **Hill order**: if the formula contains carbon, carbon comes first, then hydrogen if there is any, then the other elements in alphabetical order; if there is no carbon, all the elements, hydrogen included, are in alphabetical order. A count of 1 is not written. Write `hill_formula(counts)` that turns a dictionary of atom counts into such a formula. Do it yourself, without `chem.hill`.
+starter:
+```python
+def hill_formula(counts):
+    pass
+```
+tests:
+```python
+assert hill_formula({'H': 6, 'O': 1, 'C': 2}) == 'C2H6O'
+assert hill_formula({'O': 4, 'S': 1, 'H': 2}) == 'H2O4S'
+assert hill_formula({'Cl': 1, 'C': 6, 'N': 1, 'Br': 1, 'H': 5}) == 'C6H5BrClN'
+assert hill_formula({'Cl': 4, 'C': 1}) == 'CCl4'
+assert hill_formula({'N': 1, 'H': 4, 'Br': 1}) == 'BrH4N'
+```
+model:
+```python
+def hill_formula(counts):
+    """A formula in Hill order from a dictionary of atom counts."""
+    order = sorted(counts)
+    if 'C' in counts:
+        first = [s for s in ('C', 'H') if s in counts]
+        order = first + [s for s in order if s not in ('C', 'H')]
+    return ''.join(s + (str(counts[s]) if counts[s] != 1 else '') for s in order)
+```
+hint: `sorted(counts)` gives the symbols in alphabetical order. That is already the answer when there is no carbon.
+hint: With carbon, build the list in two parts: C and H (if present) first, then the sorted symbols without them. Join symbol and count, and leave out a count of 1.
+solution: The only decision is the order of the symbols. Sorting settles the formulas without carbon, and moving C and H to the front settles the others. Hydrogen is moved only when carbon is present, which is why ammonium bromide comes out as `BrH4N`.
+
+@quiz code
+prompt: An elemental analysis gives the percent by mass of each element. Write `simplest_ratio(percents)` that returns the whole-number ratio of atoms as a dictionary. Divide each percent by the atomic weight, divide every result by the smallest one, and then multiply all of them by 1, 2, 3, ... up to 8, stopping at the first multiplier for which every ratio lies within 0.1 of a whole number. The atomic weights are in `WEIGHTS`. The data always reach a whole-number ratio.
+starter:
+```python
+WEIGHTS = {'H': 1.008, 'C': 12.011, 'N': 14.007, 'O': 15.999,
+           'K': 39.098, 'Cr': 51.996, 'Fe': 55.845}
+
+def simplest_ratio(percents):
+    pass
+```
+tests:
+```python
+assert simplest_ratio({'C': 40.0, 'H': 6.7, 'O': 53.3}) == {'C': 1, 'H': 2, 'O': 1}
+assert simplest_ratio({'Fe': 69.9, 'O': 30.1}) == {'Fe': 2, 'O': 3}
+assert simplest_ratio({'C': 74.0, 'H': 8.7, 'N': 17.3}) == {'C': 5, 'H': 7, 'N': 1}
+assert simplest_ratio({'K': 26.6, 'Cr': 35.4, 'O': 38.1}) == {'K': 2, 'Cr': 2, 'O': 7}
+```
+model:
+```python
+WEIGHTS = {'H': 1.008, 'C': 12.011, 'N': 14.007, 'O': 15.999,
+           'K': 39.098, 'Cr': 51.996, 'Fe': 55.845}
+
+def simplest_ratio(percents):
+    """Whole-number atom ratio from percent composition by mass."""
+    moles = {s: p / WEIGHTS[s] for s, p in percents.items()}
+    smallest = min(moles.values())
+    ratios = {s: n / smallest for s, n in moles.items()}
+    for k in range(1, 9):
+        if all(abs(k * r - round(k * r)) <= 0.1 for r in ratios.values()):
+            return {s: round(k * r) for s, r in ratios.items()}
+    raise ValueError('no whole-number ratio found')
+```
+hint: Take 100 g of compound, so that percents become grams, and turn the grams of each element into moles.
+hint: For each multiplier `k`, test `abs(k * r - round(k * r)) <= 0.1` for every ratio `r`; `all(...)` is true when the test holds for all of them.
+solution: The percents become moles, and dividing by the smallest puts them on a scale where one element is 1. Iron and oxygen then stand at 1 to 1.503. Rounding straight away would give FeO₂; multiplying by 2 gives 2 to 3.006, which is $\mathrm{Fe_2O_3}$. The tolerance has to be wide enough for the error of the analysis and narrow enough that 1.5 does not pass for a whole number.
+
+@quiz ms
+prompt: Someone runs a list of formulas through a program that turns every letter into a capital before a parser reads it. The one-letter element symbols are B, C, F, H, I, K, N, O, P, S, U, V, W and Y; the parser raises an error for any other single letter. Which of these formulas would then be read without an error, as a different set of elements?
+choice*: `SiC`, silicon carbide
+choice*: `CsI`, cesium iodide
+choice*: `NiS`, nickel(II) sulfide
+choice: `NaF`, sodium fluoride
+choice: `MgO`, magnesium oxide
+choice: `KBr`, potassium bromide
+hint: With no lowercase letters left, every letter is read as a symbol by itself.
+hint: Write each formula in capitals and look every letter up in the list of one-letter symbols.
+solution: In capitals silicon carbide becomes `SIC` (sulfur, iodine, carbon), cesium iodide becomes `CSI` (carbon, sulfur, iodine) and nickel sulfide becomes `NIS` (nitrogen, iodine, sulfur): each letter is a symbol, so all three are misread in silence. `NAF`, `MGO` and `KBR` contain A, M, G or R, which are no element's symbol, so they stop the program. The errors that raise no message are the dangerous ones.

@@ -1,0 +1,351 @@
+@lesson
+title: Lists, dictionaries and functions: the periodic table as data
+summary: Hold chemical data in lists and dictionaries chosen to fit the question, join two tables on the element symbol, and write functions that compute without changing the data they are given.
+objective: Choose between a list of records, a dictionary keyed by name and a dictionary of lists for a given question.
+objective: Join two tables on a shared key and add a computed column.
+objective: Write functions that take their data as arguments and leave them unchanged, and recognize the bugs that shared lists and dictionaries cause.
+objective: Handle a missing value on purpose instead of letting it pass as a number.
+reading: Charles J. Weiss, Scientific Computing for Chemists with Python (free online book), chapter 2 (Intermediate Python), the part on dictionaries, and chapter 1 (Basic Python), the part on creating functions.
+
+@article
+Gold and tungsten have almost the same density, 19.3 and 19.25 g/cm³ near room temperature. Which of them packs more atoms into a cubic centimeter? A table of densities does not say, and neither does a table of atomic weights. The answer takes both, joined on the element's symbol. Most work with chemical data is like this: small tables, a shared key, and a function that computes a new column.
+
+### Records, and a new column
+
+A **record** is a dictionary that holds the facts about one thing, each under its name. A list of records is a table. The function below joins a table of densities to the atomic weights in the `chem` module and adds the molar volume, $V_\mathrm{m} = M/\rho$:
+
+```python
+import chem
+
+densities = {'Al': 2.70, 'Fe': 7.87, 'W': 19.25, 'Au': 19.3}    # g/cm3
+
+def metal_records(densities):
+    """One record per metal: symbol, density (g/cm3) and molar volume (cm3/mol)."""
+    records = []
+    for symbol, density in densities.items():
+        volume = chem.atomic_weight(symbol) / density
+        records.append({'symbol': symbol, 'density': density, 'volume': volume})
+    return records
+
+table = metal_records(densities)
+for r in sorted(table, key=lambda r: r['volume']):
+    print(f"{r['symbol']:2s} {r['density']:6.2f} {r['volume']:6.2f}")
+```
+
+A mole of tungsten fills 9.55 cm³ and a mole of gold 10.21 cm³, so tungsten has about 7% more atoms in each cubic centimeter. Iron, with less than half the density of either, beats them both. `sorted` returns a new list in the order you ask for and leaves `table` as it was.
+
+### Let the question choose the structure
+
+| The question | The structure |
+|---|---|
+| What is the density of silver? | A dictionary keyed by symbol: one step, no search |
+| Which metals are denser than iron, densest first? | A list of records, filtered and sorted |
+| Which ions carry each charge? | A dictionary of lists, one list per charge |
+| What are the five readings of one sample? | A plain list of numbers |
+
+Building the third kind is a pattern worth knowing by heart. `setdefault` returns the list stored under a key, and first puts an empty one there if the key is new:
+
+```python
+ions = [('Na', 1), ('Ca', 2), ('Al', 3), ('K', 1), ('Mg', 2)]
+by_charge = {}
+for name, charge in ions:
+    by_charge.setdefault(charge, []).append(name)
+print(by_charge)
+```
+
+### Functions that leave their data alone
+
+`metal_records` takes what it needs as an argument, returns something new and changes nothing else. A function like that can be tested with one line and used again next week. Two features of Python work against it.
+
+**Assignment does not copy.** After `b = a`, both names refer to the same dictionary, and a change made through one is seen through the other. `dict(a)` and `list(a)` make a copy of the outer layer. If the values are themselves lists, those are still shared.
+
+**A default value is made once**, when Python reads the `def` line, and not at each call. With a number or a string this does no harm. A list or a dictionary used as a default keeps whatever earlier calls have put into it, so the second call does not start where the first one did.
+
+### A missing value is a fact
+
+Technetium has no stable isotope, so IUPAC lists no standard atomic weight for it:
+
+```python
+import chem
+print(chem.element('Fe'))
+print(chem.element('Tc'))
+```
+
+The second record ends with `'weight': None`. The program that uses it has to decide what to do: skip the element and say so, refuse with an error, or pass the `None` on. The one wrong choice is a zero, which passes through every later sum and product without an error. The same care is due when a key is in one table and missing from the other. Test for it with `in`, and report what did not match; a join that quietly drops rows changes the answer.
+
+@example
+title: A function that writes neutral salts
+problem: Write a function that returns the formula of the neutral salt of two ions, given a table of charges.
+step: Decide what the function needs: the charge on each ion, looked up by the ion's formula. That is a dictionary for the cations and one for the anions.
+step: State the rule. If the charges are $z_+$ and $-z_-$, the smallest neutral combination has $z_-/g$ cations and $z_+/g$ anions, where $g$ is the greatest common divisor of the two numbers.
+step: Give the writing of one ion with its subscript a function of its own, because brackets are needed only when an ion of several atoms is taken more than once:
+
+```python
+import math
+
+CATIONS = {'Na': 1, 'Mg': 2, 'Al': 3, 'NH4': 1}
+ANIONS = {'Cl': 1, 'O': 2, 'SO4': 2, 'PO4': 3}      # size of the negative charge
+
+def part(ion, n):
+    """An ion with its subscript, bracketed when it has several atoms."""
+    if n == 1:
+        return ion
+    several = sum(ch.isupper() for ch in ion) > 1
+    return f"({ion}){n}" if several else f"{ion}{n}"
+
+def salt(cation, anion):
+    """Formula of the neutral salt of two ions."""
+    g = math.gcd(CATIONS[cation], ANIONS[anion])
+    return part(cation, ANIONS[anion] // g) + part(anion, CATIONS[cation] // g)
+
+print(salt('Al', 'O'), salt('Mg', 'PO4'), salt('NH4', 'SO4'), salt('Mg', 'O'))
+```
+step: Test cases of each kind: charges that share a factor (`MgO`), a bracketed anion (`Mg3(PO4)2`), a bracketed cation (`(NH4)2SO4`).
+answer: The program prints `Al2O3 Mg3(PO4)2 (NH4)2SO4 MgO`. A pair missing from the tables stops with a `KeyError`, which is better than a guess.
+
+@example
+title: Totals by solute
+problem: A shelf holds 250.0 mL of 0.500 mol/L KBr, 100.0 mL of 0.100 mol/L KI and 50.0 mL of 2.00 mol/L KBr. How many moles of each salt are on the shelf?
+step: Each bottle is a record, and two bottles hold the same salt, so the result is a dictionary keyed by solute that is added to, bottle by bottle.
+step: Convert the volume to liters inside the loop, where it is used:
+
+```python
+bottles = [
+    {'solute': 'KBr', 'mol_per_L': 0.500, 'mL': 250.0},
+    {'solute': 'KI', 'mol_per_L': 0.100, 'mL': 100.0},
+    {'solute': 'KBr', 'mol_per_L': 2.00, 'mL': 50.0},
+]
+totals = {}
+for b in bottles:
+    moles = b['mol_per_L'] * b['mL'] / 1000
+    totals[b['solute']] = totals.get(b['solute'], 0) + moles
+for solute, moles in totals.items():
+    print(f"{solute}: {moles:.4f} mol")
+```
+step: Check by hand: $0.500 \times 0.2500 + 2.00 \times 0.0500 = 0.125 + 0.100 = 0.225$ mol of KBr.
+answer: 0.2250 mol of KBr and 0.0100 mol of KI.
+
+@mistakes
+- Sorting a table in place when the original order still matters. `sorted(table, key=...)` returns a new list; `table.sort(...)` rearranges the one you have.
+- Looking a key up with `table[key]` when it may be missing. Decide first whether a missing key is an error (let it raise) or a zero (`table.get(key, 0)`).
+- Writing the data into the function. A function that reads its table from an argument works for the next data set too.
+- Letting `0` stand for "not measured". Use `None`, and handle it where the value is used.
+
+@practice text
+prompt: A stock solution is kept as a dictionary of concentrations in mol/L. What does this program print? Type the output exactly, one line per `print`.
+
+```python
+stock = {'NaCl': 0.50, 'KCl': 0.10}
+diluted = stock
+for salt in diluted:
+    diluted[salt] = diluted[salt] / 10
+print(f"{stock['NaCl']:.3f}")
+
+second = dict(stock)
+second['KCl'] = 0
+second['LiCl'] = 0.20
+print(len(stock), f"{stock['KCl']:.3f}")
+```
+answer:
+```
+0.050
+2 0.010
+```
+check: run("stock = {'NaCl': 0.50, 'KCl': 0.10}\ndiluted = stock\nfor salt in diluted:\n    diluted[salt] = diluted[salt] / 10\nprint(f\"{stock['NaCl']:.3f}\")\nsecond = dict(stock)\nsecond['KCl'] = 0\nsecond['LiCl'] = 0.20\nprint(len(stock), f\"{stock['KCl']:.3f}\")\n")
+hint: How many dictionaries exist after the second line, one or two?
+hint: `dict(stock)` makes a copy, so changes made to `second` do not reach `stock`.
+solution: `diluted = stock` gives the same dictionary a second name, so the loop has diluted the stock itself: `0.050`. `dict(stock)` does make a new dictionary. Setting its KCl to zero and adding LiCl leave `stock` with two entries and 0.010 mol/L of KCl.
+
+@practice table
+prompt: A program joins a table of densities to a table of atomic weights and adds two columns: the molar volume in cm³/mol, and the number of atoms in 1 cm³ in units of $10^{22}$. Fill in both columns to two decimal places. Use $N_\mathrm{A} = 6.022\times10^{23}\ \mathrm{mol^{-1}}$, and compute each column from the data, not from the rounded value in the other column.
+header: Metal | Density (g/cm³) | Atomic weight (g/mol) | Molar volume (cm³/mol) | Atoms in 1 cm³ (10²²)
+cells: Zn | 7.14 | 65.38 | {{9.16}} | {{6.58}}
+cells: K | 0.862 | 39.098 | {{45.36}} | {{1.33}}
+cells: Ni | 8.908 | 58.693 | {{6.59}} | {{9.14}}
+check: [v for d, m in ((7.14, 65.38), (0.862, 39.098), (8.908, 58.693)) for v in (m / d, d / m * 6.022e23 / 1e22)]
+hint: Molar volume is the mass of a mole divided by the mass of a cubic centimeter.
+hint: A cubic centimeter holds $\rho/M$ moles of atoms. Multiply by $N_\mathrm{A}$ and divide by $10^{22}$.
+solution: Zinc: $65.38/7.14 = 9.16$ cm³/mol, and $7.14/65.38 \times 60.22 = 6.58$. Potassium: $39.098/0.862 = 45.36$ and $0.862/39.098 \times 60.22 = 1.33$. Nickel: $58.693/8.908 = 6.59$ and $8.908/58.693 \times 60.22 = 9.14$. Nickel holds almost seven times as many atoms per cubic centimeter as potassium, whose atoms are large and loosely packed.
+
+@practice code
+prompt: Write `limiting(amounts, coefficients)` that finds the limiting reactant. `amounts` maps each reactant to the moles available, and `coefficients` maps each reactant to its coefficient in the balanced equation. The reaction can run as many times as the smallest value of (moles available) / (coefficient); call that number the extent. Return the tuple `(reactant, extent)`. A reactant that is missing from `amounts` counts as zero moles.
+starter:
+```python
+def limiting(amounts, coefficients):
+    pass
+```
+tests:
+```python
+r, x = limiting({'Al': 0.50, 'Cl2': 0.60}, {'Al': 2, 'Cl2': 3})
+assert r == 'Cl2' and abs(x - 0.20) < 1e-9
+r, x = limiting({'C3H8': 0.30, 'O2': 1.2}, {'C3H8': 1, 'O2': 5})
+assert r == 'O2' and abs(x - 0.24) < 1e-9
+r, x = limiting({'N2': 1.0, 'H2': 4.5}, {'N2': 1, 'H2': 3})
+assert r == 'N2' and abs(x - 1.0) < 1e-9
+r, x = limiting({'H2': 1.0}, {'H2': 2, 'O2': 1})
+assert r == 'O2' and abs(x) < 1e-12
+```
+model:
+```python
+def limiting(amounts, coefficients):
+    """The limiting reactant and the extent of reaction it allows, in moles."""
+    extents = {s: amounts.get(s, 0) / n for s, n in coefficients.items()}
+    reactant = min(extents, key=extents.get)
+    return reactant, extents[reactant]
+```
+hint: Loop over `coefficients`, because it lists every reactant that is needed, even one you have none of.
+hint: Build a dictionary of extents first. `min(extents, key=extents.get)` then gives the key whose value is smallest.
+solution: Dividing each amount by its coefficient puts the reactants on the same scale, and the smallest quotient limits. Comparing the amounts themselves is the classic error: 0.50 mol of aluminum is less than 0.60 mol of chlorine, yet chlorine runs out first. Looping over `coefficients` with `amounts.get(s, 0)` handles a reactant nobody put in the flask.
+
+@practice code
+prompt: Write `ion_concentrations(salts, ions)` that returns the total concentration of every ion in a solution of several salts. `salts` maps each formula to its concentration in mol/L. `ions` maps each formula to a dictionary of the ions one formula unit releases, such as `{'Na+': 2, 'SO4^2-': 1}`. All the salts dissociate completely. Return a dictionary from ion to total concentration in mol/L, and do not change either argument.
+starter:
+```python
+def ion_concentrations(salts, ions):
+    pass
+```
+tests:
+```python
+IONS = {'NaCl': {'Na+': 1, 'Cl-': 1}, 'MgCl2': {'Mg^2+': 1, 'Cl-': 2},
+        'Na2SO4': {'Na+': 2, 'SO4^2-': 1}}
+mix = {'NaCl': 0.10, 'MgCl2': 0.050, 'Na2SO4': 0.020}
+c = ion_concentrations(mix, IONS)
+assert set(c) == {'Na+', 'Cl-', 'Mg^2+', 'SO4^2-'}
+assert abs(c['Na+'] - 0.14) < 1e-9
+assert abs(c['Cl-'] - 0.20) < 1e-9
+assert abs(c['SO4^2-'] - 0.020) < 1e-9
+assert mix == {'NaCl': 0.10, 'MgCl2': 0.050, 'Na2SO4': 0.020}
+assert ion_concentrations({}, IONS) == {}
+```
+model:
+```python
+def ion_concentrations(salts, ions):
+    """Total concentration of each ion (mol/L) in a solution of fully dissociated salts."""
+    totals = {}
+    for formula, conc in salts.items():
+        for ion, number in ions[formula].items():
+            totals[ion] = totals.get(ion, 0) + number * conc
+    return totals
+```
+hint: Use two loops, one inside the other: over the salts, and for each salt over the ions it releases.
+hint: Add `number * conc` to whatever `totals` already holds for that ion, starting from zero.
+solution: The two dictionaries are joined on the formula. Each salt contributes its concentration times the number of that ion in one formula unit, and `totals.get(ion, 0)` adds up an ion that comes from more than one salt. A new dictionary holds the result, so the caller's data are untouched. A salt with no entry in `ions` raises `KeyError`, which is right: its ions are unknown, not zero.
+
+@practice code
+prompt: A list of isotope records holds tuples `(symbol, mass, fraction)`: the element, the mass of one isotope in u, and its fraction of the atoms of that element. The isotopes of different elements may come in any order. Write `average_masses(records)` that returns a dictionary from symbol to average atomic mass (the sum of mass times fraction). If the fractions of any element do not add up to 1 within 0.001, raise `ValueError`: an isotope is missing.
+starter:
+```python
+def average_masses(records):
+    pass
+```
+tests:
+```python
+data = [('Cl', 34.96885, 0.7576), ('Cu', 62.92960, 0.6915), ('Cl', 36.96590, 0.2424),
+        ('Cu', 64.92779, 0.3085), ('F', 18.99840, 1.0)]
+m = average_masses(data)
+assert set(m) == {'Cl', 'Cu', 'F'}
+assert abs(m['Cl'] - 35.4529) < 0.0005
+assert abs(m['Cu'] - 63.5460) < 0.0005
+assert abs(m['F'] - 18.9984) < 0.0005
+assert raises(ValueError, average_masses, [('B', 10.01294, 0.199)])
+```
+model:
+```python
+def average_masses(records):
+    """Average atomic mass of each element from (symbol, isotope mass, fraction) records."""
+    sums, fractions = {}, {}
+    for symbol, mass, fraction in records:
+        sums[symbol] = sums.get(symbol, 0) + mass * fraction
+        fractions[symbol] = fractions.get(symbol, 0) + fraction
+    for symbol, total in fractions.items():
+        if abs(total - 1) > 0.001:
+            raise ValueError(f"the fractions of {symbol} add up to {total:.4f}")
+    return sums
+```
+hint: Keep two dictionaries keyed by symbol: the running sum of mass times fraction, and the running sum of the fractions.
+hint: The sums of the fractions can be tested only after the whole list has been read.
+solution: One pass over the list fills both dictionaries, whatever the order of the records. The test at the end finds a missing isotope. Without it, a table with only boron-10 would report an "average" of 1.99 u for boron, which is wrong but still a number, and a later calculation would use it.
+
+@practice self
+prompt: A classmate keeps buffer data (pKa at 25 °C) in two lists that match position by position, and wants the buffer with the lowest pKa:
+
+```python
+names = ['TRIS', 'acetate', 'HEPES', 'MES']
+pkas = [8.07, 4.76, 7.48, 6.10]
+pkas.sort()
+print(names[0], pkas[0])
+```
+
+It prints `TRIS 4.76`. Explain what went wrong, rearrange the data so that this kind of error cannot happen, and write one line that finds the buffer whose pKa is closest to 7.2 without changing the table.
+solution: `pkas.sort()` rearranges one list and not the other. The two lists were tied together only by position, and sorting broke the tie: every name now stands beside another buffer's pKa. Python cannot notice, because both lists are still valid.
+
+The cure is to keep the facts about one buffer in one object:
+
+`buffers = [{'name': 'TRIS', 'pKa': 8.07}, {'name': 'acetate', 'pKa': 4.76}, {'name': 'HEPES', 'pKa': 7.48}, {'name': 'MES', 'pKa': 6.10}]`
+
+Sorting or filtering this list moves whole records, so a name cannot part from its value. A dictionary, `{'TRIS': 8.07, ...}`, is just as safe and is better when the usual question is "what is the pKa of ...?".
+
+The closest to 7.2 is `min(buffers, key=lambda b: abs(b['pKa'] - 7.2))`, which returns the HEPES record (0.28 away; TRIS is 0.87 away and MES 1.10). `min` with a key reads the table and changes nothing.
+hint: What connects a name to its pKa in this program, and what does `sort` do to that connection?
+hint: `min(table, key=...)` returns the record for which the key function is smallest.
+rubric: Explains that sorting one of two parallel lists destroys the pairing, and that no error is raised.
+rubric: Proposes a structure that keeps each name with its value (a list of records, a list of tuples, or a dictionary).
+rubric: Gives a working line that uses the distance from 7.2 as the key and does not sort in place; the result is HEPES.
+
+@quiz code
+prompt: A density can help to identify a metal. Write `identify(density, table)` where `table` maps symbols to densities in g/cm³. Return the symbol whose tabulated density is closest to the measured one, or `None` if even the closest differs from the measurement by more than 2 percent of the tabulated value.
+starter:
+```python
+def identify(density, table):
+    pass
+```
+tests:
+```python
+METALS = {'Al': 2.70, 'Zn': 7.14, 'Fe': 7.87, 'Ni': 8.91, 'Cu': 8.96, 'Ag': 10.49, 'Pb': 11.34}
+assert identify(7.85, METALS) == 'Fe'
+assert identify(11.2, METALS) == 'Pb'
+assert identify(8.95, METALS) == 'Cu'
+assert identify(9.7, METALS) is None
+assert identify(2.60, METALS) is None
+```
+model:
+```python
+def identify(density, table):
+    """Symbol of the metal whose density is closest, or None if none is within 2 percent."""
+    best = min(table, key=lambda symbol: abs(table[symbol] - density))
+    if abs(table[best] - density) > 0.02 * table[best]:
+        return None
+    return best
+```
+hint: `min(table, key=...)` runs over the symbols. What number should each symbol be judged by?
+hint: Find the closest symbol first, then test whether it is close enough.
+solution: The key function gives each symbol its distance from the measurement, and one further test decides whether the closest is close enough. Returning `None` says "no match", which a caller can test for; returning the nearest metal regardless would call a piece of brass "copper". Even a match has limits: nickel and copper differ by 0.6%, so a measurement good to 1% cannot tell them apart, whatever the function returns.
+
+@quiz mc
+prompt: This function should return the total mass of one sample's portions. It is right for the first sample and too large for every later one:
+
+```python
+def total_mass(portions, masses=[]):
+    for m in portions:
+        masses.append(m)
+    return sum(masses)
+```
+
+Which change cures it?
+choice*: Use `masses=None` in the header, and begin the body with `if masses is None: masses = []`
+choice: Use `masses=list()` in the header, so that a new empty list is made for each call of the function
+choice: Return `sum(list(masses))`, so that the function adds up a copy and not the list that it was given
+choice: Add the line `masses.clear()` after the `return`, so that the list is empty again for the next sample
+hint: When is the expression after `masses=` in the header evaluated, and how many times?
+hint: For each change, follow two calls in a row and ask which list the second call appends to.
+solution: The default list is made once, when the `def` line runs, and every call that gives no second argument appends to that same list. `None` cannot be appended to and holds nothing from earlier calls; with it as the default, the body makes a new list at each call. `list()` in the header is also evaluated only once. Adding up a copy does not empty the original. A line after `return` never runs.
+
+@quiz num
+prompt: A program mixes 20.0 mL of 0.150 mol/L $\mathrm{MgCl_2}$ with 30.0 mL of 0.100 mol/L NaCl and stores the concentration of each ion in a dictionary. What number should it hold for chloride, in mol/L? Take the volumes as additive and both salts as fully dissociated, and give three decimal places.
+answer: 0.180
+unit: mol/L
+tol: 0.0005
+check: (0.0200 * 0.150 * 2 + 0.0300 * 0.100) / 0.0500
+hint: Add up moles of chloride, not concentrations.
+hint: Each formula unit of $\mathrm{MgCl_2}$ releases two chloride ions. The volume of the mixture is 50.0 mL.
+solution: The first solution brings $0.0200 \times 0.150 \times 2 = 0.00600$ mol of chloride and the second $0.0300 \times 0.100 = 0.00300$ mol. In 0.0500 L that is $0.00900/0.0500 = 0.180$ mol/L. Adding the concentrations of the two solutions would ignore that each one was diluted by the other.

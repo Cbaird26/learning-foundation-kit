@@ -503,6 +503,16 @@ def edge_neighbors(val, ans, tols):
     return out
 
 
+def longest_key(choices, k):
+    """How long the right choice reads, and how long the longest wrong one does, in characters as they appear on the page."""
+    def shown(c):
+        c = re.sub(r'\{\{mol\s+\S+\s*(?:\|\s*([^}]*))?\}\}', lambda m: m.group(1) or 'structure', c)
+        c = re.sub(r'\\(mathrm|text|dfrac|frac|left|right|times|cdot|rightarrow|longrightarrow|rightleftharpoons|circ|quad|,|;|!)', '', c)
+        return len(re.sub(r'[\\${}^_*]', '', c).strip())
+    n = [shown(c) for c in choices]
+    return n[k], max(n[:k] + n[k + 1:])
+
+
 def telling_order(seq):
     """How the right columns run down a matrix item's rows, when they run in a way that gives the later rows away; else None."""
     n, k = len(seq), len(set(seq))
@@ -746,6 +756,10 @@ def check_item(item, where, errs, warns, batch):
         if len(set(c.strip() for c in ch)) != len(ch): errs.append(f'{key}: duplicate choices')
         if t == 'mc' and item.get('_ncorrect') != 1: errs.append(f'{key}: mc needs exactly one choice* (has {item.get("_ncorrect")})')
         if t == 'ms' and not item.get('_ncorrect'): errs.append(f'{key}: ms needs at least one choice*')
+        if t == 'mc' and NEW_COURSE[0] and isinstance(item.get('answer'), int) and 0 <= item['answer'] < len(ch):
+            n, m = longest_key(ch, item['answer'])
+            if n > 40 and n > 1.3 * m:
+                warns.append(f'{key}: the right choice is clearly the longest ({n} characters; the longest wrong one has {m}), so a learner who knows nothing would pick it: trim it, or give a wrong choice as much detail')
         for c in ch:
             if re.search(r'\b(all|none) of the above\b', c, re.I): errs.append(f'{key}: avoid "all/none of the above" (choices are shuffled)')
             if re.search(r'\{\{mol\s[^|}]*\|\s*(compound|structure|molecule|isomer|option|choice)\s+[A-Fa-f1-6]\s*\}\}', c):
@@ -916,6 +930,12 @@ def validate(code, only=None):
         n_case = sum(1 for L in lessons if L.get('_cases'))
         n_num = sum(1 for L in lessons if any(it['type'] in ('num', 'table') for it in items_of(L)))
         n_mol = sum(1 for L in lessons if any(it['type'] == 'mol' for it in items_of(L)))
+        mcs = [longest_key(it['choices'], it['answer']) for L in lessons for it in items_of(L)
+               if it['type'] == 'mc' and isinstance(it.get('answer'), int) and len(it.get('choices', [])) > 1]
+        n_long = sum(1 for a, b in mcs if a > b)
+        if len(mcs) >= 12 and n_long > 0.4 * len(mcs):
+            warns.append(f'course: the right choice is the longest one in {n_long} of {len(mcs)} mc items (chance would give about a quarter), '
+                         f'which a test-wise learner will notice: bring it under 40% by trimming right choices or filling out wrong ones')
         # L laboratory courses teach on records of supplied data; T, P, L and R courses need numbers in most lessons;
         # M structure-and-mechanism courses need structures to click in most lessons, and numbers in some
         need_case = {'L': 8}.get(prof, 0)
