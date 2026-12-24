@@ -1,0 +1,351 @@
+@lesson
+title: Linearized and nonlinear fitting: rate laws, Arrhenius plots and binding curves
+summary: Turn a curve into a straight line to choose a rate law and get a first estimate, then fit the curve itself by least squares, and know what each route does to the errors in the data.
+objective: Linearize a rate law, the Arrhenius equation and a binding curve, and read the parameters from slope and intercept.
+objective: Choose a reaction order from the residuals of competing plots.
+objective: Explain how a transformation changes the weight of each point.
+objective: Fit a nonlinear model with Gauss–Newton steps, from a starting value taken from the straight-line plot.
+reading: Charles J. Weiss, Scientific Computing for Chemists with Python (free online book), chapter 14 (Optimization & Root Finding), section 14.2 (Fitting Equations to Data).
+
+@article
+A compound reacts in solution. Its concentration is measured six times:
+
+| Time (s) | 0 | 50 | 100 | 200 | 300 | 400 |
+|---|---|---|---|---|---|---|
+| Concentration (mol/L) | 0.0998 | 0.0704 | 0.0539 | 0.0372 | 0.0281 | 0.0228 |
+
+What is the order of the reaction, and what is the rate constant? The points lie on a curve, and by eye one curve looks much like another. A straight line is easier to judge.
+
+### Make it straight
+
+Each integrated rate law becomes a line when the right function of the concentration is plotted against time:
+
+| Order | Plot against $t$ | Slope |
+|---|---|---|
+| 0 | $c$ | $-k$ |
+| 1 | $\ln c$ | $-k$ |
+| 2 (one reactant) | $1/c$ | $+k$ |
+
+So fit all three, and look at the residuals:
+
+```python
+import math
+import chem
+
+ts = [0, 50, 100, 200, 300, 400]
+cs = [0.0998, 0.0704, 0.0539, 0.0372, 0.0281, 0.0228]
+plots = {0: cs, 1: [math.log(c) for c in cs], 2: [1 / c for c in cs]}
+for order, ys in plots.items():
+    fit = chem.linear_fit(ts, ys)
+    signs = ['+' if y > fit['slope'] * t + fit['intercept'] else '-' for t, y in zip(ts, ys)]
+    print(order, f"r2 = {fit['r2']:.4f}", ''.join(signs), f"slope = {fit['slope']:.3g}")
+```
+
+For orders 0 and 1 the signs run `+----+`: those plots are curved. For order 2 they are mixed, and $r^2$ is 1.0000 to four places. The reaction is second order, with $k = 0.0848\ \mathrm{L\,mol^{-1}\,s^{-1}}$.
+
+The **Arrhenius equation** straightens in the same way: $\ln k = \ln A - (E_\mathrm{a}/R)(1/T)$, so $\ln k$ against $1/T$ has slope $-E_\mathrm{a}/R$ and intercept $\ln A$.
+
+### What the transformation does to the errors
+
+A small error $\delta c$ becomes $\delta c/c$ in $\ln c$ and $\delta c/c^2$ in $1/c$. Suppose every concentration above is uncertain by the same amount. In the plot of $1/c$ the last point is then uncertain by $(0.0998/0.0228)^2 = 19$ times as much as the first, and the ordinary fit counts them as equals. A straight-line plot is the right tool for choosing a model and for a first estimate. For the final parameters, weight the points or fit the curve itself.
+
+### Fit the curve itself
+
+Take a first-order decay whose starting concentration $c_0$ is known. The model is $c = c_0 e^{-kt}$, and the best $k$ makes $S = \sum (c_i - c_0 e^{-kt_i})^2$ smallest. No formula gives it, but any guess can be improved. A small change $\delta$ in $k$ changes the model at time $t_i$ by about $J_i\,\delta$, where $J_i = \partial c/\partial k = -t_i c_0 e^{-kt_i}$. The change that best accounts for the residuals $r_i$ is the slope of a line through the origin, $r_i \approx J_i\,\delta$:
+
+$$\delta = \frac{\sum J_i r_i}{\sum J_i^2}.$$
+
+Add $\delta$ to $k$, compute new residuals, and repeat until $\delta$ is negligible. This is the **Gauss–Newton method**.
+
+```python
+import math
+
+def fit_first_order(ts, cs, c0, k):
+    """Rate constant that minimizes the squared residuals; k is the starting value."""
+    for _ in range(50):
+        model = [c0 * math.exp(-k * t) for t in ts]
+        J = [-t * m for t, m in zip(ts, model)]
+        r = [c - m for c, m in zip(cs, model)]
+        step = sum(a * b for a, b in zip(J, r)) / sum(a * a for a in J)
+        k += step
+        if abs(step) < 1e-10 * abs(k):
+            break
+    return k
+
+ts = [2.0, 4.0, 6.0, 8.0, 10.0]                      # min
+cs = [0.0331, 0.0214, 0.0146, 0.0089, 0.0064]        # mol/L
+print(f"{fit_first_order(ts, cs, 0.0500, 0.30):.4f} per minute")
+```
+
+It gives 0.2092 min⁻¹ after a few steps from 0.30. Started from 2.0, the same loop runs off to a negative rate constant. The starting value matters, and the straight-line plot supplies a good one.
+
+### Binding curves
+
+When a ligand binds to one kind of site, the signal rises toward a limit: $S = S_\mathrm{max}[\mathrm{L}]/(K_\mathrm{d} + [\mathrm{L}])$, where $[\mathrm{L}]$ is the free ligand and $K_\mathrm{d}$ the concentration that fills half the sites. This is the shape of the Michaelis–Menten equation, so `chem.mm_fit` fits it with Gauss–Newton steps in both parameters. The old way was to plot $1/S$ against $1/[\mathrm{L}]$:
+
+```python
+import chem
+L = [1, 2, 5, 10, 20, 50]                            # µmol/L
+S = [0.125, 0.195, 0.380, 0.562, 0.708, 0.866]
+for name, fit in (('curve', chem.mm_fit), ('reciprocal', chem.lineweaver_burk)):
+    s_max, kd = fit(L, S)
+    print(f"{name:10s} Smax {s_max:.2f}, Kd {kd:.1f}")
+```
+
+The curve gives $K_\mathrm{d} = 8.0$ µmol/L and the reciprocal plot 6.2. The data were made from $S_\mathrm{max} = 1.00$ and $K_\mathrm{d} = 8.0$, with small errors. One of them, 0.014 too high at the lowest concentration, is stretched by the reciprocal until it steers the whole line.
+
+@example
+title: An activation energy from four rate constants
+problem: A first-order rate constant is $3.10\times10^{-4}$, $8.90\times10^{-4}$, $2.38\times10^{-3}$ and $5.95\times10^{-3}\ \mathrm{s^{-1}}$ at 15, 25, 35 and 45 °C. Find $E_\mathrm{a}$ and $A$, with $R = 8.314\ \mathrm{J\,mol^{-1}\,K^{-1}}$.
+step: Convert at the door: the temperatures are 288.15, 298.15, 308.15 and 318.15 K. An Arrhenius plot needs $1/T$ in kelvin.
+step: Fit $\ln k$ against $1/T$:
+
+```python
+import math
+import chem
+T = [t + 273.15 for t in (15, 25, 35, 45)]
+k = [3.10e-4, 8.90e-4, 2.38e-3, 5.95e-3]
+fit = chem.linear_fit([1 / t for t in T], [math.log(v) for v in k])
+print(f"slope {fit['slope']:.0f} K, intercept {fit['intercept']:.2f}")
+print(f"Ea = {-fit['slope'] * 8.314 / 1000:.1f} kJ/mol, A = {math.exp(fit['intercept']):.2g} per second")
+```
+step: The slope is −9030 K, so $E_\mathrm{a} = 9030 \times 8.314 = 75\,100$ J/mol, or 75.1 kJ/mol.
+step: The intercept, 23.26, belongs to $1/T = 0$, an infinite temperature, far outside the data. A small change of slope moves it a lot, and the exponential magnifies that. So $A = 1.3\times10^{10}\ \mathrm{s^{-1}}$ is known much less well than $E_\mathrm{a}$.
+answer: $E_\mathrm{a} = 75.1$ kJ/mol and $A \approx 1.3\times10^{10}\ \mathrm{s^{-1}}$.
+
+@example
+title: One Gauss–Newton step by hand
+problem: A first-order decay starts from $c_0 = 1.000$ mol/L (exact) and is 0.620 mol/L at 1 min and 0.360 mol/L at 2 min. Improve the guess $k = 0.400\ \mathrm{min^{-1}}$ by one step.
+step: The model at the guess gives $e^{-0.400} = 0.6703$ and $e^{-0.800} = 0.4493$. The residuals are $0.620 - 0.6703 = -0.0503$ and $0.360 - 0.4493 = -0.0893$.
+step: The derivatives $J = -t\,c$ are $-0.6703$ and $-0.8987$.
+step: $\sum J r = 0.0337 + 0.0803 = 0.1140$ and $\sum J^2 = 0.4493 + 0.8076 = 1.2569$, so $\delta = 0.1140/1.2569 = 0.0907$.
+step: The new value is $0.400 + 0.091 = 0.491\ \mathrm{min^{-1}}$. The model fell too slowly, so the step raises $k$, as it should. The sum of squares drops from 0.0105 to 0.0003.
+answer: $k = 0.491\ \mathrm{min^{-1}}$. Further steps settle at 0.497.
+
+@mistakes
+- Using degrees Celsius in $1/T$. The plot may still look fairly straight, and the slope means nothing.
+- Choosing an order because its $r^2$ is highest, without looking at the residuals or at how far the reaction was followed.
+- Starting a nonlinear fit from an arbitrary value and believing whatever it returns. Start from the linear plot, and try a second start.
+- Reporting the intercept of an Arrhenius plot as $A$. The intercept is $\ln A$.
+
+@practice table
+prompt: The concentration of a hydrogen peroxide solution over a catalyst is followed for 30 minutes. Fill in the values for a first-order plot (three decimal places) and a second-order plot (two decimal places).
+header: Time (min) | $c$ (mol/L) | $\ln c$ | $1/c$ (L/mol)
+cells: 0 | 0.800 | {{-0.223}} | {{1.25}}
+cells: 10 | 0.566 | {{-0.569}} | {{1.77}}
+cells: 20 | 0.400 | {{-0.916}} | {{2.50}}
+cells: 30 | 0.284 | {{-1.259}} | {{3.52}}
+check: [v for c in (0.800, 0.566, 0.400, 0.284) for v in (math.log(c), 1 / c)]
+hint: Use the natural logarithm. The logarithm of a number below 1 is negative.
+hint: When the table is full, compare the steps from row to row in each column. A straight line has equal steps.
+solution: The steps in $\ln c$ are −0.346, −0.347 and −0.343: equal within the scatter, so the first-order plot is straight, with $k \approx 0.0345\ \mathrm{min^{-1}}$. The steps in $1/c$ are 0.52, 0.73 and 1.02, which grow steadily, so the second-order plot is curved. The concentration also halves in the first 20 minutes, and a first-order reaction would halve it again in the next 20.
+
+@practice num
+prompt: An older paper plots $\log_{10} k$ (base ten) against $1000/T$, with $T$ in kelvin, and reports a slope of −4.15 K. What is the activation energy in kJ/mol? Use $R = 8.314\ \mathrm{J\,mol^{-1}\,K^{-1}}$ and give one decimal place.
+answer: 79.45
+unit: kJ/mol
+tol: 0.1
+check: 4.15 * 1000 * math.log(10) * 8.314 / 1000
+hint: Turn both axes into those of the usual plot. $\ln k = 2.3026 \log_{10} k$, and the horizontal axis is 1000 times $1/T$.
+hint: The slope of $\ln k$ against $1/T$ is $-4.15 \times 1000 \times 2.3026$ K.
+solution: The slope of $\ln k$ against $1/T$ is $-4.15 \times 1000 \times 2.3026 = -9556$ K. So $E_\mathrm{a} = 9556 \times 8.314 = 79\,450$ J/mol, or 79.4 kJ/mol. Forgetting the factor 2.3026 would give 34.5 kJ/mol, a believable number, which is why the axes of a published plot have to be read with care.
+
+@practice code
+prompt: If a rate follows $v = k\,c^n$, then $\ln v = \ln k + n \ln c$: a straight line whose slope is the order. Write `power_law(concs, rates)` that takes initial concentrations and initial rates, fits this line with `chem.linear_fit(xs, ys)` (a dictionary with the keys `'slope'` and `'intercept'`), and returns the tuple `(n, k)`.
+starter:
+```python
+import math
+import chem
+
+def power_law(concs, rates):
+    pass
+```
+tests:
+```python
+concs = [0.050, 0.100, 0.200, 0.400]
+n, k = power_law(concs, [0.030 * c ** 1.5 for c in concs])
+assert abs(n - 1.5) < 1e-9 and abs(k / 0.030 - 1) < 1e-9
+n, k = power_law(concs, [3.1e-4, 1.22e-3, 4.9e-3, 1.97e-2])
+assert abs(n - 1.99753) < 1e-4 and abs(k / 0.122310 - 1) < 1e-3
+n, k = power_law(concs, [2.0e-5, 2.0e-5, 2.0e-5, 2.0e-5])
+assert abs(n) < 1e-9 and abs(k / 2.0e-5 - 1) < 1e-9
+```
+model:
+```python
+import math
+import chem
+
+def power_law(concs, rates):
+    """Order n and rate constant k of v = k c**n, from a line through the logarithms."""
+    fit = chem.linear_fit([math.log(c) for c in concs], [math.log(v) for v in rates])
+    return fit['slope'], math.exp(fit['intercept'])
+```
+hint: Take logarithms of both lists before you fit.
+hint: The intercept is $\ln k$, not $k$.
+solution: The logarithms turn a power into a slope. The first test recovers an order of 1.5 exactly; the second, with some scatter, gives 1.998, and a chemist would call that second order. When the rate does not depend on the concentration, the slope is zero and $k$ is the rate itself. The unit of $k$ depends on the order, so report the two together.
+
+@practice code
+prompt: Write `arrhenius_fit(temps_C, ks, target_C)` for rate constants measured at several temperatures in °C. Fit $\ln k$ against $1/T$ ($T/\mathrm{K} = t/{}^\circ\mathrm{C} + 273.15$) with `chem.linear_fit(xs, ys)`, and return the tuple `(Ea, k_target)`: the activation energy in kJ/mol, and the rate constant that the line predicts at `target_C`. Use $R = 8.314\ \mathrm{J\,mol^{-1}\,K^{-1}}$.
+starter:
+```python
+import math
+import chem
+
+def arrhenius_fit(temps_C, ks, target_C):
+    pass
+```
+tests:
+```python
+def true_k(t_C):
+    return 2.0e11 * math.exp(-70000 / (8.314 * (t_C + 273.15)))
+
+Ea, k = arrhenius_fit([10, 20, 30, 40], [true_k(t) for t in (10, 20, 30, 40)], 25)
+assert abs(Ea - 70.0) < 1e-6
+assert abs(k / true_k(25) - 1) < 1e-6
+Ea, k = arrhenius_fit([10, 50], [true_k(10), true_k(50)], 37)
+assert abs(Ea - 70.0) < 1e-6 and abs(k / true_k(37) - 1) < 1e-6
+Ea, k = arrhenius_fit([20, 30, 40], [0.010, 0.010, 0.010], 60)
+assert abs(Ea) < 1e-9 and abs(k / 0.010 - 1) < 1e-9
+```
+model:
+```python
+import math
+import chem
+
+R = 8.314      # J/(mol K)
+
+def arrhenius_fit(temps_C, ks, target_C):
+    """Activation energy (kJ/mol), and the rate constant predicted at another temperature."""
+    inverse_T = [1 / (t + 273.15) for t in temps_C]
+    fit = chem.linear_fit(inverse_T, [math.log(k) for k in ks])
+    ln_k = fit['intercept'] + fit['slope'] / (target_C + 273.15)
+    return -fit['slope'] * R / 1000, math.exp(ln_k)
+```
+hint: Convert every temperature to kelvin, the target included, before taking a reciprocal.
+hint: The line predicts $\ln k$ at $1/T_\mathrm{target}$. Take the exponential at the end.
+solution: The slope is $-E_\mathrm{a}/R$ in kelvin, so $-\text{slope} \times R/1000$ is in kJ/mol. The predicted value comes from the line and not from $A$, so $A$ itself is never needed. Predicting at 25 °C from data between 10 and 40 °C is safe. At 200 °C the same line would return a number too, with nothing to support it.
+
+@practice code
+prompt: A reaction is second order in one reactant, and its starting concentration `c0` is known. The model and its derivative with respect to the rate constant are
+
+$$c = \frac{c_0}{1 + k c_0 t}, \qquad J = \frac{\partial c}{\partial k} = -\frac{c_0^2\,t}{(1 + k c_0 t)^2}.$$
+
+Write `fit_second_order(ts, cs, c0, k)` that starts from the guess `k` and repeats the Gauss–Newton step $\delta = \sum J_i r_i / \sum J_i^2$, where $r_i$ is the measured concentration minus the model. Stop when $|\delta|$ is less than $10^{-10}|k|$, or after 100 steps, and return the rate constant.
+starter:
+```python
+def fit_second_order(ts, cs, c0, k):
+    pass
+```
+tests:
+```python
+ts = [10, 20, 40, 80, 160]
+exact = [0.0400 / (1 + 0.62 * 0.0400 * t) for t in ts]
+assert abs(fit_second_order(ts, exact, 0.0400, 0.30) - 0.62) < 1e-6
+assert abs(fit_second_order(ts, exact, 0.0400, 1.0) - 0.62) < 1e-6
+measured = [0.0323, 0.0266, 0.0203, 0.0131, 0.0082]
+k = fit_second_order(ts, measured, 0.0400, 0.50)
+assert abs(k - 0.618554) < 1e-5
+```
+model:
+```python
+def fit_second_order(ts, cs, c0, k):
+    """Rate constant of a second-order decay, by Gauss-Newton steps from the guess k."""
+    for _ in range(100):
+        below = [1 + k * c0 * t for t in ts]
+        J = [-c0 ** 2 * t / b ** 2 for t, b in zip(ts, below)]
+        r = [c - c0 / b for c, b in zip(cs, below)]
+        step = sum(a * b for a, b in zip(J, r)) / sum(a * a for a in J)
+        k += step
+        if abs(step) < 1e-10 * abs(k):
+            break
+    return k
+```
+hint: Inside the loop, compute the model and the derivative at the *current* value of `k`.
+hint: The residual is measured minus calculated. With the opposite sign, every step goes the wrong way.
+solution: Each pass has four parts: model, derivative, residuals, step. From exact data the loop recovers the true value whether it starts at half or at one and a half times that value. The measured data give 0.6186 L/(mol·s). A straight line through their $1/c$ values would give 0.608, because it leans on the last points, whose reciprocals are the least certain.
+
+@practice self
+prompt: The signal of a protein that binds a ligand was measured at four free ligand concentrations. Each signal has a standard deviation of about 0.005. Three students fitted $S = S_\mathrm{max}[\mathrm{L}]/(K_\mathrm{d} + [\mathrm{L}])$ and got different answers:
+
+| [L] (µmol/L) | 0.5 | 1.0 | 1.5 | 2.0 | $K_\mathrm{d}$ (µmol/L) | $S_\mathrm{max}$ |
+|---|---|---|---|---|---|---|
+| Measured | 0.048 | 0.090 | 0.132 | 0.166 | | |
+| Fit 1 | 0.048 | 0.091 | 0.129 | 0.163 | 7.8 | 0.8 |
+| Fit 2 | 0.048 | 0.091 | 0.130 | 0.167 | 10.0 | 1.0 |
+| Fit 3 | 0.047 | 0.090 | 0.132 | 0.170 | 15.6 | 1.5 |
+
+Which fit is right? Explain what the four points do and do not determine, and say which further measurements would settle the question.
+solution: The data cannot say. All three curves pass within 0.005 of every point, which is within the scatter, so none can be ruled out, although their dissociation constants differ by a factor of two.
+
+The reason is the range. Every concentration is well below $K_\mathrm{d}$, and there $S \approx (S_\mathrm{max}/K_\mathrm{d})[\mathrm{L}]$: the curve is nearly a straight line through the origin, and only its slope can be read. The ratio $S_\mathrm{max}/K_\mathrm{d}$ is 0.103, 0.100 and 0.096 for the three fits, so the ratio is known to within a few percent. The two parameters separately are not: raise one, raise the other to match, and the fit hardly changes. A computer will still print one pair of numbers to many decimal places, and that is no evidence that they are known.
+
+What is needed are points where the curves differ, at concentrations around and above $K_\mathrm{d}$: for example 10, 20, 50 and 100 µmol/L. At 50 µmol/L the three fits predict 0.69, 0.83 and 1.14, which are easy to tell apart. More replicates at the four low concentrations would help far less. Until then, the report should give the ratio and say that $K_\mathrm{d}$ could not be determined.
+hint: Compare each fit with the measured values, using the standard deviation of 0.005.
+hint: What does the binding equation become when [L] is much smaller than $K_\mathrm{d}$?
+rubric: Says that all three fits agree with the data within the scatter, so the data do not choose between them.
+rubric: Explains that at low [L] only the ratio $S_\mathrm{max}/K_\mathrm{d}$ (the initial slope) is determined.
+rubric: Proposes measurements near and above $K_\mathrm{d}$, where the predicted signals differ, rather than more replicates at low [L].
+
+@quiz code
+prompt: The fraction of sites occupied was measured directly at several free ligand concentrations, so there is one unknown: $\theta = [\mathrm{L}]/(K_\mathrm{d} + [\mathrm{L}])$. Write `fit_kd(ligand, bound)` that returns the $K_\mathrm{d}$, in the unit of `ligand`, for which $\sum(\theta_\mathrm{measured} - \theta_\mathrm{model})^2$ is smallest. Any method will do, as long as the result is within 0.1% of the minimum. $K_\mathrm{d}$ lies between 0.01 and 1000, and the sum has a single minimum in that range.
+starter:
+```python
+def fit_kd(ligand, bound):
+    pass
+```
+tests:
+```python
+L = [0.5, 1, 2, 5, 10, 20]
+assert abs(fit_kd(L, [x / (3.7 + x) for x in L]) / 3.7 - 1) < 0.001
+assert abs(fit_kd(L, [x / (0.25 + x) for x in L]) / 0.25 - 1) < 0.001
+assert abs(fit_kd(L, [x / (140 + x) for x in L]) / 140 - 1) < 0.001
+assert abs(fit_kd(L, [0.16, 0.24, 0.41, 0.61, 0.78, 0.86]) / 3.00095 - 1) < 0.001
+```
+model:
+```python
+def fit_kd(ligand, bound):
+    """Dissociation constant by least squares: a search on the logarithm of Kd."""
+    def misfit(log_kd):
+        kd = 10 ** log_kd
+        return sum((b - x / (kd + x)) ** 2 for x, b in zip(ligand, bound))
+
+    low, high = -2.0, 3.0
+    for _ in range(60):
+        a, b = low + (high - low) / 3, high - (high - low) / 3
+        if misfit(a) < misfit(b):
+            high = b
+        else:
+            low = a
+    return 10 ** ((low + high) / 2)
+```
+hint: Start with a small function that returns the sum of squares for a given $K_\mathrm{d}$. Then the task is to find where that function is lowest.
+hint: One way: keep a range that contains the minimum, compute the sum at two points inside it, and cut off the end beyond the worse point. Repeat until the range is tiny.
+hint: The range covers five powers of ten, so search on $\log_{10} K_\mathrm{d}$ and not on $K_\mathrm{d}$ itself.
+solution: The model solution cuts a third off the range at every pass: if the left inner point is better, the minimum cannot lie beyond the right one, and the other way round. Sixty passes shrink the range far below 0.1%. The search needs no derivative and no starting value, and it cannot run away, which is its advantage over Gauss–Newton; it is slower, and it becomes awkward with several parameters. Gauss–Newton steps from a sensible start are just as good an answer.
+
+@quiz num
+prompt: The absorbance of a reacting dye is read with a constant uncertainty of ±0.004. In a plot of $\ln A$ against time, how many times larger is the uncertainty of $\ln A$ at the last point, where $A = 0.058$, than at the first, where $A = 0.830$? Give one decimal place.
+answer: 14.3
+tol: 0.05
+check: (0.004 / 0.058) / (0.004 / 0.830)
+hint: A small error $\delta A$ becomes $\delta A/A$ in $\ln A$.
+hint: The error of the instrument is the same in both cases, so it cancels from the ratio.
+solution: The uncertainty of $\ln A$ is $0.004/0.830 = 0.0048$ at the start and $0.004/0.058 = 0.069$ at the end. The ratio is $0.830/0.058 = 14.3$. If the points are weighted by $1/s^2$, the last one deserves about $14.3^2 \approx 200$ times less weight than the first.
+
+@quiz mc
+prompt: A reaction was followed until 14% of the reactant had been used up. Each concentration is uncertain by about 0.0005 mol/L, out of 0.2 mol/L. Straight lines fitted to three plots give:
+
+| Plot against time | $r^2$ | Largest residual, as a concentration |
+|---|---|---|
+| $c$ | 0.9992 | 0.0004 mol/L |
+| $\ln c$ | 0.9999 | 0.0002 mol/L |
+| $1/c$ | 0.9996 | 0.0003 mol/L |
+
+What can be concluded about the order of the reaction?
+choice*: The order is still open, because all three lines fit within the uncertainty of the data
+choice: The reaction is first order, because the plot of $\ln c$ has the largest value of $r^2$
+choice: The reaction is of mixed order, because more than one of the three plots is straight
+choice: The reaction is zero order, because it is the simplest model that has $r^2$ above 0.999
+hint: Compare each largest residual with the uncertainty of a single concentration.
+hint: Over a short stretch, how different are a straight line and a gentle curve?
+solution: Every residual is smaller than the uncertainty of the data, so nothing here contradicts any of the three rate laws. Over 14% of a reaction, $c$, $\ln c$ and $1/c$ all change almost in proportion to time. The ranking by $r^2$ could be reversed by the next run. Following the reaction through two or three half-lives, where the three laws differ by far more than 0.0005 mol/L, would decide it.

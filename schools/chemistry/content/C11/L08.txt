@@ -1,0 +1,320 @@
+@lesson
+title: Propagation of uncertainty and Monte Carlo simulation of error
+summary: Carry the uncertainties of measurements into a result, once by formula and once by simulation with random numbers, and find out which measurement limits the result.
+objective: Combine independent uncertainties for sums, products and any other function, and set up an uncertainty budget.
+objective: Simulate the effect of measurement error with a seeded random number generator.
+objective: Recognize when the propagation formula fails, and when errors are shared and not independent.
+objective: Use random steps to simulate a process that is itself random.
+reading: LibreTexts, Analytical Chemistry 2.1 (David Harvey), chapter 4 (Evaluating Analytical Data), section 4.3 (Propagation of Uncertainty); then Charles J. Weiss, Scientific Computing for Chemists with Python (free online book), chapter 9 (Simulations), section 9.2 (Stochastic Simulations).
+
+@article
+An analyst weighs 1.4610 g of sodium chloride, dissolves it in a 250 mL volumetric flask, pipets 10 mL of that into a 100 mL flask and fills it to the mark. The result should be 0.01000 mol/L. Each of the four measurements has an uncertainty of its own. How good is the final concentration, and which measurement would you improve first?
+
+### The rule
+
+Call the result $f$ and the measured inputs $x_1, x_2, \ldots$, with standard uncertainties $u_1, u_2, \ldots$. A small error in $x_i$ changes $f$ by that error times $\partial f/\partial x_i$. If the errors are independent, some push the result up and others push it down, and their effects add as squares:
+
+$$u_f^2 = \sum_i \left(\frac{\partial f}{\partial x_i}\right)^2 u_i^2.$$
+
+Four special cases do most of the work:
+
+| Result | Rule |
+|---|---|
+| $f = a + b$ or $a - b$ | $u_f^2 = u_a^2 + u_b^2$ (absolute uncertainties) |
+| $f = ab$ or $a/b$ | $(u_f/f)^2 = (u_a/a)^2 + (u_b/b)^2$ (relative uncertainties) |
+| $f = \ln a$ | $u_f = u_a/a$ |
+| $f = 10^a$ | $u_f/f = 2.303\,u_a$ |
+
+The concentration is a product and quotient, so relative uncertainties count. A list of them is an **uncertainty budget**:
+
+| Input | Value | Uncertainty | Relative |
+|---|---|---|---|
+| Mass | 1.4610 g | 0.0002 g | 0.014% |
+| First flask | 250.00 mL | 0.12 mL | 0.048% |
+| Pipet | 10.00 mL | 0.02 mL | 0.20% |
+| Second flask | 100.00 mL | 0.08 mL | 0.080% |
+
+The squares add up to $(0.22\%)^2$, so the concentration is 0.01000 ± 0.00002 mol/L. The pipet decides nearly everything. Because the terms are squared, the largest one dominates, and a better balance would change nothing that anyone could see.
+
+### The same answer by throwing dice
+
+There is a second way, which needs no derivatives. Give every input a random error of the right size, compute the result, and do it again thousands of times. The scatter of the results is their uncertainty. This is a **Monte Carlo** simulation:
+
+```python
+import random
+import chem
+
+rng = random.Random(2026)
+
+def concentration(mass, flask1, pipet, flask2):
+    """mol/L, from grams and milliliters."""
+    return mass / 58.44 / (flask1 / 1000) * pipet / flask2
+
+results = []
+for _ in range(5000):
+    results.append(concentration(rng.gauss(1.4610, 0.0002), rng.gauss(250.00, 0.12),
+                                 rng.gauss(10.00, 0.02), rng.gauss(100.00, 0.08)))
+print(f"{chem.mean(results):.5f} +/- {chem.stdev(results):.6f} mol/L")
+```
+
+It agrees with the formula. `rng.gauss(m, u)` draws from a normal distribution with mean `m` and standard deviation `u`. The number given to `random.Random` is the **seed**: with the same seed, the program draws the same numbers every time, so that you and your readers can repeat the calculation exactly. With another seed the last digits move a little. A standard deviation found from $N$ trials is itself uncertain by a fraction of about $1/\sqrt{2N}$, which is 1% for 5000 trials.
+
+### Where the rule fails
+
+The rule replaces the function by its tangent, which is good only while the errors are small compared with the bend of the curve. Take $\mathrm{p}K_\mathrm{a} = 4.20 \pm 0.10$. The rule gives $K_\mathrm{a} = (6.3 \pm 1.5)\times10^{-5}$, the same distance up and down. But a pKa 0.10 lower means $7.9\times10^{-5}$, and one 0.10 higher means $5.0\times10^{-5}$: 1.6 up and 1.3 down. A simulation shows this without being asked. When its results are lopsided, report the interval that holds the middle 68% of them instead of a single ±.
+
+### Errors that are shared
+
+Both methods, as used here, assume independent errors. If one pipet measures both the sample and the standard, its calibration error is the same in each, and it cancels from their ratio. The rule for independent errors would count it twice. In a simulation the cure is natural: draw the pipet's error once and use it in both places.
+
+### Dice as the process itself
+
+In a liquid, a dissolved molecule is knocked one way and then another, and its path is a **random walk**. Here the random numbers do not stand for errors: they are the process. The program is as short as a coin toss in a loop, and you will write it below and find out how far a molecule gets.
+
+@example
+title: A density and its budget
+problem: An empty flask weighs 23.4182 g. With 25.00 mL of a liquid it weighs 48.3309 g. The balance is uncertain by 0.0002 g at each weighing and the pipet by 0.03 mL. Find the density and its uncertainty.
+step: The mass of liquid is a difference: $48.3309 - 23.4182 = 24.9127$ g. Absolute uncertainties combine: $\sqrt{0.0002^2 + 0.0002^2} = 0.00028$ g.
+step: The density is a quotient, $24.9127/25.00 = 0.99651$ g/mL, so relative uncertainties combine. The mass contributes $0.00028/24.91 = 0.0011\%$ and the volume $0.03/25.00 = 0.12\%$.
+step: $\sqrt{0.0011^2 + 0.12^2} = 0.12\%$. The mass has disappeared from the sum: its share of the squares is about one part in ten thousand.
+step: The uncertainty is $0.0012 \times 0.9965 = 0.0012$ g/mL.
+answer: 0.9965 ± 0.0012 g/mL. The four decimals of the balance are wasted here; only a better volume measurement would help.
+
+@example
+title: One pipet for two solutions
+problem: Equal portions of a sample and of a 2.000 mg/L standard are taken with the same 5 mL pipet, whose true volume is uncertain by 1%, and treated alike. The signals are 0.412 and 0.437, each ± 0.002. Compare the uncertainty of the sample's concentration when the error of the pipet is drawn twice and when it is drawn once.
+step: The concentration is the ratio of the signals times 2.000 mg/L, corrected for the volumes taken: $c = 2.000 \times (0.412/0.437) \times (V_\mathrm{std}/V_\mathrm{sample})$.
+step: Let the program do it both ways:
+
+```python
+import random
+import chem
+
+rng = random.Random(8)
+independent, shared = [], []
+for _ in range(4000):
+    ratio = rng.gauss(0.412, 0.002) / rng.gauss(0.437, 0.002)
+    v_std, v_sample = rng.gauss(5.00, 0.05), rng.gauss(5.00, 0.05)
+    independent.append(2.000 * ratio * v_std / v_sample)
+    shared.append(2.000 * ratio * v_std / v_std)
+print(f"drawn twice: {chem.mean(independent):.3f} +/- {chem.stdev(independent):.3f}")
+print(f"drawn once:  {chem.mean(shared):.3f} +/- {chem.stdev(shared):.3f}")
+```
+step: Drawn twice, the two errors of 1% dominate, and the result is good to about 0.03 mg/L. Drawn once, they cancel exactly, and only the signals remain: about 0.013 mg/L.
+answer: 1.89 ± 0.01 mg/L, because the same pipet was used for both. Using matched procedures for sample and standard is a way to remove an error without ever measuring it.
+
+@mistakes
+- Adding uncertainties directly. Independent errors add as squares; adding them directly overstates the result.
+- Mixing the two rules. Sums need absolute uncertainties, and products and quotients need relative ones.
+- Simulating without a seed, so that nobody, yourself included, can reproduce the numbers.
+- Quoting a simulated uncertainty to four figures. With 5000 trials only about two of them mean anything.
+
+@practice num
+prompt: The volume that a titration used is the final buret reading (24.36 mL) minus the initial reading (0.42 mL) minus the volume a blank used (0.12 mL). Each buret reading has a standard uncertainty of 0.02 mL, and the blank volume one of 0.03 mL. The errors are independent. What is the standard uncertainty of the result, in mL? Give three decimal places.
+answer: 0.041
+unit: mL
+tol: 0.0005
+check: math.sqrt(0.02 ** 2 + 0.02 ** 2 + 0.03 ** 2)
+hint: The result is a difference, so absolute uncertainties combine.
+hint: Add the three squares and take the square root. Subtracting a quantity does not subtract its uncertainty.
+solution: $\sqrt{0.02^2 + 0.02^2 + 0.03^2} = \sqrt{0.0017} = 0.041$ mL. The volume is 23.82 ± 0.04 mL. Subtraction does not make errors cancel when they are independent: each reading adds its own.
+
+@practice table
+prompt: An amount of gas is computed as $n = PV/(RT)$ with $P = 98.42 \pm 0.12$ kPa, $V = 512.0 \pm 1.4$ mL, $T = 295.4 \pm 0.2$ K and $R = 8.314\ \mathrm{J\,mol^{-1}\,K^{-1}}$ (exact for this purpose; 1 kPa·L = 1 J). Complete the budget. Give the percentages and $n$ to two decimal places, and the uncertainty of $n$ to three.
+header: Quantity | Value
+cells: Relative uncertainty of $P$ (%) | {{0.12}}
+cells: Relative uncertainty of $V$ (%) | {{0.27}}
+cells: Relative uncertainty of $T$ (%) | {{0.07}}
+cells: Relative uncertainty of $n$ (%) | {{0.31}}
+cells: $n$ (mmol) | {{20.52}}
+cells: Uncertainty of $n$ (mmol) | {{0.063}}
+check: (lambda r, n: [100 * r[0], 100 * r[1], 100 * r[2], 100 * math.sqrt(sum(x * x for x in r)), n, n * math.sqrt(sum(x * x for x in r))])([0.12 / 98.42, 1.4 / 512.0, 0.2 / 295.4], 98.42 * 0.5120 / (8.314 * 295.4) * 1000)
+hint: Every quantity enters as a factor or a divisor, so the relative uncertainties add as squares.
+hint: Use unrounded percentages when you add the squares: 0.1219, 0.2734 and 0.0677.
+solution: The relative uncertainties are $0.12/98.42 = 0.12\%$, $1.4/512.0 = 0.27\%$ and $0.2/295.4 = 0.07\%$. Combined: $\sqrt{0.1219^2 + 0.2734^2 + 0.0677^2} = 0.307\%$. The amount is $98.42 \times 0.5120/(8.314 \times 295.4) = 0.02052$ mol, or 20.52 mmol, and 0.307% of it is 0.063 mmol. Report 20.52 ± 0.06 mmol. The volume accounts for about four fifths of the sum of squares.
+
+@practice num
+prompt: A pH meter reads 3.42 with a standard uncertainty of 0.03. By the linear rule, by how many percent is $[\mathrm{H^+}] = 10^{-\mathrm{pH}}$ uncertain? Give one decimal place.
+answer: 6.9
+unit: %
+tol: 0.05
+check: 100 * math.log(10) * 0.03
+hint: Write $10^{-\mathrm{pH}}$ as $e^{-2.303\,\mathrm{pH}}$ and differentiate.
+hint: The relative uncertainty of $10^a$ is $\ln 10$ times the absolute uncertainty of $a$, whatever the value of $a$.
+solution: $u_{[\mathrm{H^+}]}/[\mathrm{H^+}] = 2.303 \times 0.03 = 0.069$, or 6.9%. The reading itself, 3.42, plays no part. An uncertainty that looks tiny on the pH scale is a large one in the concentration, so a concentration computed from a pH rarely deserves more than two significant figures.
+
+@practice code
+prompt: Write `propagate(f, values, uncertainties)` for a function `f` of several numbers. `values` and `uncertainties` are lists in the order of the arguments of `f`. The effect of one input is half the change in `f` when that input goes from its value minus its uncertainty to its value plus its uncertainty, while the others stay at their values. Return the square root of the sum of the squares of these effects.
+starter:
+```python
+import math
+
+def propagate(f, values, uncertainties):
+    pass
+```
+tests:
+```python
+import math
+assert abs(propagate(lambda a, b: a - b, [24.36, 0.42], [0.03, 0.04]) - 0.05) < 1e-9
+u = propagate(lambda m, v: m / v, [24.9127, 25.00], [0.00028, 0.03])
+assert abs(u - 0.0011959) < 1e-6
+u = propagate(lambda h: -math.log10(h), [2.0e-9], [4.0e-11])
+assert abs(u - 0.0086871) < 1e-5
+assert abs(propagate(lambda a, b: a * 3, [2.0, 7.0], [0.0, 5.0])) < 1e-12
+```
+model:
+```python
+import math
+
+def propagate(f, values, uncertainties):
+    """Standard uncertainty of f(*values) from independent standard uncertainties."""
+    total = 0.0
+    for i, u in enumerate(uncertainties):
+        low, high = list(values), list(values)
+        low[i] -= u
+        high[i] += u
+        total += ((f(*high) - f(*low)) / 2) ** 2
+    return math.sqrt(total)
+```
+hint: Inside a loop over the inputs, make two copies of the list of values and change one entry in each. `f(*high)` passes the entries of a list as separate arguments.
+hint: Make fresh copies for every input. If you change `values` itself, the change stays for the next input.
+solution: The function measures the effect of each input by moving it, so it works for any formula, with no derivative to work out. Using the uncertainty itself as the size of the move suits an input of any magnitude; the third test, with a hydrogen ion concentration near $10^{-9}$ mol/L, breaks a program that uses a fixed small step. An input with no uncertainty, or one that `f` ignores, contributes nothing.
+
+@practice code
+prompt: Write `simulate(f, values, uncertainties, trials, rng)` that draws every input from a normal distribution, with `rng.gauss(value, uncertainty)`, computes `f`, and repeats this `trials` times. Sort the results and return the tuple `(low, middle, high)` of the results at positions `int(0.16 * trials)`, `trials // 2` and `int(0.84 * trials)`: the middle 68% of the results lie between `low` and `high`. `rng` is a `random.Random` object supplied by the caller.
+starter:
+```python
+def simulate(f, values, uncertainties, trials, rng):
+    pass
+```
+tests:
+```python
+import random
+low, mid, high = simulate(lambda a, b: a + b, [10.0, 5.0], [0.3, 0.4], 2000, random.Random(1))
+assert abs(mid - 15.0) < 0.08 and abs((high - low) / 2 - 0.5) < 0.05
+low, mid, high = simulate(lambda p: 10 ** -p, [6.0], [0.20], 2000, random.Random(2))
+assert high - mid > 1.3 * (mid - low)
+args = (lambda a: a * a, [3.0], [0.1], 200)
+assert simulate(*args, random.Random(7)) == simulate(*args, random.Random(7))
+assert simulate(lambda a: a * a, [3.0], [0.0], 50, random.Random(3)) == (9.0, 9.0, 9.0)
+```
+model:
+```python
+def simulate(f, values, uncertainties, trials, rng):
+    """Ends and middle of the central 68% of simulated results of f."""
+    results = []
+    for _ in range(trials):
+        inputs = [rng.gauss(v, u) for v, u in zip(values, uncertainties)]
+        results.append(f(*inputs))
+    results.sort()
+    return results[int(0.16 * trials)], results[trials // 2], results[int(0.84 * trials)]
+```
+hint: One trial draws a complete new set of inputs and calls `f` once.
+hint: Use only the generator you were given. A new `random.Random()` inside the function would make the results impossible to repeat.
+solution: Sorting the results makes the interval a matter of reading off positions. For a sum the interval is symmetric, and its half-width matches the rule: $\sqrt{0.3^2 + 0.4^2} = 0.5$. For $10^{-p}$ with $p = 6.0 \pm 0.2$ it is lopsided, longer toward high values, which no single ± can express. The test with one seed used twice is what makes a random calculation reproducible.
+
+@practice code
+prompt: A molecule starts at position 0 and takes `steps` steps along a line, each one +1 or −1 with equal probability. Write `mean_square_displacement(steps, walkers, rng)` that follows `walkers` independent molecules and returns the average of the square of their final positions. Draw all random numbers from `rng`, a `random.Random` object; `rng.random()` gives a number between 0 and 1.
+starter:
+```python
+def mean_square_displacement(steps, walkers, rng):
+    pass
+```
+tests:
+```python
+import random
+assert mean_square_displacement(0, 10, random.Random(1)) == 0
+assert mean_square_displacement(1, 10, random.Random(1)) == 1
+assert 55 < mean_square_displacement(100, 200, random.Random(5)) < 145
+assert 10 < mean_square_displacement(25, 200, random.Random(6)) < 40
+a = mean_square_displacement(10, 20, random.Random(9))
+assert a == mean_square_displacement(10, 20, random.Random(9))
+```
+model:
+```python
+def mean_square_displacement(steps, walkers, rng):
+    """Average squared distance from the start after a one-dimensional random walk."""
+    total = 0
+    for _ in range(walkers):
+        x = 0
+        for _ in range(steps):
+            x += 1 if rng.random() < 0.5 else -1
+        total += x * x
+    return total / walkers
+```
+hint: Use two loops: over the walkers, and for each walker over its steps. Set the position back to 0 for every new walker.
+hint: Square the final position of each walker before you average. The average of the positions themselves is close to zero.
+solution: The average position stays near zero, since left and right are equally likely, but the average *square* grows: about 100 after 100 steps and about 25 after 25. The mean square displacement equals the number of steps. So the typical distance grows only as the square root of the time, and to diffuse ten times as far takes a hundred times as long. This is why cells are small and why solutions are stirred.
+
+@practice self
+prompt: A group determines a rate constant and lists its uncertainty budget. The relative standard uncertainties are: concentration of the stock solution 0.4%, volume delivered by the pipet 0.6%, time 0.1%, absorbance readings 0.5%, temperature control 2.0% (because $k$ changes with temperature). Their total is 2.2%. They have money for one improvement and propose a better spectrophotometer, which would cut the 0.5% to 0.1%. Advise them. Support your advice with numbers, and name one thing that no line of this budget covers.
+solution: The new spectrophotometer would be wasted. Now the squares add up to $0.16 + 0.36 + 0.01 + 0.25 + 4.00 = 4.78$, and the square root is 2.19%. With the better instrument the 0.25 becomes 0.01 and the total is $\sqrt{4.54} = 2.13\%$: a change nobody could detect.
+
+The temperature accounts for $4.00/4.78 = 84\%$ of the sum. A better thermostat that halves its contribution to 1.0% would bring the total to $\sqrt{0.16 + 0.36 + 0.01 + 0.25 + 1.00} = \sqrt{1.78} = 1.33\%$. That is where the money should go. Only after that would the pipet and the absorbance be worth attention.
+
+What the budget does not cover is anything that is wrong in the same way every time and was not put on the list: an impure reagent, a thermometer with a constant offset, a side reaction that also consumes the reactant, or a rate law that does not describe the reaction. The 2.2% is the uncertainty *if* the model and the calibrations are right. Running a reaction with a well-known rate constant in the same way would test that.
+hint: Square each contribution and see what share of the sum each one has.
+hint: Work out the total twice more: once with the proposed improvement, and once with the largest contribution halved.
+rubric: Shows with numbers that the better spectrophotometer changes the total only from about 2.19% to 2.13%.
+rubric: Identifies the temperature as the dominant term and estimates the gain from improving it (about 1.3% when it is halved).
+rubric: Names an effect that the budget leaves out (a constant offset, an impurity, a side reaction, a wrong rate law) and says why it does not show up.
+
+@quiz code
+prompt: Three laboratories report the same quantity with different uncertainties. The best combined value weights each result by $w_i = 1/u_i^2$:
+
+$$\bar x = \frac{\sum w_i x_i}{\sum w_i}, \qquad u = \frac{1}{\sqrt{\sum w_i}}.$$
+
+Write `combine(values, uncertainties)` that returns the tuple `(mean, u)`. If any uncertainty is zero or negative, raise `ValueError`.
+starter:
+```python
+import math
+
+def combine(values, uncertainties):
+    pass
+```
+tests:
+```python
+x, u = combine([12.41, 12.62, 12.30], [0.05, 0.10, 0.20])
+assert abs(x - 12.444762) < 1e-5 and abs(u - 0.0436436) < 1e-6
+x, u = combine([4.0, 6.0], [0.1, 0.1])
+assert abs(x - 5.0) < 1e-9 and abs(u - 0.0707107) < 1e-6
+x, u = combine([7.7], [0.3])
+assert abs(x - 7.7) < 1e-9 and abs(u - 0.3) < 1e-9
+assert raises(ValueError, combine, [1.0, 2.0], [0.1, 0.0])
+```
+model:
+```python
+import math
+
+def combine(values, uncertainties):
+    """Weighted mean of independent results, and its standard uncertainty."""
+    if min(uncertainties) <= 0:
+        raise ValueError('every uncertainty must be positive')
+    weights = [1 / u ** 2 for u in uncertainties]
+    total = sum(weights)
+    mean = sum(w * x for w, x in zip(weights, values)) / total
+    return mean, 1 / math.sqrt(total)
+```
+hint: Check the uncertainties before you divide by them.
+hint: Build the list of weights once and use it in both formulas.
+solution: The most certain result pulls hardest: the combined value lies close to 12.41, and its uncertainty is a little smaller than the best single one. The formula trusts the stated uncertainties. In the second test two results of ±0.1 differ by 2.0, and the function still returns ±0.07. When results disagree by far more than their uncertainties allow, at least one of the uncertainties is wrong, and no average can repair that.
+
+@quiz num
+prompt: An equilibrium constant at 298.15 K is $K = 2.4\times10^{3}$ with a relative standard uncertainty of 8%. What is the standard uncertainty of $\Delta_\mathrm{r}G^\circ = -RT\ln K$, in kJ/mol? Use $R = 8.314\ \mathrm{J\,mol^{-1}\,K^{-1}}$ and give two decimal places.
+answer: 0.20
+unit: kJ/mol
+tol: 0.005
+check: 8.314 * 298.15 * 0.08 / 1000
+hint: $R$ and $T$ are exact here. What is the uncertainty of $\ln K$ when $K$ is uncertain by 8%?
+hint: The uncertainty of $\ln K$ is the relative uncertainty of $K$, 0.08. Multiply it by $RT$.
+solution: $u(\ln K) = u_K/K = 0.08$, so $u(\Delta_\mathrm{r}G^\circ) = 8.314 \times 298.15 \times 0.08 = 198$ J/mol, or 0.20 kJ/mol. The value of $K$ itself does not enter. $\Delta_\mathrm{r}G^\circ$ is $-19.3 \pm 0.2$ kJ/mol, about 1%: the logarithm turns a rough equilibrium constant into a respectable Gibbs energy, and the exponential does the reverse.
+
+@quiz mc
+prompt: One thermometer reads the temperature before and after a reaction in a calorimeter. Its calibration may be off by a constant amount, unknown, with a standard uncertainty of 0.4 K. In addition each reading scatters by 0.02 K. The temperature rise is found to be 3.16 K. What is its standard uncertainty?
+choice*: About 0.03 K, because only the scatter of the two readings remains in a difference
+choice: About 0.57 K, because the calibration error enters twice and its squares add up
+choice: About 0.80 K, because the calibration error is in both readings and so is counted twice
+choice: About 0.40 K, because a constant error is not made any smaller by subtraction
+hint: Suppose the thermometer reads 0.3 K too high all the time. What does it say about the rise?
+hint: Which of the two errors is the same in both readings, and which is drawn anew each time?
+solution: A constant offset is added to both readings and drops out of their difference, however large it is. The random scatter is independent in the two readings, so its squares add: $\sqrt{0.02^2 + 0.02^2} = 0.028$ K. Adding the calibration error in squares, or directly, treats a shared error as if it were two separate ones. The offset would matter if the temperature itself were used, as in an Arrhenius plot.

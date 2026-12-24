@@ -1,0 +1,367 @@
+@lesson
+title: Matrices: balancing equations, mixtures by Beer's law and linear systems
+summary: Write a chemical problem as a system of linear equations, solve it by Gaussian elimination, and judge from the matrix how far the answer can be trusted.
+objective: Turn a mixture measured at several wavelengths into a matrix equation and solve it.
+objective: Program Gaussian elimination with pivoting, and recognize a system that has no single solution.
+objective: Use more measurements than unknowns by least squares.
+objective: Build the matrix of a chemical equation from its formulas, and explain what its solutions mean.
+reading: Charles J. Weiss, Scientific Computing for Chemists with Python (free online book), chapter 8 (Mathematics), section 8.3 (Matrices).
+
+@article
+A solution contains two dyes whose spectra overlap. There is no wavelength at which only one of them absorbs, so no single reading gives either concentration. But absorbances add. At each wavelength,
+
+$$A = \varepsilon_1 b c_1 + \varepsilon_2 b c_2,$$
+
+so two readings at two wavelengths make two equations with two unknowns. Written as a table of coefficients, the problem is
+
+$$\begin{pmatrix} 21\,000 & 4500 \\ 3200 & 15\,500 \end{pmatrix}\begin{pmatrix} c_1 \\ c_2 \end{pmatrix} = \begin{pmatrix} 0.604 \\ 0.351 \end{pmatrix}$$
+
+for a 1.00 cm cell and absorptivities in $\mathrm{L\,mol^{-1}\,cm^{-1}}$. Each row is a wavelength and each column a dye. The same form, a matrix times the unknowns equals the measurements, covers blends, mass balances, steady states and the balancing of equations.
+
+### Elimination
+
+In Python a matrix is a list of rows. **Gaussian elimination** subtracts multiples of one row from the rows below it until every entry under the diagonal is zero. The last equation then has one unknown, and the others follow by working back up. Before each round, the row with the largest entry in the current column is moved up to be the **pivot**, so that the program never divides by zero, or by a small number that would magnify rounding errors.
+
+```python
+def solve(matrix, rhs):
+    """Solve a square linear system by Gaussian elimination with pivoting."""
+    n = len(rhs)
+    rows = [[float(v) for v in row] + [float(b)] for row, b in zip(matrix, rhs)]
+    for col in range(n):
+        pivot = max(range(col, n), key=lambda r: abs(rows[r][col]))
+        if abs(rows[pivot][col]) < 1e-12:
+            raise ValueError('the equations are not independent')
+        rows[col], rows[pivot] = rows[pivot], rows[col]
+        for r in range(col + 1, n):
+            factor = rows[r][col] / rows[col][col]
+            rows[r] = [v - factor * p for v, p in zip(rows[r], rows[col])]
+    x = [0.0] * n
+    for r in reversed(range(n)):
+        known = sum(rows[r][c] * x[c] for c in range(r + 1, n))
+        x[r] = (rows[r][n] - known) / rows[r][r]
+    return x
+
+for name, eps, a in [('well chosen', [[21000, 4500], [3200, 15500]], [0.604, 0.351]),
+                     ('same, A1 + 0.002', [[21000, 4500], [3200, 15500]], [0.606, 0.351]),
+                     ('badly chosen', [[21000, 19000], [20000, 18500]], [0.858, 0.824]),
+                     ('same, A1 + 0.002', [[21000, 19000], [20000, 18500]], [0.860, 0.824])]:
+    print(f"{name:17s}", [f"{c:.2e}" for c in solve(eps, a)])
+```
+
+### The matrix decides how good the answer is
+
+The program solves the same mixture twice, once with two good wavelengths and once with two poor ones, and then again with one absorbance raised by 0.002, a typical reading error. With the good pair, $c_1$ moves from $2.50\times10^{-5}$ to $2.51\times10^{-5}$ mol/L. With the poor pair it jumps from $2.55\times10^{-5}$ to $2.99\times10^{-5}$ mol/L.
+
+Nothing is wrong with the arithmetic. At the poor pair both dyes absorb in nearly the same ratio, so the second equation says almost the same as the first. A small error then has a large effect, and such a system is called **ill-conditioned**. If the ratio is exactly the same, the rows are proportional and there is no single answer at all. Choose wavelengths where different components dominate.
+
+### More readings than unknowns
+
+A square system always fits its data perfectly, even when the model is wrong. Measure at more wavelengths than there are components, and the leftover information tests the model. The best concentrations are those that make the sum of squared residuals smallest. For readings $\mathbf A$ and the matrix $\mathbf E$ of absorptivities times path length, they solve the **normal equations**
+
+$$(\mathbf E^\mathsf{T}\mathbf E)\,\mathbf c = \mathbf E^\mathsf{T}\mathbf A,$$
+
+a square system again, one equation for each unknown: week 6's least squares, in matrix form.
+
+### Balancing is linear algebra
+
+Atoms are conserved, element by element, and each element gives one equation for the coefficients. Put the elements in rows and the species in columns, and write the number of atoms with a minus sign for products. A set of coefficients balances the equation when every row, multiplied by the coefficients and added up, gives zero. Zero on every right-hand side means that any multiple of a solution is a solution too. So fix one coefficient, solve for the rest, and clear the fractions at the end. The module's `chem.balance('Fe + O2 -> Fe2O3')` does this with whole-number arithmetic, and the [balancing tool](#tools-balance) shows the result.
+
+@example
+title: Two components by hand
+problem: In a 1.00 cm cell a mixture of P and Q has $A = 0.540$ at the first wavelength and 0.570 at the second. The absorptivities of P are 8000 and 4000, and those of Q are 2000 and 11 000 $\mathrm{L\,mol^{-1}\,cm^{-1}}$. Find both concentrations.
+step: Write the rows: $8000\,c_\mathrm{P} + 2000\,c_\mathrm{Q} = 0.540$ and $4000\,c_\mathrm{P} + 11\,000\,c_\mathrm{Q} = 0.570$.
+step: Eliminate $c_\mathrm{P}$ from the second row. The factor is $4000/8000 = 0.5$: row 2 minus 0.5 × row 1 gives $(11\,000 - 1000)\,c_\mathrm{Q} = 0.570 - 0.270$, or $10\,000\,c_\mathrm{Q} = 0.300$.
+step: So $c_\mathrm{Q} = 3.00\times10^{-5}$ mol/L. Work back up: $c_\mathrm{P} = (0.540 - 2000 \times 3.00\times10^{-5})/8000 = 0.480/8000 = 6.00\times10^{-5}$ mol/L.
+step: Check in the row that was not used last: $4000 \times 6.00\times10^{-5} + 11\,000 \times 3.00\times10^{-5} = 0.240 + 0.330 = 0.570$.
+answer: $c_\mathrm{P} = 6.00\times10^{-5}$ and $c_\mathrm{Q} = 3.00\times10^{-5}$ mol/L.
+
+@example
+title: Balancing by matrix
+problem: Balance $a\,\mathrm{NH_3} + b\,\mathrm{O_2} \rightarrow c\,\mathrm{NO} + d\,\mathrm{H_2O}$.
+step: One row per element, products negative:
+
+| | $\mathrm{NH_3}$ | $\mathrm{O_2}$ | NO | $\mathrm{H_2O}$ |
+|---|---|---|---|---|
+| N | 1 | 0 | −1 | 0 |
+| H | 3 | 0 | 0 | −2 |
+| O | 0 | 2 | −1 | −1 |
+step: Three equations, four unknowns: fix $a = 1$. The N row gives $c = 1$, the H row $d = 3/2$, and the O row $2b = c + d = 5/2$, so $b = 5/4$.
+step: Multiply by the smallest number that clears the fractions. Python's `Fraction` keeps them exact, where floats would only come close:
+
+```python
+import math
+from fractions import Fraction
+
+coefficients = [Fraction(1), Fraction(5, 4), Fraction(1), Fraction(3, 2)]
+common = 1
+for c in coefficients:
+    common = common * c.denominator // math.gcd(common, c.denominator)
+print([int(c * common) for c in coefficients])
+```
+answer: 4 NH₃ + 5 O₂ → 4 NO + 6 H₂O.
+
+@mistakes
+- Filling the matrix by columns when the program expects rows. One row is one equation.
+- Using as many wavelengths as components and then calling the perfect fit a proof that the model is right.
+- Comparing determinants of matrices with different units or sizes. What matters is how nearly proportional the rows are.
+- Reporting concentrations from an ill-conditioned system with as many figures as the absorbances have.
+
+@practice table
+prompt: Fill in the matrix for the roasting of pyrite, $\mathrm{FeS_2 + O_2 \rightarrow Fe_2O_3 + SO_2}$ (unbalanced). Each entry is the number of atoms of the element in one formula unit, with a minus sign for the products.
+header: Element | FeS₂ | O₂ | Fe₂O₃ | SO₂
+cells: Fe | {{1}} | {{0}} | {{-2}} | {{0}}
+cells: O | {{0}} | {{2}} | {{-3}} | {{-2}}
+cells: S | {{2}} | {{0}} | {{0}} | {{-1}}
+check: [s * chem.parse_formula(f).get(e, 0) for e in ('Fe', 'O', 'S') for s, f in ((1, 'FeS2'), (1, 'O2'), (-1, 'Fe2O3'), (-1, 'SO2'))]
+hint: Go along a row: how many atoms of this one element does each species contain?
+hint: An element that a species does not contain gets a zero.
+solution: Fe: 1, 0, −2, 0. O: 0, 2, −3, −2. S: 2, 0, 0, −1. The coefficients 4, 11, 2 and 8 balance the equation, because each row then adds up to zero: $4 - 4 = 0$ for iron, $22 - 6 - 16 = 0$ for oxygen and $8 - 8 = 0$ for sulfur.
+
+@practice num
+prompt: Two food dyes, P and Q, are measured together in a 1.00 cm cell. At 510 nm the molar absorptivities are 9600 (P) and 1200 (Q), and at 655 nm 2100 (P) and 7800 (Q), in $\mathrm{L\,mol^{-1}\,cm^{-1}}$. The mixture has $A = 0.468$ at 510 nm and 0.329 at 655 nm. What is the concentration of Q in mol/L? Give three significant figures.
+answer: 3.0066e-5
+unit: mol/L
+tol: 1%
+check: lin([[9600, 1200], [2100, 7800]], [0.468, 0.329])[1]
+hint: Write one equation for each wavelength and eliminate the concentration of P.
+hint: The factor is $2100/9600 = 0.21875$. Subtract that multiple of the first equation from the second.
+solution: The rows are $9600\,c_\mathrm{P} + 1200\,c_\mathrm{Q} = 0.468$ and $2100\,c_\mathrm{P} + 7800\,c_\mathrm{Q} = 0.329$. Subtracting 0.21875 times the first from the second leaves $(7800 - 262.5)\,c_\mathrm{Q} = 0.329 - 0.102375$, so $c_\mathrm{Q} = 0.226625/7537.5 = 3.01\times10^{-5}$ mol/L. Ignoring P at 655 nm would give $0.329/7800 = 4.22\times10^{-5}$ mol/L, 40% too much.
+
+@practice mc
+prompt: A mixture of X and Y is to be analyzed from its absorbance at two wavelengths. The molar absorptivities, in $10^3\ \mathrm{L\,mol^{-1}\,cm^{-1}}$, are:
+
+| Wavelength (nm) | 420 | 480 | 540 | 600 |
+|---|---|---|---|---|
+| X | 8.0 | 12.0 | 6.0 | 2.0 |
+| Y | 7.6 | 3.0 | 1.5 | 10.0 |
+
+Which pair of wavelengths cannot give the two concentrations, however carefully the absorbances are measured?
+choice*: 480 nm and 540 nm
+choice: 420 nm and 480 nm
+choice: 420 nm and 600 nm
+choice: 480 nm and 600 nm
+hint: What happens in elimination when one row is a multiple of the other?
+hint: Compute the ratio of the two absorptivities at each wavelength.
+solution: At 480 nm the ratio X to Y is $12.0/3.0 = 4$, and at 540 nm it is $6.0/1.5 = 4$. The second row is half the first, so the second reading only repeats the first, and elimination ends with $0 = 0$. A small Y signal at both wavelengths is not the reason; the equal ratio is. The other pairs have different ratios (1.05, 4 and 0.2), and 480 with 600 nm is the best of them, because X dominates at one and Y at the other.
+
+@practice code
+prompt: Write `mixture(eps, absorbances, path)` for a mixture measured at more wavelengths than it has components. `eps` has one row for each wavelength and one column for each component, `absorbances` has one reading for each wavelength, and `path` is the cell length in cm. With $E_{\lambda j} = \varepsilon_{\lambda j} b$, build the normal equations, whose entries are
+
+$$M_{ij} = \sum_\lambda E_{\lambda i}E_{\lambda j}, \qquad v_i = \sum_\lambda E_{\lambda i}A_\lambda,$$
+
+and return the list of concentrations, the solution of $M\mathbf c = \mathbf v$. The function `solve(matrix, rhs)` is supplied.
+starter:
+```python
+def solve(matrix, rhs):
+    """Solve a square linear system by Gaussian elimination with pivoting."""
+    n = len(rhs)
+    rows = [[float(v) for v in row] + [float(b)] for row, b in zip(matrix, rhs)]
+    for col in range(n):
+        pivot = max(range(col, n), key=lambda r: abs(rows[r][col]))
+        if abs(rows[pivot][col]) < 1e-12:
+            raise ValueError('the equations are not independent')
+        rows[col], rows[pivot] = rows[pivot], rows[col]
+        for r in range(col + 1, n):
+            factor = rows[r][col] / rows[col][col]
+            rows[r] = [v - factor * p for v, p in zip(rows[r], rows[col])]
+    x = [0.0] * n
+    for r in reversed(range(n)):
+        known = sum(rows[r][c] * x[c] for c in range(r + 1, n))
+        x[r] = (rows[r][n] - known) / rows[r][r]
+    return x
+
+
+def mixture(eps, absorbances, path):
+    pass
+```
+tests:
+```python
+EPS = [[12000, 1500], [6000, 9000], [800, 14000]]
+c = mixture(EPS, [0.5175, 0.4650, 0.3820], 1.0)
+assert abs(c[0] / 4.0e-5 - 1) < 1e-6 and abs(c[1] / 2.5e-5 - 1) < 1e-6
+c = mixture(EPS, [0.5175, 0.4650, 0.3820], 2.0)
+assert abs(c[0] / 2.0e-5 - 1) < 1e-6 and abs(c[1] / 1.25e-5 - 1) < 1e-6
+c = mixture(EPS, [0.520, 0.462, 0.384], 1.0)
+assert abs(c[0] / 4.007818e-5 - 1) < 1e-5 and abs(c[1] / 2.499372e-5 - 1) < 1e-5
+c = mixture([[8000], [4000]], [0.400, 0.200], 1.0)
+assert len(c) == 1 and abs(c[0] / 5.0e-5 - 1) < 1e-6
+```
+model:
+```python
+def solve(matrix, rhs):
+    """Solve a square linear system by Gaussian elimination with pivoting."""
+    n = len(rhs)
+    rows = [[float(v) for v in row] + [float(b)] for row, b in zip(matrix, rhs)]
+    for col in range(n):
+        pivot = max(range(col, n), key=lambda r: abs(rows[r][col]))
+        if abs(rows[pivot][col]) < 1e-12:
+            raise ValueError('the equations are not independent')
+        rows[col], rows[pivot] = rows[pivot], rows[col]
+        for r in range(col + 1, n):
+            factor = rows[r][col] / rows[col][col]
+            rows[r] = [v - factor * p for v, p in zip(rows[r], rows[col])]
+    x = [0.0] * n
+    for r in reversed(range(n)):
+        known = sum(rows[r][c] * x[c] for c in range(r + 1, n))
+        x[r] = (rows[r][n] - known) / rows[r][r]
+    return x
+
+
+def mixture(eps, absorbances, path):
+    """Least-squares concentrations of the components of a mixture (Beer's law)."""
+    E = [[value * path for value in row] for row in eps]
+    n = len(E[0])
+    M = [[sum(row[i] * row[j] for row in E) for j in range(n)] for i in range(n)]
+    v = [sum(row[i] * a for row, a in zip(E, absorbances)) for i in range(n)]
+    return solve(M, v)
+```
+hint: The number of components is the length of one row of `eps`. `M` has that many rows and columns, whatever the number of wavelengths.
+hint: Each entry of `M` is a sum over the wavelengths, that is, over the rows of the matrix of absorptivities.
+solution: Every wavelength contributes to every entry of the normal equations, so all the readings share in the answer. In the first two tests the data fit exactly and the function returns the concentrations that made them. In the third the readings carry small errors, and no pair of concentrations fits all three; the function returns the best compromise. Comparing the readings with what these concentrations predict would then show whether a third absorbing substance is present.
+
+@practice code
+prompt: Write `conservation_matrix(reactants, products)` for two lists of formulas. Return a tuple `(elements, matrix)`: `elements` is the list of all element symbols in alphabetical order, and `matrix` has one row for each element and one column for each species (the reactants first, then the products, in the order given). An entry is the number of atoms of the element in the species, with a minus sign for products. `chem.parse_formula(formula)` returns a dictionary of atom counts.
+starter:
+```python
+import chem
+
+def conservation_matrix(reactants, products):
+    pass
+```
+tests:
+```python
+elements, m = conservation_matrix(['C3H8', 'O2'], ['CO2', 'H2O'])
+assert elements == ['C', 'H', 'O']
+assert m == [[3, 0, -1, 0], [8, 0, 0, -2], [0, 2, -2, -1]]
+elements, m = conservation_matrix(['Ca3(PO4)2', 'H2SO4'], ['CaSO4', 'H3PO4'])
+assert elements == ['Ca', 'H', 'O', 'P', 'S']
+assert m[2] == [8, 4, -4, -4]
+assert all(sum(a * n for a, n in zip(row, [1, 3, 3, 2])) == 0 for row in m)
+```
+model:
+```python
+import chem
+
+def conservation_matrix(reactants, products):
+    """Elements (sorted) and the matrix of atom counts, with products negative."""
+    columns = [(1, chem.parse_formula(f)) for f in reactants]
+    columns += [(-1, chem.parse_formula(f)) for f in products]
+    elements = sorted({symbol for _, counts in columns for symbol in counts})
+    matrix = [[sign * counts.get(symbol, 0) for sign, counts in columns]
+              for symbol in elements]
+    return elements, matrix
+```
+hint: Parse every formula once, and keep the sign (+1 or −1) together with its counts.
+hint: Collect the symbols in a set and sort it. Then build one row for each symbol, with `counts.get(symbol, 0)` for an element that a species does not contain.
+solution: A set collects each element once, whichever species it comes from. The last test shows what the matrix is for: with the coefficients 1, 3, 3 and 2 every row adds up to zero, so $\mathrm{Ca_3(PO_4)_2 + 3\,H_2SO_4 \rightarrow 3\,CaSO_4 + 2\,H_3PO_4}$ is balanced. Checking a balanced equation takes one line. Finding the coefficients takes elimination, with exact fractions.
+
+@practice self
+prompt: A student measures a mixture of three dyes at three wavelengths, solves the three equations, and gets $1.82\times10^{-5}$, $0.97\times10^{-5}$ and $-0.21\times10^{-5}$ mol/L. The student writes "dye 3: 0" in the report and adds: "The solution fits the three absorbances exactly, so the analysis is reliable." Comment on both statements. What could cause the negative value, and how should the measurement be changed?
+solution: The exact fit proves nothing. Three equations with three unknowns always have a solution that fits perfectly, unless they are dependent, whether or not the three dyes are what is in the cell. A square system has no information left over with which to test itself.
+
+Writing 0 hides a result that needs explaining. There are several possible causes:
+
+- Dye 3 is absent, and the negative value is noise. Then its uncertainty should be about as large as the value. The student can estimate it by changing each absorbance by its reading error, for example 0.002, and solving again.
+- The system is ill-conditioned: if dye 3 absorbs in nearly the same ratio as another dye, or as a combination of the two, small errors are magnified, and the other two concentrations are unreliable as well.
+- Something else absorbs or scatters light (a fourth substance, a dirty cell, a wrong blank), and the equations push its signal onto the three dyes.
+- An absorptivity or the path length is wrong.
+
+The measurement should cover more wavelengths than there are dyes, six or ten for instance, chosen so that each dye dominates somewhere, and be solved by least squares. The residuals then show whether three dyes explain the spectrum. If dye 3 comes out as zero within its uncertainty, report it as not detected, with that uncertainty, and fit the other two again without it.
+hint: How many measurements are left over for a check when there are three equations and three unknowns?
+hint: List what could be wrong with the numbers in the matrix, with the readings, and with the assumption that there are only three dyes.
+rubric: Explains that a square system fits its data exactly whether the model is right or wrong.
+rubric: Says that replacing the negative value by zero without comment hides information, and asks for its uncertainty.
+rubric: Names at least two possible causes (noise about zero, ill-conditioning, another absorber or a baseline error, wrong absorptivities).
+rubric: Recommends more wavelengths than components, least squares, and a look at the residuals.
+
+@quiz code
+prompt: A greenhouse mixes a nutrient solution from concentrated stocks. Write `blend(stocks, target, volume)`. `stocks` is a list of dictionaries from element to concentration in the stock (mol/L); `target` is a dictionary from element to the concentration wanted in the final solution (mol/L), with as many elements as there are stocks; `volume` is the final volume in mL. Return the list of stock volumes in mL that gives exactly the target, with water making up the rest: for every element in `target`, $\sum_j c_j V_j = c_\text{target}V$. An element missing from a stock counts as zero, and elements that are not in `target` are ignored. Raise `ValueError` if any stock volume comes out below −0.001 mL, or if the stocks together exceed `volume`. The function `solve(matrix, rhs)` is supplied.
+starter:
+```python
+def solve(matrix, rhs):
+    """Solve a square linear system by Gaussian elimination with pivoting."""
+    n = len(rhs)
+    rows = [[float(v) for v in row] + [float(b)] for row, b in zip(matrix, rhs)]
+    for col in range(n):
+        pivot = max(range(col, n), key=lambda r: abs(rows[r][col]))
+        if abs(rows[pivot][col]) < 1e-12:
+            raise ValueError('the equations are not independent')
+        rows[col], rows[pivot] = rows[pivot], rows[col]
+        for r in range(col + 1, n):
+            factor = rows[r][col] / rows[col][col]
+            rows[r] = [v - factor * p for v, p in zip(rows[r], rows[col])]
+    x = [0.0] * n
+    for r in reversed(range(n)):
+        known = sum(rows[r][c] * x[c] for c in range(r + 1, n))
+        x[r] = (rows[r][n] - known) / rows[r][r]
+    return x
+
+
+def blend(stocks, target, volume):
+    pass
+```
+tests:
+```python
+STOCKS = [{'Ca': 1.0, 'N': 2.0}, {'K': 1.0, 'N': 1.0}, {'K': 0.5, 'P': 0.5}]
+v = blend(STOCKS, {'N': 0.015, 'K': 0.006, 'P': 0.001}, 1000)
+assert abs(v[0] - 5.0) < 1e-6 and abs(v[1] - 5.0) < 1e-6 and abs(v[2] - 2.0) < 1e-6
+v = blend(STOCKS, {'N': 0.010, 'K': 0.002, 'P': 0.002}, 500)
+assert abs(v[0] - 2.5) < 1e-6 and abs(v[1]) < 1e-6 and abs(v[2] - 2.0) < 1e-6
+assert raises(ValueError, blend, STOCKS, {'N': 0.015, 'K': 0.001, 'P': 0.002}, 1000)
+assert raises(ValueError, blend, STOCKS, {'N': 1.5, 'K': 0.9, 'P': 0.1}, 100)
+```
+model:
+```python
+def solve(matrix, rhs):
+    """Solve a square linear system by Gaussian elimination with pivoting."""
+    n = len(rhs)
+    rows = [[float(v) for v in row] + [float(b)] for row, b in zip(matrix, rhs)]
+    for col in range(n):
+        pivot = max(range(col, n), key=lambda r: abs(rows[r][col]))
+        if abs(rows[pivot][col]) < 1e-12:
+            raise ValueError('the equations are not independent')
+        rows[col], rows[pivot] = rows[pivot], rows[col]
+        for r in range(col + 1, n):
+            factor = rows[r][col] / rows[col][col]
+            rows[r] = [v - factor * p for v, p in zip(rows[r], rows[col])]
+    x = [0.0] * n
+    for r in reversed(range(n)):
+        known = sum(rows[r][c] * x[c] for c in range(r + 1, n))
+        x[r] = (rows[r][n] - known) / rows[r][r]
+    return x
+
+
+def blend(stocks, target, volume):
+    """Volumes (mL) of the stocks that give the target concentrations in the final volume."""
+    elements = list(target)
+    matrix = [[stock.get(e, 0.0) for stock in stocks] for e in elements]
+    volumes = solve(matrix, [target[e] * volume for e in elements])
+    if min(volumes) < -0.001:
+        raise ValueError('these stocks cannot give that composition')
+    if sum(volumes) > volume:
+        raise ValueError('the stocks are too dilute for that target')
+    return volumes
+```
+hint: One row for each element in the target, one column for each stock. The right-hand side is the target concentration times the final volume.
+hint: The algebra knows nothing of negative volumes or of the size of the flask, so test the answer before you return it.
+solution: The balance for each element is one linear equation in the three volumes. In the third test the phosphate stock alone already brings more potassium than is wanted, so the potassium nitrate volume comes out negative: the mathematics has an answer and the greenhouse has not. The fourth would need more stock than the flask can hold. Turning such answers into error messages is the difference between a solver and a tool.
+
+@quiz num
+prompt: Two components are measured at two wavelengths in a 1.00 cm cell. The rows of absorptivities, in $\mathrm{L\,mol^{-1}\,cm^{-1}}$, are 10 000 and 9000 at the first wavelength and 9000 and 8500 at the second. Solving the two equations gives $c_1 = \dfrac{8500A_1 - 9000A_2}{10\,000 \times 8500 - 9000 \times 9000}$. If $A_1$ is read 0.0030 too high, by how much is $c_1$ too high, in mol/L? Give three significant figures.
+answer: 6.375e-6
+unit: mol/L
+tol: 1%
+check: lin([[10000, 9000], [9000, 8500]], [0.4030, 0.3700])[0] - lin([[10000, 9000], [9000, 8500]], [0.4000, 0.3700])[0]
+hint: Only the term with $A_1$ changes.
+hint: The denominator is $8.50\times10^{7} - 8.10\times10^{7} = 4.0\times10^{6}$.
+solution: The change is $8500 \times 0.0030/(4.0\times10^{6}) = 6.38\times10^{-6}$ mol/L. If the first component were alone in the cell, the same misreading would shift it by $0.0030/10\,000 = 3.0\times10^{-7}$ mol/L, so the poor choice of wavelengths makes the error 21 times larger. The cause is the denominator: two large numbers that nearly cancel.
+
+@quiz mc
+prompt: A program builds the matrix for the unbalanced equation $\mathrm{C + O_2 \rightarrow CO + CO_2}$ and finds that two coefficients can be chosen freely, where it expects one. What does this mean?
+choice*: The equation is a sum of two reactions, so atoms alone do not fix the ratio of CO to CO₂
+choice: The equation cannot be balanced at all, because it contains more species than it has elements
+choice: The program has made a rounding error, because a balanced equation has one free coefficient
+choice: One of the formulas must be mistyped, because the right formulas would leave nothing to choose
+hint: Try to write two different sets of whole-number coefficients that both balance the equation.
+hint: $\mathrm{2\,C + O_2 \rightarrow 2\,CO}$ is one reaction hidden in the equation. What is another?
+solution: Both $\mathrm{3\,C + 2\,O_2 \rightarrow 2\,CO + CO_2}$ and $\mathrm{4\,C + 3\,O_2 \rightarrow 2\,CO + 2\,CO_2}$ conserve every atom. The equation adds up two independent reactions, the burning of carbon to CO and to CO₂, in any proportion, and an experiment has to say in which. Four species and two elements leave $4 - 2 = 2$ free coefficients. Having more species than elements is normal, the formulas are right, and whole-number arithmetic makes no rounding errors.

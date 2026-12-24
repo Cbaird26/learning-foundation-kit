@@ -1,0 +1,336 @@
+@lesson
+title: Integrating rate equations: Euler and Runge–Kutta methods for mechanisms
+summary: Turn a reaction mechanism into rate equations, integrate them step by step, and show that the result can be trusted.
+objective: Write the rate equations of a mechanism, one for each species, from its elementary steps.
+objective: Integrate them with Euler's method and with the fourth-order Runge–Kutta method, and say how the error of each depends on the step.
+objective: Recognize a step that is too long, and explain why a mechanism with fast and slow steps is hard to integrate.
+objective: Check a simulation by halving the step, by conservation of mass and by limiting cases.
+reading: Charles J. Weiss, Scientific Computing for Chemists with Python (free online book), chapter 9 (Simulations), section 9.1 (Deterministic Simulations), the parts on chemical kinetics.
+
+@article
+A turns into B, and B turns into C. B is the product you want. Its concentration rises, passes through a maximum and falls again, so when should the reaction be stopped? For two first-order steps there is a formula. Add a reversible step or a reaction between two molecules and, for most mechanisms, there is none. The rate equations themselves are always easy to write, though, and a computer can follow them in small steps.
+
+### From mechanism to rate equations
+
+Take the elementary steps one at a time. The rate of a step is its rate constant times the concentrations of its reactants. It is subtracted for every species the step uses up and added for every species it forms, as many times as the step uses or forms it. For $\mathrm{A \xrightarrow{k_1} B \xrightarrow{k_2} C}$:
+
+$$\frac{d[\mathrm A]}{dt} = -k_1[\mathrm A], \qquad \frac{d[\mathrm B]}{dt} = k_1[\mathrm A] - k_2[\mathrm B], \qquad \frac{d[\mathrm C]}{dt} = k_2[\mathrm B].$$
+
+### Euler's method
+
+Over a short time $\Delta t$ the rate hardly changes, so treat it as constant: new concentration = old concentration + rate × $\Delta t$. Then compute the new rates and take the next step. Try it on a first-order decay, where the exact answer is known:
+
+```python
+import math
+
+def euler(rates, c, dt, steps):
+    """Follow the concentrations in the list c; rates(c) gives dc/dt for each of them."""
+    for _ in range(steps):
+        c = [x + r * dt for x, r in zip(c, rates(c))]
+    return c
+
+def decay(c, k=0.50):                                 # A -> products, k in 1/min
+    return [-k * c[0]]
+
+exact = math.exp(-0.50 * 4.0)
+for steps in (10, 20, 40, 80):
+    a = euler(decay, [1.0], 4.0 / steps, steps)[0]
+    print(f"step {4.0 / steps:.3f} min: [A] = {a:.5f}, error {a - exact:+.5f}")
+```
+
+The error is −0.028, −0.014, −0.007, −0.003: halve the step and the error halves. Euler's method is **first order** in the step, so another decimal place costs ten times the work.
+
+### Runge–Kutta: look ahead before you step
+
+Euler uses the slope at the start of the step for the whole step. The classical **fourth-order Runge–Kutta method** (RK4) samples four slopes: at the start, twice at the middle and once at the end, each found with the help of the one before.
+
+$$k_1 = f(t, y), \quad k_2 = f\!\left(t + \tfrac{\Delta t}{2},\, y + \tfrac{\Delta t}{2}k_1\right), \quad k_3 = f\!\left(t + \tfrac{\Delta t}{2},\, y + \tfrac{\Delta t}{2}k_2\right), \quad k_4 = f(t + \Delta t,\, y + \Delta t\,k_3)$$
+
+$$y_\text{new} = y + \frac{\Delta t}{6}(k_1 + 2k_2 + 2k_3 + k_4)$$
+
+(These $k$'s are slopes, not rate constants.) Its error is proportional to $\Delta t^4$, so half the step gives one sixteenth of the error. For the decay above, ten RK4 steps are wrong by only 0.000004. The module's `chem.rk4(f, y0, t0, t1, steps)` works on a list of concentrations and returns the whole run as a list of `(t, y)` pairs. Now the question about B can be answered:
+
+```python
+import chem
+
+k1, k2 = 0.30, 0.10                                    # per minute
+
+def mechanism(t, y):
+    a, b, c = y
+    return [-k1 * a, k1 * a - k2 * b, k2 * b]
+
+run = chem.rk4(mechanism, [1.0, 0.0, 0.0], 0.0, 30.0, 300)
+t_best, y_best = max(run, key=lambda point: point[1][1])
+print(f"[B] is highest, {y_best[1]:.3f} mol/L, after {t_best:.1f} min")
+print(f"total at the end: {sum(run[-1][1]):.6f} mol/L")
+```
+
+Stop after 5.5 minutes, with 0.577 mol/L of B from 1 mol/L of A.
+
+### Can you believe it?
+
+Nobody can check a simulation against a formula that does not exist. Three checks need none.
+
+1. **Halve the step.** If the digits you mean to report do not change, the step was short enough.
+2. **Count the atoms.** Here $[\mathrm A] + [\mathrm B] + [\mathrm C]$ must stay constant.
+3. **Try a limiting case.** Set a rate constant to zero, or run until equilibrium, and compare with what you know.
+
+### Steps that are too long
+
+One Euler step multiplies a first-order decay by $1 - k\,\Delta t$. When $k\,\Delta t$ is above 1 the concentration turns negative, and above 2 it swings with growing size and the numbers explode. RK4 has a similar limit, near $k\,\Delta t = 2.8$. The limit belongs to the *fastest* step of a mechanism, and it holds even after that step has run its course. A mechanism that combines very fast and very slow steps is called **stiff**. It forces tiny steps on a long run, and special (implicit) methods exist for it. The [kinetics tool](#tools-kinetics) fits measured runs; for mechanisms, the program above is all you need.
+
+@example
+title: One Runge–Kutta step by hand
+problem: For $d[\mathrm A]/dt = -k[\mathrm A]$ with $k = 0.50\ \mathrm{min^{-1}}$ and $[\mathrm A]_0 = 1.000$ mol/L, take one RK4 step of 1.00 min, and compare it with Euler's method and the exact value.
+step: The slope at the start is $k_1 = -0.50 \times 1.000 = -0.5000$. Euler would use it alone: $1.000 - 0.500 = 0.500$.
+step: Go half a step with $k_1$: $1.000 - 0.250 = 0.750$, where the slope is $k_2 = -0.3750$. Go half a step with $k_2$: $1.000 - 0.1875 = 0.8125$, where it is $k_3 = -0.40625$.
+step: Go the whole step with $k_3$: $1.000 - 0.40625 = 0.59375$, where the slope is $k_4 = -0.296875$.
+step: Average with the weights 1, 2, 2, 1: $(0.5000 + 0.7500 + 0.8125 + 0.2969)/6 = 0.3932$. The new concentration is $1.0000 - 0.3932 = 0.6068$ mol/L.
+answer: RK4 gives 0.6068 mol/L and the exact value is $e^{-0.50} = 0.6065$; Euler gives 0.500. Four slopes per step buy far more accuracy than four times as many Euler steps would.
+
+@example
+title: Testing the steady-state approximation
+problem: A reversibly forms an intermediate I ($k_a = 0.10$, $k_b = 1.0\ \mathrm{min^{-1}}$), which gives the product P ($k_c = 0.50\ \mathrm{min^{-1}}$). The steady-state approximation says that P forms with a rate constant $k_ak_c/(k_b + k_c)$. How good is it here?
+step: Write the three rate equations. I is formed by one step and used up by two:
+
+```python
+import math
+import chem
+
+ka, kb, kc = 0.10, 1.0, 0.50                          # per minute
+
+def rates(t, y):
+    a, i, p = y
+    return [-ka * a + kb * i, ka * a - (kb + kc) * i, kc * i]
+
+run = chem.rk4(rates, [1.0, 0.0, 0.0], 0.0, 30.0, 300)
+k_ss = ka * kc / (kb + kc)
+for t, (a, i, p) in run[::60]:
+    print(f"{t:3.0f} min  simulated {p:.3f}  steady state {1 - math.exp(-k_ss * t):.3f}")
+```
+step: At 30 minutes the simulation gives 0.608 mol/L of P and the approximation 0.632. At 6 minutes it is 0.157 against 0.181.
+step: The approximation runs ahead. It ignores the time that I needs to build up, and the few percent of the material that is held as I. The gap stays near 0.025 mol/L, so it matters early in the run and little at the end.
+answer: The approximation overestimates P by about 0.025 mol/L throughout. The faster I is consumed, compared with how fast it is formed, the smaller this gap becomes.
+
+@mistakes
+- Updating the concentrations one after another, so that the new [A] is used to compute the change in [B]. Compute all the rates first, then change all the concentrations.
+- Writing a step's rate into the equation of the species it uses up and forgetting it in the equation of the species it forms.
+- Choosing the step by the length of the run. It is the fastest rate constant that sets the limit.
+- Taking a smooth curve for a correct one. A wrong sign gives a smooth curve too.
+
+@practice table
+prompt: A reactant disappears by the rate law $-d[\mathrm A]/dt = k[\mathrm A]^2$ with $k = 0.40\ \mathrm{L\,mol^{-1}\,min^{-1}}$ and $[\mathrm A]_0 = 1.000$ mol/L. Take three Euler steps of 0.50 min, then find the exact value from $1/[\mathrm A] = 1/[\mathrm A]_0 + kt$. Give rates to four decimal places and concentrations to three, but carry the unrounded values forward.
+header: Time (min) | [A] (mol/L) | Rate of disappearance (mol/(L·min))
+cells: 0.00 | 1.000 | {{0.4000}}
+cells: 0.50 | {{0.800}} | {{0.2560}}
+cells: 1.00 | {{0.672}} | {{0.1806}}
+cells: 1.50 | {{0.582}} |
+cells: 1.50, exact | {{0.625}} |
+check: (lambda a1: (lambda a2: (lambda a3: [0.40, a1, 0.40 * a1 ** 2, a2, 0.40 * a2 ** 2, a3, 1 / (1 + 0.40 * 1.5)])(a2 - 0.40 * a2 ** 2 * 0.5))(a1 - 0.40 * a1 ** 2 * 0.5))(1.0 - 0.40 * 0.5)
+hint: In each row compute the rate from the concentration in that row; then subtract rate × 0.50 min to get the next concentration.
+hint: The rate at 0.50 min is $0.40 \times 0.800^2$.
+solution: $1.000 - 0.4000 \times 0.50 = 0.800$; $0.800 - 0.2560 \times 0.50 = 0.672$; $0.672 - 0.1806 \times 0.50 = 0.582$ mol/L. The exact value is $1/(1 + 0.60) = 0.625$. Euler ends 7% too low, because it uses the rate at the start of each step, when the reaction is faster than it is on average during the step.
+
+@practice num
+prompt: An Euler simulation of a first-order decay with $k = 0.80\ \mathrm{min^{-1}}$ prints the concentrations 1.0000, −0.2000, 0.0400, −0.0080 (mol/L) for successive steps. What time step was used, in minutes? Give one decimal place.
+answer: 1.5
+unit: min
+tol: 0.05
+check: (1 - (-0.2000)) / 0.80
+hint: By what factor is each concentration multiplied to give the next?
+hint: One Euler step multiplies the concentration by $1 - k\,\Delta t$.
+solution: Each value is −0.2000 times the one before, so $1 - k\,\Delta t = -0.2000$ and $\Delta t = 1.2000/0.80 = 1.5$ min. The half-life is only 0.87 min, so the step was far too long: in one step the program removed more A than there was. The numbers do die away, and a program that prints only the last one would show nothing wrong.
+
+@practice num
+prompt: An Euler simulation with a step of 0.50 s gives a concentration that is wrong by 0.0120 mol/L at the time of interest. Assume that the error is proportional to the step. What step, in seconds, would bring the error down to 0.0010 mol/L? Give three significant figures.
+answer: 0.04167
+unit: s
+tol: 1%
+check: 0.50 * 0.0010 / 0.0120
+hint: The error has to shrink by a factor of 12.
+hint: With an error proportional to the step, the step shrinks by the same factor.
+solution: The error must fall by $0.0120/0.0010 = 12$ times, so the step must be $0.50/12 = 0.0417$ s: twelve times as many steps. With a method whose error goes as $\Delta t^4$, the step would need to shrink only by $12^{1/4} = 1.9$.
+
+@practice code
+prompt: Write `rk4_step(f, t, y, dt)` that takes one step of the fourth-order Runge–Kutta method. `y` is a list of numbers, and `f(t, y)` returns the list of their derivatives. With
+
+$$k_1 = f(t, y), \quad k_2 = f\!\left(t + \tfrac{\Delta t}{2},\, y + \tfrac{\Delta t}{2}k_1\right), \quad k_3 = f\!\left(t + \tfrac{\Delta t}{2},\, y + \tfrac{\Delta t}{2}k_2\right), \quad k_4 = f(t + \Delta t,\, y + \Delta t\,k_3),$$
+
+return the new list $y + \frac{\Delta t}{6}(k_1 + 2k_2 + 2k_3 + k_4)$. Leave the list `y` unchanged. Write it yourself, without `chem.rk4`.
+starter:
+```python
+def rk4_step(f, t, y, dt):
+    pass
+```
+tests:
+```python
+new = rk4_step(lambda t, y: [-0.5 * y[0]], 0.0, [1.0], 1.0)
+assert abs(new[0] - 0.6067708333) < 1e-9
+def two_body(t, y):
+    rate = 2.0 * y[0] * y[1]
+    return [-rate, -rate, rate]
+start = [1.0, 0.5, 0.0]
+new = rk4_step(two_body, 0.0, start, 0.1)
+assert abs(new[0] - 0.9131080767) < 1e-9 and abs(new[2] - 0.0868919233) < 1e-9
+assert start == [1.0, 0.5, 0.0]
+assert abs(rk4_step(lambda t, y: [t], 1.0, [0.0], 2.0)[0] - 4.0) < 1e-9
+```
+model:
+```python
+def rk4_step(f, t, y, dt):
+    """One fourth-order Runge-Kutta step for a list of values."""
+    def moved(slopes, h):
+        return [v + h * s for v, s in zip(y, slopes)]
+
+    k1 = f(t, y)
+    k2 = f(t + dt / 2, moved(k1, dt / 2))
+    k3 = f(t + dt / 2, moved(k2, dt / 2))
+    k4 = f(t + dt, moved(k3, dt))
+    return [v + dt / 6 * (a + 2 * b + 2 * c + d)
+            for v, a, b, c, d in zip(y, k1, k2, k3, k4)]
+```
+hint: Every one of the trial points starts from the original `y`, not from the point before it.
+hint: Write a small helper that returns the list `y + h * slopes`, element by element, and use it three times.
+solution: The helper keeps the bookkeeping for lists in one place, so the four slopes read like the formulas. The last test has a derivative that depends only on $t$, starting at $t = 1$: it catches a program that forgets to move the time to the middle and the end of the step. The exact answer there is $(3^2 - 1^2)/2 = 4$, which RK4 gives without error.
+
+@practice code
+prompt: For $\mathrm{A \xrightarrow{k_1} B \xrightarrow{k_2} C}$, both steps first order, the reaction should be stopped while there is still plenty of B. Write `window(k1, k2, a0, target, t_end, steps)` that follows the reaction from $[\mathrm A] = $ `a0` with `chem.rk4(f, y0, 0, t_end, steps)`, which returns a list of pairs `(t, y)`. Return the tuple `(first, last)` of the first and the last times in that list at which $[\mathrm B]$ is at least `target`, or `None` if it never is.
+starter:
+```python
+import chem
+
+def window(k1, k2, a0, target, t_end, steps):
+    pass
+```
+tests:
+```python
+first, last = window(0.30, 0.10, 1.0, 0.50, 30, 300)
+assert abs(first - 2.98) < 0.12 and abs(last - 9.29) < 0.12
+first, last = window(0.50, 0.05, 0.20, 0.12, 60, 600)
+assert abs(first - 2.02) < 0.12 and abs(last - 12.24) < 0.12
+assert window(0.10, 1.0, 1.0, 0.50, 50, 500) is None
+first, last = window(0.70, 0.0, 1.0, 0.50, 5, 500)
+assert abs(first - 0.99) < 0.02 and abs(last - 5.0) < 1e-6
+```
+model:
+```python
+import chem
+
+def window(k1, k2, a0, target, t_end, steps):
+    """First and last times at which the intermediate B is at least target."""
+    def rates(t, y):
+        a, b = y
+        return [-k1 * a, k1 * a - k2 * b]
+
+    run = chem.rk4(rates, [a0, 0.0], 0, t_end, steps)
+    times = [t for t, y in run if y[1] >= target]
+    return (times[0], times[-1]) if times else None
+```
+hint: C does not affect A or B, so two rate equations are enough.
+hint: Collect the times of all the points where $[\mathrm B]$ is at least the target. The first and the last of that list are the answer, unless the list is empty.
+solution: The simulation does the chemistry, and one line picks out the points that meet the target. In the third test B is used up ten times faster than it is formed, so it never comes near 0.50 mol/L and the function says so with `None`. The last test switches off the second step: B passes the target near one half-life of A, $\ln 2/0.70 = 0.99$, and never falls again, which is the limiting case to try on any program of this kind.
+
+@practice code
+prompt: An enzyme works by $\mathrm{E + S \rightleftharpoons ES \rightarrow E + P}$, with rate constants `k_on` (E + S → ES), `k_off` (ES → E + S) and `k_cat` (ES → E + P). Write `enzyme_run(k_on, k_off, k_cat, E0, S0, t_end, steps)` that starts with free enzyme `E0`, substrate `S0` and no ES or P, integrates the rate equations of all four species with `chem.rk4(f, y0, 0, t_end, steps)`, and returns the final concentrations as a tuple `(E, S, ES, P)`.
+starter:
+```python
+import chem
+
+def enzyme_run(k_on, k_off, k_cat, E0, S0, t_end, steps):
+    pass
+```
+tests:
+```python
+E, S, ES, P = enzyme_run(10.0, 2.0, 3.0, 0.10, 1.0, 2.0, 200)
+assert abs(P - 0.350684) < 1e-4 and abs(ES - 0.054901) < 1e-4
+assert abs(E + ES - 0.10) < 1e-9
+assert abs(S + ES + P - 1.0) < 1e-9
+E, S, ES, P = enzyme_run(10.0, 2.0, 0.0, 0.10, 1.0, 10.0, 500)
+assert abs(P) < 1e-12 and abs(E * S / ES - 0.20) < 1e-6
+```
+model:
+```python
+import chem
+
+def enzyme_run(k_on, k_off, k_cat, E0, S0, t_end, steps):
+    """Final [E], [S], [ES], [P] of the simplest enzyme mechanism."""
+    def rates(t, y):
+        E, S, ES, P = y
+        bind, release, convert = k_on * E * S, k_off * ES, k_cat * ES
+        return [-bind + release + convert,
+                -bind + release,
+                bind - release - convert,
+                convert]
+
+    return tuple(chem.rk4(rates, [E0, S0, 0.0, 0.0], 0, t_end, steps)[-1][1])
+```
+hint: Compute the rates of the three elementary steps first. Then write each species' equation as a sum of those three, with the right signs.
+hint: E is used up by binding and given back by both of the other steps. S is given back by only one of them.
+solution: Naming the three step rates once keeps every equation short and makes a missing term easy to see. The two conservation tests, for enzyme and for substrate, hold only if each rate appears with matching signs wherever it belongs. With $k_\mathrm{cat} = 0$ the mechanism can only come to equilibrium, where $[\mathrm E][\mathrm S]/[\mathrm{ES}] = k_\mathrm{off}/k_\mathrm{on} = 0.20$: a limiting case with a known answer.
+
+@practice self
+prompt: A reaction forms a radical slowly ($k_1 = 0.020\ \mathrm{s^{-1}}$), and the radical then reacts very fast ($k_2 = 5.0\times10^{4}\ \mathrm{s^{-1}}$, first order). A student wants to follow the reaction for 200 s with Euler's method and a step of 0.5 s, "because the reaction takes minutes". Explain what the program will print, estimate how many Euler steps the run really needs, and suggest two better ways to get the answer. Say how you would check the result.
+solution: The step has to suit the fastest process. For the radical, one Euler step multiplies its concentration by about $1 - k_2\,\Delta t = 1 - 25\,000$, so any small amount of it changes sign and grows about 25 000 times at every step. After about seventy steps the numbers exceed what a float can hold, and the program prints huge alternating values and then `inf` or `nan`.
+
+To keep the numbers from exploding, $k_2\,\Delta t$ must stay below 2, so $\Delta t < 4\times10^{-5}$ s. For 200 s that is at least 5 million steps, although nothing interesting happens on that time scale after the first ten-thousandth of a second. The mechanism is stiff.
+
+First way: use the steady-state approximation. The radical is consumed far faster than it is formed, so $[\mathrm R] \approx k_1[\mathrm A]/k_2$, and the product forms at the rate $k_1[\mathrm A]$. What remains is one slow equation, for which a few hundred steps are plenty. Second way: use an implicit method, made for stiff problems. The simplest computes the rate from the concentration at the *end* of the step, which for a decay gives $c_\text{new} = c/(1 + k\,\Delta t)$ and is stable for any step.
+
+To check: compare the two ways, halve the step, test that A, R and P add up to the starting amount, and compare a short run with small Euler steps (say the first 0.001 s) with the approximation. RK4 would not help much: its stability limit is only a little longer than Euler's.
+hint: What is $k_2\,\Delta t$ for the proposed step?
+hint: How long does the radical live, compared with the 200 s of the run? What does that allow you to assume about its concentration?
+rubric: Explains that $k_2\,\Delta t = 25\,000$ makes the radical's concentration alternate in sign and explode.
+rubric: Estimates the step limit from the fastest rate constant (about $4\times10^{-5}$ s, or 5 million steps).
+rubric: Suggests two workable ways, such as the steady-state approximation and an implicit (stiff) method.
+rubric: Names at least two sound checks (halving the step, conservation of mass, comparison of methods, a short exact run).
+
+@quiz code
+prompt: An enzyme uses up its substrate at the rate $-d[\mathrm S]/dt = V_\mathrm{max}[\mathrm S]/(K_\mathrm{m} + [\mathrm S])$. Write `time_to_convert(Vmax, Km, S0, fraction, dt)` that starts from `S0`, integrates with steps of `dt` (Euler's method is accurate enough here), and returns the time at which $[\mathrm S]$ has fallen to $(1 - \text{fraction}) \times S_0$ or below. Raise `ValueError` unless the fraction is greater than 0 and less than 1.
+starter:
+```python
+def time_to_convert(Vmax, Km, S0, fraction, dt):
+    pass
+```
+tests:
+```python
+assert abs(time_to_convert(0.050, 0.20, 1.0, 0.90, 0.01) - 27.21) < 0.1
+assert abs(time_to_convert(0.050, 2.0, 0.010, 0.50, 0.01) - 27.83) < 0.1
+assert abs(time_to_convert(1.0, 1.0e-6, 2.0, 0.50, 0.001) - 1.0) < 0.01
+assert raises(ValueError, time_to_convert, 0.050, 0.20, 1.0, 1.0, 0.01)
+```
+model:
+```python
+def time_to_convert(Vmax, Km, S0, fraction, dt):
+    """Time for an enzyme to convert a given fraction of its substrate."""
+    if not 0 < fraction < 1:
+        raise ValueError('the fraction must lie between 0 and 1')
+    goal = (1 - fraction) * S0
+    S, t = S0, 0.0
+    while S > goal:
+        S -= Vmax * S / (Km + S) * dt
+        t += dt
+    return t
+```
+hint: The number of steps is not known in advance, so use a `while` loop that runs until the goal is reached.
+hint: Think about what the loop would do for a fraction of exactly 1.
+solution: The loop steps down until the substrate reaches its goal. The integrated rate equation gives $t = \left(S_0 x + K_\mathrm{m}\ln\frac{1}{1 - x}\right)/V_\mathrm{max}$ for a fraction $x$, which is where the tests come from. The second test is the first-order limit ($[\mathrm S] \ll K_\mathrm{m}$) and the third the zero-order limit ($[\mathrm S] \gg K_\mathrm{m}$). Complete conversion takes for ever, so a fraction of 1 has to be refused, or the loop would run for a very long time.
+
+@quiz num
+prompt: An Euler simulation gives [A] = 0.4420 mol/L at the end of a run of 20 steps, and 0.4457 mol/L when the same run is divided into 40 steps. The error of Euler's method is proportional to the step. Use the two results to estimate the value that infinitely many steps would give, in mol/L, to four decimal places.
+answer: 0.4494
+unit: mol/L
+tol: 0.00005
+check: 2 * 0.4457 - 0.4420
+hint: Call the exact value $x$ and the error of the 40-step run $e$. What is the error of the 20-step run?
+hint: $x - 0.4457 = e$ and $x - 0.4420 = 2e$.
+solution: Halving the step halves the error, so the change from 0.4420 to 0.4457 is just as large as the error that is left: $x = 0.4457 + (0.4457 - 0.4420) = 0.4494$ mol/L. (The run was a first-order decay to $e^{-0.8} = 0.4493$.) Two cheap runs together are better than one expensive run, as long as the steps are short enough for the error to be proportional to the step.
+
+@quiz mc
+prompt: A program integrates $\mathrm{A \rightarrow B \rightarrow C}$ from 1.000 mol/L of A. It prints the total $[\mathrm A] + [\mathrm B] + [\mathrm C]$ every half minute: 1.000, 1.011, 1.042, 1.086, 1.140 mol/L. With half the time step, the same totals appear, to three decimal places. What is the most likely cause?
+choice*: In the program, B is not used up at the same rate at which C is formed
+choice: The time step is too long, so the errors of the method add up as the run goes on
+choice: The rounding of floats adds a little to the total at each of the many steps
+choice: The starting concentrations of B and C are zero, which makes the method unstable
+hint: What would happen to an error of the integration method when the step is halved?
+hint: How large is a rounding error in a float, compared with 0.14?
+solution: An error of the method would have changed when the step was halved, and it did not. Rounding errors are of the order of $10^{-16}$ per step and could not reach 0.14. Starting from zero is no difficulty. The program solves its equations correctly; the equations are wrong. If the loss of B and the gain of C do not match, for example because a wrong rate constant was typed in one of them, matter appears from nowhere, and no choice of step will cure it.

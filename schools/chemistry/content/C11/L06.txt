@@ -1,0 +1,322 @@
+@lesson
+title: Linear least squares: calibration lines, residuals and the uncertainty of a prediction
+summary: Fit a straight line to calibration data, use the residuals to decide whether a line is the right model, and report an unknown read from the line with its uncertainty.
+objective: Derive and program the least-squares slope and intercept, and compare them with `chem.linear_fit`.
+objective: Compute the standard deviation about the line, and read a pattern in the residuals.
+objective: Read an unknown from a calibration line with a confidence interval, and say what each part of its uncertainty comes from.
+objective: Refuse to use a line where it was not tested.
+reading: LibreTexts, Analytical Chemistry 2.1 (David Harvey), chapter 5 (Standardizing Analytical Methods), section 5.4 (Linear Regression and Calibration Curves).
+
+@article
+Six phosphate standards give these absorbances, and a lake sample gives 0.350:
+
+| Phosphorus (mg/L) | 0.00 | 0.20 | 0.40 | 0.60 | 0.80 | 1.00 |
+|---|---|---|---|---|---|---|
+| Absorbance | 0.008 | 0.146 | 0.281 | 0.424 | 0.557 | 0.698 |
+
+What is the concentration in the sample, and how far can the answer be trusted? No straight line passes through all six points. This week you find the best one, ask whether a line is the right shape at all, and carry its uncertainty into the unknown.
+
+### The line that leaves the least
+
+For a line $y = b_0 + b_1 x$, the **residual** of a point is what the line fails to explain, $r_i = y_i - (b_0 + b_1 x_i)$. Least squares picks the $b_0$ and $b_1$ that make the sum of the squared residuals as small as possible. At the minimum both derivatives of $\sum r_i^2$ are zero:
+
+$$\sum r_i = 0, \qquad \sum x_i r_i = 0.$$
+
+The first says that the line passes through the point of the means, $(\bar x, \bar y)$. Putting that into the second gives the slope:
+
+$$b_1 = \frac{\sum (x_i - \bar x)(y_i - \bar y)}{\sum (x_i - \bar x)^2} = \frac{S_{xy}}{S_{xx}}, \qquad b_0 = \bar y - b_1 \bar x.$$
+
+Two parameters have been spent, so the scatter about the line has $n-2$ degrees of freedom: $s_y = \sqrt{\sum r_i^2/(n-2)}$.
+
+```python
+import math
+import chem
+
+conc = [0.00, 0.20, 0.40, 0.60, 0.80, 1.00]               # mg/L
+signal = [0.008, 0.146, 0.281, 0.424, 0.557, 0.698]
+
+def fit_line(xs, ys):
+    """Least-squares slope and intercept."""
+    xm, ym = sum(xs) / len(xs), sum(ys) / len(ys)
+    sxx = sum((x - xm) ** 2 for x in xs)
+    sxy = sum((x - xm) * (y - ym) for x, y in zip(xs, ys))
+    slope = sxy / sxx
+    return slope, ym - slope * xm
+
+b1, b0 = fit_line(conc, signal)
+residuals = [y - (b0 + b1 * x) for x, y in zip(conc, signal)]
+s_y = math.sqrt(sum(r * r for r in residuals) / (len(conc) - 2))
+print(f"by hand: slope {b1:.4f}, intercept {b0:.4f}, s_y {s_y:.4f}")
+fit = chem.linear_fit(conc, signal)
+print(f"module:  slope {fit['slope']:.4f}, intercept {fit['intercept']:.4f}, s_y {fit['s_y']:.4f}")
+```
+
+### Look at the residuals before the answer
+
+Least squares fits a line to anything. These six signals come from a detector that is beginning to saturate:
+
+```python
+import chem
+xs = [0, 2, 4, 6, 8, 10]
+ys = [0.002, 0.205, 0.398, 0.580, 0.750, 0.908]
+fit = chem.linear_fit(xs, ys)
+print(f"r2 = {fit['r2']:.4f}")
+print([f"{y - (fit['slope'] * x + fit['intercept']):+.3f}" for x, y in zip(xs, ys)])
+```
+
+The coefficient of determination is 0.998, and it sounds excellent. The residuals tell the truth: negative at both ends and positive in between. Scatter has no order; this has. The response is a curve, and near either end a sample read from the line would be wrong by about 0.2 concentration units, however often it was measured. Residuals that grow with $x$ are another warning: the points are not equally reliable, and the noisy ones should count for less (a *weighted* fit). One large residual among small ones points to a single bad standard.
+
+### Reading an unknown backward
+
+The unknown's concentration is $x_0 = (y_0 - b_0)/b_1$. Its standard deviation, for $m$ replicate signals with mean $y_0$ and $n$ standards, is
+
+$$s_{x_0} = \frac{s_y}{b_1}\sqrt{\frac1m + \frac1n + \frac{(y_0 - \bar y)^2}{b_1^2\,S_{xx}}}.$$
+
+The three terms are three sources of doubt: the scatter of the sample's own signals, the uncertainty in the height of the line, and the uncertainty in its slope, which matters more the farther the signal is from the middle of the standards. Student's $t$ with $n-2$ degrees of freedom turns $s_{x_0}$ into a confidence interval. The module has this formula too:
+
+```python
+import chem
+fit = chem.linear_fit([0.00, 0.20, 0.40, 0.60, 0.80, 1.00],
+                      [0.008, 0.146, 0.281, 0.424, 0.557, 0.698])
+x, s_x = chem.calibration_unknown(fit, [0.350])
+half = chem.t_critical(fit['n'] - 2, 0.95) * s_x
+print(f"{x:.3f} +/- {half:.3f} mg/L")
+```
+
+The sample contains 0.497 ± 0.010 mg/L of phosphorus (95% confidence).
+
+### Where a line may not be used
+
+Everything above assumes that the unknown lies among the standards. Beyond the highest standard nothing has tested the line, and real responses bend there. Dilute the sample until its signal falls inside the range. The interval also knows nothing of a wrong standard or an interference: it covers scatter, not bias. The [calibration tool](#tools-calib) fits a line and reads an unknown in the page.
+
+@example
+title: A small fit by hand
+problem: Potassium standards of 0, 1, 2 and 3 mg/L give flame emission signals of 2.1, 11.8, 22.3 and 31.8. Find the line, and the concentration of a sample that reads 18.0.
+step: The means are $\bar x = 1.5$ and $\bar y = 68.0/4 = 17.0$.
+step: The deviations in $x$ are −1.5, −0.5, 0.5 and 1.5, so $S_{xx} = 2.25 + 0.25 + 0.25 + 2.25 = 5.00$.
+step: Multiply each by its deviation in $y$: $S_{xy} = (-1.5)(-14.9) + (-0.5)(-5.2) + (0.5)(5.3) + (1.5)(14.8) = 22.35 + 2.60 + 2.65 + 22.20 = 49.80$.
+step: The slope is $49.80/5.00 = 9.96$ per mg/L and the intercept $17.0 - 9.96 \times 1.5 = 2.06$.
+step: For the sample, $x_0 = (18.0 - 2.06)/9.96 = 1.60$ mg/L, well inside the range of the standards.
+answer: Signal = 2.06 + 9.96 × (concentration in mg/L); the sample contains 1.60 mg/L of potassium.
+
+@example
+title: What do more readings buy?
+problem: For the phosphate line of the article, how much narrower does the interval for a signal of 0.350 become if the sample is read 3, 10 or 100 times?
+step: Only the term $1/m$ depends on the number of readings. Let the module work it out:
+
+```python
+import chem
+fit = chem.linear_fit([0.00, 0.20, 0.40, 0.60, 0.80, 1.00],
+                      [0.008, 0.146, 0.281, 0.424, 0.557, 0.698])
+t = chem.t_critical(fit['n'] - 2, 0.95)
+for m in (1, 3, 10, 100):
+    x, s_x = chem.calibration_unknown(fit, [0.350] * m)
+    print(f"m = {m:3d}: +/- {t * s_x:.4f} mg/L")
+```
+step: The half-width falls from 0.0095 to 0.0062, 0.0045 and 0.0037 mg/L. Three readings are worth having. A hundred are hardly better than ten.
+step: The reason is under the square root. As $1/m$ goes to zero, $1/n = 1/6$ remains, and so does the slope term. From then on, only more standards help.
+answer: From ±0.0095 to ±0.0062, ±0.0045 and ±0.0037 mg/L. The uncertainty of the line itself sets the floor.
+
+@mistakes
+- Judging a line by $r^2$ alone. It is close to 1 for almost any steadily rising set of points.
+- Exchanging the axes. Least squares puts the error in $y$, so the signal goes on $y$ and the known concentrations on $x$.
+- Rounding the slope to two figures and then dividing by it. Keep the full values until the result is printed.
+- Forgetting the dilution: the line gives the concentration in the solution that was measured, not in the original sample.
+
+@practice table
+prompt: Nitrite standards of 0.00, 0.20, 0.40, 0.60 and 0.80 mg/L give absorbances of 0.006, 0.241, 0.473, 0.712 and 0.943. Fit a least-squares line by hand and use it for a sample that reads 0.360. Round each entry as its row asks.
+header: Quantity | Value
+cells: $S_{xx}$ (two decimal places) | {{0.40}}
+cells: $S_{xy}$ (four decimal places) | {{0.4690}}
+cells: Slope, per mg/L (four decimal places) | {{1.1725}}
+cells: Intercept (four decimal places) | {{0.0060}}
+cells: Concentration in the sample, mg/L (three decimal places) | {{0.302}}
+check: (lambda f: [f['sxx'], f['sxx'] * f['slope'], f['slope'], f['intercept'], (0.360 - f['intercept']) / f['slope']])(chem.linear_fit([0.00, 0.20, 0.40, 0.60, 0.80], [0.006, 0.241, 0.473, 0.712, 0.943]))
+hint: The means are $\bar x = 0.40$ and $\bar y = 0.475$. Write down the deviations of each point from them.
+hint: The deviations in $y$ are −0.469, −0.234, −0.002, +0.237 and +0.468.
+solution: $S_{xx} = 0.16 + 0.04 + 0 + 0.04 + 0.16 = 0.40$. $S_{xy} = (-0.40)(-0.469) + (-0.20)(-0.234) + 0 + (0.20)(0.237) + (0.40)(0.468) = 0.1876 + 0.0468 + 0.0474 + 0.1872 = 0.4690$. The slope is $0.4690/0.40 = 1.1725$ and the intercept $0.475 - 1.1725 \times 0.40 = 0.0060$. The sample contains $(0.360 - 0.0060)/1.1725 = 0.302$ mg/L.
+
+@practice matrix
+prompt: Each row lists the residuals, in absorbance units, of six standards in order of rising concentration, after a straight line was fitted by least squares. What does each set suggest?
+column: A straight line with constant scatter
+column: A curved response
+column: Scatter that grows with concentration
+column: One standard out of line
+row: +0.0022, −0.0046, +0.0017, +0.0030, −0.0038, +0.0015 => A straight line with constant scatter
+row: −0.0117, +0.0023, +0.0093, +0.0093, +0.0023, −0.0117 => A curved response
+row: −0.0031, −0.0061, −0.0062, +0.0328, −0.0072, −0.0102 => One standard out of line
+row: +0.0100, −0.0020, −0.0080, −0.0080, −0.0020, +0.0100 => A curved response
+row: −0.0005, −0.0026, +0.0042, −0.0069, +0.0140, −0.0082 => Scatter that grows with concentration
+row: +0.0006, +0.0021, −0.0044, −0.0009, +0.0036, −0.0010 => A straight line with constant scatter
+hint: Look at the signs first: is there an order in them? Then look at the sizes: do they change from left to right?
+hint: One bad standard pulls the line toward itself, so the others all miss it by a little on the opposite side.
+solution: Signs that come in one block with the opposite sign at both ends mean that the points bend away from a line, downward or upward. Small residuals with mixed signs and similar sizes are what honest scatter looks like. In one set a single residual is about three times larger than any other, and all the rest have the opposite sign, because that standard has dragged the line toward it. In another the sizes rise from 0.0005 to 0.014: the high standards are noisier than the low ones and deserve less weight.
+
+@practice code
+prompt: When some points are more reliable than others, each gets a weight $w_i$, and the best line has
+
+$$b_1 = \frac{\sum w_i (x_i - \bar x_w)(y_i - \bar y_w)}{\sum w_i (x_i - \bar x_w)^2}, \qquad b_0 = \bar y_w - b_1 \bar x_w,$$
+
+where $\bar x_w = \sum w_i x_i/\sum w_i$ and $\bar y_w = \sum w_i y_i/\sum w_i$ are the weighted means. Write `weighted_fit(xs, ys, ws)` that returns the tuple `(slope, intercept)`.
+starter:
+```python
+def weighted_fit(xs, ys, ws):
+    pass
+```
+tests:
+```python
+import chem
+xs, ys = [1.0, 2.0, 4.0, 5.0], [3.1, 4.9, 9.2, 10.8]
+b1, b0 = weighted_fit(xs, ys, [1, 1, 1, 1])
+fit = chem.linear_fit(xs, ys)
+assert abs(b1 - fit['slope']) < 1e-9 and abs(b0 - fit['intercept']) < 1e-9
+b1, b0 = weighted_fit(xs, ys, [1, 1, 1, 0])
+assert abs(b1 - 2.05) < 1e-9 and abs(b0 - 0.95) < 1e-9
+b1, b0 = weighted_fit(xs, ys, [100, 25, 4, 1])
+assert abs(b1 - 1.946080) < 1e-5 and abs(b0 - 1.133233) < 1e-5
+b1, b0 = weighted_fit(xs, ys, [10, 10, 10, 10])
+assert abs(b1 - 1.97) < 1e-9 and abs(b0 - 1.09) < 1e-9
+```
+model:
+```python
+def weighted_fit(xs, ys, ws):
+    """Slope and intercept of the weighted least-squares line."""
+    total = sum(ws)
+    xm = sum(w * x for w, x in zip(ws, xs)) / total
+    ym = sum(w * y for w, y in zip(ws, ys)) / total
+    sxx = sum(w * (x - xm) ** 2 for w, x in zip(ws, xs))
+    sxy = sum(w * (x - xm) * (y - ym) for w, x, y in zip(ws, xs, ys))
+    slope = sxy / sxx
+    return slope, ym - slope * xm
+```
+hint: Find the two weighted means first. `zip(ws, xs, ys)` walks through the three lists together.
+hint: The code has the same shape as an ordinary fit, with a factor $w$ inside every sum, the means included.
+solution: Three checks show that the function means what it says. Equal weights give the ordinary line. A point of zero weight might as well not be there. Multiplying every weight by the same number changes nothing, because only their ratios count. The usual choice is $w_i = 1/s_i^2$, where $s_i$ is the standard deviation of the signal at that concentration. Using the ordinary means inside the sums is the slip that the third test catches.
+
+@practice code
+prompt: Write `concentration(standards, signal, dilution)` that finds the concentration of an original sample. `standards` is a list of tuples `(concentration, signal)`, `signal` is the reading of the diluted sample, and `dilution` is the factor by which the sample was diluted (25 when 10 mL was made up to 250 mL). Fit the line with `chem.linear_fit(xs, ys)`, which returns a dictionary with the keys `'slope'` and `'intercept'`. If the signal lies below the lowest or above the highest signal of the standards, raise `ValueError`, because the line has not been tested there.
+starter:
+```python
+import chem
+
+def concentration(standards, signal, dilution):
+    pass
+```
+tests:
+```python
+STANDARDS = [(0.0, 0.003), (2.0, 0.204), (4.0, 0.398), (6.0, 0.605)]
+assert abs(concentration(STANDARDS, 0.350, 1) - 3.475) < 1e-6
+assert abs(concentration(STANDARDS, 0.350, 25) - 86.875) < 1e-6
+assert abs(concentration(STANDARDS, 0.605, 1) - 6.025) < 1e-6
+assert raises(ValueError, concentration, STANDARDS, 0.700, 1)
+assert raises(ValueError, concentration, STANDARDS, 0.001, 1)
+```
+model:
+```python
+import chem
+
+def concentration(standards, signal, dilution):
+    """Concentration in the original sample, read from a calibration line."""
+    xs = [x for x, y in standards]
+    ys = [y for x, y in standards]
+    if not min(ys) <= signal <= max(ys):
+        raise ValueError('the signal is outside the range of the standards')
+    fit = chem.linear_fit(xs, ys)
+    return (signal - fit['intercept']) / fit['slope'] * dilution
+```
+hint: Split the list of tuples into the known concentrations and the signals.
+hint: Turn the line around: concentration is signal minus intercept, divided by the slope. The dilution factor comes last.
+solution: The test on the range comes first, so that a signal outside it never yields a number. For a sample that reads 0.700, the error message means "dilute and measure again", which is what a careful analyst would do. Multiplying by the dilution factor turns the concentration in the cuvette into that of the original sample.
+
+@practice num
+prompt: A calibration gives the line signal = 0.0127 + 0.0854 $c$, with $c$ in µg/L. A 10.00 mL portion of river water was made up to 100.0 mL, and the diluted solution reads 0.368, within the range of the standards. What is the concentration in the river, in µg/L? Give one decimal place.
+answer: 41.6
+unit: µg/L
+tol: 0.05
+check: (0.368 - 0.0127) / 0.0854 * 100.0 / 10.00
+hint: Solve the equation of the line for $c$, using the signal that was measured.
+hint: The solution in the instrument was ten times more dilute than the river.
+solution: In the diluted solution $c = (0.368 - 0.0127)/0.0854 = 0.3553/0.0854 = 4.160$ µg/L. The river is ten times more concentrated, 41.6 µg/L.
+
+@practice self
+prompt: The highest standard of a nickel calibration is 10.0 mg/L and reads 0.98. A waste water sample reads 1.41. A colleague puts 1.41 into the equation of the line, gets 14.5 mg/L, computes a 95% interval of ±0.2 mg/L with the usual formula, and wants to report 14.5 ± 0.2. Explain what is wrong with the value and with the interval, and say what should be done. Then say whether a sample that reads lower than the lowest standard is the same problem.
+solution: The line was fitted and tested between the standards, and 1.41 lies far above the highest of them. Nothing in the data shows that the response is still straight there. Many instruments respond less and less at high signals, and if this one does, the true concentration is above 14.5 mg/L.
+
+The interval does not protect against that. The formula assumes that the straight line is the right model everywhere. It takes account of scatter and of the uncertain slope, and so gets a little wider away from the center, but it has no term for a line that bends. The ±0.2 is an answer to the wrong question, and it makes a guess look like a measurement.
+
+The sample should be diluted so that its signal falls near the middle of the standards (a factor of two or three here), measured again, and the result multiplied by the dilution factor. Or a higher standard can be added, if the residuals then still show a straight line.
+
+A signal below the lowest standard is also outside the tested range, but the remedy differs, since diluting makes matters worse. If the lowest standard is a blank, the question becomes whether the signal differs from the blank at all: a matter of the detection limit. The analyst may need a lower standard, a larger or preconcentrated sample, or a more sensitive method.
+hint: What evidence is there about the response between 0.98 and 1.41?
+hint: Which of the three terms in the formula for the uncertainty would notice that the response bends?
+rubric: Says that the sample lies outside the range of the standards, so that the straight line is untested there, and that saturation would make the reported value too low.
+rubric: Explains that the interval assumes the line is correct and covers scatter only, so it does not include this error.
+rubric: Recommends dilution into the range (or adding a higher standard and checking the residuals) and applying the dilution factor.
+rubric: Notes that a low signal is also outside the range but calls for another remedy, such as a detection limit, a lower standard or a larger sample.
+
+@quiz code
+prompt: When every signal has already been corrected for the blank, theory may demand a line through the origin, $y = bx$. The least-squares slope and its standard deviation are then
+
+$$b = \frac{\sum x_i y_i}{\sum x_i^2}, \qquad s_b = \sqrt{\frac{\sum (y_i - b x_i)^2/(n-1)}{\sum x_i^2}},$$
+
+with $n-1$ because only one parameter is fitted. Write `fit_through_origin(xs, ys)` that returns the tuple `(b, s_b)`.
+starter:
+```python
+import math
+
+def fit_through_origin(xs, ys):
+    pass
+```
+tests:
+```python
+b, s_b = fit_through_origin([2.0, 4.0, 6.0, 8.0], [0.102, 0.196, 0.303, 0.399])
+assert abs(b - 0.04998333) < 1e-7
+assert abs(s_b - 0.00028851) < 1e-7
+b, s_b = fit_through_origin([1, 2, 3], [2.5, 5.0, 7.5])
+assert abs(b - 2.5) < 1e-12 and abs(s_b) < 1e-9
+b, s_b = fit_through_origin([1.0, 2.0], [1.1, 1.9])
+assert abs(b - 0.98) < 1e-9 and abs(s_b - 0.06) < 1e-9
+```
+model:
+```python
+import math
+
+def fit_through_origin(xs, ys):
+    """Least-squares slope of y = b x, and its standard deviation."""
+    sum_xx = sum(x * x for x in xs)
+    b = sum(x * y for x, y in zip(xs, ys)) / sum_xx
+    left_over = sum((y - b * x) ** 2 for x, y in zip(xs, ys))
+    return b, math.sqrt(left_over / (len(xs) - 1) / sum_xx)
+```
+hint: The sum of $x_i^2$ is needed twice, so compute it once and keep it. No means are subtracted.
+hint: The residuals need the finished slope, so they come in a second pass over the data.
+solution: The formulas go straight into code; what needs care is the choice of model. Fitting through the origin is right when a zero concentration must give a zero signal. If the ordinary fit gives an intercept that differs from zero by more than its uncertainty, there is a blank that was not removed, and forcing the line through the origin spreads that error over the slope.
+
+@quiz num
+prompt: A calibration with $n = 6$ standards has slope $b_1 = 0.04120$ L/mg, $s_y = 0.00350$, $\bar y = 0.4270$ and $S_{xx} = 437.5\ \mathrm{mg^2/L^2}$. An unknown read $m = 3$ times has a mean signal of $y_0 = 0.6150$. Compute the standard deviation of its concentration, in mg/L, to three significant figures, from
+
+$$s_{x_0} = \frac{s_y}{b_1}\sqrt{\frac1m + \frac1n + \frac{(y_0 - \bar y)^2}{b_1^2\,S_{xx}}}.$$
+answer: 0.06286
+unit: mg/L
+tol: 1%
+check: 0.00350 / 0.04120 * math.sqrt(1 / 3 + 1 / 6 + (0.6150 - 0.4270) ** 2 / (0.04120 ** 2 * 437.5))
+hint: Work out the three terms under the square root one at a time.
+hint: $b_1^2 S_{xx} = 0.7426$ and $(y_0 - \bar y)^2 = 0.03534$.
+solution: $s_y/b_1 = 0.08495$ mg/L. The three terms are $0.3333 + 0.1667 + 0.03534/0.7426 = 0.3333 + 0.1667 + 0.0476 = 0.5476$, and the square root is 0.7400. So $s_{x_0} = 0.08495 \times 0.7400 = 0.0629$ mg/L. The largest term is $1/m$: more readings of the unknown would help most here.
+
+@quiz mc
+prompt: Two methods were each calibrated with six standards. In order of rising concentration the residuals (in absorbance units) are:
+
+| Method | $r^2$ | Residuals |
+|---|---|---|
+| A | 0.9990 | +0.011, −0.002, −0.008, −0.008, −0.002, +0.011 |
+| B | 0.9951 | +0.017, −0.012, −0.022, +0.024, −0.018, +0.011 |
+
+Which conclusion do these data support?
+choice*: A straight line suits the data of B but not those of A, although A has the larger $r^2$
+choice: A straight line suits the data of A better than those of B, because $r^2$ is larger for A
+choice: A straight line suits both sets of data equally well, because both values of $r^2$ exceed 0.99
+choice: A straight line suits neither set of data, because none of the residuals is exactly zero
+hint: What pattern should the residuals show if the only thing wrong with a line is random scatter?
+hint: Cover the numbers and read only the signs, for A and then for B.
+solution: The residuals of A run +, −, −, −, −, + with a smooth change of size: the response curves upward, and any unknown read from the line inherits an error that more replicates will not remove. The residuals of B are larger but show no order, which is what scatter looks like: the line is right and the method is noisy. $r^2$ measures how much of the variation the line accounts for, not whether the line has the right shape. Residuals of real data are never all zero.

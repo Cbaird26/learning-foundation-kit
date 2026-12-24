@@ -1,0 +1,347 @@
+@lesson
+title: Solving equations numerically: equilibrium, charge and mass balance, bisection and Newton's method
+summary: Turn an equilibrium problem into one equation in one unknown, find its root by bisection or by Newton's method, and check that the root makes chemical sense.
+objective: Write an equilibrium problem as $f(x) = 0$ with mass balance, charge balance and equilibrium constants.
+objective: Find a root by bisection from a bracket that the chemistry supplies, and say how many steps it takes.
+objective: Use Newton's method, and know how and why it can fail.
+objective: Choose an unknown and a tolerance that suit quantities spread over many powers of ten, and test a root before reporting it.
+reading: Charles J. Weiss, Scientific Computing for Chemists with Python (free online book), chapter 14 (Optimization & Root Finding), section 14.3 (Root Finding).
+
+@article
+What is the pH of $1.0\times10^{-8}$ mol/L hydrochloric acid? The rule for a strong acid, $\mathrm{pH} = -\log_{10} C$, says 8: add acid to water and it turns basic. The rule forgot that water supplies hydrogen ions too. Shortcuts of this kind are good until they are not, and they give no warning. A program can solve the full problem and leave the shortcuts out.
+
+### One equation, one unknown
+
+Write down everything that must be true at equilibrium, then use all but one of the statements to express every species through a single unknown. The statement left over becomes $f = 0$. For a weak acid HA of total concentration $C$ in water:
+
+- mass balance: $[\mathrm{HA}] + [\mathrm{A^-}] = C$;
+- equilibrium: $K_\mathrm{a} = h\,[\mathrm{A^-}]/[\mathrm{HA}]$ and $K_\mathrm{w} = h\,[\mathrm{OH^-}]$, with $h = [\mathrm{H^+}]$;
+- charge balance: $h = [\mathrm{OH^-}] + [\mathrm{A^-}]$.
+
+The first two give $[\mathrm{A^-}] = CK_\mathrm{a}/(K_\mathrm{a} + h)$. The charge balance is left, and it is the equation to solve:
+
+$$f(h) = h - \frac{K_\mathrm{w}}{h} - \frac{C K_\mathrm{a}}{K_\mathrm{a} + h} = 0.$$
+
+Nothing has been neglected except the difference between concentration and activity.
+
+### Bisection: slow and safe
+
+If $f$ is continuous and has opposite signs at two points, it is zero somewhere between them. Test the middle, keep the half in which the sign changes, and repeat:
+
+```python
+import chem
+
+def bisect(f, low, high, tol=1e-9):
+    """A root of f between low and high, where f must have opposite signs."""
+    f_low = f(low)
+    if f_low * f(high) > 0:
+        raise ValueError('f has the same sign at both limits')
+    while high - low > tol:
+        middle = (low + high) / 2
+        f_middle = f(middle)
+        if f_low * f_middle <= 0:
+            high = middle
+        else:
+            low, f_low = middle, f_middle
+    return (low + high) / 2
+
+def charge_balance(pH, C, Ka, Kw=1.0e-14):
+    h = 10 ** -pH
+    return h - Kw / h - C * Ka / (Ka + h)
+
+pH = bisect(lambda p: charge_balance(p, 2.0e-5, 10 ** -4.76), 0, 14)
+print(f"{pH:.3f}  module: {chem.pH_weak_acid(2.0e-5, 4.76):.3f}")
+```
+
+For $2.0\times10^{-5}$ mol/L acetic acid the pH is 4.93. The shortcut $h = \sqrt{K_\mathrm{a}C}$ gives 4.73, which means 57% too much $\mathrm{H^+}$.
+
+Two choices in this program are chemistry, not mathematics. The first is the **bracket**. Chemistry nearly always supplies one: no concentration is negative, and no more can react than is there. The second is the **unknown**. The search runs over the pH and not over $h$, because $h$ spans fourteen powers of ten, and a step in pH means the same relative change everywhere.
+
+Each pass halves the bracket, so $n$ passes shrink it by $2^n$: about ten passes for every factor of a thousand. Bisection cannot fail once the root is bracketed, and it never hurries.
+
+### Newton's method: fast and nervous
+
+Near a root, a curve is almost its own tangent. So follow the tangent from the current guess down to zero:
+
+$$x_\text{new} = x - \frac{f(x)}{f'(x)}.$$
+
+Close to the root, each step roughly doubles the number of correct digits, and four or five steps are usually enough. But Newton's method needs the derivative, and it knows nothing of brackets. Where the curve is nearly flat, the tangent sends the next guess far away. It may land on a negative concentration, settle on a root that has no meaning, or wander without end. Good programs combine the two methods: bisect until the bracket is small, then let Newton finish.
+
+### Test the root
+
+The equations of equilibrium often have several roots, and usually only one of them has every concentration positive. A solver returns *a* root. Before you believe it, put it back: compute all the concentrations, check that none is negative, and check that they reproduce $K$. The module's `chem.equilibrium(K, start, nu)` does all this for any one reaction, by bisection between the limits that the starting amounts allow, and the [equilibrium tool](#tools-equil) shows the table that goes with it.
+
+@example
+title: Bisection by hand
+problem: Dinitrogen tetroxide at 1.00 bar is sealed in a rigid vessel at 298 K, where $\mathrm{N_2O_4(g) \rightleftharpoons 2\,NO_2(g)}$ has $K = 0.15$ (the value to use, pressures in bar). Find the extent $x$, the drop in the pressure of $\mathrm{N_2O_4}$ in bar, to within 0.05.
+step: The pressures at equilibrium are $1.00 - x$ and $2x$, so $f(x) = \dfrac{(2x)^2}{1.00 - x} - 0.15$.
+step: The chemistry gives the bracket. $x$ cannot be negative and cannot reach 1.00. At $x = 0$, $f = -0.15$, and near 1.00 it is large and positive.
+step: Halve and test:
+
+| Bracket | Middle | $f$ (middle) | Keep |
+|---|---|---|---|
+| 0 to 1.00 | 0.500 | +1.85 | lower half |
+| 0 to 0.500 | 0.250 | +0.183 | lower half |
+| 0 to 0.250 | 0.125 | −0.079 | upper half |
+| 0.125 to 0.250 | 0.1875 | +0.023 | lower half |
+| 0.125 to 0.1875 | 0.156 | −0.034 | upper half |
+step: The bracket is now 0.156 to 0.1875, narrower than 0.05. More passes lead to $x = 0.1758$.
+step: Put it back: $(0.3516)^2/(0.8242) = 0.150$, which is $K$.
+answer: $x = 0.17 \pm 0.02$ bar after five passes, and 0.176 bar when the work is carried on: 0.82 bar of $\mathrm{N_2O_4}$ and 0.35 bar of $\mathrm{NO_2}$.
+
+@example
+title: Newton's method on a solubility
+problem: Lead(II) chloride has $K_\mathrm{sp} = 1.6\times10^{-5}$ (the value to use). Find its molar solubility $s$ in 0.020 mol/L sodium chloride.
+step: Each mole that dissolves gives one $\mathrm{Pb^{2+}}$ and two $\mathrm{Cl^-}$, so $f(s) = s\,(2s + 0.020)^2 - 1.6\times10^{-5} = 0$, and $f'(s) = (2s + 0.020)(6s + 0.020)$.
+step: Start from the solubility in pure water, $\sqrt[3]{1.6\times10^{-5}/4} = 0.016$. It is too large, but of the right size.
+step: $f(0.016) = 2.73\times10^{-5}$ and $f'(0.016) = 6.03\times10^{-3}$, so the next guess is $0.016 - 0.00452 = 0.01148$.
+step: The next two steps give 0.010122 and 0.010001. The errors run 0.0060, 0.0015, 0.00012, 0.000001: once the guess is close, each step roughly squares the relative error.
+step: Put it back: $0.0100 \times (0.0400)^2 = 1.6\times10^{-5}$, which is $K_\mathrm{sp}$.
+answer: $s = 0.010$ mol/L, against 0.016 mol/L in pure water: the common ion lowers it by more than a third.
+
+@mistakes
+- Starting bisection from two points where $f$ has the same sign. The method then has nothing to hold on to, and a program without a test returns nonsense.
+- Taking the first root a solver returns, without looking at the signs of the concentrations.
+- Leaving the self-ionization of water out of the charge balance for a very dilute solution.
+- Setting the bracket at a point where $f$ divides by zero. Stay just inside the limit.
+
+@practice num
+prompt: A pH is known to lie between 0 and 14. How many halvings does bisection need to shrink this bracket to a width of 0.001 or less? Give a whole number.
+answer: 14
+check: math.ceil(math.log2(14 / 0.001))
+hint: After $n$ halvings the width is $14/2^n$.
+hint: Find the smallest whole number $n$ for which $2^n$ is at least 14 000.
+solution: $2^{13} = 8192$ is too small and $2^{14} = 16\,384$ is enough, so 14 halvings are needed. Another factor of a thousand in precision would cost only ten more.
+
+@practice table
+prompt: Hydrofluoric acid at $C = 0.0500$ mol/L has $K_\mathrm{a} = 6.8\times10^{-4}$ (the value to use). Neglecting the $\mathrm{H^+}$ from water, $x = [\mathrm{H^+}]$ satisfies $f(x) = x^2 + K_\mathrm{a}x - K_\mathrm{a}C = 0$, with $f'(x) = 2x + K_\mathrm{a}$. Take two Newton steps from $x_0 = 6.00\times10^{-3}$. Carry unrounded values forward, and give each entry to three significant figures, except the pH, which takes two decimal places.
+header: Quantity | Value
+cells: $f(x_0)$ | {{6.08e-6}}
+cells: $f'(x_0)$ | {{1.27e-2}}
+cells: $x_1$ (mol/L) | {{5.52e-3}}
+cells: $x_2$ (mol/L) | {{5.50e-3}}
+cells: pH from $x_2$ | {{2.26}}
+check: (lambda f, d: (lambda x1: (lambda x2: [f(6.0e-3), d(6.0e-3), x1, x2, -math.log10(x2)])(x1 - f(x1) / d(x1)))(6.0e-3 - f(6.0e-3) / d(6.0e-3)))(lambda x: x * x + 6.8e-4 * x - 3.4e-5, lambda x: 2 * x + 6.8e-4)
+hint: $K_\mathrm{a}C = 3.40\times10^{-5}$. The first step is $x_1 = x_0 - f(x_0)/f'(x_0)$.
+hint: For the second step you need $f(x_1)$, which is about $2.3\times10^{-7}$, and $f'(x_1)$.
+solution: $f(x_0) = 3.600\times10^{-5} + 4.08\times10^{-6} - 3.400\times10^{-5} = 6.08\times10^{-6}$ and $f'(x_0) = 0.01200 + 0.00068 = 0.01268$. So $x_1 = 6.000\times10^{-3} - 4.795\times10^{-4} = 5.5205\times10^{-3}$. Then $f(x_1) = 2.299\times10^{-7}$ and $f'(x_1) = 0.011721$, which gives $x_2 = 5.5205\times10^{-3} - 1.96\times10^{-5} = 5.501\times10^{-3}$ mol/L, and pH 2.26. A third step would change the seventh digit. The function shrank from $6\times10^{-6}$ to $2\times10^{-7}$ to $4\times10^{-10}$.
+
+@practice mc
+prompt: A vessel holds 0.50 mol/L of A, 0.30 mol/L of B and no C. They reach the equilibrium $\mathrm{A \rightleftharpoons B + C}$ with $K = 0.040$. A program solves $\dfrac{(0.30 + x)\,x}{0.50 - x} = 0.040$ for the extent $x$ by Newton's method and prints $x = -0.391$. Put into the equation, this value satisfies it. What should be done with it?
+choice*: Reject it, since B and C would be negative, and look for a root between 0 and 0.50
+choice: Accept it, since a negative extent only means that the reaction runs toward the reactant
+choice: Change its sign, since an extent is an amount, and report that 0.391 mol/L of A reacts
+choice: Repeat the search with a smaller tolerance, since the program has not yet reached the root
+hint: Work out the three concentrations that belong to $x = -0.391$.
+hint: Which values of $x$ are possible when there is no C at the start?
+solution: With $x = -0.391$ the concentrations would be 0.891, −0.091 and −0.391 mol/L. The equation is satisfied and the chemistry is not. A negative extent can be real when both products are present at the start, but here there is no C, so $x$ cannot go below zero. The quadratic has a second root at $x = 0.0511$, which makes every concentration positive. The first root is exact: no smaller tolerance would change it, and turning its sign around gives a number that satisfies nothing.
+
+@practice code
+prompt: Write `newton(f, df, x)` that finds a root of `f` with Newton's method. `df` is the derivative and `x` the starting value. Return the new value as soon as a step is no larger in size than $10^{-12}$ times the size of the new value. Raise `ValueError` if the derivative is exactly zero at a point the method reaches, or if 50 steps have not been enough.
+starter:
+```python
+def newton(f, df, x):
+    pass
+```
+tests:
+```python
+root = newton(lambda x: x * x + 1.8e-4 * x - 3.6e-6, lambda x: 2 * x + 1.8e-4, 2.0e-3)
+assert abs(root / 1.80949993e-3 - 1) < 1e-8
+root = newton(lambda s: s * (2 * s + 0.05) ** 2 - 1.2e-5,
+              lambda s: (2 * s + 0.05) * (6 * s + 0.05), 0.010)
+assert abs(root / 3.65388066e-3 - 1) < 1e-8
+assert raises(ValueError, newton, lambda x: x * x + 1, lambda x: 2 * x, 1.0)
+assert raises(ValueError, newton, lambda x: x * x + 1, lambda x: 2 * x, 0.5)
+```
+model:
+```python
+def newton(f, df, x):
+    """A root of f by Newton's method, starting from x."""
+    for _ in range(50):
+        slope = df(x)
+        if slope == 0:
+            raise ValueError('the tangent is flat: start from another value')
+        step = f(x) / slope
+        x -= step
+        if abs(step) <= 1e-12 * abs(x):
+            return x
+    raise ValueError('no convergence in 50 steps')
+```
+hint: Use a `for` loop of 50 passes and return from inside it. If the loop ends by itself, the method has not converged.
+hint: Test the slope for zero before you divide by it.
+solution: The loop does what the formula says, and everything else guards against the ways the method can fail. The function $x^2 + 1$ has no real root: from 1.0 the first step lands on $x = 0$, where the tangent is flat, and from 0.5 the guesses wander for ever. The tolerance is relative to $x$, because a root of $10^{-3}$ mol/L and one of $10^{-9}$ mol/L need different absolute tolerances.
+
+@practice code
+prompt: Write `extent(K, start, nu)` for any one reaction in solution. `start` maps each species to its starting concentration, and `nu` maps it to its coefficient, negative for reactants and positive for products. At the extent $x$ each concentration is $c_i = \text{start}_i + \nu_i x$. Return the $x$ at which
+
+$$g(x) = \sum_i \nu_i \ln c_i - \ln K$$
+
+is zero. $g$ rises steadily with $x$. All the concentrations must stay positive, which sets the bracket: $x$ lies above the largest value of $-\text{start}_i/\nu_i$ among the products and below the smallest value of $-\text{start}_i/\nu_i$ among the reactants. Use bisection, and do not evaluate $g$ at the ends of the bracket, where a logarithm may fail.
+starter:
+```python
+import math
+
+def extent(K, start, nu):
+    pass
+```
+tests:
+```python
+HI = {'H2': -1, 'I2': -1, 'HI': 2}
+assert abs(extent(50.0, {'H2': 0.20, 'I2': 0.20, 'HI': 0.0}, HI) - 0.15590376) < 1e-7
+assert abs(extent(50.0, {'H2': 0.0, 'I2': 0.0, 'HI': 0.40}, HI) + 0.04409624) < 1e-7
+x = extent(0.50, {'N2': 1.0, 'H2': 3.0, 'NH3': 0.0}, {'N2': -1, 'H2': -3, 'NH3': 2})
+assert abs(x - 0.48577814) < 1e-7
+x = extent(1.0e-20, {'A': 0.10, 'H': 0.0, 'B': 0.0}, {'A': -1, 'H': 1, 'B': 1})
+assert abs(x / 3.16227766e-11 - 1) < 1e-6
+```
+model:
+```python
+import math
+
+def extent(K, start, nu):
+    """Extent of reaction at equilibrium, by bisection between the physical limits."""
+    low = max(-start[s] / n for s, n in nu.items() if n > 0)
+    high = min(-start[s] / n for s, n in nu.items() if n < 0)
+    for _ in range(100):
+        middle = (low + high) / 2
+        g = sum(n * math.log(start[s] + n * middle) for s, n in nu.items()) - math.log(K)
+        if g > 0:
+            high = middle
+        else:
+            low = middle
+    return (low + high) / 2
+```
+hint: Find `low` with `max(...)` over the species with a positive coefficient, and `high` with `min(...)` over those with a negative one.
+hint: Because $g$ rises with $x$, a positive value in the middle means that the root lies in the lower half. A fixed number of passes, such as 100, saves you from choosing a tolerance.
+solution: The two limits are the points where a product or a reactant would run out, so every middle point has positive concentrations. The logarithm turns quotients of very different size into sums of modest numbers. When only products are present at the start, the lower limit is negative and the method finds a negative extent by itself, as the second test shows. In the last test $x$ is about $3\times10^{-11}$, and a loop that stops at a fixed tolerance such as $10^{-6}$ returns nothing useful.
+
+@practice code
+prompt: A solution contains a weak acid HA at concentration `ca` and its sodium salt NaA at concentration `cs` (both in mol/L, as mixed). With $h = [\mathrm{H^+}]$, $K_\mathrm{a} = 10^{-\mathrm{p}K_\mathrm{a}}$ and $K_\mathrm{w} = 1.0\times10^{-14}$, the charge balance is
+
+$$[\mathrm{Na^+}] + h = \frac{K_\mathrm{w}}{h} + \frac{(c_\mathrm{a} + c_\mathrm{s})\,K_\mathrm{a}}{K_\mathrm{a} + h}, \qquad [\mathrm{Na^+}] = c_\mathrm{s}.$$
+
+Write `mixture_pH(ca, cs, pKa)` that solves it for the pH by bisection between 0 and 14, to within $10^{-6}$ or better. The difference (left side minus right side) falls steadily as the pH rises.
+starter:
+```python
+def mixture_pH(ca, cs, pKa):
+    pass
+```
+tests:
+```python
+assert abs(mixture_pH(0.10, 0.10, 4.76) - 4.7602) < 0.001
+assert abs(mixture_pH(0.050, 0.0, 4.76) - 3.0346) < 0.001
+assert abs(mixture_pH(0.0, 0.050, 4.76) - 8.7295) < 0.001
+assert abs(mixture_pH(1.0e-5, 1.0e-5, 4.76) - 5.2744) < 0.001
+assert abs(mixture_pH(0.0, 0.0, 4.76) - 7.0) < 0.001
+```
+model:
+```python
+def mixture_pH(ca, cs, pKa):
+    """pH of a mixture of a weak acid and its sodium salt, from the charge balance."""
+    Ka, Kw = 10 ** -pKa, 1.0e-14
+
+    def excess(pH):
+        h = 10 ** -pH
+        return cs + h - Kw / h - (ca + cs) * Ka / (Ka + h)
+
+    low, high = 0.0, 14.0
+    while high - low > 1e-9:
+        middle = (low + high) / 2
+        if excess(middle) > 0:
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2
+```
+hint: Write a small inner function that returns left side minus right side for a given pH.
+hint: The difference is positive at pH 0 and negative at pH 14. If it is still positive in the middle, the root lies at a higher pH.
+solution: One equation covers the weak acid alone, the salt alone, the buffer between them and pure water, with no rule about which case applies. For 0.10 mol/L of each, the answer agrees with the Henderson–Hasselbalch equation (4.76). At $10^{-5}$ mol/L the ratio is still 1, but the pH is 5.27: a large part of the acid has dissociated, so the amounts mixed are no longer the amounts present, and the shortcut fails without a warning.
+
+@practice self
+prompt: This program should find the pH of 0.0010 mol/L ammonia, whose conjugate acid has pKa 9.25. The charge balance in `balance` is correct.
+
+```python
+import math
+
+def balance(h, C=0.0010, Ka=10 ** -9.25, Kw=1.0e-14):
+    return h + C * h / (h + Ka) - Kw / h
+
+low, high = 1.0e-14, 1.0
+while high - low > 1.0e-6:
+    middle = (low + high) / 2
+    if balance(middle) > 0:
+        high = middle
+    else:
+        low = middle
+h = (low + high) / 2
+print(f"{h:.3e}", f"{-math.log10(h):.2f}")
+```
+
+It prints `4.768e-07 6.32`. How can you tell, without knowing the right answer, that this is wrong? Where is the fault, and what are two ways to cure it? What would you add to the program so that it catches such an error itself?
+solution: Ammonia is a base, so its solution must have a pH above 7, and 6.32 is slightly acidic. The rough estimate $[\mathrm{OH^-}] = \sqrt{K_\mathrm{b}C} = \sqrt{10^{-4.75} \times 10^{-3}} = 1.3\times10^{-4}$ mol/L gives a pH near 10.1.
+
+The fault is the tolerance. The loop stops when the bracket is narrower than $10^{-6}$ mol/L, but the root is near $8\times10^{-11}$, ten thousand times smaller than that. When the loop ends, the bracket still runs from nearly zero to $9.5\times10^{-7}$, and the program reports its middle. The number printed is a property of the tolerance and not of ammonia: a 0.0020 mol/L solution would give the same.
+
+One cure is to search on the pH, between 0 and 14, with $h = 10^{-\mathrm{pH}}$ inside `balance` (and with the halves exchanged, because the function now falls as the variable rises). A tolerance of 0.0001 in pH then means the same relative precision everywhere. Another is a relative tolerance: go on while `high - low > 1e-6 * low`, or simply make a fixed number of halvings, such as 100. Either gives pH 10.10.
+
+To catch the error, let the program put the root back into the balance and compare the result with the terms in it. Here the positive terms add up to about $1\times10^{-3}$ mol/L and the negative one is $2\times10^{-8}$, which is no balance at all. A second check is to run the program with a tolerance ten times smaller and see whether the printed digits change.
+hint: Compare the width at which the loop stops with the size of the root you expect.
+hint: What would the program print for a solution twice as concentrated?
+rubric: Says that a solution of ammonia must have a pH above 7 (or makes a rough estimate near pH 10), so the result is impossible.
+rubric: Identifies the absolute tolerance of $10^{-6}$ as the fault, because it is far larger than the root.
+rubric: Gives two workable cures (search on pH; use a relative tolerance or a fixed number of halvings).
+rubric: Proposes a check inside the program: substitute the root back, or repeat with a smaller tolerance.
+
+@quiz code
+prompt: The van der Waals equation gives the pressure of a gas as $P = \dfrac{RT}{V - b} - \dfrac{a}{V^2}$, where $V$ is the molar volume in L/mol. Write `vdw_volume(P, T, a, b)` that returns the molar volume at pressure `P` (atm) and temperature `T` (K), with $R = 0.08206\ \mathrm{L\,atm\,mol^{-1}\,K^{-1}}$, `a` in L²·atm/mol² and `b` in L/mol. The conditions are such that there is one root, and it is not far from the ideal volume $RT/P$. Use any method that gives the volume to within one part in $10^{6}$.
+starter:
+```python
+def vdw_volume(P, T, a, b):
+    pass
+```
+tests:
+```python
+assert abs(vdw_volume(10.0, 320.0, 3.592, 0.04267) / 2.52895135 - 1) < 1e-6
+assert abs(vdw_volume(100.0, 300.0, 1.390, 0.03913) / 0.23621281 - 1) < 1e-6
+assert abs(vdw_volume(40.0, 350.0, 3.592, 0.04267) / 0.62727425 - 1) < 1e-6
+assert abs(vdw_volume(2.0, 300.0, 0.0, 0.0) / 12.309 - 1) < 1e-6
+```
+model:
+```python
+R = 0.08206      # L atm/(mol K)
+
+def vdw_volume(P, T, a, b):
+    """Molar volume (L/mol) of a van der Waals gas, by Newton's method from the ideal volume."""
+    V = R * T / P
+    for _ in range(100):
+        f = R * T / (V - b) - a / V ** 2 - P
+        slope = -R * T / (V - b) ** 2 + 2 * a / V ** 3
+        step = f / slope
+        V -= step
+        if abs(step) < 1e-10 * V:
+            break
+    return V
+```
+hint: Set $f(V) = RT/(V - b) - a/V^2 - P$ and start from the ideal volume.
+hint: For Newton's method, $f'(V) = -RT/(V - b)^2 + 2a/V^3$. For bisection, a bracket from half to twice the ideal volume contains the root in every test.
+solution: The ideal volume is a good first guess, because the correction is a few percent under these conditions, and Newton's method needs only a few steps from there. The first test gives 2.529 L/mol against an ideal 2.626: attraction between the molecules makes this gas 3.7% denser than an ideal one. Below the critical temperature the equation can have three roots, and then a program has to be told which one is the gas.
+
+@quiz num
+prompt: What is the pH of $5.0\times10^{-8}$ mol/L hydrochloric acid at 25 °C? Use $K_\mathrm{w} = 1.0\times10^{-14}$ and the charge balance $[\mathrm{H^+}] = [\mathrm{Cl^-}] + [\mathrm{OH^-}]$. Give two decimal places.
+answer: 6.89
+tol: 0.005
+check: chem.pH_strong(5.0e-8)
+hint: Replace $[\mathrm{OH^-}]$ by $K_\mathrm{w}/[\mathrm{H^+}]$. You get a quadratic equation in $[\mathrm{H^+}]$.
+hint: $h^2 - (5.0\times10^{-8})h - 1.0\times10^{-14} = 0$; take the positive root.
+solution: $h = \dfrac{5.0\times10^{-8} + \sqrt{(5.0\times10^{-8})^2 + 4.0\times10^{-14}}}{2} = \dfrac{5.0\times10^{-8} + 2.0616\times10^{-7}}{2} = 1.281\times10^{-7}$ mol/L, so the pH is 6.89. The acid adds a little to what water supplies by itself, and the solution is just on the acid side of 7. The other root of the quadratic is negative and has no meaning.
+
+@quiz ms
+prompt: Bisection is started in each of these situations, with a program that tests the signs at the two ends first and then halves the bracket. In which of them is it certain to close in on a true root of $f$?
+choice*: $f$ is a mass balance, continuous from 0 to 0.50, with $f(0) = -0.04$ and $f(0.50) = +2.1$
+choice*: $f(T)$ is the vapor pressure of a liquid minus 1.00 atm; it is $-0.42$ at 330 K and $+1.10$ at 380 K
+choice: $f$ is a charge balance, continuous from pH 1 to pH 2, with $f(1) = +1.7$ and $f(2) = +0.3$
+choice: $f(x) = 1/(x - 0.20)$ on the range 0 to 1, with $f(0) = -5.0$ and $f(1) = +1.25$
+choice: $f(x) = (x - 0.10)^2$ on the range 0 to 1, with $f(0) = +0.01$ and $f(1) = +0.81$
+hint: Two conditions have to hold together: the signs at the ends, and something about the function between them.
+hint: What does $1/(x - 0.20)$ do at $x = 0.20$?
+solution: Bisection is certain when $f$ is continuous and has opposite signs at the ends, as in the mass balance and the vapor pressure (which rises smoothly with temperature). With $+1.7$ and $+0.3$ the signs are equal: there may be a root beyond pH 2, but not a bracketed one. The function $1/(x - 0.20)$ changes sign by jumping from $-\infty$ to $+\infty$, and the program would close in on 0.20, where there is no root. The function $(x - 0.10)^2$ has a root at 0.10 but only touches zero there, so its signs at the ends are equal and the program refuses to start.
