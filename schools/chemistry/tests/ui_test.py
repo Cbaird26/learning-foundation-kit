@@ -36,7 +36,13 @@ def cell(v):
         return ('%.9e' % v).replace('e-0', 'e-').replace('e+0', 'e').replace('e+', 'e')
     return ('%.10f' % v).rstrip('0').rstrip('.') if isinstance(v, float) else str(v)
 def click_part(pg, tid):
-    pg.click(f'svg.mol-hot .mol-hit[data-t="{tid}"]', force=True)
+    """Click one part of a structure where a learner would: on one of its atoms. The middle of a group's bounding box can lie in the
+    open angle between its bonds (an ester drawn as a V), where there is nothing to click, so the middle of the whole part will not do."""
+    dot = pg.locator(f'svg.mol-hot .mol-hit[data-t="{tid}"] circle')
+    if dot.count():
+        dot.first.click(force=True)
+    else:
+        pg.click(f'svg.mol-hot .mol-hit[data-t="{tid}"]', force=True)
 def answer_wrongly(pg, st):
     """Answer this item with something the grader must mark wrong. Returns True when it managed to; a self item grades
     itself and cannot be missed."""
@@ -128,7 +134,8 @@ def run_session(pg, key, miss_one=True):
 def feedback(pg):
     return pg.inner_text('.ex-card .feedback') if pg.locator('.ex-card .feedback').count() else ''
 def is_right(fb):
-    return any(w in fb for w in ('Correct', 'Right', 'Exactly'))
+    # a code item that passes says one of several things, all of them with "all tests pass" in it ("All tests passed.")
+    return any(w in fb for w in ('Correct', 'Right', 'Exactly')) or 'all tests pass' in fb.lower()
 with sync_playwright() as p:
     b = p.chromium.launch(); ctx = b.new_context(viewport={'width': 1280, 'height': 900}); pg = ctx.new_page()
     pg.route('**/fonts.g*/**', lambda r: r.abort())

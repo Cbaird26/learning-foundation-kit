@@ -425,6 +425,9 @@ for code, (lvl, note) in NOTES.items():
             f"first and follow it exactly; your course data is /home/claude/chemistry/toolkit/courses/{code}.json. Write only "
             f"/home/claude/chemistry/content/{code}/L01.txt to L12.txt and project.txt"
             + (" (L08.txt already exists: keep it)." if code == 'U7' else ".") + " " + LEVEL[lvl] + " " + note + " " + FAULTS +
+            " Work one lesson at a time and save each file as soon as it is written, before you start the next: a run can be cut off without "
+            "warning by a usage limit, and only what is on disk survives. Validate each lesson when you save it (python3 toolkit/validate.py "
+            f"{code} L01), so that a mistake of form is not repeated in the next eleven."
             " When you have finished, report in at most 25 lines: what the validator and the two audits say; every structure item that has no "
             "check: line, with the lesson and what its answer is, for the reviewer to confirm; every fact you looked up and where; and anything "
             "you were unsure of.")
