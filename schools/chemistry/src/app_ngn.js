@@ -215,7 +215,7 @@
         const label = (row.find((c) => c.t != null && String(c.t).trim()) || {}).t || '';
         return '<tr>' + row.map((c, ci) => {
           if (c.k == null) return ci === 0 ? '<th scope="row">' + mdi(c.t) + '</th>' : '<td>' + mdi(c.t) + '</td>';
-          const g = q.given[c.k], ok = R ? money(g) !== null && Math.abs(money(g) - it.answer[c.k]) <= ((it.tols || [])[c.k] != null ? it.tols[c.k] : 0.005) + 1e-9 : false;
+          const g = q.given[c.k], ok = R ? window.ToEChecker.cellOk(it, c.k, money(g)) : false;
           return '<td class="tb-c' + (R ? (ok ? ' right' : ' wrong') : '') + '"><input class="tb-in je-num" data-k="' + c.k + '" inputmode="decimal" autocomplete="off" aria-label="' + esc(plain(label) + (label ? ', ' : '') + plain(it.header[ci] || 'value')) + '" value="' + esc(g) + '"' + dis(q) + '>' +
             (R && !ok ? '<span class="tb-fix">' + esc(cellFmt(it.answer[c.k], (it.tols || [])[c.k], c.e)) + '</span>' : '') + '</td>';
         }).join('') + '</tr>';

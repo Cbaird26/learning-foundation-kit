@@ -24,6 +24,14 @@ t(num('0.125', { tol: '0.005' }), '0.13', true); t(num('0.125', { tol: '0.005' }
 // a key of exactly zero keeps them, so floating-point noise still counts as zero
 t(num('0'), 'sin(pi)', true); t(num('0'), 'cos(pi/2)', true); t(num('0', { tol: '1%' }), 'sin(pi)', true); t(num('0'), '0.001', false);
 const ex = (a, vars, extra) => Object.assign({ type: 'expr', answer: a, vars: vars }, extra || {});
+// worksheet blanks: a tiny key does not accept zero or its neighbor in size, and a blank on a rounding edge accepts the listed neighbor only
+{
+  const T = { type: 'table', answer: [1.33e-10, 4.76], tols: [0.005e-10, 0.005], alts: { 1: 4.75 } };
+  t(T, ['1.33e-10', '4.76'], true); t(T, ['1.33x10^-10', '4.75'], true); t(T, ['0', '4.76'], false); t(T, ['-1.33e-10', '4.76'], false);
+  t(T, ['1.5e-10', '4.76'], false); t(T, ['1.33e-10', '4.77'], false); t(T, ['1.33e-10', '4.74'], false); t(T, ['1.33e-10', '4.755'], true);
+  t({ type: 'table', answer: [21.7], tols: [0.05] }, ['21.6'], false); t({ type: 'table', answer: [21.7], tols: [0.05], alts: { 0: 21.6 } }, ['21.6'], true);
+  t({ type: 'table', answer: [0, 23.505], tols: [0.5, 0.005] }, ['0', '23.51'], true);
+}
 // subscripted symbols typed side by side, with no multiplication sign between them
 t(ex('R*T_1*T_2/(T_2 - T_1)', ['R', 'T_1', 'T_2']), 'RT_1T_2/(T_2-T_1)', true); t(ex('T_1*T_2', ['T_1', 'T_2']), 'T_1T_2', true); t(ex('T_1*T_2', ['T_1', 'T_2']), 'T_2T_1', true);
 t(ex('T_1*T_2', ['T_1', 'T_2']), 'T_1+T_2', false); t(ex('k_B*T', ['k_B', 'T']), 'k_BT', true); t(ex('x_1*x_2', ['x_1', 'x_2']), 'x_1x_2', true); t(ex('T_1*T_2', ['T_1', 'T_2']), 'T_{1}T_{2}', true);

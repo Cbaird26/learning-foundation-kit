@@ -7,7 +7,7 @@ Format: sections start with a line beginning with '@' at column 0.
   @mistakes          raw body, one '- ' bullet per line
   @practice <type>   item fields (see README)
   @quiz <type>       same as practice, reserved for quizzes and tests
-  @project           fields: title, overview, goal*, step*, material*, deliverable*, rubric*, safety, tutor*
+  @project           fields: title, overview, goal*, step*, material*, deliverable*, rubric*, safety, key, tutor*
   @review            raw markdown body
   @exam <type>       cumulative final-exam items (project.txt only)
   @case              a simulation's exhibits: title, exhibit* (first line the tab name, then markdown);
@@ -27,7 +27,7 @@ KNOWN = {'title', 'summary', 'objective', 'reading', 'problem', 'step', 'answer'
          'tol', 'form', 'const', 'unit', 'lead', 'choice', 'choice*', 'hint', 'solution', 'rubric', 'overview', 'goal',
          'deliverable', 'safety', 'tutor', 'note', 'material', 'starter', 'tests', 'model', 'stdin', 'stdout', 'accept',
          'column', 'row', 'multi', 'cloze', 'blank', 'condition', 'action', 'parameter', 'passage', 'entry', 'case', 'cjmm', 'ppcp',
-         'exhibit', 'update', 'account', 'line', 'header', 'cells', 'drawing', 'smiles', 'name', 'formula', 'pick', 'select', 'show'}
+         'exhibit', 'update', 'account', 'line', 'header', 'cells', 'drawing', 'smiles', 'name', 'formula', 'pick', 'select', 'show', 'key'}
 CODE_FIELDS = ('starter', 'tests', 'model', 'stdin', 'stdout')
 NGN_TYPES = {'matrix', 'cloze', 'bowtie', 'highlight', 'order', 'journal', 'table'}
 ITEM_TYPES = {'num', 'expr', 'list', 'tuple', 'mc', 'ms', 'self', 'code', 'text', 'hotspot', 'mol'} | NGN_TYPES
@@ -482,6 +482,8 @@ def parse_project(text):
             proj['materials'] = f.get('material', [])
             if 'safety' in f:
                 proj['safety'] = f['safety']
+            if 'key' in f:      # the answer key: the page keeps it folded away until the learner asks for it
+                proj['key'] = f['key']
         elif k == 'review':
             proj['review'] = raw_body(s)
         elif k == 'case':

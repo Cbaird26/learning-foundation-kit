@@ -505,6 +505,16 @@
     const v = parseFloat(t.replace(/,/g, ''));
     return neg ? -v : v;
   }
+  // One blank of a worksheet. A value is right when it lies within the blank's tolerance (half a unit of the last place it is written to)
+  // of the key, or of the neighboring value that the build lists in item.alts when the exact answer lies close to a rounding boundary: a
+  // learner who rounds along the way gets that neighbor. The slack for binary arithmetic is relative, so a blank such as 1.33e-10 does
+  // not accept zero.
+  function cellOk(item, k, v) {
+    if (v === null || v === undefined || !isFinite(v)) return false;
+    const t = (item.tols || [])[k] != null ? item.tols[k] : 0.005, alt = (item.alts || {})[k];
+    const near = (a) => Math.abs(v - a) <= t * (1 + 1e-6) + 1e-12 * Math.abs(a);
+    return near(item.answer[k]) || (alt != null && near(alt));
+  }
   // ---------- hotspot items: which region of a drawing a mark {x, y} falls in ----------
   // The topmost region with an ID (rect, poly, circle or zone, later shapes on top) that contains the mark; if none
   // does, the nearest region within 1.5% of the drawing's larger side; otherwise none. The validator's Python copy
@@ -634,14 +644,14 @@
         return { correct: false, message: msg };
       }
       if (type === 'table') {
-        const want = item.answer || [], tols = item.tols || [], g = Array.isArray(input) ? input : [];
+        const want = item.answer || [], g = Array.isArray(input) ? input : [];
         let right = 0;
         for (let k = 0; k < want.length; k++) {
           const t = String(g[k] == null ? '' : g[k]).trim();
           if (!t) return { correct: false, empty: true, invalid: true, message: 'Fill in every blank cell.' };
           const v = money(t);
           if (!isFinite(v)) return { correct: false, invalid: true, message: '"' + t + '" is not a number. Type numbers like 12.5, -0.83, .42, 1,250 or 1.8e-5.' };
-          if (Math.abs(v - want[k]) <= (tols[k] != null ? tols[k] : 0.005) + 1e-9) right++;
+          if (cellOk(item, k, v)) right++;
         }
         return right === want.length ? { correct: true } : { correct: false, message: right + ' of ' + want.length + ' cells are right.' };
       }
@@ -732,7 +742,7 @@
     } catch (e) { return null; }
   }
 
-  const api = { normText: normText, money: money, parse: parse, evaluate: evaluate, grade: grade, preview: preview, toTex: toTex, freeVars: freeVars,
+  const api = { normText: normText, money: money, cellOk: cellOk, parse: parse, evaluate: evaluate, grade: grade, preview: preview, toTex: toTex, freeVars: freeVars,
     splitList: splitList, stripBrackets: stripBrackets, samplePoints: samplePoints, parseDomain: parseDomain, C: C, hotHit: hotHit, molKey: molKey, molSelect: molSelect };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ToEChecker = api;

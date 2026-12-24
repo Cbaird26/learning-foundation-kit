@@ -513,6 +513,7 @@
         (P.safety ? '<blockquote><strong>Safety.</strong> ' + mdi(P.safety) + '</blockquote>' : '') +
         '<h3>Rubric</h3><p class="muted" style="font-family:var(--f-ui);font-size:var(--s-sm)">Tick each criterion your finished work meets.</p></div>' +
         '<ul class="rubric" style="margin-top:10px;max-width:68ch">' + P.rubric.map((r, i) => '<li><label><input type="checkbox" id="rub-' + i + '" data-rub="' + i + '"' + (st.rubric && st.rubric[i] ? ' checked' : '') + '><span>' + mdi(r) + '</span></label></li>').join('') + '</ul>' +
+        (P.key ? '<details class="panel proj-key"><summary>Show the answer key</summary><p class="faint">Compare it with your own answers after you have written them down.</p><div class="prose">' + md(P.key) + '</div></details>' : '') +
         (P.tutor && P.tutor.length ? '<div class="h-block"><div class="callout"><div class="stack" style="gap:6px"><span class="eyebrow">Questions worth asking the tutor</span><ul style="margin:0;padding-left:1.2em">' + P.tutor.map((q) => '<li>' + mdi(q) + '</li>').join('') + '</ul></div></div></div>' : '') +
         '<div class="h-block"><h2>Week 13 review guide</h2><div class="prose" style="margin-top:0">' + md(P.review) + '</div></div>'
         : '<div class="empty" style="margin-top:16px">' + esc(c.project) + '</div>') +

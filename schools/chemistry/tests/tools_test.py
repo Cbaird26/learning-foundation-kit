@@ -161,6 +161,13 @@ for smi, n, bonds, el, doubles in [('C=CC=C', 4, [(0, 1), (1, 2), (2, 3)], 4, 2)
 for smi, f, uns in [('CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O', 'C13H18O2', 5), ('Cn1cnc2c1c(=O)n(C)c(=O)n2C', 'C8H10N4O2', 6), ('OC[C@H]1O[C@@H](O)[C@H](O)[C@@H](O)[C@@H]1O', 'C6H12O6', 1),
                     ('C[C@H](CCCC(C)C)[C@H]1CC[C@@H]2[C@@]1(CC[C@H]3[C@H]2CC=C4[C@@]3(CC[C@@H](C4)O)C)C', 'C27H46O', 5), ('C1C2CC3CC1CC(C2)C3', 'C10H16', 3)]:
     case('structure', f, {'smi': smi, 'show': 'chirality-centers'}, [('g/mol, molar mass', chem.molar_mass(f)), ('monoisotopic mass', chem.monoisotopic_mass(f)), ('degrees of unsaturation', uns)])
+# the count of different carbons, against counts worked out by hand: signals, then CH3, CH2, CH and carbons with no hydrogen
+for smi, f, uns, kinds, texts in [('CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O', 'C13H18O2', 5, (3, 1, 4, 3), ['11 of 13 carbons', 'counting by the groups alone gives 10']),
+                                  ('CCOC(C)=O', 'C4H8O2', 1, (2, 1, 0, 1), ['4 of 4 carbons']), ('C1C2CC3CC1CC(C2)C3', 'C10H16', 3, (0, 1, 1, 0), ['2 of 10 carbons']),
+                                  ('CC(C)=CC', 'C5H10', 1, (3, 0, 1, 1), ['5 of 5 carbons', 'counting by the groups alone gives 4']), ('C[C@H](O)[C@@H](C)O', 'C4H10O2', 0, (1, 0, 1, 0), ['2 of 4 carbons']),
+                                  ('COC(=O)N(C)C', 'C4H9NO2', 1, None, ['not counted for this structure'])]:
+    case('structure', 'carbons of ' + smi, {'smi': smi, 'show': ''}, [('g/mol, molar mass', chem.molar_mass(f)), ('degrees of unsaturation', uns)],
+         [], texts + ([] if kinds is None else ['%d\t%d\t%d\t%d' % kinds]))
 
 READ = """() => {
   const num = (el) => el.innerHTML.replace(/<sup>([^<]*)<\\/sup>/g, '^{$1}').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ');

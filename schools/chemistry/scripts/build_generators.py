@@ -9,6 +9,8 @@ SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src')
 
 
 def main():
+    # first the list of compounds each lesson already uses, from the lessons as they stand now
+    subprocess.run(['node', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gen_used.js')], check=True)
     parts = sorted(glob.glob(os.path.join(SRC, 'gen', 'part_*.js')))
     out = open(os.path.join(SRC, 'gen', 'head.js')).read()
     for p in parts:

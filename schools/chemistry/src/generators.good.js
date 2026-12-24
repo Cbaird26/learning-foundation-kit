@@ -7,7 +7,8 @@
      ToEGen.make('C2-05', seed) returns an item in the shape graded by ToEChecker.grade (num, table, mc or mol).
      Conventions (the same as the courses' own items): every constant, atomic mass and tabulated value a problem
      needs is printed in its prompt; the prompt says how to report the answer; an answer asked to three significant
-     figures is graded within 1%, one asked to decimal places within half a unit of the last place.
+     figures is graded within 1%, one asked to decimal places within half a unit of the last place, or within one unit when the exact
+     answer lies so close to a rounding boundary that rounding along the way gives its neighbor.
      This file is built by scripts/build_generators.py from src/gen/head.js, the part files and src/gen/tail.js.
      A generator attaches non-enumerable test metadata as `$m` (a kind, and `py`, a Python expression that computes
      the same answer with the chem module, for the cross-check); make() hides it as `item.meta`. */
@@ -128,15 +129,24 @@
 
   // ---------- item builders ----------
   // a number. Give `sf` (significant figures asked for: graded within 1% for three, 5% for two, 0.1% for four) or
-  // `dp` (decimal places asked for: graded within half a unit of the last place, or `tol` when given); a count has neither.
+  // `dp` (decimal places asked for: graded within half a unit of the last place, or one unit near a rounding boundary, or `tol` when
+  // given); a count has neither.
   // Half a unit is taken as 0.51 of one: a key such as 23.505 sits on the boundary between 23.50 and 23.51, and the
   // answer rounded as asked must not miss by the last binary digit.
   const SF_TOL = { 2: '5%', 3: '1%', 4: '0.1%', 5: '0.01%' };
   const half = function (dp) { return Number((0.51 * Math.pow(10, -dp)).toPrecision(3)); };
+  // An answer whose exact value lies within 0.15 of a unit of a rounding boundary (4.7552, which is 4.76 and almost 4.75) is graded within
+  // one unit instead, which accepts the two values on either side of it and nothing else: a learner who rounds along the way gets the
+  // other one. The same rule as for the courses' own questions (tests/tolerance_audit.py). Pass `tol: half(dp)` to keep the narrow one,
+  // as accurate masses do, where the last decimal place is the point.
+  const fair = function (x, dp) {
+    const u = Math.abs(x) * Math.pow(10, dp), d = Math.abs(u - Math.floor(u) - 0.5);
+    return d < 0.15 ? Number(Math.pow(10, -dp).toPrecision(3)) : half(dp);
+  };
   function num(o) {
     let answer, tol;
     if (o.sf) { answer = key(o.answer, o.sf); tol = SF_TOL[o.sf]; }
-    else if (o.dp != null) { answer = String(roundTo(o.answer, o.dp + 2)); tol = String(o.tol != null ? o.tol : half(o.dp)); }
+    else if (o.dp != null) { answer = String(roundTo(o.answer, o.dp + 2)); tol = String(o.tol != null ? o.tol : fair(o.answer, o.dp)); }
     else { answer = String(o.answer); tol = '0'; }
     return { type: 'num', prompt: o.prompt, answer: answer, tol: tol, unit: o.unit || '', hints: o.hints, solution: o.why, $m: o.meta };
   }
@@ -1562,11 +1572,16 @@
       meta: { kind: kind, py: "chem.unsaturation('" + f + "')" } });
   };
 
+  // a compound from a library, drawn again when the lesson already uses it in its own examples, records or questions
+  // (gFree, in part_7_used.js, written by scripts/gen_used.js from the lessons as they stand)
+  const gKeep = function (lesson, mol) { if (typeof gFree !== 'undefined' && !gFree(lesson, mol)) again(); return mol; };
+  const gPick = function (r, lesson, list) { return gKeep(lesson, r.pick(list)); };
+
   // C14-01 structure, bonding and hybridization
   G['C14-01'] = function (r) {
     const kind = r.pick(['sp2 carbons', 'sp2 carbons', 'sp3 carbons', 'sp3 carbons', 'sp carbons', 'sp carbons', 'sp carbons', 'count', 'count', 'unsaturation']);
     if (kind === 'unsaturation') return gDoU(r, kind, false);
-    const mol = r.pick(gMols), F = facts(mol[1]), hy = kind === 'count' ? r.pick(['sp3', 'sp2', 'sp']) : kind.split(' ')[0], n = F.n(hy + '-carbons');
+    const mol = gPick(r, 'C14-01', gMols), F = facts(mol[1]), hy = kind === 'count' ? r.pick(['sp3', 'sp2', 'sp']) : kind.split(' ')[0], n = F.n(hy + '-carbons');
     // a compound worth asking about has carbons of more than one kind, and is small
     if (n === null || F.carbons > 9 || [F.n('sp3-carbons'), F.n('sp2-carbons'), F.n('sp-carbons')].filter(function (v) { return v > 0; }).length < 2) again();
     const list = atomList(mol[1], hy + '-carbons');
@@ -1585,7 +1600,7 @@
   G['C14-02'] = function (r) {
     const kind = r.pick(['click a group', 'click a group', 'name the group']);
     if (kind === 'click a group') {
-      const mol = r.int(0, 2) > 0 ? gFind(r.pick(gGroupMols)) : r.pick(gGroupMore), F = facts(mol[1]);
+      const mol = gKeep('C14-02', r.int(0, 2) > 0 ? gFind(r.pick(gGroupMols)) : r.pick(gGroupMore)), F = facts(mol[1]);
       const types = F.groups.filter(function (t, i) { return gGroupText[t] && F.groups.indexOf(t) === i; });
       if (!types.length) again();
       const t = r.pick(types), k = F.groups.filter(function (g) { return g === t; }).length, G0 = gGroupText[t];
@@ -1594,7 +1609,7 @@
         why: G0[3] + ' ' + gCap(mol[0]) + ' has ' + (k > 1 ? k + ' of them' : 'one') + '. Its functional groups are: ' + gGroupList(F) + '.',
         meta: { kind: kind + ': ' + t } });
     }
-    const mol = r.pick(gMols), F = facts(mol[1]), own = F.groups.filter(function (t, i) { return gGroupText[t] && F.groups.indexOf(t) === i; });
+    const mol = gPick(r, 'C14-02', gMols), F = facts(mol[1]), own = F.groups.filter(function (t, i) { return gGroupText[t] && F.groups.indexOf(t) === i; });
     if (!own.length || own.length > 2 || F.groups.some(function (t) { return !gGroupText[t]; })) again();
     const t = r.pick(own), clash = { alcohol: 'phenol', phenol: 'alcohol' };
     const others = Object.keys(gGroupText).filter(function (g) { return F.groups.indexOf(g) < 0 && g !== clash[t] && g !== 'arene' && g !== 'anhydride' && g !== 'acyl halide'; });
@@ -1628,7 +1643,7 @@
   G['C14-05'] = function (r) {
     const kind = r.pick(['chirality centers', 'count centers', 'R or S', 'R or S', 'most stereoisomers', 'enantiomeric excess', 'specific rotation']);
     if (kind === 'chirality centers' || kind === 'count centers') {
-      const zero = kind === 'count centers' && r.int(0, 3) === 0, mol = zero ? r.pick(gMols) : r.pick(gFlatChiral), F = facts(mol[1]), n = F.n('chirality-centers');
+      const zero = kind === 'count centers' && r.int(0, 3) === 0, mol = zero ? gPick(r, 'C14-05', gMols) : gPick(r, 'C14-05', gFlatChiral), F = facts(mol[1]), n = F.n('chirality-centers');
       if (n === null || F.carbons > 11 || n > 3 || (zero ? n !== 0 || F.carbons < 4 : n < 1)) again();
       const list = atomList(mol[1], 'chirality-centers');
       if (kind === 'count centers') {
@@ -1642,7 +1657,7 @@
         why: gThere(n, 'chirality center', 'chirality centers', list) + ' ' + gCenterRule, meta: { kind: kind } });
     }
     if (kind === 'R or S') {
-      const mol = r.pick(gStereo), cs = gCenters(mol[1]);
+      const mol = gPick(r, 'C14-05', gStereo), cs = gCenters(mol[1]);
       if (cs.length !== 1 || facts(mol[1]).carbons > 13) again();
       const c = cs[0];
       return mc(r, { prompt: 'What is the configuration of the chirality center in this molecule? ' + draw(mol[1], gStereoName(mol, 1)),
@@ -1678,14 +1693,14 @@
   G['U8-03'] = function (r) {
     const kind = r.pick(['chirality centers', 'chirality centers', 'chirality centers', 'R centers', 'R centers', 'R centers', 'S centers', 'S centers', 'S centers', 'E/Z bonds', 'count centers', 'count centers']);
     if (kind === 'E/Z bonds') {
-      const mol = r.pick(gAlkenes), plain = mol[1].replace(/[\/\\]/g, ''), n = facts(plain).n('ez-bonds');
+      const mol = gPick(r, 'U8-03', gAlkenes), plain = mol[1].replace(/[\/\\]/g, ''), n = facts(plain).n('ez-bonds');
       if (!n) again();
       return molq({ smiles: plain, name: mol[0], what: 'ez-bonds', prompt: 'Click every double bond in ' + mol[0] + ' that can exist as separate E and Z isomers.',
         hints: ['A double bond gives E and Z isomers only when each of its two carbons carries two different groups.', 'A carbon with two hydrogens, or two identical groups, rules the bond out.'],
         why: 'A double bond gives E and Z isomers only when each of its two carbons carries two different groups. Here ' + (n === 1 ? 'one double bond passes' : n + ' double bonds pass') + ' that test.', meta: { kind: kind } });
     }
     if (kind === 'chirality centers' || kind === 'count centers') {
-      const mol = r.pick(gFlatChiral), F = facts(mol[1]), n = F.n('chirality-centers');
+      const mol = gPick(r, 'U8-03', gFlatChiral), F = facts(mol[1]), n = F.n('chirality-centers');
       if (!n || n < 2) again();
       const list = atomList(mol[1], 'chirality-centers');
       if (kind === 'count centers') {
@@ -1698,7 +1713,7 @@
         hints: ['Check each $sp^3$ atom: does it carry four different groups?', 'In a ring, compare the two paths around the ring from the atom: if they differ, they count as different groups.'],
         why: gThere(n, 'chirality center', 'chirality centers', list) + ' ' + gCenterRule, meta: { kind: kind } });
     }
-    const want = kind === 'R centers' ? 'R' : 'S', mol = r.pick(gStereo), cs = gCenters(mol[1]), hit = cs.filter(function (c) { return c.desc === want; });
+    const want = kind === 'R centers' ? 'R' : 'S', mol = gPick(r, 'U8-03', gStereo), cs = gCenters(mol[1]), hit = cs.filter(function (c) { return c.desc === want; });
     if (cs.length < 2 || !hit.length || cs.length !== facts(mol[1]).n('chirality-centers')) again();
     return molq({ smiles: mol[1], name: gStereoName(mol, cs.length), what: want.toLowerCase() + '-centers', all: true,
       prompt: 'This stereoisomer of ' + mol[0] + ' has ' + cs.length + ' chirality centers. Click every one that has the ' + want + ' configuration.', hints: gCipHints,
@@ -1733,7 +1748,7 @@
     const kind = r.pick(['carbon signals', 'carbon signals', 'chemical shift', 'frequency', 'lines', 'unsaturation']);
     if (kind === 'unsaturation') return gDoU(r, kind, false);
     if (kind === 'carbon signals') {
-      const mol = r.pick(gMols), F = facts(mol[1]);
+      const mol = gPick(r, 'C15-01', gMols), F = facts(mol[1]);
       // only compounds whose count is the same by any textbook's rule: no two carbons of the same constitution in different surroundings
       // (the two CH3 on C2 of 2-methylbut-2-ene), which the reused lesson does not teach
       if (F.unsure || !F.plain || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || F.carbons < 3 || F.carbons > 10) again();
@@ -1776,7 +1791,7 @@
     const kind = r.pick(['from a formula', 'from a formula', 'from a structure', 'what it could be', 'nitrogen rule']);
     if (kind === 'from a formula') return gDoU(r, kind, true);
     if (kind === 'from a structure') {
-      const mol = r.pick(gCompoundsU7()), F = facts(mol[1]);
+      const mol = gPick(r, 'U7-01', gCompoundsU7()), F = facts(mol[1]);
       return num({ prompt: 'How many degrees of unsaturation does ' + mol[0] + ' have? Count them from the structure. ' + draw(mol[1], mol[0]),
         answer: F.unsaturation, hints: ['Each ring counts one. Each double bond counts one, and each triple bond two.', 'A benzene ring counts four: one ring and three double bonds.'],
         why: 'Counting rings and pi bonds in the structure gives ' + F.unsaturation + '. The formula, ' + tex(tf(F.formula)) + ', gives the same number.',
@@ -1818,10 +1833,10 @@
   G['U7-02'] = function (r) {
     const kind = r.pick(['monoisotopic mass', 'M+2 height', 'M+1 height', 'carbons from M+1', 'formula from mass']);
     if (kind === 'monoisotopic mass') {
-      const mol = r.pick(gCompoundsU7()), f = facts(mol[1]).formula, cnt = CH().parseFormula(f), els = ['C', 'H', 'N', 'O', 'S', 'Cl', 'Br'].filter(function (e) { return cnt[e]; }), mass = gExact(f);
+      const mol = gPick(r, 'U7-02', gCompoundsU7()), f = facts(mol[1]).formula, cnt = CH().parseFormula(f), els = ['C', 'H', 'N', 'O', 'S', 'Cl', 'Br'].filter(function (e) { return cnt[e]; }), mass = gExact(f);
       if (Math.abs(mass - CH().monoisotopicMass(f)) > 2e-5) throw new Error('monoisotopic mass of ' + f);
       return num({ prompt: 'Calculate the monoisotopic mass of ' + mol[0] + ', ' + tex(tf(f)) + ': the mass of a molecule built from the lightest isotope of each element. Use ' + gIsoText(els) + '. Give your answer to four decimal places.',
-        answer: mass, dp: 4, unit: 'u', hints: ['Multiply the mass of each isotope by the number of atoms of that element, then add.', 'Keep all the decimal places until the end: accurate masses are compared in the fourth decimal place.'],
+        answer: mass, dp: 4, tol: half(4), unit: 'u', hints: ['Multiply the mass of each isotope by the number of atoms of that element, then add.', 'Keep all the decimal places until the end: accurate masses are compared in the fourth decimal place.'],
         why: tex(els.map(function (e) { return cnt[e] + '(' + gIso[e][1].toFixed(6) + ')'; }).join(' + ') + ' = ' + fx(mass, 4)) + ' u. The average molar mass, ' + fx(mm(f), 2) + ' g/mol, is larger because it includes the heavier isotopes.',
         meta: { kind: kind, py: "chem.monoisotopic_mass('" + f + "')" } });
     }
@@ -1866,8 +1881,6 @@
       meta: { kind: kind } });
   };
 
-  // compounds the carbon-13 lesson already uses in its own examples, records and questions
-  const gUsedU708 = ['ethyl acetate'];
   const gDept = { 'methyl-carbons': ['every $\\text{CH}_3$ carbon', 'A $\\text{CH}_3$ carbon gives a positive peak in DEPT-135 and no peak in DEPT-90.', 'CH3'],
     'methylene-carbons': ['every carbon that gives a negative peak in a DEPT-135 spectrum', 'Only $\\text{CH}_2$ carbons point down in DEPT-135.', 'CH2'],
     'methine-carbons': ['every carbon that gives a peak in a DEPT-90 spectrum', 'Only CH carbons appear in DEPT-90. Aromatic CH carbons count.', 'CH'],
@@ -1876,8 +1889,8 @@
   // U7-08 carbon-13 NMR and DEPT
   G['U7-08'] = function (r) {
     const kind = r.pick(['signals', 'signals', 'DEPT click', 'DEPT click', 'DEPT-135 negative', 'DEPT-90']);
-    const mol = r.pick(gMols), F = facts(mol[1]);
-    if (F.unsure || !F.plain || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || gUsedU708.indexOf(mol[0]) >= 0 || F.carbons < 4) again();
+    const mol = gPick(r, 'U7-08', gMols), F = facts(mol[1]);
+    if (F.unsure || !F.plain || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || F.carbons < 4) again();
     if (kind === 'signals') {
       return num({ prompt: 'How many signals does the proton-decoupled carbon-13 NMR spectrum of ' + mol[0] + ' show? ' + draw(mol[1], mol[0]),
         answer: F.differentCarbons, hints: ['Each different kind of carbon gives one signal, whatever the number of hydrogens on it.', 'Look for a mirror plane or an axis: carbons that it swaps share a signal.'],
@@ -2059,6 +2072,20 @@
       why: tex('V_\\text{max}^\\text{app} = \\dfrac{' + Vm + '}{1 + ' + tsg(I, 2) + '/' + tsg(Ki, 2) + '} = \\dfrac{' + Vm + '}{' + tsg(factor, 3) + '} = ' + tsg(app, 3)) + ' μmol/min.',
       meta: { kind: kind, py: Vm + ' / (1 + ' + I + ' / ' + Ki + ')' } });
   };
+
+  // Written by scripts/gen_used.js; do not edit. The library compounds that each lesson with a structure generator already uses in its own
+  // examples, records and questions: its generator leaves them out.
+  const gUsedIn = {
+    'C14-01': ['acetone', 'aspirin', 'propene'],
+    'C14-02': ['2-methylcyclohexanol', '2-methylpentane', 'aspirin', 'butan-1-ol', 'methylcyclohexane', 'phenol'],
+    'C14-05': ['2,3-dibromobutane', 'ibuprofen'],
+    'C15-01': ['1-bromobutane', '2-bromobutane', 'ethyl acetate'],
+    'U7-01': ['4-methoxybenzaldehyde', 'benzonitrile', 'hexan-2-one', 'methyl benzoate'],
+    'U7-02': ['pentane-2,4-dione'],
+    'U7-08': ['1-phenylethanol', 'ethyl acetate'],
+    'U8-03': ['diethyl propanedioate', 'propan-2-ol']
+  };
+  const gFree = function (lesson, mol) { return (gUsedIn[lesson] || []).indexOf(mol[0]) < 0; };
 
   const api = { generators: G, has: function (k) { return !!G[k]; }, make: make,
     _h: { roundTo: roundTo, fx: fx, parts: parts, sg: sg, tsg: tsg, key: key, tf: tf, spread: spread, facts: facts, atomList: atomList } };

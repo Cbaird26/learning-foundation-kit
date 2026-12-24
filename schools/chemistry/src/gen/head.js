@@ -7,7 +7,8 @@
      ToEGen.make('C2-05', seed) returns an item in the shape graded by ToEChecker.grade (num, table, mc or mol).
      Conventions (the same as the courses' own items): every constant, atomic mass and tabulated value a problem
      needs is printed in its prompt; the prompt says how to report the answer; an answer asked to three significant
-     figures is graded within 1%, one asked to decimal places within half a unit of the last place.
+     figures is graded within 1%, one asked to decimal places within half a unit of the last place, or within one unit when the exact
+     answer lies so close to a rounding boundary that rounding along the way gives its neighbor.
      This file is built by scripts/build_generators.py from src/gen/head.js, the part files and src/gen/tail.js.
      A generator attaches non-enumerable test metadata as `$m` (a kind, and `py`, a Python expression that computes
      the same answer with the chem module, for the cross-check); make() hides it as `item.meta`. */
@@ -128,15 +129,24 @@
 
   // ---------- item builders ----------
   // a number. Give `sf` (significant figures asked for: graded within 1% for three, 5% for two, 0.1% for four) or
-  // `dp` (decimal places asked for: graded within half a unit of the last place, or `tol` when given); a count has neither.
+  // `dp` (decimal places asked for: graded within half a unit of the last place, or one unit near a rounding boundary, or `tol` when
+  // given); a count has neither.
   // Half a unit is taken as 0.51 of one: a key such as 23.505 sits on the boundary between 23.50 and 23.51, and the
   // answer rounded as asked must not miss by the last binary digit.
   const SF_TOL = { 2: '5%', 3: '1%', 4: '0.1%', 5: '0.01%' };
   const half = function (dp) { return Number((0.51 * Math.pow(10, -dp)).toPrecision(3)); };
+  // An answer whose exact value lies within 0.15 of a unit of a rounding boundary (4.7552, which is 4.76 and almost 4.75) is graded within
+  // one unit instead, which accepts the two values on either side of it and nothing else: a learner who rounds along the way gets the
+  // other one. The same rule as for the courses' own questions (tests/tolerance_audit.py). Pass `tol: half(dp)` to keep the narrow one,
+  // as accurate masses do, where the last decimal place is the point.
+  const fair = function (x, dp) {
+    const u = Math.abs(x) * Math.pow(10, dp), d = Math.abs(u - Math.floor(u) - 0.5);
+    return d < 0.15 ? Number(Math.pow(10, -dp).toPrecision(3)) : half(dp);
+  };
   function num(o) {
     let answer, tol;
     if (o.sf) { answer = key(o.answer, o.sf); tol = SF_TOL[o.sf]; }
-    else if (o.dp != null) { answer = String(roundTo(o.answer, o.dp + 2)); tol = String(o.tol != null ? o.tol : half(o.dp)); }
+    else if (o.dp != null) { answer = String(roundTo(o.answer, o.dp + 2)); tol = String(o.tol != null ? o.tol : fair(o.answer, o.dp)); }
     else { answer = String(o.answer); tol = '0'; }
     return { type: 'num', prompt: o.prompt, answer: answer, tol: tol, unit: o.unit || '', hints: o.hints, solution: o.why, $m: o.meta };
   }

@@ -478,6 +478,41 @@ POSRE = re.compile(r'\b(first|second|third|fourth|fifth|sixth|last|final|top|bot
                    r'|\b(choice|option)\s+\(?[A-F1-6]\)?(?=[\s.,;:)]|$)|\b(choices|options)\s+[A-F1-6]\s+(and|or)\s+[A-F1-6]\b', re.I)
 
 
+# how close to a rounding boundary, in units of the last place, the exact value of a worksheet blank may lie before the build
+# accepts the neighboring value as well (the tolerance audit uses the same figure for single numbers)
+EDGE = 0.15
+
+
+def edge_neighbors(val, ans, tols):
+    """The blanks whose exact value (from the check) lies near a rounding boundary, with the value on the other side of it.
+
+    A blank is graded to half a unit of the last place it is written to. When the exact answer is 21.66 and the blank reads
+    {{21.7}}, a learner who rounds along the way gets 21.6 and would be marked wrong for sound work, so the page accepts that
+    neighbor too. Returns {'0': 21.6}, keyed by the number of the blank, for the build's item['alts']."""
+    out = {}
+    for k, (v, a, t) in enumerate(zip(val, ans, tols)):
+        unit = 2 * t
+        if unit <= 0 or not math.isfinite(v): continue
+        # where v lies within its unit: 0.5 is the boundary between the two values it could be rounded to
+        d = (v / unit) % 1.0
+        if abs(d - 0.5) >= EDGE: continue
+        lo, hi = math.floor(v / unit) * unit, (math.floor(v / unit) + 1) * unit
+        other = hi if abs(a - lo) < abs(a - hi) else lo
+        if abs(abs(other - a) - unit) > 1e-6 * unit + 1e-12 * abs(a): continue
+        out[str(k)] = float('%.12g' % other)
+    return out
+
+
+def telling_order(seq):
+    """How the right columns run down a matrix item's rows, when they run in a way that gives the later rows away; else None."""
+    n, k = len(seq), len(set(seq))
+    if n < 4 or k < 2: return None
+    if seq == sorted(seq) or seq == sorted(seq, reverse=True): return 'follow the order of the columns'
+    if k == 2 and all(a != b for a, b in zip(seq, seq[1:])): return 'alternate between two columns'
+    if k >= 3 and n >= k + 2 and len(set(seq[:k])) == k and all(seq[i] == seq[i - k] for i in range(k, n)): return 'cycle through the columns'
+    return None
+
+
 def check_ngn(item, key, errs, warns, batch):
     t = item['type']
     def uniq(vals, what):
@@ -493,6 +528,9 @@ def check_ngn(item, key, errs, warns, batch):
         else:
             for r in rows:
                 if len(r['answer']) != 1: errs.append(f"{key}: row {r['text'][:40]!r} needs exactly one answer column (add multi: yes for several)"); break
+            else:
+                how = telling_order([r['answer'][0] for r in rows]) if NEW_COURSE[0] else None
+                if how: errs.append(f'{key}: the right answers {how} from the first row to the last, so a learner can guess the later rows: put the rows, or the columns, in another order')
         for c in cols: batch['tex'].append({'key': f'{key} column', 'text': c})
         for r in rows: batch['tex'].append({'key': f'{key} row', 'text': r['text']})
     elif t == 'cloze':
@@ -567,8 +605,13 @@ def check_ngn(item, key, errs, warns, batch):
                 tols = item.get('tols', [])
                 if len(val) != len(ans): errs.append(f'{key}: the check gives {len(val)} values but the table has {len(ans)} answer cells')
                 else:
-                    bad = [k + 1 for k, (v, a) in enumerate(zip(val, ans)) if abs(v - a) > (tols[k] if k < len(tols) else 0.005) + 1e-9]
+                    tk = [tols[k] if k < len(tols) else 0.005 for k in range(len(ans))]
+                    # the slack for binary arithmetic is relative: an absolute one would pass any blank smaller than itself
+                    bad = [k + 1 for k, (v, a) in enumerate(zip(val, ans)) if abs(v - a) > tk[k] * (1 + 1e-6) + 1e-12 * abs(a)]
                     if bad: errs.append(f'{key}: answer cells {bad} do not match the check, which gives {[float(f"{v:.6g}") for v in val]}')
+                    elif NEW_COURSE[0] and 'tol' not in item:
+                        alts = edge_neighbors(val, ans, tk)
+                        if alts: item['alts'] = alts
             except Exception as e:
                 errs.append(f'{key}: check failed to run (a table check gives the answer cells in reading order, row by row): {type(e).__name__}: {str(e)[:160]}')
         elif 'nocheck' not in item:
@@ -914,7 +957,7 @@ def validate(code, only=None):
                 if WORDS(project.get('review', '')) < 120: errs.append('project: @review needs a real review guide (120+ words)')
                 if not 2 <= len(project['exam']) <= 4: errs.append(f"project: needs 2-4 @exam items (has {len(project['exam'])})")
                 for k, it in enumerate(project['exam']): check_item(it, f'project exam {k+1}', errs, warns, batch)
-                for fld in ('overview', 'review', 'safety'):
+                for fld in ('overview', 'review', 'safety', 'key'):
                     if project.get(fld): batch['tex'].append({'key': f'project {fld}', 'text': project[fld]})
                 for k, x in enumerate(project.get('tutor', [])):
                     if '\n' in x.strip(): errs.append(f'project: tutor {k+1} has extra lines after it; put supplied cases, data or sources in material: fields (one per item, after the steps), never after the tutor lines')

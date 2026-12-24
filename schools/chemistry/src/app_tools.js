@@ -1126,7 +1126,7 @@
     ['hbond-acceptors', 'hydrogen-bond acceptors (N and O)'], ['rotatable-bonds', 'rotatable single bonds'], ['ez-bonds', 'double bonds that can be E or Z']];
   const STRUCT = {
     name: 'structure', title: 'Structure explorer',
-    summary: 'Type a structure as SMILES and see it drawn, with its formula and masses, its functional groups, its chirality centers with R and S, and the parts a question might ask you to find.',
+    summary: 'Type a structure as SMILES and see it drawn, with its formula and masses, its functional groups, its chirality centers with R and S, how many different carbons it has, and the parts a question might ask you to find.',
     defaults: { smi: 'CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O', show: 'groups' },
     fields: ['smi', 'show'], numeric: [],
     form: row(wide(tfld('smi', 'Structure, as SMILES', '')), sel('show', 'Mark on the drawing', SHOW)) +
@@ -1173,13 +1173,21 @@
       const centers = mol.atoms.filter((a) => a.stereo || a.para);
       const nC = (h) => mol.atoms.filter((a) => a.el === 'C' && a.hyb === h).length, don = M.derive(mol, 'hbond-donors').length, acc = M.derive(mol, 'hbond-acceptors').length;
       const ez = mol.bonds.filter((b) => b.ez);
+      // what a carbon-13 spectrum counts: carbons in the same surroundings in space give one signal
+      const S = M.shape(mol), carbons = mol.atoms.filter((a) => a.el === 'C'), kinds = {}, flat = {};
+      carbons.forEach((a) => { kinds[S.cls[a.i]] = a.h; flat[a.sym] = 1; });
+      const byH = [0, 0, 0, 0]; Object.keys(kinds).forEach((k) => { byH[Math.min(3, kinds[k])]++; });
+      const nKinds = Object.keys(kinds).length, nFlat = Object.keys(flat).length;
+      const nmr = !carbons.length ? '' : S.unsure ? note('Different carbons: not counted for this structure, because ' + S.unsure + '.')
+        : table(['Different carbons (carbon-13 signals)', 'CH₃', 'CH₂', 'CH', 'No hydrogen'], [[nKinds + ' of ' + carbons.length + ' carbon' + (carbons.length === 1 ? '' : 's'), String(byH[3]), String(byH[2]), String(byH[1]), String(byH[0])]]) +
+          (nKinds > nFlat ? note('Some of these carbons carry the same groups but sit in different surroundings: cis or trans to another group across a double bond or an amide bond, or beside a chirality center. In a measured spectrum such a pair can lie very close together or on one line; counting by the groups alone gives ' + nFlat + '.') : '');
       return {
         html: stats(tiles) + drawing +
           (Object.keys(byName).length ? table(['Functional group', 'Count'], Object.keys(byName).map((k) => [esc(k), String(byName[k])])) : note('No functional group from this page\'s list: a hydrocarbon skeleton only, or an inorganic species.')) +
           (centers.length ? table(['Atom (numbered in the drawing)', 'What it is', 'Configuration'], centers.map((a) => [String(a.i + 1), esc(M.atomWords(mol, a.i)), a.para ? 'fixes cis or trans; no R or S by the first rule' : d.atoms[a.i] === '?' ? 'the first sequence rule cannot decide' : d.atoms[a.i] ? '<b>' + d.atoms[a.i] + '</b>' : 'a chirality center, not specified in this SMILES'])) : '') +
           (ez.length ? table(['Double bond', 'Geometry'], ez.map((b) => ['between atoms ' + (b.a + 1) + ' and ' + (b.b + 1), d.bonds[b.i] ? '<b>' + d.bonds[b.i] + '</b>' : 'can be E or Z; not specified in this SMILES'])) : '') +
           table(['Count', 'Value'], [['Atoms other than hydrogen', String(mol.atoms.filter((a) => a.el !== 'H').length)], ['Hydrogens', String(cnt.H || 0)], ['Rings', String((mol.rings || []).length)], ['sp³, sp², sp carbons', nC('sp3') + ', ' + nC('sp2') + ', ' + nC('sp')],
-            ['Hydrogen-bond donors (N–H and O–H)', String(don)], ['Hydrogen-bond acceptors (N and O)', String(acc)], ['Rotatable single bonds', String(M.derive(mol, 'rotatable-bonds').length)], ['Net charge', String(mol.atoms.reduce((s, a) => s + a.charge, 0))]]),
+            ['Hydrogen-bond donors (N–H and O–H)', String(don)], ['Hydrogen-bond acceptors (N and O)', String(acc)], ['Rotatable single bonds', String(M.derive(mol, 'rotatable-bonds').length)], ['Net charge', String(mol.atoms.reduce((s, a) => s + a.charge, 0))]]) + nmr,
         python: ['import chem', '', 'f = ' + pys(f.replace(/[+\u2212-]\d*$|\d*[+\u2212-]$/, '')), 'print(chem.molar_mass(f), "g/mol")', 'print(chem.percent_composition(f))', 'print(chem.unsaturation(f), "degrees of unsaturation")'].join('\n'),
       };
     },
