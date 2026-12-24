@@ -31,6 +31,8 @@ const ex = (a, vars, extra) => Object.assign({ type: 'expr', answer: a, vars: va
   t(T, ['1.5e-10', '4.76'], false); t(T, ['1.33e-10', '4.77'], false); t(T, ['1.33e-10', '4.74'], false); t(T, ['1.33e-10', '4.755'], true);
   t({ type: 'table', answer: [21.7], tols: [0.05] }, ['21.6'], false); t({ type: 'table', answer: [21.7], tols: [0.05], alts: { 0: 21.6 } }, ['21.6'], true);
   t({ type: 'table', answer: [0, 23.505], tols: [0.5, 0.005] }, ['0', '23.51'], true);
+  t({ type: 'table', answer: [1, -2, 0], tols: [0.5, 0.5, 0.5] }, ['+1', '-2', '0'], true); t({ type: 'table', answer: [-1], tols: [0.5] }, ['+1'], false); t({ type: 'table', answer: [1], tols: [0.5] }, ['+-1'], false);
+  t({ type: 'num', answer: '3', tol: '0' }, '+3', true); t({ type: 'num', answer: '-3', tol: '0' }, '+3', false);
 }
 // subscripted symbols typed side by side, with no multiplication sign between them
 t(ex('R*T_1*T_2/(T_2 - T_1)', ['R', 'T_1', 'T_2']), 'RT_1T_2/(T_2-T_1)', true); t(ex('T_1*T_2', ['T_1', 'T_2']), 'T_1T_2', true); t(ex('T_1*T_2', ['T_1', 'T_2']), 'T_2T_1', true);

@@ -24,7 +24,10 @@ LEVEL = {
  'P': ("Programming course (P profile): every lesson has at least two code items among its practice and quiz items, usually three, each teaching a "
        "real chemistry computation with fair, complete tests that compare floats with a tolerance. Plain Python and the standard library, with the "
        "site's chem module for the heavy lifting once the lesson has taught the idea by hand; no NumPy, SciPy or RDKit. Numbers are printed with "
-       "f-strings. Beside the code, num, table and self items on what the result means and where the method fails."),
+       "f-strings. Beside the code, num, table and self items on what the result means and where the method fails. The tests of a code item "
+       "have to refuse a wrong program, and the validator cannot see whether they do: for every code item write three wrong solutions of the "
+       "kind a beginner writes, among them the very mistake the lesson warns about, run them against your tests, and add a test for each one "
+       "that passes; then write one right solution unlike your model and see that it passes."),
  'R': ("Placement review course (R profile): written as an experienced chemist coaching a new graduate student. What the area covers, how to "
        "recognize what a question is asking, the standard calculations and patterns to have at hand, the common traps, and how to reason through "
        "an unfamiliar question. Items are exam-style, original and realistic, with full rationales: mostly mc with four choices and exactly one best "

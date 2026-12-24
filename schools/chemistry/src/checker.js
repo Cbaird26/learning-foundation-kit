@@ -498,6 +498,7 @@
     let neg = false;
     if (/^\(.*\)$/.test(t)) { neg = true; t = t.slice(1, -1); }
     if (t[0] === '-') { neg = !neg; t = t.slice(1); }
+    else if (t[0] === '+') t = t.slice(1);      // a formal charge or an oxidation state is written with its sign: +1
     // scientific notation: 1.3e-5, 1.3E-5, 1.3x10^-5, 1.3×10^-5, 1.3*10^(-5), 1.3×10⁻⁵
     t = t.replace(/[\u2070\u00b9\u00b2\u00b3\u2074-\u2079\u207a\u207b]+/g, (m) => '^' + m.split('').map((c) => SUP[c]).join(''))
       .replace(/[xX\u00d7*\u00b7]10\^\(?([-+]?\d+)\)?$/, 'e$1');
