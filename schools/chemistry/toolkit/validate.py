@@ -503,13 +503,23 @@ def edge_neighbors(val, ans, tols):
     return out
 
 
+def shown_length(c):
+    """How long a choice reads on the page: a structure counts as its caption, and math without its commands and braces."""
+    c = re.sub(r'\{\{mol\s+\S+\s*(?:\|\s*([^}]*))?\}\}', lambda m: m.group(1) or 'structure', c)
+    c = re.sub(r'\\(mathrm|text|dfrac|frac|left|right|times|cdot|rightarrow|longrightarrow|rightleftharpoons|circ|quad|,|;|!)', '', c)
+    return len(re.sub(r'[\\${}^_*]', '', c).strip())
+
+
+def shortest_key(choices, k):
+    """Whether the right choice is clearly the shortest: at least a tenth shorter than every wrong one, among choices that are phrases."""
+    n = [shown_length(c) for c in choices]
+    rest = min(n[:k] + n[k + 1:])
+    return rest > 25 and n[k] < 0.9 * rest
+
+
 def longest_key(choices, k):
     """How long the right choice reads, and how long the longest wrong one does, in characters as they appear on the page."""
-    def shown(c):
-        c = re.sub(r'\{\{mol\s+\S+\s*(?:\|\s*([^}]*))?\}\}', lambda m: m.group(1) or 'structure', c)
-        c = re.sub(r'\\(mathrm|text|dfrac|frac|left|right|times|cdot|rightarrow|longrightarrow|rightleftharpoons|circ|quad|,|;|!)', '', c)
-        return len(re.sub(r'[\\${}^_*]', '', c).strip())
-    n = [shown(c) for c in choices]
+    n = [shown_length(c) for c in choices]
     return n[k], max(n[:k] + n[k + 1:])
 
 
@@ -936,6 +946,12 @@ def validate(code, only=None):
         if len(mcs) >= 12 and n_long > 0.4 * len(mcs):
             warns.append(f'course: the right choice is the longest one in {n_long} of {len(mcs)} mc items (chance would give about a quarter), '
                          f'which a test-wise learner will notice: bring it under 40% by trimming right choices or filling out wrong ones')
+        n_short = sum(1 for k, c in ((it['answer'], it['choices']) for L in lessons for it in items_of(L)
+                                     if it['type'] == 'mc' and isinstance(it.get('answer'), int) and len(it.get('choices', [])) > 2)
+                      if shortest_key(c, k))
+        if len(mcs) >= 12 and n_short > 0.45 * len(mcs):
+            warns.append(f'course: the right choice is the shortest one in {n_short} of {len(mcs)} mc items (chance would give about a quarter), '
+                         f'which a test-wise learner will notice: bring it under 45% by giving some right choices as much detail as the wrong ones')
         # L laboratory courses teach on records of supplied data; T, P, L and R courses need numbers in most lessons;
         # M structure-and-mechanism courses need structures to click in most lessons, and numbers in some
         need_case = {'L': 8}.get(prof, 0)
