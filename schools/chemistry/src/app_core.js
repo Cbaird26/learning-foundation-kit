@@ -58,8 +58,10 @@
   }
   const md = (s, opts) => TX.renderMarkdown(s || '', tex, opts);
   const mdi = (s) => TX.renderInline(s || '', tex);
-  // short texts that may hold a code block (example problems and steps) get block rendering
-  const mdx = (s) => (/```/.test(s || '') ? md(s) : mdi(s));
+  // Short texts (example problems and steps) are rendered inline, which keeps a one-line step on one line, but a text that holds a code
+  // block, a table or a list needs block rendering, or its pipes and dashes print as themselves.
+  const BLOCKISH = /```|^\s*\|.*\|\s*$|^\s*([-*+]|\d+\.)\s+\S/m;
+  const mdx = (s) => (BLOCKISH.test(s || '') ? md(s) : mdi(s));
   Object.assign(App, { tex, md, mdi, mdx });
 
   // ---------- storage ----------
