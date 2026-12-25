@@ -384,18 +384,17 @@ def check(code):
     return out, many
 
 
-def missing_tolerance(items):
-    """num items whose prompt asks for a number of significant figures but which carry no tol: at all.
-
-    Without one the grader falls back to its own default, which may be tighter or looser than the figures
-    asked for. The audit used to look only at the tolerances that were there.
-    """
+def missing_tolerance(code):
+    """num items whose prompt asks for significant figures but which carry no tol: at all, read from the source files."""
     out = []
-    for it in items:
-        if it.get('type') != 'num' or it.get('tol') is not None:
-            continue
-        if sigfigs_asked(it.get('prompt', '')) is not None:
-            out.append(it)
+    for f in sorted(glob.glob(os.path.join(ROOT, 'content', code, '*.txt'))):
+        text = open(f, encoding='utf-8').read()
+        for m in re.finditer(r'^@(\w+) num\b.*?(?=^@|\Z)', text, re.M | re.S):
+            block = m.group(0)
+            pr = re.search(r'^prompt:(.*?)(?=^\w+\*?:|\Z)', block, re.M | re.S)
+            if pr and not re.search(r'^tol:', block, re.M) and sigfigs_asked(pr.group(1)) is not None:
+                ans = re.search(r'^answer:\s*(.*)', block, re.M)
+                out.append((os.path.basename(f)[:-4], text.count('\n', 0, m.start()) + 1, m.group(1), ans.group(1) if ans else '?'))
     return out
 
 
@@ -442,11 +441,14 @@ def main():
         print('  EDGE  %-5s %-22s the unrounded answer %.*g lies %.2f of a unit from a rounding boundary and tol %g accepts only one of %s and %s: '
               'a learner who rounds along the way gets the other. Set tol to one unit of the last place (%g), or change the data.'
               % (code, where, max(dp, 0) + 6, x, d, at, f % lo, f % hi, 10.0 ** -dp))
+    no_tol = [(c,) + x for c in codes for x in missing_tolerance(c)]
+    for code, lesson, line, kind, ans in no_tol:
+        print(' NOTOL  %-5s %s line %d (%s num, answer %s): asks for significant figures and sets no tol:' % (code, lesson, line, kind, ans))
     for code, why in skipped:
         print('  SKIP  %-5s %s' % (code, why.split('. ')[0]))
     print('%d courses scanned; %d tolerances above their cap, %d of them at least %gx it; %d tables judged cell by cell; '
-          '%d answers on a rounding edge%s'
-          % (len(codes) - len(skipped), seen, len(rows), floor, len(unjudged), len(edges),
+          '%d answers on a rounding edge; %d with significant figures asked and no tol:%s'
+          % (len(codes) - len(skipped), seen, len(rows), floor, len(unjudged), len(edges), len(no_tol),
              '; %d skipped for a stale or missing build' % len(skipped) if skipped else ''))
     return 1 if rows or edges else 0
 
