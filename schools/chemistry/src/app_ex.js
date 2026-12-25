@@ -672,8 +672,8 @@
         'Type a calculated answer as a number, in the unit and to the rounding the question asks for.'],
       domains: [
         { name: 'Thermodynamics, phase and chemical equilibrium, and electrochemistry', short: 'Thermodynamics', w: 35, from: [['U3', R(1, 12)], ['R2', R(1, 4)]] },
-        { name: 'Quantum chemistry and spectroscopy', short: 'Quantum chemistry and spectroscopy', w: 35, from: [['U4', R(1, 12)], ['R2', [5, 6, 7]]] },
-        { name: 'Statistical thermodynamics, kinetics and dynamics', short: 'Statistical thermodynamics and kinetics', w: 30, from: [['U5', R(1, 12)], ['R2', [8]]] },
+        { name: 'Quantum chemistry and spectroscopy', short: 'Quantum chemistry and spectroscopy', w: 35, from: [['U4', R(1, 12)], ['R2', [5, 6]]] },
+        { name: 'Statistical thermodynamics, kinetics and dynamics', short: 'Statistical thermodynamics and kinetics', w: 30, from: [['U5', R(1, 12)], ['R2', [7, 8]]] },
       ],
     },
     analytical: {
