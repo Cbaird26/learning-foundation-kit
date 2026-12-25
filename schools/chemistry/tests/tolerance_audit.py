@@ -384,6 +384,21 @@ def check(code):
     return out, many
 
 
+def missing_tolerance(items):
+    """num items whose prompt asks for a number of significant figures but which carry no tol: at all.
+
+    Without one the grader falls back to its own default, which may be tighter or looser than the figures
+    asked for. The audit used to look only at the tolerances that were there.
+    """
+    out = []
+    for it in items:
+        if it.get('type') != 'num' or it.get('tol') is not None:
+            continue
+        if sigfigs_asked(it.get('prompt', '')) is not None:
+            out.append(it)
+    return out
+
+
 def main():
     args = sys.argv[1:]
     floor = 2.0

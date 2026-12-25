@@ -35,7 +35,8 @@ NEW = ['U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7', 'U8', 'U9', 'U10', 'U11', 'U12'
 # quote as fact, 1 is one that only shapes an answer they work out themselves.
 KINDS = [
     (3, 'hazard statement', r'\b(H\d{3}[A-Za-z]?)\b'),
-    (3, 'hazard wording', r'\b(?:causes|may cause|harmful if|fatal if|toxic if|suspected of|'
+    (3, 'hazard wording', r'\b(?:(?:causes|may cause) (?:serious |severe |deep |skin |eye |respiratory |damage|burns|irritation|'
+                         r'drowsiness|cancer|genetic|harm)|harmful if|fatal if|toxic if|suspected of|'
                          r'highly flammable|extremely flammable|flammable liquid)\b'),
     (3, 'melting point', r'\b(?:melt(?:s|ing)?\s*(?:point|range)?|mp)\b[^.|]{0,40}?'
                          r'(-?\d+(?:\.\d+)?)\s*(?:to|-|–|and)?\s*(-?\d+(?:\.\d+)?)?\s*(?:°\s*C|K\b)'),

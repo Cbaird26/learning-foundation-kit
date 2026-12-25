@@ -523,13 +523,23 @@ def longest_key(choices, k):
     return n[k], max(n[:k] + n[k + 1:])
 
 
+# "suicide substrate" and "suicide inhibitor" are the older literature's names for an inhibitor the enzyme makes
+# reactive on itself. They are not about a person, so they do not call for the crisis line.
+ENZYME_TERM = re.compile(r'\bsuicide[ -](?:substrate|inhibitor|inactivator|inhibition)s?\b', re.I)
+
+
 def telling_order(seq):
     """How the right columns run down a matrix item's rows, when they run in a way that gives the later rows away; else None."""
     n, k = len(seq), len(set(seq))
     if n < 4 or k < 2: return None
     if seq == sorted(seq) or seq == sorted(seq, reverse=True): return 'follow the order of the columns'
     if k == 2 and all(a != b for a, b in zip(seq, seq[1:])): return 'alternate between two columns'
-    if k >= 3 and n >= k + 2 and len(set(seq[:k])) == k and all(seq[i] == seq[i - k] for i in range(k, n)): return 'cycle through the columns'
+    if k >= 3 and n >= k + 1 and len(set(seq[:k])) == k and all(seq[i] == seq[i - k] for i in range(k, n)): return 'cycle through the columns'
+    if k == n >= 3:
+        # every column used once, in the column order but started elsewhere: 2,3,4,1 tells a learner as much as 1,2,3,4
+        up, down = sorted(seq), sorted(seq, reverse=True)
+        for base in (up, down):
+            if any(seq == base[i:] + base[:i] for i in range(1, n)): return 'run through the columns in order, starting part way down'
     return None
 
 
@@ -885,7 +895,7 @@ def validate(code, only=None):
         errs.extend(pct_format_errors(raw, w))
         if code not in REUSED and re.search(r'^[ \t]*```drawing', raw, re.M):
             errs.append(f'{w}: this school has no ```drawing blocks: the only pictures are structures drawn from SMILES ({{{{mol ...}}}}); describe anything else in words or give it as a table')
-        if re.search(r'suicid|self-harm', raw, re.I) and '988' not in raw:
+        if re.search(r'suicid|self-harm', ENZYME_TERM.sub('', raw), re.I) and '988' not in raw:
             errs.append(f'{w}: this lesson mentions suicide or self-harm: say once that people in the United States can call or text 988 (the Suicide & Crisis Lifeline) or go to emergency services, as the brief says')
         if not L.get('title'): errs.append(f'{w}: missing title')
         elif QUOTED(L['title']): warns.append(f'{w}: the title is wrapped in quote marks, and the page will show them: this format is not YAML, so write a title bare, colons and all, unless the title really is a quotation')
@@ -983,7 +993,7 @@ def validate(code, only=None):
                 for rx, msg in RX_SAFETY:
                     for mm in re.finditer(rx, pmask):
                         errs.append(f'project.txt:{pmask[:mm.start()].count(chr(10)) + 1}: {msg}')
-                if re.search(r'suicid|self-harm', praw, re.I) and '988' not in praw:
+                if re.search(r'suicid|self-harm', ENZYME_TERM.sub('', praw), re.I) and '988' not in praw:
                     errs.append('project: it mentions suicide or self-harm: say once that people in the United States can call or text 988 (the Suicide & Crisis Lifeline) or go to emergency services, as the brief says')
                 if not project.get('title'): errs.append('project: missing title')
                 elif QUOTED(project['title']): warns.append('project: the title is wrapped in quote marks, and the page will show them: this format is not YAML, so write a title bare, colons and all, unless the title really is a quotation')
