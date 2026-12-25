@@ -1,0 +1,178 @@
+@lesson
+title: Simulation: Monte Carlo and molecular dynamics
+summary: Build the Metropolis algorithm from detailed balance, write it for a small spin system, put a defensible error bar on a simulated average, and choose a molecular dynamics time step.
+objective: Explain why simple sampling fails and derive the Metropolis acceptance rule from detailed balance.
+objective: Write and run a Metropolis simulation of a small Ising system with a seeded random generator.
+objective: Compute the statistical error of a simulated mean from the correlation time, and recognize critical slowing down.
+objective: State the velocity Verlet algorithm, choose a time step from the fastest motion, and say what molecular dynamics gives that Monte Carlo cannot.
+reading: MIT OpenCourseWare 3.320 Atomistic Computer Modeling of Materials (Spring 2005), the lecture notes on Monte Carlo and on molecular dynamics methods; then Advanced Statistical Mechanics (Tuckerman) on LibreTexts, chapter 7, on distribution functions and liquid structure, for what a simulation is being asked to produce.
+
+@article
+A student reports the energy per spin of a simulated Ising lattice as $-1.743 \pm 0.002$. Where did the $\pm0.002$ come from? If it came from dividing the standard deviation of the recorded energies by the square root of the number of recorded configurations, it is almost certainly too small, often by a factor of five or more, because consecutive configurations in a Monte Carlo run are not independent samples. Getting that number right is as much a part of simulation as writing the loop.
+
+### Why sample at all
+
+An Ising lattice of $10 \times 10$ spins has $2^{100} \approx 10^{30}$ microstates. Summing $A_ie^{-\beta E_i}$ over them is out of the question, and choosing states uniformly at random is no better: at any temperature of interest the Boltzmann weight is concentrated in a vanishingly small fraction of state space, so a uniform sample contains essentially no states that matter. The answer is **importance sampling**: generate configurations with probability $p_i \propto e^{-\beta E_i}$, and then average the observable with equal weights,
+$$\langle A\rangle \approx \frac1n\sum_{k=1}^{n}A(\text{configuration }k).$$
+The partition function never appears, which is both the strength of the method and its limitation: Monte Carlo gives ratios and averages easily and absolute free energies only by extra work.
+
+### Detailed balance and the Metropolis rule
+
+Build a Markov chain whose transition probabilities $W(i\to j)$ leave the desired distribution unchanged. A sufficient condition, with ergodicity (every state reachable from every other), is **detailed balance**:
+$$p_iW(i\to j) = p_jW(j\to i)\quad\Longrightarrow\quad \frac{W(i\to j)}{W(j\to i)} = e^{-\beta(E_j - E_i)} .$$
+Split $W$ into a symmetric proposal and an acceptance probability. Metropolis, Rosenbluth, Rosenbluth, Teller and Teller (*Journal of Chemical Physics*, 1953, "Equation of State Calculations by Fast Computing Machines") chose
+$$P_\mathrm{acc} = \min\left(1,\ e^{-\beta\Delta E}\right),$$
+which satisfies the ratio above and accepts as often as any such rule can. Downhill moves are always taken; uphill moves are taken with the Boltzmann probability of the climb. For the Ising model the move is a single spin flip and the energy change is local:
+$$\Delta E = 2s_i\left(J\sum_{j\,\mathrm{nn}\,i}s_j + h\right),$$
+so no total energy is ever recomputed. Note that an acceptance rule is not a dynamics: the sequence of configurations is a device for sampling, and the "time" axis of a Monte Carlo run has no physical meaning.
+
+### Error bars, and the correlation time
+
+Consecutive configurations differ by one spin, so they are strongly correlated. Let $\tau$ be the integrated autocorrelation time of the observable, measured in whatever unit the samples are recorded in (usually sweeps, one sweep being $N$ attempted moves). Then the variance of the mean is not $\sigma^2/n$ but
+$$\sigma^2_{\bar A} = \frac{\sigma^2}{n}\left(1 + 2\tau\right),$$
+so the **effective number of independent samples** is $n/(1 + 2\tau)$. A run with $\tau = 12$ has twenty-five times the variance of a naive estimate and a standard error five times larger. Two further practical rules follow. Discard the first several $\tau$ of a run as equilibration, because the chain starts from a configuration that is not drawn from the equilibrium distribution. And beware **critical slowing down**: near a continuous transition $\tau$ grows as $\xi^{z}$ with $z \approx 2$ for single-spin updates, so a lattice twice as large near $T_\mathrm{c}$ needs about four times as many sweeps per independent sample on top of having four times as many spins. Cluster algorithms, which flip correlated regions at once, were invented to defeat exactly this.
+
+### Molecular dynamics
+
+Instead of sampling, integrate Newton's equations. The standard integrator is **velocity Verlet**:
+$$\mathbf r(t + \Delta t) = \mathbf r(t) + \mathbf v(t)\Delta t + \tfrac12\mathbf a(t)\Delta t^2,$$
+$$\mathbf v(t + \Delta t) = \mathbf v(t) + \tfrac12\left[\mathbf a(t) + \mathbf a(t + \Delta t)\right]\Delta t .$$
+It is chosen not for its accuracy per step — it is only second order — but because it is time-reversible and symplectic, so the energy error stays bounded over millions of steps instead of drifting. A fourth-order Runge–Kutta integrator is more accurate per step and useless here, because its energy drifts.
+
+The time step is set by the fastest motion in the system. A C–H stretch at $3000\ \mathrm{cm^{-1}}$ has a period of $1/(c\tilde\nu) = 11\ \mathrm{fs}$, and a stable, accurate integration needs of the order of twenty steps per period, hence $\Delta t \approx 0.5\ \mathrm{fs}$; constraining the X–H bond lengths removes that motion and allows 2 fs. Plain Verlet dynamics samples the microcanonical ensemble; to sample the canonical one a thermostat is needed, and the choice matters — simple velocity rescaling does not generate the canonical distribution, while the Andersen, Nosé–Hoover and Langevin thermostats do (the first two with caveats about ergodicity).
+
+Molecular dynamics began with Alder and Wainwright's hard-sphere studies in the late 1950s and Verlet's 1967 simulation of a Lennard-Jones fluid modeled on argon (*Physical Review* **159**, 98), which produced the first computed $g(r)$ to compare with diffraction.
+
+### Which method for which question
+
+Monte Carlo and molecular dynamics give the same equilibrium averages, and the choice is practical. Monte Carlo can make unphysical moves — insert a particle, change its identity, flip a whole cluster — which is decisive for lattice models, phase equilibria and grand canonical problems. Molecular dynamics follows real trajectories, so it alone gives time correlation functions and from them diffusion coefficients, viscosities and spectra, which is where week 10 begins. Neither can reach a time scale it does not simulate: a microsecond of molecular dynamics at 2 fs per step is $5\times10^{8}$ steps, which is why rare events are studied by the rate theories of week 11 rather than by waiting.
+
+@example
+title: Accepting or rejecting a move
+problem: On a square lattice ($z = 4$) with $J/k_\mathrm{B} = 1.00\ \mathrm{K}$ and no applied field, a chosen spin has $s_i = +1$ and three of its four neighbors are $+1$, the fourth $-1$. At $T = 2.50\ \mathrm{K}$, find $\Delta E$ for flipping it and the Metropolis acceptance probability.
+step: The neighbor sum is $(+1) + (+1) + (+1) + (-1) = +2$.
+step: $\Delta E = 2s_i\left(J\sum_j s_j\right) = 2(+1)(1.00\,k_\mathrm{B})(+2) = 4.00\,k_\mathrm{B}\ \mathrm{K}$, that is $4.00\ \mathrm{K}$ in temperature units — uphill, because the spin currently agrees with the majority of its neighbors.
+step: $P_\mathrm{acc} = \min(1, e^{-\Delta E/k_\mathrm{B}T}) = e^{-4.00/2.50} = e^{-1.600} = 0.202$.
+answer: $\Delta E = +4.00\,k_\mathrm{B}\ \mathrm{K}$ and $P_\mathrm{acc} = 0.202$. Two points of method. The energy change is computed from the neighborhood alone, which is what makes a sweep cost $O(N)$ rather than $O(N^2)$. And an uphill move must sometimes be accepted: a rule that rejected every uphill move would relax the lattice to a local energy minimum and sample nothing, not even at high temperature.
+
+@example
+title: An honest error bar
+problem: A run records the energy per spin every sweep for 20 000 sweeps after equilibration. The recorded values have a standard deviation of 0.085, and the integrated autocorrelation time of the energy is estimated at 12.0 sweeps. Give the standard error of the mean, and compare it with the naive estimate.
+step: The naive estimate is $\sigma/\sqrt n = 0.085/\sqrt{20000} = 6.01\times10^{-4}$.
+step: The effective number of independent samples is $n/(1 + 2\tau) = 20000/25.0 = 800$.
+step: The correct standard error is $\sigma\sqrt{(1+2\tau)/n} = 0.085\sqrt{25.0/20000} = 0.085(0.03536) = 3.01\times10^{-3}$.
+answer: $3.0\times10^{-3}$, five times the naive $6.0\times10^{-4}$. The factor is $\sqrt{1 + 2\tau} = 5.00$, and it is independent of the length of the run: lengthening the run shrinks both estimates equally and never fixes the mistake. The only way to see the problem from the data alone is to block the series — average over blocks of increasing length and watch the apparent error rise to a plateau — which is the standard check and should be part of every reported average.
+
+@mistakes
+- Dividing the standard deviation by $\sqrt n$ with $n$ the number of recorded configurations. Configurations are correlated; the effective sample size is $n/(1 + 2\tau)$, and the error bar is $\sqrt{1 + 2\tau}$ times larger.
+- Treating Monte Carlo sweeps as time. The chain is a sampling device; rates, diffusion coefficients and spectra require molecular dynamics or a stochastic dynamics with physical content.
+- Rejecting every uphill move, or accepting with $e^{-\beta\Delta E}$ even when $\Delta E < 0$. The rule is $\min(1, e^{-\beta\Delta E})$; the first error destroys sampling, the second breaks the normalization of the acceptance.
+- Choosing a molecular dynamics time step from the slowest motion of interest rather than the fastest motion present. An unconstrained X–H stretch sets the limit even in a simulation aimed at a conformational change a million times slower.
+
+@practice num
+prompt: On a simple cubic lattice ($z = 6$) with Ising coupling $J/k_\mathrm{B} = 1.00\ \mathrm{K}$ and no applied field, a chosen spin has $s_i = -1$ and four of its six neighbors are $-1$ while two are $+1$. At $T = 3.20\ \mathrm{K}$ find the Metropolis acceptance probability $\min(1, e^{-\Delta E/k_\mathrm{B}T})$ for flipping that spin, where $\Delta E = 2s_iJ\sum_j s_j$. Give the answer to three significant figures.
+answer: 0.2865
+tol: 1%
+check: exp(-2*(-1)*1.00*(-4 + 2)/3.20)
+hint: Work out the neighbor sum first, keeping the signs; four neighbors contribute $-1$ each and two contribute $+1$.
+hint: $\sum_j s_j = -2$ and $s_i = -1$, so the two minus signs multiply to give a positive $\Delta E$.
+solution: The neighbor sum is $4(-1) + 2(+1) = -2$, so $\Delta E = 2(-1)(1.00)(-2) = +4.00\,k_\mathrm{B}\ \mathrm{K}$: the spin agrees with the majority, and flipping it costs energy. Then $P_\mathrm{acc} = e^{-4.00/3.20} = e^{-1.250} = 0.287$. The same energy cost at the lower temperature of 2.50 K would be accepted only 20% of the time, which is the whole mechanism by which the Metropolis rule orders a lattice as it is cooled.
+
+@practice num
+prompt: A Monte Carlo run records an order parameter every sweep for 50 000 sweeps after equilibration. The recorded values have a standard deviation of 0.140, and the integrated autocorrelation time is estimated at 35.0 sweeps. Find the standard error of the mean, $\sigma\sqrt{(1 + 2\tau)/n}$, to three significant figures.
+answer: 5.2756e-3
+tol: 1%
+check: 0.140*sqrt((1 + 2*35.0)/50000)
+hint: Find the effective number of independent samples, $n/(1 + 2\tau)$, before taking any square roots.
+hint: $1 + 2\tau = 71.0$, so the effective sample size is $50000/71.0 = 704$.
+solution: $\sigma_{\bar A} = 0.140\sqrt{71.0/50000} = 0.140(0.03768) = 5.27\times10^{-3}$. The naive estimate would have been $0.140/\sqrt{50000} = 6.26\times10^{-4}$, too small by $\sqrt{71} = 8.43$. With only 704 independent samples, reporting the mean to four decimal places would be indefensible; and since the error falls as $n^{-1/2}$, halving it would take four times as long — the practical reason for inventing algorithms with shorter correlation times rather than buying more computer time.
+
+@practice num
+prompt: A molecular dynamics simulation contains O–H bonds whose stretching vibration lies at $3600\ \mathrm{cm^{-1}}$. Find the vibrational period in femtoseconds, and divide it by 20 to get a safe time step; report the time step in fs to three significant figures. Use $c = 2.998\times10^{10}\ \mathrm{cm/s}$ and $1\ \mathrm{fs} = 10^{-15}\ \mathrm{s}$.
+answer: 0.46327
+unit: fs
+tol: 1%
+check: 1/(2.998e10*3600.0)*1e15/20
+hint: The period is $1/\nu$ and the frequency is $\nu = c\tilde\nu$ with $\tilde\nu$ in cm⁻¹ and $c$ in cm/s.
+hint: $c\tilde\nu = (2.998\times10^{10})(3600) = 1.079\times10^{14}\ \mathrm{s^{-1}}$.
+solution: $\nu = c\tilde\nu = 1.079\times10^{14}\ \mathrm{Hz}$, so the period is $9.265\times10^{-15}\ \mathrm{s} = 9.27\ \mathrm{fs}$ and twenty steps per period gives $\Delta t = 0.463\ \mathrm{fs}$. In practice such simulations constrain the O–H bond length, which removes this motion entirely and lets the step rise to 2 fs — a factor of four in cost for a degree of freedom that is in its vibrational ground state at room temperature and contributes nothing to the properties usually wanted.
+
+@practice code
+prompt: Write `metropolis_ising_ring(n_spins, T, sweeps, seed, J=1.0)`, which samples a periodic Ising chain (spins $\pm1$, no applied field, energy $-J\sum_i s_is_{i+1}$ with $s_{n} = s_0$) by the Metropolis algorithm and returns the mean energy per spin, averaged over sweeps. Start from all spins $+1$ and use `random.Random(seed)`. One sweep is `n_spins` attempted flips: choose a site with `randrange`, compute $\Delta E = 2Js_i(s_{i-1} + s_{i+1})$, accept at once if $\Delta E \le 0$ and otherwise accept when `random()` is below $e^{-\Delta E/T}$; after each sweep add the current energy per spin to a running total. Raise `ValueError` when `T` is not positive.
+starter:
+```python
+import math
+import random
+
+
+def metropolis_ising_ring(n_spins, T, sweeps, seed, J=1.0):
+    pass
+```
+tests:
+```python
+u = metropolis_ising_ring(8, 2.0, 500, 12345)
+assert abs(u + 0.4656) < 0.12
+assert u == metropolis_ising_ring(8, 2.0, 500, 12345)
+assert metropolis_ising_ring(8, 0.5, 300, 7) < -0.85
+assert -0.25 < metropolis_ising_ring(8, 50.0, 500, 7) < 0.15
+assert raises(ValueError, metropolis_ising_ring, 8, 0.0, 100, 1)
+```
+model:
+```python
+import math
+import random
+
+
+def metropolis_ising_ring(n_spins, T, sweeps, seed, J=1.0):
+    """Mean energy per spin of a periodic Ising chain, sampled by the Metropolis algorithm."""
+    if T <= 0.0:
+        raise ValueError('the temperature must be positive')
+    rng = random.Random(seed)
+    spins = [1] * n_spins
+    total = 0.0
+    for _ in range(sweeps):
+        for _ in range(n_spins):
+            i = rng.randrange(n_spins)
+            local = spins[(i - 1) % n_spins] + spins[(i + 1) % n_spins]
+            delta = 2.0 * J * spins[i] * local
+            if delta <= 0.0 or rng.random() < math.exp(-delta / T):
+                spins[i] = -spins[i]
+        energy = -J * sum(spins[k] * spins[(k + 1) % n_spins] for k in range(n_spins))
+        total += energy / n_spins
+    return total / sweeps
+```
+hint: The energy change of a single flip depends only on the two neighbors, so there is no need to recompute the total energy inside the inner loop.
+hint: Seeding one `random.Random(seed)` object at the start, and drawing every number from it, is what makes a run reproducible.
+solution: The exact result for a periodic chain of $N$ spins is $u = -J\left(t + t^{\,N-1}\right)/\left(1 + t^{\,N}\right)$ with $t = \tanh(J/T)$, which for $N = 8$ and $T = 2.0$ gives $-0.4656$; the test allows 0.12 for Monte Carlo noise in a short run, and a run of 500 sweeps on 8 spins typically lands within 0.04. The two limiting tests check the physics rather than the arithmetic: at $T = 0.5$ the chain is almost fully ordered, so the energy per spin is near $-1$, and at $T = 50$ the spins are essentially random and the energy per spin near zero. Note that the one-dimensional chain has no ordered phase at any positive temperature, so "almost fully ordered at $T = 0.5$" is a statement about a short chain and a short run, not about a phase.
+
+@practice matrix
+prompt: For each question, choose the method that can answer it directly, without additional theory. Take Monte Carlo to mean Metropolis sampling with local or cluster moves, and molecular dynamics to mean Newtonian integration with a thermostat where needed.
+column: Monte Carlo
+column: Molecular dynamics
+column: Either one
+row: The self-diffusion coefficient of a liquid from the mean square displacement => Molecular dynamics
+row: The mean energy and heat capacity of a lattice model at a given temperature => Either one
+row: The infrared spectrum from the dipole autocorrelation function => Molecular dynamics
+row: The equilibrium number of adsorbed molecules at a fixed chemical potential, with particles inserted and removed => Monte Carlo
+row: The pair distribution function of a dense fluid at a given density and temperature => Either one
+row: The equilibrium composition of a lattice alloy sampled by swapping the identities of two atoms => Monte Carlo
+hint: Ask whether the question is about an equilibrium average or about how something changes in time.
+hint: Moves that no physical trajectory could make — inserting a particle, swapping identities — are available only to one of the two.
+solution: Anything that is a time correlation function or a transport coefficient needs real trajectories: diffusion from the mean square displacement and a spectrum from a dipole autocorrelation function are molecular dynamics questions. Anything that is an equilibrium average can be had either way, which includes the energy, the heat capacity and $g(r)$. Anything that requires an unphysical move belongs to Monte Carlo: inserting and removing particles at fixed chemical potential, and swapping atomic identities in an alloy, are moves no trajectory makes, and they are what let Monte Carlo equilibrate compositions that molecular dynamics would never relax.
+
+@quiz num
+prompt: Two Monte Carlo runs on the same model are compared. Run 1 records 8000 sweeps with an integrated autocorrelation time of 4.0 sweeps; run 2 records 8000 sweeps with an autocorrelation time of 50.0 sweeps. Both give observables with the same standard deviation. By what factor is the standard error of the mean larger in run 2 than in run 1? Give the answer to three significant figures.
+answer: 3.3500
+tol: 1%
+check: sqrt((1 + 2*50.0)/(1 + 2*4.0))
+hint: The standard error is proportional to $\sqrt{1 + 2\tau}$ when the number of recorded sweeps and the standard deviation are the same.
+hint: $1 + 2\tau$ is 9.0 for the first run and 101.0 for the second.
+solution: The ratio is $\sqrt{101.0/9.0} = \sqrt{11.22} = 3.35$. To match run 1's error, run 2 would need $101/9 = 11.2$ times as many sweeps, that is about 90 000. This is why a factor of ten in correlation time matters more than a factor of three in computer speed, and why cluster algorithms, which cut the correlation time near a critical point by orders of magnitude, were a bigger advance than any hardware of their decade.
+
+@quiz self
+prompt: A colleague simulates a lattice model near its critical temperature. They run 2000 sweeps on a $64\times64$ lattice, discard the first 50 sweeps, report the mean energy with an error bar computed as the standard deviation of the recorded energies divided by $\sqrt{1950}$, and conclude that the heat capacity, obtained from the variance of the energy, peaks at the temperature they simulated. Write a short critique naming the three most serious problems and saying what you would do about each.
+solution: First, the equilibration period is almost certainly far too short. Near $T_\mathrm{c}$ the correlation time of a local-update algorithm grows as $\xi^{z}$ with $z \approx 2$, and on a $64\times64$ lattice at criticality $\tau$ can be hundreds or thousands of sweeps; discarding 50 sweeps from an ordered or random start leaves the whole run contaminated by the initial condition. The fix is to measure $\tau$ from the data, discard at least ten $\tau$, and show that the running average is flat; starting from both an ordered and a disordered configuration and checking that the two agree is the standard test. Second, the error bar is wrong, and wrong in the dangerous direction. Dividing by $\sqrt{1950}$ assumes independent samples; the correct factor is $\sqrt{(1 + 2\tau)/n}$, which near $T_\mathrm{c}$ may be ten or thirty times larger, so the quoted precision is spurious. The fix is blocking or a direct estimate of the autocorrelation function, and reporting the effective sample size alongside the mean; if that number is of order ten, the run is simply too short. Third, locating the peak of the heat capacity from a single lattice size at a single temperature is not a determination of $T_\mathrm{c}$. On a finite lattice the peak is rounded and shifted from the infinite-system transition by an amount that scales as $L^{-1/\nu}$, and the peak height itself grows with $L$; the standard procedure is finite-size scaling — simulate several sizes, locate each peak, and extrapolate — and the colleague's single point cannot distinguish the true $T_\mathrm{c}$ from a shifted finite-size maximum. A fourth point worth making in passing is that the variance route to the heat capacity inherits the correlation problem twice over, since the variance of a variance converges more slowly than the variance of a mean, so it needs an even longer run than the energy itself.
+hint: Think about what happens to correlation times near a critical point, and about what a finite lattice does to a diverging quantity.
+rubric: Identifies that the equilibration period is too short because the correlation time diverges near $T_\mathrm{c}$, and proposes measuring $\tau$ or comparing ordered and disordered starts.
+rubric: States that the error bar must include the factor $\sqrt{1 + 2\tau}$ and that the quoted one understates the uncertainty.
+rubric: Explains that a finite lattice rounds and shifts the heat-capacity peak, so finite-size scaling over several sizes is needed to locate $T_\mathrm{c}$.

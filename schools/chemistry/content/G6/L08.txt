@@ -1,0 +1,196 @@
+@lesson
+title: Proteomics and metabolomics workflows
+summary: Follow a bottom-up proteomics experiment from digestion to a controlled false discovery rate, compute tryptic peptides and their masses, and judge the identifications and the quality control of an untargeted metabolomics data set.
+objective: Predict the fully tryptic peptides of a supplied sequence, allowing for the proline exception and for missed cleavages, and compute their monoisotopic masses.
+objective: Estimate a false discovery rate from target and decoy counts, choose a score threshold to meet a stated rate, and say how many identifications are expected to be wrong.
+objective: Compare label-free, metabolic and isobaric-tag quantification, and explain ratio compression and the protein inference problem.
+objective: Judge an untargeted metabolomics result: what a feature is, what an annotation claims at each level of confidence, and what the quality-control samples have to show.
+reading: LibreTexts, Analytical Chemistry 2.1 (Harvey), chapter 20 (Characterization of Chemical Compounds), the sections on mass spectrometry, for background; then the UniProt help pages on protein sequence databases, and the Metabolomics Standards Initiative reporting standards for chemical analysis (Sumner and colleagues, Metabolomics, 2007), for the levels of identification confidence.
+
+@article
+A single shotgun proteomics run produces a few hundred thousand product-ion spectra and a search engine returns thirty thousand peptide matches, each with a score. Nothing in the data says which of them are right. A metabolomics run on the same instrument produces twelve thousand features, of which perhaps two thousand are real compounds and the rest are adducts, isotopologues, fragments and noise. These workflows are therefore as much about controlling error as about measurement, and that is what this week is for.
+
+### Bottom-up proteomics
+
+Proteins are too large to sequence as intact ions in routine work, so they are cut up. The standard sequence of operations is: denature; reduce the disulfide bonds and alkylate the cysteines so they cannot re-form, which adds a fixed modification of 57.02146 u per cysteine for iodoacetamide; digest with **trypsin**, which cleaves on the carboxyl side of lysine and arginine but not when the next residue is proline; separate the peptides by reversed-phase chromatography; and acquire product-ion spectra, usually by selecting the most intense precursors in each survey scan.
+
+The digestion is predictable enough to compute. For a sequence, mark every K and R not followed by P; the fragments between those marks are the **fully tryptic** peptides. Real digests are incomplete, so a search also allows one or two **missed cleavages**, which multiplies the number of candidate peptides and so widens the search space — and a wider search space means more chance matches at any score, which is why allowing three missed cleavages and ten variable modifications can lower the number of confident identifications rather than raise it. The site's `chem.peptide_mass('FSEPNLYR', monoisotopic=True)` gives the neutral monoisotopic mass of a peptide; add 1.00728 u per charge and divide by the charge for the observed $m/z$.
+
+### How many of the matches are wrong
+
+A search engine compares each measured spectrum with the theoretical spectra of every candidate peptide in the database within the precursor tolerance, and reports the best match with a score. Every spectrum gets a best match, including spectra of contaminants, of co-isolated pairs and of nothing at all. The **target-decoy** strategy measures how often that happens: the same spectra are searched against a decoy database of the same size and composition but with no true answers in it, usually the reversed or shuffled sequences. A decoy match at a given score is an existence proof that a false match can reach that score, so at a score threshold
+
+$$\mathrm{FDR} \approx \frac{N_\text{decoy}}{N_\text{target}}$$
+
+for a search against separate target and decoy databases. (With the two concatenated into one search, the usual estimate is $2N_\text{decoy}/(N_\text{target}+N_\text{decoy})$; say which you used, because the two differ by about a factor of two.) The threshold is then set to give 1 percent, and the result is reported as "21 940 peptide-spectrum matches at 1 percent false discovery rate", which states plainly that about 219 of them are wrong.
+
+Two warnings follow. A false discovery rate is a property of a list, not of one identification: a single peptide in a list at 1 percent is not 99 percent certain. And error rates do not transfer between levels. A protein identified by one peptide at 1 percent peptide-level error is far less certain than the number suggests, because the chance matches are spread over many proteins while the true matches cluster on few; protein-level false discovery has to be estimated separately, and single-peptide identifications reported as such. Worse, peptides shared between homologous proteins cannot be assigned to one of them at all — the **protein inference problem** — so results are reported as protein groups, with the evidence for each.
+
+### Counting, not just naming
+
+Three ways to make the measurement quantitative:
+
+- **Label-free**: integrate the precursor ion current for each peptide across the chromatographic peak, in every sample, and align the runs. It is cheap and has no limit on the number of samples, but every sample is a separate run, so run-to-run variation enters directly.
+- **Metabolic labeling**: grow one culture on normal arginine and lysine and another on carbon-13 and nitrogen-15 forms, mix the cells, and process together. Since the two states are combined before any handling, almost no preparative variance survives; it is limited to organisms you can grow and to two or three states.
+- **Isobaric tags**: label the digests of up to a dozen samples with reagents of identical total mass but different distributions of heavy atoms, mix, and read the relative amounts from reporter ions released on fragmentation. One run covers all the samples. The weakness is **ratio compression**: the isolation window almost always admits other peptides, whose reporter ions add the same amount to every channel and pull every ratio toward one. Narrow isolation, or an extra stage of selection before reading the reporters, reduces but does not abolish it.
+
+### Untargeted metabolomics
+
+Here there is no database of sequences to search, and most of what is detected is not identified at all. A **feature** is a chromatographic peak at one $m/z$; one compound usually gives several, since it appears as $[\mathrm{M}+\mathrm{H}]^+$, $[\mathrm{M}+\mathrm{Na}]^+$, a dimer, isotopologues and in-source fragments. So a list of twelve thousand features may represent one or two thousand compounds, and grouping them is the first task, not the last.
+
+Annotation is then graded, following the levels the Metabolomics Standards Initiative set out: a compound is **identified** only when two orthogonal properties — typically accurate mass and retention time, or retention time and product-ion spectrum — match those of an authentic standard run on the same instrument; it is **putatively annotated** when they match a library or a database but no standard was run; it is **putatively characterized** only to a compound class; and otherwise it is an unknown. Most features in most studies never get past level 2 or 3, and a results table that names every feature is making a claim it cannot support.
+
+Quality control carries the rest of the weight. A pooled quality-control sample, made by combining a little of every study sample, is injected repeatedly through the batch; features whose relative standard deviation across those injections exceeds about 20 to 30 percent are not fit for statistics and are removed. Blanks define what the solvents and the plastics contribute, and a feature that is not several times the blank is not an analyte. Randomize the injection order against sample group, because otherwise instrument drift becomes a biological finding. And because thousands of features are tested at once, significance has to be controlled for multiple testing — the Benjamini-Hochberg procedure on the $p$-values is the usual choice — or a list of "significant" metabolites is mostly chance.
+
+### Limits
+
+None of this makes a workflow true. Target-decoy estimates error from the search space, so it is silent about systematic problems that affect target and decoy alike, such as a wrong modification mass or a contaminated database. And in metabolomics the greatest source of error is usually not the instrument but the sample: how fast the metabolism was quenched, and how long the sample sat.
+
+@example
+title: Digesting a sequence on paper
+problem: Predict the fully tryptic peptides of the sequence SVTLGDAKFSEPNLYRGTIK, and compute the monoisotopic $m/z$ of the doubly protonated form of the longest one. Take the proton as 1.00728 u.
+step: Mark every K and R whose following residue is not proline. K at position 8 is followed by F; R at position 16 is followed by G; K at position 20 is the C-terminus. Three sites, so three peptides.
+step: The peptides are SVTLGDAK (1-8), FSEPNLYR (9-16) and GTIK (17-20). Note that the proline at position 12 is irrelevant: the rule bars cleavage only when a proline follows a K or an R, and here it follows a glutamate.
+step: The longest is FSEPNLYR, eight residues. Its neutral monoisotopic mass, from `chem.peptide_mass('FSEPNLYR', monoisotopic=True)`, is 1024.4978 u.
+step: For the 2+ ion, $m/z = (1024.4978 + 2 \times 1.00728)/2 = 1026.5124/2 = 513.2562$.
+answer: SVTLGDAK, FSEPNLYR and GTIK; the doubly charged FSEPNLYR appears at $m/z$ 513.256. Allowing one missed cleavage would add SVTLGDAKFSEPNLYR (1795.911 u) and FSEPNLYRGTIK, and a search would have to test those too.
+
+@example
+title: Setting a score threshold
+problem: A search against separate target and decoy databases returns, at a score threshold of 32, 24 500 target matches and 735 decoy matches. What is the false discovery rate, how many of the target matches are expected to be wrong, and what happens if the threshold is lowered to accept 30 000 target matches with 1500 decoys?
+step: $\mathrm{FDR} = 735/24\,500 = 0.0300$, that is 3.0 percent.
+step: Three percent of 24 500 is about 735 matches expected to be false — which is, by construction, the decoy count itself: the decoys estimate the number of false targets, not the proportion directly.
+step: At the lower threshold, $\mathrm{FDR} = 1500/30\,000 = 5.0$ percent. The list has grown by 5500 matches, of which 765 are expected to be false and about 4700 true. Whether that is a good trade depends on what the list is for: for a discovery screen that will be followed up, yes; for a list of proteins reported as present in a tissue, no.
+answer: 3.0 percent, about 735 expected false; lowering the threshold gives 5.0 percent and 1500 expected false. The right report names the rate and the convention used to estimate it, since the concatenated-database estimate would give about twice these figures on the same data.
+
+@mistakes
+- Cleaving after every K and R regardless of what follows. Trypsin does not cleave K-P or R-P, and a predicted peptide list that ignores the exception will not match the data.
+- Treating a 1 percent false discovery rate as 99 percent confidence in each identification. It is a property of the whole list, and a protein supported by one peptide is much weaker than the figure suggests.
+- Carrying a peptide-level error rate over to the protein level. Chance peptide matches spread over many proteins, so protein-level error is higher and must be estimated separately.
+- Reading an isobaric-tag ratio as the true ratio. Co-isolated peptides add equally to every reporter channel and compress every ratio toward one.
+- Counting features as compounds. One compound gives several features, so a feature list overstates the number of metabolites several-fold.
+
+@case
+title: Database search report from a shotgun proteomics run
+exhibit: Search parameters
+Output from a search of one liquid chromatography-tandem mass spectrometry run against a reviewed proteome and an equally sized reversed-sequence decoy database, searched separately. All data in this record were written for this problem.
+
+- Enzyme: trypsin, up to two missed cleavages
+- Fixed modification: carbamidomethyl on cysteine, 57.02146 u. Variable: oxidation of methionine, 15.99491 u
+- Precursor tolerance 5 ppm; product-ion tolerance 0.02 u
+- Spectra submitted: 412 000; target database 20 400 sequences
+- Decoy strategy: separate search; the false discovery rate is estimated as decoy matches over target matches
+- Reported identifications are peptide-spectrum matches, not unique peptides.
+exhibit: Score distribution
+Counts of matches passing each score threshold.
+
+| Score threshold | Target matches | Decoy matches |
+|---|---|---|
+| 20 | 31 450 | 2 610 |
+| 25 | 27 120 | 1 085 |
+| 30 | 24 380 | 488 |
+| 35 | 21 940 | 219 |
+| 40 | 19 610 | 98 |
+| 45 | 17 020 | 41 |
+
+@practice num
+prompt: How many fully tryptic peptides, with no missed cleavages, does the sequence AGVLDSKPFTNEIRSGYLK give? Trypsin cleaves on the carboxyl side of lysine and arginine, but not when the next residue is proline. Report a whole number.
+answer: 2
+check: sum(1 for i,c in enumerate('AGVLDSKPFTNEIRSGYLK') if c in 'KR' and (i+1 == len('AGVLDSKPFTNEIRSGYLK') or 'AGVLDSKPFTNEIRSGYLK'[i+1] != 'P'))
+hint: Write out the sequence and mark every K and R, then look at the residue that follows each one.
+hint: One of the three basic residues in this sequence is followed by proline, so trypsin leaves that bond alone.
+solution: The lysine at position 7 is followed by proline, so it is not cleaved. That leaves the arginine at position 14 and the C-terminal lysine at position 19: two peptides, AGVLDSKPFTNEIR and SGYLK. A prediction that ignored the proline rule would have given three peptides, and two of the three would never be seen in the data.
+
+@practice num
+prompt: A tryptic peptide has the sequence VLSEGTK. Using the monoisotopic residue masses V 99.06841, L 113.08406, S 87.03203, E 129.04259, G 57.02146, T 101.04768 and K 128.09496, with water 18.01056 u and the proton 1.00728 u, what is the $m/z$ of its doubly protonated ion? Report to three decimal places.
+answer: 367.2082
+check: (99.06841+113.08406+87.03203+129.04259+57.02146+101.04768+128.09496+18.010565+2*1.0072765)/2
+tol: 0.001
+hint: Add the seven residue masses and one water to get the neutral peptide mass.
+hint: Then add two protons and divide the total by 2.
+solution: The residues sum to 714.39119 u; adding water gives a neutral mass of 732.40176 u. Adding two protons gives 734.41631 u, and dividing by 2 gives $m/z$ 367.208. A frequent slip is to divide before adding the protons, or to add water to each residue; the water appears exactly once per peptide, at the C-terminus.
+
+@practice num
+prompt: A search against separate target and decoy databases returns 14 280 target matches and 571 decoy matches at a given score threshold. Estimating the false discovery rate as decoy over target matches, what is it, as a percentage? Report to two decimal places.
+answer: 3.999
+unit: %
+check: 571/14280*100
+tol: 0.01
+hint: The decoy count estimates how many of the target matches are false.
+hint: Divide 571 by 14 280 and multiply by 100.
+solution: $571/14\,280 = 0.0400$, that is 4.00 percent, so about 571 of the 14 280 matches are expected to be wrong. To report at 1 percent the threshold would have to be raised until the decoy count fell to about a hundredth of the surviving target count, which always costs real identifications: the question is how many, and only the score distribution can say.
+
+@practice num
+case: 1
+prompt: Using the convention stated in the search parameters, what is the false discovery rate at a score threshold of 30, as a percentage? Report to two decimal places.
+answer: 2.002
+unit: %
+check: 488/24380*100
+tol: 0.01
+hint: Read the target and decoy counts for that threshold from the score distribution.
+hint: Divide the decoy count by the target count and express the result as a percentage.
+solution: $488/24\,380 = 0.0200$, that is 2.00 percent. About 488 of the 24 380 matches at this threshold are expected to be false. The record states the convention, which matters: had the two databases been searched concatenated, the same counts would have been reported as $2(488)/(24\,380+488) = 3.9$ percent, nearly twice as large, for exactly the same data.
+
+@practice num
+case: 1
+prompt: The laboratory reports its results at a 1.00 percent false discovery rate. From the score distribution, how many target peptide-spectrum matches does that leave? Report a whole number.
+answer: 21940
+check: [t for s,t,d in [(20,31450,2610),(25,27120,1085),(30,24380,488),(35,21940,219),(40,19610,98),(45,17020,41)] if abs(d/t-0.01) < 0.0005][0]
+hint: Compute the ratio of decoy to target matches at each threshold and find the one that equals 0.0100.
+hint: At a threshold of 35 the ratio is $219/21\,940$.
+solution: At a threshold of 35, $219/21\,940 = 0.0100$ exactly, so the 1.00 percent list contains 21 940 matches, of which about 219 are expected to be wrong. Note the cost of the next step in stringency: moving to 0.50 percent, at a threshold of 40, discards 2330 matches to remove about 120 false ones, so roughly 2200 correct identifications are lost to gain that half a percent.
+
+@practice ms
+case: 1
+prompt: Which statements about this search are supported by the record? Select all that apply.
+choice*: Raising the threshold from 20 to 45 removes about 14 400 target matches and all but 41 of the decoy matches.
+choice*: At every threshold listed, the number of decoy matches is a direct estimate of the number of false target matches.
+choice: The 412 000 spectra submitted set an upper limit of 412 000 unique peptides that could be identified.
+choice*: Allowing two missed cleavages enlarges the search space and so raises the decoy counts at any given score.
+choice: A protein identified by one peptide at a threshold of 35 is wrong with probability 1 percent.
+hint: Check each numerical claim against the table, and each conceptual claim against what a decoy count means.
+hint: Remember that the report counts peptide-spectrum matches, so one peptide may be matched many times, and that error rates do not carry from peptides to proteins.
+solution: From the table, the target count falls from 31 450 to 17 020, a loss of 14 430, while the decoys fall from 2610 to 41. The decoy count is by construction an estimate of the number of false target matches at that score, which is why the rate is their ratio. Allowing more missed cleavages puts more candidate peptides in both databases, so more chance matches reach any score in both: the search space is the mechanism by which parameters affect error. The count of 412 000 spectra does not bound the number of unique peptides from above in the way stated, since the report counts matches and the same peptide is matched in many spectra; the real bound runs the other way. And a 1 percent list-level rate is not a 1 percent error probability for one identification, least of all for a protein supported by a single peptide.
+
+@practice self
+case: 1
+prompt: The group wants to publish a list of 3100 proteins from this run, each supported by at least one peptide from the 1 percent list. A reviewer asks whether the protein list is also at 1 percent. Write the reply: say whether it is, explain why, and describe what you would do to the data and the table before resubmitting.
+solution: It is not, and the reason is arithmetic rather than a matter of opinion. A 1 percent peptide-spectrum-match rate means about 219 of the 21 940 matches are wrong, but those false matches are scattered across the database almost at random, so they tend to land on proteins that have no other support, while true matches cluster on a few thousand proteins with several peptides each. If even half of the 219 false matches each create a new single-peptide protein, roughly a hundred of the 3100 proteins are spurious, which is around 3 percent at the protein level and could be much more if many proteins in the list rest on one peptide. The remedy has three parts. First, estimate protein-level error separately, by applying the target-decoy calculation to the protein identifications themselves and setting a protein-level threshold, and report both rates. Second, present the evidence per protein: the number of unique peptides, the sequence coverage, and a flag on every single-peptide identification, with its spectrum available in the supplementary material. Third, handle shared peptides honestly, by reporting protein groups rather than individual accessions where the peptides observed cannot distinguish homologs, and by not counting a shared peptide as independent support for two entries. A fourth point is worth adding: the list should state the search parameters that set the search space, since two missed cleavages and a variable modification were allowed, and both inflate the number of candidates and hence the thresholds needed.
+hint: Ask how the false matches are distributed over proteins compared with the true ones.
+rubric: States that the protein-level rate is higher, and explains it by the different distribution of false and true matches over proteins.
+rubric: Gives a quantitative estimate of the protein-level error from the 219 expected false matches.
+rubric: Proposes estimating and reporting a protein-level false discovery rate separately, in addition to the peptide-level one.
+rubric: Addresses single-peptide identifications and shared peptides (protein groups) in the table to be published.
+
+@quiz num
+prompt: In an isobaric-tag experiment a peptide is present at a true ratio of 4.00 between two channels, but the measured reporter-ion ratio is 2.30. Model the interference as a co-isolated species that contributes an equal amount $x$ to both channels, with the true signals taken as 4.00 and 1.00, so that the measured ratio is $(4.00+x)/(1.00+x)$. What is $x$, in the same units? Report to three significant figures.
+answer: 1.308
+check: (4.00-2.30)/(2.30-1)
+tol: 1%
+hint: Set $(4.00+x)/(1.00+x) = 2.30$ and solve for $x$.
+hint: Cross-multiplying gives $4.00 + x = 2.30 + 2.30x$, so $1.70 = 1.30x$.
+solution: $x = 1.70/1.30 = 1.31$ units, which is 1.31 times the whole true signal of the low channel. Interference of that size is entirely ordinary in a complex digest, which is why isobaric ratios are compressed: as $x$ grows the measured ratio tends to 1 whatever the truth. Narrowing the isolation window helps, and an extra stage of selection before reading the reporter ions helps more, at a cost in sensitivity and speed.
+
+@quiz mc
+prompt: A laboratory must compare the proteomes of 40 human tumor biopsies, which cannot be grown in culture, and wants the smallest technical variance it can get for that number of samples. Which quantification strategy fits?
+choice: Metabolic labeling with heavy arginine and lysine, mixing the labeled and unlabeled material before digestion.
+choice*: Isobaric tagging in sets, with a common pooled reference channel carried in every set.
+choice: Label-free quantification of each biopsy in a single long run per sample, with no pooled reference.
+choice: Spectral counting of each biopsy, comparing the number of matches per protein between tumors.
+hint: Which methods are available for tissue that cannot be cultured, and which of those combine samples before most of the handling?
+hint: Forty samples exceed the channels of any one tag set, so something has to tie the sets together.
+solution: Isobaric tagging combines samples early, so most preparative variance is shared, and 40 samples are handled as several sets; the pooled reference channel in every set is what makes results comparable across sets, and without it the sets cannot be joined. Metabolic labeling is ruled out because biopsies cannot be grown on labeled amino acids. Label-free quantification works for any number of samples but puts every sample in its own run, so run-to-run variation enters directly, which is exactly what the question asks to minimize. Spectral counting is label-free and coarser still, with poor sensitivity to small changes.
+
+@quiz matrix
+prompt: Match each quality-control practice in an untargeted metabolomics study to the specific error it guards against.
+column: Instrument drift being read as a biological difference
+column: Contamination from solvents and plastics being counted as an analyte
+column: Chance findings among thousands of simultaneous tests
+row: Injecting a pooled quality-control sample repeatedly through the batch and removing features with high relative standard deviation => Instrument drift being read as a biological difference
+row: Applying the Benjamini-Hochberg procedure to the feature-wise p-values => Chance findings among thousands of simultaneous tests
+row: Requiring a feature to exceed five times its intensity in the extraction blank => Contamination from solvents and plastics being counted as an analyte
+row: Randomizing the injection order with respect to sample group => Instrument drift being read as a biological difference
+row: Processing a blank through every step of the extraction, not only the final solvent => Contamination from solvents and plastics being counted as an analyte
+hint: For each practice, ask what would go wrong if it were simply omitted.
+hint: Two of the practices address the same error by different means, and two others address another.
+solution: The pooled quality-control injections and the randomized order both attack drift: the first measures how reproducible each feature is as the batch proceeds, so irreproducible features can be dropped, and the second ensures that any remaining drift does not line up with the groups being compared. The two blank practices attack contamination: a process blank catches what the tubes, filters and solvents add at every step, and the five-fold rule sets a threshold for calling a feature an analyte at all. The Benjamini-Hochberg procedure addresses neither of those; it controls the proportion of false positives among the features declared significant, which with ten thousand features tested is otherwise the dominant error.
