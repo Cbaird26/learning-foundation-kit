@@ -94,6 +94,13 @@ are the ones a learner could carry to a bench.
   steps in a defensible order with the electrons accounted for; each structure to click with its key confirmed;
   each spectrum consistent with its structure; reagents doing what they are said to do, with selectivity claims that
   hold. Named reactions spelled and credited correctly.
+  Run `python3 tests/stereo_audit.py CODE` and `node tests/scheme_balance.js CODE` and read every line they print. The
+  first gives the engine's R/S and E/Z labels for each drawing on a line about a reaction: decide from the reaction
+  which isomer it gives, then compare. The second gives what each drawn step gains or loses: it has to be exactly
+  what the words say was added or lost. Neither can tell you that the drawn isomer is the wrong one, and two such
+  faults passed two reviews before these audits existed. Then ask of every explanation of a selectivity whether it
+  would predict the opposite of what is observed: one lesson credited a reagent with choosing the less hindered of two
+  carbonyl groups when it is known for choosing the more hindered.
 - **L, laboratory.** Check as an experienced laboratory instructor would: the records internally consistent (masses,
   volumes, concentrations, yields that agree across tabs); calculations recomputed, with uncertainty handled as the
   lesson teaches; hazard statements accurate and never invented; controls and precautions matched to the hazard;

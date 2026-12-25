@@ -20,6 +20,7 @@ readings), auto-graded practice, quizzes, a project, a cumulative exam, mastery 
 | Actuarial science | https://cbaird26.github.io/learning-foundation/actuarial-science/ | `learning-foundation` (folder `actuarial-science/`) | 66 | `aslf` |
 | AI and machine learning | https://cbaird26.github.io/ai-learning-foundation/ | `ai-learning-foundation` | 66 | `alf` |
 | Architecture | https://cbaird26.github.io/learning-foundation/architecture/ | `learning-foundation` (folder `architecture/`) | 65 | `archlf` |
+| Chemistry and biochemistry | https://cbaird26.github.io/learning-foundation/chemistry/ | `learning-foundation` (folder `chemistry/`) | 85 | `chemlf` |
 | Coding | https://cbaird26.github.io/coding-learning-foundation/ | `coding-learning-foundation` | 63 | `clf` |
 | Economics | https://cbaird26.github.io/learning-foundation/economics/ | `learning-foundation` (folder `economics/`) | 66 | `econlf` |
 | Electrical and computer engineering | https://cbaird26.github.io/learning-foundation/electrical-and-computer-engineering/ | `learning-foundation` (folder `electrical-and-computer-engineering/`) | 73 | `ecelf` |
@@ -227,6 +228,16 @@ Work one school at a time and commit to this kit after every step, updating STAT
      cautious convention rounds a harm down. The course had taught one of them as "the convention" and the page's
      statistics tool had applied it without saying so. Neither key was wrong, because each item printed its rounding,
      but the teaching was. Fix the sentence that claims a single convention, not the key.
+   - **Settle every doubt a reviewer left before you publish, by reading the lesson and not only the flag.** In
+     chemistry the last flags looked like loose ends. Reading the lessons they sat in found faults nobody had flagged:
+     a selectivity explained backward in five places, a drawn molecule that cannot do what the text says it does. The
+     writer, the reviewer, the lead and an independent check had all passed them. Two habits follow. Where a drawing
+     claims an outcome (a product, an isomer, a circuit after a change, a plan after a revision), have a program list
+     every one with what it can compute about it, and read the list (`schools/chemistry/tests/stereo_audit.py` and
+     `scheme_balance.js` are the pattern). And say on the page itself that no expert has reviewed the school, until
+     one has: chemistry's Method page does.
+   - **Check that a cited chapter exists.** Nine reading lines in one chemistry course named sections of a real, free
+     book that has no such sections. Get the book's table of contents once and check every line of the course against it.
    - **The lesson format is not YAML.** One writer wrapped every title that contained a colon in quote marks, the
      validator accepted it, the reviewer did not notice, and the page printed the marks around six lesson titles. The
      validator now warns about a title wrapped in quotes. When a writer's habit from another format gets through,
