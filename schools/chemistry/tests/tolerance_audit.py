@@ -146,7 +146,7 @@ def source_precisions(code):
         block = []
         for line in open(os.path.join(d, f), encoding='utf-8').read().split('\n') + ['']:
             if line.startswith('cells:'):
-                block += re.findall(r'\{\{\s*(-?[\d.]+)\s*\}\}', line)
+                block += re.findall(r'\{\{\s*(-?[\d.]+(?:[eE][-+]?\d+)?)\s*\}\}', line)
             elif block:
                 vals, dps = [], []
                 for t in block:
@@ -154,7 +154,12 @@ def source_precisions(code):
                         vals.append(float(t))
                     except ValueError:
                         vals.append(None)
-                    dps.append(len(t.split('.')[1]) if '.' in t else 0)
+                    # a blank written in scientific notation (3.3e4) states significant figures, not decimal places
+                    if 'e' in t.lower():
+                        m = re.match(r'-?(\d+)(?:\.(\d+))?', t)
+                        dps.append(('sf', len((m.group(1) or '').lstrip('0') + (m.group(2) or '')) or 1))
+                    else:
+                        dps.append(len(t.split('.')[1]) if '.' in t else 0)
                 out[tuple(vals)] = dps
                 block = []
     return out
@@ -165,7 +170,8 @@ def written_dp(value):
     A whole number reads as 0 places; `limit` then applies its own floor of half a unit."""
     t = repr(float(value))
     if 'e' in t or 'E' in t:
-        return None
+        m = re.match(r'-?(\d+)(?:\.(\d+))?', t)
+        return ('sf', len((m.group(1) or '').lstrip('0') + (m.group(2) or '')) or 1)
     frac = t.split('.')[1] if '.' in t else ''
     return 0 if frac == '0' else len(frac)
 
@@ -361,13 +367,16 @@ def check(code):
                 # rounding may still hold cells written to another.
                 written = (srcdp.get(tuple(float(x) if x is not None else None for x in answers)) or [None] * len(answers))
                 wdp = written[i] if i < len(written) and written[i] is not None else written_dp(a)
+                sfw = wdp[1] if isinstance(wdp, tuple) else None
+                if sfw is not None:
+                    wdp = None
                 if strict:
                     # a cell is graded to the precision it is written to unless the table sets one tol: for all, and
                     # then that one tolerance has to suit this cell: one step of its own written precision, or of the
                     # rounding the prompt asks for, whichever allows more
-                    cap = max(limit(a, wdp, None, True), limit(a, dp, None, True) if dp is not None else 0)
+                    cap = max(limit(a, wdp, sfw, True), limit(a, dp, None, True) if dp is not None else 0)
                 else:
-                    cap = max(limit(a, dp), limit(a, wdp))
+                    cap = max(limit(a, dp), limit(a, wdp, sfw))
                 if at > cap + 1e-12:
                     out.append((at / cap, where + ' cell %d' % (i + 1),
                                 'tolerance %g against the %g this value and rounding allow' % (at, cap),

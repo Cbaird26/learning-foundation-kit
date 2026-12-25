@@ -34,6 +34,8 @@ system could not have produced.
    decimal places with a half-unit tolerance whose unrounded value lies near a rounding boundary: a learner who rounds
    along the way lands on the neighboring value and is marked wrong for sound work. Clear every one (set `tol:` to one
    unit of the last place asked for, and write `answer:` to one more place than asked), and for the other number items
+   (a worksheet needs nothing: the build gives each blank its own tolerance from the precision it is written to, and where the
+   exact value lies near a rounding boundary it accepts the neighboring value as well, cell by cell)
    rework the answer once with every intermediate rounded as the solution shows it: if the site's grader would reject
    that result, widen `tol:` to one unit too. Work each worksheet twice, rounding at every step and rounding only
    at the end, and see that both land inside every cell.
