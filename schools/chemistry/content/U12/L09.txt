@@ -1,0 +1,295 @@
+@lesson
+title: Molecular dynamics: integrators, ensembles, thermostats and analysis
+summary: Integrate the motion of a handful of Lennard-Jones particles with velocity Verlet, control and measure their temperature, and read the structure of the fluid from a radial distribution function.
+objective: Implement a velocity-Verlet step and explain why it is preferred to a more accurate general-purpose integrator.
+objective: Choose a time step from the fastest motion in the system and diagnose a run from its energy drift.
+objective: Compute a temperature from kinetic energy and say what a thermostat does and does not guarantee.
+objective: Compute a radial distribution function with the minimum image convention and read the structure of a fluid from it.
+reading: LibreTexts, Biophysical Chemistry (Smirnov and McCarty), the chapter on molecular mechanics and statistical thermodynamics, the parts on molecular dynamics; then the LibreTexts physical chemistry pages on the Maxwell–Boltzmann distribution of speeds and on radial distribution functions in liquids.
+
+@article
+A liquid has no structure in the sense that a crystal does. Ask where the neighbors of an argon atom are and the only truthful answer is a probability. To compute such an answer you need many configurations of the system, and molecular dynamics generates them by solving Newton's equations: give every particle a position and a velocity, compute the forces, move everything a little, and repeat. If the trajectory is long enough to visit the accessible configurations in proportion to their Boltzmann weights, a time average along it equals the ensemble average that thermodynamics asks for. That assumption, the **ergodic hypothesis**, is what every simulation rests on, and it is the hardest thing to verify.
+
+### Velocity Verlet
+
+Expanding the position in a Taylor series and adding the expansions forward and backward in time gives the Verlet algorithm; the form in universal use keeps the velocities explicitly and reads as a half kick, a drift and a second half kick:
+
+$$\mathbf{v}(t + \tfrac{\Delta t}{2}) = \mathbf{v}(t) + \frac{\mathbf{F}(t)}{2m}\Delta t, \qquad \mathbf{r}(t+\Delta t) = \mathbf{r}(t) + \mathbf{v}(t+\tfrac{\Delta t}{2})\,\Delta t,$$
+
+$$\mathbf{F}(t + \Delta t) = \text{force at the new positions}, \qquad \mathbf{v}(t+\Delta t) = \mathbf{v}(t + \tfrac{\Delta t}{2}) + \frac{\mathbf{F}(t+\Delta t)}{2m}\Delta t.$$
+
+One force evaluation per step, which is the only expensive part. It is less accurate per step than the fourth-order Runge–Kutta method of a kinetics course, and it is used anyway, because it has two properties that matter more over a billion steps. It is **time-reversible**: reverse every velocity and the trajectory retraces itself exactly, to rounding. And it is **symplectic**: it conserves a quantity close to the true energy, so the energy fluctuates within a bounded band instead of drifting steadily away. Runge–Kutta has neither property, and a long Runge–Kutta trajectory cools or heats without limit.
+
+### Choosing the step
+
+The step has to resolve the fastest motion in the system. A C–H stretch at 3000 cm⁻¹ has a period of $1/(c\tilde{\nu}) = 11$ fs, and a tenth of a period is the usual rule, so 1 fs. Constraining the bonds to hydrogen with an algorithm such as SHAKE removes those motions and allows 2 fs; a coarse-grained model with no light atoms allows far more. A step too long shows up as a **drift in the total energy** of a constant-energy run, and that drift is the first diagnostic to look at. It should be small compared with the fluctuations, and halving the step should shrink it; a drift that does not respond to the step comes from somewhere else, usually a potential truncated without being shifted, so that every particle crossing the cutoff adds or removes energy.
+
+### Temperature, ensembles and thermostats
+
+Temperature is not a property of a configuration; it is defined through the average kinetic energy,
+
+$$\frac{3}{2}\left(N - 1\right)k_\mathrm{B}T = \left\langle \sum_i \tfrac{1}{2}m_iv_i^2\right\rangle \quad\text{more generally}\quad T = \frac{2\langle K\rangle}{N_\mathrm{f}k_\mathrm{B}},$$
+
+where $N_\mathrm{f}$ is the number of degrees of freedom: $3N$ less three if the center of mass is held still, less any constraints. Using $3N$ when the center of mass is fixed makes every temperature a few per cent low in a small system.
+
+Plain Verlet with no further intervention samples the microcanonical (NVE) ensemble: fixed number, volume and energy. Most experiments are at fixed temperature, so a **thermostat** is added. Rescaling all the velocities to force the instantaneous temperature to a set value, and the gentler Berendsen scheme that pulls it toward the set value with a time constant, both control the mean temperature and **neither samples the canonical ensemble**: they suppress the fluctuations that a real system at constant temperature has, and they can drain energy from the internal motions into the overall translation, the artifact known as the flying ice cube. The Nosé–Hoover thermostat and the stochastic Langevin and Bussi schemes do sample the canonical distribution, and are what a production run uses; a simple rescaling is reasonable during equilibration and should be switched off before data are collected.
+
+### Boundaries and the structure that comes out
+
+A few hundred particles in a box would be nearly all surface, so the box is made periodic: a particle leaving one face re-enters the opposite one, and each pair interacts through the **minimum image convention**, which takes the shortest of the distances between a particle and all the periodic copies of its partner. The cutoff on the potential must then be no more than half the box length, or a particle would see two images of the same neighbor.
+
+What comes out of a liquid simulation is not a structure but a distribution. The **radial distribution function** $g(r)$ is the density of other particles at a distance $r$ from a given particle, divided by what a uniform fluid of the same average density would give:
+
+$$g(r) = \frac{n(r)}{\rho\,4\pi r^2\,\Delta r},$$
+
+computed as a histogram of all pair distances, normalized by the number of pairs and the volume of each shell. It is zero at short range, where the repulsive wall forbids overlap; it rises to a first peak at the nearest-neighbor distance, with a height of two or three in a dense liquid; it oscillates with decreasing amplitude through a second and sometimes a third shell; and it approaches 1, because at long range a liquid has forgotten where its origin was. The number of nearest neighbors, around 12 in a dense Lennard-Jones liquid, is the integral $\rho\int 4\pi r^2g(r)\,dr$ over the first peak. The mean square displacement of the particles against time gives the diffusion coefficient through $\langle |\Delta \mathbf{r}|^2\rangle = 6Dt$ at long times.
+
+Simulations of this kind are usually run in **reduced units**, with $\sigma$ as the unit of length, $\varepsilon$ as the unit of energy and $\tau = \sigma\sqrt{m/\varepsilon}$ as the unit of time, so that one program serves every substance that the potential fits.
+
+### What a production code does that this one does not
+
+It keeps a neighbor list so that the force loop is linear rather than quadratic in the number of particles, computes long-range electrostatics by particle-mesh Ewald rather than truncating them, constrains the fastest bonds, uses a multiple time step so that slow forces are evaluated less often than fast ones, runs on graphics hardware, and reaches microseconds for systems of hundreds of thousands of atoms. It also equilibrates before collecting anything, and runs several independent replicas, because one trajectory tells you nothing about its own reliability.
+
+@example
+title: Reading a diagnostic line from a run
+problem: A constant-energy run of 500 Lennard-Jones particles reports, after 50 ps, that the total energy has risen by 0.6% and that the instantaneous temperature has fluctuated between 94 and 106 K about a mean of 100 K. A second run with half the time step shows a rise of 0.15% over the same simulated time. Is the first run usable, and what single change would you make?
+step: Separate the drift from the fluctuation. The fluctuation in temperature, about 6%, is expected: for $N$ particles the relative fluctuation in kinetic energy goes as $N^{-1/2}$, and $1/\sqrt{500}$ is 4.5%.
+step: The drift is the problem. Energy in a microcanonical run should wander within a band, not climb; a monotone rise means the integrator is adding energy.
+step: Test the cause with the step. Halving the step reduced the drift by a factor of four, which is the $\Delta t^2$ behavior of the integration error. Had the cause been a truncated potential or a broken neighbor list, the drift would hardly have changed.
+step: So the first run is not usable for anything quantitative: a 0.6% rise in total energy over 50 ps becomes 12% over a nanosecond, and the system is slowly heating.
+answer: Not usable, and the change is to halve the time step, which the second run shows is enough to bring the drift to a fifth of a per cent. Note that the temperature fluctuation, which looks alarming, is the physics; the small steady climb, which looks harmless, is the error.
+
+@mistakes
+- Using the old force for the second half kick, or updating the positions with the velocity at the start of the step. Both destroy the time reversibility that makes the method conserve energy.
+- Choosing the time step from the length of the run or from the slowest motion of interest. It is the fastest vibration in the system that sets the limit.
+- Reporting a temperature from $3N$ degrees of freedom when the center of mass is held fixed, or from one configuration rather than an average.
+- Treating a mean temperature held steady by velocity rescaling as a canonical ensemble. Such a thermostat controls the mean and not the distribution.
+
+@practice num
+prompt: A simulation contains O–H bonds whose stretching vibration has a wavenumber of 3600 cm⁻¹. The usual rule is a time step of about one tenth of the period of the fastest motion. What is the period of that vibration, in femtoseconds? Use $c = 2.9979\times10^{10}$ cm/s and give two decimal places.
+answer: 9.2657
+unit: fs
+tol: 0.01
+check: 1 / (2.9979e10 * 3600) * 1e15
+hint: A wavenumber times the speed of light is a frequency.
+hint: The period is the reciprocal of the frequency; $10^{-15}$ s is one femtosecond.
+solution: The frequency is $c\tilde{\nu} = 2.9979\times10^{10} \times 3600 = 1.0792\times10^{14}\ \mathrm{s^{-1}}$, so the period is $9.27\times10^{-15}$ s, or 9.27 fs. A tenth of that is about 0.9 fs, which is why simulations of water with flexible bonds use a step of 0.5 to 1 fs. Constraining the O–H bonds removes this motion altogether and lets the step rise to 2 fs, at the cost of a model in which those bonds cannot stretch; for a simulation that is meant to show an O–H stretch, that cure is worse than the disease.
+
+@practice num
+prompt: A simulation of 125 atoms holds the center of mass fixed, so the system has $3N - 3$ degrees of freedom. At one point in the run the total kinetic energy is $3.08\times10^{-19}$ J. What instantaneous temperature does that correspond to? Use $T = 2K/(N_\mathrm{f}k_\mathrm{B})$ with $k_\mathrm{B} = 1.380\,649\times10^{-23}$ J/K, and give one decimal place.
+answer: 119.94
+unit: K
+tol: 0.1
+check: 2 * 3.08e-19 / ((3 * 125 - 3) * 1.380649e-23)
+hint: Count the degrees of freedom before anything else.
+hint: $N_\mathrm{f} = 3 \times 125 - 3$, not $3 \times 125$.
+solution: With $N_\mathrm{f} = 372$, $T = 2 \times 3.08\times10^{-19}/(372 \times 1.380649\times10^{-23}) = 119.9$ K. Using $3N = 375$ instead would give 119.0 K, low by 0.8%, and the same slip in a system of ten particles would be wrong by 10%. Two further cautions: this is an instantaneous value, and in a system this small it fluctuates by several per cent from step to step, so a temperature is quoted as an average over a run; and a system with constrained bonds has fewer degrees of freedom still, one for each constraint.
+
+@practice code
+prompt: Write `verlet_step(x, v, f, force, dt, mass)`, one step of velocity Verlet for particles of a single mass. `x`, `v` and `f` are flat lists of the same length holding positions, velocities and current forces, and `force(positions)` returns the list of forces at a set of positions. Take the half kick, the drift, the new force and the second half kick, and return the tuple `(new_x, new_v, new_f)` as new lists.
+starter:
+```python
+def verlet_step(x, v, f, force, dt, mass):
+    pass
+```
+tests:
+```python
+import math
+
+k = 1.0
+
+
+def spring(x):
+    return [-k * x[0]]
+
+x, v, f = [1.0], [0.0], spring([1.0])
+energy0 = 0.5 * v[0] ** 2 + 0.5 * k * x[0] ** 2
+for _ in range(2000):
+    x, v, f = verlet_step(x, v, f, spring, 0.01, 1.0)
+energy = 0.5 * v[0] ** 2 + 0.5 * k * x[0] ** 2
+assert abs(energy - energy0) < 1e-4
+free_x, free_v, free_f = verlet_step([0.0, 1.0], [2.0, -1.0], [0.0, 0.0],
+                                     lambda q: [0.0, 0.0], 0.5, 3.0)
+assert abs(free_x[0] - 1.0) < 1e-12 and abs(free_x[1] - 0.5) < 1e-12
+assert abs(free_v[0] - 2.0) < 1e-12
+push_x, push_v, push_f = verlet_step([0.0], [0.0], [6.0], lambda q: [6.0], 0.5, 3.0)
+assert abs(push_x[0] - 0.25) < 1e-12 and abs(push_v[0] - 1.0) < 1e-12
+a, b, c = verlet_step([1.0], [0.0], spring([1.0]), spring, 0.05, 1.0)
+back_x, back_v, back_f = verlet_step(a, [-b[0]], c, spring, 0.05, 1.0)
+assert abs(back_x[0] - 1.0) < 1e-12 and abs(back_v[0]) < 1e-12
+```
+model:
+```python
+def verlet_step(x, v, f, force, dt, mass):
+    """One velocity-Verlet step; returns the new positions, velocities and forces."""
+    half = [vi + fi / (2 * mass) * dt for vi, fi in zip(v, f)]
+    new_x = [xi + hi * dt for xi, hi in zip(x, half)]
+    new_f = force(new_x)
+    new_v = [hi + fi / (2 * mass) * dt for hi, fi in zip(half, new_f)]
+    return new_x, new_v, new_f
+```
+hint: The half-step velocity is used for the drift and is then kicked again; keep it in its own list.
+hint: The second kick uses the force at the **new** positions, which is why the force function is called in the middle.
+solution: The last test is the one that matters. Take a step, reverse the velocity, take another step, and a time-reversible integrator must return exactly to where it started: velocity Verlet does, to rounding error, and the variants do not. Using the old force for the second kick, or taking the drift with the velocity at the start of the step, both pass the constant-force test and fail reversibility and energy conservation. The harmonic oscillator run of 2000 steps is the practical check: a symplectic integrator keeps the energy within a band, while a plain Euler step of the same length gains energy without limit.
+
+@practice table
+prompt: A Lennard-Jones model of argon uses $\varepsilon/k_\mathrm{B} = 120$ K, $\sigma = 3.40$ Å and $m = 39.948$ u, and the simulation is run in reduced units with $\varepsilon$ as the unit of energy and $\tau = \sigma\sqrt{m/\varepsilon}$ as the unit of time. Convert each reduced quantity to the units a chemist would report. Use $k_\mathrm{B} = 1.380\,649\times10^{-23}$ J/K, the atomic mass constant $1.660\,539\times10^{-27}$ kg and $N_\mathrm{A} = 6.022\,141\times10^{23}\ \mathrm{mol^{-1}}$, and give each answer to the places shown.
+header: Reduced quantity | Value in ordinary units
+cells: The energy unit ε, in kJ/mol (three decimal places) | {{0.998}}
+cells: The time unit τ, in ps (three decimal places) | {{2.151}}
+cells: A time step of 0.005 τ, in fs (two decimal places) | {{10.76}}
+cells: A reduced temperature of 0.787, in K (one decimal place) | {{94.4}}
+check: (lambda eps, tau: [eps * 6.022141e23 / 1000, tau * 1e12, 0.005 * tau * 1e15, 0.787 * 120])(120 * 1.380649e-23, 3.40e-10 * math.sqrt(39.948 * 1.660539e-27 / (120 * 1.380649e-23)))
+hint: The energy unit is $\varepsilon = 120\,k_\mathrm{B}$ in joules per particle; multiplying by the Avogadro constant gives joules per mole.
+hint: For τ, put σ in metres, the mass in kilograms and ε in joules, and the result comes out in seconds.
+solution: The energy unit is $120 \times 1.3806\times10^{-23} = 1.657\times10^{-21}$ J, which is 0.998 kJ/mol: a very weak interaction, as befits a noble gas. The time unit is $3.40\times10^{-10}\sqrt{6.633\times10^{-26}/1.657\times10^{-21}} = 2.151\times10^{-12}$ s, so a reduced step of 0.005 is 10.76 fs. That is ten times longer than a step for water with flexible bonds, and it is legitimate here because argon has no internal vibration at all: the fastest motion is a collision, not a bond stretch. A reduced temperature of 0.787 is 94.4 K, close to the normal boiling point of argon, which is why that value appears so often in the literature of this model.
+
+@practice code
+prompt: Write `lj_forces(positions, epsilon, sigma)` for a cluster with no periodic boundaries. `positions` is a list of `(x, y, z)` tuples in Å, `epsilon` is in kJ/mol and `sigma` in Å. Return the tuple `(energy, forces)`, where `energy` is the total $\sum_{i<j} 4\varepsilon[(\sigma/r)^{12} - (\sigma/r)^{6}]$ and `forces` is a list of three-component lists, the force on each atom. The magnitude of the force between a pair is $\dfrac{24\varepsilon}{r}\left[2(\sigma/r)^{12} - (\sigma/r)^{6}\right]$, directed along the line joining them and positive when it pushes them apart.
+starter:
+```python
+def lj_forces(positions, epsilon, sigma):
+    pass
+```
+tests:
+```python
+import math
+
+rmin = 2 ** (1 / 6) * 3.40
+energy, forces = lj_forces([(0.0, 0.0, 0.0), (rmin, 0.0, 0.0)], 0.46, 3.40)
+assert abs(energy + 0.46) < 1e-12
+assert all(abs(c) < 1e-12 for atom in forces for c in atom)
+energy, forces = lj_forces([(0.0, 0.0, 0.0), (3.40, 0.0, 0.0)], 0.46, 3.40)
+assert abs(energy) < 1e-12
+assert abs(forces[1][0] - 24 * 0.46 / 3.40) < 1e-9
+assert abs(forces[0][0] + 24 * 0.46 / 3.40) < 1e-9
+triangle = [(0.0, 0.0, 0.0), (3.8, 0.0, 0.0), (1.9, 3.3, 0.0)]
+energy, forces = lj_forces(triangle, 0.46, 3.40)
+for axis in range(3):
+    assert abs(sum(atom[axis] for atom in forces)) < 1e-12
+assert energy < 0.0
+```
+model:
+```python
+import math
+
+
+def lj_forces(positions, epsilon, sigma):
+    """Lennard-Jones energy and the force on each atom, as a list of vectors."""
+    n = len(positions)
+    forces = [[0.0, 0.0, 0.0] for _ in range(n)]
+    energy = 0.0
+    for i in range(n):
+        for j in range(i + 1, n):
+            gap = [p - q for p, q in zip(positions[i], positions[j])]
+            r = math.sqrt(sum(d * d for d in gap))
+            ratio6 = (sigma / r) ** 6
+            energy += 4 * epsilon * ratio6 * (ratio6 - 1)
+            size = 24 * epsilon * (2 * ratio6 * ratio6 - ratio6) / r
+            for axis in range(3):
+                push = size * gap[axis] / r
+                forces[i][axis] += push
+                forces[j][axis] -= push
+    return energy, forces
+```
+hint: Compute $(\sigma/r)^6$ once per pair and use its square for the twelfth power.
+hint: To turn the magnitude into a vector, multiply by the components of the separation divided by $r$, and give atom $j$ the opposite vector.
+solution: Two tests pin down the physics. At $r_\mathrm{min} = 2^{1/6}\sigma$ the energy is exactly $-\varepsilon$ and the force is exactly zero, because that is the minimum: a program with the sign of the force reversed passes the energy test and fails this one in the second configuration, where the atoms are closer than $r_\mathrm{min}$ and must push apart. The triangle checks Newton's third law component by component, which fails if the equal and opposite force is not given to the second atom, and the division by $r$ that turns the separation into a unit vector is easy to forget, which makes every force too large by a factor of $r$ and still leaves the forces summing to zero.
+
+@practice self
+prompt: A classmate reports: "I simulated 216 water molecules with a 2 fs time step and flexible O–H bonds, using velocity rescaling every step to hold the temperature at 298 K. I ran 200 ps from a lattice of molecules on a grid, analyzed the whole trajectory, and the radial distribution function has its first peak at 2.8 Å with a height of 2.6, so the model reproduces liquid water. The total energy rose by 4% over the run." Identify every methodological problem in that account, say which of them could change the reported radial distribution function, and describe the run you would do instead.
+solution: There are four problems, and they are of different kinds.
+
+The time step is too long. With flexible O–H bonds the fastest motion has a period near 9 fs, and a 2 fs step is about a fifth of it rather than a tenth. The 4% rise in total energy is the symptom; a step of 0.5 fs, or constraining the O–H bonds and keeping 2 fs, would fix it.
+
+The thermostat is the wrong one and is applied the wrong way. Rescaling every step clamps the instantaneous temperature to its set value and so removes the kinetic energy fluctuations that a system at constant temperature must have; it is not a canonical ensemble, and with a continuous drain of energy it can also pump energy out of the internal motions into the overall translation of the box. Worse, with the integrator adding energy and the thermostat taking it away, the run looks stable while being driven: the reported energy rise and the fixed temperature together say that the thermostat is masking the integration error.
+
+No equilibration period has been excluded. The run started from molecules on a grid, which is not a liquid, and the first part of the trajectory is the melting of that lattice. Averaging it into the analysis puts lattice structure into the radial distribution function.
+
+The reliability of the numbers is not assessed at all. One trajectory of 200 ps gives one estimate with no error bar; the usual remedy is several independent runs from different initial velocities, with the agreement between them taken as the uncertainty.
+
+Which of these could change the reported function? The equilibration certainly: including the lattice sharpens and may displace the first peak. The time step and the driven thermostat could, since a system being heated and cooled is not at the stated temperature. The lack of replicas does not change the function, only our knowledge of its uncertainty.
+
+The run I would do instead: constrain the O–H bonds and use a 2 fs step, or keep them flexible with 0.5 fs; use a thermostat that samples the canonical distribution, such as Nosé–Hoover or a stochastic one, with a time constant of a picosecond or so; melt and equilibrate for at least 100 ps and discard it; then collect 1 ns or more, check that the energy drift is negligible with the thermostat off, and repeat the whole thing three times from different seeds.
+hint: Compare the time step with the period of the fastest motion present, then ask what the thermostat is doing to the energy the integrator is adding.
+hint: What was the system at the start of the run, and was it a liquid?
+rubric: Identifies the time step as too long for flexible O–H bonds and connects it to the reported energy rise.
+rubric: Explains that rescaling every step does not sample the canonical ensemble and that, with the integrator adding energy, the thermostat hides the error.
+rubric: Notes that the initial lattice must be melted and equilibrated, and the equilibration discarded before analysis.
+rubric: Asks for some assessment of uncertainty, such as independent replicas, and says which of the problems could change the radial distribution function itself.
+
+@quiz code
+prompt: Write `radial_distribution(positions, box, n_bins, r_max)` for one configuration in a cubic periodic box of side `box`. Histogram the distance of every pair $i < j$ into `n_bins` equal bins of width $r_\mathrm{max}/n_\mathrm{bins}$, using the minimum image convention for each coordinate difference, and discard any distance at or beyond `r_max`. Return the list of $g$ values, where for bin $k$, with center $r_k$ and width $\Delta r$,
+$$g_k = \frac{n_k\,V}{\frac{1}{2}N(N-1)\cdot 4\pi r_k^2\,\Delta r},$$
+with $V$ the volume of the box and $N$ the number of particles.
+starter:
+```python
+import math
+
+
+def radial_distribution(positions, box, n_bins, r_max):
+    pass
+```
+tests:
+```python
+import math
+import random
+
+rng = random.Random(7)
+box = 12.0
+gas = [(rng.uniform(0, box), rng.uniform(0, box), rng.uniform(0, box)) for _ in range(200)]
+g = radial_distribution(gas, box, 12, 6.0)
+assert len(g) == 12
+assert all(abs(value - 1.0) < 0.25 for value in g[2:])
+pair = [(0.0, 0.0, 0.0), (2.6, 0.0, 0.0)]
+one = radial_distribution(pair, 4.0, 4, 2.0)
+assert abs(one[2] - 64.0 / (4 * math.pi * 1.25 ** 2 * 0.5)) < 1e-9
+assert abs(one[0]) < 1e-12 and abs(one[1]) < 1e-12 and abs(one[3]) < 1e-12
+close = radial_distribution([(0.0, 0.0, 0.0), (1.2, 0.0, 0.0)], 10.0, 5, 5.0)
+shell = 4 * math.pi * 1.5 ** 2 * 1.0
+assert abs(close[1] - 1000.0 / shell) < 1e-9
+assert all(abs(v) < 1e-12 for k, v in enumerate(close) if k != 1)
+```
+model:
+```python
+import math
+
+
+def radial_distribution(positions, box, n_bins, r_max):
+    """Radial distribution function of a cubic periodic box, bin by bin."""
+    width = r_max / n_bins
+    counts = [0] * n_bins
+    n = len(positions)
+    for i in range(n):
+        for j in range(i + 1, n):
+            total = 0.0
+            for a, b in zip(positions[i], positions[j]):
+                d = a - b
+                d -= box * round(d / box)
+                total += d * d
+            r = math.sqrt(total)
+            k = int(r / width)
+            if k < n_bins:
+                counts[k] += 1
+    pairs = n * (n - 1) / 2
+    volume = box ** 3
+    out = []
+    for k in range(n_bins):
+        middle = (k + 0.5) * width
+        shell = 4 * math.pi * middle ** 2 * width
+        out.append(counts[k] * volume / (pairs * shell))
+    return out
+```
+hint: The minimum image of a coordinate difference is `d - box * round(d / box)`, which brings it into the range from $-L/2$ to $+L/2$.
+hint: Build the histogram first and normalize afterwards; the shell volume depends on the bin, so it cannot be a single factor outside the loop.
+solution: The first test is the one that proves the normalization: 200 particles placed at random by a seeded generator are an ideal gas, whose $g(r)$ is 1 everywhere beyond the first bin or two, and the test allows a quarter either way because 200 particles give noticeable counting noise. Without the minimum image convention, pairs across the box edges are recorded at distances up to $\sqrt{3}L$ instead of their true separations, and the outer bins come out visibly below 1. Two further traps are checked by the small deterministic cases: the shell volume must include the bin width, not just $4\pi r^2$, and the pair normalization is $N(N-1)/2$, so with two particles it is one pair and not four.
+
+@quiz mc
+prompt: A constant-energy simulation of a Lennard-Jones fluid, with the potential truncated at half the box length and no shift applied at the cutoff, shows the total energy climbing steadily by 0.8% over 100 ps. The same run with the time step halved shows a climb of 0.2% over the same simulated time, and with the step quartered, 0.05%. What is the dominant cause?
+choice*: The time step was too long, since the drift falls as its square
+choice: The truncation of the potential, which adds energy whenever a pair crosses the cutoff
+choice: The absence of a thermostat, which would have removed the excess energy
+choice: The minimum image convention, which is not valid at a cutoff of half the box length
+hint: Work out how the drift scales with the time step from the three numbers given.
+hint: Which of the four proposed causes would be unaffected by halving the time step?
+solution: Each halving of the step divides the drift by four, which is exactly the $\Delta t^2$ behavior of the integration error and identifies it as the cause. An unshifted cutoff does add energy as pairs cross it, and in another run it could be the dominant error, but that contribution is set by how often crossings occur and barely changes with the step, so it cannot explain these three numbers. A thermostat would have hidden the drift rather than cured it, which is why energy conservation is checked without one. And a cutoff at exactly half the box length is the largest value for which the minimum image convention is valid, not a violation of it.

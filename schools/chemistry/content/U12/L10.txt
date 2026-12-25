@@ -1,0 +1,237 @@
+@lesson
+title: Monte Carlo methods, free energies and solvation models
+summary: Sample configurations with the Metropolis rule, see why a free energy is harder to compute than an energy, and estimate a solvation energy from a continuum model.
+objective: Implement a Metropolis sweep with a seeded generator and explain the acceptance rule and the role of the step size.
+objective: Say what Monte Carlo can compute that molecular dynamics cannot, and what it cannot compute at all.
+objective: Compute a free energy difference by exponential averaging and explain why the estimate converges badly.
+objective: Estimate an ion's solvation energy from the Born model and state what a continuum model leaves out.
+reading: LibreTexts, Biophysical Chemistry (Smirnov and McCarty), the chapter on molecular mechanics and statistical thermodynamics, the parts on Monte Carlo sampling; then the LibreTexts physical chemistry pages on the Boltzmann distribution and the canonical partition function.
+
+@article
+Last week's trajectory did two jobs at once: it followed the motion, and it generated configurations to average over. If all you want is the average, the motion is a detour. Monte Carlo generates configurations directly, and it can make moves that no real molecule could.
+
+### Sampling where the weight is
+
+The average of a property $A$ over the canonical ensemble is
+
+$$\langle A\rangle = \frac{\int A(\mathbf{r})\,e^{-\beta U(\mathbf{r})}\,d\mathbf{r}}{\int e^{-\beta U(\mathbf{r})}\,d\mathbf{r}}, \qquad \beta = \frac{1}{k_\mathrm{B}T}.$$
+
+Evaluating that integral by scattering points uniformly through the box is hopeless. In a dense liquid almost every uniformly chosen configuration has two particles on top of each other, so $e^{-\beta U}$ is zero to machine precision, and the one configuration in $10^{20}$ that matters is never found. The cure is **importance sampling**: generate configurations with probability proportional to $e^{-\beta U}$ in the first place, and then the average of $A$ is the plain arithmetic mean over the sample.
+
+### The Metropolis rule
+
+The recipe that does it is from a 1953 paper, "Equation of State Calculations by Fast Computing Machines", by Nicholas Metropolis, Arianna and Marshall Rosenbluth, and Augusta and Edward Teller; how the credit for the method should be divided among them has been discussed ever since, and Marshall Rosenbluth later described the division of the work himself. Propose a small change to the configuration, compute the energy change $\Delta U$, and
+
+$$\text{accept with probability } \min\left(1,\ e^{-\beta \Delta U}\right).$$
+
+A move that lowers the energy is always accepted. A move that raises it by $k_\mathrm{B}T$ is accepted about a third of the time, and one that raises it by $10\,k_\mathrm{B}T$ almost never. A rejected move is not discarded from the average: the old configuration is counted again. That last rule is what makes the chain sample the Boltzmann distribution, and leaving it out is the commonest error in a first Monte Carlo program.
+
+The rule satisfies **detailed balance**: the rate of transitions from configuration A to B equals the rate from B to A when both are weighted by their Boltzmann factors, which guarantees that the Boltzmann distribution is stationary. It requires that the proposal itself be symmetric, which a displacement drawn uniformly from $-\delta$ to $+\delta$ is.
+
+The step size $\delta$ is tuned, not derived. Too small, and the configurations are almost identical and the chain explores nothing; too large, and almost every move is rejected and the chain stands still. An acceptance fraction between about 30 and 50% is the usual target, and it is reported with the run.
+
+### What Monte Carlo can and cannot do
+
+It has no time in it. There is no velocity, no momentum, no diffusion coefficient, no correlation time in seconds; a "sweep" is a unit of computational effort, not of physics. Dynamical properties need dynamics.
+
+In exchange it is free of physics in the proposals. A Monte Carlo move may insert or delete a particle, which samples the grand canonical ensemble and gives an adsorption isotherm; it may change the volume of the box, which gives the isothermal–isobaric ensemble; it may swap the identities of two molecules, or regrow a chain atom by atom with each atom placed where the Boltzmann factor is large (configurational bias), which lets a polymer melt relax in a way no trajectory could in the available time. Nature cannot teleport a molecule across the box; Monte Carlo can.
+
+### Free energy is not an average
+
+Energy, pressure and structure are averages of functions of the coordinates, and a simulation gives them directly. Free energy is not: $A = -k_\mathrm{B}T\ln Z$, and the partition function is the integral itself, not an average over it. What can be computed is a **difference** between two states, by one of three routes.
+
+**Free energy perturbation**, from Zwanzig's formula, is the exponential average
+
+$$\Delta A = -k_\mathrm{B}T\ln\left\langle e^{-\beta\Delta U}\right\rangle_0,$$
+
+where $\Delta U$ is the energy difference between the two states, evaluated on configurations sampled for the first state. It is exact, and it converges badly: the average is dominated by the configurations with the most negative $\Delta U$, which are rare in the sample precisely because they are typical of the *other* state. A run that never visits them returns a confident wrong number. The practical cures are to break the change into many small steps in a coupling parameter $\lambda$ so that each is small, to run each step in both directions and use the Bennett acceptance ratio, and to check that the distributions of $\Delta U$ from the two states overlap.
+
+**Thermodynamic integration** instead averages $\langle \partial U/\partial \lambda\rangle$ at a series of values of $\lambda$ and integrates. **Umbrella sampling** adds a biasing potential that holds the system near each value of a reaction coordinate in turn, and removes the bias afterwards. All three face the same underlying problem: the states that decide the answer are the ones a simulation visits least.
+
+### Solvation, cheaply
+
+Putting a few thousand explicit solvent molecules around a solute multiplies the cost and forces a long run to average over their arrangements. A **continuum model** replaces them with a dielectric medium. The simplest case is a sphere of charge $q$ and radius $a$, for which Born's formula gives the electrostatic part of the solvation energy:
+
+$$\Delta G_\mathrm{solv} = -\frac{N_\mathrm{A}z^2e^2}{8\pi\varepsilon_0 a}\left(1 - \frac{1}{\varepsilon_\mathrm{r}}\right).$$
+
+Everything of interest in continuum solvation is visible in it. The energy goes as the square of the charge, so an anion and a cation of the same size and opposite charge are predicted to behave identically, which they do not. It goes as $1/a$, so the answer is extremely sensitive to the radius assigned to the ion, a quantity the model does not supply. And the factor $(1 - 1/\varepsilon_\mathrm{r})$ is already 0.987 for water, so almost nothing distinguishes water from any other polar solvent in this model.
+
+Practical models (the polarizable continuum model and its variants, COSMO, SMD) build a molecule-shaped cavity from atomic radii, solve for the charge induced on its surface, and add non-electrostatic terms for the work of making the cavity and for the dispersion between solute and solvent. They are cheap and surprisingly good for neutral organic molecules. What they cannot describe is a specific interaction: a hydrogen bond to one lone pair, a water molecule bridging two groups, or the ordering of the first solvation shell. Where such an interaction decides the answer, a few explicit solvent molecules are added inside the cavity, and the choice of how many is a judgment to be stated.
+
+### What a production code does that this one does not
+
+It computes the energy change of a single particle move from that particle's neighbors alone, instead of recomputing the whole energy, which turns each move from a sum over all pairs into a sum over a dozen. It tunes the step size during equilibration to a target acceptance, uses specialized moves for the system at hand, estimates uncertainties by block averaging, and for free energies runs many $\lambda$ windows in parallel with overlap checks between them.
+
+@example
+title: Judging a free energy from its sample
+problem: A perturbation calculation collects 2000 values of $\Delta U$. Their mean is $+9.6$ kJ/mol, the lowest value in the whole sample is $-4.0$ kJ/mol, and the exponential average gives $\Delta A = +4.1$ kJ/mol at 298 K. Should the result be reported to three significant figures?
+step: Find out which configurations the answer rests on. At 298 K, $RT = 2.479$ kJ/mol, so the weight $e^{-\Delta U/RT}$ of the lowest sample is $e^{4.0/2.479} = 5.0$, while a typical sample at $+9.6$ kJ/mol has weight $e^{-9.6/2.479} = 0.021$.
+step: Compare the contributions. That single lowest sample carries about 240 times the weight of a typical one, so in a sample of 2000 it is of the order of one tenth of the whole sum by itself.
+step: Ask what would happen with another run. Whether an equally favorable configuration turns up again is a matter of chance, so a second run of the same length could easily give a different answer by a kJ/mol or more.
+step: The estimate is also biased, not merely noisy: a truncated sample always misses some of the favorable tail, so the exponential average systematically overestimates $\Delta A$.
+answer: No. The number should be reported with an uncertainty from independent runs or block averages, and the calculation should be redone in several small steps in a coupling parameter, with each step run in both directions, so that no single configuration carries a tenth of the answer.
+
+@mistakes
+- Discarding a rejected move instead of counting the old configuration again. The chain then samples the wrong distribution, and the error does not go away with longer runs.
+- Choosing the step size to make almost every move accepted. A high acceptance fraction usually means the moves are too small to explore anything.
+- Reading a Monte Carlo sweep as a unit of time, or reporting a diffusion coefficient from a Monte Carlo run.
+- Quoting a free energy from a single exponential average without checking how much of it comes from the few most favorable samples.
+
+@practice num
+prompt: In a Metropolis simulation at 298.15 K a proposed move raises the potential energy by 1.80 kJ/mol. With what probability is it accepted? Use $R = 8.314\ \mathrm{J\,mol^{-1}\,K^{-1}}$ and give three decimal places.
+answer: 0.4838
+tol: 0.001
+check: math.exp(-1.80 / (8.314 * 298.15 / 1000))
+hint: $RT$ at 298.15 K is 2.479 kJ/mol in these units.
+hint: The acceptance probability for an uphill move is $e^{-\Delta U/RT}$.
+solution: $RT = 2.479$ kJ/mol, so the probability is $e^{-1.80/2.479} = e^{-0.726} = 0.484$. Note how gentle the rule is: a move costing most of $RT$ is still accepted almost half the time, which is what lets the chain climb out of a local minimum. A move costing 12 kJ/mol, about five times $RT$, would be accepted once in 130 attempts, and one costing 50 kJ/mol would never be accepted in any run you could afford, which is why Monte Carlo on its own does not cross a chemical barrier.
+
+@practice table
+prompt: Complete the table of Metropolis acceptance probabilities at the two temperatures, using the rule $\min(1, e^{-\Delta U/RT})$, with $RT = 2.479$ kJ/mol at 298.15 K and $RT = 4.157$ kJ/mol at 500 K. Give four decimal places.
+header: ΔU (kJ/mol) | Probability at 298.15 K | Probability at 500 K
+cells: −2.00 | {{1.0000}} | {{1.0000}}
+cells: 0.00 | {{1.0000}} | {{1.0000}}
+cells: +2.00 | {{0.4463}} | {{0.6181}}
+cells: +6.00 | {{0.0889}} | {{0.2361}}
+check: [v for d in (-2.0, 0.0, 2.0, 6.0) for v in (min(1.0, math.exp(-d / 2.479)), min(1.0, math.exp(-d / 4.157)))]
+hint: The rule takes the smaller of 1 and the exponential, so a downhill move cannot have a probability above 1.
+hint: At the higher temperature $RT$ is larger, so the exponent is smaller in magnitude.
+solution: Downhill and flat moves are accepted with certainty, so the first two rows are 1 whatever the temperature; writing $e^{+2.00/2.479} = 2.24$ as a probability is the error the minimum is there to prevent. The uphill moves are accepted more readily at 500 K, 0.6181 against 0.4463 for a 2 kJ/mol rise and 0.2361 against 0.0889 for 6 kJ/mol. This is the whole temperature dependence of a Monte Carlo run: nothing else in the algorithm knows what the temperature is, and simulated annealing exploits it by starting hot, when the chain accepts almost anything, and cooling until it accepts almost nothing.
+
+@practice code
+prompt: Write `metropolis_sweep(positions, energy, beta, max_step, rng, energy_fn)`, which attempts to move each particle once. `positions` is a list of `(x, y, z)` tuples, `energy` is the current total energy, `beta` is $1/RT$ in mol/kJ, `max_step` is the largest displacement in each coordinate, `rng` is a `random.Random` instance, and `energy_fn(positions)` returns the total energy of a configuration. For each particle in turn, displace it by `rng.uniform(-max_step, max_step)` in each of the three coordinates, accept the move if the energy does not rise or if `rng.random()` is below $e^{-\beta\Delta U}$, and otherwise keep the old configuration. Return the tuple `(positions, energy, accepted)`.
+starter:
+```python
+import math
+
+
+def metropolis_sweep(positions, energy, beta, max_step, rng, energy_fn):
+    pass
+```
+tests:
+```python
+import math
+import random
+
+
+def energy_fn(ps):
+    """Lennard-Jones energy in kJ/mol of a small cluster."""
+    total = 0.0
+    for i in range(len(ps)):
+        for j in range(i + 1, len(ps)):
+            r2 = sum((a - b) ** 2 for a, b in zip(ps[i], ps[j]))
+            inv6 = (3.40 ** 2 / r2) ** 3
+            total += 4 * 0.46 * (inv6 * inv6 - inv6)
+    return total
+
+start = [(0.0, 0.0, 0.0), (3.9, 0.0, 0.0), (0.0, 3.9, 0.0), (3.9, 3.9, 0.0)]
+e0 = energy_fn(start)
+first = metropolis_sweep(start, e0, 1 / 2.479, 0.3, random.Random(3), energy_fn)
+again = metropolis_sweep(start, e0, 1 / 2.479, 0.3, random.Random(3), energy_fn)
+assert abs(first[1] - again[1]) < 1e-12 and first[2] == again[2]
+assert 0 <= first[2] <= 4
+frozen = metropolis_sweep(start, e0, 1 / 2.479, 0.0, random.Random(5), energy_fn)
+assert frozen[2] == 4 and abs(frozen[1] - e0) < 1e-12
+cold = metropolis_sweep(start, e0, 1.0e6, 0.4, random.Random(11), energy_fn)
+assert cold[1] <= e0 + 1e-12
+assert abs(cold[1] - energy_fn(cold[0])) < 1e-9
+```
+model:
+```python
+import math
+
+
+def metropolis_sweep(positions, energy, beta, max_step, rng, energy_fn):
+    """One Metropolis sweep: one attempted move per particle."""
+    current = list(positions)
+    accepted = 0
+    for i in range(len(current)):
+        shift = [rng.uniform(-max_step, max_step) for _ in range(3)]
+        trial = list(current)
+        trial[i] = tuple(c + s for c, s in zip(current[i], shift))
+        new_energy = energy_fn(trial)
+        change = new_energy - energy
+        if change <= 0 or rng.random() < math.exp(-beta * change):
+            current, energy = trial, new_energy
+            accepted += 1
+    return current, energy, accepted
+```
+hint: Test the downhill case first, so that `math.exp` is never asked for a large positive exponent.
+hint: When a move is accepted, both the configuration and the energy have to be updated together.
+solution: Four tests between them pin the algorithm down. Two runs from the same seed must agree exactly, which is what makes a stochastic simulation reproducible and is the first thing to check in any Monte Carlo program. With a maximum step of zero every move changes nothing, so every move must be accepted and the energy must be unchanged: a program that reverses the sign in the exponent fails here or overflows. At a very low temperature no uphill move can be accepted, so the energy can only fall. And the returned energy must be the energy of the returned configuration, which catches the common slip of updating one and not the other. Note that the rejected moves leave the configuration in the list, counted again, which is exactly what the sampling requires.
+
+@practice num
+prompt: A free energy perturbation run collects ten values of $\Delta U$: nine of $+12.0$ kJ/mol and one of $-3.0$ kJ/mol. Compute the free energy difference $\Delta A = -RT\ln\langle e^{-\Delta U/RT}\rangle$ at 298.15 K, in kJ/mol, to two decimal places. Use $R = 8.314\ \mathrm{J\,mol^{-1}\,K^{-1}}$.
+answer: 2.6560
+unit: kJ/mol
+tol: 0.01
+check: -8.314 * 298.15 / 1000 * log(sum(math.exp(-d / (8.314 * 298.15 / 1000)) for d in [12.0] * 9 + [-3.0]) / 10)
+hint: Compute the ten Boltzmann factors first, then their arithmetic mean, then the logarithm.
+hint: The factor for the single negative value is $e^{+3.0/2.479}$, which is greater than 1.
+solution: The nine unfavorable samples each have a factor of $e^{-12.0/2.479} = 0.0078$ and the single favorable one a factor of $e^{3.0/2.479} = 3.334$, so the mean of the ten factors is 0.3405 and $\Delta A = -2.479\ln(0.3405) = +2.66$ kJ/mol. Compare the plain average of the ten numbers, $+10.5$ kJ/mol: the exponential average is nowhere near it, because one sample in ten carries 98% of the sum. That is the convergence problem of this estimator in miniature. With the tenth sample absent, the answer would have been $+12.0$ kJ/mol, and nothing in the output would have hinted that anything was missing.
+
+@practice self
+prompt: A classmate computes the relative binding free energy of two ligands by mutating one into the other in a single 2 ns simulation, using the exponential average of the energy difference in the forward direction only, and reports $\Delta\Delta G = -11.3$ kJ/mol. Explain what is unsatisfactory about this protocol, what checks would tell them whether the number is reliable, and what you would change. Say also what the number would still not tell them even if the calculation were perfect.
+solution: The protocol has one structural problem and several missing checks.
+
+The structural problem is the single large perturbation. The exponential average is dominated by configurations in which $\Delta U$ is most negative, and those are the configurations typical of the end state, which a run sampling the start state visits rarely. One mutation in one step, in one direction, is the arrangement most likely to miss them, and because the missing tail always lies on the favorable side the estimate is biased, not merely noisy.
+
+The checks that would reveal it: run the perturbation in the reverse direction as well and compare, since the two directions bracket the true value and their disagreement, the hysteresis, is a direct measure of the error; look at the overlap between the distributions of $\Delta U$ sampled in the two states, which should be substantial; and estimate the statistical uncertainty by block averaging within the run and, better, by repeating the whole calculation from independent starting velocities.
+
+What I would change: break the mutation into a series of windows in a coupling parameter, so that each step changes the energy by a few kJ/mol at most; collect data in both directions and combine them with the Bennett acceptance ratio, which is the lowest-variance estimator for such data; and extend the sampling until the uncertainty from the replicas is smaller than the difference being claimed. Soft-core potentials are also needed where atoms appear or disappear, or the energy diverges as a particle is grown inside another.
+
+What the number still would not tell them: a relative binding free energy from a thermodynamic cycle says what the two ligands do in the model, with its force field, its protonation states, its chosen tautomers and its single assumed binding pose. If the pose is wrong, or a titratable residue is modeled in the wrong state, or the ligands bind with different numbers of ordered water molecules that the model does not keep, the answer can be badly wrong while being perfectly converged. Convergence and correctness are separate questions, and only the first is a matter of running longer.
+hint: Which configurations dominate an exponential average, and which state are they typical of?
+hint: What does running the same perturbation backwards tell you that running it forwards twice does not?
+rubric: Explains that the exponential average is dominated by rare configurations typical of the end state, so a single large perturbation in one direction is biased.
+rubric: Names concrete checks: hysteresis between forward and reverse, overlap of the two energy distributions, and uncertainty from blocks or replicas.
+rubric: Proposes splitting the change into small windows and combining both directions, for example with the Bennett acceptance ratio.
+rubric: Distinguishes convergence from correctness, naming at least one modeling assumption (force field, protonation state, tautomer, binding pose, ordered water) that a converged calculation cannot test.
+
+@quiz code
+prompt: Write `born_solvation(charge, radius_nm, dielectric)`, which returns the Born electrostatic solvation energy in kJ/mol:
+$$\Delta G = -\frac{N_\mathrm{A}z^2e^2}{8\pi\varepsilon_0 a}\left(1 - \frac{1}{\varepsilon_\mathrm{r}}\right),$$
+with the charge $z$ in units of the elementary charge and the radius given in nanometres. Use `chem.ELEMENTARY_CHARGE`, `chem.VACUUM_PERMITTIVITY` and `chem.AVOGADRO`, all in SI units.
+starter:
+```python
+import chem
+import math
+
+
+def born_solvation(charge, radius_nm, dielectric):
+    pass
+```
+tests:
+```python
+assert abs(born_solvation(1, 0.19, 78.4) + 360.9561) < 1e-3
+assert abs(born_solvation(-1, 0.19, 78.4) - born_solvation(1, 0.19, 78.4)) < 1e-9
+assert abs(born_solvation(2, 0.19, 78.4) - 4 * born_solvation(1, 0.19, 78.4)) < 1e-9
+assert abs(born_solvation(1, 0.19, 1.0)) < 1e-12
+assert abs(born_solvation(1, 0.095, 78.4) - 2 * born_solvation(1, 0.19, 78.4)) < 1e-9
+```
+model:
+```python
+import chem
+import math
+
+
+def born_solvation(charge, radius_nm, dielectric):
+    """Born solvation energy in kJ/mol of a charged sphere in a continuum."""
+    radius = radius_nm * 1e-9
+    squared = chem.ELEMENTARY_CHARGE ** 2 * charge ** 2
+    denominator = 8 * math.pi * chem.VACUUM_PERMITTIVITY * radius
+    return -chem.AVOGADRO * squared / denominator * (1 - 1 / dielectric) / 1000
+```
+hint: The radius arrives in nanometres and the constants are in SI units, so convert before dividing.
+hint: Multiply by the Avogadro constant to get joules per mole, then divide by 1000 for kJ/mol.
+solution: An ion of radius 0.19 nm and unit charge is predicted to gain 361 kJ/mol on going from vacuum into water, which is the right order of magnitude for a small monovalent ion. The tests are the model's own structure. In vacuum, $\varepsilon_\mathrm{r} = 1$ and the answer must be exactly zero, which a program that writes the factor as $(1/\varepsilon_\mathrm{r} - 1)$ gets right only by accident of sign elsewhere. Doubling the charge must quadruple the energy, which catches a program using the magnitude of the charge instead of its square, and halving the radius must double the energy. Note what the third test also shows: the model gives the same answer for $+1$ and $-1$, so it cannot distinguish a cation from an anion of the same size, although every measurement does.
+
+@quiz mc
+prompt: A Monte Carlo simulation of a Lennard-Jones fluid is run for ten million sweeps in the canonical ensemble at 110 K, recording the configuration every thousand sweeps. Which of the following quantities **cannot** be obtained from the data?
+choice*: The self-diffusion coefficient of the fluid
+choice: The radial distribution function of the fluid
+choice: The average potential energy per particle
+choice: The heat capacity, from the fluctuations in the potential energy
+hint: What does a Monte Carlo sweep correspond to in seconds?
+hint: Which of the four quantities refers to how far something moves in a given time?
+solution: A diffusion coefficient relates a mean square displacement to elapsed time, and a Monte Carlo chain has no time in it: a sweep is a count of attempted moves, and the displacement a particle accumulates over a run is set by the step size and the acceptance fraction, which are choices of the algorithm. The other three are properties of the distribution of configurations, which is exactly what the chain samples: the radial distribution function from the pair distances, the average energy from the mean, and the heat capacity from the variance of the energy through $C_V = \langle\delta U^2\rangle/k_\mathrm{B}T^2$ plus the ideal contribution. Nothing about the sampling makes those harder in Monte Carlo than in dynamics; only the dynamical quantity is lost.
