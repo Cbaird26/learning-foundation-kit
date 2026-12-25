@@ -71,6 +71,18 @@ system could not have produced.
    or solution that names a choice by its position; "all of the above"; a drop-down whose grammar gives the answer;
    a dollar sign without its backslash; British spellings; text that mentions "the brief" to the learner.
 
+## Values you cannot check against a source
+
+The search tool may return titles and links without page text. When it does, say so plainly and list
+every real-world value you could not read off a source: melting and boiling points, densities, pKa
+values, wavenumbers, shifts, coupling constants, bond lengths, potentials, rate and equilibrium
+constants, molar masses, hazard statements. Give each one its lesson and item, so the lead can check
+it with a tool that returns page text. Do not change a value you could not check, and do not put a
+remembered value in its place; say what the course states and that it is unconfirmed. A value the
+course invented for a problem needs no source, and the courses mark those in the prompt. Running
+`python3 tests/values_audit.py CODE` lists what the course states, the weight 3 lines first, which
+are the ones a learner could carry to a bench.
+
 ## The standard for each profile
 
 - **T, technical and theory.** Check as a careful professor of the subject would: every derivation sound and every
