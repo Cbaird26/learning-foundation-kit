@@ -1,0 +1,238 @@
+@lesson
+title: Cheminformatics: line notations, descriptors, similarity and structure–property models
+summary: Represent molecules as strings, sets and numbers, measure the similarity of two structures, and fit a property to a descriptor.
+objective: Choose between SMILES, InChI and SMARTS for a given task, and say what a line notation does not settle.
+objective: Compute descriptors from a structure and explain what a filter built on them does and does not mean.
+objective: Build a fingerprint as a set of environment labels and compute a Tanimoto similarity from it.
+objective: Fit a property to a descriptor by least squares and state what the fit alone does not establish.
+reading: LibreTexts, ChemInformatics (University of Arkansas at Little Rock), section 2.3 (Chemical Representations on Computer, Part III); then the IUPAC pages on the International Chemical Identifier (InChI).
+
+@article
+A screening library holds two million compounds. Nobody will look at them. Every question you can ask of such a collection, whether it contains a given structure, which of its members resemble a known active compound, whether a property can be predicted from structure, has to be answered by a program, and the first question is what a molecule is to a program.
+
+### Three notations, three jobs
+
+**SMILES**, introduced by David Weininger in the late 1980s, writes a structure as a string that a chemist can read and edit: `CCO` is ethanol, `c1ccccc1` benzene, `CC(=O)Oc1ccccc1C(=O)O` aspirin. One molecule has many valid SMILES, so each toolkit defines a **canonical** form by ranking the atoms with its own algorithm, and the canonical SMILES of two different toolkits for the same molecule need not agree. A canonical SMILES is therefore a reliable key within one program and not between programs.
+
+**InChI**, the International Chemical Identifier developed under IUPAC, is built for exactly that gap: one algorithm, one string, in layers for the formula, the connections, the hydrogens, the charge and the stereochemistry. Its hashed form, the **InChIKey**, is 27 characters long and is what databases index, because a fixed-length key is cheap to look up. The hash cannot be turned back into a structure, and two different structures could in principle collide, though in practice it is rare.
+
+**SMARTS** is not a way to write a molecule but a way to write a query: a pattern that matches a set of molecules, used for substructure searching and for recognizing functional groups.
+
+What none of them settles is how a program will **interpret** the structure. Whether a ring is treated as aromatic, which tautomer is meant, what the protonation state is at pH 7, whether an unspecified center is one stereoisomer or a mixture: all of these are decisions made by the toolkit, and two toolkits make different ones. A pipeline that passes structures between programs therefore begins with standardization, and a structure that fails to round-trip through two toolkits is a warning sign, not a curiosity. Try typing a few structures into the [structure explorer](#tools-structure) and comparing what it reports with what you intended.
+
+### Descriptors
+
+A **descriptor** is any number computed from the structure. Constitutional ones are counts: molar mass, heavy atoms, rings, rotatable bonds, hydrogen-bond donors (a nitrogen or oxygen carrying at least one hydrogen) and acceptors (any nitrogen or oxygen, on the simplest definition). Topological ones are computed from the bond graph: connectivity indices, and the topological polar surface area, which is a sum of contributions from the polar atoms rather than a surface area computed from a geometry. Physicochemical ones are themselves predictions, such as the calculated octanol–water partition coefficient logP.
+
+Filters built on descriptors are everywhere in medicinal chemistry. The best known, Lipinski's rule of five, flags a compound whose molar mass is above 500 g/mol, whose calculated logP is above 5, which has more than 5 hydrogen-bond donors or more than 10 acceptors. It is a statistical observation about orally administered drugs, not a law of nature; useful drugs violate it, and passing it is no evidence of anything. Every descriptor-based filter has that character, and a report has to say which definitions and which software produced the numbers, because donor and acceptor counts in particular differ between implementations.
+
+### Fingerprints and similarity
+
+A **fingerprint** turns a structure into a set of features. Structural keys such as the MACCS set ask a fixed list of questions ("is there an ester?") and record the answers as bits. **Circular fingerprints**, of which the Morgan or ECFP family is the usual choice, instead describe the environment of every atom out to a chosen radius: the atom itself, then the atom plus its neighbors, then that plus their neighbors, each environment hashed to an integer. A molecule becomes a set of integers, and the radius is part of the definition.
+
+Two sets are compared by the **Tanimoto coefficient**, also called the Jaccard index:
+
+$$T(A, B) = \frac{|A \cap B|}{|A \cup B|} = \frac{|A \cap B|}{|A| + |B| - |A \cap B|},$$
+
+which is 1 for identical sets and 0 for disjoint ones. The denominator is the union, so the features present in only one of the molecules count against the similarity; dividing by $|A| + |B|$ instead is the commonest arithmetic slip, and dividing by $|A|$ alone gives a measure that is not symmetric.
+
+What a Tanimoto value means depends entirely on the fingerprint. A pair of molecules can score 0.85 with one fingerprint and 0.35 with another, so a threshold such as "0.7 and above is similar" belongs to a particular fingerprint and radius and travels nowhere. Behind all of this lies the **similar property principle**: molecules that look alike tend to behave alike. It is true on average and fails in individual cases often enough to have a name, the activity cliff, where a single methyl group changes a binding affinity a hundredfold. A similarity search is a way of ranking what to test next, not a prediction.
+
+### A first structure–property model
+
+The simplest model fits a property to a descriptor by least squares. For a set of points,
+
+$$b = \frac{\sum (x_i - \bar{x})(y_i - \bar{y})}{\sum (x_i - \bar{x})^2}, \qquad a = \bar{y} - b\bar{x}, \qquad R^2 = 1 - \frac{\sum (y_i - a - bx_i)^2}{\sum(y_i - \bar{y})^2}.$$
+
+$R^2$ is the fraction of the variance in $y$ that the line accounts for, on **these** points. It is not a measure of predictive power, it never falls when a descriptor is added, and it can be made as close to 1 as you like by adding descriptors to a small data set. Next week is about the difference between fitting and predicting.
+
+### What a production code does that this one does not
+
+It perceives rings, aromaticity, stereochemistry and tautomers according to a documented model, and standardizes charge and salt form before anything else. It computes a canonical atom ranking by an iterative refinement of the connectivity, generates thousands of descriptors, and stores fingerprints as bit vectors of fixed length so that a Tanimoto between two of them is a handful of machine instructions rather than a set operation, which is what lets a similarity search of two million compounds finish in seconds.
+
+@example
+title: Two similarities for the same pair
+problem: Two molecules are compared with two fingerprints. With a structural key set, molecule A has 42 bits set, B has 38, and 31 are shared. With a circular fingerprint of radius 2, A has 96 features, B has 88, and 54 are shared. What are the two Tanimoto values, and what does the difference say?
+step: For the structural keys, the union is $42 + 38 - 31 = 49$, so $T = 31/49 = 0.633$.
+step: For the circular fingerprint, the union is $96 + 88 - 54 = 130$, so $T = 54/130 = 0.415$.
+step: The same pair of molecules is "similar" by one measure and middling by the other. Structural keys ask a few hundred coarse questions, and two molecules with the same functional groups answer most of them alike; a circular fingerprint of radius 2 records the detailed environment of every atom, and a substituent moved from one ring position to another changes many of those features.
+step: Neither number is wrong. What is wrong is to quote either one without saying which fingerprint produced it, or to apply a threshold taken from a paper that used the other.
+answer: 0.633 with the structural keys and 0.415 with the circular fingerprint. A Tanimoto coefficient is a property of a pair of molecules **and** a fingerprint, and the second half is as necessary to report as the first.
+
+@mistakes
+- Using the union's size wrongly in a Tanimoto coefficient. The denominator is $|A| + |B| - |A \cap B|$, and dividing by $|A| + |B|$ or by $|A|$ gives a plausible wrong number.
+- Treating a canonical SMILES as a universal identifier. Each toolkit canonicalizes by its own algorithm; InChI exists because they disagree.
+- Reading a descriptor filter as a prediction. A compound that passes a rule of five has not been shown to be absorbed, and one that fails it has not been shown not to be.
+- Quoting $R^2$ from a fit as evidence that a model predicts. It measures agreement on the points that were fitted, and nothing else.
+
+@practice num
+prompt: Two compounds are compared with the same fingerprint. The first has 18 features, the second has 22, and 13 features are common to both. What is their Tanimoto similarity? Give four decimal places.
+answer: 0.48148
+tol: 0.001
+check: 13 / (18 + 22 - 13)
+hint: Work out the size of the union first.
+hint: The union is $18 + 22 - 13$, because the shared features would otherwise be counted twice.
+solution: The union holds $18 + 22 - 13 = 27$ features, so $T = 13/27 = 0.4815$. Dividing by $18 + 22 = 40$ instead would give 0.325, and dividing by 18 alone would give 0.722 and a different answer when the two molecules were given in the other order. Note what the value does not say: with a circular fingerprint, 0.48 is a substantial resemblance, while the same number from a coarse structural key set would suggest two compounds with rather different functional groups.
+
+@practice matrix
+prompt: Four tasks arise in a cheminformatics pipeline. For each, choose the representation that is designed for it.
+column: a canonical SMILES string
+column: an InChIKey
+column: a SMARTS pattern
+row: Storing structures in a spreadsheet column that chemists will read and edit by hand => a canonical SMILES string
+row: Finding every compound in a library that contains an aromatic nitrogen bearing a hydrogen => a SMARTS pattern
+row: Checking whether two files produced by different software contain the same compound => an InChIKey
+row: Recognizing every ester group in a molecule so that its atoms can be labeled => a SMARTS pattern
+row: Looking a structure up in a public database by a fixed-length key => an InChIKey
+hint: Two of the tasks are searches for a pattern rather than for a particular compound.
+hint: Which representation is produced by one algorithm, agreed between programs, and which by each program's own canonicalization?
+solution: Comparing files from different software and looking a compound up by a fixed-length key are both identity questions across program boundaries, which is what InChI and its hashed key were designed for; a canonical SMILES would answer them only if both programs happened to canonicalize the same way. Finding compounds with a particular substructure and labeling every ester are pattern questions, and SMARTS is the query language for them. A SMILES string is the one a chemist can read and correct, which is why it survives in spreadsheets and supporting information, and its canonical form is a perfectly good key inside a single pipeline.
+
+@practice code
+prompt: Write `tanimoto(a, b)`, which returns the Tanimoto similarity of two fingerprints given as Python sets: the size of the intersection divided by the size of the union. Two empty fingerprints are to count as identical and return 1.0.
+starter:
+```python
+def tanimoto(a, b):
+    pass
+```
+tests:
+```python
+assert abs(tanimoto({1, 2, 3}, {1, 2, 3}) - 1.0) < 1e-12
+assert abs(tanimoto({1, 2, 3}, {7, 8})) < 1e-12
+assert abs(tanimoto({1, 2, 3, 4}, {3, 4, 5}) - 0.4) < 1e-12
+assert abs(tanimoto(set(), set()) - 1.0) < 1e-12
+assert abs(tanimoto({5}, set())) < 1e-12
+assert abs(tanimoto({3, 4, 5}, {1, 2, 3, 4}) - 0.4) < 1e-12
+```
+model:
+```python
+def tanimoto(a, b):
+    """Tanimoto similarity of two fingerprints held as sets; 1.0 for two empty sets."""
+    union = len(a | b)
+    if union == 0:
+        return 1.0
+    return len(a & b) / union
+```
+hint: Python's sets support `&` for the intersection and `|` for the union.
+hint: Decide what to do when the union is empty before you divide by its size.
+solution: The sets do the work; the care is all in the edge cases. The pair of four and three features sharing two gives 2/5, and the same two sets in the other order must give the same value, which is why both orderings are tested: a function that divides by the size of its first argument passes the first ordering and fails the second. Dividing by $|A| + |B|$ gives 2/7 for that pair and, worse, gives 0.5 rather than 1 for a set compared with itself. And two empty fingerprints make the denominator zero, which in a real library happens whenever a molecule has no feature the fingerprint knows about.
+
+@practice table
+prompt: Compute four descriptors for each of the three compounds below. Count one hydrogen-bond donor for each nitrogen or oxygen that carries at least one hydrogen, and one acceptor for each nitrogen or oxygen; the degrees of unsaturation are rings plus π bonds, $(2c + 2 - h + n)/2$ for $\mathrm{C}_c\mathrm{H}_h\mathrm{N}_n\mathrm{O}_o$. Use the atomic masses H 1.008, C 12.011, N 14.007 and O 15.999, and give each molar mass to two decimal places.
+
+{{mol CCOC(C)=O | ethyl acetate}} {{mol Nc1ccccc1 | aniline}} {{mol OCC(O)CO | propane-1,2,3-triol}}
+header: Compound | Molar mass (g/mol) | Donors | Acceptors | Degrees of unsaturation
+cells: Ethyl acetate | {{88.11}} | {{0}} | {{2}} | {{1}}
+cells: Aniline | {{93.13}} | {{1}} | {{1}} | {{4}}
+cells: Propane-1,2,3-triol | {{92.09}} | {{3}} | {{3}} | {{0}}
+check: [v for s in ('CCOC(C)=O', 'Nc1ccccc1', 'OCC(O)CO') for v in ((lambda m: [m.mass, m.count('hbond-donors'), m.count('hbond-acceptors'), m.unsaturation])(struct(s)))]
+hint: Write out each molecular formula first; the drawings show the hydrogens only implicitly.
+hint: Aniline's single nitrogen is both a donor, because it carries hydrogens, and an acceptor.
+solution: Ethyl acetate is $\mathrm{C_4H_8O_2}$, 88.11 g/mol, with no O–H or N–H so no donors, two oxygens so two acceptors, and one degree of unsaturation for its C=O. Aniline is $\mathrm{C_6H_7N}$, 93.13 g/mol, one donor and one acceptor at the same nitrogen, and four degrees of unsaturation, a ring plus three π bonds. Propane-1,2,3-triol is $\mathrm{C_3H_8O_3}$, 92.09 g/mol, with three donors, three acceptors and no unsaturation. Three molecules of almost the same mass with completely different polarity: this is why a single descriptor predicts little and why a filter uses several at once. Note that these counts follow the simple definitions stated in the prompt, and that software using other definitions, for instance counting each N–H hydrogen as a separate donor, returns different numbers for the same molecules.
+
+@practice code
+prompt: Write `circular_fingerprint(atoms, bonds, radius)`, which builds the feature set of a circular fingerprint. `atoms` is a list of element symbols, one per atom, and `bonds` a list of pairs of atom indices. Start with each atom's own label and collect it. Then repeat `radius` times: replace each atom's label by its current label, an opening parenthesis, the current labels of its neighbors sorted and joined with nothing between them, and a closing parenthesis; collect every new label. Return the set of all labels collected, from every round including the first.
+starter:
+```python
+def circular_fingerprint(atoms, bonds, radius):
+    pass
+```
+tests:
+```python
+propane = (['C', 'C', 'C'], [(0, 1), (1, 2)])
+assert circular_fingerprint(propane[0], propane[1], 0) == {'C'}
+assert len(circular_fingerprint(propane[0], propane[1], 1)) == 3
+ethanol = circular_fingerprint(['C', 'C', 'O'], [(0, 1), (1, 2)], 1)
+assert len(ethanol) == 5 and 'O' in ethanol and 'C' in ethanol
+reordered = circular_fingerprint(['O', 'C', 'C'], [(0, 1), (1, 2)], 1)
+assert reordered == ethanol
+ring = [(k, (k + 1) % 6) for k in range(6)]
+assert len(circular_fingerprint(['C'] * 6, ring, 2)) == 3
+assert circular_fingerprint(['N'], [], 3) == {'N', 'N()', 'N()()', 'N()()()'}
+```
+model:
+```python
+def circular_fingerprint(atoms, bonds, radius):
+    """Set of environment labels for every atom, out to the given number of bonds."""
+    neighbors = [[] for _ in atoms]
+    for i, j in bonds:
+        neighbors[i].append(j)
+        neighbors[j].append(i)
+    labels = list(atoms)
+    features = set(labels)
+    for _ in range(radius):
+        labels = [label + '(' + ''.join(sorted(labels[k] for k in neighbors[i])) + ')'
+                  for i, label in enumerate(labels)]
+        features.update(labels)
+    return features
+```
+hint: Build the neighbor lists first, and remember that a bond `(i, j)` makes each atom a neighbor of the other.
+hint: All the new labels must be computed from the **old** ones, so build the whole new list before replacing the old.
+solution: Three decisions make this a fingerprint rather than a string. Each bond has to be entered in both directions, or the molecule becomes a one-way graph and the same structure written with its atoms in a different order gives a different answer, which the ethanol test checks by reordering. The neighbor labels have to be sorted, or the result depends on the order the bonds happen to be listed in. And every round's labels are kept, not only the last, so a molecule contributes features at every radius: propane gives three features at radius 1, an element, a terminal carbon and a middle carbon, while benzene gives only three at radius 2 because all six atoms are equivalent and each round produces one new label for all of them. A real implementation hashes each label to a 32-bit integer and folds it into a bit vector, which loses the readable form in exchange for speed.
+
+@practice self
+prompt: A group wants to find new inhibitors of an enzyme. They have one known active compound, and a library of 1.4 million purchasable compounds. Their plan is: compute circular fingerprints of radius 2 for every compound, rank them by Tanimoto similarity to the known active, buy the top 50, and test them. Explain what this plan will and will not accomplish, what you would change about it, and how you would judge afterwards whether the similarity search was worth doing.
+solution: The plan is a reasonable first move and a poor last one.
+
+What it will accomplish is enrichment, not prediction. The similar property principle says that compounds resembling an active one are more likely to be active than compounds drawn at random, and in practice a fingerprint-based ranking does raise the hit rate, often by an order of magnitude over random picking. That is worth having when the alternative is testing 50 random compounds.
+
+What it will not accomplish is a prediction about any individual compound. A single methyl group can change an affinity a hundredfold, which is what an activity cliff is, and nothing in a fingerprint distinguishes the substituent that fills a pocket from the one that clashes with it. Nor can the method find anything structurally new: ranking by similarity to one molecule retrieves that molecule's chemical neighborhood, which is also where any patent and any known liability already lives.
+
+What I would change. First, the top 50 by Tanimoto will be 50 near-copies of each other as well as of the active, so the list should be clustered and a representative taken from each cluster, spending the budget on diversity rather than on redundancy. Second, two or three fingerprints should be used, since a ranking from one is not a ranking from another; compounds that both rank highly are the safer bets. Third, the library should be filtered for things no fingerprint sees: reactive or interfering groups, poor solubility, molecules far outside the size range of the active. Fourth, if more than one active is known, a search against all of them, or a model trained on actives and inactives, uses far more of the information than a single query does.
+
+How to judge it afterwards: compare the hit rate among the 50 with the hit rate of a matched set of compounds chosen at random or by a different criterion, which is the only way to know whether the ranking did any work. A single hit proves nothing, since a 2% hit rate is what some libraries give by accident; and if the actives found all come from one cluster, the search has found one thing, not several.
+hint: What does a similarity search change: the probability for one compound, or the composition of a list?
+hint: What will the 50 most similar compounds look like relative to each other, not only relative to the query?
+rubric: Distinguishes enrichment of a list from prediction for an individual compound, and names the activity cliff or an equivalent failure.
+rubric: Notes that the top of a similarity ranking is redundant and proposes clustering or another diversity measure before buying.
+rubric: Raises at least one limitation of the representation, such as the dependence on the fingerprint chosen or the inability to find a new scaffold.
+rubric: Proposes a comparison that would show whether the search helped, such as the hit rate against a randomly chosen or differently chosen control set.
+
+@quiz code
+prompt: Write `least_squares(xs, ys)`, which fits $y = bx + a$ by least squares and returns the tuple `(slope, intercept, r2)`. Use $b = \sum(x_i-\bar{x})(y_i-\bar{y})/\sum(x_i-\bar{x})^2$, $a = \bar{y} - b\bar{x}$ and $R^2 = 1 - \sum(y_i - a - bx_i)^2/\sum(y_i-\bar{y})^2$. Raise `ValueError` for fewer than three points. Write the arithmetic yourself rather than calling `chem.linear_fit`.
+starter:
+```python
+def least_squares(xs, ys):
+    pass
+```
+tests:
+```python
+slope, intercept, r2 = least_squares([1.0, 2.0, 3.0], [1.0, 3.0, 5.0])
+assert abs(slope - 2.0) < 1e-12 and abs(intercept + 1.0) < 1e-12 and abs(r2 - 1.0) < 1e-12
+slope, intercept, r2 = least_squares([1.0, 2.0, 3.0, 4.0, 5.0], [2.1, 3.9, 6.2, 7.8, 10.1])
+assert abs(slope - 1.99) < 1e-9 and abs(intercept - 0.05) < 1e-9
+assert abs(r2 - 0.99730533) < 1e-8
+down = least_squares([0.0, 1.0, 2.0, 3.0], [6.0, 4.0, 2.0, 0.0])
+assert abs(down[0] + 2.0) < 1e-12 and abs(down[1] - 6.0) < 1e-12
+assert raises(ValueError, least_squares, [1.0, 2.0], [3.0, 4.0])
+```
+model:
+```python
+def least_squares(xs, ys):
+    """Least-squares slope, intercept and coefficient of determination."""
+    n = len(xs)
+    if n < 3:
+        raise ValueError('at least three points are needed')
+    x_mean = sum(xs) / n
+    y_mean = sum(ys) / n
+    sxy = sum((x - x_mean) * (y - y_mean) for x, y in zip(xs, ys))
+    sxx = sum((x - x_mean) ** 2 for x in xs)
+    slope = sxy / sxx
+    intercept = y_mean - slope * x_mean
+    residual = sum((y - slope * x - intercept) ** 2 for x, y in zip(xs, ys))
+    total = sum((y - y_mean) ** 2 for y in ys)
+    return slope, intercept, 1 - residual / total
+```
+hint: Compute both means first; every sum after that is over deviations from them.
+hint: $R^2$ is one **minus** the ratio of the residual sum of squares to the total sum of squares.
+solution: The centering is what makes it a least-squares fit: $\sum x_iy_i/\sum x_i^2$ is the slope of the best line **through the origin**, which for the first test gives 1.73 instead of 2.00, and no later check would reveal it because the line still looks reasonable. The perfect straight line is the test that catches an inverted $R^2$, which comes out as 0 where it should be 1. Two points always define a line exactly, so a fit to two points has no meaning and the function refuses it. Note that the second data set gives $R^2 = 0.997$, which would be reported as excellent, on five points chosen by the person who wanted the model to work.
+
+@quiz mc
+prompt: A paper reports that two compounds have a Tanimoto similarity of 0.78 and concludes that they are "highly similar". Another group computes 0.34 for the same pair and disputes the claim. Both calculations are arithmetically correct. What is the most likely explanation?
+choice*: The two groups used different fingerprints, so the two numbers measure different things
+choice: One group compared the canonical SMILES strings and the other the InChIKeys
+choice: One group normalized by the union of the features and the other by their sum
+choice: The two groups used different definitions of hydrogen-bond donors and acceptors
+hint: What besides the two molecules has to be fixed before a Tanimoto coefficient has a value?
+hint: If one group had made an arithmetic error, would the question say both calculations are correct?
+solution: A Tanimoto coefficient is computed from a fingerprint, and a structural key set and a circular fingerprint of radius 2 or 3 describe a molecule at completely different resolutions; the same pair can score high with one and middling with the other, as a worked comparison in this lesson shows. Normalizing by the sum instead of the union would be an arithmetic error, which the question excludes, and in any case it can only lower a value, not raise it from 0.34 to 0.78. Donor and acceptor counts are descriptors, not fingerprint features, and comparing strings or keys gives identity rather than a number between 0 and 1. The lesson for a report is that a similarity value without its fingerprint, its radius and its bit length is not a result.

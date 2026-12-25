@@ -1,0 +1,269 @@
+@lesson
+title: Machine learning in chemistry, validation and reproducible reporting
+summary: Split a data set honestly, score a model on data it has never seen, recognize the ways information leaks into a test set, and report a calculation so that someone else can repeat it.
+objective: Explain why a model is judged on held-out data and what overfitting looks like in the numbers.
+objective: Compute RMSE, MAE and R² on a test set, and compare a model with the baselines it must beat.
+objective: Recognize the common routes by which information leaks from a test set into a model.
+objective: List what has to be reported for a calculation or a model to be reproducible.
+reading: The Nobel Prize in Chemistry 2024, the popular and advanced information pages on computational protein design and protein structure prediction, on the Nobel Prize website; then the LibreTexts analytical chemistry pages on linear regression and on the evaluation of a calibration model.
+
+@article
+A paper reports a model for aqueous solubility built on 40 compounds, with $R^2 = 0.98$. A reader tries it on ten compounds of their own and finds errors of two log units. Nothing was falsified. The model was fitted to 40 points with eight descriptors, and $R^2$ measured how well it described the points it had already seen.
+
+### What machine learning adds, and what it does not change
+
+A least-squares line assumes the property is linear in one descriptor. Machine learning replaces that assumption with a flexible one: kernel ridge regression, random forests, gradient-boosted trees, neural networks, and graph neural networks that take the molecular graph itself as input rather than a list of descriptors. The most striking success in chemistry has been **machine-learned interatomic potentials**, trained on energies and forces from quantum calculations, which reproduce them at a cost close to a force field's and have made simulations of thousands of atoms with near-quantum accuracy possible; and the **2024 Nobel Prize in Chemistry**, awarded to David Baker for computational protein design and to Demis Hassabis and John Jumper for protein structure prediction, recognized learned models of exactly this kind.
+
+What the flexibility does not change is the rule that makes any of it science: **a model is judged on data it has never seen**. A flexible model makes that rule harder to obey, not easier, because the more freely a model can bend, the better it fits noise.
+
+### Splitting, and the discipline of it
+
+The data are divided into a **training set** that the model is fitted to, a **validation set** used to choose the model and its hyperparameters, and a **test set** that is looked at once, at the end, and never used to make a decision. With few compounds, **cross-validation** replaces the validation set: the training data are divided into $k$ folds, the model is fitted $k$ times leaving one fold out each time, and the errors on the left-out folds are averaged. Cross-validation estimates how well a procedure generalizes; it does not excuse you from a test set, because every choice made by looking at cross-validated scores has already used the data.
+
+Two numbers tell the story. $R^2$ on the training set rises whenever a descriptor is added, always, whether or not the descriptor means anything; $R^2$ on held-out data rises, peaks and then falls. The gap between them is the measure of overfitting, and a model with a training $R^2$ of 0.98 and a held-out $R^2$ of 0.3 has learned the data set and not the chemistry.
+
+### Metrics and the baselines a model must beat
+
+For a continuous property, report the **root mean square error**, which is in the units of the property and weights a large error heavily; the **mean absolute error**, which does not; and $R^2$, which compares the model with a particular baseline. On a test set,
+
+$$R^2 = 1 - \frac{\sum(y_i - \hat{y}_i)^2}{\sum(y_i - \bar{y})^2},$$
+
+where $\bar{y}$ is the mean of the **test** values, and this quantity can be negative: a negative test $R^2$ says the model is worse than predicting the mean of the test set for every compound. That is the first baseline. The second is a straight line on the single most obvious descriptor, and a flexible model that does not clearly beat it has not earned its complexity. Report the number of compounds as well, since an RMSE from twelve of them carries an uncertainty of roughly a fifth of itself.
+
+### How information leaks
+
+A test set stops being a test set the moment anything about it reaches the model. The routes are well known and all of them look innocent.
+
+- **Duplicates and near-duplicates.** The same compound under two names, or two salts of one acid, split between training and test. The model then has the answer. In a congeneric series a random split is almost as bad, because every test compound has a close analogue in the training set, and the score measures interpolation within a series rather than prediction.
+- **Preprocessing fitted on everything.** Centering and scaling the descriptors, or imputing a missing value, using statistics computed over all the data, lets the test set influence the model before training begins.
+- **Feature selection before the split.** Choosing the twenty descriptors best correlated with the property, over the whole data set, and then splitting, can give a good cross-validated score from descriptors that are pure noise.
+- **Using the test set to decide anything.** Trying three models and reporting the one with the best test score makes that score a training score.
+- **A split that ignores the structure of the data.** Measurements from one laboratory, one assay or one time period are correlated; a random split spreads each group across both sides.
+
+The cure for the first is a structure-aware split, by scaffold or by cluster, which gives a lower and more honest score; for the others, do everything inside the training fold and treat the test set as sealed.
+
+### The applicability domain
+
+A model predicts where its training data lived. A model trained on neutral drug-like molecules will return a number for a phosphonate salt, for a transition metal complex, and for a molecule twice the size of anything it has seen, and the number will be confident and worthless. The honest form of a prediction includes a statement of where the model applies, from the range of the descriptors, the distance to the nearest training compounds, or the spread of an ensemble of models, and a flag when a query falls outside it.
+
+### Reporting so that someone can repeat it
+
+For a quantum chemical calculation: the program and its version; the method, and for a functional its name, its dispersion correction and the integration grid; the basis set, including whether the d functions were Cartesian or spherical; the solvation model and its parameters; the convergence criteria; the Cartesian coordinates of every stationary point; the number of imaginary frequencies for each; the absolute electronic energies, zero-point energies and thermal corrections rather than only the differences; and the temperature and standard state of any free energy.
+
+For a model: the data set and where it came from, with every exclusion and the reason for it; the split, with the seed; the descriptors and the software that computed them; the hyperparameter search and how it was scored; the metrics on the test set with the number of compounds; and the code. A result that cannot be repeated from the methods section is a claim, not a measurement.
+
+### What a production workflow does that this one does not
+
+It wraps model selection in an outer loop of cross-validation, so that the reported score has not been used for any decision; it quantifies uncertainty with an ensemble of models rather than a single one; it uses that uncertainty to choose the next experiments, which is active learning; it versions the data as carefully as the code; and it tests the whole pipeline on a public benchmark before trusting it on new chemistry.
+
+@example
+title: Two models, four numbers
+problem: Two models are built on the same 60 compounds, with 15 held out as a test set. Model A, a line on one descriptor, gives a training $R^2$ of 0.61 and a test RMSE of 0.74 log units. Model B, a neural network with 400 parameters, gives a training $R^2$ of 0.995 and a test RMSE of 0.81 log units. Predicting the mean of the test set would give an RMSE of 0.95 log units. Which model should be reported, and what else is needed?
+step: Compare each with the baseline first. The mean gives 0.95, so A reduces the error by 22% and B by 15%: both beat the baseline, neither by much.
+step: Compare the two models on the test set, which is the only fair comparison. A is better, 0.74 against 0.81, despite being a straight line on one descriptor.
+step: Read the training scores as a diagnostic, not as a result. B's 0.995 on 45 training compounds with 400 parameters means it has memorized them; the gap between 0.995 and a test performance worse than a straight line is the definition of overfitting.
+step: Notice how little separates the three RMSE values, and that 15 compounds is a small test set: the uncertainty on an RMSE from 15 points is around 18% of it, which is the size of the difference being discussed.
+answer: Report model A, with its test RMSE, the baseline and the number of test compounds, and say that the neural network did not beat it. The further thing needed is an honest uncertainty: repeated splits, or cross-validation on the training part, to show whether the gap between 0.74 and 0.81 would survive a different division of the same 60 compounds.
+
+@mistakes
+- Reporting $R^2$ from the fit as the performance of a model. It measures the fit to the points used to make it, and adding any descriptor at all increases it.
+- Scaling descriptors, imputing missing values or selecting features over the whole data set before splitting. All three let the test set into the model.
+- Splitting a congeneric series at random and reporting the score as predictive power. Every test compound then has a close analogue in the training set.
+- Reporting a prediction without an applicability domain. A model returns a number for any input, including inputs nothing like its training data.
+
+@practice table
+prompt: A solubility model is applied to four compounds that were held out of the fitting. Complete the table, taking each residual as predicted minus observed, then compute the root mean square error and the mean absolute error over the four. Give residuals and squared residuals to four decimal places and the two summary values to four decimal places, all in log units.
+header: Compound | Observed log S | Predicted log S | Residual | Squared residual
+cells: 1 | −1.52 | −1.88 | {{-0.3600}} | {{0.1296}}
+cells: 2 | −2.84 | −2.41 | {{0.4300}} | {{0.1849}}
+cells: 3 | −3.95 | −3.12 | {{0.8300}} | {{0.6889}}
+cells: 4 | −4.62 | −4.08 | {{0.5400}} | {{0.2916}}
+cells: Root mean square error | | | | {{0.5690}}
+cells: Mean absolute error | | | | {{0.5400}}
+check: (lambda res: [v for r in res for v in (r, r * r)] + [math.sqrt(math.fsum(r * r for r in res) / 4), math.fsum(abs(r) for r in res) / 4])([p - o for p, o in zip((-1.88, -2.41, -3.12, -4.08), (-1.52, -2.84, -3.95, -4.62))])
+hint: Watch the signs: compound 1 is predicted to be less soluble than it is, the other three more soluble.
+hint: The root mean square error is the square root of the mean of the squared residuals, not the mean of the absolute ones.
+solution: The residuals are $-0.36$, $+0.43$, $+0.83$ and $+0.54$ log units, whose squares sum to 1.2950. The root mean square error is $\sqrt{1.2950/4} = 0.5690$ and the mean absolute error is $2.16/4 = 0.5400$ log units. The two differ because the squaring weights the largest residual, compound 3, most heavily: with one bad prediction among four, RMSE exceeds MAE, and the ratio between them is itself a diagnostic. Three residuals of the same sign out of four also hints at a bias, although four compounds cannot establish one.
+
+@practice num
+prompt: A model is tested on four compounds whose observed values are 2.10, 2.35, 2.52 and 2.88, and predicts 1.60, 2.90, 2.05 and 3.40 for them. Compute $R^2$ on this test set, defined as $1 - \sum(y_i - \hat{y}_i)^2/\sum(y_i - \bar{y})^2$ with $\bar{y}$ the mean of the four observed values. Give two decimal places.
+answer: -2.2449
+tol: 0.01
+check: 1 - sum((p - o) ** 2 for p, o in zip((1.60, 2.90, 2.05, 3.40), (2.10, 2.35, 2.52, 2.88))) / sum((o - 2.4625) ** 2 for o in (2.10, 2.35, 2.52, 2.88))
+hint: Compute the mean of the observed values first; it is the baseline the formula compares the model with.
+hint: The numerator and the denominator are both sums of squares, and nothing stops the ratio from exceeding 1.
+solution: The mean of the observations is 2.4625, so the denominator is 0.3217 and the numerator, the sum of the squared errors, is 1.0438. That gives $R^2 = 1 - 3.245 = -2.24$. A negative value is not a mistake: it says that predicting 2.4625 for every compound would have been more than three times better than this model. It happens whenever a model is applied to a set whose values barely vary, which is the situation here, since all four observations lie within 0.8 of each other; the same model might show a respectable $R^2$ on a set spanning five log units while making exactly the same errors. That is why RMSE, in the units of the property, should always be reported beside $R^2$.
+
+@practice code
+prompt: Write `train_test_split(items, test_fraction, seed)`, which returns the tuple `(train, test)`. Shuffle a **copy** of `items` with `random.Random(seed)`, put the first `int(len(items) * test_fraction)` of the shuffled items in the test set and the rest in the training set, and leave the caller's list untouched.
+starter:
+```python
+import random
+
+
+def train_test_split(items, test_fraction, seed):
+    pass
+```
+tests:
+```python
+import random
+
+items = list(range(10))
+train, test = train_test_split(items, 0.3, 11)
+assert len(test) == 3 and len(train) == 7
+assert sorted(train + test) == items
+assert not set(train) & set(test)
+assert items == list(range(10))
+again = train_test_split(items, 0.3, 11)
+assert again[0] == train and again[1] == test
+big = list(range(100))
+one = train_test_split(big, 0.3, 1)
+two = train_test_split(big, 0.3, 2)
+assert set(one[1]) != set(two[1])
+assert len(set(one[1])) == 30
+```
+model:
+```python
+import random
+
+
+def train_test_split(items, test_fraction, seed):
+    """Split a list into a training and a test part after a seeded shuffle."""
+    shuffled = list(items)
+    random.Random(seed).shuffle(shuffled)
+    cut = int(len(shuffled) * test_fraction)
+    return shuffled[cut:], shuffled[:cut]
+```
+hint: `random.Random(seed)` is a generator of its own, so the split is reproducible without disturbing any other random numbers in the program.
+hint: Copy the list before shuffling; `shuffle` works in place.
+solution: Three failures are separated by the tests. Slicing without shuffling gives sets of the right sizes that contain no information: the two seeds then produce the same test set, which the comparison of seeds 1 and 2 catches, and in real data ordered by when the measurement was made, or by series, such a split is worthless. Drawing the test items with `random.choice` samples with replacement, so a compound can appear twice in the test set and also remain in the training set, which the overlap and length tests catch. And shuffling the caller's own list in place is the kind of side effect that silently changes a later calculation, which is why the test checks that `items` is untouched. Recording the seed is not a nicety: without it the split cannot be reproduced, and a reader cannot tell a good split from a lucky one.
+
+@practice matrix
+prompt: A group is building a model of aqueous solubility from a data set of 900 compounds. For each step of their protocol, decide whether information leaks from the test set into the model.
+column: information leaks
+column: no leak
+row: The descriptors are centered and scaled using the mean and standard deviation of all 900 compounds, and the data are then split => information leaks
+row: The 30 descriptors most correlated with solubility across all 900 compounds are selected, and the data are then split => information leaks
+row: The split is made first, and the scaling parameters are computed from the training part and applied unchanged to the test part => no leak
+row: Three model types are each trained on the training part, and the one with the best test score is reported as the final model => information leaks
+row: Hyperparameters are chosen by five-fold cross-validation inside the training part, and the test set is scored once at the end => no leak
+row: Duplicate entries for the same compound under two names are left in, and the split is made at random => information leaks
+hint: Ask of each step: did any number computed from the test compounds influence the model or the choice of model?
+hint: Two of the steps do everything inside the training part. What makes those different from the others?
+solution: Scaling or selecting descriptors over all 900 compounds uses the test compounds' values before training, so the test score is no longer an estimate of performance on unseen data; both must be done inside the training part and then applied to the test part, which is what the third row describes. Choosing between three models by their test scores turns the test set into a validation set, and the reported score is then the best of three draws rather than an unbiased estimate; choosing inside the training part by cross-validation and scoring the test set once avoids it. Duplicates split at random put the same compound on both sides, so the model is tested on something it was trained on, and that is leakage however the split was made. A useful summary: the test set may be used exactly once, to measure, never to decide.
+
+@practice code
+prompt: Write `metrics(predicted, observed)`, which returns the tuple `(rmse, mae, r2)` for a set of predictions: the root mean square error, the mean absolute error, and $R^2 = 1 - \sum(y_i-\hat{y}_i)^2/\sum(y_i-\bar{y})^2$ with $\bar{y}$ the mean of the **observed** values. Raise `ValueError` if the two lists differ in length.
+starter:
+```python
+import math
+
+
+def metrics(predicted, observed):
+    pass
+```
+tests:
+```python
+import math
+
+perfect = metrics([1.0, 2.0, 3.0], [1.0, 2.0, 3.0])
+assert abs(perfect[0]) < 1e-12 and abs(perfect[1]) < 1e-12 and abs(perfect[2] - 1.0) < 1e-12
+rmse, mae, r2 = metrics([-1.88, -2.41, -3.12, -4.08], [-1.52, -2.84, -3.95, -4.62])
+assert abs(rmse - 0.5689903) < 1e-6 and abs(mae - 0.54) < 1e-9
+poor = metrics([1.60, 2.90, 2.05, 3.40], [2.10, 2.35, 2.52, 2.88])
+assert abs(poor[2] + 2.2448900) < 1e-6
+assert poor[2] < 0
+assert raises(ValueError, metrics, [1.0, 2.0], [1.0])
+```
+model:
+```python
+import math
+
+
+def metrics(predicted, observed):
+    """Root mean square error, mean absolute error and R squared against the observations."""
+    if len(predicted) != len(observed):
+        raise ValueError('the two lists must be the same length')
+    n = len(observed)
+    residuals = [p - o for p, o in zip(predicted, observed)]
+    rmse = math.sqrt(math.fsum(r * r for r in residuals) / n)
+    mae = math.fsum(abs(r) for r in residuals) / n
+    mean = math.fsum(observed) / n
+    total = math.fsum((o - mean) ** 2 for o in observed)
+    return rmse, mae, 1 - math.fsum(r * r for r in residuals) / total
+```
+hint: Compute the residuals once and reuse them for all three numbers.
+hint: The baseline in $R^2$ is the mean of what was measured, not the mean of what was predicted.
+solution: The three numbers answer three different questions, and each has a characteristic error. Forgetting the square root in RMSE leaves a mean squared error, which is in the square of the property's units and looks much smaller; averaging the signed residuals instead of their absolute values gives a bias rather than a mean absolute error, and for a model with balanced errors it comes out near zero and flatters the model. The subtlest is taking the mean of the predictions in the denominator of $R^2$: the formula then compares the model with itself, and on the last test set it returns a positive value for a model that is three times worse than guessing the mean. Note that `zip` would silently ignore extra entries in the longer list, which is why the lengths are checked first.
+
+@practice self
+prompt: A manuscript's computational section reads in full: "Geometries were optimized with DFT and frequencies confirmed the nature of each stationary point. Solvent effects were included. Free energies are reported at 298 K. A machine learning model trained on our data set predicts the selectivity with R² = 0.94." Rewrite the section as a list of what must be added for another group to repeat both halves of the work, and explain for three of the additions what could go wrong if it is left out.
+solution: For the calculations, the section has to state: the program and its version; the functional by name, with its dispersion correction if any, and the integration grid; the basis set, with whether the polarization functions were Cartesian or spherical, and whether any effective core potential was used; the solvation model by name, with the solvent, the radii set and whether the geometries were optimized in solution or in the gas phase; the convergence criteria; the Cartesian coordinates of every optimized structure; for each, the number of imaginary frequencies and the value of any imaginary one; the absolute electronic energies, zero-point energies and thermal corrections, not only the differences; the temperature and the standard state of the free energies, with any concentration correction stated; and, for a transition state, the evidence that it connects the intended minima.
+
+For the model: the data set, its size, where each measurement came from and every compound excluded with the reason; how the data were split, with the random seed, and whether the split was random or by scaffold; the descriptors or representation and the software and version that computed them; the model type and its hyperparameters, with how they were chosen and on what data; which metric is being reported and on which set, with the number of compounds in it; the baselines it was compared with; and the code.
+
+Three things that go wrong when an item is left out. Without the standard state and the concentration correction, a reader comparing the reported $\Delta G$ with a measured equilibrium constant can be out by about 8 kJ/mol for every change in the number of species, which is enough to reverse a conclusion about which pathway dominates. Without the coordinates, nobody can check that the reported transition state is the one being discussed, and a structure with a second imaginary mode or a different conformation would never be detected. And without a statement of which set the $R^2$ of 0.94 refers to, the number is uninterpretable: on a training set it is close to meaningless, on a cross-validation it is an estimate of a procedure, and only on a sealed test set is it a measure of prediction, so the single most important word in that sentence is missing.
+hint: Go through the calculation in the order a program would need it: method, functional, basis, solvation, convergence, output.
+hint: For the model, what would you need in order to reproduce the same split of the same data?
+rubric: Lists the computational essentials: program and version, functional with dispersion and grid, basis set, solvation model, convergence criteria, coordinates, imaginary frequencies, and the components of the free energy.
+rubric: Lists the model essentials: the data and its provenance and exclusions, the split with its seed, the representation, the hyperparameter search, the metric with the set and the number of compounds, and the baselines.
+rubric: Explains the consequence of omitting the standard state or the thermal corrections for comparison with experiment.
+rubric: Explains that an $R^2$ without the set it was computed on cannot be interpreted, distinguishing training, cross-validation and test.
+
+@quiz code
+prompt: Write `holdout_score(train_x, train_y, test_x, test_y)`, which fits a straight line to the training points with `chem.linear_fit(xs, ys)` (it returns a dictionary with `slope` and `intercept` among other keys), applies it to the test points, and returns the tuple `(rmse, r2)` **on the test set**, with $R^2$ taken against the mean of the test observations. Raise `ValueError` if there are fewer than three training points.
+starter:
+```python
+import chem
+import math
+
+
+def holdout_score(train_x, train_y, test_x, test_y):
+    pass
+```
+tests:
+```python
+import math
+
+rmse, r2 = holdout_score([1.0, 2.0, 3.0, 4.0, 5.0], [2.1, 3.9, 6.2, 7.8, 10.1],
+                         [6.0, 7.0, 8.0], [11.5, 14.2, 15.8])
+assert abs(rmse - 0.3252691) < 1e-6
+assert abs(r2 - 0.9664008) < 1e-6
+exact = holdout_score([0.0, 1.0, 2.0], [1.0, 3.0, 5.0], [10.0, 11.0, 12.0], [21.0, 23.0, 25.0])
+assert abs(exact[0]) < 1e-9 and abs(exact[1] - 1.0) < 1e-9
+bad = holdout_score([0.0, 1.0, 2.0], [0.0, 1.0, 2.0], [5.0, 6.0, 7.0], [1.0, 0.5, 1.2])
+assert bad[1] < 0
+assert raises(ValueError, holdout_score, [1.0, 2.0], [1.0, 2.0], [3.0], [3.0])
+```
+model:
+```python
+import chem
+import math
+
+
+def holdout_score(train_x, train_y, test_x, test_y):
+    """Fit on the training points and score on the held-out ones: (rmse, r2)."""
+    if len(train_x) < 3:
+        raise ValueError('at least three training points are needed')
+    fit = chem.linear_fit(train_x, train_y)
+    predicted = [fit['slope'] * x + fit['intercept'] for x in test_x]
+    residuals = [p - o for p, o in zip(predicted, test_y)]
+    n = len(test_y)
+    rmse = math.sqrt(math.fsum(r * r for r in residuals) / n)
+    mean = math.fsum(test_y) / n
+    total = math.fsum((o - mean) ** 2 for o in test_y)
+    return rmse, 1 - math.fsum(r * r for r in residuals) / total
+```
+hint: The fit sees only the training lists; the test lists appear nowhere in the call to `chem.linear_fit`.
+hint: The dictionary the fit returns already holds an `r2`, but it is the training one and is not what this function should return.
+solution: The discipline is in which data go where. Fitting on the training and test points together, which is the easiest slip to make when both are to hand, gives a lower error on the test set and measures nothing: the second test, where the training data fall on the line $y = 2x + 1$ and the test data on the same line, passes either way, while the first, where the training data are scattered, does not. Returning the `r2` from the fit dictionary returns the training score, which is positive and respectable for the third test set even though the model is far worse there than guessing. And a line fitted through the origin, by dropping the intercept, fails the first test outright. The third test is the useful limiting case: a model fitted on one range of a descriptor and applied outside it can be worse than no model at all, which is the applicability domain in one number.
+
+@quiz mc
+prompt: A model of a reaction's selectivity is trained on 120 substrates and reports a cross-validated $R^2$ of 0.88 and a sealed-test-set $R^2$ of 0.31 on 25 further substrates drawn from the same collection. The descriptors were chosen, before splitting, as the 25 with the highest correlation with selectivity across all 145 compounds. What does this pattern most likely show?
+choice*: The descriptor selection used the test compounds, so the cross-validated score was inflated
+choice: The test set is too small for its score to mean anything, and the cross-validated value should be reported
+choice: The model is underfitted, and more parameters would raise both scores together
+choice: The test substrates lie outside the applicability domain, which no protocol could have avoided
+hint: At what point in the protocol did a number computed from the test compounds first influence the model?
+hint: Which of the two scores was computed after any decision had been made using the test data?
+solution: Selecting descriptors by their correlation with the property over all 145 compounds is a decision made with the test compounds' values, and it is enough on its own to inflate every score computed afterwards inside the training part, including the cross-validated one; the sealed test score is the only number here computed after no further decisions, and it is the honest one. A test set of 25 is small and its score does carry real uncertainty, but that uncertainty is nothing like the gap from 0.88 to 0.31, and a cross-validated score contaminated by the selection cannot be preferred to it. Underfitting would show as two low scores, not one high and one low. And substrates drawn from the same collection are unlikely to be outside the domain of a model trained on the rest of it; in any case the protocol could have avoided the problem, by selecting the descriptors inside each training fold.
