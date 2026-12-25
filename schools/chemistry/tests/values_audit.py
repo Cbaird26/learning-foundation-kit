@@ -45,7 +45,7 @@ KINDS = [
     (3, 'density', r'\bdensit(?:y|ies)\b[^.|]{0,40}?(\d+(?:\.\d+)?)'),
     (3, 'exposure limit', r'\b(?:exposure limit|PEL|TLV|TWA|STEL|IDLH)\b'),
     (2, 'pKa', r'\bp[Kk]_?a?\b[^.|]{0,30}?(-?\d+(?:\.\d+)?)'),
-    (2, 'wavenumber', r'(\d{3,4})\s*(?:cm\^?\{?-1\}?|cm−1|\\mathrm\{cm\^\{-1\}\})'),
+    (2, 'wavenumber', r'(\d[\d ,\\]{1,8}\d)\s*(?:\\[ ,;])?\s*\$?\s*(?:\\mathrm\{\s*cm\^\{?-1\}?\s*\}|cm\^?\{?[-−]1\}?|cm⁻¹)'),
     (2, 'chemical shift', r'(?:δ|\\delta)\s*\$?\s*(-?\d+(?:\.\d+)?)'),
     (2, 'coupling constant', r'\bJ\b[^.|]{0,20}?(\d+(?:\.\d+)?)\s*Hz'),
     (2, 'bond length', r'(\d+(?:\.\d+)?)\s*(?:pm|Å|angstrom)\b'),
@@ -60,12 +60,6 @@ KINDS = [
 INVENTED = re.compile(
     r'supplied for this problem|written for the problem|invented for|for this problem|'
     r'take .{0,30} as\b|assume\b|suppose\b|hypothetical|fictional|made up', re.I)
-
-# Fields whose text is the course talking about a value, not setting a question.
-FIELDS = ('article:', 'problem:', 'solution:', 'step:', 'prompt:', 'choice:', 'hint:', 'answer:',
-          'mistake:', 'overview:', 'goal:', 'material:', 'deliverable:', 'rubric:', 'tutor:',
-          'key:', 'cells:', 'caption:', 'note:')
-
 
 def lines_of(code):
     d = os.path.join(CONTENT, code)
@@ -87,16 +81,11 @@ def findings(code):
         if INVENTED.search(s):
             continue
         for weight, kind, pat in KINDS:
-            m = re.search(pat, s, re.I)
-            if not m:
-                continue
-            # keep the shown text short enough to read in a list
-            text = re.sub(r'\s+', ' ', s)
-            if len(text) > 150:
+            # an article paragraph is one line, so every match in it counts, not only the first
+            for m in re.finditer(pat, s, re.I):
                 start = max(0, m.start() - 50)
-                text = ('…' if start else '') + text[start:start + 150] + '…'
-            out.append((weight, code, lesson, n, kind, text))
-            break
+                text = re.sub(r'\s+', ' ', ('…' if start else '') + s[start:m.end() + 60])
+                out.append((weight, code, lesson, n, kind, text))
     return out
 
 

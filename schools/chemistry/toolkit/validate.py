@@ -535,6 +535,7 @@ def telling_order(seq):
     if seq == sorted(seq) or seq == sorted(seq, reverse=True): return 'follow the order of the columns'
     if k == 2 and all(a != b for a, b in zip(seq, seq[1:])): return 'alternate between two columns'
     if k >= 3 and n >= k + 1 and len(set(seq[:k])) == k and all(seq[i] == seq[i - k] for i in range(k, n)): return 'cycle through the columns'
+    if k >= 3 and n >= 4 and seq[:k] == sorted(set(seq)): return 'start by taking the columns in order'
     if k == n >= 3:
         # every column used once, in the column order but started elsewhere: 2,3,4,1 tells a learner as much as 1,2,3,4
         up, down = sorted(seq), sorted(seq, reverse=True)
@@ -560,6 +561,11 @@ def check_ngn(item, key, errs, warns, batch):
                 if len(r['answer']) != 1: errs.append(f"{key}: row {r['text'][:40]!r} needs exactly one answer column (add multi: yes for several)"); break
             else:
                 how = telling_order([r['answer'][0] for r in rows]) if NEW_COURSE[0] else None
+                # the rows of a matrix may be put in another order, so the text around it has to name a row by what it says
+                if NEW_COURSE[0]:
+                    said = ' '.join([str(item.get('solution') or '')] + [str(h) for h in (item.get('hints') or [])])
+                    m = re.search(r'\b(?:first|second|third|fourth|fifth|sixth|last|top|bottom)(?: and (?:\w+))?(?: (?:two|three))? (?:rows?|statements?|genotypes?|charts?|questions?)\b|\brows? (?:\d|one|two|three|four|five|six)\b', said, re.I)
+                    if m: errs.append(f'{key}: the hints or solution name a matrix row by position ("{m.group(0)}"): name it by what it says')
                 if how: errs.append(f'{key}: the right answers {how} from the first row to the last, so a learner can guess the later rows: put the rows, or the columns, in another order')
         for c in cols: batch['tex'].append({'key': f'{key} column', 'text': c})
         for r in rows: batch['tex'].append({'key': f'{key} row', 'text': r['text']})
