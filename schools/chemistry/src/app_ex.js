@@ -56,9 +56,15 @@
     /\bthe first (has|is|gives|uses|says|claims|treats|confuses|reverses)\b/i,
     /\b(choice|option)s?\s*\(?([A-E]|[1-5])\)?(?![\w'])/,
   ];
-  function citesPosition(it) {
+  // Choices are shuffled unless the question's own text names one by its place. In a written course that is only an outright "the second
+  // choice" or "option B" (the validator refuses both in new courses), and the two reused questions listed here, whose solutions call their
+  // choices "the first" and "the third". The wide patterns above are kept for questions written by a tutor on the spot: in a chemistry
+  // solution "the second photon" or "the third weighing" is no choice, and leaving those unshuffled put the right choice first every time.
+  const KEEP_ORDER = { 'J4-06:p0': 1, 'C12-02:p3': 1 };
+  const POS_NAMED = [/\b(first|second|third|fourth|fifth|last|1st|2nd|3rd|4th)\s+(choice|option|distractor)s?\b/i, POS_REFS[3]];
+  function citesPosition(it, key, ai) {
     const txt = [it.solution || ''].concat(it.hints || []).join(' ');
-    return POS_REFS.some((re) => re.test(txt));
+    return !!KEEP_ORDER[key] || (ai ? POS_REFS : POS_NAMED).some((re) => re.test(txt));
   }
   function newQ(x, n) {
     const q = { item: x.item, key: x.key, lessonId: x.lessonId, generated: !!x.generated, ai: !!x.ai, n: n, attempts: 0, first: null,
@@ -66,11 +72,12 @@
     // shuffle choices, except where a hint or the solution refers to them by position
     if (q.item.type === 'mc' || q.item.type === 'ms') {
       const ids = q.item.choices.map((_, i) => i);
-      q.order = citesPosition(q.item) ? ids : shuffle(ids);
+      q.order = citesPosition(q.item, q.key, q.ai) ? ids : shuffle(ids);
     }
     if (App.NGN && App.NGN.has(q.item.type)) App.NGN.init(q);
     return q;
   }
+  App.newQ = newQ;      // for tests/shuffle_test.py
 
   // A session normally belongs to one course. A practice exam draws on many, so there the course is the question's own.
   const codeOfQ = (s, q) => s.code || String(q.lessonId).replace(/-[^-]*$/, '');
