@@ -1,0 +1,258 @@
+@lesson
+title: Energy minimization and conformational search
+summary: Drive a structure downhill to a minimum, judge when it has arrived, and search for the conformers that matter instead of the one you happened to start from.
+objective: Implement steepest descent and explain why its fixed step is limited by the stiffest direction and its progress by the softest.
+objective: Apply the convergence tests an optimizer uses, and say why an energy-change test alone is not enough.
+objective: Plan a conformational search, remove duplicate structures, and turn a set of conformer energies into populations.
+objective: Say what a production optimizer and conformer generator do that a hand-written one does not.
+reading: LibreTexts, Advanced Theoretical Chemistry (Simons), section 5.1 (What is Theoretical Chemistry About?), the part on finding minima and transition states; then the LibreTexts physical chemistry pages on the Boltzmann distribution.
+
+@article
+A structure drawn by hand and given three-dimensional coordinates by a drawing program is not a molecule: its bonds are a little wrong, its angles are a little wrong, and its force-field energy may be hundreds of kJ/mol above anything sensible. Minimization fixes that. What it does not fix is the shape you drew. An optimizer only goes downhill, so the structure it returns is the bottom of whatever valley you started in, and a molecule with seven rotatable bonds has thousands of valleys.
+
+### Steepest descent
+
+The gradient points uphill, so step the other way:
+
+$$\mathbf{x}_{k+1} = \mathbf{x}_k - h\,\mathbf{g}(\mathbf{x}_k).$$
+
+That is the whole method. On a harmonic surface with curvature $\lambda$ along one eigenvector, a step multiplies the displacement from the minimum along that direction by $1 - h\lambda$. Two things follow at once. The step has to satisfy $h < 2/\lambda_\mathrm{max}$ or the stiffest direction oscillates with growing amplitude and the energy explodes. And with $h$ chosen near $1/\lambda_\mathrm{max}$, the softest direction shrinks only by $1 - \lambda_\mathrm{min}/\lambda_\mathrm{max}$ per step. The ratio $\lambda_\mathrm{max}/\lambda_\mathrm{min}$, the condition number of the Hessian, is what decides how long a minimization takes, and in a molecule it is large: bond stretches are a hundred times stiffer than torsions.
+
+A practical program does not use a fixed step. It tries one, and if the energy went **up** it halves the step and tries again (a backtracking line search). That alone turns a method that can diverge into one that cannot.
+
+Better methods use the history. **Conjugate gradient** mixes each new gradient with the previous direction, which removes the zig-zag across a narrow valley. **Quasi-Newton** methods, of which BFGS is the usual choice, build up an approximate inverse Hessian from the gradients they have already seen and take a step $-\mathbf{H}^{-1}\mathbf{g}$; near a minimum they converge in a handful of steps where steepest descent needs hundreds. **Newton–Raphson** uses the exact Hessian, converges fastest of all close to a stationary point, and will happily converge to a saddle point if that is what is nearest.
+
+### When has it converged?
+
+"The energy stopped changing" is not convergence. On a flat shelf the energy changes by almost nothing per step while the gradient is still large, and a program that watches only the energy will stop there and report success. Optimizers therefore test several things at once, usually the largest component of the gradient, its root-mean-square value, the largest coordinate displacement of the last step, and the root-mean-square displacement, and they demand that all of them fall below their thresholds. The gradient tests are the ones that define a stationary point; the displacement tests catch a flat direction where even a converged gradient leaves the geometry drifting.
+
+### Searching the conformers
+
+Minimization gives one conformer. Finding them all is a different problem, and in general an unsolved one.
+
+A **systematic search** puts every rotatable torsion on a grid. With seven rotatable bonds at 60° steps that is $6^7 = 279\,936$ structures before any of them is minimized, and the count grows as (grid points) raised to the power of (torsions). Systematic searching is exhaustive and affordable only for small molecules.
+
+A **stochastic search** changes one or more torsions at random, minimizes, keeps the structure, and repeats; variants accept or reject moves by a Metropolis rule, or heat the molecule and cool it slowly (simulated annealing), or run high-temperature dynamics and minimize snapshots. Such a search is never provably complete. What you can do is run it several times from different seeds and see whether the lowest structure keeps turning up.
+
+Either way the raw output is full of duplicates, because many starting points fall into the same valley. Structures are compared by the **root-mean-square deviation** of their atomic positions, and one representative of each group is kept, the one of lowest energy.
+
+### From energies to populations
+
+A list of conformer energies becomes a list of populations through the Boltzmann distribution:
+
+$$p_i = \frac{g_i\,e^{-\Delta E_i / RT}}{\sum_j g_j\,e^{-\Delta E_j/RT}},$$
+
+with $RT = 2.479\ \mathrm{kJ/mol}$ at 298.15 K. A gap of 5.7 kJ/mol is a factor of ten in population, so conformers more than about 12 kJ/mol above the lowest rarely matter. Two cautions. The degeneracy $g_i$ is real: a conformer whose mirror image is a different structure with the same energy counts twice, and a search that reports both without noticing will double count or halve the population, depending on how it is tallied. And strictly these should be free energies, not energies: conformers with more soft modes have more entropy, and at room temperature a difference of a few kJ/mol in $-T\Delta S$ is easy to come by. Week 8 shows how to compute that correction.
+
+### What a production code does that this one does not
+
+It uses analytic gradients and a quasi-Newton optimizer in redundant internal coordinates with a trust radius, so a drug-sized molecule reaches convergence in tens of steps rather than thousands. Its conformer generator does not sample torsions blindly: it uses libraries of torsion angles observed in crystal structures, distance geometry to build the ring systems, and rules about which substituents may approach each other. It compares structures after a best-fit superposition, with symmetry-equivalent atoms permuted, which the plain deviation below does not do. And it will re-rank the surviving conformers with a better method than the force field that found them.
+
+@example
+title: How long steepest descent takes in a narrow valley
+problem: A harmonic surface has curvatures $\lambda_\mathrm{max} = 0.60$ and $\lambda_\mathrm{min} = 0.030\ E_\mathrm{h}/a_0^2$ along two eigenvectors. Steepest descent is run with the fixed step $h = 1/\lambda_\mathrm{max}$. How many steps reduce the displacement along the soft direction to one hundredth of its starting value, and what would happen with $h = 4\ a_0^2/E_\mathrm{h}$?
+step: The step is $h = 1/0.60 = 1.667\ a_0^2/E_\mathrm{h}$. Along the stiff direction the displacement is multiplied by $1 - h\lambda_\mathrm{max} = 0$: one step kills it exactly, which is what choosing $h$ this way is for.
+step: Along the soft direction the factor is $1 - h\lambda_\mathrm{min} = 1 - 1.667 \times 0.030 = 0.950$ per step.
+step: To reach a hundredth, $0.950^{\,n} = 0.01$, so $n = \ln(0.01)/\ln(0.950) = (-4.605)/(-0.0513) = 89.8$: 90 steps.
+step: With $h = 4$, the stiff factor is $1 - 4 \times 0.60 = -1.40$. Its absolute value exceeds 1, so the displacement along that direction grows by 40% and changes sign at every step. The energy rises without limit, and the run ends in overflow.
+answer: About 90 steps for a condition number of only 20, and divergence as soon as $h$ passes $2/\lambda_\mathrm{max} = 3.33$. The whole art of optimization is getting out of this trap, which is why no serious program uses a fixed step.
+
+@mistakes
+- Stepping along $+\mathbf{g}$ instead of $-\mathbf{g}$. The program runs, the energy rises smoothly, and the structure flies apart.
+- Declaring convergence from the energy alone. On a flat shelf the energy barely changes while the gradient is still large.
+- Calling the result of one minimization the global minimum. A minimizer returns the bottom of the valley it started in and nothing more.
+- Turning conformer energies into populations without checking for duplicate structures or for conformers that are mirror images of each other. Both corrupt the sum in the denominator.
+
+@practice num
+prompt: A systematic conformational search is planned for a molecule with 7 rotatable bonds, placing each torsion on a grid of 60° steps (that is, at 0, 60, 120, 180, 240 and 300°). How many structures does the search generate before any of them is minimized?
+answer: 279936
+check: 6 ** 7
+hint: Each torsion is set independently of the others.
+hint: How many values does one torsion take, and what happens to the count when a second torsion is added?
+solution: Six values for each of seven torsions give $6^7 = 279\,936$ structures. At even a millisecond per force-field minimization that is five minutes, which is affordable; add three more rotatable bonds and it becomes $6^{10} = 6\times10^{7}$, which is not. This is why systematic searching is kept for small molecules and everything larger is searched stochastically.
+
+@practice table
+prompt: A conformational search on a substituted amide found four distinct conformers at the relative energies shown. Complete the table at 298.15 K, where $RT = 2.479$ kJ/mol, assuming each conformer is a single structure with no symmetry-equivalent partner. Give each Boltzmann factor to four decimal places and each population as a percentage to one decimal place, carrying unrounded values through the work.
+header: Conformer | ΔE (kJ/mol) | exp(−ΔE/RT) | Population (%)
+cells: A | 0.00 | {{1.0000}} | {{55.9}}
+cells: B | 1.85 | {{0.4741}} | {{26.5}}
+cells: C | 3.40 | {{0.2537}} | {{14.2}}
+cells: D | 6.95 | {{0.0606}} | {{3.4}}
+check: (lambda ws: [v for w in ws for v in (w, 100 * w / math.fsum(ws))])([math.exp(-d / 2.479) for d in (0.0, 1.85, 3.40, 6.95)])
+hint: The lowest conformer has $\Delta E = 0$, so its Boltzmann factor is 1 exactly.
+hint: Add the four factors; each population is one factor divided by that sum.
+solution: The factors are 1.0000, 0.4741, 0.2537 and 0.0606, which add to 1.7884. Dividing each by the sum gives 55.9, 26.5, 14.2 and 3.4%. Two features are worth keeping in mind. The lowest conformer holds only a little more than half the population, so a property computed from it alone would be noticeably wrong; and conformer D, nearly 7 kJ/mol up, still accounts for one molecule in thirty, so a cutoff of "within 5 kJ/mol" would throw away something measurable.
+
+@practice code
+prompt: Write `steepest_descent(f, grad, start, step, tol=1.0e-6, max_steps=10000)`. Starting from the list `start`, move repeatedly to $\mathbf{x} - h\,\mathbf{g}$, where `grad(point)` returns the gradient as a list and `step` is $h$. Stop when every component of the gradient is at most `tol` in absolute value, or when `max_steps` steps have been taken. Test for convergence **before** each step, so a geometry that is already converged takes none. Return the pair `(point, steps)`, and leave `start` unchanged.
+starter:
+```python
+def steepest_descent(f, grad, start, step, tol=1.0e-6, max_steps=10000):
+    pass
+```
+tests:
+```python
+def energy(q):
+    x, y = q
+    return 0.5 * (0.40 * (x - 1.20) ** 2 + 0.05 * (y + 0.60) ** 2)
+
+
+def grad(q):
+    x, y = q
+    return [0.40 * (x - 1.20), 0.05 * (y + 0.60)]
+
+point, steps = steepest_descent(energy, grad, [0.0, 0.0], 2.0, 1.0e-6, 20000)
+assert abs(point[0] - 1.20) < 1e-4 and abs(point[1] + 0.60) < 1e-4
+start = [0.0, 0.0]
+steepest_descent(energy, grad, start, 2.0, 1.0e-6, 20000)
+assert start == [0.0, 0.0]
+assert steepest_descent(energy, grad, [1.20, -0.60], 2.0, 1.0e-6, 100)[1] == 0
+assert steepest_descent(energy, grad, [0.0, 0.0], 2.0, 1.0e-12, 50)[1] == 50
+```
+model:
+```python
+def steepest_descent(f, grad, start, step, tol=1.0e-6, max_steps=10000):
+    """Walk downhill along minus the gradient until every component is below tol."""
+    point = list(start)
+    for taken in range(max_steps):
+        g = grad(point)
+        if max(abs(v) for v in g) <= tol:
+            return point, taken
+        point = [x - step * v for x, v in zip(point, g)]
+    return point, max_steps
+```
+hint: Build a new list for the moved point rather than changing the caller's list in place.
+hint: A `for` loop over `range(max_steps)` gives you both the cap and the count of steps taken.
+solution: The sign is the whole method: a plus instead of a minus walks uphill, and on this surface the geometry leaves for infinity. Putting the convergence test at the top of the loop makes an already-converged start cost nothing, which matters when a search minimizes thousands of structures that are nearly minimized already. The cap is not decoration: the last test asks for a tolerance this method cannot reach in 50 steps, and a program without a cap would return a different number of steps, or in a harder case run for ever. Notice how slowly the soft direction converges here even though the curvatures differ only eightfold.
+
+@practice num
+prompt: A minimization uses steepest descent with the fixed step $h = 1/\lambda_\mathrm{max}$, where the largest Hessian eigenvalue is $\lambda_\mathrm{max} = 0.48$ and the smallest is $\lambda_\mathrm{min} = 0.012\ E_\mathrm{h}/a_0^2$. Each step multiplies the displacement along an eigenvector of curvature $\lambda$ by $1 - h\lambda$. How many steps reduce the displacement along the softest direction to one thousandth of its starting value? Give the answer to two significant figures.
+answer: 272.8
+tol: 5%
+check: log(0.001) / log(1 - 0.012 / 0.48)
+hint: Work out the step first, then the factor $1 - h\lambda_\mathrm{min}$ that applies to the soft direction.
+hint: Solve $(1 - h\lambda_\mathrm{min})^n = 0.001$ by taking logarithms of both sides.
+solution: The step is $h = 1/0.48 = 2.083\ a_0^2/E_\mathrm{h}$, so the soft direction is multiplied by $1 - 2.083 \times 0.012 = 0.975$ each step. Then $n = \ln(0.001)/\ln(0.975) = (-6.908)/(-0.02532) = 273$, which to two significant figures is 270 steps. The condition number here is only 40, and a real molecule's is in the hundreds; a quasi-Newton method would do the same job in fewer than twenty steps, because it learns the curvatures instead of being limited by them.
+
+@practice code
+prompt: A search returns many structures, and most are duplicates. Write `unique_by_rmsd(conformers, cutoff)`. Each conformer is a tuple `(energy, coords)` with `coords` a list of positions `(x, y, z)` in Å; the structures are already aligned, so no superposition is needed. Work through the conformers from the lowest energy upward and keep one only if its deviation from **every** conformer already kept is greater than `cutoff`, where the deviation is $\sqrt{\frac{1}{N}\sum_{i=1}^{N} |\mathbf{r}_i - \mathbf{s}_i|^2}$ with $N$ the number of atoms. Return the list of the conformers kept, lowest energy first.
+starter:
+```python
+import math
+
+
+def unique_by_rmsd(conformers, cutoff):
+    pass
+```
+tests:
+```python
+import math
+
+A = [(0.0, 0.0, 0.0), (1.5, 0.0, 0.0), (2.0, 1.4, 0.0)]
+B = [(0.0, 0.0, 0.0), (1.5, 0.0, 0.0), (2.0, 1.4, 0.05)]
+C = [(0.0, 0.0, 0.0), (1.5, 0.0, 0.0), (2.0, -1.4, 0.0)]
+kept = unique_by_rmsd([(2.0, B), (0.0, A), (1.0, C)], 0.10)
+assert [e for e, s in kept] == [0.0, 1.0]
+assert [e for e, s in unique_by_rmsd([(2.0, B), (0.0, A), (1.0, C)], 2.0)] == [0.0]
+d = 0.08 * math.sqrt(3.0)
+ladder = [(k * 0.5, [(0.0, 0.0, 0.0), (1.5, 0.0, 0.0), (2.0, 1.4, k * d)]) for k in range(3)]
+assert [e for e, s in unique_by_rmsd(ladder, 0.10)] == [0.0, 1.0]
+assert unique_by_rmsd([], 0.10) == []
+```
+model:
+```python
+import math
+
+
+def rmsd(first, second):
+    """Root-mean-square deviation in angstroms between two aligned structures."""
+    squares = sum((p - q) ** 2 for a, b in zip(first, second) for p, q in zip(a, b))
+    return math.sqrt(squares / len(first))
+
+
+def unique_by_rmsd(conformers, cutoff):
+    """Keep the lowest-energy member of each group of structures within cutoff."""
+    kept = []
+    for energy, coords in sorted(conformers, key=lambda c: c[0]):
+        if all(rmsd(coords, other) > cutoff for e, other in kept):
+            kept.append((energy, coords))
+    return kept
+```
+hint: Sort by energy first; then the structure you keep from each group is automatically the lowest one.
+hint: The sum inside the square root runs over all three coordinates of every atom, but it is divided by the number of atoms, not by the number of coordinates.
+solution: Two decisions make this correct. Sorting by energy first means the representative kept is the lowest member of its group; the second test, where a wide cutoff collapses everything to one structure, is only right if that structure is the lowest. And comparing with every kept structure, not merely the last one, matters whenever the structures form a ladder: in the third test each rung is 0.08 Å from the next but 0.16 Å from the far one, so the first and third survive a cutoff of 0.10 Å while the middle one does not. A program that divides the sum by the number of coordinates instead of the number of atoms gets every deviation too small by $\sqrt{3}$ and silently merges structures that differ.
+
+@practice self
+prompt: A classmate reports: "I built the molecule in a drawing program, minimized it with the force field, and got −1245.3 kJ/mol. That is the global minimum, and since it is the only conformer I need, I used its computed dipole moment to compare with the measured one in cyclohexane solution." Write a reply that sets out what is wrong with each step of this reasoning and what you would do instead, and say which of the problems is likely to matter most for the comparison with experiment.
+solution: Three separate claims are being made, and all three need work.
+
+The energy is not a global minimum. A minimizer walks downhill from where it starts, so what came out is the bottom of the valley that the drawing program's guess happened to lie in. To make any claim about the global minimum, the molecule has to be searched: a systematic scan of the rotatable torsions if there are only a few, otherwise a stochastic search run several times from different random seeds, with every structure minimized, duplicates removed by root-mean-square deviation, and the result accepted only when the same lowest structure keeps reappearing. Even then "global minimum within this force field and this search" is all that can honestly be claimed.
+
+The number itself also means less than it looks. A force-field energy is measured from an arbitrary zero, so −1245.3 kJ/mol is not comparable with anything except another conformer of the same molecule under the same parameter set. Quoting it to one decimal place suggests a precision the model does not have.
+
+The comparison with experiment is where the real trouble is. A measured dipole moment in solution is an average over the conformers that are present, weighted by their populations at the temperature of the measurement, and conformers can have very different dipole moments: an extended and a folded conformer of the same molecule may differ by a factor of two if a polar group folds back on another. So the right calculation is a population-weighted average over all the conformers within about 12 kJ/mol of the lowest, with populations from free energies rather than energies, and with symmetry-equivalent conformers counted once each. On top of that, a force field's point charges were fitted for energies, not dipole moments, so the individual dipole moments should come from an electronic structure calculation, and the solvent itself shifts the answer.
+
+Of the three problems, the averaging is the one most likely to decide whether the comparison succeeds: a single conformer can easily be wrong by a factor of two where a weighted average is right to a few per cent.
+hint: What does a minimizer do when the structure it is given is already at the bottom of a poor valley?
+hint: What exactly does an experiment in solution average over, and at what temperature?
+rubric: States that minimization only reaches the nearest local minimum and describes a search (systematic or stochastic, repeated, with duplicates removed) as what a global-minimum claim requires.
+rubric: Notes that an absolute force-field energy has an arbitrary zero and is comparable only within one molecule and one parameter set.
+rubric: Explains that a measured property in solution is a population-weighted average over the accessible conformers, ideally with free energies at the temperature of the experiment.
+rubric: Identifies the conformational averaging as the dominant problem for this comparison, or defends another choice with a reason of the same kind.
+
+@quiz code
+prompt: Write `torsion_grid(energy, n_torsions, step_deg)` for a systematic search. Put every torsion on the grid 0, `step_deg`, 2 × `step_deg`, … up to but not including 360°, generate every combination of the `n_torsions` values, and call `energy(angles)` with the combination as a list. Return the pair `(best_angles, best_energy)` for the lowest point found, with `best_angles` a tuple in the same order as the torsions. Assume `step_deg` divides 360.
+starter:
+```python
+import itertools
+
+
+def torsion_grid(energy, n_torsions, step_deg):
+    pass
+```
+tests:
+```python
+import math
+
+calls = []
+
+
+def toy(angles):
+    calls.append(tuple(angles))
+    return math.fsum(1 - math.cos(math.radians(3 * a)) for a in angles)
+
+best, value = torsion_grid(toy, 3, 60)
+assert len(calls) == 216
+assert abs(value) < 1e-9
+assert len(best) == 3 and all(abs(a % 120) < 1e-9 for a in best)
+one, low = torsion_grid(lambda angles: (angles[0] - 180.0) ** 2, 1, 90)
+assert len(one) == 1 and abs(one[0] - 180.0) < 1e-9 and abs(low) < 1e-12
+```
+model:
+```python
+import itertools
+
+
+def torsion_grid(energy, n_torsions, step_deg):
+    """Lowest point of a systematic scan of n torsions on a grid of step_deg degrees."""
+    values = [a * step_deg for a in range(360 // step_deg)]
+    best, lowest = None, None
+    for angles in itertools.product(values, repeat=n_torsions):
+        e = energy(list(angles))
+        if lowest is None or e < lowest:
+            best, lowest = angles, e
+    return best, lowest
+```
+hint: `itertools.product(values, repeat=n)` gives every combination of `n` torsions without nested loops.
+hint: Keep the best point as you go, rather than storing every energy and looking for the smallest afterwards.
+solution: The grid must stop before 360°, because 360° is the same structure as 0° and including it both wastes work and changes the count: the first test fixes the number of energy evaluations at $6^3 = 216$, and a grid that runs to 360 inclusive makes $7^3 = 343$ calls. The toy energy is a threefold torsional term, lowest wherever every angle is a multiple of 120°, which is the staggered arrangement; the test accepts any of those, since they are degenerate. Keeping the best point as you go is what a real search does, because storing hundreds of thousands of structures is the part that runs out of memory first.
+
+@quiz mc
+prompt: An optimizer is set to stop when the energy changes by less than $1\times10^{-6}\ E_\mathrm{h}$ between steps. It reports convergence after 40 steps. At that geometry the largest component of the gradient is $0.0062\ E_\mathrm{h}/a_0$, which is about 32 kJ mol⁻¹ Å⁻¹. What has happened?
+choice*: The optimizer crossed a region where the energy changes slowly, and the geometry is far from stationary
+choice: The geometry is stationary, because an energy that no longer changes is what convergence means
+choice: The geometry is a transition state, where one component of the gradient stays large by definition
+choice: The gradient looks large only because it is quoted in atomic units rather than in kJ mol⁻¹ Å⁻¹
+hint: What is the gradient at a stationary point, whatever kind it is?
+hint: The prompt gives the same gradient in two sets of units. Does changing the units change how large it is?
+solution: A force of 32 kJ mol⁻¹ Å⁻¹ is substantial: it is roughly what it takes to stretch a bond by a tenth of an angstrom. The geometry is therefore not stationary, and the energy criterion was met only because the surface is flat enough there that a small step changes the energy very little. Every stationary point, minimum or saddle, has a vanishing gradient, so a large gradient rules out a transition state as well as a minimum. And the prompt quotes the gradient in both sets of units, which shows the size is not an artifact of the units. This is why optimizers require the gradient and displacement tests to be satisfied as well as the energy test.
