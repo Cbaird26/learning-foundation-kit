@@ -11,10 +11,16 @@ https://cbaird26.github.io/learning-foundation/chemistry/
 (a folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer
 engineering, Nursing, Accounting, Psychology, Public health, Actuarial science, Architecture and Pharmacy) and listed on
 the hub. The hub's no-script intro and school list name all nineteen schools, and since Dec 25 so does the description
-that search engines show, which had stopped at twelve. Next: the owner has not chosen yet. One thing is waiting for the
-owner: a second fact check of Chemistry's nine
-graduate courses by a different AI (see the Chemistry log line of Dec 25 for why). The queue's next school is Earth and
-climate science (item 14).
+that search engines show, which had stopped at twelve.
+
+**In progress: the Earth and Climate Science Learning Foundation (`schools/earth/`).** The owner chose it on December 27 and
+settled its shape the same day: geology, oceans, weather and climate, kindergarten through first-year graduate courses, with
+review for the two geologist licensing exams; four extras (real measured records to analyze in Python, questions answered by
+clicking a map, a section or a chart, Earth and climate tools, and fresh problems with new numbers); written by Claude with
+several helper agents at a time, each course checked by a different one. Publishing it still needs the owner's yes.
+
+One thing is waiting for the owner: a second fact check of Chemistry's nine graduate courses by a different AI (see the
+Chemistry log line of Dec 25 for why).
 
 ## Done: fixes to the live schools (found December 25–26, published December 27)
 
