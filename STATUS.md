@@ -24,7 +24,7 @@ more. They are fixed in the sources of all nineteen schools, and every page is r
 
 | What a learner meets on the live pages today | Where | The fix |
 | --- | --- | --- |
-| Worked examples show all their steps at once, though the page offers "Show next step"; the "Math keys" button does nothing; the tutor panel shows buttons that do not apply (Stop, Remove, Attach) | every school but theoretical physics | `[hidden] { display: none !important; }` in `app.css`. The first app was written for a host page that had this rule. On a page of its own, any rule that sets a `display` beats the browser's |
+| All 23,365 worked examples with more than one step show every step at once, though the page offers "Show next step"; the "Math keys" button does nothing; the tutor panel shows buttons that do not apply (Stop, Remove, Attach) | every school but theoretical physics | `[hidden] { display: none !important; }` in `app.css`. The first app was written for a host page that had this rule. On a page of its own, any rule that sets a `display` beats the browser's |
 | A strip of 8 pixels around the page | every school but theoretical physics | `body { margin: 0; }`, for the same reason |
 | Some questions never shuffle their choices: 638 of 40,409, with the right one always first in 236 | every school but Chemistry | `settleOrder` in `app_ex.js`: choices always shuffle, and go back to the written order, with a line that says so, when a solution or hint on the screen names a choice by its place. The results page and the error log list them in written order |
 | Answers refused for how they are typed: `1.8x10^-5`, `T_1T_2` or `T_{1}`, and in the four oldest schools `1,250` and `25%` | every school but Chemistry | `sciNorm`, `cleanNum` and the tokenizer in `checker.js` |
@@ -32,20 +32,20 @@ more. They are fixed in the sources of all nineteen schools, and every page is r
 | Tables inside worked examples print as rows of pipes and dashes (138 passages) | every school but Chemistry | `mdx` in `app_core.js` |
 | Worksheets with negative answers cannot be filled in on an iPhone, whose number pad has no minus key (157 worksheets); a leading plus sign is refused | accounting, actuarial, architecture, pharmacy, psychology, public health | a "+/−" button under the worksheet; `money()` in `checker.js` |
 | Calculator fields that need a minus sign or a comma ask for the same number pad | actuarial, architecture, chemistry | `numType` in `app_tools.js`: only a field that cannot be negative asks for it |
-| Things that stick out of a 360-pixel screen: long formulas, long titles, week labels, long strings; nursing's grid questions | the fourteen schools older than public health | the formula routine and phone rules of the newest schools; nursing's grid questions become cards on a phone |
+| On a 360-pixel screen 15,660 of 120,208 questions and 57 pages slide sideways: week labels that do not wrap, long formulas, long titles, long strings; nursing's grid questions | every school but pharmacy; nearly all of it in the eleven oldest | the formula routine and phone rules of the newest schools; nursing's grid questions become cards on a phone |
 | The right end of the Python editor and of the tutor's text box is cut off | every school | `textarea { box-sizing: border-box; }` |
 | Table headings forced into capitals (mL became ML, pH became PH) | every school but Chemistry | the rule is gone |
 | Ten worksheets and dosing questions that accept a wrong answer | actuarial A5-04, C6-12; architecture C11-05; nursing N5-08, N7-04; pharmacy T2-03, T9-05; psychology C8-08; public health E8 exam, E10-05 | the tolerance of each is now the rounding its prompt asks for |
 | One question whose choices named each other by place; one project table that printed raw | finance C20-03; actuarial P5 | reworded; its header row is on its own line |
 
-**How it was tested** (`tools/test_page.py`, every school, on the files that would go live): every one of the 40,409
-choice questions was drawn 24 times: all shuffle, and the right choice comes first about as often as chance says; all 215
-that name a choice by its place go back to the written order beside their explanation. At a width of 360 pixels, 16,902
-course, lesson, project and tool pages and 111,884 questions with their hints and solutions open were drawn, and nothing
-sticks out; the pages were drawn at 1,280 pixels too. All 157 worksheets with negative answers were filled in with the new
-key. Each school's own checker tests pass. The finals of all 82 pharmacy, 65 architecture and 85 chemistry courses score
-100% when answered with their keys, and the calculators of pharmacy and chemistry match their Python modules (226 and 385
-values). Each rebuilt page was compared with the live one block by block: only the style sheet, the grader, the app code and
+**How it was tested** (`tools/test_page.py`, every school, on the files that would go live): every one of the 42,933 choice
+questions was drawn 24 times; all shuffle (two of chemistry's keep their order on purpose), the right choice comes first
+about as often as chance says, and the 214 that name a choice by its place go back to the written order beside their
+explanation. At a width of 360 pixels, 18,148 course, lesson, project and tool pages and 120,208 questions with their hints
+and solutions open were drawn, and nothing sticks out; the pages were drawn at 1,280 pixels too. All 211 worksheets with
+negative answers were filled in with the keys under them. Each school's own checker tests pass. The finals of all 82
+pharmacy, 65 architecture and 85 chemistry courses score 100% when answered with their keys, and the calculators of pharmacy
+and chemistry match their Python modules (226 and 385 values). Each rebuilt page was compared with the live one block by block: only the style sheet, the grader, the app code and
 the courses named above differ.
 
 **To publish, after the owner's yes.** Run `tools/build.sh` for the school and copy the built page over `index.html`: in the
@@ -58,8 +58,8 @@ repositories for AI, coding, finance, medicine, metaphysics, neuroscience and th
 is not in this kit, so a page built from the kit would remove it; and the owner has asked that the law repository be left
 alone. The live law page has the same faults. The four files that change (`app.css`, `checker.js`, `app_core.js`,
 `app_ex.js`) stand in it word for word as they were in this kit, so they can be swapped in place without touching the
-tutor; a page patched that way was tested on December 26. One thing to know first:
-the change that lets that tutor write dollar amounts (`mathtext.js` in the live page) also breaks a formula in C9 week 1 and
+tutor; a page patched that way was tested on December 26. One thing to know first: the change that lets that tutor write
+dollar amounts (`mathtext.js` in the live page) also breaks a formula in C9 week 1 and
 one in C9 week 4, where a `$` that ends a formula is followed by a digit.
 
 ## Done: AI Learning Foundation (`schools/ai`)

@@ -197,6 +197,9 @@ ERRORLOG = r"""async ([code, key]) => {
   return document.querySelectorAll('.eitem .written-choices li').length === x.item.choices.length;
 }"""
 
+# two reused questions whose solutions call their choices "the first" and "the third": chemistry keeps them in the written order on purpose
+KNOWN = {'chemistry': {'J4-06:p0 never shuffles', 'C12-02:p3 never shuffles'}}
+
 TYPED = [  # item, what is typed, should it be right
     ({'type': 'num', 'answer': '1250'}, '1,250', True), ({'type': 'num', 'answer': '1250'}, '+1250', True), ({'type': 'num', 'answer': '1250'}, '1.25x10^3', True),
     ({'type': 'num', 'answer': '1250'}, '1.25 × 10³', True), ({'type': 'num', 'answer': '1250'}, '125', False), ({'type': 'num', 'answer': '0.25'}, '25%', True),
@@ -242,7 +245,7 @@ def run(pw, school):
     for c in ready:
         r = pg.evaluate(CHOICES, [c, 24])
         for k in tot: tot[k] += r[k]
-        fails += r['bad']; example = example or (r.get('example') and (c, r['example']['key']))
+        fails += [x for x in r['bad'] if x not in KNOWN.get(school, ())]; example = example or (r.get('example') and (c, r['example']['key']))
     share, chance = tot['first'] / max(1, tot['draws']), tot['chance'] / max(1, tot['draws'])
     if abs(share - chance) > 0.02:
         fails.append('the right choice comes first in %.1f%% of draws, not about %.1f%%' % (100 * share, 100 * chance))
