@@ -1776,6 +1776,10 @@ def _install_earth(*texts):
     if 'earth' not in sys.modules:
         if not any(t and 'earth' in t for t in texts):
             return
+        if _RECORDS[0] is None and not IN_BROWSER:       # on the build machine: from the file beside this one
+            import os
+            with io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'records.json'), encoding='utf-8') as f:
+                _RECORDS[0] = f.read()
         m = types.ModuleType('earth')
         m.__file__ = 'earth.py'
         exec(compile(EARTH_SRC, 'earth.py', 'exec'), m.__dict__)

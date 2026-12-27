@@ -58,7 +58,8 @@ figure is scaled to fit the page. One shape per line:
     skewt X Y W H                              a skew-T log-p diagram from 1050 to 100 hPa; coordinates are @temperature,pressure
     net  CX CY R [kind=area|angle]             a stereonet (lower hemisphere); coordinates are @trend,plunge
     great STRIKE DIP           [options]       a plane's great circle on the net before it
-    record NAME [x=COL] [y=COL] [from=N] [to=N] [scale=N] [kind=line|points|bars]   a real record of the earth module on the axes before it
+    record NAME [x=COL] [y=COL] [from=N] [to=N] [scale=N] [kind=line|points|bars]   a real record of the earth module on the axes
+                                             before it; places go on a map: record quakes x=lon y=lat kind=points
   After a frame, any X Y or X,Y may be written @a,b instead; rect and zone then take two opposite corners (zone ID @a,b @c,d),
   and a circle's radius may be @r, a length along the frame's x axis.
 
@@ -222,7 +223,11 @@ def record_points(name, f, opts, where, most=260):
     k = float(opts.get('scale', 1))
     lo, hi = min(f['x0'], f['x1']), max(f['x0'], f['x1'])
     lo, hi = max(lo, float(opts.get('from', lo))), min(hi, float(opts.get('to', hi)))
-    pts = sorted((x, y * k) for x, y in zip(xs, r['data'][cols.index(ycol)]) if y is not None and lo <= x <= hi)
+    pairs = zip(xs, r['data'][cols.index(ycol)])
+    if f.get('k') == 'map':            # places on a map: turn longitudes to the map's own range and leave out what lies beyond its edges
+        pairs = [(x + 360 if x + 360 <= hi else x, y) for x, y in pairs if y is not None]
+        pairs = [(x, y) for x, y in pairs if min(f['y0'], f['y1']) <= y * k <= max(f['y0'], f['y1'])]
+    pts = sorted((x, y * k) for x, y in pairs if y is not None and lo <= x <= hi)
     if len(pts) < 2:
         raise DrawError(f'{where}: the record {name} has no values between {lo:g} and {hi:g}')
     if len(pts) > most and opts.get('kind', 'line') == 'line':
@@ -404,9 +409,11 @@ def parse(src):
             shape['k'] = 'pline'
             shape.setdefault('weight', 2)
         elif kind == 'record':
-            if frame is None or frame['k'] != 'axes':
-                raise DrawError(f'{where}: record needs axes before it')
+            if frame is None or frame['k'] not in ('axes', 'map'):
+                raise DrawError(f'{where}: record needs axes (or, for places, a map) before it')
             how = opts.get('kind', 'line')
+            if frame['k'] == 'map' and (how != 'points' or opts.get('x') != 'lon' or opts.get('y') != 'lat'):
+                raise DrawError(f'{where}: on a map a record is drawn as places: record quakes x=lon y=lat kind=points')
             if how not in ('line', 'points', 'bars'):
                 raise DrawError(f'{where}: kind= is line, points or bars')
             shape['pts'] = record_points(shape['name'], frame, opts, where)

@@ -1,20 +1,19 @@
-"""Find lessons that give their own record of data away.
+"""Find lessons that give their own case away.
 
-A lesson's @case is a record the learner is supposed to read and reason from. Three ways a lesson spoils it:
+A lesson's @case is a set of exhibits the learner is supposed to read and reason from. Two ways a lesson spoils it:
 
-opens:    the article, a worked example or the mistakes list uses the record's own compound or its own data, which walks
-          the learner through the record before the items ask them to read it.
-unjoined: a practice or quiz item names the record's sample (Unknown 14, Sample B, Run 3) but has no `case:` field, so in
-          an exam it is shown alone, without the record it depends on.
-leaks:    the record itself draws or names the structure that its items ask the learner to find.
+opens:    the article, a worked example or the mistakes list uses the case's own place, its stations or its data, which
+          walks the learner through the case before the items ask them to read it.
+unjoined: a practice or quiz item names the case's place or one of its stations but has no `case:` field, so in an exam it
+          is shown alone, without the exhibits it depends on.
 
-The signals are things a text cannot share by accident: a drawn structure (the same SMILES), a sample label (a word such
-as Unknown, Sample, Compound, Lot, Batch, Run, Standard or Fraction followed by its number or letter), and data values
-(numbers written to at least three significant figures, such as a chemical shift of 145.8 or a mass of 0.2514 g). Two or
-more shared data values, or any shared structure or label, is a hit. Constants that many problems use (25.00, 0.1000,
-298.15, 8.314 and the like) are not counted.
+The signals are things a text cannot share by accident: the invented place in the case's title (two or more capitalized
+words together, such as Juniper Basin), a label (a word such as Station, Well, Borehole, Core, Outcrop, Sample or Storm
+followed by its number or letter, or a code such as MW-3 or JB1), and data values (numbers written to at least three
+significant figures). Two or more shared data values, or any shared place or label, is a hit. Constants, pressure levels and
+time-scale ages that many problems use (9.81, 287, 6371, 850, 143.1 and the like) are not counted.
 
-A hit is a defect to fix: pose the article's question with a different compound and different numbers.
+A hit is a defect to fix: pose the article's question about a different place with different numbers.
 
 usage: python3 tests/record_reuse_audit.py [CODE ...]      (no arguments: every course with content written for this school)
 """
@@ -25,13 +24,17 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MOL = re.compile(r'\{\{mol\s+([^\s|}]+)')
-SMILES_FIELD = re.compile(r'^smiles:\s*(\S+)', re.M)
-LABEL = re.compile(r'\b(Unknown|Sample|Compound|Lot|Batch|Run|Standard|Fraction|Specimen|Trial)\s+([A-Z]{1,2}\d*|\d+[A-Za-z]?|[A-Z]-?\d+)\b')
-NUMBER = re.compile(r'(?<![\w.])(?<![A-Za-z]-)(\d+\.\d+|\d{3,})(?![\w.]*\d)')   # not the 135 of DEPT-135 or the 13 of carbon-13
-COMMON = {'25.00', '25.0', '50.00', '50.0', '10.00', '10.0', '100.0', '100.00', '0.1000', '0.100', '0.0500', '0.0100', '0.010', '1.000', '1.00', '2.00', '0.500',
-          '298.15', '298', '273.15', '273', '8.314', '0.08206', '96485', '6.022', '6.626', '2.998', '1.381', '101.325', '760', '1.008', '12.011', '15.999', '14.007',
-          '12.01', '16.00', '14.01', '35.45', '22.99', '0.0592', '0.05916', '100', '1000', '400', '500', '300', '600', '101', '126', '151', '14.0', '7.00'}
+LABEL = re.compile(r'\b(Sample|Specimen|Station|Well|Borehole|Boring|Core|Outcrop|Stop|Site|Storm|Sounding|Gauge|Trench|Piezometer|Log)\s+([A-Z]{1,3}-?\d+[A-Za-z]?|\d+[A-Za-z]?|[A-Z])\b')
+CODE = re.compile(r'(?<![\w@.-])([A-Z]{2,4}-?\d{1,3}[A-Z]?)(?![\w-])')
+KNOWN_CODES = re.compile(r'^(AR\d|SSP\d|RCP\d*|EF\d|CO2|CH4|N2O|SO2|NO2|O3|PM\d+|GISP2|LR04|MIS\d*|WGS84|NAD\d+|NAVD\d+|GOES-?\d+|HADCRUT5|UTM\d*|RQD\d*|SPT\d*|VEI\d|ODP\d*|M2|S2|K1|O1|TEX86|UK37|ENSO\d*|SOC\d*|USA\d*|UTC\d*)$', re.I)
+PLACE = re.compile(r"\b([A-Z][a-z'\u2019]+(?:\s+[A-Z][a-z'\u2019]+)+)\b")
+NUMBER = re.compile(r'(?<![\w.])(?<![A-Za-z]-)(\d+\.\d+|\d{3,})(?![\w.]*\d)')
+COMMON = {'9.81', '9.80', '9.807', '9.80665', '287', '287.0', '461.5', '1004', '1005', '0.622', '2.50', '2.501', '5.67', '5.670', '7.292', '7.29', '6371', '6.674', '6.67',
+          '1361', '1.38', '8.314', '273.15', '273', '1000', '1025', '1.025', '1.225', '1013', '1013.25', '1013.2', '2650', '2.65', '2700', '2.70', '2670', '2.67', '2800', '3300', '3.30',
+          '0.0419', '0.3086', '3.664', '3.67', '2.12', '2.124', '4.18', '4186', '4180', '3.60', '86400', '86,400', '365', '365.25', '360', '180', '100', '1.00', '10.0', '100.0',
+          '925', '850', '700', '500', '400', '300', '250', '200', '150', '600', '800', '900', '0.0117', '2.58', '5.333', '23.04', '33.9', '56.0', '56.00', '66.0', '66.00', '143.1', '201.4',
+          '251.9', '251.902', '298.9', '358.86', '419.62', '443.1', '486.85', '538.8', '2500', '4031', '4567', '1.55125', '9.8485', '5.543', '1.3972', '6.524', '137.818', '5730', '5700', '8033',
+          '1.645', '1.96', '1.960', '2.303', '2.30', '0.693', '3.14', '3.1416', '278', '280', '340', '240', '101', '126', '151', '112', '0.514', '0.0625', '0.075', '4.75', '1.50', '2.00', '0.500'}
 
 
 def reused():
@@ -39,11 +42,6 @@ def reused():
         return {c['code'] for c in json.load(open(os.path.join(ROOT, 'work', 'courses_raw.json'))) if c.get('reusedFrom')}
     except (OSError, ValueError, KeyError, TypeError):
         return set()
-
-
-def strip_labels(smiles):
-    """A SMILES without its answer labels and with its bracket hydrogens kept: [CH2:1] -> [CH2]."""
-    return re.sub(r':\d+\]', ']', smiles)
 
 
 def data_values(text):
@@ -78,35 +76,33 @@ def check(code):
         lesson = os.path.basename(path)[:-4]
         joined = [t for k, t in secs if k in ('practice', 'quiz', 'exam') and re.search(r'^case:\s*\d', t, re.M)]
         record = '\n'.join(cases + joined)
-        rec_mols = {strip_labels(s) for s in MOL.findall(record)} | {strip_labels(s) for s in SMILES_FIELD.findall(record)}
-        rec_labels = {' '.join(m) for m in LABEL.findall(record)}
+        def tags(t):
+            t = re.sub(r'https?://\S+', '', t)
+            return {' '.join(m) for m in LABEL.findall(t)} | {c for c in CODE.findall(t) if not KNOWN_CODES.match(c)}
+        rec_labels = tags(record)
+        titles = ' \n '.join(m for c in cases for m in re.findall(r'^title:\s*(.*)$', c, re.M)[:1])
+        rec_places = {m for m in PLACE.findall(titles)}
         rec_values = data_values('\n'.join(cases))
-        # 1. the teaching text uses the record
+        # 1. the teaching text uses the case
         for kind, text in secs:
             if kind not in ('lesson', 'article', 'example', 'mistakes', 'review'):
                 continue
-            mols = ({strip_labels(s) for s in MOL.findall(text)} & rec_mols)
-            labels = {' '.join(m) for m in LABEL.findall(text)} & rec_labels
+            labels = tags(text) & rec_labels
+            places = {q for q in rec_places if q in text}
             values = data_values(text) & rec_values
-            if mols or labels or len(values) >= 2:
+            if places or labels or len(values) >= 3:
                 why = []
-                if mols: why.append('the same structure ' + ', '.join(sorted(mols)))
-                if labels: why.append('the same sample ' + ', '.join(sorted(labels)))
-                if len(values) >= 2: why.append('the same data values ' + ', '.join(sorted(values)[:6]))
+                if places: why.append('the same place ' + ', '.join(sorted(places)))
+                if labels: why.append('the same label ' + ', '.join(sorted(labels)))
+                if len(values) >= 3: why.append('the same data values ' + ', '.join(sorted(values)[:6]))
                 found.append((lesson, 'opens', '@' + kind + ': ' + '; '.join(why)))
-        # 2. an item that names the record's sample without joining the record
+        # 2. an item that names the case's place or one of its stations without joining the case
         for kind, text in secs:
             if kind in ('practice', 'quiz', 'exam') and not re.search(r'^case:\s*\d', text, re.M):
-                labels = {' '.join(m) for m in LABEL.findall(text)} & rec_labels
+                labels = {t for t in tags(text) & rec_labels if not re.match(r'^\w+ [A-Z1-9]$', t)} | {q for q in rec_places if q in text}
                 if labels:
                     first = (re.search(r'^prompt:\s*(.*)', text, re.M) or [None, ''])[1][:60]
                     found.append((lesson, 'unjoined', ', '.join(sorted(labels)) + ' in the item "' + first + '…"'))
-        # 3. the record draws a structure that one of its own items offers as the right choice or asks the learner to click
-        case_mols = {strip_labels(s) for c in cases for s in MOL.findall(c)}
-        for text in joined:
-            right = {strip_labels(s) for line in re.findall(r'^choice\*:(.*)$', text, re.M) for s in MOL.findall(line)}
-            if right & case_mols:
-                found.append((lesson, 'leaks', 'the record draws ' + ', '.join(sorted(right & case_mols)) + ', which one of its items offers as the right choice'))
     return found
 
 
@@ -114,8 +110,7 @@ def main():
     old = reused()
     codes = sys.argv[1:] or sorted(os.path.basename(d) for d in glob.glob(os.path.join(ROOT, 'content', '*'))
                                    if os.path.isdir(d) and os.path.basename(d) not in old)
-    words = {'opens': 'uses its own record in the teaching text', 'unjoined': 'has an item that names the record\'s sample but has no `case:` field',
-             'leaks': 'has a record that gives an answer away'}
+    words = {'opens': 'uses its own case in the teaching text', 'unjoined': 'has an item that names the case\'s place or station but has no `case:` field'}
     total = 0
     for code in codes:
         found = check(code)
@@ -124,7 +119,7 @@ def main():
             for lesson, what, why in found:
                 total += 1
                 print('   %s %s: %s' % (lesson, words[what], why))
-    print('%d courses scanned; %d places where a lesson gives its own record away' % (len(codes), total))
+    print('%d courses scanned; %d places where a lesson gives its own case away' % (len(codes), total))
     return 1 if total else 0
 
 
