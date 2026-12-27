@@ -70,6 +70,9 @@ HANDOFF.md            this guide
 STATUS.md             where the work stands, the next step, and the queue of future schools
 package.json          KaTeX (needed by the site build and the math-rendering check)
 tools/relocate.py     points every script at this checkout (run once after cloning)
+tools/build.sh        validates every course and builds the page of each school named, in the order a fresh clone needs
+tools/test_grader.js  the same cases on every school's copy of the answer checker (src/checker.js)
+tools/test_page.py    drives a school's built page at the size of a small phone (or `--width 1280`) and checks what all schools share
 tools/paths.json      the roots relocate.py last used
 hub/index.html        the hub page; its school list is the JSON block id="school-data"
 schools/<id>/
@@ -113,9 +116,9 @@ pip install playwright && python3 -m playwright install chromium
 export TOE_SKIP_BROWSER=1
 ```
 
-Check the setup: `python3 schools/law/scripts/integrate.py` should list every law course as ok, and
-`python3 schools/law/scripts/build_site.py` should rebuild the law site (it was verified to come out byte-identical
-to the live page).
+Check the setup: `tools/build.sh nursing` should report the school as built (every course valid, then the page in
+`schools/nursing/site/`). A school with Python needs its worker file (`scripts/pyworker.py`) before its courses can be
+validated; `tools/build.sh` takes care of the order. Do not run heavy work beside a build: the code questions are timed.
 
 ## How a school is made
 
@@ -242,7 +245,8 @@ Work one school at a time and commit to this kit after every step, updating STAT
      validator accepted it, the reviewer did not notice, and the page printed the marks around six lesson titles. The
      validator now warns about a title wrapped in quotes. When a writer's habit from another format gets through,
      add the check rather than only fixing the files.
-5. **Integrate and build.** `python3 scripts/integrate.py` (all courses ok), then `python3 scripts/build_site.py`.
+5. **Integrate and build.** `tools/build.sh <id>`, or by hand `python3 scripts/pyworker.py` (schools with Python),
+   `python3 scripts/integrate.py` (all courses ok), then `python3 scripts/build_site.py`.
    Before building, run `python3 tests/tolerance_audit.py` (in `schools/pharmacy/tests/`, and it works in any school):
    it reports any graded answer whose tolerance is wider than the rounding its prompt asks for, which marks visibly
    wrong answers right. For generated problems, also check each one is solvable from the numbers its own prompt
@@ -253,7 +257,12 @@ Work one school at a time and commit to this kit after every step, updating STAT
    runs one case through several lessons on purpose will show up there too, so read the hits rather than acting on
    the count. After building, `python3 tests/site_vs_build.py` compares every course embedded in the page with its
    build JSON, which is how a stale course was caught in architecture.
-6. **Test the page.** Open `site/<name>.html` in a browser: home, courses, a lesson with math, practice (right and
+6. **Test the page.** Run `python3 tools/test_page.py <id> --items` first: it works on every school and finds the faults
+   that all of them can share (choices that never shuffle, answers refused for how they are typed, examples that show
+   all their steps, anything that sticks out of a small phone's screen). **Test the file that is served, with nothing
+   around it.** The first app was written for a host page with a small style reset; from November to December 26
+   eighteen live schools lacked it, so everything marked `hidden` showed and nobody noticed, because the tests either
+   added the reset or did not look. Then open `site/<name>.html` in a browser: home, courses, a lesson with math, practice (right and
    wrong answers), a quiz, a final exam, the error log, the Python page if any, phone width and dark mode; the console
    must show no errors. The automated versions of this live in `tests/`: `ui_test.py` walks the flows, `route_test.py`
    visits every route, and `exam_test.py` sits every final with its keys. When no browser can be reached from the
@@ -271,6 +280,14 @@ Work one school at a time and commit to this kit after every step, updating STAT
    in the hub's CSS if it needs a new color; run `python3 tools/hub_static_sync.py <hub index.html>` so the no-script
    intro and school list (what crawlers and link previews read) match the data; push to the `learning-foundation`
    repo (with the owner's yes); update the copy in this kit.
+
+## Changing code that every school has
+
+Each school carries its own copy of the app (`src/checker.js`, `app_core.js`, `app_ex.js`, `app.css` and so on), so a
+fault found in one is usually in all of them, and a fix made in one stays in one. Make the change with a script that
+replaces an exact piece of text and stops unless it finds that text exactly once in each school; then run
+`node tools/test_grader.js` and `python3 tools/test_page.py <every school>`, and compare each rebuilt page with the live
+one block by block, so that nothing else changes unnoticed. Republishing a live school needs the owner's yes.
 
 ## The lesson format in one glance
 

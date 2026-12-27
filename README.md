@@ -16,8 +16,8 @@ Quick start:
 ```
 npm install
 python3 tools/relocate.py
-python3 schools/law/scripts/integrate.py
-python3 schools/law/scripts/build_site.py
+tools/build.sh nursing                      # validates its courses, then builds schools/nursing/site/
+python3 tools/test_page.py nursing          # drives the page in a browser (needs Playwright)
 ```
 
 Lessons are original educational content written for self-study; scores do not award credit, degrees or any

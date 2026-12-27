@@ -1,19 +1,66 @@
 # Status
 
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
 ## Live
 
-Nineteen schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages.
+Nineteen schools and the hub are live (see the table in HANDOFF.md). **The sources in `schools/` are ahead of the live
+pages:** the fixes of December 26 (next section) are built and tested but not published, because changing a live school
+needs the owner's yes.
 The newest is the Chemistry and Biochemistry Learning Foundation, live at
 https://cbaird26.github.io/learning-foundation/chemistry/
 (a folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer
 engineering, Nursing, Accounting, Psychology, Public health, Actuarial science, Architecture and Pharmacy) and listed on
 the hub. The hub's no-script intro and school list name all nineteen schools, and since Dec 25 so does the description
 that search engines show, which had stopped at twelve. Next: the owner has not chosen yet. Two things are waiting for the
-owner: the faults the live schools share (listed under Chemistry below) and a second fact check of Chemistry's nine
+owner: a yes to republish the live schools with the fixes in the next section, and a second fact check of Chemistry's nine
 graduate courses by a different AI (see the Chemistry log line of Dec 25 for why). The queue's next school is Earth and
 climate science (item 14).
+
+## Waiting for the owner: fixes to the live schools (December 26)
+
+Building Chemistry showed faults that every school had inherited from the first app; looking closer on December 26 showed
+more. They are fixed in the sources of all nineteen schools, and every page is rebuilt and tested. **Nothing here is live.**
+
+| What a learner meets on the live pages today | Where | The fix |
+| --- | --- | --- |
+| Worked examples show all their steps at once, though the page offers "Show next step"; the "Math keys" button does nothing; the tutor panel shows buttons that do not apply (Stop, Remove, Attach) | every school but theoretical physics | `[hidden] { display: none !important; }` in `app.css`. The first app was written for a host page that had this rule. On a page of its own, any rule that sets a `display` beats the browser's |
+| A strip of 8 pixels around the page | every school but theoretical physics | `body { margin: 0; }`, for the same reason |
+| Some questions never shuffle their choices: 638 of 40,409, with the right one always first in 236 | every school but Chemistry | `settleOrder` in `app_ex.js`: choices always shuffle, and go back to the written order, with a line that says so, when a solution or hint on the screen names a choice by its place. The results page and the error log list them in written order |
+| Answers refused for how they are typed: `1.8x10^-5`, `T_1T_2` or `T_{1}`, and in the four oldest schools `1,250` and `25%` | every school but Chemistry | `sciNorm`, `cleanNum` and the tokenizer in `checker.js` |
+| Tiny answers accepted when wrong (zero, the wrong sign, a power of ten off) for keys below about 1e-11 | every school but Chemistry | `closeTo` in `checker.js`: its fixed allowances shrink with the key |
+| Tables inside worked examples print as rows of pipes and dashes (138 passages) | every school but Chemistry | `mdx` in `app_core.js` |
+| Worksheets with negative answers cannot be filled in on an iPhone, whose number pad has no minus key (157 worksheets); a leading plus sign is refused | accounting, actuarial, architecture, pharmacy, psychology, public health | a "+/−" button under the worksheet; `money()` in `checker.js` |
+| Calculator fields that need a minus sign or a comma ask for the same number pad | actuarial, architecture, chemistry | `numType` in `app_tools.js`: only a field that cannot be negative asks for it |
+| Things that stick out of a 360-pixel screen: long formulas, long titles, week labels, long strings; nursing's grid questions | the fourteen schools older than public health | the formula routine and phone rules of the newest schools; nursing's grid questions become cards on a phone |
+| The right end of the Python editor and of the tutor's text box is cut off | every school | `textarea { box-sizing: border-box; }` |
+| Table headings forced into capitals (mL became ML, pH became PH) | every school but Chemistry | the rule is gone |
+| Ten worksheets and dosing questions that accept a wrong answer | actuarial A5-04, C6-12; architecture C11-05; nursing N5-08, N7-04; pharmacy T2-03, T9-05; psychology C8-08; public health E8 exam, E10-05 | the tolerance of each is now the rounding its prompt asks for |
+| One question whose choices named each other by place; one project table that printed raw | finance C20-03; actuarial P5 | reworded; its header row is on its own line |
+
+**How it was tested** (`tools/test_page.py`, every school, on the files that would go live): every one of the 40,409
+choice questions was drawn 24 times: all shuffle, and the right choice comes first about as often as chance says; all 215
+that name a choice by its place go back to the written order beside their explanation. At a width of 360 pixels, 16,902
+course, lesson, project and tool pages and 111,884 questions with their hints and solutions open were drawn, and nothing
+sticks out; the pages were drawn at 1,280 pixels too. All 157 worksheets with negative answers were filled in with the new
+key. Each school's own checker tests pass. The finals of all 82 pharmacy, 65 architecture and 85 chemistry courses score
+100% when answered with their keys, and the calculators of pharmacy and chemistry match their Python modules (226 and 385
+values). Each rebuilt page was compared with the live one block by block: only the style sheet, the grader, the app code and
+the courses named above differ.
+
+**To publish, after the owner's yes.** Run `tools/build.sh` for the school and copy the built page over `index.html`: in the
+hub repository for `accounting`, `actuarial-science`, `architecture`, `chemistry`, `economics`,
+`electrical-and-computer-engineering`, `mathematics`, `nursing`, `pharmacy`, `psychology` and `public-health`; in their own
+repositories for AI, coding, finance, medicine, metaphysics, neuroscience and theoretical physics (for physics,
+`export/index.html`; its data files are unchanged). Then check each live page, its worked examples first.
+
+**Law is not in the list.** Its live page has a course-funded tutor that was added in its own repository on November 5 and
+is not in this kit, so a page built from the kit would remove it; and the owner has asked that the law repository be left
+alone. The live law page has the same faults. The four files that change (`app.css`, `checker.js`, `app_core.js`,
+`app_ex.js`) stand in it word for word as they were in this kit, so they can be swapped in place without touching the
+tutor; a page patched that way was tested on December 26. One thing to know first:
+the change that lets that tutor write dollar amounts (`mathtext.js` in the live page) also breaks a formula in C9 week 1 and
+one in C9 week 4, where a `$` that ends a formula is followed by a digit.
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -690,30 +737,10 @@ time, then a separate reviewer agent for each course).
 | 7. Publish (owner's yes first) | done (Dec 25): published with the owner's yes ("Sure", to the question whether to publish Chemistry and Biochemistry and add it to the hub), as the folder `chemistry/` of the hub repository `learning-foundation` (commit `cfa1d72`): `index.html` is the tested build byte for byte, with `README.md` (every figure computed by `scripts/make_publish_readme.py`) and `THIRD-PARTY-NOTICES.md`. Live at https://cbaird26.github.io/learning-foundation/chemistry/ ; the Pages deployment succeeded in under a minute. Checked live by fetching the page and in a real browser on the owner's computer: the served file has the tested sha256, 85 courses list, structures draw, a fresh problem and a structure question open, Python runs (`chem.molar_mass` of caffeine), the tools open, no script error, no sideways scroll |
 | 8. Add to the hub | done (Dec 25): listed on the hub in the same commit, after Architecture (color `--c-chemistry` #33157e, dark #a0fffd, at least 14 OKLab units from every other school; a flask glyph named `flask`; key `chemlf`), with a README row, the no-script list and the page description |
 
-### Faults found while building this school that the live schools share (each fix there needs the owner's yes)
+### Faults found while building this school that the live schools share
 
-They are fixed in `schools/chemistry`. The owner was asked about the live schools on Dec 25, after Chemistry went live; do not touch those schools until the answer is yes.
-
-1. **The grader and very small answers** (`src/checker.js`, `closeTo`). A key smaller than 1e-12 accepted zero, the wrong
-   sign and anything up to 1e-12. Three reused questions are affected (two in high-school physics, H9-11 and H9-12, and
-   one in general biology, C12-06); three more with keys near 1e-11 are graded a few percent looser than stated.
-2. **Subscripted symbols typed side by side** (`src/checker.js`, the tokenizer; found by U3's reviewer on Dec 23). A
-   learner who types `T_1T_2`, `P_1V_1/T_1` or `T_{1}` in a formula answer is told "Cannot read properties of null
-   (reading '0')" and has to type the multiplication signs to be graded. No answer is graded wrongly; the message is
-   baffling. Every school with formula answers that use subscripted symbols has it.
-3. **Worksheets refuse a leading plus sign** (`money()` in `src/checker.js`; found by U2's reviewer on Dec 24). A learner
-   who types `+1` in a worksheet blank is told it is not a number. Every school with worksheets has it.
-4. **Some questions never shuffle their choices** (`citesPosition` in `src/app_ex.js`; found through U14's writer on Dec 24).
-   The page keeps the written order when a solution seems to name a choice by its place, and its pattern also matched
-   ordinary phrases such as "the second photon". In the ten finished chemistry courses 24 of 449 questions were caught,
-   and in 21 of them the right choice, typed first, sat on top every time. Fixed here (`tests/shuffle_test.py` measures
-   it: the right choice comes first in 24% of draws). The newer courses of the live schools are likely to have the same.
-5. **Tables and lists inside a worked example print as raw text** (`mdx` in `src/app_core.js`; found by U14's writer
-   on Dec 24). A worked example was rendered inline unless it held a code block, so a markdown table showed its pipes and
-   dashes. Fixed here; 67 worked-example parts are affected in this school, 5 of them tables. Every school whose worked
-   examples use a table or a bulleted list has it.
-6. Table headings forced into capitals; some loose tolerances in reused courses; the page title on a phone; worksheet
-   number pads without a minus key. (Cosmetic or minor; listed in the step 2 row above.)
+Fixed in the sources of every school on December 26, with others found on the way: see "Waiting for the owner: fixes to the
+live schools" near the top.
 
 ## Queue of future schools (one at a time, in this order)
 
@@ -972,3 +999,4 @@ They are fixed in `schools/chemistry`. The owner was asked about the live school
 - 2026-12-24 (evening): Chemistry and biochemistry: the writers of U13, U14, B2, B3, U5 and U9 were stopped by the usage limit at 18:38 New York time and resumed at 21:00. The page now shuffles every question that does not outright name a choice by its place (`tests/shuffle_test.py`).
 - 2026-12-25 (UTC): Chemistry and biochemistry: U13, U14, B2, B3 and U5 drafted and validated, and in review; U9 is being written. Worked examples now render tables and lists as blocks.
 - 2026-12-25: Chemistry and biochemistry published with the owner's yes: live at https://cbaird26.github.io/learning-foundation/chemistry/ (hub folder `chemistry/`, commit `cfa1d72`) and listed on the hub, which now says nineteen schools. **What the last hour before publishing taught:** the lead read the lessons whose reviewers had left a doubt, and found faults that the writer, the reviewer, the lead's first reading and the independent check had all passed: an aldol product drawn as the wrong diastereomer, a triene drawn in a form that cannot close, a selectivity explained backward in five places, a solubility 3.5 times too high, nine reading lines pointing to chapters a book does not have, a matrix row with no clear key. All fixed (`work/lead_checks.txt`, with sources). Two new audits came from it, `tests/stereo_audit.py` and `tests/scheme_balance.js`. The page's Method section and the README now say that no chemist has reviewed the school and that mistakes remain, most likely in the graduate courses. The most useful work left here is a second fact check of G1 to G9 by a different AI.
+- 2026-12-26: The faults that the live schools share are fixed in the sources of all nineteen schools and tested; nothing is republished yet (see "Waiting for the owner"). **What the day taught:** every school had been tested inside a wrapper, or without looking, so nobody noticed that the live pages lack a two-line style reset that the first app relied on: everything marked `hidden` showed, and every worked example gave away all its steps at once. Test the file that is served, with nothing around it, and look at it. The checks that found the rest are now in `tools/` and run on every school: `build.sh`, `test_grader.js`, `test_page.py`. A slow reading taken on a busy machine is no longer stored as a failure by the validator or the page builder.

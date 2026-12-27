@@ -29,6 +29,11 @@ def cell(v):
     if v != 0 and (abs(v) < 1e-4 or abs(v) >= 1e9):
         return ('%.9e' % v).replace('e-0', 'e-').replace('e+0', 'e').replace('e+', 'e')
     return ('%.10f' % v).rstrip('0').rstrip('.') if isinstance(v, float) else str(v)
+def tap_part(pg, tid):
+    """Tap a part of a drawn structure. The middle of a group's box can be empty (an ester is a T), so tap its first atom, as a learner would."""
+    part = pg.locator(f'svg.mol-hot .mol-hit[data-t="{tid}"]')
+    atom = part.locator('circle')
+    (atom.first if atom.count() else part).click(force=True)
 def answer(pg, st, key):
     t, a = st['type'], st['answer']
     if t in ('mc', 'ms'):
@@ -44,7 +49,7 @@ def answer(pg, st, key):
     elif t == 'code':
         pg.fill('textarea.code-ed', st['model'])
     elif t == 'mol':
-        for tid in (st['ids'] if st['select'] == 'all' else st['ids'][:1]): pg.click(f'svg.mol-hot .mol-hit[data-t="{tid}"]', force=True)
+        for tid in (st['ids'] if st['select'] == 'all' else st['ids'][:1]): tap_part(pg, tid)
     elif t == 'highlight':
         for i in a: pg.click(f'button.hl[data-h="{i}"]')
     elif t == 'order':

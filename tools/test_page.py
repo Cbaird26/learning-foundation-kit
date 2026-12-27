@@ -7,9 +7,11 @@
               whose solution or hint names a choice by its place goes back to the written order, and says so, when that text
               is on the screen; the results page and the error log list its choices in written order
   typing      1,250  25%  +1250  1.25x10^3  C_1C_2 and the like are read, and wrong values are still wrong
+  examples    a worked example opens with one step and shows the next on request; the "Math keys" button opens and closes the keys
   worksheets  every blank with a negative answer can be filled on a phone whose number pad has no minus key
   pages       every course, lesson and project page, calculator, simulator and practice exam: nothing sticks out sideways, no table
-              prints as raw text, no formula fails, and no field asks for a number pad that cannot type what it needs
+              prints as raw text, no formula fails, nothing marked hidden shows, no field is cut off, and none asks for a number pad that
+              cannot type what it needs
   --items     the same page checks on every question with its solution open (slower)
   --quick     two lessons per course instead of twelve
   --width N   the width of the screen, 360 if not given
@@ -48,6 +50,7 @@ window.T = (() => {
     try { A.startAiPractice(code, 1, items.map((x) => x.item)); } finally { A.go = go; }
     const key = Object.keys(A.sessions).filter((k) => /^ai-/.test(k)).pop(), s = A.sessions[key];
     delete A.sessions[key];
+    if (A.newQ) s.qs = items.map((x, i) => A.newQ(x, i));      // chemistry shuffles by its own rule, which treats tutor-made questions apart
     s.qs.forEach((q, i) => { q.key = items[i].key; q.lessonId = items[i].lessonId; q.ai = false; });
     return Object.assign(s, over || {});
   }
@@ -78,6 +81,16 @@ window.T = (() => {
     }
     const k = document.querySelector('.katex-error, .tex-fallback');
     if (k) bad.push('formula: ' + k.textContent.slice(0, 60));
+    // a field wider than the box it sits in: its right end is out of reach (a drop-down's own margin, 4 px, does not count)
+    document.querySelectorAll('input, textarea, select').forEach((e) => {
+      if (!e.offsetWidth || /^(radio|checkbox|file)$/.test(e.type)) return;
+      let p = e.parentElement; while (p && getComputedStyle(p).display === 'inline') p = p.parentElement;
+      const c = getComputedStyle(p), over = e.getBoundingClientRect().right - (p.getBoundingClientRect().right - parseFloat(c.paddingRight) - parseFloat(c.borderRightWidth));
+      if (over > 8 && !/auto|scroll/.test(c.overflowX)) bad.push('a field sticks out of its box by ' + Math.round(over) + ' px: ' + e.tagName + '#' + e.id + '.' + e.className);
+    });
+    const showing = [...document.querySelectorAll('[hidden]')].find((e) => getComputedStyle(e).display !== 'none');
+    if (showing) bad.push('marked hidden but showing: ' + showing.tagName + '#' + showing.id + '.' + showing.className);
+    if (document.body.getBoundingClientRect().left) bad.push('a margin around the page');
     // the number pad of a phone has digits and a decimal point, but no minus key and no comma
     document.querySelectorAll('main input[inputmode="decimal"]').forEach((e) => {
       if (e.matches('.tb-in, .je-num')) return;
@@ -155,6 +168,23 @@ CHOICES = r"""async ([code, draws]) => {
   return out;
 }"""
 
+STEPS = r"""async ([code, week]) => {
+  const { A, open } = window.T, bad = [];
+  location.hash = 'home'; await window.T.wait(30);
+  const h = 'lesson-' + code.toLowerCase() + '-' + String(week).padStart(2, '0'), mark = document.createElement('i');
+  mark.id = 'test-mark'; document.querySelector('main').appendChild(mark); location.hash = h;
+  for (let i = 0; i < 500 && (document.getElementById('test-mark') || !document.querySelector('.example')); i++) await window.T.wait(5);
+  document.querySelectorAll('.example').forEach((box, k) => {
+    const li = [...box.querySelectorAll('.steps > li')], seen = () => li.filter((e) => e.offsetHeight > 0).length, next = box.querySelector('[data-next]'), all = box.querySelector('[data-all]');
+    if (seen() !== 1) bad.push('example ' + (k + 1) + ' opens with ' + seen() + ' steps showing');
+    if (!next) return;
+    if (k % 2) { all.click(); if (seen() !== li.length) bad.push('example ' + (k + 1) + ': "Show all steps" shows ' + seen()); return; }
+    for (let i = 2; i <= li.length; i++) { next.click(); if (seen() !== i) bad.push('example ' + (k + 1) + ': step ' + i + ' does not appear'); }
+    if (!next.disabled) bad.push('example ' + (k + 1) + ': "Show next step" stays on after the last step');
+  });
+  return bad.map((x) => h + ' ' + x);
+}"""
+
 ERRORLOG = r"""async ([code, key]) => {
   const { A, session, all, open } = window.T, C = await A.loadCourse(code), x = all(C).find((y) => y.key === key);
   const s = session(code, [x], { kind: 'quiz', mode: 'quiz', unit: 1, code: code });
@@ -187,14 +217,18 @@ def run(pw, school):
     ctx = b.new_context(viewport={'width': WIDTH, 'height': 740}, is_mobile=WIDTH < 720, has_touch=True, device_scale_factor=1)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: fails.append('script error: ' + str(e)[:200]))
-    pg.on('console', lambda m: fails.append('console: ' + m.text[:200]) if m.type == 'error' and 'favicon' not in m.text and '404' not in m.text else None)
-    ok_hosts = r'data:|blob:|about:|https://fonts\.(googleapis|gstatic)\.com/|' + re.escape(base)
-    # the page asks Google Fonts for its two typefaces and does without them offline; it has no other business with the network
-    pg.route(re.compile(r'https://fonts\.(googleapis|gstatic)\.com/'), lambda r: r.fulfill(status=200, content_type='text/css', body=''))
-    if school == 'toe':      # the one school that loads KaTeX from a public library host instead of carrying it
-        pg.route(re.compile(r'https://cdnjs\.cloudflare\.com/.*/katex\.min\.js'), lambda r: r.fulfill(path=os.path.join(ROOT, 'node_modules', 'katex', 'dist', 'katex.min.js'), content_type='text/javascript'))
-        ok_hosts += r'|https://cdnjs\.cloudflare\.com/ajax/libs/KaTeX/'
-    pg.on('request', lambda r: fails.append('outside request: ' + r.url[:120]) if not re.match(ok_hosts, r.url) else None)
+    pg.on('console', lambda m: fails.append('console: ' + m.text[:200]) if m.type == 'error' and not re.search('favicon|404|ERR_FAILED', m.text) else None)
+    # the page asks Google Fonts for its two typefaces and does without them offline; theoretical physics, the oldest school, also loads
+    # KaTeX from a public library host instead of carrying it. Nothing else may leave this machine: it is stopped here and reported.
+    fonts, katex = re.compile(r'https://fonts\.(googleapis|gstatic)\.com/'), re.compile(r'https://cdnjs\.cloudflare\.com/ajax/libs/KaTeX/.*/katex\.min\.js')
+
+    def network(route):
+        url = route.request.url
+        if url.startswith((base, 'data:', 'blob:', 'about:')): route.continue_()
+        elif fonts.match(url): route.fulfill(status=200, content_type='text/css', body='')
+        elif school == 'toe' and katex.match(url): route.fulfill(path=os.path.join(ROOT, 'node_modules', 'katex', 'dist', 'katex.min.js'), content_type='text/javascript')
+        else: fails.append('outside request: ' + url[:120]); route.abort()
+    pg.route('**/*', network)
     pg.goto(base + os.path.basename(site[0]))
     pg.wait_for_function('!!window.ToEApp && !!window.ToEApp.renderSession && !!document.querySelector("main h1")', timeout=60000)
     pg.evaluate(JS)
@@ -224,6 +258,15 @@ def run(pw, school):
         if (' ok' in cls) != ok or (' info' in cls):
             fails.append('typed %r for %s: %s' % (typed, item['answer'], pg.inner_text('.feedback').replace('\n', ' ')[:140]))
 
+    # the button for math keys, and worked examples that open one step at a time
+    pg.evaluate('(c) => window.ToEApp.renderSession(window.T.session(c, [{ item: { type: "num", answer: "2", prompt: "Test", solution: "Test", hints: [] }, key: "x:p0", lessonId: c + "-01" }]))', ready[0])
+    shown = [pg.is_visible('#keypad')]
+    pg.click('#kp-toggle'); shown.append(pg.is_visible('#keypad')); pg.click('#kp-toggle'); shown.append(pg.is_visible('#keypad'))
+    if shown != [False, True, False]:
+        fails.append('the "Math keys" button: the keys are shown %s' % shown)
+    for c in ready[::max(1, len(ready) // 12)]:
+        fails += pg.evaluate(STEPS, [c, 1]) + pg.evaluate(STEPS, [c, 7])
+
     # worksheets
     sheets = pg.evaluate("""async (codes) => { const out = []; for (const c of codes) { const C = await window.ToEApp.loadCourse(c);
         window.T.all(C).forEach((x) => { if (x.item.type === 'table' && x.item.answer.some((a) => a < 0)) out.push([c, x.key]); }); } return out; }""", ready)
@@ -234,12 +277,17 @@ def run(pw, school):
             digits = repr(abs(v))[:-2] if repr(abs(v)).endswith('.0') else repr(abs(v))
             cell = 'input.tb-in[data-k="%d"]' % i
             if v < 0 and i == k:           # the first negative blank by tapping, the way a learner does it
-                pg.tap(cell); pg.keyboard.type(digits); pg.tap('#tb-sign')
+                pg.tap(cell)
+                if school == 'chemistry':       # its keys type a character at the caret
+                    pg.tap('[data-tbk="-"]'); pg.keyboard.type(digits)
+                else:
+                    pg.keyboard.type(digits); pg.tap('#tb-sign')
                 got = pg.evaluate('(q) => { const e = document.querySelector(q); return [e.value, document.activeElement === e]; }', cell)
-                if got != ['-' + digits, True]:
+                if [got[0].replace('\u2212', '-'), got[1]] != ['-' + digits, True]:
                     fails.append('%s: the sign key gives %s' % (key, got))
             else:                           # the others through the same button, by script
-                pg.evaluate("""([q, d, neg]) => { const e = document.querySelector(q); e.focus(); e.value = d; e.dispatchEvent(new Event('input', { bubbles: true })); if (neg) document.getElementById('tb-sign').click(); }""", [cell, digits, v < 0])
+                pg.evaluate("""([q, d, neg]) => { const e = document.querySelector(q); e.focus(); e.value = d; e.dispatchEvent(new Event('input', { bubbles: true })); if (neg) document.getElementById('tb-sign').click(); }""",
+                            [cell, '-' + digits if v < 0 and school == 'chemistry' else digits, v < 0 and school != 'chemistry'])
         pg.evaluate("document.getElementById('check').click()")
         if ' ok' not in (pg.get_attribute('.feedback', 'class') or ''):
             fails.append('%s: the right answers are refused: %s' % (key, pg.inner_text('.feedback').replace('\n', ' ')[:140]))

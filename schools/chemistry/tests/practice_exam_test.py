@@ -98,6 +98,11 @@ def quotas(weights, n):
     return q
 
 
+def tap_part(pg, tid):
+    """Tap a part of a drawn structure. The middle of a group's box can be empty (an ester is a T), so tap its first atom, as a learner would."""
+    part = pg.locator(f'svg.mol-hot .mol-hit[data-t="{tid}"]')
+    atom = part.locator('circle')
+    (atom.first if atom.count() else part).click(force=True)
 def answer(pg, st):
     t, a = st['type'], st['answer']
     if t in ('mc', 'ms'):
@@ -105,7 +110,7 @@ def answer(pg, st):
             pg.check(f'input[name="ch"][value="{v}"]')
     elif t == 'mol':
         for tid in (st['ids'] if st['select'] == 'all' else st['ids'][:1]):
-            pg.click(f'svg.mol-hot .mol-hit[data-t="{tid}"]', force=True)
+            tap_part(pg, tid)
     elif t == 'self':
         pg.click('#reveal'); pg.wait_for_timeout(150); pg.click('[data-self="yes"]')
     else:
