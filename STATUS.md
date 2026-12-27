@@ -45,7 +45,9 @@ explanation. At a width of 360 pixels, 18,148 course, lesson, project and tool p
 and solutions open were drawn, and nothing sticks out; the pages were drawn at 1,280 pixels too. All 211 worksheets with
 negative answers were filled in with the keys under them. Each school's own checker tests pass. The finals of all 82
 pharmacy, 65 architecture and 85 chemistry courses score 100% when answered with their keys, and the calculators of pharmacy
-and chemistry match their Python modules (226 and 385 values). Each rebuilt page was compared with the live one block by block: only the style sheet, the grader, the app code and
+and chemistry match their Python modules (226 and 385 values). Not finished on these builds: chemistry's long interface
+suite (`tests/ui_test.py`), stopped after half an hour with no fault reported; what it adds to the checks above is the
+fresh problems answered through the page. Each rebuilt page was compared with the live one block by block: only the style sheet, the grader, the app code and
 the courses named above differ.
 
 **To publish, after the owner's yes.** Run `tools/build.sh` for the school and copy the built page over `index.html`: in the
