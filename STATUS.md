@@ -19,6 +19,14 @@ review for the two geologist licensing exams; four extras (real measured records
 clicking a map, a section or a chart, Earth and climate tools, and fresh problems with new numbers); written by Claude with
 several helper agents at a time, each course checked by a different one. Publishing it still needs the owner's yes.
 
+| Step | State |
+| --- | --- |
+| 0 Research | done: `schools/earth/work/facts.md`, with dated sources and the terms of every real record |
+| 1 Design | done: `schools/earth/work/curriculum.py`; 89 courses, 43 of them new (H15, C1–C7, S1–S12, A1–A14, R1–R2, G1–G7), 45 taken from Chemistry and one from AI |
+| 2 Brief, example lesson and app with the four extras | next |
+| 3 Write, 4 review, 5 build, 6 test | to do |
+| 7 Publish, 8 hub | only with the owner's yes |
+
 One thing is waiting for the owner: a second fact check of Chemistry's nine graduate courses by a different AI (see the
 Chemistry log line of Dec 25 for why).
 
