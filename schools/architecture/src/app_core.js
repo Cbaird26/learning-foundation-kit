@@ -58,8 +58,10 @@
   }
   const md = (s, opts) => TX.renderMarkdown(s || '', tex, opts);
   const mdi = (s) => TX.renderInline(s || '', tex);
-  // short texts that may hold a code block (example problems and steps) get block rendering
-  const mdx = (s) => (/```/.test(s || '') ? md(s) : mdi(s));
+  // Short texts (example problems and steps) are rendered inline, which keeps a one-line step on one line, but a text that holds a code
+  // block, a table or a list needs block rendering, or its pipes and dashes print as themselves.
+  const BLOCKISH = /```|^\s*\|.*\|\s*$|^\s*([-*+]|\d+\.)\s+\S/m;
+  const mdx = (s) => (BLOCKISH.test(s || '') ? md(s) : mdi(s));
   Object.assign(App, { tex, md, mdi, mdx });
 
   // ---------- storage ----------
@@ -507,9 +509,9 @@
       '<p class="lesson-summary">' + (P ? mdi(P.overview) : esc(c.project)) + '</p>' +
       (P ? '<div class="prose">' +
         (P.goals.length ? '<h3>Goals</h3><ul>' + P.goals.map((g) => '<li>' + mdi(g) + '</li>').join('') + '</ul>' : '') +
-        '<h3>Plan</h3><ol>' + P.steps.map((s) => '<li>' + mdi(s) + '</li>').join('') + '</ol>' +
+        '<h3>Plan</h3><ol>' + P.steps.map((s) => '<li>' + mdx(s) + '</li>').join('') + '</ol>' +
         (P.materials && P.materials.length ? '<h3>Materials</h3>' + P.materials.map((m) => '<div class="panel" style="margin:10px 0;padding:12px 16px">' + md(m) + '</div>').join('') : '') +
-        '<h3>What to hand in</h3><ul>' + P.deliverables.map((s) => '<li>' + mdi(s) + '</li>').join('') + '</ul>' +
+        '<h3>What to hand in</h3><ul>' + P.deliverables.map((s) => '<li>' + mdx(s) + '</li>').join('') + '</ul>' +
         (P.safety ? '<blockquote><strong>Safety.</strong> ' + mdi(P.safety) + '</blockquote>' : '') +
         '<h3>Rubric</h3><p class="muted" style="font-family:var(--f-ui);font-size:var(--s-sm)">Tick each criterion your finished work meets.</p></div>' +
         '<ul class="rubric" style="margin-top:10px;max-width:68ch">' + P.rubric.map((r, i) => '<li><label><input type="checkbox" id="rub-' + i + '" data-rub="' + i + '"' + (st.rubric && st.rubric[i] ? ' checked' : '') + '><span>' + mdi(r) + '</span></label></li>').join('') + '</ul>' +

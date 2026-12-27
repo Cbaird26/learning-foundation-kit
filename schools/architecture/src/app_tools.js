@@ -27,7 +27,9 @@
 
   // ---------- the generic page ----------
   const fld = (id, label, attrs, help) => '<label class="sim-f"><span>' + label + '</span><input id="t-' + id + '" ' + attrs + '>' + (help ? '<small>' + help + '</small>' : '') + '</label>';
-  const nfld = (id, label, attrs, help) => fld(id, label, 'type="number" inputmode="decimal" ' + attrs, help);
+  // the number pad that a phone shows for inputmode="decimal" has no minus key, so only a field that cannot be negative asks for it
+  const numType = (attrs) => 'type="number" ' + (/min="[\d.]/.test(attrs || '') ? 'inputmode="decimal" ' : '');
+  const nfld = (id, label, attrs, help) => fld(id, label, numType(attrs) + attrs, help);
   const tfld = (id, label, attrs, help) => fld(id, label, 'type="text" autocomplete="off" spellcheck="false" ' + attrs, help);
   const area = (id, label, rows, help) => '<label class="sim-f sim-wide"><span>' + label + '</span><textarea id="t-' + id + '" rows="' + rows + '" spellcheck="false" autocomplete="off"></textarea>' + (help ? '<small>' + help + '</small>' : '') + '</label>';
   const sel = (id, label, opts, help) => '<label class="sim-f"><span>' + label + '</span><select id="t-' + id + '">' + opts.map((o) => '<option value="' + o[0] + '">' + esc(o[1]) + '</option>').join('') + '</select>' + (help ? '<small>' + help + '</small>' : '') + '</label>';

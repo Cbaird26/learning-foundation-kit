@@ -38,21 +38,27 @@
   }
   const POS_REFS = [
     /\b(first|second|third|fourth|fifth|last|1st|2nd|3rd|4th)\s+(choice|option|answer|statement|distractor|one)s?\b/i,
-    /\bthe\s+(second|third|fourth|fifth)\b(?![\s-]+(derivative|term|power|root|order|law|quadrant|row|column|step|case|equation|method|week|part|digit|kind|moment|component|condition|coefficient|line|example|postulate|integral|factor|index|variable|year|time|bianchi))/i,
+    /\bthe\s+(second|third|fourth|fifth)\b(?![\s-]+(derivative|term|power|root|order|law|quadrant|row|column|step|case|equation|method|week|part|digit|kind|moment|component|condition|coefficient|line|example|postulate|integral|factor|index|variable|year|time|bianchi|amendment|trimester|quarter|quartile|premise|stage|half|edition|person|month|circuit|world|restatement|ventricle))/i,
     /\bthe first (has|is|gives|uses|says|claims|treats|confuses|reverses)\b/i,
     /\b(choice|option)s?\s*\(?([A-E]|[1-5])\)?(?![\w'])/,
   ];
-  function citesPosition(it) {
-    const txt = [it.solution || ''].concat(it.hints || []).join(' ');
-    return POS_REFS.some((re) => re.test(txt));
+  const namesPlace = (t) => POS_REFS.some((re) => re.test(t || ''));
+  // Choices are shuffled every time. When a solution or a hint on the screen names a choice by its place ("the second statement"),
+  // the choices go back to the order in which they were written, so that the words, the screen and the tutor agree.
+  function settleOrder(s, q) {
+    const it = q.item, sol = q.solShown || (q.done && s.mode === 'quiz' && q.showSol);
+    const back = (sol && namesPlace(it.solution)) || (it.hints || []).slice(0, q.hintsShown).some(namesPlace);
+    if (back && q.order.some((c, k) => c !== k)) { q.order = it.choices.map((_, i) => i); q.moved = true; }
   }
+  // The same choices in written order, for the results page and the error log, which show an explanation without the choices.
+  const writtenChoices = (it) => ((it.type === 'mc' || it.type === 'ms') && namesPlace(it.solution)
+    ? '<ol class="written-choices" type="A">' + it.choices.map((c) => '<li>' + mdi(c) + '</li>').join('') + '</ol>' : '');
   function newQ(x, n) {
     const q = { item: x.item, key: x.key, lessonId: x.lessonId, generated: !!x.generated, ai: !!x.ai, n: n, attempts: 0, first: null,
       correct: false, done: false, hintsShown: 0, solShown: false, given: x.item.type === 'ms' ? [] : '', self: null };
-    // shuffle choices, except where a hint or the solution refers to them by position
+    // shuffle the choices; settleOrder puts them back where a hint or the solution refers to them by position
     if (q.item.type === 'mc' || q.item.type === 'ms') {
-      const ids = q.item.choices.map((_, i) => i);
-      q.order = citesPosition(q.item) ? ids : shuffle(ids);
+      q.order = shuffle(q.item.choices.map((_, i) => i));
     }
     return q;
   }
@@ -161,7 +167,9 @@
     let area = '';
     if (it.type === 'mc' || it.type === 'ms') {
       const multi = it.type === 'ms';
+      settleOrder(s, q);
       area = '<fieldset class="choices" style="border:0;padding:0;margin:0"><legend class="sr-only">Choices</legend>' + (multi ? '<p class="faint" style="font-size:var(--s-xs)">Select every correct choice.</p>' : '') +
+        (q.moved ? '<p class="faint" style="font-size:var(--s-xs)">The choices are now in the order the explanation uses.</p>' : '') +
         q.order.map((ci, k) => {
           const sel = multi ? q.given.indexOf(ci) >= 0 : q.given === ci;
           let cls = sel ? ' sel' : '';
@@ -415,7 +423,7 @@
         (q.first ? '' : q.skipped ? '<span class="chip">Skipped</span>' : (q.hintsShown || q.solShown) && s.mode === 'practice' ? '<span class="chip">Used help</span>' : '') + '</summary><div class="rb">' +
         '<div>' + md(q.item.prompt) + '</div><div class="faint" style="font-family:var(--f-ui);font-size:var(--s-xs)">Your answer: ' + givenHtml(q) + '</div>' +
         '<div class="faint" style="font-family:var(--f-ui);font-size:var(--s-xs)">Correct answer: ' + correctHtml(q.item) + '</div>' +
-        '<div class="solution"><span class="lab">' + (q.item.type === 'self' ? 'Model answer' : 'Solution') + '</span><div>' + md(q.item.solution) + '</div></div></div></details>';
+        '<div class="solution"><span class="lab">' + (q.item.type === 'self' ? 'Model answer' : 'Solution') + '</span><div>' + writtenChoices(q.item) + md(q.item.solution) + '</div></div></div></details>';
     }).join('');
     App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="' + s.back + '">← ' + esc(s.code ? s.code + ' ' + c.title : 'Back') + '</a></div>' +
       '<div class="ex-card results"><span class="eyebrow">' + esc(s.title.replace(/\$[^$]*\$/g, '…')) + '</span><div class="row" style="align-items:flex-end;gap:16px"><span class="score-big">' + pct + '%</span><span class="muted tnum">' + r.right + ' of ' + r.n + ' right first time</span></div>' +
@@ -531,7 +539,7 @@
     else if (it) {
       problem = md(it.prompt);
       answerLine = '<div class="row" style="font-size:var(--s-xs)"><span class="faint">You answered:</span><span>' + (giv ? tex(giv) : e.given ? (it.type === 'mc' || it.type === 'ms' ? mdi(e.given) : esc(e.given)) : '<em>blank</em>') + '</span><span class="faint">Correct:</span><span>' + correctHtml(it) + '</span></div>';
-      solution = md(it.solution);
+      solution = writtenChoices(it) + md(it.solution);
     } else problem = '<em>This problem is no longer available.</em>';
     return '<div class="eitem' + (due ? ' due' : '') + '"><div class="row"><a class="code-tag" href="#course-' + hashCode(e.code) + '">' + e.code + '</a>' +
       (w ? '<a href="#lesson-' + hashCode(e.code) + '-' + pad2(w) + '" style="font-size:var(--s-xs)">Week ' + w + '</a>' : '') + '<span class="faint" style="font-size:var(--s-xs)">' + App.fmtDate(e.ts) + ' · ' + esc({ practice: 'practice', quiz: 'quiz', midterm: 'midterm', final: 'final', challenge: 'course challenge', retry: 'retry', manual: 'your own work' }[e.kind] || e.kind) + '</span><span class="spacer"></span>' +

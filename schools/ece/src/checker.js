@@ -113,6 +113,7 @@
   // ---------- tokenizer ----------
   function normalize(s) {
     s = String(s == null ? '' : s);
+    s = s.replace(/_\{([A-Za-z0-9]+)\}/g, '_$1');      // a subscript typed the TeX way, T_{1}, is T_1
     s = s.replace(/\$/g, '').replace(/\\left|\\right/g, '').replace(/\\cdot|\\times/g, '*').replace(/\\pi/g, 'pi')
       .replace(/\\sqrt/g, 'sqrt').replace(/\\(sin|cos|tan|ln|log|exp|arcsin|arccos|arctan|sinh|cosh|tanh|sec|csc|cot)/g, '$1')
       .replace(/\\(alpha|beta|gamma|delta|epsilon|theta|lambda|mu|nu|rho|sigma|tau|phi|omega|psi|chi|xi|eta|zeta|kappa)/g, '$1')
@@ -140,7 +141,10 @@
         i += m[0].length; continue;
       }
       if (/[A-Za-z_]/.test(c)) {
-        const m = /^[A-Za-z]+(_\{?[A-Za-z0-9]+\}?)?[A-Za-z]*/.exec(s.slice(i));
+        // a run of letters with any number of subscripts, so that symbols typed side by side stay in one run for splitIdent to cut
+        // at the names it knows: T_1T_2 is T_1 times T_2, P_1V_1 is P_1 times V_1, k_BT is k_B times T
+        const m = /^[A-Za-z]+(?:_\{?[A-Za-z0-9]+\}?[A-Za-z]*)*/.exec(s.slice(i));
+        if (!m) throw new Error('Unexpected "_": a subscript follows a letter, as in T_1');
         let run = m[0];
         i += run.length;
         if (run === 'log') { // log2(8), log10(x): digits right after log name the base
@@ -170,8 +174,10 @@
       let best = '';
       for (const n of names) if (n.length > best.length && rest.startsWith(n)) best = n;
       if (!best) {
-        // variable with subscript like v_0 not in names → keep whole
-        const sm = /^([A-Za-z])_([A-Za-z0-9]+)/.exec(rest);
+        // a subscripted symbol that is not a known name: its subscript is a number or a word, not both, so that the next symbol is not
+        // swallowed (T_1T_2 with neither known is still T_1 then T_2)
+        const sm = /^([A-Za-z])_(\d+|[A-Za-z]+)/.exec(rest);
+        if (!sm && rest[0] === '_') throw new Error('Unexpected "_": a subscript follows a letter, as in T_1');
         best = sm ? sm[0] : rest[0];
       }
       rest = rest.slice(best.length);
@@ -370,22 +376,34 @@
   }
   // finance-friendly number input: thousands separators (1,234,567.89) are dropped, and a trailing % means
   // hundredths unless the item's unit is % (then the % is just the unit and is removed by stripLead)
+  // scientific notation the way people type it: 1.8x10^-5 and 1.8 X 10^-5 (a letter for the times sign), 1.8×10⁻⁵ (raised digits)
+  const SUP = { '\u2070': '0', '\u00b9': '1', '\u00b2': '2', '\u00b3': '3', '\u2074': '4', '\u2075': '5', '\u2076': '6', '\u2077': '7', '\u2078': '8', '\u2079': '9', '\u207a': '+', '\u207b': '-' };
+  function sciNorm(s) {
+    return String(s).replace(/(\d)\s+[eE](?=[-+\u2212]\d)/g, '$1e').replace(/(\d|\.)\s*[xX]\s*(?=10\s*(\^|[\u2070\u00b9\u00b2\u00b3\u2074-\u2079\u207a\u207b]))/g, '$1*')
+      .replace(/[\u2070\u00b9\u00b2\u00b3\u2074-\u2079\u207a\u207b]+/g, (m) => '^(' + m.split('').map((c) => SUP[c]).join('') + ')');
+  }
   function cleanNum(s, item) {
-    s = String(s == null ? '' : s).trim().replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
+    s = sciNorm(stripLead(String(s == null ? '' : s).trim(), item)).replace(/(\d),(?=\d{3}(?!\d))/g, '$1');   // the unit comes off first: cm² is a unit, not a power
     if (!(item && String(item.unit || '').trim() === '%') && /%\s*$/.test(s)) s = '(' + s.replace(/%\s*$/, '') + ')/100';
     return s;
   }
   function tolOf(item) {
     const t = item && item.tol != null ? String(item.tol).trim() : '';
-    if (!t) return { rel: 1e-6, abs: 1e-9 };
+    if (!t) return { rel: 1e-6, abs: 1e-9, dflt: true };
     if (t.endsWith('%')) return { rel: parseFloat(t) / 100, abs: 0 };
     return { rel: 0, abs: parseFloat(t) };
   }
+  // closeTo(got, key, tol). The small fixed allowances that suit ordinary numbers (1e-12 for rounding in the arithmetic, 1e-9
+  // where an item states no tolerance) must shrink with a tiny key: left fixed, they would mark any answer right when the
+  // key is 2.4e-13, zero and the wrong sign included. A key of exactly zero keeps them, so that sin(pi) still counts as 0.
   function closeTo(a, b, tol) {
     if (!isFinite(a.re) || !isFinite(b.re)) return a.re === b.re && isReal(a) && isReal(b);
     const d = Math.hypot(a.re - b.re, a.im - b.im);
-    const scale = Math.max(cabs(a), cabs(b));
-    return d <= Math.max(tol.abs, tol.rel * scale, 1e-12);
+    const ks = cabs(b), scale = Math.max(cabs(a), ks);
+    const abs = tol.dflt && ks > 0 ? Math.min(tol.abs, 1e-3 * ks) : tol.abs;
+    const floor = ks > 0 ? Math.min(1e-12, 1e-6 * ks) : 1e-12;
+    // the last term is room for the binary arithmetic alone: a key of 23.505 graded to 0.005 must accept 23.51 and 23.50
+    return d <= Math.max(abs, tol.rel * scale, floor) + 1e-12 * scale;
   }
   function valueOf(str, item) {
     const tree = parse(stripLead(str, item), { vars: [] });

@@ -70,7 +70,8 @@ def run_requests(reqs, use_cache=True):
         cp = f'{CACHE}/{k}.json'
         if use_cache and os.path.exists(cp):
             try:
-                out[i] = json.load(open(cp)); continue
+                out[i] = json.load(open(cp))
+                if out[i].get('wall_ms', 0) < 3000: continue      # a slow reading is taken again: the machine may have been busy
             except Exception:
                 pass
         todo.append((i, k))

@@ -55,7 +55,9 @@
   function loadAll() { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); return s && typeof s === 'object' ? s : {}; } catch (e) { return {}; } }
   function saveOne(name, p) { try { const all = loadAll(); all[name] = p; localStorage.setItem(KEY, JSON.stringify(all)); } catch (e) { /* storage unavailable */ } }
   const fld = (id, label, attrs, help) => '<label class="sim-f"><span>' + label + '</span><input id="x-' + id + '" ' + attrs + '>' + (help ? '<small>' + help + '</small>' : '') + '</label>';
-  const nfld = (id, label, attrs, help) => fld(id, label, 'type="number" inputmode="decimal" ' + attrs, help);
+  // the number pad that a phone shows for inputmode="decimal" has no minus key, so only a field that cannot be negative asks for it
+  const numType = (attrs) => 'type="number" ' + (/min="[\d.]/.test(attrs || '') ? 'inputmode="decimal" ' : '');
+  const nfld = (id, label, attrs, help) => fld(id, label, numType(attrs) + attrs, help);
   const sel = (id, label, opts, help) => '<label class="sim-f"><span>' + label + '</span><select id="x-' + id + '">' + opts.map((o) => '<option value="' + o[0] + '">' + esc(o[1]) + '</option>').join('') + '</select>' + (help ? '<small>' + help + '</small>' : '') + '</label>';
   const val = (id) => $('#x-' + id).value;
   const setv = (id, v) => { $('#x-' + id).value = v == null ? '' : v; };

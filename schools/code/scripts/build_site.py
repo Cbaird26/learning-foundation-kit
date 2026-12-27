@@ -78,17 +78,21 @@ def mark_runnable(courses):
     with ThreadPoolExecutor(4) as pool:
         cout = dict(zip(todo, pool.map(_cpython_out, todo)))
     clean = [b for b in todo if cout[b] is not None]
+    slow = set()
     if clean:
         sys.path.insert(0, f'{ROOT}/toolkit')
         from pycheck import run_requests
-        for b, r in zip(clean, run_requests([{'mode': 'run', 'src': b, 'stdin': None, 'limit': 6000} for b in clean])):
+        ask = lambda bs: run_requests([{'mode': 'run', 'src': b, 'stdin': None, 'limit': 6000} for b in bs])
+        for b, r in zip(clean, ask(clean)):
+            if r.get('result') == 'timeout':      # the machine may have been busy: ask once more, and never store the answer
+                slow.add(key(b)); r = ask([b])[0]
             same = r.get('result') == 'ok' and (r.get('out', '') == cout[b] or bool(VOLATILE.search(b)))
             cache[key(b)] = same
             if not same:
                 print('no Try it (browser differs):', b.splitlines()[0][:70], '|', (r.get('tb') or r.get('out') or '').strip().splitlines()[-1:])
     for b in todo:
         cache.setdefault(key(b), False)
-    json.dump(cache, open(RUNCACHE, 'w'))
+    json.dump({k: v for k, v in cache.items() if v or k not in slow}, open(RUNCACHE, 'w'))
     def mark(t):
         return FENCE.sub(lambda m: ('```python-run\n' if cache.get(key(m.group(1))) else '```python\n') + m.group(1) + '```', t or '')
     for d in courses:

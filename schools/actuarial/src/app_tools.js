@@ -44,7 +44,9 @@
 
   // ---------- the generic page ----------
   const fld = (id, label, attrs, help) => '<label class="sim-f"><span>' + label + '</span><input id="t-' + id + '" ' + attrs + '>' + (help ? '<small>' + help + '</small>' : '') + '</label>';
-  const nfld = (id, label, attrs, help) => fld(id, label, 'type="number" inputmode="decimal" ' + attrs, help);
+  // the number pad that a phone shows for inputmode="decimal" has no minus key, so only a field that cannot be negative asks for it
+  const numType = (attrs) => 'type="number" ' + (/min="[\d.]/.test(attrs || '') ? 'inputmode="decimal" ' : '');
+  const nfld = (id, label, attrs, help) => fld(id, label, numType(attrs) + attrs, help);
   const sel = (id, label, opts, help) => '<label class="sim-f"><span>' + label + '</span><select id="t-' + id + '">' + opts.map((o) => '<option value="' + o[0] + '">' + esc(o[1]) + '</option>').join('') + '</select>' + (help ? '<small>' + help + '</small>' : '') + '</label>';
   const rateKinds = [['eff', 'annual effective'], ['nom', 'nominal, convertible each period']];
   const perYear = [['1', '1 (annual)'], ['2', '2 (semiannual)'], ['4', '4 (quarterly)'], ['12', '12 (monthly)']];
@@ -305,7 +307,7 @@
     name: 'yield', title: 'Yield curves',
     summary: 'Turn annual spot rates into one-year forward rates, value cash flows with the yield curve, and find the single yield that gives the same price.',
     defaults: { spots: '3.0, 3.4, 3.7, 3.9, 4.0', cfs: '5, 5, 5, 5, 105' },
-    form: '<div class="sim-row">' + fld('spots', 'Spot rates for years 1, 2, … (%)', 'type="text" inputmode="decimal"', 'annual effective, separated by commas') + fld('cfs', 'Cash flows at years 1, 2, … (\u0024)', 'type="text" inputmode="decimal"', 'separated by commas') + '</div>',
+    form: '<div class="sim-row">' + fld('spots', 'Spot rates for years 1, 2, … (%)', 'type="text" autocomplete="off" spellcheck="false"', 'annual effective, separated by commas') + fld('cfs', 'Cash flows at years 1, 2, … (\u0024)', 'type="text" autocomplete="off" spellcheck="false"', 'separated by commas') + '</div>',
     help: ['## Spot and forward rates', '',
       'The spot rate $s_t$ is the annual effective yield of a zero-coupon bond maturing at time $t$, so a payment at time $t$ is worth $(1+s_t)^{-t}$ today. The one-year forward rate from $t-1$ to $t$ is', '',
       '$$f_t = \\frac{(1+s_t)^t}{(1+s_{t-1})^{t-1}} - 1,$$', '',

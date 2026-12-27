@@ -58,8 +58,10 @@
   }
   const md = (s, opts) => TX.renderMarkdown(s || '', tex, opts);
   const mdi = (s) => TX.renderInline(s || '', tex);
-  // short texts that may hold a code block (example problems and steps) get block rendering
-  const mdx = (s) => (/```/.test(s || '') ? md(s) : mdi(s));
+  // Short texts (example problems and steps) are rendered inline, which keeps a one-line step on one line, but a text that holds a code
+  // block, a table or a list needs block rendering, or its pipes and dashes print as themselves.
+  const BLOCKISH = /```|^\s*\|.*\|\s*$|^\s*([-*+]|\d+\.)\s+\S/m;
+  const mdx = (s) => (BLOCKISH.test(s || '') ? md(s) : mdi(s));
   Object.assign(App, { tex, md, mdi, mdx });
 
   // ---------- storage ----------
@@ -229,6 +231,31 @@
   App.render = render;
   App.rerender = () => { const h = current(); if (!/^(practice|quiz|midterm|final|challenge|start|retry|ai)/.test(h)) render(); };
   App.mount = (html) => { main().innerHTML = html; window.scrollTo(0, 0); };
+  // A long inline formula (one that KaTeX cannot break, such as a square root over a sum) can stick out past the right
+  // edge of a phone screen. Such a formula gets the class katex-wide and scrolls sideways in its own box instead.
+  // Checked after every change to the page and after a resize.
+  function fitMath() {
+    const root = main();
+    if (!root) return;
+    const ks = Array.from(root.querySelectorAll('.katex')).filter((k) => !k.closest('.katex-display'));
+    ks.forEach((k) => k.classList.remove('katex-wide'));          // all writes first, then all reads: one layout
+    const wide = ks.filter((k) => {
+      let box = k.parentElement;
+      while (box && getComputedStyle(box).display.indexOf('inline') === 0) box = box.parentElement;
+      if (!box || !box.clientWidth) return false;
+      const edge = box.getBoundingClientRect().left + box.clientWidth;   // the content's right edge, without a scrollbar
+      return k.getBoundingClientRect().right > edge + 1;
+    });
+    wide.forEach((k) => k.classList.add('katex-wide'));
+  }
+  let fitQueued = false;
+  const queueFit = () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitMath(); }); };
+  if (window.MutationObserver) {
+    const start = () => { const m = main(); if (m) new MutationObserver(queueFit).observe(m, { childList: true, subtree: true }); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  }
+  window.addEventListener('resize', queueFit);
+  if (document.fonts) { document.fonts.ready.then(queueFit); if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', queueFit); }   // widths change when the math fonts arrive
   App.toast = (t) => {
     let el = $('#toast');
     if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
@@ -482,9 +509,9 @@
       '<p class="lesson-summary">' + (P ? mdi(P.overview) : esc(c.project)) + '</p>' +
       (P ? '<div class="prose">' +
         (P.goals.length ? '<h3>Goals</h3><ul>' + P.goals.map((g) => '<li>' + mdi(g) + '</li>').join('') + '</ul>' : '') +
-        '<h3>Plan</h3><ol>' + P.steps.map((s) => '<li>' + mdi(s) + '</li>').join('') + '</ol>' +
+        '<h3>Plan</h3><ol>' + P.steps.map((s) => '<li>' + mdx(s) + '</li>').join('') + '</ol>' +
         (P.materials && P.materials.length ? '<h3>Materials</h3>' + P.materials.map((m) => '<div class="panel" style="margin:10px 0;padding:12px 16px">' + md(m) + '</div>').join('') : '') +
-        '<h3>What to hand in</h3><ul>' + P.deliverables.map((s) => '<li>' + mdi(s) + '</li>').join('') + '</ul>' +
+        '<h3>What to hand in</h3><ul>' + P.deliverables.map((s) => '<li>' + mdx(s) + '</li>').join('') + '</ul>' +
         (P.safety ? '<blockquote><strong>Safety.</strong> ' + mdi(P.safety) + '</blockquote>' : '') +
         '<h3>Rubric</h3><p class="muted" style="font-family:var(--f-ui);font-size:var(--s-sm)">Tick each criterion your finished work meets.</p></div>' +
         '<ul class="rubric" style="margin-top:10px;max-width:68ch">' + P.rubric.map((r, i) => '<li><label><input type="checkbox" id="rub-' + i + '" data-rub="' + i + '"' + (st.rubric && st.rubric[i] ? ' checked' : '') + '><span>' + mdi(r) + '</span></label></li>').join('') + '</ul>' +

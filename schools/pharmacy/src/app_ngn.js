@@ -165,7 +165,8 @@
         }).join('') + '</tr>';
       }).join('');
       return '<p class="faint ngn-help">Fill in each blank cell with a number. Commas are fine; write a negative number as -300 or (300).</p>' +
-        '<div class="tb-wrap"><table class="tb"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+        '<div class="tb-wrap"><table class="tb"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
+        (q.done ? '' : '<div class="tb-keys"><button type="button" class="btn btn-sm" id="tb-sign" aria-label="Change the sign of the cell you are typing in">+/\u2212</button><span class="faint">changes the sign of the cell you are typing in</span></div>');
     }
     return '';
   }
@@ -208,7 +209,25 @@
       $$('select.je-a').forEach((sel) => sel.addEventListener('change', () => { q.given[+sel.dataset.r].a = sel.value === '' ? '' : +sel.value; }));
       $$('input.je-d,input.je-c').forEach((inp) => inp.addEventListener('input', () => { q.given[+inp.dataset.r][inp.classList.contains('je-d') ? 'd' : 'c'] = inp.value; tot(); }));
     } else if (it.type === 'table') {
-      $$('input.tb-in').forEach((inp) => inp.addEventListener('input', () => { q.given[+inp.dataset.k] = inp.value; }));
+      let cell = null;
+      $$('input.tb-in').forEach((inp) => {
+        inp.addEventListener('input', () => { q.given[+inp.dataset.k] = inp.value; });
+        inp.addEventListener('focus', () => { cell = inp; });
+      });
+      // a phone's number pad has no minus key
+      const sign = $('#tb-sign');
+      if (sign) {
+        sign.addEventListener('pointerdown', (e) => e.preventDefault());   // the cell keeps the focus, so the number pad stays open
+        sign.addEventListener('click', () => {
+          const inp = cell || $('input.tb-in');
+          if (!inp || inp.disabled) return;
+          const v = inp.value.trim();
+          inp.value = /^[-\u2212]/.test(v) ? v.slice(1).trim() : '-' + v.replace(/^\+/, '');
+          q.given[+inp.dataset.k] = inp.value;
+          inp.focus();
+          try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) { /* not every input type has a caret */ }
+        });
+      }
     } else if (it.type === 'hotspot') {
       const d = it.drawing, t = Math.max(d.w, d.h) / 64;
       const clamp = (v, hi) => Math.max(0, Math.min(hi, v));
