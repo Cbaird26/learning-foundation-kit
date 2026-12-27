@@ -23,7 +23,7 @@ several helper agents at a time, each course checked by a different one. Publish
 | --- | --- |
 | 0 Research | done: `schools/earth/work/facts.md`, with dated sources and the terms of every real record |
 | 1 Design | done: `schools/earth/work/curriculum.py`; 89 courses, 43 of them new (H15, C1–C7, S1–S12, A1–A14, R1–R2, G1–G7), 45 taken from Chemistry and one from AI |
-| 2 Brief, example lesson and app with the four extras | next |
+| 2 Brief, example lesson and app with the four extras | under way. Done: the in-page `earth` module (188 functions, `tests/earth_test.py`, `tests/earth_browser.py`), 23 real records (`src/records.json`), coastlines and plate boundaries (`src/geo.js`), the drawing language for maps, sections, charts and weather maps (`toolkit/drawfmt.py`, `src/app_draw.js`, `tests/drawings/gallery.txt`), the validator. To do: the rest of the app's rebranding, the tools, the fresh-problem generators, the practice exams, the brief, the review guide and the example lesson |
 | 3 Write, 4 review, 5 build, 6 test | to do |
 | 7 Publish, 8 hub | only with the owner's yes |
 
