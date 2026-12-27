@@ -1,28 +1,28 @@
 # Status
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 ## Live
 
-Nineteen schools and the hub are live (see the table in HANDOFF.md). **The sources in `schools/` are ahead of the live
-pages:** the fixes of December 26 (next section) are built and tested but not published, because changing a live school
-needs the owner's yes.
+Nineteen schools and the hub are live (see the table in HANDOFF.md). Their sources in `schools/` match the live pages, with
+one exception: the live law page also holds a tutor that is not in this kit (next section).
 The newest is the Chemistry and Biochemistry Learning Foundation, live at
 https://cbaird26.github.io/learning-foundation/chemistry/
 (a folder of the hub repository `learning-foundation`, like Mathematics, Economics, Electrical and computer
 engineering, Nursing, Accounting, Psychology, Public health, Actuarial science, Architecture and Pharmacy) and listed on
 the hub. The hub's no-script intro and school list name all nineteen schools, and since Dec 25 so does the description
-that search engines show, which had stopped at twelve. Next: the owner has not chosen yet. Two things are waiting for the
-owner: a yes to republish the live schools with the fixes in the next section, and a second fact check of Chemistry's nine
+that search engines show, which had stopped at twelve. Next: the owner has not chosen yet. One thing is waiting for the
+owner: a second fact check of Chemistry's nine
 graduate courses by a different AI (see the Chemistry log line of Dec 25 for why). The queue's next school is Earth and
 climate science (item 14).
 
-## Waiting for the owner: fixes to the live schools (December 26)
+## Done: fixes to the live schools (found December 25–26, published December 27)
 
 Building Chemistry showed faults that every school had inherited from the first app; looking closer on December 26 showed
-more. They are fixed in the sources of all nineteen schools, and every page is rebuilt and tested. **Nothing here is live.**
+more. They are fixed in all nineteen schools; the owner said yes on December 27 and all nineteen pages were republished that
+day, byte for byte the pages that had been tested.
 
-| What a learner meets on the live pages today | Where | The fix |
+| What a learner met on the live pages until December 27 | Where | The fix |
 | --- | --- | --- |
 | All 23,365 worked examples with more than one step show every step at once, though the page offers "Show next step"; the "Math keys" button does nothing; the tutor panel shows buttons that do not apply (Stop, Remove, Attach) | every school but theoretical physics | `[hidden] { display: none !important; }` in `app.css`. The first app was written for a host page that had this rule. On a page of its own, any rule that sets a `display` beats the browser's |
 | A strip of 8 pixels around the page | every school but theoretical physics | `body { margin: 0; }`, for the same reason |
@@ -50,19 +50,13 @@ suite (`tests/ui_test.py`), stopped after half an hour, before it reports anythi
 the fresh problems answered through the page. Each rebuilt page was compared with the live one block by block: only the
 style sheet, the grader, the app code and the courses named above differ.
 
-**To publish, after the owner's yes.** Run `tools/build.sh` for the school and copy the built page over `index.html`: in the
-hub repository for `accounting`, `actuarial-science`, `architecture`, `chemistry`, `economics`,
-`electrical-and-computer-engineering`, `mathematics`, `nursing`, `pharmacy`, `psychology` and `public-health`; in their own
-repositories for AI, coding, finance, medicine, metaphysics, neuroscience and theoretical physics (for physics,
-`export/index.html`; its data files are unchanged). Then check each live page, its worked examples first.
-
-**Law is not in the list.** Its live page has a course-funded tutor that was added in its own repository on November 5 and
-is not in this kit, so a page built from the kit would remove it; and the owner has asked that the law repository be left
-alone. The live law page has the same faults. The four files that change (`app.css`, `checker.js`, `app_core.js`,
-`app_ex.js`) stand in it word for word as they were in this kit, so they can be swapped in place without touching the
-tutor; a page patched that way was tested on December 26. One thing to know first: the change that lets that tutor write
-dollar amounts (`mathtext.js` in the live page) also breaks a formula in C9 week 1 and
-one in C9 week 4, where a `$` that ends a formula is followed by a digit.
+**Law is a special case.** Its live page has a course-funded tutor that was added in its own repository on November 5 and
+is not in this kit, so **a page built from the kit would remove the tutor: never copy it over the live law page.** On
+December 27 the owner asked for the fixes and for the tutor to stay. The four files that changed (`app.css`, `checker.js`,
+`app_core.js`, `app_ex.js`) stood in the live page word for word as they were in this kit, so they were swapped in place;
+do the same next time, and run the repository's own tests (`test_*.cjs`, `test_local_server.py`) before publishing. The
+live page's `mathtext.js` differs too: it lets the tutor write dollar amounts, so a `$` that ends a formula must not follow
+a space or stand before a digit. Two lines of C9 (weeks 1 and 4) broke that rule and were reworded, here and there.
 
 ## Done: AI Learning Foundation (`schools/ai`)
 
@@ -741,8 +735,8 @@ time, then a separate reviewer agent for each course).
 
 ### Faults found while building this school that the live schools share
 
-Fixed in the sources of every school on December 26, with others found on the way: see "Waiting for the owner: fixes to the
-live schools" near the top.
+Fixed in every school, with others found on the way, and published on December 27: see "Done: fixes to the live schools"
+near the top.
 
 ## Queue of future schools (one at a time, in this order)
 
@@ -1002,3 +996,4 @@ live schools" near the top.
 - 2026-12-25 (UTC): Chemistry and biochemistry: U13, U14, B2, B3 and U5 drafted and validated, and in review; U9 is being written. Worked examples now render tables and lists as blocks.
 - 2026-12-25: Chemistry and biochemistry published with the owner's yes: live at https://cbaird26.github.io/learning-foundation/chemistry/ (hub folder `chemistry/`, commit `cfa1d72`) and listed on the hub, which now says nineteen schools. **What the last hour before publishing taught:** the lead read the lessons whose reviewers had left a doubt, and found faults that the writer, the reviewer, the lead's first reading and the independent check had all passed: an aldol product drawn as the wrong diastereomer, a triene drawn in a form that cannot close, a selectivity explained backward in five places, a solubility 3.5 times too high, nine reading lines pointing to chapters a book does not have, a matrix row with no clear key. All fixed (`work/lead_checks.txt`, with sources). Two new audits came from it, `tests/stereo_audit.py` and `tests/scheme_balance.js`. The page's Method section and the README now say that no chemist has reviewed the school and that mistakes remain, most likely in the graduate courses. The most useful work left here is a second fact check of G1 to G9 by a different AI.
 - 2026-12-26: The faults that the live schools share are fixed in the sources of all nineteen schools and tested; nothing is republished yet (see "Waiting for the owner"). **What the day taught:** every school had been tested inside a wrapper, or without looking, so nobody noticed that the live pages lack a two-line style reset that the first app relied on: everything marked `hidden` showed, and every worked example gave away all its steps at once. Test the file that is served, with nothing around it, and look at it. The checks that found the rest are now in `tools/` and run on every school: `build.sh`, `test_grader.js`, `test_page.py`. A slow reading taken on a busy machine is no longer stored as a failure by the validator or the page builder.
+- 2026-12-27: On the owner's yes, republished all nineteen schools with the fixes of December 26 (the hub repository's eleven, seven in their own repositories, and law with its tutor kept). Checked live: every page served that day's version; finance and law byte for byte the tested files, worked examples open with one step, law's tutor connects. The owner chose Earth and climate science as the next school.
