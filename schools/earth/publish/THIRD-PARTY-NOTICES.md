@@ -1,6 +1,6 @@
 # Third-party notices
 
-The page in this folder bundles the following software. Each is used under its license, reproduced below.
+The page in this folder bundles the following software, data and map outlines. The software comes first. Each is used under its license, reproduced below.
 
 ## KaTeX 0.16.47 (math rendering)
 
@@ -97,3 +97,39 @@ products or services of Licensee, or any third party.
 agrees to be bound by the terms and conditions of this License
 Agreement.
 ```
+
+## Measured records
+
+Copied in December 2026; some were averaged in bins for this school, as their notes in the page say. The page shows the source of each record with it.
+
+| Record | Source | Terms |
+|---|---|---|
+| Carbon dioxide at Mauna Loa, Hawaii, annual means | NOAA Global Monitoring Laboratory, Boulder, Colorado (gml.noaa.gov/ccgg/trends); Scripps Institution of Oceanography to April 1974 | public domain |
+| Carbon dioxide at Mauna Loa, Hawaii, monthly means | NOAA Global Monitoring Laboratory, Boulder, Colorado (gml.noaa.gov/ccgg/trends); Scripps Institution of Oceanography to April 1974 | public domain |
+| Carbon dioxide, average of the marine surface of the whole world, annual means | NOAA Global Monitoring Laboratory, Boulder, Colorado (gml.noaa.gov/ccgg/trends) | public domain |
+| Global surface temperature anomaly, NASA, annual means | NASA Goddard Institute for Space Studies, GISTEMP v4 (data.giss.nasa.gov/gistemp) | public domain |
+| Global surface temperature anomaly, HadCRUT5, annual means | Met Office Hadley Centre and Climatic Research Unit, HadCRUT.5.2.0.0 (metoffice.gov.uk/hadobs/hadcrut5). HadCRUT.5.2.0.0 data were obtained from http://www.metoffice.gov.uk/hadobs/hadcrut5 and are (c) British Crown Copyright, Met Office | Open Government Licence v3.0 |
+| Global surface temperature anomaly, NASA, monthly means | NASA Goddard Institute for Space Studies, GISTEMP v4 (data.giss.nasa.gov/gistemp) | public domain |
+| Global mean sea level from tide gauges, annual means | Church and White (2011), updated by CSIRO, Australia | free with credit |
+| Global mean sea level from satellite altimeters, annual means | NOAA Laboratory for Satellite Altimetry | public domain |
+| Arctic sea ice extent, smallest and largest five-day mean of each year | National Snow and Ice Data Center, Sea Ice Index, version 4 (nsidc.org/data/g02135) | free with credit |
+| Antarctic sea ice extent, smallest and largest five-day mean of each year | National Snow and Ice Data Center, Sea Ice Index, version 4 (nsidc.org/data/g02135) | free with credit |
+| Northern Hemisphere snow cover in January and June | Rutgers University Global Snow Lab; Robinson, Estilow and NOAA CDR Program (2012), doi:10.7289/V5N014G9 | free with credit |
+| Mass balance of the World Glacier Monitoring Service reference glaciers | World Glacier Monitoring Service (2026), Fluctuations of Glaciers Database, doi:10.5904/wgms-fog-2026-02-10 | free with credit |
+| Heat content anomaly of the upper 700 m of the world ocean, annual means | NOAA National Centers for Environmental Information, Global Ocean Heat and Salt Content | public domain |
+| Heat content anomaly of the upper 2,000 m of the world ocean, five-year means | NOAA National Centers for Environmental Information, Global Ocean Heat and Salt Content | public domain |
+| Oceanic Nino Index: sea surface temperature anomaly of the Nino 3.4 region, three-month running means | NOAA Climate Prediction Center index, from the HadISST and OI sea surface temperature series, by way of the Pyleoclim project | public domain |
+| Earthquakes of magnitude 6.5 and more since January 2000 | U.S. Geological Survey, ANSS Comprehensive Earthquake Catalog, by way of the DataHub compilation | public domain (USGS); the compilation is CC BY-SA 4.0 |
+| Number of earthquakes in the world each year | U.S. Geological Survey, ANSS Comprehensive Earthquake Catalog and, before the 1970s, the ISC-GEM catalogue (c) International Seismological Centre and GEM Foundation | CC BY-SA 4.0 |
+| Atlantic hurricane seasons | NOAA National Hurricane Center, HURDAT2 | public domain |
+| Carbon dioxide in Antarctic ice, 1,000-year means | Bereiter and others (2015), Geophysical Research Letters 42, 542-549 (NOAA Paleoclimatology) | free with credit |
+| Deuterium and temperature from the EPICA Dome C ice core, Antarctica, 1,000-year means | Jouzel and others (2007), Science 317, 793-797 (NOAA Paleoclimatology) | free with credit |
+| Oxygen isotopes of the GISP2 ice core, Greenland, 200-year means | Grootes and others (1993); Stuiver, Grootes and Braziunas (1995) (NOAA Paleoclimatology) | free with credit |
+| Oxygen isotopes of deep-sea foraminifera, the LR04 stack of 57 records | Lisiecki and Raymo (2005), Paleoceanography 20, PA1003 | free with credit |
+| Oxygen and carbon isotopes of deep-sea foraminifera since the end of the Cretaceous, 100,000-year means | Westerhold and others (2020), Science 369, 1383-1387, CENOGRID (doi:10.1594/PANGAEA.917660) | CC BY 4.0 |
+
+Contains public sector information licensed under the Open Government Licence v3.0 (HadCRUT5, Met Office). The licenses named above: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/ (the two earthquake tables, which are shared on the same terms); Open Government Licence v3.0, https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/.
+
+## Map outlines
+
+Land: Natural Earth (public domain). Plate boundaries: Peter Bird, PB2002 (Geochemistry, Geophysics, Geosystems, 2003), converted by Hugo Ahlenius, Nordpil, under the Open Data Commons Attribution License (https://opendatacommons.org/licenses/by/1-0/). Both were simplified for this school.

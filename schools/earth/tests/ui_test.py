@@ -1,14 +1,17 @@
-"""UI flow test for the Chemistry and Biochemistry site: branding; a quiz finished with one item answered deliberately
+"""UI flow test for the Earth and Climate Science site: branding; a quiz finished with one item answered deliberately
 wrong and the rest with their keys, so that the miss reaches the error log; progress and the error log persisting across
 reloads; the course, path and tool pages; and, for every lesson that has a generator, the fresh problems in its practice
-sessions (numbers, choices and structures to click) graded right when answered with their key and wrong when answered
+sessions (numbers, choices and worksheets) graded right when answered with their key and wrong when answered
 with something else.
-usage: python3 ui_test.py SITE.html [quiz course codes, default k1,c14] [rounds of practice per generator lesson, default 2]"""
+usage: python3 ui_test.py SITE.html [quiz course codes, default k1,s7] [rounds of practice per generator lesson, default 2] [courses to walk through, or NONE]"""
 import sys, os, threading, http.server, functools, socketserver, tempfile, shutil, json
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from answering import cell, click_drawing, wrong_point
 html = sys.argv[1]
-qcodes = (sys.argv[2] if len(sys.argv) > 2 else 'k1,c14').split(',')
+qcodes = (sys.argv[2] if len(sys.argv) > 2 else 'k1,s7').split(',')
 ROUNDS = int(sys.argv[3]) if len(sys.argv) > 3 else 2
+WALK = sys.argv[4].upper().split(',') if len(sys.argv) > 4 else None      # courses whose questions are all answered; default every new one
 tmp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tmp')
 os.makedirs(tmp, exist_ok=True)
 d = tempfile.mkdtemp(dir=tmp)
@@ -22,27 +25,13 @@ threading.Thread(target=httpd.serve_forever, daemon=True).start()
 ok = []; bad = []
 def check(name, cond, info=''):
     (ok if cond else bad).append(name + ('' if cond else f' ({info})'))
-# the state of a session's current item; for a structure item, the parts that are the key and one part that is not
+# the state of a session's current item; for a question on a drawing, the drawing and a point inside the answer
 STATE = """(key) => { const s = window.ToEApp.sessions[key]; if (!s) return null; if (s.finished) return {finished: true};
   const q = s.qs[s.i], it = q.item; const o = {finished: false, i: s.i, n: s.qs.length, type: it.type, answer: it.answer, model: it.model || null,
     given: q.given === undefined ? null : q.given, generated: !!q.generated, done: !!q.done, select: it.select || 'one', kind: it.gen || null, prompt: it.prompt};
-  if (it.type === 'mol') { const E = window.ToEMol, m = E.parse(it.smiles); E.layout(m, {maxW: 9}); const pick = it.pick || 'atom', r = E.resolve(m, pick, it.answer);
-    o.ids = r.ids; o.other = E.targets(m, pick).map((t) => t.id).filter((id) => r.ids.indexOf(id) < 0)[0] || null; }
+  if (it.type === 'hotspot') { o.kp = it.kp; o.drawing = it.drawing; }
   return o; }"""
 
-def cell(v):
-    """A worksheet value as a learner could type it: plain, or with a power of ten when it is very small or very large."""
-    if v != 0 and (abs(v) < 1e-4 or abs(v) >= 1e9):
-        return ('%.9e' % v).replace('e-0', 'e-').replace('e+0', 'e').replace('e+', 'e')
-    return ('%.10f' % v).rstrip('0').rstrip('.') if isinstance(v, float) else str(v)
-def click_part(pg, tid):
-    """Click one part of a structure where a learner would: on one of its atoms. The middle of a group's bounding box can lie in the
-    open angle between its bonds (an ester drawn as a V), where there is nothing to click, so the middle of the whole part will not do."""
-    dot = pg.locator(f'svg.mol-hot .mol-hit[data-t="{tid}"] circle')
-    if dot.count():
-        dot.first.click(force=True)
-    else:
-        pg.click(f'svg.mol-hot .mol-hit[data-t="{tid}"]', force=True)
 def answer_wrongly(pg, st):
     """Answer this item with something the grader must mark wrong. Returns True when it managed to; a self item grades
     itself and cannot be missed."""
@@ -72,9 +61,11 @@ def answer_wrongly(pg, st):
         for k, v in enumerate(a):
             pg.fill(f'input.tb-in[data-k="{k}"]', '%g' % (float(v) + max(1000.0, abs(float(v)) * 10 + 7)))
         return True
-    if t == 'mol' and st.get('other'):
-        click_part(pg, st['other'])
-        return True
+    if t == 'hotspot':
+        p = wrong_point(pg, st)
+        if p:
+            click_drawing(pg, *p)
+            return True
     return False
 def answer(pg, st, key):
     t, a = st['type'], st['answer']
@@ -98,8 +89,8 @@ def answer(pg, st, key):
             pos = next((k for k in range(len(g) - 1) if g[k] > g[k + 1]), None)
             if pos is None: break
             pg.click(f'[data-down="{pos}"]')
-    elif t == 'mol':
-        for tid in (st['ids'] if st['select'] == 'all' else st['ids'][:1]): click_part(pg, tid)
+    elif t == 'hotspot':
+        click_drawing(pg, *st['kp'])
     else:
         if isinstance(a, list): a = ', '.join(str(x) for x in a)
         pg.fill('#ans', str(a))
@@ -140,10 +131,11 @@ with sync_playwright() as p:
     b = p.chromium.launch(); ctx = b.new_context(viewport={'width': 1280, 'height': 900}); pg = ctx.new_page()
     pg.route('**/fonts.g*/**', lambda r: r.abort())
     errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.on('console', lambda m: errs.append(m.text[:200]) if 'generator failed' in m.text else None)      # the page itself carries on without it
     base = f'http://127.0.0.1:{port}/index.html'
     pg.goto(base + '#home'); pg.wait_for_timeout(900)
-    check('home title', 'Chemistry and Biochemistry Learning Foundation' in pg.title(), pg.title())
-    check('home heading', 'From counting to first-year graduate chemistry' in pg.inner_text('main'), pg.inner_text('main')[:120])
+    check('home title', 'Earth and Climate Science Learning Foundation' in pg.title(), pg.title())
+    check('home heading', 'From counting to first-year graduate Earth science' in pg.inner_text('main'), pg.inner_text('main')[:120])
     total_wrong = 0
     for qc in qcodes:
         for u in range(1, 7):
@@ -156,22 +148,22 @@ with sync_playwright() as p:
     check('an item was answered wrong on purpose', total_wrong > 0, total_wrong)
     pg.goto(base + '#errors'); pg.wait_for_timeout(800)
     elog = pg.inner_text('main')
-    entries = pg.evaluate("() => (JSON.parse(localStorage.getItem('chemlf-errorlog-v1') || '{}').entries || []).map(e => e.type)")
+    entries = pg.evaluate("() => (JSON.parse(localStorage.getItem('earthlf-errorlog-v1') || '{}').entries || []).map(e => e.type)")
     check('the error log recorded the miss', len(entries) == total_wrong, f'{len(entries)} entries for {total_wrong} misses')
     check('the error log page shows it', len(elog) > 200 and 'nothing' not in elog[:200].lower(), elog[:200].replace('\n', ' '))
     keys = pg.evaluate("() => Object.keys(localStorage)")
-    check('storage keys', 'chemlf-progress-v1' in keys and 'chemlf-errorlog-v1' in keys and all(k.startswith('chemlf-') for k in keys), str(keys))
+    check('storage keys', 'earthlf-progress-v1' in keys and 'earthlf-errorlog-v1' in keys and all(k.startswith('earthlf-') for k in keys), str(keys))
     pg.goto(base + '#home'); pg.wait_for_timeout(500); pg.reload(); pg.wait_for_timeout(1200)
     pg.evaluate("location.hash = 'errors'"); pg.wait_for_timeout(1000)
-    after = pg.evaluate("() => (JSON.parse(localStorage.getItem('chemlf-errorlog-v1') || '{}').entries || []).length")
+    after = pg.evaluate("() => (JSON.parse(localStorage.getItem('earthlf-errorlog-v1') || '{}').entries || []).length")
     check('error log persists across a reload', after == len(entries), f'{after} after, {len(entries)} before')
     pg.goto(base + '#courses'); pg.wait_for_timeout(500)
     ncourses = pg.evaluate("() => window.ToEApp.COURSES ? window.ToEApp.COURSES.size : -1")
-    check('courses page', '85 courses, 9 stages' in pg.inner_text('main'), pg.inner_text('main')[:160].replace('\n', ' '))
+    check('courses page', '89 courses, 9 stages' in pg.inner_text('main'), pg.inner_text('main')[:160].replace('\n', ' '))
     pg.goto(base + '#path'); pg.wait_for_timeout(500)
-    check('path page', 'The path to graduate study' in pg.inner_text('main'), pg.inner_text('main')[:120])
+    check('path page', 'The path' in pg.inner_text('main'), pg.inner_text('main')[:120])
     tools = pg.evaluate("() => Object.keys(window.ToEApp.Tools.TOOLS)")
-    check('seventeen tools', len(tools) == 17, len(tools))
+    check('twenty-one tools', len(tools) == 21, len(tools))
     for t in ['tools'] + ['tools-' + x for x in tools]:
         pg.goto(base + '#' + t); pg.wait_for_timeout(500)
         check(f'{t} page renders', len(pg.inner_text('main')) > 200)
@@ -182,7 +174,7 @@ with sync_playwright() as p:
         try { const c = await A.loadCourse(code); if (A.lessonAt(c, w)) out.push(id); } catch (e) { /* this course is not written yet */ } }
       return out; }""", gens)
     waiting = sorted(set(gens) - set(present))
-    check('generators found', len(gens) >= 28, len(gens))
+    check('generators found', len(gens) >= 20, len(gens))
     shown = {}; types = {}; keyed = keyed_right = 0; wrong_ok = 0; wrong_n = 0; n_gen = 0
     for gid in sorted(present):
         code, w = gid.split('-')[0].lower(), int(gid.split('-')[1])
@@ -224,9 +216,9 @@ with sync_playwright() as p:
     check('fresh problems appear in every lesson that has a generator', not short, f'too few in {[(g, shown.get(g, 0)) for g in short]}')
     check('fresh problems graded right with the key', keyed > 0 and keyed_right == keyed, f'{keyed_right}/{keyed}')
     check('fresh problems answered wrong are graded wrong', wrong_n > 0 and wrong_ok == wrong_n, f'{wrong_ok}/{wrong_n}')
-    check('fresh problems of every type were tried', all(types.get(t, 0) > 0 for t in ('num', 'mc', 'mol')), str(types))
+    check('fresh problems of every type were tried', all(types.get(t, 0) > 0 for t in ('num', 'mc', 'table')), str(types))
     # ---- every question of every lesson of the courses new to this school, answered through the page with its key ----
-    # (the courses shared with other schools were tested there; these are the ones with structures, worksheets and records)
+    # (the courses shared with other schools were tested there; these are the ones with drawings, worksheets and cases)
     raw_catalog = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'work', 'courses_raw.json')
     reused = {c['code'] for c in json.load(open(raw_catalog, encoding='utf-8')) if c.get('reusedFrom')} if os.path.exists(raw_catalog) else None
     lessons = pg.evaluate("""async () => { const A = window.ToEApp, out = [];
@@ -235,7 +227,7 @@ with sync_playwright() as p:
       return out; }""")
     if reused is None:
         reused = set(c for c, w, n in lessons if c[0] in 'KJHCE')      # the stages taken whole from other schools
-    new_lessons = [(c, w, n) for c, w, n in lessons if c not in reused and n]
+    new_lessons = [(c, w, n) for c, w, n in lessons if c not in reused and n and (WALK is None or c in WALK)]
     walked = {}; walked_right = 0; walked_n = 0
     for code, w, n in new_lessons:
         k = f'practice-{code.lower()}-{w:02d}'
@@ -259,7 +251,7 @@ with sync_playwright() as p:
                     bad.append(f'{k} item {st["i"] + 1} ({t2}) could not be answered: {str(e)[:120]}')
             if st['i'] == st['n'] - 1 or not pg.query_selector('#next'): break
             pg.click('#next'); pg.wait_for_timeout(200)
-    check('the lessons of the new courses were walked', bool(new_lessons) and walked_n > 0, f'{len(new_lessons)} lessons')
+    check('the lessons of the new courses were walked', WALK == ['NONE'] or (bool(new_lessons) and walked_n > 0), f'{len(new_lessons)} lessons')
     check('every question of the new lessons is graded right with its key', walked_right == walked_n, f'{walked_right}/{walked_n}')
     # the practice button of a lesson with a generator says so
     pg.reload(); pg.wait_for_timeout(1200)          # the walk above took generators out of this page: load it afresh

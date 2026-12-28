@@ -1,4 +1,4 @@
-"""Visit every route of the built Chemistry site (every tool, practice exam and drill included) and report page errors, KaTeX errors, view errors and phone overflow.
+"""Visit every route of the built Earth and Climate Science site (every tool, practice exam and drill included) and report page errors, KaTeX errors, view errors and phone overflow.
 usage: python3 route_test.py SITE_HTML [CODES,...|all] [desk|phone]      (the last argument runs one width only)"""
 import sys, os, json, threading, http.server, functools, socketserver, tempfile, shutil
 from playwright.sync_api import sync_playwright
@@ -55,7 +55,7 @@ with sync_playwright() as p:
                 if (!m.noDrill) m.domains.forEach((_, i) => out.push('practice-drill-' + id + '-' + (i + 1)));
             });
             return out; }""")
-        assert len([r for r in extra if r.startswith('tools-')]) >= 17 and len([r for r in extra if r.startswith('practice-exam-')]) >= 11, extra
+        assert len([r for r in extra if r.startswith('tools-')]) >= 21 and len([r for r in extra if r.startswith('practice-exam-')]) >= 4, extra
         rs = BASE + extra + [r for r in rs if r not in BASE]
         for h in rs:
             cur['h'] = h

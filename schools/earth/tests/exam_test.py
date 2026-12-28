@@ -1,10 +1,11 @@
-"""Take each course's cumulative final in the built Chemistry and Biochemistry site, answering every question with its
+"""Take each course's cumulative final in the built Earth and Climate Science site, answering every question with its
 key (self items marked as matching, worksheets, matrices, cloze blanks, highlights and orderings through their controls,
-structures by clicking the parts that are the key, code with the model solution, and items on a record of data with the
-record beside them), and check that the site grades everything right.
+drawings by clicking the place that is the key, code with the model solution, and case items with their case beside them), and check that the site grades everything right.
 usage: python3 exam_test.py SITE_HTML CODE[,CODE...] [final|midterm|challenge]"""
 import sys, os, json, threading, http.server, functools, socketserver, tempfile, shutil
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from answering import cell, click_drawing
 html, codes = sys.argv[1], sys.argv[2].split(',')
 kind = sys.argv[3] if len(sys.argv) > 3 else 'final'
 tmp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tmp'); os.makedirs(tmp, exist_ok=True)
@@ -22,18 +23,8 @@ STATE = """(key) => { const s = window.ToEApp.sessions[key]; if (!s) return null
   if (s.finished) return {finished: true, score: s.results && s.results.score, right: s.results && s.results.right, n: s.results && s.results.n};
   const q = s.qs[s.i], it = q.item;
   const o = {finished: false, i: s.i, n: s.qs.length, type: it.type, answer: it.answer, model: it.model || null, given: q.given === undefined ? null : q.given, done: !!q.done, select: it.select || 'one'};
-  if (it.type === 'mol') { const E = window.ToEMol, m = E.parse(it.smiles); E.layout(m, {maxW: 9}); o.ids = E.resolve(m, it.pick || 'atom', it.answer).ids; }
+  if (it.type === 'hotspot') o.kp = it.kp;
   return o; }"""
-def cell(v):
-    """A worksheet value as a learner could type it: plain, or with a power of ten when it is very small or very large."""
-    if v != 0 and (abs(v) < 1e-4 or abs(v) >= 1e9):
-        return ('%.9e' % v).replace('e-0', 'e-').replace('e+0', 'e').replace('e+', 'e')
-    return ('%.10f' % v).rstrip('0').rstrip('.') if isinstance(v, float) else str(v)
-def tap_part(pg, tid):
-    """Tap a part of a drawn structure. The middle of a group's box can be empty (an ester is a T), so tap its first atom, as a learner would."""
-    part = pg.locator(f'svg.mol-hot .mol-hit[data-t="{tid}"]')
-    atom = part.locator('circle')
-    (atom.first if atom.count() else part).click(force=True)
 def answer(pg, st, key):
     t, a = st['type'], st['answer']
     if t in ('mc', 'ms'):
@@ -48,8 +39,8 @@ def answer(pg, st, key):
             pg.fill(f'input.tb-in[data-k="{k}"]', cell(v))
     elif t == 'code':
         pg.fill('textarea.code-ed', st['model'])
-    elif t == 'mol':
-        for tid in (st['ids'] if st['select'] == 'all' else st['ids'][:1]): tap_part(pg, tid)
+    elif t == 'hotspot':
+        click_drawing(pg, *st['kp'])
     elif t == 'highlight':
         for i in a: pg.click(f'button.hl[data-h="{i}"]')
     elif t == 'order':

@@ -1,0 +1,345 @@
+@lesson
+title: Box models: carbon, water and heat
+summary: Follow carbon, water or heat through well-mixed boxes by stepping through time, with a step short enough and a budget that balances.
+objective: Write the budget of a box as a differential equation, and step it forward by Euler's method, by hand and in code.
+objective: Choose a time step that is stable and accurate, and recognize the signs of one that is not.
+objective: Couple two boxes so that nothing is lost, and compare a pulse of carbon in the model with a published result.
+reading: Introduction to Climate Science, by Andreas Schmittner (free online textbook): the pages on the carbon cycle and on energy balance and climate models. Then read what `help(earth.rk4)` and `help(earth.airborne_fraction)` say in this site's Python page.
+
+@article
+Suppose 100 billion tonnes of carbon entered the air at one stroke: 100 Gt C, or 366 Gt of carbon dioxide, about as much carbon as people now release in eight or nine years. How much of it would still be in the air after 20 years, after a century, after 500 years? To find out we need not follow every molecule. We need a few boxes, and the flows between them.
+
+### One box
+
+A **box model** gives up all detail inside a reservoir and keeps one number, what it holds. That number changes by what comes in less what goes out. If the outflow is in proportion to the contents,
+
+$$\frac{dM}{dt} = F - \frac{M}{\tau}.$$
+
+$F$ is the inflow and $\tau$ the **residence time**. When inflow and outflow balance, the box holds $M = F\tau$. For the pulse, count only the added carbon, so $F = 0$, and guess $\tau = 50$ years.
+
+A derivative is a small change over a small time. Turn that round and you can step forward: $M_\mathrm{new} = M + \Delta t\,(F - M/\tau)$. This is **Euler's method**.
+
+```python
+import math
+import earth
+
+def one_box(start, inflow, tau, dt, steps):
+    """Contents of a box at the start and after every Euler step."""
+    contents = [start]
+    for _ in range(steps):
+        m = contents[-1]
+        contents.append(m + dt * (inflow - m / tau))
+    return contents
+
+for dt in (10, 1, 0.1):
+    print(dt, f'{one_box(100, 0, 50, dt, round(100 / dt))[-1]:.2f}')
+print(f'exact {100 * math.exp(-100 / 50):.2f}')
+print(f'rk4   {earth.rk4(lambda t, m: -m / 50, 100.0, 0.0, 100.0, 10)[-1][1]:.2f}')
+```
+
+After 100 years the exact solution, $100e^{-t/\tau}$, leaves 13.53 Gt C. Steps of 10, 1 and 0.1 years give 10.74, 13.26 and 13.51: a step ten times shorter makes the error ten times smaller. The module's `rk4` looks at the slope four times within each step, and with only ten steps it prints 13.53.
+
+### When the step is too long
+
+Euler's error is not always so harmless. With $F = 0$ each step multiplies the contents by $1 - \Delta t/\tau$. While $\Delta t$ is shorter than $\tau$, this factor lies between 0 and 1 and the box empties smoothly. Between $\tau$ and $2\tau$ the factor is negative. Beyond $2\tau$ it is below −1, and the numbers grow without limit although nothing in nature does. The scheme is then **unstable**. No bug in the code causes it, and the cure is a shorter step. Always run a model twice, the second time with half the step. If the answer changes, the step was too long.
+
+### Two boxes
+
+The air does not lose its carbon into nothing. It trades with the surface of the sea and with plants, which give part of it back. Let the air hold $A$ and everything else $S$:
+
+$$\frac{dA}{dt} = -k_1A + k_2S, \qquad \frac{dS}{dt} = +k_1A - k_2S.$$
+
+What leaves one box enters the other. So compute the flow once and use it twice, and the sum of the boxes can never change. That is the best test a box model has.
+
+```python
+import earth
+
+def two_boxes(air, sea, k1, k2, dt, steps):
+    """(air, sea) at the start and after every step; k1 and k2 are fractions moved per year."""
+    run = [(air, sea)]
+    for _ in range(steps):
+        flow = dt * (k1 * air - k2 * sea)           # net flow from air to sea
+        air, sea = air - flow, sea + flow
+        run.append((air, sea))
+    return run
+
+run = two_boxes(100.0, 0.0, 0.0200, 0.0133, 0.5, 1000)
+assert all(abs(air + sea - 100) < 1e-9 for air, sea in run)
+for years in (20, 100, 500):
+    print(years, f'{run[2 * years][0]:.0f}', f'{100 * earth.airborne_fraction(years):.0f}')
+```
+
+```drawing
+size 400 260
+title Share of a pulse of carbon still in the air
+axes 56 12 328 200 0 500 0 100 xlabel="Years after the pulse" ylabel="Percent of the added carbon"
+pline @0,100.0 @10,81.9 @20,67.0 @30,54.9 @40,44.9 @50,36.8 @60,30.1 @80,20.2 @100,13.5 @125,8.2 @150,5.0 @200,1.8 @250,0.7 @300,0.2 @400,0.0 @500,0.0 dash weight=2
+pline @0,100.0 @10,83.0 @20,70.8 @30,62.1 @40,55.8 @50,51.3 @60,48.1 @80,44.2 @100,42.1 @125,40.9 @150,40.4 @200,40.1 @250,40.0 @300,40.0 @400,40.0 @500,40.0 weight=2 tone=blue
+pline @0,100.0 @2,88.1 @5,77.1 @10,67.8 @15,62.9 @20,59.6 @30,54.9 @40,51.4 @50,48.7 @60,46.4 @80,43.2 @100,40.9 @125,39.0 @150,37.5 @200,35.3 @250,33.6 @300,32.2 @400,29.9 @500,28.0 weight=4
+text @70,8 "One box" size=11
+text @330,45 "Two boxes" size=11
+text @330,25 "Published mean" size=11
+```
+
+The program prints 71, 42 and 40% for the two boxes, beside 60, 41 and 28% from `earth.airborne_fraction`. The latter is the average of many detailed models, published by Joos and others in 2013. In the graph the single box (dashed) runs to zero, which is plainly wrong. The two boxes level off at 40%, where the flows balance, and for the first two centuries they come close. Then they stop, while the heavy curve goes on falling slowly, because the deep sea and the seafloor take up carbon over thousands of years. It also falls faster at the very start.
+
+That is what box models are good for. They show how many time scales a system needs. Carbon dioxide has no single lifetime: some of a pulse is gone in years and more than a fifth remains after a thousand.
+
+### Heat is a box too
+
+A layer that gains heat $F$ and loses it in proportion to its warming $T$ obeys $C\,dT/dt = F - \lambda T$. It is the same equation, with the time constant $C/\lambda$. The second example uses it. A box is well mixed by definition, so draw its walls where mixing inside is much faster than exchange across.
+
+SciPy's `solve_ivp` chooses its own steps and warns when they fail. It does not run in this page. [The small climate model](#tools-climate) in this site's tools joins boxes for carbon and for heat.
+
+@example
+title: Four steps by hand
+problem: An invented pond is empty when a pipe begins to bring 10 m³ of water a day. Water leaves in proportion to what the pond holds, with a residence time of 5 days. Step the pond through 4 days with $\Delta t = 1$ day, and compare with the exact solution $M = F\tau\,(1 - e^{-t/\tau})$.
+step: The rule is $M_\mathrm{new} = M + 1\times(10 - M/5)$.
+step: Day by day: $0 + 10 = 10$; $10 + (10 - 2) = 18$; $18 + (10 - 3.6) = 24.4$; $24.4 + (10 - 4.88) = 29.52$ m³.
+step: The exact value is $50\,(1 - e^{-0.8}) = 27.53$ m³. Euler is 7% too high, because it uses the outflow at the start of each day, when the pond holds the least.
+step: With half-day steps the answer is 28.48, and the error has halved. In the end both come to the same steady volume, $F\tau = 50$ m³: a long step spoils the way there, not the goal.
+answer: 29.5 m³ after 4 days by Euler's method, against 27.5 exactly.
+
+@example
+title: How fast does the top of the ocean warm?
+problem: Let the climate be one box, the top 70 m of the sea. It feels a steady forcing of 3.9 W/m², about that of doubled carbon dioxide, and sheds heat at $\lambda = 1.3$ W/m² for each °C of warming (values supplied for this problem). How warm is it after 10 years, and in the end?
+step: The heat capacity of the box is $\rho c h = 1025 \times 3990 \times 70 = 2.86\times10^{8}\ \mathrm{J/(m^2\,K)}$. Divide by the $3.156\times10^{7}$ s in a year to get 9.07 W yr/(m² K).
+step: The end state is where the loss equals the forcing: $T = 3.9/1.3 = 3.0$ °C. The time constant is $9.07/1.3 = 7.0$ years.
+step: Ask the module, which steps a box like this exactly.
+
+```python
+import earth
+
+capacity = 1025 * 3990 * 70 / 3.156e7
+warming = earth.one_layer([3.9] * 10, 1.3, capacity)
+print(f'{capacity:.2f} W yr/(m2 K), {warming[-1]:.2f} deg C after 10 years')
+```
+step: It prints 2.28 °C after 10 years, three quarters of the way.
+step: The real ocean is slower, because heat leaks from the top into thousands of meters of cold water. The module's `two_layer` adds that second box. One box is a sketch of the fast part, not a forecast.
+answer: 2.3 °C after 10 years, and 3.0 °C in the end.
+
+@mistakes
+- Updating one box and then using its new value for the flow into the next. Work out all flows from the state at the start of the step.
+- Judging a time step by whether the program finishes. Halve it and compare.
+- Calling $\tau$ the time after which a box is empty. After one $\tau$ without inflow, 37% is still there.
+- Mixing carbon and carbon dioxide in one budget: 1 Gt of carbon makes 3.664 Gt of carbon dioxide.
+
+@practice num
+prompt: An invented reservoir holds 2.4 km³ of water, and the river below it carries away 30 m³/s on average. Use 1 year = $3.156\times10^{7}$ s. What is the residence time of the water in years? Answer to two decimal places.
+answer: 2.535
+check: 2.4e9 / 30 / 3.156e7
+tol: 0.01
+unit: years
+hint: A cubic kilometer is $10^9$ m³.
+solution: $2.4\times10^{9}\ \mathrm{m^3} \div 30\ \mathrm{m^3/s} = 8.0\times10^{7}$ s, or 2.53 years. The average hides a spread: some water runs straight through, and some lingers in quiet bays for much longer.
+
+@practice table
+prompt: An invented lake has two basins. At noon on day 0 someone releases 100 kg of harmless dye in basin A. Each day 20% of the dye in A moves to B, and 10% of the dye in B moves to A, both reckoned from what the basins held at the start of the day. Fill in the dye in each basin, in kg to one decimal place. The last row is the state after a very long time.
+header: Time | Basin A (kg) | Basin B (kg)
+cells: Day 0 | 100 | 0
+cells: Day 1 | {{80.0}} | {{20.0}}
+cells: Day 2 | {{66.0}} | {{34.0}}
+cells: Day 3 | {{56.2}} | {{43.8}}
+cells: After a very long time | {{33.3}} | {{66.7}}
+check: (lambda step: [v for n in (1, 2, 3, 400) for v in step(n)])(lambda n: (100 / 3 + 200 / 3 * 0.7 ** n, 200 / 3 - 200 / 3 * 0.7 ** n))
+hint: On day 2, A loses 20% of 80 and gains 10% of 20.
+hint: In the end the two flows are equal: 0.20 of A must be the same as 0.10 of B.
+solution: Day 1: $100 - 20 = 80$ and 20. Day 2: $80 - 16 + 2 = 66$ and 34. Day 3: $66 - 13.2 + 3.4 = 56.2$ and 43.8. Each row adds up to 100 kg, which checks it. In the end $0.20A = 0.10B$, so B holds twice as much as A: 33.3 and 66.7 kg. The dye does not spread evenly. It gathers where it leaves slowly.
+
+@practice code
+prompt: Write one step of a general box model, `step(boxes, rates, dt)`. `boxes` is a dictionary from the name of each box to what it holds. `rates` is a dictionary from a pair `(source, target)` to the fraction of the source that moves to the target per year. Return a new dictionary with the contents after one Euler step of `dt` years. Work out every flow from the contents at the start of the step, and leave the dictionary `boxes` as it was.
+starter:
+```python
+def step(boxes, rates, dt):
+    pass
+```
+tests:
+```python
+start = {'air': 90.0, 'plants': 30.0, 'sea': 0.0}
+rates = {('air', 'plants'): 0.10, ('plants', 'air'): 0.20, ('air', 'sea'): 0.05}
+new = step(start, rates, 1.0)
+assert abs(new['air'] - 82.5) < 1e-9 and abs(new['plants'] - 33.0) < 1e-9
+assert abs(new['sea'] - 4.5) < 1e-9
+assert start == {'air': 90.0, 'plants': 30.0, 'sea': 0.0}
+half = step(start, rates, 0.5)
+assert abs(half['air'] - 86.25) < 1e-9
+state = {'hill': 60.0, 'valley': 0.0}
+for _ in range(400):
+    state = step(state, {('hill', 'valley'): 0.3, ('valley', 'hill'): 0.1}, 0.5)
+assert abs(state['hill'] - 15.0) < 1e-6 and abs(state['valley'] - 45.0) < 1e-6
+```
+model:
+```python
+def step(boxes, rates, dt):
+    """Contents after one Euler step; rates[(a, b)] is the fraction of a moved to b per year."""
+    new = dict(boxes)
+    for (source, target), rate in rates.items():
+        flow = dt * rate * boxes[source]
+        new[source] -= flow
+        new[target] += flow
+    return new
+```
+hint: Copy the dictionary first. Read from the old one and write to the copy.
+hint: Take each flow from its source and add the same number to its target.
+solution: Reading from the old contents and writing to a copy keeps every flow tied to the start of the step. A program that changes `boxes` as it goes lets the second flow see what the first has already done, and its result depends on the order of the dictionary. Because each flow is subtracted once and added once, the total cannot change, whatever the rates.
+
+@practice hotspot
+prompt: An invented lake starts empty and fills toward the steady volume shown by the dashed line. Four students stepped the same model, $dM/dt = F - M/\tau$ with $\tau = 10$ days, by Euler's method. They used steps of 2, 10, 15 and 22 days. Click the graph that was made with the step of 15 days.
+drawing:
+```drawing
+size 400 330
+title Volume of the lake (steady volume = 1) against time in days, with four time steps
+axes 38 24 150 106 0 100 -1.5 3 nogrid
+line @0,1 @100,1 dash
+pline @0,0.000 @22,2.200 @44,-0.440 @66,2.728 @88,-1.074 weight=2
+mark @0,0.000 dot size=8
+mark @22,2.200 dot size=8
+mark @44,-0.440 dot size=8
+mark @66,2.728 dot size=8
+mark @88,-1.074 dot size=8
+text 113 13 "Graph P" anchor=middle
+zone graph-p 38 24 150 106
+axes 242 24 150 106 0 100 -1.5 3 nogrid
+line @0,1 @100,1 dash
+pline @0,0.000 @2,0.200 @4,0.360 @6,0.488 @8,0.590 @10,0.672 @12,0.738 @14,0.790 @16,0.832 @18,0.866 @20,0.893 @22,0.914 @24,0.931 @26,0.945 @28,0.956 @30,0.965 @32,0.972 @34,0.977 @36,0.982 @38,0.986 @40,0.988 @42,0.991 @44,0.993 @46,0.994 @48,0.995 @50,0.996 @52,0.997 @54,0.998 @56,0.998 @58,0.998 @60,0.999 @62,0.999 @64,0.999 @66,0.999 @68,0.999 @70,1.000 @72,1.000 @74,1.000 @76,1.000 @78,1.000 @80,1.000 @82,1.000 @84,1.000 @86,1.000 @88,1.000 @90,1.000 @92,1.000 @94,1.000 @96,1.000 weight=2
+text 317 13 "Graph Q" anchor=middle
+zone graph-q 242 24 150 106
+axes 38 188 150 106 0 100 -1.5 3 nogrid
+line @0,1 @100,1 dash
+pline @0,0.000 @15,1.500 @30,0.750 @45,1.125 @60,0.938 @75,1.031 @90,0.984 weight=2
+mark @0,0.000 dot size=8
+mark @15,1.500 dot size=8
+mark @30,0.750 dot size=8
+mark @45,1.125 dot size=8
+mark @60,0.938 dot size=8
+mark @75,1.031 dot size=8
+mark @90,0.984 dot size=8
+text 113 177 "Graph R" anchor=middle
+zone graph-r 38 188 150 106
+axes 242 188 150 106 0 100 -1.5 3 nogrid
+line @0,1 @100,1 dash
+pline @0,0.000 @10,1.000 @20,1.000 @30,1.000 @40,1.000 @50,1.000 @60,1.000 @70,1.000 @80,1.000 @90,1.000 weight=2
+mark @0,0.000 dot size=8
+mark @10,1.000 dot size=8
+mark @20,1.000 dot size=8
+mark @30,1.000 dot size=8
+mark @40,1.000 dot size=8
+mark @50,1.000 dot size=8
+mark @60,1.000 dot size=8
+mark @70,1.000 dot size=8
+mark @80,1.000 dot size=8
+mark @90,1.000 dot size=8
+text 317 177 "Graph S" anchor=middle
+zone graph-s 242 188 150 106
+```
+answer: graph-r
+hint: At each step the distance from the steady volume is multiplied by $1 - \Delta t/\tau$. What is that factor for each of the four steps?
+hint: A negative factor makes the volume jump from one side of the dashed line to the other. Its size says whether the jumps grow or shrink.
+solution: For 15 days the factor is $1 - 1.5 = -0.5$: the volume jumps to the other side of the line at every step, and the distance halves each time. That is graph R. In graph P the jumps grow, which is a factor of −1.2 and a step of 22 days, and the volume even becomes negative. Graph S reaches the line in one step and stays there, the factor 0 of a 10-day step. Graph Q, with 2 days, is the only one that looks like a lake.
+
+@practice code
+prompt: The soil of an invented field works like a bucket. Write `bucket(rain, demand, capacity, start)`, with `rain` and `demand` as lists of daily amounts in mm. Each day three things happen in this order. The rain is added to the store. Then evaporation takes out the day's demand, or everything there is if the store holds less. Then whatever exceeds `capacity` runs off. Return a list with one tuple `(store, evaporation, runoff)` for each day, with the store at the end of the day.
+starter:
+```python
+def bucket(rain, demand, capacity, start):
+    pass
+```
+tests:
+```python
+def near(got, want):
+    return all(abs(g - w) < 1e-9 for g, w in zip(got, want))
+
+
+days = bucket([0, 30, 60, 0, 0], [4, 4, 5, 6, 6], 100, 40)
+assert len(days) == 5 and near(days[0], (36, 4, 0)) and near(days[1], (62, 4, 0))
+assert near(days[2], (100, 5, 17)) and near(days[4], (88, 6, 0))
+dry = bucket([0, 2, 0], [5, 5, 5], 100, 7)
+assert near(dry[1], (0, 4, 0)) and near(dry[2], (0, 0, 0))
+rain, demand = [12, 0, 45, 80, 3, 0, 0, 25] * 5, [5, 7, 3, 2, 6, 8, 9, 4] * 5
+year = bucket(rain, demand, 60, 20)
+assert abs(20 + sum(rain) - sum(e + r for _, e, r in year) - year[-1][0]) < 1e-6
+```
+model:
+```python
+def bucket(rain, demand, capacity, start):
+    """Daily (store, evaporation, runoff) in mm of a soil that holds at most capacity mm."""
+    store, days = start, []
+    for wet, wanted in zip(rain, demand):
+        store += wet
+        evaporation = min(wanted, store)
+        store -= evaporation
+        runoff = max(0, store - capacity)
+        store -= runoff
+        days.append((store, evaporation, runoff))
+    return days
+```
+hint: Go through the three events in the order given, and change the store after each.
+hint: `min` limits the evaporation to what is there, and `max` keeps the runoff from being negative.
+solution: The bucket is a box with a floor and a rim, which no single differential equation describes. The last test is a water budget: the water at the start plus all rain must equal all evaporation, all runoff and what is left. A program that lets the store go below zero makes evaporation out of nothing, and one that forgets to take the runoff out of the store counts that water twice. The order of events is part of the model. With the runoff taken before the evaporation, the third day would lose 22 mm to the stream instead of 17.
+
+@practice mc
+prompt: In 2025 the air held about 908 Gt of carbon in its carbon dioxide. Plants and the surface of the sea take up roughly 200 Gt of carbon from it every year and return nearly as much. A commentator divides, gets 4.5 years, and concludes that the carbon dioxide people add today will be gone in about a decade. What is wrong with the conclusion?
+choice*: The 4.5 years measures a swap of atoms, which barely changes the total in the air
+choice: The division is upside down, and the residence time should be 0.22 years instead
+choice: The 4.5 years holds for carbon, and for carbon dioxide it would be 3.664 times longer
+choice: The uptake of 200 Gt cannot be real, since plants and the sea only give carbon off
+hint: The boxes give back nearly all that they take. What does that do to the total in the air?
+solution: Dividing the contents by the gross flow gives the time an average atom spends in the air before it trades places with another. The total falls only by the small difference between uptake and return. A pulse is shared out among air, plants and sea within decades to centuries, and part of it stays in the air for thousands of years. The division itself is right, and the unit does not matter, because contents and flow are both given as carbon.
+
+@quiz code
+prompt: Drive a one-box climate with a real record. The forcing of carbon dioxide is about $F = 5.35\ln(C/C_0)$ in W/m². Write `warming(ppm, feedback, capacity)` that takes a list of yearly concentrations and returns the warming in °C at the end of each year. $C_0$ is the first value of the list, and the warming before the first year is 0. For each year take one Euler step of one year, $T_\mathrm{new} = T + (F - \lambda T)/C_\mathrm{h}$, with the forcing of that year, `feedback` for $\lambda$ in W/(m² K) and `capacity` for the heat capacity $C_\mathrm{h}$ in W yr/(m² K). The tests use the record `co2`.
+starter:
+```python
+import math
+
+
+def warming(ppm, feedback, capacity):
+    pass
+```
+tests:
+```python
+import earth
+year, ppm = earth.data('co2')
+flat = warming([300.0] * 10, 1.3, 8.0)
+assert len(flat) == 10 and all(abs(t) < 1e-12 for t in flat)
+jump = warming([300.0] + [600.0] * 200, 1.3, 8.0)
+assert abs(jump[1] - 0.46354) < 1e-4
+assert abs(jump[-1] - 2.85252) < 1e-4
+real = warming(ppm, 1.3, 8.0)
+assert len(real) == len(ppm) and abs(real[-1] - 1.1100) < 0.001 and abs(real[10] - 0.0585) < 0.001
+```
+model:
+```python
+import math
+
+
+def warming(ppm, feedback, capacity):
+    """Warming in deg C at the end of each year of a one-box climate forced by carbon dioxide."""
+    temperature, result = 0.0, []
+    for concentration in ppm:
+        forcing = 5.35 * math.log(concentration / ppm[0])
+        temperature += (forcing - feedback * temperature) / capacity
+        result.append(temperature)
+    return result
+```
+hint: Keep the temperature from year to year, and let the forcing change with the concentration.
+hint: Test it on a doubling that lasts. The end must be the forcing divided by $\lambda$.
+solution: One loop carries the temperature forward. A lasting doubling must end at $5.35\ln 2/1.3 = 2.85$ °C, a known answer that tests the sign and the size of every term. Driven by the real concentrations since 1959 this box warms by 1.1 °C by 2025. The agreement with the observed warming of about the same size should not impress anyone. The model leaves out other greenhouse gases, the cooling by particles and the deep ocean, and its two numbers were chosen for the exercise.
+
+@quiz num
+prompt: An invented lake has received 120 kg of phosphorus a year for so long that its contents are steady. Phosphorus leaves it with a time constant of 4.0 years. A new treatment plant cuts the inflow to 60 kg a year at once. How many kilograms does the lake hold 3.0 years later? Use the exact solution $M = M_\mathrm{end} + (M_0 - M_\mathrm{end})\,e^{-t/\tau}$. Answer to the nearest kilogram.
+answer: 353.4
+check: 60 * 4 + (120 * 4 - 60 * 4) * exp(-3 / 4)
+tol: 1
+unit: kg
+hint: Find the two steady contents first, before and after the cut: $F\tau$ each time.
+solution: The lake held $120 \times 4 = 480$ kg and is heading for $60 \times 4 = 240$ kg. After 3 years it holds $240 + 240\,e^{-0.75} = 353$ kg. The inflow was halved in a day, but three years later the lake is only halfway to its new level.
+
+@quiz mc
+prompt: A model joins a small pond, where water stays 0.5 day, to a large invented lake, where it stays 300 days. A student who cares only about the lake steps both boxes by Euler's method with a step of 2 days. The numbers explode. What is the longest step that keeps the model from exploding?
+choice*: 1 day, because the pond sets the limit for the whole model
+choice: 600 days, because the lake holds nearly all of the water
+choice: 300 days, because a step may be as long as the slowest box allows
+choice: No step works, because Euler's method cannot handle two boxes
+hint: For which of the two boxes is a step of 2 days longer than twice its residence time?
+solution: The scheme is stable only while the step is shorter than twice the residence time, and that must hold for every box. For the pond the limit is $2 \times 0.5 = 1$ day, however small the pond is and however little anyone cares about it. The lake alone would allow 600 days. Models of the climate meet the same trouble with the thin, quick layers of the air. The usual cures are a separate short step for the fast box, or setting it to its balance at each step.

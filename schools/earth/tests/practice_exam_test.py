@@ -1,22 +1,22 @@
-"""Sit the practice exams in the built Chemistry and Biochemistry site.
+"""Sit the practice exams in the built Earth and Climate Science site.
 
 An exam is "ready" when every course it draws on has been written into the page. While courses are still being written
 the test checks what it can and reports the exams that are waiting; with `final` it fails unless every exam is ready.
 
-0. The plan: the six exams, their sizes and clocks, areas whose weights sum to 100, every source a course of this
-   school with weeks from 1 to 12, and the validator's lists of the courses that feed the exams (EXAM_FEED and
-   WRITTEN_FEED in toolkit/validate.py) equal to the new courses the page draws on.
+0. The plan: the two exams, their sizes and clocks, domains whose weights sum to 100, every source a course of this
+   school with weeks from 1 to 12, and the validator's list of the courses that feed the exams (EXAM_FEED in
+   toolkit/validate.py) equal to the courses the page draws on.
 1. The pages: the list, its links and sizes, a size and an area that do not exist, and the entry points.
 2. Composition, checked on sittings built in the page without clicking through them. A ready exam has the stated number
    of questions and minutes at every size, its areas in the stated proportions, only the kinds of question it allows,
-   no question twice, the questions on one record of data together and in their order, and no area asked for more
+   no question twice, the questions of one case together and in their order, and no area asked for more
    questions than it holds. An exam that is not ready is drawn as far as it goes.
 3. One-area drills of every ready exam: 25 questions from a single area.
-4. A sitting taken through the page with the answer key, structures clicked and numbers typed: every answer accepted,
+4. A sitting taken through the page with the answer key, drawings clicked and numbers typed: every answer accepted,
    a score of 100%, a table by area, a record of the sitting, and no lesson's level moved.
 5. A sitting with its first questions skipped: that many entries in the error log, each under the course its question
    came from.
-6. The written set, marked by the learner against the model answers, recorded on its own; and a drill through the page.
+6. A drill through the page, recorded on its own.
 
 usage: python3 tests/practice_exam_test.py SITE_HTML [deep] [final]
        deep also sits the longest size of every ready exam with the answer key
@@ -24,6 +24,8 @@ usage: python3 tests/practice_exam_test.py SITE_HTML [deep] [final]
 import sys, os, re, json, threading, http.server, functools, socketserver, tempfile, shutil
 os.environ.setdefault('PLAYWRIGHT_BROWSERS_PATH', '/opt/pw-browsers')
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from answering import click_drawing
 
 html = sys.argv[1]
 DEEP, FINAL = 'deep' in sys.argv[2:], 'final' in sys.argv[2:]
@@ -34,7 +36,6 @@ SK = ('<!doctype html><html><head><meta charset=utf8><meta name=viewport content
       '<style>[hidden]{display:none!important}</style></head><body>')
 raw = open(html, encoding='utf-8').read()
 open(os.path.join(d, 'index.html'), 'w', encoding='utf-8').write(raw if raw.startswith('<!doctype') else SK + raw + '</body></html>')
-REUSED_IN_EXAMS = {'C14', 'C15', 'C16'}        # the courses shared with other schools that the exams draw on
 
 
 class Q(http.server.SimpleHTTPRequestHandler):
@@ -72,7 +73,7 @@ DRILL = """([id, area]) => {
 STATE = """(key) => { const s = window.ToEApp.sessions[key]; if (!s) return null;
   if (s.finished) return {finished: true, score: s.results && s.results.score, right: s.results && s.results.right, n: s.results && s.results.n, by: s.by, used: s.used};
   const q = s.qs[s.i], it = q.item, o = {finished: false, i: s.i, n: s.qs.length, type: it.type, answer: it.answer, lessonId: q.lessonId, minutes: s.minutes, select: it.select || 'one'};
-  if (it.type === 'mol') { const E = window.ToEMol, m = E.parse(it.smiles); E.layout(m, {maxW: 9}); o.ids = E.resolve(m, it.pick || 'atom', it.answer).ids; }
+  if (it.type === 'hotspot') o.kp = it.kp;
   return o; }"""
 
 problems, report = [], []
@@ -98,19 +99,13 @@ def quotas(weights, n):
     return q
 
 
-def tap_part(pg, tid):
-    """Tap a part of a drawn structure. The middle of a group's box can be empty (an ester is a T), so tap its first atom, as a learner would."""
-    part = pg.locator(f'svg.mol-hot .mol-hit[data-t="{tid}"]')
-    atom = part.locator('circle')
-    (atom.first if atom.count() else part).click(force=True)
 def answer(pg, st):
     t, a = st['type'], st['answer']
     if t in ('mc', 'ms'):
         for v in (a if isinstance(a, list) else [a]):
             pg.check(f'input[name="ch"][value="{v}"]')
-    elif t == 'mol':
-        for tid in (st['ids'] if st['select'] == 'all' else st['ids'][:1]):
-            tap_part(pg, tid)
+    elif t == 'hotspot':
+        click_drawing(pg, *st['kp'])
     elif t == 'self':
         pg.click('#reveal'); pg.wait_for_timeout(150); pg.click('[data-self="yes"]')
     else:
@@ -173,7 +168,7 @@ with sync_playwright() as p:
     # ---- 0. the plan ----
     plan = page.evaluate(PLAN)
     ids = list(plan)
-    expect(ids == ['organic', 'inorganic', 'physical', 'analytical', 'biochem', 'written'], f'the exams: {ids}')
+    expect(ids == ['fg', 'pg'], f'the exams: {ids}')
     for mid, M in plan.items():
         expect(M['sizes'] == sorted(M['sizes'], reverse=True) and len(set(M['sizes'])) == len(M['sizes']), f"{mid}: sizes {M['sizes']}")
         expect(sum(x['w'] for x in M['domains']) == 100, f"{mid}: the weights of its areas sum to {sum(x['w'] for x in M['domains'])}")
@@ -181,7 +176,6 @@ with sync_playwright() as p:
         for dom in M['domains']:
             for code, weeks in dom['from']:
                 expect(weeks and all(1 <= w <= 12 for w in weeks) and len(set(weeks)) == len(weeks), f"{mid}, {dom['short']}: weeks {weeks} of {code}")
-        expect((M['types'] == ['self']) == (mid == 'written'), f"{mid}: kinds of question {M['types']}")
     # no lesson feeds two areas of one exam (it would be asked for twice)
     for mid, M in plan.items():
         seen = {}
@@ -191,15 +185,10 @@ with sync_playwright() as p:
                     expect((code, w) not in seen, f"{mid}: {code} week {w} feeds two areas ({M['domains'][seen.get((code, w), 0)]['short']} and {dom['short']})")
                     seen[(code, w)] = di
     src = open(os.path.join(HERE, '..', 'toolkit', 'validate.py'), encoding='utf-8').read()
-    feeds = {}
-    for name in ('EXAM_FEED', 'WRITTEN_FEED'):
-        m = re.search(name + r'\s*=\s*(\{[^}]*\})', src)
-        feeds[name] = set(eval(m.group(1))) if m else None
-        expect(m is not None, f'toolkit/validate.py has no {name}')
-    graded = set().union(*[set(M['codes']) for mid, M in plan.items() if mid != 'written']) - REUSED_IN_EXAMS
-    written = set(plan['written']['codes']) - REUSED_IN_EXAMS
-    expect(feeds['EXAM_FEED'] == graded, f"the validator's EXAM_FEED {sorted(feeds['EXAM_FEED'] or [])} is not the new courses the graded exams draw on {sorted(graded)}")
-    expect(feeds['WRITTEN_FEED'] == written, f"the validator's WRITTEN_FEED {sorted(feeds['WRITTEN_FEED'] or [])} is not the new courses the written set draws on {sorted(written)}")
+    m = re.search(r'EXAM_FEED\s*=\s*(\{[^}]*\})', src)
+    feed = set(eval(m.group(1))) if m else set()
+    drawn = set().union(*[set(M['codes']) for M in plan.values()])
+    expect(feed == drawn, f"the validator's EXAM_FEED {sorted(feed)} is not the courses the exams draw on {sorted(drawn)}")
     ready = [mid for mid in ids if not plan[mid]['missing']]
     waiting = {mid: plan[mid]['missing'] for mid in ids if plan[mid]['missing']}
     report.append(f'ready: {ready or "none yet"}')
@@ -218,22 +207,22 @@ with sync_playwright() as p:
     expect(links == want_links, f'size links: {links} expected {want_links}')
     drills = page.eval_on_selector_all('.panel a.btn[href^="#practice-drill-"]', 'els => els.map(e => e.getAttribute("href"))')
     expect(drills == [f'#practice-drill-{mid}-{i + 1}' for mid in ids if not plan[mid]['noDrill'] for i in range(len(plan[mid]['domains']))], f'drill links: {drills}')
-    expect(plan['written']['noDrill'] and not any(plan[mid]['noDrill'] for mid in ids if mid != 'written'), 'only the written set is without drills')
-    for bad_hash in ('practice-drill-organic-9', 'practice-exam-organic-77', 'practice-drill-written-1', 'practice-exam-nosuch-50'):
+    expect(not any(plan[mid]['noDrill'] for mid in ids), 'an exam is without drills')
+    for bad_hash in ('practice-drill-fg-9', 'practice-exam-fg-77', 'practice-exam-nosuch-50'):
         page.evaluate(f"location.hash = '{bad_hash}'"); page.wait_for_timeout(350)
         expect(page.evaluate('location.hash') == '#practice-exams', f'#{bad_hash} did not go back to the list')
     page.evaluate("location.hash = 'start'"); page.wait_for_timeout(400)
     expect(page.locator('a.btn[href="#practice-exams"]').count() >= 1, 'the starting-point page has no practice exam button')
     body = page.evaluate("() => { location.hash = 'practice-exams'; return 1; }"); page.wait_for_timeout(400)
     text = page.inner_text('main')
-    expect('not exams of the American Chemical Society' in text, 'the list does not say that these are not the American Chemical Society exams')
+    expect('not ' in text and 'ASBOG' in text, 'the list does not say whose exams these are not')
 
     # ---- 2. composition ----
     allcodes = sorted(set().union(*[set(M['codes']) for M in plan.values()]))
     page.evaluate(LOAD, allcodes)
     for mid in ids:
         M = plan[mid]
-        allowed = {'self'} if mid == 'written' else {'mc', 'ms', 'num', 'mol'}
+        allowed = {'mc', 'num', 'hotspot'}
         is_ready = mid in ready
         for n in M['sizes']:
             for rep in range(2):
@@ -252,20 +241,20 @@ with sync_playwright() as p:
                     expect(not short, f"{tag}: areas {short} are asked for more questions than they hold ({want} of {c['pool']})")
                 else:
                     expect(c['n'] <= n, f"{tag}: {c['n']} questions")
-                # the questions on one record of data stay together and in their order
+                # the questions of one case stay together and in their order
                 seen, last, prev = {}, {}, None
                 for g, r in zip(c['groups'], c['ranks']):
                     if g is not None:
                         if g in seen and prev != g:
-                            problems.append(f'{tag}: the questions on one record are split up ({g})'); break
+                            problems.append(f'{tag}: the questions of one case are split up ({g})'); break
                         if g in last and r <= last[g]:
-                            problems.append(f'{tag}: the questions on one record are out of order ({g})'); break
+                            problems.append(f'{tag}: the questions of one case are out of order ({g})'); break
                         seen[g] = True; last[g] = r
                     prev = g
                 if rep == 0 and n == M['sizes'][0]:
                     report.append(f"{mid} {n}{'' if is_ready else ' (not ready)'}: {c['n']} questions, {c['minutes']} min, areas {c['byArea']} from pools of {c['pool']}, kinds {c['byType']}, "
-                                  f"{c['cased']} on a record, {c['fresh']} fresh, from {len(c['courses'])} courses")
-        if is_ready and mid != 'written':
+                                  f"{c['cased']} on a case, {c['fresh']} fresh, from {len(c['courses'])} courses")
+        if is_ready:
             two = [page.evaluate(COMPOSE, [mid, M['sizes'][-1]])['keys'] for _ in range(2)]
             expect(two[0] != two[1], f'{mid}: two sittings drew the same questions in the same order')
 
@@ -285,7 +274,7 @@ with sync_playwright() as p:
                 report.append(f"{tag}: a pool of only {c['pool']} questions")
 
     # ---- 4. a sitting through the page, with the answer key ----
-    graded_ids = [mid for mid in ids if mid != 'written']
+    graded_ids = list(ids)
     pools = {mid: sum(page.evaluate(COMPOSE, [mid, plan[mid]['sizes'][-1]])['pool']) for mid in graded_ids}
     target = next((mid for mid in graded_ids if mid in ready), None) or max(graded_ids, key=lambda m: pools[m])
     n = plan[target]['sizes'][-1]
@@ -339,25 +328,7 @@ with sync_playwright() as p:
             page.evaluate("location.hash = 'errors'"); page.wait_for_timeout(900)
             expect('practice exam' in page.inner_text('body'), 'the error log does not name the practice exam as the source')
 
-    # ---- 6. the written set, and a drill through the page ----
-    wn = plan['written']['sizes'][0]
-    key = f'practice-exam-written-{wn}'
-    card = begin(page, key)
-    st0 = page.evaluate(STATE, key)
-    if 'written' in ready:
-        expect(st0 is not None and st0['n'] == wn, f'the written set did not start with {wn} questions: {st0}')
-    if st0:
-        asked = st0['n']
-        st, kinds, _ = sit(page, key)
-        if not st or not st.get('finished'):
-            problems.append('the written set did not finish')
-        else:
-            report.append(f"sat the written set, {asked} questions marked against the model answers: {st['right']}/{st['n']}, {kinds}")
-            expect(set(kinds) == {'self'}, f'the written set asked {kinds}')
-            rec = page.evaluate("window.ToEApp.Store.data.tests['mock-written']")
-            expect(isinstance(rec, list) and len(rec) == 1 and rec[0]['n'] == asked, f'the written set was not recorded on its own: {rec}')
-    else:
-        report.append('the written set has no questions yet')
+    # ---- 6. a drill through the page ----
     full_before = page.evaluate(f"JSON.stringify(window.ToEApp.Store.data.tests['mock-{target}'] || [])")
     # the area of the target exam that holds the most questions now
     tp = page.evaluate(COMPOSE, [target, n])['pool']
@@ -384,7 +355,6 @@ with sync_playwright() as p:
     # ---- deep: the longest sitting of every ready exam through the page with the key ----
     if DEEP:
         for mid in ready:
-            if mid == 'written': continue
             key = f"practice-exam-{mid}-{plan[mid]['sizes'][0]}"
             begin(page, key)
             st, kinds, _ = sit(page, key)

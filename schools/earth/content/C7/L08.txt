@@ -1,0 +1,359 @@
+@lesson
+title: Root finding and age problems
+summary: Solve an equation that algebra cannot turn round, such as the one for the age of a crystal, and say how sure the answer is.
+objective: Bracket a root and close in on it by bisection, by hand and in code.
+objective: Use Newton's method where the derivative is known, and say when it fails.
+objective: Turn the error of a measurement into the error of a root by means of the slope of the curve.
+objective: Date a rock with its uncertainty, and keep the digits the measurement supports.
+reading: Physical Geology, 2nd edition, by Steven Earle (free online textbook): the pages on isotopic dating methods, for the ages. For the methods, read what `help(earth.solve)` and `help(earth.age_207_206)` say in this site's Python page.
+
+@article
+A zircon crystal takes in uranium when it grows and almost no lead. From then on it carries two clocks. Uranium-235 decays to lead-207 and uranium-238 to lead-206, each at its own pace, so the ratio of the two new leads depends on age alone:
+
+$$R(t) = \frac{1}{137.818}\,\frac{e^{\lambda_{235}t} - 1}{e^{\lambda_{238}t} - 1}.$$
+
+Here $\lambda_{235} = 9.8485\times10^{-10}$ and $\lambda_{238} = 1.55125\times10^{-10}$ per year, and 137.818 is today's ratio of the two kinds of uranium atoms. A laboratory measures $R = 0.1250$ in an invented grain. How old is it? Give me an age and I can work out $R$ at once. Give me $R$, and no algebra will set $t$ free.
+
+### Close in on it
+
+Rewrite the question as $f(t) = R(t) - 0.1250 = 0$. At 1,000 Ma (million years) $R$ is 0.0725, so $f$ is negative. At 3,000 Ma it is 0.2228, and $f$ is positive. The curve has no jumps, so it must pass through zero somewhere between. Try the middle: at 2,000 Ma $R$ is 0.1230, still too low. The root lies between 2,000 and 3,000. This is **bisection**. Every step halves the bracket, and 21 steps shrink 2,000 million years to less than one thousand years.
+
+```drawing
+size 400 250
+title The ratio of new lead-207 to new lead-206 in a closed crystal, and the bracket closing on R = 0.125
+axes 58 12 330 190 0 3500 0 0.32 xlabel="Age (Ma)" ylabel="Ratio R"
+pline @100,0.0480 @300,0.0524 @500,0.0572 @700,0.0628 @900,0.0691 @1100,0.0762 @1300,0.0844 @1500,0.0936 @1700,0.1042 @1900,0.1163 @2100,0.1302 @2300,0.1461 @2500,0.1643 @2700,0.1853 @2900,0.2094 @3100,0.2371 @3300,0.2691 @3500,0.3060 weight=3
+line @0,0.125 @3500,0.125 dash
+line @1000,0.300 @3000,0.300 weight=3 tone=blue
+line @2000,0.275 @3000,0.275 weight=3 tone=blue
+line @2000,0.250 @2500,0.250 weight=3 tone=blue
+line @2000,0.225 @2250,0.225 weight=3 tone=blue
+line @2000,0.200 @2125,0.200 weight=3 tone=blue
+text @940,0.300 "Start" anchor=end size=11
+text @1940,0.275 "1 step" anchor=end size=11
+text @1940,0.250 "2 steps" anchor=end size=11
+text @1940,0.225 "3 steps" anchor=end size=11
+text @1940,0.200 "4 steps" anchor=end size=11
+```
+
+```python
+import math
+import earth
+
+def bisect(f, lo, hi, tol):
+    """A root of f between lo and hi, to within tol; f must have opposite signs at the two ends."""
+    if f(lo) * f(hi) > 0:
+        raise ValueError('f has the same sign at both ends')
+    while hi - lo > tol:
+        mid = (lo + hi) / 2
+        if f(lo) * f(mid) <= 0:                     # the sign changes in the lower half
+            hi = mid
+        else:
+            lo = mid
+    return (lo + hi) / 2
+
+def lead_ratio(age_ma):
+    """New 207Pb/206Pb in a closed crystal of this age in Ma."""
+    years = age_ma * 1e6
+    return math.expm1(9.8485e-10 * years) / math.expm1(1.55125e-10 * years) / 137.818
+
+age = bisect(lambda t: lead_ratio(t) - 0.1250, 1000, 3000, 0.001)
+print(f'{age:.1f} Ma by hand, {earth.age_207_206(0.1250) / 1e6:.1f} Ma from the module')
+```
+
+Both say 2028.0 Ma. (`math.expm1(x)` is $e^x - 1$ without the loss of digits that a small $x$ would cause.) The module's `earth.solve(f, lo, hi)` does the same for any function you give it.
+
+### Newton's shortcut
+
+Bisection uses only the sign of $f$. If you also know its slope, slide down the tangent to where it meets zero:
+
+$$x_\mathrm{new} = x - \frac{f(x)}{f'(x)}.$$
+
+The length $L$ of a water wave of period $T$ in water of depth $h$ obeys $L = L_0\tanh(2\pi h/L)$, with $L_0 = gT^2/2\pi$. There is an $L$ on both sides. Take $f(L) = L - L_0\tanh(2\pi h/L)$ and differentiate by the chain rule: $f'(L) = 1 + L_0\,(2\pi h/L^2)/\cosh^2(2\pi h/L)$.
+
+```python
+import math
+import earth
+
+def tried_lengths(period, depth, steps=4):
+    """Newton's guesses in m for the wavelength, starting from the deep-water value."""
+    deep = earth.GRAVITY * period ** 2 / (2 * math.pi)
+    length, tried = deep, [deep]
+    for _ in range(steps):
+        x = 2 * math.pi * depth / length
+        f = length - deep * math.tanh(x)
+        slope = 1 + deep * x / length / math.cosh(x) ** 2
+        length -= f / slope
+        tried.append(length)
+    return tried
+
+print([round(v, 4) for v in tried_lengths(10, 12)])
+print(round(earth.wavelength(10, 12), 4))
+```
+
+For a 10-second wave in 12 m of water the guesses are 156.0777, 93.9885, 99.6383, 99.7072 and 99.7072 m, and the module agrees. Near the root each step about doubles the number of right digits. Bisection would need some twenty steps for the same.
+
+Speed has its price. Where the curve is nearly flat, the tangent meets zero far away, and the next guess may be absurd. Newton's method can also settle on a different root from the one you want. Bisection is slow, and it cannot lose a root once it has it in a bracket. Good programs bracket first and use Newton's step only while it stays inside.
+
+### A root is only as good as its data
+
+Unrounded, the program says 2028.0004675 Ma. Digits cost nothing. The laboratory's ratio was $0.1250 \pm 0.0006$, and an error in $R$ becomes an error in $t$ through the slope of the curve:
+
+$$\sigma_t = \frac{\sigma_R}{|dR/dt|}.$$
+
+At this age the curve climbs by $7.06\times10^{-5}$ for each million years, so $\sigma_t = 0.0006/7.06\times10^{-5} = 8.5$ million years. The age is 2,028 ± 8 Ma. Now look at the left end of the graph, where the curve is almost flat. At 100 Ma the same laboratory error would mean ± 30 million years. That is why geologists keep this ratio for old rocks and date young ones in other ways.
+
+One more thing no solver can check. The formula holds for a **closed** crystal, one that has neither lost nor gained uranium or lead since it grew. An exact root of the wrong equation is still a wrong age.
+
+SciPy offers these methods as `brentq` and `newton`. It does not run in this page. You can try ages in [the dating tool](#tools-dating) and wavelengths in [the wave tool](#tools-waves).
+
+@example
+title: A date with its uncertainty
+problem: A zircon from an invented gneiss gives a ratio of new lead-207 to new lead-206 of $0.1830 \pm 0.0008$. Find its age and the uncertainty, once with the slope of the curve and once with random draws.
+step: The module solves for the age: `earth.age_207_206(0.1830)` gives $2.6795\times10^{9}$ years, or 2,679.5 Ma.
+step: Get the slope from the solver itself. Shift the ratio by its error and see how far the age moves: 0.1838 gives 2,686.7 Ma, so the error is about 7 million years.
+step: Now send 300 random ratios through the solver.
+
+```python
+import random
+import earth
+
+rng = random.Random(8)
+ages = [earth.age_207_206(rng.gauss(0.1830, 0.0008)) / 1e6 for _ in range(300)]
+print(f'{earth.age_207_206(0.1830) / 1e6:.1f} and {earth.age_207_206(0.1838) / 1e6:.1f} Ma')
+print(f'{earth.mean(ages):.0f} +/- {earth.stdev(ages):.0f} Ma')
+```
+step: The draws give 2,680 ± 7 Ma. The two methods agree because the curve is nearly straight over so short a stretch. For a young crystal, where it bends and flattens, trust the draws.
+answer: 2,680 ± 7 Ma (one standard deviation), if the crystal stayed closed.
+
+@example
+title: How old is a 90-kilometer plate?
+problem: Seafloor cools from the top as it ages: at depth $z$ and time $t$ its temperature is $T = 1300\,\mathrm{erf}\!\left(z/2\sqrt{\kappa t}\right)$ in °C, with $\kappa = 1.0\times10^{-6}\ \mathrm{m^2/s}$. Call the plate everything cooler than 1,100 °C. At what age is it 90 km thick?
+step: Two unknowns hide in one group. Let $x = z/2\sqrt{\kappa t}$ and solve $\mathrm{erf}(x) = 1100/1300 = 0.846$ first. The error function has no simple inverse, so bracket it: erf(0) = 0 is too small and erf(5) = 1.000 is too large.
+
+```python
+import math
+import earth
+
+x = earth.solve(lambda x: math.erf(x) - 1100 / 1300, 0, 5)
+seconds = (90e3 / (2 * x)) ** 2 / 1.0e-6
+age_myr = seconds / earth.YEAR / 1e6
+print(f'x = {x:.4f}, age {age_myr:.1f} million years')
+print(f'check: {earth.cooling_plate(90, age_myr):.1f} deg C at 90 km')
+```
+step: It prints $x = 1.0084$ and an age of 63.1 million years.
+step: Always put a root back into the equation it came from. The module's own formula returns 1100.0 °C at 90 km for that age.
+answer: About 63 million years.
+
+@mistakes
+- Testing for a root with `f(mid) == 0`. Computed values almost never hit zero exactly, so stop when the bracket is narrow enough.
+- Bisecting without checking that the signs differ. The loop still ends, and the number it returns means nothing.
+- Leaving the root unchecked. Put it back into the equation.
+- Reporting every digit the solver prints. The measurement decides how many mean something.
+
+@practice num
+prompt: You look for the age of an invented crystal by bisection, starting from a bracket that runs from 1,500 to 4,000 Ma. How many steps does it take until the bracket is no wider than 0.5 million years?
+answer: 13
+check: ceil(log2((4000 - 1500) / 0.5))
+hint: How wide is the bracket after 1, 2 and 3 steps?
+hint: You need $2500/2^n \le 0.5$.
+solution: Each step halves the bracket, so after $n$ steps it is $2500/2^n$ million years wide. For 0.5 or less, $2^n$ must reach 5,000. Since $2^{12} = 4096$ is too small and $2^{13} = 8192$ is enough, it takes 13 steps. Starting from a bracket ten times wider would cost only three or four steps more.
+
+@practice table
+prompt: An invented pond was polluted. Its concentration falls in two ways at once, $c(t) = 60e^{-0.5t} + 40e^{-0.05t}$ in mg/L with $t$ in days, and no algebra gives the time when it reaches the limit of 25 mg/L. Take the first four steps of a bisection that starts with the bracket from 0 to 20 days. Write the times exactly and the concentrations to two decimal places.
+header: Step | Low end (days) | High end (days) | Middle (days) | $c$ at the middle (mg/L)
+cells: 1 | 0 | 20 | {{10}} | {{24.67}}
+cells: 2 | {{0}} | {{10}} | {{5}} | {{36.08}}
+cells: 3 | {{5}} | {{10}} | {{7.5}} | {{28.90}}
+cells: 4 | {{7.5}} | {{10}} | {{8.75}} | {{26.58}}
+check: (lambda c: [10, c(10), 0, 10, 5, c(5), 5, 10, 7.5, c(7.5), 7.5, 10, 8.75, c(8.75)])(lambda t: 60 * exp(-0.5 * t) + 40 * exp(-0.05 * t))
+hint: The concentration falls with time. If it is still above 25 at the middle, is the time you want earlier or later?
+hint: After each step keep the half whose two ends lie on opposite sides of 25 mg/L.
+solution: At 10 days the concentration is 24.67, already below the limit, so the time lies between 0 and 10. At 5, 7.5 and 8.75 days it is still above 25, so each of them becomes the new low end. After four steps the time lies between 8.75 and 10 days. (The root is 9.77.) The function falls here, so a program that assumes "too high means go left" would walk away from the root. Compare signs instead.
+
+@practice code
+prompt: A thermometer wrapped in a wet cloth cools until the heat it takes from the air pays for the evaporation. For a well-ventilated one the balance is $e_\mathrm{s}(T_\mathrm{w}) - 0.00066\,p\,(T - T_\mathrm{w}) = e_\mathrm{s}(T_\mathrm{d})$, with $e_\mathrm{s}(T) = 6.112\exp\!\left(\frac{17.67\,T}{T + 243.5}\right)$ in hPa, temperatures in °C and the pressure $p$ in hPa. Write `wet_bulb(T, Td, p)` that returns the wet-bulb temperature $T_\mathrm{w}$ from the air temperature and the dew point. It always lies between the two. You may use `earth.solve(f, lo, hi)`, which finds the root of a function between two bounds, but not `earth.wet_bulb`.
+starter:
+```python
+import math
+import earth
+
+
+def wet_bulb(T, Td, p):
+    pass
+```
+tests:
+```python
+assert abs(wet_bulb(30, 20, 1000) - 22.959) < 0.002
+assert abs(wet_bulb(35, 10, 1000) - 19.426) < 0.002
+assert abs(wet_bulb(15, -5, 850) - 5.934) < 0.002
+assert abs(wet_bulb(20, 20, 1000) - 20.0) < 0.002
+assert wet_bulb(25, 5, 700) < wet_bulb(25, 5, 1000)
+```
+model:
+```python
+import math
+import earth
+
+
+def wet_bulb(T, Td, p):
+    """Wet-bulb temperature in deg C from temperature and dew point (deg C) and pressure (hPa)."""
+    def es(t):
+        return 6.112 * math.exp(17.67 * t / (t + 243.5))
+
+    def imbalance(tw):
+        return es(tw) - 0.00066 * p * (T - tw) - es(Td)
+
+    return earth.solve(imbalance, Td, T)
+```
+hint: Bring everything to one side, so that the wet-bulb temperature is the place where a function of one variable is zero.
+hint: The dew point and the air temperature bracket the answer. At one of them the function is negative and at the other positive.
+solution: The unknown stands inside an exponential and outside it, so no algebra isolates it. The function $e_\mathrm{s}(T_\mathrm{w}) - 0.00066\,p\,(T - T_\mathrm{w}) - e_\mathrm{s}(T_\mathrm{d})$ is negative at the dew point and positive at the air temperature. The module's `earth.wet_bulb` follows a parcel up to its cloud base and back down, and it gives 22.8 °C for the first case instead of 23.0. The two definitions differ a little, so a report should say which one it used. Taking the average of temperature and dew point gives 25 °C, much too warm.
+
+@practice code
+prompt: The height of the tide passes a given level several times a day, and a bisection returns only one time. Write `crossings(f, start, end, step)` that returns the list of all roots of `f` from `start` to `end`, in increasing order. Go along in steps of `step` (the last one ends at `end`), and wherever the sign changes between two neighboring samples let `earth.solve` find the root between them. A sample where `f` is exactly zero is a root too, and must be listed once.
+starter:
+```python
+import earth
+
+
+def crossings(f, start, end, step):
+    pass
+```
+tests:
+```python
+import math
+import earth
+
+
+def near(got, want):
+    return len(got) == len(want) and all(abs(g - w) < 1e-6 for g, w in zip(got, want))
+
+
+assert near(crossings(math.sin, 1, 10, 0.5), [math.pi, 2 * math.pi, 3 * math.pi])
+assert near(crossings(lambda t: t - 2, 0, 5, 1), [2.0])
+assert near(crossings(lambda t: t * t + 1, -3, 3, 0.5), [])
+tide = [('M2', 1.0, 40), ('S2', 0.35, 80), ('K1', 0.25, 200), ('O1', 0.15, 120)]
+times = crossings(lambda t: earth.tide(t, tide) - 0.6, 0, 24, 0.5)
+assert near(times, [0.1668103543, 3.5720330636, 11.3453007232, 16.3889674455])
+```
+model:
+```python
+import earth
+
+
+def crossings(f, start, end, step):
+    """All roots of f from start to end that show as a change of sign between samples."""
+    n = round((end - start) / step)
+    samples = [start + k * step for k in range(n)] + [end]
+    roots = []
+    for a, b in zip(samples, samples[1:]):
+        if f(a) == 0:
+            roots.append(a)
+        elif f(a) * f(b) < 0:
+            roots.append(earth.solve(f, a, b))
+    if f(end) == 0:
+        roots.append(end)
+    return roots
+```
+hint: Make the list of sample times first. Then look at each pair of neighbors.
+hint: Treat a sample that is exactly zero by itself. A test with `<= 0` would find it twice, once from each side.
+solution: Every change of sign gives a small bracket, and the solver does the rest. The tide of this invented harbor stands above 0.6 m from 0.2 h to 3.6 h and from 11.3 h to 16.4 h. The step matters. Two crossings that fall between the same two samples leave no change of sign, and the function will never know that it missed them. Half an hour is short beside a tide of 12 hours.
+
+@practice hotspot
+prompt: The curve is a function $f(x)$ from an invented problem, and its root is where it crosses the zero line. Newton's method starts at one of the four lettered points, follows the straight tangent line at that point to where the tangent meets zero, and goes on from there. Click the starting point from which the first step lands farthest from the root.
+drawing:
+```drawing
+size 400 270
+title A function with one root, and four places to start
+axes 52 14 336 206 0 10 -24 20 xlabel="x" ylabel="f(x)"
+line @0,0 @10,0 weight=2
+curve @0.5,-20.73 @1,-13.63 @1.5,-7.91 @2,-3.41 @2.5,-0.00 @3,2.48 @3.5,4.19 @4,5.26 @4.5,5.85 @5,6.11 @5.5,6.20 @6,6.25 @6.5,6.42 @7,6.87 @7.5,7.73 @8,9.16 @8.5,11.32 @9,14.34 @9.5,18.38 weight=3
+mark @0.7,-17.95 dot
+text @1.1,-19.6 "P"
+mark @4.0,5.26 dot
+text @3.85,8 "Q" anchor=middle
+mark @5.6,6.21 dot
+text @5.6,9.2 "R" anchor=middle
+mark @8.8,13.02 dot
+text @8.45,15.8 "S" anchor=middle
+zone start-p @0.2,-22.5 @1.7,-13.5
+zone start-q @3.3,2.2 @4.5,10.4
+zone start-r @5,3.4 @6.2,11.6
+zone start-s @8,9.5 @9.3,18
+```
+answer: start-r
+hint: Draw each tangent in your mind and follow it down (or up) to the zero line.
+hint: The step is $f(x)/f'(x)$. For which point is the slope very small while the function is not?
+solution: At R the curve is almost level while $f$ is about 6, so the tangent runs nearly parallel to the zero line and meets it far outside the graph. Point S lies farthest from the root and highest, but its tangent is steep and the step from there is only about 2. From P the steep tangent leads close to the root at once. From Q it overshoots a little and recovers. Distance from the root matters less than slope.
+
+@practice mc
+prompt: A program looks for the depth $h$ of flow in an invented channel by finding where a function $f(h)$ is zero. It has $f = +0.9$ at $h = 0.2$ m and $f = +2.4$ at $h = 5$ m, so the bisection routine refuses to start. What does this show about roots between 0.2 and 5 m?
+choice*: Nothing yet: $f$ may dip below zero in between and cross it twice
+choice: There is no root there, because a root needs a change of sign
+choice: The root lies just below 0.2 m, on the side where $f$ is smaller
+choice: The tolerance is too coarse, and a finer one would let it start
+hint: Sketch a smooth curve that is positive at both ends. How many times could it touch or cross zero on the way?
+solution: Equal signs at the ends mean an even number of crossings, and two is as possible as none. Channel flow is a real case: for one energy there are often two depths, one fast and shallow, one slow and deep. Sample $f$ at depths in between, and bracket each change of sign. The signs say nothing about roots outside the interval, and the routine stops because of the signs, before the tolerance plays any part.
+
+@quiz code
+prompt: A gauge gives the discharge $Q$ of a channel, and you want the depth $h$ of the water. For a rectangular channel of width $b$, Manning's equation is $Q = \frac{1}{n}\,b\,h\,R^{2/3}\sqrt{S}$, where $R = bh/(b + 2h)$ is the hydraulic radius, $S$ the slope and $n$ the roughness (SI units). Write `normal_depth(Q, width, n, slope)` that returns $h$ in m, to within 0.0001 m. The depth is never more than 100 m. Raise `ValueError` if $Q$ is not positive.
+starter:
+```python
+import math
+import earth
+
+
+def normal_depth(Q, width, n, slope):
+    pass
+```
+tests:
+```python
+import math
+assert abs(normal_depth(50, 20, 0.035, 0.001) - 1.9796) < 0.0005
+assert abs(normal_depth(2, 1.5, 0.025, 0.004) - 0.9431) < 0.0005
+h = normal_depth(400, 60, 0.04, 0.0005)
+area = 60 * h
+assert abs(area * (area / (60 + 2 * h)) ** (2 / 3) * math.sqrt(0.0005) / 0.04 - 400) < 0.1
+assert raises(ValueError, normal_depth, 0, 20, 0.035, 0.001)
+```
+model:
+```python
+import math
+import earth
+
+
+def normal_depth(Q, width, n, slope):
+    """Depth in m at which a rectangular channel carries Q (m3/s), by Manning's equation."""
+    if Q <= 0:
+        raise ValueError('the discharge must be positive')
+
+    def excess(h):
+        area = width * h
+        radius = area / (width + 2 * h)
+        return area * radius ** (2 / 3) * math.sqrt(slope) / n - Q
+
+    return earth.solve(excess, 1e-9, 100)
+```
+hint: Write a function that gives the discharge for any depth, and take away the discharge you want.
+hint: The discharge grows with depth, so a depth near zero and one of 100 m bracket the answer.
+solution: The depth stands in the area and in the hydraulic radius, and it cannot be isolated. A function for "discharge at this depth minus the one I want" is negative for a trickle and positive for 100 m. The usual shortcut $R \approx h$ would allow algebra, but only for very wide channels. In the 1.5 m channel of the second test it gives 0.68 m instead of 0.94. The fourth test puts the root back into the equation, which is the check to make on any root.
+
+@quiz num
+prompt: The wavelength $L$ of a water wave satisfies $f(L) = L - L_0\tanh(2\pi h/L) = 0$, and $f'(L) = 1 + L_0\,\frac{2\pi h}{L^2}\left[1 - \tanh^2(2\pi h/L)\right]$. For a period of 8 s, $L_0 = 99.92$ m. The water is $h = 5$ m deep. Take one step of Newton's method, $L_\mathrm{new} = L - f(L)/f'(L)$, from the guess $L = 50$ m. What is the new value in meters? Answer to one decimal place.
+answer: 53.02
+check: (lambda L, L0, k: L - (L - L0 * tanh(k / L)) / (1 + L0 * k / L ** 2 * (1 - tanh(k / L) ** 2)))(50, 99.92, 2 * pi * 5)
+tol: 0.1
+unit: m
+hint: Find $2\pi h/L = 0.6283$ first, then its hyperbolic tangent, 0.5569.
+solution: $f(50) = 50 - 99.92 \times 0.5569 = -5.65$ and $f'(50) = 1 + 99.92 \times (31.42/2500) \times (1 - 0.3101) = 1.866$. The new value is $50 + 5.65/1.866 = 53.0$ m. The exact root is 53.07 m, so one step has removed nearly all of the error.
+
+@quiz self
+prompt: A student dates one zircon crystal from an invented granite by solving the equation for the ratio of new lead-207 to new lead-206. The laboratory gave $0.1862 \pm 0.0011$. At this age the ratio grows by $1.13\times10^{-4}$ for each million years. The equation assumes that the crystal has neither lost nor gained uranium or lead since it grew. The student writes: "I set the tolerance of the solver to $10^{-7}$ million years, so the granite is 2708.1423532 Ma old with an error of one tenth of a year." In four to six sentences say what is wrong, give the age as it should be reported, and name one thing you would do next.
+hint: Two errors are being mixed up: that of the arithmetic and that of the measurement.
+hint: Divide the error of the ratio by the slope of the curve.
+solution: The tolerance of a solver says how exactly the equation was solved. It says nothing about how well the ratio was measured. The error of the age comes from the laboratory: $0.0011/1.13\times10^{-4} = 9.7$ million years. The age should be reported as 2,708 ± 10 Ma, and all digits after the decimal point are empty. Even this holds only if the crystal stayed closed, and only for this crystal, which may have been picked up by the granite as an older grain. I would date more grains from the same rock, and compare each with an age from another clock, such as lead-206 against uranium-238. If the two clocks agree within their errors, the assumption of a closed crystal gains support.
+rubric: Separates the tolerance of the solver from the error of the measurement.
+rubric: Finds an error of about 10 million years from the slope and rounds the age to match.
+rubric: Names the assumption of a closed crystal, or the question of whether one grain dates the rock.
+rubric: Proposes a sensible next step, such as more grains or a second clock.

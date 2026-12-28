@@ -1,4 +1,4 @@
-"""Write publish/README.md and publish/THIRD-PARTY-NOTICES.md for the Chemistry and Biochemistry Learning Foundation.
+"""Write publish/README.md and publish/THIRD-PARTY-NOTICES.md for the Earth and Climate Science Learning Foundation.
 Every figure in the README is computed from the build, the catalog and the sources rather than typed in by hand, so
 that it cannot drift from the school it describes.
 
@@ -13,8 +13,8 @@ import shutil
 import subprocess
 
 ROOT = '/home/claude/earth'
-PAGE = f'{ROOT}/site/chemistry-learning-foundation.html'
-NUMBERS = {17: 'Seventeen'}
+PAGE = f'{ROOT}/site/earth-and-climate-learning-foundation.html'
+NUMBERS = {21: 'Twenty-one'}
 
 
 def counts():
@@ -23,7 +23,7 @@ def counts():
     cat = json.load(open(f'{ROOT}/src/catalog.json', encoding='utf-8'))
     codes = [x['code'] for x in cat['courses']]
     c['courses'], c['stages'] = len(codes), len(cat['groups'])
-    items = selfs = clicks = choices = 0
+    items = selfs = clicks = drawings = 0
     for code in codes:
         d = json.load(open(f'{ROOT}/build/{code}.json', encoding='utf-8'))
         assert len(d['lessons']) == 12, code
@@ -31,9 +31,9 @@ def counts():
         every += (d.get('project') or {}).get('exam') or []
         items += len(every)
         selfs += sum(it['type'] == 'self' for it in every)
-        clicks += sum(it['type'] == 'mol' for it in every)
-        choices += sum(bool(it.get('choices')) and all('{{mol' in json.dumps(ch, ensure_ascii=False) for ch in it['choices']) for it in every)
-    c.update(items=items, selfs=selfs, clicks=clicks, choices=choices)
+        clicks += sum(it['type'] == 'hotspot' for it in every)
+        drawings += len(re.findall(r'"shapes":', json.dumps(d)))
+    c.update(items=items, selfs=selfs, clicks=clicks, drawings=drawings)
 
     gen = open(f'{ROOT}/src/generators.good.js', encoding='utf-8').read()
     c['generators'] = len(set(re.findall(r"G\['([A-Z0-9-]+)'\]", gen)))
@@ -42,35 +42,35 @@ def counts():
     c['kinds'] = sum(len(re.findall(r'"\s*:\s*\d+', m)) for m in re.findall(r'kinds \{(.*?)\} types', run.stdout))
     assert c['kinds'] >= c['generators'], 'the kind count did not parse: %r' % run.stdout[:200]
 
-    c['functions'] = len(re.findall(r'^def [a-z]', open(f'{ROOT}/src/chem.py', encoding='utf-8').read(), re.M))
+    c['functions'] = len(re.findall(r'^def [a-z]', open(f'{ROOT}/src/earth.py', encoding='utf-8').read(), re.M))
     tools = re.search(r'const TOOLS = \{(.*?)\};', open(f'{ROOT}/src/app_tools.js', encoding='utf-8').read(), re.S).group(1)
     c['tools'] = NUMBERS[len(re.findall(r'\w+:', tools))]
 
     # the lengths of the practice exams, held against the page's own definitions
     ex = open(f'{ROOT}/src/app_ex.js', encoding='utf-8').read()
-    for area, full, half, perq in (('Organic', 70, 35, '110 / 70'), ('Inorganic', 60, 30, '110 / 60'), ('Physical', 55, 28, '2'),
-                                   ('Analytical', 50, 25, '2.2'), ('Biochemistry', 60, 30, '2')):
-        assert re.search(r"title: '%s[^']*practice exam', perQ: %s, sizes: \[%d, %d\]" % (area, re.escape(perq), full, half), ex), area
+    for perq, full, half in (('240 / 140', 140, 70), ('240 / 110', 110, 55)):
+        assert re.search(r'perQ: %s, sizes: \[%d, %d\]' % (re.escape(perq), full, half), ex), perq
+    assert len(json.load(open(f'{ROOT}/src/records.json', encoding='utf-8'))) == 23
     c['mb'] = round(os.path.getsize(PAGE) / 1048576, 1)
     return c
 
 
-TEXT = """# Chemistry and Biochemistry Learning Foundation
+TEXT = """# Earth and Climate Science Learning Foundation
 
-**Open the school:** https://cbaird26.github.io/learning-foundation/chemistry/
+**Open the school:** https://cbaird26.github.io/learning-foundation/earth-and-climate-science/
 
 A Khan Academy-style self-study school: {courses} courses in {stages} stages, from kindergarten through the classroom side of
-a bachelor's degree in chemistry and biochemistry to the first year of a doctoral program. The stages are elementary,
-middle and high school (counting and measuring through calculus and statistics, the sciences, reading and writing,
-history and government, and programming in Python); the introductory college courses (general and organic chemistry, a
-first course in biochemistry, calculus through differential equations, linear algebra, statistics, calculus-based
-physics, biology and genetics, laboratory safety, and scientific computing in Python); chemistry in depth (analytical,
-inorganic and physical chemistry, instrumental analysis, structure determination by spectroscopy, advanced organic and
-inorganic chemistry, polymers and nanomaterials, green chemistry, computational chemistry, laboratory work taught on
-supplied data, and the chemical literature, writing and research ethics); biochemistry and molecular biology (proteins
-and enzymes, metabolism, nucleic acids, the cell, biophysical chemistry and biochemical methods); two electives in
-applied mathematics; three reviews for graduate placement exams; and nine first-year graduate courses, the last of them
-a research apprenticeship that practices the literature seminar, cumulative exams and the original research proposal.
+a bachelor's degree in geology, or in atmospheric, ocean and climate science, to the first year of graduate school. The
+stages are elementary, middle and high school (counting and measuring through calculus and statistics, the sciences
+with Earth and space science among them, reading and writing, history and geography, and programming in Python); the
+introductory college courses (physical and historical geology, weather, oceans, climate, maps and field methods,
+scientific computing, and the calculus, statistics, physics and chemistry under them); the solid Earth, water and
+landscapes (minerals, rocks, sediments and strata, structures, landforms, geochemistry, geophysics, streams,
+groundwater, engineering geology, resources, and field geology taught on supplied observations); atmosphere, ocean and
+climate (thermodynamics, dynamics, radiation and clouds, weather analysis and forecasting, storms, instruments, air
+chemistry, physical oceanography, the climate system, past climates, climate change, statistics, modeling, and climate
+policy argued from every side); electives; two reviews for the licensing exams that geologists sit; and first-year
+graduate courses, the last of them a research apprenticeship.
 
 Each course has 12 weekly lessons (an article, worked examples, common mistakes, and practice and quiz questions), a
 week 13-14 project with a review guide, and a cumulative final exam: {items:,} questions in all, checked on the spot
@@ -78,47 +78,48 @@ except for {selfs} written answers that you compare with a model yourself. Skill
 quizzes, a midterm and course challenges, and a missed question goes into an error log that brings back a parallel
 problem 48 hours later.
 
-## Structures you click
+## Pictures you click
 
-Molecules are drawn in the page, with wedges and dashes where the arrangement in space matters. {clicks} questions ask you to
-click the atom, the bond or the functional group that answers them (every chirality center, the carbon a nucleophile
-attacks, the bond that breaks), with a mouse, a finger or the keyboard. In {choices} more, the choices are themselves
-structures. The structure engine was written for this school: it finds rings, aromaticity, hydrogens, functional groups,
-chirality centers and double-bond geometry, and it checks the answer wherever the question is one a program can settle.
-Caged and most bridged molecules are described in words, because the engine does not draw them cleanly.
+{drawings} maps, cross-sections, rock columns, graphs, weather maps, soundings, stereonets and seismograms are drawn in the
+page. {clicks} questions ask you to click the place that answers them (the oldest bed, the side of a fault that moved
+down, the point where a front lies), with a mouse, a finger or the keyboard.
+
+## Real records
+
+Twenty-three measured records are built in, among them carbon dioxide since 1959 and through 800,000 years of ice,
+global temperature by two groups, sea level, sea ice, glaciers, ocean heat, El Niño, great earthquakes, Atlantic
+hurricanes, and the oxygen isotopes of the last 67 million years. Each names who measured it and on what terms it is
+shared. Learners plot, smooth and fit them in Python or with a tool. They are copies made in December 2026: the
+publishers have newer values.
 
 ## Fresh problems
 
-{generators} lessons in high-school chemistry, general chemistry, organic chemistry, biochemistry and spectroscopy bring fresh
-problems in every practice session, with new numbers or new molecules: {kinds} kinds of problem, each with hints and a
-worked solution. Every generator is tested on thousands of random draws, and every number it can ask for is computed a
-second time by separate code.
+{generators} lessons bring fresh problems with new numbers in every practice session: {kinds} kinds of problem, each with
+hints and a worked solution. Every generator is tested on thousands of random draws, and every number it can ask for is
+computed a second time by separate code.
 
 ## Practice exams
 
-Five timed sittings, each the length of the American Chemical Society exam most often used for graduate placement in its
-area: organic chemistry (70 questions in 110 minutes), inorganic (60 in 110), physical (55 in 110), analytical (50 in
-110) and biochemistry (60 in 120). Each has a half-length form and 25-question drills of a single topic, gives its score
-by area and files every miss in the error log. Biochemistry also has a one-hour set of twelve written answers that you
-mark yourself. None of them is an official exam or uses official questions: the questions are the school's own and the
-lessons use them too, so a score is a planning signal and not a prediction.
+Two timed sittings with the length and the clock of the national exams for geologists: Fundamentals of Geology (140
+questions in four hours) and Practice of Geology (110 in four hours). Each has a half-length form and 25-question drills
+of a single domain, gives its score by domain and files every miss in the error log. Neither is an official exam or uses
+official questions: the questions are the school's own and the lessons use them too, so a score is a planning signal and
+not a prediction.
 
-## Chemistry tools
+## Earth and climate tools
 
-{tools} calculators and explorers that show their work, each with its formula, the numbers in it, a table, a chart where
-it helps, and Python you can copy to reproduce it: formulas and moles, balancing and yields, a structure explorer,
-equilibrium, acids and bases, titration curves, Gibbs energy, cell potentials, reaction kinetics, enzyme kinetics, light
-and energy, exact mass and isotope patterns, NMR multiplets, quantum models, Hückel orbitals, replicate measurements, and
-calibration. Apart from atomic weights, isotope masses and physical constants they hold no measured data: pKa values,
-potentials and enthalpies are yours to supply from a table.
+{tools} calculators and explorers that show their work, each with its formula, the numbers in it, a table, a chart or a
+map where it helps, and Python you can copy to reproduce it: geologic time, dating, a stereonet, stress and failure,
+slopes, earthquakes, plate motion, seismic and gravity surveys, rivers, floods, wells, contaminants in groundwater, moist
+air, soundings, wind, smoke, sunlight, waves and tides, seawater and its carbon, a small climate model, and the real
+records.
 
 ## Python in the page
 
 Python exercises run real Python in the browser with no installation and no network, through Brython. A built-in module,
-`chem`, provides {functions} functions: molar masses, compositions and isotope patterns; balancing and yields; gases and
-colligative properties; Gibbs energy and equilibrium; the exact pH of a mixture and whole titration curves; rate laws and
-enzyme kinetics; cell potentials and ionic strength; photons and simple quantum models; Hückel orbitals; the statistics
-of measurements, calibration and propagation of uncertainty; and peptides.
+`earth`, provides {functions} functions: decay and isochrons, the time scale, strike and dip, stresses, plate motion,
+earthquakes, gravity and heat, streams, floods and wells, moist air and soundings, winds and waves, radiation and radar,
+seawater, simple climate models, statistics that allow for persistence, and the real records, with plots and maps.
 
 ## Using it
 
@@ -132,31 +133,30 @@ you can copy into a chat with Claude.
 ## Accuracy, honesty and safety
 
 Every new course was checked in a separate pass that recomputed its numbers from the question as a learner reads it,
-and the whole school was checked once more before it was published. No chemist has reviewed it, and mistakes remain, most
-likely in the graduate courses.
+and the whole school was checked once more before it was published. No geologist, meteorologist or oceanographer has
+reviewed it, and mistakes remain, most likely in the graduate courses.
 
-Physical constants, atomic weights and isotope data come from CODATA (2022), the IUPAC commission on atomic weights and
-NIST. Other tabulated values (melting points, pKa values, standard potentials, bond energies, spectral ranges) are
-printed in the question as the values to use. They are meant to be ordinary textbook figures, but most have not been
-checked one by one against a handbook, so look a value up before you rely on it outside its lesson. Data sets, spectra
-and samples in the practice are invented for learning unless a lesson names its source.
+Places, maps, wells, storms and samples in the practice are invented for learning unless a lesson names its source.
+Tabulated values (densities, conductivities, half-lives, isotope factors, reaction constants) are printed in the
+question as the values to use; look a value up before you rely on it outside its lesson. On climate, the school gives
+the findings and the confidence of the Intergovernmental Panel on Climate Change's Sixth Assessment Report; what to do
+about them is taught as a set of choices, with the best case for each.
 
-There is no laboratory here. No lesson asks you to handle a hazardous chemical, and nothing here is a procedure to carry
-out: real laboratory work needs a laboratory, supervision and safety training, and a chemistry degree needs hundreds of
-supervised laboratory hours that no website can supply. If you are in the United States and someone has swallowed,
-breathed in or touched something harmful, call Poison Control at 1-800-222-1222, or 911 if they are unresponsive or
-struggling to breathe.
+Nothing here is a forecast, a warning, a hazard map or a professional opinion about a real slope, well, building or
+storm. In danger, follow your local authorities and weather service. If you are on a coast and the ground shakes strongly
+or for a long time, go to high ground at once.
 
-The school is original study material. It is not affiliated with or endorsed by the American Chemical Society, its Exams
-Institute, the American Society for Biochemistry and Molecular Biology or any university, and it grants no credit, degree
-or certificate. Departments set their own placement and candidacy rules, and those change: check the handbook of the
-program you are entering.
+There is no laboratory, no field camp and no weather station here. A geology degree usually needs laboratories and a
+field course, and a license needs supervised experience; no website can supply those hours. The school is original study
+material. It is not affiliated with or endorsed by the Association of State Boards of Geology, the American
+Meteorological Society, any government agency or any university, and it grants no credit, degree, license or certificate.
+State boards decide who may sit the exams and who is licensed: check your board's current rules.
 
-Third-party software in the page: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Third-party software, data and maps in the page: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 """
 
-# The notices of the last published school apply unchanged as long as the page bundles the same software. These checks
-# fail if it does not, and then the notices have to be written again rather than copied.
+# The software notices of the last published school apply unchanged as long as the page bundles the same software. These checks
+# fail if it does not, and then they have to be written again rather than copied. The data and the maps are this school's own.
 NOTICES_FROM = '/home/claude/learning-foundation/pharmacy/THIRD-PARTY-NOTICES.md'
 
 
@@ -172,7 +172,16 @@ def notices():
     katex = re.search(r'^## KaTeX ([0-9.]+)', text, re.M).group(1)
     assert f'version:"{katex}"' in page, 'the page bundles another KaTeX than the notices name'
     assert same_tree(f'{ROOT}/vendor', '/home/claude/pharmacy/vendor'), 'the bundled Python differs from the last school'
-    shutil.copyfile(NOTICES_FROM, f'{ROOT}/publish/THIRD-PARTY-NOTICES.md')
+    text = text.replace('The page in this folder bundles the following software.', 'The page in this folder bundles the following software, data and map outlines. The software comes first.')
+    rec = json.load(open(f'{ROOT}/src/records.json', encoding='utf-8'))
+    text = text.rstrip() + '\n\n## Measured records\n\nCopied in December 2026; some were averaged in bins for this school, as their notes in the page say. The page shows the source of each record with it.\n\n| Record | Source | Terms |\n|---|---|---|\n'
+    text += ''.join('| %s | %s | %s |\n' % (r['title'], r['source'].replace('|', '/'), r['terms']) for r in rec.values())
+    text += ('\nContains public sector information licensed under the Open Government Licence v3.0 (HadCRUT5, Met Office). The licenses named above: '
+             'CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/ (the two earthquake tables, '
+             'which are shared on the same terms); Open Government Licence v3.0, https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/.\n'
+             '\n## Map outlines\n\nLand: Natural Earth (public domain). Plate boundaries: Peter Bird, PB2002 (Geochemistry, Geophysics, Geosystems, 2003), converted by '
+             'Hugo Ahlenius, Nordpil, under the Open Data Commons Attribution License (https://opendatacommons.org/licenses/by/1-0/). Both were simplified for this school.\n')
+    open(f'{ROOT}/publish/THIRD-PARTY-NOTICES.md', 'w', encoding='utf-8').write(text)
     return katex
 
 
@@ -183,7 +192,7 @@ def main():
     assert max(len(line) for line in out.split('\n')) <= 124
     open(f'{ROOT}/publish/README.md', 'w', encoding='utf-8').write(out)
     print('publish/README.md written:', ', '.join('%s %s' % (k, format(v, ',') if isinstance(v, int) else v) for k, v in c.items()))
-    print('publish/THIRD-PARTY-NOTICES.md copied (KaTeX %s, same bundled Python as Pharmacy)' % notices())
+    print('publish/THIRD-PARTY-NOTICES.md written (KaTeX %s, same bundled Python as Pharmacy) with this school\'s data and maps' % notices())
 
 
 if __name__ == '__main__':

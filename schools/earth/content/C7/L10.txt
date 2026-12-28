@@ -1,0 +1,325 @@
+@lesson
+title: Diffusion: heat in the ground and the shape of hillslopes
+summary: Step the diffusion equation along a line of points, keep the step within its stability limit, and use it for warmth sinking into rock and soil creeping down a slope.
+objective: Derive the explicit rule for diffusion on a line from a budget, and apply it by hand and in code.
+objective: Find the longest stable time step for a given spacing, and recognize an unstable run.
+objective: Choose the condition at each end (held fixed, driven by a record, or closed) that fits the problem.
+objective: Estimate how far or how fast diffusion reaches before running anything.
+reading: Physical Geology, 2nd edition, by Steven Earle (free online textbook): the pages on Earth's internal heat, for the setting. For the exact solution used here, read `help(earth.cooling_plate)` in this site's Python page.
+
+@article
+Averaged over the globe, the surface was 1.4 °C warmer in 2025 than in 1850–1900 (HadCRUT5, Met Office and University of East Anglia). The rock underfoot has been warming too, from the top down. How deep has that warmth gone by now?
+
+### A budget for a thin layer
+
+Heat flows from warm to cold in proportion to how steeply the temperature changes, $q = -k\,\partial T/\partial z$ (Fourier's law). A thin layer warms when more heat enters on one side than leaves on the other. Put the two together and you get the **diffusion equation**,
+
+$$\frac{\partial T}{\partial t} = \kappa\,\frac{\partial^2 T}{\partial z^2},$$
+
+where $\kappa$, the thermal diffusivity, is about $1.0\times10^{-6}\ \mathrm{m^2/s}$ for rock, or 31.6 m² per year.
+
+Now put points on a line, $\Delta z$ apart. The flow between two neighbors is in proportion to their difference, and each point gains from one side and loses to the other. After a step $\Delta t$,
+
+$$T_i^\mathrm{new} = T_i + r\,(T_{i-1} - 2T_i + T_{i+1}), \qquad r = \frac{\kappa\,\Delta t}{\Delta z^2}.$$
+
+Look at the bracket. It is positive when a point is colder than the average of its two neighbors, and negative when it is warmer. Diffusion pulls every point toward the average of its neighbors, and does nothing else.
+
+```python
+import earth
+
+def diffuse(temps, r):
+    """One explicit step of diffusion; the two end values are held fixed."""
+    inner = [temps[i] + r * (temps[i - 1] - 2 * temps[i] + temps[i + 1])
+             for i in range(1, len(temps) - 1)]
+    return [temps[0]] + inner + [temps[-1]]
+
+dz, dt = 10.0, 1.0                          # m, years
+r = 1.0e-6 * earth.YEAR * dt / dz ** 2
+temps = [1.0] + [0.0] * 50                  # the surface jumps by 1 degree and stays there
+for _ in range(100):
+    temps = diffuse(temps, r)
+print(f'r = {r:.3f}')
+for i in (2, 5, 10):
+    exact = earth.cooling_plate(i * dz / 1000, 100 / 1e6, 0.0, 1.0, 1.0e-6)
+    print(f'{i * dz:.0f} m: {temps[i]:.3f} by steps, {exact:.3f} from the module')
+```
+
+A century after a jump of 1 °C at the surface, the steps give 0.802, 0.530 and 0.209 °C at 20, 50 and 100 m. The module's `cooling_plate` holds the exact solution, an error function, and gives 0.801, 0.529 and 0.208. Note its units: depth in km and age in millions of years.
+
+### The limit on the step
+
+Collect the terms that belong to the point itself: $T_i^\mathrm{new} = (1 - 2r)\,T_i + r\,(T_{i-1} + T_{i+1})$. As long as $r \le \tfrac12$ this is a weighted average, and an average can never leave the range of what it averages. When $r$ exceeds one half, the point's own weight turns negative. A warm point then becomes colder than its neighbors, the next step throws it back harder, and the run explodes.
+
+```drawing
+size 400 236
+title A single warm point after six steps, with r = 0.3 (heavy) and r = 0.6 (dashed)
+axes 52 12 336 176 0 10 -1.5 1.8 xlabel="Point" ylabel="Temperature (°C)"
+line @0,0 @10,0
+pline @0,0.00 @1,0.02 @2,0.06 @3,0.12 @4,0.18 @5,0.20 @6,0.18 @7,0.12 @8,0.06 @9,0.02 @10,0.00 weight=3
+pline @0,0.00 @1,0.31 @2,-0.50 @3,1.02 @4,-1.04 @5,1.42 @6,-1.04 @7,1.02 @8,-0.50 @9,0.31 @10,0.00 dash weight=2
+```
+
+The dashed run started from one point at 1 °C among zeros. After six steps it shows 1.4 and −1.0 °C, values that no mixing of 0 and 1 can produce. That is how you recognize the fault. The rule $r \le \tfrac12$ means
+
+$$\Delta t \le \frac{\Delta z^2}{2\kappa}.$$
+
+### Warmth from a real record
+
+Hold the surface point at the measured anomaly of each year, moved to a base of 1850–1900, and let the rest follow.
+
+```python
+import earth
+
+year, anomaly = earth.data('temperature_hadcrut')
+zero = sum(a for y, a in zip(year, anomaly) if y <= 1900) / 51
+r = 1.0e-6 * earth.YEAR / 10.0 ** 2         # one-year steps, points 10 m apart
+temps = [0.0] * 51
+for a in anomaly:
+    temps[0] = a - zero
+    inner = [temps[i] + r * (temps[i - 1] - 2 * temps[i] + temps[i + 1]) for i in range(1, 50)]
+    temps = [temps[0]] + inner + [temps[-1]]
+print([round(temps[i], 2) for i in (0, 2, 5, 10, 15)])
+earth.plot(temps[:21], [-10 * i for i in range(21)], title='Warming in the ground, 2025',
+           xlabel='Warming (°C)', ylabel='Height (m), surface = 0')
+```
+
+```drawing
+size 400 240
+title Warming of rock by 2025 at a place that followed the global mean (computed from HadCRUT5)
+axes 58 12 328 182 0 1.6 200 0 xlabel="Warming since 1850–1900 (°C)" ylabel="Depth (m)"
+pline @1.432,0 @1.119,10 @0.839,20 @0.618,30 @0.465,40 @0.350,50 @0.261,60 @0.194,70 @0.143,80 @0.106,90 @0.078,100 @0.057,110 @0.041,120 @0.030,130 @0.022,140 @0.015,150 @0.011,160 @0.008,170 @0.005,180 @0.004,190 @0.002,200 weight=3
+```
+
+It prints 1.43, 0.84, 0.35, 0.08 and 0.02 °C at 0, 20, 50, 100 and 150 m. After 176 yearly steps the warmth has gone about a hundred meters down, and only faintly. You can guess this without a program. Diffusion covers a distance of about $\sqrt{\kappa t}$, here $\sqrt{31.6 \times 176} = 75$ m. To go ten times deeper it needs a hundred times longer.
+
+Real boreholes show such a bend in their upper part, and geophysicists read past climate from it. No single place follows the global mean, and snow cover, moving groundwater and cut forests bend the curve too.
+
+### The same rule for a hillside
+
+On a slope covered with loose soil, creep, frost and burrowing animals move soil downhill at a rate roughly in proportion to the slope, $q = -K\,\partial h/\partial x$. Budget the soil of each strip and the height $h$ obeys the same equation, with $K$ near 0.001 m² per year in many dry lands. Only the names change, so the program needs no change at all.
+
+NumPy would update all points in one line, and larger models use implicit schemes that stay stable with longer steps. They do not run in this page. For a few hundred points, this loop does the job.
+
+@example
+title: A dike cools, by hand
+problem: Hot rock at 900 °C fills two points of a line whose other points are at 100 °C: 100, 100, 900, 900, 100, 100. The points are 1 m apart, the ends stay at 100 °C and $r = 0.25$. Take two steps. How long is a step if $\kappa = 31.6$ m² per year?
+step: The change of a point is a quarter of (left − twice itself + right).
+step: First step. Second point: $100 + 0.25\,(100 - 200 + 900) = 300$. Third: $900 + 0.25\,(100 - 1800 + 900) = 700$. By symmetry: 100, 300, 700, 700, 300, 100.
+step: Second step. Second point: $300 + 0.25\,(100 - 600 + 700) = 350$. Third: $700 + 0.25\,(300 - 1400 + 700) = 600$. So: 100, 350, 600, 600, 350, 100.
+step: The heat above 100 °C was $800 + 800 = 1600$ at first, $200 + 600 + 600 + 200 = 1600$ after one step and 1500 after two. The missing 100 left through the ends, which are held at 100 °C.
+step: From $r = \kappa\Delta t/\Delta z^2$, $\Delta t = 0.25 \times 1/31.6 = 0.0079$ years, about 2.9 days.
+answer: 100, 350, 600, 600, 350, 100 °C after about 5.8 days.
+
+@example
+title: Size and time
+problem: Roughly how long does a body of hot rock take to lose most of its heat by conduction if its half-width is 1 m, 50 m or 5 km? Use $\kappa = 31.6$ m² per year.
+step: Turn the reach $\sqrt{\kappa t}$ round: a distance $L$ needs a time of about $L^2/\kappa$.
+step: For 1 m: $1/31.6 = 0.03$ years, some 12 days. For 50 m: $2500/31.6 = 79$ years. For 5 km: $2.5\times10^{7}/31.6 = 790{,}000$ years.
+step: A body 5,000 times wider cools 25 million times more slowly. That is why a thin dike has fine crystals and a large pluton coarse ones: the crystals had time to grow.
+step: These are orders of magnitude. The heat given off by crystallization slows cooling, and water moving through cracks can speed it up a great deal.
+answer: About 12 days, 80 years and 800,000 years.
+
+@mistakes
+- Halving the spacing and keeping the time step. The ratio $r$ becomes four times larger, and a stable run turns unstable.
+- Changing the list while reading from it, so that a point sees its left neighbor's new value and its right neighbor's old one.
+- Mixing units in $r$: a diffusivity in m²/s with a step in years.
+- Leaving the ends to chance. A fixed end lets heat out, a closed end keeps it in, and the answers differ.
+
+@practice num
+prompt: An invented soil has a thermal diffusivity of $5.0\times10^{-7}\ \mathrm{m^2/s}$. You put points every 0.10 m and step the diffusion equation with the explicit rule, which is stable only for $\kappa\,\Delta t/\Delta z^2 \le \tfrac12$. What is the longest stable time step, in hours? Answer to two decimal places.
+answer: 2.778
+check: 0.10 ** 2 / (2 * 5.0e-7) / 3600
+tol: 0.01
+unit: h
+hint: Solve the condition for $\Delta t$. Which power of the spacing appears?
+solution: $\Delta t = \Delta z^2/2\kappa = 0.010/(1.0\times10^{-6}) = 10{,}000$ s, or 2.78 hours. A step of a day would fail at once. In practice stay below the limit: at exactly one half, neighboring points still take turns.
+
+@practice table
+prompt: Six points on a line hold the temperatures 0, 0, 8, 0, 0, 0 °C. The two end points stay at 0. Take two steps of the explicit rule, $T_i^\mathrm{new} = T_i + r\,(T_{i-1} - 2T_i + T_{i+1})$, with $r = 0.25$. Write the results to one decimal place.
+header: Point | 1 (end) | 2 | 3 | 4 | 5 | 6 (end)
+cells: Start | 0 | 0 | 8 | 0 | 0 | 0
+cells: After step 1 | 0 | {{2.0}} | {{4.0}} | {{2.0}} | {{0.0}} | 0
+cells: After step 2 | 0 | {{2.0}} | {{3.0}} | {{2.0}} | {{0.5}} | 0
+check: (lambda f, u: f(u)[1:5] + f(f(u))[1:5])(lambda v: [0] + [v[i] + 0.25 * (v[i - 1] - 2 * v[i] + v[i + 1]) for i in range(1, 5)] + [0], [0, 0, 8, 0, 0, 0])
+hint: For the second step use only the numbers in the row "After step 1".
+solution: Step 1: point 3 falls to $8 + 0.25\,(0 - 16 + 0) = 4$ and its neighbors rise to 2. Step 2: point 2 becomes $2 + 0.25\,(0 - 4 + 4) = 2$, point 3 becomes $4 + 0.25\,(2 - 8 + 2) = 3$, point 4 stays at 2 and point 5 rises to 0.5. The inner points held 8 °C in all after step 1 and hold 7.5 after step 2: the first warmth has slipped out through the nearby end.
+
+@practice code
+prompt: A tube of wet mud is sealed at both ends, and salt diffuses along it. Write `insulated(values, r, steps)` for points in a row when nothing can pass the ends. An inner point changes by $r$ times (left − twice itself + right). An end point has only one neighbor and changes by $r$ times (neighbor − itself). Take `steps` steps and return the final list. Leave the list `values` unchanged, and raise `ValueError` if $r$ is above 0.5.
+starter:
+```python
+def insulated(values, r, steps):
+    pass
+```
+tests:
+```python
+def near(got, want, tol=1e-9):
+    return len(got) == len(want) and all(abs(g - w) < tol for g, w in zip(got, want))
+
+
+tube = [4.0, 0.0, 0.0, 0.0]
+assert near(insulated(tube, 0.25, 1), [3.0, 1.0, 0.0, 0.0])
+assert near(insulated(tube, 0.25, 2), [2.5, 1.25, 0.25, 0.0])
+assert tube == [4.0, 0.0, 0.0, 0.0]
+later = insulated([0.0, 5.0, 1.0, 0.0, 9.0], 0.4, 37)
+assert abs(sum(later) - 15.0) < 1e-9
+assert near(insulated([0.0, 5.0, 1.0, 0.0, 9.0], 0.4, 400), [3.0] * 5, 1e-6)
+assert raises(ValueError, insulated, tube, 0.6, 1)
+```
+model:
+```python
+def insulated(values, r, steps):
+    """Diffusion along a row of points with both ends closed, after a number of explicit steps."""
+    if r > 0.5:
+        raise ValueError('unstable: r must not exceed one half')
+    now = list(values)
+    for _ in range(steps):
+        flows = [r * (a - b) for a, b in zip(now, now[1:])]     # from each point to the next
+        new = list(now)
+        for i, flow in enumerate(flows):
+            new[i] -= flow
+            new[i + 1] += flow
+        now = new
+    return now
+```
+hint: Write each step into a new list and read only from the old one.
+hint: You can also think in flows: what passes between two neighbors leaves one and enters the other.
+solution: With closed ends the total can never change, and everything ends at the average. Both facts are tested. Thinking in flows between neighbors makes the ends take care of themselves, because no flow is computed there. Holding the ends fixed, as you would for a surface kept at a given temperature, lets salt vanish or appear. Writing into the list while reading from it breaks the second test.
+
+@practice hotspot
+prompt: This is the profile of an invented bank of loose soil. Soil creeps downhill at a rate in proportion to the slope, so the height $h$ of the ground follows $\partial h/\partial t = K\,\partial^2 h/\partial x^2$. The letters mark five places along the surface. Click the place where the ground is being lowered fastest.
+drawing:
+```drawing
+size 400 230
+title Profile of a bank of loose soil (invented)
+scale vertical exaggeration 4.5
+axes 52 14 330 150 0 100 0 10 xlabel="Distance (m)" ylabel="Height (m)" nogrid
+poly @0,7.8 @20,7.75 @36,7.65 @39,7.5 @41,7.1 @43,6.4 @45,5.6 @52,2.6 @54,1.9 @56,1.4 @59,1.05 @63,0.9 @80,0.8 @100,0.7 @100,0 @0,0 fill=sand
+text @15,8.7 "J" anchor=middle
+text @41.5,8.7 "K" anchor=middle
+text @51.5,5.1 "L" anchor=middle
+text @59,2.4 "M" anchor=middle
+text @86,1.9 "N" anchor=middle
+zone upper-flat @8,6.6 @22,9.4
+zone edge @36,6 @45.4,9.4
+zone steep-face @46,2.4 @53.5,5.9
+zone foot @54.5,0.3 @64,3.2
+zone lower-flat @78,0.2 @94,2.7
+```
+answer: edge
+hint: The sign and size of the second derivative decide, not the slope itself. Where does the slope change most?
+hint: Compare the soil that arrives from above with the soil that leaves below, place by place.
+solution: At K almost no soil arrives from the flat ground above, but much leaves down the steep face, so the ground sinks. There the surface curves downward most sharply. At L the slope is steepest and the most soil passes, but as much arrives as leaves, so the height hardly changes. At M more arrives from the face than the gentle ground beyond can carry off, so the foot is built up. J and N are nearly straight and nearly still. Erosion here follows curvature, not steepness.
+
+@practice code
+prompt: How deep does the ground freeze in winter? Write `frost_depth(mean, amplitude)` for an invented soil with $\kappa = 0.05$ m² per day. Use points every 0.25 m from the surface down to 10 m (41 points) and steps of half a day. Start with every point at `mean`. At each step, with `t` the time in days at its end, hold the surface at `mean - amplitude * cos(2 * pi * t / 365)` and the deepest point at `mean`. Run for 730 days. Return the depth in m of the deepest point that is below 0 °C at some time in the second year, or `None` if none is.
+starter:
+```python
+import math
+
+
+def frost_depth(mean, amplitude):
+    r = 0.05 * 0.5 / 0.25 ** 2
+    temps = [mean] * 41
+    pass
+```
+tests:
+```python
+assert abs(frost_depth(5.0, 15.0) - 2.5) < 1e-9
+got = frost_depth(10.0, 12.0)
+assert got is not None and abs(got - 0.25) < 1e-9
+assert frost_depth(12.0, 8.0) is None
+```
+model:
+```python
+import math
+
+
+def frost_depth(mean, amplitude):
+    """Depth in m of the deepest point that freezes in the second year, or None."""
+    r = 0.05 * 0.5 / 0.25 ** 2
+    temps = [mean] * 41
+    deepest = None
+    for k in range(1, 1461):
+        t = k * 0.5
+        surface = mean - amplitude * math.cos(2 * math.pi * t / 365)
+        inner = [temps[i] + r * (temps[i - 1] - 2 * temps[i] + temps[i + 1]) for i in range(1, 40)]
+        temps = [surface] + inner + [mean]
+        if t > 365:
+            for i, temperature in enumerate(temps):
+                if temperature < 0 and (deepest is None or i * 0.25 > deepest):
+                    deepest = i * 0.25
+    return deepest
+```
+hint: Inside the loop: work out the new surface value, step the inner points, put the list together, and only then look for frost.
+hint: Keep the deepest frozen depth found so far in a variable that starts as `None`.
+solution: The first year lets the starting state fade, and the second is the one to read. With a mean of 5 °C and a swing of 15, frost reaches 2.5 m, although the surface falls to −10 °C. Theory agrees: the swing shrinks with depth as $e^{-z/d}$ with $d = \sqrt{\kappa P/\pi} = 2.4$ m, which puts the frost line at 2.6 m, between the points at 2.5 and 2.75. Real frost goes less deep, because freezing water gives off heat and snow keeps the ground warm. Water pipes are laid by local building codes, not by this model.
+
+@practice num
+prompt: In an invented soil the daily swing of temperature has shrunk to 37% of its surface size at a depth of 0.12 m. The depth that a swing reaches grows as the square root of its period. At what depth has the yearly swing (365 days) shrunk to 37%? Answer in meters to one decimal place.
+answer: 2.29
+check: 0.12 * sqrt(365)
+tol: 0.1
+unit: m
+hint: The year is 365 times longer than the day. By what factor does the depth grow?
+solution: $0.12 \times \sqrt{365} = 0.12 \times 19.1 = 2.3$ m. A cellar a few meters deep feels little of the summer, and what it feels arrives months late.
+
+@quiz code
+prompt: The age of a bank of loose soil can be read from how much its steepest slope has softened. Write `scarp_age(height, steepest, K)`. Start with 80 points, 0.5 m apart, the first 40 at `height` (m) and the others at 0. Take explicit diffusion steps with $r = 0.4$ and fixed ends, each lasting $r\,\Delta x^2/K$ years for `K` in m² per year. Stop as soon as the steepest slope between neighbors, their difference in height divided by 0.5 m, is no larger than `steepest`. Return the time in years. The exact theory gives $H^2/(4\pi K S^2)$ for a height $H$ and a slope $S$, and the tests allow 3% of difference.
+starter:
+```python
+def scarp_age(height, steepest, K):
+    pass
+```
+tests:
+```python
+import math
+banks = [(4.0, 0.35, 0.001), (2.0, 0.20, 0.001), (6.0, 0.40, 0.002)]
+theory = [h * h / (4 * math.pi * k * s * s) for h, s, k in banks]
+assert all(abs(scarp_age(*bank) / t - 1) < 0.03 for bank, t in zip(banks, theory))
+assert abs(scarp_age(4.0, 0.35, 0.001) - 10400) < 1.0
+assert abs(scarp_age(4.0, 0.35, 0.004) - 2600) < 1.0
+assert abs(scarp_age(4.0, 9.0, 0.001)) < 1e-9
+```
+model:
+```python
+def scarp_age(height, steepest, K):
+    """Years for a vertical step in loose soil to soften to this steepest slope (K in m2/yr)."""
+    dx, r = 0.5, 0.4
+    ground = [height] * 40 + [0.0] * 40
+    age = 0.0
+    while max(a - b for a, b in zip(ground, ground[1:])) / dx > steepest:
+        inner = [ground[i] + r * (ground[i - 1] - 2 * ground[i] + ground[i + 1])
+                 for i in range(1, 79)]
+        ground = [ground[0]] + inner + [ground[-1]]
+        age += r * dx ** 2 / K
+    return age
+```
+hint: The loop runs while the ground is still too steep. Test before you step, since a bank may already be gentle enough at the start.
+hint: A slope is a height difference divided by a distance.
+solution: The slope of the ground is checked before each step, and the time grows by $r\Delta x^2/K$, 100 years for $K = 0.001$. A 4 m bank whose steepest slope is now 0.35 would be about 10,400 years old. The program agrees with the exact theory, so the theory's formula would do here. The program earns its keep when the bank began with a slope instead of a cliff, or when $K$ varied. On a real bank, $K$ has to be found first from one of known age, and it is good to a factor of two at best.
+
+@quiz num
+prompt: An invented model steps the diffusion equation over a fixed depth and a fixed length of time, with the ratio $r = \kappa\,\Delta t/\Delta z^2$ held at 0.4. The spacing of the points is now halved, and $r$ stays at 0.4. By what factor does the total number of point updates (points times steps) grow?
+answer: 8
+check: 2 * 2 ** 2
+hint: Two things change: how many points there are, and how many steps the same length of time takes.
+solution: Half the spacing means twice as many points. To hold $r$, the time step must become four times shorter, so there are four times as many steps. Together the work grows $2 \times 4 = 8$ times. Refining a map in two directions costs 16 times. This is why fine grids are expensive, and why a coarse run comes first.
+
+@quiz self
+prompt: The solid line shows the temperature in an invented borehole, measured in rock without flowing water. Below 150 m it is straight. The dashed line carries that straight part up to the surface. The thermal diffusivity of the rock is about 31.6 m² per year, and a change at the surface reaches a depth of about $\sqrt{\kappa t}$ after a time $t$. In five or six sentences describe what the profile shows, explain how it could have come about, name one other cause that would bend it in the same way, and say how you could tell the two apart.
+
+```drawing
+size 400 270
+title Temperature in an invented borehole
+axes 58 14 322 206 6 18 400 0 xlabel="Temperature (°C)" ylabel="Depth (m)"
+line @7.5,0 @11.25,150 dash
+pline @9.2,0 @9.05,20 @9.05,40 @9.35,60 @9.75,80 @10.15,100 @10.65,120 @11.25,150 @12.5,200 @15,300 @17.5,400 weight=3
+```
+hint: In rock with a steady flow of heat from below and a steady surface, what shape would the whole profile have?
+hint: Think of what else changes the temperature of the ground surface at one place.
+solution: Below 150 m the temperature rises steadily by 2.5 °C for each 100 m, as it must where heat flows up from the interior at a constant rate. The straight part points to a surface temperature of 7.5 °C, but the surface is now 9.2 °C, and the upper 120 m or so are warmer than the dashed line. That is what the measurements show. An explanation is that the surface became warmer and the warmth has been diffusing down. A reach of 100 to 120 m fits a time of $t \approx L^2/\kappa$, or 300 to 450 years at most, and less if most of the warming was recent. The climate need not be the only cause. Clearing a forest or building a town also warms the ground surface, and the rock cannot know why it became warmer. To tell them apart I would look at old maps and records of the site, and compare boreholes nearby under forest and under fields: a change of climate would show in all of them.
+rubric: Describes the straight lower part, the bend and the size of the difference at the surface before explaining anything.
+rubric: Explains the bend by a warmer surface and diffusion, with an estimate of the time from the depth reached.
+rubric: Names another cause that acts on the surface temperature, such as clearing, building or a change of snow cover.
+rubric: Proposes a comparison that could separate the causes.

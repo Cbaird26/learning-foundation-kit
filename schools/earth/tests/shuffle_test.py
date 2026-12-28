@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 args = [a for a in sys.argv[1:]]
-site = args[0] if args and args[0].endswith('.html') else os.path.join(ROOT, 'site', 'chemistry-learning-foundation.html')
+site = args[0] if args and args[0].endswith('.html') else os.path.join(ROOT, 'site', 'earth-and-climate-learning-foundation.html')
 want = args[-1].split(',') if args and not args[-1].endswith('.html') else None
 cat = json.load(open(os.path.join(ROOT, 'work', 'courses_raw.json'), encoding='utf-8'))
 codes = want or [c['code'] for c in cat if not c.get('reusedFrom') and os.path.exists(os.path.join(ROOT, 'build', c['code'] + '.json'))]

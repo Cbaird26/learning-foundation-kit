@@ -1,7 +1,7 @@
 """Compare each course embedded in the built site with build/<CODE>.json (ignoring the Try-it fence marking)."""
 import json, re, html, glob, os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-page = open(f'{ROOT}/site/chemistry-learning-foundation.html', encoding='utf-8').read()
+page = open(f'{ROOT}/site/earth-and-climate-learning-foundation.html', encoding='utf-8').read()
 blocks = dict(re.findall(r'<script type="application/json" id="course-([A-Z0-9]+)">(.*?)</script>', page, re.S))
 def unsafe(s):
     # build_site.safe_json escapes '<' as \u003c etc. json.loads undoes that.

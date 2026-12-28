@@ -78,7 +78,7 @@
       try { r = o.compute(p, Vz.chartWidth($('#t-out'))); } catch (e) { r = { html: '<p class="sim-note sim-err">' + esc(e.message || String(e)) + '</p>', python: null }; }
       $('#t-out').innerHTML = r.html + (r.python ? '<div class="row sim-tools"><span class="spacer"></span><button type="button" class="btn btn-sm" id="t-copy">Copy as Python</button><button type="button" class="btn btn-sm" id="t-pad">Open in Python</button></div>' : '');
       Vz.wireTips($('#t-out'));
-      const on = (id, f) => { const el = $(id); if (el) el.addEventListener('click', f); };
+      const on = (id, f) => { const el = $('#t-out').querySelector(id); if (el) el.addEventListener('click', f); };      // the tutor panel has a #t-copy of its own
       on('#t-copy', (e) => Vz.copyText(r.python, e.currentTarget));
       on('#t-pad', () => App.openInPad(r.python));
       if (o.after) o.after(p, render);
@@ -452,7 +452,7 @@
         const z = pos(p.z, 'the depth'), r = pos(p.r, 'the radius'), dr = need(p.dr, 'the density contrast'); if (r >= z) throw new Error('The body must be buried: make its radius smaller than the depth of its center.');
         const g0 = E.gravitySphere(0, z, r, dr), pts = [], xm = 4 * z; for (let k = -60; k <= 60; k++) { const x = xm * k / 60; pts.push({ x: x, y: E.gravitySphere(x, z, r, dr) }); }
         const yt = yTicks(Math.min(0, g0) * 1.05, Math.max(0, g0) * 1.05, W), dec = Math.max(0, Math.min(6, Math.ceil(-Math.log10(Math.abs(yt[1] - yt[0])) + 0.01) + 1));
-        return { html: stats([stat(sig(g0, 3), 'mGal, straight above'), stat(num(0.766 * z, 1), 'm to each side, where it is half as strong'), stat(sig(4 / 3 * Math.PI * r * r * r * dr, 3), 'kg, extra or missing mass')]) +
+        return { html: stats([stat(sig(g0, 3), 'mGal, straight above'), stat(num(Math.sqrt(Math.cbrt(4) - 1) * z, 1), 'm to each side, where it is half as strong'), stat(sig(4 / 3 * Math.PI * r * r * r * dr, 3), 'kg, extra or missing mass')]) +
           Vz.lineChart({ W: W, label: 'Gravity anomaly along a line over the body', x: { min: -xm, max: xm, ticks: ticksFor(-xm, xm, W), title: 'Distance along the line (m)' }, y: { ticks: yt, fmt: (v) => tf(+v.toFixed(dec)), title: 'Gravity anomaly (mGal)' }, series: [{ name: 'anomaly', cls: 's1', pts: pts }], refs: [{ y: g0 / 2, label: 'half' }] }) + note('Good field gravimeters read to about 0.01 mGal, and the errors of a survey are usually a few times that.'),
           python: ['import earth', '', 'for x in range(0, ' + Math.round(3 * z) + ', ' + Math.max(1, Math.round(z / 4)) + '):', '    print(x, round(earth.gravity_sphere(x, ' + [z, r, dr].map(pyf).join(', ') + '), 5), "mGal")'].join('\n') };
       }

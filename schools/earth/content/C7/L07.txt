@@ -1,0 +1,341 @@
+@lesson
+title: Monte Carlo: propagating uncertainty and chance
+summary: Use random draws to carry the uncertainty of measurements through a formula, and to find out how surprising an event really is.
+objective: Propagate errors through a product by hand, and say when that shortcut fails.
+objective: Write a simulation that takes a seeded random generator, and test its properties instead of its exact draws.
+objective: Report a skewed result by its percentiles, and choose how many draws are enough.
+objective: Judge whether an extreme year in a record is more than chance would give.
+reading: NIST/SEMATECH e-Handbook of Statistical Methods (free, from the U.S. National Institute of Standards and Technology): the pages on propagation of error and on uncertainty by simulation.
+
+@article
+A tank has leaked, and dissolved fuel is moving with the groundwater toward a well 300 m away. When will it arrive? Water in the ground travels at $v = Ki/n$, where $K$ is the hydraulic conductivity, $i$ the slope of the water table and $n$ the porosity, so the time is
+
+$$t = \frac{L\,n}{K\,i}.$$
+
+At this invented site the best values are $K = 12$ m/day, $i = 0.0040$ and $n = 0.25$. They give 1,562 days, a little over four years. But every one of them is uncertain, and the town does not need the best guess. It needs to know how early the water could arrive.
+
+### The shortcut
+
+For products and quotients the relative errors add like the sides of a right triangle. If $K$ is good to 25%, $i$ to 12.5% and $n$ to 12%, the time is good to
+
+$$\sqrt{0.25^2 + 0.125^2 + 0.12^2} = 30\%,$$
+
+or 475 days. The rule assumes that the errors are small and independent and the result nearly symmetrical. A quarter is not small, and $K$ sits in the denominator: a small $K$ makes the time very long, while a large one can only bring it closer to zero.
+
+### Let chance do the work
+
+A **Monte Carlo** calculation skips the algebra. Draw a possible value for each input, compute the answer, and do it thousands of times. The spread of the answers is the uncertainty.
+
+```python
+import math
+import random
+import earth
+
+def arrival_days(k, slope, porosity, distance=300.0):
+    """Days for groundwater to cover a distance in m; k in m/day."""
+    return distance * porosity / (k * slope)
+
+rng = random.Random(2026)
+draws = []
+for _ in range(5000):
+    k = math.exp(rng.gauss(math.log(12), 0.25))     # uncertain by a factor, so draw its logarithm
+    draws.append(arrival_days(k, rng.gauss(0.0040, 0.0005), rng.gauss(0.25, 0.03)))
+print(f'{arrival_days(12, 0.0040, 0.25):.0f} days with the best values')
+print([round(earth.percentile(draws, p)) for p in (5, 50, 95)])
+```
+
+```drawing
+size 400 240
+title Arrival times from 5,000 draws, in classes of 250 days (invented site)
+axes 58 14 328 180 0 4000 0 1200 xlabel="Days until arrival" ylabel="Number of draws"
+rect @500,0 @750,44 fill=dark
+rect @750,0 @1000,321 fill=dark
+rect @1000,0 @1250,811 fill=dark
+rect @1250,0 @1500,1070 fill=dark
+rect @1500,0 @1750,984 fill=dark
+rect @1750,0 @2000,735 fill=dark
+rect @2000,0 @2250,460 fill=dark
+rect @2250,0 @2500,275 fill=dark
+rect @2500,0 @2750,140 fill=dark
+rect @2750,0 @3000,67 fill=dark
+rect @3000,0 @3250,42 fill=dark
+rect @3250,0 @3500,19 fill=dark
+rect @3500,0 @3750,18 fill=dark
+rect @3750,0 @4000,7 fill=dark
+line @948,0 @948,1130 dash tone=red weight=2
+line @2561,0 @2561,1130 dash tone=red weight=2
+text @900,1060 "5%" size=11 anchor=end
+text @2620,1060 "95%" size=11
+```
+
+The middle value, 1,563 days, agrees with the best guess. The outer ones do not agree with the shortcut. One draw in twenty arrives before 948 days and one in twenty after 2,561. The histogram has a steep left side and a long tail to the right, so "plus or minus" is the wrong way to describe it. Give the 5th, 50th and 95th percentiles. The town should plan for 950 days, not for 1,560. (A real site needs measured ranges and a licensed professional.)
+
+### Randomness that others can check
+
+`random.Random(2026)` makes a generator of its own. Pass it into your functions, and anyone who starts with the same **seed** gets the same draws. Another seed moves the percentiles above by a few tens of days. That is the calculation's own noise, and it shrinks with the square root of the number of draws: a hundred times the work gives one more decimal place. More draws make the answer steadier. They do not make it narrower, because its width comes from what you put in.
+
+Never test a simulation against exact draws. Test its **properties**: with all spreads set to zero it must return the plain formula, the same seed must give the same list, and a case with a known answer must come out within a few times the noise.
+
+### Is 2010 a surprise?
+
+The record `quakes_per_year` (U.S. Geological Survey) has 13.9 earthquakes of magnitude 7 and more in an average year since 1976, and 24 in 2010. Suppose they came at random at a steady rate. Then a given year would reach 24 with a chance of 0.9%. But nobody chose 2010 in advance. We looked at 50 years and picked the largest, so the fair question is how large the largest of 50 tends to be.
+
+```python
+import bisect
+import math
+import random
+import earth
+
+def chances_up_to(mean, most=60):
+    """Chance of at most 0, 1, 2, ... events in a year when they come at random (Poisson)."""
+    table, term, total = [], math.exp(-mean), 0.0
+    for n in range(most):
+        total += term
+        table.append(total)
+        term *= mean / (n + 1)
+    return table
+
+year, m6, m7, m8 = earth.data('quakes_per_year')
+counts = m7[year.index(1976):]
+table = chances_up_to(sum(counts) / len(counts))
+rng = random.Random(7)
+reached = 0
+for _ in range(1000):                              # 1000 imaginary histories of 50 years
+    history = [bisect.bisect_left(table, rng.random()) for _ in counts]
+    reached += max(history) >= max(counts)
+print(max(counts), reached / 1000)
+```
+
+About 36% of the imaginary histories have a year as busy as 2010. Nothing beyond chance is needed to explain it. The one trick here is `bisect_left(table, rng.random())`, which turns an even random number into a count with the right chances.
+
+The model has its limits. Aftershocks come in clusters, so real earthquakes are not fully independent. A simulation is only as good as the spreads and the independence you assume. NumPy draws millions of numbers at once. It does not run in this page, where some 100,000 draws are a sensible limit.
+
+@example
+title: The density of a rock, by hand and by chance
+problem: A sample of an invented basalt has a mass of 812 ± 4 g and a volume, by water displacement, of 305 ± 6 cm³. Find its density and the uncertainty, both ways.
+step: The density is $812/305 = 2.662$ g/cm³. The relative errors are $4/812 = 0.49\%$ and $6/305 = 1.97\%$.
+step: Combine them: $\sqrt{0.49^2 + 1.97^2} = 2.03\%$, and 2.03% of 2.662 is 0.054. The mass hardly matters. To do better, measure the volume better.
+step: Check with draws.
+
+```python
+import random
+import earth
+
+rng = random.Random(4)
+draws = [rng.gauss(812, 4) / rng.gauss(305, 6) for _ in range(4000)]
+print(f'{earth.mean(draws):.3f} +/- {earth.stdev(draws):.3f}')
+```
+step: The simulation gives 2.66 with a spread close to 0.054. The errors are small here and the histogram is nearly symmetrical, so the shortcut is good and the simulation only confirms it.
+answer: 2.66 ± 0.05 g/cm³ by either method.
+
+@example
+title: The hundred-year flood in thirty years
+problem: A flood with a yearly chance of 1% is called a hundred-year flood. What is the chance of at least one in 30 years? Find it exactly, by simulation and from the module.
+step: The chance of a year without it is 0.99, so 30 such years in a row have a chance of $0.99^{30} = 0.740$. At least one flood: $1 - 0.740 = 0.260$.
+step: Simulate 3,000 spans of 30 years and count those with a flood.
+
+```python
+import random
+import earth
+
+rng = random.Random(12)
+spans = 3000
+hit = sum(any(rng.random() < 0.01 for _ in range(30)) for _ in range(spans))
+print(f'{hit / spans:.3f} simulated, {earth.risk(100, 30):.3f} from the module')
+```
+step: The noise of a simulated fraction $p$ is about $\sqrt{p(1-p)/N} = \sqrt{0.26 \times 0.74/3000} = 0.008$. A result between 0.244 and 0.276 agrees with the exact 0.260.
+step: The name misleads. It does not mean one flood in every hundred years, and a house can see two in a decade.
+answer: 26%, about one chance in four.
+
+@mistakes
+- Making a new `random.Random(1)` inside the loop, so that every draw is the same draw.
+- Trying seeds until the answer looks right. Choose one, say which, and keep it.
+- Calling the most extreme value of a long record improbable, as if it had been chosen beforehand.
+- Drawing inputs independently when they share an error, such as two depths read with the same faulty tape.
+
+@practice num
+prompt: A simulation of an invented lake's level uses 400 draws, and the average it reports has a standard error of 0.30 cm. How many draws in all are needed to bring that standard error down to 0.05 cm?
+answer: 14400
+check: 400 * (0.30 / 0.05) ** 2
+hint: The noise shrinks with the square root of the number of draws. By what factor must it shrink?
+solution: The error must become 6 times smaller, so the number of draws must grow $6^2 = 36$ times: $400 \times 36 = 14{,}400$. Six times as many draws would only bring the error to 0.12 cm.
+
+@practice table
+prompt: The discharge of an invented river is the product of three measurements, and their errors are independent. Fill in the relative errors in percent to two decimal places, then the discharge and its absolute error in m³/s, both to one decimal place.
+header: Quantity | Value | Error | Relative error (%)
+cells: Width (m) | 24.0 | 0.5 | {{2.08}}
+cells: Mean depth (m) | 1.50 | 0.06 | {{4.00}}
+cells: Mean velocity (m/s) | 0.80 | 0.04 | {{5.00}}
+cells: Discharge (m³/s) | {{28.8}} | {{1.9}} | {{6.73}}
+check: [50 / 24, 6 / 1.5, 4 / 0.8, 24 * 1.5 * 0.8, 24 * 1.5 * 0.8 * sqrt((0.5 / 24) ** 2 + (0.06 / 1.5) ** 2 + (0.04 / 0.8) ** 2), 100 * sqrt((0.5 / 24) ** 2 + (0.06 / 1.5) ** 2 + (0.04 / 0.8) ** 2)]
+hint: A relative error is the error divided by the value.
+hint: The three relative errors combine as the square root of the sum of their squares, not as their sum.
+solution: The relative errors are 2.08, 4.00 and 5.00%. Together: $\sqrt{2.08^2 + 4.00^2 + 5.00^2} = 6.73\%$, which is 1.9 m³/s of the discharge of 28.8. Adding them plainly would give 11%, as if all three had to be wrong in the same direction at once. The velocity contributes most, so a better current meter would help more than a longer tape.
+
+@practice code
+prompt: Write a general tool: `simulate(formula, inputs, n, rng)`. `inputs` is a list of tuples `(mean, sd)`, one for each argument of the function `formula`. Each of the `n` runs draws every input from a normal distribution with `rng.gauss(mean, sd)`, independently of the others, and calls `formula` with the drawn values. Return the list of the `n` results. Use only the generator `rng` that is passed in, so that a run can be repeated.
+starter:
+```python
+def simulate(formula, inputs, n, rng):
+    pass
+```
+tests:
+```python
+import random
+import earth
+fixed = simulate(lambda a, b: a * b, [(3.0, 0.0), (4.0, 0.0)], 5, random.Random(1))
+assert len(fixed) == 5 and all(abs(x - 12.0) < 1e-9 for x in fixed)
+total = simulate(lambda a, b: a + b, [(10.0, 3.0), (20.0, 4.0)], 4000, random.Random(5))
+assert abs(earth.mean(total) - 30.0) < 0.4
+assert abs(earth.stdev(total) - 5.0) < 0.3
+again = simulate(lambda a, b: a + b, [(10.0, 3.0), (20.0, 4.0)], 4000, random.Random(5))
+other = simulate(lambda a, b: a + b, [(10.0, 3.0), (20.0, 4.0)], 4000, random.Random(6))
+assert again == total and other != total
+```
+model:
+```python
+def simulate(formula, inputs, n, rng):
+    """Results of n runs of formula, with each input drawn from its own normal distribution."""
+    return [formula(*[rng.gauss(mean, sd) for mean, sd in inputs]) for _ in range(n)]
+```
+hint: Inside the loop over runs, make a fresh list with one draw for each input.
+hint: `formula(*values)` calls the function with the list spread out as separate arguments.
+solution: One draw for each input and each run, all from the same generator. The tests check properties. With zero spread the result is the plain formula. Two independent spreads of 3 and 4 combine to 5, not to 7 as they would if one random number moved both inputs, and not to 2.9 as they would with a flat distribution between mean − sd and mean + sd. The same seed repeats the run exactly, which fails if the function builds its own generator or uses the shared one of the `random` module.
+
+@practice code
+prompt: In an invented region each year is dry with the same chance `p`, independently of the years before. How likely is a long drought? Write `chance_of_drought(p, length, years, runs, rng)` that simulates `runs` histories of `years` years and returns the share of them that contain at least `length` dry years in a row. Decide each year with one call of `rng.random() < p`.
+starter:
+```python
+def chance_of_drought(p, length, years, runs, rng):
+    pass
+```
+tests:
+```python
+import random
+assert abs(chance_of_drought(1.0, 5, 10, 20, random.Random(1)) - 1.0) < 1e-9
+assert abs(chance_of_drought(1.0, 11, 10, 20, random.Random(1))) < 1e-9
+assert abs(chance_of_drought(0.3, 5, 50, 1500, random.Random(2)) - 0.0766) < 0.03
+assert abs(chance_of_drought(0.3, 3, 30, 1500, random.Random(3)) - 0.437) < 0.05
+assert abs(chance_of_drought(0.5, 1, 2, 1500, random.Random(4)) - 0.75) < 0.05
+```
+model:
+```python
+def chance_of_drought(p, length, years, runs, rng):
+    """Share of simulated histories that hold at least this many dry years in a row."""
+    found = 0
+    for _ in range(runs):
+        in_a_row = longest = 0
+        for _ in range(years):
+            in_a_row = in_a_row + 1 if rng.random() < p else 0
+            longest = max(longest, in_a_row)
+        found += longest >= length
+    return found / runs
+```
+hint: Keep a counter that grows by one in a dry year and goes back to zero in any other year.
+hint: Remember the largest value the counter reached in a history, and compare it with `length` at the end.
+solution: Count the dry years in a row, reset the counter when a year is not dry, and note the longest run of each history. With dry years three times in ten, five in a row look very unlikely: $0.3^5 = 0.0024$. But a drought can start in any of 46 years, and nearly 8% of 50-year histories contain one. In the real world dry years tend to follow dry years, so this simulation gives a lower limit.
+
+@practice hotspot
+prompt: An invented plume of salty water moves toward a well. The graph shows 200 simulated arrival times in classes of one year, and the number above each bar says how many draws fell in it. The site manager asks for the time that the plume is as likely to beat as to miss. Click the bar that contains it.
+drawing:
+```drawing
+size 400 250
+title 200 simulated arrival times at an invented well
+axes 52 14 334 190 1 13 0 60 xlabel="Years until arrival" ylabel="Number of draws"
+rect @2,0 @3,22 fill=dark
+rect @3,0 @4,50 fill=dark
+rect @4,0 @5,44 fill=dark
+rect @5,0 @6,30 fill=dark
+rect @6,0 @7,18 fill=dark
+rect @7,0 @8,12 fill=dark
+rect @8,0 @9,8 fill=dark
+rect @9,0 @10,6 fill=dark
+rect @10,0 @11,5 fill=dark
+rect @11,0 @12,5 fill=dark
+text @2.5,25 "22" anchor=middle size=11
+text @3.5,53 "50" anchor=middle size=11
+text @4.5,47 "44" anchor=middle size=11
+text @5.5,33 "30" anchor=middle size=11
+text @6.5,21 "18" anchor=middle size=11
+text @7.5,15 "12" anchor=middle size=11
+text @8.5,11 "8" anchor=middle size=11
+text @9.5,9 "6" anchor=middle size=11
+text @10.5,8 "5" anchor=middle size=11
+text @11.5,8 "5" anchor=middle size=11
+zone years-2-to-3 @2,0 @3,50
+zone years-3-to-4 @3,0 @4,57
+zone years-4-to-5 @4,0 @5,50
+zone years-5-to-6 @5,0 @6,50
+zone years-6-to-7 @6,0 @7,50
+zone years-7-to-8 @7,0 @8,50
+```
+answer: years-4-to-5
+hint: As likely to beat as to miss: half of the 200 draws lie on each side.
+hint: Add up the counts from the left until you pass 100.
+solution: From the left the counts add up to 22, 72 and 116, so the 100th draw falls in the class from 4 to 5 years. That is the median. The tallest bar, 3 to 4 years, holds the most common value, which the plume beats less than half the time. The long tail pulls the average to about 5.2 years, into the next bar. The three numbers differ because the distribution is lopsided.
+
+@practice self
+prompt: The daily readings of an invented rain gauge are uncertain by ±10%. A student simulates a year by drawing a separate 10% error for each of its 120 rainy days, and finds that the year's total is uncertain by only about ±1%. The gauge stands in the lee of a wall that keeps out part of the wind-driven rain. In five or six sentences explain where the small number comes from, why it cannot be trusted here, and how you would change the simulation.
+hint: What happens to 120 separate errors when they are added up? Which errors do not cancel?
+hint: Some part of the error may be the same on every day of the year.
+solution: The student drew 120 independent errors. Some are positive and some negative, so most of them cancel in the sum, and the relative error shrinks by about the square root of the number of days: $10\%/\sqrt{120} \approx 1\%$. That holds only if one day's error says nothing about the next. The wall is there every day and always keeps rain out, so part of the error has the same sign all year. Such a bias does not cancel, however many days are added. I would split the uncertainty in two: one draw for the whole year for the shared bias, centered on a loss and not on zero, and a small separate draw for each day. The total would then be uncertain by nearly the size of the bias, several percent, and probably too low. Comparing the gauge for a season with one in the open would show how large the bias is.
+rubric: Explains that independent errors partly cancel and shrink with the square root of their number.
+rubric: Points out that the wall gives an error shared by all days, which does not cancel.
+rubric: Changes the simulation to one shared draw for the year plus separate daily draws.
+rubric: Says that the shared error has a direction, so that the total is probably too low, or suggests how to measure it.
+
+@quiz code
+prompt: A round ore body of radius `radius` lies hidden somewhere under flat ground. Holes are drilled on a square grid, `spacing` meters apart, and a hole finds the body if it lies no farther than `radius` from the body's center, as seen from above. Write `find_chance(radius, spacing, runs, rng)` that returns the share of `runs` random positions in which at least one hole finds it. By symmetry it is enough to place the center at random inside one square of the grid, with `rng.uniform(0, spacing)` for each coordinate, and to look at the four holes at its corners.
+starter:
+```python
+import math
+
+
+def find_chance(radius, spacing, runs, rng):
+    pass
+```
+tests:
+```python
+import math
+import random
+assert abs(find_chance(30, 100, 4000, random.Random(1)) - math.pi * 0.09) < 0.035
+assert abs(find_chance(60, 100, 4000, random.Random(2)) - 0.951) < 0.02
+assert abs(find_chance(71, 100, 500, random.Random(3)) - 1.0) < 1e-9
+assert abs(find_chance(0, 100, 500, random.Random(4))) < 1e-9
+assert abs(find_chance(15, 50, 4000, random.Random(5)) - math.pi * 0.09) < 0.035
+```
+model:
+```python
+import math
+
+
+def find_chance(radius, spacing, runs, rng):
+    """Chance that a square drilling grid finds a round body of this radius (same unit)."""
+    found = 0
+    for _ in range(runs):
+        x, y = rng.uniform(0, spacing), rng.uniform(0, spacing)
+        nearest = min(math.hypot(x - a, y - b) for a in (0, spacing) for b in (0, spacing))
+        found += nearest <= radius
+    return found / runs
+```
+hint: Draw x and y separately. One number used for both puts every center on a diagonal.
+hint: Find the distance to each corner with `math.hypot` and compare the smallest with the radius.
+solution: For a small body the exact chance is known: the four quarter circles around the corners make one full circle, so it is $\pi r^2/s^2$, or 28% for a radius of 30 m on a 100 m grid. That is the test case with a known answer. Once the radius passes half the spacing the circles overlap and the easy formula fails, but the simulation does not notice: 95% at 60 m. Beyond $s/\sqrt2 = 71$ m no body can hide. Two of the tests use the same ratio of radius to spacing, because only the ratio matters.
+
+@quiz num
+prompt: In the real record `quakes_per_year` (U.S. Geological Survey) the years 1976 to 2025 average 0.80 earthquakes of magnitude 8 and more a year. If such events came at random and independently at this steady rate, the chance of a year without any would be $e^{-0.80}$. What would be the chance, in percent, of at least one in a given year? Answer to the nearest percent.
+answer: 55.1
+check: 100 * (1 - exp(-0.80))
+tol: 1
+unit: %
+hint: "At least one" is everything except "none".
+solution: The chance of none is $e^{-0.80} = 0.449$, so at least one has a chance of 55%. The average of 0.80 a year is not a chance of 80%, because some years have two or more and others have none.
+
+@quiz mc
+prompt: A simulation of the depth of a buried channel, with uncertain inputs, is run with 1,000 draws and then with 100,000. What does the longer run change?
+choice*: The percentiles become steadier from seed to seed, and the spread of depths stays the same
+choice: The spread of simulated depths becomes about ten times narrower than it was before
+choice: The inputs become better known, because each has now been sampled a hundred times more often
+choice: The histogram becomes symmetrical, because averages of many draws follow a normal curve
+hint: Where does the width of the histogram come from, and where does its jitter come from?
+solution: The width of the histogram comes from the uncertainty of the inputs, which no amount of computing reduces. The jitter of its percentiles comes from the limited number of draws, and it becomes about ten times smaller. A skewed result keeps its shape: averages of draws tend toward a normal curve, but the draws themselves do not.
