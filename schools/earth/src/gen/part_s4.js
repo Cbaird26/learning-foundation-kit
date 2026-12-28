@@ -42,7 +42,7 @@
         meta: { kind: kind, py: s3 + ' + ' + t + ' / (math.sin(math.radians(' + th + ')) * math.cos(math.radians(' + th + ')))' } });
     }
     if (kind === 'two planes at right angles') {
-      const place = r.pick(['In the rock beside a deep shaft', 'In the roof of an underground powerhouse', 'Below the foot of a high dam']), a = r.int(24, 78), b = r.int(18, 78), t = r.int(4, 17), big = r.int(0, 1) === 1;
+      const place = r.pick(['In the rock between two levels of a deep gold mine, far from any tunnel', 'In granite far below a mountain range', 'Deep in the limestone under a wide plain']), a = r.int(24, 78), b = r.int(18, 78), t = r.int(4, 17), big = r.int(0, 1) === 1;
       const c = (a + b) / 2, R = Math.hypot((a - b) / 2, t), x = big ? c + R : c - R;
       if (Math.abs(a - b) < 6 || c - R < 8 || (c + R) / (c - R) > 2.8) again();
       return num({ prompt: place + ', the normal stress at one point is ' + a + ' MPa on a horizontal plane and ' + b + ' MPa on a vertical plane. The shear stress on each of the two is ' + t + ' MPa, and the direction of the intermediate principal stress lies in both. What is the ' + (big ? 'largest' : 'smallest') + ' principal stress there? Answer in MPa to one decimal place.',
@@ -80,7 +80,8 @@
   const s4Breaks = [['A fault lined with clay gouge', [0.5, 2.5, 0.5], [12, 21]], ['A fault filled with crushed limestone', [1, 4, 0.5], [29, 35]], ['A bedding plane in shale', [1, 4, 0.5], [19, 26]], ['A rough joint in granite', [1, 3, 0.5], [35, 41]]];
   // whole rock: its cohesion in MPa and its angle of internal friction in degrees
   const s4Rocks = [['sandstone', [8, 22], [30, 39]], ['limestone', [10, 26], [33, 41]], ['granite', [24, 45], [46, 54]], ['shale', [6, 16], [21, 29]]];
-  const s4Wet = [['Near a site where carbon dioxide is stored underground', 'The carbon dioxide is pumped into the rock'], ['Under a valley that a new reservoir is filling', 'The lake presses water into the ground'], ['Near a geothermal field', 'Cold water is pumped into the hot rock']];
+  // where a pore pressure can climb by several MPa: [the place, what raises it, the least and the greatest rise in MPa]. A lake is not among them: 100 m of water is 1 MPa.
+  const s4Wet = [['Near a site where carbon dioxide is stored underground', 'The carbon dioxide is pumped into the rock', 4, 10], ['Near an old gas field that now stores gas for the winter', 'Gas is pumped back into the rock', 5, 14], ['Near a geothermal field', 'Cold water is pumped into the hot rock', 6, 22]];
 
   G['S4-03'] = function (r) {
     const kind = r.pick(['strength', 'rise to slip', 'before and after', 'two tests', 'which slips first']);
@@ -100,7 +101,7 @@
         meta: { kind: kind, py: '(' + mu + ' * (' + sn + ' - ' + p0 + ') - ' + t + ') / ' + mu } });
     }
     if (kind === 'before and after') {
-      const w = r.pick(s4Wet), sn = r.int(40, 95), p0 = Math.round(sn * r.step(0.34, 0.46, 0.01)), p1 = p0 + r.int(6, 22), mu = r.pick([0.5, 0.55, 0.6, 0.65, 0.7]), t = roundTo(mu * (sn - p0) * r.step(0.45, 0.85, 0.01), 1);
+      const w = r.pick(s4Wet), sn = r.int(40, 95), p0 = Math.round(sn * r.step(0.34, 0.46, 0.01)), p1 = p0 + r.int(w[2], w[3]), mu = r.pick([0.5, 0.55, 0.6, 0.65, 0.7]), t = roundTo(mu * (sn - p0) * r.step(0.45, 0.85, 0.01), 1);
       const row = function (p) { const s = mu * (sn - p); return [sn - p, s, s - t]; }, a = row(p0), b = row(p1);
       const exact = function (x) { return Math.abs(10 * x - Math.round(10 * x)) < 1e-6; };                      // so that every printed line adds up
       if (p1 > 0.85 * sn || Math.abs(b[2]) < 1 || a[2] < 1 || !exact(a[1]) || !exact(b[1])) again();
@@ -247,7 +248,7 @@
     if (kind === 'along the boundary') {
       const d1 = r.int(14, 34), d3 = r.int(62, 88), vb = r.int(Math.ceil(s4Speed(w, d1 + 6)), Math.max(Math.ceil(s4Speed(w, d1 + 6)), Math.floor(s4Speed(w, d3 - 6)))), d2 = E().deg(Math.asin(Math.min(1, vb / vmax))), v1 = s4Speed(w, d1), v3 = s4Speed(w, d3), edge = function (x) { return Math.abs(x - Math.floor(x) - 0.5) < 0.12; };
       if (v1 < 10 || vb >= vmax || d2 < d1 + 4 || d2 > d3 - 4 || edge(v1) || edge(v3) || edge(d2)) again();
-      const q = r.pick([['Two plates part at a ridge.', 'on the ridge', 'Speed of parting (mm/yr)', 'New seafloor is therefore widest where the ridge is farthest from the pole.'], ['Two plates slide past each other along a line of great faults.', 'on the boundary', 'Speed of slip (mm/yr)', 'Close to the pole the same turn moves the plates much less.']]);
+      const q = r.pick([['Two plates part at a ridge.', 'on the ridge', 'Speed of parting (mm/yr)', 'New seafloor is therefore widest where the ridge is farthest from the pole.'], ['One plate sinks beneath the other at a long trench.', 'on the trench', 'Speed of closing (mm/yr)', 'Close to the pole the same turn brings the plates together much more slowly.']]);
       return tb({ prompt: q[0] + ' They turn about a pole at ' + fx(w, 2) + '° per million years. Three places ' + q[1] + ', all less than 90° from the pole, are listed from the nearest to the farthest. ' + s4R + ' Fill in the blanks, each to the nearest whole number.',
         header: ['Place ' + q[1], 'Distance from the pole (degrees)', q[2]],
         rows: [['Nearest', String(d1), { v: v1, dp: 0, tol: 0.5 }], ['Between', { v: d2, dp: 0, tol: 0.5 }, String(vb)], ['Farthest', String(d3), { v: v3, dp: 0, tol: 0.5 }]],

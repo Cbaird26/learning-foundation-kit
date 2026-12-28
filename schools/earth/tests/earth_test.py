@@ -111,14 +111,16 @@ near('moist lapse rate at 20 C, 1000 hPa (tables: 4.3)', E.moist_lapse_rate(20, 
 for z_, p_ in ((0, 1013.25), (5500, 505.07), (11000, 226.32), (20000, 54.75)):
     near(f'standard atmosphere {z_}', E.standard_atmosphere(z_)[1], p_, 0.05)
 near('thickness 1000-500 at 0 C', E.thickness(1000, 500, 0), 287.0 * 273.15 / 9.80665 * math.log(2), 1e-6)
-P = [1000, 950, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200]; T = [30, 26, 22.5, 20, 17, 9, 1, -9, -21, -37, -47, -56]; Td = [22, 20, 18, 14, 8, 0, -8, -20, -32, -48, -58, -66]
+P = [1000, 950, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200, 150, 100]; T = [30, 26, 22.5, 20, 17, 9, 1, -9, -21, -37, -47, -56, -58, -56]; Td = [22, 20, 18, 14, 8, 0, -8, -20, -32, -48, -58, -66, -76, -80]
 c = E.cape(P, T, Td, virtual=False, step=2.0)
 lp = np.log(P)[::-1]; Tenv = lambda p: float(np.interp(math.log(p), lp, T[::-1]))
 diff = lambda p: E.parcel(30, 22, 1000, p) - Tenv(p)
-grid = np.linspace(1000, 200, 1601); vals = np.array([diff(p) for p in grid]); up = np.where((vals > 0) & (grid < c['lcl']))[0]
+grid = np.linspace(1000, 100, 1801); vals = np.array([diff(p) for p in grid]); up = np.where((vals > 0) & (grid < c['lcl']))[0]
 i0 = up[0]; i1 = i0 + np.argmax(vals[i0:] < 0) if (vals[i0:] < 0).any() else len(grid) - 1
 ind = -287.0 * integrate.trapezoid(vals[i0:i1], np.log(grid[i0:i1])); near('CAPE against an independent integral', c['cape'], ind, 12)
 near('LFC', c['lfc'], grid[i0], 3); near('EL', c['el'], grid[i1], 4)
+short = E.cape(P[:-2], T[:-2], Td[:-2], virtual=False)      # the parcel is still lighter than the air where this sounding ends
+assert short['el'] is None and 0 < short['cape'] < c['cape'], short
 near('heat index at 96 F and 65% (NWS table: 121)', E.heat_index(96, 65), 121, 1); near('heat index at 90 F, 70% (NWS table: 105)', E.heat_index(90, 70), 105.9, 1); near('wind chill at 0 F, 15 mph (NWS table: -19)', E.wind_chill(0, 15), -19, 0.6)
 # wind and waves
 near('f at 45', E.coriolis(45), 1.0313e-4, 1e-8); near('beta at 45', E.beta(45), 1.619e-11, 0.002e-11); near('geostrophic 1 hPa per 100 km at 45', E.geostrophic(0.001, 45), 8.08, 0.01)

@@ -87,9 +87,14 @@ def main(argv):
             h = pg.evaluate('document.documentElement.scrollHeight')
             pg.set_viewport_size({'width': width, 'height': h})
             k = 0
-            for y in range(0, h, 1100):
+            tops = pg.evaluate("Array.from(document.querySelectorAll('h4')).map((e) => Math.floor(e.getBoundingClientRect().top + scrollY) - 8)")
+            cuts = [0]                                   # each picture ends between two drawings, never through one
+            for a, b2 in zip(tops, tops[1:] + [h]):
+                if b2 - cuts[-1] > 1250 and a > cuts[-1]:
+                    cuts.append(a)
+            for y, end in zip(cuts, cuts[1:] + [h]):
                 out = os.path.join(R, 'build/draw', f'{name}_{k}.png')
-                pg.screenshot(path=out, clip={'x': 0, 'y': y, 'width': width, 'height': min(1100, h - y)})
+                pg.screenshot(path=out, clip={'x': 0, 'y': y, 'width': width, 'height': end - y})
                 print(os.path.abspath(out)); k += 1
             if errs: print('PAGE ERROR', name, errs); bad += 1
             pg.close()

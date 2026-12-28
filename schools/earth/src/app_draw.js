@@ -127,7 +127,7 @@
   }
   function text(x, y, str, size, anchor, rot, cls) {
     return '<text class="dw-t' + (cls ? ' ' + cls : '') + '" x="' + n2(x) + '" y="' + n2(y) + '" font-size="' + n2(size) + '" text-anchor="' + (anchor || 'middle') + '" dominant-baseline="central"' +
-      ' style="stroke-width:' + n2(size * 0.24) + 'px"' + (rot ? ' transform="rotate(' + n2(rot) + ' ' + n2(x) + ' ' + n2(y) + ')"' : '') + '>' + esc(str) + '</text>';
+      ' style="stroke-width:' + n2(size * 0.24) + 'px"' + (rot ? ' transform="rotate(' + n2(rot) + ' ' + n2(x) + ' ' + n2(y) + ')"' : '') + '>' + esc(str).replace(/ {2,}/g, (g) => '\u00a0'.repeat(g.length)) + '</text>';      // a run of spaces that a writer put between two entries stays
   }
   const ln = (x1, y1, x2, y2, w, cls) => '<line class="dw-s' + (cls ? ' ' + cls : '') + '" stroke-width="' + PX[w || 1] + '" x1="' + n2(x1) + '" y1="' + n2(y1) + '" x2="' + n2(x2) + '" y2="' + n2(y2) + '"/>';
   function labelSpot(s) {

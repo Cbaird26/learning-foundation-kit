@@ -103,8 +103,10 @@ When all thirteen files are done, run, in this order:
     cd /home/claude/earth && python3 toolkit/validate.py CODE
     python3 tests/record_reuse_audit.py CODE
     python3 tests/tolerance_audit.py --all CODE
+    python3 tests/traps_audit.py CODE        (a tolerance that accepts the mistake the solution warns about; read each hit)
+    python3 tests/sounding_audit.py CODE     (soundings no atmosphere can have)
 
-The validator must report 0 errors and 0 warnings and the two audits nothing. Then append one line to
+The validator must report 0 errors and 0 warnings and the audits nothing that stands. Then append one line to
 `work/review_log.txt`, exactly: `echo "CODE reviewed: N fixes" >> /home/claude/earth/work/review_log.txt` (append only;
 never rewrite that file).
 

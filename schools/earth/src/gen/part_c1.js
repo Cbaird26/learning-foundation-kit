@@ -19,7 +19,7 @@
     const rocks = 'Use ' + c1N(rc) + ' kg/m³ for the crust and ' + c1N(rm) + ' kg/m³ for the mantle. ', formula = 'r = \\dfrac{h\\rho_\\mathrm{c}}{\\rho_\\mathrm{m} - \\rho_\\mathrm{c}}';
     if (kind === 'base of the crust') {
       const h = r.step(1.2, 4.9, 0.1), H = r.int(28, 42), root = E().isostaticRoot(h, rc, rm), what = r.pick(['mountain range', 'plateau', 'highland']);
-      if (root > 34) again();
+      if (root > 34 || h + H + root > 70) again();                         // no crust on Earth is much thicker than 70 km
       return num({ prompt: 'A ' + what + ' stands ' + fx(h, 1) + ' km above a plain at sea level. Seismic waves place the base of the crust ' + H + ' km below the plain. ' + rocks + 'If the ' + what + ' is in isostatic balance, how far below sea level is the base of the crust beneath it? Answer in kilometers to one decimal place.',
         answer: H + root, dp: 1, unit: 'km', hints: ['The extra crust, height plus root, weighs as much as the mantle that the root replaces.', 'The root is ' + tex(formula) + ', measured down from the base of the plain\'s crust.'],
         why: 'The root is ' + tex('\\dfrac{' + fx(h, 1) + ' \\times ' + C + '}{' + dr + '} = ' + fx(root, 1)) + ' km, and ' + tex(H + ' + ' + fx(root, 1) + ' = ' + fx(H + roundTo(root, 1), 1)) + ' km. The height is not added, because it lies above sea level.',
@@ -64,7 +64,7 @@
     const h = r.step(1.4, 4.6, 0.1), need = roundTo(E().isostaticRoot(h, rc, rm), 1), off = r.step(2.5, 9, 0.1) * (r.int(0, 1) ? 1 : -1), has = roundTo(need + off, 1), gap = fx(Math.abs(off), 1), thin = off < 0;
     if (has < 2.5 || has > 38 || Math.abs(off) > 0.6 * need) again();
     const thing = r.pick(['block', 'range']), says = function (move, size) { return 'It would ' + move + ', because its root is ' + gap + ' km too ' + size; };
-    return mc(r, { prompt: (thing === 'block' ? 'A block of crust stands ' : 'A short mountain range stands ') + fx(h, 1) + ' km above a plain at sea level. Seismic waves show that its root reaches ' + fx(has, 1) + ' km below the base of the plain\'s crust. ' + rocks + 'For now a stiff plate holds the ' + thing + ' where it is. What would the ' + thing + ' do if the plate gave way?',
+    return mc(r, { prompt: (thing === 'block' ? 'A block of crust stands ' : 'A narrow mountain range stands ') + fx(h, 1) + ' km above a plain at sea level. Seismic waves show that its root reaches ' + fx(has, 1) + ' km below the base of the plain\'s crust. ' + rocks + 'For now a stiff plate holds the ' + thing + ' where it is. What would the ' + thing + ' do if the plate gave way?',
       right: says(thin ? 'sink' : 'rise', thin ? 'thin' : 'thick'), wrong: [says(thin ? 'rise' : 'sink', thin ? 'thin' : 'thick'), says('sink', thin ? 'thick' : 'thin'), says('rise', thin ? 'thick' : 'thin')],
       hints: ['Work out the root that a ' + thing + ' of this height needs, and compare it with the root that it has.', 'Crust is lighter than mantle. Is a ' + thing + ' with a deep root held up by it or pulled down?'],
       why: 'Balance asks for a root of ' + tex('\\dfrac{' + fx(h, 1) + ' \\times ' + C + '}{' + dr + '} = ' + fx(need, 1)) + ' km, and this one has ' + fx(has, 1) + ' km. ' +
@@ -114,7 +114,7 @@
     if (kind === 'percent left') {
       const c = r.pick(c1Clocks), s = r.pick(c.claim), t = r.step.apply(null, s[3]), f = 100 * E().fractionLeft(t, c.T);
       return num({ prompt: s[0] + ' is thought to be ' + c1N(t) + ' ' + c.unit + ' old. The half-life of ' + c.iso + ' is ' + c1N(c.T) + ' ' + c.unit + '. If the age is right, what percent of the ' + c.iso + ' that ' + s[1] + ' should a laboratory find? Answer in percent, to one decimal place.',
-        answer: f, dp: 1, unit: '%', hints: ['How many half-lives fit into that age? The number need not be whole.', 'After ' + tex('n') + ' half-lives the fraction left is ' + tex('\\left(\\tfrac{1}{2}\\right)^n') + '.'],
+        answer: f, dp: 1, tol: 0.1, unit: '%', hints: ['How many half-lives fit into that age? The number need not be whole.', 'After ' + tex('n') + ' half-lives the fraction left is ' + tex('\\left(\\tfrac{1}{2}\\right)^n') + '.'],
         why: tex('n = ' + c1M(t) + '/' + c1M(c.T) + ' = ' + fx(t / c.T, 4)) + ', and ' + tex('\\left(\\tfrac{1}{2}\\right)^{' + fx(t / c.T, 4) + '} = ' + fx(f / 100, 3)) + ', or ' + fx(f, 1) + '%. A laboratory that finds clearly more than this has shown that the ' + s[2] + ' is younger.',
         meta: { kind: kind, py: '100 * math.exp(-earth.decay_constant(' + c.T + ') * ' + t + ')' } });
     }
@@ -181,7 +181,7 @@
     if (kind === 'lag') {
       const d = r.int(24, 340), s = d / 8.4, where = r.pick(['a hospital', 'a school', 'a railroad bridge', 'a dam', 'a small town']);
       return num({ prompt: 'An earthquake starts ' + d + ' km from ' + where + '. ' + speeds + 'How many seconds after the first P wave does the first S wave arrive there? Answer to one decimal place.',
-        answer: s, dp: 1, unit: 's', hints: ['Both waves set out at the same moment. How long does each take?', 'Subtract the two travel times, or use what one second of lag is worth.'],
+        answer: s, dp: 1, tol: 0.1, unit: 's', hints: ['Both waves set out at the same moment. How long does each take?', 'Subtract the two travel times, or use what one second of lag is worth.'],
         why: tex('\\dfrac{' + d + '}{3.5} - \\dfrac{' + d + '}{6.0} = ' + fx(d / 3.5, 2) + ' - ' + fx(d / 6, 2) + ' = ' + fx(s, 1)) + ' s. The S wave shakes the ground harder, so the first small jolt is the time to Drop, Cover, and Hold On.',
         meta: { kind: kind, py: d + ' * (6.0 - 3.5) / (6.0 * 3.5)' } });
     }
@@ -190,7 +190,7 @@
       if (p > 59.9) again();
       const hm = c1Two(h) + ':' + c1Two(m), d = 8.4 * lag;
       return num({ prompt: site + ' the P wave of an earthquake arrives at ' + hm + ':' + (p < 10 ? '0' : '') + fx(p, 1) + ', and the S wave comes ' + fx(lag, 1) + ' s later. ' + speeds + 'How many seconds after ' + hm + ':00 did the earthquake start? Answer to one decimal place.',
-        answer: p - run, dp: 1, unit: 's', hints: ['The lag gives the distance. How long did the P wave need to cover it?', 'The earthquake started that much earlier than the P wave arrived.'],
+        answer: p - run, dp: 1, tol: 0.1, unit: 's', hints: ['The lag gives the distance. How long did the P wave need to cover it?', 'The earthquake started that much earlier than the P wave arrived.'],
         why: 'The distance is ' + tex(fx(lag, 1) + ' \\times 8.4 = ' + roundTo(d, 2)) + ' km, which the P wave covers in ' + tex(roundTo(d, 2) + '/6.0 = ' + roundTo(run, 2)) + ' s. The start was at ' + tex(fx(p, 1) + ' - ' + roundTo(run, 2) + ' = ' + fx(p - run, 1)) + ' s. Every station should give the same moment, and one that does not has a wrong clock or a badly picked wave.',
         meta: { kind: kind, py: p + ' - earth.sp_distance(' + lag + ', 6.0, 3.5) / 6.0' } });
     }
@@ -222,7 +222,7 @@
     }
     if (!P) again();
     const lags = near.map(function (x) { return roundTo(x / 8.4, 1); }), D = lags.map(function (x) { return Math.round(8.4 * x); }), O = far.map(Math.round);
-    const places = r.shuffle(['The dam', 'The hot springs', 'The old mine', 'The ferry town', 'The mountain pass']), line = function (p, o) { return p + ', ' + o[0] + ' km from station 1, ' + o[1] + ' km from station 2 and ' + o[2] + ' km from station 3'; };
+    const places = r.shuffle(['The dam', 'The hot spring', 'The old mine', 'The ferry town', 'The mountain pass']), line = function (p, o) { return p + ', ' + o[0] + ' km from station 1, ' + o[1] + ' km from station 2 and ' + o[2] + ' km from station 3'; };
     return mc(r, { prompt: 'The S wave of a shallow earthquake follows the P wave by ' + fx(lags[0], 1) + ' s at station 1, by ' + fx(lags[1], 1) + ' s at station 2 and by ' + fx(lags[2], 1) + ' s at station 3. ' + speeds + 'Which of these places was at the epicenter?',
       right: line(places[0], D), wrong: [line(places[1], [D[0], O[1], O[2]]), line(places[2], [O[0], D[1], O[2]]), line(places[3], [O[0], O[1], D[2]])], hints: ['Turn each lag into a distance. What is one second worth?', 'The epicenter has to fit every station, not only one of them.'],
       why: 'Each second of lag is worth ' + tex(worth) + ' km, so the distances are ' + tex(fx(lags[0], 1) + ' \\times 8.4 = ' + D[0]) + ', ' + tex(fx(lags[1], 1) + ' \\times 8.4 = ' + D[1]) + ' and ' + tex(fx(lags[2], 1) + ' \\times 8.4 = ' + D[2]) + ' km. Only ' + places[0].toLowerCase() + ' fits all three. Each of the other places fits one station, and one station tells how far away an earthquake was but not in which direction.', meta: { kind: kind } });
@@ -260,16 +260,17 @@
         meta: { kind: kind, py: top + ' - ' + fx(L, 1) + ' * ' + fx(g, 1) } });
     }
     const s = r.pick(c1Streams), w = r.step.apply(null, s[1]), d = r.step.apply(null, s[2]), v = r.step.apply(null, s[3]), Q = w * d * v, W = function (x) { return String(x); };
+    if (v * v > 9.8 * d) again();                                          // water in a natural channel seldom outruns its own waves
     if (kind === 'discharge') return num({ prompt: s[0] + ' is ' + W(w) + ' m wide and ' + fx(d, s[2][2] < 0.1 ? 2 : 1) + ' m deep on average at a gauging station, and its water moves at ' + fx(v, 2) + ' m/s on average. What is its discharge? Answer in cubic meters per second, to three significant figures.',
       answer: Q, sf: 3, unit: 'm³/s', hints: ['How much water passes in one second? Picture a block as wide and as deep as the channel.', 'The block is as long as the distance that the water moves in one second.'],
       why: tex('Q = ' + W(w) + ' \\times ' + fx(d, s[2][2] < 0.1 ? 2 : 1) + ' \\times ' + fx(v, 2) + ' = ' + c1S(Q, 3)) + ' m³/s. Use the average depth and speed. The water in the middle is deeper and faster, and its figures would make the discharge too large.',
       meta: { kind: kind, py: '(' + W(w) + ' * ' + d + ') / (1 / ' + v + ')' } });
     if (kind === 'same discharge') {
       const w2 = r.step(0.45, 0.9, 0.05) * w, wb = s[1][2] < 1 ? roundTo(w2, 1) : Math.round(w2), db = roundTo(d * r.pick([0.8, 0.9, 1.1, 1.2, 1.4, 1.6, 1.8]), s[2][2] < 0.1 ? 2 : 1), vb = Q / (wb * db), dd = s[2][2] < 0.1 ? 2 : 1;
-      if (vb < 0.3 || vb > 3.2 || Math.abs(vb / v - 1) < 0.12) again();
-      const gap = r.int(0, 1) ? ['under a bridge', 'under the bridge', 'around the bridge'] : ['in a rocky narrows', 'in the narrows', 'in the narrows'];
+      if (vb < 0.3 || vb > 3.2 || Math.abs(vb / v - 1) < 0.12 || vb * vb > 9.8 * db) again();
+      const gap = vb < v || r.int(0, 1) ? ['under a bridge', 'under the bridge', 'around the bridge'] : ['in a rocky narrows', 'in the narrows', 'in the narrows'];
       return num({ prompt: s[0] + ' is ' + W(w) + ' m wide and ' + fx(d, dd) + ' m deep on average, and it flows at ' + fx(v, 2) + ' m/s. Farther down, ' + gap[0] + ', the channel is ' + W(wb) + ' m wide and ' + fx(db, dd) + ' m deep on average. No water joins or leaves in between. How fast does the water flow ' + gap[1] + ', on average? Answer in meters per second, to two decimal places.',
-        answer: vb, dp: 2, unit: 'm/s', hints: ['The same amount of water must pass both places in every second.', 'Set width times depth times speed at one place equal to the same product at the other.'],
+        answer: vb, dp: 2, tol: 0.01, unit: 'm/s', hints: ['The same amount of water must pass both places in every second.', 'Set width times depth times speed at one place equal to the same product at the other.'],
         why: tex('\\dfrac{' + W(w) + ' \\times ' + fx(d, dd) + ' \\times ' + fx(v, 2) + '}{' + W(wb) + ' \\times ' + fx(db, dd) + '} = ' + fx(vb, 2)) + ' m/s. ' + (vb > v ? 'The channel is smaller there, so the water has to move faster, and it can scour the bed ' + gap[2] + '.' : 'The channel is larger there, so the water moves more slowly, and it may drop some of its sand and gravel.'),
         meta: { kind: kind, py: v + ' * (' + W(w) + ' / ' + W(wb) + ') * (' + d + ' / ' + db + ')' } });
     }

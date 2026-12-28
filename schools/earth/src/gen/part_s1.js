@@ -165,6 +165,9 @@
     ['A plagioclase from an invented granite', 'a feldspar', 8, 5, function (r) { const x = r.step(0.14, 0.86, 0.01); return { Si: 3 - x, Al: 1 + x, Ca: x, Na: 1 - x }; }],
     ['A garnet from an invented gneiss', 'a garnet', 12, 8, function (r) { const u = r.step(0.5, 0.74, 0.01), v = r.step(0.08, 0.2, 0.01); return { Si: 3, Al: 2, Fe: 3 * u, Mg: 3 * (1 - u - v), Ca: 3 * v }; }]];
 
+  // minerals in which magnesium and iron share a site: [name, sites, oxygens, the other atoms, the rest of the formula, share of magnesium, where it comes from]
+  const s1Shared = [['An olivine', 2, 4, { Si: 1 }, 'SiO_4', [0.55, 0.9], 'basalt'], ['A pyroxene without calcium', 2, 6, { Si: 2 }, 'Si_2O_6', [0.52, 0.9], 'gabbro'], ['A garnet without calcium', 3, 12, { Si: 3, Al: 2 }, 'Al_2Si_3O_{12}', [0.18, 0.44], 'gneiss'], ['A spinel', 1, 4, { Al: 2 }, 'Al_2O_4', [0.55, 0.88], 'marble']];
+
   G['S1-08'] = function (r) {
     const kind = r.pick(['recalculation', 'Fo or An', 'aluminum in the chains', 'percent from a formula', 'which formula']);
     if (kind === 'recalculation') {
@@ -212,23 +215,22 @@
         why: 'One formula unit weighs ' + tex(fx((1 - x) / 2, 3) + ' \\times 61.98 + ' + fx(x, 2) + ' \\times 56.08 + ' + fx((1 + x) / 2, 3) + ' \\times 101.96 + ' + fx(3 - x, 2) + ' \\times 60.08 = ' + fx(all, 2)) + ' g/mol, and ' + tex('100 \\times ' + fx(soda ? w.Na : w.Ca, 2) + '/' + fx(all, 2) + ' = ' + fx(v, 1)) + '% of that is ' + (soda ? s1Tex('Na') : 'CaO') + '. Sodium and aluminum count half, because their oxides hold two atoms each.',
         meta: { kind: kind, py: '100 * ' + (soda ? '(1 - ' + x + ') / 2 * 61.98' : x + ' * 56.08') + ' / (262.23 * (1 - ' + x + ') + 278.20 * ' + x + ')' } });
     }
-    // the shares of the first metal: the right one, the percents by mass taken for atoms, the two exchanged, and one more slip
-    const plag = r.int(0, 1) === 1, ol = r.int(0, 1) === 1;
-    let wt, A, B, a, b, share, ok = false;
+    // the shares of magnesium: the right one, the percents by mass taken for atoms, the two metals exchanged, and masses multiplied where one should divide
+    const q = r.pick(s1Shared), sites = q[1];
+    let wt, a, b, share, ok = false;
     for (let k = 0; k < 40 && !ok; k++) {
-      const x = plag ? r.step(0.24, 0.78, 0.01) : r.step(0.55, 0.9, 0.01);
-      wt = s1Analysis(r, plag ? { Si: 3 - x, Al: 1 + x, Ca: x, Na: 1 - x } : { Si: ol ? 1 : 2, Fe: 2 * (1 - x), Mg: 2 * x });
-      A = plag ? wt.Ca : wt.Mg; B = plag ? wt.Na : wt.Fe; a = plag ? A / 56.08 : A / 40.30; b = plag ? 2 * B / 61.98 : B / 71.84;
-      share = [a / (a + b), A / (A + B), b / (a + b), plag ? a / (a + b / 2) : A * 40.30 / (A * 40.30 + B * 71.84)].map(function (v) { return roundTo(v, 2); });
+      const x = r.step(q[5][0], q[5][1], 0.01);
+      wt = s1Analysis(r, Object.assign({}, q[3], { Fe: sites * (1 - x), Mg: sites * x }));
+      a = wt.Mg / 40.30; b = wt.Fe / 71.84;
+      share = [a / (a + b), wt.Mg / (wt.Mg + wt.Fe), b / (a + b), wt.Mg * 40.30 / (wt.Mg * 40.30 + wt.Fe * 71.84)];
       ok = spread(share, 0.07) && spread(share.map(function (v) { return 1 - v; }), 0.07);
     }
     if (!ok) again();
-    const say = function (v) { return tex(plag ? '\\mathrm{Na}_{' + fx(1 - v, 2) + '}\\mathrm{Ca}_{' + fx(v, 2) + '}\\mathrm{Al}_{' + fx(1 + v, 2) + '}\\mathrm{Si}_{' + fx(3 - v, 2) + '}\\mathrm{O_8}' : '(\\mathrm{Mg}_{' + fx(2 * v, 2) + '}\\mathrm{Fe}_{' + fx(2 - 2 * v, 2) + '})' + (ol ? '\\mathrm{SiO_4}' : '\\mathrm{Si_2O_6}')); };
-    return mc(r, { prompt: plag ? 'A plagioclase from an invented lava contains ' + fx(wt.Si, 2) + '% ' + s1Tex('Si') + ', ' + fx(wt.Al, 2) + '% ' + s1Tex('Al') + ', ' + fx(wt.Ca, 2) + '% CaO and ' + fx(wt.Na, 2) + '% ' + s1Tex('Na') + ' by mass. The molar masses are 60.08, 101.96, 56.08 and 61.98 g/mol. Which formula on 8 oxygens fits the analysis?'
-        : (ol ? 'An olivine' : 'A pyroxene without calcium') + ' from an invented lava contains ' + fx(wt.Si, 2) + '% ' + s1Tex('Si') + ', ' + fx(wt.Fe, 2) + '% FeO and ' + fx(wt.Mg, 2) + '% MgO by mass. The molar masses are 60.08, 71.84 and 40.30 g/mol. Which formula on ' + (ol ? 4 : 6) + ' oxygens fits the analysis?',
+    const say = function (v) { const m = roundTo(sites * v, 2); return tex('(\\mathrm{Mg}_{' + fx(m, 2) + '}\\mathrm{Fe}_{' + fx(sites - m, 2) + '})\\mathrm{' + q[4] + '}'); };
+    const keys = Object.keys(wt), full = sites === 1 ? 'the one site' : 'the ' + sites + ' sites';
+    return mc(r, { prompt: q[0] + ' from an invented ' + q[6] + ' contains ' + s1And(keys.map(function (c) { return fx(wt[c], 2) + '% ' + (s1Ox[c][4] === s1Ox[c][0] ? s1Ox[c][0] : s1Tex(c)); })) + ' by mass. The molar masses are ' + s1And(keys.map(function (c) { return fx(s1Ox[c][1], 2); })) + ' g/mol. Which formula on ' + q[2] + ' oxygens fits the analysis?',
       right: say(share[0]), wrong: share.slice(1).map(say),
-      hints: ['The formulas differ in how two metals share a site. Compare the numbers of their atoms, not their percents.', plag ? 'Divide by the molar masses, and remember that one ' + s1Tex('Na') + ' holds two sodium atoms.' : 'Divide each percent by the molar mass of its oxide. Magnesium and iron together fill 2 sites.'],
-      why: plag ? 'In 100 g there are ' + tex(fx(A, 2) + '/56.08 = ' + fx(a, 4)) + ' mol of Ca and ' + tex('2 \\times ' + fx(B, 2) + '/61.98 = ' + fx(b, 4)) + ' mol of Na, so calcium fills ' + tex(fx(a, 4) + '/' + fx(a + b, 4) + ' = ' + fx(share[0], 2)) + ' of the large site. Counting one sodium for each ' + s1Tex('Na') + ' would give ' + fx(share[3], 2) + ', and reading the percents by mass as atoms ' + fx(share[1], 2) + '. The formula with ' + fx(share[2], 2) + ' has the two metals exchanged.'
-        : 'In 100 g there are ' + tex(fx(A, 2) + '/40.30 = ' + fx(a, 4)) + ' mol of Mg and ' + tex(fx(B, 2) + '/71.84 = ' + fx(b, 4)) + ' mol of Fe, so magnesium fills ' + tex('2 \\times ' + fx(a, 4) + '/' + fx(a + b, 4) + ' = ' + fx(2 * a / (a + b), 2)) + ' of the 2 sites. Reading the percents by mass as atoms would give ' + fx(2 * share[1], 2) + ', and multiplying by the molar masses where one should divide ' + fx(2 * share[3], 2) + '. The formula with ' + fx(2 * share[2], 2) + ' has the two metals exchanged.',
+      hints: ['The formulas differ only in how magnesium and iron share a site. Compare the numbers of their atoms, not their percents.', 'Divide each percent by the molar mass of its oxide. Magnesium and iron together fill ' + full + '.'],
+      why: 'In 100 g there are ' + tex(fx(wt.Mg, 2) + '/40.30 = ' + fx(a, 4)) + ' mol of Mg and ' + tex(fx(wt.Fe, 2) + '/71.84 = ' + fx(b, 4)) + ' mol of Fe, so magnesium fills ' + tex((sites > 1 ? sites + ' \\times ' : '') + fx(a, 4) + '/' + fx(a + b, 4) + ' = ' + fx(sites * share[0], 2)) + ' of ' + full + '. Reading the percents by mass as atoms would give ' + fx(sites * share[1], 2) + ', and multiplying by the molar masses where one should divide ' + fx(sites * share[3], 2) + '. The formula with ' + fx(sites * share[2], 2) + ' has the two metals exchanged.',
       meta: { kind: kind } });
   };

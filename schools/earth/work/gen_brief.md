@@ -42,7 +42,8 @@ G['S7-02'] = function (r) {                      // r: seeded random numbers
    and it ends by saying how to report the answer, unit included. The learner has no lesson beside it.
 3. **Compute from what is printed.** Round a value first, print it, and use the rounded one. An answer worked out from hidden decimals is wrong.
 4. **Nature's ranges, and quantities that belong together.** Slip grows with the length of a fault; a dew point is never above the temperature;
-   clay does not conduct like gravel. Tie the scene to the numbers with a small table, as `s7Layers` does.
+   clay does not conduct like gravel; a lake does not raise the pore pressure by 20 MPa. For every scene ask whether it can produce each
+   number you allow it. Tie the scene to the numbers with a small table, as `s7Layers` does.
 5. **At least two scenes** for a kind wherever words allow it. Places and people are invented, or just "a well", "a ridge". No real place with
    made-up data. No joke names.
 6. **Hints**: one or two. The first points at the idea, the second at the relation. Never the answer.

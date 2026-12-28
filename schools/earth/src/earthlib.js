@@ -265,7 +265,7 @@
     const warm = runs.filter((r) => r[2] > 0 && r[1] < pl);
     if (!warm.length) return { cape: 0, cin: 0, lcl: pl, lfc: null, el: null };
     const best = warm.reduce((a, b) => (b[2] > a[2] ? b : a)), lfc = Math.min(best[0], pl);
-    return { cape: best[2], cin: sum(runs.filter((r) => r[2] < 0 && r[0] > lfc).map((r) => r[2])), lcl: pl, lfc: lfc, el: best[1] };
+    return { cape: best[2], cin: sum(runs.filter((r) => r[2] < 0 && r[0] > lfc).map((r) => r[2])), lcl: pl, lfc: lfc, el: best === runs[runs.length - 1] && rows[rows.length - 1][1] > 0 ? null : best[1] };
   }
   const layerThickness = (pLow, pHigh, Tv) => R_DRY * (Tv + ZERO_CELSIUS) / GRAVITY * Math.log(pLow / pHigh);
   function heatIndex(T, R) {

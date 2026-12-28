@@ -900,7 +900,9 @@ def wet_bulb(T, Td, pressure):
 def cape(pressures, temperatures, dew_points, virtual=True, step=5.0):
     """Convective available potential energy and inhibition of the lowest parcel of a sounding (pressures in hPa from the
     ground up, temperatures and dew points in deg C). Returns a dict: cape and cin in J/kg, and the pressures lcl, lfc and
-    el in hPa (None when there is no level). virtual=True counts the lightness of water vapor."""
+    el in hPa (None when there is no such level). With no lfc the parcel never rises by itself: cape and cin are both 0.
+    When the parcel is still lighter than the air at the top of the sounding, el is None and cape counts only what the
+    sounding covers. virtual=True counts the lightness of water vapor."""
     lp = [math.log(p) for p in pressures]
 
     def env(p, col):
@@ -950,6 +952,8 @@ def cape(pressures, temperatures, dew_points, virtual=True, step=5.0):
     if warm:
         best = max(warm, key=lambda r: r[2])
         lfc, el = min(best[0], pl), best[1]
+        if best is runs[-1] and rows[-1][1] > 0:
+            el = None                                   # still rising where the sounding ends
         pos = best[2]
         neg = sum(r[2] for r in runs if r[2] < 0 and r[0] > lfc)
     return {'cape': pos, 'cin': neg, 'lcl': pl, 'lfc': lfc, 'el': el}
