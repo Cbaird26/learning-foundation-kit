@@ -50,7 +50,8 @@ G['S7-02'] = function (r) {                      // r: seeded random numbers
 7. **`why`**: the sum with its numbers in `tex(...)`, rounded as the answer is, then one short sentence that says what the result means, where it
    fails, or what the common mistake would have given. Choose the sentence by the result when one sentence does not fit every draw.
 8. **Report 2 to 4 figures**: choose the rounding so that the answer is neither one digit nor a string of noise, and so that a learner who
-   rounds sensibly along the way still gets it.
+   rounds sensibly along the way still gets it. For an answer of several steps, work it once with each step rounded as your `why` shows it;
+   if the key would refuse the result, pass a wider `tol`.
 9. **`meta.py`** computes the same answer by another road for the cross-check: a call of the earth module, or the relation arranged
    differently. Not your JavaScript retyped. For a worksheet, a list with every blank in order. `mc` needs only a `kind`.
 10. **Plain American English**, whole sentences, units in the prompt, no exclamation marks, no "please", no letters or positions for choices.

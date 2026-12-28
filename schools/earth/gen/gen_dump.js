@@ -3,6 +3,7 @@ const fs = require('fs');
 const L = require('./gen_lib.js');
 const args = process.argv.slice(2);
 const N = +args[0], OUT = args[1];
+if (!(N > 0) || !/\.json$/.test(OUT || '')) { console.error('usage: node gen/gen_dump.js N OUT.json [part files...]'); process.exit(2); }      // never write over a part file
 const GEN = L.load(L.parts(args.slice(2)));
 const out = [];
 for (const id of Object.keys(GEN.generators).sort()) {

@@ -7,10 +7,13 @@
   const c6Az1 = function (a) { return ('00' + a.toFixed(1)).slice(-5); };                      // the same with a decimal: 007.5
   const c6Toward = function (a) { return ['north', 'north-northeast', 'northeast', 'east-northeast', 'east', 'east-southeast', 'southeast', 'south-southeast', 'south', 'south-southwest', 'southwest', 'west-southwest', 'west', 'west-northwest', 'northwest', 'north-northwest'][Math.round(((a % 360 + 360) % 360) / 22.5) % 16]; };
   const c6Tan = function (a) { return Math.tan(E().rad(a)); }, c6Sin = function (a) { return Math.sin(E().rad(a)); };
+  // every step of a printed solution is worked from the figures printed before it: a draw is dropped when that ends on another figure than the exact sum
+  const c6Chain = function (shown, exact) { if (shown !== exact) again(); };
+  const c6Atan = function (x) { return fx(E().deg(Math.atan(roundTo(x, 4))), 1); };               // the angle that belongs to a printed tangent
   const c6Edge = function (x) { return Math.abs(x - Math.floor(x) - 0.5) < 0.15; };             // so near a half that rounding along the way could tip it
-  // routes that may not be steep: [what, the limits in percent, the climb in meters, map scales]
+  // routes that may not be steep: [what, the limits in percent, the climb in meters, map scales, true for a way down]
   const c6Routes = [['A narrow-gauge railroad', [2, 2.5, 3, 3.5], [60, 160, 20], [25000, 50000]], ['A path for wheelchairs', [4, 4.5, 5], [20, 60, 10], [10000, 24000]],
-    ['A farm road', [8, 9, 10, 12], [60, 180, 20], [10000, 24000, 25000]], ['A ski run for beginners', [12, 14, 15, 18], [80, 220, 20], [10000, 24000]]];
+    ['A farm road', [8, 9, 10, 12], [60, 180, 20], [10000, 24000, 25000]], ['A ski run for beginners', [12, 14, 15, 18], [80, 220, 20], [10000, 24000], true]];
   // profiles: the horizontal scale and the meters that 1 cm of the vertical axis can stand for
   const c6Profiles = [[24000, [120, 60, 48, 30]], [25000, [125, 100, 50, 25]], [50000, [250, 200, 125, 50]], [100000, [500, 400, 250, 200, 100]]];
 
@@ -33,16 +36,17 @@
         meta: { kind: kind, py: ['(' + rise + ' / 1000) / (' + cm + ' * ' + scale + ' / 1e5) * 1000', '100 * ' + rise + ' / (' + cm + ' * ' + scale + ' / 100)', '90 - math.degrees(math.atan2(' + cm + ' * ' + scale + ' / 100, ' + rise + '))'][scene] } });
     }
     if (kind === 'shortest line') {
-      const q = r.pick(c6Routes), p = r.pick(q[1]), rise = r.step.apply(null, q[2]), scale = r.pick(q[3]), low = 20 * r.int(6, 60), d = 100 * rise / p, cm = 100 * d / scale;
+      const q = r.pick(c6Routes), p = r.pick(q[1]), rise = r.step.apply(null, q[2]), scale = r.pick(q[3]), low = 20 * r.int(6, 60), d = 100 * rise / p, cm = 100 * d / scale, down = q[4] === true;
       if (cm < 2 || cm > 45) again();
-      return num({ prompt: q[0] + ' may climb no more than ' + p + ' percent. It has to rise from the ' + c6N(low) + ' m contour to the ' + c6N(low + rise) + ' m contour of an invented map at 1:' + c6N(scale) + '. What is the shortest that its line on the map can be? Answer in centimeters, to one decimal place.',
-        answer: cm, dp: 1, unit: 'cm', hints: ['How many meters of level distance does the climb need at that slope?', 'Percent slope is ' + tex('100 \\times \\text{rise}/\\text{run}') + '. Solve it for the run, then divide by the scale denominator.'],
-        why: 'The climb is ' + rise + ' m, so the run is at least ' + tex(rise + '/' + sg(p / 100, 2) + ' = ' + c6M(Math.round(d))) + ' m. One centimeter of this map is ' + scale / 100 + ' m of ground, so the line takes ' + tex(c6M(Math.round(d)) + '/' + scale / 100 + ' = ' + fx(cm, 1)) + ' cm. Where the two contours lie closer together than that, the line has to wind across the slope.',
+      return num({ prompt: q[0] + ' may ' + (down ? 'drop' : 'climb') + ' no more than ' + p + ' percent. It has to ' + (down ? 'fall' : 'rise') + ' from the ' + c6N(down ? low + rise : low) + ' m contour to the ' + c6N(down ? low : low + rise) + ' m contour of an invented map at 1:' + c6N(scale) + '. What is the shortest that its line on the map can be? Answer in centimeters, to one decimal place.',
+        answer: cm, dp: 1, unit: 'cm', hints: ['How many meters of level distance does the ' + (down ? 'drop' : 'climb') + ' need at that slope?', 'Percent slope is ' + tex('100 \\times \\text{rise}/\\text{run}') + '. Solve it for the run, then divide by the scale denominator.'],
+        why: 'The ' + (down ? 'drop' : 'climb') + ' is ' + rise + ' m, so the run is at least ' + tex(rise + '/' + sg(p / 100, 2) + ' = ' + c6M(Math.round(d))) + ' m. One centimeter of this map is ' + scale / 100 + ' m of ground, so the line takes ' + tex(c6M(Math.round(d)) + '/' + scale / 100 + ' = ' + fx(cm, 1)) + ' cm. Where the two contours lie closer together than that, the line has to wind across the slope.',
         meta: { kind: kind, py: rise + ' / (' + p + ' / 100) / (' + scale + ' / 100)' } });
     }
     if (kind === 'true slope') {
       const q = r.pick(c6Profiles), H = q[0], V = r.pick(q[1]), ve = H / (100 * V), a = r.int(15, 62), t = E().deg(Math.atan(c6Tan(a) / ve)), s = r.pick([['valley', 'one wall of the valley'], ['ridge', 'the steeper side of the ridge'], ['volcano', 'one flank of the volcano'], ['sea bluff', 'the face of the bluff']]);
       if (t < 2.5 || t > (s[0] === 'sea bluff' ? 60 : 33)) again();
+      c6Chain(c6Atan(c6Tan(a) / ve), fx(t, 1));
       return num({ prompt: 'A profile across an invented ' + s[0] + ' has a horizontal scale of 1:' + c6N(H) + '. On its vertical axis 1 cm stands for ' + V + ' m. In the drawing ' + s[1] + ' slopes at ' + a + '°. How steep is it on the ground? Answer in degrees, to one decimal place.',
         answer: t, dp: 1, unit: '°', hints: ['How much is the vertical axis stretched? Write it as a scale too: how many centimeters of height does 1 cm stand for?', 'Exaggeration multiplies rise over run. Divide the tangent of the drawn angle by it, then take the arctangent.'],
         why: 'On the vertical axis 1 cm stands for ' + c6N(100 * V) + ' cm, so the vertical exaggeration is ' + tex(c6M(H) + '/' + c6M(100 * V) + ' = ' + ve) + '. Then ' + tex('\\tan\\theta = \\tan ' + a + '^\\circ/' + ve + ' = ' + fx(c6Tan(a) / ve, 4)) + ' and ' + tex('\\theta = ' + fx(t, 1) + '^\\circ') + '. Dividing the angle itself by ' + ve + ' would give ' + fx(a / ve, 1) + '°' + (t - a / ve < 0.4 ? ', which comes close only because the drawn slope is gentle.' : ', which is too little.'),
@@ -97,6 +101,7 @@
       const s = r.int(0, 359), dip = r.int(18, 72), b = r.int(0, 359), q = c6Between(b, s), w = r.pick(c6Walls);
       if (q[0] < 14 || q[0] > 80) again();
       const a = E().apparentDip(dip, q[0]);
+      c6Chain(c6Atan(c6Tan(dip) * c6Sin(q[0])), fx(a, 1));
       return num({ prompt: 'Beds of ' + r.pick(c6Stone) + ' in an invented area have ' + c6Bed(s, dip) + '. ' + w[0] + ' there has ' + w[1] + ' along the bearing ' + c6Az(b) + '. All directions are from true north. At what angle do the beds seem to slope in ' + w[2] + '? Answer in degrees, to one decimal place.',
         answer: a, dp: 1, unit: '°', hints: ['Only a face at a right angle to the strike shows the true dip. What angle does this one make with the strike? A line has two ends, so take the smaller angle.', rule + ', with ' + tex('\\beta') + ' the angle between the face and the strike.'],
         why: 'The face makes an angle of ' + tex('\\beta = ' + q[1]) + ' with the strike. So ' + tex('\\tan\\alpha = \\tan ' + dip + '^\\circ \\sin ' + q[0] + '^\\circ = ' + fx(c6Tan(dip) * c6Sin(q[0]), 4)) + ' and ' + tex('\\alpha = ' + fx(a, 1) + '^\\circ') + '. The beds look ' + (dip - a > 8 ? 'much ' : '') + 'gentler than they are; an apparent dip is never more than the true one.',
@@ -105,6 +110,7 @@
     if (kind === 'true dip') {
       const s = r.int(0, 359), b = r.int(0, 359), q = c6Between(b, s), a = Math.round(E().apparentDip(r.int(20, 68), q[0])), d = E().deg(Math.atan(c6Tan(a) / c6Sin(q[0]))), w = r.pick(c6Walls);
       if (q[0] < 18 || q[0] > 72 || a < 8 || d > 75) again();
+      c6Chain(c6Atan(c6Tan(a) / c6Sin(q[0])), fx(d, 1));
       return num({ prompt: w[0] + ' in an invented area has ' + w[1] + ' along the bearing ' + c6Az(b) + '. ' + w[3] + ' beds of ' + r.pick(c6Stone) + ' slope at ' + a + '°. On the ground above, the strike of the same beds is ' + c6Az(s) + '. Both directions are from true north. What is the true dip of the beds? Answer in degrees, to one decimal place.',
         answer: d, dp: 1, unit: '°', hints: ['What you see in the face is an apparent dip. Is the true dip more or less than that?', 'Solve ' + rule + ' for ' + tex('\\delta') + ', with ' + tex('\\beta') + ' the angle between the face and the strike.'],
         why: 'The face makes an angle of ' + tex('\\beta = ' + q[1]) + ' with the strike. So ' + tex('\\tan\\delta = \\dfrac{\\tan ' + a + '^\\circ}{\\sin ' + q[0] + '^\\circ} = ' + fx(c6Tan(a) / c6Sin(q[0]), 4)) + ' and ' + tex('\\delta = ' + fx(d, 1) + '^\\circ') + '. Multiplying by the sine would give ' + fx(E().apparentDip(a, q[0]), 1) + '°, but no bed dips less than the slope that a face shows.',
@@ -124,6 +130,7 @@
     if (kind === 'correct, then cut') {
       const dec = r.int(4, 17), east = r.int(0, 1) === 1, sr = r.int(18, 341), s = east ? sr + dec : sr - dec, dip = r.int(24, 68), b = r.int(0, 359), q = c6Between(b, s), a = E().apparentDip(dip, q[0]), raw = E().apparentDip(dip, c6Between(b, sr)[0]);
       if (q[0] < 14 || q[0] > 78 || Math.abs(a - raw) < 0.7) again();
+      c6Chain(c6Atan(c6Tan(dip) * c6Sin(q[0])), fx(a, 1));
       return num({ prompt: 'The strike of an invented bed of ' + r.pick(c6Stone) + ' was read as ' + c6Az(sr) + ' with a compass whose declination ring had been left at zero. The magnetic declination there is ' + dec + '° ' + (east ? 'E' : 'W') + ', so the needle points ' + dec + '° ' + (east ? 'east' : 'west') + ' of true north. The bed dips ' + dip + '°. ' + r.pick(['A trench with vertical walls will be dug', 'A road cut with vertical walls will be made']) + ' along the true bearing ' + c6Az(b) + '. At what angle will the bed seem to slope in its walls? Answer in degrees, to one decimal place.',
         answer: a, dp: 1, unit: '°', hints: ['The strike and the wall have to be measured from the same north. Correct the strike first.', 'Then ' + rule + ', with ' + tex('\\beta') + ' the angle between the wall and the true strike.'],
         why: 'The true strike is ' + tex(sr + (east ? ' + ' : ' - ') + dec + ' = ' + s) + '°, and the wall makes an angle of ' + tex('\\beta = ' + q[1]) + ' with it. So ' + tex('\\tan\\alpha = \\tan ' + dip + '^\\circ \\sin ' + q[0] + '^\\circ = ' + fx(c6Tan(dip) * c6Sin(q[0]), 4)) + ' and ' + tex('\\alpha = ' + fx(a, 1) + '^\\circ') + '. With the strike as it was read, the answer would come out as ' + fx(raw, 1) + '°.',
@@ -150,6 +157,7 @@
     if (kind === 'slanting path') {
       const L = r.int(40, 380), th = r.int(25, 74), dip = r.int(12, 68), w = L * c6Sin(th), t = w * c6Sin(dip), what = r.pick(['farm track', 'stretch of railroad', 'irrigation ditch', 'stretch of trail']);
       if (!fits(t)) again();
+      c6Chain(fx(roundTo(w, 1) * c6Sin(dip), 1), fx(t, 1));
       return num({ prompt: 'A straight, level ' + what + ' stays on an invented bed of ' + bed[0] + ' for ' + L + ' m. It makes an angle of ' + th + '° with the strike of the bed, and the bed dips ' + dip + '°. What is the true thickness of the bed? Answer in meters, to one decimal place.',
         answer: t, dp: 1, unit: 'm', hints: ['The bed has to be measured at a right angle to its strike. How wide is it in that direction?', 'First ' + tex('w = L\\sin\\theta') + ', then ' + tex('t = w\\sin\\delta') + '.'],
         why: 'At a right angle to the strike the bed is ' + tex('w = ' + L + '\\sin ' + th + '^\\circ = ' + fx(w, 1)) + ' m wide, so ' + tex('t = ' + fx(w, 1) + '\\sin ' + dip + '^\\circ = ' + fx(t, 1)) + ' m. Taking the ' + L + ' m for the width would give ' + fx(L * c6Sin(dip), 1) + ' m.',
@@ -173,6 +181,7 @@
       }
       const w = r.int(12, 190), t = r.step(bed[1], bed[2], 0.5), d = E().deg(Math.asin(Math.min(1, t / w)));
       if (d < 10 || d > 66) again();
+      c6Chain(fx(E().deg(Math.asin(roundTo(t / w, 4))), 1), fx(d, 1));
       return num({ prompt: 'In a gorge an invented bed of ' + bed[0] + ' is ' + fx(t, 1) + ' m thick, measured at a right angle to its surfaces. On the level plain above the gorge the same bed makes a band ' + w + ' m wide, measured at a right angle to its strike. What is its dip? Answer in degrees, to one decimal place.',
         answer: d, dp: 1, unit: '°', hints: ['The width of the band is the long side of a right triangle, and the thickness is the side opposite the dip.', tex('t = w\\sin\\delta') + ', so ' + tex('\\delta = \\arcsin(t/w)') + '.'],
         why: tex('\\sin\\delta = ' + fx(t, 1) + '/' + w + ' = ' + fx(t / w, 4)) + ', so ' + tex('\\delta = ' + fx(d, 1) + '^\\circ') + '. The arctangent of the same ratio would give ' + fx(E().deg(Math.atan(t / w)), 1) + '°, but the band is the long side of the triangle and not the side next to the dip.',
@@ -181,6 +190,7 @@
     if (kind === 'measured section') {
       const dip = r.int(16, 66), names = r.shuffle(['sandstone', 'shale', 'limestone', 'siltstone', 'conglomerate']).slice(0, 3), w = [0, 1, 2].map(function () { return r.step(8, 64, 0.1); }), at = [0, w[0], w[0] + w[1], w[0] + w[1] + w[2]].map(function (x) { return roundTo(x, 1); }), k = c6Sin(dip);
       const t = [0, 1, 2].map(function (i) { return (at[i + 1] - at[i]) * k; }), all = at[3] * k;
+      [t[0], t[1], t[2], all].forEach(function (x) { c6Chain(fx(roundTo(x / k, 1) * roundTo(k, 4), 1), fx(x, 1)); });
       return tb({ prompt: 'A tape is stretched over level ground at a right angle to the strike of a stack of invented beds, which all dip ' + dip + '°. The table gives the places on the tape where each bed begins and ends. Fill in the true thicknesses in meters, to one decimal place.',
         header: ['Bed', 'Begins at (m)', 'Ends at (m)', 'True thickness (m)'],
         rows: [0, 1, 2].map(function (i) { return [names[i].charAt(0).toUpperCase() + names[i].slice(1), fx(at[i], 1), fx(at[i + 1], 1), { v: t[i], dp: 1, tol: fair(t[i], 1) }]; }).concat([['All three', '0.0', fx(at[3], 1), { v: all, dp: 1, tol: 0.1 }]]),

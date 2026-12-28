@@ -29,7 +29,7 @@ FRESH = """The page also makes fresh problems with new numbers for the lessons {
 
     node gen/gen_sample.js {first} 12 src/gen/part_{low}.js
 
-for each of those lessons (--kind TEXT for one kind), and check them as you check the lesson's own items: the same terms, symbols, constants and rounding as the lesson; every number that is needed stated in the prompt; an answer that you reach yourself; numbers and scenes that could be real; plain sentences that fit every draw. Work at least one problem of every kind. Fix what is wrong in the part file, then run node gen/gen_test.js 1500 src/gen/part_{low}.js and python3 gen/gen_xcheck.py 400 src/gen/part_{low}.js. If the file is not there yet, say so in your report and go on.
+for each of those lessons (--kind TEXT for one kind), and check them as you check the lesson's own items: the same terms, symbols, constants and rounding as the lesson; every number that is needed stated in the prompt; an answer that you reach yourself; numbers and scenes that could be real; plain sentences that fit every draw. Work at least one problem of every kind, and an answer of several steps once more with every intermediate rounded as the solution shows it: if the key would refuse that, give the generator a wider `tol`. Fix what is wrong in the part file, then run node gen/gen_test.js 1500 src/gen/part_{low}.js and python3 gen/gen_xcheck.py 400 src/gen/part_{low}.js. If the file is not there yet, say so in your report and go on.
 
 """
 EXTRA = {

@@ -15,7 +15,7 @@ Earth could not have produced, and a real record quoted from memory.
 ## The checks, in order of how much damage a miss does
 
 1. **Every drawing shows what the text says.** Run `python3 toolkit/drawview.py CODE N` for every lesson and the project and
-   open every picture. For each ask: do the beds line up across the fault with the stated sense and offset? Do dip symbols,
+   open every picture; `python3 toolkit/labels.py CODE N` prints which shape lies under each letter. For each ask: do the beds line up across the fault with the stated sense and offset? Do dip symbols,
    map pattern and section agree (oldest in the core of an anticline, the V of a contact in a valley)? Do contours and
    isobars keep apart, close, and bend the right way at a stream or a front? Do winds blow the right way round the low for
    the hemisphere stated, and do the front's symbols point the way it moves? Is each axis labeled with the right unit and
@@ -105,6 +105,8 @@ When all thirteen files are done, run, in this order:
     python3 tests/tolerance_audit.py --all CODE
     python3 tests/traps_audit.py CODE        (a tolerance that accepts the mistake the solution warns about; read each hit)
     python3 tests/sounding_audit.py CODE     (soundings no atmosphere can have)
+    python3 tests/equality_audit.py CODE     (a printed sum whose left side does not give its right side)
+    python3 toolkit/mutate.py CODE           (courses with programming: rules that no test checks)
 
 The validator must report 0 errors and 0 warnings and the audits nothing that stands. Then append one line to
 `work/review_log.txt`, exactly: `echo "CODE reviewed: N fixes" >> /home/claude/earth/work/review_log.txt` (append only;

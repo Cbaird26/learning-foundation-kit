@@ -172,21 +172,21 @@
     const kind = r.pick(['distance', 'lag', 'start time', 'three stations', 'epicenter']);
     const speeds = 'Take 6.0 km/s for P waves and 3.5 km/s for S waves. ', site = r.pick(['At a station', 'At a station on an island', 'At a station beside a dam', 'At a station in an old mine']), worth = '\\dfrac{6.0 \\times 3.5}{6.0 - 3.5} = 8.4';
     if (kind === 'distance') {
-      const h = r.int(0, 23), m = r.int(0, 59), p = r.int(10, 599), lag = r.int(31, 415), d = E().spDistance(lag / 10, 6, 3.5);
+      const h = r.int(0, 23), m = r.int(0, 59), p = r.int(10, 599), lag = r.int(31, 238), d = E().spDistance(lag / 10, 6, 3.5);
       return num({ prompt: site + ' the P wave of an earthquake arrives at ' + c1Clock(h, m, p) + ' and the S wave at ' + c1Clock(h, m, p + lag) + '. ' + speeds + 'How far from the station did the earthquake start? Answer in kilometers, to the nearest kilometer.',
         answer: d, dp: 0, unit: 'km', hints: ['How many seconds is the S wave behind the P wave?', 'A second of lag is worth ' + tex('\\dfrac{6.0 \\times 3.5}{6.0 - 3.5}') + ' km.'],
         why: 'The S wave is ' + fx(lag / 10, 1) + ' s behind. Each second is worth ' + tex(worth) + ' km, so ' + tex('d = ' + fx(lag / 10, 1) + ' \\times 8.4 = ' + fx(d, 0)) + ' km. A slip of 0.1 s in picking a wave would change this by less than 1 km.',
         meta: { kind: kind, py: 'earth.sp_distance(' + lag / 10 + ', 6.0, 3.5)' } });
     }
     if (kind === 'lag') {
-      const d = r.int(24, 340), s = d / 8.4, where = r.pick(['a hospital', 'a school', 'a railroad bridge', 'a dam', 'a small town']);
+      const d = r.int(24, 200), s = d / 8.4, where = r.pick(['a hospital', 'a school', 'a railroad bridge', 'a dam', 'a small town']);
       return num({ prompt: 'An earthquake starts ' + d + ' km from ' + where + '. ' + speeds + 'How many seconds after the first P wave does the first S wave arrive there? Answer to one decimal place.',
         answer: s, dp: 1, tol: 0.1, unit: 's', hints: ['Both waves set out at the same moment. How long does each take?', 'Subtract the two travel times, or use what one second of lag is worth.'],
         why: tex('\\dfrac{' + d + '}{3.5} - \\dfrac{' + d + '}{6.0} = ' + fx(d / 3.5, 2) + ' - ' + fx(d / 6, 2) + ' = ' + fx(s, 1)) + ' s. The S wave shakes the ground harder, so the first small jolt is the time to Drop, Cover, and Hold On.',
         meta: { kind: kind, py: d + ' * (6.0 - 3.5) / (6.0 * 3.5)' } });
     }
     if (kind === 'start time') {
-      const h = r.int(0, 23), m = r.int(0, 59), lag = r.step(3.4, 32, 0.1), run = 1.4 * lag, p = r.step(Math.ceil(run) + 3, 59.8, 0.1);
+      const h = r.int(0, 23), m = r.int(0, 59), lag = r.step(3.4, 23.8, 0.1), run = 1.4 * lag, p = r.step(Math.ceil(run) + 3, 59.8, 0.1);
       if (p > 59.9) again();
       const hm = c1Two(h) + ':' + c1Two(m), d = 8.4 * lag;
       return num({ prompt: site + ' the P wave of an earthquake arrives at ' + hm + ':' + (p < 10 ? '0' : '') + fx(p, 1) + ', and the S wave comes ' + fx(lag, 1) + ' s later. ' + speeds + 'How many seconds after ' + hm + ':00 did the earthquake start? Answer to one decimal place.',
@@ -196,7 +196,7 @@
     }
     if (kind === 'three stations') {
       const who = r.pick([['North station', 'East station', 'West station'], ['Harbor station', 'Hill station', 'Island station']]), t0 = r.step(2, 20, 0.1), hm = c1Two(r.int(0, 23)) + ':' + c1Two(r.int(0, 59)), ds = [], rows = [];
-      while (ds.length < 3) { const d = r.int(28, 260); if (ds.every(function (x) { return Math.abs(x - d) > 14; })) ds.push(d); }
+      while (ds.length < 3) { const d = r.int(28, 200); if (ds.every(function (x) { return Math.abs(x - d) > 14; })) ds.push(d); }
       ds.forEach(function (d, i) {
         const p = roundTo(t0 + d / 6, 1), s = roundTo(t0 + d / 3.5, 1), lag = roundTo(s - p, 1);
         rows.push({ name: who[i], p: p, s: s, lag: lag, d: 8.4 * lag });

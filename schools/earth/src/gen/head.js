@@ -137,11 +137,12 @@
   const half = function (dp) { return Number((0.51 * Math.pow(10, -dp)).toPrecision(3)); };
   // An answer whose exact value lies within 0.15 of a unit of a rounding boundary (4.7552, which is 4.76 and almost 4.75) is graded within
   // one unit instead, which accepts the two values on either side of it and nothing else: a learner who rounds along the way gets the
-  // other one. The same rule as for the courses' own questions (tests/tolerance_audit.py). Pass `tol: half(dp)` to keep the narrow one,
+  // other one. The same rule as for the courses' own questions (tests/tolerance_audit.py). An answer of three figures or more
+  // always gets a whole unit, at most 1% of it, so that rounding each step sensibly is never refused. Pass `tol: half(dp)` to keep the narrow one,
   // as accurate masses do, where the last decimal place is the point.
   const fair = function (x, dp) {
     const u = Math.abs(x) * Math.pow(10, dp), d = Math.abs(u - Math.floor(u) - 0.5);
-    return d < 0.15 ? Number(Math.pow(10, -dp).toPrecision(3)) : half(dp);
+    return d < 0.15 || u >= 100 ? Number(Math.pow(10, -dp).toPrecision(3)) : half(dp);
   };
   function num(o) {
     let answer, tol;
