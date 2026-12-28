@@ -21,7 +21,7 @@ STAGES = [
     ('S', "Bachelor's degree: the solid Earth, water and landscapes", 'The upper-level courses of a geology degree: minerals, rocks, sediments and strata, structure and tectonics, landscapes, geochemistry, geophysics, surface water and groundwater, engineering geology and hazards, resources, and field geology on supplied maps and data. Together they cover the eight content domains of the national geologist exams.'),
     ('A', "Bachelor's degree: atmosphere, ocean and climate", 'The upper-level courses of a degree in atmospheric, ocean and climate science: thermodynamics, dynamics, radiation and clouds, synoptic, mesoscale and tropical weather, measurement and remote sensing, atmospheric chemistry, physical oceanography and ocean biogeochemistry, climate dynamics, past climates and ice, statistics, and climate impacts and policy.'),
     ('E', 'Electives', 'Optional mathematics and computing that deepen the physical and data courses: Fourier methods and partial differential equations, numerical analysis, and machine learning.'),
-    ('R', 'Geologist licensing exam review', 'Review for the two national exams of the Association of State Boards of Geology (ASBOG): Fundamentals of Geology, usually taken near graduation, and Practice of Geology, taken after supervised work, with full-length timed practice exams.'),
+    ('R', 'Geologist licensing exam review', 'Review for the two national exams of the National Association of State Boards of Geology (ASBOG): Fundamentals of Geology, usually taken near graduation, and Practice of Geology, taken after supervised work, with full-length timed practice exams.'),
     ('G', 'Graduate school: first-year courses', 'First-year graduate courses in geophysical fluid dynamics, geodynamics, seismology, advanced geochemistry, the physics of climate, and inverse theory with data assimilation, and a research apprenticeship that practices reading the literature, the qualifying exam and a research proposal.'),
 ]
 LEVEL = {'K': 'elementary', 'J': 'middle', 'H': 'high', 'C': 'college', 'S': 'college', 'A': 'college', 'E': 'college', 'R': 'graduate', 'G': 'graduate'}
@@ -148,25 +148,25 @@ EARLE = ('Steven Earle: Physical Geology, 2nd edition (free online book)', 'http
 HISTGEO = ('Bentley and others: Historical Geology (free online book)', 'https://opengeology.org/historicalgeology/')
 STULL = ('Roland Stull: Practical Meteorology, an Algebra-based Survey of Atmospheric Science (free online book)', 'https://www.eoas.ubc.ca/books/Practical_Meteorology/')
 WEBB = ('Paul Webb: Introduction to Oceanography (free online book)', 'https://rwu.pressbooks.pub/webboceanography/')
-SCHMITTNER = ('Andreas Schmittner: Introduction to Climate Science (free online book)', 'https://open.oregonstate.education/climatechange/')
-GEOINFO = ('David DiBiase and others: The Nature of Geographic Information (free online text, Penn State)', 'https://www.e-education.psu.edu/natureofgeoinfo/')
+SCHMITTNER = ('Andreas Schmittner: Introduction to Climate Science (free online book)', 'https://open.oregonstate.education/climatescience/')
+GEOINFO = ('David DiBiase and others: The Nature of Geographic Information (free online text, Penn State)', 'https://www.e-education.psu.edu/natureofgeoinfo/c1.html')
 EEDS = ('Abernathey and others: An Introduction to Earth and Environmental Data Science (free online book)', 'https://earth-env-data-science.github.io/intro.html')
 PERKINS = ('Dexter Perkins: Mineralogy (free online book)', 'https://opengeology.org/Mineralogy/')
-JLPET = ('Johnson and Liu: Introduction to Petrology (free online book)', 'https://opengeology.org/petrology/')
+JLPET = ('Dexter Perkins: Petrology, an Introduction to Igneous and Metamorphic Rocks and Processes (free online book)', 'https://opengeology.org/petrology/')
 SOUTHARD = ('John Southard: Introduction to Fluid Motions, Sediment Transport, and Current-Generated Sedimentary Structures (free, MIT)', 'https://ocw.mit.edu/courses/12-090-introduction-to-fluid-motions-sediment-transport-and-current-generated-sedimentary-structures-fall-2006/')
-WALDRON = ('Waldron and Snyder: Geological Structures, a Practical Introduction (free online book)', 'https://openeducationalberta.ca/introductorystructuralgeology/')
+WALDRON = ('Waldron and Snyder: Geological Structures, a Practical Introduction (free online book)', 'https://pressbooks.openeducationalberta.ca/introductorystructuralgeology/')
 MIT_163 = ('MIT OpenCourseWare 12.163 Surface Processes and Landscape Evolution (Fall 2004)', 'https://ocw.mit.edu/courses/12-163-surface-processes-and-landscape-evolution-fall-2004/')
 FREEZE = ('Freeze and Cherry: Groundwater (1979, free online)', 'https://gw-project.org/books/groundwater/')
 GPG = ('GeoSci.xyz: Geophysics for Practicing Geoscientists (free online book)', 'https://gpg.geosci.xyz/')
 HELSEL = ('Helsel and others: Statistical Methods in Water Resources (U.S. Geological Survey, 2020, free)', 'https://pubs.usgs.gov/publication/tm4A3')
 FHWA_SOILS = ('Federal Highway Administration: Soils and Foundations Reference Manual (free)', 'https://www.fhwa.dot.gov/engineering/geotech/pubs/nhi06088.pdf')
 USGS_MCS = ('U.S. Geological Survey: Mineral Commodity Summaries (free, new each year)', 'https://www.usgs.gov/centers/national-minerals-information-center/mineral-commodity-summaries')
-TARBOTON = ('David Tarboton: Rainfall-Runoff Processes (free online workbook, Utah State University)', 'https://hydrology.usu.edu/rrp/')
+TARBOTON = ('David Tarboton: Rainfall-Runoff Processes (free online workbook, Utah State University)', 'https://hydrology.usu.edu/rrp/Workbook.htm')
 HEM = ('John Hem: Study and Interpretation of the Chemical Characteristics of Natural Water (U.S. Geological Survey, 1985, free)', 'https://pubs.usgs.gov/publication/wsp2254')
 MIT_744 = ('MIT OpenCourseWare 12.744 Marine Isotope Chemistry (Fall 2012)', 'https://ocw.mit.edu/courses/12-744-marine-isotope-chemistry-fall-2012/')
-JACOB = ('Daniel Jacob: Introduction to Atmospheric Chemistry (free online book)', 'https://acmg.seas.harvard.edu/education/introduction-atmospheric-chemistry')
+BRUNE_AIR = ('William Brune: Fundamentals of Atmospheric Science, the lesson on atmospheric composition (free online course text, Penn State METEO 300)', 'https://www.e-education.psu.edu/meteo300/')
 BRUNE = ('William Brune: Fundamentals of Atmospheric Science (free online course text, Penn State METEO 300)', 'https://www.e-education.psu.edu/meteo300/')
-STEWART = ('Robert Stewart: Introduction to Physical Oceanography (free online book)', 'https://open.umn.edu/opentextbooks/textbooks/introduction-to-physical-oceanography')
+STEWART = ('Robert Stewart: Introduction to Physical Oceanography (free online book)', 'https://open.umn.edu/opentextbooks/textbooks/20')
 CLIMLAB = ('Brian Rose: The Climate Laboratory (free online book)', 'https://brian-rose.github.io/ClimateLaboratoryBook/')
 AR6_WG1 = ('IPCC: Climate Change 2021, The Physical Science Basis (free)', 'https://www.ipcc.ch/report/ar6/wg1/')
 AR6_SYR = ('IPCC: Climate Change 2023, Synthesis Report (free)', 'https://www.ipcc.ch/report/ar6/syr/')
@@ -180,7 +180,7 @@ MIT_510 = ('MIT OpenCourseWare 12.510 Introduction to Seismology (Spring 2010)',
 NOAA_PALEO = ('NOAA National Centers for Environmental Information: Paleoclimatology (free)', 'https://www.ncei.noaa.gov/products/paleoclimatology')
 EVENSEN = ('Evensen, Vossepoel and van Leeuwen: Data Assimilation Fundamentals (2022, open access)', 'https://link.springer.com/book/10.1007/978-3-030-96709-3')
 OBAS = ('National Academies: On Being a Scientist, 3rd edition (free to read online)', 'https://nap.nationalacademies.org/catalog/12192/on-being-a-scientist-a-guide-to-responsible-conduct-in')
-ASBOG = ('Association of State Boards of Geology: the national exams, their blueprints and the candidate handbook', 'https://testing.asbog.org/exam.php')
+ASBOG = ('National Association of State Boards of Geology (ASBOG): the blueprints of the two national exams and the candidate handbook', 'https://asbog.org/documents/blueprints.php')
 USGS_FIELD = ('U.S. Geological Survey: National Geologic Map Database, with map standards and symbols (free)', 'https://ngmdb.usgs.gov/')
 
 # ---------------- high school: one new course ----------------
@@ -545,7 +545,7 @@ C('A8', 'Atmospheric chemistry and air quality', 'T', ['C3', 'C9'], ['C13', 'A1'
   'What the air is made of and how people and nature change it: measures of composition, box models and lifetimes, transport times, photolysis and kinetics, stratospheric ozone and its catalytic loss, the ozone hole and the Montreal Protocol, the hydroxyl radical and tropospheric oxidation, smog and its nitrogen and organic limits, aerosols and fine particles, acid rain, dispersion of plumes, air quality standards and health, and methane, black carbon and other short-lived climate forcers.',
   'Air pollution shortens millions of lives a year by the World Health Organization\'s estimates, and the ozone treaty shows that chemistry can guide policy. The topic is part of the American Meteorological Society\'s statement on the bachelor\'s degree.',
   'Converts units and builds a box model, computes a lifetime and a steady state, explains the ozone hole and a smog episode from their reactions, predicts the effect of a cut in emissions, and computes a plume concentration.',
-  JACOB,
+  BRUNE_AIR,
   [('Measures of composition', 'Box models and lifetimes', 'Find a lifetime and a source from supplied data.'),
    ('Transport: how fast air mixes', 'Photolysis and reaction rates', 'Compute a photolysis steady state.'),
    ('Stratospheric ozone and catalytic loss', 'The ozone hole and the Montreal Protocol', 'Explain the polar loss with supplied measurements.'),

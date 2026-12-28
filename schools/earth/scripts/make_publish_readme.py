@@ -148,7 +148,7 @@ or for a long time, go to high ground at once.
 
 There is no laboratory, no field camp and no weather station here. A geology degree usually needs laboratories and a
 field course, and a license needs supervised experience; no website can supply those hours. The school is original study
-material. It is not affiliated with or endorsed by the Association of State Boards of Geology, the American
+material. It is not affiliated with or endorsed by the National Association of State Boards of Geology, the American
 Meteorological Society, any government agency or any university, and it grants no credit, degree, license or certificate.
 State boards decide who may sit the exams and who is licensed: check your board's current rules.
 

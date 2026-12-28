@@ -147,3 +147,15 @@ before the 1970s are too low, so a rising count there is not a rising number of 
 - **Still to open and check before writers cite a chapter**: Jacob, Introduction to Atmospheric Chemistry; the Groundwater Project
   books; Helsel and others, Statistical Methods in Water Resources; MIT OpenCourseWare courses for the graduate stage; the
   chapter list of every book above.
+
+## Reading links (checked Dec 28, 2026)
+
+- Seen at the address given in `work/curriculum.py`: Earle, Bentley and others, Perkins (Mineralogy), Freeze and Cherry, Tarboton, Stull, JetStream,
+  The Climate Laboratory, MetEd, Webb, Schmittner (the address ends in climatescience), DiBiase (chapter 1), Abernathey and others, Southard, Waldron and Snyder
+  (pressbooks.openeducationalberta.ca), GeoSci.xyz, Helsel, the FHWA manual (its volume I), Mineral Commodity Summaries, Hem, Brune, Stewart (Open Textbook
+  Library number 20), Evensen and others.
+- opengeology.org/petrology is by Dexter Perkins, not by Johnson and Liu.
+- Jacob's Introduction to Atmospheric Chemistry is no longer free: the second edition is to be published by Princeton University Press in March 2027.
+- Not seen yet: NOAA Paleoclimatology, On Being a Scientist, the front page of the National Geologic Map Database.
+- The exam board's official pages: blueprints at asbog.org/documents/fg_blueprint.php and pg_blueprint.php ("Updated for the 2023 Task Analysis Survey"),
+  handbook of September 2026 under asbog.org/candidates/. The percentages above still rest on secondary sources: compare them with these two pages.

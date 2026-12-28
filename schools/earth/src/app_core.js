@@ -231,6 +231,40 @@
   App.render = render;
   App.rerender = () => { const h = current(); if (!/^(practice|quiz|midterm|final|challenge|start|retry|ai)/.test(h)) render(); };
   App.mount = (html) => { main().innerHTML = html; window.scrollTo(0, 0); };
+  // Two equations on one line, or a chain a = b = c, written on several lines for a narrow screen: the TeX is cut at a \qquad and
+  // at a long arrow, and with `chain` also before each = after the first, but only outside every brace, \left...\right and environment.
+  function onLines(tex, chain) {
+    if (/\\\\|&/.test(tex)) return '';                                    // it has lines or columns of its own
+    const cut = (t, seps) => {
+      const out = ['']; let depth = 0;
+      for (let i = 0; i < t.length;) {
+        const m = /^(\\(?:left|begin)(?![a-z])|\\(?:right|end)(?![a-z])|\\[a-zA-Z]+|\\.|[^])/.exec(t.slice(i))[0];
+        const sep = depth === 0 && seps.find((q) => t.startsWith(q, i) && !(/[a-z]$/.test(q) && /[a-zA-Z]/.test(t[i + q.length] || '')));
+        if (sep) { out.push(sep === '\\qquad' ? '' : sep); i += sep.length; continue; }
+        if (m === '{' || m === '\\left' || m === '\\begin') depth++; else if (m === '}' || m === '\\right' || m === '\\end') depth--;
+        out[out.length - 1] += m; i += m.length;
+      }
+      return out;
+    };
+    const rows = cut(tex, ['\\qquad', '\\quad\\Longrightarrow\\quad', '\\quad\\Rightarrow\\quad', '\\Longrightarrow', '\\Rightarrow', '\\quad\\text{and}\\quad']).map((x) => x.trim()).filter(Boolean);
+    let split = rows.length > 1;
+    const lines = [];
+    rows.forEach((row) => {
+      const parts = chain ? cut(row, ['=', '\\approx', '\\simeq']) : [row];
+      if (parts.length > 2) { split = true; lines.push(parts[0] + '&' + parts[1]); parts.slice(2).forEach((x) => lines.push('&' + x)); }
+      else lines.push(parts.length === 2 ? parts[0] + '&' + parts[1] : '&' + row);
+    });
+    if (!split) return '';
+    return chain ? '\\begin{aligned}' + lines.join('\\\\[4pt]') + '\\end{aligned}' : '\\begin{gathered}' + rows.join('\\\\[4pt]') + '\\end{gathered}';
+  }
+  const setTex = (d, tex) => {
+    try {
+      const t = document.createElement('div');
+      t.innerHTML = window.katex.renderToString(tex, { displayMode: true, throwOnError: true, strict: 'ignore', output: 'htmlAndMathml' });
+      d.innerHTML = t.querySelector('.katex-display').innerHTML;
+      return true;
+    } catch (e) { return false; }                                       // what is shown stays
+  };
   // A long inline formula (one that KaTeX cannot break, such as a square root over a sum) can stick out past the right
   // edge of a phone screen. Such a formula gets the class katex-wide and scrolls sideways in its own box instead.
   // Checked after every change to the page and after a resize.
@@ -247,11 +281,34 @@
       return k.getBoundingClientRect().right > edge + 1;
     });
     wide.forEach((k) => k.classList.add('katex-wide'));
+    // A displayed equation that is too wide is set smaller, down to 72%; one that is still too wide scrolls, and its fading
+    // right edge says so until the reader reaches the end of it.
+    const ds = Array.from(root.querySelectorAll('.katex-display'));
+    ds.forEach((d) => { d.style.fontSize = ''; d.classList.remove('more'); });
+    ds.forEach((d) => { if (d.dataset.tex) { setTex(d, d.dataset.tex); delete d.dataset.tex; } });          // one that was put on several lines begins again as written
+    const over = () => ds.map((d) => [d, d.clientWidth, d.scrollWidth]).filter((x) => x[1] && x[2] > x[1] + 1);
+    over().filter((x) => x[1] / x[2] < 0.72).forEach((x) => {
+      const note = x[0].querySelector('annotation'), tex = note && note.textContent;
+      for (let step = 1; tex && step <= 2; step++) {
+        const lines = onLines(tex, step === 2);
+        if (!lines) continue;
+        if (!setTex(x[0], lines)) break;
+        x[0].dataset.tex = tex;
+        if (x[0].clientWidth / x[0].scrollWidth >= 0.72) break;
+      }
+    });
+    const long = over();
+    long.forEach((x) => { x[0].style.fontSize = Math.max(0.72, 0.985 * x[1] / x[2]).toFixed(3) + 'em'; });
+    long.map((x) => [x[0], x[0].scrollWidth > x[0].clientWidth + 1]).forEach((x) => {
+      if (!x[1]) return;
+      x[0].classList.add('more');
+      if (!x[0].dataset.sc) { x[0].dataset.sc = '1'; x[0].addEventListener('scroll', () => x[0].classList.toggle('more', x[0].scrollLeft + x[0].clientWidth < x[0].scrollWidth - 4), { passive: true }); }
+    });
   }
-  let fitQueued = false;
-  const queueFit = () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitMath(); }); };
+  let fitQueued = false, watch = null;
+  const queueFit = () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitMath(); if (watch) watch.takeRecords(); }); };      // its own changes to the page are not news
   if (window.MutationObserver) {
-    const start = () => { const m = main(); if (m) new MutationObserver(queueFit).observe(m, { childList: true, subtree: true }); };
+    const start = () => { const m = main(); if (m) { watch = new MutationObserver(queueFit); watch.observe(m, { childList: true, subtree: true }); } };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }
   window.addEventListener('resize', queueFit);

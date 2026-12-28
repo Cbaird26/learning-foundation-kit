@@ -637,7 +637,7 @@
   const MOCK_TYPES = { mc: 1, num: 1, hotspot: 1 };
   const DRILL_N = 25;   // questions in a one-area drill
   const R = (a, b) => { const out = []; for (let w = a; w <= b; w++) out.push(w); return out; };
-  // The two sittings have the length and time of the national exams of the Association of State Boards of Geology (ASBOG),
+  // The two sittings have the length and time of the national exams of the National Association of State Boards of Geology (ASBOG),
   // and share out their questions by the content domains of its September 2026 candidate handbook. Which lessons feed
   // which domain is this school's choice. Keep the courses in step with EXAM_FEED in toolkit/validate.py.
   const DOMAINS = ['General geology and field investigations', 'Mineralogy, petrology and geochemistry', 'Sedimentology, stratigraphy and paleontology',
@@ -741,7 +741,7 @@
     };
     const drills = Object.keys(MOCKS).filter((id) => !MOCKS[id].noDrill);
     App.mount('<div class="wrap"><div class="section"><span class="eyebrow">Practice exams</span><h1 class="lesson-title">A long sitting, mixed and timed</h1>' +
-      '<p class="lesson-summary">In the states that license geologists, candidates pass two national exams written by the Association of State Boards of Geology (ASBOG). Each practice exam here has the length and the clock of one of them, draws its questions afresh from the courses that teach each domain, and marks nothing until the end. The results show your score by domain and send every miss to your error log.</p></div>' +
+      '<p class="lesson-summary">In the states that license geologists, candidates pass two national exams written by the National Association of State Boards of Geology (ASBOG). Each practice exam here has the length and the clock of one of them, draws its questions afresh from the courses that teach each domain, and marks nothing until the end. The results show your score by domain and send every miss to your error log.</p></div>' +
       '<div class="grid" style="margin-top:12px">' + Object.keys(MOCKS).map(card).join('') + '</div>' +
       '<h2 style="font-size:var(--s-lg);margin-top:26px">One area at a time</h2>' +
       '<p class="muted" style="max-width:70ch">A drill is ' + DRILL_N + ' questions from a single area, on the same clock and under the same rules. It is the re-test for an area you have worked on since a full sitting. An area that holds few questions will show you many of them again, and the results say how many it holds.</p>' +

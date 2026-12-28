@@ -76,7 +76,8 @@
         return { name: m[0], T: T, w: w, tv: tv, d: rho(tv) };
       }), gap = A[0].T - A[1].T, gapV = A[0].tv - A[1].tv;
       if (A[0].w < 0.5 || A[1].w < 0.5 || gapV < 0.8 || fx(A[0].d, 3) === fx(A[1].d, 3)) again();
-      return tb({ prompt: s[0] + ', where the pressure is ' + p + ' hPa (one hectopascal is 100 Pa). Use ' + short + ', and ' + tex('\\rho = p/(R_\\mathrm{d}T_\\mathrm{v})') + ' with ' + a1Rd + '. Fill in the virtual temperatures in °C to one decimal place and the densities in kg/m³ to three decimal places.',
+      if (Math.abs(gapV - gap) < 0.25 || (gapV > gap) !== (A[0].w > A[1].w)) again();       // the last sentence compares the two gaps and the vapor
+      return tb({ prompt: s[0] + '. Both masses of air are at a pressure of ' + p + ' hPa (one hectopascal is 100 Pa). Use ' + short + ', and ' + tex('\\rho = p/(R_\\mathrm{d}T_\\mathrm{v})') + ' with ' + a1Rd + '. Fill in the virtual temperatures in °C to one decimal place and the densities in kg/m³ to three decimal places.',
         header: ['Air', 'Temperature (°C)', 'Mixing ratio (g/kg)', 'Virtual temperature (°C)', 'Density (kg/m³)'],
         rows: A.map(function (a) { return [a.name, fx(a.T, 1).replace('-', '−'), fx(a.w, 1), a1Cell(a.tv, 1), a1Cell(a.d, 3, 0.001)]; }),
         hints: ['Turn each mixing ratio into kg/kg and each temperature into kelvins first.', 'The density takes the virtual temperature in kelvins and the pressure in pascals.'],
@@ -130,7 +131,7 @@
           '. What is the mean virtual temperature of the air between the two surfaces? Answer in °C to one decimal place, with a minus sign if it is below zero.',
         answer: t, dp: 1, tol: 0.1, unit: '°C', hints: ['The thickness of the layer tells its temperature. Find it from the two heights first.', tex('\\overline{T_\\mathrm{v}} = \\dfrac{g\\,\\Delta z}{R_\\mathrm{d}\\ln(p_1/p_2)}') + ', in kelvins.'],
         why: 'The layer is ' + tex(a1M(z2) + (z1 < 0 ? ' + ' : ' - ') + a1M(Math.abs(z1)) + ' = ' + a1M(z2 - z1)) + ' m thick, so ' + tex('\\overline{T_\\mathrm{v}} = \\dfrac{9.81 \\times ' + a1M(z2 - z1) + '}{287 \\times \\ln(' + q[0] + '/' + q[1] + ')} = ' + fx(k, 2)) + ' K, or ' + a1C(t) + '. ' +
-          (z1 < 0 ? 'The lower surface lies below sea level because the pressure there is under 1000 hPa.' : 'The height of the upper surface by itself would not do: it depends on the pressure at the ground as well.'),
+          (z1 < 0 ? 'The 1000 hPa surface lies below sea level because the pressure at sea level is under 1000 hPa.' : 'The height of the upper surface by itself would not do: it depends on the pressure at the ground as well.'),
         meta: { kind: kind, py: 'earth.solve(lambda t: earth.thickness(' + q[0] + ', ' + q[1] + ', t) * earth.g / 9.81 - ' + (z2 - z1) + ', -90, 60)' } });
     }
     if (kind === 'pressure below') {
@@ -199,7 +200,7 @@
       const story = way === 'down' ? 'Dry air crosses the crest of a ridge at ' + a1C(t1) + ' and ' + p1 + ' hPa and rushes down to a valley floor at ' + p2 + ' hPa. No heat enters or leaves it on the way.'
         : way === 'up' ? 'Hot, dry air leaves a desert plain at ' + a1C(t1) + ' and ' + p1 + ' hPa and climbs a sunny slope to a crest at ' + p2 + ' hPa. No cloud forms, and the heat it exchanges on the way can be neglected.'
           : 'Fans draw dry air down the shaft of a deep mine, from ' + a1C(t1) + ' and ' + p1 + ' hPa at the surface to a gallery at ' + p2 + ' hPa. Neglect any heat from the walls.';
-      return num({ prompt: story + ' Use ' + a1Poisson + '. How warm is the air when it arrives? Answer in °C to one decimal place' + (way === 'down' ? ', with a minus sign if it is below zero.' : '.'),
+      return num({ prompt: story + ' Use ' + a1Poisson + '. How warm is the air when it arrives? Answer in °C to one decimal place' + (way === 'mine' ? '.' : ', with a minus sign if it is below zero.'),
         answer: t2, dp: 1, tol: 0.1, unit: '°C', hints: ['One property of the air is the same at both ends of the trip.', 'Write the equation for both ends and divide: ' + tex('\\dfrac{T_2}{T_1} = \\left(\\dfrac{p_2}{p_1}\\right)^{0.286}') + '. Keep four decimals of the power.'],
         why: tex('T_2 = ' + fx(t1 + 273.15, 2) + ' \\times \\left(\\dfrac{' + p2 + '}{' + p1 + '}\\right)^{0.286} = ' + fx(t1 + 273.15, 2) + ' \\times ' + fx(f, 5) + ' = ' + fx(t2 + 273.15, 2)) + ' K, or ' + a1C(t2) + '. ' +
           (p2 > p1 ? 'The air is ' + fx(t2 - t1, 1) + ' °C warmer although no heat was added: its surroundings did work on it as they squeezed it.' : 'The air is ' + fx(t1 - t2, 1) + ' °C cooler although no heat was taken away: it spent energy on pushing its surroundings back.'),
@@ -392,7 +393,7 @@
         meta: { kind: kind, py: '2 * math.pi * math.sqrt((' + t + ' + 273.15) / (9.81 * (0.00977 - (' + g + ') / 1000))) / 60' } });
     }
     if (kind === 'gradient from the period') {
-      const s = r.pick([['A thin layer of smoke lies over a calm valley. Once disturbed, it rises and falls every ', 284, 300], ['The top of a bank of haze over a cold sea is disturbed by a passing gust and then rises and falls every ', 276, 288], ['A small balloon that floats a few kilometers up is disturbed and then bobs up and down every ', 300, 318]]);
+      const s = r.pick([['A thin layer of smoke lies over a calm valley. Once disturbed, it rises and falls every ', 284, 300], ['The top of a bank of haze over a cold sea is disturbed by a passing gust and then rises and falls every ', 276, 288], ['A small balloon drifts with the air a few kilometers up. After a disturbance the air carries it up and down once every ', 300, 318]]);
       const P = r.step(5.6, 14, 0.2), th = r.int(s[1], s[2]), n = 2 * Math.PI / (60 * P), q = 1000 * th * n * n / 9.81;
       return num({ prompt: s[0] + fx(P, 1) + ' minutes. The potential temperature of the air there averages ' + th + ' K. Use ' + a1Grav + ' and treat the motion as a simple buoyancy oscillation. By how much does the potential temperature rise with height? Answer in K per km to one decimal place.',
         answer: q, dp: 1, tol: 0.1, unit: 'K/km', hints: ['The period gives the Brunt–Väisälä frequency: ' + tex('N = 2\\pi') + ' divided by the period in seconds.', 'Then ' + tex('\\dfrac{d\\theta}{dz} = \\dfrac{\\theta N^2}{g}') + ' in K/m.'],
