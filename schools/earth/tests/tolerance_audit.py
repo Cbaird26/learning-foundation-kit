@@ -50,6 +50,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # the rounding a prompt asks for, as a number of decimal places
 ROUNDING = [
     (r'\bto the nearest (?:whole )?(?:number|integer)\b', 0),
+    (r'\bto the nearest (?:ten|10) thousand\b', -4), (r'\bto the nearest (?:hundred|100) thousand\b', -5), (r'\bto the nearest thousand\b', -3), (r'\bto the nearest million\b', -6), (r'\bto the nearest hundred\b(?! thousand)', -2), (r'\bto the nearest ten\b(?! thousand)', -1),
     (r'\bto the nearest tenth\b', 1), (r'\bto the nearest hundredth\b', 2), (r'\bto the nearest thousandth\b', 3),
     (r'\bto six decimal places\b', 6), (r'\bto five decimal places\b', 5),
     (r'\bto four decimal places\b', 4), (r'\bto three decimal places\b', 3),
@@ -59,7 +60,7 @@ ROUNDING = [
     # equivalent number of decimal places is -log10(step) and `limit` recovers the step as 10 ** -dp.
     (r'\bto the nearest (\d+(?:\.\d+)?)(?![\d.])', 'STEP'),
     # "to the nearest kJ/mol", "to the nearest whole kelvin", "to the nearest percent": one unit of whatever is named
-    (r'\bto the nearest (?:whole )?(?!tenth|hundredth|thousandth|whole|number|integer)[a-z°µμ%][\w/·°%⁻¹²³-]*', 0),
+    (r'\bto the nearest (?:whole )?(?!tenth|hundredth|thousandth|ten\b|hundred\b|thousand\b|million\b|whole|number|integer)[a-z°µμ%][\w/·°%⁻¹²³-]*', 0),
 ]
 WORDS = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8}
 

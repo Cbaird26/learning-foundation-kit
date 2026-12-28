@@ -34,7 +34,7 @@ NOTES.update({
         "e_s = 6.112 exp(17.67T/(T + 243.5)); week 4, the height of cloud base (125 m for each degree of difference), dry and moist lapse rates and stability; week 6, the geostrophic wind from the spacing "
         "of isobars with f = 2 Omega sin(latitude) and an air density given in the prompt. Course note: the first college course on weather, algebra-based, following Stull. Teach reading before computing: "
         "station plots, surface maps, simple soundings. Keep every map right for its hemisphere: winds counterclockwise and slightly inward around a Northern Hemisphere low. Week 2: seasons from tilt, albedo, "
-        "why the warmest hour lags noon. Week 4: compare the environment's lapse rate with 9.8 °C/km dry and about 5 to 6 °C/km moist in warm low air. Week 5: collision in warm clouds, the ice crystal process in "
+        "why the warmest hour lags noon. Week 4: compare the environment's lapse rate with 9.8 °C/km dry and about 4 °C/km moist in warm low air (3.5 at 30 °C, 5 at 10 °C). Week 5: collision in warm clouds, the ice crystal process in "
         "cold ones. Week 8 and 9: draw fronts with the front shapes toward the low; the Norwegian picture, with its limits. Week 10: storm structure, lightning safety and the watch and warning definitions as the "
         "brief gives them. Week 11: use the real hurricanes record for seasons and say why early counts are low. Week 12: probability forecasts, what a 30% chance of rain means, scoring against persistence and "
         "climatology. Give °F beside °C where a U.S. forecast would. Cases: a day's surface maps, a sounding with a surface station, a hurricane advisory written for the problem. Tools: air, sounding, wind, sunlight."),

@@ -517,8 +517,9 @@
     return near(item.answer[k]) || (alt != null && near(alt));
   }
   // ---------- hotspot items: which region of a drawing a mark {x, y} falls in ----------
-  // The topmost region with an ID (rect, poly, circle or zone, later shapes on top) that contains the mark; if none
-  // does, the nearest region within 1.5% of the drawing's larger side; otherwise none. The validator's Python copy
+  // The region named by the letter that was marked (its box is sh.lab), else the topmost region with an ID (rect, poly,
+  // circle or zone, later shapes on top) that contains the mark; if none does, the nearest region within 1.5% of the
+  // drawing's larger side; otherwise none. The validator's Python copy
   // (drawfmt.hit) must give the same answers.
   const HOT = { rect: 1, poly: 1, circle: 1, zone: 1 };
   function hotDist(sh, x, y) {
@@ -547,6 +548,8 @@
   }
   function hotHit(d, x, y) {
     const R = ((d && d.shapes) || []).filter((sh) => sh.id && HOT[sh.k]);
+    const L = R.find((sh) => sh.lab && x >= sh.lab[0] && x <= sh.lab[2] && y >= sh.lab[1] && y <= sh.lab[3]);
+    if (L) return L.id;
     for (let i = R.length - 1; i >= 0; i--) if (hotDist(R[i], x, y) === 0) return R[i].id;
     const pad = 0.015 * Math.max(d.w, d.h);
     let best = null, bd = Infinity;

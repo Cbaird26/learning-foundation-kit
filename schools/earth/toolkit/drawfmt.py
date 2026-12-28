@@ -202,7 +202,7 @@ def records():
 
 
 def record_points(name, f, opts, where, most=260):
-    """A real record as points in drawing units, thinned by averaging neighbors when it has more than `most` values."""
+    """A real record as points in drawing units. One with more than `most` values is thinned by keeping the lowest and the highest value of each short stretch, so no peak is flattened."""
     R = records()
     if name not in R:
         raise DrawError(f'{where}: no real record is called {name!r} (use one of {", ".join(sorted(R))})')
@@ -222,7 +222,8 @@ def record_points(name, f, opts, where, most=260):
             raise DrawError(f'{where}: name the x column of the record {name} (x=...)')
     k = float(opts.get('scale', 1))
     lo, hi = min(f['x0'], f['x1']), max(f['x0'], f['x1'])
-    lo, hi = max(lo, float(opts.get('from', lo))), min(hi, float(opts.get('to', hi)))
+    a, b = sorted((float(opts.get('from', lo)), float(opts.get('to', hi)))) if 'from' in opts and 'to' in opts else (float(opts.get('from', lo)), float(opts.get('to', hi)))
+    lo, hi = max(lo, a), min(hi, b)
     pairs = zip(xs, r['data'][cols.index(ycol)])
     if f.get('k') == 'map':            # places on a map: turn longitudes to the map's own range and leave out what lies beyond its edges
         pairs = [(x + 360 if x + 360 <= hi else x, y) for x, y in pairs if y is not None]
@@ -231,8 +232,8 @@ def record_points(name, f, opts, where, most=260):
     if len(pts) < 2:
         raise DrawError(f'{where}: the record {name} has no values between {lo:g} and {hi:g}')
     if len(pts) > most and opts.get('kind', 'line') == 'line':
-        n = math.ceil(len(pts) / most)
-        pts = [(sum(p[0] for p in g) / len(g), sum(p[1] for p in g) / len(g)) for g in (pts[i:i + n] for i in range(0, len(pts), n))]
+        n = math.ceil(2 * len(pts) / most)
+        pts = [p for i in range(0, len(pts), n) for p in sorted({min(pts[i:i + n], key=lambda q: q[1]), max(pts[i:i + n], key=lambda q: q[1])})]
     ylo, yhi = min(f['y0'], f['y1']), max(f['y0'], f['y1'])
     out = [p for p in pts if not ylo - 1e-9 <= p[1] <= yhi + 1e-9]
     if out:
@@ -485,7 +486,7 @@ def parse(src):
     for k in ('title', 'scale'):
         if out[k] is None:
             del out[k]
-    return finish(out)
+    return name_labels(finish(out))
 
 
 def great_circle(strike, dip, n=36):
@@ -704,15 +705,42 @@ def dist(shape, x, y):
     return math.inf
 
 
+NAME = re.compile(r'(?:[A-Za-z]{1,2}\d?|\d{1,2}[A-Za-z]?)$')
+
+
+def name_labels(d):
+    """Give each clickable region the box of the letter or number that names it, so that a click on the letter counts as a click on
+    the region: the text L names the region well-L (or well-l). Only when one region and one text in the drawing have that name."""
+    named, texts = {}, {}
+    for s in d['shapes']:
+        part = str(s.get('id') or '').split('-')
+        if s['k'] in CLICKABLE and len(part) == 2 and NAME.match(part[1]):
+            named.setdefault(part[1].lower(), []).append(s)
+        if s['k'] == 'text' and NAME.match(s['text'].strip()):
+            texts.setdefault(s['text'].strip().lower(), []).append(s)
+    for name, group in named.items():
+        if len(group) == 1 and len(texts.get(name, [])) == 1 and not texts[name][0].get('rot'):
+            t = texts[name][0]
+            size, anchor = t.get('size', 13), t.get('anchor', 'start')
+            w = text_width(t['text'], size)
+            x = t['x'] - (0 if anchor == 'start' else w / 2 if anchor == 'middle' else w)
+            group[0]['lab'] = [_r(x - 3), _r(t['y'] - 0.8 * size - 3), _r(x + w + 3), _r(t['y'] + 0.12 * size + 3)]
+    return d
+
+
 def regions(d):
     """The clickable regions of a drawing: shapes with an ID that are rect, poly, circle or zone, in drawing order."""
     return [s for s in d['shapes'] if s.get('id') and s['k'] in CLICKABLE]
 
 
 def hit(d, x, y):
-    """The ID of the region a mark at (x, y) falls in, as the site decides it: the topmost region containing the mark,
-    else the nearest region within 1.5% of the drawing's larger side, else None."""
+    """The ID of the region a mark at (x, y) falls in, as the site decides it: the region named by the letter that was marked, else the
+    topmost region containing the mark, else the nearest region within 1.5% of the drawing's larger side, else None."""
     R = regions(d)
+    for s in R:
+        b = s.get('lab')
+        if b and b[0] <= x <= b[2] and b[1] <= y <= b[3]:
+            return s['id']
     for s in reversed(R):
         if dist(s, x, y) == 0:
             return s['id']
@@ -751,7 +779,7 @@ def samples(d, shape, n=48):
 
 
 def key_point(d, answer_ids):
-    """A point that the grader counts as right: the clickable point of the first answer region nearest its center."""
+    """A point that the grader counts as right: the clickable point of the first answer region nearest its center, and not on its very edge."""
     for a in answer_ids:
         s = next((s for s in regions(d) if s['id'] == a), None)
         if not s:
@@ -759,6 +787,7 @@ def key_point(d, answer_ids):
         x0, y0, x1, y1 = bounds(s)
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         good = [(x, y) for x, y in samples(d, s) if hit(d, x, y) in answer_ids]
+        good = [(x, y) for x, y in good if all(hit(d, x + i, y + j) in answer_ids for i, j in ((0.8, 0), (-0.8, 0), (0, 0.8), (0, -0.8)))] or good
         if good:
             x, y = min(good, key=lambda p: (p[0] - cx) ** 2 + (p[1] - cy) ** 2)
             return [round(x, 2), round(y, 2)]
@@ -773,11 +802,11 @@ def coded_pressure(p):
 def station_words(s, M):
     """The numbers around a station: temperature above left, dew point below left, coded pressure above right."""
     fs = M / FS
-    q, out = 0.88 * fs, []
+    q, dy, out = 0.88 * fs, (0.98 if s.get('wx') else 0.75) * fs, []
     if 't' in s:
-        out.append((f'{s["t"]:g}'.replace('-', '−'), s['x'] - 0.75 * fs, s['y'] - 0.75 * fs, 'end', q))
+        out.append((f'{s["t"]:g}'.replace('-', '−'), s['x'] - 0.75 * fs, s['y'] - dy, 'end', q))
     if 'td' in s:
-        out.append((f'{s["td"]:g}'.replace('-', '−'), s['x'] - 0.75 * fs, s['y'] + 0.75 * fs, 'end', q))
+        out.append((f'{s["td"]:g}'.replace('-', '−'), s['x'] - 0.75 * fs, s['y'] + dy, 'end', q))
     if 'p' in s:
         out.append((coded_pressure(s['p']), s['x'] + 0.75 * fs, s['y'] - 0.75 * fs, 'start', q))
     return out

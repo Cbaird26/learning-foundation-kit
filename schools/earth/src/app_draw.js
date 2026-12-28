@@ -173,12 +173,13 @@
       const a = c / 8 * 2 * Math.PI, e = [x + r * Math.sin(a), y - r * Math.cos(a)];
       h += '<path class="dw-ah" d="M' + n2(x) + ',' + n2(y) + 'V' + n2(y - r) + 'A' + n2(r) + ',' + n2(r) + ' 0 ' + (c > 4 ? 1 : 0) + ' 1 ' + n2(e[0]) + ',' + n2(e[1]) + 'Z"/>';
     }
-    const q = 0.88 * fs, num = (v) => String(v).replace('-', '\u2212');
-    if (s.t != null) h += text(x - 0.75 * fs, y - 0.75 * fs, num(s.t), q, 'end', 0, 'dw-tf-red');
-    if (s.td != null) h += text(x - 0.75 * fs, y + 0.75 * fs, num(s.td), q, 'end', 0, 'dw-tf-green');
+    const q = 0.88 * fs, dy = (s.wx ? 0.98 : 0.75) * fs, num = (v) => String(v).replace('-', '\u2212');
+    if (s.t != null) h += text(x - 0.75 * fs, y - dy, num(s.t), q, 'end', 0, 'dw-tf-red');
+    if (s.td != null) h += text(x - 0.75 * fs, y + dy, num(s.td), q, 'end', 0, 'dw-tf-green');
     if (s.p != null) h += text(x + 0.75 * fs, y - 0.75 * fs, ('00' + (Math.round(s.p * 10) % 1000)).slice(-3), q, 'start');
-    const W = { rain: '\u2022\u2022', snow: '\u2731\u2731', fog: '\u2261', drizzle: ',,', showers: '\u25BD' }[s.wx];
+    const W = { rain: '\u2022\u2022', snow: '\u2731\u2731', fog: '\u2261', drizzle: ',,' }[s.wx];
     if (W) h += text(x - 0.95 * fs, y, W, 0.95 * fs, 'end');
+    if (s.wx === 'showers') h += '<polygon class="dw-s" fill="none" stroke-width="' + PX[2] + '" points="' + P2([[x - 1.62 * fs, y - 0.27 * fs], [x - 0.98 * fs, y - 0.27 * fs], [x - 1.3 * fs, y + 0.3 * fs]]) + '"/>';
     if (s.wx === 'thunder') { const a = x - 1.5 * fs; h += '<path class="dw-s" fill="none" stroke-width="' + PX[2] + '" d="M' + n2(a - 0.25 * fs) + ',' + n2(y + 0.4 * fs) + 'V' + n2(y - 0.4 * fs) + 'h' + n2(0.6 * fs) + 'l' + n2(-0.3 * fs) + ',' + n2(0.35 * fs) + 'l' + n2(0.3 * fs) + ',' + n2(0.4 * fs) + '"/>'; }
     return h;
   }
