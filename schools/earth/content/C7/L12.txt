@@ -1,0 +1,337 @@
+@lesson
+title: Grids, maps and code that others can check
+summary: Average a world grid by area, count events on it, and hand over a program with the tests and the note that let someone else trust and repeat it.
+objective: Hold a grid as a list of rows, and turn a latitude and a longitude into the right row and column.
+objective: Average over a sphere with weights by the cosine of latitude, and test the average on a field whose mean is known.
+objective: Write tests that a wrong program fails, and comments that say why.
+objective: Write a short note from which another person could repeat the work.
+reading: An Introduction to Earth and Environmental Data Science, by Ryan Abernathey and others (free online book): the pages on xarray for gridded data, on maps, and on organizing a project so that others can use it.
+
+@article
+Models, satellites and weather analyses give the state of the world on a **grid**: rows of latitude, columns of longitude, a number in every box. Take the simplest question you could ask of it, the average. Here is the sunlight that reaches the top of the air on the day of the March equinox, on a grid of 5° by 5°.
+
+```python
+import math
+import earth
+
+lats = [-87.5 + 5 * i for i in range(36)]           # centers of the rows, south to north
+grid = [[earth.insolation(lat, 0, eccentricity=0)] * 72 for lat in lats]
+
+def area_mean(grid, lats):
+    """Mean over the sphere of a grid with one row of equal boxes for each latitude (degrees)."""
+    total = weight = 0.0
+    for row, lat in zip(grid, lats):
+        w = math.cos(math.radians(lat))
+        total += w * sum(row)
+        weight += w * len(row)
+    return total / weight
+
+plain = sum(sum(row) for row in grid) / (36 * 72)
+print(f'plain {plain:.2f}, by area {area_mean(grid, lats):.2f}, expected {1361 / 4:.2f} W/m2')
+```
+
+The plain average of all 2,592 boxes is 275.9 W/m². It is wrong by a fifth, and we know that because this case has a known answer. Earth catches the sunlight of a disk, $\pi R^2$, and spreads it over a sphere, $4\pi R^2$. With 1,361 W/m² arriving, the mean must be a quarter of that, 340.25.
+
+### Boxes are not equal
+
+A degree of longitude shrinks toward the poles, and so do the boxes. These four are all 10° by 10°, drawn to their true size, with their area as a percentage of the first.
+
+```drawing
+size 400 132
+title Boxes of 10° by 10° at four latitudes, to the same scale
+poly 16.0,104 88.0,104 87.5,32 16.5,32 fill=dark
+text 52 120 "0° to 10°" anchor=middle
+text 52 20 "100%" anchor=middle
+poly 120.8,104 183.2,104 179.6,32 124.4,32 fill=dark
+text 152 120 "30° to 40°" anchor=middle
+text 152 20 "82%" anchor=middle
+poly 234.0,104 270.0,104 264.3,32 239.7,32 fill=dark
+text 252 120 "60° to 70°" anchor=middle
+text 252 20 "42%" anchor=middle
+poly 343.7,104 356.3,104 350.1,32 349.9,32 fill=dark
+text 350 120 "80° to 90°" anchor=middle
+text 350 20 "9%" anchor=middle
+```
+
+A plain average gives the little box at the pole the same vote as the big one at the equator, and the poles, dark or cold, pull it down. Weight each row by $\cos\varphi$ and the program prints 340.14. The last 0.1 comes from treating a 5° row as if all of it lay at its center. For the exact share of a band between two latitudes use $(\sin\varphi_2 - \sin\varphi_1)/2$.
+
+### A list of rows
+
+`grid[row][column]` reads one box. Decide the order once and write it down. Here row 0 is the southernmost and column 0 begins at 180° W. Many files start in the north, and pictures are drawn from the top, so maps come out upside down more often than you would think.
+
+Beware of one shortcut in Python. `[[0] * 72] * 36` does not make 36 rows. It makes one row and lists it 36 times, and a change to one is a change to all. Write `[[0] * 72 for _ in range(36)]`.
+
+### Tests that can fail
+
+A test is worth something only if a wrong program would fail it. For an average over the sphere, ask in turn:
+
+- **Something uniform.** If every box holds 7, the mean is 7. This catches weights that are not divided out. A plain average passes it.
+- **Something known.** The sunlight above. This catches the plain average.
+- **Something lopsided.** A field that differs from north to south and from east to west shows rows and columns exchanged.
+- **Something missing.** Boxes without a value must lose their weight as well as their value.
+
+Keep the tests in the file, under the functions. When you change the code next month, they will tell you within a second what you broke.
+
+### Say why, and say what
+
+A comment that repeats the code (`# add one`) is noise. A good one gives what the code cannot: a unit, a source, a reason (`# 1976 on: earlier counts miss events`).
+
+And a result needs a **note**, a page that lets a stranger repeat it. It names the question. It names the data: record, publisher, version, the date you read it, the years used, the base period, what was missing and what you did about it. It gives the method step by step with every constant and, if chance was used, the seed and the number of draws. It lists the tests and their results. It gives the answer with its unit and its uncertainty, and says what the answer does not show. Scientists keep the history of their files with Git and publish program and note together.
+
+At work the grid would be a NumPy array, and xarray would carry the latitudes along and do the weighting on request. They do not run in this page. They do not know, either, which way up your rows are, unless you tell them.
+
+@example
+title: The mean of three belts
+problem: An invented planet is the same north and south of its equator. From the equator to 30° its mean temperature is 25 °C, from 30° to 60° it is 10 °C and from 60° to the pole −15 °C. What is the mean of the planet?
+step: The share of a hemisphere between two latitudes is $\sin\varphi_2 - \sin\varphi_1$. The belts take up $0.500$, $0.866 - 0.500 = 0.366$ and $1 - 0.866 = 0.134$.
+step: Weight and add: $0.500 \times 25 + 0.366 \times 10 + 0.134 \times (-15) = 12.5 + 3.66 - 2.01 = 14.15$ °C.
+step: The shares add up to 1.000, which checks them. The plain average of the three numbers is 6.7 °C, more than 7 °C too cold.
+step: Half of any sphere lies within 30° of its equator. It is the most useful number to remember about maps of the world.
+answer: 14.2 °C.
+
+@example
+title: Where are strong earthquakes densest?
+problem: Compare the belts of latitude in the record `quakes` (U.S. Geological Survey, magnitude 6.5 and more, 2000 to December 18, 2026) by the number of earthquakes for each million square kilometers.
+step: Count the events in each belt of 30°, and divide by its area, $2\pi R^2(\sin\varphi_2 - \sin\varphi_1)$.
+
+```python
+import math
+import earth
+
+date, lat, lon, depth, magnitude = earth.data('quakes')
+for south in range(-90, 90, 30):
+    north = south + 30
+    count = sum(1 for y in lat if south <= y < north)
+    share = math.sin(math.radians(north)) - math.sin(math.radians(south))
+    area = 2 * math.pi * earth.EARTH_RADIUS ** 2 * share / 1e6          # million km2
+    print(f'{south:4d} to {north:3d}: {count:4d} events, {count / area:.2f} per million km2')
+```
+step: The belts from 0 to 30° N and from 30 to 60° N have nearly the same count, 273 and 262. For equal areas the second is the busier one, 2.81 against 2.14, because it is a quarter smaller.
+step: The belt just south of the equator leads with 4.19. Do not read a law of latitude into this. Earthquakes follow the edges of plates, and that belt happens to hold Indonesia, Tonga and the coast of Peru.
+answer: Between the equator and 30° S, with 4.2 events for each million km² in 27 years.
+
+@mistakes
+- Averaging a world grid box by box, as if a box at 85° were as large as one at the equator.
+- Passing degrees to `math.cos`, which expects radians. Some of the weights then turn negative.
+- Building a grid as `[[0] * n] * m`, so that all rows are the same list.
+- Testing only with a uniform field, which almost any wrong average passes.
+
+@practice num
+prompt: On a sphere, the area between the latitudes $\varphi_1$ and $\varphi_2$ and between two meridians $\Delta\lambda$ apart is $R^2\,\Delta\lambda\,(\sin\varphi_2 - \sin\varphi_1)$, with $\Delta\lambda$ in radians. How many square kilometers does a grid box cover that runs from 50° to 55° N and is 10° wide? Use $R = 6{,}371$ km. Answer to three significant figures (you can type 1.23e5 for $1.23\times10^{5}$).
+answer: 3.762e5
+check: 6371 ** 2 * radians(10) * (sin(radians(55)) - sin(radians(50)))
+tol: 1%
+unit: km²
+hint: Ten degrees are $10\pi/180 = 0.1745$ radians.
+hint: Keep four decimals or more in the two sines, because you subtract numbers that are nearly equal.
+solution: $\sin 55^\circ - \sin 50^\circ = 0.81915 - 0.76604 = 0.05311$. The area is $6371^2 \times 0.17453 \times 0.05311 = 3.76\times10^{5}$ km², about the size of Japan. A box of the same width and height that starts at the equator covers $6.17\times10^{5}$ km².
+
+@practice table
+prompt: An invented planet is divided into four belts. Fill in each belt's share of the planet's area, $(\sin\varphi_2 - \sin\varphi_1)/2$, to four decimal places. Then fill in share × temperature and its sum, the mean of the planet, to two decimal places. Use $\sin 45^\circ = 0.70711$.
+header: Belt | Temperature (°C) | Share of the area | Share × temperature (°C)
+cells: 45° N to 90° N | −20 | {{0.1464}} | {{-2.93}}
+cells: 0° to 45° N | 21 | {{0.3536}} | {{7.42}}
+cells: 45° S to 0° | 18 | {{0.3536}} | {{6.36}}
+cells: 90° S to 45° S | −31 | {{0.1464}} | {{-4.54}}
+cells: Whole planet | (mean) | 1.0000 | {{6.32}}
+check: (lambda s, t: [v for w, x in zip(s, t) for v in (w, w * x)] + [sum(w * x for w, x in zip(s, t))])([(1 - 0.70711) / 2, 0.70711 / 2, 0.70711 / 2, (1 - 0.70711) / 2], [-20, 21, 18, -31])
+hint: For the belt from 45° to the pole, the sines are 0.70711 and 1.
+hint: Carry the unrounded shares into the last column.
+solution: Each polar belt has $(1 - 0.70711)/2 = 0.1464$ of the area and each low belt $0.70711/2 = 0.3536$. The products are −2.93, 7.42, 6.36 and −4.54, and they add up to 6.32 °C. The plain mean of the four temperatures is −3.0 °C and would call this mild planet frozen.
+
+@practice code
+prompt: Satellites do not see every box of a grid. Write `area_mean(grid, lats)` that returns the mean over the sphere of a grid with one row for each latitude in `lats` (row centers, in degrees), with every box weighted by the cosine of its latitude. A box without a value holds `None`, and must take no part in the mean, neither with its value nor with its weight. If no box has a value, return `None`.
+starter:
+```python
+import math
+
+
+def area_mean(grid, lats):
+    pass
+```
+tests:
+```python
+import math
+import earth
+lats = [-60.0, 0.0, 60.0]
+assert abs(area_mean([[7.0, 7.0], [7.0, None], [None, 7.0]], lats) - 7.0) < 1e-9
+assert abs(area_mean([[None, 2.0], [4.0, 4.0], [0.0, None]], lats) - 3.0) < 1e-9
+assert abs(area_mean([[1.0, 5.0], [None, None], [2.0, 4.0]], lats) - 3.0) < 1e-9
+assert area_mean([[None, None], [None, None], [None, None]], lats) is None
+rows = [-87.5 + 5 * i for i in range(36)]
+june = [[earth.insolation(lat, 90, eccentricity=0)] * 3 for lat in rows]
+assert abs(area_mean(june, rows) - 340.25) < 0.1
+```
+model:
+```python
+import math
+
+
+def area_mean(grid, lats):
+    """Mean over the sphere of a grid with None for missing boxes; None if all are missing."""
+    total = weight = 0.0
+    for row, lat in zip(grid, lats):
+        w = math.cos(math.radians(lat))
+        for value in row:
+            if value is not None:
+                total += w * value
+                weight += w
+    return total / weight if weight > 0 else None
+```
+hint: Go through the boxes one by one. A box with a value adds to two running sums.
+hint: A value of 0.0 is a value.
+solution: Add the weight only when you add the value. Dividing by the weights of all boxes would count the missing ones as zeros and pull the mean toward zero. The first test catches that, because a uniform field with holes is still uniform. Remember what the function cannot repair: if the holes are not spread at random, for instance if the dark pole is never seen, the mean describes only what was seen.
+
+@practice hotspot
+prompt: A program holds a world grid as a list of rows, with boxes of 30° by 30°. Row 0 covers 90° S to 60° S, and each further row lies 30° farther north. In every row, column 0 covers 180° W to 150° W, and each further column lies 30° farther east. Python counts from 0. Click the box of the map that `grid[4][2]` holds.
+drawing:
+```drawing
+size 400 240
+title World map with grid lines every 30 degrees
+map 42 12 346 190 -180 180 -90 90 land step=30
+zone north-america @-120,30 @-90,60
+zone tropical-pacific @-150,0 @-120,30
+zone south-pacific @-120,-60 @-90,-30
+zone brazil @-60,-30 @-30,0
+zone north-pacific @-150,30 @-120,60
+```
+answer: north-america
+hint: The first index is the row. Where does row 4 begin, counted from the south?
+hint: Row $r$ covers latitudes from $-90 + 30r$ to $-60 + 30r$. Do the same for the columns.
+solution: Row 4 runs from $-90 + 120 = 30$° N to 60° N, and column 2 from $-180 + 60 = -120$, or 120° W, to 90° W: western North America. Counting rows down from the top of the map leads to the South Pacific. Exchanging the two indexes leads to Brazil and the Atlantic beside it. Counting from 1 leads to the box one row down and one column to the left.
+
+@practice code
+prompt: Write `count_grid(lats, lons, size)` that counts events in boxes of `size` by `size` degrees (`size` divides 180 evenly). Return a list of rows from south to north, each a list of counts from 180° W eastward. A box includes its southern and western edges. Two places need care: a latitude of exactly 90 belongs to the northernmost row, and a longitude of exactly 180 is the same meridian as −180 and belongs to the first column. The tests use the real record `quakes`.
+starter:
+```python
+import earth
+
+
+def count_grid(lats, lons, size):
+    pass
+```
+tests:
+```python
+import earth
+assert count_grid([-90, 10, 0], [-180, 5, 179.9], 90) == [[1, 0, 0, 0], [0, 0, 1, 1]]
+assert count_grid([90, 10], [0, 180], 90) == [[0, 0, 0, 0], [1, 0, 1, 0]]
+date, lat, lon, depth, magnitude = earth.data('quakes')
+grid = count_grid(lat, lon, 30)
+assert len(grid) == 6 and all(len(row) == 12 for row in grid)
+assert sum(sum(row) for row in grid) == 1232
+assert grid[2][11] == 214 and grid[2][0] == 78 and grid[5][0] == 1
+```
+model:
+```python
+import earth
+
+
+def count_grid(lats, lons, size):
+    """Counts in boxes of size degrees: rows from the south, columns from 180 W eastward."""
+    n_rows, n_columns = 180 // size, 360 // size
+    grid = [[0] * n_columns for _ in range(n_rows)]
+    for lat, lon in zip(lats, lons):
+        row = min(int((lat + 90) // size), n_rows - 1)
+        column = int((lon + 180) // size) % n_columns
+        grid[row][column] += 1
+    return grid
+```
+hint: Shift the latitude so that the south pole is 0. How many whole boxes fit below the event?
+hint: At 90° N the division gives one row too many, and at 180° E one column too many. The first must be held back and the second must wrap round.
+solution: The row is the number of whole boxes between the south pole and the event, and the column is counted the same way from 180° W. The pole is held in the last row, while the meridian wraps round to the first column, because a sphere closes on itself from east to west and not from south to north. Two tests check the whole and not a part: every event must be counted once, 1,232 in all. A grid built as `[[0] * n] * m` shows the same counts in every row.
+
+@practice highlight
+prompt: This note came with a program. A reader wants to repeat the work. Select every statement that would stop the reader, because something needed to do it again is missing.
+passage: How fast has our lake risen? A note on the calculation.
+
+- [[*The yearly levels come from the official record of the lake.]]
+- [[Each value is the mean of the year's daily readings, in meters above the station mark.]]
+- [[Years with fewer than 330 daily readings were left out: 1963, 1988 and 2004.]]
+- [[*A few other values that looked wrong were removed as well.]]
+- [[The trend is the least-squares slope of level against year for 1955 to 2024.]]
+- [[*Its interval was found with random draws, using the usual settings.]]
+- [[On a straight line with a known slope of 0.020 m per year the program returned 0.020.]]
+- [[The result is 0.013 m per year, with a 95% interval from 0.008 to 0.018.]]
+- [[*The program itself can be had from an author who has since moved.]]
+hint: For each statement ask: could I do exactly this tomorrow, with nothing but the note?
+hint: Look for words that stand in for a fact, such as "official", "a few" and "usual".
+solution: "The official record" gives no publisher, version or date of reading, and the file may have been revised since. "A few other values" gives neither the values nor the rule, so the reader cannot remove the same ones. "The usual settings" hides the number of draws, their distribution and the seed. A program that must be asked for may never arrive. The other statements can be acted on: they give the unit and the averaging, the years left out with the rule behind them, the method and its span, a test with its known answer, and a result with its interval.
+
+@practice self
+prompt: You have run this small study with the site's module. The record is `temperature`, described there as "Global surface temperature anomaly, NASA, annual means, GISTEMP v4, base period 1951–1980, copied on December 27, 2026", with no missing years from 1880 to 2025. You took the years 1975 to 2025 and called `earth.trend`, which fits a least-squares line and widens the error for persistence. It gave 0.0207 °C per year, with a 95% interval from 0.0178 to 0.0237. On an invented record, a line of 0.02 °C per year with random scatter of 0.1 °C (`random.Random(1)`), the same call gave an interval that held 0.02. Write the note, in 100 to 160 words, that would let a stranger repeat the work and know what it means.
+hint: Go through the list a repeater needs: question, data, years, method, test, result, limits.
+hint: Give the result in a unit that people use, with its interval.
+solution: Question: how fast has the global surface warmed since 1975? Data: NASA GISTEMP v4, yearly means from 1880 to 2025, as anomalies from the average of 1951–1980, from the copy dated December 27, 2026, in the site's `earth` module (record name `temperature`). No years are missing. I used 1975 to 2025, 51 values. Method: `earth.trend`, a least-squares line, with a 95% interval widened for the lag-one autocorrelation of the residuals. Test: on an invented line of 0.02 °C per year with random scatter of 0.1 °C (normal, seed 1) the interval contained the true slope. Result: 0.21 °C per decade, with an interval from 0.18 to 0.24. Limits: the trend describes these years only and depends on where they start. It assumes a straight line, says nothing about causes, and does not forecast. The interval does not include possible errors in the record itself. The program follows this note.
+rubric: Identifies the data fully: publisher, version, base period, date of the copy and years used.
+rubric: Gives the method and the test in enough detail to be repeated, with the seed.
+rubric: States the result with its unit and interval, rounded sensibly.
+rubric: Says what the result does not show.
+
+@quiz code
+prompt: A colleague sends you a function `area_mean(grid, lats)`. It should return the mean over the sphere of a grid with one row of equally wide boxes for each latitude in `lats` (row centers in degrees), each box weighted by the cosine of its latitude. Do you trust it? Write `passes(area_mean)` that runs the function on small grids of your own, whose means you know, and returns `True` if every answer is right to within a millionth and `False` if any is wrong. The tests hand your checker a correct version and six versions with common mistakes.
+starter:
+```python
+import math
+
+
+def passes(area_mean):
+    uniform = [[7.0, 7.0], [7.0, 7.0]]
+    return abs(area_mean(uniform, [-30.0, 30.0]) - 7.0) < 1e-6
+```
+tests:
+```python
+import math
+
+
+def version(weight, rows=lambda g: g, normalize=True, cells=lambda r: r):
+    def area_mean(grid, lats):
+        pairs = [(weight(lat), v) for r, lat in rows(list(zip(grid, lats))) for v in cells(r)]
+        divisor = sum(w for w, _ in pairs) if normalize else len(pairs)
+        return sum(w * v for w, v in pairs) / divisor
+    return area_mean
+
+
+cosine = lambda lat: math.cos(math.radians(lat))
+assert passes(version(cosine)) is True
+assert passes(version(lambda lat: 1.0)) is False
+assert passes(version(cosine, normalize=False)) is False
+assert passes(version(math.cos)) is False                   # degrees taken for radians
+assert passes(version(cosine, cells=lambda r: r[:1])) is False
+lost_row, squared = version(cosine, rows=lambda p: p[:-1]), version(lambda lat: cosine(lat) ** 2)
+assert passes(lost_row) is False and passes(squared) is False
+```
+model:
+```python
+import math
+
+
+def passes(area_mean):
+    """True if area_mean gives the known means of three small grids."""
+    lats = [-60.0, 0.0, 60.0]                       # weights one half, one, one half
+    cases = [
+        ([[7.0] * 4 for _ in lats], 7.0),                               # uniform
+        ([[0.0] * 4, [10.0] * 4, [4.0] * 4], 6.0),                      # differs by row
+        ([[1.0, 2.0, 3.0, 6.0], [0.0, 0.0, 0.0, 8.0], [5.0] * 4], 3.0),   # and along a row
+    ]
+    return all(abs(area_mean(grid, lats) - mean) < 1e-6 for grid, mean in cases)
+```
+hint: The starter's only check is a uniform field at two mirrored latitudes. Which wrong versions would pass that?
+hint: The latitudes −60, 0 and 60 have the weights 0.5, 1 and 0.5, so you can work out a mean in your head.
+solution: A uniform field catches only weights that are not divided out. A field that changes from row to row catches a plain average, wrong weights and a lost row. A field that changes along a row catches a program that reads only the first column. Choose latitudes with easy cosines, and work out the expected answers by hand, not with the function under test. Comparing with a second program that you wrote yourself is another good check, as long as the two were written separately.
+
+@quiz num
+prompt: A world grid has 36 rows of 5° each. The northernmost row runs from 85° N to the pole. Its share of Earth's area is $(1 - \sin 85^\circ)/2$, with $\sin 85^\circ = 0.996195$. In a plain average over all boxes every row counts the same. How many times too much weight does this row get? Answer to one decimal place.
+answer: 14.60
+check: (1 / 36) / ((1 - 0.996195) / 2)
+tol: 0.1
+hint: In the plain average the row has 1/36 of the weight.
+solution: The row covers $(1 - 0.996195)/2 = 0.00190$ of the globe and gets $1/36 = 0.0278$ of the weight, which is 14.6 times too much. On a grid of 1° the last row would get even more: 73 times. A finer grid does not cure the mistake.
+
+@quiz mc
+prompt: You publish the trend of an invented country's snow season, 1.9 days shorter each decade, with a full note. A year later a stranger downloads the record, follows the note to the letter, passes all your tests and gets 1.6 days. What is the best first step for the two of you?
+choice*: Compare the two data files, since the record may have been revised or extended
+choice: Average the two results, since both programs have passed the same set of tests
+choice: Keep the published value, since it came first and its program was tested
+choice: Rewrite both programs from the beginning, until the two numbers agree
+hint: The method and the tests are the same. What else goes into a result?
+solution: Tests check the program, not the data. Publishers extend their records and correct them, so the same name can stand for different numbers a year later. That is why a note gives the version and the date of reading, and why it helps to keep a copy of the file. Averaging hides the difference without explaining it, being first proves nothing, and changing programs until they agree is the way to make both wrong.

@@ -10,7 +10,7 @@
 It writes pictures to build/draw/ and prints their names: open them with the Read tool and look at every one. The right region
 of a hotspot item is shaded green in the picture (the learner sees that only after answering). Each drawing is headed by its
 file, its line and the section it stands in, followed by what the drawing checks say about it."""
-import json, os, re, sys, glob
+import hashlib, json, os, re, sys, glob
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sys.path.insert(0, os.path.join(R, 'toolkit'))
 import drawfmt
@@ -46,7 +46,8 @@ def main(argv):
     width = 720 if 'wide' in argv else 375
     argv = [a for a in argv if a not in ('dark', 'wide')]
     if not argv: sys.exit(__doc__)
-    if argv[0] == '--text': files = [(os.path.basename(argv[1]), argv[1])]
+    if argv[0] == '--text':       # a name of its own for each file, so that two writers with a file of the same name do not overwrite each other
+        files = [(os.path.basename(argv[1]).rsplit('.', 1)[0] + '-' + hashlib.md5(os.path.abspath(argv[1]).encode()).hexdigest()[:6], argv[1])]
     else:
         code = argv[0]
         want = argv[1:] or ['*']

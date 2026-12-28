@@ -23,9 +23,10 @@ several helper agents at a time, each course checked by a different one. Publish
 | --- | --- |
 | 0 Research | done: `schools/earth/work/facts.md`, with dated sources and the terms of every real record |
 | 1 Design | done: `schools/earth/work/curriculum.py`; 89 courses, 43 of them new (H15, C1–C7, S1–S12, A1–A14, R1–R2, G1–G7), 45 taken from Chemistry and one from AI |
-| 2 Brief, example lesson and app with the four extras | nearly done. The writers' brief (`toolkit/BRIEF.md`), the review guide, the example lesson (`content/S7/L04.txt`), one prompt for each course (`work/prompts/`), the in-page `earth` module, 23 real records, maps and drawings, the validator, the rebranded app, 21 tools and two licensing practice exams are ready. Under way: the fresh-problem generators (guide `work/gen_brief.md`, model `src/gen/part_s7.js`, tasks `work/gen_prompts/`) and the browser tests |
-| 3 Write | under way, several courses at a time: `python3 toolkit/validate.py CODE` says which are complete |
-| 4 review, 5 build, 6 test | to do |
+| 2 Brief, example lesson and app with the four extras | done, but for the last generators. The writers' brief (`toolkit/BRIEF.md`), the review guide, the example lesson (`content/S7/L04.txt`), one prompt for each course (`work/prompts/`), the in-page `earth` module, 23 real records, maps and drawings, the validator, the rebranded app, 21 tools and two licensing practice exams are ready. The fresh-problem generators have a guide (`work/gen_brief.md`), a model (`src/gen/part_s7.js`) and tasks (`work/gen_prompts/`), and most are written; the browser tests are adapted |
+| 3 Write | 9 of 43 courses complete and passing the validator: C1, C3, C5, C6, C7, S1, S4, S7, A1. Begun: S3 (3 of 13), A2 (3 of 13). Fresh problems still to write: S2, S3, S11, S12, A9, A10, A11, A12, R1, R2, G1, G2, G3, G4, G5. `python3 scripts/progress.py` prints this table for each course |
+| 4 Review, by a different helper than the writer | 0 of 43 done: none yet. Tasks are in `work/review_prompts/`, reports in `work/reviews/` |
+| 5 Build, 6 test, then ask the owner before publishing | to do |
 | 7 Publish, 8 hub | only with the owner's yes |
 
 Two things are waiting for the owner. A second fact check of Chemistry's nine graduate courses by a different AI (see the

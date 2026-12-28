@@ -104,7 +104,7 @@ OPTIONS = {
     'scale': {'record'},
 }
 FLAGS = {'dash': {'line', 'rect', 'poly', 'pline', 'curve', 'circle', 'great', 'record', 'arrow', 'fault'}, 'center': {'line', 'rect', 'poly', 'pline', 'circle'},
-         'closed': {'curve'}, 'flip': {'front', 'fault'}, 'land': {'map'}, 'plates': {'map'}, 'nogrid': {'map', 'axes'}, 'logx': {'axes'}, 'logy': {'axes'},
+         'closed': {'curve'}, 'flip': {'front', 'fault'}, 'land': {'map'}, 'plates': {'map'}, 'nogrid': {'map', 'axes'}, 'nonumbers': {'axes'}, 'logx': {'axes'}, 'logy': {'axes'},
          'overturned': {'strike'}, 'half': {'circle'}}
 NUMERIC = {'size', 'rot', 'off', 'step', 't', 'td', 'p', 's', 'cloud', 'surface', 'seed', 'from', 'to', 'scale'}
 ALL_KINDS = sorted(set(NEEDS) | set(LINES))
@@ -599,7 +599,7 @@ def layout(shape, M):
                 ticks = [(v, tick_text(v, step)) for v in vs]
             for v, words in ticks:
                 px, py = place(shape, v if name == 'x' else shape['x0'], v if name == 'y' else shape['y0'], loose=True)
-                (xt if name == 'x' else yt).append((px if name == 'x' else py, words))
+                (xt if name == 'x' else yt).append((px if name == 'x' else py, '' if shape.get('nonumbers') else words))
     elif shape['k'] == 'map':
         span = max(shape['x1'] - shape['x0'], (shape['y1'] - shape['y0']) * 1.4)
         step = shape.get('step') or next(q for q in (0.5, 1, 2, 5, 10, 15, 20, 30, 60) if span / q <= 7.01)

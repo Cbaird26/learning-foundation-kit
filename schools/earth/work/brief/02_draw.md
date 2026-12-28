@@ -42,7 +42,7 @@ station X Y [t=N] [td=N] [p=N] [wind=DIR/KNOTS] [cloud=0-8] [wx=rain|snow|fog|th
 high X Y ["1028"]   low X Y ["992"]        a pressure center with its value
 seis   X Y W H SECONDS p=N s=N [surface=N] [seed=N]    a seismogram with arrivals at these seconds
 Frames, which give the shapes after them real coordinates written with an at sign, such as @-75,40
-axes X Y W H X0 X1 Y0 Y1 [xlabel="..."] [ylabel="..."] [logx] [logy] [nogrid]    a graph; X0 is at the left and Y0 at the
+axes X Y W H X0 X1 Y0 Y1 [xlabel="..."] [ylabel="..."] [logx] [logy] [nogrid] [nonumbers]    a graph; X0 is at the left and Y0 at the
                                            bottom, so 800 0 puts the oldest age at the left and 5000 0 puts depth downward
 map  X Y W H LON0 LON1 LAT0 LAT1 [land] [plates] [step=30] [nogrid]       a map; use 20 to 380 to center the Pacific
 skewt X Y W H                              a skew-T log-p diagram, 1050 to 100 hPa; coordinates are @temperature,pressure

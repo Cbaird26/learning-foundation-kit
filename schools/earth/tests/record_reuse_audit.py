@@ -44,6 +44,19 @@ def reused():
         return set()
 
 
+def without_geometry(src):
+    """The text of a lesson with each drawing reduced to the words it shows: coordinates and sizes are not data."""
+    def words(m):
+        keep = []
+        for line in m.group(1).split('\n'):
+            if re.match(r'\s*(title|scale)\b', line):
+                keep.append(line)
+            else:
+                keep += re.findall(r'"([^"]*)"', line)
+        return '```drawing\n' + '\n'.join(keep) + '\n```'
+    return re.sub(r'```drawing\n(.*?)\n```', words, src, flags=re.S)
+
+
 def data_values(text):
     out = set()
     for m in NUMBER.finditer(text):
@@ -68,7 +81,7 @@ def sections(src):
 def check(code):
     found = []
     for path in sorted(glob.glob(os.path.join(ROOT, 'content', code, 'L*.txt')) + glob.glob(os.path.join(ROOT, 'content', code, 'project.txt'))):
-        src = open(path, encoding='utf-8').read()
+        src = without_geometry(open(path, encoding='utf-8').read())
         secs = sections(src)
         cases = [t for k, t in secs if k == 'case']
         if not cases:
