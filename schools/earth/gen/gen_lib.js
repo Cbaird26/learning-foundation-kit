@@ -1,10 +1,10 @@
 // Build a generators module from the shared head, the given part files and the shared tail, and load it.
 // Usage: const GEN = require('./gen_lib.js').load(require('./gen_lib.js').parts(process.argv.slice(2)));
-// The generators look up the chemistry library and the structure engine when they run, as they do in the page.
+// The generators look up the libraries when they run, as they do in the page.
 const fs = require('fs'), path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const SRC = path.join(ROOT, 'src', 'gen');
-globalThis.ToEMol = require(path.join(ROOT, 'src', 'mol.js'));
+globalThis.ToEEarth = require(path.join(ROOT, 'src', 'earthlib.js'));
 globalThis.ToEChem = require(path.join(ROOT, 'src', 'chemlib.js'));
 function parts(argv) {
   const ps = argv.filter((a) => a.endsWith('.js'));

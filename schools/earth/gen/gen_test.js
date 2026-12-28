@@ -1,21 +1,20 @@
-// Exercise the Chemistry fresh-problem generators. Usage: node gen/gen_test.js [N=1500] [part files...] (default: every part).
+// Exercise the fresh-problem generators. Usage: node gen/gen_test.js [N=1500] [part files...] (default: every part).
 // Every item must be well formed and graded correct with its own key (also when rounded as the prompt asks), graded
 // wrong for near misses, carry a tolerance that fits the rounding asked for, balanced math that KaTeX can render,
-// exactly four distinct and well-separated mc choices, a structure key that agrees with the structure engine and
-// includes every symmetry twin, and metadata with a kind (at least two kinds per generator) and, for numbers and
+// exactly four distinct and well-separated mc choices, and metadata with a kind (at least two kinds per generator) and, for numbers and
 // worksheets, a Python expression for the cross-check (gen/gen_xcheck.py).
 const L = require('./gen_lib.js');
 const path = require('path');
 const K = require(path.join(L.ROOT, 'src', 'checker.js'));
 const TX = require(path.join(L.ROOT, 'src', 'mathtext.js'));
-const MOL = require(path.join(L.ROOT, 'src', 'mol.js'));
-const CH = require(path.join(L.ROOT, 'src', 'chemlib.js'));
 const katex = require('/opt/npm-tools/node_modules/katex');
 const args = process.argv.slice(2);
 const N = +(args.find((a) => /^\d+$/.test(a)) || 1500);
 const GEN = L.load(L.parts(args));
 let bad = 0;
-const fail = (id, seed, msg, it) => { if (bad++ < 40) console.log('FAIL', id, seed, msg, it ? JSON.stringify(it).slice(0, 700) : ''); };
+// each kind of failure is printed twice for a generator, then only counted
+const told = {};
+const fail = (id, seed, msg, it) => { bad++; const k = id + '|' + String(msg).slice(0, 40); told[k] = (told[k] || 0) + 1; if (told[k] <= 2) console.log('FAIL', id, 'seed', seed * 7919, msg, it ? '| ' + (it.meta && it.meta.kind) + ' | ' + String(it.prompt).slice(0, 220) + ' | answer ' + JSON.stringify(it.answer) + ' tol ' + JSON.stringify(it.tol || it.tols || '') : ''); };
 const H = GEN._h;
 // the formatting helpers, on values worked out by hand
 const eq = (a, b, what) => { if (a !== b) { bad++; console.log('FAIL helper', what, JSON.stringify(a), 'expected', JSON.stringify(b)); } };
@@ -28,7 +27,7 @@ eq(H.tf('CuSO4.5H2O'), '\\text{CuSO}_4\\cdot 5\\text{H}_2\\text{O}', 'tf hydrate
 
 const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
 const RND = [[/(\d|one|two|three|four|five|six) decimal places?/i, (m) => WORDS[m[1].toLowerCase()] || +m[1]], [/nearest (0\.001|thousandth)/i, () => 3], [/nearest (0\.01|hundredth)/i, () => 2],
-  [/nearest (0\.1|tenth)\b/i, () => 1], [/nearest (whole|kJ|K\b|mL|g\b|kelvin)/i, () => 0]];
+  [/nearest (0\.1|tenth)\b/i, () => 1], [/nearest (10+)(,000)?\b/i, (m) => 1 - m[1].length - (m[2] ? 3 : 0)], [/nearest (hundred|thousand|ten)\b/i, (m) => ({ ten: -1, hundred: -2, thousand: -3 })[m[1].toLowerCase()]], [/nearest (whole|million|[a-z]+)/i, () => 0]];
 const roundingAsked = (p) => { for (const [re, f] of RND) { const m = re.exec(p); if (m) return f(m); } return null; };
 const sigfigsAsked = (p) => { const m = /(one|two|three|four|five|six|\d) significant figures?/i.exec(p); return m ? (WORDS[m[1].toLowerCase()] || +m[1]) : null; };
 const SF_REL = { 2: 0.05, 3: 0.01, 4: 0.001, 5: 0.0001 };
@@ -46,7 +45,7 @@ function texts(it) {
 function checkText(id, s, it, deep) {
   const xs = texts(it);
   const all = xs.join('\n');
-  if (/undefined|NaN|Infinity|\[object|\+ -|- -|--|\+\+/.test(all.replace(/\{\{mol [^}]*\}\}/g, ''))) fail(id, s, 'bad text', it);
+  if (/undefined|NaN|Infinity|\[object|\+ -|- -|--|\+\+/.test(all)) fail(id, s, 'bad text', it);
   if (/\\ce\{/.test(all)) fail(id, s, '\\ce is not available', null);
   for (const x of xs) {
     const plain = x.replace(/\\\$/g, '');
@@ -56,7 +55,6 @@ function checkText(id, s, it, deep) {
   if (!deep) return;
   for (const x of xs) {
     const p = TX.protect(x);
-    for (const c of p.codes) if (c.mol) { const m = MOL.parse(c.body); if (m.errors.length) { fail(id, s, 'structure in text does not parse: ' + c.body, null); return; } MOL.layout(m, {}); if (m.clash > 0) { fail(id, s, 'structure in text cannot be drawn: ' + c.body, null); return; } }
     for (const m of p.maths) {
       if (m.unclosed) { fail(id, s, 'unclosed math: ' + x.slice(0, 120), null); return; }
       try { katex.renderToString(m.tex, { throwOnError: true, strict: 'ignore', displayMode: m.display }); }
@@ -72,7 +70,7 @@ const numOf = (c) => {
   return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null;
 };
 const ids = Object.keys(GEN.generators).sort();
-const totals = { num: 0, table: 0, mc: 0, mol: 0 };
+const totals = { num: 0, table: 0, mc: 0 };
 for (const id of ids) {
   const kinds = {}, types = {}, seenAns = new Set();
   const t0 = Date.now();
@@ -83,7 +81,7 @@ for (const id of ids) {
     const m = it.meta;
     if (!m || m.kind == null) fail(id, s, 'no meta.kind', it);
     const kk = String(m && m.kind != null ? m.kind : 0); kinds[kk] = (kinds[kk] || 0) + 1; types[it.type] = (types[it.type] || 0) + 1; totals[it.type] = (totals[it.type] || 0) + 1;
-    seenAns.add(kk + '|' + it.prompt + '|' + (it.type === 'mc' ? it.choices[it.answer] : String(it.answer)) + '|' + (it.smiles || ''));
+    seenAns.add(kk + '|' + it.prompt + '|' + (it.type === 'mc' ? it.choices[it.answer] : String(it.answer)));
     checkText(id, s, it, s <= 120);
     const want = roundingAsked(it.prompt), sf = sigfigsAsked(it.prompt);
     if (it.type === 'num') {
@@ -99,7 +97,8 @@ for (const id of ids) {
         if (v === 0) fail(id, s, 'a significant-figure answer of zero', it);
       } else if (want != null) {
         if (!(at <= Math.pow(10, -want) + 1e-12)) fail(id, s, 'tolerance ' + it.tol + ' is wider than one step of the rounding asked for', it);
-        if (!K.grade(it, H.fx(v, want)).correct) fail(id, s, 'the key rounded as the prompt asks (' + H.fx(v, want) + ') is graded wrong', it);
+        const said = want >= 0 ? H.fx(v, want) : String(Math.round(v / Math.pow(10, -want)) * Math.pow(10, -want));
+        if (!K.grade(it, said).correct) fail(id, s, 'the key rounded as the prompt asks (' + said + ') is graded wrong', it);
       } else {
         if (!Number.isInteger(v) || at !== 0) fail(id, s, 'the prompt does not say how to report the answer, and the answer is not an exact count', it);
         if (!/how many|number of|count|what is the order|order with respect|degrees of unsaturation|coefficient/i.test(it.prompt)) fail(id, s, 'a count whose prompt does not ask for a count', null);
@@ -133,32 +132,6 @@ for (const id of ids) {
       }
       const prose = (it.solution + ' ' + (it.hints || []).join(' ')).split('\n').map((x) => TX.protect(x).text).join(' ');
       if (/\b(first|second|third|fourth|last) (choice|option)\b|\b(choice|option) [A-D]\b|\([A-D]\)/.test(prose)) fail(id, s, 'position reference to a choice', it);
-      if (it.choices.some((c) => /\{\{mol\s[^|}]*\|\s*(compound|structure|molecule|isomer|option|choice)\s+[A-Fa-f1-6]\s*\}\}/.test(c))) fail(id, s, 'a structure choice captioned with a letter', it);
-    } else if (it.type === 'mol') {
-      const mm = MOL.parse(it.smiles);
-      if (mm.errors.length) { fail(id, s, 'smiles does not parse: ' + mm.errors.join('; '), it); continue; }
-      MOL.layout(mm, { maxW: 9 });
-      if (mm.clash > 0) fail(id, s, 'the structure cannot be drawn', it);
-      if (MOL.formula(mm) !== it.formula) fail(id, s, 'formula ' + it.formula + ' is not the formula of the SMILES', it);
-      if (mm.atoms.some((a) => a.rad) && !/radical|carbene|nitrene|\batom\b/i.test(it.name || '')) fail(id, s, 'a radical whose name does not say so', it);
-      if (!it.name) fail(id, s, 'no name', it);
-      const sz = MOL.size(mm, { hot: true, pick: it.pick });
-      if (sz.w > 350) fail(id, s, 'the structure is ' + sz.w + ' px wide: too wide for a phone', null);
-      const T = MOL.targets(mm, it.pick), r = MOL.resolve(mm, it.pick, it.answer);
-      if (r.errors.length) { fail(id, s, 'answer: ' + r.errors.join('; '), it); continue; }
-      const C = MOL.classes(mm, it.pick), R = new Set(r.ids), keyClasses = new Set(r.ids.map((x) => C[x]));
-      if (T.some((t) => !R.has(t.id) && keyClasses.has(C[t.id]))) fail(id, s, 'a symmetry twin of an answer is not an answer', it);
-      const d = MOL.derive(mm, m.what);
-      if (!d || d.unsure) fail(id, s, 'the engine cannot settle ' + m.what, it);
-      else if (d.length !== r.ids.length || d.some((x) => !R.has(x))) fail(id, s, 'the key is not what the engine finds for ' + m.what, it);
-      if (T.length < 3 || r.ids.length >= T.length) fail(id, s, 'not a fair question: ' + r.ids.length + ' answers of ' + T.length + ' parts', it);
-      if (r.ids.length > 1 && it.select !== 'all') fail(id, s, 'several answers need select: all', it);
-      const item = { type: 'mol', smiles: it.smiles, pick: it.pick, select: it.select, answer: it.answer };
-      if (!K.grade(item, it.select === 'all' ? r.ids : [r.ids[0]]).correct) fail(id, s, 'key not graded correct', it);
-      const wrong = T.filter((t) => !R.has(t.id)).map((t) => t.id)[0];
-      if (wrong && K.grade(item, [wrong]).correct) fail(id, s, 'a wrong part graded correct', it);
-      if (!/\b(click|select|tap)\b/i.test(it.prompt)) fail(id, s, 'the prompt does not say what to click', null);
-      if (new RegExp('\\b' + String(it.name).replace(/[^\w\s-]/g, '.') + '\\b', 'i').test('') ) { /* names are free text */ }
     } else fail(id, s, 'unexpected type ' + it.type, it);
   }
   const ms = (Date.now() - t0) / N;
@@ -168,7 +141,7 @@ for (const id of ids) {
   console.log(id, 'ok; kinds', JSON.stringify(kinds), 'types', JSON.stringify(types), 'different problems', seenAns.size, ms.toFixed(2) + ' ms');
 }
 if (!ids.length) { bad++; console.log('FAIL no generators found'); }
-// the reactions the stoichiometry generators use are balanced (the chemistry library balances each one itself)
+Object.keys(told).filter((k) => told[k] > 2).forEach((k) => console.log('  ... ' + told[k] + ' in all: ' + k.replace('|', ' ')));
 console.log('generators:', ids.length, 'items by type:', JSON.stringify(totals));
 console.log(bad ? bad + ' failures' : 'all generators pass');
 process.exit(bad ? 1 : 0);

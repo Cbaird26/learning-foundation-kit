@@ -1,24 +1,24 @@
 (function (root) {
   'use strict';
 
-  /* Chemistry and Biochemistry Learning Foundation: fresh problems with new numbers, and fresh structures to click.
-     Every number is computed in code with the site's chemistry library (src/chemlib.js, the JavaScript twin of the
-     Python chem module), and every structure question is keyed by the structure engine (src/mol.js) itself.
-     ToEGen.make('C2-05', seed) returns an item in the shape graded by ToEChecker.grade (num, table, mc or mol).
-     Conventions (the same as the courses' own items): every constant, atomic mass and tabulated value a problem
-     needs is printed in its prompt; the prompt says how to report the answer; an answer asked to three significant
-     figures is graded within 1%, one asked to decimal places within half a unit of the last place, or within one unit when the exact
-     answer lies so close to a rounding boundary that rounding along the way gives its neighbor.
+  /* Earth and Climate Science Learning Foundation: fresh problems with new numbers.
+     Every number is computed in code with src/earthlib.js, the JavaScript twin of the Python earth module (and, for the
+     general chemistry lessons, with src/chemlib.js). ToEGen.make('S9-08', seed) returns an item in the shape graded by
+     ToEChecker.grade (num, table or mc).
+     Conventions (the same as the courses' own items): every constant and tabulated value a problem needs is printed in its
+     prompt; the prompt says how to report the answer; an answer asked to three significant figures is graded within 1%, one
+     asked to decimal places within half a unit of the last place, or within one unit when the exact answer lies so close to
+     a rounding boundary that rounding along the way gives its neighbor.
      This file is built by scripts/build_generators.py from src/gen/head.js, the part files and src/gen/tail.js.
      A generator attaches non-enumerable test metadata as `$m` (a kind, and `py`, a Python expression that computes
-     the same answer with the chem module, for the cross-check); make() hides it as `item.meta`. */
+     the same answer with the earth module or plain arithmetic, for the cross-check); make() hides it as `item.meta`. */
   const G = {};                                   // lesson id -> generator(r) -> item
   const RETRY = { retry: true };
   function again() { throw RETRY; }               // reject this draw; make() redraws
   const ENV = typeof globalThis !== 'undefined' ? globalThis : root;
-  // the chemistry library and the structure engine load after this file in the page, so they are looked up when used
+  // the libraries load after this file in the page, so they are looked up when used
+  const E = function () { return root.ToEEarth || ENV.ToEEarth; };
   const CH = function () { return root.ToEChem || ENV.ToEChem; };
-  const MOL = function () { return root.ToEMol || ENV.ToEMol; };
 
   // ---------- seeded random numbers ----------
   function mulberry32(a) {
@@ -130,7 +130,7 @@
   // ---------- item builders ----------
   // a number. Give `sf` (significant figures asked for: graded within 1% for three, 5% for two, 0.1% for four) or
   // `dp` (decimal places asked for: graded within half a unit of the last place, or one unit near a rounding boundary, or `tol` when
-  // given); a count has neither.
+  // given) or `near` (10 for "to the nearest 10 m"); a count has none of them.
   // Half a unit is taken as 0.51 of one: a key such as 23.505 sits on the boundary between 23.50 and 23.51, and the
   // answer rounded as asked must not miss by the last binary digit.
   const SF_TOL = { 2: '5%', 3: '1%', 4: '0.1%', 5: '0.01%' };
@@ -147,6 +147,7 @@
     let answer, tol;
     if (o.sf) { answer = key(o.answer, o.sf); tol = SF_TOL[o.sf]; }
     else if (o.dp != null) { answer = String(roundTo(o.answer, o.dp + 2)); tol = String(o.tol != null ? o.tol : fair(o.answer, o.dp)); }
+    else if (o.near) { answer = String(roundTo(o.answer, 2)); tol = String(Number((o.near * fair(o.answer / o.near, 0)).toPrecision(3))); }
     else { answer = String(o.answer); tol = '0'; }
     return { type: 'num', prompt: o.prompt, answer: answer, tol: tol, unit: o.unit || '', hints: o.hints, solution: o.why, $m: o.meta };
   }
@@ -169,78 +170,6 @@
     const choices = r.shuffle([o.right].concat(o.wrong));
     return { type: 'mc', prompt: o.prompt, choices: choices, answer: choices.indexOf(o.right), hints: o.hints, solution: o.why, $m: o.meta };
   }
-  // a structure to click, keyed by the structure engine: `what` is a name the engine can work out (chirality-centers,
-  // methylene-carbons, group:ester ...). The answer labels are written into the SMILES here, hydrogens included.
-  function molq(o) {
-    const E = MOL(), m = E.parse(o.smiles);
-    if (m.errors.length) throw new Error('generator structure ' + o.smiles + ': ' + m.errors.join('; '));
-    E.layout(m, { maxW: 9 });
-    if (m.clash > 0) throw new Error('generator structure ' + o.smiles + ' cannot be drawn');
-    const ids = E.derive(m, o.what);
-    if (!ids || ids.unsure) again();
-    const pick = /^group:/.test(o.what) ? 'group' : /bonds$/.test(o.what) ? 'bond' : 'atom';
-    const targets = E.targets(m, pick);
-    if (!ids.length || targets.length < 3 || ids.length >= targets.length) again();
-    if (o.min && ids.length < o.min) again();
-    if (o.max && ids.length > o.max) again();
-    if (o.most && ids.length > o.most * targets.length) again();      // a question whose answer is nearly every part is not worth asking
-    const cls = new Map(), answers = [];
-    const put = function (k, c) { if (cls.has(k) && cls.get(k) !== c) again(); cls.set(k, c); };
-    if (pick === 'atom') { ids.forEach(function (id) { put(+id.slice(1), 1); }); answers.push('1'); }
-    else if (pick === 'bond') ids.forEach(function (id, n) { const b = m.bonds[+id.slice(1)]; put(b.a, 2 * n + 1); put(b.b, 2 * n + 2); answers.push((2 * n + 1) + '-' + (2 * n + 2)); });
-    else ids.forEach(function (id, n) { const g = E.groups(m)[+id.slice(1)]; put(g.atoms[0], n + 1); answers.push(String(n + 1)); });
-    let s = m.smiles;
-    Array.from(cls.keys()).sort(function (x, y) { return m.atoms[y].at[0] - m.atoms[x].at[0]; }).forEach(function (k) {
-      const a = m.atoms[k], src = s.slice(a.at[0], a.at[1]);
-      const rep = a.bracket ? src.replace(/(:\d+)?\]$/, ':' + cls.get(k) + ']') : '[' + src + (a.h === 0 ? '' : a.h === 1 ? 'H' : 'H' + a.h) + ':' + cls.get(k) + ']';
-      s = s.slice(0, a.at[0]) + rep + s.slice(a.at[1]);
-    });
-    const m2 = E.parse(s);
-    if (m2.errors.length || E.formula(m2) !== E.formula(m)) throw new Error('generator labels changed the molecule: ' + o.smiles + ' -> ' + s);
-    const item = { type: 'mol', prompt: o.prompt, smiles: s, name: o.name, formula: E.formula(m), pick: pick, answer: answers.join(', '), hints: o.hints, solution: o.why,
-      $m: Object.assign({ what: o.what, plain: o.smiles, n: ids.length }, o.meta || {}) };
-    if (ids.length > 1 || o.all) item.select = 'all';
-    return item;
-  }
-  // what the engine makes of a structure, worked out once for each: formula, the different carbons and how many of
-  // them carry 3, 2, 1 and 0 hydrogens, the functional groups, and n(what) for anything the engine can count
-  const FACTS = {};
-  function facts(smiles) {
-    if (FACTS[smiles]) return FACTS[smiles];
-    const E = MOL(), m = E.parse(smiles);
-    if (m.errors.length) throw new Error('generator structure ' + smiles + ': ' + m.errors.join('; '));
-    E.layout(m, {});
-    // carbons in the same surroundings in space give one signal (the engine's shape analysis). plain: every carbon of the same constitution is
-    // also in the same surroundings, so the count is the one any textbook gives; a generator that asks for a count of signals uses only these
-    const S = E.shape(m), hOf = {}, flatC = {};
-    m.atoms.forEach(function (a) { if (a.el === 'C') { hOf[S.cls[a.i]] = a.h; flatC[a.sym] = 1; } });
-    const sig = [0, 0, 0, 0];
-    Object.keys(hOf).forEach(function (k) { sig[Math.min(3, hOf[k])]++; });
-    const count = {};
-    const n = function (what) {
-      if (count[what] === undefined) { const d = E.derive(m, what); count[what] = !d || d.unsure ? null : d.length; }
-      return count[what];
-    };
-    return (FACTS[smiles] = { formula: E.formula(m), carbons: m.atoms.filter(function (a) { return a.el === 'C'; }).length, differentCarbons: Object.keys(hOf).length,
-      c: sig[0], ch: sig[1], ch2: sig[2], ch3: sig[3], unsure: m.atoms.some(function (a) { return a.para; }) || !!S.unsure,
-      plain: !S.unsure && Object.keys(hOf).length === Object.keys(flatC).length, unsaturation: E.unsaturation(m), drawable: !(m.clash > 0),
-      groups: E.groups(m).map(function (g) { return g.type; }), n: n });
-  }
-  // the answer atoms of a structure question in words, for a solution: ['the carbon bonded to carbon and oxygen (double bond), with one hydrogen (2 of these)', ...]
-  function atomList(smiles, what) {
-    const E = MOL(), m = E.parse(smiles);
-    E.layout(m, {});
-    const ids = E.derive(m, what) || [], seen = {}, order = [];
-    ids.forEach(function (id) {
-      const w = E.atomWords(m, +id.slice(1)).replace(/^(\w+), bonded to/, '$1 bonded to').replace(/; /g, ', with ');
-      if (!seen[w]) { seen[w] = 0; order.push(w); }
-      seen[w]++;
-    });
-    return order.map(function (w) { return 'the ' + w + (seen[w] > 1 ? ' (' + seen[w] + ' of these)' : ''); });
-  }
-  // a drawn structure in text
-  const draw = function (smiles, name) { return '{{mol ' + smiles + (name ? ' | ' + name : '') + '}}'; };
-
   // ---------- constants as the prompts print them ----------
   const R_J = 8.314, R_LATM = 0.08206, FARADAY = 96485, N_AVO = 6.022e23;
 
@@ -521,7 +450,7 @@
   const gMetals = [['Cu', 'copper'], ['Fe', 'iron'], ['Al', 'aluminum'], ['Ag', 'silver'], ['Zn', 'zinc'], ['Mg', 'magnesium'], ['Ti', 'titanium']];
 
   // C1-01 atoms, isotopes and the mole
-  G['C1-01'] = function (r) {
+  G['C8-01'] = function (r) {
     const kind = r.pick(['average real', 'average invented', 'atoms', 'element moles', 'mass percent']);
     if (kind === 'average real' || kind === 'average invented') {
       let iso, what;
@@ -566,7 +495,7 @@
   };
 
   // C1-02 stoichiometry and limiting reagents
-  G['C1-02'] = function (r) {
+  G['C8-02'] = function (r) {
     const kind = r.pick(['limiting', 'percent yield', 'excess left']);
     if (kind === 'percent yield') {
       const rx = r.pick(gReactions.concat(gDecomp)), a = r.pick(rx.r), b = r.pick(rx.p), Ma = mm(a[1]), Mb = mm(b[1]);
@@ -611,7 +540,7 @@
     ['MgCl2', 'magnesium chloride', 'Cl^-', 2], ['Na2CO3', 'sodium carbonate', 'Na^+', 2], ['Fe2(SO4)3', 'iron(III) sulfate', 'SO4^2-', 3]];
 
   // C1-03 reactions in aqueous solution
-  G['C1-03'] = function (r) {
+  G['C8-03'] = function (r) {
     const kind = r.pick(['titration volume', 'precipitate', 'ion concentration', 'water to add']);
     if (kind === 'titration volume') {
       const ac = r.pick(gAcidBase), base = r.pick([['NaOH', 'sodium hydroxide'], ['KOH', 'potassium hydroxide']]);
@@ -651,7 +580,7 @@
   const gGasFrom = [[gDecomp[0], 'CO2', 'carbon dioxide', 1], [gDecomp[1], 'O2', 'oxygen', 1.5], [gDecomp[2], 'CO2', 'carbon dioxide', 0.5]];
 
   // C1-04 gases
-  G['C1-04'] = function (r) {
+  G['C8-04'] = function (r) {
     const kind = r.pick(['pressure', 'molar mass from density', 'partial pressure', 'gas from a solid', 'mass of gas']);
     const t = r.int(5, 95), T = t + 273.15, tT = tex(t + '.0\\ ^\\circ\\text{C}'), useR = ' Use ' + tex('R = 0.08206\\ \\text{L·atm/(mol·K)}') + ' and ' + tex('T(\\text{K}) = t(^\\circ\\text{C}) + 273.15') + '.';
     if (kind === 'pressure') {
@@ -696,7 +625,7 @@
   const gFuels = [['methane', 'CH4', -890.3], ['propane', 'C3H8', -2220], ['ethanol', 'C2H6O', -1367], ['octane', 'C8H18', -5471], ['hydrogen', 'H2', -285.8], ['butane', 'C4H10', -2877]];
 
   // C1-05 thermochemistry
-  G['C1-05'] = function (r) {
+  G['C8-05'] = function (r) {
     const kind = r.pick(['heat', 'specific heat', 'formation', 'fuel']);
     if (kind === 'heat') {
       const m = r.int(25, 500), t1 = r.int(15, 30) + r.int(0, 9) / 10, t2 = t1 + r.int(8, 65) + r.int(0, 9) / 10, q = m * 4.184 * (t2 - t1) / 1000;
@@ -764,7 +693,7 @@
   const gDeg = function (s) { return tex(s + '\\ ^\\circ\\text{C}'); };
 
   // C2-01 colligative properties
-  G['C2-01'] = function (r) {
+  G['C9-01'] = function (r) {
     const kind = r.pick(['freezing depression', 'boiling point', 'molar mass from freezing', 'osmotic pressure', 'molar mass from osmotic pressure', 'vapor pressure']);
     if (kind === 'freezing depression' || kind === 'boiling point') {
       const c = r.pick(gColl), Mm = mm(c[0]), q = gThree(r, r.pick([1, 2])), w = r.pick([100.0, 150.0, 200.0, 250.0, 500.0, 750.0, 1000.0]);
@@ -835,7 +764,7 @@
   };
 
   // C2-02 chemical kinetics
-  G['C2-02'] = function (r) {
+  G['C9-02'] = function (r) {
     const kind = r.pick(['half-life', 'first-order amount', 'rate constant', 'order', 'activation energy', 'second-order amount']);
     const unit = r.pick(['s', 'min']), per = '\\ \\text{' + unit + '}^{-1}', unitWord = unit === 's' ? 'seconds' : 'minutes';
     if (kind === 'half-life') {
@@ -922,7 +851,7 @@
   const gList = function (xs) { return xs.join(', ').replace(/, ([^,]*)$/, ' and $1'); };
 
   // C2-04 chemical equilibrium
-  G['C2-04'] = function (r) {
+  G['C9-04'] = function (r) {
     const kind = r.pick(['Kc', 'Q and direction', 'equilibrium concentration', 'equilibrium concentration', 'Kp']);
     if (kind === 'Kc' || kind === 'Q and direction') {
       const rx = r.pick(gEquil), sp = rx.r.concat(rx.p), conc = {}, d = kind === 'Kc' ? 3 : 2;
@@ -996,7 +925,7 @@
   const gWeakC = [0.050, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50, 0.75, 1.0];
 
   // C2-05 acids and bases
-  G['C2-05'] = function (r) {
+  G['C9-05'] = function (r) {
     const kind = r.pick(['weak acid pH', 'weak acid pH', 'Ka from pH', 'percent ionization', 'weak base pH', 'conjugate constant', 'two hydroxides']);
     if (kind === 'weak acid pH') {
       const a = r.pick(gAcids), C = r.pick(gWeakC), Ka = a[1];
@@ -1066,7 +995,7 @@
   const gPk = function (v) { return tex('\\text{p}K_a = ' + fx(v, 2)); };
 
   // C2-06 buffers and the Henderson-Hasselbalch equation
-  G['C2-06'] = function (r) {
+  G['C9-06'] = function (r) {
     const kind = r.pick(['buffer pH', 'ratio', 'after adding', 'after adding', 'mass of salt']);
     if (kind === 'buffer pH') {
       const p = r.pick(gPairs), a = r.int(5, 50) / 100, b = r.int(5, 50) / 100;
@@ -1110,7 +1039,7 @@
   };
 
   // C2-07 titrations
-  G['C2-07'] = function (r) {
+  G['C9-07'] = function (r) {
     const kind = r.pick(['analyte concentration', 'strong before', 'strong after', 'buffer region', 'half-equivalence', 'equivalence point']);
     if (kind === 'analyte concentration') {
       const ac = r.pick(gAcidBase), Va = r.pick([10.00, 20.00, 25.00]), cb = r.pick([0.1000, 0.1250, 0.2000, 0.0500]), Vb = roundTo(ac[2] * (r.int(40, 250) / 1000) * Va / cb, 2);
@@ -1188,7 +1117,7 @@
   const gSolub = function (K, m, n) { return Math.pow(K / (Math.pow(m, m) * Math.pow(n, n)), 1 / (m + n)); };
 
   // C2-08 solubility equilibria
-  G['C2-08'] = function (r) {
+  G['C9-08'] = function (r) {
     const kind = r.pick(['Ksp from solubility', 'solubility', 'solubility of a pattern', 'common ion', 'precipitate or not', 'ion to start precipitation']);
     const two = ' Give your answer to two significant figures. Type a power of ten as, for example, 3.7e-11.';
     if (kind === 'Ksp from solubility') {
@@ -1270,7 +1199,7 @@
   const gKJ = function (v, d) { return tex(gSigned(v, d) + '\\ \\text{kJ}'); };
 
   // C2-09 entropy and free energy
-  G['C2-09'] = function (r) {
+  G['C9-09'] = function (r) {
     const kind = r.pick(['free energy', 'crossover temperature', 'free energy from K', 'K from free energy', 'free energy at Q', 'entropy change']);
     if (kind === 'free energy' || kind === 'crossover temperature') {
       const sH = r.pick([1, -1]), sS = kind === 'crossover temperature' ? sH : r.pick([1, -1]), dH = sH * r.int(100, 2500) / 10, dS = sS * r.int(30, 300);
@@ -1345,7 +1274,7 @@
   const gPlate = [['Cu^2+', 'copper', 2, 'Cu'], ['Ag^+', 'silver', 1, 'Ag'], ['Ni^2+', 'nickel', 2, 'Ni'], ['Zn^2+', 'zinc', 2, 'Zn'], ['Al^3+', 'aluminum', 3, 'Al'], ['Cr^3+', 'chromium', 3, 'Cr'], ['Au^3+', 'gold', 3, 'Au']];
 
   // C2-10 electrochemistry
-  G['C2-10'] = function (r) {
+  G['C9-10'] = function (r) {
     const kind = r.pick(['cell potential', 'free energy', 'Nernst', 'Nernst', 'electrolysis', 'log K']);
     if (kind === 'electrolysis') {
       const mt = r.pick(gPlate), Mm = mm(mt[3]), I = r.step(0.50, 10.0, 0.25), tm = r.pick([10.0, 15.0, 20.0, 30.0, 45.0, 60.0, 90.0, 120.0]), g = I * tm * 60 / (mt[2] * FARADAY) * Mm;
@@ -1404,7 +1333,7 @@
   const gTimeWord = { d: 'days', h: 'hours', min: 'minutes', y: 'years' };
 
   // C2-11 nuclear chemistry
-  G['C2-11'] = function (r) {
+  G['C9-11'] = function (r) {
     const kind = r.pick(['percent remaining', 'activity', 'decay constant', 'time to fall', 'carbon dating', 'daughter']);
     if (kind === 'daughter') {
       const d = r.pick(gDecays), askZ = r.int(0, 1) === 1, dZ = d[3] === 'alpha' ? -2 : d[3] === 'beta' ? 1 : -1, dA = d[3] === 'alpha' ? -4 : 0;
@@ -1453,662 +1382,175 @@
       meta: { kind: kind, py: 'chem.first_order(' + A0 + ', math.log(2) / ' + th + ', ' + t + ')' } });
   };
 
-  // ---------- structures to click and to count: the structure engine works out every key ----------
-  // Compounds drawn without stereochemistry: [name, SMILES]. Names are current IUPAC names (butan-2-ol), with the
-  // everyday name where that is the one a learner meets.
-  const gMols = [
-    ['2-methylbutane', 'CCC(C)C'], ['2,2-dimethylbutane', 'CCC(C)(C)C'], ['2,3-dimethylbutane', 'CC(C)C(C)C'], ['2-methylpentane', 'CCCC(C)C'], ['2,4-dimethylpentane', 'CC(C)CC(C)C'],
-    ['methylcyclohexane', 'CC1CCCCC1'], ['1,1-dimethylcyclohexane', 'CC1(C)CCCCC1'], ['2-methylpropene', 'CC(C)=C'], ['2-methylbut-2-ene', 'CC=C(C)C'], ['hex-1-ene', 'C=CCCCC'], ['cyclohexene', 'C1=CCCCC1'],
-    ['cyclohexa-1,4-diene', 'C1C=CCC=C1'], ['hex-1-yne', 'C#CCCCC'], ['pent-2-yne', 'CC#CCC'], ['propene', 'CC=C'], ['propyne', 'CC#C'], ['3-methylbut-1-yne', 'CC(C)C#C'], ['penta-1,2-diene', 'C=C=CCC'],
-    ['pent-1-en-4-yne', 'C=CCC#C'], ['hex-1-en-5-yne', 'C=CCCC#C'],
-    ['propan-2-ol', 'CC(C)O'], ['butan-1-ol', 'CCCCO'], ['2-methylpropan-2-ol', 'CC(C)(C)O'], ['pentan-3-ol', 'CCC(O)CC'], ['cyclopentanol', 'OC1CCCC1'], ['butane-1,4-diol', 'OCCCCO'],
-    ['diethyl ether', 'CCOCC'], ['oxolane (tetrahydrofuran)', 'C1CCOC1'], ['2-methoxy-2-methylpropane', 'COC(C)(C)C'], ['1,2-dimethoxyethane', 'COCCOC'],
-    ['phenylmethanol', 'OCc1ccccc1'], ['2-phenylpropan-2-ol', 'CC(C)(O)c1ccccc1'], ['phenol', 'Oc1ccccc1'], ['4-methylphenol', 'Cc1ccc(O)cc1'], ['methoxybenzene', 'COc1ccccc1'], ['1-methoxy-4-methylbenzene', 'COc1ccc(C)cc1'],
-    ['propanal', 'CCC=O'], ['butanal', 'CCCC=O'], ['3-methylbutanal', 'CC(C)CC=O'], ['acetone', 'CC(C)=O'], ['butan-2-one', 'CCC(C)=O'], ['hexan-2-one', 'CCCCC(C)=O'], ['heptan-4-one', 'CCCC(=O)CCC'],
-    ['3,3-dimethylbutan-2-one', 'CC(=O)C(C)(C)C'], ['pentane-2,4-dione', 'CC(=O)CC(C)=O'], ['4-methylpent-3-en-2-one', 'CC(=O)C=C(C)C'], ['but-3-en-2-one', 'CC(=O)C=C'], ['but-3-yn-2-one', 'CC(=O)C#C'],
-    ['cyclopentanone', 'O=C1CCCC1'], ['1-phenylethanone', 'CC(=O)c1ccccc1'], ['benzaldehyde', 'O=Cc1ccccc1'],
-    ['acetic acid', 'CC(=O)O'], ['propanoic acid', 'CCC(=O)O'], ['2-methylpropanoic acid', 'CC(C)C(=O)O'], ['hexanedioic acid', 'OC(=O)CCCCC(O)=O'], ['benzoic acid', 'OC(=O)c1ccccc1'], ['4-methylbenzoic acid', 'Cc1ccc(cc1)C(O)=O'],
-    ['methyl acetate', 'COC(C)=O'], ['ethyl acetate', 'CCOC(C)=O'], ['propyl acetate', 'CCCOC(C)=O'], ['propan-2-yl acetate', 'CC(C)OC(C)=O'], ['2-methylpropyl acetate', 'CC(C)COC(C)=O'], ['3-methylbutyl acetate', 'CC(C)CCOC(C)=O'],
-    ['benzyl acetate', 'CC(=O)OCc1ccccc1'], ['methyl benzoate', 'COC(=O)c1ccccc1'], ['ethyl benzoate', 'CCOC(=O)c1ccccc1'], ['methyl 4-methylbenzoate', 'COC(=O)c1ccc(C)cc1'], ['diethyl propanedioate', 'CCOC(=O)CC(=O)OCC'],
-    ['N-methylacetamide', 'CNC(C)=O'], ['N,N-dimethylformamide', 'CN(C)C=O'], ['propanamide', 'CCC(N)=O'], ['N-phenylacetamide', 'CC(=O)Nc1ccccc1'], ['acetic anhydride', 'CC(=O)OC(C)=O'], ['propanoyl chloride', 'CCC(=O)Cl'],
-    ['propan-1-amine', 'CCCN'], ['N-ethylethanamine', 'CCNCC'], ['N,N-diethylethanamine', 'CCN(CC)CC'], ['aniline', 'Nc1ccccc1'], ['acetonitrile', 'CC#N'], ['propanenitrile', 'CCC#N'], ['prop-2-enenitrile', 'C=CC#N'], ['benzonitrile', 'N#Cc1ccccc1'],
-    ['bromoethane', 'CCBr'], ['1-bromobutane', 'CCCCBr'], ['2-chloropropane', 'CC(C)Cl'], ['2-bromo-2-methylpropane', 'CC(C)(C)Br'], ['2-chloro-2-methylbutane', 'CCC(C)(C)Cl'], ['1,3-dichloropropane', 'ClCCCCl'],
-    ['1-bromo-3-chloropropane', 'ClCCCBr'], ['1,2-dibromoethane', 'BrCCBr'], ['chlorobenzene', 'Clc1ccccc1'], ['1,2-dichlorobenzene', 'Clc1ccccc1Cl'], ['1,3-dichlorobenzene', 'Clc1cccc(Cl)c1'], ['1,4-dichlorobenzene', 'Clc1ccc(Cl)cc1'],
-    ['1-chloro-4-methylbenzene', 'Cc1ccc(Cl)cc1'], ['nitrobenzene', '[O-][N+](=O)c1ccccc1'],
-    ['methylbenzene', 'Cc1ccccc1'], ['ethylbenzene', 'CCc1ccccc1'], ['1,2-dimethylbenzene', 'Cc1ccccc1C'], ['1,3-dimethylbenzene', 'Cc1cccc(C)c1'], ['1,3,5-trimethylbenzene', 'Cc1cc(C)cc(C)c1'], ['1-ethyl-4-methylbenzene', 'CCc1ccc(C)cc1'],
-    ['propan-2-ylbenzene', 'CC(C)c1ccccc1'], ['tert-butylbenzene', 'CC(C)(C)c1ccccc1'], ['ethenylbenzene', 'C=Cc1ccccc1'], ['ethynylbenzene', 'C#Cc1ccccc1'], ['naphthalene', 'c1ccc2ccccc2c1'], ['biphenyl', 'c1ccc(cc1)c1ccccc1'],
-    ['diphenylmethane', 'C(c1ccccc1)c1ccccc1'],
-    ['4-methoxybenzaldehyde', 'COc1ccc(C=O)cc1'], ['4-hydroxybenzaldehyde', 'O=Cc1ccc(O)cc1'], ['1-(4-methoxyphenyl)ethanone', 'COc1ccc(cc1)C(C)=O'], ['4-aminobenzoic acid', 'Nc1ccc(cc1)C(O)=O'], ['4-nitrophenol', '[O-][N+](=O)c1ccc(O)cc1'],
-    ['4-aminophenol', 'Nc1ccc(O)cc1'], ['2-hydroxybenzoic acid (salicylic acid)', 'OC(=O)c1ccccc1O'], ['methyl 2-hydroxybenzoate', 'COC(=O)c1ccccc1O'], ['ethyl 4-aminobenzoate (benzocaine)', 'CCOC(=O)c1ccc(N)cc1'],
-    ['ethyl 4-nitrobenzoate', 'CCOC(=O)c1ccc(cc1)[N+]([O-])=O'], ['vanillin', 'COc1cc(C=O)ccc1O'], ['eugenol', 'COc1cc(CC=C)ccc1O'], ['paracetamol', 'CC(=O)Nc1ccc(O)cc1'], ['aspirin', 'CC(=O)Oc1ccccc1C(=O)O'],
-    ['lidocaine', 'CCN(CC)CC(=O)Nc1c(C)cccc1C'], ['dopamine', 'NCCc1ccc(O)c(O)c1'], ['citric acid', 'OC(=O)CC(O)(CC(=O)O)C(=O)O'],
+  // ---------------------------------------------------------------------------------------------------------------------
+  // S7, geophysics: refraction surveys, the size and distance of earthquakes, gravity corrections, isostasy
+  // ---------------------------------------------------------------------------------------------------------------------
+  // what lies over what: [upper layer, its speeds, lower layer, its speeds, depths to it]; speeds in m/s, depths in m
+  const s7Layers = [
+    ['loose, dry soil', [300, 700, 25], 'weathered shale', [1800, 2600, 50], [2, 12, 0.5]],
+    ['dry sand', [350, 800, 25], 'the same sand soaked with water', [1500, 1750, 10], [3, 20, 0.5]],
+    ['glacial till', [1200, 1900, 50], 'granite', [4600, 5600, 100], [8, 40, 1]],
+    ['wet clay', [1500, 1700, 10], 'limestone', [3200, 4800, 100], [6, 40, 1]]
   ];
-  // Compounds drawn without stereochemistry that have chirality centers (for finding and counting the centers)
-  const gFlatChiral = [['butan-2-ol', 'CCC(C)O'], ['2-chlorobutane', 'CCC(C)Cl'], ['3-methylhexane', 'CCC(C)CCC'], ['2-methylbutan-1-ol', 'CCC(C)CO'], ['pentan-2-ol', 'CCCC(C)O'], ['1-phenylethanol', 'CC(O)c1ccccc1'],
-    ['alanine', 'NC(C)C(=O)O'], ['lactic acid', 'CC(O)C(=O)O'], ['serine', 'NC(CO)C(=O)O'], ['cysteine', 'NC(CS)C(=O)O'], ['phenylalanine', 'NC(Cc1ccccc1)C(=O)O'], ['tyrosine', 'NC(Cc1ccc(O)cc1)C(=O)O'],
-    ['threonine', 'CC(O)C(N)C(=O)O'], ['isoleucine', 'CCC(C)C(N)C(=O)O'], ['malic acid', 'OC(CC(=O)O)C(=O)O'], ['tartaric acid', 'OC(C(O)C(=O)O)C(=O)O'], ['2,3-dibromobutane', 'CC(Br)C(Br)C'], ['2-bromo-3-chlorobutane', 'CC(Br)C(C)Cl'],
-    ['ibuprofen', 'CC(C)Cc1ccc(cc1)C(C)C(=O)O'], ['adrenaline', 'CNCC(O)c1ccc(O)c(O)c1'], ['carvone', 'CC1=CCC(CC1=O)C(C)=C'], ['limonene', 'CC1=CCC(CC1)C(C)=C'], ['menthol', 'CC1CCC(C(C1)O)C(C)C'], ['3-methylcyclohexanone', 'CC1CCCC(=O)C1'],
-    ['2-methylcyclohexanol', 'CC1CCCCC1O'], ['1,2-dimethylcyclohexane', 'CC1CCCCC1C'], ['glucose (the ring form)', 'OCC1OC(O)C(O)C(O)C1O'], ['ribose (the ring form)', 'OCC1OC(O)C(O)C1O'], ['nicotine', 'CN1CCCC1c1cccnc1'], ['proline', 'OC(=O)C1CCCN1'],
-    ['glyceraldehyde', 'OCC(O)C=O'], ['erythrose', 'OCC(O)C(O)C=O'], ['citronellal', 'CC(CCC=C(C)C)CC=O'], ['linalool', 'CC(C)=CCCC(C)(O)C=C'], ['2-phenylpropanoic acid', 'CC(C(=O)O)c1ccccc1'], ['naproxen', 'COc1ccc2cc(ccc2c1)C(C)C(O)=O'],
-    ['propranolol', 'CC(C)NCC(O)COc1cccc2ccccc12'], ['chloramphenicol', 'O=C(NC(CO)C(O)c1ccc(cc1)[N+]([O-])=O)C(Cl)Cl'], ['aspartame', 'COC(=O)C(Cc1ccccc1)NC(=O)C(N)CC(=O)O'], ['ephedrine', 'CC(NC)C(O)c1ccccc1']];
-  // One stereoisomer of each, drawn with wedges (for assigning R and S): [name, SMILES]
-  const gStereo = [['butan-2-ol', 'C[C@H](O)CC'], ['butan-2-ol', 'C[C@@H](O)CC'], ['2-chlorobutane', 'C[C@H](Cl)CC'], ['2-bromobutane', 'C[C@@H](Br)CC'], ['alanine', 'N[C@@H](C)C(=O)O'], ['alanine', 'N[C@H](C)C(=O)O'],
-    ['lactic acid', 'C[C@H](O)C(=O)O'], ['lactic acid', 'C[C@@H](O)C(=O)O'], ['2-methylbutan-1-ol', 'CC[C@H](C)CO'], ['1-phenylethanol', 'C[C@H](O)c1ccccc1'], ['1-phenylethanamine', 'C[C@@H](N)c1ccccc1'],
-    ['2-chloropropanoic acid', 'C[C@H](Cl)C(=O)O'], ['3-methylhexane', 'CC[C@H](C)CCC'], ['glyceraldehyde', 'OC[C@@H](O)C=O'], ['glyceraldehyde', 'OC[C@H](O)C=O'], ['butan-2-amine', 'C[C@H](N)CC'],
-    ['ibuprofen', 'CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O'], ['carvone', 'CC1=CC[C@@H](CC1=O)C(C)=C'], ['limonene', 'CC1=CC[C@@H](CC1)C(C)=C'], ['serine', 'N[C@@H](CO)C(=O)O'], ['cysteine', 'N[C@@H](CS)C(=O)O'],
-    ['phenylalanine', 'N[C@@H](Cc1ccccc1)C(=O)O'], ['3-methylcyclohexanone', 'C[C@H]1CCCC(=O)C1'], ['naproxen', 'COc1ccc2cc(ccc2c1)[C@H](C)C(O)=O'], ['adrenaline', 'CNC[C@H](O)c1ccc(O)c(O)c1'], ['pentan-2-ol', 'CCC[C@H](C)O'],
-    ['hexan-3-ol', 'CC[C@H](O)CCC'], ['proline', 'OC(=O)[C@@H]1CCCN1'], ['nicotine', 'CN1CCC[C@H]1c1cccnc1'], ['citronellal', 'C[C@@H](CCC=C(C)C)CC=O'], ['methyl lactate', 'C[C@H](O)C(=O)OC'], ['3-hydroxybutanoic acid', 'C[C@@H](O)CC(=O)O'],
-    ['2-phenylpropanoic acid', 'C[C@@H](C(=O)O)c1ccccc1'], ['propranolol', 'CC(C)NC[C@H](O)COc1cccc2ccccc12'], ['linalool', 'CC(C)=CCC[C@@](C)(O)C=C'],
-    ['threonine', 'C[C@@H](O)[C@H](N)C(=O)O'], ['isoleucine', 'CC[C@H](C)[C@H](N)C(=O)O'], ['tartaric acid', 'O[C@H]([C@@H](O)C(=O)O)C(=O)O'], ['tartaric acid', 'O[C@@H]([C@@H](O)C(=O)O)C(=O)O'], ['2,3-dibromobutane', 'C[C@H](Br)[C@H](Br)C'],
-    ['2,3-dibromobutane', 'C[C@H](Br)[C@@H](Br)C'], ['menthol', 'C[C@@H]1CC[C@H]([C@@H](C1)O)C(C)C'], ['ephedrine', 'C[C@H](NC)[C@H](O)c1ccccc1'], ['glucose (the ring form)', 'OC[C@H]1O[C@@H](O)[C@H](O)[C@@H](O)[C@@H]1O'],
-    ['ribose (the ring form)', 'OC[C@H]1O[C@@H](O)[C@H](O)[C@@H]1O'], ['1,2-dimethylcyclohexane', 'C[C@H]1CCCC[C@H]1C'], ['1,2-dimethylcyclohexane', 'C[C@H]1CCCC[C@@H]1C'], ['2-methylcyclohexanol', 'C[C@H]1CCCC[C@@H]1O'],
-    ['2-chloro-3-methylpentane', 'CC[C@H](C)[C@H](C)Cl'], ['4-hydroxyproline', 'O[C@H]1CN[C@@H](C1)C(=O)O'], ['chloramphenicol', 'O=C(N[C@H](CO)[C@H](O)c1ccc(cc1)[N+]([O-])=O)C(Cl)Cl'],
-    ['1,3-dimethylcyclopentane', 'C[C@H]1CC[C@@H](C)C1'], ['2-bromo-3-chlorobutane', 'C[C@H](Br)[C@@H](C)Cl'], ['erythrose', 'OC[C@@H](O)[C@@H](O)C=O'], ['aspartame', 'COC(=O)[C@H](Cc1ccccc1)NC(=O)[C@@H](N)CC(=O)O'],
-    ['ascorbic acid (vitamin C)', 'OC[C@H](O)[C@H]1OC(=O)C(O)=C1O'], ['penicillin G', 'CC1(C)S[C@@H]2[C@H](NC(=O)Cc3ccccc3)C(=O)N2[C@H]1C(=O)O']];
-  // Alkenes, some of which can exist as E and Z isomers: [name, SMILES]
-  const gAlkenes = [['but-2-ene', 'C/C=C/C'], ['pent-2-ene', 'CC/C=C/C'], ['hex-3-ene', 'CC/C=C/CC'], ['hexa-2,4-diene', 'C/C=C/C=C/C'], ['penta-1,3-diene', 'C=C/C=C/C'], ['4-methylpent-2-ene', 'C/C=C/C(C)C'],
-    ['3-methylpent-2-ene', 'CC/C(C)=C/C'], ['1-chloroprop-1-ene', 'C/C=C/Cl'], ['1,2-dichloroethene', 'Cl/C=C/Cl'], ['but-2-enoic acid', 'C/C=C/C(=O)O'], ['3-phenylprop-2-enal (cinnamaldehyde)', 'O=C/C=C/c1ccccc1'],
-    ['1,2-diphenylethene', 'c1ccccc1/C=C/c1ccccc1'], ['octa-1,5-diene', 'C=CCC/C=C/CC'], ['2-methylhexa-2,4-diene', 'CC(C)=C/C=C/C'], ['geraniol', 'CC(C)=CCC/C(C)=C/CO'], ['hept-2-ene', 'CCCC/C=C/C'],
-    ['hexa-1,4-diene', 'C=CC/C=C/C'], ['pent-3-en-2-one', 'C/C=C/C(C)=O']];
-  // Compounds with three or more functional groups, for picking one group out
-  const gGroupMols = ['aspirin', 'paracetamol', 'vanillin', 'eugenol', '2-hydroxybenzoic acid (salicylic acid)', 'methyl 2-hydroxybenzoate', 'ethyl 4-aminobenzoate (benzocaine)', '4-aminobenzoic acid', 'lidocaine', 'dopamine',
-    'citric acid', '4-hydroxybenzaldehyde', '1-(4-methoxyphenyl)ethanone', '4-methoxybenzaldehyde', '4-nitrophenol', '4-aminophenol', 'ethyl 4-nitrobenzoate'];
-  const gGroupMore = [['serine', 'NC(CO)C(=O)O'], ['cysteine', 'NC(CS)C(=O)O'], ['adrenaline', 'CNCC(O)c1ccc(O)c(O)c1'], ['phenylalanine', 'NC(Cc1ccccc1)C(=O)O'], ['threonine', 'CC(O)C(N)C(=O)O'], ['tyrosine', 'NC(Cc1ccc(O)cc1)C(=O)O'],
-    ['malic acid', 'OC(CC(=O)O)C(=O)O'], ['3-phenylprop-2-enal (cinnamaldehyde)', 'O=C/C=C/c1ccccc1'], ['glyceraldehyde', 'OCC(O)C=O']];
-  // how a group is asked for and what defines it: [one, several, name as a choice, definition]
-  const gGroupText = {
-    ester: ['the ester group', 'every ester group', 'ester', 'An ester is a carbonyl carbon bonded to an oxygen that carries a carbon group: $\\text{C(=O)–O–C}$.'],
-    amide: ['the amide group', 'every amide group', 'amide', 'An amide is a carbonyl carbon bonded directly to nitrogen: $\\text{C(=O)–N}$.'],
-    'carboxylic acid': ['the carboxylic acid group', 'every carboxylic acid group', 'carboxylic acid', 'A carboxylic acid is a carbonyl carbon bonded to an OH group: $\\text{C(=O)–OH}$.'],
-    amine: ['the amine group', 'every amine group', 'amine', 'An amine is a nitrogen bonded to carbon and hydrogen only, with no carbonyl group on the carbon next to it.'],
-    alcohol: ['the alcohol OH group', 'every alcohol OH group', 'alcohol', 'An alcohol is an OH group on an $sp^3$ carbon.'],
-    phenol: ['the phenol OH group', 'every phenol OH group', 'phenol', 'A phenol is an OH group bonded directly to an aromatic ring.'],
-    ketone: ['the ketone group', 'every ketone group', 'ketone', 'A ketone is a carbonyl group with carbon on both sides: $\\text{C–C(=O)–C}$.'],
-    aldehyde: ['the aldehyde group', 'every aldehyde group', 'aldehyde', 'An aldehyde is a carbonyl group whose carbon carries a hydrogen: $\\text{C(=O)H}$.'],
-    ether: ['the ether oxygen', 'every ether oxygen', 'ether', 'An ether is an oxygen between two carbons, neither of them a carbonyl carbon: $\\text{C–O–C}$.'],
-    alkene: ['the carbon-carbon double bond', 'every carbon-carbon double bond that is not part of an aromatic ring', 'alkene', 'An alkene is a carbon-carbon double bond that is not part of an aromatic ring.'],
-    alkyne: ['the carbon-carbon triple bond', 'every carbon-carbon triple bond', 'alkyne', 'An alkyne is a carbon-carbon triple bond.'],
-    nitro: ['the nitro group', 'every nitro group', 'nitro group', 'A nitro group is a nitrogen bonded to two oxygens and to carbon: $\\text{–NO}_2$.'],
-    nitrile: ['the nitrile group', 'every nitrile group', 'nitrile', 'A nitrile is a carbon-nitrogen triple bond: $\\text{C≡N}$.'],
-    thiol: ['the thiol group', 'every thiol group', 'thiol', 'A thiol is an SH group on carbon.'],
-    arene: ['the aromatic ring', 'every aromatic ring', 'arene (aromatic ring)', 'An arene is a benzene-type ring.'],
-    'alkyl halide': ['the halogen of the alkyl halide', 'every halogen atom', 'alkyl halide', 'An alkyl halide is a halogen on an $sp^3$ carbon.'],
-    anhydride: ['the anhydride group', 'every anhydride group', 'acid anhydride', 'An anhydride is two carbonyl carbons joined through one oxygen: $\\text{C(=O)–O–C(=O)}$.'],
-    'acyl halide': ['the acyl halide group', 'every acyl halide group', 'acyl halide', 'An acyl halide is a carbonyl carbon bonded to a halogen: $\\text{C(=O)–Cl}$.'],
-  };
-  const gHyb = { sp3: '$sp^3$-hybridized', sp2: '$sp^2$-hybridized', sp: '$sp$-hybridized' };
-  const gHybRule = 'A carbon with four single bonds is $sp^3$; a carbon with one double bond is $sp^2$; a carbon with a triple bond, or with two double bonds, is $sp$.';
-  const gFind = function (name) { const x = gMols.filter(function (q) { return q[0] === name; })[0]; if (!x) throw new Error('no compound ' + name); return x; };
-  const gCount = function (n, one, many) { return n === 1 ? 'is one ' + one : 'are ' + n + ' ' + many; };
-  const gJoin = function (xs) { return xs.join('; '); };
-  // "There are 3 such carbons: ..." with the atoms named in words when that is short enough to help
-  const gThere = function (n, one, many, list) { return 'There ' + gCount(n, one, many) + (list.length && list.length <= 3 ? ': ' + gJoin(list) + '.' : '.'); };
-  // the functional groups of a compound as a list: "two carboxylic acid groups, alcohol"
-  const gGroupList = function (F) {
-    const seen = [];
-    F.groups.forEach(function (g) { if (seen.indexOf(g) < 0) seen.push(g); });
-    return gList(seen.map(function (g) { const k = F.groups.filter(function (x) { return x === g; }).length; return (gGroupText[g] ? gGroupText[g][2] : g) + (k > 1 ? ' (' + k + ')' : ''); }));
+  G['S7-02'] = function (r) {
+    const kind = r.pick(['crossover', 'intercept', 'critical angle', 'arrivals', 'lower speed']);
+    const q = r.pick(s7Layers), v1 = r.step.apply(null, q[1]), v2 = r.step.apply(null, q[3]), h = r.step.apply(null, q[4]);
+    const root = Math.sqrt(v2 * v2 - v1 * v1), ti = 2 * h * root / (v1 * v2), xc = 2 * h * Math.sqrt((v2 + v1) / (v2 - v1));
+    const pair = 'At a building site ' + q[0] + ' lies on ' + q[2] + '. Seismic waves travel at ' + v1 + ' m/s in the upper layer and ' + fx(v2, 0) + ' m/s in the lower one';
+    if (kind === 'crossover') {
+      const x = roundTo(xc, 1), d = E().refractionDepth(v1, v2, { crossover: x });
+      return num({ prompt: pair + '. On the travel-time graph the direct and the refracted waves arrive together ' + fx(x, 1) + ' m from the shot. How deep is the boundary, if it is level? Answer in meters to one decimal place.',
+        answer: d, dp: 1, unit: 'm', hints: ['The depth follows from the crossover distance and the two speeds; no times are needed.', tex('h = \\dfrac{x_c}{2}\\sqrt{\\dfrac{v_2 - v_1}{v_2 + v_1}}') + '.'],
+        why: tex('h = \\dfrac{' + fx(x, 1) + '}{2}\\sqrt{\\dfrac{' + v2 + ' - ' + v1 + '}{' + v2 + ' + ' + v1 + '}} = ' + fx(d, 1)) + ' m. The boundary is always less deep than half the crossover distance.',
+        meta: { kind: kind, py: x + ' / 2 * math.sqrt((' + v2 + ' - ' + v1 + ') / (' + v2 + ' + ' + v1 + '))' } });
+    }
+    if (kind === 'intercept') {
+      const t = roundTo(1000 * ti, 1); if (t < 4) again();
+      const d = E().refractionDepth(v1, v2, { intercept: t / 1000 });
+      return num({ prompt: pair + '. The straight line through the refracted arrivals, carried back to the shot, meets the time axis at ' + fx(t, 1) + ' ms. How deep is the boundary, if it is level? Answer in meters to one decimal place.',
+        answer: d, dp: 1, unit: 'm', hints: ['Change the intercept time to seconds before you multiply by speeds in meters per second.', tex('h = \\dfrac{t_i}{2}\\,\\dfrac{v_1 v_2}{\\sqrt{v_2^2 - v_1^2}}') + '.'],
+        why: tex('h = \\dfrac{' + sg(t / 1000, 4) + '}{2} \\times \\dfrac{' + v1 + ' \\times ' + v2 + '}{\\sqrt{' + v2 + '^2 - ' + v1 + '^2}} = ' + fx(d, 1)) + ' m. The intercept is the extra time the wave spends going down to the boundary and back up.',
+        meta: { kind: kind, py: '(' + t + ' / 1000) / 2 / math.sqrt(1 / ' + v1 + '**2 - 1 / ' + v2 + '**2)' } });
+    }
+    if (kind === 'critical angle') {
+      const a = E().deg(Math.asin(v1 / v2));
+      return num({ prompt: pair + '. At what angle from the vertical must a wave going down meet the boundary to run along the top of the lower layer? Answer in degrees to one decimal place.',
+        answer: a, dp: 1, unit: 'degrees', hints: ["In Snell's law the refracted wave travels along the boundary when its angle is 90°.", tex('\\sin i_c = v_1 / v_2') + '.'],
+        why: tex('i_c = \\arcsin(' + v1 + ' / ' + v2 + ') = ' + fx(a, 1) + '^\\circ') + '. A wave that comes in at a greater angle is reflected completely.',
+        meta: { kind: kind, py: 'math.degrees(math.asin(' + v1 + ' / ' + v2 + '))' } });
+    }
+    if (kind === 'arrivals') {
+      const t = roundTo(1000 * ti, 1), near = Math.round(xc * 0.55), far = Math.round(xc * r.pick([1.6, 1.9, 2.3]));
+      if (t < 4 || near < 3) again();
+      const D = function (x) { return 1000 * x / v1; }, R = function (x) { return 1000 * x / v2 + t; };
+      if (Math.abs(D(near) - R(near)) < 1 || Math.abs(D(far) - R(far)) < 1) again();
+      return tb({ prompt: pair + ', and the refracted arrivals have an intercept time of ' + fx(t, 1) + ' ms. Fill in when each wave reaches the two geophones, in milliseconds to one decimal place.',
+        header: ['Geophone', 'Direct wave (ms)', 'Refracted wave (ms)'],
+        rows: [[near + ' m from the shot', { v: D(near), dp: 1 }, { v: R(near), dp: 1 }], [far + ' m from the shot', { v: D(far), dp: 1 }, { v: R(far), dp: 1 }]],
+        hints: ['The direct wave covers the whole distance at the upper speed.', 'The refracted wave takes its intercept time plus the distance divided by the lower speed.'],
+        why: 'At ' + near + ' m: ' + tex(near + '/' + v1 + ' = ' + fx(D(near), 1)) + ' ms and ' + tex(near + '/' + v2 + ' + ' + fx(t, 1) + '\\ \\text{ms} = ' + fx(R(near), 1)) + ' ms. At ' + far + ' m the same sums give ' + fx(D(far), 1) + ' and ' + fx(R(far), 1) +
+          ' ms. Near the shot the direct wave comes first; far from it the refracted wave has overtaken.',
+        meta: { kind: kind, py: '[' + [near, far].map(function (x) { return '1000 * ' + x + ' / ' + v1 + ', 1000 * ' + x + ' / ' + v2 + ' + ' + t; }).join(', ') + ']' } });
+    }
+    const x1 = r.step(60, 120, 10), dx = r.pick([20, 30, 40, 50, 60]), t1 = roundTo(1000 * x1 / v2 + 1000 * ti, 1), t2 = roundTo(1000 * (x1 + dx) / v2 + 1000 * ti, 1);
+    if (x1 < 1.2 * xc || t2 - t1 < 5) again();
+    const v = 1000 * dx / roundTo(t2 - t1, 1);
+    return num({ prompt: 'On a survey line over ' + q[0] + ', the first arrivals beyond the crossover are refracted waves. They come in at ' + fx(t1, 1) + ' ms at a geophone ' + x1 + ' m from the shot and at ' + fx(t2, 1) + ' ms at one ' + (x1 + dx) +
+      ' m from it. How fast do waves travel in the layer below, if the boundary is level? Answer in m/s to three significant figures.',
+      answer: v, sf: 3, unit: 'm/s', hints: ['Between the two geophones the wave ran along the top of the lower layer.', 'The slope of that line on the graph is one over the lower speed: divide the distance between the geophones by the difference in time.'],
+      why: tex('v_2 = \\dfrac{' + dx + '\\ \\text{m}}{' + fx(t2 - t1, 1) + '\\ \\text{ms}} = ' + tsg(v, 3)) + ' m/s. The distance from the shot divided by the whole time would mix the two layers.',
+      meta: { kind: kind, py: '(' + (x1 + dx) + ' - ' + x1 + ') / ((' + t2 + ' - ' + t1 + ') / 1000)' } });
   };
 
-  // a molecular formula in Hill order from element counts
-  const gHill = function (cnt) {
-    let s = 'C' + (cnt.C > 1 ? cnt.C : '') + (cnt.H ? 'H' + (cnt.H > 1 ? cnt.H : '') : '');
-    ['Br', 'Cl', 'F', 'N', 'O', 'S'].forEach(function (e) { if (cnt[e]) s += e + (cnt[e] > 1 ? cnt[e] : ''); });
-    return s;
-  };
-  // degrees of unsaturation from a molecular formula
-  const gDoU = function (r, kind, hard) {
-    const c = r.int(3, hard ? 14 : 9), o = r.int(0, hard ? 4 : 2), n = r.pick(hard ? [0, 0, 1, 2, 3] : [0, 0, 0, 1]), x = r.pick(hard ? [0, 0, 1, 2] : [0, 0, 0, 1]), hal = r.pick(['Cl', 'Br', 'F']);
-    const d = r.int(0, hard ? 8 : 5), h = 2 * c + 2 + n - x - 2 * d;
-    if (h < Math.max(2, Math.ceil(c / 2))) again();
-    const cnt = { C: c, H: h, N: n, O: o };
-    cnt[hal] = x;
-    const f = gHill(cnt);
-    return num({ prompt: 'How many degrees of unsaturation (rings plus pi bonds) does a compound of formula ' + tex(tf(f)) + ' have?',
-      answer: d, hints: ['For ' + tex('\\text{C}_c\\text{H}_h\\text{N}_n\\text{O}_o\\text{X}_x') + ', the count is ' + tex('(2c + 2 + n - h - x)/2') + ', where X is a halogen.',
-        'Oxygen does not change the count. A halogen counts like a hydrogen. Each nitrogen raises by one the number of hydrogens a saturated compound would have.'],
-      why: tex('\\dfrac{2(' + c + ') + 2 + ' + n + ' - ' + h + ' - ' + x + '}{2} = \\dfrac{' + (2 * c + 2 + n - h - x) + '}{2} = ' + d) + '.' + (o ? ' The oxygen atoms do not enter the count.' : '') +
-        (d === 0 ? ' The compound is saturated and has no rings.' : d >= 4 ? ' A count of four or more often means a benzene ring, which takes four by itself.' : ''),
-      meta: { kind: kind, py: "chem.unsaturation('" + f + "')" } });
-  };
-
-  // a compound from a library, drawn again when the lesson already uses it in its own examples, records or questions
-  // (gFree, in part_7_used.js, written by scripts/gen_used.js from the lessons as they stand)
-  const gKeep = function (lesson, mol) { if (typeof gFree !== 'undefined' && !gFree(lesson, mol)) again(); return mol; };
-  const gPick = function (r, lesson, list) { return gKeep(lesson, r.pick(list)); };
-
-  // C14-01 structure, bonding and hybridization
-  G['C14-01'] = function (r) {
-    const kind = r.pick(['sp2 carbons', 'sp2 carbons', 'sp3 carbons', 'sp3 carbons', 'sp carbons', 'sp carbons', 'sp carbons', 'count', 'count', 'unsaturation']);
-    if (kind === 'unsaturation') return gDoU(r, kind, false);
-    const mol = gPick(r, 'C14-01', gMols), F = facts(mol[1]), hy = kind === 'count' ? r.pick(['sp3', 'sp2', 'sp']) : kind.split(' ')[0], n = F.n(hy + '-carbons');
-    // a compound worth asking about has carbons of more than one kind, and is small
-    if (n === null || F.carbons > 9 || [F.n('sp3-carbons'), F.n('sp2-carbons'), F.n('sp-carbons')].filter(function (v) { return v > 0; }).length < 2) again();
-    const list = atomList(mol[1], hy + '-carbons');
-    if (kind === 'count') {
-      if (n === 0 && r.int(0, 2) > 0) again();
-      return num({ prompt: 'How many ' + gHyb[hy] + ' carbon atoms does ' + mol[0] + ' have? ' + draw(mol[1], mol[0]),
-        answer: n, hints: ['Look at the bonds on each carbon in turn.', gHybRule],
-        why: (n === 0 ? 'None of its carbons is ' + gHyb[hy] + '. ' : gThere(n, 'such carbon', 'such carbons', list) + ' ') + gHybRule,
-        meta: { kind: kind + ' ' + hy, py: "struct('" + mol[1] + "').count('" + hy + "-carbons')" } });
+  G['S7-04'] = function (r) {
+    const kind = r.pick(['distance', 'magnitude', 'slip', 'ratio', 'moment']);
+    if (kind === 'distance') {
+      const s = r.step(3.2, 38, 0.1), d = E().spDistance(s, 6, 3.5);
+      return num({ prompt: 'At a seismograph the first S wave arrives ' + fx(s, 1) + ' s after the first P wave. Take 6.0 km/s for P waves and 3.5 km/s for S waves in the crust. How far away was the earthquake? Answer in kilometers, to the nearest kilometer.',
+        answer: d, dp: 0, unit: 'km', hints: ['Both waves left at the same moment and covered the same distance.', 'Each second of delay stands for ' + tex('\\dfrac{V_P V_S}{V_P - V_S} = 8.4') + ' km.'],
+        why: tex('d = ' + fx(s, 1) + ' \\times \\dfrac{6.0 \\times 3.5}{6.0 - 3.5} = ' + fx(d, 0)) + ' km. One station gives a distance and no direction: the earthquake lies somewhere on a circle of that radius.',
+        meta: { kind: kind, py: 'earth.sp_distance(' + s + ', 6.0, 3.5)' } });
     }
-    return molq({ smiles: mol[1], name: mol[0], what: hy + '-carbons', most: 0.6, prompt: 'Click every ' + gHyb[hy] + ' carbon atom in ' + mol[0] + '.',
-      hints: ['Look at the bonds on each carbon in turn.', gHybRule], why: gThere(n, 'such carbon', 'such carbons', list) + ' ' + gHybRule, meta: { kind: kind } });
-  };
-
-  // C14-02 functional groups and nomenclature
-  G['C14-02'] = function (r) {
-    const kind = r.pick(['click a group', 'click a group', 'name the group']);
-    if (kind === 'click a group') {
-      const mol = gKeep('C14-02', r.int(0, 2) > 0 ? gFind(r.pick(gGroupMols)) : r.pick(gGroupMore)), F = facts(mol[1]);
-      const types = F.groups.filter(function (t, i) { return gGroupText[t] && F.groups.indexOf(t) === i; });
-      if (!types.length) again();
-      const t = r.pick(types), k = F.groups.filter(function (g) { return g === t; }).length, G0 = gGroupText[t];
-      return molq({ smiles: mol[1], name: mol[0], what: 'group:' + t, prompt: 'Click ' + (k > 1 ? G0[1] : G0[0]) + ' in ' + mol[0] + '.',
-        hints: ['Find every atom that is not carbon or hydrogen, and every multiple bond: each functional group is built around one of them.', G0[3]],
-        why: G0[3] + ' ' + gCap(mol[0]) + ' has ' + (k > 1 ? k + ' of them' : 'one') + '. Its functional groups are: ' + gGroupList(F) + '.',
-        meta: { kind: kind + ': ' + t } });
-    }
-    const mol = gPick(r, 'C14-02', gMols), F = facts(mol[1]), own = F.groups.filter(function (t, i) { return gGroupText[t] && F.groups.indexOf(t) === i; });
-    if (!own.length || own.length > 2 || F.groups.some(function (t) { return !gGroupText[t]; })) again();
-    const t = r.pick(own), clash = { alcohol: 'phenol', phenol: 'alcohol' };
-    const others = Object.keys(gGroupText).filter(function (g) { return F.groups.indexOf(g) < 0 && g !== clash[t] && g !== 'arene' && g !== 'anhydride' && g !== 'acyl halide'; });
-    const wrong = r.shuffle(others).slice(0, 3);
-    return mc(r, { prompt: 'Which functional group does this compound contain? ' + draw(mol[1], 'a compound to classify'),
-      right: gCap(gGroupText[t][2]), wrong: wrong.map(function (g) { return gCap(gGroupText[g][2]); }),
-      hints: ['Find every atom that is not carbon or hydrogen, and every multiple bond.', 'Check what each of those atoms is bonded to: the neighbors decide the name of the group.'],
-      why: gGroupText[t][3] + ' The compound is ' + mol[0] + '.' + (own.length > 1 ? ' It also contains ' + gGroupText[own.filter(function (g) { return g !== t; })[0]][0].replace(/^the /, 'an ').replace(/^an ([^aeio])/, 'a $1') + '.' : ''),
-      meta: { kind: kind } });
-  };
-
-  const gWords = function (E, m, i) { return 'the ' + E.atomWords(m, i).replace(/^(\w+), bonded to/, '$1 bonded to').replace(/; /g, ', with '); };
-  // the chirality centers of a drawn stereoisomer: [{ desc: 'R' or 'S', ranked: [the four groups in words, highest priority first] }]
-  const gCenters = function (smiles) {
-    const E = MOL(), m = E.parse(smiles);
-    E.layout(m, {});
-    const ds = E.descriptors(m).atoms, out = [];
-    Object.keys(ds).forEach(function (i) {
-      const a = m.atoms[+i], pr = E.rank(m, +i, a.slots.map(function (s) { return s === 'H' ? 'H' : s; }));
-      if (!pr || (ds[i] !== 'R' && ds[i] !== 'S')) return;
-      out.push({ desc: ds[i], at: gWords(E, m, +i), ranked: pr.map(function (j) { return j === 'H' ? 'the hydrogen' : gWords(E, m, j); }) });
-    });
-    return out;
-  };
-  const gCipHints = ['Rank the four groups on the center by atomic number at the first point of difference along each branch.',
-    'Look from the side opposite the lowest-priority group and trace priorities 1 to 2 to 3: clockwise is R, counterclockwise is S.', 'A wedge comes toward you and a hashed bond goes away from you.'];
-  const gCenterRule = 'A chirality center is a carbon with four different groups on it. A carbon with two identical groups, or one in a double bond, cannot be one.';
-  const gStereoName = function (mol, n) { return mol[0] + (n > 1 ? ' (one stereoisomer)' : ' (one enantiomer)'); };
-
-  // C14-05 stereochemistry
-  G['C14-05'] = function (r) {
-    const kind = r.pick(['chirality centers', 'count centers', 'R or S', 'R or S', 'most stereoisomers', 'enantiomeric excess', 'specific rotation']);
-    if (kind === 'chirality centers' || kind === 'count centers') {
-      const zero = kind === 'count centers' && r.int(0, 3) === 0, mol = zero ? gPick(r, 'C14-05', gMols) : gPick(r, 'C14-05', gFlatChiral), F = facts(mol[1]), n = F.n('chirality-centers');
-      if (n === null || F.carbons > 11 || n > 3 || (zero ? n !== 0 || F.carbons < 4 : n < 1)) again();
-      const list = atomList(mol[1], 'chirality-centers');
-      if (kind === 'count centers') {
-        return num({ prompt: 'How many chirality centers does ' + mol[0] + ' have? ' + draw(mol[1], mol[0]),
-          answer: n, hints: ['Check each $sp^3$ carbon: does it carry four different groups?', 'Two branches are different if they differ anywhere along their length, not only at the first atom.'],
-          why: (n === 0 ? gCap(mol[0]) + ' has none: every $sp^3$ carbon in it carries at least two identical groups. ' : gThere(n, 'chirality center', 'chirality centers', list) + ' ') + gCenterRule,
-          meta: { kind: kind, py: "struct('" + mol[1] + "').count('chirality-centers')" } });
-      }
-      return molq({ smiles: mol[1], name: mol[0], what: 'chirality-centers', prompt: 'Click ' + (n > 1 ? 'every chirality center' : 'the chirality center') + ' in ' + mol[0] + '.',
-        hints: ['Check each $sp^3$ carbon: does it carry four different groups?', 'Two branches are different if they differ anywhere along their length, not only at the first atom.'],
-        why: gThere(n, 'chirality center', 'chirality centers', list) + ' ' + gCenterRule, meta: { kind: kind } });
-    }
-    if (kind === 'R or S') {
-      const mol = gPick(r, 'C14-05', gStereo), cs = gCenters(mol[1]);
-      if (cs.length !== 1 || facts(mol[1]).carbons > 13) again();
-      const c = cs[0];
-      return mc(r, { prompt: 'What is the configuration of the chirality center in this molecule? ' + draw(mol[1], gStereoName(mol, 1)),
-        right: c.desc, wrong: ['R', 'S', 'E', 'Z'].filter(function (x) { return x !== c.desc; }), hints: gCipHints,
-        why: 'From highest to lowest priority, the groups on the center are: ' + gJoin(c.ranked) + '. With the lowest-priority group pointing away, the other three run ' + (c.desc === 'R' ? 'clockwise' : 'counterclockwise') + ', so the center is ' + c.desc +
-          '. E and Z describe double bonds, not chirality centers.',
-        meta: { kind: kind, desc: c.desc } });
-    }
-    if (kind === 'most stereoisomers') {
-      const n = r.int(1, 7);
-      return num({ prompt: 'A compound has ' + n + ' chirality center' + (n > 1 ? 's' : '') + ' and no symmetry that would make any of its stereoisomers identical. What is the maximum number of stereoisomers?',
-        answer: Math.pow(2, n), hints: ['Each chirality center can be R or S, independently of the others.', 'With $n$ centers the maximum is $2^n$.'],
-        why: 'Each center can be R or S, so the maximum is ' + tex('2^{' + n + '} = ' + Math.pow(2, n)) + '. A compound with a meso form has fewer.',
-        meta: { kind: kind, py: '2 ** ' + n } });
-    }
-    if (kind === 'enantiomeric excess') {
-      const pure = r.pick([1, -1]) * r.int(10, 150), ee = r.int(5, 95), obs = roundTo(pure * ee / 100, 1), ans = 100 * obs / pure;
-      return num({ prompt: 'A sample of a chiral compound has a specific rotation of ' + tex(gSigned(obs, 1) + '^\\circ') + '. The pure enantiomer of the same sign has ' + tex('[\\alpha] = ' + gSigned(pure, 0) + '^\\circ') +
-          '. Find the enantiomeric excess, in percent. Give your answer to one decimal place.',
-        answer: ans, dp: 1, unit: '%', hints: ['Enantiomeric excess is the observed specific rotation divided by that of the pure enantiomer, times 100.'],
-        why: tex('\\text{ee} = \\dfrac{' + fx(Math.abs(obs), 1) + '}{' + Math.abs(pure) + '} \\times 100 = ' + fx(ans, 1) + '\\%') + '. The sample holds ' + fx(50 + ans / 2, 1) + '% of the major enantiomer and ' + fx(50 - ans / 2, 1) + '% of the minor one.',
-        meta: { kind: kind, py: '100 * ' + obs + ' / ' + pure } });
-    }
-    const conc = r.pick([0.050, 0.10, 0.20, 0.25, 0.50]), len = r.pick([0.50, 1.0, 2.0]), a = r.pick([1, -1]) * r.int(5, 250) / 10, sr = a / (len * conc);
-    return num({ prompt: 'A solution of a chiral compound at ' + tex(tsg(conc, 2) + '\\ \\text{g/mL}') + ' in a ' + tex(tsg(len, 2) + '\\ \\text{dm}') + ' tube rotates plane-polarized light by ' + tex(gSigned(a, 1) + '^\\circ') +
-        '. Find the specific rotation ' + tex('[\\alpha]') + ' in degrees, with its sign.' + gSF3,
-      answer: sr, sf: 3, hints: ['$[\\alpha] = \\dfrac{\\alpha}{l \\times c}$, with the path length $l$ in dm and the concentration $c$ in g/mL.', 'The specific rotation has the same sign as the observed rotation.'],
-      why: tex('[\\alpha] = \\dfrac{' + gSigned(a, 1) + '}{' + tsg(len, 2) + ' \\times ' + tsg(conc, 2) + '} = ' + (sr < 0 ? '-' : '+') + tsg(Math.abs(sr), 3) + '^\\circ') + '.',
-      meta: { kind: kind, py: a + ' / (' + len + ' * ' + conc + ')' } });
-  };
-
-  // U8-03 stereochemistry: chirality, topicity, prochirality and descriptors
-  G['U8-03'] = function (r) {
-    const kind = r.pick(['chirality centers', 'chirality centers', 'chirality centers', 'R centers', 'R centers', 'R centers', 'S centers', 'S centers', 'S centers', 'E/Z bonds', 'count centers', 'count centers']);
-    if (kind === 'E/Z bonds') {
-      const mol = gPick(r, 'U8-03', gAlkenes), plain = mol[1].replace(/[\/\\]/g, ''), n = facts(plain).n('ez-bonds');
-      if (!n) again();
-      return molq({ smiles: plain, name: mol[0], what: 'ez-bonds', prompt: 'Click every double bond in ' + mol[0] + ' that can exist as separate E and Z isomers.',
-        hints: ['A double bond gives E and Z isomers only when each of its two carbons carries two different groups.', 'A carbon with two hydrogens, or two identical groups, rules the bond out.'],
-        why: 'A double bond gives E and Z isomers only when each of its two carbons carries two different groups. Here ' + (n === 1 ? 'one double bond passes' : n + ' double bonds pass') + ' that test.', meta: { kind: kind } });
-    }
-    if (kind === 'chirality centers' || kind === 'count centers') {
-      const mol = gPick(r, 'U8-03', gFlatChiral), F = facts(mol[1]), n = F.n('chirality-centers');
-      if (!n || n < 2) again();
-      const list = atomList(mol[1], 'chirality-centers');
-      if (kind === 'count centers') {
-        return num({ prompt: 'How many chirality centers does ' + mol[0] + ' have? ' + draw(mol[1], mol[0]),
-          answer: n, hints: ['Check each $sp^3$ atom: does it carry four different groups?', 'In a ring, compare the two paths around the ring from the atom: if they differ, they count as different groups.'],
-          why: gThere(n, 'chirality center', 'chirality centers', list) + ' ' + gCenterRule + ' With ' + n + ' centers there can be at most ' + tex('2^{' + n + '} = ' + Math.pow(2, n)) + ' stereoisomers.',
-          meta: { kind: kind, py: "struct('" + mol[1] + "').count('chirality-centers')" } });
-      }
-      return molq({ smiles: mol[1], name: mol[0], what: 'chirality-centers', prompt: 'Click every chirality center in ' + mol[0] + '.',
-        hints: ['Check each $sp^3$ atom: does it carry four different groups?', 'In a ring, compare the two paths around the ring from the atom: if they differ, they count as different groups.'],
-        why: gThere(n, 'chirality center', 'chirality centers', list) + ' ' + gCenterRule, meta: { kind: kind } });
-    }
-    const want = kind === 'R centers' ? 'R' : 'S', mol = gPick(r, 'U8-03', gStereo), cs = gCenters(mol[1]), hit = cs.filter(function (c) { return c.desc === want; });
-    if (cs.length < 2 || !hit.length || cs.length !== facts(mol[1]).n('chirality-centers')) again();
-    return molq({ smiles: mol[1], name: gStereoName(mol, cs.length), what: want.toLowerCase() + '-centers', all: true,
-      prompt: 'This stereoisomer of ' + mol[0] + ' has ' + cs.length + ' chirality centers. Click every one that has the ' + want + ' configuration.', hints: gCipHints,
-      why: 'Of the ' + cs.length + ' centers, ' + hit.length + (hit.length === 1 ? ' is ' : ' are ') + want + ' and ' + (cs.length - hit.length) + (cs.length - hit.length === 1 ? ' is ' : ' are ') + (want === 'R' ? 'S' : 'R') +
-        '. At each center, rank the four groups by atomic number at the first point of difference, look with the lowest-priority group pointing away from you, and read priorities 1 to 2 to 3: clockwise is R and counterclockwise is S.' +
-        (cs.length === 2 && cs[0].at !== cs[1].at ? ' ' + cs.map(function (c) { return gCap(c.at) + ' is ' + c.desc + '.'; }).join(' ') : ''),
-      meta: { kind: kind } });
-  };
-
-  // proton splitting patterns: [the protons, their neighbors, the number of lines]
-  const gSplit = [['the $\\text{CH}_3$ protons of an ethyl group, $\\text{CH}_3\\text{CH}_2\\text{–O–}$', 'two equivalent protons on the next carbon', 3], ['the $\\text{CH}_2$ protons of an ethyl group, $\\text{CH}_3\\text{CH}_2\\text{–O–}$', 'three equivalent protons on the next carbon', 4],
-    ['the CH proton of an isopropyl group, $(\\text{CH}_3)_2\\text{CH–O–}$', 'six equivalent protons on the two neighboring carbons', 7], ['the $\\text{CH}_3$ protons of an isopropyl group, $(\\text{CH}_3)_2\\text{CH–O–}$', 'one proton on the next carbon', 2],
-    ['the $\\text{CH}_3$ protons of a methyl ketone, $\\text{CH}_3\\text{C(=O)–}$', 'no protons on the next carbon', 1], ['the nine protons of a tert-butyl group, $(\\text{CH}_3)_3\\text{C–}$', 'no protons on the next carbon', 1],
-    ['the $\\text{OCH}_3$ protons of a methyl ester, $\\text{–C(=O)OCH}_3$', 'no protons on the next atom', 1], ['the CH proton of $\\text{CH}_3\\text{CHCl}_2$', 'three equivalent protons on the next carbon', 4],
-    ['the $\\text{CH}_3$ protons of $\\text{CH}_3\\text{CHCl}_2$', 'one proton on the next carbon', 2], ['the $\\text{CH}_2$ protons of $\\text{ClCH}_2\\text{CHCl}_2$', 'one proton on the next carbon', 2],
-    ['the CH proton of $\\text{ClCH}_2\\text{CHCl}_2$', 'two equivalent protons on the next carbon', 3], ['the CH proton of 2-bromopropane, $\\text{CH}_3\\text{CHBrCH}_3$', 'six equivalent protons on the two neighboring carbons', 7],
-    ['the central $\\text{CH}_2$ protons of 1,3-dichloropropane, $\\text{ClCH}_2\\text{CH}_2\\text{CH}_2\\text{Cl}$', 'four equivalent protons on the two neighboring carbons', 5], ['the $\\text{CH}_3$ protons of methylbenzene, $\\text{C}_6\\text{H}_5\\text{CH}_3$', 'no protons on the next carbon', 1]];
-  const gNoCarbonNMR = ['N,N-dimethylformamide'];      // slow rotation about the amide bond makes its two methyl groups different
-
-  // the carbon-13 signals of a compound in words, for a solution
-  const gSignals = function (F) {
-    const p = [];
-    if (F.ch3) p.push(F.ch3 + ' from $\\text{CH}_3$ carbons');
-    if (F.ch2) p.push(F.ch2 + ' from $\\text{CH}_2$ carbons');
-    if (F.ch) p.push(F.ch + ' from CH carbons');
-    if (F.c) p.push(F.c + ' from carbons with no hydrogens');
-    return gList(p);
-  };
-
-  // C15-01 NMR spectroscopy
-  G['C15-01'] = function (r) {
-    const kind = r.pick(['carbon signals', 'carbon signals', 'chemical shift', 'frequency', 'lines', 'unsaturation']);
-    if (kind === 'unsaturation') return gDoU(r, kind, false);
-    if (kind === 'carbon signals') {
-      const mol = gPick(r, 'C15-01', gMols), F = facts(mol[1]);
-      // only compounds whose count is the same by any textbook's rule: no two carbons of the same constitution in different surroundings
-      // (the two CH3 on C2 of 2-methylbut-2-ene), which the reused lesson does not teach
-      if (F.unsure || !F.plain || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || F.carbons < 3 || F.carbons > 10) again();
-      return num({ prompt: 'How many signals does the carbon-13 NMR spectrum of ' + mol[0] + ' show? ' + draw(mol[1], mol[0]),
-        answer: F.differentCarbons, hints: ['Each different kind of carbon gives one signal.', 'Carbons that a symmetry operation of the molecule swaps are the same kind and share a signal.'],
-        why: gCap(mol[0]) + ' has ' + F.carbons + ' carbons in ' + F.differentCarbons + ' different environments' + (F.differentCarbons < F.carbons ? ', because symmetry makes some of them equivalent' : ', with no two equivalent') + ': ' + gSignals(F) + '.',
-        meta: { kind: kind, py: "struct('" + mol[1] + "').different_carbons" } });
-    }
-    if (kind === 'chemical shift' || kind === 'frequency') {
-      const mhz = r.pick([60, 90, 200, 300, 400, 500, 600]), hz = Math.round(r.int(50, 1000) / 100 * mhz), ppm = hz / mhz;
-      if (kind === 'chemical shift') {
-        return num({ prompt: 'On a ' + mhz + ' MHz spectrometer a proton resonates ' + hz + ' Hz downfield from TMS. What is its chemical shift in ppm?' + gDP2,
-          answer: ppm, dp: 2, unit: 'ppm', hints: ['Chemical shift in ppm is the shift in Hz divided by the spectrometer frequency in MHz.'],
-          why: tex('\\delta = \\dfrac{' + hz + '\\ \\text{Hz}}{' + mhz + '\\ \\text{MHz}} = ' + fx(ppm, 2)) + ' ppm.',
-          meta: { kind: kind, py: 'chem.nmr_ppm(' + hz + ', ' + mhz + ')' } });
-      }
-      const d = roundTo(ppm, 2), mhz2 = r.pick([60, 90, 200, 300, 400, 500, 600].filter(function (x) { return x !== mhz; }));
-      return num({ prompt: 'A proton has a chemical shift of ' + tex('\\delta\\ ' + fx(d, 2)) + '. How far from TMS, in Hz, does it resonate on a ' + mhz2 + ' MHz spectrometer?' + gSF3,
-        answer: d * mhz2, sf: 3, unit: 'Hz', hints: ['The shift in Hz is the chemical shift in ppm times the spectrometer frequency in MHz.', 'The chemical shift in ppm does not depend on the spectrometer; the shift in Hz does.'],
-        why: tex(fx(d, 2) + '\\ \\text{ppm} \\times ' + mhz2 + '\\ \\text{MHz} = ' + tsg(d * mhz2, 3)) + ' Hz.',
-        meta: { kind: kind, py: 'chem.nmr_hz(' + d + ', ' + mhz2 + ')' } });
-    }
-    const sp = r.pick(gSplit);
-    return num({ prompt: 'In a proton NMR spectrum, how many lines does the signal of ' + sp[0] + ' show? Take neighboring protons three bonds away as the only ones that split it.',
-      answer: sp[2], hints: ['Count the equivalent protons on the neighboring carbons.', 'With $n$ equivalent neighbors the signal has $n + 1$ lines.'],
-      why: 'These protons have ' + sp[1] + ', so the signal has ' + tex((sp[2] - 1) + ' + 1 = ' + sp[2]) + ' line' + (sp[2] > 1 ? 's' : '') + (sp[2] === 1 ? ': a singlet.' : '.'),
-      meta: { kind: kind, py: (sp[2] - 1) + ' + 1' } });
-  };
-
-  // descriptions that add up to a number of degrees of unsaturation: [text, count, elements it needs, carbons it needs]
-  const gDoUParts = [['no rings and no multiple bonds', 0, '', 1], ['one ring and no multiple bonds', 1, '', 3], ['one C=C double bond and no rings', 1, '', 2], ['one C=O double bond and no rings', 1, 'O', 1],
-    ['one ring and one C=O double bond', 2, 'O', 4], ['one C≡C triple bond and no rings', 2, '', 2], ['two C=O double bonds and no rings', 2, 'OO', 2], ['one C≡N triple bond and no rings', 2, 'N', 2],
-    ['two rings and one C=C double bond', 3, '', 5], ['one C≡N triple bond and one ring', 3, 'N', 4], ['three rings and no multiple bonds', 3, '', 6], ['a benzene ring and nothing else unsaturated', 4, '', 6],
-    ['a benzene ring and one C=O double bond', 5, 'O', 7], ['a benzene ring and one other ring', 5, '', 9], ['a benzene ring and one C≡N triple bond', 6, 'N', 7], ['a benzene ring and two C=O double bonds', 6, 'OO', 8],
-    ['a naphthalene ring system (two fused benzene rings)', 7, '', 10]];
-  const gCompoundsU7 = function () { return gMols.filter(function (x) { const F = facts(x[1]); return F.carbons >= 3 && F.carbons <= 12; }); };
-
-  // U7-01 the strategy of structure determination: formulas, hydrogen deficiency and the nitrogen rule
-  G['U7-01'] = function (r) {
-    const kind = r.pick(['from a formula', 'from a formula', 'from a structure', 'what it could be', 'nitrogen rule']);
-    if (kind === 'from a formula') return gDoU(r, kind, true);
-    if (kind === 'from a structure') {
-      const mol = gPick(r, 'U7-01', gCompoundsU7()), F = facts(mol[1]);
-      return num({ prompt: 'How many degrees of unsaturation does ' + mol[0] + ' have? Count them from the structure. ' + draw(mol[1], mol[0]),
-        answer: F.unsaturation, hints: ['Each ring counts one. Each double bond counts one, and each triple bond two.', 'A benzene ring counts four: one ring and three double bonds.'],
-        why: 'Counting rings and pi bonds in the structure gives ' + F.unsaturation + '. The formula, ' + tex(tf(F.formula)) + ', gives the same number.',
-        meta: { kind: kind, py: "chem.unsaturation('" + F.formula + "')" } });
-    }
-    if (kind === 'what it could be') {
-      const right = r.pick(gDoUParts), d = right[1], c = right[3] + r.int(0, 4), o = (right[2].match(/O/g) || []).length + r.int(0, 1), n = (right[2].match(/N/g) || []).length, h = 2 * c + 2 + n - 2 * d;
-      if (h < 2) again();
-      const wrong = r.shuffle(gDoUParts.filter(function (p) { return p[1] !== d; })).slice(0, 3);
-      const f = gHill({ C: c, H: h, N: n, O: o });
-      return mc(r, { prompt: 'A compound has the formula ' + tex(tf(f)) + '. Which description is consistent with its number of degrees of unsaturation?',
-        right: gCap(right[0]), wrong: wrong.map(function (p) { return gCap(p[0]); }),
-        hints: ['Work out the degrees of unsaturation from the formula: ' + tex('(2c + 2 + n - h - x)/2') + '.', 'A ring or a double bond counts one, a triple bond two, and a benzene ring four.'],
-        why: 'The formula gives ' + tex('\\dfrac{2(' + c + ') + 2 + ' + n + ' - ' + h + '}{2} = ' + d) + ' degree' + (d === 1 ? '' : 's') + ' of unsaturation. Only "' + right[0] + '" adds up to ' + d + ': the others give ' +
-          gList(wrong.map(function (p) { return String(p[1]); })) + '.',
+    if (kind === 'ratio') {
+      const m1 = r.step(4.2, 6.6, 0.1), dm = r.pick([0.8, 1.2, 1.4, 1.6, 1.8, 2.2, 2.4]), m2 = roundTo(m1 + dm, 1), k = Math.pow(10, 1.5 * dm);
+      const wrong = [Math.pow(10, dm), dm * 32, k * k / 10 > k * 1.3 ? k * 3.2 : k * 2].map(function (x) { return Number(x.toPrecision(2)); }), right = Number(k.toPrecision(2));
+      if (!spread(wrong.concat([right]), 0.15)) again();
+      return mc(r, { prompt: 'Two earthquakes have moment magnitudes of ' + fx(m1, 1) + ' and ' + fx(m2, 1) + '. About how many times as much energy did the larger one release?',
+        right: 'About ' + right.toLocaleString('en-US') + ' times', wrong: wrong.map(function (x) { return 'About ' + x.toLocaleString('en-US') + ' times'; }),
+        hints: ['One step of magnitude is not ten times the energy; it is ten times the size of the ground motion on a seismogram.', 'Energy grows by ' + tex('10^{1.5}') + ', about 32, for each whole step, so raise 10 to 1.5 times the difference.'],
+        why: tex('10^{1.5 \\times ' + fx(dm, 1) + '} = ' + right.toLocaleString('en-US').replace(/,/g, '{,}')) + '. The motion of the needle would be larger by ' + tex('10^{' + fx(dm, 1) + '} = ' + wrong[0].toLocaleString('en-US').replace(/,/g, '{,}')) + ' times, which is a different question.',
         meta: { kind: kind } });
     }
-    const c = r.int(3, 12), o = r.int(0, 3), n = r.int(0, 3), d = r.int(0, 5), h = 2 * c + 2 + n - 2 * d;
-    if (h < Math.max(2, Math.ceil(c / 2))) again();
-    const mass = 12 * c + h + 14 * n + 16 * o, odd = mass % 2 === 1;
-    const opts = ['An odd number of nitrogen atoms', 'An even number of nitrogen atoms, which may be zero', 'Exactly two nitrogen atoms', 'Nothing: the nitrogen rule needs the formula first'];
-    return mc(r, { prompt: 'A compound that contains only C, H, N and O gives a molecular ion at ' + tex('m/z\\ ' + mass) + '. What does the nitrogen rule say about it?',
-      right: odd ? opts[0] : opts[1], wrong: opts.filter(function (x, i) { return i !== (odd ? 0 : 1); }),
-      hints: ['Carbon and oxygen have even masses and even valences; hydrogen has an odd mass and an odd valence.', 'Nitrogen is the odd one out: an even mass with an odd valence.', 'An odd molecular mass means an odd number of nitrogens.'],
-      why: 'The molecular ion has an ' + (odd ? 'odd' : 'even') + ' mass, so the compound has an ' + (odd ? 'odd' : 'even') + ' number of nitrogen atoms' + (odd ? '.' : ', which includes none at all.') + ' One formula that fits is ' + tex(tf(gHill({ C: c, H: h, N: n, O: o }))) + '.',
-      meta: { kind: kind } });
+    const L = r.pick([12, 15, 18, 24, 30, 40, 55, 70, 90, 120, 160]), W = r.pick([8, 10, 12, 14, 15, 16]), D = r.step(0.3, 5.5, 0.1), mu = r.pick([30, 32, 33]);
+    if (D > 0.3 + L / 18 || D < L / 60) again();                       // slip grows with the length of the break
+    const M0 = E().seismicMoment(L * W, D, mu * 1e9), Mw = E().momentMagnitude(M0);
+    if (kind === 'slip') {
+      const m = roundTo(Mw, 1), s = Math.pow(10, 1.5 * m + 9.1) / (mu * 1e9 * L * W * 1e6);
+      return num({ prompt: 'Aftershocks show that an earthquake of moment magnitude ' + fx(m, 1) + ' broke a patch of fault ' + L + ' km long and ' + W + ' km deep. Take a rigidity of ' + mu + ' GPa and ' + tex('M_w = \\tfrac{2}{3}(\\log_{10} M_0 - 9.1)') + ' with ' + tex('M_0') +
+        ' in N m. How far did the fault slip on average? Answer in meters to two significant figures.',
+        answer: s, sf: 2, unit: 'm', hints: ['Turn the magnitude back into a moment first: ' + tex('M_0 = 10^{1.5 M_w + 9.1}') + '.', 'Then ' + tex('\\bar{D} = M_0/(\\mu A)') + ', with the area in square meters.'],
+        why: tex('M_0 = 10^{' + fx(1.5 * m + 9.1, 2) + '} = ' + tsg(Math.pow(10, 1.5 * m + 9.1), 3)) + ' N m. The area is ' + tex(L + ' \\times ' + W + '\\ \\text{km}^2 = ' + tsg(L * W * 1e6, 3)) + ' m². So ' + tex('\\bar{D} = \\dfrac{' + tsg(Math.pow(10, 1.5 * m + 9.1), 3) + '}{(' + tsg(mu * 1e9, 2) + ')(' + tsg(L * W * 1e6, 3) + ')} = ' + sg(s, 2)) + ' m.',
+        meta: { kind: kind, py: '10 ** (1.5 * ' + m + ' + 9.1) / (' + mu + 'e9 * ' + L + 'e3 * ' + W + 'e3)' } });
+    }
+    const story = 'An earthquake slipped a fault by ' + fx(D, 1) + ' m on average over a patch ' + L + ' km long and ' + W + ' km deep. The rock has a rigidity of ' + mu + ' GPa. ';
+    if (kind === 'moment') return num({ prompt: story + 'Find the seismic moment in N m, to three significant figures. Type a power of ten as 1.23e19.',
+      answer: M0, sf: 3, unit: 'N m', hints: ['The moment is rigidity times area times slip: ' + tex('M_0 = \\mu A \\bar{D}') + '.', 'Put everything in meters and pascals: 1 km² is ' + tex('10^6') + ' m² and 1 GPa is ' + tex('10^9') + ' Pa.'],
+      why: tex('M_0 = (' + tsg(mu * 1e9, 2) + ')(' + tsg(L * 1e3, 3) + ' \\times ' + tsg(W * 1e3, 3) + ')(' + fx(D, 1) + ') = ' + tsg(M0, 3)) + ' N m, which is a moment magnitude of ' + fx(Mw, 1) + '.',
+      meta: { kind: kind, py: mu + 'e9 * ' + L * W + 'e6 * ' + D } });
+    return num({ prompt: story + 'Use ' + tex('M_0 = \\mu A \\bar{D}') + ' and ' + tex('M_w = \\tfrac{2}{3}(\\log_{10} M_0 - 9.1)') + ', with ' + tex('M_0') + ' in N m. What was the moment magnitude? Answer to one decimal place.',
+      answer: Mw, dp: 1, tol: 0.1, unit: '', hints: ['Find the moment in N m first, with lengths in meters and the rigidity in pascals.', 'Then take the logarithm, subtract 9.1 and multiply by two thirds.'],
+      why: tex('M_0 = (' + tsg(mu * 1e9, 2) + ')(' + tsg(L * W * 1e6, 3) + ')(' + fx(D, 1) + ') = ' + tsg(M0, 3)) + ' N m, and ' + tex('M_w = \\tfrac{2}{3}(' + fx(Math.log10(M0), 2) + ' - 9.1) = ' + fx(Mw, 1)) + '.',
+      meta: { kind: kind, py: 'earth.moment_magnitude(earth.seismic_moment(' + L * W + ', ' + D + ', rigidity=' + mu + 'e9))' } });
   };
 
-  // masses of the lightest isotopes in u, as the prompts print them
-  const gIso = { C: ['^{12}\\text{C}', 12.000000], H: ['^{1}\\text{H}', 1.007825], N: ['^{14}\\text{N}', 14.003074], O: ['^{16}\\text{O}', 15.994915], S: ['^{32}\\text{S}', 31.972071], Cl: ['^{35}\\text{Cl}', 34.968853], Br: ['^{79}\\text{Br}', 78.918338] };
-  const gIsoText = function (els) { return gList(els.map(function (e) { return tex(gIso[e][0] + ' = ' + gIso[e][1].toFixed(6)); })) + ' u'; };
-  const gExact = function (f) { const cnt = CH().parseFormula(f); return Object.keys(cnt).reduce(function (t, e) { if (!gIso[e]) again(); return t + cnt[e] * gIso[e][1]; }, 0); };
-  // formulas that share a nominal mass
-  const gIsobars = [['C3H6O', 'C2H2O2', 'C4H10', 'C2H6N2'], ['C4H8O', 'C3H4O2', 'C5H12', 'C3H8N2'], ['C5H10O', 'C4H6O2', 'C6H14', 'C4H10N2'], ['C6H12O', 'C5H8O2', 'C7H16', 'C5H12N2', 'C4H4O3'],
-    ['C7H8O', 'C6H4O2', 'C8H12', 'C6H8N2'], ['C8H10O', 'C7H6O2', 'C7H10N2', 'C9H14', 'C4H10O4'], ['C8H8O2', 'C9H12O', 'C10H16', 'C7H8N2O', 'C5H12O4'], ['C9H10O2', 'C10H14O', 'C8H6O3', 'C11H18', 'C9H14N2'],
-    ['C10H12O', 'C9H8O2', 'C11H16', 'C9H12N2']];
-
-  // U7-02 mass spectrometry: the molecular ion, isotope patterns and accurate masses
-  G['U7-02'] = function (r) {
-    const kind = r.pick(['monoisotopic mass', 'M+2 height', 'M+1 height', 'carbons from M+1', 'formula from mass']);
-    if (kind === 'monoisotopic mass') {
-      const mol = gPick(r, 'U7-02', gCompoundsU7()), f = facts(mol[1]).formula, cnt = CH().parseFormula(f), els = ['C', 'H', 'N', 'O', 'S', 'Cl', 'Br'].filter(function (e) { return cnt[e]; }), mass = gExact(f);
-      if (Math.abs(mass - CH().monoisotopicMass(f)) > 2e-5) throw new Error('monoisotopic mass of ' + f);
-      return num({ prompt: 'Calculate the monoisotopic mass of ' + mol[0] + ', ' + tex(tf(f)) + ': the mass of a molecule built from the lightest isotope of each element. Use ' + gIsoText(els) + '. Give your answer to four decimal places.',
-        answer: mass, dp: 4, tol: half(4), unit: 'u', hints: ['Multiply the mass of each isotope by the number of atoms of that element, then add.', 'Keep all the decimal places until the end: accurate masses are compared in the fourth decimal place.'],
-        why: tex(els.map(function (e) { return cnt[e] + '(' + gIso[e][1].toFixed(6) + ')'; }).join(' + ') + ' = ' + fx(mass, 4)) + ' u. The average molar mass, ' + fx(mm(f), 2) + ' g/mol, is larger because it includes the heavier isotopes.',
-        meta: { kind: kind, py: "chem.monoisotopic_mass('" + f + "')" } });
+  G['S7-07'] = function (r) {
+    const kind = r.pick(['free air', 'Bouguer slab', 'latitude', 'Bouguer anomaly', 'height error']);
+    const h = r.step(24, 880, 1), rho = r.pick([2.2, 2.35, 2.5, 2.67, 2.67, 2.8]);
+    if (kind === 'free air') return num({ prompt: 'A gravity station stands ' + h + ' m above the level the survey is reduced to. Gravity falls by 0.3086 mGal for each meter of height. What free-air correction, in mGal, must be added to its reading? Answer to one decimal place.',
+      answer: 0.3086 * h, dp: 1, unit: 'mGal', hints: ['The station is farther from the center of Earth than the reference level, so it reads too low.', 'Multiply the height by the rate for one meter.'],
+      why: tex('0.3086 \\times ' + h + ' = ' + fx(0.3086 * h, 1)) + ' mGal, added because gravity up there is weaker. It says nothing yet about the rock between the station and the level.', meta: { kind: kind, py: '0.3086 * ' + h } });
+    if (kind === 'Bouguer slab') return num({ prompt: 'A gravity station stands ' + h + ' m above the reference level on rock with a density of ' + fx(rho, 2) + ' g/cm³. The pull of a wide slab is ' + tex('0.04193\\,\\rho h') + ' mGal, with ' + tex('\\rho') + ' in g/cm³ and ' + tex('h') +
+      ' in meters. What does the slab under the station add to the reading, in mGal? Answer to one decimal place.',
+      answer: 0.04193 * rho * h, dp: 1, unit: 'mGal', hints: ['Rock between the station and the level pulls down on the meter and makes it read higher.', 'Multiply the three numbers.'],
+      why: tex('0.04193 \\times ' + fx(rho, 2) + ' \\times ' + h + ' = ' + fx(0.04193 * rho * h, 1)) + ' mGal. This is what the Bouguer correction subtracts; it is about a third as large as the free-air correction, and of the opposite sign.',
+      meta: { kind: kind, py: '0.04193 * ' + rho + ' * ' + h } });
+    if (kind === 'latitude') {
+      const la = r.int(18, 68), km = r.step(0.8, 24, 0.1), c = 0.812 * Math.sin(2 * E().rad(la)) * km, north = r.int(0, 1) === 1;
+      return num({ prompt: 'A survey in the Northern Hemisphere near latitude ' + la + '° has a station ' + fx(km, 1) + ' km ' + (north ? 'north' : 'south') + ' of the base. Normal gravity grows northward by ' + tex('0.812\\sin 2\\varphi') +
+        ' mGal per kilometer. By how much does latitude alone make the station read ' + (north ? 'higher' : 'lower') + ' than the base, in mGal? Give a positive number to two decimal places.',
+        answer: c, dp: 2, unit: 'mGal', hints: ['Only the distance along the meridian matters, not east or west.', 'Double the latitude before you take the sine.'],
+        why: tex('0.812 \\sin(2 \\times ' + la + '^\\circ) \\times ' + fx(km, 1) + ' = ' + fx(c, 2)) + ' mGal. The correction ' + (north ? 'subtracts' : 'adds') + ' it, so that the two stations can be compared as if they stood on one parallel.',
+        meta: { kind: kind, py: '0.812 * math.sin(math.radians(2 * ' + la + ')) * ' + km } });
     }
-    if (kind === 'M+2 height') {
-      const nCl = r.int(0, 3), nBr = r.int(0, 2);
-      if (nCl + nBr === 0 || nCl + nBr > 3) again();
-      const ratio = 100 * (nCl * 24.2 / 75.8 + nBr * 49.3 / 50.7);
-      const has = gList([nCl ? (nCl === 1 ? 'one chlorine atom' : ['', '', 'two', 'three'][nCl] + ' chlorine atoms') : '', nBr ? (nBr === 1 ? 'one bromine atom' : 'two bromine atoms') : ''].filter(function (x) { return x; }));
-      const ab = gList([nCl ? 'chlorine is 75.8% $^{35}\\text{Cl}$ and 24.2% $^{37}\\text{Cl}$' : '', nBr ? 'bromine is 50.7% $^{79}\\text{Br}$ and 49.3% $^{81}\\text{Br}$' : ''].filter(function (x) { return x; }));
-      const terms = [nCl ? nCl + ' \\times \\dfrac{24.2}{75.8}' : '', nBr ? nBr + ' \\times \\dfrac{49.3}{50.7}' : ''].filter(function (x) { return x; }).join(' + ');
-      return num({ prompt: 'A molecule contains ' + has + ' and no other element with an abundant heavy isotope. Taking the M peak as 100, find the height of the M+2 peak. In nature, ' + ab + '.' + gSF3,
-        answer: ratio, sf: 3, hints: ['The M peak comes from molecules in which every halogen atom is the light isotope.', 'The M+2 peak comes from molecules with exactly one heavy halogen atom, which can sit at any of the halogen positions.',
-          'For each halogen atom, add the ratio of heavy to light abundance.'],
-        why: 'Each halogen atom adds the ratio of its heavy to its light isotope: ' + tex('100 \\times \\left(' + terms + '\\right) = ' + tsg(ratio, 3)) + '.' +
-          (nCl === 1 && !nBr ? ' One chlorine gives the familiar 3 to 1 pair of peaks.' : nBr === 1 && !nCl ? ' One bromine gives the familiar pair of nearly equal peaks.' : ''),
-        meta: { kind: kind, py: '100 * (' + nCl + ' * 24.2 / 75.8 + ' + nBr + ' * 49.3 / 50.7)' } });
+    if (kind === 'height error') {
+      const e = r.step(0.2, 3, 0.1), net = 0.3086 - 0.04193 * rho;
+      return num({ prompt: "A surveyor's height for a gravity station is wrong by " + fx(e, 1) + ' m. The free-air correction is 0.3086 mGal per meter, and the Bouguer correction is ' + tex('0.04193\\,\\rho') + ' mGal per meter with ' + tex('\\rho = ' + fx(rho, 2)) +
+        ' g/cm³ and the opposite sign. How large an error does this leave in the Bouguer anomaly, in mGal? Answer to two decimal places.',
+        answer: net * e, dp: 2, unit: 'mGal', hints: ['The two corrections pull in opposite directions, so the errors partly cancel.', 'Subtract the Bouguer rate from the free-air rate, then multiply by the error in height.'],
+        why: tex('(0.3086 - 0.04193 \\times ' + fx(rho, 2) + ') \\times ' + fx(e, 1) + ' = ' + fx(net, 4) + ' \\times ' + fx(e, 1) + ' = ' + fx(net * e, 2)) + ' mGal. A buried channel may give no more than a few tenths of a mGal, which is why heights are measured to centimeters.',
+        meta: { kind: kind, py: '(0.3086 - 0.04193 * ' + rho + ') * ' + e } });
     }
-    if (kind === 'M+1 height') {
-      const n = r.int(3, 30);
-      return num({ prompt: 'Estimate the height of the M+1 peak, taking the M peak as 100, for a compound with ' + n + ' carbon atoms. Count only carbon-13, which is 1.1% of natural carbon. Give your answer to one decimal place.',
-        answer: 1.1 * n, dp: 1, hints: ['Each carbon atom has a 1.1% chance of being carbon-13.', 'The M+1 peak is about 1.1% of M for every carbon in the molecule.'],
-        why: tex(n + ' \\times 1.1 = ' + fx(1.1 * n, 1)) + '. Hydrogen, nitrogen and oxygen add only a little more.',
-        meta: { kind: kind, py: '1.1 * ' + n } });
-    }
-    if (kind === 'carbons from M+1') {
-      const n = r.int(4, 24), m1 = roundTo(1.1 * n + r.int(-2, 2) / 10, 1);
-      if (Math.abs(m1 / 1.1 - n) > 0.3) again();
-      return num({ prompt: 'In a mass spectrum the M peak has height 100 and the M+1 peak has height ' + fx(m1, 1) + '. Taking 1.1 per carbon atom and ignoring other elements, how many carbon atoms does the molecule contain?',
-        answer: n, hints: ['The M+1 peak is about 1.1% of M for every carbon in the molecule.', 'Divide the M+1 height by 1.1 and round to a whole number.'],
-        why: tex(fx(m1, 1) + ' / 1.1 = ' + fx(m1 / 1.1, 1)) + ', so the molecule has ' + n + ' carbon atoms.',
-        meta: { kind: kind, py: 'round(' + m1 + ' / 1.1)' } });
-    }
-    const set = r.pick(gIsobars), right = r.pick(set), others = r.shuffle(set.filter(function (f) { return f !== right; })).slice(0, 3), all = [right].concat(others);
-    const masses = all.map(gExact), nominal = Math.round(masses[0]);
-    if (masses.some(function (m) { return Math.round(m) !== nominal; }) || !spread(masses, 5e-5)) throw new Error('isobar set ' + set.join(' '));
-    const els = ['C', 'H', 'N', 'O'].filter(function (e) { return all.some(function (f) { return CH().parseFormula(f)[e]; }); });
-    return mc(r, { prompt: 'An accurate mass measurement gives a molecular ion at ' + tex('m/z\\ ' + fx(masses[0], 4)) + '. Which formula fits? Use ' + gIsoText(els) + '.',
-      right: tex(tf(right)), wrong: others.map(function (f) { return tex(tf(f)); }),
-      hints: ['All four formulas have the same whole-number mass, ' + nominal + '. They differ in the decimal places.', 'Work out the monoisotopic mass of each formula to four decimal places and compare.',
-        'Hydrogen lies a little above a whole number and oxygen a little below, so a formula rich in hydrogen has the larger mass.'],
-      why: 'The monoisotopic masses are ' + gList(all.map(function (f, i) { return tex(tf(f) + '\\ ' + fx(masses[i], 4)); })) + '. Only ' + tex(tf(right)) + ' matches ' + fx(masses[0], 4) + '.',
-      meta: { kind: kind } });
+    const gn = r.step(979600, 981200, 0.1), an = r.step(-140, 45, 0.1), fa = 0.3086 * h, bs = 0.04193 * rho * h, go = roundTo(gn + an - fa + bs, 1), ans = go - gn + fa - bs;
+    return num({ prompt: 'A station ' + h + ' m above sea level reads ' + tex(fx(go, 1).replace(/(\d)(\d{3}\.)/, '$1{,}$2')) + ' mGal. Normal gravity at its latitude is ' + tex(fx(gn, 1).replace(/(\d)(\d{3}\.)/, '$1{,}$2')) + ' mGal. The free-air correction is 0.3086 mGal per meter and the Bouguer correction ' + tex('0.04193\\,\\rho') +
+      ' mGal per meter, for rock of ' + fx(rho, 2) + ' g/cm³. Find the simple Bouguer anomaly in mGal, to one decimal place. It may be negative.',
+      answer: ans, dp: 1, unit: 'mGal', hints: ['Reading minus normal gravity, plus the free-air correction, minus the Bouguer correction.', 'The free-air correction is ' + fx(fa, 1) + ' mGal.'],
+      why: tex(fx(go - gn, 1) + ' + ' + fx(fa, 1) + ' - ' + fx(bs, 1) + ' = ' + fx(ans, 1)) + ' mGal. ' + (ans < -30 ? 'Large negative values are usual over mountains, whose light roots replace mantle.' : ans < 5 ? 'A value this near zero says that the rock below is close to what the reduction assumed.' : 'A positive value points to denser rock below than the reduction assumed.'),
+      meta: { kind: kind, py: '(' + go + ' - ' + gn + ') + ' + h + ' * (0.3086 - 0.04193 * ' + rho + ')' } });
   };
 
-  const gDept = { 'methyl-carbons': ['every $\\text{CH}_3$ carbon', 'A $\\text{CH}_3$ carbon gives a positive peak in DEPT-135 and no peak in DEPT-90.', 'CH3'],
-    'methylene-carbons': ['every carbon that gives a negative peak in a DEPT-135 spectrum', 'Only $\\text{CH}_2$ carbons point down in DEPT-135.', 'CH2'],
-    'methine-carbons': ['every carbon that gives a peak in a DEPT-90 spectrum', 'Only CH carbons appear in DEPT-90. Aromatic CH carbons count.', 'CH'],
-    'carbons-without-hydrogens': ['every carbon that is missing from all the DEPT spectra', 'A carbon with no hydrogens on it gives a signal in the ordinary carbon-13 spectrum and none in any DEPT spectrum.', 'C'] };
-
-  // U7-08 carbon-13 NMR and DEPT
-  G['U7-08'] = function (r) {
-    const kind = r.pick(['signals', 'signals', 'DEPT click', 'DEPT click', 'DEPT-135 negative', 'DEPT-90']);
-    const mol = gPick(r, 'U7-08', gMols), F = facts(mol[1]);
-    if (F.unsure || !F.plain || F.n('chirality-centers') !== 0 || gNoCarbonNMR.indexOf(mol[0]) >= 0 || F.carbons < 4) again();
-    if (kind === 'signals') {
-      return num({ prompt: 'How many signals does the proton-decoupled carbon-13 NMR spectrum of ' + mol[0] + ' show? ' + draw(mol[1], mol[0]),
-        answer: F.differentCarbons, hints: ['Each different kind of carbon gives one signal, whatever the number of hydrogens on it.', 'Look for a mirror plane or an axis: carbons that it swaps share a signal.'],
-        why: gCap(mol[0]) + ' has ' + F.carbons + ' carbons in ' + F.differentCarbons + ' different environments' + (F.differentCarbons < F.carbons ? ', because symmetry makes some of them equivalent' : ', with no two equivalent') + ': ' + gSignals(F) + '.',
-        meta: { kind: kind, py: "struct('" + mol[1] + "').different_carbons" } });
+  G['S7-08'] = function (r) {
+    const kind = r.pick(['root', 'crust under a range', 'seafloor depth', 'seafloor age', 'erosion']);
+    const rc = r.step(2700, 2850, 10), rm = r.pick([3250, 3300, 3300, 3350]), h = r.step(0.8, 5.2, 0.1), root = E().isostaticRoot(h, rc, rm);
+    const rocks = 'Take ' + rc + ' kg/m³ for the crust and ' + rm + ' kg/m³ for the mantle.';
+    if (kind === 'root') return num({ prompt: 'A mountain range stands ' + fx(h, 1) + ' km above a plain at sea level and is in isostatic balance. ' + rocks + ' How far does its root reach below the base of the crust under the plain? Answer in kilometers to one decimal place.',
+      answer: root, dp: 1, unit: 'km', hints: ['The extra crust, height and root together, weighs as much as the mantle the root has pushed aside.', tex('\\rho_c (h + r) = \\rho_m r') + ', so ' + tex('r = \\dfrac{h\\rho_c}{\\rho_m - \\rho_c}') + '.'],
+      why: tex('r = \\dfrac{' + fx(h, 1) + ' \\times ' + rc + '}{' + rm + ' - ' + rc + '} = ' + fx(root, 1)) + ' km, ' + fx(root / h, 1) + ' times the height of the range.', meta: { kind: kind, py: h + ' * ' + rc + ' / (' + rm + ' - ' + rc + ')' } });
+    if (kind === 'crust under a range') {
+      const H = r.int(30, 42), all = H + h + root;
+      return num({ prompt: 'The crust under a plain at sea level is ' + H + ' km thick. A plateau beside it stands ' + fx(h, 1) + ' km high and is in isostatic balance. ' + rocks + ' How thick is the crust of the plateau from top to bottom? Answer in kilometers to one decimal place.',
+        answer: all, dp: 1, unit: 'km', hints: ['Three parts add up: the height, the thickness under the plain and the root.', 'The root is ' + tex('h\\rho_c/(\\rho_m - \\rho_c)') + '.'],
+        why: 'The root is ' + tex('\\dfrac{' + fx(h, 1) + ' \\times ' + rc + '}{' + (rm - rc) + '} = ' + fx(root, 1)) + ' km, and ' + tex(fx(h, 1) + ' + ' + H + ' + ' + fx(root, 1) + ' = ' + fx(all, 1)) + ' km.', meta: { kind: kind, py: H + ' + ' + h + ' * ' + rm + ' / (' + rm + ' - ' + rc + ')' } });
     }
-    if (kind === 'DEPT click') {
-      const what = r.pick(Object.keys(gDept)), n = F.n(what);
-      if (!n) again();
-      return molq({ smiles: mol[1], name: mol[0], what: what, most: 0.7, all: true, prompt: 'In the structure of ' + mol[0] + ', click ' + gDept[what][0] + '.',
-        hints: ['Count the hydrogens on each carbon: a skeletal drawing leaves them out, so work them out from the bonds.', gDept[what][1]],
-        why: gDept[what][1] + ' ' + gThere(n, 'such carbon', 'such carbons', atomList(mol[1], what)), meta: { kind: kind + ': ' + gDept[what][2] } });
+    if (kind === 'seafloor depth') {
+      const t = r.int(3, 68), d = 2500 + 350 * Math.sqrt(t);
+      return num({ prompt: 'Seafloor younger than about 70 million years lies at a depth close to ' + tex('2500 + 350\\sqrt{t}') + ' meters, with ' + tex('t') + ' in millions of years. How deep is seafloor that is ' + t + ' million years old, before any sediment covers it? Answer in meters, to the nearest 10 m.',
+        answer: d, near: 10, unit: 'm', hints: ['The ridge crest, where the floor is new, stands at 2,500 m.', 'Take the square root of the age first.'],
+        why: tex('2500 + 350\\sqrt{' + t + '} = ' + fx(roundTo(d / 10, 0) * 10, 0)) + ' m. The floor sinks because the plate cools, thickens and shrinks, quickly at first and then more slowly.', meta: { kind: kind, py: '2500 + 350 * ' + t + ' ** 0.5' } });
     }
-    const neg = kind === 'DEPT-135 negative', n = neg ? F.ch2 : F.ch;
-    if (n === 0 && r.int(0, 2) > 0) again();
-    return num({ prompt: (neg ? 'How many signals point down (negative peaks) in the DEPT-135 spectrum of ' : 'How many signals appear in the DEPT-90 spectrum of ') + mol[0] + '? ' + draw(mol[1], mol[0]),
-      answer: n, hints: [neg ? 'Only $\\text{CH}_2$ carbons give negative peaks in DEPT-135.' : 'Only CH carbons appear in DEPT-90. Aromatic CH carbons count.', 'Equivalent carbons share one signal: count different environments, not atoms.'],
-      why: gCap(mol[0]) + ' has ' + F.differentCarbons + ' carbon signals: ' + gSignals(F) + '. ' + (neg ? 'The $\\text{CH}_2$ signals are the ones that point down in DEPT-135' : 'The CH signals are the ones that appear in DEPT-90') + ', so the answer is ' + n + '.',
-      meta: { kind: kind, py: "struct('" + mol[1] + "')." + (neg ? 'ch2_signals' : 'ch_signals') } });
+    if (kind === 'seafloor age') {
+      const d = r.step(3200, 5350, 10), t = Math.pow((d - 2500) / 350, 2);
+      return num({ prompt: 'Bare seafloor, clear of sediment, lies ' + d.toLocaleString('en-US') + ' m deep. For floor younger than about 70 million years the depth in meters is close to ' + tex('2500 + 350\\sqrt{t}') + ', with ' + tex('t') + ' in millions of years. How old is this floor? Answer in millions of years, to the nearest whole number.',
+        answer: t, dp: 0, unit: 'million years', hints: ['Subtract the depth of the ridge crest first: how far has this floor sunk?', 'Divide by 350, then square.'],
+        why: tex('\\sqrt{t} = \\dfrac{' + d + ' - 2500}{350} = ' + fx((d - 2500) / 350, 3)) + ', so ' + tex('t = ' + fx(t, 0)) + ' million years. ' + (t > 40 ? 'Old floor sinks so slowly that a small error in depth is a large error in age.' : 'Young floor sinks fast, so its depth is a good clock.'), meta: { kind: kind, py: '((' + d + ' - 2500) / 350) ** 2' } });
+    }
+    const e = r.step(0.8, 6, 0.1), low = 1000 * e * (1 - rc / rm);
+    return num({ prompt: 'Rivers strip ' + fx(e, 1) + ' km of rock from a wide highland, and the crust rises as its load goes. ' + rocks + ' When balance is restored, how much lower does the surface stand than before the erosion? Answer in meters, to the nearest 10 m.',
+      answer: low, near: 10, unit: 'm', hints: ['The mantle that flows in underneath must weigh as much as the rock that was carried away.', 'It lifts the surface by ' + tex('e\\rho_c/\\rho_m') + '. Subtract that from what was removed.'],
+      why: 'The highland rises by ' + tex(fx(e, 1) + ' \\times ' + rc + '/' + rm + ' = ' + fx(e * rc / rm, 2)) + ' km, so its surface ends ' + tex(fx(1000 * e, 0) + ' - ' + fx(1000 * e * rc / rm, 0) + ' = ' + fx(low, 0)) + ' m lower. Most of what erosion takes from the top is made up from below.',
+      meta: { kind: kind, py: '1000 * ' + e + ' * (' + rm + ' - ' + rc + ') / ' + rm } });
   };
-
-  // ---------- biochemistry (C16): amino acids, enzyme kinetics and inhibition ----------
-  // amino acids with the pKa values biochemistry tables give: [name, alpha-carboxyl, alpha-amino, side chain, 'acid' or 'base' for the side chain]
-  const gAA = [['glycine', 2.34, 9.60], ['alanine', 2.34, 9.69], ['valine', 2.32, 9.62], ['leucine', 2.36, 9.60], ['isoleucine', 2.36, 9.68], ['serine', 2.21, 9.15], ['threonine', 2.11, 9.62], ['phenylalanine', 1.83, 9.13],
-    ['methionine', 2.28, 9.21], ['proline', 1.99, 10.96], ['asparagine', 2.02, 8.80], ['glutamine', 2.17, 9.13], ['tryptophan', 2.38, 9.39],
-    ['aspartic acid', 1.88, 9.60, 3.65, 'acid'], ['glutamic acid', 2.19, 9.67, 4.25, 'acid'], ['histidine', 1.82, 9.17, 6.00, 'base'], ['lysine', 2.18, 8.95, 10.53, 'base'], ['arginine', 2.17, 9.04, 12.48, 'base']];
-  // ionizable side chains: [group, amino acid, pKa, charge of the protonated form]
-  const gSideChains = [['imidazole side chain', 'histidine', 6.00, 1], ['thiol side chain', 'cysteine', 8.18, 0], ['amino side chain', 'lysine', 10.53, 1], ['phenol side chain', 'tyrosine', 10.07, 0],
-    ['carboxyl side chain', 'glutamic acid', 4.25, 0], ['carboxyl side chain', 'aspartic acid', 3.65, 0]];
-  const gPKs = function (a) { return fx(a[1], 2) + ' (alpha-carboxyl)' + (a[3] != null ? ', ' : ' and ') + fx(a[2], 2) + ' (alpha-amino)' + (a[3] != null ? ' and ' + fx(a[3], 2) + ' (side chain)' : ''); };
-  const gChargeTex = function (z) { return z === 0 ? '$0$' : '$' + (z > 0 ? '+' : '-') + Math.abs(z) + '$'; };
-
-  // C16-01 amino acids and protein structure
-  G['C16-01'] = function (r) {
-    const kind = r.pick(['isoelectric point', 'isoelectric point', 'net charge', 'ratio of forms', 'fraction protonated']);
-    if (kind === 'isoelectric point') {
-      const a = r.pick(gAA), lo = a[4] === 'base' ? a[2] : a[1], hi = a[4] === 'acid' ? a[3] : a[4] === 'base' ? a[3] : a[2], pI = (lo + hi) / 2;
-      const why = a[4] === 'acid' ? 'The form with no net charge has one carboxyl group ionized. It lies between the two carboxyl pKa values, so' : a[4] === 'base' ? 'The form with no net charge has lost the proton of its alpha-carboxyl group and one more. It lies between the two highest pKa values, so'
-        : 'With no ionizable side chain, the form with no net charge (the zwitterion) lies between the two pKa values, so';
-      return num({ prompt: gCap(a[0]) + ' has pKa values of ' + gPKs(a) + '. What is its isoelectric point?' + gDP2,
-        answer: pI, dp: 2, hints: ['The isoelectric point is the average of the two pKa values on either side of the form with no net charge.',
-          a[4] === 'acid' ? 'An acidic amino acid has no net charge when just one of its two carboxyl groups is ionized.' : a[4] === 'base' ? 'A basic amino acid has no net charge only after its alpha-carboxyl group and one of its two positive groups have lost a proton.'
-            : 'With no ionizable side chain, average the alpha-carboxyl and alpha-amino pKa values.'],
-        why: why + ' ' + tex('\\text{pI} = \\dfrac{' + fx(lo, 2) + ' + ' + fx(hi, 2) + '}{2} = ' + fx(pI, 2)) + '.',
-        meta: { kind: kind + (a[4] ? ' ' + a[4] : ''), py: 'chem.isoelectric_point([(' + a[1] + ', 0), (' + a[2] + ', 1)' + (a[3] != null ? ', (' + a[3] + ', ' + (a[4] === 'base' ? 1 : 0) + ')' : '') + '])' } });
-    }
-    if (kind === 'net charge') {
-      const a = r.pick(gAA), pH = r.pick([1.0, 3.0, 5.0, 7.0, 8.0, 11.0, 13.0]), pks = [a[1], a[2]].concat(a[3] != null ? [a[3]] : []);
-      if (pks.some(function (p) { return Math.abs(p - pH) < 1.2; })) again();
-      const z = (pH > a[1] ? -1 : 0) + (pH < a[2] ? 1 : 0) + (a[4] === 'acid' ? (pH > a[3] ? -1 : 0) : a[4] === 'base' ? (pH < a[3] ? 1 : 0) : 0);
-      const others = r.shuffle([-2, -1, 0, 1, 2].filter(function (v) { return v !== z; })).slice(0, 3);
-      const parts = ['the alpha-carboxyl group is ' + (pH > a[1] ? 'ionized ($-1$)' : 'protonated ($0$)'), 'the alpha-amino group is ' + (pH < a[2] ? 'protonated ($+1$)' : 'neutral ($0$)')];
-      if (a[4] === 'acid') parts.push('the side-chain carboxyl group is ' + (pH > a[3] ? 'ionized ($-1$)' : 'protonated ($0$)'));
-      if (a[4] === 'base') parts.push('the side chain is ' + (pH < a[3] ? 'protonated ($+1$)' : 'neutral ($0$)'));
-      return mc(r, { prompt: gCap(a[0]) + ' has pKa values of ' + gPKs(a) + '. What is the net charge of its main form at pH ' + fx(pH, 1) + '?',
-        right: gChargeTex(z), wrong: others.map(gChargeTex),
-        hints: ['Take each ionizable group in turn: below its pKa it holds its proton, above its pKa it has lost it.', 'A carboxyl group is 0 with its proton and $-1$ without. An amino group is $+1$ with its proton and 0 without.'],
-        why: 'At pH ' + fx(pH, 1) + ' ' + gList(parts) + '. The net charge is ' + gChargeTex(z) + '.',
-        meta: { kind: kind } });
-    }
-    if (kind === 'ratio of forms') {
-      const a = r.pick(gAA), carboxyl = r.int(0, 1) === 1, pK = carboxyl ? a[1] : a[2], d = r.int(-150, 150) / 100;
-      if (Math.abs(d) < 0.1) again();
-      const pH = roundTo(pK + d, 2), ratio = Math.pow(10, pH - pK);
-      const top = carboxyl ? '[\\text{COO}^-]' : '[\\text{NH}_2]', bot = carboxyl ? '[\\text{COOH}]' : '[\\text{NH}_3^+]';
-      return num({ prompt: 'The alpha-' + (carboxyl ? 'carboxyl' : 'amino') + ' group of ' + a[0] + ' has a pKa of ' + fx(pK, 2) + '. At pH ' + fx(pH, 2) + ', what is the ratio ' + tex(top + '/' + bot) + '?' + gSF3 + gSci(ratio, 3),
-        answer: ratio, sf: 3, hints: ['Use the Henderson-Hasselbalch equation: $\\text{pH} = \\text{p}K_a + \\log([\\text{base}]/[\\text{acid}])$.', 'The ratio is $10^{\\text{pH} - \\text{p}K_a}$.'],
-        why: tex('\\dfrac{' + top + '}{' + bot + '} = 10^{' + fx(pH, 2) + ' - ' + fx(pK, 2) + '} = 10^{' + fx(pH - pK, 2) + '} = ' + tsg(ratio, 3)) + '.',
-        meta: { kind: kind, py: '10 ** (' + pH + ' - ' + pK + ')' } });
-    }
-    const s = r.pick(gSideChains), d = r.int(-150, 150) / 100, pH = roundTo(s[2] + d, 1);
-    if (Math.abs(pH - s[2]) < 0.05) again();
-    const f = 1 / (1 + Math.pow(10, pH - s[2]));
-    return num({ prompt: 'The ' + s[0] + ' of ' + s[1] + ' has a pKa of about ' + fx(s[2], 2) + '. What fraction of these side chains is protonated at pH ' + fx(pH, 1) + '? Give your answer as a decimal to three decimal places.',
-      answer: f, dp: 3, hints: ['The ratio of deprotonated to protonated forms is $10^{\\text{pH} - \\text{p}K_a}$.', 'The fraction protonated is $\\dfrac{1}{1 + 10^{\\text{pH} - \\text{p}K_a}}$.'],
-      why: tex('10^{' + fx(pH, 1) + ' - ' + fx(s[2], 2) + '} = ' + tsg(Math.pow(10, pH - s[2]), 3)) + ', so the fraction protonated is ' + tex('\\dfrac{1}{1 + ' + tsg(Math.pow(10, pH - s[2]), 3) + '} = ' + fx(f, 3)) + '. ' +
-        (pH < s[2] ? 'Below the pKa more than half is protonated.' : 'Above the pKa less than half is protonated.'),
-      meta: { kind: kind, py: '1 / (1 + 10 ** (' + pH + ' - ' + s[2] + '))' } });
-  };
-
-  const gUmol = '\\ \\mu\\text{mol/min}', gmM = '\\ \\text{mM}';
-
-  // C16-03 enzyme kinetics
-  G['C16-03'] = function (r) {
-    const kind = r.pick(['velocity', 'substrate for a fraction', 'turnover number', 'maximum velocity', 'catalytic efficiency']);
-    const Km = r.pick([0.20, 0.50, 1.0, 1.5, 2.0, 2.5, 4.0, 5.0, 8.0, 10, 12, 20]), Vmax = r.int(4, 100) * 5;
-    if (kind === 'velocity' || kind === 'maximum velocity') {
-      const S = roundTo(Km * r.pick([0.2, 0.25, 0.5, 1.5, 2, 3, 4, 5, 9]), 2), v = Vmax * S / (Km + S);
-      if (kind === 'velocity') {
-        return num({ prompt: 'An enzyme has ' + tex('V_\\text{max} = ' + Vmax + gUmol) + ' and ' + tex('K_m = ' + tsg(Km, 2) + gmM) + '. Find the velocity at ' + tex('[S] = ' + tsg(S, 2) + gmM) + ', in μmol/min.' + gSF3,
-          answer: v, sf: 3, unit: 'μmol/min', hints: ['Use the Michaelis-Menten equation: $v = \\dfrac{V_\\text{max}[S]}{K_m + [S]}$.', 'Keep $K_m$ and $[S]$ in the same unit.'],
-          why: tex('v = \\dfrac{' + Vmax + ' \\times ' + tsg(S, 2) + '}{' + tsg(Km, 2) + ' + ' + tsg(S, 2) + '} = ' + tsg(v, 3)) + ' μmol/min, which is ' + fx(100 * v / Vmax, 0) + '% of $V_\\text{max}$.',
-          meta: { kind: kind, py: 'chem.michaelis_menten(' + S + ', ' + Vmax + ', ' + Km + ')' } });
-      }
-      const vp = Number(sg(v, 3)), Vm = vp * (Km + S) / S;
-      return num({ prompt: 'An enzyme with ' + tex('K_m = ' + tsg(Km, 2) + gmM) + ' has a velocity of ' + tex(tsg(vp, 3) + gUmol) + ' at ' + tex('[S] = ' + tsg(S, 2) + gmM) + '. Find ' + tex('V_\\text{max}') + ' in μmol/min.' + gSF3,
-        answer: Vm, sf: 3, unit: 'μmol/min', hints: ['Rearrange the Michaelis-Menten equation for $V_\\text{max}$.', '$V_\\text{max} = v\\,\\dfrac{K_m + [S]}{[S]}$.'],
-        why: tex('V_\\text{max} = ' + tsg(vp, 3) + ' \\times \\dfrac{' + tsg(Km, 2) + ' + ' + tsg(S, 2) + '}{' + tsg(S, 2) + '} = ' + tsg(Vm, 3)) + ' μmol/min.',
-        meta: { kind: kind, py: vp + ' * (' + Km + ' + ' + S + ') / ' + S } });
-    }
-    if (kind === 'substrate for a fraction') {
-      const pct = r.pick([10, 20, 25, 40, 60, 75, 80, 90, 95]), f = pct / 100, S = f * Km / (1 - f);
-      return num({ prompt: 'An enzyme has ' + tex('K_m = ' + tsg(Km, 2) + gmM) + '. What substrate concentration, in mM, gives ' + pct + '% of ' + tex('V_\\text{max}') + '?' + gSF3,
-        answer: S, sf: 3, unit: 'mM', hints: ['Set $v/V_\\text{max} = \\dfrac{[S]}{K_m + [S]}$ equal to the fraction wanted.', 'Solving for $[S]$ gives $[S] = \\dfrac{f}{1 - f}K_m$.'],
-        why: tex('[S] = \\dfrac{' + fx(f, 2) + '}{1 - ' + fx(f, 2) + '} \\times ' + tsg(Km, 2) + ' = ' + tsg(S, 3)) + ' mM. At $[S] = K_m$ the velocity is exactly half of $V_\\text{max}$.',
-        meta: { kind: kind, py: pct + ' / 100 / (1 - ' + pct + ' / 100) * ' + Km } });
-    }
-    if (kind === 'turnover number') {
-      const Vm = r.int(2, 180) * 5, Et = r.pick([0.010, 0.020, 0.050, 0.10, 0.25, 0.40, 0.50, 1.0, 2.0]), kcat = Vm / Et;
-      return num({ prompt: 'At saturating substrate a reaction runs at ' + tex('V_\\text{max} = ' + Vm + '\\ \\mu\\text{M/s}') + ' with a total enzyme concentration of ' + tex(tsg(Et, 2) + '\\ \\mu\\text{M}') + '. Find ' + tex('k_\\text{cat}') + ' in ' + tex('\\text{s}^{-1}') + '.' + gSF3 + gSci(kcat, 3),
-        answer: kcat, sf: 3, unit: 's^-1', hints: ['At saturation every enzyme molecule is working, so $V_\\text{max} = k_\\text{cat}[E]_t$.', 'Divide $V_\\text{max}$ by the total enzyme concentration, in the same concentration unit.'],
-        why: tex('k_\\text{cat} = \\dfrac{V_\\text{max}}{[E]_t} = \\dfrac{' + Vm + '}{' + tsg(Et, 2) + '} = ' + tsg(kcat, 3) + '\\ \\text{s}^{-1}') + ': each enzyme molecule turns over that many substrate molecules every second.',
-        meta: { kind: kind, py: Vm + ' / ' + Et } });
-    }
-    const kcat = r.pick([1.5, 12, 40, 150, 400, 1000, 2500, 14000]), KmU = r.pick([2.0, 5.0, 12, 25, 40, 95, 150, 400, 2500]), eff = kcat / (KmU * 1e-6);
-    return num({ prompt: 'An enzyme has ' + tex('k_\\text{cat} = ' + kcat + '\\ \\text{s}^{-1}') + ' and ' + tex('K_m = ' + tsg(KmU, 2) + '\\ \\mu\\text{M}') + '. Find its catalytic efficiency, ' + tex('k_\\text{cat}/K_m') + ', in ' + tex('\\text{M}^{-1}\\text{s}^{-1}') +
-        '.' + gSF2 + ' Type a power of ten as, for example, 1.6e7.',
-      answer: eff, sf: 2, unit: 'M^-1 s^-1', hints: ['Convert $K_m$ from μM to M first: $1\\ \\mu\\text{M} = 10^{-6}\\ \\text{M}$.', 'Then divide $k_\\text{cat}$ by $K_m$.'],
-      why: tex('\\dfrac{k_\\text{cat}}{K_m} = \\dfrac{' + kcat + '}{' + tsg(KmU * 1e-6, 2) + '} = ' + tsg(eff, 2) + '\\ \\text{M}^{-1}\\text{s}^{-1}') + '. Values near ' + tex('10^8') + ' to ' + tex('10^9') + ' mean the enzyme is limited only by how fast substrate can diffuse to it.',
-      meta: { kind: kind, py: kcat + ' / (' + KmU + ' * 1e-6)' } });
-  };
-
-  const gLBx = '\\ \\text{mM}^{-1}', gLBy = '\\ \\text{min}/\\mu\\text{mol}';
-  // how a Lineweaver-Burk line changes, and what that means
-  const gInhib = [['Competitive inhibitor', 'has the same y-intercept as the control but a steeper slope', 'The y-intercept, $1/V_\\text{max}$, is unchanged, so $V_\\text{max}$ is unchanged; the steeper slope means a higher apparent $K_m$. More substrate can outcompete the inhibitor.'],
-    ['Competitive inhibitor', 'crosses the y-axis at the same point as the control, and crosses the x-axis closer to the origin', 'The same y-intercept means the same $V_\\text{max}$. An x-intercept, $-1/K_m$, closer to zero means a higher apparent $K_m$.'],
-    ['Uncompetitive inhibitor', 'is parallel to the control line and lies above it', 'A parallel line has the same slope, $K_m/V_\\text{max}$, with a higher y-intercept: $V_\\text{max}$ and the apparent $K_m$ fall by the same factor. The inhibitor binds only the enzyme-substrate complex.'],
-    ['Uncompetitive inhibitor', 'has the same slope as the control but a higher y-intercept and an x-intercept farther from the origin', 'The same slope with a higher y-intercept means $V_\\text{max}$ and the apparent $K_m$ both fall by the same factor.'],
-    ['Pure noncompetitive inhibitor', 'crosses the x-axis at the same point as the control but has a higher y-intercept', 'The same x-intercept, $-1/K_m$, means $K_m$ is unchanged; the higher y-intercept means a lower $V_\\text{max}$. More substrate cannot restore the velocity.'],
-    ['Pure noncompetitive inhibitor', 'has a steeper slope and a higher y-intercept than the control, and the two lines meet on the x-axis', 'Lines that meet on the x-axis share $-1/K_m$, so $K_m$ is unchanged, while the higher y-intercept means a lower $V_\\text{max}$.'],
-    ['Not an inhibitor: the velocity has gone up', 'crosses the x-axis at the same point as the control but has a lower y-intercept', 'A lower y-intercept, $1/V_\\text{max}$, means a higher $V_\\text{max}$: the compound speeds the enzyme up, so it is an activator and not an inhibitor.']];
-
-  // C16-04 enzyme regulation and inhibition
-  G['C16-04'] = function (r) {
-    const kind = r.pick(['Vmax from the intercept', 'Km from the intercept', 'Km from two points', 'apparent Km', 'apparent Vmax', 'kind of inhibitor']);
-    if (kind === 'kind of inhibitor') {
-      const s = r.pick(gInhib), names = ['Competitive inhibitor', 'Uncompetitive inhibitor', 'Pure noncompetitive inhibitor', 'Not an inhibitor: the velocity has gone up'];
-      return mc(r, { prompt: 'A compound is added to an enzyme assay. On a Lineweaver-Burk plot, the new line ' + s[1] + '. What is the compound?',
-        right: s[0], wrong: names.filter(function (n) { return n !== s[0]; }),
-        hints: ['The y-intercept is $1/V_\\text{max}$ and the x-intercept is $-1/K_m$.', 'Decide what has happened to $V_\\text{max}$ and to the apparent $K_m$, then match the pattern.'],
-        why: s[2], meta: { kind: kind + ': ' + s[0] } });
-    }
-    if (kind === 'Vmax from the intercept') {
-      const Vm = r.pick([20, 25, 40, 50, 80, 100, 125, 200, 250, 400, 500]), b = 1 / Vm;
-      return num({ prompt: 'A Lineweaver-Burk plot crosses the y-axis at ' + tex(gMin(b) + gLBy) + '. Find ' + tex('V_\\text{max}') + ' in μmol/min.' + gSF3,
-        answer: Vm, sf: 3, unit: 'μmol/min', hints: ['The y-intercept of a Lineweaver-Burk plot is $1/V_\\text{max}$.'],
-        why: tex('V_\\text{max} = \\dfrac{1}{' + gMin(b) + '} = ' + tsg(Vm, 3)) + ' μmol/min.',
-        meta: { kind: kind, py: '1 / ' + b } });
-    }
-    if (kind === 'Km from the intercept') {
-      const Km = r.pick([0.20, 0.25, 0.40, 0.50, 0.80, 1.0, 1.25, 2.0, 2.5, 4.0, 5.0, 8.0, 10]), x = -1 / Km;
-      return num({ prompt: 'A Lineweaver-Burk line crosses the x-axis at ' + tex('-' + gMin(1 / Km) + gLBx) + '. Find ' + tex('K_m') + ' in mM.' + gSF3,
-        answer: Km, sf: 3, unit: 'mM', hints: ['The x-intercept of a Lineweaver-Burk plot is $-1/K_m$.'],
-        why: tex('K_m = \\dfrac{-1}{-' + gMin(1 / Km) + '} = ' + tsg(Km, 3)) + ' mM.',
-        meta: { kind: kind, py: '-1 / ' + x } });
-    }
-    if (kind === 'Km from two points') {
-      const Vm = r.pick([20, 25, 40, 50, 100, 200]), Km = r.pick([0.50, 1.0, 2.0, 2.5, 4.0, 5.0, 10]), xs = r.shuffle([0.10, 0.20, 0.25, 0.40, 0.50, 0.80, 1.0]).slice(0, 2).sort(function (p, q) { return p - q; });
-      const ys = xs.map(function (x) { return Number(((Km * x + 1) / Vm).toPrecision(8)); });
-      if (ys.some(function (y) { return String(y).length > 7; })) again();
-      const slope = (ys[1] - ys[0]) / (xs[1] - xs[0]), icpt = ys[0] - slope * xs[0], found = slope / icpt;
-      return num({ prompt: 'A Lineweaver-Burk line passes through ' + tex('(1/[S],\\ 1/v) = (' + xs[0] + ',\\ ' + ys[0] + ')') + ' and ' + tex('(' + xs[1] + ',\\ ' + ys[1] + ')') + ', with ' + tex('[S]') + ' in mM and ' + tex('v') + ' in μmol/min. Find ' + tex('K_m') + ' in mM.' + gSF3,
-        answer: found, sf: 3, unit: 'mM', hints: ['Find the slope of the line from the two points.', 'Find the y-intercept from the slope and one point: it equals $1/V_\\text{max}$.', 'The slope is $K_m/V_\\text{max}$, so $K_m$ is the slope divided by the y-intercept.'],
-        why: 'Slope: ' + tex('\\dfrac{' + ys[1] + ' - ' + ys[0] + '}{' + xs[1] + ' - ' + xs[0] + '} = ' + tsg(slope, 3)) + '. Intercept: ' + tex(ys[0] + ' - ' + tsg(slope, 3) + ' \\times ' + xs[0] + ' = ' + tsg(icpt, 3)) + '. ' +
-          tex('K_m = \\dfrac{' + tsg(slope, 3) + '}{' + tsg(icpt, 3) + '} = ' + tsg(found, 3)) + ' mM, and ' + tex('V_\\text{max} = 1/' + tsg(icpt, 3) + ' = ' + tsg(1 / icpt, 3)) + ' μmol/min.',
-        meta: { kind: kind, py: '(lambda s: s / (' + ys[0] + ' - s * ' + xs[0] + '))((' + ys[1] + ' - ' + ys[0] + ') / (' + xs[1] + ' - ' + xs[0] + '))' } });
-    }
-    const I = r.pick([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10, 15, 20]), Ki = r.pick([0.50, 1.0, 2.0, 2.5, 4.0, 5.0, 10]), factor = 1 + I / Ki;
-    if (kind === 'apparent Km') {
-      const Km = r.pick([0.20, 0.50, 1.0, 1.5, 2.0, 2.5, 4.0, 5.0, 8.0]), app = Km * factor;
-      return num({ prompt: 'An enzyme has ' + tex('K_m = ' + tsg(Km, 2) + gmM) + '. A competitive inhibitor is present at ' + tex(tsg(I, 2) + '\\ \\mu\\text{M}') + ' and has ' + tex('K_i = ' + tsg(Ki, 2) + '\\ \\mu\\text{M}') + '. Find the apparent ' + tex('K_m') + ' in mM.' + gSF3,
-        answer: app, sf: 3, unit: 'mM', hints: ['A competitive inhibitor raises the apparent $K_m$ and leaves $V_\\text{max}$ alone.', 'Apparent $K_m = K_m\\left(1 + \\dfrac{[I]}{K_i}\\right)$.'],
-        why: tex('K_m^\\text{app} = ' + tsg(Km, 2) + ' \\times \\left(1 + \\dfrac{' + tsg(I, 2) + '}{' + tsg(Ki, 2) + '}\\right) = ' + tsg(Km, 2) + ' \\times ' + tsg(factor, 3) + ' = ' + tsg(app, 3)) + ' mM.',
-        meta: { kind: kind, py: Km + ' * (1 + ' + I + ' / ' + Ki + ')' } });
-    }
-    const Vm = r.int(4, 100) * 5, app = Vm / factor;
-    return num({ prompt: 'An enzyme has ' + tex('V_\\text{max} = ' + Vm + gUmol) + '. A pure noncompetitive inhibitor is present at ' + tex(tsg(I, 2) + '\\ \\mu\\text{M}') + ' and has ' + tex('K_i = ' + tsg(Ki, 2) + '\\ \\mu\\text{M}') + '. Find the apparent ' + tex('V_\\text{max}') + ' in μmol/min.' + gSF3,
-      answer: app, sf: 3, unit: 'μmol/min', hints: ['A pure noncompetitive inhibitor lowers $V_\\text{max}$ and leaves $K_m$ alone.', 'Apparent $V_\\text{max} = \\dfrac{V_\\text{max}}{1 + [I]/K_i}$.'],
-      why: tex('V_\\text{max}^\\text{app} = \\dfrac{' + Vm + '}{1 + ' + tsg(I, 2) + '/' + tsg(Ki, 2) + '} = \\dfrac{' + Vm + '}{' + tsg(factor, 3) + '} = ' + tsg(app, 3)) + ' μmol/min.',
-      meta: { kind: kind, py: Vm + ' / (1 + ' + I + ' / ' + Ki + ')' } });
-  };
-
-  // Written by scripts/gen_used.js; do not edit. The library compounds that each lesson with a structure generator already uses in its own
-  // examples, records and questions: its generator leaves them out.
-  const gUsedIn = {
-    'C14-01': ['acetone', 'aspirin', 'propene'],
-    'C14-02': ['2-methylcyclohexanol', '2-methylpentane', 'aspirin', 'butan-1-ol', 'methylcyclohexane', 'phenol'],
-    'C14-05': ['2,3-dibromobutane', 'ibuprofen'],
-    'C15-01': ['1-bromobutane', '2-bromobutane', 'ethyl acetate'],
-    'U7-01': ['4-methoxybenzaldehyde', 'benzonitrile', 'hexan-2-one', 'methyl benzoate'],
-    'U7-02': ['pentane-2,4-dione'],
-    'U7-08': ['1-phenylethanol', 'ethyl acetate'],
-    'U8-03': ['diethyl propanedioate', 'propan-2-ol']
-  };
-  const gFree = function (lesson, mol) { return (gUsedIn[lesson] || []).indexOf(mol[0]) < 0; };
 
   const api = { generators: G, has: function (k) { return !!G[k]; }, make: make,
-    _h: { roundTo: roundTo, fx: fx, parts: parts, sg: sg, tsg: tsg, key: key, tf: tf, spread: spread, facts: facts, atomList: atomList } };
-  // the data behind the problems, for the cross-check (gen/gen_xcheck.py): absent when a part is left out of a test build
-  api._data = function () {
-    const d = {};
-    if (typeof gReactions !== 'undefined') d.reactions = gReactions.concat(gDecomp).map(function (rx) { return { eq: gEqPlain(rx), r: rx.r.map(function (x) { return x[0]; }), p: rx.p.map(function (x) { return x[0]; }) }; });
-    if (typeof gThermo !== 'undefined') d.thermo = gThermo.map(function (rx) { const s = function (xs) { return xs.map(function (x) { return x[1].replace(/\(\w+\)$/, '').replace('C2H5OH', 'C2H6O'); }).join(' + '); };
-      return { eq: s(rx.r) + ' -> ' + s(rx.p), r: rx.r.map(function (x) { return x[0]; }), p: rx.p.map(function (x) { return x[0]; }) }; });
-    if (typeof gEquil !== 'undefined') d.equil = gEquil.map(function (rx) { const s = function (xs) { return xs.map(function (x) { return x[1]; }).join(' + '); }; return { eq: s(rx.r) + ' -> ' + s(rx.p), r: rx.r.map(function (x) { return x[0]; }), p: rx.p.map(function (x) { return x[0]; }) }; });
-    if (typeof gEntropyRx !== 'undefined') d.entropy = gEntropyRx.map(function (rx) { const s = function (xs) { return xs.map(function (x) { return x[1].replace(/\(\w+\)$/, '').replace('C2H5OH', 'C2H6O'); }).join(' + '); };
-      return { eq: s(rx.r) + ' -> ' + s(rx.p), r: rx.r.map(function (x) { return x[0]; }), p: rx.p.map(function (x) { return x[0]; }) }; });
-    if (typeof gKsp !== 'undefined') d.ksp = gKsp;
-    if (typeof gCouples !== 'undefined') d.couples = gCouples;
-    if (typeof gPlate !== 'undefined') d.plate = gPlate;
-    if (typeof gIons !== 'undefined') d.ions = gIons;
-    if (typeof gPrecip !== 'undefined') d.precip = gPrecip;
-    if (typeof gAcidBase !== 'undefined') d.acids = gAcidBase;
-    if (typeof gColl !== 'undefined') d.coll = gColl;
-    if (typeof gIsobars !== 'undefined') d.isobars = gIsobars;
-    if (typeof gMols !== 'undefined') d.mols = gMols.concat(gFlatChiral, gStereo, gAlkenes, gGroupMore);
-    if (typeof gDecays !== 'undefined') d.decays = gDecays;
-    return d;
-  };
+    _h: { roundTo: roundTo, fx: fx, parts: parts, sg: sg, tsg: tsg, key: key, tf: tf, spread: spread } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ToEGen = api;
 })(typeof window !== 'undefined' ? window : this);

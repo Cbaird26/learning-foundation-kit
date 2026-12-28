@@ -12,7 +12,7 @@
   const gKJ = function (v, d) { return tex(gSigned(v, d) + '\\ \\text{kJ}'); };
 
   // C2-09 entropy and free energy
-  G['C2-09'] = function (r) {
+  G['C9-09'] = function (r) {
     const kind = r.pick(['free energy', 'crossover temperature', 'free energy from K', 'K from free energy', 'free energy at Q', 'entropy change']);
     if (kind === 'free energy' || kind === 'crossover temperature') {
       const sH = r.pick([1, -1]), sS = kind === 'crossover temperature' ? sH : r.pick([1, -1]), dH = sH * r.int(100, 2500) / 10, dS = sS * r.int(30, 300);
@@ -87,7 +87,7 @@
   const gPlate = [['Cu^2+', 'copper', 2, 'Cu'], ['Ag^+', 'silver', 1, 'Ag'], ['Ni^2+', 'nickel', 2, 'Ni'], ['Zn^2+', 'zinc', 2, 'Zn'], ['Al^3+', 'aluminum', 3, 'Al'], ['Cr^3+', 'chromium', 3, 'Cr'], ['Au^3+', 'gold', 3, 'Au']];
 
   // C2-10 electrochemistry
-  G['C2-10'] = function (r) {
+  G['C9-10'] = function (r) {
     const kind = r.pick(['cell potential', 'free energy', 'Nernst', 'Nernst', 'electrolysis', 'log K']);
     if (kind === 'electrolysis') {
       const mt = r.pick(gPlate), Mm = mm(mt[3]), I = r.step(0.50, 10.0, 0.25), tm = r.pick([10.0, 15.0, 20.0, 30.0, 45.0, 60.0, 90.0, 120.0]), g = I * tm * 60 / (mt[2] * FARADAY) * Mm;
@@ -146,7 +146,7 @@
   const gTimeWord = { d: 'days', h: 'hours', min: 'minutes', y: 'years' };
 
   // C2-11 nuclear chemistry
-  G['C2-11'] = function (r) {
+  G['C9-11'] = function (r) {
     const kind = r.pick(['percent remaining', 'activity', 'decay constant', 'time to fall', 'carbon dating', 'daughter']);
     if (kind === 'daughter') {
       const d = r.pick(gDecays), askZ = r.int(0, 1) === 1, dZ = d[3] === 'alpha' ? -2 : d[3] === 'beta' ? 1 : -1, dA = d[3] === 'alpha' ? -4 : 0;

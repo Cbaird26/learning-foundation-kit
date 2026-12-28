@@ -1,0 +1,421 @@
+@lesson
+title: Trends and their uncertainty
+summary: Fit a straight line to a record by least squares, give its slope an honest error, and look at what the line leaves behind before you believe it.
+objective: Compute a least-squares slope and its standard error by hand and in code, and compare them with the module's.
+objective: Read a graph of residuals for a wrong shape and for neighbors that resemble each other.
+objective: Explain why persistence widens the error of a trend, and report a trend with its years, unit and interval.
+reading: NIST/SEMATECH e-Handbook of Statistical Methods (free, from the U.S. National Institute of Standards and Technology): the pages on linear least-squares regression, on plots of residuals and on autocorrelation.
+
+@article
+In 2024 the world's sea level stood 103 mm higher than in 1993, by the satellites that have measured it since then (NOAA). Divide by 31 years and you get 3.3 mm a year. But that uses only 2 of the 32 yearly values, and either of them may belong to an odd year. How fast is the sea rising, how sure can we be, and is the rate itself changing?
+
+### The line of least squares
+
+Look for the line $y = a + bt$ that makes the sum of the squared misfits, $\sum (y_i - a - bt_i)^2$, as small as possible. Set its derivative with respect to $a$ to zero, and the line must pass through the point of averages $(\bar t, \bar y)$. Do the same for $b$ and you find
+
+$$b = \frac{\sum (t_i - \bar t)(y_i - \bar y)}{\sum (t_i - \bar t)^2}.$$
+
+What the line misses, $r_i = y_i - a - bt_i$, are the **residuals**. Their scatter is $s = \sqrt{\sum r_i^2/(n-2)}$, with $n - 2$ because the line has already used two numbers to fit itself. If the residuals are independent of one another, the slope has the **standard error** $s/\sqrt{\sum (t_i - \bar t)^2}$.
+
+```python
+import math
+import earth
+
+year, mm = earth.data('sea_level_satellite')
+n = len(year)
+t_mean, y_mean = sum(year) / n, sum(mm) / n
+stt = sum((t - t_mean) ** 2 for t in year)
+sty = sum((t - t_mean) * (y - y_mean) for t, y in zip(year, mm))
+slope = sty / stt
+left = [y - y_mean - slope * (t - t_mean) for t, y in zip(year, mm)]
+s = math.sqrt(sum(r * r for r in left) / (n - 2))
+print(f'by hand {slope:.3f} +/- {s / math.sqrt(stt):.3f} mm per year, scatter {s:.1f} mm')
+fit = earth.linear_fit(year, mm)
+print(f"module  {fit['slope']:.3f} +/- {fit['s_slope']:.3f}")
+```
+
+Both lines say 3.167 ± 0.073 mm per year. For 30 degrees of freedom a 95% interval reaches 2.04 standard errors to each side: 3.17 ± 0.15. That looks very sure. It is too sure, and the residuals show why.
+
+### Look at what is left
+
+```drawing
+size 400 230
+title What a straight line leaves of the satellite record of sea level (NOAA), in millimeters
+axes 52 12 336 170 1991 2026 -12 8 xlabel="Year" ylabel="Residual (mm)"
+line @1991,0 @2026,0
+mark @1993,1 dot size=9
+mark @1994,2.5 dot size=9
+mark @1995,4.9 dot size=9
+mark @1996,5.2 dot size=9
+mark @1997,5.9 dot size=9
+mark @1998,1.9 dot size=9
+mark @1999,-2.1 dot size=9
+mark @2000,-1.1 dot size=9
+mark @2001,1.1 dot size=9
+mark @2002,-0.1 dot size=9
+mark @2003,-0.5 dot size=9
+mark @2004,-1.3 dot size=9
+mark @2005,0.2 dot size=9
+mark @2006,-1.9 dot size=9
+mark @2007,-5.2 dot size=9
+mark @2008,-4.2 dot size=9
+mark @2009,-4.1 dot size=9
+mark @2010,-5.6 dot size=9
+mark @2011,-9.7 dot size=9
+mark @2012,-2.9 dot size=9
+mark @2013,-4 dot size=9
+mark @2014,-4.1 dot size=9
+mark @2015,1.4 dot size=9
+mark @2016,2.4 dot size=9
+mark @2017,-0.1 dot size=9
+mark @2018,-0.8 dot size=9
+mark @2019,2.4 dot size=9
+mark @2020,2 dot size=9
+mark @2021,3.4 dot size=9
+mark @2022,2.8 dot size=9
+mark @2023,5.3 dot size=9
+mark @2024,5.7 dot size=9
+```
+
+If the line had caught everything but chance, the points would lie above and below zero in no order. They do not. They are above it at the start, below it in the middle and above it again at the end. That has two meanings.
+
+**The shape is wrong.** A line cannot follow a curve. Fit the two halves separately and the first, 1993–2008, rises at 2.6 mm a year and the second, 2009–2024, at 4.0. The rise has become faster.
+
+**Neighbors resemble each other.** A residual tells you a good deal about the next one, so 32 years do not hold 32 independent pieces of news. The **lag-one autocorrelation** $r_1$ measures this: the sum of the products of neighboring residuals over the sum of their squares, near 0 for chance and near 1 for a slow drift. Here it is 0.74. A common rule of thumb turns it into an effective number of values,
+
+$$n_\mathrm{eff} = n\,\frac{1 - r_1}{1 + r_1},$$
+
+which is only 4.8 here. The module's `trend` works out the error with $n_\mathrm{eff}$ in place of $n$:
+
+```python
+import earth
+
+year, mm = earth.data('sea_level_satellite')
+t = earth.trend(year, mm)
+print(f"{t['slope']:.2f} mm per year, 95% interval {t['low']:.1f} to {t['high']:.1f}")
+print(f"r1 = {t['r1']:.2f}, worth {t['n_eff']:.1f} independent years of {t['n']}")
+```
+
+The slope is the same, 3.17. The interval is now 2.4 to 4.0 mm per year, five times as wide. **Persistence does not move the slope. It takes away certainty that was never there.** In this record much of the persistence is the curve itself, and a model that bends would leave less of it. The rule of thumb has limits of its own, which the later course on statistics takes up.
+
+### Saying it
+
+A trend is a number with a unit, a span of years, an interval and a method: "Sea level rose 3.2 mm a year over 1993–2024 (95% interval 2.4 to 4.0, allowing for persistence), faster in the second half than in the first." It describes the years it covers. It names no cause, and it is not a forecast.
+
+Length helps more than anything. In $\sum (t_i - \bar t)^2$ every added year lies farther from the middle than the last, so for yearly values the sum grows as the cube of the length of the record. That is why a trend over ten years is so much less certain than one over thirty.
+
+NumPy, SciPy and statsmodels fit lines at work, and the simplest of their functions assume independent residuals without saying so. They do not run in this page. [The records tool](#tools-records) fits a trend to any record of the module and gives the wider error.
+
+@example
+title: Five years of a falling water table, by hand
+problem: The water level in an invented well was 14.2, 13.9, 13.1, 13.0 and 12.3 m above a mark in the years 2019 to 2023. Find the trend and its 95% interval. For 3 degrees of freedom the critical value of $t$ is 3.182.
+step: The averages are 2021 and 13.3 m. Measured from them the years are −2, −1, 0, 1, 2 and the levels 0.9, 0.6, −0.2, −0.3, −1.0.
+step: The products add up to $-1.8 - 0.6 + 0 - 0.3 - 2.0 = -4.7$ and the squares of the years to 10, so $b = -0.47$ m per year.
+step: The line gives 0.94, 0.47, 0, −0.47 and −0.94. The residuals are −0.04, 0.13, −0.20, 0.17 and −0.06. They add up to zero, as they must: a good check.
+step: Their squares add up to 0.091, so $s = \sqrt{0.091/3} = 0.174$ m and the standard error is $0.174/\sqrt{10} = 0.055$. The interval is $3.182 \times 0.055 = 0.18$ to each side.
+answer: −0.47 ± 0.18 m per year. The fall is clear, but five years leave its rate uncertain by more than a third.
+
+@example
+title: June snow, with a gap
+problem: The record `snow` gives the area covered by snow in the Northern Hemisphere each June since 1967, in millions of square kilometers, with one year missing. What is its trend for each decade?
+step: `earth.trend` leaves out a missing value together with its year, so the record can go in as it is.
+
+```python
+import earth
+
+year, january, june = earth.data('snow')
+t = earth.trend(year, june)
+print(f"{10 * t['slope']:.2f} per decade ({10 * t['low']:.2f} to {10 * t['high']:.2f})")
+print(f"{t['n']} years, r1 = {t['r1']:.2f}, average {earth.mean(june):.1f}")
+```
+step: It prints −1.18 million km² per decade, with an interval from −1.43 to −0.93, for 59 years.
+step: Here $r_1$ is only 0.07, so persistence hardly widens the error. Compare the loss with the average of 9.1: more than a tenth of it in each decade.
+step: Read the note that comes with the record before you publish. It says that June falls faster here than in some other snow records. The interval covers the scatter from year to year. It does not cover a bias in how the charts were drawn.
+answer: About −1.2 million km² per decade (95% interval −1.4 to −0.9), subject to the caution in the record's own note.
+
+@mistakes
+- Taking the slope from the first and the last value. Two odd years can make any trend you like.
+- Reporting a slope without its interval, its unit or its years.
+- Dividing by $n$ instead of $n - 2$ in the scatter, which makes a short record look better than it is.
+- Trusting the error from an ordinary fit when the residuals drift slowly from one side to the other.
+
+@practice table
+prompt: The end of an invented glacier was surveyed every two years. The table gives how far it had retreated, in m, since the first survey. Fit the least-squares line by hand. Fill in the retreat on the line and the residual (survey minus line) for each year, and the slope in m per year, all to one decimal place.
+header: Year | Retreat (m) | On the line (m) | Residual (m)
+cells: 2010 | 0 | {{1.2}} | {{-1.2}}
+cells: 2012 | 46 | {{41.6}} | {{4.4}}
+cells: 2014 | 74 | {{82.0}} | {{-8.0}}
+cells: 2016 | 130 | {{122.4}} | {{7.6}}
+cells: 2018 | 160 | {{162.8}} | {{-2.8}}
+cells: Slope (m per year) | {{20.2}} | (none) | (none)
+check: (lambda f: [v for t, y in zip([2010, 2012, 2014, 2016, 2018], [0, 46, 74, 130, 160]) for v in (f['intercept'] + f['slope'] * t, y - f['intercept'] - f['slope'] * t)] + [f['slope']])(earth.linear_fit([2010, 2012, 2014, 2016, 2018], [0, 46, 74, 130, 160]))
+hint: The line passes through the average year, 2014, and the average retreat, 82 m.
+hint: Measured from the average, the years are −4, −2, 0, 2 and 4, not −2 to 2.
+solution: From the averages (2014 and 82 m) the retreats are −82, −36, −8, 48 and 78. The products add up to $328 + 72 + 0 + 96 + 312 = 808$ and the squares of the years to 40, so the slope is 20.2 m per year. The line is $82 + 20.2\,(t - 2014)$. The residuals add up to zero, which checks the arithmetic. Numbering the surveys 1 to 5 would give 40.4 m for each survey, not for each year.
+
+@practice code
+prompt: How much does a trend depend on the years you choose? Write `window_slopes(years, values, length)` that fits a least-squares line to every run of `length` neighboring values and returns a list of tuples `(first_year, slope)`, one for each run. Do not use the module's fitting functions: work the slope out yourself. The record has no gaps. The tests use NASA's real record `temperature`.
+starter:
+```python
+import earth
+
+
+def window_slopes(years, values, length):
+    pass
+```
+tests:
+```python
+import earth
+line = window_slopes([2000, 2001, 2002, 2003, 2004], [1.0, 1.5, 2.0, 2.5, 3.0], 3)
+assert [y for y, _ in line] == [2000, 2001, 2002] and all(abs(b - 0.5) < 1e-9 for _, b in line)
+odd = window_slopes([1990, 1991, 1992, 1993], [0.0, 6.0, 0.0, 6.0], 4)
+assert len(odd) == 1 and abs(odd[0][1] - 1.2) < 1e-9
+year, anomaly = earth.data('temperature')
+k = year.index(1970)
+ten = [b for _, b in window_slopes(year[k:], anomaly[k:], 10)]
+thirty = [b for _, b in window_slopes(year[k:], anomaly[k:], 30)]
+assert len(ten) == 47 and abs(min(ten) + 0.00068) < 1e-4 and abs(max(ten) - 0.04465) < 1e-4
+assert len(thirty) == 27 and abs(min(thirty) - 0.01650) < 1e-4 and abs(max(thirty) - 0.02498) < 1e-4
+```
+model:
+```python
+import earth
+
+
+def window_slopes(years, values, length):
+    """(first year, least-squares slope) of every run of this many neighboring values."""
+    result = []
+    for i in range(len(years) - length + 1):
+        ts, ys = years[i:i + length], values[i:i + length]
+        t_mean, y_mean = sum(ts) / length, sum(ys) / length
+        sty = sum((t - t_mean) * (y - y_mean) for t, y in zip(ts, ys))
+        stt = sum((t - t_mean) ** 2 for t in ts)
+        result.append((ts[0], sty / stt))
+    return result
+```
+hint: A record of `n` values holds `n - length + 1` runs. The first starts at index 0.
+hint: Work out both averages afresh inside each run.
+solution: Slide the window along and fit each piece. Since 1970 the ten-year slopes run from about 0 to 0.045 °C a year, so by choosing the decade you could claim no warming at all or twice the usual rate. The thirty-year slopes all lie between 0.016 and 0.025. A slope from the two end values of a run would give 2.0 in the third test, where the least-squares slope is 1.2.
+
+@practice num
+prompt: The water level in an invented well falls by 0.46 m a year, from 24 yearly readings. The residuals are persistent, and the effective sample size is 9. The standard error of the slope, already corrected for that, is 0.12 m a year. A straight line uses up two degrees of freedom, taken from the effective sample size. The table of $t$ for 95% confidence gives 2.365 for 7 degrees of freedom, 2.306 for 8, 2.262 for 9 and 2.074 for 22. What is the end of the 95% interval that lies nearest to zero, in m per year? Give its sign, to three decimal places.
+answer: -0.1762
+check: -0.46 + 2.365 * 0.12
+tol: 0.001
+unit: m/yr
+hint: How many degrees of freedom are left when 9 independent values have been used to fit a line?
+solution: Nine effective values less two for the line leave 7 degrees of freedom, so $t = 2.365$ and the half-width is $2.365 \times 0.12 = 0.284$. The interval runs from −0.744 to −0.176 m per year. It does not reach zero, so the fall is established, but its rate could be anything from slow to fast.
+
+@practice code
+prompt: Here is a quick test of residuals that you could do with a pencil. Go along them and count how often two neighbors lie on opposite sides of the line. Of $n$ independent residuals, about half of the $n - 1$ pairs do. Far fewer changes of sign mean long runs on one side. Write `sign_changes(ts, ys)` that fits the line with `earth.linear_fit` and returns this count.
+starter:
+```python
+import earth
+
+
+def sign_changes(ts, ys):
+    pass
+```
+tests:
+```python
+import earth
+ten = list(range(10))
+assert sign_changes(ten, [(-1) ** t for t in ten]) == 9
+eleven = list(range(11))
+assert sign_changes(eleven, [(t - 5) ** 2 for t in eleven]) == 2
+assert sign_changes(eleven, [(t - 5) ** 2 + 40 * t + 7 for t in eleven]) == 2
+assert sign_changes(*earth.data('sea_level_satellite')) == 8
+year, smallest, largest = earth.data('sea_ice_north')
+assert sign_changes(year, smallest) == 23
+```
+model:
+```python
+import earth
+
+
+def sign_changes(ts, ys):
+    """How often neighboring residuals of the least-squares line have opposite signs."""
+    f = earth.linear_fit(ts, ys)
+    left = [y - (f['intercept'] + f['slope'] * t) for t, y in zip(ts, ys)]
+    return sum(1 for a, b in zip(left, left[1:]) if a * b < 0)
+```
+hint: `earth.linear_fit(ts, ys)` returns a dictionary. You need its `'slope'` and its `'intercept'`.
+hint: Two numbers have opposite signs when their product is negative.
+solution: Take the line away and count the pairs of neighbors whose product is negative. The satellite record of sea level changes sign 8 times in 31 pairs, half of what chance would give, because its residuals bend. The smallest extent of Arctic sea ice gives 23 in 47, just what independent residuals would do. Counting changes of sign in the values themselves, or around their average, tells you only that there is a trend.
+
+@practice hotspot
+prompt: A straight line was fitted to each of four invented records of 20 years. The graphs show the residuals against the year. In one record a straight line is the right shape, yet the ordinary standard error of its slope is much too small, because neighboring years largely repeat one another. Click that record.
+drawing:
+```drawing
+size 400 318
+title Residuals of four invented records, each on the same scale
+axes 34 24 150 106 0 21 -4 4 nogrid
+line @0,0 @21,0
+mark @1,0.2 dot size=8
+mark @2,-0.3 dot size=8
+mark @3,0.3 dot size=8
+mark @4,-0.4 dot size=8
+mark @5,0.1 dot size=8
+mark @6,0.6 dot size=8
+mark @7,-0.7 dot size=8
+mark @8,0.5 dot size=8
+mark @9,-0.9 dot size=8
+mark @10,1.1 dot size=8
+mark @11,-0.6 dot size=8
+mark @12,1.3 dot size=8
+mark @13,-1.6 dot size=8
+mark @14,0.9 dot size=8
+mark @15,-1.9 dot size=8
+mark @16,2.2 dot size=8
+mark @17,-2.4 dot size=8
+mark @18,1.8 dot size=8
+mark @19,2.9 dot size=8
+mark @20,-3.1 dot size=8
+text 109 13 "Record P" anchor=middle
+zone record-p 34 24 150 106
+axes 240 24 150 106 0 21 -4 4 nogrid
+line @0,0 @21,0
+mark @1,0.2 dot size=8
+mark @2,0.9 dot size=8
+mark @3,1.3 dot size=8
+mark @4,0.7 dot size=8
+mark @5,-0.1 dot size=8
+mark @6,-1.3 dot size=8
+mark @7,-2 dot size=8
+mark @8,-1.7 dot size=8
+mark @9,-1.9 dot size=8
+mark @10,-0.6 dot size=8
+mark @11,0.6 dot size=8
+mark @12,1.5 dot size=8
+mark @13,1.9 dot size=8
+mark @14,1.8 dot size=8
+mark @15,0.8 dot size=8
+mark @16,-0.3 dot size=8
+mark @17,-0.8 dot size=8
+mark @18,-1.3 dot size=8
+mark @19,-0.3 dot size=8
+mark @20,0.6 dot size=8
+text 315 13 "Record Q" anchor=middle
+zone record-q 240 24 150 106
+axes 34 188 150 106 0 21 -4 4 nogrid
+line @0,0 @21,0
+mark @1,2.7 dot size=8
+mark @2,2.1 dot size=8
+mark @3,1.2 dot size=8
+mark @4,0.9 dot size=8
+mark @5,-0 dot size=8
+mark @6,-0.5 dot size=8
+mark @7,-1.2 dot size=8
+mark @8,-1.3 dot size=8
+mark @9,-2 dot size=8
+mark @10,-1.7 dot size=8
+mark @11,-2.1 dot size=8
+mark @12,-1.7 dot size=8
+mark @13,-1.6 dot size=8
+mark @14,-1 dot size=8
+mark @15,-0.7 dot size=8
+mark @16,0.2 dot size=8
+mark @17,0.5 dot size=8
+mark @18,1.4 dot size=8
+mark @19,2 dot size=8
+mark @20,2.9 dot size=8
+text 109 177 "Record R" anchor=middle
+zone record-r 34 188 150 106
+axes 240 188 150 106 0 21 -4 4 nogrid
+line @0,0 @21,0
+mark @1,1.1 dot size=8
+mark @2,-0.9 dot size=8
+mark @3,0.2 dot size=8
+mark @4,-2 dot size=8
+mark @5,1.5 dot size=8
+mark @6,0.3 dot size=8
+mark @7,-1.1 dot size=8
+mark @8,-0.2 dot size=8
+mark @9,2.1 dot size=8
+mark @10,-1.4 dot size=8
+mark @11,0.9 dot size=8
+mark @12,-0.5 dot size=8
+mark @13,1.3 dot size=8
+mark @14,-1.9 dot size=8
+mark @15,0.3 dot size=8
+mark @16,1.1 dot size=8
+mark @17,-1.1 dot size=8
+mark @18,0.8 dot size=8
+mark @19,-0.5 dot size=8
+mark @20,0 dot size=8
+text 315 177 "Record S" anchor=middle
+zone record-s 240 188 150 106
+```
+answer: record-q
+hint: Follow the points from left to right in each graph. Where could you guess the next point from the one before it?
+hint: Two of the graphs show slow changes. In which of them do the points bend once through the whole record, as if the line were the wrong shape?
+solution: In record Q the points wander: five or so above the line, then five below, then above again, with no overall bend. The line has the right shape, but each year mostly repeats its neighbor, so 20 values carry far fewer than 20 pieces of information. Record R is persistent too, but its points are high at both ends and low in the middle: there the line is the wrong shape. In record P the scatter grows with time, and in record S the points jump about without order, as chance does.
+
+@practice mc
+prompt: The real record of the smallest extent of Antarctic sea ice in each year, 1979 to 2026 (National Snow and Ice Data Center), gives a slope of −0.0065 million km² per year. Its 95% interval, which allows for persistence, runs from −0.0235 to +0.0104. Which sentence fits these numbers?
+choice*: The record does not settle whether the extent rose or fell over these years
+choice: The extent stayed the same over these years, because the interval includes zero
+choice: The extent fell over these years, because the slope came out negative
+choice: The extent fell over these years, and this is 95% certain from the record
+hint: Which true slopes would be compatible with this record? Name one that is negative and one that is positive.
+solution: Slopes from −0.0235 to +0.0104 are all compatible with the record, and that range holds falls and rises. An interval that includes zero does not show that nothing changed: the extent may have fallen by more than a million km² in 48 years without the record proving it. The negative slope is only the best single guess. A single straight line may also be a poor picture of this record, which is one more reason to plot it.
+
+@quiz code
+prompt: Did a rate change? Write `rate_change(ts, ys, split)` that fits one least-squares line to the values before `split` and another to the values from `split` on, with `earth.linear_fit`. Return the tuple `(change, error)`: the second slope minus the first, and the standard error of that difference, which for two independent fits is the square root of the sum of the squares of their standard errors `'s_slope'`.
+starter:
+```python
+import earth
+
+
+def rate_change(ts, ys, split):
+    pass
+```
+tests:
+```python
+import earth
+ts = list(range(20))
+bent = [t if t < 10 else 9 + 3 * (t - 9) for t in ts]
+change, error = rate_change(ts, bent, 10)
+assert abs(change - 2.0) < 1e-9 and abs(error) < 1e-9
+sea = rate_change(*earth.data('sea_level_satellite'), 2009)
+assert abs(sea[0] - 1.3234) < 0.001 and abs(sea[1] - 0.1584) < 0.001
+year, smallest, largest = earth.data('sea_ice_north')
+ice = rate_change(year, smallest, 2007)
+assert abs(ice[0] - 0.05125) < 1e-4 and abs(ice[1] - 0.01920) < 1e-4
+```
+model:
+```python
+import math
+import earth
+
+
+def rate_change(ts, ys, split):
+    """Slope from split on, minus slope before it, with the standard error of the difference."""
+    before = [(t, y) for t, y in zip(ts, ys) if t < split]
+    after = [(t, y) for t, y in zip(ts, ys) if t >= split]
+    first = earth.linear_fit([t for t, _ in before], [y for _, y in before])
+    second = earth.linear_fit([t for t, _ in after], [y for _, y in after])
+    return second['slope'] - first['slope'], math.hypot(first['s_slope'], second['s_slope'])
+```
+hint: Split the pairs, not the two lists separately, so that every time keeps its value.
+hint: The year `split` belongs to the second part only.
+solution: Two fits, one subtraction and one square root. The rate of sea-level rise went up by 1.32 ± 0.16 mm a year between the halves, eight times the error. For the ice the error is a large part of the change. Two cautions belong in any report. The errors assume independent residuals, and a split chosen after looking at the graph, because the break looked good there, makes a change seem surer than it is. Fix the year for a reason that has nothing to do with the data.
+
+@quiz num
+prompt: An invented station has a yearly temperature record of 60 years. The ordinary fit gives a standard error of 0.50 °C per century for its slope, and the residuals have a lag-one autocorrelation of $r_1 = 0.50$. Use $n_\mathrm{eff} = n(1 - r_1)/(1 + r_1)$ and multiply the ordinary error by $\sqrt{(n-2)/(n_\mathrm{eff}-2)}$. What is the corrected standard error in °C per century? Answer to two decimal places.
+answer: 0.898
+check: 0.50 * sqrt((60 - 2) / (60 * 0.5 / 1.5 - 2))
+tol: 0.01
+unit: °C per century
+hint: Find the effective number of years first.
+solution: $n_\mathrm{eff} = 60 \times 0.5/1.5 = 20$. The factor is $\sqrt{58/18} = 1.795$, so the error becomes 0.90 °C per century. A middling persistence has thrown away two thirds of the years and nearly doubled the error.
+
+@quiz self
+prompt: A blogger fits a line to NASA's record of global temperature for 2015 to 2025 and gets 0.029 °C a year. "Warming is now half again as fast as before!" says one reader. "But the 95% interval runs from −0.023 to +0.081, so warming has stopped!" answers another. For 1975 to 2025 the same method gives 0.021 °C a year with an interval from 0.018 to 0.024. All these intervals allow for persistence. Write five or six sentences that judge both claims and say what the numbers support.
+hint: Does the short interval contain the long-term rate? Does it contain zero? What follows from each?
+hint: "Not shown" and "shown not to be" are different statements.
+solution: Neither claim follows from the numbers. Eleven years give a very uncertain slope: anything from −0.023 to +0.081 °C a year is compatible with them. That range includes the long-term rate of 0.021, so the short record gives no evidence that warming has sped up, even though its best guess is higher. The range also includes zero, but that shows only that eleven years are too few to establish a trend by themselves. It does not show that warming stopped, and the best guess is a rise. The fifty-one years from 1975 to 2025 settle what the eleven cannot: warming of 0.021 °C a year, between 0.018 and 0.024. An honest summary is "about 0.2 °C per decade since 1975, with no clear sign in this record that the rate of the last eleven years differs from it", and a real test for a change would need a longer record and a split year chosen in advance.
+rubric: Rejects the claim of faster warming because the short interval includes the long-term rate.
+rubric: Rejects the claim that warming stopped, and separates "no trend established" from "no trend".
+rubric: Uses the long record for the established rate, with its interval and years.
+rubric: States what the short record can and cannot say in plain words, without mocking either reader.

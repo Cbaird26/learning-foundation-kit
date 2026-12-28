@@ -21,7 +21,7 @@ NOTES.update({
         "that made it. Week 10 stays with the introduction (waves, distance, magnitude against intensity, ground motion on soft soil): S7 has the moment calculation, so use other places "
         "and numbers. Week 11 covers streams, floods, landslides and groundwater in outline. Week 12 covers glaciers, deserts and shorelines: draw the landforms in section or plan. Cases: "
         "a region's rocks and structures, a volcano hazard map, a cross-section, a well field. Tools to link: time, dating, plates, earthquakes, rivers, slope."),
- 'C2': ('F', FRESH + "week 2, ages from parent and daughter counts, and the rate at which a dated section piled up. Course note: Earth and life through time, in "
+ 'C2': ('F', FEED + FRESH + "week 2, ages from parent and daughter counts, and the rate at which a dated section piled up. Course note: Earth and life through time, in "
         "the order of the time scale. Use the ages of the chart in the brief everywhere (Cretaceous base 143.1, Silurian 443.1, Ordovician 486.85) and draw time to scale at least once. "
         "Week 1 teaches the principles with sections, among them the three kinds of unconformity and what each records. Week 3 on fossils stresses what is not preserved. Week 4 teaches evolution as the "
         "explanation of the fossil record, with natural selection stated in Darwin's own terms (public domain) and range charts read as a hotspot. Weeks 5 and 6: say what the "

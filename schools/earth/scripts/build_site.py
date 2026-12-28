@@ -1,6 +1,6 @@
 """Assemble the offline site: one self-contained HTML file with the app, KaTeX, the catalog, the practice
 generators, every finished course and the in-page Python runner embedded.
-Output: /home/claude/earth/site/chemistry-learning-foundation.html (opens by double-click, no server or network needed)."""
+Output: /home/claude/earth/site/earth-and-climate-learning-foundation.html (opens by double-click, no server or network needed)."""
 import base64, json, os, re, glob, hashlib, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
@@ -8,7 +8,7 @@ ROOT = '/home/claude/earth'
 SRC = f'{ROOT}/src'
 SITE = f'{ROOT}/site'
 KATEX = '/opt/npm-tools/node_modules/katex/dist'
-OUT = f"{SITE}/chemistry-learning-foundation.html"
+OUT = f"{SITE}/earth-and-climate-learning-foundation.html"
 HARNESS = f'{SRC}/pyharness.py'
 RUNCACHE = f'{ROOT}/build/runnable-cache-v2.json'  # a block gets "Try it" only if it runs the same in CPython and in the browser
 
@@ -100,7 +100,7 @@ def main():
     os.makedirs(SITE, exist_ok=True)
     tpl = read(os.path.join(SRC, 'index.template.html'))
     gens = read(os.path.join(SRC, 'generators.good.js'))
-    app = '\n'.join(read(os.path.join(SRC, f)) for f in ('pyrunner.js', 'mol.js', 'chemlib.js', 'app_draw.js', 'app_core.js', 'app_mol.js', 'app_code.js', 'app_ngn.js', 'app_ex.js', 'app_tutor.js', 'app_viz.js', 'app_tools.js', 'app_static.js'))
+    app = '\n'.join(read(os.path.join(SRC, f)) for f in ('pyrunner.js', 'geo.js', 'app_draw.js', 'app_core.js', 'app_code.js', 'app_ngn.js', 'app_ex.js', 'app_tutor.js', 'app_viz.js', 'earthlib.js', 'app_tools.js', 'app_static.js'))
     app += "\nwindow.ToEApp.katexReady = function () { var h = (location.hash || '').slice(1); var s = window.ToEApp.sessions[h]; if (s) window.ToEApp.renderSession(s); else window.ToEApp.render(); };\nwindow.ToEApp.boot();\n"
     ready, blocks, courses = {}, [], []
     codes = {c['code'] for c in json.load(open(os.path.join(SRC, 'catalog.json')))['courses']}
@@ -134,6 +134,7 @@ def main():
                .replace('/*CATALOG*/', catalog)
                .replace('<script>\n/*COURSE_DATA*/\n</script>', '\n'.join(blocks))
                .replace('/*PYWORKER*/', worker)
+               .replace('/*RECORDS*/', safe_json(read(os.path.join(SRC, 'records.json'))))
                .replace('/*APP*/', safe_js(app)))
     body = re.sub(r'<meta name="claude:[^"]*"[^>]*>\n?', '', body)
     cut = body.index('<header class="topbar">')

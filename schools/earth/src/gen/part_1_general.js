@@ -194,7 +194,7 @@
   const gMetals = [['Cu', 'copper'], ['Fe', 'iron'], ['Al', 'aluminum'], ['Ag', 'silver'], ['Zn', 'zinc'], ['Mg', 'magnesium'], ['Ti', 'titanium']];
 
   // C1-01 atoms, isotopes and the mole
-  G['C1-01'] = function (r) {
+  G['C8-01'] = function (r) {
     const kind = r.pick(['average real', 'average invented', 'atoms', 'element moles', 'mass percent']);
     if (kind === 'average real' || kind === 'average invented') {
       let iso, what;
@@ -239,7 +239,7 @@
   };
 
   // C1-02 stoichiometry and limiting reagents
-  G['C1-02'] = function (r) {
+  G['C8-02'] = function (r) {
     const kind = r.pick(['limiting', 'percent yield', 'excess left']);
     if (kind === 'percent yield') {
       const rx = r.pick(gReactions.concat(gDecomp)), a = r.pick(rx.r), b = r.pick(rx.p), Ma = mm(a[1]), Mb = mm(b[1]);
@@ -284,7 +284,7 @@
     ['MgCl2', 'magnesium chloride', 'Cl^-', 2], ['Na2CO3', 'sodium carbonate', 'Na^+', 2], ['Fe2(SO4)3', 'iron(III) sulfate', 'SO4^2-', 3]];
 
   // C1-03 reactions in aqueous solution
-  G['C1-03'] = function (r) {
+  G['C8-03'] = function (r) {
     const kind = r.pick(['titration volume', 'precipitate', 'ion concentration', 'water to add']);
     if (kind === 'titration volume') {
       const ac = r.pick(gAcidBase), base = r.pick([['NaOH', 'sodium hydroxide'], ['KOH', 'potassium hydroxide']]);
@@ -324,7 +324,7 @@
   const gGasFrom = [[gDecomp[0], 'CO2', 'carbon dioxide', 1], [gDecomp[1], 'O2', 'oxygen', 1.5], [gDecomp[2], 'CO2', 'carbon dioxide', 0.5]];
 
   // C1-04 gases
-  G['C1-04'] = function (r) {
+  G['C8-04'] = function (r) {
     const kind = r.pick(['pressure', 'molar mass from density', 'partial pressure', 'gas from a solid', 'mass of gas']);
     const t = r.int(5, 95), T = t + 273.15, tT = tex(t + '.0\\ ^\\circ\\text{C}'), useR = ' Use ' + tex('R = 0.08206\\ \\text{L·atm/(mol·K)}') + ' and ' + tex('T(\\text{K}) = t(^\\circ\\text{C}) + 273.15') + '.';
     if (kind === 'pressure') {
@@ -369,7 +369,7 @@
   const gFuels = [['methane', 'CH4', -890.3], ['propane', 'C3H8', -2220], ['ethanol', 'C2H6O', -1367], ['octane', 'C8H18', -5471], ['hydrogen', 'H2', -285.8], ['butane', 'C4H10', -2877]];
 
   // C1-05 thermochemistry
-  G['C1-05'] = function (r) {
+  G['C8-05'] = function (r) {
     const kind = r.pick(['heat', 'specific heat', 'formation', 'fuel']);
     if (kind === 'heat') {
       const m = r.int(25, 500), t1 = r.int(15, 30) + r.int(0, 9) / 10, t2 = t1 + r.int(8, 65) + r.int(0, 9) / 10, q = m * 4.184 * (t2 - t1) / 1000;

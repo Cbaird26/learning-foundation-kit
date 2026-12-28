@@ -1,0 +1,328 @@
+@lesson
+title: Reading a real record: gaps, flags and base periods
+summary: Load a measured record, find what is missing from it, and move its zero to the base period your question needs.
+objective: Use `earth.about` and `earth.data` to say what a record measures, in what units, over which years and from whom.
+objective: Handle a missing value, a code value, a flag and a missing row so that none of them enters an average as a number.
+objective: Move an anomaly from one base period to another by subtracting the record's own mean, and say when that cannot be done.
+reading: An Introduction to Earth and Environmental Data Science, by Ryan Abernathey and others (free online book): the page on pandas, for how tables with gaps are read at scale. Then NASA's GISTEMP pages on what an anomaly and a base period are.
+
+@article
+Three offices give the global temperature of 2025. NASA's record says 1.19 °C. HadCRUT5, from the Met Office and the University of East Anglia, says 1.07. The World Meteorological Organization says 1.43. None of them has made a mistake. Each number is a difference from a zero, and the three zeros are not the same. Finding out such things comes before any computing.
+
+### Ask what it is
+
+```python
+import earth
+
+earth.about('snow')
+year, january, june = earth.data('snow')
+print(year[0], january[0], june[0])
+```
+
+`about` prints the columns with their units (millions of square kilometers of snow in the Northern Hemisphere, in January and in June), the years covered (1967 to 2026), the source (the Rutgers Global Snow Lab) and a note of caution. `data` returns the columns as lists, in that order.
+
+### A missing value is not a zero
+
+In this module a missing value is `None`.
+
+```python
+import earth
+
+year, january, june = earth.data('snow')
+print([y for y, area in zip(year, june) if area is None])
+good = [area for area in june if area is not None]
+print(len(june), len(good), f'{sum(good) / len(good):.2f}')
+print(f'{earth.mean(june):.2f}')
+```
+
+It prints `[1969]`, then `60 59 9.12`, then `9.12` again: `earth.mean` skips the gap as our own line does. Leave out the test and `sum(june)` stops with a `TypeError`. That is a kindness. Write a zero into the gap and the program runs, the mean falls to 8.96, and nothing warns you. Be just as careful to write `is not None`. The shorter `if area` throws away every true zero as well, because Python counts 0.0 as false.
+
+Files from the field mark their gaps in other ways:
+
+- **A code value** such as −9999 or 999.9, which no instrument could read. Turn it into `None` before any arithmetic.
+- **A flag**, a letter in the next column. One office writes M for missing, E for estimated and T for a trace of rain too small to measure. The file's notes say what each letter means.
+- **Nothing at all.** The row is absent. The record `icecore_co2` holds averages for each 1,000 years, but a thousand years without a sample is left out. Its 708 rows cover 806 steps, and only a comparison of each age with the next shows the holes.
+
+Skipping a gap is fair only when the gap has nothing to do with the value. A gauge that washes away in every flood loses its largest numbers, and the mean of what is left is too low.
+
+### Moving the zero
+
+An **anomaly** is a difference from the average over a **base period**. For NASA's record the base is 1951–1980, for HadCRUT5 it is 1961–1990, and the WMO figure is measured from 1850–1900, the usual stand-in for the time before industry.
+
+Suppose you want HadCRUT5 measured from 1850–1900. Write $T$ for the temperature itself, which the file does not give. The file holds $a = T - \bar{T}_\mathrm{old}$, and you want $b = T - \bar{T}_\mathrm{new}$. Average $a$ over the new base period and you get $\bar{a} = \bar{T}_\mathrm{new} - \bar{T}_\mathrm{old}$. Subtract:
+
+$$b = a - \bar{a}.$$
+
+No thermometer reading is needed, only the record's own mean over the new period.
+
+```python
+import earth
+
+year, anomaly = earth.data('temperature_hadcrut')
+base = [a for y, a in zip(year, anomaly) if 1850 <= y <= 1900]
+offset = sum(base) / len(base)
+moved = [a - offset for a in anomaly]
+print(len(base), f'{offset:.3f}')
+print(f'2025: {anomaly[-1]:.2f} becomes {moved[-1]:.2f}')
+```
+
+The 51 years average −0.359, and 2025 goes from 1.07 to 1.43 °C, the same as the WMO figure. The curve has not moved. The line it is measured from has: in the graph the upper dashed line is the average of 1961–1990 and the lower one the average of 1850–1900.
+
+```drawing
+size 400 250
+title Global temperature, 1850 to 2025, with two possible zeros (HadCRUT5, base 1961–1990)
+axes 56 12 332 188 1845 2030 -0.8 1.4 xlabel="Year" ylabel="Anomaly (°C)"
+line @1845,0 @2030,0 dash
+line @1845,-0.36 @2030,-0.36 dash
+record temperature_hadcrut weight=2 tone=blue
+text @1850,0.12 "Average of 1961–1990" size=11
+text @2027,-0.48 "Average of 1850–1900" size=11 anchor=end
+```
+
+Two rules follow. Never subtract a value of one record from a value of another whose base differs: you would be mixing zeros. And a record can move only to a base period that it covers. NASA's begins in 1880, so its own mean for 1850–1900 does not exist.
+
+You can plot any of these records and read their notes with [the records tool](#tools-records). At work, tables with codes and flags are usually read with pandas, which stores a gap as `NaN`, "not a number". It does not run in this page, and it will not decide for you what a flag means.
+
+@example
+title: A code and a suspect reading
+problem: An invented harbor station, Larch Point, stores its daily water temperature with the code −99.9 for no reading and the flag S for suspect. Six days of its file are given in the program below. Find the mean of the usable days.
+step: Read each line, compare the code as text before turning it into a number, and keep `None` in place of whatever cannot be used.
+
+```python
+text = """day,temp_c,flag
+1,8.4,
+2,8.9,
+3,-99.9,
+4,27.3,S
+5,9.6,
+6,9.1,"""
+
+values = []
+for line in text.split('\n')[1:]:
+    day, temp, flag = line.split(',')
+    values.append(None if temp == '-99.9' or flag == 'S' else float(temp))
+good = [v for v in values if v is not None]
+print(values)
+print(f'{len(good)} of {len(values)} usable, mean {sum(good) / len(good):.2f}')
+```
+step: It prints 4 of 6 usable, mean 9.00.
+step: Try the two mistakes. With the code left in, the mean of all six numbers is −6.10 °C. Sea water freezes near −2 °C, so you would notice. With only the suspect reading left in, the mean of five is 12.66 °C. That looks like an ordinary day in summer, and nobody would.
+step: Report the count beside the mean. "9.00 °C from 4 of 6 days" lets a reader judge it.
+answer: 9.00 °C, from four usable days of six.
+
+@example
+title: Why the record's own mean is enough
+problem: A thermometer on an invented island gave yearly means of 10.0, 10.4, 10.2, 10.6, 11.0 and 10.8 °C in years 1 to 6. An office published them as anomalies from the average of years 1 to 3. Move the anomalies to a base of years 4 to 6 without using the temperatures, then check with them.
+step: The average of years 1 to 3 is 10.2 °C, so the office published −0.2, 0.2, 0.0, 0.4, 0.8 and 0.6.
+step: The published numbers average $(0.4 + 0.8 + 0.6)/3 = 0.6$ over years 4 to 6. Subtract 0.6 from all: −0.8, −0.4, −0.6, −0.2, 0.2 and 0.0.
+step: Now check from the thermometer. The average of years 4 to 6 is 10.8 °C, and the differences from it are −0.8, −0.4, −0.6, −0.2, 0.2 and 0.0. They are the same.
+answer: −0.8, −0.4, −0.6, −0.2, 0.2 and 0.0 °C, by either road.
+
+@mistakes
+- Putting 0 in the place of a missing value. Zero is a measurement, and it pulls the average toward itself.
+- Writing `if value` where you mean `if value is not None`, which also drops every reading of exactly 0.0.
+- Comparing two anomalies, or two records, without asking what each zero is.
+- Taking the number of rows as proof that nothing is missing. An absent row leaves no mark: look at the steps in time.
+
+@practice num
+prompt: A file from an invented weather station holds 30 daily temperatures. Two of them are the code −999.9, which stands for "no reading". The other 28 average 12.4 °C. A program that knows nothing about the code averages all 30 numbers. What does it print? Answer to one decimal place.
+answer: -55.09
+check: (28 * 12.4 + 2 * (-999.9)) / 30
+tol: 0.1
+unit: °C
+hint: Rebuild the sum of the 28 good readings from their mean, then add the two codes.
+solution: The good readings add up to $28 \times 12.4 = 347.2$. With the codes the sum is $347.2 - 1999.8 = -1652.6$, and a thirtieth of that is −55.1 °C. A nonsense value like this is the lucky case. A code of 0 or 99 would have given a mean that looks possible.
+
+@practice matrix
+prompt: An invented weather office publishes the yearly temperature of its country as anomalies. It moves its base period from 1981–2010 to 1991–2020 by subtracting the same number, 0.2 °C, from every year of the record. Several years of the record lie between the two averages. What happens to each of these?
+column: Changes
+column: Stays the same
+row: The anomaly printed for 2010 => Changes
+row: The trend from 1990 to 2020, in °C per decade => Stays the same
+row: Which year is the warmest => Stays the same
+row: The number of years with an anomaly above zero => Changes
+row: The difference between the anomalies of 2016 and 2008 => Stays the same
+row: The average anomaly of 1991–2020 => Changes
+hint: Sketch a wiggly line and slide the whole line down without changing its shape.
+hint: Which of the six depend on where the zero is, and which only on how one year compares with another?
+solution: Subtracting one number from every year slides the curve down and keeps its shape. Slopes, rankings and differences between years compare one part of the curve with another, so they stay. The printed value for 2010, the count of years above zero and the average over 1991–2020 (which becomes 0) depend on where the zero is, so they change. A headline that counts "years above normal" can change overnight without any change in the weather.
+
+@practice hotspot
+prompt: The graph shows the water temperature of an invented lake, measured once a month at a depth of 5 m for three years. The station's notes say that a month without a reading is stored as a code, and that one plotting program does not recognize it. Click the part of the record where the code has been drawn as if it were a temperature.
+drawing:
+```drawing
+size 400 250
+title Water temperature at 5 m in an invented lake
+axes 52 12 336 188 0 36 -2 24 xlabel="Months since the start of year 1" ylabel="Temperature (°C)"
+pline @0.5,4.6 @1.5,4.1 @2.5,4.8 @3.5,7.3 @4.5,11.0 @5.5,14.6 @6.5,17.2 @7.5,18.0 @8.5,17.1 @9.5,14.2 @10.5,9.4 @11.5,5.2 @12.5,2.6 @13.5,1.9 @14.5,3.2 @15.5,6.8 @16.5,10.8 @17.5,14.4 @18.5,0 @19.5,0 @20.5,16.9 @21.5,14.0 @22.5,10.2 @23.5,7.0 @24.5,4.9 weight=2
+pline @28.5,12.4 @29.5,16.8 @30.5,20.6 @31.5,21.7 @32.5,19.4 @33.5,15.1 @34.5,10.3 @35.5,6.9 weight=2
+zone cold-winter @11.8,0.9 @15,4.6
+zone midsummer @17.6,-1.4 @20.6,8
+zone blank-spring @25,2 @28,16
+zone warm-summer @29.6,18.6 @33,23.4
+```
+answer: midsummer
+hint: The lake follows the seasons. Which value could the water not have had in that month?
+solution: In the summer of the second year the line drops from 14 °C to exactly 0.0 for two months and jumps back to 17 °C. No lake does that. The program read the code as 0. The cold winter is low but fits the months around it, and so does the warm summer of year 3. The break in the third spring also marks missing months, but there the program did right: it left a gap instead of drawing a number.
+
+@practice code
+prompt: An invented rain gauge stores one line a day as `day,millimeters,flag`. The notes explain the flags. No letter: a normal reading. `T`: a trace, which counts as 0 whatever number stands before it. `M`: missing, whatever number stands before it. `A`: an amount that gathered over several days because nobody read the gauge, so it belongs in the month's total but says nothing about any single day. Write `month_report(lines)` that returns the tuple `(total, wettest, missing)`: the total in mm, the largest amount known to have fallen in one day, and the number of missing days. Where there is nothing to go on, the total or the wettest day is `None`.
+starter:
+```python
+def month_report(lines):
+    for line in lines:
+        day, text, flag = line.split(',')
+    return None, None, 0
+```
+tests:
+```python
+month = ['1,4.2,', '2,0.1,T', '3,-99.9,M', '4,31.0,A', '5,12.6,', '6,0.0,', '7,3.0,M']
+total, wettest, missing = month_report(month)
+assert abs(total - 47.8) < 1e-9
+assert abs(wettest - 12.6) < 1e-9
+assert missing == 2
+dry = month_report(['1,0.0,', '2,0.2,T', '3,0.0,'])
+assert dry[0] is not None and dry[1] is not None and abs(dry[0]) + abs(dry[1]) < 1e-9
+assert month_report(['1,-99.9,M', '2,-99.9,M']) == (None, None, 2)
+```
+model:
+```python
+def month_report(lines):
+    """(total, wettest single day, missing days) in mm from lines of day,millimeters,flag."""
+    amounts, single_days, missing = [], [], 0
+    for line in lines:
+        day, text, flag = line.split(',')
+        if flag == 'M':
+            missing += 1
+            continue
+        mm = 0.0 if flag == 'T' else float(text)
+        amounts.append(mm)
+        if flag != 'A':
+            single_days.append(mm)
+    total = sum(amounts) if amounts else None
+    wettest = max(single_days) if single_days else None
+    return total, wettest, missing
+```
+hint: Keep two lists, one for the total and one for the single days. Which flags put a value into each?
+hint: Decide by the flag, not by the number. A missing day may have any number in front of its M.
+hint: A dry month has a total of 0.0. A month without readings has no total at all. Ask whether the list is empty, not whether the sum is zero.
+solution: The flag decides what a number may be used for, and that depends on the question. The accumulated 31.0 mm is real rain and joins the total, but it did not fall in one day, so it cannot win "wettest day". Missing days are counted and left out, whatever number stands there. A total of 0.0 and a total of `None` say different things: a dry month, and a month nobody knows about.
+
+@practice table
+prompt: Two invented offices publish the yearly temperature of one valley from the same thermometers. Office A measures from the average of 1961–1990 and Office B from the average of 1991–2020. Some cells were lost. Fill them in, in °C to two decimal places. The last row is the average of each office's own numbers over 1991–2020.
+header: Year | Office A | Office B
+cells: 1998 | 0.91 | 0.07
+cells: 1975 | −0.22 | {{-1.06}}
+cells: 2012 | {{1.19}} | 0.35
+cells: 2016 | 1.42 | {{0.58}}
+cells: Average of 1991–2020 | {{0.84}} | {{0.00}}
+check: [-0.22 - (0.91 - 0.07), 0.35 + (0.91 - 0.07), 1.42 - (0.91 - 0.07), 0.91 - 0.07, 0]
+hint: One year has both numbers. What is the difference between the offices there, and can it be different in another year?
+hint: What is the average of a set of anomalies over their own base period?
+solution: Both offices use the same thermometers, so their numbers differ by one constant: in 1998 it is $0.91 - 0.07 = 0.84$. Subtract 0.84 to go from A to B and add it to go back. Office B's numbers average 0.00 over 1991–2020, because that is its own base period, so Office A's average 0.84 there.
+
+@practice code
+prompt: Write `rebase(years, values, first, last)` that returns a new list with the anomalies measured from the record's own average over the years `first` to `last`, both included. A missing value (`None`) stays `None` and takes no part in the average. If the record has no value at all in those years, raise `ValueError`. The tests use small lists and NASA's real record `temperature`, moved from its base of 1951–1980 to 1991–2020.
+starter:
+```python
+import earth
+
+
+def rebase(years, values, first, last):
+    pass
+```
+tests:
+```python
+import earth
+
+
+def same(got, want):
+    return len(got) == len(want) and all(
+        g is None if w is None else abs(g - w) < 1e-9 for g, w in zip(got, want))
+
+
+assert same(rebase([1, 2, 3, 4], [0.0, 2.0, 4.0, 9.0], 1, 3), [-2.0, 0.0, 2.0, 7.0])
+assert same(rebase([1, 2, 3, 4], [1.0, None, 3.0, None], 1, 3), [-1.0, None, 1.0, None])
+year, anomaly = earth.data('temperature')
+moved = dict(zip(year, rebase(year, anomaly, 1991, 2020)))
+assert abs(sum(moved[y] for y in range(1991, 2021)) / 30) < 1e-9
+assert abs(moved[2025] - 0.573) < 0.001 and abs(moved[1900] + 0.699) < 0.001
+assert raises(ValueError, rebase, year, anomaly, 1850, 1870)
+```
+model:
+```python
+import earth
+
+
+def rebase(years, values, first, last):
+    """Anomalies from the record's own mean over first..last (inclusive); None stays None."""
+    base = [v for y, v in zip(years, values) if first <= y <= last and v is not None]
+    if not base:
+        raise ValueError(f'the record has no values from {first} to {last}')
+    offset = sum(base) / len(base)
+    return [None if v is None else v - offset for v in values]
+```
+hint: First collect the values that lie in the base period and are not missing. Their mean is the number to subtract.
+hint: A reading of 0.0 is a value. Test with `is not None`.
+solution: The base period is 30 years long when both ends count, and the average divides by the number of values found, not by the number of years. Every value then moves by the same offset, gaps stay gaps, and the new record averages zero over its new base. The error for an empty base period matters: NASA's record starts in 1880, so a base of 1850–1870 has nothing to average.
+
+@practice self
+prompt: The module describes the record `glaciers` like this. "Mass balance of the World Glacier Monitoring Service reference glaciers. Columns: year; balance, m of water in the year; cumulative, m of water since 1956. Rows: 70, from 1956 to 2025. Note: About 60 glaciers with long records, averaged by region: a sample, not all the ice in the world." The first three rows are 1956, None, 0.0; then 1957, −0.063, −0.06; then 1958, −0.599, −0.66. The last row is 2025, −1.09, −31.62. Write a data report of five to seven sentences for someone who will use the record next: what each column holds, what is missing and why, what its zero means, one check you would run on it, and one thing it cannot tell.
+hint: Look at the first two rows of the two number columns together. How is one made from the other?
+hint: A check can use the fact that two columns must agree.
+solution: The record has one row for each year from 1956 to 2025, 70 in all, with no year absent. "Balance" is the gain or loss of ice in that year, averaged over about 60 reference glaciers and given as the depth of water it would make, in meters. "Cumulative" is the running total since 1956. The balance of 1956 is missing because that year is only the starting line: the total is set to 0.0 there, and that zero is a choice of starting point and not a state without loss. An average of the balances must skip the `None`, which leaves 69 values. As a check, I would add up the balances and compare the sums with the cumulative column: $-0.063 - 0.599 = -0.662$, which agrees with −0.66 in 1958, and the last sum should come to −31.62. The record is a sample of well-watched glaciers, so it cannot by itself give the total loss of the world's ice, and it leaves out the ice sheets of Greenland and Antarctica.
+rubric: Names each column with its unit and says that one is the running sum of the other.
+rubric: Finds the one missing value, explains it by the choice of starting year, and says how an average must treat it.
+rubric: Says that the zero of the cumulative column is a chosen starting point.
+rubric: Proposes a check that could fail, such as comparing sums of one column with the other, and names a limit of the record.
+
+@quiz code
+prompt: The module's ice-core records hold averages at a regular step of age. A step without a sample is simply left out, so nothing in the list shows the hole. Write `find_gaps(ages, step)` that returns a list of tuples `(before, after)`, the two neighboring ages wherever the jump between them is more than one and a half steps. (The margin is needed because ages such as 0.2, 0.4 and 0.6 are stored with tiny binary errors.) The tests use the real records `greenland`, with a step of 0.2 thousand years, and `icecore_temperature`, with a step of 1.
+starter:
+```python
+import earth
+
+
+def find_gaps(ages, step):
+    pass
+```
+tests:
+```python
+import earth
+assert find_gaps([0, 1, 2, 5, 6, 8], 1) == [(2, 5), (6, 8)]
+assert find_gaps([0, 1, 2, 3], 1) == []
+greenland = find_gaps(earth.data('greenland')[0], 0.2)
+assert len(greenland) == 7
+assert abs(greenland[0][0] - 50) < 1e-9 and abs(greenland[0][1] - 50.4) < 1e-9
+assert len(find_gaps(earth.data('icecore_temperature')[0], 1)) == 6
+```
+model:
+```python
+import earth
+
+
+def find_gaps(ages, step):
+    """Neighboring ages (before, after) that lie more than one and a half steps apart."""
+    return [(a, b) for a, b in zip(ages, ages[1:]) if b - a > 1.5 * step]
+```
+hint: `zip(ages, ages[1:])` gives every age together with the next one.
+hint: Compare the jump with `1.5 * step`. Testing whether it equals the step finds hundreds of false gaps.
+solution: Pair each age with its neighbor and keep the pairs that jump too far. In the Greenland record more than a hundred steps come out as 0.2 plus or minus a tiny binary error, so a test such as `b - a > step` reports holes that do not exist. With the margin, seven real ones remain, all older than 50,000 years, where the ice layers are thin.
+
+@quiz num
+prompt: A logger at an invented stream should store a reading every 10 minutes through June, a month of 30 days. Its file has 4,251 rows. Of these, 96 hold the code −99.9 for "no reading", and 51 others carry the flag S, suspect, which the station's rules say to leave out. What percent of the expected readings can be used? Answer to one decimal place.
+answer: 95.0
+check: 100 * (4251 - 96 - 51) / (30 * 24 * 6)
+tol: 0.1
+unit: %
+hint: Work out how many readings the month should have. The number of rows in the file is not that number.
+solution: Six readings an hour for 720 hours make 4,320. The file is 69 rows short to begin with, and $4{,}251 - 96 - 51 = 4{,}104$ of its rows are usable. That is $4{,}104/4{,}320 = 95.0\%$. Dividing by 4,251 instead gives 96.5% and hides the rows that were never written.
+
+@quiz mc
+prompt: The real record `sea_level` (Church and White, tide gauges) gives the world's mean sea level as −30.3 mm for 1880 and 227.3 mm for 2019. The module notes that its zero is arbitrary. Which statement does the record support?
+choice*: Sea level rose by about 258 mm between 1880 and 2019
+choice: Sea level in 2019 stood 227 mm above its level before industry
+choice: The sea was 30 mm lower than the land in 1880
+choice: The value for 1880 is an error, since a sea level cannot be negative
+hint: Which quantity would be the same if someone added 100 mm to every number in the record?
+solution: Only differences mean anything when the zero is arbitrary, and $227.3 - (-30.3) = 257.6$ mm would survive any shift of the zero. The value of 227 mm is measured from a zero that nobody tied to the time before industry. A negative number is no error: it says that 1880 lay below the chosen zero. The record says nothing about the height of the land.

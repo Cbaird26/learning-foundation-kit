@@ -24,7 +24,7 @@
   const gDeg = function (s) { return tex(s + '\\ ^\\circ\\text{C}'); };
 
   // C2-01 colligative properties
-  G['C2-01'] = function (r) {
+  G['C9-01'] = function (r) {
     const kind = r.pick(['freezing depression', 'boiling point', 'molar mass from freezing', 'osmotic pressure', 'molar mass from osmotic pressure', 'vapor pressure']);
     if (kind === 'freezing depression' || kind === 'boiling point') {
       const c = r.pick(gColl), Mm = mm(c[0]), q = gThree(r, r.pick([1, 2])), w = r.pick([100.0, 150.0, 200.0, 250.0, 500.0, 750.0, 1000.0]);
@@ -95,7 +95,7 @@
   };
 
   // C2-02 chemical kinetics
-  G['C2-02'] = function (r) {
+  G['C9-02'] = function (r) {
     const kind = r.pick(['half-life', 'first-order amount', 'rate constant', 'order', 'activation energy', 'second-order amount']);
     const unit = r.pick(['s', 'min']), per = '\\ \\text{' + unit + '}^{-1}', unitWord = unit === 's' ? 'seconds' : 'minutes';
     if (kind === 'half-life') {
@@ -182,7 +182,7 @@
   const gList = function (xs) { return xs.join(', ').replace(/, ([^,]*)$/, ' and $1'); };
 
   // C2-04 chemical equilibrium
-  G['C2-04'] = function (r) {
+  G['C9-04'] = function (r) {
     const kind = r.pick(['Kc', 'Q and direction', 'equilibrium concentration', 'equilibrium concentration', 'Kp']);
     if (kind === 'Kc' || kind === 'Q and direction') {
       const rx = r.pick(gEquil), sp = rx.r.concat(rx.p), conc = {}, d = kind === 'Kc' ? 3 : 2;

@@ -4,7 +4,7 @@
   const gWeakC = [0.050, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40, 0.50, 0.75, 1.0];
 
   // C2-05 acids and bases
-  G['C2-05'] = function (r) {
+  G['C9-05'] = function (r) {
     const kind = r.pick(['weak acid pH', 'weak acid pH', 'Ka from pH', 'percent ionization', 'weak base pH', 'conjugate constant', 'two hydroxides']);
     if (kind === 'weak acid pH') {
       const a = r.pick(gAcids), C = r.pick(gWeakC), Ka = a[1];
@@ -74,7 +74,7 @@
   const gPk = function (v) { return tex('\\text{p}K_a = ' + fx(v, 2)); };
 
   // C2-06 buffers and the Henderson-Hasselbalch equation
-  G['C2-06'] = function (r) {
+  G['C9-06'] = function (r) {
     const kind = r.pick(['buffer pH', 'ratio', 'after adding', 'after adding', 'mass of salt']);
     if (kind === 'buffer pH') {
       const p = r.pick(gPairs), a = r.int(5, 50) / 100, b = r.int(5, 50) / 100;
@@ -118,7 +118,7 @@
   };
 
   // C2-07 titrations
-  G['C2-07'] = function (r) {
+  G['C9-07'] = function (r) {
     const kind = r.pick(['analyte concentration', 'strong before', 'strong after', 'buffer region', 'half-equivalence', 'equivalence point']);
     if (kind === 'analyte concentration') {
       const ac = r.pick(gAcidBase), Va = r.pick([10.00, 20.00, 25.00]), cb = r.pick([0.1000, 0.1250, 0.2000, 0.0500]), Vb = roundTo(ac[2] * (r.int(40, 250) / 1000) * Va / cb, 2);
@@ -196,7 +196,7 @@
   const gSolub = function (K, m, n) { return Math.pow(K / (Math.pow(m, m) * Math.pow(n, n)), 1 / (m + n)); };
 
   // C2-08 solubility equilibria
-  G['C2-08'] = function (r) {
+  G['C9-08'] = function (r) {
     const kind = r.pick(['Ksp from solubility', 'solubility', 'solubility of a pattern', 'common ion', 'precipitate or not', 'ion to start precipitation']);
     const two = ' Give your answer to two significant figures. Type a power of ten as, for example, 3.7e-11.';
     if (kind === 'Ksp from solubility') {

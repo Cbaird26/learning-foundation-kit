@@ -414,7 +414,7 @@ Lessons may send learners to a tool, but every item states its own data: never w
 
 Real records (a `record` in a drawing or `earth.data` in Python) in at least this many lessons: C7 and A13 eight; A12 six; C5 five; A11 four; H15, C4 and A10 two; A6 and G3 one. Every course may use more, and any lesson about climate, sea level, ice or earthquakes should look for one before inventing a curve.
 
-**Courses that feed the practice exams.** The site's two timed licensing practice exams draw their questions from C6, S1–S12, R1 and R2, and only from `mc`, `num` and `hotspot` items: a lesson in one of those courses needs at least four such items among its practice and quiz items, and they should be good exam questions: self-contained, one best answer, workable in about two minutes.
+**Courses that feed the practice exams.** The site's two timed licensing practice exams draw their questions from C2, C6, S1–S12, R1 and R2, and only from `mc`, `num` and `hotspot` items: a lesson in one of those courses needs at least four such items among its practice and quiz items, and they should be good exam questions: self-contained, one best answer, workable in about two minutes.
 
 ## Safety, integrity and honesty (every course)
 

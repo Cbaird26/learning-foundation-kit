@@ -27,7 +27,7 @@ except Exception:
     REUSED = set()
 # courses whose lessons feed the two full-length licensing practice exams (keep in step with MOCKS in src/app_ex.js;
 # tests/practice_exam_test.py compares the two)
-EXAM_FEED = {'C6', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10', 'S11', 'S12', 'R1', 'R2'}
+EXAM_FEED = {'C2', 'C6', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10', 'S11', 'S12', 'R1', 'R2'}
 EXAM_TYPES = ('mc', 'num', 'hotspot')
 # courses that promise real records: the least number of lessons that must draw one (record NAME in a drawing) or read one
 # in Python (earth.data)

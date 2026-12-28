@@ -23,12 +23,16 @@ several helper agents at a time, each course checked by a different one. Publish
 | --- | --- |
 | 0 Research | done: `schools/earth/work/facts.md`, with dated sources and the terms of every real record |
 | 1 Design | done: `schools/earth/work/curriculum.py`; 89 courses, 43 of them new (H15, C1–C7, S1–S12, A1–A14, R1–R2, G1–G7), 45 taken from Chemistry and one from AI |
-| 2 Brief, example lesson and app with the four extras | under way. Done: the in-page `earth` module (188 functions, `tests/earth_test.py`, `tests/earth_browser.py`), 23 real records (`src/records.json`), coastlines and plate boundaries (`src/geo.js`), the drawing language for maps, sections, charts and weather maps (`toolkit/drawfmt.py`, `src/app_draw.js`, `tests/drawings/gallery.txt`), the validator. To do: the rest of the app's rebranding, the tools, the fresh-problem generators, the practice exams, the brief, the review guide and the example lesson |
-| 3 Write, 4 review, 5 build, 6 test | to do |
+| 2 Brief, example lesson and app with the four extras | nearly done. The writers' brief (`toolkit/BRIEF.md`), the review guide, the example lesson (`content/S7/L04.txt`), one prompt for each course (`work/prompts/`), the in-page `earth` module, 23 real records, maps and drawings, the validator, the rebranded app, 21 tools and two licensing practice exams are ready. Under way: the fresh-problem generators (guide `work/gen_brief.md`, model `src/gen/part_s7.js`, tasks `work/gen_prompts/`) and the browser tests |
+| 3 Write | under way, several courses at a time: `python3 toolkit/validate.py CODE` says which are complete |
+| 4 review, 5 build, 6 test | to do |
 | 7 Publish, 8 hub | only with the owner's yes |
 
-One thing is waiting for the owner: a second fact check of Chemistry's nine graduate courses by a different AI (see the
-Chemistry log line of Dec 25 for why).
+Two things are waiting for the owner. A second fact check of Chemistry's nine graduate courses by a different AI (see the
+Chemistry log line of Dec 25 for why). And a small fault on the live Chemistry site: on a phone the first two columns of the
+Path page's table are so narrow that words break letter by letter (`.panel { overflow-wrap: anywhere }` lets a table column
+shrink to one letter; the cure is `overflow-wrap: break-word` on table cells, as in `schools/earth/src/app.css`). The other
+eighteen do not have it.
 
 ## Done: fixes to the live schools (found December 25–26, published December 27)
 

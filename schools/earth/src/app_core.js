@@ -1,4 +1,4 @@
-/* Chemistry and Biochemistry Learning Foundation — core: utilities, storage, mastery, router and the reading views. */
+/* Earth and Climate Science Learning Foundation — core: utilities, storage, mastery, router and the reading views. */
 (function () {
   'use strict';
   const CAT = window.TOE_CATALOG;
@@ -65,7 +65,7 @@
   Object.assign(App, { tex, md, mdi, mdx });
 
   // ---------- storage ----------
-  const LS_P = 'chemlf-progress-v1', LS_E = 'chemlf-errorlog-v1';
+  const LS_P = 'earthlf-progress-v1', LS_E = 'earthlf-errorlog-v1';
   const blank = () => ({ v: 1, updatedAt: 0, skills: {}, quizzes: {}, tests: {}, projects: {}, diagnostic: null, days: [], recent: null, explained: {} });
   const Store = (App.Store = {
     data: blank(), elog: { updatedAt: 0, entries: [] }, mode: 'local', db: null, uid: null,
@@ -285,7 +285,7 @@
 
   // ---------- views: home ----------
   const ladder = () => '<div class="ladder" aria-label="The stages of the curriculum">' + CAT.groups.map((g, i) =>
-    (i ? '<span>→</span>' : '') + '<b>' + esc(g.name) + '</b>').join('') + '</div>';
+    '<span class="rung">' + (i ? '<i aria-hidden="true">→</i>' : '') + '<b>' + esc(g.name) + '</b></span>').join('') + '</div>';
 
   App.route(/^(home)?$/, () => {
     const cur = currentCourse();
@@ -318,9 +318,9 @@
     const started = CAT.courses.filter((c) => courseStarted(c.code));
     const yours = started.length ? '<section class="section"><h2>Your courses</h2><div class="grid">' + started.map(courseCard).join('') + '</div></section>' : '';
     App.mount(
-      '<div class="masthead"><div class="wrap"><span class="eyebrow">Chemistry and Biochemistry Learning Foundation</span>' +
-      '<h1>From counting to first-year graduate chemistry, one mastered skill at a time.</h1>' +
-      '<p class="lede">Eighty-five courses that take you from counting and reading through school science and a bachelor\'s degree in chemistry and biochemistry to the first year of a doctoral program: general, organic, inorganic, physical and analytical chemistry, biochemistry and molecular biology, review for the placement exams, the first-year graduate courses and the research proposal. Every lesson has worked examples and practice that checks your answers; structures are drawn in the page, and many questions ask you to click the atom, bond or group that answers them; seventeen tools show their work, from titration curves to NMR multiplets; calculation lessons bring fresh problems every time; Python runs in the page with a chemistry module; and your skills level up as you prove them.</p>' + ladder() + '</div></div>' +
+      '<div class="masthead"><div class="wrap"><span class="eyebrow">Earth and Climate Science Learning Foundation</span>' +
+      '<h1>From counting to first-year graduate Earth science, one mastered skill at a time.</h1>' +
+      '<p class="lede">Eighty-nine courses, from counting and reading through a bachelor\'s degree in geology or in atmospheric, ocean and climate science to the first year of graduate school, with review for the two national geologist licensing exams. Click on maps, cross-sections and weather charts. Plot twenty-three real records, from carbon dioxide to ice cores, in Python. Work with twenty-one tools, from stereonets to a small climate model. Practice checks every answer, and your skills level up as you prove them.</p>' + ladder() + '</div></div>' +
       '<div class="wrap"><div class="home-top">' + start +
       '<div class="panel stack"><span class="eyebrow">Your record</span><div class="stats">' +
       '<div class="stat"><div class="n">' + totalPoints().toLocaleString() + '</div><div class="t">mastery points</div></div>' +
@@ -334,7 +334,7 @@
       '<div class="panel stack"><span class="eyebrow">2 · Practice</span><p>Work it out on paper, in writing or in the code editor, then check. Hints and the tutor help, but a question only counts if you get it right first time without them.</p></div>' +
       '<div class="panel stack"><span class="eyebrow">3 · Repair</span><p>Every miss goes into your error log. Retry a parallel problem 48 hours later until the gap is closed.</p></div>' +
       '<div class="panel stack"><span class="eyebrow">4 · Prove it</span><p>Quizzes, a midterm, a timed final and a second cumulative test, all without AI. Mastery means about 85% twice.</p></div>' +
-      '</div><p class="muted"><a href="#method">The full study method</a> · <a href="#path">How the stages lead to graduate study</a> · <a href="#practice-exams">Timed practice exams for graduate placement</a></p></section>' +
+      '</div><p class="muted"><a href="#method">The full study method</a> · <a href="#path">How the stages lead to a career or graduate study</a> · <a href="#practice-exams">Timed practice exams for the geologist licensing exams</a></p></section>' +
       '<section class="section"><h2>All stages</h2><div class="grid">' + CAT.groups.map((g) => {
         const cs = CAT.courses.filter((c) => c.group === g.key);
         return '<a class="ccard" href="#courses"><span class="eyebrow">' + cs.length + ' courses</span><span class="t">' + esc(g.name) + '</span><span class="w">' + esc(g.blurb) + '</span><span class="row" style="gap:4px">' + cs.map((c) => '<span class="code-tag">' + c.code + '</span>').join('') + '</span></a>';
@@ -360,7 +360,7 @@
   // ---------- views: courses ----------
   App.route(/^courses$/, () => {
     App.mount('<div class="wrap"><div class="section"><span class="eyebrow">The curriculum</span><h1 style="font-size:var(--s-2xl);letter-spacing:-0.02em">' + CAT.courses.length + ' courses, ' + CAT.groups.length + ' stages</h1>' +
-      '<p class="muted" style="max-width:70ch">Course codes are study labels: K elementary school, J middle school, H high school, C the introductory college courses, U chemistry in depth, B biochemistry and molecular biology, E electives, R review for placement exams, G first-year graduate courses. Follow the prerequisites on each course page; courses run side by side, so a chemistry course, a mathematics or physics course and a laboratory or writing course move forward together each term, as in a degree program. The whole path is a many-year journey; take it one course at a time.</p>' + legend() + '</div>' +
+      '<p class="muted" style="max-width:70ch">Course codes are study labels: K elementary school, J middle school, H high school, C the introductory college courses, S the solid Earth, water and landscapes, A the atmosphere, ocean and climate, E electives, R review for the geologist licensing exams, G first-year graduate courses. The bachelor\'s stage has two branches: follow S for geology, A for the atmospheric, ocean and climate sciences, or take courses from both. Follow the prerequisites on each course page; courses run side by side, so a science course and a mathematics, physics or chemistry course move forward together each term, as in a degree program. The whole path is a many-year journey; take it one course at a time.</p>' + legend() + '</div>' +
       CAT.groups.map((g) => '<section class="track"><div class="track-head"><h2>' + esc(g.name) + '</h2><p>' + esc(g.blurb) + '</p></div><div class="grid">' +
         CAT.courses.filter((c) => c.group === g.key).map(courseCard).join('') + '</div></section>').join('') + '</div>');
   }, 'courses');
@@ -422,7 +422,7 @@
       '<div class="masthead course-head"><div class="wrap"><div style="min-width:0"><div class="crumbs" style="padding-top:0"><a href="#courses">Courses</a><span>/</span><span>' + esc(GROUPS.get(c.group).name) + '</span></div>' +
       '<h1 style="margin-top:8px"><span class="code-tag">' + code + '</span> ' + esc(c.title) + '</h1><p class="purpose">' + esc(c.purpose) + '</p>' +
       '<dl class="kv"><dt>Why it matters</dt><dd>' + esc(c.why) + '</dd>' +
-      '<dt>Builds on</dt><dd><div class="row">' + (c.req.length ? c.req.map((x) => codeTag(x)).join('') : '<span>' + esc(c.prereqText) + '</span>') + (c.soft.length ? '<span class="faint">helpful:</span>' + c.soft.map((x) => codeTag(x, true)).join('') : '') + '</div>' + (c.req.length ? '<div class="faint" style="margin-top:4px">' + esc(c.prereqText) + '</div>' : '') + '</dd>' +
+      '<dt>Builds on</dt><dd><div class="row">' + (c.req.length ? c.req.map((x) => codeTag(x)).join('') : '<span>Nothing before it</span>') + (c.soft.length ? '<span class="faint">helpful:</span>' + c.soft.map((x) => codeTag(x, true)).join('') : '') + '</div>' + '</dd>' +
       (c.leadsTo.length ? '<dt>Leads to</dt><dd><div class="row">' + c.leadsTo.map((x) => codeTag(x)).join('') + '</div></dd>' : '') +
       '<dt>Primary reading</dt><dd><a href="' + esc(c.reading.url) + '" target="_blank" rel="noopener">' + esc(c.reading.title) + '</a>' + (c.readingNote ? '<div class="faint">' + esc(c.readingNote) + '</div>' : '') +
       (c.supplement ? '<div class="faint">' + esc(c.supplement.text) + ' ' + c.supplement.links.map((l) => '<a href="' + esc(l[1]) + '" target="_blank" rel="noopener">' + esc(l[0]) + '</a>').join(' · ') + '</div>' : '') + '</dd>' +

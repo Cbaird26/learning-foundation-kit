@@ -1,4 +1,4 @@
-/* Chemistry and Biochemistry Learning Foundation — exercises: practice, quizzes, tests, placement check, error log, tutor-made practice. */
+/* Earth and Climate Science Learning Foundation — exercises: practice, quizzes, tests, placement check, error log, tutor-made practice. */
 (function () {
   'use strict';
   const App = window.ToEApp;
@@ -57,10 +57,10 @@
     /\b(choice|option)s?\s*\(?([A-E]|[1-5])\)?(?![\w'])/,
   ];
   // Choices are shuffled unless the question's own text names one by its place. In a written course that is only an outright "the second
-  // choice" or "option B" (the validator refuses both in new courses), and the two reused questions listed here, whose solutions call their
-  // choices "the first" and "the third". The wide patterns above are kept for questions written by a tutor on the spot: in a chemistry
-  // solution "the second photon" or "the third weighing" is no choice, and leaving those unshuffled put the right choice first every time.
-  const KEEP_ORDER = { 'J4-06:p0': 1, 'C12-02:p3': 1 };
+  // choice" or "option B" (the validator refuses both in new courses), and the reused question listed here, whose solution calls its
+  // choices "the first" and "the third". The wide patterns above are kept for questions written by a tutor on the spot: in a science
+  // solution "the second bed" or "the third reading" is no choice, and leaving those unshuffled put the right choice first every time.
+  const KEEP_ORDER = { 'J4-06:p0': 1 };
   const POS_NAMED = [/\b(first|second|third|fourth|fifth|last|1st|2nd|3rd|4th)\s+(choice|option|distractor)s?\b/i, POS_REFS[3]];
   function citesPosition(it, key, ai) {
     const txt = [it.solution || ''].concat(it.hints || []).join(' ');
@@ -622,7 +622,7 @@
       const title = { mid: 'Midterm', final: 'Cumulative final', challenge: 'Course challenge' }[kind];
       const desc = { mid: 'Weeks 1–6. Closed book, about ' + Math.round(c.finalMinutes / 2) + ' minutes. Unseen questions.', final: 'All twelve weeks plus cumulative problems. Closed book, ' + c.finalMinutes + ' minutes, as the syllabus requires.', challenge: 'One question from every week. Pass at 85% to show what you know; take it 1–2 weeks after the final as your second cumulative assessment.' }[kind];
       App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="#course-' + hashCode(code) + '">← ' + code + ' ' + esc(c.title) + '</a></div><div class="ex-card"><span class="eyebrow">' + code + ' · ' + title + '</span><h1 style="font-size:var(--s-xl)">' + esc(title) + '</h1><p class="muted">' + esc(desc) + '</p>' +
-        '<ul class="checklist"><li><span class="tick"></span><span>Scrap paper, a pencil' + (c.level === 'college' || c.level === 'graduate' || c.level === 'advanced' || c.level === 'professional' ? ', a calculator and a periodic table' : '') + ' and a quiet ' + (kind === 'challenge' ? 'half hour' : 'block of time') + '.</span></li><li><span class="tick"></span><span>No notes, answer key, documentation or AI. The tutor is switched off.</span></li><li><span class="tick"></span><span>Work every problem fully before you enter the answer. In Python questions you may run your code as often as you like before you submit it.</span></li></ul>' +
+        '<ul class="checklist"><li><span class="tick"></span><span>Scrap paper, a pencil' + (c.level === 'college' || c.level === 'graduate' || c.level === 'advanced' || c.level === 'professional' ? ', a calculator, a ruler and a protractor' : '') + ' and a quiet ' + (kind === 'challenge' ? 'half hour' : 'block of time') + '.</span></li><li><span class="tick"></span><span>No notes, answer key, documentation or AI. The tutor is switched off.</span></li><li><span class="tick"></span><span>Work every problem fully before you enter the answer. In Python questions you may run your code as often as you like before you submit it.</span></li></ul>' +
         '<div class="row"><button class="btn btn-primary" id="begin">Begin</button><a class="btn btn-quiet" href="#course-' + hashCode(code) + '">Not now</a></div></div></div></div>');
       $('#begin').addEventListener('click', () => runRoute(m[0], () => examSession(code, kind, content)));
     });
@@ -630,85 +630,51 @@
 
   // ---------- practice exams: one long, timed, mixed sitting drawn from across the courses ----------
   // A practice exam is a blueprint: areas, each with a weight and the lessons that feed it. Questions keep to the
-  // formats of placement exams (one best answer, select all that apply, a typed number, a structure to click). The questions on one record of data
-  // stay together and in order, as a profile's do on the exam, and a lesson with a generator adds fresh problems.
+  // formats a licensing exam can use or that train for one (one best answer, a typed number, a place to click). The questions
+  // on one case stay together and in order, and a lesson with a generator adds fresh problems.
   const ALLW = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
   const whole = (codes) => codes.map((c) => [c, ALLW]);
-  const MOCK_TYPES = { mc: 1, ms: 1, num: 1, mol: 1 };
+  const MOCK_TYPES = { mc: 1, num: 1, hotspot: 1 };
   const DRILL_N = 25;   // questions in a one-area drill
   const R = (a, b) => { const out = []; for (let w = a; w <= b; w++) out.push(w); return out; };
-  // The five multiple-choice sittings have the length and time of the American Chemical Society exam most often used
-  // for graduate placement in that area (read from the ACS Exams Institute's list in December 2026). The areas inside
-  // each sitting, and their weights, are this school's own: the ACS exams are secure and publish no blueprint.
+  // The two sittings have the length and time of the national exams of the Association of State Boards of Geology (ASBOG),
+  // and share out their questions by the content domains of its September 2026 candidate handbook. Which lessons feed
+  // which domain is this school's choice. Keep the courses in step with EXAM_FEED in toolkit/validate.py.
+  const DOMAINS = ['General geology and field investigations', 'Mineralogy, petrology and geochemistry', 'Sedimentology, stratigraphy and paleontology',
+    'Geomorphology, surficial processes and Quaternary geology', 'Structure, tectonics and seismology', 'Hydrogeology', 'Engineering geology', 'Economic geology and energy resources'];
+  const SHORT = ['General and field geology', 'Minerals, rocks, geochemistry', 'Sediments, strata, fossils', 'Landforms and Quaternary', 'Structure and seismology', 'Hydrogeology', 'Engineering geology', 'Resources and energy'];
+  const doms = (weights, from) => DOMAINS.map((name, i) => ({ name: name, short: SHORT[i], w: weights[i], from: from[i] }));
+  const MOCK_RULES = ['Have a calculator, a ruler and a protractor. A constant, a conversion or a table a question needs is given in it.',
+    'The real exams are all multiple choice with four options. Here some questions ask you to type a number or to click a place on a map or a section instead, which is harder to guess.',
+    'There is no penalty for a wrong answer, here or on the real exams, so answer everything.'];
   const MOCKS = {
-    organic: {
-      eyebrow: 'Graduate placement: organic chemistry', title: 'Organic chemistry practice exam', perQ: 110 / 70, sizes: [70, 35],
-      lede: 'Seventy questions in 110 minutes, the length of the full-year organic chemistry exam of the American Chemical Society that many graduate programs use for placement. Questions come from both organic chemistry courses, structure determination, advanced organic chemistry and the organic lessons of the review course.',
-      rules: ['Many questions show a structure. Some ask you to choose among structures, and some ask you to click an atom, a bond or a group on one.',
-        'Have scrap paper and a pencil: nearly every mechanism and synthesis question is faster drawn than held in your head.'],
-      domains: [
-        { name: 'Structure, bonding, stereochemistry and acidity', short: 'Structure and stereochemistry', w: 20, from: [['C14', R(1, 5)], ['U8', R(1, 4)], ['R1', [1, 2]]] },
-        { name: 'Substitution, elimination and addition', short: 'Substitution, elimination, addition', w: 20, from: [['C14', R(6, 11)], ['U8', R(5, 8)], ['R1', [3, 4]]] },
-        { name: 'Carbonyl, aromatic and amine chemistry, and biomolecules', short: 'Carbonyl and aromatic chemistry', w: 25, from: [['C15', R(2, 12)], ['U8', [9, 10]], ['R1', [5, 6]]] },
-        { name: 'Spectroscopy and structure determination', short: 'Spectroscopy', w: 20, from: [['C14', [12]], ['C15', [1]], ['U7', R(1, 12)], ['R1', [7]]] },
-        { name: 'Synthesis, pericyclic and radical reactions', short: 'Synthesis and pericyclic reactions', w: 15, from: [['U8', [11, 12]], ['R1', [8]]] },
-      ],
+    fg: {
+      eyebrow: 'Geologist licensing, first exam', title: 'Fundamentals of Geology practice exam', perQ: 240 / 140, sizes: [140, 70],
+      lede: 'One hundred forty questions in four hours, the length of the national Fundamentals of Geology exam (FG), which most candidates sit near graduation. Questions come from the geology courses, the mapping and field courses and the first review course, shared out by the eight content domains of the exam.',
+      rules: MOCK_RULES,
+      domains: doms([17, 12, 11, 14, 12, 13, 12, 9], [
+        [['C6', ALLW], ['S12', ALLW], ['R1', [1, 2]]],
+        [['S1', ALLW], ['S2', ALLW], ['S6', ALLW], ['R1', [3, 4]]],
+        [['S3', ALLW], ['C2', [1, 2, 3, 4, 7]], ['R1', [5]]],
+        [['S5', ALLW], ['R1', [6, 7]]],
+        [['S4', ALLW], ['S7', [4, 5, 6, 7, 8]], ['R1', [8, 9]]],
+        [['S9', ALLW], ['S8', [1, 5, 7, 8]], ['R1', [10]]],
+        [['S10', ALLW], ['R1', [11]]],
+        [['S11', ALLW], ['R1', [12]]]]),
     },
-    inorganic: {
-      eyebrow: 'Graduate placement: inorganic chemistry', title: 'Inorganic chemistry practice exam', perQ: 110 / 60, sizes: [60, 30],
-      lede: 'Sixty questions in 110 minutes, the length of the American Chemical Society inorganic chemistry exam. Questions come from the two inorganic chemistry courses and the inorganic lessons of the review course.',
-      rules: ['Keep a periodic table beside you; the exam gives you one. A character table needed for a symmetry question is printed in the question.'],
-      domains: [
-        { name: 'Atomic structure, bonding, symmetry and molecular orbitals', short: 'Bonding and symmetry', w: 30, from: [['U2', R(1, 5)], ['U9', R(1, 4)], ['R1', [9]]] },
-        { name: 'Solids, acids and bases, redox and the main group', short: 'Solids, acids, redox, main group', w: 25, from: [['U2', R(6, 10)], ['U9', [12]], ['R1', [10]]] },
-        { name: 'Coordination chemistry: structure, bonding, spectra and mechanisms', short: 'Coordination chemistry', w: 30, from: [['U2', [11, 12]], ['U9', R(5, 8)], ['R1', [11]]] },
-        { name: 'Organometallic and bioinorganic chemistry', short: 'Organometallic and bioinorganic', w: 15, from: [['U9', [9, 10, 11]], ['R1', [12]]] },
-      ],
-    },
-    physical: {
-      eyebrow: 'Graduate placement: physical chemistry', title: 'Physical chemistry practice exam', perQ: 2, sizes: [55, 28],
-      lede: 'Fifty-five questions in 110 minutes, the length of the American Chemical Society comprehensive physical chemistry exam. Questions come from the three physical chemistry courses and the physical lessons of the review course.',
-      rules: ['Have a calculator. Constants a question needs are given in it; the gas constant and the Planck, Boltzmann, Avogadro and Faraday constants you should know by sight in the units you use.',
-        'Type a calculated answer as a number, in the unit and to the rounding the question asks for.'],
-      domains: [
-        { name: 'Thermodynamics, phase and chemical equilibrium, and electrochemistry', short: 'Thermodynamics', w: 35, from: [['U3', R(1, 12)], ['R2', R(1, 4)]] },
-        { name: 'Quantum chemistry and spectroscopy', short: 'Quantum chemistry and spectroscopy', w: 35, from: [['U4', R(1, 12)], ['R2', [5, 6]]] },
-        { name: 'Statistical thermodynamics, kinetics and dynamics', short: 'Statistical thermodynamics and kinetics', w: 30, from: [['U5', R(1, 12)], ['R2', [7, 8]]] },
-      ],
-    },
-    analytical: {
-      eyebrow: 'Graduate placement: analytical chemistry', title: 'Analytical chemistry practice exam', perQ: 2.2, sizes: [50, 25],
-      lede: 'Fifty questions in 110 minutes, the length of the American Chemical Society analytical chemistry exam. Questions come from quantitative analysis, instrumental analysis and the analytical lessons of the review course.',
-      rules: ['Have a calculator. Critical values of t, F and Q that a question needs are given in it.',
-        'Type a calculated answer as a number, in the unit and to the rounding the question asks for.'],
-      domains: [
-        { name: 'Statistics, calibration and sampling', short: 'Statistics and calibration', w: 20, from: [['U1', R(1, 5)], ['U6', [1, 12]], ['R2', [9]]] },
-        { name: 'Equilibria and titrations', short: 'Equilibria and titrations', w: 30, from: [['U1', R(6, 11)], ['R2', [10]]] },
-        { name: 'Electroanalytical methods and spectroscopy', short: 'Electrochemistry and spectroscopy', w: 30, from: [['U1', [12]], ['U6', [2, 3, 4, 5, 6, 11]], ['R2', [11]]] },
-        { name: 'Separations and mass spectrometry', short: 'Separations and mass spectrometry', w: 20, from: [['U6', [7, 8, 9, 10]], ['R2', [12]]] },
-      ],
-    },
-    biochem: {
-      eyebrow: 'Graduate placement: biochemistry', title: 'Biochemistry practice exam', perQ: 2, sizes: [60, 30],
-      lede: 'Sixty questions in 120 minutes, the length of the American Chemical Society biochemistry exam. Questions come from the biochemistry course, the three courses on proteins, metabolism and nucleic acids, and the biochemistry review course.',
-      rules: ['Pathway questions give the names you need. Structures of the twenty amino acids, the bases and the common sugars you are expected to know.'],
-      domains: [
-        { name: 'Proteins and enzymes', short: 'Proteins and enzymes', w: 30, from: [['C16', R(1, 4)], ['B1', R(1, 12)], ['R3', R(1, 4)]] },
-        { name: 'Metabolism and bioenergetics', short: 'Metabolism', w: 40, from: [['C16', R(5, 12)], ['B2', R(1, 12)], ['R3', R(5, 8)]] },
-        { name: 'Nucleic acids and gene expression', short: 'Nucleic acids and gene expression', w: 30, from: [['B3', R(1, 12)], ['R3', [9, 10, 11]]] },
-      ],
-    },
-    written: {
-      eyebrow: 'Biochemistry and molecular biology, in your own words', title: 'Biochemistry free-response set', perQ: 5, sizes: [12], types: { self: 1 }, noDrill: true,
-      lede: 'Twelve questions to answer in writing in one hour, three on each of the four core concepts that the American Society for Biochemistry and Molecular Biology builds its degree programs and its certification exam around. You write on paper, then compare your answer with a model answer and its marking points and mark it yourself.',
-      rules: ['Write each answer in full before you ask for the model answer, and mark yourself against its points strictly: a point you would have made, but did not write, is not on the page.',
-        'This set cannot be marked by the page. Its score is your own judgment, so use it to find what to study, not to rank yourself.'],
-      domains: [
-        { name: 'Energy is required by and transformed in biological systems', short: 'Energy', w: 25, from: [['C16', R(5, 12)], ['B2', R(1, 12)], ['R3', R(5, 8)]] },
-        { name: 'Macromolecular structure determines function and regulation', short: 'Structure and function', w: 25, from: [['C16', R(1, 4)], ['B1', R(1, 12)], ['R3', R(1, 4)]] },
-        { name: 'Information storage and flow are dynamic and interactive', short: 'Information', w: 25, from: [['B3', R(1, 12)], ['R3', [9, 10, 11]]] },
-        { name: 'Discovery requires objective measurement, quantitative analysis and clear communication', short: 'Discovery', w: 25, from: [['B6', R(1, 12)], ['R3', [12]]] },
-      ],
+    pg: {
+      eyebrow: 'Geologist licensing, second exam', title: 'Practice of Geology practice exam', perQ: 240 / 110, sizes: [110, 55],
+      lede: 'One hundred ten questions in four hours, the length of the national Practice of Geology exam (PG), which most candidates sit after the work experience their state asks for. The domains are the same eight, with more weight on groundwater, engineering geology and resources, and the questions lean toward what a geologist does next at a real site.',
+      rules: MOCK_RULES,
+      domains: doms([17, 5, 5, 8, 9, 22, 18, 16], [
+        [['S12', ALLW], ['C6', [2, 3, 4, 5, 6, 7, 12]], ['R2', [1, 2]]],
+        [['S6', ALLW], ['S2', [1, 7, 8, 9]], ['R2', [3]]],
+        [['S3', R(6, 12)]],
+        [['S5', R(3, 12)], ['R2', [4]]],
+        [['S4', R(5, 12)], ['S7', [4, 5]], ['S10', [9]], ['R2', [5]]],
+        [['S9', ALLW], ['S8', [1, 5, 6, 7, 8, 9, 11]], ['R2', [6, 7, 8]]],
+        [['S10', [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12]], ['S7', [2, 11, 12]], ['R2', [9, 10]]],
+        [['S11', ALLW], ['R2', [11, 12]]]]),
     },
   };
   App.MOCKS = MOCKS;
@@ -775,14 +741,14 @@
     };
     const drills = Object.keys(MOCKS).filter((id) => !MOCKS[id].noDrill);
     App.mount('<div class="wrap"><div class="section"><span class="eyebrow">Practice exams</span><h1 class="lesson-title">A long sitting, mixed and timed</h1>' +
-      '<p class="lesson-summary">Graduate programs in chemistry test new students in organic, inorganic, physical and analytical chemistry, and often biochemistry, to decide which courses they still need. Each practice exam here has the length and the clock of the exam most often used for that purpose, draws its questions afresh from the courses that teach the area, and marks nothing until the end. The results show your score by topic and send every miss to your error log.</p></div>' +
+      '<p class="lesson-summary">In the states that license geologists, candidates pass two national exams written by the Association of State Boards of Geology (ASBOG). Each practice exam here has the length and the clock of one of them, draws its questions afresh from the courses that teach each domain, and marks nothing until the end. The results show your score by domain and send every miss to your error log.</p></div>' +
       '<div class="grid" style="margin-top:12px">' + Object.keys(MOCKS).map(card).join('') + '</div>' +
       '<h2 style="font-size:var(--s-lg);margin-top:26px">One area at a time</h2>' +
       '<p class="muted" style="max-width:70ch">A drill is ' + DRILL_N + ' questions from a single area, on the same clock and under the same rules. It is the re-test for an area you have worked on since a full sitting. An area that holds few questions will show you many of them again, and the results say how many it holds.</p>' +
       '<div class="grid" style="margin-top:12px">' + drills.map((id) => { const M = MOCKS[id];
         return '<div class="panel stack" style="gap:10px"><span class="eyebrow">' + esc(M.title) + '</span><p class="faint" style="font-size:var(--s-xs)">' + DRILL_N + ' questions · ' + fmtMin(Math.round(DRILL_N * M.perQ)) + ' each</p>' +
           '<div class="row">' + M.domains.map((d, i) => '<a class="btn btn-sm" href="#practice-drill-' + id + '-' + (i + 1) + '">' + esc(d.short) + '</a>').join('') + '</div></div>'; }).join('') + '</div>' +
-      '<p class="muted" style="margin-top:18px;max-width:70ch">These are this school\'s own questions and not exams of the American Chemical Society, whose exams are secure and are sold only to instructors. Some questions you will have met in the lessons, the topics inside each sitting and their weights are this school\'s choice, and a score here is a planning signal and not a prediction. Every department sets its own placement exams and rules: ask the one you are joining what it uses, and when.</p></div>');
+      '<p class="muted" style="margin-top:18px;max-width:70ch">These are this school\'s own questions and not questions of ASBOG, with which this site has no connection. The lengths, times and domain weights are those of its September 2026 candidate handbook; check the current one before you plan. Some questions you will have met in the lessons. The real exams report a scaled score on which 70 passes, and that is not 70% of the questions, so a percentage here is a planning signal and not a prediction. Your state board decides who may sit, and when.</p></div>');
   }, 'courses');
   App.route(/^practice-exam-([a-z]+)-(\d+)$/, (m) => {
     const id = m[1], n = +m[2], M = MOCKS[id];
@@ -791,7 +757,7 @@
     const minutes = Math.round(n * M.perQ);
     App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="#practice-exams">← Practice exams</a></div><div class="ex-card"><span class="eyebrow">' + esc(M.eyebrow) + '</span>' +
       '<h1 style="font-size:var(--s-xl)">' + esc(M.title) + '</h1><p class="muted">' + n + ' questions in ' + fmtMin(minutes) + ', closed book. Questions come in order and you cannot go back; answers are reviewed at the end.</p>' +
-      '<ul class="checklist">' + ['Scrap paper, a pencil, a calculator, a periodic table and a quiet ' + fmtMin(minutes) + '. The page does not save a sitting in progress, so keep this tab open until you finish.'].concat(M.rules).map((t) => '<li><span class="tick"></span><span>' + esc(t) + '</span></li>').join('') + '</ul>' +
+      '<ul class="checklist">' + ['Scrap paper, a pencil, a calculator and a quiet ' + fmtMin(minutes) + '. The page does not save a sitting in progress, so keep this tab open until you finish.'].concat(M.rules).map((t) => '<li><span class="tick"></span><span>' + esc(t) + '</span></li>').join('') + '</ul>' +
       '<div class="row"><button class="btn btn-primary" id="begin">Begin</button><a class="btn btn-quiet" href="#practice-exams">Not now</a></div></div></div></div>');
     $('#begin').addEventListener('click', async () => {
       App.mount('<div class="wrap"><div class="loading">Drawing your questions…</div></div>');
@@ -808,7 +774,7 @@
     const D = M.domains[a], minutes = Math.round(DRILL_N * M.perQ);
     App.mount('<div class="wrap"><div class="ex-wrap"><div class="crumbs" style="padding-top:0"><a href="#practice-exams">← Practice exams</a></div><div class="ex-card"><span class="eyebrow">' + esc(M.title) + ', one area</span>' +
       '<h1 style="font-size:var(--s-xl)">' + esc(D.name) + '</h1><p class="muted">' + DRILL_N + ' questions in ' + fmtMin(minutes) + ', closed book. Questions come in order and you cannot go back; answers are reviewed at the end.</p>' +
-      '<ul class="checklist">' + ['Scrap paper, a pencil, a calculator, a periodic table and a quiet ' + fmtMin(minutes) + '. The page does not save a sitting in progress, so keep this tab open until you finish.',
+      '<ul class="checklist">' + ['Scrap paper, a pencil, a calculator and a quiet ' + fmtMin(minutes) + '. The page does not save a sitting in progress, so keep this tab open until you finish.',
         'Every question comes from this one area, drawn afresh from the lessons that feed it. If the area holds fewer than ' + DRILL_N + ' questions, the drill is all of them.',
         'Use it after you have worked on the area, not instead of that work, and read a change of a few questions on a set this size as possibly chance.'].map((t) => '<li><span class="tick"></span><span>' + esc(t) + '</span></li>').join('') + '</ul>' +
       '<div class="row"><button class="btn btn-primary" id="begin">Begin</button><a class="btn btn-quiet" href="#practice-exams">Not now</a></div></div></div></div>');
@@ -930,23 +896,23 @@
   // ---------- starting point: choose a stage, test out with course challenges ----------
   const STARTS = [
     { key: 'K', who: 'Children starting school, ages about 5 to 11, with a grown-up.', begin: ['K1', 'K4', 'K7'], also: ['K2', 'K3', 'K5', 'K6', 'K8', 'K9', 'K10', 'K11'],
-      note: 'Start math, reading and science together, 15–30 minutes a day. Measuring and counting carefully is the habit everything later rests on: a kitchen scale, measuring cups and a ruler are all you need.' },
-    { key: 'J', who: 'Grades 6 to 8, or anyone who finished elementary math and reading.', begin: ['J1', 'J4', 'J6'], also: ['J2', 'J3', 'J5', 'J7', 'J8', 'J9'],
-      note: 'Take one math, one English, one science and one of history or programming at a time. Ratios and proportions (J1, J2) are the arithmetic of every mole calculation later, and physical science (J6) is the first look at atoms and energy.' },
-    { key: 'H', who: 'Grades 9 to 12, or adults rebuilding high-school foundations.', begin: ['H1', 'H8', 'H10'], also: ['H2', 'H3', 'H4', 'H5', 'H6', 'H7', 'H9', 'H14'],
-      note: 'Algebra (H1), chemistry (H8) and English first. Precalculus (H4) and calculus (H5) open general chemistry and physics; physics (H9) and biology (H7) open the college sciences; Python (H14) prepares scientific computing.' },
-    { key: 'C', who: 'College students and career changers starting the college sciences.', begin: ['C1', 'C4'], also: ['C2', 'C3', 'C9', 'C12', 'C14'],
-      note: 'Start general chemistry (C1) and calculus II (C4) together, then general chemistry II (C2) with laboratory safety (C3) and physics (C9). Organic chemistry (C14, C15) follows general chemistry; multivariable calculus (C5), linear algebra (C6) and physics II (C10) are what physical chemistry needs; biology (C12) leads to biochemistry (C16).' },
-    { key: 'U', who: 'Students with general and organic chemistry, calculus and physics behind them.', begin: ['U1', 'U2'], also: ['U3', 'U4', 'U7', 'U8', 'U14'],
-      note: 'Analytical (U1) and inorganic chemistry (U2) need only general chemistry, so they come first. Physical chemistry runs thermodynamics (U3), then quantum chemistry (U4), then statistical thermodynamics and kinetics (U5). Structure determination (U7) and advanced organic chemistry (U8) follow organic chemistry II. Take chemical information and communication (U14) early: every later course uses it.' },
-    { key: 'B', who: 'Students with a first course in biochemistry who want the biochemistry and molecular biology of a degree in the field.', begin: ['B1', 'B2'], also: ['B3', 'B4', 'B5', 'B6'],
-      note: 'Proteins and enzymes (B1) and metabolism (B2) can run side by side; nucleic acids (B3) also needs genetics (C17). Biophysical chemistry (B5) needs thermodynamics (U3). Biochemical methods (B6) is taught on supplied data: it shows how experiments are designed and read, and it cannot replace the bench.' },
-    { key: 'E', who: 'Students who want more mathematics for physical and computational chemistry.', begin: ['E1'], also: ['E2'],
-      note: 'Fourier methods and partial differential equations (E1) stand behind spectroscopy, diffraction and quantum mechanics; numerical analysis (E2) stands behind every simulation. Neither is required.' },
-    { key: 'R', who: 'Graduates, and final-year students, about to sit a department\'s placement exams.', begin: ['R1', 'R2'], also: ['R3'],
-      note: 'R1 reviews organic and inorganic chemistry, R2 physical and analytical chemistry, and R3 biochemistry. Each ends in a timed practice exam of the length departments commonly use. Ask your department which areas it tests and what counts as a pass, and review your weakest area first.' },
-    { key: 'G', who: 'First-year graduate students, and anyone who wants the first-year graduate courses.', begin: ['G9'], also: ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8'],
-      note: 'Take the courses of your own subfield and one or two outside it, as departments ask for breadth: organic (G1, G2), inorganic (G3), physical (G4, G5), analytical (G6) or biochemistry (G7, G8). The research apprenticeship (G9) runs alongside all of them: reading the literature, cumulative exams and the research proposal.' },
+      note: 'Start math, reading and science together, 15–30 minutes a day. Looking closely and writing down what you see is the habit everything later rests on: a ruler, a rain gauge and a notebook are all you need.' },
+    { key: 'J', who: 'Grades 6 to 8, or anyone who finished elementary math and reading.', begin: ['J1', 'J4', 'J7'], also: ['J2', 'J3', 'J5', 'J6', 'J8', 'J9'],
+      note: 'Take one math, one English, one science and one of history or programming at a time. Ratios and proportions (J1, J2) are the arithmetic of every map scale and every rate later, and Earth and space science (J7) is the first look at this school\'s subject.' },
+    { key: 'H', who: 'Grades 9 to 12, or adults rebuilding high-school foundations.', begin: ['H1', 'H8', 'H10'], also: ['H2', 'H3', 'H4', 'H5', 'H6', 'H9', 'H14', 'H15'],
+      note: 'Algebra (H1), chemistry (H8) and English first. Earth and space science (H15) needs both. Trigonometry (H3), precalculus (H4) and calculus (H5) open the college sciences, and Python (H14) prepares scientific computing.' },
+    { key: 'C', who: 'College students and career changers starting the college courses.', begin: ['C1', 'C3'], also: ['C2', 'C4', 'C5', 'C6', 'C7', 'C8', 'C10', 'C15'],
+      note: 'Physical geology (C1) and weather (C3) need only high school science and math, so begin with the one that draws you. The climate system (C5) and oceanography (C4) follow easily. Start calculus II (C10), general chemistry (C8) and physics (C15) in the same year: everything in the last two years of the degree rests on them.' },
+    { key: 'S', who: 'Students with the introductory courses behind them who want a degree in geology, or its content.', begin: ['S1', 'S3'], also: ['S2', 'S4', 'S5', 'S8', 'S9', 'S12'],
+      note: 'Minerals (S1) lead to rocks (S2) and geochemistry (S6); sediments and strata (S3) and structure (S4) lead to field geology (S12). Hydrology (S8) and hydrogeology (S9) can start as soon as the mathematics is ready. The order follows the eight domains of the licensing exams.' },
+    { key: 'A', who: 'Students with the introductory courses, calculus and physics who want a degree in atmospheric, ocean or climate science.', begin: ['A1', 'A2'], also: ['A3', 'A4', 'A5', 'A7', 'A9', 'A11', 'A13'],
+      note: 'Thermodynamics (A1) and dynamics (A2) come first and can run side by side. Then forecasting (A5) and storms (A6) lead one way, the ocean (A9, A10) another, and climate (A11, A12) a third. Take statistics for Earth data (A13) early: every later course uses it.' },
+    { key: 'E', who: 'Students who want more mathematics and computing.', begin: ['E1'], also: ['E2', 'E3'],
+      note: 'Fourier methods and partial differential equations (E1) stand behind waves, heat flow and spectra; numerical analysis (E2) stands behind every model; machine learning (E3) helps with the last graduate course. None is required.' },
+    { key: 'R', who: 'Graduates, and final-year students, preparing for the geologist licensing exams.', begin: ['R1'], also: ['R2'],
+      note: 'R1 reviews for the Fundamentals of Geology exam, usually taken near graduation, and R2 for the Practice of Geology exam, usually taken after supervised experience. Each ends in full-length timed practice exams. Ask your state board what it requires and when you may sit, and review your weakest domain first.' },
+    { key: 'G', who: 'First-year graduate students, and anyone who wants the first-year graduate courses.', begin: ['G7'], also: ['G1', 'G2', 'G3', 'G4', 'G5', 'G6'],
+      note: 'Take the courses of your own field and one outside it: fluids (G1), the solid Earth (G2, G3), geochemistry (G4), climate physics (G5) or data and inverse methods (G6). The research apprenticeship (G7) runs alongside all of them: reading the literature, the qualifying exam and the research proposal.' },
   ];
   App.route(/^start$/, () => {
     const chips = (arr) => arr.map((c) => App.codeTag(c) + ' <span class="faint">' + esc(COURSES.get(c).title) + '</span>').join('<br>');

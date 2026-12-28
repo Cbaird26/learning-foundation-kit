@@ -259,8 +259,9 @@
     b += gridLines(s);
     if (G && s.plates) {
       const path = (k, cls, w) => { const d = G.plates(k, s).map((a) => 'M' + a.map((q) => n2(q[0]) + ' ' + n2(q[1])).join('L')).join(''); return d ? '<path class="dw-s ' + cls + '" fill="none" stroke-width="' + w + '" d="' + d + '"/>' : ''; };
-      b += path('t', 'dw-tn-gray', 1) + path('r', 'dw-tn-red', 2.2) + '<g class="dw-coll">' + path('c', 'dw-tn-brown', 2) + '</g>' + path('s', 'dw-tn-blue', 1.8);
-      const big = 0.62 * t;
+      const thin = s.plates === 'fine' ? 0.5 : 1;
+      b += path('t', 'dw-tn-gray', thin) + path('r', 'dw-tn-red', 2.2 * thin) + '<g class="dw-coll">' + path('c', 'dw-tn-brown', 2 * thin) + '</g>' + path('s', 'dw-tn-blue', 1.8 * thin);
+      const big = 0.62 * t * (thin < 1 ? 0.7 : 1);
       G.plates('s', s).forEach((a) => along(a, 2.5 * t).forEach(([x, y, ux, uy]) => { b += '<polygon class="dw-tf-blue" points="' + P2([[x - ux * big, y - uy * big], [x - uy * 1.7 * big, y + ux * 1.7 * big], [x + ux * big, y + uy * big]]) + '"/>'; }));
     }
     return clipped(s, p, o, b) + frameBox(s) + words(s);
@@ -333,7 +334,8 @@
     if (k === 'circle' && s.half) return '<path' + attrs(s, p) + ' d="M' + n2(s.cx - s.r) + ',' + n2(s.cy) + 'A' + n2(s.r) + ',' + n2(s.r) + ' 0 0 1 ' + n2(s.cx + s.r) + ',' + n2(s.cy) + '"/>';
     if (k === 'circle') return '<circle' + attrs(s, p) + ' cx="' + n2(s.cx) + '" cy="' + n2(s.cy) + '" r="' + n2(s.r) + '"/>';
     if (k === 'line') return '<line' + attrs(s, p) + ' x1="' + n2(s.x1) + '" y1="' + n2(s.y1) + '" x2="' + n2(s.x2) + '" y2="' + n2(s.y2) + '"/>';
-    if (k === 'arrow') return '<line' + attrs(s, p) + ' x1="' + n2(s.x1) + '" y1="' + n2(s.y1) + '" x2="' + n2(s.x2) + '" y2="' + n2(s.y2) + '"/>' + arrowHead(s.x1, s.y1, s.x2, s.y2, (0.9 + 0.25 * ((s.weight || 1) - 1)) * t, 'dw-ah' + (s.tone ? ' dw-tf-' + s.tone : ''));
+    const halo = s.halo ? (d) => '<g class="dw-halo">' + d + '</g>' + d : (d) => d;
+    if (k === 'arrow') return halo('<line' + attrs(s, p) + ' x1="' + n2(s.x1) + '" y1="' + n2(s.y1) + '" x2="' + n2(s.x2) + '" y2="' + n2(s.y2) + '"/>' + arrowHead(s.x1, s.y1, s.x2, s.y2, (0.9 + 0.25 * ((s.weight || 1) - 1)) * t, 'dw-ah' + (s.tone ? ' dw-tf-' + s.tone : '')));
     if (k === 'text') return text(s.x, s.y, s.text, s.size || fs, s.anchor || 'start', s.rot || 0, s.tone ? 'dw-tf-' + s.tone : '');
     if (k === 'dots') return s.pts.map((q) => '<circle class="dw-dot' + (s.tone ? ' dw-tf-' + s.tone : '') + '" cx="' + n2(q[0]) + '" cy="' + n2(q[1]) + '" r="' + n2(0.3 * t) + '"/>').join('');
     if (k === 'bars') {
@@ -356,7 +358,7 @@
     if (k === 'fault') return fault(s, t);
     if (k === 'fold') return fold(s, t);
     if (k === 'strike') return strike(s, fs);
-    if (k === 'mark') return mark(s, fs);
+    if (k === 'mark') return halo(mark(s, fs));
     if (k === 'slip') { const dx = s.x2 - s.x1, dy = s.y2 - s.y1, L = Math.hypot(dx, dy) || 1; return halves([(s.x1 + s.x2) / 2, (s.y1 + s.y2) / 2, dx / L, dy / L], s.kind, t); }
     if (k === 'wavy') {
       const dx = s.x2 - s.x1, dy = s.y2 - s.y1, L = Math.hypot(dx, dy) || 1, n = Math.max(2, Math.round(L / (2.2 * t))), q = [];

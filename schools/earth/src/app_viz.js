@@ -1,4 +1,4 @@
-/* Chemistry and Biochemistry Learning Foundation — chart helpers shared by the chemistry tools.
+/* Earth and Climate Science Learning Foundation — chart helpers shared by the Earth and climate tools.
    (App.Viz): inline SVG line and bar charts with hover tips, tables, copy-to-clipboard and number formats. */
 (function () {
   'use strict';
@@ -18,7 +18,7 @@
   // the left margin leaves room for the longest y tick label and the rotated axis title
   function leftMargin(y) { const n = Math.max(1, ...y.ticks.map((v) => String(y.fmt(v)).length)); return Math.max(58, Math.round(30 + 6.6 * n)); }
   // o: { label, caption, x: { min, max, ticks: [{ v, label }], title }, y: { ticks, fmt, title },
-  //      series: [{ name, cls, dash, thin, markers, pts: [{ x, y, tip }] }], refs: [{ y, label }], vrefs: [{ x, label }],
+  //      series: [{ name, cls, dash, thin, markers, pts: [{ x, y, tip }] }], refs: [{ y, label, left, below }], vrefs: [{ x, label, low }],
   //      bands: [{ x0, x1, label }], endLabels, legend }
   // o.W: the drawing width in CSS pixels (charts are drawn narrower on phones so their text stays readable)
   function lineChart(o) {
@@ -43,13 +43,13 @@
     (o.refs || []).forEach((r) => {
       if (!(r.y >= y0 && r.y <= y1)) return;
       g += '<line class="ref" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + Y(r.y).toFixed(1) + '" y2="' + Y(r.y).toFixed(1) + '"/>' +
-        '<text class="ref-t" x="' + (W - m.r - 4) + '" y="' + (Y(r.y) - 6).toFixed(1) + '" text-anchor="end">' + esc(r.label) + '</text>';
+        '<text class="ref-t" x="' + (r.left ? m.l + 4 : W - m.r - 4) + '" y="' + (Y(r.y) + (r.below ? 14 : -6)).toFixed(1) + '" text-anchor="' + (r.left ? 'start' : 'end') + '">' + esc(r.label) + '</text>';
     });
     (o.vrefs || []).forEach((r) => {
       if (!(r.x >= x0 && r.x <= x1)) return;
-      const x = X(r.x), right = x > (m.l + W - m.r) / 2;
+      const x = X(r.x), right = r.low ? W - m.r - x < 7 * String(r.label).length + 8 : x > (m.l + W - m.r) / 2;      // right: the label stands to the left of a line that is far right
       g += '<line class="ref vref" x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + m.t + '" y2="' + (H - m.b) + '"/>' +
-        (r.label ? '<text class="ref-t" x="' + (x + (right ? -5 : 5)).toFixed(1) + '" y="' + (m.t + 11) + '" text-anchor="' + (right ? 'end' : 'start') + '">' + esc(r.label) + '</text>' : '');
+        (r.label ? '<text class="ref-t" x="' + (x + (right ? -5 : 5)).toFixed(1) + '" y="' + (r.low ? H - m.b - 8 : m.t + 11) + '" text-anchor="' + (right ? 'end' : 'start') + '">' + esc(r.label) + '</text>' : '');
     });
     const ends = [];
     o.series.forEach((s) => {

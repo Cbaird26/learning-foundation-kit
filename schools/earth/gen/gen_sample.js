@@ -1,14 +1,14 @@
 // Print sample problems from the generators, to read them as a learner would.
-// Usage: node gen/gen_sample.js ID [count=6] [--kind TEXT]    (ID such as C2-05, or "all" for one of every kind)
+// Usage: node gen/gen_sample.js ID [count=6] [--kind TEXT] [part files...]    (ID such as S9-08, or "all" for one of every kind)
 const L = require('./gen_lib.js');
-const GEN = L.load(L.parts([]));
-const args = process.argv.slice(2), id = args[0] || 'all', count = +(args.find((a) => /^\d+$/.test(a)) || 6);
+const args = process.argv.slice(2);
+const GEN = L.load(L.parts(args));
+const id = args[0] || 'all', count = +(args.find((a) => /^\d+$/.test(a)) || 6);
 const ki = args.indexOf('--kind'), want = ki >= 0 ? args[ki + 1] : null;
 const show = (it) => {
   console.log('[' + it.gen + ' seed ' + it.seed + ' | ' + it.type + ' | ' + (it.meta && it.meta.kind) + ']');
   console.log('  Q: ' + it.prompt);
   if (it.type === 'mc') it.choices.forEach((c, i) => console.log('     ' + (i === it.answer ? '*' : ' ') + ' ' + c));
-  else if (it.type === 'mol') console.log('     smiles ' + it.smiles + ' | name ' + it.name + ' | formula ' + it.formula + ' | pick ' + it.pick + (it.select ? ' | select ' + it.select : '') + ' | answer ' + it.answer);
   else if (it.type === 'table') { console.log('     ' + it.header.join(' | ')); it.grid.forEach((row) => console.log('     ' + row.map((c) => (c.t != null ? c.t : '{' + it.answer[c.k] + ' ±' + it.tols[c.k] + '}')).join(' | '))); }
   else console.log('     answer ' + it.answer + ' tol ' + it.tol + (it.unit ? ' unit ' + it.unit : ''));
   (it.hints || []).forEach((h) => console.log('  H: ' + h));

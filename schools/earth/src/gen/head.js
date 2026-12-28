@@ -1,24 +1,24 @@
 (function (root) {
   'use strict';
 
-  /* Chemistry and Biochemistry Learning Foundation: fresh problems with new numbers, and fresh structures to click.
-     Every number is computed in code with the site's chemistry library (src/chemlib.js, the JavaScript twin of the
-     Python chem module), and every structure question is keyed by the structure engine (src/mol.js) itself.
-     ToEGen.make('C2-05', seed) returns an item in the shape graded by ToEChecker.grade (num, table, mc or mol).
-     Conventions (the same as the courses' own items): every constant, atomic mass and tabulated value a problem
-     needs is printed in its prompt; the prompt says how to report the answer; an answer asked to three significant
-     figures is graded within 1%, one asked to decimal places within half a unit of the last place, or within one unit when the exact
-     answer lies so close to a rounding boundary that rounding along the way gives its neighbor.
+  /* Earth and Climate Science Learning Foundation: fresh problems with new numbers.
+     Every number is computed in code with src/earthlib.js, the JavaScript twin of the Python earth module (and, for the
+     general chemistry lessons, with src/chemlib.js). ToEGen.make('S9-08', seed) returns an item in the shape graded by
+     ToEChecker.grade (num, table or mc).
+     Conventions (the same as the courses' own items): every constant and tabulated value a problem needs is printed in its
+     prompt; the prompt says how to report the answer; an answer asked to three significant figures is graded within 1%, one
+     asked to decimal places within half a unit of the last place, or within one unit when the exact answer lies so close to
+     a rounding boundary that rounding along the way gives its neighbor.
      This file is built by scripts/build_generators.py from src/gen/head.js, the part files and src/gen/tail.js.
      A generator attaches non-enumerable test metadata as `$m` (a kind, and `py`, a Python expression that computes
-     the same answer with the chem module, for the cross-check); make() hides it as `item.meta`. */
+     the same answer with the earth module or plain arithmetic, for the cross-check); make() hides it as `item.meta`. */
   const G = {};                                   // lesson id -> generator(r) -> item
   const RETRY = { retry: true };
   function again() { throw RETRY; }               // reject this draw; make() redraws
   const ENV = typeof globalThis !== 'undefined' ? globalThis : root;
-  // the chemistry library and the structure engine load after this file in the page, so they are looked up when used
+  // the libraries load after this file in the page, so they are looked up when used
+  const E = function () { return root.ToEEarth || ENV.ToEEarth; };
   const CH = function () { return root.ToEChem || ENV.ToEChem; };
-  const MOL = function () { return root.ToEMol || ENV.ToEMol; };
 
   // ---------- seeded random numbers ----------
   function mulberry32(a) {
@@ -130,7 +130,7 @@
   // ---------- item builders ----------
   // a number. Give `sf` (significant figures asked for: graded within 1% for three, 5% for two, 0.1% for four) or
   // `dp` (decimal places asked for: graded within half a unit of the last place, or one unit near a rounding boundary, or `tol` when
-  // given); a count has neither.
+  // given) or `near` (10 for "to the nearest 10 m"); a count has none of them.
   // Half a unit is taken as 0.51 of one: a key such as 23.505 sits on the boundary between 23.50 and 23.51, and the
   // answer rounded as asked must not miss by the last binary digit.
   const SF_TOL = { 2: '5%', 3: '1%', 4: '0.1%', 5: '0.01%' };
@@ -147,6 +147,7 @@
     let answer, tol;
     if (o.sf) { answer = key(o.answer, o.sf); tol = SF_TOL[o.sf]; }
     else if (o.dp != null) { answer = String(roundTo(o.answer, o.dp + 2)); tol = String(o.tol != null ? o.tol : fair(o.answer, o.dp)); }
+    else if (o.near) { answer = String(roundTo(o.answer, 2)); tol = String(Number((o.near * fair(o.answer / o.near, 0)).toPrecision(3))); }
     else { answer = String(o.answer); tol = '0'; }
     return { type: 'num', prompt: o.prompt, answer: answer, tol: tol, unit: o.unit || '', hints: o.hints, solution: o.why, $m: o.meta };
   }
@@ -169,77 +170,5 @@
     const choices = r.shuffle([o.right].concat(o.wrong));
     return { type: 'mc', prompt: o.prompt, choices: choices, answer: choices.indexOf(o.right), hints: o.hints, solution: o.why, $m: o.meta };
   }
-  // a structure to click, keyed by the structure engine: `what` is a name the engine can work out (chirality-centers,
-  // methylene-carbons, group:ester ...). The answer labels are written into the SMILES here, hydrogens included.
-  function molq(o) {
-    const E = MOL(), m = E.parse(o.smiles);
-    if (m.errors.length) throw new Error('generator structure ' + o.smiles + ': ' + m.errors.join('; '));
-    E.layout(m, { maxW: 9 });
-    if (m.clash > 0) throw new Error('generator structure ' + o.smiles + ' cannot be drawn');
-    const ids = E.derive(m, o.what);
-    if (!ids || ids.unsure) again();
-    const pick = /^group:/.test(o.what) ? 'group' : /bonds$/.test(o.what) ? 'bond' : 'atom';
-    const targets = E.targets(m, pick);
-    if (!ids.length || targets.length < 3 || ids.length >= targets.length) again();
-    if (o.min && ids.length < o.min) again();
-    if (o.max && ids.length > o.max) again();
-    if (o.most && ids.length > o.most * targets.length) again();      // a question whose answer is nearly every part is not worth asking
-    const cls = new Map(), answers = [];
-    const put = function (k, c) { if (cls.has(k) && cls.get(k) !== c) again(); cls.set(k, c); };
-    if (pick === 'atom') { ids.forEach(function (id) { put(+id.slice(1), 1); }); answers.push('1'); }
-    else if (pick === 'bond') ids.forEach(function (id, n) { const b = m.bonds[+id.slice(1)]; put(b.a, 2 * n + 1); put(b.b, 2 * n + 2); answers.push((2 * n + 1) + '-' + (2 * n + 2)); });
-    else ids.forEach(function (id, n) { const g = E.groups(m)[+id.slice(1)]; put(g.atoms[0], n + 1); answers.push(String(n + 1)); });
-    let s = m.smiles;
-    Array.from(cls.keys()).sort(function (x, y) { return m.atoms[y].at[0] - m.atoms[x].at[0]; }).forEach(function (k) {
-      const a = m.atoms[k], src = s.slice(a.at[0], a.at[1]);
-      const rep = a.bracket ? src.replace(/(:\d+)?\]$/, ':' + cls.get(k) + ']') : '[' + src + (a.h === 0 ? '' : a.h === 1 ? 'H' : 'H' + a.h) + ':' + cls.get(k) + ']';
-      s = s.slice(0, a.at[0]) + rep + s.slice(a.at[1]);
-    });
-    const m2 = E.parse(s);
-    if (m2.errors.length || E.formula(m2) !== E.formula(m)) throw new Error('generator labels changed the molecule: ' + o.smiles + ' -> ' + s);
-    const item = { type: 'mol', prompt: o.prompt, smiles: s, name: o.name, formula: E.formula(m), pick: pick, answer: answers.join(', '), hints: o.hints, solution: o.why,
-      $m: Object.assign({ what: o.what, plain: o.smiles, n: ids.length }, o.meta || {}) };
-    if (ids.length > 1 || o.all) item.select = 'all';
-    return item;
-  }
-  // what the engine makes of a structure, worked out once for each: formula, the different carbons and how many of
-  // them carry 3, 2, 1 and 0 hydrogens, the functional groups, and n(what) for anything the engine can count
-  const FACTS = {};
-  function facts(smiles) {
-    if (FACTS[smiles]) return FACTS[smiles];
-    const E = MOL(), m = E.parse(smiles);
-    if (m.errors.length) throw new Error('generator structure ' + smiles + ': ' + m.errors.join('; '));
-    E.layout(m, {});
-    // carbons in the same surroundings in space give one signal (the engine's shape analysis). plain: every carbon of the same constitution is
-    // also in the same surroundings, so the count is the one any textbook gives; a generator that asks for a count of signals uses only these
-    const S = E.shape(m), hOf = {}, flatC = {};
-    m.atoms.forEach(function (a) { if (a.el === 'C') { hOf[S.cls[a.i]] = a.h; flatC[a.sym] = 1; } });
-    const sig = [0, 0, 0, 0];
-    Object.keys(hOf).forEach(function (k) { sig[Math.min(3, hOf[k])]++; });
-    const count = {};
-    const n = function (what) {
-      if (count[what] === undefined) { const d = E.derive(m, what); count[what] = !d || d.unsure ? null : d.length; }
-      return count[what];
-    };
-    return (FACTS[smiles] = { formula: E.formula(m), carbons: m.atoms.filter(function (a) { return a.el === 'C'; }).length, differentCarbons: Object.keys(hOf).length,
-      c: sig[0], ch: sig[1], ch2: sig[2], ch3: sig[3], unsure: m.atoms.some(function (a) { return a.para; }) || !!S.unsure,
-      plain: !S.unsure && Object.keys(hOf).length === Object.keys(flatC).length, unsaturation: E.unsaturation(m), drawable: !(m.clash > 0),
-      groups: E.groups(m).map(function (g) { return g.type; }), n: n });
-  }
-  // the answer atoms of a structure question in words, for a solution: ['the carbon bonded to carbon and oxygen (double bond), with one hydrogen (2 of these)', ...]
-  function atomList(smiles, what) {
-    const E = MOL(), m = E.parse(smiles);
-    E.layout(m, {});
-    const ids = E.derive(m, what) || [], seen = {}, order = [];
-    ids.forEach(function (id) {
-      const w = E.atomWords(m, +id.slice(1)).replace(/^(\w+), bonded to/, '$1 bonded to').replace(/; /g, ', with ');
-      if (!seen[w]) { seen[w] = 0; order.push(w); }
-      seen[w]++;
-    });
-    return order.map(function (w) { return 'the ' + w + (seen[w] > 1 ? ' (' + seen[w] + ' of these)' : ''); });
-  }
-  // a drawn structure in text
-  const draw = function (smiles, name) { return '{{mol ' + smiles + (name ? ' | ' + name : '') + '}}'; };
-
   // ---------- constants as the prompts print them ----------
   const R_J = 8.314, R_LATM = 0.08206, FARADAY = 96485, N_AVO = 6.022e23;

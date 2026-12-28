@@ -1,0 +1,306 @@
+@lesson
+title: Interpolation, profiles and vertical integrals
+summary: Fill in between measured levels, add up heat or water through a profile, and know how far to trust the result.
+objective: Interpolate along a straight line by hand and in code, and refuse to go beyond the measured range.
+objective: Integrate a profile with unevenly spaced levels by the trapezoid rule, and turn the result into millimeters of water or joules of heat.
+objective: Bring two records with different steps onto the same ages or depths without inventing data.
+reading: An Introduction to Earth and Environmental Data Science, by Ryan Abernathey and others (free online book): the page on interpolation with xarray. Then Practical Meteorology, by Roland Stull (free online textbook): the section on precipitable water, in the chapter on water vapor.
+
+@article
+A weather balloon climbs through damp summer air and reports the water vapor at six pressure levels. If all the vapor above you fell as rain at once, how deep would the water stand? Forecasters call this depth **precipitable water**. Six numbers have to answer for ten kilometers of air, so we need a rule for what lies between them and a way to add it all up.
+
+| Pressure (hPa) | 1000 | 925 | 850 | 700 | 500 | 300 |
+|---|---|---|---|---|---|---|
+| Water vapor (g/kg) | 14.0 | 12.0 | 9.0 | 4.0 | 1.2 | 0.1 |
+
+This sounding is invented, with values that a humid summer day could have.
+
+### Between two levels
+
+The plainest guess is a straight line. Between $(x_0, y_0)$ and $(x_1, y_1)$,
+
+$$y = y_0 + (y_1 - y_0)\,\frac{x - x_0}{x_1 - x_0}.$$
+
+The fraction says how far along you are, from 0 to 1. At 600 hPa, halfway from 700 to 500, the estimate is $4.0 + (1.2 - 4.0)\times 0.5 = 2.6$ g/kg.
+
+```python
+import earth
+
+pressure = [1000, 925, 850, 700, 500, 300]
+vapor = [14.0, 12.0, 9.0, 4.0, 1.2, 0.1]
+
+def between(x, x0, x1, y0, y1):
+    """Straight-line value at x between two known points."""
+    return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+
+print(f'{between(600, 700, 500, 4.0, 1.2):.2f} by hand')
+print(f'{earth.interpolate(600, pressure[::-1], vapor[::-1]):.2f} from the module')
+```
+
+Both give 2.60. The module's function finds the right pair of levels for you, but it wants its x values in increasing order. Pressure falls with height, so the lists are turned round with `[::-1]`. Ask it for a level outside the list and it raises an error. That is good manners. Beyond the last measurement there is nothing to interpolate between, and a line carried on into empty space is **extrapolation**, a guess with no data on one side.
+
+### Adding up a profile
+
+A layer of air between the pressures $p_1$ and $p_2$ weighs $(p_1 - p_2)/g$ kilograms over each square meter. Multiply by its share of vapor and you have the water in it. Add up all layers:
+
+$$W = \frac{1}{g}\int q\,dp.$$
+
+If $q$ runs along straight lines between the levels, each piece of the area is a trapezoid: its width times the average of its two ends.
+
+```python
+import earth
+
+def trapezoid(xs, ys):
+    """Area under straight lines through the points; xs may be unevenly spaced."""
+    return sum((x1 - x0) * (y0 + y1) / 2 for x0, x1, y0, y1 in zip(xs, xs[1:], ys, ys[1:]))
+
+pressure = [1000, 925, 850, 700, 500, 300]
+vapor = [14.0, 12.0, 9.0, 4.0, 1.2, 0.1]
+pa = [100 * p for p in pressure]                # Pa
+q = [v / 1000 for v in vapor]                   # kg of vapor in each kg of air
+print(f'{-trapezoid(pa, q) / earth.GRAVITY:.1f} mm')
+assert abs(trapezoid([0, 1, 5], [3, 5, 13]) - 40) < 1e-9        # the line y = 3 + 2x, exactly
+```
+
+The answer is 34.5 kg on each square meter, and a kilogram of water on a square meter is one millimeter deep. The minus sign is there because the pressures run downward, so every width $x_1 - x_0$ is negative. The picture shows the five trapezoids with their share of the water in millimeters: four fifths of it lies below the 700 hPa level.
+
+```drawing
+size 400 275
+title Water vapor against pressure in an invented sounding, with the water in each layer
+axes 60 14 326 210 0 16 1000 300 xlabel="Water vapor (g/kg)" ylabel="Pressure (hPa)"
+poly @0,1000 @14,1000 @12,925 @0,925 fill=water label="9.9 mm"
+poly @0,925 @12,925 @9,850 @0,850 fill=water label="8.0 mm"
+poly @0,850 @9,850 @4,700 @0,700 fill=water label="9.9 mm"
+poly @0,700 @4,700 @1.2,500 @0,500 fill=water
+poly @0,500 @1.2,500 @0.1,300 @0,300 fill=water
+text @3.4,590 "5.3 mm" size=11
+text @1.6,400 "1.3 mm" size=11
+mark @14,1000 dot
+mark @12,925 dot
+mark @9,850 dot
+mark @4,700 dot
+mark @1.2,500 dot
+mark @0.1,300 dot
+```
+
+The same sum serves everywhere. Multiply temperature by $\rho c$ and integrate over depth, and you have the heat in a column of sea. Integrate density through a snow pit and you have the water that will run off in spring.
+
+### How wrong can it be?
+
+Test a method on a case you can do exactly. Vapor often thins out like $e^{-z/H}$, and the trapezoid lies above such a curve, because the curve sags below every straight line drawn across it. With only the levels 1000, 700 and 300 hPa this sounding would give 35.9 mm instead of 34.5. Halving the spacing cuts the error of the rule to about a quarter. Nothing protects you from a thin layer that no level touched.
+
+Interpolation also brings records together. The ice cores of Antarctica give carbon dioxide and temperature at ages that do not match. To compare them you interpolate one onto the ages of the other. Two cautions: do not bridge a wide hole, and remember that an interpolated value is not a measurement. It adds nothing to what you know.
+
+NumPy's `interp` and `trapezoid` do this for whole arrays, and xarray does it along any named axis. They do not run in this page. NumPy's `interp` does not refuse a value outside the range. It repeats the last one, without a word.
+
+@example
+title: The heat a lake of sea water gained
+problem: At an invented ocean station the temperature at 0, 10, 25, 50 and 100 m was 10.0, 10.0, 9.8, 9.5 and 9.0 °C in mid-March and 18.0, 17.6, 14.0, 10.1 and 9.0 °C in mid-September, 184 days later. How much heat did each square meter of the column gain? Use $\rho = 1025$ kg/m³ and $c = 3990$ J/(kg K).
+step: Heat gained is $\rho c$ times the integral of the warming. The warming at the five levels is 8.0, 7.6, 4.2, 0.6 and 0.0 °C.
+step: Trapezoids: $10 \times 7.8 = 78$, $15 \times 5.9 = 88.5$, $25 \times 2.4 = 60$ and $50 \times 0.3 = 15$, together 241.5 °C m.
+step: Multiply: $1025 \times 3990 \times 241.5 = 9.88\times10^{8}$ J on each square meter.
+step: Is that a sensible size? Spread over 184 days, or $1.59\times10^{7}$ s, it is a steady 62 W/m². The Sun brings a summer sea some 200 W/m², most of which leaves again by evaporation and radiation. So 62 is believable, and 6,200 would not have been.
+answer: About $9.9\times10^{8}$ J/m², an average of 62 W/m² over the half year.
+
+@example
+title: How high is the freezing level?
+problem: An invented balloon reports 4.2 °C at a height of 2,500 m and −3.0 °C at 3,700 m. At what height does the air reach 0 °C?
+step: Now the temperature is known and the height is wanted, so let temperature play the part of $x$.
+step: From 4.2 down to 0 is 4.2 °C, out of the 7.2 °C between the two levels: a fraction of $4.2/7.2 = 0.583$.
+step: Go that far from 2,500 toward 3,700 m: $2500 + 0.583 \times 1200 = 3200$ m.
+step: This works because temperature falls steadily through the layer. If a warm layer hid between the two levels, the air could pass through 0 °C three times, and two readings could not tell you so.
+answer: About 3,200 m.
+
+@mistakes
+- Averaging the readings of a profile without regard to spacing. Ten readings near the surface and one at depth do not describe the column equally.
+- Forgetting the sign when the levels run downward, or the 100 between hPa and Pa.
+- Carrying a straight line beyond the last measurement.
+- Counting interpolated values as data when you work out an error.
+
+@practice num
+prompt: Two layers in the mud of an invented lake have been dated. At a depth of 120 cm the mud is 2,150 years old and at 180 cm it is 3,830 years old. Assume that mud settled at a steady rate between them. At what depth would you look for mud that is 3,000 years old? Answer to the nearest centimeter.
+answer: 150.4
+check: 120 + (3000 - 2150) / (3830 - 2150) * (180 - 120)
+tol: 1
+unit: cm
+hint: Here the age is known and the depth is wanted. How far along is 3,000 between the two ages, as a fraction?
+solution: The fraction is $(3000 - 2150)/(3830 - 2150) = 850/1680 = 0.506$, so the depth is $120 + 0.506 \times 60 = 150$ cm. Steady settling is an assumption, and one flood that dropped 5 cm of mud in a day would spoil it.
+
+@practice table
+prompt: A probe measured the share of the soil's volume that is water in an invented field: 0.12 at the surface, 0.18 at 100 mm depth, 0.27 at 300 mm, 0.31 at 600 mm and 0.33 at 1000 mm. Use straight lines between the levels. Fill in the average share of each layer to three decimal places and the water it holds in mm to one decimal place, then the total for the top meter.
+header: Layer | Thickness (mm) | Average share | Water (mm)
+cells: 0 to 100 mm | 100 | {{0.150}} | {{15.0}}
+cells: 100 to 300 mm | 200 | {{0.225}} | {{45.0}}
+cells: 300 to 600 mm | 300 | {{0.290}} | {{87.0}}
+cells: 600 to 1000 mm | 400 | {{0.320}} | {{128.0}}
+cells: Whole top meter | 1000 | {{0.275}} | {{275.0}}
+check: (lambda z, w: [v for a, b, p, q in zip(z, z[1:], w, w[1:]) for v in ((p + q) / 2, (b - a) * (p + q) / 2)] + [sum((b - a) * (p + q) / 2 for a, b, p, q in zip(z, z[1:], w, w[1:])) / 1000, sum((b - a) * (p + q) / 2 for a, b, p, q in zip(z, z[1:], w, w[1:]))])([0, 100, 300, 600, 1000], [0.12, 0.18, 0.27, 0.31, 0.33])
+hint: The average of a layer is the mean of its top and bottom readings.
+hint: The average share of the whole meter is the total water divided by 1000 mm, not the mean of the column above it.
+solution: Each layer holds its thickness times its average share: 15.0, 45.0, 87.0 and 128.0 mm, together 275.0 mm. For the whole meter that is a share of 0.275. The plain mean of the five readings is 0.24, too low, because the readings crowd near the dry surface.
+
+@practice code
+prompt: Write `column_mean(depths, values)` that returns the average of a profile over its whole thickness, taking straight lines between the levels. The levels may be unevenly spaced, and the first need not lie at the surface. Raise `ValueError` if the two lists differ in length or hold fewer than two levels.
+starter:
+```python
+def column_mean(depths, values):
+    pass
+```
+tests:
+```python
+assert abs(column_mean([0, 10, 100], [20.0, 10.0, 4.0]) - 7.8) < 1e-9
+assert abs(column_mean([0, 5, 30, 200], [6.0, 6.0, 6.0, 6.0]) - 6.0) < 1e-9
+assert abs(column_mean([50, 100, 200], [12.0, 8.0, 8.0]) - 26 / 3) < 1e-9
+assert abs(column_mean([200, 100, 50], [8.0, 8.0, 12.0]) - 26 / 3) < 1e-9
+assert raises(ValueError, column_mean, [0, 10], [4.0])
+assert raises(ValueError, column_mean, [0], [4.0])
+```
+model:
+```python
+def column_mean(depths, values):
+    """Mean of a profile over its thickness, with straight lines between the levels."""
+    if len(depths) != len(values) or len(depths) < 2:
+        raise ValueError('give at least two levels, with one value for each')
+    area = 0.0
+    for k in range(len(depths) - 1):
+        area += (depths[k + 1] - depths[k]) * (values[k] + values[k + 1]) / 2
+    return area / (depths[-1] - depths[0])
+```
+hint: Integrate first. Then divide by a thickness. Which one, if the profile starts at 50 m?
+hint: Test your function on a profile with the same value everywhere: the mean must be that value.
+solution: The mean is the area under the profile divided by its thickness, the last depth minus the first. In the first test the plain mean of the readings is 11.3, far too warm, because two of the three readings lie in the top tenth of the column. Turning the lists upside down changes the sign of both the area and the thickness, so the mean stays the same.
+
+@practice code
+prompt: Hurricanes feed on water warmer than 26 °C. One measure of the supply is the heat potential, $Q = \rho c \int (T - 26)\,dz$, taken from the surface down to the depth where the water has cooled to 26 °C. Write `heat_potential(depths, temperatures)` that returns $Q$ in kJ/cm², where 1 kJ/cm² is $10^7$ J/m². Use $\rho = 1025$ kg/m³ and $c = 3990$ J/(kg K). The profile starts at the surface, and temperature falls with depth. Find the 26 °C depth by straight-line interpolation. Return 0.0 if the surface is not warmer than 26 °C, and integrate to the deepest level if all of the profile is.
+starter:
+```python
+def heat_potential(depths, temperatures):
+    pass
+```
+tests:
+```python
+assert abs(heat_potential([0, 20, 40, 60, 80], [29.5, 29.3, 28.6, 27.0, 25.0]) - 68.708) < 0.001
+assert abs(heat_potential([0, 50, 100], [28.0, 26.0, 20.0]) - 20.449) < 0.001
+assert abs(heat_potential([0, 40], [29.0, 28.0]) - 40.898) < 0.001
+assert abs(heat_potential([0, 100], [30.0, 10.0]) - 16.359) < 0.001
+assert abs(heat_potential([0, 30, 60], [25.4, 24.0, 22.0])) < 1e-9
+```
+model:
+```python
+def heat_potential(depths, temperatures):
+    """Heat of the water above 26 deg C, from the surface to the 26-degree depth, in kJ/cm2."""
+    total = 0.0                                     # deg C times m
+    for z0, z1, t0, t1 in zip(depths, depths[1:], temperatures, temperatures[1:]):
+        if t0 <= 26:
+            break
+        if t1 < 26:                                 # cut the layer where it reaches 26
+            z1 = z0 + (z1 - z0) * (t0 - 26) / (t0 - t1)
+            t1 = 26.0
+        total += (z1 - z0) * ((t0 - 26) + (t1 - 26)) / 2
+    return 1025 * 3990 * total / 1e7
+```
+hint: Add up trapezoids of $T - 26$ as long as both ends of the layer are warmer than 26 °C.
+hint: One layer has 26 °C somewhere inside. End it there: the warm part is a triangle from its top to the 26 °C depth.
+solution: Every layer above the 26 °C depth is a trapezoid, and the layer that contains that depth is cut short. Two shortcuts fail the tests. Letting the last layer run on to its lower level counts cold water against the warm. Writing 0 for $T - 26$ at the lower level stretches the triangle too far down. Heat potential is one of several things that forecasters look at. By itself it predicts nothing.
+
+@practice hotspot
+prompt: Water samples from an invented bay give its temperature at seven depths, the dots in the graph. Nothing is known between them, and the dashed lines are only a guess. You may take one more sample. Click the layer between two dots where it is likely to improve the heat content of the column the most.
+drawing:
+```drawing
+size 400 300
+title Temperature at seven depths in an invented bay
+axes 60 14 320 236 4 22 500 0 xlabel="Temperature (°C)" ylabel="Depth (m)"
+pline @19.6,0 @19.2,40 @9.0,90 @7.9,150 @6.6,250 @6.0,480 dash
+mark @19.6,0 dot
+mark @19.4,15 dot
+mark @19.2,40 dot
+mark @9.0,90 dot
+mark @7.9,150 dot
+mark @6.6,250 dot
+mark @6.0,480 dot
+zone near-surface @4,1 @22,38
+zone sharp-drop @4,42 @22,88
+zone upper-middle @4,93 @22,148
+zone lower-middle @4,153 @22,247
+zone thick-deep @4,254 @22,478
+```
+answer: sharp-drop
+hint: In each layer the true curve lies somewhere between its two temperatures. How far wrong could the straight line be?
+hint: The room for error is about the thickness of the layer times the difference between its two temperatures.
+solution: Between 40 and 90 m the temperature falls by 10 °C, and nobody knows whether that happens at 45 m, at 85 m or evenly. The room for error is about $50 \times 10 = 500$ °C m. The deepest layer is by far the thickest, 230 m, but its two ends differ by only 0.6 °C, so at most $230 \times 0.6 = 140$ is at stake. In the layers near the surface almost nothing can go wrong.
+
+@quiz code
+prompt: Two ice-core records seldom share the same ages. Write `pair_up(ages_a, values_a, ages_b, values_b, widest)` that finds, for each age of record A, the value of record B by straight-line interpolation, and returns a list of tuples `(value_a, value_b)` in the order of record A. An age that record B holds exactly is always used. Leave out an age that lies outside record B, and one that falls between two neighboring ages of B that are more than `widest` apart. Both lists of ages increase. The last tests pair the real records `icecore_temperature` and `icecore_co2` over the past 400,000 years.
+starter:
+```python
+import earth
+
+
+def pair_up(ages_a, values_a, ages_b, values_b, widest):
+    pass
+```
+tests:
+```python
+import earth
+
+
+def near(got, want):
+    return len(got) == len(want) and all(
+        abs(g[0] - w[0]) < 1e-9 and abs(g[1] - w[1]) < 1e-9 for g, w in zip(got, want))
+
+
+a, va, b, vb = [0, 1, 2, 5, 9], [10, 11, 12, 15, 19], [0.5, 1.5, 2.5, 8.5], [0, 10, 20, 80]
+assert near(pair_up(a, va, b, vb, 2), [(11, 5), (12, 15)])
+assert near(pair_up(a, va, b, vb, 6), [(11, 5), (12, 15), (15, 45)])
+assert near(pair_up([3], [7], [0, 3, 6], [50, 60, 80], 2), [(7, 60)])
+ages, _, temperature = earth.data('icecore_temperature')
+co2_ages, ppm = earth.data('icecore_co2')
+pairs = pair_up(ages[:401], temperature[:401], co2_ages, ppm, 2)
+assert len(pairs) == 375 and abs(pairs[0][1] - 304.8) < 1e-6
+assert abs(sum(p for _, p in pairs) / 375 - 226.146) < 0.01
+```
+model:
+```python
+import earth
+
+
+def pair_up(ages_a, values_a, ages_b, values_b, widest):
+    """(value of A, value of B interpolated to the same age), skipping holes and ages outside B."""
+    known = dict(zip(ages_b, values_b))
+    pairs, j = [], 0
+    for age, value in zip(ages_a, values_a):
+        if age in known:
+            pairs.append((value, known[age]))
+            continue
+        if age < ages_b[0] or age > ages_b[-1]:
+            continue
+        while ages_b[j + 1] < age:
+            j += 1
+        left, right = ages_b[j], ages_b[j + 1]
+        if right - left <= widest:
+            share = (age - left) / (right - left)
+            pairs.append((value, values_b[j] + share * (values_b[j + 1] - values_b[j])))
+    return pairs
+```
+hint: Deal with the easy cases first: an age that B holds exactly, and an age outside B.
+hint: For the rest, find the neighbors of the age in B, one on each side, and compare their distance with `widest`.
+solution: Look for an exact match first, then skip what lies outside, then find the two neighbors. Because both lists increase, the search can go on from where it stopped, which saves going through all of B for every age. Over 400,000 years the two records rise and fall together, with a correlation near 0.9. That does not say which one leads. Warming releases carbon dioxide from the sea, and carbon dioxide warms the air, so each drives the other.
+
+@quiz num
+prompt: In an invented snow pit 1.3 m deep the density of the snow is 100 kg/m³ at the top, 240 at 0.4 m below the top, 320 at 0.9 m and 380 at the ground. With straight lines between the levels, how much water does each square meter of the snowpack hold, as a depth of water in mm? One kilogram of water on a square meter is 1 mm deep. Answer to the nearest millimeter.
+answer: 348.0
+check: 0.4 * (100 + 240) / 2 + 0.5 * (240 + 320) / 2 + 0.4 * (320 + 380) / 2
+tol: 1
+unit: mm
+hint: Three layers of 0.4, 0.5 and 0.4 m, each with the average of its two densities.
+hint: Density in kg/m³ times thickness in m is kg on each square meter.
+solution: $0.4 \times 170 = 68$, $0.5 \times 280 = 140$ and $0.4 \times 350 = 140$, together 348 kg/m², or 348 mm of water.
+
+@quiz mc
+prompt: A monthly record of an invented river has 120 measured values and 24 gaps. An analyst fills the gaps with straight-line interpolation and then works out the standard error of the trend as if there were 144 measurements. What does this do to the error?
+choice*: It comes out too small, because the 24 filled values bring no new information
+choice: It comes out too large, because the 24 filled values bring extra noise into the record
+choice: It stays correct, because the filled values lie on straight lines between real ones
+choice: It becomes safer, because a record without gaps has no persistence left in it
+hint: How much does anyone learn about the river from a number computed out of its two neighbors?
+solution: The filled values are made from their neighbors, so they add rows and no information. Dividing by the larger $n$ makes the error too small. The filled values also hug the line between their neighbors, so they have less scatter than the river, not more, and they strengthen the likeness of neighboring values, which is persistence. Gaps may be filled to draw a map or to run a model, but the count of independent data stays what it was.

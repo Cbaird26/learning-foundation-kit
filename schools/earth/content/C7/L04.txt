@@ -1,0 +1,309 @@
+@lesson
+title: Averages, anomalies and seasonal cycles
+summary: Split a monthly record into a smooth change, a yearly cycle and what is left over, and say what each part can and cannot tell.
+objective: Compute a centered running mean by hand and in code, and choose a window that removes a cycle completely.
+objective: Find the average yearly cycle of a record that is also rising, without letting the rise leak into it.
+objective: Compare readings from different seasons through their anomalies.
+reading: An Introduction to Earth and Environmental Data Science, by Ryan Abernathey and others (free online book): the pages on grouping data by month, climatologies and rolling means. Then the NOAA Global Monitoring Laboratory's page on how the trend in its carbon dioxide record is computed.
+
+@article
+In May 2025 the air at Mauna Loa held 430.51 ppm of carbon dioxide. By September it held 424.37 (NOAA Global Monitoring Laboratory). Did carbon dioxide fall? It does so every year. Land plants, most of which grow north of the equator, take carbon up in their growing season and give it back as leaves and wood decay. To see the slow rise you must take this breathing out of the record. To study the breathing you must take out the rise.
+
+### A window that a cycle cannot get through
+
+A **running mean** replaces each value with the average of a window centered on it. Make the window exactly one cycle long and every phase of the cycle enters once, the highs cancel the lows, and only the slow part is left. For monthly data that means 12 months. But 12 is even, so the middle of the window falls between two months. The cure is to use 13 months and give the first and the last half weight:
+
+$$s_i = \frac{\tfrac12 x_{i-6} + x_{i-5} + \dots + x_{i+5} + \tfrac12 x_{i+6}}{12}.$$
+
+```python
+import earth
+
+def smooth12(values):
+    """Centered 12-month mean, half weights at both ends; None where the window does not fit."""
+    out = [None] * len(values)
+    for i in range(6, len(values) - 6):
+        ends = (values[i - 6] + values[i + 6]) / 2
+        out[i] = (ends + sum(values[i - 5:i + 6])) / 12
+    return out
+
+year, month, ppm = earth.data('co2_monthly')
+smooth = smooth12(ppm)
+module = earth.running_mean(ppm, 13)
+i = list(zip(year, month)).index((2024, 5))
+print(f'{ppm[i]:.2f} by hand {smooth[i]:.2f}, module {module[i]:.2f}')
+```
+
+For May 2024 it prints a reading of 426.90, 424.17 by hand and 424.01 from the module. The two differ because `earth.running_mean` weights all 13 months alike. Its window around May holds November twice, a month when $\mathrm{CO_2}$ is low, and that pulls the mean down by 0.15 ppm. Use the module for a quick look and the half weights when the cycle matters.
+
+```drawing
+size 400 240
+title Carbon dioxide at Mauna Loa by month (thin) and its centered 12-month mean (heavy), 2019 to 2026 (NOAA)
+axes 56 12 332 180 2019 2027 404 434 xlabel="Year" ylabel="Parts per million"
+record co2_monthly from=2019 to=2027 weight=1 tone=blue
+pline @2019.04,410.4 @2019.54,411.8 @2020.04,413.0 @2020.54,414.3 @2021.04,415.5 @2021.54,416.5 @2022.04,417.4 @2022.54,418.6 @2023.04,419.8 @2023.54,421.2 @2024.04,423.0 @2024.54,424.8 @2025.04,426.3 @2025.54,427.4 @2026.04,428.3 @2026.29,428.8 weight=3
+```
+
+### The cycle
+
+Subtract the smooth curve from the record, and average what is left month by month. An average for each calendar month is called a **climatology**. This program repeats the smoothing, so that it runs by itself, and goes on from there.
+
+```python
+import earth
+
+def smooth12(values):
+    out = [None] * len(values)
+    for i in range(6, len(values) - 6):
+        out[i] = ((values[i - 6] + values[i + 6]) / 2 + sum(values[i - 5:i + 6])) / 12
+    return out
+
+year, month, ppm = earth.data('co2_monthly')
+smooth = smooth12(ppm)
+cycle = {}
+for m in range(1, 13):
+    left = [p - s for y, k, p, s in zip(year, month, ppm, smooth) if k == m and 1991 <= y <= 2020]
+    cycle[m] = sum(left) / len(left)
+print({m: round(c, 2) for m, c in cycle.items()})
+```
+
+```drawing
+size 400 215
+title Average yearly cycle of carbon dioxide at Mauna Loa, 1991 to 2020 (from NOAA data)
+axes 56 12 332 160 0 13 -4 4 xlabel="Month (1 is January)" ylabel="Departure (ppm)" nogrid
+line @0,0 @13,0
+rect @0.6,0 @1.4,0.23 fill=dark
+rect @1.6,0 @2.4,0.85 fill=dark
+rect @2.6,0 @3.4,1.56 fill=dark
+rect @3.6,0 @4.4,2.73 fill=dark
+rect @4.6,0 @5.4,3.16 fill=dark
+rect @5.6,0 @6.4,2.34 fill=dark
+rect @6.6,0 @7.4,0.50 fill=dark
+rect @7.6,0 @8.4,-1.73 fill=dark
+rect @8.6,0 @9.4,-3.40 fill=dark
+rect @9.6,0 @10.4,-3.37 fill=dark
+rect @10.6,0 @11.4,-2.07 fill=dark
+rect @11.6,0 @12.4,-0.79 fill=dark
+```
+
+The chart shows the result: a peak of +3.2 ppm in May, a low of −3.4 in September and October, a swing of 6.6 ppm.
+
+**The order of the steps matters.** Average the raw readings by month instead, and the rise leaks in. Over these 30 years the record climbed 2.0 ppm a year, so every December carries eleven months more of the climb than the January before it. The raw averages swing by only 5.9 ppm and make December look like a month above the average, which it is not.
+
+### What is left
+
+A reading minus the cycle of its month is **seasonally adjusted**, and now May can be compared with September. Many records arrive in this form. In `temperature_monthly` each value is measured from the 1951–1980 average *of its own month*, so the seasons are gone before you load it.
+
+Three limits go with all this.
+
+- **The ends are blank.** Six months at each end have no centered mean, and the newest smooth value is always half a year old. Leave those places empty. Filling them is guessing.
+- **Smoothing spreads.** One odd month turns into a low bump more than a year wide, so a smooth curve cannot tell you when something happened.
+- **Cycles change.** The swing at Mauna Loa was 6.0 ppm in 1960–1979 and 6.6 ppm in 2001–2020. Subtract one average cycle from the whole record and some of the breathing stays behind.
+
+Pandas and xarray do this with one line, a group-by on the month and a rolling mean. They do not run in this page, and they will average raw readings by month just as readily if you ask them to.
+
+@example
+title: Why the window must be as long as the cycle
+problem: An invented spring has a flow that repeats every four seasons: 8, 10, 13 and 9 liters per second, then the same again. Compare a centered mean over one full cycle, with half weights at the ends, with a simple 3-season mean.
+step: Over a full cycle centered on the third season: $\left(\tfrac12\cdot 8 + 10 + 13 + 9 + \tfrac12\cdot 8\right)/4 = 40/4 = 10$. The two halves of the first season add up to one.
+step: Centered on the fourth season: $\left(\tfrac12\cdot 10 + 13 + 9 + 8 + \tfrac12\cdot 10\right)/4 = 40/4 = 10$. It is 10 wherever you stand, the true average flow. The cycle is gone.
+step: The 3-season mean centered on the third season is $(10 + 13 + 9)/3 = 10.67$, and on the fourth $(13 + 9 + 8)/3 = 10.00$, then $(9 + 8 + 10)/3 = 9.00$. It still swings.
+step: A short window only weakens a cycle. A window of one whole cycle, or of any whole number of cycles, removes it.
+answer: The full-cycle mean is 10 L/s everywhere. The 3-season mean still swings from 9.0 to 10.67.
+
+@example
+title: Did carbon dioxide fall in the summer of 2026?
+problem: The record gives 432.34 ppm for May 2026 and 426.07 ppm for September 2026. Use the cycle of 1991–2020, +3.16 ppm in May and −3.40 in September, to compare the two months fairly.
+step: The raw change is $426.07 - 432.34 = -6.27$ ppm.
+step: Adjust each reading by taking its month's cycle away: $432.34 - 3.16 = 429.18$ and $426.07 - (-3.40) = 429.47$.
+step: The adjusted value rose by 0.29 ppm. The whole fall, and a little more, was the season.
+step: Do not read too much into 0.29. The adjusted readings still scatter by a few tenths of a ppm from month to month, and the cycle of 1991–2020 may not fit 2026 exactly. A year-on-year comparison of the same month avoids the cycle altogether.
+answer: No. Seasonally adjusted, it rose by about 0.3 ppm.
+
+@mistakes
+- Averaging a rising record month by month and calling the result its seasonal cycle. Take the rise out first.
+- Using a window that is not a whole number of cycles, and then reading the leftover wiggle as something real.
+- Reading a date off a smoothed curve. The window has spread the event over its whole width.
+- Averaging an unfinished year with the finished ones. A year that ends in June lacks its fall and winter.
+
+@practice num
+prompt: The water level in an invented well was measured once a year for seven years: 12.1, 12.4, 12.0, 14.9, 12.3, 12.2 and 12.6 m above a mark. What is the centered 5-year running mean in year 5? Answer to two decimal places.
+answer: 12.800
+check: (12.0 + 14.9 + 12.3 + 12.2 + 12.6) / 5
+tol: 0.005
+unit: m
+hint: The window is centered on year 5. How many years does it take from each side?
+solution: The window runs from year 3 to year 7: $(12.0 + 14.9 + 12.3 + 12.2 + 12.6)/5 = 64.0/5 = 12.80$ m. The mean of the five years that end in year 5 is 12.74 m. That is a trailing mean, which lags behind the record by two years.
+
+@practice table
+prompt: The table gives the seasonal water temperature of an invented lake in °C for three years that serve as the base, and for 2025. Fill in the climatology (the average of the three base years) to two decimal places and the anomaly of each season of 2025 to one decimal place.
+header: Season | Base year 1 | Base year 2 | Base year 3 | Climatology | 2025 | Anomaly in 2025
+cells: Winter | 3.1 | 3.7 | 3.4 | {{3.40}} | 5.2 | {{1.8}}
+cells: Spring | 9.8 | 10.6 | 10.5 | {{10.30}} | 10.9 | {{0.6}}
+cells: Summer | 19.9 | 20.3 | 20.7 | {{20.30}} | 20.9 | {{0.6}}
+cells: Fall | 11.6 | 12.5 | 11.9 | {{12.00}} | 11.4 | {{-0.6}}
+check: [(3.1 + 3.7 + 3.4) / 3, 5.2 - (3.1 + 3.7 + 3.4) / 3, (9.8 + 10.6 + 10.5) / 3, 10.9 - (9.8 + 10.6 + 10.5) / 3, (19.9 + 20.3 + 20.7) / 3, 20.9 - (19.9 + 20.3 + 20.7) / 3, (11.6 + 12.5 + 11.9) / 3, 11.4 - (11.6 + 12.5 + 11.9) / 3]
+hint: Average along each row, over the three base years only.
+hint: An anomaly is the value minus the climatology of the same season.
+solution: The climatology is 3.40, 10.30, 20.30 and 12.00 °C. Subtract it season by season: +1.8, +0.6, +0.6 and −0.6 °C. The winter was the unusual season of 2025, although it was by far the coldest. Subtracting one yearly average of 11.5 °C from all four would only have shown that winters are cold.
+
+@practice hotspot
+prompt: The solid line shows the monthly temperature of an invented river for two years. The dashed line is the river's climatology, the average for each calendar month over the 30 years before. Click the month that was the most unusual for its time of year.
+drawing:
+```drawing
+size 400 250
+title Temperature of an invented river, with its climatology (dashed)
+axes 52 12 336 188 0 24 0 24 xlabel="Months since the start of year 1" ylabel="Temperature (°C)"
+pline @0.5,3.0 @1.5,3.2 @2.5,5.0 @3.5,8.2 @4.5,12.5 @5.5,16.6 @6.5,19.4 @7.5,19.0 @8.5,15.7 @9.5,11.0 @10.5,6.8 @11.5,4.0 @12.5,3.0 @13.5,3.2 @14.5,5.0 @15.5,8.2 @16.5,12.5 @17.5,16.6 @18.5,19.4 @19.5,19.0 @20.5,15.7 @21.5,11.0 @22.5,6.8 @23.5,4.0 dash weight=1
+pline @0.5,3.4 @1.5,2.9 @2.5,5.6 @3.5,7.7 @4.5,12.8 @5.5,17.1 @6.5,19.2 @7.5,19.4 @8.5,15.1 @9.5,11.2 @10.5,6.4 @11.5,4.5 @12.5,3.9 @13.5,8.1 @14.5,6.6 @15.5,8.5 @16.5,12.1 @17.5,17.2 @18.5,20.5 @19.5,19.3 @20.5,13.4 @21.5,10.2 @22.5,7.0 @23.5,3.7 weight=3
+zone warm-spell @12.6,4.4 @14.4,10
+zone first-summer @5.6,17.6 @8.4,21.4
+zone peak-month @17.8,18.2 @20.2,22
+zone cool-fall @19.9,11.2 @21.2,17
+zone first-winter @0.2,1 @2.2,5
+```
+answer: warm-spell
+hint: The question is not which month was warmest. Look at the gap between the two lines.
+solution: In the second month of year 2 the river stood near 8 °C, when 3 °C is usual: 5 °C above its climatology. The warmest reading of all came in the summer of year 2, but it was only 1 °C above what that month usually brings. The cool month in the fall of year 2 lies about 2 °C below the dashed line, less than half as far.
+
+@practice code
+prompt: Write `climatology(months, values)` that returns a list of 12 numbers, the average value for January, February and so on to December. `months` holds the month of each value as a number from 1 to 12. The record may start and end in any month, and a missing value is `None`. A calendar month that has no value at all gets `None` in the list.
+starter:
+```python
+def climatology(months, values):
+    pass
+```
+tests:
+```python
+months = [11, 12, 1, 2, 11, 12, 1]
+values = [6.0, 2.0, 0.0, 1.0, 8.0, None, 3.0]
+got = climatology(months, values)
+assert len(got) == 12
+assert abs(got[10] - 7.0) < 1e-9 and abs(got[1] - 1.0) < 1e-9
+assert got[0] is not None and abs(got[0] - 1.5) < 1e-9
+assert abs(got[11] - 2.0) < 1e-9
+assert got[5] is None
+```
+model:
+```python
+def climatology(months, values):
+    """Mean of the values of each calendar month, January first; None where a month has no value."""
+    result = []
+    for m in range(1, 13):
+        found = [v for k, v in zip(months, values) if k == m and v is not None]
+        result.append(sum(found) / len(found) if found else None)
+    return result
+```
+hint: Go by the month that belongs to each value, not by its position in the list.
+hint: For each month collect the values that are not `None`, then average them if there are any.
+solution: Each month needs its own list. Taking every twelfth value works only for a record that starts in January and has no gaps. The count that divides must be the number of values found, because December has one good value here and November two. A January reading of 0.0 counts as a value.
+
+@practice code
+prompt: A cycle need not have 12 steps: hourly temperatures repeat every 24 values and quarterly sales every 4. Write `cycle(values, period)` for a record without gaps. First take the centered running mean over one whole cycle: for an odd period a simple mean of `period` values, for an even one `period + 1` values with half weights at both ends. Then average the departures from it for each position in the cycle, and shift the averages so that they add up to zero. Return the list of `period` numbers, starting with the position of the first value.
+starter:
+```python
+def cycle(values, period):
+    pass
+```
+tests:
+```python
+def record(shape, slope, n):
+    return [slope * i + shape[i % len(shape)] for i in range(n)]
+
+
+def near(got, want, tol=1e-9):
+    return len(got) == len(want) and all(abs(g - w) < tol for g, w in zip(got, want))
+
+
+assert near(cycle(record([2, 0, -3, 1], 0.0, 24), 4), [2, 0, -3, 1])
+assert near(cycle(record([2, 0, -3, 1], 5.0, 24), 4), [2, 0, -3, 1])
+assert near(cycle(record([4, -1, -3], 0.7, 20), 3), [4, -1, -3])
+day = [((h * 7) % 24 - 11.5) / 5 for h in range(24)]
+assert near(cycle(record(day, -0.3, 120), 24), day)
+assert near(cycle(record([12, 10, 7, 11], 1.0, 24), 4), [2, 0, -3, 1])
+```
+model:
+```python
+def cycle(values, period):
+    """Average departure from the running mean at each position of a cycle of period steps."""
+    half = period // 2
+    groups = [[] for _ in range(period)]
+    for i in range(half, len(values) - half):
+        window = values[i - half:i + half + 1]
+        total = sum(window)
+        if period % 2 == 0:
+            total -= (window[0] + window[-1]) / 2
+        groups[i % period].append(values[i] - total / period)
+    means = [sum(g) / len(g) for g in groups]
+    shift = sum(means) / period
+    return [m - shift for m in means]
+```
+hint: The position in the cycle of the value with index `i` is `i % period`.
+hint: For an even period, add up all `period + 1` values of the window and take away half of the first and half of the last.
+solution: A window of one whole cycle leaves only the slow part, whatever the shape of the cycle. The tests use records with a known answer: a cycle of a given shape on a straight line of a given slope. A function that averages the raw values by position passes the first test, where the slope is zero, and fails the second, because the slope leaks into the cycle.
+
+@practice mc
+prompt: A tide gauge stores the height of the sea every hour. The largest tide there repeats every 12.42 hours, and you want a slowly changing sea level without it. Which running mean leaves the least of this tide behind?
+choice*: One over 25 hours
+choice: One over 24 hours
+choice: One over 18 hours
+choice: One over 12 hours
+hint: How many cycles of 12.42 hours fit into each window?
+solution: 25 hours hold 2.01 cycles, almost exactly two, so the highs and lows cancel. A window of 24 hours, a full day, holds 1.93 cycles and leaves several times as much of the tide. The 12-hour window holds 0.97 of a cycle, and the 18-hour window 1.45, which leaves about a fifth of the tide standing. The clock's day is not the tide's day.
+
+@quiz code
+prompt: Write `annual_means(years, months, values)` that returns a dictionary from each year to the average of its twelve monthly values. Only complete years count: a year with fewer than twelve values, or with a `None` among them, is left out. The tests compare your averages of the real record `co2_monthly` with the yearly record `co2`, which NOAA publishes separately.
+starter:
+```python
+import earth
+
+
+def annual_means(years, months, values):
+    pass
+```
+tests:
+```python
+import earth
+year, month, ppm = earth.data('co2_monthly')
+means = annual_means(year, month, ppm)
+published = dict(zip(*earth.data('co2')))
+assert min(means) == 1959 and max(means) == 2025 and len(means) == 67
+assert all(abs(means[y] - published[y]) < 0.01 for y in means)
+two = [2001] * 12 + [2002] * 12
+flow = [float(k) for k in range(12)] + [5.0] * 11 + [None]
+small = annual_means(two, list(range(1, 13)) * 2, flow)
+assert list(small) == [2001] and abs(small[2001] - 5.5) < 1e-9
+```
+model:
+```python
+import earth
+
+
+def annual_means(years, months, values):
+    """Mean of the twelve monthly values of every complete year, as a dictionary."""
+    found = {}
+    for y, v in zip(years, values):
+        if v is not None:
+            found.setdefault(y, []).append(v)
+    return {y: sum(vs) / 12 for y, vs in found.items() if len(vs) == 12}
+```
+hint: Collect the good values of each year in a dictionary of lists, then keep the lists that have twelve entries.
+hint: The record begins in March 1958 and ends in November 2026. What would the average of those two years be worth?
+solution: Group the values by year and keep the full years. The agreement with NOAA's own yearly figures to within 0.01 ppm is a real check, because the two files were made separately. The unfinished years would mislead: 1958 lacks January and February, and 2026 lacks December, so each average would lean on some seasons more than others.
+
+@quiz num
+prompt: The level of an invented reservoir stood at 214.6 m in April and 211.9 m in September of the same year. Its average yearly cycle, found after the long-term change was taken out, is +1.8 m in April and −2.1 m in September. By how much did the seasonally adjusted level change from April to September? Give a rise as positive and a fall as negative, to one decimal place.
+answer: 1.20
+check: (211.9 - (-2.1)) - (214.6 - 1.8)
+tol: 0.05
+unit: m
+hint: Take each month's usual departure away from its reading before you compare.
+hint: Subtracting a negative departure raises the September value.
+solution: Adjusted, April is $214.6 - 1.8 = 212.8$ m and September is $211.9 + 2.1 = 214.0$ m, a rise of 1.2 m. The level fell by 2.7 m, but it usually falls by 3.9 m between these months, so the reservoir was doing better than normal.
+
+@quiz self
+prompt: A member of an invented town council says: "Our weather station proves it. February averaged 2.1 °C, March 5.8, April 9.9, May 14.2 and June 17.9. We are warming by four degrees a month." The station's climatology for the same months is 1.6, 5.1, 9.7, 14.3 and 17.8 °C. In five or six sentences, answer the council member politely, using the anomalies, and say what kind of data could answer the question they care about.
+hint: Subtract the usual value of each month from its reading. What do the five differences do?
+hint: How long must a record be before it says something about climate?
+solution: The readings are right, and it does get warmer by about four degrees a month from February to June, every year, because the Sun climbs higher and the days grow longer. To see whether this spring was unusual, compare each month with its own average: the differences are +0.5, +0.7, +0.2, −0.1 and +0.1 °C. So the spring began a little warmer than usual and ended close to normal, and there is no steady rise from month to month in these numbers. Five months are weather in any case, and one warm or cool spring says little about climate. The question of whether the town is warming is a good one. It needs the anomalies of several decades, with the same thermometer in the same surroundings, and a trend with its uncertainty.
+rubric: Computes the five anomalies correctly and describes what they do.
+rubric: Explains the four degrees a month by the seasons, without blaming the station or mocking the speaker.
+rubric: Says that a few months cannot show a change of climate and names the record that could.
