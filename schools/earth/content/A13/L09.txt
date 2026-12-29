@@ -1,0 +1,347 @@
+@lesson
+title: Principal components and patterns
+summary: Reduce many records that move together to a few patterns, and know which of the patterns to believe.
+objective: Find the patterns of a small correlation matrix from its eigenvalues and eigenvectors, by hand for two records and in code for more.
+objective: Turn a pattern into a time series of scores, and rebuild the data from the leading patterns.
+objective: Choose between the covariance and the correlation matrix, and say what the choice does.
+objective: Judge patterns by their sampling error, their sign and the rule that each must be at right angles to the others.
+reading: NIST/SEMATECH e-Handbook of Statistical Methods (free, from the U.S. National Institute of Standards and Technology): the pages on principal components. Then the Climate Data Guide of the U.S. National Center for Atmospheric Research (free): the page on empirical orthogonal functions and rotated ones.
+
+@article
+Global temperature, the heat of the upper ocean, the smallest Arctic ice of each year, the June snow of the Northern Hemisphere and the yearly balance of the glaciers have all been measured since 1979. That makes five records of 47 years. How many separate stories do they tell?
+
+### Two records by hand
+
+Standardize two records: take away the mean and divide by the standard deviation. Their **correlation matrix** is
+
+$$C = \begin{pmatrix} 1 & r \\ r & 1 \end{pmatrix}.$$
+
+Look for a mixture of the two, $a = v_1 x_1 + v_2 x_2$ with $v_1^2 + v_2^2 = 1$, that varies as much as possible. Its variance is $\mathbf{v}^\mathsf{T} C \mathbf{v}$, and setting the derivative to zero under the condition on $\mathbf{v}$ gives
+
+$$C\mathbf{v} = \lambda\mathbf{v}.$$
+
+The best mixture is an **eigenvector** of the matrix, and its **eigenvalue** $\lambda$ is the variance of that mixture. For two records the vectors are $(1, 1)/\sqrt2$ with $\lambda = 1 + r$ and $(1, -1)/\sqrt2$ with $\lambda = 1 - r$. With $r = 0.6$ the first holds $1.6/2 = 80\%$ of the variance: what the two do together. The second holds 20%: what sets them apart.
+
+For any number of records the eigenvectors, ordered by eigenvalue, are the **principal components**. The numbers in a vector are its **loadings**, one for each record. The mixture itself, one value for each time, is the series of its **scores**. The eigenvalues of a correlation matrix add up to the number of records, so $\lambda$ divided by that number is the share of the variance. When the columns are places on a map, the loadings can be drawn as a map, and the vectors are called **empirical orthogonal functions**, or **EOFs**.
+
+```python
+import random
+import earth
+
+def patterns(columns):
+    """Shares of the variance and unit patterns of standardized records, largest first."""
+    scaled = []
+    for c in columns:
+        mean, sd = earth.mean(c), earth.stdev(c)
+        scaled.append([(v - mean) / sd for v in c])
+    n = len(scaled[0])
+    matrix = [[sum(p * q for p, q in zip(a, b)) / (n - 1) for b in scaled] for a in scaled]
+    values, vectors = earth.eigen(matrix)               # the module puts the smallest first
+    return [v / len(columns) for v in values[::-1]], vectors[::-1]
+
+def show(columns):
+    shares, vectors = patterns(columns)
+    print([round(s, 2) for s in shares], [[round(x, 2) for x in v] for v in vectors[:2]])
+
+rng = random.Random(3)
+wet = [rng.gauss(0, 1) for _ in range(400)]             # shared by four stations
+tilt = [rng.gauss(0, 0.6) for _ in range(400)]          # opposite in west and east
+show([[w + s * t + rng.gauss(0, 0.5) for w, t in zip(wet, tilt)] for s in (1, 1, -1, -1)])
+
+def column(name, k):
+    record = dict(zip(earth.data(name)[0], earth.data(name)[k]))
+    return [record[y] for y in range(1979, 2026)]
+
+show([column('temperature', 1), column('ocean_heat_700', 1), column('sea_ice_north', 1),
+      column('snow', 2), column('glaciers', 1)])
+```
+
+The first test has a known answer. Four invented stations share one signal and differ in a second one, west against east. The program finds both: loadings of 0.5 for all four with 69% of the variance, then 0.5, 0.5, −0.5, −0.5 with 24%.
+
+### One story
+
+For the five climate records the first component holds 83%. Its loadings are +0.46 for temperature, +0.47 for ocean heat, −0.46 for the ice minimum, −0.41 for June snow and −0.43 for the glaciers. In words: the globe and the sea warm while ice, snow and glaciers shrink, all with nearly equal weight. The scores show when.
+
+```drawing
+size 400 230
+title Scores of the first component of five climate records, 1979 to 2025 (NASA, NOAA, NSIDC, Rutgers Global Snow Lab, WGMS)
+axes 54 12 332 170 1977 2027 -4 4 xlabel="Year" ylabel="Score"
+line @1977,0 @2027,0
+pline @1979,-2.61 @1980,-2.75 @1981,-2.99 @1982,-2.03 @1983,-3.06 @1984,-1.77 @1985,-2.74 @1986,-2.32 @1987,-3.05 @1988,-1.82 @1989,-1.94 @1990,-0.57 @1991,-1.29 @1992,-2.48 @1993,-1.54 @1994,-1.51 @1995,-1.0 @1996,-1.82 @1997,-0.94 @1998,-0.41 @1999,-0.41 @2000,-1.08 @2001,-0.93 @2002,-0.21 @2003,-0.16 @2004,0.18 @2005,0.62 @2006,0.58 @2007,0.88 @2008,0.56 @2009,0.71 @2010,1.71 @2011,1.54 @2012,1.94 @2013,1.41 @2014,1.39 @2015,2.32 @2016,2.66 @2017,1.48 @2018,1.9 @2019,2.91 @2020,2.85 @2021,2.15 @2022,2.89 @2023,3.69 @2024,3.64 @2025,3.42 weight=3 tone=red
+```
+
+Do not be impressed too soon. Five records with a trend must share a component that is the trend. Take a straight line out of each and repeat: the first component falls to 35%, the second has 25%, and little is left that the five share from year to year.
+
+### Which patterns to believe
+
+**The scale.** Without standardizing, on the **covariance matrix**, the first component holds 96%, with a loading of 0.965 on ocean heat. That is no discovery. Heat in $10^{22}$ J has the largest numbers. Standardize records with different units. Keep the units when all columns are the same quantity and their spread means something.
+
+**The sign.** If $\mathbf{v}$ is an eigenvector, so is $-\mathbf{v}$. Another program may return the pattern upside down, with the scores reversed. Fix the sign by a rule, and say which.
+
+**The sampling error.** From $n$ independent times an eigenvalue is known only to about $\delta\lambda = \lambda\sqrt{2/n}$. If two neighbors lie closer together than that, their patterns are mixed: another sample would bring other mixtures of the two. This is **North's rule** (Gerald North and others, 1982). Persistence reduces $n$ to its effective value.
+
+**The right angles.** Every component must be uncorrelated with all others, and every pattern at right angles to them. Nature has no such rule. After a first pattern with one sign everywhere, the second *has* to have two signs. So a component is a summary of the data, and it takes other evidence to call it a process. **Rotation**, such as the varimax method, gives up either the right angles or the uncorrelated scores, to get patterns that are gathered in one region and easier to read. It adds a choice of its own.
+
+@example
+title: Two gauges and one day, by hand
+problem: Two invented rain gauges have a correlation of 0.60. On one day their standardized anomalies are 1.2 and 0.4. Find the scores of that day, and rebuild the two values from the first component alone.
+step: The patterns are $(0.707, 0.707)$ and $(0.707, -0.707)$.
+step: The scores are $0.707 \times 1.2 + 0.707 \times 0.4 = 1.13$ and $0.707 \times 1.2 - 0.707 \times 0.4 = 0.57$. The day was wet, and wetter at the first gauge.
+step: From the first component alone each gauge gets $1.13 \times 0.707 = 0.80$, the mean of the two. The rest, ±0.40, belongs to the second.
+step: Check: the squares of the data add up to $1.44 + 0.16 = 1.60$, and so do those of the scores, $1.28 + 0.32$. The components share out the variance and lose none.
+answer: Scores 1.13 and 0.57. The first component gives both gauges 0.80.
+
+@example
+title: The year of an El Niño
+problem: Arrange the Oceanic Niño Index (NOAA, 1950 to March 2022) as a table with one row for each year from May to the next April and one column for each month. What is the main pattern?
+step: All columns are temperatures in °C, and it matters that some months swing more than others. So use the covariance matrix, without dividing by the spread.
+
+```python
+import earth
+
+year, month, oni = earth.data('enso')
+index = {(y, m): v for y, m, v in zip(year, month, oni)}
+starts = range(1950, 2021)
+months = [(0, m) for m in range(5, 13)] + [(1, m) for m in range(1, 5)]
+columns = []
+for later, m in months:
+    c = [index[(y + later, m)] for y in starts]
+    mean = earth.mean(c)
+    columns.append([v - mean for v in c])
+matrix = [[sum(p * q for p, q in zip(a, b)) / 70 for b in columns] for a in columns]
+values, vectors = earth.eigen(matrix)
+first = vectors[-1]
+print(round(100 * values[-1] / sum(values)), [round(x, 2) for x in first])
+score = [sum(w * c[i] for w, c in zip(first, columns)) for i in range(len(starts))]
+print(sorted(zip([round(s, 1) for s in score], starts))[-3:])
+```
+step: One pattern holds 90% of the variance. Its loadings have one sign and rise from 0.13 in May to 0.40 in December, then fall to 0.16 in April.
+step: That is the life of an event: it builds from late spring, peaks in the northern winter and fades by the next spring. The largest scores belong to the events that began in 2015, 1997 and 1982.
+step: The year was cut in May because events tend to change there. Cut in January, the same data give a first pattern with 64%, because every event is then split between two rows. The table you build decides what a pattern can show.
+answer: A single event that grows from May, peaks in December and fades by April. It accounts for 90% of the variance of these years.
+
+@mistakes
+- Mixing units on the covariance matrix, so that the record with the largest numbers becomes "the main pattern".
+- Reading a meaning into the sign of a component, or comparing signs between two programs.
+- Naming the fourth component after a process because its map looks interesting.
+- Forgetting that records with trends share a trend before they share anything else.
+
+@practice num
+prompt: Three invented wells have been standardized, and each pair of them has the correlation 0.55. The pattern $(1, 1, 1)/\sqrt3$ is an eigenvector of their correlation matrix. What percentage of the total variance does it hold? Answer to one decimal place.
+answer: 70.0
+check: 100 * (1 + 2 * 0.55) / 3
+tol: 0.05
+unit: %
+hint: Multiply the first row of the matrix, 1, 0.55, 0.55, by the vector $(1, 1, 1)$. By which factor has the vector grown?
+solution: Each row gives $1 + 0.55 + 0.55 = 2.10$, so $C\mathbf{v} = 2.10\,\mathbf{v}$ and the eigenvalue is 2.10. The eigenvalues of three standardized records add up to 3, and $2.10/3 = 70.0\%$. The other two eigenvalues are 0.45 each. They are equal, so there is no second pattern: any two directions at right angles to the first serve as well.
+
+@practice table
+prompt: Three invented stations, North, Center and South, have a first pattern with the loadings 0.60, 0.64 and −0.48. The table gives the standardized anomalies of three months. Work out the score of each month (the sum of loading times anomaly), and the anomaly at the northern station as rebuilt from the first component alone (score times its loading). Carry unrounded values and give two decimal places.
+header: Month | North | Center | South | Score | North, rebuilt
+cells: March | 1.5 | 1.0 | −0.5 | {{1.78}} | {{1.07}}
+cells: June | −0.8 | −1.2 | 1.1 | {{-1.78}} | {{-1.07}}
+cells: October | 0.9 | −0.7 | 0.4 | {{-0.10}} | {{-0.06}}
+check: [v for x in ((1.5, 1.0, -0.5), (-0.8, -1.2, 1.1), (0.9, -0.7, 0.4)) for v in ((lambda s: (s, 0.60 * s))(0.60 * x[0] + 0.64 * x[1] - 0.48 * x[2]))]
+hint: A negative loading times a negative anomaly adds to the score.
+solution: March: $0.90 + 0.64 + 0.24 = 1.78$, and $1.78 \times 0.60 = 1.07$. June: $-0.48 - 0.768 - 0.528 = -1.78$, rebuilt $-1.07$. October: $0.54 - 0.448 - 0.192 = -0.10$, rebuilt $-0.06$. March and June follow the pattern, one way and the other, and the rebuilt values keep most of what was measured. In October the stations went their own ways. Its score is near zero although the anomalies are not small, and the first component knows almost nothing of that month.
+
+@practice hotspot
+prompt: Eight standardized records of an invented region, with $n = 50$ independent years, have the eigenvalues shown in the graph. By North's rule an eigenvalue is uncertain by $\lambda\sqrt{2/n}$, here $0.20\,\lambda$. Two neighboring patterns cannot be told apart from this sample, because the gap between their eigenvalues is smaller than the uncertainty of the larger one. Click either of the two.
+drawing:
+```drawing
+size 400 260
+title Eigenvalues of eight records of an invented region
+axes 54 12 332 200 0.4 8.6 0 4.8 xlabel="Number of the component" ylabel="Eigenvalue"
+mark @1,4.1 dot size=13
+mark @2,1.35 dot size=13
+mark @3,1.15 dot size=13
+mark @4,0.52 dot size=13
+mark @5,0.36 dot size=13
+mark @6,0.25 dot size=13
+mark @7,0.16 dot size=13
+mark @8,0.11 dot size=13
+text @1,4.319999999999999 "4.10" anchor=middle size=11
+text @2,1.57 "1.35" anchor=middle size=11
+text @3,1.3699999999999999 "1.15" anchor=middle size=11
+text @4,0.74 "0.52" anchor=middle size=11
+text @5,0.58 "0.36" anchor=middle size=11
+text @6,0.47 "0.25" anchor=middle size=11
+text @7,0.38 "0.16" anchor=middle size=11
+text @8,0.33 "0.11" anchor=middle size=11
+zone value-1 @0.64,3.68 @1.3599999999999999,4.52
+zone value-2 @1.6400000000000001,0.93 @2.36,1.77
+zone value-3 @2.64,0.73 @3.36,1.57
+zone value-4 @3.64,0.10 @4.36,0.94
+zone value-5 @4.64,0.00 @5.36,0.78
+zone value-6 @5.64,0.00 @6.36,0.67
+```
+answer: value-2, value-3
+hint: Work out $0.20\,\lambda$ for each value and compare it with the step down to the next one.
+solution: The second and third eigenvalues, 1.35 and 1.15, differ by 0.20, while the second is uncertain by 0.27. Another fifty years might exchange them or mix their patterns, so neither pattern should be interpreted by itself; only the pair together is defined. The first stands far apart (a gap of 2.75 against 0.82). The small ones look crowded, but their uncertainty shrinks with them: 0.52 and 0.36 differ by 0.16 against 0.10, and 0.36 and 0.25 by 0.11 against 0.07.
+
+@practice code
+prompt: Build one index from several records. Write `leading(columns)` that standardizes every column (mean 0, sample standard deviation 1), finds the first principal component of the correlation matrix, and returns a tuple `(share, loadings, scores)`: its share of the total variance, its unit vector, and one score for each time. Choose the sign so that the loading of the first column is positive. The module's `earth.eigen(matrix)` returns the eigenvalues, smallest first, and the vectors in the same order. The last test uses the real hurricane seasons since 1966 (NOAA, HURDAT2) with their four columns: named storms, hurricanes, major hurricanes and cyclone energy.
+starter:
+```python
+import earth
+
+
+def leading(columns):
+    pass
+```
+tests:
+```python
+import earth
+share, loadings, scores = leading([[1.0, 2.0, 3.0, 4.0, 5.0], [90.0, 100.0, 70.0, 80.0, 60.0]])
+assert abs(share - 0.9) < 1e-9
+assert all(abs(a - b) < 1e-6 for a, b in zip(loadings, [0.707107, -0.707107]))
+expected = [-1.341641, -1.341641, 0.447214, 0.447214, 1.788854]
+assert all(abs(a - b) < 1e-5 for a, b in zip(scores, expected))
+season, *four = [c[115:] for c in earth.data('hurricanes')]
+share, loadings, scores = leading(four)
+assert season[0] == 1966 and abs(share - 0.844168) < 1e-5
+assert all(abs(a - b) < 1e-3 for a, b in zip(loadings, [0.4824, 0.5084, 0.4966, 0.5121]))
+assert season[scores.index(max(scores))] == 2005 and abs(max(scores) - 5.41) < 0.01
+```
+model:
+```python
+import earth
+
+
+def leading(columns):
+    """Share, loadings and scores of the first principal component of standardized columns."""
+    scaled = []
+    for c in columns:
+        mean, sd = earth.mean(c), earth.stdev(c)
+        scaled.append([(v - mean) / sd for v in c])
+    n = len(scaled[0])
+    matrix = [[sum(p * q for p, q in zip(a, b)) / (n - 1) for b in scaled] for a in scaled]
+    values, vectors = earth.eigen(matrix)
+    pattern = vectors[-1]
+    if pattern[0] < 0:
+        pattern = [-w for w in pattern]
+    scores = [sum(w * v for w, v in zip(pattern, row)) for row in zip(*scaled)]
+    return values[-1] / len(columns), pattern, scores
+```
+hint: `zip(*scaled)` gives one row for each time, with the values of all records.
+hint: The largest eigenvalue is the last one. The eigenvalues of a correlation matrix add up to the number of columns.
+solution: Standardize, build the matrix, take the last vector, turn it the right way round and multiply. In the first test the two columns have $r = -0.8$, so the pattern has opposite signs and holds $1.8/2 = 90\%$. The four measures of a hurricane season share one component with 84% of the variance and nearly equal loadings: a season's activity can be put into one number, highest in 2005. A pattern taken from `vectors[0]` would be the smallest one, in which the four measures contradict each other.
+
+@practice mc
+prompt: Rainfall at ten invented stations is analyzed. Every pair of stations has a positive correlation; the lowest, between the far north and the far south, is +0.3. The first pattern has one sign everywhere. The second is positive in the north and negative in the south and holds 14%. A report says: "The region has a seesaw: when the north is wet, the south is dry." Is that right?
+choice*: No: north and south tend to be wet together, and the second pattern had to have two signs
+choice: Yes: opposite signs in one pattern mean that the two ends of the region vary oppositely
+choice: Yes, but only in 14% of the years, which is the share of the variance of this pattern
+choice: No: a pattern with 14% is always noise, so it says nothing about the north or the south
+hint: What does a correlation of +0.3 say about north and south?
+hint: The first pattern is all positive. What must the products of the loadings add up to for the second?
+solution: The data settle it: with $r = +0.3$ a wet north goes with a wet south more often than not. The second pattern must be at right angles to the first, so its loadings, weighted by those of the first, have to cancel, and it needs both signs whatever the rain does. It describes how the two ends differ after their common part has been taken out. The 14% is a share of the variance, not a share of the years. It may well be a real contrast; whether it is noise is a question for North's rule, not for its size alone.
+
+@practice code
+prompt: The leading patterns can clean data: what the records share is kept, and what each does alone is dropped. Write `rebuild(columns, keep)` that standardizes the columns, finds the `keep` components with the largest eigenvalues, adds up score times loading over these components for every time and column, and turns the result back into the original units (times the column's standard deviation, plus its mean). Return the list of new columns.
+starter:
+```python
+import earth
+
+
+def rebuild(columns, keep):
+    pass
+```
+tests:
+```python
+import random
+import earth
+pair = rebuild([[1.0, 2.0, 3.0, 4.0], [20.0, 10.0, 40.0, 30.0]], 1)
+both = [1.5, 1.5, 3.5, 3.5, 15.0, 15.0, 35.0, 35.0]
+assert all(abs(a - b) < 1e-9 for a, b in zip(pair[0] + pair[1], both))
+rng = random.Random(8)
+signal = [rng.gauss(0, 1) for _ in range(60)]
+true = [[10 + k * s for s in signal] for k in (1, 2, 3, 4, 5)]
+noisy = [[v + rng.gauss(0, 0.8 * k) for v in c] for k, c in zip((1, 2, 3, 4, 5), true)]
+def error(columns):
+    gaps = [(a - b) / k for k, c, t in zip((1, 2, 3, 4, 5), columns, true) for a, b in zip(c, t)]
+    return earth.mean([g * g for g in gaps]) ** 0.5
+assert error(rebuild(noisy, 1)) < 0.6 * error(noisy)
+full = rebuild(noisy, 5)
+assert max(abs(a - b) for c, d in zip(full, noisy) for a, b in zip(c, d)) < 1e-6
+```
+model:
+```python
+import earth
+
+
+def rebuild(columns, keep):
+    """The columns as their leading principal components give them, in the original units."""
+    means, sds = [earth.mean(c) for c in columns], [earth.stdev(c) for c in columns]
+    scaled = [[(v - m) / s for v in c] for c, m, s in zip(columns, means, sds)]
+    n = len(scaled[0])
+    matrix = [[sum(p * q for p, q in zip(a, b)) / (n - 1) for b in scaled] for a in scaled]
+    vectors = earth.eigen(matrix)[1][-keep:]
+    rebuilt = [[0.0] * n for _ in columns]
+    for vector in vectors:
+        scores = [sum(w * v for w, v in zip(vector, row)) for row in zip(*scaled)]
+        for j, loading in enumerate(vector):
+            for i, score in enumerate(scores):
+                rebuilt[j][i] += score * loading
+    return [[m + s * v for v in c] for c, m, s in zip(rebuilt, means, sds)]
+```
+hint: The module lists the eigenvalues from the smallest up, so the leading components stand at the end of the list.
+hint: The sign of a vector does not matter here. It enters twice, in the score and in the loading.
+solution: With all components the data come back unchanged, which is the test of the arithmetic. With one component the five noisy records come out with half the error, because the shared signal lies in one direction and the noise is spread over all five. For two records with $r = 0.6$ a single component gives both of them their common movement. Dropping components is a filter, and like every filter it removes real things too: whatever only one record knows is thrown away.
+
+@quiz code
+prompt: Write `separated(eigenvalues, n)` that says how many leading patterns stand on their own by North's rule. The eigenvalues come in any order, and `n` is the number of independent times. Sort them from large to small. Starting with the largest, a pattern stands on its own if the gap to the next smaller eigenvalue is larger than its own uncertainty $\lambda\sqrt{2/n}$. Count such patterns until the first one that fails, and stop there. The smallest eigenvalue has no next one and is not counted.
+starter:
+```python
+import math
+
+
+def separated(eigenvalues, n):
+    pass
+```
+tests:
+```python
+assert separated([0.6, 4.0, 1.35, 1.5], 50) == 1
+assert separated([0.6, 4.0, 1.35, 1.5], 500) == 3
+assert separated([2.0, 1.9, 0.6, 0.1], 40) == 0
+assert separated([0.3, 1.7, 2.0], 50) == 0 and separated([0.3, 1.7, 2.0], 100) == 2
+assert separated([3.0, 1.0, 0.95, 0.2, 0.1], 100) == 1
+assert separated([5.0, 2.0], 60) == 1 and separated([1.0, 1.0, 1.0], 10000) == 0
+```
+model:
+```python
+import math
+
+
+def separated(eigenvalues, n):
+    """Number of leading eigenvalues whose gap to the next exceeds their sampling error."""
+    values = sorted(eigenvalues, reverse=True)
+    count = 0
+    for value, following in zip(values, values[1:]):
+        if value - following <= value * math.sqrt(2 / n):
+            break
+        count += 1
+    return count
+```
+hint: `zip(values, values[1:])` pairs each eigenvalue with the next smaller one.
+hint: Leave the loop at the first pattern that fails. A later gap may be wide, but the patterns before it are already mixed.
+solution: With 50 years only the first of the four patterns can be trusted. The second and third are 0.15 apart and each uncertain by 0.3. With 500 years the same eigenvalues would separate, since the uncertainty shrinks with the root of $n$. In the fourth case the fourth eigenvalue is well separated, but a program that goes on counting after the failed pair would report patterns that cannot be told from a mixture. For persistent records use the effective sample size for $n$, which may turn 50 years into 20.
+
+@quiz num
+prompt: Two columns go into a principal component analysis without being standardized: monthly rainfall with a standard deviation of 45 mm and temperature with a standard deviation of 1.8 °C, both from an invented station. What percentage of the total variance, the sum of the two variances, belongs to the rainfall column? Answer to one decimal place.
+answer: 99.84
+check: 100 * 45 ** 2 / (45 ** 2 + 1.8 ** 2)
+tol: 0.05
+unit: %
+hint: The variance is the square of the standard deviation.
+solution: The variances are 2,025 and 3.24, so rainfall has $2025/2028.24 = 99.8\%$ of the total. The first component will be the rainfall, whatever the two have to do with each other, and the reason is the unit. In meters instead of millimeters the variance would be 0.002 and the first component would be the temperature. A result that changes with the unit is a result about the unit. Standardizing gives each column a variance of 1.
+
+@quiz self
+prompt: A thesis studies the summer temperature of 40 stations in an invented mountain region over 30 years. The eigenvalues of the correlation matrix hold 48, 11, 9, 7 and 6% of the variance. The author names the third pattern "the Glacier Wind Mode", because it is strongest near two valleys with glaciers, and builds a forecast on its scores. In about seven sentences judge this use of the method and say what you would ask the author to do.
+hint: The uncertainty of an eigenvalue is $\lambda\sqrt{2/n}$. What is that for 11 and 9%, with $n = 30$?
+hint: Which properties must the third pattern have, whatever the wind does?
+solution: With 30 years an eigenvalue is uncertain by $\sqrt{2/30} = 26\%$ of itself. The second pattern has 11 ± 2.8% and the third 9 ± 2.3%, and the fourth, at 7%, is within reach of the third, so the three cannot be separated and the third pattern is one of many possible mixtures. It must also be at right angles to the first two, a condition that comes from the method and not from the mountains. A name taken from the map is therefore a guess: some feature will always lie where a pattern is strong. I would ask for a test of stability: split the 30 years into two halves, or resample the years, and see whether the third pattern returns. A rotation of the first few patterns would show whether something is really gathered around the two valleys. Better still would be to start from the physics: measure the glacier wind, and correlate it with the temperature of the valley stations directly. The forecast should be judged on years that were not used to find the pattern. Until then only the first pattern, warm or cool summers in the whole region, is established.
+rubric: Applies North's rule, at least roughly, and finds the second to fourth patterns not separated.
+rubric: Explains that right angles are forced by the method, so that a pattern need not be a process.
+rubric: Proposes a check of stability such as split halves, resampling or rotation.
+rubric: Asks for independent evidence of the process, or for a test of the forecast on new years.

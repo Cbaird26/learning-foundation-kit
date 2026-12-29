@@ -112,6 +112,7 @@ When all thirteen files are done, run, in this order:
     python3 tests/hotspot_words_audit.py CODE    (a prompt that never says in words where its marked places lie)
     python3 tests/coriolis_audit.py CODE     (weather, ocean and climate courses: f and beta against the latitude beside them)
     python3 tests/curve_hit_audit.py CODE    ("click the curve": is every part of the right curve clickable?)
+    python3 tests/drawing_audit.py CODE      (words that cover a mark; contour lines that cross each other)
     python3 tests/figure_reuse_audit.py CODE (a clickable drawing that is the article's own figure again: fair for a standard
                                               chart with a new point on it, not for a picture that the article has explained)
     python3 tests/answer_length_audit.py CODE   (a model answer longer than its prompt allows: shorten it or raise the number)

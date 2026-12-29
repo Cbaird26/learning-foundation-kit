@@ -1,0 +1,373 @@
+@lesson
+title: Extreme values and return periods
+summary: Estimate how high the highest will be from the highest of each year, say how uncertain that is, and notice when the past is no guide.
+objective: Fit a Gumbel distribution to yearly maxima by moments, and find the level of a given return period and the return period of a given level.
+objective: Put an interval around a return level by simulation.
+objective: Say what a return period means, and compute the chance of an event in a number of years.
+objective: Explain the three kinds of tail, and what a trend does to a return period.
+reading: Statistical Methods in Water Resources, by Dennis Helsel and others (U.S. Geological Survey, 2020, free online): the parts on probability plots and quantiles. Then Guidelines for Determining Flood Flow Frequency, Bulletin 17C (U.S. Geological Survey Techniques and Methods, free online): the opening parts on annual peaks and on uncertainty.
+
+@article
+The largest earthquake of 2010 had magnitude 8.8, that of 2024 only 7.5. How large is the largest that a century should be expected to bring? The record `quakes` (U.S. Geological Survey) has complete years only since 2000, so a level that is reached once in a hundred years has to be read from 26. Dikes, bridges and dams are designed from the same kind of question.
+
+### The highest of each year
+
+Keep only the largest value of each block of time, usually a year. These **block maxima** have a distribution of their own. Suppose that single events above some level are exponential, $P(X > x) = e^{-(x-a)/\beta}$, as earthquake magnitudes are by the Gutenberg–Richter law. If about $N$ of them happen in a year, the chance that none exceeds $x$ is close to
+
+$$F(x) = \exp\left[-N e^{-(x-a)/\beta}\right] = \exp\left[-e^{-(x-\mu)/\beta}\right].$$
+
+This is the **Gumbel distribution**, with a location $\mu$ and a scale $\beta$. The largest of many values with any tail that falls off about this fast tends to it.
+
+Its mean is $\mu + 0.5772\,\beta$ and its standard deviation $\pi\beta/\sqrt6$, so two moments fit it. By hand: the yearly peaks of an invented river have a mean of 340 and a standard deviation of 96 m³/s. Then $\beta = 96\sqrt6/\pi = 74.9$ and $\mu = 340 - 0.5772 \times 74.9 = 296.8$ m³/s.
+
+### Return level and return period
+
+The **return level** $x_T$ is exceeded with the chance $1/T$ in any one year. Solving $F(x_T) = 1 - 1/T$ gives
+
+$$x_T = \mu - \beta\ln\left[-\ln\left(1 - \tfrac1T\right)\right].$$
+
+For $T = 50$ years the double logarithm is −3.90, and the invented river has $x_{50} = 296.8 + 3.90 \times 74.9 = 589$ m³/s.
+
+$T$ is called the **return period**, and the name misleads. It is no timetable. An event with $T = 100$ has a chance of 1% every year, also in the year after it happened, and in 30 years its chance is $1 - 0.99^{30} = 26\%$.
+
+### How sure is it?
+
+```python
+import math
+import random
+import earth
+
+def gumbel_fit(values):
+    """Location and scale of the Gumbel distribution by moments."""
+    scale = earth.stdev(values) * math.sqrt(6) / math.pi
+    return earth.mean(values) - 0.5772 * scale, scale
+
+def level(location, scale, years):
+    """Value exceeded once in this many years on average."""
+    return location - scale * math.log(-math.log(1 - 1 / years))
+
+def draw(location, scale, n, rng):
+    """Yearly maxima invented from the distribution."""
+    return [location - scale * math.log(-math.log(rng.random())) for _ in range(n)]
+
+rng = random.Random(8)
+tries = [level(*gumbel_fit(draw(100, 20, 30, rng)), 100) for _ in range(400)]
+print(round(level(100, 20, 100)), [round(earth.percentile(tries, p)) for p in (5, 50, 95)])
+
+date, lat, lon, depth, magnitude = earth.data('quakes')
+largest = [max(m for d, m in zip(date, magnitude) if d[:4] == str(y)) for y in range(2000, 2026)]
+location, scale = gumbel_fit(largest)
+print([round(level(location, scale, t), 1) for t in (2, 10, 100)])
+again = [level(*gumbel_fit(draw(location, scale, 26, rng)), 100) for _ in range(400)]
+print([round(earth.percentile(again, p), 1) for p in (2.5, 97.5)])
+```
+
+First a river whose 100-year level is known to be 192. Thirty years of data drawn from it give an estimate between 161 and 222 in nine cases of ten. No fault of the method: thirty years hold little about a hundred.
+
+For the earthquakes the 2-, 10- and 100-year levels are magnitudes 8.2, 8.8 and 9.5. To find the interval, let the fitted distribution invent 26 years, fit them, note the 100-year level, and repeat. This **parametric bootstrap** gives 9.0 to 10.1. Always report the level with such an interval.
+
+```drawing
+size 400 250
+title Largest earthquake of each year, 2000 to 2025 (U.S. Geological Survey), against return period, with the Gumbel fit and its 95% interval
+axes 52 12 334 188 1 250 7.2 10.8 logx xlabel="Return period (years)" ylabel="Magnitude"
+mark @27.0,9.1 dot size=9
+mark @13.5,9.1 dot size=9
+mark @9.0,8.8 dot size=9
+mark @6.75,8.8 dot size=9
+mark @5.4,8.6 dot size=9
+mark @4.5,8.6 dot size=9
+mark @3.86,8.4 dot size=9
+mark @3.38,8.4 dot size=9
+mark @3.0,8.3 dot size=9
+mark @2.7,8.3 dot size=9
+mark @2.45,8.3 dot size=9
+mark @2.25,8.2 dot size=9
+mark @2.08,8.2 dot size=9
+mark @1.93,8.2 dot size=9
+mark @1.8,8.2 dot size=9
+mark @1.69,8.2 dot size=9
+mark @1.59,8.1 dot size=9
+mark @1.5,8.0 dot size=9
+mark @1.42,8.0 dot size=9
+mark @1.35,7.9 dot size=9
+mark @1.29,7.9 dot size=9
+mark @1.23,7.9 dot size=9
+mark @1.17,7.8 dot size=9
+mark @1.12,7.8 dot size=9
+mark @1.08,7.6 dot size=9
+mark @1.04,7.5 dot size=9
+pline @1.05,7.69 @1.2,7.86 @1.5,8.02 @2,8.17 @3,8.34 @5,8.54 @10,8.78 @20,9.01 @50,9.31 @100,9.53 @200,9.76 tone=red weight=3
+pline @1.05,7.51 @1.2,7.73 @1.5,7.9 @2,8.03 @3,8.17 @5,8.31 @10,8.48 @20,8.64 @50,8.84 @100,8.99 @200,9.14 dash tone=gray weight=2
+pline @1.05,7.87 @1.2,8.01 @1.5,8.16 @2,8.32 @3,8.54 @5,8.79 @10,9.12 @20,9.45 @50,9.87 @100,10.19 @200,10.5 dash tone=gray weight=2
+```
+
+The points are set at $T = (n+1)/\text{rank}$, their **plotting positions**. They follow the line as far as they go, to 27 years. Beyond that the line is on its own.
+
+### Three kinds of tail
+
+The Gumbel distribution has no upper end. Faults have one. The largest earthquake ever measured, in Chile in 1960, had magnitude 9.5, and a magnitude of 10 would need a longer fault than any that is known. The **generalized extreme value (GEV) distribution** has a third parameter, the shape $\xi$:
+
+$$F(x) = \exp\left\{-\left[1 + \xi\,\frac{x-\mu}{\sigma}\right]^{-1/\xi}\right\}.$$
+
+With $\xi = 0$ it is the Gumbel distribution. With $\xi < 0$ it has an upper limit, and the curve on a plot like the one above flattens. With $\xi > 0$ the tail is heavy and the curve turns upward, as for floods in dry country. Short records say little about $\xi$, and the high levels depend on it most.
+
+Yearly maxima waste data: the second-largest event of a wild year may beat the largest of a quiet one. The method of **peaks over threshold** uses every independent event above a high level, with the **generalized Pareto distribution** for the excesses.
+
+### When the past does not hold
+
+All of this assumes **stationarity**: every year draws from the same distribution, independently. A new dam, a paved catchment, a moved gauge or a changing climate breaks it. Then "the 100-year flood" has no meaning without a date. A **nonstationary** fit lets the location change with time, and the honest question becomes: what is the chance in a given year, or over the life of a structure?
+
+@example
+title: One in three hundred years, seventeen times in twenty
+problem: The smallest extent of Arctic sea ice each year (National Snow and Ice Data Center) averaged 6.79 million km² in 1979–1998. By those twenty years, how rare is a minimum below 5.0? What has happened since 2007?
+step: Minima can be treated like maxima if their signs are changed: the lowest ice is the highest value of minus the ice.
+
+```python
+import math
+import earth
+
+def gumbel_fit(values):
+    scale = earth.stdev(values) * math.sqrt(6) / math.pi
+    return earth.mean(values) - 0.5772 * scale, scale
+
+def period(value, location, scale):
+    """Mean number of years between years that exceed the value."""
+    return 1 / (1 - math.exp(-math.exp(-(value - location) / scale)))
+
+year, smallest, largest = earth.data('sea_ice_north')
+low = [-s for s in smallest]
+print(year[19], round(period(-5.0, *gumbel_fit(low[:20]))))
+recent = [s for y, s in zip(year, smallest) if y >= 2007]
+print(sum(s < 5.0 for s in recent), 'of', len(recent))
+```
+step: The fit to 1979–1998 gives a return period of about 300 years.
+step: From 2007 to 2026 the minimum was below 5.0 million km² in 17 of 20 years.
+step: The fit was not careless. The twenty years were taken as a sample of all years, and the later years did not come from the same distribution. The mean of 2007–2026 is 4.47 million km², five of the old standard deviations lower.
+answer: "Once in 300 years" was a statement about a climate that did not last. A return period needs the years that it was taken from.
+
+@example
+title: Return period of a flood that happened
+problem: The invented river of the article, with $\mu = 296.8$ and $\beta = 74.9$ m³/s, has just reached 610 m³/s, the highest in 36 years of record. How rare was that?
+step: By rank alone it has the plotting position $(36+1)/1 = 37$ years. This number would be the same if the flood had reached 1,000.
+step: By the fit: $(610 - 296.8)/74.9 = 4.18$, and $1/T = 1 - \exp(-e^{-4.18}) = 0.0152$, so $T = 66$ years.
+step: The two do not contradict each other. In a record of 36 years the chance of at least one flood that has $T = 66$ is $1 - (1 - 1/66)^{36} = 42\%$.
+step: The flood belongs into the record now, and the fit has to be done again with it. It will raise the mean, the scatter and every level.
+answer: About 66 years by the fit, with a wide interval; not a freak for a record of this length.
+
+@mistakes
+- Thinking that after a 100-year flood there are a hundred years of peace.
+- Reading the 500-year level from 30 years of data to four figures.
+- Mixing two populations, such as snowmelt floods and hurricane floods, in one fit.
+- Going on using a return period after the river, the gauge or the climate has changed.
+
+@practice num
+prompt: Building codes in many countries design ordinary structures for a shaking that has a chance of 10% of being exceeded in 50 years. If each year is independent and has the same chance $1/T$, what return period $T$ is that? Solve $1 - (1 - 1/T)^{50} = 0.10$ and answer to the nearest year.
+answer: 475.06
+check: 1 / (1 - 0.90 ** (1 / 50))
+tol: 1
+unit: years
+hint: The chance of 50 quiet years in a row is 0.90. What is the chance of a single quiet year?
+solution: $(1 - 1/T)^{50} = 0.90$, so $1 - 1/T = 0.90^{1/50} = 0.997895$ and $T = 1/0.002105 = 475$ years. This is where the "475-year earthquake" of the codes comes from: a rounded chance over the life of a building, not a period in the behavior of a fault. The quick estimate $50/0.10 = 500$ is close because the chance is small.
+
+@practice table
+prompt: The yearly peak discharges of an invented creek have a mean of 185 m³/s and a standard deviation of 62 m³/s. Fit the Gumbel distribution by moments, $\beta = s\sqrt6/\pi$ and $\mu = \bar x - 0.5772\,\beta$, and find the return levels $\mu + \beta y_T$ with $y_{10} = 2.250$ and $y_{100} = 4.600$. Carry unrounded values and round every answer to the nearest whole m³/s, $\beta$ and $\mu$ to one decimal place.
+header: Quantity | Value (m³/s)
+cells: Scale $\beta$ | {{48.3}}
+cells: Location $\mu$ | {{157.1}}
+cells: 10-year level | {{266}}
+cells: 100-year level | {{379}}
+check: (lambda b: (lambda m: [b, m, m + 2.250 * b, m + 4.600 * b])(185 - 0.5772 * b))(62 * sqrt(6) / pi)
+hint: $\sqrt6/\pi = 0.7797$.
+solution: $\beta = 62 \times 0.7797 = 48.3$ and $\mu = 185 - 27.9 = 157.1$. The 10-year level is $157.1 + 2.250 \times 48.3 = 266$ m³/s and the 100-year level $157.1 + 4.600 \times 48.3 = 379$ m³/s. Ten times the return period adds 114 m³/s, and the next factor of ten would add about the same again: in a Gumbel distribution the level grows with the logarithm of $T$.
+
+@practice hotspot
+prompt: Waves in an invented strait cannot grow higher than 6.0 m, because higher ones break in the shallow water. The dots are the highest wave of each of 40 years at their plotting positions. Three extreme-value curves fit them about equally well. Which of them can describe this strait far beyond the record? Click its letter.
+drawing:
+```drawing
+size 400 260
+title Highest wave of the year against return period, with three fitted curves (invented)
+axes 52 12 334 198 1 1000 2 12 logx xlabel="Return period (years)" ylabel="Wave height (m)"
+mark @1.05,2.7 dot size=9
+mark @1.15,3.0 dot size=9
+mark @1.3,3.15 dot size=9
+mark @1.5,3.35 dot size=9
+mark @1.8,3.5 dot size=9
+mark @2.3,3.75 dot size=9
+mark @3.0,3.95 dot size=9
+mark @4.1,4.2 dot size=9
+mark @5.9,4.4 dot size=9
+mark @8.2,4.5 dot size=9
+mark @10.3,4.75 dot size=9
+mark @13.7,4.8 dot size=9
+mark @20.5,4.95 dot size=9
+mark @41,5.1 dot size=9
+pline @1.1,2.91 @1.3,3.18 @1.6,3.41 @2,3.63 @3,3.98 @5,4.41 @8,4.81 @13,5.24 @20,5.65 @35,6.20 @60,6.78 @100,7.38 @180,8.11 @330,8.94 @600,9.84 @1000,10.67 weight=2
+pline @1.1,2.88 @1.3,3.17 @1.6,3.41 @2,3.62 @3,3.94 @5,4.30 @8,4.61 @13,4.92 @20,5.18 @35,5.52 @60,5.85 @100,6.16 @180,6.51 @330,6.88 @600,7.24 @1000,7.54 weight=2
+pline @1.1,2.81 @1.3,3.16 @1.6,3.41 @2,3.61 @3,3.88 @5,4.15 @8,4.35 @13,4.52 @20,4.66 @35,4.81 @60,4.94 @100,5.04 @180,5.14 @330,5.24 @600,5.31 @1000,5.37 weight=2
+line @1,6 @1000,6 dash tone=gray
+text @1.3,6.3 "Depth limit, 6.0 m" size=11
+zone curve-p @330,8.3 @1000,11.4
+zone curve-q @330,6.4 @1000,7.9
+zone curve-r @330,4.6 @1000,5.8
+text @480,9.9 "P" anchor=middle
+text @480,7.45 "Q" anchor=middle
+text @480,4.72 "R" anchor=middle
+```
+answer: curve-r
+hint: What height does each curve give for 1,000 years?
+hint: Which sign of the shape $\xi$ belongs to a quantity with an upper limit?
+solution: Curve R flattens and stays below 6.0 m, however long the return period. It has a negative shape $\xi$, the kind of tail with an upper end. Curve Q, the Gumbel distribution, rises by the same amount for each factor of ten and passes 6 m near 80 years. Curve P has a heavy tail and gives almost 11 m for 1,000 years, a wave that this water cannot carry. The dots cannot decide between the three. What is known about the water does.
+
+@practice code
+prompt: Write `flood_period(peaks, flow)` that fits a Gumbel distribution to a list of yearly peaks by moments ($\beta = s\sqrt6/\pi$ with the sample standard deviation, $\mu = \bar x - 0.5772\,\beta$) and returns the return period in years of the discharge `flow`: $T = 1/\left[1 - \exp\left(-e^{-(x-\mu)/\beta}\right)\right]$.
+starter:
+```python
+import math
+import earth
+
+
+def flood_period(peaks, flow):
+    pass
+```
+tests:
+```python
+import earth
+peaks = [312, 245, 408, 198, 276, 530, 221, 350, 289, 264, 377, 240]
+assert abs(flood_period(peaks, 530) - 36.637) < 0.01
+assert abs(flood_period(peaks, 700) / 367.158 - 1) < 1e-4
+assert abs(flood_period(peaks, 250) - 1.39726) < 1e-4
+assert abs(flood_period([p / 1000 for p in peaks], 0.53) - 36.637) < 0.01
+assert abs(flood_period(peaks, earth.gumbel(peaks, 80)) - 80) < 0.1
+```
+model:
+```python
+import math
+import earth
+
+
+def flood_period(peaks, flow):
+    """Return period in years of a discharge, from a Gumbel fit to yearly peaks by moments."""
+    scale = earth.stdev(peaks) * math.sqrt(6) / math.pi
+    location = earth.mean(peaks) - 0.5772 * scale
+    yearly_chance = 1 - math.exp(-math.exp(-(flow - location) / scale))
+    return 1 / yearly_chance
+```
+hint: Work from the inside: the reduced value $(x-\mu)/\beta$, then its two exponentials, then the chance of exceeding, then its inverse.
+hint: There are two minus signs. The chance of staying below $x$ must grow with $x$.
+solution: Fit, turn the flow into a chance, take the inverse. The largest of the 12 peaks, 530 m³/s, has a return period of 37 years by the fit and of 13 by its rank. A flow below the usual peak, 250, has a period of 1.4 years: it is exceeded in most years. A return period is never shorter than one year, because the method counts years, not floods. The fourth test changes the unit, which must not change the answer.
+
+@practice code
+prompt: Write `level_interval(peaks, years, runs, rng)` that gives a 90% interval for a return level by a parametric bootstrap. Fit the Gumbel distribution to `peaks` by moments ($\beta = s\sqrt6/\pi$, $\mu = \bar x - 0.5772\,\beta$). Then, `runs` times, draw as many new peaks as there are in the list, each $\mu - \beta\ln(-\ln u)$ with `u = rng.random()`, fit them in the same way, and compute the level $\mu' - \beta'\ln[-\ln(1 - 1/\text{years})]$. Return the tuple `(level, low, high)`: the level from the real peaks, and the 5th and 95th percentiles of the simulated levels (`earth.percentile`).
+starter:
+```python
+import math
+import earth
+
+
+def level_interval(peaks, years, runs, rng):
+    pass
+```
+tests:
+```python
+import random
+peaks = [312, 245, 408, 198, 276, 530, 221, 350, 289, 264, 377, 240]
+level, low, high = level_interval(peaks, 100, 600, random.Random(1))
+assert abs(level - 604.31) < 0.1 and 425 < low < 478 and 730 < high < 815
+level, low, high = level_interval(peaks, 10, 600, random.Random(2))
+assert abs(level - 431.92) < 0.1 and 330 < low < 366 and 502 < high < 546
+long = level_interval(peaks * 4, 100, 300, random.Random(3))
+assert 135 < long[2] - long[1] < 195
+```
+model:
+```python
+import math
+import earth
+
+
+def fit(peaks):
+    """Gumbel location and scale by moments."""
+    scale = earth.stdev(peaks) * math.sqrt(6) / math.pi
+    return earth.mean(peaks) - 0.5772 * scale, scale
+
+
+def level_interval(peaks, years, runs, rng):
+    """Return level with a 90% interval from a parametric bootstrap."""
+    reduced = -math.log(-math.log(1 - 1 / years))
+    location, scale = fit(peaks)
+    levels = []
+    for _ in range(runs):
+        sample = [location - scale * math.log(-math.log(rng.random())) for _ in peaks]
+        new_location, new_scale = fit(sample)
+        levels.append(new_location + new_scale * reduced)
+    return (location + scale * reduced, earth.percentile(levels, 5),
+            earth.percentile(levels, 95))
+```
+hint: Write the fit as a function of its own. It is needed once for the data and once in every run.
+hint: Draw from the distribution fitted to the real peaks each time, never from the one fitted to the last sample.
+solution: The same estimate is repeated on imitation records, and its scatter shows what twelve years can and cannot tell. The 100-year level is 604 m³/s with an interval from about 450 to 770. The 10-year level is known better. With four times as many years the interval is half as wide, because the error shrinks with the square root of the length. The interval does not cover the doubt whether the Gumbel shape is right, or whether the past will hold, so the true uncertainty is larger.
+
+@practice mc
+prompt: An invented river has 80 years of yearly peaks. In year 45 a large flood-control dam was finished upstream. The mean peak is 610 m³/s before it and 320 m³/s after. A planner fits one Gumbel distribution to all 80 peaks to find the 100-year flood for a new town below the dam. What is the best advice?
+choice*: Fit the 35 years since the dam by themselves, and add how the dam works in rare floods
+choice: Keep all 80 years, since a longer record always gives a narrower and better interval
+choice: Fit the 45 years before the dam, since they hold the largest floods of the river
+choice: Keep all 80 years, but take logarithms first so that the two halves become alike
+hint: From which distribution will the peaks of the next years be drawn?
+solution: The peaks before and after the dam come from two distributions, and a single fit describes neither: its mean lies between them and its scatter is inflated by the jump. The town will live below the dam, so the years since then are the relevant ones, although 35 of them give a wide interval. They have a gap that no statistics fills: a flood large enough to fill the reservoir passes through, and it may not have come yet. That is why the rules of the dam and its spillway belong into the estimate. Logarithms change the scale and leave the jump where it is.
+
+@quiz code
+prompt: Peaks over threshold need independent events. Write `cluster_peaks(values, threshold, gap)` for an evenly sampled record. Values above the threshold belong to the same event unless at least `gap` values in a row that are at or below the threshold lie between them. Return the list of the largest value of each event, in the order of time. The last test finds the El Niño events above +1.0 °C in the real Oceanic Niño Index (NOAA, 1950 to March 2022), separated by at least six months.
+starter:
+```python
+def cluster_peaks(values, threshold, gap):
+    pass
+```
+tests:
+```python
+import earth
+flow = [2, 9, 12, 3, 8, 2, 2, 2, 15, 14, 1, 1, 7, 2, 2, 2, 2, 6, 11]
+assert cluster_peaks(flow, 5, 3) == [12, 15, 11]
+assert cluster_peaks(flow, 5, 2) == [12, 15, 7, 11]
+assert cluster_peaks(flow, 5, 1) == [12, 8, 15, 7, 11] and cluster_peaks(flow, 5, 9) == [15]
+assert cluster_peaks(flow, 20, 2) == [] and cluster_peaks([5, 1, 6], 5, 1) == [6]
+events = cluster_peaks(earth.data('enso')[2], 1.0, 6)
+assert len(events) == 14 and max(events) == 2.64 and events[0] == 1.15
+```
+model:
+```python
+def cluster_peaks(values, threshold, gap):
+    """Largest value of each independent event above a threshold."""
+    peaks, quiet = [], gap
+    for value in values:
+        if value <= threshold:
+            quiet += 1
+            continue
+        if quiet >= gap:
+            peaks.append(value)
+        else:
+            peaks[-1] = max(peaks[-1], value)
+        quiet = 0
+    return peaks
+```
+hint: Count the quiet values in a row. When a value above the threshold comes, the count tells whether a new event begins.
+hint: The first value above the threshold always begins an event, whatever came before.
+solution: Walk through the record once with a counter of quiet values. A high value after a long enough pause opens a new event, any other can only raise the peak of the current one. Between the 12 and the 8 of the test record lies a single quiet value, so with a gap of 3 they are one flood with two crests. Counting every value above the threshold would give 96 El Niño months in place of 14 events and make the sample look seven times richer than it is.
+
+@quiz num
+prompt: The highest water of the year at an invented port follows a Gumbel distribution with the scale $\beta = 0.090$ m. In 2000 a certain level had a return period of 100 years, which means a reduced value $(x-\mu)/\beta = 4.600$. By 2050 the mean sea level, and with it $\mu$, will have risen by 0.20 m, while $\beta$ stays the same. What will the return period of that same level be in 2050? Use $1/T = 1 - \exp(-e^{-y})$ with the new reduced value $y$, and answer in years to one decimal place.
+answer: 11.29
+check: 1 / (1 - exp(-exp(-(4.600 - 0.20 / 0.090))))
+tol: 0.1
+unit: years
+hint: The level stays and $\mu$ rises, so the reduced value falls by $0.20/0.090$.
+solution: $y = 4.600 - 2.222 = 2.378$, $e^{-y} = 0.0927$ and $1/T = 1 - e^{-0.0927} = 0.0886$, so $T = 11.3$ years. A rise of only 20 cm turns a flood of the century into one of the decade, because the yearly highest waters lie close together ($\beta$ is only 9 cm). Where storms make the scatter larger, the same rise changes the return period less.
+
+@quiz self
+prompt: After a flood in an invented valley the mayor says: "The engineers told us in 2010 that the levee protects us from the 100-year flood. Now it has been overtopped twice in 14 years. They miscalculated." The levee was designed from 32 yearly peaks. Upstream, a fifth of the forest has been replaced by roofs and roads since 2005. Answer the mayor in about seven sentences. Use the chance of two or more such floods in 14 years, which is 0.8% if the yearly chance is 1% and 15% if it is 5%.
+hint: What could be wrong: luck, the estimate from 32 years, or the assumption that nothing changes?
+hint: How wide is the interval of a 100-year level from 32 years?
+solution: A 100-year flood is one with a chance of 1% in every year, so two in 14 years are possible, but if the figure were right the chance of that would be only 0.8%. Bad luck alone is therefore not a good explanation. The design rested on 32 peaks, and from so few years the 100-year level is known only within a wide range, often a quarter or more to each side; the true chance of overtopping may have been several percent a year from the start. At 5% a year, two floods in 14 years have a chance of 15% and would surprise nobody. In addition the valley has changed: roofs and roads shed water faster than forest, so the peaks since 2005 come from a different distribution than those of the design. The engineers' arithmetic may have been correct, while the number was given without its interval and without its assumption that nothing would change. What the town needs now is a new estimate with the recent peaks and the new land cover, reported with an interval, and a decision on what chance of flooding it is willing to accept. Until then the levee should not be called protection against the 100-year flood.
+rubric: Explains the 1% a year correctly and uses the 0.8% to judge the explanation by luck.
+rubric: Names the uncertainty of a level estimated from 32 years, and links it with the 5% case.
+rubric: Names the change in the catchment as a break of stationarity.
+rubric: Says what to do: a new estimate with an interval and recent data, and a decision about the accepted risk, without blaming.

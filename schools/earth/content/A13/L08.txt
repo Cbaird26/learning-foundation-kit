@@ -1,0 +1,419 @@
+@lesson
+title: Spectral analysis
+summary: Compute the spectrum of a record, compare its peaks with what red noise would give, and know what a finite, uneven or tuned record does to the result.
+objective: Compute the share of the variance in each wave and the share that red noise with the same memory would put there.
+objective: Decide whether a peak stands out, allowing for the number of waves that were looked at.
+objective: Explain leakage, tapers, smoothing and aliasing, and handle uneven sampling.
+objective: Judge the ice-age periods in deep-sea sediments, including the part that tuning the ages has put in.
+reading: NIST/SEMATECH e-Handbook of Statistical Methods (free, from the U.S. National Institute of Standards and Technology): the pages on the spectral plot and on frequency. Then `help(earth.periodogram)` in this site's Python page.
+
+@article
+Over the past 800,000 years the ice sheets came and went about every 100,000 years, and slower and faster beats hide in the same record. A spectrum of the deep-sea oxygen isotopes (record `benthic`, Lisiecki and Raymo, 2005) shows a tall peak at 100,000 years. But red noise has its largest swings at long periods too. Is the peak a rhythm, or what any sluggish system would show?
+
+### What to compare with
+
+Take $n$ evenly spaced values and test the waves that fit into the record a whole number of times, $k = 1, 2, 3, \ldots$ cycles. The **periodogram** gives each wave its share of the variance. The shortest period it can show is two steps, the **Nyquist** limit; anything faster is **aliased** into a false slower wave.
+
+In **white noise** all waves are alike and the share of each is $2/n$ on average. In **red noise** with lag-one autocorrelation $r$ the average share is
+
+$$b_k = \frac2n\,\frac{1-r^2}{1+r^2-2r\cos(2\pi k/n)}.$$
+
+By hand for the ice ages: 200 steps of 4,000 years have $r = 0.84$. The wave with $k = 8$ cycles has a period of 100,000 years and $\cos(14.4^\circ) = 0.9686$, so $b_8 = 0.01 \times 0.2944/(1.7056 - 1.6272) = 3.8\%$. For white noise it would be 1%. The background slopes down from slow waves to fast ones, and a peak has to be judged against the background at its own place.
+
+A single record scatters wildly about this average. The share of one wave exceeds $c$ times $b_k$ with a chance of $e^{-c}$. A wave chosen in advance therefore passes $3.0\,b_k$ in 5% of cases. If you look at $m$ waves and pick the highest, the limit becomes $-\ln(0.05/m)$ times $b_k$: 6.7 for 40 waves.
+
+```python
+import math
+import random
+import earth
+
+def share(d, k):
+    """Share of the variance of the departures d in the wave with k whole cycles."""
+    n, total = len(d), sum(v * v for v in d)
+    c = sum(v * math.cos(2 * math.pi * k * i / n) for i, v in enumerate(d))
+    s = sum(v * math.sin(2 * math.pi * k * i / n) for i, v in enumerate(d))
+    return 2 / n * (c * c + s * s) / total
+
+def background(k, n, r):
+    """Mean share of this wave in red noise with lag-one autocorrelation r."""
+    return 2 / n * (1 - r * r) / (1 + r * r - 2 * r * math.cos(2 * math.pi * k / n))
+
+rng, n, r = random.Random(12), 100, 0.8
+chosen = highest = 0
+for _ in range(100):                                    # pure red noise, no cycle at all
+    x, series = rng.gauss(0, 1), []
+    for _ in range(n):
+        series.append(x)
+        x = r * x + 0.6 * rng.gauss(0, 1)
+    mean = earth.mean(series)
+    d = [v - mean for v in series]
+    ratios = [share(d, k) / background(k, n, r) for k in range(3, 13)]
+    chosen += ratios[4] > 3.0
+    highest += max(ratios) > 3.0
+print(chosen, highest)
+
+age, d18o = earth.data('benthic')
+ys = [v for a, v in zip(age, d18o) if a < 800 and a % 4 == 0]
+mean, r = earth.mean(ys), earth.autocorrelation(ys)
+for k in (8, 20, 34, 11):
+    s, b = share([v - mean for v in ys], k), background(k, len(ys), r)
+    print(f'{800 / k:.1f} thousand years: {100 * s:.1f}% and {100 * b:.1f}%, ratio {s / b:.1f}')
+```
+
+In 100 series of pure red noise the wave picked beforehand passes the 5% line 5 times. The highest of ten waves passes it 57 times.
+
+```drawing
+size 400 260
+title Spectrum of deep-sea oxygen isotopes, 0 to 800,000 years ago; dashed, the red-noise average; red, the limit for the highest of 40 waves
+axes 62 12 324 198 0 52 0.05 100 logy xlabel="Cycles per million years" ylabel="Percent of the variance"
+line @1.25,0.05 @1.25,1.15 weight=2
+line @2.5,0.05 @2.5,0.17 weight=2
+line @3.75,0.05 @3.75,1.42 weight=2
+line @5.0,0.05 @5.0,2.23 weight=2
+line @6.25,0.05 @6.25,3.15 weight=2
+line @7.5,0.05 @7.5,1.25 weight=2
+line @8.75,0.05 @8.75,2.97 weight=2
+line @10.0,0.05 @10.0,38.97 weight=2
+line @11.25,0.05 @11.25,6.92 weight=2
+line @12.5,0.05 @12.5,0.77 weight=2
+line @13.75,0.05 @13.75,3.48 weight=2
+line @15.0,0.05 @15.0,1.94 weight=2
+line @16.25,0.05 @16.25,0.17 weight=2
+line @17.5,0.05 @17.5,0.93 weight=2
+line @18.75,0.05 @18.75,0.13 weight=2
+line @20.0,0.05 @20.0,0.65 weight=2
+line @21.25,0.05 @21.25,1.32 weight=2
+line @22.5,0.05 @22.5,0.25 weight=2
+line @23.75,0.05 @23.75,3.50 weight=2
+line @25.0,0.05 @25.0,9.25 weight=2
+line @26.25,0.05 @26.25,2.27 weight=2
+line @27.5,0.05 @27.5,0.57 weight=2
+line @28.75,0.05 @28.75,0.41 weight=2
+line @30.0,0.05 @30.0,0.19 weight=2
+line @31.25,0.05 @31.25,0.77 weight=2
+line @32.5,0.05 @32.5,0.39 weight=2
+line @33.75,0.05 @33.75,0.70 weight=2
+line @35.0,0.05 @35.0,2.03 weight=2
+line @36.25,0.05 @36.25,0.10 weight=2
+line @37.5,0.05 @37.5,0.28 weight=2
+line @38.75,0.05 @38.75,0.26 weight=2
+line @40.0,0.05 @40.0,0.39 weight=2
+line @41.25,0.05 @41.25,0.28 weight=2
+line @42.5,0.05 @42.5,2.80 weight=2
+line @43.75,0.05 @43.75,1.72 weight=2
+line @45.0,0.05 @45.0,0.53 weight=2
+line @46.25,0.05 @46.25,0.18 weight=2
+line @47.5,0.05 @47.5,0.45 weight=2
+line @50.0,0.05 @50.0,0.12 weight=2
+pline @1.25,11.08 @2.5,10.14 @3.75,8.88 @5.0,7.56 @6.25,6.36 @7.5,5.32 @8.75,4.46 @10.0,3.76 @11.25,3.20 @12.5,2.74 @13.75,2.36 @15.0,2.06 @16.25,1.80 @17.5,1.59 @18.75,1.42 @20.0,1.27 @21.25,1.14 @22.5,1.03 @23.75,0.94 @25.0,0.85 @26.25,0.78 @27.5,0.72 @28.75,0.66 @30.0,0.62 @31.25,0.57 @32.5,0.53 @33.75,0.50 @35.0,0.47 @36.25,0.44 @37.5,0.41 @38.75,0.39 @40.0,0.37 @41.25,0.35 @42.5,0.33 @43.75,0.31 @45.0,0.30 @46.25,0.29 @47.5,0.27 @48.75,0.26 @50.0,0.25 dash tone=gray weight=2
+pline @1.25,74.01 @2.5,67.71 @3.75,59.30 @5.0,50.53 @6.25,42.46 @7.5,35.54 @8.75,29.81 @10.0,25.14 @11.25,21.36 @12.5,18.30 @13.75,15.80 @15.0,13.75 @16.25,12.06 @17.5,10.65 @18.75,9.46 @20.0,8.46 @21.25,7.61 @22.5,6.88 @23.75,6.25 @25.0,5.71 @26.25,5.23 @27.5,4.81 @28.75,4.44 @30.0,4.11 @31.25,3.82 @32.5,3.56 @33.75,3.33 @35.0,3.12 @36.25,2.93 @37.5,2.75 @38.75,2.60 @40.0,2.46 @41.25,2.33 @42.5,2.21 @43.75,2.10 @45.0,2.00 @46.25,1.90 @47.5,1.82 @48.75,1.74 @50.0,1.67 tone=red weight=2
+```
+
+The real peaks at 100, 40 and 23.5 thousand years hold 39, 9.2 and 2.8% of the variance. That is 10.4, 10.8 and 8.5 times the background, all above 6.7. The smallest of the three is as remarkable as the largest, which no one would see without the background. They match the periods at which Earth's orbit changes the seasons: 41,000 years for the tilt, 19,000 to 24,000 for precession. The 100,000-year beat matches the shape of the orbit, but why it is so strong is still debated.
+
+### Peaks that smear and scatter
+
+A wave that does not fit into the record a whole number of times leaks into its neighbors. With 7.5 cycles in 96 values, 6% of its variance lands more than three waves away. The cause is the sudden start and stop. A **taper**, or window, lets the record fade in and out, and this **leakage** falls to 0.1%. The price is a wider peak.
+
+A longer record gives more waves, not steadier ones: each share goes on scattering by as much as its own size. To steady the spectrum, average it over neighboring waves (**smoothing**) or over pieces of the record (**Welch's method**), and pay with resolution. **Coherence** compares two smoothed spectra and says, period by period, how closely two records keep step.
+
+### Uneven times and tuned ages
+
+Cores and caves give uneven samples. Interpolating them to even steps smooths the record and makes the noise redder. The module's `periodogram` fits waves to the times as they are (the **Lomb–Scargle** method). The red-noise test then needs simulated noise at the same uneven times.
+
+The last question comes before the spectrum: where do the ages come from? The ages of `benthic` were adjusted until its swings agreed with a simple ice model driven by the calculated orbit. This **orbital tuning** pulls any record toward the orbit's periods, as the second example shows, so a peak at 41,000 years in tuned ages is no independent proof. Better evidence comes from ages that use the orbit little or not at all. The Dome C ice core has ages that rest mainly on a model of how ice flows and thins. Its temperature record (Jouzel and others, 2007) shows the same three periods, at 7.3, 13.5 and 8.8 times the background.
+
+@example
+title: Eleven years in an invented lake
+problem: The thickness of 132 yearly mud layers in an invented lake has $r = 0.55$. The wave with 12 cycles, a period of 11 years, holds 7.9% of the variance. Someone expected exactly this period, because of the sunspots, before looking. Does it stand out?
+step: The background at this wave: $\cos(2\pi \times 12/132) = \cos 32.7^\circ = 0.841$, so $b = \frac{2}{132} \times \frac{1 - 0.3025}{1 + 0.3025 - 1.1 \times 0.841} = 0.01515 \times \frac{0.6975}{0.3774} = 2.8\%$.
+step: The ratio is $7.9/2.8 = 2.8$. Red noise passes that in $e^{-2.8} = 6\%$ of cases.
+step: The period was named in advance, so no allowance for a search is needed, and still it does not reach the 5% limit of 3.0. If it had been found by looking through all waves, 6% would mean nothing at all.
+answer: No. An 11-year wave of this size appears in about one of seventeen records of pure red noise.
+
+@example
+title: Tuning a record of pure noise
+problem: Make red noise with the memory of the deep-sea record, 200 values at steps of 4,000 years. Then "tune" it: move each main peak to the nearest peak of a 41,000-year cycle, and shift the ages between them in proportion. How much 41,000-year variance appears?
+step: The noise knows nothing of the orbit. Only its ages are changed, never by more than half a cycle.
+
+```python
+import math
+import random
+import earth
+
+def red_noise(n, phi, rng):
+    x, series = rng.gauss(0, 1), []
+    for _ in range(n):
+        series.append(x)
+        x = phi * x + math.sqrt(1 - phi ** 2) * rng.gauss(0, 1)
+    return series
+
+def tuned(ages, values, period):
+    """Ages after every main peak was moved to the nearest peak of a cycle."""
+    old, new = [ages[0]], [ages[0]]
+    for i in range(5, len(values) - 5):
+        target = period * round(ages[i] / period)
+        if values[i] == max(values[i - 5:i + 6]) and new[-1] < target < ages[-1]:
+            old.append(ages[i])
+            new.append(target)
+    old.append(ages[-1])
+    new.append(ages[-1])
+    return [earth.interpolate(a, old, new) for a in ages]
+
+rng, ages = random.Random(3), [4.0 * k for k in range(200)]
+before, after = [], []
+for _ in range(20):
+    noise = red_noise(200, 0.84, rng)
+    before += earth.periodogram(ages, noise, [41])
+    after += earth.periodogram(tuned(ages, noise, 41), noise, [41])
+print(f'{100 * earth.mean(before):.1f}% before, {100 * earth.mean(after):.1f}% after')
+print(f'largest {100 * max(after):.1f}%')
+```
+step: The mean share at 41,000 years rises from 1.2 to 4.9%, and in the luckiest of the 20 series to 9.0%. The tuned deep-sea record holds 9.2% at 40,000 years.
+step: So tuning alone can come close to the real peak. This rough recipe pulls harder than careful tuning does, but the direction is always the same: toward the target.
+answer: About four times as much as before, made entirely by the ages. A tuned record can be used for many things. Testing the orbital theory with it is not one of them.
+
+@mistakes
+- Calling the tallest peak the most significant one. In a red spectrum slow waves are tall by nature.
+- Using the 5% line for one wave when all waves were searched.
+- Expecting a longer record to give a smoother spectrum.
+- Proving a period with ages that were adjusted to that period.
+
+@practice table
+prompt: An invented record of 100 values has a lag-one autocorrelation of 0.70. Three waves hold the shares given in the table. Work out for each the average share of red noise, $b_k = \frac{2}{n}\,\frac{1-r^2}{1+r^2-2r\cos(2\pi k/n)}$, in percent to two decimal places, and the ratio of the observed share to it, to one decimal place. Carry unrounded values.
+header: Cycles $k$ | $\cos(2\pi k/n)$ | Observed share (%) | Red-noise share (%) | Ratio
+cells: 10 | 0.8090 | 6.0 | {{2.85}} | {{2.1}}
+cells: 25 | 0 | 3.0 | {{0.68}} | {{4.4}}
+cells: 50 | −1 | 1.0 | {{0.35}} | {{2.8}}
+check: [v for k, o in ((10, 6.0), (25, 3.0), (50, 1.0)) for v in ((lambda b: (b, o / b))(100 * 2 / 100 * (1 - 0.7 ** 2) / (1 + 0.7 ** 2 - 1.4 * cos(2 * pi * k / 100))))]
+hint: $1 - r^2 = 0.51$ and $1 + r^2 = 1.49$ for all three.
+solution: The denominators are $1.49 - 1.133 = 0.357$, $1.49$ and $1.49 + 1.4 = 2.89$, so the shares are 2.85, 0.68 and 0.35%. The ratios are 2.1, 4.4 and 2.8. A wave that was chosen beforehand needs 3.0, and only the one with 25 cycles has it, although it holds half as much variance as the one with 10. If the three waves were the best of many, not even 4.4 would do.
+
+@practice hotspot
+prompt: The spectrum shows the yearly level of an invented lake over 160 years. The dashed gray curve is the average for red noise with the lake's memory. The red curve is the height that the highest of all 40 waves reaches in red noise in only 5% of cases (at the far left it lies above the graph). Click the peak that red noise does not explain.
+drawing:
+```drawing
+size 400 260
+title Spectrum of 160 years of lake levels (invented)
+axes 54 12 332 200 0 41 0 20 xlabel="Whole cycles in 160 years" ylabel="Percent of the variance"
+line @1,0 @1,6.3 weight=3
+line @2,0 @2,6.9 weight=3
+line @3,0 @3,6.3 weight=3
+line @4,0 @4,17.1 weight=3
+line @5,0 @5,3.5 weight=3
+line @6,0 @6,1.0 weight=3
+line @7,0 @7,4.5 weight=3
+line @8,0 @8,3.2 weight=3
+line @9,0 @9,5.3 weight=3
+line @11,0 @11,0.6 weight=3
+line @12,0 @12,4.3 weight=3
+line @13,0 @13,9.0 weight=3
+line @14,0 @14,1.2 weight=3
+line @15,0 @15,2.6 weight=3
+line @16,0 @16,1.0 weight=3
+line @17,0 @17,0.2 weight=3
+line @18,0 @18,2.1 weight=3
+line @19,0 @19,0.5 weight=3
+line @20,0 @20,0.4 weight=3
+line @21,0 @21,0.7 weight=3
+line @22,0 @22,1.1 weight=3
+line @23,0 @23,9.6 weight=3
+line @24,0 @24,0.8 weight=3
+line @25,0 @25,0.6 weight=3
+line @27,0 @27,0.5 weight=3
+line @29,0 @29,1.2 weight=3
+line @30,0 @30,0.3 weight=3
+line @31,0 @31,0.2 weight=3
+line @32,0 @32,0.3 weight=3
+line @33,0 @33,0.1 weight=3
+line @35,0 @35,0.1 weight=3
+line @36,0 @36,0.2 weight=3
+line @37,0 @37,0.2 weight=3
+line @38,0 @38,0.2 weight=3
+line @39,0 @39,0.5 weight=3
+line @40,0 @40,0.2 weight=3
+pline @1,9.39 @2,8.81 @3,8.0 @4,7.08 @5,6.17 @6,5.33 @7,4.6 @8,3.97 @9,3.44 @10,2.99 @11,2.62 @12,2.31 @13,2.04 @14,1.82 @15,1.63 @16,1.47 @17,1.33 @18,1.21 @19,1.1 @20,1.01 @21,0.93 @22,0.86 @23,0.8 @24,0.74 @25,0.69 @26,0.65 @27,0.61 @28,0.57 @29,0.54 @30,0.51 @31,0.48 @32,0.46 @33,0.43 @34,0.41 @35,0.39 @36,0.38 @37,0.36 @38,0.35 @39,0.33 @40,0.32 dash tone=gray weight=2
+pline @10,19.97 @11,17.50 @12,15.43 @13,13.63 @14,12.16 @15,10.89 @16,9.82 @17,8.88 @18,8.08 @19,7.35 @20,6.75 @21,6.21 @22,5.74 @23,5.34 @24,4.94 @25,4.61 @26,4.34 @27,4.07 @28,3.81 @29,3.61 @30,3.41 @31,3.21 @32,3.07 @33,2.87 @34,2.74 @35,2.61 @36,2.54 @37,2.40 @38,2.34 @39,2.20 @40,2.14 tone=red weight=2
+zone peak-4 @2.9,0 @5.1,18.6
+zone peak-13 @11.9,0 @14.1,10.6
+zone peak-23 @21.9,0 @24.1,11.2
+zone peak-29 @27.9,0 @30.1,4
+```
+answer: peak-23
+hint: Compare each peak with the curves at its own place, not with the other peaks.
+solution: The peak at 23 cycles, a period of 7 years, stands at 9.6% where red noise averages 0.8%: twelve times the background and well above the red curve. The tallest peak, at 4 cycles, is only 2.4 times its background, and slow swings of that size are what a lake with a long memory does. The peak at 13 cycles is four times its background. It would pass if someone had named it beforehand, but it lies below the limit for the highest of 40 waves.
+
+@practice num
+prompt: Mud settles on an invented lake floor at 2.4 cm per thousand years. A student wants to see the 19,000-year cycle of precession with at least four samples in each cycle. How far apart may the samples be at most, in cm? Answer to one decimal place.
+answer: 11.4
+check: 19 / 4 * 2.4
+tol: 0.05
+unit: cm
+hint: First find the longest step in time, then turn it into a thickness of mud.
+solution: Four samples in 19,000 years means a step of 4,750 years, in which $4.75 \times 2.4 = 11.4$ cm of mud settle. The bare minimum, two samples in a cycle, would allow 22.8 cm, but a cycle sampled at its crossings of zero can then vanish. Where the sedimentation is slower, the same spacing covers more time, so the spacing should be chosen for the slowest stretch of the core.
+
+@practice code
+prompt: Write `taper(values)` that prepares a record for a spectrum: subtract the mean, then multiply the value at position $i = 0, 1, \ldots, n-1$ by the Hann window $\frac12\left[1 - \cos\left(2\pi\,\frac{i + 0.5}{n}\right)\right]$. Return the new list. The last test measures the leakage: a wave with 7.5 cycles in the record should put almost nothing into waves more than three cycles away.
+starter:
+```python
+import math
+
+
+def taper(values):
+    pass
+```
+tests:
+```python
+import math
+import earth
+small = taper([1.0, 2.0, 3.0, 6.0])
+assert all(abs(a - b) < 1e-5 for a, b in zip(small, [-0.292893, -0.853553, 0.0, 0.439340]))
+assert max(abs(v) for v in taper([5.0] * 12)) < 1e-9
+bump = taper([0.0] * 10 + [21.0] + [0.0] * 10)
+assert abs(bump[10] - 20.0) < 1e-9 and all(abs(a - b) < 1e-9 for a, b in zip(bump, bump[::-1]))
+wave = [math.sin(2 * math.pi * 7.5 * i / 96) for i in range(96)]
+far = [96 / k for k in range(1, 48) if abs(k - 7.5) > 3]
+assert sum(earth.periodogram(range(96), wave, far)) > 0.05
+assert sum(earth.periodogram(range(96), taper(wave), far)) < 0.002
+```
+model:
+```python
+import math
+
+
+def taper(values):
+    """Departures from the mean, faded in and out by a Hann window."""
+    n, mean = len(values), sum(values) / len(values)
+    return [(v - mean) * 0.5 * (1 - math.cos(2 * math.pi * (i + 0.5) / n))
+            for i, v in enumerate(values)]
+```
+hint: Take the mean away before you multiply. Otherwise the window itself becomes a slow wave in the record.
+hint: `enumerate(values)` gives the position $i$ with each value.
+solution: The window is near 0 at both ends and 1 in the middle, so the record no longer starts and stops with a jump. The leakage falls from 5.6% to 0.1%. A record of constant value must give zeros: a program that multiplies first and subtracts the mean afterward turns the constant into one large hump, a false wave as long as the record. The price of the taper is that the ends of the record hardly count, and that a sharp peak spreads over two or three waves.
+
+@practice code
+prompt: Write `peak_p(ys, waves, runs, rng)` that tests the highest peak of a spectrum against red noise. Let $n$ be the number of values and $r$ their lag-one autocorrelation (`earth.autocorrelation`, a negative one replaced by 0). For $k = 1, \ldots,$ `waves` compute the share of the variance, for which `earth.periodogram(range(n), ys, [n / k])` may be used, and divide it by the red-noise share $\frac2n\,\frac{1-r^2}{1+r^2-2r\cos(2\pi k/n)}$. The largest ratio is the statistic. Then make `runs` red-noise series of $n$ values with this $r$: first value `rng.gauss(0, 1)`, each later one $r$ times the last plus $\sqrt{1-r^2}$ times a new `rng.gauss(0, 1)`. Find the largest ratio of each in the same way, with the same $r$. Return $(1 + \text{runs whose largest ratio is at least that of the record})/(1 + \text{runs})$.
+starter:
+```python
+import math
+import earth
+
+
+def peak_p(ys, waves, runs, rng):
+    pass
+```
+tests:
+```python
+import math
+import random
+lake = [0.1, 0.8, 0.1, 0.7, 0.4, 0.2, 1.3, 1.1, 0.9, 1.1, 1.6, 1.2, 1.3, 0.5, 0.2, -0.1,
+        -0.9, -1.6, -2.3, -2.0, -1.7, -1.5, -1.2, -1.7, -1.4, -1.0, -0.4, -0.8, -0.9, -1.9,
+        -1.8, -2.8, -3.1, -1.8, -2.8, -1.7, -1.2, -1.1, -0.6, -0.2, 0.5, 0.2, -0.2, -0.5]
+assert peak_p(lake, 10, 60, random.Random(1)) > 0.2
+beat = [v + 0.5 * math.sin(2 * math.pi * 9 * i / 44) for i, v in enumerate(lake)]
+found = peak_p(beat, 10, 60, random.Random(2))
+assert 0 < found < 0.09
+assert abs(peak_p(beat, 10, 1, random.Random(3)) - 0.5) < 1e-9
+```
+model:
+```python
+import math
+import earth
+
+
+def peak_p(ys, waves, runs, rng):
+    """Chance that red noise with the record's memory has a peak as high as the record's."""
+    n = len(ys)
+    r = max(0.0, earth.autocorrelation(ys))
+    counts = range(1, waves + 1)
+    noise = [2 / n * (1 - r * r) / (1 + r * r - 2 * r * math.cos(2 * math.pi * k / n))
+             for k in counts]
+
+    def highest(series):
+        shares = earth.periodogram(range(n), series, [n / k for k in counts])
+        return max(s / b for s, b in zip(shares, noise))
+
+    observed, reached = highest(ys), 0
+    for _ in range(runs):
+        x, series = rng.gauss(0, 1), []
+        for _ in range(n):
+            series.append(x)
+            x = r * x + math.sqrt(1 - r * r) * rng.gauss(0, 1)
+        reached += highest(series) >= observed
+    return (1 + reached) / (1 + runs)
+```
+hint: Write a helper that returns the largest ratio of any series, and use it for the record and for the simulated ones.
+hint: The periods for the module's function are $n/k$, in steps.
+solution: The same question is put to the record and to every imitation: how high is your highest peak, measured against the background? Because each run brings its own highest peak, the search over all waves is allowed for without any formula. The first record is red noise. Its tallest wave is slow and holds much of the variance, and compared with a flat background of $2/n$ it would look like a discovery, but red noise beats it often. In the second record a wave with 9 cycles was added. It is small beside the slow swings, but ten times its own background, and hardly any run reaches that. Runs of white noise would make an unfair comparison: their fast waves are strong beside a red background, and the added wave would no longer stand out.
+
+@practice mc
+prompt: A student computes the periodogram of 30 years of monthly river flow, finds it ragged, and adds 90 more years of the same river in the hope of a smooth curve. What will the new periodogram look like?
+choice*: Four times as many waves, each scattering about the background as much as before
+choice: The same waves as before, each scattering about half as much as it did at first
+choice: Four times as many waves, and each scattering about a quarter as much as before
+choice: The same waves as before, but all of the peaks shifted toward longer periods
+hint: Which waves fit a whole number of times into 120 years and not into 30?
+hint: How many values of the record does each wave use up as its number of waves grows with the length?
+solution: A longer record separates periods more finely: four times the length gives four times as many waves. Each one is still estimated from a single sine and cosine, so its share scatters by about its own size, as before. More data buy resolution here, not steadiness. To get a smooth curve the student has to spend some of that resolution: average neighboring waves, or cut the 120 years into pieces, compute a spectrum for each and average them. Nothing in a longer record moves a peak.
+
+@quiz code
+prompt: Steady a spectrum by averaging. Write `piece_spectrum(values, length)` that cuts a record into pieces of `length` values, beginning at the start and leaving out an incomplete piece at the end. For each piece find the share of its variance in the waves with $k = 1, 2, \ldots, \text{length}/2 - 1$ whole cycles (`length` is even); `earth.periodogram(range(length), piece, [length / k])` gives the share of one wave. Return the list of the shares, averaged over the pieces.
+starter:
+```python
+import earth
+
+
+def piece_spectrum(values, length):
+    pass
+```
+tests:
+```python
+import math
+import random
+import earth
+wave = [7.0 + math.sin(2 * math.pi * i / 8) for i in range(130)]
+shares = piece_spectrum(wave, 40)
+assert len(shares) == 19 and abs(shares[4] - 1.0) < 1e-6 and max(shares[:4] + shares[5:]) < 1e-6
+mixed = [math.sin(2 * math.pi * i / 8) for i in range(40)]
+mixed += [5 * math.sin(2 * math.pi * i / 4) for i in range(40)] + [100.0] * 5 + [0.0] * 5
+two = piece_spectrum(mixed, 40)
+assert abs(two[4] - 0.5) < 1e-6 and abs(two[9] - 0.5) < 1e-6
+rng = random.Random(4)
+white = [rng.gauss(0, 1) for _ in range(960)]
+steady = piece_spectrum(white, 24)
+assert len(steady) == 11 and abs(earth.mean(steady) - 1 / 11.5) < 0.004
+assert earth.stdev(steady) < 0.03 < earth.stdev(piece_spectrum(white[:24], 24))
+```
+model:
+```python
+import earth
+
+
+def piece_spectrum(values, length):
+    """Share of the variance in each wave, averaged over the full pieces of a record."""
+    periods = [length / k for k in range(1, length // 2)]
+    pieces = [values[i:i + length] for i in range(0, len(values) - length + 1, length)]
+    spectra = [earth.periodogram(range(length), piece, periods) for piece in pieces]
+    return [sum(column) / len(pieces) for column in zip(*spectra)]
+```
+hint: `range(0, len(values) - length + 1, length)` gives the starts of the full pieces only.
+hint: `zip(*spectra)` turns a list of spectra into a list of columns, one for each wave.
+solution: Cut, transform, average. White noise shows the gain: over 40 pieces the shares lie close together, while a single piece is ragged. The average share is $1/11.5$, because 24 values have 11 full waves and one half wave at the Nyquist limit to share the variance. What is lost is resolution: with pieces of 24 values, two periods can be told apart only if one gains a full cycle on the other within 24 steps. Welch's method goes one step further and tapers overlapping pieces.
+
+@quiz num
+prompt: In red noise the share of one wave exceeds $c$ times its average with a chance of $e^{-c}$. An investigator computes 25 independent waves and will report the one with the highest ratio $c$. Which value must that ratio reach so that red noise would do it with a chance of 5%? Use $25\,e^{-c} = 0.05$ and answer to two decimal places.
+answer: 6.2146
+check: -log(0.05 / 25)
+tol: 0.005
+hint: Divide by 25 first, then take the natural logarithm.
+solution: $e^{-c} = 0.05/25 = 0.002$, so $c = -\ln 0.002 = 6.21$. For one wave named beforehand 3.00 is enough. The limit grows only with the logarithm of the number of waves: 2,500 waves would need 10.8. This is Bonferroni's method applied to a spectrum.
+
+@quiz self
+prompt: A paper on an invented cave says: "The oxygen isotopes of our stalagmite, 1,200 uneven samples interpolated to 5-year steps, show a peak at 88 years that holds 4% of the variance and is significant at 95% against white noise. It proves that a solar cycle of about 88 years drives the monsoon. We adjusted the growth rate slightly so that the peak became sharpest." In about seven sentences name the weaknesses, in the order of their importance, and describe an analysis that would convince you.
+hint: Which background suits a record with memory? What does interpolation do to it?
+hint: What happened to the ages before the spectrum was computed?
+solution: The most serious fault is that the growth rate, and so the ages, was adjusted until the 88-year peak was sharpest: this tunes the record to the result that it is meant to prove. The second is the background. Climate and cave water have a memory, interpolation adds more, and in red noise slow waves are strong by nature, so a peak that beats white noise may be quite ordinary. The third is that nobody says how many periods were looked at; the highest of many peaks passes a 95% limit made for one wave almost always. And even a real period would not prove its cause: 4% of the variance is a small part, and the paper shows no record of the Sun. I would date the stalagmite by uranium and thorium, keep those ages as they are, and carry their errors through. I would compute the spectrum at the uneven times without interpolation and compare it with many simulated red-noise records sampled at the same times, counting in each the highest peak. If 88 years was named beforehand, I would test it alone, and then look for the same period and phase in a second cave and in an independent record of the Sun.
+rubric: Names the adjusted ages as circular, and as the most serious or one of the most serious faults.
+rubric: Rejects white noise as background and says what interpolation does.
+rubric: Mentions the search over many periods, or the step from a period to a cause.
+rubric: Describes a convincing analysis: independent ages, uneven times kept, red noise at the same times, a second record.

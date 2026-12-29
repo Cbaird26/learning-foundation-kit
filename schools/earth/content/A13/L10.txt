@@ -1,0 +1,411 @@
+@lesson
+title: Variograms and kriging
+summary: Measure how the likeness of two readings fades with distance, and use it to estimate a value where nobody measured, with an honest error.
+objective: Compute a semivariogram by hand and in code, and read its nugget, sill and range.
+objective: Set up and solve the small system of simple kriging, and give the estimate with its standard error.
+objective: Explain why the kriging error depends on the positions of the data and on the model, and not on the values.
+objective: Check an interpolation by leaving data out, and say when its assumptions fail.
+reading: A Practical Primer on Geostatistics, by Ricardo Olea (U.S. Geological Survey Open-File Report 2009–1103, free online): the parts on the semivariogram, on simple and ordinary kriging and on cross-validation.
+
+@article
+The bubbles in Antarctic ice give the carbon dioxide of the past 805,000 years. The module's record `icecore_co2` (Bereiter and others, 2015) holds one value for each thousand years, where there is one. Between 160,000 and 164,000 years ago three values are missing. What was the carbon dioxide 162,000 years ago, and how well can we know it? The same question comes up on every map: a well was drilled here and another there, and somebody owns the land in between.
+
+### Likeness fades with distance
+
+Take all pairs of readings that lie a distance $h$ apart, and average the squares of their differences. Half of that is the **semivariance**:
+
+$$\gamma(h) = \frac{1}{2N(h)}\sum \left[z(x) - z(x+h)\right]^2.$$
+
+By hand: five boreholes along a road, 1 km apart, meet bedrock at 12, 14, 15, 19 and 18 m. Neighbors differ by 2, 1, 4 and −1, so $\gamma(1) = (4 + 1 + 16 + 1)/(2 \times 4) = 2.75$ m². Two kilometers apart the differences are 3, 5 and 3, and $\gamma(2) = 43/6 = 7.2$ m². Near things are more alike than distant ones.
+
+Plotted against distance this is the **variogram**. It usually climbs and levels off. The level is the **sill**, about the variance of the whole field. The distance at which it is reached is the **range**, beyond which one reading says nothing about the other. If the curve does not start at zero, the jump is the **nugget**: errors of measurement, and variation at distances shorter than the closest pair.
+
+```drawing
+size 400 250
+title Variogram of the ice-core record of carbon dioxide (Bereiter and others, 2015), with an exponential model and its sill
+axes 56 12 330 188 0 114 0 950 xlabel="Distance in time (thousand years)" ylabel="Semivariance (ppm²)"
+mark @1,23 dot size=9
+mark @2,51 dot size=9
+mark @3,81 dot size=9
+mark @4,106 dot size=9
+mark @5,134 dot size=9
+mark @7,191 dot size=9
+mark @10,286 dot size=9
+mark @13,372 dot size=9
+mark @16,459 dot size=9
+mark @20,534 dot size=9
+mark @25,620 dot size=9
+mark @30,710 dot size=9
+mark @35,754 dot size=9
+mark @40,809 dot size=9
+mark @45,813 dot size=9
+mark @50,859 dot size=9
+mark @55,886 dot size=9
+mark @60,877 dot size=9
+mark @65,795 dot size=9
+mark @70,686 dot size=9
+mark @75,607 dot size=9
+mark @80,540 dot size=9
+mark @85,482 dot size=9
+mark @90,462 dot size=9
+mark @95,492 dot size=9
+mark @100,522 dot size=9
+mark @105,551 dot size=9
+mark @110,564 dot size=9
+pline @0,0 @3,74 @6,139 @9,197 @12,248 @15,293 @18,334 @21,369 @24,401 @27,429 @30,454 @33,476 @36,496 @39,513 @42,529 @45,543 @48,555 @51,565 @54,575 @57,584 @60,591 @63,598 @66,604 @69,609 @72,614 @75,618 @78,621 @81,625 @84,627 @87,630 @90,632 @93,634 @96,636 @99,638 @102,639 @105,640 @108,641 @111,642 @114,643 tone=red weight=2
+line @0,650 @114,650 dash tone=gray
+```
+
+In the ice core two values a thousand years apart have a semivariance of 23 ppm², ten thousand years apart 286. The red curve is the model $\gamma(h) = S - C(h)$ with the **covariance**
+
+$$C(h) = S\,e^{-h/L}, \qquad S = 650\ \mathrm{ppm^2},\quad L = 25\text{ thousand years}.$$
+
+Such a curve approaches its sill slowly, and its range is usually given as $3L$. It fits the short distances, which are the ones that matter in a gap. Beyond 60,000 years the points turn down again, because carbon dioxide swings with the ice ages and values 100,000 years apart are alike once more. A model for the whole record would need that wave.
+
+### Weigh the neighbors
+
+Estimate the missing value as the mean $m$ plus a weighted sum of the departures around it, $\hat z = m + \sum w_i (z_i - m)$. The mean square error of this estimate is $C(0) - 2\sum w_i c_i + \sum\sum w_i w_j C_{ij}$, where $C_{ij}$ is the covariance between data $i$ and $j$, and $c_i$ that between datum $i$ and the target. Set the derivative for each weight to zero:
+
+$$\sum_j C_{ij}\,w_j = c_i, \qquad \text{error variance} = C(0) - \sum_i w_i c_i.$$
+
+This is **simple kriging**, named after the mining engineer Danie Krige. The right side says how close each datum is to the target. The matrix on the left takes away weight from data that repeat one another.
+
+By hand for 162,000 years ago: the neighbors at 160 and 164 have 186.5 and 200.4 ppm, and the mean of the record is 226. The covariances are $c = 650\,e^{-2/25} = 600$ for each with the target and $650\,e^{-4/25} = 554$ between them. By symmetry both weights satisfy $650w + 554w = 600$, so $w = 0.498$. The estimate is $226 + 0.498\,(-39.5 - 25.6) = 193.6$ ppm. The error variance is $650 - 2 \times 0.498 \times 600 = 52$, a standard error of 7.2 ppm.
+
+```python
+import math
+import random
+import earth
+
+def krige(points, values, mean, covariance, target):
+    """Simple kriging along a line: estimate at the target and its standard error."""
+    table = [[covariance(abs(p - q)) for q in points] for p in points]
+    reach = [covariance(abs(p - target)) for p in points]
+    weights = earth.least_squares(table, reach)
+    estimate = mean + sum(w * (v - mean) for w, v in zip(weights, values))
+    return estimate, math.sqrt(covariance(0) - sum(w * c for w, c in zip(weights, reach)))
+
+rng, inside = random.Random(4), 0                       # invented series with a known truth
+for _ in range(200):
+    x = [rng.gauss(0, 1)]
+    for _ in range(8):
+        x.append(0.9 * x[-1] + math.sqrt(1 - 0.81) * rng.gauss(0, 1))
+    known = [0, 2, 6, 8]
+    guess, error = krige(known, [x[i] for i in known], 0, lambda h: 0.9 ** h, 4)
+    inside += abs(guess - x[4]) < 2 * error
+print('within two errors:', inside, 'of 200')
+
+age, ppm = earth.data('icecore_co2')
+for target in (162, 381):
+    near = [(a, p) for a, p in zip(age, ppm) if abs(a - target) <= 4]
+    guess, error = krige([a for a, _ in near], [p for _, p in near], 226,
+                         lambda h: 650 * math.exp(-h / 25), target)
+    print(target, [a for a, _ in near], f'{guess:.1f} +/- {error:.1f} ppm')
+```
+
+In the test the hidden value of an invented series lies within two standard errors in 191 of 200 cases, as it should. For the real gaps the program gives 193.6 ± 7.2 and 228.3 ± 7.2 ppm. The errors are equal although the values are not. **The kriging error knows only where the data are and what the model says**, not what was measured. That is why it can be used to plan where to drill next.
+
+### What can go wrong
+
+The method assumes that mean and variogram are the same everywhere. A field that rises steadily to one side has a drift, which must be taken out first. If likeness lasts longer along a valley than across it, the field is **anisotropic** and needs a range for each direction. And the error is only as good as the model. **Cross-validation** tests it: hide each datum in turn, predict it from the others, and compare the misses with the stated errors. When the mean is not known, **ordinary kriging** estimates it along with the value by forcing the weights to add up to 1.
+
+A kriged map is smoother than the truth. Every value on it is an expected one, so its highest point is lower than the highest point of the ground.
+
+@example
+title: One borehole or two?
+problem: In an invented field with sill $S = 40$ m² and $L = 3$ km, a farmer wants to know the depth to rock at a place 1.5 km from a borehole. How good is the estimate, and what does a second borehole 1.5 km away on the other side add?
+step: The covariance between a borehole and the target is $40\,e^{-0.5} = 24.3$ m².
+step: With one borehole the weight is $24.3/40 = 0.607$ and the error variance $40 - 0.607 \times 24.3 = 25.3$ m², so the standard error is 5.0 m. Without any borehole it would be $\sqrt{40} = 6.3$ m.
+step: With two, 3.0 km apart, their covariance is $40\,e^{-1} = 14.7$. Then $w = 24.3/(40 + 14.7) = 0.444$ each, and the error variance is $40 - 2 \times 0.444 \times 24.3 = 18.4$ m²: 4.3 m.
+step: If the second borehole stood right beside the first, it would add nothing. The matrix would see two copies of one datum and share one weight between them.
+answer: 5.0 m with one borehole, 4.3 m with two. Data that are 1.5 km away in a field with $L = 3$ km help, and do not settle the matter.
+
+@example
+title: The variogram of a record with holes
+problem: The ice-core record has no value for 98 of its thousand-year steps. How can its variogram be computed all the same?
+step: The variogram needs pairs, not an unbroken series. Look up each age and the age $h$ later, and use the pair if both exist.
+
+```python
+import earth
+
+age, ppm = earth.data('icecore_co2')
+at = dict(zip(age, ppm))
+print(len(ppm), round(earth.mean(ppm)), round(earth.stdev(ppm) ** 2))
+for h in (1, 2, 5, 10, 20, 50, 100):
+    squares = [(at[a] - at[a + h]) ** 2 for a in age if a + h in at]
+    print(h, len(squares), round(sum(squares) / len(squares) / 2))
+```
+step: It prints 708 values with a mean of 226 ppm and a variance of 655 ppm². The semivariances are 23, 51, 134, 286, 534, 859 and 522, each from 500 to 640 pairs.
+step: The first values climb by about 25 ppm² for each thousand years, which fixes $S/L$. The variance suggests $S$. Together they give the model used above.
+step: At 50,000 years the points stand above the sill and at 100,000 below it. That is the signature of a cycle of about 100,000 years.
+answer: By pairs: gaps cost some pairs and nothing else.
+
+@mistakes
+- Filling a gap with a straight line and reporting the result without an error.
+- Reading a small kriging error as proof. It is a statement of the model, and a wrong range makes it wrong everywhere.
+- Kriging a field with a strong drift as if its mean were constant.
+- Taking the smoothness of a kriged map for a property of the ground.
+
+@practice table
+prompt: Soil moisture along an invented hillslope was read every 10 m: 22, 25, 24, 28, 31 and 30%. For the distances 10, 20 and 30 m give the number of pairs and the semivariance (half the mean squared difference), to two decimal places.
+header: Distance (m) | Pairs | Semivariance (%²)
+cells: 10 | {{5}} | {{3.60}}
+cells: 20 | {{4}} | {{8.25}}
+cells: 30 | {{3}} | {{18.00}}
+check: (lambda z: [v for h in (1, 2, 3) for v in (6 - h, sum((z[i + h] - z[i]) ** 2 for i in range(6 - h)) / (2 * (6 - h)))])([22, 25, 24, 28, 31, 30])
+hint: At 20 m compare the first reading with the third, the second with the fourth, and so on.
+solution: At 10 m the differences are 3, −1, 4, 3 and −1, their squares add up to 36, and $36/(2 \times 5) = 3.60$. At 20 m they are 2, 3, 7 and 2, with the sum of squares 66 and $66/8 = 8.25$. At 30 m all three are 6, and $108/6 = 18.00$. The curve climbs faster and faster and shows no sill. The slope gets wetter all the way down: this is a drift, and it has to be taken out before the variogram can describe the scatter around it.
+
+@practice code
+prompt: Write `semivariogram(points, values, width, classes)` for readings scattered over a map. `points` is a list of tuples `(east, north)`. Take every pair of readings once and sort it by its straight-line distance into classes: class 0 holds distances greater than 0 and up to `width`, class 1 those greater than `width` and up to `2 * width`, and so on for `classes` classes. Return a list with one entry for each class: a tuple `(mean distance, semivariance, number of pairs)`, or `None` for a class without pairs.
+starter:
+```python
+import math
+
+
+def semivariogram(points, values, width, classes):
+    pass
+```
+tests:
+```python
+road = semivariogram([(k, 0) for k in range(5)], [12, 14, 15, 19, 18], 1, 5)
+assert abs(road[0][1] - 2.75) < 1e-9 and road[0][2] == 4 and abs(road[2][1] - 16.25) < 1e-9
+assert abs(road[1][0] - 2.0) < 1e-9 and road[4] is None
+corners = semivariogram([(0, 0), (0, 3), (4, 0), (4, 3)], [1.0, 2.0, 4.0, 8.0], 2.5, 3)
+assert corners[0] is None and corners[2] is None and corners[1][2] == 6
+assert abs(corners[1][0] - 4.0) < 1e-9 and abs(corners[1][1] - 115 / 12) < 1e-9
+```
+model:
+```python
+import math
+
+
+def semivariogram(points, values, width, classes):
+    """Mean distance, semivariance and number of pairs in each class of distance."""
+    found = [[] for _ in range(classes)]
+    for i, (p, a) in enumerate(zip(points, values)):
+        for q, b in zip(points[:i], values[:i]):
+            distance = math.dist(p, q)
+            k = math.ceil(distance / width) - 1
+            if 0 <= k < classes:
+                found[k].append((distance, (a - b) ** 2))
+    return [(sum(d for d, _ in pairs) / len(pairs),
+             sum(s for _, s in pairs) / len(pairs) / 2, len(pairs)) if pairs else None
+            for pairs in found]
+```
+hint: `math.dist(p, q)` is the straight-line distance. A double loop with the second index below the first takes every pair once.
+hint: `math.ceil(distance / width) - 1` gives the number of the class, with a distance equal to a limit in the lower class.
+solution: Collect the distance and the squared difference of each pair in the list of its class, then average. In the second test the six distances are 3, 3, 4, 4, 5 and 5, and all of them lie in the class from 2.5 to 5.0; `int(distance / width)` would push the two of 5.0 into the next one. Taking each pair twice doubles the counts and leaves the semivariances alone, and forgetting the half doubles the semivariances. Real maps need at least some thirty pairs in a class before its point can be trusted.
+
+@practice mc
+prompt: Zinc was measured at 60 places on an invented old smelter site, some only 5 m apart, others up to 300 m. The variogram is flat: the semivariance is close to 52 (mg/kg)² in every class, from the shortest distance to the longest. What will a kriged map of this site show?
+choice*: The mean nearly everywhere, with a standard error of about 7 mg/kg
+choice: The pattern of the pollution, with small errors, because 60 is a large sample
+choice: The same map as inverse distances, since no range has to be taken into account
+choice: Bull's-eyes of 5 m around each sample, with an error that shrinks to the range
+hint: What does the semivariance at 5 m say about how alike two neighbors are?
+solution: Two samples 5 m apart differ as much as two that are 300 m apart, so a neighbor carries no information about the place between. All of the variance is nugget. Kriging then gives every place without a sample the mean, with the whole spread, $\sqrt{52} = 7$ mg/kg, as its error. That is a useful result: it says that the zinc varies over distances shorter than 5 m and that samples must be taken closer together or mixed over an area. Sixty samples pin down the mean well, and no map can be drawn from them.
+
+@case
+title: Gravel under Marrow Flats
+exhibit: Situation
+A company plans a gravel pit on Marrow Flats, an invented plain 10 km by 8 km. Twelve boreholes give the thickness of the gravel. Its variogram has no visible nugget and is fitted by the covariance $C(h) = 25\,e^{-h/3.0}$ in m², with the distance $h$ in km. The mean thickness of the gravel on the plain is taken as $m = 18.0$ m.
+exhibit: Borehole map
+The dots are the boreholes, with the thickness of the gravel in meters beside them. It is thickest, 25.0 m, in the south near 5 km east, and thinnest, 10.4 m, in the northeast corner. The boreholes crowd in the west and southeast. Between the one at 4.2 km east and 6.6 km north and the one at 9.2 km east and 7.0 km north there is none.
+
+```drawing
+size 400 336
+title Gravel thickness in twelve boreholes on Marrow Flats, in m (invented)
+axes 46 12 340 272 0 10 0 8 xlabel="East (km)" ylabel="North (km)"
+mark @1.0,6.8 dot size=11
+text @1.18,7.12 "14.2" size=11
+mark @2.2,5.6 dot size=11
+text @2.38,5.92 "15.8" size=11
+mark @1.2,3.4 dot size=11
+text @1.38,3.72 "19.5" size=11
+mark @3.0,2.2 dot size=11
+text @3.18,2.52 "23.4" size=11
+mark @5.0,2.2 dot size=11
+text @5.18,2.52 "25.0" size=11
+mark @4.2,6.6 dot size=11
+text @4.38,6.92 "16.9" size=11
+mark @3.4,4.4 dot size=11
+text @3.58,4.72 "19.8" size=11
+mark @6.6,1.0 dot size=11
+text @6.78,1.32 "21.7" size=11
+mark @8.8,1.4 dot size=11
+text @8.98,1.72 "15.3" size=11
+mark @9.0,3.6 dot size=11
+text @9.18,3.92 "12.6" size=11
+mark @9.2,7.0 dot size=11
+text @9.02,7.32 "10.4" size=11 anchor=end
+mark @7.0,2.9 dot size=11
+text @7.18,3.22 "20.9" size=11
+```
+
+@practice hotspot
+case: 1
+prompt: The company can pay for one more borehole. It wants it where the kriging estimate from the twelve existing boreholes is most uncertain. Click the site, A to E, with the largest kriging error.
+drawing:
+```drawing
+size 400 336
+title The twelve boreholes (dots) and five sites that have not been drilled (invented)
+axes 46 12 340 272 0 10 0 8 xlabel="East (km)" ylabel="North (km)"
+rect site-a @1.62,4.12 @2.38,4.88 fill=gray label="A"
+rect site-b @6.22,5.42 @6.98,6.18 fill=gray label="B"
+rect site-c @7.52,2.02 @8.28,2.78 fill=gray label="C"
+rect site-d @3.62,1.82 @4.38,2.58 fill=gray label="D"
+rect site-e @1.22,5.82 @1.98,6.58 fill=gray label="E"
+mark @1.0,6.8 dot size=11
+mark @2.2,5.6 dot size=11
+mark @1.2,3.4 dot size=11
+mark @3.0,2.2 dot size=11
+mark @5.0,2.2 dot size=11
+mark @4.2,6.6 dot size=11
+mark @3.4,4.4 dot size=11
+mark @6.6,1.0 dot size=11
+mark @8.8,1.4 dot size=11
+mark @9.0,3.6 dot size=11
+mark @9.2,7.0 dot size=11
+mark @7.0,2.9 dot size=11
+```
+answer: site-b
+hint: Do the measured thicknesses matter for the kriging error?
+hint: The error falls with every datum nearby. Which site is farthest from the boreholes around it?
+solution: Site B has its nearest borehole 2.5 km away, in the gap in the north. Solving the system for all twelve gives it a standard error of 4.0 m, against 5.0 m for a place without any data near. Sites C and D lie between boreholes about 1 km away on either side (2.9 and 2.8 m), A has one at 1.1 km and others around it (3.0 m), and E lies between two that are closer than 1 km (2.6 m). That B has thinner gravel than D, by the look of the map, plays no part. The error depends on positions and on the model.
+
+@practice num
+case: 1
+prompt: Site D lies halfway between the boreholes with 23.4 m and 25.0 m of gravel, 1.0 km from each; the two are 2.0 km apart. Use only these two and simple kriging with $C(h) = 25\,e^{-h/3.0}$ and $m = 18.0$ m. By symmetry both have the same weight $w$, with $C(0)\,w + C(2.0)\,w = C(1.0)$. What thickness does kriging give at D? Answer in meters, to one decimal place.
+answer: 23.87
+check: 18.0 + exp(-1 / 3) / (1 + exp(-2 / 3)) * (23.4 - 18.0 + 25.0 - 18.0)
+tol: 0.1
+unit: m
+hint: The factor 25 cancels: $w = e^{-1/3}/(1 + e^{-2/3})$.
+hint: The weights act on the departures from the mean, 5.4 and 7.0 m.
+solution: $w = 0.7165/1.5134 = 0.4735$, and $18.0 + 0.4735 \times (5.4 + 7.0) = 23.9$ m. The plain average of the two would be 24.2 m. Kriging draws the estimate a little toward the mean, because the two boreholes do not know everything about the place between them. The weights add up to 0.947, and the remaining 0.053 belongs to the mean. The standard error is $\sqrt{25\,(1 - 2 \times 0.4735 \times 0.7165)} = 2.8$ m.
+
+@practice self
+case: 1
+prompt: The company's plan says: "Our map shows 23.9 m of gravel at site D and about 16 m at site B. The pit will be dug at D; since kriging is the best method, the figures are certain to a few decimeters." Write a reply of about six sentences for the company: what the two figures mean with their errors, 2.8 m at D and 4.0 m at B, what they assume, and what you would do before digging.
+hint: What range of thickness is likely at D, two standard errors to each side?
+hint: Which parts of the statement come from the boreholes, and which from the model?
+solution: The figures are expected values, not measurements. At D the gravel is likely to be between about 18 and 30 m thick (23.9 ± 2 × 2.8 m), and at B anything from 8 to 24 m, because no borehole lies within 2.5 km of it. "Best" means that no other weighted average has a smaller expected error under the assumed model; it does not make the error small. The errors rest on the fitted covariance and on one mean for the whole plain. Twelve boreholes give only 66 pairs, so range and sill are uncertain, and the gravel seems to thin toward the northeast, which would be a drift. D is still the better choice: even its lower end reaches the mean thickness of the plain. Before digging I would test the model by hiding each borehole in turn and predicting it from the others, and then drill at D itself, since one hole there replaces an estimate with a fact. A volume for the whole pit needs several boreholes inside its outline.
+rubric: Turns the standard errors into ranges and corrects the claim of a few decimeters.
+rubric: Explains that the error comes from the positions and the model, not from the measured values.
+rubric: Names at least one assumption that may fail: a constant mean, the fitted range and sill, or too few pairs.
+rubric: Recommends a check, by leaving boreholes out or by drilling at the chosen site.
+
+@practice code
+prompt: When the mean of a field is not known, force the weights to add up to 1. Write `ordinary_kriging(points, values, covariance, target)` for points given as tuples. Solve the $n + 1$ equations $\sum_j C_{ij} w_j + \mu = c_i$ (one for each datum $i$) and $\sum_j w_j = 1$ for the $n$ weights and the extra number $\mu$. Return the tuple `(estimate, error)` with the estimate $\sum w_i z_i$ and the standard error $\sqrt{C(0) - \sum w_i c_i - \mu}$, in which a value below zero under the root counts as 0. `earth.least_squares(A, b)` solves the system, and `math.dist` gives distances.
+starter:
+```python
+import math
+import earth
+
+
+def ordinary_kriging(points, values, covariance, target):
+    pass
+```
+tests:
+```python
+import math
+def fade(h):
+    return math.exp(-h / 2)
+two = ordinary_kriging([(0, 0), (2, 0)], [3.0, 5.0], fade, (1, 0))
+assert abs(two[0] - 4.0) < 1e-6 and abs(two[1] - 0.686206) < 1e-5
+spots, z = [(0, 0), (3, 0), (0, 4)], [10.0, 16.0, 13.0]
+guess, error = ordinary_kriging(spots, z, fade, (1, 1))
+assert abs(guess - 12.401659) < 1e-5 and abs(error - 0.843913) < 1e-5
+shifted = ordinary_kriging(spots, [v + 1000 for v in z], fade, (1, 1))
+assert abs(shifted[0] - guess - 1000) < 1e-5 and abs(shifted[1] - error) < 1e-9
+there = ordinary_kriging(spots, z, fade, (3, 0))
+assert abs(there[0] - 16.0) < 1e-5 and there[1] < 1e-3
+far = ordinary_kriging(spots, z, fade, (500, 500))
+assert abs(far[0] - 13.074267) < 1e-5 and abs(far[1] - 1.195806) < 1e-5
+```
+model:
+```python
+import math
+import earth
+
+
+def ordinary_kriging(points, values, covariance, target):
+    """Estimate and standard error at the target, with weights that add up to 1."""
+    table = [[covariance(math.dist(p, q)) for q in points] + [1.0] for p in points]
+    table.append([1.0] * len(points) + [0.0])
+    reach = [covariance(math.dist(p, target)) for p in points] + [1.0]
+    solution = earth.least_squares(table, reach)
+    estimate = sum(w * v for w, v in zip(solution, values))
+    variance = covariance(0) - sum(s * r for s, r in zip(solution, reach))
+    return estimate, math.sqrt(max(0.0, variance))
+```
+hint: The table has $n+1$ rows and $n+1$ columns. The last row is $n$ ones and a zero, the last column the same.
+hint: `zip(solution, values)` stops at the shorter list, so the extra number $\mu$ is left out of the estimate by itself.
+solution: One more row says that the weights add up to 1, and one more unknown makes room for it. Because of that sum, adding 1,000 to all data adds 1,000 to the estimate, which simple kriging with a fixed mean would not do. At a datum the method returns the datum with no error. Far from everything it returns the best estimate of the mean, and the error is larger than the sill allows for simple kriging (1.20 against 1.00), because the mean itself is uncertain.
+
+@quiz code
+prompt: Test an interpolation by hiding data. Write `leave_one_out(points, values, predict)`. For each reading call `predict(other_points, other_values, point)` with all the others and the hidden point; it returns a tuple `(estimate, error)`. Return the tuple `(rms, ratio)`: the root of the mean squared miss (estimate minus true value), and the root of the mean squared value of miss divided by its stated error, which should be near 1 when the stated errors are honest. The last test hides forty values of the real ice-core record of carbon dioxide one by one and predicts each as the mean of its nearest neighbors, one on either side.
+starter:
+```python
+import math
+
+
+def leave_one_out(points, values, predict):
+    pass
+```
+tests:
+```python
+import earth
+def average(points, values, target):
+    return earth.mean(values), 2.0
+rms, ratio = leave_one_out([0, 1, 2], [3.0, 6.0, 12.0], average)
+assert abs(rms - 5.612486) < 1e-5 and abs(ratio - 2.806243) < 1e-5
+def uneven(points, values, target):
+    assert target not in points and len(points) == len(values) == 2
+    return 0.0, 1.0 if target else 3.0
+assert abs(leave_one_out([0, 1, 2], [3.0, 1.0, 1.0], uneven)[1] - 1.0) < 1e-9
+def beside(points, values, target):
+    before = [v for p, v in zip(points, values) if p < target]
+    after = [v for p, v in zip(points, values) if p > target]
+    return earth.mean(before[-1:] + after[:1]), 6.0
+age, ppm = earth.data('icecore_co2')
+rms, ratio = leave_one_out(age[100:140], ppm[100:140], beside)
+assert abs(rms - 3.31371) < 1e-4 and abs(ratio - rms / 6.0) < 1e-9
+```
+model:
+```python
+import math
+
+
+def leave_one_out(points, values, predict):
+    """Root-mean-square miss, plain and in units of the stated error, hiding one datum at a time."""
+    misses = []
+    for i, (point, value) in enumerate(zip(points, values)):
+        estimate, error = predict(points[:i] + points[i + 1:], values[:i] + values[i + 1:], point)
+        misses.append((estimate - value, error))
+    n = len(misses)
+    return (math.sqrt(sum(m * m for m, _ in misses) / n),
+            math.sqrt(sum((m / e) ** 2 for m, e in misses) / n))
+```
+hint: `points[:i] + points[i + 1:]` is the list without entry $i$.
+hint: Divide each miss by its own error before you square. The errors differ from place to place.
+solution: Hide, predict, compare. The first number says how large the misses are, in the unit of the data. The second says whether the method knows it: a ratio near 1 means honest errors, 2 means that the stated errors are only half as large as they should be. If the hidden value is left in the data, every interpolation looks perfect, and the second test refuses that. Cross-validation tests the method where data are, and data often stand close together, so it can be too kind to the wide gaps.
+
+@quiz num
+prompt: The variogram of an invented field of groundwater levels has a sill of 40 m² and a nugget of 8 m². At a distance of 2 km the semivariance is 28 m². What is the correlation between the levels at two places 2 km apart? Use $C(h) = \text{sill} - \gamma(h)$ and answer to two decimal places.
+answer: 0.30
+check: (40 - 28) / 40
+tol: 0.005
+hint: A correlation is a covariance divided by the variance of the field, which is the sill.
+solution: $C = 40 - 28 = 12$ m², and $12/40 = 0.30$. The nugget is part of the sill: it makes even close neighbors less than perfectly alike, with a correlation of at most $32/40 = 0.80$. Dividing 12 by 32 would leave the nugget out of the variance and overstate the likeness.
+
+@quiz self
+prompt: A consultant sampled lead in the soil of an invented playground at 30 places and kriged a map. Its highest value is 310 mg/kg, with a standard error of 90 mg/kg at that place. The limit used in this problem is 400 mg/kg. The report says: "Nowhere on the map is the limit exceeded, so the playground is safe." In about six sentences explain what is wrong with this conclusion, estimate the chance that the limit is exceeded at the mapped maximum (use a normal distribution, for which 16% lies more than one standard error above the mean), and say what should be done.
+hint: Is a kriged value a possible reading or an average of possible readings?
+hint: How many standard errors above 310 is 400?
+solution: A kriged map shows expected values, and expected values are smoother than the soil: the true highs are higher than the map's, and small hot spots between samples do not show at all. At the mapped maximum the limit lies $(400 - 310)/90 = 1.0$ standard error above the estimate, so there is a chance of about 16%, one in six, that the soil at this very place exceeds it. The same question has to be asked at every other place, where the map is lower and the error often larger, so the chance that some place exceeds the limit is greater still. "No value on the map above the limit" is therefore not "no soil above the limit". A map of the probability of exceeding 400 mg/kg would answer the question that parents have. More samples should be taken where that probability is highest and where the gaps between samples are widest. Until then the decision on closing part of the ground should rest with the health authority, and it should be told the 16%.
+rubric: Explains that kriged values are expected values and that the map is smoother than reality.
+rubric: Finds the chance of about 16% at the mapped maximum.
+rubric: Sees that the chance over the whole playground is larger than at one place.
+rubric: Proposes a sound next step: a map of exceedance probability, more samples, and a careful decision meanwhile.

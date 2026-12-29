@@ -85,7 +85,7 @@
         meta: { kind: kind, py: 'earth.stream_power(' + Q + ', ' + fall + ' / 1000) * 9.81 / earth.GRAVITY / ' + w } });
     }
     if (kind === 'cutting rate') {
-      const ka = r.int(14, 230), rock = Math.round(ka * r.pick([0.12, 0.16, 0.2, 0.26, 0.33, 0.42, 0.55, 0.7, 0.9])), cap = r.int(2, 8), rate = rock / ka;
+      const ka = r.int(14, 200), rock = Math.round(ka * r.pick([0.12, 0.16, 0.2, 0.26, 0.33, 0.42, 0.55, 0.7, 0.9])), cap = r.int(2, 8), rate = rock / ka;
       if (rock < 5 || rock > 95 || rate < 0.105) again();
       return num({ prompt: 'A flat terrace stands ' + (rock + cap) + ' m above the bed of a river that flows on bare rock. The uppermost ' + cap + ' m of the terrace are river gravel, and the rest is rock. ' + s5Dated(ka) + 'How fast has the river cut into the rock since it left the gravel behind? Answer in mm per year to two decimal places.',
         answer: rate, dp: 2, unit: 'mm/yr', hints: ['When the gravel was laid down, the river flowed over the rock just beneath it. How far below that surface is the bed now?', 'Divide the depth of rock that was cut by the age. One meter in 1,000 years is 1 mm per year.'],
@@ -95,12 +95,14 @@
     if (kind === 'steady cutting') {
       const a1 = r.int(18, 140), h1 = Math.round(a1 * r.pick([0.15, 0.2, 0.28, 0.36, 0.45, 0.6, 0.8])), byAge = r.int(0, 1) === 1, h2 = Math.round(h1 * r.step(1.4, 2.8, 0.1)), a2 = byAge ? a1 * h2 / h1 : Math.round(a1 * r.step(1.3, 2.6, 0.05)), high = h1 * a2 / a1;
       if (h1 < 8 || h2 > 160 || a2 > 380 || high > 160) again();
+      const pace = Number(sg(h1 / a1, 3));                                  // a learner who goes by way of the rate must get the key too
+      if (Math.abs(byAge ? Math.round(h2 / pace) - a2 : Math.round(pace * a2) - high) > 1) again();
       const given = r.pick(['Two terraces stand above a river that is cutting down into rock.', 'A river in a rising mountain range has left two terraces on the side of its valley.']) + ' The rock surface of the lower one is ' + h1 + ' m above the river bed, and ' + s5Num(1000 * a1) + ' years have passed since the river flowed there. ';
       return num({ prompt: given + (byAge ? 'The rock surface of the higher one is ' + h2 + ' m above the bed, and nothing on it can be dated. If the river has cut down at one steady rate, for how long has the higher terrace been dry? Answer in thousands of years, to the nearest whole number.'
           : 'The higher one is ' + s5Num(1000 * a2) + ' years old, but a landslide hides its rock surface. If the river has cut down at one steady rate, how high above the bed should that surface be? Answer to the nearest meter.'),
-        answer: byAge ? a2 : high, dp: 0, unit: byAge ? 'thousand years' : 'm', hints: ['What does the lower terrace tell you about the rate of cutting?', byAge ? 'At one steady rate the time grows in proportion to the height.' : 'At one steady rate the height grows in proportion to the time.'],
-        why: byAge ? tex(a1 + ' \\times \\dfrac{' + h2 + '}{' + h1 + '} = ' + fx(a2, 0)) + ' thousand years, at a steady ' + fx(h1 / a1, 2) + ' mm per year. Rivers often cut in bursts, so an age like this is an estimate and not a date.'
-          : tex(h1 + ' \\times \\dfrac{' + a2 + '}{' + a1 + '} = ' + fx(high, 0)) + ' m, at a steady ' + fx(h1 / a1, 2) + ' mm per year. If drilling found the surface at another height, the river did not cut at one steady rate.',
+        answer: byAge ? a2 : high, dp: 0, tol: 1, unit: byAge ? 'thousand years' : 'm', hints: ['What does the lower terrace tell you about the rate of cutting?', byAge ? 'At one steady rate the time grows in proportion to the height.' : 'At one steady rate the height grows in proportion to the time.'],
+        why: byAge ? tex(a1 + ' \\times \\dfrac{' + h2 + '}{' + h1 + '} = ' + fx(a2, 0)) + ' thousand years, at a steady ' + sg(h1 / a1, 3) + ' mm per year. Rivers often cut in bursts, so an age like this is an estimate and not a date.'
+          : tex(h1 + ' \\times \\dfrac{' + a2 + '}{' + a1 + '} = ' + fx(high, 0)) + ' m, at a steady ' + sg(h1 / a1, 3) + ' mm per year. If drilling found the surface at another height, the river did not cut at one steady rate.',
         meta: { kind: kind, py: byAge ? h2 + ' / (' + h1 + ' / ' + a1 + ')' : a2 + ' / (' + a1 + ' / ' + h1 + ')' } });
     }
     if (kind === 'down the river') {
@@ -118,7 +120,7 @@
     // heights and ages from the top of the flight down to the river; the fastest interval is neither the highest step nor the longest wait
     const ages = [r.int(118, 178), r.int(66, 98), r.int(38, 52), r.int(12, 24), 0], rates = r.shuffle([r.step(0.16, 0.3, 0.02), r.step(0.36, 0.5, 0.02), r.step(0.56, 0.7, 0.02), r.step(0.95, 1.3, 0.05)]), step = rates.map(function (v, i) { return Math.round(v * (ages[i] - ages[i + 1])); }), rate = step.map(function (d, i) { return d / (ages[i] - ages[i + 1]); });
     const best = rate.indexOf(Math.max.apply(null, rate)), high = [0, 1, 2, 3].map(function (i) { return step.slice(i).reduce(function (a, b) { return a + b; }, 0); }), mean = high.map(function (h, i) { return h / ages[i]; }), when = function (i) { return i < 3 ? 'Between ' + s5Num(1000 * ages[i]) + ' and ' + s5Num(1000 * ages[i + 1]) + ' years ago' : 'In the last ' + s5Num(1000 * ages[3]) + ' years'; };
-    if (best === step.indexOf(Math.max.apply(null, step)) || rate.some(function (v, i) { return i !== best && v > 0.8 * rate[best]; }) || step.some(function (d) { return d < 4; })) again();
+    if (step[best] >= Math.max.apply(null, step) || rate.some(function (v, i) { return i !== best && v > 0.8 * rate[best]; }) || step.some(function (d) { return d < 4; })) again();
     return mc(r, { prompt: r.pick(['Four rock terraces step down to a river.', 'A gorge has four rock terraces on one side, one above the other.']) + ' Their rock surfaces stand ' + s5And(high.map(String)) + ' m above the river bed, and the river left them ' + s5And(ages.slice(0, 4).map(function (a) { return s5Num(1000 * a); })) + ' years ago, in the same order. When did the river cut down fastest?',
       right: when(best), wrong: [0, 1, 2, 3].filter(function (i) { return i !== best; }).map(when),
       hints: ['The height and the age of one terrace give only an average rate since that time. Look at the steps between one terrace and the next.', 'For each step divide the difference in height by the difference in age. The lowest step ends at the river bed today.'],
@@ -152,6 +154,7 @@
     if (kind === 'exposure age') {
       const q = r.pick([['a granite boulder on the crest of a moraine', 'The boulder has not worn down since the glacier left it.', 'How long has the boulder been exposed?'], ['a ledge of bedrock that a glacier scraped clean', 'The ledge has not worn down since the ice melted.', 'How long ago did the ice melt from it?'], ['a cobble on an old river terrace', '', 'How long ago was the terrace left dry?']]);
       const T = q[1] ? r.step(9.5, 23, 0.1) : r.step(14, 46, 0.1), old = q[1] ? 0 : s5Three(1000 * P * r.step(1.2, 4, 0.1)), N = s5Three(1000 * P * T + old), t = (N - old) / P / 1000;
+      if (Math.abs(roundTo(s5Three(N - old) / P / 1000, 1) - t) > 0.1) again();
       return num({ prompt: 'Quartz from the top of ' + q[0] + ', ' + site[0] + ', holds ' + tex(tsg(N, 3)) + ' atoms of beryllium-10 per gram. At that height ' + fx(P, 1) + ' atoms form in each gram every year. ' + (q[1] || 'Cobbles in the river bed today already hold ' + tex(tsg(old, 3)) + ' atoms per gram, gathered while they lay on the slopes upstream, and those on the terrace began with as many. The terrace has not worn down.') + ' ' + s5Slow + ' ' + q[2] + ' Answer in thousands of years to one decimal place.',
         answer: t, dp: 1, unit: 'thousand years', hints: [q[1] ? 'Cosmic rays make beryllium-10 in quartz at the surface, at a steady rate. The atoms are the ticks of a clock.' : 'Which of the atoms formed after the cobble came to rest on the terrace?', 'The time is the number of atoms gained at the surface divided by the number formed each year, ' + tex('t = N/P') + '.'],
         why: tex(q[1] ? 't = \\dfrac{' + tsg(N, 3) + '}{' + fx(P, 1) + '} = ' + s5Tex(10 * Math.round(100 * t)) : 't = \\dfrac{' + tsg(N, 3) + ' - ' + tsg(old, 3) + '}{' + fx(P, 1) + '} = ' + s5Tex(10 * Math.round(100 * t))) + ' years, or ' + fx(t, 1) + ' thousand years. ' + (q[1] ? 'If the surface has worn down after all, atoms were lost with the rock and the true age is greater.' : 'Counting the atoms that the cobble brought with it would make the terrace ' + fx(N / P / 1000, 1) + ' thousand years old.'),

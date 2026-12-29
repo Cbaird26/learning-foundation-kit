@@ -1,0 +1,460 @@
+@lesson
+title: Many tests at once
+summary: Decide what to believe when dozens of stations, months or hypotheses are tested together and some must look significant by chance.
+objective: Compute how many false alarms a set of tests will raise, and how likely at least one is.
+objective: Apply Bonferroni's limit and the Benjamini–Hochberg rule by hand and in code, and say what each controls.
+objective: Test a whole field at once by shuffling the years for all stations together.
+objective: Recognize a result that was selected from many, and say how to test it fairly.
+reading: Statistical Methods in Water Resources, by Dennis Helsel and others (U.S. Geological Survey, 2020, free online): the parts on hypothesis tests and on trend analysis for many stations. Then the NIST/SEMATECH e-Handbook of Statistical Methods (free): the pages on multiple comparisons, Bonferroni's method among them.
+
+@article
+In which months does the Niño index go with the strength of the Atlantic hurricane season? Correlate the index of each calendar month with the accumulated cyclone energy of the same year, 1966 to 2021, and you have twelve tests. Seven of them give $p < 0.05$. How many of the seven would you defend?
+
+### How many false alarms?
+
+A test at the level $\alpha$ raises a false alarm in a share $\alpha$ of the cases in which nothing is going on. With $m$ such cases expect $\alpha m$ false alarms, and if the tests are independent the chance of at least one is
+
+$$1 - (1-\alpha)^m.$$
+
+For 12 tests at 5% that is 46%. A map with 1,000 stations will show some 50 "significant" trends even if no river on Earth has changed. This is the problem of **multiple testing**.
+
+### Two remedies, by hand
+
+**Bonferroni's method** compares every p-value with $\alpha/m$. The chance of even one false alarm in the whole set is then at most $\alpha$, whatever the tests have to do with one another. The price is power: many real effects are missed.
+
+Often a few false alarms do little harm if you know their share. Yoav Benjamini and Yosef Hochberg (1995) proposed to control the **false discovery rate**, the expected share of false ones among the results you accept. Sort the p-values, $p_{(1)} \le \ldots \le p_{(m)}$. Find the largest rank $i$ for which
+
+$$p_{(i)} \le q\,\frac{i}{m},$$
+
+and accept that result and all with smaller p-values. Take six rivers with $p$ = 0.003, 0.012, 0.021, 0.040, 0.20 and 0.55, and $q = 0.05$. The limits are 0.0083, 0.0167, 0.025, 0.033, 0.042 and 0.050. The third value passes and none after it does, so three rivers are accepted. Bonferroni ($0.05/6 = 0.0083$) accepts one, and no correction at all accepts four.
+
+Why does it work? If all six rivers were unchanged, about $6p$ of them would lie below any value $p$. Finding $i$ there means that some $6p/i$ of the $i$ may be false, and the rule keeps this share below $q$.
+
+```python
+import math
+import random
+import earth
+
+def accepted(ps, q):
+    """Number of discoveries by the Benjamini-Hochberg rule."""
+    count = 0
+    for i, p in enumerate(sorted(ps), 1):
+        if p <= q * i / len(ps):
+            count = i
+    return count
+
+rng = random.Random(4)
+real = [3.0] * 20 + [0.0] * 80                  # 20 rivers with a trend, 80 without
+totals = {'no correction': [0, 0], 'BH': [0, 0], 'Bonferroni': [0, 0]}
+for _ in range(50):
+    ps = [math.erfc(abs(rng.gauss(effect, 1)) / math.sqrt(2)) for effect in real]
+    k = accepted(ps, 0.05)
+    limits = {'no correction': 0.05, 'BH': sorted(ps)[k - 1] if k else 0, 'Bonferroni': 0.0005}
+    for name, limit in limits.items():
+        totals[name][0] += sum(p <= limit for p in ps[:20]) / 50
+        totals[name][1] += sum(p <= limit for p in ps[20:]) / 50
+for name, (true, false) in totals.items():
+    print(f'{name}: {true:.1f} true, {false:.1f} false')
+```
+
+Here the answer is known: 20 of 100 invented rivers have a trend. Without correction the tests find 16.9 of them on average, with 3.9 false alarms. Bonferroni raises practically none and finds 5.8. Benjamini–Hochberg finds 11.8 with 0.4 false ones, 3% of its discoveries. The rule holds exactly for independent tests and stays safe when the tests are positively correlated, as neighboring stations are.
+
+### The twelve months
+
+```drawing
+size 400 260
+title Sorted p-values of twelve months (dots), 0.05 (upper dashed line), the Benjamini–Hochberg limit (red) and Bonferroni's (lower dashed line)
+axes 62 12 324 198 0 14 0.0001 1 logy xlabel="Rank of the p-value" ylabel="p-value"
+line @0,0.05 @14,0.05 dash
+line @0,0.00417 @14,0.00417 dash tone=gray
+pline @1,0.00417 @2,0.00833 @3,0.01250 @4,0.01667 @5,0.02083 @6,0.02500 @7,0.02917 @8,0.03333 @9,0.03750 @10,0.04167 @11,0.04583 @12,0.05000 tone=red weight=3
+mark @1,0.0004 dot size=11
+mark @2,0.0008 dot size=11
+mark @3,0.0014 dot size=11
+mark @4,0.0023 dot size=11
+mark @5,0.0036 dot size=11
+mark @6,0.0088 dot size=11
+mark @7,0.0282 dot size=11
+mark @8,0.1287 dot size=11
+mark @9,0.6028 dot size=11
+mark @10,0.7364 dot size=11
+mark @11,0.7583 dot size=11
+mark @12,0.9114 dot size=11
+```
+
+The seven smallest p-values belong to June through December. All seven stay below the rising limit, June (0.0282 against 0.0292) only just. Bonferroni keeps the five from August on. The correlations of the seven lie between −0.29 and −0.45, so an El Niño accounts for a tenth to a fifth of the variance of a season's energy: a real influence and a weak forecast.
+
+### The field as a whole
+
+The twelve results are not twelve confirmations. The index changes slowly, so November looks like October, and if chance makes one month match the hurricanes, its neighbors match too. To judge the field, keep that dependence and destroy only the link: shuffle the *years* of the hurricane record, use the same shuffled order for all twelve months, count the months with $p < 0.05$, and repeat. Robert Livezey and Wilbur Chen (1983) called the result **field significance**.
+
+In 200 shuffles 166 give no significant month and one gives seven or more, so $p \approx 0.01$ for the field. Had the months been independent, seven of twelve would have come up less than once in a million times. The link is still beyond chance, and far less overwhelming than the count suggests.
+
+### Tests nobody mentions
+
+The most dangerous set of tests is the one that is not reported: other indices, other months, other starting years, tried and dropped. The best of forty useless predictors looks good. Count everything you tried, correct for it, or test the chosen result on data that played no part in the choice.
+
+@example
+title: Is four of twenty too many?
+problem: Twenty rain gauges in an invented region, far enough apart to be independent, are tested for a trend at the 5% level. Four are significant. Could that be chance?
+step: If no gauge had a trend, the number of false alarms would follow a binomial distribution with $n = 20$ and a chance of 0.05. One false alarm is expected.
+step: The chances of 0, 1, 2 and 3 are 0.358, 0.377, 0.189 and 0.060. They add up to 0.984, so four or more have a chance of 0.016.
+step: The field is significant: something is going on somewhere. It does not say where. Of the four gauges one may well be a false alarm, and other gauges may have trends too weak to show.
+step: If the gauges shared the same storms, the binomial distribution would be wrong. False alarms would come in groups, and four at once would be much less unusual.
+answer: Chance is an unlikely explanation ($p = 0.016$), provided that the gauges are independent.
+
+@example
+title: Shuffling the years for all months at once
+problem: Count how often the hurricane energy, with its years in random order, matches seven or more months of the Niño index.
+step: Scale every record so that its departures from the mean have squares that add up to 1. A correlation is then a plain sum of products. For 56 years it has $p < 0.05$ when it is beyond ±0.263.
+
+```python
+import math
+import random
+import earth
+
+def unit(xs):
+    """Departures from the mean, scaled so that their squares add up to 1."""
+    mean = earth.mean(xs)
+    size = math.sqrt(sum((x - mean) ** 2 for x in xs))
+    return [(x - mean) / size for x in xs]
+
+year, month, oni = earth.data('enso')
+index = {(y, m): v for y, m, v in zip(year, month, oni)}
+season, named, hurricanes, major, ace = earth.data('hurricanes')
+energy = dict(zip(season, ace))
+years = range(1966, 2022)
+months = [unit([index[(y, m)] for y in years]) for m in range(1, 13)]
+target = unit([energy[y] for y in years])
+
+def matches(target):
+    """Months whose correlation with the target is beyond the 5% limit."""
+    return sum(abs(sum(a * b for a, b in zip(m, target))) > 0.263 for m in months)
+
+observed, rng, counts = matches(target), random.Random(1), []
+for _ in range(200):
+    rng.shuffle(target)
+    counts.append(matches(target))
+print(observed, [counts.count(k) for k in range(13)])
+```
+step: It prints 7 and then the number of shuffles with 0, 1, 2, … matching months: 166, 5, 12, 10, 4, 1, 1, 0, 1 and zeros.
+step: Look at the shape. Either no month matches or several do together. Twelve independent tests would have given 1 match far more often than 2 or 3.
+answer: One shuffle in 200 reaches seven, so $p = (1+1)/201 = 0.01$. The Niño index used here ends in March 2022.
+
+@mistakes
+- Marking every station with $p < 0.05$ on a map and discussing the pattern as if all were real.
+- Stopping at the first p-value above its limit. The rule looks for the last one below it.
+- Shuffling each station by itself. That destroys the likeness of neighbors and makes the field look far too significant.
+- Reading a false discovery rate of 5% as "each accepted result is 95% certain".
+
+@practice num
+prompt: A team tests 40 independent invented springs for a trend. At which level must each single test be made so that the chance of even one false alarm among all 40 is exactly 5%? Solve $1 - (1-\alpha)^{40} = 0.05$ and give $\alpha$ to three significant figures.
+answer: 0.0012815
+check: 1 - 0.95 ** (1 / 40)
+tol: 1%
+hint: Isolate $(1-\alpha)^{40}$ first, then take the fortieth root.
+solution: $(1-\alpha)^{40} = 0.95$, so $1 - \alpha = 0.95^{1/40} = 0.998719$ and $\alpha = 0.00128$. Bonferroni's $0.05/40 = 0.00125$ is almost the same and a little stricter. It has the advantage that it holds for dependent tests as well.
+
+@practice table
+prompt: Eight wells of an invented aquifer were tested for a rise in chloride. The p-values in order are 0.004, 0.011, 0.020, 0.027, 0.030, 0.048, 0.21 and 0.63. Work out the Benjamini–Hochberg limit $q\,i/m$ with $q = 0.05$ and $m = 8$ for ranks 3 to 6, to four decimal places. Then give the number of wells that are accepted by this rule, by Bonferroni's method at 5%, and without any correction at 5%.
+header: Quantity | Value
+cells: Limit for rank 3 ($p = 0.020$) | {{0.0188}}
+cells: Limit for rank 4 ($p = 0.027$) | {{0.0250}}
+cells: Limit for rank 5 ($p = 0.030$) | {{0.0313}}
+cells: Limit for rank 6 ($p = 0.048$) | {{0.0375}}
+cells: Accepted by Benjamini–Hochberg | {{5}}
+cells: Accepted by Bonferroni | {{1}}
+cells: Accepted without correction | {{6}}
+check: (lambda p: [0.05 * i / 8 for i in (3, 4, 5, 6)] + [max(i for i, v in enumerate(p, 1) if v <= 0.05 * i / 8), sum(v <= 0.05 / 8 for v in p), sum(v <= 0.05 for v in p)])([0.004, 0.011, 0.020, 0.027, 0.030, 0.048, 0.21, 0.63])
+hint: Compare all eight p-values with their limits before you count.
+hint: The rule accepts everything up to the largest rank whose p-value is within its limit, even if one before it was not.
+solution: The limits are 0.0188, 0.0250, 0.0313 and 0.0375 for ranks 3 to 6. The values at ranks 3 and 4 lie above theirs, but rank 5 passes (0.030 against 0.0313) and is the largest rank that does, so five wells are accepted. Stopping at the first failure would leave two. Bonferroni's limit is 0.00625, which only 0.004 meets. Without correction six wells would be called significant, and 0.4 false alarms would be expected if no well had changed.
+
+@practice code
+prompt: Write `discoveries(ps, q)` that applies the Benjamini–Hochberg rule to a list of p-values in any order. Return a list of `True` and `False` in the same order as `ps`, `True` for every result that is accepted at the false discovery rate `q`.
+starter:
+```python
+def discoveries(ps, q):
+    pass
+```
+tests:
+```python
+wells = [0.030, 0.63, 0.004, 0.048, 0.020, 0.21, 0.011, 0.027]
+assert discoveries(wells, 0.05) == [True, False, True, False, True, False, True, True]
+assert discoveries(wells, 0.01) == [False] * 8
+assert discoveries([0.001, 0.2, 0.001, 0.9], 0.05) == [True, False, True, False]
+assert discoveries([0.05, 0.04, 0.03], 0.05) == [True, True, True]
+assert discoveries([0.3], 0.05) == [False] and discoveries([0.05], 0.05) == [True]
+```
+model:
+```python
+def discoveries(ps, q):
+    """Which p-values are accepted at the false discovery rate q (Benjamini-Hochberg)."""
+    limit = -1.0
+    for rank, p in enumerate(sorted(ps), 1):
+        if p <= q * rank / len(ps):
+            limit = p
+    return [p <= limit for p in ps]
+```
+hint: Sort a copy to find the largest p-value that lies within its limit. Then go through the original list.
+hint: Do not leave the loop at the first failure.
+solution: The sorted list gives one number, the largest accepted p-value. Everything up to it is accepted, wherever it stands in the original list. A `break` at the first failure accepts two of the eight wells instead of five. In the fourth test the only value within its limit is the largest one, 0.05 at rank 3 of 3, and it brings the other two with it. Sorting the list itself instead of a copy loses the order in which the answer has to be given.
+
+@practice code
+prompt: Write `field_p(rivers, limit, runs, rng)` that tests a set of rivers as a whole. `rivers` is a list of lists, one for each river, with the values of the same years in the same order and no gaps. A river counts as changed when its Mann–Kendall statistic $S$ (rising pairs minus falling pairs) satisfies $|S| \ge$ `limit`. Count the changed rivers. Then, `runs` times, put the years in a random order, use this same order for all rivers, and count again. Return $(1 + \text{runs with at least as many changed rivers})/(1 + \text{runs})$.
+starter:
+```python
+def field_p(rivers, limit, runs, rng):
+    pass
+```
+tests:
+```python
+import random
+up = [1.0, 2.5, 2.0, 4.0, 3.0, 5.0, 4.5, 6.0]                 # S = 22 of 28 pairs
+down = [-v for v in up]
+one = field_p([up], 22, 400, random.Random(1))
+assert one < 0.03 and field_p([down], 22, 200, random.Random(4)) < 0.04
+assert abs(field_p([up] * 6, 22, 400, random.Random(1)) - one) < 0.02
+twins = field_p([up, down], 14, 300, random.Random(2))
+assert 0.06 < twins < 0.22
+flat = [[3.0, 1.0, 4.0, 1.5, 5.0, 2.0, 2.5, 3.5], [2.0, 4.0, 1.0, 3.0, 2.5, 1.5, 3.5, 5.0]]
+assert abs(field_p(flat, 20, 100, random.Random(3)) - 1.0) < 1e-9
+assert up == [1.0, 2.5, 2.0, 4.0, 3.0, 5.0, 4.5, 6.0]
+```
+model:
+```python
+def field_p(rivers, limit, runs, rng):
+    """Chance of as many changed rivers when one random order of years serves them all."""
+    def changed(order):
+        count = 0
+        for river in rivers:
+            ys = [river[i] for i in order]
+            s = sum((b > a) - (b < a) for i, a in enumerate(ys) for b in ys[i + 1:])
+            count += abs(s) >= limit
+        return count
+
+    order = list(range(len(rivers[0])))
+    observed, reached = changed(order), 0
+    for _ in range(runs):
+        rng.shuffle(order)
+        reached += changed(order) >= observed
+    return (1 + reached) / (1 + runs)
+```
+hint: Shuffle a list of positions, `list(range(n))`, once in each run, and read every river in that order.
+hint: Six copies of one river hold no more information than one. What should their p-value be?
+solution: One order of years for all rivers keeps whatever the rivers share: a dry year is dry for all of them wherever it lands. The second test shows why that matters. Its six identical rivers all rise, and the correct p-value is that of a single river. Shuffling each river by itself would make six matches at once look impossible and report a tiny p-value. If no river is changed in the real record, every shuffle reaches the count of 0 and $p = 1$. This test asks only whether the field as a whole is unusual. Which rivers changed is a question for the false discovery rate.
+
+@case
+title: Low flows of the Tamber Plateau
+exhibit: Situation
+The Tamber Plateau is an invented region. Its water board keeps twelve gauges on five rivers and has the lowest seven-day flow of every year for the same 30 years. The rivers rise in the hills in the north, run south across a plateau and then cross a plain, where the number of irrigation wells has tripled in these 30 years. The board wants to know where the rivers have lost low flow, and it has decided in advance to accept a false discovery rate of 5% ($q = 0.05$, $m = 12$).
+exhibit: Gauge map
+The map shows the five rivers, which run from the hills in the north to the south, and the numbered gauges. Gauges 1 to 6 stand on the plateau, 7 to 12 on the plain.
+
+```drawing
+size 400 320
+title Twelve gauges on five rivers of the Tamber Plateau (invented)
+poly 14,24 372,24 384,150 372,292 24,292 10,160 fill=yellow
+text 352 38 "Hills" anchor=end size=11
+pline 14,146 384,146 dash tone=gray
+text 24 138 "Plateau" size=11
+text 24 160 "Plain" size=11
+curve 84,24 66,70 74,120 48,180 40,292 tone=blue weight=2
+curve 180,24 176,60 112,118 128,200 118,292 tone=blue weight=2
+curve 236,24 224,110 204,190 166,256 160,292 tone=blue weight=2
+curve 300,24 298,76 292,140 286,200 270,260 262,292 tone=blue weight=2
+curve 366,24 336,132 344,210 336,292 tone=blue weight=2
+mark 70 62 triangle size=13
+text 79 55 "1" size=12
+mark 178 50 triangle size=13
+text 187 43 "2" size=12
+mark 300 70 triangle size=13
+text 309 63 "3" size=12
+mark 108 112 triangle size=13
+text 117 105 "4" size=12
+mark 222 104 triangle size=13
+text 231 97 "5" size=12
+mark 334 128 triangle size=13
+text 343 121 "6" size=12
+mark 52 176 triangle size=13
+text 61 169 "7" size=12
+mark 126 196 triangle size=13
+text 135 189 "8" size=12
+mark 204 184 triangle size=13
+text 213 177 "9" size=12
+mark 288 196 triangle size=13
+text 297 189 "10" size=12
+mark 166 250 triangle size=13
+text 175 243 "11" size=12
+mark 270 254 triangle size=13
+text 279 247 "12" size=12
+north 28 44 12
+dim 290 306 370 306 "40 km"
+```
+exhibit: Trend tests
+Mann–Kendall tests of the lowest yearly flow, 30 years, independent years. Sen's slope is given in percent of the mean flow per decade.
+
+| Gauge | Tau | p-value | Sen's slope (% per decade) |
+|---|---|---|---|
+| 1 | +0.14 | 0.30 | +1.9 |
+| 2 | +0.26 | 0.042 | +3.1 |
+| 3 | +0.05 | 0.69 | +0.6 |
+| 4 | −0.09 | 0.48 | −1.2 |
+| 5 | −0.20 | 0.12 | −2.4 |
+| 6 | −0.02 | 0.89 | −0.3 |
+| 7 | −0.28 | 0.032 | −4.0 |
+| 8 | −0.34 | 0.0083 | −6.5 |
+| 9 | −0.43 | 0.0009 | −9.8 |
+| 10 | −0.39 | 0.0024 | −8.1 |
+| 11 | −0.37 | 0.0038 | −7.7 |
+| 12 | −0.31 | 0.0185 | −5.2 |
+
+@practice hotspot
+case: 1
+prompt: Apply the Benjamini–Hochberg rule with $q = 0.05$ to the twelve p-values in the table. Click the gauge with the largest p-value that is still accepted.
+drawing:
+```drawing
+size 400 320
+title Twelve gauges on five rivers of the Tamber Plateau (invented)
+poly 14,24 372,24 384,150 372,292 24,292 10,160 fill=yellow
+text 352 38 "Hills" anchor=end size=11
+pline 14,146 384,146 dash tone=gray
+text 24 138 "Plateau" size=11
+text 24 160 "Plain" size=11
+curve 84,24 66,70 74,120 48,180 40,292 tone=blue weight=2
+curve 180,24 176,60 112,118 128,200 118,292 tone=blue weight=2
+curve 236,24 224,110 204,190 166,256 160,292 tone=blue weight=2
+curve 300,24 298,76 292,140 286,200 270,260 262,292 tone=blue weight=2
+curve 366,24 336,132 344,210 336,292 tone=blue weight=2
+zone gauge-1 58 50 24 24
+zone gauge-2 166 38 24 24
+zone gauge-3 288 58 24 24
+zone gauge-4 96 100 24 24
+zone gauge-5 210 92 24 24
+zone gauge-6 322 116 24 24
+zone gauge-7 40 164 24 24
+zone gauge-8 114 184 24 24
+zone gauge-9 192 172 24 24
+zone gauge-10 276 184 24 24
+zone gauge-11 154 238 24 24
+zone gauge-12 258 242 24 24
+mark 70 62 triangle size=13
+text 79 55 "1" size=12
+mark 178 50 triangle size=13
+text 187 43 "2" size=12
+mark 300 70 triangle size=13
+text 309 63 "3" size=12
+mark 108 112 triangle size=13
+text 117 105 "4" size=12
+mark 222 104 triangle size=13
+text 231 97 "5" size=12
+mark 334 128 triangle size=13
+text 343 121 "6" size=12
+mark 52 176 triangle size=13
+text 61 169 "7" size=12
+mark 126 196 triangle size=13
+text 135 189 "8" size=12
+mark 204 184 triangle size=13
+text 213 177 "9" size=12
+mark 288 196 triangle size=13
+text 297 189 "10" size=12
+mark 166 250 triangle size=13
+text 175 243 "11" size=12
+mark 270 254 triangle size=13
+text 279 247 "12" size=12
+north 28 44 12
+dim 290 306 370 306 "40 km"
+```
+answer: gauge-12
+hint: Sort the p-values: 0.0009, 0.0024, 0.0038, 0.0083, 0.0185, 0.032, 0.042 and so on.
+hint: The limits are $0.05\,i/12$: 0.0042, 0.0083, 0.0125, 0.0167, 0.0208, 0.0250, 0.0292, …
+solution: The first five p-values pass: gauge 9 (0.0009), 10 (0.0024), 11 (0.0038), 8 (0.0083 against 0.0167) and 12 (0.0185 against 0.0208). Gauge 7 has 0.032 against 0.0250 and gauge 2 has 0.042 against 0.0292, and no later value is within its limit. So gauge 12 is the last to be accepted. Gauges 7 and 2 would count without any correction. Bonferroni's limit, 0.0042, would stop at gauge 11.
+
+@practice mc
+case: 1
+prompt: The board's engineer shuffles the 30 years 1,000 times, with the same order for all twelve gauges, and finds seven or more gauges with $p < 0.05$ in 6 of the shuffles. A colleague shuffles the years of every gauge separately and finds seven or more in none. Which statement about the two results is right?
+choice*: The first is the valid one: it keeps the dry years that all the gauges share
+choice: The second is the valid one: it gives the smaller p-value and so the stronger proof
+choice: Both are valid, since each gauge keeps its own thirty values in either method
+choice: Neither is valid, because shuffled years no longer hold any trend to be tested
+hint: What do neighboring gauges have in common that has nothing to do with a trend?
+solution: Neighboring gauges, and still more those on one river, have their dry years together, so false alarms come in groups. A joint shuffle leaves that likeness in place and asks how often it alone produces seven significant gauges: about 7 times in 1,001. Separate shuffles turn the gauges into strangers, for whom seven false alarms at once are next to impossible, and the field looks more significant than it is. That each gauge keeps its values is true and not enough, for it is the likeness between gauges that matters. Destroying the trend is the purpose of the shuffle: it shows what happens without one.
+
+@practice self
+case: 1
+prompt: Write the paragraph for the water board, in about seven sentences: at which gauges low flow has declined and by how much, how sure this is, what to say about gauges 7 and 2, what the map suggests about the cause, and what the tests cannot show.
+hint: Give the size of the change with the names of the gauges, not only the p-values.
+hint: Where do the accepted gauges lie, and what has changed there?
+solution: At a false discovery rate of 5% low flow has declined at five of the twelve gauges over the 30 years: gauges 8 to 12, with losses between 5 and 10% of the mean low flow per decade, the steepest at gauge 9 (9.8%). Over the whole period that is a loss of roughly 15 to 30%. Among five accepted results less than one false one is to be expected. Gauge 7 (−4.0% per decade, $p = 0.032$) misses the limit but lies beside the others and points the same way, so it should be watched and not be called unchanged. Gauge 2 on the plateau appears to rise, which with $p = 0.042$ among twelve tests is no more than chance would often bring. All five accepted gauges lie on the plain, where irrigation wells have tripled. Upstream on the plateau the same rivers under the same weather show no established decline. That fits pumping better than a drier climate, but a trend test cannot prove a cause: the pumping records and the groundwater levels beside the rivers should be compared with the flows. The tests also assume independent years, which should be checked.
+rubric: Names the five accepted gauges and gives the size of their declines.
+rubric: Treats gauge 7 and gauge 2 differently and with reasons, without calling either proven or absent.
+rubric: Uses the position on the plain and the wells as a likely cause, not as a proven one.
+rubric: States at least one limit: independence of the years, the meaning of the false discovery rate, or the need for other evidence.
+
+@quiz code
+prompt: How good does the best of many useless predictors look? Write `best_of_many(k, n, runs, rng)`. In each run draw a target of `n` values with `rng.gauss(0, 1)` and then `k` predictors of `n` values each, drawn in the same way and unrelated to the target. Find the largest absolute correlation between the target and any of the predictors. Return the mean of these largest values over all runs.
+starter:
+```python
+import math
+
+
+def best_of_many(k, n, runs, rng):
+    pass
+```
+tests:
+```python
+import random
+single = best_of_many(1, 20, 150, random.Random(1))
+assert 0.14 < single < 0.24
+ten = best_of_many(10, 20, 40, random.Random(2))
+assert 0.36 < ten < 0.49
+many = best_of_many(40, 20, 25, random.Random(3))
+assert 0.47 < many < 0.58
+longer = best_of_many(10, 80, 20, random.Random(4))
+assert 0.15 < longer < 0.27
+```
+model:
+```python
+import math
+
+
+def unit(xs):
+    """Departures from the mean, scaled so that their squares add up to 1."""
+    mean = sum(xs) / len(xs)
+    size = math.sqrt(sum((x - mean) ** 2 for x in xs))
+    return [(x - mean) / size for x in xs]
+
+
+def best_of_many(k, n, runs, rng):
+    """Mean largest |correlation| of a random target with k unrelated random predictors."""
+    total = 0.0
+    for _ in range(runs):
+        target = unit([rng.gauss(0, 1) for _ in range(n)])
+        best = 0.0
+        for _ in range(k):
+            predictor = unit([rng.gauss(0, 1) for _ in range(n)])
+            best = max(best, abs(sum(a * b for a, b in zip(target, predictor))))
+        total += best
+    return total / runs
+```
+hint: Write a small function for the correlation, or scale each list so that a sum of products is the correlation.
+hint: Take the absolute value before you compare. A useless predictor can match upside down.
+solution: One random predictor of 20 values correlates with the target by about 0.19 on average, in one direction or the other. The best of ten reaches 0.42 and the best of forty 0.53, which alone would have $p < 0.02$. Nothing has been found: the method of picking the best makes the number. With 80 values the best of ten is only 0.21, since chance shrinks with the length of the record. Leaving out the absolute value gives a mean near 0 for a single predictor.
+
+@quiz num
+prompt: A map of 1,000 invented grid cells is tested for a change in rainfall at the 5% level, without any correction. In 150 cells the rainfall has really changed, and the test detects 80% of these. In the other 850 it has not. What percentage of all the cells marked as significant is expected to be false? Answer to the nearest percent.
+answer: 26.15
+check: 100 * 850 * 0.05 / (850 * 0.05 + 150 * 0.80)
+tol: 0.5
+unit: %
+hint: Count the false alarms and the true detections separately.
+solution: The 850 unchanged cells give $850 \times 0.05 = 42.5$ false alarms, the 150 changed ones $150 \times 0.80 = 120$ detections. Of 162.5 marked cells 42.5 are false, or 26%. The 5% of the test is a share of the unchanged cells. The share of false ones among the marked cells is another number, and it grows as real changes become rarer.
+
+@quiz self
+prompt: A seasonal outlook for an invented valley says: "We compared the valley's summer rainfall of 25 years with 4 ocean indices, each in 12 months and at 3 distances in time. The index of the previous October gives $r = 0.52$, $p = 0.008$. Farmers can plan with it." In about six sentences explain what is wrong, with a number for what chance alone would produce, and describe a fair test of this predictor.
+hint: How many correlations were computed? How many of them would have $p < 0.01$ by chance?
+solution: The team computed $4 \times 12 \times 3 = 144$ correlations and reported the best. If none of the indices had anything to do with the rainfall, about 1.4 of 144 tests would still give $p < 0.01$, so a value of 0.008 is what chance is expected to deliver. The tests are not independent, since neighboring months of an index are alike, but that does not rescue the result: Bonferroni's limit would be 0.0003. Even if it were real, $r = 0.52$ leaves 73% of the variance unexplained, which is little to plan a harvest on. A fair test uses data that had no part in the choice: write down the October index and the sign now, and compare it with the rainfall of years that were not searched, older ones or future ones. If only these 25 years exist, shuffle the rainfall years many times, repeat the whole search of 144 each time, and see how often the best correlation reaches 0.52. A physical reason why that ocean region should matter in October would add weight, if it was stated before the search.
+rubric: Counts the 144 tests and says how many small p-values chance would give, about 1.4 below 0.01.
+rubric: Explains that the best of many has been selected, so its p-value cannot be taken at face value.
+rubric: Describes a fair test: independent data, or a shuffle that repeats the whole search.
+rubric: Comments on the size of the effect or on the need for a physical reason.

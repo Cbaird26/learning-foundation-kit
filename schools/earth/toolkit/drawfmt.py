@@ -101,12 +101,12 @@ OPTIONS = {
     'tone': {'rect', 'poly', 'pline', 'curve', 'circle', 'line', 'arrow', 'text', 'great', 'record', 'mark'}, 'xlabel': {'axes'}, 'ylabel': {'axes'},
     'step': {'map'}, 'kind': {'net', 'record'}, 't': {'station'}, 'td': {'station'}, 'p': {'station', 'seis'}, 's': {'seis'}, 'wind': {'station'},
     'cloud': {'station'}, 'wx': {'station'}, 'surface': {'seis'}, 'seed': {'seis'}, 'x': {'record'}, 'y': {'record'}, 'from': {'record'}, 'to': {'record'},
-    'scale': {'record'},
+    'scale': {'record'}, 'hit': {'curve', 'pline', 'line'},
 }
 FLAGS = {'dash': {'line', 'rect', 'poly', 'pline', 'curve', 'circle', 'great', 'record', 'arrow', 'fault'}, 'center': {'line', 'rect', 'poly', 'pline', 'circle'},
          'closed': {'curve'}, 'flip': {'front', 'fault'}, 'land': {'map'}, 'plates': {'map'}, 'nogrid': {'map', 'axes'}, 'nonumbers': {'axes'}, 'logx': {'axes'}, 'logy': {'axes'},
          'overturned': {'strike'}, 'half': {'circle'}}
-NUMERIC = {'size', 'rot', 'off', 'step', 't', 'td', 'p', 's', 'cloud', 'surface', 'seed', 'from', 'to', 'scale'}
+NUMERIC = {'size', 'rot', 'off', 'step', 't', 'td', 'p', 's', 'cloud', 'surface', 'seed', 'from', 'to', 'scale', 'hit'}
 ALL_KINDS = sorted(set(NEEDS) | set(LINES))
 SKEW = {'tmin': -40.0, 'tmax': 40.0, 'pbot': 1050.0, 'ptop': 100.0}
 
@@ -468,6 +468,12 @@ def parse(src):
             raise DrawError(f'{where}: a half circle cannot be clicked (add a zone)')
         if kind == 'curve' and shape.get('closed') and 'id' in shape:       # what is clicked is the smooth outline itself
             shape['hit'] = [[_r(x), _r(y)] for x, y in smooth(shape['pts'], True, 6)]
+        elif 'hit' in opts:                                                  # a line that is clicked anywhere along itself
+            if 'id' not in shape:
+                raise DrawError(f'{where}: hit= makes a line clickable, so the line needs an ID')
+            if not 8 <= float(opts['hit']) <= 40:
+                raise DrawError(f'{where}: hit= is the width of the clickable band, from 8 to 40')
+            shape['hit'] = band(smooth(shape['pts'], False, 6) if kind == 'curve' else shape.get('pts') or [[shape['x1'], shape['y1']], [shape['x2'], shape['y2']]], float(opts['hit']), where)
         if 'id' in shape:
             if shape['id'] in ids:
                 raise DrawError(f'{where}: the ID {shape["id"]!r} is used twice')
@@ -475,7 +481,7 @@ def parse(src):
         if kind in ('axes', 'map', 'skewt', 'net'):
             frame = shape
         out['shapes'].append(shape)
-        if 'hit' in shape:                                                   # a closed curve is clicked through a polygon of its outline
+        if 'hit' in shape:                                                   # clicked through a polygon that is not drawn
             out['shapes'].append({'k': 'poly', 'id': shape.pop('id'), 'pts': shape.pop('hit'), 'ghost': True})
     if out['w'] is None:
         raise DrawError('a drawing needs a first line size W H')
@@ -497,6 +503,30 @@ def great_circle(strike, dip, n=36):
         plunge = math.degrees(math.asin(min(1.0, math.sin(rake) * math.sin(math.radians(dip)))))
         trend = strike + math.degrees(math.atan2(math.sin(rake) * math.cos(math.radians(dip)), math.cos(rake)))
         out.append((trend % 360, max(0.0, plunge)))
+    return out
+
+
+def band(pts, width, where):
+    """The outline of a band of this width along a line: what is clicked when the line itself is the answer."""
+    P = [pts[0]] + [p for a, p in zip(pts, pts[1:]) if math.hypot(p[0] - a[0], p[1] - a[1]) > 0.01]
+    while len(P) > 80:
+        P = P[:1] + P[1:-1:2] + P[-1:]
+    if len(P) < 2:
+        raise DrawError(f'{where}: a line with hit= needs a length')
+    left, right, h = [], [], width / 2
+    for i, p in enumerate(P):
+        a, b = P[max(0, i - 1)], P[min(len(P) - 1, i + 1)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        n = math.hypot(dx, dy) or 1.0
+        nx, ny = -dy / n, dx / n
+        if 0 < i < len(P) - 1:                              # at a bend the corner reaches a little farther out
+            u = math.hypot(p[0] - a[0], p[1] - a[1]) or 1.0
+            nx, ny = (v / max(0.6, abs(nx * -(p[1] - a[1]) / u + ny * (p[0] - a[0]) / u)) for v in (nx, ny))
+        left.append([_r(p[0] + h * nx), _r(p[1] + h * ny)])
+        right.append([_r(p[0] - h * nx), _r(p[1] - h * ny)])
+    out = left + right[::-1]
+    if any(dist({'k': 'poly', 'pts': out}, *p) > 0.3 for p in P[1:-1]):
+        raise DrawError(f'{where}: the line bends too sharply for a band {width:g} wide; make hit= smaller')
     return out
 
 
@@ -719,9 +749,13 @@ def name_labels(d):
             named.setdefault(part[1].lower(), []).append(s)
         if s['k'] == 'text' and NAME.match(s['text'].strip()):
             texts.setdefault(s['text'].strip().lower(), []).append(s)
+    figures = [s for s in d['shapes'] if s['k'] == 'text' and re.fullmatch(r'[−-]?[\d.,]+', s['text'].strip())]
     for name, group in named.items():
         if len(group) == 1 and len(texts.get(name, [])) == 1 and not texts[name][0].get('rot'):
             t = texts[name][0]
+            # a number that stands in line with numbers that name no region belongs to a hand-made axis
+            if t in figures and any(o is not t and (abs(o['x'] - t['x']) < 1 or abs(o['y'] - t['y']) < 1) and o['text'].strip().lower() not in named for o in figures):
+                continue
             size, anchor = t.get('size', 13), t.get('anchor', 'start')
             w = text_width(t['text'], size)
             x = t['x'] - (0 if anchor == 'start' else w / 2 if anchor == 'middle' else w)

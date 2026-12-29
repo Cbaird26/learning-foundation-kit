@@ -1,0 +1,288 @@
+@lesson
+title: Numerical weather prediction and data assimilation
+summary: See how a computer turns the laws of motion into a forecast, find the longest time step it may take, and blend an observation with an earlier forecast by their errors.
+objective: Name the primitive equations and say what a grid can and cannot carry.
+objective: Derive the limit on the time step for the upstream scheme and estimate the cost of a finer grid.
+objective: Derive the best weight for an observation and compute analyses and their errors.
+objective: Say what parameterizations and output statistics add, and where they can fail.
+reading: Practical Meteorology, by Roland Stull (free online book): the chapter on numerical weather prediction, for the grid, finite differences, numerical stability, data assimilation and postprocessing.
+
+@article
+At 06 UTC a buoy in an invented bay reports 11 °C. The forecast that was started six hours earlier has 14 °C there. Which of the two goes into the next forecast? Neither, and that is as it should be.
+
+### Weather as a problem of calculus
+
+In 1904 Vilhelm Bjerknes stated what a forecast needs: a good enough picture of the atmosphere now, and the laws by which one state follows from another. The laws are the **primitive equations**: two equations for the horizontal wind, hydrostatic balance, continuity, the first law of thermodynamics, a budget of water vapor and the gas law. That makes seven equations for seven unknowns: two winds, vertical motion, temperature, humidity, density and pressure. (Models with a fine grid keep the vertical acceleration instead of hydrostatic balance; they are called *nonhydrostatic*.) Lewis Fry Richardson tried the computation by hand and printed his failure in 1922. In 1950 the first computer forecasts succeeded. This is **numerical weather prediction**, NWP.
+
+### The grid
+
+```drawing
+size 400 330
+title One mountain range (curved line) as two models see it (shaded boxes): grid spacing 25 km (above) and 5 km (below) (invented)
+axes 52 14 336 116 0 150 0 1600 nogrid ylabel="Height (m)"
+poly @0,0 @0,66 @25,66 @25,81 @50,81 @50,878 @75,878 @75,583 @100,583 @100,481 @125,481 @125,70 @150,70 @150,0 fill=sand
+pline @0,60 @2,76 @4,89 @6,97 @8,100 @10,96 @12,87 @14,73 @16,58 @18,42 @20,30 @22,22 @24,20 @26,25 @28,35 @30,49 @32,65 @34,80 @36,92 @38,99 @40,100 @42,96 @44,90 @46,91 @48,112 @50,177 @52,314 @54,542 @56,848 @58,1179 @60,1443 @62,1553 @64,1473 @66,1235 @68,924 @70,629 @72,416 @74,319 @76,354 @78,518 @80,763 @82,988 @84,1077 @86,977 @88,741 @90,487 @92,310 @94,242 @96,265 @98,348 @100,463 @102,585 @104,692 @106,760 @108,775 @110,732 @112,639 @114,516 @116,387 @118,272 @120,185 @122,128 @124,98 @126,88 @128,90 @130,96 @132,100 @134,101 @136,95 @138,85 @140,71 @142,55 @144,40 @146,28 @148,21 @150,20 weight=2
+axes 52 170 336 116 0 150 0 1600 nogrid xlabel="Distance (km)" ylabel="Height (m)"
+poly @0,0 @0,78 @5,78 @5,98 @10,98 @10,83 @15,83 @15,47 @20,47 @20,23 @25,23 @25,33 @30,33 @30,68 @35,68 @35,96 @40,96 @40,95 @45,95 @45,113 @50,113 @50,386 @55,386 @55,1087 @60,1087 @60,1502 @65,1502 @65,1002 @70,1002 @70,412 @75,412 @75,492 @80,492 @80,986 @85,986 @85,794 @90,794 @90,311 @95,311 @95,333 @100,333 @100,609 @105,609 @105,762 @110,762 @110,604 @115,604 @115,305 @120,305 @120,125 @125,125 @125,90 @130,90 @130,99 @135,99 @135,87 @140,87 @140,51 @145,51 @145,24 @150,24 @150,0 fill=sand
+pline @0,60 @2,76 @4,89 @6,97 @8,100 @10,96 @12,87 @14,73 @16,58 @18,42 @20,30 @22,22 @24,20 @26,25 @28,35 @30,49 @32,65 @34,80 @36,92 @38,99 @40,100 @42,96 @44,90 @46,91 @48,112 @50,177 @52,314 @54,542 @56,848 @58,1179 @60,1443 @62,1553 @64,1473 @66,1235 @68,924 @70,629 @72,416 @74,319 @76,354 @78,518 @80,763 @82,988 @84,1077 @86,977 @88,741 @90,487 @92,310 @94,242 @96,265 @98,348 @100,463 @102,585 @104,692 @106,760 @108,775 @110,732 @112,639 @114,516 @116,387 @118,272 @120,185 @122,128 @124,98 @126,88 @128,90 @130,96 @132,100 @134,101 @136,95 @138,85 @140,71 @142,55 @144,40 @146,28 @148,21 @150,20 weight=2
+```
+
+A model keeps its numbers in boxes. Their width is the **grid spacing** $\Delta x$. Inside a box there is one temperature, one wind and one height of the ground. The drawing shows a range with a peak of 1,550 m. On a grid of 25 km its highest box is 880 m, and rain on the windward side will be too weak. On a grid of 5 km the ridges and valleys appear. A wave needs about six to eight boxes before a model carries it well, so a model with boxes of 10 km sees little that is smaller than 60 km.
+
+Derivatives become differences. Take a wind $u$ that carries a temperature along a row of boxes. The change in one step of $\Delta t$ follows from the box upstream:
+
+$$T_i^{\,\mathrm{new}} = T_i - C\,(T_i - T_{i-1}), \qquad C = \frac{u\,\Delta t}{\Delta x}.$$
+
+### How long a step?
+
+The number $C$ is the **Courant number**, the share of a box that the air crosses in one step. The new value of a box depends only on that box and its neighbor. If $C$ is larger than 1, the air that arrives comes from farther away than the neighbor, and the scheme cannot know about it. Then it makes up differences that grow with every step until the numbers overflow. So
+
+$$\Delta t \le \frac{\Delta x}{u_\mathrm{max}}.$$
+
+This is the **CFL condition** of Courant, Friedrichs and Lewy (1928). It sets the price of detail. Halve the grid spacing and you have four times as many boxes on the map and need twice as many steps: eight times the work, and more if levels are added.
+
+### What falls between the boxes
+
+Thunderstorms, gusts, drops, and the drag of trees are smaller than a box, but they matter for it. Their mean effect has to be estimated from the values that the box has. This is **parameterization**. There are schemes for convection, cloud and rain, turbulence near the ground, radiation and the surface. With boxes of about 3 km a model can draw its own thunderstorms, roughly, and the scheme for convection is switched off.
+
+### Where the start comes from
+
+A model needs a value in every box, the **initial conditions**. A global model has hundreds of millions of values to fill, or more, and most have no instrument near them. So every six hours, or more often, the last short forecast, the **first guess** or **background** $x_\mathrm{b}$, is corrected with the observations. That is **data assimilation**.
+
+For one box with one observation $y$ the corrected value is
+
+$$x_\mathrm{a} = x_\mathrm{b} + K\,(y - x_\mathrm{b}).$$
+
+Which weight $K$ is best? Let the errors of guess and observation be independent, with standard deviations $\sigma_\mathrm{b}$ and $\sigma_\mathrm{o}$. The error variance of $x_\mathrm{a}$ is $(1-K)^2\sigma_\mathrm{b}^2 + K^2\sigma_\mathrm{o}^2$. Its derivative with respect to $K$ is zero when
+
+$$K = \frac{\sigma_\mathrm{b}^2}{\sigma_\mathrm{b}^2 + \sigma_\mathrm{o}^2}, \qquad\text{and then}\qquad \sigma_\mathrm{a}^2 = (1-K)\,\sigma_\mathrm{b}^2.$$
+
+The more precise value gets the larger weight, and the result, the **analysis**, is better than either. The difference $y - x_\mathrm{b}$ is the **innovation**. The correction $K(y - x_\mathrm{b})$ is the **analysis increment**.
+
+```drawing
+size 400 268
+title Temperature along a coast: first guess (dashed), three observations with their errors, and the analysis (solid) (invented)
+axes 52 12 336 190 0 600 4 16 xlabel="Distance along the coast (km)" ylabel="Temperature (°C)"
+curve @0,7.97 @30,8.74 @60,9.52 @90,10.26 @120,10.88 @150,11.33 @180,11.57 @210,11.57 @240,11.33 @270,10.88 @300,10.26 @330,9.52 @360,8.74 @390,7.97 @420,7.31 @450,6.79 @480,6.48 @510,6.40 @540,6.56 @570,6.94 @600,7.51 weight=2 dash
+curve @0,8.12 @15,8.61 @30,9.16 @45,9.77 @60,10.41 @75,11.05 @90,11.65 @105,12.14 @120,12.48 @135,12.66 @150,12.67 @165,12.53 @180,12.27 @195,11.91 @210,11.47 @225,10.95 @240,10.38 @255,9.78 @270,9.20 @285,8.69 @300,8.29 @315,8.02 @330,7.88 @345,7.86 @360,7.92 @375,8.04 @390,8.19 @405,8.35 @420,8.52 @435,8.66 @450,8.72 @465,8.69 @480,8.55 @495,8.32 @510,8.03 @525,7.74 @540,7.50 @555,7.37 @570,7.35 @585,7.45 @600,7.64 weight=3 tone=blue
+line @120,12.2 @120,14.2 weight=2 tone=red
+mark @120,13.2 dot size=14 tone=red
+line @300,6.4 @300,8.4 weight=2 tone=red
+mark @300,7.4 dot size=14 tone=red
+line @470,8.6 @470,10.6 weight=2 tone=red
+mark @470,9.6 dot size=14 tone=red
+text @128,14.9 "observation" size=11 tone=red
+text @330,10.2 "first guess" size=11
+text @206,6.3 "analysis" size=11 tone=blue
+```
+
+The graph shows a coast 600 km long with three observations. Each one bends the analysis toward itself, and it also corrects the places nearby, because an error of the guess is usually shared by the neighborhood. Real systems do this for all variables at once and keep the wind and the pressure in balance. Four-dimensional variational assimilation (4D-Var) fits a whole stretch of the forecast to the observations of several hours. The ensemble Kalman filter takes $\sigma_\mathrm{b}$ from the spread of many forecasts (next week). Most of the data come from satellites.
+
+### After the model
+
+A model that puts a town 300 m too high will be too cold there every day. Such steady errors can be learned from the past. **Model output statistics** (MOS) fit an equation between years of model values and years of observations at the town, and correct the next forecast with it.
+
+### Limits
+
+A finer grid does not cure a wrong start, and a perfect start does not cure a poor scheme for clouds. In its first hours a model may still adjust its winds and clouds to each other (**spin-up**). And every forecast ends in error, for a reason that is the subject of next week.
+
+@example
+title: Buoy against forecast
+problem: In the bay of this lesson the first guess is 14.0 °C, with a usual error of 1.5 °C, and the buoy reports 11.0 °C, with a usual error of 1.0 °C. Find the weight, the increment, the analysis and its error.
+step: $K = \dfrac{1.5^2}{1.5^2 + 1.0^2} = \dfrac{2.25}{3.25} = 0.69$.
+step: The innovation is $11.0 - 14.0 = -3.0$ °C, and the analysis increment $0.69 \times (-3.0) = -2.1$ °C.
+step: The analysis is $14.0 - 2.1 = 11.9$ °C.
+step: Its error is $\sqrt{(1 - 0.69) \times 2.25} = 0.83$ °C, smaller than that of the buoy alone. Even a poorer value has something to add.
+answer: 11.9 °C with an error of 0.8 °C. The buoy counts for 69% and the guess for 31%.
+
+@example
+title: The price of a finer grid
+problem: An invented model has boxes 9 km wide, and nothing in it moves faster than 120 m/s. What is the longest time step for the upstream scheme? How do step and cost change with boxes of 4.5 km?
+step: $\Delta t \le \dfrac{9{,}000}{120} = 75$ s.
+step: With 4.5 km the limit is 37.5 s, so a forecast of one day takes 2,304 steps instead of 1,152.
+step: The map has $2 \times 2 = 4$ times as many boxes. Together with twice as many steps that is 8 times the work.
+step: If the forecast took one hour before, it now takes eight on the same computer, and a forecast for tomorrow morning would arrive too late to be of use.
+answer: 75 s and 37.5 s; eight times the computing.
+
+@mistakes
+- Replacing the first guess by the observation. An instrument has errors too, and it stands for one point and not for a box.
+- Thinking that shorter steps are always better. They cost time, and in the upstream scheme they smear the pattern.
+- Taking the grid spacing for the smallest thing a model can show. It needs several boxes for each wave.
+- Calling a parameterization a law of nature. It is an estimate, tuned to work on average.
+
+@practice num
+prompt: A model of an invented region has a grid spacing of 12 km. The strongest wind that it must handle is 95 m/s, and its designers allow a Courant number $C = u\,\Delta t/\Delta x$ of at most 0.80. What is the longest time step? Answer to the nearest second.
+answer: 101.05
+check: 0.80 * 12000 / 95
+tol: 1
+unit: s
+hint: Solve $C = u\,\Delta t/\Delta x$ for $\Delta t$, with the spacing in meters.
+solution: $\Delta t = \dfrac{0.80 \times 12{,}000}{95} = 101$ s. A forecast of ten days then takes about 8,600 steps. The strongest wind sets the limit for the whole map, although it blows only in a few boxes near the jet stream. That is why models use schemes that relax the limit where they can.
+
+@practice table
+prompt: At four places a first guess $x_\mathrm{b}$ with the error $\sigma_\mathrm{b}$ meets an observation $y$ with the error $\sigma_\mathrm{o}$. All values are in °C and invented. Compute the weight $K = \dfrac{\sigma_\mathrm{b}^2}{\sigma_\mathrm{b}^2 + \sigma_\mathrm{o}^2}$ to two decimal places and the analysis $x_\mathrm{a} = x_\mathrm{b} + K(y - x_\mathrm{b})$ to one decimal place.
+header: Place | $x_\mathrm{b}$ | $\sigma_\mathrm{b}$ | $y$ | $\sigma_\mathrm{o}$ | $K$ | $x_\mathrm{a}$
+cells: Buoy | 6.0 | 1.5 | 9.0 | 1.0 | {{0.69}} | {{8.1}}
+cells: Satellite, high cloud | −20.0 | 1.0 | −17.0 | 2.0 | {{0.20}} | {{-19.4}}
+cells: Balloon | 3.5 | 1.5 | 2.5 | 0.5 | {{0.90}} | {{2.6}}
+cells: Ship | 15.0 | 2.0 | 11.0 | 2.0 | {{0.50}} | {{13.0}}
+check: [v for xb, sb, y, so in ((6.0, 1.5, 9.0, 1.0), (-20.0, 1.0, -17.0, 2.0), (3.5, 1.5, 2.5, 0.5), (15.0, 2.0, 11.0, 2.0)) for v in (sb ** 2 / (sb ** 2 + so ** 2), xb + sb ** 2 / (sb ** 2 + so ** 2) * (y - xb))]
+hint: Square the errors first. For the satellite $K = 1.0/(1.0 + 4.0)$.
+solution: The weights are 0.69, 0.20, 0.90 and 0.50, and the analyses 8.1, −19.4, 2.6 and 13.0 °C. The buoy and the satellite both differ from the guess by 3 °C. The buoy moves the analysis by 2.1 °C and the satellite by only 0.6, because its value is less certain than the guess. Where both errors are equal, as at the ship, the analysis lies in the middle. One satellite value counts for little, but there are millions.
+
+@practice hotspot
+prompt: The dashed lines show the first guess of the temperature near the ground, in °C, over an invented region. Its usual error is 1.5 °C everywhere. At five places, A to E, an observation arrives; under each letter stand its value and its usual error: A 10.5 ± 0.5 on the 10 °C line, B 5.0 ± 4.0 on the 8 °C line, C 8.0 ± 0.5 on the 6 °C line, D 2.0 ± 2.0 on the 4 °C line and E 4.0 ± 0.5 on the 4 °C line. Click the observation that changes the map the most.
+drawing:
+```drawing
+size 400 292
+title First guess of the temperature (dashed, °C) and five observations with their usual errors (invented)
+rect 10 10 380 255 weight=1
+curve 390,45 360,42 331,35 302,26 273,16 254,10 weight=2 dash
+curve 96,10 67,20 39,29 10,38 weight=2 dash
+curve 390,87 360,84 331,78 302,69 274,59 245,50 216,43 186,39 156,40 127,44 98,52 69,61 41,71 10,80 weight=2 dash
+curve 390,130 360,127 331,120 302,111 274,101 245,92 216,85 186,82 156,82 127,87 98,95 69,104 41,114 10,123 weight=2 dash
+curve 390,173 360,169 331,163 302,154 274,144 245,135 216,128 186,124 156,125 127,129 98,137 69,147 41,156 10,165 weight=2 dash
+curve 390,215 360,212 331,205 302,196 274,187 245,177 216,170 186,167 156,167 127,172 98,180 69,189 41,199 10,208 weight=2 dash
+curve 390,258 360,254 331,248 302,239 274,229 245,220 216,213 186,209 156,210 127,214 98,222 69,232 41,241 10,250 weight=2 dash
+text 288 21 "2" anchor=middle size=11
+text 228 45 "4" anchor=middle size=11
+text 29 117 "6" anchor=middle size=11
+text 103 135 "8" anchor=middle size=11
+text 198 168 "10" anchor=middle size=11
+text 378 257 "12" anchor=middle size=11
+circle 72 188 10 fill=white weight=2
+text 72 188 "A" anchor=middle size=11
+text 72 205 "10.5 ± 0.5" anchor=middle size=11
+circle 306 155 10 fill=white weight=2
+text 306 155 "B" anchor=middle size=11
+text 306 172 "5.0 ± 4.0" anchor=middle size=11
+circle 184 81 10 fill=white weight=2
+text 184 81 "C" anchor=middle size=11
+text 184 98 "8.0 ± 0.5" anchor=middle size=11
+circle 100 51 10 fill=white weight=2
+text 100 51 "D" anchor=middle size=11
+text 100 68 "2.0 ± 2.0" anchor=middle size=11
+circle 325 76 10 fill=white weight=2
+text 325 76 "E" anchor=middle size=11
+text 325 93 "4.0 ± 0.5" anchor=middle size=11
+zone place-A 54 170 36 36
+zone place-B 288 137 36 36
+zone place-C 166 63 36 36
+zone place-D 82 33 36 36
+zone place-E 307 58 36 36
+line 20 283 101 283 weight=3
+text 107 283 "300 km" size=11
+```
+answer: place-C
+hint: The change is the weight times the difference between observation and guess.
+hint: Which observation differs most from the line it stands on? Is it precise enough to be believed?
+solution: At C the observation is 2.0 °C above the guess and precise, with a weight of $2.25/2.5 = 0.90$: an increment of 1.8 °C. At B the difference is larger, 3 °C, but the instrument is poor; its weight is 0.12 and the increment only −0.4 °C. At D it is −0.7 °C and at A +0.5 °C. E agrees with the guess and changes nothing, although it is precise. It is still useful: it confirms the guess, and the error of the map becomes smaller there.
+
+@practice mc
+prompt: A model with boxes 12 km wide predicted 4 mm of rain for every box of an invented county on a sultry afternoon. One farm measured 45 mm, and most rain gauges stayed dry. The mean of all gauges was 4 mm. What is the best account of the model's forecast?
+choice: It was wrong at every gauge, so its scheme for showers did not work that day
+choice: It was right, and the farm's gauge must have been faulty, since no box had 45 mm
+choice: It failed because its first guess lacked the shower that was already over the farm
+choice*: Its scheme gave the mean effect of showers in a box, which cannot show single showers
+hint: How large is a summer shower compared with a box of this model? What does the scheme for convection put into a box?
+solution: A shower is a few kilometers wide, smaller than one box. The parameterization of convection does not draw it. It estimates how much rain, on average, the showers in the box will give, and here the average was right. A user who needs to know about the farm needs something else: a chance of heavy rain at a point, or a model with boxes of 3 km or less, which can form its own showers, though often in the wrong place. A gauge that stands out is no proof of a fault on a day with showers.
+
+@practice num
+prompt: An invented weather service replaces its model. The old one has boxes 9 km wide and 60 levels, the new one boxes 3 km wide and 90 levels, for the same area and the same length of forecast. The time step must shrink in proportion to the width of the boxes. How many times more computing does the new model need? Answer to one decimal place.
+answer: 40.5
+check: (9 / 3) ** 2 * (90 / 60) * (9 / 3)
+tol: 0.05
+hint: Count the boxes on the map, the levels and the steps one after the other.
+solution: There are $3 \times 3 = 9$ times as many boxes on the map, 1.5 times as many levels and 3 times as many steps: $9 \times 1.5 \times 3 = 40.5$. The same computer time could instead pay for 40 runs of the old model from slightly different starts. Which of the two is worth more is a real choice for every weather service, and next week gives reasons for the second.
+
+@practice expr
+prompt: Two thermometers in the same box read the temperature with independent errors, whose variances (squared standard deviations) are $a$ and $b$. There is no first guess. The best estimate is a weighted mean of the two readings, with weights that add up to 1. Find the error variance of the best estimate in terms of $a$ and $b$. Put a denominator with more than one term in parentheses, as in a/(b+1).
+vars: a, b
+lead: $\sigma^2 =$
+answer: a*b/(a+b)
+check: lambda a, b: (lambda w: w ** 2 * a + (1 - w) ** 2 * b)(root(lambda w: 2 * w * a - 2 * (1 - w) * b, 0, 1))
+domain: a: 0.2..5; b: 0.2..5
+hint: With the weight $w$ for the first reading the variance is $w^2a + (1-w)^2b$. For which $w$ is it smallest?
+hint: Setting the derivative to zero gives $w = b/(a+b)$: the first reading counts more when the second is poor.
+solution: From $2wa - 2(1-w)b = 0$ follows $w = \dfrac{b}{a+b}$. Put it back: $\dfrac{b^2a + a^2b}{(a+b)^2} = \dfrac{ab}{a+b}$. This is smaller than $a$ and smaller than $b$. For $a = b$ it is half of either, so two equal thermometers are better than one by a factor of $\sqrt2$ in the error. Written another way, $1/\sigma^2 = 1/a + 1/b$: precisions add. A third instrument would add its own term.
+
+@practice code
+prompt: Write `advect(values, courant, steps)`, which carries a row of values to the right with the upstream scheme, new value = old value − courant × (old value − old value of the left neighbor), and returns the new row after the given number of steps. The row is a ring: the left neighbor of the first box is the last box. Use the old values of the whole row in every step, and leave the list that was passed in unchanged.
+starter:
+```python
+def advect(values, courant, steps):
+    pass
+```
+tests:
+```python
+assert [round(v, 9) for v in advect([0, 0, 1, 0, 0], 1, 2)] == [0, 0, 0, 0, 1]
+assert abs(advect([0, 4, 0, 0], 0.25, 1)[2] - 1.0) < 1e-12
+assert abs(advect([0, 4, 0, 0], 0.25, 2)[1] - 2.25) < 1e-12
+assert abs(sum(advect([3, 1, 0, 0, 2], 0.6, 30)) - 6) < 1e-9
+assert max(abs(v) for v in advect([0, 0, 1, 0, 0, 0], 1.5, 20)) > 1000
+row = [0, 1, 0]
+advect(row, 0.5, 3)
+assert row == [0, 1, 0]
+```
+model:
+```python
+def advect(values, courant, steps):
+    """Carry a ring of values to the right with the upstream scheme."""
+    row = list(values)
+    for _ in range(steps):
+        row = [v - courant * (v - row[i - 1]) for i, v in enumerate(row)]
+    return row
+```
+hint: In Python `row[-1]` is the last element, so `row[i - 1]` is right for the first box too.
+hint: Build a new list in each step. If you overwrite the old one box by box, the next box already sees the new value.
+solution: Each step builds a new row from the old one. With a Courant number of 1 the pattern moves exactly one box per step. With 0.25 it moves a quarter of a box and is smeared a little each time, but the sum of all values stays the same: nothing is lost. With 1.5 the values jump up and down and grow beyond all bounds within 20 steps. The arithmetic is still correct. It is the step that is too long.
+
+@quiz hotspot
+prompt: A wind carries a hump of temperature from left to right through a model with the upstream scheme. The wind is 10 m/s and the grid spacing 3 km. Four runs cover the same time with steps of 75, 150, 300 and 450 s. The thin line is the hump at the start, the thick line the result. In run A it is lower and wider, in run B it has kept its shape, in run C it has broken up into large swings above and below zero, and in run D it is lowest and widest. Click the run with the step of 450 s.
+drawing:
+```drawing
+size 400 316
+title The same hump after the same time in four model runs (thin line: the start)
+rect run-A 12 12 180 118 weight=1
+line 12 85 192 85 weight=1 dash
+pline 16,85 22,85 28,84 34,81 40,72 46,57 52,41 58,33 63,41 69,57 75,72 81,81 87,84 93,85 99,85 105,85 111,85 117,85 123,85 129,85 135,85 141,85 146,85 152,85 158,85 164,85 170,85 176,85 182,85 188,85 weight=1
+pline 16,85 22,85 28,85 34,85 40,85 46,85 52,85 58,85 63,85 69,85 75,85 81,84 87,83 93,81 99,77 105,72 111,66 117,60 123,56 129,55 135,56 141,60 146,66 152,72 158,77 164,81 170,83 176,84 182,85 188,85 weight=3 tone=blue
+text 22 25 "A" size=14
+rect run-B 208 12 180 118 weight=1
+line 208 85 388 85 weight=1 dash
+pline 212,85 218,85 224,84 230,81 236,72 242,57 248,41 254,33 259,41 265,57 271,72 277,81 283,84 289,85 295,85 301,85 307,85 313,85 319,85 325,85 331,85 337,85 342,85 348,85 354,85 360,85 366,85 372,85 378,85 384,85 weight=1
+pline 212,85 218,85 224,85 230,85 236,85 242,85 248,85 254,85 259,85 265,85 271,85 277,85 283,85 289,85 295,84 301,81 307,72 313,57 319,41 325,33 331,41 337,57 342,72 348,81 354,84 360,85 366,85 372,85 378,85 384,85 weight=3 tone=blue
+text 218 25 "B" size=14
+rect run-C 12 162 180 118 weight=1
+line 12 235 192 235 weight=1 dash
+pline 16,235 22,235 28,234 34,231 40,222 46,207 52,191 58,183 63,191 69,207 75,222 81,231 87,234 93,235 99,235 105,235 111,235 117,235 123,235 129,235 135,235 141,235 146,235 152,235 158,235 164,235 170,235 176,235 182,235 188,235 weight=1
+pline 16,235 22,235 28,235 34,235 40,235 46,235 52,235 58,235 63,234 69,238 75,244 81,226 87,197 93,236 99,278 105,278 111,187 117,167 123,167 129,183 135,219 141,232 146,235 152,235 158,235 164,235 170,235 176,235 182,235 188,235 weight=3 tone=blue
+text 22 175 "C" size=14
+rect run-D 208 162 180 118 weight=1
+line 208 235 388 235 weight=1 dash
+pline 212,235 218,235 224,234 230,231 236,222 242,207 248,191 254,183 259,191 265,207 271,222 277,231 283,234 289,235 295,235 301,235 307,235 313,235 319,235 325,235 331,235 337,235 342,235 348,235 354,235 360,235 366,235 372,235 378,235 384,235 weight=1
+pline 212,235 218,235 224,235 230,235 236,235 242,235 248,235 254,235 259,235 265,235 271,234 277,233 283,232 289,229 295,225 301,221 307,216 313,212 319,209 325,209 331,210 337,213 342,217 348,222 354,226 360,229 366,231 372,233 378,234 384,235 weight=3 tone=blue
+text 218 175 "D" size=14
+```
+answer: run-C
+hint: Compute the Courant number for each of the four steps.
+solution: The Courant numbers are 0.25, 0.5, 1.0 and 1.5. Only 450 s breaks the CFL condition, and only run C shows growing swings: in one step the air crosses one and a half boxes, but the scheme looks at the nearest box alone. Run B is the one with exactly one box per step, 300 s, which moves the hump without a change. A and D are stable but smear the hump, more so with the shorter step, because it has to be repeated more often. Too long a step fails loudly, too short a one costs time and detail.
+
+@quiz num
+prompt: For the invented valley station Lodden the statistics of ten winters give the lowest temperature of a night as $T = 1.5 + 0.92\,T_\mathrm{m} - 0.30\,(8 - N)$, where $T_\mathrm{m}$ is the model's value in °C and $N$ the cloud cover in eighths. For tonight the model has −3.0 °C and a cloud cover of 1 eighth. What does the equation give for the station, in °C to one decimal place?
+answer: -3.36
+check: 1.5 + 0.92 * (-3.0) - 0.30 * (8 - 1)
+tol: 0.1
+unit: °C
+hint: The last term is $0.30 \times 7$, and it is subtracted.
+solution: $T = 1.5 - 2.76 - 2.1 = -3.4$ °C. On a cloudy night with $N = 8$ the same model value would give −1.3 °C, warmer than the model. The equation has learned that the valley collects cold air on clear nights, which the model's coarse ground cannot show. This is model output statistics. It has to be fitted again whenever the model is changed, because the errors it corrects belong to one model.
+
+@quiz self
+prompt: A colleague says, "Our new regional model has boxes of 2 km, and the global model has boxes of 20 km. So for next Friday's storm, seven days from now, the regional model is the better guide." In about eight sentences answer the colleague. Say what boxes of 2 km improve and for which forecasts, what limits a forecast for a day a week ahead, where a regional model gets the air that flows in from outside its area, and what else the same computer time could buy. The time a storm needs to cross the region is about two days.
+hint: What does the regional model know about weather that is still outside its area today?
+hint: How does a small error of the start change within seven days?
+solution: Boxes of 2 km show mountains, coasts and valleys as they are, and the model can form its own thunderstorms and bands of snow. That is worth a great deal for the next day or two: how much rain falls on which slope, or when the sea breeze arrives. Friday's storm is another matter. Today it does not lie in our region, and all weather that reaches us in a week comes in through the borders of the regional model, from the global model that feeds them. So by Friday its large-scale flow is that of the global model, with finer detail drawn into it. If the global model puts the storm 400 km too far north, the regional one will show us a beautiful and wrong storm. What limits the forecast is the error of the start, which grows with time, and no grid removes it. A run with boxes ten times smaller costs a thousand times more or worse, and the same time would pay for many runs of a coarser model from different starts. Those would tell us how sure Friday's storm is. Let us use the ensemble now and the 2 km model from Wednesday on.
+rubric: Names what a fine grid improves: terrain, coasts, showers and bands in the first day or two.
+rubric: Explains that air from outside the area comes from the global model within a few days.
+rubric: Says that errors of the start grow and limit a forecast for a week ahead, whatever the grid.
+rubric: Mentions the cost and what it could buy instead, such as an ensemble.
