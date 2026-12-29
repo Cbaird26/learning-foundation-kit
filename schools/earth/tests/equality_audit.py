@@ -31,6 +31,7 @@ def val(s):
     try: return float(eval(s))
     except Exception: return None
 def last(s):   # size of the last printed place of a plain number
+    s=re.sub(r'\^(\d)(?!\d)',r'^{\1}',s)
     t=s.replace('{,}','').strip().rstrip('%\\').strip().replace('^\\circ','').strip()
     m=re.fullmatch(r'-?(\d+)(?:\.(\d+))?(?:\s*\\times\s*10\^\{(-?\d+)\})?',t)
     if not m: return None

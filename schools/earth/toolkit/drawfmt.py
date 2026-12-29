@@ -710,7 +710,8 @@ NAME = re.compile(r'(?:[A-Za-z]{1,2}\d?|\d{1,2}[A-Za-z]?)$')
 
 def name_labels(d):
     """Give each clickable region the box of the letter or number that names it, so that a click on the letter counts as a click on
-    the region: the text L names the region well-L (or well-l). Only when one region and one text in the drawing have that name."""
+    the region: the text L names the region well-L (or well-l), and the text "Star 3" or "old soil 2" the region star-3 or soil-2.
+    Only when one region and one text in the drawing have that name."""
     named, texts = {}, {}
     for s in d['shapes']:
         part = str(s.get('id') or '').split('-')
@@ -725,6 +726,23 @@ def name_labels(d):
             w = text_width(t['text'], size)
             x = t['x'] - (0 if anchor == 'start' else w / 2 if anchor == 'middle' else w)
             group[0]['lab'] = [_r(x - 3), _r(t['y'] - 0.8 * size - 3), _r(x + w + 3), _r(t['y'] + 0.12 * size + 3)]
+    # labels of several words
+    spoken = {}
+    whole = [s for s in d['shapes'] if s['k'] in CLICKABLE and '-' in str(s.get('id') or '')]
+    for t in d['shapes']:
+        words = re.findall(r'[a-z0-9.]+', t['text'].lower()) if t['k'] == 'text' and not t.get('rot') else []
+        if len(words) < 2:
+            continue
+        own = [s for s in whole if (lambda p: any(words[i:i + len(p)] == p for i in range(len(words))))(str(s['id']).lower().split('-'))]
+        if len(own) == 1:
+            spoken.setdefault(own[0]['id'], []).append((own[0], t))
+    for pairs in spoken.values():
+        if len(pairs) == 1 and not pairs[0][0].get('lab'):
+            s, t = pairs[0]
+            size, anchor = t.get('size', 13), t.get('anchor', 'start')
+            w = text_width(t['text'], size)
+            x = t['x'] - (0 if anchor == 'start' else w / 2 if anchor == 'middle' else w)
+            s['lab'] = [_r(x - 3), _r(t['y'] - 0.8 * size - 3), _r(x + w + 3), _r(t['y'] + 0.12 * size + 3)]
     return d
 
 

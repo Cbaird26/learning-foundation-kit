@@ -54,7 +54,7 @@
         header: ['Shale between', 'Thickness (m)', 'Time (million years)', 'Rate (m per million years)'], rows: names.map(function (n, i) { return [cap(n), fx(hs[i], 1), { v: dts[i], dp: 1 }, { v: v[i], dp: 1 }]; }),
         hints: ['The time is the difference between the ages of the two ash beds.', 'The rate is the thickness divided by the time.'],
         why: names.map(function (n, i) { return cap(n) + ': ' + tex(fx(ages[i], 1) + ' - ' + fx(ages[i + 1], 1) + ' = ' + fx(dts[i], 1)) + ' million years and ' + tex(fx(hs[i], 1) + '/' + fx(dts[i], 1) + ' = ' + fx(v[i], 1)) + ' m per million years.'; }).join(' ') +
-          ' The stretch between ' + names[slow] + ' is thin for its time. Either little mud came in, or beds are missing there and the section has a gap.',
+          ' The stretch between ' + names[slow] + ' is thin for its time. Either little mud came in and the section is condensed there, or beds are missing and it has a gap.',
         meta: { kind: kind, py: '[' + dts.map(function (d, i) { return ages[i] + ' - ' + ages[i + 1] + ', 1 / ((' + ages[i] + ' - ' + ages[i + 1] + ') / ' + hs[i] + ')'; }).join(', ') + ']' } });
     }
     // the age of a bed between two dated ones; the wrong ages: older upward, counted from the wrong ash bed, halfway whatever the height

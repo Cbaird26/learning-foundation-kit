@@ -120,7 +120,7 @@
         header: ['Layer', 'Thickness (m)', 'Hydraulic conductivity (m/day)', 'Share of the flow along the layers (%)', 'Share of the loss of head going down (%)'],
         rows: beds.map(function (x, i) { return [x.name[0].toUpperCase() + x.name.slice(1), fx(x.b, 1), String(x.K), { v: q[i], dp: 1, tol: 0.1 }, { v: dh[i], dp: 1, tol: 0.1 }]; }),
         hints: ['Along the layers all three share one gradient, so the flow in each goes as ' + tex('Kb') + '.', 'Going down, the same flow crosses all three, so the loss of head in each goes as ' + tex('b/K') + '.'],
-        why: 'Along the layers the products ' + tex('Kb') + ' are ' + Kb.map(function (x) { return String(roundTo(x, 2)); }).join(', ') + ' m²/day, ' + roundTo(sum(Kb), 2) + ' in all, and each share is its part of that. Going down, the ratios ' + tex('b/K') + ' are ' + bK.map(function (x) { return sg(x, 3); }).join(', ') + ' days, ' + sg(sum(bK), 3) + ' in all. The ' +
+        why: 'Along the layers the products ' + tex('Kb') + ' are ' + Kb.map(function (x) { return String(roundTo(x, 2)); }).join(', ') + ' m²/day, ' + roundTo(sum(Kb), 2) + ' in all, and each share is its part of that. Going down, the ratios ' + tex('b/K') + ' are ' + bK.map(function (x) { return sg(x, 4); }).join(', ') + ' days, ' + sg(sum(bK), 4) + ' in all. The ' +
           beds[most].name + ' leads the flow along the layers, and the ' + beds[slow].name + ' holds back the flow across them.',
         meta: { kind: kind, py: '(lambda K, b: [x for k, t in zip(K, b) for x in (100 * k * t / sum(b) / earth.effective_conductivity(K, b), 100 * t / k * earth.effective_conductivity(K, b, "across") / sum(b))])([' + beds.map(function (x) { return x.K; }).join(', ') + '], [' + beds.map(function (x) { return x.b; }).join(', ') + '])' } });
     }
@@ -161,7 +161,7 @@
       const T = r.step(150, 900, 10), ds = r.pick([[20, 60, 180], [10, 40, 160], [15, 60, 240], [25, 75, 225], [20, 100, 300], [30, 90, 270]]), R = r.pick([400, 500, 600, 800]), qs = r.pick([[600, 900], [800, 1200], [900, 1500], [1000, 1600], [1200, 1800], [1200, 2400], [1500, 2500]]);
       const s = function (Q, d) { return Q * Math.log(R / d) / (2 * Math.PI * T); };
       if (s(qs[0], ds[2]) < 0.15 || s(qs[1], ds[0]) > 6) again();
-      return tb({ prompt: 'A confined aquifer has a transmissivity of ' + T + ' m²/day. When a well in it is pumped until the levels no longer change, the drawdown fades to nothing ' + R + ' m away. Fill in the drawdown at three distances for two pumping rates, in meters to two decimal places.',
+      return tb({ prompt: 'A confined aquifer has a transmissivity of ' + T + ' m²/day. When a well in it is pumped until the levels no longer change, the drawdown fades to nothing ' + R + ' m away. Fill in the drawdown at three distances for two pumping rates, in meters to two decimal places, and round only at the end.',
         header: ['Distance from the well', 'Drawdown at ' + s9N(qs[0]) + ' m³/day (m)', 'Drawdown at ' + s9N(qs[1]) + ' m³/day (m)'],
         rows: ds.map(function (d) { return [d + ' m', { v: s(qs[0], d), dp: 2, tol: 0.01 }, { v: s(qs[1], d), dp: 2, tol: 0.01 }]; }),
         hints: ['Use the edge, where the drawdown is zero, as the second distance.', 'At steady flow ' + tex('s = \\dfrac{Q}{2\\pi T}\\ln\\dfrac{R}{r}') + ', with ' + tex('R') + ' the distance to that edge.'],

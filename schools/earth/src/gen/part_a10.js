@@ -39,6 +39,7 @@
       if (r.int(0, 1)) {
         const q = r.pick(a10Salts), c = q[1], t = r.step.apply(null, q[3]), S = a10Four(1.35e21 * c * 1e-6), F = 1.35e21 * c * 1e-6 / (t * 1e6);
         a10Same(tsg(S / (t * 1e6), 3), tsg(F, 3));
+        if (Math.abs(F / 1.23e12 - 1) < 0.03) again();                                              // the prompt shows this number as an example of typing
         return num({ prompt: 'Seawater holds ' + a10N(c) + ' µmol/kg of ' + q[0] + ', and the ocean has a mass of ' + tex('1.35\\times10^{21}') + ' kg. All sources and all ways out taken together, the residence time of ' + q[0] + ' is about ' + a10V(t) + ' million years. Take this figure as exact and the ocean as in a steady state. How much ' + q[0] + ' do rivers, hot springs and all other sources bring to the sea in a year? Answer in moles to three significant figures. Type a power of ten as 1.23e12.',
           answer: F, sf: 3, unit: 'mol', hints: hints,
           why: 'The stock is ' + tex('1.35\\times10^{21} \\times ' + a10M(c) + '\\times10^{-6} = ' + tsg(S, 4)) + ' mol, and ' + tex('\\dfrac{' + tsg(S, 4) + '}{' + a10M(t * 1e6) + '} = ' + tsg(F, 3)) + ' mol a year. As much leaves the water every year, into minerals and mud, or the sea would not stay as it is.',
@@ -46,6 +47,7 @@
       }
       const W = r.step(0.6, 5, 0.1), c = r.step(18, 110, 1), t = r.step(4, 24, 0.5), S = a10Four(W * 1e16 * c * 1e-6), F = W * 1e10 * c / t;
       a10Same(tsg(S / t, 3), tsg(F, 3));
+      if (Math.abs(F / 1.23e12 - 1) < 0.03) again();
       return num({ prompt: 'An invented inland sea holds ' + tex(fx(W, 1) + '\\times10^{16}') + ' kg of water with ' + c + ' µmol/kg of dissolved silicon. On average silicon stays dissolved there for ' + a10V(t) + ' years before diatoms build it into their shells and carry it to the bottom. The sea is in a steady state. How much dissolved silicon comes in every year? Answer in moles to three significant figures. Type a power of ten as 1.23e12.',
         answer: F, sf: 3, unit: 'mol', hints: hints,
         why: 'The stock is ' + tex(fx(W, 1) + '\\times10^{16} \\times ' + c + '\\times10^{-6} = ' + tsg(S, 4)) + ' mol, and ' + tex('\\dfrac{' + tsg(S, 4) + '}{' + a10W(t) + '} = ' + tsg(F, 3)) + ' mol a year. ' + (t < 12 ? 'A stay this short means that a dam on a large river would soon be felt in the whole sea.' : 'The same concentration with half the residence time would mean twice the supply.'),

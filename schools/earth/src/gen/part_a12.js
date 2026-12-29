@@ -93,14 +93,14 @@
       const g = r.step(0.4, 0.9, 0.05), up = r.step(110, 160, 5), dT = r.step(0.6, 2.8, 0.1), zm = r.step(2100, 3300, 10), start = 'On a glacier the balance grows by ' + fx(g, 2) + ' m of water for every 100 m of height, from its lowest point to its highest. Such a glacier is in balance when the equilibrium line lies at its mean height, ' + a12N(zm) + ' m. ';
       if (r.int(0, 1)) {
         const h = roundTo(up * dT, 1), b = -g * h / 100;
-        if (b < -2.6) again();
+        if (b < -2.6 || Math.abs(dT + b) < 0.05) again();
         return num({ prompt: start + 'Then the climate warms by ' + fx(dT, 1) + ' °C, and the equilibrium line rises by ' + up + ' m for each degree. How much does the glacier lose or gain in a year now, averaged over its area, as long as its shape has not changed? Answer in meters of water to two decimal places, with a minus sign for a loss.',
           answer: b, dp: 2, tol: 0.01, unit: a12We, hints: ['Where is the equilibrium line now, compared with the mean height of the glacier?', 'With an even gradient the balance of the whole glacier is the balance at its mean height.'],
           why: 'The line rises by ' + tex(fx(dT, 1) + ' \\times ' + up + ' = ' + fx(h, h % 1 ? 1 : 0)) + ' m, so the mean height now lies that far below it, and the balance there is ' + tex('-\\dfrac{' + fx(h, h % 1 ? 1 : 0) + '}{100} \\times ' + fx(g, 2) + ' = ' + fx(b, 2)) + ' m of water a year. The glacier can find a new balance only by losing its low parts until its mean height has risen as far as the line.',
           meta: { kind: kind, py: g + ' / 100 * ((' + zm + ') - (' + zm + ' + ' + up + ' * ' + dT + '))' } });
       }
       const b = roundTo(-g * up * dT / 100, 2), h = roundTo(-100 * b / g, 1), t = -100 * b / g / up;
-      if (b < -2.6) again();
+      if (b < -2.6 || Math.abs(t + b) < 0.16) again();                                        // the warming must not be the same number as the loss
       a12Same(fx(h / up, 1), fx(t, 1));
       return num({ prompt: start + 'In recent years it has lost ' + fx(-b, 2) + ' m of water a year, averaged over its area, although its shape has hardly changed. The equilibrium line rises by ' + up + ' m for each degree of warming. What warming would explain the loss, if the snowfall is the same as before? Answer in °C to one decimal place.',
         answer: t, dp: 1, tol: 0.1, unit: '°C', hints: ['How far above the mean height must the equilibrium line lie to give this loss?', 'With an even gradient the balance of the whole glacier is the balance at its mean height. Find the height that goes with the loss, then the degrees.'],
@@ -278,7 +278,7 @@
     if (kind === 'abrupt warming') {
       if (r.int(0, 1)) {
         const l = r.step(5.4, 8, 0.1), dT = r.step(15, 22, 0.5), j = r.step(2.4, 4.6, 0.1), s = roundTo(l / dT, 4), T = j * dT / l;
-        if (T > 16) again();
+        if (T > 16 || Math.abs(T - l) < 0.16) again();
         a12Same(fx(j / s, 1), fx(T, 1));
         return num({ prompt: 'In an invented ice core from a northern ice sheet, ice from the coldest part of the ice age is ' + fx(l, 1) + '‰ lower in ' + a12Iso[0].s + ' than the snow of today. The temperature measured down the borehole still remembers that time, and it shows that the site was ' + fx(dT, 1) + ' °C colder. In another part of the core ' + a12Iso[0].s + ' jumps up by ' + fx(j, 1) + '‰ within a few decades. How large was this warming, by the slope that the borehole gives? Answer in °C to one decimal place.',
           answer: T, dp: 1, tol: 0.1, unit: '°C', hints: ['The ice age gives one pair of numbers that belong together, a change of the isotopes and a change of temperature.', 'Find the slope in ‰ for each degree from that pair, then divide the jump by it.'],
@@ -286,7 +286,7 @@
           meta: { kind: kind, py: j + ' / ' + l + ' * ' + dT } });
       }
       const j = r.step(2.4, 4.6, 0.1), kt = r.step(0.3, 0.42, 0.01), th = r.step(1.5, 4.5, 0.5), n = r.step(20, 60, 2), L = roundTo(th * n / 100, 2), yr = L * 100 / th, T = j / kt, R = T / yr * 10, t2 = roundTo(T, 2);
-      if (Math.abs(yr - Math.round(yr)) > 1e-6 || R < 1.2 || R > 5) again();
+      if (Math.abs(yr - Math.round(yr)) > 1e-6 || R < 1.2 || R > 5 || Math.abs(R - j) < 0.16) again();
       a12Same(fx(t2 / yr * 10, 1), fx(R, 1));
       return num({ prompt: 'In an invented ice core from a northern ice sheet ' + a12Iso[0].s + ' rises by ' + fx(j, 1) + '‰ over ' + fx(L, 2) + ' m of ice, at the end of a cold spell. The yearly layers are ' + fx(th, 1) + ' cm thick there. For this core a change of ' + fx(kt, 2) + '‰ stands for 1 °C. How fast did the site warm? Answer in °C for each ten years, to one decimal place.',
         answer: R, dp: 1, tol: 0.1, unit: '°C', hints: ['Two questions hide in this one: how large was the warming, and how many years did it take?', 'Divide the rise by the slope, and the length of ice by the thickness of a year.'],

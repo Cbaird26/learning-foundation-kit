@@ -105,7 +105,7 @@
     if (kind === 'sensitivity from data') {
       if (r.int(0, 1)) {
         const F = r.step(1.8, 3.2, 0.1), N = r.step(0.4, 1, 0.05), T = r.step(0.8, 1.6, 0.05), lam = (F - N) / T, S = 3.93 / lam, l3 = roundTo(lam, 3);
-        if (S < 1.8 || S > 5.5) again();
+        if (S < 1.8 || S > 5.5 || [F, N, T].some(function (x) { return Math.abs(x - S) < 0.16; })) again();                 // no printed figure may pass for the answer
         a11Same(fx(3.93 / l3, 1), fx(S, 1));
         return num({ prompt: a11Bal + 'Over an invented century the forcing grew by ' + fx(F, 1) + ' W/m², the surface warmed by ' + fx(T, 2) + ' °C, and floats in the ocean show that the heat flow into the planet grew by ' + fx(N, 2) + ' W/m². The forcing of doubled ' + tex('\\mathrm{CO_2}') + ' is 3.93 W/m². What warming do these numbers give for a doubling, once the planet is in balance? Answer in °C to one decimal place.',
           answer: S, dp: 1, tol: 0.1, unit: '°C', hints: ['The heat that still flows in has not been answered by the warming yet. How much of the forcing has?', tex('\\lambda = \\dfrac{\\Delta F - \\Delta N}{\\Delta T}') + '. Divide the forcing of a doubling by it.'],
@@ -113,7 +113,7 @@
           meta: { kind: kind, py: '3.93 * ' + T + ' / (' + F + ' - ' + N + ')' } });
       }
       const lam0 = r.step(0.75, 1.7, 0.01), F0 = r.step(6.4, 8.4, 0.1), T1 = r.step(2, 3.4, 0.1), T2 = roundTo(T1 + r.step(1.1, 2.4, 0.1), 1), N1 = roundTo(F0 - lam0 * T1, 2), N2 = roundTo(F0 - lam0 * T2, 2), lam = (N1 - N2) / (T2 - T1), all = T2 + N2 / lam, S = all / 2, l3 = roundTo(lam, 3);
-      if (N2 < 0.5 || S > 5.6) again();
+      if (N2 < 0.5 || S > 5.6 || [T1, T2, T2 / 2, N1, N2].some(function (x) { return Math.abs(x - S) < 0.16; })) again();
       a11Same(fx((T2 + roundTo(N2 / l3, 2)) / 2, 1), fx(S, 1));
       return num({ prompt: a11Bal + 'In a run of a climate model the ' + tex('\\mathrm{CO_2}') + ' in the air is made four times as large at once and then held. Averaged over the first ten years, the surface is ' + fx(T1, 1) + ' °C warmer and ' + tex('N') + ' is ' + fx(N1, 2) + ' W/m². Averaged over the last thirty years of the run, these are ' + fx(T2, 1) + ' °C and ' + fx(N2, 2) + ' W/m². Suppose that ' + a11Lam + ' stays the same. Four times the gas is two doublings, so half of the final warming is the warming for one doubling. How large is that? Answer in °C to one decimal place.',
         answer: S, dp: 1, tol: 0.1, unit: '°C', hints: ['On a graph of ' + tex('N') + ' against ' + tex('T') + ' the run moves along a straight line with the slope ' + tex('-\\lambda') + '. Where does the line reach ' + tex('N = 0') + '?', tex('\\lambda = \\dfrac{N_1 - N_2}{T_2 - T_1}') + ', and from the second point the surface still has to warm by ' + tex('N_2/\\lambda') + '.'],
