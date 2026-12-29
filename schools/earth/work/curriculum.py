@@ -179,7 +179,7 @@ MIT_520 = ('MIT OpenCourseWare 12.520 Geodynamics (Fall 2006)', 'https://ocw.mit
 MIT_510 = ('MIT OpenCourseWare 12.510 Introduction to Seismology (Spring 2010)', 'https://ocw.mit.edu/courses/12-510-introduction-to-seismology-spring-2010/')
 NOAA_PALEO = ('NOAA National Centers for Environmental Information: Paleoclimatology (free)', 'https://www.ncei.noaa.gov/products/paleoclimatology')
 EVENSEN = ('Evensen, Vossepoel and van Leeuwen: Data Assimilation Fundamentals (2022, open access)', 'https://link.springer.com/book/10.1007/978-3-030-96709-3')
-OBAS = ('National Academies: On Being a Scientist, 3rd edition (free to read online)', 'https://nap.nationalacademies.org/catalog/12192/on-being-a-scientist-a-guide-to-responsible-conduct-in')
+OBAS = ('National Academies: On Being a Scientist, a Guide to the Responsible and Ethical Conduct of Research (the online edition, which replaces the third edition of 2009)', 'https://nap.nationalacademies.org/pubs/29488/')
 ASBOG = ('National Association of State Boards of Geology (ASBOG): the blueprints of the two national exams and the candidate handbook', 'https://asbog.org/documents/blueprints.php')
 USGS_FIELD = ('U.S. Geological Survey: National Geologic Map Database, with map standards and symbols (free)', 'https://ngmdb.usgs.gov/')
 

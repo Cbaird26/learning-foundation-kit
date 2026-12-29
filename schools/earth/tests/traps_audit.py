@@ -6,6 +6,9 @@ in the solution's sentences that speak of a mistake for numbers inside the toler
 always a defect (the sentence may repeat the right answer): read it, then narrow the tolerance, ask for another figure, or change
 the numbers of the problem so that the mistake lands outside.
 
+It also reads the prompts of number and worksheet questions for an example of how to type an answer ("Type 1.5e-1 for 0.15") that
+is one of the answers.
+
 usage: python3 tests/traps_audit.py [CODE ...]      (no arguments: every course written for this school)"""
 import glob
 import json
@@ -26,10 +29,13 @@ def value(s):
         return None
 
 
-def items(text):
+TYPED = re.compile(r'\b(?:[Tt]ype|[Ww]rite|[Ee]nter|such as|like)\s+`?(-?\d[\d,]*(?:\.\d+)?(?:[eE]-?\d+)?)')
+
+
+def items(text, kinds=(' num',)):
     parts = re.split(r'(?m)^(@\w+(?: \w+)?)\s*$', text)
     for sec, body in zip(parts[1::2], parts[2::2]):
-        if not sec.endswith(' num'):
+        if not sec.endswith(kinds):
             continue
         fields, k = {}, None
         for line in body.split('\n'):
@@ -48,7 +54,20 @@ def main(codes):
     n = hits = 0
     for code in codes:
         for path in sorted(glob.glob(os.path.join(ROOT, 'content', code, '*.txt'))):
-            for f in items(open(path, encoding='utf-8').read()):
+            text = open(path, encoding='utf-8').read()
+            for f in items(text, (' num', ' table')):
+                keys = []
+                for t in f.get('answer', [])[:1] + re.findall(r'\{\{([^{}]+)\}\}', ' '.join(f.get('cells', []))):
+                    try:
+                        keys.append(float(t.replace(',', '').strip()))
+                    except ValueError:
+                        pass
+                for t in TYPED.findall(' '.join(f.get('prompt', []))):
+                    v = float(t.replace(',', ''))
+                    if any(k and abs(v / k - 1) < 0.002 for k in keys):
+                        hits += 1
+                        print('%s %s: the prompt gives an answer away as an example of typing: %s' % (code, os.path.basename(path)[:-4], t))
+            for f in items(text):
                 try:
                     a = float(f['answer'][0].strip())
                 except (KeyError, ValueError):

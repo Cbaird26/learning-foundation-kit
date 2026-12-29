@@ -38,7 +38,7 @@
     }
     if (kind === 'rate') {
       const b = r.pick(c2Beds), dt = r.step.apply(null, b[2]), top = r.step.apply(null, b[3]), low = roundTo(top + dt, 1), h = roundTo(r.step.apply(null, b[1]) * dt, 1), v = h / dt, cm = r.int(0, 1) === 1;
-      return num({ prompt: 'Two beds of volcanic ash in a cliff of ' + b[0] + ' have been dated. The lower one is ' + fx(low, 1) + ' million years old, the upper one is ' + fx(top, 1) + ' million years old, and ' + fx(h, 1) + ' m of rock lies between them. How fast, on average, did the section pile up? ' +
+      return num({ prompt: 'Two beds of volcanic ash in a ' + (h > 120 ? 'thick section' : 'cliff') + ' of ' + b[0] + ' have been dated. The lower one is ' + fx(low, 1) + ' million years old, the upper one is ' + fx(top, 1) + ' million years old, and ' + fx(h, 1) + ' m of rock lies between them. How fast, on average, did the section pile up? ' +
         (cm ? 'Answer in centimeters per thousand years, to two decimal places.' : 'Answer in meters per million years, to one decimal place.'),
         answer: cm ? v / 10 : v, dp: cm ? 2 : 1, unit: cm ? 'cm per thousand years' : 'm per million years', hints: ['How long did it take for the rock between the two ash beds to be laid down?', cm ? 'Divide the thickness by the time. One meter in a million years is 0.1 cm in a thousand years.' : 'Divide the thickness by that time.'],
         why: tex('\\dfrac{' + c2M(h, 1) + '}{' + fx(low, 1) + ' - ' + fx(top, 1) + '} = ' + fx(v, 1)) + ' m per million years' + (cm ? ', or ' + fx(v / 10, 2) + ' cm in a thousand years' : '') + '. It is a rate for rock. The sediment was thicker before later beds pressed the water out of it.',
@@ -50,7 +50,7 @@
       if (v.some(function (x) { const u = 10 * x; return Math.abs(u - Math.floor(u) - 0.5) < 0.03; }) || hs.some(function (h) { return h < 1.5; })) again();
       const ages = [t0]; dts.forEach(function (d, i) { ages.push(roundTo(ages[i] - d, 1)); });
       const names = ['ash 1 and ash 2', 'ash 2 and ash 3', 'ash 3 and ash 4'], cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
-      return tb({ prompt: 'Four beds of volcanic ash lie in a cliff of shale, with ash 1 at the bottom and ash 4 at the top. They are ' + fx(ages[0], 1) + ', ' + fx(ages[1], 1) + ', ' + fx(ages[2], 1) + ' and ' + fx(ages[3], 1) + ' million years old, in that order. Find how long each stretch of shale took and how fast it piled up, each to one decimal place.',
+      return tb({ prompt: 'Four beds of volcanic ash lie in a section of shale, with ash 1 at the bottom and ash 4 at the top. They are ' + fx(ages[0], 1) + ', ' + fx(ages[1], 1) + ', ' + fx(ages[2], 1) + ' and ' + fx(ages[3], 1) + ' million years old, in that order. Find how long each stretch of shale took and how fast it piled up, each to one decimal place.',
         header: ['Shale between', 'Thickness (m)', 'Time (million years)', 'Rate (m per million years)'], rows: names.map(function (n, i) { return [cap(n), fx(hs[i], 1), { v: dts[i], dp: 1 }, { v: v[i], dp: 1 }]; }),
         hints: ['The time is the difference between the ages of the two ash beds.', 'The rate is the thickness divided by the time.'],
         why: names.map(function (n, i) { return cap(n) + ': ' + tex(fx(ages[i], 1) + ' - ' + fx(ages[i + 1], 1) + ' = ' + fx(dts[i], 1)) + ' million years and ' + tex(fx(hs[i], 1) + '/' + fx(dts[i], 1) + ' = ' + fx(v[i], 1)) + ' m per million years.'; }).join(' ') +
@@ -59,7 +59,7 @@
     }
     // the age of a bed between two dated ones; the wrong ages: older upward, counted from the wrong ash bed, halfway whatever the height
     const top = r.step(2.4, 20, 0.1), dt = r.step(2, 14, 0.1), low = roundTo(top + dt, 1), h = r.int(24, 160), x = r.int(4, h - 4), part = x / h, vals = [low - part * dt, low + part * dt, top + part * dt, (low + top) / 2];
-    if (part < 0.12 || part > 0.88 || dt < 0.2 * low || !spread(vals, 0.05)) again();
+    if (part < 0.12 || part > 0.88 || dt < 0.2 * low || h / dt < 8 || !spread(vals, 0.05)) again();      // slower than 8 m in a million years would itself point to a gap
     const what = r.pick(['mammal teeth', 'fossil leaves', 'turtle bones', 'fish scales']), rock = r.pick(['mudstone', 'shale', 'siltstone']), say = function (a) { return 'About ' + fx(a, 1) + ' million years'; };
     return mc(r, { prompt: 'Two beds of volcanic ash lie ' + h + ' m apart in a cliff of ' + rock + '. The lower one is ' + fx(low, 1) + ' million years old and the upper one is ' + fx(top, 1) + ' million years old. A bed with ' + what + ' lies ' + x + ' m above the lower ash. If the section piled up at a steady rate, how old is the bed with the ' + what + '?',
       right: say(vals[0]), wrong: vals.slice(1).map(say), hints: ['Is the bed older or younger than the lower ash?', 'Find how long one meter took, and count upward from the lower ash.'],

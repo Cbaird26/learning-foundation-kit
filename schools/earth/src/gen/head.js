@@ -154,17 +154,17 @@
   }
   // a worksheet. rows: arrays of cells, each a text or {v: number, dp} for a blank graded to dp decimal places
   function tb(o) {
-    const grid = [], answer = [], tols = [];
+    const grid = [], answer = [], tols = [], decs = [];
     o.rows.forEach(function (row) {
       grid.push(row.map(function (c) {
         if (c !== null && typeof c === 'object') {
-          answer.push(roundTo(c.v, c.dp == null ? 2 : c.dp)); tols.push(c.tol != null ? c.tol : half(c.dp == null ? 2 : c.dp));
+          answer.push(roundTo(c.v, c.dp == null ? 2 : c.dp)); tols.push(c.tol != null ? c.tol : half(c.dp == null ? 2 : c.dp)); decs.push(c.dp == null ? null : Math.max(0, c.dp));
           return { k: answer.length - 1 };
         }
         return { t: String(c) };
       }));
     });
-    return { type: 'table', prompt: o.prompt, header: o.header, grid: grid, answer: answer, tols: tols, hints: o.hints, solution: o.why, $m: o.meta };
+    return { type: 'table', prompt: o.prompt, header: o.header, grid: grid, answer: answer, tols: tols, decs: decs, hints: o.hints, solution: o.why, $m: o.meta };
   }
   // multiple choice: the right choice and exactly three wrong ones, shuffled
   function mc(r, o) {

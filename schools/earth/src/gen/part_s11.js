@@ -34,7 +34,7 @@
   const s11Cuts = [
     ['copper', [0.20, 0.25, 0.30], [0.15, 0.20, 0.25], [60, 240, 10], [50, 260, 10], [0.12, 0.38, 0.01], 2],
     ['nickel', [0.80, 0.90, 1.00], [0.30, 0.40, 0.50], [30, 140, 10], [30, 160, 10], [0.15, 0.45, 0.01], 2],
-    ['zinc', [2, 2.5, 3], [2, 2.5, 3], [8, 40, 1], [7, 44, 1], [1.5, 4.8, 0.1], 1]
+    ['zinc', [2, 2.5, 3], [2, 2.5, 3], [8, 40, 1], [10, 44, 1], [1.5, 4.8, 0.1], 1]
   ];
 
   G['S11-01'] = function (r) {
@@ -88,16 +88,18 @@
           '%. The higher cutoff gives up ' + fx(100 * Mb / M1, 0) + '% of the metal and spares the mill ' + fx(100 * Tb / T1, 0) + '% of the rock.',
         meta: { kind: kind, py: '(lambda T, g, U, h: [T * g / 0.1, U * h / 0.1, T - U, (T * g - U * h) / (T - U), (T * g - U * h) / 0.1])(' + [T1, g1, T2, g2].join(', ') + ')' } });
     }
-    // the winner comes first; then the largest body, the richest one, and the one with the most metal in the ground, half of which the mill loses
-    const q = r.pick([['copper', 1, 1, 2], ['nickel', 0.5, 1.5, 2], ['zinc', 0.35, 6, 1]]), body = function (T, g, rec) { return { T: Math.max(2, Math.round(T * q[1])), g: roundTo(g * q[2], q[3]), rec: rec }; }, T0 = r.int(36, 90), g0 = r.step(0.70, 1.15, 0.01), k = r.pick([r.step(0.6, 0.85, 0.05), r.step(1.15, 1.6, 0.05)]);
-    const four = [body(T0, g0, r.int(85, 92)), body(T0 * r.step(2, 3.2, 0.1), g0 * r.step(0.24, 0.38, 0.01), r.int(83, 90)), body(T0 * r.step(0.16, 0.3, 0.01), g0 * r.step(2.2, 3.2, 0.1), r.int(87, 93)), body(T0 * k, g0 * r.step(1.12, 1.4, 0.02) / k, r.int(44, 60))];
-    const held = four.map(function (x) { return 10 * x.T * x.g; }), out = four.map(function (x, i) { return held[i] * x.rec / 100; }), w = four[0], big = four[1], rich = four[2], lost = four[3];
-    if (out.slice(1).some(function (x) { return x > 0.86 * out[0] || x < 0.4 * out[0]; }) || held[3] < 1.05 * held[0] || held[1] > 0.97 * held[3] || held[2] > 0.97 * held[3] || lost.T > 0.85 * big.T || lost.g > 0.9 * rich.g) again();
-    const say = function (x) { return s11N(x.T) + ' million tonnes at ' + fx(x.g, q[3]) + '% ' + q[0] + ', with ' + x.rec + '% recovered'; };
+    // a body between the others, the largest one, the richest one, and one with the most metal in the ground, half of which the mill loses. Any of the first three
+    // may yield the most; when the one between loses, it has the best recovery
+    const q = r.pick([['copper', 1, 1, 2, 3.6], ['nickel', 0.5, 1.25, 2, 4], ['zinc', 0.35, 5, 1, 16]]), win = r.int(0, 2), body = function (T, g, rec) { return { T: Math.max(2, Math.round(T * q[1])), g: roundTo(g * q[2], q[3]), rec: rec }; }, T0 = r.int(36, 90), g0 = r.step(0.70, 1.15, 0.01), k = r.pick([r.step(0.6, 0.85, 0.05), r.step(1.15, 1.6, 0.05)]);
+    const four = [body(T0, g0, win === 0 ? r.int(85, 92) : r.int(94, 97)), body(T0 * r.step(2, 3.2, 0.1), g0 * (win === 1 ? r.step(0.5, 0.7, 0.01) : r.step(0.24, 0.38, 0.01)), r.int(83, 90)), body(T0 * [r.step(0.17, 0.3, 0.01), r.step(0.24, 0.42, 0.01), r.step(0.46, 0.66, 0.01)][win], g0 * r.step(2.2, 3.2, 0.1), r.int(87, 93))];
+    const w = four[win], big = four[1], rich = four[2], lost = body(T0 * k, w.T * w.g / (q[1] * q[2] * T0) * r.step(1.12, 1.4, 0.02) / k, r.int(44, 60)), all = four.concat([lost]), held = all.map(function (x) { return 10 * x.T * x.g; }), out = all.map(function (x, i) { return held[i] * x.rec / 100; });
+    if (out.some(function (x, i) { return i !== win && (x > 0.86 * out[win] || x < 0.4 * out[win]); }) || held[3] < 1.05 * Math.max(held[0], held[1], held[2]) || lost.T > 0.85 * big.T || lost.g > 0.9 * rich.g || rich.g > q[4]) again();
+    const say = function (x) { return s11N(x.T) + ' million tonnes at ' + fx(x.g, q[3]) + '% ' + q[0] + ', with ' + x.rec + '% recovered'; }, about = function (i) { return 'about ' + s11S(out[i], 2) + ' thousand'; };
+    const one = win === 1 ? 'The richest deposit yields ' + about(2) + ' because it is small' : 'The largest deposit yields ' + about(1) + ' because its grade is low', two = win === 0 ? 'the richest ' + about(2) + ' because it is small' : 'the one with the best recovery, ' + four[0].rec + '%, ' + about(0);
     return mc(r, { prompt: 'Four invented ' + q[0] + ' deposits have been drilled and tested. For each, the choices give the tonnage, the mean grade and the share of the ' + q[0] + ' that a mill can recover from its ore. If each deposit were mined out completely, which one would yield the most ' + q[0] + '?',
-      right: say(w), wrong: [say(big), say(rich), say(lost)],
+      right: say(w), wrong: all.filter(function (x) { return x !== w; }).map(say),
       hints: ['Tonnage, grade and recovery all count. None of them decides alone.', 'Multiply the three numbers for each deposit and compare the products.'],
-      why: tex(s11T(1000 * w.T) + ' \\times ' + fx(w.g / 100, q[3] + 2) + ' \\times ' + fx(w.rec / 100, 2) + ' = ' + s11Sm(out[0], 2)) + ' thousand tonnes. The largest deposit yields about ' + s11S(out[1], 2) + ' thousand because its grade is low, and the richest about ' + s11S(out[2], 2) + ' thousand because it is small. The one with ' + lost.rec + '% recovery has the most ' + q[0] + ' in the ground, ' + s11S(held[3], 2) + ' thousand tonnes, but gives up only about ' + s11S(out[3], 2) + ' thousand.',
+      why: tex(s11T(1000 * w.T) + ' \\times ' + fx(w.g / 100, q[3] + 2) + ' \\times ' + fx(w.rec / 100, 2) + ' = ' + s11Sm(out[win], 2)) + ' thousand tonnes. ' + one + ', and ' + two + '. The one with ' + lost.rec + '% recovery has the most ' + q[0] + ' in the ground, ' + s11S(held[3], 2) + ' thousand tonnes, but gives up only ' + about(3) + '.',
       meta: { kind: kind } });
   };
 
@@ -122,7 +124,7 @@
         s11Same(tsg(N / H * roundTo(H, 1), 3), tsg(N, 3));
         return num({ prompt: 'The trap of an invented oil field is ' + q[0] + '. Oil lies under ' + s11N(A0) + ' acres of land. ' + (net ? 'The oil zone is ' + col + ' ft thick on average, but only ' + fx(100 * ng, 0) + '% of it is reservoir rock and the rest is tight. The reservoir rock ' : 'The reservoir rock is ' + h + ' ft thick on average, ') + rock + barrels + 'How much oil is in place? Answer in million stock-tank barrels, to three significant figures.',
           answer: N, sf: 3, unit: 'million barrels', hints: ['Start from the volume of the reservoir rock in acre-feet, then keep only the part of it that is oil.', s11Oil + ', with ' + tex('A') + ' in acres and ' + tex('h') + ' in feet of reservoir rock.'],
-          why: (net ? 'The reservoir rock is ' + tex(col + ' \\times ' + fx(ng, 2) + ' = ' + fx(H, 1)) + ' ft thick. ' : '') + tex('N = \\dfrac{7{,}758 \\times ' + s11T(A0) + ' \\times ' + (net ? fx(H, 1) : h) + ' \\times ' + fx(p, 2) + ' \\times (1 - ' + fx(Sw, 2) + ')}{' + fx(B, 2) + '} = ' + tsg(N * 1e6, 3)) + ' barrels, or ' + sg(N, 3) + ' million. Dividing by the volume factor counts the oil as it is at the surface, where it has shrunk by losing gas. Only a part of it, the recovery factor, can ever be brought up.',
+          why: (net ? 'The reservoir rock is ' + tex(col + ' \\times ' + fx(ng, 2) + ' = ' + fx(H, 1)) + ' ft thick. ' : '') + tex('N = \\dfrac{7{,}758 \\times ' + s11T(A0) + ' \\times ' + (net ? fx(H, 1) : h) + ' \\times ' + fx(p, 2) + ' \\times (1 - ' + fx(Sw, 2) + ')}{' + fx(B, 2) + '} = ' + tsg(N * 1e6, 3)) + ' barrels, or ' + sg(N, 3) + ' million. In the reservoir the same oil takes up ' + sg(N * B, 3) + ' million barrels: it shrinks on the way up, as gas leaves it.',
           meta: { kind: kind, py: 'earth.oil_in_place(' + A0 + ', ' + (net ? col + ' * ' + ng : h) + ', ' + p + ', ' + Sw + ', ' + B + ') / 1e6' } });
       }
       const RF = r.step(0.16, 0.42, 0.01), per = 7758 * h * p * (1 - Sw) / B, Np = Number((per * A0 * RF / 1e6).toPrecision(3)), pay = r.int(0, 1) === 1;
@@ -203,23 +205,22 @@
     ['A mine for road salt', 'salt', [150, 420, 10], [18, 32, 0.5], [6, 22, 0.5], [6, 10, 1]]
   ];
   const s11Npv = function (rate, flows) { return flows.reduce(function (s, c, t) { return s + c / Math.pow(1 + rate / 100, t); }, 0); };
-  const s11P = function (x, d) { return x < 0 ? '(' + fx(x, d) + ')' : fx(x, d); };               // a negative number inside a sum
-  const s11M = function (x, d) { return fx(x, d).replace('-', '−'); };                            // and in text, with a true minus sign
+  const s11M = function (x, d) { return fx(x, d).replace('-', '−'); };                            // a number in text, with a true minus sign
   const s11Num = ['zero', 'one', 'two', 'three', 'four', 'five'];
 
   G['S11-12'] = function (r) {
     const kind = r.pick(['net present value', 'closure fund', 'year by year', 'lowest price', 'two plans']), i = r.int(6, 14);
     if (kind === 'net present value') {
-      const q = r.pick(s11Plans), I = r.step.apply(null, q[1]), n = r.step.apply(null, q[2]), C = roundTo(I / n * r.step(1.05, 1.75, 0.05), 1), X = roundTo(I * r.step(0.04, 0.16, 0.02), 1), flows = [-I];
+      const q = r.pick(s11Plans), I = r.step.apply(null, q[1]), n = r.step.apply(null, q[2]), C = roundTo(I / n * r.step(1.05, 1.75, 0.05), 1), X = roundTo(I * r.step(0.04, 0.16, 0.02), 1), flows = [-I], dp = I < 10 ? 2 : 1;
       for (let t = 1; t <= n; t++) flows.push(C);
-      const pv = s11Npv(i, flows.concat()) + I, close = X / Math.pow(1 + i / 100, n), V = pv - close - I, plain = n * C - X - I;
+      const pv = s11Npv(i, flows) + I, close = X / Math.pow(1 + i / 100, n), V = pv - close - I, plain = n * C - X - I;
       const now = [1, 2, 3, 4, 5].slice(0, n).map(function (t) { return roundTo(C / Math.pow(1 + i / 100, t), 2); });
-      if (Math.abs(V) < 0.25 || X < 0.1 || plain < 0.3) again();
+      if (Math.abs(V) < (dp === 2 ? 0.2 : 0.95) || X < 0.1 || plain < 0.3) again();
       s11Same(fx(s11Add(now), 2), fx(pv, 2));
-      s11Same(fx(roundTo(pv, 2) - roundTo(close, 2) - I, 1), fx(V, 1));
-      return num({ prompt: 'An invented company plans ' + q[0] + '. It costs ' + fx(I, 1) + ' million dollars now. After all running costs it brings in ' + fx(C, 1) + ' million dollars at the end of each of the next ' + s11Num[n] + ' years. At the end of the last of them, closing and restoring the land costs ' + fx(X, 1) + ' million dollars. The company discounts at ' + i + '% a year. What is the net present value of the plan? Answer in million dollars, to one decimal place. It may be negative.',
-        answer: V, dp: 1, tol: 0.1, unit: 'million dollars', hints: ['Money that comes in later is worth less now. Bring every payment back to today before you add.', 'A payment ' + tex('C') + ' at the end of year ' + tex('t') + ' is worth ' + tex('\\dfrac{C}{(1 + r)^t}') + ' today.'],
-        why: 'The yearly income is worth ' + tex(now.map(function (x) { return fx(x, 2); }).join(' + ') + ' = ' + fx(pv, 2)) + ' million dollars today and the closing costs ' + tex(fx(X, 1) + '/' + fx(1 + i / 100, 2) + '^' + n + ' = ' + fx(close, 2)) + ', so ' + tex(fx(pv, 2) + ' - ' + fx(close, 2) + ' - ' + fx(I, 1) + ' = ' + fx(V, 1)) + ' million dollars. ' +
+      s11Same(fx(roundTo(pv, 2) - roundTo(close, 2) - I, dp), fx(V, dp));
+      return num({ prompt: 'An invented company plans ' + q[0] + '. It costs ' + fx(I, 1) + ' million dollars now. After all running costs it brings in ' + fx(C, 1) + ' million dollars at the end of each of the next ' + s11Num[n] + ' years. At the end of the last of them, closing and restoring the land costs ' + fx(X, 1) + ' million dollars. The company discounts at ' + i + '% a year. What is the net present value of the plan? Answer in million dollars, to ' + (dp === 1 ? 'one decimal place' : 'two decimal places') + '. It may be negative.',
+        answer: V, dp: dp, tol: dp === 1 ? 0.1 : 0.01, unit: 'million dollars', hints: ['Money that comes in later is worth less now. Bring every payment back to today before you add.', 'A payment ' + tex('C') + ' at the end of year ' + tex('t') + ' is worth ' + tex('\\dfrac{C}{(1 + r)^t}') + ' today.'],
+        why: 'The yearly income is worth ' + tex(now.map(function (x) { return fx(x, 2); }).join(' + ') + ' = ' + fx(pv, 2)) + ' million dollars today and the closing costs ' + tex(fx(X, 1) + '/' + fx(1 + i / 100, 2) + '^' + n + ' = ' + fx(close, 2)) + ', so ' + tex(fx(pv, 2) + ' - ' + fx(close, 2) + ' - ' + fx(I, 1) + ' = ' + fx(V, dp)) + ' million dollars. ' +
           (V > 0 ? 'The plan earns more than ' + i + '% a year on the money put into it. Without discounting its gain would look like ' + fx(plain, 1) + ' million.' : 'Without discounting the plan would seem to gain ' + fx(plain, 1) + ' million, but it does not earn ' + i + '% a year on the money put into it.'),
         meta: { kind: kind, py: 'earth.npv(' + i + ' / 100, [-' + I + '] + [' + C + '] * ' + (n - 1) + ' + [' + C + ' - ' + X + '])' } });
     }
@@ -246,7 +247,7 @@
         meta: { kind: kind, py: '(lambda v: v + [sum(v) - ' + I + '])([c * math.exp(-t * math.log(1 + ' + i + ' / 100)) for t, c in ((1, ' + a + '), (2, ' + b + '), (3, ' + c + '), (4, ' + z + '))])' } });
     }
     if (kind === 'lowest price') {
-      const q = r.pick(s11Sales), kt = r.step.apply(null, q[2]), cost = r.step.apply(null, q[3]), I = r.step.apply(null, q[4]), n = r.step.apply(null, q[5]), k = 1 / (1 + i / 100), af = k * (1 - Math.pow(k, n)) / (1 - k), add = 1000 * I / (kt * roundTo(af, 4)), P = cost + 1000 * I / (kt * af), flat = 1000 * I / (kt * n);
+      const q = r.pick(s11Sales), kt = r.step.apply(null, q[2]), cost = r.step.apply(null, q[3]), I = r.step.apply(null, q[4]), n = r.step.apply(null, q[5]), k = 1 / (1 + i / 100), af = k * (1 - Math.pow(k, n)) / (1 - k), add = 1000 * I / (kt * roundTo(af, 4)), flat = 1000 * I / (kt * n);
       if (add < 0.12 * cost || add > 1.1 * cost) again();
       s11Same(fx(cost + roundTo(add, 2), 1), fx(cost + add, 1));
       return num({ prompt: q[0] + ' in an invented county would cost ' + fx(I, 1) + ' million dollars to open. It would then sell ' + s11N(1000 * kt) + ' tonnes of ' + q[1] + ' a year for ' + n + ' years, and digging and hauling would cost ' + fx(cost, 2) + ' dollars a tonne. Count the sales of each year at its end and discount at ' + i + '% a year. The present value of one dollar at the end of each of ' + n + ' years is then ' + fx(af, 4) + ' dollars. What is the lowest price for a tonne of ' + q[1] + ' at which the plan does not lose? Answer in dollars, to one decimal place.',

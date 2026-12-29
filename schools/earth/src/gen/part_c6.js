@@ -195,7 +195,7 @@
         header: ['Bed', 'Begins at (m)', 'Ends at (m)', 'True thickness (m)'],
         rows: [0, 1, 2].map(function (i) { return [names[i].charAt(0).toUpperCase() + names[i].slice(1), fx(at[i], 1), fx(at[i + 1], 1), { v: t[i], dp: 1, tol: fair(t[i], 1) }]; }).concat([['All three', '0.0', fx(at[3], 1), { v: all, dp: 1, tol: 0.1 }]]),
         hints: ['How much of the tape does each bed cover?', 'On level ground ' + tex('t = w\\sin\\delta') + ', with ' + tex('w') + ' the width of the bed on the tape.'],
-        why: 'Every width is multiplied by ' + tex('\\sin ' + dip + '^\\circ = ' + fx(k, 4)) + ': ' + [0, 1, 2].map(function (i) { return tex(fx(at[i + 1] - at[i], 1) + ' \\times ' + fx(k, 4) + ' = ' + fx(t[i], 1)); }).join(', ') + ' and, for the whole stack, ' + tex(fx(at[3], 1) + ' \\times ' + fx(k, 4) + ' = ' + fx(all, 1)) + ' m. A section drawn with the widths instead would come out ' + fx(1 / k, 1) + ' times too thick.',
+        why: 'Every width is multiplied by ' + tex('\\sin ' + dip + '^\\circ = ' + fx(k, 4)) + ': ' + [0, 1, 2].map(function (i) { return tex(fx(at[i + 1] - at[i], 1) + ' \\times ' + fx(k, 4) + ' = ' + fx(t[i], 1)); }).join(', ') + ' and, for the whole stack, ' + tex(fx(at[3], 1) + ' \\times ' + fx(k, 4) + ' = ' + fx(all, 1)) + ' m. A section drawn with the widths instead would show the beds ' + fx(1 / k, 1) + ' times as thick as they are.',
         meta: { kind: kind, py: '[' + [0, 1, 2].map(function (i) { return 'earth.true_thickness(' + fx(at[i + 1], 1) + ' - ' + fx(at[i], 1) + ', ' + dip + ')'; }).concat(['earth.true_thickness(' + fx(at[3], 1) + ', ' + dip + ')']).join(', ') + ']' } });
     }
     // the thickest bed comes first; the others have the widest band, the steepest dip, and the largest width times cosine

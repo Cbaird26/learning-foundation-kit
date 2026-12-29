@@ -154,17 +154,17 @@
   }
   // a worksheet. rows: arrays of cells, each a text or {v: number, dp} for a blank graded to dp decimal places
   function tb(o) {
-    const grid = [], answer = [], tols = [];
+    const grid = [], answer = [], tols = [], decs = [];
     o.rows.forEach(function (row) {
       grid.push(row.map(function (c) {
         if (c !== null && typeof c === 'object') {
-          answer.push(roundTo(c.v, c.dp == null ? 2 : c.dp)); tols.push(c.tol != null ? c.tol : half(c.dp == null ? 2 : c.dp));
+          answer.push(roundTo(c.v, c.dp == null ? 2 : c.dp)); tols.push(c.tol != null ? c.tol : half(c.dp == null ? 2 : c.dp)); decs.push(c.dp == null ? null : Math.max(0, c.dp));
           return { k: answer.length - 1 };
         }
         return { t: String(c) };
       }));
     });
-    return { type: 'table', prompt: o.prompt, header: o.header, grid: grid, answer: answer, tols: tols, hints: o.hints, solution: o.why, $m: o.meta };
+    return { type: 'table', prompt: o.prompt, header: o.header, grid: grid, answer: answer, tols: tols, decs: decs, hints: o.hints, solution: o.why, $m: o.meta };
   }
   // multiple choice: the right choice and exactly three wrong ones, shuffled
   function mc(r, o) {
@@ -1815,6 +1815,856 @@
   };
 
   // ---------------------------------------------------------------------------------------------------------------------
+  // A10, ocean biogeochemistry and the carbon cycle: residence times, gas exchange, carbonate species, the yearly budget
+  // Concentrations in micromoles per kilogram of seawater. Carbon: 1 Gt C = 3.664 Gt CO2, 2.12 Gt C for each ppm
+  // ---------------------------------------------------------------------------------------------------------------------
+  const a10Co2 = tex('\\mathrm{CO_2}'), a10Hco3 = tex('\\mathrm{HCO_3^-}'), a10Co3 = tex('\\mathrm{CO_3^{2-}}');
+  const a10N = function (x, d) { return Number(fx(x, d || 0)).toLocaleString('en-US', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).replace('-', '−'); };      // 10,300 in text
+  const a10M = function (x, d) { return a10N(x, d).replace(/,/g, '{,}').replace('−', '-'); };                                                                                // 10{,}300 in math
+  const a10T3 = function (x) { return x >= 1000 && x < 1e7 ? a10N(Number(x.toPrecision(3))) : sg(x, 3); };
+  const a10D = function (x) { return String(x).split('.')[1] ? String(x).split('.')[1].length : 0; };                                                                        // the decimals a value needs
+  const a10V = function (x) { return a10N(x, a10D(x)); }, a10W = function (x) { return a10M(x, a10D(x)); };
+  // every step of a printed solution is worked from the figures printed before it: a draw is dropped when that ends on another figure than the exact sum
+  const a10Same = function (shown, exact) { if (shown !== exact) again(); };
+  const a10Four = function (x) { return Number(x.toPrecision(4)); };
+  // a blank of a worksheet. With half a unit of tolerance a draw whose value stands on the edge between two roundings is thrown away; one whole unit accepts both
+  const a10Cell = function (v, dp, tol) {
+    const u = Math.abs(v) * Math.pow(10, dp);
+    if (!tol && Math.abs(u - Math.floor(u) - 0.5) < 0.08) again();
+    return { v: v, dp: dp, tol: tol || (dp === 0 ? 0.5 : half(dp)) };
+  };
+  // what is dissolved in the sea: name, µmol/kg in seawater, µmol/kg in river water, residence time in millions of years with all sources counted (textbook averages, rounded)
+  const a10Salts = [['sodium', 469000, [230, 300, 10], [60, 80, 1]], ['chloride', 546000, [160, 230, 10], [90, 120, 5]], ['magnesium', 52800, [130, 170, 5], [10, 15, 0.5]], ['sulfate', 28200, [90, 125, 5], [8, 12, 0.5]],
+    ['calcium', 10300, [330, 390, 10], [0.8, 1.2, 0.05]], ['potassium', 10200, [33, 45, 1], [8, 12, 0.5]], ['strontium', 90, [0.7, 1.1, 0.05], [2.4, 4, 0.1]], ['lithium', 26, [0.2, 0.3, 0.01], [1.5, 3, 0.1]]];
+  // two ways out of the sea and the stay, in millions of years, if each were the only one
+  const a10Ways = [['magnesium', 'hot springs at the mid-ocean ridges', [14, 24, 1], 'new clay and dolomite in sediments', [28, 60, 1]], ['sulfate', 'beds of gypsum', [16, 32, 1], 'pyrite in mud', [18, 36, 1]],
+    ['calcium', 'shells and reefs on shallow shelves', [1.6, 2.8, 0.1], 'ooze on the deep seafloor', [1.5, 2.6, 0.1]], ['potassium', 'new clay in sediments', [14, 26, 1], 'altered basalt of the seafloor', [18, 40, 1]],
+    ['uranium', 'mud without oxygen', [0.6, 1.1, 0.1], 'altered basalt and the shells of plankton', [0.7, 1.5, 0.1]]];
+  G['A10-01'] = function (r) {
+    const kind = r.pick(['residence time', 'supply', 'two ways out', 'after a change', 'spread unevenly']);
+    if (kind === 'residence time') {
+      const q = r.pick(a10Salts), c = q[1], v = r.step.apply(null, q[2]), t = 1.35e21 * c / (3.7e16 * v) / 1e6, S = a10Four(1.35e21 * c * 1e-6), F = a10Four(3.7e16 * v * 1e-6), n = Number((c / v).toPrecision(2));
+      a10Same(sg(S / F / 1e6, 3), sg(t, 3));
+      return num({ prompt: 'A kilogram of seawater holds ' + a10N(c) + ' µmol of ' + q[0] + ', and a kilogram of average river water ' + a10V(v) + ' µmol. The ocean holds ' + tex('1.35\\times10^{21}') + ' kg of water, and rivers bring it ' + tex('3.7\\times10^{16}') + ' kg a year. Suppose that the rivers are the only source and that the ocean is in a steady state. What is the residence time of ' + q[0] + ' in the ocean? Answer in millions of years to three significant figures.',
+        answer: t, sf: 3, unit: 'million years', hints: ['A residence time is the stock divided by the flow that comes in, or goes out, every year.', 'Stock and flow are each a mass of water times a concentration. Both concentrations are in µmol/kg, so their unit cancels.'],
+        why: 'The stock is ' + tex('1.35\\times10^{21} \\times ' + a10M(c) + '\\times10^{-6} = ' + tsg(S, 4)) + ' mol and the inflow ' + tex('3.7\\times10^{16} \\times ' + a10W(v) + '\\times10^{-6} = ' + tsg(F, 4)) + ' mol a year, so ' + tex('\\tau = \\dfrac{' + tsg(S, 4) + '}{' + tsg(F, 4) + '} = ' + tsg(t * 1e6, 3)) + ' years, or ' + sg(t, 3) + ' million. In that time the rivers bring the water of the whole ocean about ' + a10N(n) + ' times over.',
+        meta: { kind: kind, py: '1.35e21 / 3.7e16 * (' + c + ' / ' + v + ') / 1e6' } });
+    }
+    if (kind === 'supply') {
+      const hints = ['In a steady state as much comes in every year as goes out. The residence time says which part of the stock that is.', 'Find the stock in moles first: the mass of the water times the concentration, with ' + tex('1\\ \\mathrm{\\mu mol} = 10^{-6}') + ' mol. Then divide it by the residence time in years.'];
+      if (r.int(0, 1)) {
+        const q = r.pick(a10Salts), c = q[1], t = r.step.apply(null, q[3]), S = a10Four(1.35e21 * c * 1e-6), F = 1.35e21 * c * 1e-6 / (t * 1e6);
+        a10Same(tsg(S / (t * 1e6), 3), tsg(F, 3));
+        return num({ prompt: 'Seawater holds ' + a10N(c) + ' µmol/kg of ' + q[0] + ', and the ocean has a mass of ' + tex('1.35\\times10^{21}') + ' kg. All sources and all ways out taken together, the residence time of ' + q[0] + ' is about ' + a10V(t) + ' million years. Take this figure as exact and the ocean as in a steady state. How much ' + q[0] + ' do rivers, hot springs and all other sources bring to the sea in a year? Answer in moles to three significant figures. Type a power of ten as 1.23e12.',
+          answer: F, sf: 3, unit: 'mol', hints: hints,
+          why: 'The stock is ' + tex('1.35\\times10^{21} \\times ' + a10M(c) + '\\times10^{-6} = ' + tsg(S, 4)) + ' mol, and ' + tex('\\dfrac{' + tsg(S, 4) + '}{' + a10M(t * 1e6) + '} = ' + tsg(F, 3)) + ' mol a year. As much leaves the water every year, into minerals and mud, or the sea would not stay as it is.',
+          meta: { kind: kind, py: c + ' * 1e-6 / (' + t + ' * 1e6) * 1.35e21' } });
+      }
+      const W = r.step(0.6, 5, 0.1), c = r.step(18, 110, 1), t = r.step(4, 24, 0.5), S = a10Four(W * 1e16 * c * 1e-6), F = W * 1e10 * c / t;
+      a10Same(tsg(S / t, 3), tsg(F, 3));
+      return num({ prompt: 'An invented inland sea holds ' + tex(fx(W, 1) + '\\times10^{16}') + ' kg of water with ' + c + ' µmol/kg of dissolved silicon. On average silicon stays dissolved there for ' + a10V(t) + ' years before diatoms build it into their shells and carry it to the bottom. The sea is in a steady state. How much dissolved silicon comes in every year? Answer in moles to three significant figures. Type a power of ten as 1.23e12.',
+        answer: F, sf: 3, unit: 'mol', hints: hints,
+        why: 'The stock is ' + tex(fx(W, 1) + '\\times10^{16} \\times ' + c + '\\times10^{-6} = ' + tsg(S, 4)) + ' mol, and ' + tex('\\dfrac{' + tsg(S, 4) + '}{' + a10W(t) + '} = ' + tsg(F, 3)) + ' mol a year. ' + (t < 12 ? 'A stay this short means that a dam on a large river would soon be felt in the whole sea.' : 'The same concentration with half the residence time would mean twice the supply.'),
+        meta: { kind: kind, py: W + 'e16 / ' + t + ' * ' + c + ' / 1e6' } });
+    }
+    if (kind === 'two ways out') {
+      const q = r.pick(a10Ways), a = r.step.apply(null, q[2]), b = r.step.apply(null, q[4]), t = 1 / (1 / a + 1 / b), start = 'In a steady state dissolved ' + q[0] + ' leaves the sea in two ways: into ' + q[1] + ' and into ' + q[3] + '. ';
+      if (r.int(0, 2)) {
+        const s = a10Four(1 / a + 1 / b);
+        a10Same(sg(1 / s, 3), sg(t, 3));
+        return num({ prompt: start + 'If the first were the only way out, ' + q[0] + ' would stay in the water for ' + a10V(a) + ' million years on average. If the second were the only one, it would stay for ' + a10V(b) + ' million years. What is the residence time with both at work? Answer in millions of years to three significant figures.',
+          answer: t, sf: 3, unit: 'million years', hints: ['Each way takes its own share of the stock every year. Which can be added, the two times or the two shares?', tex('\\dfrac{1}{\\tau} = \\dfrac{1}{\\tau_1} + \\dfrac{1}{\\tau_2}') + '.'],
+          why: tex('\\dfrac{1}{\\tau} = \\dfrac{1}{' + a10W(a) + '} + \\dfrac{1}{' + a10W(b) + '} = ' + sg(s, 4)) + ' per million years, so ' + tex('\\tau = ' + sg(t, 3)) + ' million years. With two ways out the stay is shorter than with either alone. Adding the two times would have given ' + a10V(roundTo(a + b, 1)) + ' million years.',
+          meta: { kind: kind, py: a + ' * ' + b + ' / (' + a + ' + ' + b + ')' } });
+      }
+      const t0 = Number(sg(t, 3)), b0 = 1 / (1 / t0 - 1 / a), s = a10Four(1 / t0 - 1 / a), share = 100 * t0 / a;
+      a10Same(sg(1 / s, 3), sg(b0, 3));
+      return num({ prompt: start + 'Its residence time is ' + sg(t0, 3) + ' million years. If the first were the only way out, ' + q[0] + ' would stay in the water for ' + a10V(a) + ' million years on average. How long would it stay if the second were the only way out? Answer in millions of years to three significant figures.',
+        answer: b0, sf: 3, unit: 'million years', hints: ['Each way takes its own share of the stock every year, and the two shares add up to the whole.', tex('\\dfrac{1}{\\tau_2} = \\dfrac{1}{\\tau} - \\dfrac{1}{\\tau_1}') + '.'],
+        why: tex('\\dfrac{1}{\\tau_2} = \\dfrac{1}{' + sg(t0, 3) + '} - \\dfrac{1}{' + a10W(a) + '} = ' + sg(s, 4)) + ' per million years, so ' + tex('\\tau_2 = ' + sg(b0, 3)) + ' million years. The first way carries ' + tex('\\dfrac{' + sg(t0, 3) + '}{' + a10W(a) + '} = ' + fx(share / 100, 2)) + ' of all that leaves, and the second the rest.',
+        meta: { kind: kind, py: a + ' * ' + sg(t0, 3) + ' / (' + a + ' - ' + sg(t0, 3) + ')' } });
+    }
+    if (kind === 'after a change') {
+      const q = r.pick(a10Salts.slice(2)), c = q[1], tau = r.step.apply(null, q[3]), up = r.int(0, 1) === 1, p = up ? r.step(15, 60, 5) : r.step(15, 45, 5), t = roundTo(tau * r.step(0.25, 1.9, 0.01), tau > 5 ? 0 : 1), all = c * p / 100, s = roundTo(1 - Math.exp(-t / tau), 4), d = all * (1 - Math.exp(-t / tau));
+      a10Same(sg(all * s, 3), sg(d, 3));
+      return num({ prompt: 'Seawater holds ' + a10N(c) + ' µmol/kg of ' + q[0] + ', and the residence time of ' + q[0] + ' is ' + a10V(tau) + ' million years. For a long time supply and loss have been equal. ' + (up ? 'Then new mountains rise, and the supply grows by ' : 'Then the mountains are worn down, and the supply falls by ') + p + '% and stays there. Every year the same share of the stock leaves the sea as before. How much ' + (up ? 'higher' : 'lower') + ' is the concentration ' + a10V(t) + ' million years after the change? Answer in µmol/kg to three significant figures.',
+        answer: d, sf: 3, unit: 'µmol/kg', hints: ['In the end the stock changes by the same percentage as the supply. How much of that change is done by then?', 'The distance from the new level shrinks as ' + tex('e^{-t/\\tau}') + ', so the share ' + tex('1 - e^{-t/\\tau}') + ' of the change is done after the time ' + tex('t') + '.'],
+        why: 'In the end the concentration changes by ' + tex(fx(p / 100, 2) + ' \\times ' + a10M(c) + ' = ' + a10W(roundTo(all, 2))) + ' µmol/kg. After ' + a10V(t) + ' million years the share ' + tex('1 - e^{-' + a10W(t) + '/' + a10W(tau) + '} = ' + fx(s, 4)) + ' of this is done, or ' + tex(a10W(roundTo(all, 2)) + ' \\times ' + fx(s, 4) + ' = ' + (d >= 1000 ? a10M(Number(d.toPrecision(3))) : sg(d, 3))) + ' µmol/kg. The residence time is also the time that the sea needs to answer a change.',
+        meta: { kind: kind, py: 'earth.one_layer([' + p + ' / 100 * ' + c + '], 1.0, ' + tau + ', dt=' + t + ')[0]' } });
+    }
+    // elements with amounts in the sea and yearly flows in moles close to those of the real ocean. The right one is gone before the ocean has mixed;
+    // the others have the smallest stock, the largest flow, and a stock between. All but the first stay for more than ten thousand years
+    const two = function (x) { return Number(x.toPrecision(2)); }, vary = function (q) { return [q[0], two(q[1] * r.step(0.85, 1.15, 0.05)), two(q[2] * r.step(0.8, 1.2, 0.05))]; };
+    const Q = [r.pick([['Aluminum', 2e12, 1.4e10], ['Manganese', 4e11, 9e9], ['Iron', 8e11, 8e9]]), r.pick([['Rhenium', 5.4e10, 4.3e5], ['Thallium', 8.8e10, 4.7e6]]), r.pick([['Strontium', 1.2e17, 4e10], ['Boron', 5.7e17, 5e10], ['Lithium', 3.5e16, 1.8e10]]),
+      r.pick([['Uranium', 1.9e13, 4.6e7], ['Molybdenum', 1.45e14, 2.4e8], ['Vanadium', 4.7e13, 7e8]])].map(vary);
+    const t = Q.map(function (q) { return q[1] / q[2]; }), y = function (x) { return a10N(Number(x.toPrecision(2))) + ' years'; };
+    if (t[0] > 300 || Q[2][2] <= Q[0][2]) again();
+    const say = function (q) { return q[0] + ': ' + tex(tsg(q[1], 2)) + ' mol in the sea, ' + tex(tsg(q[2], 2)) + ' mol a year in and out'; };
+    return mc(r, { prompt: 'Currents need about 1,000 years to mix the whole ocean. The choices give, for four dissolved elements, the amount in the sea and the amount that comes in and goes out every year, in figures close to those of the real ocean. For which of them should the concentration, compared with the salinity, vary most from one part of the ocean to another?',
+      right: say(Q[0]), wrong: Q.slice(1).map(say),
+      hints: ['Mixing evens out whatever stays in the water long enough. How long does each element stay?', 'Divide each stock by its flow, and compare the residence times with the mixing time.'],
+      why: Q[0][0] + ' stays only ' + tex('\\dfrac{' + tsg(Q[0][1], 2) + '}{' + tsg(Q[0][2], 2) + '} = ' + a10M(t[0])) + ' years, much less than the ocean needs to mix, so it is gone before currents can spread it. ' + Q[1][0] + ', with the smallest stock, stays ' + y(t[1]) + ', ' + Q[2][0].toLowerCase() + ', with the largest flow, ' + y(t[2]) + ', and ' + Q[3][0].toLowerCase() + ' ' + y(t[3]) + '. Neither a small stock nor a large flow decides it, only the two together.',
+      meta: { kind: kind } });
+  };
+
+  // carbon dioxide in seawater of salinity 35 by temperature: µmol/kg for each µatm (Weiss 1974) and Schmidt number (Wanninkhof 2014), rounded
+  const a10Gas = { 5: [0.0521, 1540], 10: [0.0439, 1140], 15: [0.0375, 865], 20: [0.0324, 668], 25: [0.0284, 523] };
+  const a10Law = tex('k = 0.251\\,U^2\\sqrt{660/Sc}') + ' in cm/h, with the wind speed ' + tex('U') + ' in m/s', a10Per = 'mmol/m² per day';
+  // [where, temperatures, µatm in the water, wind in m/s]: a bloom draws the gas down, water from below brings it up
+  const a10Skins = [['In a cold sea, where plankton bloom in spring,', [5, 10], [240, 370, 5], [5, 11, 0.5]], ['Near the equator, where water from below comes up and warms in the sun,', [25], [465, 560, 5], [4, 8, 0.5]],
+    ['Off a coast where deep water has just come up', [15], [520, 700, 10], [5, 9, 0.5]], ['In the middle latitudes in winter, while the sea cools,', [10, 15], [330, 390, 5], [7, 13, 0.5]]];
+  G['A10-02'] = function (r) {
+    const kind = r.pick(['flux', 'wind behind the flux', 'catching up', 'calm and windy', 'strongest uptake']);
+    if (kind === 'flux') {
+      const q = r.pick(a10Skins), T = r.pick(q[1]), K = a10Gas[T][0], Sc = a10Gas[T][1], p = r.step.apply(null, q[2]), U = r.step.apply(null, q[3]), out = p > 420, dC = K * (p - 420), k = 0.251 * U * U * Math.sqrt(660 / Sc), F = k * 0.24 * dC * 1.025;
+      const m = a10Four(dC * 1.025), kc = a10Four(k), kd = a10Four(kc * 0.24);
+      a10Same(sg(Math.abs(m * kd), 3), sg(Math.abs(F), 3));
+      return num({ prompt: q[0] + ' the surface water is at ' + T + ' °C. The partial pressure of ' + a10Co2 + ' is ' + p + ' µatm in the water and 420 µatm in the air. At this temperature a kilogram of seawater holds ' + K + ' µmol of dissolved ' + a10Co2 + ' for each microatmosphere. The wind blows at ' + fx(U, 1) + ' m/s, and the transfer velocity is ' + a10Law + ' and ' + tex('Sc = ' + a10M(Sc)) + '. Use 1 cm/h = 0.24 m/day and a density of 1025 kg/m³. What is the flux through the surface? Answer in mmol/m² per day to three significant figures. Count a flux out of the sea as positive.',
+        answer: F, sf: 3, unit: a10Per, hints: ['The gas goes from the higher partial pressure to the lower. How many µmol/kg does the water hold above or below its balance with the air?', 'The flux is the transfer velocity times the difference in concentration, ' + tex('F = k\\,(C_\\mathrm{w} - C_\\mathrm{a})') + '. Take ' + tex('k') + ' in m/day and the difference in mmol/m³: 1 µmol/kg is 1.025 mmol/m³.'],
+        why: 'The difference is ' + tex(K + ' \\times (' + p + ' - 420) = ' + a10W(roundTo(dC, 4))) + ' µmol/kg, or ' + tex((dC < 0 ? '(' + a10W(roundTo(dC, 4)) + ')' : a10W(roundTo(dC, 4))) + ' \\times 1.025 = ' + sg(m, 4)) + ' mmol/m³. The transfer velocity is ' + tex('0.251 \\times ' + fx(U, 1) + '^2 \\times \\sqrt{660/' + a10M(Sc) + '} = ' + sg(kc, 4)) + ' cm/h, or ' + tex(sg(kc, 4) + ' \\times 0.24 = ' + sg(kd, 4)) + ' m/day. So ' + tex('F = ' + sg(kd, 4) + ' \\times ' + (dC < 0 ? '(' + sg(m, 4) + ')' : sg(m, 4)) + ' = ' + sg(F, 3)) + ' mmol/m² per day. ' + (out ? 'Water from below is rich in carbon, so here the sea gives the gas off.' : 'The minus sign says that the sea takes the gas up.'),
+        meta: { kind: kind, py: '1.025 * ' + K + ' * (' + p + ' - 420) * 0.24 * 0.251 * ' + U + ' ** 2 * (' + Sc + ' / 660) ** -0.5' } });
+    }
+    if (kind === 'wind behind the flux') {
+      const T = r.pick([5, 10, 15, 20, 25]), Sc = a10Gas[T][1], out = r.int(0, 2) === 0, dC = r.step(1, 4.5, 0.1), w = 0.251 * Math.sqrt(660 / Sc), F = Number((w * Math.pow(r.step(5, 14, 0.1), 2) * 0.24 * dC * 1.025).toPrecision(3)), U = Math.sqrt(F / (0.24 * 1.025 * dC * w));
+      const m = a10Four(dC * 1.025), kd = a10Four(F / m), kc = a10Four(kd / 0.24);
+      a10Same(fx(Math.sqrt(kc / (0.251 * Math.sqrt(660 / Sc))), 1), fx(U, 1));
+      return num({ prompt: 'Instruments on ' + r.pick(['a ship', 'a tower in the open sea']) + ' measure that ' + sg(F, 3) + ' mmol of ' + a10Co2 + ' pass ' + (out ? 'from the sea into the air' : 'from the air into the sea') + ' through each square meter in a day. The surface water holds ' + fx(dC, 1) + ' µmol/kg ' + (out ? 'more' : 'less') + ' dissolved ' + a10Co2 + ' than it would in balance with the air. The transfer velocity is ' + a10Law + ' and ' + tex('Sc = ' + a10M(Sc)) + '. Use 1 cm/h = 0.24 m/day and a density of 1025 kg/m³. What steady wind goes with this flux? Answer in m/s to one decimal place.',
+        answer: U, dp: 1, tol: 0.1, unit: 'm/s', hints: ['Work backward. The flux and the difference in concentration together give the transfer velocity.', tex('k = F/\\Delta C') + ' comes out in m/day when ' + tex('\\Delta C') + ' is in mmol/m³ (1 µmol/kg is 1.025 mmol/m³). Turn it into cm/h, then solve the formula for ' + tex('U') + '.'],
+        why: tex('\\Delta C = ' + fx(dC, 1) + ' \\times 1.025 = ' + sg(m, 4)) + ' mmol/m³, so ' + tex('k = \\dfrac{' + sg(F, 3) + '}{' + sg(m, 4) + '} = ' + sg(kd, 4)) + ' m/day, or ' + tex('\\dfrac{' + sg(kd, 4) + '}{0.24} = ' + sg(kc, 4)) + ' cm/h. Then ' + tex('U = \\sqrt{\\dfrac{' + sg(kc, 4) + '}{0.251 \\times \\sqrt{660/' + a10M(Sc) + '}}} = ' + fx(U, 1)) + ' m/s. Because the wind enters as a square, a flux twice as large would need a wind only 1.4 times as strong.',
+        meta: { kind: kind, py: 'earth.solve(lambda u: 0.251 * u * u * math.sqrt(660 / ' + Sc + ') * 0.24 * 1.025 * ' + dC + ' - ' + F + ', 0, 90)' } });
+    }
+    if (kind === 'catching up') {
+      const h = r.step(20, 90, 5), k = r.step(1.8, 6, 0.1), carbon = r.int(0, 2) === 0, more = r.int(0, 1) === 1, x0 = carbon ? r.step(4, 14, 0.5) : r.step(8, 32, 1), x1 = carbon ? r.step(1, 4, 0.5) : r.step(1, 8, 1), B = carbon ? r.int(13, 22) : 1, t = B * h / k * Math.log(x0 / x1), L = roundTo(Math.log(x0 / x1), 4);
+      if (x0 < 1.8 * x1 || t < 3 || t > 700) again();
+      a10Same(sg(B * h / k * L, 3), sg(t, 3));
+      if (!carbon) return num({ prompt: (more ? 'A bloom of plankton has raised the oxygen in the mixed layer of the sea ' + x0 + ' µmol/kg above its balance with the air. Then the bloom ends.' : 'A storm has stirred up deeper water, and the mixed layer of the sea is now ' + x0 + ' µmol/kg short of its balance with the oxygen of the air.') + ' The layer is ' + h + ' m deep and stays well mixed, the transfer velocity is ' + fx(k, 1) + ' m/day, and from now on only the exchange with the air changes the oxygen. How long does it take until ' + (more ? 'the excess' : 'the shortage') + ' is down to ' + x1 + ' µmol/kg? Answer in days to three significant figures.',
+          answer: t, sf: 3, unit: 'days', hints: ['The flux goes with the difference that is left, so the difference shrinks fast at first and then more and more slowly.', 'In a layer of the depth ' + tex('h') + ' the difference shrinks as ' + tex('e^{-kt/h}') + '. Solve this for ' + tex('t') + '.'],
+          why: tex('t = \\dfrac{h}{k}\\ln\\dfrac{\\Delta C_0}{\\Delta C_1} = \\dfrac{' + h + '}{' + fx(k, 1) + '} \\times \\ln\\dfrac{' + x0 + '}{' + x1 + '} = \\dfrac{' + h + '}{' + fx(k, 1) + '} \\times ' + fx(L, 4) + ' = ' + sg(t, 3)) + ' days. ' + a10Co2 + ' needs many times longer, because most of the carbon in seawater is not dissolved gas but bicarbonate and carbonate.',
+          meta: { kind: kind, py: 'earth.solve(lambda t: ' + x0 + ' * math.exp(-' + k + ' * t / ' + h + ') - ' + x1 + ', 0, 90000)' } });
+      const ot = a10N(Number((Number(t.toPrecision(3)) / B).toPrecision(2)));
+      return num({ prompt: 'Water that has come up from below holds ' + fx(x0, 1) + ' µmol/kg more dissolved ' + a10Co2 + ' than it would in balance with the air. The gas is in balance with bicarbonate and carbonate: for each µmol/kg of extra gas the water holds ' + B + ' µmol/kg of extra inorganic carbon, and all of that has to leave as gas. The mixed layer is ' + h + ' m deep, the transfer velocity is ' + fx(k, 1) + ' m/day, and nothing else changes the carbon. How long does it take until the excess of dissolved gas is down to ' + fx(x1, 1) + ' µmol/kg? Answer in days to three significant figures.',
+        answer: t, sf: 3, unit: 'days', hints: ['For every step down in the dissolved gas, ' + B + ' times as much carbon must cross the surface.', 'Without the other carbon the excess would shrink as ' + tex('e^{-kt/h}') + '. Here it shrinks as ' + tex('e^{-kt/(' + B + 'h)}') + '. Solve this for ' + tex('t') + '.'],
+        why: tex('t = ' + B + ' \\times \\dfrac{' + h + '}{' + fx(k, 1) + '} \\times \\ln\\dfrac{' + fx(x0, 1) + '}{' + fx(x1, 1) + '} = ' + B + ' \\times \\dfrac{' + h + '}{' + fx(k, 1) + '} \\times ' + fx(L, 4) + ' = ' + sg(t, 3)) + ' days. A gas that does not react with water, such as oxygen, would need only about ' + ot + ' days. That is why currents can carry water far away before it is in balance with the ' + a10Co2 + ' of the air.',
+        meta: { kind: kind, py: '-' + B + ' * ' + h + ' / ' + k + ' * math.log(' + x1 + ' / ' + x0 + ')' } });
+    }
+    if (kind === 'calm and windy') {
+      const U = [r.step(3, 5.5, 0.5), r.step(10, 15, 0.5)], n = [r.int(18, 24), 0], dC = r.step(1, 3, 0.1), month = 30;
+      n[1] = month - n[0];
+      const k = U.map(function (u) { return 0.251 * u * u; }), F = k.map(function (x) { return x * 0.24 * 1.025 * dC; }), sum = F.map(function (x, i) { return x * n[i]; }), V = (n[0] * U[0] + n[1] * U[1]) / month, V1 = roundTo(V, 1), all = roundTo(sum[0], 0) + roundTo(sum[1], 0);
+      k.forEach(function (x, i) {
+        const f2 = roundTo(roundTo(x, 2) * 0.24 * 1.025 * dC, 2);
+        a10Same(fx(f2, 2) + ' ' + fx(f2 * n[i], 0), fx(F[i], 2) + ' ' + fx(sum[i], 0));
+        if (Math.abs(sum[i] % 1 - 0.5) < 0.12) again();
+      });
+      return tb({ prompt: 'All through a month of ' + month + ' days the surface of a cold sea holds ' + fx(dC, 1) + ' µmol/kg less dissolved ' + a10Co2 + ' than it would in balance with the air. Calm and stormy days take turns, with the winds in the table. For this water the transfer velocity is ' + tex('k = 0.251\\,U^2') + ' in cm/h, with the wind speed ' + tex('U') + ' in m/s. Use 1 cm/h = 0.24 m/day and a density of 1025 kg/m³. Fill in the transfer velocity and the uptake on each day to two decimal places, and the uptake over all days of the kind to the nearest whole number.',
+        header: ['Days', 'Wind (m/s)', tex('k') + ' (cm/h)', 'Uptake each day (mmol/m²)', 'Uptake in all (mmol/m²)'],
+        rows: [0, 1].map(function (i) { return [n[i] + (i ? ' stormy days' : ' calm days'), fx(U[i], 1), a10Cell(k[i], 2, 0.01), a10Cell(F[i], 2, 0.01), a10Cell(sum[i], 0)]; }),
+        hints: ['The difference in concentration is the same on all days. Only the transfer velocity changes, and it goes with the square of the wind.', 'The uptake of a day is ' + tex('k') + ' in m/day times the difference in mmol/m³. 1 µmol/kg is 1.025 mmol/m³.'],
+        why: [0, 1].map(function (i) { return (i ? 'Stormy days: ' : 'Calm days: ') + tex('0.251 \\times ' + fx(U[i], 1) + '^2 = ' + fx(k[i], 2)) + ' cm/h, ' + tex(fx(k[i], 2) + ' \\times 0.24 \\times 1.025 \\times ' + fx(dC, 1) + ' = ' + fx(F[i], 2)) + ' mmol/m² a day and ' + tex(n[i] + ' \\times ' + fx(F[i], 2) + ' = ' + fx(sum[i], 0)) + ' mmol/m² in all. '; }).join('') +
+          'The ' + n[1] + ' stormy days bring ' + fx(100 * roundTo(sum[1], 0) / all, 0) + '% of the uptake. A month of steady wind at the mean speed, ' + fx(V1, 1) + ' m/s, would bring only ' + fx(0.251 * V1 * V1 * 0.24 * 1.025 * dC * month, 0) + ' mmol/m² in place of ' + all + '.',
+        meta: { kind: kind, py: '[v for u, n in ((' + U[0] + ', ' + n[0] + '), (' + U[1] + ', ' + n[1] + ')) for k in [0.251 * u ** 2] for v in (k, 0.246 * k * ' + dC + ', n * 0.246 * k * ' + dC + ')]' } });
+    }
+    // [wind in m/s, µatm in the water]: the right patch first; then the one farthest from balance, the one with the strongest wind or the second strongest, and one that gives gas off
+    const storm = r.int(0, 1) === 1, P = storm ? [[r.int(14, 17), r.step(362, 384, 2)], [r.int(3, 6), r.step(270, 320, 5)], [r.int(9, 11), r.step(340, 362, 2)], [r.int(14, 17), r.step(465, 540, 5)]] : [[r.int(10, 13), r.step(340, 372, 2)], [r.int(3, 5), r.step(270, 320, 5)], [r.int(14, 17), r.step(406, 415, 1)], [r.int(11, 15), r.step(465, 540, 5)]];
+    const g = P.map(function (p) { return p[0] * p[0] * (420 - p[1]); });
+    if (g[1] > 0.75 * g[0] || g[2] > 0.75 * g[0] || P[3][0] === P[0][0] || (storm && P[3][0] < P[0][0])) again();
+    const say = function (p) { return 'Wind of ' + p[0] + ' m/s, ' + p[1] + ' µatm in the water'; };
+    return mc(r, { prompt: 'Four patches of the sea have the same temperature. The partial pressure of ' + a10Co2 + ' in the air above them is 420 µatm, and the transfer velocity grows with the square of the wind speed. The choices give the wind and the partial pressure in the surface water. Which patch takes up the most ' + a10Co2 + ' from the air through each square meter?',
+      right: say(P[0]), wrong: P.slice(1).map(say),
+      hints: ['Two things count: how far the water is from balance, and in which direction, and how fast the wind lets the gas through.', 'The uptake goes with ' + tex('U^2\\,(420 - p)') + ', with ' + tex('p') + ' the partial pressure in the water in µatm.'],
+      why: 'The product ' + tex('U^2\\,(420 - p)') + ' is ' + tex(P[0][0] + '^2 \\times ' + (420 - P[0][1]) + ' = ' + a10M(g[0])) + ' for the patch with ' + P[0][1] + ' µatm. The patch farthest below balance reaches only ' + a10N(g[1]) + ', because its wind is weak, and the one with ' + P[2][1] + ' µatm ' + a10N(g[2]) + '. Where the water stands at ' + P[3][1] + ' µatm the gas goes the other way, into the air' + (P[3][0] > Math.max(P[0][0], P[2][0]) ? ', however strong the wind.' : '.'),
+      meta: { kind: kind } });
+  };
+
+  // surface waters by name, temperature, salinity, dissolved inorganic carbon and alkalinity in µmol/kg
+  const a10Sfc = [['Warm surface water', [22, 28], [35, 36.5, 0.5], [1950, 2030], [2300, 2390]], ['Cool surface water', [8, 14], [33.5, 35, 0.5], [2030, 2110], [2240, 2310]]];
+  // a sample with its full solution by the module; the constants are those of the module for its temperature and salinity, to three figures
+  const a10Sample = function (q, r) {
+    const s = { T: r.int(q[1][0], q[1][1]), S: r.step.apply(null, q[2]), dic: r.int(q[3][0], q[3][1]), ta: r.int(q[4][0], q[4][1]) }, c = E().carbonate(s.T, s.S, { dic: s.dic, ta: s.ta });
+    if (c.pco2 < 270 || c.pco2 > 480) again();
+    s.full = c; s.minor = Math.round((c.ta - c.hco3 - 2 * c.co3) / 5) * 5;                                     // held by borate and the other minor bases
+    s.hco3 = 2 * s.dic - (s.ta - s.minor); s.co3 = s.ta - s.minor - s.dic;
+    return s;
+  };
+  const a10K = function (T, S) { const c = E().carbonate(T, S, { dic: 2000, ta: 2300 }), h = Math.pow(10, -c.ph), n = function (x) { return Number(x.toPrecision(3)); }; return { K0: n(c.co2 / c.pco2), K1: n(h * c.hco3 / c.co2), K2: n(h * c.co3 / c.hco3) }; };
+  const a10Rule = 'Neglect the dissolved ' + a10Co2 + ' itself, so that all of the inorganic carbon is bicarbonate or carbonate. ';
+  // waters for the pairs with pH: words, temperature, pH, inorganic carbon
+  const a10Probe = [['A bottle of warm surface water', [22, 27], [7.98, 8.14, 0.01], [1950, 2040, 5]], ['A bottle of cool surface water', [8, 14], [8, 8.18, 0.01], [2040, 2120, 5]], ['A bottle of water that has just come up from below along a coast', [10, 13], [7.6, 7.82, 0.01], [2170, 2260, 5]]];
+  G['A10-03'] = function (r) {
+    const kind = r.pick(['two ions', 'pH from carbon and alkalinity', 'pressure from pH', 'carbon from the buoy', 'what a process does']);
+    if (kind === 'two ions') {
+      const w = a10Sfc.map(function (q) { return a10Sample(q, r); }), full = w.map(function (s) { return Math.round(s.full.co3); }), err = w.map(function (s, i) { return 100 * (s.co3 - full[i]) / full[i]; });
+      if (w.some(function (s) { return s.co3 < 70; }) || err.some(function (x) { return Math.abs(x) < 1; })) again();
+      const row = function (t, f) { return [t].concat([0, 1].map(f)); };
+      return tb({ prompt: 'The table gives the alkalinity and the dissolved inorganic carbon of two samples, in µmol/kg. Part of the alkalinity is held by borate and other minor bases; the rest is one unit for each bicarbonate ion and two for each carbonate ion. ' + a10Rule + 'Estimate the two ions, in µmol/kg to the nearest whole number. The second to last row gives the carbonate from a full calculation with all constants. Fill in the error of your estimate of the carbonate, in percent of that value to one decimal place, with a minus sign if the estimate is too low.',
+        header: ['Quantity'].concat(a10Sfc.map(function (q) { return q[0]; })),
+        rows: [row('Alkalinity', function (i) { return a10N(w[i].ta); }), row('Held by borate and other minor bases', function (i) { return String(w[i].minor); }), row('Dissolved inorganic carbon', function (i) { return a10N(w[i].dic); }),
+          row('Bicarbonate, estimate', function (i) { return { v: w[i].hco3, dp: 0, tol: 0.5 }; }), row('Carbonate, estimate', function (i) { return { v: w[i].co3, dp: 0, tol: 0.5 }; }), row('Carbonate, full calculation', function (i) { return String(full[i]); }), row('Error of the estimate (%)', function (i) { return a10Cell(err[i], 1); })],
+        hints: ['Take away the minor bases first. What is left is the carbonate alkalinity, ' + tex('A = [\\mathrm{HCO_3^-}] + 2[\\mathrm{CO_3^{2-}}]') + ', and the inorganic carbon is ' + tex('C = [\\mathrm{HCO_3^-}] + [\\mathrm{CO_3^{2-}}]') + '.', 'Subtract the second equation from the first: ' + tex('[\\mathrm{CO_3^{2-}}] = A - C') + ' and ' + tex('[\\mathrm{HCO_3^-}] = 2C - A') + '.'],
+        why: w.map(function (s, i) { return a10Sfc[i][0] + ': ' + tex('A = ' + a10M(s.ta) + ' - ' + s.minor + ' = ' + a10M(s.ta - s.minor)) + ', so carbonate is ' + tex(a10M(s.ta - s.minor) + ' - ' + a10M(s.dic) + ' = ' + s.co3) + ' and bicarbonate ' + tex('2 \\times ' + a10M(s.dic) + ' - ' + a10M(s.ta - s.minor) + ' = ' + a10M(s.hco3)) + ' µmol/kg. The error is ' + tex('\\dfrac{' + s.co3 + ' - ' + full[i] + '}{' + full[i] + '} = ' + fx(err[i], 1) + '\\%') + '. '; }).join('') + (err.every(function (x) { return x < 0; }) ? 'Both estimates are a little low, because the dissolved gas that they neglect was counted as an ion.' : 'Errors of this size come from the dissolved gas that was neglected and from the rounded share of borate.'),
+        meta: { kind: kind, py: '(lambda q: [2 * q[0][1] - (q[0][0] - q[0][2]), 2 * q[1][1] - (q[1][0] - q[1][2]), q[0][0] - q[0][2] - q[0][1], q[1][0] - q[1][2] - q[1][1], 100 * ((q[0][0] - q[0][2] - q[0][1]) / round(earth.carbonate(q[0][3], q[0][4], dic=q[0][1], ta=q[0][0])["co3"]) - 1), 100 * ((q[1][0] - q[1][2] - q[1][1]) / round(earth.carbonate(q[1][3], q[1][4], dic=q[1][1], ta=q[1][0])["co3"]) - 1)])([' + w.map(function (s) { return '(' + [s.ta, s.dic, s.minor, s.T, s.S].join(', ') + ')'; }).join(', ') + '])' } });
+    }
+    if (kind === 'pH from carbon and alkalinity') {
+      const s = a10Sample(r.pick(a10Sfc), r), K2 = a10K(s.T, s.S).K2, h = K2 * s.hco3 / s.co3, h4 = a10Four(K2 * s.hco3 / s.co3), ph = -Math.log10(h);
+      if (s.co3 < 70) again();
+      a10Same(fx(-Math.log10(h4), 2), fx(ph, 2));
+      const gap = roundTo(ph, 2) - roundTo(s.full.ph, 2);
+      return num({ prompt: 'A sample from the ' + r.pick(['open ocean', 'surface of the sea']) + ', at ' + s.T + ' °C, has an alkalinity of ' + a10N(s.ta) + ' µmol/kg and ' + a10N(s.dic) + ' µmol/kg of dissolved inorganic carbon. Borate and other minor bases hold ' + s.minor + ' µmol/kg of the alkalinity; the rest is one unit for each bicarbonate ion and two for each carbonate ion. ' + a10Rule + 'Use ' + tex('K_2 = \\dfrac{[\\mathrm{H^+}][\\mathrm{CO_3^{2-}}]}{[\\mathrm{HCO_3^-}]} = ' + tsg(K2, 3)) + ' mol/kg. Estimate the pH. Answer to two decimal places.',
+        answer: ph, dp: 2, tol: 0.01, unit: '', hints: ['Find the two ions first. With ' + tex('A') + ' the alkalinity without the minor bases and ' + tex('C') + ' the inorganic carbon, carbonate is ' + tex('A - C') + ' and bicarbonate ' + tex('2C - A') + '.', tex('[\\mathrm{H^+}] = K_2\\,\\dfrac{[\\mathrm{HCO_3^-}]}{[\\mathrm{CO_3^{2-}}]}') + ' and ' + tex('\\mathrm{pH} = -\\log_{10}[\\mathrm{H^+}]') + '.'],
+        why: tex('A = ' + a10M(s.ta) + ' - ' + s.minor + ' = ' + a10M(s.ta - s.minor)) + ', so carbonate is ' + tex(a10M(s.ta - s.minor) + ' - ' + a10M(s.dic) + ' = ' + s.co3) + ' and bicarbonate ' + tex('2 \\times ' + a10M(s.dic) + ' - ' + a10M(s.ta - s.minor) + ' = ' + a10M(s.hco3)) + ' µmol/kg. Then ' + tex('[\\mathrm{H^+}] = ' + tsg(K2, 3) + ' \\times \\dfrac{' + a10M(s.hco3) + '}{' + s.co3 + '} = ' + tsg(h4, 4)) + ' mol/kg and the pH is ' + fx(ph, 2) + '. A full calculation with all constants gives ' + fx(s.full.ph, 2) + (Math.abs(gap) < 0.005 ? ', the same to two decimals.' : gap < 0 ? '. The estimate is low because it neglects the dissolved gas and so finds too little carbonate.' : '. The difference comes from the gas that was neglected and the rounded share of borate.'),
+        meta: { kind: kind, py: 'math.log10((' + s.ta + ' - ' + s.minor + ' - ' + s.dic + ') / (2 * ' + s.dic + ' - ' + s.ta + ' + ' + s.minor + ')) - math.log10(' + K2 + ')' } });
+    }
+    if (kind === 'pressure from pH' || kind === 'carbon from the buoy') {
+      const q = r.pick(a10Probe), T = r.int(q[1][0], q[1][1]), k = a10K(T, 35), ph = r.step.apply(null, q[2]), dic = r.step.apply(null, q[3]), h = Math.pow(10, -ph), h4 = a10Four(h), a = a10Four(k.K1 / h4), b = a10Four(k.K1 * k.K2 / (h4 * h4)), den = 1 + k.K1 / h + k.K1 * k.K2 / (h * h), d4 = a10Four(1 + a + b);
+      const use = 'At this temperature ' + tex('K_1 = \\dfrac{[\\mathrm{H^+}][\\mathrm{HCO_3^-}]}{[\\mathrm{CO_2}]} = ' + tsg(k.K1, 3)) + ' mol/kg and ' + tex('K_2 = \\dfrac{[\\mathrm{H^+}][\\mathrm{CO_3^{2-}}]}{[\\mathrm{HCO_3^-}]} = ' + tsg(k.K2, 3)) + ' mol/kg, and a kilogram of the water holds ' + k.K0 + ' µmol of dissolved ' + a10Co2 + ' for each microatmosphere. ';
+      const line = tex('[\\mathrm{H^+}] = 10^{-' + fx(ph, 2) + '} = ' + tsg(h4, 4)) + ' mol/kg. For each unit of dissolved gas there are ' + tex('K_1/[\\mathrm{H^+}] = ' + sg(a, 4)) + ' of bicarbonate and ' + tex('K_1K_2/[\\mathrm{H^+}]^2 = ' + sg(b, 4)) + ' of carbonate, so the carbon in all is ' + tex('1 + ' + sg(a, 4) + ' + ' + sg(b, 4) + ' = ' + sg(d4, 4)) + ' times the gas. ';
+      if (kind === 'pressure from pH') {
+        const g = a10Four(dic / d4), p = dic / den / k.K0;
+        if (p < 230 || p > 1500) again();
+        a10Same(sg(g / k.K0, 3), sg(p, 3));
+        return num({ prompt: q[0] + ', at ' + T + ' °C, has a pH of ' + fx(ph, 2) + ' and ' + a10N(dic) + ' µmol/kg of dissolved inorganic carbon. ' + use + 'What is the partial pressure of ' + a10Co2 + ' in the water? Answer in µatm to three significant figures.',
+          answer: p, sf: 3, unit: 'µatm', hints: ['The pH fixes how the carbon is shared between gas, bicarbonate and carbonate. How many times the dissolved gas is the whole?', tex('C = [\\mathrm{CO_2}]\\left(1 + \\dfrac{K_1}{[\\mathrm{H^+}]} + \\dfrac{K_1K_2}{[\\mathrm{H^+}]^2}\\right)') + '. Find the gas from this, then its pressure.'],
+          why: line + 'The gas is ' + tex(a10M(dic) + '/' + sg(d4, 4) + ' = ' + sg(g, 4)) + ' µmol/kg, and its pressure ' + tex(sg(g, 4) + '/' + k.K0 + ' = ' + a10M(Number(p.toPrecision(3)))) + ' µatm. ' + (p > 450 ? 'The air has a little over 420 µatm, so this water gives the gas off.' : p < 390 ? 'The air has a little over 420 µatm, so this water takes the gas up.' : 'That is not far from the pressure in the air, a little over 420 µatm.'),
+          meta: { kind: kind, py: '(lambda h: ' + dic + ' * h * h / (h * h + ' + k.K1 + ' * h + ' + k.K1 + ' * ' + k.K2 + ') / ' + k.K0 + ')(10 ** -' + fx(ph, 2) + ')' } });
+      }
+      const p = Math.round(dic / den / k.K0 / 5) * 5, g = a10Four(k.K0 * p), C = k.K0 * p * den;
+      if (p < 250 || p > 1200) again();
+      a10Same(sg(g * d4, 3), sg(C, 3));
+      const where = [' in warm water', ' in cool water', ' off a coast where deep water comes up'][a10Probe.indexOf(q)];
+      return num({ prompt: 'A buoy' + where + ' measures a pH of ' + fx(ph, 2) + ' and a partial pressure of ' + a10Co2 + ' of ' + a10N(p) + ' µatm in the surface water, which is at ' + T + ' °C. ' + use + 'How much dissolved inorganic carbon does the water hold in all? Answer in µmol/kg to three significant figures.',
+        answer: C, sf: 3, unit: 'µmol/kg', hints: ['Go from the pressure to the dissolved gas, and from the gas to the two ions.', tex('C = [\\mathrm{CO_2}]\\left(1 + \\dfrac{K_1}{[\\mathrm{H^+}]} + \\dfrac{K_1K_2}{[\\mathrm{H^+}]^2}\\right)') + ', with ' + tex('[\\mathrm{H^+}] = 10^{-\\mathrm{pH}}') + '.'],
+        why: 'The dissolved gas is ' + tex(k.K0 + ' \\times ' + a10M(p) + ' = ' + sg(g, 4)) + ' µmol/kg. ' + line + 'That makes ' + tex(sg(g, 4) + ' \\times ' + sg(d4, 4) + ' = ' + a10M(Number(C.toPrecision(3)))) + ' µmol/kg. An error of 0.01 in the pH would change this by about 2%, so this pair of measurements needs a very good pH.',
+        meta: { kind: kind, py: '(lambda h: ' + k.K0 + ' * ' + p + ' * (h * h + ' + k.K1 + ' * h + ' + k.K1 + ' * ' + k.K2 + ') / h ** 2)(10 ** -' + fx(ph, 2) + ')' } });
+    }
+    // [what happens, change of inorganic carbon, change of alkalinity] for one unit of the process
+    const x = r.step(10, 60, 5), q = r.pick([['Seawater takes up ' + x + ' µmol/kg of ' + a10Co2 + ' from the air. The alkalinity stays the same.', 1, 0], ['Bacteria turn ' + x + ' µmol/kg of organic carbon back into ' + a10Co2 + '. Leave out the small change that this makes in the alkalinity.', 1, 0],
+      ['Plankton take ' + x + ' µmol/kg of ' + a10Co2 + ' out of the water to build their tissue. Leave out the small change that this makes in the alkalinity.', -1, 0], [x + ' µmol/kg of calcium carbonate dissolve in seawater. Each unit adds one unit of inorganic carbon and two units of alkalinity.', 1, 2],
+      ['Corals take ' + x + ' µmol/kg of calcium carbonate out of the water to build a reef. Each unit takes one unit of inorganic carbon and two units of alkalinity with it.', -1, -2]]);
+    const part = function (name, d) { return name + (d > 0 ? ' rises by ' + d + ' µmol/kg' : d < 0 ? ' falls by ' + -d + ' µmol/kg' : ' stays the same'); }, say = function (b, c) { return part('Bicarbonate', b * x) + ', ' + part('carbonate', c * x); };
+    const dc = q[1], da = q[2], B = 2 * dc - da, C = da - dc;
+    // the mistakes: all the carbon taken for bicarbonate, all of it for carbonate, the signs turned round, the rule for the other kind of process
+    const wrong = da === 0 ? [say(dc, 0), say(0, dc), say(-B, -C)] : [say(dc, 0), say(-B, -C), say(2 * dc, -dc)];
+    return mc(r, { prompt: q[0] + ' Count the alkalinity as one unit for each bicarbonate ion and two for each carbonate ion, and neglect the dissolved ' + a10Co2 + ' that is left in the end. What happens to the two ions?',
+      right: say(B, C), wrong: wrong,
+      hints: ['By how much do the inorganic carbon and the alkalinity change? The two ions must fit both changes.', 'Carbonate changes by ' + tex('\\Delta A - \\Delta C') + ' and bicarbonate by ' + tex('2\\Delta C - \\Delta A') + ', with ' + tex('A') + ' the alkalinity and ' + tex('C') + ' the inorganic carbon.'],
+      why: 'Here ' + tex('\\Delta C = ' + dc * x) + ' and ' + tex('\\Delta A = ' + da * x) + ' µmol/kg. So carbonate changes by ' + tex(da * x + ' - ' + (dc < 0 ? '(' + dc * x + ')' : dc * x) + ' = ' + C * x) + ' and bicarbonate by ' + tex('2 \\times ' + (dc < 0 ? '(' + dc * x + ')' : dc * x) + ' - ' + (da < 0 ? '(' + da * x + ')' : da * x) + ' = ' + B * x) + ' µmol/kg. ' + (da === 0 ? (dc > 0 ? 'The added gas uses up carbonate and makes two bicarbonate ions of it: ' + tex('\\mathrm{CO_2 + CO_3^{2-} + H_2O \\rightarrow 2\\,HCO_3^-}') + '.' : 'Bicarbonate makes up for the gas that is taken out: ' + tex('\\mathrm{2\\,HCO_3^- \\rightarrow CO_2 + CO_3^{2-} + H_2O}') + '.') : 'The mineral is made of the carbonate ion, and only the carbonate ion changes to this approximation.'),
+      meta: { kind: kind } });
+  };
+
+  // yearly means of carbon dioxide at Mauna Loa in ppm from 1959 to 2025 (NOAA Global Monitoring Laboratory; Scripps Institution of Oceanography to 1974): the record `co2` of the page
+  const a10Air = [315.98, 316.91, 317.64, 318.45, 318.99, 319.62, 320.04, 321.37, 322.18, 323.05, 324.62, 325.68, 326.32, 327.46, 329.68, 330.19, 331.13, 332.03, 333.84, 335.41, 336.83, 338.76, 340.12, 341.48, 343.15, 344.87, 346.35, 347.61, 349.31, 351.69, 353.2, 354.45, 355.7,
+    356.54, 357.21, 358.96, 360.97, 362.74, 363.88, 366.84, 368.54, 369.71, 371.32, 373.45, 375.98, 377.7, 379.98, 382.09, 384.02, 385.83, 387.64, 390.1, 391.85, 394.06, 396.74, 398.81, 401.01, 404.41, 406.76, 408.72, 411.65, 414.21, 416.41, 418.53, 421.08, 424.61, 427.35];
+  const a10Gt = tex('1\\ \\mathrm{Gt\\,C} = 3.664\\ \\mathrm{Gt\\,CO_2}'), a10Ppm = '2.12 Gt C for each ppm of ' + a10Co2 + ' in the air';
+  G['A10-11'] = function (r) {
+    const kind = r.pick(['gain of the air', 'what is left for the land', 'uptake of the sea', 'emissions and rise', 'most carbon']);
+    if (kind === 'gain of the air') {
+      const n = r.int(8, 40), y0 = r.int(1959, 2025 - n), y1 = y0 + n, a = a10Air[y0 - 1959], b = a10Air[y1 - 1959], d = roundTo(b - a, 2), g = a10Four(d * 2.12), text = 'At Mauna Loa the yearly mean of ' + a10Co2 + ' in the air was ' + fx(a, 2) + ' ppm in ' + y0 + ' and ' + fx(b, 2) + ' ppm in ' + y1 + ' (NOAA Global Monitoring Laboratory). Let this station stand for the whole atmosphere. ';
+      const hints = ['The rise in ppm is a rise in the amount of carbon. How many Gt C are in it?', 'Multiply the rise by 2.12' + '.'];
+      if (r.int(0, 1)) {
+        const z = d * 2.12 * 3.664;
+        a10Same(sg(g * 3.664, 3), sg(z, 3));
+        return num({ prompt: text + 'Use ' + a10Ppm + ' and ' + a10Gt + '. How much ' + a10Co2 + ' did the air gain in those ' + n + ' years? Answer in Gt of ' + a10Co2 + ' to three significant figures.',
+          answer: z, sf: 3, unit: 'Gt', hints: [hints[0], 'Multiply the rise by 2.12 for the carbon, then by 3.664 for the ' + a10Co2 + '.'],
+          why: tex(fx(b, 2) + ' - ' + fx(a, 2) + ' = ' + fx(d, 2)) + ' ppm, which is ' + tex(fx(d, 2) + ' \\times 2.12 = ' + sg(g, 4)) + ' Gt C, or ' + tex(sg(g, 4) + ' \\times 3.664 = ' + sg(z, 3)) + ' Gt of ' + a10Co2 + '. People gave off a little more than twice as much in that time. The sea and the land took up the rest.',
+          meta: { kind: kind, py: '(lambda m: (m[' + y1 + '] - m[' + y0 + ']) * 2.12 * 3.664)(dict(zip(*earth.data("co2"))))' } });
+      }
+      const z = d * 2.12 / n;
+      a10Same(sg(g / n, 3), sg(z, 3));
+      return num({ prompt: text + 'Use ' + a10Ppm + '. How much carbon did the air gain in a year, on average over those ' + n + ' years? Answer in Gt C to three significant figures.',
+        answer: z, sf: 3, unit: 'Gt C', hints: [hints[0], 'Multiply the rise by 2.12 and divide by the number of years.'],
+        why: tex(fx(b, 2) + ' - ' + fx(a, 2) + ' = ' + fx(d, 2)) + ' ppm, which is ' + tex(fx(d, 2) + ' \\times 2.12 = ' + sg(g, 4)) + ' Gt C, or ' + tex(sg(g, 4) + '/' + n + ' = ' + sg(z, 3)) + ' Gt C a year. ' + (z < 5 ? 'In 2016 to 2025 the air gained 5.4 Gt C a year (Global Carbon Budget 2026).' : 'In the 1960s the air gained less than 2 Gt C a year.'),
+        meta: { kind: kind, py: '(lambda m: (m[' + y1 + '] - m[' + y0 + ']) / (' + y1 + ' - ' + y0 + ') * 2.12)(dict(zip(*earth.data("co2"))))' } });
+    }
+    if (kind === 'what is left for the land') {
+      const f = r.step(34, 41, 0.1), ef = r.step(1.6, 2.2, 0.1), l = r.step(0.8, 1.8, 0.1), el = r.step(0.5, 0.8, 0.1), g = r.step(1.7, 3.4, 0.1), eg = r.pick([0.1, 0.1, 0.2]), s = r.step(2.4, 3.3, 0.1), es = r.step(0.3, 0.5, 0.1);
+      const F = f / 3.664, eF = ef / 3.664, A = 2.12 * g, eA = 2.12 * eg, land = F + l - A - s, e = Math.sqrt(eF * eF + el * el + eA * eA + es * es), q = [F, eF, A, eA].map(function (x) { return roundTo(x, 2); });
+      if (land < 1 || land > 5) again();
+      a10Same(fx(q[0] + l - q[2] - s, 2) + ' ' + fx(Math.sqrt(q[1] * q[1] + el * el + q[3] * q[3] + es * es), 2), fx(land, 2) + ' ' + fx(e, 2));
+      return tb({ prompt: 'Here is one year of a global carbon budget, with figures made up for this problem. Each flow has an uncertainty of one standard deviation. Whatever is emitted ends up in the air, in the sea or on land. The uptake by all the land cannot be measured directly; here it is what is left over. Use ' + a10Gt + ' and ' + a10Ppm + '. The uncertainties are independent, so the uncertainty of a sum or a difference is the square root of the sum of their squares. Fill in the blanks in Gt C to two decimal places.',
+        header: ['Flow', 'Reported as', 'Gt C', '± Gt C'],
+        rows: [['Emitted by fossil fuels and cement', fx(f, 1) + ' ± ' + fx(ef, 1) + ' Gt ' + a10Co2, a10Cell(F, 2), a10Cell(eF, 2)], ['Emitted by changes of land use', fx(l, 1) + ' ± ' + fx(el, 1) + ' Gt C', fx(l, 1), fx(el, 1)], ['Growth in the air', fx(g, 1) + ' ± ' + fx(eg, 1) + ' ppm', a10Cell(A, 2), a10Cell(eA, 2)],
+          ['Uptake by the sea', fx(s, 1) + ' ± ' + fx(es, 1) + ' Gt C', fx(s, 1), fx(es, 1)], ['Uptake by the land', 'what is left', a10Cell(land, 2, 0.01), a10Cell(e, 2, 0.01)]],
+        hints: ['A value and its uncertainty change unit by the same factor.', 'Uptake by the land = both emissions − growth in the air − uptake by the sea. For its uncertainty take all four squares, add them and take the root.'],
+        why: 'Fossil fuels: ' + tex(fx(f, 1) + '/3.664 = ' + fx(F, 2)) + ' and ' + tex(fx(ef, 1) + '/3.664 = ' + fx(eF, 2)) + ' Gt C. Growth: ' + tex(fx(g, 1) + ' \\times 2.12 = ' + fx(A, 2)) + ' and ' + tex(fx(eg, 1) + ' \\times 2.12 = ' + fx(eA, 2)) + ' Gt C. The land took up ' + tex(fx(F, 2) + ' + ' + fx(l, 1) + ' - ' + fx(A, 2) + ' - ' + fx(s, 1) + ' = ' + fx(land, 2)) + ' Gt C, with an uncertainty of ' + tex('\\sqrt{' + [fx(eF, 2), fx(el, 1), fx(eA, 2), fx(es, 1)].map(function (x) { return x + '^2'; }).join(' + ') + '} = ' + fx(e, 2)) + ' Gt C. What is left over takes on the errors of everything else, so it is the least certain number in the budget.',
+        meta: { kind: kind, py: '[' + f + ' / 3.664, ' + ef + ' / 3.664, 2.12 * ' + g + ', 2.12 * ' + eg + ', (' + f + ' + 3.664 * (' + l + ' - ' + s + ') - 7.76768 * ' + g + ') / 3.664, math.hypot(' + ef + ' / 3.664, ' + el + ', 2.12 * ' + eg + ', ' + es + ')]' } });
+    }
+    if (kind === 'uptake of the sea') {
+      const s = r.step(2.2, 3.6, 0.1), mol = a10Four(s * 1e15 / 12.01), m = a10Four(mol / 3.61e14), use = 'In an invented year the sea takes up ' + fx(s, 1) + ' Gt C from the air. Its surface is ' + tex('3.61\\times10^{14}\\ \\mathrm{m^2}') + ', one mole of carbon has a mass of 12.01 g, and 1 Gt is ' + tex('10^{15}') + ' g. ', first = 'The uptake is ' + tex('\\dfrac{' + fx(s, 1) + '\\times10^{15}}{12.01} = ' + tsg(mol, 4)) + ' mol, or ' + tex('\\dfrac{' + tsg(mol, 4) + '}{3.61\\times10^{14}} = ' + sg(m, 4)) + ' mol for each square meter in the year. ';
+      if (r.int(0, 1)) {
+        const z = s * 1e18 / 12.01 / 3.61e14 / 365;
+        a10Same(sg(m * 1000 / 365, 3), sg(z, 3));
+        return num({ prompt: use + 'A year has 365 days. How much is that on average through each square meter in a day? Answer in mmol to three significant figures.',
+          answer: z, sf: 3, unit: 'mmol', hints: ['Turn the mass into moles first, then spread it over the area and over the days.', 'Divide the grams by 12.01, then by the area, then by 365. One mole is 1,000 mmol.'],
+          why: first + 'A day brings ' + tex('\\dfrac{' + sg(m, 4) + ' \\times 1{,}000}{365} = ' + sg(z, 3)) + ' mmol. Single places take up or give off many times as much. This is the small balance that is left over the whole sea and the whole year.',
+          meta: { kind: kind, py: s + ' * 1e15 / (12.01 * 3.61e14 * 365) * 1000' } });
+      }
+      const h = r.step(40, 150, 10), z = s * 1e21 / 12.01 / 3.61e14 / (h * 1025);
+      a10Same(sg(m * 1e6 / (h * 1025), 3), sg(z, 3));
+      return num({ prompt: use + 'A cubic meter of seawater has a mass of 1025 kg. If all of this carbon stayed in the upper ' + h + ' m, by how much would the dissolved inorganic carbon there rise in the year? Answer in µmol/kg to three significant figures.',
+        answer: z, sf: 3, unit: 'µmol/kg', hints: ['Find how many moles go through each square meter, then the kilograms of water that lie under it.', 'Under each square meter are ' + tex('h \\times 1025') + ' kg of water. One mole is ' + tex('10^6') + ' µmol.'],
+        why: first + 'It would be spread through ' + tex(h + ' \\times 1025 = ' + a10M(h * 1025)) + ' kg of water, so the rise would be ' + tex('\\dfrac{' + sg(m, 4) + '\\times10^6}{' + a10M(h * 1025) + '} = ' + sg(z, 3)) + ' µmol/kg. In the real sea the rise at the surface is only about 1 µmol/kg a year, because currents and mixing carry the carbon to greater depths.',
+        meta: { kind: kind, py: s + ' * 1e21 / (12.01 * 3.61e14 * ' + h + ' * 1025)' } });
+    }
+    if (kind === 'emissions and rise') {
+      if (r.int(0, 1)) {
+        const S = r.step(4.6, 6.6, 0.1), d = r.pick([0, 0.5, 0.8, 1, 1.2, 1.5, 1.8, 2]), c = roundTo(S + 2.12 * d, 4), z = c * 3.664;
+        return num({ prompt: 'Suppose that land and sea together take up ' + fx(S, 1) + ' Gt C in a year. Use ' + a10Ppm + ' and ' + a10Gt + '. How much ' + a10Co2 + ' could people emit in that year' + (d ? ' if the ' + a10Co2 + ' in the air were to rise by no more than ' + fx(d, 1) + ' ppm?' : ' without any rise of the ' + a10Co2 + ' in the air?') + ' Answer in Gt of ' + a10Co2 + ' to three significant figures.',
+          answer: z, sf: 3, unit: 'Gt', hints: ['Whatever is emitted ends up on land, in the sea or in the air.', (d ? 'Add the carbon that the air may gain to what land and sea take up. ' : 'With no rise the air gains nothing. ') + 'Then change Gt C into Gt of ' + a10Co2 + '.'],
+          why: (d ? 'The air may gain ' + tex(fx(d, 1) + ' \\times 2.12 = ' + String(roundTo(2.12 * d, 4))) + ' Gt C, so ' + tex(fx(S, 1) + ' + ' + String(roundTo(2.12 * d, 4)) + ' = ' + String(c)) + ' Gt C could be emitted, or ' + tex(String(c) + ' \\times 3.664 = ' + sg(z, 3)) : 'Only as much as land and sea take up: ' + tex(fx(S, 1) + ' \\times 3.664 = ' + sg(z, 3))) + ' Gt of ' + a10Co2 + '. People emitted 42.8 Gt in 2025, all sources together (Global Carbon Budget 2026). In later years the sinks would weaken, because the rise of the gas in the air is what drives them.',
+          meta: { kind: kind, py: '3.664 * ' + S + ' + 7.76768 * ' + d } });
+      }
+      const s = r.int(40, 56), E0 = 42.8, z = E0 / 3.664 * s / 100 / 2.12, c = a10Four(E0 / 3.664), a = a10Four(c * s / 100);
+      a10Same(fx(a / 2.12, 2), fx(z, 2));
+      return num({ prompt: 'In 2025 all human sources together emitted 42.8 Gt of ' + a10Co2 + ' (Global Carbon Budget 2026). Suppose that ' + s + '% of such a year\'s emissions stays in the air. Use ' + a10Gt + ' and ' + a10Ppm + '. By how much does the ' + a10Co2 + ' in the air rise in the year? Answer in ppm to two decimal places.',
+        answer: z, dp: 2, tol: 0.01, unit: 'ppm', hints: ['Change the emissions into Gt C first. Only a part of that stays in the air.', 'Divide by 3.664, take the share that stays, and divide by 2.12.'],
+        why: tex('42.8/3.664 = ' + sg(c, 4)) + ' Gt C, of which ' + tex(sg(c, 4) + ' \\times ' + fx(s / 100, 2) + ' = ' + sg(a, 4)) + ' Gt C stay in the air. That is ' + tex(sg(a, 4) + '/2.12 = ' + fx(z, 2)) + ' ppm. From 2016 to 2025 the share was about 48% on average. It changes from year to year, mostly with rain and warmth on land.',
+        meta: { kind: kind, py: '42.8 * ' + s + ' / 100 / 7.76768' } });
+    }
+    // four amounts in four units; each is turned into Gt C from its printed figure
+    const U = [
+      { put: function (x) { return roundTo(x / 2.12, 1); }, gt: function (v) { return v * 2.12; }, say: function (v) { return 'The air: its ' + a10Co2 + ' rises by ' + fx(v, 1) + ' ppm'; }, sum: function (v) { return fx(v, 1) + ' \\times 2.12'; } },
+      { put: function (x) { return roundTo(x * 3.664, 1); }, gt: function (v) { return v / 3.664; }, say: function (v) { return 'Power stations: they give off ' + fx(v, 1) + ' Gt of ' + a10Co2; }, sum: function (v) { return fx(v, 1) + '/3.664'; } },
+      { put: function (x) { return roundTo(x, 1); }, gt: function (v) { return v; }, say: function (v) { return 'Forests: they take up ' + fx(v, 1) + ' Gt of carbon'; }, sum: null },
+      { put: function (x) { return roundTo(x * 10 / 12.01, 1); }, gt: function (v) { return v * 12.01 / 10; }, say: function (v) { return 'The sea: it takes up ' + tex(fx(v, 1) + '\\times10^{14}') + ' mol of ' + a10Co2; }, sum: function (v) { return fx(v, 1) + '\\times10^{14} \\times 12.01\\times10^{-15}'; } }];
+    const top = r.int(0, 3), base = r.step(2.4, 4.6, 0.1), Q = U.map(function (u, i) { const v = u.put(i === top ? base : base * r.step(0.55, 0.86, 0.01)); return { u: u, v: v, x: u.gt(v) }; });
+    if (Q.some(function (q, i) { return i !== top && q.x > 0.88 * Q[top].x; }) || !spread(Q.map(function (q) { return q.x; }), 0.03)) again();
+    return mc(r, { prompt: 'Four reports tell how much carbon moved in one year, each in its own unit. Use ' + a10Ppm + ', ' + a10Gt + ', 12.01 g for a mole of carbon and ' + tex('1\\ \\mathrm{Gt} = 10^{15}\\ \\mathrm{g}') + '. Which of these is the most carbon?',
+      right: Q[top].u.say(Q[top].v), wrong: Q.filter(function (_, i) { return i !== top; }).map(function (q) { return q.u.say(q.v); }),
+      hints: ['The four numbers cannot be compared as they stand. Choose one unit for all of them.', 'Turn each into Gt C. A mole of ' + a10Co2 + ' holds one mole of carbon.'],
+      why: 'In Gt C the gain of the air is ' + tex(Q[0].u.sum(Q[0].v) + ' = ' + fx(Q[0].x, 2)) + ', the power stations give off ' + tex(Q[1].u.sum(Q[1].v) + ' = ' + fx(Q[1].x, 2)) + ', the forests take up ' + fx(Q[2].x, 1) + ' and the sea ' + tex(Q[3].u.sum(Q[3].v) + ' = ' + fx(Q[3].x, 2)) + '. The largest is ' + ['the gain of the air', 'what the power stations give off', 'the uptake by the forests', 'the uptake by the sea'][top] + '. Reports mix Gt of carbon and Gt of ' + a10Co2 + ' so often that it pays to check the unit first.',
+      meta: { kind: kind } });
+  };
+
+  // ---------------------------------------------------------------------------------------------------------------------
+  // A11, climate dynamics: equilibrium temperature under a grey layer, feedbacks and their gain, the two-layer model
+  // Convention everywhere: N = F - lambda T, with lambda positive when it holds the climate back
+  // ---------------------------------------------------------------------------------------------------------------------
+  const a11Sig = tex('\\sigma = 5.67\\times10^{-8}\\ \\mathrm{W\\,m^{-2}K^{-4}}'), a11Lam = tex('\\lambda'), a11Gam = tex('\\gamma');
+  const a11T = function (F) { return Math.pow(F / 5.67e-8, 0.25); };                                          // the temperature of a blackbody that sends out F W/m²
+  const a11N = function (x, d) { return Number(fx(x, d || 0)).toLocaleString('en-US', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).replace('-', '−'); };
+  const a11Q = function (F) { return '\\left(\\dfrac{' + F + '}{5.67\\times10^{-8}}\\right)^{1/4}'; };
+  const a11Four = function (x) { return Number(x.toPrecision(4)); };
+  // every step of a printed solution is worked from the figures printed before it: a draw is dropped when that ends on another figure than the exact sum
+  const a11Same = function (shown, exact) { if (shown !== exact) again(); };
+  // a blank of a worksheet. With half a unit of tolerance a draw whose value stands on the edge between two roundings is thrown away; one whole unit accepts both
+  const a11Cell = function (v, dp, tol) {
+    const u = Math.abs(v) * Math.pow(10, dp);
+    if (!tol && Math.abs(u - Math.floor(u) - 0.5) < 0.08) again();
+    return { v: v, dp: dp, tol: tol || (dp === 0 ? 0.5 : half(dp)) };
+  };
+  G['A11-01'] = function (r) {
+    const kind = r.pick(['one leaky layer', 'from the temperature', 'smoke aloft', 'with convection', 'which change']);
+    const layer = 'Its air acts like one layer that lets sunlight through, absorbs a share ' + tex('\\varepsilon') + ' of the infrared from the ground and gives off ' + tex('\\varepsilon\\sigma T_\\mathrm{a}^4') + ' upward and as much downward';
+    if (kind === 'one leaky layer') {
+      const earth = r.int(0, 2) === 0, A = earth ? r.int(236, 242) : r.step(130, 420, 2), e = earth ? r.step(0.7, 0.84, 0.01) : r.step(0.3, 0.95, 0.01), Ts = a11T(A / (1 - e / 2)), Ta = Ts / Math.pow(2, 0.25), air = r.int(0, 2) === 0, q = a11Four(A / (1 - e / 2)), bare = roundTo(a11T(A), 1);
+      if (Ts < 235 || Ts > 345) again();
+      a11Same(fx(a11T(q), 1) + fx(a11T(a11Four(q / 2)), 1), fx(Ts, 1) + fx(Ta, 1));
+      return num({ prompt: (earth ? 'In a simple model of Earth' : 'On an invented planet') + ' each square meter absorbs ' + A + ' W/m² of sunlight on average, and the planet is in balance. ' + layer + ', with ' + tex('\\varepsilon = ' + fx(e, 2)) + '. All the sunlight reaches the ground, which is a blackbody. Use ' + a11Sig + '. How warm is the ' + (air ? 'layer of air' : 'ground') + '? Answer in kelvins to one decimal place.',
+        answer: air ? Ta : Ts, dp: 1, tol: 0.1, unit: 'K', hints: ['Write one balance for the layer and one for the planet as a whole. What leaves the planet is the part of the ground\'s radiation that gets through and what the layer sends upward.', 'The layer takes in ' + tex('\\varepsilon\\sigma T_\\mathrm{s}^4') + ' and gives off ' + tex('2\\varepsilon\\sigma T_\\mathrm{a}^4') + ', so ' + tex('T_\\mathrm{a}^4 = T_\\mathrm{s}^4/2') + ', and the planet absorbs ' + tex('A = (1 - \\varepsilon/2)\\,\\sigma T_\\mathrm{s}^4') + '.'],
+        why: tex('\\sigma T_\\mathrm{s}^4 = \\dfrac{' + A + '}{1 - ' + fx(e, 2) + '/2} = ' + sg(q, 4)) + ' W/m², ' + (air ? 'and the layer has half of that: ' + tex('T_\\mathrm{a} = ' + a11Q(sg(a11Four(q / 2), 4)) + ' = ' + fx(Ta, 1)) + ' K. The ground is at ' + fx(Ts, 1) + ' K, ' + fx(roundTo(Ts, 1) - roundTo(Ta, 1), 1) + ' K warmer.' : 'so ' + tex('T_\\mathrm{s} = ' + a11Q(sg(q, 4)) + ' = ' + fx(Ts, 1)) + ' K. Without the layer it would be ' + fx(bare, 1) + ' K. The difference of ' + fx(roundTo(Ts, 1) - bare, 1) + ' K is the greenhouse effect of this air.'),
+        meta: { kind: kind, py: 'earth.blackbody_temperature(' + A + ' * 2 / (2 - ' + e + ')' + (air ? ' / 2' : '') + ')' } });
+    }
+    if (kind === 'from the temperature') {
+      if (r.int(0, 2)) {
+        const A = r.step(140, 360, 2), T = Math.round(a11T(A / (1 - r.step(0.3, 0.95, 0.01) / 2))), up = a11Four(5.67e-8 * Math.pow(T, 4)), e = 2 * (1 - A / (5.67e-8 * Math.pow(T, 4)));
+        if (T < 238 || T > 340 || e < 0.25 || e > 0.97) again();
+        a11Same(fx(2 * (1 - roundTo(A / up, 4)), 2), fx(e, 2));
+        return num({ prompt: r.pick(['A lander on an invented planet finds', 'Thermometers all over an invented planet show']) + ' that its ground is at ' + T + ' K on average. Satellites show that each square meter absorbs ' + A + ' W/m² of sunlight on average, and the planet is in balance. ' + layer + '. All the sunlight reaches the ground, which is a blackbody. Use ' + a11Sig + '. What is ' + tex('\\varepsilon') + '? Answer to two decimal places.',
+          answer: e, dp: 2, tol: 0.01, unit: '', hints: ['In balance the planet sends out as much as it absorbs. Which part of the ground\'s radiation is that?', 'For one such layer ' + tex('A = (1 - \\varepsilon/2)\\,\\sigma T_\\mathrm{s}^4') + ', with ' + tex('A') + ' the sunlight absorbed. Find ' + tex('\\sigma T_\\mathrm{s}^4') + ' first.'],
+          why: 'The ground gives off ' + tex('5.67\\times10^{-8} \\times ' + T + '^4 = ' + sg(up, 4)) + ' W/m², and only ' + tex(A + '/' + sg(up, 4) + ' = ' + fx(A / up, 4)) + ' of it leaves the planet in the end. So ' + tex('\\varepsilon = 2 \\times (1 - ' + fx(A / up, 4) + ') = ' + fx(e, 2)) + '. A single layer that absorbed everything would let half of the ground\'s radiation go.',
+          meta: { kind: kind, py: '2 - 2 * ' + A + ' / earth.blackbody_flux(' + T + ')' } });
+      }
+      const A = r.step(90, 190, 2), T = r.step(430, 760, 5), up = a11Four(5.67e-8 * Math.pow(T, 4)), n = 5.67e-8 * Math.pow(T, 4) / A - 1;
+      if (n < 8 || Math.abs(n % 1 - 0.5) < 0.12) again();
+      a11Same(fx(a11Four(up / A) - 1, 0), fx(n, 0));
+      return num({ prompt: 'The ground of an invented planet is at ' + T + ' K, although each square meter absorbs only ' + A + ' W/m² of sunlight on average. The planet is in balance. Its thick air acts like many layers, one above the other. Each lets sunlight through, absorbs all infrared and gives off as much upward as downward. Use ' + a11Sig + '. How many such layers does it take to keep the ground this warm? Answer to the nearest whole number.',
+        answer: n, dp: 0, tol: 1, unit: '', hints: ['The top layer must send to space what the planet absorbs. How much more does each level below it have to send up?', 'Under ' + tex('n') + ' such layers ' + tex('\\sigma T_\\mathrm{s}^4 = (n + 1)\\,A') + ', with ' + tex('A') + ' the sunlight absorbed.'],
+        why: 'The ground gives off ' + tex('5.67\\times10^{-8} \\times ' + T + '^4 = ' + a11N(up).replace(/,/g, '{,}')) + ' W/m², which is ' + tex(a11N(up).replace(/,/g, '{,}') + '/' + A + ' = ' + sg(a11Four(a11Four(up) / A), 4)) + ' times what the planet absorbs. One less than that is ' + fx(n, 0) + ' layers. Venus is like this: it absorbs less sunlight than Earth does, and its ground is hot enough to melt lead.',
+        meta: { kind: kind, py: 'earth.solve(lambda n: earth.planet_temperature(4 * ' + A + ', 0, n) - ' + T + ', 0, 900)' } });
+    }
+    if (kind === 'smoke aloft') {
+      const A = r.step(180, 300, 2), b = r.step(0.15, 0.85, 0.05), q = roundTo((2 - b) * A, 2), T = a11T(q), T0 = roundTo(a11T(2 * A), 1), back = r.int(0, 2) === 0;
+      const say = r.pick(['smoke from great fires', 'fine dust from the impact of an asteroid']), start = 'On an invented planet each square meter absorbs ' + A + ' W/m² of sunlight on average. The air acts like one layer that absorbs all infrared and gives off as much upward as downward. ';
+      if (back) {
+        const Tg = Math.round(T), up = a11Four(5.67e-8 * Math.pow(Tg, 4)), b1 = 2 - 5.67e-8 * Math.pow(Tg, 4) / A;
+        if (b1 < 0.12 || b1 > 0.88) again();
+        a11Same(fx(2 - roundTo(up / A, 4), 2), fx(b1, 2));
+        return num({ prompt: start + 'Then ' + say + ' fills this layer, and part of the sunlight is absorbed there instead of at the ground. The planet as a whole absorbs as much as before. In the new balance the ground, a blackbody, is at ' + Tg + ' K. Use ' + a11Sig + '. What share of the sunlight that the planet absorbs is taken up by the layer? Answer to two decimal places.',
+          answer: b1, dp: 2, tol: 0.01, unit: '', hints: ['The layer still has to send to space all that the planet absorbs, so it sends just as much down. What else reaches the ground?', 'With the share ' + tex('b') + ' absorbed in the layer, ' + tex('\\sigma T_\\mathrm{s}^4 = (1 - b)\\,A + A') + ', with ' + tex('A') + ' the sunlight that the planet absorbs.'],
+          why: 'The ground gives off ' + tex('5.67\\times10^{-8} \\times ' + Tg + '^4 = ' + sg(up, 4)) + ' W/m², which is ' + tex(sg(up, 4) + '/' + A + ' = ' + fx(up / A, 4)) + ' times what the planet absorbs. So ' + tex('b = 2 - ' + fx(up / A, 4) + ' = ' + fx(b1, 2)) + '. In clear air the ground would be at ' + fx(T0, 1) + ' K.',
+          meta: { kind: kind, py: '2 - earth.blackbody_flux(' + Tg + ') / ' + A } });
+      }
+      return num({ prompt: start + 'At first all the sunlight reaches the ground. Then ' + say + ' fills the layer, and ' + Math.round(100 * b) + '% of the sunlight is absorbed there instead of at the ground. The planet as a whole absorbs as much as before. Use ' + a11Sig + '. How warm is the ground, a blackbody, in the new balance? Answer in kelvins to one decimal place.',
+        answer: T, dp: 1, tol: 0.1, unit: 'K', hints: ['The planet absorbs as much as before, so the layer must send as much to space as before, and as much down to the ground. What has changed for the ground?', 'With the share ' + tex('b') + ' absorbed in the layer, the ground gets ' + tex('(1 - b)\\,A') + ' of sunlight and ' + tex('A') + ' of infrared, with ' + tex('A') + ' the sunlight that the planet absorbs.'],
+        why: 'The layer sends ' + A + ' W/m² to space and as much down. With the sunlight that gets through, the ground receives ' + tex(fx(1 - b, 2) + ' \\times ' + A + ' + ' + A + ' = ' + String(q)) + ' W/m², so ' + tex('T_\\mathrm{s} = ' + a11Q(String(q)) + ' = ' + fx(T, 1)) + ' K. In clear air it was at ' + fx(T0, 1) + ' K. The planet as a whole takes in no less energy, but the ground cools by ' + fx(T0 - roundTo(T, 1), 1) + ' K.',
+        meta: { kind: kind, py: 'earth.blackbody_temperature(' + A + ' + (1 - ' + b + ') * ' + A + ')' } });
+    }
+    if (kind === 'with convection') {
+      const A = r.step(190, 300, 2), H1 = r.step(60, 130, 5), H2 = r.step(30, H1 - 20, 5), F = [[A, A], [2 * A, 2 * A - H2], [3 * A, 3 * A - H1 - H2]], T = F.map(function (f) { return f.map(a11T); }), name = ['Upper layer', 'Lower layer', 'Ground'];
+      const fall = [roundTo(T[2][0], 1) - roundTo(T[1][0], 1), roundTo(T[2][1], 1) - roundTo(T[1][1], 1)];
+      return tb({ prompt: 'On an invented planet each square meter absorbs ' + A + ' W/m² of sunlight on average, all of it at the ground. The air acts like two layers, one above the other. Both absorb all infrared, and each gives off as much upward as downward. First let radiation alone carry heat. Then let rising air also carry ' + H1 + ' W/m² from the ground to the lower layer and ' + H2 + ' W/m² from the lower layer to the upper one. The planet is in balance both times. Use ' + a11Sig + '. Fill in the temperatures in kelvins to one decimal place.',
+        header: ['Level', 'Radiation alone (K)', 'With convection (K)'],
+        rows: name.map(function (n, i) { return [n, a11Cell(T[i][0], 1, 0.1), a11Cell(T[i][1], 1, 0.1)]; }),
+        hints: ['Start at the top. Only the upper layer sends infrared to space, so its temperature is fixed by the sunlight that the planet absorbs.', 'Then go down. For each level, what comes in by radiation and by convection must equal what goes out. The temperature follows from ' + tex('T = (F/\\sigma)^{1/4}') + ', with ' + tex('F') + ' the infrared that the level sends upward.'],
+        why: 'With radiation alone the upper layer sends up ' + A + ' W/m², the lower one ' + tex('2 \\times ' + A + ' = ' + 2 * A) + ' and the ground ' + tex('3 \\times ' + A + ' = ' + 3 * A) + ' W/m², so they are at ' + T.map(function (t) { return fx(t[0], 1); }).join(', ').replace(/, ([\d.]+)$/, ' and $1') + ' K. With convection the upper layer still sends up ' + A + ' W/m². The lower layer sends up ' + tex('2 \\times ' + A + ' - ' + H2 + ' = ' + F[1][1]) + ' and the ground ' + tex('3 \\times ' + A + ' - ' + H1 + ' - ' + H2 + ' = ' + F[2][1]) + ' W/m², so they are at ' + fx(T[1][1], 1) + ' and ' + fx(T[2][1], 1) + ' K. Between the ground and the lower layer the temperature now falls by ' + fx(fall[1], 1) + ' K instead of ' + fx(fall[0], 1) + ' K.',
+        meta: { kind: kind, py: '[earth.blackbody_temperature(f) for f in (' + [A, A, '2 * ' + A, '2 * ' + A + ' - ' + H2, '3 * ' + A, '3 * ' + A + ' - ' + H1 + ' - ' + H2].join(', ') + ')]' } });
+    }
+    // four small changes; the energy that the ground sends up goes with S(1 - albedo)/(1 - e/2)
+    const a = r.step(0.24, 0.36, 0.01), e = r.step(0.68, 0.84, 0.01), ds = r.step(1.5, 4.5, 0.5), da = r.step(0.01, 0.04, 0.01), de = r.step(0.02, 0.07, 0.01), ds2 = r.step(1, 3, 0.5), de2 = r.step(0.04, 0.1, 0.01), two = function (x) { return fx(x, 2); };
+    if (e + de2 > 0.93) again();
+    const q = function (x) { return roundTo(1 - x / 2, 3); };
+    const C = [['Sunlight grows by ' + fx(ds, 1) + '%', 1 + ds / 100, tex('1 + ' + fx(ds / 100, 3) + ' = ' + fx(1 + ds / 100, 3))],
+      ['The albedo falls from ' + two(a) + ' to ' + two(a - da), (1 - a + da) / (1 - a), tex(two(1 - a + da) + '/' + two(1 - a) + ' = ' + fx((1 - a + da) / (1 - a), 3))],
+      ['The emissivity of the layer rises from ' + two(e) + ' to ' + two(e + de), q(e) / q(e + de), tex(fx(q(e), 3) + '/' + fx(q(e + de), 3) + ' = ' + fx(q(e) / q(e + de), 3))],
+      ['Sunlight falls by ' + fx(ds2, 1) + '%, and the emissivity of the layer rises from ' + two(e) + ' to ' + two(e + de2), (1 - ds2 / 100) * q(e) / q(e + de2), tex(fx(1 - ds2 / 100, 3) + ' \\times ' + fx(q(e), 3) + '/' + fx(q(e + de2), 3) + ' = ' + fx((1 - ds2 / 100) * q(e) / q(e + de2), 3))]];
+    const by = C.map(function (c) { return c[1]; }), top = by.indexOf(Math.max.apply(null, by));
+    if (by.some(function (x, i) { return i !== top && by[top] - x < 0.008; })) again();
+    const names = ['more sunlight', 'the lower albedo', 'the higher emissivity', 'the two changes together'];
+    return mc(r, { prompt: 'An invented planet has an albedo of ' + two(a) + '. ' + layer + ', with ' + tex('\\varepsilon = ' + two(e)) + '. The sunlight that is not reflected reaches the ground, which is a blackbody. Which change makes the ground warmest once the planet is in balance again?',
+      right: C[top][0], wrong: C.filter(function (_, i) { return i !== top; }).map(function (c) { return c[0]; }),
+      hints: ['By what factor does each change multiply the infrared that the ground has to send up?', 'For one such layer ' + tex('\\sigma T_\\mathrm{s}^4 = \\dfrac{S(1 - \\alpha)}{4(1 - \\varepsilon/2)}') + ', with ' + tex('S') + ' the sunlight and ' + tex('\\alpha') + ' the albedo.'],
+      why: 'The infrared from the ground is multiplied by ' + C.map(function (c, i) { return (i === 3 ? 'and by ' : i ? 'by ' : '') + c[2] + ' for ' + names[i]; }).join(', ') + '. The largest factor wins, and the temperature grows with its fourth root: here by ' + fx(100 * (Math.pow(roundTo(by[top], 3), 0.25) - 1), 1) + '%, or about ' + fx(288 * (Math.pow(roundTo(by[top], 3), 0.25) - 1), 1) + ' K for a ground at 288 K.',
+      meta: { kind: kind } });
+  };
+
+  const a11Bal = 'The energy balance is written ' + tex('N = F - \\lambda T') + ', with the forcing ' + tex('F') + ', the warming ' + tex('T') + ', the heat flow ' + tex('N') + ' into the planet and the feedback parameter ' + a11Lam + ', which is positive when it holds the climate back. ', a11U = 'W/m² per °C';
+  G['A11-04'] = function (r) {
+    const kind = r.pick(['still to come', 'sensitivity from data', 'gain', 'one after another', 'without the clouds']);
+    if (kind === 'still to come') {
+      const F = r.step(2.2, 4.8, 0.1), lam = r.step(0.8, 1.8, 0.05), T = roundTo((F - r.step(0.4, 1.7, 0.05)) / lam, 1), N = roundTo(F - lam * T, 4), d = N / lam;
+      if (T < 0.7 || N < 0.35 || N > 1.8) again();
+      const three = function (x) { return String(roundTo(x, 3)); };
+      return num({ prompt: a11Bal + r.pick(['In one climate model', 'In an invented climate']) + ' the forcing has reached ' + fx(F, 1) + ' W/m², the surface has warmed by ' + fx(T, 1) + ' °C, and ' + tex('\\lambda = ' + fx(lam, 2)) + ' ' + a11U + '. The forcing now stays as it is. How much more will the surface warm? Answer in °C to two decimal places.',
+        answer: d, dp: 2, tol: 0.01, unit: '°C', hints: ['The planet goes on warming as long as heat flows into it. How large is this flow now?', 'The warming that is still to come must make ' + tex('N') + ' vanish, so it is ' + tex('N/\\lambda') + '.'],
+        why: tex('N = ' + fx(F, 1) + ' - ' + fx(lam, 2) + ' \\times ' + fx(T, 1) + ' = ' + three(N)) + ' W/m², and ' + tex(three(N) + '/' + fx(lam, 2) + ' = ' + fx(d, 2)) + ' °C are still to come. In the end the surface is ' + tex(fx(F, 1) + '/' + fx(lam, 2) + ' = ' + fx(F / lam, 2)) + ' °C warmer than at the start. How long that takes, the balance does not say: the ocean decides it.',
+        meta: { kind: kind, py: F + ' / ' + lam + ' - ' + T } });
+    }
+    if (kind === 'sensitivity from data') {
+      if (r.int(0, 1)) {
+        const F = r.step(1.8, 3.2, 0.1), N = r.step(0.4, 1, 0.05), T = r.step(0.8, 1.6, 0.05), lam = (F - N) / T, S = 3.93 / lam, l3 = roundTo(lam, 3);
+        if (S < 1.8 || S > 5.5) again();
+        a11Same(fx(3.93 / l3, 1), fx(S, 1));
+        return num({ prompt: a11Bal + 'Over an invented century the forcing grew by ' + fx(F, 1) + ' W/m², the surface warmed by ' + fx(T, 2) + ' °C, and floats in the ocean show that the heat flow into the planet grew by ' + fx(N, 2) + ' W/m². The forcing of doubled ' + tex('\\mathrm{CO_2}') + ' is 3.93 W/m². What warming do these numbers give for a doubling, once the planet is in balance? Answer in °C to one decimal place.',
+          answer: S, dp: 1, tol: 0.1, unit: '°C', hints: ['The heat that still flows in has not been answered by the warming yet. How much of the forcing has?', tex('\\lambda = \\dfrac{\\Delta F - \\Delta N}{\\Delta T}') + '. Divide the forcing of a doubling by it.'],
+          why: tex('\\lambda = \\dfrac{' + fx(F, 1) + ' - ' + fx(N, 2) + '}{' + fx(T, 2) + '} = ' + fx(l3, 3)) + ' ' + a11U + ', and ' + tex('3.93/' + fx(l3, 3) + ' = ' + fx(S, 1)) + ' °C. Leaving out the heat flow would give ' + fx(3.93 * T / F, 1) + ' °C, too little. The real estimate is less sure than the sum looks, because the forcing of haze is poorly known and the feedbacks may change as the pattern of warming changes.',
+          meta: { kind: kind, py: '3.93 * ' + T + ' / (' + F + ' - ' + N + ')' } });
+      }
+      const lam0 = r.step(0.75, 1.7, 0.01), F0 = r.step(6.4, 8.4, 0.1), T1 = r.step(2, 3.4, 0.1), T2 = roundTo(T1 + r.step(1.1, 2.4, 0.1), 1), N1 = roundTo(F0 - lam0 * T1, 2), N2 = roundTo(F0 - lam0 * T2, 2), lam = (N1 - N2) / (T2 - T1), all = T2 + N2 / lam, S = all / 2, l3 = roundTo(lam, 3);
+      if (N2 < 0.5 || S > 5.6) again();
+      a11Same(fx((T2 + roundTo(N2 / l3, 2)) / 2, 1), fx(S, 1));
+      return num({ prompt: a11Bal + 'In a run of a climate model the ' + tex('\\mathrm{CO_2}') + ' in the air is made four times as large at once and then held. Averaged over the first ten years, the surface is ' + fx(T1, 1) + ' °C warmer and ' + tex('N') + ' is ' + fx(N1, 2) + ' W/m². Averaged over the last thirty years of the run, these are ' + fx(T2, 1) + ' °C and ' + fx(N2, 2) + ' W/m². Suppose that ' + a11Lam + ' stays the same. Four times the gas is two doublings, so half of the final warming is the warming for one doubling. How large is that? Answer in °C to one decimal place.',
+        answer: S, dp: 1, tol: 0.1, unit: '°C', hints: ['On a graph of ' + tex('N') + ' against ' + tex('T') + ' the run moves along a straight line with the slope ' + tex('-\\lambda') + '. Where does the line reach ' + tex('N = 0') + '?', tex('\\lambda = \\dfrac{N_1 - N_2}{T_2 - T_1}') + ', and from the second point the surface still has to warm by ' + tex('N_2/\\lambda') + '.'],
+        why: tex('\\lambda = \\dfrac{' + fx(N1, 2) + ' - ' + fx(N2, 2) + '}{' + fx(T2, 1) + ' - ' + fx(T1, 1) + '} = ' + fx(l3, 3)) + ' ' + a11U + '. The line reaches ' + tex('N = 0') + ' at ' + tex(fx(T2, 1) + ' + \\dfrac{' + fx(N2, 2) + '}{' + fx(l3, 3) + '} = ' + fx(T2 + roundTo(N2 / l3, 2), 2)) + ' °C, and half of that is ' + fx(S, 1) + ' °C. No model has to run for thousands of years to give this number, but in many of them the line bends, and then it is a little too low.',
+        meta: { kind: kind, py: '-earth.linear_fit([' + T1 + ', ' + T2 + '], [' + N1 + ', ' + N2 + '])["intercept"] / earth.linear_fit([' + T1 + ', ' + T2 + '], [' + N1 + ', ' + N2 + '])["slope"] / 2' } });
+    }
+    const plain = 'If nothing changed but the temperature, a planet like Earth would send 3.2 W/m² more to space for each degree of warming (the Planck response). ';
+    if (kind === 'gain') {
+      const c = r.step(0.8, 2.5, 0.05), F = r.step(2.4, 7.8, 0.1), f = roundTo(c / 3.2, 4), g = 1 / (1 - c / 3.2);
+      if (r.int(0, 1)) {
+        a11Same(fx(1 / (1 - f), 2), fx(g, 2));
+        return num({ prompt: plain + 'In a climate model, feedbacks from water vapor, ice and clouds together hold back ' + fx(c, 2) + ' W/m² of that for each degree. By what factor do they multiply the warming from a given forcing? This factor is the gain. Answer to two decimal places.',
+          answer: g, dp: 2, tol: 0.01, unit: '', hints: ['In balance the forcing equals what the planet sends out in addition. How much is that for each degree with the feedbacks, and how much without them?', 'The gain is ' + tex('\\dfrac{1}{1 - f}') + ', with ' + tex('f') + ' the share of the Planck response that the feedbacks hold back.'],
+          why: tex('f = ' + fx(c, 2) + '/3.2 = ' + fx(f, 4)) + ', so the gain is ' + tex('\\dfrac{1}{1 - ' + fx(f, 4) + '} = ' + fx(g, 2)) + '. In terms of ' + tex('\\lambda = 3.2 - ' + fx(c, 2) + ' = ' + fx(3.2 - c, 2)) + ' ' + a11U + ' it is ' + tex('3.2/' + fx(3.2 - c, 2)) + '. As ' + tex('f') + ' comes close to 1, every bit of feedback counts for more and more.',
+          meta: { kind: kind, py: '3.2 / (3.2 - ' + c + ')' } });
+      }
+      const T = roundTo(F / (3.2 - c), 1), need = 3.2 - F / T, q = roundTo(F / T, 3);
+      if (T < 1.5 || T > 7 || need < 0.7) again();
+      a11Same(fx(3.2 - q, 2), fx(need, 2));
+      return num({ prompt: plain + 'In a climate model a forcing of ' + fx(F, 1) + ' W/m² warms the surface by ' + fx(T, 1) + ' °C once the planet is in balance. How much of the Planck response do the other feedbacks together hold back for each degree? Answer in ' + a11U + ' to two decimal places.',
+        answer: need, dp: 2, tol: 0.01, unit: a11U, hints: ['How much more does the planet send to space for each degree in this model?', 'In balance ' + tex('F = \\lambda T') + ', and ' + tex('\\lambda') + ' is 3.2 less what the other feedbacks hold back.'],
+        why: tex('\\lambda = ' + fx(F, 1) + '/' + fx(T, 1) + ' = ' + fx(q, 3)) + ' ' + a11U + ', so the other feedbacks hold back ' + tex('3.2 - ' + fx(q, 3) + ' = ' + fx(need, 2)) + ' ' + a11U + '. Without them the forcing would warm the surface by only ' + tex(fx(F, 1) + '/3.2 = ' + fx(F / 3.2, 1)) + ' °C, so they multiply the warming by ' + fx(T / (F / 3.2), 1) + '.',
+        meta: { kind: kind, py: '(3.2 * ' + T + ' - ' + F + ') / ' + T } });
+    }
+    if (kind === 'one after another') {
+      const F = r.step(3.5, 4.3, 0.05), w = r.step(0.9, 1.5, 0.05), i = r.step(0.2, 0.5, 0.05), c = r.step(0.1, 0.75, 0.05), order = r.shuffle([['water vapor and lapse rate', w], ['snow and ice', i], ['clouds', c]]);
+      let lam = 3.2; const T0 = F / 3.2, st = order.map(function (q) { lam = roundTo(lam - q[1], 2); return { n: q[0], s: q[1], lam: lam, T: F / lam }; });
+      if (lam < 0.75) again();
+      const step = [st[0].T - T0, st[1].T - st[0].T, st[2].T - st[1].T], ci = st.findIndex(function (q) { return q.n === 'clouds'; });
+      return tb({ prompt: 'A climate model has a forcing of ' + fx(F, 2) + ' W/m². Its Planck response alone would give a feedback parameter ' + a11Lam + ' of 3.20 ' + a11U + '. Now its other feedbacks are switched on one after another. The strength of each is given in ' + a11U + ', counted as positive when it adds to the warming, so it lowers ' + a11Lam + '. The final warming is ' + tex('T = F/\\lambda') + '. After each step fill in ' + a11Lam + ' in ' + a11U + ' and the final warming in °C, all to two decimal places.',
+        header: ['Switched on', 'Strength', a11Lam + ' so far', 'Warming (°C)'],
+        rows: [['Planck response alone', '', '3.20', fx(T0, 2)]].concat(st.map(function (q) { return ['then ' + q.n, '+' + fx(q.s, 2), { v: q.lam, dp: 2 }, a11Cell(q.T, 2, 0.01)]; })),
+        hints: ['Strengths add up. Warmings do not.', 'Subtract each strength from the ' + a11Lam + ' before it, then divide the forcing by the new ' + a11Lam + '.'],
+        why: st.map(function (q, k) { return 'With ' + q.n + ' ' + tex('\\lambda = ' + fx(k ? st[k - 1].lam : 3.2, 2) + ' - ' + fx(q.s, 2) + ' = ' + fx(q.lam, 2)) + ' and ' + tex('T = ' + fx(F, 2) + '/' + fx(q.lam, 2) + ' = ' + fx(q.T, 2)) + ' °C. '; }).join('') +
+          'Clouds come ' + ['first', 'second', 'last'][ci] + ' here and add ' + fx(roundTo(st[ci].T, 2) - roundTo(ci ? st[ci - 1].T : T0, 2), 2) + ' °C. ' + (ci === 2 ? 'Switched on first, they would have added only ' + fx(roundTo(F / roundTo(3.2 - c, 2), 2) - roundTo(T0, 2), 2) : 'Switched on last, they would have added ' + fx(roundTo(st[2].T, 2) - roundTo(F / roundTo(st[2].lam + c, 2), 2), 2)) + ' °C: a feedback works on the warming that the others have already made.',
+        meta: { kind: kind, py: '[v for l in (3.2 - ' + order[0][1] + ', 3.2 - ' + order[0][1] + ' - ' + order[1][1] + ', 3.2 - ' + order.map(function (q) { return q[1]; }).join(' - ') + ') for v in (l, 1 / (l / ' + F + '))]' } });
+    }
+    const net = r.step(0.9, 1.5, 0.01), c = r.step(0.25, 0.75, 0.01), F = r.step(3.6, 4.2, 0.1), v = [F / (net + c), F / (net - c), F / net, F / 3.2];
+    if (net - c < 0.35 || v[1] > 9 || !spread(v, 0.12)) again();
+    a11Same(fx(F / roundTo(net + c, 2), 1), fx(v[0], 1));
+    const say = function (x) { return 'By about ' + fx(x, 1) + ' °C'; };
+    return mc(r, { prompt: 'A report on a climate model lists its feedbacks in ' + a11U + ', and it counts a feedback as positive when it adds to the warming: the Planck response is −3.20, clouds are +' + fx(c, 2) + ', and all feedbacks together are −' + fx(net, 2) + '. Doubled ' + tex('\\mathrm{CO_2}') + ' is a forcing of ' + fx(F, 1) + ' W/m². By how much would a doubling warm this model in the end if its clouds did not change?',
+      right: say(v[0]), wrong: [say(v[1]), say(v[2]), say(v[3])],
+      hints: ['The report uses the opposite sign from ' + tex('N = F - \\lambda T') + ', where ' + a11Lam + ' is positive when it holds the climate back. What is ' + a11Lam + ' with the clouds?', 'Take the clouds out of the sum. Does ' + a11Lam + ' get larger or smaller? Then ' + tex('T = F/\\lambda') + '.'],
+      why: 'With the clouds ' + tex('\\lambda = ' + fx(net, 2)) + '. They add to the warming, so without them ' + tex('\\lambda = ' + fx(net, 2) + ' + ' + fx(c, 2) + ' = ' + fx(net + c, 2)) + ' ' + a11U + ' and ' + tex('T = ' + fx(F, 1) + '/' + fx(net + c, 2) + ' = ' + fx(v[0], 1)) + ' °C, against ' + fx(v[2], 1) + ' °C with them. A slip in the sign would give ' + fx(v[1], 1) + ' °C, and taking out every feedback but the Planck response ' + fx(v[3], 1) + ' °C. The IPCC report of 2021 uses the same signs as this report: its best estimate for all feedbacks together is −1.16.',
+      meta: { kind: kind } });
+  };
+
+  const a11Two = 'A climate model has two layers: the surface with the upper ocean, warmer by ' + tex('T') + ', and the deep ocean, warmer by ' + tex('T_\\mathrm{d}') + '. The upper layer gains ' + tex('F - \\lambda T - \\gamma\\,(T - T_\\mathrm{d})') + ' and the deep one ' + tex('\\gamma\\,(T - T_\\mathrm{d})') + ', in W/m². ';
+  G['A11-05'] = function (r) {
+    const kind = r.pick(['fast warming', 'time of the fast part', 'slow part', 'two models', 'most still to come']);
+    const lam = r.step(0.8, 1.8, 0.05), gam = r.step(0.45, 1, 0.05), F = r.step(3, 7.6, 0.1), sum = roundTo(lam + gam, 2), par = function (l, g) { return tex('\\lambda = ' + fx(l, 2)) + ' and ' + tex('\\gamma = ' + fx(g, 2)) + ' ' + a11U; };
+    if (kind === 'fast warming') {
+      if (r.int(0, 1)) {
+        const T = F / sum;
+        return num({ prompt: a11Two + 'Here ' + par(lam, gam) + '. A forcing of ' + fx(F, 1) + ' W/m² is switched on and held. After a few decades the surface seems to settle, while the deep ocean has hardly warmed yet. Near what warming does the surface pause? Take the deep ocean as unchanged. Answer in °C to two decimal places.',
+          answer: T, dp: 2, tol: 0.01, unit: '°C', hints: ['While the surface pauses, the upper layer neither gains nor loses heat. Two flows then share the forcing.', 'Set ' + tex('F - \\lambda T - \\gamma T = 0') + '.'],
+          why: tex('T = \\dfrac{F}{\\lambda + \\gamma} = \\dfrac{' + fx(F, 1) + '}{' + fx(lam, 2) + ' + ' + fx(gam, 2) + '} = ' + fx(T, 2)) + ' °C. The final warming is ' + tex('F/\\lambda = ' + fx(F, 1) + '/' + fx(lam, 2) + ' = ' + fx(F / lam, 2)) + ' °C. A record that ended here would look as if the warming were over.',
+          meta: { kind: kind, py: 'earth.two_layer([' + F + '] * 60, ' + lam + ', C=2.0, C_deep=1e9, exchange=' + gam + ')[0][-1]' } });
+      }
+      const T = roundTo(F / sum, 2), g = F / T - lam, q = roundTo(F / T, 3);
+      if (T < 1.2) again();
+      a11Same(fx(q - lam, 2), fx(g, 2));
+      return num({ prompt: a11Two + 'Here ' + tex('\\lambda = ' + fx(lam, 2)) + ' ' + a11U + '. A forcing of ' + fx(F, 1) + ' W/m² is switched on and held. After a few decades, while the deep ocean has hardly warmed yet, the surface pauses near ' + fx(T, 2) + ' °C. How large is the exchange ' + a11Gam + '? Take the deep ocean as unchanged. Answer in ' + a11U + ' to two decimal places.',
+        answer: g, dp: 2, tol: 0.01, unit: a11U, hints: ['While the surface pauses, the forcing is shared between what goes to space and what goes down into the deep ocean.', 'Solve ' + tex('F = (\\lambda + \\gamma)\\,T') + ' for ' + a11Gam + '.'],
+        why: tex('\\lambda + \\gamma = ' + fx(F, 1) + '/' + fx(T, 2) + ' = ' + fx(q, 3)) + ', so ' + tex('\\gamma = ' + fx(q, 3) + ' - ' + fx(lam, 2) + ' = ' + fx(g, 2)) + ' ' + a11U + '. For now the deep ocean takes up ' + fx(100 * roundTo(g, 2) / roundTo(q, 3), 0) + '% of the forcing. As it warms, it takes less and less.',
+        meta: { kind: kind, py: '(' + F + ' - ' + lam + ' * ' + T + ') / ' + T } });
+    }
+    if (kind === 'time of the fast part') {
+      const h = r.step(50, 110, 5), p = r.pick([50, 75, 80, 90, 95]), C = a11Four(4.1e6 * h / 3.156e7), tau = 4.1e6 * h / 3.156e7 / sum, t3 = a11Four(C / sum), ln = roundTo(Math.log(100 / (100 - p)), 4), t = tau * Math.log(100 / (100 - p));
+      if (t < 2) again();
+      a11Same(fx(t3 * ln, 1), fx(t, 1));
+      return num({ prompt: a11Two + 'Here ' + par(lam, gam) + '. The upper layer is ' + h + ' m of seawater, and to warm 1 m³ of it by 1 °C takes ' + tex('4.1\\times10^6') + ' J. A forcing is switched on and held. While the deep ocean is still cold, how many years does the surface need to cover ' + p + '% of the way to its first pause? Use ' + tex('3.156\\times10^7') + ' s for a year. Answer to one decimal place.',
+        answer: t, dp: 1, tol: 0.1, unit: 'years', hints: ['Find the heat capacity of the upper layer in W yr/m² per °C first. Then ask how fast the distance to the pause shrinks.', 'With ' + tex('T_\\mathrm{d} = 0') + ' the distance shrinks as ' + tex('e^{-t/\\tau}') + ', with ' + tex('\\tau = \\dfrac{C}{\\lambda + \\gamma}') + '.'],
+        why: tex('C = \\dfrac{' + h + ' \\times 4.1\\times10^6}{3.156\\times10^7} = ' + sg(C, 4)) + ' W yr/m² per °C, so ' + tex('\\tau = \\dfrac{' + sg(C, 4) + '}{' + fx(sum, 2) + '} = ' + sg(t3, 4)) + ' years. What is left is ' + tex(fx(1 - p / 100, 2) + ' = e^{-t/\\tau}') + ', so ' + tex('t = ' + sg(t3, 4) + ' \\times \\ln\\dfrac{1}{' + fx(1 - p / 100, 2) + '} = ' + sg(t3, 4) + ' \\times ' + fx(ln, 4) + ' = ' + fx(t, 1)) + ' years. The forcing does not enter: a stronger one makes the pause higher, not later.',
+        meta: { kind: kind, py: 'earth.solve(lambda t: earth.one_layer([1.0], ' + lam + ' + ' + gam + ', ' + h + ' * 4.1e6 / 3.156e7, dt=t)[0] * (' + lam + ' + ' + gam + ') - ' + p + ' / 100, 0.001, 400)' } });
+    }
+    if (kind === 'slow part') {
+      if (r.int(0, 2)) {
+        const Cd = r.step(90, 150, 5), t = r.step(50, 400, 25), ts = Cd * sum / (lam * gam), t4 = a11Four(ts), a = roundTo(F / lam, 3), b = roundTo(F / sum, 3), ex = roundTo(Math.exp(-t / t4), 4), T = F / lam - (F / lam - F / sum) * Math.exp(-t / ts);
+        a11Same(fx(a - (a - b) * ex, 2), fx(T, 2));
+        return num({ prompt: a11Two + 'Here ' + par(lam, gam) + ', and the deep ocean has a heat capacity of ' + tex('C_\\mathrm{d} = ' + Cd) + ' W yr/m² per °C. A forcing of ' + fx(F, 1) + ' W/m² is switched on and held. The upper layer holds so little heat that it is always in step: count it as neither gaining nor losing any. How warm is the surface after ' + t + ' years? Answer in °C to two decimal places.',
+          answer: T, dp: 2, tol: 0.01, unit: '°C', hints: ['The surface starts from its first pause, ' + tex('F/(\\lambda + \\gamma)') + ', and climbs to ' + tex('F/\\lambda') + ' as the deep ocean warms.', 'The distance to the final warming shrinks as ' + tex('e^{-t/\\tau_\\mathrm{s}}') + ', with ' + tex('\\tau_\\mathrm{s} = \\dfrac{C_\\mathrm{d}(\\lambda + \\gamma)}{\\lambda\\gamma}') + '.'],
+          why: tex('\\tau_\\mathrm{s} = \\dfrac{' + Cd + ' \\times ' + fx(sum, 2) + '}{' + fx(lam, 2) + ' \\times ' + fx(gam, 2) + '} = ' + sg(t4, 4)) + ' years. The surface climbs from ' + tex(fx(F, 1) + '/' + fx(sum, 2) + ' = ' + fx(b, 3)) + ' °C to ' + tex(fx(F, 1) + '/' + fx(lam, 2) + ' = ' + fx(a, 3)) + ' °C. After ' + t + ' years the share ' + tex('e^{-' + t + '/' + sg(t4, 4) + '} = ' + fx(ex, 4)) + ' of this climb is left, so ' + tex('T = ' + fx(a, 3) + ' - (' + fx(a, 3) + ' - ' + fx(b, 3) + ') \\times ' + fx(ex, 4) + ' = ' + fx(T, 2)) + ' °C. ' + (ex > 0.5 ? 'More than half of the slow climb still lies ahead.' : 'The deep ocean needs centuries, where the upper layer needs years.'),
+          meta: { kind: kind, py: '(lambda d: (' + F + ' + ' + gam + ' * d) / (' + lam + ' + ' + gam + '))(earth.one_layer([' + F + ' * ' + gam + ' / (' + lam + ' + ' + gam + ')], ' + lam + ' * ' + gam + ' / (' + lam + ' + ' + gam + '), ' + Cd + ', dt=' + t + ')[0])' } });
+      }
+      const Td = r.step(0.6, 2.4, 0.1), T = gam * Td / sum;
+      if (T < 0.15) again();
+      return num({ prompt: a11Two + 'Here ' + par(lam, gam) + '. After a long time with a strong forcing the deep ocean has warmed by ' + fx(Td, 1) + ' °C. Then the forcing is brought back to zero within a year or two. In the next decade the surface cools quickly and pauses again, while the deep ocean still has nearly all of its warmth. How warm is the surface at this pause, compared with the time before the forcing? Answer in °C to two decimal places.',
+        answer: T, dp: 2, tol: 0.01, unit: '°C', hints: ['With no forcing left, only the warm deep ocean keeps the surface above its old temperature.', 'At the pause the upper layer neither gains nor loses heat: ' + tex('0 = -\\lambda T + \\gamma\\,(T_\\mathrm{d} - T)') + '.'],
+        why: tex('T = \\dfrac{\\gamma T_\\mathrm{d}}{\\lambda + \\gamma} = \\dfrac{' + fx(gam, 2) + ' \\times ' + fx(Td, 1) + '}{' + fx(lam, 2) + ' + ' + fx(gam, 2) + '} = ' + fx(T, 2)) + ' °C. This rest fades only as the deep ocean gives its heat back, over centuries. It is the part of a warming that no sudden cut in the forcing can take away.',
+        meta: { kind: kind, py: '1 / (1 + ' + lam + ' / ' + gam + ') * ' + Td } });
+    }
+    if (kind === 'two models') {
+      // two models that warm alike at first: nearly the same sum of lambda and gamma
+      const l1 = r.step(0.75, 1.1, 0.05), g1 = r.step(0.75, 1, 0.05), l2 = r.step(l1 + 0.4, l1 + 0.7, 0.05), g2 = roundTo(l1 + g1 - l2 + r.step(-0.1, 0.1, 0.05), 2), M = r.shuffle([[l1, g1], [l2, g2]]).map(function (q, i) { const s = roundTo(q[0] + q[1], 2); return { n: 'Model ' + (i + 1), l: q[0], g: q[1], s: s, T: F / s, E: F / q[0], N: q[1] * F / s }; });
+      if (g2 < 0.3) again();
+      M.forEach(function (m) { a11Same(fx(F - m.l * roundTo(m.T, 2), 1), fx(m.N, 1)); });
+      const lead = M[0].E > M[1].E ? 0 : 1;
+      return tb({ prompt: a11Two + 'Two models get the same forcing of ' + fx(F, 1) + ' W/m², switched on and held. The table gives ' + a11Lam + ' and ' + a11Gam + ' in ' + a11U + '. For each fill in the warming of the surface at its first pause, while the deep ocean is still cold, the heat that flows into the deep ocean at that time in W/m², and the final warming. Give the warmings in °C to two decimal places and the heat flow to one decimal place.',
+        header: ['Model', a11Lam, a11Gam, 'First pause (°C)', 'Heat flow (W/m²)', 'Final warming (°C)'],
+        rows: M.map(function (m) { return [m.n, fx(m.l, 2), fx(m.g, 2), a11Cell(m.T, 2, 0.01), a11Cell(m.N, 1, 0.1), a11Cell(m.E, 2, 0.01)]; }),
+        hints: ['At the first pause ' + tex('F = (\\lambda + \\gamma)\\,T') + ', and in the end ' + tex('F = \\lambda T') + '.', 'The heat flow into the deep ocean is what is left of the forcing, ' + tex('F - \\lambda T') + '.'],
+        why: M.map(function (m) { return m.n + ': ' + tex(fx(F, 1) + '/' + fx(m.s, 2) + ' = ' + fx(m.T, 2)) + ' °C, ' + tex(fx(F, 1) + ' - ' + fx(m.l, 2) + ' \\times ' + fx(m.T, 2) + ' = ' + fx(m.N, 1)) + ' W/m² and ' + tex(fx(F, 1) + '/' + fx(m.l, 2) + ' = ' + fx(m.E, 2)) + ' °C. '; }).join('') + 'The two warm nearly alike in the first decades, but ' + M[lead].n + ' ends much warmer. Its larger heat flow into the ocean is the only early sign of that.',
+        meta: { kind: kind, py: '[v for l, g in ((' + M.map(function (m) { return m.l + ', ' + m.g; }).join('), (') + ')) for v in (' + F + ' / (l + g), ' + F + ' / (1 + l / g), ' + F + ' / l)]' } });
+    }
+    // the right model has the largest gamma beside its lambda; the others have the strongest forcing, the largest gamma, the smallest lambda
+    const f = function () { return r.step(3.4, 5.4, 0.1); }, Q = [[f(), r.step(0.9, 1.15, 0.05), r.step(0.8, 0.95, 0.05)], [r.step(6, 7.8, 0.1), r.step(1.2, 1.6, 0.05), r.step(0.55, 0.75, 0.05)], [f(), r.step(1.75, 2.05, 0.05), r.step(1, 1.15, 0.05)], [f(), r.step(0.7, 0.85, 0.05), r.step(0.3, 0.45, 0.05)]];
+    const share = Q.map(function (q) { return q[2] / (q[1] + q[2]); }), say = function (q) { return tex('F = ' + fx(q[0], 1)) + ' W/m², ' + tex('\\lambda = ' + fx(q[1], 2) + ',\\ \\gamma = ' + fx(q[2], 2)); };
+    if (share.slice(1).some(function (x) { return x > share[0] - 0.05; }) || Q[3][1] >= Q[0][1]) again();
+    return mc(r, { prompt: a11Two + 'The choices give the forcing, which is switched on and held, and ' + a11Lam + ' and ' + a11Gam + ' in ' + a11U + ' for four versions of the model. After a few decades the surface pauses, while the deep ocean is still cold. In which version does the largest share of the final warming still lie ahead at that time?',
+      right: say(Q[0]), wrong: Q.slice(1).map(say),
+      hints: ['Write the warming at the pause and the final warming. What becomes of the forcing in their ratio?', 'The pause is at ' + tex('F/(\\lambda + \\gamma)') + ' and the end at ' + tex('F/\\lambda') + ', so the share still to come is ' + tex('\\dfrac{\\gamma}{\\lambda + \\gamma}') + '.'],
+      why: 'The forcing cancels, and the share still to come is ' + tex('\\dfrac{\\gamma}{\\lambda + \\gamma} = \\dfrac{' + fx(Q[0][2], 2) + '}{' + fx(Q[0][1] + Q[0][2], 2) + '} = ' + fx(share[0], 2)) + '. For the version with the strongest forcing it is ' + fx(share[1], 2) + ', for the one with the largest ' + a11Gam + ' ' + fx(share[2], 2) + ' and for the one with the smallest ' + a11Lam + ' ' + fx(share[3], 2) + '. What counts is ' + a11Gam + ' beside ' + a11Lam + ', not either of them alone.',
+      meta: { kind: kind } });
+  };
+
+  // ---------------------------------------------------------------------------------------------------------------------
+  // A12, ice and past climates: mass balance and the equilibrium line, flow by Glen's law, sea level from ice, isotope temperatures
+  // ---------------------------------------------------------------------------------------------------------------------
+  const a12N = function (x, d) { return Number(fx(x, d || 0)).toLocaleString('en-US', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).replace('-', '−'); };      // 2,640 and −1.35 in text
+  const a12M = function (x, d) { return a12N(x, d).replace(/,/g, '{,}').replace('−', '-'); };                                                                                // 2{,}640 and -1.35 in math
+  const a12P = function (x, d) { return x < 0 ? '(' + a12M(x, d) + ')' : a12M(x, d); };                                                                                      // a negative number inside a sum
+  const a12M3 = function (x) { return x >= 1000 && x < 1e7 ? a12M(Number(x.toPrecision(3))) : tsg(x, 3); };
+  const a12Four = function (x) { return Number(x.toPrecision(4)); };
+  const a12F4 = function (x) { return x >= 1000 && x < 1e7 ? a12M(a12Four(x)) : tsg(x, 4); };
+  // every step of a printed solution is worked from the figures printed before it: a draw is dropped when that ends on another figure than the exact sum
+  const a12Same = function (shown, exact) { if (shown !== exact) again(); };
+  // a blank of a worksheet. With half a unit of tolerance a draw whose value stands on the edge between two roundings is thrown away; one whole unit accepts both
+  const a12Cell = function (v, dp, tol) {
+    const u = Math.abs(v) * Math.pow(10, dp);
+    if (!tol && Math.abs(u - Math.floor(u) - 0.5) < 0.08) again();
+    return { v: v, dp: dp, tol: tol || (dp === 0 ? 0.5 : half(dp)) };
+  };
+  const a12We = 'meters of water', a12Dens = 'Water has a density of 1000 kg/m³';
+  G['A12-01'] = function (r) {
+    const kind = r.pick(['pit and stake', 'equilibrium line', 'bands of height', 'warmer climate', 'largest loss']);
+    if (kind === 'pit and stake') {
+      const d = r.step(1.6, 4.4, 0.05), rs = r.step(340, 480, 10), bw = d * rs / 1000, low = r.int(0, 1) === 1, melt = r.int(0, 1) === 1;
+      const pit = 'In spring a pit on a glacier shows ' + fx(d, 2) + ' m of snow from the past winter, with a mean density of ' + rs + ' kg/m³. ', w = tex(fx(d, 2) + ' \\times ' + rs + '/1000 = ' + fx(bw, 3)) + ' m';
+      if (low) {
+        const i = r.step(0.6, 4.8, 0.05), bi = 0.9 * i, all = roundTo(bw, 3) + roundTo(bi, 3);
+        const line = pit + 'By the end of the summer all of this snow is gone, and a stake drilled into the ice shows that ' + fx(i, 2) + ' m of ice have melted as well. The ice has a density of 900 kg/m³. ' + a12Dens + '. ', ice = tex(fx(i, 2) + ' \\times 900/1000 = ' + fx(bi, 3)) + ' m';
+        a12Same(fx(all, 2), fx(bw + bi, 2));
+        if (melt) return num({ prompt: line + 'How much water did this place lose by melting over the summer? Answer in meters of water, as a positive number to two decimal places.',
+          answer: bw + bi, dp: 2, tol: 0.01, unit: a12We, hints: ['Turn each layer that melted into the depth of water that it makes.', 'Depth of water = thickness times density over the density of water. Both the snow and the ice melted.'],
+          why: 'The snow made ' + w + ' of water and the ice ' + ice + ', together ' + tex(fx(bw, 3) + ' + ' + fx(bi, 3) + ' = ' + fx(bw + bi, 2)) + ' m. Of this, only the ice is a loss for the year: the snow had come in the winter before.',
+          meta: { kind: kind, py: '(' + d + ' * ' + rs + ' + ' + i + ' * 900) / 1000' } });
+        return num({ prompt: line + 'What was the balance of the whole year at this place, from the end of one summer to the end of the next? Answer in meters of water to two decimal places, with a minus sign if the glacier lost mass.',
+          answer: -bi, dp: 2, tol: 0.01, unit: a12We, hints: ['Compare the glacier at the end of this summer with the glacier at the end of the last one. What became of the snow of the winter between?', 'The snow came and went. Turn the ice that was lost into meters of water.'],
+          why: 'The snow came and went within the year, so only the ice counts: ' + ice + ' of water were lost, and the balance is ' + a12N(-bi, 2) + ' m. The snow still mattered: until it had melted, it kept the sun from the ice.',
+          meta: { kind: kind, py: '(' + d + ' * ' + rs + ' - (' + d + ' * ' + rs + ' + ' + i + ' * 900)) / 1000' } });
+      }
+      const d2 = r.step(0.4, 2.2, 0.05), r2 = r.step(500, 600, 10), left = d2 * r2 / 1000, gone = roundTo(bw, 3) - roundTo(left, 3), line = pit + 'At the end of the summer ' + fx(d2, 2) + ' m of this snow are left, packed to ' + r2 + ' kg/m³. ' + a12Dens + '. ', rest = tex(fx(d2, 2) + ' \\times ' + r2 + '/1000 = ' + fx(left, 3)) + ' m';
+      if (left > 0.75 * bw || d2 > 0.7 * d) again();
+      a12Same(fx(gone, 2), fx(bw - left, 2));
+      if (melt) return num({ prompt: line + 'How much of the snow melted and ran off over the summer? Answer in meters of water to two decimal places.',
+        answer: bw - left, dp: 2, tol: 0.01, unit: a12We, hints: ['The snow has also settled and grown denser. Can the two thicknesses be compared as they stand?', 'Turn both layers into meters of water, thickness times density over 1000, and subtract.'],
+        why: 'In spring the snow held ' + w + ' of water and at the end of the summer ' + rest + ', so ' + tex(fx(bw, 3) + ' - ' + fx(left, 3) + ' = ' + fx(bw - left, 2)) + ' m ran off. The surface sank by ' + fx(d - d2, 2) + ' m, but part of that was settling and no loss at all.',
+        meta: { kind: kind, py: '(' + d + ' * ' + rs + ' - ' + d2 + ' * ' + r2 + ') / 1000' } });
+      return num({ prompt: line + 'What was the balance of the whole year at this place, from the end of one summer to the end of the next? Answer in meters of water to two decimal places, with a minus sign if the glacier lost mass.',
+        answer: left, dp: 2, tol: 0.01, unit: a12We, hints: ['What lies on the glacier now that was not there at the end of the last summer?', 'Turn the snow that is left into meters of water: thickness times density over 1000.'],
+        why: 'What is left of the winter snow is the gain of the year: ' + rest + ' of water, or +' + fx(left, 2) + ' m. The rest of the ' + fx(bw, 2) + ' m that fell in the winter melted. Snow that lasts through the summer becomes firn and in the end ice, so this place lies above the equilibrium line.',
+        meta: { kind: kind, py: d2 + ' * ' + r2 + ' / 1000' } });
+    }
+    if (kind === 'equilibrium line') {
+      const g = r.step(0.35, 0.95, 0.01), E0 = r.step(1500, 3300, 5);
+      if (r.int(0, 1)) {
+        const z1 = Math.round((E0 - r.step(120, 420, 5)) / 10) * 10, z2 = Math.round((E0 + r.step(80, 260, 5)) / 10) * 10, b1 = roundTo(g * (z1 - E0) / 100, 2), b2 = roundTo(g * (z2 - E0) / 100, 2), sh = roundTo(-b1 / (b2 - b1), 4), E1 = z1 + -b1 / (b2 - b1) * (z2 - z1);
+        if (b1 > -0.3 || b2 < 0.2) again();
+        a12Same(fx((z1 + sh * (z2 - z1)) / 10, 0), fx(E1 / 10, 0));
+        return num({ prompt: 'Two stakes on a glacier stand at ' + a12N(z1) + ' m and at ' + a12N(z2) + ' m above sea level. Over a year the balance was ' + a12N(b1, 2) + ' m of water at the lower one and +' + fx(b2, 2) + ' m at the upper one. Suppose that the balance changes evenly with height between them. How high was the equilibrium line that year? Answer in meters above sea level, to the nearest 10 m.',
+          answer: E1, near: 10, unit: 'm', hints: ['At the equilibrium line gain and loss are equal. What is the balance there?', 'Go up from the lower stake by the share ' + tex('\\dfrac{-b_1}{b_2 - b_1}') + ' of the difference in height, with ' + tex('b_1') + ' the balance at the lower stake and ' + tex('b_2') + ' that at the upper one.'],
+          why: 'The balance climbs by ' + tex(fx(b2, 2) + ' - (' + a12M(b1, 2) + ') = ' + fx(b2 - b1, 2)) + ' m over ' + (z2 - z1) + ' m of height, and ' + tex(fx(-b1, 2) + '/' + fx(b2 - b1, 2) + ' = ' + fx(sh, 4)) + ' of the way up it is zero. That is at ' + tex(a12M(z1) + ' + ' + fx(sh, 4) + ' \\times ' + (z2 - z1) + ' = ' + a12M(z1 + sh * (z2 - z1))) + ' m, or ' + a12N(roundTo(E1 / 10, 0) * 10) + ' m to the nearest 10 m. In a colder year or after more snow the line lies lower.',
+          meta: { kind: kind, py: 'earth.interpolate(0, [' + b1 + ', ' + b2 + '], [' + z1 + ', ' + z2 + '])' } });
+      }
+      const up = r.int(0, 2) === 0, z = Math.round((E0 + (up ? 1 : -1) * r.step(90, 420, 5)) / 10) * 10, b = roundTo(g * (z - E0) / 100, 2), E2 = z - 100 * b / g, dz = roundTo(100 * b / g, 1);
+      if (Math.abs(b) < 0.3) again();
+      a12Same(fx((z - dz) / 10, 0), fx(E2 / 10, 0));
+      return num({ prompt: 'At a stake on a glacier, ' + a12N(z) + ' m above sea level, the balance of a year was ' + (b > 0 ? '+' : '') + a12N(b, 2) + ' m of water. On this glacier the balance grows by ' + fx(g, 2) + ' m of water for every 100 m of height. How high was the equilibrium line that year? Answer in meters above sea level, to the nearest 10 m.',
+        answer: E2, near: 10, unit: 'm', hints: ['Is the stake above or below the equilibrium line? The sign of its balance tells.', 'How many meters of height does it take to bring this balance to zero?'],
+        why: 'The balance at the stake is ' + (b < 0 ? 'negative, so the line lies above it' : 'positive, so the line lies below it') + ', by ' + tex('\\dfrac{' + fx(Math.abs(b), 2) + '}{' + fx(g, 2) + '} \\times 100 = ' + fx(Math.abs(dz), 1)) + ' m. That puts it at ' + tex(a12M(z) + (b < 0 ? ' + ' : ' - ') + fx(Math.abs(dz), 1) + ' = ' + a12M(z - dz)) + ' m, or ' + a12N(roundTo(E2 / 10, 0) * 10) + ' m to the nearest 10 m. ' + (g < 0.55 ? 'A weak gradient like this belongs to a cold, dry climate, where little snow falls and little melts.' : 'A steep gradient like this belongs to a climate with much snow and much melting, near an ocean for instance.'),
+        meta: { kind: kind, py: 'earth.solve(lambda e: ' + g + ' / 100 * (' + z + ' - e) - (' + b + '), -9000, 19000)' } });
+    }
+    if (kind === 'bands of height') {
+      const base = r.step(1900, 2500, 100), wide = r.pick([200, 300]), A = [r.step(1.2, 4, 0.1), r.step(2.5, 7, 0.1), r.step(1.5, 7, 0.1)], B = [r.step(-3.8, -1.6, 0.05), r.step(-0.9, 0.5, 0.05), r.step(0.7, 1.9, 0.05)], V = A.map(function (a, i) { return a * B[i]; }), area = roundTo(A[0] + A[1] + A[2], 1), all = V[0] + V[1] + V[2], mean = all / area;
+      if (Math.abs(B[1]) < 0.1 || Math.abs(all) < 0.6 || Math.abs(mean) < 0.08) again();
+      const v2 = V.map(function (v) { return roundTo(v, 2); }), s2 = roundTo(v2[0] + v2[1] + v2[2], 2);
+      a12Same(fx(s2, 2) + ' ' + fx(s2 / area, 2), fx(all, 2) + ' ' + fx(mean, 2));
+      return tb({ prompt: 'A glacier is mapped in three bands of height, and stakes and pits give the mean balance of a year in each. Fill in the water that each band gained in million cubic meters, with a minus sign for a loss, and the same for the whole glacier. Then find the balance of the whole glacier: the depth of water gained or lost, averaged over its area. Give everything to two decimal places.',
+        header: ['Band', 'Area (km²)', 'Balance (m of water)', 'Water gained (million m³)'],
+        rows: [0, 1, 2].map(function (i) { return [a12N(base + i * wide) + ' to ' + a12N(base + (i + 1) * wide) + ' m', fx(A[i], 1), a12N(B[i], 2), a12Cell(V[i], 2, 0.01)]; }).concat([['Whole glacier', fx(area, 1), a12Cell(mean, 2, 0.01), a12Cell(all, 2, 0.01)]]),
+        hints: ['One meter of water over one square kilometer is a million cubic meters.', 'The three balances cannot simply be averaged, because the bands differ in size. Add up the water and divide by the whole area.'],
+        why: [0, 1, 2].map(function (i) { return tex(fx(A[i], 1) + ' \\times ' + a12P(B[i], 2) + ' = ' + a12M(V[i], 2)); }).join(', ').replace(/, (\$[^$]*\$)$/, ' and $1') + ' million m³ add up to ' + tex(a12M(all, 2)) + ' million m³, and ' + tex('\\dfrac{' + a12M(all, 2) + '}{' + fx(area, 1) + '} = ' + a12M(mean, 2)) + ' m of water. The plain average of the three balances, ' + a12N((B[0] + B[1] + B[2]) / 3, 2) + ' m, would be wrong. ' + (all < 0 ? 'The glacier lost mass in this year.' : 'The glacier gained mass in this year, although its lowest part melted by meters.'),
+        meta: { kind: kind, py: '(lambda A, b: [A[0] * b[0], A[1] * b[1], A[2] * b[2], sum(x * y for x, y in zip(A, b)) / sum(A), sum(x * y for x, y in zip(A, b))])([' + A.join(', ') + '], [' + B.join(', ') + '])' } });
+    }
+    if (kind === 'warmer climate') {
+      const g = r.step(0.4, 0.9, 0.05), up = r.step(110, 160, 5), dT = r.step(0.6, 2.8, 0.1), zm = r.step(2100, 3300, 10), start = 'On a glacier the balance grows by ' + fx(g, 2) + ' m of water for every 100 m of height, from its lowest point to its highest. Such a glacier is in balance when the equilibrium line lies at its mean height, ' + a12N(zm) + ' m. ';
+      if (r.int(0, 1)) {
+        const h = roundTo(up * dT, 1), b = -g * h / 100;
+        return num({ prompt: start + 'Then the climate warms by ' + fx(dT, 1) + ' °C, and the equilibrium line rises by ' + up + ' m for each degree. How much does the glacier lose or gain in a year now, averaged over its area, as long as its shape has not changed? Answer in meters of water to two decimal places, with a minus sign for a loss.',
+          answer: b, dp: 2, tol: 0.01, unit: a12We, hints: ['Where is the equilibrium line now, compared with the mean height of the glacier?', 'With an even gradient the balance of the whole glacier is the balance at its mean height.'],
+          why: 'The line rises by ' + tex(fx(dT, 1) + ' \\times ' + up + ' = ' + fx(h, h % 1 ? 1 : 0)) + ' m, so the mean height now lies that far below it, and the balance there is ' + tex('-\\dfrac{' + fx(h, h % 1 ? 1 : 0) + '}{100} \\times ' + fx(g, 2) + ' = ' + fx(b, 2)) + ' m of water a year. The glacier can find a new balance only by losing its low parts until its mean height has risen as far as the line.',
+          meta: { kind: kind, py: g + ' / 100 * ((' + zm + ') - (' + zm + ' + ' + up + ' * ' + dT + '))' } });
+      }
+      const b = roundTo(-g * up * dT / 100, 2), h = roundTo(-100 * b / g, 1), t = -100 * b / g / up;
+      a12Same(fx(h / up, 1), fx(t, 1));
+      return num({ prompt: start + 'In recent years it has lost ' + fx(-b, 2) + ' m of water a year, averaged over its area, although its shape has hardly changed. The equilibrium line rises by ' + up + ' m for each degree of warming. What warming would explain the loss, if the snowfall is the same as before? Answer in °C to one decimal place.',
+        answer: t, dp: 1, tol: 0.1, unit: '°C', hints: ['How far above the mean height must the equilibrium line lie to give this loss?', 'With an even gradient the balance of the whole glacier is the balance at its mean height. Find the height that goes with the loss, then the degrees.'],
+        why: 'The loss puts the line ' + tex('\\dfrac{' + fx(-b, 2) + '}{' + fx(g, 2) + '} \\times 100 = ' + fx(h, 1)) + ' m above the mean height, and ' + tex(fx(h, 1) + '/' + up + ' = ' + fx(t, 1)) + ' °C of warming lift it that far. Less snow would lift it too, which is why pits are dug as well as stakes read.',
+        meta: { kind: kind, py: 'earth.solve(lambda t: ' + g + ' * ' + up + ' * t / 100 + (' + b + '), 0, 30)' } });
+    }
+    // the right glacier loses the most water; the others are the largest, the one farthest below its line, the one with the steepest gradient
+    const mk = function (a, gap, g) { const z = r.step(2300, 3200, 10); return { A: a, z: z, E: z + gap, g: g, loss: a * gap / 100 * g }; };
+    const Q = [mk(r.step(9, 16, 1), r.step(110, 180, 10), r.step(0.55, 0.75, 0.05)), mk(r.step(24, 40, 1), r.step(10, 40, 10), r.step(0.45, 0.7, 0.05)), mk(r.step(2, 5, 1), r.step(220, 320, 10), r.step(0.45, 0.65, 0.05)), mk(r.step(6, 12, 1), r.step(30, 80, 10), r.step(0.85, 1.05, 0.05))];
+    if (Q.slice(1).some(function (q) { return q.loss > 0.75 * Q[0].loss; }) || Q[3].A === Q[0].A) again();
+    const say = function (q) { return q.A + ' km², mean height ' + a12N(q.z) + ' m, equilibrium line at ' + a12N(q.E) + ' m, ' + fx(q.g, 2) + ' m of water for every 100 m'; };
+    return mc(r, { prompt: 'On four glaciers the balance grows evenly with height. The choices give the area, the mean height, the height of the equilibrium line this year and the growth of the balance with height. Which glacier loses the most water this year?',
+      right: say(Q[0]), wrong: Q.slice(1).map(say),
+      hints: ['With an even gradient the balance of a whole glacier is the balance at its mean height. How far is that below the equilibrium line?', 'Multiply that depth of water by the area. One meter over one square kilometer is a million cubic meters.'],
+      why: 'The glacier of ' + Q[0].A + ' km² has its mean height ' + (Q[0].E - Q[0].z) + ' m below the line and loses ' + tex('\\dfrac{' + (Q[0].E - Q[0].z) + '}{100} \\times ' + fx(Q[0].g, 2) + ' \\times ' + Q[0].A + ' = ' + fx(Q[0].loss, 1)) + ' million m³. The largest one loses ' + fx(Q[1].loss, 1) + ', because it is close to balance, the one farthest below its line only ' + fx(Q[2].loss, 1) + ', because it is small, and the one with the steepest gradient ' + fx(Q[3].loss, 1) + ' million m³.',
+      meta: { kind: kind } });
+  };
+
+  // Glen's law with n = 3: rate factors by temperature in Pa^-3 s^-1 (Cuffey and Paterson 2010), and ice bodies with their thickness in m and slope in degrees
+  const a12Bodies = [{ who: 'A valley glacier at its melting point', A: 2.4e-24, H: [90, 220, 5], a: [3, 9, 0.5] }, { who: 'A small glacier in a polar desert, at −10 °C and frozen to its bed,', A: 3.5e-25, H: [140, 320, 5], a: [2.5, 7, 0.5], cold: true },
+    { who: 'An ice cap at −5 °C, frozen to its bed,', A: 9.3e-25, H: [300, 700, 10], a: [0.9, 2.6, 0.1], cold: true }, { who: 'An ice sheet at −20 °C, frozen to its bed,', A: 1.2e-25, H: [1600, 3000, 50], a: [0.2, 0.5, 0.05], cold: true }];
+  const a12S = function (a) { return Math.sin(E().rad(a)); }, a12Tau = function (H, a) { return 917 * 9.81 * a12S(a) * H; }, a12U = function (A, H, a) { return A / 2 * Math.pow(917 * 9.81 * a12S(a), 3) * Math.pow(H, 4) * 3.156e7; };
+  const a12Deg = function (a) { return fx(a, a % 1 ? (roundTo(a * 10, 6) % 1 ? 2 : 1) : 0); };                                          // 6, 6.5 or 0.35 degrees
+  const a12Glen = function (A) { return 'Use Glen\'s law with ' + tex('n = 3') + ' and ' + tex('A = ' + tsg(A, 2) + '\\ \\mathrm{Pa^{-3}\\,s^{-1}}') + ', an ice density of 917 kg/m³, ' + tex('g = 9.81\\ \\mathrm{m/s^2}') + ' and ' + tex('3.156\\times10^7') + ' s for a year. '; };
+  const a12Rule = tex('u = \\dfrac{2A}{n + 1}\\,(\\rho g\\sin\\alpha)^n\\,H^{n+1}');
+  G['A12-02'] = function (r) {
+    const kind = r.pick(['speed at the surface', 'thickness from the speed', 'part that slides', 'thin and thick', 'after a change']);
+    if (kind === 'speed at the surface') {
+      const q = r.pick(a12Bodies), H = r.step.apply(null, q.H), a = r.step.apply(null, q.a), t = a12Tau(H, a), u = a12U(q.A, H, a), k = a12Four(917 * 9.81 * a12S(a));
+      if (t < 55e3 || t > 165e3) again();
+      a12Same(sg(q.A / 2 * Math.pow(k, 3) * Math.pow(H, 4) * 3.156e7, 3), sg(u, 3));
+      return num({ prompt: q.who + ' is ' + a12N(H) + ' m thick, and its surface slopes at ' + a12Deg(a) + '°. ' + a12Glen(q.A) + 'How fast does the surface move by the deformation of the ice alone? Answer in meters a year to three significant figures.',
+        answer: u, sf: 3, unit: 'meters a year', hints: ['The weight of the ice pulls it down the slope, and the pull grows with depth. The speeds of all the layers add up toward the surface.', a12Rule + '. With ' + tex('n = 3') + ' the factor in front is ' + tex('A/2') + '.'],
+        why: tex('\\rho g\\sin\\alpha = 917 \\times 9.81 \\times \\sin ' + a12Deg(a) + '^\\circ = ' + a12F4(k)) + ' Pa/m, so ' + tex('u = \\dfrac{' + tsg(q.A, 2) + '}{2} \\times ' + a12F4(k) + '^3 \\times ' + a12M(H) + '^4 \\times 3.156\\times10^7 = ' + tsg(u, 3)) + ' m a year. The stress at the bed is ' + fx(t / 1000, 0) + ' kPa' + (q.cold ? '. A glacier that is frozen to its bed does not slide, so this is all of its motion.' : '. A glacier at its melting point also slides over its bed, so the real surface moves faster.'),
+        meta: { kind: kind, py: 'sum(2 * ' + q.A + ' * (917 * 9.81 * math.sin(math.radians(' + a + ')) * ' + H + ' * (k + 0.5) / 2000) ** 3 * ' + H + ' / 2000 for k in range(2000)) * 3.156e7' } });
+    }
+    if (kind === 'thickness from the speed') {
+      const q = r.pick(a12Bodies.slice(1)), a = r.step.apply(null, q.a), H0 = r.step.apply(null, q.H), u = Number(sg(a12U(q.A, H0, a), 3)), k = a12Four(917 * 9.81 * a12S(a)), h4 = 2 * u / 3.156e7 / (q.A * Math.pow(917 * 9.81 * a12S(a), 3)), H = Math.pow(h4, 0.25), q4 = a12Four(2 * u / (3.156e7 * q.A * Math.pow(k, 3)));
+      if (a12Tau(H0, a) < 55e3 || a12Tau(H0, a) > 165e3) again();
+      a12Same(sg(Math.pow(q4, 0.25), 3), sg(H, 3));
+      return num({ prompt: q.who + ' moves at the surface by ' + sg(u, 3) + ' m a year, as satellites show. Its surface slopes at ' + a12Deg(a) + '°. ' + a12Glen(q.A) + 'How thick is the ice? Answer in meters to three significant figures.',
+        answer: H, sf: 3, unit: 'm', hints: ['Ice that is frozen to its bed does not slide, so all of the motion comes from its deformation. Which quantity in the law is unknown?', 'Solve ' + a12Rule + ' for ' + tex('H^4') + ', with the speed in m/s, then take the fourth root.'],
+        why: tex('\\rho g\\sin\\alpha = 917 \\times 9.81 \\times \\sin ' + a12Deg(a) + '^\\circ = ' + a12F4(k)) + ' Pa/m. So ' + tex('H^4 = \\dfrac{2u}{A(\\rho g\\sin\\alpha)^3} = \\dfrac{2 \\times ' + sg(u, 3) + '}{3.156\\times10^7 \\times ' + tsg(q.A, 2) + ' \\times ' + a12F4(k) + '^3} = ' + tsg(q4, 4)) + ' m⁴ and ' + tex('H = ' + a12M3(H)) + ' m. The fourth root is kind to errors: a speed that is wrong by 20% changes the thickness by only about 5%.',
+        meta: { kind: kind, py: '(4 * ' + u + ' / 3.156e7 / (2 * ' + q.A + ')) ** 0.25 / (917 * 9.81 * math.sin(math.radians(' + a + '))) ** 0.75' } });
+    }
+    if (kind === 'part that slides') {
+      const q = a12Bodies[0], H = r.step.apply(null, q.H), a = r.step.apply(null, q.a), u = a12U(q.A, H, a), U = Math.round(u / r.step(0.25, 0.8, 0.01)), b = U - u, k = a12Four(917 * 9.81 * a12S(a)), u4 = a12Four(q.A / 2 * Math.pow(k, 3) * Math.pow(H, 4) * 3.156e7);
+      if (a12Tau(H, a) < 60e3 || a12Tau(H, a) > 165e3 || b < 3) again();
+      a12Same(fx(U - u4, 1), fx(b, 1));
+      return num({ prompt: 'A valley glacier at its melting point is ' + a12N(H) + ' m thick, and its surface slopes at ' + a12Deg(a) + '°. Survey poles in the middle of the glacier, far from its sides, move by ' + U + ' m a year. ' + a12Glen(q.A) + 'How fast does the glacier slide over its bed there? Answer in meters a year to one decimal place.',
+        answer: b, dp: 1, tol: 0.1, unit: 'meters a year', hints: ['The poles carry two motions added together: the ice deforms, and the whole glacier slides.', 'Find the speed of deformation from ' + a12Rule + ' and take it away from the measured speed.'],
+        why: tex('\\rho g\\sin\\alpha = 917 \\times 9.81 \\times \\sin ' + a12Deg(a) + '^\\circ = ' + a12F4(k)) + ' Pa/m, so deformation gives ' + tex('\\dfrac{' + tsg(q.A, 2) + '}{2} \\times ' + a12F4(k) + '^3 \\times ' + a12M(H) + '^4 \\times 3.156\\times10^7 = ' + sg(u4, 4)) + ' m a year. The rest is sliding: ' + tex(U + ' - ' + sg(u4, 4) + ' = ' + fx(b, 1)) + ' m a year, or ' + fx(100 * roundTo(b, 1) / U, 0) + '% of the motion. Poles that move faster in the melting season than in winter would be a sign of it.',
+        meta: { kind: kind, py: U + ' - ' + q.A + ' / 2 * (917 * 9.81 * ' + H + ' * math.sin(math.radians(' + a + '))) ** 3 * ' + H + ' * 3.156e7' } });
+    }
+    if (kind === 'thin and thick') {
+      const W = [['Steep and thin', r.step(60, 110, 5), r.step(8, 14, 0.5)], ['Gentle and thick', r.step(240, 420, 10), r.step(1.5, 3.5, 0.1)]].map(function (w) { return { n: w[0], H: w[1], a: w[2], t: a12Tau(w[1], w[2]), u: a12U(2.4e-24, w[1], w[2]) }; });
+      if (W.some(function (w) { return w.t < 65e3 || w.t > 165e3 || w.u < 2; })) again();
+      W.forEach(function (w) { a12Same(fx(1.2e-24 * Math.pow(roundTo(w.t / 1000, 1) * 1000, 3) * w.H * 3.156e7, 1), fx(w.u, 1)); });
+      const f = W[0].u > W[1].u ? 0 : 1, s = 1 - f, same = Math.abs(W[0].t / W[1].t - 1) < 0.12;
+      return tb({ prompt: 'Two glaciers at the melting point rest on rock. Each is wide, with an even surface slope. ' + a12Glen(2.4e-24) + 'Fill in the shear stress at the bed, ' + tex('\\rho gH\\sin\\alpha') + ', in kPa, and the speed at the surface by deformation of the ice alone in meters a year, all to one decimal place.',
+        header: ['Glacier', 'Thickness (m)', 'Slope', 'Stress at the bed (kPa)', 'Speed (meters a year)'],
+        rows: W.map(function (w) { return [w.n, String(w.H), a12Deg(w.a) + '°', a12Cell(w.t / 1000, 1, 0.1), a12Cell(w.u, 1, 0.1)]; }),
+        hints: ['One kilopascal is 1,000 Pa. The stress at the bed grows with the thickness and with the slope.', 'With ' + tex('n = 3') + ' the speed is ' + tex('u = \\dfrac{A}{2}\\,\\tau_\\mathrm{b}^3H') + ', where ' + tex('\\tau_\\mathrm{b}') + ' is the stress at the bed in pascals.'],
+        why: W.map(function (w) { return w.n + ': ' + tex('917 \\times 9.81 \\times ' + w.H + ' \\times \\sin ' + a12Deg(w.a) + '^\\circ = ' + a12M(roundTo(w.t / 1000, 1) * 1000)) + ' Pa and ' + tex('\\dfrac{2.4\\times10^{-24}}{2} \\times ' + a12M(roundTo(w.t / 1000, 1) * 1000) + '^3 \\times ' + w.H + ' \\times 3.156\\times10^7 = ' + fx(w.u, 1)) + ' m a year. '; }).join('') +
+          (same ? 'The stresses are nearly alike, so the thicker ice is faster: it has more layers that deform one on top of the other.' : W[f].t > W[s].t ? 'The speed goes with the third power of the stress, so a modest difference in stress becomes a large one in speed.' : 'The faster glacier has the smaller stress at its bed. Its greater thickness makes up for that.'),
+        meta: { kind: kind, py: '[v for H, a in ((' + W.map(function (w) { return w.H + ', ' + w.a; }).join('), (') + ')) for t in [917 * 9.81 * H * math.sin(math.radians(a))] for v in (t / 1000, sum(2 * 2.4e-24 * (t * (k + 0.5) / 2000) ** 3 * H / 2000 for k in range(2000)) * 3.156e7)]' } });
+    }
+    // what a change of thickness, of slope or of the ice does to the speed; the mistakes are the wrong powers
+    const way = r.int(0, 2), x = r.pick([0.6, 0.7, 0.75, 0.8, 1.2, 1.25, 1.3, 1.4]), pw = function (n) { return Math.pow(x, n); }, pc = function (v) { return 'It moves at about ' + fx(100 * v, 0) + '% of its old speed'; }, by = Math.round(Math.abs(100 * (x - 1)));
+    const right = way === 0 ? 4 : way === 1 ? 3 : 7, pool = r.shuffle((way === 0 ? [1, 2, 3, 5] : way === 1 ? [1, 2, 4, 5] : [1, 3, 4, 12])).slice(0, 3);
+    if (!spread([right].concat(pool).map(pw), 0.12) || (way === 2 && (x > 1.3 || x < 0.7)) || pool.concat([right]).some(function (n) { return 100 * pw(n) < 2; })) again();
+    const from = { 1: 'letting the speed grow in step with the change', 2: 'squaring the change', 3: way === 0 ? 'forgetting that thicker ice also has more layers' : 'counting only one of the two changes in full', 4: way === 1 ? 'taking the power of the thickness for that of the slope' : 'counting the thickness alone', 5: 'taking the power for the volume of ice that passes', 12: 'multiplying the two powers instead of adding them' };
+    const story = way === 0 ? 'Over some decades a glacier that is frozen to its bed ' + (x < 1 ? 'thins' : 'thickens') + ' by ' + by + '%, while the slope of its surface and its temperature stay the same.' : way === 1 ? 'The surface of a glacier that is frozen to its bed becomes ' + (x < 1 ? 'gentler' : 'steeper') + ': the sine of its slope ' + (x < 1 ? 'falls' : 'grows') + ' by ' + by + '%, while its thickness and its temperature stay the same.'
+      : 'A glacier that is frozen to its bed ' + (x < 1 ? 'thins by ' + by + '%, and the sine of its surface slope falls by ' + by + '% as well' : 'thickens by ' + by + '%, and the sine of its surface slope grows by ' + by + '% as well') + '. Its temperature stays the same.';
+    return mc(r, { prompt: story + ' The ice deforms by Glen\'s law with ' + tex('n = 3') + '. What happens to the speed of its surface?',
+      right: pc(pw(right)), wrong: pool.map(function (n) { return pc(pw(n)); }),
+      hints: ['The stress at the bed grows in step with the thickness and with the sine of the slope. How does the ice answer to stress?', a12Rule + '. Which powers do ' + tex('H') + ' and ' + tex('\\sin\\alpha') + ' carry?'],
+      why: (way === 0 ? 'The speed goes with ' + tex('H^{n+1} = H^4') : way === 1 ? 'The speed goes with ' + tex('(\\sin\\alpha)^n = (\\sin\\alpha)^3') : 'The speed goes with ' + tex('H^4\\,(\\sin\\alpha)^3') + ', and both change by the same factor') + ', so it changes by the factor ' + tex(x + '^' + right + ' = ' + sg(pw(right), 2)) + '. The other figures come from ' + pool.map(function (n) { return from[n] + ' (' + fx(100 * pw(n), 0) + '%)'; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + '. A small change in the shape of the ice is a large change in its flow.',
+      meta: { kind: kind } });
+  };
+
+  const a12Mm = 'It takes 361.8 Gt of water to raise the sea by 1 mm', a12Gt = 'one cubic kilometer of ice has a mass of 0.917 Gt';
+  G['A12-03'] = function (r) {
+    const kind = r.pick(['ice on land', 'ice from sea level', 'bed below the sea', 'a year of losses', 'largest rise']);
+    if (kind === 'ice on land') {
+      const big = r.int(0, 2) === 0, A = big ? r.step(0.3, 2.6, 0.1) : r.step(400, 9000, 100), H = big ? r.step(1.1, 2.4, 0.05) : r.step(140, 460, 10), V = big ? A * H * 1e6 : A * H / 1000, m = V * 0.917, z = big ? m / 361.8 / 1000 : m / 361.8, v4 = a12Four(V), m4 = a12Four(v4 * 0.917);
+      a12Same(sg(m4 / 361.8 / (big ? 1000 : 1), 3), sg(z, 3));
+      return num({ prompt: (big ? 'An invented ice sheet covers ' + fx(A, 1) + ' million km² with a mean thickness of ' + fx(H, 2) + ' km. Its bed lies above the sea everywhere. ' : r.pick(['The ice caps of an invented island cover ', 'The glaciers of an invented mountain range cover ']) + a12N(A) + ' km² with a mean thickness of ' + H + ' m. ') + a12Mm + ', and ' + a12Gt + '. By how much would the sea rise if all of this ice melted? Answer in ' + (big ? 'meters' : 'millimeters') + ' to three significant figures.',
+        answer: z, sf: 3, unit: big ? 'm' : 'mm', hints: ['Find the volume in cubic kilometers first, then the mass.', 'Multiply the volume by 0.917 for the mass in Gt, and divide by 361.8 for millimeters.' + (big ? ' A meter is 1,000 mm.' : '')],
+        why: 'The volume is ' + tex(big ? fx(A, 1) + '\\times10^6 \\times ' + fx(H, 2) + ' = ' + tsg(v4, 4) : a12M(A) + ' \\times ' + fx(H / 1000, 3).replace(/0$/, '') + ' = ' + a12F4(v4)) + ' km³ and the mass ' + tex((big ? tsg(v4, 4) : a12F4(v4)) + ' \\times 0.917 = ' + (big ? tsg(m4, 4) : a12F4(m4))) + ' Gt, so the sea rises by ' + tex('\\dfrac{' + (big ? tsg(m4, 4) : a12F4(m4)) + '}{361.8} = ' + (big ? a12M3(m4 / 361.8) : tsg(z, 3))) + ' mm' + (big ? ', or ' + sg(z, 3) + ' m' : '') + '. ' + (big ? 'The real sea would not rise by the same amount everywhere: it falls near an ice sheet that melts, because the ice no longer attracts the water, and rises more far away.' : 'All the glaciers of the world outside the two ice sheets hold about 0.3 m of sea level.'),
+        meta: { kind: kind, py: big ? A + ' * ' + H + ' * 917 / 361.8' : A + ' * ' + H + ' * 0.917 / 361800' } });
+    }
+    if (kind === 'ice from sea level') {
+      if (r.int(0, 1)) {
+        const d = r.step(60, 135, 1), m = a12Four(d * 1000 * 361.8), V = d * 361.8 / 0.917 / 1000;
+        a12Same(sg(m / 0.917 / 1e6, 3), sg(V, 3));
+        return num({ prompt: 'Corals and drowned beaches show that at one time in ' + r.pick(['an ice age', 'the past']) + ' the sea stood ' + d + ' m lower than today. ' + a12Mm + ', and ' + a12Gt + '. Leave out that the ocean was a little smaller then. How much more ice lay on land than today? Answer in millions of cubic kilometers to three significant figures.',
+          answer: V, sf: 3, unit: 'million km³', hints: ['The water that was missing from the sea lay on land as ice. How many gigatonnes is it?', 'Turn the meters into millimeters, multiply by 361.8, and divide by 0.917 to get cubic kilometers of ice.'],
+          why: tex(a12M(d * 1000) + ' \\times 361.8 = ' + tsg(m, 4)) + ' Gt of water, which is ' + tex('\\dfrac{' + tsg(m, 4) + '}{0.917} = ' + tsg(V * 1e6, 3)) + ' km³ of ice, or ' + sg(V, 3) + ' million km³. ' + (d > 110 ? 'That is more than all the ice on Earth today, which lies mostly in Antarctica.' : 'All the ice on Earth today, most of it in Antarctica, comes to about 30 million km³.'),
+          meta: { kind: kind, py: d + ' * 361.8 / 917' } });
+      }
+      const s = r.step(0.4, 1.3, 0.05), A = r.step(500, 700, 10), m = a12Four(s * 361.8), z = m / A, z0 = s * 361.8 / A;
+      a12Same(sg(z, 3), sg(z0, 3));
+      return num({ prompt: 'On an invented planet with an ocean like ours, melting glaciers raise the sea by ' + fx(s, 2) + ' mm a year. They cover ' + a12N(A * 1000) + ' km². ' + a12Mm + ', and 1 Gt of water is a cubic kilometer. How much do the glaciers lose in a year, averaged over their area? Answer in meters of water to three significant figures.',
+        answer: z0, sf: 3, unit: a12We, hints: ['How many gigatonnes of water reach the sea in a year?', 'Spread this volume over the area of the glaciers. One cubic kilometer over 1,000 km² is one meter of water.'],
+        why: tex(fx(s, 2) + ' \\times 361.8 = ' + sg(m, 4)) + ' Gt, or as many cubic kilometers of water, over ' + a12N(A * 1000) + ' km² make ' + tex('\\dfrac{' + sg(m, 4) + '}{' + a12M(A * 1000) + '} \\times 1000 = ' + sg(z0, 3)) + ' m of water. The sea is some ' + fx(361800 / (A * 1000) * 1000, 0) + ' times as large as the glaciers, so meters lost on the ice are only millimeters gained at the coast.',
+        meta: { kind: kind, py: s + ' * 361.8 / (' + A + ' * 1000) * 1000' } });
+    }
+    if (kind === 'bed below the sea') {
+      const A = r.step(12, 180, 2), D = r.step(300, 1100, 20), fl = 1028 * D / 917, H = Math.round((fl + r.step(80, 900, 10)) / 10) * 10, f1 = roundTo(fl, 1), up = H - fl, V = A * (H - f1), m = a12Four(a12Four(V) * 0.917), z = A * up * 0.917 / 361.8, all = A * H * 0.917 / 361.8;
+      if (H > 2600 || up < 60) again();
+      a12Same(sg(m / 361.8, 3), sg(z, 3));
+      return num({ prompt: 'Part of an invented ice sheet, ' + a12N(A * 1000) + ' km² in area, is ' + a12N(H) + ' m thick and rests on a bed that lies ' + a12N(D) + ' m below the sea. The ice has a density of 917 kg/m³ and the seawater 1028 kg/m³. ' + a12Mm + ', and ' + a12Gt + '. By how much would the sea rise if all of this ice broke up and melted, and seawater took its place? Neglect that meltwater is a little less dense than seawater. Answer in millimeters to three significant figures.',
+        answer: z, sf: 3, unit: 'mm', hints: ['Ice that floats already takes the place of its own weight of water. How thick could the ice be here and still just float?', 'Only the ice above the thickness ' + tex('\\dfrac{\\rho_\\mathrm{w}}{\\rho_\\mathrm{i}}\\,D') + ' counts, with ' + tex('D') + ' the depth of the bed. Turn its volume into a mass.'],
+        why: 'Ice ' + tex('\\dfrac{1028}{917} \\times ' + a12M(D) + ' = ' + a12M(f1, 1)) + ' m thick would just float, so only ' + tex(a12M(H) + ' - ' + a12M(f1, 1) + ' = ' + a12M(H - f1, 1)) + ' m count. That is ' + tex(a12M(A * 1000) + ' \\times ' + fx((H - f1) / 1000, 4) + ' = ' + a12F4(a12Four(V))) + ' km³ or ' + tex(a12F4(a12Four(V)) + ' \\times 0.917 = ' + a12F4(m)) + ' Gt, and the sea rises by ' + tex(a12F4(m) + '/361.8 = ' + a12M3(z)) + ' mm. Counting all of the ice would give ' + a12N(Number(all.toPrecision(3)), all < 100 ? 1 : 0) + ' mm, too much, because most of it only takes the place of water.'.replace('most of it only takes', fl > 0.5 * H ? 'most of it only takes' : 'part of it only takes'),
+        meta: { kind: kind, py: '(917 * ' + H + ' - 1028 * ' + D + ') * ' + A + ' / 361.8 / 1000' } });
+    }
+    if (kind === 'a year of losses') {
+      const a = r.step(140, 480, 5), v = r.step(150, 520, 5), f = r.step(300, 2400, 50), x = a / 361.8, y = v * 0.917 / 361.8, sum = x + y;
+      a12Same(fx(roundTo(x, 2) + roundTo(y, 2), 2) + fx(roundTo(v * 0.917, 1) / 361.8, 2), fx(sum, 2) + fx(y, 2));
+      const rows = [['An ice sheet on land', 'loses ' + a + ' Gt of ice', a12Cell(x, 2)], ['Mountain glaciers', 'lose ' + v + ' km³ of ice', a12Cell(y, 2)], ['An ice shelf, afloat on the sea', 'breaks up: ' + a12N(f) + ' Gt of ice melt', { v: 0, dp: 2 }]];
+      const mixed = r.shuffle(rows), py = mixed.map(function (w) { return w === rows[0] ? a + ' / 361.8' : w === rows[1] ? v + ' * 917 / 361800' : '0 * ' + f; });
+      return tb({ prompt: 'The table lists the ice that was lost in one year, with figures made up for this problem. ' + a12Mm + ', and ' + a12Gt + '. Neglect that meltwater is a little less dense than seawater. Fill in by how much each loss raises the sea, and the sum, in millimeters to two decimal places.',
+        header: ['Ice', 'What happens', 'Rise of the sea (mm)'], rows: mixed.concat([['All together', '', a12Cell(sum, 2, 0.01)]]),
+        hints: ['Before you compute, ask of each: was this ice already in the sea?', 'Divide the mass in Gt by 361.8. A volume of ice has to be turned into a mass first.'],
+        why: 'The ice sheet adds ' + tex(a + '/361.8 = ' + fx(x, 2)) + ' mm. The glaciers lose ' + tex(v + ' \\times 0.917 = ' + fx(v * 0.917, 1)) + ' Gt, which add ' + tex(fx(v * 0.917, 1) + '/361.8 = ' + fx(y, 2)) + ' mm. The ice shelf adds nothing, large as it is, because it floated and already took the place of its own weight of water. The sum is ' + tex(fx(x, 2) + ' + ' + fx(y, 2) + ' = ' + fx(sum, 2)) + ' mm. A shelf matters in another way: without it the ice on land behind it can flow faster into the sea.',
+        meta: { kind: kind, py: '[' + py.join(', ') + ', (' + a + ' + ' + v + ' * 0.917) / 361.8]' } });
+    }
+    // two losses from land, one of them in km³, a floating shelf, and thick ice on a deep bed that is nearly afloat
+    const g = r.step(260, 520, 10), v = r.step(260, 560, 10), f = r.step(900, 2800, 100), D = r.step(500, 900, 50), A = r.step(700, 1600, 50), H = Math.ceil(1028 * D / 917 / 10) * 10 + r.pick([10, 20, 30]), mass = A * H / 1000 * 0.917, count = A * (H - 1028 * D / 917) / 1000 * 0.917, land = [g, v * 0.917];
+    if (Math.abs(land[0] / land[1] - 1) < 0.12 || count > 0.4 * Math.min(land[0], land[1]) || mass < 1.15 * Math.max(land[0], land[1])) again();
+    const top = land[0] > land[1] ? 0 : 1, T = ['An ice cap on land loses ' + g + ' Gt of ice', 'Glaciers on land lose ' + v + ' km³ of ice', 'An ice shelf that floats on the sea melts: ' + a12N(f) + ' Gt of ice', 'Ice ' + a12N(H) + ' m thick on a bed ' + D + ' m below the sea breaks up and melts over ' + a12N(A) + ' km²'];
+    return mc(r, { prompt: 'Four events are described, with figures made up for this problem. ' + a12Mm + ', ' + a12Gt + ', and the densities of ice and seawater are 917 and 1028 kg/m³. Neglect that meltwater is a little less dense than seawater. Which event raises the sea most?',
+      right: T[top], wrong: T.filter(function (_, i) { return i !== top; }),
+      hints: ['What counts is not how much ice there is but how much of it does not float already.', 'Ice on a bed below the sea counts only as far as it is thicker than ' + tex('\\dfrac{1028}{917}') + ' times the depth of the bed. Compare the masses that are left.'],
+      why: 'The floating shelf adds nothing. The ice on the deep bed holds ' + a12N(mass) + ' Gt, but ' + tex('\\dfrac{1028}{917} \\times ' + D + ' = ' + fx(1028 * D / 917, 0)) + ' m of it would float, so only the top ' + fx(H - roundTo(1028 * D / 917, 0), 0) + ' m count, some ' + a12N(Number((A * (H - roundTo(1028 * D / 917, 0)) / 1000 * 0.917).toPrecision(2))) + ' Gt. The glaciers lose ' + tex(v + ' \\times 0.917 = ' + fx(land[1], 0)) + ' Gt, ' + (top ? 'more' : 'less') + ' than the ' + g + ' Gt of the ice cap. The largest rise is ' + tex(fx(land[top], 0) + '/361.8 = ' + fx(land[top] / 361.8, 2)) + ' mm.',
+      meta: { kind: kind } });
+  };
+
+  // isotopes in ice: the name of the value, today's value at the site, how much lower it is in ice-age ice, the slope in ‰ per °C, how much richer the ice-age sea was; decimals of the values
+  const a12Iso = [{ s: tex('\\delta^{18}\\mathrm{O}'), now: [-37, -31, 0.1], less: [4.6, 8.4, 0.1], slope: [0.6, 0.75, 0.01], sea: [0.9, 1.1, 0.05], dp: 1, sd: 2, site: 'northern' }, { s: tex('\\delta\\mathrm{D}'), now: [-420, -380, 1], less: [38, 58, 1], slope: [5.8, 6.6, 0.1], sea: [7, 9, 0.5], dp: 0, sd: 1, site: 'southern' }];
+  const a12Per = '‰ for each degree';
+  G['A12-06'] = function (r) {
+    const kind = r.pick(['colder than today', 'the sea counts too', 'abrupt warming', 'three samples', 'cooled most']);
+    const q = r.pick(a12Iso), now = r.step.apply(null, q.now), less = r.step.apply(null, q.less), old = roundTo(now - less, 1), k = r.step.apply(null, q.slope), P = function (x) { return a12N(x, q.dp); }, core = 'An invented ice core from a ' + q.site + ' ice sheet has ' + q.s + ' = ', diff = tex(P(old).replace('−', '-') + ' - (' + P(now).replace('−', '-') + ') = -' + fx(less, q.dp));
+    if (kind === 'colder than today') {
+      if (r.int(0, 2)) {
+        const T = less / k;
+        return num({ prompt: core + P(now) + '‰ in the snow of today and ' + P(old) + '‰ in ice from the last ice age. Snow that falls today over this ice sheet has a value lower by ' + fx(k, q.sd) + a12Per + ' that a place is colder. Suppose that the same slope held in the past, and leave out all other causes. How much colder was the site in the ice age? Answer in °C, as a positive number to one decimal place.',
+          answer: T, dp: 1, tol: 0.1, unit: '°C', hints: ['Colder air has lost more of its heavy water on the way, so its snow is lighter. By how much does the value differ?', 'Divide the difference by the slope.'],
+          why: 'The difference is ' + diff + '‰, and ' + tex(fx(less, q.dp) + '/' + fx(k, q.sd) + ' = ' + fx(T, 1)) + ' °C. The slope is the weak point of this sum: it comes from places that differ today, and at one place over time it can be another.',
+          meta: { kind: kind, py: '((' + now + ') - (' + old + ')) / ' + k } });
+      }
+      const T0 = r.step(-55, -29, 1), T = T0 - less / k, c = roundTo(less / k, 1);
+      a12Same(fx(T0 - c, 1), fx(T, 1));
+      return num({ prompt: core + P(now) + '‰ in the snow of today, when the mean temperature of the site is ' + a12N(T0) + ' °C. In ice from the last ice age the value is ' + P(old) + '‰. Take a slope of ' + fx(k, q.sd) + a12Per + ', and leave out all other causes. What was the mean temperature of the site in the ice age? Answer in °C to one decimal place, with a minus sign.',
+        answer: T, dp: 1, tol: 0.1, unit: '°C', hints: ['Find the change of temperature first. Lower values mean colder snow.', 'Divide the difference of the two values by the slope, and take the result away from the temperature of today.'],
+        why: 'The difference is ' + diff + '‰, so the site was ' + tex(fx(less, q.dp) + '/' + fx(k, q.sd) + ' = ' + fx(c, 1)) + ' °C colder, at ' + tex(T0 + ' - ' + fx(c, 1) + ' = ' + fx(T, 1)) + ' °C. Part of a change like this can also come from the ice sheet itself, whose surface may have stood higher or lower.',
+        meta: { kind: kind, py: '(' + T0 + ') + ((' + old + ') - (' + now + ')) / ' + k } });
+    }
+    if (kind === 'the sea counts too') {
+      const sea = r.step.apply(null, q.sea), T = (less + sea) / k, sd = q.dp ? 2 : 1;
+      const m = roundTo(less + sea, 2), ms = String(m), plain = roundTo(less / k, 1);
+      return num({ prompt: core + P(now) + '‰ in the snow of today and ' + P(old) + '‰ in ice from the last ice age. The ice sheets of that time held light water, so the sea, and with it all vapor and snow, was richer by ' + fx(sea, sd) + '‰ than today. At this site the value falls by ' + fx(k, q.sd) + a12Per + ' of cooling. How much colder was the site in the ice age? Answer in °C, as a positive number to one decimal place.',
+        answer: T, dp: 1, tol: 0.1, unit: '°C', hints: ['Without any cooling, would the ice-age snow have had a higher or a lower value than the snow of today?', 'The cooling had to make up for the richer sea as well. Add the two before you divide by the slope.'],
+        why: 'With the sea of that time and the temperature of today the snow would have had ' + tex(P(now).replace('−', '-') + ' + ' + fx(sea, sd) + ' = ' + a12M(roundTo(now + sea, 2), sd)) + '‰. The ice lies ' + tex(fx(less, q.dp) + ' + ' + fx(sea, sd) + ' = ' + ms) + '‰ below that, so the site was ' + tex(ms + '/' + fx(k, q.sd) + ' = ' + fx(T, 1)) + ' °C colder. Without the correction the result would be ' + fx(plain, 1) + ' °C.',
+        meta: { kind: kind, py: '((' + now + ' + ' + sea + ') - (' + old + ')) / ' + k } });
+    }
+    if (kind === 'abrupt warming') {
+      if (r.int(0, 1)) {
+        const l = r.step(5.4, 8, 0.1), dT = r.step(15, 22, 0.5), j = r.step(2.4, 4.6, 0.1), s = roundTo(l / dT, 4), T = j * dT / l;
+        a12Same(fx(j / s, 1), fx(T, 1));
+        return num({ prompt: 'In an invented ice core from Greenland, ice from the coldest part of the ice age is ' + fx(l, 1) + '‰ lower in ' + a12Iso[0].s + ' than the snow of today. The temperature measured down the borehole still remembers that time, and it shows that the site was ' + fx(dT, 1) + ' °C colder. In another part of the core ' + a12Iso[0].s + ' jumps up by ' + fx(j, 1) + '‰ within a few decades. How large was this warming, by the slope that the borehole gives? Answer in °C to one decimal place.',
+          answer: T, dp: 1, tol: 0.1, unit: '°C', hints: ['The ice age gives one pair of numbers that belong together, a change of the isotopes and a change of temperature.', 'Find the slope in ‰ for each degree from that pair, then divide the jump by it.'],
+          why: 'The slope is ' + tex(fx(l, 1) + '/' + fx(dT, 1) + ' = ' + fx(s, 4)) + '‰ for each degree, and ' + tex(fx(j, 1) + '/' + fx(s, 4) + ' = ' + fx(T, 1)) + ' °C. The slope between places today is about 0.67‰ for each degree and would give only ' + fx(j / 0.67, 1) + ' °C. In the ice age little snow fell in winter, so the snow kept less of the cold.',
+          meta: { kind: kind, py: j + ' / ' + l + ' * ' + dT } });
+      }
+      const j = r.step(2.4, 4.6, 0.1), kt = r.step(0.3, 0.42, 0.01), th = r.step(1.5, 4.5, 0.5), n = r.step(20, 60, 2), L = roundTo(th * n / 100, 2), yr = L * 100 / th, T = j / kt, R = T / yr * 10, t2 = roundTo(T, 2);
+      if (Math.abs(yr - Math.round(yr)) > 1e-6 || R < 1.2) again();
+      a12Same(fx(t2 / yr * 10, 1), fx(R, 1));
+      return num({ prompt: 'In an invented ice core from Greenland ' + a12Iso[0].s + ' rises by ' + fx(j, 1) + '‰ over ' + fx(L, 2) + ' m of ice, at the end of a cold spell. The yearly layers are ' + fx(th, 1) + ' cm thick there. For this core a change of ' + fx(kt, 2) + '‰ stands for 1 °C. How fast did the site warm? Answer in °C for each ten years, to one decimal place.',
+        answer: R, dp: 1, tol: 0.1, unit: '°C', hints: ['Two questions hide in this one: how large was the warming, and how many years did it take?', 'Divide the rise by the slope, and the length of ice by the thickness of a year.'],
+        why: 'The warming was ' + tex(fx(j, 1) + '/' + fx(kt, 2) + ' = ' + fx(t2, 2)) + ' °C, and it took ' + tex(fx(100 * L, 1).replace(/\.0$/, '') + '/' + fx(th, 1) + ' = ' + Math.round(yr)) + ' years. So the site warmed by ' + tex('\\dfrac{' + fx(t2, 2) + '}{' + Math.round(yr) + '} \\times 10 = ' + fx(R, 1)) + ' °C in ten years. The whole Earth has lately warmed by about 0.2 °C in ten years. Jumps like this one were changes of a region, not of the globe.',
+        meta: { kind: kind, py: j + ' / ' + kt + ' / (' + L + ' / (' + th + ' / 100) / 10)' } });
+    }
+    if (kind === 'three samples') {
+      const n0 = r.step(-400, -385, 1), s = r.step(5.8, 6.6, 0.1), W = [['Warm period, 125,000 years old', n0 + r.step(14, 26, 1), -r.step(1, 3, 0.5)], ['Ice age, 60,000 years old', n0 - r.step(26, 38, 1), r.step(4, 6, 0.5)], ['Coldest part of the ice age, 22,000 years old', n0 - r.step(42, 56, 1), r.step(7.5, 8.5, 0.5)]].map(function (w) { return { n: w[0], d: w[1], sea: w[2], raw: (w[1] - n0) / s, fix: (w[1] - n0 - w[2]) / s }; });
+      const sg1 = function (x, d) { return (x > 0 ? '+' : '') + a12N(x, d); };
+      return tb({ prompt: 'In an invented core from Antarctica the snow of today has ' + a12Iso[1].s + ' = ' + a12N(n0) + '‰. The table gives the values of three older samples and how much richer or poorer in the heavy isotope the sea was at each time than it is today. The slope at this site is ' + fx(s, 1) + a12Per + '. Fill in how much warmer or colder than today the site was, first straight from the ice, then with the change of the sea taken out. Answer in °C to one decimal place, with a minus sign for colder.',
+        header: ['Sample', a12Iso[1].s + ' of the ice (‰)', 'Sea, compared with today (‰)', 'Straight from the ice (°C)', 'Sea taken out (°C)'],
+        rows: W.map(function (w) { return [w.n, a12N(w.d), sg1(w.sea, 1), a12Cell(w.raw, 1), a12Cell(w.fix, 1)]; }),
+        hints: ['Take the value of today away from each sample, and divide by the slope.', 'Snow carries the change of the sea with it. Take that change away from the difference before you divide.'],
+        why: W.map(function (w) { return w.n + ': ' + tex('\\dfrac{' + a12M(w.d) + ' - (' + a12M(n0) + ')}{' + fx(s, 1) + '} = ' + a12M(w.raw, 1)) + ' and ' + tex('\\dfrac{' + a12M(w.d - n0) + ' - ' + a12P(w.sea, 1) + '}{' + fx(s, 1) + '} = ' + a12M(w.fix, 1)) + ' °C. '; }).join('') + 'Taking the sea out makes the ice age colder and the warm period warmer.',
+        meta: { kind: kind, py: '[v for d, w in ((' + W.map(function (w) { return w.d + ', ' + w.sea; }).join('), (') + ')) for v in ((d + ' + -n0 + ') / ' + s + ', (d + ' + -n0 + ' - w) / ' + s + ')]' } });
+    }
+    // the right site has neither the largest change of its value nor the gentlest slope
+    const mk = function (i, lo, hi, sLo, sHi) { const p = a12Iso[i], l = r.step(lo, hi, p.dp ? 0.1 : 1), sl = r.step(sLo, sHi, p.dp ? 0.01 : 0.1); return { p: p, l: l, k: sl, T: l / sl }; };
+    const oxy = r.int(0, 1) === 1, Q = oxy ? [mk(0, 5.2, 7.2, 0.38, 0.48), mk(1, 50, 66, 6, 6.8), mk(0, 7.4, 8.8, 0.68, 0.8), mk(0, 2.8, 4, 0.3, 0.36)] : [mk(1, 48, 58, 4.2, 5), mk(1, 60, 70, 6.6, 7.4), mk(0, 5.6, 8, 0.7, 0.8), mk(0, 2.6, 3.4, 0.3, 0.36)];
+    if (Q.slice(1).some(function (x) { return x.T > 0.84 * Q[0].T; }) || new Set(Q.map(function (x) { return x.l; })).size < 4) again();
+    const say = function (x) { return x.p.s + ' lower by ' + fx(x.l, x.p.dp) + '‰, slope ' + fx(x.k, x.p.sd) + a12Per; };
+    return mc(r, { prompt: 'Four invented ice cores each give the change of an isotope value from the present to the last ice age, already corrected for the sea, and a slope that was found for that site and that isotope. Which site cooled the most?',
+      right: say(Q[0]), wrong: Q.slice(1).map(say),
+      hints: ['A change in ' + a12Iso[1].s + ' and one in ' + a12Iso[0].s + ' cannot be compared as they stand. Turn each into degrees.', 'The cooling is the change divided by the slope.'],
+      why: 'The coolings are ' + Q.map(function (x, i) { return (i === 3 ? 'and ' : '') + tex(fx(x.l, x.p.dp) + '/' + fx(x.k, x.p.sd) + ' = ' + fx(x.T, 1)); }).join(', ') + ' °C. ' + (oxy ? 'The largest change of all, in ' + a12Iso[1].s + ', gives a smaller cooling, because that value answers about eight times as strongly to temperature as ' + a12Iso[0].s + ' does.' : 'The site with the largest change cooled less, because its slope is steeper.') + ' A gentle slope alone does not decide it either.',
+      meta: { kind: kind } });
+  };
+
+  // ---------------------------------------------------------------------------------------------------------------------
   // A2, dynamics I: the Coriolis parameter and drift, geostrophic, gradient and thermal wind, Ekman layers
   // ---------------------------------------------------------------------------------------------------------------------
   // constants as the prompts print them
@@ -1862,7 +2712,7 @@
       const puck = r.int(0, 1) === 1, lat = puck ? r.int(44, 66) : a2Side(r, 22, 64), u = puck ? r.int(6, 14) : r.step(180, 250, 10), y = puck ? r.pick([0.5, 1, 1.5, 2]) : r.pick([1000, 2000, 3000, 5000]), f = a2f(lat), t = Math.sqrt(2 * y / (f * u)), side = lat < 0 ? 'left' : 'right';
       return num({ prompt: (puck ? 'A puck slides without friction over a wide frozen lake near ' + a2Lat(lat) + ', at ' + u + ' m/s. Use ' + a2Om + '. How long does it take to drift ' + fx(y, 1) + ' m to the ' + side + ' of the line it started on?'
           : 'An aircraft flies at ' + u + ' m/s near ' + a2Lat(lat) + '. ' + a2Free + 'Use ' + a2Om + '. How long does it take to drift ' + y / 1000 + ' km to the ' + side + ' of the line it started on?') + ' Answer in seconds to three significant figures.',
-        answer: t, sf: 3, unit: 's', hints: ['The Coriolis acceleration points straight to the side and has the size ' + tex('fu') + ' for a speed ' + tex('u') + '. In so short a time it hardly changes.', 'A steady sideways acceleration ' + tex('a') + ' gives a drift of ' + tex('\\tfrac12 at^2') + '. Solve that for the time, with the drift in meters.'],
+        answer: t, sf: 3, unit: 's', hints: ['The Coriolis acceleration points straight to the side and has the size ' + tex('fV') + ' for a speed ' + tex('V') + '. In so short a time it hardly changes.', 'A steady sideways acceleration ' + tex('a') + ' gives a drift of ' + tex('\\tfrac12 at^2') + '. Solve that for the time, with the drift in meters.'],
         why: a2F(lat) + ', so ' + tex('t = \\sqrt{\\dfrac{2 \\times ' + (puck ? fx(y, 1) : a2M(y)) + '}{' + tsg(f, 4) + ' \\times ' + u + '}} = ' + tsg(t, 3)) + ' s. ' +
           (puck ? 'By then the puck has slid about ' + a2N(roundTo(u * t / 10, 0) * 10) + ' m, so in an ordinary game nobody would notice.' : 'By then the aircraft has flown about ' + fx(u * t / 1000, 0) + ' km. A slight tilt of the wings is enough to stop the drift.'),
         meta: { kind: kind, py: 'math.sqrt(' + y + ' / (earth.OMEGA * math.sin(math.radians(' + Math.abs(lat) + ')) * ' + u + '))' } });
@@ -1872,7 +2722,7 @@
       const names = [train ? 'In the tropics' : 'Over a tropical island', (train ? 'Far to the ' : 'Over a fjord far to the ') + (la[1] < 0 ? 'south' : 'north')];
       if (train) {
         const m = r.step(380, 520, 20), u = r.int(62, 84), F = f.map(function (x) { return m * x * u; });
-        return tb({ prompt: 'Two trains of ' + m + ' tonnes run at ' + u + ' m/s on level, straight track, each at a different latitude. The rails must push each train sideways just hard enough to balance the Coriolis force, ' + tex('F = mfu') + '. One tonne is 1,000 kg. Use ' + a2Om + '. Fill in the size of the Coriolis parameter in units of ' + tex('10^{-5}') + ' s⁻¹ and the push in kilonewtons, all to two decimal places.',
+        return tb({ prompt: 'Two trains of ' + m + ' tonnes run at ' + u + ' m/s on level, straight track, each at a different latitude. The rails must push each train sideways just hard enough to balance the Coriolis force, ' + tex('F = mfV') + '. One tonne is 1,000 kg. Use ' + a2Om + '. Fill in the size of the Coriolis parameter in units of ' + tex('10^{-5}') + ' s⁻¹ and the push in kilonewtons, all to two decimal places.',
           header: ['Train', 'Latitude', 'Size of ' + tex('f') + ' (' + tex('10^{-5}') + ' s⁻¹)', 'Push of the rails (kN)'],
           rows: [0, 1].map(function (i) { return [names[i], a2Lat(la[i]), a2Cell(1e5 * f[i], 2), a2Cell(F[i], 2, 0.01)]; }),
           hints: ['The Coriolis parameter depends on the sine of the latitude; its size is the same north and south of the equator.', 'With the mass in tonnes the force comes out in kilonewtons.'],
@@ -1880,10 +2730,10 @@
           meta: { kind: kind, py: '[v for la in (' + la.map(Math.abs).join(', ') + ') for v in (1e5 * earth.coriolis(la), ' + m + ' * earth.coriolis(la) * ' + u + ')]' } });
       }
       const u = r.step(200, 260, 10), min = r.pick([8, 10, 12]), y = f.map(function (x) { return x * u * Math.pow(60 * min, 2) / 2000; });
-      return tb({ prompt: 'Two aircraft fly at ' + u + ' m/s, each at a different latitude. ' + a2Free.replace('on it', 'on them') + 'Use ' + a2Om + ' and treat the sideways acceleration ' + tex('fu') + ' as steady. Fill in the size of the Coriolis parameter in units of ' + tex('10^{-5}') + ' s⁻¹ and the distance each aircraft has drifted to the side after ' + min + ' minutes in km, all to two decimal places.',
+      return tb({ prompt: 'Two aircraft fly at ' + u + ' m/s, each at a different latitude. ' + a2Free.replace('on it', 'on them') + 'Use ' + a2Om + ' and treat the sideways acceleration ' + tex('fV') + ' as steady. Fill in the size of the Coriolis parameter in units of ' + tex('10^{-5}') + ' s⁻¹ and the distance each aircraft has drifted to the side after ' + min + ' minutes in km, all to two decimal places.',
         header: ['Aircraft', 'Latitude', 'Size of ' + tex('f') + ' (' + tex('10^{-5}') + ' s⁻¹)', 'Drift (km)'],
         rows: [0, 1].map(function (i) { return [names[i], a2Lat(la[i]), a2Cell(1e5 * f[i], 2), a2Cell(y[i], 2, 0.01)]; }),
-        hints: ['The Coriolis parameter depends on the sine of the latitude; its size is the same north and south of the equator.', 'The drift is ' + tex('\\tfrac12 fu\\,t^2') + ', with the time in seconds.'],
+        hints: ['The Coriolis parameter depends on the sine of the latitude; its size is the same north and south of the equator.', 'The drift is ' + tex('\\tfrac12 fV\\,t^2') + ', with the time in seconds.'],
         why: [0, 1].map(function (i) { return 'At ' + a2Lat(la[i]) + ' ' + a2F(la[i]) + ' and ' + tex('\\tfrac12 \\times ' + tsg(f[i], 4) + ' \\times ' + u + ' \\times ' + 60 * min + '^2 = ' + a2Three(1000 * y[i])) + ' m, or ' + fx(y[i], 2) + ' km. '; }).join('') +
           (la[0] * la[1] < 0 ? 'The northern aircraft drifts to its right and the southern one to its left.' : 'Both drift to their ' + (la[0] < 0 ? 'left' : 'right') + ', because both are in the ' + (la[0] < 0 ? 'Southern' : 'Northern') + ' Hemisphere.'),
         meta: { kind: kind, py: '[v for la in (' + la.map(Math.abs).join(', ') + ') for v in (1e5 * earth.coriolis(la), earth.coriolis(la) * ' + u + ' * (' + min + ' * 60) ** 2 / 2 / 1000)]' } });
@@ -1892,7 +2742,7 @@
     const y = a2f(lat) * u * Math.pow(60 * min, 2) / 2, text = function (x, d) { return 'About ' + a2N(Number(x.toPrecision(2))) + ' m to the ' + d; };
     return mc(r, { prompt: s[0] + ' flies due ' + a2Compass[h] + ' at ' + u + ' m/s for ' + min + ' minutes near ' + a2Lat(lat) + '. ' + a2Free + 'Use ' + a2Om + '. How far from its first line is it at the end, and on which side?',
       right: text(y, side), wrong: [text(y, other), text(2 * y, side), text(y / 2, side)],
-      hints: ['To which hand is a moving object turned in this hemisphere? Then find that side on the compass.', 'With the sideways acceleration ' + tex('fu') + ' the drift is ' + tex('\\tfrac12 fu\\,t^2') + ', where ' + tex('f = 2\\Omega\\sin\\varphi') + '.'],
+      hints: ['To which hand is a moving object turned in this hemisphere? Then find that side on the compass.', 'With the sideways acceleration ' + tex('fV') + ' the drift is ' + tex('\\tfrac12 fV\\,t^2') + ', where ' + tex('f = 2\\Omega\\sin\\varphi') + '.'],
       why: 'In the ' + (lat < 0 ? 'Southern' : 'Northern') + ' Hemisphere a moving object is turned to its ' + (lat < 0 ? 'left' : 'right') + ', which is the ' + side + ' side for one that heads ' + a2Compass[h] + '. Here ' + a2F(lat) + ', and ' + tex('\\tfrac12 \\times ' + tsg(a2f(lat), 4) + ' \\times ' + u + ' \\times ' + 60 * min + '^2 = ' + a2Three(y)) +
         ' m. Leaving out the ' + tex('\\tfrac12') + ' doubles the distance, and using ' + tex('\\Omega') + ' in place of ' + tex('2\\Omega') + ' halves it.',
       meta: { kind: kind } });
@@ -1906,7 +2756,7 @@
     if (kind === 'isobars') {
       const lat = a2Side(r, 28, 66), rho = r.pick([1.15, 1.2, 1.25]), n = 4 * r.int(1, 3), top = 4 * r.int(247, 257), f = a2f(lat), d = roundTo(100 * n / (rho * f * r.step(8, 28, 0.5)) / 1e4, 0) * 10, V = 100 * n / (rho * f * d * 1000);
       if (d < 90 || d > 900) again();
-      return num({ prompt: r.pick(['On a surface map of the ocean', 'On the weather map of a windy day', 'On the surface map of a forecast']) + ' the ' + top + ' hPa isobar and the ' + (top - n) + ' hPa isobar run side by side, ' + d + ' km apart, near ' + a2Lat(lat) + '. The density of the air is ' + fx(rho, 2) + ' kg/m³. Use ' + a2Om + '; one hectopascal is 100 Pa. What is the speed of the geostrophic wind between the two isobars? Answer in m/s to three significant figures.',
+      return num({ prompt: r.pick(['On a surface map of the ocean', 'On the surface map of a forecast'].concat(V < 15 ? [] : ['On the weather map of a windy day'])) + ' the ' + top + ' hPa isobar and the ' + (top - n) + ' hPa isobar run parallel to each other, ' + d + ' km apart, near ' + a2Lat(lat) + '. The density of the air is ' + fx(rho, 2) + ' kg/m³. Use ' + a2Om + '; one hectopascal is 100 Pa. What is the speed of the geostrophic wind between the two isobars? Answer in m/s to three significant figures.',
         answer: V, sf: 3, unit: 'm/s', hints: ['In geostrophic balance the pressure gradient force and the Coriolis force have the same size.', tex('V_\\mathrm{g} = \\dfrac{1}{\\rho f}\\,\\dfrac{\\Delta p}{\\Delta n}') + ', with the pressure difference in pascals and the distance in meters.'],
         why: a2F(lat) + ', so ' + tex('V_\\mathrm{g} = \\dfrac{' + a2M(100 * n) + '}{' + fx(rho, 2) + ' \\times ' + tsg(f, 4) + ' \\times ' + a2M(1000 * d) + '} = ' + tsg(V, 3)) + ' m/s. It blows along the isobars with the low pressure on its ' + (lat < 0 ? 'right' : 'left') + '. Near the ground friction makes the real wind slower.',
         meta: { kind: kind, py: 'earth.geostrophic(' + n + ' * 100 / (' + d + ' * 1000), ' + lat + ', density=' + rho + ')' } });
@@ -1950,7 +2800,7 @@
         header: ['Motion', tex('U') + ' (m/s)', tex('L') + ' (km)', 'Latitude', 'Size of ' + tex('f') + ' (' + tex('10^{-4}') + ' s⁻¹)', tex('Ro')],
         rows: A.map(function (a) { return [a.name, String(a.U), a2N(a.L), a2Lat(a.lat), a2Cell(1e4 * a.f, 3), a2Cell(a.Ro, 2, 0.01)]; }),
         hints: [tex('f = 2\\Omega\\sin\\varphi') + '; its size is the same north and south of the equator.', 'Turn the length into meters. The Rossby number has no unit.'],
-        why: A.map(function (a) { return a.name + ': ' + tex('\\dfrac{' + a.U + '}{' + tsg(a.f, 4) + ' \\times ' + a2M(1000 * a.L) + '} = ' + fx(a.Ro, 2)) + '. '; }).join('') + 'The first number is far below 1, so that flow is close to geostrophic. In the second motion the acceleration is as large as the Coriolis effect or larger, and the balance fails.',
+        why: A.map(function (a) { return a.name + ': ' + tex('\\dfrac{' + a.U + '}{' + tsg(a.f, 4) + ' \\times ' + a2M(1000 * a.L) + '} = ' + fx(a.Ro, 2)) + '. '; }).join('') + 'The first number is well below 1, so geostrophic balance is a fair first guess for that flow. In the second motion the acceleration is as large as the Coriolis effect or larger, and the balance fails.',
         meta: { kind: kind, py: '[v for U, L, la in [' + A.map(function (a) { return '(' + a.U + ', ' + a.L + ', ' + a.lat + ')'; }).join(', ') + '] for v in (1e4 * abs(earth.coriolis(la)), earth.rossby_number(U, L, la))]' } });
     }
     // [speed, length in km, latitude]: the right one first; then the slowest, the longest and the one nearest the pole
@@ -2108,14 +2958,14 @@
     }
     if (kind === 'upwelling') {
       const lat = a2Side(r, 18, 46), f = Number(a2f(lat).toPrecision(3)), km = r.pick([12, 15, 20, 25, 30]), U1 = r.step(4, 8, 0.5), ratio = r.pick([1.5, 2]), U = [U1, roundTo(U1 * ratio, 2)], m = U.map(function (u) { return 0.00156 * u * u / (1025 * f); }), w = m.map(function (x) { return x / (1000 * km) * 86400; });
-      if (U[1] * 10 % 1 || w[1] > 20) again();
-      const when = r.pick([['First week', 'Second week'], ['Quiet month', 'Windy month']]);
+      if (U[1] * 10 % 1 || w[0] < 1 || w[1] > 20) again();
+      const when = r.pick([['First week', 'Second week'], ['Calmer month', 'Windier month']]);
       return tb({ prompt: 'A steady wind blows along a straight coast, so that the Ekman layer carries surface water out to sea. Water from below rises to replace it in a strip ' + km + ' km wide along the shore. The size of the Coriolis parameter there is ' + tex(tsg(f, 3)) + ' s⁻¹, the density of seawater is 1025 kg/m³, and the stress of the wind is ' + a2Stress +
-          '. One day is 86,400 s. Fill in the transport out to sea for each meter of coast, in m²/s to three decimal places, and the speed at which the water rises in the strip, in meters per day to two decimal places.',
+          '. One day is 86,400 s. Fill in the transport out to sea for each meter of coast, in m²/s to two decimal places, and the speed at which the water rises in the strip, in meters per day to one decimal place. Carry unrounded values from one column to the next.',
         header: ['Time', 'Wind (m/s)', 'Transport (m²/s)', 'Upward speed (m/day)'],
-        rows: [0, 1].map(function (i) { return [when[i], fx(U[i], 1), a2Cell(m[i], 3, 0.001), a2Cell(w[i], 2, 0.01)]; }),
+        rows: [0, 1].map(function (i) { return [when[i], fx(U[i], 1), a2Cell(m[i], 2, 0.01), a2Cell(w[i], 1, 0.1)]; }),
         hints: ['The transport is the stress of the wind divided by the density of the water and the size of ' + tex('f') + '.', 'The same volume has to come up through the strip: divide the transport by the width of the strip in meters, then turn seconds into days.'],
-        why: [0, 1].map(function (i) { return 'With ' + fx(U[i], 1) + ' m/s ' + tex('\\tau = ' + tsg(0.00156 * U[i] * U[i], 4)) + ' Pa, the transport is ' + tex('\\dfrac{' + tsg(0.00156 * U[i] * U[i], 4) + '}{1025 \\times ' + tsg(f, 3) + '} = ' + fx(m[i], 3)) + ' m²/s and the water rises at ' + tex('\\dfrac{' + fx(m[i], 3) + '}{' + a2M(1000 * km) + '} \\times 86{,}400 = ' + fx(w[i], 2)) + ' m per day. '; }).join('') +
+        why: [0, 1].map(function (i) { return 'With ' + fx(U[i], 1) + ' m/s ' + tex('\\tau = ' + tsg(0.00156 * U[i] * U[i], 4)) + ' Pa, the transport is ' + tex('\\dfrac{' + tsg(0.00156 * U[i] * U[i], 4) + '}{1025 \\times ' + tsg(f, 3) + '} = ' + fx(m[i], 3)) + ' m²/s and the water rises at ' + tex('\\dfrac{' + fx(m[i], 3) + '}{' + a2M(1000 * km) + '} \\times 86{,}400 = ' + fx(w[i], 1)) + ' m per day. '; }).join('') +
           'A wind ' + (ratio === 2 ? 'twice' : 'one and a half times') + ' as strong brings up ' + (ratio === 2 ? 'four' : '2.25') + ' times as much water, because the stress grows with the square of the speed.',
         meta: { kind: kind, py: '[v for U in (' + U.join(', ') + ') for t in [earth.wind_stress(U) / 1025 / ' + f + '] for v in (t, t * 86.4 / ' + km + ')]' } });
     }
@@ -3283,6 +4133,363 @@
   };
 
   // ---------------------------------------------------------------------------------------------------------------------
+  // A9, physical oceanography: geostrophic currents from the slope of the sea surface, Ekman transport and upwelling,
+  // waves and their groups, shoaling swell and tsunamis. Symbols and constants as in A2: f, Omega, g = 9.81, 1025 kg/m³
+  // ---------------------------------------------------------------------------------------------------------------------
+  const a9Om = tex('\\Omega = 7.292\\times10^{-5}\\ \\mathrm{s^{-1}}'), a9Grav = tex('g = 9.81\\ \\mathrm{m/s^2}');
+  // the size of the Coriolis parameter with the printed Omega, as the solutions print it, and the line that finds it
+  const a9f = function (lat) { return 2 * 7.292e-5 * Math.sin(E().rad(Math.abs(lat))); };
+  const a9f4 = function (lat) { return Number(a9f(lat).toPrecision(4)); };
+  const a9Lat = function (lat) { return Math.abs(lat) + '° ' + (lat < 0 ? 'S' : 'N'); };
+  const a9F = function (lat) { return tex((lat < 0 ? '|f|' : 'f') + ' = 2\\Omega\\sin ' + Math.abs(lat) + '^\\circ = ' + tsg(a9f(lat), 4)) + ' s⁻¹'; };
+  const a9Side = function (r, lo, hi) { return (r.int(0, 1) ? 1 : -1) * r.int(lo, hi); };                 // a latitude in either hemisphere
+  const a9Coast = function (r, lo, hi) { return r.int(0, 1) ? r.int(lo, hi) : -r.int(lo, Math.min(hi, 46)); };          // the same for a long coast: in the south the continents end
+  // a number with commas and d decimals, in text and in math; three significant figures without powers of ten below ten million
+  const a9N = function (x, d) { return Number(fx(x, d || 0)).toLocaleString('en-US', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).replace('-', '−'); };
+  const a9M = function (x, d) { return a9N(x, d).replace(/,/g, '{,}').replace('−', '-'); };
+  const a9T3 = function (x) { return x >= 1000 && x < 1e7 ? a9N(Number(x.toPrecision(3))) : sg(x, 3); };
+  const a9M3 = function (x) { return x >= 1000 && x < 1e7 ? a9M(Number(x.toPrecision(3))) : tsg(x, 3); };
+  // every step of a printed solution is worked from the figures printed before it: a draw is dropped when that ends on another figure than the exact sum
+  const a9Same = function (shown, exact) { if (shown !== exact) again(); };
+  // a blank of a worksheet. With half a unit of tolerance a draw whose value stands on the edge between two roundings is thrown away; one whole unit accepts both
+  const a9Cell = function (v, dp, tol) {
+    const u = Math.abs(v) * Math.pow(10, dp);
+    if (!tol && Math.abs(u - Math.floor(u) - 0.5) < 0.08) again();
+    return { v: v, dp: dp, tol: tol || (dp === 0 ? 0.5 : half(dp)) };
+  };
+  const a9Compass = ['north', 'east', 'south', 'west'];
+  // flows on the scale that altimeters see: speed in m/s, distance in km, latitude
+  const a9Flows = [{ v: [0.6, 1.5, 0.01], d: [70, 130, 5], lat: [25, 42] }, { v: [0.15, 0.6, 0.01], d: [40, 90, 5], lat: [22, 46] }, { v: [0.02, 0.08, 0.001], d: [300, 700, 10], lat: [22, 50] }];
+  // two layers with a thermocline between them: width in km, depth of the thermocline on its shallow side and how much deeper it is on the other, difference in density
+  const a9Fronts = [{ rise: 'Across a strong ocean current the sea surface rises by ', side: 'the high side than under the low side', line: 'straight across a strong ocean current', w: [80, 130, 5], top: [120, 260, 10], more: [380, 620, 10], dr: [1.5, 2.3, 0.1], lat: [26, 42], v: [0.6, 1.6] },
+    { rise: 'From the edge of an ocean eddy to its middle the sea surface rises by ', side: 'the middle than under the edge', line: 'from the edge of an ocean eddy to its middle', w: [45, 90, 5], top: [260, 420, 10], more: [70, 170, 10], dr: [1.4, 2.2, 0.1], lat: [22, 44], v: [0.12, 0.7] }];
+  G['A9-03'] = function (r) {
+    const kind = r.pick(['speed from the slope', 'distance from the speed', 'thermocline', 'line of heights', 'which way']);
+    if (kind === 'speed from the slope') {
+      const s = r.int(0, 2), q = a9Flows[s], lat = a9Side(r, q.lat[0], q.lat[1]), f = a9f(lat), d = r.step.apply(null, q.d), z = Math.round(100 * r.step.apply(null, q.v) * f * d * 1000 / 9.81), V = 9.81 * z / 100 / (f * d * 1000), high = r.int(0, 1) === 1;
+      if (z < 5 || z > 150) again();
+      a9Same(sg(9.81 * z / 100 / (a9f4(lat) * d * 1000), 3), sg(V, 3));
+      const say = ['A satellite with a radar altimeter crosses a strong ocean current near ' + a9Lat(lat) + ', at a right angle to the flow. When the shape of the geoid and the tides have been taken out of its heights, the sea surface stands ' + z + ' cm higher on one side of the current than on the other, ' + d + ' km away.',
+        'A satellite with a radar altimeter passes straight over the middle of an ocean eddy near ' + a9Lat(lat) + '. When the shape of the geoid and the tides have been taken out of its heights, the sea surface stands ' + z + ' cm ' + (high ? 'higher' : 'lower') + ' in the middle than at the edge, ' + d + ' km away.',
+        'A map made from many years of satellite altimetry shows the mean height of the sea surface above the geoid. Over a broad, slow current near ' + a9Lat(lat) + ' the surface drops by ' + z + ' cm in ' + d + ' km, measured straight down the slope.'][s];
+      return num({ prompt: say + ' Use ' + a9Grav + ' and ' + a9Om + '. How fast is the geostrophic current at the surface, on average over this distance? Answer in m/s to three significant figures.',
+        answer: V, sf: 3, unit: 'm/s', hints: ['Under the higher water the pressure is higher. In a steady current the Coriolis force balances the push that comes from this.', tex('V = \\dfrac{g}{f}\\,\\dfrac{\\Delta Z}{\\Delta n}') + ', with ' + tex('\\Delta Z') + ' the difference in height and ' + tex('\\Delta n') + ' the distance straight across the flow, both in meters.'],
+        why: a9F(lat) + ', so ' + tex('V = \\dfrac{9.81}{' + tsg(f, 4) + '} \\times \\dfrac{' + fx(z / 100, 2) + '}{' + a9M(1000 * d) + '} = ' + tsg(V, 3)) + ' m/s. ' + ['This is an average over the whole width. In the core of the current, where the surface is steepest, the water runs faster.',
+          'Seen from above, the water circles ' + (high === lat > 0 ? 'clockwise' : 'counterclockwise') + ', because in the ' + (lat < 0 ? 'Southern' : 'Northern') + ' Hemisphere it keeps the higher water on its ' + (lat < 0 ? 'left' : 'right') + '.',
+          'That is only ' + fx(86.4 * Number(sg(V, 3)), 1) + ' km a day, but a flow this broad carries a great deal of water.'][s],
+        meta: { kind: kind, py: 'earth.geostrophic_height(' + z + ' / 100, ' + d + ', ' + lat + ') * 9.81 / earth.g' } });
+    }
+    if (kind === 'distance from the speed') {
+      const lat = a9Side(r, 20, 58), f = a9f(lat);
+      if (r.int(0, 1)) {
+        const c = r.pick([5, 10, 20]), V = r.step(0.1, 1.4, 0.05), x = 9.81 * c / 100 / (f * V) / 1000;
+        if (x < 9 || x > 150) again();
+        a9Same(sg(9.81 * c / 100 / (a9f4(lat) * V) / 1000, 3), sg(x, 3));
+        return num({ prompt: 'A map of sea-surface height from satellite altimetry has a contour for every ' + c + ' cm. Drifting buoys near ' + a9Lat(lat) + ' move with the surface water at ' + fx(V, 2) + ' m/s, and the current is geostrophic. Use ' + a9Grav + ' and ' + a9Om + '. How far apart, out on the sea, are two neighboring contours there? Answer in kilometers to three significant figures.',
+          answer: x, sf: 3, unit: 'km', hints: ['The speed of the current fixes the slope of the surface. How far must you go on this slope to climb from one contour to the next?', 'Solve ' + tex('V = \\dfrac{g}{f}\\,\\dfrac{\\Delta Z}{\\Delta n}') + ' for the distance ' + tex('\\Delta n') + '.'],
+          why: a9F(lat) + ', so ' + tex('\\Delta n = \\dfrac{g\\,\\Delta Z}{fV} = \\dfrac{9.81 \\times ' + fx(c / 100, 2) + '}{' + tsg(f, 4) + ' \\times ' + fx(V, 2) + '} = ' + a9M3(1000 * x)) + ' m, or ' + sg(x, 3) + ' km. The current runs along the contours, and where they crowd together it runs faster.',
+          meta: { kind: kind, py: 'earth.solve(lambda x: earth.geostrophic_height(' + c + ' / 100, x, ' + lat + ') * 9.81 / earth.g - ' + V + ', 0.1, 9000)' } });
+      }
+      const e = r.step(1.5, 4, 0.5), dv = r.int(2, 8), x = 9.81 * e / (f * dv) / 1000;
+      if (x < 30 || x > 320) again();
+      a9Same(sg(9.81 * e / (a9f4(lat) * dv) / 1000, 3), sg(x, 3));
+      return num({ prompt: 'The difference between two heights of the sea surface from an altimeter is uncertain by ' + fx(e, 1) + ' cm. An oceanographer wants the speed of the geostrophic surface current near ' + a9Lat(lat) + ' from such a difference, uncertain by no more than ' + dv + ' cm/s. Use ' + a9Grav + ' and ' + a9Om + '. How far apart, at the least, must the two heights be? Answer in kilometers to three significant figures.',
+        answer: x, sf: 3, unit: 'km', hints: ['An error in the height difference looks just like a slope. Over a longer distance the same error makes a smaller false slope.', 'The false current is ' + tex('\\delta V = \\dfrac{g}{f}\\,\\dfrac{\\delta Z}{\\Delta n}') + '. Solve for the distance ' + tex('\\Delta n') + '.'],
+        why: a9F(lat) + ', so ' + tex('\\Delta n = \\dfrac{9.81 \\times ' + fx(e / 100, 3) + '}{' + tsg(f, 4) + ' \\times ' + fx(dv / 100, 2) + '} = ' + a9M3(1000 * x)) + ' m, or ' + sg(x, 3) + ' km. Eddies much smaller than this are lost in the error. Closer to the equator ' + tex('f') + ' is smaller, and the same error in height does more harm.',
+        meta: { kind: kind, py: '9.81 * (' + e + ' / 100) / (' + dv + ' / 100) / abs(earth.coriolis(' + lat + ')) / 1000' } });
+    }
+    if (kind === 'thermocline') {
+      const q = r.pick(a9Fronts), lat = a9Side(r, q.lat[0], q.lat[1]), f = a9f(lat), W = r.step.apply(null, q.w), r1 = r.step(1024.4, 1025.6, 0.1), dr = r.step.apply(null, q.dr), r2 = roundTo(r1 + dr, 1), top = r.step.apply(null, q.top), more = r.step.apply(null, q.more);
+      const z = dr / r1 * more, V = 9.81 * z / (f * W * 1000), layers = 'The water above the thermocline has a density of ' + fx(r1, 1) + ' kg/m³ and the water below it ' + fx(r2, 1) + ' kg/m³. Treat them as two uniform layers, with the deep one at rest. ';
+      if (V < q.v[0] || V > q.v[1]) again();
+      if (r.int(0, 1)) {
+        const z2 = roundTo(z, 2), h = r1 * z2 / dr;
+        a9Same(sg(h, 3), sg(roundTo(r1 * z2, 1) / dr, 3));
+        return num({ prompt: q.rise + fx(z2, 2) + ' m. ' + layers + 'How much deeper does the thermocline lie under ' + q.side + '? Answer in meters to three significant figures.',
+          answer: h, sf: 3, unit: 'm', hints: ['Water at rest feels no difference of pressure at its own level. What makes up for the extra water where the surface is high?', 'Light water in place of heavy water takes weight away. With ' + tex('\\Delta Z') + ' the rise of the surface and ' + tex('\\Delta h') + ' the difference in the depth of the thermocline, ' + tex('\\rho_1\\,\\Delta Z = (\\rho_2 - \\rho_1)\\,\\Delta h') + '.'],
+          why: tex('\\Delta h = \\dfrac{' + fx(r1, 1) + ' \\times ' + fx(z2, 2) + '}{' + fx(r2, 1) + ' - ' + fx(r1, 1) + '} = ' + sg(h, 3)) + ' m. The thermocline slopes the other way from the surface and about ' + roundTo(r1 / dr / 10, 0) * 10 + ' times as steeply. A ship finds that slope with a few casts, while the slope of the surface takes a satellite.',
+          meta: { kind: kind, py: fx(z2, 2) + ' / (' + r2 + ' / ' + r1 + ' - 1)' } });
+      }
+      const z4 = Number(sg(z, 4)), bot = top + more;
+      a9Same(sg(9.81 * z4 / (a9f4(lat) * W * 1000), 3), sg(V, 3));
+      return num({ prompt: 'Two casts, ' + W + ' km apart on a line ' + q.line + ' near ' + a9Lat(lat) + ', find the thermocline at a depth of ' + top + ' m and of ' + bot + ' m. ' + layers + 'Use ' + a9Grav + ' and ' + a9Om + '. How fast does the upper layer flow, on average between the casts? Answer in m/s to three significant figures.',
+        answer: V, sf: 3, unit: 'm/s', hints: ['Find the slope of the sea surface first. It must hide the slope of the thermocline from the deep water, which is at rest.', 'The surface stands higher over the deeper thermocline, by ' + tex('\\Delta Z = \\dfrac{\\rho_2 - \\rho_1}{\\rho_1}\\,\\Delta h') + '. Then ' + tex('V = \\dfrac{g}{f}\\,\\dfrac{\\Delta Z}{\\Delta n}') + '.'],
+        why: 'The surface stands ' + tex('\\Delta Z = \\dfrac{' + fx(dr, 1) + '}{' + fx(r1, 1) + '} \\times ' + more + ' = ' + sg(z, 4)) + ' m higher over the deeper thermocline. With ' + a9F(lat) + ', ' + tex('V = \\dfrac{9.81 \\times ' + sg(z, 4) + '}{' + tsg(f, 4) + ' \\times ' + a9M(1000 * W) + '} = ' + tsg(V, 3)) + ' m/s. If the deep water moved too, its speed would have to be added.',
+        meta: { kind: kind, py: '9.81 * (' + r2 + ' - ' + r1 + ') / ' + r1 + ' * (' + bot + ' - ' + top + ') / (' + W + 'e3 * abs(earth.coriolis(' + lat + ')))' } });
+    }
+    if (kind === 'line of heights') {
+      const eddy = r.int(0, 1) === 1, high = r.int(0, 1) === 1, lat = a9Side(r, 24, 46), f = Math.sign(lat) * a9f(lat), s = r.step(40, 70, 5), a = r.int(8, 24);
+      let h = eddy ? [a, a + r.int(16, 34), a + r.int(16, 34), a + r.int(-4, 4)] : [a, a + r.int(4, 12), 0, 0];
+      if (!eddy) { h[2] = h[1] + r.int(34, 74); h[3] = h[2] + r.int(4, 12); }
+      if (eddy && !high) h = h.map(function (x) { return 70 - x; });
+      if (!eddy && !high) h = h.slice().reverse();
+      const dz = [0, 1, 2].map(function (i) { return h[i + 1] - h[i]; }), v = dz.map(function (d) { return 9.81 * d / 100 / (f * s * 1000); });
+      if (v.some(function (x) { return Math.abs(x) < 0.045 || Math.abs(x) > 1.6; })) again();
+      v.forEach(function (x, i) { a9Same(fx(9.81 * dz[i] / 100 / (Math.sign(lat) * a9f4(lat) * s * 1000), 2), fx(x, 2)); });
+      const fs = lat < 0 ? '(' + tsg(f, 4) + ')' : tsg(f, 4), pt = ['A', 'B', 'C', 'D'];
+      return tb({ prompt: 'On a map of sea-surface height from satellite altimetry, heights are read at four points, A, B, C and D, along a line that runs due east near ' + a9Lat(lat) + '. Each point lies ' + s + ' km from the one before. Use ' + a9Grav + ' and ' + a9Om + '. For each stretch of the line fill in the mean speed at which the geostrophic surface current crosses it, in m/s to two decimal places. Count a current toward the north as positive and one toward the south as negative.',
+        header: ['Stretch', 'Height at its western end (cm)', 'Height at its eastern end (cm)', 'Current toward the north (m/s)'],
+        rows: v.map(function (x, i) { return [pt[i] + ' to ' + pt[i + 1], String(h[i]), String(h[i + 1]), a9Cell(x, 2, 0.01)]; }),
+        hints: ['Does the surface rise or fall toward the east? In the Northern Hemisphere high water lies on the right of the current, in the Southern on its left.', tex('v = \\dfrac{g}{f}\\,\\dfrac{\\Delta Z}{\\Delta x}') + ', with the rise toward the east in meters. South of the equator ' + tex('f') + ' is negative.'],
+        why: tex('f = 2\\Omega\\sin' + (lat < 0 ? '(' + lat + '^\\circ)' : ' ' + lat + '^\\circ') + ' = ' + tsg(f, 4)) + ' s⁻¹. ' + v.map(function (x, i) { return pt[i] + ' to ' + pt[i + 1] + ': ' + tex('\\dfrac{9.81 \\times ' + (dz[i] < 0 ? '(' + fx(dz[i] / 100, 2) + ')' : fx(dz[i] / 100, 2)) + '}{' + fs + ' \\times ' + a9M(1000 * s) + '} = ' + fx(x, 2)) + ' m/s. '; }).join('') +
+          (eddy ? 'The water runs north on one side and south on the other: the line crosses an eddy with a ' + (high ? 'high' : 'low') + ' center.' : 'Most of the flow is in the middle stretch, where the surface is steepest.'),
+        meta: { kind: kind, py: '[9.81 * dz / 100 / (' + s + 'e3 * earth.coriolis(' + lat + ')) for dz in (' + [0, 1, 2].map(function (i) { return h[i + 1] + ' - ' + h[i]; }).join(', ') + ')]' } });
+    }
+    // the surface rises toward `up`; the flow is a quarter turn to the left of that in the north, to the right in the south
+    const floats = r.int(0, 1) === 1, lat = a9Side(r, 20, 52), f = a9f(lat), up = r.int(0, 3), W = r.step(60, 240, 10), z = Math.round(100 * r.step(0.12, floats ? 0.6 : 1.1, 0.01) * f * W * 1000 / 9.81), V = 9.81 * z / 100 / (f * W * 1000), to = (up + (lat < 0 ? 1 : 3)) % 4;
+    if (z < 8 || z > 110) again();
+    a9Same(sg(9.81 * z / 100 / (a9f4(lat) * W * 1000), 2), sg(V, 2));
+    const text = function (k, v) { return 'Toward the ' + a9Compass[k % 4] + ' at about ' + sg(v, 2) + ' m/s'; };
+    return mc(r, { prompt: (floats ? 'Two floats that measure temperature and salinity drift ' + W + ' km apart near ' + a9Lat(lat) + ', one due ' + a9Compass[up] + ' of the other. Their profiles show that the column of water above 1,500 m stands ' + z + ' cm taller at the ' + a9Compass[up] + 'ern float. Take the water at 1,500 m to be at rest, and suppose that the sea surface slopes only along the line between the floats.'
+        : 'Satellite altimetry shows that the sea surface near ' + a9Lat(lat) + ' stands ' + z + ' cm higher at the ' + a9Compass[up] + 'ern end of a line ' + W + ' km long than at its ' + a9Compass[(up + 2) % 4] + 'ern end. The line runs straight down the slope of the surface.') + ' Use ' + a9Grav + ' and ' + a9Om + '. Which way does the geostrophic current at the surface flow there, and how fast?',
+      right: text(to, V), wrong: [text(to + 2, V), text(up + 2, V), text(to, 2 * V)],
+      hints: ['The current does not run down the slope. It runs along it, with the high water on one hand.', 'High water lies on the right of the flow in the Northern Hemisphere and on its left in the Southern. The speed is ' + tex('V = \\dfrac{g}{f}\\,\\dfrac{\\Delta Z}{\\Delta n}') + ' with ' + tex('f = 2\\Omega\\sin\\varphi') + '.'],
+      why: a9F(lat) + ', so ' + tex('V = \\dfrac{9.81 \\times ' + fx(z / 100, 2) + '}{' + tsg(f, 4) + ' \\times ' + a9M(1000 * W) + '} = ' + sg(V, 2)) + ' m/s. The high water is in the ' + a9Compass[up] + '. In the ' + (lat < 0 ? 'Southern Hemisphere it lies on the left' : 'Northern Hemisphere it lies on the right') + ' of the current, which therefore flows toward the ' + a9Compass[to] + '. Leaving the 2 out of ' + tex('f = 2\\Omega\\sin\\varphi') + ' would double the speed.',
+      meta: { kind: kind } });
+  };
+
+  const a9Water = 'The density of seawater is 1025 kg/m³. ', a9Wind = tex('\\tau = \\rho_\\mathrm{a}C_\\mathrm{d}U^2') + ', with ' + tex('\\rho_\\mathrm{a} = 1.2') + ' kg/m³ and ' + tex('C_\\mathrm{d} = 1.3\\times10^{-3}');
+  G['A9-04'] = function (r) {
+    const kind = r.pick(['volume along a coast', 'wind from the flow', 'slanting wind', 'between two winds', 'most upwelling']);
+    if (kind === 'volume along a coast') {
+      const lat = a9Coast(r, 10, 46), f = a9f(lat), tau = r.step(0.03, 0.17, 0.005), M = tau / (1025 * f), m4 = Number(sg(tau / (1025 * a9f4(lat)), 4)), way = r.int(0, 2), L = r.step(120, 900, 20), n = r.int(3, 9);
+      if (M > 3.2) again();                                                                               // strong upwelling, off Peru for instance, moves 2 to 3 m²/s
+      const start = r.pick(['For days the wind has blown steadily along a straight coast near ', 'A steady wind blows along a straight coast near ']) + a9Lat(lat) + ' and drives the surface water out to sea. Its stress on the water is ' + fx(tau, 3) + ' Pa. ' + a9Water + 'Use ' + a9Om + '. ';
+      const line = a9F(lat) + ', so the transport is ' + tex('\\dfrac{\\tau}{\\rho ' + (lat < 0 ? '|f|' : 'f') + '} = \\dfrac{' + fx(tau, 3) + '}{1025 \\times ' + tsg(f, 4) + '} = ' + sg(m4, 4)) + ' m²/s, that is, cubic meters a second from each meter of coast. ';
+      const hint = 'The Coriolis force on the whole Ekman layer balances the stress of the wind, so each meter of coast loses ' + tex('\\dfrac{\\tau}{\\rho f}') + ' cubic meters a second.';
+      if (way === 0) {
+        const Q = M * L * 1000;
+        a9Same(sg(m4 * L / 1000, 3), sg(Q / 1e6, 3));
+        return num({ prompt: start + 'One sverdrup is ' + tex('10^6\\ \\mathrm{m^3/s}') + '. How much water does the Ekman layer carry away from ' + L + ' km of this coast? Answer in sverdrups to three significant figures.', answer: Q / 1e6, sf: 3, unit: 'sverdrups',
+          hints: [hint, 'Multiply by the length of the coast in meters, then divide by a million.'],
+          why: line + 'Over ' + L + ' km it is ' + tex(sg(m4, 4) + ' \\times ' + a9M(1000 * L) + ' = ' + a9M3(m4 * L * 1000)) + ' m³/s, or ' + sg(Q / 1e6, 3) + ' sverdrups. The same volume of cold water has to come up from below to replace it.',
+          meta: { kind: kind, py: 'earth.ekman_transport(' + tau + ', ' + lat + ') * ' + L + ' / 1000' } });
+      }
+      if (way === 1) {
+        a9Same(sg(100 * m4, 3), sg(100 * M, 3));
+        return num({ prompt: start + 'Fishery scientists describe such a wind by an upwelling index: the volume that the Ekman layer carries out to sea each second from every 100 m of coast. What is the index here? Answer in m³/s for each 100 m, to three significant figures.', answer: 100 * M, sf: 3, unit: 'm³/s for each 100 m',
+          hints: [hint, 'Then multiply by the length of coast that the index counts.'],
+          why: line + 'From 100 m it is ' + tex(sg(m4, 4) + ' \\times 100 = ' + sg(100 * M, 3)) + ' m³/s. Nothing about the water below went into the sum: the index tells how much water comes up, not how cold or how rich it is.',
+          meta: { kind: kind, py: '100 * earth.ekman_transport(' + tau + ', ' + lat + ')' } });
+      }
+      const Q = M * L * 1000 * 86400 * n / 1e9;
+      a9Same(sg(m4 * L * 86400 * n / 1e6, 3), sg(Q, 3));
+      return num({ prompt: start + 'One day is 86,400 s. How much deep water comes up along ' + L + ' km of this coast in ' + n + ' days to replace what the Ekman layer carries away? Answer in cubic kilometers to three significant figures.', answer: Q, sf: 3, unit: 'km³',
+        hints: [hint, 'Multiply by the length of the coast in meters and by the time in seconds. One cubic kilometer is ' + tex('10^9') + ' cubic meters.'],
+        why: line + 'In ' + n + ' days ' + L + ' km of coast lose ' + tex(sg(m4, 4) + ' \\times ' + a9M(1000 * L) + ' \\times ' + n + ' \\times 86{,}400 = ' + tsg(Q * 1e9, 3)) + ' m³, or ' + a9T3(Q) + ' km³. That would cover a strip 20 km wide along this coast to a depth of ' + fx(Number(Q.toPrecision(3)) * 1000 / (20 * L), 0) + ' m.',
+        meta: { kind: kind, py: 'earth.ekman_transport(' + tau + ', ' + lat + ') * ' + L + 'e3 * ' + n + ' * 86400 / 1e9' } });
+    }
+    if (kind === 'wind from the flow') {
+      const lat = a9Coast(r, 12, 46), f = a9f(lat), F = lat < 0 ? '|f|' : 'f';
+      if (r.int(0, 1)) {
+        const h = r.step(14, 40, 2), u = r.step(2, 8.5, 0.1), M = h * u / 100, tau = 1025 * f * M;
+        if (tau < 0.03 || tau > 0.2) again();
+        a9Same(sg(1025 * a9f4(lat) * M, 3), sg(tau, 3));
+        return num({ prompt: 'Current meters on a mooring off a straight coast near ' + a9Lat(lat) + ' show that the upper ' + h + ' m of water move straight out to sea at ' + fx(u, 1) + ' cm/s on average, while a steady wind blows along the shore. Below that depth nothing moves offshore. ' + a9Water + 'Use ' + a9Om + ', and take the whole flow as Ekman transport. How large is the stress of the wind on the water? Answer in pascals to three significant figures.',
+          answer: tau, sf: 3, unit: 'Pa', hints: ['How many cubic meters go out to sea each second from every meter of coast? The thickness of the layer and its speed tell.', 'That volume is ' + tex('\\dfrac{\\tau}{\\rho ' + F + '}') + '. Solve for the stress.'],
+          why: 'Each meter of coast loses ' + tex(h + ' \\times ' + fx(u / 100, 3) + ' = ' + String(roundTo(M, 4))) + ' m²/s. With ' + a9F(lat) + ', ' + tex('\\tau = 1025 \\times ' + tsg(f, 4) + ' \\times ' + String(roundTo(M, 4)) + ' = ' + sg(tau, 3)) + ' Pa. The stress of the wind belongs to the whole layer: it does not matter how the flow is spread over the ' + h + ' m.',
+          meta: { kind: kind, py: 'earth.solve(lambda t: earth.ekman_transport(t, ' + lat + ') - ' + h + ' * ' + u + ' / 100, 0, 5)' } });
+      }
+      const I = r.step(500, 2400, 50), U = Math.sqrt(1025 * f * I / 1000 / 0.00156), tau = Number(sg(1025 * a9f4(lat) * I / 1000, 4));
+      if (U < 4.5 || U > 13.5) again();
+      a9Same(fx(Math.sqrt(tau / 0.00156), 1), fx(U, 1));
+      return num({ prompt: r.pick(['A fishery', 'A bed of kelp']) + ' on a straight coast near ' + a9Lat(lat) + ' does well when the Ekman layer carries at least ' + a9N(I) + ' m³ of surface water out to sea each second from every kilometer of coast, because deep water rich in nutrients then comes up. ' + a9Water + 'The stress of the wind is ' + a9Wind + '. Use ' + a9Om + '. How strong a wind along the shore does that take? Answer in m/s to one decimal place.',
+        answer: U, dp: 1, tol: 0.1, unit: 'm/s', hints: ['Work backward: from the volume to the transport for one meter of coast, then to the stress, then to the wind.', tex('\\tau = \\rho ' + F + 'M') + ', with ' + tex('M') + ' the transport in m²/s, and ' + tex('U = \\sqrt{\\tau/(\\rho_\\mathrm{a}C_\\mathrm{d})}') + '.'],
+        why: 'One meter of coast loses ' + tex('M = ' + a9M(I) + '/1{,}000 = ' + fx(I / 1000, 2)) + ' m²/s. With ' + a9F(lat) + ', ' + tex('\\tau = 1025 \\times ' + tsg(f, 4) + ' \\times ' + fx(I / 1000, 2) + ' = ' + sg(tau, 4)) + ' Pa and ' + tex('U = \\sqrt{\\dfrac{' + sg(tau, 4) + '}{1.2 \\times 1.3\\times10^{-3}}} = ' + fx(U, 1)) + ' m/s. Twice the volume would take a wind only 1.4 times as strong, because the stress grows with the square of the wind.',
+        meta: { kind: kind, py: 'earth.solve(lambda u: 1000 * earth.ekman_transport(earth.wind_stress(u), ' + lat + ') - ' + I + ', 0, 60)' } });
+    }
+    if (kind === 'slanting wind') {
+      // the wind along the shore that moves water out to sea: from the north or from the south, by the side of the sea and the hemisphere
+      const lat = a9Coast(r, 14, 46), f = a9f(lat), west = r.int(0, 1) === 1, north = west === lat > 0, th = r.step(15, 55, 5), turn = r.int(0, 1) ? 1 : -1, dir = ((north ? 0 : 180) + turn * th + 360) % 360, tau = r.step(0.05, 0.18, 0.005), M = tau * Math.cos(E().rad(th)) / (1025 * f), along = Number(sg(tau * Math.cos(E().rad(th)), 4));
+      if (M > 3.2) again();
+      a9Same(sg(1000 * along / (1025 * a9f4(lat)), 3), sg(1000 * M, 3));
+      const ds = (dir < 100 ? '0' : '') + (dir < 10 ? '0' : '') + dir;
+      return num({ prompt: 'A straight coast near ' + a9Lat(lat) + ' runs exactly north and south, with the sea on its ' + (west ? 'west' : 'east') + ' side. The wind blows from ' + ds + '°, counted clockwise from north, and its stress on the water is ' + fx(tau, 3) + ' Pa. ' + a9Water + 'Use ' + a9Om + '. How much water does the Ekman layer carry straight out to sea from each kilometer of coast? Answer in m³/s to three significant figures.',
+        answer: 1000 * M, sf: 3, unit: 'm³/s', hints: ['Split the stress into a part along the shore and a part across it. Which of the two moves water straight away from the land?', 'The wind makes an angle ' + tex('\\theta') + ' with the shore, and ' + tex('\\tau\\cos\\theta') + ' runs along it. That part moves ' + tex('\\dfrac{\\tau\\cos\\theta}{\\rho ' + (lat < 0 ? '|f|' : 'f') + '}') + ' from each meter of coast.'],
+        why: 'The wind makes an angle of ' + th + '° with the shore, so the stress along it is ' + tex(fx(tau, 3) + ' \\times \\cos ' + th + '^\\circ = ' + sg(along, 4)) + ' Pa. With ' + a9F(lat) + ', each kilometer loses ' + tex('\\dfrac{' + sg(along, 4) + '}{1025 \\times ' + tsg(f, 4) + '} \\times 1{,}000 = ' + a9M3(1000 * M)) + ' m³/s. The part of the stress across the shore, ' + tex(fx(tau, 3) + ' \\times \\sin ' + th + '^\\circ = ' + sg(tau * Math.sin(E().rad(th)), 3)) + ' Pa, moves water along the coast and brings nothing up.',
+        meta: { kind: kind, py: '1000 * earth.ekman_transport(' + tau + ' * abs(math.cos(math.radians(' + dir + '))), ' + lat + ')' } });
+    }
+    if (kind === 'between two winds') {
+      const south = r.int(0, 1) === 1, gyre = r.int(0, 2) > 0, p1 = gyre ? r.int(14, 22) : r.int(44, 50), p2 = gyre ? r.int(38, 48) : r.int(63, 71), t1 = gyre ? r.step(0.05, 0.11, 0.005) : r.step(0.08, 0.15, 0.005), t2 = gyre ? r.step(0.06, 0.13, 0.005) : r.step(0.03, 0.08, 0.005), sgn = south ? -1 : 1;
+      const m = [t1 / (1025 * a9f(p1)), t2 / (1025 * a9f(p2))], L = 111000 * (p2 - p1), w = (gyre ? -1 : 1) * (m[0] + m[1]) / L * 3.156e7, m2 = m.map(function (x) { return roundTo(x, 2); });
+      if (Math.abs(Math.abs(w) % 1 - 0.5) < 0.2) again();                                                  // a learner who rounds along the way must land on the same whole number
+      a9Same(fx((gyre ? -1 : 1) * (m2[0] + m2[1]) / L * 3.156e7, 0), fx(w, 0));
+      m.forEach(function (x, i) { a9Same(fx([t1, t2][i] / (1025 * a9f4([p1, p2][i])), 2), fx(x, 2)); });
+      const la = [a9Lat(sgn * p1), a9Lat(sgn * p2)];
+      return tb({ prompt: 'Over an invented ocean ' + (gyre ? 'the trade winds blow toward the west along ' + la[0] + ' and exert a stress of ' + fx(t1, 3) + ' Pa on the water. Along ' + la[1] + ' the westerlies blow toward the east, with a stress of ' + fx(t2, 3) + ' Pa.' : 'the westerlies blow toward the east along ' + la[0] + ' and exert a stress of ' + fx(t1, 3) + ' Pa on the water. Along ' + la[1] + ' polar winds blow toward the west, with a stress of ' + fx(t2, 3) + ' Pa.') +
+          ' From west to east nothing changes. ' + a9Water + 'Use ' + a9Om + ', 111 km for each degree of latitude and ' + tex('3.156\\times10^7') + ' s for a year. Fill in the size of the Ekman transport across each line, in m²/s to two decimal places, and the mean vertical speed of the water at the base of the Ekman layer between the lines, in meters a year to the nearest whole number. Count upward as positive.',
+        header: ['Quantity', 'Value'],
+        rows: [['Transport across ' + la[0] + ' (m²/s)', a9Cell(m[0], 2, 0.01)], ['Transport across ' + la[1] + ' (m²/s)', a9Cell(m[1], 2, 0.01)], ['Vertical speed between the lines (meters a year)', a9Cell(w, 0)]],
+        hints: ['Each transport is ' + tex('\\tau/(\\rho |f|)') + ', to the right of the wind in the Northern Hemisphere and to its left in the Southern. Do the two run toward each other or apart?', 'What the two bring in together must go down through the base of the layer, and what they take away must come up. Divide by the distance between the lines in meters.'],
+        why: 'Across ' + la[0] + ' the transport is ' + tex('\\dfrac{' + fx(t1, 3) + '}{1025 \\times ' + tsg(a9f(p1), 4) + '} = ' + fx(m[0], 2)) + ' m²/s toward the ' + (gyre === south ? 'south' : 'north') + ', and across ' + la[1] + ' it is ' + tex('\\dfrac{' + fx(t2, 3) + '}{1025 \\times ' + tsg(a9f(p2), 4) + '} = ' + fx(m[1], 2)) + ' m²/s toward the ' + (gyre === south ? 'north' : 'south') + '. The two ' + (gyre ? 'run together' : 'draw apart') + ', so the water between the lines ' + (gyre ? 'sinks' : 'rises') + ': ' +
+          tex((gyre ? '-' : '') + '\\dfrac{' + fx(m[0], 2) + ' + ' + fx(m[1], 2) + '}{' + a9M(L) + '} \\times 3.156\\times10^7 = ' + fx(w, 0)) + ' m a year. ' + (gyre ? 'This slow push downward keeps the great subtropical gyres turning.' : 'Such slow upward motion brings nutrients to the surface far from any coast.'),
+        meta: { kind: kind, py: '[v for a, b in [(earth.ekman_transport(' + t1 + ', ' + p1 + '), earth.ekman_transport(' + t2 + ', ' + p2 + '))] for v in (a, b, ' + (gyre ? '-1' : '1') + ' * (a + b) / ((' + p2 + ' - ' + p1 + ') * 111e3) * 3.156e7)]' } });
+    }
+    // the right coast has the largest transport away from the land. The second loses less water: it has more stress at a higher latitude or a low latitude and little stress.
+    // At the third the layer is pressed against the land, and at the fourth the wind blows straight out to sea
+    const calm = r.int(0, 1) === 1, coast = function (lo, hi) { return { lat: a9Coast(r, lo, hi), west: r.int(0, 1) === 1 }; }, up = function (x) { return Math.ceil(100 * x - 1e-9) / 100; };
+    const A = coast(calm ? 26 : 13, calm ? 40 : 27), B = coast(calm ? 12 : 39, calm ? 20 : 46), C = coast(10, 34), D = coast(10, 40);
+    A.tau = calm ? r.step(0.1, 0.15, 0.01) : r.step(0.06, 0.1, 0.01);
+    const top = 0.8 * A.tau * a9f(B.lat) / a9f(A.lat);                                                    // the second coast stays below this stress
+    B.tau = calm ? r.step(0.03, 0.06, 0.01) : roundTo(A.tau + 0.01 * r.int(1, 4), 2);
+    C.tau = roundTo(up(1.05 * A.tau * a9f(C.lat) / a9f(A.lat)) + 0.01 * r.int(0, 3), 2);
+    D.tau = roundTo(up(1.05 * A.tau * a9f(D.lat) / a9f(A.lat)) + 0.01 * r.int(0, 3), 2);
+    const off = function (c) { return c.west === c.lat > 0 ? 'north' : 'south'; }, M = [A, B, C, D].map(function (c) { return c.tau / (1025 * a9f(c.lat)); });
+    A.from = off(A); B.from = off(B); C.from = off(C) === 'north' ? 'south' : 'north'; D.from = D.west ? 'east' : 'west';
+    if (B.tau > top || Math.max(C.tau, D.tau) > 0.18 || Math.min(C.tau, D.tau) < 0.04 || new Set([A.lat, B.lat, C.lat, D.lat]).size < 4) again();
+    const say = function (c) { return a9Lat(c.lat) + ', sea on the ' + (c.west ? 'west' : 'east') + ' side, wind from the ' + c.from + ', stress ' + fx(c.tau, 2) + ' Pa'; };
+    return mc(r, { prompt: 'Four straight coasts run north and south. Each has a steady wind, and the choices give the latitude, the side on which the sea lies, the direction the wind comes from and its stress on the water. ' + a9Water + 'Use ' + a9Om + '. Along which coast does the most deep water come up?',
+      right: say(A), wrong: [B, C, D].map(say),
+      hints: ['First find the coasts where the Ekman layer moves away from the land: to the right of the wind in the Northern Hemisphere, to its left in the Southern.', 'Among those compare the transports ' + tex('\\tau/(\\rho |f|)') + ', not the stresses.'],
+      why: 'Water leaves the land only at ' + a9Lat(A.lat) + ' and ' + a9Lat(B.lat) + '. The transports there are ' + tex('\\dfrac{' + fx(A.tau, 2) + '}{1025 \\times ' + tsg(a9f(A.lat), 4) + '} = ' + fx(M[0], 2)) + ' and ' + tex('\\dfrac{' + fx(B.tau, 2) + '}{1025 \\times ' + tsg(a9f(B.lat), 4) + '} = ' + fx(M[1], 2)) + ' m²/s: ' + (calm ? 'a low latitude does not make up for so weak a wind.' : 'a small ' + tex('f') + ' outweighs a strong wind.') + ' At ' + a9Lat(C.lat) + ' the layer moves toward the land and presses water down. At ' + a9Lat(D.lat) + ' the wind blows straight out to sea, so its Ekman transport runs along the shore.',
+      meta: { kind: kind } });
+  };
+
+  // waves of the period T (s) in water of the depth h (m), with g = 9.81
+  const a9Len = function (T, h) { const L0 = 9.81 * T * T / (2 * Math.PI); return E().bisect(function (L) { return L - L0 * Math.tanh(2 * Math.PI * h / L); }, 1e-6 * L0, L0 * 1.0000001); };
+  const a9S = function (T) { return Number.isInteger(T) ? String(T) : fx(T, 1); };                       // a period in seconds: 12 or 12.5
+  G['A9-09'] = function (r) {
+    const kind = r.pick(['arrival of a swell', 'distance of the storm', 'depth from the crests', 'two waves', 'which wavelength']), pi4 = 4 * Math.PI;
+    if (kind === 'arrival of a swell') {
+      const T = r.step(12, 20, 0.5), D = r.step(1500, 9500, 50), c = 9.81 * T / pi4, t = D * 1000 / c / 86400;
+      a9Same(fx(D * 1000 / Number(sg(c, 4)) / 86400, 2), fx(t, 2));
+      return num({ prompt: 'A storm far out on the ocean raises a swell with a period of ' + a9S(T) + ' s. ' + r.pick(['A beach on an island', 'A harbor with an open entrance', 'An anchored buoy']) + ' lies ' + a9N(D) + ' km away, across deep water. Use ' + a9Grav + '. How long after they leave the storm do these waves arrive? Answer in days of 86,400 s, to two decimal places.',
+        answer: t, dp: 2, tol: 0.01, unit: 'days', hints: ['A single crest runs forward through its group and dies out at the front. What moves on is the group, with the energy.', 'In deep water the group speed is half the phase speed: ' + tex('c_\\mathrm{g} = \\dfrac{gT}{4\\pi}') + '.'],
+        why: tex('c_\\mathrm{g} = \\dfrac{9.81 \\times ' + a9S(T) + '}{4\\pi} = ' + sg(c, 4)) + ' m/s, and ' + tex('t = \\dfrac{' + a9M(1000 * D) + '}{' + sg(c, 4) + ' \\times 86{,}400} = ' + fx(t, 2)) + ' days. With the speed of the crests, twice as large, the forecast would be ' + fx(roundTo(t, 2) / 2, 1) + ' days too early.',
+        meta: { kind: kind, py: D + 'e3 / (earth.group_speed(' + T + ', 1e5) * 9.81 / earth.GRAVITY) / 86400' } });
+    }
+    if (kind === 'distance of the storm') {
+      const T1 = r.step(17, 22, 0.5), T2 = T1 - r.step(2.5, 6, 0.5), b = roundTo(1 / T2 - 1 / T1, 5), dt = Math.round(pi4 * r.step(1200, 11000, 100) * 1000 / 9.81 * (1 / T2 - 1 / T1) / 3600), D = 9.81 * dt * 3600 / (pi4 * (1 / T2 - 1 / T1)) / 1000;
+      if (dt < 8 || dt > 96 || T2 < 12 || D > 12000) again();
+      a9Same(sg(9.81 * dt * 3600 / (pi4 * b) / 1000, 3), sg(D, 3));
+      return num({ prompt: r.pick(['On the beach of an island', 'At a buoy off a quiet coast']) + ' the first long swell from a distant storm comes in with a period of ' + a9S(T1) + ' s. In the next hours the period falls, and ' + dt + ' hours later it is ' + a9S(T2) + ' s. All these waves left the storm at the same time and crossed deep water. Use ' + a9Grav + '. How far away was the storm? Answer in kilometers to three significant figures.',
+        answer: D, sf: 3, unit: 'km', hints: ['Long waves outrun short ones. How much time does the group with the longer period gain on the other for each meter of the way?', 'A group with period ' + tex('T') + ' travels at ' + tex('\\dfrac{gT}{4\\pi}') + ' and needs the time ' + tex('\\dfrac{4\\pi D}{gT}') + ' for the distance ' + tex('D') + '. Write the difference of the two times and solve it for ' + tex('D') + '.'],
+        why: 'The difference of the two times is ' + tex('\\Delta t = \\dfrac{4\\pi D}{g}\\left(\\dfrac{1}{T_2} - \\dfrac{1}{T_1}\\right)') + '. Here ' + tex('\\dfrac{1}{' + a9S(T2) + '} - \\dfrac{1}{' + a9S(T1) + '} = ' + fx(b, 5)) + ' s⁻¹, so ' + tex('D = \\dfrac{9.81 \\times ' + dt + ' \\times 3{,}600}{4\\pi \\times ' + fx(b, 5) + '} = ' + tsg(1000 * D, 3)) + ' m, or ' + a9T3(D) + ' km. Nobody has to see the storm: the order in which its waves arrive tells how far they came.',
+        meta: { kind: kind, py: 'earth.solve(lambda d: d * 1000 / (earth.group_speed(' + T2 + ', 1e5) * 9.81 / earth.GRAVITY) - d * 1000 / (earth.group_speed(' + T1 + ', 1e5) * 9.81 / earth.GRAVITY) - ' + dt + ' * 3600, 1, 60000)' } });
+    }
+    if (kind === 'depth from the crests') {
+      const T = r.step(7, 15, 0.5), L = Math.round(a9Len(T, r.step(5, 32, 0.5))), L0 = 9.81 * T * T / (2 * Math.PI), q = L / L0, x = Math.atanh(q), h = L * x / (2 * Math.PI);
+      if (q < 0.42 || q > 0.92) again();
+      const q4 = roundTo(L / roundTo(L0, 1), 4), x4 = roundTo(Math.atanh(q4), 4);
+      a9Same(fx(L * x4 / (2 * Math.PI), 1), fx(h, 1));
+      return num({ prompt: r.pick(['An aerial photograph shows a regular swell over a bank of sand. ', 'A camera on a drone looks straight down on a regular swell over a flat part of the shelf. ']) + 'Neighboring crests are ' + L + ' m apart, and a buoy in the picture rises and falls once in ' + a9S(T) + ' s. Use ' + a9Grav + '. How deep is the water? Answer in meters to one decimal place.',
+        answer: h, dp: 1, tol: 0.1, unit: 'm', hints: ['How long would waves of this period be in deep water? These are shorter, so they feel the bottom.', 'The dispersion relation is ' + tex('\\omega^2 = gk\\tanh kh') + ', or ' + tex('\\tanh\\dfrac{2\\pi h}{L} = \\dfrac{L}{L_0}') + ' with ' + tex('L_0 = \\dfrac{gT^2}{2\\pi}') + '. The inverse of the hyperbolic tangent is ' + tex('\\tanh^{-1}x = \\tfrac12\\ln\\dfrac{1 + x}{1 - x}') + '.'],
+        why: tex('L_0 = \\dfrac{9.81 \\times ' + a9S(T) + '^2}{2\\pi} = ' + fx(L0, 1)) + ' m, so ' + tex('\\tanh\\dfrac{2\\pi h}{L} = \\dfrac{' + L + '}{' + fx(L0, 1) + '} = ' + fx(q4, 4)) + ' and ' + tex('\\dfrac{2\\pi h}{L} = ' + fx(x4, 4)) + '. Then ' + tex('h = \\dfrac{' + L + ' \\times ' + fx(x4, 4) + '}{2\\pi} = ' + fx(h, 1)) + ' m. The shallow-water rule ' + tex('L = T\\sqrt{gh}') + ' would have given ' + fx(L * L / (T * T * 9.81), 1) + ' m.',
+        meta: { kind: kind, py: 'earth.solve(lambda h: 9.81 * (2 * math.pi / ' + L + ') * math.tanh(2 * math.pi * h / ' + L + ') - (2 * math.pi / ' + T + ') ** 2, 0.01, 2000)' } });
+    }
+    if (kind === 'two waves') {
+      const W = [['Swell over a shelf', r.step(130, 260, 5), 1], ['Wind waves on a shallow sound', r.step(18, 46, 1), 2]].map(function (w) {
+        const L = w[1], h = Math.round(L * r.step(0.08, 0.36, 0.01) * w[2]) / w[2], kh = 2 * Math.PI * h / L, c = Math.sqrt(9.81 * L / (2 * Math.PI) * Math.tanh(kh)), n = 0.5 * (1 + 2 * kh / Math.sinh(2 * kh));
+        return { name: w[0], L: L, h: h, kh: kh, c: c, T: L / c, n: n, g: n * c };
+      });
+      W.forEach(function (w) {
+        const c2 = roundTo(w.c, 2);
+        a9Same(fx(Math.sqrt(9.81 * w.L / (2 * Math.PI) * Math.tanh(roundTo(w.kh, 3))), 2) + fx(w.L / c2, 1) + fx(roundTo(w.n, 3) * c2, 1) + fx(c2, 1), fx(w.c, 2) + fx(w.T, 1) + fx(w.g, 1) + fx(w.c, 1));
+      });
+      return tb({ prompt: 'Two trains of regular waves run over water of moderate depth. Use ' + a9Grav + '. Fill in the phase speed in m/s, the period in seconds and the group speed in m/s, all to one decimal place.',
+        header: ['Waves', 'Wavelength (m)', 'Depth (m)', 'Phase speed (m/s)', 'Period (s)', 'Group speed (m/s)'],
+        rows: W.map(function (w) { return [w.name, String(w.L), a9S(w.h), a9Cell(w.c, 1), a9Cell(w.T, 1, 0.1), a9Cell(w.g, 1, 0.1)]; }),
+        hints: ['Neither the deep-water rule nor the shallow-water rule fits here. The full dispersion relation is ' + tex('\\omega^2 = gk\\tanh kh') + ', with ' + tex('k = 2\\pi/L') + '.', 'So ' + tex('c = \\sqrt{\\dfrac{g}{k}\\tanh kh}') + ', ' + tex('T = L/c') + ' and ' + tex('c_\\mathrm{g} = \\dfrac{c}{2}\\left(1 + \\dfrac{2kh}{\\sinh 2kh}\\right)') + ', with ' + tex('kh') + ' in radians.'],
+        why: W.map(function (w) { return w.name + ': ' + tex('kh = \\dfrac{2\\pi \\times ' + a9S(w.h) + '}{' + w.L + '} = ' + fx(w.kh, 3)) + ', ' + tex('c = \\sqrt{\\dfrac{9.81 \\times ' + w.L + '}{2\\pi}\\tanh ' + fx(w.kh, 3) + '} = ' + fx(w.c, 2)) + ' m/s, ' + tex('T = ' + w.L + '/' + fx(w.c, 2) + ' = ' + fx(w.T, 1)) + ' s and ' + tex('c_\\mathrm{g} = ' + fx(w.n, 3) + ' \\times ' + fx(w.c, 2) + ' = ' + fx(w.g, 1)) + ' m/s. '; }).join('') + 'The ratio of the two speeds is 0.5 in deep water and grows to 1 in shallow water, so waves that feel the bottom pass through their groups more slowly.',
+        meta: { kind: kind, py: '[v for L, h in ((' + W.map(function (w) { return w.L + ', ' + w.h; }).join('), (') + ')) for k in [2 * math.pi / L] for w in [math.sqrt(9.81 * k * math.tanh(k * h))] for v in (w / k, 2 * math.pi / w, (math.sqrt(9.81 * k * 1.00001 * math.tanh(k * 1.00001 * h)) - math.sqrt(9.81 * k * 0.99999 * math.tanh(k * 0.99999 * h))) / (0.00002 * k))]' } });
+    }
+    // lengths that real mistakes give: deep water, shallow water, one pass of the formula with L0 inside, the group speed times the period
+    const T = r.step(7, 15, 1), L0 = 9.81 * T * T / (2 * Math.PI), h = r.int(Math.ceil(0.078 * L0), Math.floor(0.2 * L0)), L = a9Len(T, h);
+    const pool = r.shuffle([['the rule for deep water', L0], ['the rule for shallow water, ' + tex('T\\sqrt{gh}'), T * Math.sqrt(9.81 * h)], ['putting ' + tex('L_0') + ' for ' + tex('L') + ' on the right-hand side and stopping there', L0 * Math.tanh(2 * Math.PI * h / L0)], ['the group speed of deep water times the period', L0 / 2]]).slice(0, 3);
+    const whole = function (x) { return Math.round(x); }, text = function (x) { return 'About ' + whole(x) + ' m'; };
+    if (!spread([L].concat(pool.map(function (p) { return p[1]; })), 0.08)) again();
+    a9Same(fx(roundTo(L0, 1) * Math.tanh(2 * Math.PI * h / whole(L)), 0), fx(L, 0));
+    pool.sort(function (a, b) { return a[1] - b[1]; });
+    return mc(r, { prompt: r.pick(['A swell with a period of ', 'A train of regular waves with a period of ']) + T + ' s runs over ' + r.pick(['a wide bank', 'a level part of the shelf']) + ' where the water is ' + h + ' m deep. Use ' + a9Grav + '. How long are the waves there?',
+      right: text(L), wrong: pool.map(function (p) { return text(p[1]); }),
+      hints: ['Find the length that this period has in deep water first. Is the depth more than half of it, less than a twentieth, or in between?', 'In between, the length must satisfy ' + tex('L = L_0\\tanh\\dfrac{2\\pi h}{L}') + ' with ' + tex('L_0 = \\dfrac{gT^2}{2\\pi}') + '. Put each length into the right-hand side and see which one comes back.'],
+      why: tex('L_0 = \\dfrac{9.81 \\times ' + T + '^2}{2\\pi} = ' + fx(L0, 1)) + ' m, and ' + tex(fx(L0, 1) + ' \\times \\tanh\\dfrac{2\\pi \\times ' + h + '}{' + whole(L) + '} = ' + whole(L)) + ' m, so this length satisfies the relation. The others come from ' + pool[0][0] + ' (' + whole(pool[0][1]) + ' m), ' + pool[1][0] + ' (' + whole(pool[1][1]) + ' m), and ' + pool[2][0] + ' (' + whole(pool[2][1]) + ' m).',
+      meta: { kind: kind } });
+  };
+
+  G['A9-10'] = function (r) {
+    const kind = r.pick(['height of a tsunami', 'three stretches', 'sloping shelf', 'swell near the beach', 'reached first']), g = 9.81, cs = function (h) { return Math.sqrt(9.81 * h); };
+    const rule = 'A tsunami is so long that its energy travels at ' + tex('\\sqrt{gh}') + ' in water of the depth ' + tex('h') + ', in the ocean as on the shelf. ';
+    if (kind === 'height of a tsunami') {
+      const way = r.int(0, 2), H1 = r.step(0.25, 0.9, 0.01), h1 = r.step(3400, 5200, 100), h2 = r.int(8, 20);
+      if (way === 0) {
+        const k = Math.pow(h1 / h2, 0.25), H2 = H1 * k;
+        a9Same(fx(H1 * Number(sg(k, 4)), 2), fx(H2, 2));
+        return num({ prompt: 'In the open ocean, where the water is ' + a9N(h1) + ' m deep, a tsunami is ' + fx(H1, 2) + ' m high. It runs straight toward a long, even coast. ' + rule + 'Neglect friction, breaking and the energy that is thrown back. How high is it where the water is ' + h2 + ' m deep? Answer in meters to two decimal places.',
+          answer: H2, dp: 2, tol: 0.01, unit: 'm', hints: ['The wave slows down, but the same energy must pass every second. What has to grow?', 'The energy flux goes with ' + tex('H^2\\sqrt{gh}') + '. Where nothing narrows the wave, ' + tex('H_2 = H_1\\left(\\dfrac{h_1}{h_2}\\right)^{1/4}') + '.'],
+          why: tex('H_2 = ' + fx(H1, 2) + ' \\times \\left(\\dfrac{' + a9M(h1) + '}{' + h2 + '}\\right)^{1/4} = ' + fx(H1, 2) + ' \\times ' + sg(k, 4) + ' = ' + fx(H2, 2)) + ' m. The wave has slowed from ' + fx(cs(h1), 0) + ' to ' + fx(cs(h2), 0) + ' m/s. A ship on the open sea would not notice it. Near the shore it is a danger.',
+          meta: { kind: kind, py: 'math.sqrt(' + H1 + ' ** 2 * math.sqrt(9.81 * ' + h1 + ') / math.sqrt(9.81 * ' + h2 + '))' } });
+      }
+      if (way === 1) {
+        const b1 = r.step(6, 15, 0.5), b2 = r.step(1.5, 5, 0.5), H = r.step(0.6, 1.6, 0.05), d1 = r.step(50, 130, 5), k1 = Math.pow(d1 / h2, 0.25), k2 = Math.sqrt(b1 / b2), H2 = H * k1 * k2;
+        if (H2 > 0.7 * h2 || b1 / b2 < 1.8) again();
+        a9Same(fx(H * Number(sg(k1, 4)) * Number(sg(k2, 4)), 2), fx(H2, 2));
+        return num({ prompt: 'A tsunami enters a bay that narrows and gets shallower toward its head. At the mouth the bay is ' + fx(b1, 1) + ' km wide and ' + d1 + ' m deep, and the wave is ' + fx(H, 2) + ' m high. ' + rule + 'Neglect friction, breaking and the energy that is thrown back. How high is the wave where the bay is ' + fx(b2, 1) + ' km wide and ' + h2 + ' m deep? Answer in meters to two decimal places.',
+          answer: H2, dp: 2, tol: 0.01, unit: 'm', hints: ['The same energy must pass each second through a section that is narrower as well as shallower.', 'The flux through a section of the width ' + tex('b') + ' goes with ' + tex('H^2\\sqrt{gh}\\,b') + ', so ' + tex('H_2 = H_1\\left(\\dfrac{h_1}{h_2}\\right)^{1/4}\\left(\\dfrac{b_1}{b_2}\\right)^{1/2}') + '.'],
+          why: tex('H_2 = ' + fx(H, 2) + ' \\times \\left(\\dfrac{' + d1 + '}{' + h2 + '}\\right)^{1/4} \\times \\left(\\dfrac{' + fx(b1, 1) + '}{' + fx(b2, 1) + '}\\right)^{1/2} = ' + fx(H, 2) + ' \\times ' + sg(k1, 4) + ' \\times ' + sg(k2, 4) + ' = ' + fx(H2, 2)) + ' m. ' + (k2 > 1.03 * k1 ? 'The narrowing does more here than the shallow water does.' : k1 > 1.03 * k2 ? 'The shallow water does more here than the narrowing does.' : 'The narrowing and the shallow water add about equally here.') + ' Towns at the heads of such bays need a way to high ground.',
+          meta: { kind: kind, py: '(' + H + ' ** 4 * ' + d1 + ' / ' + h2 + ' * (' + b1 + ' / ' + b2 + ') ** 2) ** 0.25' } });
+      }
+      const d = r.step(20, 90, 5), k0 = Math.pow(h1 / d, 0.25), Hd = roundTo(H1 * k0, 2), H0 = Hd / k0;
+      a9Same(fx(Hd / Number(sg(k0, 4)), 2), fx(H0, 2));
+      return num({ prompt: 'A pressure gauge on the shelf, where the water is ' + d + ' m deep, records a tsunami ' + fx(Hd, 2) + ' m high. The wave came straight in from an ocean ' + a9N(h1) + ' m deep. ' + rule + 'Neglect friction and the energy that is thrown back. How high was the wave in the open ocean? Answer in meters to two decimal places.',
+        answer: H0, dp: 2, tol: 0.01, unit: 'm', hints: ['The same energy passes each second in the ocean and on the shelf. Where does the wave need the greater height for it?', 'The energy flux goes with ' + tex('H^2\\sqrt{gh}') + ', so ' + tex('H_1 = H_2\\left(\\dfrac{h_2}{h_1}\\right)^{1/4}') + '.'],
+        why: tex('H_1 = \\dfrac{' + fx(Hd, 2) + '}{(' + a9M(h1) + '/' + d + ')^{1/4}} = \\dfrac{' + fx(Hd, 2) + '}{' + sg(k0, 4) + '} = ' + fx(H0, 2)) + ' m. A wave this low and hundreds of kilometers long can be seen on the open sea only by instruments that weigh the water from the seafloor.',
+        meta: { kind: kind, py: 'earth.solve(lambda H: H ** 2 * math.sqrt(9.81 * ' + h1 + ') - ' + Hd + ' ** 2 * math.sqrt(9.81 * ' + d + '), 0, 50)' } });
+    }
+    if (kind === 'three stretches') {
+      const S = [['Deep ocean', r.step(350, 2600, 50), r.step(3600, 5200, 100)], ['Continental slope', r.step(30, 90, 5), r.step(1100, 2000, 100)], ['Shelf', r.step(30, 130, 5), r.step(50, 140, 5)]].map(function (q) { const c = cs(q[2]); return { n: q[0], D: q[1], h: q[2], c: c, t: q[1] * 1000 / c / 60 }; });
+      S.forEach(function (q) { a9Same(fx(q.D * 1000 / roundTo(q.c, 1) / 60, 1), fx(q.t, 1)); });
+      const all = S.reduce(function (a, q) { return a + roundTo(q.t, 1); }, 0), way = S.reduce(function (a, q) { return a + q.D; }, 0);
+      return tb({ prompt: 'A tsunami on its way to a coast crosses three stretches of water, each with the mean depth in the table. Its speed is ' + tex('\\sqrt{gh}') + '. Use ' + a9Grav + '. Fill in the speed on each stretch in m/s and the time that the wave needs for it in minutes, all to one decimal place.',
+        header: ['Stretch', 'Length (km)', 'Mean depth (m)', 'Speed (m/s)', 'Time (minutes)'],
+        rows: S.map(function (q) { return [q.n, a9N(q.D), a9N(q.h), a9Cell(q.c, 1), a9Cell(q.t, 1, 0.1)]; }),
+        hints: ['The depth alone sets the speed of a wave this long.', 'Turn the length into meters, divide by the speed, and turn seconds into minutes.'],
+        why: S.map(function (q) { return q.n + ': ' + tex('\\sqrt{9.81 \\times ' + a9M(q.h) + '} = ' + fx(q.c, 1)) + ' m/s and ' + tex('\\dfrac{' + a9M(1000 * q.D) + '}{' + fx(q.c, 1) + ' \\times 60} = ' + fx(q.t, 1)) + ' minutes. '; }).join('') + 'In all that is ' + fx(all, 1) + ' minutes. The shelf is ' + fx(100 * S[2].D / way, 0) + '% of the way and takes ' + fx(100 * roundTo(S[2].t, 1) / all, 0) + '% of the time.',
+        meta: { kind: kind, py: '[v for D, h in ((' + S.map(function (q) { return q.D + ', ' + q.h; }).join('), (') + ')) for v in ((9.81 * h) ** 0.5, D / (9.81 * h) ** 0.5 * 1000 / 60)]' } });
+    }
+    if (kind === 'sloping shelf') {
+      const L = r.step(40, 160, 5), h1 = r.step(120, 200, 5), h2 = r.int(5, 25), c1 = cs(h1), c2 = cs(h2), t = 2000 * L / (c1 + c2) / 60, mid = (h1 + h2) / 2;
+      a9Same(fx(2000 * L / (roundTo(c1, 2) + roundTo(c2, 2)) / 60, 1), fx(t, 1));
+      return num({ prompt: 'Tide gauges stand at the outer edge of a continental shelf, where the water is ' + h1 + ' m deep, and at ' + r.pick(['the end of a long pier', 'the entrance of a harbor']) + ', where it is ' + h2 + ' m deep. The two are ' + L + ' km apart, and between them the depth decreases evenly. A tsunami crosses the shelf straight from one to the other at the speed ' + tex('\\sqrt{gh}') + '. Use ' + a9Grav + '. How long does it take? Answer in minutes to one decimal place.',
+        answer: t, dp: 1, tol: 0.1, unit: 'minutes', hints: ['The wave slows down all the way in. A short piece ' + tex('dx') + ' takes the time ' + tex('dx/\\sqrt{gh}') + ', and the pieces have to be added up.', 'With an evenly changing depth the integral of ' + tex('dx/\\sqrt{gh}') + ' over the distance ' + tex('L') + ' is ' + tex('\\dfrac{2L}{\\sqrt{gh_1} + \\sqrt{gh_2}}') + '.'],
+        why: 'The speeds at the two ends are ' + tex('\\sqrt{9.81 \\times ' + h1 + '} = ' + fx(c1, 2)) + ' and ' + tex('\\sqrt{9.81 \\times ' + h2 + '} = ' + fx(c2, 2)) + ' m/s. So ' + tex('t = \\dfrac{2 \\times ' + a9M(1000 * L) + '}{' + fx(c1, 2) + ' + ' + fx(c2, 2) + '} = ' + a9M(2000 * L / (roundTo(c1, 2) + roundTo(c2, 2)), 0)) + ' s, or ' + fx(t, 1) + ' minutes. With the mean depth of ' + fx(mid, mid % 1 ? 1 : 0) + ' m alone it would come out as ' + fx(1000 * L / cs(mid) / 60, 1) + ' minutes, too early, because the slow last part takes more than its share.',
+        meta: { kind: kind, py: 'sum(' + L + 'e3 / 4000 / math.sqrt(9.81 * (' + h2 + ' + (' + h1 + ' - ' + h2 + ') * (k + 0.5) / 4000)) for k in range(4000)) / 60' } });
+    }
+    if (kind === 'swell near the beach') {
+      const T = r.step(12, 19, 1), h = r.step(2, 7, 0.5), H0 = r.step(0.5, 1.6, 0.1), c0 = g * T / (2 * Math.PI), c2 = cs(h), Ks = Math.sqrt(c0 / 2 / c2), slant = r.int(0, 1) === 1;
+      if (h / (T * c2) > 0.047 || H0 * Ks > 0.5 * h) again();
+      const sea = 'Out at sea a swell with a period of ' + T + ' s is ' + fx(H0, 1) + ' m high, in water that is deep for it. ', to = 'the water is ' + fx(h, 1) + ' m deep, which is shallow for this swell', keep = 'Neglect friction, and suppose that the waves do not break yet. Use ' + a9Grav + '. ';
+      if (!slant) {
+        const H2 = H0 * Ks;
+        a9Same(fx(H0 * Math.sqrt(Number(sg(c0 / 2, 4)) / Number(sg(c2, 4))), 2), fx(H2, 2));
+        return num({ prompt: sea + 'It runs straight toward a beach. ' + r.pick(['At the end of a pier ', 'Over the outer sandbar ']) + to + '. ' + keep + 'How high is the swell there? Answer in meters to two decimal places.',
+          answer: H2, dp: 2, tol: 0.01, unit: 'm', hints: ['The energy that comes in each second must also go out. It travels with the group, not with the crests.', 'The energy flux goes with ' + tex('H^2c_\\mathrm{g}') + ', with ' + tex('c_\\mathrm{g} = \\dfrac{gT}{4\\pi}') + ' in deep water and ' + tex('c_\\mathrm{g} = \\sqrt{gh}') + ' in shallow water.'],
+          why: 'The energy travels at ' + tex('\\dfrac{9.81 \\times ' + T + '}{4\\pi} = ' + sg(c0 / 2, 4)) + ' m/s out at sea and at ' + tex('\\sqrt{9.81 \\times ' + fx(h, 1) + '} = ' + sg(c2, 4)) + ' m/s here, so ' + tex('H = ' + fx(H0, 1) + ' \\times \\sqrt{\\dfrac{' + sg(c0 / 2, 4) + '}{' + sg(c2, 4) + '}} = ' + fx(H2, 2)) + ' m. The crests slow down much more, from ' + fx(c0, 1) + ' to ' + fx(c2, 1) + ' m/s, but they do not carry the energy in deep water.',
+          meta: { kind: kind, py: 'math.sqrt(' + H0 + ' ** 2 * earth.group_speed(' + T + ', 1e5) * 9.81 / earth.GRAVITY / math.sqrt(9.81 * ' + h + '))' } });
+      }
+      const a0 = r.step(20, 60, 5), s2 = Math.sin(E().rad(a0)) * c2 / c0, a2 = E().deg(Math.asin(s2)), s4 = roundTo(Math.sin(E().rad(a0)) * Number(sg(c2, 4)) / Number(sg(c0, 4)), 4);
+      a9Same(fx(E().deg(Math.asin(s4)), 1), fx(a2, 1));
+      return num({ prompt: 'Out at sea, in water that is deep for it, a swell with a period of ' + T + ' s comes in at a slant: its crests make an angle of ' + a0 + '° with the shore. The depth contours run straight and parallel to the shore. ' + r.pick(['Over the outer sandbar ', 'At the end of a pier ']) + to + '. Use ' + a9Grav + '. What angle do the crests make with the shore there? Answer in degrees to one decimal place.',
+        answer: a2, dp: 1, tol: 0.1, unit: 'degrees', hints: ['One end of each crest reaches shallow water first and slows down. The crest swings round, as light does when it enters glass.', 'Snell\'s law holds for the speed of the crests: ' + tex('\\dfrac{\\sin\\theta_2}{\\sin\\theta_1} = \\dfrac{c_2}{c_1}') + ', with ' + tex('c_1 = \\dfrac{gT}{2\\pi}') + ' and ' + tex('c_2 = \\sqrt{gh}') + '.'],
+        why: 'The crests run at ' + tex('\\dfrac{9.81 \\times ' + T + '}{2\\pi} = ' + sg(c0, 4)) + ' m/s out at sea and at ' + tex('\\sqrt{9.81 \\times ' + fx(h, 1) + '} = ' + sg(c2, 4)) + ' m/s here. So ' + tex('\\sin\\theta_2 = \\dfrac{' + sg(c2, 4) + '}{' + sg(c0, 4) + '} \\times \\sin ' + a0 + '^\\circ = ' + fx(s4, 4)) + ' and ' + tex('\\theta_2 = ' + fx(a2, 1) + '^\\circ') + '. That is why waves come up a beach almost parallel to it, wherever the wind that made them blew.',
+        meta: { kind: kind, py: 'earth.snell(' + a0 + ', earth.wave_speed(' + T + ', 1e5) * 9.81 / earth.GRAVITY, math.sqrt(9.81 * ' + h + '))' } });
+    }
+    // [km of ocean, its depth, km of shelf, its depth]: the right coast first; then the one with the shortest way (or, now and then, one like the usual right one), the one across the deepest ocean, the one with the narrowest shelf
+    const near = r.int(0, 2) === 0, mid = [r.step(550, 900, 10), r.step(4300, 5000, 100), r.step(12, 26, 1), r.step(100, 150, 5)];
+    const Q = (near ? [[r.step(160, 320, 10), r.step(2600, 3600, 100), r.step(30, 50, 1), r.step(85, 120, 5)], mid] : [mid, [r.step(160, 320, 10), r.step(2600, 3600, 100), r.step(100, 170, 5), r.step(45, 70, 5)]])
+      .concat([[r.step(1100, 1500, 10), r.step(5200, 5700, 100), r.step(12, 26, 1), r.step(100, 150, 5)], [r.step(650, 950, 10), r.step(1300, 2200, 100), r.step(4, 9, 1), r.step(100, 150, 5)]]);
+    const t = Q.map(function (q) { return (q[0] * 1000 / cs(q[1]) + q[2] * 1000 / cs(q[3])) / 60; });
+    if (t.slice(1).some(function (x) { return x < 1.15 * t[0]; }) || mid[0] >= Q[3][0] || (!near && Q[1][0] + Q[1][2] >= mid[0])) again();
+    const say = function (q) { return a9N(q[0]) + ' km of ocean ' + a9N(q[1]) + ' m deep, then ' + q[2] + ' km of shelf ' + q[3] + ' m deep'; }, mins = function (i) { return fx(t[i], 0) + ' minutes'; };
+    return mc(r, { prompt: 'An earthquake under the sea sends a tsunami toward four coasts. The choices give what the wave has to cross on its way to each. Its speed is ' + tex('\\sqrt{gh}') + ' in water of the depth ' + tex('h') + '. Use ' + a9Grav + '. Which coast does it reach first?',
+      right: say(Q[0]), wrong: Q.slice(1).map(say),
+      hints: ['Neither the distance nor the depth settles it alone. Work out a time for each part of the way.', 'The time is the length in meters over ' + tex('\\sqrt{gh}') + ', for the ocean and for the shelf. A wide shelf can cost more time than an ocean.'],
+      why: 'Across ' + Q[0][0] + ' km of ocean and ' + Q[0][2] + ' km of shelf the wave needs ' + tex('\\dfrac{' + a9M(1000 * Q[0][0]) + '}{\\sqrt{9.81 \\times ' + a9M(Q[0][1]) + '}} + \\dfrac{' + a9M(1000 * Q[0][2]) + '}{\\sqrt{9.81 \\times ' + Q[0][3] + '}} = ' + a9M(60 * t[0])) + ' s, or ' + mins(0) + '. ' +
+        (near ? 'Here the shortest way is also the quickest, although its shelf is the widest. The others take ' + fx(t[1], 0) + ', ' + fx(t[2], 0) + ' and ' + mins(3) : 'The shortest way takes ' + mins(1) + ', because of its wide shelf, the way across the deepest ocean ' + mins(2) + ', and the way with the narrowest shelf ' + mins(3)) + '. On a coast that has been shaken hard or long, go to high ground at once and do not wait for a warning.',
+      meta: { kind: kind } });
+  };
+
+  // ---------------------------------------------------------------------------------------------------------------------
   // C1, physical geology: isostasy and heat, ages and the order of events, distances from P and S waves, streams and groundwater
   // ---------------------------------------------------------------------------------------------------------------------
   // a number with its commas and d decimals: 2,800 in text and 2{,}800 in math; a negative one with a true minus sign in text
@@ -3623,7 +4830,7 @@
     }
     if (kind === 'rate') {
       const b = r.pick(c2Beds), dt = r.step.apply(null, b[2]), top = r.step.apply(null, b[3]), low = roundTo(top + dt, 1), h = roundTo(r.step.apply(null, b[1]) * dt, 1), v = h / dt, cm = r.int(0, 1) === 1;
-      return num({ prompt: 'Two beds of volcanic ash in a cliff of ' + b[0] + ' have been dated. The lower one is ' + fx(low, 1) + ' million years old, the upper one is ' + fx(top, 1) + ' million years old, and ' + fx(h, 1) + ' m of rock lies between them. How fast, on average, did the section pile up? ' +
+      return num({ prompt: 'Two beds of volcanic ash in a ' + (h > 120 ? 'thick section' : 'cliff') + ' of ' + b[0] + ' have been dated. The lower one is ' + fx(low, 1) + ' million years old, the upper one is ' + fx(top, 1) + ' million years old, and ' + fx(h, 1) + ' m of rock lies between them. How fast, on average, did the section pile up? ' +
         (cm ? 'Answer in centimeters per thousand years, to two decimal places.' : 'Answer in meters per million years, to one decimal place.'),
         answer: cm ? v / 10 : v, dp: cm ? 2 : 1, unit: cm ? 'cm per thousand years' : 'm per million years', hints: ['How long did it take for the rock between the two ash beds to be laid down?', cm ? 'Divide the thickness by the time. One meter in a million years is 0.1 cm in a thousand years.' : 'Divide the thickness by that time.'],
         why: tex('\\dfrac{' + c2M(h, 1) + '}{' + fx(low, 1) + ' - ' + fx(top, 1) + '} = ' + fx(v, 1)) + ' m per million years' + (cm ? ', or ' + fx(v / 10, 2) + ' cm in a thousand years' : '') + '. It is a rate for rock. The sediment was thicker before later beds pressed the water out of it.',
@@ -3635,7 +4842,7 @@
       if (v.some(function (x) { const u = 10 * x; return Math.abs(u - Math.floor(u) - 0.5) < 0.03; }) || hs.some(function (h) { return h < 1.5; })) again();
       const ages = [t0]; dts.forEach(function (d, i) { ages.push(roundTo(ages[i] - d, 1)); });
       const names = ['ash 1 and ash 2', 'ash 2 and ash 3', 'ash 3 and ash 4'], cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
-      return tb({ prompt: 'Four beds of volcanic ash lie in a cliff of shale, with ash 1 at the bottom and ash 4 at the top. They are ' + fx(ages[0], 1) + ', ' + fx(ages[1], 1) + ', ' + fx(ages[2], 1) + ' and ' + fx(ages[3], 1) + ' million years old, in that order. Find how long each stretch of shale took and how fast it piled up, each to one decimal place.',
+      return tb({ prompt: 'Four beds of volcanic ash lie in a section of shale, with ash 1 at the bottom and ash 4 at the top. They are ' + fx(ages[0], 1) + ', ' + fx(ages[1], 1) + ', ' + fx(ages[2], 1) + ' and ' + fx(ages[3], 1) + ' million years old, in that order. Find how long each stretch of shale took and how fast it piled up, each to one decimal place.',
         header: ['Shale between', 'Thickness (m)', 'Time (million years)', 'Rate (m per million years)'], rows: names.map(function (n, i) { return [cap(n), fx(hs[i], 1), { v: dts[i], dp: 1 }, { v: v[i], dp: 1 }]; }),
         hints: ['The time is the difference between the ages of the two ash beds.', 'The rate is the thickness divided by the time.'],
         why: names.map(function (n, i) { return cap(n) + ': ' + tex(fx(ages[i], 1) + ' - ' + fx(ages[i + 1], 1) + ' = ' + fx(dts[i], 1)) + ' million years and ' + tex(fx(hs[i], 1) + '/' + fx(dts[i], 1) + ' = ' + fx(v[i], 1)) + ' m per million years.'; }).join(' ') +
@@ -3644,7 +4851,7 @@
     }
     // the age of a bed between two dated ones; the wrong ages: older upward, counted from the wrong ash bed, halfway whatever the height
     const top = r.step(2.4, 20, 0.1), dt = r.step(2, 14, 0.1), low = roundTo(top + dt, 1), h = r.int(24, 160), x = r.int(4, h - 4), part = x / h, vals = [low - part * dt, low + part * dt, top + part * dt, (low + top) / 2];
-    if (part < 0.12 || part > 0.88 || dt < 0.2 * low || !spread(vals, 0.05)) again();
+    if (part < 0.12 || part > 0.88 || dt < 0.2 * low || h / dt < 8 || !spread(vals, 0.05)) again();      // slower than 8 m in a million years would itself point to a gap
     const what = r.pick(['mammal teeth', 'fossil leaves', 'turtle bones', 'fish scales']), rock = r.pick(['mudstone', 'shale', 'siltstone']), say = function (a) { return 'About ' + fx(a, 1) + ' million years'; };
     return mc(r, { prompt: 'Two beds of volcanic ash lie ' + h + ' m apart in a cliff of ' + rock + '. The lower one is ' + fx(low, 1) + ' million years old and the upper one is ' + fx(top, 1) + ' million years old. A bed with ' + what + ' lies ' + x + ' m above the lower ash. If the section piled up at a steady rate, how old is the bed with the ' + what + '?',
       right: say(vals[0]), wrong: vals.slice(1).map(say), hints: ['Is the bed older or younger than the lower ash?', 'Find how long one meter took, and count upward from the lower ash.'],
@@ -4465,7 +5672,7 @@
         header: ['Bed', 'Begins at (m)', 'Ends at (m)', 'True thickness (m)'],
         rows: [0, 1, 2].map(function (i) { return [names[i].charAt(0).toUpperCase() + names[i].slice(1), fx(at[i], 1), fx(at[i + 1], 1), { v: t[i], dp: 1, tol: fair(t[i], 1) }]; }).concat([['All three', '0.0', fx(at[3], 1), { v: all, dp: 1, tol: 0.1 }]]),
         hints: ['How much of the tape does each bed cover?', 'On level ground ' + tex('t = w\\sin\\delta') + ', with ' + tex('w') + ' the width of the bed on the tape.'],
-        why: 'Every width is multiplied by ' + tex('\\sin ' + dip + '^\\circ = ' + fx(k, 4)) + ': ' + [0, 1, 2].map(function (i) { return tex(fx(at[i + 1] - at[i], 1) + ' \\times ' + fx(k, 4) + ' = ' + fx(t[i], 1)); }).join(', ') + ' and, for the whole stack, ' + tex(fx(at[3], 1) + ' \\times ' + fx(k, 4) + ' = ' + fx(all, 1)) + ' m. A section drawn with the widths instead would come out ' + fx(1 / k, 1) + ' times too thick.',
+        why: 'Every width is multiplied by ' + tex('\\sin ' + dip + '^\\circ = ' + fx(k, 4)) + ': ' + [0, 1, 2].map(function (i) { return tex(fx(at[i + 1] - at[i], 1) + ' \\times ' + fx(k, 4) + ' = ' + fx(t[i], 1)); }).join(', ') + ' and, for the whole stack, ' + tex(fx(at[3], 1) + ' \\times ' + fx(k, 4) + ' = ' + fx(all, 1)) + ' m. A section drawn with the widths instead would show the beds ' + fx(1 / k, 1) + ' times as thick as they are.',
         meta: { kind: kind, py: '[' + [0, 1, 2].map(function (i) { return 'earth.true_thickness(' + fx(at[i + 1], 1) + ' - ' + fx(at[i], 1) + ', ' + dip + ')'; }).concat(['earth.true_thickness(' + fx(at[3], 1) + ', ' + dip + ')']).join(', ') + ']' } });
     }
     // the thickest bed comes first; the others have the widest band, the steepest dip, and the largest width times cosine
@@ -4770,15 +5977,18 @@
   const r1T = function (x, d) { return r1N(x, d).replace(/,/g, '{,}'); };
   const r1S = function (x, n) { const e = parts(x, n)[1], d = Math.max(0, n - 1 - e), k = Math.pow(10, Math.max(0, e - n + 1)); return r1N(k * roundTo(x / k, d), d); };
   const r1Sm = function (x, n) { return r1S(x, n).replace(/,/g, '{,}'); };
+  // a number rounded to n figures; a draw is dropped when the sum as printed, step by step, would end on another figure than the exact one
+  const r1K = function (x, n) { const p = parts(x, n); return Number(p[0] + 'e' + p[1]); };
+  const r1Same = function (shown, exact) { if (shown !== exact) again(); };
   // a value on the way, with up to n figures and no empty zeros at its end, inside math
-  const r1G = function (x, n) { return Number(x.toPrecision(n)).toLocaleString('en-US', { maximumFractionDigits: 12 }).replace(/,/g, '{,}'); };
+  const r1G = function (x, n) { return r1K(x, n).toLocaleString('en-US', { maximumFractionDigits: 12 }).replace(/,/g, '{,}'); };
   const r1Sin = function (a) { return Math.sin(E().rad(a)); }, r1Cos = function (a) { return Math.cos(E().rad(a)); }, r1Tan = function (a) { return Math.tan(E().rad(a)); };
   const r1Two = function (x) { return Number(x.toPrecision(2)); };
   const r1Words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
   const r1Up = function (s) { return s[0].toUpperCase() + s.slice(1); };
 
   // lengths that are known on the ground: [what it is, feet, meters]
-  const r1Known = [['a straight runway', 5400, 1650], ['the crest of a dam', 1480, 450], ['a straight stretch of railroad between two crossings', 5280, 1610], ['one side of a square farm field', 2640, 805], ['a causeway across a bay', 7900, 2410]];
+  const r1Known = [['a straight runway', 5400, 1650], ['a straight canal between two bridges', 3700, 1130], ['a straight stretch of railroad between two crossings', 5280, 1610], ['one side of a square farm field', 2640, 805], ['a causeway across a bay', 7900, 2410]];
   // beds: [the rock, least and greatest thickness in feet]
   const r1Beds = [['limestone', 60, 900], ['sandstone', 40, 700], ['quartzite', 50, 600], ['conglomerate', 30, 400], ['dolomite', 60, 800]];
   G['R1-01'] = function (r) {
@@ -4786,6 +5996,7 @@
     if (kind === 'map to ground') {
       if (r.int(0, 1)) {
         const scale = r.pick(us ? [24000, 62500, 100000] : [25000, 50000, 250000]), x = us ? r.step(1.4, 9.4, 0.05) : r.step(3.2, 18.6, 0.1), d = us ? x * scale / 12 / 5280 : x * scale / 1e5, what = r.pick(['The line of a cross-section', 'The route of a planned pipeline', 'A straight stretch of fault scarp']);
+        if (us) r1Same(sg(x * roundTo(scale / 12, 0) / 5280, 3), sg(d, 3));
         return num({ prompt: what + ' measures ' + (us ? fx(x, 2) + ' inches' : fx(x, 1) + ' cm') + ' on an invented map at 1:' + r1N(scale) + '. How long is it on the ground? ' + (us ? 'A mile is 5,280 feet. Answer in miles' : 'Answer in kilometers') + ', to three significant figures.',
           answer: d, sf: 3, unit: us ? 'miles' : 'km', hints: ['At 1:' + r1N(scale) + ' one ' + (us ? 'inch' : 'centimeter') + ' on the map stands for ' + r1N(scale) + (us ? ' inches' : ' centimeters') + ' on the ground.', us ? 'Divide by 12 to get feet, then by the feet in a mile.' : 'A kilometer is 100,000 cm.'],
           why: us ? 'One inch of the map is ' + tex(r1T(scale) + '/12 = ' + r1T(scale / 12)) + ' ft of ground, so the length is ' + tex(fx(x, 2) + ' \\times ' + r1T(scale / 12) + '/5{,}280 = ' + sg(d, 3)) + ' miles. ' + (scale === 24000 ? 'At this scale an inch is 2,000 ft, a number worth having ready.' : 'At this scale an inch is about ' + fx(scale / 63360, 1) + (scale > 63360 * 1.1 ? ' miles' : ' mile') + ', a quick check of the result.') :
@@ -4825,21 +6036,24 @@
     }
     if (kind === 'stream gradient') {
       const ci = r.pick([10, 20, 40]), n = r.int(4, 9), rise = ci * n, x = r.step(1.5, 8.5, 0.1), scale = 24000, ft = x * 2000, g = rise / (ft / 5280), hi = ci * r.int(Math.ceil(700 / ci), Math.floor(5200 / ci)), count = r.int(0, 1) === 1;
-      if (g < 12 || g > 320 || Math.abs(rise * 5280 / (fx(ft / 5280, 2) * 5280) - g) > 0.9) again();
+      const mi = r1K(ft / 5280, 3);
+      if (g < 12 || g > 320) again();
+      r1Same(fx(rise / mi, 0), fx(g, 0));
       return num({ prompt: 'On an invented topographic map at 1:24,000 the contour interval is ' + ci + ' feet. ' + (count ? 'Between two bridges a creek crosses ' + r1Words[n + 1] + ' contours, the first of them right at the upper bridge and the last right at the lower one.' : 'A creek crosses the ' + r1N(hi) + '-foot contour at one bridge and the ' + r1N(hi - rise) + '-foot contour at another, farther down.') + ' Measured along its bends, the creek between the bridges is ' + fx(x, 1) + ' inches long on the map. What is its gradient? A mile is 5,280 feet. Answer in feet per mile, to the nearest whole number.',
         answer: g, dp: 0, tol: 1, unit: 'ft/mi', hints: [count ? 'How many spaces are there between ' + r1Words[n + 1] + ' contours?' : 'The two contours give the drop.', 'At 1:24,000 one inch is 2,000 feet. Turn the length into miles and divide the drop by it.'],
-        why: (count ? r1Up(r1Words[n + 1]) + ' contours have ' + r1Words[n] + ' spaces between them, so the drop is ' + tex(n + ' \\times ' + ci + ' = ' + rise) + ' ft. ' : 'The drop is ' + tex(r1T(hi) + ' - ' + r1T(hi - rise) + ' = ' + rise) + ' ft. ') + 'The length is ' + tex(fx(x, 1) + ' \\times 2{,}000/5{,}280 = ' + fx(ft / 5280, 2)) + ' miles, and ' + tex(rise + '/' + fx(ft / 5280, 2) + ' = ' + fx(g, 0)) + ' ft per mile. ' + (count ? 'Counting the contours instead of the spaces would give ' + fx(g * (n + 1) / n, 0) + '.' : 'That is ' + fx(100 * rise / ft, 1) + '%.'),
+        why: (count ? r1Up(r1Words[n + 1]) + ' contours have ' + r1Words[n] + ' spaces between them, so the drop is ' + tex(n + ' \\times ' + ci + ' = ' + rise) + ' ft. ' : 'The drop is ' + tex(r1T(hi) + ' - ' + r1T(hi - rise) + ' = ' + rise) + ' ft. ') + 'The length is ' + tex(fx(x, 1) + ' \\times 2{,}000/5{,}280 = ' + sg(mi, 3)) + ' miles, and ' + tex(rise + '/' + sg(mi, 3) + ' = ' + fx(g, 0)) + ' ft per mile. ' + (count ? 'Counting the contours instead of the spaces would give ' + fx(g * (n + 1) / n, 0) + '.' : 'That is ' + fx(100 * rise / ft, 1) + '%.'),
         meta: { kind: kind, py: rise + ' * 63360 / (' + x + ' * 24000)' } });
     }
-    // a road drawn on a map against a limit; the wrong choices count contours instead of spaces, take 24,000 inches for 2,400 feet, or give the angle in degrees
-    const ci = r.pick([10, 20, 40]), n = r.int(3, 8), rise = ci * n, q = r.pick([['A haul road', [8, 10]], ['A logging road', [10, 12]], ['A pipeline access road', [10, 12, 15]], ['A county road', [6, 8]]]), lim = r.pick(q[1]), x = roundTo(rise / (lim * r.step(0.7, 1.4, 0.05) / 100) / 2000, 2), run = 2000 * x, p = 100 * rise / run;
-    const vals = [p, p * (n + 1) / n, p * 2000 / 2400, E().deg(Math.atan(p / 100))].map(function (v) { return roundTo(v, 1); }), ok = function (v) { return v <= lim; };
-    if (x < 0.2 || x > 3 || !spread(vals, 0.07) || vals.some(function (v) { return Math.abs(v - lim) < 0.25; }) || vals.every(ok) || !vals.some(ok)) again();
+    // a road drawn on a map against a limit; three of four mistakes: contours counted instead of spaces, an inch taken for 1,000 or for 2,400 feet, the angle in degrees
+    const ci = r.pick([10, 20, 40]), n = r.int(3, 8), rise = ci * n, q = r.pick([['A haul road', [8, 10]], ['A logging road', [10, 12]], ['A pipeline access road', [10, 12, 15]], ['A county road', [6, 8]]]), lim = r.pick(q[1]), steep = r.int(0, 1) === 1, x = roundTo(rise / (lim * (steep ? r.step(1.06, 1.5, 0.02) : r.step(0.6, 0.94, 0.02)) / 100) / 2000, 2), run = 2000 * x, p = 100 * rise / run;
+    const slips = r.shuffle([[p * (n + 1) / n, 'Counting contours instead of spaces'], [2 * p, 'Taking an inch for 1,000 ft'], [p * 2000 / 2400, 'Taking an inch for 2,400 ft'], [E().deg(Math.atan(p / 100)), 'Reading the slope angle in degrees as a percentage']]).slice(0, 3);
+    const vals = [p].concat(slips.map(function (v) { return v[0]; })).map(function (v) { return roundTo(v, 1); }), ok = function (v) { return v <= lim; };
+    if (x < 0.2 || x > 3 || ok(vals[0]) === steep || !spread(vals, 0.07) || vals.some(function (v) { return Math.abs(v - lim) < 0.25; }) || vals.every(ok) || !vals.some(ok)) again();
     const say = function (v) { return (ok(v) ? 'It is within the limit, at about ' : 'It is too steep, at about ') + fx(v, 1) + '%'; };
     return mc(r, { prompt: q[0] + ' may be no steeper than ' + lim + '%. On an invented map at 1:24,000 with a contour interval of ' + ci + ' feet, a straight line proposed for it climbs across ' + r1Words[n + 1] + ' contours. From the first of these contours to the last the line is ' + fx(x, 2) + (x < 1 ? ' inch' : ' inches') + ' long. Does the line keep to the limit?',
       right: say(vals[0]), wrong: vals.slice(1).map(say),
       hints: ['How many contour spaces does the line cross, and how many feet of ground is an inch of this map?', 'Percent slope is 100 times the rise divided by the level distance.'],
-      why: r1Up(r1Words[n + 1]) + ' contours have ' + r1Words[n] + ' spaces between them, so the rise is ' + tex(n + ' \\times ' + ci + ' = ' + rise) + ' ft. The level distance is ' + tex(fx(x, 2) + ' \\times 24{,}000/12 = ' + r1T(roundTo(run, 0))) + ' ft, and ' + tex('100 \\times ' + rise + '/' + r1T(roundTo(run, 0)) + ' = ' + fx(p, 1)) + '%. Counting contours instead of spaces would give ' + fx(vals[1], 1) + '%, and taking an inch for 2,400 ft would give ' + fx(vals[2], 1) + '%. The slope angle, ' + fx(vals[3], 1) + '°, is not a percentage.',
+      why: r1Up(r1Words[n + 1]) + ' contours have ' + r1Words[n] + ' spaces between them, so the rise is ' + tex(n + ' \\times ' + ci + ' = ' + rise) + ' ft. The level distance is ' + tex(fx(x, 2) + ' \\times 24{,}000/12 = ' + r1T(roundTo(run, 0))) + ' ft, and ' + tex('100 \\times ' + rise + '/' + r1T(roundTo(run, 0)) + ' = ' + fx(p, 1)) + '%. ' + slips.map(function (v, k) { return v[1] + ' would give ' + fx(vals[k + 1], 1) + '%.'; }).join(' '),
       meta: { kind: kind } });
   };
 
@@ -4860,7 +6074,7 @@
       const f = win === 'limestone' ? [['A fractured limestone', r.int(8, 45), r.step(0.004, 0.012, 0.001), r.step(0.01, 0.04, 0.005)], ['A gravel', r.step(300, 800, 20), r.step(0.0006, 0.0016, 0.0002), r.step(0.22, 0.28, 0.01)], silty, ['A coarse sand', r.step(90, 200, 10), r.step(0.004, 0.011, 0.001), r.step(0.27, 0.33, 0.01)]] :
         win === 'sand' ? [['A coarse sand', r.step(90, 200, 10), r.step(0.004, 0.011, 0.001), r.step(0.27, 0.33, 0.01)], ['A gravel', r.step(300, 800, 20), r.step(0.0004, 0.001, 0.0002), r.step(0.22, 0.28, 0.01)], silty, ['A fractured granite', r.step(0.1, 0.6, 0.1), r.step(0.008, 0.018, 0.001), r.step(0.005, 0.015, 0.005)]] :
           [['A gravel', r.step(300, 800, 20), r.step(0.002, 0.006, 0.001), r.step(0.22, 0.28, 0.01)], ['A fractured limestone', r.int(2, 9), r.step(0.004, 0.012, 0.001), r.step(0.01, 0.04, 0.005)], silty, ['A coarse sand', r.step(60, 180, 10), r.step(0.003, 0.008, 0.001), r.step(0.27, 0.33, 0.01)]];
-      const flux = f.map(function (x) { return x[1] * x[2]; }), v = f.map(function (x, i) { return flux[i] / x[3]; }), least = f.map(function (x) { return x[3]; }), rest = v.slice(1);
+      const flux = f.map(function (x) { return x[1] * x[2]; }), v = f.map(function (x, i) { return flux[i] / x[3]; }), rest = v.slice(1);
       if (v[0] < 1.3 * Math.max.apply(null, rest) || v[0] > 25 || f.some(function (x, i) { return i !== 2 && x[2] > 0.8 * silty[2]; }) || (win === 'limestone' && flux[3] < 1.2 * Math.max(flux[0], flux[1], flux[2]))) again();
       const name = function (x) { return x[0].slice(2); }, say = function (x) { return x[0] + ', with ' + x[1] + ' ft/day, a gradient of ' + fx(x[2], x[2] < 0.002 ? 4 : 3) + ' and an effective porosity of ' + fx(x[3], x[3] < 0.1 ? 3 : 2); };
       return mc(r, { prompt: 'A chemical that moves with the groundwater has leaked at four invented sites. For each, the choices give the aquifer, its hydraulic conductivity, the hydraulic gradient and the effective porosity. At which site does the chemical travel fastest?',
@@ -4878,13 +6092,14 @@
       return mc(r, { prompt: 'Two invented aquifers are compared. The second has ' + word(k) + ' hydraulic conductivity of the first and ' + word(g) + ' gradient. The effective porosity is ' + fx(n[0], 2) + ' in the first and ' + fx(n[1], 2) + ' in the second. Compared with the first, how much water flows through each square foot of the second, and how fast does the water itself move there?',
         right: say(vals[0]), wrong: vals.slice(1).map(say),
         hints: ['The flow through a square foot is ' + tex('Ki') + ', and the porosity does not enter it.', 'The speed of the water is that flow divided by the effective porosity.'],
-        why: 'The flow goes as ' + tex('Ki') + ': ' + tex(k + ' \\times ' + t(g) + ' = ' + t(f)) + '. The speed is ' + tex('Ki/n') + ': ' + tex(t(f) + ' \\times \\dfrac{' + fx(n[0], 2) + '}{' + fx(n[1], 2) + '} = ' + t(s)) + '. Less open space means faster water for the same flow. Taking the porosities the wrong way round would give ' + t(f / p) + '.',
+        why: 'The flow goes as ' + tex('Ki') + ': ' + tex(k + ' \\times ' + t(g) + ' = ' + t(f)) + '. The speed is ' + tex('Ki/n') + ': ' + tex(t(f) + ' \\times \\dfrac{' + fx(n[0], 2) + '}{' + fx(n[1], 2) + '} = ' + t(s)) + '. ' + (p > 1 ? 'Less open space means faster water for the same flow.' : 'More open space means slower water for the same flow.') + ' Taking the porosities the wrong way round would give ' + t(f / p) + '.',
         meta: { kind: kind } });
     }
     const a = r.pick(r1Aquifers), K = r.step.apply(null, a[1]), n = r.step.apply(null, a[2]), i0 = r.step.apply(null, a[3]);
     if (kind === 'tracer test') {
       const x = r.step(30, 160, 5), dh = roundTo(i0 * x, 2), days = Math.round(x * n / (K * dh / x)), v = x / days, i = dh / x, k = v * n / i;
       if (dh < 0.15 || days < 4 || days > 120) again();
+      r1Same(r1S(r1K(v, 4) * n / r1K(i, 4), 3), r1S(k, 3));
       return num({ prompt: 'In a test of an invented aquifer of ' + a[0] + ', a harmless salt that moves with the water is put into one well. It reaches its peak ' + days + ' days later in a second well, ' + x + ' ft straight down the gradient. The head in the second well is ' + fx(dh, 2) + ' ft lower than in the first, and the effective porosity is ' + fx(n, 2) + '. What is the hydraulic conductivity? Answer in ft/day, to three significant figures.',
         answer: k, sf: 3, unit: 'ft/day', hints: ['The distance and the time give the speed of the water. The heads give the gradient.', 'Solve ' + tex('v = Ki/n') + ' for ' + tex('K') + '.'],
         why: 'The water moves at ' + tex(x + '/' + days + ' = ' + r1G(v, 4)) + ' ft/day under a gradient of ' + tex(fx(dh, 2) + '/' + x + ' = ' + r1G(i, 4)) + ', so ' + tex('K = \\dfrac{vn}{i} = \\dfrac{' + r1G(v, 4) + ' \\times ' + fx(n, 2) + '}{' + r1G(i, 4) + '} = ' + r1Sm(k, 3)) + ' ft/day. Leaving out the porosity would give ' + r1S(k / n, 3) + ' ft/day.',
@@ -4893,18 +6108,21 @@
     const L = r.step(150, 1400, 50), dh = roundTo(i0 * L, 1), i = dh / L, h1 = roundTo(r.step(380, 1450, 0.1), 1), h2 = roundTo(h1 - dh, 1);
     if (dh < 0.6) again();
     if (kind === 'flow') {
-      const cms = r.int(0, 1) === 1, kc = r1Two(K / 2835), Ku = cms ? kc * 2835 : K, b = r.step(12, 70, 1), W = r.step(300, 2400, 50), q = Ku * i * b * W, gpm = q * 7.48 / 1440;
+      const cms = r.int(0, 1) === 1, kc = r1Two(K / 2835), Ku = cms ? kc * 2835 : K, b = r.step(12, 70, 1), W = r.step(300, 2400, 50), gpm = Ku * i * b * W * 7.48 / 1440, q = r1K(r1K(Ku, 4) * r1K(i, 4) * b * W, 4);
       if (gpm < 1 || gpm > 900) again();
+      r1Same(r1S(q * 7.48 / 1440, 3), r1S(gpm, 3));
       return num({ prompt: 'An invented confined aquifer of ' + a[0] + ' is ' + b + ' ft thick and has a hydraulic conductivity of ' + (cms ? String(kc) + ' cm/s, where 1 cm/s is 2,835 ft/day' : K + ' ft/day') + '. Two wells in line with the flow, ' + r1N(L) + ' ft apart, have heads of ' + r1N(h1, 1) + ' ft and ' + r1N(h2, 1) + ' ft. How much water passes under a road ' + r1N(W) + ' ft long that runs at a right angle to the flow? One cubic foot is 7.48 gallons, and a day has 1,440 minutes. Answer in gallons per minute, to three significant figures.',
         answer: gpm, sf: 3, unit: 'gal/min', hints: ["Darcy's law is " + tex('Q = KiA') + '. What is the area that the water passes through?', (cms ? 'Change the conductivity to feet per day first. ' : '') + 'The law gives cubic feet per day. Multiply by the gallons in a cubic foot and divide by the minutes in a day.'],
-        why: (cms ? tex('K = ' + String(kc) + ' \\times 2{,}835 = ' + r1G(Ku, 4)) + ' ft/day. ' : '') + 'The gradient is ' + tex((r1T(h1, 1)) + ' - ' + r1T(h2, 1) + ' = ' + fx(dh, 1)) + ' ft in ' + r1N(L) + ' ft, or ' + r1G(i, 4) + '. ' + tex('Q = ' + r1G(Ku, 4) + ' \\times ' + r1G(i, 4) + ' \\times ' + b + ' \\times ' + r1T(W) + ' = ' + r1Sm(q, 4)) + ' ft³/day, and ' + tex(r1Sm(q, 4) + ' \\times 7.48/1{,}440 = ' + r1Sm(gpm, 3)) + ' gallons per minute. The porosity is not asked for, because it does not enter the flow.',
+        why: (cms ? tex('K = ' + String(kc) + ' \\times 2{,}835 = ' + r1G(Ku, 4)) + ' ft/day. ' : '') + 'The gradient is ' + tex((r1T(h1, 1)) + ' - ' + r1T(h2, 1) + ' = ' + fx(dh, 1)) + ' ft in ' + r1N(L) + ' ft, or ' + r1G(i, 4) + '. ' + tex('Q = ' + r1G(Ku, 4) + ' \\times ' + r1G(i, 4) + ' \\times ' + b + ' \\times ' + r1T(W) + ' = ' + r1Sm(q, 4)) + ' ft³/day, and ' + tex(r1Sm(q, 4) + ' \\times 7.48/1{,}440 = ' + r1Sm(gpm, 3)) + ' gallons per minute. No porosity is given, because the flow does not depend on it.',
         meta: { kind: kind, py: 'earth.darcy(' + (cms ? kc + ' * 2835' : K) + ', (' + h1 + ' - ' + h2 + ') / ' + L + ', ' + b + ' * ' + W + ') * 7.48 / 1440' } });
     }
     const w = r.pick(r1Leaks), x = r.step(200, 2400, 50), v = K * i / n, t = x / v / 365;
+    const v4 = r1K(K * r1K(i, 4) / n, 4), trip = r1K(x / v4, 4);
     if (t < 0.5 || t > 60) again();
+    r1Same(sg(trip / 365, 3), sg(t, 3));
     return num({ prompt: w[0] + ' in an invented county stands on ' + a[0] + ', ' + r1N(x) + ' ft up the gradient from ' + w[1] + '. The aquifer has a hydraulic conductivity of ' + K + ' ft/day and an effective porosity of ' + fx(n, 2) + '. In two wells ' + r1N(L) + ' ft apart along the flow the heads differ by ' + fx(dh, 1) + ' ft. How long will salt or anything else that moves with the water take to reach ' + w[2] + '? Take a year as 365 days. Answer in years, to three significant figures.',
       answer: t, sf: 3, unit: 'years', hints: ['The distance between the wells gives the gradient. It is not the distance that the water has to go.', 'The water moves at ' + tex('v = Ki/n') + '.'],
-      why: tex('i = ' + fx(dh, 1) + '/' + r1T(L) + ' = ' + r1G(i, 4)) + ' and ' + tex('v = \\dfrac{' + K + ' \\times ' + r1G(i, 4) + '}{' + fx(n, 2) + '} = ' + r1G(v, 4)) + ' ft/day, so the trip takes ' + tex(r1T(x) + '/' + r1G(v, 4) + ' = ' + r1Sm(x / v, 3)) + ' days, or ' + sg(t, 3) + ' years. Without the porosity the answer would be ' + sg(t / n, 3) + ' years, far too late a warning.',
+      why: tex('i = ' + fx(dh, 1) + '/' + r1T(L) + ' = ' + r1G(i, 4)) + ' and ' + tex('v = \\dfrac{' + K + ' \\times ' + r1G(i, 4) + '}{' + fx(n, 2) + '} = ' + r1G(v4, 4)) + ' ft/day, so the trip takes ' + tex(r1T(x) + '/' + r1G(v4, 4) + ' = ' + r1G(trip, 4)) + ' days, or ' + sg(t, 3) + ' years. Without the porosity the answer would be ' + sg(t / n, 3) + ' years, far too late a warning.',
       meta: { kind: kind, py: x + ' / earth.seepage_velocity(' + K + ', ' + dh + ' / ' + L + ', ' + n + ') / 365' } });
   };
 
@@ -4926,7 +6144,7 @@
         meta: { kind: kind, py: gm + ' * ' + zw + ' + (' + gs + ' - 62.4) * (' + d1 + ' - ' + zw + ') + (' + gc + ' - 62.4) * (' + z + ' - ' + d1 + ')' } });
     }
     if (kind === 'lower water table') {
-      const s = r.pick(r1Ground), gm = r.step.apply(null, s[1]), gs = r.step.apply(null, s[2]), z1 = r.int(3, 12), z2 = z1 + r.int(6, 26), d1 = z2 + r.int(3, 15), z = d1 + r.int(4, 15), per = 62.4 - (gs - gm), d = per * (z2 - z1), w = r.pick([['Wells around a building pit will lower', 'Shallow foundations nearby can settle for this reason, although nothing was built on them.'], ['Pumping for irrigation has lowered', 'This is how pumping can make land sink although nothing is built on it.'], ['Drains under a new highway cut have lowered', 'The soil is pressed together more tightly, so it grows stronger and also settles a little.']]);
+      const s = r.pick(r1Ground), gm = r.step.apply(null, s[1]), gs = r.step.apply(null, s[2]), z1 = r.int(3, 12), z2 = z1 + r.int(6, 26), d1 = z2 + r.int(3, 15), z = d1 + r.int(4, 15), per = 62.4 - (gs - gm), d = per * (z2 - z1), w = r.pick([['Wells around a building pit will lower', 'Shallow foundations nearby can settle for this reason, although nobody has added a load to them.'], ['Pumping for irrigation has lowered', 'This is how pumping can make land sink although nothing is built on it.'], ['Pumping to keep a quarry nearby dry has lowered', 'The soil is pressed together more tightly, so it grows stronger and also settles a little.']]);
       if (gs - gm < 8) again();
       return num({ prompt: 'Under an invented plain ' + d1 + ' ft of ' + s[0] + ' covers ' + s[3] + '. ' + w[0] + ' the water table in the ' + s[0] + ' from ' + z1 + ' ft to ' + z2 + ' ft below the ground. The ' + s[0] + ' weighs ' + gs + r1Pcf + ' below the water table and ' + gm + ' above it, and water weighs 62.4. When the pore pressures have adjusted, how much higher is the vertical effective stress in the ' + s[3] + ', ' + z + ' ft down? Answer to the nearest 10' + r1Psf + '.',
         answer: d, near: 10, unit: 'lb/ft²', hints: ['Two things change at that depth: the pore pressure, and the weight of the ' + s[0] + ' that has drained.', 'For each foot that the water table falls, the pore pressure falls by 62.4 and the total stress by the difference between the two unit weights.'],
@@ -4936,11 +6154,12 @@
     if (kind === 'block on a bed') {
       const b = r.int(17, 38), phi = r.int(16, 32), c = r.step(4, 28, 1), A = r.step(40, 320, 10), W = 100 * Math.round(A * r.step(2.5, 9, 0.5) * 26 / 100), wet = r.int(0, 1) === 1, u = wet ? r.step(4, 24, 1) : 0, N0 = W * r1Cos(b), N1 = N0 - u * A, drive = W * r1Sin(b), hold = c * A + N1 * r1Tan(phi), F = hold / drive, rock = r.pick(['sandstone', 'limestone', 'granite']), seam = r.pick(rock === 'granite' ? ['a joint coated with clay', 'a weathered joint'] : ['a thin seam of clay', 'a bed of soft shale']);
       if (F < 0.88 || F > 2.3 || u * A > 0.4 * N0 || Math.abs(F - 1) < 0.02) again();
+      r1Same(fx(roundTo(hold, 0) / roundTo(drive, 0), 2), fx(F, 2));
       const bare = (c * A + N0 * r1Tan(phi)) / drive;
-      return num({ prompt: 'Above an invented road cut a block of ' + rock + ' that weighs ' + r1N(W) + ' kN rests on ' + seam + ' that dips ' + b + '° toward the road. The surface under the block measures ' + A + ' m². On it the cohesion is ' + c + ' kPa and the friction angle ' + phi + '°. ' + (wet ? 'After rain, water in the seam pushes up on the block with ' + u + ' kPa over the whole surface.' : 'The surface is dry.') + ' One kilopascal is 1 kN/m². What is the factor of safety against sliding? Answer to two decimal places.',
+      return num({ prompt: 'Above an invented road cut a block of ' + rock + ' that weighs ' + r1N(W) + ' kN rests on ' + seam + ' that dips ' + b + '° toward the road. The surface under the block measures ' + A + ' m². On it the cohesion is ' + c + ' kPa and the friction angle ' + phi + '°. ' + (wet ? 'After rain, water under the block pushes up on it with ' + u + ' kPa over the whole surface.' : 'The surface is dry.') + ' One kilopascal is 1 kN/m². What is the factor of safety against sliding? Answer to two decimal places.',
         answer: F, dp: 2, tol: 0.01, unit: '', hints: ['Split the weight into a part along the surface, which drives the block, and a part that presses on the surface.' + (wet ? ' The water takes away from the second part.' : ''), 'The resistance is ' + (wet ? tex('cA + (W\\cos\\beta - uA)\\tan\\varphi') : tex('cA + W\\cos\\beta\\tan\\varphi')) + '. Divide it by ' + tex('W\\sin\\beta') + '.'],
         why: 'The driving force is ' + tex(r1T(W) + '\\sin ' + b + '^\\circ = ' + r1T(drive)) + ' kN. The resistance is ' + tex(c + ' \\times ' + A + ' + ' + (wet ? '(' + r1T(W) + '\\cos ' + b + '^\\circ - ' + u + ' \\times ' + A + ')' : r1T(W) + '\\cos ' + b + '^\\circ') + '\\tan ' + phi + '^\\circ = ' + r1T(hold)) + ' kN, so ' + tex('F = ' + r1T(hold) + '/' + r1T(drive) + ' = ' + fx(F, 2)) + '. ' +
-          (F < 1 ? (wet && bare > 1.02 ? 'The block slides. Dry, it would have ' + fx(bare, 2) + ' and stay where it is.' : 'Below 1 the block cannot stay where it is.') : wet ? 'Dry, the same block would have ' + fx(bare, 2) + '.' : F < 1.3 ? 'It holds, but water in the seam could use up so small a margin.' : 'Water in the seam would lower this figure, so it holds for dry conditions only.'),
+          (F < 1 ? (wet && bare > 1.02 ? 'The block slides. Dry, it would have ' + fx(bare, 2) + ' and stay where it is.' : 'Below 1 the block cannot stay where it is.') : wet ? 'Dry, the same block would have ' + fx(bare, 2) + '.' : F < 1.3 ? 'It holds, but water under the block could use up so small a margin.' : 'Water under the block would lower this figure, so it is good for dry weather only.'),
         meta: { kind: kind, py: '(' + c + ' * ' + A + ' + (' + W + ' * math.cos(math.radians(' + b + ')) - ' + u + ' * ' + A + ') * math.tan(math.radians(' + phi + '))) / (' + W + ' * math.sin(math.radians(' + b + ')))' } });
     }
     if (kind === 'steepest slope') {
@@ -4962,6 +6181,280 @@
         ['The whole weight of the wet sand drives the slide. Does the whole of it press the grains together?', 'The water carries 9.81 kN/m³ of the weight, so the strength goes with the buoyant unit weight and the driving stress with the saturated one.'],
       why: lake ? tex('F = \\dfrac{(' + fx(gs, 1) + ' - 9.81)\\tan ' + phi + '^\\circ}{(' + fx(gs, 1) + ' - 9.81)\\tan ' + b + '^\\circ} = ' + fx(dry, 2)) + '. Still water lightens what drives the slide and what resists it by the same share, so the slope is as safe as when it was dry. If the reservoir were drained quickly, water left in the sand would seep down the slope and the factor would fall to about ' + fx(wet, 2) + '.' :
         tex('F = ' + fx(dry, 2) + ' \\times \\dfrac{' + fx(gs, 1) + ' - 9.81}{' + fx(gs, 1) + '} = ' + fx(wet, 2)) + '. If water only made the sand heavier, it would add to the strength as much as to the load and ' + fx(dry, 2) + ' would stay. Its pressure is what counts: it carries part of the weight that held the grains together.',
+      meta: { kind: kind } });
+  };
+
+  // ---------------------------------------------------------------------------------------------------------------------
+  // R2, review for the Practice of Geology exam: pumping tests in feet and gallons per minute, plumes that lag behind the water,
+  // compaction in pounds per cubic foot, veins mined with waste. Only numbers and choices of four, as the lessons of this course have them.
+  // ---------------------------------------------------------------------------------------------------------------------
+  // a number with its commas and d decimals, in text and inside math; n significant figures written out in full, in text and inside math;
+  // a value on the way, rounded to n figures, as a number and, without empty zeros at its end, inside math
+  const r2N = function (x, d) { return Number(fx(x, d || 0)).toLocaleString('en-US', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); };
+  const r2T = function (x, d) { return r2N(x, d).replace(/,/g, '{,}'); };
+  const r2S = function (x, n) { const e = parts(x, n)[1], d = Math.max(0, n - 1 - e), k = Math.pow(10, Math.max(0, e - n + 1)); return r2N(k * roundTo(x / k, d), d); };
+  const r2Sm = function (x, n) { return r2S(x, n).replace(/,/g, '{,}'); };
+  const r2K = function (x, n) { const p = parts(x, n); return Number(p[0] + 'e' + p[1]); };
+  const r2G = function (x, n) { return r2K(x, n).toLocaleString('en-US', { maximumFractionDigits: 12 }).replace(/,/g, '{,}'); };
+  const r2Two = function (x) { return Number(x.toPrecision(2)); };
+  // a draw is dropped when the sum as printed, step by step, would end on another figure than the exact one
+  const r2Same = function (shown, exact) { if (shown !== exact) again(); };
+
+  // confined aquifers: [what they are made of, hydraulic conductivity (ft/day), thickness (ft)]
+  const r2Aquifers = [
+    ['sand and gravel', [160, 480, 10], [25, 80, 1]],
+    ['medium sand', [35, 110, 5], [35, 130, 1]],
+    ['sandstone', [3, 16, 1], [70, 280, 5]]
+  ];
+  const r2Law = tex('T = \\dfrac{264\\,Q}{\\Delta s}'), r2LawWords = 'Use ' + r2Law + ', with ' + tex('T') + ' in gallons per day per foot, ' + tex('Q') + ' in gallons per minute and ' + tex('\\Delta s') + ' in feet for each tenfold increase in time. ';
+  G['R2-06'] = function (r) {
+    const kind = r.pick(['transmissivity', 'hydraulic conductivity', 'storativity', 'lasting rate', 'bend in the line']);
+    const a = r.pick(r2Aquifers), K0 = r.step.apply(null, a[1]), b = r.step.apply(null, a[2]), T0 = 7.48 * K0 * b, Q = 10 * Math.round(T0 * r.step(0.8, 5, 0.1) / 264 / 10), ds0 = 264 * Q / T0;
+    if (Q < 40 || Q > 2200) again();
+    const who = r.pick(["A town's new well", 'A test well', 'An irrigation well']) + ' in an invented valley', metric = function (T) { return r2S(T * 0.0124193, 2) + ' m²/day'; };
+    if (kind === 'transmissivity') {
+      const d = r.step(60, 300, 10), S = r.pick([1, 1.5, 2, 3, 4]) * 1e-4, from = 1440 * 187 * d * d * S / T0;      // from: when the straight line begins, u = 0.01
+      const start = [10, 15, 20, 30, 40, 50, 60, 100].filter(function (t) { return t >= from; }), t1 = start.length ? r.pick(start) : again(), k = r.pick([3, 4, 5, 6, 8, 10, 10, 10, 12, 20].filter(function (x) { return x * t1 <= 1440; })), t2 = t1 * k;
+      const s = function (t) { return ds0 * Math.log10(0.3 * T0 * t / 1440 / (d * d * S)); }, s1 = roundTo(s(t1), 2), s2 = roundTo(s(t2), 2), ds = (s2 - s1) / Math.log10(k), T = 264 * Q / ds;
+      if (s2 - s1 < 0.4) again();
+      r2Same(r2S(264 * Q / r2K(ds, 4), 3), r2S(T, 3));
+      return num({ prompt: who + ' pumps ' + r2N(Q) + ' gallons per minute from a confined aquifer. In an observation well ' + d + ' ft away the drawdown is ' + fx(s1, 2) + ' ft after ' + t1 + ' minutes and ' + fx(s2, 2) + ' ft after ' + r2N(t2) + ' minutes. Plotted against the logarithm of time, the readings between fall on a straight line. ' + r2LawWords + 'What is the transmissivity of the aquifer? Answer in gallons per day per foot, to three significant figures.',
+        answer: T, sf: 3, unit: 'gal/day per ft', hints: ['What counts is the slope of the line: the drawdown added in one log cycle.', k === 10 ? 'The two times are a factor of ten apart, so the difference between the two drawdowns is ' + tex('\\Delta s') + '.' : 'The two times are a factor of ' + k + ' apart, not ten. Divide the difference between the drawdowns by ' + tex('\\log_{10} ' + k) + '.'],
+        why: tex('\\Delta s = ' + (k === 10 ? fx(s2, 2) + ' - ' + fx(s1, 2) : '\\dfrac{' + fx(s2, 2) + ' - ' + fx(s1, 2) + '}{\\log_{10} ' + k + '}') + ' = ' + r2G(ds, 4)) + ' ft, and ' + tex('T = \\dfrac{264 \\times ' + r2T(Q) + '}{' + r2G(ds, 4) + '} = ' + r2Sm(T, 3)) + ' gallons per day per foot, or about ' + metric(T) + '. ' + (k === 10 ? 'The distance to the well is not needed for the transmissivity, only for the storativity.' : 'Taking the difference as it stands would give ' + r2S(264 * Q / (s2 - s1), 3) + '.'),
+        meta: { kind: kind, py: '264 * ' + Q + ' * math.log(' + t2 + ' / ' + t1 + ') / math.log(10) / (' + s2 + ' - ' + s1 + ')' } });
+    }
+    if (kind === 'bend in the line') {
+      const barrier = r.int(0, 1) === 1, d1 = roundTo(ds0, 1), d2 = roundTo(ds0 * (barrier ? r.step(1.9, 2.1, 0.05) : r.step(0.3, 0.5, 0.05)), 1), T1 = 264 * Q / d1, Ta = r2Two(T1), Tb = r2Two(264 * Q / d2), when = r.pick([150, 200, 250, 300, 400]);
+      if (d2 < 0.3 || (barrier && Math.abs(d2 / d1 - 2) > 0.15) || !spread([Ta, Tb], 0.3)) again();
+      const say = function (T, wall) { return 'About ' + r2N(T) + ' gallons per day per foot; the drawdown has reached ' + (wall ? 'a wall of tight rock' : 'a stream that feeds the aquifer'); };
+      return mc(r, { prompt: who + ' pumps ' + r2N(Q) + ' gallons per minute from a confined aquifer. In an observation well the drawdown, plotted against the logarithm of time, follows a straight line that adds ' + fx(d1, 1) + ' ft for each tenfold increase in time. After about ' + when + ' minutes the readings bend onto a second line that adds ' + fx(d2, 1) + ' ft for each tenfold increase. ' + r2LawWords + 'What is the transmissivity of the aquifer, and what most likely caused the bend?',
+        right: say(Ta, barrier), wrong: [say(Tb, barrier), say(Ta, !barrier), say(Tb, !barrier)],
+        hints: ['Which of the two lines shows the aquifer alone, before anything at its edge is felt?', 'When the spreading drawdown meets a boundary that gives no water, the levels fall faster. When it meets a source of water, they fall more slowly.'],
+        why: 'The first line belongs to the aquifer itself: ' + tex('T = \\dfrac{264 \\times ' + r2T(Q) + '}{' + fx(d1, 1) + '} = ' + r2Sm(T1, 2)) + ' gallons per day per foot. ' + (barrier ? 'Then the slope doubles, as it does when no water can come from one side. The well acts as if a second one pumped beyond the barrier.' : 'Then the levels fall more slowly, because water from another source makes up a part of what is pumped.') + ' Using the second line would give a transmissivity that is ' + (barrier ? 'too low.' : 'too high.'),
+        meta: { kind: kind } });
+    }
+    const ds = roundTo(ds0, ds0 < 2 ? 2 : 1), T = 264 * Q / ds, slope = 'adds ' + fx(ds, ds0 < 2 ? 2 : 1) + ' ft for each tenfold increase in time';
+    if (kind === 'hydraulic conductivity') {
+      const K = T / (7.48 * b), t4 = r2K(T, 4), f4 = r2K(t4 / 7.48, 4);
+      r2Same(r2S(f4 / b, 3), r2S(K, 3));
+      return num({ prompt: who + ' pumps ' + r2N(Q) + ' gallons per minute from a confined aquifer of ' + a[0] + ' ' + b + ' ft thick. In an observation well the drawdown, plotted against the logarithm of time, follows a straight line that ' + slope + '. ' + r2LawWords + 'One cubic foot is 7.48 gallons. What is the hydraulic conductivity of the ' + a[0] + '? Answer in feet per day, to three significant figures.',
+        answer: K, sf: 3, unit: 'ft/day', hints: ['Transmissivity is hydraulic conductivity times thickness.', 'The formula gives gallons per day per foot. Divide by the gallons in a cubic foot to get square feet per day, then by the thickness.'],
+        why: tex('T = \\dfrac{264 \\times ' + r2T(Q) + '}{' + fx(ds, ds0 < 2 ? 2 : 1) + '} = ' + r2Sm(t4, 4)) + ' gallons per day per foot, or ' + tex(r2Sm(t4, 4) + '/7.48 = ' + r2Sm(f4, 4)) + ' ft²/day, and ' + tex('K = ' + r2Sm(f4, 4) + '/' + b + ' = ' + r2Sm(K, 3)) + ' ft/day, about ' + r2S(K * 0.3048, 2) + ' m/day. Without the change of units the result would be ' + r2S(T / b, 3) + ', in gallons per day per square foot.',
+        meta: { kind: kind, py: 'earth.cooper_jacob_T(' + Q + ' * 1440 / 7.48, ' + ds + ') / ' + b + ' * 264 / 263.86' } });
+    }
+    if (kind === 'storativity') {
+      const d = r.step(60, 500, 10), S0 = r.step(0.8, 6, 0.1) * 1e-4, t0 = S0 * d * d / (0.3 * T0) * 1440, tm = t0 < 10 ? roundTo(t0, 1) : Math.round(t0), S = 0.3 * T * (tm / 1440) / (d * d);
+      if (t0 < 0.8 || t0 > 45) again();
+      r2Same(tsg(0.3 * r2K(T, 3) * r2K(tm / 1440, 3) / (d * d), 2), tsg(S, 2));
+      return num({ prompt: who + ' pumps ' + r2N(Q) + ' gallons per minute from a confined aquifer. In an observation well ' + d + ' ft away the drawdown, plotted against the logarithm of time, follows a straight line that ' + slope + '. Carried back, the line meets zero drawdown at ' + (t0 < 10 ? fx(tm, 1) : tm) + ' minutes. ' + r2LawWords + 'Then ' + tex('S = 0.3\\,T t_0/r^2') + ', with ' + tex('t_0') + ' in days and ' + tex('r') + ' in feet. What is the storativity? A day has 1,440 minutes. Answer to two significant figures. Type a power of ten as 1.2e-4.',
+        answer: S, sf: 2, unit: '', hints: ['Find the transmissivity from the slope first.', 'The time at which the line meets zero drawdown must be in days.'],
+        why: tex('T = \\dfrac{264 \\times ' + r2T(Q) + '}{' + fx(ds, ds0 < 2 ? 2 : 1) + '} = ' + r2Sm(T, 3)) + ' gallons per day per foot and ' + tex('t_0 = ' + (t0 < 10 ? fx(tm, 1) : tm) + '/1{,}440 = ' + r2G(tm / 1440, 3)) + ' days, so ' + tex('S = \\dfrac{0.3 \\times ' + r2Sm(T, 3) + ' \\times ' + r2G(tm / 1440, 3) + '}{' + d + '^2} = ' + tsg(S, 2)) + '. A value this small is what a confined aquifer gives. In an unconfined one the pores drain, and the figure is a few hundredths or more.',
+        meta: { kind: kind, py: '0.3 * 264 * ' + Q + ' * ' + tm + ' / (1440 * ' + ds + ' * ' + d + ' ** 2)' } });
+    }
+    // the rate that a well can keep up: the drawdown in it grows by one slope for each log cycle and in proportion to the rate
+    const t1 = r.pick([100, 480, 1000, 1440]), days = r.pick([30, 60, 90, 100, 180, 365]), sw = roundTo(ds * r.step(4, 9, 0.1), 1), logs = Math.log10(days * 1440 / t1), late = roundTo(sw + ds * r2K(logs, 4), 2), room = Math.round(sw + (late - sw) * r.step(0.2, 2.4, 0.1)), Qm = Q * room / (sw + ds * logs);
+    if (sw < 5 || sw > 90 || room < sw + 1 || Math.abs(room / late - 1) < 0.05 || room > 140) again();
+    r2Same(r2S(Q * room / late, 3), r2S(Qm, 3));
+    return num({ prompt: who + ' is tested at a steady ' + r2N(Q) + ' gallons per minute. After ' + r2N(t1) + ' minutes the drawdown in the pumped well itself is ' + fx(sw, 1) + ' ft, and from then on it ' + slope + '. Later the pump will run without a rest for ' + days + ' days, and the water must stay above it, which allows a drawdown of ' + room + ' ft. Take the drawdown at any one time as proportional to the pumping rate. What is the greatest rate that the well can keep up for ' + days + ' days? A day has 1,440 minutes. Answer in gallons per minute, to three significant figures.',
+      answer: Qm, sf: 3, unit: 'gal/min', hints: ['First find the drawdown that the rate of the test would cause after ' + days + ' days. How many log cycles lie between the two times?', 'Then scale the rate: allowed drawdown divided by the drawdown at the end, times the rate of the test.'],
+      why: 'From ' + r2N(t1) + ' minutes to ' + days + ' days, or ' + r2N(days * 1440) + ' minutes, there are ' + tex('\\log_{10}(' + r2T(days * 1440) + '/' + r2T(t1) + ') = ' + r2G(logs, 4)) + ' log cycles. At the rate of the test the drawdown would then be ' + tex(fx(sw, 1) + ' + ' + r2G(logs, 4) + ' \\times ' + fx(ds, ds0 < 2 ? 2 : 1) + ' = ' + fx(late, 2)) + ' ft, so the well can give ' + tex(r2T(Q) + ' \\times \\dfrac{' + room + '}{' + fx(late, 2) + '} = ' + r2Sm(Qm, 3)) + ' gallons per minute. ' +
+        (room < late ? 'In the test the water never fell to the pump, but at that rate it would do so before the ' + days + ' days are over.' : 'Neighbors that pump and dry years would lower this figure, so a plan leaves a margin.'),
+      meta: { kind: kind, py: Q + ' * ' + room + ' / (' + sw + ' + ' + ds + ' * math.log(' + days + ' * 1440 / ' + t1 + ') / math.log(10))' } });
+  };
+
+  // compounds: [name, partition coefficient on organic carbon (mL/g), a business that handles it] (coefficients rounded from the U.S. Environmental Protection Agency's soil screening guidance)
+  const r2Solutes = [['chloroform', 53, 'A chemical supply house'], ['benzene', 62, 'A filling station'], ['trichloroethylene', 94, 'A machine shop'], ['toluene', 140, 'A paint factory'], ['tetrachloroethylene', 265, 'A dry-cleaning shop']];
+  // sands: [what they are, hydraulic conductivity (ft/day), porosity, gradient]
+  const r2Sands = [
+    ['fine sand', [8, 30, 1], [0.30, 0.36, 0.01], [0.003, 0.012, 0.0005]],
+    ['medium sand', [35, 90, 5], [0.28, 0.34, 0.01], [0.002, 0.008, 0.0005]],
+    ['coarse sand', [100, 220, 10], [0.26, 0.32, 0.01], [0.001, 0.005, 0.0005]]
+  ];
+  const r2R = tex('R = 1 + \\dfrac{\\rho_b K_d}{n}');
+  G['R2-08'] = function (r) {
+    const kind = r.pick(['arrival', 'monitoring well', 'second arrival', 'flushing', 'before or after the sale']);
+    const a = r.pick(r2Sands), K = r.step.apply(null, a[1]), n = r.step.apply(null, a[2]), i = r.step.apply(null, a[3]), rho = roundTo(2.65 * (1 - n), 2), foc = r.pick([0.001, 0.0015, 0.002, 0.003, 0.004]), c = r.pick(r2Solutes), kd = roundTo(c[1] * foc, 2), R = 1 + rho * kd / n, v = K * i / n;
+    if (kd < 0.03) again();
+    const v4 = r2K(v, 4), R4 = r2K(R, 4);                                       // the speed and the retardation factor as the solutions print them
+    const ground = 'a hydraulic conductivity of ' + K + ' ft/day, a gradient of ' + String(i) + ', an effective porosity of ' + fx(n, 2) + ' and a dry bulk density of ' + fx(rho, 2) + ' g/cm³', cling = 'The distribution coefficient of ' + c[0] + ' is ' + fx(kd, 2) + ' mL/g', name = c[0][0].toUpperCase() + c[0].slice(1);
+    const lag = tex('R = 1 + \\dfrac{' + fx(rho, 2) + ' \\times ' + fx(kd, 2) + '}{' + fx(n, 2) + '} = ' + r2G(R, 4)), speed = tex('v = \\dfrac{' + K + ' \\times ' + String(i) + '}{' + fx(n, 2) + '} = ' + r2G(v, 4)) + ' ft/day';
+    if (kind === 'arrival') {
+      const x = r.step(150, 2400, 50), t = x * R / v / 365, w = r.pick([['a school well', 'the well'], ['a trout stream', 'the stream'], ['the wells of a trailer park', 'those wells'], ['a wetland', 'the wetland']]);
+      if (R < 1.2 || t < 1.5 || t > 80) again();
+      r2Same(r2S(x * R4 / (v4 * 365), 3), r2S(t, 3));
+      return num({ prompt: name + ' has leaked from a tank in an invented town into an aquifer of ' + a[0] + ', ' + r2N(x) + ' ft up the gradient from ' + w[0] + '. The aquifer has ' + ground + '. ' + cling + ' there. How long after the leak does the center of the plume reach ' + w[1] + ', if nothing breaks it down on the way? Take a year as 365 days. Answer in years, to three significant figures.',
+        answer: t, sf: 3, unit: 'years', hints: ['Two steps: how fast does the water move, and how far does the plume lag behind it?', 'The water moves at ' + tex('v = Ki/n') + '. The plume moves at ' + tex('v/R') + ', with ' + r2R + '.'],
+        why: speed + ' and ' + lag + ', so ' + tex('t = \\dfrac{' + r2T(x) + ' \\times ' + r2G(R, 4) + '}{' + r2G(v, 4) + ' \\times 365} = ' + r2Sm(t, 3)) + ' years. The water itself takes ' + r2S(t / R, 2) + ' years. Dispersion brings the first traces before the center, so sampling has to start well ahead of this date.',
+        meta: { kind: kind, py: x + ' * earth.retardation(' + kd + ', ' + rho + ', ' + n + ') / (365 * earth.seepage_velocity(' + K + ', ' + i + ', ' + n + '))' } });
+    }
+    if (kind === 'monitoring well') {
+      const y = r.int(3, 35), x = v * 365 * y / R;
+      const far = r2K(v4 * 365 * y, 4);
+      if (R < 1.2 || x < 60 || x > 4000) again();
+      r2Same(r2S(far / R4, 3), r2S(x, 3));
+      return num({ prompt: r.pick(['A tank car derailed', 'A drum store burned down', 'A storage tank split open']) + ' in an invented town ' + y + ' years ago and lost ' + c[0] + ' to an aquifer of ' + a[0] + ' with ' + ground + '. ' + cling + ' there. A new monitoring well is to stand at the center of the plume. How far down the gradient from the spill should it be drilled, if nothing has broken the ' + c[0] + ' down? Take a year as 365 days. Answer in feet, to three significant figures.',
+        answer: x, sf: 3, unit: 'ft', hints: ['How far has the water gone since the spill? The plume has not gone as far.', 'Divide the distance that the water has gone by the retardation factor, ' + r2R + '.'],
+        why: speed + ', so in ' + y + ' years the water has gone ' + tex(r2G(v, 4) + ' \\times 365 \\times ' + y + ' = ' + r2Sm(far, 4)) + ' ft. With ' + lag + ' the center of the plume has gone ' + tex(r2Sm(far, 4) + '/' + r2G(R, 4) + ' = ' + r2Sm(x, 3)) + ' ft. A well placed by the speed of the water alone would stand ' + r2S(v * 365 * y - x, 2) + ' ft beyond the center of the plume.',
+        meta: { kind: kind, py: '365 * ' + y + ' * earth.seepage_velocity(' + K + ', ' + i + ', ' + n + ') / earth.retardation(' + kd + ', ' + rho + ', ' + n + ')' } });
+    }
+    if (kind === 'second arrival') {
+      const j = r.shuffle([0, 1, 2, 3, 4]).slice(0, 2).sort(), k1 = roundTo(r2Solutes[j[0]][1] * foc, 2), k2 = roundTo(r2Solutes[j[1]][1] * foc, 2), R1 = 1 + rho * k1 / n, R2 = 1 + rho * k2 / n, t1 = r.step(2, 12, 0.5), t2 = t1 * R2 / R1, one = r2Solutes[j[0]][0], two = r2Solutes[j[1]][0];
+      if (k1 < 0.02 || R2 < 1.25 * R1 || t2 > 60) again();
+      r2Same(r2S(t1 * r2K(R2, 4) / r2K(R1, 4), 3), r2S(t2, 3));
+      return num({ prompt: 'A solvent tank in an invented town lost ' + one + ' and ' + two + ' at the same time. In a well down the gradient the concentration of ' + one + ' came to its peak ' + fx(t1, 1) + ' years after the loss. The aquifer has an effective porosity of ' + fx(n, 2) + ' and a dry bulk density of ' + fx(rho, 2) + ' g/cm³. The distribution coefficients there are ' + fx(k1, 2) + ' mL/g for ' + one + ' and ' + fx(k2, 2) + ' mL/g for ' + two + '. How many years after the loss should the peak of ' + two + ' reach the well, if neither breaks down? Answer to three significant figures.',
+        answer: t2, sf: 3, unit: 'years', hints: ['Both came the same way in the same water, so you do not need the speed of the water.', 'The travel times go as the retardation factors, ' + r2R + '.'],
+        why: tex('R = 1 + \\dfrac{' + fx(rho, 2) + ' \\times ' + fx(k1, 2) + '}{' + fx(n, 2) + '} = ' + r2G(R1, 4)) + ' for ' + one + ' and ' + tex('R = 1 + \\dfrac{' + fx(rho, 2) + ' \\times ' + fx(k2, 2) + '}{' + fx(n, 2) + '} = ' + r2G(R2, 4)) + ' for ' + two + ', so ' + tex(fx(t1, 1) + ' \\times \\dfrac{' + r2G(R2, 4) + '}{' + r2G(R1, 4) + '} = ' + r2Sm(t2, 3)) + ' years. A well that has seen the first peak pass is not yet safe, so its sampling must go on.',
+        meta: { kind: kind, py: t1 + ' * earth.retardation(' + k2 + ', ' + rho + ', ' + n + ') / earth.retardation(' + k1 + ', ' + rho + ', ' + n + ')' } });
+    }
+    if (kind === 'flushing') {
+      const L = r.step(150, 600, 10), W = r.step(60, 260, 10), b = r.step(10, 45, 1), Q = r.step(10, 90, 5), PV = L * W * b * n * 7.48, d = R * PV / (Q * 1440);
+      if (R < 1.2 || W > 0.8 * L || d < 40 || d > 2500) again();
+      r2Same(r2S(R4 * r2K(PV, 4) / (Q * 1440), 3), r2S(d, 3));
+      return num({ prompt: 'A plume of ' + c[0] + ' in an invented aquifer is ' + L + ' ft long, ' + W + ' ft wide and ' + b + ' ft thick. The effective porosity is ' + fx(n, 2) + ' and the dry bulk density ' + fx(rho, 2) + ' g/cm³. ' + cling + '. Wells will pump a steady ' + Q + ' gallons per minute out of the plume while clean water flows in behind. One pore volume of water would clear out a compound that does not cling to the grains, and this one needs ' + tex('R') + ' pore volumes. How long will that take at the least? One cubic foot is 7.48 gallons, and a day has 1,440 minutes. Answer in days, to three significant figures.',
+        answer: d, sf: 3, unit: 'days', hints: ['How many gallons of water are in the pores of the plume?', 'Multiply the pore volume by the retardation factor, ' + r2R + ', and divide by the gallons pumped in a day.'],
+        why: 'The pores hold ' + tex(L + ' \\times ' + W + ' \\times ' + b + ' \\times ' + fx(n, 2) + ' \\times 7.48 = ' + r2Sm(PV, 4)) + ' gallons. With ' + lag + ', ' + tex('\\dfrac{' + r2G(R, 4) + ' \\times ' + r2Sm(PV, 4) + '}{' + Q + ' \\times 1{,}440} = ' + r2Sm(d, 3)) + ' days. Real cleanups take much longer, because the last of the compound comes slowly out of clay lenses and off the grains.',
+        meta: { kind: kind, py: 'earth.retardation(' + kd + ', ' + rho + ', ' + n + ') * (' + L + ' * ' + W + ' * ' + b + ' * ' + n + ') / (' + Q + ' * 1440 / 7.48)' } });
+    }
+    // how old is a spill: one wrong age leaves out the retardation; two of the others leave out the porosity, leave out both, or divide by the retardation
+    const x = 10 * Math.round(r.step(6, 40, 0.5) * 365 * v / R / 10), t = x * R / v / 365, whole = function (q) { return q < 10 ? roundTo(q, 1) : Math.round(q); }, slips = [[t / R, 'Without the retardation the answer would be ']].concat(r.shuffle([[t / n, 'Without the porosity it would be '], [t / R / n, 'Without retardation and porosity it would be '], [t / R / R, 'Dividing by the retardation factor instead of multiplying would give ']]).slice(0, 2));
+    const vals = [whole(t)].concat(slips.map(function (q) { return whole(q[0]); })), old = r.int(0, 1) === 1, sale = Math.round(old ? t / R + (t - t / R) * r.step(0.3, 0.7, 0.05) : t * r.step(1.25, 2, 0.05)), ok = function (q) { return q > sale; };
+    if (R < 1.4 || x < 100 || x > 3000 || Math.min.apply(null, vals) < 1 || sale < 3 || sale > 45 || Math.max.apply(null, vals) > 130 || vals.some(function (q) { return Math.abs(q / sale - 1) < 0.15; }) || !spread(vals, 0.12) || vals.every(ok) || !vals.some(ok)) again();
+    r2Same(whole(x * R4 / (v4 * 365)), vals[0]);
+    const say = function (q) { return (ok(q) ? 'Before the sale, about ' : 'After the sale, about ') + r2N(q, q < 10 ? 1 : 0) + ' years ago'; };
+    return mc(r, { prompt: c[2] + ' in an invented town was sold ' + sale + ' years ago. Now the center of a plume of ' + c[0] + ' has been found ' + r2N(x) + ' ft down the gradient from it. The aquifer has ' + ground + '. ' + cling + '. If the plume comes from a single spill there and nothing has broken it down, when did the spill happen?',
+      right: say(vals[0]), wrong: vals.slice(1).map(say),
+      hints: ['How long did the plume need to get this far? It has moved more slowly than the water.', 'The water moves at ' + tex('Ki/n') + ' and the plume ' + r2R + ' times more slowly.'],
+      why: speed + ' and ' + lag + ', so the plume needed ' + tex('\\dfrac{' + r2T(x) + ' \\times ' + r2G(R, 4) + '}{' + r2G(v, 4) + ' \\times 365} = ' + r2N(vals[0], vals[0] < 10 ? 1 : 0)) + ' years, and the spill came ' + (ok(vals[0]) ? 'before' : 'after') + ' the sale. ' + slips.map(function (q, k) { return q[1] + r2N(vals[k + 1], vals[k + 1] < 10 ? 1 : 0) + ' years.'; }).join(' ') + ' A careful report gives a range, because the conductivity of real ground is never known this well, and leaves the question of who pays to others.',
+      meta: { kind: kind } });
+  };
+
+  // soils for fills: [what it is, water content at its best compaction (%), greatest dry unit weight (lb/ft³), specific gravity of the grains]
+  const r2Soils = [
+    ['silty sand', [9, 12, 0.5], [119, 127, 0.5], [2.65, 2.68, 0.01]],
+    ['sandy clay', [12, 15, 0.5], [112, 119, 0.5], [2.68, 2.71, 0.01]],
+    ['lean clay', [15.5, 19, 0.5], [103, 110, 0.5], [2.70, 2.74, 0.01]],
+    ['gravelly sand', [7, 9, 0.5], [127, 135, 0.5], [2.65, 2.67, 0.01]]
+  ];
+  const r2Fills = ['a road embankment', 'the pad of a warehouse', 'the approach to a bridge', 'a small earth dam'];
+  G['R2-09'] = function (r) {
+    const kind = r.pick(['relative compaction', 'water for the fill', 'borrow pit', 'next step', 'impossible result']), q = r.pick(r2Soils), wo = r.step.apply(null, q[1]), top = r.step.apply(null, q[2]), Gs = r.step.apply(null, q[3]), fill = r.pick(q[0] === 'gravelly sand' ? r2Fills.slice(0, 3) : r2Fills);
+    const full = function (gd, w) { return w / 100 * Gs / (Gs * 62.4 / gd - 1); };                    // share of the voids that water fills
+    if (full(top, wo) > 0.92 || full(top, wo) < 0.7) again();
+    if (kind === 'relative compaction') {
+      const w = roundTo(wo + r.step(-2.5, 2, 0.1), 1), gd = top * r.step(0.88, 1.005, 0.005), V = r.step(0.038, 0.062, 0.0005), W = roundTo(gd * (1 + w / 100) * V, 2), g = roundTo(W / V, 1), dry = roundTo(g / (1 + w / 100), 1), rc = 100 * W / V / (1 + w / 100) / top;
+      if (full(dry, w) > 0.95) again();
+      r2Same(fx(100 * dry / top, 1), fx(rc, 1));
+      return num({ prompt: 'At an invented site ' + q[0] + ' is rolled in layers for ' + fill + ', and a sand-cone test is made on a new layer. The soil taken from the test hole weighs ' + fx(W, 2) + ' pounds, and the hole has a volume of ' + fx(V, 4) + ' cubic feet. The soil has a water content of ' + fx(w, 1) + '%. In the laboratory its greatest dry unit weight is ' + fx(top, 1) + ' pounds per cubic foot. What is the relative compaction of the layer? Answer in percent, to one decimal place.',
+        answer: rc, dp: 1, tol: 0.1, unit: '%', hints: ['The laboratory figure is a dry unit weight. What comes out of the hole is moist.', 'Divide the weight by the volume, take out the water by dividing by ' + tex('1 + w') + ', and compare with the greatest dry unit weight.'],
+        why: 'The moist unit weight is ' + tex(fx(W, 2) + '/' + fx(V, 4) + ' = ' + fx(g, 1)) + ' and the dry one ' + tex(fx(g, 1) + '/' + fx(1 + w / 100, 3) + ' = ' + fx(dry, 1)) + ' pounds per cubic foot, so the relative compaction is ' + tex(fx(dry, 1) + '/' + fx(top, 1) + ' = ' + fx(rc, 1) + '\\%') + '. Comparing the moist unit weight by mistake would give ' + fx(100 * g / top, 1) + '%.',
+        meta: { kind: kind, py: '100 * ' + W + ' / (' + V + ' * (1 + ' + w + ' / 100) * ' + top + ')' } });
+    }
+    if (kind === 'water for the fill') {
+      const w1 = roundTo(wo - r.step(3, 7, 0.1), 1), load = r.step(24000, 48000, 1000), dry = roundTo(load / (1 + w1 / 100), 0), need = roundTo(dry * (wo - w1) / 100, 0), gal = load / (1 + w1 / 100) * (wo - w1) / 100 / 8.34;
+      if (w1 < 2) again();
+      r2Same(r2S(need / 8.34, 3), r2S(gal, 3));
+      return num({ prompt: 'A truck brings ' + r2N(load) + ' pounds of ' + q[0] + ' for ' + fill + ' at an invented site. The soil has a water content of ' + fx(w1, 1) + '% and has to be brought to ' + fx(wo, 1) + '% before it is rolled. How many gallons of water does the load need? Water weighs 8.34 pounds per gallon. Answer to three significant figures.',
+        answer: gal, sf: 3, unit: 'gallons', hints: ['A water content is the weight of the water divided by the weight of the dry soil, not of the whole load.', 'Find the dry weight of the load, then take the difference between the two water contents of it.'],
+        why: 'The load holds ' + tex(r2T(load) + '/' + fx(1 + w1 / 100, 3) + ' = ' + r2T(dry)) + ' pounds of dry soil, which need ' + tex(r2T(dry) + ' \\times ' + fx((wo - w1) / 100, 3) + ' = ' + r2T(need)) + ' pounds of water, or ' + tex(r2T(need) + '/8.34 = ' + r2Sm(gal, 3)) + ' gallons. Taking the percentage of the whole load would give ' + r2S(load * (wo - w1) / 100 / 8.34, 3) + ' gallons.',
+        meta: { kind: kind, py: load + ' / 8.34 * ((100 + ' + wo + ') / (100 + ' + w1 + ') - 1)' } });
+    }
+    if (kind === 'borrow pit') {
+      const rc = r.pick([90, 95, 95, 98]), Vf = r.step(4000, 95000, 500), w = roundTo(wo - r.step(0, 4, 0.5), 1), gb = roundTo(top * r.step(0.76, 0.89, 0.01) * (1 + w / 100), 1), db = roundTo(gb / (1 + w / 100), 1), df = roundTo(top * rc / 100, 1), Vb = Vf * top * rc / 100 * (1 + w / 100) / gb;
+      if (df / db < 1.05) again();
+      r2Same(r2S(Vf * df / db, 3), r2S(Vb, 3));
+      return num({ prompt: 'An invented county builds ' + fill + ' that takes ' + r2N(Vf) + ' cubic yards of ' + q[0] + ', compacted to ' + rc + '% of its greatest dry unit weight of ' + fx(top, 1) + ' pounds per cubic foot. In the borrow pit the same soil has a moist unit weight of ' + fx(gb, 1) + ' pounds per cubic foot and a water content of ' + fx(w, 1) + '%. How many cubic yards must be dug from the pit? Answer to three significant figures.',
+        answer: Vb, sf: 3, unit: 'yd³', hints: ['Rolling squeezes out air and leaves the weight of the dry soil as it was.', 'Set the dry weight taken from the pit equal to the dry weight in the fill: ' + tex('V_1\\gamma_{d1} = V_2\\gamma_{d2}') + '.'],
+        why: 'In the fill the dry unit weight is ' + tex(fx(rc / 100, 2) + ' \\times ' + fx(top, 1) + ' = ' + fx(df, 1)) + ', in the pit ' + tex(fx(gb, 1) + '/' + fx(1 + w / 100, 3) + ' = ' + fx(db, 1)) + ' pounds per cubic foot, so the pit must give ' + tex(r2T(Vf) + ' \\times \\dfrac{' + fx(df, 1) + '}{' + fx(db, 1) + '} = ' + r2Sm(Vb, 3)) + ' cubic yards. Soil shrinks from the pit to the fill, and on the truck it takes up more room than in either.',
+        meta: { kind: kind, py: Vf + ' * ' + rc + ' / 100 * ' + top + ' * (1 + ' + w + ' / 100) / ' + gb } });
+    }
+    if (kind === 'next step') {
+      const c = r.pick(['accept', 'roll', 'dry', 'wet']), lim = r.pick([95, 95, 92]), band = 2, rc0 = c === 'accept' ? lim + r.step(0.8, 4, 0.1) : lim - r.step(1.5, 5, 0.1), w = roundTo(c === 'wet' ? wo - r.step(2.8, 5, 0.1) : c === 'dry' ? wo + r.step(2.8, 5, 0.1) : wo + r.step(-1.4, 1.4, 0.1), 1), g = roundTo(top * rc0 / 100 * (1 + w / 100), 1), dry = roundTo(g / (1 + w / 100), 1), rc = 100 * dry / top;
+      // the moist unit weight looks good enough in every case: that is the trap
+      if (full(dry, w) > 0.96 || w < 2 || 100 * g / top < lim + 0.5 || Math.abs(rc - lim) < 0.7 || (c === 'accept') !== (rc >= lim)) again();
+      const acts = { accept: 'Accept the layer and place the next one', roll: 'Roll the layer again at the water content it has', dry: 'Loosen the layer, let it dry, and roll it again', wet: 'Loosen the layer, mix in water, and roll it again' };
+      return mc(r, { prompt: 'You inspect the ' + q[0] + ' that is rolled in layers for ' + fill + ' at an invented site. The contract asks that each layer reach at least ' + lim + '% of the greatest dry unit weight, at a water content within ' + band + ' percentage points of the best one. In the laboratory the greatest dry unit weight is ' + fx(top, 1) + ' pounds per cubic foot, at a water content of ' + fx(wo, 1) + '%. A test of the new layer gives a moist unit weight of ' + fx(g, 1) + ' pounds per cubic foot and a water content of ' + fx(w, 1) + '%. What should be done next?',
+        right: acts[c], wrong: ['accept', 'roll', 'dry', 'wet'].filter(function (k) { return k !== c; }).map(function (k) { return acts[k]; }),
+        hints: ['Two limits have to be met. Compare dry unit weight with dry unit weight.', 'The dry unit weight is ' + tex('\\gamma/(1 + w)') + '. Divide it by the greatest dry unit weight, then look at the water content.'],
+        why: tex('\\gamma_d = ' + fx(g, 1) + '/' + fx(1 + w / 100, 3) + ' = ' + fx(dry, 1)) + ' pounds per cubic foot, which is ' + tex(fx(dry, 1) + '/' + fx(top, 1) + ' = ' + fx(rc, 1) + '\\%') + ' of the greatest one, and the water content is ' + (w === wo ? 'just the best one. ' : fx(Math.abs(w - wo), 1) + ' points ' + (w > wo ? 'above' : 'below') + ' the best one. ') +
+          { accept: 'Both limits are met.', roll: 'The layer is too loose, but its water is right, so more passes of the roller can bring it up. The moist unit weight alone would have passed it.', dry: 'The layer is too loose and too wet. Rolling it as it is only squeezes the water in its pores.', wet: 'The layer is too loose and too dry. Without water the grains do not slide into place, however often it is rolled.' }[c],
+        meta: { kind: kind } });
+    }
+    // four field results: one has more water than its voids can hold; the others are dense and dry, close to the laboratory's best, wet but loose, or loose and dry
+    const row = function (w, gd) { const x = { w: roundTo(w, 1), d: roundTo(gd, 1) }; x.S = 100 * full(x.d, x.w); return x; }, at = function (w, S) { return 62.4 * Gs / (1 + w / 100 * Gs / S); };
+    const d0 = top * r.step(0.94, 1.01, 0.005), w0 = 100 * r.step(1.08, 1.24, 0.02) * (62.4 / d0 - 1 / Gs), w2 = w0 + r.step(0.7, 2.6, 0.1);
+    const others = r.shuffle([row(wo - r.step(1, 3, 0.1), top * r.step(1, 1.03, 0.005)), row(wo + r.step(-0.8, 0.8, 0.1), top * r.step(0.96, 1, 0.005)), row(w2, at(w2, r.step(0.8, 0.92, 0.02))), row(wo - r.step(1, 4, 0.1), top * r.step(0.82, 0.9, 0.005))]).slice(0, 3), four = [row(w0, d0)].concat(others);
+    if (four[0].S < 106 || others.some(function (x) { return x.S > 95 || x.w < 2; }) || !spread(four.map(function (x) { return x.d; }), 0.008) || !spread(four.map(function (x) { return x.w; }), 0.03)) again();
+    const say = function (x) { return 'Dry unit weight ' + fx(x.d, 1) + ' pounds per cubic foot, water content ' + fx(x.w, 1) + '%'; }, most = function (x) { return 62.4 * Gs / (1 + x.w / 100 * Gs); };
+    return mc(r, { prompt: 'You review four compaction tests made at an invented site, where ' + q[0] + ' is rolled in layers for ' + fill + '. The grains have a specific gravity of ' + fx(Gs, 2) + ', and water weighs 62.4 pounds per cubic foot. One of the results cannot be right, because the soil would need more room for its water than it has. Which one?',
+      right: say(four[0]), wrong: others.map(say),
+      hints: ['At a given water content a soil is as heavy as it can be when no air is left in it.', 'With no air left the dry unit weight is ' + tex('\\dfrac{62.4\\,G_s}{1 + wG_s}') + '. No test can give more than that.'],
+      why: 'At ' + fx(four[0].w, 1) + '% water no soil with these grains can be heavier than ' + tex('\\dfrac{62.4 \\times ' + fx(Gs, 2) + '}{1 + ' + fx(four[0].w / 100, 3) + ' \\times ' + fx(Gs, 2) + '} = ' + fx(most(four[0]), 1)) + ' pounds per cubic foot dry, and the report says ' + fx(four[0].d, 1) + '. The other three stay below their limits: ' + others.map(function (x) { return fx(x.d, 1) + ' against ' + fx(most(x), 1); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + '. The test has to be repeated before anyone relies on it.',
+      meta: { kind: kind } });
+  };
+
+  // veins mined with waste: [the metal, unit of the grade, grade of the vein, cutoff grades, decimals of a grade, decimals of a cutoff]
+  const r2Veins = [
+    ['gold', 'ounces per ton', [0.32, 0.95, 0.01], [0.12, 0.15, 0.18, 0.20], 2, 2],
+    ['silver', 'ounces per ton', [12, 34, 0.5], [6, 7, 8, 9], 1, 0],
+    ['copper', '%', [3.2, 8.5, 0.1], [1.4, 1.6, 1.8, 2.0], 1, 1]
+  ];
+  G['R2-11'] = function (r) {
+    const kind = r.pick(['diluted grade', 'metal in a block', 'drill hole', 'thinnest vein', 'which block pays']), m = r.pick(r2Veins), unit = m[1] === '%' ? '%' : ' ' + m[1], pc = m[1] === '%' ? '%' : '', metal = (pc ? ' ' : ' of ') + m[0];
+    if (kind === 'diluted grade') {
+      const g = r.step.apply(null, m[2]), w = r.step(1.2, 3.8, 0.1), W = roundTo(w + r.step(0.8, 3, 0.1), 1), low = r.int(0, 1) === 1 ? roundTo(g * r.pick([0.02, 0.04, 0.06]), 2) : 0, d = (g * w + low * (W - w)) / W;
+      if (W < 3.5 || W > 6 || (low > 0 && low < 0.01)) again();
+      return num({ prompt: 'In an invented mine a vein ' + fx(w, 1) + ' ft wide has a grade of ' + fx(g, m[4]) + unit + metal + '. The miners need an opening ' + fx(W, 1) + ' ft wide, so wall rock comes out with the vein. The wall rock weighs as much per cubic foot as the vein and ' + (low ? 'has a grade of ' + fx(low, 2) + unit : 'holds no ' + m[0]) + '. What is the grade of the rock that goes to the mill? Answer in ' + (m[1] === '%' ? 'percent' : m[1]) + ', to three significant figures.',
+        answer: d, sf: 3, unit: m[1] === '%' ? '%' : 'oz/ton', hints: ['The metal does not change much, but the rock that carries it does.', 'Weight each grade by its width and divide by the whole width.'],
+        why: tex('\\dfrac{' + fx(w, 1) + ' \\times ' + fx(g, m[4]) + (low ? ' + ' + fx(W - w, 1) + ' \\times ' + fx(low, 2) : '') + '}{' + fx(W, 1) + '} = ' + sg(d, 3)) + unit + (m[1] === '%' ? '' : ', or about ' + r2S(d * 34.2857, 2) + ' g per tonne') + '. Waste makes up ' + fx(100 * (W - w) / W, 0) + '% of the rock that is mined, so a report that quotes the grade of the vein alone promises too much.',
+        meta: { kind: kind, py: g + ' - (' + g + ' - ' + low + ') * (1 - ' + w + ' / ' + W + ')' } });
+    }
+    if (kind === 'metal in a block') {
+      const L = r.step(180, 900, 20), H = r.step(100, 420, 10), w = r.step(3.5, 8, 0.1), f = r.step(10.5, 12.5, 0.1), d = m[0] === 'copper' ? r.step(1.6, 4.5, 0.1) : m[0] === 'silver' ? r.step(7, 18, 0.5) : r.step(0.16, 0.48, 0.01), out = r.step(75, 92, 1), rec = r.step(84, 95, 1), tons = r2K(L * H * w / f, 4), mined = r2K(tons * out / 100, 4), part = (m[1] === '%' ? d / 100 : d) * rec / 100, met = L * H * w / f * out / 100 * part, u = m[1] === '%' ? 'tons' : 'ounces';
+      r2Same(r2S(mined * part, 3), r2S(met, 3));
+      return num({ prompt: 'A block of ore in an invented vein measures ' + L + ' ft along the strike and ' + H + ' ft down the dip. It will be mined ' + fx(w, 1) + ' ft wide, and at that width, waste included, its grade is ' + fx(d, m[4]) + unit + metal + '. One ton of the rock takes up ' + fx(f, 1) + ' cubic feet. Pillars must stay to hold the roof, so ' + out + '% of the block can be mined, and the mill recovers ' + rec + '% of the ' + m[0] + '. How many ' + u + ' of ' + m[0] + ' will the block yield? Answer to three significant figures.',
+        answer: met, sf: 3, unit: u, hints: ['Go from volume to tons, from tons in the ground to tons mined, and from there to metal.', 'Divide the volume by the cubic feet in a ton. Then multiply by the grade and by the two shares, mining and milling.'],
+        why: 'The block holds ' + tex('\\dfrac{' + L + ' \\times ' + H + ' \\times ' + fx(w, 1) + '}{' + fx(f, 1) + '} = ' + r2Sm(tons, 4)) + ' tons, of which ' + tex(r2Sm(tons, 4) + ' \\times ' + fx(out / 100, 2) + ' = ' + r2Sm(mined, 4)) + ' are mined. They yield ' + tex(r2Sm(mined, 4) + ' \\times ' + (m[1] === '%' ? fx(d / 100, 3) : fx(d, m[4])) + ' \\times ' + fx(rec / 100, 2) + ' = ' + r2Sm(met, 3)) + ' ' + u + ' of ' + m[0] + '. The estimate for the ground, before pillars and milling, would be ' + r2S(met / (out * rec / 1e4), 3) + ' ' + u + ', and a report must say which of the two it gives.',
+        meta: { kind: kind, py: L + ' * ' + H + ' * ' + w + ' * ' + d + (m[1] === '%' ? ' / 100' : '') + ' * ' + out + ' * ' + rec + ' / (1e4 * ' + f + ')' } });
+    }
+    if (kind === 'drill hole') {
+      const hi = r.step.apply(null, m[2]), at = [r.step(140, 720, 0.5)], len = [r.step(2, 6, 0.5), r.step(1, 3, 0.5), r.step(3, 8, 0.5)], g = r.shuffle([roundTo(hi, m[4]), roundTo(hi * r.step(0.3, 0.5, 0.05), m[4]), roundTo(hi * r.step(0.04, 0.15, 0.01), m[4])]);
+      len.forEach(function (x, k) { at.push(at[k] + x); });
+      const all = at[3] - at[0], sum = len.reduce(function (q, x, k) { return q + x * g[k]; }, 0), mean = sum / all, plain = (g[0] + g[1] + g[2]) / 3;
+      if (g.some(function (x) { return x <= 0; }) || Math.abs(plain / mean - 1) < 0.08) again();
+      const piece = function (k) { return fx(g[k], m[4]) + unit + ' from ' + fx(at[k], 1) + ' to ' + fx(at[k + 1], 1) + ' ft'; };
+      return num({ prompt: 'A drill hole crosses an invented vein at a right angle. The laboratory reports the ' + m[0] + ' in three pieces of core: ' + piece(0) + ', ' + piece(1) + ' and ' + piece(2) + '. All three weigh the same per cubic foot. What is the mean grade from ' + fx(at[0], 1) + ' to ' + fx(at[3], 1) + ' ft? Answer in ' + (m[1] === '%' ? 'percent' : m[1]) + ', to three significant figures.',
+        answer: mean, sf: 3, unit: m[1] === '%' ? '%' : 'oz/ton', hints: ['The three pieces are not equally long. Should they count equally?', 'Multiply each grade by the length of its piece, add up, and divide by the whole length.'],
+        why: tex('\\dfrac{' + len.map(function (x, k) { return fx(x, 1) + ' \\times ' + fx(g[k], m[4]); }).join(' + ') + '}{' + fx(all, 1) + '} = ' + sg(mean, 3)) + unit + '. Counting the three pieces alike would give ' + sg(plain, 3) + pc + ', which is too ' + (plain > mean ? 'high, because on the whole the longer pieces are the poorer ones.' : 'low, because on the whole the longer pieces are the richer ones.'),
+        meta: { kind: kind, py: 'sum(a * b for a, b in zip((' + len.join(', ') + '), (' + g.join(', ') + '))) / (' + at[3] + ' - ' + at[0] + ')' } });
+    }
+    const cut = r.pick(m[3]), W = r.step(3.5, 5, 0.5);
+    if (kind === 'thinnest vein') {
+      const g = r.step.apply(null, m[2]), w = cut * W / g;
+      if (r.int(0, 1)) {
+        if (w < 0.5 || w > 0.75 * W) again();
+        return num({ prompt: 'An invented mine sends rock to the mill only if it holds at least ' + fx(cut, m[5]) + unit + metal + '. No opening can be less than ' + fx(W, 1) + ' ft wide, and the wall rock holds no ' + m[0] + ' and weighs as much per cubic foot as the vein. One vein has a grade of ' + fx(g, m[4]) + unit + '. How thin can it become before the rock from the opening is no longer worth milling? Answer in feet, to two decimal places.',
+          answer: w, dp: 2, tol: 0.01, unit: 'ft', hints: ['All the metal in the opening comes from the vein, however wide the opening is.', 'Grade times width is the same for the vein alone and for the whole opening. Set the grade of the opening equal to the cutoff.'],
+          why: tex('w = \\dfrac{' + fx(cut, m[5]) + ' \\times ' + fx(W, 1) + '}{' + fx(g, m[4]) + '} = ' + fx(w, 2)) + ' ft. The product of grade and width, here ' + sg(cut * W, 3) + ', is what a geologist compares from place to place along a narrow vein.',
+          meta: { kind: kind, py: 'earth.solve(lambda w: w / ' + W + ' * ' + g + ' - ' + cut + ', 0, ' + W + ')' } });
+      }
+      const t = r.step(0.8, 2.8, 0.1), need = cut * W / t;
+      if (need < m[2][0] * 0.5 || need > m[2][1] || t > 0.75 * W) again();
+      return num({ prompt: 'An invented mine sends rock to the mill only if it holds at least ' + fx(cut, m[5]) + unit + metal + '. No opening can be less than ' + fx(W, 1) + ' ft wide, and the wall rock holds no ' + m[0] + ' and weighs as much per cubic foot as the vein. In a new part of the mine the vein is only ' + fx(t, 1) + ' ft wide. What grade must it have at least for the rock from the opening to be worth milling? Answer in ' + (m[1] === '%' ? 'percent' : m[1]) + ', to three significant figures.',
+        answer: need, sf: 3, unit: m[1] === '%' ? '%' : 'oz/ton', hints: ['Waste from the walls thins out the metal of the vein.', 'Grade times width is the same for the vein alone and for the whole opening.'],
+        why: tex('g = \\dfrac{' + fx(cut, m[5]) + ' \\times ' + fx(W, 1) + '}{' + fx(t, 1) + '} = ' + sg(need, 3)) + unit + ', ' + fx(need / cut, 1) + ' times the cutoff grade. Comparing the grade of a narrow vein straight with the cutoff is a common and costly mistake.',
+        meta: { kind: kind, py: cut + ' / (' + t + ' / ' + W + ')' } });
+    }
+    // four blocks. The one that pays is a vein of middling width and grade, or a wide one of low grade that needs no waste; the others are rich but thin,
+    // good enough only before the waste is counted, and either wide but too poor or once more spoiled by waste
+    const B = function (w, g) { return { w: roundTo(w, 1), g: roundTo(g, m[4]) }; }, plain = r.int(0, 1) === 1, mid = r.step(2, 3, 0.1), thin = r.step(0.5, 1, 0.1), some = r.step(1.4, 2.6, 0.1), more = r.step(2, 3.2, 0.1), spoil = function (w) { return B(w, cut * W / w * r.step(0.68, 0.86, 0.02)); };
+    const four = plain ? [B(W + r.step(0.3, 2.4, 0.1), cut * r.step(1.1, 1.4, 0.05)), B(thin, cut * W / thin * r.step(0.6, 0.84, 0.03)), spoil(more), spoil(some)] :
+      [B(mid, cut * W / mid * r.step(1.12, 1.45, 0.03)), B(thin, cut * W / thin * r.step(0.6, 0.84, 0.03)), B(W + r.step(-0.4, 1.8, 0.1), cut * r.step(0.55, 0.85, 0.05)), spoil(some)], grade = four.map(function (x) { return x.g * x.w / Math.max(W, x.w); });
+    if (grade[0] < 1.07 * cut || grade.slice(1).some(function (x) { return x > 0.92 * cut; }) || Math.max(four[0].g, four[2].g, four[3].g) > 0.95 * four[1].g || four[3].g < 1.12 * cut || (plain && four[2].g < 1.12 * cut) || !spread(four.map(function (x) { return x.w; }), 0.04) || !spread(four.map(function (x) { return x.g; }), 0.03) || four[1].g > m[2][1] * 1.4) again();
+    const say = function (x) { return fx(x.w, 1) + ' ft wide with ' + fx(x.g, m[4]) + unit; };
+    return mc(r, { prompt: 'In an invented mine the vein has been sampled in four blocks. Rock is worth milling if it holds at least ' + fx(cut, m[5]) + unit + metal + ' as it comes out of the mine. No opening can be less than ' + fx(W, 1) + ' ft wide, a wider vein is mined at its own width, and the wall rock holds no ' + m[0] + ' and weighs as much per cubic foot as the vein. The choices give the width and the grade of the vein in each block. Which block is worth mining?',
+      right: say(four[0]), wrong: four.slice(1).map(say),
+      hints: ['What counts is the grade of everything that comes out of the opening.', 'Where the vein is narrower than the opening, multiply its grade by its width and divide by the width of the opening. Then compare with the cutoff.'],
+      why: (plain ? 'The vein ' + fx(four[0].w, 1) + ' ft wide is mined without waste, so its rock keeps the grade of ' + fx(four[0].g, m[4]) + unit + ', which is above ' + fx(cut, m[5]) + pc + '. ' : tex('\\dfrac{' + fx(four[0].g, m[4]) + ' \\times ' + fx(four[0].w, 1) + '}{' + fx(W, 1) + '} = ' + sg(grade[0], 3)) + unit + ', which is above ' + fx(cut, m[5]) + pc + '. ') + 'The richest vein is so thin that the rock from its opening would hold only ' + sg(grade[1], 2) + unit + '. ' + (plain ? 'Once the waste is counted, the ones with ' + fx(four[2].g, m[4]) + pc + ' and ' + fx(four[3].g, m[4]) + pc + ' fall to ' + sg(grade[2], 2) + pc + ' and ' + sg(grade[3], 2) + pc + '.' : 'The one with ' + fx(four[3].g, m[4]) + pc + ' falls to ' + sg(grade[3], 2) + pc + ' once the waste is counted, and the one ' + fx(four[2].w, 1) + ' ft wide has too little ' + m[0] + ' in the first place.'),
       meta: { kind: kind } });
   };
 
@@ -5478,11 +6971,15 @@
   const s11T = function (x, d) { return s11N(x, d).replace(/,/g, '{,}'); };
   const s11S = function (x, n) { const e = parts(x, n)[1], d = Math.max(0, n - 1 - e), k = Math.pow(10, Math.max(0, e - n + 1)); return s11N(k * roundTo(x / k, d), d); };
   const s11Sm = function (x, n) { return s11S(x, n).replace(/,/g, '{,}'); };
-  // the decimals of a range [lowest, highest, step]; a blank of a worksheet, thrown away when its value stands on the edge between two roundings
+  // a number rounded to n figures; a draw is dropped when the sum as printed, step by step, would end on another figure than the exact one
+  const s11K = function (x, n) { const p = parts(x, n); return Number(p[0] + 'e' + p[1]); };
+  const s11Same = function (shown, exact) { if (shown !== exact) again(); };
+  const s11Add = function (a) { return a.reduce(function (s, x) { return s + x; }, 0); };
+  // the decimals of a range [lowest, highest, step]; a blank of a worksheet: one graded within half a unit must not stand on the edge between two roundings
   const s11Dec = function (q) { return (String(q[2]).split('.')[1] || '').length; };
   const s11Cell = function (v, dp, tol) {
     const u = Math.abs(v) * Math.pow(10, dp);
-    if (Math.abs(u - Math.floor(u) - 0.5) < 0.08) again();
+    if (!tol && Math.abs(u - Math.floor(u) - 0.5) < 0.08) again();
     return { v: v, dp: dp, tol: tol || (dp === 0 ? 0.5 : half(dp)) };
   };
 
@@ -5502,7 +6999,7 @@
   const s11Cuts = [
     ['copper', [0.20, 0.25, 0.30], [0.15, 0.20, 0.25], [60, 240, 10], [50, 260, 10], [0.12, 0.38, 0.01], 2],
     ['nickel', [0.80, 0.90, 1.00], [0.30, 0.40, 0.50], [30, 140, 10], [30, 160, 10], [0.15, 0.45, 0.01], 2],
-    ['zinc', [2, 2.5, 3], [2, 2.5, 3], [8, 40, 1], [7, 44, 1], [1.5, 4.8, 0.1], 1]
+    ['zinc', [2, 2.5, 3], [2, 2.5, 3], [8, 40, 1], [10, 44, 1], [1.5, 4.8, 0.1], 1]
   ];
 
   G['S11-01'] = function (r) {
@@ -5522,21 +7019,23 @@
     if (kind === 'stripping ratio') {
       if (r.int(0, 1)) {
         const p = r.pick(s11Pits), dOre = r.step.apply(null, p[1]), dw = r.step.apply(null, p[2]), Vo = r.int(6, 40), all = Vo + Math.round(Vo * r.step(0.9, 4.6, 0.1)), waste = roundTo((all - Vo) * dw, 1), ore = roundTo(Vo * dOre, 1), R = waste / ore, byVol = (all - Vo) / Vo;
-        return num({ prompt: 'The plan of an invented open pit takes out ' + all + ' million m³ of rock in all, of which ' + Vo + ' million m³ are ' + p[0] + '. The ore has a density of ' + fx(dOre, 1) + ' t/m³ and the waste rock ' + fx(dw, 1) + ' t/m³. What is the stripping ratio, in tonnes of waste for each tonne of ore? Answer to two decimal places.',
-          answer: R, dp: 2, unit: 't/t', hints: ['The ratio compares masses, and only the rock that is not ore counts as waste.', 'Find the volume of the waste, turn both volumes into tonnes, and divide.'],
-          why: 'The waste is ' + tex('(' + all + ' - ' + Vo + ') \\times ' + fx(dw, 1) + ' = ' + fx(waste, 1)) + ' million t and the ore ' + tex(Vo + ' \\times ' + fx(dOre, 1) + ' = ' + fx(ore, 1)) + ' million t, so the ratio is ' + tex(fx(waste, 1) + '/' + fx(ore, 1) + ' = ' + fx(R, 2)) + '. In cubic meters it would look higher, ' + fx(byVol, 2) + ', because the ore is the heavier rock.',
+        return num({ prompt: 'The plan of an invented open pit takes out ' + all + ' million m³ of rock in all, of which ' + Vo + ' million m³ are ' + p[0] + '. The ore has a density of ' + fx(dOre, 1) + ' t/m³ and the waste rock ' + fx(dw, 1) + ' t/m³. What is the stripping ratio, in tonnes of waste for each tonne of ore? Answer to three significant figures.',
+          answer: R, sf: 3, unit: 't/t', hints: ['The ratio compares masses, and only the rock that is not ore counts as waste.', 'Find the volume of the waste, turn both volumes into tonnes, and divide.'],
+          why: 'The waste is ' + tex('(' + all + ' - ' + Vo + ') \\times ' + fx(dw, 1) + ' = ' + fx(waste, 1)) + ' million t and the ore ' + tex(Vo + ' \\times ' + fx(dOre, 1) + ' = ' + fx(ore, 1)) + ' million t, so the ratio is ' + tex(fx(waste, 1) + '/' + fx(ore, 1) + ' = ' + sg(R, 3)) + '. In cubic meters it would look higher, ' + sg(byVol, 3) + ', because the ore is the heavier rock.',
           meta: { kind: kind, py: '(' + all + ' / ' + Vo + ' - 1) / (' + dOre + ' / ' + dw + ')' } });
       }
-      const b = r.pick(s11Beds), t = r.step.apply(null, b[1]), d = r.step.apply(null, b[2]), H = r.step.apply(null, b[3]), rec = r.step(85, 95, 1), R = H / (t * d * rec / 100);
+      const b = r.pick(s11Beds), t = r.step.apply(null, b[1]), d = r.step.apply(null, b[2]), H = r.step.apply(null, b[3]), rec = r.step(85, 95, 1), won = roundTo(t * d * rec / 100, 3), R = H / (t * d * rec / 100);
       if (R < 1.2 || R > 12) again();
-      return num({ prompt: 'On an invented plain a level bed of ' + b[0] + ' ' + fx(t, 1) + ' m thick lies under ' + H + ' m of ' + b[4] + '. The bed has a density of ' + fx(d, 2) + ' t/m³, and a surface mine gets ' + rec + '% of it out. How many cubic meters of overburden must be moved for each tonne of ' + b[0] + ' mined? Answer to two decimal places.',
-        answer: R, dp: 2, tol: 0.01, unit: 'm³/t', hints: ['Look at one square meter of the plain. How much overburden stands on it, and how many tonnes of the bed lie under it?', 'Divide the thickness of the overburden by the thickness of the bed times its density times the share that is dug out.'],
-        why: 'Under each square meter lie ' + tex(fx(t, 1) + ' \\times ' + fx(d, 2) + ' \\times ' + fx(rec / 100, 2) + ' = ' + fx(t * d * rec / 100, 3)) + ' t that the mine gets out, below ' + H + ' m³ of overburden, so the ratio is ' + tex(H + '/' + fx(t * d * rec / 100, 3) + ' = ' + fx(R, 2)) + ' m³ for each tonne. ' + (rec < 91 ? 'Every tonne left behind raises the ratio for the rest.' : 'Where the bed thins and the cover stays the same, the ratio climbs.'),
+      s11Same(sg(H / won, 3), sg(R, 3));
+      return num({ prompt: 'On an invented plain a level bed of ' + b[0] + ' ' + fx(t, 1) + ' m thick lies under ' + H + ' m of ' + b[4] + '. The bed has a density of ' + fx(d, 2) + ' t/m³, and a surface mine gets ' + rec + '% of it out. How many cubic meters of overburden must be moved for each tonne of ' + b[0] + ' mined? Answer to three significant figures.',
+        answer: R, sf: 3, unit: 'm³/t', hints: ['Look at one square meter of the plain. How much overburden stands on it, and how many tonnes of the bed lie under it?', 'Divide the thickness of the overburden by the thickness of the bed times its density times the share that is dug out.'],
+        why: 'Under each square meter lie ' + tex(fx(t, 1) + ' \\times ' + fx(d, 2) + ' \\times ' + fx(rec / 100, 2) + ' = ' + fx(won, 3)) + ' t that the mine gets out, below ' + H + ' m³ of overburden, so the ratio is ' + tex(H + '/' + fx(won, 3) + ' = ' + sg(R, 3)) + ' m³ for each tonne. ' + (rec < 91 ? 'Every tonne left behind raises the ratio for the rest.' : 'Where the bed thins and the cover stays the same, the ratio climbs.'),
         meta: { kind: kind, py: H + ' * 100 / ' + rec + ' / ' + d + ' / ' + t } });
     }
     if (kind === 'end of the pit') {
-      const b = r.pick(s11Beds), t = r.step.apply(null, b[1]), d = r.step.apply(null, b[2]), dip = b[0] === 'phosphate rock' ? r.step(1, 2, 0.1) : r.step(1.5, 6, 0.5), lim = b[0] === 'phosphate rock' ? r.step(1.5, 3, 0.5) : r.step(4, 12, 0.5), one = t * d, H = lim * one, x = H / Math.tan(E().rad(dip)), ten = function (v) { return 10 * roundTo(v / 10, 0); };
-      if (H > (b[0] === 'phosphate rock' ? 28 : 90) || H < 8 || x < 150 || x > 2600 || ten(roundTo(H, 1) / Math.tan(E().rad(dip))) !== ten(x)) again();
+      const b = r.pick(s11Beds), t = r.step.apply(null, b[1]), d = r.step.apply(null, b[2]), dip = b[0] === 'phosphate rock' ? r.step(1, 2, 0.1) : r.step(1.5, 6, 0.5), lim = b[0] === 'phosphate rock' ? r.step(1.5, 3, 0.5) : r.step(4, 12, 0.5), one = roundTo(t * d, 2), H = roundTo(lim * one, 1), x = lim * t * d / Math.tan(E().rad(dip)), ten = function (v) { return 10 * roundTo(v / 10, 0); };
+      if (H > (b[0] === 'phosphate rock' ? 28 : 90) || H < 8 || x < 150 || x > 2600) again();
+      s11Same(ten(H / Math.tan(E().rad(dip))), ten(x));
       return num({ prompt: 'An invented bed of ' + b[0] + ' crops out at the edge of a level plain and dips ' + fx(dip, 1) + '° under it. Measured straight down, the bed is ' + fx(t, 1) + ' m thick. It has a density of ' + fx(d, 2) + ' t/m³, and all of it can be dug out. A mine follows it down the dip and stops where one more tonne of ' + b[0] + ' would mean moving more than ' + fx(lim, 1) + ' m³ of overburden. Take its last wall as vertical. How far from the outcrop does the mine end? Answer in meters, to the nearest 10 m.',
         answer: x, near: 10, unit: 'm', hints: ['How much overburden can lie on the bed at the end of the mine? Look at one square meter there.', 'One square meter of the bed holds its thickness times its density in tonnes. The overburden is ' + tex('x\\tan\\delta') + ' thick at a distance ' + tex('x') + ' from the outcrop.'],
         why: 'One square meter of the bed holds ' + tex(fx(t, 1) + ' \\times ' + fx(d, 2) + ' = ' + fx(one, 2)) + ' t, so the overburden may be ' + tex(fx(lim, 1) + ' \\times ' + fx(one, 2) + ' = ' + fx(H, 1)) + ' m thick, and ' + tex('x = \\dfrac{' + fx(H, 1) + '}{\\tan ' + fx(dip, 1) + '^\\circ} = ' + s11T(ten(x))) + ' m. The mine as a whole moves only half as much for each tonne, because the overburden thins to nothing at the outcrop.',
@@ -5554,16 +7053,18 @@
           '%. The higher cutoff gives up ' + fx(100 * Mb / M1, 0) + '% of the metal and spares the mill ' + fx(100 * Tb / T1, 0) + '% of the rock.',
         meta: { kind: kind, py: '(lambda T, g, U, h: [T * g / 0.1, U * h / 0.1, T - U, (T * g - U * h) / (T - U), (T * g - U * h) / 0.1])(' + [T1, g1, T2, g2].join(', ') + ')' } });
     }
-    // the winner comes first; then the largest body, the richest one, and the one with the most metal in the ground, half of which the mill loses
-    const q = r.pick([['copper', 1, 1, 2], ['nickel', 0.5, 1.5, 2], ['zinc', 0.35, 6, 1]]), body = function (T, g, rec) { return { T: Math.max(2, Math.round(T * q[1])), g: roundTo(g * q[2], q[3]), rec: rec }; }, T0 = r.int(36, 90), g0 = r.step(0.70, 1.15, 0.01), k = r.step(1.1, 1.6, 0.05);
-    const four = [body(T0, g0, r.int(85, 92)), body(T0 * r.step(2, 3.2, 0.1), g0 * r.step(0.24, 0.38, 0.01), r.int(83, 90)), body(T0 * r.step(0.16, 0.3, 0.01), g0 * r.step(2.2, 3.2, 0.1), r.int(87, 93)), body(T0 * k, g0 * r.step(1.12, 1.4, 0.02) / k, r.int(44, 60))];
-    const held = four.map(function (x) { return 10 * x.T * x.g; }), out = four.map(function (x, i) { return held[i] * x.rec / 100; }), w = four[0], big = four[1], rich = four[2], lost = four[3];
-    if (out.slice(1).some(function (x) { return x > 0.86 * out[0] || x < 0.4 * out[0]; }) || held[3] < 1.05 * held[0] || held[1] > 0.97 * held[3] || held[2] > 0.97 * held[3] || lost.T > 0.85 * big.T || lost.g > 0.85 * rich.g) again();
-    const say = function (x) { return s11N(x.T) + ' million tonnes at ' + fx(x.g, q[3]) + '% ' + q[0] + ', with ' + x.rec + '% recovered'; };
+    // a body between the others, the largest one, the richest one, and one with the most metal in the ground, half of which the mill loses. Any of the first three
+    // may yield the most; when the one between loses, it has the best recovery
+    const q = r.pick([['copper', 1, 1, 2, 3.6], ['nickel', 0.5, 1.25, 2, 4], ['zinc', 0.35, 5, 1, 16]]), win = r.int(0, 2), body = function (T, g, rec) { return { T: Math.max(2, Math.round(T * q[1])), g: roundTo(g * q[2], q[3]), rec: rec }; }, T0 = r.int(36, 90), g0 = r.step(0.70, 1.15, 0.01), k = r.pick([r.step(0.6, 0.85, 0.05), r.step(1.15, 1.6, 0.05)]);
+    const four = [body(T0, g0, win === 0 ? r.int(85, 92) : r.int(94, 97)), body(T0 * r.step(2, 3.2, 0.1), g0 * (win === 1 ? r.step(0.5, 0.7, 0.01) : r.step(0.24, 0.38, 0.01)), r.int(83, 90)), body(T0 * [r.step(0.17, 0.3, 0.01), r.step(0.24, 0.42, 0.01), r.step(0.46, 0.66, 0.01)][win], g0 * r.step(2.2, 3.2, 0.1), r.int(87, 93))];
+    const w = four[win], big = four[1], rich = four[2], lost = body(T0 * k, w.T * w.g / (q[1] * q[2] * T0) * r.step(1.12, 1.4, 0.02) / k, r.int(44, 60)), all = four.concat([lost]), held = all.map(function (x) { return 10 * x.T * x.g; }), out = all.map(function (x, i) { return held[i] * x.rec / 100; });
+    if (out.some(function (x, i) { return i !== win && (x > 0.86 * out[win] || x < 0.4 * out[win]); }) || held[3] < 1.05 * Math.max(held[0], held[1], held[2]) || lost.T > 0.85 * big.T || lost.g > 0.9 * rich.g || rich.g > q[4]) again();
+    const say = function (x) { return s11N(x.T) + ' million tonnes at ' + fx(x.g, q[3]) + '% ' + q[0] + ', with ' + x.rec + '% recovered'; }, about = function (i) { return 'about ' + s11S(out[i], 2) + ' thousand'; };
+    const one = win === 1 ? 'The richest deposit yields ' + about(2) + ' because it is small' : 'The largest deposit yields ' + about(1) + ' because its grade is low', two = win === 0 ? 'the richest ' + about(2) + ' because it is small' : 'the one with the best recovery, ' + four[0].rec + '%, ' + about(0);
     return mc(r, { prompt: 'Four invented ' + q[0] + ' deposits have been drilled and tested. For each, the choices give the tonnage, the mean grade and the share of the ' + q[0] + ' that a mill can recover from its ore. If each deposit were mined out completely, which one would yield the most ' + q[0] + '?',
-      right: say(w), wrong: [say(big), say(rich), say(lost)],
+      right: say(w), wrong: all.filter(function (x) { return x !== w; }).map(say),
       hints: ['Tonnage, grade and recovery all count. None of them decides alone.', 'Multiply the three numbers for each deposit and compare the products.'],
-      why: tex(s11T(1000 * w.T) + ' \\times ' + fx(w.g / 100, q[3] + 2) + ' \\times ' + fx(w.rec / 100, 2) + ' = ' + s11Sm(out[0], 2)) + ' thousand tonnes. The largest deposit yields about ' + s11S(out[1], 2) + ' thousand because its grade is low, and the richest about ' + s11S(out[2], 2) + ' thousand because it is small. The one with ' + lost.rec + '% recovery has the most ' + q[0] + ' in the ground, ' + s11S(held[3], 2) + ' thousand tonnes, but gives up only about ' + s11S(out[3], 2) + ' thousand.',
+      why: tex(s11T(1000 * w.T) + ' \\times ' + fx(w.g / 100, q[3] + 2) + ' \\times ' + fx(w.rec / 100, 2) + ' = ' + s11Sm(out[win], 2)) + ' thousand tonnes. ' + one + ', and ' + two + '. The one with ' + lost.rec + '% recovery has the most ' + q[0] + ' in the ground, ' + s11S(held[3], 2) + ' thousand tonnes, but gives up only ' + about(3) + '.',
       meta: { kind: kind } });
   };
 
@@ -5585,21 +7086,24 @@
       if (kind === 'oil in place') {
         const net = r.int(0, 1) === 1, ng = r.step(0.45, 0.85, 0.05), col = net ? Math.round(h / ng) : h, H = net ? col * ng : h, N = 7758 * A0 * H * p * (1 - Sw) / B / 1e6;
         if (N < 2 || N > 400) again();
+        s11Same(tsg(N / H * roundTo(H, 1), 3), tsg(N, 3));
         return num({ prompt: 'The trap of an invented oil field is ' + q[0] + '. Oil lies under ' + s11N(A0) + ' acres of land. ' + (net ? 'The oil zone is ' + col + ' ft thick on average, but only ' + fx(100 * ng, 0) + '% of it is reservoir rock and the rest is tight. The reservoir rock ' : 'The reservoir rock is ' + h + ' ft thick on average, ') + rock + barrels + 'How much oil is in place? Answer in million stock-tank barrels, to three significant figures.',
           answer: N, sf: 3, unit: 'million barrels', hints: ['Start from the volume of the reservoir rock in acre-feet, then keep only the part of it that is oil.', s11Oil + ', with ' + tex('A') + ' in acres and ' + tex('h') + ' in feet of reservoir rock.'],
-          why: (net ? 'The reservoir rock is ' + tex(col + ' \\times ' + fx(ng, 2) + ' = ' + fx(H, 1)) + ' ft thick. ' : '') + tex('N = \\dfrac{7{,}758 \\times ' + s11T(A0) + ' \\times ' + (net ? fx(H, 1) : h) + ' \\times ' + fx(p, 2) + ' \\times (1 - ' + fx(Sw, 2) + ')}{' + fx(B, 2) + '} = ' + tsg(N * 1e6, 3)) + ' barrels, or ' + sg(N, 3) + ' million. Dividing by the volume factor counts the oil as it is at the surface, where it has shrunk by losing gas. Only a part of it, the recovery factor, can ever be brought up.',
+          why: (net ? 'The reservoir rock is ' + tex(col + ' \\times ' + fx(ng, 2) + ' = ' + fx(H, 1)) + ' ft thick. ' : '') + tex('N = \\dfrac{7{,}758 \\times ' + s11T(A0) + ' \\times ' + (net ? fx(H, 1) : h) + ' \\times ' + fx(p, 2) + ' \\times (1 - ' + fx(Sw, 2) + ')}{' + fx(B, 2) + '} = ' + tsg(N * 1e6, 3)) + ' barrels, or ' + sg(N, 3) + ' million. In the reservoir the same oil takes up ' + sg(N * B, 3) + ' million barrels: it shrinks on the way up, as gas leaves it.',
           meta: { kind: kind, py: 'earth.oil_in_place(' + A0 + ', ' + (net ? col + ' * ' + ng : h) + ', ' + p + ', ' + Sw + ', ' + B + ') / 1e6' } });
       }
       const RF = r.step(0.16, 0.42, 0.01), per = 7758 * h * p * (1 - Sw) / B, Np = Number((per * A0 * RF / 1e6).toPrecision(3)), pay = r.int(0, 1) === 1;
       if (Np < 1 || Np > 120) again();
       if (pay) {
         const A = Np * 1e6 / (per * RF);
+        s11Same(s11S(s11K(Np / RF, 4) * 1e6 / s11K(per, 4), 3), s11S(A, 3));
         return num({ prompt: 'To pay for its wells, an invented discovery in ' + q[0] + ' must yield ' + s11S(Np, 3) + ' million stock-tank barrels. The reservoir rock is ' + h + ' ft thick, ' + rock + barrels + 'Fields of this kind give up ' + fx(100 * RF, 0) + '% of the oil in place. How large must the area of the oil be at least? Answer in acres, to three significant figures.',
           answer: A, sf: 3, unit: 'acres', hints: ['How much oil must be in place, if only a part of it can be brought up?', 'Solve ' + s11Oil + ' for ' + tex('A') + '.'],
           why: 'There must be ' + tex(s11S(Np, 3) + '/' + fx(RF, 2) + ' = ' + s11Sm(Np / RF, 4)) + ' million barrels in place. Each acre holds ' + tex('\\dfrac{7{,}758 \\times ' + h + ' \\times ' + fx(p, 2) + ' \\times (1 - ' + fx(Sw, 2) + ')}{' + fx(B, 2) + '} = ' + s11Sm(per, 4)) + ' barrels, so the oil must cover ' + s11S(A, 3) + ' acres, or about ' + s11S(A / 640, 2) + ' square miles of 640 acres.' ,
           meta: { kind: kind, py: Np + 'e6 / ' + RF + ' / earth.oil_in_place(1, ' + h + ', ' + p + ', ' + Sw + ', ' + B + ')' } });
       }
       const N = per * A0 / 1e6, f = 100 * Np / N;
+      s11Same(sg(100 * Np / s11K(N, 4), 3), sg(f, 3));
       return num({ prompt: 'An invented oil field in ' + q[0] + ' was abandoned after it had yielded ' + s11S(Np, 3) + ' million stock-tank barrels. The oil lay under ' + s11N(A0) + ' acres of land. The reservoir rock is ' + h + ' ft thick, ' + rock.replace('water fills', 'water filled') + barrels + 'What share of the oil in place was brought up? Answer in percent, to three significant figures.',
         answer: f, sf: 3, unit: '%', hints: ['How much oil was in place at the start, in stock-tank barrels?', s11Oil + '. The share brought up is the recovery factor.'],
         why: tex('N = \\dfrac{7{,}758 \\times ' + s11T(A0) + ' \\times ' + h + ' \\times ' + fx(p, 2) + ' \\times (1 - ' + fx(Sw, 2) + ')}{' + fx(B, 2) + '} = ' + tsg(N * 1e6, 4)) + ' barrels, and ' + tex('\\dfrac{' + s11S(Np, 3) + '}{' + s11Sm(N, 4) + '} = ' + sg(f, 3) + '\\%') + '. The rest, ' + s11S(N - Np, 3) + ' million barrels, is still in the pores.',
@@ -5610,8 +7114,8 @@
       if (r.int(0, 2) > 0) {
         const Rt = Number((Rw / Math.pow(p * r.step(0.2, 0.85, 0.01), 2)).toPrecision(3)), Sw = 100 * Math.sqrt(Rw / (p * p * Rt)), rt = s11S(Rt, 3), in2 = Rw / (p * p * Rt);
         if (Rt > 200 || fx(100 * Math.sqrt(roundTo(in2, 4)), 1) !== fx(Sw, 1)) again();
-        return num({ prompt: 'The log of an invented well shows ' + bed + ' with a porosity of ' + fx(p, 2) + ' and a true resistivity of ' + rt + ' ohm-meters. The water in its pores has a resistivity of ' + rw + ' ohm-meters at the temperature of the bed. ' + use + 'What share of the pore space does the water fill? Answer in percent, to one decimal place.',
-          answer: Sw, dp: 1, tol: 0.1, unit: '%', hints: ['Salt water conducts and oil does not. The higher the resistivity of a bed for its porosity, the less water is in it.', 'With these exponents ' + s11Law + '.'],
+        return num({ prompt: 'The log of an invented well shows ' + bed + ' with a porosity of ' + fx(p, 2) + ' and a true resistivity of ' + rt + ' ohm-meters. The water in its pores has a resistivity of ' + rw + ' ohm-meters at the temperature of the bed. ' + use + 'What share of the pore space does the water fill? Answer in percent, to three significant figures.',
+          answer: Sw, sf: 3, unit: '%', hints: ['Salt water conducts and oil does not. The higher the resistivity of a bed for its porosity, the less water is in it.', 'With these exponents ' + s11Law + '.'],
           why: tex('S_w = \\sqrt{\\dfrac{' + rw + '}{' + fx(p, 2) + '^2 \\times ' + s11Sm(Rt, 3) + '}} = \\sqrt{' + fx(in2, 4) + '} = ' + fx(Sw / 100, 3)) + ', or ' + fx(Sw, 1) + '%. ' + (Sw < 50 ? 'Oil or gas fills the other ' + fx(100 - Sw, 1) + '%.' : 'With this much water in the pores, a well would bring up mostly or only water.'),
           meta: { kind: kind, py: '100 * earth.archie(' + Rw + ', ' + Rt + ', ' + p + ')' } });
       }
@@ -5621,31 +7125,34 @@
         why: tex('R_t = \\dfrac{R_w}{\\phi^2 S_w^2} = \\dfrac{' + rw + '}{' + fx(p, 2) + '^2 \\times ' + fx(lim / 100, 2) + '^2} = ' + s11Sm(R, 3)) + ' ohm-meters. Full of water, the same bed would read ' + s11S(wet, 3) + '. A bed with less pore space would need a higher reading, so no single resistivity marks oil everywhere.',
         meta: { kind: kind, py: 'earth.solve(lambda R: 100 * earth.archie(' + Rw + ', R, ' + p + ') - ' + lim + ', ' + Rw + ', 1e4)' } });
     }
-    // a resistivity as the prompt prints it and as the problem uses it, two figures; and a blank to one decimal place
+    // a resistivity as the prompt prints it and as the problem uses it, two figures
     const ohm = function (x) { return Number(x.toPrecision(2)); }, show = function (x) { return s11S(x, 2); };
     if (kind === 'wet bed') {
-      const cell = function (x) { const u = x * 10; if (Math.abs(u - Math.floor(u) - 0.5) < 0.08) again(); return { v: x, dp: 1, tol: 0.1 }; };
       const pw = r.step(0.16, 0.27, 0.01), Ro = ohm(r.step(0.03, 0.1, 0.005) / (pw * pw)), Rw = pw * pw * Ro, beds = [0, 1].map(function () { const p = r.step(0.14, 0.28, 0.01), h = r.step(14, 60, 1), Rt = ohm(Rw / Math.pow(p * r.step(0.22, 0.68, 0.01), 2)), Sw = Math.sqrt(Rw / (p * p * Rt)); return { p: p, h: h, Rt: Rt, Sw: Sw, oil: h * p * (1 - Sw) }; });
       const a = beds[0], b = beds[1], most = a.oil > b.oil ? 0 : 1, other = beds[1 - most], top = beds[most];
+      const w4 = roundTo(Rw, 4), s3 = roundTo(a.Sw, 3);
       if (Math.min(a.oil, b.oil) < 1.5 || !spread([a.oil, b.oil], 0.12) || a.Rt < 2.2 * Ro || b.Rt < 2.2 * Ro || !spread([a.Rt, b.Rt], 0.1) || a.Rt > 99 || b.Rt > 99) again();
+      s11Same(fx(Math.sqrt(w4 / (a.p * a.p * a.Rt)), 3), fx(a.Sw, 3));
+      s11Same(fx(a.h * a.p * (1 - s3), 1), fx(a.oil, 1));
       return tb({ prompt: "The log of an invented well crosses three beds of clean sandstone with the same salt water in their pores. The lowest bed is known to hold nothing but water. Use Archie's equation with " + tex('a = 1') + ' and ' + tex('m = n = 2') + '. For the two upper beds fill in the share of the pores that water fills, in percent, and the thickness that the oil alone would have, ' + tex('h\\phi(1 - S_w)') + ', in feet. Give every number to one decimal place.',
         header: ['Bed', 'Thickness (ft)', 'Porosity', 'True resistivity (ohm-m)', 'Water saturation (%)', 'Oil alone (ft)'],
-        rows: [['Upper', String(a.h), fx(a.p, 2), show(a.Rt), cell(100 * a.Sw), cell(a.oil)], ['Middle', String(b.h), fx(b.p, 2), show(b.Rt), cell(100 * b.Sw), cell(b.oil)], ['Lowest', String(r.step(12, 60, 1)), fx(pw, 2), show(Ro), '100', '0']],
+        rows: [['Upper', String(a.h), fx(a.p, 2), show(a.Rt), s11Cell(100 * a.Sw, 1, 0.1), s11Cell(a.oil, 1, 0.1)], ['Middle', String(b.h), fx(b.p, 2), show(b.Rt), s11Cell(100 * b.Sw, 1, 0.1), s11Cell(b.oil, 1, 0.1)], ['Lowest', String(r.step(12, 60, 1)), fx(pw, 2), show(Ro), '100', '0']],
         hints: ['The lowest bed tells you the resistivity of the water. There ' + tex('S_w = 1') + ', so ' + tex('R_w = \\phi^2 R_t') + '.', 'Then ' + s11Law + ' for each upper bed.'],
-        why: 'From the lowest bed ' + tex('R_w = ' + fx(pw, 2) + '^2 \\times ' + show(Ro) + ' = ' + fx(Rw, 4)) + ' ohm-meters. In the upper bed ' + tex('S_w = \\sqrt{\\dfrac{' + fx(Rw, 4) + '}{' + fx(a.p, 2) + '^2 \\times ' + show(a.Rt) + '}} = ' + fx(a.Sw, 3)) + ' and the oil alone is ' + tex(a.h + ' \\times ' + fx(a.p, 2) + ' \\times ' + fx(1 - a.Sw, 3) + ' = ' + fx(a.oil, 1)) + ' ft. In the middle bed ' + tex('S_w = ' + fx(b.Sw, 3)) + ' and the oil alone is ' + fx(b.oil, 1) + ' ft. ' +
+        why: 'From the lowest bed ' + tex('R_w = ' + fx(pw, 2) + '^2 \\times ' + show(Ro) + ' = ' + fx(Rw, 4)) + ' ohm-meters. In the upper bed ' + tex('S_w = \\sqrt{\\dfrac{' + fx(Rw, 4) + '}{' + fx(a.p, 2) + '^2 \\times ' + show(a.Rt) + '}} = ' + fx(a.Sw, 3)) + ' and the oil alone is ' + tex(a.h + ' \\times ' + fx(a.p, 2) + ' \\times ' + fx(1 - s3, 3) + ' = ' + fx(a.oil, 1)) + ' ft. In the middle bed ' + tex('S_w = ' + fx(b.Sw, 3)) + ' and the oil alone is ' + fx(b.oil, 1) + ' ft. ' +
           (top.Rt < other.Rt ? 'The bed with the lower resistivity of the two holds more oil under each acre: thickness and porosity count as well.' : 'The ' + (most === 0 ? 'upper' : 'middle') + ' bed holds more oil under each acre.'),
         meta: { kind: kind, py: '[x for h, p, R in ((' + [a.h, a.p, a.Rt].join(', ') + '), (' + [b.h, b.p, b.Rt].join(', ') + ')) for s in [earth.archie(' + pw + ' ** 2 * ' + Ro + ', R, p)] for x in (100 * s, h * p * (1 - s))]' } });
     }
-    // one bed passes both limits; the others are the tightest with the highest resistivity, the most porous, and one that is a little too wet
-    const Rw = r.step(0.04, 0.09, 0.01), lim = r.pick([45, 50, 55]), least = r.pick([0.08, 0.10]), sat = function (x) { return 100 * Math.sqrt(Rw / (x.p * x.p * x.R)); };
-    const bed = function (p, s) { return { p: p, R: ohm(Rw / Math.pow(p * s / 100, 2)) }; };
-    const four = [bed(r.step(0.15, 0.22, 0.01), r.int(24, lim - 9)), bed(r.step(0.03, least - 0.03, 0.01), r.int(28, lim - 6)), bed(r.step(0.26, 0.32, 0.01), r.int(lim + 14, 96)), bed(r.step(least + 0.01, 0.13, 0.01), r.int(lim + 8, lim + 22))], s = four.map(sat);
-    if (s[0] > lim - 6 || s[1] > lim - 3 || s[2] < lim + 8 || s[2] > 98 || s[3] < lim + 6 || four[1].R <= 1.3 * four[0].R || four[1].R > 900 || !spread(four.map(function (x) { return x.R; }), 0.12)) again();
+    // one bed passes both limits. The others: a tight one with the highest resistivity, and two that are too wet. The bed that passes is either
+    // better than both in its log or the most porous of all, with the lowest resistivity of the four
+    const Rw = r.step(0.04, 0.09, 0.01), lim = r.pick([45, 50, 55]), least = r.pick([0.08, 0.10]), sat = function (x) { return 100 * Math.sqrt(Rw / (x.p * x.p * x.R)); }, low = r.int(0, 1) === 1;
+    const bed = function (p, s) { return { p: p, R: ohm(Rw / Math.pow(p * s / 100, 2)) }; }, tight = bed(r.step(0.03, least - 0.03, 0.01), r.int(28, lim - 6)), thin = bed(r.step(least + 0.01, 0.13, 0.01), r.int(lim + 8, lim + 22));
+    const four = low ? [bed(r.step(0.25, 0.31, 0.01), r.int(lim - 16, lim - 7)), tight, bed(r.step(0.15, 0.19, 0.01), r.int(lim + 7, lim + 18)), thin] : [bed(r.step(0.15, 0.22, 0.01), r.int(24, lim - 9)), tight, bed(r.step(0.26, 0.32, 0.01), r.int(lim + 14, 96)), thin], s = four.map(sat);
+    if (s[0] > lim - 5 || s[1] > lim - 3 || s[2] < lim + 6 || s[2] > 98 || s[3] < lim + 6 || tight.R <= 1.3 * four[0].R || tight.R > 900 || !spread(four.map(function (x) { return x.R; }), 0.1) || (low && four[0].R > 0.9 * Math.min(four[2].R, thin.R))) again();
     const say = function (x) { return 'The bed with a porosity of ' + fx(x.p, 2) + ' and a resistivity of ' + show(x.R) + ' ohm-meters'; };
     return mc(r, { prompt: 'Four beds of ' + r.pick(['sandstone', 'limestone', 'dolomite']) + ' in an invented well are thick enough to test. The company counts a bed as pay if its porosity is at least ' + fx(least, 2) + ' and water fills no more than ' + lim + "% of its pores. The water in all of them has a resistivity of " + fx(Rw, 2) + " ohm-meters. Use Archie's equation with " + tex('a = 1') + ' and ' + tex('m = n = 2') + '. Which bed counts as pay?',
       right: say(four[0]), wrong: four.slice(1).map(say),
       hints: ['A high resistivity can come from oil in the pores or from a lack of pores.', 'Check the porosity against its limit, then find ' + s11Law + ' for the beds that are left.'],
-      why: 'At ' + show(four[0].R) + ' ohm-meters and a porosity of ' + fx(four[0].p, 2) + ', ' + tex('S_w = \\sqrt{\\dfrac{' + fx(Rw, 2) + '}{' + fx(four[0].p, 2) + '^2 \\times ' + show(four[0].R) + '}} = ' + fx(s[0] / 100, 2)) + ', and both limits are met. The bed with the highest resistivity has a porosity of only ' + fx(four[1].p, 2) + ': it resists because it is nearly solid rock. Water fills ' + fx(s[2], 0) + '% of the pores of the most porous bed and ' + fx(s[3], 0) + '% in the one with ' + show(four[3].R) + ' ohm-meters.',
+      why: 'At ' + show(four[0].R) + ' ohm-meters and a porosity of ' + fx(four[0].p, 2) + ', ' + tex('S_w = \\sqrt{\\dfrac{' + fx(Rw, 2) + '}{' + fx(four[0].p, 2) + '^2 \\times ' + show(four[0].R) + '}} = ' + fx(s[0] / 100, 2)) + ', and both limits are met. The bed with the highest resistivity has a porosity of only ' + fx(four[1].p, 2) + ': it resists because it is nearly solid rock. Water fills ' + fx(s[2], 0) + '% of the pores in the bed with ' + show(four[2].R) + ' ohm-meters and ' + fx(s[3], 0) + '% in the one with ' + show(four[3].R) + '.' + (low ? ' The bed that pays has the lowest resistivity of all, because its many pores hold much water as well as oil.' : ''),
       meta: { kind: kind } });
   };
 
@@ -5663,20 +7170,22 @@
     ['A mine for road salt', 'salt', [150, 420, 10], [18, 32, 0.5], [6, 22, 0.5], [6, 10, 1]]
   ];
   const s11Npv = function (rate, flows) { return flows.reduce(function (s, c, t) { return s + c / Math.pow(1 + rate / 100, t); }, 0); };
-  const s11P = function (x, d) { return x < 0 ? '(' + fx(x, d) + ')' : fx(x, d); };               // a negative number inside a sum
-  const s11M = function (x, d) { return fx(x, d).replace('-', '−'); };                            // and in text, with a true minus sign
+  const s11M = function (x, d) { return fx(x, d).replace('-', '−'); };                            // a number in text, with a true minus sign
   const s11Num = ['zero', 'one', 'two', 'three', 'four', 'five'];
 
   G['S11-12'] = function (r) {
     const kind = r.pick(['net present value', 'closure fund', 'year by year', 'lowest price', 'two plans']), i = r.int(6, 14);
     if (kind === 'net present value') {
-      const q = r.pick(s11Plans), I = r.step.apply(null, q[1]), n = r.step.apply(null, q[2]), C = roundTo(I / n * r.step(1.05, 1.75, 0.05), 1), X = roundTo(I * r.step(0.04, 0.16, 0.02), 1), flows = [-I];
+      const q = r.pick(s11Plans), I = r.step.apply(null, q[1]), n = r.step.apply(null, q[2]), C = roundTo(I / n * r.step(1.05, 1.75, 0.05), 1), X = roundTo(I * r.step(0.04, 0.16, 0.02), 1), flows = [-I], dp = I < 10 ? 2 : 1;
       for (let t = 1; t <= n; t++) flows.push(C);
-      const pv = s11Npv(i, flows.concat()) + I, close = X / Math.pow(1 + i / 100, n), V = pv - close - I, plain = n * C - X - I;
-      if (Math.abs(V) < 0.25 || X < 0.1 || plain < 0.3) again();
-      return num({ prompt: 'An invented company plans ' + q[0] + '. It costs ' + fx(I, 1) + ' million dollars now. After all running costs it brings in ' + fx(C, 1) + ' million dollars at the end of each of the next ' + s11Num[n] + ' years. At the end of the last of them, closing and restoring the land costs ' + fx(X, 1) + ' million dollars. The company discounts at ' + i + '% a year. What is the net present value of the plan? Answer in million dollars, to one decimal place. It may be negative.',
-        answer: V, dp: 1, tol: 0.1, unit: 'million dollars', hints: ['Money that comes in later is worth less now. Bring every payment back to today before you add.', 'A payment ' + tex('C') + ' at the end of year ' + tex('t') + ' is worth ' + tex('\\dfrac{C}{(1 + r)^t}') + ' today.'],
-        why: 'The yearly income is worth ' + tex([1, 2, 3, 4, 5].slice(0, n).map(function (t) { return fx(C / Math.pow(1 + i / 100, t), 2); }).join(' + ') + ' = ' + fx(pv, 2)) + ' million dollars today and the closing costs ' + tex(fx(X, 1) + '/' + fx(1 + i / 100, 2) + '^' + n + ' = ' + fx(close, 2)) + ', so ' + tex(fx(pv, 2) + ' - ' + fx(close, 2) + ' - ' + fx(I, 1) + ' = ' + fx(V, 1)) + ' million dollars. ' +
+      const pv = s11Npv(i, flows) + I, close = X / Math.pow(1 + i / 100, n), V = pv - close - I, plain = n * C - X - I;
+      const now = [1, 2, 3, 4, 5].slice(0, n).map(function (t) { return roundTo(C / Math.pow(1 + i / 100, t), 2); });
+      if (Math.abs(V) < (dp === 2 ? 0.2 : 0.95) || X < 0.1 || plain < 0.3) again();
+      s11Same(fx(s11Add(now), 2), fx(pv, 2));
+      s11Same(fx(roundTo(pv, 2) - roundTo(close, 2) - I, dp), fx(V, dp));
+      return num({ prompt: 'An invented company plans ' + q[0] + '. It costs ' + fx(I, 1) + ' million dollars now. After all running costs it brings in ' + fx(C, 1) + ' million dollars at the end of each of the next ' + s11Num[n] + ' years. At the end of the last of them, closing and restoring the land costs ' + fx(X, 1) + ' million dollars. The company discounts at ' + i + '% a year. What is the net present value of the plan? Answer in million dollars, to ' + (dp === 1 ? 'one decimal place' : 'two decimal places') + '. It may be negative.',
+        answer: V, dp: dp, tol: dp === 1 ? 0.1 : 0.01, unit: 'million dollars', hints: ['Money that comes in later is worth less now. Bring every payment back to today before you add.', 'A payment ' + tex('C') + ' at the end of year ' + tex('t') + ' is worth ' + tex('\\dfrac{C}{(1 + r)^t}') + ' today.'],
+        why: 'The yearly income is worth ' + tex(now.map(function (x) { return fx(x, 2); }).join(' + ') + ' = ' + fx(pv, 2)) + ' million dollars today and the closing costs ' + tex(fx(X, 1) + '/' + fx(1 + i / 100, 2) + '^' + n + ' = ' + fx(close, 2)) + ', so ' + tex(fx(pv, 2) + ' - ' + fx(close, 2) + ' - ' + fx(I, 1) + ' = ' + fx(V, dp)) + ' million dollars. ' +
           (V > 0 ? 'The plan earns more than ' + i + '% a year on the money put into it. Without discounting its gain would look like ' + fx(plain, 1) + ' million.' : 'Without discounting the plan would seem to gain ' + fx(plain, 1) + ' million, but it does not earn ' + i + '% a year on the money put into it.'),
         meta: { kind: kind, py: 'earth.npv(' + i + ' / 100, [-' + I + '] + [' + C + '] * ' + (n - 1) + ' + [' + C + ' - ' + X + '])' } });
     }
@@ -5684,6 +7193,7 @@
       const site = r.pick([['cover and plant its tailings', [8, 45, 0.5]], ['grade and plant the walls of its pit', [3, 30, 0.5]], ['seal a heap of waste rock that sheds acid water', [5, 36, 0.5]]]), X = r.step.apply(null, site[1]), n = r.int(8, 25), f = r.step(3, 6, 0.5), up = r.int(0, 1) === 1, g = r.step(1.5, 3.5, 0.5);
       if (up && f - g < 1) again();
       const then = up ? X * Math.pow(1 + g / 100, n) : X, need = then / Math.pow(1 + f / 100, n), F = function (x) { return fx(1 + x / 100, x % 1 ? 3 : 2); }, M = function (x) { return s11S(x, 3) + ' million'; };
+      s11Same(s11S((up ? s11K(then, 4) : X) / Math.pow(1 + f / 100, n), 3), s11S(need, 3));
       return num({ prompt: 'When an invented mine closes, ' + n + ' years from now, its owner must ' + site[0] + '. ' + (up ? 'At the prices of today the work would cost ' + fx(X, 1) + ' million dollars, and the cost is expected to rise by ' + fx(g, 1) + '% a year. ' : 'The work will then cost ' + fx(X, 1) + ' million dollars. ') + 'The state asks the owner to put enough money for it into a fund today. The fund earns ' + fx(f, 1) + '% a year. How much must be put in? Answer in million dollars, to three significant figures.',
         answer: need, sf: 3, unit: 'million dollars', hints: [up ? 'Two things grow for ' + n + ' years: the cost of the work and the money in the fund.' : 'The money put in today grows until it is needed.', up ? 'Find the cost at the time of closing, then divide it by ' + tex('(1 + r)^n') + ' with the rate of the fund.' : 'After ' + tex('n') + ' years one dollar has become ' + tex('(1 + r)^n') + ' dollars. Divide the cost by that.'],
         why: (up ? 'At closing the work costs ' + tex(fx(X, 1) + ' \\times ' + F(g) + '^{' + n + '} = ' + s11Sm(then, 4)) + ' million dollars, so the fund needs ' : '') + tex('\\dfrac{' + (up ? s11Sm(then, 4) : fx(X, 1)) + '}{' + F(f) + '^{' + n + '}} = ' + s11Sm(need, 3)) + ' million dollars. ' +
@@ -5693,6 +7203,7 @@
     if (kind === 'year by year') {
       const q = r.pick(s11Plans.slice(0, 2)), I = r.step.apply(null, q[1]), a = roundTo(I * r.step(0.15, 0.4, 0.05), 1), b = roundTo(I * r.step(0.45, 0.8, 0.05), 1), c = roundTo(I * r.step(0.35, 0.7, 0.05), 1), z = -roundTo(I * r.step(0.05, 0.2, 0.05), 1), flows = [-I, a, b, c, z], pv = flows.map(function (x, t) { return x / Math.pow(1 + i / 100, t); }), V = pv.reduce(function (s, x) { return s + x; }, 0), plain = flows.reduce(function (s, x) { return s + x; }, 0);
       if (Math.abs(V) < 0.2 || plain < 0.2) again();
+      s11Same(fx(s11Add(pv.map(function (x) { return roundTo(x, 2); })), 2), fx(V, 2));
       return tb({ prompt: 'An invented company plans ' + q[0] + '. The table gives the money that comes in, after all costs, at the end of each year. In the last year the work is over and the land is restored, so the figure is negative. Discount at ' + i + '% a year. Fill in the present value of each figure and the net present value of the plan, in million dollars to two decimal places.',
         header: ['End of year', 'Net cash flow (million dollars)', 'Present value (million dollars)'],
         rows: [['0 (today)', s11M(-I, 1), s11M(-I, 2)]].concat([1, 2, 3, 4].map(function (t) { return [String(t), s11M(flows[t], 1), s11Cell(pv[t], 2, 0.01)]; })).concat([['Net present value', '', s11Cell(V, 2, 0.02)]]),
@@ -5701,17 +7212,22 @@
         meta: { kind: kind, py: '(lambda v: v + [sum(v) - ' + I + '])([c * math.exp(-t * math.log(1 + ' + i + ' / 100)) for t, c in ((1, ' + a + '), (2, ' + b + '), (3, ' + c + '), (4, ' + z + '))])' } });
     }
     if (kind === 'lowest price') {
-      const q = r.pick(s11Sales), kt = r.step.apply(null, q[2]), cost = r.step.apply(null, q[3]), I = r.step.apply(null, q[4]), n = r.step.apply(null, q[5]), k = 1 / (1 + i / 100), af = k * (1 - Math.pow(k, n)) / (1 - k), add = 1000 * I / (kt * roundTo(af, 4)), P = cost + 1000 * I / (kt * af), flat = 1000 * I / (kt * n);
+      const q = r.pick(s11Sales), kt = r.step.apply(null, q[2]), cost = r.step.apply(null, q[3]), I = r.step.apply(null, q[4]), n = r.step.apply(null, q[5]), k = 1 / (1 + i / 100), af = k * (1 - Math.pow(k, n)) / (1 - k), add = 1000 * I / (kt * roundTo(af, 4)), flat = 1000 * I / (kt * n);
       if (add < 0.12 * cost || add > 1.1 * cost) again();
-      return num({ prompt: q[0] + ' in an invented county would cost ' + fx(I, 1) + ' million dollars to open. It would then sell ' + s11N(1000 * kt) + ' tonnes of ' + q[1] + ' a year for ' + n + ' years, and digging and hauling would cost ' + fx(cost, 2) + ' dollars a tonne. Count the sales of each year at its end and discount at ' + i + '% a year. The present value of one dollar at the end of each of ' + n + ' years is then ' + fx(af, 4) + ' dollars. What is the lowest price for a tonne of ' + q[1] + ' at which the plan does not lose? Answer in dollars, to two decimal places.',
-        answer: cost + add, dp: 2, tol: 0.01, unit: 'dollars', hints: ['At the lowest price the net present value is zero: the yearly gains, brought back to today, just repay the cost of opening.', 'The gain of a year is the tonnage times the price less the cost of a tonne. Multiply it by the present value of one dollar a year and set it equal to the cost of opening.'],
-        why: 'The gain of each year must be ' + tex(s11T(1e6 * I) + '/' + fx(af, 4) + ' = ' + s11T(1e6 * I / roundTo(af, 4))) + ' dollars, which is ' + tex(s11T(1e6 * I / roundTo(af, 4)) + '/' + s11T(1000 * kt) + ' = ' + fx(add, 2)) + ' dollars a tonne on top of the ' + fx(cost, 2) + ' that a tonne costs: ' + tex(fx(cost, 2) + ' + ' + fx(add, 2) + ' = ' + fx(cost + add, 2)) + ' dollars. Spreading the cost of opening evenly over all the tonnes, without discounting, would give ' + fx(cost + flat, 2) + ', and the plan would lose.',
+      s11Same(fx(cost + roundTo(add, 2), 1), fx(cost + add, 1));
+      return num({ prompt: q[0] + ' in an invented county would cost ' + fx(I, 1) + ' million dollars to open. It would then sell ' + s11N(1000 * kt) + ' tonnes of ' + q[1] + ' a year for ' + n + ' years, and digging and hauling would cost ' + fx(cost, 2) + ' dollars a tonne. Count the sales of each year at its end and discount at ' + i + '% a year. The present value of one dollar at the end of each of ' + n + ' years is then ' + fx(af, 4) + ' dollars. What is the lowest price for a tonne of ' + q[1] + ' at which the plan does not lose? Answer in dollars, to one decimal place.',
+        answer: cost + add, dp: 1, unit: 'dollars', hints: ['At the lowest price the net present value is zero: the yearly gains, brought back to today, just repay the cost of opening.', 'The gain of a year is the tonnage times the price less the cost of a tonne. Multiply it by the present value of one dollar a year and set it equal to the cost of opening.'],
+        why: 'The gain of each year must be ' + tex(s11T(1e6 * I) + '/' + fx(af, 4) + ' = ' + s11T(1e6 * I / roundTo(af, 4))) + ' dollars, which is ' + tex(s11T(1e6 * I / roundTo(af, 4)) + '/' + s11T(1000 * kt) + ' = ' + fx(add, 2)) + ' dollars a tonne on top of the ' + fx(cost, 2) + ' that a tonne costs: ' + tex(fx(cost, 2) + ' + ' + fx(add, 2) + ' = ' + fx(cost + add, 1)) + ' dollars. Spreading the cost of opening evenly over all the tonnes, without discounting, would give ' + fx(cost + flat, 1) + ', and the plan would lose.',
         meta: { kind: kind, py: cost + ' + ' + I + 'e6 / (' + kt + 'e3 * earth.npv(' + i + ' / 100, [0] + [1] * ' + n + '))' } });
     }
-    // two ways to work one deposit at the same cost: the quick one pays early, the slow one pays more in all
-    const I = r.step(8, 24, 1), part = function (lo, hi) { return roundTo(I * r.step(lo, hi, 0.01), 1); }, f = [part(0.6, 0.85), part(0.4, 0.6), part(0.1, 0.25)], s = [part(0.1, 0.25), part(0.4, 0.6), part(0.75, 1.05)];
-    const total = function (x) { return x[0] + x[1] + x[2]; }, worth = function (x) { return s11Npv(i, [0].concat(x)); }, D = roundTo(total(s) - total(f), 1), d = worth(s) - worth(f), slow = d > 0, near = roundTo(Math.abs(d), 1), u = 10 * Math.abs(d);
-    if (D < 0.5 || near < 0.3 || !spread([near, D], 0.25) || Math.abs(u - Math.floor(u) - 0.5) < 0.1 || (slow && r.int(0, 1))) again();
+    // two ways to work one deposit at the same cost: the quick one pays early, the slow one pays more in all. The last income of the slow plan decides:
+    // above `even` the slow plan is worth more today, above `sum` it brings in more in all
+    const I = r.step(8, 24, 1), part = function (lo, hi) { return roundTo(I * r.step(lo, hi, 0.01), 1); }, worth = function (x) { return s11Npv(i, [0].concat(x)); }, total = function (x) { return x.reduce(function (p, c) { return p + c; }, 0); };
+    const f = [part(0.6, 0.85), part(0.4, 0.6), part(0.1, 0.25)], s = [part(0.1, 0.25), part(0.35, 0.55)], even = (worth(f) - worth(s)) * Math.pow(1 + i / 100, 3), sum = total(f) - total(s), slow = r.int(0, 1) === 1;
+    s.push(roundTo(slow ? even + I * r.step(0.04, 0.2, 0.01) : sum + (even - sum) * r.step(0.25, 0.75, 0.05), 1));
+    const D = roundTo(total(s) - total(f), 1), d = worth(s) - worth(f), near = roundTo(Math.abs(d), 1), u = 10 * Math.abs(d);
+    if (D < 0.5 || near < 0.3 || (d > 0) !== slow || !spread([near, D], 0.25) || Math.abs(u - Math.floor(u) - 0.5) < 0.1) again();
+    [f, s].forEach(function (x) { s11Same(fx(s11Add(x.map(function (c, t) { return roundTo(c / Math.pow(1 + i / 100, t + 1), 2); })), 2), fx(worth(x), 2)); });
     const say = function (late, x) { return 'The ' + (late ? 'slow' : 'quick') + ' plan, by about ' + fx(x, 1) + ' million dollars'; }, list = function (x) { return fx(x[0], 1) + ', ' + fx(x[1], 1) + ' and ' + fx(x[2], 1); }, now = function (x) { return tex(x.map(function (c, t) { return fx(c / Math.pow(1 + i / 100, t + 1), 2); }).join(' + ') + ' = ' + fx(worth(x), 2)); };
     return mc(r, { prompt: 'There are two ways to work an invented ' + r.pick(['gold vein', 'lens of zinc ore', 'bed of rock salt', 'body of tin ore']) + '. Both cost ' + I + ' million dollars to start and last three years. The quick plan takes the easiest ground first and brings in ' + list(f) + ' million dollars at the end of the first, second and third year. The slow plan opens up more of the deposit before it speeds up and brings in ' + list(s) + ' million dollars. The company discounts at ' + i + '% a year. Which plan has the higher net present value, and by how much?',
       right: say(slow, near), wrong: [say(!slow, near), say(true, D), say(false, D)],
@@ -5731,6 +7247,8 @@
   // a direction in three digits, and in words
   const s12Az = function (a) { return ('00' + ((Math.round(a) % 360 + 360) % 360)).slice(-3); };
   const s12Toward = function (a) { return ['north', 'north-northeast', 'northeast', 'east-northeast', 'east', 'east-southeast', 'southeast', 'south-southeast', 'south', 'south-southwest', 'southwest', 'west-southwest', 'west', 'west-northwest', 'northwest', 'north-northwest'][Math.round(((a % 360 + 360) % 360) / 22.5) % 16]; };
+  // a draw is dropped when the sum as printed, step by step, would end on another figure than the exact one
+  const s12Same = function (shown, exact) { if (shown !== exact) again(); };
   // a blank of a worksheet, thrown away when its value stands on the edge between two roundings
   const s12Cell = function (v, dp, tol) {
     const u = Math.abs(v) * Math.pow(10, dp);
@@ -5746,10 +7264,11 @@
     const kind = r.pick(['thickness from a map', 'depth to a bed', 'where to drill', 'core log', 'least depth']), way = s12Toward(45 * r.int(0, 7)), land = r.pick(s12Lands);
     if (kind === 'thickness from a map') {
       const b = r.pick(s12Beds), dip = r.int(14, 62), w = r.int(35, 320), h = r.int(4, 70), up = r.int(0, 1) === 1, one = w * s12Sin(dip), two = h * s12Cos(dip), t = up ? one + two : one - two, zb = r.int(140, 1900), zt = up ? zb + h : zb - h;
-      if (h > 0.45 * w || t < b[1] || t > b[2] || t < 0.35 * one) again();
-      return num({ prompt: 'On the geologic map of ' + land[1] + ' a bed of ' + b[0] + ' dips ' + dip + '° toward the ' + way + '. A line drawn in that direction, at a right angle to the strike, crosses the base of the bed where the ground is ' + s12N(zb) + ' m above sea level. The top of the bed lies ' + w + ' m farther ' + way + ' on the map, where the ground is ' + s12N(zt) + ' m above sea level. How thick is the bed? Answer in meters, to one decimal place.',
-        answer: t, dp: 1, tol: 0.1, unit: 'm', hints: ['A map gives level distances. If the ground were level, the thickness would be ' + tex('w\\sin\\delta') + '. What does the difference in elevation change?', 'Draw the section along the line. The difference in elevation ' + tex('h') + ' stands for a thickness of ' + tex('h\\cos\\delta') + ', added where the ground rises toward the dip and taken away where it falls.'],
-        why: 'The level distance stands for ' + tex(w + '\\sin ' + dip + '^\\circ = ' + fx(one, 1)) + ' m of thickness and the difference in elevation of ' + h + ' m for ' + tex(h + '\\cos ' + dip + '^\\circ = ' + fx(two, 1)) + ' m. The ground ' + (up ? 'rises toward the dip, so they add: ' : 'falls the same way as the bed, so the second is taken away: ') + tex('t = ' + fx(one, 1) + (up ? ' + ' : ' - ') + fx(two, 1) + ' = ' + fx(t, 1)) + ' m. Reading the map as if the ground were level would give ' + fx(one, 1) + ' m.',
+      if (h > 0.45 * w || t < b[1] || t > b[2] || t < 0.35 * one || two < 3) again();
+      s12Same(fx(roundTo(one, 1) + (up ? 1 : -1) * roundTo(two, 1), 0), fx(t, 0));
+      return num({ prompt: 'On the geologic map of ' + land[1] + ' a bed of ' + b[0] + ' dips ' + dip + '° toward the ' + way + '. A line drawn in that direction, at a right angle to the strike, crosses the base of the bed where the ground is ' + s12N(zb) + ' m above sea level. The top of the bed lies ' + w + ' m farther ' + way + ' on the map, where the ground is ' + s12N(zt) + ' m above sea level. How thick is the bed? Answer in meters, to the nearest meter.',
+        answer: t, dp: 0, tol: 1, unit: 'm', hints: ['A map gives level distances. If the ground were level, the thickness would be ' + tex('w\\sin\\delta') + '. What does the difference in elevation change?', 'Draw the section along the line. The difference in elevation ' + tex('h') + ' stands for a thickness of ' + tex('h\\cos\\delta') + ', added where the ground rises toward the dip and taken away where it falls.'],
+        why: 'The level distance stands for ' + tex(w + '\\sin ' + dip + '^\\circ = ' + fx(one, 1)) + ' m of thickness and the difference in elevation of ' + h + ' m for ' + tex(h + '\\cos ' + dip + '^\\circ = ' + fx(two, 1)) + ' m. The ground ' + (up ? 'rises toward the dip, so they add: ' : 'falls the same way as the bed, so the second is taken away: ') + tex('t = ' + fx(one, 1) + (up ? ' + ' : ' - ') + fx(two, 1) + ' = ' + fx(t, 0)) + ' m. Reading the map as if the ground were level would give ' + fx(one, 0) + ' m.',
         meta: { kind: kind, py: 'earth.true_thickness(math.hypot(' + w + ', ' + h + '), ' + dip + ', math.degrees(math.atan2(' + h + ', ' + w + '))' + (up ? '' : ', True') + ')' } });
     }
     if (kind === 'depth to a bed') {
@@ -5757,6 +7276,7 @@
       if (r.int(0, 1)) {
         const zo = r.int(160, 1700), dz = r.pick([-1, 1]) * r.int(6, 60), deep = x * s12Tan(dip), D = deep + dz;
         if (Math.abs(dz) > 0.12 * x || D < 20 || D > 320) again();
+        s12Same(fx(roundTo(deep, 1) + dz, 0), fx(D, 0));
         return num({ prompt: land[0] + land[1] + ' the top of ' + g[0] + ' crops out at an elevation of ' + s12N(zo) + ' m and dips ' + dip + '° toward the ' + way + '. ' + g[1] + ' will be drilled ' + x + ' m straight down the dip from that outcrop, measured on the map, where the ground is ' + s12N(zo + dz) + ' m above sea level. How deep must it go to reach the bed? Answer in meters, to the nearest meter.',
           answer: D, dp: 0, tol: 1, unit: 'm', hints: ['How far below the elevation of the outcrop does the bed lie under the hole?', 'The bed drops by ' + tex('x\\tan\\delta') + '. Then allow for the hole starting ' + (dz > 0 ? 'higher' : 'lower') + ' than the outcrop.'],
           why: 'Under the hole the bed lies ' + tex(x + '\\tan ' + dip + '^\\circ = ' + fx(deep, 1)) + ' m below the elevation of the outcrop. The hole starts ' + Math.abs(dz) + ' m ' + (dz > 0 ? 'above' : 'below') + ' that elevation, so it needs ' + tex(fx(deep, 1) + (dz > 0 ? ' + ' : ' - ') + Math.abs(dz) + ' = ' + fx(D, 0)) + ' m. ' + (dz > 0 ? 'A driller who forgot the climb would stop ' + dz + ' m short.' : 'Lower ground saves ' + (-dz) + ' m of drilling.'),
@@ -5764,17 +7284,19 @@
       }
       const strike = 5 * r.int(0, 71), down = strike + 90, th = r.pick([-1, 1]) * r.step(15, 65, 5), along = x * s12Cos(th), D = along * s12Tan(dip);
       if (dip < 10 || D < 20 || D > 320 || x * s12Tan(dip) - D < 4) again();
+      s12Same(fx(roundTo(along, 1) * s12Tan(dip), 0), fx(D, 0));
       return num({ prompt: 'On a level plain in an invented area the top of ' + g[0] + ' crops out beside a road. The bed has strike ' + s12Az(strike) + ' and dip ' + dip + ' (dips ' + s12Toward(down) + '). ' + g[1] + ' will be drilled ' + x + ' m from that outcrop on a bearing of ' + s12Az(down + th) + '. How deep must it go to reach the bed? Answer in meters, to the nearest meter.',
         answer: D, dp: 0, tol: 1, unit: 'm', hints: ['A bed gets deeper only in the direction of its dip. How far does the hole lie from the outcrop in that direction?', 'The bed dips toward ' + s12Az(down) + '. Multiply the distance by the cosine of the angle between the two directions, and then by ' + tex('\\tan\\delta') + '.'],
         why: 'The hole lies on a bearing ' + Math.abs(th) + '° away from the direction of dip, ' + s12Az(down) + ', so it is ' + tex(x + '\\cos ' + Math.abs(th) + '^\\circ = ' + fx(along, 1)) + ' m down the dip, and the bed is ' + tex(fx(along, 1) + '\\tan ' + dip + '^\\circ = ' + fx(D, 0)) + ' m below it. Taking the whole ' + x + ' m would give ' + fx(x * s12Tan(dip), 0) + ' m.',
         meta: { kind: kind, py: x + ' * math.tan(math.radians(earth.apparent_dip(' + dip + ', ' + (90 - Math.abs(th)) + ')))' } });
     }
     if (kind === 'where to drill') {
-      const g = r.pick(s12Goals), dip = r.step.apply(null, g[2]), most = r.step(60, 300, 10), side = r.pick([0, 1, -1]), a = side ? r.int(1, 6) : 0, per = s12Tan(dip) + side * s12Tan(a), x = most / per;
+      const g = r.pick(s12Goals), dip = r.step.apply(null, g[2]), most = r.step(60, 300, 10), side = r.pick([0, 1, -1]), a = side ? r.int(1, 6) : 0, per = roundTo(roundTo(s12Tan(dip), 4) + side * roundTo(s12Tan(a), 4), 4), x = most / (s12Tan(dip) + side * s12Tan(a)), three = function (v) { return s12T(Number(v.toPrecision(3))); };
       if (dip - a < 4 || x < 100 || x > 2000) again();
+      if (side) s12Same(three(most / per), three(x));
       return num({ prompt: land[0] + land[1] + ' the top of ' + g[0] + ' crops out and dips ' + dip + '° toward the ' + way + '. From the outcrop toward the ' + way + ' the ground ' + (side === 0 ? 'is level' : side > 0 ? 'rises steadily at ' + a + '°' : 'falls steadily at ' + a + '°') + '. A drill rig can go ' + most + ' m straight down. What is the greatest distance from the outcrop, measured on the map, at which a hole can still reach the bed? Answer in meters, to three significant figures.',
         answer: x, sf: 3, unit: 'm', hints: [side ? 'With each meter toward the ' + way + ' both the bed and the ground change their elevation. By how much does the depth grow?' : 'How much deeper does the bed lie with each meter down the dip?', side ? 'The bed drops by ' + tex('\\tan\\delta') + ' for each meter. ' + (side > 0 ? 'Rising ground adds its own tangent to that.' : 'Falling ground takes its own tangent away from that.') : 'Solve ' + tex('d = x\\tan\\delta') + ' for ' + tex('x') + '.'],
-        why: (side ? 'For each meter the bed drops ' + tex('\\tan ' + dip + '^\\circ = ' + fx(s12Tan(dip), 4)) + ' m and the ground ' + (side > 0 ? 'climbs ' : 'drops ') + tex('\\tan ' + a + '^\\circ = ' + fx(s12Tan(a), 4)) + ' m, so the depth grows by ' + fx(per, 4) + ' m and ' + tex('x = ' + most + '/' + fx(per, 4) + ' = ' + s12T(Number(x.toPrecision(3)))) : tex('x = \\dfrac{' + most + '}{\\tan ' + dip + '^\\circ} = ' + s12T(Number(x.toPrecision(3))))) + ' m. ' +
+        why: (side ? 'For each meter the bed drops ' + tex('\\tan ' + dip + '^\\circ = ' + fx(s12Tan(dip), 4)) + ' m and the ground ' + (side > 0 ? 'climbs ' : 'drops ') + tex('\\tan ' + a + '^\\circ = ' + fx(s12Tan(a), 4)) + ' m, so the depth grows by ' + fx(per, 4) + ' m and ' + tex('x = ' + most + '/' + fx(per, 4) + ' = ' + three(x)) : tex('x = \\dfrac{' + most + '}{\\tan ' + dip + '^\\circ} = ' + three(x))) + ' m. ' +
           (side > 0 ? 'On level ground the limit would lie farther out, at ' + s12N(Number((most / s12Tan(dip)).toPrecision(3))) + ' m.' : side < 0 ? 'On level ground the limit would lie closer in, at ' + s12N(Number((most / s12Tan(dip)).toPrecision(3))) + ' m.' : 'If the bed dipped twice as steeply, the limit would lie closer in, at ' + s12N(Number((most / s12Tan(2 * dip)).toPrecision(3))) + ' m.'),
         meta: { kind: kind, py: 'earth.solve(lambda x: x * math.sin(math.radians(' + dip + (side ? (side > 0 ? ' + ' : ' - ') + a : '') + ')) / math.cos(math.radians(' + dip + '))' + (a ? ' / math.cos(math.radians(' + a + '))' : '') + ' - ' + most + ', 1, 1e5)' } });
     }
@@ -5791,13 +7313,14 @@
     }
     // sites around an outcrop, each by its angle from the direction of dip: the right one is hardly down the dip, whatever its distance
     const strike = 5 * r.int(0, 71), down = strike + 90, dip = r.int(10, 30), s = r.pick([-1, 1]), what = r.pick(['gypsum', 'coal', 'limestone', 'quartzite']);
-    const site = [[s * r.int(56, 76), r.step(380, 900, 10)], [180 + r.pick([-1, 1]) * r.int(0, 50), r.step(140, 420, 10)], [r.pick([-1, 1]) * r.int(0, 14), r.step(260, 560, 10)], [-s * r.int(24, 44), r.step(330, 900, 10)]], c = site.map(function (q) { return q[1] * s12Cos(q[0]); }), L = site.map(function (q) { return q[1]; });
-    if (c[0] < 100 || c[2] < 1.25 * c[0] || c[3] < 1.25 * c[0] || L[2] > 0.95 * L[0] || !spread([c[2], c[3]], 0.05) || !spread(L, 0.03)) again();
+    const site = [[s * r.int(56, 76), r.step(340, 900, 10)], [180 + r.pick([-1, 1]) * r.int(0, 50), r.step(140, 560, 10)], [r.pick([-1, 1]) * r.int(0, 14), r.step(260, 620, 10)], [-s * r.int(24, 44), r.step(330, 900, 10)]], c = site.map(function (q) { return q[1] * s12Cos(q[0]); }), L = site.map(function (q) { return q[1]; });
+    if (c[0] < 100 || c[2] < 1.25 * c[0] || c[3] < 1.25 * c[0] || !spread([c[2], c[3]], 0.05) || !spread(L, 0.03)) again();
     const at = site.map(function (q) { return s12Az(down + q[0]); }), say = function (k) { return L[k] + ' m from the outcrop, on a bearing of ' + at[k]; }, deep = c.map(function (x) { return x * s12Tan(dip); });
+    s12Same(fx(roundTo(c[0], 0) * s12Tan(dip), 0), fx(deep[0], 0));
     return mc(r, { prompt: 'On a level plain in an invented area the top of a bed of ' + what + ' is exposed at one place and covered by soil everywhere else. The bed is a plane with strike ' + s12Az(strike) + ' and dip ' + dip + ' (dips ' + s12Toward(down) + '). A vertical hole can be drilled at one of four places. At which of them would it reach the bed at the least depth?',
       right: say(0), wrong: [say(1), say(2), say(3)],
       hints: ['Which way does the bed go down, and on which side of the outcrop has it been worn away?', 'Only the distance in the direction of dip counts. It is the distance from the outcrop times the cosine of the angle between the bearing and the direction of dip.'],
-      why: 'The bed dips toward ' + s12Az(down) + '. The hole on the bearing ' + at[0] + ' is ' + tex(L[0] + '\\cos ' + Math.abs(site[0][0]) + '^\\circ = ' + fx(c[0], 0)) + ' m down the dip and meets the bed at ' + tex(fx(c[0], 0) + '\\tan ' + dip + '^\\circ = ' + fx(deep[0], 0)) + ' m. The one on ' + at[2] + ' is closer to the outcrop but lies almost straight down the dip and needs ' + fx(deep[2], 0) + ' m, and the one on ' + at[3] + ' needs ' + fx(deep[3], 0) + ' m. The one on ' + at[1] + ' stands up the dip, where the bed is gone, and would never meet it.',
+      why: 'The bed dips toward ' + s12Az(down) + '. The hole on the bearing ' + at[0] + ' is ' + tex(L[0] + '\\cos ' + Math.abs(site[0][0]) + '^\\circ = ' + fx(c[0], 0)) + ' m down the dip and meets the bed at ' + tex(fx(c[0], 0) + '\\tan ' + dip + '^\\circ = ' + fx(deep[0], 0)) + ' m. The one on ' + at[2] + (L[2] < L[0] ? ' is closer to the outcrop but lies almost straight down the dip and needs ' : ' lies almost straight down the dip and needs ') + fx(deep[2], 0) + ' m, and the one on ' + at[3] + ' needs ' + fx(deep[3], 0) + ' m. The one on ' + at[1] + ' stands up the dip, where the bed is gone, and would never meet it.',
       meta: { kind: kind } });
   };
 
@@ -5822,6 +7345,8 @@
     if (kind === 'depth to the surface') {
       const ci = r.pick(q[3]), top = ci * Math.round(r.int(q[2][0] + ci, q[2][1]) / ci), low = top - ci, a = r.step(0.2, 2.4, 0.1), b = r.step(0.2, 2.4, 0.1), z = top - ci * a / (a + b), gr = Math.max(top + r.int(18, 90), r.int(12, 420)), D = gr - z;
       if (D < 15 || D > q[6] || a === b || (top > 0 && low < 0)) again();
+      s12Same(fx(top - roundTo(a / (a + b), 3) * ci, 1), fx(z, 1));
+      s12Same(fx(gr - roundTo(z, 1), 0), fx(D, 0));
       return num({ prompt: 'An invented map shows ' + q[0] + ' by contours of its elevation. A hole will be drilled where the ground is ' + gr + ' m above sea level. On the map the place lies between the ' + s12N(top) + ' m contour and the ' + s12N(low) + ' m contour, ' + fx(a, 1) + ' cm from the first and ' + fx(b, 1) + ' cm from the second along a line at a right angle to both. If the surface slopes evenly between them, how deep below the ground is it there? Answer in meters, to the nearest meter.',
         answer: D, dp: 0, tol: 1, unit: 'm', hints: ['Find the elevation of the buried surface at the hole first. It lies between the values of the two contours, and closer to the value of the nearer one.', 'Depth is the elevation of the ground minus the elevation of the surface' + (low < 0 ? ', and taking away a negative number adds it.' : '.')],
         why: 'The hole lies ' + tex(fx(a, 1) + '/(' + fx(a, 1) + ' + ' + fx(b, 1) + ') = ' + fx(a / (a + b), 3)) + ' of the way to the ' + s12N(low) + ' m contour, so the surface is at ' + tex(s12T(top) + ' - ' + fx(a / (a + b), 3) + ' \\times ' + ci + ' = ' + s12T(z, 1)) + ' m and its depth is ' + tex(gr + ' - ' + s12P(z, 1) + ' = ' + s12T(D)) + ' m. ' + (z < 0 ? 'A contour below sea level has to be counted on both sides of zero: the hole goes ' + gr + ' m to sea level and ' + s12N(-z, 1) + ' m beyond.' : 'The contours give elevations, not depths, so the same surface is deeper under a hill.'),
@@ -5833,6 +7358,7 @@
       for (let c = ci * Math.ceil(lo / ci); c < hi; c += ci) { const f = (z1 - c) / (z1 - z2); if (f > 0.15 && f < 0.85 && Math.abs(f - 0.5) > 0.04) list.push(c); }
       if (drop < 9 || Math.abs(g1 - g2) > 45 || g1 - z1 > q[6] || g2 - z2 > q[6] || !list.length) again();
       const C = r.pick(list), x = L * (z1 - C) / (z1 - z2), d1 = roundTo(g1 - z1, 1), d2 = roundTo(g2 - z2, 1);
+      if (x < 95) again();
       return num({ prompt: 'Two holes in an invented area reach ' + q[0] + '. At the first the ground is ' + fx(g1, 1) + ' m above sea level and ' + q[1] + ' lies ' + fx(d1, 1) + ' m down. At the second, ' + L + ' m away, the ground is ' + fx(g2, 1) + ' m above sea level and ' + q[1] + ' lies ' + fx(d2, 1) + ' m down. If this surface slopes evenly between the holes, how far from the first hole does its ' + s12N(C) + ' m contour cross the line between them? Answer in meters, to the nearest 10 m.',
         answer: x, near: 10, unit: 'm', hints: ['A contour joins points of equal elevation, not of equal depth. Turn both depths into elevations first.', 'The share of the way along the line equals the share of the drop: ' + tex('x/L = (z_1 - z)/(z_1 - z_2)') + '.'],
         why: 'The surface is at ' + tex(fx(g1, 1) + ' - ' + fx(d1, 1) + ' = ' + s12T(z1, 1)) + ' m in the first hole and at ' + tex(fx(g2, 1) + ' - ' + fx(d2, 1) + ' = ' + s12T(z2, 1)) + ' m in the second, so ' + tex('x = ' + L + ' \\times \\dfrac{' + s12T(z1, 1) + ' - ' + s12P(C) + '}{' + s12T(z1, 1) + ' - ' + s12P(z2, 1) + '} = ' + 10 * roundTo(x / 10, 0)) + ' m. A real surface may not slope evenly, so a hole near the crossing would be worth more than one beside either of these.',
@@ -5851,14 +7377,16 @@
         why: 'The depth to the base is the ground minus the base: ' + order.map(function (k) { return tex(gr[k] + ' - ' + s12P(zb[k]) + ' = ' + (gr[k] - zb[k])); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' m. At ' + low(0) + ' and ' + low(1) + ' the whole bed is there, ' + tex(zt[0] + ' - ' + s12P(zb[0]) + ' = ' + th[0]) + ' and ' + tex(zt[1] + ' - ' + s12P(zb[1]) + ' = ' + th[1]) + ' m thick. At ' + low(2) + ' the mapped top lies ' + cut + ' m above the ground, so only ' + tex(gr[2] + ' - ' + s12P(zb[2]) + ' = ' + left[2]) + ' m of the bed is left, not the ' + th[2] + ' m between the two maps.',
         meta: { kind: kind, py: '[x for g, t, b in (' + order.map(function (k) { return '(' + [gr[k], zt[k], zb[k]].join(', ') + ')'; }).join(', ') + ') for x in (g - b, min(g, t) - b)]' } });
     }
-    // four places: the least depth, the highest bed under high ground, the lowest ground over a deep bed, and the one that a lost minus sign favors
-    const G0 = r.int(160, 420), Z0 = -10 * r.int(4, 24), place = [[G0, Z0], [G0 + r.int(55, 140), Z0 + 10 * r.int(1, 4)], [G0 - r.int(18, 70), Z0 - 10 * r.int(4, 12)], [G0 + r.int(-10, 40), Z0 - 10 * r.int(13, 20)]], dep = place.map(function (p) { return p[0] - p[1]; }), lost = place.map(function (p) { return p[0] + p[1]; });
-    if (dep.slice(1).some(function (x) { return x < 1.05 * dep[0] || x < dep[0] + 14; }) || !spread(dep, 0.02) || place[1][1] >= 0 || place[2][0] < 40 || lost[3] !== Math.min.apply(null, lost)) again();
+    // four places: the least depth, a higher bed under high ground, the place that a lost minus sign favors, and either the lowest ground over a deep bed or
+    // a second high bed under still higher ground
+    const G0 = r.int(160, 420), Z0 = -10 * r.int(6, 24), hill = [G0 + r.int(55, 140), Z0 + 10 * r.int(1, 4)], valley = r.int(0, 1) === 1, last = valley ? [G0 - r.int(18, 70), Z0 - 10 * r.int(4, 12)] : [hill[0] + r.int(12, 60), Z0 + 10 * r.int(1, 5)];
+    const place = [[G0, Z0], hill, last, [G0 + r.int(-10, 40), Z0 - 10 * r.int(13, 20)]], dep = place.map(function (p) { return p[0] - p[1]; }), lost = place.map(function (p) { return p[0] + p[1]; }), high = !valley && last[1] > hill[1] ? last : hill;
+    if (dep.slice(1).some(function (x) { return x < 1.05 * dep[0] || x < dep[0] + 14; }) || !spread(dep, 0.02) || Math.max(hill[1], last[1]) >= 0 || hill[1] === last[1] || last[0] < 40 || lost[3] !== Math.min.apply(null, lost)) again();
     const say = function (p) { return 'Ground at ' + p[0] + ' m, contour reading ' + s12N(p[1]) + ' m'; };
     return mc(r, { prompt: 'An invented map shows ' + r.pick(s12Tops.slice(0, 3))[0] + ' by contours of its elevation, all of them below sea level. A company can drill at one of four places. For each, the choices give the elevation of the ground and the contour that passes there. Where does the drill reach the bed at the least depth?',
       right: say(place[0]), wrong: place.slice(1).map(say),
       hints: ['Neither the highest part of the bed nor the lowest ground settles it alone.', 'Depth is the elevation of the ground minus the elevation of the bed. Mind the minus signs.'],
-      why: 'The depths are ' + place.map(function (p, k) { return tex(p[0] + ' - (' + p[1] + ') = ' + dep[k]); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' m, and the least is ' + dep[0] + ' m. The bed is highest where the ground is at ' + place[1][0] + ' m, but there the hole starts on high ground. The lowest ground, at ' + place[2][0] + ' m, lies over a deeper part of the bed. Dropping the minus signs would favor the place with the contour ' + s12N(place[3][1]) + ' m, where the bed is deepest of all.',
+      why: 'The depths are ' + place.map(function (p, k) { return tex(p[0] + ' - (' + p[1] + ') = ' + dep[k]); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ' m, and the least is ' + dep[0] + ' m. The bed is highest where the ground is at ' + high[0] + ' m, but there the hole starts on high ground. ' + (valley ? 'The lowest ground, at ' + last[0] + ' m, lies over a deeper part of the bed. ' : '') + 'Dropping the minus signs would favor the place with the contour ' + s12N(place[3][1]) + ' m, where the bed is deepest of all.',
       meta: { kind: kind } });
   };
 
@@ -6064,7 +7592,7 @@
       const q = r.pick(s3Sands), p = s3Curve(r, r.step.apply(null, q[1]), r.step.apply(null, q[2])), s = s3Sort(p);
       if (!s3Clear(s)) again();
       return num({ prompt: 'The curve of ' + q[0] + ' gives ' + [5, 16, 50, 84, 95].map(function (n, i) { return tex('\\phi_{' + n + '} = ' + fx(p[i], 2)); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + '. Find its sorting by Folk and Ward, ' + tex(s3Folk) + '. Answer in phi to two decimal places.',
-        answer: s, dp: 2, unit: 'φ', hints: ['Sorting measures how wide the curve is, not where its middle lies. Which of the five numbers are not needed?', 'Take the two differences first. Subtracting a negative number adds.'],
+        answer: s, dp: 2, tol: 0.01, unit: 'φ', hints: ['Sorting measures how wide the curve is, not where its middle lies. Which of the five numbers are not needed?', 'Take the two differences first. Subtracting a negative number adds.'],
         why: tex('\\sigma_\\mathrm{I} = \\dfrac{' + fx(p[3], 2) + ' - ' + s3Sub(p[1]) + '}{4} + \\dfrac{' + fx(p[4], 2) + ' - ' + s3Sub(p[0]) + '}{6.6} = ' + fx((p[3] - p[1]) / 4, 3) + ' + ' + fx((p[4] - p[0]) / 6.6, 3) + ' = ' + fx(s, 2)) + '. By the usual classes that is ' + s3Class(s) + '. The median tells the size of the sediment and not its spread.',
         meta: { kind: kind, py: "earth.folk_ward(" + [p[0], p[1], p[2] - 0.5, p[2], p[2] + 0.5, p[3], p[4]].map(function (x) { return fx(x, 2); }).join(', ') + ")['sorting']" } });
     }
@@ -6074,7 +7602,7 @@
       const better = s[0] < s[1] ? 0 : 1, coarser = D[0] > D[1] ? 0 : 1, name = two.map(function (q) { return q[0].replace(/^(sand|gravelly sand|till) from (the crest of |a bar in )?an invented /, ''); });
       return tb({ prompt: 'The table gives percentiles, in phi, of two samples: ' + two[0][0] + ' and ' + two[1][0] + '. Fill in the median diameter in millimeters, ' + tex('D = 2^{-\\phi_{50}}') + ', and the sorting by Folk and Ward in phi, ' + tex(s3Folk) + '. Give all four to two decimal places.',
         header: ['Measure'].concat(name.map(function (x) { return x.charAt(0).toUpperCase() + x.slice(1); })),
-        rows: ['φ₅', 'φ₁₆', 'φ₅₀', 'φ₈₄', 'φ₉₅'].map(function (n, i) { return [n].concat(P.map(function (p) { return s3Neg(fx(p[i], 2)); })); }).concat([['Median (mm)'].concat(D.map(function (d) { return { v: d, dp: 2, tol: fair(d, 2) }; })), ['Sorting (φ)'].concat(s.map(function (x) { return { v: x, dp: 2, tol: fair(x, 2) }; }))]),
+        rows: ['φ₅', 'φ₁₆', 'φ₅₀', 'φ₈₄', 'φ₉₅'].map(function (n, i) { return [n].concat(P.map(function (p) { return s3Neg(fx(p[i], 2)); })); }).concat([['Median (mm)'].concat(D.map(function (d) { return { v: d, dp: 2, tol: fair(d, 2) }; })), ['Sorting (φ)'].concat(s.map(function (x) { return { v: x, dp: 2, tol: 0.01 }; }))]),
         hints: ['One of the percentiles gives the median. The other four give the sorting.', 'Each step of phi halves the grain, so the diameter is 2 raised to minus phi.'],
         why: 'The medians are ' + s3And(P.map(function (p, i) { return tex('2^{' + (p[2] < 0 ? fx(-p[2], 2) : '-' + fx(p[2], 2)) + '} = ' + fx(D[i], 2)) + ' mm'; })) + '. The sortings are ' + s3And(P.map(function (p, i) { return tex('\\dfrac{' + fx(p[3] - p[1], 2) + '}{4} + \\dfrac{' + fx(p[4] - p[0], 2) + '}{6.6} = ' + fx(s[i], 2)); })) + ' φ. ' + (coarser === better ? 'Here the sample from the ' + name[better] + ' is both the coarser and the better sorted one, but the two need not go together.' : 'The sample from the ' + name[coarser] + ' is the coarser of the two, and the one from the ' + name[better] + ' is the better sorted: size and sorting are separate questions.'),
         meta: { kind: kind, py: '[' + P.map(function (p) { return 'earth.grain_mm(' + p[2] + ')'; }).concat(P.map(function (p) { return "earth.folk_ward(" + [p[0], p[1], p[2] - 0.5, p[2], p[2] + 0.5, p[3], p[4]].map(function (x) { return fx(x, 2); }).join(', ') + ")['sorting']"; })).join(', ') + ']' } });
@@ -6095,7 +7623,7 @@
   const s3Water = [['near 0 °C', 0.0018], ['at 5 °C', 0.0015], ['at 20 °C', 0.001], ['at 30 °C', 0.0008]];
   const s3Quartz = tex('\\rho_\\mathrm{s} = 2{,}650') + ' kg/m³ for the grains, ' + tex('\\rho = 1{,}000') + ' kg/m³ for the water and ' + tex('g = 9.81') + ' m/s²';
   const s3Stokes = tex('w = \\dfrac{(\\rho_\\mathrm{s} - \\rho)\\,gD^2}{18\\,\\mu}'), s3Theta = tex('\\theta = \\dfrac{\\tau_0}{(\\rho_\\mathrm{s} - \\rho)\\,gD}');
-  const s3Crit = [0.035, 0.04, 0.045, 0.05, 0.055], s3Rivers = function (S) { return S < 0.005 ? ['invented gravel river', 'invented creek in a glacial valley', 'invented side channel of a river'] : ['invented mountain stream', 'invented creek below a glacier', 'invented creek in a steep valley']; };
+  const s3Crit = [0.035, 0.04, 0.045, 0.05, 0.055], s3Rivers = function (S, h) { return S < 0.005 ? ['invented gravel river', 'invented ' + (h > 1.5 ? 'river' : 'creek') + ' in a glacial valley', 'invented side channel of a river'] : ['invented mountain ' + (h > 1.5 ? 'river' : 'stream'), 'invented ' + (h > 1.5 ? 'river' : 'creek') + ' below a glacier', 'invented ' + (h > 1.5 ? 'river' : 'creek') + ' in a steep valley']; };      // no creek is three meters deep
   const s3Mu = function (m) { return m.toFixed(4); }, s3Slope = function (S) { return S.toPrecision(2); };              // 0.0010, 0.0025
 
   G['S3-02'] = function (r) {
@@ -6131,8 +7659,8 @@
       const goal = c * (r.int(0, 1) ? r.step(1.25, 2.6, 0.05) : r.step(0.35, 0.8, 0.05)), D = Math.round(1000 * tau / (goal * 1650 * 9.81)), th = tau / (1650 * 9.81 * D / 1000);
       if (D < 4 || D > 180 || Math.abs(th / c - 1) < 0.15 || tau > 160) again();
       s3Chain(fx(Number(sg(tau, 4)) / (1650 * 9.81 * D / 1000), 3), fx(th, 3));
-      return num({ prompt: 'An ' + r.pick(s3Rivers(S)) + ' is ' + fx(h, 1) + ' m deep, and its surface has a slope of ' + s3Slope(S) + '. Its bed is gravel ' + D + ' mm across. Use ' + s3Quartz + '. The gravel begins to move at a critical Shields number of ' + fx(c, 3) + '. What is the Shields number of this flow on its bed? Answer to three decimal places.',
-        answer: th, dp: 3, unit: '', hints: ['First find the stress that the water puts on its bed. It needs only the depth and the slope.', tex('\\tau_0 = \\rho ghS') + ' and ' + s3Theta + ', with the diameter in meters.'],
+      return num({ prompt: 'An ' + r.pick(s3Rivers(S, h)) + ' is ' + fx(h, 1) + ' m deep, and its surface has a slope of ' + s3Slope(S) + '. Its bed is gravel ' + D + ' mm across. Use ' + s3Quartz + '. The gravel begins to move at a critical Shields number of ' + fx(c, 3) + '. What is the Shields number of this flow on its bed? Answer to three decimal places.',
+        answer: th, dp: 3, tol: 0.001, unit: '', hints: ['First find the stress that the water puts on its bed. It needs only the depth and the slope.', tex('\\tau_0 = \\rho ghS') + ' and ' + s3Theta + ', with the diameter in meters.'],
         why: tex('\\tau_0 = 1{,}000 \\times 9.81 \\times ' + fx(h, 1) + ' \\times ' + s3Slope(S) + ' = ' + sg(tau, 4)) + ' Pa, and ' + tex('\\theta = \\dfrac{' + sg(tau, 4) + '}{1{,}650 \\times 9.81 \\times ' + fx(D / 1000, 3) + '} = ' + fx(th, 3)) + '. That is ' + (th > c ? 'above' : 'below') + ' the critical ' + fx(c, 3) + ', so the gravel ' + (th > c ? 'is on the move.' : 'lies still.'),
         meta: { kind: kind, py: 'earth.shields(earth.bed_shear(' + h + ', ' + S + '), ' + D + ')' } });
     }
@@ -6142,7 +7670,7 @@
         if (D < 8 || D > 190) again();
         const wide = sg(Number(sg(tau, 4)) / (c * 1650 * 9.81), 4);
         s3Chain(fx(1000 * Number(wide), 0), fx(D, 0));
-        return num({ prompt: 'In a flood an ' + r.pick(s3Rivers(S)) + ' runs ' + fx(h, 1) + ' m deep, and its surface has a slope of ' + s3Slope(S) + '. Use ' + s3Quartz + ', and a critical Shields number of ' + fx(c, 3) + '. How large are the largest grains that the flood can start? Answer in millimeters, to the nearest millimeter.',
+        return num({ prompt: 'In a flood an ' + r.pick(s3Rivers(S, h)) + ' runs ' + fx(h, 1) + ' m deep, and its surface has a slope of ' + s3Slope(S) + '. Use ' + s3Quartz + ', and a critical Shields number of ' + fx(c, 3) + '. How large are the largest grains that the flood can start? Answer in millimeters, to the nearest millimeter.',
           answer: D, dp: 0, tol: D >= 100 ? 1 : undefined, unit: 'mm', hints: ['Find the stress on the bed first. At the threshold the Shields number equals its critical value.', tex('\\tau_0 = \\rho ghS') + ', and ' + s3Theta + ' solved for ' + tex('D') + '.'],
           why: tex('\\tau_0 = 1{,}000 \\times 9.81 \\times ' + fx(h, 1) + ' \\times ' + s3Slope(S) + ' = ' + sg(tau, 4)) + ' Pa, and ' + tex('D = \\dfrac{' + sg(tau, 4) + '}{' + fx(c, 3) + ' \\times 1{,}650 \\times 9.81} = ' + wide) + ' m, or ' + fx(D, 0) + ' mm. Smaller grains in the deposit would not prove a weaker flood: it can move only what it finds.',
           meta: { kind: kind, py: '1000 * earth.solve(lambda d: earth.shields(earth.bed_shear(' + h + ', ' + S + '), 1000 * d) - ' + c + ', 1e-4, 10)' } });
@@ -6150,7 +7678,7 @@
       const D = r.int(12, 120), deep = c * 1650 * D / 1000 / (1000 * S);
       if (deep < 0.3 || deep > 6) again();
       s3Chain(fx(Number(sg(c * 1650 * 9.81 * D / 1000, 4)) / (9810 * S), 2), fx(deep, 2));
-      return num({ prompt: 'Gravel ' + D + ' mm across covers the bed of an ' + r.pick(s3Rivers(S)) + '. The surface of the water has a slope of ' + s3Slope(S) + '. Use ' + s3Quartz + ', and a critical Shields number of ' + fx(c, 3) + '. How deep must the water become before the gravel begins to move? Answer in meters, to two decimal places.',
+      return num({ prompt: 'Gravel ' + D + ' mm across covers the bed of an ' + r.pick(s3Rivers(S, deep)) + '. The surface of the water has a slope of ' + s3Slope(S) + '. Use ' + s3Quartz + ', and a critical Shields number of ' + fx(c, 3) + '. How deep must the water become before the gravel begins to move? Answer in meters, to two decimal places.',
         answer: deep, dp: 2, unit: 'm', hints: ['What stress does this gravel need? The Shields number gives it.', 'Then find the depth at which ' + tex('\\tau_0 = \\rho ghS') + ' reaches that stress.'],
         why: 'The gravel needs ' + tex('\\tau_0 = ' + fx(c, 3) + ' \\times 1{,}650 \\times 9.81 \\times ' + fx(D / 1000, 3) + ' = ' + sg(c * 1650 * 9.81 * D / 1000, 4)) + ' Pa, so ' + tex('h = \\dfrac{' + sg(c * 1650 * 9.81 * D / 1000, 4) + '}{1{,}000 \\times 9.81 \\times ' + s3Slope(S) + '} = ' + fx(deep, 2)) + ' m. Gravity cancels: only the densities, the grain size and the slope count.',
         meta: { kind: kind, py: 'earth.solve(lambda h: earth.shields(earth.bed_shear(h, ' + S + '), ' + D + ') - ' + c + ', 0.001, 100)' } });
@@ -6195,21 +7723,21 @@
     if (kind === 'burial from porosity') {
       const p = Math.round(100 * p0 * Math.exp(-c * r.step(q[4][0], q[4][1], 0.05))), z = Math.log(100 * p0 / p) / c;
       if (p < 7) again();
-      s3Chain(fx(roundTo(Math.log(100 * p0 / p), 3) / c, 2), fx(z, 2));
-      return num({ prompt: 'A ' + q[1] + ' that crops out at the edge of an invented basin has a porosity of ' + p + '%. ' + law + 'Only its burial has closed the pores, and they did not open again when it came back up. How deep was the ' + q[1] + ' once buried? Answer in kilometers, to two decimal places.',
-        answer: z, dp: 2, unit: 'km', hints: ['The rock remembers its deepest burial. At what depth does the porosity reach ' + p + '%?', 'Divide by ' + tex('\\phi_0') + ', take the natural logarithm and solve for ' + tex('z') + '.'],
-        why: tex('z = \\dfrac{\\ln(\\phi_0/\\phi)}{c} = \\dfrac{\\ln(' + fx(p0, 2) + '/' + fx(p / 100, 2) + ')}{' + fx(c, 2) + '} = \\dfrac{' + fx(Math.log(100 * p0 / p), 3) + '}{' + fx(c, 2) + '} = ' + fx(z, 2)) + ' km. That much rock has been worn away from above it. Cement in the pores would make the depth come out too large.',
+      s3Chain(sg(roundTo(Math.log(100 * p0 / p), 3) / c, 3), sg(z, 3));
+      return num({ prompt: 'A ' + q[1] + ' that crops out at the edge of an invented basin has a porosity of ' + p + '%. ' + law + 'Only its burial has closed the pores, and they did not open again when it came back up. How deep was the ' + q[1] + ' once buried? Answer in kilometers, to three significant figures.',
+        answer: z, sf: 3, unit: 'km', hints: ['The rock remembers its deepest burial. At what depth does the porosity reach ' + p + '%?', 'Divide by ' + tex('\\phi_0') + ', take the natural logarithm and solve for ' + tex('z') + '.'],
+        why: tex('z = \\dfrac{\\ln(\\phi_0/\\phi)}{c} = \\dfrac{\\ln(' + fx(p0, 2) + '/' + fx(p / 100, 2) + ')}{' + fx(c, 2) + '} = \\dfrac{' + fx(Math.log(100 * p0 / p), 3) + '}{' + fx(c, 2) + '} = ' + sg(z, 3)) + ' km. That much rock has been worn away from above it. Cement in the pores would make the depth come out too large.',
         meta: { kind: kind, py: 'earth.solve(lambda z: ' + p0 + ' * math.exp(-' + c + ' * z) - ' + p / 100 + ', 0, 30)' } });
     }
     if (kind === 'before compaction') {
       const z = r.step(q[4][0], q[4][1], 0.1), T = r.int(40, 460), p = p0 * Math.exp(-c * z), T0 = T * (1 - p) / (1 - p0), fast = r.int(0, 1) === 1, t = roundTo(T0 / r.step.apply(null, q[5]), 1), rate = T0 / t;
       if (T0 / T < 1.15 || t < 1.1 || t > 24) again();
-      const grains = Number(sg(T * (1 - roundTo(p, 4)), 4)), first = Number(sg(grains / (1 - p0), 4));
-      s3Chain(fast ? sg(first / t, 3) : fx(grains / (1 - p0), 0), fast ? sg(rate, 3) : fx(T0, 0));
+      const grains = Number(sg(T * (1 - roundTo(p, 4)), 4)), first = Number(sg(grains / (1 - p0), 4)), three = function (x) { return x < 999.5 ? sg(x, 3) : s3M(10 * Math.round(x / 10)); };
+      s3Chain(fast ? sg(first / t, 3) : three(grains / (1 - p0)), fast ? sg(rate, 3) : three(T0));
       return num({ prompt: 'A bed of ' + q[1] + ' in an invented basin is ' + T + ' m thick, and its middle lies ' + fx(z, 1) + ' km deep. ' + law + 'Take the porosity at the middle for the whole bed. ' +
-          (fast ? 'The bed was laid down in ' + fx(t, 1) + ' million years. At what rate did the fresh ' + q[0] + ' pile up at the surface, before anything pressed it together? Answer in meters per million years, to three significant figures.' : 'How thick was the ' + q[0] + ' when it lay at the surface, before anything pressed it together? Answer in meters, to the nearest meter.'),
-        answer: fast ? rate : T0, sf: fast ? 3 : undefined, dp: fast ? undefined : 0, tol: !fast && T0 < 100 ? 0.51 : undefined, unit: fast ? 'm/Myr' : 'm', hints: ['Burial squeezes out water, but the grains stay. What thickness would the grains have without any pores?', 'The grains fill ' + tex('1 - \\phi') + ' of the bed now and filled ' + tex('1 - \\phi_0') + ' of it at the surface.' + (fast ? ' Divide the first thickness by the time.' : '')],
-        why: 'Now ' + tex('\\phi = ' + fx(p0, 2) + '\\,e^{-' + fx(c, 2) + ' \\times ' + fx(z, 1) + '} = ' + fx(p, 4)) + ', so the grains alone make ' + tex(T + ' \\times (1 - ' + fx(p, 4) + ') = ' + sg(grains, 4)) + ' m. At the surface they filled ' + tex('1 - ' + fx(p0, 2) + ' = ' + fx(1 - p0, 2)) + ' of the bed, which was ' + tex(sg(grains, 4) + '/' + fx(1 - p0, 2) + ' = ' + (fast ? sg(first, 4) : fx(T0, 0))) + ' m thick' + (fast ? ', and ' + tex(sg(first, 4) + '/' + fx(t, 1) + ' = ' + sg(rate, 3)) + ' m/Myr. Dividing the thickness of today by the time would give only ' + sg(T / t, 3) + ' m/Myr.' : '. The bed has lost ' + fx(100 * (1 - T / T0), 0) + '% of its first thickness, all of it pore space.'),
+          (fast ? 'The bed was laid down in ' + fx(t, 1) + ' million years. At what rate did the fresh ' + q[0] + ' pile up at the surface, before anything pressed it together? Answer in meters per million years, to three significant figures.' : 'How thick was the ' + q[0] + ' when it lay at the surface, before anything pressed it together? Answer in meters, to three significant figures.'),
+        answer: fast ? rate : T0, sf: 3, unit: fast ? 'm/Myr' : 'm', hints: ['Burial squeezes out water, but the grains stay. What thickness would the grains have without any pores?', 'The grains fill ' + tex('1 - \\phi') + ' of the bed now and filled ' + tex('1 - \\phi_0') + ' of it at the surface.' + (fast ? ' Divide the first thickness by the time.' : '')],
+        why: 'Now ' + tex('\\phi = ' + fx(p0, 2) + '\\,e^{-' + fx(c, 2) + ' \\times ' + fx(z, 1) + '} = ' + fx(p, 4)) + ', so the grains alone make ' + tex(T + ' \\times (1 - ' + fx(p, 4) + ') = ' + sg(grains, 4)) + ' m. At the surface they filled ' + tex('1 - ' + fx(p0, 2) + ' = ' + fx(1 - p0, 2)) + ' of the bed, which was ' + tex(sg(grains, 4) + '/' + fx(1 - p0, 2) + ' = ' + (fast ? sg(first, 4) : three(T0))) + ' m thick' + (fast ? ', and ' + tex(sg(first, 4) + '/' + fx(t, 1) + ' = ' + sg(rate, 3)) + ' m/Myr. Dividing the thickness of today by the time would give only ' + sg(T / t, 3) + ' m/Myr.' : '. The bed has lost ' + fx(100 * (1 - T / T0), 0) + '% of its first thickness, all of it pore space.'),
         meta: { kind: kind, py: T + ' * (1 - ' + p0 + ' * math.exp(-' + c + ' * ' + fx(z, 1) + ')) / (1 - ' + p0 + ')' + (fast ? ' / ' + t : '') } });
     }
     // four stretches between dated ash layers, in any order: the one with the pause first, then the thinnest, the longest and the fastest

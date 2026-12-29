@@ -46,7 +46,7 @@
       const puck = r.int(0, 1) === 1, lat = puck ? r.int(44, 66) : a2Side(r, 22, 64), u = puck ? r.int(6, 14) : r.step(180, 250, 10), y = puck ? r.pick([0.5, 1, 1.5, 2]) : r.pick([1000, 2000, 3000, 5000]), f = a2f(lat), t = Math.sqrt(2 * y / (f * u)), side = lat < 0 ? 'left' : 'right';
       return num({ prompt: (puck ? 'A puck slides without friction over a wide frozen lake near ' + a2Lat(lat) + ', at ' + u + ' m/s. Use ' + a2Om + '. How long does it take to drift ' + fx(y, 1) + ' m to the ' + side + ' of the line it started on?'
           : 'An aircraft flies at ' + u + ' m/s near ' + a2Lat(lat) + '. ' + a2Free + 'Use ' + a2Om + '. How long does it take to drift ' + y / 1000 + ' km to the ' + side + ' of the line it started on?') + ' Answer in seconds to three significant figures.',
-        answer: t, sf: 3, unit: 's', hints: ['The Coriolis acceleration points straight to the side and has the size ' + tex('fu') + ' for a speed ' + tex('u') + '. In so short a time it hardly changes.', 'A steady sideways acceleration ' + tex('a') + ' gives a drift of ' + tex('\\tfrac12 at^2') + '. Solve that for the time, with the drift in meters.'],
+        answer: t, sf: 3, unit: 's', hints: ['The Coriolis acceleration points straight to the side and has the size ' + tex('fV') + ' for a speed ' + tex('V') + '. In so short a time it hardly changes.', 'A steady sideways acceleration ' + tex('a') + ' gives a drift of ' + tex('\\tfrac12 at^2') + '. Solve that for the time, with the drift in meters.'],
         why: a2F(lat) + ', so ' + tex('t = \\sqrt{\\dfrac{2 \\times ' + (puck ? fx(y, 1) : a2M(y)) + '}{' + tsg(f, 4) + ' \\times ' + u + '}} = ' + tsg(t, 3)) + ' s. ' +
           (puck ? 'By then the puck has slid about ' + a2N(roundTo(u * t / 10, 0) * 10) + ' m, so in an ordinary game nobody would notice.' : 'By then the aircraft has flown about ' + fx(u * t / 1000, 0) + ' km. A slight tilt of the wings is enough to stop the drift.'),
         meta: { kind: kind, py: 'math.sqrt(' + y + ' / (earth.OMEGA * math.sin(math.radians(' + Math.abs(lat) + ')) * ' + u + '))' } });
@@ -56,7 +56,7 @@
       const names = [train ? 'In the tropics' : 'Over a tropical island', (train ? 'Far to the ' : 'Over a fjord far to the ') + (la[1] < 0 ? 'south' : 'north')];
       if (train) {
         const m = r.step(380, 520, 20), u = r.int(62, 84), F = f.map(function (x) { return m * x * u; });
-        return tb({ prompt: 'Two trains of ' + m + ' tonnes run at ' + u + ' m/s on level, straight track, each at a different latitude. The rails must push each train sideways just hard enough to balance the Coriolis force, ' + tex('F = mfu') + '. One tonne is 1,000 kg. Use ' + a2Om + '. Fill in the size of the Coriolis parameter in units of ' + tex('10^{-5}') + ' s⁻¹ and the push in kilonewtons, all to two decimal places.',
+        return tb({ prompt: 'Two trains of ' + m + ' tonnes run at ' + u + ' m/s on level, straight track, each at a different latitude. The rails must push each train sideways just hard enough to balance the Coriolis force, ' + tex('F = mfV') + '. One tonne is 1,000 kg. Use ' + a2Om + '. Fill in the size of the Coriolis parameter in units of ' + tex('10^{-5}') + ' s⁻¹ and the push in kilonewtons, all to two decimal places.',
           header: ['Train', 'Latitude', 'Size of ' + tex('f') + ' (' + tex('10^{-5}') + ' s⁻¹)', 'Push of the rails (kN)'],
           rows: [0, 1].map(function (i) { return [names[i], a2Lat(la[i]), a2Cell(1e5 * f[i], 2), a2Cell(F[i], 2, 0.01)]; }),
           hints: ['The Coriolis parameter depends on the sine of the latitude; its size is the same north and south of the equator.', 'With the mass in tonnes the force comes out in kilonewtons.'],
@@ -64,10 +64,10 @@
           meta: { kind: kind, py: '[v for la in (' + la.map(Math.abs).join(', ') + ') for v in (1e5 * earth.coriolis(la), ' + m + ' * earth.coriolis(la) * ' + u + ')]' } });
       }
       const u = r.step(200, 260, 10), min = r.pick([8, 10, 12]), y = f.map(function (x) { return x * u * Math.pow(60 * min, 2) / 2000; });
-      return tb({ prompt: 'Two aircraft fly at ' + u + ' m/s, each at a different latitude. ' + a2Free.replace('on it', 'on them') + 'Use ' + a2Om + ' and treat the sideways acceleration ' + tex('fu') + ' as steady. Fill in the size of the Coriolis parameter in units of ' + tex('10^{-5}') + ' s⁻¹ and the distance each aircraft has drifted to the side after ' + min + ' minutes in km, all to two decimal places.',
+      return tb({ prompt: 'Two aircraft fly at ' + u + ' m/s, each at a different latitude. ' + a2Free.replace('on it', 'on them') + 'Use ' + a2Om + ' and treat the sideways acceleration ' + tex('fV') + ' as steady. Fill in the size of the Coriolis parameter in units of ' + tex('10^{-5}') + ' s⁻¹ and the distance each aircraft has drifted to the side after ' + min + ' minutes in km, all to two decimal places.',
         header: ['Aircraft', 'Latitude', 'Size of ' + tex('f') + ' (' + tex('10^{-5}') + ' s⁻¹)', 'Drift (km)'],
         rows: [0, 1].map(function (i) { return [names[i], a2Lat(la[i]), a2Cell(1e5 * f[i], 2), a2Cell(y[i], 2, 0.01)]; }),
-        hints: ['The Coriolis parameter depends on the sine of the latitude; its size is the same north and south of the equator.', 'The drift is ' + tex('\\tfrac12 fu\\,t^2') + ', with the time in seconds.'],
+        hints: ['The Coriolis parameter depends on the sine of the latitude; its size is the same north and south of the equator.', 'The drift is ' + tex('\\tfrac12 fV\\,t^2') + ', with the time in seconds.'],
         why: [0, 1].map(function (i) { return 'At ' + a2Lat(la[i]) + ' ' + a2F(la[i]) + ' and ' + tex('\\tfrac12 \\times ' + tsg(f[i], 4) + ' \\times ' + u + ' \\times ' + 60 * min + '^2 = ' + a2Three(1000 * y[i])) + ' m, or ' + fx(y[i], 2) + ' km. '; }).join('') +
           (la[0] * la[1] < 0 ? 'The northern aircraft drifts to its right and the southern one to its left.' : 'Both drift to their ' + (la[0] < 0 ? 'left' : 'right') + ', because both are in the ' + (la[0] < 0 ? 'Southern' : 'Northern') + ' Hemisphere.'),
         meta: { kind: kind, py: '[v for la in (' + la.map(Math.abs).join(', ') + ') for v in (1e5 * earth.coriolis(la), earth.coriolis(la) * ' + u + ' * (' + min + ' * 60) ** 2 / 2 / 1000)]' } });
@@ -76,7 +76,7 @@
     const y = a2f(lat) * u * Math.pow(60 * min, 2) / 2, text = function (x, d) { return 'About ' + a2N(Number(x.toPrecision(2))) + ' m to the ' + d; };
     return mc(r, { prompt: s[0] + ' flies due ' + a2Compass[h] + ' at ' + u + ' m/s for ' + min + ' minutes near ' + a2Lat(lat) + '. ' + a2Free + 'Use ' + a2Om + '. How far from its first line is it at the end, and on which side?',
       right: text(y, side), wrong: [text(y, other), text(2 * y, side), text(y / 2, side)],
-      hints: ['To which hand is a moving object turned in this hemisphere? Then find that side on the compass.', 'With the sideways acceleration ' + tex('fu') + ' the drift is ' + tex('\\tfrac12 fu\\,t^2') + ', where ' + tex('f = 2\\Omega\\sin\\varphi') + '.'],
+      hints: ['To which hand is a moving object turned in this hemisphere? Then find that side on the compass.', 'With the sideways acceleration ' + tex('fV') + ' the drift is ' + tex('\\tfrac12 fV\\,t^2') + ', where ' + tex('f = 2\\Omega\\sin\\varphi') + '.'],
       why: 'In the ' + (lat < 0 ? 'Southern' : 'Northern') + ' Hemisphere a moving object is turned to its ' + (lat < 0 ? 'left' : 'right') + ', which is the ' + side + ' side for one that heads ' + a2Compass[h] + '. Here ' + a2F(lat) + ', and ' + tex('\\tfrac12 \\times ' + tsg(a2f(lat), 4) + ' \\times ' + u + ' \\times ' + 60 * min + '^2 = ' + a2Three(y)) +
         ' m. Leaving out the ' + tex('\\tfrac12') + ' doubles the distance, and using ' + tex('\\Omega') + ' in place of ' + tex('2\\Omega') + ' halves it.',
       meta: { kind: kind } });
@@ -90,7 +90,7 @@
     if (kind === 'isobars') {
       const lat = a2Side(r, 28, 66), rho = r.pick([1.15, 1.2, 1.25]), n = 4 * r.int(1, 3), top = 4 * r.int(247, 257), f = a2f(lat), d = roundTo(100 * n / (rho * f * r.step(8, 28, 0.5)) / 1e4, 0) * 10, V = 100 * n / (rho * f * d * 1000);
       if (d < 90 || d > 900) again();
-      return num({ prompt: r.pick(['On a surface map of the ocean', 'On the weather map of a windy day', 'On the surface map of a forecast']) + ' the ' + top + ' hPa isobar and the ' + (top - n) + ' hPa isobar run side by side, ' + d + ' km apart, near ' + a2Lat(lat) + '. The density of the air is ' + fx(rho, 2) + ' kg/m³. Use ' + a2Om + '; one hectopascal is 100 Pa. What is the speed of the geostrophic wind between the two isobars? Answer in m/s to three significant figures.',
+      return num({ prompt: r.pick(['On a surface map of the ocean', 'On the surface map of a forecast'].concat(V < 15 ? [] : ['On the weather map of a windy day'])) + ' the ' + top + ' hPa isobar and the ' + (top - n) + ' hPa isobar run parallel to each other, ' + d + ' km apart, near ' + a2Lat(lat) + '. The density of the air is ' + fx(rho, 2) + ' kg/m³. Use ' + a2Om + '; one hectopascal is 100 Pa. What is the speed of the geostrophic wind between the two isobars? Answer in m/s to three significant figures.',
         answer: V, sf: 3, unit: 'm/s', hints: ['In geostrophic balance the pressure gradient force and the Coriolis force have the same size.', tex('V_\\mathrm{g} = \\dfrac{1}{\\rho f}\\,\\dfrac{\\Delta p}{\\Delta n}') + ', with the pressure difference in pascals and the distance in meters.'],
         why: a2F(lat) + ', so ' + tex('V_\\mathrm{g} = \\dfrac{' + a2M(100 * n) + '}{' + fx(rho, 2) + ' \\times ' + tsg(f, 4) + ' \\times ' + a2M(1000 * d) + '} = ' + tsg(V, 3)) + ' m/s. It blows along the isobars with the low pressure on its ' + (lat < 0 ? 'right' : 'left') + '. Near the ground friction makes the real wind slower.',
         meta: { kind: kind, py: 'earth.geostrophic(' + n + ' * 100 / (' + d + ' * 1000), ' + lat + ', density=' + rho + ')' } });
@@ -134,7 +134,7 @@
         header: ['Motion', tex('U') + ' (m/s)', tex('L') + ' (km)', 'Latitude', 'Size of ' + tex('f') + ' (' + tex('10^{-4}') + ' s⁻¹)', tex('Ro')],
         rows: A.map(function (a) { return [a.name, String(a.U), a2N(a.L), a2Lat(a.lat), a2Cell(1e4 * a.f, 3), a2Cell(a.Ro, 2, 0.01)]; }),
         hints: [tex('f = 2\\Omega\\sin\\varphi') + '; its size is the same north and south of the equator.', 'Turn the length into meters. The Rossby number has no unit.'],
-        why: A.map(function (a) { return a.name + ': ' + tex('\\dfrac{' + a.U + '}{' + tsg(a.f, 4) + ' \\times ' + a2M(1000 * a.L) + '} = ' + fx(a.Ro, 2)) + '. '; }).join('') + 'The first number is far below 1, so that flow is close to geostrophic. In the second motion the acceleration is as large as the Coriolis effect or larger, and the balance fails.',
+        why: A.map(function (a) { return a.name + ': ' + tex('\\dfrac{' + a.U + '}{' + tsg(a.f, 4) + ' \\times ' + a2M(1000 * a.L) + '} = ' + fx(a.Ro, 2)) + '. '; }).join('') + 'The first number is well below 1, so geostrophic balance is a fair first guess for that flow. In the second motion the acceleration is as large as the Coriolis effect or larger, and the balance fails.',
         meta: { kind: kind, py: '[v for U, L, la in [' + A.map(function (a) { return '(' + a.U + ', ' + a.L + ', ' + a.lat + ')'; }).join(', ') + '] for v in (1e4 * abs(earth.coriolis(la)), earth.rossby_number(U, L, la))]' } });
     }
     // [speed, length in km, latitude]: the right one first; then the slowest, the longest and the one nearest the pole
@@ -292,14 +292,14 @@
     }
     if (kind === 'upwelling') {
       const lat = a2Side(r, 18, 46), f = Number(a2f(lat).toPrecision(3)), km = r.pick([12, 15, 20, 25, 30]), U1 = r.step(4, 8, 0.5), ratio = r.pick([1.5, 2]), U = [U1, roundTo(U1 * ratio, 2)], m = U.map(function (u) { return 0.00156 * u * u / (1025 * f); }), w = m.map(function (x) { return x / (1000 * km) * 86400; });
-      if (U[1] * 10 % 1 || w[1] > 20) again();
-      const when = r.pick([['First week', 'Second week'], ['Quiet month', 'Windy month']]);
+      if (U[1] * 10 % 1 || w[0] < 1 || w[1] > 20) again();
+      const when = r.pick([['First week', 'Second week'], ['Calmer month', 'Windier month']]);
       return tb({ prompt: 'A steady wind blows along a straight coast, so that the Ekman layer carries surface water out to sea. Water from below rises to replace it in a strip ' + km + ' km wide along the shore. The size of the Coriolis parameter there is ' + tex(tsg(f, 3)) + ' s⁻¹, the density of seawater is 1025 kg/m³, and the stress of the wind is ' + a2Stress +
-          '. One day is 86,400 s. Fill in the transport out to sea for each meter of coast, in m²/s to three decimal places, and the speed at which the water rises in the strip, in meters per day to two decimal places.',
+          '. One day is 86,400 s. Fill in the transport out to sea for each meter of coast, in m²/s to two decimal places, and the speed at which the water rises in the strip, in meters per day to one decimal place. Carry unrounded values from one column to the next.',
         header: ['Time', 'Wind (m/s)', 'Transport (m²/s)', 'Upward speed (m/day)'],
-        rows: [0, 1].map(function (i) { return [when[i], fx(U[i], 1), a2Cell(m[i], 3, 0.001), a2Cell(w[i], 2, 0.01)]; }),
+        rows: [0, 1].map(function (i) { return [when[i], fx(U[i], 1), a2Cell(m[i], 2, 0.01), a2Cell(w[i], 1, 0.1)]; }),
         hints: ['The transport is the stress of the wind divided by the density of the water and the size of ' + tex('f') + '.', 'The same volume has to come up through the strip: divide the transport by the width of the strip in meters, then turn seconds into days.'],
-        why: [0, 1].map(function (i) { return 'With ' + fx(U[i], 1) + ' m/s ' + tex('\\tau = ' + tsg(0.00156 * U[i] * U[i], 4)) + ' Pa, the transport is ' + tex('\\dfrac{' + tsg(0.00156 * U[i] * U[i], 4) + '}{1025 \\times ' + tsg(f, 3) + '} = ' + fx(m[i], 3)) + ' m²/s and the water rises at ' + tex('\\dfrac{' + fx(m[i], 3) + '}{' + a2M(1000 * km) + '} \\times 86{,}400 = ' + fx(w[i], 2)) + ' m per day. '; }).join('') +
+        why: [0, 1].map(function (i) { return 'With ' + fx(U[i], 1) + ' m/s ' + tex('\\tau = ' + tsg(0.00156 * U[i] * U[i], 4)) + ' Pa, the transport is ' + tex('\\dfrac{' + tsg(0.00156 * U[i] * U[i], 4) + '}{1025 \\times ' + tsg(f, 3) + '} = ' + fx(m[i], 3)) + ' m²/s and the water rises at ' + tex('\\dfrac{' + fx(m[i], 3) + '}{' + a2M(1000 * km) + '} \\times 86{,}400 = ' + fx(w[i], 1)) + ' m per day. '; }).join('') +
           'A wind ' + (ratio === 2 ? 'twice' : 'one and a half times') + ' as strong brings up ' + (ratio === 2 ? 'four' : '2.25') + ' times as much water, because the stress grows with the square of the speed.',
         meta: { kind: kind, py: '[v for U in (' + U.join(', ') + ') for t in [earth.wind_stress(U) / 1025 / ' + f + '] for v in (t, t * 86.4 / ' + km + ')]' } });
     }

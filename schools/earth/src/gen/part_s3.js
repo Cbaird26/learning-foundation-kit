@@ -62,7 +62,7 @@
       const q = r.pick(s3Sands), p = s3Curve(r, r.step.apply(null, q[1]), r.step.apply(null, q[2])), s = s3Sort(p);
       if (!s3Clear(s)) again();
       return num({ prompt: 'The curve of ' + q[0] + ' gives ' + [5, 16, 50, 84, 95].map(function (n, i) { return tex('\\phi_{' + n + '} = ' + fx(p[i], 2)); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + '. Find its sorting by Folk and Ward, ' + tex(s3Folk) + '. Answer in phi to two decimal places.',
-        answer: s, dp: 2, unit: 'φ', hints: ['Sorting measures how wide the curve is, not where its middle lies. Which of the five numbers are not needed?', 'Take the two differences first. Subtracting a negative number adds.'],
+        answer: s, dp: 2, tol: 0.01, unit: 'φ', hints: ['Sorting measures how wide the curve is, not where its middle lies. Which of the five numbers are not needed?', 'Take the two differences first. Subtracting a negative number adds.'],
         why: tex('\\sigma_\\mathrm{I} = \\dfrac{' + fx(p[3], 2) + ' - ' + s3Sub(p[1]) + '}{4} + \\dfrac{' + fx(p[4], 2) + ' - ' + s3Sub(p[0]) + '}{6.6} = ' + fx((p[3] - p[1]) / 4, 3) + ' + ' + fx((p[4] - p[0]) / 6.6, 3) + ' = ' + fx(s, 2)) + '. By the usual classes that is ' + s3Class(s) + '. The median tells the size of the sediment and not its spread.',
         meta: { kind: kind, py: "earth.folk_ward(" + [p[0], p[1], p[2] - 0.5, p[2], p[2] + 0.5, p[3], p[4]].map(function (x) { return fx(x, 2); }).join(', ') + ")['sorting']" } });
     }
@@ -72,7 +72,7 @@
       const better = s[0] < s[1] ? 0 : 1, coarser = D[0] > D[1] ? 0 : 1, name = two.map(function (q) { return q[0].replace(/^(sand|gravelly sand|till) from (the crest of |a bar in )?an invented /, ''); });
       return tb({ prompt: 'The table gives percentiles, in phi, of two samples: ' + two[0][0] + ' and ' + two[1][0] + '. Fill in the median diameter in millimeters, ' + tex('D = 2^{-\\phi_{50}}') + ', and the sorting by Folk and Ward in phi, ' + tex(s3Folk) + '. Give all four to two decimal places.',
         header: ['Measure'].concat(name.map(function (x) { return x.charAt(0).toUpperCase() + x.slice(1); })),
-        rows: ['φ₅', 'φ₁₆', 'φ₅₀', 'φ₈₄', 'φ₉₅'].map(function (n, i) { return [n].concat(P.map(function (p) { return s3Neg(fx(p[i], 2)); })); }).concat([['Median (mm)'].concat(D.map(function (d) { return { v: d, dp: 2, tol: fair(d, 2) }; })), ['Sorting (φ)'].concat(s.map(function (x) { return { v: x, dp: 2, tol: fair(x, 2) }; }))]),
+        rows: ['φ₅', 'φ₁₆', 'φ₅₀', 'φ₈₄', 'φ₉₅'].map(function (n, i) { return [n].concat(P.map(function (p) { return s3Neg(fx(p[i], 2)); })); }).concat([['Median (mm)'].concat(D.map(function (d) { return { v: d, dp: 2, tol: fair(d, 2) }; })), ['Sorting (φ)'].concat(s.map(function (x) { return { v: x, dp: 2, tol: 0.01 }; }))]),
         hints: ['One of the percentiles gives the median. The other four give the sorting.', 'Each step of phi halves the grain, so the diameter is 2 raised to minus phi.'],
         why: 'The medians are ' + s3And(P.map(function (p, i) { return tex('2^{' + (p[2] < 0 ? fx(-p[2], 2) : '-' + fx(p[2], 2)) + '} = ' + fx(D[i], 2)) + ' mm'; })) + '. The sortings are ' + s3And(P.map(function (p, i) { return tex('\\dfrac{' + fx(p[3] - p[1], 2) + '}{4} + \\dfrac{' + fx(p[4] - p[0], 2) + '}{6.6} = ' + fx(s[i], 2)); })) + ' φ. ' + (coarser === better ? 'Here the sample from the ' + name[better] + ' is both the coarser and the better sorted one, but the two need not go together.' : 'The sample from the ' + name[coarser] + ' is the coarser of the two, and the one from the ' + name[better] + ' is the better sorted: size and sorting are separate questions.'),
         meta: { kind: kind, py: '[' + P.map(function (p) { return 'earth.grain_mm(' + p[2] + ')'; }).concat(P.map(function (p) { return "earth.folk_ward(" + [p[0], p[1], p[2] - 0.5, p[2], p[2] + 0.5, p[3], p[4]].map(function (x) { return fx(x, 2); }).join(', ') + ")['sorting']"; })).join(', ') + ']' } });
@@ -93,7 +93,7 @@
   const s3Water = [['near 0 °C', 0.0018], ['at 5 °C', 0.0015], ['at 20 °C', 0.001], ['at 30 °C', 0.0008]];
   const s3Quartz = tex('\\rho_\\mathrm{s} = 2{,}650') + ' kg/m³ for the grains, ' + tex('\\rho = 1{,}000') + ' kg/m³ for the water and ' + tex('g = 9.81') + ' m/s²';
   const s3Stokes = tex('w = \\dfrac{(\\rho_\\mathrm{s} - \\rho)\\,gD^2}{18\\,\\mu}'), s3Theta = tex('\\theta = \\dfrac{\\tau_0}{(\\rho_\\mathrm{s} - \\rho)\\,gD}');
-  const s3Crit = [0.035, 0.04, 0.045, 0.05, 0.055], s3Rivers = function (S) { return S < 0.005 ? ['invented gravel river', 'invented creek in a glacial valley', 'invented side channel of a river'] : ['invented mountain stream', 'invented creek below a glacier', 'invented creek in a steep valley']; };
+  const s3Crit = [0.035, 0.04, 0.045, 0.05, 0.055], s3Rivers = function (S, h) { return S < 0.005 ? ['invented gravel river', 'invented ' + (h > 1.5 ? 'river' : 'creek') + ' in a glacial valley', 'invented side channel of a river'] : ['invented mountain ' + (h > 1.5 ? 'river' : 'stream'), 'invented ' + (h > 1.5 ? 'river' : 'creek') + ' below a glacier', 'invented ' + (h > 1.5 ? 'river' : 'creek') + ' in a steep valley']; };      // no creek is three meters deep
   const s3Mu = function (m) { return m.toFixed(4); }, s3Slope = function (S) { return S.toPrecision(2); };              // 0.0010, 0.0025
 
   G['S3-02'] = function (r) {
@@ -129,8 +129,8 @@
       const goal = c * (r.int(0, 1) ? r.step(1.25, 2.6, 0.05) : r.step(0.35, 0.8, 0.05)), D = Math.round(1000 * tau / (goal * 1650 * 9.81)), th = tau / (1650 * 9.81 * D / 1000);
       if (D < 4 || D > 180 || Math.abs(th / c - 1) < 0.15 || tau > 160) again();
       s3Chain(fx(Number(sg(tau, 4)) / (1650 * 9.81 * D / 1000), 3), fx(th, 3));
-      return num({ prompt: 'An ' + r.pick(s3Rivers(S)) + ' is ' + fx(h, 1) + ' m deep, and its surface has a slope of ' + s3Slope(S) + '. Its bed is gravel ' + D + ' mm across. Use ' + s3Quartz + '. The gravel begins to move at a critical Shields number of ' + fx(c, 3) + '. What is the Shields number of this flow on its bed? Answer to three decimal places.',
-        answer: th, dp: 3, unit: '', hints: ['First find the stress that the water puts on its bed. It needs only the depth and the slope.', tex('\\tau_0 = \\rho ghS') + ' and ' + s3Theta + ', with the diameter in meters.'],
+      return num({ prompt: 'An ' + r.pick(s3Rivers(S, h)) + ' is ' + fx(h, 1) + ' m deep, and its surface has a slope of ' + s3Slope(S) + '. Its bed is gravel ' + D + ' mm across. Use ' + s3Quartz + '. The gravel begins to move at a critical Shields number of ' + fx(c, 3) + '. What is the Shields number of this flow on its bed? Answer to three decimal places.',
+        answer: th, dp: 3, tol: 0.001, unit: '', hints: ['First find the stress that the water puts on its bed. It needs only the depth and the slope.', tex('\\tau_0 = \\rho ghS') + ' and ' + s3Theta + ', with the diameter in meters.'],
         why: tex('\\tau_0 = 1{,}000 \\times 9.81 \\times ' + fx(h, 1) + ' \\times ' + s3Slope(S) + ' = ' + sg(tau, 4)) + ' Pa, and ' + tex('\\theta = \\dfrac{' + sg(tau, 4) + '}{1{,}650 \\times 9.81 \\times ' + fx(D / 1000, 3) + '} = ' + fx(th, 3)) + '. That is ' + (th > c ? 'above' : 'below') + ' the critical ' + fx(c, 3) + ', so the gravel ' + (th > c ? 'is on the move.' : 'lies still.'),
         meta: { kind: kind, py: 'earth.shields(earth.bed_shear(' + h + ', ' + S + '), ' + D + ')' } });
     }
@@ -140,7 +140,7 @@
         if (D < 8 || D > 190) again();
         const wide = sg(Number(sg(tau, 4)) / (c * 1650 * 9.81), 4);
         s3Chain(fx(1000 * Number(wide), 0), fx(D, 0));
-        return num({ prompt: 'In a flood an ' + r.pick(s3Rivers(S)) + ' runs ' + fx(h, 1) + ' m deep, and its surface has a slope of ' + s3Slope(S) + '. Use ' + s3Quartz + ', and a critical Shields number of ' + fx(c, 3) + '. How large are the largest grains that the flood can start? Answer in millimeters, to the nearest millimeter.',
+        return num({ prompt: 'In a flood an ' + r.pick(s3Rivers(S, h)) + ' runs ' + fx(h, 1) + ' m deep, and its surface has a slope of ' + s3Slope(S) + '. Use ' + s3Quartz + ', and a critical Shields number of ' + fx(c, 3) + '. How large are the largest grains that the flood can start? Answer in millimeters, to the nearest millimeter.',
           answer: D, dp: 0, tol: D >= 100 ? 1 : undefined, unit: 'mm', hints: ['Find the stress on the bed first. At the threshold the Shields number equals its critical value.', tex('\\tau_0 = \\rho ghS') + ', and ' + s3Theta + ' solved for ' + tex('D') + '.'],
           why: tex('\\tau_0 = 1{,}000 \\times 9.81 \\times ' + fx(h, 1) + ' \\times ' + s3Slope(S) + ' = ' + sg(tau, 4)) + ' Pa, and ' + tex('D = \\dfrac{' + sg(tau, 4) + '}{' + fx(c, 3) + ' \\times 1{,}650 \\times 9.81} = ' + wide) + ' m, or ' + fx(D, 0) + ' mm. Smaller grains in the deposit would not prove a weaker flood: it can move only what it finds.',
           meta: { kind: kind, py: '1000 * earth.solve(lambda d: earth.shields(earth.bed_shear(' + h + ', ' + S + '), 1000 * d) - ' + c + ', 1e-4, 10)' } });
@@ -148,7 +148,7 @@
       const D = r.int(12, 120), deep = c * 1650 * D / 1000 / (1000 * S);
       if (deep < 0.3 || deep > 6) again();
       s3Chain(fx(Number(sg(c * 1650 * 9.81 * D / 1000, 4)) / (9810 * S), 2), fx(deep, 2));
-      return num({ prompt: 'Gravel ' + D + ' mm across covers the bed of an ' + r.pick(s3Rivers(S)) + '. The surface of the water has a slope of ' + s3Slope(S) + '. Use ' + s3Quartz + ', and a critical Shields number of ' + fx(c, 3) + '. How deep must the water become before the gravel begins to move? Answer in meters, to two decimal places.',
+      return num({ prompt: 'Gravel ' + D + ' mm across covers the bed of an ' + r.pick(s3Rivers(S, deep)) + '. The surface of the water has a slope of ' + s3Slope(S) + '. Use ' + s3Quartz + ', and a critical Shields number of ' + fx(c, 3) + '. How deep must the water become before the gravel begins to move? Answer in meters, to two decimal places.',
         answer: deep, dp: 2, unit: 'm', hints: ['What stress does this gravel need? The Shields number gives it.', 'Then find the depth at which ' + tex('\\tau_0 = \\rho ghS') + ' reaches that stress.'],
         why: 'The gravel needs ' + tex('\\tau_0 = ' + fx(c, 3) + ' \\times 1{,}650 \\times 9.81 \\times ' + fx(D / 1000, 3) + ' = ' + sg(c * 1650 * 9.81 * D / 1000, 4)) + ' Pa, so ' + tex('h = \\dfrac{' + sg(c * 1650 * 9.81 * D / 1000, 4) + '}{1{,}000 \\times 9.81 \\times ' + s3Slope(S) + '} = ' + fx(deep, 2)) + ' m. Gravity cancels: only the densities, the grain size and the slope count.',
         meta: { kind: kind, py: 'earth.solve(lambda h: earth.shields(earth.bed_shear(h, ' + S + '), ' + D + ') - ' + c + ', 0.001, 100)' } });
@@ -193,21 +193,21 @@
     if (kind === 'burial from porosity') {
       const p = Math.round(100 * p0 * Math.exp(-c * r.step(q[4][0], q[4][1], 0.05))), z = Math.log(100 * p0 / p) / c;
       if (p < 7) again();
-      s3Chain(fx(roundTo(Math.log(100 * p0 / p), 3) / c, 2), fx(z, 2));
-      return num({ prompt: 'A ' + q[1] + ' that crops out at the edge of an invented basin has a porosity of ' + p + '%. ' + law + 'Only its burial has closed the pores, and they did not open again when it came back up. How deep was the ' + q[1] + ' once buried? Answer in kilometers, to two decimal places.',
-        answer: z, dp: 2, unit: 'km', hints: ['The rock remembers its deepest burial. At what depth does the porosity reach ' + p + '%?', 'Divide by ' + tex('\\phi_0') + ', take the natural logarithm and solve for ' + tex('z') + '.'],
-        why: tex('z = \\dfrac{\\ln(\\phi_0/\\phi)}{c} = \\dfrac{\\ln(' + fx(p0, 2) + '/' + fx(p / 100, 2) + ')}{' + fx(c, 2) + '} = \\dfrac{' + fx(Math.log(100 * p0 / p), 3) + '}{' + fx(c, 2) + '} = ' + fx(z, 2)) + ' km. That much rock has been worn away from above it. Cement in the pores would make the depth come out too large.',
+      s3Chain(sg(roundTo(Math.log(100 * p0 / p), 3) / c, 3), sg(z, 3));
+      return num({ prompt: 'A ' + q[1] + ' that crops out at the edge of an invented basin has a porosity of ' + p + '%. ' + law + 'Only its burial has closed the pores, and they did not open again when it came back up. How deep was the ' + q[1] + ' once buried? Answer in kilometers, to three significant figures.',
+        answer: z, sf: 3, unit: 'km', hints: ['The rock remembers its deepest burial. At what depth does the porosity reach ' + p + '%?', 'Divide by ' + tex('\\phi_0') + ', take the natural logarithm and solve for ' + tex('z') + '.'],
+        why: tex('z = \\dfrac{\\ln(\\phi_0/\\phi)}{c} = \\dfrac{\\ln(' + fx(p0, 2) + '/' + fx(p / 100, 2) + ')}{' + fx(c, 2) + '} = \\dfrac{' + fx(Math.log(100 * p0 / p), 3) + '}{' + fx(c, 2) + '} = ' + sg(z, 3)) + ' km. That much rock has been worn away from above it. Cement in the pores would make the depth come out too large.',
         meta: { kind: kind, py: 'earth.solve(lambda z: ' + p0 + ' * math.exp(-' + c + ' * z) - ' + p / 100 + ', 0, 30)' } });
     }
     if (kind === 'before compaction') {
       const z = r.step(q[4][0], q[4][1], 0.1), T = r.int(40, 460), p = p0 * Math.exp(-c * z), T0 = T * (1 - p) / (1 - p0), fast = r.int(0, 1) === 1, t = roundTo(T0 / r.step.apply(null, q[5]), 1), rate = T0 / t;
       if (T0 / T < 1.15 || t < 1.1 || t > 24) again();
-      const grains = Number(sg(T * (1 - roundTo(p, 4)), 4)), first = Number(sg(grains / (1 - p0), 4));
-      s3Chain(fast ? sg(first / t, 3) : fx(grains / (1 - p0), 0), fast ? sg(rate, 3) : fx(T0, 0));
+      const grains = Number(sg(T * (1 - roundTo(p, 4)), 4)), first = Number(sg(grains / (1 - p0), 4)), three = function (x) { return x < 999.5 ? sg(x, 3) : s3M(10 * Math.round(x / 10)); };
+      s3Chain(fast ? sg(first / t, 3) : three(grains / (1 - p0)), fast ? sg(rate, 3) : three(T0));
       return num({ prompt: 'A bed of ' + q[1] + ' in an invented basin is ' + T + ' m thick, and its middle lies ' + fx(z, 1) + ' km deep. ' + law + 'Take the porosity at the middle for the whole bed. ' +
-          (fast ? 'The bed was laid down in ' + fx(t, 1) + ' million years. At what rate did the fresh ' + q[0] + ' pile up at the surface, before anything pressed it together? Answer in meters per million years, to three significant figures.' : 'How thick was the ' + q[0] + ' when it lay at the surface, before anything pressed it together? Answer in meters, to the nearest meter.'),
-        answer: fast ? rate : T0, sf: fast ? 3 : undefined, dp: fast ? undefined : 0, tol: !fast && T0 < 100 ? 0.51 : undefined, unit: fast ? 'm/Myr' : 'm', hints: ['Burial squeezes out water, but the grains stay. What thickness would the grains have without any pores?', 'The grains fill ' + tex('1 - \\phi') + ' of the bed now and filled ' + tex('1 - \\phi_0') + ' of it at the surface.' + (fast ? ' Divide the first thickness by the time.' : '')],
-        why: 'Now ' + tex('\\phi = ' + fx(p0, 2) + '\\,e^{-' + fx(c, 2) + ' \\times ' + fx(z, 1) + '} = ' + fx(p, 4)) + ', so the grains alone make ' + tex(T + ' \\times (1 - ' + fx(p, 4) + ') = ' + sg(grains, 4)) + ' m. At the surface they filled ' + tex('1 - ' + fx(p0, 2) + ' = ' + fx(1 - p0, 2)) + ' of the bed, which was ' + tex(sg(grains, 4) + '/' + fx(1 - p0, 2) + ' = ' + (fast ? sg(first, 4) : fx(T0, 0))) + ' m thick' + (fast ? ', and ' + tex(sg(first, 4) + '/' + fx(t, 1) + ' = ' + sg(rate, 3)) + ' m/Myr. Dividing the thickness of today by the time would give only ' + sg(T / t, 3) + ' m/Myr.' : '. The bed has lost ' + fx(100 * (1 - T / T0), 0) + '% of its first thickness, all of it pore space.'),
+          (fast ? 'The bed was laid down in ' + fx(t, 1) + ' million years. At what rate did the fresh ' + q[0] + ' pile up at the surface, before anything pressed it together? Answer in meters per million years, to three significant figures.' : 'How thick was the ' + q[0] + ' when it lay at the surface, before anything pressed it together? Answer in meters, to three significant figures.'),
+        answer: fast ? rate : T0, sf: 3, unit: fast ? 'm/Myr' : 'm', hints: ['Burial squeezes out water, but the grains stay. What thickness would the grains have without any pores?', 'The grains fill ' + tex('1 - \\phi') + ' of the bed now and filled ' + tex('1 - \\phi_0') + ' of it at the surface.' + (fast ? ' Divide the first thickness by the time.' : '')],
+        why: 'Now ' + tex('\\phi = ' + fx(p0, 2) + '\\,e^{-' + fx(c, 2) + ' \\times ' + fx(z, 1) + '} = ' + fx(p, 4)) + ', so the grains alone make ' + tex(T + ' \\times (1 - ' + fx(p, 4) + ') = ' + sg(grains, 4)) + ' m. At the surface they filled ' + tex('1 - ' + fx(p0, 2) + ' = ' + fx(1 - p0, 2)) + ' of the bed, which was ' + tex(sg(grains, 4) + '/' + fx(1 - p0, 2) + ' = ' + (fast ? sg(first, 4) : three(T0))) + ' m thick' + (fast ? ', and ' + tex(sg(first, 4) + '/' + fx(t, 1) + ' = ' + sg(rate, 3)) + ' m/Myr. Dividing the thickness of today by the time would give only ' + sg(T / t, 3) + ' m/Myr.' : '. The bed has lost ' + fx(100 * (1 - T / T0), 0) + '% of its first thickness, all of it pore space.'),
         meta: { kind: kind, py: T + ' * (1 - ' + p0 + ' * math.exp(-' + c + ' * ' + fx(z, 1) + ')) / (1 - ' + p0 + ')' + (fast ? ' / ' + t : '') } });
     }
     // four stretches between dated ash layers, in any order: the one with the pause first, then the thinnest, the longest and the fastest

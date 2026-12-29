@@ -11,7 +11,8 @@ a fact that is not here looks it up, names the source and its year in the text, 
   multiple-choice questions, four hours, usually taken after the work experience a state requires. Both cover the same
   eight content domains, are given by computer at Prometric centers, and run in a spring and a fall administration.
   (testing.asbog.org/exam.php, read Dec 27, 2026)
-- Blueprint in the September 2026 candidate handbook (secondary: two exam-preparation sites agree; percent of questions):
+- Blueprint of the 2023 Task Analysis Survey, in force in the September 2026 handbook (read on the board's own pages asbog.org/documents/fg_blueprint.php and
+  pg_blueprint.php, Dec 29, 2026; percent of questions):
 
   | Domain | FG | PG |
   | --- | --- | --- |
@@ -156,6 +157,16 @@ before the 1970s are too low, so a rising count there is not a rising number of 
   Library number 20), Evensen and others.
 - opengeology.org/petrology is by Dexter Perkins, not by Johnson and Liu.
 - Jacob's Introduction to Atmospheric Chemistry is no longer free: the second edition is to be published by Princeton University Press in March 2027.
-- Not seen yet: NOAA Paleoclimatology, On Being a Scientist, the front page of the National Geologic Map Database.
+- Seen on Dec 29, 2026: the seven MIT OpenCourseWare courses (12.003, 12.163, 12.510, 12.520, 12.742, 12.744, 12.800), NOAA Paleoclimatology, the pages of the
+  National Geologic Map Database, the NIST Uncertainty Machine (version 1.6.4) with its manual, and A. S. Walker's booklet on deserts (pubs.usgs.gov/gip/deserts).
+- On Being a Scientist has a new online edition, "A Guide to the Responsible and Ethical Conduct of Research" (nap.nationalacademies.org/pubs/29488), in modules:
+  Introduction; Collaborating Responsibly; Earning and Maintaining Trust; Openness and Security; Responsible Conduct and Stewardship of the Research Process. It
+  replaces the third edition of 2009 as the reading for G7.
 - The exam board's official pages: blueprints at asbog.org/documents/fg_blueprint.php and pg_blueprint.php ("Updated for the 2023 Task Analysis Survey"),
-  handbook of September 2026 under asbog.org/candidates/. The percentages above still rest on secondary sources: compare them with these two pages.
+  handbook of September 2026 under asbog.org/candidates/. Compared on Dec 29, 2026: all sixteen percentages agree with these two pages.
+
+## Emissions by country (checked Dec 29, 2026)
+
+- Fossil carbon dioxide added up from 1850 to 2024, in billion tonnes: United States 435, China 285, Russia 123, Germany 95, United Kingdom 76, Japan 70, India 66 (a chart of
+  June 2026 from Global Carbon Budget data); the world about 1,835 (500 billion tonnes of carbon). Shares: United States 24%, China 15 to 16%, European Union (27) about 17%, India 4%.
+- Shares of the world's fossil emissions in 2026 (Global Carbon Budget 2026, as CSIRO reports it): China 32%, United States 13%, India 8%, European Union 6%.

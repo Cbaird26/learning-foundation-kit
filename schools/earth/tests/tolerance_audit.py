@@ -357,6 +357,11 @@ def check(code):
                                     'precision its own key is written to' % len(roundings_asked(prompt))))
             answers = it.get('answer') or []
             tols = it.get('tols') or []
+            if it.get('tolrel') is not None:
+                # one share for every blank (a rounded column feeds the next): 1% suits three figures, and 2% is the most
+                if it['tolrel'] > 2:
+                    out.append((it['tolrel'] / 2, where, 'a worksheet with a tolerance of %g%% (at most 2%%)' % it['tolrel'], None, answers[0] if answers else 0, dp))
+                continue
             for i, a in enumerate(answers):
                 try:
                     a = float(a)

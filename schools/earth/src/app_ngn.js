@@ -17,14 +17,14 @@
   const fmt = (v) => (v < 0 ? '(' + Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 4 }) + ')' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 4 }));
   // a worksheet cell's key as text: a minus sign for a negative number, and a power of ten where the key is written with one
   const RAISED = { '-': '\u207b', '0': '\u2070', '1': '\u00b9', '2': '\u00b2', '3': '\u00b3', '4': '\u2074', '5': '\u2075', '6': '\u2076', '7': '\u2077', '8': '\u2078', '9': '\u2079' };
-  function cellFmt(v, tol, sci) {
+  function cellFmt(v, tol, sci, places) {
     v = Number(v);
     if (sci && v !== 0 && isFinite(v)) {
       const e = Math.floor(Math.log10(Math.abs(v)) + 1e-12);
-      const dec = Math.max(0, Math.min(8, Math.round(e - Math.log10(2 * (tol || Math.abs(v) / 200)))));
+      const dec = places != null ? places : Math.max(0, Math.min(8, Math.round(e - Math.log10(2 * (tol || Math.abs(v) / 200)))));
       return (v < 0 ? '\u2212' : '') + (Math.abs(v) / Math.pow(10, e)).toFixed(dec) + ' \u00d7 10' + String(e).split('').map((c) => RAISED[c] || c).join('');
     }
-    return (v < 0 ? '\u2212' : '') + Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 6 });
+    return (v < 0 ? '\u2212' : '') + Math.abs(v).toLocaleString('en-US', places != null ? { minimumFractionDigits: places, maximumFractionDigits: places } : { maximumFractionDigits: 6 });
   }
   const jeRows = (it) => Math.max(5, (it.answer || []).length + 2);
   const filled = (x) => x != null && String(x).trim() !== '';
@@ -173,7 +173,7 @@
           if (c.k == null) return ci === 0 ? '<th scope="row">' + mdi(c.t) + '</th>' : '<td>' + mdi(c.t) + '</td>';
           const g = q.given[c.k], ok = R ? window.ToEChecker.cellOk(it, c.k, money(g)) : false;
           return '<td class="tb-c' + (R ? (ok ? ' right' : ' wrong') : '') + '"><input class="tb-in je-num" data-k="' + c.k + '" inputmode="decimal" autocomplete="off" aria-label="' + esc(plain(label) + (label ? ', ' : '') + plain(it.header[ci] || 'value')) + '" value="' + esc(g) + '"' + dis(q) + '>' +
-            (R && !ok ? '<span class="tb-fix">' + esc(cellFmt(it.answer[c.k], (it.tols || [])[c.k], c.e)) + '</span>' : '') + '</td>';
+            (R && !ok ? '<span class="tb-fix">' + esc(cellFmt(it.answer[c.k], (it.tols || [])[c.k], c.e, (it.decs || [])[c.k])) + '</span>' : '') + '</td>';
         }).join('') + '</tr>';
       }).join('');
       return '<p class="faint ngn-help">Fill in each blank cell with a number. Write a negative number with a minus sign, and a very small or very large one as 1.8e-5, which means 1.8 × 10⁻⁵.</p>' +
@@ -301,7 +301,7 @@
     const out = [];
     it.grid.forEach((row) => {
       const label = plain((row.find((c) => c.t != null && String(c.t).trim()) || {}).t || '');
-      row.forEach((c, ci) => { if (c.k != null) out.push({ label: (label ? label + ', ' : '') + plain(it.header[ci] || ''), v: g === it.answer ? cellFmt(g[c.k], (it.tols || [])[c.k], c.e) : String(g && filled(g[c.k]) ? g[c.k] : '(blank)') }); });
+      row.forEach((c, ci) => { if (c.k != null) out.push({ label: (label ? label + ', ' : '') + plain(it.header[ci] || ''), v: g === it.answer ? cellFmt(g[c.k], (it.tols || [])[c.k], c.e, (it.decs || [])[c.k]) : String(g && filled(g[c.k]) ? g[c.k] : '(blank)') }); });
     });
     return out;
   }

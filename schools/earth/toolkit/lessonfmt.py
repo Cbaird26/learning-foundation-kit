@@ -304,7 +304,7 @@ def build_ngn(item, t, f, sec):
     elif t == 'table':
         head = f.get('header', '')
         item['header'] = [h.strip() for h in head.split('|')] if head else []
-        grid, ans, tols = [], [], []
+        grid, ans, tols, decs = [], [], [], []
         for row in f.get('cells', []):
             cells = []
             for c in [x.strip() for x in row.split('|')]:
@@ -316,27 +316,35 @@ def build_ngn(item, t, f, sec):
                         v = float(m.group(1))
                         if v == 0:
                             raise FormatError(f"{where}: table answer {m.group(1)!r}: write zero as 0")
-                        cells.append({'k': len(ans), 'e': 1}); ans.append(v); tols.append(0.5 * 10 ** (int(sm.group(3)) - len(sm.group(2) or '')))
+                        cells.append({'k': len(ans), 'e': 1}); ans.append(v); tols.append(0.5 * 10 ** (int(sm.group(3)) - len(sm.group(2) or ''))); decs.append(len(sm.group(2) or ''))
                         continue
                     v = parse_amount(m.group(1))
                     if v is None:
                         raise FormatError(f"{where}: table answer {m.group(1)!r} must be a number such as 1250, 1,250.50, -300 or 1.8e-5")
                     dm = re.search(r'\.(\d+)', m.group(1))
                     dec = len(dm.group(1)) if dm else 0
-                    cells.append({'k': len(ans)}); ans.append(v); tols.append(0.5 * 10 ** -dec)
+                    cells.append({'k': len(ans)}); ans.append(v); tols.append(0.5 * 10 ** -dec); decs.append(dec)
                 else:
                     cells.append({'t': c})
             grid.append(cells)
         item['grid'] = grid
         item['answer'] = ans
-        if 'tol' in f:
+        item['decs'] = decs            # the decimals each blank is written with, so that the page shows 82.0 and not 82
+        pc = re.fullmatch(r'(\d+(?:\.\d+)?)\s*%', str(f.get('tol', '')).strip())
+        if pc:
+            # a share of each blank's own value, for a table in which a rounded column feeds the next one
+            if not 0 < float(pc.group(1)) <= 5:
+                raise FormatError(f"{where}: a table's tol: may be at most 5% (1% suits blanks of three figures)")
+            tols = [max(t0, float(pc.group(1)) / 100 * abs(v)) for t0, v in zip(tols, ans)]
+            item['tolrel'] = float(pc.group(1))
+        elif 'tol' in f:
             if any(c.get('e') for row in grid for c in row):
-                raise FormatError(f"{where}: a table with a blank in scientific notation takes no tol:, because one tolerance cannot fit "
-                                  f"cells of different sizes; each blank is graded to the precision it is written to")
+                raise FormatError(f"{where}: a table with a blank in scientific notation takes only a tol: in percent, because one number cannot "
+                                  f"fit cells of different sizes; without one, each blank is graded to the precision it is written to")
             try:
                 tv = float(f['tol'])
             except ValueError:
-                raise FormatError(f"{where}: tol: must be a number")
+                raise FormatError(f"{where}: tol: must be a number, or a share such as 1%")
             tols = [tv for _ in ans]
         item['tols'] = tols
 
