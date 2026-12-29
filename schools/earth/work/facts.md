@@ -157,7 +157,7 @@ before the 1970s are too low, so a rising count there is not a rising number of 
   Library number 20), Evensen and others.
 - opengeology.org/petrology is by Dexter Perkins, not by Johnson and Liu.
 - Jacob's Introduction to Atmospheric Chemistry is no longer free: the second edition is to be published by Princeton University Press in March 2027.
-- Seen on Dec 29, 2026: the seven MIT OpenCourseWare courses (12.003, 12.163, 12.510, 12.520, 12.742, 12.744, 12.800), NOAA Paleoclimatology, the pages of the
+- Seen on Dec 29, 2026: eight MIT OpenCourseWare courses (12.003, 12.163, 12.510, 12.520, 12.742, 12.744, 12.800, and 12.802 with notes on ray theory, surface gravity waves, internal waves, Poincare waves, the Kelvin wave and the tidal equations), NOAA Paleoclimatology, the pages of the
   National Geologic Map Database, the NIST Uncertainty Machine (version 1.6.4) with its manual, and A. S. Walker's booklet on deserts (pubs.usgs.gov/gip/deserts).
 - On Being a Scientist has a new online edition, "A Guide to the Responsible and Ethical Conduct of Research" (nap.nationalacademies.org/pubs/29488), in modules:
   Introduction; Collaborating Responsibly; Earning and Maintaining Trust; Openness and Security; Responsible Conduct and Stewardship of the Research Process. It

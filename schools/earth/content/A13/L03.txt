@@ -1,0 +1,333 @@
+@lesson
+title: Tests, intervals and the bootstrap
+summary: Say how large a difference is, how surely it is known and how easily chance could make it, for independent and for dependent data.
+objective: Compute a t-interval for a mean or a difference, and say what it assumes.
+objective: Test a difference by shuffling labels, and state what the p-value does and does not mean.
+objective: Put an interval around any statistic by the bootstrap, and use blocks when neighboring values are alike.
+objective: Report the size of an effect with its interval, and name the two errors a test can make.
+reading: Statistical Methods in Water Resources, by Dennis Helsel and others (U.S. Geological Survey, 2020, free online): the parts on hypothesis tests, on describing uncertainty (confidence intervals and the bootstrap) and on comparing two independent groups.
+
+@article
+Insurers watch the Pacific to guess at the Atlantic. In El Niño years, it is said, the Atlantic hurricane season is weaker. The two real records can test that. Take the seasons from 1966, when satellites had begun to see storms far from land, to 2021, where the module's Niño index ends. Sixteen had an El Niño in August to October (index at +0.5 °C or more) and fifteen a La Niña (−0.5 or less). Measure each season by its accumulated cyclone energy (NOAA, HURDAT2), in $10^4$ knots squared. The El Niño seasons average 70, the La Niña seasons 130. The difference is −60. Is it real, and how well is it known?
+
+### A test by shuffling, by hand
+
+Start small. Three logged basins of an invented region lost 48, 55 and 61 tonnes of soil per km², three forested ones 31, 40 and 44. The means differ by 16.3. Suppose that logging makes no difference: this is the **null hypothesis**. Then the labels are arbitrary, and any three of the six basins might as well have been the logged ones. There are 20 ways to choose them. Only the observed choice, and its mirror image with the three lowest, give a difference as large as 16.3 in either direction. So if the null hypothesis were true, the chance of a result at least this extreme would be $2/20 = 0.10$. That chance is the **p-value**, and this is a **permutation test**.
+
+The p-value is not the chance that the null hypothesis is true. It says nothing about how large or how important the effect is. And with three basins in each group it cannot fall below 0.10, whatever logging does.
+
+### Intervals
+
+A **confidence interval** answers the more useful question: which sizes fit the data? For the mean of $n$ independent values from a roughly normal distribution it is $\bar x \pm t\,s/\sqrt n$, with $t$ for $n-1$ degrees of freedom (`earth.t_critical`). For the difference of two groups the standard error is $\sqrt{s_1^2/n_1 + s_2^2/n_2}$, the form called **Welch's t test**, which does not need equal scatter.
+
+The **bootstrap** needs no formula. Treat the sample as a small copy of the world. Draw $n$ values from it with replacement, compute the statistic, and repeat a thousand times. The middle 95% of the results is an approximate 95% interval, for a mean, a median, a quantile or anything else.
+
+```python
+import random
+import earth
+
+year, month, oni = earth.data('enso')
+state = {y: v for y, m, v in zip(year, month, oni) if m == 9}          # August to October
+season, named, hurricanes, major, ace = earth.data('hurricanes')
+warm = [a for y, a in zip(season, ace) if y >= 1966 and state.get(y, 0) >= 0.5]
+cold = [a for y, a in zip(season, ace) if y >= 1966 and state.get(y, 0) <= -0.5]
+gap = earth.mean(warm) - earth.mean(cold)
+rng, k = random.Random(5), len(warm)
+pool, extreme = warm + cold, 0
+for _ in range(1000):
+    rng.shuffle(pool)
+    extreme += abs(earth.mean(pool[:k]) - earth.mean(pool[k:])) >= abs(gap)
+boot = [earth.mean(rng.choices(warm, k=k)) - earth.mean(rng.choices(cold, k=len(cold)))
+        for _ in range(1000)]
+print(round(gap), 'p =', round((1 + extreme) / 1001, 3))
+print('95%', round(earth.percentile(boot, 2.5)), round(earth.percentile(boot, 97.5)))
+```
+
+```drawing
+size 400 240
+title Differences in cyclone energy after 1,000 shuffles of the labels, and the observed one
+axes 54 12 332 178 -75 75 0 230 xlabel="Difference of the means" ylabel="Number of shuffles"
+rect @-70,0 @-60,3 fill=dark
+rect @-60,0 @-50,10 fill=dark
+rect @-50,0 @-40,29 fill=dark
+rect @-40,0 @-30,36 fill=dark
+rect @-30,0 @-20,84 fill=dark
+rect @-20,0 @-10,144 fill=dark
+rect @-10,0 @0,197 fill=dark
+rect @0,0 @10,151 fill=dark
+rect @10,0 @20,140 fill=dark
+rect @20,0 @30,101 fill=dark
+rect @30,0 @40,64 fill=dark
+rect @40,0 @50,29 fill=dark
+rect @50,0 @60,11 fill=dark
+rect @60,0 @70,1 fill=dark
+line @-60,0 @-60,120 dash tone=red weight=3
+text @-61,135 "Observed: −60" size=11
+```
+
+Four shuffles in a thousand reach a difference of 60 in either direction, so $p = 0.005$. The interval runs from −94 to −22. Welch's formula gives −99 to −21. The report should lead with the effect: El Niño seasons had about 60 units less energy than La Niña seasons, which is 46% of the La Niña mean. The data allow anything from 17% to 72% of it.
+
+### When neighbors are alike
+
+Shuffling and the plain bootstrap assume that the values could change places. In a persistent record they cannot, for shuffling destroys the memory. The **moving-block bootstrap** draws whole blocks of neighboring values and strings them together until the record has its old length. Inside a block the dependence survives.
+
+Test this on a known answer. Of 100 invented series of 60 values with mean 0, each keeping 0.7 of the value before, the plain 95% t-interval contained the true mean in only 58. Intervals from blocks of 10 contained it in 76. That is better, and it is not 95: sixty such values hold only six separate blocks, and no method creates information that is not there. Choose blocks several times longer than the memory of the record and much shorter than the record, try two or three lengths, and say what you used.
+
+### Two ways to be wrong
+
+Calling a difference real when there is none is a **Type I error**, a false positive. At the 5% level it happens in 5% of the cases where nothing is going on, provided that the assumptions hold. Missing a real difference is a **Type II error**, and the chance of avoiding it is the **power** of the test. Few data or much scatter mean little power, so "not significant" is not "no effect". The interval tells the two apart.
+
+@example
+title: The mean of five cores
+problem: Five cores from an invented lake give sedimentation rates of 12.1, 14.8, 13.0, 16.2 and 11.9 mm per year. Find the mean with its 95% interval. For 4 degrees of freedom $t = 2.776$.
+step: The mean is $68.0/5 = 13.6$. The departures are −1.5, 1.2, −0.6, 2.6 and −1.7, and their squares add up to 13.7.
+step: $s = \sqrt{13.7/4} = 1.85$ and the standard error is $1.85/\sqrt5 = 0.83$ mm per year.
+step: The half-width is $2.776 \times 0.83 = 2.3$. With so few values $t$ is well above the 1.96 of a normal distribution, because $s$ itself is poorly known.
+step: State what is assumed: the five sites were chosen without looking at the result, they are far enough apart to be independent, and rates scatter roughly symmetrically.
+answer: 13.6 mm per year, 95% interval 11.3 to 15.9.
+
+@example
+title: A quantile with a memory
+problem: The Oceanic Niño Index was above 1.07 °C in one month out of ten between January 1950 and March 2022. How well is this level known?
+step: No simple formula gives the error of a 0.9 quantile of dependent data. Rebuild the record from blocks and see how the quantile varies.
+
+```python
+import random
+import earth
+
+def rebuild(values, length, rng):
+    """A record of the same length, made of randomly chosen blocks of neighboring values."""
+    result = []
+    while len(result) < len(values):
+        start = rng.randrange(len(values) - length + 1)
+        result += values[start:start + length]
+    return result[:len(values)]
+
+year, month, oni = earth.data('enso')
+rng = random.Random(4)
+for length in (1, 12, 36, 60):
+    levels = [earth.percentile(rebuild(oni, length, rng), 90) for _ in range(150)]
+    print(length, round(earth.percentile(levels, 2.5), 2), round(earth.percentile(levels, 97.5), 2))
+```
+step: Single months (length 1) give 0.95 to 1.22 °C. Blocks of 12, 36 and 60 months give 0.78 to 1.35, 0.82 to 1.35 and 0.84 to 1.31.
+step: The three block lengths agree, and their intervals are twice as wide as the first one. An event lasts most of a year, so single months are no fair copy of the record.
+answer: About 1.1 °C, with a 95% interval from 0.8 to 1.35 °C (blocks of 36 months, 150 resamples).
+
+@mistakes
+- Reading $p = 0.04$ as "a 96% chance that the effect is real". It is the chance of such data if there were no effect.
+- Giving a p-value without the size of the effect and its interval.
+- Shuffling the months or years of a persistent record one by one.
+- Reporting "no difference" when the interval is wide enough to hold a large one.
+
+@practice table
+prompt: Six grab samples from an invented river hold 41, 55, 38, 62, 47 and 51 mg/L of suspended sediment. Treat them as independent. Work out the 95% interval for the mean with $t = 2.571$ (5 degrees of freedom). Carry unrounded values and round each answer to one decimal place, the standard error to two.
+header: Quantity | Value (mg/L)
+cells: Mean | {{49.0}}
+cells: Standard deviation (divide by $n-1$) | {{8.9}}
+cells: Standard error of the mean | {{3.64}}
+cells: Half-width of the interval | {{9.4}}
+cells: Lower end | {{39.6}}
+cells: Upper end | {{58.4}}
+check: (lambda v: (lambda m, s: [m, s, s / sqrt(6), 2.571 * s / sqrt(6), m - 2.571 * s / sqrt(6), m + 2.571 * s / sqrt(6)])(statistics.mean(v), statistics.stdev(v)))([41, 55, 38, 62, 47, 51])
+hint: The squares of the six departures from the mean add up to 398.
+hint: The half-width is $t$ times the standard error, not $t$ times the standard deviation.
+solution: The mean is $294/6 = 49.0$. The squared departures add up to 398, so $s = \sqrt{398/5} = 8.92$ and the standard error is $8.92/\sqrt6 = 3.64$. Times 2.571 that is 9.4, and the interval runs from 39.6 to 58.4 mg/L. It is an interval for the mean of the river during the sampling. Single samples scatter much more widely.
+
+@practice num
+prompt: Four plots of an invented slope are treated with mulch and four are left bare. The runoff of every treated plot turns out lower than that of every bare plot. In a two-sided permutation test, which counts all ways of choosing four of the eight plots, what is the p-value? Answer to three decimal places.
+answer: 0.0286
+check: 2 / comb(8, 4)
+tol: 0.0005
+hint: How many ways are there to choose 4 plots out of 8?
+hint: How many of these choices separate the plots as completely as the real one, in one direction or the other?
+solution: There are $\binom84 = 70$ choices. Only the real one and its mirror image, the four highest values in the treated group, are this extreme, so $p = 2/70 = 0.029$. No result of this experiment can give a smaller one. The smallest possible p-value is fixed by the design before the first drop of rain, and three plots in each group could not have reached 0.05 at all.
+
+@practice num
+prompt: An invented town compares its rain gauge at the airport with one in the park. The daily totals differ by 6.0 mm on average on days with heavy rain. To test this the labels are shuffled 1,000 times. The histogram shows the differences after shuffling, in classes 2 mm wide, with the number of shuffles above each bar. What is the two-sided p-value, taken as the share of the 1,000 shuffled differences that are at least as large as the observed one in either direction? Answer to three decimal places.
+
+```drawing
+size 400 250
+title 1,000 shuffled differences between two invented gauges
+axes 54 12 332 188 -11 11 0 310 xlabel="Difference of the means (mm)" ylabel="Number of shuffles"
+rect @-10,0 @-8,4 fill=dark
+rect @-8,0 @-6,17 fill=dark
+rect @-6,0 @-4,62 fill=dark
+rect @-4,0 @-2,148 fill=dark
+rect @-2,0 @0,262 fill=dark
+rect @0,0 @2,270 fill=dark
+rect @2,0 @4,151 fill=dark
+rect @4,0 @6,64 fill=dark
+rect @6,0 @8,19 fill=dark
+rect @8,0 @10,3 fill=dark
+text @-9,17 "4" anchor=middle size=11
+text @-7,30 "17" anchor=middle size=11
+text @-5,75 "62" anchor=middle size=11
+text @-3,161 "148" anchor=middle size=11
+text @-1,275 "262" anchor=middle size=11
+text @1,283 "270" anchor=middle size=11
+text @3,164 "151" anchor=middle size=11
+text @5,77 "64" anchor=middle size=11
+text @7,32 "19" anchor=middle size=11
+text @9,16 "3" anchor=middle size=11
+```
+answer: 0.043
+check: (4 + 17 + 19 + 3) / 1000
+tol: 0.0005
+hint: Two-sided means that a difference of −6 mm or below counts as much as one of +6 mm or above.
+solution: At +6 mm and above lie $19 + 3 = 22$ shuffles, at −6 mm and below $17 + 4 = 21$. Together 43 of 1,000, so $p = 0.043$. Counting one side only would give 0.022, which answers another question: one in which a difference in the other direction would not have interested anybody, a choice that must be made before looking at the data. The report still has to say that the difference is 6 mm and how that compares with a day's rain.
+
+@practice code
+prompt: Write `permutation_p(a, b, runs, rng)` that tests the difference between the means of two groups. Pool the values, shuffle the pool `runs` times with `rng.shuffle`, and each time take the first `len(a)` values as the first group and the rest as the second. Count the shuffles whose difference, in either direction, is at least as large as the observed one. Let a difference count that falls short by less than $10^{-9}$, because sums in another order can differ in the last digit. Return $(1 + \text{count})/(1 + \text{runs})$, which can never be 0. Leave the lists `a` and `b` as they were.
+starter:
+```python
+def permutation_p(a, b, runs, rng):
+    pass
+```
+tests:
+```python
+import random
+low, high = [3.1, 4.4, 4.0], [4.8, 5.5, 6.1]
+assert 0.06 < permutation_p(low, high, 1500, random.Random(1)) < 0.14
+assert abs(permutation_p([1, 2, 3, 4], [4, 3, 2, 1], 300, random.Random(2)) - 1.0) < 1e-9
+apart = permutation_p(list(range(8)), list(range(100, 109)), 400, random.Random(3))
+assert abs(apart - 1 / 401) < 0.004 and apart > 0
+uneven = permutation_p([10.0], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0], 1500, random.Random(4))
+assert 0.09 < uneven < 0.16
+assert low == [3.1, 4.4, 4.0] and high == [4.8, 5.5, 6.1]
+```
+model:
+```python
+def permutation_p(a, b, runs, rng):
+    """Two-sided p-value for the difference of two means, from shuffled labels."""
+    def gap(values):
+        first, second = values[:len(a)], values[len(a):]
+        return abs(sum(first) / len(first) - sum(second) / len(second))
+
+    pool = list(a) + list(b)
+    observed = gap(pool)
+    count = 0
+    for _ in range(runs):
+        rng.shuffle(pool)
+        count += gap(pool) >= observed - 1e-9
+    return (1 + count) / (1 + runs)
+```
+hint: Make a new list for the pool, `list(a) + list(b)`, so that shuffling does not touch the groups.
+hint: Compare absolute differences. A shuffle that turns the difference round is as extreme as the original.
+solution: The observed difference is the first entry in the list of possible ones, which is why the count starts at 1. In the first test the three lowest values stand against the three highest, 2 arrangements of 20, so the answer lies near 0.10. A one-sided count would give half of that. In the second test the observed difference is 0, every shuffle reaches it, and $p = 1$; writing `>` for `>=` fails there. In the fourth test one value stands against seven, and only one shuffle in eight puts the 10 back alone, so $p$ is near 0.125. The test compares means. It assumes that under the null hypothesis the values of both groups could have changed places, so it does not fit values that depend on their neighbors.
+
+@practice code
+prompt: Write the core of a moving-block bootstrap: `block_resample(values, length, rng)`. It returns a new list as long as `values`, put together from blocks of `length` neighboring values. Each block starts at a random position, every possible start being equally likely, from 0 up to the last position from which a whole block fits. Join blocks until the list is long enough and cut off what is too much. Blocks do not wrap round from the end of the record to its beginning.
+starter:
+```python
+def block_resample(values, length, rng):
+    pass
+```
+tests:
+```python
+import random
+rng = random.Random(6)
+days = list(range(50))
+many = [block_resample(days, 7, rng) for _ in range(200)]
+assert all(len(m) == 50 for m in many)
+assert all(m[i] == m[i - 1] + 1 for m in many for i in range(1, 50) if i % 7)
+starts = {m[i] for m in many for i in range(0, 50, 7)}
+assert starts == set(range(44))
+assert block_resample(days, 50, rng) == days and days == list(range(50))
+assert len({v for _ in range(60) for v in block_resample([5, 6, 7], 1, rng)}) == 3
+```
+model:
+```python
+def block_resample(values, length, rng):
+    """A bootstrap copy of a record, made of random blocks of neighboring values."""
+    copy = []
+    while len(copy) < len(values):
+        start = rng.randrange(len(values) - length + 1)
+        copy += values[start:start + length]
+    return copy[:len(values)]
+```
+hint: With 50 values and blocks of 7 the last possible start is position 43. How many starts are there?
+hint: `values[start:start + length]` is one block. Keep adding blocks in a `while` loop.
+solution: Fifty values and blocks of seven leave 44 possible starts, from 0 to 43. A program that starts blocks only at 0, 7, 14 and so on draws from a handful of fixed pieces, and one that forgets the last start never shows the end of the record; the test on the set of starts catches both. Eight blocks make 56 values, so the last block is cut to one. With blocks as long as the record there is a single choice, and with blocks of one the method is the ordinary bootstrap.
+
+@practice matrix
+prompt: Choose the resampling that fits each task. All data are invented.
+column: Shuffle the labels
+column: Resample single values
+column: Resample blocks
+row: An interval for the median yield of 25 wells, scattered over a wide plain => Resample single values
+row: An interval for the mean of a lake level read every day for three years => Resample blocks
+row: A test of whether 9 sandstone and 11 shale cores differ in mean porosity => Shuffle the labels
+row: An interval for the mean of monthly soil moisture at one station over ten years => Resample blocks
+row: An interval for the 0.9 quantile of 40 independent soil samples => Resample single values
+hint: Is a null hypothesis to be tested, or is a number to be given with its uncertainty?
+hint: Would the values still be a fair picture of the record if you put them in another order?
+solution: The porosity question compares two groups and asks whether the names sandstone and shale matter, so the names are shuffled. The other four ask how uncertain a number is, which calls for resampling with replacement. The wells and the soil samples are independent, and single values will do. Daily lake levels and monthly soil moisture hang together from one reading to the next. Drawn one by one they would pretend to be hundreds of independent values, and the interval would come out far too narrow.
+
+@practice mc
+prompt: Since new operating rules began at an invented dam, the mean summer flow below it has been 14 m³/s higher than before. The 95% interval for the change is −2 to 30 m³/s, and $p = 0.09$. Which sentence reports this correctly?
+choice*: The rise may be anything from about nothing to 30 m³/s; the data leave it open
+choice: The rules did not change the flow, because the p-value is larger than 0.05
+choice: The flow rose by 14 m³/s, and the chance that this is real is 91 percent
+choice: There is a 9 percent chance that the new rules had no effect on the flow
+hint: Which true changes are compatible with the interval?
+solution: All changes between −2 and 30 m³/s fit the data. That range holds zero, and it also holds changes that would matter a great deal to fish and to farmers. A p-value above 0.05 does not show that nothing happened: the test may have had too little power. The other two sentences turn the p-value into the chance of a hypothesis. It is the chance of a difference at least this large if the rules had no effect.
+
+@quiz code
+prompt: How often does an ordinary t-interval raise a false alarm in a record with memory? Write `false_alarms(keep, n, runs, rng)`. Make `runs` invented series of `n` values: the first value is `rng.gauss(0, 1)`, and each later one is `keep` times the value before it plus $\sqrt{1-\text{keep}^2}$ times a new `rng.gauss(0, 1)`. Their true mean is 0. Return the share of series whose 95% interval $\bar x \pm t\,s/\sqrt n$ does not contain 0. Compute $t$ once, with `earth.t_critical(n - 1)`.
+starter:
+```python
+import math
+import earth
+
+
+def false_alarms(keep, n, runs, rng):
+    pass
+```
+tests:
+```python
+import random
+assert 0.0 < false_alarms(0.0, 30, 300, random.Random(1)) < 0.10
+assert 0.15 < false_alarms(0.5, 40, 300, random.Random(2)) < 0.36
+assert 0.57 < false_alarms(0.9, 50, 300, random.Random(3)) < 0.79
+assert abs(false_alarms(1.0, 20, 50, random.Random(4)) - 1.0) < 1e-9
+```
+model:
+```python
+import math
+import earth
+
+
+def false_alarms(keep, n, runs, rng):
+    """Share of persistent series with true mean 0 whose 95% t-interval misses 0."""
+    t = earth.t_critical(n - 1)
+    fresh = math.sqrt(1 - keep ** 2)
+    alarms = 0
+    for _ in range(runs):
+        series = [rng.gauss(0, 1)]
+        while len(series) < n:
+            series.append(keep * series[-1] + fresh * rng.gauss(0, 1))
+        alarms += abs(earth.mean(series)) > t * earth.stdev(series) / math.sqrt(n)
+    return alarms / runs
+```
+hint: Build one series in an inner loop, with `series[-1]` as the value before.
+hint: The interval misses 0 when the mean is farther from 0 than the half-width.
+solution: Without memory the interval keeps its promise and misses in about 5% of the series. When each value keeps half of the last one, a quarter of the series raise a false alarm, and at 0.9 two thirds do. In the last test every series is constant, its scatter is 0, and the interval is a single point beside the true mean. The formula is not at fault: it was told that the values were independent. Forgetting the factor $\sqrt{1-\text{keep}^2}$ changes the size of the series but hardly the share, since mean and scatter grow together.
+
+@quiz num
+prompt: Fourteen north-facing and ten south-facing invented slopes were probed for the depth of their soil. The north-facing ones average 84 cm with a standard deviation of 18 cm, the south-facing ones 61 cm with 12 cm. Use the standard error $\sqrt{s_1^2/n_1 + s_2^2/n_2}$ and $t = 2.074$. What is the lower end of the 95% interval for the difference, in cm? Answer to one decimal place.
+answer: 10.29
+check: 84 - 61 - 2.074 * sqrt(18 ** 2 / 14 + 12 ** 2 / 10)
+tol: 0.1
+unit: cm
+hint: Square each standard deviation, divide it by its own number of slopes, add, and take the root.
+solution: The difference is 23 cm. Its standard error is $\sqrt{324/14 + 144/10} = \sqrt{37.54} = 6.13$ cm, and $2.074 \times 6.13 = 12.7$. The interval runs from 10.3 to 35.7 cm. The soil on north-facing slopes is deeper, by at least 10 cm as far as these data can tell. Adding the two standard errors, 4.81 and 3.79, would give 8.6 cm and an interval that is too wide, because independent errors partly cancel.
+
+@quiz self
+prompt: A consultant writes: "We compared 300 wells in sandstone with 300 in limestone. The mean yields are 21.75 and 21.00 L/min, each with a standard deviation of 4.2 L/min. The difference is highly significant (p = 0.03). We advise drilling in sandstone only." The appendix shows that the 600 wells lie in 12 well fields, six of each rock, and that wells of one field have much the same yield. All of this is invented. In about six sentences judge the advice: the size of the effect, the p-value and its assumptions, and what you would compute instead.
+hint: Compare 0.75 L/min with the scatter of the wells, and with what a driller would notice.
+hint: How many independent pieces of information about each rock are there?
+solution: The difference is 0.75 L/min, less than 4% of the yield and less than a fifth of the scatter between wells, so even if it is real it hardly matters for a decision. With 600 wells a trifling difference can reach $p = 0.03$: the p-value measures how clearly an effect stands out from chance, not how large it is. It also rests on 600 independent wells. Wells of one field share their aquifer, so there are closer to six independent values for each rock, and the true standard error is probably several times larger than the one used. I would average the yields within each field and compare six field means with six, by a t-interval or by shuffling the labels of the fields. I would report the difference with its interval in L/min, which will probably include zero. The advice should then weigh cost, depth and water quality, which may differ far more than the yield.
+rubric: Judges the size of the effect against the yield or the scatter, apart from its significance.
+rubric: Sees that wells within a field are not independent and that the p-value is therefore too small.
+rubric: Proposes a sound analysis with the well field as the unit.
+rubric: Asks for the difference with an interval and does not base the advice on the p-value alone.

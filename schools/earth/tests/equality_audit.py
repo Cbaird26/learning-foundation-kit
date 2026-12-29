@@ -31,12 +31,16 @@ def val(s):
     try: return float(eval(s))
     except Exception: return None
 def last(s):   # size of the last printed place of a plain number
+    s=re.sub(r'\\(?:mathrm|text|operatorname)\{(?:[^{}]|\{[^{}]*\})*\}',' ',s)          # units, with their exponents
     s=re.sub(r'\^(\d)(?!\d)',r'^{\1}',s)
     t=s.replace('{,}','').strip().rstrip('%\\').strip().replace('^\\circ','').strip()
+    t=t.lstrip('+')
     m=re.fullmatch(r'-?(\d+)(?:\.(\d+))?(?:\s*\\times\s*10\^\{(-?\d+)\})?',t)
     if not m: return None
     zeros=len(m[1])-len(m[1].rstrip('0')) if not m[2] and not m[3] and len(m[1])>=2 and m[1].strip('0') else 0        # 2,280 may stand for 2,278
     return 10**(zeros-len(m[2] or ''))*10**int(m[3] or 0)
+UNIT=[0.505]      # half a unit of the last printed place: the printed values themselves must give the printed result; --loose allows a whole unit
+
 def check(text,where):
     n=bad=0
     for m in re.finditer(r'\$\$?([^$]+)\$\$?',text):
@@ -52,13 +56,14 @@ def check(text,where):
             k=round(log10(abs(L/Rt)))
             if k and abs(L/Rt/10**k-1)<0.02: continue                            # a change of units: read those by eye
             u=last(parts[i+1]) or 0.002*abs(L)                                   # a product with rounded factors: within 0.2%
-            if abs(L-Rt)>1.02*u+1e-9*abs(L):
+            if abs(L-Rt)>UNIT[0]*u+1e-9*abs(L):
                 bad+=1; print('  ',where,'|',m[1][:150],'| left',round(vals[i],6),'right',vals[i+1])
     return n,bad
 
 def main(argv):
     gen = '--gen' in argv
-    codes = [a for a in argv if a != '--gen'] or [c['code'] for c in json.load(open(os.path.join(ROOT, 'work', 'courses_raw.json'), encoding='utf-8')) if not c.get('reusedFrom')]
+    if '--loose' in argv: UNIT[0] = 1.02
+    codes = [a for a in argv if not a.startswith('--')] or [c['code'] for c in json.load(open(os.path.join(ROOT, 'work', 'courses_raw.json'), encoding='utf-8')) if not c.get('reusedFrom')]
     N = B = 0
     if gen:
         out = tempfile.mktemp(suffix='.json')

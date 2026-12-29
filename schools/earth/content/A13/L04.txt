@@ -1,0 +1,352 @@
+@lesson
+title: Regression and trends with correlated errors
+summary: Fit lines, bent lines and several causes at once by least squares, and give each slope an error that allows for persistence and uneven scatter.
+objective: Write a trend, a break in slope and a second cause as columns of one linear model, and fit it.
+objective: Correct the error of a slope for persistent residuals in two ways, and check the correction on series with a known trend.
+objective: Weight observations of unequal quality.
+objective: Report a trend with its corrected interval, and say what the choice of years or of the break did to it.
+reading: Statistical Methods in Water Resources, by Dennis Helsel and others (U.S. Geological Survey, 2020, free online): the parts on simple and multiple linear regression, with their pages on residuals, on serial correlation and on weighted least squares.
+
+@article
+How fast is the world warming? Put one least-squares line through the HadCRUT5 record (Met Office and University of East Anglia) from 1900 to 2025 and you get 0.010 °C a year. The line explains 82% of the variance ($R^2$, the **coefficient of determination**, is 0.82). It is also the wrong answer to the question. The dashed line below runs above the record in the 1960s and 1970s and well under it today.
+
+```drawing
+size 400 250
+title Global temperature, 1900 to 2025 (HadCRUT5, °C against 1961–1990), with a straight line (dashed) and a line that bends in 1970
+axes 54 12 332 188 1898 2028 -0.8 1.4 xlabel="Year" ylabel="Anomaly (°C)"
+record temperature_hadcrut from=1900 to=2025 weight=1 tone=gray
+line @1900,-0.576 @2025,0.699 dash weight=2
+pline @1900,-0.392 @1970,-0.070 @2025,0.930 tone=red weight=3
+```
+
+### One model, several columns
+
+Least squares does not care what the columns mean. Write each observation as
+
+$$y_i = b_0 + b_1 x_{i1} + b_2 x_{i2} + \ldots + e_i$$
+
+and choose the coefficients that make the sum of the squared **residuals** $e_i$ smallest. For a trend, column 1 is time. For a **break in slope** at a year $k$ add a column that stays 0 until $k$ and then counts the years after it, $\max(0,\,t-k)$. By hand: readings of 0, 1, 2, 5 and 8 at $t = -2, -1, 0, 1, 2$ with a break at 0 are matched exactly by $2 + 1\cdot t + 2\cdot\max(0,t)$. The slope is 1 before the break and $1 + 2 = 3$ after it. The two pieces meet at the break, as a temperature must. The module's `least_squares(A, b)` takes the table of columns, a list of rows, and returns the coefficients.
+
+```python
+import earth
+
+year, anomaly = earth.data('temperature_hadcrut')
+ts = [y for y in year if 1900 <= y <= 2025]
+ys = [a for y, a in zip(year, anomaly) if 1900 <= y <= 2025]
+
+def fit(rows, ys):
+    """Least-squares coefficients, and what the fit leaves behind."""
+    b = earth.least_squares(rows, ys)
+    return b, [y - sum(p * q for p, q in zip(row, b)) for row, y in zip(rows, ys)]
+
+for rows in ([[1, t - 1970] for t in ts],
+             [[1, t - 1970, max(0, t - 1970)] for t in ts]):
+    b, left = fit(rows, ys)
+    print([round(v, 4) for v in b], round(earth.stdev(left), 3),
+          round(earth.autocorrelation(left), 2))
+```
+
+The straight line leaves a scatter of 0.175 °C. The bent one leaves 0.126 and gives 0.0046 °C a year before 1970 and $0.0046 + 0.0136 = 0.0182$ after it, four times as fast.
+
+The year 1970 was fixed beforehand, as a year in which many reports start their recent trend. If you try every year and keep the best, you have spent information that the formulas know nothing of. Here every break between about 1975 and 1985 fits almost equally well, so the record does not date the bend sharply.
+
+### An honest error for a slope
+
+The ordinary standard error of a slope, $s/\sqrt{\sum(t-\bar t)^2}$, assumes independent residuals. In climate records they persist, and even the bent line leaves $r_1 = 0.55$. Two repairs are common.
+
+*Count fewer values.* Replace $n$ by $n_\mathrm{eff} = n(1-r_1)/(1+r_1)$, with $r_1$ of the **residuals**, not of the record: multiply the error by $\sqrt{(n-2)/(n_\mathrm{eff}-2)}$ and take $t$ for $n_\mathrm{eff}-2$ degrees of freedom. `earth.trend` does this. For a long record the factor is close to $\sqrt{(1+r_1)/(1-r_1)}$, here 1.85, so the change of slope in 1970 is $0.0136 \pm 0.0023$ °C a year (one standard error), six times its error.
+
+*Model the errors.* If each residual keeps a share $r$ of the last one, the differences $y_i - r\,y_{i-1}$ have independent errors. Regress them on $t_i - r\,t_{i-1}$ and the slope is the same quantity with a fair error. This is the simplest case of **generalized least squares**, which takes the covariances of the errors into account.
+
+Test the first repair on series whose trend you know:
+
+```python
+import random
+import earth
+
+rng = random.Random(9)
+years, plain, wide = list(range(50)), 0, 0
+for _ in range(100):
+    x, series = rng.gauss(0, 1), []
+    for t in years:
+        series.append(0.05 * t + x)                 # true trend 0.05, persistent scatter
+        x = 0.6 * x + 0.8 * rng.gauss(0, 1)
+    fit = earth.linear_fit(years, series)
+    plain += abs(fit['slope'] - 0.05) < 2.011 * fit['s_slope']
+    t95 = earth.trend(years, series)
+    wide += t95['low'] < 0.05 < t95['high']
+print(plain, wide)
+```
+
+Of 100 intervals that claim 95%, the ordinary ones contain the true trend 65 times and the corrected ones 91 times. The repair is good, not perfect: $r_1$ has to be estimated, and from short records it comes out too small.
+
+### Unequal scatter
+
+When the scatter changes along the record, the data are **heteroscedastic**. Early readings may come from few or poor instruments. **Weighted least squares** gives each value the weight $1/\sigma_i^2$, the inverse of its error variance. Another common cause is a quantity that varies in proportion to its size, such as discharge: there a logarithm evens out the scatter.
+
+Weights know only the errors you give them. If the true record does not follow a line, stated measurement errors say nothing about that misfit, and the error of the slope comes out far too small. Compare the residuals with the errors before you believe it.
+
+@example
+title: Reading a fitted break
+problem: The level of an invented reservoir was fitted for 1984–2023 (40 years) with a break in 2004, when new wells were opened beside it. The coefficients are −0.04 m a year for time and −0.11 for the column $\max(0,\,t-2004)$, whose ordinary standard error is 0.022. The residuals have $r_1 = 0.45$. Did the decline become faster, and by how much?
+step: The slope before the break is −0.04 m a year and after it $-0.04 - 0.11 = -0.15$. The second coefficient is the change of slope, not the later slope.
+step: Persistence widens the error by about $\sqrt{1.45/0.55} = 1.62$, so it is $0.022 \times 1.62 = 0.036$ m a year.
+step: The change is $0.11/0.036 = 3.1$ times its error. With $n_\mathrm{eff} = 40 \times 0.55/1.45 = 15$ and three coefficients some 12 degrees of freedom are left, for which $t = 2.18$. The 95% interval is $-0.11 \pm 0.08$ m a year.
+step: The year of the break came from the date of the wells, not from the graph, so no allowance for a search is needed. That the wells caused the change is an argument from hydrology. The regression shows only when and how much.
+answer: Yes: the level falls faster by 0.11 m a year (95% interval 0.03 to 0.19), nearly four times the earlier rate.
+
+@example
+title: Let El Niño explain its share
+problem: Global temperature jumps about its trend partly because of El Niño. Does the trend for 1970–2021 change when the Niño index of the December before each year becomes a second cause?
+step: Add one more column, the index of the previous December. The module's index ends in March 2022, so the last year is 2021.
+
+```python
+import earth
+
+ny, nm, oni = earth.data('enso')
+december = {y + 1: v for y, m, v in zip(ny, nm, oni) if m == 12}
+year, anomaly = earth.data('temperature_hadcrut')
+rows = [(t, a) for t, a in zip(year, anomaly) if 1970 <= t <= 2021]
+ys = [a for _, a in rows]
+for table in ([[1, t - 1970] for t, _ in rows],
+              [[1, t - 1970, december[t]] for t, _ in rows]):
+    b = earth.least_squares(table, ys)
+    left = [y - sum(p * q for p, q in zip(row, b)) for row, y in zip(table, ys)]
+    print([round(v, 4) for v in b], round(earth.stdev(left), 3), round(earth.autocorrelation(left), 2))
+```
+step: The trend is 0.0196 °C a year with or without the index. El Niño comes and goes, and over 52 years it has no trend of its own to confuse with the warming.
+step: Each 1 °C of the index in December goes with 0.056 °C in the following year. The scatter about the fit falls from 0.095 to 0.069 °C, so the index accounts for nearly half of the variance about the trend.
+step: The residuals now have $r_1 = 0.30$ instead of 0.10. What is left after El Niño (volcanoes, slow changes of the sea) has a memory of its own, and the error has to allow for it.
+answer: The trend stays at 0.0196 °C a year. Its scatter shrinks, which makes the slope better known, not different.
+
+@mistakes
+- Judging a trend by $R^2$. Any two rising records have a high one, and a bent record can have one of 0.8 with the wrong line.
+- Using the autocorrelation of the record instead of that of the residuals.
+- Reading the coefficient of $\max(0,\,t-k)$ as the slope after the break.
+- Moving the break until it looks best and then quoting the error as if it had been known.
+
+@practice num
+prompt: The thickness of an invented glacier tongue follows the fitted model $y = 84.0 - 0.60\,t - 1.45\,\max(0,\,t-12)$, in meters, with $t$ in years since 2000. What thickness does it give for the year 2020? Answer to one decimal place.
+answer: 60.4
+check: 84.0 - 0.60 * 20 - 1.45 * max(0, 20 - 12)
+tol: 0.05
+unit: m
+hint: For 2020, $t = 20$. How many years after the break is that?
+solution: $84.0 - 0.60 \times 20 - 1.45 \times 8 = 84.0 - 12.0 - 11.6 = 60.4$ m. After 2012 the tongue thins by $0.60 + 1.45 = 2.05$ m a year. Multiplying 1.45 by 20 would let the faster thinning start in 2000 and give 43.0 m.
+
+@practice hotspot
+prompt: A straight line was fitted to 40 years of an invented record of ground settlement. In truth the settlement went on at one steady rate, and then, from a certain year on, at a faster one. The graph shows the residuals of the straight line, record minus line. Click the place on the graph where the rate changed.
+drawing:
+```drawing
+size 400 260
+title Residuals of a straight line fitted to 40 years of settlement (invented)
+axes 54 14 332 196 0 41 -9 11 xlabel="Year of the record" ylabel="Residual (mm)"
+line @0,0 @41,0
+mark @1,4.0 dot size=8
+mark @2,5.3 dot size=8
+mark @3,4.2 dot size=8
+mark @4,3.4 dot size=8
+mark @5,4.4 dot size=8
+mark @6,2.9 dot size=8
+mark @7,2.0 dot size=8
+mark @8,3.7 dot size=8
+mark @9,0.6 dot size=8
+mark @10,-0.8 dot size=8
+mark @11,-1.5 dot size=8
+mark @12,-1.1 dot size=8
+mark @13,-0.3 dot size=8
+mark @14,-0.7 dot size=8
+mark @15,-0.9 dot size=8
+mark @16,-0.7 dot size=8
+mark @17,-1.4 dot size=8
+mark @18,-3.1 dot size=8
+mark @19,-2.9 dot size=8
+mark @20,-4.2 dot size=8
+mark @21,-6.1 dot size=8
+mark @22,-5.1 dot size=8
+mark @23,-6.5 dot size=8
+mark @24,-7.3 dot size=8
+mark @25,-5.4 dot size=8
+mark @26,-5.7 dot size=8
+mark @27,-6.1 dot size=8
+mark @28,-4.6 dot size=8
+mark @29,-0.9 dot size=8
+mark @30,-2.7 dot size=8
+mark @31,-0.5 dot size=8
+mark @32,0.4 dot size=8
+mark @33,1.3 dot size=8
+mark @34,2.4 dot size=8
+mark @35,2.3 dot size=8
+mark @36,3.4 dot size=8
+mark @37,4.7 dot size=8
+mark @38,5.6 dot size=8
+mark @39,7.9 dot size=8
+mark @40,9.8 dot size=8
+zone start @0.4,1.4 @5.6,6.6
+zone first-crossing @7.6,-3 @13.6,4.2
+zone lowest @20.4,-8.6 @28.4,-3.6
+zone second-crossing @29.4,-3.2 @34.6,3.6
+zone end @36.4,3.8 @40.8,10.8
+```
+answer: lowest
+hint: Take a straight line away from a line that bends upward. What shape is left?
+hint: While the true rate is slower than the fitted one, the residuals fall. What must they do once it is faster?
+solution: The single line has a slope between the two true rates. While the ground settles more slowly than the line rises, the residuals fall; from the change on it settles faster, and they climb. The turn of the V, near year 25, is the change. Where the residuals cross zero, near years 9 and 32, the record happens to meet the line, and nothing happened to the ground. The large residuals at both ends are the price of forcing one line on two rates.
+
+@practice code
+prompt: Write `broken_line(ts, ys, knee)` that fits a line whose slope may change at the time `knee` while its two pieces meet there. Return a tuple `(before, after)` with the two slopes. Use `earth.least_squares`, whose first argument is a list of rows. The last test uses the real record `sea_level` (Church and White, updated by CSIRO), with a break in 1990.
+starter:
+```python
+import earth
+
+
+def broken_line(ts, ys, knee):
+    pass
+```
+tests:
+```python
+import earth
+before, after = broken_line([0, 1, 2, 3, 4, 5], [10.0, 11.0, 12.0, 13.0, 11.0, 9.0], 3)
+assert abs(before - 1.0) < 1e-7 and abs(after + 2.0) < 1e-7
+ts, ys = [0, 1, 2, 3, 4, 5, 6, 7], [5.0, 4.0, 3.5, 2.0, 2.5, 4.5, 5.0, 7.0]
+first = broken_line(ts, ys, 3)
+assert abs(first[0] + 1.079545) < 1e-5 and abs(first[1] - 1.184091) < 1e-5
+second = broken_line(ts, ys, 3.5)
+assert abs(second[0] + 0.907143) < 1e-5 and abs(second[1] - 1.442857) < 1e-5
+year, mm, error = earth.data('sea_level')
+sea = broken_line(year, mm, 1990)
+assert abs(sea[0] - 1.44091) < 1e-3 and abs(sea[1] - 3.45194) < 1e-3
+```
+model:
+```python
+import earth
+
+
+def broken_line(ts, ys, knee):
+    """Slopes before and after the knee of a continuous two-piece line, by least squares."""
+    rows = [[1.0, t - knee, max(0.0, t - knee)] for t in ts]
+    level, slope, change = earth.least_squares(rows, ys)
+    return slope, slope + change
+```
+hint: Each row has three entries: 1, the time measured from the knee, and the time after the knee (0 before it).
+hint: The third coefficient is the change of slope.
+solution: Three columns, one fit, one addition. Measuring the time from the knee keeps the numbers small, which keeps the small system of equations accurate. Fitting two separate lines instead passes the first test, whose points lie exactly on two pieces that meet, and fails the noisy ones, where separate lines would leave a jump at the knee. The tide gauges give 1.4 mm a year before 1990 and 3.5 after. These are slopes with a break fixed in advance; their errors would have to allow for persistent residuals.
+
+@practice table
+prompt: Two invented stations both warm by 0.35 °C per decade. Work out for each the effective number of years $n(1-r_1)/(1+r_1)$, the corrected standard error (the ordinary one times $\sqrt{(n-2)/(n_\mathrm{eff}-2)}$) to two decimal places, and the slope divided by the corrected error to one decimal place. Carry unrounded values.
+header: Station | Years $n$ | $r_1$ of the residuals | Ordinary error (°C per decade) | $n_\mathrm{eff}$ | Corrected error (°C per decade) | Slope ÷ corrected error
+cells: Harbor | 64 | 0.60 | 0.10 | {{16}} | {{0.21}} | {{1.7}}
+cells: Hilltop | 48 | 0.20 | 0.12 | {{32}} | {{0.15}} | {{2.4}}
+check: [v for n, r, s in ((64, 0.6, 0.10), (48, 0.2, 0.12)) for v in (n * (1 - r) / (1 + r), s * sqrt((n - 2) / (n * (1 - r) / (1 + r) - 2)), 0.35 / (s * sqrt((n - 2) / (n * (1 - r) / (1 + r) - 2))))]
+hint: For the harbor $n_\mathrm{eff} = 64 \times 0.4/1.6$.
+solution: The harbor has $n_\mathrm{eff} = 16$, a factor of $\sqrt{62/14} = 2.10$ and an error of 0.21. The hilltop has $n_\mathrm{eff} = 32$, a factor of $\sqrt{46/30} = 1.24$ and an error of 0.15. By the ordinary errors the harbor looks better known, with the longer record and a ratio of 3.5 against 2.9. Its water remembers from year to year, and the true order is the reverse: with 14 degrees of freedom $t$ is 2.14, so the harbor's trend is not established at the 95% level, while the hilltop's is ($t = 2.04$ for 30).
+
+@practice mc
+prompt: Yearly rainfall in an invented basin is fitted with a trend, once alone and once with a yearly index of the ocean as a second column. The slope is 2.1 mm a year in both fits. Its standard error falls from 1.4 to 0.9 mm a year when the index is added. Why does the error shrink?
+choice*: The index explains scatter that the line alone had to count as chance
+choice: Every added column lowers the error of all the other coefficients
+choice: The index has a trend of its own, which the fit has now taken away
+choice: The second fit allows for the persistence of the residuals of the first
+hint: Which quantity in $s/\sqrt{\sum(t-\bar t)^2}$ can the index change?
+hint: What would have happened to the slope if the index had a trend?
+solution: The error is the scatter about the fit divided by a number that depends only on the years. The index takes over part of the ups and downs, the scatter falls, and with it the error. That does not hold for every column: one that explains nothing uses up a degree of freedom, and one that rises with time makes the slope less certain, because the fit cannot tell the two apart. If the index had a trend, the slope would have changed. Neither fit allows for persistence, which would widen both errors.
+
+@practice code
+prompt: Write `weighted_line(ts, ys, errors)` that fits a straight line with the weights $w_i = 1/\text{error}_i^2$. With the weighted means $\bar t = \sum w t/\sum w$ and $\bar y = \sum w y/\sum w$ the slope is $\sum w(t-\bar t)(y-\bar y)/\sum w(t-\bar t)^2$, and its standard error, if the stated errors are the whole story, is $1/\sqrt{\sum w(t-\bar t)^2}$. Return the tuple `(slope, error)`. The last test uses NOAA's real record of the heat in the upper 700 m of the ocean, which comes with its own errors.
+starter:
+```python
+import math
+
+
+def weighted_line(ts, ys, errors):
+    pass
+```
+tests:
+```python
+import earth
+slope, error = weighted_line([0, 1, 2, 3], [1.0, 3.0, 4.0, 9.0], [1.0, 1.0, 2.0, 4.0])
+assert abs(slope - 1.974619) < 1e-5 and abs(error - 0.866758) < 1e-5
+even = weighted_line([0, 1, 2, 3], [1.0, 3.0, 4.0, 9.0], [2.0, 2.0, 2.0, 2.0])
+assert abs(even[0] - 2.5) < 1e-9 and abs(even[1] - 0.894427) < 1e-5
+year, heat, stated = earth.data('ocean_heat_700')
+ocean = weighted_line(year, heat, stated)
+assert abs(ocean[0] - 0.412654) < 1e-5 and abs(ocean[1] - 0.002438) < 1e-5
+```
+model:
+```python
+import math
+
+
+def weighted_line(ts, ys, errors):
+    """Slope of a straight line fitted with weights 1/error^2, and its standard error."""
+    ws = [1 / e ** 2 for e in errors]
+    total = sum(ws)
+    t_mean = sum(w * t for w, t in zip(ws, ts)) / total
+    y_mean = sum(w * y for w, y in zip(ws, ys)) / total
+    stt = sum(w * (t - t_mean) ** 2 for w, t in zip(ws, ts))
+    sty = sum(w * (t - t_mean) * (y - y_mean) for w, t, y in zip(ws, ts, ys))
+    return sty / stt, 1 / math.sqrt(stt)
+```
+hint: The means have to be weighted too. A plain mean would put the line through the wrong point.
+hint: An error of 2 gives a weight of 1/4, not of 1/2.
+solution: With equal errors the slope is the ordinary one, whatever their size, while the stated error of the slope doubles when they double. For the ocean the weighted slope is 0.41 and the ordinary one 0.35, in $10^{22}$ J a year. The later years are measured better, and they rise faster, so the weights pull the line toward the recent rate. The standard error of 0.002 is not to be believed. It counts only the errors of measurement, while the record bends and wanders about the line by far more than those: scatter about the line, not the stated errors, decides how well a single slope describes these 71 years.
+
+@quiz code
+prompt: Write `persistent_slope(ts, ys)` that fits a straight line whose errors have a memory. Fit an ordinary line with `earth.linear_fit` and find the lag-one autocorrelation $r$ of its residuals with `earth.autocorrelation`; replace a negative $r$ by 0. Then form $t'_i = t_i - r\,t_{i-1}$ and $y'_i = y_i - r\,y_{i-1}$ for every value but the first, and fit an ordinary line to these. Return the tuple `(slope, error, r)` with the slope and its standard error from the second fit. The last test uses NASA's real record `temperature` for 1975–2025.
+starter:
+```python
+import earth
+
+
+def persistent_slope(ts, ys):
+    pass
+```
+tests:
+```python
+import earth
+drift = [1.0, 2.5, 3.5, 4.0, 4.0, 4.5, 6.5, 8.5]
+slope, error, r = persistent_slope(list(range(8)), drift)
+assert abs(r - 0.288478) < 1e-5 and abs(slope - 0.925680) < 1e-5 and abs(error - 0.208620) < 1e-5
+zigzag = persistent_slope([0, 1, 2, 3, 4, 5], [1.0, -1.0, 3.0, 1.0, 5.0, 3.0])
+assert abs(zigzag[0] - 1.0) < 1e-9 and abs(zigzag[1] - 0.6) < 1e-9 and zigzag[2] == 0
+pairs = [(y, a) for y, a in zip(*earth.data('temperature')) if 1975 <= y <= 2025]
+world = persistent_slope([y for y, _ in pairs], [a for _, a in pairs])
+assert abs(world[0] - 0.0208103) < 1e-6 and abs(world[1] - 0.0014517) < 1e-6
+```
+model:
+```python
+import earth
+
+
+def persistent_slope(ts, ys):
+    """Slope, its error and the residuals' memory, after removing lag-one persistence."""
+    line = earth.linear_fit(ts, ys)
+    left = [y - line['intercept'] - line['slope'] * t for t, y in zip(ts, ys)]
+    r = max(0.0, earth.autocorrelation(left))
+    new_t = [b - r * a for a, b in zip(ts, ts[1:])]
+    new_y = [b - r * a for a, b in zip(ys, ys[1:])]
+    again = earth.linear_fit(new_t, new_y)
+    return again['slope'], again['s_slope'], r
+```
+hint: `zip(ys, ys[1:])` gives each value together with the one after it.
+hint: Transform the times in the same way as the values. Then the slope needs no correction.
+solution: Subtracting the remembered share turns $y = a + bt + e$ into $y' = a(1-r) + bt' + e'$ with independent $e'$: the slope $b$ is the same and only the intercept changes. The test on NASA's record gives 0.0208 °C a year with an error of 0.0015, half as large again as the ordinary 0.0010, and $r = 0.32$. If you transform $y$ but not $t$, the slope comes out too small by the factor $1 - r$. In the second test the values zigzag, $r$ is negative, and the first value is dropped all the same. The estimate of $r$ from a short record is too small, so even this error is a little optimistic.
+
+@quiz num
+prompt: The scatter of yearly values about a trend is the same in every year, and the standard error of the slope is $s/\sqrt{\sum(t-\bar t)^2}$, where for $n$ evenly spaced years the sum is close to $n^3/12$. From 20 years an invented station gives a slope with a standard error of 0.032 °C a year. What will the standard error be after 60 years, if nothing else changes? Give it in °C a year to two significant figures.
+answer: 0.00616
+check: 0.032 * (20 / 60) ** 1.5
+tol: 5%
+unit: °C/yr
+hint: By what factor does $n^3$ grow, and what does the square root make of it?
+solution: Three times the length makes the sum $3^3 = 27$ times larger, so the error shrinks by $\sqrt{27} = 5.2$, from 0.032 to 0.0062 °C a year. If the error shrank only with $\sqrt n$, as that of a mean does, it would be 0.018. Added years lie far from the middle and hold the line by its ends, which is why long records are worth so much for trends.
+
+@quiz self
+prompt: An invented town's yearly groundwater levels run from 1980 to 2023. A consultant writes: "I tried every year from 1985 to 2018 as a break. The best fit has a break in 1997, where the decline turns from −0.02 to −0.09 m a year. The change of slope is 2.3 times its ordinary standard error, so it is significant. It began when the golf course opened in 1998." The residuals have $r_1 = 0.4$. In about six sentences name three weaknesses of this argument and say what you would do instead.
+hint: What does $r_1 = 0.4$ do to the 2.3?
+hint: Among 34 candidate years, how special is the best one?
+solution: The residuals persist, so the ordinary error is too small by about $\sqrt{1.4/0.6} = 1.5$, and the ratio of 2.3 shrinks to 1.5, which is no longer beyond chance. The break was also chosen as the best of 34 years, and the largest of many ratios is large even when nothing happened. A ratio of about 2 is a fair limit only for a year fixed in advance. The link with the golf course is a story found after the fact: other things changed in the late 1990s too, and a break in 1997 would come a year before the supposed cause. I would fix the year 1998 before looking, because that is the hypothesis, fit the bent line, and correct the error for persistence. To judge a searched break fairly, I would simulate many persistent records without any break, search each of them in the same way, and see how often the best ratio reaches 2.3. Pumping records of the golf course and the level in wells farther away would test the cause better than any regression.
+rubric: Corrects the error or the ratio for persistence, at least roughly.
+rubric: Explains that searching for the best year makes a large ratio likely by chance.
+rubric: Separates the date of a change from its cause, or notes that the break precedes the opening.
+rubric: Proposes a sound alternative: a year fixed in advance, or a simulation that repeats the search, and evidence on the cause.

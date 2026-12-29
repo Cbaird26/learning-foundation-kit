@@ -1058,4 +1058,11 @@ def validate(code, only=None):
 if __name__ == '__main__':
     if len(sys.argv) < 2:
         print(__doc__); sys.exit(2)
-    sys.exit(validate(sys.argv[1], set(sys.argv[2:]) or None))
+    names = set()
+    for a in sys.argv[2:]:
+        m = re.fullmatch(r'[Ll]?0?(\d{1,2})', a)
+        name = f'L{int(m.group(1)):02d}' if m else a.replace('.txt', '')
+        if name != 'project' and name not in {f'L{k:02d}' for k in range(1, 13)}:
+            print(f'{a} is no lesson: name them L01 to L12 or project'); sys.exit(2)
+        names.add(name)
+    sys.exit(validate(sys.argv[1], names or None))

@@ -24,8 +24,8 @@ several helper agents at a time, each course checked by a different one. Publish
 | 0 Research | done: `schools/earth/work/facts.md`, with dated sources and the terms of every real record |
 | 1 Design | done: `schools/earth/work/curriculum.py`; 89 courses, 43 of them new (H15, C1–C7, S1–S12, A1–A14, R1–R2, G1–G7), 45 taken from Chemistry and one from AI |
 | 2 Brief, example lesson and app with the four extras | done, but for the last generators. The writers' brief (`toolkit/BRIEF.md`), the review guide, the example lesson (`content/S7/L04.txt`), one prompt for each course (`work/prompts/`), the in-page `earth` module, 23 real records, maps and drawings, the validator, the rebranded app, 21 tools and two licensing practice exams are ready. The fresh-problem generators have a guide (`work/gen_brief.md`), a model (`src/gen/part_s7.js`) and tasks (`work/gen_prompts/`), and most are written; the browser tests are adapted |
-| 3 Write | 19 of 43 courses complete and passing the validator: H15, C1, C2, C3, C4, C5, C6, C7, S1, S2, S3, S4, S6, S7, S9, A1, A2, A3, A4. Begun: S5 (12 of 13), S8 (7 of 13), S10 (2 of 13). Fresh problems still to write: none. `python3 scripts/progress.py` prints this table for each course |
-| 4 Review, by a different helper than the writer | 14 of 43 done: C1, C2, C3, C4, C5, C6, C7, S1, S3, S4, S7, S9, A1, A2. Tasks are in `work/review_prompts/`, reports in `work/reviews/` |
+| 3 Write | 21 of 43 courses complete and passing the validator: H15, C1, C2, C3, C4, C5, C6, C7, S1, S2, S3, S4, S5, S6, S7, S8, S9, A1, A2, A3, A4. Begun: S10 (10 of 13), S11 (2 of 13), A5 (4 of 13), A6 (4 of 13), A7 (4 of 13), A13 (5 of 13). Fresh problems still to write: none. `python3 scripts/progress.py` prints this table for each course |
+| 4 Review, by a different helper than the writer | 18 of 43 done: H15, C1, C2, C3, C4, C5, C6, C7, S1, S2, S3, S4, S7, S9, A1, A2, A3, A4. Tasks are in `work/review_prompts/`, reports in `work/reviews/` |
 | 5 Build, 6 test, then ask the owner before publishing | to do |
 | 7 Publish, 8 hub | only with the owner's yes |
 

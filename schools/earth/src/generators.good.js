@@ -3061,7 +3061,7 @@
   // what sends out internal waves: [words, horizontal wavelength in km, vertical wavelength in km, N in 1/s]
   const a3Sources = [
     ['A line of thunderstorms', [30, 90, 5], [8, 18, 1], [0.0095, 0.012, 0.0005]],
-    ['A jet stream that is out of balance', [120, 300, 10], [4, 9, 0.5], [0.01, 0.013, 0.0005]],
+    ['A jet stream that is out of balance', [120, 200, 10], [5, 9, 0.5], [0.01, 0.013, 0.0005]],
     ['A cold front that runs across a plateau', [20, 60, 5], [5, 12, 0.5], [0.0095, 0.012, 0.0005]]
   ];
   G['A3-06'] = function (r) {
@@ -3086,7 +3086,7 @@
     if (kind === 'internal wave') {
       const s = r.pick(a3Sources), Lx = r.step.apply(null, s[1]), Lz = r.step.apply(null, s[2]), n = r.step.apply(null, s[3]), k = 2 * Math.PI / (1000 * Lx), m = 2 * Math.PI / (1000 * Lz), K = Math.sqrt(k * k + m * m), c = n / K;
       if (Lx < 2 * Lz) again();
-      return num({ prompt: s[0] + ' sends out an internal gravity wave through air with ' + tex('N = ' + fx(n, 4)) + ' s⁻¹. The wavelength is ' + Lx + ' km along the ground and ' + Lz + ' km in the vertical. The dispersion relation is ' + tex('\\omega^2 = \\dfrac{N^2k^2}{k^2 + m^2}') + ', where the wavenumbers ' + tex('k') + ' and ' + tex('m') + ' are ' + tex('2\\pi') + ' divided by the horizontal and the vertical wavelength. How fast do the crests travel along the ground, relative to the air? Answer in m/s to three significant figures.',
+      return num({ prompt: s[0] + ' sends out an internal gravity wave through air with ' + tex('N = ' + fx(n, 4)) + ' s⁻¹. The wavelength is ' + Lx + ' km along the ground and ' + Lz + ' km in the vertical. With the rotation of the Earth left out, the dispersion relation is ' + tex('\\omega^2 = \\dfrac{N^2k^2}{k^2 + m^2}') + ', where the wavenumbers ' + tex('k') + ' and ' + tex('m') + ' are ' + tex('2\\pi') + ' divided by the horizontal and the vertical wavelength. How fast do the crests travel along the ground, relative to the air? Answer in m/s to three significant figures.',
         answer: c, sf: 3, unit: 'm/s', hints: ['The phase speed along the ground is ' + tex('\\omega/k') + '. Divide the dispersion relation by ' + tex('k^2') + '.', tex('c = \\dfrac{N}{\\sqrt{k^2 + m^2}}') + ', with both wavelengths in meters.'],
         why: tex('k = ' + tsg(k, 4)) + ' and ' + tex('m = ' + tsg(m, 4)) + ' per meter, so ' + tex('c = \\dfrac{' + fx(n, 4) + '}{' + tsg(K, 4) + '} = ' + tsg(c, 3)) + ' m/s. ' + (n / m > 1.02 * c ? 'A much longer wave with the same vertical wavelength would travel at ' + tex('N/m = ' + tsg(n / m, 3)) + ' m/s.' : 'The wave is so long that ' + tex('N/m') + ' alone gives nearly the same speed: the vertical wavelength decides.'),
         meta: { kind: kind, py: n + ' * 1000 / (2 * math.pi * math.hypot(1 / ' + Lx + ', 1 / ' + Lz + '))' } });
@@ -3128,7 +3128,7 @@
     if (kind === 'phase speed') {
       const lat = r.int(32, 62), b = Number(a3Beta(lat).toPrecision(3)), Lx = r.step(3000, 9000, 100), Ly = r.int(0, 1) ? r.step(4000, 12000, 500) : 0, U = r.int(8, 30), k2 = Math.pow(2 * Math.PI / (1000 * Lx), 2), l2 = Ly ? Math.pow(2 * Math.PI / (1000 * Ly), 2) : 0, back = b / (k2 + l2), c = U - back, sum = Number(k2.toPrecision(4)) + Number(l2.toPrecision(4));
       if (Math.abs(c) < 1 || c < -9 || c > 22) again();
-      return num({ prompt: 'Near ' + a3Lat(lat) + ' the mean wind blows from the west at ' + U + ' m/s, and ' + tex('\\beta = ' + tsg(b, 3) + a3Unit) + '. ' + r.pick(['A Rossby wave there has a wavelength of ', 'The troughs of the westerlies there form a Rossby wave with a wavelength of ']) + a3N(Lx) + ' km from west to east' + (Ly ? ' and of ' + a3N(Ly) + ' km from south to north' : ' and is so long from south to north that ' + tex('l') + ' may be taken as zero') + '. Its phase speed is ' + a3Wave + ', where ' + tex('k') + (Ly ? ' and ' + tex('l') + ' are ' + tex('2\\pi') + ' divided by the two wavelengths' : ' is ' + tex('2\\pi') + ' divided by the wavelength') +
+      return num({ prompt: 'Near ' + a3Lat(lat) + ' the mean wind blows from the west at ' + U + ' m/s, and ' + tex('\\beta = ' + tsg(b, 3) + a3Unit) + '. ' + r.pick(['A Rossby wave there has a wavelength of ', 'The troughs of the westerlies there form a Rossby wave with a wavelength of ']) + a3N(Lx) + ' km from west to east' + (Ly ? ' and of ' + a3N(Ly) + ' km from south to north' : '. The wave is so long from south to north that ' + tex('l') + ' may be taken as zero') + '. Its phase speed is ' + a3Wave + ', where ' + tex('k') + (Ly ? ' and ' + tex('l') + ' are ' + tex('2\\pi') + ' divided by the two wavelengths' : ' is ' + tex('2\\pi') + ' divided by the wavelength') +
           '. How fast do the crests move over the ground? Count eastward as positive. Answer in m/s to one decimal place.',
         answer: c, dp: 1, tol: 0.1, unit: 'm/s', hints: ['A Rossby wave always runs west through the air. The wind carries it east.', 'Find ' + tex(Ly ? 'k^2 + l^2' : 'k^2') + ' first, with wavelengths in meters, and keep four figures of it.'],
         why: tex('k^2' + (Ly ? ' + l^2' : '') + ' = ' + (Ly ? tsg(k2, 4) + ' + ' + tsg(l2, 4) + ' = ' : '') + tsg(sum, 4)) + ' m⁻², so ' + tex('c = ' + U + ' - \\dfrac{' + tsg(b, 3) + '}{' + tsg(sum, 4) + '} = ' + U + ' - ' + fx(back, 1) + ' = ' + fx(c, 1)) + ' m/s. ' + (c > 0 ? 'The wind wins: the crests drift east, more slowly than the air.' : 'The wave is long enough to run west faster than the wind carries it east.'),
@@ -3152,7 +3152,7 @@
     if (kind === 'around the globe') {
       const lat = r.int(42, 64), b = Number(a3Beta(lat).toPrecision(3)), s = [r.int(2, 4), r.int(5, 8)], step = 10 * s[0] * s[1], C = Math.round(2 * Math.PI * 6371 * Math.cos(E().rad(lat)) / step) * step, U = r.int(11, 24), L = s.map(function (n) { return C / n; }), c = L.map(function (x) { return U - b * Math.pow(1000 * x / (2 * Math.PI), 2); }), word = { 2: 'Two', 3: 'Three', 4: 'Four', 5: 'Five', 6: 'Six', 7: 'Seven', 8: 'Eight' };
       if (Math.abs(c[1]) < 1 || c[0] > -2 || c[0] < -34) again();
-      return tb({ prompt: 'The circle of latitude ' + lat + '° N is about ' + a3N(C) + ' km long, and Rossby waves have to fit around it a whole number of times. Take waves that are very long from south to north, so that ' + tex('l = 0') + ' in ' + a3Wave + '. The mean wind blows from the west at ' + U + ' m/s, and ' + tex('\\beta = ' + tsg(b, 3) + a3Unit) + '. Fill in the wavelength of each wave in km, to the nearest kilometer, and the speed of its crests over the ground in m/s, to one decimal place, with a minus sign for motion to the west.',
+      return tb({ prompt: 'The circle of latitude ' + lat + '° N is about ' + a3N(C) + ' km long, and Rossby waves have to fit around it a whole number of times. Take waves that are very long from south to north, so that ' + tex('l = 0') + ' in ' + a3Wave + '. The mean wind blows from the west at ' + U + ' m/s, and ' + tex('\\beta = ' + tsg(b, 3) + a3Unit) + '. Fill in the wavelength of each wave in km, to the nearest kilometer, and the speed of its crests over the ground in m/s, to one decimal place, with a minus sign for motion to the west. Carry at least four figures through the work.',
         header: ['Crests around the globe', 'Wavelength (km)', 'Speed of the crests (m/s)'],
         rows: [0, 1].map(function (i) { return [word[s[i]], a3Cell(L[i], 0), a3Cell(c[i], 1, 0.1)]; }),
         hints: ['Divide the length of the circle by the number of crests.', 'With ' + tex('k = 2\\pi/L') + ' the wave runs west through the air at ' + tex('\\beta/k^2 = \\beta\\left(\\dfrac{L}{2\\pi}\\right)^2') + '.'],
@@ -3427,7 +3427,7 @@
         meta: { kind: kind, py: '[v for z, t in [' + A.map(function (a) { return '(' + a.z + ', ' + a.t + ')'; }).join(', ') + '] for v in (earth.rain_rate(z), round(earth.rain_rate(z), 1) * t / 60)]' } });
     }
     // the right factor; then the factor of Z itself, the exponent used the wrong way round, and the ratio of the two numbers in dBZ
-    const z1 = r.int(20, 42), dz = r.pick([5, 6, 7, 8, 9, 10, 11, 12, 13, 14]), z2 = z1 + dz, down = r.int(0, 1) === 1, right = Math.pow(10, dz / 16), wrong = [Math.pow(10, dz / 10), Math.pow(10, 0.16 * dz), z2 / z1];
+    const z1 = r.int(20, 42), dz = r.pick([5, 6, 7, 8, 9, 11, 12, 13, 14]), z2 = z1 + dz, down = r.int(0, 1) === 1, right = Math.pow(10, dz / 16), wrong = [Math.pow(10, dz / 10), Math.pow(10, 0.16 * dz), z2 / z1];
     if (z2 > 52 || !spread(wrong.concat([right]), 0.15)) again();
     const say = function (x) { return 'About ' + (x < 9.95 ? fx(x, 1) : a4N(Number(x.toPrecision(2)))) + ' times'; };
     return mc(r, { prompt: (down ? 'As a shower dies, its echo weakens from ' + z2 + ' to ' + z1 + ' dBZ. ' : 'In a few minutes the echo of a growing shower strengthens from ' + z1 + ' to ' + z2 + ' dBZ. ') + a4Rain + (down ? ' About how many times as hard did it rain at first as it does at the end?' : ' About how many times as hard does it rain at the end as at first?'),
@@ -5748,7 +5748,7 @@
   const g1N = function (x) { return x.toLocaleString('en-US'); };
   const g1M = function (x) { return x.toLocaleString('en-US').replace(/,/g, '{,}'); };
   const g1Four = function (x) { return Number(x.toPrecision(4)); };
-  const g1Txt = function (x) { return x >= 1000 ? g1N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 1,920 and not a power of ten
+  const g1Txt = function (x) { return x >= 999.5 ? g1N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 1,920 and not a power of ten
   const g1Tex = function (x) { return g1Txt(x).replace(/,/g, '{,}'); };
   const g1Lat = function (lat) { return Math.abs(lat) + '° ' + (lat < 0 ? 'S' : 'N'); };
   const g1F4 = function (x) { return fx(x * 1e4, 2) + '\\times10^{-4}'; };                                   // f as the prompts print it: 1.08 x 10^-4
@@ -5817,7 +5817,7 @@
         header: ['Sea', 'Depth (m)', tex('f') + ' (s⁻¹)', tex('L_\\mathrm{d}') + ' (km)', 'Left in the current (MJ/m)', 'Carried off (MJ/m)'],
         rows: seas.map(function (q) { return [q.n, g1N(q.H), tex(g1F4(q.f)), g1Cell(q.L, 0, tol(q.L)), g1Cell(q.left, 0, tol(q.left)), g1Cell(2 * q.left, 0, tol(2 * q.left))]; }),
         hints: ['Potential energy is set free wherever the surface has moved back toward its mean level. Add up ' + tex('\\tfrac12\\rho g(\\eta_0^2 - \\eta^2)') + ' over ' + tex('x') + ' on both sides of the line.', 'The sum is ' + tex('\\tfrac32\\rho g\\eta_0^2L_\\mathrm{d}') + '. The current keeps one third of it as kinetic energy, and waves carry off the rest.'],
-        why: 'The step sets free ' + tex('\\tfrac32\\rho g\\eta_0^2L_\\mathrm{d}') + ' per meter, and the current keeps ' + tex('\\tfrac12\\rho g\\eta_0^2L_\\mathrm{d}') + '. With ' + tex('\\eta_0 = ' + fx(e0, 2)) + ' m, ' + tex('\\tfrac12\\rho g\\eta_0^2 = ' + sg(u, 4)) + ' J/m². ' + seas.map(function (q) { return q.n + ': ' + tex('L_\\mathrm{d} = \\sqrt{9.81 \\times ' + g1M(q.H) + '}/(' + g1F4(q.f) + ') = ' + tsg(1000 * q.L, 4)) + ' m, so ' + g1N(roundTo(q.left, 0)) + ' MJ/m stay and ' + g1N(roundTo(2 * q.left, 0)) + ' MJ/m leave.'; }).join(' ') + ' Everywhere one third of the energy set free stays. The deeper sea sets more of it free because its radius is larger.',
+        why: 'The step sets free ' + tex('\\tfrac32\\rho g\\eta_0^2L_\\mathrm{d}') + ' per meter, and the current keeps ' + tex('\\tfrac12\\rho g\\eta_0^2L_\\mathrm{d}') + '. With ' + tex('\\eta_0 = ' + fx(e0, 2)) + ' m, ' + tex('\\tfrac12\\rho g\\eta_0^2 = ' + (u >= 1000 ? g1M(g1Four(u)) : sg(u, 4))) + ' J/m². ' + seas.map(function (q) { return q.n + ': ' + tex('L_\\mathrm{d} = \\sqrt{9.81 \\times ' + g1M(q.H) + '}/(' + g1F4(q.f) + ') = ' + tsg(1000 * q.L, 4)) + ' m, so ' + g1N(roundTo(q.left, 0)) + ' MJ/m stay and ' + g1N(roundTo(2 * q.left, 0)) + ' MJ/m leave.'; }).join(' ') + ' Everywhere one third of the energy set free stays. The deeper sea sets more of it free because its radius is larger.',
         meta: { kind: kind, py: '[v for H, f in (' + seas.map(function (q) { return '(' + q.H + ', ' + fx(q.f * 1e4, 2) + 'e-4)'; }).join(', ') + ') for L in ((9.81 * H) ** 0.5 / f,) for v in (L / 1000, 1025 * H * (9.81 * ' + e0 + ' / f / L) ** 2 * L / 2e6, 1025 * 9.81 * ' + e0 + ' ** 2 * L / 1e6)]' } });
     }
     // a wavy surface at rest: potential vorticity shrinks its height by 1/(1 + K^2), K = k L_d, and 1/(1 + K^2) of the energy stays
@@ -5939,7 +5939,7 @@
   const g2N = function (x) { return x.toLocaleString('en-US'); };
   const g2M = function (x) { return x.toLocaleString('en-US').replace(/,/g, '{,}'); };
   const g2Four = function (x) { return Number(x.toPrecision(4)); };
-  const g2Txt = function (x) { return x >= 1000 ? g2N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 2,460 and not a power of ten
+  const g2Txt = function (x) { return x >= 999.5 ? g2N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 2,460 and not a power of ten
   const g2Tex = function (x) { return g2Txt(x).replace(/,/g, '{,}'); };
   const g2S4 = function (x) { return x >= 1e4 || x < 1e-3 ? tsg(x, 4) : x >= 1000 ? g2M(Number(x.toPrecision(4))) : sg(x, 4); };          // four figures in math
   // every step of a printed solution is worked from the figures printed before it: a draw is dropped when that ends on another figure than the exact sum
@@ -6009,9 +6009,9 @@
       const lam = [r.step(0.5, 0.72, 0.02), r.step(0.86, 1.16, 0.02), r.step(1.4, 2.2, 0.05)].map(function (m) { return 10 * Math.round(m * mid / 10); }), C = lam.map(function (x) { return 1 / (1 + D * Math.pow(2 * Math.PI / (1000 * x), 4) / (dr * 9.81)); });
       return tb({ prompt: 'On an invented continent long hills and valleys follow a sine wave with the wavelength ' + tex('\\lambda') + '. The crust has a density ' + tex('\\rho_\\mathrm{c}') + ' of ' + g2N(rc) + ' kg/m³ and the mantle ' + tex('\\rho_\\mathrm{m}') + ' of ' + g2N(rm) + ' kg/m³, and the plate has a flexural rigidity of ' + tex('D = ' + tsg(D, 3)) + ' N m. Under hills of the height ' + tex('h') + ' it bends down by ' + tex('w') + ', and ' + tex('D\\,\\dfrac{d^4w}{dx^4} + (\\rho_\\mathrm{m} - \\rho_\\mathrm{c})\\,g\\,w = \\rho_\\mathrm{c}\\,g\\,h') + '. Without strength it would bend by the full root of Airy\'s model, ' + tex('\\dfrac{\\rho_\\mathrm{c}h}{\\rho_\\mathrm{m} - \\rho_\\mathrm{c}}') + '. Use ' + g2Grav + '. Fill in ' + tex('w') + ' as a share of the full root, to the nearest percent, and ' + tex('w') + ' itself under crests ' + g2N(roundTo(1000 * h, 0)) + ' m high, in km to two decimal places. Carry the unrounded share into the last column.',
         header: [tex('\\lambda') + ' (km)', 'Share of the full root (%)', tex('w') + ' (km)'],
-        rows: lam.map(function (x, i) { return [String(x), g2Cell(100 * C[i], 0, 0, 0.15), g2Cell(full * C[i], 2, 0.01)]; }),
+        rows: lam.map(function (x, i) { return [g2N(x), g2Cell(100 * C[i], 0, 0, 0.15), g2Cell(full * C[i], 2, 0.01)]; }),
         hints: ['Four derivatives of a sine wave bring down ' + tex('(2\\pi/\\lambda)^4') + '. Put ' + tex('w = w_0\\sin(2\\pi x/\\lambda)') + ' into the equation.', 'The share of the full root is ' + tex('\\dfrac{1}{1 + \\dfrac{D(2\\pi/\\lambda)^4}{(\\rho_\\mathrm{m} - \\rho_\\mathrm{c})\\,g}}') + '.'],
-        why: 'The full root is ' + tex(g2M(rc) + ' \\times ' + fx(h, 1) + '/' + dr + ' = ' + fx(full, 3)) + ' km. ' + lam.map(function (x, i) { const z = D * Math.pow(2 * Math.PI / (1000 * x), 4) / (dr * 9.81); return 'For ' + x + ' km ' + tex('\\dfrac{D(2\\pi/\\lambda)^4}{' + dr + ' \\times 9.81} = ' + sg(z, 4)) + ', so the share is ' + tex('1/' + sg(1 + z, 4) + ' = ' + fx(C[i], 3)) + ' and ' + tex('w = ' + fx(full * C[i], 2)) + ' km. '; }).join('') + 'The plate itself carries most of the weight of the narrow hills, and the widest come close to floating.',
+        why: 'The full root is ' + tex(g2M(rc) + ' \\times ' + fx(h, 1) + '/' + dr + ' = ' + fx(full, 3)) + ' km. ' + lam.map(function (x, i) { const z = D * Math.pow(2 * Math.PI / (1000 * x), 4) / (dr * 9.81); return 'For ' + g2N(x) + ' km: ' + tex('\\dfrac{D(2\\pi/\\lambda)^4}{' + dr + ' \\times 9.81} = ' + sg(z, 4)) + ', so the share is ' + tex('1/' + sg(1 + z, 4) + ' = ' + fx(C[i], 3)) + ' and ' + tex('w = ' + fx(full * C[i], 2)) + ' km. '; }).join('') + 'The plate itself carries most of the weight of the narrow hills, and the widest come close to floating.',
         meta: { kind: kind, py: '[v for L in (' + lam.join(', ') + ') for C in (1 / (1 + ' + D + ' * (2 * math.pi / (1000 * L)) ** 4 / (' + dr + ' * 9.81)),) for v in (100 * C, C * earth.isostatic_root(' + h + ', ' + rc + ', ' + rm + '))]' } });
     }
     // the edge of the moat and the crest of the bulge lie at 3/4 pi and pi (whole plate) or at 1/2 pi and 3/4 pi (broken plate), measured in alpha
@@ -6171,12 +6171,12 @@
       meta: { kind: kind } });
   };
 
-  // layers heated from below: [words, density, g, expansion per K, diffusivity, conductivity, difference in temperature in K, depth in m, viscosity in Pa s]
+  // layers heated from below: [words, density, g, expansion per K, diffusivity, conductivity, difference in temperature in K, depth in m, viscosity in Pa s, the word for the depth]
   const g2Layers = [
-    { n: 'The mantle of an invented rocky planet', deep: 'the mantle', rho: 4500, g: 9.81, a: 2e-5, kap: 1e-6, k: 4, dT: [1800, 2800, 100], d: [2000, 3000, 100], u: 'km', eta: [2, 20, 1, 21] },
-    { n: 'The upper mantle of an invented planet', deep: 'the upper mantle', rho: 3500, g: 9.81, a: 3e-5, kap: 1e-6, k: 3.3, dT: [1000, 1500, 50], d: [400, 700, 20], u: 'km', eta: [2, 20, 1, 20] },
-    { n: 'The ice shell of an invented moon, with an ocean below it,', deep: 'the ice', rho: 920, g: 1.3, a: 1.6e-4, kap: 1.4e-6, k: 2.6, dT: [80, 160, 10], d: [10, 40, 1], u: 'km', eta: [1, 20, 1, 14] },
-    { n: 'A layer of syrup in a laboratory tank', deep: 'the syrup', rho: 1400, g: 9.81, a: 4.5e-4, kap: 1.1e-7, k: 0.35, dT: [8, 40, 1], d: [5, 20, 0.5], u: 'cm', eta: [10, 90, 5, 0] }
+    { n: 'The mantle of an invented rocky planet', deep: 'the mantle', rho: 4500, g: 9.81, a: 2e-5, kap: 1e-6, k: 4, dT: [1800, 2800, 100], d: [2000, 3000, 100], u: 'km', w: 'deep', eta: [2, 20, 1, 21] },
+    { n: 'The upper mantle of an invented planet', deep: 'the upper mantle', rho: 3500, g: 9.81, a: 3e-5, kap: 1e-6, k: 3.3, dT: [1000, 1500, 50], d: [400, 700, 20], u: 'km', w: 'deep', eta: [2, 20, 1, 20] },
+    { n: 'The ice shell of an invented moon, with an ocean below it,', deep: 'the ice', rho: 920, g: 1.3, a: 1.6e-4, kap: 1.4e-6, k: 2.6, dT: [80, 160, 10], d: [10, 40, 1], u: 'km', w: 'thick', eta: [1, 20, 1, 14] },
+    { n: 'A layer of syrup in a laboratory tank', deep: 'the syrup', rho: 1400, g: 9.81, a: 4.5e-4, kap: 1.1e-7, k: 0.35, dT: [8, 40, 1], d: [5, 20, 0.5], u: 'cm', w: 'deep', eta: [10, 90, 5, 0] }
   ];
   const g2Ra = tex('\\mathrm{Ra} = \\dfrac{\\rho g\\alpha\\,\\Delta T\\,d^3}{\\eta\\kappa}');
   const g2Pick = function (r) {
@@ -6189,7 +6189,7 @@
   G['G2-07'] = function (r) {
     const kind = r.pick(['Rayleigh number', 'where it begins', 'heat carried', 'when it was hotter', 'which overturns']), p = g2Pick(r), L = p.L, hot = p.lab ? 'warmer by ' + p.dT + ' K at the bottom than at the top' : 'hotter by ' + g2N(p.dT) + ' K at the bottom than at the top, not counting the warming by compression';
     if (kind === 'Rayleigh number') {
-      return num({ prompt: L.n + ' is ' + g2N(p.d) + ' ' + L.u + ' deep and ' + hot + '. It has a viscosity of ' + tex(p.etaT) + ' Pa s, ' + p.props + '. What is its Rayleigh number? Answer to three significant figures.' + g2Pow,
+      return num({ prompt: L.n + ' is ' + g2N(p.d) + ' ' + L.u + ' ' + L.w + ' and ' + hot + '. It has a viscosity of ' + tex(p.etaT) + ' Pa s, ' + p.props + '. What is its Rayleigh number? Answer to three significant figures.' + g2Pow,
         answer: p.Ra, sf: 3, unit: '', hints: ['The Rayleigh number compares the push of warm, light material with what holds it back: its viscosity, and the loss of its heat by conduction.', g2Ra + ', with the depth ' + tex('d') + ' in meters.'],
         why: tex('\\mathrm{Ra} = \\dfrac{' + g2M(L.rho) + ' \\times ' + L.g + ' \\times ' + tsg(L.a, 2) + ' \\times ' + g2M(p.dT) + ' \\times (' + (p.lab ? String(roundTo(p.m, 3)) : tsg(p.m, 3)) + ')^3}{' + p.etaT + ' \\times ' + tsg(L.kap, 2) + '} = ' + tsg(p.Ra, 3)) + '. ' + (p.Ra > 2000 ? 'Convection begins at about 1,000, so this layer overturns' + (p.Ra > 3e5 ? ' vigorously, with thin boundary layers at the top and the bottom.' : '.') : p.Ra > 700 ? 'Convection begins at about 1,000, so this layer is close to the limit.' : 'Convection begins at about 1,000, so this layer stays at rest, and heat only passes through it by conduction.') + ' The depth counts most, because it enters as its cube.',
         meta: { kind: kind, py: '(' + p.m + ' / (' + p.eta + ' * ' + L.kap + ' / (' + L.rho + ' * ' + L.g + ' * ' + L.a + ' * ' + p.dT + ')) ** (1 / 3)) ** 3' } });
@@ -6205,7 +6205,7 @@
           why: tex('d^3 = \\dfrac{' + g2M(Rc) + ' \\times ' + p.etaT + ' \\times ' + tsg(L.kap, 2) + '}{' + g2M(L.rho) + ' \\times ' + L.g + ' \\times ' + tsg(L.a, 2) + ' \\times ' + g2M(p.dT) + '} = ' + g2S4(c4)) + ' m³, so ' + tex('d = ' + (p.lab ? sg(d, 3) : g2Tex(d))) + ' m, or ' + g2Txt(out) + ' ' + un + '. A viscosity ten times as high would make the least thickness only ' + tex('10^{1/3}') + ', or 2.2, times as large.',
           meta: { kind: kind, py: 'earth.solve(lambda d: ' + L.rho + ' * ' + L.g + ' * ' + L.a + ' * ' + p.dT + ' * d ** 3 / (' + p.eta + ' * ' + L.kap + ') / ' + Rc + ' - 1, 1e-4, 1e7) * ' + (p.lab ? '100' : '0.001') } });
       }
-      return num({ prompt: L.n + ' is ' + g2N(p.d) + ' ' + L.u + ' deep and ' + hot + '. It has ' + p.props + '. Its viscosity is not known. ' + crit + 'What is the highest viscosity at which the layer still overturns? Answer in Pa s to three significant figures.' + g2Pow,
+      return num({ prompt: L.n + ' is ' + g2N(p.d) + ' ' + L.u + ' ' + L.w + ' and ' + hot + '. It has ' + p.props + '. Its viscosity is not known. ' + crit + 'What is the highest viscosity at which the layer still overturns? Answer in Pa s to three significant figures.' + g2Pow,
         answer: lim, sf: 3, unit: 'Pa s', hints: ['The stiffer the layer, the lower its Rayleigh number. At the limit the number is ' + g2N(Rc) + '.', tex('\\eta = \\dfrac{\\rho g\\alpha\\,\\Delta T\\,d^3}{\\mathrm{Ra_c}\\,\\kappa}') + ', with ' + tex('d') + ' in meters.'],
         why: tex('\\eta = \\dfrac{' + g2M(L.rho) + ' \\times ' + L.g + ' \\times ' + tsg(L.a, 2) + ' \\times ' + g2M(p.dT) + ' \\times (' + (p.lab ? String(roundTo(p.m, 3)) : tsg(p.m, 3)) + ')^3}{' + g2M(Rc) + ' \\times ' + tsg(L.kap, 2) + '} = ' + tsg(lim, 3)) + ' Pa s. ' + (p.lab ? 'Thick syrup has 50 to 100 Pa s at room temperature, so ' + (lim > 250 ? 'this tank will overturn.' : 'this tank is not far from the limit.') : L.deep === 'the ice' ? 'Ice near its melting point has about ' + tex('10^{14}') + ' to ' + tex('10^{15}') + ' Pa s, so ' + (lim > 1.5e15 ? 'such a shell can overturn.' : 'it depends on the grain size of the ice whether the shell overturns.') : 'The rock of Earth\'s mantle has about ' + tex('10^{20}') + ' to ' + tex('10^{22}') + ' Pa s, far less, although it is solid.'),
         meta: { kind: kind, py: 'earth.solve(lambda x: ' + [L.rho, L.g, L.a, p.dT].join(' * ') + ' * ' + p.m + ' ** 3 / (10 ** x * ' + L.kap + ') / ' + Rc + ' - 1, -3, 35) and 10 ** earth.solve(lambda x: ' + [L.rho, L.g, L.a, p.dT].join(' * ') + ' * ' + p.m + ' ** 3 / (10 ** x * ' + L.kap + ') / ' + Rc + ' - 1, -3, 35)' } });
@@ -6213,7 +6213,7 @@
     if (kind === 'heat carried') {
       const Ra = Number(p.Ra.toPrecision(2)), Nu = Math.pow(Ra / 1000, 1 / 3), q = 1000 * Nu * L.k * p.dT / p.m, del = p.m / (2 * Nu), n4 = g2Four(Nu), law = 'The heat flow is ' + tex('\\mathrm{Nu}') + ' times what conduction alone would carry through the resting layer, and ' + tex('\\mathrm{Nu} = (\\mathrm{Ra}/1{,}000)^{1/3}') + '. ';
       if (p.lab || Ra < 8000) again();
-      const start = L.n + ' is ' + g2N(p.d) + ' ' + L.u + ' deep and ' + hot + '. It overturns with a Rayleigh number of ' + tex(tsg(Ra, 2)) + '. ';
+      const start = L.n + ' is ' + g2N(p.d) + ' ' + L.u + ' ' + L.w + ' and ' + hot + '. It overturns with a Rayleigh number of ' + tex(tsg(Ra, 2)) + '. ';
       if (r.int(0, 1)) {
         g2Same(sg(1000 * n4 * L.k * p.dT / p.m, 3), sg(q, 3));
         return num({ prompt: start + 'Its conductivity is ' + fx(L.k, 1) + ' W/(m K). ' + law + 'How much heat flows out through the top? Answer in mW/m² to three significant figures.',
@@ -6254,7 +6254,7 @@
   const g3N = function (x) { return x.toLocaleString('en-US'); };
   const g3M = function (x) { return x.toLocaleString('en-US').replace(/,/g, '{,}'); };
   const g3Four = function (x) { return Number(x.toPrecision(4)); };
-  const g3Txt = function (x) { return x >= 1000 ? g3N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 3,430 and not a power of ten
+  const g3Txt = function (x) { return x >= 999.5 ? g3N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 3,430 and not a power of ten
   const g3S4 = function (x) { return x >= 1e4 || x < 1e-3 ? tsg(x, 4) : x >= 1000 ? g3M(Number(x.toPrecision(4))) : sg(x, 4); };          // four figures in math
   // every step of a printed solution is worked from the figures printed before it: a draw is dropped when that ends on another figure than the exact sum
   const g3Same = function (shown, exact) { if (shown !== exact) again(); };
@@ -6409,7 +6409,7 @@
         g3Same(sg(Q * T * q[3] * roundTo(Math.log(s[1]), 4) / pi / q[6], 3), sg(t, 3));
         return num({ prompt: q[0] + fx(T, dT) + ' ' + q[2] + ' and a quality factor ' + tex('Q') + ' of ' + Q + '. ' + decay + 'How long does it take to fall to ' + s[0] + ' of what it was? Answer in ' + (planet ? 'hours' : 'seconds') + ' to three significant figures.',
           answer: t, sf: 3, unit: q[5], hints: ['Set the exponential equal to the share that is left, and take the natural logarithm.', tex('t = \\dfrac{QT\\,\\ln ' + s[1] + '}{\\pi}') + ', in the same unit as the period.'],
-          why: tex('t = \\dfrac{' + Q + ' \\times ' + fx(T, dT) + ' \\times \\ln ' + s[1] + '}{\\pi} = \\dfrac{' + Q + ' \\times ' + fx(T, dT) + ' \\times ' + fx(Math.log(s[1]), 4) + '}{\\pi} = ' + sg(t * q[6] / q[3], planet ? 4 : 3)) + ' ' + q[2] + (planet ? ', or ' + sg(t, 3) + ' hours' : '') + '. That is ' + fx(t * q[6] / (T * q[3]), 0) + ' swings. A larger ' + tex('Q') + ' means less loss in each swing' + (planet ? ', and slow tones last longest.' : '.'),
+          why: tex('t = \\dfrac{' + Q + ' \\times ' + fx(T, dT) + ' \\times \\ln ' + s[1] + '}{\\pi} = \\dfrac{' + Q + ' \\times ' + fx(T, dT) + ' \\times ' + fx(Math.log(s[1]), 4) + '}{\\pi} = ' + (planet ? g3M(Number((t * q[6] / q[3]).toPrecision(4))) : sg(t, 3))) + ' ' + q[2] + (planet ? ', or ' + sg(t, 3) + ' hours' : '') + '. That is about ' + fx(t * q[6] / (T * q[3]), 0) + ' swings. A larger ' + tex('Q') + ' means less loss in each swing' + (planet ? ', and slow tones last longest.' : '.'),
           meta: { kind: kind, py: 'earth.solve(lambda t: math.exp(-math.pi * t * ' + q[6] + ' / (' + Q + ' * ' + T + ' * ' + q[3] + ')) - 1 / ' + s[1] + ', 0, 1e5)' } });
       }
       const a0 = r.int(12, 60), wait = planet ? r.int(6, 60) : r.step(10, 90, 5), a1 = roundTo(a0 * Math.exp(-pi * wait * q[6] / (Q * T * q[3])), 1), ln = Math.log(a0 / a1), Q1 = pi * wait * q[6] / (T * q[3] * ln);
@@ -6749,7 +6749,7 @@
   const g5N = function (x) { return x.toLocaleString('en-US'); };
   const g5M = function (x) { return x.toLocaleString('en-US').replace(/,/g, '{,}'); };
   const g5Four = function (x) { return Number(x.toPrecision(4)); };
-  const g5Txt = function (x) { return x >= 1000 ? g5N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 1,240 and not a power of ten
+  const g5Txt = function (x) { return x >= 999.5 ? g5N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 1,240 and not a power of ten
   const g5Neg = function (s) { return String(s).replace('-', '−'); };                                         // a negative number in running text
   // every step of a printed solution is worked from the figures printed before it: a draw is dropped when that ends on another figure than the exact sum
   const g5Same = function (shown, exact) { if (shown !== exact) again(); };
@@ -6795,13 +6795,13 @@
       }
       const w1 = r.int(98, 122), k = r.step(1.3, 5, 0.1), w2 = Math.round(w1 + 2 * l * Math.log(k)), F = Math.exp((w2 - w1) / (2 * l));
       if (w2 - w1 < 5 || w2 - w1 > 36) again();
-      return num({ prompt: wings + 'The width of the band is measured between the two points where the optical depth of the whole column is 1. In two computed atmospheres it is ' + w1 + ' and ' + w2 + ' cm⁻¹. How many times as much ' + g5CO2 + ' does the second atmosphere hold as the first? Answer to three significant figures.',
+      return num({ prompt: wings + 'The width of the band is measured between the two points where the optical depth of the whole column is 1. ' + r.pick(['In two computed atmospheres', 'Above two invented planets']) + ' it is ' + w1 + ' and ' + w2 + ' cm⁻¹. How many times as much ' + g5CO2 + ' does the second atmosphere hold as the first? Answer to three significant figures.',
         answer: F, sf: 3, unit: '', hints: ['By how much has each edge moved? The band grows on both sides.', 'An edge moves by ' + tex('l') + ' for each factor of ' + tex('e') + ' in the amount of gas, so ' + tex('C_2/C_1 = e^{\\Delta x/l}') + '.'],
         why: 'Each edge has moved by ' + tex('(' + w2 + ' - ' + w1 + ')/2 = ' + fx((w2 - w1) / 2, 1)) + ' cm⁻¹, so ' + tex('C_2/C_1 = e^{' + fx((w2 - w1) / 2, 1) + '/' + fx(l, 1) + '} = ' + sg(F, 3)) + '. A little more width means a lot more gas. Counting the whole widening for one edge would give ' + sg(Math.exp((w2 - w1) / l), 3) + '.',
         meta: { kind: kind, py: '2 ** ((' + w2 + ' - ' + w1 + ') / (2 * ' + l + ' * math.log(2)))' } });
     }
     if (kind === 'from the band') {
-      const q = r.pick([['a warm tropical sea', [297, 302, 1], [198, 208, 1]], ['farmland in the middle latitudes', [282, 292, 1], [214, 222, 1]], ['snowy land in winter', [255, 268, 1], [210, 218, 1]], ['the high, cold middle of an ice sheet, in a month when the air far above is warmer than the ice', [208, 216, 1], [222, 230, 1]]]), T = r.step.apply(null, q[1]), Tu = r.step.apply(null, q[2]), a = Number(g5B(667, T).toPrecision(3)), b = Number(g5B(667, Tu).toPrecision(3)), C0 = r.pick([278, 280, 400, 420]), C = r.pick([2, 2, 1.5, 3]) * C0, m = C / C0, d = l * Math.log(m), F = 2 * d * (a - b);
+      const q = r.pick([['a warm tropical sea', [297, 302, 1], [198, 208, 1]], ['farmland in the middle latitudes', [282, 292, 1], [214, 222, 1]], ['snowy land in winter', [255, 268, 1], [210, 218, 1]], ['the high middle of an ice sheet', [208, 216, 1], [222, 230, 1]]]), T = r.step.apply(null, q[1]), Tu = r.step.apply(null, q[2]), a = Number(g5B(667, T).toPrecision(3)), b = Number(g5B(667, Tu).toPrecision(3)), C0 = r.pick([278, 280, 400, 420]), C = r.pick([2, 2, 1.5, 3]) * C0, m = C / C0, d = l * Math.log(m), F = 2 * d * (a - b);
       if (Math.abs(F) < 0.3) again();
       g5Same(fx(2 * g5Four(d) * roundTo(a - b, 4), 2), fx(F, 2));
       return num({ prompt: wings + 'Inside the band the air is opaque, and what leaves for space comes from high up, where it is ' + Tu + ' K. Outside it, heat escapes straight from the ground. The sky over ' + q[0] + ' is clear and dry, and the ground is at ' + T + ' K. Near the edges of the band a blackbody gives off ' + sg(a, 3) + g5W + ' in each cm⁻¹ at ' + T + ' K and ' + sg(b, 3) + g5W + ' at ' + Tu + ' K. The amount of ' + g5CO2 + ' rises from ' + C0 + ' to ' + g5N(C) + ' ppm. What is the forcing there, by this model? Count it as positive when less heat escapes. Answer in W/m² to two decimal places.',
@@ -6810,9 +6810,9 @@
         meta: { kind: kind, py: '(' + a + ' - ' + b + ') * 2 * ' + l + ' * earth.co2_forcing(' + C + ', ' + C0 + ') / earth.co2_forcing(math.e, 1)' } });
     }
     if (kind === 'equal steps') {
-      const C0 = r.pick([278, 280, 300, 400, 420]), st = r.step(80, 240, 20), C = [1, 2, 3].map(function (i) { return C0 + i * st; }), F = C.map(function (c) { return f2(c, C0); }), add = F.map(function (x, i) { return x - (i ? F[i - 1] : 0); });
+      const C0 = r.pick([278, 280, 300, 320, 350, 400, 420, 450]), st = r.step(70, 250, 10), C = [1, 2, 3].map(function (i) { return C0 + i * st; }), F = C.map(function (c) { return f2(c, C0); }), add = F.map(function (x, i) { return x - (i ? F[i - 1] : 0); });
       add.forEach(function (x, i) { if (i) g5Same(fx(roundTo(F[i], 2) - roundTo(F[i - 1], 2), 2), fx(x, 2)); });
-      return tb({ prompt: 'The amount of ' + g5CO2 + ' in the air of a climate model is raised three times by the same step of ' + st + ' ppm, beginning at ' + C0 + ' ppm. ' + two + 'After each step fill in the forcing since the beginning and what this step has added, both in W/m² to two decimal places. Carry unrounded values.',
+      return tb({ prompt: r.pick(['The amount of ' + g5CO2 + ' in the air of a climate model is raised', 'On an invented planet much like the Earth, great eruptions raise the amount of ' + g5CO2 + ' in the air']) + ' three times by the same step of ' + st + ' ppm, beginning at ' + C0 + ' ppm. ' + two + 'After each step fill in the forcing since the beginning and what this step has added, both in W/m² to two decimal places. Carry unrounded values.',
         header: [g5CO2 + ' (ppm)', 'Forcing since the beginning', 'Added by this step'],
         rows: C.map(function (c, i) { return [g5N(c), g5Cell(F[i], 2, 0.01), g5Cell(add[i], 2, 0.01)]; }),
         hints: ['Always compare with the ' + C0 + ' ppm at the beginning: ' + tex('F = 3.93\\,\\dfrac{\\ln(C/C_0)}{\\ln 2}') + '.', 'What a step adds is the difference between the forcing after it and the forcing before it.'],
@@ -6839,18 +6839,17 @@
   G['G5-05'] = function (r) {
     const kind = r.pick(['vapor in warmer air', 'closing window', 'inner edge', 'three worlds', 'which runs away']);
     if (kind === 'vapor in warmer air') {
-      const t1 = r.step(2, 30, 0.5), e1 = Number(E().satVapor(t1).toPrecision(3));
       if (r.int(0, 1)) {
-        const t2 = roundTo(t1 + r.step(1.5, 12, 0.5), 1), x = e1 * Math.exp(g5Ln(t1, t2)), ln = g5Ln4(t1, t2);
-        if (t2 > 38) again();
+        // [morning or beginning °C], [warming], words
+        const q = r.pick([[[2, 14, 0.5], [3, 12, 0.5], 'In a river valley it is @ °C in the morning, and', 'In the afternoon it is # °C there. What is'], [[2, 14, 0.5], [2, 9, 0.5], 'Air at @ °C comes in from a cold sea, where', 'Over the land it warms to # °C. What is'], [[22, 29.5, 0.5], [1.5, 6, 0.5], 'The air over a warm bay is at @ °C, and', 'In a model of a hotter climate it is at # °C. What is'], [[13, 20, 0.5], [4, 12, 0.5], 'In a greenhouse it is @ °C at sunrise, and', 'At noon it is # °C there. What is']]);
+        const t1 = r.step.apply(null, q[0]), t2 = roundTo(t1 + r.step.apply(null, q[1]), 1), e1 = Number(E().satVapor(t1).toPrecision(3)), x = e1 * Math.exp(g5Ln(t1, t2)), ln = g5Ln4(t1, t2);
         g5Same(sg(e1 * Math.exp(ln), 3), sg(x, 3));
-        const q = r.pick(t1 < 15 ? [['In a river valley it is @ °C in the morning, and', 'In the afternoon it is # °C there. What is'], ['Air at @ °C comes in from a cold sea, where', 'Over the land it warms to # °C. What is']] : [['The air over a warm bay is at @ °C, and', 'In a model of a hotter climate it is at # °C. What is'], ['In a greenhouse it is @ °C at sunrise, and', 'At noon it is # °C there. What is']]);
-        return num({ prompt: g5CC + q[0].replace('@', fx(t1, 1)) + ' ' + tex('e_\\mathrm{s}') + ' is ' + sg(e1, 3) + ' hPa. ' + q[1].replace('#', fx(t2, 1)) + ' ' + tex('e_\\mathrm{s}') + ' then? Answer in hPa to three significant figures.',
+        return num({ prompt: g5CC + q[2].replace('@', fx(t1, 1)) + ' ' + tex('e_\\mathrm{s}') + ' is ' + sg(e1, 3) + ' hPa. ' + q[3].replace('#', fx(t2, 1)) + ' ' + tex('e_\\mathrm{s}') + ' then? Answer in hPa to three significant figures.',
           answer: x, sf: 3, unit: 'hPa', hints: ['Integrate the relation between the two temperatures, in kelvins.', tex('\\ln\\dfrac{e_2}{e_1} = \\dfrac{L_\\mathrm{v}}{R_\\mathrm{v}}\\left(\\dfrac{1}{T_1} - \\dfrac{1}{T_2}\\right)') + '. Keep at least six figures of the two fractions.'],
           why: tex('\\ln\\dfrac{e_2}{e_1} = ' + g5Exp(t1, t2) + ' = ' + fx(ln, 4)) + ', so ' + tex('e_2 = ' + sg(e1, 3) + ' \\times e^{' + fx(ln, 4) + '} = ' + sg(x, 3)) + ' hPa. That is ' + fx(100 * (x / e1 - 1), 0) + '% more after a warming of ' + fx(t2 - t1, 1) + ' °C, or about ' + fx(100 * (Math.pow(x / e1, 1 / (t2 - t1)) - 1), 1) + '% for each degree, compounded.',
           meta: { kind: kind, py: 'earth.rk4(lambda T, e: e * 2.5e6 / (461.5 * T * T), ' + e1 + ', ' + t1 + ' + 273.15, ' + t2 + ' + 273.15, 200)[-1][1]' } });
       }
-      const q = r.pick([['double', 2], ['grow by half', 1.5], ['grow by a quarter', 1.25], ['triple', 3]]), T1 = t1 + 273.15, T2 = 1 / (1 / T1 - Math.log(q[1]) / 5417.118), d = T2 - T1, ln = roundTo(Math.log(q[1]), 4);
+      const q = r.pick([['double', 2], ['grow by half', 1.5], ['grow by a quarter', 1.25], ['triple', 3]]), t1 = r.step(2, 30, 0.5), T1 = t1 + 273.15, T2 = 1 / (1 / T1 - Math.log(q[1]) / 5417.118), d = T2 - T1, ln = roundTo(Math.log(q[1]), 4);
       if (t1 + d > 45) again();
       const inv = Number((1 / T1 - ln / 5417).toPrecision(6));
       g5Same(fx(1 / inv, 1), fx(T2, 1));
@@ -6861,7 +6860,7 @@
         meta: { kind: kind, py: '461.5 * (' + t1 + ' + 273.15) ** 2 * math.log(' + q[1] + ') / (2.5e6 - 461.5 * (' + t1 + ' + 273.15) * math.log(' + q[1] + '))' } });
     }
     if (kind === 'closing window') {
-      const q = r.pick([[[16, 24], [5, 14], 'The sea of an invented planet is at @ °C', 'As the star of the planet grows brighter, the sea warms'], [[25, 28], [2, 8], 'In a climate model the tropical ocean is at @ °C', 'In a run with far more ' + g5CO2 + ' it warms']]), t1 = r.int.apply(null, q[0]), t2 = t1 + r.int.apply(null, q[1]), e1 = Number(E().satVapor(t1).toPrecision(3)), e2 = Number(E().satVapor(t2).toPrecision(3)), tau = roundTo(0.72 * Math.pow(e1 / 35.6, 2) * r.step(0.8, 1.3, 0.05), 2), deep = 'Between 8 and 12 µm infrared from the ground can still escape through moist air: this is the window. What closes it is absorption by water molecules that meet each other, so its optical depth grows with the square of the vapor pressure. ';
+      const q = r.pick([[[16, 24], [5, 14], 'The sea of an invented planet is at @ °C', 'As the star of the planet grows brighter, the sea warms'], [[25, 28], [2, 8], 'In a climate model the tropical ocean is at @ °C', 'In a run with far more ' + g5CO2 + ' it warms']]), t1 = r.int.apply(null, q[0]), t2 = t1 + r.int.apply(null, q[1]), e1 = Number(E().satVapor(t1).toPrecision(3)), e2 = Number(E().satVapor(t2).toPrecision(3)), tau = roundTo(0.72 * Math.pow(e1 / 35.6, 2) * r.step(0.8, 1.3, 0.05), 2), deep = 'Between 8 and 12 µm, infrared from the ground can still escape through moist air: this is the window. What closes it is absorption by water molecules that meet each other, so its optical depth grows with the square of the vapor pressure. ';
       if (tau < 0.15 || t2 > 36) again();
       if (r.int(0, 1)) {
         const x = tau * e2 * e2 / (e1 * e1), A = 100 * Math.exp(-x), k4 = g5Four(e2 / e1), x3 = Number((tau * k4 * k4).toPrecision(3));
@@ -6884,42 +6883,42 @@
       const lim = r.pick([280, 285, 290, 295, 300]), al = r.step(0.18, 0.42, 0.01), edge = g5Lim.replace('about 290', String(lim)).replace('Above warm oceans', 'In a simple model of a planet with oceans');
       if (r.int(0, 1)) {
         const star = r.int(0, 1) === 1, Ls = star ? r.step(0.4, 1.8, 0.05) : 1, d = Math.sqrt(1361 * Ls * (1 - al) / (4 * lim));
-        return num({ prompt: edge + 'The planet reflects ' + Math.round(100 * al) + '% of the sunlight that reaches it. ' + (star ? 'Its star gives off ' + fx(Ls, 2) + ' times as much light as the Sun. ' : 'Its star is just like the Sun. ') + 'At the distance of Earth from the Sun, 1 AU, the Sun sends 1,361' + g5W + ' through a surface that faces it, and this falls with the square of the distance. How near its star can the planet be without losing its oceans? Answer in AU to three significant figures.',
+        return num({ prompt: edge + 'The planet reflects ' + Math.round(100 * al) + '% of the light that reaches it. ' + (star ? 'Its star gives off ' + fx(Ls, 2) + ' times as much light as the Sun. ' : 'Its star is just like the Sun. ') + 'At the distance of Earth from the Sun, 1 AU, the Sun sends 1,361' + g5W + ' through a surface that faces it, and this falls with the square of the distance. How near its star can the planet be without losing its oceans? Answer in AU to three significant figures.',
           answer: d, sf: 3, unit: 'AU', hints: ['Spread over the whole globe, the planet gets a quarter of the light that falls on a surface facing the star, and it absorbs what it does not reflect.', 'At the edge ' + tex('\\dfrac{S(1 - \\alpha)}{4} = ' + lim) + g5W + ', with ' + tex('\\alpha') + ' the share reflected and ' + tex('S = 1{,}361' + (star ? '\\,L' : '') + '/d^2') + (star ? ' for a star of ' + tex('L') + ' suns' : '') + ', ' + tex('d') + ' in AU.'],
           why: 'At the edge ' + tex('S = \\dfrac{4 \\times ' + lim + '}{1 - ' + fx(al, 2) + '} = ' + g5M(roundTo(4 * lim / (1 - al), 0))) + g5W + ', so ' + tex('d = \\sqrt{\\dfrac{1{,}361' + (star ? ' \\times ' + fx(Ls, 2) : '') + '}{' + g5M(roundTo(4 * lim / (1 - al), 0)) + '}} = ' + sg(d, 3)) + ' AU. ' + (star ? 'A brighter star pushes the edge outward with the square root of its light.' : 'Venus, at 0.72 AU, lies inside it.') + ' Clouds make the true edge uncertain, because they change what the planet reflects as it warms.',
           meta: { kind: kind, py: 'earth.solve(lambda d: earth.blackbody_flux(earth.planet_temperature(1361 * ' + Ls + ' / d ** 2, ' + al + ')) - ' + lim + ', 0.05, 20)' } });
       }
       const S = r.step(1900, 2700, 20), need = 100 * (1 - 4 * lim / S);
-      return num({ prompt: edge + 'An invented planet gets ' + g5N(S) + g5W + ' of sunlight on a surface that faces its star, and its bright clouds reflect much of it. What percentage of the sunlight must the planet reflect, at least, to keep its oceans? Answer to one decimal place.',
-        answer: need, dp: 1, tol: 0.1, unit: '%', hints: ['Spread over the whole globe, the planet gets a quarter of this sunlight. It may absorb no more than it can send to space.', tex('\\dfrac{S(1 - \\alpha)}{4} = ' + lim) + g5W + ' at the limit. Solve for ' + tex('\\alpha') + ', the share reflected.'],
-        why: tex('\\alpha = 1 - \\dfrac{4 \\times ' + lim + '}{' + g5M(S) + '} = 1 - ' + fx(4 * lim / S, 4) + ' = ' + fx(need / 100, 3)) + ', or ' + fx(need, 1) + '%. The Earth reflects about 30%. ' + (need > 50 ? 'Only an unbroken cover of thick cloud could do this.' : 'That takes more bright cloud than the Earth has.'),
+      return num({ prompt: edge + 'An invented planet gets ' + g5N(S) + g5W + ' of light on a surface that faces its star, and its bright clouds reflect much of it. What percentage of the light must the planet reflect, at least, to keep its oceans? Answer to one decimal place.',
+        answer: need, dp: 1, tol: 0.1, unit: '%', hints: ['Spread over the whole globe, the planet gets a quarter of this light. It may absorb no more than it can send to space.', tex('\\dfrac{S(1 - \\alpha)}{4} = ' + lim) + g5W + ' at the limit. Solve for ' + tex('\\alpha') + ', the share reflected.'],
+        why: tex('\\alpha = 1 - \\dfrac{4 \\times ' + lim + '}{' + g5M(S) + '} = 1 - ' + fx(4 * lim / S, 4) + ' = ' + fx(need / 100, 3)) + ', or ' + fx(need, 1) + '%. The Earth reflects about 30%' + (need > 50 ? '. To reflect so much more, a planet needs an unbroken cover of thick cloud.' : ', so this planet needs more bright cloud than the Earth has.'),
         meta: { kind: kind, py: '100 * earth.solve(lambda a: ' + S + ' / 4 * (1 - a) - ' + lim + ', 0, 1)' } });
     }
     if (kind === 'three worlds') {
       const lim = r.pick([280, 290, 300]), S = [r.step(1850, 2600, 10), r.step(1300, 1750, 10), r.step(700, 1200, 10)], al = [r.step(0.35, 0.78, 0.01), r.step(0.08, 0.35, 0.01), r.step(0.1, 0.4, 0.01)], ab = S.map(function (s, i) { return s * (1 - al[i]) / 4; }), run = al.map(function (a) { return 4 * lim / (1 - a); }), over = ab.map(function (a) { return a > lim; }), n = over.filter(Boolean).length, name = ['Inner', 'Middle', 'Outer'];
       if (n < 1 || n > 2 || ab.some(function (a) { return Math.abs(a - lim) < 8; }) || over[2]) again();
       const list = name.filter(function (_, i) { return over[i]; });
-      return tb({ prompt: 'Three invented planets with oceans circle one star. ' + g5Lim.replace('about 290', String(lim)).replace('Such a planet', 'In this problem such a planet') + 'The sunlight given is that on a surface that faces the star. For each planet fill in the sunlight that it absorbs, averaged over the globe, and how strong the sunlight would have to be for its oceans to boil away, if it went on reflecting the same share. Give all values in W/m² to the nearest whole number.',
-        header: ['Planet', 'Sunlight (W/m²)', 'Share reflected', 'Absorbed (W/m²)', 'Limit for the sunlight (W/m²)'],
+      return tb({ prompt: 'Three invented planets with oceans circle one star. ' + g5Lim.replace('about 290', String(lim)).replace('Such a planet', 'In this problem such a planet') + 'The starlight given is that on a surface that faces the star. For each planet fill in the starlight that it absorbs, averaged over the globe, and how strong the starlight would have to be for its oceans to boil away, if it went on reflecting the same share. Give all values in W/m² to the nearest whole number.',
+        header: ['Planet', 'Starlight (W/m²)', 'Share reflected', 'Absorbed (W/m²)', 'Limit for the starlight (W/m²)'],
         rows: S.map(function (s, i) { return [name[i], g5N(s), fx(al[i], 2), g5Cell(ab[i], 0, ab[i] >= 100 ? 1 : 0), g5Cell(run[i], 0, 1)]; }),
-        hints: ['A globe has four times the area of the disk that catches the light, so the average is a quarter of the sunlight, less what is reflected.', 'At the limit the planet absorbs exactly ' + lim + g5W + ', so the sunlight is ' + tex('\\dfrac{4 \\times ' + lim + '}{1 - \\alpha}') + ', with ' + tex('\\alpha') + ' the share reflected.'],
+        hints: ['A globe has four times the area of the disk that catches the light, so the average is a quarter of the starlight, less what is reflected.', 'At the limit the planet absorbs exactly ' + lim + g5W + ', so the starlight is ' + tex('\\dfrac{4 \\times ' + lim + '}{1 - \\alpha}') + ', with ' + tex('\\alpha') + ' the share reflected.'],
         why: S.map(function (s, i) { return name[i] + ': ' + tex('\\dfrac{' + g5M(s) + ' \\times (1 - ' + fx(al[i], 2) + ')}{4} = ' + fx(ab[i], 0)) + ' and ' + tex('\\dfrac{4 \\times ' + lim + '}{1 - ' + fx(al[i], 2) + '} = ' + g5M(roundTo(run[i], 0))) + g5W + '. '; }).join('') + (n === 1 ? 'Only the ' + list[0].toLowerCase() + ' planet absorbs' : 'The ' + list[0].toLowerCase() + ' and ' + list[1].toLowerCase() + ' planets absorb') + ' more than ' + lim + g5W + ' and will lose ' + (n === 1 ? 'its' : 'their') + ' oceans.' + (over[0] ? '' : ' The inner planet gets the most light, but its clouds save it.'),
         meta: { kind: kind, py: '[v for S, a in (' + S.map(function (s, i) { return '(' + s + ', ' + al[i] + ')'; }).join(', ') + ') for v in (earth.blackbody_flux(earth.planet_temperature(S, a)), ' + lim + ' / ((1 - a) / 4))]' } });
     }
-    // four planets [sunlight, share reflected]: only the first absorbs more than 305; then the strongest sunlight with bright clouds, the darkest planet in weak sunlight, a planet much like the Earth in somewhat stronger light
+    // four planets [starlight, share reflected]: only the first absorbs more than 305; then the strongest starlight with bright clouds, the darkest planet in weak starlight, a planet much like the Earth in somewhat stronger light
     const S = [[r.step(1500, 1900, 10), r.step(0.12, 0.3, 0.01)], [r.step(2200, 2700, 10), r.step(0.6, 0.78, 0.01)], [r.step(700, 1100, 10), r.step(0.05, 0.1, 0.01)], [r.step(1380, 1500, 10), r.step(0.29, 0.36, 0.01)]].map(function (s) { return { S: s[0], a: s[1], q: s[0] * (1 - s[1]) / 4 }; });
     if (S[0].q < 308 || S.slice(1).some(function (s) { return s.q > 270; }) || S[0].a < S[2].a + 0.04) again();
-    const text = function (s) { return 'Sunlight of ' + g5N(s.S) + g5W + ', of which ' + Math.round(100 * s.a) + '% is reflected'; };
-    return mc(r, { prompt: 'Four invented planets have oceans and air like that of the Earth. ' + g5Lim.replace('Such a planet cannot send more than about 290' + g5W + ' to space', 'Such a planet can send only about 290' + g5W + ' to space (estimates run from 280 to 300)') + 'The sunlight given is that on a surface that faces the star. Which planet will lose its oceans?',
+    const text = function (s) { return 'Starlight of ' + g5N(s.S) + g5W + ', of which ' + Math.round(100 * s.a) + '% is reflected'; };
+    return mc(r, { prompt: 'Four invented planets have oceans and air like that of the Earth. ' + g5Lim.replace('Such a planet cannot send more than about 290' + g5W + ' to space', 'Such a planet can send only about 290' + g5W + ' to space (estimates run from 280 to 300)') + 'The starlight given is that on a surface that faces the star. Which planet will lose its oceans?',
       right: text(S[0]), wrong: S.slice(1).map(text),
-      hints: ['How much sunlight does each planet absorb, averaged over its whole globe?', 'The average is ' + tex('S(1 - \\alpha)/4') + ', with ' + tex('S') + ' the sunlight given and ' + tex('\\alpha') + ' the share reflected.'],
-      why: 'The planets absorb ' + S.map(function (s, i) { return (i === 3 ? 'and ' : '') + fx(s.q, 0); }).join(', ') + g5W + ' for a sunlight of ' + S.map(function (s, i) { return (i === 3 ? 'and ' : '') + g5N(s.S); }).join(', ') + g5W + '. Only ' + fx(S[0].q, 0) + g5W + ' lies above the limit, by any of the estimates. The strongest sunlight falls on bright clouds, and the darkest planet gets too little light. Leaving out the factor of 4 would make every one of them boil.',
+      hints: ['How much starlight does each planet absorb, averaged over its whole globe?', 'The average is ' + tex('S(1 - \\alpha)/4') + ', with ' + tex('S') + ' the starlight given and ' + tex('\\alpha') + ' the share reflected.'],
+      why: 'The planets absorb ' + S.map(function (s, i) { return (i === 3 ? 'and ' : '') + fx(s.q, 0); }).join(', ') + g5W + ' for starlight of ' + S.map(function (s, i) { return (i === 3 ? 'and ' : '') + g5N(s.S); }).join(', ') + g5W + '. Only ' + fx(S[0].q, 0) + g5W + ' lies above the limit, by any of the estimates. The strongest starlight falls on bright clouds, and the darkest planet gets too little light. Leaving out the factor of 4 would make every one of them boil.',
       meta: { kind: kind } });
   };
 
   const g5Rain = 'The heat that condensing vapor sets free, ' + tex('L_\\mathrm{v}P') + ', and the sensible heat from the ground must together make up for what the air loses by radiation. ', g5K = ' With each °C of warming the air loses ';
-  // what warms the planet: [words, share of the forcing that heats the air itself]
-  const g5Agents = [[g5CO2, 0.8], ['a brighter Sun', 0.2], ['soot in the air', 2.5]];
+  // what warms the planet: [words, share of the forcing that heats the air itself, the words in a table]
+  const g5Agents = [['more ' + g5CO2, 0.8, 'More ' + g5CO2], ['a brighter Sun', 0.2, 'A brighter Sun'], ['soot in the air', 2.5, 'Soot in the air']];
 
   G['G5-09'] = function (r) {
     const kind = r.pick(['rain from the cooling', 'change of rain', 'slower overturning', 'three ways to warm', 'largest rise in rain']);
@@ -6941,24 +6940,24 @@
     }
     const k = r.step(1.9, 2.5, 0.1), LP = r.int(78, 86), slow = 'Rain and snow set free ' + LP + g5W + ' of heat on average.' + g5K + fx(k, 1) + g5W + ' more by radiation, and rain must grow to make up for it. ', fast = 'The gas that causes the warming also absorbs infrared in the air and heats it directly, by a share of 0.8 of its forcing. This part holds rain back. Changes of the sensible heat are left out. ';
     if (kind === 'change of rain') {
-      const F = r.step(2.6, 7.8, 0.1), dT = r.step(0.8, 4.8, 0.1), dq = k * dT - 0.8 * F, pc = 100 * dq / LP;
+      const F = r.step(2.6, 7.8, 0.1), dT = r.step(0.8, 4.8, 0.1), dq = k * dT - 0.8 * F, pc = 100 * dq / LP, start = r.pick(['A climate model gets more ' + g5CO2, 'On an invented planet much like the Earth, eruptions add ' + g5CO2 + ' to the air']) + ', with a forcing of ' + fx(F, 1) + g5W + ', and the globe ';
       if (r.int(0, 2)) {
         if (Math.abs(pc) < 0.8 || pc < -2 || dT > 1.15 * F) again();
         g5Same(fx(100 * roundTo(dq, 2) / LP, 1), fx(pc, 1));
-        return num({ prompt: 'A climate model gets more ' + g5CO2 + ', with a forcing of ' + fx(F, 1) + g5W + ', and ' + (pc < 0 ? 'has warmed by ' + fx(dT, 1) + ' °C so far' : 'warms by ' + fx(dT, 1) + ' °C') + '. ' + slow + fast + 'By what percentage does the rain of the globe change? Give a decrease a minus sign. Answer to one decimal place.',
+        return num({ prompt: start + (pc < 0 ? 'has warmed by ' + fx(dT, 1) + ' °C so far' : 'warms by ' + fx(dT, 1) + ' °C') + '. ' + slow + fast + 'By what percentage does the rain of the globe change? Give a decrease a minus sign. Answer to one decimal place.',
           answer: pc, dp: 1, tol: 0.1, unit: '%', hints: ['Two changes work against each other: one goes with the warming and the other with the forcing.', 'In W/m² the change is ' + tex(fx(k, 1) + '\\,\\Delta T - 0.8F') + '. Divide it by the heat that rain sets free.'],
           why: tex('L_\\mathrm{v}\\Delta P = ' + fx(k, 1) + ' \\times ' + fx(dT, 1) + ' - 0.8 \\times ' + fx(F, 1) + ' = ' + fx(dq, 2)) + g5W + ', which is ' + tex((dq < 0 ? '-' : '') + '\\dfrac{' + fx(Math.abs(dq), 2) + '}{' + LP + '} = ' + fx(pc, 1) + '\\%') + '. ' + (pc < 0 ? 'Soon after the gas is added the warming is still small, and rain can even decrease.' : 'That is ' + fx(pc / dT, 1) + '% for each degree, while the vapor in the air grows by about 7%. The heat that the air can lose limits the rain, not the vapor.'),
           meta: { kind: kind, py: '100 * ((' + LP + ' + ' + k + ' * ' + dT + ' - 0.8 * ' + F + ') / ' + LP + ' - 1)' } });
       }
       const T0 = roundTo(0.8 * F / k, 6);
       if (T0 < 0.9 || T0 > 3.4) again();
-      return num({ prompt: 'A climate model gets more ' + g5CO2 + ', with a forcing of ' + fx(F, 1) + g5W + ', and then warms slowly. ' + slow + fast + 'At first the rain of the globe is less than before. After how much warming is it back where it was? Answer in °C to two decimal places.',
+      return num({ prompt: start + 'then warms slowly. ' + slow + fast + 'At first the rain of the globe is less than before. After how much warming is it back where it was? Answer in °C to two decimal places.',
         answer: T0, dp: 2, tol: 0.01, unit: '°C', hints: ['At that moment the two changes cancel.', tex(fx(k, 1) + '\\,\\Delta T = 0.8F') + '. The heat that rain sets free is not needed.'],
         why: tex('\\Delta T = \\dfrac{0.8 \\times ' + fx(F, 1) + '}{' + fx(k, 1) + '} = \\dfrac{' + fx(0.8 * F, 2) + '}{' + fx(k, 1) + '} = ' + fx(T0, 2)) + ' °C. Only the warming beyond this brings more rain than at the start.',
         meta: { kind: kind, py: 'earth.solve(lambda T: ' + k + ' * T - 0.8 * ' + F + ', 0, 100)' } });
     }
     if (kind === 'slower overturning') {
-      const v = r.step(6.4, 7.2, 0.1), p = r.step(1.6, 2.6, 0.1), dT = r.step(1.5, 5, 0.5), V = Math.pow(1 + v / 100, dT), R = Math.pow(1 + p / 100, dT), V4 = roundTo(V, 4), R4 = roundTo(R, 4), rates = 'In a climate model the vapor in the air grows by ' + fx(v, 1) + '% with each °C of warming and the rain of the globe by only ' + fx(p, 1) + '%, each compounded. ';
+      const v = r.step(6.4, 7.2, 0.1), p = r.step(1.6, 2.6, 0.1), dT = r.step(1.5, 5, 0.5), V = Math.pow(1 + v / 100, dT), R = Math.pow(1 + p / 100, dT), V4 = roundTo(V, 4), R4 = roundTo(R, 4), rates = r.pick(['In a climate model', 'On an invented planet much like the Earth,']) + ' the vapor in the air grows by ' + fx(v, 1) + '% with each °C of warming and the rain of the globe by only ' + fx(p, 1) + '%, each compounded. ';
       if (r.int(0, 1)) {
         const x = 100 * (1 - R / V);
         g5Same(fx(100 * (1 - R4 / V4), 1), fx(x, 1));
@@ -6980,15 +6979,15 @@
       if (pc.some(function (x) { return Math.abs(x) < 0.25; })) again();
       return tb({ prompt: 'A climate model is warmed by ' + fx(dT, 1) + ' °C in three ways, each time by a forcing of ' + fx(F, 1) + g5W + '. ' + slow + shares + 'For each way fill in by how much the heat set free by rain changes, in W/m² to two decimal places, and by how much the rain changes, in percent to one decimal place. Give a decrease a minus sign.',
         header: ['Warmed by', 'Change of the heat (W/m²)', 'Change of the rain (%)'],
-        rows: g5Agents.map(function (a, i) { return [a[0], g5Cell(dq[i], 2, 0.01), g5Cell(pc[i], 1, 0.1)]; }),
+        rows: g5Agents.map(function (a, i) { return [a[2], g5Cell(dq[i], 2, 0.01), g5Cell(pc[i], 1, 0.1)]; }),
         hints: ['The part that goes with the warming, ' + tex(fx(k, 1) + '\\,\\Delta T') + ', is the same for all three.', 'Subtract the share of the forcing that heats the air directly. Then divide by ' + LP + g5W + '.'],
-        why: 'The warming alone gives ' + tex(fx(k, 1) + ' \\times ' + fx(dT, 1) + ' = ' + fx(k * dT, 2)) + g5W + '. ' + g5Agents.map(function (a, i) { return ['With ' + g5CO2, 'With a brighter Sun', 'With soot'][i] + ': ' + tex(fx(k * dT, 2) + ' - ' + a[1] + ' \\times ' + fx(F, 1) + ' = ' + fx(dq[i], 2)) + g5W + ', or ' + g5Neg(fx(pc[i], 1)) + '%. '; }).join('') + (pc[2] < 0 ? 'The same warming can bring more rain or less. It depends on where the heat goes in.' : 'The same warming brings very different amounts of rain. It depends on where the heat goes in.'),
+        why: 'The warming alone gives ' + tex(fx(k, 1) + ' \\times ' + fx(dT, 1) + ' = ' + fx(k * dT, 2)) + g5W + '. ' + g5Agents.map(function (a, i) { return 'With ' + a[0] + ': ' + tex(fx(k * dT, 2) + ' - ' + a[1] + ' \\times ' + fx(F, 1) + ' = ' + fx(dq[i], 2)) + g5W + ', or ' + g5Neg(fx(pc[i], 1)) + '%. '; }).join('') + (pc[2] < 0 ? 'The same warming can bring more rain or less. It depends on where the heat goes in.' : 'The same warming brings very different amounts of rain. It depends on where the heat goes in.'),
         meta: { kind: kind, py: '[v for f in (0.8, 0.2, 2.5) for q in (' + k + ' * ' + dT + ' - f * ' + F + ',) for v in (q, q / (' + LP + ' / 100))]' } });
     }
     // four runs [what warms, warming, forcing], the right one first and the one that warms most second; the last has only begun to warm. The Sun does not always win
     const S = (r.int(0, 1) ? [[1, r.step(2.2, 3, 0.1), r.step(2.4, 3.6, 0.1)], [0, r.step(3.1, 3.8, 0.1), r.step(4.6, 6.2, 0.1)], [2, r.step(1.8, 2.8, 0.1), r.step(1.4, 2.4, 0.1)], [0, r.step(0.9, 1.5, 0.1), r.step(3.4, 4.4, 0.1)]] : [[0, r.step(2.6, 3.3, 0.1), r.step(3.2, 4.2, 0.1)], [2, r.step(3.4, 4, 0.1), r.step(2.8, 3.8, 0.1)], [1, r.step(0.8, 1.3, 0.1), r.step(1, 1.6, 0.1)], [0, r.step(0.9, 1.5, 0.1), r.step(3.4, 4.4, 0.1)]]).map(function (s) { return { a: s[0], T: s[1], F: s[2], pc: 100 * (k * s[1] - g5Agents[s[0]][1] * s[2]) / LP }; });
     if (S.slice(1).some(function (s) { return S[0].pc - s.pc < 1; })) again();
-    const text = function (s) { return 'Warmed by ' + ['more ' + g5CO2, 'a brighter Sun', 'soot in the air'][s.a] + ': ' + fx(s.T, 1) + ' °C, with a forcing of ' + fx(s.F, 1) + g5W; };
+    const text = function (s) { return 'Warmed by ' + g5Agents[s.a][0] + ': ' + fx(s.T, 1) + ' °C, with a forcing of ' + fx(s.F, 1) + g5W; };
     return mc(r, { prompt: 'Four runs of a climate model are warmed in different ways, and not all of them have reached balance. ' + slow + shares + 'In which run does the rain of the globe grow most?',
       right: text(S[0]), wrong: S.slice(1).map(text),
       hints: ['Two things count for each run: how far it has warmed, and how much heat goes straight into the air.', 'Compare ' + tex(fx(k, 1) + '\\,\\Delta T - fF') + ', with ' + tex('f') + ' the share for what warms the planet.'],

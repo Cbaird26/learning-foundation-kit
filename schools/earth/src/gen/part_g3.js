@@ -5,7 +5,7 @@
   const g3N = function (x) { return x.toLocaleString('en-US'); };
   const g3M = function (x) { return x.toLocaleString('en-US').replace(/,/g, '{,}'); };
   const g3Four = function (x) { return Number(x.toPrecision(4)); };
-  const g3Txt = function (x) { return x >= 1000 ? g3N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 3,430 and not a power of ten
+  const g3Txt = function (x) { return x >= 999.5 ? g3N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 3,430 and not a power of ten
   const g3S4 = function (x) { return x >= 1e4 || x < 1e-3 ? tsg(x, 4) : x >= 1000 ? g3M(Number(x.toPrecision(4))) : sg(x, 4); };          // four figures in math
   // every step of a printed solution is worked from the figures printed before it: a draw is dropped when that ends on another figure than the exact sum
   const g3Same = function (shown, exact) { if (shown !== exact) again(); };
@@ -160,7 +160,7 @@
         g3Same(sg(Q * T * q[3] * roundTo(Math.log(s[1]), 4) / pi / q[6], 3), sg(t, 3));
         return num({ prompt: q[0] + fx(T, dT) + ' ' + q[2] + ' and a quality factor ' + tex('Q') + ' of ' + Q + '. ' + decay + 'How long does it take to fall to ' + s[0] + ' of what it was? Answer in ' + (planet ? 'hours' : 'seconds') + ' to three significant figures.',
           answer: t, sf: 3, unit: q[5], hints: ['Set the exponential equal to the share that is left, and take the natural logarithm.', tex('t = \\dfrac{QT\\,\\ln ' + s[1] + '}{\\pi}') + ', in the same unit as the period.'],
-          why: tex('t = \\dfrac{' + Q + ' \\times ' + fx(T, dT) + ' \\times \\ln ' + s[1] + '}{\\pi} = \\dfrac{' + Q + ' \\times ' + fx(T, dT) + ' \\times ' + fx(Math.log(s[1]), 4) + '}{\\pi} = ' + sg(t * q[6] / q[3], planet ? 4 : 3)) + ' ' + q[2] + (planet ? ', or ' + sg(t, 3) + ' hours' : '') + '. That is ' + fx(t * q[6] / (T * q[3]), 0) + ' swings. A larger ' + tex('Q') + ' means less loss in each swing' + (planet ? ', and slow tones last longest.' : '.'),
+          why: tex('t = \\dfrac{' + Q + ' \\times ' + fx(T, dT) + ' \\times \\ln ' + s[1] + '}{\\pi} = \\dfrac{' + Q + ' \\times ' + fx(T, dT) + ' \\times ' + fx(Math.log(s[1]), 4) + '}{\\pi} = ' + (planet ? g3M(Number((t * q[6] / q[3]).toPrecision(4))) : sg(t, 3))) + ' ' + q[2] + (planet ? ', or ' + sg(t, 3) + ' hours' : '') + '. That is about ' + fx(t * q[6] / (T * q[3]), 0) + ' swings. A larger ' + tex('Q') + ' means less loss in each swing' + (planet ? ', and slow tones last longest.' : '.'),
           meta: { kind: kind, py: 'earth.solve(lambda t: math.exp(-math.pi * t * ' + q[6] + ' / (' + Q + ' * ' + T + ' * ' + q[3] + ')) - 1 / ' + s[1] + ', 0, 1e5)' } });
       }
       const a0 = r.int(12, 60), wait = planet ? r.int(6, 60) : r.step(10, 90, 5), a1 = roundTo(a0 * Math.exp(-pi * wait * q[6] / (Q * T * q[3])), 1), ln = Math.log(a0 / a1), Q1 = pi * wait * q[6] / (T * q[3] * ln);

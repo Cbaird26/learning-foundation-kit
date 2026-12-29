@@ -199,7 +199,7 @@
         meta: { kind: kind, py: '[v for z, t in [' + A.map(function (a) { return '(' + a.z + ', ' + a.t + ')'; }).join(', ') + '] for v in (earth.rain_rate(z), round(earth.rain_rate(z), 1) * t / 60)]' } });
     }
     // the right factor; then the factor of Z itself, the exponent used the wrong way round, and the ratio of the two numbers in dBZ
-    const z1 = r.int(20, 42), dz = r.pick([5, 6, 7, 8, 9, 10, 11, 12, 13, 14]), z2 = z1 + dz, down = r.int(0, 1) === 1, right = Math.pow(10, dz / 16), wrong = [Math.pow(10, dz / 10), Math.pow(10, 0.16 * dz), z2 / z1];
+    const z1 = r.int(20, 42), dz = r.pick([5, 6, 7, 8, 9, 11, 12, 13, 14]), z2 = z1 + dz, down = r.int(0, 1) === 1, right = Math.pow(10, dz / 16), wrong = [Math.pow(10, dz / 10), Math.pow(10, 0.16 * dz), z2 / z1];
     if (z2 > 52 || !spread(wrong.concat([right]), 0.15)) again();
     const say = function (x) { return 'About ' + (x < 9.95 ? fx(x, 1) : a4N(Number(x.toPrecision(2)))) + ' times'; };
     return mc(r, { prompt: (down ? 'As a shower dies, its echo weakens from ' + z2 + ' to ' + z1 + ' dBZ. ' : 'In a few minutes the echo of a growing shower strengthens from ' + z1 + ' to ' + z2 + ' dBZ. ') + a4Rain + (down ? ' About how many times as hard did it rain at first as it does at the end?' : ' About how many times as hard does it rain at the end as at first?'),

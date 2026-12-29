@@ -174,6 +174,7 @@ JETSTREAM = ('NOAA: JetStream, an online school for weather (free)', 'https://ww
 METED = ('UCAR COMET: MetEd training lessons (free with registration)', 'https://www.meted.ucar.edu/')
 MIT_003 = ('MIT OpenCourseWare 12.003 Atmosphere, Ocean and Climate Dynamics (Fall 2008)', 'https://ocw.mit.edu/courses/12-003-atmosphere-ocean-and-climate-dynamics-fall-2008/')
 MIT_800 = ('MIT OpenCourseWare 12.800 Fluid Dynamics of the Atmosphere and Ocean (Fall 2004)', 'https://ocw.mit.edu/courses/12-800-fluid-dynamics-of-the-atmosphere-and-ocean-fall-2004/')
+MIT_802 = ('MIT OpenCourseWare 12.802 Wave Motion in the Ocean and the Atmosphere (Spring 2008)', 'https://ocw.mit.edu/courses/12-802-wave-motion-in-the-ocean-and-the-atmosphere-spring-2008/')
 MIT_742 = ('MIT OpenCourseWare 12.742 Marine Chemistry (Fall 2006)', 'https://ocw.mit.edu/courses/12-742-marine-chemistry-fall-2006/')
 MIT_520 = ('MIT OpenCourseWare 12.520 Geodynamics (Fall 2006)', 'https://ocw.mit.edu/courses/12-520-geodynamics-fall-2006/')
 MIT_510 = ('MIT OpenCourseWare 12.510 Introduction to Seismology (Spring 2010)', 'https://ocw.mit.edu/courses/12-510-introduction-to-seismology-spring-2010/')

@@ -7,7 +7,7 @@
   const g1N = function (x) { return x.toLocaleString('en-US'); };
   const g1M = function (x) { return x.toLocaleString('en-US').replace(/,/g, '{,}'); };
   const g1Four = function (x) { return Number(x.toPrecision(4)); };
-  const g1Txt = function (x) { return x >= 1000 ? g1N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 1,920 and not a power of ten
+  const g1Txt = function (x) { return x >= 999.5 ? g1N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 1,920 and not a power of ten
   const g1Tex = function (x) { return g1Txt(x).replace(/,/g, '{,}'); };
   const g1Lat = function (lat) { return Math.abs(lat) + '° ' + (lat < 0 ? 'S' : 'N'); };
   const g1F4 = function (x) { return fx(x * 1e4, 2) + '\\times10^{-4}'; };                                   // f as the prompts print it: 1.08 x 10^-4
@@ -76,7 +76,7 @@
         header: ['Sea', 'Depth (m)', tex('f') + ' (s⁻¹)', tex('L_\\mathrm{d}') + ' (km)', 'Left in the current (MJ/m)', 'Carried off (MJ/m)'],
         rows: seas.map(function (q) { return [q.n, g1N(q.H), tex(g1F4(q.f)), g1Cell(q.L, 0, tol(q.L)), g1Cell(q.left, 0, tol(q.left)), g1Cell(2 * q.left, 0, tol(2 * q.left))]; }),
         hints: ['Potential energy is set free wherever the surface has moved back toward its mean level. Add up ' + tex('\\tfrac12\\rho g(\\eta_0^2 - \\eta^2)') + ' over ' + tex('x') + ' on both sides of the line.', 'The sum is ' + tex('\\tfrac32\\rho g\\eta_0^2L_\\mathrm{d}') + '. The current keeps one third of it as kinetic energy, and waves carry off the rest.'],
-        why: 'The step sets free ' + tex('\\tfrac32\\rho g\\eta_0^2L_\\mathrm{d}') + ' per meter, and the current keeps ' + tex('\\tfrac12\\rho g\\eta_0^2L_\\mathrm{d}') + '. With ' + tex('\\eta_0 = ' + fx(e0, 2)) + ' m, ' + tex('\\tfrac12\\rho g\\eta_0^2 = ' + sg(u, 4)) + ' J/m². ' + seas.map(function (q) { return q.n + ': ' + tex('L_\\mathrm{d} = \\sqrt{9.81 \\times ' + g1M(q.H) + '}/(' + g1F4(q.f) + ') = ' + tsg(1000 * q.L, 4)) + ' m, so ' + g1N(roundTo(q.left, 0)) + ' MJ/m stay and ' + g1N(roundTo(2 * q.left, 0)) + ' MJ/m leave.'; }).join(' ') + ' Everywhere one third of the energy set free stays. The deeper sea sets more of it free because its radius is larger.',
+        why: 'The step sets free ' + tex('\\tfrac32\\rho g\\eta_0^2L_\\mathrm{d}') + ' per meter, and the current keeps ' + tex('\\tfrac12\\rho g\\eta_0^2L_\\mathrm{d}') + '. With ' + tex('\\eta_0 = ' + fx(e0, 2)) + ' m, ' + tex('\\tfrac12\\rho g\\eta_0^2 = ' + (u >= 1000 ? g1M(g1Four(u)) : sg(u, 4))) + ' J/m². ' + seas.map(function (q) { return q.n + ': ' + tex('L_\\mathrm{d} = \\sqrt{9.81 \\times ' + g1M(q.H) + '}/(' + g1F4(q.f) + ') = ' + tsg(1000 * q.L, 4)) + ' m, so ' + g1N(roundTo(q.left, 0)) + ' MJ/m stay and ' + g1N(roundTo(2 * q.left, 0)) + ' MJ/m leave.'; }).join(' ') + ' Everywhere one third of the energy set free stays. The deeper sea sets more of it free because its radius is larger.',
         meta: { kind: kind, py: '[v for H, f in (' + seas.map(function (q) { return '(' + q.H + ', ' + fx(q.f * 1e4, 2) + 'e-4)'; }).join(', ') + ') for L in ((9.81 * H) ** 0.5 / f,) for v in (L / 1000, 1025 * H * (9.81 * ' + e0 + ' / f / L) ** 2 * L / 2e6, 1025 * 9.81 * ' + e0 + ' ** 2 * L / 1e6)]' } });
     }
     // a wavy surface at rest: potential vorticity shrinks its height by 1/(1 + K^2), K = k L_d, and 1/(1 + K^2) of the energy stays

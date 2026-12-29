@@ -1,0 +1,328 @@
+@lesson
+title: Rank tests for trend and change
+summary: Find a rise, a fall or a jump in a record by comparing pairs of values, without assuming a normal distribution or a straight line.
+objective: Compute the Mann–Kendall statistic and Sen's slope by hand and in code, with ties.
+objective: Compare two groups by the rank-sum test, and report the size of the difference beside it.
+objective: Locate a change of level by Pettitt's test, and decide between a step and a gradual trend.
+objective: Say when these tests fail, and ask whether a change belongs to the Earth or to the measurement.
+reading: Statistical Methods in Water Resources, by Dennis Helsel and others (U.S. Geological Survey, 2020, free online): the parts on trend analysis (Mann–Kendall, Theil–Sen and the seasonal Kendall test) and on the rank-sum test for two groups.
+
+@article
+Atlantic hurricane seasons since 1966 have become more energetic. A straight line says so, but the yearly values of accumulated cyclone energy are lopsided, and a single season like 2005 can tilt a line. Is there a trend at all? And is it a trend, or did something change in one year?
+
+### Count the pairs, by hand
+
+The lowest flows of an invented creek in six years were 7, 9, 6, 8, 11 and 12 L/s. Compare every value with every later one. Of the 15 pairs 12 rise and 3 fall, so
+
+$$S = 12 - 3 = 9.$$
+
+This is the **Mann–Kendall** statistic. Divided by the number of pairs, $n(n-1)/2$, it is **Kendall's tau**, here 0.60. It runs from −1 to 1 and measures how steadily a record goes one way. If nothing goes on, rises and falls balance on average, and for independent values the variance of $S$ is known:
+
+$$\operatorname{Var}(S) = \frac{n(n-1)(2n+5) - \sum g(g-1)(2g+5)}{18},$$
+
+where the sum runs over the groups of $g$ equal values (**ties**). A pair of equal values adds nothing to $S$. From this comes $z = (S \mp 1)/\sqrt{\operatorname{Var}(S)}$, the 1 taken off toward zero. For the creek $z = 8/\sqrt{28.3} = 1.50$ and $p = 0.13$: six years are too few.
+
+For the size of the trend take the slope between every two points and find the **median of all these slopes**. That is **Sen's slope** (the Theil–Sen line), 1.0 L/s a year here. If the last value were 120 instead of 12, $S$ would still be 9 and Sen's slope 2.0, while the least-squares slope would jump from 0.9 to 16.
+
+These methods use order, not size. They need no normal distribution and no straight line, only a change that keeps one direction. They do need independent values.
+
+```python
+import math
+import random
+import earth
+
+def kendall_s(ys):
+    """Number of rising pairs minus number of falling pairs."""
+    return sum((b > a) - (b < a) for i, a in enumerate(ys) for b in ys[i + 1:])
+
+print(kendall_s([7, 9, 6, 8, 11, 12]), kendall_s([7, 9, 6, 8, 11, 120]))
+rng = random.Random(2)
+for keep in (0.0, 0.6):                                 # share of the last value that is kept
+    alarms = 0
+    for _ in range(100):
+        x, series = rng.gauss(0, 1), []
+        for _ in range(40):
+            series.append(x)
+            x = keep * x + math.sqrt(1 - keep ** 2) * rng.gauss(0, 1)
+        alarms += earth.mann_kendall(series)['p'] < 0.05
+    print(keep, alarms)
+season, named, hurricanes, major, ace = earth.data('hurricanes')
+years, energy = season[season.index(1966):], ace[season.index(1966):]
+test = earth.mann_kendall(energy)
+print(round(test['tau'], 2), round(test['p'], 3), round(earth.sen_slope(years, energy), 1))
+```
+
+In 100 invented records without trend or memory the test raises 7 false alarms at the 5% level, about as it should. In records that keep 0.6 of the last value it raises 32. Persistence fools a rank test as it fools a t test. The cure is the same: test the residuals for memory, and enlarge the variance of $S$ by about $(1+r_1)/(1-r_1)$ when they have it.
+
+### Ramp or step?
+
+For the 60 seasons from 1966, when satellites had begun to see storms far from land, tau is 0.24, $p = 0.006$ and Sen's slope 1.2 units a year. Now look at the record.
+
+```drawing
+size 400 250
+title Accumulated cyclone energy of Atlantic hurricane seasons, 1966 to 2025 (NOAA, HURDAT2), with the medians before and since 1995
+axes 54 12 332 188 1964 2027 0 270 xlabel="Season" ylabel="Energy (10⁴ knots²)"
+record hurricanes y=ace from=1966 to=2025 kind=bars tone=blue
+line @1965.5,76 @1994.5,76 tone=red weight=3
+line @1994.5,133 @2025.5,133 tone=red weight=3
+```
+
+**Pettitt's test** looks for a single change of level. Cut the record after its first $k$ values, and count over all pairs with one value on each side
+
+$$U_k = \sum_{i \le k}\ \sum_{j > k} \operatorname{sgn}(x_j - x_i),$$
+
+rises minus falls. The cut with the largest $|U_k|$ is the most likely **change point**. With $K = \max|U_k|$, $p \approx 2\exp[-6K^2/(n^3+n^2)]$ for independent values. For any one $k$, $U_k$ is the statistic of the **rank-sum test** (Wilcoxon, Mann–Whitney), which compares two groups by the share of pairs in which the second is larger.
+
+For the hurricane seasons $K = 529$ at the cut between 1994 and 1995, $p = 0.001$, and the median season goes from 76 to 133. Then the decisive check: within 1966–1994 tau is −0.17 ($p = 0.21$), and within 1995–2025 it is −0.07 ($p = 0.60$). Neither part has a trend. The record is better described by a step than by a ramp, and "1.2 units a year" describes no part of it.
+
+### Whose change is it?
+
+A test finds that numbers changed. It cannot say whether the ocean changed or the way it was watched. Ask what happened to the instruments, the network and the method in that year. If the hurricane record were taken back to 1851 the test would report a splendid rise, much of it made of ships, aircraft and satellites that saw storms nobody had seen before.
+
+When a record has seasons, compare January only with Januaries and July only with Julys, add up the $S$ values and their variances, and make one $z$. This **seasonal Kendall test** is standard for monthly water quality. It assumes that all seasons move the same way; when they do not, their $S$ values cancel, so look at them one by one first.
+
+@example
+title: Two groups by ranks, by hand
+problem: Arsenic in four wells above an invented tailings pond is 2, 3, 5 and 9 µg/L, and in five wells below it 4, 8, 11, 12 and 30 µg/L. Is it higher below the pond?
+step: Compare every well below with every well above, 20 pairs. The 4 beats two of the upper wells, the 8 beats three, and 11, 12 and 30 beat all four. That is $2 + 3 + 4 + 4 + 4 = 17$ of 20.
+step: The share $17/20 = 0.85$ is a clear effect size: take one well from each side at random, and in 85% of cases the lower one has more arsenic. The median of the 20 differences is 6 µg/L.
+step: How easily would chance do it? The nine values can be dealt out in $\binom94 = 126$ ways. A count of 17 or more comes up in 7 of them, so the two-sided p-value is $14/126 = 0.11$.
+step: The value of 30 counts no more than if it were 13. The test cannot be fooled by it, and does not report that this one well is a problem of its own.
+answer: The wells below the pond tend to be higher (85% of pairs, median difference 6 µg/L), but nine wells do not settle it ($p = 0.11$).
+
+@example
+title: A step that the seismographs made
+problem: The record `quakes_per_year` counts the world's earthquakes of magnitude 6 and more and of magnitude 7 and more since 1900. Do they show that earthquakes have become more frequent?
+
+step: Run the same test on both columns.
+
+```python
+import earth
+
+year, m6, m7, m8 = earth.data('quakes_per_year')
+for name, counts in (('6 and more', m6), ('7 and more', m7)):
+    test = earth.mann_kendall(counts)
+    print(name, round(test['tau'], 2), format(test['p'], '.0e'),
+          round(earth.sen_slope(year, counts), 2))
+```
+step: For magnitude 6 and more tau is 0.48, $p$ is $2\times10^{-15}$ and Sen's slope 0.75 a year. For magnitude 7 and more tau is 0.05, $p = 0.4$ and the slope 0.
+step: The largest earthquakes are recorded all over the world, so even the few stations of the early years caught most of them. Those near magnitude 6 were missed until enough stations stood in enough places. The record's own note says so.
+step: If the Earth had become more restless, the larger earthquakes would have to show it too. They do not.
+answer: No. The tiny p-value proves that the counts of magnitude 6 rose, and what rose was the number of seismographs.
+
+@mistakes
+- Reading a small p-value from Mann–Kendall as a steep trend. It says that the direction is steady; Sen's slope gives the size.
+- Reporting a trend for a record that jumped once and is flat on both sides.
+- Applying the tests to persistent records as if the values were independent.
+- Taking a change of instruments for a change of climate.
+
+@practice table
+prompt: An invented lake was frozen for 118, 121, 109, 109, 102, 98 and 95 days in seven winters. Work out the Mann–Kendall statistic $S$; Kendall's tau (with $n(n-1)/2$ pairs) to two decimal places; the variance $[n(n-1)(2n+5) - \sum g(g-1)(2g+5)]/18$, where $g$ is the size of each group of equal values, to one decimal place; and $z = (S \mp 1)/\sqrt{\text{variance}}$, with the 1 taken off toward zero, to two decimal places.
+header: Quantity | Value
+cells: $S$ | {{-18}}
+cells: tau | {{-0.86}}
+cells: Variance of $S$ | {{43.3}}
+cells: $z$ | {{-2.58}}
+check: (lambda m: [m['S'], m['tau'], (7 * 6 * 19 - 2 * 1 * 9) / 18, m['z']])(earth.mann_kendall([118, 121, 109, 109, 102, 98, 95]))
+hint: Go through the winters one by one and count the later ones that are longer and those that are shorter. Equal ones count 0.
+hint: There is one group of ties, with $g = 2$.
+solution: Counting later winters: 118 has one longer and five shorter (−4), 121 has five shorter (−5), each 109 has three shorter (−3 and −3), 102 has two (−2) and 98 one (−1), so $S = -18$. There are 21 pairs and tau is $-18/21 = -0.86$. The variance is $(7 \cdot 6 \cdot 19 - 2 \cdot 1 \cdot 9)/18 = (798 - 18)/18 = 43.3$, and $z = -17/6.58 = -2.58$, which corresponds to $p = 0.01$. The ice season shortens steadily, as far as seven winters can show.
+
+@practice num
+prompt: Chloride in an invented well was 21 mg/L in 2004, 27 in 2007, 24 in 2009 and 38 in 2014. What is Sen's slope, the median of the slopes between all pairs of years, in mg/L per year? Answer to two decimal places.
+answer: 1.636
+check: earth.sen_slope([2004, 2007, 2009, 2014], [21, 27, 24, 38])
+tol: 0.01
+unit: mg/L per year
+hint: Four points make six pairs. Divide each difference by its own number of years.
+hint: With six slopes the median is the mean of the third and the fourth.
+solution: The slopes are $6/3 = 2.00$, $3/5 = 0.60$, $17/10 = 1.70$, $-3/2 = -1.50$, $11/7 = 1.57$ and $14/5 = 2.80$. In order: −1.50, 0.60, 1.57, 1.70, 2.00, 2.80. The median is $(1.57 + 1.70)/2 = 1.64$ mg/L per year. The years are unevenly spaced, and that does no harm, because each slope uses its own interval. Dividing every difference by 1, 2 or 3 steps instead of by years would be the usual mistake.
+
+@practice hotspot
+prompt: Yearly rainfall was recorded for 40 years at an invented station. For every possible cut after year $k$ the graph shows Pettitt's $U_k$, the number of rising pairs across the cut minus the number of falling ones. Click the place on the curve that marks the most likely single change of level.
+drawing:
+```drawing
+size 400 260
+title Pettitt's statistic for 40 years of rainfall at an invented station
+axes 60 14 326 196 0 40 -300 150 xlabel="Cut after year k" ylabel="Rises minus falls"
+line @0,0 @40,0
+pline @0,0 @1,-5 @2,-12 @3,-1 @4,26 @5,61 @6,76 @7,109 @8,110 @9,89 @10,72 @11,41 @12,38 @13,23 @14,10 @15,13 @16,-16 @17,-43 @18,-82 @19,-105 @20,-116 @21,-153 @22,-172 @23,-205 @24,-214 @25,-239 @26,-274 @27,-267 @28,-246 @29,-209 @30,-196 @31,-173 @32,-168 @33,-151 @34,-152 @35,-127 @36,-108 @37,-99 @38,-60 @39,-31 @40,0 weight=2
+zone early-peak @5.2,60 @11,140
+zone crossing @13.4,-50 @17.6,50
+zone deepest @22.6,-296 @29,-206
+zone late-part @33.4,-190 @38.6,-20
+```
+answer: deepest
+hint: A change downward makes falls outnumber rises. Which sign has $U_k$ then?
+hint: The test takes the largest value of $|U_k|$.
+solution: The curve is farthest from zero at $k = 26$, where falls outnumber rises by 274: the rainfall after year 26 is mostly lower than before. The peak near year 8 is the highest point of the curve, but its 110 is less than half as far from zero; it only says that the first years were a little drier than what followed. Where the curve crosses zero, rises and falls balance, which is the least likely place for a change. The sign tells the direction and the distance from zero the strength.
+
+@practice code
+prompt: Write `pettitt(ys)`. For every cut $k = 1, \ldots, n-1$ find $U_k$, the number of pairs (one of the first $k$ values, one later value) in which the later value is larger minus the number in which it is smaller. Return the tuple `(k, U, p)`: the first cut at which $|U_k|$ is largest, the value $U_k$ there with its sign, and $p = 2\exp[-6U^2/(n^3+n^2)]$, but never more than 1. The last test uses the real record `sea_ice_south` (National Snow and Ice Data Center), the smallest extent of Antarctic sea ice in each year.
+starter:
+```python
+import math
+
+
+def pettitt(ys):
+    pass
+```
+tests:
+```python
+import earth
+up = pettitt([3, 4, 2, 3, 9, 8, 10, 9, 8])
+assert up[:2] == (4, 20) and abs(up[2] - 0.103331) < 1e-5
+down = pettitt([9, 8, 10, 9, 8, 3, 4, 2, 3])
+assert down[:2] == (5, -20) and abs(down[2] - 0.103331) < 1e-5
+assert pettitt([1, 2, 1, 2, 1, 2]) == (1, 3, 1)
+assert pettitt([1, 2, 3, 4, 5, 6, 7, 8])[:2] == (4, 16)
+year, smallest, largest = earth.data('sea_ice_south')
+k, u, p = pettitt(smallest)
+assert year[k] == 2016 and u == -306 and abs(p - 0.013798) < 1e-5
+```
+model:
+```python
+import math
+
+
+def pettitt(ys):
+    """Most likely change point: values before it, U there, and an approximate p-value."""
+    n, u, best, where = len(ys), 0, 0, 1
+    for k in range(1, n):
+        moved = ys[k - 1]                       # the value that joins the first part
+        u += sum((y > moved) - (y < moved) for y in ys)
+        if abs(u) > abs(best):
+            best, where = u, k
+    return where, best, min(1, 2 * math.exp(-6 * best ** 2 / (n ** 3 + n ** 2)))
+```
+hint: The plain way is a double loop over `ys[:k]` and `ys[k:]` for every $k$. It is fast enough here.
+hint: Compare absolute values to find the cut, and keep the sign for the result.
+solution: The model uses a shortcut. When the cut moves one place, one value joins the first part. Adding its comparisons with all values gives the new $U_k$, because pairs inside the first part cancel. The second test changes downward, and a program that looks for the largest $U_k$ instead of the largest $|U_k|$ misses it. The Antarctic minimum drops after 2015, from a median of 2.79 to 2.22 million km², with $p = 0.014$. That p-value assumes independent years. The steadily rising list has its largest $U$ in the middle: a trend also gives a "change point", so a significant $K$ alone does not prove a step.
+
+@practice mc
+prompt: Pettitt's test on the yearly rainfall of an invented station finds a drop of 12% between 1986 and 1987, $p = 0.002$. The station book says that in 1987 the gauge was moved from a sheltered garden to a windy roof. Three stations within 20 km show no change in any year ($p > 0.5$). What should be done with this record?
+choice*: Treat the drop as a change of the gauge, and correct or split the record there
+choice: Report that rainfall fell by 12% in 1987, since the p-value is far below 0.05
+choice: Fit a gradual trend to the whole record, because a slope is not upset by a step
+choice: Set the neighbors aside, because values of p above 0.5 show that they are poor
+hint: What does wind do to the catch of a rain gauge on a roof?
+hint: What would the neighbors show if less rain had fallen in the region?
+solution: The number really changed, and a small p-value says no more than that. The date fits the move of the gauge, wind carries rain past an exposed gauge, and three neighbors saw nothing. So the change belongs to the measurement. The record can be split in 1987, or its later part raised by the ratio found from the neighbors, and the correction reported. A trend fitted across the step would turn a move of the gauge into a slow drying of the climate. A large p-value at the neighbors is a result, not a defect.
+
+@practice code
+prompt: Write `seasonal_kendall(seasons)` for a record that is split by season. `seasons` is a list of lists, one for each season, with that season's values in the order of the years; a missing value is `None` and is left out. For each season compute $S$ and its variance $[n(n-1)(2n+5) - \sum g(g-1)(2g+5)]/18$, with $n$ the number of values present and $g$ the size of each group of equal values. Add up the $S$ values and the variances. Return the tuple `(S, z)`, with $z = (S-1)/\sqrt{\text{Var}}$ for a positive sum, $(S+1)/\sqrt{\text{Var}}$ for a negative one and 0.0 when $S = 0$. The last test uses the real snow cover of January and June (Rutgers Global Snow Lab), in which one June is missing.
+starter:
+```python
+import math
+
+
+def seasonal_kendall(seasons):
+    pass
+```
+tests:
+```python
+import earth
+s, z = seasonal_kendall([[5, 4, 4, 2], [9, 8, None, 7]])
+assert s == -8 and abs(z + 2.079310) < 1e-5
+s, z = seasonal_kendall([[5, 4, 4, 2], [9, 8, None, 7], [1, 2, 3, 4]])
+assert s == -2 and abs(z + 0.223607) < 1e-5
+assert seasonal_kendall([[1, 2], [2, 1]]) == (0, 0.0)
+one = seasonal_kendall([[0.0, 3.0, 1.0, 4.0, 1.0, 5.0, 9.0]])
+same = earth.mann_kendall([0.0, 3.0, 1.0, 4.0, 1.0, 5.0, 9.0])
+assert one[0] == same['S'] and abs(one[1] - same['z']) < 1e-9
+year, january, june = earth.data('snow')
+s, z = seasonal_kendall([january, june])
+assert s == -988 and abs(z + 4.506928) < 1e-5
+```
+model:
+```python
+import collections
+import math
+
+
+def seasonal_kendall(seasons):
+    """Sum of the seasons' Mann-Kendall statistics and its z value; None marks a gap."""
+    total = variance = 0
+    for season in seasons:
+        ys = [y for y in season if y is not None]
+        n = len(ys)
+        total += sum((b > a) - (b < a) for i, a in enumerate(ys) for b in ys[i + 1:])
+        ties = sum(g * (g - 1) * (2 * g + 5) for g in collections.Counter(ys).values())
+        variance += (n * (n - 1) * (2 * n + 5) - ties) / 18
+    if total == 0:
+        return 0, 0.0
+    return total, (total - (1 if total > 0 else -1)) / math.sqrt(variance)
+```
+hint: Never compare values of different seasons. Each inner list is a small Mann–Kendall test of its own.
+hint: `collections.Counter(ys).values()` gives the sizes of the groups of equal values. A single value gives $1 \cdot 0 \cdot 7 = 0$.
+solution: Each season is compared only with itself, so the yearly cycle never enters. The 1 is taken off once, from the total, and not once for each season. For the snow the two seasons give $S = 49$ in January and −1,037 in June, and together $z = -4.5$. This sum hides the most important finding: January has no trend at all and June falls steeply. The combined test is meant for seasons that move together, so print the single values of $S$ before you trust the sum.
+
+@practice matrix
+prompt: Choose the method that answers each question. The data are invented, and in every case the years may be treated as independent.
+column: Mann–Kendall with Sen's slope
+column: Seasonal Kendall
+column: Rank-sum test
+column: Pettitt's test
+row: Has the yearly peak flow of a river gone up over 50 years, and how fast? => Mann–Kendall with Sen's slope
+row: In which year did the level of a spring drop, if it dropped at once? => Pettitt's test
+row: Has monthly nitrate, high every winter and low every summer, fallen over 20 years? => Seasonal Kendall
+row: Do wells in fractured rock yield more than wells in unfractured rock? => Rank-sum test
+row: Was the river saltier in the ten years after a canal was opened in 2005 than in the ten before? => Rank-sum test
+row: Do the spring dates on which an orchard blooms come earlier and earlier, by how many days a decade? => Mann–Kendall with Sen's slope
+hint: Is the time of the change known, asked for, or not the point at all?
+solution: A steady rise or fall in one value a year is the case for Mann–Kendall, and "how fast" for Sen's slope: the peak flows and the blooming dates. The nitrate has a yearly cycle, so each month is compared with itself. The two kinds of rock are two groups, with no order in time. The canal has a known date, fixed before looking at the salt, so the years before and after it are two groups as well. For the spring the date itself is asked for, and Pettitt's test searches for it.
+
+@quiz code
+prompt: A rank-sum test needs an effect size beside its p-value. Write `rank_compare(a, b)` that looks at all pairs of one value from `a` and one from `b` and returns a tuple `(share, shift)`: the share of pairs in which the value from `b` is larger, with equal pairs counted as one half, and the median of all the differences $b_j - a_i$. The last test compares the real yearly balance of the reference glaciers (World Glacier Monitoring Service) before 1997 and since.
+starter:
+```python
+import earth
+
+
+def rank_compare(a, b):
+    pass
+```
+tests:
+```python
+import earth
+share, shift = rank_compare([1, 2, 3], [2, 3, 10])
+assert abs(share - 7 / 9) < 1e-9 and abs(shift - 1) < 1e-9
+assert rank_compare([5, 6], [1, 2, 3]) == (0, -3.5)
+far = rank_compare([1.0, 2.0, 3.0, 4.0], [2.5, 3.5, 400.0])
+assert abs(far[0] - 9 / 12) < 1e-9 and abs(far[1] - 1.5) < 1e-9
+year, balance, total = earth.data('glaciers')
+old = [b for y, b in zip(year, balance) if b is not None and y < 1997]
+new = [b for y, b in zip(year, balance) if y >= 1997]
+ice = rank_compare(old, new)
+assert abs(ice[0] - 0.052155) < 1e-5 and abs(ice[1] + 0.4955) < 1e-9
+```
+model:
+```python
+import earth
+
+
+def rank_compare(a, b):
+    """Share of pairs in which b is larger (ties count half), and the median difference."""
+    gaps = [y - x for x in a for y in b]
+    larger = sum(g > 0 for g in gaps) + 0.5 * sum(g == 0 for g in gaps)
+    return larger / len(gaps), earth.median(gaps)
+```
+hint: Build one list with all differences $b_j - a_i$. Both results come from it.
+solution: The share is 0.5 when the groups do not differ and 0 or 1 when they do not overlap. The median of all differences, called the **Hodges–Lehmann estimate**, gives the shift in the unit of the data, and one wild value such as the 400 cannot carry it far. It is not the difference of the two medians, which would be 1.0 in the third test, where the estimate is 1.5. Only 5% of the pairs of years have a better glacier balance since 1997 than before, and a typical recent year loses half a meter of water more.
+
+@quiz num
+prompt: The yearly low flows of an invented river, 46 values, give a Mann–Kendall $z = -2.41$, computed for independent years. Their lag-one autocorrelation, after the trend has been taken out, is 0.35. A common correction multiplies the variance of $S$ by $(1+r_1)/(1-r_1)$. What does $z$ become? Answer to two decimal places, with its sign.
+answer: -1.672
+check: -2.41 / sqrt((1 + 0.35) / (1 - 0.35))
+tol: 0.01
+hint: $z$ is $S$ over the square root of its variance. By which factor does that root grow?
+solution: The variance grows by $1.35/0.65 = 2.08$ and its root by 1.44, so $z = -2.41/1.44 = -1.67$. The limit for 5% in a two-sided test is 1.96: a trend that looked established is not, once the memory of the river is allowed for. Sen's slope stays as it was. Dividing by 2.08 itself would give −1.16 and correct twice.
+
+@quiz self
+prompt: Yearly mean discharge of an invented river, 1960–2020: Mann–Kendall gives tau = −0.31 and $p = 0.0004$, Sen's slope −0.9 m³/s a year. Pettitt's test puts a change between 1987 and 1988, $p = 0.00002$, with medians of 142 m³/s before and 104 after. Within 1960–1987 tau is 0.03, within 1988–2020 it is 0.05. A dam upstream has filled since 1988, and an irrigation canal has drawn water from its lake. A newspaper plans to write: "River shrinking by almost 1 m³/s every year: dry by 2135." Write to the editor in about six sentences: what the tests show, what is wrong with the forecast, and what else should be checked.
+hint: What does Sen's slope describe in a record that is flat on both sides of a jump?
+solution: The river did not shrink a little every year. Its flow dropped once, between 1987 and 1988, from a median of 142 to 104 m³/s, and neither before nor after that year is there any trend (tau 0.03 and 0.05). The slope of −0.9 m³/s a year is what a method for gradual trends returns when it is laid across a step, and no single year behaved like that. Extending it to 2135 is therefore meaningless: nothing in the last 33 years points toward a dry river. The date fits the dam and the canal, which take water out before it reaches the gauge. To confirm it one should compare the drop of 38 m³/s with the water drawn by the canal and lost by evaporation, look at rivers nearby without a dam, and check that the gauge and its rating were not changed in 1988. A fair headline would be "River has carried a quarter less water since the dam of 1988".
+rubric: Says that the change is one step of about 38 m³/s or 27%, with no trend on either side.
+rubric: Explains why Sen's slope and its extrapolation do not describe this record.
+rubric: Connects the date with the dam and canal as a likely cause, not as something the test has proved.
+rubric: Names at least one further check: the canal's withdrawals, neighboring rivers or the gauge itself.

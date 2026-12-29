@@ -5,7 +5,7 @@
   const g2N = function (x) { return x.toLocaleString('en-US'); };
   const g2M = function (x) { return x.toLocaleString('en-US').replace(/,/g, '{,}'); };
   const g2Four = function (x) { return Number(x.toPrecision(4)); };
-  const g2Txt = function (x) { return x >= 1000 ? g2N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 2,460 and not a power of ten
+  const g2Txt = function (x) { return x >= 999.5 ? g2N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 2,460 and not a power of ten
   const g2Tex = function (x) { return g2Txt(x).replace(/,/g, '{,}'); };
   const g2S4 = function (x) { return x >= 1e4 || x < 1e-3 ? tsg(x, 4) : x >= 1000 ? g2M(Number(x.toPrecision(4))) : sg(x, 4); };          // four figures in math
   // every step of a printed solution is worked from the figures printed before it: a draw is dropped when that ends on another figure than the exact sum
@@ -75,9 +75,9 @@
       const lam = [r.step(0.5, 0.72, 0.02), r.step(0.86, 1.16, 0.02), r.step(1.4, 2.2, 0.05)].map(function (m) { return 10 * Math.round(m * mid / 10); }), C = lam.map(function (x) { return 1 / (1 + D * Math.pow(2 * Math.PI / (1000 * x), 4) / (dr * 9.81)); });
       return tb({ prompt: 'On an invented continent long hills and valleys follow a sine wave with the wavelength ' + tex('\\lambda') + '. The crust has a density ' + tex('\\rho_\\mathrm{c}') + ' of ' + g2N(rc) + ' kg/m³ and the mantle ' + tex('\\rho_\\mathrm{m}') + ' of ' + g2N(rm) + ' kg/m³, and the plate has a flexural rigidity of ' + tex('D = ' + tsg(D, 3)) + ' N m. Under hills of the height ' + tex('h') + ' it bends down by ' + tex('w') + ', and ' + tex('D\\,\\dfrac{d^4w}{dx^4} + (\\rho_\\mathrm{m} - \\rho_\\mathrm{c})\\,g\\,w = \\rho_\\mathrm{c}\\,g\\,h') + '. Without strength it would bend by the full root of Airy\'s model, ' + tex('\\dfrac{\\rho_\\mathrm{c}h}{\\rho_\\mathrm{m} - \\rho_\\mathrm{c}}') + '. Use ' + g2Grav + '. Fill in ' + tex('w') + ' as a share of the full root, to the nearest percent, and ' + tex('w') + ' itself under crests ' + g2N(roundTo(1000 * h, 0)) + ' m high, in km to two decimal places. Carry the unrounded share into the last column.',
         header: [tex('\\lambda') + ' (km)', 'Share of the full root (%)', tex('w') + ' (km)'],
-        rows: lam.map(function (x, i) { return [String(x), g2Cell(100 * C[i], 0, 0, 0.15), g2Cell(full * C[i], 2, 0.01)]; }),
+        rows: lam.map(function (x, i) { return [g2N(x), g2Cell(100 * C[i], 0, 0, 0.15), g2Cell(full * C[i], 2, 0.01)]; }),
         hints: ['Four derivatives of a sine wave bring down ' + tex('(2\\pi/\\lambda)^4') + '. Put ' + tex('w = w_0\\sin(2\\pi x/\\lambda)') + ' into the equation.', 'The share of the full root is ' + tex('\\dfrac{1}{1 + \\dfrac{D(2\\pi/\\lambda)^4}{(\\rho_\\mathrm{m} - \\rho_\\mathrm{c})\\,g}}') + '.'],
-        why: 'The full root is ' + tex(g2M(rc) + ' \\times ' + fx(h, 1) + '/' + dr + ' = ' + fx(full, 3)) + ' km. ' + lam.map(function (x, i) { const z = D * Math.pow(2 * Math.PI / (1000 * x), 4) / (dr * 9.81); return 'For ' + x + ' km ' + tex('\\dfrac{D(2\\pi/\\lambda)^4}{' + dr + ' \\times 9.81} = ' + sg(z, 4)) + ', so the share is ' + tex('1/' + sg(1 + z, 4) + ' = ' + fx(C[i], 3)) + ' and ' + tex('w = ' + fx(full * C[i], 2)) + ' km. '; }).join('') + 'The plate itself carries most of the weight of the narrow hills, and the widest come close to floating.',
+        why: 'The full root is ' + tex(g2M(rc) + ' \\times ' + fx(h, 1) + '/' + dr + ' = ' + fx(full, 3)) + ' km. ' + lam.map(function (x, i) { const z = D * Math.pow(2 * Math.PI / (1000 * x), 4) / (dr * 9.81); return 'For ' + g2N(x) + ' km: ' + tex('\\dfrac{D(2\\pi/\\lambda)^4}{' + dr + ' \\times 9.81} = ' + sg(z, 4)) + ', so the share is ' + tex('1/' + sg(1 + z, 4) + ' = ' + fx(C[i], 3)) + ' and ' + tex('w = ' + fx(full * C[i], 2)) + ' km. '; }).join('') + 'The plate itself carries most of the weight of the narrow hills, and the widest come close to floating.',
         meta: { kind: kind, py: '[v for L in (' + lam.join(', ') + ') for C in (1 / (1 + ' + D + ' * (2 * math.pi / (1000 * L)) ** 4 / (' + dr + ' * 9.81)),) for v in (100 * C, C * earth.isostatic_root(' + h + ', ' + rc + ', ' + rm + '))]' } });
     }
     // the edge of the moat and the crest of the bulge lie at 3/4 pi and pi (whole plate) or at 1/2 pi and 3/4 pi (broken plate), measured in alpha
@@ -237,12 +237,12 @@
       meta: { kind: kind } });
   };
 
-  // layers heated from below: [words, density, g, expansion per K, diffusivity, conductivity, difference in temperature in K, depth in m, viscosity in Pa s]
+  // layers heated from below: [words, density, g, expansion per K, diffusivity, conductivity, difference in temperature in K, depth in m, viscosity in Pa s, the word for the depth]
   const g2Layers = [
-    { n: 'The mantle of an invented rocky planet', deep: 'the mantle', rho: 4500, g: 9.81, a: 2e-5, kap: 1e-6, k: 4, dT: [1800, 2800, 100], d: [2000, 3000, 100], u: 'km', eta: [2, 20, 1, 21] },
-    { n: 'The upper mantle of an invented planet', deep: 'the upper mantle', rho: 3500, g: 9.81, a: 3e-5, kap: 1e-6, k: 3.3, dT: [1000, 1500, 50], d: [400, 700, 20], u: 'km', eta: [2, 20, 1, 20] },
-    { n: 'The ice shell of an invented moon, with an ocean below it,', deep: 'the ice', rho: 920, g: 1.3, a: 1.6e-4, kap: 1.4e-6, k: 2.6, dT: [80, 160, 10], d: [10, 40, 1], u: 'km', eta: [1, 20, 1, 14] },
-    { n: 'A layer of syrup in a laboratory tank', deep: 'the syrup', rho: 1400, g: 9.81, a: 4.5e-4, kap: 1.1e-7, k: 0.35, dT: [8, 40, 1], d: [5, 20, 0.5], u: 'cm', eta: [10, 90, 5, 0] }
+    { n: 'The mantle of an invented rocky planet', deep: 'the mantle', rho: 4500, g: 9.81, a: 2e-5, kap: 1e-6, k: 4, dT: [1800, 2800, 100], d: [2000, 3000, 100], u: 'km', w: 'deep', eta: [2, 20, 1, 21] },
+    { n: 'The upper mantle of an invented planet', deep: 'the upper mantle', rho: 3500, g: 9.81, a: 3e-5, kap: 1e-6, k: 3.3, dT: [1000, 1500, 50], d: [400, 700, 20], u: 'km', w: 'deep', eta: [2, 20, 1, 20] },
+    { n: 'The ice shell of an invented moon, with an ocean below it,', deep: 'the ice', rho: 920, g: 1.3, a: 1.6e-4, kap: 1.4e-6, k: 2.6, dT: [80, 160, 10], d: [10, 40, 1], u: 'km', w: 'thick', eta: [1, 20, 1, 14] },
+    { n: 'A layer of syrup in a laboratory tank', deep: 'the syrup', rho: 1400, g: 9.81, a: 4.5e-4, kap: 1.1e-7, k: 0.35, dT: [8, 40, 1], d: [5, 20, 0.5], u: 'cm', w: 'deep', eta: [10, 90, 5, 0] }
   ];
   const g2Ra = tex('\\mathrm{Ra} = \\dfrac{\\rho g\\alpha\\,\\Delta T\\,d^3}{\\eta\\kappa}');
   const g2Pick = function (r) {
@@ -255,7 +255,7 @@
   G['G2-07'] = function (r) {
     const kind = r.pick(['Rayleigh number', 'where it begins', 'heat carried', 'when it was hotter', 'which overturns']), p = g2Pick(r), L = p.L, hot = p.lab ? 'warmer by ' + p.dT + ' K at the bottom than at the top' : 'hotter by ' + g2N(p.dT) + ' K at the bottom than at the top, not counting the warming by compression';
     if (kind === 'Rayleigh number') {
-      return num({ prompt: L.n + ' is ' + g2N(p.d) + ' ' + L.u + ' deep and ' + hot + '. It has a viscosity of ' + tex(p.etaT) + ' Pa s, ' + p.props + '. What is its Rayleigh number? Answer to three significant figures.' + g2Pow,
+      return num({ prompt: L.n + ' is ' + g2N(p.d) + ' ' + L.u + ' ' + L.w + ' and ' + hot + '. It has a viscosity of ' + tex(p.etaT) + ' Pa s, ' + p.props + '. What is its Rayleigh number? Answer to three significant figures.' + g2Pow,
         answer: p.Ra, sf: 3, unit: '', hints: ['The Rayleigh number compares the push of warm, light material with what holds it back: its viscosity, and the loss of its heat by conduction.', g2Ra + ', with the depth ' + tex('d') + ' in meters.'],
         why: tex('\\mathrm{Ra} = \\dfrac{' + g2M(L.rho) + ' \\times ' + L.g + ' \\times ' + tsg(L.a, 2) + ' \\times ' + g2M(p.dT) + ' \\times (' + (p.lab ? String(roundTo(p.m, 3)) : tsg(p.m, 3)) + ')^3}{' + p.etaT + ' \\times ' + tsg(L.kap, 2) + '} = ' + tsg(p.Ra, 3)) + '. ' + (p.Ra > 2000 ? 'Convection begins at about 1,000, so this layer overturns' + (p.Ra > 3e5 ? ' vigorously, with thin boundary layers at the top and the bottom.' : '.') : p.Ra > 700 ? 'Convection begins at about 1,000, so this layer is close to the limit.' : 'Convection begins at about 1,000, so this layer stays at rest, and heat only passes through it by conduction.') + ' The depth counts most, because it enters as its cube.',
         meta: { kind: kind, py: '(' + p.m + ' / (' + p.eta + ' * ' + L.kap + ' / (' + L.rho + ' * ' + L.g + ' * ' + L.a + ' * ' + p.dT + ')) ** (1 / 3)) ** 3' } });
@@ -271,7 +271,7 @@
           why: tex('d^3 = \\dfrac{' + g2M(Rc) + ' \\times ' + p.etaT + ' \\times ' + tsg(L.kap, 2) + '}{' + g2M(L.rho) + ' \\times ' + L.g + ' \\times ' + tsg(L.a, 2) + ' \\times ' + g2M(p.dT) + '} = ' + g2S4(c4)) + ' m³, so ' + tex('d = ' + (p.lab ? sg(d, 3) : g2Tex(d))) + ' m, or ' + g2Txt(out) + ' ' + un + '. A viscosity ten times as high would make the least thickness only ' + tex('10^{1/3}') + ', or 2.2, times as large.',
           meta: { kind: kind, py: 'earth.solve(lambda d: ' + L.rho + ' * ' + L.g + ' * ' + L.a + ' * ' + p.dT + ' * d ** 3 / (' + p.eta + ' * ' + L.kap + ') / ' + Rc + ' - 1, 1e-4, 1e7) * ' + (p.lab ? '100' : '0.001') } });
       }
-      return num({ prompt: L.n + ' is ' + g2N(p.d) + ' ' + L.u + ' deep and ' + hot + '. It has ' + p.props + '. Its viscosity is not known. ' + crit + 'What is the highest viscosity at which the layer still overturns? Answer in Pa s to three significant figures.' + g2Pow,
+      return num({ prompt: L.n + ' is ' + g2N(p.d) + ' ' + L.u + ' ' + L.w + ' and ' + hot + '. It has ' + p.props + '. Its viscosity is not known. ' + crit + 'What is the highest viscosity at which the layer still overturns? Answer in Pa s to three significant figures.' + g2Pow,
         answer: lim, sf: 3, unit: 'Pa s', hints: ['The stiffer the layer, the lower its Rayleigh number. At the limit the number is ' + g2N(Rc) + '.', tex('\\eta = \\dfrac{\\rho g\\alpha\\,\\Delta T\\,d^3}{\\mathrm{Ra_c}\\,\\kappa}') + ', with ' + tex('d') + ' in meters.'],
         why: tex('\\eta = \\dfrac{' + g2M(L.rho) + ' \\times ' + L.g + ' \\times ' + tsg(L.a, 2) + ' \\times ' + g2M(p.dT) + ' \\times (' + (p.lab ? String(roundTo(p.m, 3)) : tsg(p.m, 3)) + ')^3}{' + g2M(Rc) + ' \\times ' + tsg(L.kap, 2) + '} = ' + tsg(lim, 3)) + ' Pa s. ' + (p.lab ? 'Thick syrup has 50 to 100 Pa s at room temperature, so ' + (lim > 250 ? 'this tank will overturn.' : 'this tank is not far from the limit.') : L.deep === 'the ice' ? 'Ice near its melting point has about ' + tex('10^{14}') + ' to ' + tex('10^{15}') + ' Pa s, so ' + (lim > 1.5e15 ? 'such a shell can overturn.' : 'it depends on the grain size of the ice whether the shell overturns.') : 'The rock of Earth\'s mantle has about ' + tex('10^{20}') + ' to ' + tex('10^{22}') + ' Pa s, far less, although it is solid.'),
         meta: { kind: kind, py: 'earth.solve(lambda x: ' + [L.rho, L.g, L.a, p.dT].join(' * ') + ' * ' + p.m + ' ** 3 / (10 ** x * ' + L.kap + ') / ' + Rc + ' - 1, -3, 35) and 10 ** earth.solve(lambda x: ' + [L.rho, L.g, L.a, p.dT].join(' * ') + ' * ' + p.m + ' ** 3 / (10 ** x * ' + L.kap + ') / ' + Rc + ' - 1, -3, 35)' } });
@@ -279,7 +279,7 @@
     if (kind === 'heat carried') {
       const Ra = Number(p.Ra.toPrecision(2)), Nu = Math.pow(Ra / 1000, 1 / 3), q = 1000 * Nu * L.k * p.dT / p.m, del = p.m / (2 * Nu), n4 = g2Four(Nu), law = 'The heat flow is ' + tex('\\mathrm{Nu}') + ' times what conduction alone would carry through the resting layer, and ' + tex('\\mathrm{Nu} = (\\mathrm{Ra}/1{,}000)^{1/3}') + '. ';
       if (p.lab || Ra < 8000) again();
-      const start = L.n + ' is ' + g2N(p.d) + ' ' + L.u + ' deep and ' + hot + '. It overturns with a Rayleigh number of ' + tex(tsg(Ra, 2)) + '. ';
+      const start = L.n + ' is ' + g2N(p.d) + ' ' + L.u + ' ' + L.w + ' and ' + hot + '. It overturns with a Rayleigh number of ' + tex(tsg(Ra, 2)) + '. ';
       if (r.int(0, 1)) {
         g2Same(sg(1000 * n4 * L.k * p.dT / p.m, 3), sg(q, 3));
         return num({ prompt: start + 'Its conductivity is ' + fx(L.k, 1) + ' W/(m K). ' + law + 'How much heat flows out through the top? Answer in mW/m² to three significant figures.',

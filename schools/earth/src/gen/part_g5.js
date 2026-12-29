@@ -5,7 +5,7 @@
   const g5N = function (x) { return x.toLocaleString('en-US'); };
   const g5M = function (x) { return x.toLocaleString('en-US').replace(/,/g, '{,}'); };
   const g5Four = function (x) { return Number(x.toPrecision(4)); };
-  const g5Txt = function (x) { return x >= 1000 ? g5N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 1,240 and not a power of ten
+  const g5Txt = function (x) { return x >= 999.5 ? g5N(Number(x.toPrecision(3))) : sg(x, 3); };          // three figures in text: 1,240 and not a power of ten
   const g5Neg = function (s) { return String(s).replace('-', '−'); };                                         // a negative number in running text
   // every step of a printed solution is worked from the figures printed before it: a draw is dropped when that ends on another figure than the exact sum
   const g5Same = function (shown, exact) { if (shown !== exact) again(); };
@@ -51,7 +51,7 @@
       }
       const w1 = r.int(98, 122), k = r.step(1.3, 5, 0.1), w2 = Math.round(w1 + 2 * l * Math.log(k)), F = Math.exp((w2 - w1) / (2 * l));
       if (w2 - w1 < 5 || w2 - w1 > 36) again();
-      return num({ prompt: wings + 'The width of the band is measured between the two points where the optical depth of the whole column is 1. In two computed atmospheres it is ' + w1 + ' and ' + w2 + ' cm⁻¹. How many times as much ' + g5CO2 + ' does the second atmosphere hold as the first? Answer to three significant figures.',
+      return num({ prompt: wings + 'The width of the band is measured between the two points where the optical depth of the whole column is 1. ' + r.pick(['In two computed atmospheres', 'Above two invented planets']) + ' it is ' + w1 + ' and ' + w2 + ' cm⁻¹. How many times as much ' + g5CO2 + ' does the second atmosphere hold as the first? Answer to three significant figures.',
         answer: F, sf: 3, unit: '', hints: ['By how much has each edge moved? The band grows on both sides.', 'An edge moves by ' + tex('l') + ' for each factor of ' + tex('e') + ' in the amount of gas, so ' + tex('C_2/C_1 = e^{\\Delta x/l}') + '.'],
         why: 'Each edge has moved by ' + tex('(' + w2 + ' - ' + w1 + ')/2 = ' + fx((w2 - w1) / 2, 1)) + ' cm⁻¹, so ' + tex('C_2/C_1 = e^{' + fx((w2 - w1) / 2, 1) + '/' + fx(l, 1) + '} = ' + sg(F, 3)) + '. A little more width means a lot more gas. Counting the whole widening for one edge would give ' + sg(Math.exp((w2 - w1) / l), 3) + '.',
         meta: { kind: kind, py: '2 ** ((' + w2 + ' - ' + w1 + ') / (2 * ' + l + ' * math.log(2)))' } });
@@ -66,9 +66,9 @@
         meta: { kind: kind, py: '(' + a + ' - ' + b + ') * 2 * ' + l + ' * earth.co2_forcing(' + C + ', ' + C0 + ') / earth.co2_forcing(math.e, 1)' } });
     }
     if (kind === 'equal steps') {
-      const C0 = r.pick([278, 280, 300, 400, 420]), st = r.step(80, 240, 20), C = [1, 2, 3].map(function (i) { return C0 + i * st; }), F = C.map(function (c) { return f2(c, C0); }), add = F.map(function (x, i) { return x - (i ? F[i - 1] : 0); });
+      const C0 = r.pick([278, 280, 300, 320, 350, 400, 420, 450]), st = r.step(70, 250, 10), C = [1, 2, 3].map(function (i) { return C0 + i * st; }), F = C.map(function (c) { return f2(c, C0); }), add = F.map(function (x, i) { return x - (i ? F[i - 1] : 0); });
       add.forEach(function (x, i) { if (i) g5Same(fx(roundTo(F[i], 2) - roundTo(F[i - 1], 2), 2), fx(x, 2)); });
-      return tb({ prompt: 'The amount of ' + g5CO2 + ' in the air of a climate model is raised three times by the same step of ' + st + ' ppm, beginning at ' + C0 + ' ppm. ' + two + 'After each step fill in the forcing since the beginning and what this step has added, both in W/m² to two decimal places. Carry unrounded values.',
+      return tb({ prompt: r.pick(['The amount of ' + g5CO2 + ' in the air of a climate model is raised', 'On an invented planet much like the Earth, great eruptions raise the amount of ' + g5CO2 + ' in the air']) + ' three times by the same step of ' + st + ' ppm, beginning at ' + C0 + ' ppm. ' + two + 'After each step fill in the forcing since the beginning and what this step has added, both in W/m² to two decimal places. Carry unrounded values.',
         header: [g5CO2 + ' (ppm)', 'Forcing since the beginning', 'Added by this step'],
         rows: C.map(function (c, i) { return [g5N(c), g5Cell(F[i], 2, 0.01), g5Cell(add[i], 2, 0.01)]; }),
         hints: ['Always compare with the ' + C0 + ' ppm at the beginning: ' + tex('F = 3.93\\,\\dfrac{\\ln(C/C_0)}{\\ln 2}') + '.', 'What a step adds is the difference between the forcing after it and the forcing before it.'],
@@ -116,7 +116,7 @@
         meta: { kind: kind, py: '461.5 * (' + t1 + ' + 273.15) ** 2 * math.log(' + q[1] + ') / (2.5e6 - 461.5 * (' + t1 + ' + 273.15) * math.log(' + q[1] + '))' } });
     }
     if (kind === 'closing window') {
-      const q = r.pick([[[16, 24], [5, 14], 'The sea of an invented planet is at @ °C', 'As the star of the planet grows brighter, the sea warms'], [[25, 28], [2, 8], 'In a climate model the tropical ocean is at @ °C', 'In a run with far more ' + g5CO2 + ' it warms']]), t1 = r.int.apply(null, q[0]), t2 = t1 + r.int.apply(null, q[1]), e1 = Number(E().satVapor(t1).toPrecision(3)), e2 = Number(E().satVapor(t2).toPrecision(3)), tau = roundTo(0.72 * Math.pow(e1 / 35.6, 2) * r.step(0.8, 1.3, 0.05), 2), deep = 'Between 8 and 12 µm infrared from the ground can still escape through moist air: this is the window. What closes it is absorption by water molecules that meet each other, so its optical depth grows with the square of the vapor pressure. ';
+      const q = r.pick([[[16, 24], [5, 14], 'The sea of an invented planet is at @ °C', 'As the star of the planet grows brighter, the sea warms'], [[25, 28], [2, 8], 'In a climate model the tropical ocean is at @ °C', 'In a run with far more ' + g5CO2 + ' it warms']]), t1 = r.int.apply(null, q[0]), t2 = t1 + r.int.apply(null, q[1]), e1 = Number(E().satVapor(t1).toPrecision(3)), e2 = Number(E().satVapor(t2).toPrecision(3)), tau = roundTo(0.72 * Math.pow(e1 / 35.6, 2) * r.step(0.8, 1.3, 0.05), 2), deep = 'Between 8 and 12 µm, infrared from the ground can still escape through moist air: this is the window. What closes it is absorption by water molecules that meet each other, so its optical depth grows with the square of the vapor pressure. ';
       if (tau < 0.15 || t2 > 36) again();
       if (r.int(0, 1)) {
         const x = tau * e2 * e2 / (e1 * e1), A = 100 * Math.exp(-x), k4 = g5Four(e2 / e1), x3 = Number((tau * k4 * k4).toPrecision(3));
@@ -139,36 +139,36 @@
       const lim = r.pick([280, 285, 290, 295, 300]), al = r.step(0.18, 0.42, 0.01), edge = g5Lim.replace('about 290', String(lim)).replace('Above warm oceans', 'In a simple model of a planet with oceans');
       if (r.int(0, 1)) {
         const star = r.int(0, 1) === 1, Ls = star ? r.step(0.4, 1.8, 0.05) : 1, d = Math.sqrt(1361 * Ls * (1 - al) / (4 * lim));
-        return num({ prompt: edge + 'The planet reflects ' + Math.round(100 * al) + '% of the sunlight that reaches it. ' + (star ? 'Its star gives off ' + fx(Ls, 2) + ' times as much light as the Sun. ' : 'Its star is just like the Sun. ') + 'At the distance of Earth from the Sun, 1 AU, the Sun sends 1,361' + g5W + ' through a surface that faces it, and this falls with the square of the distance. How near its star can the planet be without losing its oceans? Answer in AU to three significant figures.',
+        return num({ prompt: edge + 'The planet reflects ' + Math.round(100 * al) + '% of the light that reaches it. ' + (star ? 'Its star gives off ' + fx(Ls, 2) + ' times as much light as the Sun. ' : 'Its star is just like the Sun. ') + 'At the distance of Earth from the Sun, 1 AU, the Sun sends 1,361' + g5W + ' through a surface that faces it, and this falls with the square of the distance. How near its star can the planet be without losing its oceans? Answer in AU to three significant figures.',
           answer: d, sf: 3, unit: 'AU', hints: ['Spread over the whole globe, the planet gets a quarter of the light that falls on a surface facing the star, and it absorbs what it does not reflect.', 'At the edge ' + tex('\\dfrac{S(1 - \\alpha)}{4} = ' + lim) + g5W + ', with ' + tex('\\alpha') + ' the share reflected and ' + tex('S = 1{,}361' + (star ? '\\,L' : '') + '/d^2') + (star ? ' for a star of ' + tex('L') + ' suns' : '') + ', ' + tex('d') + ' in AU.'],
           why: 'At the edge ' + tex('S = \\dfrac{4 \\times ' + lim + '}{1 - ' + fx(al, 2) + '} = ' + g5M(roundTo(4 * lim / (1 - al), 0))) + g5W + ', so ' + tex('d = \\sqrt{\\dfrac{1{,}361' + (star ? ' \\times ' + fx(Ls, 2) : '') + '}{' + g5M(roundTo(4 * lim / (1 - al), 0)) + '}} = ' + sg(d, 3)) + ' AU. ' + (star ? 'A brighter star pushes the edge outward with the square root of its light.' : 'Venus, at 0.72 AU, lies inside it.') + ' Clouds make the true edge uncertain, because they change what the planet reflects as it warms.',
           meta: { kind: kind, py: 'earth.solve(lambda d: earth.blackbody_flux(earth.planet_temperature(1361 * ' + Ls + ' / d ** 2, ' + al + ')) - ' + lim + ', 0.05, 20)' } });
       }
       const S = r.step(1900, 2700, 20), need = 100 * (1 - 4 * lim / S);
-      return num({ prompt: edge + 'An invented planet gets ' + g5N(S) + g5W + ' of sunlight on a surface that faces its star, and its bright clouds reflect much of it. What percentage of the sunlight must the planet reflect, at least, to keep its oceans? Answer to one decimal place.',
-        answer: need, dp: 1, tol: 0.1, unit: '%', hints: ['Spread over the whole globe, the planet gets a quarter of this sunlight. It may absorb no more than it can send to space.', tex('\\dfrac{S(1 - \\alpha)}{4} = ' + lim) + g5W + ' at the limit. Solve for ' + tex('\\alpha') + ', the share reflected.'],
-        why: tex('\\alpha = 1 - \\dfrac{4 \\times ' + lim + '}{' + g5M(S) + '} = 1 - ' + fx(4 * lim / S, 4) + ' = ' + fx(need / 100, 3)) + ', or ' + fx(need, 1) + '%. The Earth reflects about 30%. ' + (need > 50 ? 'Only an unbroken cover of thick cloud could do this.' : 'That takes more bright cloud than the Earth has.'),
+      return num({ prompt: edge + 'An invented planet gets ' + g5N(S) + g5W + ' of light on a surface that faces its star, and its bright clouds reflect much of it. What percentage of the light must the planet reflect, at least, to keep its oceans? Answer to one decimal place.',
+        answer: need, dp: 1, tol: 0.1, unit: '%', hints: ['Spread over the whole globe, the planet gets a quarter of this light. It may absorb no more than it can send to space.', tex('\\dfrac{S(1 - \\alpha)}{4} = ' + lim) + g5W + ' at the limit. Solve for ' + tex('\\alpha') + ', the share reflected.'],
+        why: tex('\\alpha = 1 - \\dfrac{4 \\times ' + lim + '}{' + g5M(S) + '} = 1 - ' + fx(4 * lim / S, 4) + ' = ' + fx(need / 100, 3)) + ', or ' + fx(need, 1) + '%. The Earth reflects about 30%' + (need > 50 ? '. To reflect so much more, a planet needs an unbroken cover of thick cloud.' : ', so this planet needs more bright cloud than the Earth has.'),
         meta: { kind: kind, py: '100 * earth.solve(lambda a: ' + S + ' / 4 * (1 - a) - ' + lim + ', 0, 1)' } });
     }
     if (kind === 'three worlds') {
       const lim = r.pick([280, 290, 300]), S = [r.step(1850, 2600, 10), r.step(1300, 1750, 10), r.step(700, 1200, 10)], al = [r.step(0.35, 0.78, 0.01), r.step(0.08, 0.35, 0.01), r.step(0.1, 0.4, 0.01)], ab = S.map(function (s, i) { return s * (1 - al[i]) / 4; }), run = al.map(function (a) { return 4 * lim / (1 - a); }), over = ab.map(function (a) { return a > lim; }), n = over.filter(Boolean).length, name = ['Inner', 'Middle', 'Outer'];
       if (n < 1 || n > 2 || ab.some(function (a) { return Math.abs(a - lim) < 8; }) || over[2]) again();
       const list = name.filter(function (_, i) { return over[i]; });
-      return tb({ prompt: 'Three invented planets with oceans circle one star. ' + g5Lim.replace('about 290', String(lim)).replace('Such a planet', 'In this problem such a planet') + 'The sunlight given is that on a surface that faces the star. For each planet fill in the sunlight that it absorbs, averaged over the globe, and how strong the sunlight would have to be for its oceans to boil away, if it went on reflecting the same share. Give all values in W/m² to the nearest whole number.',
-        header: ['Planet', 'Sunlight (W/m²)', 'Share reflected', 'Absorbed (W/m²)', 'Limit for the sunlight (W/m²)'],
+      return tb({ prompt: 'Three invented planets with oceans circle one star. ' + g5Lim.replace('about 290', String(lim)).replace('Such a planet', 'In this problem such a planet') + 'The starlight given is that on a surface that faces the star. For each planet fill in the starlight that it absorbs, averaged over the globe, and how strong the starlight would have to be for its oceans to boil away, if it went on reflecting the same share. Give all values in W/m² to the nearest whole number.',
+        header: ['Planet', 'Starlight (W/m²)', 'Share reflected', 'Absorbed (W/m²)', 'Limit for the starlight (W/m²)'],
         rows: S.map(function (s, i) { return [name[i], g5N(s), fx(al[i], 2), g5Cell(ab[i], 0, ab[i] >= 100 ? 1 : 0), g5Cell(run[i], 0, 1)]; }),
-        hints: ['A globe has four times the area of the disk that catches the light, so the average is a quarter of the sunlight, less what is reflected.', 'At the limit the planet absorbs exactly ' + lim + g5W + ', so the sunlight is ' + tex('\\dfrac{4 \\times ' + lim + '}{1 - \\alpha}') + ', with ' + tex('\\alpha') + ' the share reflected.'],
+        hints: ['A globe has four times the area of the disk that catches the light, so the average is a quarter of the starlight, less what is reflected.', 'At the limit the planet absorbs exactly ' + lim + g5W + ', so the starlight is ' + tex('\\dfrac{4 \\times ' + lim + '}{1 - \\alpha}') + ', with ' + tex('\\alpha') + ' the share reflected.'],
         why: S.map(function (s, i) { return name[i] + ': ' + tex('\\dfrac{' + g5M(s) + ' \\times (1 - ' + fx(al[i], 2) + ')}{4} = ' + fx(ab[i], 0)) + ' and ' + tex('\\dfrac{4 \\times ' + lim + '}{1 - ' + fx(al[i], 2) + '} = ' + g5M(roundTo(run[i], 0))) + g5W + '. '; }).join('') + (n === 1 ? 'Only the ' + list[0].toLowerCase() + ' planet absorbs' : 'The ' + list[0].toLowerCase() + ' and ' + list[1].toLowerCase() + ' planets absorb') + ' more than ' + lim + g5W + ' and will lose ' + (n === 1 ? 'its' : 'their') + ' oceans.' + (over[0] ? '' : ' The inner planet gets the most light, but its clouds save it.'),
         meta: { kind: kind, py: '[v for S, a in (' + S.map(function (s, i) { return '(' + s + ', ' + al[i] + ')'; }).join(', ') + ') for v in (earth.blackbody_flux(earth.planet_temperature(S, a)), ' + lim + ' / ((1 - a) / 4))]' } });
     }
-    // four planets [sunlight, share reflected]: only the first absorbs more than 305; then the strongest sunlight with bright clouds, the darkest planet in weak sunlight, a planet much like the Earth in somewhat stronger light
+    // four planets [starlight, share reflected]: only the first absorbs more than 305; then the strongest starlight with bright clouds, the darkest planet in weak starlight, a planet much like the Earth in somewhat stronger light
     const S = [[r.step(1500, 1900, 10), r.step(0.12, 0.3, 0.01)], [r.step(2200, 2700, 10), r.step(0.6, 0.78, 0.01)], [r.step(700, 1100, 10), r.step(0.05, 0.1, 0.01)], [r.step(1380, 1500, 10), r.step(0.29, 0.36, 0.01)]].map(function (s) { return { S: s[0], a: s[1], q: s[0] * (1 - s[1]) / 4 }; });
     if (S[0].q < 308 || S.slice(1).some(function (s) { return s.q > 270; }) || S[0].a < S[2].a + 0.04) again();
-    const text = function (s) { return 'Sunlight of ' + g5N(s.S) + g5W + ', of which ' + Math.round(100 * s.a) + '% is reflected'; };
-    return mc(r, { prompt: 'Four invented planets have oceans and air like that of the Earth. ' + g5Lim.replace('Such a planet cannot send more than about 290' + g5W + ' to space', 'Such a planet can send only about 290' + g5W + ' to space (estimates run from 280 to 300)') + 'The sunlight given is that on a surface that faces the star. Which planet will lose its oceans?',
+    const text = function (s) { return 'Starlight of ' + g5N(s.S) + g5W + ', of which ' + Math.round(100 * s.a) + '% is reflected'; };
+    return mc(r, { prompt: 'Four invented planets have oceans and air like that of the Earth. ' + g5Lim.replace('Such a planet cannot send more than about 290' + g5W + ' to space', 'Such a planet can send only about 290' + g5W + ' to space (estimates run from 280 to 300)') + 'The starlight given is that on a surface that faces the star. Which planet will lose its oceans?',
       right: text(S[0]), wrong: S.slice(1).map(text),
-      hints: ['How much sunlight does each planet absorb, averaged over its whole globe?', 'The average is ' + tex('S(1 - \\alpha)/4') + ', with ' + tex('S') + ' the sunlight given and ' + tex('\\alpha') + ' the share reflected.'],
-      why: 'The planets absorb ' + S.map(function (s, i) { return (i === 3 ? 'and ' : '') + fx(s.q, 0); }).join(', ') + g5W + ' for a sunlight of ' + S.map(function (s, i) { return (i === 3 ? 'and ' : '') + g5N(s.S); }).join(', ') + g5W + '. Only ' + fx(S[0].q, 0) + g5W + ' lies above the limit, by any of the estimates. The strongest sunlight falls on bright clouds, and the darkest planet gets too little light. Leaving out the factor of 4 would make every one of them boil.',
+      hints: ['How much starlight does each planet absorb, averaged over its whole globe?', 'The average is ' + tex('S(1 - \\alpha)/4') + ', with ' + tex('S') + ' the starlight given and ' + tex('\\alpha') + ' the share reflected.'],
+      why: 'The planets absorb ' + S.map(function (s, i) { return (i === 3 ? 'and ' : '') + fx(s.q, 0); }).join(', ') + g5W + ' for starlight of ' + S.map(function (s, i) { return (i === 3 ? 'and ' : '') + g5N(s.S); }).join(', ') + g5W + '. Only ' + fx(S[0].q, 0) + g5W + ' lies above the limit, by any of the estimates. The strongest starlight falls on bright clouds, and the darkest planet gets too little light. Leaving out the factor of 4 would make every one of them boil.',
       meta: { kind: kind } });
   };
 
@@ -196,24 +196,24 @@
     }
     const k = r.step(1.9, 2.5, 0.1), LP = r.int(78, 86), slow = 'Rain and snow set free ' + LP + g5W + ' of heat on average.' + g5K + fx(k, 1) + g5W + ' more by radiation, and rain must grow to make up for it. ', fast = 'The gas that causes the warming also absorbs infrared in the air and heats it directly, by a share of 0.8 of its forcing. This part holds rain back. Changes of the sensible heat are left out. ';
     if (kind === 'change of rain') {
-      const F = r.step(2.6, 7.8, 0.1), dT = r.step(0.8, 4.8, 0.1), dq = k * dT - 0.8 * F, pc = 100 * dq / LP;
+      const F = r.step(2.6, 7.8, 0.1), dT = r.step(0.8, 4.8, 0.1), dq = k * dT - 0.8 * F, pc = 100 * dq / LP, start = r.pick(['A climate model gets more ' + g5CO2, 'On an invented planet much like the Earth, eruptions add ' + g5CO2 + ' to the air']) + ', with a forcing of ' + fx(F, 1) + g5W + ', and the globe ';
       if (r.int(0, 2)) {
         if (Math.abs(pc) < 0.8 || pc < -2 || dT > 1.15 * F) again();
         g5Same(fx(100 * roundTo(dq, 2) / LP, 1), fx(pc, 1));
-        return num({ prompt: 'A climate model gets more ' + g5CO2 + ', with a forcing of ' + fx(F, 1) + g5W + ', and ' + (pc < 0 ? 'has warmed by ' + fx(dT, 1) + ' °C so far' : 'warms by ' + fx(dT, 1) + ' °C') + '. ' + slow + fast + 'By what percentage does the rain of the globe change? Give a decrease a minus sign. Answer to one decimal place.',
+        return num({ prompt: start + (pc < 0 ? 'has warmed by ' + fx(dT, 1) + ' °C so far' : 'warms by ' + fx(dT, 1) + ' °C') + '. ' + slow + fast + 'By what percentage does the rain of the globe change? Give a decrease a minus sign. Answer to one decimal place.',
           answer: pc, dp: 1, tol: 0.1, unit: '%', hints: ['Two changes work against each other: one goes with the warming and the other with the forcing.', 'In W/m² the change is ' + tex(fx(k, 1) + '\\,\\Delta T - 0.8F') + '. Divide it by the heat that rain sets free.'],
           why: tex('L_\\mathrm{v}\\Delta P = ' + fx(k, 1) + ' \\times ' + fx(dT, 1) + ' - 0.8 \\times ' + fx(F, 1) + ' = ' + fx(dq, 2)) + g5W + ', which is ' + tex((dq < 0 ? '-' : '') + '\\dfrac{' + fx(Math.abs(dq), 2) + '}{' + LP + '} = ' + fx(pc, 1) + '\\%') + '. ' + (pc < 0 ? 'Soon after the gas is added the warming is still small, and rain can even decrease.' : 'That is ' + fx(pc / dT, 1) + '% for each degree, while the vapor in the air grows by about 7%. The heat that the air can lose limits the rain, not the vapor.'),
           meta: { kind: kind, py: '100 * ((' + LP + ' + ' + k + ' * ' + dT + ' - 0.8 * ' + F + ') / ' + LP + ' - 1)' } });
       }
       const T0 = roundTo(0.8 * F / k, 6);
       if (T0 < 0.9 || T0 > 3.4) again();
-      return num({ prompt: 'A climate model gets more ' + g5CO2 + ', with a forcing of ' + fx(F, 1) + g5W + ', and then warms slowly. ' + slow + fast + 'At first the rain of the globe is less than before. After how much warming is it back where it was? Answer in °C to two decimal places.',
+      return num({ prompt: start + 'then warms slowly. ' + slow + fast + 'At first the rain of the globe is less than before. After how much warming is it back where it was? Answer in °C to two decimal places.',
         answer: T0, dp: 2, tol: 0.01, unit: '°C', hints: ['At that moment the two changes cancel.', tex(fx(k, 1) + '\\,\\Delta T = 0.8F') + '. The heat that rain sets free is not needed.'],
         why: tex('\\Delta T = \\dfrac{0.8 \\times ' + fx(F, 1) + '}{' + fx(k, 1) + '} = \\dfrac{' + fx(0.8 * F, 2) + '}{' + fx(k, 1) + '} = ' + fx(T0, 2)) + ' °C. Only the warming beyond this brings more rain than at the start.',
         meta: { kind: kind, py: 'earth.solve(lambda T: ' + k + ' * T - 0.8 * ' + F + ', 0, 100)' } });
     }
     if (kind === 'slower overturning') {
-      const v = r.step(6.4, 7.2, 0.1), p = r.step(1.6, 2.6, 0.1), dT = r.step(1.5, 5, 0.5), V = Math.pow(1 + v / 100, dT), R = Math.pow(1 + p / 100, dT), V4 = roundTo(V, 4), R4 = roundTo(R, 4), rates = 'In a climate model the vapor in the air grows by ' + fx(v, 1) + '% with each °C of warming and the rain of the globe by only ' + fx(p, 1) + '%, each compounded. ';
+      const v = r.step(6.4, 7.2, 0.1), p = r.step(1.6, 2.6, 0.1), dT = r.step(1.5, 5, 0.5), V = Math.pow(1 + v / 100, dT), R = Math.pow(1 + p / 100, dT), V4 = roundTo(V, 4), R4 = roundTo(R, 4), rates = r.pick(['In a climate model', 'On an invented planet much like the Earth,']) + ' the vapor in the air grows by ' + fx(v, 1) + '% with each °C of warming and the rain of the globe by only ' + fx(p, 1) + '%, each compounded. ';
       if (r.int(0, 1)) {
         const x = 100 * (1 - R / V);
         g5Same(fx(100 * (1 - R4 / V4), 1), fx(x, 1));
