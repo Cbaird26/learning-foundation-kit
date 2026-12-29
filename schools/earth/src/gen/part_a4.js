@@ -106,7 +106,7 @@
       const s = r.pick(a4Skies), tau = r.step.apply(null, s[1]), el = r.int(17, 72), m = 1 / Math.cos(E().rad(90 - el)), I = 1361 * Math.exp(-tau * m);
       if (tau * m > 2.6 || m < 1.1) again();
       return num({ prompt: s[0] + ', the air has a vertical optical depth of ' + fx(tau, 2) + ' for sunlight taken as a whole. The Sun stands ' + el + '° above the horizon, and its beam carries 1,361 W/m² before it meets the atmosphere. How much does the direct beam bring to a surface at the ground that faces the Sun? Answer in W/m² to three significant figures.',
-        answer: I, sf: 3, unit: 'W/m²', hints: ['A slanting beam meets more air than a vertical one, and the law counts angles from the vertical.', tex('I = I_0\\,e^{-\\tau/\\cos\\theta}') + ', with ' + tex('\\theta') + ' the zenith angle. Keep four figures of ' + tex('\\tau/\\cos\\theta') + '.'],
+        answer: I, sf: 3, unit: 'W/m²', hints: ['A slanting beam meets more air than a vertical one, and the law counts angles from the vertical.', tex('I = I_0\\,e^{-\\tau/\\cos\\theta}') + ', with ' + tex('\\theta') + ' the zenith angle. Keep three decimals of ' + tex('\\tau/\\cos\\theta') + '.'],
         why: 'The zenith angle is ' + tex('90^\\circ - ' + el + '^\\circ = ' + (90 - el) + '^\\circ') + ', so ' + tex('I = 1361\\,e^{-' + fx(tau, 2) + '/\\cos ' + (90 - el) + '^\\circ} = 1361\\,e^{-' + fx(tau * m, 3) + '} = ' + tsg(I, 3)) + ' W/m². From straight overhead ' + fx(100 * Math.exp(-tau), 0) + '% of the beam would get through; along the slant only ' + fx(100 * I / 1361, 0) + '% does.',
         meta: { kind: kind, py: '1361 * earth.transmission(' + tau + ', 90 - ' + el + ')' } });
     }
@@ -141,7 +141,7 @@
         meta: { kind: kind, py: '[' + [t[0], t[1], roundTo(t[0] + t[1], 2)].map(function (x) { return '-math.log(earth.transmission(' + x + ', ' + th + ')), 100 * earth.transmission(' + x + ', ' + th + ')'; }).join(', ') + ']' } });
     }
     // the right share; then the cosine used the wrong way round, the beam cut by the cosine, and the loss scaled instead of the depth
-    const star = r.int(0, 1) === 1, th = r.int(44, 72), c = Math.cos(E().rad(th)), over = r.step(52, 84, 1), x = over / 100, right = 100 * Math.pow(x, 1 / c), wrong = [100 * Math.pow(x, c), over * c, 100 * (1 - (1 - x) / c)];
+    const star = r.int(0, 1) === 1, th = r.int(44, 72), c = Math.cos(E().rad(th)), over = star ? r.step(70, 86, 1) : r.step(52, 84, 1), x = over / 100, right = 100 * Math.pow(x, 1 / c), wrong = [100 * Math.pow(x, c), over * c, 100 * (1 - (1 - x) / c)];
     const all = wrong.concat([right]).map(function (v) { return Math.round(v); });
     if (all.some(function (v) { return v < 4; }) || !spread(all, 0.1)) again();
     return mc(r, { prompt: (star ? 'On a clear night ' + over + '% of the light of a star straight overhead gets through the air above an observatory. What share of the light of a star ' + th + '° from the vertical gets through the same air?'

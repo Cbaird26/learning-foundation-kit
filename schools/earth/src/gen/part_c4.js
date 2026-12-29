@@ -23,7 +23,7 @@
       const T1 = r.step(5, 13, 0.1), S1 = r.step(34, 36, 0.1), S2 = roundTo(S1 + r.step(0.3, 1.4, 0.1) * (r.int(0, 2) ? 1 : -1), 1), T2 = T1 + 0.78 * (S2 - S1) / 0.17, salty = S2 > S1;
       if (T2 < 4 || T2 > 16) again();          // the formula is good to 0.25 kg/m³ between 4 and 16 °C, as the lesson says
       return num({ prompt: 'A basin is filled with water of ' + fx(T1, 1) + ' °C and ' + fx(S1, 1) + ' g/kg. ' + (salty ? 'Saltier' : 'Fresher') + ' water, with ' + fx(S2, 1) + ' g/kg, flows in from the side. ' + c4Line + 'At what temperature would the ' + (salty ? 'saltier' : 'fresher') + ' water have just the same density as the water in the basin? Answer in degrees Celsius, to one decimal place.',
-        answer: T2, dp: 1, unit: '°C', hints: ['How much density does the difference in salinity ' + (salty ? 'add' : 'take away') + '?', 'Each degree of warming takes away 0.17 kg/m³. How many degrees make up for the salt?'],
+        answer: T2, dp: 1, tol: 0.1, unit: '°C', hints: ['How much density does the difference in salinity ' + (salty ? 'add' : 'take away') + '?', 'Each degree of warming takes away 0.17 kg/m³. How many degrees make up for the salt?'],
         why: 'The salt makes a difference of ' + tex('0.78 \\times ' + fx(Math.abs(S2 - S1), 1) + ' = ' + fx(0.78 * Math.abs(S2 - S1), 3)) + ' kg/m³, which is worth ' + tex(fx(0.78 * Math.abs(S2 - S1), 3) + '/0.17 = ' + fx(Math.abs(T2 - T1), 2)) + ' degrees. So ' + tex('T = ' + fx(T1, 1) + (salty ? ' + ' : ' - ') + fx(Math.abs(T2 - T1), 2) + ' = ' + fx(T2, 1)) + ' °C. If the ' + (salty ? 'saltier' : 'fresher') + ' water is colder than that it sinks under the water of the basin, and if it is warmer it spreads over the top.',
         meta: { kind: kind, py: 'earth.solve(lambda x: (0.78 * ' + S2 + ' - 0.17 * x) - (0.78 * ' + S1 + ' - 0.17 * ' + T1 + '), -40, 60)' } });
     }
@@ -103,7 +103,7 @@
       if (r.int(0, 1)) {
         const h = r.step(3000, 5200, 50), c = Math.sqrt(g * h), t = D * 1000 / c / 3600;
         return num({ prompt: 'An earthquake under the sea sends out a tsunami. An island lies ' + c4N(D) + ' km away, across ocean that is ' + c4N(h) + ' m deep on average. ' + rule + 'How many hours does the tsunami take to reach the island? Answer to two decimal places.',
-          answer: t, dp: 2, tol: 0.01, unit: 'hours', hints: ['Find the speed in meters per second first.', 'Divide the distance in meters by the speed, and turn the seconds into hours.'],
+          answer: t, dp: 2, tol: 0.01, unit: 'hours', hints: ['Find the speed in meters per second first, and keep a decimal of it.', 'Divide the distance in meters by the speed, and turn the seconds into hours.'],
           why: tex('c = \\sqrt{9.81 \\times ' + c4M(h) + '} = ' + fx(c, 1)) + ' m/s, and ' + tex('\\dfrac{' + c4M(D * 1000) + '}{' + fx(c, 1) + ' \\times 3{,}600} = ' + fx(t, 2)) + ' hours. A coast close to the earthquake has only minutes, so strong or long shaking there means going to high ground at once, without waiting for a warning.',
           meta: { kind: kind, py: D + ' / (math.sqrt(9.81 * ' + h + ') * 3.6)' } });
       }

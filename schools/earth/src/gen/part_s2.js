@@ -16,7 +16,7 @@
   };
   const s2Cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
   // solid solutions, percent by weight of the component that melts last: [temperature in °C, liquidus, solidus]
-  const s2Loops = [['a plagioclase', 'anorthite', [[1300, 14, 51], [1340, 21, 59], [1380, 30, 67], [1400, 35, 71], [1420, 40, 74], [1440, 47, 78], [1460, 54, 82], [1480, 62, 86], [1500, 71, 89]]],
+  const s2Loops = [['a plagioclase', 'anorthite', [[1300, 14, 51], [1340, 21, 59], [1390, 32, 69], [1400, 35, 71], [1420, 40, 75], [1450, 50, 80], [1460, 54, 82], [1480, 62, 86], [1500, 71, 90]]],
     ['an olivine', 'forsterite', [[1480, 22, 51], [1540, 29, 60], [1600, 37, 68], [1630, 42, 72], [1660, 47, 76], [1690, 52, 79], [1720, 58, 83], [1750, 64, 86], [1780, 71, 89]]]];
 
   G['S2-03'] = function (r) {

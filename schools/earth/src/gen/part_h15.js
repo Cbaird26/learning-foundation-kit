@@ -8,7 +8,7 @@
   // had: when the clock started; events: the same, with an age; pair: an older thing and a younger one; end: a closing remark.
   const h15Clocks = [
     { iso: 'carbon-14', T: 5700, unit: 'years', dp: 0, near: 100, most: 5, ask: 'Answer in years, to the nearest 100 years.',
-      samples: ['A piece of charcoal from an old hearth', 'A log from the gravel of a river bank', 'A seed from the mud of a dry lake'], had: 'that it held when the plant was alive', names: ['Charcoal', 'Log', 'Seeds'],
+      samples: ['A piece of charcoal from an old hearth', 'A log from the gravel of a river bank', 'A seed from the peat of a bog'], had: 'that it held when the plant was alive', names: ['Charcoal', 'Log', 'Seeds'],
       events: [['A landslide buried a forest {t} ago.', 'the carbon-14 that the trees held then'], ['A cooking fire in a cave went out {t} ago.', 'the carbon-14 that its wood held then']],
       pair: ['Two layers of charcoal lie in the floor of a cave. The lower one holds {p}% of the carbon-14 that living wood has, and the upper one holds {q}%.', 'How much time passed between the two fires?', 'Less carbon-14 is left in the lower layer, as it should be, because lower layers are older.', 'lower layer', 'upper layer'],
       end: 'Carbon-14 works back to about 50,000 years. After that too little is left to measure.' },
@@ -123,10 +123,12 @@
   // places that wear away, for the comparison: [what the choice says, distance, its unit in mm, time in years, short name]
   const h15Places = [
     ['A field that lost {d} cm of soil in {t} years', [6, 16, 1], 10, [25, 75, 5], 'field'],
-    ['A sea cliff that moved back {d} m in {t} years', [3, 9, 1], 1000, [1300, 5200, 100], 'cliff'],
+    ['A sea cliff of hard granite that moved back {d} m in {t} years', [3, 9, 1], 1000, [1300, 5200, 100], 'cliff'],
     ['A valley floor that a glacier lowered {d} m in {t} years', [40, 95, 5], 1000, [13000, 42000, 1000], 'valley floor'],
     ['A rocky stream bed that was cut {d} cm deeper in {t} years', [60, 190, 10], 10, [300, 900, 50], 'stream bed']
   ];
+  // distances and times that the lesson and the project already use
+  const h15Used = function (d, t) { return [[600, 2], [320, 1.6], [36, 90], [24, 80]].some(function (p) { return p[0] === d && p[1] === t; }); };
   G['H15-07'] = function (r) {
     const kind = r.pick(['stream speed', 'erosion rate', 'time needed', 'worksheet', 'fastest']);
     if (kind === 'stream speed') {
@@ -143,12 +145,12 @@
       const start = r.step(6, 10.5, 0.25), h = r.step(2.5, 9.5, 0.25), d = roundTo(h * r.step(1.8, 6.8, 0.1), 1), v = d / h;
       return num({ prompt: 'A drifting buoy reports its position by satellite. It passes a bridge at ' + h15Hour(start) + ' and a ferry landing ' + fx(d, 1) + ' km downstream at ' + h15Hour(start + h) + ' on the same day. How fast did it drift, on average? Answer in kilometers per hour, to two decimal places.',
         answer: v, dp: 2, unit: 'km/h', hints: ['How many hours passed between the two times? Write the minutes as part of an hour.', 'Divide the distance by the hours.'],
-        why: 'From ' + h15Hour(start) + ' to ' + h15Hour(start + h) + ' is ' + String(h) + ' hours, and ' + tex(fx(d, 1) + '/' + String(h) + ' = ' + fx(v, 2)) + ' km/h. ' + (v < 4.3 ? 'A person walks faster than that, at about 5 km/h.' : v < 5.8 ? 'That is about as fast as a person walks.' : 'That is a little faster than a person walks, which is about 5 km/h.'),
+        why: 'From ' + h15Hour(start) + ' to ' + h15Hour(start + h) + ' is ' + String(h) + ' hours, and ' + tex(fx(d, 1) + '/' + String(h) + ' = ' + fx(v, 2)) + ' km/h. ' + (v < 4.3 ? 'A person walks faster than that, at about 5 km/h.' : v < 5.8 ? 'That is about as fast as a person walks.' : 'A person walks a little more slowly than that, at about 5 km/h.'),
         meta: { kind: kind, py: fx(d, 1) + ' / (' + Math.round(h * 60) + ' / 60)' } });
     }
     if (kind === 'erosion rate') {
       const w = r.pick(h15Worn), d = r.step.apply(null, w.d), t = r.step.apply(null, w.t), v = d / t * w.f;
-      if (v < w.lo || v > w.hi) again();
+      if (v < w.lo || v > w.hi || h15Used(d, t)) again();
       return num({ prompt: w.say(d, t) + ' How fast is that, on average? ' + w.ask, answer: v, dp: w.dp, unit: w.unit, hints: ['An average speed is a distance divided by the time it took.', w.turn],
         why: tex(w.sum(d, t) + ' = ' + fx(v, w.dp)) + ' ' + w.unit + '. ' + w.end, meta: { kind: kind, py: '1 / (' + t + ' / (' + d + ' * ' + w.f + '))' } });
     }
@@ -156,7 +158,7 @@
       const scene = r.pick(['cliff', 'cliff', 'mud', 'gorge']);
       if (scene === 'cliff') {
         const T = r.pick([40, 50, 60, 80, 90, 100, 120]), v = r.step(0.15, 0.9, 0.05), back = roundTo(v * T, 6), x = r.int(14, 85), t = x / v, thing = r.pick(['A lighthouse', 'A coast road', 'The nearest house']);
-        if (back !== Math.round(back) || t < 20 || t > 260) again();
+        if (back !== Math.round(back) || t < 20 || t > 260 || h15Used(back, T)) again();
         return num({ prompt: 'Old maps show that the edge of a sea cliff has moved back ' + back + ' m in the last ' + T + ' years. ' + thing + ' is now ' + x + ' m from the edge. If the cliff keeps the same average speed, in how many years will the edge get there? Answer to the nearest whole number of years.'.replace('nearest whole number of years', 'nearest whole year'),
           answer: t, dp: 0, unit: 'years', hints: ['First find how far the cliff moves back in one year.', 'Then divide the distance that is left by that speed.'],
           why: 'The edge moves back ' + tex(back + '/' + T + ' = ' + fx(v, 2)) + ' m a year, and ' + tex(x + '/' + fx(v, 2) + ' = ' + fx(t, 0)) + ' years. It is only an average, and one bad storm could bring the edge there much sooner.',
@@ -183,7 +185,7 @@
       const rows = names.map(function (name, i) {
         // a time that no other river has, for a gorge 100 to 1,600 m deep and of its own depth
         const v = speeds[i], fit = [0.5, 0.8, 1.2, 1.5, 2, 2.4, 2.5, 3, 3.5, 4, 5, 6].filter(function (x) {
-          return 1000 * v * x >= 100 && 1000 * v * x <= 1600 && !all.some(function (a) { return a.t === x || a.d === roundTo(1000 * v * x, 6); });
+          return 1000 * v * x >= 100 && 1000 * v * x <= 1600 && !h15Used(roundTo(1000 * v * x, 6), x) && !all.some(function (a) { return a.t === x || a.d === roundTo(1000 * v * x, 6); });
         });
         if (!fit.length) again();
         const t = r.pick(fit), d = roundTo(1000 * v * t, 6);
@@ -232,11 +234,11 @@
     const E = r.step(36, 44, 0.1), p = r.step(1.6, 3.3, 0.1);          // billion tonnes of carbon dioxide emitted in a year, and the rise in ppm
     if (kind === 'share that stayed') {
       const how = r.pick(['gas', 'carbon', 'mixed']), C = roundTo(E * 12 / 44, 1), s = how === 'gas' ? 100 * 7.8 * p / E : how === 'carbon' ? 100 * 2.12 * p / C : 100 * 2.12 * 44 / 12 * p / E;
-      if (s < 32 || s > 68) again();
+      if (s < 32 || s > 68 || (E === 39.6 && p === 2.3) || (E === 41 && p === 2.5)) again();      // the two pairs of the lesson
       const start = 'Suppose that in one year people put ' + (how === 'carbon' ? fx(C, 1) + ' billion tonnes of carbon' : fx(E, 1) + ' billion tonnes of carbon dioxide') + ' into the air' + (how === 'carbon' ? ' as carbon dioxide' : '') + ', and the amount in the air goes up by ' + fx(p, 1) + ' ppm. ';
       const fact = how === 'gas' ? 'Each ppm of carbon dioxide in the air weighs 7.8 billion tonnes. ' : 'Each ppm of carbon dioxide in the air holds 2.12 billion tonnes of carbon' + (how === 'mixed' ? ', and 12 tonnes of carbon make 44 tonnes of carbon dioxide. ' : '. ');
       const up = how === 'gas' ? 7.8 * p : how === 'carbon' ? 2.12 * p : 2.12 * 44 / 12 * p, sum = how === 'gas' ? fx(p, 1) + ' \\times 7.8' : how === 'carbon' ? fx(p, 1) + ' \\times 2.12' : fx(p, 1) + ' \\times 2.12 \\times \\dfrac{44}{12}';
-      return num({ prompt: start + fact + 'What percent of that year\'s emissions stayed in the air? Answer to the nearest whole percent.', answer: s, dp: 0, unit: '%',
+      return num({ prompt: start + fact + 'What percent of that year\'s emissions stayed in the air? Answer to the nearest whole percent.', answer: s, dp: 0, tol: 1, unit: '%',
         hints: ['First turn the rise in ppm into billions of tonnes.', how === 'mixed' ? 'Carbon must be compared with carbon, or carbon dioxide with carbon dioxide. Convert one of the two.' : 'Then divide what the air gained by what was emitted.'],
         why: 'The air gained ' + tex(sum + ' = ' + roundTo(up, 3)) + ' billion tonnes' + (how === 'mixed' ? ' of carbon dioxide' : '') + ', and ' + tex(roundTo(up, 3) + '/' + fx(how === 'carbon' ? C : E, 1) + ' = ' + fx(s, 0) + '\\%') + '. ' +
           (s > 55 ? 'That is more than usual: the land and the sea took up less than half.' : s < 42 ? 'That is less than usual: the land and the sea took up well over half.' : 'Plants, soils and the sea took up the rest. The measured average for 2016 to 2025 was about 48%.'),
@@ -245,8 +247,8 @@
     if (kind === 'rise in the air') {
       const e = r.step(14, 44, 0.5), s = r.int(40, 56), stay = roundTo(e * s / 100, 3), up = stay / 7.8;
       return num({ prompt: 'Suppose that in some year people put ' + fx(e, 1) + ' billion tonnes of carbon dioxide into the air and that ' + s + '% of it stays there. Each ppm of carbon dioxide in the air weighs 7.8 billion tonnes. By how many ppm does the amount in the air go up that year? Answer to two decimal places.',
-        answer: up, dp: 2, unit: 'ppm', hints: ['How many billion tonnes stay in the air?', 'Divide that by the weight of one ppm.'],
-        why: tex(fx(e, 1) + ' \\times ' + fx(s / 100, 2) + ' = ' + stay) + ' billion tonnes stay, and ' + tex(stay + '/7.8 = ' + fx(up, 2)) + ' ppm. ' + (e < 33 ? 'Emissions this low would be a large cut from those of 2025, and the amount in the air would still go up, only more slowly.' : 'While part of every year\'s emissions stays, the amount in the air goes on rising, even in a year when emissions fall a little.'),
+        answer: up, dp: 2, tol: 0.01, unit: 'ppm', hints: ['How many billion tonnes stay in the air?', 'Divide that by the weight of one ppm.'],
+        why: tex(fx(e, 1) + ' \\times ' + fx(s / 100, 2) + ' = ' + stay) + ' billion tonnes stay, and ' + tex(stay + '/7.8 = ' + fx(up, 2)) + ' ppm. ' + (e < 33 ? 'People emitted this little some decades ago, and the amount in the air went up then too, only more slowly than today.' : 'While part of every year\'s emissions stays, the amount in the air goes on rising, even in a year when emissions fall a little.'),
         meta: { kind: kind, py: fx(e, 1) + ' / 7.8 - ' + fx(e, 1) + ' * ' + (100 - s) + ' / 780' } });
     }
     if (kind === 'budget') {

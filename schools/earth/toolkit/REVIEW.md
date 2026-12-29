@@ -112,6 +112,7 @@ When all thirteen files are done, run, in this order:
     python3 tests/curve_hit_audit.py CODE    ("click the curve": is every part of the right curve clickable?)
     python3 tests/figure_reuse_audit.py CODE (a clickable drawing that is the article's own figure again: fair for a standard
                                               chart with a new point on it, not for a picture that the article has explained)
+    python3 tests/answer_length_audit.py CODE   (a model answer longer than its prompt allows: shorten it or raise the number)
     python3 tests/expr_reuse_audit.py CODE   (a formula to derive that already stands higher up in the lesson)
     python3 toolkit/mutate.py CODE           (every course with a code item: wrong programs that its tests let pass)
 
