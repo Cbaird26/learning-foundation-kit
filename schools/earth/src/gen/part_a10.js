@@ -148,15 +148,22 @@
           'The ' + n[1] + ' stormy days bring ' + fx(100 * roundTo(sum[1], 0) / all, 0) + '% of the uptake. A month of steady wind at the mean speed, ' + fx(V1, 1) + ' m/s, would bring only ' + fx(0.251 * V1 * V1 * 0.24 * 1.025 * dC * month, 0) + ' mmol/m² in place of ' + all + '.',
         meta: { kind: kind, py: '[v for u, n in ((' + U[0] + ', ' + n[0] + '), (' + U[1] + ', ' + n[1] + ')) for k in [0.251 * u ** 2] for v in (k, 0.246 * k * ' + dC + ', n * 0.246 * k * ' + dC + ')]' } });
     }
-    // [wind in m/s, µatm in the water]: the right patch first; then the one farthest from balance, the one with the strongest wind or the second strongest, and one that gives gas off
-    const storm = r.int(0, 1) === 1, P = storm ? [[r.int(14, 17), r.step(362, 384, 2)], [r.int(3, 6), r.step(270, 320, 5)], [r.int(9, 11), r.step(340, 362, 2)], [r.int(14, 17), r.step(465, 540, 5)]] : [[r.int(10, 13), r.step(340, 372, 2)], [r.int(3, 5), r.step(270, 320, 5)], [r.int(14, 17), r.step(406, 415, 1)], [r.int(11, 15), r.step(465, 540, 5)]];
-    const g = P.map(function (p) { return p[0] * p[0] * (420 - p[1]); });
-    if (g[1] > 0.75 * g[0] || g[2] > 0.75 * g[0] || P[3][0] === P[0][0] || (storm && P[3][0] < P[0][0])) again();
+    // [wind in m/s, µatm in the water], one patch with more than the air, drawn until one takes up clearly more than the others. The shortcuts are the strongest wind and the lowest
+    // partial pressure: each names the right patch in a quarter of the draws
+    const g = function (p) { return p[0] * p[0] * (420 - p[1]); }, rules = [function (p) { return p[0]; }, function (p) { return -p[1]; }], want = r.int(0, 3);
+    let P = null;
+    for (let n = 0; n < 500 && !P; n++) {
+      const c = [0, 1, 2, 3].map(function (i) { return [r.int(3, 17), i ? r.step(270, 410, 2) : r.step(436, 540, 2)]; }).sort(function (a, b) { return g(b) - g(a); });
+      const fits = rules.every(function (f, i) { const v = c.map(f), top = Math.max.apply(null, v); return v.indexOf(top) === v.lastIndexOf(top) && (v[0] === top) === (i === want); });
+      if (fits && g(c[1]) < 0.75 * g(c[0]) && new Set(c.map(function (p) { return p[1]; })).size === 4) P = c;
+    }
+    if (!P) again();
     const say = function (p) { return 'Wind of ' + p[0] + ' m/s, ' + p[1] + ' µatm in the water'; };
     return mc(r, { prompt: 'Four patches of the sea have the same temperature. The partial pressure of ' + a10Co2 + ' in the air above them is 420 µatm, and the transfer velocity grows with the square of the wind speed. The choices give the wind and the partial pressure in the surface water. Which patch takes up the most ' + a10Co2 + ' from the air through each square meter?',
       right: say(P[0]), wrong: P.slice(1).map(say),
       hints: ['Two things count: how far the water is from balance, and in which direction, and how fast the wind lets the gas through.', 'The uptake goes with ' + tex('U^2\\,(420 - p)') + ', with ' + tex('p') + ' the partial pressure in the water in µatm.'],
-      why: 'The product ' + tex('U^2\\,(420 - p)') + ' is ' + tex(P[0][0] + '^2 \\times ' + (420 - P[0][1]) + ' = ' + a10M(g[0])) + ' for the patch with ' + P[0][1] + ' µatm. The patch farthest below balance reaches only ' + a10N(g[1]) + ', because its wind is weak, and the one with ' + P[2][1] + ' µatm ' + a10N(g[2]) + '. Where the water stands at ' + P[3][1] + ' µatm the gas goes the other way, into the air' + (P[3][0] > Math.max(P[0][0], P[2][0]) ? ', however strong the wind.' : '.'),
+      why: 'The product ' + tex('U^2\\,(420 - p)') + ' is ' + tex(P[0][0] + '^2 \\times ' + (420 - P[0][1]) + ' = ' + a10M(g(P[0]))) + ' for the patch with ' + P[0][1] + ' µatm, and ' + a10N(g(P[1])) + ' and ' + a10N(g(P[2])) + ' for those with ' + P[1][1] + ' and ' + P[2][1] + ' µatm. ' +
+        ['Here the strongest wind wins, although another patch lies farther below balance.', 'Here the patch farthest below balance wins, although the wind is stronger elsewhere.', 'It has neither the strongest wind nor the lowest partial pressure.', 'It has neither the strongest wind nor the lowest partial pressure.'][want] + ' Where the water stands at ' + P[3][1] + ' µatm, more than in the air, the gas goes the other way.',
       meta: { kind: kind } });
   };
 

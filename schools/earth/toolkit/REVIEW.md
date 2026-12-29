@@ -106,6 +106,8 @@ When all thirteen files are done, run, in this order:
     python3 tests/traps_audit.py CODE        (a tolerance that accepts the mistake the solution warns about; read each hit)
     python3 tests/sounding_audit.py CODE     (soundings no atmosphere can have)
     python3 tests/equality_audit.py CODE     (a printed sum whose left side does not give its right side)
+    python3 tests/terms_audit.py CODE        (standard words of the subject that the course never uses: add the names that
+                                              belong to its weeks where the idea is taught, in bold, with a clause that explains them)
     python3 toolkit/mutate.py CODE           (courses with programming: rules that no test checks)
 
 The validator must report 0 errors and 0 warnings and the audits nothing that stands. Then append one line to

@@ -81,7 +81,7 @@
         meta: { kind: kind, py: 'earth.darcy(' + K + ', (' + h1 + ' - ' + h2 + ') / ' + L + ', ' + b + ' * ' + W + ')' } });
     }
     const v = K * i / n;
-    return num({ prompt: r.pick(['In a buried valley', 'Under a river terrace']) + ', two wells in line with the flow of an aquifer of ' + a[0] + ' stand ' + L + ' m apart and have heads of ' + fx(h1, 2) + ' m and ' + fx(h2, 2) + ' m. The aquifer has a hydraulic conductivity of ' + K + ' m/day and a porosity of ' + fx(n, 2) + '. How far does the groundwater itself travel in a year of 365 days? Answer in meters to three significant figures.',
+    return num({ prompt: r.pick(['In a buried valley', 'Under a river terrace']) + ', two wells in line with the flow of an aquifer of ' + a[0] + ' stand ' + L + ' m apart and have heads of ' + fx(h1, 2) + ' m and ' + fx(h2, 2) + ' m. The aquifer has a hydraulic conductivity of ' + K + ' m/day and an effective porosity of ' + fx(n, 2) + '. How far does the groundwater itself travel in a year of 365 days? Answer in meters to three significant figures.',
       answer: 365 * v, sf: 3, unit: 'm', hints: ["Darcy's law spreads the flow over the whole section, grains and all, but the water moves only through the pores.", 'The speed of the water is ' + tex('v = Ki/n') + '.'],
       why: slope + ', so ' + tex('v = \\dfrac{' + K + ' \\times ' + (i < 0.001 ? fx(i, 6) : sg(i, 3)) + '}{' + fx(n, 2) + '} = ' + sg(v, 3)) + ' m/day, and in 365 days the water goes ' + s9S(365 * v, 3) + ' m. Without the porosity the answer would be ' + s9S(365 * v * n, 3) + ' m, which is the Darcy flux and not the speed of the water.',
       meta: { kind: kind, py: '365 * earth.seepage_velocity(' + K + ', (' + h1 + ' - ' + h2 + ') / ' + L + ', ' + n + ')' } });
@@ -100,7 +100,7 @@
       return mc(r, { prompt: 'A borehole finds ' + thick + ' m of ' + s.name + ' with a single seam of clay ' + fx(seam, 1) + ' m thick in it. The sand has a hydraulic conductivity of ' + s.K + ' m/day and the clay ' + String(Kc) + ' m/day. How does the conductivity of the whole, sand and clay together, compare with that of the sand alone?',
         right: say(down, times(f)), wrong: [say(times(f), down), say(down, down), say(down, times(s.K / Kc))],
         hints: ['Along the layers the water can keep to the sand. Going down it must cross the clay.', 'Along the layers take the mean weighted by thickness. Across them divide the whole thickness by the sum of ' + tex('b/K') + '.'],
-        why: 'Along the layers ' + tex('K = \\dfrac{' + s.K + ' \\times ' + thick + ' + ' + String(Kc) + ' \\times ' + fx(seam, 1) + '}{' + fx(B, 1) + '} = ' + sg((s.K * thick + Kc * seam) / B, 3)) + ' m/day, and across them ' + tex('K = \\dfrac{' + fx(B, 1) + '}{' + thick + '/' + s.K + ' + ' + fx(seam, 1) + '/' + String(Kc) + '} = ' + (s.K / f < 0.001 ? tsg(s.K / f, 3) : sg(s.K / f, 3))) +
+        why: 'Along the layers ' + tex('K_\\mathrm{h} = \\dfrac{' + s.K + ' \\times ' + thick + ' + ' + String(Kc) + ' \\times ' + fx(seam, 1) + '}{' + fx(B, 1) + '} = ' + sg((s.K * thick + Kc * seam) / B, 3)) + ' m/day, and across them ' + tex('K_\\mathrm{v} = \\dfrac{' + fx(B, 1) + '}{' + thick + '/' + s.K + ' + ' + fx(seam, 1) + '/' + String(Kc) + '} = ' + (s.K / f < 0.001 ? tsg(s.K / f, 3) : sg(s.K / f, 3))) +
           ' m/day. A seam that hardly matters to a well can all but stop water from seeping down.',
         meta: { kind: kind } });
     }
@@ -130,14 +130,14 @@
       if (share < 50) again();
       return num({ prompt: where + 'What single hydraulic conductivity would carry the same flow along the layers? Answer in m/day to three significant figures.',
         answer: k, sf: 3, unit: 'm/day', hints: ['Along the layers the flows add up, and a thick layer counts for more than a thin one.', 'Take the mean of the conductivities weighted by thickness.'],
-        why: tex('K = \\dfrac{' + beds.map(function (x) { return x.K + ' \\times ' + fx(x.b, 1); }).join(' + ') + '}{' + fx(B, 1) + '} = ' + s9Sm(k, 3)) + ' m/day. The ' + beds[most].name + (share > 99.4 ? ' carries almost all of the flow.' : ' alone carries ' + fx(share, 0) + '% of the flow.'),
+        why: tex('K_\\mathrm{h} = \\dfrac{' + beds.map(function (x) { return x.K + ' \\times ' + fx(x.b, 1); }).join(' + ') + '}{' + fx(B, 1) + '} = ' + s9Sm(k, 3)) + ' m/day. The ' + beds[most].name + (share > 99.4 ? ' carries almost all of the flow.' : ' alone carries ' + fx(share, 0) + '% of the flow.'),
         meta: { kind: kind, py: 'earth.effective_conductivity([' + beds.map(function (x) { return x.K; }).join(', ') + '], [' + beds.map(function (x) { return x.b; }).join(', ') + '])' } });
     }
     const k = B / sum(bK), lost = Math.max.apply(null, dh);
     if (lost < 50) again();
-    return num({ prompt: where + r.pick(['Rainwater seeps straight down through all three.', 'Water leaks straight down through all three toward a deeper aquifer.']) + ' What single hydraulic conductivity describes this flow? Answer in m/day to three significant figures.',
+    return num({ prompt: where + r.pick(['All three are full of water, and it seeps straight down through them.', 'All three are full of water, and it leaks straight down through them toward a deeper aquifer.']) + ' What single hydraulic conductivity describes this flow? Answer in m/day to three significant figures.',
       answer: k, sf: 3, unit: 'm/day', hints: ['The same water must cross every layer, one after the other, so the resistances add up.', 'A layer resists as ' + tex('b/K') + '. Divide the whole thickness by the sum of these.'],
-      why: tex('K = \\dfrac{' + fx(B, 1) + '}{' + beds.map(function (x) { return fx(x.b, 1) + '/' + x.K; }).join(' + ') + '} = ' + s9Sm(k, 3)) + ' m/day. The ' + beds[slow].name + ' is ' + fx(100 * beds[slow].b / B, 0) + '% of the thickness and takes ' + (lost > 99.4 ? 'almost all' : fx(lost, 0) + '%') + ' of the loss of head. A mean weighted by thickness would give ' + s9S(sum(Kb) / B, 3) + ' m/day.',
+      why: tex('K_\\mathrm{v} = \\dfrac{' + fx(B, 1) + '}{' + beds.map(function (x) { return fx(x.b, 1) + '/' + x.K; }).join(' + ') + '} = ' + s9Sm(k, 3)) + ' m/day. The ' + beds[slow].name + ' is ' + fx(100 * beds[slow].b / B, 0) + '% of the thickness and takes ' + (lost > 99.4 ? 'almost all' : fx(lost, 0) + '%') + ' of the loss of head. A mean weighted by thickness would give ' + s9S(sum(Kb) / B, 3) + ' m/day.',
       meta: { kind: kind, py: 'earth.effective_conductivity([' + beds.map(function (x) { return x.K; }).join(', ') + '], [' + beds.map(function (x) { return x.b; }).join(', ') + '], "across")' } });
   };
 
@@ -174,7 +174,7 @@
       const T = r.step.apply(null, w[1]), r1 = r.pick([8, 10, 12, 15, 18, 20]), r2 = r.pick([90, 120, 150, 180, 200, 240]), d = r.step(1.8, 6.4, 0.1), Q = 2 * Math.PI * T * d / Math.log(r2 / r1);
       return num({ prompt: w[0] + r1 + ' m away from it, ' + fx(d, 1) + ' m below the head in an observation well ' + r2 + ' m away. The aquifer is confined and has a transmissivity of ' + T + ' m²/day. How much must the well pump once the levels no longer change? Answer in m³/day to three significant figures.',
         answer: Q, sf: 3, unit: 'm³/day', hints: ['The flow is steady, so the same water crosses the circle through the near point and the circle through the far one.', 'Solve ' + law + ' for the pumping rate.'],
-        why: tex('Q = \\dfrac{2\\pi \\times ' + T + ' \\times ' + fx(d, 1) + '}{\\ln(' + r2 + '/' + r1 + ')} = \\dfrac{' + s9Sm(2 * Math.PI * T * d, 4) + '}{' + fx(Math.log(r2 / r1), 3) + '} = ' + s9Sm(Q, 3)) + ' m³/day, or about ' + s9S(s9Gpm(Q), 2) + ' gallons per minute. Holding the water twice as low would take twice the rate.',
+        why: tex('Q = \\dfrac{2\\pi \\times ' + T + ' \\times ' + fx(d, 1) + '}{\\ln(' + r2 + '/' + r1 + ')} = \\dfrac{' + s9Sm(2 * Math.PI * T * d, 4) + '}{' + fx(Math.log(r2 / r1), 3) + '} = ' + s9Sm(Q, 3)) + ' m³/day, or about ' + s9S(s9Gpm(Q), 2) + ' gallons per minute. Twice the difference in head would take twice the rate.',
         meta: { kind: kind, py: T + ' / earth.thiem_T(1, ' + r1 + ', 0, ' + r2 + ', ' + d + ')' } });
     }
     const T0 = r.step(100, 2200, 10), r1 = r.pick([8, 10, 12, 15, 20, 25, 30]);
@@ -248,18 +248,18 @@
     const s1 = roundTo(E().theis(Q, T0, S, d, t1 / 1440), 2), s2 = roundTo(E().theis(Q, T0, S, d, t2 / 1440), 2), per = (s2 - s1) / Math.log10(k);
     if (d * d * S / (4 * T0 * t1 / 1440) > 0.008 || s2 - s1 < 0.25 || t2 > 1440 || Q < 200 || Q > 6000) again();
     const test = r.pick(s9Wells) + ' pumps ' + s9N(Q) + ' m³/day from a confined aquifer. ', reads = 'In an observation well the drawdown is ' + fx(s1, 2) + ' m after ' + t1 + ' minutes and ' + fx(s2, 2) + ' m after ' + t2 + ' minutes, and plotted against the logarithm of time the readings between fall on a straight line. ';
-    const cycle = tex('\\Delta s = \\dfrac{' + fx(s2, 2) + ' - ' + fx(s1, 2) + '}{\\log_{10}(' + t2 + '/' + t1 + ')} = ' + sg(per, 3)) + ' m for each tenfold increase in time';
+    const cycle = tex('\\Delta s = \\dfrac{' + fx(s2, 2) + ' - ' + fx(s1, 2) + '}{\\log_{10}(' + t2 + '/' + t1 + ')} = ' + sg(per, 4)) + ' m for each tenfold increase in time';
     if (kind === 'transmissivity') {
-      const T = Math.log(10) * Q / (4 * Math.PI * per);
+      const T = 2.303 * Q / (4 * Math.PI * per);
       return num({ prompt: test + reads + 'What is the transmissivity of the aquifer? Answer in m²/day to three significant figures.',
         answer: T, sf: 3, unit: 'm²/day', hints: ['The slope of the line is what counts: the drawdown added over one log cycle, a tenfold increase in time.', tex('T = \\dfrac{2.303\\,Q}{4\\pi\\,\\Delta s}') + ', with ' + tex('\\Delta s') + ' for one log cycle.'],
-        why: cycle + ', and ' + tex('T = \\dfrac{2.303 \\times ' + s9T(Q) + '}{4\\pi \\times ' + sg(per, 3) + '} = ' + s9Sm(T, 3)) + ' m²/day. ' + (k === 10 ? 'The two times are a factor of ten apart, so the rise between them is that of one log cycle.' : 'The times are a factor of ' + k + ' apart, not ten, so the rise of ' + fx(s2 - s1, 2) + ' m between the readings is not that of one log cycle.'),
+        why: cycle + ', and ' + tex('T = \\dfrac{2.303 \\times ' + s9T(Q) + '}{4\\pi \\times ' + sg(per, 4) + '} = ' + s9Sm(T, 3)) + ' m²/day. ' + (k === 10 ? 'The two times are a factor of ten apart, so the rise between them is that of one log cycle.' : 'The times are a factor of ' + k + ' apart, not ten, so the rise of ' + fx(s2 - s1, 2) + ' m between the readings is not that of one log cycle.'),
         meta: { kind: kind, py: 'earth.cooper_jacob_T(' + Q + ', (' + s2 + ' - ' + s1 + ') * math.log(10) / math.log(' + t2 + ' / ' + t1 + '))' } });
     }
     const days = r.pick([5, 7, 10, 14, 20, 30, 60, 90]), t3 = days * 1440, s3 = s2 + per * Math.log10(t3 / t2);
     return num({ prompt: test + reads + 'If the line stays straight, what will the drawdown there be after ' + days + ' days of pumping? A day has 1,440 minutes. Answer in meters to two decimal places.',
       answer: s3, dp: 2, tol: 0.01, unit: 'm', hints: ['On this plot equal factors of time add equal amounts of drawdown.', 'Find the rise for one log cycle, then count the log cycles from the last reading: ' + tex('\\log_{10}(t_3/t_2)') + '.'],
-      why: cycle + '. ' + days + ' days are ' + s9N(t3) + ' minutes, and ' + tex(fx(s2, 2) + ' + ' + sg(per, 3) + ' \\times \\log_{10}(' + s9T(t3) + '/' + t2 + ') = ' + fx(s3, 2)) + ' m. If the spreading drawdown reaches a river the line will flatten, and if it reaches a wall of tight rock it will steepen.',
+      why: cycle + '. ' + days + ' days are ' + s9N(t3) + ' minutes, and ' + tex(fx(s2, 2) + ' + ' + sg(per, 4) + ' \\times \\log_{10}(' + s9T(t3) + '/' + t2 + ') = ' + fx(s3, 2)) + ' m. If the spreading drawdown reaches a river the line will flatten, and if it reaches a wall of tight rock it will steepen.',
       meta: { kind: kind, py: s1 + ' + (' + s2 + ' - ' + s1 + ') * math.log(' + t3 + ' / ' + t1 + ') / math.log(' + t2 + ' / ' + t1 + ')' } });
   };
 
@@ -275,12 +275,12 @@
       const first = pick3[Kd.indexOf(Math.min.apply(null, Kd))], last = pick3[Kd.indexOf(Math.max.apply(null, Kd))], cap = function (s) { return s[0].toUpperCase() + s.slice(1); };
       return tb({ prompt: 'Three substances leak from a tank at the same time into an aquifer of ' + g[0] + ' with a porosity of ' + fx(g[1], 2) + ' and a bulk density of ' + fx(g[2], 2) + ' g/cm³. The groundwater takes ' + years + ' years to travel from the tank to a well. Fill in the retardation factor of each substance and the years that the center of its plume takes to reach the well, all to one decimal place.',
         header: ['Substance', 'Distribution coefficient (mL/g)', 'Retardation factor', 'Travel time (years)'], rows: pick3.map(function (k, i) { return [cap(s9Solutes[k][0]), fx(Kd[i], 2), { v: R[i], dp: 1 }, { v: R[i] * years, dp: 1 }]; }),
-        hints: ['The part of a substance that clings to the grains stands still, so the plume lags behind the water by the retardation factor.', tex('R = 1 + \\dfrac{\\rho_b K_d}{n}') + ', and the plume takes ' + tex('R') + ' times as long as the water.'],
+        hints: ['The part of a substance that clings to the grains stands still, so the plume lags behind the water by the retardation factor.', tex('R = 1 + \\dfrac{\\rho_\\mathrm{b}K_\\mathrm{d}}{n}') + ', and the plume takes ' + tex('R') + ' times as long as the water.'],
         why: pick3.map(function (k, i) { return cap(s9Solutes[k][0]) + ': ' + tex('R = 1 + \\dfrac{' + fx(g[2], 2) + ' \\times ' + fx(Kd[i], 2) + '}{' + fx(g[1], 2) + '} = ' + fx(R[i], 1)) + ' and ' + tex(fx(R[i], 1) + ' \\times ' + years + ' = ' + fx(R[i] * years, 1)) + ' years.'; }).join(' ') + ' One leak reaches the well as separate plumes, ' + s9Solutes[first][0] + ' first and ' + s9Solutes[last][0] + ' last.',
         meta: { kind: kind, py: '[x for kd in (' + Kd.join(', ') + ') for x in (earth.retardation(kd, ' + g[2] + ', ' + g[1] + '), ' + years + ' * earth.retardation(kd, ' + g[2] + ', ' + g[1] + '))]' } });
     }
     const a = r.pick(s9Aquifers), n = r.step.apply(null, a[2]), rho = roundTo(2.65 * (1 - n), 2), c = r.pick(s9Solutes), kd = roundTo(c[1] * foc, 2), R = 1 + rho * kd / n, ground = 'a porosity of ' + fx(n, 2) + ' and a bulk density of ' + fx(rho, 2) + ' g/cm³';
-    const lawR = tex('R = 1 + \\dfrac{\\rho_b K_d}{n}');
+    const lawR = tex('R = 1 + \\dfrac{\\rho_\\mathrm{b}K_\\mathrm{d}}{n}');
     if (kind === 'two fronts') {
       const j = r.shuffle([0, 1, 2, 3, 4]).slice(0, 2).sort(), k1 = roundTo(s9Solutes[j[0]][1] * foc, 2), k2 = roundTo(s9Solutes[j[1]][1] * foc, 2), R1 = 1 + rho * k1 / n, R2 = 1 + rho * k2 / n, x = r.step(90, 420, 10), one = s9Solutes[j[0]][0], two = s9Solutes[j[1]][0];
       const vals = [x * R1 / R2, x * k1 / k2, x / R2, x].map(s9Two);
@@ -300,11 +300,11 @@
         meta: { kind: kind, py: 'earth.retardation(' + kd + ', ' + rho + ', ' + n + ')' } });
     }
     if (kind === 'field test') {
-      const days = r.step(60, 240, 10), xw = r.step(14, 60, 0.5), xs = roundTo(xw / R, 1), Rt = xw / xs, k = (Rt - 1) * n / rho, tracer = r.pick(['bromide', 'chloride']);
-      if (Rt < 1.25 || xs < 2) again();
+      const days = r.step(60, 720, 10), xw = roundTo(2 * days * r.step.apply(null, a[1]) * r.step.apply(null, a[3]) / n, 0) / 2, xs = roundTo(xw / R, 1), Rt = xw / xs, k = (Rt - 1) * n / rho, tracer = r.pick(['bromide', 'chloride']);
+      if (Rt < 1.25 || xs < 2 || xw < 8 || xw > 90) again();
       return num({ prompt: 'In a field test, ' + tracer + ' and ' + c[0] + ' are released together into an aquifer of ' + a[0] + '. The ' + tracer + ' moves with the water. After ' + days + ' days the center of the ' + tracer + ' has gone ' + fx(xw, 1) + ' m and the center of the ' + c[0] + ' ' + fx(xs, 1) + ' m. The aquifer has ' + ground + '. What is the distribution coefficient of ' + c[0] + ' there? Answer in mL/g to two significant figures.',
-        answer: k, sf: 2, unit: 'mL/g', hints: ['The two distances, covered in the same time, give the retardation factor.', 'Solve ' + lawR + ' for ' + tex('K_d') + '.'],
-        why: tex('R = ' + fx(xw, 1) + '/' + fx(xs, 1) + ' = ' + sg(Rt, 3)) + ', so ' + tex('K_d = \\dfrac{(R - 1)n}{\\rho_b} = \\dfrac{' + sg(Rt - 1, 3) + ' \\times ' + fx(n, 2) + '}{' + fx(rho, 2) + '} = ' + sg(k, 2)) + ' mL/g. Forgetting to take away the 1, which stands for the dissolved part, would give ' + sg(Rt * n / rho, 2) + ' mL/g.',
+        answer: k, sf: 2, unit: 'mL/g', hints: ['The two distances, covered in the same time, give the retardation factor.', 'Solve ' + lawR + ' for ' + tex('K_\\mathrm{d}') + '.'],
+        why: tex('R = ' + fx(xw, 1) + '/' + fx(xs, 1) + ' = ' + sg(Rt, 3)) + ', so ' + tex('K_\\mathrm{d} = \\dfrac{(R - 1)n}{\\rho_\\mathrm{b}} = \\dfrac{' + sg(Rt - 1, 3) + ' \\times ' + fx(n, 2) + '}{' + fx(rho, 2) + '} = ' + sg(k, 2)) + ' mL/g. Forgetting to take away the 1, which stands for the dissolved part, would give ' + sg(Rt * n / rho, 2) + ' mL/g.',
         meta: { kind: kind, py: 'earth.solve(lambda kd: earth.retardation(kd, ' + rho + ', ' + n + ') - ' + xw + ' / ' + xs + ', 0, 50)' } });
     }
     const K = r.step.apply(null, a[1]), i = r.step.apply(null, a[3]), x = r.step(60, 500, 10), v = K * i / n, t = x * R / v / 365;

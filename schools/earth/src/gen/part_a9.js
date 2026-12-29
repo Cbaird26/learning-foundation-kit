@@ -261,7 +261,8 @@
     }
     // lengths that real mistakes give: deep water, shallow water, one pass of the formula with L0 inside, the group speed times the period
     const T = r.step(7, 15, 1), L0 = 9.81 * T * T / (2 * Math.PI), h = r.int(Math.ceil(0.078 * L0), Math.floor(0.2 * L0)), L = a9Len(T, h);
-    const pool = r.shuffle([['the rule for deep water', L0], ['the rule for shallow water, ' + tex('T\\sqrt{gh}'), T * Math.sqrt(9.81 * h)], ['putting ' + tex('L_0') + ' for ' + tex('L') + ' on the right-hand side and stopping there', L0 * Math.tanh(2 * Math.PI * h / L0)], ['the group speed of deep water times the period', L0 / 2]]).slice(0, 3);
+    const x2 = 4 * Math.PI * h / L, short = r.int(1, 3), longer = [['the rule for deep water', L0], ['the rule for shallow water, ' + tex('T\\sqrt{gh}'), T * Math.sqrt(9.81 * h)]];
+    const pool = r.shuffle([['putting ' + tex('L_0') + ' for ' + tex('L') + ' on the right-hand side and stopping there', L0 * Math.tanh(2 * Math.PI * h / L0)], ['the group speed of deep water times the period', L0 / 2], ['the group speed at this depth times the period', L / 2 * (1 + x2 / Math.sinh(x2))]]).slice(0, short).concat(r.shuffle(longer).slice(0, 3 - short));
     const whole = function (x) { return Math.round(x); }, text = function (x) { return 'About ' + whole(x) + ' m'; };
     if (!spread([L].concat(pool.map(function (p) { return p[1]; })), 0.08)) again();
     a9Same(fx(roundTo(L0, 1) * Math.tanh(2 * Math.PI * h / whole(L)), 0), fx(L, 0));
@@ -340,17 +341,22 @@
         why: 'The crests run at ' + tex('\\dfrac{9.81 \\times ' + T + '}{2\\pi} = ' + sg(c0, 4)) + ' m/s out at sea and at ' + tex('\\sqrt{9.81 \\times ' + fx(h, 1) + '} = ' + sg(c2, 4)) + ' m/s here. So ' + tex('\\sin\\theta_2 = \\dfrac{' + sg(c2, 4) + '}{' + sg(c0, 4) + '} \\times \\sin ' + a0 + '^\\circ = ' + fx(s4, 4)) + ' and ' + tex('\\theta_2 = ' + fx(a2, 1) + '^\\circ') + '. That is why waves come up a beach almost parallel to it, wherever the wind that made them blew.',
         meta: { kind: kind, py: 'earth.snell(' + a0 + ', earth.wave_speed(' + T + ', 1e5) * 9.81 / earth.GRAVITY, math.sqrt(9.81 * ' + h + '))' } });
     }
-    // [km of ocean, its depth, km of shelf, its depth]: the right coast first; then the one with the shortest way (or, now and then, one like the usual right one), the one across the deepest ocean, the one with the narrowest shelf
-    const near = r.int(0, 2) === 0, mid = [r.step(550, 900, 10), r.step(4300, 5000, 100), r.step(12, 26, 1), r.step(100, 150, 5)];
-    const Q = (near ? [[r.step(160, 320, 10), r.step(2600, 3600, 100), r.step(30, 50, 1), r.step(85, 120, 5)], mid] : [mid, [r.step(160, 320, 10), r.step(2600, 3600, 100), r.step(100, 170, 5), r.step(45, 70, 5)]])
-      .concat([[r.step(1100, 1500, 10), r.step(5200, 5700, 100), r.step(12, 26, 1), r.step(100, 150, 5)], [r.step(650, 950, 10), r.step(1300, 2200, 100), r.step(4, 9, 1), r.step(100, 150, 5)]]);
-    const t = Q.map(function (q) { return (q[0] * 1000 / cs(q[1]) + q[2] * 1000 / cs(q[3])) / 60; });
-    if (t.slice(1).some(function (x) { return x < 1.15 * t[0]; }) || mid[0] >= Q[3][0] || (!near && Q[1][0] + Q[1][2] >= mid[0])) again();
-    const say = function (q) { return a9N(q[0]) + ' km of ocean ' + a9N(q[1]) + ' m deep, then ' + q[2] + ' km of shelf ' + q[3] + ' m deep'; }, mins = function (i) { return fx(t[i], 0) + ' minutes'; };
+    // [km of ocean, its depth, km of shelf, its depth], drawn until one coast is reached well before the others. The shortcuts are the shortest way, the deepest ocean and the narrowest shelf:
+    // one of them, or none, names the right coast, a quarter of the draws each
+    const time = function (q) { return (q[0] * 1000 / cs(q[1]) + q[2] * 1000 / cs(q[3])) / 60; }, rules = [function (q) { return -q[0] - q[2]; }, function (q) { return q[1]; }, function (q) { return -q[2]; }], want = r.int(0, 3);
+    let Q = null;
+    for (let n = 0; n < 500 && !Q; n++) {
+      const c = [0, 1, 2, 3].map(function () { return [r.step(180, 1400, 10), r.step(1600, 5600, 100), r.step(6, 170, 2), r.step(50, 150, 5)]; }).sort(function (a, b) { return time(a) - time(b); });
+      const fits = rules.every(function (f, i) { const v = c.map(f), top = Math.max.apply(null, v); return v.indexOf(top) === v.lastIndexOf(top) && (v[0] === top) === (i === want); });
+      if (fits && time(c[1]) > 1.15 * time(c[0]) && time(c[0]) > 12) Q = c;
+    }
+    if (!Q) again();
+    const t = Q.map(time), say = function (q) { return a9N(q[0]) + ' km of ocean ' + a9N(q[1]) + ' m deep, then ' + q[2] + ' km of shelf ' + q[3] + ' m deep'; };
+    a9Same(fx(roundTo(60 * t[0], 0) / 60, 0), fx(t[0], 0));
     return mc(r, { prompt: 'An earthquake under the sea sends a tsunami toward four coasts. The choices give what the wave has to cross on its way to each. Its speed is ' + tex('\\sqrt{gh}') + ' in water of the depth ' + tex('h') + '. Use ' + a9Grav + '. Which coast does it reach first?',
       right: say(Q[0]), wrong: Q.slice(1).map(say),
       hints: ['Neither the distance nor the depth settles it alone. Work out a time for each part of the way.', 'The time is the length in meters over ' + tex('\\sqrt{gh}') + ', for the ocean and for the shelf. A wide shelf can cost more time than an ocean.'],
-      why: 'Across ' + Q[0][0] + ' km of ocean and ' + Q[0][2] + ' km of shelf the wave needs ' + tex('\\dfrac{' + a9M(1000 * Q[0][0]) + '}{\\sqrt{9.81 \\times ' + a9M(Q[0][1]) + '}} + \\dfrac{' + a9M(1000 * Q[0][2]) + '}{\\sqrt{9.81 \\times ' + Q[0][3] + '}} = ' + a9M(60 * t[0])) + ' s, or ' + mins(0) + '. ' +
-        (near ? 'Here the shortest way is also the quickest, although its shelf is the widest. The others take ' + fx(t[1], 0) + ', ' + fx(t[2], 0) + ' and ' + mins(3) : 'The shortest way takes ' + mins(1) + ', because of its wide shelf, the way across the deepest ocean ' + mins(2) + ', and the way with the narrowest shelf ' + mins(3)) + '. On a coast that has been shaken hard or long, go to high ground at once and do not wait for a warning.',
+      why: 'Across ' + a9N(Q[0][0]) + ' km of ocean and ' + Q[0][2] + ' km of shelf the wave needs ' + tex('\\dfrac{' + a9M(1000 * Q[0][0]) + '}{\\sqrt{9.81 \\times ' + a9M(Q[0][1]) + '}} + \\dfrac{' + a9M(1000 * Q[0][2]) + '}{\\sqrt{9.81 \\times ' + Q[0][3] + '}} = ' + a9M(60 * t[0])) + ' s, or ' + fx(t[0], 0) + ' minutes. The others take ' + fx(t[1], 0) + ', ' + fx(t[2], 0) + ' and ' + fx(t[3], 0) + ' minutes. ' +
+        ['Here the shortest way is also the quickest, although another coast has a narrower shelf.', 'Here the way across the deepest ocean is the quickest, although it is not the shortest.', 'Here the way with the narrowest shelf is the quickest, although it is not the shortest.', 'It is neither the shortest way nor the one across the deepest ocean nor the one with the narrowest shelf.'][want] + ' On a coast that has been shaken hard or long, go to high ground at once and do not wait for a warning.',
       meta: { kind: kind } });
   };

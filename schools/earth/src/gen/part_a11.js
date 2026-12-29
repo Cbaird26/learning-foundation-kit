@@ -151,14 +151,19 @@
           'Clouds come ' + ['first', 'second', 'last'][ci] + ' here and add ' + fx(roundTo(st[ci].T, 2) - roundTo(ci ? st[ci - 1].T : T0, 2), 2) + ' °C. ' + (ci === 2 ? 'Switched on first, they would have added only ' + fx(roundTo(F / roundTo(3.2 - c, 2), 2) - roundTo(T0, 2), 2) : 'Switched on last, they would have added ' + fx(roundTo(st[2].T, 2) - roundTo(F / roundTo(st[2].lam + c, 2), 2), 2)) + ' °C: a feedback works on the warming that the others have already made.',
         meta: { kind: kind, py: '[v for l in (3.2 - ' + order[0][1] + ', 3.2 - ' + order[0][1] + ' - ' + order[1][1] + ', 3.2 - ' + order.map(function (q) { return q[1]; }).join(' - ') + ') for v in (l, 1 / (l / ' + F + '))]' } });
     }
-    const net = r.step(0.9, 1.5, 0.01), c = r.step(0.25, 0.75, 0.01), F = r.step(3.6, 4.2, 0.1), v = [F / (net + c), F / (net - c), F / net, F / 3.2];
-    if (net - c < 0.35 || v[1] > 9 || !spread(v, 0.12)) again();
-    a11Same(fx(F / roundTo(net + c, 2), 1), fx(v[0], 1));
+    // the report's sum with the clouds taken out, or with the clouds counted twice; w: [warming, the mistake that gives it]
+    const twice = r.int(0, 1) === 1, net = r.step(twice ? 1.05 : 0.9, 1.5, 0.01), c = twice ? r.step(0.2, 0.4, 0.01) : r.step(0.25, 0.75, 0.01), F = r.step(3.6, 4.2, 0.1), l = roundTo(twice ? net - c : net + c, 2), T = F / l;
+    if (net - c < 0.4 || (twice && net - 2 * c < 0.42)) again();
+    const flat = [['the sum of the report as it stands', F / net], ['the Planck response alone', F / 3.2]], pool = twice ? (r.int(0, 1) ? [['adding the doubled clouds to a sum that holds them once already', F / (net - 2 * c)], r.pick(flat), ['a slip in the sign', F / (net + c)]] : flat.concat([['a slip in the sign', F / (net + c)]]))
+      : (r.int(0, 2) ? [flat[0], flat[1], ['a slip in the sign', F / (net - c)]] : [flat[1], ['the Planck response and the clouds alone', F / (3.2 - c)], r.pick([flat[0], ['a slip in the sign', F / (net - c)]])]);
+    if (!spread([T].concat(pool.map(function (w) { return w[1]; })), 0.1)) again();
+    a11Same(fx(F / l, 1), fx(T, 1));
+    pool.sort(function (a, b) { return a[1] - b[1]; });
     const say = function (x) { return 'By about ' + fx(x, 1) + ' °C'; };
-    return mc(r, { prompt: 'A report on a climate model lists its feedbacks in ' + a11U + ', and it counts a feedback as positive when it adds to the warming: the Planck response is −3.20, clouds are +' + fx(c, 2) + ', and all feedbacks together are −' + fx(net, 2) + '. Doubled ' + tex('\\mathrm{CO_2}') + ' is a forcing of ' + fx(F, 1) + ' W/m². By how much would a doubling warm this model in the end if its clouds did not change?',
-      right: say(v[0]), wrong: [say(v[1]), say(v[2]), say(v[3])],
-      hints: ['The report uses the opposite sign from ' + tex('N = F - \\lambda T') + ', where ' + a11Lam + ' is positive when it holds the climate back. What is ' + a11Lam + ' with the clouds?', 'Take the clouds out of the sum. Does ' + a11Lam + ' get larger or smaller? Then ' + tex('T = F/\\lambda') + '.'],
-      why: 'With the clouds ' + tex('\\lambda = ' + fx(net, 2)) + '. They add to the warming, so without them ' + tex('\\lambda = ' + fx(net, 2) + ' + ' + fx(c, 2) + ' = ' + fx(net + c, 2)) + ' ' + a11U + ' and ' + tex('T = ' + fx(F, 1) + '/' + fx(net + c, 2) + ' = ' + fx(v[0], 1)) + ' °C, against ' + fx(v[2], 1) + ' °C with them. A slip in the sign would give ' + fx(v[1], 1) + ' °C, and taking out every feedback but the Planck response ' + fx(v[3], 1) + ' °C. The IPCC report of 2021 uses the same signs as this report: its best estimate for all feedbacks together is −1.16.',
+    return mc(r, { prompt: 'A report on a climate model lists its feedbacks in ' + a11U + ', and it counts a feedback as positive when it adds to the warming: the Planck response is −3.20, clouds are +' + fx(c, 2) + ', and all feedbacks together are −' + fx(net, 2) + '. Doubled ' + tex('\\mathrm{CO_2}') + ' is a forcing of ' + fx(F, 1) + ' W/m². By how much would a doubling warm this model in the end if ' + (twice ? 'its cloud feedback were twice as strong?' : 'its clouds did not change?'),
+      right: say(T), wrong: pool.map(function (w) { return say(w[1]); }),
+      hints: ['The report uses the opposite sign from ' + tex('N = F - \\lambda T') + ', where ' + a11Lam + ' is positive when it holds the climate back. What is ' + a11Lam + ' with the clouds as they are?', (twice ? 'The sum holds the clouds once already. Count them once more.' : 'Take the clouds out of the sum.') + ' Does ' + a11Lam + ' get larger or smaller? Then ' + tex('T = F/\\lambda') + '.'],
+      why: 'With the clouds as they are ' + tex('\\lambda = ' + fx(net, 2)) + ' ' + a11U + '. They add to the warming, so ' + (twice ? 'counting them once more lowers it: ' + tex('\\lambda = ' + fx(net, 2) + ' - ' + fx(c, 2) + ' = ' + fx(l, 2)) : 'without them it is larger: ' + tex('\\lambda = ' + fx(net, 2) + ' + ' + fx(c, 2) + ' = ' + fx(l, 2))) + ', and ' + tex('T = ' + fx(F, 1) + '/' + fx(l, 2) + ' = ' + fx(T, 1)) + ' °C. The other figures come from ' + pool.map(function (w) { return w[0] + ' (' + fx(w[1], 1) + ' °C)'; }).join(', ').replace(/, ([^,]*)$/, ' and $1') + '. The IPCC report of 2021 uses the same signs as this report: its best estimate for all feedbacks together is −1.16.',
       meta: { kind: kind } });
   };
 
@@ -220,13 +225,20 @@
         why: M.map(function (m) { return m.n + ': ' + tex(fx(F, 1) + '/' + fx(m.s, 2) + ' = ' + fx(m.T, 2)) + ' °C, ' + tex(fx(F, 1) + ' - ' + fx(m.l, 2) + ' \\times ' + fx(m.T, 2) + ' = ' + fx(m.N, 1)) + ' W/m² and ' + tex(fx(F, 1) + '/' + fx(m.l, 2) + ' = ' + fx(m.E, 2)) + ' °C. '; }).join('') + 'The two warm nearly alike in the first decades, but ' + M[lead].n + ' ends much warmer. Its larger heat flow into the ocean is the only early sign of that.',
         meta: { kind: kind, py: '[v for l, g in ((' + M.map(function (m) { return m.l + ', ' + m.g; }).join('), (') + ')) for v in (' + F + ' / (l + g), ' + F + ' / (1 + l / g), ' + F + ' / l)]' } });
     }
-    // the right model has the largest gamma beside its lambda; the others have the strongest forcing, the largest gamma, the smallest lambda
-    const f = function () { return r.step(3.4, 5.4, 0.1); }, Q = [[f(), r.step(0.9, 1.15, 0.05), r.step(0.8, 0.95, 0.05)], [r.step(6, 7.8, 0.1), r.step(1.2, 1.6, 0.05), r.step(0.55, 0.75, 0.05)], [f(), r.step(1.75, 2.05, 0.05), r.step(1, 1.15, 0.05)], [f(), r.step(0.7, 0.85, 0.05), r.step(0.3, 0.45, 0.05)]];
-    const share = Q.map(function (q) { return q[2] / (q[1] + q[2]); }), say = function (q) { return tex('F = ' + fx(q[0], 1)) + ' W/m², ' + tex('\\lambda = ' + fx(q[1], 2) + ',\\ \\gamma = ' + fx(q[2], 2)); };
-    if (share.slice(1).some(function (x) { return x > share[0] - 0.05; }) || Q[3][1] >= Q[0][1]) again();
+    // [F, lambda, gamma], drawn until one version has clearly the largest share. The shortcuts are the strongest forcing, the smallest lambda and the largest gamma:
+    // one of them, or none, names the right version, a quarter of the draws each
+    const share = function (q) { return q[2] / (q[1] + q[2]); }, rules = [function (q) { return q[0]; }, function (q) { return -q[1]; }, function (q) { return q[2]; }], want = r.int(0, 3);
+    let Q = null;
+    for (let n = 0; n < 500 && !Q; n++) {
+      const c = [0, 1, 2, 3].map(function () { return [r.step(3.4, 7.8, 0.1), r.step(0.7, 2.05, 0.05), r.step(0.3, 1.15, 0.05)]; }).sort(function (a, b) { return share(b) - share(a); });
+      const fits = rules.every(function (f, i) { const v = c.map(f), top = Math.max.apply(null, v); return v.indexOf(top) === v.lastIndexOf(top) && (v[0] === top) === (i === want); });
+      if (fits && share(c[1]) < share(c[0]) - 0.05) Q = c;
+    }
+    if (!Q) again();
+    const say = function (q) { return tex('F = ' + fx(q[0], 1)) + ' W/m², ' + tex('\\lambda = ' + fx(q[1], 2) + ',\\ \\gamma = ' + fx(q[2], 2)); };
     return mc(r, { prompt: a11Two + 'The choices give the forcing, which is switched on and held, and ' + a11Lam + ' and ' + a11Gam + ' in ' + a11U + ' for four versions of the model. After a few decades the surface pauses, while the deep ocean is still cold. In which version does the largest share of the final warming still lie ahead at that time?',
       right: say(Q[0]), wrong: Q.slice(1).map(say),
       hints: ['Write the warming at the pause and the final warming. What becomes of the forcing in their ratio?', 'The pause is at ' + tex('F/(\\lambda + \\gamma)') + ' and the end at ' + tex('F/\\lambda') + ', so the share still to come is ' + tex('\\dfrac{\\gamma}{\\lambda + \\gamma}') + '.'],
-      why: 'The forcing cancels, and the share still to come is ' + tex('\\dfrac{\\gamma}{\\lambda + \\gamma} = \\dfrac{' + fx(Q[0][2], 2) + '}{' + fx(Q[0][1] + Q[0][2], 2) + '} = ' + fx(share[0], 2)) + '. For the version with the strongest forcing it is ' + fx(share[1], 2) + ', for the one with the largest ' + a11Gam + ' ' + fx(share[2], 2) + ' and for the one with the smallest ' + a11Lam + ' ' + fx(share[3], 2) + '. What counts is ' + a11Gam + ' beside ' + a11Lam + ', not either of them alone.',
+      why: 'The forcing cancels, and the share still to come is ' + tex('\\dfrac{\\gamma}{\\lambda + \\gamma} = \\dfrac{' + fx(Q[0][2], 2) + '}{' + fx(Q[0][1] + Q[0][2], 2) + '} = ' + fx(share(Q[0]), 2)) + '. In the other versions it is ' + Q.slice(1).map(function (q) { return fx(share(q), 2); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + '. What counts is ' + a11Gam + ' beside ' + a11Lam + ', not either of them alone, and not the forcing.',
       meta: { kind: kind } });
   };
