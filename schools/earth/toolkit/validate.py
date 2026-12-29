@@ -651,7 +651,11 @@ def check_ngn(item, key, errs, warns, batch):
         if not 4 <= len(sp) <= 14: errs.append(f'{key}: highlight needs 4-14 selectable [[parts]] (has {len(sp)})')
         if not 1 <= len(ans) < max(2, len(sp)): errs.append(f'{key}: mark some, but not all, parts correct with [[*...]] (has {len(ans)} of {len(sp)})')
         if '[[' in pas or ']]' in pas: errs.append(f'{key}: an unmatched [[ or ]] is left in the passage')
-        if NEW_COURSE[0] and len(sp) >= 6 and all((k in ans) != (k + 1 in ans) for k in range(len(sp) - 1)): warns.append(f'{key}: the right and the wrong parts alternate all through the passage, which gives the answer away; change the order of some sentences')
+        run = top = 1
+        for k in range(len(sp) - 1):
+            run = run + 1 if (k in ans) != (k + 1 in ans) else 1
+            top = max(top, run)
+        if NEW_COURSE[0] and (top >= 7 or (top == len(sp) and top >= 6)): warns.append(f'{key}: the right and the wrong parts take turns through {top} parts of the passage, which gives the answer away; change the order of some sentences')
         batch['tex'].append({'key': f'{key} passage', 'text': re.sub('\u27e6(\\d+)\u27e7', lambda m: sp[int(m.group(1))] if int(m.group(1)) < len(sp) else '', pas)})
     elif t == 'order':
         en = item.get('entries', [])

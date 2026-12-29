@@ -58,7 +58,7 @@ ROUNDING = [
     (r'\bto (?:the nearest )?(\d+) decimal places?\b', None),     # the number is in the match
     # "to the nearest 0.01 g", "to the nearest 10 mg", "to the nearest 0.1": the step is the number itself, so the
     # equivalent number of decimal places is -log10(step) and `limit` recovers the step as 10 ** -dp.
-    (r'\bto the nearest (\d+(?:\.\d+)?)(?![\d.])', 'STEP'),
+    (r'\bto the nearest (\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?![\d.]*\d)', 'STEP'),
     # "to the nearest kJ/mol", "to the nearest whole kelvin", "to the nearest percent": one unit of whatever is named
     (r'\bto the nearest (?:whole )?(?!tenth|hundredth|thousandth|ten\b|hundred\b|thousand\b|million\b|whole|number|integer)[a-z°µμ%][\w/·°%⁻¹²³-]*', 0),
 ]
@@ -107,7 +107,7 @@ def roundings_asked(text):
     for rx, dp in ROUNDING:
         for m in re.finditer(rx, t):
             if dp == 'STEP':
-                step = float(m.group(1))
+                step = float(m.group(1).replace(',', ''))
                 if step <= 0:
                     continue
                 v = -math.log10(step)

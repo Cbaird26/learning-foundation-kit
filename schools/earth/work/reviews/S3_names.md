@@ -1,13 +1,12 @@
 # S3, Sedimentology and stratigraphy: the standard names
 
-Added December 29, 2026. Originals in /tmp/names_S3/orig. `terms_audit.py` before: 83 of 103 words found; after: 103 of 103.
+Added December 29, 2026. Originals in /tmp/names_S3/orig. `terms_audit.py`: 83 of 103 words found before, 103 of 103 after.
 
-**Added: 256 names in bold** (L01 19, L02 19, L03 28, L04 27, L05 23, L06 9, L07 21, L08 32, L09 20, L10 23, L11 18, L12 17), each explained where it stands. About
-three in four name something that the lesson already taught without its name (stoss and lee side, thalweg, avulsion, pseudomatrix, systems tract, Signor–Lipps effect); the
-others came with one or two new sentences (skewness and kurtosis, Hjulström diagram, Bingham plastic, trace fossils and ichnofacies, floatstone and rudstone, Folk's limestone
-names, ramp, barrier islands, contourites, graphic correlation, onlap and downlap, intracratonic basins). The longest article has 1,083 words by the validator's count.
-Two hundred lines or fewer changed in the items: names were worked into prompts, hints and solutions of every lesson. No key, check, tolerance, choice, drawing, exhibit or link changed
-(compared by script). The review guide of the project uses the names week by week.
+**225 names added, and 35 that stood in the text without being set off are now in bold where they are taught.** Most name something the lesson already explained (stoss and lee
+side, thalweg, avulsion, pseudomatrix, systems tract, Signor–Lipps effect). The rest came with a clause or one or two sentences: Goldich series, skewness and kurtosis, Bingham
+plastic, Hjulström diagram, Rouse number, trace fossils and ichnofacies, floatstone and rudstone, Folk's limestone names, ramp, barrier islands, flaser bedding, contourites, graphic
+correlation, onlap and downlap, intracratonic basins. The names are used in 94 lines of examples, prompts, hints and solutions, in every lesson, and in the review guide.
+The longest article has 1,084 words. Compared by script with the originals: no key, check, tolerance, choice, table cell, drawing, title or link differs. Validator 0 errors, 0 warnings; all audits clean.
 
 ## Words of the audit left out
 
@@ -15,17 +14,17 @@ None.
 
 ## Names considered and left out
 
-- Taught in another course of the path: oxbow, anastomosing river, bajada, ventifact, desert pavement, moraines and other glacial landforms (S5); lysocline, siliceous ooze and the
-  kinds of estuary (C4); fence diagram, isopach map (S12); coal rank, kerogen, maturation, water saturation (S11); overpressure (S4, S11); paleomagnetic detail such as detrital
-  and thermoremanent magnetism (S7); banded iron formation and cyclothems (C2).
-- Finer than a third-year course needs: lineage and abundance zones, architectural elements, reactivation surfaces, swaley cross-stratification, bindstone, framestone and
-  bafflestone, eogenesis and its companions, electrofacies.
+- Another course teaches them: oxbow, anastomosing river, bajada, ventifact, desert pavement, moraine and the other glacial landforms (S5); lysocline and siliceous ooze (C4); isopach map,
+  fence diagram (S12); kerogen, coal rank, water saturation (S11); detrital and thermoremanent magnetism (S7).
+- Finer than the course needs: lineage and abundance zones, architectural elements, reactivation surfaces, swaley cross-stratification, framestone, bindstone and bafflestone,
+  eogenesis and its companions, electrofacies.
 
-## Errors found
+## Errors fixed
 
-None that was certain.
+None found that was certain.
 
 ## Not certain
 
-- The Rouse number at which a grain "stays close to the bed" (above about 2.5) is the usual rule; books give 2.5 as the limit of bed load and slightly different steps below it.
-- The first name of L. F. Athy is not written out; the year of his paper is 1930.
+- L02: "above about 2.5" for the Rouse number of bed load is the usual rule; books differ in the steps below it, so only this one is given.
+- L02: the Hjulström diagram is described in words and has no picture. A drawing would help.
+- L12: Athy is given with his initials only.

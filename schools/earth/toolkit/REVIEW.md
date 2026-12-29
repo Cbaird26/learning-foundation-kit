@@ -108,7 +108,12 @@ When all thirteen files are done, run, in this order:
     python3 tests/equality_audit.py CODE     (a printed sum whose left side does not give its right side)
     python3 tests/terms_audit.py CODE        (standard words of the subject that the course never uses: add the names that
                                               belong to its weeks where the idea is taught, in bold, with a clause that explains them)
-    python3 toolkit/mutate.py CODE           (courses with programming: rules that no test checks)
+    python3 tests/hotspot_labels_audit.py CODE   (a click on printed words that does not count for the region they name)
+    python3 tests/curve_hit_audit.py CODE    ("click the curve": is every part of the right curve clickable?)
+    python3 tests/figure_reuse_audit.py CODE (a clickable drawing that is the article's own figure again: fair for a standard
+                                              chart with a new point on it, not for a picture that the article has explained)
+    python3 tests/expr_reuse_audit.py CODE   (a formula to derive that already stands higher up in the lesson)
+    python3 toolkit/mutate.py CODE           (every course with a code item: wrong programs that its tests let pass)
 
 The validator must report 0 errors and 0 warnings and the audits nothing that stands. Then append one line to
 `work/review_log.txt`, exactly: `echo "CODE reviewed: N fixes" >> /home/claude/earth/work/review_log.txt` (append only;

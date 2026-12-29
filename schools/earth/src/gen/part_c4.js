@@ -12,7 +12,7 @@
   G['C4-03'] = function (r) {
     const kind = r.pick(['density', 'equal density', 'salt stays', 'through the strait', 'three layers']);
     if (kind === 'density') {
-      const T = r.step(4, 18, 0.1), S = r.step(33, 37, 0.1), d = c4Rho(T, S), a = -0.17 * (T - 10), b = 0.78 * (S - 35);
+      const T = r.step(4, 16, 0.1), S = r.step(33, 37, 0.1), d = c4Rho(T, S), a = -0.17 * (T - 10), b = 0.78 * (S - 35);
       if (Math.abs(T - 10) < 0.6 || Math.abs(S - 35) < 0.25) again();
       return num({ prompt: r.pick(['A bucket of surface water', 'A bottle filled just below the surface']) + ' has a temperature of ' + fx(T, 1) + ' °C and a salinity of ' + fx(S, 1) + ' g/kg. ' + c4Line + 'What is its density? Answer in kg/m³, to two decimal places.',
         answer: d, dp: 2, unit: 'kg/m³', hints: ['Find the two differences first, from 10 °C and from 35 g/kg. Each may be negative.', 'Warmth makes water lighter and salt makes it heavier.'],
@@ -21,7 +21,7 @@
     }
     if (kind === 'equal density') {
       const T1 = r.step(5, 13, 0.1), S1 = r.step(34, 36, 0.1), S2 = roundTo(S1 + r.step(0.3, 1.4, 0.1) * (r.int(0, 2) ? 1 : -1), 1), T2 = T1 + 0.78 * (S2 - S1) / 0.17, salty = S2 > S1;
-      if (T2 < 2 || T2 > 19) again();
+      if (T2 < 4 || T2 > 16) again();          // the formula is good to 0.25 kg/m³ between 4 and 16 °C, as the lesson says
       return num({ prompt: 'A basin is filled with water of ' + fx(T1, 1) + ' °C and ' + fx(S1, 1) + ' g/kg. ' + (salty ? 'Saltier' : 'Fresher') + ' water, with ' + fx(S2, 1) + ' g/kg, flows in from the side. ' + c4Line + 'At what temperature would the ' + (salty ? 'saltier' : 'fresher') + ' water have just the same density as the water in the basin? Answer in degrees Celsius, to one decimal place.',
         answer: T2, dp: 1, unit: '°C', hints: ['How much density does the difference in salinity ' + (salty ? 'add' : 'take away') + '?', 'Each degree of warming takes away 0.17 kg/m³. How many degrees make up for the salt?'],
         why: 'The salt makes a difference of ' + tex('0.78 \\times ' + fx(Math.abs(S2 - S1), 1) + ' = ' + fx(0.78 * Math.abs(S2 - S1), 3)) + ' kg/m³, which is worth ' + tex(fx(0.78 * Math.abs(S2 - S1), 3) + '/0.17 = ' + fx(Math.abs(T2 - T1), 2)) + ' degrees. So ' + tex('T = ' + fx(T1, 1) + (salty ? ' + ' : ' - ') + fx(Math.abs(T2 - T1), 2) + ' = ' + fx(T2, 1)) + ' °C. If the ' + (salty ? 'saltier' : 'fresher') + ' water is colder than that it sinks under the water of the basin, and if it is warmer it spreads over the top.',
@@ -31,13 +31,14 @@
       const scene = r.pick(['lagoon', 'estuary', 'ice']);
       if (scene === 'lagoon') {
         const d1 = r.step(0.8, 3, 0.05), d2 = roundTo(d1 * r.step(0.35, 0.85, 0.01), 2), S = r.step(33, 38, 0.5), out = S * d1 / d2;
+        if (d1 - d2 > 0.9) again();             // a dry summer takes a centimeter a day at most
         return num({ prompt: 'A sandbar cuts off a lagoon from the sea. The lagoon is ' + fx(d1, 2) + ' m deep, has steep sides, and holds water with a salinity of ' + fx(S, 1) + ' g/kg. In a dry summer it shrinks to a depth of ' + fx(d2, 2) + ' m, and no water flows in or out. What is its salinity then? Ignore the small change in density. Answer in g/kg, to one decimal place.',
           answer: out, dp: 1, unit: 'g/kg', hints: ['Water leaves as vapor. What happens to the salt?', 'The depth times the salinity must stay the same.'],
           why: tex('\\dfrac{' + fx(S, 1) + ' \\times ' + fx(d1, 2) + '}{' + fx(d2, 2) + '} = ' + fx(out, 1)) + ' g/kg. All of the salt is still there, dissolved in less water.', meta: { kind: kind, py: S + ' / (' + d2 + ' / ' + d1 + ')' } });
       }
       if (scene === 'estuary') {
         const a = r.step(0.5, 6, 0.1), b = r.step(2, 14, 0.1), S = r.step(31, 36, 0.1), out = S * b / (a + b);
-        if (out < 9 || out > 32) again();
+        if (a > 0.5 * b || out > 32) again();   // a flood does not double the water of a bay
         return num({ prompt: 'After heavy rain a river pours ' + fx(a, 1) + ' million m³ of fresh water into a bay that holds ' + fx(b, 1) + ' million m³ of seawater with a salinity of ' + fx(S, 1) + ' g/kg. Take the river water as free of salt, and suppose that the two mix completely before any water leaves. What is the salinity of the mixture? Ignore the small difference in density. Answer in g/kg, to one decimal place.',
           answer: out, dp: 1, unit: 'g/kg', hints: ['The river adds water but no salt.', 'Spread the salt of the seawater through the whole volume.'],
           why: tex('\\dfrac{' + fx(b, 1) + ' \\times ' + fx(S, 1) + '}{' + fx(a, 1) + ' + ' + fx(b, 1) + '} = ' + fx(out, 1)) + ' g/kg. The salt is only that of the seawater, spread through more water. A plain average of 0 and ' + fx(S, 1) + ' would be right only for equal volumes.', meta: { kind: kind, py: S + ' * (1 - ' + a + ' / (' + a + ' + ' + b + '))' } });
@@ -50,26 +51,29 @@
     }
     if (kind === 'through the strait') {
       // a sea that loses water to the air (saltier water leaves below) or one that rivers fill (fresher water leaves at the top)
-      const dry = r.int(0, 1) === 1, Si = r.step(35.4, 36.8, 0.1), So = roundTo(dry ? Si + r.step(1.2, 4, 0.1) : Si - r.step(8, 19, 0.1), 1);
+      // a dry sea counts in million m³/s; the rivers of one sea bring less than the Amazon's 200,000 m³/s, so the second kind counts in m³/s
+      const dry = r.int(0, 1) === 1, Si = r.step(35.4, 36.8, 0.1), So = roundTo(dry ? Si + r.step(1.2, 4, 0.1) : Si - r.step(8, 19, 0.1), 1), unit = dry ? 'million m³/s' : 'm³/s';
+      const say = function (x, d) { return dry ? fx(x, d) : c4N(x); }, math = function (x, d) { return dry ? fx(x, d) : c4M(x); }, three = function (x) { return dry ? sg(x, 3) : c4Three(x); };
       const sea = dry ? 'An invented sea in a dry climate loses more water to the air than rain and rivers bring. Ocean water with a salinity of ' + fx(Si, 1) + ' g/kg flows in at the top of its strait, and water with ' + fx(So, 1) + ' g/kg flows out below. ' :
         'Large rivers bring an invented sea more water than it loses to the air. Water with a salinity of ' + fx(So, 1) + ' g/kg flows out at the top of its strait, and ocean water with ' + fx(Si, 1) + ' g/kg flows in below. ', steady = 'The amounts of water and of salt in the sea do not change over the years. ';
       if (r.int(0, 1)) {
-        const qi = dry ? r.step(0.4, 1.8, 0.05) : r.step(0.1, 0.5, 0.01), qo = qi * Si / So, net = Math.abs(qo - qi);
-        return num({ prompt: sea + 'The inflow from the ocean is ' + fx(qi, 2) + ' million m³/s. ' + steady + 'How large is the outflow? Answer in million m³/s, to three significant figures.', answer: qo, sf: 3, unit: 'million m³/s',
+        const qi = dry ? r.step(0.4, 1.8, 0.05) : r.step(15000, 90000, 1000), qo = qi * Si / So, net = Math.abs(qo - qi);
+        if (!dry && net > 1e5) again();
+        return num({ prompt: sea + 'The inflow from the ocean is ' + say(qi, 2) + ' ' + unit + '. ' + steady + 'How large is the outflow? Answer in ' + unit + ', to three significant figures.', answer: qo, sf: 3, unit: unit,
           hints: ['The salt that comes in must equal the salt that goes out.', 'The amount of salt goes with the flow times the salinity.'],
-          why: tex('\\dfrac{' + fx(qi, 2) + ' \\times ' + fx(Si, 1) + '}{' + fx(So, 1) + '} = ' + sg(qo, 3)) + ' million m³/s. The difference, ' + sg(net, 2) + ' million m³/s, is the water that ' + (dry ? 'the sea loses to the air beyond what rain and rivers bring.' : 'rivers and rain bring beyond what the sea loses to the air.'),
+          why: tex('\\dfrac{' + math(qi, 2) + ' \\times ' + fx(Si, 1) + '}{' + fx(So, 1) + '} = ' + three(qo)) + ' ' + unit + '. The difference, about ' + (dry ? sg(net, 2) : c4N(roundTo(net, -3))) + ' ' + unit + ', is the water that ' + (dry ? 'the sea loses to the air beyond what rain and rivers bring.' : 'rivers and rain bring beyond what the sea loses to the air.'),
           meta: { kind: kind, py: qi + ' / (' + So + ' / ' + Si + ')' } });
       }
-      const net = dry ? r.step(0.02, 0.09, 0.005) : r.step(0.05, 0.4, 0.01), qi = net * So / Math.abs(So - Si);
-      return num({ prompt: sea + (dry ? 'The net loss of water to the air is ' : 'The net gain of fresh water is ') + fx(net, 3).replace(/0$/, '') + ' million m³/s. ' + steady + 'How large must the inflow from the ocean be? Answer in million m³/s, to three significant figures.', answer: qi, sf: 3, unit: 'million m³/s',
+      const net = dry ? r.step(0.02, 0.09, 0.005) : r.step(8000, 90000, 1000), qi = net * So / Math.abs(So - Si);
+      return num({ prompt: sea + (dry ? 'The net loss of water to the air is ' : 'The net gain of fresh water is ') + say(net, 3) + ' ' + unit + '. ' + steady + 'How large must the inflow from the ocean be? Answer in ' + unit + ', to three significant figures.', answer: qi, sf: 3, unit: unit,
         hints: ['Write one balance for water and one for salt. The outflow is the inflow ' + (dry ? 'minus the net loss.' : 'plus the net gain.'), 'Flow times salinity must be the same for the inflow and the outflow.'],
-        why: 'With inflow ' + tex('Q') + ', the salt balance is ' + tex(fx(Si, 1) + '\\,Q = ' + fx(So, 1) + '\\,(Q ' + (dry ? '-' : '+') + ' ' + fx(net, 3).replace(/0$/, '') + ')') + ', so ' + tex('Q = \\dfrac{' + fx(So, 1) + ' \\times ' + fx(net, 3).replace(/0$/, '') + '}{' + (dry ? fx(So, 1) + ' - ' + fx(Si, 1) : fx(Si, 1) + ' - ' + fx(So, 1)) + '} = ' + sg(qi, 3)) + ' million m³/s. ' +
-          (dry ? 'That is ' + fx(qi / net, 0) + ' times the water that is lost, because the outflow is only a little saltier than the inflow and must be large to carry the salt away.' : 'The outflow is ' + sg(qi + net, 3) + ' million m³/s, larger than the inflow by the fresh water that the rivers bring.'),
+        why: 'With inflow ' + tex('Q') + ', the salt balance is ' + tex(fx(Si, 1) + '\\,Q = ' + fx(So, 1) + '\\,(Q ' + (dry ? '-' : '+') + ' ' + math(net, 3) + ')') + ', so ' + tex('Q = \\dfrac{' + fx(So, 1) + ' \\times ' + math(net, 3) + '}{' + (dry ? fx(So, 1) + ' - ' + fx(Si, 1) : fx(Si, 1) + ' - ' + fx(So, 1)) + '} = ' + three(qi)) + ' ' + unit + '. ' +
+          (dry ? 'That is ' + fx(qi / net, 0) + ' times the water that is lost, because the outflow is only a little saltier than the inflow and must be large to carry the salt away.' : 'The outflow is larger than that by the ' + c4N(net) + ' m³/s of fresh water that the rivers bring.'),
         meta: { kind: kind, py: net + ' / abs(1 - ' + Si + ' / ' + So + ')' } });
     }
-    const w = [0, 1, 2].map(function (i) { const T = r.step(3, 18, 0.1), S = r.step(33.2, 36.8, 0.1); return { name: 'Sample ' + (i + 1), T: T, S: S, d: c4Rho(T, S) }; });
+    const w = [0, 1, 2].map(function (i) { const T = r.step(4, 16, 0.1), S = r.step(33.2, 36.8, 0.1); return { name: 'Sample ' + (i + 1), T: T, S: S, d: c4Rho(T, S) }; });
     const byRho = w.slice().sort(function (a, b) { return a.d - b.d; }), rank = function (x) { return byRho.indexOf(x) + 1; }, salt = w.reduce(function (a, b) { return b.S > a.S ? b : a; }), cold = w.reduce(function (a, b) { return b.T < a.T ? b : a; });
-    if (byRho[1].d - byRho[0].d < 0.15 || byRho[2].d - byRho[1].d < 0.15 || salt === cold || w.some(function (x) { const u = 100 * x.d; return Math.abs(u - Math.floor(u) - 0.5) < 0.05; })) again();
+    if (byRho[1].d - byRho[0].d < 0.25 || byRho[2].d - byRho[1].d < 0.25 || salt === cold || w.some(function (x) { const u = 100 * x.d; return Math.abs(u - Math.floor(u) - 0.5) < 0.05; })) again();
     return tb({ prompt: 'Three samples of seawater are poured gently into a tall glass tank and settle in layers without mixing. ' + c4Line + 'Find the density of each sample to two decimal places, and number the layers from 1 at the top to 3 at the bottom.',
       header: ['Water', 'Temperature (°C)', 'Salinity (g/kg)', 'Density (kg/m³)', 'Layer'], rows: w.map(function (x) { return [x.name, fx(x.T, 1), fx(x.S, 1), { v: x.d, dp: 2 }, { v: rank(x), dp: 0, tol: 0.5 }]; }),
       hints: ['Put each temperature and salinity into the formula.', 'The lightest water ends up on top.'],
@@ -81,17 +85,17 @@
   G['C4-07'] = function (r) {
     const kind = r.pick(['deep water', 'period of a swell', 'tsunami', 'onto the shoal', 'fastest wave']), g = 9.81, tau = 2 * Math.PI;
     if (kind === 'deep water') {
-      const T = r.step(5, 19, 0.5), L = g * T * T / tau, c = g * T / tau, len = r.int(0, 1) === 1, ts = String(T);
+      const T = r.step(8, 19, 0.5), L = g * T * T / tau, c = g * T / tau, len = r.int(0, 1) === 1, ts = String(T);
       return num({ prompt: 'A swell with a period of ' + ts + ' s crosses the open ocean. ' + c4Deep + (len ? 'How far apart are its crests? Answer in meters, to three significant figures.' : 'How fast do its crests move? Answer in meters per second, to one decimal place.'),
         answer: len ? L : c, sf: len ? 3 : null, dp: len ? null : 1, unit: len ? 'm' : 'm/s', hints: ['In deep water the period alone sets the speed and the length of a wave.', len ? 'Square the period before you multiply.' : 'Longer periods mean faster waves.'],
         why: tex(len ? 'L = \\dfrac{9.81 \\times ' + ts + '^2}{2\\pi} = ' + c4Three(L) : 'c = \\dfrac{9.81 \\times ' + ts + '}{2\\pi} = ' + fx(c, 1)) + (len ? ' m. ' : ' m/s. ') + 'For this swell the sea counts as deep wherever there is more than ' + fx(L / 2, 0) + ' m of water.',
         meta: { kind: kind, py: len ? 'earth.wavelength(' + ts + ', 5000) * 9.81 / earth.GRAVITY' : 'earth.wave_speed(' + ts + ', 5000) * 9.81 / earth.GRAVITY' } });
     }
     if (kind === 'period of a swell') {
-      const L = r.int(45, 480), T = Math.sqrt(tau * L / g);
+      const L = r.int(100, 480), T = Math.sqrt(tau * L / g);          // from 8 s up: shorter waves are not swell
       return num({ prompt: r.pick(['A picture from a satellite shows', 'From an airplane a pilot sees']) + ' a swell in the open ocean with crests ' + L + ' m apart. Where the water is deeper than half a wavelength, ' + tex('L = \\dfrac{gT^2}{2\\pi}') + ', with ' + tex('g = 9.81\\ \\mathrm{m/s^2}') + '. What is the period of the swell? Answer in seconds, to one decimal place.',
         answer: T, dp: 1, unit: 's', hints: ['Solve the formula for ' + tex('T^2') + ' first.', 'Then take the square root.'],
-        why: tex('T = \\sqrt{\\dfrac{2\\pi \\times ' + L + '}{9.81}} = ' + fx(T, 1)) + ' s. ' + (T > 12 ? 'Periods this long come from large storms, often far away.' : T < 7 ? 'Periods this short belong to waves raised by winds nearby.' : 'A crest passes a fixed buoy once in that time, and the period stays the same all the way to the beach.'),
+        why: tex('T = \\sqrt{\\dfrac{2\\pi \\times ' + L + '}{9.81}} = ' + fx(T, 1)) + ' s. ' + (T > 12 ? 'Periods this long come from large storms, often far away.' : 'A crest passes a fixed buoy once in that time, and the period stays the same all the way to the beach.'),
         meta: { kind: kind, py: 'earth.solve(lambda T: earth.wavelength(T, 9000) * 9.81 / earth.GRAVITY - ' + L + ', 1, 40)' } });
     }
     if (kind === 'tsunami') {
@@ -120,7 +124,7 @@
         meta: { kind: kind, py: '[9.81 / math.tau * ' + ts + ', earth.wavelength(' + ts + ', 5000) * 9.81 / earth.GRAVITY, (9.81 * ' + h + ') ** 0.5, ' + ts + ' * (9.81 * ' + h + ') ** 0.5]' } });
     }
     // four waves: a long swell and a short one in deep water, a tsunami on a shelf, and the longest swell of all on a shoal
-    const T1 = r.step(12, 18, 1), T2 = r.step(5, 9, 1), T3 = T1 + r.int(1, 3), h1 = r.step(3000, 4500, 100), h2 = h1 + r.step(400, 1500, 100), hs = r.step(15, 110, 5), h3 = r.step(1.5, 4, 0.5);
+    const T1 = r.step(12, 18, 1), T2 = r.step(7, 10, 1), T3 = T1 + r.int(1, 3), h1 = r.step(3000, 4500, 100), h2 = h1 + r.step(400, 1500, 100), hs = r.step(15, 110, 5), h3 = r.step(1.5, 4, 0.5);
     const four = [{ t: 'A swell with a period of ' + T1 + ' s where the sea is ' + c4N(h1) + ' m deep', v: g * T1 / tau, s: 'c = \\dfrac{9.81 \\times ' + T1 + '}{2\\pi} = ' }, { t: 'A swell with a period of ' + T2 + ' s where the sea is ' + c4N(h2) + ' m deep', v: g * T2 / tau, s: 'c = \\dfrac{9.81 \\times ' + T2 + '}{2\\pi} = ' },
       { t: 'A tsunami with a period of 1,200 s where the sea is ' + hs + ' m deep', v: Math.sqrt(g * hs), s: 'c = \\sqrt{9.81 \\times ' + hs + '} = ' }, { t: 'A swell with a period of ' + T3 + ' s where the sea is ' + fx(h3, 1) + ' m deep', v: Math.sqrt(g * h3), s: 'c = \\sqrt{9.81 \\times ' + fx(h3, 1) + '} = ' }];
     const best = four.slice().sort(function (a, b) { return b.v - a.v; });
@@ -154,9 +158,9 @@
       const t1 = r.step(1, 11, 0.5), t2 = r.step(t1 + 3, 23.5, 0.5), rows = [t1, t2].map(function (t) { return { t: t, m: A * cos(t, P), s: B * cos(t - b0, Q) }; });
       const near = function (x) { const u = 100 * Math.abs(x); return Math.abs(u - Math.floor(u) - 0.5) < 0.06; };
       if (rows.some(function (q) { return near(q.m) || near(q.s) || roundTo(q.m, 2) + roundTo(q.s, 2) - roundTo(q.m + q.s, 2) > 0.004 || roundTo(q.m, 2) + roundTo(q.s, 2) - roundTo(q.m + q.s, 2) < -0.004 || Math.abs(q.s) < 0.02 || Math.abs(q.m) < 0.02; })) again();
-      return tb({ prompt: start + 'Fill in each part and the water level at the two times, in meters to two decimal places. Write heights below mean sea level as negative numbers.',
-        header: ['Time (h)', low(c4Parts.M2[0]) + ' (m)', low(c4Parts[two][0]) + ' (m)', 'Water level (m)'], rows: rows.map(function (q) { return [fx(q.t, 1), { v: q.m, dp: 2 }, { v: q.s, dp: 2 }, { v: roundTo(q.m, 2) + roundTo(q.s, 2), dp: 2, tol: 0.0101 }]; }),
-        hints: ['Set the calculator to degrees. A whole turn of 360° is one period.', 'The water level is the sum of the two parts.'],
+      return tb({ prompt: start + 'Fill in each part and the height of the water at the two times, in meters to two decimal places. Write heights below mean sea level as negative numbers.',
+        header: ['Time (h)', low(c4Parts.M2[0]) + ' (m)', low(c4Parts[two][0]) + ' (m)', 'Height of the water (m)'], rows: rows.map(function (q) { return [fx(q.t, 1), { v: q.m, dp: 2 }, { v: q.s, dp: 2 }, { v: roundTo(q.m, 2) + roundTo(q.s, 2), dp: 2, tol: 0.0101 }]; }),
+        hints: ['Set the calculator to degrees. A whole turn of 360° is one period.', 'The height of the water is the sum of the two parts.'],
         why: rows.map(function (q) { return 'At ' + fx(q.t, 1) + ' h: ' + tex(term(A, q.t, P) + ' = ' + fx(q.m, 2)) + ', ' + tex(term(B, q.t - b0, Q) + ' = ' + fx(q.s, 2)) + ' and ' + tex(fx(q.m, 2) + ' + ' + c4Neg(q.s, 2) + ' = ' + fx(q.m + q.s, 2)) + ' m.'; }).join(' ') + ' Real tide tables add up dozens of such parts, each with its own period.',
         meta: { kind: kind, py: '[' + rows.map(function (q) { const a = pyOne(A, q.t, P), b = pyOne(B, q.t + ' - ' + b0, Q); return a + ', ' + b + ', ' + a + ' + ' + b; }).join(', ') + ']' } });
     }
@@ -170,7 +174,7 @@
       if (a < 0.1) again();
       return num({ prompt: 'A tide table for a port gives a range of ' + fx(s1, 1) + ' m at spring tides and ' + fx(n1, 1) + ' m at neap tides. Suppose that only the main tides of the Moon and of the Sun matter there. At spring tides they are high together, and at neap tides one is high while the other is low. What is the amplitude of the ' + (sun ? 'Sun\'s' : 'Moon\'s') + ' tide? Answer in meters, to two decimal places.',
         answer: a, dp: 2, unit: 'm', hints: ['A range is twice an amplitude. Write one equation for the spring tides and one for the neap tides.', (sun ? 'Subtract' : 'Add') + ' the two equations.'],
-        why: 'With amplitudes ' + tex('M') + ' and ' + tex('S') + ', ' + tex('2(M + S) = ' + fx(s1, 1)) + ' and ' + tex('2(M - S) = ' + fx(n1, 1)) + '. ' + (sun ? 'Subtracting' : 'Adding') + ' gives ' + tex('4' + (sun ? 'S' : 'M') + ' = ' + fx(sun ? s1 - n1 : s1 + n1, 1)) + ', so ' + tex((sun ? 'S' : 'M') + ' = ' + fx(sun ? s1 - n1 : s1 + n1, 1) + '/4 = ' + fx(a, 2)) + ' m. The Moon\'s tide is the larger, because the Moon is so much nearer.',
+        why: 'With the amplitudes ' + tex('a_\\mathrm{M}') + ' and ' + tex('a_\\mathrm{S}') + ', ' + tex('2(a_\\mathrm{M} + a_\\mathrm{S}) = ' + fx(s1, 1)) + ' and ' + tex('2(a_\\mathrm{M} - a_\\mathrm{S}) = ' + fx(n1, 1)) + '. ' + (sun ? 'Subtracting' : 'Adding') + ' gives ' + tex('4a_\\mathrm{' + (sun ? 'S' : 'M') + '} = ' + fx(sun ? s1 - n1 : s1 + n1, 1)) + ', so ' + tex('a_\\mathrm{' + (sun ? 'S' : 'M') + '} = ' + fx(sun ? s1 - n1 : s1 + n1, 1) + '/4 = ' + fx(a, 2)) + ' m. The Moon\'s tide is the larger, because the Moon is so much nearer.',
         meta: { kind: kind, py: s1 + ' / 4 ' + (sun ? '-' : '+') + ' ' + n1 + ' / 4' } });
     }
     if (kind === 'next high water') {
@@ -187,7 +191,7 @@
     const p = real ? two[0] : r.step(7.2, 16, 0.01), q = real ? two[1] : roundTo(p * r.step(1.03, 1.12, 0.002), 2), beat = 1 / (1 / p - 1 / q) / 24;
     if (beat < 2.5) again();
     return num({ prompt: (real ? two[2] : 'An invented planet is covered by an ocean. The tide raised by its star has a period of ' + fx(p, 2) + ' h, and the tide raised by its moon one of ' + fx(q, 2) + ' h.') + ' When both are high together the range of the tide is largest. How many days of 24 hours pass from one such time to the next? Answer to one decimal place.',
-      answer: beat, dp: 1, unit: 'days', hints: ['The faster of the two has to gain one whole cycle on the slower.', tex('\\dfrac{1}{T} = \\dfrac{1}{P_1} - \\dfrac{1}{P_2}') + ', with ' + tex('P_1') + ' the shorter period.'],
+      answer: beat, dp: 1, tol: 0.1, unit: 'days', hints: ['The faster of the two has to gain one whole cycle on the slower.', tex('\\dfrac{1}{T} = \\dfrac{1}{P_1} - \\dfrac{1}{P_2}') + ', with ' + tex('P_1') + ' the shorter period.'],
       why: tex('T = \\dfrac{1}{1/' + fx(p, 2) + ' - 1/' + fx(q, 2) + '} = ' + fx(24 * beat, 1)) + ' h, and ' + tex(fx(24 * beat, 1) + '/24 = ' + fx(beat, 1)) + ' days. ' + (real ? (p === 12 ? 'That is the time from one spring tide to the next, about two weeks.' : p < 13 ? 'That is close to the time the Moon takes to go from its nearest point around to its nearest point again.' : 'Coasts with one tide a day have their own large and small tides, about two weeks apart.') : 'The closer the two periods are, the longer it takes. On Earth, with 12.00 h and 12.42 h, it is about 14.8 days.'),
       meta: { kind: kind, py: fx(p, 2) + ' * ' + fx(q, 2) + ' / (' + fx(q, 2) + ' - ' + fx(p, 2) + ') / 24' } });
   };
