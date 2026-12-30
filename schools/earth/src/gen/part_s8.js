@@ -40,7 +40,7 @@
     if (kind === 'storage') {
       const dry = r.int(0, 1) === 1, A = r.step(40, 260, 5), P = dry ? r.step(90, 210, 5) : r.step(260, 480, 5), Q = dry ? r.step(20, 60, 5) : r.step(90, 200, 5), ET = dry ? r.step(240, 360, 5) : r.step(40, 85, 5);
       const d = P - Q - ET, v = Math.abs(d) * A / 1000, w = (dry ? P - Q : P - ET) * A / 1000;
-      if (Math.abs(d) < 30 || w <= 0 || !spread([v, 10 * v, w], 0.1)) again();
+      if (Math.abs(d) < 30 || Math.abs(d) > 240 || w <= 0 || !spread([v, 10 * v, w], 0.1)) again();      // no soil gives or takes more than some 240 mm in a season
       const say = function (x) { return (x < 0 ? 'It shrank by ' : 'It grew by ') + s8S(Math.abs(x), 3) + ' million m³'; };
       return mc(r, { prompt: 'Over a ' + (dry ? 'dry summer' : 'wet winter') + ' a basin of ' + A + ' km² got ' + P + ' mm of rain. Streams carried ' + Q + ' mm of water out of it, and ' + ET + ' mm went back to the air by evapotranspiration. What happened to the water stored in its soil and ground?',
         right: say(dry ? -v : v), wrong: [say(dry ? v : -v), say(dry ? -10 * v : 10 * v), say(w)],
@@ -58,7 +58,7 @@
       return num({ prompt: 'In one year ' + b[0] + ', ' + A + ' km² in area, received ' + P + ' mm of rain and snow. The stream that drains it carried ' + sg(q, 3) + ' m³/s on average, and ' + store + '. How much water went back to the air by evapotranspiration, as a depth over the basin? Take a year as 31,536,000 s. Answer in millimeters, to the nearest 10 mm.',
         answer: ET, near: 10, unit: 'mm', hints: ['Water that falls on the basin leaves by the stream, goes back to the air, or stays in the ground.', "Turn the stream into a depth first: a year's volume of water divided by the area of the basin."],
         why: 'The stream carried ' + tex('1000 \\times \\dfrac{' + sg(q, 3) + ' \\times 31{,}536{,}000}{' + A + ' \\times 10^6} = ' + fx(R, 0)) + ' mm. That leaves ' + tex(P + ' - ' + fx(R, 0) + less + ' = ' + whole) + ' mm' + (whole % 10 ? ', or ' + fx(10 * roundTo(ET / 10, 0), 0) + ' mm to the nearest 10. ' : '. ') +
-          (share >= 70 ? 'The air took back ' + share + '% of what fell, and the stream had only the remainder.' : ET > R ? 'The air took back ' + share + '% of what fell, more than the stream carried off.' : 'The air took back only ' + share + '% of what fell; in so wet or so cold a place the stream carries more.'),
+          (share >= 70 ? 'The air took back ' + share + '% of what fell, far more than the stream carried off.' : ET > R ? 'The air took back ' + share + '% of what fell, more than the stream carried off.' : 'The air took back only ' + share + '% of what fell; in so wet or so cold a place the stream carries more.'),
         meta: { kind: kind, py: '(' + (P - dS) + ' * ' + A + ' * 1000 - ' + q + ' * 31536000) / (' + A + ' * 1000)' } });
     }
     if (kind === 'mean discharge') {
@@ -169,7 +169,7 @@
       const Ws = z ? fx(b, 1) + ' + 2 \\times ' + fx(h, 1) + '\\sqrt{1 + ' + z + '^2}' : fx(b, 1) + ' + 2 \\times ' + fx(h, 1), As = z ? '(' + fx(b, 1) + ' + ' + z + ' \\times ' + fx(h, 1) + ') \\times ' + fx(h, 1) : fx(b, 1) + ' \\times ' + fx(h, 1);
       return num({ prompt: 'Water runs ' + fx(h, 1) + ' m deep in ' + c[0] + '. The bed is ' + fx(b, 1) + ' m wide' + (z ? ', and each bank slopes back ' + z + ' m for every meter it rises' : '') + '. The channel falls ' + fx(fall, 1) + " m in every kilometer, and its Manning's " + tex('n') + ' is ' + fx(n, 3) + '. How much water does it carry? Answer in m³/s to three significant figures.',
         answer: Q, sf: 3, unit: 'm³/s', hints: ['Find the area of the flow and the length of bed and banks that it wets; the first divided by the second is the hydraulic radius ' + tex('R') + '.', law + ', with the slope ' + tex('S') + ' as a fraction. The discharge is ' + tex('VA') + '.'],
-        why: tex('A = ' + As + ' = ' + sg(A, 3)) + ' m², the wetted perimeter is ' + tex(Ws + ' = ' + sg(W, 3)) + ' m, and ' + tex('R = ' + sg(R, 3)) + ' m. Then ' + tex('V = \\dfrac{' + sg(R, 3) + '^{2/3} \\times \\sqrt{' + sg(fall / 1000, 2).replace(/e(-\d+)/, ' \\times 10^{$1}') + '}}{' + fx(n, 3) + '} = ' + sg(V, 3)) + ' m/s and ' + tex('Q = VA = ' + s8S(Q, 3)) + ' m³/s. ' +
+        why: tex('A = ' + As + ' = ' + sg(A, 4)) + ' m², the wetted perimeter is ' + tex(Ws + ' = ' + sg(W, 4)) + ' m, and ' + tex('R = ' + sg(R, 4)) + ' m. Then ' + tex('V = \\dfrac{' + sg(R, 4) + '^{2/3} \\times \\sqrt{' + sg(fall / 1000, 2).replace(/e(-\d+)/, ' \\times 10^{$1}') + '}}{' + fx(n, 3) + '} = ' + sg(V, 4)) + ' m/s and ' + tex('Q = VA = ' + s8S(Q, 3)) + ' m³/s. ' +
           (Qh / Q > 1.12 ? 'Using the depth for the hydraulic radius would give ' + s8S(Qh, 3) + ' m³/s, because it leaves out the drag of the ' + (z ? 'banks' : 'walls') + '.' : 'The channel is so wide for its depth that the hydraulic radius is close to the depth itself.'),
         meta: { kind: kind, py: '(lambda A, W: earth.manning(' + n + ', A / W, ' + fall + ' / 1000) * A)(' + b + ' * ' + h + ' + ' + z + ' * ' + h + ' ** 2, ' + b + ' + 2 * math.hypot(' + h + ', ' + z + ' * ' + h + '))' } });
     }
@@ -189,7 +189,7 @@
       const Q = Number(sg(b * Math.pow(h0, 5 / 3) * root / n, 3)), h = Math.pow(n * Q / (b * root), 0.6), V = Q / (b * h);
       if (b < 25 * h || V > 3.2 || V < 0.5) again();
       return num({ prompt: w[0] + ' is ' + b + ' m wide and carries ' + s8S(Q, 3) + " m³/s. Its bed falls " + fx(fall, 1) + " m in every kilometer, and its Manning's " + tex('n') + ' is ' + fx(n, 3) + '. The channel is so wide that its hydraulic radius can be taken as its mean depth. How deep is the water on average? Answer in meters to two decimal places.',
-        answer: h, dp: 2, tol: 0.01, unit: 'm', hints: ['Write the area as width times depth, so that the depth is the only unknown.', 'In SI units ' + tex('Q = \\dfrac{1}{n}\\,b\\,h^{5/3}S^{1/2}') + ', with the slope ' + tex('S') + ' as a fraction.'],
+        answer: h, dp: 2, tol: 0.01, unit: 'm', hints: ['Write the area as width times depth, so that the depth is the only unknown.', 'In SI units ' + tex('Q = \\dfrac{1}{n}\\,b\\,h^{5/3}S^{1/2}') + ', with the slope ' + tex('S') + ' as a fraction. Carry four figures.'],
         why: tex('h^{5/3} = \\dfrac{nQ}{b\\sqrt{S}} = \\dfrac{' + fx(n, 3) + ' \\times ' + s8T(Q, 0) + '}{' + b + ' \\times \\sqrt{' + fx(fall / 1000, 4) + '}} = ' + sg(Math.pow(h, 5 / 3), 4)) + ', so ' + tex('h = ' + sg(Math.pow(h, 5 / 3), 4) + '^{3/5} = ' + fx(h, 2)) + ' m, and the water moves at ' + fx(V, 1) + ' m/s on average. Twice the discharge would run only ' + tex('2^{3/5} = 1.5') + ' times as deep.',
         meta: { kind: kind, py: 'earth.solve(lambda h: ' + b + ' * h * earth.manning(' + n + ', h, ' + fall + ' / 1000) - ' + Q + ', 0.05, 40)' } });
     }
@@ -242,7 +242,7 @@
         meta: { kind: kind, py: none ? '100 * (1 - earth.risk(' + T + ', ' + n + '))' : '100 * earth.risk(' + T + ', ' + n + ')' } });
     }
     if (kind === 'design flood') {
-      const w = r.pick([['A pumping station on a river bank is to serve for ', [20, 25, 30, 40]], ['A temporary dam around the site of a bridge pier is needed for ', [2, 3, 4, 5]], ['A waste pond beside a river will be in use for ', [15, 20, 30, 50]]]);
+      const w = r.pick([['A water intake on a river bank is to serve for ', [20, 25, 30, 35]], ['A temporary dam around the site of a bridge pier is needed for ', [2, 3, 4, 5]], ['A waste pond beside a river will be in use for ', [15, 20, 30, 50]]]);
       const n = r.pick(w[1]), p = r.pick([5, 10, 15, 20, 25, 30]), T = 1 / (1 - Math.pow(1 - p / 100, 1 / n));
       if (T > 420 || T < 8) again();
       return num({ prompt: w[0] + n + ' years. A ' + p + '% chance of being flooded at least once in that time is acceptable. What is the return period of the flood it must be built to keep out?' + same + ' Answer in years to three significant figures.',
@@ -250,15 +250,15 @@
         why: tex('1/T = 1 - ' + fx(1 - p / 100, 2) + '^{1/' + n + '} = ' + fx(1 / T, 5)) + ', so ' + tex('T = ' + s8S(T, 3)) + ' years. Building for the ' + n + '-year flood, as the time in use might suggest, would leave a chance of ' + fx(100 * (1 - Math.pow(1 - 1 / n, n)), 0) + '%.',
         meta: { kind: kind, py: 'earth.solve(lambda T: earth.risk(T, ' + n + ') - ' + p + ' / 100, 1.5, 5000)' } });
     }
-    const river = r.pick(['The gauge on a small river has', 'A gauge below a mountain valley has', 'The gauge at an old mill has']);
+    const river = r.pick(['The gauge on a lowland river has', 'A gauge below a mountain valley has', 'The gauge at a ferry landing has']);
     if (kind === 'ranked record') {
       const n = r.int(23, 88), v = s8Peaks(r, 5), order = r.shuffle(v), k = r.int(2, 5), x = v[k - 1], T = (n + 1) / k, chance = r.int(0, 1) === 1;
-      if (order.indexOf(x) === k - 1) again();                          // its place in the list must not give its rank away
+      if (order.indexOf(x) === k - 1 || (chance && Math.abs(roundTo(100 / roundTo(T, 1), 1) - 100 / T) > 0.1)) again();     // its place in the list must not give its rank away; a return period rounded to one decimal must lead to an accepted chance
       return num({ prompt: river + ' recorded the highest flow of every year for ' + n + ' years. The five highest of these, in the order they came, were ' + order.slice(0, 4).join(', ') + ' and ' + order[4] + ' m³/s. With the largest as rank 1, use the return period ' + tex('(n + 1)/\\text{rank}') + '. ' +
         (chance ? 'What is the chance, in any one year, of a flood of ' + x + ' m³/s or more? Answer in percent to one decimal place.' : 'What is the return period of a flood of ' + x + ' m³/s? Answer in years to one decimal place.'),
-        answer: chance ? 100 / T : T, dp: 1, unit: chance ? '%' : 'years', hints: ['Put the floods in order of size. The order in which they came does not matter.', chance ? 'The chance in one year is one divided by the return period.' : tex('n') + ' is the number of years on record, not the number of floods in the list.'],
+        answer: chance ? 100 / T : T, dp: 1, tol: chance ? 0.1 : null, unit: chance ? '%' : 'years', hints: ['Put the floods in order of size. The order in which they came does not matter.', chance ? 'The chance in one year is one divided by the return period.' : tex('n') + ' is the number of years on record, not the number of floods in the list.'],
         why: 'It is the ' + s8Ranks[k - 1] + ' flood on record, so ' + tex('T = \\dfrac{' + n + ' + 1}{' + k + '} = ' + fx(T, 1)) + ' years' + (chance ? ' and ' + tex('1/T = ' + k + '/' + (n + 1) + ' = ' + fx(1 / T, 4)) + ', or ' + fx(100 / T, 1) + '%. ' : '. ') +
-          'In ' + n + ' years of record it was reached or passed in ' + k + '.',
+          'In ' + n + ' years of record a flood of this size was reached or passed ' + ['once', 'twice', 'three times', 'four times', 'five times'][k - 1] + '.',
         meta: { kind: kind, py: (chance ? '100 / ' : '') + '[t for v, k, t in earth.return_period([' + order.join(', ') + '] + [1] * ' + (n - 5) + ') if v == ' + x + '][0]' } });
     }
     if (kind === 'worksheet') {
@@ -282,6 +282,6 @@
       right: say(best[0]), wrong: best.slice(1).map(say),
       hints: ['A short return period and a long time in use both raise the chance, so neither decides alone.', 'The chance of at least one such flood in ' + tex('n') + ' years is ' + tex('1 - (1 - 1/T)^n') + '.'],
       why: 'The chances are ' + best.map(function (w) { return fx(w.p, 0) + '% for ' + w.name.replace('The', 'the') + (w === best[0] ? ', ' + tex('1 - (1 - 1/' + w.T + ')^{' + w.n + '}') : ''); }).join('; ') + '. ' +
-        (best[0].T === shortest ? 'Here the weakest protection does decide, but only because it must last long enough.' : best[0].n === longest ? 'Weaker protection elsewhere matters less, because those structures are needed for a shorter time.' : 'The structure with the weakest protection is not in use long enough, and the one that stands longest is better protected.'),
+        (best[0].T === shortest ? 'Here the weakest protection does decide, but only because the structure is in use for long enough.' : best[0].n === longest ? 'Weaker protection elsewhere matters less, because those structures are needed for a shorter time.' : 'The structure with the weakest protection is not in use long enough, and the one that stands longest is better protected.'),
       meta: { kind: kind } });
   };

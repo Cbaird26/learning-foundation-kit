@@ -6,6 +6,8 @@
   const s10P = function (x, d) { return x < 0 ? '(' + fx(x, d) + ')' : fx(x, d); };
   const s10Edge = function (x, d) { const u = Math.abs(x) * Math.pow(10, d); return Math.abs(u - Math.floor(u) - 0.5); };
   const s10Two = function (x) { return Number(x.toPrecision(2)); };
+  // a product such as 18.1 x 1.5 in full: one decimal, or two where it has two
+  const s10Full = function (x) { return fx(x, Math.abs(10 * x - Math.round(10 * x)) < 1e-6 ? 1 : 2); };
   const S10W = 9.81;                                                        // unit weight of water, kN/m³, as the prompts print it
 
   // soils: [what it is, density of the grains (g/cm³), void ratio, share of the voids filled with water]
@@ -59,7 +61,7 @@
     const w = 100 * (M - Ms) / Ms, g0 = S10W * M / V, gd = S10W * Ms / V, Vv = V - Ms / rho, n = 100 * Vv / V, sat = 100 * (M - Ms) / Vv;
     if (sat > 99 || [w, g0, gd].some(function (x) { return s10Edge(x, 1) < 0.04; })) again();
     return tb({ prompt: r.pick(['A block of ', 'A core of ']) + s[0] + ' has a volume of ' + V + ' cm³ and a mass of ' + M + ' g. Dried in an oven, it has a mass of ' + Ms + ' g. Its grains have a density of ' + fx(rho, 2) + ' g/cm³ and water has 1.00 g/cm³. A density of 1 g/cm³ corresponds to a unit weight of 9.81 kN/m³. Fill in the worksheet, every number to one decimal place.',
-      header: ['Property', 'Value'], rows: [['Water content (%)', { v: w, dp: 1 }], ['Unit weight in the ground (kN/m³)', { v: g0, dp: 1 }], ['Dry unit weight (kN/m³)', { v: gd, dp: 1 }], ['Porosity (%)', { v: n, dp: 1, tol: 0.1 }], ['Degree of saturation (%)', { v: sat, dp: 1, tol: 0.1 }]],
+      header: ['Property', 'Value'], rows: [['Water content (%)', { v: w, dp: 1, tol: 0.1 }], ['Unit weight in the ground (kN/m³)', { v: g0, dp: 1, tol: 0.1 }], ['Dry unit weight (kN/m³)', { v: gd, dp: 1, tol: 0.1 }], ['Porosity (%)', { v: n, dp: 1, tol: 0.1 }], ['Degree of saturation (%)', { v: sat, dp: 1, tol: 0.1 }]],
       hints: ['Three volumes and masses settle everything: the grains, the water and the whole sample.', 'Water content compares the water with the dry mass, porosity compares the voids with the whole volume, and saturation compares the water with the voids.'],
       why: 'The water has a mass of ' + tex(M + ' - ' + Ms + ' = ' + (M - Ms)) + ' g and the grains a volume of ' + tex(Ms + '/' + fx(rho, 2) + ' = ' + fx(Ms / rho, 1)) + ' cm³, which leaves ' + fx(Vv, 1) + ' cm³ of voids. So ' + tex('w = ' + (M - Ms) + '/' + Ms + ' = ' + fx(w, 1) + '\\%') + ', ' + tex('\\gamma = 9.81 \\times ' + M + '/' + V + ' = ' + fx(g0, 1)) + ' and ' + tex('\\gamma_d = 9.81 \\times ' + Ms + '/' + V + ' = ' + fx(gd, 1)) + ' kN/m³, ' +
         tex('n = ' + fx(Vv, 1) + '/' + V + ' = ' + fx(n, 1) + '\\%') + ' and ' + tex('S = ' + (M - Ms) + '/' + fx(Vv, 1) + ' = ' + fx(sat, 1) + '\\%') + '. ' + (sat > 90 ? 'The voids are nearly full, as they are below a water table.' : sat > 65 ? 'Air still fills part of the voids, so the soil could take up more water.' : 'Much of the space between the grains holds air, so rain would make this soil a good deal heavier.'),
@@ -87,7 +89,7 @@
       const plus = function (x) { return 'It rises by ' + fx(x, 1) + ' kPa'; }, minus = function (x) { return 'It falls by ' + fx(x, 1) + ' kPa'; }, none = 'It does not change';
       const depth = r.int(6, 9) + ' m below the ';
       const c = r.pick([
-        ['The bed of a lake is clay that weighs G kN/m³. The lake rises by D m and stays there until the water in the clay has come to the same level of pressure. What happens to the vertical effective stress ' + depth + 'bed?', none, [plus(up), minus(up), plus(soil)],
+        ['The bed of a lake is clay that weighs G kN/m³. The lake rises by D m and stays there, and the pore pressures settle to match. What happens to the vertical effective stress ' + depth + 'bed?', none, [plus(up), minus(up), plus(soil)],
           'The extra water adds ' + tex('9.81 \\times D = U') + ' kPa to the total stress and the same to the pore pressure, so the difference between them stays as it was. A deeper lake does not press the grains of its bed together.'],
         ['New drains lower the water table in a clay plain by D m, and the pore pressures settle to match. The clay above the new water table stays full of water by capillarity, so all of it still weighs G kN/m³. What happens to the vertical effective stress ' + depth + 'ground, where the clay is still below the water table?', plus(up), [minus(up), none, plus(soil)],
           'The total stress stays the same, because the clay weighs what it did. The pore pressure falls by ' + tex('9.81 \\times D = U') + ' kPa, and the grains take up that much. This is how draining or pumping makes land sink.'],
@@ -95,9 +97,10 @@
           'The total stress stays the same, because the silt weighs what it did. The pore pressure rises by ' + tex('9.81 \\times D = U') + ' kPa, and the grains carry that much less. Wetter ground is weaker ground for this reason.'],
         ['A wide fill D m high that weighs G kN/m³ is placed in a few days on soft clay full of water. The water table stays at the top of the clay. What happens to the vertical effective stress in the middle of the thick clay in those few days?', none, [plus(soil), plus(net), minus(soil)],
           'The fill adds ' + tex('G \\times D = A') + ' kPa to the total stress, but the water cannot leave the clay in a few days, so the pore pressure takes the whole load at first. The grains take it over slowly, as the water drains.'],
-        ['A wide fill D m high that weighs G kN/m³ was placed on soft clay years ago, and the extra pore pressure has long since drained away. The water table stays at the top of the clay. How did the vertical effective stress in the clay change from before the fill to now?', plus(soil), [none, plus(net), minus(soil)],
+        ['A wide fill D m high that weighs G kN/m³ was placed on soft clay years ago, and the extra pore pressure has long since drained away. The water table stays at the top of the clay. How does the vertical effective stress in the clay change from before the fill to now?', plus(soil), [none, plus(net), minus(soil)],
           'The fill adds ' + tex('G \\times D = A') + ' kPa to the total stress. The pore pressure is back where it was, so the grains carry all of the load. The fill stands above the water table, so its full weight counts.']
       ]);
+      if (d > 3 && / in a few days on soft clay/.test(c[0])) again();                                             // a higher fill would break through soft clay
       const put = function (s) { return s.replace(/\bD\b/g, fx(d, 1)).replace(/\bG\b/g, fx(g, 1)).replace(/\bU\b/g, fx(up, 1)).replace(/\bA\b(?=\$)/g, fx(soil, 1)); };
       return mc(r, { prompt: put(c[0]) + ' Water weighs 9.81 kN/m³.', right: c[1], wrong: c[2],
         hints: ['Ask separately what happens to the total stress and what happens to the pore pressure.', 'The effective stress is the total stress minus the pore pressure.'],
@@ -140,8 +143,8 @@
     const law = tex("S = \\dfrac{C_c H}{1 + e_0}\\log_{10}\\dfrac{\\sigma'_1}{\\sigma'_0}");
     if (kind === 'compression index') {
       const s = r.pick([[50, 100], [50, 200], [100, 200], [100, 400], [200, 400], [80, 320], [150, 300], [100, 300]]), e1 = roundTo(e0 + r.step(-0.04, 0.04, 0.001), 3), e2 = roundTo(e1 - Cc * Math.log10(s[1] / s[0]), 3), k = (e1 - e2) / Math.log10(s[1] / s[0]);
-      return num({ prompt: 'A sample of ' + r.pick(['soft lake clay', 'soft marine clay']) + ' is loaded in a consolidation test beyond any stress it has carried before. Its void ratio comes to rest at ' + fx(e1, 3) + ' under ' + s[0] + ' kPa and at ' + fx(e2, 3) + ' under ' + s[1] + ' kPa. What is its compression index? Answer to two decimal places.',
-        answer: k, dp: 2, unit: '', hints: ['Plotted against the logarithm of the stress, the void ratio of such a clay falls along a straight line. The index is its slope.', tex('C_c = \\dfrac{e_1 - e_2}{\\log_{10}(\\sigma_2/\\sigma_1)}') + '.'],
+      return num({ prompt: 'A sample of ' + r.pick(['soft lake clay', 'soft marine clay']) + ' is loaded in an oedometer beyond any stress it has carried before. Its void ratio comes to rest at ' + fx(e1, 3) + ' under ' + s[0] + ' kPa and at ' + fx(e2, 3) + ' under ' + s[1] + ' kPa. What is its compression index? Answer to two decimal places.',
+        answer: k, dp: 2, unit: '', hints: ['Plotted against the logarithm of the stress, the void ratio of such a clay falls along a straight line. The index is its slope.', tex("C_c = \\dfrac{e_1 - e_2}{\\log_{10}(\\sigma'_2/\\sigma'_1)}") + '.'],
         why: tex('C_c = \\dfrac{' + fx(e1, 3) + ' - ' + fx(e2, 3) + '}{\\log_{10}(' + s[1] + '/' + s[0] + ')} = \\dfrac{' + fx(e1 - e2, 3) + '}{' + fx(Math.log10(s[1] / s[0]), 3) + '} = ' + fx(k, 2)) + '. The index is the loss of void ratio for a tenfold rise in stress, and here the stress rose only ' + (s[1] / s[0] === 2 ? 'twofold' : s[1] / s[0] === 3 ? 'threefold' : 'fourfold') + '.',
         meta: { kind: kind, py: '(' + e1 + ' - ' + e2 + ') * math.log(10) / math.log(' + s[1] + ' / ' + s[0] + ')' } });
     }
@@ -167,18 +170,18 @@
         why: tex(S1 + ' \\times \\dfrac{\\log_{10}(' + (s0 + 2 * ds) + '/' + (s0 + ds) + ')}{\\log_{10}(' + (s0 + ds) + '/' + s0 + ')} = ' + S1 + ' \\times \\dfrac{' + fx(f2, 3) + '}{' + fx(f1, 3) + '} = ' + vals[0]) + ' mm. Clay stiffens as it is squeezed, so an equal load adds less each time.',
         meta: { kind: kind } });
     }
-    const clay = function (what) { return what + ' stands on a layer of clay ' + fx(H, 1) + ' m thick. At the middle of the clay the effective stress is ' + s0 + ' kPa, the most it has ever been. The clay has a void ratio of ' + fx(e0, 2) + ' and a compression index of ' + fx(Cc, 2) + '. '; };
+    const clay = function (what) { return what + ' on a layer of clay ' + fx(H, 1) + ' m thick. At the middle of the clay the effective stress is ' + s0 + ' kPa, the most it has ever been. The clay has a void ratio of ' + fx(e0, 2) + ' and a compression index of ' + fx(Cc, 2) + '. '; };
     if (kind === 'allowable load') {
       const S = r.pick([25, 30, 40, 50, 60, 75, 80, 100, 120]), x = S * (1 + e0) / (1000 * Cc * H), add = s0 * (Math.pow(10, x) - 1);
       if (add < 10 || add > 95) again();
-      return num({ prompt: clay(r.pick(['A site for a warehouse', 'A site for a water tank'])) + 'The ' + 'layer may settle by no more than ' + S + ' mm. How much stress can be added at the middle of the clay? Answer in kPa, to the nearest kilopascal.',
+      return num({ prompt: clay(r.pick(['The site for a warehouse lies', 'The site for a water tank lies'])) + 'The ' + 'layer may settle by no more than ' + S + ' mm. How much stress can be added at the middle of the clay? Answer in kPa, to the nearest kilopascal.',
         answer: add, dp: 0, tol: 1, unit: 'kPa', hints: ['Put the greatest settlement into the settlement equation. The final stress is then the only unknown.', 'From ' + law + ' find the logarithm first, then raise 10 to it.'],
         why: tex("\\log_{10}\\dfrac{\\sigma'_1}{\\sigma'_0} = \\dfrac{" + fx(S / 1000, 3) + ' \\times (1 + ' + fx(e0, 2) + ')}{' + fx(Cc, 2) + ' \\times ' + fx(H, 1) + '} = ' + fx(x, 4)) + ', so ' + tex("\\sigma'_1 = " + s0 + ' \\times 10^{' + fx(x, 4) + '} = ' + fx(s0 + add, 1)) + ' kPa, and ' + tex(fx(s0 + add, 1) + ' - ' + s0 + ' = ' + fx(add, 0)) + ' kPa can be added. A fill that weighs 20 kN/m³ would do that at a height of only ' + fx(add / 20, 1) + ' m.',
         meta: { kind: kind, py: 'earth.solve(lambda d: 1000 * ' + Cc + ' * ' + H + ' / (1 + ' + e0 + ') * math.log10((' + s0 + ' + d) / ' + s0 + ') - ' + S + ', 0, 2000)' } });
     }
     const ds = r.step(20, 90, 5), S = 1000 * Cc * H / (1 + e0) * Math.log10((s0 + ds) / s0);
     if (ds > 1.4 * s0 || S < 60) again();
-    return num({ prompt: clay(r.pick(['A new road fill', 'A new housing estate', 'A new grain store'])) + 'The new load adds ' + ds + ' kPa there. How much will the clay settle in the end? Answer in millimeters to three significant figures.',
+    return num({ prompt: clay(r.pick(['A new road fill lies', 'A new apartment building stands', 'A new warehouse stands'])) + 'The new load adds ' + ds + ' kPa there. How much will the clay settle in the end? Answer in millimeters to three significant figures.',
       answer: S, sf: 3, unit: 'mm', hints: ['The stress has never been higher, so the clay follows its compression index all the way from the initial to the final stress.', law + ', where ' + tex("\\sigma'_1") + ' is the final stress, not the added one.'],
       why: tex('S = \\dfrac{' + fx(Cc, 2) + ' \\times ' + fx(1000 * H, 0) + '}{1 + ' + fx(e0, 2) + '}\\log_{10}\\dfrac{' + s0 + ' + ' + ds + '}{' + s0 + '} = ' + fx(1000 * Cc * H / (1 + e0), 0) + ' \\times ' + fx(Math.log10((s0 + ds) / s0), 4) + ' = ' + fx(S, S < 100 ? 1 : 0)) + ' mm. Most of it comes slowly, over months or years, as water is squeezed out of the clay.',
       meta: { kind: kind, py: Cc + ' * ' + H + ' * 1e3 * math.log(1 + ' + ds + ' / ' + s0 + ') / math.log(10) / (1 + ' + e0 + ')' } });
@@ -198,19 +201,19 @@
       if (phi < 20 || phi > 38) again();
       return num({ prompt: 'After ' + r.pick(['a week of rain', 'a quick thaw']) + ' a long, even slope of ' + b + '° slid on a surface parallel to the ground and ' + fx(z, 1) + ' m below it, measured straight down. Water was seeping parallel to the slope and ' + (full ? 'filled the soil to the ground surface' : 'stood ' + fx(h, 1) + ' m above that surface') + '. The soil weighs ' + fx(g, 1) + ' kN/m³ throughout, and water 9.81 kN/m³. If the soil had no cohesion, what was its friction angle on that surface, in terms of effective stress? Answer in degrees to one decimal place.',
         answer: phi, dp: 1, tol: 0.1, unit: 'degrees', hints: ['At the moment of sliding the factor of safety was 1.', 'With ' + tex("c' = 0") + ' and ' + tex('F = 1') + ', ' + tex("(\\gamma z - \\gamma_w h)\\tan\\varphi' = \\gamma z\\tan\\beta") + ', where ' + tex('h') + ' is the height of the water above the surface.'],
-        why: tex("\\tan\\varphi' = \\dfrac{" + fx(g * z, 1) + ' \\times \\tan ' + b + '^\\circ}{' + fx(g * z, 1) + ' - 9.81 \\times ' + fx(h, 1) + '} = ' + fx(t, 3)) + ', so ' + tex("\\varphi' = " + fx(phi, 1) + '^\\circ') + '. Without water the same soil would stand at any slope up to that angle; with it, the slope failed at ' + b + '°.',
+        why: tex("\\tan\\varphi' = \\dfrac{" + s10Full(g * z) + ' \\times \\tan ' + b + '^\\circ}{' + s10Full(g * z) + ' - 9.81 \\times ' + fx(h, 1) + '} = ' + fx(t, 4)) + ', so ' + tex("\\varphi' = " + fx(phi, 1) + '^\\circ') + '. Without water the same soil would stand at any slope up to that angle; with it, the slope failed at ' + b + '°.',
         meta: { kind: kind, py: 'earth.solve(lambda p: earth.infinite_slope(0, p, ' + g + ', ' + z + ', ' + b + ', ' + h + ' / ' + z + ') - 1, 1, 80)' } });
     }
     const q = r.pick(s10Slopes), c = r.step.apply(null, q[1]), phi = r.step.apply(null, q[2]), g = r.step.apply(null, q[3]), z = r.step.apply(null, q[4]), b = r.step.apply(null, q[5]), rad = E().rad, C2 = Math.pow(Math.cos(rad(b)), 2), tp = Math.tan(rad(phi)), drive = g * z * Math.sin(rad(b)) * Math.cos(rad(b));
     const F = function (h) { return (c + (g * z - S10W * h) * C2 * tp) / drive; }, dry = F(0);
     const site = q[0] + ' slopes at ' + b + '°. A weak surface runs parallel to the ground, ' + fx(z, 1) + ' m below it, measured straight down. The soil weighs ' + fx(g, 1) + ' kN/m³ throughout. On the weak surface it has a cohesion of ' + fx(c, 1) + ' kPa and a friction angle of ' + phi + '°, both in terms of effective stress. Water weighs 9.81 kN/m³. ';
-    const pull = tex('\\gamma z\\sin\\beta\\cos\\beta = ' + fx(g * z, 1) + ' \\times \\sin ' + b + '^\\circ \\times \\cos ' + b + '^\\circ = ' + fx(drive, 2));
+    const pull = tex('\\gamma z\\sin\\beta\\cos\\beta = ' + s10Full(g * z) + ' \\times \\sin ' + b + '^\\circ \\times \\cos ' + b + '^\\circ = ' + fx(drive, 2));
     if (kind === 'critical water') {
       const h = (c + g * z * C2 * tp - drive) / (S10W * C2 * tp), share = Math.round(100 * h / z);
       if (dry < 1.08 || h < 0.3 || h > z - 0.2) again();
       return num({ prompt: site + 'After rain, water collects on the weak surface and seeps parallel to the slope. How high above the weak surface can it stand before the factor of safety falls to 1? Answer in meters, measured straight up, to one decimal place.',
         answer: h, dp: 1, tol: 0.1, unit: 'm', hints: ['When the factor of safety is 1, the strength on the weak surface equals the stress that drives the slide.', law + '. Set ' + tex('F = 1') + ' and solve for ' + tex('h') + '.'],
-        why: 'The driving stress is ' + pull + ' kPa. Dry, the strength is ' + tex(fx(c, 1) + ' + ' + fx(g * z, 1) + ' \\times \\cos^2 ' + b + '^\\circ \\times \\tan ' + phi + '^\\circ = ' + fx(c + g * z * C2 * tp, 2)) + ' kPa. Each meter of water takes away ' + tex('9.81 \\times \\cos^2 ' + b + '^\\circ \\times \\tan ' + phi + '^\\circ = ' + fx(S10W * C2 * tp, 2)) + ' kPa, so ' + tex('h = \\dfrac{' + fx(c + g * z * C2 * tp, 2) + ' - ' + fx(drive, 2) + '}{' + fx(S10W * C2 * tp, 2) + '} = ' + fx(h, 1)) + ' m. ' +
+        why: 'The driving stress is ' + pull + ' kPa. Dry, the strength is ' + tex(fx(c, 1) + ' + ' + s10Full(g * z) + ' \\times \\cos^2 ' + b + '^\\circ \\times \\tan ' + phi + '^\\circ = ' + fx(c + g * z * C2 * tp, 2)) + ' kPa. Each meter of water takes away ' + tex('9.81 \\times \\cos^2 ' + b + '^\\circ \\times \\tan ' + phi + '^\\circ = ' + fx(S10W * C2 * tp, 2)) + ' kPa, so ' + tex('h = \\dfrac{' + fx(c + g * z * C2 * tp, 2) + ' - ' + fx(drive, 2) + '}{' + fx(S10W * C2 * tp, 2) + '} = ' + fx(h, 1)) + ' m. ' +
           (share <= 65 ? 'The slope would slide with only ' + share + '% of the soil full of water.' : 'It takes a soil that is ' + share + '% full of water to set this slope moving.'),
         meta: { kind: kind, py: z + ' * earth.solve(lambda m: earth.infinite_slope(' + c + ', ' + phi + ', ' + g + ', ' + z + ', ' + b + ', m) - 1, 0, 1)' } });
     }
@@ -222,7 +225,7 @@
         rows: [['0', '0', { v: fs[0], dp: 2, tol: 0.01 }], [String(roundTo(hs[0], 2)), { v: u[0], dp: 2, tol: 0.01 }, { v: fs[1], dp: 2, tol: 0.01 }], [String(hs[1]), { v: u[1], dp: 2, tol: 0.01 }, { v: fs[2], dp: 2, tol: 0.01 }]],
         hints: ['With seepage parallel to the slope the pore pressure on the weak surface is ' + tex('u = \\gamma_w h\\cos^2\\beta') + '. It is taken from the stress that presses the soil together, not from the stress that drives the slide.', law + '.'],
         why: 'The driving stress is ' + pull + ' kPa in all three cases. Full of water, the soil has ' + tex('u = 9.81 \\times ' + fx(z, 1) + ' \\times \\cos^2 ' + b + '^\\circ = ' + fx(u[1], 2)) + ' kPa on the weak surface, and ' + tex('F = \\dfrac{' + fx(c, 1) + ' + (' + fx(g * z * C2, 2) + ' - ' + fx(u[1], 2) + ')\\tan ' + phi + '^\\circ}{' + fx(drive, 2) + '} = ' + fx(fs[2], 2)) + ', against ' + fx(fs[0], 2) + ' when dry. ' +
-          (fs[2] < 0.995 ? 'Below 1 the slope slides, and nothing but the water has changed.' : 'Nothing but the water has changed, and it has used up most of the margin or a good part of it.'),
+          (fs[2] < 0.995 ? 'Below 1 the slope slides, and nothing but the water has changed.' : 'Nothing but the water has changed, and it has used up ' + ((fs[0] - fs[2]) / (fs[0] - 1) > 0.6 ? 'most' : 'a good part') + ' of the margin.'),
         meta: { kind: kind, py: '[' + ['earth.infinite_slope(' + [c, phi, g, z, b, 0].join(', ') + ')'].concat([0.5, 1].map(function (m) { return '9.81 * ' + m + ' * ' + z + ' * (1 + math.cos(math.radians(2 * ' + b + '))) / 2, earth.infinite_slope(' + [c, phi, g, z, b, m].join(', ') + ')'; })).join(', ') + ']' } });
     }
     const h = r.step(0.5, z, 0.5), wet = F(h);
@@ -236,13 +239,13 @@
       return mc(r, { prompt: site + 'In the wet season water seeping parallel to the slope stands ' + fx(h, 1) + ' m above the weak surface. A local rule asks for a factor of safety of at least ' + fx(rule, 2) + ' in the wet season. Does the slope meet it?',
         right: say(vals[0]), wrong: vals.slice(1).map(say),
         hints: ['Water adds no strength. It carries part of the weight that would press the soil together on the weak surface.', law + '.'],
-        why: tex('F = \\dfrac{' + fx(c, 1) + ' + (' + fx(g * z, 1) + ' - 9.81 \\times ' + fx(h, 1) + ')\\cos^2 ' + b + '^\\circ\\tan ' + phi + '^\\circ}{' + fx(g * z, 1) + '\\sin ' + b + '^\\circ\\cos ' + b + '^\\circ} = ' + fx(wet, 2)) + '. Leaving out the water would give ' + fx(dry, 2) + ', and taking its weight from the driving stress as well would give ' + fx(buoyant, 2) + '.',
+        why: tex('F = \\dfrac{' + fx(c, 1) + ' + (' + s10Full(g * z) + ' - 9.81 \\times ' + fx(h, 1) + ')\\cos^2 ' + b + '^\\circ\\tan ' + phi + '^\\circ}{' + s10Full(g * z) + '\\sin ' + b + '^\\circ\\cos ' + b + '^\\circ} = ' + fx(wet, 2)) + '. Leaving out the water would give ' + fx(dry, 2) + ', and taking its weight from the driving stress as well would give ' + fx(buoyant, 2) + '.',
         meta: { kind: kind } });
     }
     if (h > z - 0.5 || wet < 0.85 || wet > 2.4 || dry - wet < 0.08) again();
     return num({ prompt: site + 'Water seeping parallel to the slope stands ' + fx(h, 1) + ' m above the weak surface. What is the factor of safety against sliding? Answer to two decimal places.',
       answer: wet, dp: 2, tol: 0.01, unit: '', hints: ['Compare the strength of the soil on the weak surface with the stress that the weight of the soil sets up along it. Water takes away from the first and not from the second.', law + '.'],
-      why: 'The driving stress is ' + pull + ' kPa. The strength is ' + tex(fx(c, 1) + ' + (' + fx(g * z, 1) + ' - 9.81 \\times ' + fx(h, 1) + ') \\times \\cos^2 ' + b + '^\\circ \\times \\tan ' + phi + '^\\circ = ' + fx(wet * drive, 2)) + ' kPa, so ' + tex('F = ' + fx(wet * drive, 2) + '/' + fx(drive, 2) + ' = ' + fx(wet, 2)) + '. ' +
+      why: 'The driving stress is ' + pull + ' kPa. The strength is ' + tex(fx(c, 1) + ' + (' + s10Full(g * z) + ' - 9.81 \\times ' + fx(h, 1) + ') \\times \\cos^2 ' + b + '^\\circ \\times \\tan ' + phi + '^\\circ = ' + fx(wet * drive, 2)) + ' kPa, so ' + tex('F = ' + fx(wet * drive, 2) + '/' + fx(drive, 2) + ' = ' + fx(wet, 2)) + '. ' +
         (wet < 0.995 ? 'Below 1 the soil cannot hold, and such a slope would already be moving.' : wet < 1.25 ? 'It stands with little to spare, and more water could use up the margin.' : 'Without the water the same slope would have ' + fx(dry, 2) + '.'),
       meta: { kind: kind, py: 'earth.infinite_slope(' + [c, phi, g, z, b, h + ' / ' + z].join(', ') + ')' } });
   };

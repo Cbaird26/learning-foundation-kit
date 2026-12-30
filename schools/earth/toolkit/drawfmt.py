@@ -473,7 +473,7 @@ def parse(src):
                 raise DrawError(f'{where}: hit= makes a line clickable, so the line needs an ID')
             if not 8 <= float(opts['hit']) <= 40:
                 raise DrawError(f'{where}: hit= is the width of the clickable band, from 8 to 40')
-            shape['hit'] = band(smooth(shape['pts'], False, 6) if kind == 'curve' else shape.get('pts') or [[shape['x1'], shape['y1']], [shape['x2'], shape['y2']]], float(opts['hit']), where)
+            shape['hit'], shape['mid'] = band(smooth(shape['pts'], False, 6) if kind == 'curve' else shape.get('pts') or [[shape['x1'], shape['y1']], [shape['x2'], shape['y2']]], float(opts['hit']), where)
         if 'id' in shape:
             if shape['id'] in ids:
                 raise DrawError(f'{where}: the ID {shape["id"]!r} is used twice')
@@ -482,7 +482,7 @@ def parse(src):
             frame = shape
         out['shapes'].append(shape)
         if 'hit' in shape:                                                   # clicked through a polygon that is not drawn
-            out['shapes'].append({'k': 'poly', 'id': shape.pop('id'), 'pts': shape.pop('hit'), 'ghost': True})
+            out['shapes'].append({'k': 'poly', 'id': shape.pop('id'), 'pts': shape.pop('hit'), 'ghost': True, **({'mid': shape.pop('mid')} if 'mid' in shape else {})})
     if out['w'] is None:
         raise DrawError('a drawing needs a first line size W H')
     if not out['shapes']:
@@ -507,7 +507,7 @@ def great_circle(strike, dip, n=36):
 
 
 def band(pts, width, where):
-    """The outline of a band of this width along a line: what is clicked when the line itself is the answer."""
+    """The outline of a band of this width along a line, which is what is clicked when the line itself is the answer, and the line's points."""
     P = [pts[0]] + [p for a, p in zip(pts, pts[1:]) if math.hypot(p[0] - a[0], p[1] - a[1]) > 0.01]
     while len(P) > 80:
         P = P[:1] + P[1:-1:2] + P[-1:]
@@ -527,7 +527,7 @@ def band(pts, width, where):
     out = left + right[::-1]
     if any(dist({'k': 'poly', 'pts': out}, *p) > 0.3 for p in P[1:-1]):
         raise DrawError(f'{where}: the line bends too sharply for a band {width:g} wide; make hit= smaller')
-    return out
+    return out, [[_r(x), _r(y)] for x, y in P]
 
 
 def smooth(pts, closed=False, k=8):
@@ -785,6 +785,17 @@ def regions(d):
     return [s for s in d['shapes'] if s.get('id') and s['k'] in CLICKABLE]
 
 
+def line_dist(P, x, y):
+    """Distance from (x, y) to an open line through the points P."""
+    best = math.inf
+    for (x1, y1), (x2, y2) in zip(P, P[1:]):
+        dx, dy = x2 - x1, y2 - y1
+        L2 = dx * dx + dy * dy
+        t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((x - x1) * dx + (y - y1) * dy) / L2))
+        best = min(best, math.hypot(x - x1 - t * dx, y - y1 - t * dy))
+    return best
+
+
 def hit(d, x, y):
     """The ID of the region a mark at (x, y) falls in, as the site decides it: the region named by the letter that was marked, else the
     topmost region containing the mark, else the nearest region within 1.5% of the drawing's larger side, else None."""
@@ -793,9 +804,11 @@ def hit(d, x, y):
         b = s.get('lab')
         if b and b[0] <= x <= b[2] and b[1] <= y <= b[3]:
             return s['id']
-    for s in reversed(R):
-        if dist(s, x, y) == 0:
-            return s['id']
+    over = [s for s in R if dist(s, x, y) == 0]
+    if over and over[-1].get('mid'):        # where the bands of two lines overlap, the line that runs nearer to the mark is meant
+        return min((s for s in over if s.get('mid')), key=lambda s: line_dist(s['mid'], x, y))['id']
+    if over:
+        return over[-1]['id']
     pad = 0.015 * max(d['w'], d['h'])
     best, bd = None, math.inf
     for s in R:

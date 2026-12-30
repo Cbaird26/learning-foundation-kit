@@ -546,11 +546,23 @@
     }
     return Infinity;
   }
+  function lineDist(P, x, y) {
+    let best = Infinity;
+    for (let i = 0; i + 1 < P.length; i++) {
+      const a = P[i], b = P[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+      const t = L2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2));
+      best = Math.min(best, Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy));
+    }
+    return best;
+  }
   function hotHit(d, x, y) {
     const R = ((d && d.shapes) || []).filter((sh) => sh.id && HOT[sh.k]);
     const L = R.find((sh) => sh.lab && x >= sh.lab[0] && x <= sh.lab[2] && y >= sh.lab[1] && y <= sh.lab[3]);
     if (L) return L.id;
-    for (let i = R.length - 1; i >= 0; i--) if (hotDist(R[i], x, y) === 0) return R[i].id;
+    const over = R.filter((sh) => hotDist(sh, x, y) === 0), top = over[over.length - 1];
+    // where the bands of two lines overlap, the line that runs nearer to the mark is meant
+    if (top && top.mid) return over.filter((sh) => sh.mid).reduce((a, b) => (lineDist(b.mid, x, y) < lineDist(a.mid, x, y) ? b : a)).id;
+    if (top) return top.id;
     const pad = 0.015 * Math.max(d.w, d.h);
     let best = null, bd = Infinity;
     R.forEach((sh) => { const dd = hotDist(sh, x, y); if (dd <= pad && dd < bd) { bd = dd; best = sh.id; } });

@@ -146,7 +146,7 @@
   };
   function num(o) {
     let answer, tol;
-    if (o.sf) { answer = key(o.answer, o.sf); tol = SF_TOL[o.sf]; }
+    if (o.sf) { answer = key(o.answer, o.sf); tol = o.tol != null ? String(o.tol) : SF_TOL[o.sf]; }
     else if (o.dp != null) { answer = String(roundTo(o.answer, o.dp + 2)); tol = String(o.tol != null ? o.tol : fair(o.answer, o.dp)); }
     else if (o.near) { answer = String(roundTo(o.answer, 2)); tol = String(Number((o.near * fair(o.answer / o.near, 0)).toPrecision(3))); }
     else { answer = String(o.answer); tol = '0'; }

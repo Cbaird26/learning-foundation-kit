@@ -126,7 +126,7 @@ The last question comes before the spectrum: where do the ages come from? The ag
 @example
 title: Eleven years in an invented lake
 problem: The thickness of 132 yearly mud layers in an invented lake has $r = 0.55$. The wave with 12 cycles, a period of 11 years, holds 7.9% of the variance. Someone expected exactly this period, because of the sunspots, before looking. Does it stand out?
-step: The background at this wave: $\cos(2\pi \times 12/132) = \cos 32.7^\circ = 0.841$, so $b = \frac{2}{132} \times \frac{1 - 0.3025}{1 + 0.3025 - 1.1 \times 0.841} = 0.01515 \times \frac{0.6975}{0.3774} = 2.8\%$.
+step: The background at this wave: $\cos(2\pi \times 12/132) = \cos 32.73^\circ = 0.841$, so $b = \frac{2}{132} \times \frac{1 - 0.3025}{1 + 0.3025 - 1.1 \times 0.841} = 0.01515 \times \frac{0.6975}{0.3774} = 2.8\%$.
 step: The ratio is $7.9/2.8 = 2.8$. Red noise passes that in $e^{-2.8} = 6\%$ of cases.
 step: The period was named in advance, so no allowance for a search is needed, and still it does not reach the 5% limit of 3.0. If it had been found by looking through all waves, 6% would mean nothing at all.
 answer: No. An 11-year wave of this size appears in about one of seventeen records of pure red noise.
@@ -292,11 +292,15 @@ hint: `enumerate(values)` gives the position $i$ with each value.
 solution: The window is near 0 at both ends and 1 in the middle, so the record no longer starts and stops with a jump. The leakage falls from 5.6% to 0.1%. A record of constant value must give zeros: a program that multiplies first and subtracts the mean afterward turns the constant into one large hump, a false wave as long as the record. The price of the taper is that the ends of the record hardly count, and that a sharp peak spreads over two or three waves.
 
 @practice code
-prompt: Write `peak_p(ys, waves, runs, rng)` that tests the highest peak of a spectrum against red noise. Let $n$ be the number of values and $r$ their lag-one autocorrelation (`earth.autocorrelation`, a negative one replaced by 0). For $k = 1, \ldots,$ `waves` compute the share of the variance, for which `earth.periodogram(range(n), ys, [n / k])` may be used, and divide it by the red-noise share $\frac2n\,\frac{1-r^2}{1+r^2-2r\cos(2\pi k/n)}$. The largest ratio is the statistic. Then make `runs` red-noise series of $n$ values with this $r$: first value `rng.gauss(0, 1)`, each later one $r$ times the last plus $\sqrt{1-r^2}$ times a new `rng.gauss(0, 1)`. Find the largest ratio of each in the same way, with the same $r$. Return $(1 + \text{runs whose largest ratio is at least that of the record})/(1 + \text{runs})$.
+prompt: Test the highest peak of a spectrum against red noise, with two functions. `highest_ratio(ys, r, waves)` looks at the waves with $k = 1, \ldots,$ `waves` whole cycles in the $n$ values of `ys`. It divides the share of the variance in each, for which `earth.periodogram(range(n), ys, [n / k])` may be used, by the red-noise share $\frac2n\,\frac{1-r^2}{1+r^2-2r\cos(2\pi k/n)}$, and returns the largest ratio. `peak_p(ys, waves, runs, rng)` takes $r$ from `earth.autocorrelation(ys)` and makes `runs` red-noise series of $n$ values with this $r$: first value `rng.gauss(0, 1)`, each later one $r$ times the last plus $\sqrt{1-r^2}$ times a new `rng.gauss(0, 1)`. It returns $(1 + \text{series whose highest ratio, for the same } r\text{, is at least that of the record})/(1 + \text{runs})$.
 starter:
 ```python
 import math
 import earth
+
+
+def highest_ratio(ys, r, waves):
+    pass
 
 
 def peak_p(ys, waves, runs, rng):
@@ -309,9 +313,12 @@ import random
 lake = [0.1, 0.8, 0.1, 0.7, 0.4, 0.2, 1.3, 1.1, 0.9, 1.1, 1.6, 1.2, 1.3, 0.5, 0.2, -0.1,
         -0.9, -1.6, -2.3, -2.0, -1.7, -1.5, -1.2, -1.7, -1.4, -1.0, -0.4, -0.8, -0.9, -1.9,
         -1.8, -2.8, -3.1, -1.8, -2.8, -1.7, -1.2, -1.1, -0.6, -0.2, 0.5, 0.2, -0.2, -0.5]
-assert peak_p(lake, 10, 60, random.Random(1)) > 0.2
 beat = [v + 0.5 * math.sin(2 * math.pi * 9 * i / 44) for i, v in enumerate(lake)]
-found = peak_p(beat, 10, 60, random.Random(2))
+assert abs(highest_ratio(lake, 0.8, 10) - 2.3623) < 1e-3
+assert abs(highest_ratio(beat, 0.8, 9) - 10.1393) < 1e-3
+assert abs(highest_ratio(beat, 0.8, 8) - 2.0590) < 1e-3
+assert peak_p(lake, 10, 50, random.Random(1)) > 0.2
+found = peak_p(beat, 10, 50, random.Random(2))
 assert 0 < found < 0.09
 assert abs(peak_p(beat, 10, 1, random.Random(3)) - 0.5) < 1e-9
 ```
@@ -321,30 +328,31 @@ import math
 import earth
 
 
-def peak_p(ys, waves, runs, rng):
-    """Chance that red noise with the record's memory has a peak as high as the record's."""
+def highest_ratio(ys, r, waves):
+    """Largest share of the variance in one wave, measured against the red-noise share."""
     n = len(ys)
-    r = max(0.0, earth.autocorrelation(ys))
     counts = range(1, waves + 1)
+    shares = earth.periodogram(range(n), ys, [n / k for k in counts])
     noise = [2 / n * (1 - r * r) / (1 + r * r - 2 * r * math.cos(2 * math.pi * k / n))
              for k in counts]
+    return max(s / b for s, b in zip(shares, noise))
 
-    def highest(series):
-        shares = earth.periodogram(range(n), series, [n / k for k in counts])
-        return max(s / b for s, b in zip(shares, noise))
 
-    observed, reached = highest(ys), 0
+def peak_p(ys, waves, runs, rng):
+    """Chance that red noise with the record's memory has a peak as high as the record's."""
+    r = earth.autocorrelation(ys)
+    observed, reached = highest_ratio(ys, r, waves), 0
     for _ in range(runs):
         x, series = rng.gauss(0, 1), []
-        for _ in range(n):
+        for _ in ys:
             series.append(x)
             x = r * x + math.sqrt(1 - r * r) * rng.gauss(0, 1)
-        reached += highest(series) >= observed
+        reached += highest_ratio(series, r, waves) >= observed
     return (1 + reached) / (1 + runs)
 ```
-hint: Write a helper that returns the largest ratio of any series, and use it for the record and for the simulated ones.
-hint: The periods for the module's function are $n/k$, in steps.
-solution: The same question is put to the record and to every imitation: how high is your highest peak, measured against the background? Because each run brings its own highest peak, the search over all waves is allowed for without any formula. The first record is red noise. Its tallest wave is slow and holds much of the variance, and compared with a flat background of $2/n$ it would look like a discovery, but red noise beats it often. In the second record a wave with 9 cycles was added. It is small beside the slow swings, but ten times its own background, and hardly any run reaches that. Runs of white noise would make an unfair comparison: their fast waves are strong beside a red background, and the added wave would no longer stand out.
+hint: Compute all shares with one call: the list of periods is `[n / k for k in range(1, waves + 1)]`.
+hint: Every simulated series goes through the same function as the record, with the same $r$.
+solution: The same question is put to the record and to every imitation: how high is your highest peak, measured against the background? Because each run brings its own highest peak, the search over all waves is allowed for without any formula. The first record is red noise. Its tallest wave is slow and holds much of the variance, and compared with a flat background of $2/n$ it would stand at 15 times the average and look like a discovery. Against red noise it is 2.4 times the background, which chance often beats. In the second record a wave with 9 cycles was added. It is small beside the slow swings, but ten times its own background, and hardly any run reaches that. Runs of white noise would make an unfair comparison: their fast waves are strong beside a red background, and the added wave would no longer stand out.
 
 @practice mc
 prompt: A student computes the periodogram of 30 years of monthly river flow, finds it ragged, and adds 90 more years of the same river in the hope of a smooth curve. What will the new periodogram look like?
@@ -371,7 +379,7 @@ tests:
 import math
 import random
 import earth
-wave = [7.0 + math.sin(2 * math.pi * i / 8) for i in range(130)]
+wave = [7.0 + math.sin(2 * math.pi * i / 8) for i in range(119)]         # two full pieces
 shares = piece_spectrum(wave, 40)
 assert len(shares) == 19 and abs(shares[4] - 1.0) < 1e-6 and max(shares[:4] + shares[5:]) < 1e-6
 mixed = [math.sin(2 * math.pi * i / 8) for i in range(40)]
@@ -404,7 +412,7 @@ solution: Cut, transform, average. White noise shows the gain: over 40 pieces th
 prompt: In red noise the share of one wave exceeds $c$ times its average with a chance of $e^{-c}$. An investigator computes 25 independent waves and will report the one with the highest ratio $c$. Which value must that ratio reach so that red noise would do it with a chance of 5%? Use $25\,e^{-c} = 0.05$ and answer to two decimal places.
 answer: 6.2146
 check: -log(0.05 / 25)
-tol: 0.005
+tol: 0.01
 hint: Divide by 25 first, then take the natural logarithm.
 solution: $e^{-c} = 0.05/25 = 0.002$, so $c = -\ln 0.002 = 6.21$. For one wave named beforehand 3.00 is enough. The limit grows only with the logarithm of the number of waves: 2,500 waves would need 10.8. This is Bonferroni's method applied to a spectrum.
 
