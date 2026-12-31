@@ -925,7 +925,7 @@ def parcel(T, Td, p0, p):
 
 def wet_bulb(T, Td, pressure):
     """Wet-bulb temperature in deg C by Normand's rule: up the dry adiabat to the condensation level, back down the
-    saturated one."""
+    saturated one. In hot, dry air it reads up to about 1 deg C lower than a wet thermometer in the wind."""
     pl, tl = lcl(T, Td, pressure)
     return moist_adiabat(tl, pl, pressure)
 

@@ -1,0 +1,419 @@
+@lesson
+title: Ensemble filters: localization and inflation
+summary: Replace the huge covariance matrix of a filter by a handful of model runs, and repair the two kinds of damage that a small number of runs causes.
+objective: Write the analysis step of an ensemble Kalman filter, and explain why the members must keep the right spread.
+objective: Run a filter on a small chaotic system, and tell a filter that follows the truth from one that has lost it.
+objective: Estimate the size of false correlations in a small ensemble, and remove them by localization.
+objective: Explain inflation, and say when a method without the Gaussian assumption, such as a particle filter, is needed.
+reading: Data Assimilation Fundamentals, by Evensen, Vossepoel and van Leeuwen (2022, open access): the chapters on low-rank ensemble methods and on localization and inflation, and the example of an ensemble Kalman filter with the Lorenz equations.
+
+@article
+In 1963 Edward Lorenz boiled a layer of air, heated from below, down to three equations:
+
+$$\dot x = 10\,(y - x), \qquad \dot y = x\,(28 - z) - y, \qquad \dot z = xy - \tfrac83 z .$$
+
+Two runs from nearly equal starts soon have nothing in common. Take one run as the truth. A blurred measurement of $x$, $y$ and $z$ arrives now and then. Can a filter stay on the track of the truth?
+
+```drawing
+size 400 232
+title The variable x of the Lorenz system: the truth (blue) and six runs that began close to it (gray)
+axes 52 12 334 168 0 6 -20 20 xlabel="Time" ylabel="x"
+pline @0,8 @0.08,4.4 @0.16,2.9 @0.24,2.9 @0.32,4 @0.4,6.4 @0.48,10.3 @0.56,13.8 @0.64,12.3 @0.72,7.1 @0.8,3.3 @0.88,1.8 @0.96,1.6 @1.04,2.2 @1.12,3.8 @1.2,6.9 @1.28,11.9 @1.36,15.4 @1.44,11.3 @1.52,4.8 @1.6,1.1 @1.68,-0.4 @1.76,-1.1 @1.84,-2 @1.92,-3.6 @2,-6.9 @2.08,-12.1 @2.16,-15.7 @2.24,-11.2 @2.32,-4.4 @2.4,-0.6 @2.48,0.9 @2.56,1.9 @2.64,3.3 @2.72,5.8 @2.8,10.1 @2.88,14.6 @2.96,13.1 @3.04,6.9 @3.12,2.4 @3.2,0.5 @3.28,-0.1 @3.36,-0.5 @3.44,-0.9 @3.52,-1.8 @3.6,-3.6 @3.68,-7.5 @3.76,-13.9 @3.84,-16.6 @3.92,-9.4 @4,-2.1 @4.08,1.5 @4.16,3.2 @4.24,4.9 @4.32,7.6 @4.4,11.1 @4.48,13.1 @4.56,10.7 @4.64,6.5 @4.72,3.8 @4.8,3.1 @4.88,3.6 @4.96,5.3 @5.04,8.5 @5.12,12.4 @5.2,13.5 @5.28,9.4 @5.36,4.9 @5.44,2.6 @5.52,2.1 @5.6,2.6 @5.68,4.1 @5.76,7.1 @5.84,11.8 @5.92,14.7 @6,11.1 weight=1 tone=gray
+pline @0,8.1 @0.08,4.5 @0.16,2.9 @0.24,2.8 @0.32,3.8 @0.4,6.2 @0.48,10 @0.56,13.7 @0.64,12.6 @0.72,7.4 @0.8,3.5 @0.88,1.8 @0.96,1.5 @1.04,2.1 @1.12,3.6 @1.2,6.5 @1.28,11.4 @1.36,15.3 @1.44,12 @1.52,5.3 @1.6,1.3 @1.68,-0.3 @1.76,-1.1 @1.84,-2 @1.92,-3.6 @2,-6.8 @2.08,-12 @2.16,-15.6 @2.24,-11.4 @2.32,-4.5 @2.4,-0.8 @2.48,0.8 @2.56,1.7 @2.64,3 @2.72,5.3 @2.8,9.4 @2.88,14.3 @2.96,13.9 @3.04,7.7 @3.12,2.7 @3.2,0.5 @3.28,-0.4 @3.36,-0.9 @3.44,-1.6 @3.52,-3.1 @3.6,-6.2 @3.68,-11.5 @3.76,-16.3 @3.84,-12.2 @3.92,-4.5 @4,-0.2 @4.08,1.7 @4.16,3.1 @4.24,5 @4.32,8.2 @4.4,12.3 @4.48,13.8 @4.56,9.8 @4.64,5 @4.72,2.4 @4.8,1.7 @4.88,2 @4.96,3.2 @5.04,5.7 @5.12,10 @5.2,14.7 @5.28,13.3 @5.36,6.9 @5.44,2.3 @5.52,0.3 @5.6,-0.5 @5.68,-1 @5.76,-1.9 @5.84,-3.6 @5.92,-7.1 @6,-12.8 weight=1 tone=gray
+pline @0,8.6 @0.08,4.3 @0.16,2.5 @0.24,2.4 @0.32,3.2 @0.4,5.3 @0.48,9.1 @0.56,13.5 @0.64,13.8 @0.72,8.4 @0.8,3.6 @0.88,1.4 @0.96,0.7 @1.04,0.7 @1.12,1.1 @1.2,2 @1.28,4 @1.36,8.1 @1.44,14.3 @1.52,16.1 @1.6,8.7 @1.68,1.9 @1.76,-1.3 @1.84,-2.9 @1.92,-4.6 @2,-7.3 @2.08,-11 @2.16,-13.4 @2.24,-11.1 @2.32,-6.5 @2.4,-3.6 @2.48,-2.6 @2.56,-2.9 @2.64,-4.3 @2.72,-7.2 @2.8,-11.4 @2.88,-14.2 @2.96,-11.2 @3.04,-5.8 @3.12,-2.6 @3.2,-1.4 @3.28,-1.4 @3.36,-2 @3.44,-3.5 @3.52,-6.6 @3.6,-11.7 @3.68,-15.7 @3.76,-11.7 @3.84,-4.8 @3.92,-0.8 @4,0.8 @4.08,1.8 @4.16,3.1 @4.24,5.5 @4.32,9.7 @4.4,14.3 @4.48,13.6 @4.56,7.4 @4.64,2.7 @4.72,0.6 @4.8,-0.1 @4.88,-0.5 @4.96,-1 @5.04,-2 @5.12,-4 @5.2,-8.1 @5.28,-14.5 @5.36,-16.1 @5.44,-8.5 @5.52,-1.7 @5.6,1.5 @5.68,3.1 @5.76,4.9 @5.84,7.6 @5.92,11.3 @6,13.3 weight=1 tone=gray
+pline @0,7.7 @0.08,4 @0.16,2.5 @0.24,2.4 @0.32,3.3 @0.4,5.5 @0.48,9.3 @0.56,13.7 @0.64,13.5 @0.72,8.1 @0.8,3.5 @0.88,1.4 @0.96,0.8 @1.04,0.9 @1.12,1.4 @1.2,2.6 @1.28,5.2 @1.36,10.1 @1.44,15.8 @1.52,14.1 @1.6,6 @1.68,0.7 @1.76,-1.6 @1.84,-3 @1.92,-4.8 @2,-7.8 @2.08,-11.8 @2.16,-13.7 @2.24,-10.3 @2.32,-5.6 @2.4,-2.9 @2.48,-2.1 @2.56,-2.4 @2.64,-3.7 @2.72,-6.4 @2.8,-10.9 @2.88,-14.6 @2.96,-12.2 @3.04,-6.2 @3.12,-2.3 @3.2,-0.7 @3.28,-0.3 @3.36,-0.2 @3.44,-0.3 @3.52,-0.5 @3.6,-1 @3.68,-2.1 @3.76,-4.7 @3.84,-10.1 @3.92,-17.1 @4,-14.7 @4.08,-4.9 @4.16,1 @4.24,3.6 @4.32,5.4 @4.4,7.6 @4.48,10.3 @4.56,11.9 @4.64,10.5 @4.72,7.5 @4.8,5.3 @4.88,4.6 @4.96,5.3 @5.04,7.2 @5.12,10 @5.2,12.1 @5.28,11.1 @5.36,7.8 @5.44,5.2 @5.52,4.3 @5.6,4.7 @5.68,6.4 @5.76,9.2 @5.84,12.1 @5.92,12.1 @6,8.7 weight=1 tone=gray
+pline @0,8.1 @0.08,4.4 @0.16,2.7 @0.24,2.6 @0.32,3.6 @0.4,5.8 @0.48,9.7 @0.56,13.7 @0.64,13.1 @0.72,7.8 @0.8,3.5 @0.88,1.6 @0.96,1.2 @1.04,1.6 @1.12,2.7 @1.2,4.9 @1.28,9.2 @1.36,14.6 @1.44,14.5 @1.52,7.6 @1.6,2.1 @1.68,-0.3 @1.76,-1.5 @1.84,-2.6 @1.92,-4.5 @2,-8 @2.08,-12.8 @2.16,-14.7 @2.24,-9.8 @2.32,-4.1 @2.4,-1.3 @2.48,-0.2 @2.56,0.1 @2.64,0.4 @2.72,0.7 @2.8,1.4 @2.88,2.9 @2.96,6.3 @3.04,12.5 @3.12,17.4 @3.2,11.5 @3.28,2.9 @3.36,-1.5 @3.44,-3.6 @3.52,-5.3 @3.6,-7.8 @3.68,-10.9 @3.76,-12.5 @3.84,-10.4 @3.92,-6.8 @4,-4.5 @4.08,-3.9 @4.16,-4.7 @4.24,-6.7 @4.32,-9.9 @4.4,-12.7 @4.48,-11.9 @4.56,-7.9 @4.64,-4.7 @4.72,-3.4 @4.8,-3.5 @4.88,-4.9 @4.96,-7.6 @5.04,-11.4 @5.12,-13.5 @5.2,-10.6 @5.28,-6 @5.36,-3.3 @5.44,-2.4 @5.52,-2.8 @5.6,-4.3 @5.68,-7.2 @5.76,-11.6 @5.84,-14.4 @5.92,-11.1 @6,-5.6 weight=1 tone=gray
+pline @0,8.9 @0.08,4.9 @0.16,3.3 @0.24,3.3 @0.32,4.5 @0.4,7.2 @0.48,11.1 @0.56,13.7 @0.64,11.2 @0.72,6.3 @0.8,3.2 @0.88,2.1 @0.96,2.3 @1.04,3.4 @1.12,5.8 @1.2,10 @1.28,14.3 @1.36,13.1 @1.44,7.2 @1.52,2.8 @1.6,0.9 @1.68,0.3 @1.76,0.2 @1.84,0.2 @1.92,0.4 @2,0.7 @2.08,1.6 @2.16,3.5 @2.24,7.8 @2.32,15 @2.4,17.2 @2.48,8.2 @2.56,0.5 @2.64,-3 @2.72,-4.9 @2.8,-6.9 @2.88,-9.4 @2.96,-11.5 @3.04,-11.2 @3.12,-8.5 @3.2,-5.9 @3.28,-4.8 @3.36,-5.1 @3.44,-6.6 @3.52,-9.1 @3.6,-11.6 @3.68,-11.7 @3.76,-8.9 @3.84,-5.9 @3.92,-4.5 @4,-4.6 @4.08,-5.9 @4.16,-8.4 @4.24,-11.4 @4.32,-12.3 @4.4,-9.7 @4.48,-6.2 @4.56,-4.3 @4.64,-4 @4.72,-4.9 @4.8,-7.2 @4.88,-10.5 @4.96,-12.9 @5.04,-11.2 @5.12,-7.2 @5.2,-4.3 @5.28,-3.3 @5.36,-3.7 @5.44,-5.3 @5.52,-8.3 @5.6,-12.1 @5.68,-13.3 @5.76,-9.7 @5.84,-5.4 @5.92,-3 @6,-2.4 weight=1 tone=gray
+pline @0,8 @0.08,4.3 @0.16,2.7 @0.24,2.6 @0.32,3.6 @0.4,5.9 @0.48,9.7 @0.56,13.8 @0.64,13 @0.72,7.7 @0.8,3.4 @0.88,1.6 @0.96,1.2 @1.04,1.5 @1.12,2.5 @1.2,4.7 @1.28,8.8 @1.36,14.4 @1.44,14.9 @1.52,8.1 @1.6,2.3 @1.68,-0.4 @1.76,-1.6 @1.84,-2.8 @1.92,-4.7 @2,-8.2 @2.08,-13 @2.16,-14.4 @2.24,-9.5 @2.32,-4.1 @2.4,-1.4 @2.48,-0.5 @2.56,-0.2 @2.64,-0.3 @2.72,-0.5 @2.8,-1 @2.88,-2 @2.96,-4.5 @3.04,-9.5 @3.12,-16.4 @3.2,-15.4 @3.28,-5.9 @3.36,0.4 @3.44,3.2 @3.52,4.9 @3.6,7.1 @3.68,9.9 @3.76,12 @3.84,11.2 @3.92,8 @4,5.3 @4.08,4.3 @4.16,4.7 @4.24,6.4 @4.32,9.2 @4.4,12 @4.48,12 @4.56,8.8 @4.64,5.5 @4.72,4 @4.8,4 @4.88,5.3 @4.96,7.8 @5.04,11.3 @5.12,13 @5.2,10.4 @5.28,6.3 @5.36,3.8 @5.44,3.2 @5.52,3.8 @5.6,5.6 @5.68,8.9 @5.76,12.7 @5.84,13.1 @5.92,8.9 @6,4.7 weight=3 tone=blue
+```
+
+The figure shows the difficulty. For a while the six runs keep together, and then a small error decides whether $x$ turns positive or negative. The uncertainty depends on where the system is, so no fixed covariance matrix will do. The Kalman filter would carry its $\mathbf{P}$ along with the Jacobian. For three variables that is easy. For a weather model it is not.
+
+### Let the runs carry the covariance
+
+Geir Evensen's **ensemble Kalman filter** (1994) keeps no matrix. It keeps $N$ states, the **members**, and lets the full model move each of them. Their mean is the forecast, and their scatter is its uncertainty:
+
+$$P^f_{jk} = \frac{1}{N-1}\sum_{n=1}^{N}\big(x_j^{(n)} - \bar x_j\big)\big(x_k^{(n)} - \bar x_k\big).$$
+
+An observation $y$ of variable $k$ with the error variance $R$ needs only the column of $\mathbf{P}^f$ that belongs to $k$. With $S = P^f_{kk} + R$ the gain for variable $j$ is $K_j = P^f_{jk}/S$, and the mean becomes $\bar x_j + K_j\,(y - \bar x_k)$. Independent observations are taken in one after another. Fifty members of a billion variables fit into a computer.
+
+What happens to the members? If each one is moved by $K_j\,(y - x_k^{(n)})$, their variance shrinks by $(1-K)^2$. Theory asks for $1-K$. The ensemble comes out too narrow and is soon deaf. There are two cures. Give each member its own copy of the observation with a random error added, the **stochastic** filter. Or move the mean with $K$ and the departures from it with the smaller gain
+
+$$\frac{K_j}{1 + \sqrt{R/S}},$$
+
+which gives exactly the right variance, the **square-root** filter.
+
+### Two kinds of damage
+
+A covariance taken from $N$ runs is an estimate, and $N$ is small.
+
+**Too little spread.** By chance a sample covariance is sometimes too small and sometimes too large. Too small is worse, because a filter that trusts itself too much corrects too little, and nothing pulls it back. On average every small ensemble ends up too confident. The remedy is **inflation**: before each analysis push the members away from their mean by a factor such as 1.05 or 1.2. The table counts, for 200 synthetic experiments with the Lorenz system, how often the filter lost the truth, which means that its error stayed larger than that of the observations.
+
+| Members | Lost, no inflation | Lost, inflation 1.2 | Spread reported, no inflation |
+|---|---|---|---|
+| 3 | 57% | 19% | 0.8 |
+| 5 | 15% | 4% | 0.9 |
+| 10 | 7% | 2% | 0.9 |
+
+A run that does not lose the truth has an error of about 1.1. A free run is off by about 9. Look at the last column: the filters that failed reported nearly the same small spread as those that worked.
+
+**False friends.** The correlation of two unrelated variables is zero. In a sample of $N$ members it is about $\pm1/\sqrt{N-1}$, or 0.14 for 50 members. A station then corrects the weather on the other side of the planet by a seventh of what it should correct nearby. One such error is small. Ten thousand stations make ten thousand of them, and this **sampling error** can outweigh all the good that nearby stations do. The remedy is **localization**: multiply each covariance by a weight that is 1 at the station and falls to zero at some distance. A smooth function by Gregory Gaspari and Stephen Cohn (1999) is the usual choice.
+
+```drawing
+size 400 254
+title Covariance with the station at the triangle, along a row of 40 places: true (dashed), from ten members (gray), and localized (red)
+axes 52 12 334 188 0 39 -1 1.4 xlabel="Place" ylabel="Covariance"
+pline @0,0 @8,0 @17,1 @26,0 @39,0 dash weight=2
+pline @0,-0.54 @1,-0.33 @2,-0.21 @3,-0.18 @4,-0.07 @5,-0.15 @6,-0.12 @7,0.07 @8,0.47 @9,0.55 @10,0.39 @11,0.64 @12,0.86 @13,1.01 @14,0.94 @15,0.77 @16,0.88 @17,0.92 @18,0.79 @19,0.85 @20,0.72 @21,0.68 @22,0.48 @23,0.65 @24,0.81 @25,0.58 @26,0.23 @27,0.4 @28,0.3 @29,0.12 @30,0.38 @31,0.35 @32,0.11 @33,-0.04 @34,0.2 @35,0.43 @36,0.42 @37,0.67 @38,0.8 @39,0.56 weight=2 tone=gray
+pline @0,0 @1,0 @2,0 @3,0 @4,0 @5,0 @6,-0.01 @7,0.01 @8,0.12 @9,0.18 @10,0.16 @11,0.32 @12,0.5 @13,0.67 @14,0.71 @15,0.64 @16,0.81 @17,0.92 @18,0.72 @19,0.71 @20,0.54 @21,0.45 @22,0.28 @23,0.32 @24,0.34 @25,0.19 @26,0.06 @27,0.07 @28,0.03 @29,0 @30,0 @31,0 @32,0 @33,0 @34,0 @35,0 @36,0 @37,0 @38,0 @39,0 weight=3 tone=red
+mark @17,-0.85 triangle size=14
+```
+
+```python
+import math
+import random
+import earth
+
+PLACES, STATIONS, R = 40, range(2, 40, 5), 0.5         # a row of 40 places, eight of them observed
+
+def field(rng):
+    """Random field with variance 1 in which places up to eight points apart are alike."""
+    noise = [rng.gauss(0, 1) for _ in range(PLACES + 8)]
+    return [sum(noise[j:j + 9]) / 3 for j in range(PLACES)]
+
+def analysis_error(size, reach, rng):
+    """Mean squared error of the ensemble mean after all stations have been used."""
+    truth, members = field(rng), [field(rng) for _ in range(size)]
+    for s in STATIONS:
+        mean = [sum(column) / size for column in zip(*members)]
+        apart = [[v - m for v, m in zip(member, mean)] for member in members]
+        cov = [sum(a[j] * a[s] for a in apart) / (size - 1) for j in range(PLACES)]
+        S = cov[s] + R
+        shrink = 1 / (1 + math.sqrt(R / S))
+        gain = [c / S * max(0.0, 1 - abs(j - s) / reach) for j, c in enumerate(cov)]
+        surprise = truth[s] + rng.gauss(0, math.sqrt(R)) - mean[s]
+        members = [[m + g * surprise + v - shrink * g * a[s] for m, g, v in zip(mean, gain, a)]
+                   for a in apart]
+    mean = [sum(column) / size for column in zip(*members)]
+    return earth.mean([(m - t) ** 2 for m, t in zip(mean, truth)])
+
+for name, reach in (('raw', 1e9), ('localized', 12)):
+    rng = random.Random(3)
+    errors = [analysis_error(10, reach, rng) for _ in range(20)]
+    print(name, f'{earth.mean(errors):.2f}')
+```
+
+The forecast error variance is 1. In a longer test ten members bring it down to 0.62 without localization and to 0.49 with it. Forty members reach 0.45 and 0.43. Localization is worth more than twice as many model runs. It has a second use: without it all corrections are combinations of the $N - 1$ independent differences between the members, far too few for the number of observations.
+
+### When the Gaussian picture fails
+
+An ensemble that has split into two groups has a mean where no member is, and the Kalman update pulls all of them toward such places. A **particle filter** leaves the members where they are and gives each a weight, its likelihood $e^{-(y-x)^2/2R}$. No shape is assumed. But with many independent observations one particle soon has all the weight, and the number of particles needed grows exponentially with the size of the problem. For large models it works only with extra devices.
+
+### Limits
+
+Inflation and localization are repairs, tuned by trial. Too much inflation makes noisy analyses. Too tight a localization cuts true long-distance links and upsets balances, such as that between wind and pressure. Watch the innovations as in week 7, and compare the spread with the error: over many cases they should be equal.
+
+@example
+title: Four members, one observation
+problem: Four forecasts give the pairs (10, 3), (12, 5), (14, 4) and (16, 8) for two invented variables. The first is observed as $y = 17$ with $R = 10/3$. Find the analysis mean of both, and compare the spread for three ways of moving the members.
+step: The means are 13 and 5. The departures of the first variable are −3, −1, 1, 3 and those of the second −2, 0, −1, 3. So $P_{11} = 20/3 = 6.67$ and $P_{21} = (6 + 0 - 1 + 9)/3 = 4.67$.
+step: $S = 6.67 + 3.33 = 10$, and the gains are 0.667 and 0.467. The innovation is 4, so the means become $13 + 2.67 = 15.67$ and $5 + 1.87 = 6.87$. The second variable was not observed and moves because its forecasts rise and fall with the first.
+step: Right variance: $(1 - 0.667) \times 6.67 = 2.22$.
+step: Move each member by the full gain toward the same $y$: the departures shrink to a third, and the variance is $6.67/9 = 0.74$, a third of what it should be.
+step: Square root: $\sqrt{R/S} = \sqrt{1/3} = 0.577$, so the departures get the gain $0.667/1.577 = 0.423$. They shrink by the factor 0.577, and the variance is $0.333 \times 6.67 = 2.22$. This is right.
+step: Stochastic: give the members the observations 18, 15, 17 and 18. Their variance comes out as 1.93 here, and as 2.22 on average over many draws.
+answer: 15.7 and 6.9. The full gain for every member leaves a third of the right variance, and a filter that repeats this mistake is deaf after a few steps.
+
+@example
+title: How much inflation?
+problem: A filter for an invented ocean has run for 500 analyses. Its forecast spread at the stations is 0.60 °C, the instruments have an error of 0.30 °C, and the root mean square of the innovations is 0.82 °C. Is the ensemble honest, and which factor would make it so?
+step: The innovations should have the variance $P^f + R = 0.36 + 0.09 = 0.45$. They have $0.82^2 = 0.67$.
+step: If $R$ is right, the true forecast variance is $0.67 - 0.09 = 0.58$ and not 0.36.
+step: Variances grow with the square of the factor: $\sqrt{0.58/0.36} = 1.27$.
+step: Look for a cause before you inflate. If the innovations have a mean of 0.4 °C, the model is biased, and inflation would only hide that.
+answer: The ensemble is too confident. A factor of about 1.27 on the departures would make spread and error agree, provided that there is no bias.
+
+@mistakes
+- Updating every member with the same gain and the same observation. The spread collapses.
+- Judging a filter by its spread. A filter that has lost the truth looks as sure as one that has not.
+- Inflating the mean. Only the departures from the mean are stretched.
+- Reading a distant correlation from 20 members as a teleconnection.
+
+@practice table
+prompt: Four forecasts of a flood on an invented river give the peak level at the upstream gauge as 4.2, 4.6, 5.0 and 5.4 m and at a town downstream as 2.1, 2.9, 2.5 and 3.3 m, in the same order of members. The upstream gauge then reads 5.3 m with an error variance of $R = 0.10$ m². For each place find the forecast mean (two decimals), the sample covariance with the upstream level (divide by $N - 1$; three decimals), the gain (three decimals) and the analysis mean (two decimals).
+header: Place | Forecast mean (m) | Covariance (m²) | Gain | Analysis mean (m)
+cells: Upstream gauge | {{4.80}} | {{0.267}} | {{0.727}} | {{5.16}}
+cells: Town | {{2.70}} | {{0.213}} | {{0.582}} | {{2.99}}
+check: (lambda a, b: (lambda ma, mb: (lambda c, e: [ma, c, c / (c + 0.1), ma + c / (c + 0.1) * (5.3 - ma), mb, e, e / (c + 0.1), mb + e / (c + 0.1) * (5.3 - ma)])(sum((x - ma) ** 2 for x in a) / 3, sum((x - ma) * (y - mb) for x, y in zip(a, b)) / 3))(sum(a) / 4, sum(b) / 4))([4.2, 4.6, 5.0, 5.4], [2.1, 2.9, 2.5, 3.3])
+hint: The covariance of the upstream level with itself is its variance, $(0.36 + 0.04 + 0.04 + 0.36)/3$.
+hint: Both gains have the same denominator, the upstream variance plus $R$.
+solution: The variance upstream is 0.267 and the covariance of the town with it $(0.36 - 0.04 - 0.04 + 0.36)/3 = 0.213$ m². With $S = 0.367$ the gains are 0.727 and 0.582. The innovation of 0.5 m raises the upstream mean to 5.16 m and that of the town to 2.99 m, although nobody has measured there yet. The forecast of the town has gained from the gauge because the members that are high upstream tend to be high downstream. How far that can be trusted with four members is another question: with so few, even unrelated places have correlations of about ±0.6.
+
+@practice num
+prompt: Temperatures at two places 9,000 km apart have forecast errors that are unrelated, with a standard deviation of 2.0 K each. A filter with $N = 37$ members and no localization uses a thermometer at the first place with the error variance $R = 1.0$ K². The innovation is 4.0 K. The sample correlation of the two places is of the size $1/\sqrt{N-1}$. How large is the false correction at the second place, $|r|\,\dfrac{P}{P + R}$ times the innovation with $P = 4.0$ K²? Answer in K, to two decimal places.
+answer: 0.5333
+check: 1 / sqrt(37 - 1) * 4.0 / (4.0 + 1.0) * 4.0
+tol: 0.01
+unit: K
+hint: $\sqrt{36} = 6$.
+solution: $\tfrac16 \times 0.8 \times 4.0 = 0.53$ K. The thermometer knows nothing about the second place, and still it moves the analysis there by half a kelvin in a random direction. A forecast error of 2 K would survive one such push. But thousands of distant instruments do the same, and their pushes add up like the steps of a random walk: 100 of them come to about 5 K. To make each false correction ten times smaller by brute force one would need a hundred times as many members. Localization sets it to zero for the price of a multiplication.
+
+@practice code
+prompt: Write `update(members, place, y, R)`, the analysis step of a square-root filter for one observation. `members` is a list of states, each a list of numbers. The variable with the index `place` was observed as `y` with the error variance `R`. Take means and sample covariances over the members (divide by $N - 1$). With $S = P_{kk} + R$ and $K_j = P_{jk}/S$ move the mean of every variable $j$ by $K_j\,(y - \bar x_k)$, and reduce the departure of each member in variable $j$ by $\dfrac{K_j}{1 + \sqrt{R/S}}$ times its departure in variable $k$. Return the new members, and leave the old ones unchanged.
+starter:
+```python
+import math
+
+
+def update(members, place, y, R):
+    pass
+```
+tests:
+```python
+def moments(members):
+    n = len(members)
+    mean = [sum(c) / n for c in zip(*members)]
+    cov = [[sum((m[i] - mean[i]) * (m[j] - mean[j]) for m in members) / (n - 1)
+            for j in range(len(mean))] for i in range(len(mean))]
+    return mean, cov
+def near(p, q):
+    return len(p) == len(q) and all(abs(a - b) < 1e-6 for a, b in zip(p, q))
+old = [[10.0, 3.0], [12.0, 5.0], [14.0, 4.0], [16.0, 8.0]]
+new = update(old, 0, 17.0, 10 / 3)
+mean, cov = moments(new)
+assert near(mean, [15.6666667, 6.8666667])
+assert near(cov[0] + cov[1], [2.2222222, 1.5555556, 1.5555556, 2.4888889])
+assert old == [[10.0, 3.0], [12.0, 5.0], [14.0, 4.0], [16.0, 8.0]] and len(new) == 4
+three = [[1.0, 2.0, 0.0], [3.0, 3.0, 1.0], [5.0, 7.0, 5.0]]
+mean, cov = moments(update(three, 1, 5.0, 2.0))
+assert near(mean, [3 + 5 / 9, 4 + 7 / 9, 2 + 7 / 9]) and abs(cov[1][1] - 7 * 2 / 9) < 1e-9
+assert abs(cov[0][0] - (4 - 25 / 9)) < 1e-9 and abs(cov[0][2] - (5 - 35 / 9)) < 1e-9
+assert all(near(a, b) for a, b in zip(update(old, 1, 99.0, 1e14), old))     # a useless instrument
+```
+model:
+```python
+import math
+
+
+def update(members, place, y, R):
+    """Square-root analysis of an ensemble for one observation of one variable."""
+    n = len(members)
+    mean = [sum(column) / n for column in zip(*members)]
+    apart = [[v - m for v, m in zip(member, mean)] for member in members]
+    cov = [sum(a[j] * a[place] for a in apart) / (n - 1) for j in range(len(mean))]
+    S = cov[place] + R
+    shrink = 1 / (1 + math.sqrt(R / S))
+    gain = [c / S for c in cov]
+    centers = [m + k * (y - mean[place]) for m, k in zip(mean, gain)]
+    return [[c + v - shrink * k * a[place] for c, v, k in zip(centers, a, gain)] for a in apart]
+```
+hint: Split every member into the mean and its departure. Treat the two separately, and add them again at the end.
+hint: Only the covariances with the observed variable are needed: one number for each variable.
+solution: The mean moves by the full gain and the departures by the reduced one. Afterward the variances and covariances of the members are exactly those of the Kalman filter, $P_{ij} - P_{ik}P_{jk}/S$, which the tests check for observed and unobserved variables. If the departures also got the full gain, the first variance would be 0.74 instead of 2.22. No matrix was inverted, and the largest object in the program is a list as long as the state. That is why the method scales to models with a billion variables.
+
+@practice hotspot
+prompt: A filter with 20 members forecasts the temperature over an invented part of the globe, 8,000 km wide. The star is a weather station. The map shows the patches where the errors of the forecast are correlated with those at the station, as the 20 members have it, with the size of the correlation. Patch 1 (+0.8) surrounds the station, patch 2 (+0.4) lies about 1,600 km to the east, patch 3 (+0.6) about 4,700 km to the east-southeast, patch 4 (−0.3) about 2,100 km to the northwest and patch 5 (−0.2) about 4,100 km to the northeast. Weather systems here are about 2,000 to 3,000 km across. Click the patch where a reading at the station would do the most harm if no localization were used.
+drawing:
+```drawing
+size 400 257
+title Correlation of forecast errors with those at the station (star), from 20 members (invented; north is up)
+rect 10 10 380 237
+curve patch-1 159.2,148.3 153.4,160.5 142.3,169.5 127.5,174 111.2,173.3 96,167.6 84.1,157.7 77.4,145 76.8,131.7 82.6,119.5 93.7,110.5 108.5,106 124.8,106.7 140,112.4 151.9,122.3 158.6,135 closed fill=orange weight=1
+curve patch-2 216.8,104.3 217.2,112.2 213.7,120.1 207,126.7 197.9,131.1 188,132.6 178.6,130.9 171.3,126.4 167.2,119.7 166.8,111.8 170.3,103.9 177,97.3 186.1,92.9 196,91.4 205.4,93.1 212.7,97.6 closed fill=orange weight=1
+curve patch-3 367.5,188.5 361.7,196 352.2,200.4 340.6,201.2 328.7,198.1 318.1,191.7 310.6,182.8 307.2,172.9 308.5,163.5 314.3,156 323.8,151.6 335.4,150.8 347.3,153.9 357.9,160.3 365.4,169.2 368.8,179.1 closed fill=orange weight=1
+curve patch-4 91.9,55 88.8,62.4 81.7,68.2 71.6,71.5 60,71.9 48.7,69.2 39.5,64 33.7,56.8 32.1,49 35.2,41.6 42.3,35.8 52.4,32.5 64,32.1 75.3,34.8 84.5,40 90.3,47.2 closed fill=blue weight=1
+curve patch-5 317.4,40.4 316.7,47.6 311.9,54.5 303.8,60.2 293.6,63.6 282.8,64.4 273.1,62.4 266,57.9 262.6,51.6 263.3,44.4 268.1,37.5 276.2,31.8 286.4,28.4 297.2,27.6 306.9,29.6 314,34.1 closed fill=blue weight=1
+text 118 158 "1: +0.8" anchor=middle size=13
+text 192 117 "2: +0.4" anchor=middle size=13
+text 338 181 "3: +0.6" anchor=middle size=13
+text 62 57 "4: −0.3" anchor=middle size=13
+text 290 51 "5: −0.2" anchor=middle size=13
+mark 118 134 star size=17
+dim 20 232 115 232 "2,000 km" off=0
+```
+answer: patch-3
+hint: How large are the correlations that 20 members produce by chance?
+hint: Harm comes where a correlation is false and large at the same time.
+solution: Twenty members give false correlations of about $1/\sqrt{19} = 0.23$, and among thousands of places some reach 0.6. Patch 3 is two weather systems away from the station, so nothing in the weather links their errors, yet every surprise at the station would move the analysis there by more than half of what it moves the station itself. Patch 5 is just as far and just as false, but weak. Patches 2 and 4 lie within reach of the same weather system, where a correlation, also a negative one on the other side of a wave, may well be real. Patch 1 is the reason for having a station. A localization that ends at about 3,000 km keeps patches 1, 2 and 4 and removes 3 and 5.
+
+@practice code
+prompt: Follow a chaotic system. The starter gives `lorenz_step(state)`, one step of the Lorenz equations. Write `track(members, observations, R, inflation)`. `observations` is a list of measured states `[x, y, z]`, and each number in them has the error variance `R`. For every observation move each member six steps ahead, stretch its departures from the ensemble mean by `inflation`, and take in the three numbers one after another with a square-root update: the mean moves by $K_j = P_{jk}/S$ times the innovation, the departures shrink with $K_j/(1 + \sqrt{R/S})$. Return a list with a tuple `(mean, spread)` after each analysis: the ensemble mean, and the square root of the mean of its three variances (divide by $N - 1$).
+starter:
+```python
+import math
+
+
+def lorenz_step(state, dt=0.04):
+    """One Runge-Kutta step of the Lorenz equations (1963)."""
+    def slope(s):
+        x, y, z = s
+        return [10 * (y - x), x * (28 - z) - y, x * y - 8 * z / 3]
+    a = slope(state)
+    b = slope([s + dt / 2 * k for s, k in zip(state, a)])
+    c = slope([s + dt / 2 * k for s, k in zip(state, b)])
+    d = slope([s + dt * k for s, k in zip(state, c)])
+    return [s + dt / 6 * (p + 2 * q + 2 * r + u) for s, p, q, r, u in zip(state, a, b, c, d)]
+
+
+def track(members, observations, R, inflation):
+    pass
+```
+tests:
+```python
+import math
+import random
+import earth
+def twin(seed, size, cycles):
+    """A true run, blurred measurements of it, and an ensemble around its start."""
+    rng, state = random.Random(seed), [1.0, 3.0, 20.0]
+    for _ in range(200 + seed):
+        state = lorenz_step(state)
+    start = [[v + rng.gauss(0, 3) for v in state] for _ in range(size)]
+    truth, seen = [], []
+    for _ in range(cycles):
+        for _ in range(6):
+            state = lorenz_step(state)
+        truth.append(state)
+        seen.append([v + rng.gauss(0, 2) for v in state])
+    return start, truth, seen
+start, truth, seen = twin(1, 10, 40)
+path = track(start, seen, 4.0, 1.1)
+miss = [(a - b) ** 2 for (m, s), t in zip(path[8:], truth[8:]) for a, b in zip(m, t)]
+assert len(path) == 40 and math.sqrt(sum(miss) / len(miss)) < 1.3        # the instruments have 2.0
+assert 0.90 < sum(s for m, s in path[8:]) / 32 < 1.07
+free = start
+for _ in range(6):
+    free = [lorenz_step(m) for m in free]
+center = [sum(c) / 10 for c in zip(*free)]
+blind = track(start, seen[:1], 1e14, 1.5)[0]
+assert all(abs(a - b) < 1e-6 for a, b in zip(blind[0], center))
+wide = math.sqrt(sum((v - c) ** 2 for m in free for v, c in zip(m, center)) / 27)
+assert abs(blind[1] - 1.5 * wide) < 1e-6
+P = [[sum((m[i] - center[i]) * (m[j] - center[j]) for m in free) / 9 for j in range(3)]
+     for i in range(3)]
+S = [[P[i][j] + 4.0 * (i == j) for j in range(3)] for i in range(3)]
+weights = earth.least_squares(S, [y - c for y, c in zip(seen[0], center)])
+right = [c + sum(p * w for p, w in zip(row, weights)) for c, row in zip(center, P)]
+assert all(abs(a - b) < 1e-5 for a, b in zip(track(start, seen[:1], 4.0, 1.0)[0][0], right))
+```
+model:
+```python
+import math
+
+
+def lorenz_step(state, dt=0.04):
+    """One Runge-Kutta step of the Lorenz equations (1963)."""
+    def slope(s):
+        x, y, z = s
+        return [10 * (y - x), x * (28 - z) - y, x * y - 8 * z / 3]
+    a = slope(state)
+    b = slope([s + dt / 2 * k for s, k in zip(state, a)])
+    c = slope([s + dt / 2 * k for s, k in zip(state, b)])
+    d = slope([s + dt * k for s, k in zip(state, c)])
+    return [s + dt / 6 * (p + 2 * q + 2 * r + u) for s, p, q, r, u in zip(state, a, b, c, d)]
+
+
+def track(members, observations, R, inflation):
+    """Ensemble mean and spread after each analysis of a square-root filter."""
+    n, path = len(members), []
+    for seen in observations:
+        for _ in range(6):
+            members = [lorenz_step(m) for m in members]
+        mean = [sum(c) / n for c in zip(*members)]
+        apart = [[inflation * (v - m) for v, m in zip(member, mean)] for member in members]
+        for k, y in enumerate(seen):
+            cov = [sum(a[j] * a[k] for a in apart) / (n - 1) for j in range(3)]
+            S = cov[k] + R
+            shrink = 1 / (1 + math.sqrt(R / S))
+            surprise = y - mean[k]
+            mean = [m + c / S * surprise for m, c in zip(mean, cov)]
+            apart = [[v - shrink * c / S * a[k] for v, c in zip(a, cov)] for a in apart]
+        members = [[m + v for m, v in zip(mean, a)] for a in apart]
+        spread = math.sqrt(sum(v * v for a in apart for v in a) / 3 / (n - 1))
+        path.append((mean, spread))
+    return path
+```
+hint: Keep the mean and the departures apart during the analysis, and join them again before the next forecast.
+hint: After the first number has been taken in, both the mean and the departures have changed. Compute the covariances for the second number from the new departures.
+solution: Ten runs of the model follow the truth with an error of about 0.8, less than half that of the instruments, while a free run would be off by about 9. The spread, 0.97, is close to the error: this filter knows how good it is. With the full gain for the departures the spread would fall to 0.6, and in many other experiments the filter would lose the truth for good. One test uses a worthless instrument. Then only the model and the inflation act: the mean is that of the free runs, and the spread is stretched by 1.5. The last test compares one analysis with the Kalman filter's formula for all three numbers at once. Taking them in one by one gives the same mean.
+
+@practice matrix
+prompt: Six observations about ensemble filters, each from a different invented system. Choose the remedy that fits best.
+column: Localization
+column: Inflation
+column: A method without the Gaussian assumption
+row: The spread is 0.4 K, the error of the mean 1.1 K, and the innovations have the mean zero => Inflation
+row: A buoy off one coast changes the analysis on the opposite side of the ocean every day => Localization
+row: Half of the members have a sheet of ice on the lake and half have none, and the analysis has half a sheet => A method without the Gaussian assumption
+row: With 30 members the filter cannot fit 5,000 stations at the same time, whatever $R$ is => Localization
+row: After a week the filter follows the model alone and hardly answers to any station => Inflation
+row: The storm passes north or south of an island in all members, and the analysis puts it on the island => A method without the Gaussian assumption
+hint: Ask whether the trouble lies in the size of the spread, in links between distant places, or in the shape of the cloud of members.
+solution: A spread smaller than the error, and a filter that no longer listens, are too much confidence, and inflation gives the members room. A buoy that rules a distant coast works through a false correlation. Localization has a less obvious task too: 30 members offer only 29 independent corrections for the whole ocean, and localization lets each region combine them in its own way. Half a sheet of ice and a storm on the island are means of two groups. No factor and no taper repairs that. It takes a filter that weighs members instead of moving them, or one that treats the two groups separately.
+
+@practice self
+prompt: A team filters an ocean model with ten million variables and 50 members. A new colleague objects to the localization: "You multiply true covariances by an invented function. The ocean has real connections over long distances: El Niño changes the sea on the other side of the Pacific. You are throwing away physics." In about seven sentences answer the objection fairly. Say what is right about it, what would happen without localization, and how one could keep a long-distance link that is known to be real.
+hint: How large must a true correlation be to stand out from the noise of 50 members?
+hint: Is a connection in the climate over months the same thing as a correlation between forecast errors after one day?
+solution: The objection is right in one point: the taper is not physics, and where a distant correlation is real it throws information away. But 50 members produce correlations of about ±0.14 between any two places by pure chance. Against that background a true distant correlation of 0.1 cannot be recognized, and for each real one there are thousands of false ones of the same size. Without localization every buoy would add small random corrections over the whole ocean, and together they would do more damage than the few real links could repair. One should also ask which correlation is meant. The filter needs the correlation between the errors of today's forecast, not between the anomalies of a season, and errors have had only a day or so to spread. If a long-distance link in the errors is known, it can be kept: by a larger ensemble, by a taper that follows currents or waves instead of circles, or by adding a covariance from many past forecasts, in which the noise is smaller. The test is practical: whichever version predicts the next observations better is the better one.
+rubric: Grants that localization is a repair and may cut true links.
+rubric: Gives the size of chance correlations for 50 members and draws the consequence.
+rubric: Separates climate teleconnections from correlations of short-range forecast errors.
+rubric: Names a way to keep real distant links, or a test against independent observations.
+
+@quiz code
+prompt: Write `localized_gain(members, place, R, half)`. The variables of a state stand in a row, one unit apart, and variable `place` is observed with the error variance `R`. Return the list of the gains $K_j = \rho(r)\,\dfrac{P_{jk}}{P_{kk} + R}$ with the sample covariances $P_{jk}$ (divide by $N - 1$) and $r = |j - k|/\text{half}$. The weight is the function of Gaspari and Cohn: $\rho = 1 - \tfrac53r^2 + \tfrac58r^3 + \tfrac12r^4 - \tfrac14r^5$ for $r \le 1$; $\rho = 4 - 5r + \tfrac53r^2 + \tfrac58r^3 - \tfrac12r^4 + \tfrac1{12}r^5 - \tfrac{2}{3r}$ for $1 < r < 2$; and 0 beyond.
+starter:
+```python
+def localized_gain(members, place, R, half):
+    pass
+```
+tests:
+```python
+def near(p, q):
+    return len(p) == len(q) and all(abs(a - b) < 1e-6 for a, b in zip(p, q))
+row = [[1.0, 2.0, 0.0, 5.0, 1.0], [3.0, 3.0, 1.0, 2.0, 2.0], [5.0, 7.0, 5.0, 2.0, 0.0]]
+assert near(localized_gain(row, 1, 2.0, 1.5), [0.2834934, 0.7777778, 0.3968907, -0.0162323, 0.0])
+flat = [[-1.0] * 7, [1.0] * 7]                             # every covariance is 2
+weights = [2 * g for g in localized_gain(flat, 0, 2.0, 2.0)]
+assert near(weights, [1.0, 0.6848958, 0.2083333, 0.0164931, 0.0, 0.0, 0.0])
+wide = localized_gain(flat, 3, 6.0, 1e6)
+assert near(wide, [0.25] * 7)
+mirror = localized_gain(flat, 6, 2.0, 2.0)
+assert near(mirror[::-1], localized_gain(flat, 0, 2.0, 2.0))
+```
+model:
+```python
+def localized_gain(members, place, R, half):
+    """Gains for one observation, tapered with distance by the Gaspari-Cohn function."""
+    def weight(r):
+        if r <= 1:
+            return 1 - 5 / 3 * r ** 2 + 5 / 8 * r ** 3 + r ** 4 / 2 - r ** 5 / 4
+        if r < 2:
+            return (4 - 5 * r + 5 / 3 * r ** 2 + 5 / 8 * r ** 3 - r ** 4 / 2
+                    + r ** 5 / 12 - 2 / (3 * r))
+        return 0.0
+
+    n = len(members)
+    mean = [sum(column) / n for column in zip(*members)]
+    apart = [[v - m for v, m in zip(member, mean)] for member in members]
+    cov = [sum(a[j] * a[place] for a in apart) / (n - 1) for j in range(len(mean))]
+    return [weight(abs(j - place) / half) * c / (cov[place] + R) for j, c in enumerate(cov)]
+```
+hint: Write the weight as a small function of its own and test it at $r = 0$, 1 and 2. It should give 1, 5/24 and 0.
+hint: The taper multiplies the covariance of each variable with the observed one. It does not change $P_{kk} + R$.
+solution: The function falls smoothly from 1 to 0 and reaches zero at twice the length `half`, so variables beyond that distance are left alone and need not even be computed. Its shape was chosen so that the tapered matrix is still a proper covariance matrix, which a sharp cut would not guarantee. In the first test the fourth variable has a covariance of −3 with the observed one, two units away, and only a trace of it is left. A `half` of a million switches the localization off.
+
+@quiz table
+prompt: A particle filter follows the position of an invented oil slick along a coast. Four particles stand at 120, 180, 240 and 300 km, with equal weights. An aircraft then sees the slick at $200 \pm 40$ km. Give each particle the weight $w \propto e^{-(200-x)^2/(2\times40^2)}$, scaled so that the four add up to 1. Then find the weighted mean position and the effective number of particles, $1/\sum w^2$. Give the weights to three decimal places, the mean to one and the effective number to two.
+header: Quantity | Value
+cells: Weight at 120 km | {{0.081}}
+cells: Weight at 180 km | {{0.529}}
+cells: Weight at 240 km | {{0.364}}
+cells: Weight at 300 km | {{0.026}}
+cells: Mean position (km) | {{200.1}}
+cells: Effective number | {{2.39}}
+check: (lambda x: (lambda q: (lambda w: w + [sum(a * b for a, b in zip(w, x)), 1 / sum(a * a for a in w)])([a / sum(q) for a in q]))([exp(-(200 - a) ** 2 / 3200) for a in x]))([120, 180, 240, 300])
+hint: The exponents are $-6400/3200$, $-400/3200$, $-1600/3200$ and $-10000/3200$.
+hint: Add up the four exponentials, 1.668, and divide each of them by the sum.
+solution: The exponentials are 0.135, 0.882, 0.607 and 0.044 with the sum 1.668, which gives the weights 0.081, 0.529, 0.364 and 0.026. The mean is 200.1 km. No particle has moved: the information sits in the weights. Four particles are now worth 2.4. After a few more observations one of them would have nearly all the weight. The usual cure is to draw a new set, in which heavy particles are copied and light ones dropped, and to shake the copies a little. With one position that works well. With the weather of a whole globe every particle is far from some of the observations, and all weights but one vanish at once.

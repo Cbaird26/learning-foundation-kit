@@ -174,3 +174,11 @@ before the 1970s are too low, so a rising count there is not a rising number of 
 - Fossil carbon dioxide added up from 1850 to 2024, in billion tonnes: United States 435, China 285, Russia 123, Germany 95, United Kingdom 76, Japan 70, India 66 (a chart of
   June 2026 from Global Carbon Budget data); the world about 1,835 (500 billion tonnes of carbon). Shares: United States 24%, China 15 to 16%, European Union (27) about 17%, India 4%.
 - Shares of the world's fossil emissions in 2026 (Global Carbon Budget 2026, as CSIRO reports it): China 32%, United States 13%, India 8%, European Union 6%.
+
+## States and climate policy, seen December 31, 2026
+- 27 states and the District of Columbia have a binding renewable portfolio standard (Lawrence Berkeley National Laboratory, June 2026);
+  some states cut theirs back in 2025 and 2026.
+- Permit markets: California; Washington State; and the Regional Greenhouse Gas Initiative for power plants, eleven eastern states from Maine to
+  Virginia (Virginia came back on July 1, 2026; Pennsylvania left at the end of 2025).
+- California's permissions for its own vehicle limits: Congress voted three of them away in 2025, which the state disputes in court (California v.
+  United States); in September 2026 a court in Washington, D.C. blocked an attempt to send older ones to Congress, and that case is on appeal.

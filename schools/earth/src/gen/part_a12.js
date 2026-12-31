@@ -48,6 +48,7 @@
       }
       const d2 = r.step(0.4, 2.2, 0.05), r2 = r.step(500, 600, 10), left = d2 * r2 / 1000, gone = roundTo(bw, 3) - roundTo(left, 3), line = pit + 'At the end of the summer ' + fx(d2, 2) + ' m of this snow are left, packed to ' + r2 + ' kg/m³. ' + a12Dens + '. ', rest = tex(fx(d2, 2) + ' \\times ' + r2 + '/1000 = ' + fx(left, 3)) + ' m';
       if (left > 0.75 * bw || d2 > 0.7 * d) again();
+      if (Math.abs(bw - 2 * left) < 0.03 || d2 * (r2 - rs) < 25) again();                         // neither the snow that is left nor the density of spring may hit the answer by chance
       a12Same(fx(gone, 2), fx(bw - left, 2));
       if (melt) return num({ prompt: line + 'How much of the snow melted and ran off over the summer? Answer in meters of water to two decimal places.',
         answer: bw - left, dp: 2, tol: 0.01, unit: a12We, hints: ['The snow has also settled and grown denser. Can the two thicknesses be compared as they stand?', 'Turn both layers into meters of water, thickness times density over 1000, and subtract.'],
@@ -63,6 +64,7 @@
       if (r.int(0, 1)) {
         const z1 = Math.round((E0 - r.step(120, 420, 5)) / 10) * 10, z2 = Math.round((E0 + r.step(80, 260, 5)) / 10) * 10, b1 = roundTo(g * (z1 - E0) / 100, 2), b2 = roundTo(g * (z2 - E0) / 100, 2), sh = roundTo(-b1 / (b2 - b1), 4), E1 = z1 + -b1 / (b2 - b1) * (z2 - z1);
         if (b1 > -0.3 || b2 < 0.2 || b2 > 2.5) again();
+        if (Math.abs(E1 - (z1 + z2) / 2) < 16) again();                                          // halfway between the stakes must not pass for the answer
         a12Same(fx((z1 + sh * (z2 - z1)) / 10, 0), fx(E1 / 10, 0));
         return num({ prompt: 'Two stakes on a glacier stand at ' + a12N(z1) + ' m and at ' + a12N(z2) + ' m above sea level. Over a year the balance was ' + a12N(b1, 2) + ' m of water at the lower one and +' + fx(b2, 2) + ' m at the upper one. Suppose that the balance changes evenly with height between them. How high was the equilibrium line that year? Answer in meters above sea level, to the nearest 10 m.',
           answer: E1, near: 10, unit: 'm', hints: ['At the equilibrium line gain and loss are equal. What is the balance there?', 'Go up from the lower stake by the share ' + tex('\\dfrac{-b_1}{b_2 - b_1}') + ' of the difference in height, with ' + tex('b_1') + ' the balance at the lower stake and ' + tex('b_2') + ' that at the upper one.'],
@@ -71,6 +73,7 @@
       }
       const up = r.int(0, 2) === 0, z = Math.round((E0 + (up ? 1 : -1) * r.step(90, 420, 5)) / 10) * 10, b = roundTo(g * (z - E0) / 100, 2), E2 = z - 100 * b / g, dz = roundTo(100 * b / g, 1);
       if (Math.abs(b) < 0.3 || b > 2.5) again();
+      if (Math.abs(b / g - g / b) < 0.16 || Math.abs(b / g - b * g) < 0.16) again();             // nor may the quotient upside down, nor the product
       a12Same(fx((z - dz) / 10, 0), fx(E2 / 10, 0));
       return num({ prompt: 'At a stake on a glacier, ' + a12N(z) + ' m above sea level, the balance of a year was ' + (b > 0 ? '+' : '') + a12N(b, 2) + ' m of water. On this glacier the balance grows by ' + fx(g, 2) + ' m of water for every 100 m of height. How high was the equilibrium line that year? Answer in meters above sea level, to the nearest 10 m.',
         answer: E2, near: 10, unit: 'm', hints: ['Is the stake above or below the equilibrium line? The sign of its balance tells.', 'How many meters of height does it take to bring this balance to zero?'],
@@ -93,7 +96,7 @@
       const g = r.step(0.4, 0.9, 0.05), up = r.step(110, 160, 5), dT = r.step(0.6, 2.8, 0.1), zm = r.step(2100, 3300, 10), start = 'On a glacier the balance grows by ' + fx(g, 2) + ' m of water for every 100 m of height, from its lowest point to its highest. Such a glacier is in balance when the equilibrium line lies at its mean height, ' + a12N(zm) + ' m. ';
       if (r.int(0, 1)) {
         const h = roundTo(up * dT, 1), b = -g * h / 100;
-        if (b < -2.6 || Math.abs(dT + b) < 0.05) again();
+        if (b < -2.6 || Math.abs(dT + b) < 0.05 || dT === 1) again();                             // with 1.0 degree the degrees could be forgotten unnoticed
         return num({ prompt: start + 'Then the climate warms by ' + fx(dT, 1) + ' °C, and the equilibrium line rises by ' + up + ' m for each degree. How much does the glacier lose or gain in a year now, averaged over its area, as long as its shape has not changed? Answer in meters of water to two decimal places, with a minus sign for a loss.',
           answer: b, dp: 2, tol: 0.01, unit: a12We, hints: ['Where is the equilibrium line now, compared with the mean height of the glacier?', 'With an even gradient the balance of the whole glacier is the balance at its mean height.'],
           why: 'The line rises by ' + tex(fx(dT, 1) + ' \\times ' + up + ' = ' + fx(h, h % 1 ? 1 : 0)) + ' m, so the mean height now lies that far below it, and the balance there is ' + tex('-\\dfrac{' + fx(h, h % 1 ? 1 : 0) + '}{100} \\times ' + fx(g, 2) + ' = ' + fx(b, 2)) + ' m of water a year. The glacier can find a new balance only by losing its low parts until its mean height has risen as far as the line.',
@@ -101,6 +104,7 @@
       }
       const b = roundTo(-g * up * dT / 100, 2), h = roundTo(-100 * b / g, 1), t = -100 * b / g / up;
       if (b < -2.6 || Math.abs(t + b) < 0.16) again();                                        // the warming must not be the same number as the loss
+      if (t * (1 - g) < 0.16 || t * (up / 100 - 1) < 0.16) again();                            // nor come out right without the gradient, or from the height in hundreds of meters
       a12Same(fx(h / up, 1), fx(t, 1));
       return num({ prompt: start + 'In recent years it has lost ' + fx(-b, 2) + ' m of water a year, averaged over its area, although its shape has hardly changed. The equilibrium line rises by ' + up + ' m for each degree of warming. What warming would explain the loss, if the snowfall is the same as before? Answer in °C to one decimal place.',
         answer: t, dp: 1, tol: 0.1, unit: '°C', hints: ['How far above the mean height must the equilibrium line lie to give this loss?', 'With an even gradient the balance of the whole glacier is the balance at its mean height. Find the height that goes with the loss, then the degrees.'],
@@ -148,7 +152,7 @@
     }
     if (kind === 'part that slides') {
       const q = a12Bodies[0], H = r.step.apply(null, q.H), a = r.step.apply(null, q.a), u = a12U(q.A, H, a), U = Math.round(u / r.step(0.25, 0.8, 0.01)), b = U - u, k = a12Four(917 * 9.81 * a12S(a)), u4 = a12Four(q.A / 2 * Math.pow(k, 3) * Math.pow(H, 4) * 3.156e7);
-      if (a12Tau(H, a) < 60e3 || a12Tau(H, a) > 165e3 || b < 3) again();
+      if (a12Tau(H, a) < 60e3 || a12Tau(H, a) > 165e3 || b < 3 || Math.abs(b - u) < 0.3) again(); // the speed of deformation must not pass for that of sliding
       a12Same(fx(U - u4, 1), fx(b, 1));
       return num({ prompt: 'A valley glacier at its melting point is ' + a12N(H) + ' m thick, and its surface slopes at ' + a12Deg(a) + '°. Survey poles in the middle of the glacier, far from its sides, move by ' + U + ' m a year. ' + a12Glen(q.A) + 'How fast does the glacier slide over its bed there? Answer in meters a year to one decimal place.',
         answer: b, dp: 1, tol: 0.1, unit: 'meters a year', hints: ['The poles carry two motions added together: the ice deforms, and the whole glacier slides.', 'Find the speed of deformation from ' + a12Rule + ' and take it away from the measured speed.'],
@@ -187,9 +191,11 @@
   G['A12-03'] = function (r) {
     const kind = r.pick(['ice on land', 'ice from sea level', 'bed below the sea', 'a year of losses', 'largest rise']);
     if (kind === 'ice on land') {
-      const big = r.int(0, 2) === 0, A = big ? r.step(0.3, 2.6, 0.1) : r.step(400, 9000, 100), H = big ? r.step(1.1, 2.4, 0.05) : r.step(140, 460, 10), V = big ? A * H * 1e6 : A * H / 1000, m = V * 0.917, z = big ? m / 361.8 / 1000 : m / 361.8, v4 = a12Four(V), m4 = a12Four(v4 * 0.917);
+      // glaciers of a mountain range are thinner than ice caps, and neither an ice cap nor an ice sheet can be thicker than its size and the strength of ice allow
+      const big = r.int(0, 2) === 0, range = !big && r.int(0, 1) === 1, A = big ? r.step(0.3, 2.6, 0.1) : r.step(range ? 1000 : 400, 9000, 100), H = big ? r.step(1.1, 2.4, 0.05) : range ? r.step(60, 220, 5) : r.step(140, 460, 10), V = big ? A * H * 1e6 : A * H / 1000, m = V * 0.917, z = big ? m / 361.8 / 1000 : m / 361.8, v4 = a12Four(V), m4 = a12Four(v4 * 0.917);
+      if (big ? H > 2.02 * Math.pow(A / 0.3, 0.25) : H > 2.2 * Math.pow(A * 1e6, 0.25)) again();
       a12Same(sg(m4 / 361.8 / (big ? 1000 : 1), 3), sg(z, 3));
-      return num({ prompt: (big ? 'An invented ice sheet covers ' + fx(A, 1) + ' million km² with a mean thickness of ' + fx(H, 2) + ' km. Its bed lies above the sea everywhere. ' : r.pick(['The ice caps of an invented island cover ', 'The glaciers of an invented mountain range cover ']) + a12N(A) + ' km² with a mean thickness of ' + H + ' m. ') + a12Mm + ', and ' + a12Gt + '. By how much would the sea rise if all of this ice melted? Answer in ' + (big ? 'meters' : 'millimeters') + ' to three significant figures.',
+      return num({ prompt: (big ? 'An invented ice sheet covers ' + fx(A, 1) + ' million km² with a mean thickness of ' + fx(H, 2) + ' km. Its bed lies above the sea everywhere. ' : (range ? 'The glaciers of an invented mountain range cover ' : 'The ice caps of an invented island cover ') + a12N(A) + ' km² with a mean thickness of ' + H + ' m. ') + a12Mm + ', and ' + a12Gt + '. By how much would the sea rise if all of this ice melted? Answer in ' + (big ? 'meters' : 'millimeters') + ' to three significant figures.',
         answer: z, sf: 3, unit: big ? 'm' : 'mm', hints: ['Find the volume in cubic kilometers first, then the mass.', 'Multiply the volume by 0.917 for the mass in Gt, and divide by 361.8 for millimeters.' + (big ? ' A meter is 1,000 mm.' : '')],
         why: 'The volume is ' + tex(big ? fx(A, 1) + '\\times10^6 \\times ' + fx(H, 2) + ' = ' + tsg(v4, 4) : a12M(A) + ' \\times ' + fx(H / 1000, 3).replace(/0$/, '') + ' = ' + a12F4(v4)) + ' km³ and the mass ' + tex((big ? tsg(v4, 4) : a12F4(v4)) + ' \\times 0.917 = ' + (big ? tsg(m4, 4) : a12F4(m4))) + ' Gt, so the sea rises by ' + tex('\\dfrac{' + (big ? tsg(m4, 4) : a12F4(m4)) + '}{361.8} = ' + (big ? a12M3(m4 / 361.8) : tsg(z, 3))) + ' mm' + (big ? ', or ' + sg(z, 3) + ' m' : '') + '. ' + (big ? 'The real sea would not rise by the same amount everywhere: it falls near an ice sheet that melts, because the ice no longer attracts the water, and rises more far away.' : 'All the glaciers of the world outside the two ice sheets hold about 0.3 m of sea level.'),
         meta: { kind: kind, py: big ? A + ' * ' + H + ' * 917 / 361.8' : A + ' * ' + H + ' * 0.917 / 361800' } });
@@ -212,7 +218,7 @@
     }
     if (kind === 'bed below the sea') {
       const A = r.step(12, 180, 2), D = r.step(300, 1100, 20), fl = 1028 * D / 917, H = Math.round((fl + r.step(80, 900, 10)) / 10) * 10, f1 = roundTo(fl, 1), up = H - fl, V = A * (H - f1), m = a12Four(a12Four(V) * 0.917), z = A * up * 0.917 / 361.8, all = A * H * 0.917 / 361.8;
-      if (H > 2600 || up < 60) again();
+      if (H > 2600 || up < 60 || Math.abs(fl / up - 1) < 0.03) again();                         // the part that floats must not pass for the part that counts
       a12Same(sg(m / 361.8, 3), sg(z, 3));
       return num({ prompt: 'Part of an invented ice sheet, ' + a12N(A * 1000) + ' km² in area, is ' + a12N(H) + ' m thick and rests on a bed that lies ' + a12N(D) + ' m below the sea. The ice has a density of 917 kg/m³ and the seawater 1028 kg/m³. ' + a12Mm + ', and ' + a12Gt + '. By how much would the sea rise if all of this ice broke up and melted, and seawater took its place? Neglect that meltwater is a little less dense than seawater. Answer in millimeters to three significant figures.',
         answer: z, sf: 3, unit: 'mm', hints: ['Ice that floats already takes the place of its own weight of water. How thick could the ice be here and still just float?', 'Only the ice above the thickness ' + tex('\\dfrac{\\rho_\\mathrm{w}}{\\rho_\\mathrm{i}}\\,D') + ' counts, with ' + tex('D') + ' the depth of the bed. Turn its volume into a mass.'],
@@ -278,7 +284,7 @@
     if (kind === 'abrupt warming') {
       if (r.int(0, 1)) {
         const l = r.step(5.4, 8, 0.1), dT = r.step(15, 22, 0.5), j = r.step(2.4, 4.6, 0.1), s = roundTo(l / dT, 4), T = j * dT / l;
-        if (T > 16 || Math.abs(T - l) < 0.16) again();
+        if (T > 16 || Math.abs(T - l) < 0.16 || Math.abs(roundTo(j / roundTo(l / dT, 2), 1) - T) > 0.095) again(); // a slope rounded to 0.34 must still lead to the answer
         a12Same(fx(j / s, 1), fx(T, 1));
         return num({ prompt: 'In an invented ice core from a northern ice sheet, ice from the coldest part of the ice age is ' + fx(l, 1) + '‰ lower in ' + a12Iso[0].s + ' than the snow of today. The temperature measured down the borehole still remembers that time, and it shows that the site was ' + fx(dT, 1) + ' °C colder. In another part of the core ' + a12Iso[0].s + ' jumps up by ' + fx(j, 1) + '‰ within a few decades. How large was this warming, by the slope that the borehole gives? Answer in °C to one decimal place.',
           answer: T, dp: 1, tol: 0.1, unit: '°C', hints: ['The ice age gives one pair of numbers that belong together, a change of the isotopes and a change of temperature.', 'Find the slope in ‰ for each degree from that pair, then divide the jump by it.'],
@@ -294,7 +300,9 @@
         meta: { kind: kind, py: j + ' / ' + kt + ' / (' + L + ' / (' + th + ' / 100) / 10)' } });
     }
     if (kind === 'three samples') {
-      const n0 = r.step(-400, -385, 1), s = r.step(5.8, 6.6, 0.1), W = [['Warm period, 125,000 years old', n0 + r.step(14, 26, 1), -r.step(1, 3, 0.5)], ['Ice age, 60,000 years old', n0 - r.step(26, 38, 1), r.step(4, 6, 0.5)], ['Coldest part of the ice age, 22,000 years old', n0 - r.step(42, 56, 1), r.step(7.5, 8.5, 0.5)]].map(function (w) { return { n: w[0], d: w[1], sea: w[2], raw: (w[1] - n0) / s, fix: (w[1] - n0 - w[2]) / s }; });
+      // in the warm period the sea stood some 7 m higher, which is worth 0.5‰
+      const n0 = r.step(-400, -385, 1), s = r.step(5.8, 6.6, 0.1), W = [['Warm period, 125,000 years old', n0 + r.step(14, 26, 1), -0.5], ['Ice age, 60,000 years old', n0 - r.step(26, 38, 1), r.step(4, 6, 0.5)], ['Coldest part of the ice age, 22,000 years old', n0 - r.step(42, 56, 1), r.step(7.5, 8.5, 0.5)]].map(function (w) { return { n: w[0], d: w[1], sea: w[2], raw: (w[1] - n0) / s, fix: (w[1] - n0 - w[2]) / s }; });
+      if (fx(W[0].raw, 1) === fx(W[0].fix, 1)) again();                                          // the closing sentence says that taking the sea out changes it
       const sg1 = function (x, d) { return (x > 0 ? '+' : '') + a12N(x, d); };
       return tb({ prompt: 'In an invented ice core from a southern ice sheet the snow of today has ' + a12Iso[1].s + ' = ' + a12N(n0) + '‰. The table gives the values of three older samples and how much richer or poorer in the heavy isotope the sea was at each time than it is today. The slope at this site is ' + fx(s, 1) + a12Per + '. Fill in how much warmer or colder than today the site was, first straight from the ice, then with the change of the sea taken out. Answer in °C to one decimal place, with a minus sign for colder.',
         header: ['Sample', a12Iso[1].s + ' of the ice (‰)', 'Sea, compared with today (‰)', 'Straight from the ice (°C)', 'Sea taken out (°C)'],
