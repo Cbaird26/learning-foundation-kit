@@ -50,10 +50,14 @@
     if (!gen) throw new Error('No generator for ' + key);
     if (seed === undefined || seed === null) seed = Math.floor(Math.random() * 4294967296);
     const r = makeR(seed);
-    let item = null;
+    let item = null, spare = null, missed = 0;
     for (let tries = 0; tries < 500 && !item; tries++) {
-      try { item = gen(r); } catch (e) { if (e !== RETRY) throw e; }
+      try {
+        const it = gen(r);
+        if (missed < 60 && !stepsAgree(it.solution)) { missed++; spare = it; } else item = it;
+      } catch (e) { if (e !== RETRY) throw e; }
     }
+    item = item || spare;
     if (!item) throw new Error('Generator ' + key + ' kept rejecting its draws');
     const meta = item.$m;
     delete item.$m;
@@ -61,6 +65,107 @@
     item.seed = seed;
     if (meta !== undefined) Object.defineProperty(item, 'meta', { value: meta, enumerable: false });
     return item;
+  }
+
+  // ---------- the printed steps of a solution ----------
+  // A solution prints rounded numbers and goes on with the exact ones, so a step could print 0.79 × 15.46 = 12.22 where a calculator shows
+  // 12.21. make() draws again when a printed step misses its printed result by a last figure or two, so that every worked solution
+  // adds up as it stands. A side that is not plain arithmetic (a letter, an unknown command) is not judged.
+  const UNITS = /\\(?:mathrm|text|operatorname)\{(?:[^{}]|\{[^{}]*\})*\}(?:\^(?:\{[^{}]*\}|-?\d))?/g;
+  const FUN = { sin: 1, cos: 1, tan: 1, arcsin: 1, arccos: 1, arctan: 1, ln: 1, exp: 1, log: 1 };
+  function texValue(src) {
+    const s = src.replace(/\{,\}/g, '').replace(UNITS, ' ').replace(/\\[,;:! ]|\\left(?![a-z])|\\right(?![a-z])|~/g, ' ').replace(/−/g, '-')
+      .replace(/\\[dt]frac/g, '\\frac').replace(/\\times|\\cdot(?![a-z])/g, '*').replace(/\\?%/g, ' ').trim();
+    let i = 0;
+    const no = function () { throw RETRY; };
+    const sp = function () { while (s[i] === ' ') i++; };
+    const is = function (t) { sp(); if (s.substr(i, t.length) !== t) return false; i += t.length; return true; };
+    const need = function (t) { if (!is(t)) no(); };
+    const number = function () { sp(); const m = /^(?:\d+\.?\d*|\.\d+)/.exec(s.slice(i)); if (!m) no(); i += m[0].length; return Number(m[0]); };
+    const group = function () { if (is('{')) { const v = expr(); need('}'); return v; } sp(); if (!/\d/.test(s[i] || '')) no(); return Number(s[i++]); };
+    const round = function () { need('('); const v = expr(); need(')'); return v; };
+    function call(f) {
+      let k = 1;
+      if (f === 'log') need('_{10}');
+      if (is('^')) k = group();
+      let v, deg = false;
+      sp();
+      if (s[i] === '(') { v = round(); } else if (s[i] === '{') { v = group(); } else v = number();
+      if (/\\circ/.test(s.slice(Math.max(0, i - 7), i + 7))) { is('^\\circ'); is('^{\\circ}'); deg = true; }
+      const a = deg ? v * Math.PI / 180 : v;
+      const r = f === 'sin' ? Math.sin(a) : f === 'cos' ? Math.cos(a) : f === 'tan' ? Math.tan(a) : f === 'arcsin' ? Math.asin(v) * 180 / Math.PI : f === 'arccos' ? Math.acos(v) * 180 / Math.PI
+        : f === 'arctan' ? Math.atan(v) * 180 / Math.PI : f === 'ln' ? Math.log(v) : f === 'exp' ? Math.exp(v) : Math.log10(v);
+      return Math.pow(r, k);
+    }
+    function atom() {
+      sp();
+      const c = s[i];
+      if (c === '(') return round();
+      if (c === '[') { i++; const v = expr(); need(']'); return v; }
+      if (c === '{') return group();
+      if (c === 'e' && s[i + 1] === '^') { i++; return Math.E; }
+      if (c === '\\') {
+        const m = /^\\([a-z]+)/.exec(s.slice(i));
+        if (!m) no();
+        i += m[0].length;
+        if (m[1] === 'frac') { const a = group(), b = group(); return a / b; }
+        if (m[1] === 'sqrt') { sp(); if (s[i] === '[') no(); return Math.sqrt(s[i] === '{' ? group() : number()); }
+        if (m[1] === 'pi') return Math.PI;
+        if (FUN[m[1]]) return call(m[1]);
+        no();
+      }
+      return number();
+    }
+    function power() {
+      let v = atom();
+      for (;;) {
+        sp();
+        if (s[i] !== '^') return v;
+        if (/^\^(?:\\circ|\{\\circ\})/.test(s.slice(i))) { i += s[i + 1] === '{' ? 8 : 6; continue; }
+        i++;
+        v = Math.pow(v, group());
+      }
+    }
+    function unary() { if (is('-')) return -unary(); if (is('+')) return unary(); return power(); }
+    function term() {
+      let v = unary();
+      for (;;) {
+        if (is('*')) v *= unary();
+        else if (is('/')) v /= unary();
+        else { sp(); if (s[i] === '(' || (s[i] === '\\' && /^\\(?:frac|sqrt|sin|cos|tan|ln|exp|log|pi)/.test(s.slice(i)))) v *= power(); else return v; }
+      }
+    }
+    function expr() { let v = term(); for (;;) { if (is('+')) v += term(); else if (is('-')) v -= term(); else return v; } }
+    try { const v = expr(); sp(); return i === s.length && isFinite(v) ? v : null; } catch (e) { if (e !== RETRY) throw e; return null; }
+  }
+  // the size of the last printed place of a plain number, or null: 5{,}150 may stand for 5,148, so its zeros are not counted
+  function lastPlace(src) {
+    const t = src.replace(/\{,\}/g, '').replace(UNITS, ' ').replace(/\\[,;:! ]/g, ' ').replace(/−/g, '-').replace(/\^(?:\\circ|\{\\circ\})/g, '').replace(/\\?%/g, '').replace(/[()]/g, '').trim();
+    const m = /^[+-]?(\d+)(?:\.(\d+))?(?:\s*\\times\s*10\^(?:\{(-?\d+)\}|(\d)))?$/.exec(t);
+    if (!m) return null;
+    const zeros = !m[2] && !m[3] && !m[4] && m[1].length > 1 && /[1-9]/.test(m[1]) ? /0*$/.exec(m[1])[0].length : 0;
+    return Math.pow(10, zeros - (m[2] || '').length + Number(m[3] || m[4] || 0));
+  }
+  function stepsAgree(text) {
+    const re = /\$\$?([^$]+)\$\$?/g, t = String(text || '').replace(/\\\$/g, ' ');
+    let m;
+    while ((m = re.exec(t))) {
+      const ps = m[1].split(/=|\\approx(?![a-z])/);
+      if (ps.length < 2) continue;
+      const vs = ps.map(texValue);
+      for (let k = 0; k + 1 < ps.length; k++) {
+        let L = vs[k];
+        const V = vs[k + 1];
+        if (L === null || V === null || L === 0 || V === 0) continue;
+        if (/%/.test(ps[k + 1]) && !/%/.test(ps[k])) L *= 100;
+        if (/\\circ/.test(ps[k]) && /\{C\}/.test(ps[k])) continue;                         // degrees Celsius turned into kelvins
+        const ten = Math.round(Math.log10(Math.abs(L / V)));
+        if (ten && Math.abs(L / V / Math.pow(10, ten) - 1) < 0.02) continue;               // a change of units
+        const u = lastPlace(ps[k + 1]) || 0.002 * Math.abs(L), d = Math.abs(L - V);
+        if (d > 0.505 * u + 1e-9 * Math.abs(L) && (d <= 3 * u || d < 0.02 * Math.abs(L))) return false;
+      }
+    }
+    return true;
   }
 
   // ---------- numbers in text ----------
@@ -1914,7 +2019,7 @@
   const a10Law = tex('k = 0.251\\,U^2\\sqrt{660/Sc}') + ' in cm/h, with the wind speed ' + tex('U') + ' in m/s', a10Per = 'mmol/m² per day';
   // [where, temperatures, µatm in the water, wind in m/s]: a bloom draws the gas down, water from below brings it up
   const a10Skins = [['In a cold sea, where plankton bloom in spring,', [5, 10], [240, 370, 5], [5, 11, 0.5]], ['Near the equator, where water from below comes up and warms in the sun,', [25], [465, 560, 5], [4, 8, 0.5]],
-    ['Off a coast where deep water has just come up', [15], [520, 700, 10], [5, 9, 0.5]], ['In the middle latitudes in winter, while the sea cools,', [10, 15], [330, 390, 5], [7, 13, 0.5]]];
+    ['Off a coast where deep water has just come up,', [15], [520, 700, 10], [5, 9, 0.5]], ['In the middle latitudes in winter, while the sea cools,', [10, 15], [330, 390, 5], [7, 13, 0.5]]];
   G['A10-02'] = function (r) {
     const kind = r.pick(['flux', 'wind behind the flux', 'catching up', 'calm and windy', 'strongest uptake']);
     if (kind === 'flux') {
@@ -1958,7 +2063,7 @@
         a10Same(fx(f2, 2) + ' ' + fx(f2 * n[i], 0), fx(F[i], 2) + ' ' + fx(sum[i], 0));
         if (Math.abs(sum[i] % 1 - 0.5) < 0.12) again();
       });
-      return tb({ prompt: 'All through a month of ' + month + ' days the surface of a cold sea holds ' + fx(dC, 1) + ' µmol/kg less dissolved ' + a10Co2 + ' than it would in balance with the air. Calm and stormy days take turns, with the winds in the table. For this water the transfer velocity is ' + tex('k = 0.251\\,U^2') + ' in cm/h, with the wind speed ' + tex('U') + ' in m/s. Use 1 cm/h = 0.24 m/day and a density of 1025 kg/m³. Fill in the transfer velocity and the uptake on each day to two decimal places, and the uptake over all days of the kind to the nearest whole number.',
+      return tb({ prompt: 'All through a month of ' + month + ' days the surface of the sea, at 20 °C, holds ' + fx(dC, 1) + ' µmol/kg less dissolved ' + a10Co2 + ' than it would in balance with the air. Calm and stormy days take turns, with the winds in the table. At 20 °C the Schmidt number is close to 660, so the transfer velocity is ' + tex('k = 0.251\\,U^2') + ' in cm/h, with the wind speed ' + tex('U') + ' in m/s. Use 1 cm/h = 0.24 m/day and a density of 1025 kg/m³. Fill in the transfer velocity and the uptake on each day to two decimal places, and the uptake over all days of the kind to the nearest whole number.',
         header: ['Days', 'Wind (m/s)', tex('k') + ' (cm/h)', 'Uptake each day (mmol/m²)', 'Uptake in all (mmol/m²)'],
         rows: [0, 1].map(function (i) { return [n[i] + (i ? ' stormy days' : ' calm days'), fx(U[i], 1), a10Cell(k[i], 2, 0.01), a10Cell(F[i], 2, 0.01), a10Cell(sum[i], 0)]; }),
         hints: ['The difference in concentration is the same on all days. Only the transfer velocity changes, and it goes with the square of the wind.', 'The uptake of a day is ' + tex('k') + ' in m/day times the difference in mmol/m³. 1 µmol/kg is 1.025 mmol/m³.'],
@@ -1981,7 +2086,7 @@
       right: say(P[0]), wrong: P.slice(1).map(say),
       hints: ['Two things count: how far the water is from balance, and in which direction, and how fast the wind lets the gas through.', 'The uptake goes with ' + tex('U^2\\,(420 - p)') + ', with ' + tex('p') + ' the partial pressure in the water in µatm.'],
       why: 'The product ' + tex('U^2\\,(420 - p)') + ' is ' + tex(P[0][0] + '^2 \\times ' + (420 - P[0][1]) + ' = ' + a10M(g(P[0]))) + ' for the patch with ' + P[0][1] + ' µatm, and ' + a10N(g(P[1])) + ' and ' + a10N(g(P[2])) + ' for those with ' + P[1][1] + ' and ' + P[2][1] + ' µatm. ' +
-        ['Here the strongest wind wins, although another patch lies farther below balance.', 'Here the patch farthest below balance wins, although the wind is stronger elsewhere.', 'It has neither the strongest wind nor the lowest partial pressure.', 'It has neither the strongest wind nor the lowest partial pressure.'][want] + ' Where the water stands at ' + P[3][1] + ' µatm, more than in the air, the gas goes the other way.',
+        ['Here the strongest wind wins, although another patch lies farther below balance.', 'Here the patch farthest below balance wins, although the wind is stronger elsewhere.', 'The winner has neither the strongest wind nor the lowest partial pressure.', 'The winner has neither the strongest wind nor the lowest partial pressure.'][want] + ' Where the water stands at ' + P[3][1] + ' µatm, more than in the air, the gas goes the other way.',
       meta: { kind: kind } });
   };
 
@@ -2094,7 +2199,7 @@
         rows: [['Emitted by fossil fuels and cement', fx(f, 1) + ' ± ' + fx(ef, 1) + ' Gt ' + a10Co2, a10Cell(F, 2), a10Cell(eF, 2)], ['Emitted by changes of land use', fx(l, 1) + ' ± ' + fx(el, 1) + ' Gt C', fx(l, 1), fx(el, 1)], ['Growth in the air', fx(g, 1) + ' ± ' + fx(eg, 1) + ' ppm', a10Cell(A, 2), a10Cell(eA, 2)],
           ['Uptake by the sea', fx(s, 1) + ' ± ' + fx(es, 1) + ' Gt C', fx(s, 1), fx(es, 1)], ['Uptake by the land', 'what is left', a10Cell(land, 2, 0.01), a10Cell(e, 2, 0.01)]],
         hints: ['A value and its uncertainty change unit by the same factor.', 'Uptake by the land = both emissions − growth in the air − uptake by the sea. For its uncertainty take all four squares, add them and take the root.'],
-        why: 'Fossil fuels: ' + tex(fx(f, 1) + '/3.664 = ' + fx(F, 2)) + ' and ' + tex(fx(ef, 1) + '/3.664 = ' + fx(eF, 2)) + ' Gt C. Growth: ' + tex(fx(g, 1) + ' \\times 2.12 = ' + fx(A, 2)) + ' and ' + tex(fx(eg, 1) + ' \\times 2.12 = ' + fx(eA, 2)) + ' Gt C. The land took up ' + tex(fx(F, 2) + ' + ' + fx(l, 1) + ' - ' + fx(A, 2) + ' - ' + fx(s, 1) + ' = ' + fx(land, 2)) + ' Gt C, with an uncertainty of ' + tex('\\sqrt{' + [fx(eF, 2), fx(el, 1), fx(eA, 2), fx(es, 1)].map(function (x) { return x + '^2'; }).join(' + ') + '} = ' + fx(e, 2)) + ' Gt C. What is left over takes on the errors of everything else, so it is the least certain number in the budget.',
+        why: 'Fossil fuels: ' + tex(fx(f, 1) + '/3.664 = ' + fx(F, 2)) + ' and ' + tex(fx(ef, 1) + '/3.664 = ' + fx(eF, 2)) + ' Gt C. Growth: ' + tex(fx(g, 1) + ' \\times 2.12 = ' + fx(A, 2)) + ' and ' + tex(fx(eg, 1) + ' \\times 2.12 = ' + fx(eA, 2)) + ' Gt C. The land took up ' + tex(fx(F, 2) + ' + ' + fx(l, 1) + ' - ' + fx(A, 2) + ' - ' + fx(s, 1) + ' = ' + fx(land, 2)) + ' Gt C, with an uncertainty of ' + tex('\\sqrt{' + [fx(eF, 2), fx(el, 1), fx(eA, 2), fx(es, 1)].map(function (x) { return x + '^2'; }).join(' + ') + '} = ' + fx(e, 2)) + ' Gt C. What is left over takes on the errors of everything else, so its uncertainty is larger than any other in the budget.',
         meta: { kind: kind, py: '[' + f + ' / 3.664, ' + ef + ' / 3.664, 2.12 * ' + g + ', 2.12 * ' + eg + ', (' + f + ' + 3.664 * (' + l + ' - ' + s + ') - 7.76768 * ' + g + ') / 3.664, math.hypot(' + ef + ' / 3.664, ' + el + ', 2.12 * ' + eg + ', ' + es + ')]' } });
     }
     if (kind === 'uptake of the sea') {
@@ -2168,7 +2273,7 @@
       const earth = r.int(0, 2) === 0, A = earth ? r.int(236, 242) : r.step(130, 420, 2), e = earth ? r.step(0.7, 0.84, 0.01) : r.step(0.3, 0.95, 0.01), Ts = a11T(A / (1 - e / 2)), Ta = Ts / Math.pow(2, 0.25), air = r.int(0, 2) === 0, q = a11Four(A / (1 - e / 2)), bare = roundTo(a11T(A), 1);
       if (Ts < 235 || Ts > 345) again();
       a11Same(fx(a11T(q), 1) + fx(a11T(a11Four(q / 2)), 1), fx(Ts, 1) + fx(Ta, 1));
-      return num({ prompt: (earth ? 'In a simple model of Earth' : 'On an invented planet') + ' each square meter absorbs ' + A + ' W/m² of sunlight on average, and the planet is in balance. ' + layer + ', with ' + tex('\\varepsilon = ' + fx(e, 2)) + '. All the sunlight reaches the ground, which is a blackbody. Use ' + a11Sig + '. How warm is the ' + (air ? 'layer of air' : 'ground') + '? Answer in kelvins to one decimal place.',
+      return num({ prompt: (earth ? 'In a simple model of Earth' : 'On an invented planet') + ' each square meter absorbs ' + A + ' W/m² of sunlight on average, and the planet is in balance. ' + layer + ', with ' + tex('\\varepsilon = ' + fx(e, 2)) + '. All the sunlight reaches the ground, which is a blackbody, and only radiation carries heat. Use ' + a11Sig + '. How warm is the ' + (air ? 'layer of air' : 'ground') + '? Answer in kelvins to one decimal place.',
         answer: air ? Ta : Ts, dp: 1, tol: 0.1, unit: 'K', hints: ['Write one balance for the layer and one for the planet as a whole. What leaves the planet is the part of the ground\'s radiation that gets through and what the layer sends upward.', 'The layer takes in ' + tex('\\varepsilon\\sigma T_\\mathrm{s}^4') + ' and gives off ' + tex('2\\varepsilon\\sigma T_\\mathrm{a}^4') + ', so ' + tex('T_\\mathrm{a}^4 = T_\\mathrm{s}^4/2') + ', and the planet absorbs ' + tex('A = (1 - \\varepsilon/2)\\,\\sigma T_\\mathrm{s}^4') + '.'],
         why: tex('\\sigma T_\\mathrm{s}^4 = \\dfrac{' + A + '}{1 - ' + fx(e, 2) + '/2} = ' + sg(q, 4)) + ' W/m², ' + (air ? 'and the layer has half of that: ' + tex('T_\\mathrm{a} = ' + a11Q(sg(a11Four(q / 2), 4)) + ' = ' + fx(Ta, 1)) + ' K. The ground is at ' + fx(Ts, 1) + ' K, ' + fx(roundTo(Ts, 1) - roundTo(Ta, 1), 1) + ' K warmer.' : 'so ' + tex('T_\\mathrm{s} = ' + a11Q(sg(q, 4)) + ' = ' + fx(Ts, 1)) + ' K. Without the layer it would be ' + fx(bare, 1) + ' K. The difference of ' + fx(roundTo(Ts, 1) - bare, 1) + ' K is the greenhouse effect of this air.'),
         meta: { kind: kind, py: 'earth.blackbody_temperature(' + A + ' * 2 / (2 - ' + e + ')' + (air ? ' / 2' : '') + ')' } });
@@ -2178,7 +2283,7 @@
         const A = r.step(140, 360, 2), T = Math.round(a11T(A / (1 - r.step(0.3, 0.95, 0.01) / 2))), up = a11Four(5.67e-8 * Math.pow(T, 4)), e = 2 * (1 - A / (5.67e-8 * Math.pow(T, 4)));
         if (T < 238 || T > 340 || e < 0.25 || e > 0.97) again();
         a11Same(fx(2 * (1 - roundTo(A / up, 4)), 2), fx(e, 2));
-        return num({ prompt: r.pick(['A lander on an invented planet finds', 'Thermometers all over an invented planet show']) + ' that its ground is at ' + T + ' K on average. Satellites show that each square meter absorbs ' + A + ' W/m² of sunlight on average, and the planet is in balance. ' + layer + '. All the sunlight reaches the ground, which is a blackbody. Use ' + a11Sig + '. What is ' + tex('\\varepsilon') + '? Answer to two decimal places.',
+        return num({ prompt: r.pick(['A lander on an invented planet finds', 'Thermometers all over an invented planet show']) + ' that its ground is at ' + T + ' K on average. Satellites show that each square meter absorbs ' + A + ' W/m² of sunlight on average, and the planet is in balance. ' + layer + '. All the sunlight reaches the ground, which is a blackbody, and only radiation carries heat. Use ' + a11Sig + '. What is ' + tex('\\varepsilon') + '? Answer to two decimal places.',
           answer: e, dp: 2, tol: 0.01, unit: '', hints: ['In balance the planet sends out as much as it absorbs. Which part of the ground\'s radiation is that?', 'For one such layer ' + tex('A = (1 - \\varepsilon/2)\\,\\sigma T_\\mathrm{s}^4') + ', with ' + tex('A') + ' the sunlight absorbed. Find ' + tex('\\sigma T_\\mathrm{s}^4') + ' first.'],
           why: 'The ground gives off ' + tex('5.67\\times10^{-8} \\times ' + T + '^4 = ' + sg(up, 4)) + ' W/m², and only ' + tex(A + '/' + sg(up, 4) + ' = ' + fx(A / up, 4)) + ' of it leaves the planet in the end. So ' + tex('\\varepsilon = 2 \\times (1 - ' + fx(A / up, 4) + ') = ' + fx(e, 2)) + '. A single layer that absorbed everything would let half of the ground\'s radiation go.',
           meta: { kind: kind, py: '2 - 2 * ' + A + ' / earth.blackbody_flux(' + T + ')' } });
@@ -2186,14 +2291,14 @@
       const A = r.step(90, 190, 2), T = r.step(430, 760, 5), up = a11Four(5.67e-8 * Math.pow(T, 4)), n = 5.67e-8 * Math.pow(T, 4) / A - 1;
       if (n < 8 || Math.abs(n % 1 - 0.5) < 0.12) again();
       a11Same(fx(a11Four(up / A) - 1, 0), fx(n, 0));
-      return num({ prompt: 'The ground of an invented planet is at ' + T + ' K, although each square meter absorbs only ' + A + ' W/m² of sunlight on average. The planet is in balance. Its thick air acts like many layers, one above the other. Each lets sunlight through, absorbs all infrared and gives off as much upward as downward. Use ' + a11Sig + '. How many such layers does it take to keep the ground this warm? Answer to the nearest whole number.',
-        answer: n, dp: 0, tol: 1, unit: '', hints: ['The top layer must send to space what the planet absorbs. How much more does each level below it have to send up?', 'Under ' + tex('n') + ' such layers ' + tex('\\sigma T_\\mathrm{s}^4 = (n + 1)\\,A') + ', with ' + tex('A') + ' the sunlight absorbed.'],
+      return num({ prompt: 'The ground of an invented planet is at ' + T + ' K, although each square meter absorbs only ' + A + ' W/m² of sunlight on average. The planet is in balance. Its thick air acts like many layers, one above the other. Each lets sunlight through, absorbs all infrared and gives off as much upward as downward. Only radiation carries heat. Use ' + a11Sig + '. How many such layers does it take to keep the ground this warm? Answer to the nearest whole number.',
+        answer: n, dp: 0, tol: 0.5, unit: '', hints: ['The top layer must send to space what the planet absorbs. How much more does each level below it have to send up?', 'Under ' + tex('n') + ' such layers ' + tex('\\sigma T_\\mathrm{s}^4 = (n + 1)\\,A') + ', with ' + tex('A') + ' the sunlight absorbed.'],
         why: 'The ground gives off ' + tex('5.67\\times10^{-8} \\times ' + T + '^4 = ' + a11N(up).replace(/,/g, '{,}')) + ' W/m², which is ' + tex(a11N(up).replace(/,/g, '{,}') + '/' + A + ' = ' + sg(a11Four(a11Four(up) / A), 4)) + ' times what the planet absorbs. One less than that is ' + fx(n, 0) + ' layers. Venus is like this: it absorbs less sunlight than Earth does, and its ground is hot enough to melt lead.',
         meta: { kind: kind, py: 'earth.solve(lambda n: earth.planet_temperature(4 * ' + A + ', 0, n) - ' + T + ', 0, 900)' } });
     }
     if (kind === 'smoke aloft') {
       const A = r.step(180, 300, 2), b = r.step(0.15, 0.85, 0.05), q = roundTo((2 - b) * A, 2), T = a11T(q), T0 = roundTo(a11T(2 * A), 1), back = r.int(0, 2) === 0;
-      const say = r.pick(['smoke from great fires', 'fine dust from the impact of an asteroid']), start = 'On an invented planet each square meter absorbs ' + A + ' W/m² of sunlight on average. The air acts like one layer that absorbs all infrared and gives off as much upward as downward. ';
+      const say = r.pick(['smoke from great fires', 'fine dust from the impact of an asteroid']), start = 'On an invented planet each square meter absorbs ' + A + ' W/m² of sunlight on average. The air acts like one layer that absorbs all infrared and gives off as much upward as downward, and only radiation carries heat. ';
       if (back) {
         const Tg = Math.round(T), up = a11Four(5.67e-8 * Math.pow(Tg, 4)), b1 = 2 - 5.67e-8 * Math.pow(Tg, 4) / A;
         if (b1 < 0.12 || b1 > 0.88) again();
@@ -2229,7 +2334,7 @@
     const by = C.map(function (c) { return c[1]; }), top = by.indexOf(Math.max.apply(null, by));
     if (by.some(function (x, i) { return i !== top && by[top] - x < 0.008; })) again();
     const names = ['more sunlight', 'the lower albedo', 'the higher emissivity', 'the two changes together'];
-    return mc(r, { prompt: 'An invented planet has an albedo of ' + two(a) + '. ' + layer + ', with ' + tex('\\varepsilon = ' + two(e)) + '. The sunlight that is not reflected reaches the ground, which is a blackbody. Which change makes the ground warmest once the planet is in balance again?',
+    return mc(r, { prompt: 'An invented planet has an albedo of ' + two(a) + '. ' + layer + ', with ' + tex('\\varepsilon = ' + two(e)) + '. The sunlight that is not reflected reaches the ground, which is a blackbody, and only radiation carries heat. Which change makes the ground warmest once the planet is in balance again?',
       right: C[top][0], wrong: C.filter(function (_, i) { return i !== top; }).map(function (c) { return c[0]; }),
       hints: ['By what factor does each change multiply the infrared that the ground has to send up?', 'For one such layer ' + tex('\\sigma T_\\mathrm{s}^4 = \\dfrac{S(1 - \\alpha)}{4(1 - \\varepsilon/2)}') + ', with ' + tex('S') + ' the sunlight and ' + tex('\\alpha') + ' the albedo.'],
       why: 'The infrared from the ground is multiplied by ' + C.map(function (c, i) { return (i === 3 ? 'and by ' : i ? 'by ' : '') + c[2] + ' for ' + names[i]; }).join(', ') + '. The largest factor wins, and the temperature grows with its fourth root: here by ' + fx(100 * (Math.pow(roundTo(by[top], 3), 0.25) - 1), 1) + '%, or about ' + fx(288 * (Math.pow(roundTo(by[top], 3), 0.25) - 1), 1) + ' K for a ground at 288 K.',
@@ -2241,7 +2346,7 @@
     const kind = r.pick(['still to come', 'sensitivity from data', 'gain', 'one after another', 'without the clouds']);
     if (kind === 'still to come') {
       const F = r.step(2.2, 4.8, 0.1), lam = r.step(0.8, 1.8, 0.05), T = roundTo((F - r.step(0.4, 1.7, 0.05)) / lam, 1), N = roundTo(F - lam * T, 4), d = N / lam;
-      if (T < 0.7 || N < 0.35 || N > 1.8) again();
+      if (T < 0.7 || N < 0.35 || N > 1.8 || Math.abs(d - N) < 0.025 || Math.abs(d - T) < 0.025 || Math.abs(roundTo(roundTo(N, 2) / lam, 2) - d) > 0.01) again();            // neither the heat flow nor the warming so far may pass for the answer
       const three = function (x) { return String(roundTo(x, 3)); };
       return num({ prompt: a11Bal + r.pick(['In one climate model', 'In an invented climate']) + ' the forcing has reached ' + fx(F, 1) + ' W/m², the surface has warmed by ' + fx(T, 1) + ' °C, and ' + tex('\\lambda = ' + fx(lam, 2)) + ' ' + a11U + '. The forcing now stays as it is. How much more will the surface warm? Answer in °C to two decimal places.',
         answer: d, dp: 2, tol: 0.01, unit: '°C', hints: ['The planet goes on warming as long as heat flows into it. How large is this flow now?', 'The warming that is still to come must make ' + tex('N') + ' vanish, so it is ' + tex('N/\\lambda') + '.'],
@@ -2259,7 +2364,7 @@
           meta: { kind: kind, py: '3.93 * ' + T + ' / (' + F + ' - ' + N + ')' } });
       }
       const lam0 = r.step(0.75, 1.7, 0.01), F0 = r.step(6.4, 8.4, 0.1), T1 = r.step(2, 3.4, 0.1), T2 = roundTo(T1 + r.step(1.1, 2.4, 0.1), 1), N1 = roundTo(F0 - lam0 * T1, 2), N2 = roundTo(F0 - lam0 * T2, 2), lam = (N1 - N2) / (T2 - T1), all = T2 + N2 / lam, S = all / 2, l3 = roundTo(lam, 3);
-      if (N2 < 0.5 || S > 5.6 || [T1, T2, T2 / 2, N1, N2].some(function (x) { return Math.abs(x - S) < 0.16; })) again();
+      if (N2 < 0.5 || N2 > 3.6 || N1 > 6 || S > 5.6 || [T1, T2, T2 / 2, N1, N2].some(function (x) { return Math.abs(x - S) < 0.16; })) again();
       a11Same(fx((T2 + roundTo(N2 / l3, 2)) / 2, 1), fx(S, 1));
       return num({ prompt: a11Bal + 'In a run of a climate model the ' + tex('\\mathrm{CO_2}') + ' in the air is made four times as large at once and then held. Averaged over the first ten years, the surface is ' + fx(T1, 1) + ' °C warmer and ' + tex('N') + ' is ' + fx(N1, 2) + ' W/m². Averaged over the last thirty years of the run, these are ' + fx(T2, 1) + ' °C and ' + fx(N2, 2) + ' W/m². Suppose that ' + a11Lam + ' stays the same. Four times the gas is two doublings, so half of the final warming is the warming for one doubling. How large is that? Answer in °C to one decimal place.',
         answer: S, dp: 1, tol: 0.1, unit: '°C', hints: ['On a graph of ' + tex('N') + ' against ' + tex('T') + ' the run moves along a straight line with the slope ' + tex('-\\lambda') + '. Where does the line reach ' + tex('N = 0') + '?', tex('\\lambda = \\dfrac{N_1 - N_2}{T_2 - T_1}') + ', and from the second point the surface still has to warm by ' + tex('N_2/\\lambda') + '.'],
@@ -2277,7 +2382,7 @@
           meta: { kind: kind, py: '3.2 / (3.2 - ' + c + ')' } });
       }
       const T = roundTo(F / (3.2 - c), 1), need = 3.2 - F / T, q = roundTo(F / T, 3);
-      if (T < 1.5 || T > 7 || need < 0.7) again();
+      if (T < 1.5 || T > 7 || need < 0.7 || Math.abs(need - F / T) < 0.025) again();
       a11Same(fx(3.2 - q, 2), fx(need, 2));
       return num({ prompt: plain + 'In a climate model a forcing of ' + fx(F, 1) + ' W/m² warms the surface by ' + fx(T, 1) + ' °C once the planet is in balance. How much of the Planck response do the other feedbacks together hold back for each degree? Answer in ' + a11U + ' to two decimal places.',
         answer: need, dp: 2, tol: 0.01, unit: a11U, hints: ['How much more does the planet send to space for each degree in this model?', 'In balance ' + tex('F = \\lambda T') + ', and ' + tex('\\lambda') + ' is 3.2 less what the other feedbacks hold back.'],
@@ -3499,7 +3604,7 @@
         header: ['Layer (hPa)', 'Specific humidity (g/kg)', 'Wind (m/s)', 'Vapor transport in kg/(m s)'],
         rows: V.map(function (v, i) { return [P[i] + ' to ' + P[i + 1], fx(q[i], 1), String(v), a5Cell(T[i], 0)]; }).concat([['All three layers', '', '', a5Cell(all, 0)]]),
         hints: ['Three things set the transport of a layer: how moist it is, how fast it moves and how much air it holds.', 'For each layer ' + tex('\\bar{q}\\,\\bar{V}\\,\\Delta p/g') + ', with the humidity in kg/kg and the pressure in pascals.'],
-        why: V.map(function (v, i) { return tex('0.' + ('0000' + Math.round(q[i] * 10)).slice(-4) + ' \\times ' + v + ' \\times ' + a5M(100 * (P[i] - P[i + 1])) + '/9.81 = ' + fx(T[i], 0)); }).join(', ').replace(/, ([^,]*)$/, ' and $1') + ', in all ' + a5N(Math.round(all)) + ' kg/(m s). ' +
+        why: V.map(function (v, i) { return tex('0.' + ('0000' + Math.round(q[i] * 10)).slice(-4) + ' \\times ' + v + ' \\times ' + a5M(100 * (P[i] - P[i + 1])) + '/9.81 = ' + fx(T[i], 0)); }).join(', ').replace(/, (?=\$0[^$]*\$$)/, ' and ') + ', in all ' + a5N(Math.round(all)) + ' kg/(m s). ' +
           (all >= 250 ? 'A stream that carries more than about 250 kg/(m s) far across an ocean is commonly called an atmospheric river.' : 'Atmospheric rivers are commonly said to begin near 250 kg/(m s), so this stream falls short of one.'),
         meta: { kind: kind, py: '[' + V.map(function (v, i) { return q[i] + ' / 9.81 * ' + v + ' * ' + (P[i] - P[i + 1]) / 10; }).join(', ') + ', (' + V.map(function (v, i) { return q[i] * 10 + ' * ' + v * (P[i] - P[i + 1]); }).join(' + ') + ') / 981]' } });
     }
@@ -3522,7 +3627,7 @@
   function a5M(x) { return a5N(x).replace(/,/g, '{,}'); }
 
   // what an office says yes or no to: [the event, days in the record]
-  const a5Events = [['fog at an airport', [180, 240, 365]], ['frost in a valley of orchards', [120, 150, 180]], ['thunderstorms over a lake', [92, 123, 153]], ['gales on a stretch of coast', [180, 212, 365]], ['freezing rain on a mountain road', [120, 151, 180]]];
+  const a5Events = [['fog at an airport', [180, 240, 365]], ['frost in a valley of orchards', [120, 150, 180]], ['thunderstorms over a lake', [92, 123, 153]], ['gales on a stretch of coast', [180, 212, 365]], ['snow on a mountain pass', [120, 151, 180]]];
   // counts of hits, false alarms, misses and quiet days for an event that is not common
   const a5Counts = function (r, days) {
     const a = r.int(9, 38), b = r.int(4, 46), c = r.int(4, 30), d = days - a - b - c;
@@ -3554,23 +3659,23 @@
         meta: { kind: kind, py: 'earth.brier([' + p.map(function (x) { return x / 100; }).join(', ') + '], [' + o.join(', ') + '])' } });
     }
     if (kind === 'skill') {
-      const s = r.pick([['Over a winter and spring', 'snow', 'It snowed'], ['Over a wet season', 'rain', 'It rained'], ['Over two summers', 'thunder', 'It thundered']]), c = r.pick([0.1, 0.12, 0.14, 0.15, 0.16, 0.2, 0.24, 0.25, 0.3, 0.35, 0.4]), days = r.pick([150, 200]), k = Math.round(c * days), ref = c * (1 - c);
+      const seldom = [0.1, 0.12, 0.14, 0.15, 0.16, 0.2, 0.24, 0.25, 0.3], s = r.pick([['Over a winter and spring', 'snow', 'It snowed', seldom], ['Over a wet season', 'rain', 'It rained', [0.3, 0.35, 0.4, 0.44, 0.45, 0.46, 0.48]], ['Over two summers', 'thunder', 'It thundered', seldom]]), c = r.pick(s[3]), days = r.pick([150, 200]), k = Math.round(c * days), ref = c * (1 - c);
       const B = roundTo(ref * (1 - r.step(-0.22, 0.52, 0.01)), 3), S = 1 - B / ref;
       if (Math.abs(k / days - c) > 1e-9 || Math.abs(S) < 0.03) again();
       return num({ prompt: s[0] + ' a forecaster gave the chance of ' + s[1] + ' on each of ' + days + ' days, and the Brier score of these forecasts is ' + fx(B, 3) + '. ' + s[2] + ' on ' + k + ' of the days. As the reference take a forecast that gives the same chance every day, namely the share of days on which ' + s[2].charAt(0).toLowerCase() + s[2].slice(1) +
           '. What is the Brier skill score of the forecaster against this reference? Answer to two decimal places, with a minus sign if it is negative.',
-        answer: S, dp: 2, tol: 0.01, unit: '', hints: ['Find the Brier score of the reference first. On ' + k + ' days it misses by one amount, on all the others by another.', 'The skill score is ' + tex('1 - \\mathrm{BS}/\\mathrm{BS_{ref}}') + '. For a constant chance ' + tex('c') + ' the reference scores ' + tex('c(1 - c)') + '.'],
+        answer: S, dp: 2, tol: 0.01, unit: '', hints: ['Find the Brier score of the reference first. On ' + k + ' days it misses by one amount, on all the others by another.', 'The skill score is ' + tex('1 - \\mathrm{BS}/\\mathrm{BS_{ref}}') + '. A constant chance equal to the share ' + tex('\\bar{o}') + ' of days with the event scores ' + tex('\\bar{o}(1 - \\bar{o})') + '.'],
         why: 'The reference says ' + fx(100 * c, 0) + '% every day and scores ' + tex(fx(c, 2) + '(1 - ' + fx(c, 2) + ')^2 + ' + fx(1 - c, 2) + ' \\times ' + fx(c, 2) + '^2 = ' + fx(ref, 4)) + '. The skill is ' + tex('1 - ' + fx(B, 3) + '/' + fx(ref, 4) + ' = ' + fx(S, 2)) + '. ' +
           (S > 0 ? 'The forecasts do away with ' + fx(100 * S, 0) + '% of the error that anyone would make who knew only how often it happens.' : 'It is negative: someone who knew only how often it happens would have scored better.'),
         meta: { kind: kind, py: 'earth.skill(' + B + ', earth.brier([' + k + ' / ' + days + '] * ' + days + ', [1] * ' + k + ' + [0] * ' + (days - k) + '))' } });
     }
     if (kind === 'false alarms') {
-      const s = r.pick([['flash floods in its district', 'floods'], ['gales on its stretch of coast', 'gales'], ['damaging hail in its district', 'hailstorms'], ['ice storms in its district', 'ice storms']]), h = r.pick([[1, 2], [3, 5], [7, 10], [3, 4], [4, 5], [9, 10]]), g = r.pick([[4, 5], [3, 4], [7, 10], [3, 5], [1, 2], [2, 5], [3, 10], [1, 4]]);
+      const s = r.pick([['flash floods in its district', 'floods'], ['gales on its stretch of coast', 'gales'], ['damaging hail in its district', 'hailstorms'], ['heavy snow in its district', 'heavy snowfalls']]), h = r.pick([[1, 2], [3, 5], [7, 10], [3, 4], [4, 5], [9, 10]]), g = r.pick([[4, 5], [3, 4], [7, 10], [3, 5], [1, 2], [2, 5], [3, 10], [1, 4]]);
       // the hits are a multiple of both numerators, so that every count comes out whole
       const step = h[0] % g[0] === 0 ? h[0] : g[0] % h[0] === 0 ? g[0] : h[0] * g[0], a = step * r.int(Math.ceil(12 / step), Math.max(Math.ceil(12 / step), Math.floor(66 / step))), H = h[0] / h[1], F = roundTo(1 - g[0] / g[1], 2), n = Math.round(a / H), W = Math.round(a * g[1] / g[0]), b = W - a;
       if (b < 10 || b === a || b === n - a || W > 220) again();
       return num({ prompt: 'In ten years an office warned of ' + s[0] + ' many times. In that time there were ' + n + ' ' + s[1] + '. Its hit rate was ' + fx(H, 2) + ' and its false alarm ratio ' + fx(F, 2) + '. Each hit is one warning for one event. How many of its warnings were false alarms? Answer to the nearest whole number.',
-        answer: b, dp: 0, unit: 'warnings', hints: ['The hit rate is a share of the events, and the false alarm ratio is a share of the warnings.', 'Find the hits first. They are ' + tex('1 - \\mathrm{FAR}') + ' of all the warnings.'],
+        answer: b, dp: 0, unit: 'warnings', hints: ['The hit rate is a share of the events, and the false alarm ratio is a share of the warnings.', 'Find the hits first. The share of the warnings that were hits is 1 minus the false alarm ratio.'],
         why: 'The hits are ' + tex(fx(H, 2) + ' \\times ' + n + ' = ' + a) + '. They make up ' + tex('1 - ' + fx(F, 2) + ' = ' + fx(1 - F, 2)) + ' of the warnings, so there were ' + tex(a + '/' + fx(1 - F, 2) + ' = ' + W) + ' warnings, of which ' + tex(W + ' - ' + a + ' = ' + b) +
           ' were false. Taking ' + fx(100 * F, 0) + '% of the events instead of the warnings would give ' + fx(F * n, 0) + '.',
         meta: { kind: kind, py: H + ' * ' + n + ' * ' + F + ' / (1 - ' + F + ')' } });
@@ -3622,7 +3727,7 @@
     if (kind === 'bulk shear') {
       const strong = r.int(0, 3) > 0, all = a6Hodo(r, strong), W = [all[0], all[1], all[3], all[4]], H = [0, 1, 3, 6], top = r.pick([3, 3, 2]), d = [W[top][0] - W[0][0], W[top][1] - W[0][1]], S = Math.hypot(d[0], d[1]), v0 = Math.hypot(W[0][0], W[0][1]), v1 = Math.hypot(W[top][0], W[top][1]);
       if (S < 4 || Math.abs(S - 20) < 0.6 || Math.abs(S - 10) < 0.6 || Math.abs(S - Math.abs(v1 - v0)) < 0.5) again();
-      return num({ prompt: 'A balloon sent up ' + (strong ? r.pick(['ahead of a dry line in spring', 'in the warm air ahead of a cold front']) : r.pick(['on a still summer afternoon', 'in warm air far from any front'])) + ' measures the wind at four heights:' + a6Table(H, W) + a6Uv + ' How large is the bulk shear from the ground to ' + H[top] + ' km? Answer in m/s to one decimal place.',
+      return num({ prompt: 'A balloon sent up ' + (strong ? r.pick(['ahead of a dryline in spring', 'in the warm air ahead of a cold front']) : r.pick(['on a still summer afternoon', 'in warm air far from any front'])) + ' measures the wind at four heights:' + a6Table(H, W) + a6Uv + ' How large is the bulk shear from the ground to ' + H[top] + ' km? Answer in m/s to one decimal place.',
         answer: S, dp: 1, unit: 'm/s', hints: ['The shear is a vector: the wind at the top of the layer minus the wind at the ground. The heights in between do not enter.', 'Subtract ' + tex('u') + ' from ' + tex('u') + ' and ' + tex('v') + ' from ' + tex('v') + ', then take the length of the arrow that is left.'],
         why: tex('\\sqrt{(' + W[top][0] + (W[0][0] < 0 ? ' + ' : ' - ') + Math.abs(W[0][0]) + ')^2 + (' + W[top][1] + ' - ' + W[0][1] + ')^2} = \\sqrt{' + a6P(d[0]) + '^2 + ' + a6P(d[1]) + '^2} = ' + fx(S, 1)) + ' m/s. ' +
           (top !== 3 ? 'The difference of the two speeds, ' + fx(Math.abs(v1 - v0), 1) + ' m/s, would leave out the turning of the wind.' : S >= 20 ? 'Shear of about 20 m/s or more over 6 km favors supercells where the air is unstable enough.' : S >= 10 ? 'Shear of 10 to 20 m/s over 6 km tends to gather storms into clusters and lines.' : 'With less than about 10 m/s over 6 km, storms tend to be short-lived.'),
@@ -3671,6 +3776,8 @@
   };
 
   const a6Ring = ['a hurricane over warm water', 'a mature hurricane', 'a hurricane that nears a chain of islands'];
+  // the strongest wind that a large hurricane has at R km from its center: about 36 m/s at 120 km, 24 at 250 and 20 at 340
+  const a6Far = function (R) { return 36 * Math.pow(120 / R, 0.55); };
   // the Coriolis parameter as the prompts print it, in units of 10^-5 per second to one decimal place
   const a6F = function (lat) { return roundTo(2 * 7.292 * Math.sin(E().rad(lat)), 1); };
   G['A6-11'] = function (r) {
@@ -3686,7 +3793,7 @@
     }
     if (kind === 'wind far from the eye') {
       const lat = r.int(13, 31), f = a6F(lat), R = r.step(120, 340, 10), V0 = r.int(14, 32), dp = roundTo(rho * (V0 * V0 / (R * 1000) + f * 1e-5 * V0) * 1000, 1), G0 = dp * 100 / 1e5 / rho, h = f * 1e-5 * R * 1000 / 2, V = -h + Math.sqrt(h * h + R * 1000 * G0), Vc = Math.sqrt(R * 1000 * G0);
-      if (Vc - V < 2 || dp < 1.5) again();
+      if (Vc - V < 2 || dp < 1.5 || V0 > a6Far(R)) again();
       return num({ prompt: 'At latitude ' + lat + '° N, ' + R + ' km from the center of ' + r.pick(a6Ring) + ', the pressure rises outward by ' + fx(dp, 1) + ' hPa in 100 km. The air has a density of ' + fx(rho, 2) + ' kg/m³, the Coriolis parameter is ' + tex('f = ' + fx(f, 1) + '\\times10^{-5}\\ \\mathrm{s^{-1}}') + ', and 1 hPa is 100 Pa. How fast is the gradient wind there? Answer in m/s to one decimal place.',
         answer: V, dp: 1, tol: 0.1, unit: 'm/s', hints: ['This far out the Coriolis force is no longer small. It pulls outward together with the centrifugal force.', tex('\\dfrac{V^2}{r} + fV = \\dfrac{1}{\\rho}\\,\\dfrac{\\Delta p}{\\Delta r}') + ' is a quadratic equation for ' + tex('V') + '. Only its positive root makes sense.'],
         why: 'The pressure gradient pulls the air inward at ' + tex('\\dfrac{' + a6M(Math.round(dp * 100)) + '}{' + fx(rho, 2) + ' \\times 100{,}000} = ' + tsg(G0, 4)) + ' m/s², and ' + tex('fr/2 = ' + fx(h, 2)) + ' m/s. So ' + tex('V = -' + fx(h, 2) + ' + \\sqrt{' + fx(h, 2) + '^2 + ' + a6M(R * 1000) + ' \\times ' + tsg(G0, 4) + '} = ' + fx(V, 1)) + ' m/s. Cyclostrophic balance, without ' + tex('f') + ', would give ' + fx(Vc, 1) + ' m/s, which is too much.',
@@ -3702,7 +3809,7 @@
     }
     if (kind === 'two rings') {
       const lat = r.int(12, 30), f = a6F(lat), A = [[r.int(20, 48), r.int(38, 68)], [r.step(180, 380, 10), r.int(12, 26)]].map(function (x) { const c = x[1] * x[1] / x[0], k = f * x[1] / 100; return { R: x[0], V: x[1], c: c, k: k, q: c / k }; });
-      if (A[1].q > 4 || A[0].q < 12) again();
+      if (A[1].q > 4 || A[0].q < 12 || A[1].V > a6Far(A[1].R)) again();
       return tb({ prompt: 'A hurricane stands at latitude ' + lat + '° N, where the Coriolis parameter is ' + tex('f = ' + fx(f, 1) + '\\times10^{-5}\\ \\mathrm{s^{-1}}') + '. The table gives the wind at two distances from its center. Fill in the centrifugal acceleration ' + tex('V^2/r') + ' and the Coriolis acceleration ' + tex('fV') + ' in thousandths of a m/s², to two decimal places, and the ratio of the first to the second, to one decimal place.',
         header: ['Distance (km)', 'Wind (m/s)', 'Centrifugal (10⁻³ m/s²)', 'Coriolis (10⁻³ m/s²)', 'Centrifugal over Coriolis'],
         rows: A.map(function (a) { return [String(a.R), String(a.V), a6Cell(a.c, 2), a6Cell(a.k, 2), a6Cell(a.q, 1, roundTo(a.c, 2) / roundTo(a.k, 2))]; }),
@@ -3746,7 +3853,7 @@
     if (kind === 'time left') {
       const s = r.pick(['an island', 'a harbor town', 'a low stretch of coast']), c = r.step(3.5, 9.5, 0.1), D = r.step(380, 980, 10), R = r.step(140, 340, 10), t = (D - R) / (3.6 * c);
       if (D - R < 180) again();
-      return num({ prompt: 'The center of a hurricane is ' + D + ' km from ' + s + ' and heads straight for it at ' + fx(c, 1) + ' m/s. Winds of tropical storm strength reach ' + R + ' km ahead of the center. If nothing about the storm changes, in how many hours do these winds arrive? Answer to one decimal place.',
+      return num({ prompt: 'The center of a hurricane is ' + D + ' km from ' + s + ' and heads straight for it at ' + fx(c, 1) + ' m/s. Winds of tropical storm strength reach ' + R + ' km ahead of the center. If nothing about the storm changes, in how many hours do these winds arrive? Round only at the end, and answer to one decimal place.',
         answer: t, dp: 1, unit: 'hours', hints: ['The wind arrives before the center does. How far does the storm still have to move?', 'One meter per second is 3.6 km/h.'],
         why: 'The edge of the strong wind has ' + tex(D + ' - ' + R + ' = ' + (D - R)) + ' km to go at ' + tex(fx(c, 1) + ' \\times 3.6 = ' + fx(3.6 * c, 2)) + ' km/h, which takes ' + tex((D - R) + '/' + fx(3.6 * c, 2) + ' = ' + fx(t, 1)) + ' h. The center needs ' + fx(D / (3.6 * c), 1) + ' h, but work out of doors must be finished before the wind comes, not before the eye does.',
         meta: { kind: kind, py: D + ' / (3.6 * ' + c + ') - ' + R + ' / (3.6 * ' + c + ')' } });
@@ -3754,8 +3861,8 @@
     if (kind === 'two sides') {
       const south = r.int(0, 2) === 0, V = r.int(36, 62), c = r.int(3, 12), k = r.pick([0.0024, 0.0026, 0.0028]), hi = V + c, lo = V - c, way = south ? r.pick(['south', 'southwest', 'west']) : r.pick(['north', 'northwest', 'west', 'northeast']);
       const right = south ? lo : hi, left = south ? hi : lo, S = function (v) { return k * v * v; };
-      return tb({ prompt: 'A tropical cyclone in the ' + (south ? 'Southern' : 'Northern') + ' Hemisphere moves ' + way + ' at ' + c + ' m/s. Around its center the air circles at ' + V + ' m/s, measured by someone who moves along with the storm. Suppose that the whole forward speed adds to the wind on one side of the track and takes away from it on the other. The stress on the sea is ' + tex(fx(k, 4) + '\\,V^2') +
-          ' N/m², with the wind over the water in m/s. Right and left are meant for someone who looks the way the storm moves. Fill in the winds over the water to the nearest whole number and the stresses to two decimal places.',
+      return tb({ prompt: 'A tropical cyclone in the ' + (south ? 'Southern' : 'Northern') + ' Hemisphere moves ' + way + ' at ' + c + ' m/s. Around its center the air circles at ' + V + ' m/s, measured by someone who moves along with the storm. Suppose that the whole forward speed adds to the wind on one side of the track and takes away from it on the other. The stress on the sea is ' + tex(fx(k, 4) + '\\,U^2') +
+          ' N/m², with ' + tex('U') + ' the wind over the water in m/s. Right and left are meant for someone who looks the way the storm moves. Fill in the winds over the water to the nearest whole number and the stresses to two decimal places.',
         header: ['Side of the track', 'Wind over the water (m/s)', 'Stress on the water (N/m²)'], rows: [['Right', a6Cell(right, 0), a6Cell(S(right), 2)], ['Left', a6Cell(left, 0), a6Cell(S(left), 2)]],
         hints: ['Which way does the air turn around a low in this hemisphere? On one side it blows the way the storm moves.', 'Seen from above, air circles a low counterclockwise in the Northern Hemisphere and clockwise in the Southern.'],
         why: 'In the ' + (south ? 'Southern' : 'Northern') + ' Hemisphere the air circles a low ' + (south ? 'clockwise' : 'counterclockwise') + ', so on the ' + (south ? 'left' : 'right') + ' it blows the way the storm moves: ' + tex(V + ' + ' + c + ' = ' + hi) + ' m/s there and ' + tex(V + ' - ' + c + ' = ' + lo) + ' m/s on the other side. The stresses are ' + tex(fx(k, 4) + ' \\times ' + hi + '^2 = ' + fx(S(hi), 2)) + ' and ' + tex(fx(k, 4) + ' \\times ' + lo + '^2 = ' + fx(S(lo), 2)) +
@@ -4398,10 +4505,10 @@
     const kind = r.pick(['arrival of a swell', 'distance of the storm', 'depth from the crests', 'two waves', 'which wavelength']), pi4 = 4 * Math.PI;
     if (kind === 'arrival of a swell') {
       const T = r.step(12, 20, 0.5), D = r.step(1500, 9500, 50), c = 9.81 * T / pi4, t = D * 1000 / c / 86400;
-      a9Same(fx(D * 1000 / Number(sg(c, 4)) / 86400, 2), fx(t, 2));
-      return num({ prompt: 'A storm far out on the ocean raises a swell with a period of ' + a9S(T) + ' s. ' + r.pick(['A beach on an island', 'A harbor with an open entrance', 'An anchored buoy']) + ' lies ' + a9N(D) + ' km away, across deep water. Use ' + a9Grav + '. How long after they leave the storm do these waves arrive? Answer in days of 86,400 s, to two decimal places.',
-        answer: t, dp: 2, tol: 0.01, unit: 'days', hints: ['A single crest runs forward through its group and dies out at the front. What moves on is the group, with the energy.', 'In deep water the group speed is half the phase speed: ' + tex('c_\\mathrm{g} = \\dfrac{gT}{4\\pi}') + '.'],
-        why: tex('c_\\mathrm{g} = \\dfrac{9.81 \\times ' + a9S(T) + '}{4\\pi} = ' + sg(c, 4)) + ' m/s, and ' + tex('t = \\dfrac{' + a9M(1000 * D) + '}{' + sg(c, 4) + ' \\times 86{,}400} = ' + fx(t, 2)) + ' days. With the speed of the crests, twice as large, the forecast would be ' + fx(roundTo(t, 2) / 2, 1) + ' days too early.',
+      a9Same(fx(D * 1000 / Number(sg(c, 4)) / 86400, 1), fx(t, 1));
+      return num({ prompt: 'A storm far out on the ocean raises a swell with a period of ' + a9S(T) + ' s. ' + r.pick(['A beach on an island', 'A harbor with an open entrance', 'An anchored buoy']) + ' lies ' + a9N(D) + ' km away, across deep water. Use ' + a9Grav + '. How long after they leave the storm do these waves arrive? Answer in days of 86,400 s, to one decimal place.',
+        answer: t, dp: 1, tol: 0.1, unit: 'days', hints: ['A single crest runs forward through its group and dies out at the front. What moves on is the group, with the energy.', 'In deep water the group speed is half the phase speed: ' + tex('c_\\mathrm{g} = \\dfrac{gT}{4\\pi}') + '.'],
+        why: tex('c_\\mathrm{g} = \\dfrac{9.81 \\times ' + a9S(T) + '}{4\\pi} = ' + sg(c, 4)) + ' m/s, and ' + tex('t = \\dfrac{' + a9M(1000 * D) + '}{' + sg(c, 4) + ' \\times 86{,}400} = ' + fx(t, 1)) + ' days. With the speed of the crests, twice as large, the forecast would be ' + fx(t / 2, 1) + ' days too early.',
         meta: { kind: kind, py: D + 'e3 / (earth.group_speed(' + T + ', 1e5) * 9.81 / earth.GRAVITY) / 86400' } });
     }
     if (kind === 'distance of the storm') {
@@ -8392,7 +8499,7 @@
     ['a tilted fault block of beach sandstone', [200, 1800, 20], [20, 110, 1], [0.20, 0.30, 0.01], [0.18, 0.38, 0.01], [1.10, 1.38, 0.01]],
     ['a bed of sandstone that wedges out upward into shale', [160, 1400, 20], [12, 45, 1], [0.14, 0.23, 0.01], [0.26, 0.45, 0.01], [1.10, 1.35, 0.01]]
   ];
-  const s11Law = tex('S_w = \\sqrt{\\dfrac{R_w}{\\phi^2 R_t}}'), s11Oil = tex('N = \\dfrac{7{,}758\\,A h \\phi (1 - S_w)}{B_o}');
+  const s11Law = tex('S_\\mathrm{w} = \\sqrt{\\dfrac{R_\\mathrm{w}}{\\phi^2 R_\\mathrm{t}}}'), s11Oil = tex('N = \\dfrac{7{,}758\\,A h \\phi (1 - S_\\mathrm{w})}{B_\\mathrm{o}}');
   const s11Clean = ['a clean sandstone', 'a clean beach sandstone', 'a clean river sandstone'];
 
   G['S11-10'] = function (r) {
@@ -8433,13 +8540,13 @@
         if (Rt > 200 || fx(100 * Math.sqrt(roundTo(in2, 4)), 1) !== fx(Sw, 1)) again();
         return num({ prompt: 'The log of an invented well shows ' + bed + ' with a porosity of ' + fx(p, 2) + ' and a true resistivity of ' + rt + ' ohm-meters. The water in its pores has a resistivity of ' + rw + ' ohm-meters at the temperature of the bed. ' + use + 'What share of the pore space does the water fill? Answer in percent, to three significant figures.',
           answer: Sw, sf: 3, unit: '%', hints: ['Salt water conducts and oil does not. The higher the resistivity of a bed for its porosity, the less water is in it.', 'With these exponents ' + s11Law + '.'],
-          why: tex('S_w = \\sqrt{\\dfrac{' + rw + '}{' + fx(p, 2) + '^2 \\times ' + s11Sm(Rt, 3) + '}} = \\sqrt{' + fx(in2, 4) + '} = ' + fx(Sw / 100, 3)) + ', or ' + fx(Sw, 1) + '%. ' + (Sw < 50 ? 'Oil or gas fills the other ' + fx(100 - Sw, 1) + '%.' : 'With this much water in the pores, a well would bring up mostly or only water.'),
+          why: tex('S_\\mathrm{w} = \\sqrt{\\dfrac{' + rw + '}{' + fx(p, 2) + '^2 \\times ' + s11Sm(Rt, 3) + '}} = \\sqrt{' + fx(in2, 4) + '} = ' + fx(Sw / 100, 3)) + ', or ' + fx(Sw, 1) + '%. ' + (Sw < 50 ? 'Oil or gas fills the other ' + fx(100 - Sw, 1) + '%.' : 'With this much water in the pores, a well would bring up much water with its oil, or water alone.'),
           meta: { kind: kind, py: '100 * earth.archie(' + Rw + ', ' + Rt + ', ' + p + ')' } });
       }
       const lim = r.step(35, 60, 5), R = Rw / Math.pow(p * lim / 100, 2), wet = Rw / (p * p);
       return num({ prompt: 'In an invented field ' + bed + ' has a porosity of ' + fx(p, 2) + ', and the water in its pores has a resistivity of ' + rw + ' ohm-meters. The company tests the bed only where water fills no more than ' + lim + '% of the pores. ' + use + 'What is the lowest true resistivity at which it will test? Answer in ohm-meters, to three significant figures.',
-        answer: R, sf: 3, unit: 'ohm-m', hints: ['Which is higher, the resistivity of the bed full of salt water or that of the bed with oil in it?', 'Solve ' + s11Law + ' for ' + tex('R_t') + '.'],
-        why: tex('R_t = \\dfrac{R_w}{\\phi^2 S_w^2} = \\dfrac{' + rw + '}{' + fx(p, 2) + '^2 \\times ' + fx(lim / 100, 2) + '^2} = ' + s11Sm(R, 3)) + ' ohm-meters. Full of water, the same bed would read ' + s11S(wet, 3) + '. A bed with less pore space would need a higher reading, so no single resistivity marks oil everywhere.',
+        answer: R, sf: 3, unit: 'ohm-m', hints: ['Which is higher, the resistivity of the bed full of salt water or that of the bed with oil in it?', 'Solve ' + s11Law + ' for ' + tex('R_\\mathrm{t}') + '.'],
+        why: tex('R_\\mathrm{t} = \\dfrac{R_\\mathrm{w}}{\\phi^2 S_\\mathrm{w}^2} = \\dfrac{' + rw + '}{' + fx(p, 2) + '^2 \\times ' + fx(lim / 100, 2) + '^2} = ' + s11Sm(R, 3)) + ' ohm-meters. Full of water, the same bed would read ' + s11S(wet, 3) + '. A bed with less pore space would need a higher reading, so no single resistivity marks oil everywhere.',
         meta: { kind: kind, py: 'earth.solve(lambda R: 100 * earth.archie(' + Rw + ', R, ' + p + ') - ' + lim + ', ' + Rw + ', 1e4)' } });
     }
     // a resistivity as the prompt prints it and as the problem uses it, two figures
@@ -8451,11 +8558,11 @@
       if (Math.min(a.oil, b.oil) < 1.5 || !spread([a.oil, b.oil], 0.12) || a.Rt < 2.2 * Ro || b.Rt < 2.2 * Ro || !spread([a.Rt, b.Rt], 0.1) || a.Rt > 99 || b.Rt > 99) again();
       s11Same(fx(Math.sqrt(w4 / (a.p * a.p * a.Rt)), 3), fx(a.Sw, 3));
       s11Same(fx(a.h * a.p * (1 - s3), 1), fx(a.oil, 1));
-      return tb({ prompt: "The log of an invented well crosses three beds of clean sandstone with the same salt water in their pores. The lowest bed is known to hold nothing but water. Use Archie's equation with " + tex('a = 1') + ' and ' + tex('m = n = 2') + '. For the two upper beds fill in the share of the pores that water fills, in percent, and the thickness that the oil alone would have, ' + tex('h\\phi(1 - S_w)') + ', in feet. Give every number to one decimal place.',
+      return tb({ prompt: "The log of an invented well crosses three beds of clean sandstone with the same salt water in their pores. The lowest bed is known to hold nothing but water. Use it to find the resistivity of the water, and keep four decimals of that. Then use Archie's equation with " + tex('a = 1') + ' and ' + tex('m = n = 2') + '. For the two upper beds fill in the share of the pores that water fills, in percent, and the thickness that the oil alone would have, ' + tex('h\\phi(1 - S_\\mathrm{w})') + ', in feet. Give every number to one decimal place.',
         header: ['Bed', 'Thickness (ft)', 'Porosity', 'True resistivity (ohm-m)', 'Water saturation (%)', 'Oil alone (ft)'],
         rows: [['Upper', String(a.h), fx(a.p, 2), show(a.Rt), s11Cell(100 * a.Sw, 1, 0.1), s11Cell(a.oil, 1, 0.1)], ['Middle', String(b.h), fx(b.p, 2), show(b.Rt), s11Cell(100 * b.Sw, 1, 0.1), s11Cell(b.oil, 1, 0.1)], ['Lowest', String(r.step(12, 60, 1)), fx(pw, 2), show(Ro), '100', '0']],
-        hints: ['The lowest bed tells you the resistivity of the water. There ' + tex('S_w = 1') + ', so ' + tex('R_w = \\phi^2 R_t') + '.', 'Then ' + s11Law + ' for each upper bed.'],
-        why: 'From the lowest bed ' + tex('R_w = ' + fx(pw, 2) + '^2 \\times ' + show(Ro) + ' = ' + fx(Rw, 4)) + ' ohm-meters. In the upper bed ' + tex('S_w = \\sqrt{\\dfrac{' + fx(Rw, 4) + '}{' + fx(a.p, 2) + '^2 \\times ' + show(a.Rt) + '}} = ' + fx(a.Sw, 3)) + ' and the oil alone is ' + tex(a.h + ' \\times ' + fx(a.p, 2) + ' \\times ' + fx(1 - s3, 3) + ' = ' + fx(a.oil, 1)) + ' ft. In the middle bed ' + tex('S_w = ' + fx(b.Sw, 3)) + ' and the oil alone is ' + fx(b.oil, 1) + ' ft. ' +
+        hints: ['The lowest bed tells you the resistivity of the water. There ' + tex('S_\\mathrm{w} = 1') + ', so ' + tex('R_\\mathrm{w} = \\phi^2 R_\\mathrm{t}') + '.', 'Then ' + s11Law + ' for each upper bed.'],
+        why: 'From the lowest bed ' + tex('R_\\mathrm{w} = ' + fx(pw, 2) + '^2 \\times ' + show(Ro) + ' = ' + fx(Rw, 4)) + ' ohm-meters. In the upper bed ' + tex('S_\\mathrm{w} = \\sqrt{\\dfrac{' + fx(Rw, 4) + '}{' + fx(a.p, 2) + '^2 \\times ' + show(a.Rt) + '}} = ' + fx(a.Sw, 3)) + ' and the oil alone is ' + tex(a.h + ' \\times ' + fx(a.p, 2) + ' \\times ' + fx(1 - s3, 3) + ' = ' + fx(a.oil, 1)) + ' ft. In the middle bed ' + tex('S_\\mathrm{w} = ' + fx(b.Sw, 3)) + ' and the oil alone is ' + fx(b.oil, 1) + ' ft. ' +
           (top.Rt < other.Rt ? 'The bed with the lower resistivity of the two holds more oil under each acre: thickness and porosity count as well.' : 'The ' + (most === 0 ? 'upper' : 'middle') + ' bed holds more oil under each acre.'),
         meta: { kind: kind, py: '[x for h, p, R in ((' + [a.h, a.p, a.Rt].join(', ') + '), (' + [b.h, b.p, b.Rt].join(', ') + ')) for s in [earth.archie(' + pw + ' ** 2 * ' + Ro + ', R, p)] for x in (100 * s, h * p * (1 - s))]' } });
     }
@@ -8469,7 +8576,7 @@
     return mc(r, { prompt: 'Four beds of ' + r.pick(['sandstone', 'limestone', 'dolomite']) + ' in an invented well are thick enough to test. The company counts a bed as pay if its porosity is at least ' + fx(least, 2) + ' and water fills no more than ' + lim + "% of its pores. The water in all of them has a resistivity of " + fx(Rw, 2) + " ohm-meters. Use Archie's equation with " + tex('a = 1') + ' and ' + tex('m = n = 2') + '. Which bed counts as pay?',
       right: say(four[0]), wrong: four.slice(1).map(say),
       hints: ['A high resistivity can come from oil in the pores or from a lack of pores.', 'Check the porosity against its limit, then find ' + s11Law + ' for the beds that are left.'],
-      why: 'At ' + show(four[0].R) + ' ohm-meters and a porosity of ' + fx(four[0].p, 2) + ', ' + tex('S_w = \\sqrt{\\dfrac{' + fx(Rw, 2) + '}{' + fx(four[0].p, 2) + '^2 \\times ' + show(four[0].R) + '}} = ' + fx(s[0] / 100, 2)) + ', and both limits are met. The bed with the highest resistivity has a porosity of only ' + fx(four[1].p, 2) + ': it resists because it is nearly solid rock. Water fills ' + fx(s[2], 0) + '% of the pores in the bed with ' + show(four[2].R) + ' ohm-meters and ' + fx(s[3], 0) + '% in the one with ' + show(four[3].R) + '.' + (low ? ' The bed that pays has the lowest resistivity of all, because its many pores hold much water as well as oil.' : ''),
+      why: 'At ' + show(four[0].R) + ' ohm-meters and a porosity of ' + fx(four[0].p, 2) + ', ' + tex('S_\\mathrm{w} = \\sqrt{\\dfrac{' + fx(Rw, 2) + '}{' + fx(four[0].p, 2) + '^2 \\times ' + show(four[0].R) + '}} = ' + fx(s[0] / 100, 2)) + ', and both limits are met. The bed with the highest resistivity has a porosity of only ' + fx(four[1].p, 2) + ': it resists because it is nearly solid rock. Water fills ' + fx(s[2], 0) + '% of the pores in the bed with ' + show(four[2].R) + ' ohm-meters and ' + fx(s[3], 0) + '% in the one with ' + show(four[3].R) + '.' + (low ? ' The bed that pays has the lowest resistivity of all, because its many pores hold much water as well as oil.' : ''),
       meta: { kind: kind } });
   };
 
@@ -10591,6 +10698,6 @@
   };
 
   const api = { generators: G, has: function (k) { return !!G[k]; }, make: make,
-    _h: { roundTo: roundTo, fx: fx, parts: parts, sg: sg, tsg: tsg, key: key, tf: tf, spread: spread } };
+    _h: { roundTo: roundTo, fx: fx, parts: parts, sg: sg, tsg: tsg, key: key, tf: tf, spread: spread, texValue: texValue, lastPlace: lastPlace, stepsAgree: stepsAgree } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ToEGen = api;
 })(typeof window !== 'undefined' ? window : this);

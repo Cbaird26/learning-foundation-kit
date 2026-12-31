@@ -1051,7 +1051,10 @@ def validate(code, only=None):
     for w in warns: print('warning:', w)
     for e in errs: print('ERROR:', e)
     n_items = sum(len(L['practice']) + len(L['quiz']) for L in lessons)
-    print(f"{code}: {len(lessons)} lessons, {n_items} items, {len(errs)} errors, {len(warns)} warnings")
+    if only == {'project'} and project:       # the last line of a full run counts the lessons; a run on the project alone says what it read
+        print(f"{code}: the project file with {len(project.get('exam', []))} exam questions, {len(errs)} errors, {len(warns)} warnings")
+    else:
+        print(f"{code}: {len(lessons)} lessons, {n_items} items, {len(errs)} errors, {len(warns)} warnings")
     return 0 if not errs else 1
 
 

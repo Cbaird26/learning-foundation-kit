@@ -41,7 +41,7 @@ def main(codes):
                 except drawfmt.DrawError:
                     continue
                 n += 1
-                here = {s['text'].strip() for s in d['shapes'] if s['k'] == 'text' and re.fullmatch(r'[A-Z]', s['text'].strip())}
+                here = {w.strip() for s in d['shapes'] for w in (s.get('text') or '', s.get('label') or '') if re.fullmatch(r'[A-Z]', w.strip())}
                 named = {str(s['id']).split('-')[-1] for s in drawfmt.regions(d)} | {c for c in here if re.search(r'\b(?:at|point|place|site|well|station|town|and|from|to) ' + c + r'\b', words)}
                 clash = sorted(here & symbols & named)
                 if clash:

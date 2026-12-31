@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def topy(s):
     s=s.replace('{,}','').replace('\\,','').replace('\\ ','').replace('\\;','').replace('−','-').replace('\\left','').replace('\\right','')
-    s=re.sub(r'\\(?:mathrm|text)\{[^{}]*\}','',s)
+    s=re.sub(r'\\(?:mathrm|text)\{(?:[^{}]|\{[^{}]*\})*\}(?:\^(?:\{[^{}]*\}|-?\d))?','',s)      # units, with their exponents
     s=s.replace('\\tfrac','\\frac').replace('\\dfrac','\\frac')
     s=re.sub(r'\\frac(\d)(\d)',r'((\1)/(\2))',s)
     for _ in range(6):

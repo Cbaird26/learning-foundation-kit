@@ -218,10 +218,10 @@
     const kind = r.pick(['arrival of a swell', 'distance of the storm', 'depth from the crests', 'two waves', 'which wavelength']), pi4 = 4 * Math.PI;
     if (kind === 'arrival of a swell') {
       const T = r.step(12, 20, 0.5), D = r.step(1500, 9500, 50), c = 9.81 * T / pi4, t = D * 1000 / c / 86400;
-      a9Same(fx(D * 1000 / Number(sg(c, 4)) / 86400, 2), fx(t, 2));
-      return num({ prompt: 'A storm far out on the ocean raises a swell with a period of ' + a9S(T) + ' s. ' + r.pick(['A beach on an island', 'A harbor with an open entrance', 'An anchored buoy']) + ' lies ' + a9N(D) + ' km away, across deep water. Use ' + a9Grav + '. How long after they leave the storm do these waves arrive? Answer in days of 86,400 s, to two decimal places.',
-        answer: t, dp: 2, tol: 0.01, unit: 'days', hints: ['A single crest runs forward through its group and dies out at the front. What moves on is the group, with the energy.', 'In deep water the group speed is half the phase speed: ' + tex('c_\\mathrm{g} = \\dfrac{gT}{4\\pi}') + '.'],
-        why: tex('c_\\mathrm{g} = \\dfrac{9.81 \\times ' + a9S(T) + '}{4\\pi} = ' + sg(c, 4)) + ' m/s, and ' + tex('t = \\dfrac{' + a9M(1000 * D) + '}{' + sg(c, 4) + ' \\times 86{,}400} = ' + fx(t, 2)) + ' days. With the speed of the crests, twice as large, the forecast would be ' + fx(roundTo(t, 2) / 2, 1) + ' days too early.',
+      a9Same(fx(D * 1000 / Number(sg(c, 4)) / 86400, 1), fx(t, 1));
+      return num({ prompt: 'A storm far out on the ocean raises a swell with a period of ' + a9S(T) + ' s. ' + r.pick(['A beach on an island', 'A harbor with an open entrance', 'An anchored buoy']) + ' lies ' + a9N(D) + ' km away, across deep water. Use ' + a9Grav + '. How long after they leave the storm do these waves arrive? Answer in days of 86,400 s, to one decimal place.',
+        answer: t, dp: 1, tol: 0.1, unit: 'days', hints: ['A single crest runs forward through its group and dies out at the front. What moves on is the group, with the energy.', 'In deep water the group speed is half the phase speed: ' + tex('c_\\mathrm{g} = \\dfrac{gT}{4\\pi}') + '.'],
+        why: tex('c_\\mathrm{g} = \\dfrac{9.81 \\times ' + a9S(T) + '}{4\\pi} = ' + sg(c, 4)) + ' m/s, and ' + tex('t = \\dfrac{' + a9M(1000 * D) + '}{' + sg(c, 4) + ' \\times 86{,}400} = ' + fx(t, 1)) + ' days. With the speed of the crests, twice as large, the forecast would be ' + fx(t / 2, 1) + ' days too early.',
         meta: { kind: kind, py: D + 'e3 / (earth.group_speed(' + T + ', 1e5) * 9.81 / earth.GRAVITY) / 86400' } });
     }
     if (kind === 'distance of the storm') {

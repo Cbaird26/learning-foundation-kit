@@ -843,7 +843,7 @@ def samples(d, shape, n=48):
     return out
 
 
-def key_point(d, answer_ids):
+def key_point(d, answer_ids, n=48):
     """A point that the grader counts as right: the clickable point of the first answer region nearest its center, and not on its very edge."""
     for a in answer_ids:
         s = next((s for s in regions(d) if s['id'] == a), None)
@@ -851,11 +851,18 @@ def key_point(d, answer_ids):
             continue
         x0, y0, x1, y1 = bounds(s)
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        good = [(x, y) for x, y in samples(d, s) if hit(d, x, y) in answer_ids]
-        good = [(x, y) for x, y in good if all(hit(d, x + i, y + j) in answer_ids for i, j in ((0.8, 0), (-0.8, 0), (0, 0.8), (0, -0.8)))] or good
-        if good:
-            x, y = min(good, key=lambda p: (p[0] - cx) ** 2 + (p[1] - cy) ** 2)
-            return [round(x, 2), round(y, 2)]
+        grid = [(x0 + (i + 0.5) * (x1 - x0) / n, y0 + (j + 0.5) * (y1 - y0) / n) for i in range(n) for j in range(n)]      # as samples() lays them
+        grid.sort(key=lambda p: (p[0] - cx) ** 2 + (p[1] - cy) ** 2)      # nearest first, so that a few looks are enough
+        best = None
+        for x, y in grid:
+            if dist(s, x, y) != 0 or hit(d, x, y) not in answer_ids:
+                continue
+            best = best or (x, y)
+            if all(hit(d, x + i, y + j) in answer_ids for i, j in ((0.8, 0), (-0.8, 0), (0, 0.8), (0, -0.8))):
+                best = (x, y)
+                break
+        if best:
+            return [round(best[0], 2), round(best[1], 2)]
     return None
 
 

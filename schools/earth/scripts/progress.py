@@ -1,13 +1,17 @@
 """Where the new courses stand, read from the files (nothing is typed in by hand).
     python3 scripts/progress.py            print the table
     python3 scripts/progress.py --status   also write rows 3 and 4 of this school's table in the kit's STATUS.md
+    add --fresh to run the validator on every course; without it, a course whose files have not changed since its last clean
+    run keeps that result (work/validator_says.json), because a full round takes ten minutes while helpers are at work
 For each course written for this school: the files on disk, what the validator says, whether its fresh problems exist, and
 whether a different helper has reviewed it (a line "CODE reviewed: N fixes" in work/review_log.txt)."""
-import glob, json, os, re, subprocess, sys
+import glob, hashlib, json, os, re, subprocess, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(R, 'work'))
 from make_gen_prompts import promised
 LOG = open(os.path.join(R, 'work', 'review_log.txt'), encoding='utf-8').read()
+CACHE = os.path.join(R, 'work', 'validator_says.json')
+SAID = json.load(open(CACHE, encoding='utf-8')) if os.path.exists(CACHE) and '--fresh' not in sys.argv else {}
 rows, done = [], [0, 0]
 for c in json.load(open(os.path.join(R, 'work', 'courses_raw.json'), encoding='utf-8')):
     code = c['code']
@@ -15,9 +19,15 @@ for c in json.load(open(os.path.join(R, 'work', 'courses_raw.json'), encoding='u
         continue
     n = len(glob.glob(os.path.join(R, 'content', code, 'L*.txt'))) + os.path.exists(os.path.join(R, 'content', code, 'project.txt'))
     say = 'not begun'
-    if n:
+    mark = hashlib.sha1(b''.join(open(p, 'rb').read() for p in sorted(glob.glob(os.path.join(R, 'content', code, '*.txt'))))).hexdigest()
+    if n and SAID.get(code, ['', ''])[0] == mark:
+        say = SAID[code][1]
+    elif n:
         out = subprocess.run([sys.executable, os.path.join(R, 'toolkit', 'validate.py'), code], capture_output=True, text=True).stdout.strip().splitlines()
         say = out[-1].split(': ', 1)[-1] if out else 'the validator said nothing'
+        if ' 0 errors, 0 warnings' in say:
+            SAID[code] = [mark, say]
+            json.dump(SAID, open(CACHE, 'w', encoding='utf-8'), indent=0)
     good = n == 13 and ' 0 errors' in say
     reviewed = bool(re.search(r'^%s reviewed:' % code, LOG, re.M))
     done[0] += good

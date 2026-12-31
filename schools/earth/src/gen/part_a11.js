@@ -22,7 +22,7 @@
       const earth = r.int(0, 2) === 0, A = earth ? r.int(236, 242) : r.step(130, 420, 2), e = earth ? r.step(0.7, 0.84, 0.01) : r.step(0.3, 0.95, 0.01), Ts = a11T(A / (1 - e / 2)), Ta = Ts / Math.pow(2, 0.25), air = r.int(0, 2) === 0, q = a11Four(A / (1 - e / 2)), bare = roundTo(a11T(A), 1);
       if (Ts < 235 || Ts > 345) again();
       a11Same(fx(a11T(q), 1) + fx(a11T(a11Four(q / 2)), 1), fx(Ts, 1) + fx(Ta, 1));
-      return num({ prompt: (earth ? 'In a simple model of Earth' : 'On an invented planet') + ' each square meter absorbs ' + A + ' W/m² of sunlight on average, and the planet is in balance. ' + layer + ', with ' + tex('\\varepsilon = ' + fx(e, 2)) + '. All the sunlight reaches the ground, which is a blackbody. Use ' + a11Sig + '. How warm is the ' + (air ? 'layer of air' : 'ground') + '? Answer in kelvins to one decimal place.',
+      return num({ prompt: (earth ? 'In a simple model of Earth' : 'On an invented planet') + ' each square meter absorbs ' + A + ' W/m² of sunlight on average, and the planet is in balance. ' + layer + ', with ' + tex('\\varepsilon = ' + fx(e, 2)) + '. All the sunlight reaches the ground, which is a blackbody, and only radiation carries heat. Use ' + a11Sig + '. How warm is the ' + (air ? 'layer of air' : 'ground') + '? Answer in kelvins to one decimal place.',
         answer: air ? Ta : Ts, dp: 1, tol: 0.1, unit: 'K', hints: ['Write one balance for the layer and one for the planet as a whole. What leaves the planet is the part of the ground\'s radiation that gets through and what the layer sends upward.', 'The layer takes in ' + tex('\\varepsilon\\sigma T_\\mathrm{s}^4') + ' and gives off ' + tex('2\\varepsilon\\sigma T_\\mathrm{a}^4') + ', so ' + tex('T_\\mathrm{a}^4 = T_\\mathrm{s}^4/2') + ', and the planet absorbs ' + tex('A = (1 - \\varepsilon/2)\\,\\sigma T_\\mathrm{s}^4') + '.'],
         why: tex('\\sigma T_\\mathrm{s}^4 = \\dfrac{' + A + '}{1 - ' + fx(e, 2) + '/2} = ' + sg(q, 4)) + ' W/m², ' + (air ? 'and the layer has half of that: ' + tex('T_\\mathrm{a} = ' + a11Q(sg(a11Four(q / 2), 4)) + ' = ' + fx(Ta, 1)) + ' K. The ground is at ' + fx(Ts, 1) + ' K, ' + fx(roundTo(Ts, 1) - roundTo(Ta, 1), 1) + ' K warmer.' : 'so ' + tex('T_\\mathrm{s} = ' + a11Q(sg(q, 4)) + ' = ' + fx(Ts, 1)) + ' K. Without the layer it would be ' + fx(bare, 1) + ' K. The difference of ' + fx(roundTo(Ts, 1) - bare, 1) + ' K is the greenhouse effect of this air.'),
         meta: { kind: kind, py: 'earth.blackbody_temperature(' + A + ' * 2 / (2 - ' + e + ')' + (air ? ' / 2' : '') + ')' } });
@@ -32,7 +32,7 @@
         const A = r.step(140, 360, 2), T = Math.round(a11T(A / (1 - r.step(0.3, 0.95, 0.01) / 2))), up = a11Four(5.67e-8 * Math.pow(T, 4)), e = 2 * (1 - A / (5.67e-8 * Math.pow(T, 4)));
         if (T < 238 || T > 340 || e < 0.25 || e > 0.97) again();
         a11Same(fx(2 * (1 - roundTo(A / up, 4)), 2), fx(e, 2));
-        return num({ prompt: r.pick(['A lander on an invented planet finds', 'Thermometers all over an invented planet show']) + ' that its ground is at ' + T + ' K on average. Satellites show that each square meter absorbs ' + A + ' W/m² of sunlight on average, and the planet is in balance. ' + layer + '. All the sunlight reaches the ground, which is a blackbody. Use ' + a11Sig + '. What is ' + tex('\\varepsilon') + '? Answer to two decimal places.',
+        return num({ prompt: r.pick(['A lander on an invented planet finds', 'Thermometers all over an invented planet show']) + ' that its ground is at ' + T + ' K on average. Satellites show that each square meter absorbs ' + A + ' W/m² of sunlight on average, and the planet is in balance. ' + layer + '. All the sunlight reaches the ground, which is a blackbody, and only radiation carries heat. Use ' + a11Sig + '. What is ' + tex('\\varepsilon') + '? Answer to two decimal places.',
           answer: e, dp: 2, tol: 0.01, unit: '', hints: ['In balance the planet sends out as much as it absorbs. Which part of the ground\'s radiation is that?', 'For one such layer ' + tex('A = (1 - \\varepsilon/2)\\,\\sigma T_\\mathrm{s}^4') + ', with ' + tex('A') + ' the sunlight absorbed. Find ' + tex('\\sigma T_\\mathrm{s}^4') + ' first.'],
           why: 'The ground gives off ' + tex('5.67\\times10^{-8} \\times ' + T + '^4 = ' + sg(up, 4)) + ' W/m², and only ' + tex(A + '/' + sg(up, 4) + ' = ' + fx(A / up, 4)) + ' of it leaves the planet in the end. So ' + tex('\\varepsilon = 2 \\times (1 - ' + fx(A / up, 4) + ') = ' + fx(e, 2)) + '. A single layer that absorbed everything would let half of the ground\'s radiation go.',
           meta: { kind: kind, py: '2 - 2 * ' + A + ' / earth.blackbody_flux(' + T + ')' } });
@@ -40,14 +40,14 @@
       const A = r.step(90, 190, 2), T = r.step(430, 760, 5), up = a11Four(5.67e-8 * Math.pow(T, 4)), n = 5.67e-8 * Math.pow(T, 4) / A - 1;
       if (n < 8 || Math.abs(n % 1 - 0.5) < 0.12) again();
       a11Same(fx(a11Four(up / A) - 1, 0), fx(n, 0));
-      return num({ prompt: 'The ground of an invented planet is at ' + T + ' K, although each square meter absorbs only ' + A + ' W/m² of sunlight on average. The planet is in balance. Its thick air acts like many layers, one above the other. Each lets sunlight through, absorbs all infrared and gives off as much upward as downward. Use ' + a11Sig + '. How many such layers does it take to keep the ground this warm? Answer to the nearest whole number.',
-        answer: n, dp: 0, tol: 1, unit: '', hints: ['The top layer must send to space what the planet absorbs. How much more does each level below it have to send up?', 'Under ' + tex('n') + ' such layers ' + tex('\\sigma T_\\mathrm{s}^4 = (n + 1)\\,A') + ', with ' + tex('A') + ' the sunlight absorbed.'],
+      return num({ prompt: 'The ground of an invented planet is at ' + T + ' K, although each square meter absorbs only ' + A + ' W/m² of sunlight on average. The planet is in balance. Its thick air acts like many layers, one above the other. Each lets sunlight through, absorbs all infrared and gives off as much upward as downward. Only radiation carries heat. Use ' + a11Sig + '. How many such layers does it take to keep the ground this warm? Answer to the nearest whole number.',
+        answer: n, dp: 0, tol: 0.5, unit: '', hints: ['The top layer must send to space what the planet absorbs. How much more does each level below it have to send up?', 'Under ' + tex('n') + ' such layers ' + tex('\\sigma T_\\mathrm{s}^4 = (n + 1)\\,A') + ', with ' + tex('A') + ' the sunlight absorbed.'],
         why: 'The ground gives off ' + tex('5.67\\times10^{-8} \\times ' + T + '^4 = ' + a11N(up).replace(/,/g, '{,}')) + ' W/m², which is ' + tex(a11N(up).replace(/,/g, '{,}') + '/' + A + ' = ' + sg(a11Four(a11Four(up) / A), 4)) + ' times what the planet absorbs. One less than that is ' + fx(n, 0) + ' layers. Venus is like this: it absorbs less sunlight than Earth does, and its ground is hot enough to melt lead.',
         meta: { kind: kind, py: 'earth.solve(lambda n: earth.planet_temperature(4 * ' + A + ', 0, n) - ' + T + ', 0, 900)' } });
     }
     if (kind === 'smoke aloft') {
       const A = r.step(180, 300, 2), b = r.step(0.15, 0.85, 0.05), q = roundTo((2 - b) * A, 2), T = a11T(q), T0 = roundTo(a11T(2 * A), 1), back = r.int(0, 2) === 0;
-      const say = r.pick(['smoke from great fires', 'fine dust from the impact of an asteroid']), start = 'On an invented planet each square meter absorbs ' + A + ' W/m² of sunlight on average. The air acts like one layer that absorbs all infrared and gives off as much upward as downward. ';
+      const say = r.pick(['smoke from great fires', 'fine dust from the impact of an asteroid']), start = 'On an invented planet each square meter absorbs ' + A + ' W/m² of sunlight on average. The air acts like one layer that absorbs all infrared and gives off as much upward as downward, and only radiation carries heat. ';
       if (back) {
         const Tg = Math.round(T), up = a11Four(5.67e-8 * Math.pow(Tg, 4)), b1 = 2 - 5.67e-8 * Math.pow(Tg, 4) / A;
         if (b1 < 0.12 || b1 > 0.88) again();
@@ -83,7 +83,7 @@
     const by = C.map(function (c) { return c[1]; }), top = by.indexOf(Math.max.apply(null, by));
     if (by.some(function (x, i) { return i !== top && by[top] - x < 0.008; })) again();
     const names = ['more sunlight', 'the lower albedo', 'the higher emissivity', 'the two changes together'];
-    return mc(r, { prompt: 'An invented planet has an albedo of ' + two(a) + '. ' + layer + ', with ' + tex('\\varepsilon = ' + two(e)) + '. The sunlight that is not reflected reaches the ground, which is a blackbody. Which change makes the ground warmest once the planet is in balance again?',
+    return mc(r, { prompt: 'An invented planet has an albedo of ' + two(a) + '. ' + layer + ', with ' + tex('\\varepsilon = ' + two(e)) + '. The sunlight that is not reflected reaches the ground, which is a blackbody, and only radiation carries heat. Which change makes the ground warmest once the planet is in balance again?',
       right: C[top][0], wrong: C.filter(function (_, i) { return i !== top; }).map(function (c) { return c[0]; }),
       hints: ['By what factor does each change multiply the infrared that the ground has to send up?', 'For one such layer ' + tex('\\sigma T_\\mathrm{s}^4 = \\dfrac{S(1 - \\alpha)}{4(1 - \\varepsilon/2)}') + ', with ' + tex('S') + ' the sunlight and ' + tex('\\alpha') + ' the albedo.'],
       why: 'The infrared from the ground is multiplied by ' + C.map(function (c, i) { return (i === 3 ? 'and by ' : i ? 'by ' : '') + c[2] + ' for ' + names[i]; }).join(', ') + '. The largest factor wins, and the temperature grows with its fourth root: here by ' + fx(100 * (Math.pow(roundTo(by[top], 3), 0.25) - 1), 1) + '%, or about ' + fx(288 * (Math.pow(roundTo(by[top], 3), 0.25) - 1), 1) + ' K for a ground at 288 K.',
@@ -95,7 +95,7 @@
     const kind = r.pick(['still to come', 'sensitivity from data', 'gain', 'one after another', 'without the clouds']);
     if (kind === 'still to come') {
       const F = r.step(2.2, 4.8, 0.1), lam = r.step(0.8, 1.8, 0.05), T = roundTo((F - r.step(0.4, 1.7, 0.05)) / lam, 1), N = roundTo(F - lam * T, 4), d = N / lam;
-      if (T < 0.7 || N < 0.35 || N > 1.8) again();
+      if (T < 0.7 || N < 0.35 || N > 1.8 || Math.abs(d - N) < 0.025 || Math.abs(d - T) < 0.025 || Math.abs(roundTo(roundTo(N, 2) / lam, 2) - d) > 0.01) again();            // neither the heat flow nor the warming so far may pass for the answer
       const three = function (x) { return String(roundTo(x, 3)); };
       return num({ prompt: a11Bal + r.pick(['In one climate model', 'In an invented climate']) + ' the forcing has reached ' + fx(F, 1) + ' W/m², the surface has warmed by ' + fx(T, 1) + ' °C, and ' + tex('\\lambda = ' + fx(lam, 2)) + ' ' + a11U + '. The forcing now stays as it is. How much more will the surface warm? Answer in °C to two decimal places.',
         answer: d, dp: 2, tol: 0.01, unit: '°C', hints: ['The planet goes on warming as long as heat flows into it. How large is this flow now?', 'The warming that is still to come must make ' + tex('N') + ' vanish, so it is ' + tex('N/\\lambda') + '.'],
@@ -113,7 +113,7 @@
           meta: { kind: kind, py: '3.93 * ' + T + ' / (' + F + ' - ' + N + ')' } });
       }
       const lam0 = r.step(0.75, 1.7, 0.01), F0 = r.step(6.4, 8.4, 0.1), T1 = r.step(2, 3.4, 0.1), T2 = roundTo(T1 + r.step(1.1, 2.4, 0.1), 1), N1 = roundTo(F0 - lam0 * T1, 2), N2 = roundTo(F0 - lam0 * T2, 2), lam = (N1 - N2) / (T2 - T1), all = T2 + N2 / lam, S = all / 2, l3 = roundTo(lam, 3);
-      if (N2 < 0.5 || S > 5.6 || [T1, T2, T2 / 2, N1, N2].some(function (x) { return Math.abs(x - S) < 0.16; })) again();
+      if (N2 < 0.5 || N2 > 3.6 || N1 > 6 || S > 5.6 || [T1, T2, T2 / 2, N1, N2].some(function (x) { return Math.abs(x - S) < 0.16; })) again();
       a11Same(fx((T2 + roundTo(N2 / l3, 2)) / 2, 1), fx(S, 1));
       return num({ prompt: a11Bal + 'In a run of a climate model the ' + tex('\\mathrm{CO_2}') + ' in the air is made four times as large at once and then held. Averaged over the first ten years, the surface is ' + fx(T1, 1) + ' °C warmer and ' + tex('N') + ' is ' + fx(N1, 2) + ' W/m². Averaged over the last thirty years of the run, these are ' + fx(T2, 1) + ' °C and ' + fx(N2, 2) + ' W/m². Suppose that ' + a11Lam + ' stays the same. Four times the gas is two doublings, so half of the final warming is the warming for one doubling. How large is that? Answer in °C to one decimal place.',
         answer: S, dp: 1, tol: 0.1, unit: '°C', hints: ['On a graph of ' + tex('N') + ' against ' + tex('T') + ' the run moves along a straight line with the slope ' + tex('-\\lambda') + '. Where does the line reach ' + tex('N = 0') + '?', tex('\\lambda = \\dfrac{N_1 - N_2}{T_2 - T_1}') + ', and from the second point the surface still has to warm by ' + tex('N_2/\\lambda') + '.'],
@@ -131,7 +131,7 @@
           meta: { kind: kind, py: '3.2 / (3.2 - ' + c + ')' } });
       }
       const T = roundTo(F / (3.2 - c), 1), need = 3.2 - F / T, q = roundTo(F / T, 3);
-      if (T < 1.5 || T > 7 || need < 0.7) again();
+      if (T < 1.5 || T > 7 || need < 0.7 || Math.abs(need - F / T) < 0.025) again();
       a11Same(fx(3.2 - q, 2), fx(need, 2));
       return num({ prompt: plain + 'In a climate model a forcing of ' + fx(F, 1) + ' W/m² warms the surface by ' + fx(T, 1) + ' °C once the planet is in balance. How much of the Planck response do the other feedbacks together hold back for each degree? Answer in ' + a11U + ' to two decimal places.',
         answer: need, dp: 2, tol: 0.01, unit: a11U, hints: ['How much more does the planet send to space for each degree in this model?', 'In balance ' + tex('F = \\lambda T') + ', and ' + tex('\\lambda') + ' is 3.2 less what the other feedbacks hold back.'],

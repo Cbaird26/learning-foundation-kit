@@ -22,6 +22,7 @@ AUDITS = [
     ('figure_reuse', [], 'a hotspot that shows the figure of the article again'),
     ('giveaway', [], 'an article line that hands over an answer'),
     ('expr_reuse', [], 'a formula question whose answer is printed above it'),
+    ('overlap', [], 'a right choice or a matrix row that stands in the article almost word for word'),
     ('answer_length', [], 'a model answer longer than its prompt allows'),
     ('coriolis', [], 'a Coriolis parameter that does not fit its latitude'),
     ('sounding', [], 'temperatures no atmosphere can have'),

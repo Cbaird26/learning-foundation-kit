@@ -110,7 +110,7 @@
     ['a tilted fault block of beach sandstone', [200, 1800, 20], [20, 110, 1], [0.20, 0.30, 0.01], [0.18, 0.38, 0.01], [1.10, 1.38, 0.01]],
     ['a bed of sandstone that wedges out upward into shale', [160, 1400, 20], [12, 45, 1], [0.14, 0.23, 0.01], [0.26, 0.45, 0.01], [1.10, 1.35, 0.01]]
   ];
-  const s11Law = tex('S_w = \\sqrt{\\dfrac{R_w}{\\phi^2 R_t}}'), s11Oil = tex('N = \\dfrac{7{,}758\\,A h \\phi (1 - S_w)}{B_o}');
+  const s11Law = tex('S_\\mathrm{w} = \\sqrt{\\dfrac{R_\\mathrm{w}}{\\phi^2 R_\\mathrm{t}}}'), s11Oil = tex('N = \\dfrac{7{,}758\\,A h \\phi (1 - S_\\mathrm{w})}{B_\\mathrm{o}}');
   const s11Clean = ['a clean sandstone', 'a clean beach sandstone', 'a clean river sandstone'];
 
   G['S11-10'] = function (r) {
@@ -151,13 +151,13 @@
         if (Rt > 200 || fx(100 * Math.sqrt(roundTo(in2, 4)), 1) !== fx(Sw, 1)) again();
         return num({ prompt: 'The log of an invented well shows ' + bed + ' with a porosity of ' + fx(p, 2) + ' and a true resistivity of ' + rt + ' ohm-meters. The water in its pores has a resistivity of ' + rw + ' ohm-meters at the temperature of the bed. ' + use + 'What share of the pore space does the water fill? Answer in percent, to three significant figures.',
           answer: Sw, sf: 3, unit: '%', hints: ['Salt water conducts and oil does not. The higher the resistivity of a bed for its porosity, the less water is in it.', 'With these exponents ' + s11Law + '.'],
-          why: tex('S_w = \\sqrt{\\dfrac{' + rw + '}{' + fx(p, 2) + '^2 \\times ' + s11Sm(Rt, 3) + '}} = \\sqrt{' + fx(in2, 4) + '} = ' + fx(Sw / 100, 3)) + ', or ' + fx(Sw, 1) + '%. ' + (Sw < 50 ? 'Oil or gas fills the other ' + fx(100 - Sw, 1) + '%.' : 'With this much water in the pores, a well would bring up mostly or only water.'),
+          why: tex('S_\\mathrm{w} = \\sqrt{\\dfrac{' + rw + '}{' + fx(p, 2) + '^2 \\times ' + s11Sm(Rt, 3) + '}} = \\sqrt{' + fx(in2, 4) + '} = ' + fx(Sw / 100, 3)) + ', or ' + fx(Sw, 1) + '%. ' + (Sw < 50 ? 'Oil or gas fills the other ' + fx(100 - Sw, 1) + '%.' : 'With this much water in the pores, a well would bring up much water with its oil, or water alone.'),
           meta: { kind: kind, py: '100 * earth.archie(' + Rw + ', ' + Rt + ', ' + p + ')' } });
       }
       const lim = r.step(35, 60, 5), R = Rw / Math.pow(p * lim / 100, 2), wet = Rw / (p * p);
       return num({ prompt: 'In an invented field ' + bed + ' has a porosity of ' + fx(p, 2) + ', and the water in its pores has a resistivity of ' + rw + ' ohm-meters. The company tests the bed only where water fills no more than ' + lim + '% of the pores. ' + use + 'What is the lowest true resistivity at which it will test? Answer in ohm-meters, to three significant figures.',
-        answer: R, sf: 3, unit: 'ohm-m', hints: ['Which is higher, the resistivity of the bed full of salt water or that of the bed with oil in it?', 'Solve ' + s11Law + ' for ' + tex('R_t') + '.'],
-        why: tex('R_t = \\dfrac{R_w}{\\phi^2 S_w^2} = \\dfrac{' + rw + '}{' + fx(p, 2) + '^2 \\times ' + fx(lim / 100, 2) + '^2} = ' + s11Sm(R, 3)) + ' ohm-meters. Full of water, the same bed would read ' + s11S(wet, 3) + '. A bed with less pore space would need a higher reading, so no single resistivity marks oil everywhere.',
+        answer: R, sf: 3, unit: 'ohm-m', hints: ['Which is higher, the resistivity of the bed full of salt water or that of the bed with oil in it?', 'Solve ' + s11Law + ' for ' + tex('R_\\mathrm{t}') + '.'],
+        why: tex('R_\\mathrm{t} = \\dfrac{R_\\mathrm{w}}{\\phi^2 S_\\mathrm{w}^2} = \\dfrac{' + rw + '}{' + fx(p, 2) + '^2 \\times ' + fx(lim / 100, 2) + '^2} = ' + s11Sm(R, 3)) + ' ohm-meters. Full of water, the same bed would read ' + s11S(wet, 3) + '. A bed with less pore space would need a higher reading, so no single resistivity marks oil everywhere.',
         meta: { kind: kind, py: 'earth.solve(lambda R: 100 * earth.archie(' + Rw + ', R, ' + p + ') - ' + lim + ', ' + Rw + ', 1e4)' } });
     }
     // a resistivity as the prompt prints it and as the problem uses it, two figures
@@ -169,11 +169,11 @@
       if (Math.min(a.oil, b.oil) < 1.5 || !spread([a.oil, b.oil], 0.12) || a.Rt < 2.2 * Ro || b.Rt < 2.2 * Ro || !spread([a.Rt, b.Rt], 0.1) || a.Rt > 99 || b.Rt > 99) again();
       s11Same(fx(Math.sqrt(w4 / (a.p * a.p * a.Rt)), 3), fx(a.Sw, 3));
       s11Same(fx(a.h * a.p * (1 - s3), 1), fx(a.oil, 1));
-      return tb({ prompt: "The log of an invented well crosses three beds of clean sandstone with the same salt water in their pores. The lowest bed is known to hold nothing but water. Use Archie's equation with " + tex('a = 1') + ' and ' + tex('m = n = 2') + '. For the two upper beds fill in the share of the pores that water fills, in percent, and the thickness that the oil alone would have, ' + tex('h\\phi(1 - S_w)') + ', in feet. Give every number to one decimal place.',
+      return tb({ prompt: "The log of an invented well crosses three beds of clean sandstone with the same salt water in their pores. The lowest bed is known to hold nothing but water. Use it to find the resistivity of the water, and keep four decimals of that. Then use Archie's equation with " + tex('a = 1') + ' and ' + tex('m = n = 2') + '. For the two upper beds fill in the share of the pores that water fills, in percent, and the thickness that the oil alone would have, ' + tex('h\\phi(1 - S_\\mathrm{w})') + ', in feet. Give every number to one decimal place.',
         header: ['Bed', 'Thickness (ft)', 'Porosity', 'True resistivity (ohm-m)', 'Water saturation (%)', 'Oil alone (ft)'],
         rows: [['Upper', String(a.h), fx(a.p, 2), show(a.Rt), s11Cell(100 * a.Sw, 1, 0.1), s11Cell(a.oil, 1, 0.1)], ['Middle', String(b.h), fx(b.p, 2), show(b.Rt), s11Cell(100 * b.Sw, 1, 0.1), s11Cell(b.oil, 1, 0.1)], ['Lowest', String(r.step(12, 60, 1)), fx(pw, 2), show(Ro), '100', '0']],
-        hints: ['The lowest bed tells you the resistivity of the water. There ' + tex('S_w = 1') + ', so ' + tex('R_w = \\phi^2 R_t') + '.', 'Then ' + s11Law + ' for each upper bed.'],
-        why: 'From the lowest bed ' + tex('R_w = ' + fx(pw, 2) + '^2 \\times ' + show(Ro) + ' = ' + fx(Rw, 4)) + ' ohm-meters. In the upper bed ' + tex('S_w = \\sqrt{\\dfrac{' + fx(Rw, 4) + '}{' + fx(a.p, 2) + '^2 \\times ' + show(a.Rt) + '}} = ' + fx(a.Sw, 3)) + ' and the oil alone is ' + tex(a.h + ' \\times ' + fx(a.p, 2) + ' \\times ' + fx(1 - s3, 3) + ' = ' + fx(a.oil, 1)) + ' ft. In the middle bed ' + tex('S_w = ' + fx(b.Sw, 3)) + ' and the oil alone is ' + fx(b.oil, 1) + ' ft. ' +
+        hints: ['The lowest bed tells you the resistivity of the water. There ' + tex('S_\\mathrm{w} = 1') + ', so ' + tex('R_\\mathrm{w} = \\phi^2 R_\\mathrm{t}') + '.', 'Then ' + s11Law + ' for each upper bed.'],
+        why: 'From the lowest bed ' + tex('R_\\mathrm{w} = ' + fx(pw, 2) + '^2 \\times ' + show(Ro) + ' = ' + fx(Rw, 4)) + ' ohm-meters. In the upper bed ' + tex('S_\\mathrm{w} = \\sqrt{\\dfrac{' + fx(Rw, 4) + '}{' + fx(a.p, 2) + '^2 \\times ' + show(a.Rt) + '}} = ' + fx(a.Sw, 3)) + ' and the oil alone is ' + tex(a.h + ' \\times ' + fx(a.p, 2) + ' \\times ' + fx(1 - s3, 3) + ' = ' + fx(a.oil, 1)) + ' ft. In the middle bed ' + tex('S_\\mathrm{w} = ' + fx(b.Sw, 3)) + ' and the oil alone is ' + fx(b.oil, 1) + ' ft. ' +
           (top.Rt < other.Rt ? 'The bed with the lower resistivity of the two holds more oil under each acre: thickness and porosity count as well.' : 'The ' + (most === 0 ? 'upper' : 'middle') + ' bed holds more oil under each acre.'),
         meta: { kind: kind, py: '[x for h, p, R in ((' + [a.h, a.p, a.Rt].join(', ') + '), (' + [b.h, b.p, b.Rt].join(', ') + ')) for s in [earth.archie(' + pw + ' ** 2 * ' + Ro + ', R, p)] for x in (100 * s, h * p * (1 - s))]' } });
     }
@@ -187,7 +187,7 @@
     return mc(r, { prompt: 'Four beds of ' + r.pick(['sandstone', 'limestone', 'dolomite']) + ' in an invented well are thick enough to test. The company counts a bed as pay if its porosity is at least ' + fx(least, 2) + ' and water fills no more than ' + lim + "% of its pores. The water in all of them has a resistivity of " + fx(Rw, 2) + " ohm-meters. Use Archie's equation with " + tex('a = 1') + ' and ' + tex('m = n = 2') + '. Which bed counts as pay?',
       right: say(four[0]), wrong: four.slice(1).map(say),
       hints: ['A high resistivity can come from oil in the pores or from a lack of pores.', 'Check the porosity against its limit, then find ' + s11Law + ' for the beds that are left.'],
-      why: 'At ' + show(four[0].R) + ' ohm-meters and a porosity of ' + fx(four[0].p, 2) + ', ' + tex('S_w = \\sqrt{\\dfrac{' + fx(Rw, 2) + '}{' + fx(four[0].p, 2) + '^2 \\times ' + show(four[0].R) + '}} = ' + fx(s[0] / 100, 2)) + ', and both limits are met. The bed with the highest resistivity has a porosity of only ' + fx(four[1].p, 2) + ': it resists because it is nearly solid rock. Water fills ' + fx(s[2], 0) + '% of the pores in the bed with ' + show(four[2].R) + ' ohm-meters and ' + fx(s[3], 0) + '% in the one with ' + show(four[3].R) + '.' + (low ? ' The bed that pays has the lowest resistivity of all, because its many pores hold much water as well as oil.' : ''),
+      why: 'At ' + show(four[0].R) + ' ohm-meters and a porosity of ' + fx(four[0].p, 2) + ', ' + tex('S_\\mathrm{w} = \\sqrt{\\dfrac{' + fx(Rw, 2) + '}{' + fx(four[0].p, 2) + '^2 \\times ' + show(four[0].R) + '}} = ' + fx(s[0] / 100, 2)) + ', and both limits are met. The bed with the highest resistivity has a porosity of only ' + fx(four[1].p, 2) + ': it resists because it is nearly solid rock. Water fills ' + fx(s[2], 0) + '% of the pores in the bed with ' + show(four[2].R) + ' ohm-meters and ' + fx(s[3], 0) + '% in the one with ' + show(four[3].R) + '.' + (low ? ' The bed that pays has the lowest resistivity of all, because its many pores hold much water as well as oil.' : ''),
       meta: { kind: kind } });
   };
 

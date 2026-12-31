@@ -115,6 +115,8 @@ Read every line that the audits list. How to take some of them:
 - `figure_reuse`: fair for a standard chart with a new point on it, not for a picture that the article has explained.
 - `giveaway`: sharing the subject is normal, so read each pair; an article line that states a question's situation and its
   answer has to change.
+- `overlap`: a matrix row has to use the words of the subject; change it only if a learner who has not understood could answer
+  from that sentence of the article alone.
 - `curve_hit`: is every part of the right curve clickable?
 - `answer_length`: shorten the model answer, or raise the number the prompt allows.
 

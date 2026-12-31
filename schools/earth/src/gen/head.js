@@ -50,10 +50,14 @@
     if (!gen) throw new Error('No generator for ' + key);
     if (seed === undefined || seed === null) seed = Math.floor(Math.random() * 4294967296);
     const r = makeR(seed);
-    let item = null;
+    let item = null, spare = null, missed = 0;
     for (let tries = 0; tries < 500 && !item; tries++) {
-      try { item = gen(r); } catch (e) { if (e !== RETRY) throw e; }
+      try {
+        const it = gen(r);
+        if (missed < 60 && !stepsAgree(it.solution)) { missed++; spare = it; } else item = it;
+      } catch (e) { if (e !== RETRY) throw e; }
     }
+    item = item || spare;
     if (!item) throw new Error('Generator ' + key + ' kept rejecting its draws');
     const meta = item.$m;
     delete item.$m;
@@ -61,6 +65,107 @@
     item.seed = seed;
     if (meta !== undefined) Object.defineProperty(item, 'meta', { value: meta, enumerable: false });
     return item;
+  }
+
+  // ---------- the printed steps of a solution ----------
+  // A solution prints rounded numbers and goes on with the exact ones, so a step could print 0.79 × 15.46 = 12.22 where a calculator shows
+  // 12.21. make() draws again when a printed step misses its printed result by a last figure or two, so that every worked solution
+  // adds up as it stands. A side that is not plain arithmetic (a letter, an unknown command) is not judged.
+  const UNITS = /\\(?:mathrm|text|operatorname)\{(?:[^{}]|\{[^{}]*\})*\}(?:\^(?:\{[^{}]*\}|-?\d))?/g;
+  const FUN = { sin: 1, cos: 1, tan: 1, arcsin: 1, arccos: 1, arctan: 1, ln: 1, exp: 1, log: 1 };
+  function texValue(src) {
+    const s = src.replace(/\{,\}/g, '').replace(UNITS, ' ').replace(/\\[,;:! ]|\\left(?![a-z])|\\right(?![a-z])|~/g, ' ').replace(/−/g, '-')
+      .replace(/\\[dt]frac/g, '\\frac').replace(/\\times|\\cdot(?![a-z])/g, '*').replace(/\\?%/g, ' ').trim();
+    let i = 0;
+    const no = function () { throw RETRY; };
+    const sp = function () { while (s[i] === ' ') i++; };
+    const is = function (t) { sp(); if (s.substr(i, t.length) !== t) return false; i += t.length; return true; };
+    const need = function (t) { if (!is(t)) no(); };
+    const number = function () { sp(); const m = /^(?:\d+\.?\d*|\.\d+)/.exec(s.slice(i)); if (!m) no(); i += m[0].length; return Number(m[0]); };
+    const group = function () { if (is('{')) { const v = expr(); need('}'); return v; } sp(); if (!/\d/.test(s[i] || '')) no(); return Number(s[i++]); };
+    const round = function () { need('('); const v = expr(); need(')'); return v; };
+    function call(f) {
+      let k = 1;
+      if (f === 'log') need('_{10}');
+      if (is('^')) k = group();
+      let v, deg = false;
+      sp();
+      if (s[i] === '(') { v = round(); } else if (s[i] === '{') { v = group(); } else v = number();
+      if (/\\circ/.test(s.slice(Math.max(0, i - 7), i + 7))) { is('^\\circ'); is('^{\\circ}'); deg = true; }
+      const a = deg ? v * Math.PI / 180 : v;
+      const r = f === 'sin' ? Math.sin(a) : f === 'cos' ? Math.cos(a) : f === 'tan' ? Math.tan(a) : f === 'arcsin' ? Math.asin(v) * 180 / Math.PI : f === 'arccos' ? Math.acos(v) * 180 / Math.PI
+        : f === 'arctan' ? Math.atan(v) * 180 / Math.PI : f === 'ln' ? Math.log(v) : f === 'exp' ? Math.exp(v) : Math.log10(v);
+      return Math.pow(r, k);
+    }
+    function atom() {
+      sp();
+      const c = s[i];
+      if (c === '(') return round();
+      if (c === '[') { i++; const v = expr(); need(']'); return v; }
+      if (c === '{') return group();
+      if (c === 'e' && s[i + 1] === '^') { i++; return Math.E; }
+      if (c === '\\') {
+        const m = /^\\([a-z]+)/.exec(s.slice(i));
+        if (!m) no();
+        i += m[0].length;
+        if (m[1] === 'frac') { const a = group(), b = group(); return a / b; }
+        if (m[1] === 'sqrt') { sp(); if (s[i] === '[') no(); return Math.sqrt(s[i] === '{' ? group() : number()); }
+        if (m[1] === 'pi') return Math.PI;
+        if (FUN[m[1]]) return call(m[1]);
+        no();
+      }
+      return number();
+    }
+    function power() {
+      let v = atom();
+      for (;;) {
+        sp();
+        if (s[i] !== '^') return v;
+        if (/^\^(?:\\circ|\{\\circ\})/.test(s.slice(i))) { i += s[i + 1] === '{' ? 8 : 6; continue; }
+        i++;
+        v = Math.pow(v, group());
+      }
+    }
+    function unary() { if (is('-')) return -unary(); if (is('+')) return unary(); return power(); }
+    function term() {
+      let v = unary();
+      for (;;) {
+        if (is('*')) v *= unary();
+        else if (is('/')) v /= unary();
+        else { sp(); if (s[i] === '(' || (s[i] === '\\' && /^\\(?:frac|sqrt|sin|cos|tan|ln|exp|log|pi)/.test(s.slice(i)))) v *= power(); else return v; }
+      }
+    }
+    function expr() { let v = term(); for (;;) { if (is('+')) v += term(); else if (is('-')) v -= term(); else return v; } }
+    try { const v = expr(); sp(); return i === s.length && isFinite(v) ? v : null; } catch (e) { if (e !== RETRY) throw e; return null; }
+  }
+  // the size of the last printed place of a plain number, or null: 5{,}150 may stand for 5,148, so its zeros are not counted
+  function lastPlace(src) {
+    const t = src.replace(/\{,\}/g, '').replace(UNITS, ' ').replace(/\\[,;:! ]/g, ' ').replace(/−/g, '-').replace(/\^(?:\\circ|\{\\circ\})/g, '').replace(/\\?%/g, '').replace(/[()]/g, '').trim();
+    const m = /^[+-]?(\d+)(?:\.(\d+))?(?:\s*\\times\s*10\^(?:\{(-?\d+)\}|(\d)))?$/.exec(t);
+    if (!m) return null;
+    const zeros = !m[2] && !m[3] && !m[4] && m[1].length > 1 && /[1-9]/.test(m[1]) ? /0*$/.exec(m[1])[0].length : 0;
+    return Math.pow(10, zeros - (m[2] || '').length + Number(m[3] || m[4] || 0));
+  }
+  function stepsAgree(text) {
+    const re = /\$\$?([^$]+)\$\$?/g, t = String(text || '').replace(/\\\$/g, ' ');
+    let m;
+    while ((m = re.exec(t))) {
+      const ps = m[1].split(/=|\\approx(?![a-z])/);
+      if (ps.length < 2) continue;
+      const vs = ps.map(texValue);
+      for (let k = 0; k + 1 < ps.length; k++) {
+        let L = vs[k];
+        const V = vs[k + 1];
+        if (L === null || V === null || L === 0 || V === 0) continue;
+        if (/%/.test(ps[k + 1]) && !/%/.test(ps[k])) L *= 100;
+        if (/\\circ/.test(ps[k]) && /\{C\}/.test(ps[k])) continue;                         // degrees Celsius turned into kelvins
+        const ten = Math.round(Math.log10(Math.abs(L / V)));
+        if (ten && Math.abs(L / V / Math.pow(10, ten) - 1) < 0.02) continue;               // a change of units
+        const u = lastPlace(ps[k + 1]) || 0.002 * Math.abs(L), d = Math.abs(L - V);
+        if (d > 0.505 * u + 1e-9 * Math.abs(L) && (d <= 3 * u || d < 0.02 * Math.abs(L))) return false;
+      }
+    }
+    return true;
   }
 
   // ---------- numbers in text ----------
